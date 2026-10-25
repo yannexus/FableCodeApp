@@ -73,7 +73,7 @@
 - **图标**：`git-branch` **固定 Feather**，其余优先 Lucide、缺则 Feather 补；必须取官方 SVG 并登记来源库 + 图标名 + 许可证；不臆造近似图形。
 - **编码**：源码、`.properties`、日志、配置统一 UTF-8；Maven `resources` 插件显式 `encoding=UTF-8`。
 
-## 工程约定（来自 `.agents/rules.md`）
+## 工程约定（来自 `.agents/RULES.md`）
 
 1. 配置文件、类、方法、常量都要**中文注释**；常量为对象/集合时每个分项也要注释（UI 组件的变量、每个区块同理）。
 2. 高频常量（状态码、HTTP 状态码等）抽**常量类**，禁止重复手写。

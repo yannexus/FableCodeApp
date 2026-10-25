@@ -1,6 +1,6 @@
 # FableCode · Agent 协作工作规则
 
-> 本文是面向 **AI Agent（以及人类协作者）** 在本项目工作时必须遵守的**总入口规则**。编码细节规范见 [rules.md](rules.md)，实操命令与目录导航见 [DEVELOPMENT.md](../docs/DEVELOPMENT.md)，当前任务见 [TODO.md](TODO.md)。
+> 本文是面向 **AI Agent（以及人类协作者）** 在本项目工作时必须遵守的**总入口规则**。编码细节规范见 [RULES.md](RULES.md)，实操命令与目录导航见 [DEVELOPMENT.md](../docs/DEVELOPMENT.md)，当前任务见 [TODO.md](TODO.md)。
 
 ## 0. 进入项目先读什么
 
@@ -9,7 +9,7 @@
 1. `DEVELOPMENT.md` —— 唯一核心文档（实操 + 完整设计：技术选型、架构、协议、i18n、日志、里程碑）。
 2. `.mem/MEMORY.md` —— 项目长期记忆（环境、已定决策、踩过的坑）。
 3. `docs/HANDOFF.md` —— 交接状态（当前进度、下一步）。
-4. `.agents/rules.md` + 本文 —— 必须遵守的约束。
+4. `.agents/RULES.md` + 本文 —— 必须遵守的约束。
 5. `.agents/TODO.md` —— 当前待办。
 
 > 记忆可能滞后于真实状态；以 `docs/HANDOFF.md` 与仓库实际代码为准。

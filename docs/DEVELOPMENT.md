@@ -70,7 +70,7 @@ FableCode/
 │   ├── i18n/                      # messages.properties / messages_en.properties
 │   └── acp.default.json           # 内置 Agent 默认模板
 ├── docs/                          # 方案、路线图、使用、ADR、测试、构建
-├── .agents/                       # rules.md + AGENTS.md + TODO.md
+├── .agents/                       # RULES.md + AGENTS.md + TODO.md
 └── .mem/                          # MEMORY.md + 每日进度
 ```
 
@@ -81,12 +81,12 @@ FableCode/
 整体遵循「探查 → 约束 → 证据 → 执行 → 验证 → 交付」：
 
 1. **动手前**：阅读 `.mem/MEMORY.md`、`.agents/TODO.md`、`docs/HANDOFF.md`，确认当前里程碑与既有决策。
-2. **选型约束**：遵守 `.agents/rules.md` 与 [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) 中的既有决策；新决策必须追加 ADR，不得静默推翻。
+2. **选型约束**：遵守 `.agents/RULES.md` 与 [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) 中的既有决策；新决策必须追加 ADR，不得静默推翻。
 3. **代码约定**：见下节；所有用户可见文案走 i18n key，不硬编码英文。
 4. **验证**：按 [docs/TESTING.md](docs/TESTING.md) 的清单执行；测试通过才标记任务完成。
 5. **交接**：完成一个里程碑后，更新 `docs/HANDOFF.md`、`.mem/` 每日文件与 `.agents/TODO.md`。
 
-## 5. 代码约定（摘要，细则见 .agents/rules.md）
+## 5. 代码约定（摘要，细则见 .agents/RULES.md）
 
 - 用户可见文案必须来自 `messages_en.properties`（通过 `I18n` 门面），**禁止硬编码英文字面量**。
 - 所有文件 UTF-8；`.properties` 用 `ResourceBundle`（Java 9+ 默认 UTF-8），**禁止** `Properties.load(InputStream)` 的 ISO-8859-1 老路径。
@@ -110,7 +110,7 @@ FableCode/
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
 | [LICENSE](../LICENSE) | 许可证（待定） |
 | [.agents/AGENTS.md](../.agents/AGENTS.md) | Agent 协作工作规则总入口 |
-| [.agents/rules.md](../.agents/rules.md) | 编码规范（9 条） |
+| [.agents/RULES.md](../.agents/RULES.md) | 编码规范（9 条） |
 | [.agents/TODO.md](../.agents/TODO.md) | 当前任务清单 |
 | [.mem/MEMORY.md](../.mem/MEMORY.md) | 项目长期记忆 |
 | [ROADMAP.md](ROADMAP.md) | 里程碑 M0–M6 追踪 |
