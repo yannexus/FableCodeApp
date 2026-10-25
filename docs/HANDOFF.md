@@ -9,7 +9,7 @@
 
 ## 1. 当前状态
 
-- **已完成**：开发文档通读并提炼；本机环境核对；FableUI 0.0.4 依赖接入 `pom.xml` 并验证可解析；FableUI 源码关键能力核对；长期记忆建立；本交接报告。
+- **已完成**：开发文档通读并提炼；本机环境核对；FableUI 0.0.4 依赖接入 `pom.xml` 并验证可解析；FableUI 源码关键能力核对；长期记忆建立；本交接报告；**Git 仓库初始化并推送 Gitee 私有仓库**（`master`，首提交 `3d03cb1`）。
 - **未开始**：工程骨架（包结构 / 资源 / 构建插件）、ACP 客户端、GUI、日志、i18n、Git、打包。**零行 Java 代码，零个 `.properties`，零个图标资源。**
 - **验证记录**：`mvn -B dependency:resolve` → `io.github.yannexus:fableui:jar:0.0.4:compile -- module fableui (auto)`，**BUILD SUCCESS**。尚未执行过 `mvn compile` / `test` / `package`（无源码，无可测内容）。
 
@@ -25,7 +25,7 @@
 | `docs/HANDOFF.md` | 本文件。 |
 | `.agent/rules.md` | 9 条工程规约（中文注释、常量类、禁内联样式、改完同步文档、UTF-8、不确定先问、复杂逻辑先想、UI 一致、SQL 同步）。 |
 | `.mem/` | `MEMORY.md` + `2026-10-25.md`。 |
-| 版本控制 | **本目录不是 git 仓库**（无 `.git`），当前所有改动无历史、无回退点。开工前建议 `git init`。 |
+| 版本控制 | 已是 git 仓库：分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**），首个提交 `3d03cb1`（2026-10-25）。`.idea/` 与 `target/` 不入库，`.mem/` 与 `docs/` 入库。 |
 
 ## 3. 本机环境基线（已实测）
 
@@ -73,7 +73,7 @@
 ### 7.1 M0 收尾（半天，纯构建与骨架，无业务逻辑）
 
 1. 补 `pom.xml`：`maven.compiler.release=25`（替换现在的 `source/target`）、固定 `maven-compiler-plugin` / `maven-surefire-plugin` 版本、`maven-resources-plugin` 的 `encoding=UTF-8`、Jackson（`jackson-databind`）。
-2. `git init` + 首次提交，建立回退点。
+2. ~~`git init` + 首次提交~~ **已完成**：`master` 分支、私有远端 `origin`，首提交 `3d03cb1`。后续每次收尾按「改完 → 更新记忆 → 提交 → 推送」四步。
 3. 建 `src/main/java/com/fablecode/` 包骨架（按文档 §5：`ui` / `acp` / `acp/protocol` / `agent` / `workspace` / `git` / `i18n` / `persistence` / `logging` / `runtime`）。
 4. 建资源：`acp.default.json`（OpenCode 模板，字段与文档 §9.1 一致）、`i18n/messages.properties` + `messages_en.properties`（初始 key 集）、`icons/`。
 5. **验收**：`mvn clean compile` 通过；`release=25` 生效（`javap -v` 看 class 文件主版本 69）。

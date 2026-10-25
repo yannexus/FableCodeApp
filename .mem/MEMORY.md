@@ -36,7 +36,8 @@
 - git：`2.53.0.windows.3`。
 - OpenCode CLI：`D:\node\node_global\opencode.cmd`（在 PATH 上）。**版本号与 ACP v1 实际行为仍未实测**，M1 必做。
 - FableUI 源码：`D:\IdeaProjects\FableUI`，分支/版本 `v0.0.4`，commit `7eaf31e`（2026-10-25「升级 JDK 25 并同步运行环境文档」）。改动 UI 前**读该仓库源码 + `docs/USAGE.md`**，不要凭类名猜 API。
-- 本仓库（FableCode）目前**不是 git 仓库**（无 `.git`）。
+- 本仓库已是 git 仓库：分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**），首提交 `3d03cb1`（2026-10-25）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agent/` 入库。
+- **远端凭据纪律**：Gitee 访问令牌**只用于一次性推送**（走 `-c credential.helper=` + 带凭据的临时 URL，不写入 `.git/config`、不进 Windows 凭据管理器）。**任何情况下不得把令牌写进仓库文件、记忆或提交信息。**
 
 ## 已验证的 FableUI 事实（0.0.4，供 FableCode 直接使用）
 
@@ -57,6 +58,7 @@
 | 2026-10-25 | FableUI 已作为 Maven 依赖接入 `pom.xml`：`io.github.yannexus:fableui:0.0.4` |
 | 2026-10-25 | 项目长期记忆写入仓库根 `.mem/`（本文件 + 逐日流水） |
 | 2026-10-25 | 项目版本号 `1.0-SNAPSHOT` → `0.1.0` |
+| 2026-10-25 | Gitee 仓库 **`qsyan/FableCode` 私有**，默认分支 **`master`**；半成品阶段先私有 |
 
 ## 架构硬边界（违反即错）
 
