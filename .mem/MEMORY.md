@@ -1,0 +1,107 @@
+# FableCode 项目长期记忆
+
+> 维护约定：本文件只保存稳定的跨会话事实与已拍板决策，就地更新并保持精简；逐日操作流水写入同目录的 `YYYY-MM-DD.md`。超过 30 天的流水按主题蒸馏进本文件后删除。
+> 目录名说明：FableCode 使用仓库根 `.mem/`（用户 2026-10-25 指令）；兄弟项目 FableUI 用的是 `.memory/`，两者不通用。
+
+## 项目定位
+
+- **FableCode**：Windows 桌面「编程 Agent 工作台」。自身只做 GUI + ACP 客户端 + 权限审批 + 配置/日志/i18n/便携打包；**不自研 Agent Runtime**，模型调用、代码分析、工具执行全部交给本机 CLI 子进程（首期 OpenCode）。
+- **权威设计文档**：`docs/fablecode开发文档.md`（v0.8，2026-10-25，1250 行 / 18 章）。动工前先读对应章节；文档与代码冲突时以文档为准并同步修正，**不确定的改动先问用户**。
+- **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
+- 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
+- 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
+
+## 技术栈与 Maven 坐标（已实测）
+
+| 项 | 值 |
+|---|---|
+| Java | JDK 25（本机 `D:\jdk-25`，`openjdk 25 2025-09-16` / `25+36-3489`） |
+| Maven | 3.9.9，platform encoding 已是 UTF-8 |
+| 本项目坐标 | `io.github.yannexus:fablecode:0.1.0`（用户 2026-10-25 已改版本号） |
+| GUI | `io.github.yannexus:fableui:0.0.4`（包名 `com.fable.*`，无 module-info） |
+| JSON | **Jackson**（用户 2026-10-25 拍板；Gson 已排除，不得再引入第二套） |
+| 日志 | JDK 内置 `java.util.logging` + 自定义异步 Handler（不引 SLF4J/Logback） |
+| i18n | JDK `ResourceBundle` + UTF-8 `.properties`（不引 ICU4J） |
+| Git | 调系统 `git` 可执行文件（不引 JGit） |
+| 包名 | `com.fablecode`（文档 §5 目录约定） |
+
+**本机 Maven 本地仓库不在默认位置**：`D:\apache-maven-3.9.9\repository`（`conf/settings.xml` 里显式配了 `localRepository`）。查依赖是否装好要去这里，不要查 `%USERPROFILE%\.m2`（那里不存在）。
+
+**FableUI 0.0.4 来源**：`D:\apache-maven-3.9.9\repository\io\github\yannexus\fableui\0.0.4\`，含 `fableui-0.0.4.jar` / `-sources.jar` / `-javadoc.jar` 与 `.asc`；`mvn dependency:resolve` 已 BUILD SUCCESS。
+
+## 本机环境基线（已实测，2026-10-25）
+
+- JDK 25：`java -version` → `openjdk version "25" 2025-09-16`。
+- Maven 3.9.9；`Maven home: D:\apache-maven-3.9.9`；`Java runtime: D:\jdk-25`。
+- git：`2.53.0.windows.3`。
+- OpenCode CLI：`D:\node\node_global\opencode.cmd`（在 PATH 上）。**版本号与 ACP v1 实际行为仍未实测**，M1 必做。
+- FableUI 源码：`D:\IdeaProjects\FableUI`，分支/版本 `v0.0.4`，commit `7eaf31e`（2026-10-25「升级 JDK 25 并同步运行环境文档」）。改动 UI 前**读该仓库源码 + `docs/USAGE.md`**，不要凭类名猜 API。
+- 本仓库（FableCode）目前**不是 git 仓库**（无 `.git`）。
+
+## 已验证的 FableUI 事实（0.0.4，供 FableCode 直接使用）
+
+- **无 i18n 机制**：全库 grep `ResourceBundle` / `messages_` / `i18n` 零命中 → 文案必须由应用层 `I18n` 门面自建（文档 §15 第 12 条已预判），不要指望框架提供。
+- 依赖极薄：仅 `jna` + `jna-platform` 5.19.1（编译期硬依赖，`WindowController` 会加载 `NativeWindowSupport` → jlink/jpackage 必须带 JNA）、JUnit 5 仅 test。
+- 类前缀两套：`com.fable.components` / `com.fable.layout` 用 `F*`（`FTable`、`FSplitter`、`FTree`、`FRow`…）；`core` / `laf` / `config` / `theme` 保留 `Fable*`（`FableUI`、`FableLookAndFeel`、`FableThemeColors`、`FableLog`…）。
+- 双侧工作台布局所需控件齐备：`FTable` + `FTableModel` + `FTableColumn`、`FSwitch`、`FDropdown`（分支浮层可复用）、`FSplitter` / `FSplitterPanel`、`FTree`（支持节点图标 provider）、`FPathField`、`FFileDialogs` / `FFileChooser`、`FMessageBox`、`FTitleBar`（含自定义插槽）、`FTabbedPaneUI` 以及 `com.fable.layout` 的 `FRow` / `FCol` / `FStack` / `FContainer` / `FHeader` / `FFooter` / `FAside` / `FMain`。
+- 颜色统一走主题（`FableThemeColors` / `theme.css`）；语义色作**文字前景**必须用 `semanticTextColor` 派生变体，作填充才用基色 —— 直接拿基色当文字达不到 4.5:1。
+- 字体族可用性判断不能用 `getAvailableFontFamilyNames()` 集合匹配（中文 Windows 返回本地化族名），要用 `new Font(family, PLAIN, n).getFamily(Locale.ENGLISH)` 比对。
+- FableUI 自身约定 `src/main/java` 内禁用 `BorderLayout`/`BoxLayout`/`GridLayout`/`FlowLayout`/`GridBagLayout`，统一用 `com.fable.layout`；布局装的是 `LayoutManager` 而非容器（`super(new FStack())`）。**FableCode 是否沿用该约定：待用户确认**（建议沿用，保持同源风格）。
+- FableUI 自带 `FableLog`（debug 默认静默 / warn 单行 stderr）。FableCode 用文档定义的 `AppLog` 体系，**两者不混用**，也不要把 FableCode 日志塞进 FableUI 的门面。
+
+## 用户已拍板的决策
+
+| 日期 | 决策 |
+|---|---|
+| 2026-10-25 | JSON 库选 **Jackson**（不引 Gson） |
+| 2026-10-25 | FableUI 已作为 Maven 依赖接入 `pom.xml`：`io.github.yannexus:fableui:0.0.4` |
+| 2026-10-25 | 项目长期记忆写入仓库根 `.mem/`（本文件 + 逐日流水） |
+| 2026-10-25 | 项目版本号 `1.0-SNAPSHOT` → `0.1.0` |
+
+## 架构硬边界（违反即错）
+
+- **UI 层**：不许解析 JSON-RPC、不许执行 git 命令、不许直接读写 `acp/acp.json`、不许硬编码任何用户可见字符串（含 tooltip / `AccessibleName` / 空状态 / 错误摘要）。
+- **文案**：第 1 版仅 en-US，全部经 `I18n.get(key, args...)`；缺 key 显示 key 本身并记 `WARN`，禁止空白或 `!key!`。Agent 文本、代码、路径、分支名、协议字段与错误码**一律不翻译**。日志固定英文，且只记 key + 参数，不记译后文本。
+- **i18n key 命名**：`模块.场景.含义`，全小写下划线分词；常量集中声明在 `I18nKeys`，不在 UI 里手写字符串 key。
+- **`acp/acp.json`**：启动只读、不建目录、不写文件；GUI 首次保存才按需创建 `acp/` 目录与文件；原子写入（临时文件 + rename）+ 保留一份 `.bak`；保存前比对 mtime 检测外部修改（冲突默认「取消」）；只读目录降级为只读模式；只读写 `acp.json` 与 `.bak`，不扫描目录。
+- **校验双保险**：GUI 就地校验 ≠ 服务层校验，保存前必须再过 `AcpConfigValidator`。
+- **日志**：UI/ACP 读线程/Git 线程零磁盘 IO，统一进有界队列（默认 8192）由单 writer 线程落盘；写入前脱敏（Key/Token/Bearer/env 值），脱敏作用于「写文件」与「导出诊断包」两条路径；6 通道 `APP` / `ACP` / `AGENT_STDERR` / `PROCESS` / `GIT` / `ERROR` 分文件；审计类（权限、取消、强杀、分支切换、配置保存）不随级别配置丢失。
+- **Git**：固定参数调用、禁止拼接用户输入、必须设超时、不在 UI 线程执行；分支切换前检查「未提交更改 → 确认」与「Agent 任务运行中 → 阻止」；无 git 时分支条整条隐藏。`GitService` 为唯一状态源，左右两侧共享，不各自轮询。
+- **布局**：左右两侧独立状态（`leftActiveTool` / `rightActiveTool` / 两侧可见性与宽度），切换面板不得重建中央工作区、不得清空输入或关闭标签页。
+- **图标**：`git-branch` **固定 Feather**，其余优先 Lucide、缺则 Feather 补；必须取官方 SVG 并登记来源库 + 图标名 + 许可证；不臆造近似图形。
+- **编码**：源码、`.properties`、日志、配置统一 UTF-8；Maven `resources` 插件显式 `encoding=UTF-8`。
+
+## 工程约定（来自 `.agent/rules.md`）
+
+1. 配置文件、类、方法、常量都要**中文注释**；常量为对象/集合时每个分项也要注释（UI 组件的变量、每个区块同理）。
+2. 高频常量（状态码、HTTP 状态码等）抽**常量类**，禁止重复手写。
+3. **禁止内联样式**，样式类要复用不重复（Swing 场景即：颜色/几何走主题与常量，不散落字面量）。
+4. 改完代码**同步更新文档**。
+5. 中文 UTF-8，避免乱码。
+6. 不确定的修改**先问**。
+7. 反复改不好的复杂逻辑先想清楚再动手。
+8. 全项目 UI/布局/配色风格完全一致。
+9. 数据库结构变更同步结构代码与初始化 SQL（当前项目暂未涉及）。
+
+## 现状与待办
+
+已完成：文档通读；JDK/Maven/git/opencode 环境核对；FableUI 依赖接入并验证可解析；长期记忆建立。
+
+待办（按微服务里程碑 M0→M6）：
+1. **pom 补全**：`maven.compiler.release=25`（当前是 `source/target`，文档要求 `release`）、`maven-compiler-plugin` 固定版本、surefire、`maven-resources-plugin` 的 `encoding=UTF-8`、Jackson 依赖（`jackson-databind`）。
+2. **资源骨架**：`src/main/resources/acp.default.json`（内置 OpenCode 模板）、`i18n/messages.properties` + `messages_en.properties`（初始 key 集）、`icons/`。
+3. **代码骨架**：`com.fablecode` 下按文档 §5 建包（`ui` / `acp` / `protocol` / `agent` / `workspace` / `git` / `i18n` / `persistence` / `logging` / `runtime`）。
+4. **M1 ACP 原型**（不碰 GUI）：进程启动 → `initialize` → `session/new`（`params.cwd` 绝对路径）→ `session/prompt`（`prompt` 必须是内容块数组）→ 收 `session/update` → 取消/退出清理；同时落地 APP/ACP/AGENT_STDERR/PROCESS 日志与 `I18n` 门面。
+5. **实测 OpenCode**：`opencode acp` 是否被当前版本接受、是否提供 ACP v1、模型/认证是否就绪、`cwd` 是否生效、权限请求与取消行为。
+6. **待确认**：FableCode 是否沿用 FableUI 的「禁用 Swing 原生布局管理器」约定。
+7. **文档待修**：`docs/fablecode开发文档.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有），按约定第 4 条应补齐并同步。
+8. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（文档 §15 第 16、20 条）。
+
+## 已知风险与坑
+
+- **字节码/运行时必须同版本**：编译、jlink、jpackage 全用同一个 JDK 25，混用会 `UnsupportedClassVersionError`。
+- **子进程 stdout 只承载 ACP 协议**：任何日志/调试输出混进去都会破坏协议流；stderr 必须异步读，否则缓冲区写满导致子进程挂起。
+- **`env` 不得存密钥**：GUI 要提示，日志只记键名不记值。
+- **Windows 路径与空格**：进程启动参数按数组原样传递，禁止走 shell 二次解析。
+- **`.properties` + `MessageFormat`**：单引号需双写（`It''s`），资源评审逐条检查；不得用 `Properties.load(InputStream)` 的 ISO-8859-1 老路径。
+- **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。
