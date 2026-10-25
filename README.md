@@ -1,0 +1,53 @@
+# FableCode
+
+> 基于 FableUI 的 Windows 桌面编程 Agent 工作台
+
+FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
+
+> 当前状态：**M0 编码与工程基线已完成，进入 M1（ACP 验证）阶段**。详细进度见 [docs/ROADMAP.md](docs/ROADMAP.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+
+## 特性
+
+- 选择本地项目工作目录
+- 通过 ACP 连接本机 CLI Agent，创建会话、实时收发消息
+- 设置页 **GUI 管理 Agent**（添加 / 编辑 / 删除 / 启用 / 禁用 / 设为默认）
+- Agent 权限审批界面
+- 左侧分支快捷切换条 + 右侧 Git 状态面板
+- 结构化、可脱敏、可诊断导出的日志系统
+- 国际化基础设施（第 1 版仅英文 en-US）
+- Windows 10/11 x64 **免安装便携目录**发布
+
+## 快速开始
+
+FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一个支持 ACP 的 CLI（首期为 OpenCode），并配置好其模型密钥（模型配置由 CLI 自行管理，FableCode 不接触密钥）。
+
+1. 安装并配置 OpenCode（`opencode` 需在 `PATH` 中）。
+2. 启动 FableCode，在项目树选择本地项目工作目录。
+3. 在设置页确认或新增 Agent 配置（默认内置 OpenCode 模板）。
+4. 新建会话，发送消息；必要时处理权限审批。
+
+> 详细安装、构建与打包说明见 [docs/USAGE.md](docs/USAGE.md)、[DEVELOPMENT.md](DEVELOPMENT.md) 与 [docs/BUILD.md](docs/BUILD.md)。
+
+## 文档导航
+
+| 文档 | 定位 |
+|---|---|
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 开发文档（唯一核心：实操 + 完整设计/架构/协议/i18n/日志） |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 开发者与 Agent 的实操上手指南（环境 / 命令 / 目录 / 流程） |
+| [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
+| [.agents/rules.md](.agents/rules.md) | 编码规范（9 条） |
+| [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |
+| [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 里程碑 M0–M6 追踪 |
+| [docs/USAGE.md](docs/USAGE.md) | 使用手册 |
+| [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) | 架构决策记录（ADR） |
+| [docs/TESTING.md](docs/TESTING.md) | 测试清单 |
+| [docs/BUILD.md](docs/BUILD.md) | 构建与便携发布 |
+
+## 技术栈
+
+Java 25（LTS）、FableUI 0.0.4（Swing/JNA）、Maven、ACP v1 / JSON-RPC 2.0、`jpackage`/`jlink`。
+
+## License
+
+项目当前为私有仓库，许可证待定，详见 [LICENSE](LICENSE)。

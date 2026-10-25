@@ -1,3 +1,126 @@
+# FableCode 开发文档（唯一核心文档）
+
+> 本文由「实操上手指南」与原 `docs/fablecode开发文档.md`（v0.8）**完整吸收合并**而来，作为本项目唯一核心文档，已取代原开发文档。配套文档见文末「相关文档导航」。
+> 实操（环境/命令/目录/流程）在前，完整设计与规范（架构、ACP 协议、i18n、日志、里程碑、测试）在后。
+
+> 本文是开发者与 Agent 进入本项目的**唯一核心文档**：环境要求、常用命令、目录导航、开发流程与代码约定（实操部分），以及下方「附：设计与规范」的完整设计全文（原开发文档 v0.8，信息零丢失）。打包发布请读 [docs/BUILD.md](docs/BUILD.md)，Agent 协作规则见 [.agents/AGENTS.md](.agents/AGENTS.md)。
+
+## 1. 环境要求
+
+| 项 | 要求 |
+|---|---|
+| JDK | **JDK 25（LTS）**；编译、`jpackage`、`jlink` 必须使用同一 JDK 25 安装 |
+| Maven | 3.9.9+；`pom.xml` 使用 `maven.compiler.release=25` |
+| git | 系统 `git`（项目通过子进程调用，不引入 JGit） |
+| OpenCode CLI | 支持 ACP 的 CLI（`opencode`，用于 M1 验证与运行） |
+| 目标平台 | Windows 10/11 x64（开发可在任意平台，打包产物为 Windows 便携目录） |
+
+环境确认命令：
+
+```powershell
+java -version          # 期望 openjdk 25
+mvn -version           # 期望 Maven 3.9.9
+git --version
+```
+
+> 若构建链仍锁定 JDK 21，必须在 `pom.xml` 统一 `maven.compiler.release` 并在发布说明中注明原因，不得默默降级。
+
+## 2. 常用命令
+
+```powershell
+# 编译
+mvn -B dependency:resolve   # 拉取依赖（首次）
+mvn compile                 # 编译
+
+# 测试
+mvn test
+
+# 打包（详见 docs/BUILD.md）
+mvn clean package
+```
+
+> 构建链路：`mvn compile` / `mvn test` 应在 M0 之后随时可跑；若失败，检查 Maven `settings.xml` 的 `localRepository` 是否指向本机仓库，避免 `%USERPROFILE%\.m2` 权限问题。
+
+## 3. 目录导航
+
+```text
+FableCode/
+├── pom.xml                        # Maven 配置，依赖 fableui:0.0.4
+├── README.md                      # 项目门面（本文的上一级入口）
+├── DEVELOPMENT.md                 # ← 本文件
+├── CHANGELOG.md                   # 版本变更记录
+├── LICENSE                        # 许可证（待定）
+├── src/main/java/com/fablecode/
+│   ├── App.java
+│   ├── ui/                        # 主窗口、工作区、分支条、Git/日志/设置面板、审批
+│   ├── acp/                       # ACP 客户端：连接、请求管理、事件分发、权限
+│   │   └── protocol/              #   JSON-RPC 消息 / 请求 / 响应 / 通知
+│   ├── agent/                     # Agent 配置模型、仓库、校验、原子存储
+│   ├── workspace/                 # 工作区服务
+│   ├── git/                       # Git 探测与分支（只读 + 受控切换）
+│   ├── i18n/                      # 文案门面、key 常量、locale 解析、格式化
+│   ├── persistence/               # 设置 / 最近工作区持久化
+│   ├── logging/                   # 结构化日志：异步写入、轮转、脱敏、诊断导出
+│   └── runtime/                   # 路径定位、平台命令解析
+├── src/main/resources/
+│   ├── icons/
+│   ├── i18n/                      # messages.properties / messages_en.properties
+│   └── acp.default.json           # 内置 Agent 默认模板
+├── docs/                          # 方案、路线图、使用、ADR、测试、构建
+├── .agents/                       # rules.md + AGENTS.md + TODO.md
+└── .mem/                          # MEMORY.md + 每日进度
+```
+
+> 类名与分层以开发方案第 5 章为准。UI 层不解析 JSON-RPC、不直接执行 git、不直接读写 `acp/acp.json`、不硬编码用户可见字符串。
+
+## 4. 开发流程
+
+整体遵循「探查 → 约束 → 证据 → 执行 → 验证 → 交付」：
+
+1. **动手前**：阅读 `.mem/MEMORY.md`、`.agents/TODO.md`、`docs/HANDOFF.md`，确认当前里程碑与既有决策。
+2. **选型约束**：遵守 `.agents/rules.md` 与 [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) 中的既有决策；新决策必须追加 ADR，不得静默推翻。
+3. **代码约定**：见下节；所有用户可见文案走 i18n key，不硬编码英文。
+4. **验证**：按 [docs/TESTING.md](docs/TESTING.md) 的清单执行；测试通过才标记任务完成。
+5. **交接**：完成一个里程碑后，更新 `docs/HANDOFF.md`、`.mem/` 每日文件与 `.agents/TODO.md`。
+
+## 5. 代码约定（摘要，细则见 .agents/rules.md）
+
+- 用户可见文案必须来自 `messages_en.properties`（通过 `I18n` 门面），**禁止硬编码英文字面量**。
+- 所有文件 UTF-8；`.properties` 用 `ResourceBundle`（Java 9+ 默认 UTF-8），**禁止** `Properties.load(InputStream)` 的 ISO-8859-1 老路径。
+- 不使用模板/工具生成不确定代码前，先核对 FableUI 目标分支真实存在的 API（见开发方案第 4、15 章）。
+- 日志中不得出现密钥、Bearer 头、`env` 值；默认不记录用户消息内容。
+- 敏感信息（API Key 等）不得写入 `acp.json`、`settings.json` 或普通日志，由 CLI 自行管理。
+- 分支切换、取消、错误提示等系统提示均走 i18n key + 参数，日志只记录 key 与参数。
+
+## 6. 常用 Agent 开发建议
+
+- 先实现不依赖 GUI 的 Java ACP 原型（命令行），接入文件日志与 i18n 门面；通过后再接入 FableUI。
+- Git 服务层、Agent 配置服务层可独立于 UI 先行验证，避免把 Git / 配置 / 界面问题混在一起定位。
+- 遵循下方「附：设计与规范」第 15 章的「开发前需要确认的事项」清单，尤其 FableUI 分支的 Java 版本与 API。
+
+## 7. 相关文档导航
+
+| 文档 | 定位 |
+|---|---|
+| [README.md](README.md) | 项目门面、特性、快速开始 |
+| **本文件（DEVELOPMENT.md）** | **唯一核心文档**：实操上手 + 完整设计与规范（附） |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
+| [LICENSE](LICENSE) | 许可证（待定） |
+| [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
+| [.agents/rules.md](.agents/rules.md) | 编码规范（9 条） |
+| [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |
+| [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 里程碑 M0–M6 追踪 |
+| [docs/USAGE.md](docs/USAGE.md) | 用户使用手册 |
+| [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) | 架构决策记录（ADR） |
+| [docs/TESTING.md](docs/TESTING.md) | 测试清单 |
+| [docs/BUILD.md](docs/BUILD.md) | 构建与便携发布 |
+
+
+---
+
+# 附：设计与规范（原开发文档 v0.8 全文）
+
 # FableCode 桌面编程 Agent 开发方案
 
 - **文档版本：** 0.8
