@@ -23,7 +23,7 @@
 | `src/test/java/` | 空。 |
 | `docs/fablecode开发文档.md` | v0.8，1250 行 / 95166 字节，内容完整。 |
 | `docs/HANDOFF.md` | 本文件。 |
-| `.agent/rules.md` | 9 条工程规约（中文注释、常量类、禁内联样式、改完同步文档、UTF-8、不确定先问、复杂逻辑先想、UI 一致、SQL 同步）。 |
+| `.agents/rules.md` | 9 条工程规约（中文注释、常量类、禁内联样式、改完同步文档、UTF-8、不确定先问、复杂逻辑先想、UI 一致、SQL 同步）。 |
 | `.mem/` | `MEMORY.md` + `2026-10-25.md`。 |
 | 版本控制 | 已是 git 仓库：分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**），首个提交 `3d03cb1`（2026-10-25）。`.idea/` 与 `target/` 不入库，`.mem/` 与 `docs/` 入库。 |
 
@@ -91,7 +91,7 @@ M2 桌面聊天 → M3 审批与活动 → M4 持久化 + Git 面板 + Agent 配
 ## 8. 未决问题（需用户确认）
 
 1. **FableCode 是否沿用 FableUI 的「禁用 Swing 原生布局管理器」约定**（`BorderLayout` / `BoxLayout` / `GridLayout` / `FlowLayout` / `GridBagLayout` 一律用 `com.fable.layout` 替代）。建议沿用，保持同源风格；但这是 FableUI 自己的仓库约定，未确认前不擅自套用。
-2. **开发文档 §9.2 的 `settings.json` 示例缺 3 个键**：`logging.maxPayloadLogKb`、`maxRollFiles`、`stderrMaxTotalMb`（§10.9 配置表里有定义）。按 `.agent/rules.md` 第 4 条应补齐并同步，本轮未改文档。
+2. **开发文档 §9.2 的 `settings.json` 示例缺 3 个键**：`logging.maxPayloadLogKb`、`maxRollFiles`、`stderrMaxTotalMb`（§10.9 配置表里有定义）。按 `.agents/rules.md` 第 4 条应补齐并同步，本轮未改文档。
 3. **`acp/` 目录在 jpackage 产物中的位置**：是打包后手动复制，还是 `jpackage --app-content` 注入，还是发布包不预置、完全靠 GUI 首次保存创建（文档 §15 第 16、20 条）。需实测后定。
 4. **`pom.xml` 是否立即改为 `maven.compiler.release=25`**：文档要求 `release`，现状是 `source`/`target`。两者在「不引 `--release` 时可能误用新 JDK API」上有实质差别，建议改；改前确认。
 5. **OpenCode 版本与 ACP 能力范围**：`opencode acp` 是否只要 `acp` 一个参数、是否有 `--version` 可读、权限请求与取消的具体形态。M1 首要任务。
@@ -122,6 +122,6 @@ M2 桌面聊天 → M3 审批与活动 → M4 持久化 + Git 面板 + Agent 配
 | `docs/fablecode开发文档.md` | 唯一权威设计文档（v0.8，18 章） |
 | `.mem/MEMORY.md` | 长期事实：技术栈、环境基线、FableUI 事实、决策、硬边界、待办、风险 |
 | `.mem/2026-10-25.md` | 本日流水：文档通读、环境核对、源码核对、决策、验证 |
-| `.agent/rules.md` | 9 条工程规约 |
+| `.agents/rules.md` | 9 条工程规约 |
 | `D:\IdeaProjects\FableUI\docs\USAGE.md` | FableUI 公开 API（权威） |
 | `D:\IdeaProjects\FableUI\.memory\MEMORY.md` | FableUI 侧事实（类前缀、主题色、布局约定、踩坑） |
