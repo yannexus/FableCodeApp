@@ -1,6 +1,6 @@
 # FableCode · Agent 协作工作规则
 
-> 本文是面向 **AI Agent（以及人类协作者）** 在本项目工作时必须遵守的**总入口规则**。编码细节规范见 [rules.md](rules.md)，实操命令与目录导航见根目录 [DEVELOPMENT.md](../DEVELOPMENT.md)，当前任务见 [TODO.md](TODO.md)。
+> 本文是面向 **AI Agent（以及人类协作者）** 在本项目工作时必须遵守的**总入口规则**。编码细节规范见 [rules.md](rules.md)，实操命令与目录导航见 [DEVELOPMENT.md](../docs/DEVELOPMENT.md)，当前任务见 [TODO.md](TODO.md)。
 
 ## 0. 进入项目先读什么
 

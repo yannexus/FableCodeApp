@@ -35,7 +35,7 @@ mvn compile                 # 编译
 # 测试
 mvn test
 
-# 打包（详见 docs/BUILD.md）
+# 打包（详见 BUILD.md）
 mvn clean package
 ```
 
@@ -47,9 +47,12 @@ mvn clean package
 FableCode/
 ├── pom.xml                        # Maven 配置，依赖 fableui:0.0.4
 ├── README.md                      # 项目门面（本文的上一级入口）
-├── DEVELOPMENT.md                 # ← 本文件
-├── CHANGELOG.md                   # 版本变更记录
 ├── LICENSE                        # 许可证（待定）
+├── docs/                          # 全部文档
+│   ├── DEVELOPMENT.md             # ← 本文件（唯一核心文档）
+│   ├── CHANGELOG.md               # 版本变更记录
+│   ├── HANDOFF.md                 # 交接文档
+│   ├── ROADMAP.md  USAGE.md  TECH_DECISIONS.md  TESTING.md  BUILD.md
 ├── src/main/java/com/fablecode/
 │   ├── App.java
 │   ├── ui/                        # 主窗口、工作区、分支条、Git/日志/设置面板、审批
@@ -102,19 +105,19 @@ FableCode/
 
 | 文档 | 定位 |
 |---|---|
-| [README.md](README.md) | 项目门面、特性、快速开始 |
+| [README.md](../README.md) | 项目门面、特性、快速开始 |
 | **本文件（DEVELOPMENT.md）** | **唯一核心文档**：实操上手 + 完整设计与规范（附） |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
-| [LICENSE](LICENSE) | 许可证（待定） |
-| [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
-| [.agents/rules.md](.agents/rules.md) | 编码规范（9 条） |
-| [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |
-| [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 里程碑 M0–M6 追踪 |
-| [docs/USAGE.md](docs/USAGE.md) | 用户使用手册 |
-| [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) | 架构决策记录（ADR） |
-| [docs/TESTING.md](docs/TESTING.md) | 测试清单 |
-| [docs/BUILD.md](docs/BUILD.md) | 构建与便携发布 |
+| [LICENSE](../LICENSE) | 许可证（待定） |
+| [.agents/AGENTS.md](../.agents/AGENTS.md) | Agent 协作工作规则总入口 |
+| [.agents/rules.md](../.agents/rules.md) | 编码规范（9 条） |
+| [.agents/TODO.md](../.agents/TODO.md) | 当前任务清单 |
+| [.mem/MEMORY.md](../.mem/MEMORY.md) | 项目长期记忆 |
+| [ROADMAP.md](ROADMAP.md) | 里程碑 M0–M6 追踪 |
+| [USAGE.md](USAGE.md) | 用户使用手册 |
+| [TECH_DECISIONS.md](TECH_DECISIONS.md) | 架构决策记录（ADR） |
+| [TESTING.md](TESTING.md) | 测试清单 |
+| [BUILD.md](BUILD.md) | 构建与便携发布 |
 
 
 ---

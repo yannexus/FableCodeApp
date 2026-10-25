@@ -7,7 +7,7 @@
 ### 新增
 - 项目初始化：Maven 工程骨架，`pom.xml`（`io.github.yannexus:fablecode:0.1.0`），依赖 `fableui:0.0.4`，`maven.compiler.release=25`。
 - 文档体系（本次补全）：
-  - 根目录：`README.md`、`DEVELOPMENT.md`、`CHANGELOG.md`（本文件）、`LICENSE`（占位）。
+  - 根目录：`README.md`、`LICENSE`（占位）；`docs/`：`DEVELOPMENT.md`、`CHANGELOG.md`（本文件）及配套文档。
   - `.agents/`：`AGENTS.md`（Agent 协作规则）、`TODO.md`（任务清单），与既有 `rules.md` 配套。
   - `docs/`：`ROADMAP.md`（里程碑追踪）、`USAGE.md`（使用手册）、`TECH_DECISIONS.md`（ADR）、`TESTING.md`（测试清单）、`BUILD.md`（构建发布）。
 - 里程碑 M0（编码与工程基线）完成：
