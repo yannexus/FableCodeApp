@@ -32,8 +32,9 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 
 | 文档 | 定位 |
 |---|---|
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 开发文档（唯一核心：实操 + 完整设计/架构/协议/i18n/日志） |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 开发者与 Agent 的实操上手指南（环境 / 命令 / 目录 / 流程） |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 实操上手指南（环境 / 命令 / 目录 / 流程） |
+| [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑） |
+| [docs/REFERENCES.md](docs/REFERENCES.md) | 参考资料 |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
 | [.agents/RULES.md](.agents/RULES.md) | 编码规范（9 条） |
 | [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |

@@ -1,6 +1,6 @@
 # FableCode · 路线图（ROADMAP.md）
 
-> 里程碑定义与验收标准出自 `DEVELOPMENT.md` 第 13 章。本文用于勾选追踪进展，配合 `.agents/TODO.md` 使用。完成一个里程碑后，同步更新本文、`HANDOFF.md`、`.mem/` 与 `CHANGELOG.md`。
+> 里程碑定义与验收标准出自 `DESIGN.md` 第 13 章。本文用于勾选追踪进展，配合 `.agents/TODO.md` 使用。完成一个里程碑后，同步更新本文、`HANDOFF.md`、`.mem/` 与 `CHANGELOG.md`。
 
 图例：`[x]` 完成 · `[~]` 进行中 · `[ ]` 未开始
 
@@ -27,6 +27,6 @@
 
 ## 相关参考
 
-- 里程碑验收标准全文：`DEVELOPMENT.md` §13
+- 里程碑验收标准全文：`DESIGN.md` §13
 - 测试清单：`docs/TESTING.md`
-- 开发前确认事项：`DEVELOPMENT.md` §15
+- 开发前确认事项：`DESIGN.md` §15

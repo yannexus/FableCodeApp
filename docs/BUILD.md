@@ -1,6 +1,6 @@
 # FableCode · 构建与便携发布（BUILD.md）
 
-> 依据 `DEVELOPMENT.md` §3、§11。面向构建/发布操作。开发命令见 `DEVELOPMENT.md`，用户使用见 `USAGE.md`。
+> 依据 `DESIGN.md` §3、§11。面向构建/发布操作。开发命令见 `DEVELOPMENT.md`，用户使用见 `USAGE.md`。
 
 ## 1. 构建前置
 
