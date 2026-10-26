@@ -69,14 +69,14 @@
 - **理由**：兼顾 GUI 便利与手动编辑兼容；原子写入 + 备份防止损坏。
 - **权衡**：第 1 版不做运行中热重载（需手动「重新加载 Agent 配置」）；`acp/` 目录下其他文件第 1 版不读取。
 
-## ADR-008 · JSON 库在 Jackson 与 Gson 中二选一，避免重复引入
+## ADR-008 · JSON 库选用 Jackson，不引入 Gson
 
-- **状态**：Proposed（未定）
-- **日期**：2026-10-25
+- **状态**：Accepted
+- **日期**：2026-10-25（2026-10-26 落地）
 - **上下文**：需要解析/序列化 JSON-RPC 报文与配置。
-- **决策**：**在 Jackson 与 Gson 中择一**，全项目只保留一个 JSON 库。
-- **理由**：避免重复引入与依赖膨胀。
-- **权衡**：待 M1 实现 ACP 报文处理时确定并更新本条。
+- **决策**：全项目使用 **Jackson**（`com.fasterxml.jackson.core:jackson-databind`，当前 `2.22.4`），只保留一个 JSON 库；**不引入 Gson**。
+- **理由**：避免重复引入与依赖膨胀；Jackson 对 record、`JsonNode` 与流式解析支持完整。
+- **权衡**：新增依赖会进入 jlink/jpackage 打包链路；必须与 FableUI 的依赖树一起验证。
 
 ## ADR-009 · 发布为 Windows x64 免安装便携目录（app-image），可选 `jlink` 裁剪
 
@@ -85,12 +85,38 @@
 - **上下文**：需交付不依赖外部 JDK 的 Windows 应用。
 - **决策**：用 **`jpackage --type app-image`** 生成应用映像；如需控制体积再用 `jlink` 裁剪运行时；最终交付便携目录压缩包。
 - **理由**：免安装、易分发、用户偏好与程序文件分离（`data/`）。
-- **权衡**：编译、`jlink`、`jpackage` 必须用同一 JDK 25；`acp/` 初始内容（预置 vs 首次保存创建）需在打包脚本中明确（开发方案 §15 第 20 项）。
+- **权衡**：编译、`jlink`、`jpackage` 必须用同一 JDK 25；`acp/` 初始内容（预置 vs 首次保存创建）需在打包脚本中明确（`DESIGN.md` §15 第 20 项）。
+
+## ADR-010 · ACP v1 按官方 schema 实现，字段名以实测为准
+
+- **状态**：Accepted
+- **日期**：2026-10-26
+- **上下文**：早期设计文档把 `initialize` 字段写作 `capabilities` / `info`；ACP v1 官方 schema 为 `clientCapabilities` / `clientInfo`，两者不一致。
+- **决策**：以 ACP v1 官方 schema 与真实 Agent 实测为准。`initialize` 使用 `protocolVersion` / `clientCapabilities` / `clientInfo`；消息按行分隔，每行一个 JSON-RPC 对象；`session/new` 携带绝对路径 `cwd` 与 `mcpServers`。
+- **理由**：本机 OpenCode 2.x 实测确认上述字段与换行分隔可正常握手、创建会话并完成提示词往返（见 `OpenCodeAcpLiveTest`）。
+- **权衡**：后续 ACP 版本升级时需重新核对 schema；不得把不同版本的字段混用。
+
+## ADR-011 · Windows 批处理入口通过 `cmd.exe /d /c` 启动
+
+- **状态**：Accepted
+- **日期**：2026-10-26
+- **上下文**：Windows 上 npm 安装的 `opencode` 实际为 `opencode.cmd`，ProcessBuilder 无法直接执行批处理文件。
+- **决策**：`PlatformCommandResolver` 在 PATH 中优先解析 `.exe`，遇到 `.cmd` / `.bat` 时用 `cmd.exe /d /c <脚本路径> <参数...>` 启动；参数仍以数组传递，禁止拼接成单一命令行字符串。
+- **理由**：保证默认配置 `command: "opencode"` 在 Windows 可直接使用，同时不解析或改写用户参数。
+- **权衡**：批处理路径含特殊字符时需额外验证；`.exe` 路径不经过 shell，优先使用。
+
+## ADR-012 · M2 起的界面布局沿用 FableUI 的 `com.fable.layout`
+
+- **状态**：Accepted
+- **日期**：2026-10-26
+- **上下文**：FableUI 全仓约定禁用 Swing 原生布局管理器（`BorderLayout` / `BoxLayout` / `GridLayout` / `FlowLayout` / `GridBagLayout`），统一使用 `com.fable.layout`。FableCode 是否沿用需用户确认。
+- **决策**：**沿用**。FableCode 的界面布局统一使用 `FContainer` / `FHeader` / `FMain` / `FFooter` / `FAside`、`FStack`、`FRow` / `FCol`、`FSplitter` / `FSplitterPanel` 等 `com.fable.layout` API；业务代码不得新增 Swing 原生布局管理器。
+- **理由**：与 FableUI 同源风格、同一套 grow / gap / 断点语义，避免混用两套布局心智模型；用户已确认。
+- **权衡**：Swing 原生布局管理器的第三方示例不能直接照搬；需要按 `docs/LAYOUT.md` 的模型改写。非布局用途的 `JPanel` 仍可使用，但必须安装 `com.fable.layout` 的布局管理器。
 
 ---
 
 ## 待定 / 需确认的决策
 
-- ADR-008 最终 JSON 库选型（待 M1 落地）。
 - **LICENSE 协议选型**（项目当前私有，候选 MIT / Apache-2.0 / GPL-3.0，需核对 FableUI 许可后确定）。
-- `jpackage` 产物中 `acp/` 的期望位置与初始内容（开发方案 §15 第 16、20 项）。
+- `jpackage` 产物中 `acp/` 的期望位置与初始内容（`DESIGN.md` §15 第 16、20 项）。

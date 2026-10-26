@@ -278,7 +278,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 将协议版本和 Agent 能力保存在连接会话中，UI 不假定所有 Agent 支持相同功能。
 - 上述关键节点均需写入日志（见第 10 章），便于事后定位协议问题。
 - 协议字段、错误码、Agent 返回文本一律不翻译；FableCode 展示时按原文或经应用层映射后展示（见 17.4）。
-- `initialize` 请求需携带 `protocolVersion`、`capabilities` 和 `info`；`session/new` 的 `params.cwd` 必须为绝对路径；`session/prompt` 的 `prompt` 字段必须是内容块数组，而非纯文本字符串。
+- `initialize` 请求需携带 `protocolVersion`、`clientCapabilities` 和 `clientInfo`（ACP v1 官方字段名；早期文档写作 `capabilities`/`info`，以官方 schema 与实测为准）；消息按行分隔，每行一个完整 JSON-RPC 对象；`session/new` 的 `params.cwd` 必须为绝对路径；`session/prompt` 的 `prompt` 字段必须是内容块数组，而非纯文本字符串。
 
 ## 7. OpenCode 首个适配器
 

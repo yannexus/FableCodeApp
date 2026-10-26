@@ -4,22 +4,86 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
  <modelVersion>4.0.0</modelVersion>
 
+ <repositories>
+  <repository>
+   <id>maven-central-official</id> <!-- 重点：id不要叫central！ -->
+   <name>Official Maven Central</name>
+   <url>https://repo.maven.apache.org/maven2</url>
+   <releases>
+    <enabled>true</enabled>
+   </releases>
+   <snapshots>
+    <enabled>false</enabled>
+   </snapshots>
+  </repository>
+ </repositories>
+
  <groupId>io.github.yannexus</groupId>
  <artifactId>fablecode</artifactId>
  <version>0.1.0</version>
 
  <properties>
-  <maven.compiler.source>25</maven.compiler.source>
-  <maven.compiler.target>25</maven.compiler.target>
+  <!-- 字节码目标：统一使用 release，避免误用高版本 JDK API -->
+  <maven.compiler.release>25</maven.compiler.release>
+  <!-- 源码、资源与报告统一 UTF-8 -->
   <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+  <!-- 依赖版本集中管理 -->
+  <fableui.version>0.0.4</fableui.version>
+  <jackson.version>2.22.4</jackson.version>
+  <junit.version>5.14.4</junit.version>
  </properties>
 
  <dependencies>
+  <!-- GUI 框架：FableUI（Swing/JNA） -->
   <dependency>
    <groupId>io.github.yannexus</groupId>
    <artifactId>fableui</artifactId>
-   <version>0.0.4</version>
+   <version>${fableui.version}</version>
+  </dependency>
+  <!-- JSON-RPC 与配置文件解析：全项目唯一 JSON 库 -->
+  <dependency>
+   <groupId>com.fasterxml.jackson.core</groupId>
+   <artifactId>jackson-databind</artifactId>
+   <version>${jackson.version}</version>
+  </dependency>
+  <!-- 单元测试与 ACP 实测 -->
+  <dependency>
+   <groupId>org.junit.jupiter</groupId>
+   <artifactId>junit-jupiter</artifactId>
+   <version>${junit.version}</version>
+   <scope>test</scope>
   </dependency>
  </dependencies>
+
+ <build>
+  <plugins>
+   <!-- 编译插件：固定版本并显式 UTF-8 -->
+   <plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <version>3.16.0</version>
+    <configuration>
+     <release>${maven.compiler.release}</release>
+     <encoding>${project.build.sourceEncoding}</encoding>
+    </configuration>
+   </plugin>
+   <!-- 资源插件：properties 等资源按 UTF-8 打包 -->
+   <plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-resources-plugin</artifactId>
+    <version>3.5.0</version>
+    <configuration>
+     <encoding>${project.build.sourceEncoding}</encoding>
+    </configuration>
+   </plugin>
+   <!-- 测试插件：JUnit 5 -->
+   <plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-surefire-plugin</artifactId>
+    <version>3.6.0</version>
+   </plugin>
+  </plugins>
+ </build>
 
 </project>

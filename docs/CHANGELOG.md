@@ -2,21 +2,69 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的格式约定，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [0.1.0] - 2026-10-25
+## [Unreleased]
 
 ### 新增
-- 项目初始化：Maven 工程骨架，`pom.xml`（`io.github.yannexus:fablecode:0.1.0`），依赖 `fableui:0.0.4`，`maven.compiler.release=25`。
-- 文档体系（本次补全）：
-  - 根目录：`README.md`、`LICENSE`（占位）；`docs/`：`DEVELOPMENT.md`（实操）、`DESIGN.md`（设计）、`REFERENCES.md`（参考）、`CHANGELOG.md`（本文件）等。
-  - `.agents/`：`AGENTS.md`（Agent 协作规则）、`TODO.md`（任务清单），与既有 `RULES.md` 配套。
-  - `docs/`：`ROADMAP.md`（里程碑追踪）、`USAGE.md`（使用手册）、`TECH_DECISIONS.md`（ADR）、`TESTING.md`（测试清单）、`BUILD.md`（构建发布）。
-- 里程碑 M0（编码与工程基线）完成：
-  - 确认 FableUI 分支、组件 API、JDK 25 兼容性、Maven 依赖。
-  - 目录结构、i18n 门面与英文资源、日志子系统、Git 探测服务、Agent 配置服务层。
+- **M0 工程基线收尾**：
+  - `pom.xml` 改为 `maven.compiler.release=25`，固定 compiler / resources / surefire 插件版本，资源按 UTF-8 打包。
+  - 接入 Jackson（`jackson-databind`）与 JUnit 5（test）。
+  - 建立 `com.fablecode` 包骨架：`ui` / `acp` / `acp/protocol` / `agent` / `workspace` / `git` / `i18n` / `persistence` / `logging` / `runtime`。
+  - 新增资源：`acp.default.json`（OpenCode 模板）、`i18n/messages.properties` + `messages_en.properties`、`icons/` 占位。
+- **M1 ACP 原型（完成）**：
+  - `acp/protocol`：JSON-RPC 2.0 请求 / 响应 / 通知 / 错误模型。
+  - `AcpProcessManager` + `AcpStderrPump`：子进程启动、stderr 异步泵、退出与强制回收。
+  - `AcpConnection` + `AcpRequestManager`：按行收发、请求 ID 匹配、超时、请求与通知分发、无效 JSON 容错。
+  - `AcpClient`：`initialize`、`session/new`、`session/prompt`、`session/cancel` 与关闭。
+  - 权限：`session/request_permission` 解析、异步审批回调、默认拒绝、取消时统一回复 `cancelled`；真实 OpenCode 权限往返已通过。
+  - 配置：`AcpConfigRepository.loadFromAppRoot()` 读取 `<appRoot>/acp/acp.json`，缺失/非法回退内置模板；日志记录 `source=user` / `source=builtin`。
+  - `PlatformCommandResolver` + `AppPaths`：Windows `.exe` / `.cmd` / `.bat` 解析；应用根目录由 `-Dfablecode.home` 覆盖，开发环境回退工作目录。
+  - `FableCodeCli` + `scripts/run-cli.ps1`：不依赖 GUI 的命令行原型，支持 `--cwd` / `--agent` / `--prompt`、流式输出与权限编号选择。
+  - `I18n` + `I18nKeys` + 英文资源：缺失 key 回退显示 key 并记录 WARN；CLI 提示与错误摘要已资源化。
+  - **日志子系统**：`AppLog` / `LogChannel` / `LogLevel` / `LogEvent` / `LogConfig` / `LogFormatter` / `LogRedactor` / `LogRingBuffer` / `AsyncLogWriter` / `ChannelFileWriter` / `LogStorageCleaner` / `LogSystem`；异步有界队列、单 writer 线程、按通道落盘、按日与按大小轮转、保留期/总量清理、写入前脱敏、WARN 及以上汇总到 `error.log`。
+- **测试**：
+  - `AcpConnectionTest`：请求匹配、错误响应、无效 JSON 恢复、stdout EOF、超时、未知方法。
+  - `AcpEarlyExitTest`：Agent 未握手即退出时请求失败。
+  - `AcpPermissionFlowTest`：权限批准/拒绝、取消待处理权限、未知方法与非法参数。
+  - `AcpConfigRepositoryTest`：内置模板、用户配置、缺失/非法配置回退。
+  - `AppPathsTest`：应用根目录覆盖与回退。
+  - `FableCodeCliTest`：帮助、未知选项、缺失参数、Agent 不存在。
+  - `I18nTest`：文案加载、占位符格式化与缺失 key 回退。
+  - `PlatformCommandResolverTest`：Windows 批处理入口包装与参数不拆分。
+  - `LogRedactorTest` / `LogFormatterTest` / `LogSystemTest` / `ChannelFileWriterTest`：脱敏、格式、通道落盘、ERROR 汇总与轮转。
+  - `OpenCodeAcpLiveTest`：握手 + 建会话默认执行；提示词、权限、取消、端到端读文件用例按 `FABLECODE_LIVE_*` 环境变量开启。
+- **M2 桌面聊天（进行中）**：
+  - `App`：日志初始化 → FableUI LAF → 主窗口。
+  - `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` + `FSplitter` 左右分栏；工作区路径输入、目录浏览、`FTree`。
+  - `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、Ctrl+Enter 发送、发送/停止按钮。
+  - `AcpChatController`：后台启动 Agent、建立会话、串行发送、取消、默认拒绝权限，ACP 回调切回 EDT。
+  - `BottomPanel`：活动/日志标签页，日志来自内存环形缓冲。
+  - ADR-012：所有布局使用 `com.fable.layout`，禁用 Swing 原生布局管理器。
+  - `scripts/run-ui.ps1`：开发期一键启动主窗口。
 
-### 未发布
-- M1–M6 里程碑（ACP 原型、桌面聊天、审批与活动、持久化与 Git 面板、分支切换、便携版）尚未实现，见 `docs/ROADMAP.md` 与 `.agents/TODO.md`。
+### 验证
+- `mvn -B test` → **41 个用例**，37 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
+- `FABLECODE_LIVE_PROMPT=true ... OpenCodeAcpLiveTest#promptRoundTrip` → 通过。
+- `FABLECODE_LIVE_PERMISSION=true ... OpenCodeAcpLiveTest#permissionRoundTrip` → 通过（临时 `opencode.json` 强制 bash 审批）。
+- `FABLECODE_LIVE_CANCEL=true ... OpenCodeAcpLiveTest#cancelRoundTrip` → 通过（`stopReason=cancelled`）。
+- `FABLECODE_LIVE_E2E=true ... OpenCodeAcpLiveTest#readsProjectFileAndExplains` → 通过（用户配置 `source=user`，日志可定位完整往返）。
+- `.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG..."` → 输出 `PONG`，日志落到 `target/cli-home/data/logs/`。
+- `.\scripts\run-ui.ps1` → 主窗口启动，后台 `initialize` / `session/new` 成功，日志落到 `target/ui-home/data/logs/`。
+- `javap -v` 确认 class 主版本 **69**（Java 25）。
 
 ### 说明
 - 第 1 版仅提供英文（en-US）UI 文案。
+- 模型密钥由 CLI 自行管理，FableCode 不接触密钥。
 - 许可证尚未确定，见 `LICENSE`。
+
+## [0.1.0] - 2026-10-25
+
+### 新增
+- 项目初始化：Maven 工程骨架，`pom.xml`（`io.github.yannexus:fablecode:0.1.0`），依赖 `fableui:0.0.4`。
+- 文档体系：
+  - 根目录：`README.md`、`LICENSE`（占位）；`docs/`：`DEVELOPMENT.md`（实操）、`DESIGN.md`（设计）、`REFERENCES.md`（参考）、`CHANGELOG.md`（本文件）等。
+  - `.agents/`：`AGENTS.md`（Agent 协作规则）、`TODO.md`（任务清单），与既有 `RULES.md` 配套。
+  - `docs/`：`ROADMAP.md`（里程碑追踪）、`USAGE.md`（使用手册）、`TECH_DECISIONS.md`（ADR）、`TESTING.md`（测试清单）、`BUILD.md`（构建发布）。
+- Git 仓库初始化并推送 Gitee 私有仓库（`master`）。
+
+### 未发布
+- M2–M6 里程碑（桌面聊天、审批与活动、持久化与 Git 面板、分支切换、便携版）尚未完成，见 `docs/ROADMAP.md` 与 `.agents/TODO.md`。

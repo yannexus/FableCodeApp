@@ -5,7 +5,7 @@
 ## 1. 构建前置
 
 - **JDK 25（LTS）**：编译、`jlink`、`jpackage` 必须使用**同一个 JDK 25 安装**，避免版本错配。
-- **Maven 3.9.9+**：`pom.xml` 设置 `maven.compiler.release=25`（或明确最低目标），并在 `maven-compiler-plugin` 中固定。
+- **Maven 3.9+**：`pom.xml` 设置 `maven.compiler.release=25`（或明确最低目标），并在 `maven-compiler-plugin` 中固定。
 
 ## 2. 编译与测试
 
@@ -16,7 +16,7 @@ mvn test                    # 运行测试
 mvn clean package           # 打包
 ```
 
-- 若 Maven 依赖解析失败，检查 `conf/settings.xml` 的 `localRepository`（开发机用 `D:\apache-maven-3.9.9\repository`），避免 `%USERPROFILE%\.m2` 权限问题。
+- 若 Maven 依赖解析失败，先检查本机 `conf/settings.xml` 的 `localRepository`，避免 `%USERPROFILE%\.m2` 权限问题。
 - 打包时 `.properties` 必须按 **UTF-8** 打包：`maven-resources-plugin` 显式设置 `encoding=UTF-8`，避免非 ASCII 字符损坏（为后续多语言铺路）。
 
 ## 3. 便携发布（Windows x64 app-image）

@@ -1,0 +1,20 @@
+package com.fablecode.acp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * {@code initialize} 结果。
+ *
+ * @param protocolVersion    协商后的协议版本
+ * @param agentCapabilities  Agent 能力原始 JSON
+ * @param agentInfo          Agent 实现信息
+ * @param authMethods        认证方式原始 JSON
+ * @param raw                完整响应结果
+ */
+public record AcpInitializeResult(
+        int protocolVersion,
+        JsonNode agentCapabilities,
+        AcpAgentInfo agentInfo,
+        JsonNode authMethods,
+        JsonNode raw) {
+}

@@ -2,17 +2,54 @@
 
 > 整理自 `DESIGN.md` §14。用于指导开发与验收；测试新增/变更时同步更新本文。执行方式以对应里程碑的单元/手动测试为准。
 
+## 自动化实测（OpenCode ACP 与日志）
+
+```powershell
+# 单元测试 + ACP 握手/建会话；未安装 opencode 时自动跳过实测用例
+mvn -B test
+
+# 完整提示词往返（会产生一次模型调用；免费模型上游可能重试）
+$env:FABLECODE_LIVE_PROMPT='true'
+mvn -B test -Dtest=OpenCodeAcpLiveTest#promptRoundTrip
+
+# 权限审批往返（在临时目录写 opencode.json，强制 bash 命令审批）
+$env:FABLECODE_LIVE_PERMISSION='true'
+mvn -B test -Dtest=OpenCodeAcpLiveTest#permissionRoundTrip
+
+# 权限等待中取消（断言 stopReason=cancelled）
+$env:FABLECODE_LIVE_CANCEL='true'
+mvn -B test -Dtest=OpenCodeAcpLiveTest#cancelRoundTrip
+
+# 端到端：读取 AcpClient.java 并解释用途；验证用户配置来源日志
+$env:FABLECODE_LIVE_E2E='true'
+mvn -B test -Dtest=OpenCodeAcpLiveTest#readsProjectFileAndExplains
+
+# 命令行原型（日志写到 target/cli-home/data/logs）
+.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG. Do not use any tools."
+```
+
+- 实测用例位于 `src/test/java/com/fablecode/acp/OpenCodeAcpLiveTest.java`。
+- 默认只验证 `initialize` 与 `session/new`，不依赖模型认证；完整往返与权限/取消/端到端用例需显式开启环境变量。
+- 握手与提示词用例使用 `src/main/resources/acp.default.json`；端到端用例在 JUnit 临时目录创建 `<appRoot>/acp/acp.json`，验证用户配置加载，**不会**在项目根目录创建或修改 `acp/`。
+- 权限/取消用例在临时项目写入 `opencode.json`，把 bash 权限设为 `ask`，从而强制真实权限请求。
+- 实测会初始化 `target/test-logs/acp-live/` 文件日志，并断言 `ACP` / `PROCESS` / `APP` 通道真实落盘与配置来源。
+- 日志自动化覆盖：密钥脱敏、四通道写入、`ERROR` 汇总、级别过滤、按日切分、按大小滚动。
+- 日志尚未自动化覆盖：队列满丢弃计数、保留期/总量清理、只读降级、多线程并发交错。
+- 失败时先确认 `opencode acp --help` 可执行、CLI 认证/模型可用，再排查协议。
+
 ## ACP 协议
 
-- [ ] 正常初始化与新建会话。
-- [ ] 请求 ID 匹配与响应错误。
-- [ ] 多条通知连续到达。
-- [ ] 分块输出、无效 JSON、stdout EOF。
-- [ ] Agent 在初始化前或任务中退出。
-- [ ] 权限请求批准与拒绝。
-- [ ] 任务取消与进程强制终止。
+- [x] 正常初始化与新建会话。
+- [x] 请求 ID 匹配与响应错误。
+- [x] 多条通知连续到达。
+- [x] 分块输出、无效 JSON、stdout EOF。
+- [x] Agent 在初始化前或任务中退出。
+- [x] 权限请求批准与拒绝。
+- [x] 任务取消与进程强制终止。
 
 ## GUI
+
+> M2 首块界面（主窗口、工作区树、消息发送/停止、日志面板）已实现；以下条目仍待人工验收。
 
 - [ ] 长文本与代码块不阻塞窗口。
 - [ ] 快速连续事件不造成消息错序。
@@ -44,10 +81,11 @@
 
 ## ACP Agent 配置
 
-- [ ] `acp/acp.json` 存在且合法时正确加载，日志记录来源为 user 与实际路径。
-- [ ] `acp/` 目录缺失时加载内置默认，日志记录来源为 builtin，设置页有提示。
-- [ ] `acp/` 目录存在但 `acp.json` 缺失时行为与目录缺失一致。
-- [ ] `acp.json` 语法错误、agents 为空、字段类型错误时回退内置默认并记 WARN（含路径）。
+- [x] `acp/acp.json` 存在且合法时正确加载，日志记录来源为 user 与实际路径。
+- [x] `acp/` 目录缺失时加载内置默认，日志记录来源为 builtin，设置页有提示。
+- [x] `acp/` 目录存在但 `acp.json` 缺失时行为与目录缺失一致。
+- [x] `acp.json` 语法错误时回退内置默认并记 WARN（含路径）。
+- [ ] `acp.json` 的 agents 为空或字段类型错误时回退内置默认。
 - [ ] `defaultAgent` 引用不存在的 id 时回退第一个 enabled 条目。
 - [ ] `settings.json` 的 `activeAgent` 引用不存在的 id 时正确回退。
 - [ ] 应用运行期间不修改 `acp/acp.json`；退出后文件内容与修改前一致（无 GUI 保存时）。

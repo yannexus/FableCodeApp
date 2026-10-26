@@ -8,7 +8,7 @@
 | 项 | 要求 |
 |---|---|
 | JDK | **JDK 25（LTS）**；编译、`jpackage`、`jlink` 必须使用同一 JDK 25 安装 |
-| Maven | 3.9.9+；`pom.xml` 使用 `maven.compiler.release=25` |
+| Maven | 3.9+；`pom.xml` 使用 `maven.compiler.release=25` |
 | git | 系统 `git`（项目通过子进程调用，不引入 JGit） |
 | OpenCode CLI | 支持 ACP 的 CLI（`opencode`，用于 M1 验证与运行） |
 | 目标平台 | Windows 10/11 x64（开发可在任意平台，打包产物为 Windows 便携目录） |
@@ -17,7 +17,7 @@
 
 ```powershell
 java -version          # 期望 openjdk 25
-mvn -version           # 期望 Maven 3.9.9
+mvn -version           # 期望 Maven 3.9+
 git --version
 ```
 
@@ -33,11 +33,30 @@ mvn compile                 # 编译
 # 测试
 mvn test
 
+# 完整 ACP 提示词实测（需本机安装并配置 opencode）
+$env:FABLECODE_LIVE_PROMPT='true'
+mvn test -Dtest=OpenCodeAcpLiveTest#promptRoundTrip
+
+# 权限 / 取消 / 端到端实测（按需开启）
+$env:FABLECODE_LIVE_PERMISSION='true'
+mvn test -Dtest=OpenCodeAcpLiveTest#permissionRoundTrip
+$env:FABLECODE_LIVE_CANCEL='true'
+mvn test -Dtest=OpenCodeAcpLiveTest#cancelRoundTrip
+$env:FABLECODE_LIVE_E2E='true'
+mvn test -Dtest=OpenCodeAcpLiveTest#readsProjectFileAndExplains
+
+# 命令行 ACP 原型（M1；日志在 target/cli-home/data/logs）
+.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG. Do not use any tools."
+
+# FableUI 主窗口（M2 开发期；日志在 target/ui-home/data/logs）
+.\scripts\run-ui.ps1
+
 # 打包（详见 BUILD.md）
 mvn clean package
 ```
 
-> 构建链路：`mvn compile` / `mvn test` 应在 M0 之后随时可跑；若失败，检查 Maven `settings.xml` 的 `localRepository` 是否指向本机仓库，避免 `%USERPROFILE%\.m2` 权限问题。
+> 构建链路：`mvn compile` / `mvn test` 应随时可跑；若失败，检查 Maven `settings.xml` 的 `localRepository` 是否指向本机仓库，避免 `%USERPROFILE%\.m2` 权限问题。
+> `OpenCodeAcpLiveTest` 在未安装 `opencode` 时自动跳过；默认只跑握手与建会话，完整提示词、权限、取消与端到端用例需显式设置对应 `FABLECODE_LIVE_*` 环境变量。
 
 ## 3. 目录导航
 
@@ -53,7 +72,6 @@ FableCode/
 │   ├── HANDOFF.md                 # 交接文档
 │   ├── ROADMAP.md  USAGE.md  TECH_DECISIONS.md  TESTING.md  BUILD.md
 ├── src/main/java/com/fablecode/
-│   ├── App.java
 │   ├── ui/                        # 主窗口、工作区、分支条、Git/日志/设置面板、审批
 │   ├── acp/                       # ACP 客户端：连接、请求管理、事件分发、权限
 │   │   └── protocol/              #   JSON-RPC 消息 / 请求 / 响应 / 通知
@@ -63,11 +81,12 @@ FableCode/
 │   ├── i18n/                      # 文案门面、key 常量、locale 解析、格式化
 │   ├── persistence/               # 设置 / 最近工作区持久化
 │   ├── logging/                   # 结构化日志：异步写入、轮转、脱敏、诊断导出
-│   └── runtime/                   # 路径定位、平台命令解析
+│   └── runtime/                   # 路径定位、平台命令解析、FableCodeCli
 ├── src/main/resources/
 │   ├── icons/
 │   ├── i18n/                      # messages.properties / messages_en.properties
 │   └── acp.default.json           # 内置 Agent 默认模板
+├── scripts/                       # 开发脚本（run-cli.ps1 / run-ui.ps1）
 ├── docs/                          # 方案、路线图、使用、ADR、测试、构建
 ├── .agents/                       # RULES.md + AGENTS.md + TODO.md
 └── .mem/                          # MEMORY.md + 每日进度

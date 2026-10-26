@@ -1,0 +1,79 @@
+package com.fablecode.runtime;
+
+import java.nio.file.Path;
+
+/**
+ * 应用路径定位。
+ *
+ * <p>便携版根目录由启动脚本通过 {@code -Dfablecode.home=<dir>} 指定；开发环境回退到当前
+ * 工作目录。配置位于 {@code acp/}，数据位于 {@code data/}。</p>
+ */
+public final class AppPaths {
+
+    /** 应用根目录系统属性名。 */
+    public static final String HOME_PROPERTY = "fablecode.home";
+
+    /** ACP 配置目录名。 */
+    public static final String ACP_DIRECTORY = "acp";
+
+    /** ACP 配置文件名。 */
+    public static final String ACP_CONFIG_FILE = "acp.json";
+
+    /** 数据目录名。 */
+    public static final String DATA_DIRECTORY = "data";
+
+    /** 日志目录名。 */
+    public static final String LOGS_DIRECTORY = "logs";
+
+    /** 工具类禁止实例化。 */
+    private AppPaths() {
+    }
+
+    /**
+     * 应用根目录。
+     *
+     * @return 绝对路径
+     */
+    public static Path appRoot() {
+        return resolve(System.getProperty(HOME_PROPERTY), Path.of("").toAbsolutePath());
+    }
+
+    /**
+     * ACP 配置文件路径 {@code <appRoot>/acp/acp.json}。
+     *
+     * @return 配置文件路径
+     */
+    public static Path acpConfigFile() {
+        return appRoot().resolve(ACP_DIRECTORY).resolve(ACP_CONFIG_FILE);
+    }
+
+    /**
+     * 数据目录 {@code <appRoot>/data}。
+     *
+     * @return 数据目录
+     */
+    public static Path dataDirectory() {
+        return appRoot().resolve(DATA_DIRECTORY);
+    }
+
+    /**
+     * 日志目录 {@code <appRoot>/data/logs}。
+     *
+     * @return 日志目录
+     */
+    public static Path logsDirectory() {
+        return dataDirectory().resolve(LOGS_DIRECTORY);
+    }
+
+    /**
+     * 解析根目录：优先使用显式覆盖值，否则使用回退目录。
+     *
+     * @param override 覆盖值；可为 null 或空白
+     * @param fallback 回退目录
+     * @return 绝对路径
+     */
+    static Path resolve(String override, Path fallback) {
+        Path base = override == null || override.isBlank() ? fallback : Path.of(override);
+        return base.toAbsolutePath().normalize();
+    }
+}

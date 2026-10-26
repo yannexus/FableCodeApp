@@ -1,0 +1,410 @@
+package com.fablecode.acp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fablecode.acp.protocol.AcpErrorCodes;
+import com.fablecode.acp.protocol.AcpNotification;
+import com.fablecode.acp.protocol.AcpRequestException;
+import com.fablecode.acp.protocol.AcpResponse;
+import com.fablecode.agent.AgentProfile;
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ * ACP 客户端：负责初始化、会话创建、提示词发送、权限请求、取消与关闭。
+ *
+ * <p>权限决策由 {@link AcpPermissionHandler} 提供；默认策略为拒绝。审批对话框在 M3 接入，
+ * 本层不依赖 UI。</p>
+ */
+public final class AcpClient implements AutoCloseable {
+
+    /** 客户端支持的 ACP 协议版本。 */
+    public static final int PROTOCOL_VERSION = 1;
+
+    /** 客户端程序化名称。 */
+    private static final String CLIENT_NAME = "fablecode";
+
+    /** 客户端展示名称。 */
+    private static final String CLIENT_TITLE = "FableCode";
+
+    /** 客户端版本。 */
+    private static final String CLIENT_VERSION = "0.1.0";
+
+    /** 权限请求方法名。 */
+    private static final String METHOD_REQUEST_PERMISSION = "session/request_permission";
+
+    /** 子进程管理器；测试用连接时为 null。 */
+    private final AcpProcessManager processManager;
+
+    /** ACP 连接。 */
+    private final AcpConnection connection;
+
+    /** 会话更新监听器。 */
+    private final Consumer<AcpSessionUpdate> updateListener;
+
+    /** 权限决策处理器。 */
+    private final AcpPermissionHandler permissionHandler;
+
+    /** 权限决策线程：避免阻塞协议读线程。 */
+    private final ExecutorService permissionExecutor;
+
+    /** 待处理权限请求：JSON-RPC id → 请求上下文。 */
+    private final ConcurrentHashMap<JsonNode, PendingPermission> pendingPermissions =
+            new ConcurrentHashMap<>();
+
+    /** 关闭幂等标记。 */
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    /**
+     * 创建客户端。
+     *
+     * @param processManager    子进程管理器；测试用连接时可为 null
+     * @param connection        ACP 连接
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     */
+    AcpClient(AcpProcessManager processManager,
+              AcpConnection connection,
+              Consumer<AcpSessionUpdate> updateListener,
+              AcpPermissionHandler permissionHandler) {
+        this.processManager = processManager;
+        this.connection = Objects.requireNonNull(connection, "connection");
+        this.updateListener = updateListener == null ? update -> {
+        } : updateListener;
+        this.permissionHandler = permissionHandler == null
+                ? AcpPermissionHandler.denyAll()
+                : permissionHandler;
+        this.permissionExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "fablecode-acp-permission");
+            thread.setDaemon(true);
+            return thread;
+        });
+        connection.setNotificationHandler(this::onNotification);
+        connection.setRequestHandler(this::onIncomingRequest);
+    }
+
+    /**
+     * 启动 Agent 子进程并建立 ACP 连接（默认拒绝权限）。
+     *
+     * @param profile          Agent 启动定义
+     * @param workingDirectory 子进程工作目录
+     * @param updateListener   会话更新监听器
+     * @return ACP 客户端
+     * @throws IOException 子进程启动失败
+     */
+    public static AcpClient launch(AgentProfile profile, Path workingDirectory,
+                                   Consumer<AcpSessionUpdate> updateListener) throws IOException {
+        return launch(profile, workingDirectory, updateListener, AcpPermissionHandler.denyAll());
+    }
+
+    /**
+     * 启动 Agent 子进程并建立 ACP 连接。
+     *
+     * @param profile           Agent 启动定义
+     * @param workingDirectory  子进程工作目录
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     * @return ACP 客户端
+     * @throws IOException 子进程启动失败
+     */
+    public static AcpClient launch(AgentProfile profile, Path workingDirectory,
+                                   Consumer<AcpSessionUpdate> updateListener,
+                                   AcpPermissionHandler permissionHandler) throws IOException {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(workingDirectory, "workingDirectory");
+        AcpLaunchSpec spec = new AcpLaunchSpec(
+                profile.command(), profile.args(), workingDirectory, profile.env());
+        AcpProcessManager processManager = AcpProcessManager.start(spec, null);
+        AcpConnection connection = new AcpConnection(
+                processManager.stdin(), processManager.stdout(), new ObjectMapper(), AcpTimeouts.REQUEST_MS);
+        AcpClient client = new AcpClient(processManager, connection, updateListener, permissionHandler);
+        connection.start();
+        return client;
+    }
+
+    /**
+     * 执行 ACP 初始化握手。
+     *
+     * @return 初始化结果
+     */
+    public AcpInitializeResult initialize() {
+        Map<String, Object> clientCapabilities = new LinkedHashMap<>();
+        clientCapabilities.put("fs", Map.of(
+                "readTextFile", false,
+                "writeTextFile", false));
+        clientCapabilities.put("terminal", false);
+
+        Map<String, Object> clientInfo = new LinkedHashMap<>();
+        clientInfo.put("name", CLIENT_NAME);
+        clientInfo.put("title", CLIENT_TITLE);
+        clientInfo.put("version", CLIENT_VERSION);
+
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("protocolVersion", PROTOCOL_VERSION);
+        params.put("clientCapabilities", clientCapabilities);
+        params.put("clientInfo", clientInfo);
+
+        JsonNode result = awaitResult("initialize", params, AcpTimeouts.INITIALIZE_MS);
+        int protocolVersion = result.path("protocolVersion").asInt();
+        JsonNode agentInfoNode = result.path("agentInfo");
+        AcpAgentInfo agentInfo = new AcpAgentInfo(
+                agentInfoNode.path("name").asText(""),
+                agentInfoNode.path("title").asText(""),
+                agentInfoNode.path("version").asText(""));
+        return new AcpInitializeResult(
+                protocolVersion,
+                result.get("agentCapabilities"),
+                agentInfo,
+                result.get("authMethods"),
+                result);
+    }
+
+    /**
+     * 创建会话。
+     *
+     * @param cwd 会话工作目录，必须为绝对路径
+     * @return 会话信息
+     */
+    public AcpSession newSession(Path cwd) {
+        Objects.requireNonNull(cwd, "cwd");
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("cwd", cwd.toAbsolutePath().normalize().toString());
+        params.put("mcpServers", List.of());
+        JsonNode result = awaitResult("session/new", params, AcpTimeouts.SESSION_NEW_MS);
+        String sessionId = result.path("sessionId").asText("");
+        if (sessionId.isBlank()) {
+            throw new AcpRequestException(-1, "session/new returned no sessionId");
+        }
+        return new AcpSession(sessionId, result.get("configOptions"));
+    }
+
+    /**
+     * 发送文本提示词并等待本轮完成。
+     *
+     * @param sessionId 会话 ID
+     * @param text      用户文本
+     * @return 停止原因
+     */
+    public AcpPromptResult prompt(String sessionId, String text) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(text, "text");
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("sessionId", sessionId);
+        params.put("prompt", List.of(Map.of("type", "text", "text", text)));
+        JsonNode result = awaitResult("session/prompt", params, AcpTimeouts.PROMPT_MS);
+        return new AcpPromptResult(result.path("stopReason").asText(""), result);
+    }
+
+    /**
+     * 取消当前会话的进行中任务（通知），并把该会话待处理的权限请求回复为 cancelled。
+     *
+     * @param sessionId 会话 ID
+     */
+    public void cancel(String sessionId) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        connection.notify("session/cancel", Map.of("sessionId", sessionId));
+        for (Map.Entry<JsonNode, PendingPermission> entry : pendingPermissions.entrySet()) {
+            PendingPermission pending = entry.getValue();
+            if (sessionId.equals(pending.request().sessionId())
+                    && pendingPermissions.remove(entry.getKey()) != null) {
+                respondPermission(pending, AcpPermissionDecision.cancelled());
+            }
+        }
+    }
+
+    /**
+     * 关闭连接与子进程；待处理权限请求统一回复 cancelled。
+     */
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        for (Map.Entry<JsonNode, PendingPermission> entry : pendingPermissions.entrySet()) {
+            PendingPermission pending = entry.getValue();
+            if (pendingPermissions.remove(entry.getKey()) != null) {
+                respondPermission(pending, AcpPermissionDecision.cancelled());
+            }
+        }
+        permissionExecutor.shutdownNow();
+        try {
+            connection.close();
+        } finally {
+            if (processManager != null) {
+                processManager.close();
+            }
+        }
+    }
+
+    /**
+     * 处理 Agent 发起的请求。
+     *
+     * @param request    请求
+     * @param connection 当前连接
+     */
+    private void onIncomingRequest(AcpIncomingRequest request, AcpConnection connection) {
+        if (!METHOD_REQUEST_PERMISSION.equals(request.method())) {
+            connection.respondError(request.id(), AcpErrorCodes.METHOD_NOT_FOUND, "Method not supported");
+            return;
+        }
+        AcpPermissionRequest permissionRequest;
+        try {
+            permissionRequest = parsePermissionRequest(request.params());
+        } catch (RuntimeException e) {
+            AppLog.warn(LogChannel.ACP, "permission_request_invalid id={0}", request.id());
+            connection.respondError(request.id(), AcpErrorCodes.INVALID_PARAMS, "Invalid permission request");
+            return;
+        }
+        PendingPermission pending = new PendingPermission(request, permissionRequest);
+        pendingPermissions.put(request.id(), pending);
+        AppLog.info(LogChannel.ACP,
+                "permission_request sessionId={0} toolCallId={1} options={2}",
+                permissionRequest.sessionId(), permissionRequest.toolCallId(), permissionRequest.options().size());
+        permissionExecutor.execute(() -> resolvePermission(pending));
+    }
+
+    /**
+     * 在权限线程上执行决策并回传。
+     *
+     * @param pending 待处理请求
+     */
+    private void resolvePermission(PendingPermission pending) {
+        AcpPermissionDecision decision;
+        try {
+            decision = permissionHandler.decide(pending.request());
+        } catch (RuntimeException e) {
+            AppLog.error(LogChannel.ACP, "permission_handler_failed sessionId={0} toolCallId={1}",
+                    e, pending.request().sessionId(), pending.request().toolCallId());
+            decision = AcpPermissionDecision.cancelled();
+        }
+        if (decision == null) {
+            decision = AcpPermissionDecision.cancelled();
+        }
+        if (pendingPermissions.remove(pending.incoming().id()) == null) {
+            return;
+        }
+        respondPermission(pending, decision);
+    }
+
+    /**
+     * 回传权限决策。
+     *
+     * @param pending  待处理请求
+     * @param decision 决策
+     */
+    private void respondPermission(PendingPermission pending, AcpPermissionDecision decision) {
+        Map<String, Object> outcome = decision.isCancelled()
+                ? Map.of("outcome", "cancelled")
+                : Map.of("outcome", "selected", "optionId", decision.optionId());
+        connection.respondResult(pending.incoming().id(), Map.of("outcome", outcome));
+        AppLog.info(LogChannel.ACP,
+                "permission_decision sessionId={0} toolCallId={1} optionId={2}",
+                pending.request().sessionId(), pending.request().toolCallId(),
+                decision.isCancelled() ? "cancelled" : decision.optionId());
+    }
+
+    /**
+     * 解析权限请求参数。
+     *
+     * @param params 原始参数
+     * @return 权限请求
+     */
+    private static AcpPermissionRequest parsePermissionRequest(JsonNode params) {
+        if (params == null || !params.isObject()) {
+            throw new IllegalArgumentException("permission params missing");
+        }
+        String sessionId = params.path("sessionId").asText("");
+        if (sessionId.isBlank()) {
+            throw new IllegalArgumentException("permission sessionId missing");
+        }
+        List<AcpPermissionOption> options = new ArrayList<>();
+        JsonNode optionsNode = params.get("options");
+        if (optionsNode != null && optionsNode.isArray()) {
+            for (JsonNode node : optionsNode) {
+                String optionId = node.path("optionId").asText("");
+                if (optionId.isBlank()) {
+                    continue;
+                }
+                options.add(new AcpPermissionOption(
+                        optionId,
+                        node.path("name").asText(""),
+                        node.path("kind").asText("")));
+            }
+        }
+        return new AcpPermissionRequest(sessionId, params.get("toolCall"), options, params);
+    }
+
+    /**
+     * 发送请求并等待结果。
+     *
+     * @param method    方法名
+     * @param params    参数
+     * @param timeoutMs 超时
+     * @return 成功结果
+     */
+    private JsonNode awaitResult(String method, Object params, long timeoutMs) {
+        AcpResponse response;
+        try {
+            response = connection.request(method, params, timeoutMs).join();
+        } catch (CompletionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            if (cause instanceof TimeoutException) {
+                throw new AcpRequestException(-1, method + " timed out after " + timeoutMs + " ms");
+            }
+            throw new AcpRequestException(method + " failed: " + cause.getMessage(), cause);
+        }
+        if (response.error() != null) {
+            throw new AcpRequestException(response.error().code(), response.error().message());
+        }
+        JsonNode result = response.result();
+        if (result == null || result.isNull()) {
+            throw new AcpRequestException(-1, method + " returned no result");
+        }
+        return result;
+    }
+
+    /**
+     * 分发通知；首期只处理 {@code session/update}。
+     *
+     * @param notification 通知
+     */
+    private void onNotification(AcpNotification notification) {
+        if (!"session/update".equals(notification.method())) {
+            AppLog.info(LogChannel.ACP, "notification_ignored method={0}", notification.method());
+            return;
+        }
+        JsonNode params = notification.params();
+        if (params == null) {
+            AppLog.warn(LogChannel.ACP, "session_update_missing_params");
+            return;
+        }
+        JsonNode update = params.get("update");
+        String kind = update == null ? "" : update.path("sessionUpdate").asText("");
+        updateListener.accept(new AcpSessionUpdate(
+                params.path("sessionId").asText(""), kind, update));
+    }
+
+    /**
+     * 待处理权限请求。
+     *
+     * @param incoming 原始 JSON-RPC 请求
+     * @param request  解析后的权限请求
+     */
+    private record PendingPermission(AcpIncomingRequest incoming, AcpPermissionRequest request) {
+    }
+}

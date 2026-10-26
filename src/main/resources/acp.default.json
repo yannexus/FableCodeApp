@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "defaultAgent": "opencode",
+  "agents": [
+    {
+      "id": "opencode",
+      "displayName": "OpenCode",
+      "command": "opencode",
+      "args": ["acp"],
+      "enabled": true,
+      "env": {}
+    }
+  ]
+}

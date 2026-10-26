@@ -4,7 +4,7 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**M0 编码与工程基线已完成，进入 M1（ACP 验证）阶段**。详细进度见 [docs/ROADMAP.md](docs/ROADMAP.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**M0、M1 已完成，M2（桌面聊天）进行中**——FableUI 主窗口、工作区树、对话发送/停止、底部日志面板已可运行；真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。详细进度见 [docs/ROADMAP.md](docs/ROADMAP.md)、[docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 特性
 
@@ -27,6 +27,24 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 4. 新建会话，发送消息；必要时处理权限审批。
 
 > 详细安装、构建与打包说明见 [docs/USAGE.md](docs/USAGE.md)、[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 与 [docs/BUILD.md](docs/BUILD.md)。
+
+### 开发期运行
+
+M2 主窗口（FableUI）可直接运行：
+
+```powershell
+.\scripts\run-ui.ps1
+```
+
+窗口会打开当前目录作为工作区，并在后台连接 `opencode acp`；日志写入 `target/ui-home/data/logs/`，不污染源码目录。
+
+M1 的 ACP 命令行原型仍保留：
+
+```powershell
+.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG. Do not use any tools."
+```
+
+脚本会编译项目、生成依赖 classpath，并在 `target/cli-home/` 下初始化日志。Agent 权限请求默认拒绝，需在控制台按编号明确选择。
 
 ## 文档导航
 

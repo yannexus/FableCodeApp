@@ -6,7 +6,7 @@
 ## 项目定位
 
 - **FableCode**：Windows 桌面「编程 Agent 工作台」。自身只做 GUI + ACP 客户端 + 权限审批 + 配置/日志/i18n/便携打包；**不自研 Agent Runtime**，模型调用、代码分析、工具执行全部交给本机 CLI 子进程（首期 OpenCode）。
-- **权威设计文档**：`docs/fablecode开发文档.md`（v0.8，2026-10-25，1250 行 / 18 章）。动工前先读对应章节；文档与代码冲突时以文档为准并同步修正，**不确定的改动先问用户**。
+- **权威设计文档**：`docs/DESIGN.md`（由原 `docs/fablecode开发文档.md` 拆分而来；动工前先读对应章节）。文档与代码冲突时以文档为准并同步修正，**不确定的改动先问用户**。
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
@@ -15,28 +15,30 @@
 
 | 项 | 值 |
 |---|---|
-| Java | JDK 25（本机 `D:\jdk-25`，`openjdk 25 2025-09-16` / `25+36-3489`） |
-| Maven | 3.9.9，platform encoding 已是 UTF-8 |
+| Java | **JDK 25（LTS）**；具体安装路径与补丁版本以本机 `java -version` 为准 |
+| Maven | **3.9+**；具体版本以本机 `mvn -v` 为准 |
 | 本项目坐标 | `io.github.yannexus:fablecode:0.1.0`（用户 2026-10-25 已改版本号） |
 | GUI | `io.github.yannexus:fableui:0.0.4`（包名 `com.fable.*`，无 module-info） |
-| JSON | **Jackson**（用户 2026-10-25 拍板；Gson 已排除，不得再引入第二套） |
+| JSON | **Jackson**（用户 2026-10-25 拍板；Gson 已排除，不得再引入第二套；当前 `jackson-databind:2.22.4`） |
 | 日志 | JDK 内置 `java.util.logging` + 自定义异步 Handler（不引 SLF4J/Logback） |
 | i18n | JDK `ResourceBundle` + UTF-8 `.properties`（不引 ICU4J） |
 | Git | 调系统 `git` 可执行文件（不引 JGit） |
 | 包名 | `com.fablecode`（文档 §5 目录约定） |
 
-**本机 Maven 本地仓库不在默认位置**：`D:\apache-maven-3.9.9\repository`（`conf/settings.xml` 里显式配了 `localRepository`）。查依赖是否装好要去这里，不要查 `%USERPROFILE%\.m2`（那里不存在）。
+**本机 Maven 本地仓库位置不固定**：以本机 `conf/settings.xml` 的 `localRepository` 为准（不同开发机可能不同）。查依赖是否装好要去该路径，不要假设 `%USERPROFILE%\.m2`。
 
-**FableUI 0.0.4 来源**：`D:\apache-maven-3.9.9\repository\io\github\yannexus\fableui\0.0.4\`，含 `fableui-0.0.4.jar` / `-sources.jar` / `-javadoc.jar` 与 `.asc`；`mvn dependency:resolve` 已 BUILD SUCCESS。
+**FableUI 0.0.4 来源**：本机 Maven 本地仓库的 `io/github/yannexus/fableui/0.0.4/`（路径见 `conf/settings.xml` 的 `localRepository`），含 `fableui-0.0.4.jar` / `-sources.jar` / `-javadoc.jar` 与 `.asc`；`mvn dependency:resolve` 已 BUILD SUCCESS。
 
-## 本机环境基线（已实测，2026-10-25）
+## 本机环境基线
 
-- JDK 25：`java -version` → `openjdk version "25" 2025-09-16`。
-- Maven 3.9.9；`Maven home: D:\apache-maven-3.9.9`；`Java runtime: D:\jdk-25`。
-- git：`2.53.0.windows.3`。
-- OpenCode CLI：`D:\node\node_global\opencode.cmd`（在 PATH 上）。**版本号与 ACP v1 实际行为仍未实测**，M1 必做。
+> 各开发机的 JDK / Maven / git / OpenCode 版本可能不同，**具体小版本不作为项目约束**。只要求 JDK 25、Maven 3.9+、系统 git、可用的 `opencode acp`。
+
+- JDK 25：以本机 `java -version` 为准。
+- Maven 3.9+：以本机 `mvn -v` 为准；本地仓库路径看 `conf/settings.xml` 的 `localRepository`。
+- git：系统 `git`，以 `git --version` 为准。
+- OpenCode CLI：需支持 `acp` 子命令（`opencode acp --help` 可验证）。**2026-10-26 已实测 `opencode acp` 可用**；版本号以本机 `opencode --version` 为准。
 - FableUI 源码：`D:\IdeaProjects\FableUI`，分支/版本 `v0.0.4`，commit `7eaf31e`（2026-10-25「升级 JDK 25 并同步运行环境文档」）。改动 UI 前**读该仓库源码 + `docs/USAGE.md`**，不要凭类名猜 API。
-- 本仓库已是 git 仓库：分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**），首提交 `3d03cb1`（2026-10-25）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agent/` 入库。
+- 本仓库已是 git 仓库：分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
 - **远端凭据纪律**：Gitee 访问令牌**只用于一次性推送**（走 `-c credential.helper=` + 带凭据的临时 URL，不写入 `.git/config`、不进 Windows 凭据管理器）。**任何情况下不得把令牌写进仓库文件、记忆或提交信息。**
 
 ## 已验证的 FableUI 事实（0.0.4，供 FableCode 直接使用）
@@ -49,6 +51,27 @@
 - 字体族可用性判断不能用 `getAvailableFontFamilyNames()` 集合匹配（中文 Windows 返回本地化族名），要用 `new Font(family, PLAIN, n).getFamily(Locale.ENGLISH)` 比对。
 - FableUI 自身约定 `src/main/java` 内禁用 `BorderLayout`/`BoxLayout`/`GridLayout`/`FlowLayout`/`GridBagLayout`，统一用 `com.fable.layout`；布局装的是 `LayoutManager` 而非容器（`super(new FStack())`）。**FableCode 是否沿用该约定：待用户确认**（建议沿用，保持同源风格）。
 - FableUI 自带 `FableLog`（debug 默认静默 / warn 单行 stderr）。FableCode 用文档定义的 `AppLog` 体系，**两者不混用**，也不要把 FableCode 日志塞进 FableUI 的门面。
+
+## 已实测的 ACP / OpenCode 事实（2026-10-26）
+
+- **传输**：stdout 每行一个完整 JSON-RPC 2.0 对象（换行分隔），不是 `Content-Length` 分帧。
+- **`initialize` 字段**：ACP v1 官方字段为 `protocolVersion` / `clientCapabilities` / `clientInfo`（早期设计文档写成 `capabilities` / `info`，已在 `DESIGN.md` §6.3 修正）。OpenCode 2.x 实测接受该字段组合。
+- **`session/new`**：必须带绝对路径 `params.cwd` 与 `mcpServers`（可为空数组）；返回 `sessionId` 与 `configOptions`（模型 / 推理强度 / 模式）。
+- **`session/prompt`**：`prompt` 必须是内容块数组，例如 `[{"type":"text","text":"..."}]`；结果返回 `stopReason`。
+- **`session/update`**：通知形态 `params.sessionId` + `params.update.sessionUpdate`；文本增量在 `update.content.text`。
+- **OpenCode 可用性**：`opencode acp`（无额外参数）可启动；未登录时也可用内置免费模型；`session/new` 默认模型由 CLI 决定。免费模型上游可能 503 并重试。
+- **Windows 启动**：npm 安装的 `opencode` 实际入口是 `opencode.cmd`，ProcessBuilder 需经 `cmd.exe /d /c`；已由 `PlatformCommandResolver` 处理并通过实测。
+- **实测用例**：`OpenCodeAcpLiveTest`（默认握手 + 建会话；`FABLECODE_LIVE_PROMPT=true` 时跑完整提示词往返）。
+
+## 日志子系统事实（M1-2，2026-10-26）
+
+- 入口：`LogSystem.initialize(LogConfig)` 装配 JUL logger + 通道 Handler + `AsyncLogWriter`；退出调用 `LogSystem.shutdown()`。
+- 通道：`APP` / `ACP` / `AGENT_STDERR` / `PROCESS` / `GIT` / `ERROR`；WARN 及以上同时写 `error.log`。
+- 文件：`app-YYYY-MM-DD.log`、`acp-YYYY-MM-DD.log`、`agent-stderr-YYYY-MM-DD.log`、`process-YYYY-MM-DD.log`、`git-YYYY-MM-DD.log`、`error.log`。
+- 异步：有界 `ArrayBlockingQueue`（默认 8192）+ 单 `fablecode-log-writer` 线程；低级别队列满时丢弃并计数，WARN/ERROR 短超时后同步写 `ERROR`。
+- 脱敏：键值（api_key/token/secret/password/authorization）、Bearer、`sk-`/`ghp_`/`gho_`/`xoxb-` 前缀；作用于消息与异常堆栈。
+- 轮转：按日切分、单文件 8 MB、最多 5 个滚动文件、保留 7 天、目录总量 50 MB；stderr 单独 20 MB 上限。
+- 测试：`LogRedactorTest`、`LogSystemTest`、`ChannelFileWriterTest`；ACP 实测会断言日志真实落盘到 `target/test-logs/acp-live/`。
 
 ## 用户已拍板的决策
 
@@ -87,17 +110,48 @@
 
 ## 现状与待办
 
-已完成：文档通读；JDK/Maven/git/opencode 环境核对；FableUI 依赖接入并验证可解析；长期记忆建立。
+已完成（2026-10-26）：
 
-待办（按微服务里程碑 M0→M6）：
-1. **pom 补全**：`maven.compiler.release=25`（当前是 `source/target`，文档要求 `release`）、`maven-compiler-plugin` 固定版本、surefire、`maven-resources-plugin` 的 `encoding=UTF-8`、Jackson 依赖（`jackson-databind`）。
-2. **资源骨架**：`src/main/resources/acp.default.json`（内置 OpenCode 模板）、`i18n/messages.properties` + `messages_en.properties`（初始 key 集）、`icons/`。
-3. **代码骨架**：`com.fablecode` 下按文档 §5 建包（`ui` / `acp` / `protocol` / `agent` / `workspace` / `git` / `i18n` / `persistence` / `logging` / `runtime`）。
-4. **M1 ACP 原型**（不碰 GUI）：进程启动 → `initialize` → `session/new`（`params.cwd` 绝对路径）→ `session/prompt`（`prompt` 必须是内容块数组）→ 收 `session/update` → 取消/退出清理；同时落地 APP/ACP/AGENT_STDERR/PROCESS 日志与 `I18n` 门面。
-5. **实测 OpenCode**：`opencode acp` 是否被当前版本接受、是否提供 ACP v1、模型/认证是否就绪、`cwd` 是否生效、权限请求与取消行为。
-6. **待确认**：FableCode 是否沿用 FableUI 的「禁用 Swing 原生布局管理器」约定。
-7. **文档待修**：`docs/fablecode开发文档.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有），按约定第 4 条应补齐并同步。
-8. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（文档 §15 第 16、20 条）。
+- 文档通读；FableUI 依赖接入并验证可解析；长期记忆建立；Git 仓库推送。
+- **M0 工程基线**：`pom.xml`（`release=25`、插件固定版本、Jackson、JUnit 5）、`com.fablecode` 包骨架、`acp.default.json` 与 `messages*.properties`。
+- **M1 ACP 原型（完成）**：
+  - 子进程管理 / stderr 泵 / JSON-RPC 连接与请求匹配 / `initialize` / `session/new` / `session/prompt` / `session/cancel`；真实 OpenCode 往返通过。
+  - `session/request_permission` 服务层处理：异步审批线程、默认拒绝、取消时回复 `cancelled`；真实权限往返通过。
+  - `AcpConfigRepository.loadFromAppRoot()` 读取 `<appRoot>/acp/acp.json`，缺失/非法回退内置模板；日志记录 `source=user` / `source=builtin`。
+  - `FableCodeCli` + `scripts/run-cli.ps1` 命令行原型；`AppPaths` 用 `-Dfablecode.home` 覆盖应用根目录。
+  - **文件日志**：6 通道异步落盘、脱敏、按日/按大小轮转、ERROR 汇总。
+  - 取消、stdout EOF、进程提前退出、超时、无效 JSON、错误响应、配置回退、CLI 参数测试。
+  - 端到端：Agent 读取 `AcpClient.java` 并解释用途，日志可定位完整往返与用户配置来源。
+- **测试**：`mvn -B test` → 41 个用例，37 通过、4 个实时用例按环境变量跳过；`OpenCodeAcpLiveTest` 含握手（默认）、提示词（`FABLECODE_LIVE_PROMPT`）、权限（`FABLECODE_LIVE_PERMISSION`）、取消（`FABLECODE_LIVE_CANCEL`）、端到端（`FABLECODE_LIVE_E2E`）。
+- **M2 首块界面（进行中）**：`App` / `FableCodeFrame` / `ChatPanel` / `BottomPanel` / `AcpChatController`；已用 `scripts/run-ui.ps1` 启动主窗口并完成后台 `initialize` / `session/new`。布局遵循 ADR-012，全部使用 `com.fable.layout`。
+
+待办（M2 进行中）：
+
+1. **M2 收尾**：GUI 稳定性验收（长文本、快速事件、关闭窗口时运行中任务）、文案复核、视觉细节。
+2. **文档待修**：`DESIGN.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有）。
+3. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（`DESIGN.md` §15 第 16、20 条）。
+4. **M3**：权限审批对话框、活动列表、错误提示。
+
+## M2 关键事实（2026-10-26）
+
+- **布局约定**：ADR-012 已确认沿用 FableUI 约定，业务代码禁止新增 `BorderLayout` / `BoxLayout` / `GridLayout` / `FlowLayout` / `GridBagLayout`；统一用 `FContainer` / `FHeader` / `FMain` / `FFooter` / `FStack` / `FSplitter`。
+- **UI 结构**：`FableCodeFrame` = header（路径输入 + 浏览/打开）+ main（`FSplitter`：左工作区 `FTree`，右 `ChatPanel` + `BottomPanel`）+ footer 状态栏。
+- **线程模型**：`AcpChatController` 的 ACP 操作在单线程 `fablecode-ui-acp` 上串行执行；ACP 读线程/权限线程回调 listener，UI 适配器用 `SwingUtilities.invokeLater` 切回 EDT。
+- **权限**：M2 主窗口仍使用 `AcpPermissionHandler.denyAll()` 并在对话区提示；审批对话框留到 M3。
+- **日志面板**：`BottomPanel` 每 800ms 从 `LogSystem.ringBuffer().snapshot()` 刷新，不读文件；日志文本保持英文原样。
+
+## M1 关键事实（2026-10-26）
+
+- **权限协议**：Agent 请求 `session/request_permission`，params 含 `sessionId`、`toolCall`、`options[]`；响应 `{"outcome":{"outcome":"selected","optionId":"..."}}` 或 `{"outcome":{"outcome":"cancelled"}}`。`AcpClient` 在独立权限线程调用 `AcpPermissionHandler`，不阻塞协议读线程。
+- **安全默认**：未提供 handler 时使用 `AcpPermissionHandler.denyAll()`，优先选 `reject_once`，无拒绝选项则 `cancelled`；绝不自动允许。
+- **取消语义**：`session/cancel` 是通知；取消时把该会话待处理权限请求统一回复 `cancelled`，真实 OpenCode 返回 `stopReason=cancelled`。
+- **配置来源**：`AppPaths.appRoot()` 优先 `-Dfablecode.home`，开发环境回退工作目录；`<appRoot>/acp/acp.json` 启动只读，缺失/非法回退 classpath `acp.default.json`。
+- **CLI**：`FableCodeCli` 在 `runtime` 包；`scripts/run-cli.ps1` 生成依赖 classpath 并把日志写到 `target/cli-home/data/logs/`。权限请求按编号选择，回车默认拒绝。
+- **实时测试技巧**：OpenCode 默认策略可能自动放行工具；需在临时项目写 `opencode.json`：
+  ```json
+  {"permission":{"bash":{"*":"ask"}}}
+  ```
+  并让 `session/new` 的 cwd 指向该临时项目，才能稳定触发权限请求。
 
 ## 已知风险与坑
 
