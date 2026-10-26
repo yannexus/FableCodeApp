@@ -17,12 +17,19 @@ import javax.swing.JTextArea;
 import javax.swing.JTextPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.DefaultEditorKit;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.util.Objects;
@@ -54,8 +61,28 @@ public final class ChatPanel extends FStack {
     /** 消息滚动条。 */
     private final JScrollPane transcriptScroll;
 
-    /** 输入框。 */
-    private final JTextArea input = new JTextArea(INPUT_ROWS, 40);
+    /** 输入框占位文案。 */
+    private final String placeholder = I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER);
+
+    /** 输入框；空且未聚焦时绘制占位文案。 */
+    private final JTextArea input = new JTextArea(INPUT_ROWS, 40) {
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            if (!getText().isEmpty() || isFocusOwner()) {
+                return;
+            }
+            Graphics2D copy = (Graphics2D) graphics.create();
+            try {
+                copy.setColor(FableUI.getThemeColors().textColorPlaceholder());
+                Insets insets = getInsets();
+                copy.drawString(placeholder, insets.left,
+                        insets.top + getFontMetrics(getFont()).getAscent());
+            } finally {
+                copy.dispose();
+            }
+        }
+    };
 
     /** 发送按钮。 */
     private final JButton sendButton = new JButton();
@@ -178,9 +205,13 @@ public final class ChatPanel extends FStack {
     public void setBusy(boolean busy) {
         sendButton.setEnabled(!busy);
         stopButton.setEnabled(busy);
-        if (busy) {
-            input.setEnabled(true);
-        }
+    }
+
+    /**
+     * 将焦点移到输入框。
+     */
+    public void focusInput() {
+        input.requestFocusInWindow();
     }
 
     /**
@@ -201,19 +232,57 @@ public final class ChatPanel extends FStack {
     private JScrollPane createInput() {
         input.setLineWrap(true);
         input.setWrapStyleWord(true);
-        input.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        input.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        input.setBackground(FableUI.getThemeColors().inputBackground());
+        input.setForeground(FableUI.getThemeColors().textColorRegular());
+        input.setCaretColor(FableUI.getThemeColors().textColorRegular());
+        input.setToolTipText(placeholder);
+        input.getAccessibleContext().setAccessibleName(placeholder);
+        input.getInputMap().put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-message");
         input.getInputMap().put(
                 KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "send-message");
+        input.getInputMap().put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK),
+                DefaultEditorKit.insertBreakAction);
         input.getActionMap().put("send-message", new javax.swing.AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
                 sendCurrent();
             }
         });
+        input.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent event) {
+                input.repaint();
+            }
+
+            @Override
+            public void focusLost(FocusEvent event) {
+                input.repaint();
+            }
+        });
+        input.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                input.repaint();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                input.repaint();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                input.repaint();
+            }
+        });
 
         JScrollPane scroll = new JScrollPane(input);
         scroll.setPreferredSize(new java.awt.Dimension(0, INPUT_HEIGHT));
-        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setBorder(BorderFactory.createLineBorder(
+                FableUI.getThemeColors().borderColor(), 1, true));
         return scroll;
     }
 

@@ -188,6 +188,7 @@ public final class AcpChatController implements AutoCloseable {
             AcpInitializeResult initialize = newClient.initialize();
             AcpSession newSession = newClient.newSession(directory);
             session = newSession;
+            listener.onSessionReady(newSession.sessionId());
             listener.onStatus(I18nKeys.UI_STATUS_CONNECTED,
                     agent.displayName(), initialize.protocolVersion());
         } catch (AcpConfigException | IOException e) {
@@ -313,6 +314,13 @@ public final class AcpChatController implements AutoCloseable {
          * @param status 状态
          */
         void onToolUpdate(String title, String status);
+
+        /**
+         * 会话创建完成。
+         *
+         * @param sessionId ACP 会话 ID
+         */
+        void onSessionReady(String sessionId);
 
         /**
          * 运行状态变化。

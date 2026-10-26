@@ -33,13 +33,17 @@
   - `PlatformCommandResolverTest`：Windows 批处理入口包装与参数不拆分。
   - `LogRedactorTest` / `LogFormatterTest` / `LogSystemTest` / `ChannelFileWriterTest`：脱敏、格式、通道落盘、ERROR 汇总与轮转。
   - `OpenCodeAcpLiveTest`：握手 + 建会话默认执行；提示词、权限、取消、端到端读文件用例按 `FABLECODE_LIVE_*` 环境变量开启。
-- **M2 桌面聊天（进行中）**：
+- **M2 桌面聊天（进行中，工作台壳层已对齐）**：
   - `App`：日志初始化 → FableUI LAF → 主窗口。
-  - `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` + `FSplitter` 左右分栏；工作区路径输入、目录浏览、`FTree`。
-  - `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、Ctrl+Enter 发送、发送/停止按钮。
+  - `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` + `FSplitter`；左右活动栏、Workspace / Agent Session 切换、右侧 Git 面板、左侧分支条、左右面板收起/展开、底部日志折叠。
+  - `WorkspaceTree`：惰性加载文件树，深层目录首次展开时才读取。
+  - `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、可见输入框与占位文案、Enter / Ctrl+Enter 发送、Shift+Enter 换行、发送/停止按钮。
   - `AcpChatController`：后台启动 Agent、建立会话、串行发送、取消、默认拒绝权限，ACP 回调切回 EDT。
-  - `BottomPanel`：活动/日志标签页，日志来自内存环形缓冲。
+  - `GitService` / `GitPanel` / `GitStatus`：只读 `git status --porcelain=v1 --branch`，左侧分支条与右侧面板共享快照；分支切换仍属 M5。
+  - `BottomPanel`：活动/日志标签页、空状态，日志来自内存环形缓冲。
+  - 关闭：`windowClosed` 统一停止定时器 / Git 执行器、关闭 ACP 并 `System.exit(0)`。
   - ADR-012：所有布局使用 `com.fable.layout`，禁用 Swing 原生布局管理器。
+  - 活动栏使用 Feather 官方 SVG 几何；来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`。
   - `scripts/run-ui.ps1`：开发期一键启动主窗口。
 
 ### 验证
@@ -50,6 +54,8 @@
 - `FABLECODE_LIVE_E2E=true ... OpenCodeAcpLiveTest#readsProjectFileAndExplains` → 通过（用户配置 `source=user`，日志可定位完整往返）。
 - `.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG..."` → 输出 `PONG`，日志落到 `target/cli-home/data/logs/`。
 - `.\scripts\run-ui.ps1` → 主窗口启动，后台 `initialize` / `session/new` 成功，日志落到 `target/ui-home/data/logs/`。
+- GUI 实测：发送 “Reply with exactly: PONG” 返回 `PONG`；深层目录展开、左右面板切换/收起、运行中关闭窗口均通过。
+- `mvn -B package -DskipTests` → BUILD SUCCESS。
 - `javap -v` 确认 class 主版本 **69**（Java 25）。
 
 ### 说明

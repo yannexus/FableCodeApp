@@ -128,7 +128,7 @@
 
 待办（M2 进行中）：
 
-1. **M2 收尾**：GUI 稳定性验收（长文本、快速事件、关闭窗口时运行中任务）、文案复核、视觉细节。
+1. **M2 收尾**：长文本 / 快速事件人工验收、i18n 静态扫描、100% / 125% / 150% 缩放检查。
 2. **文档待修**：`DESIGN.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有）。
 3. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（`DESIGN.md` §15 第 16、20 条）。
 4. **M3**：权限审批对话框、活动列表、错误提示。
@@ -136,10 +136,14 @@
 ## M2 关键事实（2026-10-26）
 
 - **布局约定**：ADR-012 已确认沿用 FableUI 约定，业务代码禁止新增 `BorderLayout` / `BoxLayout` / `GridLayout` / `FlowLayout` / `GridBagLayout`；统一用 `FContainer` / `FHeader` / `FMain` / `FFooter` / `FStack` / `FSplitter`。
-- **UI 结构**：`FableCodeFrame` = header（路径输入 + 浏览/打开）+ main（`FSplitter`：左工作区 `FTree`，右 `ChatPanel` + `BottomPanel`）+ footer 状态栏。
+- **UI 结构**：`FableCodeFrame` = header（路径输入 + 浏览/打开）+ main（`FSplitter`：左活动栏、Workspace/Agent Session 面板、中央 `ChatPanel` + `BottomPanel`、右侧 Git 面板、右活动栏）+ footer 状态栏；左右面板与底部日志均可收起，左右活动栏固定 56 px。
+- **工作区树**：`WorkspaceTree` 使用 `DefaultTreeModel` + `TreeWillExpandListener` 惰性加载；目录首次展开才 `listFiles`，不再用 `FTree.setFileSystemRoot(file, 2)` 固定深度。
+- **Git 预览**：`GitService.readStatus()` 固定参数 `git status --porcelain=v1 --branch`、5 秒超时、后台单线程执行；左侧分支条与右侧 Git 面板共享同一快照。分支切换仍属 M5。
 - **线程模型**：`AcpChatController` 的 ACP 操作在单线程 `fablecode-ui-acp` 上串行执行；ACP 读线程/权限线程回调 listener，UI 适配器用 `SwingUtilities.invokeLater` 切回 EDT。
 - **权限**：M2 主窗口仍使用 `AcpPermissionHandler.denyAll()` 并在对话区提示；审批对话框留到 M3。
-- **日志面板**：`BottomPanel` 每 800ms 从 `LogSystem.ringBuffer().snapshot()` 刷新，不读文件；日志文本保持英文原样。
+- **关闭**：FableUI 自定义关闭按钮只 `dispose()`，所以 `windowClosed` 必须统一停止定时器 / Git 执行器、关闭 ACP 并 `System.exit(0)`；已验证空闲与运行中任务关闭均退出。
+- **输入**：`ChatPanel` 输入框有主题边框与占位文案；Enter / Ctrl+Enter 发送，Shift+Enter 换行；发送成功后清空并重新聚焦。
+- **图标**：活动栏图标使用 Feather 官方 SVG 几何（folder / message-square / git-branch / sliders），来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`；不手绘近似图标。
 
 ## M1 关键事实（2026-10-26）
 

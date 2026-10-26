@@ -61,7 +61,8 @@ public final class BottomPanel extends FStack {
         setPreferredSize(new Dimension(0, PANEL_HEIGHT));
         configureArea(activityArea);
         configureArea(logArea);
-        activityArea.setText(I18n.get(I18nKeys.UI_ACTIVITY_TITLE) + "\n");
+        activityArea.setText(I18n.get(I18nKeys.UI_ACTIVITY_EMPTY) + "\n");
+        logArea.setText(I18n.get(I18nKeys.UI_LOG_EMPTY) + "\n");
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab(I18n.get(I18nKeys.UI_ACTIVITY_TITLE), new JScrollPane(activityArea));
@@ -101,6 +102,11 @@ public final class BottomPanel extends FStack {
     private void refreshLogs() {
         List<LogEvent> events = LogSystem.ringBuffer().snapshot();
         if (events.isEmpty()) {
+            if (lastLogSize != 0) {
+                lastLogSize = 0;
+                lastLogTimestamp = -1L;
+                logArea.setText(I18n.get(I18nKeys.UI_LOG_EMPTY) + "\n");
+            }
             return;
         }
         LogEvent last = events.get(events.size() - 1);

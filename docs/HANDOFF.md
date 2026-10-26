@@ -1,7 +1,7 @@
 # FableCode 交接报告
 
 - **交接日期：** 2026-10-26
-- **当前阶段：** **M0、M1 完成，M2（桌面聊天）进行中**；FableUI 主窗口、工作区树、对话发送/停止与底部日志面板已可运行
+- **当前阶段：** **M0、M1 完成，M2（桌面聊天）界面壳层已对齐 DESIGN §8.1**；工作区树、对话发送/停止、双侧活动栏、右侧 Git 只读状态、可折叠底部日志已可运行，待长文本/快速事件最终人工验收
 - **代码状态：** 已有可编译、可测试的 Java 骨架、ACP 服务层、命令行原型与 FableUI 主窗口；权限审批对话框仍属 M3
 
 > 本报告只写**现状、决策与下一步**。产品设计、协议细节、界面布局、日志与 i18n 规范一律以 `docs/DESIGN.md` 为准，本文不复制，避免两处漂移。
@@ -18,9 +18,11 @@
   - 异步文件日志（6 通道、脱敏、轮转、ERROR 汇总）；
   - 取消、stdout EOF、进程提前退出、超时、无效 JSON、权限批准/拒绝等测试；
   - 端到端任务：Agent 读取项目文件并解释用途，日志可定位完整往返与配置来源。
-  - **M2 首块界面**：`App`、`FableCodeFrame`、`ChatPanel`、`BottomPanel`、`AcpChatController`；FableUI `com.fable.layout` 主窗口、工作区树、流式消息、发送/停止、活动/日志标签页。
-- **下一步**：M2 收尾——GUI 稳定性验收、长文本/快速事件、关闭窗口时运行中任务处理、文案复核；随后 M3 权限审批对话框。
-- **未开始**：Git 服务、持久化、打包。
+  - **M2 界面**：`App`、`FableCodeFrame`、`ChatPanel`、`BottomPanel`、`AcpChatController`；FableUI `com.fable.layout` 主窗口、流式消息、发送/停止、活动/日志标签页。
+  - **M2 工作台壳层**：左右活动栏、Workspace / Agent Session 切换、右侧 Git 只读面板、左侧分支条（显示当前分支与脏标记）、面板收起/展开、底部日志折叠；工作区树改为按需加载深层目录；输入框增加可见边框、占位文案、Enter/Ctrl+Enter 发送、Shift+Enter 换行。
+  - **关闭修复**：FableUI 自定义关闭按钮走 `dispose()`，现在 `windowClosed` 统一关闭 ACP、停止定时器与 Git 执行器并调用 `System.exit(0)`，运行中任务也不会留下 Java 进程。
+- **下一步**：M2 收尾——长文本/快速事件人工验收、i18n 静态扫描与 100%/125%/150% 缩放检查；随后 M3 权限审批对话框。
+- **未开始**：持久化、完整 Git 面板（M4）、打包。
 - **验证记录**：
   - `mvn -B test` → **41 个用例**，37 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
   - `FABLECODE_LIVE_PROMPT=true mvn -B test -Dtest=OpenCodeAcpLiveTest#promptRoundTrip` → 通过。
@@ -29,6 +31,10 @@
   - `FABLECODE_LIVE_E2E=true mvn -B test -Dtest=OpenCodeAcpLiveTest#readsProjectFileAndExplains` → 通过（读取 `AcpClient.java`，日志记录 `source=user`）。
   - `.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG. Do not use any tools."` → 输出 `PONG`，`target/cli-home/data/logs/` 生成 app / acp / process 日志。
   - `.\scripts\run-ui.ps1`（等效 `java ... com.fablecode.App`）→ 主窗口启动，后台 `initialize` / `session/new` 成功，日志写入 `target/ui-home/data/logs/`。
+  - GUI 真实发送：输入 “Reply with exactly: PONG”，Agent 返回 `PONG`，发送/停止按钮状态正确。
+  - GUI 关闭：空闲与提示词运行中分别触发关闭，Java 进程均在约 1–2 秒内 `exit=0`。
+  - GUI 深层树：程序化展开 `src/main/java/com/fablecode/...`，各层子节点按需加载；左右活动项收起/展开、Workspace/Agent Session 切换均通过。
+  - `mvn -B package -DskipTests` → BUILD SUCCESS。
   - `target/test-logs/acp-live/`：权限、取消、端到端日志均已落盘。
   - `javap -v target/classes/com/fablecode/acp/AcpClient.class` → `major version: 69`（Java 25）。
 
@@ -37,7 +43,7 @@
 | 路径 | 现状 |
 |---|---|
 | `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；固定 `maven-compiler-plugin` / `maven-resources-plugin` / `maven-surefire-plugin` 版本；依赖 `fableui:0.0.4`、`jackson-databind:2.22.4`、`junit-jupiter:5.14.4`（test）。 |
-| `src/main/java/com/fablecode/` | 58 个源文件（含 `package-info.java`）：`acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`runtime` 含 `FableCodeCli`、`AppPaths`、`PlatformCommandResolver`；`ui` / `git` / `workspace` / `persistence` 仍为包骨架。 |
+| `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`ui` 已实现工作台与聊天界面；`git` 已实现只读 `GitService`（分支与工作区变更）；`workspace` / `persistence` 仍为包骨架。 |
 | `src/main/resources/` | `acp.default.json`、`i18n/messages.properties`、`i18n/messages_en.properties`、`icons/.gitkeep`。 |
 | `src/test/java/com/fablecode/` | 13 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`。 |
 | `scripts/run-cli.ps1` | 编译、生成依赖 classpath，并运行 `FableCodeCli`；日志写到 `target/cli-home/data/logs/`。 |
@@ -111,27 +117,30 @@
 
 **验收结论**：已满足 `DESIGN.md` §13 / §7 的 M1 标准——能从 `acp/acp.json` 加载配置、连接 ACP 完成请求，日志可定位完整往返与配置来源。
 
-### 7.3 M2 桌面聊天（进行中）
+### 7.3 M2 桌面聊天（进行中，界面壳层已对齐）
 
 已完成：
 
 - `App`：日志初始化 → FableUI LAF → 主窗口；JVM 退出时排空日志。
-- `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` 骨架，`FSplitter` 左右分栏；工作区路径输入、目录浏览、`FTree` 工作区树。
-- `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、Ctrl+Enter 发送、发送/停止按钮、忙时禁用发送。
+- `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` 骨架；左侧活动栏（Workspace / Agent Session）、右侧活动栏（Git）、左右面板收起/展开、底部日志折叠。
+- `WorkspaceTree`：`FTree` + 惰性目录加载；目录首次展开才读取子项，深层目录不受固定深度限制。
+- `GitService` / `GitPanel`：只读 `git status --porcelain=v1 --branch`，右侧显示分支与变更；左侧分支条显示当前分支与脏标记，非 Git 仓库时隐藏。分支切换仍属 M5。
+- `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、可见输入框与占位文案、Enter/Ctrl+Enter 发送、Shift+Enter 换行、发送/停止按钮、忙时禁用发送。
 - `AcpChatController`：后台启动 Agent、建立会话、串行发送提示词、取消、默认拒绝权限；ACP 回调切回 EDT。
-- `BottomPanel`：活动 + 日志标签页；日志来自 `LogSystem` 内存环形缓冲。
+- `BottomPanel`：活动 + 日志标签页；空状态、日志来自 `LogSystem` 内存环形缓冲。
+- 关闭：`windowClosed` 统一停止面板定时器/Git 执行器、关闭 ACP 会话并 `System.exit(0)`。
 - ADR-012：所有布局使用 `com.fable.layout`，禁用 Swing 原生布局管理器。
+- 活动栏图标使用 Feather 官方 SVG 几何（`folder` / `message-square` / `git-branch` / `sliders`），来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`。
 
 待完成：
 
-1. GUI 稳定性验收（长文本、快速连续事件、关闭窗口时运行中任务）。
-2. 文案复核与缺失 i18n key 检查。
+1. 长文本、快速连续事件的人工验收；100% / 125% / 150% 缩放检查。
+2. 文案静态扫描（代码中不得残留用户可见英文字面量）。
 3. 权限审批对话框（M3）接入；M2 当前默认拒绝工具权限。
-4. 主窗口视觉细节与空态/错误态完善。
 
 ### 7.4 之后
 
-M3 审批与活动 → M4 持久化 + Git 面板 + Agent 配置 GUI → M5 分支快捷切换 → M6 便携版。详见 `DESIGN.md` §13 里程碑表。
+M3 审批与活动 → M4 持久化 + Git 面板完善 + Agent 配置 GUI → M5 分支快捷切换 → M6 便携版。详见 `DESIGN.md` §13 里程碑表。
 
 ## 8. 未决问题（需用户确认）
 

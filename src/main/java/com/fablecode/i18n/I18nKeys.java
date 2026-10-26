@@ -83,6 +83,50 @@ public final class I18nKeys {
     public static final String UI_BROWSE = "ui.browse";
     /** 工作区面板标题。 */
     public static final String UI_WORKSPACE_TITLE = "ui.workspace.title";
+    /** 工作区活动栏入口。 */
+    public static final String UI_ACTIVITY_WORKSPACE = "ui.activity.workspace";
+    /** Agent 会话活动栏入口。 */
+    public static final String UI_ACTIVITY_AGENT = "ui.activity.agent";
+    /** Git 活动栏入口。 */
+    public static final String UI_ACTIVITY_GIT = "ui.activity.git";
+    /** 设置入口。 */
+    public static final String UI_ACTIVITY_SETTINGS = "ui.activity.settings";
+    /** 设置功能尚未实现的提示。 */
+    public static final String UI_SETTINGS_LATER = "ui.settings.later";
+    /** 分支加载中。 */
+    public static final String UI_BRANCH_LOADING = "ui.branch.loading";
+    /** 当前分支。 */
+    public static final String UI_BRANCH_CURRENT = "ui.branch.current";
+    /** 分支切换尚未实现。 */
+    public static final String UI_BRANCH_SWITCH_LATER = "ui.branch.switch_later";
+    /** 当前会话为空。 */
+    public static final String UI_SESSION_EMPTY = "ui.session.empty";
+    /** 会话就绪。 */
+    public static final String UI_SESSION_IDLE = "ui.session.idle";
+    /** 会话运行中。 */
+    public static final String UI_SESSION_BUSY = "ui.session.busy";
+    /** 当前会话 ID。 */
+    public static final String UI_SESSION_CURRENT = "ui.session.current";
+    /** 新建会话。 */
+    public static final String UI_SESSION_NEW = "ui.session.new";
+    /** Git 面板标题。 */
+    public static final String UI_GIT_TITLE = "ui.git.title";
+    /** Git 分支。 */
+    public static final String UI_GIT_BRANCH = "ui.git.branch";
+    /** Git 工作区干净。 */
+    public static final String UI_GIT_CLEAN = "ui.git.clean";
+    /** Git 变更数量。 */
+    public static final String UI_GIT_CHANGES = "ui.git.changes";
+    /** Git 加载中。 */
+    public static final String UI_GIT_LOADING = "ui.git.loading";
+    /** Git 不可用。 */
+    public static final String UI_GIT_UNAVAILABLE = "ui.git.unavailable";
+    /** 未知分支。 */
+    public static final String UI_GIT_UNKNOWN = "ui.git.unknown";
+    /** 隐藏底部面板。 */
+    public static final String UI_BOTTOM_HIDE = "ui.bottom.hide";
+    /** 显示底部面板。 */
+    public static final String UI_BOTTOM_SHOW = "ui.bottom.show";
     /** 对话面板标题。 */
     public static final String UI_CHAT_TITLE = "ui.chat.title";
     /** 空对话提示。 */
@@ -103,6 +147,10 @@ public final class I18nKeys {
     public static final String UI_LOG_TITLE = "ui.log.title";
     /** 活动标签页。 */
     public static final String UI_ACTIVITY_TITLE = "ui.activity.title";
+    /** 活动空状态。 */
+    public static final String UI_ACTIVITY_EMPTY = "ui.activity.empty";
+    /** 日志空状态。 */
+    public static final String UI_LOG_EMPTY = "ui.log.empty";
     /** 状态栏初始文本。 */
     public static final String UI_STATUS_READY = "ui.status.ready";
     /** 状态栏工作区。 */
