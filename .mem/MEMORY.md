@@ -38,7 +38,7 @@
 - git：系统 `git`，以 `git --version` 为准。
 - OpenCode CLI：需支持 `acp` 子命令（`opencode acp --help` 可验证）。**2026-10-26 已实测 `opencode acp` 可用**；版本号以本机 `opencode --version` 为准。
 - FableUI 源码：`D:\IdeaProjects\FableUI`，分支/版本 `v0.0.4`，commit `7eaf31e`（2026-10-25「升级 JDK 25 并同步运行环境文档」）。改动 UI 前**读该仓库源码 + `docs/USAGE.md`**，不要凭类名猜 API。
-- 本仓库已是 git 仓库：分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
+- 本仓库已是 git 仓库：当前分支 `v0.1.0`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。本地 `master` 已删除；远端默认分支仍是 `master`，需在 Gitee 设置页切换为 `v0.1.0` 后再删除远端 `master`。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
 - **远端凭据纪律**：Gitee 访问令牌**只用于一次性推送**（走 `-c credential.helper=` + 带凭据的临时 URL，不写入 `.git/config`、不进 Windows 凭据管理器）。**任何情况下不得把令牌写进仓库文件、记忆或提交信息。**
 
 ## 已验证的 FableUI 事实（0.0.4，供 FableCode 直接使用）
@@ -82,6 +82,7 @@
 | 2026-10-25 | 项目长期记忆写入仓库根 `.mem/`（本文件 + 逐日流水） |
 | 2026-10-25 | 项目版本号 `1.0-SNAPSHOT` → `0.1.0` |
 | 2026-10-25 | Gitee 仓库 **`qsyan/FableCode` 私有**，默认分支 **`master`**；半成品阶段先私有 |
+| 2026-10-26 | 本地主分支切换为 **`v0.1.0`**；Gitee 远端默认分支仍为 `master`，待设置页切换后删除 |
 
 ## 架构硬边界（违反即错）
 

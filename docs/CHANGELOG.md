@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### 新增
+- **版本控制**：主分支由 `master` 切换为 `v0.1.0`；本地 `master` 已删除，`origin/HEAD` 指向 `v0.1.0`。Gitee 远端默认分支仍需在仓库设置页切换后删除远端 `master`。
 - **M0 工程基线收尾**：
   - `pom.xml` 改为 `maven.compiler.release=25`，固定 compiler / resources / surefire 插件版本，资源按 UTF-8 打包。
   - 接入 Jackson（`jackson-databind`）与 JUnit 5（test）。
