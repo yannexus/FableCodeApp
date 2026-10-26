@@ -57,7 +57,7 @@ mvn clean package
 
 > 构建链路：`mvn compile` / `mvn test` 应随时可跑；若失败，检查 Maven `settings.xml` 的 `localRepository` 是否指向本机仓库，避免 `%USERPROFILE%\.m2` 权限问题。
 > `OpenCodeAcpLiveTest` 在未安装 `opencode` 时自动跳过；默认只跑握手与建会话，完整提示词、权限、取消与端到端用例需显式设置对应 `FABLECODE_LIVE_*` 环境变量。
-> JDK 25 对 JNA 的受限原生访问默认会打印警告；`scripts/run-ui.ps1` / `scripts/run-cli.ps1` 已带 `--enable-native-access=ALL-UNNAMED`。如果在 IDE 中直接运行 `com.fablecode.App`，请把同一参数加入 VM options。
+> JDK 25 对 JNA 的受限原生访问默认会打印警告；`scripts/run-ui.ps1` / `scripts/run-cli.ps1` 已带 `--enable-native-access=ALL-UNNAMED`。在 IDEA 中必须把它放在 **VM options**，不能放在 Program arguments（放到 Program arguments 会出现在主类之后，JVM 不会把它当作启动参数）。仓库提供共享运行配置 `.run/FableCode.run.xml`，可直接使用。
 
 ## 3. 目录导航
 
