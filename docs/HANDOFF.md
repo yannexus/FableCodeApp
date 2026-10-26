@@ -1,8 +1,8 @@
 # FableCode 交接报告
 
 - **交接日期：** 2026-10-26
-- **当前阶段：** **M0、M1 完成，M2（桌面聊天）界面壳层已对齐 DESIGN §8.1**；工作区树、对话发送/停止、双侧活动栏、右侧 Git 只读状态、可折叠底部日志已可运行，待长文本/快速事件最终人工验收
-- **代码状态：** 已有可编译、可测试的 Java 骨架、ACP 服务层、命令行原型与 FableUI 主窗口；权限审批对话框仍属 M3
+- **当前阶段：** **UI 优先阶段（ADR-013）**；M0、M1 完成，M2 工作台壳层已对齐 DESIGN §8.1，接下来先完成 M2/M3/M4/M5 的主要界面与状态，再填充真实逻辑
+- **代码状态：** 已有可编译、可测试的 Java 骨架、ACP 服务层、命令行原型与 FableUI 主窗口；M3–M5 当前只规划 UI 骨架，权限审批、配置持久化、Git 分支切换等逻辑后置
 
 > 本报告只写**现状、决策与下一步**。产品设计、协议细节、界面布局、日志与 i18n 规范一律以 `docs/DESIGN.md` 为准，本文不复制，避免两处漂移。
 > 项目长期记忆在 `.mem/`（`MEMORY.md` 存稳定事实、`YYYY-MM-DD.md` 存逐日流水）。
@@ -21,7 +21,7 @@
   - **M2 界面**：`App`、`FableCodeFrame`、`ChatPanel`、`BottomPanel`、`AcpChatController`；FableUI `com.fable.layout` 主窗口、流式消息、发送/停止、活动/日志标签页。
   - **M2 工作台壳层**：左右活动栏、Workspace / Agent Session 切换、右侧 Git 只读面板、左侧分支条（显示当前分支与脏标记）、面板收起/展开、底部日志折叠；工作区树改为按需加载深层目录；输入框增加可见边框、占位文案、Enter/Ctrl+Enter 发送、Shift+Enter 换行。
   - **关闭修复**：FableUI 自定义关闭按钮走 `dispose()`，现在 `windowClosed` 统一关闭 ACP、停止定时器与 Git 执行器并调用 `System.exit(0)`，运行中任务也不会留下 Java 进程。
-- **下一步**：M2 收尾——长文本/快速事件人工验收、i18n 静态扫描与 100%/125%/150% 缩放检查；随后 M3 权限审批对话框。
+- **下一步**：先做 M2 UI 收尾（长文本/快速事件、缩放、空态/错误态、键盘焦点、i18n 静态扫描），再依次完成 M3 审批/活动、M4 Agent 配置/Git、M5 分支选择的 **UI 骨架**；UI 评审通过后才进入逻辑填充。
 - **未开始**：持久化、完整 Git 面板（M4）、打包。
 - **验证记录**：
   - `mvn -B test` → **41 个用例**，37 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
@@ -80,6 +80,7 @@
 | 2026-10-25 | 长期记忆目录 `.mem/` | 与 FableUI 的 `.memory/` 区分 |
 | 2026-10-26 | Jackson 落地为 `jackson-databind:2.22.4` | ADR-008 由 Proposed 改为 Accepted |
 | 2026-10-26 | ACP v1 字段以官方 schema 为准 | `initialize` 使用 `protocolVersion` / `clientCapabilities` / `clientInfo`；按行分隔 JSON |
+| 2026-10-26 | **UI 优先、逻辑后置（ADR-013）** | M2 UI 收尾 → M3/M4/M5 UI 骨架 → UI 评审 → 逻辑填充；里程碑编号仍表示功能域 |
 | 文档 v0.8 | 首期仅英文 en-US；JDK 25；`java.util.logging`；`ResourceBundle`；调系统 `git`；`jpackage` 便携目录 | 见 `docs/DESIGN.md` |
 
 ## 6. 硬边界（违反即返工）
@@ -132,15 +133,17 @@
 - ADR-012：所有布局使用 `com.fable.layout`，禁用 Swing 原生布局管理器。
 - 活动栏图标使用 Feather 官方 SVG 几何（`folder` / `message-square` / `git-branch` / `sliders`），来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`。
 
-待完成：
+待完成（UI 优先）：
 
-1. 长文本、快速连续事件的人工验收；100% / 125% / 150% 缩放检查。
-2. 文案静态扫描（代码中不得残留用户可见英文字面量）。
-3. 权限审批对话框（M3）接入；M2 当前默认拒绝工具权限。
+1. M2 UI 收尾：长文本、快速连续事件、100% / 125% / 150% 缩放、空态/错误态、键盘焦点、i18n 静态扫描。
+2. M3 UI 骨架：权限审批对话框、活动列表、错误/通知展示（模拟权限请求）。
+3. M4 UI 骨架：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
+4. M5 UI 骨架：分支选择浮层、搜索、切换确认框（模拟分支）。
+5. UI 评审通过后再填充真实逻辑；M2 当前仍默认拒绝工具权限。
 
 ### 7.4 之后
 
-M3 审批与活动 → M4 持久化 + Git 面板完善 + Agent 配置 GUI → M5 分支快捷切换 → M6 便携版。详见 `DESIGN.md` §13 里程碑表。
+UI 优先阶段：M2 UI 收尾 → M3 / M4 / M5 UI 骨架 → UI 评审 → M3 / M4 / M5 逻辑填充 → M6 便携版。详见 `DESIGN.md` §13 与 ADR-013。
 
 ## 8. 未决问题（需用户确认）
 

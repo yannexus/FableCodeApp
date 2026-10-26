@@ -46,6 +46,9 @@
   - 活动栏使用 Feather 官方 SVG 几何；来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`。
   - `scripts/run-ui.ps1`：开发期一键启动主窗口。
 
+### 变更
+- **开发计划调整为 UI 优先（ADR-013）**：先完成 M2 工作台 UI 收尾与 M3–M5 主要界面骨架，再按 M3→M4→M5 填充权限、持久化、Git/分支逻辑，最后进入 M6 打包。里程碑编号仍表示功能域，M3–M5 区分“UI 完成”与“逻辑完成”。
+
 ### 验证
 - `mvn -B test` → **41 个用例**，37 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
 - `FABLECODE_LIVE_PROMPT=true ... OpenCodeAcpLiveTest#promptRoundTrip` → 通过。

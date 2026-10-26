@@ -126,15 +126,18 @@
 - **测试**：`mvn -B test` → 41 个用例，37 通过、4 个实时用例按环境变量跳过；`OpenCodeAcpLiveTest` 含握手（默认）、提示词（`FABLECODE_LIVE_PROMPT`）、权限（`FABLECODE_LIVE_PERMISSION`）、取消（`FABLECODE_LIVE_CANCEL`）、端到端（`FABLECODE_LIVE_E2E`）。
 - **M2 首块界面（进行中）**：`App` / `FableCodeFrame` / `ChatPanel` / `BottomPanel` / `AcpChatController`；已用 `scripts/run-ui.ps1` 启动主窗口并完成后台 `initialize` / `session/new`。布局遵循 ADR-012，全部使用 `com.fable.layout`。
 
-待办（M2 进行中）：
+待办（UI 优先，ADR-013）：
 
-1. **M2 收尾**：长文本 / 快速事件人工验收、i18n 静态扫描、100% / 125% / 150% 缩放检查。
-2. **文档待修**：`DESIGN.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有）。
-3. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（`DESIGN.md` §15 第 16、20 条）。
-4. **M3**：权限审批对话框、活动列表、错误提示。
+1. **M2 UI 收尾**：长文本 / 快速事件、i18n 静态扫描、100% / 125% / 150% 缩放、空态/错误态、键盘焦点。
+2. **M3 UI 骨架**：权限审批对话框、活动列表、错误/通知展示（模拟数据）。
+3. **M4 UI 骨架**：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
+4. **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。UI 评审通过后再填充真实逻辑。
+5. **文档待修**：`DESIGN.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有）。
+6. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（`DESIGN.md` §15 第 16、20 条）。
 
 ## M2 关键事实（2026-10-26）
 
+- **交付顺序**：ADR-013 已改为 **UI 优先、逻辑后置**；里程碑编号仍表示功能域，M3–M5 拆成“UI 完成”和“逻辑完成”两个门槛。
 - **布局约定**：ADR-012 已确认沿用 FableUI 约定，业务代码禁止新增 `BorderLayout` / `BoxLayout` / `GridLayout` / `FlowLayout` / `GridBagLayout`；统一用 `FContainer` / `FHeader` / `FMain` / `FFooter` / `FStack` / `FSplitter`。
 - **UI 结构**：`FableCodeFrame` = header（路径输入 + 浏览/打开）+ main（`FSplitter`：左活动栏、Workspace/Agent Session 面板、中央 `ChatPanel` + `BottomPanel`、右侧 Git 面板、右活动栏）+ footer 状态栏；左右面板与底部日志均可收起，左右活动栏固定 56 px。
 - **工作区树**：`WorkspaceTree` 使用 `DefaultTreeModel` + `TreeWillExpandListener` 惰性加载；目录首次展开才 `listFiles`，不再用 `FTree.setFileSystemRoot(file, 2)` 固定深度。
