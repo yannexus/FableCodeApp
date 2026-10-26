@@ -33,11 +33,17 @@
   - `PlatformCommandResolverTest`：Windows 批处理入口包装与参数不拆分。
   - `LogRedactorTest` / `LogFormatterTest` / `LogSystemTest` / `ChannelFileWriterTest`：脱敏、格式、通道落盘、ERROR 汇总与轮转。
   - `OpenCodeAcpLiveTest`：握手 + 建会话默认执行；提示词、权限、取消、端到端读文件用例按 `FABLECODE_LIVE_*` 环境变量开启。
+  - `ChatPanelTest`：跨增量代码围栏隐藏、等宽代码样式、行内反引号保持正文。
+  - `I18nTest`：除文案加载与回退外，静态校验 `I18nKeys` 所有常量均存在于基础与 en-US bundle。
 - **M2 桌面聊天（进行中，工作台壳层已对齐）**：
   - `App`：日志初始化 → FableUI LAF → 主窗口。
   - `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` + `FSplitter`；左右活动栏、Workspace / Agent Session 切换、右侧 Git 面板、左侧分支条、左右面板收起/展开、底部日志折叠。
   - `WorkspaceTree`：惰性加载文件树，深层目录首次展开时才读取。
   - `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、可见输入框与占位文案、Enter / Ctrl+Enter 发送、Shift+Enter 换行、发送/停止按钮。
+  - 对话视觉层级：You / Agent 角色标签、消息间距、代码围栏跨增量识别、等宽代码块、空对话居中提示、错误提示危险色；行内反引号保持正文样式。
+  - 活动栏按钮恢复键盘焦点与可访问名称；输入框不再弹出重复占位 tooltip。
+  - 打开工作区不再向对话区插入提示，工作区信息保留在状态栏，空对话状态可正常显示。
+  - `scripts/check-i18n.ps1`：静态扫描 Swing/FableUI 文本入口，阻止新增硬编码用户可见文案。
   - `AcpChatController`：后台启动 Agent、建立会话、串行发送、取消、默认拒绝权限，ACP 回调切回 EDT。
   - `GitService` / `GitPanel` / `GitStatus`：只读 `git status --porcelain=v1 --branch`，左侧分支条与右侧面板共享快照；分支切换仍属 M5。
   - `BottomPanel`：活动/日志标签页、空状态，日志来自内存环形缓冲。
@@ -53,7 +59,9 @@
 - JDK 25 下 FableUI/JNA 启动时的 restricted method 警告：开发脚本、文档中的 IDE 配置说明与 `jpackage` 启动器统一加入 `--enable-native-access=ALL-UNNAMED`；新增 `.run/FableCode.run.xml`，IDEA 中该参数必须放在 **VM options**，不能放在 Program arguments。
 
 ### 验证
-- `mvn -B test` → **41 个用例**，37 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
+- `mvn -B test` → **44 个用例**，40 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
+- `scripts/check-i18n.ps1` → `i18n static scan passed.`
+- 对话视觉检查：100% / 150% 缩放下角色标签、代码块、空态与输入区无裁切；500 个流式增量渲染约 51 ms。
 - `FABLECODE_LIVE_PROMPT=true ... OpenCodeAcpLiveTest#promptRoundTrip` → 通过。
 - `FABLECODE_LIVE_PERMISSION=true ... OpenCodeAcpLiveTest#permissionRoundTrip` → 通过（临时 `opencode.json` 强制 bash 审批）。
 - `FABLECODE_LIVE_CANCEL=true ... OpenCodeAcpLiveTest#cancelRoundTrip` → 通过（`stopReason=cancelled`）。

@@ -559,9 +559,12 @@ public final class FableCodeFrame {
         branchButton.setText(I18n.get(I18nKeys.UI_BRANCH_LOADING));
         branchButton.setVisible(false);
         gitPanel.setLoading();
-        chatPanel.appendNotice(I18nKeys.UI_WORKSPACE_OPENED, normalized);
         statusLabel.setText(I18n.get(I18nKeys.UI_STATUS_WORKSPACE, normalized));
-        frame.setTitle(I18n.get(I18nKeys.APP_NAME) + " — " + normalized.getFileName());
+        String folder = normalized.getFileName() == null
+                ? normalized.toString()
+                : normalized.getFileName().toString();
+        String appName = I18n.get(I18nKeys.APP_NAME);
+        frame.setTitle(folder.equals(appName) ? appName : appName + " — " + folder);
         refreshGit(normalized);
         controller.openWorkspace(normalized);
         SwingUtilities.invokeLater(chatPanel::focusInput);

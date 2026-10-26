@@ -128,7 +128,7 @@
 
 待办（UI 优先，ADR-013）：
 
-1. **M2 UI 收尾**：长文本 / 快速事件、i18n 静态扫描、100% / 125% / 150% 缩放、空态/错误态、键盘焦点。
+1. **M2 UI 收尾**：125% 缩放、主窗口长文本、逐项 Tab 焦点复核；聊天视觉、代码块、空态/错误态与 i18n 静态扫描已完成。
 2. **M3 UI 骨架**：权限审批对话框、活动列表、错误/通知展示（模拟数据）。
 3. **M4 UI 骨架**：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
 4. **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。UI 评审通过后再填充真实逻辑。
@@ -145,7 +145,9 @@
 - **线程模型**：`AcpChatController` 的 ACP 操作在单线程 `fablecode-ui-acp` 上串行执行；ACP 读线程/权限线程回调 listener，UI 适配器用 `SwingUtilities.invokeLater` 切回 EDT。
 - **权限**：M2 主窗口仍使用 `AcpPermissionHandler.denyAll()` 并在对话区提示；审批对话框留到 M3。
 - **关闭**：FableUI 自定义关闭按钮只 `dispose()`，所以 `windowClosed` 必须统一停止定时器 / Git 执行器、关闭 ACP 并 `System.exit(0)`；已验证空闲与运行中任务关闭均退出。
-- **输入**：`ChatPanel` 输入框有主题边框与占位文案；Enter / Ctrl+Enter 发送，Shift+Enter 换行；发送成功后清空并重新聚焦。
+- **输入**：`ChatPanel` 输入框有主题边框与占位文案（空且聚焦时仍显示）；Enter / Ctrl+Enter 发送，Shift+Enter 换行；发送成功后清空并重新聚焦。占位文案不再重复设置 tooltip。
+- **对话渲染**：You / Agent 角色标签 + 段落间距；跨增量识别 Markdown 三反引号围栏（围栏行隐藏、代码等宽 + 浅色底），行内反引号保持正文；空文档居中绘制空态；`.error.` key 使用危险色。
+- **i18n 静态扫描**：`scripts/check-i18n.ps1` 检查 Swing/FableUI 文本入口；`I18nTest` 校验所有 `I18nKeys` 常量都存在于基础与 en-US bundle。
 - **图标**：活动栏图标使用 Feather 官方 SVG 几何（folder / message-square / git-branch / sliders），来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`；不手绘近似图标。
 
 ## M1 关键事实（2026-10-26）

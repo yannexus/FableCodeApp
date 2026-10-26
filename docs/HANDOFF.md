@@ -1,7 +1,7 @@
 # FableCode 交接报告
 
 - **交接日期：** 2026-10-26
-- **当前阶段：** **UI 优先阶段（ADR-013）**；M0、M1 完成，M2 工作台壳层已对齐 DESIGN §8.1，接下来先完成 M2/M3/M4/M5 的主要界面与状态，再填充真实逻辑
+- **当前阶段：** **UI 优先阶段（ADR-013）**；M0、M1 完成，M2 工作台壳层与聊天视觉复核基本完成，接下来做 M3/M4/M5 的主要界面与状态，再填充真实逻辑
 - **代码状态：** 已有可编译、可测试的 Java 骨架、ACP 服务层、命令行原型与 FableUI 主窗口；M3–M5 当前只规划 UI 骨架，权限审批、配置持久化、Git 分支切换等逻辑后置
 
 > 本报告只写**现状、决策与下一步**。产品设计、协议细节、界面布局、日志与 i18n 规范一律以 `docs/DESIGN.md` 为准，本文不复制，避免两处漂移。
@@ -19,12 +19,15 @@
   - 取消、stdout EOF、进程提前退出、超时、无效 JSON、权限批准/拒绝等测试；
   - 端到端任务：Agent 读取项目文件并解释用途，日志可定位完整往返与配置来源。
   - **M2 界面**：`App`、`FableCodeFrame`、`ChatPanel`、`BottomPanel`、`AcpChatController`；FableUI `com.fable.layout` 主窗口、流式消息、发送/停止、活动/日志标签页。
+  - **M2 对话视觉复核**：You / Agent 角色标签、跨增量 Markdown 代码围栏、等宽代码块、居中空对话提示、错误提示危险色、输入框占位与可访问名称；打开工作区不再污染对话区。
   - **M2 工作台壳层**：左右活动栏、Workspace / Agent Session 切换、右侧 Git 只读面板、左侧分支条（显示当前分支与脏标记）、面板收起/展开、底部日志折叠；工作区树改为按需加载深层目录；输入框增加可见边框、占位文案、Enter/Ctrl+Enter 发送、Shift+Enter 换行。
   - **关闭修复**：FableUI 自定义关闭按钮走 `dispose()`，现在 `windowClosed` 统一关闭 ACP、停止定时器与 Git 执行器并调用 `System.exit(0)`，运行中任务也不会留下 Java 进程。
-- **下一步**：先做 M2 UI 收尾（长文本/快速事件、缩放、空态/错误态、键盘焦点、i18n 静态扫描），再依次完成 M3 审批/活动、M4 Agent 配置/Git、M5 分支选择的 **UI 骨架**；UI 评审通过后才进入逻辑填充。
+- **下一步**：完成 M2 剩余验收（125% 缩放、主窗口长文本、逐项 Tab 焦点复核），然后实现 M3 审批对话框 / 活动列表 / 错误通知的 **UI 骨架**；再依次完成 M4 Agent 配置/Git、M5 分支选择的 UI 骨架，UI 评审通过后才进入逻辑填充。
 - **未开始**：持久化、完整 Git 面板（M4）、打包。
 - **验证记录**：
-  - `mvn -B test` → **41 个用例**，37 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
+  - `mvn -B test` → **44 个用例**，40 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
+  - `.\scripts\check-i18n.ps1` → `i18n static scan passed.`；`I18nTest#everyDeclaredKeyExistsInBundles` 校验 `I18nKeys` 全量 key。
+  - 对话渲染：`ChatPanelTest` 覆盖跨增量代码围栏与行内反引号；500 个流式增量约 51 ms；100% / 150% 缩放视觉检查通过。
   - `FABLECODE_LIVE_PROMPT=true mvn -B test -Dtest=OpenCodeAcpLiveTest#promptRoundTrip` → 通过。
   - `FABLECODE_LIVE_PERMISSION=true mvn -B test -Dtest=OpenCodeAcpLiveTest#permissionRoundTrip` → 通过（临时 `opencode.json` 强制 bash 审批）。
   - `FABLECODE_LIVE_CANCEL=true mvn -B test -Dtest=OpenCodeAcpLiveTest#cancelRoundTrip` → 通过（权限等待中取消，`stopReason=cancelled`）。
@@ -46,8 +49,9 @@
 | `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；固定 `maven-compiler-plugin` / `maven-resources-plugin` / `maven-surefire-plugin` 版本；依赖 `fableui:0.0.4`、`jackson-databind:2.22.4`、`junit-jupiter:5.14.4`（test）。 |
 | `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`ui` 已实现工作台与聊天界面；`git` 已实现只读 `GitService`（分支与工作区变更）；`workspace` / `persistence` 仍为包骨架。 |
 | `src/main/resources/` | `acp.default.json`、`i18n/messages.properties`、`i18n/messages_en.properties`、`icons/.gitkeep`。 |
-| `src/test/java/com/fablecode/` | 13 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`。 |
+| `src/test/java/com/fablecode/` | 14 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`、`ChatPanelTest`。 |
 | `scripts/run-cli.ps1` | 编译、生成依赖 classpath，并运行 `FableCodeCli`；日志写到 `target/cli-home/data/logs/`。 |
+| `scripts/check-i18n.ps1` | 静态扫描 Java 源码中的 Swing/FableUI 文本入口，发现硬编码用户可见文案时失败。 |
 | `docs/DESIGN.md` | 权威设计文档（由原 `fablecode开发文档.md` 拆分而来）。 |
 | `.agents/RULES.md` | 9 条工程规约（中文注释、常量类、禁内联样式、改完同步文档、UTF-8、不确定先问、复杂逻辑先想、UI 一致、SQL 同步）。 |
 | `.mem/` | `MEMORY.md` + 逐日流水。 |

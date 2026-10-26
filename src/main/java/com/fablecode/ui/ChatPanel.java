@@ -25,6 +25,7 @@ import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -56,7 +57,7 @@ public final class ChatPanel extends FStack {
     private final Runnable stopHandler;
 
     /** 消息视图。 */
-    private final JTextPane transcript = new JTextPane();
+    private final JTextPane transcript;
 
     /** 消息滚动条。 */
     private final JScrollPane transcriptScroll;
@@ -69,7 +70,7 @@ public final class ChatPanel extends FStack {
         @Override
         protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
-            if (!getText().isEmpty() || isFocusOwner()) {
+            if (!getText().isEmpty()) {
                 return;
             }
             Graphics2D copy = (Graphics2D) graphics.create();
@@ -102,11 +103,29 @@ public final class ChatPanel extends FStack {
     /** 工具/提示样式。 */
     private final SimpleAttributeSet noticeStyle = new SimpleAttributeSet();
 
+    /** 错误提示样式。 */
+    private final SimpleAttributeSet errorStyle = new SimpleAttributeSet();
+
     /** 正文样式。 */
     private final SimpleAttributeSet bodyStyle = new SimpleAttributeSet();
 
+    /** 代码块样式。 */
+    private final SimpleAttributeSet codeStyle = new SimpleAttributeSet();
+
     /** 当前是否处于 Agent 文本块中。 */
     private boolean agentStreaming;
+
+    /** 当前是否处于 Markdown 代码块中。 */
+    private boolean agentCodeBlock;
+
+    /** 当前是否位于行首（用于识别三反引号围栏）。 */
+    private boolean agentAtLineStart = true;
+
+    /** 当前是否正在跳过围栏行的语言标记。 */
+    private boolean agentFenceLine;
+
+    /** 行首已收集的反引号数量。 */
+    private int agentFenceProbe;
 
     /**
      * 创建对话面板。
@@ -119,6 +138,15 @@ public final class ChatPanel extends FStack {
         this.sendHandler = Objects.requireNonNull(sendHandler, "sendHandler");
         this.stopHandler = Objects.requireNonNull(stopHandler, "stopHandler");
         this.baseFont = resolveBaseFont();
+        this.transcript = new JTextPane() {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                if (getDocument().getLength() == 0) {
+                    paintEmptyState(graphics);
+                }
+            }
+        };
         configureStyles();
         configureTranscript();
         this.transcriptScroll = new JScrollPane(transcript);
@@ -127,7 +155,6 @@ public final class ChatPanel extends FStack {
         add(createInput());
         add(createButtons(), FStackAlignment.END);
         setBusy(false);
-        appendHint(I18n.get(I18nKeys.UI_CHAT_EMPTY));
     }
 
     /**
@@ -138,7 +165,7 @@ public final class ChatPanel extends FStack {
     public void appendUser(String text) {
         runOnEdt(() -> {
             endAgentBlock();
-            appendLine(I18n.get(I18nKeys.UI_CHAT_USER), userStyle);
+            appendRole(I18n.get(I18nKeys.UI_CHAT_USER), userStyle);
             appendText(text + "\n\n", bodyStyle);
         });
     }
@@ -152,11 +179,102 @@ public final class ChatPanel extends FStack {
         runOnEdt(() -> {
             if (!agentStreaming) {
                 endAgentBlock();
-                appendLine(I18n.get(I18nKeys.UI_CHAT_AGENT), agentStyle);
+                appendRole(I18n.get(I18nKeys.UI_CHAT_AGENT), agentStyle);
                 agentStreaming = true;
+                agentAtLineStart = true;
+                agentFenceProbe = 0;
+                agentFenceLine = false;
+                agentCodeBlock = false;
             }
-            appendText(text, bodyStyle);
+            appendAgentChunk(text == null ? "" : text);
         });
+    }
+
+    /**
+     * 逐块渲染 Agent 文本，识别 Markdown 三反引号代码围栏。
+     *
+     * <p>只在行首识别围栏，避免把行内反引号误判为代码块；围栏行本身不显示，
+     * 代码内容使用等宽字体和浅色底。</p>
+     *
+     * @param text 文本片段
+     */
+    private void appendAgentChunk(String text) {
+        StringBuilder pending = new StringBuilder();
+        for (int index = 0; index < text.length(); index++) {
+            char current = text.charAt(index);
+            if (agentFenceLine) {
+                if (current == '\n') {
+                    agentFenceLine = false;
+                    agentAtLineStart = true;
+                }
+                continue;
+            }
+            if (agentAtLineStart) {
+                if (current == '`' && agentFenceProbe < 3) {
+                    flushAgentPending(pending);
+                    agentFenceProbe++;
+                    if (agentFenceProbe == 3) {
+                        agentCodeBlock = !agentCodeBlock;
+                        agentFenceLine = true;
+                        agentAtLineStart = false;
+                        agentFenceProbe = 0;
+                    }
+                    continue;
+                }
+                if (agentFenceProbe > 0) {
+                    pending.append("`".repeat(agentFenceProbe));
+                    agentFenceProbe = 0;
+                }
+                if (current == '\n') {
+                    flushAgentPending(pending);
+                    appendText("\n", currentAgentStyle());
+                    agentAtLineStart = true;
+                    continue;
+                }
+                agentAtLineStart = false;
+            }
+            if (current == '\n') {
+                flushAgentPending(pending);
+                appendText("\n", currentAgentStyle());
+                agentAtLineStart = true;
+            } else {
+                pending.append(current);
+            }
+        }
+        flushAgentPending(pending);
+    }
+
+    /**
+     * 刷新待写入文本。
+     *
+     * @param pending 待写入缓冲
+     */
+    private void flushAgentPending(StringBuilder pending) {
+        if (pending.isEmpty()) {
+            return;
+        }
+        appendText(pending.toString(), currentAgentStyle());
+        pending.setLength(0);
+    }
+
+    /**
+     * 当前 Agent 文本样式。
+     *
+     * @return 代码块或正文样式
+     */
+    private SimpleAttributeSet currentAgentStyle() {
+        return agentCodeBlock ? codeStyle : bodyStyle;
+    }
+
+    /**
+     * 追加角色标签。
+     *
+     * @param text  标签文本
+     * @param style 标签样式
+     */
+    private void appendRole(String text, SimpleAttributeSet style) {
+        appendText(" " + text + " ", style);
+        appendText("\n", bodyStyle);
     }
 
     /**
@@ -181,20 +299,33 @@ public final class ChatPanel extends FStack {
      * @param text 文本
      */
     public void appendHint(String text) {
-        runOnEdt(() -> {
-            endAgentBlock();
-            appendLine(text, noticeStyle);
-        });
+        appendStyledHint(text, noticeStyle);
     }
 
     /**
-     * 按 message key 追加提示。
+     * 按 message key 追加提示。错误 key（包含 {@code .error.}）使用危险色。
      *
      * @param messageKey 文案 key
      * @param args       参数
      */
     public void appendNotice(String messageKey, Object... args) {
-        appendHint(I18n.get(messageKey, args));
+        SimpleAttributeSet style = messageKey != null && messageKey.contains(".error.")
+                ? errorStyle
+                : noticeStyle;
+        appendStyledHint(I18n.get(messageKey, args), style);
+    }
+
+    /**
+     * 追加指定样式的提示。
+     *
+     * @param text  文本
+     * @param style 样式
+     */
+    private void appendStyledHint(String text, SimpleAttributeSet style) {
+        runOnEdt(() -> {
+            endAgentBlock();
+            appendLine(text, style);
+        });
     }
 
     /**
@@ -220,7 +351,7 @@ public final class ChatPanel extends FStack {
     public void clear() {
         runOnEdt(() -> {
             transcript.setText("");
-            agentStreaming = false;
+            resetAgentState();
         });
     }
 
@@ -236,8 +367,8 @@ public final class ChatPanel extends FStack {
         input.setBackground(FableUI.getThemeColors().inputBackground());
         input.setForeground(FableUI.getThemeColors().textColorRegular());
         input.setCaretColor(FableUI.getThemeColors().textColorRegular());
-        input.setToolTipText(placeholder);
         input.getAccessibleContext().setAccessibleName(placeholder);
+        input.getAccessibleContext().setAccessibleDescription(placeholder);
         input.getInputMap().put(
                 KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-message");
         input.getInputMap().put(
@@ -334,13 +465,82 @@ public final class ChatPanel extends FStack {
     }
 
     /**
+     * 绘制空对话状态。
+     *
+     * @param graphics 绘图上下文
+     */
+    private void paintEmptyState(Graphics graphics) {
+        Graphics2D copy = (Graphics2D) graphics.create();
+        try {
+            copy.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                    java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            String title = I18n.get(I18nKeys.UI_CHAT_TITLE);
+            String hint = I18n.get(I18nKeys.UI_CHAT_EMPTY);
+            Font titleFont = baseFont.deriveFont(Font.BOLD, baseFont.getSize2D() + 4f);
+            Font hintFont = baseFont.deriveFont(Font.PLAIN);
+            FontMetrics titleMetrics = copy.getFontMetrics(titleFont);
+            FontMetrics hintMetrics = copy.getFontMetrics(hintFont);
+            int gap = 10;
+            int totalHeight = titleMetrics.getHeight() + gap + hintMetrics.getHeight();
+            int baseline = Math.max(24, (getHeight() - totalHeight) / 2) + titleMetrics.getAscent();
+            copy.setFont(titleFont);
+            copy.setColor(FableUI.getThemeColors().textColorPrimary());
+            copy.drawString(title, (getWidth() - titleMetrics.stringWidth(title)) / 2, baseline);
+            baseline += titleMetrics.getHeight() - titleMetrics.getAscent()
+                    + hintMetrics.getAscent() + gap;
+            copy.setFont(hintFont);
+            copy.setColor(FableUI.getThemeColors().textColorPlaceholder());
+            copy.drawString(hint, (getWidth() - hintMetrics.stringWidth(hint)) / 2, baseline);
+        } finally {
+            copy.dispose();
+        }
+    }
+
+    /**
      * 初始化富文本样式。
      */
     private void configureStyles() {
         applyBase(bodyStyle, FableUI.getThemeColors().textColorRegular(), false);
+        StyleConstants.setBackground(bodyStyle, FableUI.getThemeColors().contentBackground());
+        StyleConstants.setLineSpacing(bodyStyle, 0.16f);
+        StyleConstants.setLeftIndent(bodyStyle, 12);
+        StyleConstants.setRightIndent(bodyStyle, 12);
+        StyleConstants.setSpaceBelow(bodyStyle, 8);
+
         applyBase(userStyle, FableUI.getThemeColors().semanticTextColor(FableSemanticType.PRIMARY), true);
+        StyleConstants.setBackground(userStyle,
+                FableUI.getThemeColors().semanticLight(FableSemanticType.PRIMARY, 9));
+        StyleConstants.setLeftIndent(userStyle, 8);
+        StyleConstants.setSpaceAbove(userStyle, 16);
+        StyleConstants.setSpaceBelow(userStyle, 2);
+
         applyBase(agentStyle, FableUI.getThemeColors().semanticTextColor(FableSemanticType.SUCCESS), true);
+        StyleConstants.setBackground(agentStyle,
+                FableUI.getThemeColors().semanticLight(FableSemanticType.SUCCESS, 9));
+        StyleConstants.setLeftIndent(agentStyle, 8);
+        StyleConstants.setSpaceAbove(agentStyle, 16);
+        StyleConstants.setSpaceBelow(agentStyle, 2);
+
         applyBase(noticeStyle, FableUI.getThemeColors().semanticTextColor(FableSemanticType.WARNING), false);
+        StyleConstants.setBackground(noticeStyle, FableUI.getThemeColors().contentBackground());
+        StyleConstants.setLeftIndent(noticeStyle, 12);
+        StyleConstants.setSpaceAbove(noticeStyle, 6);
+        StyleConstants.setSpaceBelow(noticeStyle, 4);
+
+        applyBase(errorStyle, FableUI.getThemeColors().semanticTextColor(FableSemanticType.DANGER), false);
+        StyleConstants.setBackground(errorStyle, FableUI.getThemeColors().contentBackground());
+        StyleConstants.setLeftIndent(errorStyle, 12);
+        StyleConstants.setSpaceAbove(errorStyle, 6);
+        StyleConstants.setSpaceBelow(errorStyle, 4);
+
+        applyBase(codeStyle, FableUI.getThemeColors().textColorRegular(), false);
+        StyleConstants.setFontFamily(codeStyle, Font.MONOSPACED);
+        StyleConstants.setFontSize(codeStyle, Math.max(11, baseFont.getSize() - 1));
+        StyleConstants.setBackground(codeStyle, FableUI.getThemeColors().fillColorLight());
+        StyleConstants.setLeftIndent(codeStyle, 20);
+        StyleConstants.setRightIndent(codeStyle, 16);
+        StyleConstants.setSpaceAbove(codeStyle, 4);
+        StyleConstants.setSpaceBelow(codeStyle, 4);
     }
 
     /**
@@ -392,10 +592,28 @@ public final class ChatPanel extends FStack {
      * 结束当前 Agent 文本块。
      */
     private void endAgentBlock() {
-        if (agentStreaming) {
-            appendText("\n\n", bodyStyle);
-            agentStreaming = false;
+        if (!agentStreaming) {
+            return;
         }
+        if (agentFenceProbe > 0) {
+            appendText("`".repeat(agentFenceProbe), currentAgentStyle());
+        }
+        if (agentCodeBlock) {
+            appendText("\n", codeStyle);
+        }
+        appendText("\n\n", bodyStyle);
+        resetAgentState();
+    }
+
+    /**
+     * 重置 Agent 流式渲染状态。
+     */
+    private void resetAgentState() {
+        agentStreaming = false;
+        agentCodeBlock = false;
+        agentAtLineStart = true;
+        agentFenceLine = false;
+        agentFenceProbe = 0;
     }
 
     /**

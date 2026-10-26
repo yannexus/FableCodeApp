@@ -112,7 +112,7 @@ public final class ActivityBar extends FStack {
         button.setToolTipText(tooltip);
         button.getAccessibleContext().setAccessibleName(tooltip);
         button.getAccessibleContext().setAccessibleDescription(tooltip);
-        button.setFocusable(false);
+        button.setFocusable(true);
         button.setPreferredSize(new Dimension(BUTTON_SIZE, BUTTON_SIZE));
         button.setOpaque(false);
         button.setContentAreaFilled(false);
