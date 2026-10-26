@@ -35,6 +35,7 @@
   - GUI 关闭：空闲与提示词运行中分别触发关闭，Java 进程均在约 1–2 秒内 `exit=0`。
   - GUI 深层树：程序化展开 `src/main/java/com/fablecode/...`，各层子节点按需加载；左右活动项收起/展开、Workspace/Agent Session 切换均通过。
   - `mvn -B package -DskipTests` → BUILD SUCCESS。
+  - JDK 25/JNA 原生访问：`java --enable-native-access=ALL-UNNAMED ... com.fablecode.App` 启动后 stderr 为空；`run-ui.ps1` / `run-cli.ps1` 已内置该参数。
   - `target/test-logs/acp-live/`：权限、取消、端到端日志均已落盘。
   - `javap -v target/classes/com/fablecode/acp/AcpClient.class` → `major version: 69`（Java 25）。
 
@@ -154,6 +155,7 @@ UI 优先阶段：M2 UI 收尾 → M3 / M4 / M5 UI 骨架 → UI 评审 → M3 /
 ## 9. 风险与坑
 
 - **JDK 版本必须与打包链路一致**：编译、jlink、jpackage 使用同一 JDK 25，混用会 `UnsupportedClassVersionError`。
+- **JDK 25 原生访问**：FableUI 通过 JNA 调用系统 API；运行脚本、IDE 运行配置和 jpackage 启动器必须带 `--enable-native-access=ALL-UNNAMED`，否则控制台会打印 “restricted method” 警告，未来 JDK 可能直接阻止。
 - **子进程 stdout 只走协议**：任何调试输出混入 stdout 都会破坏 JSON-RPC 流；stderr 必须**异步**读，否则缓冲区写满导致子进程挂起。
 - **`env` 不存密钥**：GUI 需提示，日志只记键名。模型密钥交给 CLI 自己管理。
 - **Windows 路径与空格**：进程启动参数按数组原样传递；批处理入口经 `cmd.exe /d /c` 包装，但不拼接用户输入。

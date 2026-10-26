@@ -21,6 +21,7 @@ try {
 
     $classpath = Get-Content "target\cli-classpath.txt" -Raw
     $arguments = @(
+        "--enable-native-access=ALL-UNNAMED",
         "-Dfablecode.home=target\cli-home",
         "-cp", "target\classes;$classpath",
         "com.fablecode.runtime.FableCodeCli",

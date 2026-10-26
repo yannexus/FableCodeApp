@@ -69,6 +69,7 @@ mvn -B test -Dtest=OpenCodeAcpLiveTest#readsProjectFileAndExplains
 - [ ] 切换失败时保持当前分支并显示错误。
 - [ ] 快速连续点击分支条不产生并发切换请求。
 - [x] 左侧面板收起/展开后，分支条状态与宽度正确恢复。
+- [x] JDK 25 启动脚本带 `--enable-native-access=ALL-UNNAMED`，控制台无 JNA restricted method 警告。
 
 ## UI 优先阶段验收（ADR-013）
 

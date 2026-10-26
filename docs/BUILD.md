@@ -37,6 +37,7 @@ jpackage `
   --input target/package `
   --main-jar FableCode.jar `
   --main-class com.fablecode.App `
+  --java-options "--enable-native-access=ALL-UNNAMED" `
   --dest dist
 ```
 
@@ -56,6 +57,7 @@ jpackage `
   --main-jar FableCode.jar `
   --main-class com.fablecode.App `
   --runtime-image target/runtime `
+  --java-options "--enable-native-access=ALL-UNNAMED" `
   --dest dist
 ```
 
@@ -85,6 +87,7 @@ FableCode/
 ## 5. 打包注意点
 
 - `resources/i18n/` 的 `.properties` 按 UTF-8 打包（见 §2）。
+- JDK 25 对 JNA 的受限原生访问默认会打印警告；运行脚本、IDE 运行配置与 `jpackage --java-options` 都必须带 `--enable-native-access=ALL-UNNAMED`，否则发布版启动器仍会出现该警告。
 - `src/main/resources/acp.default.json` 作为内置默认模板随应用打包；**`acp/acp.json` 不由打包器自动生成**，首次 GUI 保存时按需创建。
 - `acp/` 目录在发布包中**是否预置初始内容**需在打包脚本中明确（开发方案 §15 第 20 项）；可选 `jpackage --app-content` 注入，需实测确认。
 - 若 FableUI 依赖尚未在 JDK 25 验证：先在独立分支完成构建与冒烟测试，再合入主线。

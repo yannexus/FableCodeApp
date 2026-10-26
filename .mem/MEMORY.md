@@ -164,6 +164,7 @@
 ## 已知风险与坑
 
 - **字节码/运行时必须同版本**：编译、jlink、jpackage 全用同一个 JDK 25，混用会 `UnsupportedClassVersionError`。
+- **JDK 25 JNA 原生访问**：FableUI 经 JNA 加载系统库，启动参数必须带 `--enable-native-access=ALL-UNNAMED`（脚本、IDE VM options、jpackage `--java-options`），否则出现 restricted method 警告，未来 JDK 可能阻止。
 - **子进程 stdout 只承载 ACP 协议**：任何日志/调试输出混进去都会破坏协议流；stderr 必须异步读，否则缓冲区写满导致子进程挂起。
 - **`env` 不得存密钥**：GUI 要提示，日志只记键名不记值。
 - **Windows 路径与空格**：进程启动参数按数组原样传递，禁止走 shell 二次解析。

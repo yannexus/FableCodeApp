@@ -757,6 +757,7 @@ FableUI 和 FableCode 可以保持非模块化。`jlink` 不能直接把普通 J
 **JDK 25 打包要求：**
 
 - 编译、`jlink`、`jpackage` 必须使用同一 JDK 25 安装，避免版本错配。
+- JDK 25 对 JNA 的受限原生访问会打印警告；开发脚本、IDE 运行配置和 `jpackage --java-options` 必须带 `--enable-native-access=ALL-UNNAMED`。
 - `pom.xml` 中设置 `maven.compiler.release=25`（或明确的最低目标版本），并在 `maven-compiler-plugin` 中固定。
 - 若 FableUI 依赖尚未在 JDK 25 上验证，需先在独立分支完成构建与冒烟测试，再合入主线。
 - `resources/i18n/` 下的 `.properties` 必须按 UTF-8 编码打包；Maven `resources` 插件需显式设置 `encoding=UTF-8`。
