@@ -44,7 +44,7 @@
 | `docs/DESIGN.md` | 权威设计文档（由原 `fablecode开发文档.md` 拆分而来）。 |
 | `.agents/RULES.md` | 9 条工程规约（中文注释、常量类、禁内联样式、改完同步文档、UTF-8、不确定先问、复杂逻辑先想、UI 一致、SQL 同步）。 |
 | `.mem/` | `MEMORY.md` + 逐日流水。 |
-| 版本控制 | 当前分支 `v0.1.0`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。本地 `master` 已删除；Gitee 远端默认分支仍为 `master`，需在 Gitee 仓库设置中切换为 `v0.1.0` 后才能删除远端 `master`（`git push --delete` 被拒绝）。`.idea/` 与 `target/` 不入库，`.mem/` 与 `docs/` 入库。 |
+| 版本控制 | 主分支 `v0.1.0`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。本地与远端 `master` 均已删除，Gitee 默认分支与 `origin/HEAD` 均为 `v0.1.0`。`.idea/` 与 `target/` 不入库，`.mem/` 与 `docs/` 入库。 |
 
 ## 3. 本机环境
 
