@@ -5,6 +5,8 @@ import com.fable.core.FableUI;
 import com.fable.layout.FStack;
 import com.fable.layout.FStackAlignment;
 import com.fable.layout.FJustify;
+import com.fable.components.FText;
+import com.fable.config.FableControlSize;
 import com.fable.theme.FableSemanticType;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -45,7 +47,13 @@ import java.util.function.Function;
 public final class ChatPanel extends FStack {
 
     /** 输入框首选高度。 */
-    private static final int INPUT_HEIGHT = 82;
+    private static final int INPUT_HEIGHT = 96;
+
+    /** 输入区最大宽度，避免宽屏下输入行过长。 */
+    private static final int COMPOSER_MAX_WIDTH = 920;
+
+    /** 会话标题栏底边内距。 */
+    private static final int HEADER_BOTTOM_GAP = 10;
 
     /** 输入框行数。 */
     private static final int INPUT_ROWS = 3;
@@ -134,7 +142,7 @@ public final class ChatPanel extends FStack {
      * @param stopHandler 停止回调
      */
     public ChatPanel(Function<String, Boolean> sendHandler, Runnable stopHandler) {
-        super(8);
+        super(0);
         this.sendHandler = Objects.requireNonNull(sendHandler, "sendHandler");
         this.stopHandler = Objects.requireNonNull(stopHandler, "stopHandler");
         this.baseFont = resolveBaseFont();
@@ -150,10 +158,11 @@ public final class ChatPanel extends FStack {
         configureStyles();
         configureTranscript();
         this.transcriptScroll = new JScrollPane(transcript);
+        configureScrollPane(transcriptScroll);
 
+        add(createSessionHeader());
         addGrowing(transcriptScroll);
-        add(createInput());
-        add(createButtons(), FStackAlignment.END);
+        add(createComposer());
         setBusy(false);
     }
 
@@ -356,6 +365,58 @@ public final class ChatPanel extends FStack {
     }
 
     /**
+     * 创建会话标题栏，给工作区提供稳定的标题与在线状态锚点。
+     *
+     * @return 标题栏
+     */
+    private FStack createSessionHeader() {
+        FStack header = FStack.horizontal(12);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, FableUI.getThemeColors().borderColorLight()),
+                BorderFactory.createEmptyBorder(12, 20, HEADER_BOTTOM_GAP, 20)));
+        FStack titleStack = new FStack(2);
+        FText title = new FText(I18n.get(I18nKeys.UI_CHAT_TITLE));
+        title.setControlSize(FableControlSize.DEFAULT);
+        title.setType(FableSemanticType.PRIMARY);
+        FText subtitle = new FText(I18n.get(I18nKeys.UI_SESSION_IDLE));
+        subtitle.setControlSize(FableControlSize.SMALL);
+        subtitle.setType(FableSemanticType.INFO);
+        titleStack.add(title, FStackAlignment.START);
+        titleStack.add(subtitle, FStackAlignment.START);
+        header.add(titleStack, FStackAlignment.CENTER);
+        FStack spacer = new FStack(0);
+        header.addGrowing(spacer);
+        return header;
+    }
+
+    /**
+     * 创建受宽度约束的消息编辑区及操作行。
+     *
+     * @return 输入区域
+     */
+    private FStack createComposer() {
+        FStack outer = FStack.horizontal(0);
+        outer.setBorder(BorderFactory.createEmptyBorder(8, 20, 14, 20));
+        FStack inner = new FStack(8);
+        inner.setMaximumSize(new java.awt.Dimension(COMPOSER_MAX_WIDTH, Integer.MAX_VALUE));
+        inner.add(createInput());
+        inner.add(createButtons(), FStackAlignment.END);
+        outer.addGrowing(inner);
+        outer.setAlignment(inner, FStackAlignment.CENTER);
+        return outer;
+    }
+
+    /**
+     * 配置消息滚动视口，去掉 Swing 默认边框并保证底色与画布一致。
+     *
+     * @param scroll 滚动容器
+     */
+    private static void configureScrollPane(JScrollPane scroll) {
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(FableUI.getThemeColors().contentBackground());
+    }
+
+    /**
      * 创建输入框。
      *
      * @return 输入区域
@@ -363,7 +424,8 @@ public final class ChatPanel extends FStack {
     private JScrollPane createInput() {
         input.setLineWrap(true);
         input.setWrapStyleWord(true);
-        input.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        input.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        input.setFont(baseFont);
         input.setBackground(FableUI.getThemeColors().inputBackground());
         input.setForeground(FableUI.getThemeColors().textColorRegular());
         input.setCaretColor(FableUI.getThemeColors().textColorRegular());
@@ -413,7 +475,8 @@ public final class ChatPanel extends FStack {
         JScrollPane scroll = new JScrollPane(input);
         scroll.setPreferredSize(new java.awt.Dimension(0, INPUT_HEIGHT));
         scroll.setBorder(BorderFactory.createLineBorder(
-                FableUI.getThemeColors().borderColor(), 1, true));
+                FableUI.getThemeColors().controlBorderColor(), 1, true));
+        scroll.getViewport().setBackground(FableUI.getThemeColors().inputBackground());
         return scroll;
     }
 
@@ -457,7 +520,7 @@ public final class ChatPanel extends FStack {
      */
     private void configureTranscript() {
         transcript.setEditable(false);
-        transcript.setMargin(new Insets(12, 12, 12, 12));
+        transcript.setMargin(new Insets(24, 28, 24, 28));
         transcript.setFont(baseFont);
         transcript.setBackground(FableUI.getThemeColors().contentBackground());
         transcript.setForeground(FableUI.getThemeColors().textColorRegular());
@@ -502,10 +565,10 @@ public final class ChatPanel extends FStack {
     private void configureStyles() {
         applyBase(bodyStyle, FableUI.getThemeColors().textColorRegular(), false);
         StyleConstants.setBackground(bodyStyle, FableUI.getThemeColors().contentBackground());
-        StyleConstants.setLineSpacing(bodyStyle, 0.16f);
-        StyleConstants.setLeftIndent(bodyStyle, 12);
-        StyleConstants.setRightIndent(bodyStyle, 12);
-        StyleConstants.setSpaceBelow(bodyStyle, 8);
+        StyleConstants.setLineSpacing(bodyStyle, 0.24f);
+        StyleConstants.setLeftIndent(bodyStyle, 4);
+        StyleConstants.setRightIndent(bodyStyle, 4);
+        StyleConstants.setSpaceBelow(bodyStyle, 10);
 
         applyBase(userStyle, FableUI.getThemeColors().semanticTextColor(FableSemanticType.PRIMARY), true);
         StyleConstants.setBackground(userStyle,

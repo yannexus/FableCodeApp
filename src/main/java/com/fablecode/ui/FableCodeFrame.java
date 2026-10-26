@@ -5,6 +5,7 @@ import com.fable.components.FFileDialogs;
 import com.fable.components.FSplitter;
 import com.fable.components.FSplitterPanel;
 import com.fable.components.FText;
+import com.fable.components.FDivider;
 import com.fable.config.FableControlSize;
 import com.fable.layout.FContainer;
 import com.fable.layout.FFooter;
@@ -215,6 +216,9 @@ public final class FableCodeFrame {
         frame.setMinimumSize(MINIMUM_SIZE);
         frame.setLocationRelativeTo(null);
         workspaceField.setToolTipText(I18n.get(I18nKeys.UI_WORKSPACE_PLACEHOLDER));
+        workspaceField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(com.fable.core.FableUI.getThemeColors().controlBorderColor()),
+                BorderFactory.createEmptyBorder(2, 8, 2, 8)));
         workspaceField.addActionListener(event -> openWorkspaceFromField());
         browseButton.addActionListener(event -> browseWorkspace());
         FButtonUI.setType(openButton, FButtonUI.FButtonType.PRIMARY);
@@ -318,9 +322,13 @@ public final class FableCodeFrame {
      */
     private FHeader createHeader() {
         FHeader header = new FHeader();
+        header.setBorder(BorderFactory.createEmptyBorder(4, 14, 4, 14));
         FText title = new FText(I18n.get(I18nKeys.APP_NAME));
-        title.setControlSize(FableControlSize.LARGE);
+        title.setControlSize(FableControlSize.DEFAULT);
         header.add(title, FStackAlignment.CENTER);
+        FDivider divider = new FDivider();
+        divider.setOrientation(SwingConstants.VERTICAL);
+        header.add(divider, FStackAlignment.CENTER);
 
         header.addGrowing(workspaceField);
         header.setAlignment(workspaceField, FStackAlignment.CENTER);
@@ -384,7 +392,8 @@ public final class FableCodeFrame {
      * @return 工作区面板
      */
     private FStack createWorkspacePanel() {
-        FStack panel = new FStack(8);
+        FStack panel = new FStack(10);
+        panel.setBorder(BorderFactory.createEmptyBorder(12, 10, 10, 10));
         panel.add(branchButton, FStackAlignment.START);
 
         JScrollPane treeScroll = new JScrollPane(workspaceTree);
@@ -412,6 +421,8 @@ public final class FableCodeFrame {
      */
     private FStack createRightPanel() {
         FStack panel = new FStack(0);
+        panel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0,
+                com.fable.core.FableUI.getThemeColors().borderColorLight()));
         panel.addGrowing(gitPanel);
         return panel;
     }

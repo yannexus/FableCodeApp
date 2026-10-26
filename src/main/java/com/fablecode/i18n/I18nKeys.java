@@ -143,6 +143,38 @@ public final class I18nKeys {
     public static final String UI_CHAT_AGENT = "ui.chat.agent";
     /** 工具状态。 */
     public static final String UI_CHAT_TOOL = "ui.chat.tool";
+    /** 权限审批对话框标题。 */
+    public static final String UI_PERMISSION_TITLE = "ui.permission.title";
+    /** 权限请求标题标签。 */
+    public static final String UI_PERMISSION_REQUEST_TITLE = "ui.permission.request_title";
+    /** 权限请求说明。 */
+    public static final String UI_PERMISSION_DESCRIPTION = "ui.permission.description";
+    /** 权限警告标题。 */
+    public static final String UI_PERMISSION_WARNING_TITLE = "ui.permission.warning_title";
+    /** 权限警告正文。 */
+    public static final String UI_PERMISSION_WARNING = "ui.permission.warning";
+    /** 权限工具标签。 */
+    public static final String UI_PERMISSION_TOOL = "ui.permission.tool";
+    /** 权限目标标签。 */
+    public static final String UI_PERMISSION_TARGET = "ui.permission.target";
+    /** 权限详情标签。 */
+    public static final String UI_PERMISSION_DETAILS = "ui.permission.details";
+    /** 无权限详情。 */
+    public static final String UI_PERMISSION_NO_DETAILS = "ui.permission.no_details";
+    /** 权限目标未指定。 */
+    public static final String UI_PERMISSION_NOT_SPECIFIED = "ui.permission.not_specified";
+    /** 未知工具。 */
+    public static final String UI_PERMISSION_UNKNOWN_TOOL = "ui.permission.unknown_tool";
+    /** 无标题权限请求。 */
+    public static final String UI_PERMISSION_UNTITLED_REQUEST = "ui.permission.untitled_request";
+    /** 取消权限请求。 */
+    public static final String UI_PERMISSION_CANCEL = "ui.permission.cancel";
+    /** 拒绝权限请求。 */
+    public static final String UI_PERMISSION_REJECT = "ui.permission.reject";
+    /** 允许一次。 */
+    public static final String UI_PERMISSION_ALLOW_ONCE = "ui.permission.allow_once";
+    /** 始终允许。 */
+    public static final String UI_PERMISSION_ALLOW_ALWAYS = "ui.permission.allow_always";
     /** 日志标签页。 */
     public static final String UI_LOG_TITLE = "ui.log.title";
     /** 活动标签页。 */

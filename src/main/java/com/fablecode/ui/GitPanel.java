@@ -32,7 +32,8 @@ public final class GitPanel extends FStack {
      * 创建 Git 面板。
      */
     public GitPanel() {
-        super(8);
+        super(10);
+        setBorder(BorderFactory.createEmptyBorder(14, 14, 12, 14));
         FText title = new FText(I18n.get(I18nKeys.UI_GIT_TITLE));
         title.setControlSize(FableControlSize.LARGE);
         add(title, com.fable.layout.FStackAlignment.START);
