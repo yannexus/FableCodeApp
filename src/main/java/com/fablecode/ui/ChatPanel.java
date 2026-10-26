@@ -99,6 +99,9 @@ public final class ChatPanel extends FStack {
     /** 停止按钮。 */
     private final JButton stopButton = new JButton();
 
+    /** 标题下方的实时会话状态。 */
+    private final FText sessionStatus = new FText(I18n.get(I18nKeys.UI_STATUS_READY));
+
     /** 基础字体。 */
     private final Font baseFont;
 
@@ -343,8 +346,10 @@ public final class ChatPanel extends FStack {
      * @param busy 是否运行中
      */
     public void setBusy(boolean busy) {
-        sendButton.setEnabled(!busy);
-        stopButton.setEnabled(busy);
+        runOnEdt(() -> {
+            sendButton.setEnabled(!busy);
+            stopButton.setEnabled(busy);
+        });
     }
 
     /**
@@ -378,14 +383,13 @@ public final class ChatPanel extends FStack {
         FText title = new FText(I18n.get(I18nKeys.UI_CHAT_TITLE));
         title.setControlSize(FableControlSize.DEFAULT);
         title.setType(FableSemanticType.PRIMARY);
-        FText subtitle = new FText(I18n.get(I18nKeys.UI_SESSION_IDLE));
-        subtitle.setControlSize(FableControlSize.SMALL);
-        subtitle.setType(FableSemanticType.INFO);
-        titleStack.add(title, FStackAlignment.START);
-        titleStack.add(subtitle, FStackAlignment.START);
-        header.add(titleStack, FStackAlignment.CENTER);
-        FStack spacer = new FStack(0);
-        header.addGrowing(spacer);
+        sessionStatus.setControlSize(FableControlSize.SMALL);
+        sessionStatus.setType(FableSemanticType.INFO);
+        sessionStatus.setTruncated(true);
+        titleStack.add(title);
+        titleStack.add(sessionStatus);
+        header.addGrowing(titleStack);
+        header.setAlignment(titleStack, FStackAlignment.CENTER);
         return header;
     }
 
