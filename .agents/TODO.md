@@ -10,7 +10,7 @@
 >
 > **UI 执行前提**：一律对齐 `design/ui-prototype.html`（视觉基线）；规则见 `docs/UI_DESIGN.md` §16，偏差写 `docs/HANDOFF.md` §7.4 登记表。冲突时权威顺序：UI_DESIGN.md > 原型 > 现有代码。
 
-- [ ] **M2 UI 重建**（旧代码已删除）：入口 + 工作台、聊天、工作区树、Agent Session、Git、分支条、活动/日志、空态/错误态。
+- [~] **M2 UI 重建**（旧代码已删除）：入口 + 工作台骨架、工作区树（模拟）、Agent Session、Git 只读、空会话态、输入器外壳、状态栏已完成；**已迁移到 FableUI 0.1.0（按钮/图标/分割器/限宽列/空态）**；聊天流与抽屉待做。
 - [ ] **M3 UI 骨架**：对话流行内权限审批块、活动列表、错误/通知展示（模拟数据）。
 - [ ] **M4 UI 骨架**：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
 - [ ] **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。
@@ -51,10 +51,10 @@
 
 重建（按 `design/ui-prototype.html`）：
 
-- [ ] 入口 `com.fablecode.App` 重建（日志 → 主题 → 主窗口），`run-ui.ps1` 恢复可用
-- [ ] workbench 骨架：标题栏 / 双活动栏 / 左右面板 / 中央持久区 / 状态栏；默认左开右收抽屉收
+- [x] 入口 `com.fablecode.App` 重建（日志 → 主题 → 主窗口），`run-ui.ps1` 恢复可用
+- [x] workbench 骨架：标题栏 / 双活动栏 / 左右面板 / 中央持久区 / 状态栏；默认左开右收抽屉收
+- [x] workspace 树 + Agent Session 列表 + 分支条（模拟数据，见 `ui/fixture`）
 - [ ] conversation：消息流、工具活动行、代码块、输入器（自动增高、Enter/Shift、IME）
-- [ ] workspace 树 + Agent Session 列表 + 分支条
 - [ ] 底部抽屉：Activity / Output / Logs（Output 只放脱敏 stderr）
 - [ ] 八组原型场景可复现；100% / 125% / 150% 截图比对并登记偏差
 - [ ] 键盘焦点、可访问名称、i18n 静态扫描复核

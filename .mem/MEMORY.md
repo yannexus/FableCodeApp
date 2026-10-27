@@ -45,6 +45,9 @@
 
 ## 已验证的 FableUI 事实（0.0.4，供 FableCode 直接使用）
 
+- **布局类是容器，不是 LayoutManager**：`FStack` / `FContainer` / `FHeader` / `FMain` / `FFooter` / `FAside` 全部 `extends JPanel`；真正的管理器是 `FStackLayout` / `FRowLayout`。禁止 `new JPanel(new FStack(...))` 与 `(FStack) getLayout()`（前者编译失败、后者运行期 ClassCastException）；自定义容器请 `extends FStack`，或 `new JPanel(new FStackLayout(dir, gap))` 再用静态方法 `FStackLayout.applyAlignment/applyGrow`。`FStackLayout` 只读 preferred，不读 max/min。
+- **主题 CSS 字体值必须全引号**：`--font-family: "Segoe UI", "Microsoft YaHei UI"`；写 `system-ui` / `sans-serif` 会让 `FableThemeLoader` 抛 "既不是颜色、长度，也不是字体族列表"，窗口启动即失败。
+- **标题栏高度固定 38**（`WindowConstants.TITLE_HEIGHT`），与 `UI_DESIGN` 的 40 差 2px（允许偏差，登记 D-001）。
 - **无 i18n 机制**：全库 grep `ResourceBundle` / `messages_` / `i18n` 零命中 → 文案必须由应用层 `I18n` 门面自建（文档 §15 第 12 条已预判），不要指望框架提供。
 - 依赖极薄：仅 `jna` + `jna-platform` 5.19.1（编译期硬依赖，`WindowController` 会加载 `NativeWindowSupport` → jlink/jpackage 必须带 JNA）、JUnit 5 仅 test。
 - 类前缀两套：`com.fable.components` / `com.fable.layout` 用 `F*`（`FTable`、`FSplitter`、`FTree`、`FRow`…）；`core` / `laf` / `config` / `theme` 保留 `Fable*`（`FableUI`、`FableLookAndFeel`、`FableThemeColors`、`FableLog`…）。
@@ -130,7 +133,7 @@
 
 待办（UI 优先，ADR-013）：
 
-1. **M2 UI 重建**：入口 `com.fablecode.App` → workbench 骨架 → conversation（消息流/工具行/代码块/输入器）→ workspace 树 / sessions / 分支条 → 抽屉；每步对照原型截图并登记偏差。
+1. **M2 UI 重建**：入口与 workbench 骨架、workspace 树 / sessions / 分支条（模拟）、Git 只读面板、空会话态、输入器外壳、状态栏**已完成（2026-10-27）**；下一步 conversation（消息流/工具行/代码块/输入器行为）→ 底部抽屉 → 行内审批。
 2. **M3 UI 骨架**：**对话流行内权限审批块**（不是弹窗）、活动列表、错误/通知展示（模拟数据）。
 3. **M4 UI 骨架**：Agent 配置页面、Git 只读三分组、设置页入口（只读/模拟数据）。
 4. **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。UI 评审通过后再填充真实逻辑。

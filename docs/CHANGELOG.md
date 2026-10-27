@@ -24,6 +24,22 @@
 - **FableUI 能力评估**：新增 `UI_DESIGN.md` §15 与 `TECH_DECISIONS.md` ADR-014；明确标题栏/布局/分割器/树/表/标签页/表单/主题直接复用，对话流、行内审批、Markdown/代码块、分支浮层与 SVG 图标由应用层继承/组合实现。
 
 ### 新增
+- **迁移到 FableUI 0.1.0（2026-10-27，第二步）**：
+  - 依赖 `fableui 0.0.4 → 0.1.0`；删除自建 `SvgPathParser` / `LucideIcon`，图标渲染改为框架 `com.fable.icon`（`FableCodeIcons` 只负责把 `IconName` 路径注册进 `FIconRegistry`）。
+  - 五类按钮回归 `FButtonUI`：Send（PRIMARY + 四态配色 + 30 高）、新建会话（无边框 + 1px 描边 + 32 高）、Details（无边框 21 高）、面板头工具按钮（无边框 28×28）、状态栏按钮（无边框 20 高 / 4px 圆角）；活动栏按钮 36×36 用 `FControlColors` 表达选中底色，2px 指示条仍由活动栏绘制。
+  - 工作台改用 `FSplitter`：左面板 256（220–360）、右 Git 288（240–400）可拖动，折叠保留实例与宽度、分隔条自动隐藏 → 开合不再重建中央区。
+  - 中央消息列与输入器改用 `FCenterColumn`（840 上限、留白 24/16），删除自写 `CenteredColumn`。
+  - 空会话态改用 `FEmpty`（图标 28 + 标题 18 + 描述，关闭装饰插画）。
+  - 主题补 `--title-height: 40px` / `--row-height*`：标题栏高度偏差（D-001）随之关闭。
+  - 验证：`mvn -B test` → 49 项（新增图标测试 2），0 失败、4 跳过；1440×900 实机截图与原型比对通过。
+- **M2 UI 重建（2026-10-27，第一步：入口 + 工作台骨架）**：
+  - `com.fablecode.App` 按原 FQN 重建：日志 → `FableCodeTheme` → 主窗口，`run-ui.ps1` / `.run/FableCode.run.xml` 恢复可用。
+  - `ui/theme`：`FableCodeTheme`（`FableTheme.deriveFrom` + `theme/fablecode-theme.css`）与 `FableCodeTokens`（canvas/surface/raised/border/文字/语义色、字号字体），颜色与几何不再散落字面量。
+  - `ui/icon`：`IconName`（22 个 Lucide 图形，路径取自原型 symbol）、`SvgPathParser`（M/L/H/V/C/S/Q/T/A/Z，含椭圆弧 endpoint→center）、`LucideIcon` / `FableCodeIcons`（Path2D 矢量绘制，任意 DPI 清晰、随主题着色），`SvgPathParserTest` 覆盖解析边界与 headless 绘制。
+  - `ui/workbench`：`WorkbenchPanel`（左活动栏 48 / 左面板 256 / 中央 / 右 Git 288 / 右活动栏 48，默认左开右收）、`ActivityBar`（36 按钮、20 图标、2px 选中条）、`TitleBarStrip`（项目切换 + 会话摘要）、`PanelHeader`、`ToolButton`、`GhostButton`、`IconView`、`StatusBar`（24 高，Logs / Activity / Git）、`CenteredColumn`（消息列 840 居中，窄窗 16 留白）、`CenterPanel`（会话头 + 空会话态 + 输入器外壳）、`WorkspacePanel`（分支条 + 模拟树）、`SessionsPanel`、`GitPanel`（只读三分组）。
+  - `ui/fixture`：明确标注的评审模拟数据，逻辑填充阶段整体删除。
+  - i18n：新增 18 个 key（面板头、标题栏、Git 分组、状态栏、输入器提示），`messages.properties` 与 `messages_en.properties` 同步。
+  - 验证：`mvn -B test` → 47 个用例，0 失败、4 跳过；`mvn -B compile` 通过；`scripts/check-i18n.ps1` → `i18n static scan passed.`；1440×900 实机启动截图比对原型（标题栏、双活动栏、面板宽度、消息列、状态栏一致）。
 - **版本控制**：主分支由 `master` 切换为 `v0.1.0`；本地与远端 `master` 均已删除，Gitee 默认分支为 `v0.1.0`，`origin/HEAD` 指向 `v0.1.0`。
 - **M0 工程基线收尾**：
   - `pom.xml` 改为 `maven.compiler.release=25`，固定 compiler / resources / surefire 插件版本，资源按 UTF-8 打包。

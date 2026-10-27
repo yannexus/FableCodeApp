@@ -220,6 +220,43 @@ public final class I18nKeys {
     /** 应用启动失败。 */
     public static final String UI_ERROR_STARTUP = "ui.error.startup";
 
+    /** 面板头：新建文件。 */
+    public static final String UI_PANEL_NEW_FILE = "ui.panel.new_file";
+    /** 面板头：刷新。 */
+    public static final String UI_PANEL_REFRESH = "ui.panel.refresh";
+    /** 面板头：新建会话。 */
+    public static final String UI_PANEL_NEW_SESSION = "ui.panel.new_session";
+    /** 标题栏：项目切换入口说明。 */
+    public static final String UI_TITLEBAR_PROJECT_SWITCH = "ui.titlebar.project_switch";
+    /** 标题栏：Agent 与状态摘要。 */
+    public static final String UI_TITLEBAR_SESSION = "ui.titlebar.session";
+    /** 会话头：Details 按钮。 */
+    public static final String UI_SESSION_DETAILS = "ui.session.details";
+    /** 源码管理面板标题。 */
+    public static final String UI_GIT_SOURCE_CONTROL = "ui.git.source_control";
+    /** Git 分组：已暂存。 */
+    public static final String UI_GIT_GROUP_STAGED = "ui.git.group_staged";
+    /** Git 分组：未暂存。 */
+    public static final String UI_GIT_GROUP_UNSTAGED = "ui.git.group_unstaged";
+    /** Git 分组：未跟踪。 */
+    public static final String UI_GIT_GROUP_UNTRACKED = "ui.git.group_untracked";
+    /** Git：工作区存在未提交更改。 */
+    public static final String UI_GIT_DIRTY = "ui.git.dirty";
+    /** Git 面板底部只读说明。 */
+    public static final String UI_GIT_NOTE = "ui.git.note";
+    /** 状态栏：日志面板按钮。 */
+    public static final String UI_STATUS_LOGS = "ui.status.logs";
+    /** 状态栏：活动面板按钮。 */
+    public static final String UI_STATUS_ACTIVITY = "ui.status.activity";
+    /** 状态栏：Git 面板按钮。 */
+    public static final String UI_STATUS_GIT = "ui.status.git";
+    /** 状态栏：该面板尚未提供。 */
+    public static final String UI_STATUS_LATER = "ui.status.later";
+    /** 输入器：发送快捷键提示。 */
+    public static final String UI_CHAT_COMPOSER_HINT = "ui.chat.composer_hint";
+    /** 输入器：当前没有可用会话。 */
+    public static final String UI_CHAT_NOT_CONNECTED = "ui.chat.not_connected";
+
     /** 工具类禁止实例化。 */
     private I18nKeys() {
     }

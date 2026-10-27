@@ -9,6 +9,10 @@
 
 ## 1. 当前状态
 
+> **2026-10-27（第三步）：已迁移到 FableUI 0.1.0**——按钮全部回归 `FButtonUI`（自定义度量 + 四态配色）、图标改走框架 SVG 注册表、左右面板改用 `FSplitter` 折叠（开合不重建中央区）、消息列改用 `FCenterColumn`、空态改用 `FEmpty`；标题栏高度偏差 D-001 与图标偏差 D-002 关闭，新增 D-003/D-004 待评审。测试 49 项全绿。
+>
+> **2026-10-27（第二步）：M2 UI 重建已开工**——`App` 与 `ui/workbench` 骨架已落地并实机运行：标题栏内容、双活动栏、左 Workspace / Agent Session、右 Git 只读面板、中央空会话态 + 输入器外壳、状态栏。conversation 真实消息流、行内审批、底部抽屉、设置页仍是下一步。
+>
 > **2026-10-27：现有 UI 代码已全部删除**（`App` 入口、整个 `ui` 包、UI 测试、权限预览脚本），准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构。本节下方关于 M2 界面与 GUI 验证的记录属于**已删除实现的历史记录**，只用于追溯，不代表当前代码状态。当前可运行的是 `FableCodeCli`（`scripts/run-cli.ps1`）。
 
 - **已完成**：开发文档通读并提炼；FableUI 0.0.4 依赖接入并验证可解析；长期记忆建立；Git 仓库初始化并推送 Gitee 私有仓库（`master`）；**M0 工程基线收尾**（`release=25`、插件固定版本、Jackson、JUnit 5、包骨架、资源文件）；**M1 ACP 原型**：
@@ -49,7 +53,7 @@
 | 路径 | 现状 |
 |---|---|
 | `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；固定 `maven-compiler-plugin` / `maven-resources-plugin` / `maven-surefire-plugin` 版本；依赖 `fableui:0.0.4`、`jackson-databind:2.22.4`、`junit-jupiter:5.14.4`（test）。 |
-| `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`git` 已实现只读 `GitService`（分支与工作区变更）；**`ui` 包已清空、`App` 入口已删除**，待按 `UI_DESIGN.md` 重建；`workspace` / `persistence` 仍为包骨架。 |
+| `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`git` 已实现只读 `GitService`；**`App` 入口与 `ui` 包已按原型重建第一步**（`ui/theme`、`ui/icon`、`ui/workbench`、`ui/fixture`），中央消息流仍是骨架；`workspace` / `persistence` 仍为包骨架。 |
 | `src/main/resources/` | `acp.default.json`、`i18n/messages.properties`、`i18n/messages_en.properties`、`icons/.gitkeep`。 |
 | `src/test/java/com/fablecode/` | 13 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`。UI 测试已随 UI 删除。 |
 | `scripts/run-cli.ps1` | 编译、生成依赖 classpath，并运行 `FableCodeCli`；日志写到 `target/cli-home/data/logs/`。 |
@@ -159,10 +163,16 @@
 
 > `scripts/run-ui.ps1` 与 `.run/FableCode.run.xml` 仍指向 `com.fablecode.App`。**在新入口按同一 FQN 重建之前，这两个入口会因类不存在而失败**；重建入口后无需修改脚本。
 
+已完成（2026-10-27，第一步）：
+
+1. ~~重建入口 `com.fablecode.App`：日志初始化 → 主题 → 主窗口~~（已重建，`run-ui.ps1` 可用）。
+2. ~~workbench 骨架~~（标题栏内容 / 双活动栏 / 左面板 / 右 Git / 中央空态 + 输入器外壳 / 状态栏，实机 1440×900 截图比对）；`ui/theme`、`ui/icon`（22 个 Lucide 矢量图标）、`ui/fixture`（评审模拟数据）同步落地。
+
 待完成：
 
-1. 重建入口 `com.fablecode.App`：日志初始化 → 主题 → 主窗口，保持 `run-ui.ps1` 可用的同名入口。
-2. 按 `UI_DESIGN.md` §12 模块拆分重建骨架：workbench → conversation → workspace → sessions → approval → git → settings → diagnostics；先静态骨架、截图比对、登记偏差（§7.4），再接行为。
+1. conversation：消息流（`ConversationView` / `MessageBlock` / `CodeBlock` / `ToolActivityRow`）与输入器行为（自动增高、Enter / Shift+Enter、IME），替换当前空态与禁用发送按钮。
+2. 底部抽屉：Activity / Output / Logs 三个标签页（状态栏 Logs / Activity 按钮当前禁用）。
+3. 之后按 `UI_DESIGN.md` §12 继续：approval（行内审批）→ git 分组完善 → settings 页 → 分支浮层；每步先静态骨架、截图比对、登记偏差（§7.4），再接行为。
 3. M3 行内审批块、活动列表、错误/通知；M4 Agent 配置页、Git 只读分组、设置页；M5 分支浮层、搜索、切换确认（均用模拟数据）。
 4. UI 评审通过后再填充真实逻辑；权限默认仍为拒绝，直到行内审批接通。
 5. 实现前先读三件套：`design/ui-prototype.html`（视觉基线，切到对应场景截图对照）、`UI_DESIGN.md` §16（原型一致性与偏差登记）与 §15（FableUI 能力映射）、`TECH_DECISIONS.md` ADR-014（DIY 策略）。骨架/树/表/标签页/表单/主题复用 FableUI；对话流、行内审批、代码块、分支浮层、Lucide 图标走应用层继承/组合。
@@ -176,7 +186,10 @@
 
 | 编号 | 位置（模块 / 类） | 原型 | 实现 | 原因 | 影响 | 用户确认 | 状态 |
 |---|---|---|---|---|---|---|---|
-| — | 尚无登记 | — | — | — | — | — | — |
+| D-001 | 标题栏 / `FableCodeWindow` | 标题栏 40 | 0.1.0 起读主题 `--title-height`，FableCode 主题设为 40 | 框架已支持度量 | 无 | 已随 0.1.0 关闭 | 已关闭 |
+| D-002 | 图标 / `FableCodeIcons` | Lucide 描边渲染 | 0.1.0 起由框架 `com.fable.icon` 渲染（SVG）、`FableCodeIcons` 只注册路径 | 框架能力 | 无 | 已随 0.1.0 关闭 | 已关闭 |
+| D-003 | 面板分隔 / `FSplitter` | 1px 边框分割线 | 框架分隔条 6px 命中区 + 居中 1px 线 | §4.3 要求命中区 6–8，框架只提供该形态 | 面板之间多 5px 视觉空隙 | 待评审确认 | 待确认 |
+| D-004 | 活动栏/工具按钮 / `FButtonUI` | 图标 hover 变亮 | 框架无边框按钮的图标为静态颜色，hover 只变底色 | 图标是独立 Icon，框架不做着色联动 | 悬停时图标不上浮 | 待评审确认 | 待确认 |
 
 规则与填写方式见 `UI_DESIGN.md` §16.4；同一类偏差出现 3 次以上，回到文档/原型收敛，而不是继续在代码里打补丁。
 
