@@ -11,7 +11,7 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 - 选择本地项目工作目录
 - 通过 ACP 连接本机 CLI Agent，创建会话、实时收发消息
 - 设置页 **GUI 管理 Agent**（添加 / 编辑 / 删除 / 启用 / 禁用 / 设为默认）
-- Agent 权限审批界面
+- 对话流行的内联权限审批
 - 左侧分支快捷切换条 + 右侧 Git 状态面板
 - 结构化、可脱敏、可诊断导出的日志系统
 - 国际化基础设施（第 1 版仅英文 en-US）
@@ -24,7 +24,7 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 1. 安装并配置 OpenCode（`opencode` 需在 `PATH` 中）。
 2. 启动 FableCode，在项目树选择本地项目工作目录。
 3. 在设置页确认或新增 Agent 配置（默认内置 OpenCode 模板）。
-4. 新建会话，发送消息；必要时处理权限审批。
+4. 新建会话，发送消息；必要时在对话流内处理权限审批。
 
 > 详细安装、构建与打包说明见 [docs/USAGE.md](docs/USAGE.md)、[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 与 [docs/BUILD.md](docs/BUILD.md)。
 
@@ -51,7 +51,9 @@ M1 的 ACP 命令行原型仍保留：
 | 文档 | 定位 |
 |---|---|
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 实操上手指南（环境 / 命令 / 目录 / 流程） |
-| [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑） |
+| [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑）；UI 部分指向 UI_DESIGN.md |
+| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | **界面规范唯一来源**（信息架构 / 几何 / token / 状态 / 交互 / UI 验收 / FableUI 能力映射 / 原型一致性） |
+| [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（八组评审场景的 HTML+CSS 原型，浏览器直接打开） |
 | [docs/REFERENCES.md](docs/REFERENCES.md) | 参考资料 |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
 | [.agents/RULES.md](.agents/RULES.md) | 编码规范（9 条） |

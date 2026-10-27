@@ -127,6 +127,20 @@
 - **理由**：先锁定布局、文案、空态/错误态、键盘焦点和视觉反馈，减少后续逻辑接入导致的界面返工；符合 `DESIGN.md` §8 的双侧工作台要求。
 - **权衡**：M3–M5 的“完成”拆成 **UI 完成** 与 **逻辑完成** 两个门槛；文档中必须区分 `[~] UI` 与 `[ ] 逻辑`，不得把仅完成界面的阶段误报为里程碑完成。生产路径不得用模拟数据冒充真实能力。
 
+## ADR-014 · FableUI 能力边界：骨架复用，对话/审批/图标走应用层 DIY
+
+- **状态**：Accepted
+- **日期**：2026-10-27
+- **上下文**：`design/ui-prototype.html` 定义了双侧工作台、行内权限审批、连续消息流、Markdown/代码块、可搜索分支浮层与 Lucide 图标。需确认 FableUI **0.0.4** 能否直接承载，避免再次出现“UI 不达预期后返工”。
+- **决策**：
+  1. **直接复用** FableUI 的标题栏/窗口控制（`FTitleBar` + `WindowController`）、布局（`FContainer` / `FHeader` / `FMain` / `FFooter` / `FStack` / `FRow` / `FCol` / `FAside` / `FBreakpoint`）、分割器（`FSplitter` / `FSplitterPanel`）、文件树（`FTree`）、表格（`FTable` / `FTableModel` / `FTableColumn`）、标签页（`JTabbedPane` + `FTabbedPaneUI`）、表单控件、`FButtonUI`、`FTag` / `FBadge`、`FAlert` / `FEmpty` / `FResult` / `FSkeleton` / `FLoading`、`FMessageBox` 与主题（`FableTheme.deriveFrom`）。
+  2. **应用层 DIY**：`ConversationView`、`MessageBlock`、`MarkdownView`、`CodeBlock`、`ToolActivityRow`、`InlineApprovalBlock`、`ComposerPanel`、`BranchPopover`、`ProjectSwitcher`、`FableCodeIcons`、`ActivityBar` / `ActivityIcon`。以继承或组合实现，不复制或修改 FableUI 源码。
+  3. **SVG 图标**：构建期把官方 Lucide SVG 预渲染为多倍 PNG，经 `FImageIcon` 加载；记录图标名、版本与 ISC 许可；禁止手绘近似。
+  4. **主题**：新增 `fablecode-theme.css`，用 `FableTheme.deriveFrom(FableTheme.of(ThemeMode.DARK), "/theme/fablecode.css", "fablecode")` 覆盖 `--window-background`、`--title-background`、`--color-primary`、`--border-*`、`--fill-*`、`--radius-base`；只用 `--` 变量，不写 at-rule / 嵌套 / calc。
+  5. **不改框架**：若某项能力必须改 FableUI，先新增 ADR 说明范围与风险，再动框架；业务逻辑不得进入框架。
+- **理由**：FableUI 已覆盖工作台骨架、树/表/标签页/表单/主题，直接复用可保持视觉与打包一致；但 0.0.4 没有聊天/Markdown/代码块/SVG/任意内容 popover，强行找“近似组件”会造成体验与维护问题。应用层组合能保持依赖精简，并把 UI 迭代限制在 FableCode 内。
+- **权衡**：应用层组件数量增加（约 8–10 个），需自行处理焦点、IME、滚动锚定、DPI 与主题重绘；Swing 与 HTML 存在像素差异，必须按 `UI_DESIGN.md` §15.5 验收；若后续 FableUI 升级提供聊天/富文本/SVG 能力，应优先替换 DIY 实现并记录 ADR。
+
 ---
 
 ## 待定 / 需确认的决策

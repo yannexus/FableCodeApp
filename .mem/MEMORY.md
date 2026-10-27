@@ -7,6 +7,8 @@
 
 - **FableCode**：Windows 桌面「编程 Agent 工作台」。自身只做 GUI + ACP 客户端 + 权限审批 + 配置/日志/i18n/便携打包；**不自研 Agent Runtime**，模型调用、代码分析、工具执行全部交给本机 CLI 子进程（首期 OpenCode）。
 - **权威设计文档**：`docs/DESIGN.md`（由原 `docs/fablecode开发文档.md` 拆分而来；动工前先读对应章节）。文档与代码冲突时以文档为准并同步修正，**不确定的改动先问用户**。
+- **UI 权威顺序（2026-10-27 起）**：`docs/UI_DESIGN.md`（规则层，唯一 UI 规格）→ `design/ui-prototype.html`（基线层，实现视觉基线）→ 现有代码。冲突时先修文档、再改原型、最后改 Java；`DESIGN.md` §4/§8/§16.5 的 UI 内容只是服务契约与背景。偏差只能走 `UI_DESIGN.md` §16.4 登记（表在 `HANDOFF.md` §7.4），未登记即缺陷。
+- **UI 基准取值**：标题栏 40 / 状态栏 24 / 活动栏 48 / 左面板 256 / 右面板 288 / 消息列 840 / 抽屉 200 / 分支浮层 360 / 圆角 6（输入类 8）；accent `#7b7ff6`；无渐变/玻璃/发光，阴影仅浮层；仅 Lucide 图标。
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。

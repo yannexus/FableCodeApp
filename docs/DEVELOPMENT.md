@@ -119,6 +119,7 @@ FableCode/
 - 先实现不依赖 GUI 的 Java ACP 原型（命令行），接入文件日志与 i18n 门面；通过后再接入 FableUI。
 - Git 服务层、Agent 配置服务层可独立于 UI 先行验证，避免把 Git / 配置 / 界面问题混在一起定位。
 - 遵循 [DESIGN.md](DESIGN.md) 第 15 章的「开发前需要确认的事项」清单，尤其 FableUI 分支的 Java 版本与 API。
+- **动 UI 前先看基线**：打开 [design/ui-prototype.html](../design/ui-prototype.html) 对应场景，按 [UI_DESIGN.md](UI_DESIGN.md) §16 对齐；权威顺序为 UI_DESIGN.md > 原型 > 现有代码，冲突先改文档再改代码。
 
 ## 7. 相关文档导航
 
@@ -126,7 +127,9 @@ FableCode/
 |---|---|
 | [README.md](../README.md) | 项目门面、特性、快速开始 |
 | **本文件（DEVELOPMENT.md）** | **实操上手指南**：环境 / 命令 / 目录 / 流程 / 约定 |
-| [DESIGN.md](DESIGN.md) | 设计与规范（完整方案：架构 / ACP / i18n / 日志 / 里程碑） |
+| [DESIGN.md](DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑）；UI 部分指向 UI_DESIGN.md |
+| [UI_DESIGN.md](UI_DESIGN.md) | **界面规范唯一来源**；写 UI 代码前必读 §15（FableUI 能力）与 §16（原型一致性） |
+| [design/ui-prototype.html](../design/ui-prototype.html) | **实现视觉基线**，浏览器直接打开；改界面前先对照对应场景 |
 | [REFERENCES.md](REFERENCES.md) | 参考资料 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
 | [LICENSE](../LICENSE) | 许可证（待定） |
