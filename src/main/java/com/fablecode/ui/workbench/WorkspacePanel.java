@@ -53,21 +53,14 @@ public final class WorkspacePanel extends FStack {
         header.addTool(new ToolButton(IconName.REFRESH, I18n.get(I18nKeys.UI_PANEL_REFRESH)));
         add(header);
 
-        JPanel branchWrap = new JPanel();
+        FStack branchWrap = new FStack(FStackDirection.VERTICAL, 0);
         branchWrap.setOpaque(false);
-        branchWrap.setLayout(null);
-        branchWrap.setPreferredSize(new Dimension(0, WorkbenchMetrics.BRANCH_BAR_HEIGHT
-                + BRANCH_BAR_GAP));
         branchWrap.setBorder(BorderFactory.createEmptyBorder(0, BRANCH_BAR_MARGIN,
                 BRANCH_BAR_GAP, BRANCH_BAR_MARGIN));
         BranchBar branchBar = new BranchBar();
+        branchBar.setPreferredSize(new Dimension(0, WorkbenchMetrics.BRANCH_BAR_HEIGHT));
+        branchBar.setMinimumSize(branchBar.getPreferredSize());
         branchWrap.add(branchBar);
-        branchWrap.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentResized(java.awt.event.ComponentEvent event) {
-                branchBar.setBounds(0, 0, branchWrap.getWidth(), WorkbenchMetrics.BRANCH_BAR_HEIGHT);
-            }
-        });
         add(branchWrap);
 
         FStack tree = new FStack(FStackDirection.VERTICAL, 0);
@@ -186,7 +179,7 @@ public final class WorkspacePanel extends FStack {
             add(new IconView(iconOf(entry.kind()), WorkbenchMetrics.SMALL_ICON_SIZE,
                     FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
 
-            JLabel name = new JLabel(entry.name());
+            JLabel name = new EllipsisLabel(entry.name());
             name.setFont(FableCodeTokens.FONT_CONTROL);
             name.setForeground(FableCodeTokens.TEXT_SECONDARY);
             add(name, FStackAlignment.CENTER);

@@ -51,20 +51,14 @@ public final class CenterPanel extends FStack {
         add(thread);
         setGrow(thread, true);
 
-        JPanel composerWrap = new JPanel();
+        FStack composerWrap = new FStack(FStackDirection.VERTICAL, 0);
         composerWrap.setOpaque(false);
-        composerWrap.setLayout(null);
         composerWrap.setBorder(BorderFactory.createEmptyBorder(8, 0, 16, 0));
         composerWrap.setPreferredSize(new Dimension(0, COMPOSER_SHELL_HEIGHT));
         FCenterColumn composerColumn = new FCenterColumn(WorkbenchMetrics.MESSAGE_COLUMN_WIDTH);
         composerColumn.setContent(new ComposerShell());
+        composerColumn.setPreferredSize(new Dimension(0, COMPOSER_SHELL_HEIGHT - 24));
         composerWrap.add(composerColumn);
-        composerWrap.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentResized(java.awt.event.ComponentEvent event) {
-                composerColumn.setBounds(0, 0, composerWrap.getWidth(), composerWrap.getHeight());
-            }
-        });
         add(composerWrap);
     }
 
@@ -110,6 +104,8 @@ public final class CenterPanel extends FStack {
         empty.setTitle(I18n.get(I18nKeys.UI_CHAT_TITLE));
         empty.setIcon(FableCodeIcons.of(IconName.MESSAGE, EMPTY_ICON_SIZE, FableCodeTokens.TEXT_MUTED));
         empty.setIllustrationVisible(false);
+        // 设计稿空态描述 13px（框架默认 14px）。
+        empty.setDescriptionFontSize(13);
         return empty;
     }
 

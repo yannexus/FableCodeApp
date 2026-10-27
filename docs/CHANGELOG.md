@@ -31,7 +31,14 @@
   - 中央消息列与输入器改用 `FCenterColumn`（840 上限、留白 24/16），删除自写 `CenteredColumn`。
   - 空会话态改用 `FEmpty`（图标 28 + 标题 18 + 描述，关闭装饰插画）。
   - 主题补 `--title-height: 40px` / `--row-height*`：标题栏高度偏差（D-001）随之关闭。
-  - 验证：`mvn -B test` → 49 项（新增图标测试 2），0 失败、4 跳过；1440×900 实机截图与原型比对通过。
+  - **按原型逐项复核并修复 6 处偏差**：
+    1. 标题栏内容被框架预留标题区挤到 73px → 空标题时收起该区域，并从 8px 起排（框架改动）；
+    2. 分支条、新建会话按钮、Git 说明三处依赖 `ComponentListener` 手动定界，首帧为 0 宽 → 改 `FStack` 布局；
+    3. 输入器列容器首帧 0 宽（同上）→ 改 `FStack` + 固定行高；
+    4. 空态描述字号 14 → 13（新增 `FEmpty.setDescriptionFontSize`）；
+    5. 无边框按钮首选宽度未计入内边距，Details 显示成 "Det…" → 框架首选宽度加上 `paddingX`；
+    6. 树节点/会话标题/Git 文件名无省略号 → 新增 `EllipsisLabel`（tooltip 保留全文）。
+  - 验证：`mvn -B test` → 49 项（新增图标测试 2），0 失败、4 跳过；布局探针对照原型逐项核对（标题栏 40 / 活动栏 48+36 / 面板 256/288 / 行高 28 / 消息列 840 / 状态栏 24）。
 - **M2 UI 重建（2026-10-27，第一步：入口 + 工作台骨架）**：
   - `com.fablecode.App` 按原 FQN 重建：日志 → `FableCodeTheme` → 主窗口，`run-ui.ps1` / `.run/FableCode.run.xml` 恢复可用。
   - `ui/theme`：`FableCodeTheme`（`FableTheme.deriveFrom` + `theme/fablecode-theme.css`）与 `FableCodeTokens`（canvas/surface/raised/border/文字/语义色、字号字体），颜色与几何不再散落字面量。

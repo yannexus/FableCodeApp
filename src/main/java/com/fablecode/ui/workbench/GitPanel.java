@@ -105,9 +105,8 @@ public final class GitPanel extends FStack {
      * @return 说明区
      */
     private JPanel createNote() {
-        JPanel wrapper = new JPanel();
+        FStack wrapper = new FStack(FStackDirection.VERTICAL, 0);
         wrapper.setOpaque(false);
-        wrapper.setLayout(null);
         wrapper.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, FableCodeTokens.BORDER),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)));
@@ -121,13 +120,6 @@ public final class GitPanel extends FStack {
         note.setForeground(FableCodeTokens.TEXT_MUTED);
         note.setRows(NOTE_ROWS);
         wrapper.add(note);
-        wrapper.setPreferredSize(new Dimension(0, 20 + note.getPreferredSize().height));
-        wrapper.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentResized(java.awt.event.ComponentEvent event) {
-                note.setBounds(0, 0, wrapper.getWidth(), wrapper.getHeight());
-            }
-        });
         return wrapper;
     }
 
@@ -185,12 +177,12 @@ public final class GitPanel extends FStack {
             status.setPreferredSize(new Dimension(STATUS_COLUMN_WIDTH, WorkbenchMetrics.ROW_HEIGHT));
             add(status, FStackAlignment.CENTER);
 
-            JLabel file = new JLabel(entry.file());
+            JLabel file = new EllipsisLabel(entry.file());
             file.setFont(FableCodeTokens.FONT_META);
             file.setForeground(FableCodeTokens.TEXT);
             add(file, FStackAlignment.CENTER);
 
-            JLabel directory = new JLabel(entry.directory());
+            JLabel directory = new EllipsisLabel(entry.directory());
             directory.setFont(FableCodeTokens.FONT_META);
             directory.setForeground(FableCodeTokens.TEXT_MUTED);
             add(directory, FStackAlignment.CENTER);

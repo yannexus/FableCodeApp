@@ -62,19 +62,13 @@ public final class SessionsPanel extends FStack {
         add(scroll);
         setGrow(scroll, true);
 
-        JPanel footer = new JPanel();
+        FStack footer = new FStack(FStackDirection.VERTICAL, 0);
         footer.setOpaque(false);
-        footer.setLayout(null);
         footer.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        footer.setPreferredSize(new Dimension(0, 48));
         NewSessionButton newSession = new NewSessionButton();
+        newSession.setPreferredSize(new Dimension(0, 32));
+        newSession.setMinimumSize(newSession.getPreferredSize());
         footer.add(newSession);
-        footer.addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentResized(java.awt.event.ComponentEvent event) {
-                newSession.setBounds(0, 0, footer.getWidth(), 32);
-            }
-        });
         add(footer);
     }
 
@@ -100,7 +94,7 @@ public final class SessionsPanel extends FStack {
             setOpaque(false);
             setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
-            JLabel title = new JLabel(entry.title());
+            JLabel title = new EllipsisLabel(entry.title());
             title.setFont(FableCodeTokens.FONT_CONTROL);
             title.setForeground(FableCodeTokens.TEXT);
             add(title);

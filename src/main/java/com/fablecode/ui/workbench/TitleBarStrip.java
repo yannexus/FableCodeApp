@@ -28,6 +28,9 @@ import java.awt.RenderingHints;
  */
 public final class TitleBarStrip extends FStack {
 
+    /** 标题栏左侧留白（与原型 padding-left: 8 一致）。 */
+    public static final int LEADING_PADDING = 8;
+
     /** 分隔线高度。 */
     private static final int SEPARATOR_HEIGHT = 16;
 
