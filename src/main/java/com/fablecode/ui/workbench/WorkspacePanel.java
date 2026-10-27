@@ -70,7 +70,7 @@ public final class WorkspacePanel extends FStack {
             tree.add(new TreeRow(entry));
         }
         JScrollPane scroll = new JScrollPane(tree, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
-                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
@@ -173,8 +173,6 @@ public final class WorkspacePanel extends FStack {
             int indent = WorkbenchMetrics.TREE_ROOT_PADDING
                     + entry.depth() * WorkbenchMetrics.TREE_INDENT;
             setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 6));
-            setPreferredSize(new Dimension(0, WorkbenchMetrics.ROW_HEIGHT));
-
             add(createChevron(entry.kind()), FStackAlignment.CENTER);
             add(new IconView(iconOf(entry.kind()), WorkbenchMetrics.SMALL_ICON_SIZE,
                     FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
@@ -206,6 +204,14 @@ public final class WorkspacePanel extends FStack {
                     repaint();
                 }
             });
+        }
+
+        /**
+         * 宽度取内容首选宽（滚动容器据此判断横向溢出并显示横向滚动条），高度钉在行高。
+         */
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(super.getPreferredSize().width, WorkbenchMetrics.ROW_HEIGHT);
         }
 
         /**

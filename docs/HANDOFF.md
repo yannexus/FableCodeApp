@@ -54,7 +54,7 @@
 
 | 路径 | 现状 |
 |---|---|
-| `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；固定 `maven-compiler-plugin` / `maven-resources-plugin` / `maven-surefire-plugin` 版本；依赖 `fableui:0.0.4`、`jackson-databind:2.22.4`、`junit-jupiter:5.14.4`（test）。 |
+| `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；固定 `maven-compiler-plugin` / `maven-resources-plugin` / `maven-surefire-plugin` 版本；依赖 `fableui:0.1.1`、`jackson-databind:2.22.4`、`junit-jupiter:5.14.4`（test）。 |
 | `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`git` 已实现只读 `GitService`；**`App` 入口与 `ui` 包已按原型重建第一步**（`ui/theme`、`ui/icon`、`ui/workbench`、`ui/fixture`），中央消息流仍是骨架；`workspace` / `persistence` 仍为包骨架。 |
 | `src/main/resources/` | `acp.default.json`、`i18n/messages.properties`、`i18n/messages_en.properties`、`icons/.gitkeep`。 |
 | `src/test/java/com/fablecode/` | 13 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`。UI 测试已随 UI 删除。 |
