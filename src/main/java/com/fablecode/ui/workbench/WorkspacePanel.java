@@ -183,11 +183,8 @@ public final class WorkspacePanel extends FStack {
             name.setFont(FableCodeTokens.FONT_CONTROL);
             name.setForeground(FableCodeTokens.TEXT_SECONDARY);
             add(name, FStackAlignment.CENTER);
-
-            JPanel spacer = new JPanel();
-            spacer.setOpaque(false);
-            add(spacer);
-            setGrow(spacer, true);
+            // 名称吃掉剩余宽度：这样省略号才有意义（否则标签保持首选宽度，被视口硬裁）。
+            setGrow(name, true);
 
             if (entry.marker() != null) {
                 JLabel marker = new JLabel(entry.marker());

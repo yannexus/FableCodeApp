@@ -174,6 +174,8 @@ public final class ComposerShell extends FStack {
             FButtonUI.setType(this, FButtonUI.FButtonType.PRIMARY);
             FButtonUI.setMetrics(this, new FControlMetrics(SEND_HEIGHT, SEND_PADDING, 13,
                     WorkbenchMetrics.RADIUS, 0));
+            // 原型主按钮无描边：只靠填充区分状态（实心主色 / 禁用凹陷底）。
+            FButtonUI.setBorderWidth(this, 0f);
             FButtonUI.setColors(this, FControlColors.builder()
                     .normal(FableCodeTokens.ACCENT, null, Color.WHITE)
                     .hover(new Color(0x8B, 0x8E, 0xF8), null, Color.WHITE)

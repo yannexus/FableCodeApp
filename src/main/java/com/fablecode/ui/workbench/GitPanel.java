@@ -181,6 +181,7 @@ public final class GitPanel extends FStack {
             file.setFont(FableCodeTokens.FONT_META);
             file.setForeground(FableCodeTokens.TEXT);
             add(file, FStackAlignment.CENTER);
+            setGrow(file, true);
 
             JLabel directory = new EllipsisLabel(entry.directory());
             directory.setFont(FableCodeTokens.FONT_META);

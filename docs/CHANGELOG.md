@@ -37,7 +37,8 @@
     3. 输入器列容器首帧 0 宽（同上）→ 改 `FStack` + 固定行高；
     4. 空态描述字号 14 → 13（新增 `FEmpty.setDescriptionFontSize`）；
     5. 无边框按钮首选宽度未计入内边距，Details 显示成 "Det…" → 框架首选宽度加上 `paddingX`；
-    6. 树节点/会话标题/Git 文件名无省略号 → 新增 `EllipsisLabel`（tooltip 保留全文）。
+    6. 树节点/会话标题/Git 文件名无省略号 → 新增 `EllipsisLabel`（tooltip 保留全文），并让名称吃掉剩余宽度；
+    7. 主按钮（Send）在原型里无描边 → `FButtonUI.setBorderWidth(0)`，仅用填充表达启用/禁用。
   - 验证：`mvn -B test` → 49 项（新增图标测试 2），0 失败、4 跳过；布局探针对照原型逐项核对（标题栏 40 / 活动栏 48+36 / 面板 256/288 / 行高 28 / 消息列 840 / 状态栏 24）。
 - **M2 UI 重建（2026-10-27，第一步：入口 + 工作台骨架）**：
   - `com.fablecode.App` 按原 FQN 重建：日志 → `FableCodeTheme` → 主窗口，`run-ui.ps1` / `.run/FableCode.run.xml` 恢复可用。
