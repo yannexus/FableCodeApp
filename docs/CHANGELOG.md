@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 删除
+- **现有 UI 代码整体删除（2026-10-27）**，准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构：
+  - `src/main/java/com/fablecode/App.java`（Swing 入口）
+  - `src/main/java/com/fablecode/ui/` 全部 12 个文件：`FableCodeFrame`、`ChatPanel`、`WorkspaceTree`、`GitPanel`、`BottomPanel`、`AgentSessionPanel`、`ActivityBar`、`ActivityIcon`、`PermissionDialog`、`PermissionPrompt`、`AcpChatController`、`package-info`
+  - `src/test/java/com/fablecode/ui/ChatPanelTest.java`、`PermissionDialogPreview.java`
+  - `scripts/preview-permission.ps1`
+  - 保留：`acp` / `agent` / `git` / `i18n` / `logging` / `runtime` 全部服务层代码与测试；`run-ui.ps1` 与 `.run/FableCode.run.xml` 仍指向 `com.fablecode.App`，新入口按同 FQN 重建后自动恢复可用。
+  - 验证：`mvn -B clean compile` 通过；`mvn -B test` → 42 个用例，0 失败、4 跳过（删除前 44）。
+  - 同步更新 `HANDOFF` §1/§2/§7.3、`ROADMAP` M2、`.agents/TODO` M2、`UI_DESIGN` §14/§15.2/§15.3、`.mem/MEMORY.md`，删除失效的类引用。
+
 ### 变更
 - **文档权威划分（2026-10-27）**：`DESIGN.md` 升至 0.9，头部新增「文档权威划分（UI 部分）」：界面规范唯一来源为 `UI_DESIGN.md`，`design/ui-prototype.html` 为实现的视觉基线；`DESIGN.md` §4 / §8 / §16.5 降为服务契约与背景说明，冲突时以 `UI_DESIGN.md` 为准。§8、§16.5、§4 已就地加引用说明，§8.1.1 尺寸条目指向 `UI_DESIGN.md` §3.2 与原型取值。
 - **原型基线（2026-10-27）**：`UI_DESIGN.md` 升至 1.3，新增 §16「原型基线与实现一致性（强制）」：三层分工与权威顺序、必须逐项对齐清单（骨架/几何/token/标题栏/消息流/审批/Git/分支/设置/抽屉/图标/文案）、允许偏差与偏差登记表、实现与评审七步流程、原型变更流程；§12/§13/§14 补入原型一致性要求（新增四行验收），§13 改为六步并加入「第 4 步不通过不进逻辑填充」。

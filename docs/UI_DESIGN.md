@@ -312,7 +312,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 ## 14. 验收矩阵与 Definition of Done
 
-以下全部是未来新 UI 待验收项，旧截图与旧 ChatPanelTest 不能计入通过。服务层回归另见 [TESTING.md](TESTING.md)。
+以下全部是未来新 UI 待验收项。旧 UI 代码与测试已于 2026-10-27 删除，旧截图、旧 `ChatPanelTest` 结论一律作废，不能计入通过。服务层回归另见 [TESTING.md](TESTING.md)。
 
 | 场景 | 必查项目 | 通过标准 |
 |---|---|---|
@@ -355,9 +355,9 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | 设计元素 | FableUI 0.0.4 现状 | 结论 | 实现建议 |
 |---|---|---|---|
 | 自定义标题栏、窗口控制 | `FTitleBar`、`TitleBarContext`、`WindowController`、`TitleBarSlotPosition`；`FableUI.setup()` 后 JFrame/JDialog 自动装配；`markInteractiveContent` 区分可拖拽区 | **直接可用** | `FableUI.controllerOf(window).getTitleBar()` 取实例，用 `addAccessoryComponent(..., LEFT/CENTER)` 放项目切换与会话状态；最小化/最大化/关闭用内置按钮；标题栏高度用 `getTitleBarHeight()` 实测 |
-| 双活动栏 | 无专用活动栏；可用 `FStack` + `JToggleButton` 组合 | **组合可用** | 沿用现有 `ActivityBar` / `ActivityIcon`，补 48 px 宽、20 px 图标、左侧 2 px 选中条；选中态不能只靠颜色 |
-| 左右面板、分割器、收起/展开 | `FSplitter` / `FSplitterPanel`（`setPanelSize` / `setMin` / `setMax` / `setResizable`）、`FStack` | **直接可用** | 沿用现有 `rebuildWorkbench` 模式；分别记忆左右宽度；中央最小宽度由 `FSplitterPanel.setMin` 保证 |
-| 文件树 | `FTree`（`setFileSystemRoot`、`getHoverRow`）、`FTreeCellRenderer`、图标提供器 | **直接可用** | 现有 `WorkspaceTree` 已用；文件/文件夹图标从 Lucide PNG 资源加载 |
+| 双活动栏 | 无专用活动栏；可用 `FStack` + `JToggleButton` 组合 | **组合可用** | 新建 `ActivityBar` / `ActivityIcon`（旧实现已随 UI 重构删除）：48 px 宽、20 px 图标、选中 2 px 条；选中态不能只靠颜色 |
+| 左右面板、分割器、收起/展开 | `FSplitter` / `FSplitterPanel`（`setPanelSize` / `setMin` / `setMax` / `setResizable`）、`FStack` | **直接可用** | 新建工作台骨架时用 `FSplitterPanel` 分别记忆左右宽度；中央最小宽度由 `setMin` 保证；默认左开、右收、抽屉收 |
+| 文件树 | `FTree`（`setFileSystemRoot`、`getHoverRow`）、`FTreeCellRenderer`、图标提供器 | **直接可用** | 新建 `WorkspaceTree`（旧实现已删除）：`DefaultTreeModel` + `TreeWillExpandListener` 惰性加载；图标从 Lucide PNG 加载 |
 | Agent 会话列表 | `FStack` / `FTable` / 自定义行 + `FTag` | **组合可用** | 自定义 `SessionRow`（标题、Agent、时间、状态）；选中背景用 `FFormPainter`；运行中状态加文字，不只变色 |
 | Agent 配置表 | `FTable` / `FTableModel` / `FTableColumn` / `FTableCellRenderer` / `FTableCheckBoxRenderer`；条纹、行分隔、选择列、排序 | **直接可用** | `Enabled` 列用 `FSwitch` 的 `TableCellEditor`；`Default` 列用 `JRadioButton` 渲染/编辑；工具条放表外，不给每行堆按钮 |
 | 设置表单 | `JTextField` / `JTextArea` + FableUI 控件 UI、`FSwitch`、`FCheckBox`、`FComboBox`、`FControlBorder`、`FFormPainter` | **直接可用** | 字段错误用 `FControlBorder.setError`，错误文案放字段下方；焦点环用 `FFormPainter` |
@@ -394,7 +394,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | `BranchPopover` | `JPopupMenu` 自定义面板或 `JWindow` | 搜索、分支列表、当前高亮、键盘上下/Enter/Esc、焦点回归 |
 | `ProjectSwitcher` | `FDropdown` 或自定义 popup | Open folder、当前项目高亮、完整路径 tooltip |
 | `FableCodeIcons` | 资源注册表 + `FImageIcon` | Lucide SVG→多倍 PNG；尺寸 20/16；主题着色；许可登记 |
-| `ActivityBar` / `ActivityIcon` | 现有应用类 | 48 px 活动栏、20 px 图标、选中条、键盘方向键 |
+| `ActivityBar` / `ActivityIcon` | `JPanel` + `JToggleButton` + `com.fable.layout` | 48 px 活动栏、20 px 图标、选中条、键盘方向键 |
 | `FableCodeTheme` | `FableTheme.deriveFrom` | `fablecode-theme.css`：深色底、紫色主色、6 px 圆角、边框/填充层级 |
 
 **边界**：这些组件只接收类型化展示模型与动作接口；不解析 ACP/JSON，不执行 Git，不读写配置或日志文件。刷新、取消、关闭按幂等设计；异步结果按工作区/会话/请求版本关联（§12）。

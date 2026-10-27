@@ -165,24 +165,22 @@
 FableCode/
 ├── pom.xml
 ├── src/main/java/com/fablecode/
-│   ├── App.java
-│   ├── ui/
-│   │   ├── MainWindow.java
-│   │   ├── WorkspacePanel.java
-│   │   ├── BranchSwitcher.java
-│   │   ├── ProjectExplorer.java
-│   │   ├── AgentSessionPanel.java
-│   │   ├── ChatWorkspace.java
-│   │   ├── MessageView.java
-│   │   ├── LeftActivityBar.java
-│   │   ├── RightActivityBar.java
-│   │   ├── GitPanel.java
-│   │   ├── ToolPanelHost.java
-│   │   ├── LogPanel.java
-│   │   ├── AgentSettingsPanel.java
-│   │   ├── AgentEditDialog.java
-│   │   ├── ApprovalDialog.java
-│   │   └── SettingsDialog.java
+│   ├── App.java                    # 入口（2026-10-27 已删除，按原型重建，FQN 不变）
+│   ├── ui/                         # 2026-10-27 已清空，按 UI_DESIGN.md §12 重建
+│   │   ├── MainWindow.java         # 工作台骨架：标题栏槽位 / 双活动栏 / 分栏 / 状态栏
+│   │   ├── ConversationView.java   # 消息栈、流式追加、滚动锚定
+│   │   ├── MessageBlock.java       # 角色 → 正文 → 工具活动 → 操作
+│   │   ├── MarkdownView.java       # 首期 Markdown 子集
+│   │   ├── CodeBlock.java          # 语言标签 / Copy / 横向滚动
+│   │   ├── ToolActivityRow.java    # 可折叠工具行
+│   │   ├── InlineApprovalBlock.java# 对话流内联审批（替代旧 ApprovalDialog）
+│   │   ├── ComposerPanel.java      # 输入器：自动增高 / Enter / IME
+│   │   ├── WorkspaceTree.java      # 文件树（FTree + 惰性加载）
+│   │   ├── BranchBar.java / BranchPopover.java
+│   │   ├── SessionList.java
+│   │   ├── GitPanel.java           # 只读 Staged / Unstaged / Untracked
+│   │   ├── SettingsPanel.java / AgentSettingsPanel.java / AgentEditDialog.java
+│   │   └── DiagnosticsPane.java    # Activity / Output / Logs
 │   ├── acp/
 │   │   ├── AcpProcessManager.java
 │   │   ├── AcpStderrPump.java

@@ -125,28 +125,30 @@
   - **文件日志**：6 通道异步落盘、脱敏、按日/按大小轮转、ERROR 汇总。
   - 取消、stdout EOF、进程提前退出、超时、无效 JSON、错误响应、配置回退、CLI 参数测试。
   - 端到端：Agent 读取 `AcpClient.java` 并解释用途，日志可定位完整往返与用户配置来源。
-- **测试**：`mvn -B test` → 41 个用例，37 通过、4 个实时用例按环境变量跳过；`OpenCodeAcpLiveTest` 含握手（默认）、提示词（`FABLECODE_LIVE_PROMPT`）、权限（`FABLECODE_LIVE_PERMISSION`）、取消（`FABLECODE_LIVE_CANCEL`）、端到端（`FABLECODE_LIVE_E2E`）。
-- **M2 首块界面（进行中）**：`App` / `FableCodeFrame` / `ChatPanel` / `BottomPanel` / `AcpChatController`；已用 `scripts/run-ui.ps1` 启动主窗口并完成后台 `initialize` / `session/new`。布局遵循 ADR-012，全部使用 `com.fable.layout`。
+- **测试**：`mvn -B test` → 42 个用例，38 通过、4 个实时用例按环境变量跳过（删除 UI 代码前为 44）；`OpenCodeAcpLiveTest` 含握手（默认）、提示词（`FABLECODE_LIVE_PROMPT`）、权限（`FABLECODE_LIVE_PERMISSION`）、取消（`FABLECODE_LIVE_CANCEL`）、端到端（`FABLECODE_LIVE_E2E`）。
+- **M2 界面（2026-10-27 已删除）**：`App`、`ui/` 全部类、`ChatPanelTest`、`PermissionDialogPreview`、`scripts/preview-permission.ps1` 已 `git rm`，准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构；删除前版本见提交 `91b5409`。当前唯一可运行入口是 `FableCodeCli`（`run-cli.ps1`）。
 
 待办（UI 优先，ADR-013）：
 
-1. **M2 UI 收尾**：125% 缩放、主窗口长文本、逐项 Tab 焦点复核；聊天视觉、代码块、空态/错误态与 i18n 静态扫描已完成。
-2. **M3 UI 骨架**：权限审批对话框、活动列表、错误/通知展示（模拟数据）。
-3. **M4 UI 骨架**：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
+1. **M2 UI 重建**：入口 `com.fablecode.App` → workbench 骨架 → conversation（消息流/工具行/代码块/输入器）→ workspace 树 / sessions / 分支条 → 抽屉；每步对照原型截图并登记偏差。
+2. **M3 UI 骨架**：**对话流行内权限审批块**（不是弹窗）、活动列表、错误/通知展示（模拟数据）。
+3. **M4 UI 骨架**：Agent 配置页面、Git 只读三分组、设置页入口（只读/模拟数据）。
 4. **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。UI 评审通过后再填充真实逻辑。
 5. **文档待修**：`DESIGN.md` §9.2 的 `settings.json` 示例缺 `logging.maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb` 三个键（§10.9 配置表里有）。
 6. **待实测**：`jpackage` 产物根目录能否注入 `acp/`（`DESIGN.md` §15 第 16、20 条）。
 
 ## M2 关键事实（2026-10-26）
 
+> **2026-10-27 注**：本节 UI 类已删除。下方涉及具体类（`FableCodeFrame` / `WorkspaceTree` / `AcpChatController` / `ChatPanel`）的描述是**历史实现记录**；其中「布局约定」「GitService 参数」「线程模型」「关闭坑」「i18n 扫描」「图标许可」属于仍需遵守的工程结论，重构时继续适用。
+
 - **交付顺序**：ADR-013 已改为 **UI 优先、逻辑后置**；里程碑编号仍表示功能域，M3–M5 拆成“UI 完成”和“逻辑完成”两个门槛。
 - **布局约定**：ADR-012 已确认沿用 FableUI 约定，业务代码禁止新增 `BorderLayout` / `BoxLayout` / `GridLayout` / `FlowLayout` / `GridBagLayout`；统一用 `FContainer` / `FHeader` / `FMain` / `FFooter` / `FStack` / `FSplitter`。
-- **UI 结构**：`FableCodeFrame` = header（路径输入 + 浏览/打开）+ main（`FSplitter`：左活动栏、Workspace/Agent Session 面板、中央 `ChatPanel` + `BottomPanel`、右侧 Git 面板、右活动栏）+ footer 状态栏；左右面板与底部日志均可收起，左右活动栏固定 56 px。
+- **UI 结构（已删除，仅存档）**：旧实现为 `FableCodeFrame` = header（路径输入 + 浏览/打开）+ main（`FSplitter`：左活动栏、Workspace/Agent Session 面板、中央 `ChatPanel` + `BottomPanel`、右侧 Git、右活动栏）+ footer 状态栏，左右活动栏固定 56 px。**新结构以 `design/ui-prototype.html` 为准**：标题栏只放项目切换 + 会话/Agent 状态 + 窗口控制，活动栏 48，无独立路径输入栏。
 - **工作区树**：`WorkspaceTree` 使用 `DefaultTreeModel` + `TreeWillExpandListener` 惰性加载；目录首次展开才 `listFiles`，不再用 `FTree.setFileSystemRoot(file, 2)` 固定深度。
 - **Git 预览**：`GitService.readStatus()` 固定参数 `git status --porcelain=v1 --branch`、5 秒超时、后台单线程执行；左侧分支条与右侧 Git 面板共享同一快照。分支切换仍属 M5。
 - **线程模型**：`AcpChatController` 的 ACP 操作在单线程 `fablecode-ui-acp` 上串行执行；ACP 读线程/权限线程回调 listener，UI 适配器用 `SwingUtilities.invokeLater` 切回 EDT。
-- **权限**：M2 主窗口仍使用 `AcpPermissionHandler.denyAll()` 并在对话区提示；审批对话框留到 M3。
-- **关闭**：FableUI 自定义关闭按钮只 `dispose()`，所以 `windowClosed` 必须统一停止定时器 / Git 执行器、关闭 ACP 并 `System.exit(0)`；已验证空闲与运行中任务关闭均退出。
+- **权限**：服务层 `AcpPermissionHandler.denyAll()` 可在 UI 未接通时兜底；M3 起改为**对话流内联审批块**——原模态 `PermissionDialog` 已删除，不再恢复（`UI_DESIGN.md` §7）。
+- **关闭（旧实现，重构需重做）**：FableUI 自定义关闭按钮只 `dispose()`，所以 `windowClosed` 必须统一停止定时器 / Git 执行器、关闭 ACP 并 `System.exit(0)`；已验证空闲与运行中任务关闭均退出。
 - **输入**：`ChatPanel` 输入框有主题边框与占位文案（空且聚焦时仍显示）；Enter / Ctrl+Enter 发送，Shift+Enter 换行；发送成功后清空并重新聚焦。占位文案不再重复设置 tooltip。
 - **对话渲染**：You / Agent 角色标签 + 段落间距；跨增量识别 Markdown 三反引号围栏（围栏行隐藏、代码等宽 + 浅色底），行内反引号保持正文；空文档居中绘制空态；`.error.` key 使用危险色。
 - **i18n 静态扫描**：`scripts/check-i18n.ps1` 检查 Swing/FableUI 文本入口；`I18nTest` 校验所有 `I18nKeys` 常量都存在于基础与 en-US bundle。

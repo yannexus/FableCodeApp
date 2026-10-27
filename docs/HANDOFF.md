@@ -9,6 +9,8 @@
 
 ## 1. 当前状态
 
+> **2026-10-27：现有 UI 代码已全部删除**（`App` 入口、整个 `ui` 包、UI 测试、权限预览脚本），准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构。本节下方关于 M2 界面与 GUI 验证的记录属于**已删除实现的历史记录**，只用于追溯，不代表当前代码状态。当前可运行的是 `FableCodeCli`（`scripts/run-cli.ps1`）。
+
 - **已完成**：开发文档通读并提炼；FableUI 0.0.4 依赖接入并验证可解析；长期记忆建立；Git 仓库初始化并推送 Gitee 私有仓库（`master`）；**M0 工程基线收尾**（`release=25`、插件固定版本、Jackson、JUnit 5、包骨架、资源文件）；**M1 ACP 原型**：
   - 子进程管理、stderr 泵、JSON-RPC 连接与请求匹配；
   - `initialize` / `session/new` / `session/prompt` / `session/cancel` 真实 OpenCode 往返；
@@ -18,25 +20,25 @@
   - 异步文件日志（6 通道、脱敏、轮转、ERROR 汇总）；
   - 取消、stdout EOF、进程提前退出、超时、无效 JSON、权限批准/拒绝等测试；
   - 端到端任务：Agent 读取项目文件并解释用途，日志可定位完整往返与配置来源。
-  - **M2 界面**：`App`、`FableCodeFrame`、`ChatPanel`、`BottomPanel`、`AcpChatController`；FableUI `com.fable.layout` 主窗口、流式消息、发送/停止、活动/日志标签页。
-  - **M2 对话视觉复核**：You / Agent 角色标签、跨增量 Markdown 代码围栏、等宽代码块、居中空对话提示、错误提示危险色、输入框占位与可访问名称；打开工作区不再污染对话区。
-  - **M2 工作台壳层**：左右活动栏、Workspace / Agent Session 切换、右侧 Git 只读面板、左侧分支条（显示当前分支与脏标记）、面板收起/展开、底部日志折叠；工作区树改为按需加载深层目录；输入框增加可见边框、占位文案、Enter/Ctrl+Enter 发送、Shift+Enter 换行。
-  - **关闭修复**：FableUI 自定义关闭按钮走 `dispose()`，现在 `windowClosed` 统一关闭 ACP、停止定时器与 Git 执行器并调用 `System.exit(0)`，运行中任务也不会留下 Java 进程。
-- **下一步**：完成 M2 剩余验收（125% 缩放、主窗口长文本、逐项 Tab 焦点复核），然后实现 M3 审批对话框 / 活动列表 / 错误通知的 **UI 骨架**；再依次完成 M4 Agent 配置/Git、M5 分支选择的 UI 骨架，UI 评审通过后才进入逻辑填充。
+  - ~~**M2 界面**：`App`、`FableCodeFrame`、`ChatPanel`、`BottomPanel`、`AcpChatController`~~（已删除，见 §7.3）。
+  - ~~**M2 对话视觉复核**：You / Agent 角色标签、跨增量 Markdown 代码围栏、等宽代码块、居中空对话提示、错误提示危险色、输入框占位与可访问名称；打开工作区不再污染对话区。~~（已删除）
+  - ~~**M2 工作台壳层**：左右活动栏、Workspace / Agent Session 切换、右侧 Git 只读面板、左侧分支条、面板收起/展开、底部日志折叠；工作区树按需加载深层目录；输入框 Enter/Ctrl+Enter 发送、Shift+Enter 换行。~~（已删除）
+  - ~~**关闭修复**：`windowClosed` 统一关闭 ACP、停止定时器与 Git 执行器并 `System.exit(0)`。~~（已删除，重构时需重新实现关闭编排）
+- **下一步**：按 `UI_DESIGN.md` §12 模块与 `design/ui-prototype.html` 重建 UI 骨架——先入口 `com.fablecode.App` + workbench 骨架，再 conversation（消息流 / 输入器）、再行内审批，然后 settings / Git / 分支浮层；每步截图比对原型并按 §7.4 登记偏差。UI 评审通过后才进入逻辑填充。
 - **未开始**：持久化、完整 Git 面板（M4）、打包。
 - **验证记录**：
-  - `mvn -B test` → **44 个用例**，40 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。
+  - `mvn -B test` → **42 个用例**，38 通过、4 个实时用例按环境变量跳过（未安装 `opencode` 时握手用例也会跳过）。删除 UI 代码前为 44 个（含 `ChatPanelTest` 2 个）。
   - `.\scripts\check-i18n.ps1` → `i18n static scan passed.`；`I18nTest#everyDeclaredKeyExistsInBundles` 校验 `I18nKeys` 全量 key。
-  - 对话渲染：`ChatPanelTest` 覆盖跨增量代码围栏与行内反引号；500 个流式增量约 51 ms；100% / 150% 缩放视觉检查通过。
+  - ~~对话渲染：`ChatPanelTest` 覆盖跨增量代码围栏与行内反引号；500 个流式增量约 51 ms；100% / 150% 缩放视觉检查通过。~~（测试已随 UI 删除）
   - `FABLECODE_LIVE_PROMPT=true mvn -B test -Dtest=OpenCodeAcpLiveTest#promptRoundTrip` → 通过。
   - `FABLECODE_LIVE_PERMISSION=true mvn -B test -Dtest=OpenCodeAcpLiveTest#permissionRoundTrip` → 通过（临时 `opencode.json` 强制 bash 审批）。
   - `FABLECODE_LIVE_CANCEL=true mvn -B test -Dtest=OpenCodeAcpLiveTest#cancelRoundTrip` → 通过（权限等待中取消，`stopReason=cancelled`）。
   - `FABLECODE_LIVE_E2E=true mvn -B test -Dtest=OpenCodeAcpLiveTest#readsProjectFileAndExplains` → 通过（读取 `AcpClient.java`，日志记录 `source=user`）。
   - `.\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG. Do not use any tools."` → 输出 `PONG`，`target/cli-home/data/logs/` 生成 app / acp / process 日志。
-  - `.\scripts\run-ui.ps1`（等效 `java ... com.fablecode.App`）→ 主窗口启动，后台 `initialize` / `session/new` 成功，日志写入 `target/ui-home/data/logs/`。
-  - GUI 真实发送：输入 “Reply with exactly: PONG”，Agent 返回 `PONG`，发送/停止按钮状态正确。
-  - GUI 关闭：空闲与提示词运行中分别触发关闭，Java 进程均在约 1–2 秒内 `exit=0`。
-  - GUI 深层树：程序化展开 `src/main/java/com/fablecode/...`，各层子节点按需加载；左右活动项收起/展开、Workspace/Agent Session 切换均通过。
+  - ~~`.\scripts\run-ui.ps1`（等效 `java ... com.fablecode.App`）→ 主窗口启动，后台 `initialize` / `session/new` 成功，日志写入 `target/ui-home/data/logs/`。~~（入口类已删除，脚本待新入口重建后可用）
+  - ~~GUI 真实发送：输入 “Reply with exactly: PONG”，Agent 返回 `PONG`，发送/停止按钮状态正确。~~（随 UI 删除）
+  - ~~GUI 关闭：空闲与提示词运行中分别触发关闭，Java 进程均在约 1–2 秒内 `exit=0`。~~（随 UI 删除，重构需重新验证）
+  - ~~GUI 深层树：程序化展开 `src/main/java/com/fablecode/...`，各层子节点按需加载；左右活动项收起/展开、Workspace/Agent Session 切换均通过。~~（随 UI 删除）
   - `mvn -B package -DskipTests` → BUILD SUCCESS。
   - JDK 25/JNA 原生访问：`java --enable-native-access=ALL-UNNAMED ... com.fablecode.App` 启动后 stderr 为空；`run-ui.ps1` / `run-cli.ps1` 已内置该参数。
   - `target/test-logs/acp-live/`：权限、取消、端到端日志均已落盘。
@@ -47,9 +49,9 @@
 | 路径 | 现状 |
 |---|---|
 | `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；固定 `maven-compiler-plugin` / `maven-resources-plugin` / `maven-surefire-plugin` 版本；依赖 `fableui:0.0.4`、`jackson-databind:2.22.4`、`junit-jupiter:5.14.4`（test）。 |
-| `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`ui` 已实现工作台与聊天界面；`git` 已实现只读 `GitService`（分支与工作区变更）；`workspace` / `persistence` 仍为包骨架。 |
+| `src/main/java/com/fablecode/` | `acp` / `acp/protocol` / `agent` / `i18n` / `logging` / `runtime` 已有实现；`git` 已实现只读 `GitService`（分支与工作区变更）；**`ui` 包已清空、`App` 入口已删除**，待按 `UI_DESIGN.md` 重建；`workspace` / `persistence` 仍为包骨架。 |
 | `src/main/resources/` | `acp.default.json`、`i18n/messages.properties`、`i18n/messages_en.properties`、`icons/.gitkeep`。 |
-| `src/test/java/com/fablecode/` | 14 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`、`ChatPanelTest`。 |
+| `src/test/java/com/fablecode/` | 13 个测试类 + `FakeAcpAgent`：`AcpConnectionTest`、`AcpEarlyExitTest`、`AcpPermissionFlowTest`、`OpenCodeAcpLiveTest`、`AcpConfigRepositoryTest`、`I18nTest`、`PlatformCommandResolverTest`、`AppPathsTest`、`FableCodeCliTest`、`LogRedactorTest`、`LogFormatterTest`、`LogSystemTest`、`ChannelFileWriterTest`。UI 测试已随 UI 删除。 |
 | `scripts/run-cli.ps1` | 编译、生成依赖 classpath，并运行 `FableCodeCli`；日志写到 `target/cli-home/data/logs/`。 |
 | `scripts/check-i18n.ps1` | 静态扫描 Java 源码中的 Swing/FableUI 文本入口，发现硬编码用户可见文案时失败。 |
 | `docs/DESIGN.md` | 权威设计文档（由原 `fablecode开发文档.md` 拆分而来）。 |
@@ -123,30 +125,48 @@
 
 **验收结论**：已满足 `DESIGN.md` §13 / §7 的 M1 标准——能从 `acp/acp.json` 加载配置、连接 ACP 完成请求，日志可定位完整往返与配置来源。
 
-### 7.3 M2 桌面聊天（进行中，界面壳层已对齐）
+### 7.3 M2 桌面聊天（UI 代码已删除，待按原型重建）
 
-已完成：
+**2026-10-27 变更**：现有 UI 代码**整体删除**，准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构。删除范围见下，均可从提交 `91b5409` 之前的版本恢复。
 
-- `App`：日志初始化 → FableUI LAF → 主窗口；JVM 退出时排空日志。
-- `FableCodeFrame`：`FContainer` / `FHeader` / `FMain` / `FFooter` 骨架；左侧活动栏（Workspace / Agent Session）、右侧活动栏（Git）、左右面板收起/展开、底部日志折叠。
-- `WorkspaceTree`：`FTree` + 惰性目录加载；目录首次展开才读取子项，深层目录不受固定深度限制。
-- `GitService` / `GitPanel`：只读 `git status --porcelain=v1 --branch`，右侧显示分支与变更；左侧分支条显示当前分支与脏标记，非 Git 仓库时隐藏。分支切换仍属 M5。
-- `ChatPanel`：富文本消息视图、流式 Agent 文本、工具状态、可见输入框与占位文案、Enter/Ctrl+Enter 发送、Shift+Enter 换行、发送/停止按钮、忙时禁用发送。
-- `AcpChatController`：后台启动 Agent、建立会话、串行发送提示词、取消、默认拒绝权限；ACP 回调切回 EDT。
-- `BottomPanel`：活动 + 日志标签页；空状态、日志来自 `LogSystem` 内存环形缓冲。
-- 关闭：`windowClosed` 统一停止面板定时器/Git 执行器、关闭 ACP 会话并 `System.exit(0)`。
-- ADR-012：所有布局使用 `com.fable.layout`，禁用 Swing 原生布局管理器。
-- 活动栏图标使用 Feather 官方 SVG 几何（`folder` / `message-square` / `git-branch` / `sliders`），来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`。
+已删除（`git rm`）：
 
-待完成（UI 优先）：
+| 文件 | 原职责 |
+|---|---|
+| `App.java` | Swing 入口：日志初始化 → FableUI LAF → 主窗口 |
+| `ui/FableCodeFrame.java` | 工作台骨架、左右活动栏、面板收起/展开、关闭流程 |
+| `ui/ChatPanel.java` | 消息视图、流式文本、输入与发送/停止 |
+| `ui/WorkspaceTree.java` | `FTree` 惰性目录加载 |
+| `ui/GitPanel.java` | 右侧只读 Git 面板 |
+| `ui/BottomPanel.java` | 活动 / 日志标签页 |
+| `ui/AgentSessionPanel.java` | Agent 会话列表 |
+| `ui/ActivityBar.java`、`ui/ActivityIcon.java` | 左右活动栏与图标 |
+| `ui/PermissionDialog.java`、`ui/PermissionPrompt.java` | 模态权限审批（已废弃的交互形态） |
+| `ui/AcpChatController.java` | ACP 事件 → UI 的胶水层 |
+| `ui/package-info.java` | 包说明 |
+| `test/ui/ChatPanelTest.java`、`test/ui/PermissionDialogPreview.java` | UI 测试与权限预览入口 |
+| `scripts/preview-permission.ps1` | 权限对话框预览脚本 |
 
-1. M2 UI 收尾：长文本、快速连续事件、100% / 125% / 150% 缩放、空态/错误态、键盘焦点、i18n 静态扫描。
-2. M3 UI 骨架：对话流行内权限审批块、活动列表、错误/通知展示（模拟权限请求）。
-3. M4 UI 骨架：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
-4. M5 UI 骨架：分支选择浮层、搜索、切换确认框（模拟分支）。
-5. UI 评审通过后再填充真实逻辑；M2 当前仍默认拒绝工具权限。
-6. 实现前先读三件套：`design/ui-prototype.html`（视觉基线，切到对应场景截图对照）、`UI_DESIGN.md` §16（原型一致性与偏差登记）与 §15（FableUI 能力映射）、`TECH_DECISIONS.md` ADR-014（DIY 策略）。骨架/树/表/标签页/表单/主题复用 FableUI；对话流、行内审批、代码块、分支浮层、Lucide 图标走应用层继承/组合。
-7. **UI 权威顺序**：`UI_DESIGN.md` > `design/ui-prototype.html` > 现有代码。三者冲突时先修文档、再改原型、最后改 Java，不允许直接改代码「看起来对」（`DESIGN.md` 头部「文档权威划分」、`UI_DESIGN.md` §16.2）。
+保留且**未受影响**：
+
+- `acp` / `acp/protocol`：协议、连接、子进程、stderr 泵、请求匹配、权限回执数据结构。
+- `agent`：`acp.json` 加载与校验、内置模板回退。
+- `git`：`GitService` / `GitStatus` 只读状态快照。
+- `i18n`：门面与 key（UI 文案 key 保留，重构时复用）。
+- `logging`：6 通道异步日志、脱敏、轮转、环形缓冲。
+- `runtime`：`AppPaths`、`FableCodeCli`、`PlatformCommandResolver`。
+- `scripts/run-cli.ps1`、`scripts/check-i18n.ps1`、`scripts/run-ui.ps1`、`.run/FableCode.run.xml`。
+
+> `scripts/run-ui.ps1` 与 `.run/FableCode.run.xml` 仍指向 `com.fablecode.App`。**在新入口按同一 FQN 重建之前，这两个入口会因类不存在而失败**；重建入口后无需修改脚本。
+
+待完成：
+
+1. 重建入口 `com.fablecode.App`：日志初始化 → 主题 → 主窗口，保持 `run-ui.ps1` 可用的同名入口。
+2. 按 `UI_DESIGN.md` §12 模块拆分重建骨架：workbench → conversation → workspace → sessions → approval → git → settings → diagnostics；先静态骨架、截图比对、登记偏差（§7.4），再接行为。
+3. M3 行内审批块、活动列表、错误/通知；M4 Agent 配置页、Git 只读分组、设置页；M5 分支浮层、搜索、切换确认（均用模拟数据）。
+4. UI 评审通过后再填充真实逻辑；权限默认仍为拒绝，直到行内审批接通。
+5. 实现前先读三件套：`design/ui-prototype.html`（视觉基线，切到对应场景截图对照）、`UI_DESIGN.md` §16（原型一致性与偏差登记）与 §15（FableUI 能力映射）、`TECH_DECISIONS.md` ADR-014（DIY 策略）。骨架/树/表/标签页/表单/主题复用 FableUI；对话流、行内审批、代码块、分支浮层、Lucide 图标走应用层继承/组合。
+6. **UI 权威顺序**：`UI_DESIGN.md` > `design/ui-prototype.html` > 现有代码。三者冲突时先修文档、再改原型、最后改 Java，不允许直接改代码「看起来对」（`DESIGN.md` 头部「文档权威划分」、`UI_DESIGN.md` §16.2）。
 
 ### 7.4 原型基线与偏差登记（强制）
 
@@ -187,7 +207,7 @@ UI 优先阶段：M2 UI 收尾 → M3 / M4 / M5 UI 骨架 → UI 评审 → M3 /
 
 1. `java -version` → 是否为 25；`mvn -v` → JDK 与 Maven home 是否正确。
 2. 查看本机 Maven `conf/settings.xml` 的 `localRepository` → 确认真实本地仓库路径。
-3. `mvn -B test` → 单元测试与 ACP 握手/建会话测试是否通过（当前 41 个用例，4 个实时用例按环境变量跳过；未安装 `opencode` 时握手用例也会跳过）。
+3. `mvn -B test` → 单元测试与 ACP 握手/建会话测试是否通过（当前 42 个用例，38 通过、4 个实时用例按环境变量跳过；未安装 `opencode` 时握手用例也会跳过）。
 4. 读 `.mem/MEMORY.md`（10 分钟）→ 掌握硬边界与待办。
 5. 读 `docs/DESIGN.md` 的 §2（架构）、§6（ACP）、§9（配置）、§10（日志）；**界面读 `docs/UI_DESIGN.md` + `design/ui-prototype.html`**（`DESIGN.md` §8 只作服务契约补充）→ 再动代码。
 
