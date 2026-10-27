@@ -86,6 +86,8 @@ public final class WorkbenchPanel extends JPanel {
                 .setMin(WorkbenchMetrics.RIGHT_PANEL_MIN_WIDTH)
                 .setMax(WorkbenchMetrics.RIGHT_PANEL_MAX_WIDTH);
 
+        // 紧凑分隔条：视觉只占 1px（与原型分割线一致），拖拽命中区仍保留 6px。
+        splitter.setCompactBars(true);
         splitter.addPanel(leftPanel);
         splitter.addPanel(centerPanel);
         splitter.addPanel(gitPanel);
