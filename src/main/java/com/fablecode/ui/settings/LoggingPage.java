@@ -1,6 +1,7 @@
 package com.fablecode.ui.settings;
 
 import com.fable.components.FButtonUI;
+import com.fable.config.FControlMetrics;
 import com.fable.layout.FStack;
 import com.fable.layout.FStackAlignment;
 import com.fable.layout.FStackDirection;
@@ -352,6 +353,11 @@ public final class LoggingPage extends SettingsPage {
         foot.add(cancelButton, FStackAlignment.CENTER);
 
         FButtonUI.setType(saveButton, FButtonUI.FButtonType.PRIMARY);
+        // 度量必须显式给：FButtonUI 绘制文字用 metrics.fontSize，布局文字用 button.getFont()，
+        // 两者不一致时文字会被画进按另一个字号算出的框里，视觉上就是「没居中」。
+        // 这里与 Cancel 用同一套度量（32 / 12 / 13），与原型 .btn 的 0 12 对齐。
+        FButtonUI.setMetrics(saveButton, new FControlMetrics(WorkbenchMetrics.STANDARD_BUTTON_HEIGHT,
+                WorkbenchMetrics.STANDARD_BUTTON_PADDING, 13, WorkbenchMetrics.RADIUS, 0));
         saveButton.setFont(FableCodeTokens.fontControl());
         saveButton.setEnabled(false);
         saveButton.addActionListener(event -> {

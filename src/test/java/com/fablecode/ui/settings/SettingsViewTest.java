@@ -317,6 +317,69 @@ class SettingsViewTest {
     }
 
     /**
+     * 设置页底部按钮的文字必须水平居中。
+     *
+     * <p>回归用例：FButtonUI 绘制文字用 {@code metrics.fontSize}，布局文字用
+     * {@code button.getFont()}。只调 {@code setType} / {@code setFont} 而不给度量时，
+     * 两者会不一致（默认度量 14px、字体 13px），文字被画进按另一个字号算出的框里，
+     * 视觉上就是「没居中」。这里断言左右留白相等，把这类漏配挡在测试里。</p>
+     */
+    @Test
+    @DisplayName("设置页底部按钮文字水平居中")
+    void footButtonsCenterText() throws Exception {
+        runOnEdt(() -> {
+            AgentsPage page = new AgentsPage();
+            page.setAgents(SettingsFixtures.AGENTS);
+            page.setConfigPath(SettingsFixtures.CONFIG_PATH, true, false);
+            page.setSize(840, 600);
+            page.doLayout();
+            page.markDirty();
+            layoutDeep(page);
+
+            java.util.List<javax.swing.AbstractButton> footButtons = new java.util.ArrayList<>();
+            walk(page, component -> {
+                if (component instanceof javax.swing.AbstractButton button
+                        && button.getText() != null && !button.getText().isEmpty()
+                        && button.getWidth() > 0) {
+                    String text = button.getText();
+                    if (text.equals(com.fablecode.i18n.I18n.get(com.fablecode.i18n.I18nKeys.UI_SETTINGS_SAVE))
+                            || text.equals(com.fablecode.i18n.I18n.get(
+                                    com.fablecode.i18n.I18nKeys.UI_SETTINGS_CANCEL))) {
+                        footButtons.add(button);
+                    }
+                }
+            });
+            assertFalse(footButtons.isEmpty(), "应能找到底部按钮");
+
+            for (javax.swing.AbstractButton button : footButtons) {
+                java.awt.Insets insets = button.getInsets();
+                int textWidth = button.getFontMetrics(button.getFont())
+                        .stringWidth(button.getText());
+                int leftGap = insets.left;
+                int rightGap = button.getWidth() - insets.right - textWidth;
+                assertEquals(leftGap, rightGap,
+                        button.getText() + " 文字未居中：左 " + leftGap + " / 右 " + rightGap);
+            }
+        });
+    }
+
+    /**
+     * 递归布局（设置页内容按需布局，不递归的话子组件尺寸仍是 0）。
+     *
+     * @param component 根组件
+     */
+    private static void layoutDeep(java.awt.Component component) {
+        component.doLayout();
+        if (component instanceof java.awt.Container container) {
+            for (java.awt.Component child : container.getComponents()) {
+                if (child.isVisible()) {
+                    layoutDeep(child);
+                }
+            }
+        }
+    }
+
+    /**
      * 统计配置行右侧的动作按钮数量。
      *
      * @param page 页面
