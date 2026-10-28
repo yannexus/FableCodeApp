@@ -21,7 +21,7 @@ public final class StatusDot extends JPanel {
     private static final int SIZE = 6;
 
     /** 当前颜色。 */
-    private Color color = FableCodeTokens.TEXT_MUTED;
+    private Color color = FableCodeTokens.textMuted();
 
     /**
      * 创建圆点。

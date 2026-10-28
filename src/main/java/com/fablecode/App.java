@@ -8,6 +8,7 @@ import com.fablecode.logging.LogConfig;
 import com.fablecode.logging.LogSystem;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.ui.FableCodeWindow;
+import com.fablecode.ui.fixture.PreviewScenario;
 import com.fablecode.ui.theme.FableCodeTheme;
 
 import javax.swing.JOptionPane;
@@ -48,12 +49,19 @@ public final class App {
     }
 
     /**
+     * 预览场景系统属性名（开发期截图比对用；生产启动不设置即为真实空会话）。
+     */
+    public static final String PREVIEW_PROPERTY = "fablecode.preview";
+
+    /**
      * 在 EDT 上安装主题并显示主窗口。
      */
     private static void startUi() {
         try {
             FableCodeTheme.install();
-            FableCodeWindow window = new FableCodeWindow();
+            PreviewScenario scenario =
+                    PreviewScenario.fromProperty(System.getProperty(PREVIEW_PROPERTY));
+            FableCodeWindow window = new FableCodeWindow(scenario);
             window.show();
             AppLog.info(LogChannel.APP, "ui_started");
         } catch (RuntimeException e) {

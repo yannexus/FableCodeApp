@@ -41,6 +41,12 @@ public final class WorkbenchPanel extends JPanel {
     /** 会话列表视图。 */
     private final transient SessionsPanel sessionsPanel = new SessionsPanel();
 
+    /** 中央工作区（会话头 + 消息流 + 输入器）。 */
+    private final transient CenterPanel centerPanel = new CenterPanel();
+
+    /** 中央区宿主（聊天 / 设置两视图互斥）。 */
+    private final transient CenterHost centerHost = new CenterHost(centerPanel);
+
     /** 左侧当前选中工具项；null 表示左侧面板已收起。 */
     private transient ActivityTool leftActive = ActivityTool.WORKSPACE;
 
@@ -53,7 +59,7 @@ public final class WorkbenchPanel extends JPanel {
     public WorkbenchPanel() {
         super(new FStackLayout(FStackDirection.HORIZONTAL, 0));
         setOpaque(true);
-        setBackground(FableCodeTokens.CANVAS);
+        setBackground(FableCodeTokens.canvas());
 
         leftBar = new ActivityBar(ActivityBar.Side.LEFT,
                 List.of(ActivityTool.WORKSPACE, ActivityTool.SESSIONS),
@@ -63,7 +69,7 @@ public final class WorkbenchPanel extends JPanel {
 
         FStack leftContent = new FStack(FStackDirection.VERTICAL, 0);
         leftContent.setOpaque(true);
-        leftContent.setBackground(FableCodeTokens.SURFACE);
+        leftContent.setBackground(FableCodeTokens.surface());
         leftContent.add(workspacePanel);
         leftContent.setGrow(workspacePanel, true);
         leftContent.add(sessionsPanel);
@@ -75,11 +81,12 @@ public final class WorkbenchPanel extends JPanel {
                 .setMin(WorkbenchMetrics.LEFT_PANEL_MIN_WIDTH)
                 .setMax(WorkbenchMetrics.LEFT_PANEL_MAX_WIDTH);
 
-        FMain centerHost = new FMain();
-        centerHost.setMainPadding(0);
-        centerHost.setOpaque(false);
-        centerHost.addGrowing(new CenterPanel());
-        FSplitterPanel centerPanel = new FSplitterPanel(centerHost).setMin(480);
+        FMain centerHostContainer = new FMain();
+        centerHostContainer.setMainPadding(0);
+        centerHostContainer.setOpaque(false);
+        centerHostContainer.addGrowing(centerHost);
+        FSplitterPanel centerPanelHost = new FSplitterPanel(centerHostContainer).setMin(480);
+        centerHost.installSettingsPaths();
 
         gitPanel = new FSplitterPanel(new GitPanel())
                 .setPanelSize(WorkbenchMetrics.RIGHT_PANEL_WIDTH)
@@ -89,7 +96,7 @@ public final class WorkbenchPanel extends JPanel {
         // 紧凑分隔条：视觉只占 1px（与原型分割线一致），拖拽命中区仍保留 6px。
         splitter.setCompactBars(true);
         splitter.addPanel(leftPanel);
-        splitter.addPanel(centerPanel);
+        splitter.addPanel(centerPanelHost);
         splitter.addPanel(gitPanel);
         splitter.setPanelCollapsed(gitPanel, true);
 
@@ -102,15 +109,70 @@ public final class WorkbenchPanel extends JPanel {
     }
 
     /**
-     * 左侧工具项被点击：再次点击当前项收起，点击其他项只切换左侧视图。
+     * 取中央工作区（供应用层接线消息流与会话状态）。
+     *
+     * @return 中央工作区
+     */
+    public CenterPanel center() {
+        return centerPanel;
+    }
+
+    /**
+     * 取中央区宿主（聊天 / 设置切换）。
+     *
+     * @return 宿主
+     */
+    public CenterHost centerHost() {
+        return centerHost;
+    }
+
+    /**
+     * 打开设置页并切到指定分区（预览与快捷键入口共用，行为与点击齿轮一致）。
+     *
+     * @param section 分区
+     */
+    public void openSettings(com.fablecode.ui.settings.SettingsSection section) {
+        splitter.setPanelCollapsed(leftPanel, true);
+        setSourceControlVisible(false);
+        centerHost.openSettings(section);
+        leftBar.setActive(ActivityTool.SETTINGS);
+        rightBar.setActive(null);
+        splitter.revalidate();
+        splitter.repaint();
+    }
+
+    /**
+     * 左侧工具项被点击：Settings 打开/关闭设置页，其余在左面板内切换。
      *
      * @param tool 工具项
      */
     private void onLeftToolSelected(ActivityTool tool) {
         if (tool == ActivityTool.SETTINGS) {
-            // 设置页在 M4 提供；此阶段不伪造页面，只保持原选中态。
-            leftBar.setActive(leftActive);
+            boolean opening = !centerHost.isSettingsVisible();
+            if (opening) {
+                // 进设置页时收起左面板：设置页自己有导航，两者并排会挤掉内容列宽度（原型行为）。
+                splitter.setPanelCollapsed(leftPanel, true);
+                centerHost.openSettings(com.fablecode.ui.settings.SettingsSection.AGENTS);
+            } else {
+                centerHost.closeSettings();
+                // 回到聊天时恢复左面板到进入前的工具项。
+                if (leftActive != null) {
+                    splitter.setPanelCollapsed(leftPanel, false);
+                }
+            }
+            leftBar.setActive(opening ? ActivityTool.SETTINGS : leftActive);
+            rightBar.setActive(centerHost.isSettingsVisible() ? null
+                    : (rightVisible ? ActivityTool.SOURCE_CONTROL : null));
+            if (centerHost.isSettingsVisible()) {
+                setSourceControlVisible(false);
+            }
+            splitter.revalidate();
+            splitter.repaint();
             return;
+        }
+        // 点其它工具项即离开设置页。
+        if (centerHost.isSettingsVisible()) {
+            centerHost.closeSettings();
         }
         boolean collapsing = tool == leftActive && !leftPanel.isCollapsed();
         if (collapsing) {

@@ -46,7 +46,7 @@ public final class WorkspacePanel extends FStack {
     public WorkspacePanel() {
         super(FStackDirection.VERTICAL, 0);
         setOpaque(true);
-        setBackground(FableCodeTokens.SURFACE);
+        setBackground(FableCodeTokens.surface());
 
         PanelHeader header = new PanelHeader(I18nKeys.UI_WORKSPACE_TITLE);
         header.addTool(new ToolButton(IconName.PLUS, I18n.get(I18nKeys.UI_PANEL_NEW_FILE)));
@@ -113,38 +113,38 @@ public final class WorkspacePanel extends FStack {
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 boolean hover = getModel().isRollover();
-                copy.setColor(hover ? FableCodeTokens.RAISED : FableCodeTokens.SURFACE);
+                copy.setColor(hover ? FableCodeTokens.raised() : FableCodeTokens.surface());
                 copy.fillRoundRect(0, 0, getWidth(), getHeight(), WorkbenchMetrics.RADIUS,
                         WorkbenchMetrics.RADIUS);
-                copy.setColor(FableCodeTokens.BORDER);
+                copy.setColor(FableCodeTokens.border());
                 copy.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1,
                         WorkbenchMetrics.RADIUS, WorkbenchMetrics.RADIUS);
 
                 javax.swing.Icon git = FableCodeIcons.of(IconName.GIT,
-                        WorkbenchMetrics.SMALL_ICON_SIZE, FableCodeTokens.TEXT_MUTED);
+                        WorkbenchMetrics.SMALL_ICON_SIZE, FableCodeTokens.textMuted());
                 git.paintIcon(this, copy, PADDING, (getHeight() - git.getIconHeight()) / 2);
 
-                copy.setFont(FableCodeTokens.FONT_META);
+                copy.setFont(FableCodeTokens.fontMeta());
                 FontMetrics metrics = copy.getFontMetrics();
                 int textX = PADDING + WorkbenchMetrics.SMALL_ICON_SIZE + GAP;
-                copy.setColor(hover ? FableCodeTokens.TEXT : FableCodeTokens.TEXT_SECONDARY);
+                copy.setColor(hover ? FableCodeTokens.text() : FableCodeTokens.textSecondary());
                 copy.drawString(WorkbenchFixtures.BRANCH_NAME, textX,
                         (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent());
 
                 if (WorkbenchFixtures.BRANCH_DIRTY) {
                     int dirtyX = textX + metrics.stringWidth(WorkbenchFixtures.BRANCH_NAME) + GAP;
-                    copy.setColor(FableCodeTokens.WARNING);
+                    copy.setColor(FableCodeTokens.warning());
                     copy.drawString("*", dirtyX,
                             (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent());
                 }
 
                 javax.swing.Icon chevron = FableCodeIcons.of(IconName.CHEVRON_DOWN, 14,
-                        FableCodeTokens.TEXT_MUTED);
+                        FableCodeTokens.textMuted());
                 chevron.paintIcon(this, copy, getWidth() - PADDING - chevron.getIconWidth(),
                         (getHeight() - chevron.getIconHeight()) / 2);
 
                 if (isFocusOwner()) {
-                    copy.setColor(FableCodeTokens.ACCENT);
+                    copy.setColor(FableCodeTokens.accent());
                     copy.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1,
                             WorkbenchMetrics.RADIUS, WorkbenchMetrics.RADIUS);
                 }
@@ -175,19 +175,19 @@ public final class WorkspacePanel extends FStack {
             setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 6));
             add(createChevron(entry.kind()), FStackAlignment.CENTER);
             add(new IconView(iconOf(entry.kind()), WorkbenchMetrics.SMALL_ICON_SIZE,
-                    FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
+                    FableCodeTokens.textMuted()), FStackAlignment.CENTER);
 
             JLabel name = new EllipsisLabel(entry.name());
-            name.setFont(FableCodeTokens.FONT_CONTROL);
-            name.setForeground(FableCodeTokens.TEXT_SECONDARY);
+            name.setFont(FableCodeTokens.fontControl());
+            name.setForeground(FableCodeTokens.textSecondary());
             add(name, FStackAlignment.CENTER);
             // 名称吃掉剩余宽度：这样省略号才有意义（否则标签保持首选宽度，被视口硬裁）。
             setGrow(name, true);
 
             if (entry.marker() != null) {
                 JLabel marker = new JLabel(entry.marker());
-                marker.setFont(FableCodeTokens.FONT_META);
-                marker.setForeground(FableCodeTokens.WARNING);
+                marker.setFont(FableCodeTokens.fontMeta());
+                marker.setForeground(FableCodeTokens.warning());
                 add(marker, FStackAlignment.CENTER);
             }
 
@@ -248,7 +248,7 @@ public final class WorkspacePanel extends FStack {
                 return holder;
             }
             return new IconView(chevron, WorkbenchMetrics.TREE_CHEVRON_SIZE,
-                    FableCodeTokens.TEXT_MUTED);
+                    FableCodeTokens.textMuted());
         }
 
         @Override
@@ -258,7 +258,7 @@ public final class WorkspacePanel extends FStack {
                 try {
                     copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                             RenderingHints.VALUE_ANTIALIAS_ON);
-                    copy.setColor(FableCodeTokens.RAISED);
+                    copy.setColor(FableCodeTokens.raised());
                     copy.fillRoundRect(0, 0, getWidth(), getHeight(), WorkbenchMetrics.RADIUS,
                             WorkbenchMetrics.RADIUS);
                 } finally {

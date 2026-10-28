@@ -40,8 +40,10 @@
   --warning:#d9a94e;
   --danger:#e46a6a;
 
-  --sans:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --mono:"Cascadia Code", "JetBrains Mono", Consolas, "SF Mono", ui-monospace, monospace;
+  /* 字体：本轮统一以微软雅黑为主（UI 与代码块同一套），先保证中英文观感一致，
+     字形细节与等宽列对齐留到后续再调。 */
+  --sans:"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --mono:"Microsoft YaHei UI", "Microsoft YaHei", "Cascadia Code", Consolas, ui-monospace, monospace;
 
   --r:6px;
   --r-input:8px;
@@ -73,13 +75,15 @@ button{font:inherit}
   height:40px;display:flex;align-items:center;gap:14px;padding:0 12px;
   background:#0a0b0e;border-bottom:1px solid #202229;user-select:none;
 }
-.review-label{display:flex;align-items:center;gap:8px;font:11px/1 var(--mono);color:#5f6470;white-space:nowrap}
+.review-label{display:flex;align-items:center;gap:8px;font:11px/1 var(--mono);color:#5f6470;white-space:nowrap;flex:none}
 .review-label b{color:#8b90a0;font-weight:600}
-.review-scenes{display:flex;align-items:center;gap:2px;overflow:auto;scrollbar-width:none}
+.review-scenes{display:flex;align-items:center;gap:1px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1 1 auto}
+.review-size{flex:none}
+@media (max-width:1500px){.review-size{display:none}}
 .review-scenes::-webkit-scrollbar{display:none}
 .scene-btn{
-  height:24px;padding:0 9px;border:none;border-radius:5px;background:transparent;
-  color:#7c8190;font-size:11.5px;white-space:nowrap;cursor:pointer;
+  height:24px;padding:0 7px;border:none;border-radius:5px;background:transparent;
+  color:#7c8190;font-size:11px;white-space:nowrap;cursor:pointer;
 }
 .scene-btn:hover{background:#1a1c22;color:#c7cbd6}
 .scene-btn.on{background:#212430;color:#c8cbff}
@@ -509,13 +513,17 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 }
 .modal-layer.open{display:flex}
 .modal-layer.stack{z-index:70}
+/* 弹窗是一个整体面板：标题、内容、操作按钮都在同一层流式排布，
+   不再拆出独立的 footer 横条（footer 的边框与另一套底色会让它看起来像
+   另一个容器，小窗口下还会把按钮挤到可视区外）。 */
 .modal{
-  width:min(640px,100%);max-height:calc(100% - 24px);display:flex;flex-direction:column;
+  width:min(640px,100%);max-height:calc(100% - 24px);
   background:var(--raised);border:1px solid var(--border-strong);border-radius:10px;
-  box-shadow:0 24px 56px rgba(0,0,0,.5);overflow:hidden;
+  box-shadow:0 24px 56px rgba(0,0,0,.5);overflow:auto;
+  padding:16px 18px 18px;
 }
 .modal.medium{width:min(560px,100%)}
-.modal-head{display:flex;align-items:flex-start;gap:10px;padding:16px 18px 10px}
+.modal-head{display:flex;align-items:flex-start;gap:10px;padding:0 0 10px}
 .modal-head .m-ic{width:28px;height:28px;display:grid;place-items:center;border-radius:var(--r);background:var(--accent-soft);color:var(--accent-text);flex:none}
 .modal-head .m-ic svg{width:16px;height:16px}
 .modal-head .m-ic.warn{background:rgba(217,169,78,.12);color:#e5c07a}
@@ -523,13 +531,16 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .modal-head .m-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.35}
 .modal-head .m-sub{font-size:12px;color:var(--text-3);margin-top:2px;line-height:1.5}
 .modal-head .spacer{flex:1}
-.modal-body{padding:2px 18px 16px;overflow:auto}
-.modal-foot{
-  flex:none;display:flex;align-items:center;gap:8px;padding:10px 18px;
-  border-top:1px solid var(--border);background:var(--surface);
-}
-.modal-foot .spacer{flex:1}
-.modal-foot .btn{height:32px}
+.modal-body{padding:0}
+/* 操作按钮：内容流里的最后一行。两个按钮成组靠右紧挨着——Cancel 与主行动是
+   同一组决策，分成左右两端会让它们看起来属于两个不同的区域。 */
+.modal-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px}
+.modal-actions .btn{height:32px}
+/* 弹窗底色是 --raised，而 .btn 默认底色也是 --raised——同色会让次要按钮（Cancel）
+   在弹窗里看起来「只有文字没有按钮」。这里给弹窗内的非主色按钮一个更亮的填充，
+   保证在任何弹窗里都看得出按钮边界。 */
+.modal .btn:not(.btn-primary):not(.btn-danger){background:#2e313a;border-color:var(--border-strong);color:var(--text)}
+.modal .btn:not(.btn-primary):not(.btn-danger):hover{background:#383c46;border-color:#4a4f5c}
 
 .kv{display:flex;gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px solid var(--border)}
 .kv:last-child{border-bottom:none}
@@ -679,6 +690,50 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .field-hint{font-size:11.5px;color:var(--text-3);margin-top:4px;line-height:1.45}
 .field-error{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#f0a0a0;margin-top:4px}
 .field-error svg{width:12px;height:12px}
+
+/* ---------- Settings: sections, rows, controls ---------- */
+.settings-section{margin-top:22px}
+.settings-section .sec-title{font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em;padding-bottom:6px}
+.set-row{display:flex;align-items:flex-start;gap:16px;padding:11px 0;border-bottom:1px solid var(--border)}
+.set-row.first{border-top:1px solid var(--border)}
+.set-row.last{border-bottom:none}
+.set-label{flex:1;min-width:0}
+.set-label .t{font-size:13px;color:var(--text)}
+.set-label .d{font-size:12px;color:var(--text-3);margin-top:3px;line-height:1.5}
+.set-control{flex:none;display:flex;align-items:center;gap:6px;min-height:26px}
+.set-control .unit{font-size:11.5px;color:var(--text-3)}
+.segmented{display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--r);overflow:hidden}
+.segmented button{height:26px;padding:0 10px;border:0;background:transparent;color:var(--text-2);font:12px var(--sans);cursor:pointer}
+.segmented button + button{border-left:1px solid var(--border)}
+.segmented button:hover{background:var(--raised);color:var(--text)}
+.segmented button.on{background:var(--accent-soft);color:var(--accent-text)}
+.input.compact{width:64px;height:26px;padding:4px 8px;font-size:12px}
+.kv-list{margin-top:12px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.kv-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12.5px}
+.kv-row:last-child{border-bottom:none}
+.kv-row .k{width:132px;flex:none;color:var(--text-3);font-size:12px}
+.kv-row .v{font-family:var(--mono);font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv-row .spacer{flex:1}
+.badge.muted{background:var(--raised);color:var(--text-3)}
+
+/* ---------- Settings: state variants (read-only / unsaved / invalid / empty) ---------- */
+/* 只读：表格与工具栏整体降级，但路径与徽标仍可读、可复制。 */
+.agent-table.is-locked tbody tr{cursor:default}
+.agent-table.is-locked .radio-dot{opacity:.55}
+.agent-table.is-locked .switch{opacity:.45;cursor:not-allowed}
+.settings-toolbar.is-locked button{opacity:.42;cursor:not-allowed}
+.settings-toolbar.is-locked button:disabled{opacity:.42}
+.badge.locked{background:rgba(217,169,78,.12);color:#e5c07a}
+.ro-flag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#e0c184}
+.ro-flag svg{width:12px;height:12px;flex:none;color:var(--warning)}
+/* 表格空态：没有 Agent 时给出下一步，而不是留一片空白。 */
+.agent-empty{padding:26px 12px;text-align:center;color:var(--text-3);font-size:12.5px}
+.agent-empty .t{font-size:13px;color:var(--text-2);margin-bottom:4px}
+.agent-empty .d{font-size:12px;color:var(--text-3);line-height:1.5}
+/* 字段错误：边框转危险色，错误行紧随输入框下方。 */
+.input.is-error,.textarea.is-error{border-color:rgba(228,106,106,.65)}
+.field-error{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#f0a0a0;margin-top:4px}
+.field-error svg{width:12px;height:12px;flex:none}
 .form-grid{display:flex;gap:12px}
 .form-grid > .field{flex:1}
 .inline{display:flex;gap:6px}
@@ -740,7 +795,7 @@ body.is-small .statusbar .txt{max-width:38vw}
 </svg>
 
 <div class="review-bar">
-  <div class="review-label"><b>FableCode</b> UI prototype · docs/UI_DESIGN.md</div>
+  <div class="review-label"><b>FableCode</b> UI</div>
   <div class="review-scenes" id="sceneBar">
     <button class="scene-btn on" data-scene="standard">Standard 1440</button>
     <button class="scene-btn" data-scene="small">Small 960×640</button>
@@ -750,6 +805,10 @@ body.is-small .statusbar .txt{max-width:38vw}
     <button class="scene-btn" data-scene="permission">Inline approval</button>
     <button class="scene-btn" data-scene="git">Git</button>
     <button class="scene-btn" data-scene="settings">Agent settings</button>
+    <button class="scene-btn" data-scene="settings-readonly">Settings · read-only</button>
+    <button class="scene-btn" data-scene="settings-dirty">Settings · unsaved</button>
+    <button class="scene-btn" data-scene="settings-invalid">Settings · validation</button>
+    <button class="scene-btn" data-scene="settings-empty">Settings · no agents</button>
   </div>
   <div class="review-spacer"></div>
   <div class="review-size" id="sceneSize">1440 × 900 target</div>
@@ -1157,12 +1216,12 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
       <div class="settings-view" id="settingsView" hidden>
         <nav class="settings-nav" aria-label="Settings sections">
           <div class="nav-title">Settings</div>
-          <div class="nav-item on">Agents</div>
-          <div class="nav-item">Logging</div>
-          <div class="nav-item">About</div>
+          <div class="nav-item on" data-pane="agents">Agents</div>
+          <div class="nav-item" data-pane="logging">Logging</div>
+          <div class="nav-item" data-pane="about">About</div>
         </nav>
         <div class="settings-body">
-          <div class="settings-inner">
+          <div class="settings-inner" data-pane="agents">
             <h1>Agents</h1>
             <p class="desc">Configure the ACP agents FableCode can launch. Changes apply to new sessions.</p>
 
@@ -1209,6 +1268,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               </tbody>
             </table>
 
+            <div class="agent-empty" id="agentEmpty" hidden>
+              <div class="t">No agents configured</div>
+              <div class="d">Add an ACP agent to start a session. Nothing is written to disk until you save.</div>
+            </div>
+
             <div class="settings-toolbar">
               <button class="mini">Add</button>
               <button class="mini" id="editAgentBtn">Edit</button>
@@ -1221,8 +1285,148 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               <span class="unsaved" id="unsaved" hidden>Unsaved changes</span>
               <span class="spacer"></span>
               <span class="legal">Only new sessions use the updated configuration.</span>
-              <button class="btn btn-quiet">Cancel</button>
+              <button class="btn" data-cancel>Cancel</button>
               <button class="btn btn-primary" id="saveAgents" disabled>Save changes</button>
+            </div>
+          </div>
+
+          <!-- ---------- Settings: Logging ---------- -->
+          <div class="settings-inner" data-pane="logging" hidden>
+            <h1>Logging</h1>
+            <p class="desc">Control what FableCode writes to disk. Logs never contain agent message content unless you turn that on below.</p>
+
+            <div class="settings-section">
+              <div class="sec-title">Applies immediately</div>
+              <div class="set-row first">
+                <div class="set-label">
+                  <div class="t">Log level</div>
+                  <div class="d">Application events, ACP lifecycle and UI actions. Lower levels are noisier.</div>
+                </div>
+                <div class="set-control">
+                  <div class="segmented" role="group" aria-label="Log level">
+                    <button type="button">Error</button><button type="button">Warn</button><button type="button" class="on">Info</button><button type="button">Debug</button>
+                  </div>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-label">
+                  <div class="t">ACP protocol level</div>
+                  <div class="d">Only the acp channel. Raise it when a handshake or a request round-trip fails.</div>
+                </div>
+                <div class="set-control">
+                  <div class="segmented" role="group" aria-label="ACP protocol level">
+                    <button type="button">Off</button><button type="button" class="on">Info</button><button type="button">Debug</button>
+                  </div>
+                </div>
+              </div>
+              <div class="set-row last">
+                <div class="set-label">
+                  <div class="t">Buffer lines</div>
+                  <div class="d">Lines kept in memory for the Logs drawer. Files still receive everything.</div>
+                </div>
+                <div class="set-control">
+                  <input class="input compact mono" value="2000" aria-label="Buffer lines">
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-section">
+              <div class="sec-title">Applies on next launch</div>
+              <div class="set-row first">
+                <div class="set-label">
+                  <div class="t">Log protocol messages</div>
+                  <div class="d">Raw JSON-RPC frames. They can contain file contents and command output from the agent.</div>
+                </div>
+                <div class="set-control">
+                  <button class="switch" aria-pressed="false" aria-label="Log protocol messages"></button>
+                </div>
+              </div>
+              <div class="set-row">
+                <div class="set-label">
+                  <div class="t">Log message content</div>
+                  <div class="d">Prompts, replies and tool arguments in plain text. Off by default — turning it on writes conversation content to disk.</div>
+                </div>
+                <div class="set-control">
+                  <button class="switch" aria-pressed="false" aria-label="Log message content"></button>
+                </div>
+              </div>
+              <div class="set-row last">
+                <div class="set-label">
+                  <div class="t">Rotation</div>
+                  <div class="d">Older files are deleted at start-up.</div>
+                </div>
+                <div class="set-control">
+                  <span class="unit">Keep</span>
+                  <input class="input compact mono" value="14" aria-label="Retention days">
+                  <span class="unit">days</span>
+                  <input class="input compact mono" value="20" aria-label="Max size per file">
+                  <span class="unit">MB</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-row">
+              <svg class="ic"><use href="#i-folder"/></svg>
+              <span class="path" title="C:\FableCode\logs">C:\FableCode\logs</span>
+              <span class="spacer"></span>
+              <button class="mini">Copy path</button>
+              <button class="mini">Open</button>
+            </div>
+
+            <div class="settings-toolbar">
+              <button class="mini">Open log directory</button>
+            </div>
+
+            <div class="settings-foot">
+              <span class="unsaved" data-unsaved hidden>Unsaved changes</span>
+              <span class="spacer"></span>
+              <span class="legal">Protocol and content logging take effect after restart.</span>
+              <button class="btn" data-cancel>Cancel</button>
+              <button class="btn btn-primary" data-save disabled>Save changes</button>
+            </div>
+          </div>
+
+          <!-- ---------- Settings: About ---------- -->
+          <div class="settings-inner" data-pane="about" hidden>
+            <h1>About</h1>
+            <p class="desc">FableCode is a desktop client for ACP agents. It sends no telemetry and makes no network calls of its own.</p>
+
+            <div class="kv-list">
+              <div class="kv-row"><span class="k">Version</span><span class="v">0.1.0</span></div>
+              <div class="kv-row"><span class="k">Runtime</span><span class="v">Java 25.0.1 · Eclipse Adoptium</span></div>
+              <div class="kv-row"><span class="k">Platform</span><span class="v">Windows 11 · x86_64</span></div>
+              <div class="kv-row">
+                <span class="k">Config file</span>
+                <span class="v" title="C:\FableCode\acp\acp.json">C:\FableCode\acp\acp.json</span>
+                <span class="spacer"></span>
+                <button class="mini">Copy path</button>
+              </div>
+              <div class="kv-row">
+                <span class="k">Log directory</span>
+                <span class="v" title="C:\FableCode\logs">C:\FableCode\logs</span>
+                <span class="spacer"></span>
+                <button class="mini">Open</button>
+              </div>
+              <div class="kv-row">
+                <span class="k">Language</span>
+                <span class="v">English (en-US)</span>
+                <span class="spacer"></span>
+                <span class="badge muted">Read-only</span>
+              </div>
+            </div>
+
+            <div class="settings-section">
+              <div class="sec-title">Third-party licenses</div>
+              <div class="kv-list">
+                <div class="kv-row"><span class="k">FableUI</span><span class="v">0.1.1 · Apache-2.0</span></div>
+                <div class="kv-row"><span class="k">Jackson</span><span class="v">2.22.4 · Apache-2.0</span></div>
+                <div class="kv-row"><span class="k">JUnit</span><span class="v">5.14.4 · EPL-2.0</span></div>
+                <div class="kv-row"><span class="k">Lucide</span><span class="v">Icons · ISC</span></div>
+              </div>
+            </div>
+
+            <div class="settings-foot">
+              <span class="legal">Version information is read from the running build.</span>
             </div>
           </div>
         </div>
@@ -1355,11 +1559,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <svg class="ic"><use href="#i-alert-circle"/></svg>
           <span><b>A task is running.</b> Stop the current task before switching branches.</span>
         </div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-quiet" data-close>Cancel</button>
-        <span class="spacer"></span>
-        <button class="btn" id="confirmSwitch" disabled>Switch branch</button>
+        <div class="modal-actions">
+          <button class="btn" data-close>Cancel</button>
+          <button class="btn" id="confirmSwitch" disabled>Switch branch</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1373,14 +1576,16 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <div class="m-title" id="editTitle">Edit agent</div>
           <div class="m-sub">Fields are validated before saving.</div>
         </div>
-        <span class="spacer"></span>
-        <button class="tool-btn" data-close title="Close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
       <div class="modal-body">
         <div class="form-grid">
           <div class="field">
             <label for="agentId">ID<span class="req">*</span></label>
-            <input class="input mono" id="agentId" value="opencode">
+            <input class="input mono" id="agentId" value="opencode" aria-describedby="agentIdError">
+            <div class="field-error" id="agentIdError" hidden>
+              <svg class="ic"><use href="#i-alert-circle"/></svg>
+              <span>ID is required.</span>
+            </div>
           </div>
           <div class="field">
             <label for="agentName">Display name</label>
@@ -1390,10 +1595,14 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         <div class="field">
           <label for="agentCmd">Command<span class="req">*</span></label>
           <div class="inline">
-            <input class="input mono" id="agentCmd" value="opencode">
+            <input class="input mono" id="agentCmd" value="opencode" aria-describedby="agentCmdError">
             <button class="mini">Check command</button>
           </div>
           <div class="field-hint">Executable name or absolute path. No shell expansion.</div>
+          <div class="field-error" id="agentCmdError" hidden>
+            <svg class="ic"><use href="#i-alert-circle"/></svg>
+            <span>Command is required.</span>
+          </div>
         </div>
         <div class="field">
           <label for="agentArgs">Arguments</label>
@@ -1414,11 +1623,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <label>Enabled</label>
           <button class="switch on" aria-pressed="true" aria-label="Enable agent"></button>
         </div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn btn-quiet" data-close>Cancel</button>
-        <span class="spacer"></span>
-        <button class="btn btn-primary" data-close>Save agent</button>
+        <div class="modal-actions">
+          <button class="btn" data-close>Cancel</button>
+          <button class="btn btn-primary" data-close>Save agent</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1467,7 +1675,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     running:    { size: '1440 × 900 target', thread: 'running',  mode: 'running', right: false, drawer: 'activity', settings: false, permission: false, session: 'Refactor cancel flow' },
     permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true,  session: 'Refactor cancel flow' },
     git:        { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: true,  drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow' },
-    settings:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: true,  permission: false, session: 'Refactor cancel flow' }
+    settings:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: true,  permission: false, session: 'Refactor cancel flow' },
+    'settings-readonly': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'readonly' },
+    'settings-dirty':    { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'dirty' },
+    'settings-invalid':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'invalid' },
+    'settings-empty':    { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'empty' }
   };
 
   function setThread(name) {
@@ -1641,6 +1853,57 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     showLeft(view);
   }
 
+  const settingsPanes = $$('.settings-inner');
+  const settingsNavItems = $$('.settings-nav .nav-item');
+
+  function showSettingsPane(name) {
+    settingsPanes.forEach(pane => {
+      pane.hidden = pane.dataset.pane !== name;
+    });
+    settingsNavItems.forEach(item => item.classList.toggle('on', item.dataset.pane === name));
+    const label = { agents: 'Agents', logging: 'Logging', about: 'About' }[name] || 'Agents';
+    sbText.textContent = 'Settings \u00b7 ' + label;
+  }
+
+  settingsNavItems.forEach(item => item.addEventListener('click', () => showSettingsPane(item.dataset.pane)));
+
+  /* Logging settings: every edit only marks the pane dirty (§9.3: no success toast). */
+  const loggingPane = settingsPanes.find(pane => pane.dataset.pane === 'logging');
+  const markLoggingDirty = () => {
+    const flag = loggingPane.querySelector('[data-unsaved]');
+    const save = loggingPane.querySelector('[data-save]');
+    if (flag) {
+      flag.hidden = false;
+    }
+    if (save) {
+      save.disabled = false;
+    }
+  };
+  loggingPane.querySelectorAll('.switch').forEach(sw => sw.addEventListener('click', () => {
+    const on = !sw.classList.contains('on');
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+    markLoggingDirty();
+  }));
+  loggingPane.querySelectorAll('.segmented').forEach(group => {
+    group.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      group.querySelectorAll('button').forEach(other => other.classList.remove('on'));
+      btn.classList.add('on');
+      markLoggingDirty();
+    }));
+  });
+  loggingPane.querySelectorAll('.input').forEach(input => input.addEventListener('input', markLoggingDirty));
+  /* Cancel：丢弃未保存改动。真实实现里值要回滚到上次保存的状态，原型只需复位脏标记，
+     并且和 Save 一样不给任何「已取消」的提示（§9.3：不给无意义的成功反馈）。 */
+  loggingPane.querySelector('[data-cancel]').addEventListener('click', () => {
+    loggingPane.querySelector('[data-unsaved]').hidden = true;
+    loggingPane.querySelector('[data-save]').disabled = true;
+  });
+  loggingPane.querySelector('[data-save]').addEventListener('click', () => {
+    loggingPane.querySelector('[data-unsaved]').hidden = true;
+    loggingPane.querySelector('[data-save]').disabled = true;
+  });
+
   function openSettings() {
     chatView.hidden = true;
     settingsView.hidden = false;
@@ -1651,7 +1914,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     $('#actSessions').classList.remove('active');
     $('#actSettings').classList.add('active');
     sbDot.className = 'dot ready';
-    sbText.textContent = 'Settings · Agents';
+    showSettingsPane('agents');
   }
 
   function openModal(id) {
@@ -1668,6 +1931,54 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   function closePopovers() {
     $('#projectPop').hidden = true;
     $('#branchPop').hidden = true;
+  }
+
+  /* ---------- Agents pane state variants (read-only / unsaved / invalid / empty) ---------- */
+  const agentsPane = document.querySelector('.settings-inner[data-pane="agents"]');
+  const agentsTable = agentsPane.querySelector('.agent-table');
+  const agentsToolbar = agentsPane.querySelector('.settings-toolbar');
+  const agentsBanner = agentsPane.querySelector('.readonly-banner');
+  // 注意：Agents 页用的是 #unsaved / #saveAgents（Logging 页才是 data-unsaved / data-save）。
+  const agentsUnsaved = agentsPane.querySelector('#unsaved');
+  const agentsSave = agentsPane.querySelector('#saveAgents');
+  const agentsBadge = agentsPane.querySelector('.config-row .badge');
+
+  function setAgentsState(state) {
+    const readOnly = state === 'readonly';
+    agentsBanner.hidden = !readOnly;
+    // 只读时目录打不开：Open 换成 Copy path（横幅承诺「仍可复制路径」），Reload 保留。
+    const rowActions = agentsPane.querySelectorAll('.config-row button.mini');
+    if (rowActions.length >= 2) {
+      const openBtn = rowActions[rowActions.length - 1];
+      openBtn.textContent = readOnly ? 'Copy path' : 'Open';
+      openBtn.disabled = false;
+    }
+    agentsTable.classList.toggle('is-locked', readOnly);
+    agentsToolbar.classList.toggle('is-locked', readOnly);
+    agentsToolbar.querySelectorAll('button').forEach(b => { b.disabled = readOnly; });
+    agentsTable.querySelectorAll('.switch').forEach(sw => { sw.disabled = readOnly; });
+    if (agentsBadge) {
+      agentsBadge.className = readOnly ? 'badge locked' : 'badge user';
+      agentsBadge.textContent = readOnly ? 'Read-only' : 'User file';
+    }
+    const empty = state === 'empty';
+    agentsTable.hidden = empty;
+    agentsPane.querySelector('#agentEmpty').hidden = !empty;
+    const dirty = state === 'dirty' || state === 'invalid';
+    agentsUnsaved.hidden = !dirty;
+    agentsSave.disabled = !dirty;
+  }
+
+  /* 字段校验态：错误显示在字段下方，弹窗保持打开、输入保留（§9.2）。
+     注意：编辑弹窗是文档级的 overlay，不在 .settings-inner 里，必须从 document 查。 */
+  function showAgentEditInvalid() {
+    document.getElementById('agentId').value = '';
+    document.getElementById('agentId').classList.add('is-error');
+    document.getElementById('agentIdError').hidden = false;
+    document.getElementById('agentCmd').value = 'opencode';
+    document.getElementById('agentCmd').classList.remove('is-error');
+    document.getElementById('agentCmdError').hidden = true;
+    openModal('agentEditModal');
   }
 
   function applyScene(name) {
@@ -1700,6 +2011,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 
     if (s.settings) {
       openSettings();
+      setAgentsState(s.agentsState || 'normal');
+      if (s.agentsState === 'invalid') {
+        // 同步打开：applyScene 入口处会 closeAllModals()，用 setTimeout 会被那一步关掉。
+        showAgentEditInvalid();
+      }
     }
 
     if (name === 'permission') {
@@ -1830,6 +2146,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     $('#unsaved').hidden = true;
     $('#saveAgents').disabled = true;
   });
+  agentsPane.querySelector('[data-cancel]').addEventListener('click', () => {
+    $('#unsaved').hidden = true;
+    $('#saveAgents').disabled = true;
+  });
 
   $$('.modal .switch').forEach(sw => sw.addEventListener('click', () => {
     const on = sw.classList.toggle('on');
@@ -1896,7 +2216,14 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     $('#branchSearch').value = '';
   });
 
-  applyScene('standard');
+  /* 初始场景：支持用 URL hash 直接打开某个评审场景（如 ...#settings-readonly），
+     便于逐个状态截图评审，也便于自动化核对。 */
+  (function () {
+    const hash = (location.hash || '').replace('#', '');
+    applyScene(SCENES[hash] ? hash : 'standard');
+    // 顶层暴露一个切换入口，供外部脚本与本页场景按钮共用（IIFE 内的函数外部访问不到）。
+    window.applyScene = applyScene;
+  })();
 })();
 </script>
 </body>

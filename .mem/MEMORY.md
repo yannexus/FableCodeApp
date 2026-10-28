@@ -128,12 +128,15 @@
   - **文件日志**：6 通道异步落盘、脱敏、按日/按大小轮转、ERROR 汇总。
   - 取消、stdout EOF、进程提前退出、超时、无效 JSON、错误响应、配置回退、CLI 参数测试。
   - 端到端：Agent 读取 `AcpClient.java` 并解释用途，日志可定位完整往返与用户配置来源。
-- **测试**：`mvn -B test` → 42 个用例，38 通过、4 个实时用例按环境变量跳过（删除 UI 代码前为 44）；`OpenCodeAcpLiveTest` 含握手（默认）、提示词（`FABLECODE_LIVE_PROMPT`）、权限（`FABLECODE_LIVE_PERMISSION`）、取消（`FABLECODE_LIVE_CANCEL`）、端到端（`FABLECODE_LIVE_E2E`）。
+- **测试**：`mvn -B test` → 71 个用例，67 通过、4 个实时用例按环境变量跳过（2026-10-28）；`OpenCodeAcpLiveTest` 含握手（默认）、提示词（`FABLECODE_LIVE_PROMPT`）、权限（`FABLECODE_LIVE_PERMISSION`）、取消（`FABLECODE_LIVE_CANCEL`）、端到端（`FABLECODE_LIVE_E2E`）。
+- **颜色 token 事实（2026-10-28，ADR-015）**：色值唯一来源是 `src/main/resources/theme/fablecode-theme.css` 的 `--fc-*` 命名空间；`FableCodeTokens` 只是语义读取层（方法，不是常量），组件里出现 `new Color(...)` 即缺陷；新增颜色必须先加 CSS 变量。字体不走 `--font-family`（框架把字体栈解析成单一族，拉丁文会变成雅黑），正文/代码固定逻辑字体 `Dialog`/`Monospaced`。`FableCodeTokensTest` 双向校验两边一致。
+- **审批模块事实（2026-10-28，M3 UI）**：`ApprovalRequest` / `ApprovalResult` 是 `ConversationItem` 的两种新条目；`ApprovalOptionKind` 只决定按钮视觉权重，协议应答必须回传原始 `optionId`（不能自造 ID）；操作行只渲染协议给出的选项，无选项时只有 Cancel；Cancel（cancelled）与 Reject（协议 reject）是不同语义。审批块背景必须由块自己画（`Area` 组合左侧直角 + 右侧圆角），footer 不能自己 opaque，否则右下角会露出直角。
+- **对话模块事实（2026-10-28）**：`ui/conversation` 是唯一的对话实现——消息渲染走 `RichTextView`（`TextLayout` 自绘，不用 HTML/JEditorPane）；`ConversationState` 是会话状态的唯一定义（no_session / ready / running / waiting_approval / cancelling / failed），会话头、标题栏、状态栏、输入器全部由它驱动；`ui/fixture` 里的 `ConversationFixtures` / `PreviewScenario` 只在 `-Dfablecode.preview=` 时加载，生产启动保持「无会话」。输入器的发送/停止只发回调，ACP 接线在 M2 逻辑阶段。
 - **M2 界面（2026-10-27 已删除）**：`App`、`ui/` 全部类、`ChatPanelTest`、`PermissionDialogPreview`、`scripts/preview-permission.ps1` 已 `git rm`，准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构；删除前版本见提交 `91b5409`。当前唯一可运行入口是 `FableCodeCli`（`run-cli.ps1`）。
 
 待办（UI 优先，ADR-013）：
 
-1. **M2 UI 重建**：入口与 workbench 骨架、workspace 树 / sessions / 分支条（模拟）、Git 只读面板、空会话态、输入器外壳、状态栏**已完成（2026-10-27）**；下一步 conversation（消息流/工具行/代码块/输入器行为）→ 底部抽屉 → 行内审批。
+1. **M2 UI 重建**：入口与 workbench 骨架、workspace 树 / sessions / 分支条（模拟）、Git 只读面板、空会话态、状态栏**已完成（2026-10-27）**；**conversation 消息流 / 代码块 / 工具活动行 / 输入器行为已完成（2026-10-28）**；下一步底部抽屉 → 行内审批。
 2. **M3 UI 骨架**：**对话流行内权限审批块**（不是弹窗）、活动列表、错误/通知展示（模拟数据）。
 3. **M4 UI 骨架**：Agent 配置页面、Git 只读三分组、设置页入口（只读/模拟数据）。
 4. **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。UI 评审通过后再填充真实逻辑。

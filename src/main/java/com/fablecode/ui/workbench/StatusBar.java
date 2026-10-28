@@ -10,7 +10,6 @@ import com.fable.layout.FStackDirection;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.icon.FableCodeIcons;
-import com.fablecode.ui.icon.FableCodeIcons;
 import com.fablecode.ui.icon.IconName;
 import com.fablecode.ui.theme.FableCodeTokens;
 
@@ -48,7 +47,7 @@ public final class StatusBar extends FFooter {
     private static final int BUTTON_PADDING = 7;
 
     /** 状态圆点。 */
-    private final StatusDot dot = new StatusDot(FableCodeTokens.TEXT_MUTED);
+    private final StatusDot dot = new StatusDot(FableCodeTokens.textMuted());
 
     /** 状态文本。 */
     private final JLabel statusLabel = new JLabel();
@@ -62,6 +61,9 @@ public final class StatusBar extends FFooter {
     /** Git 按钮。 */
     private final StatusButton gitButton;
 
+    /** 常驻提示（默认隐藏；用于日志不可写这类需要一直看见的降级）。 */
+    private final StatusNotice notice = new StatusNotice();
+
     /**
      * 创建状态栏。
      *
@@ -73,14 +75,14 @@ public final class StatusBar extends FFooter {
         super();
         setBarHeight(WorkbenchMetrics.STATUS_BAR_HEIGHT);
         setOpaque(true);
-        setBackground(FableCodeTokens.SURFACE);
+        setBackground(FableCodeTokens.surface());
         setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, FableCodeTokens.BORDER),
+                BorderFactory.createMatteBorder(1, 0, 0, 0, FableCodeTokens.border()),
                 BorderFactory.createEmptyBorder(0, 12, 0, 8)));
         setGap(ITEM_GAP);
 
-        statusLabel.setFont(FableCodeTokens.FONT_STATUS);
-        statusLabel.setForeground(FableCodeTokens.TEXT_MUTED);
+        statusLabel.setFont(FableCodeTokens.fontStatus());
+        statusLabel.setForeground(FableCodeTokens.textMuted());
         statusLabel.setText(I18n.get(I18nKeys.UI_STATUS_READY));
 
         FStack leading = new FStack(FStackDirection.HORIZONTAL, 6);
@@ -97,6 +99,7 @@ public final class StatusBar extends FFooter {
         spacer.setOpaque(false);
 
         add(leading, FStackAlignment.CENTER);
+        add(notice, FStackAlignment.CENTER);
         add(spacer);
         setGrow(spacer, true);
         add(logsButton, FStackAlignment.CENTER);
@@ -113,11 +116,29 @@ public final class StatusBar extends FFooter {
     public void setStatus(String text, State state) {
         statusLabel.setText(text);
         dot.setColor(switch (state) {
-            case READY -> FableCodeTokens.SUCCESS;
-            case BUSY -> FableCodeTokens.WARNING;
-            case IDLE -> FableCodeTokens.TEXT_MUTED;
+            case READY -> FableCodeTokens.success();
+            case BUSY -> FableCodeTokens.warning();
+            case FAILED -> FableCodeTokens.danger();
+            case IDLE -> FableCodeTokens.textMuted();
         });
         statusLabel.setToolTipText(text);
+    }
+
+    /**
+     * 设置常驻提示（例如日志文件不可写）：错误不得自动消失，这类降级同理，
+     * 因此在状态栏一直可见，并可点击跳到详情（{@code UI_DESIGN.md} §10）。
+     *
+     * @param text    已本地化文案；null 或空白表示清除
+     * @param onClick 点击动作（通常打开日志抽屉），可为 null 表示仅提示
+     */
+    public void setNotice(String text, Runnable onClick) {
+        boolean visible = text != null && !text.isBlank();
+        notice.apply(text, onClick);
+        if (notice.isVisible() != visible) {
+            notice.setVisible(visible);
+            revalidate();
+            repaint();
+        }
     }
 
     /**
@@ -142,7 +163,70 @@ public final class StatusBar extends FFooter {
         /** 就绪/已连接。 */
         READY,
         /** 运行中（等待审批也归此类）。 */
-        BUSY
+        BUSY,
+        /** 失败/连接失效：圆点用危险色，和会话头、标题栏保持一致。 */
+        FAILED
+    }
+
+    /**
+     * 状态栏常驻提示（警告色图标 + 单行文案，可点击跳转详情）。
+     *
+     * <p>用按钮而不是 {@code JLabel} + 鼠标监听：键盘也要能到（Tab + Enter），
+     * 并且点击目标要有一个明确的可访问名称（{@code UI_DESIGN.md} §11.3）。</p>
+     */
+    private static final class StatusNotice extends JButton {
+
+        /** 提示高度（与右侧辅助按钮同高）。 */
+        private static final int NOTICE_HEIGHT = 20;
+
+        /** 提示图标尺寸。 */
+        private static final int NOTICE_ICON_SIZE = 12;
+
+        /** 点击回调。 */
+        private transient Runnable onClick;
+
+        /**
+         * 创建提示（默认隐藏）。
+         */
+        private StatusNotice() {
+            setText("");
+            FButtonUI.setBorderless(this, true);
+            FButtonUI.setMetrics(this, new FControlMetrics(NOTICE_HEIGHT, 6, 12, 4, 0));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setVisible(false);
+            addActionListener(event -> {
+                if (onClick != null) {
+                    onClick.run();
+                }
+            });
+        }
+
+        /**
+         * 应用文案与点击动作。
+         *
+         * @param text    已本地化文案
+         * @param action  点击动作，可为 null
+         */
+        private void apply(String text, Runnable action) {
+            this.onClick = action;
+            if (text == null || text.isBlank()) {
+                setText("");
+                setIcon(null);
+                setToolTipText(null);
+                getAccessibleContext().setAccessibleName("");
+                return;
+            }
+            setText(text);
+            setIcon(FableCodeIcons.of(IconName.ALERT, NOTICE_ICON_SIZE,
+                    FableCodeTokens.warningStrong()));
+            FButtonUI.setColors(this, FControlColors.builder()
+                    .normal(null, null, FableCodeTokens.warningText())
+                    .hover(FableCodeTokens.raised(), null, FableCodeTokens.warningStrong())
+                    .build());
+            setToolTipText(action == null ? text : I18n.get(I18nKeys.UI_ERROR_OPEN_LOGS));
+            getAccessibleContext().setAccessibleName(text);
+            setEnabled(action != null);
+        }
     }
 
     /**
@@ -199,10 +283,10 @@ public final class StatusBar extends FFooter {
          */
         private void applyState(boolean selected) {
             setIcon(FableCodeIcons.of(icon, BUTTON_ICON_SIZE,
-                    selected ? FableCodeTokens.ACCENT_TEXT : FableCodeTokens.TEXT_MUTED));
+                    selected ? FableCodeTokens.accentContrast() : FableCodeTokens.textMuted()));
             FButtonUI.setColors(this, selected
                     ? FControlColors.builder()
-                        .normal(FableCodeTokens.ACCENT_SOFT, null, FableCodeTokens.ACCENT_TEXT)
+                        .normal(FableCodeTokens.accentSoft(), null, FableCodeTokens.accentContrast())
                         .build()
                     : null);
             repaint();

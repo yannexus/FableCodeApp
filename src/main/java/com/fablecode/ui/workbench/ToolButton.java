@@ -23,7 +23,7 @@ public final class ToolButton extends JButton {
      * @param label 已本地化的文案（tooltip 与可访问名称）
      */
     public ToolButton(IconName icon, String label) {
-        setIcon(FableCodeIcons.of(icon, WorkbenchMetrics.SMALL_ICON_SIZE, FableCodeTokens.TEXT_MUTED));
+        setIcon(FableCodeIcons.of(icon, WorkbenchMetrics.SMALL_ICON_SIZE, FableCodeTokens.textMuted()));
         FButtonUI.setBorderless(this, true);
         FButtonUI.setMetrics(this, new FControlMetrics(WorkbenchMetrics.TOOL_BUTTON_SIZE, 0, 12,
                 WorkbenchMetrics.RADIUS, 0));

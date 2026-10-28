@@ -4,6 +4,73 @@
 
 ## [Unreleased]
 
+### 新增
+- **设置页（2026-10-28，M4）**：Agents / Logging / About 三页 + Agent 编辑弹窗，以及在原型中补齐的四种状态设计。
+  - **原型先行（本次新增规则）**：只读态、未保存态、校验失败态、空列表态原本在原型里只是 `hidden` 元素或仅有一条 CSS，没有可见实例。按新规则先在 `design/ui-prototype.html` 补齐四个场景并在场景切换器与 URL hash 中可复现（`#settings-readonly` / `#settings-dirty` / `#settings-invalid` / `#settings-empty`），再移植 Java。同步把「原型没有的界面先补设计再实现」写进 `UI_DESIGN.md` §16.5 第 0 步。
+  - 设计修正：只读横幅承诺「you can still copy the path」，但原设计的路径行仍只有 `Reload` + `Open` → 改为只读时 `Open` 换成 `Copy path`（`Reload` 保留），承诺与入口对齐。
+  - `ui/settings`：`SettingsView`（左导航 200 + 右侧内容列限宽 840 居中）、`SettingsNav`、`SettingsBody`（纵向滚动、宽度跟随视口）、`SettingsPage`、`AgentsPage`、`LoggingPage`、`AboutPage`。
+  - Agents：配置路径行（图标 + 等宽路径 + 来源徽标 + Reload/Open）、只读横幅、五列只读表格（Name / ID / Command / Default 圆点 / Enabled 开关）、工具栏五项、保存区（Unsaved changes + Cancel + Save）。
+  - Logging：按「即时生效 / 下次启动生效」分组；级别与 ACP 级别用分段控件，缓冲行数与轮转用紧凑数字框；协议报文与会话内容两个开关**默认关闭**（隐私优先）；目录行 Copy path + Open。
+  - About：运行信息键值表（版本 / 运行时 / 平台 / 配置文件 + Copy path / 日志目录 + Open / 语言 + Read-only 徽标）与第三方许可表；语言只读，不做无效切换器。
+  - `AgentEditDialog`：宽 640，字段 id / displayName / command（含 Check command）/ args（每行一个、原样保存不按空格拆分）/ env（键值行 + Remove + Add variable，提示不存密钥）/ enabled；校验失败保留输入、错误显示在字段下方、弹窗不关闭。
+  - 控件：`MiniButton`（24 高）、`SegmentControl`、`SwitchToggle`（30×17 自绘，避开框架焦点内边距把设置行撑高）、`TokenBadge`、`RadioDot`、`SettingLabel`、`ConfigPathRow`、`ReadOnlyBanner`、`AgentTable`；共享 `ui/component/WrapText`（按宽度折行的纯文本）。
+  - 接线：`CenterHost` 在聊天与设置间互斥切换（切设置时收左面板与 Git 面板、关抽屉），`WorkbenchPanel` 的设置齿轮真正可用且可再次点击返回，`FableCodeWindow` 把状态栏切成「Settings · 分区」。`CenterPanel` 新增 `state()` 单点持有会话状态，返回聊天时状态栏不再被凭空重置。
+  - 预览：`-Dfablecode.preview=settings-agents|settings-logging|settings-about|settings-readonly|settings-dirty|settings-empty`，`scripts/preview-ui.ps1` 同步。
+  - 修掉的实现缺陷：`AgentTable` 行容器改用空布局（`FStack` 会用 0 首选高度把行压扁）、`LoggingPage` 把已本地化文案当 key 二次取（日志里 3 条 `i18n_missing_key`）、`AgentEditDialog` 正文滚动区未获 bounds 导致整片空白、并排两栏字段被压成 8px、About 键值行右侧按钮贴边（缺左右内边距）。
+  - 测试：`SettingsViewTest` 12 项（导航、切页保状态、只读禁用与 Copy path 降级、开关标脏、空态、Logging 默认关闭、About 行数、args 原样、必填校验）；`mvn -B test` 114 项全绿；`check-i18n.ps1` 通过。
+  - 偏差登记：`HANDOFF` §7.4 新增 D-014（设置页四种状态原型未画，已补）、D-015（只读态 Open → Copy path）。
+- **conversation 模块（2026-10-28，M2 第二步）**：对话流与输入器从骨架变为可交互实现。
+  - `ui/conversation/markdown`：`MarkdownParser` + `MarkdownBlock` / `MarkdownInline`——段落、标题、无序/有序列表、围栏代码（语言 + 文件名），行内代码与加粗；不支持的语法降级为可读文本；未闭合围栏/标记按流式中间态容忍，不吞内容。
+  - `ui/conversation`：`ConversationView`（限宽 840、贴底跟随时用户上滚暂停、空态/消息栈切换）、`MessageBlock`（角色行 → 正文 → 工具活动；用户消息只有正文套轻底色气泡）、`RichTextView`（`TextLayout` 自绘换行、行内代码圆角底色、尾部流式光标）、`CodeBlock`（文件名 + 语言 + Copy 反馈 1.6 s、长行横向滚动、超 18 行内部滚动）、`ToolActivityRow`（34 高单行摘要 + 可展开脱敏详情）、`SystemNoteRow`、`ComposerPanel`、`ConversationState` / `ChatMessage` / `ToolActivity` 等展示模型（sealed `ConversationItem`）。
+  - `ComposerPanel`：自动增高 52 → 200、Enter / Ctrl+Enter 发送、Shift+Enter 换行、IME 组合期间 Enter 不发送、空白禁用、运行中切 Stop（宽度按当前字体度量稳定）、取消中禁用、按状态切换提示与占位（`Message OpenCode…` / `Edit your next message…` / `You can draft your next message…`）、可访问名称与占位分离。
+  - `ui/component`：`TextFit`（单行省略）、`IconHolder`（把 `Icon` 包成可布局组件，支持换图标/换色）。
+  - `ui/icon`：新增 10 个 Lucide 图标（chevron-up、check-circle、alert、alert-circle、clock、pencil、code、copy、loader、info），路径取自原型 symbol。
+  - 中央区 `CenterPanel` 改为「会话头 → 消息流 → 输入器」；会话头状态改由 `ConversationState` 驱动（无会话 / 就绪 / 运行中 / 等待审批 / 取消中 / 失败），标题栏摘要与状态栏同步刷新，避免上下显示不一致。
+  - 空态改用原型文案（`Start a conversation` + `Ask {agent} to…`）。
+  - 预览入口：`PreviewScenario` + `-Dfablecode.preview=standard|long|running|empty`，配套 `scripts/preview-ui.ps1`；生产启动不传该参数即为真实空会话（未连接）。
+  - 测试：`MarkdownParserTest`（10 项）、`ComposerPanelTest`（12 项）；`mvn -B test` 71 项全绿（4 项实时用例按环境变量跳过）；`check-i18n.ps1` 通过；i18n 新增 30 个 key。
+  - 截图比对：1440×900、960×640、125%、150% 四组；修掉 8 处偏差（消息列与输入器错位 48 px、气泡包住角色行、滚动不跟底、标题不加粗、代码块末尾被横向滚动条压住、标题栏/状态栏状态不一致、占位不随状态变化、高 DPI 下 Send 被裁成 "Se…"）。
+  - 偏差登记：`HANDOFF` §7.4 新增 D-005（消息列文本宽 840 vs 原型 792）、D-006（代码块 18 行上限）、D-007（空态示例行动暂缺，因 `FEmpty.setExtra` 位置缺陷）、D-008（运行中 loader 不做旋转动画）。
+
+- **行内权限审批块（2026-10-28，M3 UI 起点）**：`ui/conversation` 新增审批显示模型与视图。
+  - 模型：`ApprovalRequest`（requestId / toolName / target / requestText / options / pendingCount）、`ApprovalOption`（保留协议 `optionId` 与原始文案）、`ApprovalOptionKind`（仅决定视觉权重，不参与应答）、`ApprovalDecision`、`ApprovalResult`；`ConversationItem` 从两种扩到四种。
+  - `InlineApprovalBlock`：左 3px 警告竖条 + 右侧圆角；头部（图标底座 / 标题 / 风险说明 / pending 胶囊）；详情区（Tool、Target + 复制、Request 等宽原文、说明条，最大 240 内部滚动）；固定操作行（Cancel 在左，协议选项按「拒绝 → 自定义 → 始终允许 → 允许一次」右排）。
+  - 决策语义按 `UI_DESIGN` §7.2：只渲染协议给出的选项，没有选项时只留取消；Cancel 走独立回调（cancelled），与拒绝选项区分；应答回传原始 `optionId`；未知选项按原文展示，不冒充 allow/reject。
+  - 决定后审批块就地收起为 `ApprovalResultRow`（允许绿 / 拒绝红 / 取消与自定义中性，图标也区分，不只靠颜色），留在会话里供回溯。
+  - 会话头新增 `Review request` 胶囊（仅在有待处理审批时出现，点击滚到该请求）；`ConversationView` 在有等待审批时把该条带入视野，而不是盲目贴底。
+  - 预览：`ConversationFixtures.permission()` + `PreviewScenario.PERMISSION`（WAITING_APPROVAL + 抽屉展开 Activity）。
+  - 测试：`ApprovalModelTest` 8 项、`InlineApprovalBlockTest` 4 项；`mvn -B test` 97 项全绿；`check-i18n.ps1` 通过；新增 17 个 i18n key。
+  - 偏差：`HANDOFF` §7.4 新增 D-010（结果行暂无 Details）、D-011（小窗口下整块仍可能高于可视区）。
+
+- **错误与通知展示（2026-10-28，M3 UI 收尾）**：对话流与状态栏补齐失败态的呈现与出口。
+  - 模型：`ErrorSeverity`（info / warning / error）、`ErrorActionKind`（reconnect / retry / open logs）、`ErrorAction`（kind + i18n key）、`ErrorNotice`（severity / 摘要 key + 参数 / 影响说明 / 脱敏技术详情 / 动作列表，含 `sameAs` 内容比对用于去重）；`ConversationItem` 从四种扩到五种。
+  - `ErrorNoticeBlock`：左 3px 语义竖条 + 右侧圆角，四段——摘要（语义色图标 + 加粗结论）、影响与下一步（`RichTextView` 换行）、可折叠技术详情（等宽、长行横向滚动、超 10 行内部滚动、`Copy details` 带 1.6 s 反馈）、动作行（`Open logs` 左 / `Show details` 中 / 主行动右）。错误不自动消失、不弹模态；动作只渲染模型给出的项，没有动作时只留说明与详情入口。
+  - `SystemNote` 增加 `severity`：系统通知行按级别换图标形状（圆形 i / 三角 / 圆形感叹号）与文字色，原两参构造保留为信息级。
+  - `CenterPanel.appendError` 跳过与上一条完全相同的重复提示，避免同一故障堆叠把对话推出视野；`ConversationView` 新增 `lastItem()` 与 `onErrorAction` 回调。
+  - 状态栏新增常驻提示位（`StatusBar.setNotice`）：`LogSystem.isWritable()` 为假时显示「Logs are read-only; new entries stay in memory」，点击跳日志页；提示是按钮而非标签，键盘可达。
+  - 修正 FAILED 状态下状态栏圆点仍为绿色（与标题栏红点矛盾）：新增 `StatusBar.State.FAILED`，会话状态到三处状态色的映射收敛到 `FableCodeWindow.statusStateOf`。
+  - 预览：`ConversationFixtures.failed()` + `PreviewScenario.FAILED`，`preview-ui.ps1` 支持 `-Scenario failed`。
+  - 测试：`ErrorNoticeBlockTest` 6 项；`mvn -B test` 103 项全绿（4 项实时用例按环境变量跳过）；`check-i18n.ps1` 通过；新增 11 个 i18n key。
+  - 偏差：`HANDOFF` §7.4 新增 D-012（原型无错误块，形态按 §10 自定）、D-013（系统通知三档语义色）。
+
+- **底部辅助抽屉（2026-10-28，M2 第三步）**：`ui/diagnostics` 落地，状态栏 Logs / Activity 按钮从禁用改为可用。
+  - `DrawerPanel`：Activity / Output / Logs 三页签（图标 + 文案 + 激活下划线）+ Collapse；默认收起，展开 200（`WorkbenchMetrics.DRAWER_HEIGHT`），三个页只切可见性、保留各自滚动与过滤状态；开合不抢输入焦点。
+  - `ActivityPane`：自绘五列（时间 78 / 状态图标 13 / 工具名 ≥52 / 目标自适应省略 / 耗时右对齐，行高 28），数据与对话流共用 `ToolActivity` 与 `ToolState`；运行中在耗时列显示状态文案，目标超长进 tooltip。
+  - `OutputPane`：顶部说明「第三方 stderr、已脱敏、不显示 ACP 报文」+ 等宽只读正文（不折行、横向滚动）+ 空态。
+  - `LogsPane`：读 `LogSystem.ringBuffer()`（不碰磁盘）；级别按「不低于」过滤、通道精确过滤、Follow 自动贴底、Clear view 只清视图不删文件、Open directory 打开真实日志目录、Export 因未实现而禁用并给 tooltip；等宽三列 + 消息（通道列按可见最长通道自适应，下限 9 字符），长行横向滚动、可复制选区；可见时 1.5s 增量刷新（只追加新事件，不整体重建）。
+  - 状态栏接线：`syncPanelToggles` 只同步开合指示，不再顺手把状态文本重置成 Ready（旧实现会把「运行中」刷回「就绪」）。
+  - 图标：新增 `trash`、`external`（Lucide，路径取自原型 symbol），共 34 个。
+  - 预览：`DrawerFixtures`（活动 + Output 示例，仅 `-Dfablecode.preview=` 装载）；`PreviewScenario.RUNNING` 默认展开 Activity（与原型一致）。
+  - 测试：`DrawerPanelTest` 4 项、`LogsPaneFilterTest` 4 项；`mvn -B test` 82 项全绿；`check-i18n.ps1` 通过；新增 13 个 i18n key。
+  - 偏差 D-009 已关闭：通道列改为按可见内容自适应（初版写死 14 字符，只有短通道时也会把消息列推右约 36px）。宽度变化触发整篇重排，内容未变时保住当前阅读行。
+
+### 变更
+- **color token 改为「CSS 单一来源」（2026-10-28，ADR-015）**：`fablecode-theme.css` 新增 `--fc-*` 应用命名空间（canvas / surface / raised / sunken / border / text / accent / success / warning / danger / 正文与代码专项色，共 20 个），`FableCodeTokens` 从 `static final Color` 字面量改为按点分键读取主题的方法（`canvas()` / `textMuted()` / `accentSoft()` …），代码里不再出现色值；`ComposerPanel` 里残留的 3 处 hover/危险字色字面量一并收进 token。渲染逐像素不变（1440×900 截图 `diffPixels=0`）。
+- **字体族不跟随 `--font-family`**：框架会把 CSS 字体栈解析成单一已安装族（并要求显示中文，实际落到 Microsoft YaHei UI），会使拉丁文变成雅黑字形；正文与代码仍用逻辑字体 `Dialog` / `Monospaced`（带逐字回退），理由记入 ADR-015 与 `UI_DESIGN` §4.1。
+- **跟进 FableUI 0.1.1 复查修复（2026-10-28）**：框架修复了 `FEmpty` 操作区盖住多行描述、`FSplitter` 折叠后拖拽预算/结构不变量、`FButtonUI` 加载指示器与度量同步、SVG 严格解析等问题；本项目用重建后的 0.1.1 重新编译验证（74 项测试全绿）。据此关闭偏差 D-007：空态按原型补回「Explain this repository」示例行动（点击只填草稿并聚焦，不直接发送，间距取框架常量 20 而原型 16）；更正 `ComposerPanel.ActionButton` 里关于 `FButtonUI.setMinWidth` 的过期注释（0.1.1 起对 PRIMARY 已生效，按钮宽度仍按当前字体度量现算以适配缩放）。新增 i18n key `ui.chat.empty_action`。
+- **修复标题栏系统按钮底色与标题栏不一致**：`fablecode-theme.css` 补声明 `--title-button-background` / `--close-button-background`。框架内置主题里写的是 `var(--title-background)`，而 `var()` 在解析期就按内置主题定值，不跟随本文件的覆盖，导致三个按钮透出 `#26282B`（标题栏为 `#1C1D22`）。
+- **测试**：新增 `FableCodeTokensTest`（3 项，反射校验 `KEY_*` ↔ `--fc-*` 双向一致、字体族为逻辑字体）；`mvn -B test` → 74 项，0 失败、4 跳过。
+
 ### 删除
 - **现有 UI 代码整体删除（2026-10-27）**，准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构：
   - `src/main/java/com/fablecode/App.java`（Swing 入口）

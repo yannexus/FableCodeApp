@@ -1,0 +1,43 @@
+package com.fablecode.ui.conversation;
+
+import java.util.List;
+
+/**
+ * 一条工具活动的展示模型。
+ *
+ * <p>字段全部是「已翻译好/已脱敏的展示值」或 message key，视图层不再做任何判断：
+ * 名称与目标的差异（{@code Edit} / {@code src/...}）来自 Agent 数据，不翻译；
+ * 状态文案走 key，便于后续语言扩展。</p>
+ *
+ * @param name          工具显示名（来自 Agent 或 {@link ToolKind#defaultNameKey()} 的翻译结果），
+ *                      可为空串表示用默认文案
+ * @param nameKey       默认工具名 message key，{@code name} 为空时使用
+ * @param target        目标展示值（路径/命令），可为空串
+ * @param kind          图标档位
+ * @param state         状态
+ * @param statusKey 状态文案 message key；为 null 时用 {@link ToolState#defaultStatusKey()}
+ * @param duration   耗时展示值（如 {@code 1.1s}），可为空串表示不显示
+ * @param detailLines 展开后的详情行（已脱敏、已截断的原始输入/结果摘要）
+ */
+public record ToolActivity(String name, String nameKey, String target, ToolKind kind,
+                           ToolState state, String statusKey, String duration,
+                           List<String> detailLines) {
+
+    /**
+     * 规范化可选集合字段，避免视图层出现 null 分支。
+     */
+    public ToolActivity {
+        target = target == null ? "" : target;
+        duration = duration == null ? "" : duration;
+        detailLines = detailLines == null ? List.of() : List.copyOf(detailLines);
+    }
+
+    /**
+     * 是否存在可展开的详情。
+     *
+     * @return true 表示可展开
+     */
+    public boolean hasDetail() {
+        return !detailLines.isEmpty();
+    }
+}

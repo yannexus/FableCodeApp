@@ -4,7 +4,7 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**M0、M1 已完成，M2（桌面聊天）进行中**——FableUI 主窗口、工作区树、对话发送/停止、底部日志面板已可运行；真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。详细进度见 [docs/ROADMAP.md](docs/ROADMAP.md)、[docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**M0、M1 已完成，M2（桌面聊天）UI 已完成，M3 UI 进行中**——工作台壳层、对话流（消息 / 代码块 / 工具活动行 / 输入器）、底部抽屉（Activity / Output / Logs）与行内权限审批块（含结果行、Review request 入口）已可运行，界面按 `design/ui-prototype.html` 对齐；真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证，ACP 与 UI 的接线仍待逻辑阶段。详细进度见 [docs/ROADMAP.md](docs/ROADMAP.md)、[docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 特性
 
@@ -36,7 +36,13 @@ M2 主窗口（FableUI）可直接运行：
 .\scripts\run-ui.ps1
 ```
 
-窗口会打开当前目录作为工作区，并在后台连接 `opencode acp`；日志写入 `target/ui-home/data/logs/`，不污染源码目录。
+窗口会打开当前目录作为工作区；日志写入 `target/ui-home/data/logs/`，不污染源码目录。
+
+要看对话流的评审场景（模拟数据，仅开发期；生产启动不传该参数即为真实空会话）：
+
+```powershell
+.\scripts\preview-ui.ps1 -Scenario standard   # standard | long | running | empty
+```
 
 M1 的 ACP 命令行原型仍保留：
 

@@ -41,7 +41,7 @@ public final class SessionsPanel extends FStack {
     public SessionsPanel() {
         super(FStackDirection.VERTICAL, 0);
         setOpaque(true);
-        setBackground(FableCodeTokens.SURFACE);
+        setBackground(FableCodeTokens.surface());
 
         PanelHeader header = new PanelHeader(I18nKeys.UI_ACTIVITY_AGENT);
         header.addTool(new ToolButton(IconName.PLUS, I18n.get(I18nKeys.UI_PANEL_NEW_SESSION)));
@@ -95,18 +95,18 @@ public final class SessionsPanel extends FStack {
             setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
             JLabel title = new EllipsisLabel(entry.title());
-            title.setFont(FableCodeTokens.FONT_CONTROL);
-            title.setForeground(FableCodeTokens.TEXT);
+            title.setFont(FableCodeTokens.fontControl());
+            title.setForeground(FableCodeTokens.text());
             add(title);
 
             FStack meta = new FStack(FStackDirection.HORIZONTAL, 6);
             meta.setOpaque(false);
-            meta.add(label(entry.agent(), FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
-            meta.add(label("\u00b7", FableCodeTokens.BORDER_STRONG), FStackAlignment.CENTER);
-            meta.add(label(entry.when(), FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
-            meta.add(label("\u00b7", FableCodeTokens.BORDER_STRONG), FStackAlignment.CENTER);
+            meta.add(label(entry.agent(), FableCodeTokens.textMuted()), FStackAlignment.CENTER);
+            meta.add(label("\u00b7", FableCodeTokens.borderStrong()), FStackAlignment.CENTER);
+            meta.add(label(entry.when(), FableCodeTokens.textMuted()), FStackAlignment.CENTER);
+            meta.add(label("\u00b7", FableCodeTokens.borderStrong()), FStackAlignment.CENTER);
             meta.add(label(I18n.get(entry.running() ? I18nKeys.UI_SESSION_BUSY : I18nKeys.UI_SESSION_IDLE),
-                    entry.running() ? FableCodeTokens.WARNING : FableCodeTokens.TEXT_SECONDARY),
+                    entry.running() ? FableCodeTokens.warning() : FableCodeTokens.textSecondary()),
                     FStackAlignment.CENTER);
             add(meta);
 
@@ -134,7 +134,7 @@ public final class SessionsPanel extends FStack {
          */
         private static JLabel label(String text, Color color) {
             JLabel label = new JLabel(text);
-            label.setFont(FableCodeTokens.FONT_META);
+            label.setFont(FableCodeTokens.fontMeta());
             label.setForeground(color);
             return label;
         }
@@ -146,14 +146,14 @@ public final class SessionsPanel extends FStack {
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 if (active) {
-                    copy.setColor(FableCodeTokens.ACCENT_SOFT);
+                    copy.setColor(FableCodeTokens.accentSoft());
                     copy.fillRoundRect(0, 0, getWidth(), getHeight(), WorkbenchMetrics.RADIUS,
                             WorkbenchMetrics.RADIUS);
-                    copy.setColor(FableCodeTokens.alpha(FableCodeTokens.ACCENT, 71));
+                    copy.setColor(FableCodeTokens.alpha(FableCodeTokens.accent(), 71));
                     copy.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1,
                             WorkbenchMetrics.RADIUS, WorkbenchMetrics.RADIUS);
                 } else if (hovered) {
-                    copy.setColor(FableCodeTokens.RAISED);
+                    copy.setColor(FableCodeTokens.raised());
                     copy.fillRoundRect(0, 0, getWidth(), getHeight(), WorkbenchMetrics.RADIUS,
                             WorkbenchMetrics.RADIUS);
                 }
@@ -176,9 +176,9 @@ public final class SessionsPanel extends FStack {
          */
         private NewSessionButton() {
             setText(I18n.get(I18nKeys.UI_SESSION_NEW));
-            setIcon(FableCodeIcons.of(IconName.PLUS, 15, FableCodeTokens.TEXT_SECONDARY));
+            setIcon(FableCodeIcons.of(IconName.PLUS, 15, FableCodeTokens.textSecondary()));
             FButtonUI.setBorderless(this, true);
-            FButtonUI.setBorderColor(this, FableCodeTokens.BORDER);
+            FButtonUI.setBorderColor(this, FableCodeTokens.border());
             FButtonUI.setBorderWidth(this, 1f);
             FButtonUI.setMetrics(this, new FControlMetrics(32, 10, 12, WorkbenchMetrics.RADIUS, 0));
             setToolTipText(getText());

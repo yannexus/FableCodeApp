@@ -67,11 +67,11 @@ public final class ActivityBar extends FStack {
         this.side = side;
         this.onSelect = onSelect;
         setOpaque(true);
-        setBackground(FableCodeTokens.SURFACE);
+        setBackground(FableCodeTokens.surface());
         setPreferredSize(new Dimension(WorkbenchMetrics.ACTIVITY_BAR_WIDTH, 0));
         setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, side == Side.RIGHT ? 1 : 0, 0,
-                        side == Side.LEFT ? 1 : 0, FableCodeTokens.BORDER),
+                        side == Side.LEFT ? 1 : 0, FableCodeTokens.border()),
                 BorderFactory.createEmptyBorder(6, 0, 6, 0)));
         addButtons(top);
         JPanel spacer = new JPanel();
@@ -105,7 +105,7 @@ public final class ActivityBar extends FStack {
     private JPanel createDivider() {
         JPanel divider = new JPanel();
         divider.setOpaque(true);
-        divider.setBackground(FableCodeTokens.BORDER);
+        divider.setBackground(FableCodeTokens.border());
         divider.setPreferredSize(new Dimension(24, 1));
         return divider;
     }
@@ -151,7 +151,7 @@ public final class ActivityBar extends FStack {
         Graphics2D copy = (Graphics2D) graphics.create();
         try {
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            copy.setColor(FableCodeTokens.ACCENT);
+            copy.setColor(FableCodeTokens.accent());
             int x = side == Side.LEFT ? 0 : getWidth() - WorkbenchMetrics.ACTIVITY_INDICATOR_WIDTH;
             int y = button.getY() + 9;
             int height = Math.max(1, button.getHeight() - 18);
@@ -213,11 +213,11 @@ public final class ActivityBar extends FStack {
          * @param selected 是否选中
          */
         private void applyState(boolean selected) {
-            Color iconColor = selected ? FableCodeTokens.TEXT : FableCodeTokens.TEXT_MUTED;
+            Color iconColor = selected ? FableCodeTokens.text() : FableCodeTokens.textMuted();
             setIcon(FableCodeIcons.of(tool.icon(), WorkbenchMetrics.ACTIVITY_ICON_SIZE, iconColor));
             FButtonUI.setColors(this, selected
                     ? FControlColors.builder()
-                        .normal(FableCodeTokens.ACCENT_SOFT, null, FableCodeTokens.TEXT)
+                        .normal(FableCodeTokens.accentSoft(), null, FableCodeTokens.text())
                         .build()
                     : null);
             repaint();

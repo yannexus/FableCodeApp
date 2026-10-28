@@ -141,6 +141,20 @@
 - **理由**：FableUI 已覆盖工作台骨架、树/表/标签页/表单/主题，直接复用可保持视觉与打包一致；但 0.0.4 没有聊天/Markdown/代码块/SVG/任意内容 popover，强行找“近似组件”会造成体验与维护问题。应用层组合能保持依赖精简，并把 UI 迭代限制在 FableCode 内。
 - **权衡**：应用层组件数量增加（约 8–10 个），需自行处理焦点、IME、滚动锚定、DPI 与主题重绘；Swing 与 HTML 存在像素差异，必须按 `UI_DESIGN.md` §15.5 验收；若后续 FableUI 升级提供聊天/富文本/SVG 能力，应优先替换 DIY 实现并记录 ADR。
 
+## ADR-015 · 颜色 token 以主题 CSS 为唯一来源，Java 只保留语义读取
+
+- **状态**：Accepted
+- **日期**：2026-10-28
+- **上下文**：`FableCodeTokens` 原先把 18 个色值写成 `static final Color` 字面量，而 `theme/fablecode-theme.css` 里同时声明了同一套取值，形成两套来源。已经产生过真实故障：CSS 漏声明 `--title-button-background`，框架默认 `#26282B` 透出，而代码里 `SURFACE` 与 CSS 的 `--title-background` 都是 `#1C1D22`——同一块标题栏两种底色，编译与测试都不报错。此外 `CLOSE_HOVER` 与 `--close-button-hover-background` 同值且从未被使用，是典型的漂移产物。
+- **决策**：
+  1. **值只写在 CSS**：应用自有颜色用 `--fc-*` 命名空间声明在 `fablecode-theme.css`，不直接复用框架语义键（面板底色不应等于标题栏底色，否则改一处连带改另一处）。
+  2. **Java 侧只做语义读取**：`FableCodeTokens` 保留语义命名（`textMuted()` / `surface()`），实现为方法而非常量，值经 `FableThemeColors.color(key, null)` 读取；缺键时返回显式错误色（洋红）并 WARN 一次，不静默回退。
+  3. **必须用方法而不是 `static final`**：静态常量在类加载期定型，可能早于主题安装，会把框架默认色固化。
+  4. **字体不跟随 `--font-family`**：框架把 CSS 字体栈解析成单一已安装族（且要求可显示中文，实际落到 Microsoft YaHei UI），会让拉丁文全部变成雅黑字形；逻辑字体 `Dialog` / `Monospaced` 才带逐字回退，是 CSS 字体栈在 Swing 里的对应物。字号属于布局取值，仍留在 Java。
+  5. **一致性有测试兜底**：`FableCodeTokensTest` 反射收集 `KEY_*` 常量，与样式表里的 `--fc-*` 声明双向校验（缺声明、死变量都失败）。
+- **理由**：主题切换、浅色主题、配色评审都只需要改 CSS；代码里不再出现色值字面量，评审 diff 能直接看出「改的是颜色还是逻辑」。
+- **权衡**：颜色改为调用期读取，已成型的组件仍持有构造期取到的 `Color` 实例，运行期换主题需要组件重新应用（与改造前一致，框架提供 `refreshTheme`）；少数字面量（缺失键的洋红诊断色、`alpha()` 派生色）仍留在 Java，属于诊断与派生，不构成第二套色板。
+
 ---
 
 ## 待定 / 需确认的决策

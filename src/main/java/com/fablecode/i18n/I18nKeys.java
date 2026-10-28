@@ -256,6 +256,449 @@ public final class I18nKeys {
     public static final String UI_CHAT_COMPOSER_HINT = "ui.chat.composer_hint";
     /** 输入器：当前没有可用会话。 */
     public static final String UI_CHAT_NOT_CONNECTED = "ui.chat.not_connected";
+    /** 输入器：运行中提示（可继续编辑草稿）。 */
+    public static final String UI_CHAT_COMPOSER_RUNNING = "ui.chat.composer_running";
+    /** 输入器：等待审批提示。 */
+    public static final String UI_CHAT_COMPOSER_WAITING = "ui.chat.composer_waiting";
+    /** 输入器：取消中提示。 */
+    public static final String UI_CHAT_COMPOSER_STOPPING = "ui.chat.composer_stopping";
+    /** 输入器：连接失败提示。 */
+    public static final String UI_CHAT_COMPOSER_FAILED = "ui.chat.composer_failed";
+
+    /** 发送按钮说明。 */
+    public static final String UI_CHAT_SEND_HINT = "ui.chat.send_hint";
+    /** 停止按钮说明。 */
+    public static final String UI_CHAT_STOP_HINT = "ui.chat.stop_hint";
+    /** 停止中按钮文案。 */
+    public static final String UI_CHAT_STOPPING = "ui.chat.stopping";
+
+    /** 代码块：复制。 */
+    public static final String UI_CHAT_COPY = "ui.chat.copy";
+    /** 代码块：已复制。 */
+    public static final String UI_CHAT_COPIED = "ui.chat.copied";
+    /** 代码块：复制失败。 */
+    public static final String UI_CHAT_COPY_FAILED = "ui.chat.copy_failed";
+    /** 代码块：无标题占位。 */
+    public static final String UI_CHAT_CODE_UNTITLED = "ui.chat.code_untitled";
+
+    /** 会话状态：等待权限。 */
+    public static final String UI_SESSION_WAITING_APPROVAL = "ui.session.waiting_approval";
+    /** 会话状态：取消中。 */
+    public static final String UI_SESSION_CANCELLING = "ui.session.cancelling";
+    /** 会话状态：失败。 */
+    public static final String UI_SESSION_FAILED = "ui.session.failed";
+
+    /** 工具状态：排队中。 */
+    public static final String UI_CHAT_TOOL_STATUS_QUEUED = "ui.chat.tool_status.queued";
+    /** 工具状态：运行中。 */
+    public static final String UI_CHAT_TOOL_STATUS_RUNNING = "ui.chat.tool_status.running";
+    /** 工具状态：等待审批。 */
+    public static final String UI_CHAT_TOOL_STATUS_WAITING = "ui.chat.tool_status.waiting";
+    /** 工具状态：已完成。 */
+    public static final String UI_CHAT_TOOL_STATUS_COMPLETED = "ui.chat.tool_status.completed";
+    /** 工具状态：失败。 */
+    public static final String UI_CHAT_TOOL_STATUS_FAILED = "ui.chat.tool_status.failed";
+
+    /** 工具名：编辑。 */
+    public static final String UI_CHAT_TOOL_EDIT = "ui.chat.tool.edit";
+    /** 工具名：命令。 */
+    public static final String UI_CHAT_TOOL_COMMAND = "ui.chat.tool.command";
+    /** 工具名：读取。 */
+    public static final String UI_CHAT_TOOL_READ = "ui.chat.tool.read";
+    /** 工具名：其他。 */
+    public static final String UI_CHAT_TOOL_OTHER = "ui.chat.tool.other";
+
+    /** 工具状态：命令退出码 0（预览 fixture 用，逻辑填充阶段随 fixture 删除）。 */
+    public static final String UI_CHAT_TOOL_STATUS_EXIT_ZERO = "ui.chat.tool_status.exit_zero";
+    /** 输入器占位：带 Agent 名称（原型 "Message OpenCode…"）。 */
+    public static final String UI_CHAT_PLACEHOLDER_AGENT = "ui.chat.placeholder_agent";
+    /** 输入器占位：运行中（可继续写下一句）。 */
+    public static final String UI_CHAT_PLACEHOLDER_RUNNING = "ui.chat.placeholder_running";
+    /** 输入器占位：等待审批。 */
+    public static final String UI_CHAT_PLACEHOLDER_WAITING = "ui.chat.placeholder_waiting";
+    /** 输入器可访问名称（与占位文案分开，避免占位消失后失去名称）。 */
+    public static final String UI_CHAT_INPUT_LABEL = "ui.chat.input_label";
+
+    /** 空态：短标题。 */
+    public static final String UI_CHAT_EMPTY_TITLE = "ui.chat.empty_title";
+    /** 空态：一句说明（带 Agent 名称占位）。 */
+    public static final String UI_CHAT_EMPTY_BODY = "ui.chat.empty_body";
+    /** 空态：唯一的示例行动（只填草稿，不直接发送）。 */
+    public static final String UI_CHAT_EMPTY_ACTION = "ui.chat.empty_action";
+    /** 系统提示：已切换分支（预览 fixture 用）。 */
+    public static final String UI_CHAT_NOTE_BRANCH_SWITCHED = "ui.chat.note.branch_switched";
+
+    /** Output 页签。 */
+    public static final String UI_OUTPUT_TITLE = "ui.output.title";
+
+    /** 抽屉：收起按钮（tooltip / 可访问名称）。 */
+    public static final String UI_DRAWER_COLLAPSE = "ui.drawer.collapse";
+
+    /** Output 页顶部说明。 */
+    public static final String UI_DRAWER_OUTPUT_NOTE = "ui.drawer.output_note";
+
+    /** Output 页空态。 */
+    public static final String UI_OUTPUT_EMPTY = "ui.output.empty";
+
+    /** 日志级别过滤：全部。 */
+    public static final String UI_LOG_LEVEL_ALL = "ui.logs.level_all";
+
+    /** 日志通道过滤：全部。 */
+    public static final String UI_LOG_CHANNEL_ALL = "ui.logs.channel_all";
+
+    /** 日志跟随开关。 */
+    public static final String UI_LOG_FOLLOW = "ui.logs.follow";
+
+    /** 日志缓冲行数（占位 0）。 */
+    public static final String UI_LOG_BUFFER = "ui.logs.buffer";
+
+    /** 日志 Clear view。 */
+    public static final String UI_LOG_CLEAR = "ui.logs.clear";
+
+    /** 日志 Open log directory。 */
+    public static final String UI_LOG_OPEN_DIR = "ui.logs.open_dir";
+
+    /** 日志 Export diagnostics。 */
+    public static final String UI_LOG_EXPORT = "ui.logs.export";
+
+    /** 导出未实现时的说明。 */
+    public static final String UI_LOG_EXPORT_UNAVAILABLE = "ui.logs.export_unavailable";
+
+    /** 审批块：标题。 */
+    public static final String UI_APPROVAL_TITLE = "ui.approval.title";
+
+    /** 审批块：副标题（带 Agent 名称）。 */
+    public static final String UI_APPROVAL_SUBTITLE = "ui.approval.subtitle";
+
+    /** 审批块：Agent 名称未知时的兜底称呼。 */
+    public static final String UI_APPROVAL_AGENT_FALLBACK = "ui.approval.agent_fallback";
+
+    /** 审批块：工具键名。 */
+    public static final String UI_APPROVAL_TOOL = "ui.approval.tool";
+
+    /** 审批块：目标键名。 */
+    public static final String UI_APPROVAL_TARGET = "ui.approval.target";
+
+    /** 审批块：目标缺失时的占位。 */
+    public static final String UI_APPROVAL_TARGET_UNSPECIFIED = "ui.approval.target_unspecified";
+
+    /** 审批块：请求原文小节标题。 */
+    public static final String UI_APPROVAL_REQUEST = "ui.approval.request";
+
+    /** 审批块：风险说明（含粗体标记）。 */
+    public static final String UI_APPROVAL_NOTE = "ui.approval.note";
+
+    /** 审批块：额外待处理计数。 */
+    public static final String UI_APPROVAL_PENDING_MORE = "ui.approval.pending_more";
+
+    /** 审批块：取消整个请求。 */
+    public static final String UI_APPROVAL_CANCEL = "ui.approval.cancel";
+
+    /** 审批块：复制目标。 */
+    public static final String UI_APPROVAL_COPY_TARGET = "ui.approval.copy_target";
+
+    /** 结果行：允许一次。 */
+    public static final String UI_APPROVAL_ALLOWED_ONCE = "ui.approval.allowed_once";
+
+    /** 结果行：始终允许。 */
+    public static final String UI_APPROVAL_ALWAYS_ALLOWED = "ui.approval.always_allowed";
+
+    /** 结果行：已拒绝。 */
+    public static final String UI_APPROVAL_REJECTED = "ui.approval.rejected";
+
+    /** 结果行：已取消。 */
+    public static final String UI_APPROVAL_CANCELLED = "ui.approval.cancelled";
+
+    /** 结果行：详情。 */
+    public static final String UI_APPROVAL_DETAILS = "ui.approval.details";
+
+    /** 会话头：回到待处理请求。 */
+    public static final String UI_APPROVAL_REVIEW = "ui.approval.review";
+
+    /** 错误块：技术详情区。 */
+    public static final String UI_ERROR_DETAILS = "ui.error.details";
+
+    /** 错误块：展开技术详情。 */
+    public static final String UI_ERROR_SHOW_DETAILS = "ui.error.show_details";
+
+    /** 错误块：折叠技术详情。 */
+    public static final String UI_ERROR_HIDE_DETAILS = "ui.error.hide_details";
+
+    /** 错误块：复制技术详情。 */
+    public static final String UI_ERROR_COPY_DETAILS = "ui.error.copy_details";
+
+    /** 错误块：详情已复制（约 2 秒反馈）。 */
+    public static final String UI_ERROR_DETAILS_COPIED = "ui.error.details_copied";
+
+    /** 错误块：连接已失效的摘要。 */
+    public static final String UI_ERROR_CONNECTION_LOST = "ui.error.connection_lost";
+
+    /** 错误块：连接失效的影响与下一步。 */
+    public static final String UI_ERROR_CONNECTION_LOST_IMPACT = "ui.error.connection_lost_impact";
+
+    /** 错误块动作：重新连接。 */
+    public static final String UI_ERROR_RECONNECT = "ui.error.reconnect";
+
+    /** 错误块动作：重试（需用户明确触发）。 */
+    public static final String UI_ERROR_RETRY = "ui.error.retry";
+
+    /** 错误块动作：打开日志查看技术详情。 */
+    public static final String UI_ERROR_OPEN_LOGS = "ui.error.open_logs";
+
+    /** 状态栏：日志文件不可写，仅在内存保留。 */
+    public static final String UI_STATUS_LOGS_UNWRITABLE = "ui.status.logs_unwritable";
+
+    /** 设置页：左侧导航标题。 */
+    public static final String UI_SETTINGS_NAV_TITLE = "ui.settings.nav_title";
+
+    /** 设置页：Agents 分区名（导航项与状态栏）。 */
+    public static final String UI_SETTINGS_NAV_AGENTS = "ui.settings.nav_agents";
+
+    /** 设置页：Logging 分区名。 */
+    public static final String UI_SETTINGS_NAV_LOGGING = "ui.settings.nav_logging";
+
+    /** 设置页：About 分区名。 */
+    public static final String UI_SETTINGS_NAV_ABOUT = "ui.settings.nav_about";
+
+    /** 设置页：状态栏里的「Settings · 分区」格式。 */
+    public static final String UI_SETTINGS_STATUS = "ui.settings.status";
+
+    /** Agents 页：标题。 */
+    public static final String UI_SETTINGS_AGENTS_TITLE = "ui.settings.agents.title";
+
+    /** Agents 页：描述。 */
+    public static final String UI_SETTINGS_AGENTS_DESC = "ui.settings.agents.desc";
+
+    /** Agents 页：配置文件来源徽标（用户文件）。 */
+    public static final String UI_SETTINGS_AGENTS_SOURCE_USER = "ui.settings.agents.source_user";
+
+    /** Agents 页：配置文件来源徽标（内置默认）。 */
+    public static final String UI_SETTINGS_AGENTS_SOURCE_BUILTIN = "ui.settings.agents.source_builtin";
+
+    /** Agents 页：Reload 按钮。 */
+    public static final String UI_SETTINGS_AGENTS_RELOAD = "ui.settings.agents.reload";
+
+    /** Agents 页：Open 按钮。 */
+    public static final String UI_SETTINGS_AGENTS_OPEN = "ui.settings.agents.open";
+
+    /** Agents 页：Open 在只读时降级为 Copy path。 */
+    public static final String UI_SETTINGS_AGENTS_COPY_PATH = "ui.settings.agents.copy_path";
+
+    /** Agents 页：只读横幅文案（含目录占位）。 */
+    public static final String UI_SETTINGS_AGENTS_READONLY = "ui.settings.agents.readonly";
+
+    /** Agents 页：表格列名 Name。 */
+    public static final String UI_SETTINGS_AGENTS_COL_NAME = "ui.settings.agents.col_name";
+
+    /** Agents 页：表格列名 ID。 */
+    public static final String UI_SETTINGS_AGENTS_COL_ID = "ui.settings.agents.col_id";
+
+    /** Agents 页：表格列名 Command。 */
+    public static final String UI_SETTINGS_AGENTS_COL_COMMAND = "ui.settings.agents.col_command";
+
+    /** Agents 页：表格列名 Default。 */
+    public static final String UI_SETTINGS_AGENTS_COL_DEFAULT = "ui.settings.agents.col_default";
+
+    /** Agents 页：表格列名 Enabled。 */
+    public static final String UI_SETTINGS_AGENTS_COL_ENABLED = "ui.settings.agents.col_enabled";
+
+    /** Agents 页：工具栏 Add。 */
+    public static final String UI_SETTINGS_AGENTS_ADD = "ui.settings.agents.add";
+
+    /** Agents 页：工具栏 Edit。 */
+    public static final String UI_SETTINGS_AGENTS_EDIT = "ui.settings.agents.edit";
+
+    /** Agents 页：工具栏 Delete。 */
+    public static final String UI_SETTINGS_AGENTS_DELETE = "ui.settings.agents.delete";
+
+    /** Agents 页：工具栏 Set as default。 */
+    public static final String UI_SETTINGS_AGENTS_SET_DEFAULT = "ui.settings.agents.set_default";
+
+    /** Agents 页：工具栏 Check command。 */
+    public static final String UI_SETTINGS_AGENTS_CHECK = "ui.settings.agents.check";
+
+    /** Agents 页：底部说明。 */
+    public static final String UI_SETTINGS_AGENTS_FOOT_NOTE = "ui.settings.agents.foot_note";
+
+    /** Agents 页：空列表标题。 */
+    public static final String UI_SETTINGS_AGENTS_EMPTY_TITLE = "ui.settings.agents.empty_title";
+
+    /** Agents 页：空列表说明。 */
+    public static final String UI_SETTINGS_AGENTS_EMPTY_BODY = "ui.settings.agents.empty_body";
+
+    /** 设置页通用：未保存提示。 */
+    public static final String UI_SETTINGS_UNSAVED = "ui.settings.unsaved";
+
+    /** 设置页通用：取消按钮。 */
+    public static final String UI_SETTINGS_CANCEL = "ui.settings.cancel";
+
+    /** 设置页通用：保存按钮。 */
+    public static final String UI_SETTINGS_SAVE = "ui.settings.save";
+
+    /** Logging 页：标题。 */
+    public static final String UI_SETTINGS_LOGGING_TITLE = "ui.settings.logging.title";
+
+    /** Logging 页：描述。 */
+    public static final String UI_SETTINGS_LOGGING_DESC = "ui.settings.logging.desc";
+
+    /** Logging 页：即时生效分组标题。 */
+    public static final String UI_SETTINGS_LOGGING_NOW = "ui.settings.logging.section_now";
+
+    /** Logging 页：下次启动生效分组标题。 */
+    public static final String UI_SETTINGS_LOGGING_RESTART = "ui.settings.logging.section_restart";
+
+    /** Logging 页：日志级别行标题。 */
+    public static final String UI_SETTINGS_LOGGING_LEVEL = "ui.settings.logging.level";
+
+    /** Logging 页：日志级别行说明。 */
+    public static final String UI_SETTINGS_LOGGING_LEVEL_DESC = "ui.settings.logging.level_desc";
+
+    /** Logging 页：ACP 协议级别行标题。 */
+    public static final String UI_SETTINGS_LOGGING_ACP_LEVEL = "ui.settings.logging.acp_level";
+
+    /** Logging 页：ACP 协议级别行说明。 */
+    public static final String UI_SETTINGS_LOGGING_ACP_LEVEL_DESC = "ui.settings.logging.acp_level_desc";
+
+    /** Logging 页：缓冲行数行标题。 */
+    public static final String UI_SETTINGS_LOGGING_BUFFER = "ui.settings.logging.buffer";
+
+    /** Logging 页：缓冲行数行说明。 */
+    public static final String UI_SETTINGS_LOGGING_BUFFER_DESC = "ui.settings.logging.buffer_desc";
+
+    /** Logging 页：协议报文记录开关标题。 */
+    public static final String UI_SETTINGS_LOGGING_PROTOCOL = "ui.settings.logging.protocol";
+
+    /** Logging 页：协议报文记录开关说明。 */
+    public static final String UI_SETTINGS_LOGGING_PROTOCOL_DESC = "ui.settings.logging.protocol_desc";
+
+    /** Logging 页：会话内容记录开关标题。 */
+    public static final String UI_SETTINGS_LOGGING_CONTENT = "ui.settings.logging.content";
+
+    /** Logging 页：会话内容记录开关说明。 */
+    public static final String UI_SETTINGS_LOGGING_CONTENT_DESC = "ui.settings.logging.content_desc";
+
+    /** Logging 页：保留天数字段的可访问名称。 */
+    public static final String UI_SETTINGS_LOGGING_RETAIN_DAYS = "ui.settings.logging.retain_days";
+
+    /** Logging 页：单文件大小字段的可访问名称。 */
+    public static final String UI_SETTINGS_LOGGING_MAX_SIZE = "ui.settings.logging.max_size";
+
+    /** Logging 页：轮转行标题。 */
+    public static final String UI_SETTINGS_LOGGING_ROTATION = "ui.settings.logging.rotation";
+
+    /** Logging 页：轮转行说明。 */
+    public static final String UI_SETTINGS_LOGGING_ROTATION_DESC = "ui.settings.logging.rotation_desc";
+
+    /** Logging 页：轮转保留天数单位前的引导词。 */
+    public static final String UI_SETTINGS_LOGGING_KEEP = "ui.settings.logging.keep";
+
+    /** Logging 页：天数单位。 */
+    public static final String UI_SETTINGS_LOGGING_DAYS = "ui.settings.logging.days";
+
+    /** Logging 页：单文件夹大小单位。 */
+    public static final String UI_SETTINGS_LOGGING_MB = "ui.settings.logging.mb";
+
+    /** Logging 页：打开日志目录按钮。 */
+    public static final String UI_SETTINGS_LOGGING_OPEN_DIR = "ui.settings.logging.open_dir";
+
+    /** Logging 页：底部说明。 */
+    public static final String UI_SETTINGS_LOGGING_FOOT_NOTE = "ui.settings.logging.foot_note";
+
+    /** About 页：标题。 */
+    public static final String UI_SETTINGS_ABOUT_TITLE = "ui.settings.about.title";
+
+    /** About 页：描述。 */
+    public static final String UI_SETTINGS_ABOUT_DESC = "ui.settings.about.desc";
+
+    /** About 页：版本键。 */
+    public static final String UI_SETTINGS_ABOUT_VERSION = "ui.settings.about.version";
+
+    /** About 页：运行时键。 */
+    public static final String UI_SETTINGS_ABOUT_RUNTIME = "ui.settings.about.runtime";
+
+    /** About 页：平台键。 */
+    public static final String UI_SETTINGS_ABOUT_PLATFORM = "ui.settings.about.platform";
+
+    /** About 页：配置文件键。 */
+    public static final String UI_SETTINGS_ABOUT_CONFIG = "ui.settings.about.config";
+
+    /** About 页：日志目录键。 */
+    public static final String UI_SETTINGS_ABOUT_LOGS = "ui.settings.about.logs";
+
+    /** About 页：语言键。 */
+    public static final String UI_SETTINGS_ABOUT_LANGUAGE = "ui.settings.about.language";
+
+    /** About 页：语言取值（首期固定 en-US，仅展示）。 */
+    public static final String UI_SETTINGS_ABOUT_LANGUAGE_VALUE = "ui.settings.about.language_value";
+
+    /** About 页：只读徽标。 */
+    public static final String UI_SETTINGS_ABOUT_READONLY = "ui.settings.about.readonly";
+
+    /** About 页：第三方许可分区标题。 */
+    public static final String UI_SETTINGS_ABOUT_LICENSES = "ui.settings.about.licenses";
+
+    /** About 页：底部说明。 */
+    public static final String UI_SETTINGS_ABOUT_FOOT_NOTE = "ui.settings.about.foot_note";
+
+    /** 通用：Copy path 按钮。 */
+    public static final String UI_COMMON_COPY_PATH = "ui.common.copy_path";
+
+    /** 通用：Open 按钮。 */
+    public static final String UI_COMMON_OPEN = "ui.common.open";
+
+    /** Agent 编辑弹窗：标题。 */
+    public static final String UI_AGENT_EDIT_TITLE = "ui.agent_edit.title";
+
+    /** Agent 编辑弹窗：副标题。 */
+    public static final String UI_AGENT_EDIT_SUBTITLE = "ui.agent_edit.subtitle";
+
+    /** Agent 编辑弹窗：关闭按钮。 */
+    public static final String UI_AGENT_EDIT_CLOSE = "ui.agent_edit.close";
+
+    /** Agent 编辑弹窗：ID 字段。 */
+    public static final String UI_AGENT_EDIT_ID = "ui.agent_edit.id";
+
+    /** Agent 编辑弹窗：Display name 字段。 */
+    public static final String UI_AGENT_EDIT_NAME = "ui.agent_edit.name";
+
+    /** Agent 编辑弹窗：Command 字段。 */
+    public static final String UI_AGENT_EDIT_COMMAND = "ui.agent_edit.command";
+
+    /** Agent 编辑弹窗：Command 字段说明。 */
+    public static final String UI_AGENT_EDIT_COMMAND_HINT = "ui.agent_edit.command_hint";
+
+    /** Agent 编辑弹窗：Arguments 字段。 */
+    public static final String UI_AGENT_EDIT_ARGS = "ui.agent_edit.args";
+
+    /** Agent 编辑弹窗：Arguments 字段说明。 */
+    public static final String UI_AGENT_EDIT_ARGS_HINT = "ui.agent_edit.args_hint";
+
+    /** Agent 编辑弹窗：Environment 字段。 */
+    public static final String UI_AGENT_EDIT_ENV = "ui.agent_edit.env";
+
+    /** Agent 编辑弹窗：Environment 字段说明。 */
+    public static final String UI_AGENT_EDIT_ENV_HINT = "ui.agent_edit.env_hint";
+
+    /** Agent 编辑弹窗：环境变量键占位。 */
+    public static final String UI_AGENT_EDIT_ENV_KEY = "ui.agent_edit.env_key";
+
+    /** Agent 编辑弹窗：环境变量值占位。 */
+    public static final String UI_AGENT_EDIT_ENV_VALUE = "ui.agent_edit.env_value";
+
+    /** Agent 编辑弹窗：移除环境变量。 */
+    public static final String UI_AGENT_EDIT_ENV_REMOVE = "ui.agent_edit.env_remove";
+
+    /** Agent 编辑弹窗：新增环境变量。 */
+    public static final String UI_AGENT_EDIT_ENV_ADD = "ui.agent_edit.env_add";
+
+    /** Agent 编辑弹窗：Enabled 字段。 */
+    public static final String UI_AGENT_EDIT_ENABLED = "ui.agent_edit.enabled";
+
+    /** Agent 编辑弹窗：保存按钮。 */
+    public static final String UI_AGENT_EDIT_SAVE = "ui.agent_edit.save";
+
+    /** Agent 编辑弹窗：必填标记的可访问说明。 */
+    public static final String UI_AGENT_EDIT_REQUIRED = "ui.agent_edit.required";
 
     /** 工具类禁止实例化。 */
     private I18nKeys() {

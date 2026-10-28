@@ -107,6 +107,10 @@
 
 间距使用 4、8、12、16、24、32；普通控件圆角目标 6，输入器 8，面板不使用卡片式大圆角。图标与文本间隔 8。悬浮层才允许一层克制阴影。鼠标悬停与焦点独立；焦点环约 2 逻辑像素且不能被裁切。
 
+实现约束：**颜色的唯一来源是 `src/main/resources/theme/fablecode-theme.css` 里的 `--fc-*` 变量**（canvas / surface / raised / sunken / border / text / accent / 三个语义色 / 正文与代码专项色）。Java 侧 `FableCodeTokens` 只按点分键读取（`fc.text.muted`），不保存字面色值；新增颜色先加 CSS 变量再加读取方法，`FableCodeTokensTest` 会校验两边一致（详见 ADR-015）。组件里出现 `new Color(...)` 视为缺陷，派生色用 `FableCodeTokens.alpha(基色, 不透明度)`。
+
+字体是布局取值，不随 `--font-family` 走：框架会把 CSS 字体栈解析成单一已安装族（并要求可显示中文），导致拉丁文失去原设计字形；正文与代码分别固定为逻辑字体 `Dialog` / `Monospaced`（带逐字回退）。
+
 ### 4.2 字体与阅读
 
 | 层级 | 目标字号 | 使用方式 |
@@ -118,7 +122,11 @@
 | 元信息 | 12 | 时间、状态、辅助说明 |
 | 代码/日志 | 12–13 | 逻辑等宽字体，行高约 1.45 |
 
-这些是视觉目标，Swing 的字号与 Windows DPI 映射需实测，不直接把像素值当印刷点值。正文使用 Dialog/SansSerif，代码使用 Monospaced；字体与度量集中管理。长路径和分支名中间省略并提供完整 tooltip；重要风险与错误正文必须换行或滚动，不能只靠 tooltip。
+这些是视觉目标，Swing 的字号与 Windows DPI 映射需实测，不直接把像素值当印刷点值。
+
+**字体族（2026-10-28 决定）**：UI 与代码统一以**微软雅黑**为主，即 `--sans` 与 `--mono` 同族，先保证中英文观感一致；字形细节与等宽列对齐留到后续再调。原先「正文 Dialog / 代码 Monospaced」的做法放弃——逻辑字体带逐字回退，拉丁文会走另一套族，与原型不一致。
+
+选族时必须显式校验族名是否真实存在（`new Font(name, ...)` 对不存在的族会静默回退），全部候选都缺失时用逻辑字体兜底。字体与度量集中管理。长路径和分支名中间省略并提供完整 tooltip；重要风险与错误正文必须换行或滚动，不能只靠 tooltip。
 
 ### 4.3 常用控件
 
@@ -247,6 +255,28 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 保存当前全部变更：校验 → 检测外部修改 → 原子保存及 .bak → 更新来源/未保存状态。保存失败保留草稿和错误；不显示成功 toast。mtime 冲突提供 Overwrite / Reload / Cancel，默认 Cancel；覆盖需明确风险，Reload 需说明丢弃本地变更。删除默认/activeAgent 要说明回退结果。保存只影响新会话，不重启运行中的会话。只读时禁用编辑与保存，但允许查看/复制路径。
 
+### 9.2.1 弹窗形态（强制）
+
+弹窗是**一个整体面板**：标题、字段、操作按钮在同一层流式排布，**不允许**拆出带分隔线与另一套底色的 footer 横条。理由：分隔线会让底部看起来像另一个容器；固定高度的 footer 在内容变长时会被挤出可视区（实测整块消失）。
+
+- 操作行是内容流的最后一行：**Cancel 与主行动紧挨成组、靠右**，不做左右两端（同一组决策分成两端会让人误以为分属两个区域）。
+- 弹窗高度按内容计算，**装得下就不出现滚动条**；只有超过屏幕可用高度时才让正文滚动，操作行始终留在底部可见。
+- 弹窗内的次要按钮（Cancel）必须有可见填充与描边。弹窗底色是 `--raised`，而 `.btn` 默认底色也是 `--raised`，同色会让按钮看起来只有文字。
+- 不在弹窗正文里画第二个关闭按钮：窗口标题栏已有原生关闭按钮。
+
+### 9.3.1 设置页的状态变体（强制）
+
+设置页除了「正常」还要把四种状态画出来，原型用独立场景呈现，Java 必须逐一对齐：
+
+| 状态 | 场景 | 表现 |
+|---|---|---|
+| 只读 | `#settings-readonly` | 显示只读横幅（含不可写目录）；路径行徽标变 `Read-only`；**`Open` 换成 `Copy path`**（横幅承诺「仍可复制路径」就必须真有这个按钮）、`Reload` 保留；表格开关与工具栏动作降级且不可交互；保存禁用 |
+| 未保存 | `#settings-dirty` | 保存区左侧出现 `Unsaved changes`，保存按钮转为主色可点；只改标记，**不显示保存成功反馈** |
+| 校验失败 | `#settings-invalid` | 编辑弹窗保持打开、输入保留；出错字段边框转危险色，错误行（图标 + 文案）紧贴字段下方 |
+| 空列表 | `#settings-empty` | 表格位置换成居中空态：一句标题 + 一句下一步说明；工具栏与保存区照常在原位 |
+
+规则：这些状态**不允许只存在于 Java 实现里**。原型缺哪个状态，先补原型（并在场景切换器里可复现），再写 Java。
+
 ### 9.4 日志与关于
 
 日志设置包含级别、ACP 级别、协议/用户内容记录开关及隐私说明、轮转保留、缓冲行数、打开日志目录与诊断导出。即时生效与下次启动生效分组说明。About 显示版本、运行时、第三方许可；Language 只读 English (en-US)，不做无效切换器。
@@ -256,9 +286,26 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 - Activity：按工具调用 ID 更新同一行，queued/running/completed/failed/cancelled 状态文字+图标，展开查看详情；不把每个进度增量追加为一条新活动。
 - Output：展示 Agent stderr 的脱敏内存视图，不显示 ACP stdout；明确其为第三方技术输出。
 - Logs：内存环形缓冲增量视图，级别/通道过滤、暂停跟随、复制选区、Clear view（不删文件）、Open directory、Export diagnostics。导出能力未实现时不伪报生成成功。
-- 三个标签共用标题与工具区规格，各自有空态与独立滚动位置；日志使用等宽、避免自动换行打乱列，长行横向滚动。
+- 三个标签共用标题与工具区规格，各自有空态与独立滚动位置；日志使用等宽、避免自动换行打乱列，长行横向滚动。通道列按当前可见内容自适应（取最长通道名，下限约 9 字符）：同屏内严格对齐，短通道时不白占宽度。
 - 成功复制等轻反馈可短暂显示约 2–3 秒；错误不得自动消失导致用户错过。连接错误就地展示，日志不可写在状态栏持续提示并可跳转详情。
 - 技术详情可复制，含关联 ID/错误码而不包含敏感值。重试只重试安全动作，不自动重放可能已执行的工具命令。
+
+### 10.1 错误块的形态
+
+需要用户处理（或明确知晓）的失败，在对话流内用**错误块**呈现，与消息列同宽，插在触发它的位置；不弹模态、不覆盖输入器、不抢焦点，也不自动消失。
+
+- 四段固定次序：**摘要**（语义色图标 + 一句结论，加粗）→ **影响与下一步**（一句，必须可换行）→ **技术详情**（默认折叠，等宽，长行横向滚动，超过 10 行在块内滚动）→ **动作行**。
+- 动作行只渲染调用方按故障类型给出的动作：次要动作（如 Open logs）在左，主行动（Reconnect / Retry）在最右且为唯一强调按钮。**没有安全动作时不画按钮**，不虚构「重试」。
+- 展开/折叠与复制详情是本地动作，直接生效；重连与重试只派发意图，是否执行由应用层决定。
+- 左缘 3px 语义竖条与右侧圆角沿用审批块的造型语言，但**不共用**审批块的深色操作行——错误不需要「决策」的重量。
+
+### 10.2 系统通知行
+
+不改变流程、只需知晓的事实（分支切换、任务取消、会话恢复）用单行系统通知，低强调、不冒充 Agent 消息、不发给 Agent。按级别区分**图标形状**再配语义色：信息=圆形 i（中性）、警告=三角（警告色）、错误=圆形感叹号（危险色）；形状先于颜色，色觉差异用户同样可辨。单行、不展开、不带动作——需要查看详情或采取行动时改用错误块。
+
+### 10.3 状态栏常驻提示
+
+功能降级但程序仍可用时（例如日志目录不可写、日志只保留在内存），状态栏在状态文字右侧常驻一条警告提示，**不自动消失**，点击跳到对应详情（日志页）。提示必须是可聚焦控件而非纯标签，键盘可达；恢复后自动清除，不需要用户手动关闭。
 
 ## 11. 图标、文案、键盘与可访问性
 
@@ -361,10 +408,11 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | Agent 会话列表 | `FStack` / `FTable` / 自定义行 + `FTag` | **组合可用** | 自定义 `SessionRow`（标题、Agent、时间、状态）；选中背景用 `FFormPainter`；运行中状态加文字，不只变色 |
 | Agent 配置表 | `FTable` / `FTableModel` / `FTableColumn` / `FTableCellRenderer` / `FTableCheckBoxRenderer`；条纹、行分隔、选择列、排序 | **直接可用** | `Enabled` 列用 `FSwitch` 的 `TableCellEditor`；`Default` 列用 `JRadioButton` 渲染/编辑；工具条放表外，不给每行堆按钮 |
 | 设置表单 | `JTextField` / `JTextArea` + FableUI 控件 UI、`FSwitch`、`FCheckBox`、`FComboBox`、`FControlBorder`、`FFormPainter` | **直接可用** | 字段错误用 `FControlBorder.setError`，错误文案放字段下方；焦点环用 `FFormPainter` |
-| 抽屉标签页 | `JTabbedPane` + `FTabbedPaneUI`（LAF 已注册）、`FScrollBarUI` | **直接可用** | 折叠/高度用 `FStack` + 可见性与 preferred size；日志过滤用 `JComboBox` + `JCheckBox` |
+| 抽屉标签页 | `JTabbedPane` + `FTabbedPaneUI`（LAF 已注册）、`FScrollBarUI` | **页签需 DIY，正文可用** | 页签用自绘 `DrawerTabButton`：原型要把 1px 强调下划线压在栏底（负外边距叠线），`JTabbedPane` 的页签边框表达不了；内容区仍用 `FStack` + 可见性切换与 preferred size 承担高度；日志过滤用 `JComboBox` + `JCheckBox`，正文用 `JTextPane`（可复制选区 + 横向滚动） |
 | 状态栏 | `FFooter` + `FText` + `FButtonUI` 文本按钮 | **直接可用** | 高度 24–32；等待审批/日志降级用文字 + 图标，不只变色 |
 | 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | 新增 `fablecode-theme.css`，覆盖 `--window-background`、`--title-background`、`--color-primary`、`--border-*`、`--fill-*`、`--radius-base` 等；CSS 子集只允许 `--` 变量，不支持 at-rule/嵌套/calc |
 | 按钮、标签、徽标、提示、空态、结果、骨架 | `FButtonUI`（PRIMARY/DANGER 等、plain/text/link/borderless、size、icon、loading）、`FTag`、`FBadge`、`FAlert`、`FEmpty`、`FResult`、`FSkeleton`、`FLoading` | **直接可用** | 主行动用 `FButtonType.PRIMARY`；危险动作用 `DANGER`；图标用 `FButtonUI.setIcon`；空态用 `FEmpty.setExtra` |
+| 行内权限审批块 | `FAlert` 只表达静态提示，没有「详情区滚动 + 固定操作行 + 结果行」结构 | **需 DIY（中）** | `InlineApprovalBlock`：自绘左侧 3px 强调条与右侧圆角（`Area` 组合，圆角只在右半）；详情区用 `JScrollPane` + `Scrollable` 追踪宽度的容器并封顶 240；操作行不参与滚动。结果行 `ApprovalResultRow` 复用同一轮廓。`FButtonUI` 的 PRIMARY 用于 Allow once，其余用默认类型——「始终允许」刻意不用 SUCCESS。 |
 | 简单确认框 | `FMessageBox` Builder（title / icon / messages / confirm / cancel / type） | **直接可用** | 分支切换确认可用；复杂表单不要硬塞，改用 `JDialog` + FableUI 布局 |
 | 项目切换、分支浮层 | `FDropdown` 只支持 `JPopupMenu` + `JMenuItem`；无任意内容 popover 组件 | **需 DIY（小）** | 项目切换用 `FDropdown` + 自定义 `JMenuItem`；分支搜索用 `JPopupMenu` 自定义内容面板（搜索框 + 列表 + 空态）或 `JWindow` 锚定；补焦点、Esc、点击外部关闭 |
 | 会话消息流、流式渲染 | 无聊天/消息列表组件；`FText` 是 JLabel，`JTextArea` 只能纯文本 | **需 DIY（大）** | 新建 `ConversationView` + `MessageBlock`；流式追加、滚动锚定、Jump to latest、EDT 批量更新由应用层实现 |
@@ -501,7 +549,10 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 ### 16.5 实现与评审流程（每个模块都走一遍）
 
-1. **读原型**：打开 `design/ui-prototype.html`，切到对应场景（`standard` / `small` / `empty` / `long` / `running` / `permission` / `git` / `settings`）。
+> **第 0 步（先于一切）**：确认要做的界面在原型里**已经画出来**。没画就先补 HTML 设计并等确认；`UI_DESIGN.md` 的文字规范只用于约束「画成什么样」，不能替代「已经在原型里可见」。
+
+1. **读原型**：打开 `design/ui-prototype.html`，切到对应场景。现有场景：`standard` / `small` / `empty` / `long` / `running` / `permission` / `git` / `settings` / `settings-readonly` / `settings-dirty` / `settings-invalid` / `settings-empty`（也可用 URL hash 直接打开，如 `ui-prototype.html#settings-readonly`）。
+   **前置硬规则：原型里没有的界面或状态，一律先补原型（含场景入口），经确认后再写 Java。** 不允许「先按规范文字自行发明一个界面，再去登记偏差」——那会把评审变成事后追认。
 2. **抄取值**：把该场景用到的尺寸、颜色、间距、文案记到实现清单，不凭印象。
 3. **静态骨架**：先只做布局与样式，用固定假数据（明确标记为 fixture），不接服务。
 4. **截图比对**：100% / 125% / 150% 各截一张，与原型同尺寸并排看差异，逐条判断是「允许」还是「需登记」。

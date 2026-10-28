@@ -47,7 +47,7 @@ public final class GitPanel extends FStack {
     public GitPanel() {
         super(FStackDirection.VERTICAL, 0);
         setOpaque(true);
-        setBackground(FableCodeTokens.SURFACE);
+        setBackground(FableCodeTokens.surface());
 
         PanelHeader header = new PanelHeader(I18nKeys.UI_GIT_SOURCE_CONTROL);
         header.addTool(new ToolButton(IconName.REFRESH, I18n.get(I18nKeys.UI_PANEL_REFRESH)));
@@ -83,18 +83,18 @@ public final class GitPanel extends FStack {
         FStack row = new FStack(FStackDirection.HORIZONTAL, 7);
         row.setOpaque(false);
         row.setBorder(BorderFactory.createEmptyBorder(0, 12, 8, 12));
-        row.add(new IconView(IconName.GIT, 15, FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
+        row.add(new IconView(IconName.GIT, 15, FableCodeTokens.textMuted()), FStackAlignment.CENTER);
         JLabel branch = new JLabel(WorkbenchFixtures.BRANCH_NAME);
-        branch.setFont(FableCodeTokens.FONT_META);
-        branch.setForeground(FableCodeTokens.TEXT);
+        branch.setFont(FableCodeTokens.fontMeta());
+        branch.setForeground(FableCodeTokens.text());
         row.add(branch);
         JPanel spacer = new JPanel();
         spacer.setOpaque(false);
         row.add(spacer);
         row.setGrow(spacer, true);
         JLabel counts = new JLabel(WorkbenchFixtures.GIT_COUNTS);
-        counts.setFont(FableCodeTokens.FONT_MONO);
-        counts.setForeground(FableCodeTokens.TEXT_MUTED);
+        counts.setFont(FableCodeTokens.fontMono());
+        counts.setForeground(FableCodeTokens.textMuted());
         row.add(counts, FStackAlignment.CENTER);
         return row;
     }
@@ -108,7 +108,7 @@ public final class GitPanel extends FStack {
         FStack wrapper = new FStack(FStackDirection.VERTICAL, 0);
         wrapper.setOpaque(false);
         wrapper.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, FableCodeTokens.BORDER),
+                BorderFactory.createMatteBorder(1, 0, 0, 0, FableCodeTokens.border()),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         JTextArea note = new JTextArea(I18n.get(I18nKeys.UI_GIT_NOTE));
         note.setEditable(false);
@@ -116,8 +116,8 @@ public final class GitPanel extends FStack {
         note.setOpaque(false);
         note.setLineWrap(true);
         note.setWrapStyleWord(true);
-        note.setFont(FableCodeTokens.FONT_META);
-        note.setForeground(FableCodeTokens.TEXT_MUTED);
+        note.setFont(FableCodeTokens.fontMeta());
+        note.setForeground(FableCodeTokens.textMuted());
         note.setRows(NOTE_ROWS);
         wrapper.add(note);
         return wrapper;
@@ -140,14 +140,14 @@ public final class GitPanel extends FStack {
             setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
             setPreferredSize(new Dimension(0, WorkbenchMetrics.ROW_HEIGHT));
             add(new IconView(IconName.CHEVRON_DOWN, WorkbenchMetrics.TREE_CHEVRON_SIZE,
-                    FableCodeTokens.TEXT_MUTED), FStackAlignment.CENTER);
+                    FableCodeTokens.textMuted()), FStackAlignment.CENTER);
             JLabel label = new JLabel(title);
-            label.setFont(FableCodeTokens.FONT_META);
-            label.setForeground(FableCodeTokens.TEXT_SECONDARY);
+            label.setFont(FableCodeTokens.fontMeta());
+            label.setForeground(FableCodeTokens.textSecondary());
             add(label, FStackAlignment.CENTER);
             JLabel countLabel = new JLabel(count);
-            countLabel.setFont(FableCodeTokens.FONT_MONO);
-            countLabel.setForeground(FableCodeTokens.TEXT_MUTED);
+            countLabel.setFont(FableCodeTokens.fontMono());
+            countLabel.setForeground(FableCodeTokens.textMuted());
             add(countLabel, FStackAlignment.CENTER);
         }
     }
@@ -172,20 +172,20 @@ public final class GitPanel extends FStack {
             setPreferredSize(new Dimension(0, WorkbenchMetrics.ROW_HEIGHT));
 
             JLabel status = new JLabel(entry.status());
-            status.setFont(FableCodeTokens.FONT_MONO);
+            status.setFont(FableCodeTokens.fontMono());
             status.setForeground(statusColor(entry.status()));
             status.setPreferredSize(new Dimension(STATUS_COLUMN_WIDTH, WorkbenchMetrics.ROW_HEIGHT));
             add(status, FStackAlignment.CENTER);
 
             JLabel file = new EllipsisLabel(entry.file());
-            file.setFont(FableCodeTokens.FONT_META);
-            file.setForeground(FableCodeTokens.TEXT);
+            file.setFont(FableCodeTokens.fontMeta());
+            file.setForeground(FableCodeTokens.text());
             add(file, FStackAlignment.CENTER);
             setGrow(file, true);
 
             JLabel directory = new EllipsisLabel(entry.directory());
-            directory.setFont(FableCodeTokens.FONT_META);
-            directory.setForeground(FableCodeTokens.TEXT_MUTED);
+            directory.setFont(FableCodeTokens.fontMeta());
+            directory.setForeground(FableCodeTokens.textMuted());
             add(directory, FStackAlignment.CENTER);
 
             addMouseListener(new MouseAdapter() {
@@ -211,10 +211,10 @@ public final class GitPanel extends FStack {
          */
         private static Color statusColor(String status) {
             return switch (status) {
-                case "M" -> FableCodeTokens.WARNING;
-                case "A", "U" -> FableCodeTokens.SUCCESS;
-                case "D" -> FableCodeTokens.DANGER;
-                default -> FableCodeTokens.TEXT_MUTED;
+                case "M" -> FableCodeTokens.warning();
+                case "A", "U" -> FableCodeTokens.success();
+                case "D" -> FableCodeTokens.danger();
+                default -> FableCodeTokens.textMuted();
             };
         }
 
@@ -225,7 +225,7 @@ public final class GitPanel extends FStack {
                 try {
                     copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                             RenderingHints.VALUE_ANTIALIAS_ON);
-                    copy.setColor(FableCodeTokens.RAISED);
+                    copy.setColor(FableCodeTokens.raised());
                     copy.fillRoundRect(0, 0, getWidth(), getHeight(), WorkbenchMetrics.RADIUS,
                             WorkbenchMetrics.RADIUS);
                 } finally {

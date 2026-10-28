@@ -42,8 +42,8 @@ public final class PanelHeader extends FStack {
                 WorkbenchMetrics.PANEL_HEAD_PADDING_RIGHT));
 
         titleLabel.setText(I18n.get(titleKey));
-        titleLabel.setFont(FableCodeTokens.FONT_CONTROL);
-        titleLabel.setForeground(FableCodeTokens.TEXT_SECONDARY);
+        titleLabel.setFont(FableCodeTokens.fontControl());
+        titleLabel.setForeground(FableCodeTokens.textSecondary());
 
         actions.setOpaque(false);
         spacer.setOpaque(false);

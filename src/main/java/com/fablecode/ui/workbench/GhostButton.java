@@ -24,7 +24,7 @@ public final class GhostButton extends JButton {
     public GhostButton(IconName icon, String label) {
         setText(label);
         if (icon != null) {
-            setIcon(FableCodeIcons.of(icon, 13, FableCodeTokens.TEXT_MUTED));
+            setIcon(FableCodeIcons.of(icon, 13, FableCodeTokens.textMuted()));
         }
         FButtonUI.setBorderless(this, true);
         FButtonUI.setMetrics(this, new FControlMetrics(21, 4, 12, 4, 0));

@@ -9,10 +9,12 @@
 > 先完成主要 UI 骨架、状态与交互，再做真实逻辑。M3–M5 分为“UI 完成”和“逻辑完成”两个门槛。
 >
 > **UI 执行前提**：一律对齐 `design/ui-prototype.html`（视觉基线）；规则见 `docs/UI_DESIGN.md` §16，偏差写 `docs/HANDOFF.md` §7.4 登记表。冲突时权威顺序：UI_DESIGN.md > 原型 > 现有代码。
+>
+> **原型先行（强制）**：原型里**没有画出来**的界面或状态，先补 `design/ui-prototype.html`（含场景入口，可通过 `#场景名` 直接打开），**经确认后**再写 Java。文档里的文字规范只约束「画成什么样」，不能替代「原型里可见」。
 
-- [~] **M2 UI 重建**（旧代码已删除）：入口 + 工作台骨架、工作区树（模拟）、Agent Session、Git 只读、空会话态、输入器外壳、状态栏已完成；**已迁移到 FableUI 0.1.0（按钮/图标/分割器/限宽列/空态）**；聊天流与抽屉待做。
-- [ ] **M3 UI 骨架**：对话流行内权限审批块、活动列表、错误/通知展示（模拟数据）。
-- [ ] **M4 UI 骨架**：Agent 配置页面、Git 暂存/未暂存分区、设置页入口（只读/模拟数据）。
+- [x] **M2 UI 重建**（旧代码已删除）：入口 + 工作台骨架、工作区树（模拟）、Agent Session、Git 只读、空会话态、状态栏、conversation 消息流 / 代码块 / 工具活动行 / 输入器行为、**底部抽屉 Activity / Output / Logs** 全部完成；依赖 FableUI 0.1.1。下一步进入 M3 行内审批的 UI 骨架。
+- [x] **M3 UI 骨架**：对话流行内权限审批块 ✅（含结果行、Review request 入口、选项语义约束）；活动列表 ✅（抽屉 Activity，按工具 ID 原地更新留逻辑阶段）；错误/通知展示 ✅（`ErrorNoticeBlock` 错误块：摘要 / 影响 / 折叠技术详情可复制 / 安全动作不虚构；`SystemNote` 三档语义；状态栏常驻降级提示）。M3 UI 完成，下一步 M4 UI。
+- [x] **M4 UI 骨架**：设置页（Agents / Logging / About + 编辑弹窗）、设置页四种状态（只读 / 未保存 / 校验失败 / 空列表）、设置齿轮入口与聊天↔设置切换；Git 暂存/未暂存/未跟踪分区与只读说明此前已完成。原型补了四个状态场景后再移植。下一步 M5 UI。
 - [ ] **M5 UI 骨架**：分支选择浮层、搜索、切换确认框（模拟分支）。
 - [ ] **原型一致性**：八个评审场景逐一复现，截图与原型比对并登记偏差。
 - [ ] **UI 验收**：100% / 125% / 150% 缩放、长文本、键盘焦点、i18n 静态扫描。
@@ -54,18 +56,26 @@
 - [x] 入口 `com.fablecode.App` 重建（日志 → 主题 → 主窗口），`run-ui.ps1` 恢复可用
 - [x] workbench 骨架：标题栏 / 双活动栏 / 左右面板 / 中央持久区 / 状态栏；默认左开右收抽屉收
 - [x] workspace 树 + Agent Session 列表 + 分支条（模拟数据，见 `ui/fixture`）
-- [ ] conversation：消息流、工具活动行、代码块、输入器（自动增高、Enter/Shift、IME）
-- [ ] 底部抽屉：Activity / Output / Logs（Output 只放脱敏 stderr）
-- [ ] 八组原型场景可复现；100% / 125% / 150% 截图比对并登记偏差
-- [ ] 键盘焦点、可访问名称、i18n 静态扫描复核
+- [x] conversation 显示模型与 Markdown 子集解析（`ui/conversation/markdown`：段落 / 标题 / 列表 / 围栏代码，行内代码与加粗，流式容忍）
+- [x] 消息流：`ConversationView`（跟底、上滚暂停、空态切换）、`MessageBlock`、`RichTextView`（自绘富文本 + 流式光标）、`SystemNoteRow`
+- [x] 代码块：`CodeBlock`（文件名 + 语言 + Copy 反馈、长行横向滚动、超 18 行内部滚动）
+- [x] 工具活动行：`ToolActivityRow`（单行摘要 + 可展开详情，状态色 + 文案，与 Activity 抽屉共用模型）
+- [x] 输入器：`ComposerPanel`（自动增高 52→200、Enter / Ctrl+Enter 发送、Shift+Enter 换行、IME 组合保护、Send ↔ Stop 稳定宽度、按状态切提示与占位）
+- [x] 预览入口：`-Dfablecode.preview=` 与 `scripts/preview-ui.ps1`（standard / long / running / empty）
+- [x] 底部抽屉：`DrawerPanel` + `ActivityPane` / `OutputPane` / `LogsPane`（Output 只放脱敏 stderr；Logs 读内存环形缓冲，级别/通道过滤 + Follow + Clear view + Open directory，Export 未实现故禁用）
+- [ ] 抽屉行为补齐（逻辑阶段）：活动按工具 ID 原地更新、日志复制选区、诊断导出真实实现
+- [ ] 对话推进（Jump to latest、未读计数、流式批量合并）：原型未覆盖，需先补原型
+- [~] 八组原型场景可复现：已比对 1440×900 / 960×640 / 125% / 150%，其余场景随 M3–M5 UI 骨架补齐
+- [x] i18n 静态扫描复核（`check-i18n.ps1` 通过）
 
 ## M3 · 审批与活动（UI 骨架优先）
 
 ### UI
 
-- [ ] 行内权限审批块：请求内容、目标资源、允许/拒绝/取消、长文本滚动、待处理计数
-- [ ] 活动列表：工具开始/进行中/完成/失败状态与空态
-- [ ] 错误/通知展示：可恢复错误、详细技术信息入口、关闭与重试
+- [x] 行内权限审批块：`InlineApprovalBlock` + `ApprovalResultRow`（请求内容、目标与复制、协议选项、Cancel、长文本块内滚动、pending 计数、会话头 Review request）
+- [x] 活动列表：`ActivityPane`（工具开始/进行中/完成/失败状态；原地更新待接 ACP 事件）
+- [x] 错误/通知展示：`ErrorNoticeBlock`（摘要 + 影响 + 折叠技术详情可复制 + 安全动作 `Open logs` / `Show details` / `Reconnect`，不自动消失、不虚构动作）；`SystemNote` 三档语义（info / warning / error）；状态栏常驻降级提示（日志不可写 → 可点击跳日志页）
+- [ ] 关闭与重试的**真实行为**（Dismiss 语义、重试只重放安全动作）：随 M3 逻辑接 ACP 事件后接线；当前按钮只派发动作回调
 
 ### 逻辑（UI 评审后）
 
