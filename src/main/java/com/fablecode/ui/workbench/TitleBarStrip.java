@@ -180,6 +180,8 @@ public final class TitleBarStrip extends FStack {
         protected void paintComponent(Graphics graphics) {
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
+                // 标题栏与 hover 底色都不透明 → 用跟随平台的子像素抗锯齿，与按钮文字一致。
+                com.fable.components.FFormPainter.applyOpaqueSurfaceTextHints(copy);
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 if (getModel().isRollover() || getModel().isPressed()) {

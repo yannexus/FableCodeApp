@@ -311,8 +311,7 @@ final class AgentTable extends JPanel {
         protected void paintComponent(Graphics graphics) {
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
-                copy.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
                 String title = I18n.get(I18nKeys.UI_SETTINGS_AGENTS_EMPTY_TITLE);
                 String body = I18n.get(I18nKeys.UI_SETTINGS_AGENTS_EMPTY_BODY);
                 int centerY = getHeight() / 2;
@@ -360,8 +359,8 @@ final class AgentTable extends JPanel {
         protected void paintComponent(Graphics graphics) {
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
-                copy.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                // 先填自己的底色再画字，表面确定不透明 → 用跟随平台的子像素抗锯齿。
+                com.fable.components.FFormPainter.applyOpaqueSurfaceTextHints(copy);
                 copy.setColor(FableCodeTokens.surface());
                 copy.fillRect(0, 0, getWidth(), getHeight());
                 copy.setColor(FableCodeTokens.border());
@@ -444,8 +443,7 @@ final class AgentTable extends JPanel {
         protected void paintComponent(Graphics graphics) {
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
-                copy.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
                 if (selected) {
                     copy.setColor(FableCodeTokens.accentSoft());
                     copy.fillRect(0, 0, getWidth(), getHeight());

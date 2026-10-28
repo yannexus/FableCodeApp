@@ -110,6 +110,8 @@ public final class WorkspacePanel extends FStack {
         protected void paintComponent(Graphics graphics) {
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
+                // 分支栏自己填了不透明底色 → 用跟随平台的子像素抗锯齿。
+                com.fable.components.FFormPainter.applyOpaqueSurfaceTextHints(copy);
                 copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 boolean hover = getModel().isRollover();

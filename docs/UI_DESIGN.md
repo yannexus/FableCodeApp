@@ -124,6 +124,14 @@
 
 这些是视觉目标，Swing 的字号与 Windows DPI 映射需实测，不直接把像素值当印刷点值。
 
+**自绘文字的抗锯齿（强制）**：任何 `paintComponent` 里自己 `drawString` / `TextLayout.draw` 的地方，都必须显式设置文字抗锯齿，**禁止硬编码 `VALUE_TEXT_ANTIALIAS_ON`**：
+
+- 文字底下**已铺不透明底色**（组件自己填了底、或祖先链上有 `isOpaque()` 为真的容器）→ `FFormPainter.applyOpaqueSurfaceTextHints(g)`，跟随平台（Windows 上是 ClearType 子像素）。
+- 文字落在**透明/半透明表面**上（链接、空态、加载遮罩）→ `FFormPainter.applyTextHints(g)`，灰度。
+- 拿不准时用 `FFormPainter.applyTextHintsFor(g, this)`，它按祖先链自动判定。
+
+不这么做的后果是肉眼可见的：框架绘制的按钮文字是 ClearType（笔画实、着墨多），自己绘制的表格/日志文字若用灰度，同一屏上就是「有的清晰、有的发虚」。实测同一段文字，ClearType 的着色像素数是灰度的 1.7 倍、平均亮度 150 vs 188——这就是"发虚"的量化含义。
+
 **字体族（2026-10-28 决定）**：UI 与代码统一以**微软雅黑**为主，即 `--sans` 与 `--mono` 同族，先保证中英文观感一致；字形细节与等宽列对齐留到后续再调。原先「正文 Dialog / 代码 Monospaced」的做法放弃——逻辑字体带逐字回退，拉丁文会走另一套族，与原型不一致。
 
 选族时必须显式校验族名是否真实存在（`new Font(name, ...)` 对不存在的族会静默回退），全部候选都缺失时用逻辑字体兜底。字体与度量集中管理。长路径和分支名中间省略并提供完整 tooltip；重要风险与错误正文必须换行或滚动，不能只靠 tooltip。

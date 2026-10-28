@@ -31,8 +31,7 @@ public final class EllipsisLabel extends JLabel {
     protected void paintComponent(Graphics graphics) {
         Graphics2D copy = (Graphics2D) graphics.create();
         try {
-            copy.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
             copy.setFont(getFont());
             copy.setColor(getForeground());
             FontMetrics metrics = copy.getFontMetrics();

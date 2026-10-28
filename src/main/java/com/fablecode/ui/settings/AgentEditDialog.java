@@ -756,8 +756,7 @@ public final class AgentEditDialog {
             }
             java.awt.Graphics2D copy = (java.awt.Graphics2D) graphics.create();
             try {
-                copy.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
-                        java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
                 com.fablecode.ui.icon.FableCodeIcons.of(IconName.ALERT_CIRCLE, ERROR_ICON_SIZE,
                                 FableCodeTokens.dangerText())
                         .paintIcon(this, copy, 0, (getHeight() - ERROR_ICON_SIZE) / 2);

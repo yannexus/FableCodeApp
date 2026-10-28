@@ -9,6 +9,21 @@
 
 ## 1. 当前状态
 
+> **2026-10-28（第十四步）：彻底修掉自绘文字发虚**
+>
+> 现象：个别区域文字发虚、笔画发灰像「弯曲」，而按钮上的 label 清晰锐利。
+>
+> 根因不是字体缺失也不是 DPI 缩放（实测 `Microsoft YaHei UI` 存在、`defaultTransform` 为 1.0 / 96 DPI），而是**抗锯齿方式不一致**：框架 `FFormPainter` 有两条文字路径——不透明表面上用跟随平台的子像素抗锯齿（本机 `awt.font.desktophints` 为 `LCD HRGB`，即 ClearType），透明表面上用灰度 `VALUE_TEXT_ANTIALIAS_ON`。框架绘制的按钮走前者，而项目里 13 处自绘文字**全部硬编码了灰度**，同一屏上就出现「按钮清晰、表格/日志发虚」。
+>
+> 量化验证：同一段文字在 surface 底色上渲染，灰度抗锯齿着色像素 437、平均亮度 188.3；ClearType 着色像素 756、平均亮度 150.5。笔画着墨多 1.7 倍、整体更暗实，这就是「清晰」与「发虚」的客观差别。
+>
+> 修法：13 处按文字底下的表面分类替换——
+> - **自己填了不透明底色**（`ActivityPane`、`AgentTable` 表头、`TitleBarStrip`、`WorkspacePanel`）→ `applyOpaqueSurfaceTextHints`；
+> - **依赖祖先链底色**（`WrapText`、`RichTextView`、`ComposerPanel` 占位、`InlineApprovalBlock`、`ToolActivityRow`、`DrawerTabButton`、`SettingLabel`、`EllipsisLabel`、`AgentTable` 行、`AgentEditDialog` 错误行）→ `applyTextHintsFor(g, this)` 按祖先链自动判定。
+> - 窗口标题栏的两个场景此前完全没有设置提示，一并补上。
+>
+> 遗留说明：`TextBox` 一类由 Swing 自己绘制的文字本来就跟随平台，无需处理；本次只统一了自绘部分。`UI_DESIGN.md` §4.2 新增「自绘文字的抗锯齿（强制）」，新增 `TextAntialiasingTest` 3 项（不透明→子像素、透明→灰度、祖先链判定）钉住这个约定。全量 119 项通过，`check-i18n.ps1` 通过。
+
 > **2026-10-28（第十三步）：原型与实现的四处细节修正（字体 / Cancel / 弹窗形态）**
 >
 > 用户逐条指出四处问题，先改 `design/ui-prototype.html` 再同步 Java：
