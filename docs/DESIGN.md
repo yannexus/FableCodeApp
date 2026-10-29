@@ -562,7 +562,7 @@ HTTP 服务（`transport=http`，无子进程）：
 | `agents[].displayName` | 否 | UI 显示名；缺失时回退 `id` |
 | `agents[].enabled` | 否 | 默认 `true`；`false` 时不在 UI 中展示 |
 | `agents[].transport` | 是 | `stdio`（本机子进程）/ `http`（远程服务）；`ws` 预留 |
-| `agents[].protocol` | 是 | `acp` / `openai-chat`；`anthropic-messages` 预留 |
+| `agents[].protocol` | 是 | 响应格式（wire format）。`transport=stdio` 时：`acp`；`transport=http` 时：`openai-chat`（Chat Completions）/ `openai-responses`（Responses API）/ `anthropic-messages`（Claude Messages）。未知值在加载期报错，不静默回退 |
 
 `transport=stdio` 专属：
 
@@ -582,6 +582,26 @@ HTTP 服务（`transport=http`，无子进程）：
 | `auth` | 否 | `{ "type": "bearer"\|"header"\|"none", "envVar": "VAR_NAME" }`；**只存环境变量名，不存密钥值**，运行时读取并注入 |
 
 **协议能力差异必须显式表达**：适配器声明 `capabilities`（`permissions` / `cancel` / `toolUse` / `streaming`）。ACP 有原生权限请求，OpenAI 兼容没有——后者靠会话级「权限档位」（[UI_DESIGN.md](UI_DESIGN.md) §7.3）承担门禁。UI 依能力决定是否展示审批块、Stop 与工具活动行，**不支持的不画假控件**。
+
+#### 三种 HTTP 响应格式的差异（`transport=http`）
+
+`protocol` 指的是**响应格式（wire format）**，不是「服务商名字」。三者请求体与流式事件形状互不相同，适配器必须各自实现，不能靠一个「OpenAI 兼容」覆盖：
+
+| `protocol` | 服务商 | 端点 | 认证 | 请求体关键字段 | 流式响应 |
+|---|---|---|---|---|---|
+| `openai-chat` | OpenAI / 兼容网关（vLLM、Ollama、DeepSeek…） | `POST {baseUrl}/chat/completions` | `Authorization: Bearer <key>` | `model`、`messages[]`（`role`+`content`，system 为一条 message）、`stream` | SSE，每帧 `choices[0].delta.content`；结束帧 `data: [DONE]` |
+| `openai-responses` | OpenAI Responses API | `POST {baseUrl}/responses` | `Authorization: Bearer <key>` | `model`、`input[]`（内容块数组）、`instructions`（系统提示，独立字段）、`stream` | SSE，**语义化事件流**：帧带 `event:` 名，文本增量在 `response.output_text.delta`，结束于 `response.completed` |
+| `anthropic-messages` | Anthropic Claude | `POST {baseUrl}/messages` | `x-api-key: <key>` + **必需** `anthropic-version: 2023-06-01` | `model`、`max_tokens`（**必填**）、`system`（系统提示，**独立顶层字段，不是 message**）、`messages[]`（仅 user/assistant）、`stream` | SSE，**命名事件**：`content_block_delta` 的 `delta.text`；结束于 `message_stop` |
+
+三处最容易接错的地方，写在这里避免重复踩：
+
+1. **系统提示的位置三种都不同**：`openai-chat` 是 `messages[]` 里一条 `role: "system"`；`openai-responses` 是顶层 `instructions`；`anthropic-messages` 是顶层 `system` 字符串（不接受 system role 的 message）。
+2. **`anthropic-messages` 的 `max_tokens` 必填**，缺了直接 400；另外两家可选。
+3. **`anthropic-messages` 必须自带 `anthropic-version` 头**，版本号是日期串且会随时间演进；它不是 API key，不该走 `auth.envVar`，由适配器按常量注入并在升级时集中改一处。
+
+`baseUrl` 只写到版本段（如 `https://api.openai.com/v1`），**路径段由适配器按 `protocol` 拼接**（`/chat/completions`、`/responses`、`/messages`），不让用户在配置里手填完整端点——否则换协议时必然拼错。
+
+**首期实现范围**：`transport=stdio` + `protocol=acp` 是唯一走通的组合。上表三种 HTTP 格式**只建配置模型与 UI，不做实现**；连接时返回 `UNSUPPORTED_COMBINATION` 并给出可读原因，不允许「保存成功但连不上却不说明为什么」。
 
 `acp.json` 由 `AcpConfigStore` 原子写入，写入前保留 `acp.json.bak`（仅保留一份）。字段校验见 8.6。
 

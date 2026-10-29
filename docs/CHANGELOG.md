@@ -65,6 +65,11 @@
   - 偏差 D-009 已关闭：通道列改为按可见内容自适应（初版写死 14 字符，只有短通道时也会把消息列推右约 36px）。宽度变化触发整篇重排，内容未变时保住当前阅读行。
 
 ### 变更
+- **Agent 弹窗补全协议格式（2026-10-29）**：`Protocol` 下拉此前 HTTP 组只有 `OpenAI-compatible chat` 一项，等于把「OpenAI 兼容」当成了全部 HTTP 形态，Claude 与 Responses 无处可选。
+  - **HTTP 组补三项**：`OpenAI Chat Completions`（`openai-chat`）/ `OpenAI Responses`（`openai-responses`）/ `Anthropic Messages (Claude)`（`anthropic-messages`）。
+  - **认证方式补 `x-api-key`**：Anthropic 不用 `Authorization: Bearer`，用 `x-api-key` 且必须带 `anthropic-version` 头。选 `anthropic-messages` 时自动预置该认证方式并换提示文案；用户手动改过认证方式后不再被覆盖（`data-touched` 标记）。
+  - **`DESIGN.md` §9.1 补三种响应格式差异表**：端点路径、认证头、请求体关键字段、流式事件形状逐项对照，并点出三处最易接错的地方——系统提示位置三种都不同（`messages[]` 里的 system / 顶层 `instructions` / 顶层 `system`）、`anthropic-messages` 的 `max_tokens` 必填、`anthropic-version` 由适配器注入而非存配置。
+  - `baseUrl` 只到版本段，路径由适配器按 `protocol` 拼接，避免换协议时端点拼错。
 - **原型拆分为多文件 + 权限档位 + 任意服务商支持（2026-10-29）**：
   - **拆分**：`design/ui-prototype.html` 从 2836 行降到 1006 行，只剩 HTML 结构；样式拆到 `design/prototype/css/`（8 个文件，按 UI_DESIGN 章节分区，`01..08` 前缀即层叠顺序），脚本拆到 `design/prototype/js/`（10 个文件，`00..09` 前缀即依赖顺序）。用 `<link>` / `<script src>` 而非 ES module 与 `fetch`——后两者在 `file://` 下被 CORS 拦掉，双击打开必须仍可用。拆分只做物理切分，5 个场景重截与本改动前 `diffPixels=0`；JS 侧 91 个顶层声明跨文件零重名，`node --check` 全通过。
   - **会话级权限档位（新 §7.3）**：输入器操作栏在 Agent 选择器右侧新增档位芯片（`Ask every time` / `Allow file edits` / `Allow everything` / `Plan only`），列表由 Agent 声明、应用只回传 `modeId`；每档带一句后果说明，`Allow everything` 用危险语义（不是成功绿）并在选中后换警示文案；运行/审批/取消中禁用；与 Agent 浮层互斥展开；新增 `#perm-open` / `#perm-plan` 两个评审场景。

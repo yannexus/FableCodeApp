@@ -1057,9 +1057,9 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <div class="field">
             <label for="agentProtocol">Protocol</label>
             <select class="select" id="agentProtocol">
-              <option value="acp">ACP v1 (line-delimited JSON-RPC)</option>
+              <option value="acp">ACP v1 — Agent Client Protocol</option>
             </select>
-            <div class="field-hint">Only adapters implemented in this build are listed. No free text.</div>
+            <div class="field-hint">Only implemented adapters are listed. No free text.</div>
           </div>
         </div>
 
@@ -1083,9 +1083,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <div class="field">
               <label for="agentHttpProtocol">Protocol</label>
               <select class="select" id="agentHttpProtocol">
-                <option value="openai-chat">OpenAI-compatible chat</option>
+                <option value="openai-chat">OpenAI Chat Completions</option>
+                <option value="openai-responses">OpenAI Responses</option>
+                <option value="anthropic-messages">Anthropic Messages (Claude)</option>
               </select>
-              <div class="field-hint">Adapter used to talk to this endpoint.</div>
+              <div class="field-hint" id="agentHttpProtocolHint">Wire format of the endpoint. Determines request/response shape.</div>
             </div>
           </div>
           <div class="field">
@@ -1102,13 +1104,14 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <label for="agentAuthType">Authentication</label>
             <div class="field-row">
               <select class="select" id="agentAuthType">
-                <option value="bearer">Bearer token</option>
+                <option value="bearer">Authorization: Bearer</option>
+                <option value="api-key">x-api-key (Anthropic)</option>
                 <option value="header">Custom header</option>
                 <option value="none">None</option>
               </select>
               <input class="input mono" id="agentAuthVar" placeholder="ENV_VAR_NAME" value="FABLECODE_GW_TOKEN">
             </div>
-            <div class="field-hint">Environment variable name only — the key itself is never written to disk.</div>
+            <div class="field-hint" id="agentAuthHint">Environment variable name only — the key itself is never written to disk.</div>
             <div class="aux-note">
               <svg class="ic"><use href="#i-info"/></svg>
               <span><b>Keys stay out of configuration.</b> FableCode reads the named variable at connect time and never logs its value.</span>

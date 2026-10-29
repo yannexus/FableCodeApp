@@ -204,7 +204,7 @@
   把「CLI + ACP」写死在配置模型里，等于把维度 1 的一个具体取值当成全部，后续每加一种都要改 `AgentProfile`、设置页、连接层与权限流。
 - **决策**：把 Agent 接入拆成两个正交维度，配置里分别声明：
   - **传输（transport）**：Agent 进程/连接怎么建立。首期 `stdio`（子进程）与 `http`（HTTP 客户端）两种；预留 `ws`。
-  - **协议（protocol）**：连接建立后说什么。首期 `acp` 与 `openai-chat`（OpenAI 兼容）两种；预留 `anthropic-messages`。
+  - **协议（protocol）**：连接建立后说什么，即**响应格式（wire format）**。`transport=stdio` 下为 `acp`；`transport=http` 下有 `openai-chat`（Chat Completions）、`openai-responses`（Responses API）、`anthropic-messages`（Claude Messages）。三者请求体/响应体形状互不相同：Chat Completions 用 `messages[]` + `choices[].delta`，Responses 用 `input` + 语义化事件流（`response.output_text.delta` 等），Messages 用 `system` 独立字段 + `content[].text_delta` 与 `event:` 命名 SSE。首期只实现 `stdio+acp`，其余三种建模型与 UI、连接时明确拒绝。
   配置项从「命令三元组」改为**带 `transport` / `protocol` 判别字段的联合体**：
   ```json
   {

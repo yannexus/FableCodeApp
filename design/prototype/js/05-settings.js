@@ -184,6 +184,44 @@
     setTransport(btn.dataset.transport, { clearOther: true });
   }));
 
+  /* ---------- Protocol 选择联动 ----------
+     三种 wire format 的认证方式与必需头不同：Chat Completions / Responses 用 Bearer，
+     Anthropic Messages 用 x-api-key 且必须带 anthropic-version。选协议时给出提示并预置
+     对应认证方式，避免用户按「Bearer」去连 Anthropic 端点（必然 401）。 */
+  const PROTOCOL_HINTS = {
+    'openai-chat': 'OpenAI Chat Completions. Auth: Authorization: Bearer.',
+    'openai-responses': 'OpenAI Responses API. Auth: Authorization: Bearer. Body uses input[] and a semantic event stream.',
+    'anthropic-messages': 'Anthropic Messages. Auth: x-api-key plus a required anthropic-version header.'
+  };
+
+  /* 三种格式各有一条提示；未知值回落到通用说明，不留空白。 */
+  function syncProtocolHint() {
+    const hint = $('#agentHttpProtocolHint');
+    if (!hint) return;
+    hint.textContent = PROTOCOL_HINTS[$('#agentHttpProtocol').value]
+      || 'Wire format of the endpoint. Determines request/response shape.';
+  }
+
+  const httpProtocol = $('#agentHttpProtocol');
+  httpProtocol.addEventListener('change', () => {
+    syncProtocolHint();
+    /* 仅当用户还没手动改过认证方式时才预置：切协议不该覆盖已有选择。 */
+    const authType = $('#agentAuthType');
+    if (!authType.dataset.touched) {
+      authType.value = httpProtocol.value === 'anthropic-messages' ? 'api-key' : 'bearer';
+    }
+    $('#agentAuthHint').textContent = authType.value === 'api-key'
+      ? 'Sent as x-api-key. Environment variable name only — never written to disk.'
+      : 'Environment variable name only — the key itself is never written to disk.';
+  });
+
+  $('#agentAuthType').addEventListener('change', e => {
+    e.target.dataset.touched = '1';
+    $('#agentAuthHint').textContent = e.target.value === 'api-key'
+      ? 'Sent as x-api-key. Environment variable name only — never written to disk.'
+      : 'Environment variable name only — the key itself is never written to disk.';
+  });
+
   /* HTTP 连接探测：只做一次轻量握手，不发起真实对话（§9.2）。 */
   $('#agentTestConn').addEventListener('click', () => {
     const target = $('#agentEndpointCheck');
