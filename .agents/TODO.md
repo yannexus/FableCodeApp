@@ -118,5 +118,6 @@
 
 ## 其他 / 流程
 
+- [x] **TD-001 按钮字号一致性隐患**（已修，2026-10-29 / FableUI 0.1.2 / ADR-017）：`FButtonUI` 布局/基线读 `getFont()`、绘制改为也读 `getFont()`（原先读 `metrics.fontSize()`），首选宽度同口径；`updateMetrics` 只在字号真变时回写字体。应用层不用再配对 `setMetrics`，动字号不会再偏心；回归保护在框架 `FButtonUITest`（2 项逐像素等价用例）。
 - [ ] 选定 LICENSE 协议并替换占位文本
 - [ ] 同步维护 README / DEVELOPMENT / ROADMAP / HANDOFF / MEMORY

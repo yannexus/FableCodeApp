@@ -133,7 +133,6 @@ final class DrawerTabButton extends JLabel {
     protected void paintComponent(Graphics graphics) {
         Graphics2D copy = (Graphics2D) graphics.create();
         try {
-            com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
             java.awt.Color textColor = active ? FableCodeTokens.text()

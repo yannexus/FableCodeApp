@@ -124,11 +124,15 @@
 
 这些是视觉目标，Swing 的字号与 Windows DPI 映射需实测，不直接把像素值当印刷点值。
 
-**自绘文字的抗锯齿（强制）**：任何 `paintComponent` 里自己 `drawString` / `TextLayout.draw` 的地方，都必须显式设置文字抗锯齿，**禁止硬编码 `VALUE_TEXT_ANTIALIAS_ON`**：
+**自绘文字的抗锯齿（框架已内置，2026-10-29 起应用层零配置）**：Swing 的 `Graphics2D` **默认不做**文字抗锯齿——实测一段 13px 正文在屏幕上只有 1 种亮度级（硬锯齿），而框架按钮是 ClearType。FableUI 0.1.2 起由框架统一处理：
 
-- 文字底下**已铺不透明底色**（组件自己填了底、或祖先链上有 `isOpaque()` 为真的容器）→ `FFormPainter.applyOpaqueSurfaceTextHints(g)`，跟随平台（Windows 上是 ClearType 子像素）。
-- 文字落在**透明/半透明表面**上（链接、空态、加载遮罩）→ `FFormPainter.applyTextHints(g)`，灰度。
-- 拿不准时用 `FFormPainter.applyTextHintsFor(g, this)`，它按祖先链自动判定。
+- **内容区**：窗口内容面板包一层 `FTextSurface`，子孙组件经 `Graphics` 继承，**新增自绘组件不需要任何额外调用**。
+- **标题栏 / 消息框**：框架自己在绘制入口处理，应用侧不用管。
+- **不可继承的位置**（`JPopupMenu` / `JToolTip` / 自建 `JDialog` 内容）才需要显式调框架入口：`FTextAntialiasing.apply(g, this)`（按祖先链判定）/ `applyOpaque(g)`（确定不透明）/ `applyGrayscale(g)`（确定半透明）。
+
+**禁止**硬编码 `VALUE_TEXT_ANTIALIAS_ON` / `RenderingHints` 常量（灰度正是"发虚"的来源），也禁止再引入应用层的抗锯齿封装类或调 `FFormPainter.applyTextHints*`（0.1.2 起已废弃，只剩转发）。
+
+**排障开关**：`-Dfable.text.antialiasing=platform|grayscale|off`，默认 `platform`。不做成用户可见设置——抗锯齿跟随操作系统 ClearType 才是正确行为，再叠一层应用内开关会让"系统关了应用还开着"成为可能。
 
 不这么做的后果是肉眼可见的：框架绘制的按钮文字是 ClearType（笔画实、着墨多），自己绘制的表格/日志文字若用灰度，同一屏上就是「有的清晰、有的发虚」。实测同一段文字，ClearType 的着色像素数是灰度的 1.7 倍、平均亮度 150 vs 188——这就是"发虚"的量化含义。
 
@@ -140,6 +144,7 @@
 
 - 普通按钮高 32，小型工具按钮 28；模态框主行动 32–36。只有一个明确主行动，次操作用低强调或文本按钮。
 - 按钮具备 normal、hover、pressed、focus、disabled、loading；加载时保持宽度，避免布局跳动。禁用原因应可通过旁侧说明或可访问描述获知。
+- 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 `TECH_DECISIONS.md` ADR-017。
 - 树/列表行高 28；选中背景贯穿可点区域。文件状态标记与名称分开，不使用 emoji 充当图标。
 - 输入框默认轻边界，聚焦强调；校验失败在字段下方给具体原因，不用弹窗逐个报字段错误。
 - 分隔线可拖动命中区域 6–8，视觉线仍为 1；提供键盘替代开合操作。

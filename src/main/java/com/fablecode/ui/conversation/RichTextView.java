@@ -198,7 +198,6 @@ public final class RichTextView extends JComponent {
     protected void paintComponent(Graphics graphics) {
         Graphics2D copy = (Graphics2D) graphics.create();
         try {
-            com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             // 首次绘制时取真实 FontRenderContext 重排一次，之后宽度不变就不再重排。

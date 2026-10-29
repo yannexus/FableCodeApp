@@ -182,3 +182,5 @@
 - **Windows 路径与空格**：进程启动参数按数组原样传递，禁止走 shell 二次解析。
 - **`.properties` + `MessageFormat`**：单引号需双写（`It''s`），资源评审逐条检查；不得用 `Properties.load(InputStream)` 的 ISO-8859-1 老路径。
 - **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。
+- **文字抗锯齿由框架统一处理（2026-10-29，FableUI 0.1.2 / ADR-002）**：Swing 的 `Graphics2D` 默认**不做**文字抗锯齿，但没有进程级开关（实测 `UIManager.put(KEY_TEXT_ANTIALIASING, …)`、`-Dswing.aatext`、`-Dawt.useSystemAAFontSettings` **全部无效**）。FableUI 0.1.2 起由 `FTextSurface` 根容器在 `paint()` 入口注入一次、子孙经 `Graphics` 继承，策略在 `com.fable.paint.FTextAntialiasing`（`-Dfable.text.antialiasing=platform|grayscale|off`，默认 platform）。**应用层不要再出现任何抗锯齿代码**：内容区 / 弹窗各包一层 `new FTextSurface(...)` 即可，标题栏与 `FMessageBox` 框架已自带。
+- **按钮字号以组件字体为唯一真源（TD-001 已修，2026-10-29 / FableUI 0.1.2 / ADR-017）**：`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻同步到组件字体，之后布局 / 基线 / 绘制都读 `getFont()`，所以**不再需要**「先 `setFont` 再 `setMetrics`」的配对纪律。改字号仍推荐 `FButtonUI.setFontSize(...)`；`setMetrics` 与 `setFont` 谁后调用谁赢。

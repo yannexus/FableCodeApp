@@ -103,7 +103,6 @@ final class SettingLabel extends JLabel {
     protected void paintComponent(Graphics graphics) {
         Graphics2D copy = (Graphics2D) graphics.create();
         try {
-            com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
             if (!copy.getFontRenderContext().equals(renderContext)) {
                 renderContext = copy.getFontRenderContext();
                 measuredWidth = -1;

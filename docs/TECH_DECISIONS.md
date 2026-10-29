@@ -157,7 +157,57 @@
 
 ---
 
+## ADR-016 · 文字抗锯齿下沉到 FableUI（0.1.2），应用层不再逐组件设置
+
+- **状态**：Superseded by FableUI ADR-002（保留作过程记录）
+- **日期**：2026-10-29（同日两次修订）
+- **上下文**：Swing 的 `Graphics2D` **默认不做**文字抗锯齿（实测 13px 正文在屏幕上只有 1 种亮度级，边缘是硬锯齿），而 FableUI 0.1.1 只在自身绘制路径（按钮等）里设置提示。应用层于是变成「谁画字谁负责设置」，一度有 15 处散落调用。第一版方案是把「根容器 + 三档开关」做在应用层（`ui/theme/TextRendering` + `ui/component/TextSurfacePane`）；随后确认这套机制与业务无关、任何 FableUI 使用方都需要，且标题栏（`layeredPane` 装饰层，不是内容面板子节点）的同类问题也应在框架内解决。
+- **决策**：
+  1. **能力下沉到 FableUI 0.1.2**：`com.fable.paint.FTextAntialiasing`（三档策略，系统属性 `-Dfable.text.antialiasing=platform|grayscale|off`）+ `com.fable.components.FTextSurface`（根容器，在 `paint()` 入口注入一次）。
+  2. **标题栏由框架自己解决**：`FTitleBar.paint()` 统一设置，使用方通过 `addAccessoryComponent` 塞进去的控件不再需要自己声明。`FMessageBox` 内容面板也改由 `FTextSurface` 承载。
+  3. **应用层归零**：删除 `ui/theme/TextRendering`、`ui/component/TextSurfacePane` 与 `TextAntialiasingTest`（框架已有覆盖）；业务代码不再出现任何 `applyTextHints*` 调用。
+  4. **主窗口与弹窗各包一层框架根容器**：`frame.setContentPane(new FTextSurface(root))`、`dialog.setContentPane(new FTextSurface(panel))`。这是全项目仅剩的两处相关代码。
+  5. **不做用户可见设置**：抗锯齿跟随操作系统 ClearType 才是正确行为（框架读 `awt.font.desktophints` 并监听其变化），再叠一层应用内开关会让「系统关了应用还开着」成为可能。
+- **理由**：这套机制与业务无关，放在应用层等于每个使用方各复制一份；下沉后策略只定义一次，新增组件零负担。实测 8 个场景（standard / long / running / empty / failed / settings×3）+ Agent 编辑弹窗，在 `PLATFORM` 档下与逐组件方案**逐像素完全一致**（`diffPixels=0`），证明是纯粹的重构而非视觉改动。
+- **权衡**：
+  - 依赖 `Graphics` 继承这一 Swing 既有机制，属于隐式契约；框架侧有 `FTextAntialiasingTest` 与 `FTitleBarTest` 钉住（应用侧不再重复覆盖）。
+  - 全局强制子像素在**缩放变换**下会产生彩边（实测 1.5× 缩放时彩色像素 906、色偏 148），`GRAYSCALE`/`OFF` 档为 0；当前项目无缩放绘制路径。
+  - 曾试过 `UIManager.put(KEY_TEXT_ANTIALIASING, …)` 与 `-Dswing.aatext` / `-Dawt.useSystemAAFontSettings`，**实测均不改变 `Graphics2D` 上的 hint**，不能作为全局开关，故未采用。
+  - 代价是升级依赖：`fableui.version` 0.1.1 → 0.1.2，需先 `mvn install` 框架（离线或无私钥加 `-Dgpg.skip=true -Dmaven.source.skip=true -Dmaven.javadoc.skip=true`）。
+
+## ADR-017 · 按钮字号以组件字体为唯一真源（修 TD-001）
+
+- **状态**：Accepted（2026-10-29，随 FableUI 0.1.2 发布，框架侧 ADR-003）
+- **上下文**：`FButtonUI` 的字号有两条独立来源 —— 布局（`BasicButtonUI.layout`）与基线（`FFormPainter.centeredBaselineY`）都读 `component.getFont()`，绘制（`paintText`）却读 `metrics.fontSize()`。二者不一致时文字被画进按另一个字号量出来的框里，表现为「文案不居中」，严重时被裁。设置页三个 Save 按钮踩过：只调 `setType` + `setFont(13)`、未调 `setMetrics`，度量停在默认 14，当时的补救是补 `setMetrics(32, 12, 13, …)` 让两个 13 恰好相等 —— 任何一方单独调整都会静默复发。详见 TD-001 记录。
+- **决策**：按 ADR-014 第 5 条，改在框架层（FableUI 0.1.2，`docs/adr/0003-button-font-size-single-source.md`）：
+  1. **组件字体是唯一真源**：`paintText` 改用 `component.getFont()`；`measureContentWidth` 同口径（否则首选宽度按另一字号算出来会把文字裁掉）。
+  2. **度量的 `fontSize` 退化为「写入时同步一次」的输入**：`setMetrics` / `setFontSize` 仍然生效，但它们改的就是组件字体；之后使用方 `setFont` 的字号不会被渲染路径覆盖。
+  3. **`updateMetrics` 只在字号真变时回写字体**：改内边距 / 圆角 / 最小宽度不再顺手撤销使用方的 `setFont`。
+  4. **应用层不再需要「配对 setMetrics」的纪律**：`UI_DESIGN.md` §4.3 的「先 `setFont` 再 `setMetrics`」强制顺序作废；三个 Save 按钮上的 `setMetrics(..., 13, ...)` 保留，但其作用是高度 / 内边距 / 圆角，不再是「把字号凑齐」。
+- **理由**：框架侧一次修掉，所有使用方受益；相比「按钮工厂 + 架构测试兜底」（TD-001 方案 1/2），它消除的是**成因**而不是**症状**，也不需要给每个按钮加约定或给全项目加遍历断言。
+- **权衡**：
+  - **语义变化**：`setMetrics` 与 `setFont` 谁后调用谁赢（以前是「谁读谁说了算」）。这与 Swing 直觉一致，但意味着「先 `setMetrics(…13)` 再 `setFont(14)`」最终是 14px。
+  - **度量里的 `fontSize` 会与实际字体脱节**（`setFont(20)` 后读 `metrics.fontSize()` 仍是 12）。这是有意的：它记录「请求过的值」，且不再有代码依赖它做布局或绘制。
+  - 代价是升级依赖：`fableui.version` 0.1.1 → 0.1.2（与 ADR-016 同一次升级）。
+- **验证**：框架 `FButtonUITest` 新增 2 项逐像素等价用例（度量字号过期 / 只调 `setFont`），反向验证（把 `paintText` 改回按度量派生）会立刻失败；本项目 9 个界面场景重截与本改动前 `diffPixels=0`，即既有观感不变，修掉的是潜在陷阱。
+
+---
+
 ## 待定 / 需确认的决策
 
 - **LICENSE 协议选型**（项目当前私有，候选 MIT / Apache-2.0 / GPL-3.0，需核对 FableUI 许可后确定）。
 - `jpackage` 产物中 `acp/` 的期望位置与初始内容（`DESIGN.md` §15 第 16、20 项）。
+
+---
+
+## 待办 · 技术隐患与清理项
+
+> 已确认存在、但当前不阻塞交付的问题。每条须写清**成因**、**已踩过的现场**与**候选修复方案**，修复后从本节移除并把结论沉淀成 ADR。
+
+### TD-001 · `FButtonUI`：`setFont` 与 `setMetrics` 的字号不一致会让按钮文字偏心
+
+- **状态**：**已修复**（2026-10-29，FableUI 0.1.2 / 框架 ADR-003；本项目 ADR-017）
+- **成因（留档）**：框架里字号有两个来源 —— 布局与基线读 `component.getFont()`，绘制读 `metrics.fontSize()`，不一致时「框按 A 号字量、字按 B 号字画」，表现为文案偏上 / 偏下、不居中，严重时被裁。
+- **已踩过的现场**：设置页三个 Save 按钮（`AgentsPage` / `LoggingPage` / `AgentEditDialog`）只调 `setType` + `setFont(13)`、未调 `setMetrics`，度量落到默认 14，文案不居中；当时的补救是补 `setMetrics(32, 12, 13, RADIUS, 0)`，靠「两个 13 恰好相等」压住，任何一方单独调整都会静默复发。
+- **修复**：`paintText` 与 `measureContentWidth` 改为读组件字体，`resolveFont` 不再按度量派生；`updateMetrics` 只在字号真变时回写字体。详见 ADR-017。
+- **回归保护**：框架 `FButtonUITest.textRenderingIgnoresStaleMetricsFontSize` / `setFontAloneKeepsTextCentered` 两项逐像素等价用例；本项目侧无需再加架构断言把「字号必须配对」当纪律。

@@ -503,7 +503,6 @@ public final class ComposerPanel extends JPanel {
             }
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
-                com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
                 copy.setColor(FableCodeTokens.textMuted());
                 copy.setFont(getFont());
                 FontMetrics metrics = copy.getFontMetrics();

@@ -131,7 +131,8 @@ public final class AgentEditDialog {
         // 框架会自动给 JDialog 装自绘标题栏；弹窗正文里已经有标题，
         // 标题栏再显示一次就成了同一个标题连着出现两遍——清空它只留窗口按钮。
         com.fable.core.FableUI.controllerOf(dialog).getTitleBar().setTitleText("");
-        dialog.setContentPane(panel);
+        // 与主窗口一致：抗锯齿由框架根容器设一次，弹窗内所有自绘文字都继承。
+        dialog.setContentPane(new com.fable.components.FTextSurface(panel));
 
         // 尺寸交给 pack()。注意框架把标题栏叠在内容区之上并从内容区高度里扣掉，
         // 所以首选高度必须把这部分补回来，否则正文永远差一截、一打开就挂滚动条。
@@ -756,7 +757,6 @@ public final class AgentEditDialog {
             }
             java.awt.Graphics2D copy = (java.awt.Graphics2D) graphics.create();
             try {
-                com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
                 com.fablecode.ui.icon.FableCodeIcons.of(IconName.ALERT_CIRCLE, ERROR_ICON_SIZE,
                                 FableCodeTokens.dangerText())
                         .paintIcon(this, copy, 0, (getHeight() - ERROR_ICON_SIZE) / 2);

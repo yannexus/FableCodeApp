@@ -672,7 +672,6 @@ public final class InlineApprovalBlock extends JPanel {
         protected void paintComponent(Graphics graphics) {
             Graphics2D copy = (Graphics2D) graphics.create();
             try {
-                com.fable.components.FFormPainter.applyTextHintsFor(copy, this);
                 copy.setFont(getFont());
                 copy.setColor(getForeground());
                 FontMetrics metrics = copy.getFontMetrics();

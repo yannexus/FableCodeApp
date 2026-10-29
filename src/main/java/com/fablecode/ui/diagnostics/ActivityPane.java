@@ -99,8 +99,6 @@ public final class ActivityPane extends JComponent implements Scrollable {
         try {
             copy.setColor(FableCodeTokens.surface());
             copy.fillRect(0, 0, getWidth(), getHeight());
-            // 本组件自己先填 surface 底色再画字，表面确定不透明 → 用跟随平台的子像素抗锯齿。
-            com.fable.components.FFormPainter.applyOpaqueSurfaceTextHints(copy);
             copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             if (items.isEmpty()) {
                 paintEmpty(copy);

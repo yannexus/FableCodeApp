@@ -1,5 +1,6 @@
 package com.fablecode.ui;
 
+import com.fable.components.FTextSurface;
 import com.fable.components.FTitleBar;
 import com.fable.core.FableUI;
 import com.fable.components.TitleBarSlotPosition;
@@ -70,7 +71,8 @@ public final class FableCodeWindow {
 
         frame.setTitle(I18n.get(I18nKeys.APP_NAME));
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        frame.setContentPane(root);
+        // 文字抗锯齿由框架的根容器统一设置一次，整个窗口的子孙组件通过 Graphics 继承。
+        frame.setContentPane(new FTextSurface(root));
         frame.setMinimumSize(new Dimension(WorkbenchMetrics.MIN_WINDOW_WIDTH,
                 WorkbenchMetrics.MIN_WINDOW_HEIGHT));
         frame.setSize(WorkbenchMetrics.WINDOW_WIDTH, WorkbenchMetrics.WINDOW_HEIGHT);
@@ -184,6 +186,8 @@ public final class FableCodeWindow {
         TitleBarStrip strip = new TitleBarStrip();
         this.titleStrip = strip;
         strip.setBorder(BorderFactory.createEmptyBorder(0, TitleBarStrip.LEADING_PADDING, 0, 0));
+        // 标题栏的文字抗锯齿已由 FTitleBar 自己在绘制入口统一处理（框架 0.1.2），
+        // 这里直接塞组件即可，不需要再包一层。
         titleBar.addAccessoryComponent(strip, TitleBarSlotPosition.LEFT);
         titleBar.markInteractiveContent(strip);
     }

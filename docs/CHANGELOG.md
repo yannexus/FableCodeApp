@@ -70,6 +70,18 @@
 - **跟进 FableUI 0.1.1 复查修复（2026-10-28）**：框架修复了 `FEmpty` 操作区盖住多行描述、`FSplitter` 折叠后拖拽预算/结构不变量、`FButtonUI` 加载指示器与度量同步、SVG 严格解析等问题；本项目用重建后的 0.1.1 重新编译验证（74 项测试全绿）。据此关闭偏差 D-007：空态按原型补回「Explain this repository」示例行动（点击只填草稿并聚焦，不直接发送，间距取框架常量 20 而原型 16）；更正 `ComposerPanel.ActionButton` 里关于 `FButtonUI.setMinWidth` 的过期注释（0.1.1 起对 PRIMARY 已生效，按钮宽度仍按当前字体度量现算以适配缩放）。新增 i18n key `ui.chat.empty_action`。
 - **修复标题栏系统按钮底色与标题栏不一致**：`fablecode-theme.css` 补声明 `--title-button-background` / `--close-button-background`。框架内置主题里写的是 `var(--title-background)`，而 `var()` 在解析期就按内置主题定值，不跟随本文件的覆盖，导致三个按钮透出 `#26282B`（标题栏为 `#1C1D22`）。
 - **测试**：新增 `FableCodeTokensTest`（3 项，反射校验 `KEY_*` ↔ `--fc-*` 双向一致、字体族为逻辑字体）；`mvn -B test` → 74 项，0 失败、4 跳过。
+- **登记 FableUI 隐患 TD-001（2026-10-28，仅文档）**：`FButtonUI` 的布局/基线读 `getFont()`、绘制读 `metrics.fontSize()`，任何按钮**只调 `setFont` 不调 `setMetrics`**（或两者字号冲突）都会文字偏心——设置页三个 Save 按钮的「文案不居中」即此因。`TECH_DECISIONS.md` 新增「待办 · 技术隐患与清理项」章节记录成因、已踩现场、影响范围与四套候选修复方案（按钮工厂收敛 / 架构测试兜底 / API 顺序约定 / 上游修 `paintText`）；`UI_DESIGN.md` §4.3 补入强制顺序**先 `setFont` 定族、再 `setMetrics` 定字号**。
+- **修掉 TD-001：按钮文字偏心（2026-10-29，FableUI 0.1.2 / ADR-017）**：`FButtonUI` 的布局与基线读 `component.getFont()`、绘制却读 `metrics.fontSize()`，两条路径一旦不一致（只调 `setFont` 不调 `setMetrics`，或先 `setMetrics(…13)` 再 `setFont(14)`），文字就被画进按另一个字号量出来的框里 —— 这就是设置页三个 Save 按钮「文案不居中」的根因，此前的补法是让两个 13 恰好相等。
+  - **框架侧修复**（`FButtonUI`）：`paintText` 直接用 `component.getFont()`，`measureContentWidth` 同口径（与 `BasicButtonUI.layout` 一致，否则首选宽度按另一字号算会把文字裁掉），`resolveFont` 不再按度量派生；`updateMetrics` 只在字号真变时回写字体（改内边距 / 圆角不再撤销使用方 `setFont`）。
+  - **应用层无需改动**：`UI_DESIGN.md` §4.3 的「先 `setFont` 再 `setMetrics`」强制顺序作废；三个 Save 按钮上的 `setMetrics(..., 13, ...)` 保留，作用回到「高度 / 内边距 / 圆角」。
+  - **验证**：框架 `FButtonUITest` 新增 2 项逐像素等价用例（度量字号过期 / 只调 `setFont`），把 `paintText` 改回按度量派生会立刻失败；本项目 9 个场景重截 `diffPixels=0`（既有观感不变，修掉的是潜在陷阱）；`mvn -B test` 116 项全绿。
+
+- **文字抗锯齿改为框架级能力（2026-10-29，ADR-016 → FableUI 0.1.2 / ADR-002）**：Swing 的 `Graphics2D` 默认不做文字抗锯齿（实测 13px 正文在屏幕上只有 1 种亮度级，即硬锯齿），此前靠 15 处 `FFormPainter.applyTextHints*` 逐个组件设置，漏一处就发虚。
+  - **第一版（应用层）**：新增 `ui/theme/TextRendering` + `ui/component/TextSurfacePane`，主窗口 / 弹窗各包一层。验证 8 场景 + 弹窗逐像素一致（`diffPixels=0`）。
+  - **下沉框架（最终形态）**：确认这套机制与业务无关后移植进 FableUI 0.1.2 —— `com.fable.paint.FTextAntialiasing`（三档 `-Dfable.text.antialiasing=platform|grayscale|off`，默认 `platform`）+ `com.fable.components.FTextSurface`（根容器，在 `paint()` 入口注入一次，子孙经 `Graphics` 继承）；`FTitleBar.paint()` 与 `FMessageBox` 由框架自己处理标题栏 / 消息框。
+  - **应用层归零**：删除 `ui/theme/TextRendering`、`ui/component/TextSurfacePane`、`TextAntialiasingTest`；移除 14 处逐组件调用；主窗口与 `AgentEditDialog` 各留一行 `new FTextSurface(...)`，全项目再无抗锯齿相关代码。
+  - **验证**：`pom.xml` `fableui.version` 0.1.1 → 0.1.2；8 个预览场景 + Agent 编辑弹窗在 `platform` 档下与改造前**逐像素完全一致**（`diffPixels=0`）；`grayscale` / `off` 档正文与标题栏同步变化。实测 `UIManager.put(KEY_TEXT_ANTIALIASING, …)` 与 `-Dswing.aatext` / `-Dawt.useSystemAAFontSettings` 均不生效，不能作为全局开关。
+  - **测试**：`mvn -B test` → 116 项全绿（框架侧 361 项，新增 `FTextAntialiasingTest` 11 项 + `FTitleBarTest` 1 项）。
 
 ### 删除
 - **现有 UI 代码整体删除（2026-10-27）**，准备按 `UI_DESIGN.md` + `design/ui-prototype.html` 重构：
