@@ -233,6 +233,18 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 - 决定后审批块就地收起为结果行（Allowed once / Always allowed / Rejected / Cancelled），保留在会话中供回溯；不弹成功 toast，不把结果伪装成 Agent 消息。
 - 审计由服务层记录；UI 不记录完整命令、敏感参数或用户内容。
 
+### 7.3 会话级权限档位
+
+审批是**逐次**的门禁；档位是**会话范围**的默认策略。两者并存：档位决定「要不要问」，审批块决定「这次允不允许」。
+
+- 位置：输入器操作栏，紧挨在会话级 Agent 选择器**右侧**。芯片形如 `🔒 Allow file edits ⌄`，图标与文字同时表达档位，不只靠颜色。
+- 档位列表**由 Agent 声明**（ACP 的 `session/new` 返回模式，或 HTTP 适配器的等价配置），应用只呈现与回传 `modeId`，**不写死档位名**，也不按名称猜语义。首期原型示例四档：`Ask every time` / `Allow file edits` / `Allow everything` / `Plan only`。
+- 每一项给出一句后果说明（会/不会弹审批、能做什么）。**`Allow everything` 用危险语义**：选中态是危险色描边与警示图标，不是成功绿；选中后芯片与面板底部都换成警示文案（`Nothing will prompt in this session`），提醒用户当前不再逐次确认。
+- 运行中 / 等待审批 / 取消中**不可改档位**（进程已起，中途改规则等于悄悄放宽后续请求）；芯片禁用并提示先 Stop。与 Agent 选择器同一约束。
+- 与 Agent 选择器共用输入器同一角落的浮层锚点，因此两者**互斥展开**：打开一个必须收起另一个，不允许叠在一起。
+- 切换档位只影响**后续**请求，不追溯已发出的审批；不弹成功 toast（与 §9.3 一致）。切换后状态栏不新增常驻项。
+- 能力不支持时该控件**不出现**（Agent 未声明任何模式），由空态或设置页引导，不画一个点不动的下拉。
+
 ## 8. Git 与分支切换
 
 ### 8.1 只读 Git 面板
@@ -261,7 +273,19 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 顶部显示配置路径、User file/Builtin 来源、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。列表为原生表格：Name / ID / Command / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
 
-工具栏 `Add` 打开**同一个弹窗的空白态**（标题 `Add agent`、主行动 `Add agent`），不另做一套表单；保存通过校验后追加到列表并置未保存态。编辑弹窗约 640 宽，字段依次为 id、displayName、command、args（每行一个参数）、env（键值表格）、enabled。args 原样保存，不按空格拆分；env 提示不保存密钥。Check command 只探测可执行性，不做模型调用。错误在字段下展示，保留输入，不关闭弹窗。
+工具栏 `Add` 打开**同一个弹窗的空白态**（标题 `Add agent`、主行动 `Add agent`），不另做一套表单；保存通过校验后追加到列表并置未保存态。编辑弹窗约 640 宽，字段依次为 id、displayName、**transport 选择**、enabled，以及依赖 transport 的字段组（见下）。错误在字段下展示，保留输入，不关闭弹窗。
+
+**表单按 `transport` 切换字段组**（不是每个服务商一套弹窗，`DESIGN.md` §9.1 / ADR-018）：
+
+| `transport` | 字段 | 说明 |
+|---|---|---|
+| 公共 | id、displayName、enabled | 无论哪种形态都要 |
+| `stdio`（本机 CLI） | command、args（每行一个参数）、env（键值表格）、`protocol` 选择 | args 原样保存，不按空格拆分；env 提示不保存密钥；`Check command` 只探测可执行性，不做模型调用 |
+| `http`（远程服务） | baseUrl、model、headers（键值表格）、`protocol` 选择、auth（类型 + **环境变量名**） | **auth 只填变量名，不填密钥值**；`Test connection` 只做一次轻量握手探测，不发起真实对话 |
+
+- 切换 `transport` 时保留已填的公共字段（id / displayName / enabled），清空另一组的专属字段并在弹窗内提示，避免把 command 带进 http 条目。
+- `protocol` 是可选项而非自由文本：只列出该 `transport` 下应用已实现的适配器；未实现的不出现在列表里，也不允许手填绕过。
+- 列表表格的 `Command` 列对 HTTP 条目显示 `baseUrl` 与协议（如 `http://…/v1 · openai-chat`），不显示为空或 `—`；表头随之改为 `Endpoint`。
 
 服务校验规则见 [DESIGN.md §9.1](DESIGN.md)：id 非空且唯一，匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`；displayName 最长 64、空则回退 id；command 必填；args 单项最多 512 且不可 null；env 名称合法、值最长 2048；默认项必须存在，回退规则由服务层负责。GUI 校验不能替代服务层。
 

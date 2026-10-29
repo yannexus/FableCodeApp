@@ -1,0 +1,24 @@
+/* ============================================================
+   2. Review chrome (prototype only, outside the product window)
+   ============================================================ */
+.review-bar{
+  flex:none;min-height:40px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding:7px 12px;
+  background:#0a0b0e;border-bottom:1px solid #202229;user-select:none;
+}
+.review-label{display:flex;align-items:center;gap:8px;font:11px/1 var(--mono);color:#5f6470;white-space:nowrap;flex:none}
+.review-label b{color:#8b90a0;font-weight:600}
+.review-scenes{display:flex;align-items:center;flex-wrap:wrap;gap:1px;min-width:0;flex:1 1 auto}
+.review-size{flex:none}
+@media (max-width:1500px){.review-size{display:none}}
+.review-scenes::-webkit-scrollbar{display:none}
+.scene-btn{
+  height:24px;padding:0 7px;border:none;border-radius:5px;background:transparent;
+  color:#7c8190;font-size:11px;white-space:nowrap;cursor:pointer;
+}
+.scene-btn:hover{background:#1a1c22;color:#c7cbd6}
+.scene-btn.on{background:#212430;color:#c8cbff}
+.review-spacer{flex:1}
+.review-size{font:10.5px/1 var(--mono);color:#4d5260;white-space:nowrap}
+
+.stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:stretch;overflow:auto;padding:0}
+body.is-small .stage{align-items:center;padding:16px}

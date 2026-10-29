@@ -1,0 +1,143 @@
+/* ============================================================
+   8. Settings (center view)
+   ============================================================ */
+.settings-view{flex:1;min-height:0;display:flex;background:var(--canvas)}
+.settings-nav{width:200px;flex:none;border-right:1px solid var(--border);padding:16px 8px;background:var(--surface)}
+.settings-nav .nav-title{font-size:12px;color:var(--text-3);padding:0 10px 8px}
+.settings-nav .nav-item{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:var(--r);font-size:13px;color:var(--text-2);cursor:pointer}
+.settings-nav .nav-item:hover{background:var(--raised);color:var(--text)}
+.settings-nav .nav-item.on{background:var(--accent-soft);color:var(--text)}
+.settings-body{flex:1;min-width:0;overflow:auto}
+.settings-inner{max-width:840px;margin:0 auto;padding:24px}
+.settings-inner h1{margin:0;font-size:18px;font-weight:500}
+.settings-inner .desc{margin:4px 0 0;font-size:13px;color:var(--text-3);line-height:1.55}
+.config-row{
+  display:flex;align-items:center;gap:8px;margin-top:16px;padding:9px 10px;
+  border:1px solid var(--border);border-radius:var(--r);background:var(--surface);font-size:12px;color:var(--text-3);
+}
+.config-row > svg{width:15px;height:15px;flex:none;color:var(--text-3)}
+.config-row .path{font-family:var(--mono);font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.config-row .spacer{flex:1}
+.badge{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:10px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.badge.user{background:var(--accent-soft);color:var(--accent-text)}
+.badge.warn{background:rgba(217,169,78,.12);color:#e5c07a}
+.mini{
+  height:24px;padding:0 8px;border:1px solid var(--border-strong);border-radius:5px;background:transparent;
+  color:var(--text-2);font-size:11.5px;cursor:pointer;white-space:nowrap;
+}
+.mini:hover{background:var(--raised);color:var(--text)}
+.mini:disabled{opacity:.4;cursor:not-allowed}
+
+.readonly-banner{
+  display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid rgba(217,169,78,.28);
+  border-radius:var(--r);background:rgba(217,169,78,.06);font-size:12px;color:#e0c184;
+}
+.readonly-banner svg{width:14px;height:14px;flex:none;color:var(--warning)}
+
+.agent-table{width:100%;border-collapse:collapse;margin-top:16px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.agent-table th{
+  text-align:left;font-size:11px;font-weight:500;color:var(--text-3);padding:8px 10px;
+  background:var(--surface);border-bottom:1px solid var(--border);
+}
+.agent-table td{padding:9px 10px;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text-2)}
+.agent-table tr:last-child td{border-bottom:none}
+.agent-table tbody tr{cursor:default}
+.agent-table tbody tr:hover td{background:rgba(255,255,255,.015)}
+.agent-table tbody tr.sel td{background:var(--accent-soft)}
+.agent-table .mono{font-family:var(--mono);font-size:12px;color:var(--text)}
+.agent-table .dim{color:var(--text-3);font-size:11.5px}
+.radio-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--border-strong);display:inline-block;position:relative;vertical-align:-2px}
+.radio-dot.on{border-color:var(--accent)}
+.radio-dot.on::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--accent)}
+.switch{position:relative;width:30px;height:17px;border-radius:9px;background:#3a3d46;border:none;padding:0;cursor:pointer;transition:background .12s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#c9cdd6;transition:transform .12s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(13px);background:#fff}
+
+.settings-toolbar{display:flex;align-items:center;gap:6px;margin-top:12px}
+.settings-toolbar .spacer{flex:1}
+.settings-foot{
+  display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);
+}
+.settings-foot .unsaved{font-size:12px;color:var(--warning)}
+.settings-foot .spacer{flex:1}
+.settings-foot .legal{font-size:11.5px;color:var(--text-3)}
+
+/* ---------- Form ---------- */
+.field{margin-bottom:12px}
+.field > label{display:block;font-size:12px;color:var(--text-2);margin-bottom:5px}
+.field .req{color:var(--danger);margin-left:2px}
+.input,.textarea{
+  width:100%;border:1px solid var(--border-strong);border-radius:var(--r);background:var(--sunken);
+  color:var(--text);font:13px/1.5 var(--sans);padding:7px 9px;outline:none;
+}
+.input.mono,.textarea.mono{font-family:var(--mono);font-size:12.5px}
+.input:focus,.textarea:focus{border-color:rgba(123,127,246,.6)}
+.textarea{min-height:66px;resize:vertical}
+.field-hint{font-size:11.5px;color:var(--text-3);margin-top:4px;line-height:1.45}
+.field-error{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#f0a0a0;margin-top:4px}
+.field-error svg{width:12px;height:12px}
+.check-result{display:flex;align-items:center;gap:6px;font-size:11.5px;margin-top:5px;color:var(--text-3)}
+.check-result svg{width:12px;height:12px;flex:none}
+.check-result.ok{color:var(--success)}
+.check-result.fail{color:#f0a0a0}
+
+/* ---------- Settings: sections, rows, controls ---------- */
+.settings-section{margin-top:22px}
+.settings-section .sec-title{font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em;padding-bottom:6px}
+.set-row{display:flex;align-items:flex-start;gap:16px;padding:11px 0;border-bottom:1px solid var(--border)}
+.set-row.first{border-top:1px solid var(--border)}
+.set-row.last{border-bottom:none}
+.set-label{flex:1;min-width:0}
+.set-label .t{font-size:13px;color:var(--text)}
+.set-label .d{font-size:12px;color:var(--text-3);margin-top:3px;line-height:1.5}
+.set-control{flex:none;display:flex;align-items:center;gap:6px;min-height:26px}
+.set-control .unit{font-size:11.5px;color:var(--text-3)}
+.segmented{display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--r);overflow:hidden}
+.segmented button{height:26px;padding:0 10px;border:0;background:transparent;color:var(--text-2);font:12px var(--sans);cursor:pointer}
+.segmented button + button{border-left:1px solid var(--border)}
+.segmented button:hover{background:var(--raised);color:var(--text)}
+.segmented button.on{background:var(--accent-soft);color:var(--accent-text)}
+.input.compact{width:64px;height:26px;padding:4px 8px;font-size:12px}
+.kv-list{margin-top:12px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.kv-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12.5px}
+.kv-row:last-child{border-bottom:none}
+.kv-row .k{width:132px;flex:none;color:var(--text-3);font-size:12px}
+.kv-row .v{font-family:var(--mono);font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv-row .spacer{flex:1}
+.badge.muted{background:var(--raised);color:var(--text-3)}
+
+/* ---------- Settings: state variants (read-only / unsaved / invalid / empty) ---------- */
+/* 只读：表格与工具栏整体降级，但路径与徽标仍可读、可复制。 */
+.agent-table.is-locked tbody tr{cursor:default}
+.agent-table.is-locked .radio-dot{opacity:.55}
+.agent-table.is-locked .switch{opacity:.45;cursor:not-allowed}
+.settings-toolbar.is-locked button{opacity:.42;cursor:not-allowed}
+.settings-toolbar.is-locked button:disabled{opacity:.42}
+.badge.locked{background:rgba(217,169,78,.12);color:#e5c07a}
+.ro-flag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#e0c184}
+.ro-flag svg{width:12px;height:12px;flex:none;color:var(--warning)}
+/* 表格空态：没有 Agent 时给出下一步，而不是留一片空白。 */
+.agent-empty{padding:26px 12px;text-align:center;color:var(--text-3);font-size:12.5px}
+.agent-empty .t{font-size:13px;color:var(--text-2);margin-bottom:4px}
+.agent-empty .d{font-size:12px;color:var(--text-3);line-height:1.5}
+/* 字段错误：边框转危险色，错误行紧随输入框下方。 */
+.input.is-error,.textarea.is-error{border-color:rgba(228,106,106,.65)}
+.form-grid{display:flex;gap:12px}
+.form-grid > .field{flex:1}
+.inline{display:flex;gap:6px}
+.inline .input{flex:1}
+.env-row{display:flex;gap:6px;margin-bottom:6px}
+.env-row .input{flex:1}
+.env-row .input.k{max-width:150px}
+
+/* ---------- Structural helpers ---------- */
+.panel{position:relative}
+.thread.empty{height:100%;justify-content:center}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:focus-visible,textarea:focus-visible{outline:none}
+body.is-small .session-head{padding:12px 16px 10px}
+body.is-small .thread{padding:16px 16px 8px}
+body.is-small .composer-wrap{padding:8px 16px 12px}
+body.is-small .settings-inner{padding:16px}
+body.is-small .statusbar .txt{max-width:38vw}

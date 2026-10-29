@@ -513,35 +513,75 @@ FableCode/
 
 位置：应用根目录下的 `acp/` 子目录，即 `<应用根目录>/acp/acp.json`。**GUI 可读写，手动编辑兼容；启动加载时应用不创建目录、不写文件；GUI 首次保存时按需创建目录与文件。**
 
+Agent 条目是**按 `transport` 判别的联合体**，不是「命令三元组」：本机 CLI 与远程 HTTP 服务各有自己的字段集（决策见 [TECH_DECISIONS.md](TECH_DECISIONS.md) ADR-018）。`version` 为 `2` 时写出完整字段；读取 `version=1`（只有 `command`/`args`/`env`）时按 `transport=stdio`、`protocol=acp` 推断，旧文件无需改动即可继续使用。
+
+本机 CLI（`transport=stdio`）：
+
 ```json
 {
-  "version": 1,
+  "version": 2,
   "defaultAgent": "opencode",
   "agents": [
     {
       "id": "opencode",
       "displayName": "OpenCode",
+      "enabled": true,
+      "transport": "stdio",
       "command": "opencode",
       "args": ["acp"],
-      "enabled": true,
-      "env": {}
+      "env": {},
+      "protocol": "acp"
     }
   ]
 }
 ```
 
-字段说明：
+HTTP 服务（`transport=http`，无子进程）：
+
+```json
+{
+  "id": "local-gateway",
+  "displayName": "Local Gateway",
+  "enabled": true,
+  "transport": "http",
+  "baseUrl": "http://127.0.0.1:8080/v1",
+  "protocol": "openai-chat",
+  "model": "gpt-4o-mini",
+  "headers": { "X-Org": "team-a" },
+  "auth": { "type": "bearer", "envVar": "FABLECODE_GW_TOKEN" }
+}
+```
+
+公共字段：
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| `version` | 是 | 配置格式版本，首期固定为 `1` |
+| `version` | 是 | 配置格式版本；`2` 为当前，`1` 仍可读（按 stdio+acp 推断） |
 | `defaultAgent` | 否 | 默认选中的 Agent `id`；缺失时取第一个 `enabled=true` 的条目 |
-| `agents[].id` | 是 | 唯一标识，供 `settings.json` 的 `activeAgent` 引用 |
+| `agents[].id` | 是 | 唯一标识，供 `settings.json` 的 `activeAgent` 引用；`^[a-z0-9][a-z0-9_-]{0,63}$` |
 | `agents[].displayName` | 否 | UI 显示名；缺失时回退 `id` |
-| `agents[].command` | 是 | 可执行文件名或绝对路径 |
-| `agents[].args` | 否 | 启动参数数组 |
 | `agents[].enabled` | 否 | 默认 `true`；`false` 时不在 UI 中展示 |
-| `agents[].env` | 否 | 追加环境变量；**不得存放密钥**，敏感值从外部注入 |
+| `agents[].transport` | 是 | `stdio`（本机子进程）/ `http`（远程服务）；`ws` 预留 |
+| `agents[].protocol` | 是 | `acp` / `openai-chat`；`anthropic-messages` 预留 |
+
+`transport=stdio` 专属：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `command` | 是 | 可执行文件名或绝对路径 |
+| `args` | 否 | 启动参数数组，原样传递 |
+| `env` | 否 | 追加环境变量；**不得存放密钥**，敏感值从外部注入 |
+
+`transport=http` 专属：
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `baseUrl` | 是 | 服务基址（含版本段，如 `/v1`）；必须是 `http`/`https` 绝对 URL |
+| `model` | 否 | 模型标识，随请求发送；缺失时用服务端默认 |
+| `headers` | 否 | 追加请求头；**不得存放密钥** |
+| `auth` | 否 | `{ "type": "bearer"\|"header"\|"none", "envVar": "VAR_NAME" }`；**只存环境变量名，不存密钥值**，运行时读取并注入 |
+
+**协议能力差异必须显式表达**：适配器声明 `capabilities`（`permissions` / `cancel` / `toolUse` / `streaming`）。ACP 有原生权限请求，OpenAI 兼容没有——后者靠会话级「权限档位」（[UI_DESIGN.md](UI_DESIGN.md) §7.3）承担门禁。UI 依能力决定是否展示审批块、Stop 与工具活动行，**不支持的不画假控件**。
 
 `acp.json` 由 `AcpConfigStore` 原子写入，写入前保留 `acp.json.bak`（仅保留一份）。字段校验见 8.6。
 

@@ -12,803 +12,25 @@
   limited to Swing vs CSS box-model differences and must be registered per UI_DESIGN.md §16.4.
   Icons: Lucide (ISC). Paths inlined as local SVG resources; activity 20px, controls 16px.
   This file is a design prototype only. It is not wired to ACP, Git, config IO or logs.
+
+  Layout (2026-10-29 拆分为多文件，只做物理切分，样式与行为未改):
+    prototype/css/01..08   样式，按 UI_DESIGN 章节分区，数字前缀即层叠顺序
+    prototype/js/00..09    脚本，按依赖顺序加载，共享同一全局词法作用域
+    本文件                  只剩 HTML 结构
+  用 <link> / <script src> 而非 ES module 与 fetch：后两者在 file:// 下会被 CORS
+  拦掉，双击打开必须仍然可用。
+
   Scene switch (top bar) = the review scenarios required by UI_DESIGN.md §13, plus state
   variants for the states §6/§8/§10 require (failed, git clean/not-a-repo, settings pages).
 -->
-<style>
-/* ============================================================
-   1. Tokens — docs/UI_DESIGN.md §4.1
-   ============================================================ */
-:root{
-  color-scheme: dark;
-  --canvas:#17181c;
-  --surface:#1c1d22;
-  --raised:#23252c;
-  --sunken:#121317;
-
-  --border:#2a2c33;
-  --border-strong:#3a3d47;
-
-  --text:#e6e7ea;
-  --text-2:#a2a6b0;
-  --text-3:#71757f;
-
-  --accent:#7b7ff6;
-  --accent-soft:rgba(123,127,246,.14);
-  --accent-text:#b9bcff;
-
-  --success:#4cc38a;
-  --warning:#d9a94e;
-  --danger:#e46a6a;
-
-  /* 字体：本轮统一以微软雅黑为主（UI 与代码块同一套），先保证中英文观感一致，
-     字形细节与等宽列对齐留到后续再调。 */
-  --sans:"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  --mono:"Microsoft YaHei UI", "Microsoft YaHei", "Cascadia Code", Consolas, ui-monospace, monospace;
-
-  --r:6px;
-  --r-input:8px;
-}
-*{box-sizing:border-box}
-[hidden]{display:none !important}
-html,body{height:100%;margin:0}
-body{
-  background:#0c0d10;color:var(--text);
-  font:13px/1.5 var(--sans);
-  overflow:hidden;-webkit-font-smoothing:antialiased;
-  display:flex;flex-direction:column;height:100%;
-}
-::selection{background:rgba(123,127,246,.32)}
-::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-thumb{background:#34373f;border:2px solid transparent;background-clip:content-box;border-radius:8px}
-::-webkit-scrollbar-thumb:hover{background:#454956;background-clip:content-box}
-::-webkit-scrollbar-track{background:transparent}
-button{font:inherit}
-.sprite{position:absolute;width:0;height:0;overflow:hidden}
-.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.ic-20{width:20px;height:20px}
-.spin{animation:spin .9s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-
-/* ============================================================
-   2. Review chrome (prototype only, outside the product window)
-   ============================================================ */
-.review-bar{
-  flex:none;min-height:40px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding:7px 12px;
-  background:#0a0b0e;border-bottom:1px solid #202229;user-select:none;
-}
-.review-label{display:flex;align-items:center;gap:8px;font:11px/1 var(--mono);color:#5f6470;white-space:nowrap;flex:none}
-.review-label b{color:#8b90a0;font-weight:600}
-.review-scenes{display:flex;align-items:center;flex-wrap:wrap;gap:1px;min-width:0;flex:1 1 auto}
-.review-size{flex:none}
-@media (max-width:1500px){.review-size{display:none}}
-.review-scenes::-webkit-scrollbar{display:none}
-.scene-btn{
-  height:24px;padding:0 7px;border:none;border-radius:5px;background:transparent;
-  color:#7c8190;font-size:11px;white-space:nowrap;cursor:pointer;
-}
-.scene-btn:hover{background:#1a1c22;color:#c7cbd6}
-.scene-btn.on{background:#212430;color:#c8cbff}
-.review-spacer{flex:1}
-.review-size{font:10.5px/1 var(--mono);color:#4d5260;white-space:nowrap}
-
-.stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:stretch;overflow:auto;padding:0}
-body.is-small .stage{align-items:center;padding:16px}
-
-/* ============================================================
-   3. App shell
-   ============================================================ */
-.app{
-  flex:1;min-width:0;height:100%;display:flex;flex-direction:column;
-  background:var(--canvas);position:relative;overflow:hidden;
-}
-body.is-small .app{
-  flex:0 0 auto;width:960px;height:640px;
-  border:1px solid var(--border-strong);border-radius:8px;
-  box-shadow:0 24px 60px rgba(0,0,0,.5);
-}
-
-/* ---------- Title bar (40) ---------- */
-.titlebar{
-  height:40px;flex:none;display:flex;align-items:center;gap:8px;
-  padding:0 0 0 8px;background:var(--surface);border-bottom:1px solid var(--border);
-  position:relative;user-select:none;
-}
-.project-btn{
-  display:flex;align-items:center;gap:7px;height:28px;padding:0 8px;
-  border:none;border-radius:var(--r);background:transparent;color:var(--text);cursor:pointer;
-}
-.project-btn:hover{background:var(--raised)}
-.project-btn svg{width:16px;height:16px;color:var(--text-2)}
-.project-btn .pname{font-size:13px;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.project-btn .chev{width:14px;height:14px;color:var(--text-3)}
-.tb-sep{width:1px;height:16px;background:var(--border);flex:none}
-.tb-session{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;color:var(--text-3)}
-.tb-session .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
-.tb-session .dot.busy{background:var(--warning)}
-.tb-session .dot.ready{background:var(--success)}
-.tb-session .dot.error{background:var(--danger)}
-.tb-session .s-name{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
-.tb-session .s-agent{color:var(--text-3);white-space:nowrap}
-.titlebar .spacer{flex:1}
-.win-controls{display:flex;height:40px;margin-left:12px;flex:none}
-.win-btn{width:44px;display:grid;place-items:center;border:none;background:transparent;color:var(--text-2);cursor:pointer}
-.win-btn svg{width:14px;height:14px}
-.win-btn:hover{background:var(--raised);color:var(--text)}
-.win-btn.close:hover{background:#c94a4a;color:#fff}
-
-/* ---------- Workbench row ---------- */
-.workbench{flex:1;min-height:0;display:flex}
-
-/* ---------- Activity bars (48) ---------- */
-.activity{width:48px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:var(--surface)}
-.activity.left{border-right:1px solid var(--border)}
-.activity.right{border-left:1px solid var(--border)}
-.act-btn{
-  position:relative;width:36px;height:36px;display:grid;place-items:center;
-  border:none;border-radius:var(--r);background:transparent;color:var(--text-3);cursor:pointer;
-}
-.act-btn svg{width:20px;height:20px}
-.act-btn:hover{background:var(--raised);color:var(--text)}
-.act-btn.active{background:var(--accent-soft);color:var(--text)}
-.act-btn.active::before{
-  content:"";position:absolute;left:-6px;top:9px;bottom:9px;width:2px;
-  border-radius:1px;background:var(--accent);
-}
-.activity.right .act-btn.active::before{left:auto;right:-6px}
-.activity .grow{flex:1}
-.activity .divider{width:24px;height:1px;background:var(--border);margin:5px 0;flex:none}
-
-/* ---------- Side panels ---------- */
-.panel{flex:none;display:flex;flex-direction:column;background:var(--surface);min-height:0}
-.panel.left{width:256px;border-right:1px solid var(--border)}
-.panel.right{width:288px;border-left:1px solid var(--border)}
-.panel.collapsed{display:none}
-.panel-head{height:40px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 12px}
-.panel-title{font-size:13px;font-weight:500;color:var(--text-2);white-space:nowrap}
-.panel-head .spacer{flex:1}
-.tool-btn{
-  width:28px;height:28px;display:grid;place-items:center;border:none;border-radius:var(--r);
-  background:transparent;color:var(--text-3);cursor:pointer;
-}
-.tool-btn:hover{background:var(--raised);color:var(--text)}
-.tool-btn svg{width:16px;height:16px}
-.tool-btn:disabled{opacity:.4;cursor:not-allowed}
-
-/* ---------- Branch bar (32) ---------- */
-.branch-bar{
-  height:32px;flex:none;margin:0 8px 4px;display:flex;align-items:center;gap:8px;padding:0 8px;
-  border:1px solid var(--border);border-radius:var(--r);background:transparent;
-  color:var(--text-2);cursor:pointer;text-align:left;
-}
-.branch-bar:hover{background:var(--raised);color:var(--text)}
-.branch-bar > svg{width:16px;height:16px;flex:none}
-.branch-bar .name{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.branch-bar .dirty{color:var(--warning);font-weight:600;flex:none}
-.branch-bar .chev{width:14px;height:14px;color:var(--text-3);flex:none}
-
-/* ---------- File tree ---------- */
-.tree{flex:1;overflow:auto;padding:2px 6px 12px}
-.row{
-  display:flex;align-items:center;gap:6px;height:28px;padding:0 6px;
-  border-radius:var(--r);font-size:13px;color:var(--text-2);white-space:nowrap;
-}
-.row:hover{background:var(--raised);color:var(--text)}
-.row .tw{width:14px;height:14px;display:grid;place-items:center;color:var(--text-3);flex:none}
-.row .tw svg{width:13px;height:13px}
-.row .fi{width:16px;height:16px;flex:none;color:var(--text-3)}
-.row .nm{overflow:hidden;text-overflow:ellipsis}
-.row .mark{margin-left:auto;font-size:11px;font-weight:600;color:var(--warning)}
-
-/* ---------- Agent sessions ---------- */
-.sessions-view{flex:1;display:flex;flex-direction:column;min-height:0}
-.session-list{flex:1;overflow:auto;padding:4px 8px}
-.session{padding:8px 10px;border-radius:var(--r);border:1px solid transparent;cursor:default}
-.session:hover{background:var(--raised)}
-.session.active{background:var(--accent-soft);border-color:rgba(123,127,246,.28)}
-.session .s-title{font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.session .s-meta{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12px;color:var(--text-3)}
-.session .s-meta .sep{color:var(--border-strong)}
-.session .s-state{color:var(--text-2)}
-.session .s-state.run{color:var(--warning)}
-.session-new-wrap{flex:none;padding:8px}
-.session-new{
-  width:100%;height:32px;display:flex;align-items:center;justify-content:center;gap:6px;
-  border:1px solid var(--border);border-radius:var(--r);background:transparent;
-  color:var(--text-2);font-size:12px;cursor:pointer;
-}
-.session-new:hover{border-color:var(--border-strong);color:var(--text);background:var(--raised)}
-.session-new svg{width:15px;height:15px}
-
-/* ---------- Status bar (24) ---------- */
-.statusbar{
-  height:24px;flex:none;display:flex;align-items:center;gap:12px;padding:0 8px 0 12px;
-  background:var(--surface);border-top:1px solid var(--border);
-  font-size:12px;color:var(--text-3);user-select:none;
-}
-.statusbar .st{display:flex;align-items:center;gap:6px;min-width:0}
-.statusbar .st .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
-.statusbar .st .dot.busy{background:var(--warning)}
-.statusbar .st .dot.ready{background:var(--success)}
-.statusbar .st .dot.error{background:var(--danger)}
-.statusbar .st .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw}
-.statusbar .spacer{flex:1}
-.statusbar .log-hint{display:flex;align-items:center;gap:5px;white-space:nowrap;border:none;background:transparent;padding:0 4px;border-radius:4px;font:inherit;cursor:pointer}
-.statusbar .log-hint:hover{background:rgba(217,169,78,.14)}
-.statusbar .log-hint svg{width:13px;height:13px}
-.statusbar .log-hint.warn{color:var(--warning)}
-.sb-btn{
-  height:20px;display:inline-flex;align-items:center;gap:5px;padding:0 7px;border:none;border-radius:4px;
-  background:transparent;color:var(--text-3);font-size:11.5px;cursor:pointer;white-space:nowrap;
-}
-.sb-btn:hover{background:var(--raised);color:var(--text)}
-.sb-btn svg{width:13px;height:13px}
-.sb-btn.on{background:var(--accent-soft);color:var(--accent-text)}
-
-/* ============================================================
-   4. Center: session header, messages, composer, drawer
-   ============================================================ */
-.center{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--canvas);position:relative}
-
-.chat-view{flex:1;min-height:0;display:flex;flex-direction:column}
-.session-head{
-  position:relative;flex:none;padding:14px 24px 12px;border-bottom:1px solid var(--border);
-}
-.session-details-pop{left:24px;top:52px;width:360px;padding:8px 12px}
-.session-head .title{
-  font-size:18px;line-height:1.35;font-weight:500;color:var(--text);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.session-head .meta{
-  display:flex;align-items:center;flex-wrap:wrap;row-gap:4px;gap:8px;margin-top:3px;font-size:12px;color:var(--text-3);
-}
-.session-head .meta .dot{width:6px;height:6px;border-radius:50%;background:var(--warning);flex:none}
-.session-head .meta .dot.ready{background:var(--success)}
-.session-head .meta .dot.error{background:var(--danger)}
-.session-head .meta .sep{color:var(--border-strong)}
-.session-head .details{
-  display:inline-flex;align-items:center;gap:4px;border:none;background:transparent;
-  color:var(--text-3);font-size:12px;cursor:pointer;padding:2px 4px;border-radius:4px;
-}
-.session-head .details:hover{background:var(--raised);color:var(--text-2)}
-.session-head .details svg{width:13px;height:13px}
-.session-head .approval-jump{
-  display:inline-flex;align-items:center;gap:4px;height:21px;padding:0 8px;
-  border:1px solid rgba(217,169,78,.3);border-radius:10px;
-  background:rgba(217,169,78,.08);color:#e5c07a;font-size:12px;cursor:pointer;
-}
-.session-head .approval-jump:hover{background:rgba(217,169,78,.14)}
-
-.chat-scroll{flex:1;overflow:auto;scroll-behavior:auto}
-.thread{max-width:840px;margin:0 auto;padding:24px 24px 8px;display:flex;flex-direction:column;gap:24px}
-
-/* ---------- Messages (no cards) ---------- */
-.msg{display:flex;flex-direction:column;gap:8px}
-.msg-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--text-3)}
-.msg-head .who{font-size:13px;font-weight:500;color:var(--text-2)}
-.msg-head .time{font-size:12px;color:var(--text-3)}
-.msg-body{font-size:14px;line-height:1.5;color:#d9dbe1}
-.msg-body p{margin:0 0 10px}
-.msg-body p:last-child{margin-bottom:0}
-.msg-body strong{color:var(--text);font-weight:600}
-.msg-body ul,.msg-body ol{margin:6px 0 10px;padding-left:20px}
-.msg-body li{margin:3px 0}
-.msg-body h3{font-size:14px;font-weight:600;color:var(--text);margin:16px 0 8px}
-.msg-body h3:first-child{margin-top:0}
-.msg-body code{
-  font-family:var(--mono);font-size:12.5px;background:var(--raised);border-radius:4px;
-  padding:1px 5px;color:#c9cbff;
-}
-.msg.user .msg-body{
-  background:var(--surface);border-radius:var(--r);padding:10px 12px;color:var(--text);
-}
-.msg.user .msg-body p{margin:0}
-
-/* ---------- Tool activity row (compact, expandable) ---------- */
-.tool-rows{display:flex;flex-direction:column;margin:12px 0 2px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
-.tool-row{border-bottom:1px solid var(--border)}
-.tool-row:last-child{border-bottom:none}
-.tool-line{display:flex;align-items:center;gap:8px;height:34px;padding:0 2px;font-size:13px;color:var(--text-2)}
-.tool-row.expandable .tool-line{cursor:pointer}
-.tool-line:hover{color:var(--text)}
-.tool-btn:disabled{opacity:.4;cursor:not-allowed}
-.tool-line .tw{width:14px;height:14px;display:grid;place-items:center;color:var(--text-3);flex:none}
-.tool-line .tw svg{width:13px;height:13px}
-.tool-line .ti{width:15px;height:15px;flex:none;color:var(--text-3)}
-.tool-line .tname{font-weight:500;color:var(--text-2);flex:none}
-.tool-line .targ{
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  font-family:var(--mono);font-size:12px;color:var(--text-3);
-}
-.tool-line .spacer{flex:1}
-.tool-line .state{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-3);white-space:nowrap}
-.tool-line .state svg{width:13px;height:13px}
-.tool-line .state.ok{color:var(--success)}
-.tool-line .state.run{color:var(--warning)}
-.tool-line .state.wait{color:var(--warning)}
-.tool-line .state.fail{color:var(--danger)}
-.tool-line .dur{font-family:var(--mono);font-size:12px;color:var(--text-3);white-space:nowrap}
-.tool-detail{padding:2px 24px 10px;font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);overflow:auto}
-.tool-detail .k{color:var(--text-3)}
-.tool-detail pre{margin:6px 0 0;padding:8px 10px;background:var(--sunken);border:1px solid var(--border);border-radius:var(--r);overflow:auto;white-space:pre}
-
-/* ---------- Code block ---------- */
-.code-block{margin:12px 0 0;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);overflow:hidden}
-.code-head{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-3)}
-.code-head .lang{text-transform:none;color:var(--text-3)}
-.code-head .spacer{flex:1}
-.copy-btn{
-  display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;border:none;border-radius:4px;
-  background:transparent;color:var(--text-3);font-size:11.5px;cursor:pointer;
-}
-.copy-btn:hover{background:var(--raised);color:var(--text)}
-.copy-btn svg{width:13px;height:13px}
-.code-block pre{margin:0;padding:12px 14px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.45;color:#d3d6de}
-.tok-k{color:#c6a0ff}
-.tok-s{color:#a9d98a}
-.tok-c{color:#707786}
-.tok-n{color:#e8a07a}
-.tok-f{color:#9db8ff}
-
-/* ---------- System note ---------- */
-.sys-note{
-  display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-3);
-  padding-left:1px;
-}
-.sys-note svg{width:13px;height:13px;flex:none}
-.sys-note.warn{color:var(--warning)}
-.sys-note.warn svg{color:var(--warning)}
-
-/* ---------- Streaming caret (no blinking) ---------- */
-.caret{display:inline-block;width:2px;height:14px;background:var(--accent);vertical-align:-2px;margin-left:3px;border-radius:1px}
-
-/* ---------- Empty state ---------- */
-.empty{
-  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding:24px;text-align:center;
-}
-.empty .e-ic{color:var(--text-3);margin-bottom:12px}
-.empty .e-ic svg{width:28px;height:28px}
-.empty h2{margin:0;font-size:18px;font-weight:500;color:var(--text)}
-.empty p{margin:6px 0 0;font-size:13px;color:var(--text-3);max-width:420px;line-height:1.55}
-.empty .e-action{margin-top:16px}
-.btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;
-  border:1px solid var(--border-strong);border-radius:var(--r);background:var(--raised);
-  color:var(--text);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;
-}
-.btn:hover{background:#2a2d35;border-color:#464a56}
-.btn:disabled{opacity:.42;cursor:not-allowed}
-.btn svg{width:15px;height:15px}
-.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn-primary:hover{background:#8b8ef8;border-color:#8b8ef8}
-.btn-quiet{background:transparent;border-color:transparent;color:var(--text-2)}
-.btn-quiet:hover{background:var(--raised);color:var(--text)}
-.btn-danger{background:transparent;border-color:rgba(228,106,106,.45);color:#f0a0a0}
-.btn-danger:hover{background:rgba(228,106,106,.1);border-color:rgba(228,106,106,.65)}
-
-/* ---------- Composer ---------- */
-.composer-wrap{flex:none;padding:8px 24px 16px;background:var(--canvas)}
-.composer{
-  max-width:840px;margin:0 auto;border:1px solid var(--border);border-radius:var(--r-input);
-  background:var(--surface);
-}
-.composer:focus-within{border-color:rgba(123,127,246,.55)}
-.composer textarea{
-  display:block;width:100%;min-height:52px;max-height:200px;resize:none;outline:none;border:none;
-  background:transparent;color:var(--text);padding:11px 12px 2px;font:14px/1.5 var(--sans);
-}
-.composer textarea::placeholder{color:var(--text-3)}
-.composer-bar{display:flex;align-items:center;gap:8px;padding:2px 8px 8px 12px}
-.composer-bar .hint{font-size:12px;color:var(--text-3);white-space:nowrap}
-.composer-bar .spacer{flex:1}
-.composer .btn{height:30px}
-.send-btn{
-  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:none;border-radius:var(--r);
-  background:var(--accent);color:#fff;font-size:13px;font-weight:500;cursor:pointer;
-}
-.send-btn:hover{background:#8b8ef8}
-.send-btn:disabled{background:var(--raised);color:var(--text-3);cursor:not-allowed}
-.send-btn svg{width:15px;height:15px}
-
-/* ---------- Composer agent picker (§6.3) ---------- */
-.composer-bar{position:relative}
-.agent-chip{
-  display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;
-  border:1px solid var(--border);background:transparent;color:var(--text-2);
-  font-size:12px;cursor:pointer;white-space:nowrap;
-}
-.agent-chip:hover:not(:disabled){background:var(--raised);color:var(--text);border-color:var(--border-strong)}
-.agent-chip:disabled{opacity:.45;cursor:not-allowed}
-.agent-chip svg{width:13px;height:13px;color:var(--text-3)}
-.agent-pop{bottom:32px;left:8px;width:240px;padding:5px}
-.agent-pop .pop-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px}
-.agent-pop .pop-item .check{margin-left:auto;color:var(--accent);width:14px;height:14px}
-.agent-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
-
-/* ---------- Auxiliary drawer ---------- */
-.drawer{flex:none;height:200px;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface)}
-.drawer.collapsed{display:none}
-.drawer-head{height:32px;flex:none;display:flex;align-items:center;gap:1px;padding:0 8px 0 4px;border-bottom:1px solid var(--border)}
-.dtab{
-  height:32px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;font-size:12px;
-  color:var(--text-3);background:transparent;border:none;cursor:pointer;
-  border-bottom:1px solid transparent;margin-bottom:-1px;
-}
-.dtab:hover{color:var(--text-2)}
-.dtab.on{color:var(--text);border-bottom-color:var(--accent)}
-.dtab svg{width:14px;height:14px}
-.drawer-head .spacer{flex:1}
-.drawer-body{flex:1;overflow:auto;font-size:12px}
-
-.act-line{display:grid;grid-template-columns:78px 16px 1fr auto auto;align-items:center;gap:8px;height:28px;padding:0 12px;color:var(--text-2)}
-.act-line:hover{background:var(--raised)}
-.act-line .t{font-family:var(--mono);font-size:11px;color:var(--text-3)}
-.drawer-empty{padding:16px 12px;font-size:12px;color:var(--text-3)}
-.act-line .s{display:grid;place-items:center}
-.act-line .s svg{width:13px;height:13px}
-.act-line .s.ok{color:var(--success)}
-.act-line .s.run{color:var(--warning)}
-.act-line .s.fail{color:var(--danger)}
-.act-line .tool{color:var(--text);font-size:12px;font-weight:500;min-width:52px}
-.act-line .arg{font-family:var(--mono);font-size:11.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.act-line .dur{font-family:var(--mono);font-size:11px;color:var(--text-3)}
-
-.log-line{display:grid;grid-template-columns:82px 44px 68px 1fr;gap:8px;padding:2px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.55;white-space:nowrap}
-.log-line:hover{background:var(--raised)}
-.log-line .lt{color:#5d6370}
-.log-line .lv{font-weight:600}
-.lv.info{color:#8aa4e8}
-.lv.debug{color:#9b93d8}
-.lv.warn{color:var(--warning)}
-.lv.error{color:var(--danger)}
-.log-line .ch{color:#7c8496}
-.log-line .msg{color:#b9bec9;overflow:hidden;text-overflow:ellipsis}
-pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line-height:1.5;color:#b9bec9;white-space:pre;overflow:auto}
-.pane-note{padding:7px 12px;border-bottom:1px solid var(--border);font-size:11.5px;color:var(--text-3)}
-.log-tools{display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:1}
-.filter{height:22px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--sunken);color:var(--text-2);font-size:11px;outline:none}
-.follow{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-3);white-space:nowrap}
-.follow input{accent-color:var(--accent);margin:0}
-.log-tools .spacer{flex:1}
-.log-tools .buf{font-family:var(--mono);font-size:10.5px;color:var(--text-3);white-space:nowrap}
-
-/* ============================================================
-   5. Right panel — Git (read-only)
-   ============================================================ */
-.git-top{display:flex;align-items:center;gap:7px;padding:0 12px 8px;font-size:12px;color:var(--text-2)}
-.git-top svg{width:15px;height:15px;color:var(--text-3)}
-.git-top .name{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.git-top .sync{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--text-3);white-space:nowrap}
-.git-group{margin-top:2px}
-.git-group-head{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:12px;color:var(--text-2)}
-.git-group-head .tw{width:14px;height:14px;display:grid;place-items:center;color:var(--text-3)}
-.git-group-head .tw svg{width:13px;height:13px}
-.git-group-head .cnt{font-size:11px;color:var(--text-3);font-family:var(--mono)}
-.git-group-head .spacer{flex:1}
-.git-file{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px 0 30px;font-size:12.5px;color:var(--text-2)}
-.git-file:hover{background:var(--raised);color:var(--text)}
-.git-file .st{width:14px;flex:none;text-align:center;font-family:var(--mono);font-size:11px;font-weight:600}
-.git-file .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
-.git-file .dir{font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.git-file .st.m{color:var(--warning)}
-.git-file .st.a{color:var(--success)}
-.git-file .st.d{color:var(--danger)}
-.git-file .st.u{color:var(--success)}
-.git-state{margin:12px;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r);text-align:center;font-size:12px;line-height:1.6;color:var(--text-3)}
-.git-state .t{font-size:12.5px;color:var(--text-2);margin-bottom:2px}
-.git-note{margin-top:auto;padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--text-3)}
-
-/* ============================================================
-   6. Popovers
-   ============================================================ */
-.popover{
-  position:absolute;z-index:40;background:var(--raised);border:1px solid var(--border-strong);
-  border-radius:var(--r-input);box-shadow:0 12px 32px rgba(0,0,0,.38);overflow:hidden;
-}
-.popover[hidden]{display:none}
-.project-pop{top:38px;left:8px;width:280px;padding:5px}
-.pop-item{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:5px;font-size:13px;color:var(--text-2);cursor:pointer}
-.pop-item:hover{background:#2a2d35;color:var(--text)}
-.pop-item svg{width:15px;height:15px;color:var(--text-3)}
-.pop-item .check{margin-left:auto;color:var(--accent)}
-.pop-sep{height:1px;background:var(--border);margin:5px 2px}
-
-.branch-pop{
-  position:absolute;left:8px;width:360px;top:76px;z-index:30;background:var(--raised);
-  border:1px solid var(--border-strong);border-radius:var(--r-input);box-shadow:0 12px 32px rgba(0,0,0,.38);
-  overflow:hidden;
-}
-.branch-pop[hidden]{display:none}
-.bp-search{display:flex;align-items:center;gap:7px;padding:8px 10px;border-bottom:1px solid var(--border)}
-.bp-search svg{width:14px;height:14px;color:var(--text-3);flex:none}
-.bp-search input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--text);font-size:12.5px}
-.bp-search input::placeholder{color:var(--text-3)}
-.bp-list{max-height:216px;overflow:auto;padding:5px}
-.bp-item{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;border-radius:5px;font-size:12.5px;color:var(--text-2);cursor:pointer}
-.bp-item:hover{background:#2a2d35;color:var(--text)}
-.bp-item.current{background:var(--accent-soft);color:var(--text)}
-.bp-item svg{width:14px;height:14px;color:var(--text-3);flex:none}
-.bp-item .cur{margin-left:auto;font-size:10.5px;color:var(--accent-text)}
-.bp-empty{padding:16px 12px;text-align:center;font-size:12px;color:var(--text-3)}
-.bp-foot{border-top:1px solid var(--border);padding:6px 10px;display:flex;gap:10px;font-size:10.5px;color:var(--text-3)}
-
-/* ============================================================
-   7. Modal base
-   ============================================================ */
-.modal-layer{
-  position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
-  background:rgba(8,9,12,.62);padding:16px;
-}
-.modal-layer.open{display:flex}
-.modal-layer.stack{z-index:70}
-/* 弹窗是一个整体面板：标题、内容、操作按钮都在同一层流式排布，
-   不再拆出独立的 footer 横条（footer 的边框与另一套底色会让它看起来像
-   另一个容器，小窗口下还会把按钮挤到可视区外）。 */
-.modal{
-  width:min(640px,100%);max-height:calc(100% - 24px);
-  background:var(--raised);border:1px solid var(--border-strong);border-radius:10px;
-  box-shadow:0 24px 56px rgba(0,0,0,.5);overflow:auto;
-  padding:16px 18px 18px;
-}
-.modal.medium{width:min(560px,100%)}
-.modal-head{display:flex;align-items:flex-start;gap:10px;padding:0 0 10px}
-.modal-head .m-ic{width:28px;height:28px;display:grid;place-items:center;border-radius:var(--r);background:var(--accent-soft);color:var(--accent-text);flex:none}
-.modal-head .m-ic svg{width:16px;height:16px}
-.modal-head .m-ic.warn{background:rgba(217,169,78,.12);color:#e5c07a}
-.modal-head .m-ic.danger{background:rgba(228,106,106,.12);color:#f0a0a0}
-.modal-head .m-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.35}
-.modal-head .m-sub{font-size:12px;color:var(--text-3);margin-top:2px;line-height:1.5}
-.modal-head .spacer{flex:1}
-.modal-body{padding:0}
-/* 操作按钮：内容流里的最后一行。两个按钮成组靠右紧挨着——Cancel 与主行动是
-   同一组决策，分成左右两端会让它们看起来属于两个不同的区域。 */
-.modal-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px}
-.modal-actions .btn{height:32px}
-/* 弹窗底色是 --raised，而 .btn 默认底色也是 --raised——同色会让次要按钮（Cancel）
-   在弹窗里看起来「只有文字没有按钮」。这里给弹窗内的非主色按钮一个更亮的填充，
-   保证在任何弹窗里都看得出按钮边界。 */
-.modal .btn:not(.btn-primary):not(.btn-danger){background:#2e313a;border-color:var(--border-strong);color:var(--text)}
-.modal .btn:not(.btn-primary):not(.btn-danger):hover{background:#383c46;border-color:#4a4f5c}
-
-.kv{display:flex;gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px solid var(--border)}
-.kv:last-child{border-bottom:none}
-.kv .k{width:92px;flex:none;color:var(--text-3)}
-.kv .v{color:var(--text-2);min-width:0;word-break:break-word}
-.kv .v.mono{font-family:var(--mono);font-size:12px;color:var(--text)}
-.kv .copy{flex:none;margin-left:auto}
-.cmd-box{
-  margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r);
-  background:var(--sunken);font-family:var(--mono);font-size:12px;line-height:1.5;
-  color:var(--text-2);white-space:pre-wrap;word-break:break-word;
-}
-.section-label{font-size:12px;font-weight:500;color:var(--text-2);margin:16px 0 8px}
-.note{
-  display:flex;gap:8px;margin-top:12px;padding:9px 10px;border:1px solid rgba(217,169,78,.28);
-  border-radius:var(--r);background:rgba(217,169,78,.06);font-size:12px;line-height:1.5;color:#e0c184;
-}
-.note > svg{width:14px;height:14px;flex:none;margin-top:1px;color:var(--warning)}
-.note.danger{border-color:rgba(228,106,106,.3);background:rgba(228,106,106,.06);color:#eeb0b0}
-.note.danger > svg{color:var(--danger)}
-.note b{color:var(--text);font-weight:600}
-.pending-chip{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;background:var(--raised);font-size:11px;color:var(--text-3);white-space:nowrap}
-
-/* ---------- Inline permission approval (§7) ---------- */
-.approval{
-  background:var(--surface);
-  border-left:3px solid var(--warning);
-  border-radius:0 var(--r) var(--r) 0;
-  overflow:hidden;
-}
-.approval-head{display:flex;align-items:flex-start;gap:10px;padding:12px 14px 8px}
-.a-ic{width:26px;height:26px;display:grid;place-items:center;border-radius:var(--r);background:rgba(217,169,78,.12);color:#e5c07a;flex:none}
-.a-ic svg{width:15px;height:15px}
-.a-title{font-size:14px;font-weight:500;color:var(--text)}
-.a-sub{font-size:12px;color:var(--text-3);margin-top:2px;line-height:1.5}
-.approval-head .spacer{flex:1}
-.approval-body{padding:0 14px 4px;max-height:240px;overflow:auto}
-.approval-body .kv{padding:5px 0}
-.approval-foot{
-  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-  padding:10px 14px;border-top:1px solid var(--border);background:var(--sunken);
-}
-.approval-foot .spacer{flex:1}
-.approval-foot .btn{height:30px}
-.approval-options{display:flex;align-items:center;gap:8px}
-.approval-options .btn{flex:none}
-.approval-result{
-  display:flex;align-items:center;gap:10px;padding:10px 12px;
-  background:var(--surface);
-  border-left:3px solid var(--success);
-  border-radius:0 var(--r) var(--r) 0;
-}
-.approval-result.neutral{border-left-color:var(--border-strong)}
-.a-res-ic{
-  width:22px;height:22px;display:grid;place-items:center;border-radius:5px;
-  background:rgba(76,195,138,.1);color:var(--success);flex:none;
-}
-.a-res-ic svg{width:14px;height:14px}
-.a-res-ic.neutral{background:var(--raised);color:var(--text-2)}
-.a-res-text{min-width:0}
-.a-res-title{font-size:13px;color:var(--text)}
-.a-res-sub{font-family:var(--mono);font-size:11.5px;color:var(--text-3);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.approval-result .spacer{flex:1}
-
-/* ---------- Inline error block (§10: 摘要 → 影响 → 技术详情 → 动作行) ---------- */
-.error-block{
-  display:flex;gap:10px;margin-top:12px;padding:12px 14px;
-  border:1px solid rgba(228,106,106,.32);border-left:3px solid var(--danger);
-  border-radius:0 var(--r) var(--r) 0;background:rgba(228,106,106,.06);
-}
-.error-block.warn{border-color:rgba(217,169,78,.32);border-left-color:var(--warning);background:rgba(217,169,78,.07)}
-.error-block .e-ic{flex:none;color:var(--danger);margin-top:1px}
-.error-block.warn .e-ic{color:var(--warning)}
-.error-block .e-ic svg{width:15px;height:15px}
-.error-block .e-main{flex:1;min-width:0}
-.error-block .e-title{font-size:13px;font-weight:600;color:var(--text)}
-.error-block .e-impact{margin-top:4px;font-size:12.5px;line-height:1.55;color:var(--text-2)}
-.error-block .e-detail{
-  margin-top:10px;padding:8px 10px;max-height:140px;overflow:auto;
-  border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);
-  font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);white-space:pre
-}
-.error-block .e-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
-.error-block .e-foot .spacer{flex:1}
-.error-block .e-foot .btn{height:30px}
-.error-block .e-foot .btn-quiet{padding:0 8px}
-
-/* ---------- Branch confirm ---------- */
-.compare{display:flex;align-items:center;gap:8px;margin-top:2px;padding:10px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);font-family:var(--mono);font-size:12px}
-.compare .b{display:inline-flex;align-items:center;gap:6px;min-width:0;color:var(--text-2)}
-.compare .b svg{width:13px;height:13px;color:var(--text-3);flex:none}
-.compare .b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.compare .arrow{color:var(--text-3);flex:none}
-.compare .b.to span{color:var(--accent-text)}
-
-/* ============================================================
-   8. Settings (center view)
-   ============================================================ */
-.settings-view{flex:1;min-height:0;display:flex;background:var(--canvas)}
-.settings-nav{width:200px;flex:none;border-right:1px solid var(--border);padding:16px 8px;background:var(--surface)}
-.settings-nav .nav-title{font-size:12px;color:var(--text-3);padding:0 10px 8px}
-.settings-nav .nav-item{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:var(--r);font-size:13px;color:var(--text-2);cursor:pointer}
-.settings-nav .nav-item:hover{background:var(--raised);color:var(--text)}
-.settings-nav .nav-item.on{background:var(--accent-soft);color:var(--text)}
-.settings-body{flex:1;min-width:0;overflow:auto}
-.settings-inner{max-width:840px;margin:0 auto;padding:24px}
-.settings-inner h1{margin:0;font-size:18px;font-weight:500}
-.settings-inner .desc{margin:4px 0 0;font-size:13px;color:var(--text-3);line-height:1.55}
-.config-row{
-  display:flex;align-items:center;gap:8px;margin-top:16px;padding:9px 10px;
-  border:1px solid var(--border);border-radius:var(--r);background:var(--surface);font-size:12px;color:var(--text-3);
-}
-.config-row > svg{width:15px;height:15px;flex:none;color:var(--text-3)}
-.config-row .path{font-family:var(--mono);font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.config-row .spacer{flex:1}
-.badge{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:10px;font-size:10.5px;font-weight:600;white-space:nowrap}
-.badge.user{background:var(--accent-soft);color:var(--accent-text)}
-.badge.warn{background:rgba(217,169,78,.12);color:#e5c07a}
-.mini{
-  height:24px;padding:0 8px;border:1px solid var(--border-strong);border-radius:5px;background:transparent;
-  color:var(--text-2);font-size:11.5px;cursor:pointer;white-space:nowrap;
-}
-.mini:hover{background:var(--raised);color:var(--text)}
-.mini:disabled{opacity:.4;cursor:not-allowed}
-
-.readonly-banner{
-  display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid rgba(217,169,78,.28);
-  border-radius:var(--r);background:rgba(217,169,78,.06);font-size:12px;color:#e0c184;
-}
-.readonly-banner svg{width:14px;height:14px;flex:none;color:var(--warning)}
-
-.agent-table{width:100%;border-collapse:collapse;margin-top:16px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
-.agent-table th{
-  text-align:left;font-size:11px;font-weight:500;color:var(--text-3);padding:8px 10px;
-  background:var(--surface);border-bottom:1px solid var(--border);
-}
-.agent-table td{padding:9px 10px;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text-2)}
-.agent-table tr:last-child td{border-bottom:none}
-.agent-table tbody tr{cursor:default}
-.agent-table tbody tr:hover td{background:rgba(255,255,255,.015)}
-.agent-table tbody tr.sel td{background:var(--accent-soft)}
-.agent-table .mono{font-family:var(--mono);font-size:12px;color:var(--text)}
-.agent-table .dim{color:var(--text-3);font-size:11.5px}
-.radio-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--border-strong);display:inline-block;position:relative;vertical-align:-2px}
-.radio-dot.on{border-color:var(--accent)}
-.radio-dot.on::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--accent)}
-.switch{position:relative;width:30px;height:17px;border-radius:9px;background:#3a3d46;border:none;padding:0;cursor:pointer;transition:background .12s}
-.switch::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#c9cdd6;transition:transform .12s}
-.switch.on{background:var(--accent)}
-.switch.on::after{transform:translateX(13px);background:#fff}
-
-.settings-toolbar{display:flex;align-items:center;gap:6px;margin-top:12px}
-.settings-toolbar .spacer{flex:1}
-.settings-foot{
-  display:flex;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);
-}
-.settings-foot .unsaved{font-size:12px;color:var(--warning)}
-.settings-foot .spacer{flex:1}
-.settings-foot .legal{font-size:11.5px;color:var(--text-3)}
-
-/* ---------- Form ---------- */
-.field{margin-bottom:12px}
-.field > label{display:block;font-size:12px;color:var(--text-2);margin-bottom:5px}
-.field .req{color:var(--danger);margin-left:2px}
-.input,.textarea{
-  width:100%;border:1px solid var(--border-strong);border-radius:var(--r);background:var(--sunken);
-  color:var(--text);font:13px/1.5 var(--sans);padding:7px 9px;outline:none;
-}
-.input.mono,.textarea.mono{font-family:var(--mono);font-size:12.5px}
-.input:focus,.textarea:focus{border-color:rgba(123,127,246,.6)}
-.textarea{min-height:66px;resize:vertical}
-.field-hint{font-size:11.5px;color:var(--text-3);margin-top:4px;line-height:1.45}
-.field-error{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#f0a0a0;margin-top:4px}
-.field-error svg{width:12px;height:12px}
-.check-result{display:flex;align-items:center;gap:6px;font-size:11.5px;margin-top:5px;color:var(--text-3)}
-.check-result svg{width:12px;height:12px;flex:none}
-.check-result.ok{color:var(--success)}
-.check-result.fail{color:#f0a0a0}
-
-/* ---------- Settings: sections, rows, controls ---------- */
-.settings-section{margin-top:22px}
-.settings-section .sec-title{font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em;padding-bottom:6px}
-.set-row{display:flex;align-items:flex-start;gap:16px;padding:11px 0;border-bottom:1px solid var(--border)}
-.set-row.first{border-top:1px solid var(--border)}
-.set-row.last{border-bottom:none}
-.set-label{flex:1;min-width:0}
-.set-label .t{font-size:13px;color:var(--text)}
-.set-label .d{font-size:12px;color:var(--text-3);margin-top:3px;line-height:1.5}
-.set-control{flex:none;display:flex;align-items:center;gap:6px;min-height:26px}
-.set-control .unit{font-size:11.5px;color:var(--text-3)}
-.segmented{display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--r);overflow:hidden}
-.segmented button{height:26px;padding:0 10px;border:0;background:transparent;color:var(--text-2);font:12px var(--sans);cursor:pointer}
-.segmented button + button{border-left:1px solid var(--border)}
-.segmented button:hover{background:var(--raised);color:var(--text)}
-.segmented button.on{background:var(--accent-soft);color:var(--accent-text)}
-.input.compact{width:64px;height:26px;padding:4px 8px;font-size:12px}
-.kv-list{margin-top:12px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--surface)}
-.kv-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12.5px}
-.kv-row:last-child{border-bottom:none}
-.kv-row .k{width:132px;flex:none;color:var(--text-3);font-size:12px}
-.kv-row .v{font-family:var(--mono);font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kv-row .spacer{flex:1}
-.badge.muted{background:var(--raised);color:var(--text-3)}
-
-/* ---------- Settings: state variants (read-only / unsaved / invalid / empty) ---------- */
-/* 只读：表格与工具栏整体降级，但路径与徽标仍可读、可复制。 */
-.agent-table.is-locked tbody tr{cursor:default}
-.agent-table.is-locked .radio-dot{opacity:.55}
-.agent-table.is-locked .switch{opacity:.45;cursor:not-allowed}
-.settings-toolbar.is-locked button{opacity:.42;cursor:not-allowed}
-.settings-toolbar.is-locked button:disabled{opacity:.42}
-.badge.locked{background:rgba(217,169,78,.12);color:#e5c07a}
-.ro-flag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#e0c184}
-.ro-flag svg{width:12px;height:12px;flex:none;color:var(--warning)}
-/* 表格空态：没有 Agent 时给出下一步，而不是留一片空白。 */
-.agent-empty{padding:26px 12px;text-align:center;color:var(--text-3);font-size:12.5px}
-.agent-empty .t{font-size:13px;color:var(--text-2);margin-bottom:4px}
-.agent-empty .d{font-size:12px;color:var(--text-3);line-height:1.5}
-/* 字段错误：边框转危险色，错误行紧随输入框下方。 */
-.input.is-error,.textarea.is-error{border-color:rgba(228,106,106,.65)}
-.form-grid{display:flex;gap:12px}
-.form-grid > .field{flex:1}
-.inline{display:flex;gap:6px}
-.inline .input{flex:1}
-.env-row{display:flex;gap:6px;margin-bottom:6px}
-.env-row .input{flex:1}
-.env-row .input.k{max-width:150px}
-
-/* ---------- Structural helpers ---------- */
-.panel{position:relative}
-.thread.empty{height:100%;justify-content:center}
-button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input:focus-visible,textarea:focus-visible{outline:none}
-body.is-small .session-head{padding:12px 16px 10px}
-body.is-small .thread{padding:16px 16px 8px}
-body.is-small .composer-wrap{padding:8px 16px 12px}
-body.is-small .settings-inner{padding:16px}
-body.is-small .statusbar .txt{max-width:38vw}
-</style>
+<link rel="stylesheet" href="prototype/css/01-tokens.css">
+<link rel="stylesheet" href="prototype/css/02-review-chrome.css">
+<link rel="stylesheet" href="prototype/css/03-shell.css">
+<link rel="stylesheet" href="prototype/css/04-conversation.css">
+<link rel="stylesheet" href="prototype/css/05-git-panel.css">
+<link rel="stylesheet" href="prototype/css/06-popovers.css">
+<link rel="stylesheet" href="prototype/css/07-modal.css">
+<link rel="stylesheet" href="prototype/css/08-settings.css">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -861,6 +83,8 @@ body.is-small .statusbar .txt{max-width:38vw}
     <button class="scene-btn" data-scene="permission">Inline approval</button>
     <button class="scene-btn" data-scene="permission-custom">Approval · custom option</button>
     <button class="scene-btn" data-scene="permission-none">Approval · no options</button>
+    <button class="scene-btn" data-scene="perm-open">Permission · allow all</button>
+    <button class="scene-btn" data-scene="perm-plan">Permission · plan only</button>
     <button class="scene-btn" data-scene="failed">Failed</button>
     <button class="scene-btn" data-scene="git">Git</button>
     <button class="scene-btn" data-scene="git-clean">Git · clean</button>
@@ -1346,6 +570,44 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <div class="pop-sep"></div>
                 <div class="pop-item" data-manage-agents><svg class="ic"><use href="#i-settings"/></svg><span>Manage agents…</span></div>
               </div>
+              <button class="perm-chip guarded" id="permChip" aria-haspopup="true" title="Permission mode for this session">
+                <svg class="ic"><use href="#i-lock"/></svg>
+                <span id="permChipName">Ask every time</span>
+                <svg class="ic"><use href="#i-chevron-down"/></svg>
+              </button>
+              <div class="popover perm-pop" id="permPop" hidden>
+                <div class="pop-title">Permission mode for this session</div>
+                <div class="perm-item" data-mode="ask" data-kind="guarded">
+                  <svg class="ic pi-ic"><use href="#i-lock"/></svg>
+                  <div class="pi-main">
+                    <div class="pi-t">Ask every time</div>
+                    <div class="pi-d">Every tool call waits for your decision in the conversation.</div>
+                  </div>
+                </div>
+                <div class="perm-item on" data-mode="edits" data-kind="guarded">
+                  <svg class="ic pi-ic"><use href="#i-pencil"/></svg>
+                  <div class="pi-main">
+                    <div class="pi-t">Allow file edits</div>
+                    <div class="pi-d">Edits inside the workspace proceed; commands still ask.</div>
+                  </div>
+                </div>
+                <div class="perm-item danger" data-mode="all" data-kind="open">
+                  <svg class="ic pi-ic"><use href="#i-alert"/></svg>
+                  <div class="pi-main">
+                    <div class="pi-t">Allow everything</div>
+                    <div class="pi-d">Nothing prompts until you change it back. Commands run unreviewed.</div>
+                  </div>
+                </div>
+                <div class="pop-sep"></div>
+                <div class="perm-item" data-mode="plan" data-kind="guarded">
+                  <svg class="ic pi-ic"><use href="#i-scroll"/></svg>
+                  <div class="pi-main">
+                    <div class="pi-t">Plan only</div>
+                    <div class="pi-d">Reads are allowed; edits and commands are refused.</div>
+                  </div>
+                </div>
+                <div class="perm-foot" id="permFoot">Modes are provided by the agent. Changing the mode applies to the rest of this session.</div>
+              </div>
               <span class="hint" id="composerHint">Enter to send · Shift+Enter for newline</span>
               <span class="spacer"></span>
               <button class="send-btn" id="sendBtn"><svg class="ic"><use href="#i-arrow-up"/></svg>Send</button>
@@ -1365,7 +627,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         <div class="settings-body">
           <div class="settings-inner" data-pane="agents">
             <h1>Agents</h1>
-            <p class="desc">Configure the ACP agents FableCode can launch. Changes apply to new sessions.</p>
+            <p class="desc">Configure the agents and services FableCode can connect to. Changes apply to new sessions.</p>
 
             <div class="config-row">
               <svg class="ic"><use href="#i-file"/></svg>
@@ -1383,29 +645,37 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 
             <table class="agent-table">
               <thead>
-                <tr><th>Name</th><th>ID</th><th>Command</th><th>Default</th><th>Enabled</th></tr>
+                <tr><th>Name</th><th>ID</th><th>Endpoint</th><th>Default</th><th>Enabled</th></tr>
               </thead>
               <tbody id="agentRows">
-                <tr class="sel" data-id="opencode" data-name="OpenCode" data-cmd="opencode" data-args="acp">
+                <tr class="sel" data-id="opencode" data-name="OpenCode" data-transport="stdio" data-cmd="opencode" data-args="acp">
                   <td>OpenCode</td>
                   <td class="mono">opencode</td>
                   <td class="mono">opencode acp</td>
                   <td><span class="radio-dot on"></span></td>
                   <td><button class="switch on" aria-pressed="true" aria-label="Enable OpenCode"></button></td>
                 </tr>
-                <tr data-id="qwen" data-name="Qwen Code" data-cmd="qwen" data-args="--acp">
+                <tr data-id="qwen" data-name="Qwen Code" data-transport="stdio" data-cmd="qwen" data-args="--acp">
                   <td>Qwen Code</td>
                   <td class="mono">qwen</td>
                   <td class="mono">qwen --acp</td>
                   <td><span class="radio-dot"></span></td>
                   <td><button class="switch" aria-pressed="false" aria-label="Enable Qwen Code"></button></td>
                 </tr>
-                <tr data-id="claude" data-name="Claude Code" data-cmd="claude-code" data-args="--acp">
+                <tr data-id="claude" data-name="Claude Code" data-transport="stdio" data-cmd="claude-code" data-args="--acp">
                   <td>Claude Code</td>
                   <td class="mono">claude</td>
                   <td class="mono">claude-code --acp</td>
                   <td><span class="radio-dot"></span></td>
                   <td><button class="switch on" aria-pressed="true" aria-label="Enable Claude Code"></button></td>
+                </tr>
+                <!-- HTTP 服务商：无子进程，列里显示 baseUrl 与协议（§9.2） -->
+                <tr data-id="gateway" data-name="Local Gateway" data-transport="http" data-url="http://127.0.0.1:8080/v1" data-model="gpt-4o-mini">
+                  <td>Local Gateway</td>
+                  <td class="mono">gateway</td>
+                  <td class="mono">http://127.0.0.1:8080/v1 · openai-chat</td>
+                  <td><span class="radio-dot"></span></td>
+                  <td><button class="switch on" aria-pressed="true" aria-label="Enable Local Gateway"></button></td>
                 </tr>
               </tbody>
             </table>
@@ -1745,33 +1015,107 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <input class="input" id="agentName" value="OpenCode">
           </div>
         </div>
-        <div class="field">
-          <label for="agentCmd">Command<span class="req">*</span></label>
-          <div class="inline">
-            <input class="input mono" id="agentCmd" value="opencode" aria-describedby="agentCmdError">
-            <button class="mini" id="agentCmdCheck">Check command</button>
+        <!-- transport 决定下面显示哪一组字段：本机 CLI 与远程服务共用同一弹窗，不各做一套（ADR-018） -->
+        <div class="seg-field">
+          <span class="seg-label">Transport</span>
+          <div class="seg-choice" id="agentTransport" role="group" aria-label="Transport">
+            <button class="on" data-transport="stdio"><svg class="ic"><use href="#i-terminal"/></svg>Local CLI</button>
+            <button data-transport="http"><svg class="ic"><use href="#i-external"/></svg>HTTP service</button>
           </div>
-          <div class="field-hint">Executable name or absolute path. No shell expansion.</div>
-          <div class="field-error" id="agentCmdError" hidden>
-            <svg class="ic"><use href="#i-alert-circle"/></svg>
-            <span>Command is required.</span>
-          </div>
-          <div class="check-result" id="agentCheckResult" hidden></div>
         </div>
-        <div class="field">
-          <label for="agentArgs">Arguments</label>
-          <textarea class="textarea mono" id="agentArgs" rows="3">acp</textarea>
-          <div class="field-hint">One argument per line. Passed as-is, not split on spaces.</div>
-        </div>
-        <div class="field">
-          <label>Environment</label>
-          <div class="env-row">
-            <input class="input mono k" placeholder="KEY">
-            <input class="input mono" placeholder="Value">
-            <button class="mini">Remove</button>
+
+        <!-- ===== stdio group ===== -->
+        <div class="field-group" id="groupStdio">
+          <div class="field">
+            <label for="agentCmd">Command<span class="req">*</span></label>
+            <div class="inline">
+              <input class="input mono" id="agentCmd" value="opencode" aria-describedby="agentCmdError">
+              <button class="mini" id="agentCmdCheck">Check command</button>
+            </div>
+            <div class="field-hint">Executable name or absolute path. No shell expansion.</div>
+            <div class="field-error" id="agentCmdError" hidden>
+              <svg class="ic"><use href="#i-alert-circle"/></svg>
+              <span>Command is required.</span>
+            </div>
+            <div class="check-result" id="agentCheckResult" hidden></div>
           </div>
-          <div class="field-hint">Do not store secrets here. Sensitive values are injected externally.</div>
-          <button class="mini">Add variable</button>
+          <div class="field">
+            <label for="agentArgs">Arguments</label>
+            <textarea class="textarea mono" id="agentArgs" rows="3">acp</textarea>
+            <div class="field-hint">One argument per line. Passed as-is, not split on spaces.</div>
+          </div>
+          <div class="field">
+            <label>Environment</label>
+            <div class="env-row">
+              <input class="input mono k" placeholder="KEY">
+              <input class="input mono" placeholder="Value">
+              <button class="mini">Remove</button>
+            </div>
+            <div class="field-hint">Do not store secrets here. Sensitive values are injected externally.</div>
+            <button class="mini">Add variable</button>
+          </div>
+          <div class="field">
+            <label for="agentProtocol">Protocol</label>
+            <select class="select" id="agentProtocol">
+              <option value="acp">ACP v1 (line-delimited JSON-RPC)</option>
+            </select>
+            <div class="field-hint">Only adapters implemented in this build are listed. No free text.</div>
+          </div>
+        </div>
+
+        <!-- ===== http group ===== -->
+        <div class="field-group" id="groupHttp" hidden>
+          <div class="field">
+            <label for="agentBaseUrl">Base URL<span class="req">*</span></label>
+            <input class="input mono" id="agentBaseUrl" placeholder="http://127.0.0.1:8080/v1" aria-describedby="agentBaseUrlError">
+            <div class="field-hint">Absolute http(s) URL including the version segment. No trailing slash.</div>
+            <div class="field-error" id="agentBaseUrlError" hidden>
+              <svg class="ic"><use href="#i-alert-circle"/></svg>
+              <span>Base URL must be an absolute http(s) URL.</span>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="agentModel">Model</label>
+              <input class="input mono" id="agentModel" placeholder="gpt-4o-mini">
+              <div class="field-hint">Sent with each request; empty uses the service default.</div>
+            </div>
+            <div class="field">
+              <label for="agentHttpProtocol">Protocol</label>
+              <select class="select" id="agentHttpProtocol">
+                <option value="openai-chat">OpenAI-compatible chat</option>
+              </select>
+              <div class="field-hint">Adapter used to talk to this endpoint.</div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Headers</label>
+            <div class="env-row">
+              <input class="input mono k" placeholder="X-Org">
+              <input class="input mono" placeholder="team-a">
+              <button class="mini">Remove</button>
+            </div>
+            <div class="field-hint">Do not store secrets here. Use auth below for credentials.</div>
+            <button class="mini">Add header</button>
+          </div>
+          <div class="field">
+            <label for="agentAuthType">Authentication</label>
+            <div class="field-row">
+              <select class="select" id="agentAuthType">
+                <option value="bearer">Bearer token</option>
+                <option value="header">Custom header</option>
+                <option value="none">None</option>
+              </select>
+              <input class="input mono" id="agentAuthVar" placeholder="ENV_VAR_NAME" value="FABLECODE_GW_TOKEN">
+            </div>
+            <div class="field-hint">Environment variable name only — the key itself is never written to disk.</div>
+            <div class="aux-note">
+              <svg class="ic"><use href="#i-info"/></svg>
+              <span><b>Keys stay out of configuration.</b> FableCode reads the named variable at connect time and never logs its value.</span>
+            </div>
+          </div>
+          <div class="check-result" id="agentEndpointCheck" hidden></div>
+          <button class="mini" id="agentTestConn">Test connection</button>
         </div>
         <div class="field" style="margin-bottom:2px">
           <label>Enabled</label>
@@ -1786,1051 +1130,16 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   </div>
 </div>
 </div>
-<script>
-(function () {
-  'use strict';
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
-  const body = document.body;
-  const chatView = $('#chatView');
-  const settingsView = $('#settingsView');
-  const leftPanel = $('#leftPanel');
-  const rightPanel = $('#rightPanel');
-  const drawer = $('#drawer');
-  const wsView = $('#wsView');
-  const sessionsView = $('#sessionsView');
-  const threads = {
-    standard: $('#threadStandard'),
-    long: $('#threadLong'),
-    running: $('#threadRunning'),
-    failed: $('#threadFailed'),
-    empty: $('#threadEmpty')
-  };
-  const sendBtn = $('#sendBtn');
-  const stopBtn = $('#stopBtn');
-  const composerHint = $('#composerHint');
-  const composerInput = $('#composerInput');
-  const headDot = $('#headDot');
-  const headState = $('#headState');
-  const tbDot = $('#tbDot');
-  const tbSession = $('#tbSession');
-  const sbDot = $('#sbDot');
-  const sbText = $('#sbText');
-  const sceneSize = $('#sceneSize');
-
-  let currentScene = 'standard';
-  let currentMode = 'idle';
-
-  const SCENES = {
-    standard:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow' },
-    small:      { size: '960 × 640',         thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', small: true },
-    empty:      { size: '1440 × 900 target', thread: 'empty',    mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'New session' },
-    long:       { size: '1440 × 900 target', thread: 'long',     mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Permission round-trip' },
-    running:    { size: '1440 × 900 target', thread: 'running',  mode: 'running', right: false, drawer: 'activity', settings: false, permission: false, session: 'Refactor cancel flow' },
-    permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true,  session: 'Refactor cancel flow', approval: 'standard' },
-    'permission-custom': { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'custom' },
-    'permission-none':   { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'none' },
-    failed:     { size: '1440 × 900 target', thread: 'failed',   mode: 'error',   right: false, drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow', failed: true },
-    git:        { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: true,  drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow' },
-    'git-clean':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'clean' },
-    'git-norepo': { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'norepo' },
-    settings:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: true,  permission: false, session: 'Refactor cancel flow', pane: 'agents' },
-    'settings-logging': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true, permission: false, session: 'Refactor cancel flow', pane: 'logging' },
-    'settings-about':   { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true, permission: false, session: 'Refactor cancel flow', pane: 'about' },
-    'settings-readonly': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'readonly' },
-    'settings-dirty':    { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'dirty' },
-    'settings-invalid':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'invalid' },
-    'settings-empty':    { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'empty' }
-  };
-
-  function setThread(name) {
-    Object.keys(threads).forEach(k => { threads[k].hidden = (k !== name); });
-    $('#chatScroll').scrollTop = 0;
-  }
-
-  function updateSendState() {
-    if (currentMode === 'running' || currentMode === 'waiting') return;
-    sendBtn.disabled = !composerInput.value.trim();
-  }
-
-  function setComposer(mode) {
-    currentMode = mode;
-    const running = mode === 'running';
-    const waiting = mode === 'waiting';
-    const dead = mode === 'error';
-    sendBtn.hidden = running || waiting || dead;
-    stopBtn.hidden = !(running || waiting);
-    composerInput.disabled = dead;
-    // 会话级 Agent 只能在空闲时改：进程已经起来了，中途换 Agent 等于换会话（§6.3）。
-    agentChip.disabled = running || waiting;
-    agentChip.title = agentChip.disabled ? 'Stop the task to change agent' : 'Agent for this session';
-    if (agentChip.disabled) agentPop.hidden = true;
-    composerHint.textContent = dead
-      ? 'Session closed · reconnect to continue'
-      : waiting
-        ? 'Waiting for your approval'
-        : running
-          ? 'Task running · Stop to cancel'
-          : 'Enter to send · Shift+Enter for newline';
-    composerInput.placeholder = dead
-      ? 'Session closed'
-      : waiting
-        ? 'You can draft your next message…'
-        : running
-          ? 'Edit your next message…'
-          : 'Message OpenCode…';
-    if (running || waiting) {
-      stopBtn.disabled = false;
-      stopBtn.innerHTML = '<svg class="ic"><use href="#i-square"></use></svg>Stop';
-    }
-    updateSendState();
-  }
-
-  function setStatus(state) {
-    const running = state === 'running';
-    const waiting = state === 'waiting';
-    const dead = state === 'error';
-    headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
-    headState.textContent = dead ? 'Failed' : waiting ? 'Waiting for approval' : running ? 'Working' : 'Ready';
-    tbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
-    $('#tbState').textContent = dead ? 'Failed' : waiting ? 'Waiting' : running ? 'Working' : 'Ready';
-    sbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
-    sbText.textContent = dead
-      ? 'Failed · Agent process exited (exit 1)'
-      : waiting
-        ? 'Waiting for approval · run_command'
-        : running
-          ? 'Working · Running mvn -q -DskipTests compile'
-          : 'Ready · feature/acp-session';
-    $('#jumpApproval').hidden = !waiting;
-  }
-
-  function setRunState(waiting) {
-    const st = $('#runState');
-    if (!st) return;
-    st.className = 'state' + (waiting ? ' wait' : ' run');
-    const icon = $('#runStateIcon');
-    icon.classList.toggle('spin', !waiting);
-    icon.querySelector('use').setAttribute('href', waiting ? '#i-clock' : '#i-loader');
-    $('#runStateText').textContent = waiting ? 'Waiting for approval' : 'Running';
-    $('#runCaret').hidden = waiting;
-    const act = $('#actRunDur');
-    if (act) act.textContent = waiting ? 'Waiting' : 'Running';
-    const actStatus = $('#actRunStatus');
-    if (actStatus) actStatus.className = 's' + (waiting ? '' : ' run');
-    const actIcon = $('#actRunIcon');
-    if (actIcon) {
-      actIcon.classList.toggle('spin', !waiting);
-      actIcon.querySelector('use').setAttribute('href', waiting ? '#i-clock' : '#i-loader');
-    }
-  }
-
-  function resetApproval() {
-    $('#approvalActive').hidden = true;
-    $('#approvalResult').hidden = true;
-  }
-
-  function showApproval() {
-    $('#approvalActive').hidden = false;
-    $('#approvalResult').hidden = true;
-  }
-
-  /* ---------- Permission options (§7.2：展示协议实际返回的 options，保留 optionId) ---------- */
-  const APPROVAL_PRESETS = {
-    standard: [
-      { optionId: 'reject_once', label: 'Reject', kind: 'reject' },
-      { optionId: 'allow_always', label: 'Always allow', kind: 'allow-always' },
-      { optionId: 'allow_once', label: 'Allow once', kind: 'allow-once', primary: true }
-    ],
-    // Agent 返回了应用不认识的选项：按原始名称原样展示，optionId 照旧保留，不翻译、不推断安全性。
-    custom: [
-      { optionId: 'reject_once', label: 'Reject', kind: 'reject' },
-      { optionId: 'allow_always', label: 'Always allow', kind: 'allow-always' },
-      { optionId: 'allow_for_folder', label: 'Allow for this folder', kind: 'unknown' },
-      { optionId: 'allow_once', label: 'Allow once', kind: 'allow-once', primary: true }
-    ],
-    // 无有效选项：只能取消，不虚构批准 / 拒绝。
-    none: []
-  };
-
-  const DECISION_RESULT = {
-    'allow-once':   { title: 'Allowed once',      icon: '#i-check-circle', neutral: false, status: 'running', run: 'Running' },
-    'allow-always': { title: 'Always allowed',    icon: '#i-check-circle', neutral: true,  status: 'running', run: 'Running' },
-    'reject':       { title: 'Rejected',          icon: '#i-x',            neutral: true,  status: 'idle',    run: 'Rejected' },
-    'cancel':       { title: 'Request cancelled', icon: '#i-x',            neutral: true,  status: 'idle',    run: 'Cancelled' }
-  };
-
-  let approvalOptions = [];
-
-  /**
-   * 渲染审批选项：只画协议给出的项，主行动由 option 自己声明（不是按位置猜）。
-   *
-   * @param {Array} list 选项列表（optionId / label / kind / primary）
-   */
-  function renderApprovalOptions(list) {
-    approvalOptions = list || [];
-    const box = $('#approvalOptions');
-    box.innerHTML = '';
-    const note = $('#approvalNoteText');
-    if (note) {
-      note.innerHTML = approvalOptions.length
-        ? 'This command runs in your workspace. <b>Allow once</b> approves only this request; <b>Always allow</b> applies to this tool for the rest of the session.'
-        : 'The agent returned no options, so this request can only be cancelled. Nothing is executed.';
-    }
-    // 无选项时操作行只留 Cancel；说明已由上方的 note 给出，不再重复第二句。
-    if (!approvalOptions.length) return;
-    approvalOptions.forEach(option => {
-      const btn = document.createElement('button');
-      btn.className = 'btn' + (option.primary ? ' btn-primary' : '');
-      btn.dataset.decision = 'option';
-      btn.dataset.optionId = option.optionId;
-      btn.textContent = option.label;
-      box.appendChild(btn);
-    });
-  }
-
-  function resolveApproval(decision, optionId) {
-    const option = approvalOptions.find(item => item.optionId === optionId);
-    const kind = decision === 'cancel' ? 'cancel' : (option ? option.kind : 'cancel');
-    const d = DECISION_RESULT[kind] || DECISION_RESULT.cancel;
-    $('#approvalActive').hidden = true;
-    const res = $('#approvalResult');
-    res.className = 'approval-result' + (d.neutral ? ' neutral' : '');
-    res.hidden = false;
-    $('#approvalResultTitle').textContent = d.title;
-    // 结果行只写「哪个请求」，决定的语义已经由标题表达，不重复一次选项名。
-    $('#approvalResultSub').textContent = 'run_command · mvn -q -DskipTests compile';
-    $('#approvalResultIcon').classList.toggle('neutral', d.neutral);
-    $('#approvalResultIcon').querySelector('use').setAttribute('href', d.icon);
-
-    setRunState(false);
-    if (d.run !== 'Running') {
-      const st = $('#runState');
-      st.className = 'state';
-      const icon = $('#runStateIcon');
-      icon.classList.remove('spin');
-      icon.querySelector('use').setAttribute('href', '#i-x');
-      $('#runStateText').textContent = d.run;
-      $('#runCaret').hidden = true;
-      const act = $('#actRunDur');
-      if (act) act.textContent = d.run;
-      const actStatus = $('#actRunStatus');
-      if (actStatus) actStatus.className = 's';
-      const actIcon = $('#actRunIcon');
-      if (actIcon) {
-        actIcon.classList.remove('spin');
-        actIcon.querySelector('use').setAttribute('href', '#i-x');
-      }
-    }
-
-    setStatus(d.status);
-    setComposer(d.status === 'running' ? 'running' : 'idle');
-  }
-
-  function setPanelRight(visible) {
-    rightPanel.classList.toggle('collapsed', !visible);
-    $('#actGit').classList.toggle('active', visible);
-    $('#sbGit').classList.toggle('on', visible);
-  }
-
-  function switchTab(k) {
-    $$('.dtab').forEach(t => t.classList.toggle('on', t.dataset.tab === k));
-    $('#paneActivity').hidden = k !== 'activity';
-    $('#paneOutput').hidden = k !== 'output';
-    $('#paneLogs').hidden = k !== 'logs';
-  }
-
-  function setDrawer(tab) {
-    if (!tab) {
-      drawer.classList.add('collapsed');
-      $('#sbDrawer').classList.remove('on');
-      return;
-    }
-    drawer.classList.remove('collapsed');
-    $('#sbDrawer').classList.add('on');
-    switchTab(tab);
-  }
-
-  function showChat() {
-    chatView.hidden = false;
-    settingsView.hidden = true;
-  }
-
-  function showLeft(view) {
-    leftPanel.classList.remove('collapsed');
-    wsView.hidden = (view !== 'ws');
-    sessionsView.hidden = (view !== 'sessions');
-    $('#actWs').classList.toggle('active', view === 'ws');
-    $('#actSessions').classList.toggle('active', view === 'sessions');
-    $('#actSettings').classList.remove('active');
-    showChat();
-  }
-
-  function toggleLeft(view) {
-    const visible = !leftPanel.classList.contains('collapsed');
-    const current = (view === 'ws' && !wsView.hidden) || (view === 'sessions' && !sessionsView.hidden);
-    const inSettings = !settingsView.hidden;
-    if (visible && current && !inSettings) {
-      leftPanel.classList.add('collapsed');
-      return;
-    }
-    showLeft(view);
-  }
-
-  const settingsPanes = $$('.settings-inner');
-  const settingsNavItems = $$('.settings-nav .nav-item');
-
-  function showSettingsPane(name) {
-    settingsPanes.forEach(pane => {
-      pane.hidden = pane.dataset.pane !== name;
-    });
-    settingsNavItems.forEach(item => item.classList.toggle('on', item.dataset.pane === name));
-    const label = { agents: 'Agents', logging: 'Logging', about: 'About' }[name] || 'Agents';
-    sbText.textContent = 'Settings \u00b7 ' + label;
-  }
-
-  settingsNavItems.forEach(item => item.addEventListener('click', () => showSettingsPane(item.dataset.pane)));
-
-  /* Logging settings: every edit only marks the pane dirty (§9.3: no success toast). */
-  const loggingPane = settingsPanes.find(pane => pane.dataset.pane === 'logging');
-  const markLoggingDirty = () => {
-    const flag = loggingPane.querySelector('[data-unsaved]');
-    const save = loggingPane.querySelector('[data-save]');
-    if (flag) {
-      flag.hidden = false;
-    }
-    if (save) {
-      save.disabled = false;
-    }
-  };
-  loggingPane.querySelectorAll('.switch').forEach(sw => sw.addEventListener('click', () => {
-    const on = !sw.classList.contains('on');
-    sw.classList.toggle('on', on);
-    sw.setAttribute('aria-pressed', on ? 'true' : 'false');
-    markLoggingDirty();
-  }));
-  loggingPane.querySelectorAll('.segmented').forEach(group => {
-    group.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
-      group.querySelectorAll('button').forEach(other => other.classList.remove('on'));
-      btn.classList.add('on');
-      markLoggingDirty();
-    }));
-  });
-  loggingPane.querySelectorAll('.input').forEach(input => input.addEventListener('input', markLoggingDirty));
-  /* Cancel：丢弃未保存改动。真实实现里值要回滚到上次保存的状态，原型只需复位脏标记，
-     并且和 Save 一样不给任何「已取消」的提示（§9.3：不给无意义的成功反馈）。 */
-  loggingPane.querySelector('[data-cancel]').addEventListener('click', () => {
-    loggingPane.querySelector('[data-unsaved]').hidden = true;
-    loggingPane.querySelector('[data-save]').disabled = true;
-  });
-  loggingPane.querySelector('[data-save]').addEventListener('click', () => {
-    loggingPane.querySelector('[data-unsaved]').hidden = true;
-    loggingPane.querySelector('[data-save]').disabled = true;
-  });
-
-  function openSettings() {
-    chatView.hidden = true;
-    settingsView.hidden = false;
-    setDrawer(null);
-    setPanelRight(false);
-    leftPanel.classList.add('collapsed');
-    $('#actWs').classList.remove('active');
-    $('#actSessions').classList.remove('active');
-    $('#actSettings').classList.add('active');
-    sbDot.className = 'dot ready';
-    showSettingsPane('agents');
-  }
-
-  function openModal(id) {
-    const m = document.getElementById(id);
-    if (m) m.classList.add('open');
-  }
-  function closeModal(id) {
-    const m = document.getElementById(id);
-    if (m) m.classList.remove('open');
-  }
-  function closeAllModals() {
-    $$('.modal-layer').forEach(m => m.classList.remove('open'));
-  }
-  function closePopovers() {
-    $('#projectPop').hidden = true;
-    $('#branchPop').hidden = true;
-  }
-
-  /* ---------- Agents pane state variants (read-only / unsaved / invalid / empty) ---------- */
-  const agentsPane = document.querySelector('.settings-inner[data-pane="agents"]');
-  const agentsTable = agentsPane.querySelector('.agent-table');
-  const agentsToolbar = agentsPane.querySelector('.settings-toolbar');
-  const agentsBanner = agentsPane.querySelector('.readonly-banner');
-  // 注意：Agents 页用的是 #unsaved / #saveAgents（Logging 页才是 data-unsaved / data-save）。
-  const agentsUnsaved = agentsPane.querySelector('#unsaved');
-  const agentsSave = agentsPane.querySelector('#saveAgents');
-  const agentsBadge = agentsPane.querySelector('.config-row .badge');
-
-  function setAgentsState(state) {
-    const readOnly = state === 'readonly';
-    agentsBanner.hidden = !readOnly;
-    // 只读时目录打不开：Open 换成 Copy path（横幅承诺「仍可复制路径」），Reload 保留。
-    const rowActions = agentsPane.querySelectorAll('.config-row button.mini');
-    if (rowActions.length >= 2) {
-      const openBtn = rowActions[rowActions.length - 1];
-      openBtn.textContent = readOnly ? 'Copy path' : 'Open';
-      openBtn.disabled = false;
-    }
-    agentsTable.classList.toggle('is-locked', readOnly);
-    agentsToolbar.classList.toggle('is-locked', readOnly);
-    agentsToolbar.querySelectorAll('button').forEach(b => { b.disabled = readOnly; });
-    agentsTable.querySelectorAll('.switch').forEach(sw => { sw.disabled = readOnly; });
-    if (agentsBadge) {
-      agentsBadge.className = readOnly ? 'badge locked' : 'badge user';
-      agentsBadge.textContent = readOnly ? 'Read-only' : 'User file';
-    }
-    const empty = state === 'empty';
-    agentsTable.hidden = empty;
-    agentsPane.querySelector('#agentEmpty').hidden = !empty;
-    const dirty = state === 'dirty' || state === 'invalid';
-    agentsUnsaved.hidden = !dirty;
-    agentsSave.disabled = !dirty;
-  }
-
-  /* 字段校验态：错误显示在字段下方，弹窗保持打开、输入保留（§9.2）。
-     注意：编辑弹窗是文档级的 overlay，不在 .settings-inner 里，必须从 document 查。 */
-  function showAgentEditInvalid() {
-    document.getElementById('agentId').value = '';
-    document.getElementById('agentId').classList.add('is-error');
-    document.getElementById('agentIdError').hidden = false;
-    document.getElementById('agentCmd').value = 'opencode';
-    document.getElementById('agentCmd').classList.remove('is-error');
-    document.getElementById('agentCmdError').hidden = true;
-    openModal('agentEditModal');
-  }
-
-  function applyScene(name) {
-    const s = SCENES[name];
-    if (!s) return;
-    currentScene = name;
-    body.classList.toggle('is-small', !!s.small);
-    sceneSize.textContent = s.size;
-
-    closeAllModals();
-    closePopovers();
-
-    showChat();
-    setThread(s.thread);
-    setComposer(s.mode);
-    setStatus(s.mode);
-    tbSession.textContent = s.session;
-    $('#sessionTitle').textContent = s.session;
-
-    showLeft('ws');
-    setPanelRight(!!s.right);
-    setDrawer(s.drawer || null);
-    setGitState(s.gitState || null);
-    $('#logWarn').hidden = !s.failed;
-    $('#sessionDetailsPop').hidden = true;
-    refreshLogs();
-
-    resetApproval();
-    setRunState(false);
-
-    if (name === 'empty') {
-      sbText.textContent = 'Ready · no messages yet';
-    }
-
-    if (s.settings) {
-      openSettings();
-      if (s.pane) showSettingsPane(s.pane);
-      setAgentsState(s.agentsState || 'normal');
-      syncAgentToolbar();
-      if (s.agentsState === 'invalid') {
-        // 同步打开：applyScene 入口处会 closeAllModals()，用 setTimeout 会被那一步关掉。
-        showAgentEditInvalid();
-      }
-    }
-
-    if (name === 'permission' || s.permission) {
-      setRunState(true);
-      renderApprovalOptions(APPROVAL_PRESETS[s.approval || 'standard']);
-      showApproval();
-      setTimeout(() => {
-        const el = $('#approvalActive');
-        if (el && !el.hidden) el.scrollIntoView({ block: 'nearest' });
-      }, 0);
-    }
-
-    $$('.scene-btn').forEach(b => b.classList.toggle('on', b.dataset.scene === name));
-  }
-
-  /* ---------- Review scene switcher ---------- */
-  $$('.scene-btn').forEach(b => b.addEventListener('click', () => applyScene(b.dataset.scene)));
-
-  /* ---------- Title bar ---------- */
-  $('#projectBtn').addEventListener('click', e => {
-    e.stopPropagation();
-    $('#projectPop').hidden = !$('#projectPop').hidden;
-    $('#branchPop').hidden = true;
-  });
-
-  /* ---------- Left activity bar ---------- */
-  $('#actWs').addEventListener('click', () => toggleLeft('ws'));
-  $('#actSessions').addEventListener('click', () => toggleLeft('sessions'));
-  $('#actSettings').addEventListener('click', () => {
-    if (!settingsView.hidden) showLeft('ws');
-    else openSettings();
-  });
-
-  $$('.session').forEach(s => s.addEventListener('click', () => {
-    $$('.session').forEach(x => x.classList.remove('active'));
-    s.classList.add('active');
-    tbSession.textContent = s.dataset.session;
-    $('#sessionTitle').textContent = s.dataset.session;
-  }));
-
-  /* ---------- Branch bar + popover ---------- */
-  $('#branchBar').addEventListener('click', e => {
-    e.stopPropagation();
-    $('#branchPop').hidden = !$('#branchPop').hidden;
-    $('#projectPop').hidden = true;
-    if (!$('#branchPop').hidden) setTimeout(() => $('#branchSearch').focus(), 0);
-  });
-
-  $('#branchSearch').addEventListener('input', e => {
-    const q = e.target.value.trim().toLowerCase();
-    let shown = 0;
-    $$('#branchList .bp-item').forEach(it => {
-      const match = it.dataset.branch.toLowerCase().includes(q);
-      it.hidden = !match;
-      if (match) shown++;
-    });
-    $('#branchEmpty').hidden = shown > 0;
-  });
-
-  $('#branchClear').addEventListener('click', () => {
-    $('#branchSearch').value = '';
-    $('#branchSearch').dispatchEvent(new Event('input'));
-    $('#branchSearch').focus();
-  });
-
-  $$('#branchList .bp-item').forEach(it => it.addEventListener('click', () => {
-    const current = it.classList.contains('current');
-    $('#branchPop').hidden = true;
-    if (current) return;
-    openConfirm(it.dataset.branch);
-  }));
-
-  let confirmHandler = null;
-
-  /**
-   * 通用确认对话框：分支切换（§8.3）与删除 Agent（§9.2）共用同一套结构。
-   *
-   * @param {object} config title / sub / compare / note / extra / blocked / confirmLabel / onConfirm
-   */
-  function showConfirm(config) {
-    $('#confirmTitle').textContent = config.title;
-    $('#confirmSub').textContent = config.sub || '';
-    const compare = $('#confirmCompare');
-    compare.hidden = !config.compare;
-    if (config.compare) $('#confirmTarget').textContent = config.compare.to;
-    const dashNote = $('#confirmDashNote');
-    dashNote.hidden = !config.note;
-    if (config.note) dashNote.querySelector('span').innerHTML = config.note;
-    const extra = $('#confirmExtraNote');
-    extra.hidden = !config.extra;
-    if (config.extra) $('#confirmExtraText').innerHTML = config.extra;
-    $('#confirmRunning').hidden = !config.blocked;
-    const action = $('#confirmAction');
-    action.textContent = config.confirmLabel || 'Confirm';
-    action.className = 'btn' + (config.danger ? ' btn-danger' : '');
-    action.disabled = !!config.blocked;
-    confirmHandler = config.onConfirm || null;
-    openModal('confirmModal');
-  }
-
-  $('#confirmAction').addEventListener('click', () => {
-    const handler = confirmHandler;
-    confirmHandler = null;
-    closeModal('confirmModal');
-    if (handler) handler();
-  });
-
-  function openConfirm(target) {
-    const running = currentScene === 'running' || currentScene === 'permission';
-    showConfirm({
-      title: 'Switch branch?',
-      sub: 'The workspace has uncommitted changes.',
-      compare: { to: target },
-      note: '<b>3 uncommitted files.</b> Switching does not stash or commit them. They may carry over to the target branch.',
-      blocked: running,
-      confirmLabel: 'Switch branch'
-    });
-  }
-
-  /* ---------- Git panel ---------- */
-  $('#actGit').addEventListener('click', () => setPanelRight(rightPanel.classList.contains('collapsed')));
-  $('#sbGit').addEventListener('click', () => setPanelRight(rightPanel.classList.contains('collapsed')));
-
-  /* ---------- Drawer ---------- */
-  $$('.dtab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
-  $('#drawerCollapse').addEventListener('click', () => setDrawer(null));
-  $('#sbDrawer').addEventListener('click', () => {
-    if (drawer.classList.contains('collapsed')) setDrawer('activity');
-    else setDrawer(null);
-  });
-  $('#sbLogs').addEventListener('click', () => setDrawer('logs'));
-
-  /* ---------- Modal close ---------- */
-  $$('[data-close]').forEach(b => b.addEventListener('click', () => {
-    const layer = b.closest('.modal-layer');
-    if (layer) layer.classList.remove('open');
-  }));
-  $$('.modal-layer').forEach(layer => layer.addEventListener('click', e => {
-    if (e.target === layer) layer.classList.remove('open');
-  }));
-
-  /* ---------- Inline permission decisions (§7.2) ---------- */
-  $('#approvalActive').addEventListener('click', e => {
-    const button = e.target.closest('[data-decision]');
-    if (!button) return;
-    resolveApproval(button.dataset.decision, button.dataset.optionId);
-  });
-  /* 方向键在选项间移动；Enter 只激活已聚焦的按钮，Tab 顺序先 Cancel 再授权项。 */
-  $('#approvalActive').addEventListener('keydown', e => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const options = $$('#approvalOptions .btn');
-    const index = options.indexOf(document.activeElement);
-    if (index < 0) return;
-    e.preventDefault();
-    const next = e.key === 'ArrowRight'
-      ? Math.min(index + 1, options.length - 1)
-      : Math.max(index - 1, 0);
-    options[next].focus();
-  });
-
-  $('#jumpApproval').addEventListener('click', () => {
-    const el = $('#approvalActive');
-    if (el && !el.hidden) el.scrollIntoView({ block: 'center' });
-  });
-
-  /* ---------- Settings ---------- */
-  /* ---------- Agent list: Add / Edit / Delete / Set default / Check command (§9.2) ---------- */
-  const AGENT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-  const agentModal = $('#agentEditModal');
-  let agentMode = 'edit';
-
-  const agentRows = () => $$('#agentRows tr');
-  const selectedAgentRow = () => document.querySelector('#agentRows tr.sel');
-
-  function markAgentsDirty() {
-    agentsUnsaved.hidden = false;
-    agentsSave.disabled = false;
-  }
-
-  /* 没有选中行（或列表为空）时，与「选中项」相关的操作不可用，而不是点了没反应。 */
-  /**
-   * 没有选中行时，与「选中项」相关的操作不可用，而不是点了没反应（§9.2）。
-   * 只读态（配置来自团队文件）下整排按钮本来就锁死，这里不能把它解锁。
-   */
-  function syncAgentToolbar() {
-    const table = selectedAgentRow() ? selectedAgentRow().closest('table') : null;
-    const selectableRow = !!table && !table.hidden && agentRows().length > 0
-      && !agentsToolbar.classList.contains('is-locked');
-    ['#editAgentBtn', '#deleteAgentBtn', '#defaultAgentBtn', '#checkCmdBtn'].forEach(selector => {
-      const button = $(selector);
-      if (button) button.disabled = !selectableRow;
-    });
-  }
-
-  function clearAgentErrors() {
-    $('#agentIdError').hidden = true;
-    $('#agentCmdError').hidden = true;
-    $('#agentId').classList.remove('is-error');
-    $('#agentCmd').classList.remove('is-error');
-  }
-
-  function setCheckResult(el, state, text) {
-    el.hidden = false;
-    el.className = 'check-result' + (state ? ' ' + state : '');
-    const icon = state === 'ok' ? '#i-check-circle' : state === 'fail' ? '#i-alert-circle' : '#i-loader';
-    el.innerHTML = '<svg class="ic' + (state ? '' : ' spin') + '"><use href="' + icon + '"/></svg><span>' + text + '</span>';
-  }
-
-  /* 只探测可执行性，不调用模型（§9.2）。 */
-  function probeCommand(command, target) {
-    if (!command) {
-      setCheckResult(target, 'fail', 'Enter a command first.');
-      return;
-    }
-    setCheckResult(target, '', 'Checking…');
-    setTimeout(() => {
-      const binary = command.split(/[\\/]/).pop();
-      const known = ['opencode', 'qwen', 'claude-code'].includes(binary);
-      setCheckResult(target, known ? 'ok' : 'fail',
-        known ? 'Found: ' + binary + ' (resolved from PATH)' : 'Not found: ' + binary);
-    }, 420);
-  }
-
-  function openAgentModal(mode) {
-    agentMode = mode;
-    const add = mode === 'add';
-    if (!add && !selectedAgentRow()) return;
-    $('#editTitle').textContent = add ? 'Add agent' : 'Edit agent';
-    $('#editSub').textContent = add
-      ? 'The entry is appended to the list; nothing is written to disk until you save.'
-      : 'Fields are validated before saving.';
-    $('#agentSave').textContent = add ? 'Add agent' : 'Save agent';
-    clearAgentErrors();
-    $('#agentCheckResult').hidden = true;
-    if (add) {
-      $('#agentId').value = '';
-      $('#agentName').value = '';
-      $('#agentCmd').value = '';
-      $('#agentArgs').value = '';
-      const sw = agentModal.querySelector('.switch');
-      sw.classList.add('on');
-      sw.setAttribute('aria-pressed', 'true');
-    } else {
-      const row = selectedAgentRow();
-      $('#agentId').value = row.dataset.id || '';
-      $('#agentName').value = row.dataset.name || '';
-      $('#agentCmd').value = row.dataset.cmd || '';
-      $('#agentArgs').value = row.dataset.args || '';
-    }
-    openModal('agentEditModal');
-    setTimeout(() => $('#agentId').focus(), 0);
-  }
-
-  function wireAgentRow(row) {
-    row.addEventListener('click', () => {
-      agentRows().forEach(other => other.classList.remove('sel'));
-      row.classList.add('sel');
-    });
-    const sw = row.querySelector('.switch');
-    if (sw) {
-      sw.addEventListener('click', e => {
-        e.stopPropagation();
-        const on = sw.classList.toggle('on');
-        sw.setAttribute('aria-pressed', on ? 'true' : 'false');
-        markAgentsDirty();
-      });
-    }
-  }
-
-  function agentCellText(command, args) {
-    return args ? command + ' ' + args : command;
-  }
-
-  function saveAgent() {
-    const id = $('#agentId').value.trim();
-    const displayName = $('#agentName').value.trim() || id;
-    const command = $('#agentCmd').value.trim();
-    const args = $('#agentArgs').value.trim();
-    const editing = agentMode === 'edit' ? selectedAgentRow() : null;
-    let valid = true;
-    clearAgentErrors();
-
-    if (!AGENT_ID_RE.test(id)) {
-      $('#agentId').classList.add('is-error');
-      $('#agentIdError').hidden = false;
-      $('#agentIdError').querySelector('span').textContent = id
-        ? 'ID must match ^[a-z0-9][a-z0-9_-]{0,63}$.'
-        : 'ID is required.';
-      valid = false;
-    } else if (agentRows().some(row => row !== editing && row.dataset.id === id)) {
-      $('#agentId').classList.add('is-error');
-      $('#agentIdError').hidden = false;
-      $('#agentIdError').querySelector('span').textContent = 'This ID is already used by another agent.';
-      valid = false;
-    }
-    if (!command) {
-      $('#agentCmd').classList.add('is-error');
-      $('#agentCmdError').hidden = false;
-      valid = false;
-    }
-    if (!valid) return;
-
-    if (editing) {
-      editing.dataset.id = id;
-      editing.dataset.name = displayName;
-      editing.dataset.cmd = command;
-      editing.dataset.args = args;
-      editing.children[0].textContent = displayName;
-      editing.children[1].textContent = id;
-      editing.children[2].textContent = agentCellText(command, args);
-    } else {
-      const row = document.createElement('tr');
-      row.dataset.id = id;
-      row.dataset.name = displayName;
-      row.dataset.cmd = command;
-      row.dataset.args = args;
-      row.innerHTML = '<td>' + displayName + '</td>'
-        + '<td class="mono">' + id + '</td>'
-        + '<td class="mono">' + agentCellText(command, args) + '</td>'
-        + '<td><span class="radio-dot"></span></td>'
-        + '<td><button class="switch on" aria-pressed="true" aria-label="Enable ' + displayName + '"></button></td>';
-      agentRows().forEach(other => other.classList.remove('sel'));
-      row.classList.add('sel');
-      wireAgentRow(row);
-      $('#agentRows').appendChild(row);
-    }
-    markAgentsDirty();
-    syncAgentToolbar();
-    closeModal('agentEditModal');
-  }
-
-  $('#addAgentBtn').addEventListener('click', () => openAgentModal('add'));
-  $('#editAgentBtn').addEventListener('click', () => openAgentModal('edit'));
-  $('#agentSave').addEventListener('click', saveAgent);
-  $('#agentCmdCheck').addEventListener('click', () => probeCommand($('#agentCmd').value.trim(), $('#agentCheckResult')));
-
-  $('#checkCmdBtn').addEventListener('click', () => {
-    const row = selectedAgentRow();
-    if (!row) return;
-    probeCommand(row.dataset.cmd || '', $('#agentListCheck'));
-  });
-
-  $('#defaultAgentBtn').addEventListener('click', () => {
-    const row = selectedAgentRow();
-    if (!row) return;
-    agentRows().forEach(other => other.querySelector('.radio-dot').classList.remove('on'));
-    row.querySelector('.radio-dot').classList.add('on');
-    markAgentsDirty();
-  });
-
-  $('#deleteAgentBtn').addEventListener('click', () => {
-    const row = selectedAgentRow();
-    if (!row) return;
-    const name = row.dataset.name || row.dataset.id;
-    showConfirm({
-      title: 'Delete agent?',
-      sub: 'The entry is removed from the list when you save.',
-      extra: '<b>' + name + '</b> will no longer be available in the agent picker.',
-      confirmLabel: 'Delete agent',
-      danger: true,
-      onConfirm: () => {
-        row.remove();
-        const first = agentRows()[0];
-        if (first) {
-          first.classList.add('sel');
-        } else {
-          // 删空了就落到空态，而不是留一张没有行的表（§9.2）。
-          agentsTable.hidden = true;
-          agentsPane.querySelector('#agentEmpty').hidden = false;
-        }
-        markAgentsDirty();
-        syncAgentToolbar();
-      }
-    });
-  });
-
-  agentRows().forEach(wireAgentRow);
-  $('#saveAgents').addEventListener('click', () => {
-    $('#unsaved').hidden = true;
-    $('#saveAgents').disabled = true;
-  });
-  agentsPane.querySelector('[data-cancel]').addEventListener('click', () => {
-    $('#unsaved').hidden = true;
-    $('#saveAgents').disabled = true;
-  });
-
-  $$('.modal .switch').forEach(sw => sw.addEventListener('click', () => {
-    const on = sw.classList.toggle('on');
-    sw.setAttribute('aria-pressed', on ? 'true' : 'false');
-  }));
-
-  /* ---------- Copy feedback ---------- */
-  $$('[data-copy]').forEach(btn => btn.addEventListener('click', () => {
-    const label = btn.querySelector('span');
-    if (!label) return;
-    const old = label.textContent;
-    label.textContent = 'Copied';
-    setTimeout(() => { label.textContent = old; }, 1600);
-  }));
-
-  $$('[data-copy-icon]').forEach(btn => btn.addEventListener('click', () => {
-    const old = btn.title;
-    btn.title = 'Copied';
-    setTimeout(() => { btn.title = old; }, 1600);
-  }));
-
-  /* ---------- Composer ---------- */
-  composerInput.addEventListener('input', () => {
-    composerInput.style.height = 'auto';
-    composerInput.style.height = Math.min(composerInput.scrollHeight, 200) + 'px';
-    updateSendState();
-  });
-
-  sendBtn.addEventListener('click', () => {
-    if (sendBtn.disabled) return;
-    composerInput.value = '';
-    composerInput.style.height = 'auto';
-    updateSendState();
-  });
-
-  stopBtn.addEventListener('click', () => {
-    if (stopBtn.disabled) return;
-    const wasWaiting = currentMode === 'waiting';
-    stopBtn.disabled = true;
-    stopBtn.innerHTML = '<svg class="ic spin"><use href="#i-loader"></use></svg>Stopping…';
-    composerHint.textContent = 'Stopping · waiting for protocol confirmation';
-    setTimeout(() => {
-      stopBtn.disabled = false;
-      stopBtn.innerHTML = '<svg class="ic"><use href="#i-square"></use></svg>Stop';
-      if (wasWaiting) {
-        resolveApproval('cancel');
-      } else {
-        composerHint.textContent = 'Task running · Stop to cancel';
-      }
-    }, 1800);
-  });
-
-  /* ---------- Composer agent picker (§6.3：会话级 Agent) ---------- */
-  const agentChip = $('#agentChip');
-  const agentPop = $('#agentPop');
-
-  function applyAgent(name) {
-    $('#agentChipName').textContent = name;
-    $('#headAgent').textContent = name;
-    $('#tbAgentName').textContent = name;
-    $('#detailsAgent').textContent = name + ' 1.4.2';
-    $$('#agentPop .pop-item[data-agent]').forEach(item => {
-      const on = item.dataset.agent === name;
-      item.classList.toggle('on', on);
-      const existing = item.querySelector('.check');
-      if (on && !existing) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('class', 'ic check');
-        svg.innerHTML = '<use href="#i-check"></use>';
-        item.appendChild(svg);
-      } else if (!on && existing) {
-        existing.remove();
-      }
-    });
-  }
-
-  agentChip.addEventListener('click', e => {
-    e.stopPropagation();
-    if (agentChip.disabled) return;
-    agentPop.hidden = !agentPop.hidden;
-  });
-
-  agentPop.addEventListener('click', e => {
-    const item = e.target.closest('.pop-item');
-    if (!item) return;
-    agentPop.hidden = true;
-    if (item.dataset.manageAgents !== undefined) {
-      openSettings();
-      showSettingsPane('agents');
-      return;
-    }
-    if (item.dataset.agent) applyAgent(item.dataset.agent);
-  });
-
-  /* ---------- Session details popover (§6: 技术 ID 只在详情里) ---------- */
-  $('#detailsBtn').addEventListener('click', e => {
-    e.stopPropagation();
-    $('#sessionDetailsPop').hidden = !$('#sessionDetailsPop').hidden;
-  });
-
-  /* ---------- Tool activity rows: 展开查看详情 (§10) ---------- */
-  $$('.tool-row.expandable').forEach(row => {
-    const line = row.querySelector('.tool-line');
-    const detail = row.querySelector('.tool-detail');
-    if (!line || !detail) return;
-    line.addEventListener('click', () => {
-      detail.hidden = !detail.hidden;
-      const chevron = line.querySelector('.tw use');
-      if (chevron) chevron.setAttribute('href', detail.hidden ? '#i-chevron-right' : '#i-chevron-down');
-    });
-  });
-
-  /* ---------- Error block (§10.1): 展开技术详情 / 跳到日志 ---------- */
-  const errorDetail = $('#errorDetail');
-  const errorToggle = $('#errorDetailsToggle');
-  if (errorToggle && errorDetail) {
-    errorToggle.addEventListener('click', () => {
-      errorDetail.hidden = !errorDetail.hidden;
-      errorToggle.textContent = errorDetail.hidden ? 'Show details' : 'Hide details';
-    });
-  }
-  $$('[data-open-logs]').forEach(b => b.addEventListener('click', () => setDrawer('logs')));
-
-  /* ---------- Git panel states (§8.1: 干净工作区 / 非仓库) ---------- */
-  function setGitState(state) {
-    const clean = state === 'clean';
-    const norepo = state === 'norepo';
-    $('#gitClean').hidden = !clean;
-    $('#gitNoRepo').hidden = !norepo;
-    $$('#rightPanel .git-group').forEach(g => { g.hidden = clean || norepo; });
-    const top = $('#rightPanel .git-top');
-    const note = $('#rightPanel .git-note');
-    if (top) top.hidden = norepo;
-    if (note) note.hidden = norepo;
-  }
-
-  /* ---------- Logs drawer: 级别 / 通道过滤、Follow、Clear (§10) ---------- */
-  const logList = $('#logList');
-  const logEmpty = $('#logEmpty');
-  const logCount = $('#logCount');
-  const logRows = () => $$('.log-line', logList);
-
-  function refreshLogs() {
-    const level = $('#logLevel').value;
-    const channel = $('#logChannel').value;
-    const rows = logRows();
-    let shown = 0;
-    rows.forEach(row => {
-      const match = (!level || row.dataset.lv === level) && (!channel || row.dataset.ch === channel);
-      row.hidden = !match;
-      if (match) shown++;
-    });
-    logCount.textContent = shown + ' of ' + rows.length + ' lines';
-    logEmpty.hidden = shown > 0;
-    logEmpty.textContent = rows.length === 0
-      ? 'View cleared. Log files on disk are untouched.'
-      : 'No log entries match the current filter.';
-    if ($('#logFollow').checked && shown > 0) {
-      const pane = $('#paneLogs');
-      pane.scrollTop = pane.scrollHeight;
-    }
-  }
-
-  ['#logLevel', '#logChannel', '#logFollow'].forEach(sel =>
-    $(sel).addEventListener('change', refreshLogs));
-  $('#logClear').addEventListener('click', () => {
-    logRows().forEach(row => row.remove());
-    refreshLogs();
-  });
-  /* 导出能力本版未实现：禁用而不是点了什么也不发生，更不能伪报「已生成」（§10）。 */
-  $('#logExport').disabled = true;
-  $('#logExport').title = 'Export diagnostics is not available in this build';
-
-  /* ---------- Dismiss on outside click / Escape ---------- */
-  document.addEventListener('click', e => {
-    if (!e.target.closest('#projectPop') && !e.target.closest('#projectBtn')) $('#projectPop').hidden = true;
-    if (!e.target.closest('#branchPop') && !e.target.closest('#branchBar')) $('#branchPop').hidden = true;
-    if (!e.target.closest('#sessionDetailsPop') && !e.target.closest('#detailsBtn')) $('#sessionDetailsPop').hidden = true;
-    if (!e.target.closest('#agentPop') && !e.target.closest('#agentChip')) $('#agentPop').hidden = true;
-  });
-
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
-    closeAllModals();
-    $('#projectPop').hidden = true;
-    $('#branchPop').hidden = true;
-    $('#sessionDetailsPop').hidden = true;
-    $('#branchSearch').value = '';
-  });
-
-  /* 初始场景：支持用 URL hash 直接打开某个评审场景（如 ...#settings-readonly），
-     便于逐个状态截图评审，也便于自动化核对。 */
-  (function () {
-    const hash = (location.hash || '').replace('#', '');
-    applyScene(SCENES[hash] ? hash : 'standard');
-    // 顶层暴露一个切换入口，供外部脚本与本页场景按钮共用（IIFE 内的函数外部访问不到）。
-    window.applyScene = applyScene;
-  })();
-})();
-</script>
+<script src="prototype/js/00-core.js"></script>
+<script src="prototype/js/01-conversation.js"></script>
+<script src="prototype/js/02-approval.js"></script>
+<script src="prototype/js/03-modals.js"></script>
+<script src="prototype/js/04-shell.js"></script>
+<script src="prototype/js/05-settings.js"></script>
+<script src="prototype/js/06-agent-picker.js"></script>
+<script src="prototype/js/07-details.js"></script>
+<script src="prototype/js/08-scenes.js"></script>
+<script src="prototype/js/09-boot.js"></script>
 </body>
 </html>

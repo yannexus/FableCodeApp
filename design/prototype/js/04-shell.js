@@ -1,0 +1,140 @@
+/* ============================================================
+   外壳：面板开合、页签、抽屉、Git、日志抽屉
+   由 design/ui-prototype.html 的内联脚本拆出；按文件名顺序加载，
+   共享同一全局词法作用域（经典脚本，非 module）。
+   ============================================================ */
+
+  function setPanelRight(visible) {
+    rightPanel.classList.toggle('collapsed', !visible);
+    $('#actGit').classList.toggle('active', visible);
+    $('#sbGit').classList.toggle('on', visible);
+  }
+
+  function switchTab(k) {
+    $$('.dtab').forEach(t => t.classList.toggle('on', t.dataset.tab === k));
+    $('#paneActivity').hidden = k !== 'activity';
+    $('#paneOutput').hidden = k !== 'output';
+    $('#paneLogs').hidden = k !== 'logs';
+  }
+
+  function setDrawer(tab) {
+    if (!tab) {
+      drawer.classList.add('collapsed');
+      $('#sbDrawer').classList.remove('on');
+      return;
+    }
+    drawer.classList.remove('collapsed');
+    $('#sbDrawer').classList.add('on');
+    switchTab(tab);
+  }
+
+  function showChat() {
+    chatView.hidden = false;
+    settingsView.hidden = true;
+  }
+
+  function showLeft(view) {
+    leftPanel.classList.remove('collapsed');
+    wsView.hidden = (view !== 'ws');
+    sessionsView.hidden = (view !== 'sessions');
+    $('#actWs').classList.toggle('active', view === 'ws');
+    $('#actSessions').classList.toggle('active', view === 'sessions');
+    $('#actSettings').classList.remove('active');
+    showChat();
+  }
+
+  function toggleLeft(view) {
+    const visible = !leftPanel.classList.contains('collapsed');
+    const current = (view === 'ws' && !wsView.hidden) || (view === 'sessions' && !sessionsView.hidden);
+    const inSettings = !settingsView.hidden;
+    if (visible && current && !inSettings) {
+      leftPanel.classList.add('collapsed');
+      return;
+    }
+    showLeft(view);
+  }
+
+  /* ---------- Title bar ---------- */
+  $('#projectBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    $('#projectPop').hidden = !$('#projectPop').hidden;
+    $('#branchPop').hidden = true;
+  });
+
+  /* ---------- Left activity bar ---------- */
+  $('#actWs').addEventListener('click', () => toggleLeft('ws'));
+  $('#actSessions').addEventListener('click', () => toggleLeft('sessions'));
+  $('#actSettings').addEventListener('click', () => {
+    if (!settingsView.hidden) showLeft('ws');
+    else openSettings();
+  });
+
+  $$('.session').forEach(s => s.addEventListener('click', () => {
+    $$('.session').forEach(x => x.classList.remove('active'));
+    s.classList.add('active');
+    tbSession.textContent = s.dataset.session;
+    $('#sessionTitle').textContent = s.dataset.session;
+  }));
+
+  /* ---------- Git panel ---------- */
+  $('#actGit').addEventListener('click', () => setPanelRight(rightPanel.classList.contains('collapsed')));
+  $('#sbGit').addEventListener('click', () => setPanelRight(rightPanel.classList.contains('collapsed')));
+
+  /* ---------- Drawer ---------- */
+  $$('.dtab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  $('#drawerCollapse').addEventListener('click', () => setDrawer(null));
+  $('#sbDrawer').addEventListener('click', () => {
+    if (drawer.classList.contains('collapsed')) setDrawer('activity');
+    else setDrawer(null);
+  });
+  $('#sbLogs').addEventListener('click', () => setDrawer('logs'));
+
+  /* ---------- Git panel states (§8.1: 干净工作区 / 非仓库) ---------- */
+  function setGitState(state) {
+    const clean = state === 'clean';
+    const norepo = state === 'norepo';
+    $('#gitClean').hidden = !clean;
+    $('#gitNoRepo').hidden = !norepo;
+    $$('#rightPanel .git-group').forEach(g => { g.hidden = clean || norepo; });
+    const top = $('#rightPanel .git-top');
+    const note = $('#rightPanel .git-note');
+    if (top) top.hidden = norepo;
+    if (note) note.hidden = norepo;
+  }
+
+  /* ---------- Logs drawer: 级别 / 通道过滤、Follow、Clear (§10) ---------- */
+  const logList = $('#logList');
+  const logEmpty = $('#logEmpty');
+  const logCount = $('#logCount');
+  const logRows = () => $$('.log-line', logList);
+
+  function refreshLogs() {
+    const level = $('#logLevel').value;
+    const channel = $('#logChannel').value;
+    const rows = logRows();
+    let shown = 0;
+    rows.forEach(row => {
+      const match = (!level || row.dataset.lv === level) && (!channel || row.dataset.ch === channel);
+      row.hidden = !match;
+      if (match) shown++;
+    });
+    logCount.textContent = shown + ' of ' + rows.length + ' lines';
+    logEmpty.hidden = shown > 0;
+    logEmpty.textContent = rows.length === 0
+      ? 'View cleared. Log files on disk are untouched.'
+      : 'No log entries match the current filter.';
+    if ($('#logFollow').checked && shown > 0) {
+      const pane = $('#paneLogs');
+      pane.scrollTop = pane.scrollHeight;
+    }
+  }
+
+  ['#logLevel', '#logChannel', '#logFollow'].forEach(sel =>
+    $(sel).addEventListener('change', refreshLogs));
+  $('#logClear').addEventListener('click', () => {
+    logRows().forEach(row => row.remove());
+    refreshLogs();
+  });
+  /* 导出能力本版未实现：禁用而不是点了什么也不发生，更不能伪报「已生成」（§10）。 */
+  $('#logExport').disabled = true;
+  $('#logExport').title = 'Export diagnostics is not available in this build';

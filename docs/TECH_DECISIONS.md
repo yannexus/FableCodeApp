@@ -193,6 +193,58 @@
 
 ---
 
+## ADR-018 · Agent 接入抽象为「传输 × 服务商」两维，不绑定 CLI 与 ACP
+
+- **状态**：Accepted（2026-10-29）
+- **上下文**：ADR-006 把 Agent 接入定为「子进程 stdin/stdout + ACP v1」，`acp/acp.json` 的每条配置只有 `command` / `args` / `env` —— 这三个字段共同隐含了「必须是本机 CLI 进程」这一前提。实际要接的服务商形态不止一种：
+  1. **本机 CLI + ACP**（OpenCode、Qwen Code、Claude Code 的 ACP 模式）—— 现有形态；
+  2. **本机 CLI + 其它行协议**（Aider 的脚本模式、自研工具的 JSON-Lines）—— 传输同是子进程，但协议不同；
+  3. **HTTP 服务 + 流式响应**（OpenAI 兼容 `/v1/chat/completions`、Anthropic Messages、各类自建网关）—— 没有子进程，靠 HTTP + SSE / chunked 流；
+  4. **HTTP 但协议是 ACP**（远程 ACP server / WebSocket 承载）—— 传输与协议两个维度各自独立组合。
+  把「CLI + ACP」写死在配置模型里，等于把维度 1 的一个具体取值当成全部，后续每加一种都要改 `AgentProfile`、设置页、连接层与权限流。
+- **决策**：把 Agent 接入拆成两个正交维度，配置里分别声明：
+  - **传输（transport）**：Agent 进程/连接怎么建立。首期 `stdio`（子进程）与 `http`（HTTP 客户端）两种；预留 `ws`。
+  - **协议（protocol）**：连接建立后说什么。首期 `acp` 与 `openai-chat`（OpenAI 兼容）两种；预留 `anthropic-messages`。
+  配置项从「命令三元组」改为**带 `transport` / `protocol` 判别字段的联合体**：
+  ```json
+  {
+    "id": "opencode",
+    "displayName": "OpenCode",
+    "enabled": true,
+    "transport": "stdio",
+    "command": "opencode",
+    "args": ["acp"],
+    "env": {},
+    "protocol": "acp"
+  }
+  ```
+  HTTP 形态：
+  ```json
+  {
+    "id": "local-gateway",
+    "displayName": "Local Gateway",
+    "enabled": true,
+    "transport": "http",
+    "baseUrl": "http://127.0.0.1:8080/v1",
+    "protocol": "openai-chat",
+    "model": "gpt-4o-mini",
+    "headers": { "X-Org": "team-a" },
+    "auth": { "type": "bearer", "envVar": "FABLECODE_GW_TOKEN" }
+  }
+  ```
+  实现上引入 `AgentConnector` 接口（连接、发送、取消、关闭），按 `transport` 分派到 `StdioConnector` / `HttpConnector`；`protocol` 侧引入 `AgentProtocolAdapter`（把协议事件翻译成应用层 `SessionEvent`），按 `protocol` 分派到 `AcpAdapter` / `OpenAiChatAdapter`。**UI 层只见应用层 `SessionEvent`，不感知协议差异。**
+- **理由**：
+  - 两个维度独立组合，避免「CLI/HTTP × ACP/OpenAI」四份重复实现；
+  - 现有 ACP 路径可原样退化为 `transport=stdio, protocol=acp`，兼容已有 `acp.json`（缺 `transport`/`protocol` 字段时按此默认推断，见下）；
+  - 设置页只需按 `transport` 切换表单字段（`stdio` 显示 command/args/env；`http` 显示 baseUrl/model/headers/auth），不必为每个服务商做专属页面；
+  - 权限与取消语义统一由适配器映射（ACP `session/request_permission` → `ApprovalRequest`；OpenAI 兼容流式工具调用不产生审批 → 由应用层「权限档位」承担门禁）。
+- **兼容规则**：读旧配置时，若条目**无** `transport` 且**有** `command`，推断为 `transport=stdio`；若**无** `protocol`，推断为 `protocol=acp`。保存时一律写出完整字段（`version` 升为 `2`，`version=1` 仍可读）。这样用户手上的旧 `acp.json` 不需要改就能继续用。
+- **权衡**：
+  - **安全面扩大**：HTTP 形态把「密钥」引入配置。决策是**只允许通过 `auth.envVar` 引用环境变量名，配置里不存密钥值**；UI 上该字段显示变量名而非值，且日志脱敏按 `DESIGN.md` §10.4 执行。
+  - **能力差异必须显式表达**：ACP 有原生权限请求，OpenAI 兼容没有。应用层不能假装它们等价 —— 由适配器声明 `capabilities`（`permissions` / `cancel` / `toolUse` / `streaming`），UI 依据能力决定是否展示审批块、Stop 按钮语义与工具活动行。不支持的显示为不可用，不画假控件。
+  - **成本**：新增两个接口与四个实现类，`AgentProfile` 改为密封层次；比「只改一个枚举」重，但避免了以后每接一家就改一次核心模型。
+- **验证**：`AgentProfile` 反序列化同时接受 v1（命令三元组）与 v2（判别联合）两种形态，单测覆盖 4 组缺失字段推断；设置页两个 `transport` 的表单分支各有一个评审场景；`SessionEvent` 契约测试保证两种适配器产出一致形状。
+
 ## 待定 / 需确认的决策
 
 - **LICENSE 协议选型**（项目当前私有，候选 MIT / Apache-2.0 / GPL-3.0，需核对 FableUI 许可后确定）。

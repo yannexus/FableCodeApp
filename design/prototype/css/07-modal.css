@@ -1,0 +1,172 @@
+/* ============================================================
+   7. Modal base
+   ============================================================ */
+/* fixed 而非 absolute：弹窗层要相对视口居中并受视口高度约束。
+   用 absolute 时包含块是最近的定位祖先（或初始包含块），原型里模态挂在 .stage 内、
+   而 .stage 自身可滚动，结果是小窗口下弹窗底部的操作行被裁到可视区外（§9.2.1 违规）。 */
+.modal-layer{
+  position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  background:rgba(8,9,12,.62);padding:16px;
+}
+.modal-layer.open{display:flex}
+.modal-layer.stack{z-index:70}
+/* 弹窗是一个整体面板：标题、内容、操作按钮都在同一层流式排布，
+   不再拆出独立的 footer 横条（footer 的边框与另一套底色会让它看起来像
+   另一个容器，小窗口下还会把按钮挤到可视区外）。 */
+/* 弹窗整块滚动；操作行用 sticky 贴在底部（§9.2.1：操作行始终可见）。
+   不给它加分隔线、不换底色——仍然是一个整体面板，只是不跟着正文滚出视口。 */
+.modal{
+  width:min(640px,100%);max-height:100%;
+  background:var(--raised);border:1px solid var(--border-strong);border-radius:10px;
+  box-shadow:0 24px 56px rgba(0,0,0,.5);overflow:auto;
+  padding:16px 18px 18px;
+}
+.modal.medium{width:min(560px,100%)}
+.modal-head{display:flex;align-items:flex-start;gap:10px;padding:0 0 10px}
+.modal-head .m-ic{width:28px;height:28px;display:grid;place-items:center;border-radius:var(--r);background:var(--accent-soft);color:var(--accent-text);flex:none}
+.modal-head .m-ic svg{width:16px;height:16px}
+.modal-head .m-ic.warn{background:rgba(217,169,78,.12);color:#e5c07a}
+.modal-head .m-ic.danger{background:rgba(228,106,106,.12);color:#f0a0a0}
+.modal-head .m-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.35}
+.modal-head .m-sub{font-size:12px;color:var(--text-3);margin-top:2px;line-height:1.5}
+.modal-head .spacer{flex:1}
+/* 操作按钮：内容流里的最后一行。两个按钮成组靠右紧挨着——Cancel 与主行动是
+   同一组决策，分成左右两端会让它们看起来属于两个不同的区域。 */
+/* sticky 而不是独立 footer：底边 -18px 抵消 .modal 的 padding-bottom，
+   滚动时按钮不会悬在半空，也不会被内容穿过。 */
+.modal-actions{
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;
+  margin-top:16px;padding-bottom:2px;
+  position:sticky;bottom:-18px;
+  background:var(--raised);
+}
+.modal-actions .btn{height:32px}
+/* 弹窗底色是 --raised，而 .btn 默认底色也是 --raised——同色会让次要按钮（Cancel）
+   在弹窗里看起来「只有文字没有按钮」。这里给弹窗内的非主色按钮一个更亮的填充，
+   保证在任何弹窗里都看得出按钮边界。 */
+.modal .btn:not(.btn-primary):not(.btn-danger){background:#2e313a;border-color:var(--border-strong);color:var(--text)}
+.modal .btn:not(.btn-primary):not(.btn-danger):hover{background:#383c46;border-color:#4a4f5c}
+
+.kv{display:flex;gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px solid var(--border)}
+.kv:last-child{border-bottom:none}
+.kv .k{width:92px;flex:none;color:var(--text-3)}
+.kv .v{color:var(--text-2);min-width:0;word-break:break-word}
+.kv .v.mono{font-family:var(--mono);font-size:12px;color:var(--text)}
+.kv .copy{flex:none;margin-left:auto}
+.cmd-box{
+  margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r);
+  background:var(--sunken);font-family:var(--mono);font-size:12px;line-height:1.5;
+  color:var(--text-2);white-space:pre-wrap;word-break:break-word;
+}
+.section-label{font-size:12px;font-weight:500;color:var(--text-2);margin:16px 0 8px}
+.note{
+  display:flex;gap:8px;margin-top:12px;padding:9px 10px;border:1px solid rgba(217,169,78,.28);
+  border-radius:var(--r);background:rgba(217,169,78,.06);font-size:12px;line-height:1.5;color:#e0c184;
+}
+.note > svg{width:14px;height:14px;flex:none;margin-top:1px;color:var(--warning)}
+.note.danger{border-color:rgba(228,106,106,.3);background:rgba(228,106,106,.06);color:#eeb0b0}
+.note.danger > svg{color:var(--danger)}
+.note b{color:var(--text);font-weight:600}
+.pending-chip{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;background:var(--raised);font-size:11px;color:var(--text-3);white-space:nowrap}
+
+/* ---------- Inline permission approval (§7) ---------- */
+.approval{
+  background:var(--surface);
+  border-left:3px solid var(--warning);
+  border-radius:0 var(--r) var(--r) 0;
+  overflow:hidden;
+}
+.approval-head{display:flex;align-items:flex-start;gap:10px;padding:12px 14px 8px}
+.a-ic{width:26px;height:26px;display:grid;place-items:center;border-radius:var(--r);background:rgba(217,169,78,.12);color:#e5c07a;flex:none}
+.a-ic svg{width:15px;height:15px}
+.a-title{font-size:14px;font-weight:500;color:var(--text)}
+.a-sub{font-size:12px;color:var(--text-3);margin-top:2px;line-height:1.5}
+.approval-head .spacer{flex:1}
+.approval-body{padding:0 14px 4px;max-height:240px;overflow:auto}
+.approval-body .kv{padding:5px 0}
+.approval-foot{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:10px 14px;border-top:1px solid var(--border);background:var(--sunken);
+}
+.approval-foot .spacer{flex:1}
+.approval-foot .btn{height:30px}
+.approval-options{display:flex;align-items:center;gap:8px}
+.approval-options .btn{flex:none}
+.approval-result{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:var(--surface);
+  border-left:3px solid var(--success);
+  border-radius:0 var(--r) var(--r) 0;
+}
+.approval-result.neutral{border-left-color:var(--border-strong)}
+.a-res-ic{
+  width:22px;height:22px;display:grid;place-items:center;border-radius:5px;
+  background:rgba(76,195,138,.1);color:var(--success);flex:none;
+}
+.a-res-ic svg{width:14px;height:14px}
+.a-res-ic.neutral{background:var(--raised);color:var(--text-2)}
+.a-res-text{min-width:0}
+.a-res-title{font-size:13px;color:var(--text)}
+.a-res-sub{font-family:var(--mono);font-size:11.5px;color:var(--text-3);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.approval-result .spacer{flex:1}
+
+/* ---------- Inline error block (§10: 摘要 → 影响 → 技术详情 → 动作行) ---------- */
+.error-block{
+  display:flex;gap:10px;margin-top:12px;padding:12px 14px;
+  border:1px solid rgba(228,106,106,.32);border-left:3px solid var(--danger);
+  border-radius:0 var(--r) var(--r) 0;background:rgba(228,106,106,.06);
+}
+.error-block.warn{border-color:rgba(217,169,78,.32);border-left-color:var(--warning);background:rgba(217,169,78,.07)}
+.error-block .e-ic{flex:none;color:var(--danger);margin-top:1px}
+.error-block.warn .e-ic{color:var(--warning)}
+.error-block .e-ic svg{width:15px;height:15px}
+.error-block .e-main{flex:1;min-width:0}
+.error-block .e-title{font-size:13px;font-weight:600;color:var(--text)}
+.error-block .e-impact{margin-top:4px;font-size:12.5px;line-height:1.55;color:var(--text-2)}
+.error-block .e-detail{
+  margin-top:10px;padding:8px 10px;max-height:140px;overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);
+  font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);white-space:pre
+}
+.error-block .e-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.error-block .e-foot .spacer{flex:1}
+.error-block .e-foot .btn{height:30px}
+.error-block .e-foot .btn-quiet{padding:0 8px}
+
+/* ---------- Branch confirm ---------- */
+.compare{display:flex;align-items:center;gap:8px;margin-top:2px;padding:10px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);font-family:var(--mono);font-size:12px}
+.compare .b{display:inline-flex;align-items:center;gap:6px;min-width:0;color:var(--text-2)}
+.compare .b svg{width:13px;height:13px;color:var(--text-3);flex:none}
+.compare .b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.compare .arrow{color:var(--text-3);flex:none}
+.compare .b.to span{color:var(--accent-text)}
+
+/* ---------- Agent form: transport switch (§9.2 / ADR-018) ----------
+   一个弹窗两套字段组，按 transport 切换；不做「每家服务商一个弹窗」。 */
+.seg-field{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.seg-label{font-size:12px;color:var(--text-3);flex:none}
+.seg-choice{display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--r);overflow:hidden}
+.seg-choice button{
+  height:26px;padding:0 11px;border:none;background:transparent;color:var(--text-2);
+  font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+}
+.seg-choice button + button{border-left:1px solid var(--border-strong)}
+.seg-choice button:hover:not(.on){background:var(--raised);color:var(--text)}
+.seg-choice button.on{background:var(--accent-soft);color:var(--text)}
+.seg-choice button svg{width:13px;height:13px}
+.field-group{padding-top:2px}
+/* 组内最后一个字段与组尾按钮之间要留白，否则紧贴下一个公共字段（Enabled） */
+.field-group > .mini{margin-bottom:12px}
+.field-group[hidden]{display:none}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.select{
+  width:100%;height:30px;padding:0 8px;border-radius:var(--r);border:1px solid var(--border-strong);
+  background:var(--sunken);color:var(--text);font-size:12.5px;
+}
+.aux-note{
+  display:flex;gap:7px;padding:8px 10px;margin-top:10px;border-radius:var(--r);
+  border:1px solid rgba(217,169,78,.28);background:rgba(217,169,78,.07);
+  font-size:11.5px;line-height:1.5;color:var(--text-2);
+}
+.aux-note svg{width:13px;height:13px;flex:none;margin-top:1px;color:var(--warning)}
+.aux-note b{color:var(--text);font-weight:600}

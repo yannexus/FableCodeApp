@@ -65,6 +65,11 @@
   - 偏差 D-009 已关闭：通道列改为按可见内容自适应（初版写死 14 字符，只有短通道时也会把消息列推右约 36px）。宽度变化触发整篇重排，内容未变时保住当前阅读行。
 
 ### 变更
+- **原型拆分为多文件 + 权限档位 + 任意服务商支持（2026-10-29）**：
+  - **拆分**：`design/ui-prototype.html` 从 2836 行降到 1006 行，只剩 HTML 结构；样式拆到 `design/prototype/css/`（8 个文件，按 UI_DESIGN 章节分区，`01..08` 前缀即层叠顺序），脚本拆到 `design/prototype/js/`（10 个文件，`00..09` 前缀即依赖顺序）。用 `<link>` / `<script src>` 而非 ES module 与 `fetch`——后两者在 `file://` 下被 CORS 拦掉，双击打开必须仍可用。拆分只做物理切分，5 个场景重截与本改动前 `diffPixels=0`；JS 侧 91 个顶层声明跨文件零重名，`node --check` 全通过。
+  - **会话级权限档位（新 §7.3）**：输入器操作栏在 Agent 选择器右侧新增档位芯片（`Ask every time` / `Allow file edits` / `Allow everything` / `Plan only`），列表由 Agent 声明、应用只回传 `modeId`；每档带一句后果说明，`Allow everything` 用危险语义（不是成功绿）并在选中后换警示文案；运行/审批/取消中禁用；与 Agent 浮层互斥展开；新增 `#perm-open` / `#perm-plan` 两个评审场景。
+  - **任意 Agent 服务商**：新增 ADR-018，把接入拆成「传输 × 协议」两个正交维度（`stdio`/`http` × `acp`/`openai-chat`），配置条目改为按 `transport` 判别的联合体。`DESIGN.md` §9.1 重写配置模型（含 v1→v2 兼容推断规则、http 字段组、密钥只存环境变量名）；`UI_DESIGN.md` §9.2 补字段组切换规则。原型侧：Agent 编辑弹窗加 Transport 分段控件，`stdio` 组（command/args/env/protocol）与 `http` 组（baseUrl/model/headers/auth/protocol）共用同一弹窗；表格 `Command` 列改为 `Endpoint`，新增一条 HTTP 服务行作实例。
+  - **修掉弹窗操作行被裁的缺陷**：`.modal-layer` 由 `absolute` 改 `fixed`（原包含块是 `.stage`，小窗口下弹窗底部操作行落到可视区外，违反 §9.2.1「操作行始终可见」）；`.modal-actions` 改 `position:sticky` 贴底。修前 1000×700 下 `Cancel / Save` 完全不可见，修后两侧窗口尺寸均可见。
 - **原型补齐交互：Agent 增删改查、会话级 Agent 选择、权限选项（2026-10-29）**：
   - **Agents 工具栏此前只有 Edit 能开弹窗**，Add / Delete / Set as default / Check command 全是死按钮。现按 §9.2 补齐：`Add` 打开同一弹窗的空白态（标题与主行动都是 `Add agent`）；保存按服务端规则校验（id 必填 + `^[a-z0-9][a-z0-9_-]{0,63}$` + 唯一、command 必填），错误贴在字段下、保留输入、不关弹窗；通过后追加行并置未保存态。`Delete` 走确认弹窗（复用分支切换那套结构，主行动为危险样式）；`Set as default` 移动单选点；`Check command` 只探测可执行性（Checking → Found / Not found），不做模型调用。
   - **会话级 Agent 选择**（§6.3 新增规则）：输入器操作栏左侧新增 `OpenCode ⌄` 选择器，展开已启用 Agent 与 `Manage agents…`；运行中 / 等待审批 / 取消中禁用（进程已起，换 Agent 等于换会话）；切换后标题栏、会话头、`Details` 三处同步。
