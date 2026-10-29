@@ -12,7 +12,8 @@
   limited to Swing vs CSS box-model differences and must be registered per UI_DESIGN.md §16.4.
   Icons: Lucide (ISC). Paths inlined as local SVG resources; activity 20px, controls 16px.
   This file is a design prototype only. It is not wired to ACP, Git, config IO or logs.
-  Scene switch (bottom-right) = the eight review scenarios required by UI_DESIGN.md §13.
+  Scene switch (top bar) = the review scenarios required by UI_DESIGN.md §13, plus state
+  variants for the states §6/§8/§10 require (failed, git clean/not-a-repo, settings pages).
 -->
 <style>
 /* ============================================================
@@ -55,6 +56,7 @@ body{
   background:#0c0d10;color:var(--text);
   font:13px/1.5 var(--sans);
   overflow:hidden;-webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;height:100%;
 }
 ::selection{background:rgba(123,127,246,.32)}
 ::-webkit-scrollbar{width:10px;height:10px}
@@ -72,12 +74,12 @@ button{font:inherit}
    2. Review chrome (prototype only, outside the product window)
    ============================================================ */
 .review-bar{
-  height:40px;display:flex;align-items:center;gap:14px;padding:0 12px;
+  flex:none;min-height:40px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding:7px 12px;
   background:#0a0b0e;border-bottom:1px solid #202229;user-select:none;
 }
 .review-label{display:flex;align-items:center;gap:8px;font:11px/1 var(--mono);color:#5f6470;white-space:nowrap;flex:none}
 .review-label b{color:#8b90a0;font-weight:600}
-.review-scenes{display:flex;align-items:center;gap:1px;overflow-x:auto;scrollbar-width:none;min-width:0;flex:1 1 auto}
+.review-scenes{display:flex;align-items:center;flex-wrap:wrap;gap:1px;min-width:0;flex:1 1 auto}
 .review-size{flex:none}
 @media (max-width:1500px){.review-size{display:none}}
 .review-scenes::-webkit-scrollbar{display:none}
@@ -90,7 +92,7 @@ button{font:inherit}
 .review-spacer{flex:1}
 .review-size{font:10.5px/1 var(--mono);color:#4d5260;white-space:nowrap}
 
-.stage{height:calc(100vh - 40px);display:flex;justify-content:center;align-items:stretch;overflow:auto;padding:0}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:stretch;overflow:auto;padding:0}
 body.is-small .stage{align-items:center;padding:16px}
 
 /* ============================================================
@@ -125,6 +127,7 @@ body.is-small .app{
 .tb-session .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
 .tb-session .dot.busy{background:var(--warning)}
 .tb-session .dot.ready{background:var(--success)}
+.tb-session .dot.error{background:var(--danger)}
 .tb-session .s-name{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
 .tb-session .s-agent{color:var(--text-3);white-space:nowrap}
 .titlebar .spacer{flex:1}
@@ -227,9 +230,11 @@ body.is-small .app{
 .statusbar .st .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
 .statusbar .st .dot.busy{background:var(--warning)}
 .statusbar .st .dot.ready{background:var(--success)}
+.statusbar .st .dot.error{background:var(--danger)}
 .statusbar .st .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52vw}
 .statusbar .spacer{flex:1}
-.statusbar .log-hint{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.statusbar .log-hint{display:flex;align-items:center;gap:5px;white-space:nowrap;border:none;background:transparent;padding:0 4px;border-radius:4px;font:inherit;cursor:pointer}
+.statusbar .log-hint:hover{background:rgba(217,169,78,.14)}
 .statusbar .log-hint svg{width:13px;height:13px}
 .statusbar .log-hint.warn{color:var(--warning)}
 .sb-btn{
@@ -247,8 +252,9 @@ body.is-small .app{
 
 .chat-view{flex:1;min-height:0;display:flex;flex-direction:column}
 .session-head{
-  flex:none;padding:14px 24px 12px;border-bottom:1px solid var(--border);
+  position:relative;flex:none;padding:14px 24px 12px;border-bottom:1px solid var(--border);
 }
+.session-details-pop{left:24px;top:52px;width:360px;padding:8px 12px}
 .session-head .title{
   font-size:18px;line-height:1.35;font-weight:500;color:var(--text);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -258,6 +264,7 @@ body.is-small .app{
 }
 .session-head .meta .dot{width:6px;height:6px;border-radius:50%;background:var(--warning);flex:none}
 .session-head .meta .dot.ready{background:var(--success)}
+.session-head .meta .dot.error{background:var(--danger)}
 .session-head .meta .sep{color:var(--border-strong)}
 .session-head .details{
   display:inline-flex;align-items:center;gap:4px;border:none;background:transparent;
@@ -302,7 +309,9 @@ body.is-small .app{
 .tool-row{border-bottom:1px solid var(--border)}
 .tool-row:last-child{border-bottom:none}
 .tool-line{display:flex;align-items:center;gap:8px;height:34px;padding:0 2px;font-size:13px;color:var(--text-2)}
+.tool-row.expandable .tool-line{cursor:pointer}
 .tool-line:hover{color:var(--text)}
+.tool-btn:disabled{opacity:.4;cursor:not-allowed}
 .tool-line .tw{width:14px;height:14px;display:grid;place-items:center;color:var(--text-3);flex:none}
 .tool-line .tw svg{width:13px;height:13px}
 .tool-line .ti{width:15px;height:15px;flex:none;color:var(--text-3)}
@@ -347,6 +356,8 @@ body.is-small .app{
   padding-left:1px;
 }
 .sys-note svg{width:13px;height:13px;flex:none}
+.sys-note.warn{color:var(--warning)}
+.sys-note.warn svg{color:var(--warning)}
 
 /* ---------- Streaming caret (no blinking) ---------- */
 .caret{display:inline-block;width:2px;height:14px;background:var(--accent);vertical-align:-2px;margin-left:3px;border-radius:1px}
@@ -400,6 +411,21 @@ body.is-small .app{
 .send-btn:disabled{background:var(--raised);color:var(--text-3);cursor:not-allowed}
 .send-btn svg{width:15px;height:15px}
 
+/* ---------- Composer agent picker (§6.3) ---------- */
+.composer-bar{position:relative}
+.agent-chip{
+  display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:5px;
+  border:1px solid var(--border);background:transparent;color:var(--text-2);
+  font-size:12px;cursor:pointer;white-space:nowrap;
+}
+.agent-chip:hover:not(:disabled){background:var(--raised);color:var(--text);border-color:var(--border-strong)}
+.agent-chip:disabled{opacity:.45;cursor:not-allowed}
+.agent-chip svg{width:13px;height:13px;color:var(--text-3)}
+.agent-pop{bottom:32px;left:8px;width:240px;padding:5px}
+.agent-pop .pop-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px}
+.agent-pop .pop-item .check{margin-left:auto;color:var(--accent);width:14px;height:14px}
+.agent-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
+
 /* ---------- Auxiliary drawer ---------- */
 .drawer{flex:none;height:200px;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface)}
 .drawer.collapsed{display:none}
@@ -418,6 +444,7 @@ body.is-small .app{
 .act-line{display:grid;grid-template-columns:78px 16px 1fr auto auto;align-items:center;gap:8px;height:28px;padding:0 12px;color:var(--text-2)}
 .act-line:hover{background:var(--raised)}
 .act-line .t{font-family:var(--mono);font-size:11px;color:var(--text-3)}
+.drawer-empty{padding:16px 12px;font-size:12px;color:var(--text-3)}
 .act-line .s{display:grid;place-items:center}
 .act-line .s svg{width:13px;height:13px}
 .act-line .s.ok{color:var(--success)}
@@ -468,6 +495,8 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .git-file .st.a{color:var(--success)}
 .git-file .st.d{color:var(--danger)}
 .git-file .st.u{color:var(--success)}
+.git-state{margin:12px;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r);text-align:center;font-size:12px;line-height:1.6;color:var(--text-3)}
+.git-state .t{font-size:12.5px;color:var(--text-2);margin-bottom:2px}
 .git-note{margin-top:auto;padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--text-3)}
 
 /* ============================================================
@@ -585,6 +614,8 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 }
 .approval-foot .spacer{flex:1}
 .approval-foot .btn{height:30px}
+.approval-options{display:flex;align-items:center;gap:8px}
+.approval-options .btn{flex:none}
 .approval-result{
   display:flex;align-items:center;gap:10px;padding:10px 12px;
   background:var(--surface);
@@ -602,6 +633,29 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .a-res-title{font-size:13px;color:var(--text)}
 .a-res-sub{font-family:var(--mono);font-size:11.5px;color:var(--text-3);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .approval-result .spacer{flex:1}
+
+/* ---------- Inline error block (§10: 摘要 → 影响 → 技术详情 → 动作行) ---------- */
+.error-block{
+  display:flex;gap:10px;margin-top:12px;padding:12px 14px;
+  border:1px solid rgba(228,106,106,.32);border-left:3px solid var(--danger);
+  border-radius:0 var(--r) var(--r) 0;background:rgba(228,106,106,.06);
+}
+.error-block.warn{border-color:rgba(217,169,78,.32);border-left-color:var(--warning);background:rgba(217,169,78,.07)}
+.error-block .e-ic{flex:none;color:var(--danger);margin-top:1px}
+.error-block.warn .e-ic{color:var(--warning)}
+.error-block .e-ic svg{width:15px;height:15px}
+.error-block .e-main{flex:1;min-width:0}
+.error-block .e-title{font-size:13px;font-weight:600;color:var(--text)}
+.error-block .e-impact{margin-top:4px;font-size:12.5px;line-height:1.55;color:var(--text-2)}
+.error-block .e-detail{
+  margin-top:10px;padding:8px 10px;max-height:140px;overflow:auto;
+  border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);
+  font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);white-space:pre
+}
+.error-block .e-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
+.error-block .e-foot .spacer{flex:1}
+.error-block .e-foot .btn{height:30px}
+.error-block .e-foot .btn-quiet{padding:0 8px}
 
 /* ---------- Branch confirm ---------- */
 .compare{display:flex;align-items:center;gap:8px;margin-top:2px;padding:10px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);font-family:var(--mono);font-size:12px}
@@ -690,6 +744,10 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .field-hint{font-size:11.5px;color:var(--text-3);margin-top:4px;line-height:1.45}
 .field-error{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#f0a0a0;margin-top:4px}
 .field-error svg{width:12px;height:12px}
+.check-result{display:flex;align-items:center;gap:6px;font-size:11.5px;margin-top:5px;color:var(--text-3)}
+.check-result svg{width:12px;height:12px;flex:none}
+.check-result.ok{color:var(--success)}
+.check-result.fail{color:#f0a0a0}
 
 /* ---------- Settings: sections, rows, controls ---------- */
 .settings-section{margin-top:22px}
@@ -732,8 +790,6 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .agent-empty .d{font-size:12px;color:var(--text-3);line-height:1.5}
 /* 字段错误：边框转危险色，错误行紧随输入框下方。 */
 .input.is-error,.textarea.is-error{border-color:rgba(228,106,106,.65)}
-.field-error{display:flex;align-items:center;gap:5px;font-size:11.5px;color:#f0a0a0;margin-top:4px}
-.field-error svg{width:12px;height:12px;flex:none}
 .form-grid{display:flex;gap:12px}
 .form-grid > .field{flex:1}
 .inline{display:flex;gap:6px}
@@ -803,8 +859,15 @@ body.is-small .statusbar .txt{max-width:38vw}
     <button class="scene-btn" data-scene="long">Long message</button>
     <button class="scene-btn" data-scene="running">Running</button>
     <button class="scene-btn" data-scene="permission">Inline approval</button>
+    <button class="scene-btn" data-scene="permission-custom">Approval · custom option</button>
+    <button class="scene-btn" data-scene="permission-none">Approval · no options</button>
+    <button class="scene-btn" data-scene="failed">Failed</button>
     <button class="scene-btn" data-scene="git">Git</button>
-    <button class="scene-btn" data-scene="settings">Agent settings</button>
+    <button class="scene-btn" data-scene="git-clean">Git · clean</button>
+    <button class="scene-btn" data-scene="git-norepo">Git · not a repo</button>
+    <button class="scene-btn" data-scene="settings">Settings · agents</button>
+    <button class="scene-btn" data-scene="settings-logging">Settings · logging</button>
+    <button class="scene-btn" data-scene="settings-about">Settings · about</button>
     <button class="scene-btn" data-scene="settings-readonly">Settings · read-only</button>
     <button class="scene-btn" data-scene="settings-dirty">Settings · unsaved</button>
     <button class="scene-btn" data-scene="settings-invalid">Settings · validation</button>
@@ -832,7 +895,7 @@ body.is-small .statusbar .txt{max-width:38vw}
     <div class="tb-session">
       <span class="dot busy" id="tbDot"></span>
       <span class="s-name" id="tbSession">Refactor cancel flow</span>
-      <span class="s-agent">OpenCode · <span id="tbState">Working</span></span>
+      <span class="s-agent"><span id="tbAgentName">OpenCode</span> · <span id="tbState">Working</span></span>
     </div>
     <div class="spacer"></div>
     <div class="win-controls">
@@ -949,12 +1012,21 @@ body.is-small .statusbar .txt{max-width:38vw}
           <div class="title" id="sessionTitle">Refactor cancel flow</div>
           <div class="meta">
             <span class="dot" id="headDot"></span>
-            <span>OpenCode</span>
+            <span id="headAgent">OpenCode</span>
             <span class="sep">·</span>
             <span id="headState">Working</span>
             <span class="sep">·</span>
-            <button class="details">Details <svg class="ic"><use href="#i-more"/></svg></button>
+            <button class="details" id="detailsBtn" aria-haspopup="true">Details <svg class="ic"><use href="#i-more"/></svg></button>
             <button class="approval-jump" id="jumpApproval" hidden>Review request</button>
+          </div>
+
+          <!-- 技术 ID 只放在详情里（§6）：标题行保持「Agent + 状态」一句话 -->
+          <div class="popover session-details-pop" id="sessionDetailsPop" hidden>
+            <div class="kv"><span class="k">Agent</span><span class="v" id="detailsAgent">OpenCode 1.4.2</span></div>
+            <div class="kv"><span class="k">Session ID</span><span class="v mono">ses_7f3c1a</span><button class="mini copy" data-copy-icon title="Copy session ID" aria-label="Copy session ID"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg></button></div>
+            <div class="kv"><span class="k">Workspace</span><span class="v mono">C://work//fablecode</span></div>
+            <div class="kv"><span class="k">Model</span><span class="v mono">claude-sonnet-4.5</span></div>
+            <div class="kv"><span class="k">Started</span><span class="v">10:22 · 3m 12s elapsed</span></div>
           </div>
         </div>
 
@@ -988,7 +1060,7 @@ body.is-small .statusbar .txt{max-width:38vw}
                       <span class="dur">1.1s</span>
                     </div>
                   </div>
-                  <div class="tool-row">
+                  <div class="tool-row expandable">
                     <div class="tool-line">
                       <span class="tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span>
                       <svg class="ic ti"><use href="#i-terminal"/></svg>
@@ -997,6 +1069,12 @@ body.is-small .statusbar .txt{max-width:38vw}
                       <span class="spacer"></span>
                       <span class="state ok"><svg class="ic"><use href="#i-check"/></svg>Exit 0</span>
                       <span class="dur">12.4s</span>
+                    </div>
+                    <div class="tool-detail" hidden>
+                      <div><span class="k">cwd</span> C://work//fablecode</div>
+                      <pre>[INFO] Compiling 47 source files with javac [debug release 25]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  12.381 s</pre>
                     </div>
                   </div>
                 </div>
@@ -1109,7 +1187,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               <div class="msg-body">
                 <p>I'll update the cancel path and compile the module to check the guard.<span class="caret" id="runCaret"></span></p>
                 <div class="tool-rows">
-                  <div class="tool-row">
+                  <div class="tool-row expandable">
                     <div class="tool-line">
                       <span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span>
                       <svg class="ic ti"><use href="#i-terminal"/></svg>
@@ -1167,15 +1245,14 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <div class="cmd-box">mvn -q -DskipTests compile</div>
                 <div class="note">
                   <svg class="ic"><use href="#i-info"/></svg>
-                  <span>This command runs in your workspace. <b>Allow once</b> approves only this request; <b>Always allow</b> applies to this tool for the rest of the session.</span>
+                  <span id="approvalNoteText">This command runs in your workspace. <b>Allow once</b> approves only this request; <b>Always allow</b> applies to this tool for the rest of the session.</span>
                 </div>
               </div>
               <div class="approval-foot">
                 <button class="btn btn-quiet" data-decision="cancel">Cancel request</button>
                 <span class="spacer"></span>
-                <button class="btn" data-decision="reject">Reject</button>
-                <button class="btn" data-decision="always">Always allow</button>
-                <button class="btn btn-primary" data-decision="once">Allow once</button>
+                <!-- 选项由协议返回的 options 渲染（§7.2：保留 optionId，未知选项按原始名称显示） -->
+                <div class="approval-options" id="approvalOptions" role="group" aria-label="Permission options"></div>
               </div>
             </div>
 
@@ -1192,6 +1269,59 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           </div>
 
           <!-- Empty session -->
+          <!-- Failed: the agent process exited (§10.1 error block) -->
+          <div class="thread" id="threadFailed" hidden>
+            <div class="msg user">
+              <div class="msg-head"><span class="who">You</span><span class="time">10:24</span></div>
+              <div class="msg-body"><p>Add the cancel guard, then compile to make sure it still builds.</p></div>
+            </div>
+
+            <div class="msg">
+              <div class="msg-head"><span class="who">OpenCode</span><span class="time">10:24</span></div>
+              <div class="msg-body">
+                <p>I'll compile first so we know the baseline before touching the cancel path.</p>
+                <div class="tool-rows">
+                  <div class="tool-row expandable">
+                    <div class="tool-line">
+                      <span class="tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span>
+                      <svg class="ic ti"><use href="#i-terminal"/></svg>
+                      <span class="tname">Run</span>
+                      <span class="targ">mvn -q -DskipTests compile</span>
+                      <span class="spacer"></span>
+                      <span class="state fail"><svg class="ic"><use href="#i-alert-circle"/></svg>Exit 1</span>
+                      <span class="dur">0.9s</span>
+                    </div>
+                    <div class="tool-detail" hidden>
+                      <div><span class="k">cwd</span> C://work//fablecode</div>
+                      <pre>[ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies
+[ERROR] com.fablecode:missing-module:jar:0.1.0 was not found
+[ERROR] -&gt; [Help 1]</pre>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="error-block" role="alert">
+                  <span class="e-ic"><svg class="ic"><use href="#i-alert-circle"/></svg></span>
+                  <div class="e-main">
+                    <div class="e-title">Agent process exited</div>
+                    <div class="e-impact">OpenCode stopped with exit code 1 while running <code>mvn -q -DskipTests compile</code>. The message and your draft are kept; nothing outside the workspace was changed.</div>
+                    <div class="e-detail" id="errorDetail" hidden>code=1 · prompt=7 · channel=agent-stderr
+[ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies
+[ERROR] com.fablecode:missing-module:jar:0.1.0 was not found</div>
+                    <div class="e-foot">
+                      <button class="btn btn-quiet" data-open-logs>Open logs</button>
+                      <span class="spacer"></span>
+                      <button class="btn btn-quiet" data-copy><span>Copy</span></button>
+                      <button class="btn btn-quiet" id="errorDetailsToggle">Show details</button>
+                      <button class="btn">Reconnect</button>
+                      <button class="btn btn-primary">Retry request</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="thread empty" id="threadEmpty" hidden>
             <div class="e-ic"><svg class="ic" style="width:28px;height:28px"><use href="#i-message"/></svg></div>
             <h2>Start a conversation</h2>
@@ -1204,6 +1334,18 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <div class="composer">
             <textarea id="composerInput" rows="2" placeholder="Message OpenCode…" aria-label="Message input" spellcheck="false"></textarea>
             <div class="composer-bar">
+              <button class="agent-chip" id="agentChip" aria-haspopup="true" title="Agent for this session">
+                <span id="agentChipName">OpenCode</span>
+                <svg class="ic"><use href="#i-chevron-down"/></svg>
+              </button>
+              <div class="popover agent-pop" id="agentPop" hidden>
+                <div class="pop-title">Agent for this session</div>
+                <div class="pop-item on" data-agent="OpenCode"><span>OpenCode</span><svg class="ic check"><use href="#i-check"/></svg></div>
+                <div class="pop-item" data-agent="Qwen Code"><span>Qwen Code</span></div>
+                <div class="pop-item" data-agent="Claude Code"><span>Claude Code</span></div>
+                <div class="pop-sep"></div>
+                <div class="pop-item" data-manage-agents><svg class="ic"><use href="#i-settings"/></svg><span>Manage agents…</span></div>
+              </div>
               <span class="hint" id="composerHint">Enter to send · Shift+Enter for newline</span>
               <span class="spacer"></span>
               <button class="send-btn" id="sendBtn"><svg class="ic"><use href="#i-arrow-up"/></svg>Send</button>
@@ -1244,21 +1386,21 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <tr><th>Name</th><th>ID</th><th>Command</th><th>Default</th><th>Enabled</th></tr>
               </thead>
               <tbody id="agentRows">
-                <tr class="sel">
+                <tr class="sel" data-id="opencode" data-name="OpenCode" data-cmd="opencode" data-args="acp">
                   <td>OpenCode</td>
                   <td class="mono">opencode</td>
                   <td class="mono">opencode acp</td>
                   <td><span class="radio-dot on"></span></td>
                   <td><button class="switch on" aria-pressed="true" aria-label="Enable OpenCode"></button></td>
                 </tr>
-                <tr>
+                <tr data-id="qwen" data-name="Qwen Code" data-cmd="qwen" data-args="--acp">
                   <td>Qwen Code</td>
                   <td class="mono">qwen</td>
                   <td class="mono">qwen --acp</td>
                   <td><span class="radio-dot"></span></td>
                   <td><button class="switch" aria-pressed="false" aria-label="Enable Qwen Code"></button></td>
                 </tr>
-                <tr>
+                <tr data-id="claude" data-name="Claude Code" data-cmd="claude-code" data-args="--acp">
                   <td>Claude Code</td>
                   <td class="mono">claude</td>
                   <td class="mono">claude-code --acp</td>
@@ -1274,13 +1416,13 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             </div>
 
             <div class="settings-toolbar">
-              <button class="mini">Add</button>
+              <button class="mini" id="addAgentBtn">Add</button>
               <button class="mini" id="editAgentBtn">Edit</button>
-              <button class="mini">Delete</button>
-              <button class="mini">Set as default</button>
-              <button class="mini">Check command</button>
+              <button class="mini" id="deleteAgentBtn">Delete</button>
+              <button class="mini" id="defaultAgentBtn">Set as default</button>
+              <button class="mini" id="checkCmdBtn">Check command</button>
             </div>
-
+            <div class="check-result" id="agentListCheck" hidden></div>
             <div class="settings-foot">
               <span class="unsaved" id="unsaved" hidden>Unsaved changes</span>
               <span class="spacer"></span>
@@ -1418,7 +1560,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <div class="settings-section">
               <div class="sec-title">Third-party licenses</div>
               <div class="kv-list">
-                <div class="kv-row"><span class="k">FableUI</span><span class="v">0.1.1 · Apache-2.0</span></div>
+                <div class="kv-row"><span class="k">FableUI</span><span class="v">0.1.2 · Apache-2.0</span></div>
                 <div class="kv-row"><span class="k">Jackson</span><span class="v">2.22.4 · Apache-2.0</span></div>
                 <div class="kv-row"><span class="k">JUnit</span><span class="v">5.14.4 · EPL-2.0</span></div>
                 <div class="kv-row"><span class="k">Lucide</span><span class="v">Icons · ISC</span></div>
@@ -1459,27 +1601,30 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         </div>
         <div class="drawer-body" id="paneLogs" hidden>
           <div class="log-tools">
-            <select class="filter" aria-label="Filter by level">
-              <option>All levels</option><option>Info</option><option>Warn</option><option>Error</option>
+            <select class="filter" id="logLevel" aria-label="Filter by level">
+              <option value="">All levels</option><option value="info">Info</option><option value="warn">Warn</option><option value="error">Error</option><option value="debug">Debug</option>
             </select>
-            <select class="filter" aria-label="Filter by channel">
-              <option>All channels</option><option>app</option><option>acp</option><option>agent-stderr</option><option>process</option><option>git</option>
+            <select class="filter" id="logChannel" aria-label="Filter by channel">
+              <option value="">All channels</option><option value="app">app</option><option value="acp">acp</option><option value="activity">activity</option><option value="process">process</option><option value="git">git</option><option value="agent-stderr">agent-stderr</option><option value="audit">audit</option>
             </select>
-            <label class="follow"><input type="checkbox" checked>Follow</label>
+            <label class="follow"><input type="checkbox" id="logFollow" checked>Follow</label>
             <span class="spacer"></span>
-            <span class="buf">2,000 lines</span>
-            <button class="tool-btn" title="Clear view" aria-label="Clear view"><svg class="ic"><use href="#i-trash"/></svg></button>
-            <button class="tool-btn" title="Open log directory" aria-label="Open log directory"><svg class="ic"><use href="#i-folder-open"/></svg></button>
-            <button class="tool-btn" title="Export diagnostics" aria-label="Export diagnostics"><svg class="ic"><use href="#i-external"/></svg></button>
+            <span class="buf" id="logCount">8 of 8 lines</span>
+            <button class="tool-btn" id="logClear" title="Clear view (files are kept)" aria-label="Clear view"><svg class="ic"><use href="#i-trash"/></svg></button>
+            <button class="tool-btn" id="logOpen" title="Open log directory" aria-label="Open log directory"><svg class="ic"><use href="#i-folder-open"/></svg></button>
+            <button class="tool-btn" id="logExport" title="Export diagnostics" aria-label="Export diagnostics"><svg class="ic"><use href="#i-external"/></svg></button>
           </div>
-          <div class="log-line"><span class="lt">10:24:03.412</span><span class="lv info">INFO</span><span class="ch">[acp]</span><span class="msg">session/prompt id=7 status=started</span></div>
-          <div class="log-line"><span class="lt">10:24:03.418</span><span class="lv debug">DEBUG</span><span class="ch">[acp]</span><span class="msg">session/update agent_message_chunk</span></div>
-          <div class="log-line"><span class="lt">10:24:05.002</span><span class="lv info">INFO</span><span class="ch">[activity]</span><span class="msg">tool=edit_file status=completed durationMs=1812</span></div>
-          <div class="log-line"><span class="lt">10:24:08.120</span><span class="lv info">INFO</span><span class="ch">[process]</span><span class="msg">spawn command=mvn args=6 pid=24155</span></div>
-          <div class="log-line"><span class="lt">10:24:19.331</span><span class="lv warn">WARN</span><span class="ch">[git]</span><span class="msg">status refresh skipped: repository busy</span></div>
-          <div class="log-line"><span class="lt">10:24:20.114</span><span class="lv error">ERROR</span><span class="ch">[agent-stderr]</span><span class="msg">process exited with code 1</span></div>
-          <div class="log-line"><span class="lt">10:24:20.118</span><span class="lv info">INFO</span><span class="ch">[app]</span><span class="msg">prompt id=7 finished status=error</span></div>
-          <div class="log-line"><span class="lt">10:24:21.004</span><span class="lv info">INFO</span><span class="ch">[audit]</span><span class="msg">acp.cancel promptId=7 decision=sent</span></div>
+          <div id="logList">
+            <div class="log-line" data-lv="info" data-ch="acp"><span class="lt">10:24:03.412</span><span class="lv info">INFO</span><span class="ch">[acp]</span><span class="msg">session/prompt id=7 status=started</span></div>
+            <div class="log-line" data-lv="debug" data-ch="acp"><span class="lt">10:24:03.418</span><span class="lv debug">DEBUG</span><span class="ch">[acp]</span><span class="msg">session/update agent_message_chunk</span></div>
+            <div class="log-line" data-lv="info" data-ch="activity"><span class="lt">10:24:05.002</span><span class="lv info">INFO</span><span class="ch">[activity]</span><span class="msg">tool=edit_file status=completed durationMs=1812</span></div>
+            <div class="log-line" data-lv="info" data-ch="process"><span class="lt">10:24:08.120</span><span class="lv info">INFO</span><span class="ch">[process]</span><span class="msg">spawn command=mvn args=6 pid=24155</span></div>
+            <div class="log-line" data-lv="warn" data-ch="git"><span class="lt">10:24:19.331</span><span class="lv warn">WARN</span><span class="ch">[git]</span><span class="msg">status refresh skipped: repository busy</span></div>
+            <div class="log-line" data-lv="error" data-ch="agent-stderr"><span class="lt">10:24:20.114</span><span class="lv error">ERROR</span><span class="ch">[agent-stderr]</span><span class="msg">process exited with code 1</span></div>
+            <div class="log-line" data-lv="info" data-ch="app"><span class="lt">10:24:20.118</span><span class="lv info">INFO</span><span class="ch">[app]</span><span class="msg">prompt id=7 finished status=error</span></div>
+            <div class="log-line" data-lv="info" data-ch="audit"><span class="lt">10:24:21.004</span><span class="lv info">INFO</span><span class="ch">[audit]</span><span class="msg">acp.cancel promptId=7 decision=sent</span></div>
+            <div class="drawer-empty" id="logEmpty" hidden>No log entries match the current filter.</div>
+          </div>
         </div>
       </section>
     </main>
@@ -1496,6 +1641,9 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         <span class="name">feature/acp-session</span>
         <span class="sync">0↓ 0↑</span>
       </div>
+
+      <div class="git-state" id="gitClean" hidden><div class="t">No changes</div>Working tree is clean.</div>
+      <div class="git-state" id="gitNoRepo" hidden><div class="t">Not a Git repository</div>Source control is unavailable for this folder.</div>
 
       <div class="git-group">
         <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Staged</span><span class="cnt">2</span></div>
@@ -1529,6 +1677,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   <!-- ================= Status bar (24) ================= -->
   <footer class="statusbar">
     <div class="st"><span class="dot busy" id="sbDot"></span><span class="txt" id="sbText">Working · Running mvn -q -DskipTests compile</span></div>
+    <button class="log-hint warn" id="logWarn" title="Open logs" hidden><svg class="ic"><use href="#i-alert"/></svg><span>Logs are read-only · kept in memory</span></button>
     <div class="spacer"></div>
     <button class="sb-btn" id="sbLogs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
     <button class="sb-btn" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
@@ -1542,18 +1691,22 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         <span class="m-ic warn"><svg class="ic"><use href="#i-alert"/></svg></span>
         <div>
           <div class="m-title" id="confirmTitle">Switch branch?</div>
-          <div class="m-sub">The workspace has uncommitted changes.</div>
+          <div class="m-sub" id="confirmSub">The workspace has uncommitted changes.</div>
         </div>
       </div>
       <div class="modal-body">
-        <div class="compare">
+        <div class="compare" id="confirmCompare">
           <span class="b"><svg class="ic"><use href="#i-git"/></svg><span>feature/acp-session</span></span>
           <svg class="ic arrow"><use href="#i-chevron-right"/></svg>
           <span class="b to"><svg class="ic"><use href="#i-git"/></svg><span id="confirmTarget">main</span></span>
         </div>
-        <div class="note">
+        <div class="note" id="confirmDashNote">
           <svg class="ic"><use href="#i-alert"/></svg>
           <span><b>3 uncommitted files.</b> Switching does not stash or commit them. They may carry over to the target branch.</span>
+        </div>
+        <div class="note danger" id="confirmExtraNote" hidden>
+          <svg class="ic"><use href="#i-alert-circle"/></svg>
+          <span id="confirmExtraText"></span>
         </div>
         <div class="note danger" id="confirmRunning">
           <svg class="ic"><use href="#i-alert-circle"/></svg>
@@ -1561,7 +1714,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         </div>
         <div class="modal-actions">
           <button class="btn" data-close>Cancel</button>
-          <button class="btn" id="confirmSwitch" disabled>Switch branch</button>
+          <button class="btn" id="confirmAction" disabled>Switch branch</button>
         </div>
       </div>
     </div>
@@ -1574,7 +1727,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         <span class="m-ic"><svg class="ic"><use href="#i-settings"/></svg></span>
         <div>
           <div class="m-title" id="editTitle">Edit agent</div>
-          <div class="m-sub">Fields are validated before saving.</div>
+          <div class="m-sub" id="editSub">Fields are validated before saving.</div>
         </div>
       </div>
       <div class="modal-body">
@@ -1596,13 +1749,14 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <label for="agentCmd">Command<span class="req">*</span></label>
           <div class="inline">
             <input class="input mono" id="agentCmd" value="opencode" aria-describedby="agentCmdError">
-            <button class="mini">Check command</button>
+            <button class="mini" id="agentCmdCheck">Check command</button>
           </div>
           <div class="field-hint">Executable name or absolute path. No shell expansion.</div>
           <div class="field-error" id="agentCmdError" hidden>
             <svg class="ic"><use href="#i-alert-circle"/></svg>
             <span>Command is required.</span>
           </div>
+          <div class="check-result" id="agentCheckResult" hidden></div>
         </div>
         <div class="field">
           <label for="agentArgs">Arguments</label>
@@ -1625,7 +1779,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         </div>
         <div class="modal-actions">
           <button class="btn" data-close>Cancel</button>
-          <button class="btn btn-primary" data-close>Save agent</button>
+          <button class="btn btn-primary" id="agentSave">Save agent</button>
         </div>
       </div>
     </div>
@@ -1650,6 +1804,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     standard: $('#threadStandard'),
     long: $('#threadLong'),
     running: $('#threadRunning'),
+    failed: $('#threadFailed'),
     empty: $('#threadEmpty')
   };
   const sendBtn = $('#sendBtn');
@@ -1673,9 +1828,16 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     empty:      { size: '1440 × 900 target', thread: 'empty',    mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'New session' },
     long:       { size: '1440 × 900 target', thread: 'long',     mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Permission round-trip' },
     running:    { size: '1440 × 900 target', thread: 'running',  mode: 'running', right: false, drawer: 'activity', settings: false, permission: false, session: 'Refactor cancel flow' },
-    permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true,  session: 'Refactor cancel flow' },
+    permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true,  session: 'Refactor cancel flow', approval: 'standard' },
+    'permission-custom': { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'custom' },
+    'permission-none':   { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'none' },
+    failed:     { size: '1440 × 900 target', thread: 'failed',   mode: 'error',   right: false, drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow', failed: true },
     git:        { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: true,  drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow' },
-    settings:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: true,  permission: false, session: 'Refactor cancel flow' },
+    'git-clean':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'clean' },
+    'git-norepo': { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'norepo' },
+    settings:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: true,  permission: false, session: 'Refactor cancel flow', pane: 'agents' },
+    'settings-logging': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true, permission: false, session: 'Refactor cancel flow', pane: 'logging' },
+    'settings-about':   { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true, permission: false, session: 'Refactor cancel flow', pane: 'about' },
     'settings-readonly': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'readonly' },
     'settings-dirty':    { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'dirty' },
     'settings-invalid':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true,  permission: false, session: 'Refactor cancel flow', agentsState: 'invalid' },
@@ -1696,18 +1858,28 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     currentMode = mode;
     const running = mode === 'running';
     const waiting = mode === 'waiting';
-    sendBtn.hidden = running || waiting;
+    const dead = mode === 'error';
+    sendBtn.hidden = running || waiting || dead;
     stopBtn.hidden = !(running || waiting);
-    composerHint.textContent = waiting
-      ? 'Waiting for your approval'
-      : running
-        ? 'Task running · Stop to cancel'
-        : 'Enter to send · Shift+Enter for newline';
-    composerInput.placeholder = waiting
-      ? 'You can draft your next message…'
-      : running
-        ? 'Edit your next message…'
-        : 'Message OpenCode…';
+    composerInput.disabled = dead;
+    // 会话级 Agent 只能在空闲时改：进程已经起来了，中途换 Agent 等于换会话（§6.3）。
+    agentChip.disabled = running || waiting;
+    agentChip.title = agentChip.disabled ? 'Stop the task to change agent' : 'Agent for this session';
+    if (agentChip.disabled) agentPop.hidden = true;
+    composerHint.textContent = dead
+      ? 'Session closed · reconnect to continue'
+      : waiting
+        ? 'Waiting for your approval'
+        : running
+          ? 'Task running · Stop to cancel'
+          : 'Enter to send · Shift+Enter for newline';
+    composerInput.placeholder = dead
+      ? 'Session closed'
+      : waiting
+        ? 'You can draft your next message…'
+        : running
+          ? 'Edit your next message…'
+          : 'Message OpenCode…';
     if (running || waiting) {
       stopBtn.disabled = false;
       stopBtn.innerHTML = '<svg class="ic"><use href="#i-square"></use></svg>Stop';
@@ -1718,16 +1890,19 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   function setStatus(state) {
     const running = state === 'running';
     const waiting = state === 'waiting';
-    headDot.className = 'dot' + (running || waiting ? '' : ' ready');
-    headState.textContent = waiting ? 'Waiting for approval' : running ? 'Working' : 'Ready';
-    tbDot.className = 'dot' + (running || waiting ? ' busy' : ' ready');
-    $('#tbState').textContent = waiting ? 'Waiting' : running ? 'Working' : 'Ready';
-    sbDot.className = 'dot' + (running || waiting ? ' busy' : ' ready');
-    sbText.textContent = waiting
-      ? 'Waiting for approval · run_command'
-      : running
-        ? 'Working · Running mvn -q -DskipTests compile'
-        : 'Ready · feature/acp-session';
+    const dead = state === 'error';
+    headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
+    headState.textContent = dead ? 'Failed' : waiting ? 'Waiting for approval' : running ? 'Working' : 'Ready';
+    tbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
+    $('#tbState').textContent = dead ? 'Failed' : waiting ? 'Waiting' : running ? 'Working' : 'Ready';
+    sbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
+    sbText.textContent = dead
+      ? 'Failed · Agent process exited (exit 1)'
+      : waiting
+        ? 'Waiting for approval · run_command'
+        : running
+          ? 'Working · Running mvn -q -DskipTests compile'
+          : 'Ready · feature/acp-session';
     $('#jumpApproval').hidden = !waiting;
   }
 
@@ -1761,21 +1936,71 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     $('#approvalResult').hidden = true;
   }
 
-  const DECISIONS = {
-    once:   { title: 'Allowed once',      icon: '#i-check-circle', neutral: false, status: 'running', run: 'Running' },
-    always: { title: 'Always allowed',    icon: '#i-check-circle', neutral: true,  status: 'running', run: 'Running' },
-    reject: { title: 'Rejected',          icon: '#i-x',            neutral: true,  status: 'idle',    run: 'Rejected' },
-    cancel: { title: 'Request cancelled', icon: '#i-x',            neutral: true,  status: 'idle',    run: 'Cancelled' }
+  /* ---------- Permission options (§7.2：展示协议实际返回的 options，保留 optionId) ---------- */
+  const APPROVAL_PRESETS = {
+    standard: [
+      { optionId: 'reject_once', label: 'Reject', kind: 'reject' },
+      { optionId: 'allow_always', label: 'Always allow', kind: 'allow-always' },
+      { optionId: 'allow_once', label: 'Allow once', kind: 'allow-once', primary: true }
+    ],
+    // Agent 返回了应用不认识的选项：按原始名称原样展示，optionId 照旧保留，不翻译、不推断安全性。
+    custom: [
+      { optionId: 'reject_once', label: 'Reject', kind: 'reject' },
+      { optionId: 'allow_always', label: 'Always allow', kind: 'allow-always' },
+      { optionId: 'allow_for_folder', label: 'Allow for this folder', kind: 'unknown' },
+      { optionId: 'allow_once', label: 'Allow once', kind: 'allow-once', primary: true }
+    ],
+    // 无有效选项：只能取消，不虚构批准 / 拒绝。
+    none: []
   };
 
-  function resolveApproval(decision) {
-    const d = DECISIONS[decision];
-    if (!d) return;
+  const DECISION_RESULT = {
+    'allow-once':   { title: 'Allowed once',      icon: '#i-check-circle', neutral: false, status: 'running', run: 'Running' },
+    'allow-always': { title: 'Always allowed',    icon: '#i-check-circle', neutral: true,  status: 'running', run: 'Running' },
+    'reject':       { title: 'Rejected',          icon: '#i-x',            neutral: true,  status: 'idle',    run: 'Rejected' },
+    'cancel':       { title: 'Request cancelled', icon: '#i-x',            neutral: true,  status: 'idle',    run: 'Cancelled' }
+  };
+
+  let approvalOptions = [];
+
+  /**
+   * 渲染审批选项：只画协议给出的项，主行动由 option 自己声明（不是按位置猜）。
+   *
+   * @param {Array} list 选项列表（optionId / label / kind / primary）
+   */
+  function renderApprovalOptions(list) {
+    approvalOptions = list || [];
+    const box = $('#approvalOptions');
+    box.innerHTML = '';
+    const note = $('#approvalNoteText');
+    if (note) {
+      note.innerHTML = approvalOptions.length
+        ? 'This command runs in your workspace. <b>Allow once</b> approves only this request; <b>Always allow</b> applies to this tool for the rest of the session.'
+        : 'The agent returned no options, so this request can only be cancelled. Nothing is executed.';
+    }
+    // 无选项时操作行只留 Cancel；说明已由上方的 note 给出，不再重复第二句。
+    if (!approvalOptions.length) return;
+    approvalOptions.forEach(option => {
+      const btn = document.createElement('button');
+      btn.className = 'btn' + (option.primary ? ' btn-primary' : '');
+      btn.dataset.decision = 'option';
+      btn.dataset.optionId = option.optionId;
+      btn.textContent = option.label;
+      box.appendChild(btn);
+    });
+  }
+
+  function resolveApproval(decision, optionId) {
+    const option = approvalOptions.find(item => item.optionId === optionId);
+    const kind = decision === 'cancel' ? 'cancel' : (option ? option.kind : 'cancel');
+    const d = DECISION_RESULT[kind] || DECISION_RESULT.cancel;
     $('#approvalActive').hidden = true;
     const res = $('#approvalResult');
     res.className = 'approval-result' + (d.neutral ? ' neutral' : '');
     res.hidden = false;
     $('#approvalResultTitle').textContent = d.title;
+    // 结果行只写「哪个请求」，决定的语义已经由标题表达，不重复一次选项名。
+    $('#approvalResultSub').textContent = 'run_command · mvn -q -DskipTests compile';
     $('#approvalResultIcon').classList.toggle('neutral', d.neutral);
     $('#approvalResultIcon').querySelector('use').setAttribute('href', d.icon);
 
@@ -2001,6 +2226,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     showLeft('ws');
     setPanelRight(!!s.right);
     setDrawer(s.drawer || null);
+    setGitState(s.gitState || null);
+    $('#logWarn').hidden = !s.failed;
+    $('#sessionDetailsPop').hidden = true;
+    refreshLogs();
 
     resetApproval();
     setRunState(false);
@@ -2011,15 +2240,18 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 
     if (s.settings) {
       openSettings();
+      if (s.pane) showSettingsPane(s.pane);
       setAgentsState(s.agentsState || 'normal');
+      syncAgentToolbar();
       if (s.agentsState === 'invalid') {
         // 同步打开：applyScene 入口处会 closeAllModals()，用 setTimeout 会被那一步关掉。
         showAgentEditInvalid();
       }
     }
 
-    if (name === 'permission') {
+    if (name === 'permission' || s.permission) {
       setRunState(true);
+      renderApprovalOptions(APPROVAL_PRESETS[s.approval || 'standard']);
       showApproval();
       setTimeout(() => {
         const el = $('#approvalActive');
@@ -2087,12 +2319,51 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     openConfirm(it.dataset.branch);
   }));
 
-  function openConfirm(target) {
-    $('#confirmTarget').textContent = target;
-    const running = currentScene === 'running' || currentScene === 'permission';
-    $('#confirmRunning').hidden = !running;
-    $('#confirmSwitch').disabled = running;
+  let confirmHandler = null;
+
+  /**
+   * 通用确认对话框：分支切换（§8.3）与删除 Agent（§9.2）共用同一套结构。
+   *
+   * @param {object} config title / sub / compare / note / extra / blocked / confirmLabel / onConfirm
+   */
+  function showConfirm(config) {
+    $('#confirmTitle').textContent = config.title;
+    $('#confirmSub').textContent = config.sub || '';
+    const compare = $('#confirmCompare');
+    compare.hidden = !config.compare;
+    if (config.compare) $('#confirmTarget').textContent = config.compare.to;
+    const dashNote = $('#confirmDashNote');
+    dashNote.hidden = !config.note;
+    if (config.note) dashNote.querySelector('span').innerHTML = config.note;
+    const extra = $('#confirmExtraNote');
+    extra.hidden = !config.extra;
+    if (config.extra) $('#confirmExtraText').innerHTML = config.extra;
+    $('#confirmRunning').hidden = !config.blocked;
+    const action = $('#confirmAction');
+    action.textContent = config.confirmLabel || 'Confirm';
+    action.className = 'btn' + (config.danger ? ' btn-danger' : '');
+    action.disabled = !!config.blocked;
+    confirmHandler = config.onConfirm || null;
     openModal('confirmModal');
+  }
+
+  $('#confirmAction').addEventListener('click', () => {
+    const handler = confirmHandler;
+    confirmHandler = null;
+    closeModal('confirmModal');
+    if (handler) handler();
+  });
+
+  function openConfirm(target) {
+    const running = currentScene === 'running' || currentScene === 'permission';
+    showConfirm({
+      title: 'Switch branch?',
+      sub: 'The workspace has uncommitted changes.',
+      compare: { to: target },
+      note: '<b>3 uncommitted files.</b> Switching does not stash or commit them. They may carry over to the target branch.',
+      blocked: running,
+      confirmLabel: 'Switch branch'
+    });
   }
 
   /* ---------- Git panel ---------- */
@@ -2117,10 +2388,24 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     if (e.target === layer) layer.classList.remove('open');
   }));
 
-  /* ---------- Inline permission decisions ---------- */
-  $$('#approvalActive [data-decision]').forEach(b => b.addEventListener('click', () => {
-    resolveApproval(b.dataset.decision);
-  }));
+  /* ---------- Inline permission decisions (§7.2) ---------- */
+  $('#approvalActive').addEventListener('click', e => {
+    const button = e.target.closest('[data-decision]');
+    if (!button) return;
+    resolveApproval(button.dataset.decision, button.dataset.optionId);
+  });
+  /* 方向键在选项间移动；Enter 只激活已聚焦的按钮，Tab 顺序先 Cancel 再授权项。 */
+  $('#approvalActive').addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const options = $$('#approvalOptions .btn');
+    const index = options.indexOf(document.activeElement);
+    if (index < 0) return;
+    e.preventDefault();
+    const next = e.key === 'ArrowRight'
+      ? Math.min(index + 1, options.length - 1)
+      : Math.max(index - 1, 0);
+    options[next].focus();
+  });
 
   $('#jumpApproval').addEventListener('click', () => {
     const el = $('#approvalActive');
@@ -2128,20 +2413,217 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   });
 
   /* ---------- Settings ---------- */
-  $$('#agentRows tr').forEach(tr => tr.addEventListener('click', () => {
-    $$('#agentRows tr').forEach(x => x.classList.remove('sel'));
-    tr.classList.add('sel');
-  }));
+  /* ---------- Agent list: Add / Edit / Delete / Set default / Check command (§9.2) ---------- */
+  const AGENT_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+  const agentModal = $('#agentEditModal');
+  let agentMode = 'edit';
 
-  $$('#agentRows .switch').forEach(sw => sw.addEventListener('click', e => {
-    e.stopPropagation();
-    const on = sw.classList.toggle('on');
-    sw.setAttribute('aria-pressed', on ? 'true' : 'false');
-    $('#unsaved').hidden = false;
-    $('#saveAgents').disabled = false;
-  }));
+  const agentRows = () => $$('#agentRows tr');
+  const selectedAgentRow = () => document.querySelector('#agentRows tr.sel');
 
-  $('#editAgentBtn').addEventListener('click', () => openModal('agentEditModal'));
+  function markAgentsDirty() {
+    agentsUnsaved.hidden = false;
+    agentsSave.disabled = false;
+  }
+
+  /* 没有选中行（或列表为空）时，与「选中项」相关的操作不可用，而不是点了没反应。 */
+  /**
+   * 没有选中行时，与「选中项」相关的操作不可用，而不是点了没反应（§9.2）。
+   * 只读态（配置来自团队文件）下整排按钮本来就锁死，这里不能把它解锁。
+   */
+  function syncAgentToolbar() {
+    const table = selectedAgentRow() ? selectedAgentRow().closest('table') : null;
+    const selectableRow = !!table && !table.hidden && agentRows().length > 0
+      && !agentsToolbar.classList.contains('is-locked');
+    ['#editAgentBtn', '#deleteAgentBtn', '#defaultAgentBtn', '#checkCmdBtn'].forEach(selector => {
+      const button = $(selector);
+      if (button) button.disabled = !selectableRow;
+    });
+  }
+
+  function clearAgentErrors() {
+    $('#agentIdError').hidden = true;
+    $('#agentCmdError').hidden = true;
+    $('#agentId').classList.remove('is-error');
+    $('#agentCmd').classList.remove('is-error');
+  }
+
+  function setCheckResult(el, state, text) {
+    el.hidden = false;
+    el.className = 'check-result' + (state ? ' ' + state : '');
+    const icon = state === 'ok' ? '#i-check-circle' : state === 'fail' ? '#i-alert-circle' : '#i-loader';
+    el.innerHTML = '<svg class="ic' + (state ? '' : ' spin') + '"><use href="' + icon + '"/></svg><span>' + text + '</span>';
+  }
+
+  /* 只探测可执行性，不调用模型（§9.2）。 */
+  function probeCommand(command, target) {
+    if (!command) {
+      setCheckResult(target, 'fail', 'Enter a command first.');
+      return;
+    }
+    setCheckResult(target, '', 'Checking…');
+    setTimeout(() => {
+      const binary = command.split(/[\\/]/).pop();
+      const known = ['opencode', 'qwen', 'claude-code'].includes(binary);
+      setCheckResult(target, known ? 'ok' : 'fail',
+        known ? 'Found: ' + binary + ' (resolved from PATH)' : 'Not found: ' + binary);
+    }, 420);
+  }
+
+  function openAgentModal(mode) {
+    agentMode = mode;
+    const add = mode === 'add';
+    if (!add && !selectedAgentRow()) return;
+    $('#editTitle').textContent = add ? 'Add agent' : 'Edit agent';
+    $('#editSub').textContent = add
+      ? 'The entry is appended to the list; nothing is written to disk until you save.'
+      : 'Fields are validated before saving.';
+    $('#agentSave').textContent = add ? 'Add agent' : 'Save agent';
+    clearAgentErrors();
+    $('#agentCheckResult').hidden = true;
+    if (add) {
+      $('#agentId').value = '';
+      $('#agentName').value = '';
+      $('#agentCmd').value = '';
+      $('#agentArgs').value = '';
+      const sw = agentModal.querySelector('.switch');
+      sw.classList.add('on');
+      sw.setAttribute('aria-pressed', 'true');
+    } else {
+      const row = selectedAgentRow();
+      $('#agentId').value = row.dataset.id || '';
+      $('#agentName').value = row.dataset.name || '';
+      $('#agentCmd').value = row.dataset.cmd || '';
+      $('#agentArgs').value = row.dataset.args || '';
+    }
+    openModal('agentEditModal');
+    setTimeout(() => $('#agentId').focus(), 0);
+  }
+
+  function wireAgentRow(row) {
+    row.addEventListener('click', () => {
+      agentRows().forEach(other => other.classList.remove('sel'));
+      row.classList.add('sel');
+    });
+    const sw = row.querySelector('.switch');
+    if (sw) {
+      sw.addEventListener('click', e => {
+        e.stopPropagation();
+        const on = sw.classList.toggle('on');
+        sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+        markAgentsDirty();
+      });
+    }
+  }
+
+  function agentCellText(command, args) {
+    return args ? command + ' ' + args : command;
+  }
+
+  function saveAgent() {
+    const id = $('#agentId').value.trim();
+    const displayName = $('#agentName').value.trim() || id;
+    const command = $('#agentCmd').value.trim();
+    const args = $('#agentArgs').value.trim();
+    const editing = agentMode === 'edit' ? selectedAgentRow() : null;
+    let valid = true;
+    clearAgentErrors();
+
+    if (!AGENT_ID_RE.test(id)) {
+      $('#agentId').classList.add('is-error');
+      $('#agentIdError').hidden = false;
+      $('#agentIdError').querySelector('span').textContent = id
+        ? 'ID must match ^[a-z0-9][a-z0-9_-]{0,63}$.'
+        : 'ID is required.';
+      valid = false;
+    } else if (agentRows().some(row => row !== editing && row.dataset.id === id)) {
+      $('#agentId').classList.add('is-error');
+      $('#agentIdError').hidden = false;
+      $('#agentIdError').querySelector('span').textContent = 'This ID is already used by another agent.';
+      valid = false;
+    }
+    if (!command) {
+      $('#agentCmd').classList.add('is-error');
+      $('#agentCmdError').hidden = false;
+      valid = false;
+    }
+    if (!valid) return;
+
+    if (editing) {
+      editing.dataset.id = id;
+      editing.dataset.name = displayName;
+      editing.dataset.cmd = command;
+      editing.dataset.args = args;
+      editing.children[0].textContent = displayName;
+      editing.children[1].textContent = id;
+      editing.children[2].textContent = agentCellText(command, args);
+    } else {
+      const row = document.createElement('tr');
+      row.dataset.id = id;
+      row.dataset.name = displayName;
+      row.dataset.cmd = command;
+      row.dataset.args = args;
+      row.innerHTML = '<td>' + displayName + '</td>'
+        + '<td class="mono">' + id + '</td>'
+        + '<td class="mono">' + agentCellText(command, args) + '</td>'
+        + '<td><span class="radio-dot"></span></td>'
+        + '<td><button class="switch on" aria-pressed="true" aria-label="Enable ' + displayName + '"></button></td>';
+      agentRows().forEach(other => other.classList.remove('sel'));
+      row.classList.add('sel');
+      wireAgentRow(row);
+      $('#agentRows').appendChild(row);
+    }
+    markAgentsDirty();
+    syncAgentToolbar();
+    closeModal('agentEditModal');
+  }
+
+  $('#addAgentBtn').addEventListener('click', () => openAgentModal('add'));
+  $('#editAgentBtn').addEventListener('click', () => openAgentModal('edit'));
+  $('#agentSave').addEventListener('click', saveAgent);
+  $('#agentCmdCheck').addEventListener('click', () => probeCommand($('#agentCmd').value.trim(), $('#agentCheckResult')));
+
+  $('#checkCmdBtn').addEventListener('click', () => {
+    const row = selectedAgentRow();
+    if (!row) return;
+    probeCommand(row.dataset.cmd || '', $('#agentListCheck'));
+  });
+
+  $('#defaultAgentBtn').addEventListener('click', () => {
+    const row = selectedAgentRow();
+    if (!row) return;
+    agentRows().forEach(other => other.querySelector('.radio-dot').classList.remove('on'));
+    row.querySelector('.radio-dot').classList.add('on');
+    markAgentsDirty();
+  });
+
+  $('#deleteAgentBtn').addEventListener('click', () => {
+    const row = selectedAgentRow();
+    if (!row) return;
+    const name = row.dataset.name || row.dataset.id;
+    showConfirm({
+      title: 'Delete agent?',
+      sub: 'The entry is removed from the list when you save.',
+      extra: '<b>' + name + '</b> will no longer be available in the agent picker.',
+      confirmLabel: 'Delete agent',
+      danger: true,
+      onConfirm: () => {
+        row.remove();
+        const first = agentRows()[0];
+        if (first) {
+          first.classList.add('sel');
+        } else {
+          // 删空了就落到空态，而不是留一张没有行的表（§9.2）。
+          agentsTable.hidden = true;
+          agentsPane.querySelector('#agentEmpty').hidden = false;
+        }
+        markAgentsDirty();
+        syncAgentToolbar();
+      }
+    });
+  });
+
+  agentRows().forEach(wireAgentRow);
   $('#saveAgents').addEventListener('click', () => {
     $('#unsaved').hidden = true;
     $('#saveAgents').disabled = true;
@@ -2202,10 +2684,133 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     }, 1800);
   });
 
+  /* ---------- Composer agent picker (§6.3：会话级 Agent) ---------- */
+  const agentChip = $('#agentChip');
+  const agentPop = $('#agentPop');
+
+  function applyAgent(name) {
+    $('#agentChipName').textContent = name;
+    $('#headAgent').textContent = name;
+    $('#tbAgentName').textContent = name;
+    $('#detailsAgent').textContent = name + ' 1.4.2';
+    $$('#agentPop .pop-item[data-agent]').forEach(item => {
+      const on = item.dataset.agent === name;
+      item.classList.toggle('on', on);
+      const existing = item.querySelector('.check');
+      if (on && !existing) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'ic check');
+        svg.innerHTML = '<use href="#i-check"></use>';
+        item.appendChild(svg);
+      } else if (!on && existing) {
+        existing.remove();
+      }
+    });
+  }
+
+  agentChip.addEventListener('click', e => {
+    e.stopPropagation();
+    if (agentChip.disabled) return;
+    agentPop.hidden = !agentPop.hidden;
+  });
+
+  agentPop.addEventListener('click', e => {
+    const item = e.target.closest('.pop-item');
+    if (!item) return;
+    agentPop.hidden = true;
+    if (item.dataset.manageAgents !== undefined) {
+      openSettings();
+      showSettingsPane('agents');
+      return;
+    }
+    if (item.dataset.agent) applyAgent(item.dataset.agent);
+  });
+
+  /* ---------- Session details popover (§6: 技术 ID 只在详情里) ---------- */
+  $('#detailsBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    $('#sessionDetailsPop').hidden = !$('#sessionDetailsPop').hidden;
+  });
+
+  /* ---------- Tool activity rows: 展开查看详情 (§10) ---------- */
+  $$('.tool-row.expandable').forEach(row => {
+    const line = row.querySelector('.tool-line');
+    const detail = row.querySelector('.tool-detail');
+    if (!line || !detail) return;
+    line.addEventListener('click', () => {
+      detail.hidden = !detail.hidden;
+      const chevron = line.querySelector('.tw use');
+      if (chevron) chevron.setAttribute('href', detail.hidden ? '#i-chevron-right' : '#i-chevron-down');
+    });
+  });
+
+  /* ---------- Error block (§10.1): 展开技术详情 / 跳到日志 ---------- */
+  const errorDetail = $('#errorDetail');
+  const errorToggle = $('#errorDetailsToggle');
+  if (errorToggle && errorDetail) {
+    errorToggle.addEventListener('click', () => {
+      errorDetail.hidden = !errorDetail.hidden;
+      errorToggle.textContent = errorDetail.hidden ? 'Show details' : 'Hide details';
+    });
+  }
+  $$('[data-open-logs]').forEach(b => b.addEventListener('click', () => setDrawer('logs')));
+
+  /* ---------- Git panel states (§8.1: 干净工作区 / 非仓库) ---------- */
+  function setGitState(state) {
+    const clean = state === 'clean';
+    const norepo = state === 'norepo';
+    $('#gitClean').hidden = !clean;
+    $('#gitNoRepo').hidden = !norepo;
+    $$('#rightPanel .git-group').forEach(g => { g.hidden = clean || norepo; });
+    const top = $('#rightPanel .git-top');
+    const note = $('#rightPanel .git-note');
+    if (top) top.hidden = norepo;
+    if (note) note.hidden = norepo;
+  }
+
+  /* ---------- Logs drawer: 级别 / 通道过滤、Follow、Clear (§10) ---------- */
+  const logList = $('#logList');
+  const logEmpty = $('#logEmpty');
+  const logCount = $('#logCount');
+  const logRows = () => $$('.log-line', logList);
+
+  function refreshLogs() {
+    const level = $('#logLevel').value;
+    const channel = $('#logChannel').value;
+    const rows = logRows();
+    let shown = 0;
+    rows.forEach(row => {
+      const match = (!level || row.dataset.lv === level) && (!channel || row.dataset.ch === channel);
+      row.hidden = !match;
+      if (match) shown++;
+    });
+    logCount.textContent = shown + ' of ' + rows.length + ' lines';
+    logEmpty.hidden = shown > 0;
+    logEmpty.textContent = rows.length === 0
+      ? 'View cleared. Log files on disk are untouched.'
+      : 'No log entries match the current filter.';
+    if ($('#logFollow').checked && shown > 0) {
+      const pane = $('#paneLogs');
+      pane.scrollTop = pane.scrollHeight;
+    }
+  }
+
+  ['#logLevel', '#logChannel', '#logFollow'].forEach(sel =>
+    $(sel).addEventListener('change', refreshLogs));
+  $('#logClear').addEventListener('click', () => {
+    logRows().forEach(row => row.remove());
+    refreshLogs();
+  });
+  /* 导出能力本版未实现：禁用而不是点了什么也不发生，更不能伪报「已生成」（§10）。 */
+  $('#logExport').disabled = true;
+  $('#logExport').title = 'Export diagnostics is not available in this build';
+
   /* ---------- Dismiss on outside click / Escape ---------- */
   document.addEventListener('click', e => {
     if (!e.target.closest('#projectPop') && !e.target.closest('#projectBtn')) $('#projectPop').hidden = true;
     if (!e.target.closest('#branchPop') && !e.target.closest('#branchBar')) $('#branchPop').hidden = true;
+    if (!e.target.closest('#sessionDetailsPop') && !e.target.closest('#detailsBtn')) $('#sessionDetailsPop').hidden = true;
+    if (!e.target.closest('#agentPop') && !e.target.closest('#agentChip')) $('#agentPop').hidden = true;
   });
 
   document.addEventListener('keydown', e => {
@@ -2213,6 +2818,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     closeAllModals();
     $('#projectPop').hidden = true;
     $('#branchPop').hidden = true;
+    $('#sessionDetailsPop').hidden = true;
     $('#branchSearch').value = '';
   });
 

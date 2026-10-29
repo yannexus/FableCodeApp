@@ -65,6 +65,22 @@
   - 偏差 D-009 已关闭：通道列改为按可见内容自适应（初版写死 14 字符，只有短通道时也会把消息列推右约 36px）。宽度变化触发整篇重排，内容未变时保住当前阅读行。
 
 ### 变更
+- **原型补齐交互：Agent 增删改查、会话级 Agent 选择、权限选项（2026-10-29）**：
+  - **Agents 工具栏此前只有 Edit 能开弹窗**，Add / Delete / Set as default / Check command 全是死按钮。现按 §9.2 补齐：`Add` 打开同一弹窗的空白态（标题与主行动都是 `Add agent`）；保存按服务端规则校验（id 必填 + `^[a-z0-9][a-z0-9_-]{0,63}$` + 唯一、command 必填），错误贴在字段下、保留输入、不关弹窗；通过后追加行并置未保存态。`Delete` 走确认弹窗（复用分支切换那套结构，主行动为危险样式）；`Set as default` 移动单选点；`Check command` 只探测可执行性（Checking → Found / Not found），不做模型调用。
+  - **会话级 Agent 选择**（§6.3 新增规则）：输入器操作栏左侧新增 `OpenCode ⌄` 选择器，展开已启用 Agent 与 `Manage agents…`；运行中 / 等待审批 / 取消中禁用（进程已起，换 Agent 等于换会话）；切换后标题栏、会话头、`Details` 三处同步。
+  - **权限选项改为数据驱动**（§7.2 原文「展示协议实际提供的 options，保留 optionId」，但原型此前写死四个按钮）：审批操作行由 `APPROVAL_PRESETS` 渲染，`Cancel request` 固定在最左、选项按协议顺序排列、主行动由 option 自己声明；左右方向键在选项间移动，Enter 只激活已聚焦按钮。新增两个评审场景：`Approval · custom option`（含应用不认识的 `Allow for this folder`，按原始名称展示）与 `Approval · no options`（只留 Cancel，说明文字改为「只能取消」，不再教用户点 Allow once）。
+  - 确认弹窗泛化为 `showConfirm(config)`，分支切换与删除 Agent 共用，避免再复制一套结构。
+  - **操作可用性联动**：Agents 工具栏的 Edit / Delete / Set as default / Check command 在没有选中行（或列表为空）时禁用，避免「点了没反应」；删到空会落到 `No agents configured` 空态，而不是留一张没有行的表。只读态下整排按钮保持锁定，不被这条联动解锁。
+- **原型补齐 §6/§8/§10 要求的状态（2026-10-29）**：`design/ui-prototype.html` 此前只有「有改动」的 Git 面板、「就绪/运行/审批」三种会话状态，错误与降级路径没有实例，评审时无据可依。本次补齐：
+  - **错误块（§10.1）**：新增 `failed` 场景——摘要（图标 + 结论）→ 影响与下一步 → 可折叠技术详情 → 动作行（Open logs 在左，Reconnect / Retry request 在右且只有 Retry 强调），左缘 3px 危险色竖条沿用审批块造型；会话状态点转红、输入器禁用并提示「Session closed · reconnect to continue」。
+  - **状态栏常驻警告（§10.3）**：日志只保留在内存时，状态文字右侧常驻 `Logs are read-only · kept in memory`，可聚焦、点击跳 Logs 抽屉。
+  - **Git 面板状态（§8.1）**：补 `git-clean`（干净工作区）与 `git-norepo`（非仓库）两个场景，分组与分支行按状态收起。
+  - **会话详情浮层（§6）**：`Details` 此前是死按钮，现在展开技术 ID（Agent / Session ID / Workspace / Model / Started），标题行仍只保留「Agent · 状态」。
+  - **工具活动行展开（§10）**：`.tool-detail` 此前只有静态展开态，现在点击工具行可折叠/展开，箭头随之翻转。
+  - **Logs 抽屉（§10）**：级别 / 通道过滤、Follow、Clear 真正生效，带 `N of M lines` 计数与空态；`Export diagnostics` 因未实现而**禁用**（不伪报成功）。
+  - **设置场景**：补 `settings-logging` / `settings-about` 两个评审场景（Java 侧早已实现，原型无法直接切换）。
+  - 顺手修掉重复的 `.field-error` 定义、About 页 FableUI 版本号（0.1.1 → 0.1.2）。
+  - **Review 栏改为换行**：场景从 12 增到 17 后，原 `overflow-x:auto` + 隐藏滚动条把右侧几个按钮（`Settings · unsaved` 之后）藏掉了，评审时点不到。改为 `flex-wrap` 多行 + 栏高自适应（`body` 改纵向 flex，舞台 `flex:1` 吃掉剩余高度，不再写死 `calc(100vh - 40px)`）。
 - **color token 改为「CSS 单一来源」（2026-10-28，ADR-015）**：`fablecode-theme.css` 新增 `--fc-*` 应用命名空间（canvas / surface / raised / sunken / border / text / accent / success / warning / danger / 正文与代码专项色，共 20 个），`FableCodeTokens` 从 `static final Color` 字面量改为按点分键读取主题的方法（`canvas()` / `textMuted()` / `accentSoft()` …），代码里不再出现色值；`ComposerPanel` 里残留的 3 处 hover/危险字色字面量一并收进 token。渲染逐像素不变（1440×900 截图 `diffPixels=0`）。
 - **字体族不跟随 `--font-family`**：框架会把 CSS 字体栈解析成单一已安装族（并要求显示中文，实际落到 Microsoft YaHei UI），会使拉丁文变成雅黑字形；正文与代码仍用逻辑字体 `Dialog` / `Monospaced`（带逐字回退），理由记入 ADR-015 与 `UI_DESIGN` §4.1。
 - **跟进 FableUI 0.1.1 复查修复（2026-10-28）**：框架修复了 `FEmpty` 操作区盖住多行描述、`FSplitter` 折叠后拖拽预算/结构不变量、`FButtonUI` 加载指示器与度量同步、SVG 严格解析等问题；本项目用重建后的 0.1.1 重新编译验证（74 项测试全绿）。据此关闭偏差 D-007：空态按原型补回「Explain this repository」示例行动（点击只填草稿并聚焦，不直接发送，间距取框架常量 20 而原型 16）；更正 `ComposerPanel.ActionButton` 里关于 `FButtonUI.setMinWidth` 的过期注释（0.1.1 起对 PRIMARY 已生效，按钮宽度仍按当前字体度量现算以适配缩放）。新增 i18n key `ui.chat.empty_action`。
