@@ -170,3 +170,7 @@
 }
 .aux-note svg{width:13px;height:13px;flex:none;margin-top:1px;color:var(--warning)}
 .aux-note b{color:var(--text);font-weight:600}
+
+/* ---------- 按下态（:active） ---------- */
+.seg-choice button:active:not(.on){background:var(--sunken);color:var(--text)}
+.seg-choice button.on:active{background:rgba(123,127,246,.26)}

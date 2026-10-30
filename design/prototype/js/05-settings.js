@@ -12,6 +12,9 @@
       pane.hidden = pane.dataset.pane !== name;
     });
     settingsNavItems.forEach(item => item.classList.toggle('on', item.dataset.pane === name));
+    // 记住当前分区，页签切走再回来仍停在原处。
+    const settingsTab = tabs.find(tab => tab.id === 'settings');
+    if (settingsTab) settingsTab.pane = name;
     const label = { agents: 'Agents', logging: 'Logging', about: 'About' }[name] || 'Agents';
     sbText.textContent = 'Settings \u00b7 ' + label;
   }
@@ -55,9 +58,9 @@
     loggingPane.querySelector('[data-save]').disabled = true;
   });
 
-  function openSettings() {
-    chatView.hidden = true;
-    settingsView.hidden = false;
+  function openSettings(pane) {
+    // 设置也是一个页签：切走再回来还在，和会话页签平级（§3.4 / §9.1）。
+    openTab({ id: 'settings', kind: 'settings', title: 'Settings', pane: pane || 'agents' });
     setDrawer(null);
     setPanelRight(false);
     leftPanel.classList.add('collapsed');
@@ -65,7 +68,7 @@
     $('#actSessions').classList.remove('active');
     $('#actSettings').classList.add('active');
     sbDot.className = 'dot ready';
-    showSettingsPane('agents');
+    showSettingsPane(pane || 'agents');
   }
 
   /* ---------- Agents pane state variants (read-only / unsaved / invalid / empty) ---------- */

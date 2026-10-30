@@ -105,6 +105,9 @@ public final class FableCodeWindow {
             }
             syncPanelToggles();
         });
+        // 输入器的「Manage agents…」跳到设置页 Agents 分区（§6.3）。
+        workbench.center().composer().addManageAgentsListener(
+                () -> workbench.openSettings(com.fablecode.ui.settings.SettingsSection.AGENTS));
         applyPreview(scenario);
     }
 

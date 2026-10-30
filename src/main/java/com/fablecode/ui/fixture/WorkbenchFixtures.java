@@ -1,6 +1,11 @@
 package com.fablecode.ui.fixture;
 
+import com.fablecode.ui.icon.IconName;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 工作台骨架阶段的模拟数据。
@@ -28,6 +33,50 @@ public final class WorkbenchFixtures {
 
     /** 模拟当前 Agent 名称。 */
     public static final String AGENT_NAME = "OpenCode";
+
+    /** 可选 Agent（id → 显示名），保持配置顺序；与 {@link #AGENT_NAME} 对应第一条。 */
+    public static final Map<String, String> AGENTS = Collections.unmodifiableMap(
+            new LinkedHashMap<>() {{
+                put("opencode", "OpenCode");
+                put("qwen", "Qwen Code");
+                put("claude", "Claude Code");
+            }});
+
+    /** 当前会话的 Agent id。 */
+    public static final String ACTIVE_AGENT_ID = "opencode";
+
+    /**
+     * 会话级权限档位（§7.3）。
+     *
+     * <p>真实实现里这份列表由 Agent 在 {@code session/new} 声明，应用只回传 {@code modeId}；
+     * 骨架阶段先用一组具名档位把界面画出来，<b>不按名称猜语义</b> —— {@code danger} 是这条
+     * 配置自己的属性，不是从 id 推断的。</p>
+     */
+    public static final List<PermissionModeEntry> PERMISSION_MODES = List.of(
+            new PermissionModeEntry("ask", "ui.chat.permission_ask",
+                    "ui.chat.permission_ask_desc", IconName.LOCK, false),
+            new PermissionModeEntry("edits", "ui.chat.permission_edits",
+                    "ui.chat.permission_edits_desc", IconName.PENCIL, false),
+            new PermissionModeEntry("all", "ui.chat.permission_all",
+                    "ui.chat.permission_all_desc", IconName.ALERT, true),
+            new PermissionModeEntry("plan", "ui.chat.permission_plan",
+                    "ui.chat.permission_plan_desc", IconName.SCROLL, false));
+
+    /** 默认权限档位 id。 */
+    public static final String ACTIVE_PERMISSION_MODE = "edits";
+
+    /**
+     * 一个权限档位条目的展示定义（骨架阶段）。
+     *
+     * @param id            回传给 Agent 的 modeId
+     * @param titleKey      标题 i18n key
+     * @param descriptionKey 说明 i18n key
+     * @param icon           图标
+     * @param danger         是否危险语义
+     */
+    public record PermissionModeEntry(String id, String titleKey, String descriptionKey,
+                                      IconName icon, boolean danger) {
+    }
 
     /** 模拟会话状态文案 key 之外的展示值（英文，来自 Agent 数据，不翻译）。 */
     public static final String SESSION_STATE = "Working";

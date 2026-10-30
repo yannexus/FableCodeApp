@@ -13,13 +13,14 @@
 
     closeAllModals();
     closePopovers();
+    // 评审场景要可复现：每次从空页签栏开始，再按场景声明重建（§3.4）。
+    resetTabs();
 
-    showChat();
-    setThread(s.thread);
-    setComposer(s.mode);
-    setStatus(s.mode);
-    tbSession.textContent = s.session;
-    $('#sessionTitle').textContent = s.session;
+    // 页签是中央区的唯一入口：场景先落到会话页签上，再决定是否追加文件/设置页签。
+    const tab = ensureSessionTab(s.session);
+    tab.thread = s.thread;
+    tab.mode = s.mode;
+    activateTab(tab.id);
 
     showLeft('ws');
     setPanelRight(!!s.right);
@@ -39,8 +40,7 @@
     }
 
     if (s.settings) {
-      openSettings();
-      if (s.pane) showSettingsPane(s.pane);
+      openSettings(s.pane || 'agents');
       setAgentsState(s.agentsState || 'normal');
       syncAgentToolbar();
       if (s.agentsState === 'invalid') {
@@ -57,6 +57,12 @@
         const el = $('#approvalActive');
         if (el && !el.hidden) el.scrollIntoView({ block: 'nearest' });
       }, 0);
+    }
+
+    // 场景声明的文件页签：先静默打开，最后只激活其中一个。
+    if (s.files) {
+      s.files.forEach(path => openFileTab(path, true));
+      if (s.activeFile) activateTab('file:' + s.activeFile);
     }
 
     $$('.scene-btn').forEach(b => b.classList.toggle('on', b.dataset.scene === name));

@@ -5,6 +5,15 @@
 ## [Unreleased]
 
 ### 新增
+- **中央区改为页签布局（2026-10-30，原型）**：`design/ui-prototype.html` 的中央区从「单一聊天视图」改为页签容器，Agent 会话、代码文件与设置共用同一条页签栏。本次只改原型与设计文档，Java 侧未实现。
+  - 页签栏：36 高常驻在中央区顶部；三类页签混排；激活页签用 canvas 底色 + 顶部 2 px 强调条，并盖住栏的下边框。
+  - 打开路径：文件树点文件 → 只读预览页签（同一路径复用，不重复开）；Agent sessions 点会话 → 打开/聚焦会话页签；页签栏 `+` → 新建会话；进入设置 → 设置页签（记住上次分区）。
+  - 管理：`×` 或中键关闭；关闭激活页签后接续相邻页签；右键页签或栏尾 `⋯` 打开菜单（Close / Close others / Close all + 已打开页签列表可跳转）；关完最后一个页签进入 `No open tabs` 空态，页签栏与 `+` 保留，避免没有回来的入口。
+  - 文件页签：面包屑 + 行号 + 轻语法着色（Java / properties / XML）+ Modified 徽标；只读，不做编辑、保存与 diff。
+  - 左栏联动：已打开的文件/会话有「已打开」标记，当前页签在左栏高亮；页签切换不重建会话，草稿与运行状态跟随会话。
+  - 评审场景：新增 `#tabs`（1 个会话 + 3 个文件页签）；切换场景会重置页签栏，保证每个场景可复现。
+  - 文档：`UI_DESIGN.md` 新增 §3.4（页签规则），同步 §2 职责表、§3.1 线框、§5.2/§5.3、§13、§14 验收矩阵、§15.2/§15.3（`TabStrip` 需 DIY）、§16.3 对齐清单。
+  - 结构：新增 `prototype/js/04-tabs.js`，页签样式并入 `prototype/css/03-shell.css` §3.5；`04-shell.js` / `05-settings.js` / `08-scenes.js` 改为经页签驱动中央区。
 - **设置页（2026-10-28，M4）**：Agents / Logging / About 三页 + Agent 编辑弹窗，以及在原型中补齐的四种状态设计。
   - **原型先行（本次新增规则）**：只读态、未保存态、校验失败态、空列表态原本在原型里只是 `hidden` 元素或仅有一条 CSS，没有可见实例。按新规则先在 `design/ui-prototype.html` 补齐四个场景并在场景切换器与 URL hash 中可复现（`#settings-readonly` / `#settings-dirty` / `#settings-invalid` / `#settings-empty`），再移植 Java。同步把「原型没有的界面先补设计再实现」写进 `UI_DESIGN.md` §16.5 第 0 步。
   - 设计修正：只读横幅承诺「you can still copy the path」，但原设计的路径行仍只有 `Reload` + `Open` → 改为只读时 `Open` 换成 `Copy path`（`Reload` 保留），承诺与入口对齐。
@@ -64,7 +73,16 @@
   - 测试：`DrawerPanelTest` 4 项、`LogsPaneFilterTest` 4 项；`mvn -B test` 82 项全绿；`check-i18n.ps1` 通过；新增 13 个 i18n key。
   - 偏差 D-009 已关闭：通道列改为按可见内容自适应（初版写死 14 字符，只有短通道时也会把消息列推右约 36px）。宽度变化触发整篇重排，内容未变时保住当前阅读行。
 
+### 修复
+- **原型页签的两处缺陷（2026-10-30）**：
+  - **页签关闭 `×` 不居中**：`<button>` 继承了浏览器默认 `padding:1px 6px`，`display:grid; place-items:center` 的图标被挤到内容框右侧——实测按钮 18×18、图标 12×12 时偏移为左 6 / 右 0（水平偏 3 px，垂直偏 1 px）。统一给纯图标按钮（页签关闭、窗口控制、活动栏、工具按钮）加 `padding:0`；修复后实测四边均为 3 px。窗口控制按钮原先偏左 9 px、活动栏图标偏左 2 px，属同一缺陷。
+  - **左侧 New session 无响应**：Agent sessions 面板标题行的「+」与面板底部的 `New session` 从未绑定事件。改为统一 `data-new-session` 入口（与页签栏「+」、空态按钮同一函数），并在会话列表插入对应行：新会话同时出现在列表与页签栏，关掉页签后行仍在、点一下可恢复；场景切换时清理这些动态行，保证评审场景可复现。
+
 ### 变更
+- **原型：拆掉多余的 New session，会话头收成一行状态（2026-10-30）**：
+  - 删除 Agent sessions 面板底部的 `New session` 按钮与样式（`session-new` / `session-new-wrap`）：它与面板标题行的 `+` 完全重复，还白占 48 px 列表高度。新建入口收敛为两处——面板标题行 `+`、页签栏 `+`（空态里的 New agent session 保留）。
+  - 会话头 76 → 34：删掉与页签重复的会话标题，只保留一行状态（圆点 + Agent + 状态 + Details + 待审批入口）；内边距 14/12 → 8/7，`Details` 22 → 18、`Review request` 胶囊 21 → 18（等待审批时头部不再跳 3 px），小窗内边距 7/6，详情浮层锚点 52 → 36。消息区多出 42 px。`#sessionTitle` 的写入一并删掉，避免留一个永远查不到的 DOM 引用。
+  - 文档：`UI_DESIGN.md` §3.4 / §5.3 的入口描述收敛为两处；新增会话头几何（§4.2 字号例外、§6.1 规则、§16.3 量取项）。
 - **Agent 弹窗补全协议格式（2026-10-29）**：`Protocol` 下拉此前 HTTP 组只有 `OpenAI-compatible chat` 一项，等于把「OpenAI 兼容」当成了全部 HTTP 形态，Claude 与 Responses 无处可选。
   - **HTTP 组补三项**：`OpenAI Chat Completions`（`openai-chat`）/ `OpenAI Responses`（`openai-responses`）/ `Anthropic Messages (Claude)`（`anthropic-messages`）。
   - **认证方式补 `x-api-key`**：Anthropic 不用 `Authorization: Bearer`，用 `x-api-key` 且必须带 `anthropic-version` 头。选 `anthropic-messages` 时自动预置该认证方式并换提示文案；用户手动改过认证方式后不再被覆盖（`data-touched` 标记）。

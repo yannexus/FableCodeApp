@@ -102,6 +102,8 @@ public final class CenterPanel extends FStack {
         titleLabel.setText(WorkbenchFixtures.SESSION_TITLE);
         agentLabel.setText(WorkbenchFixtures.AGENT_NAME);
         composer.setAgentName(WorkbenchFixtures.AGENT_NAME);
+        composer.setAgents(WorkbenchFixtures.AGENTS, WorkbenchFixtures.ACTIVE_AGENT_ID);
+        composer.setPermissionModes(toPermissionItems(), WorkbenchFixtures.ACTIVE_PERMISSION_MODE);
         emptyState = createEmptyState();
 
         add(createSessionHead());
@@ -460,5 +462,26 @@ public final class CenterPanel extends FStack {
         label.setFont(FableCodeTokens.fontMeta());
         label.setForeground(color);
         return label;
+    }
+
+    /**
+     * 把 fixture 的权限档位定义转成弹层条目。
+     *
+     * <p>标题与说明在这里就翻译好：{@code ChipMenu} 只负责画，不做 i18n 查找，
+     * 也不缓存 key —— 避免「语言切换后弹层还是旧文案」这类问题。</p>
+     *
+     * @return 弹层条目
+     */
+    private static java.util.List<com.fablecode.ui.component.ChipMenu.Item> toPermissionItems() {
+        java.util.List<com.fablecode.ui.component.ChipMenu.Item> items = new java.util.ArrayList<>();
+        for (WorkbenchFixtures.PermissionModeEntry mode : WorkbenchFixtures.PERMISSION_MODES) {
+            items.add(new com.fablecode.ui.component.ChipMenu.Item(
+                    mode.id(),
+                    com.fablecode.i18n.I18n.get(mode.titleKey()),
+                    com.fablecode.i18n.I18n.get(mode.descriptionKey()),
+                    mode.icon(),
+                    mode.danger()));
+        }
+        return items;
     }
 }

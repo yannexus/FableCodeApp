@@ -17,6 +17,9 @@
     prototype/css/01..08   样式，按 UI_DESIGN 章节分区，数字前缀即层叠顺序
     prototype/js/00..09    脚本，按依赖顺序加载，共享同一全局词法作用域
     本文件                  只剩 HTML 结构
+
+  中间区自 2026-10-30 起是**页签容器**（§3.4）：会话页签、代码文件页签、设置页签
+  共用同一条页签栏与同一块内容区；页签开合与激活逻辑在 prototype/js/04-tabs.js。
   用 <link> / <script src> 而非 ES module 与 fetch：后两者在 file:// 下会被 CORS
   拦掉，双击打开必须仍然可用。
 
@@ -89,6 +92,7 @@
     <button class="scene-btn" data-scene="git">Git</button>
     <button class="scene-btn" data-scene="git-clean">Git · clean</button>
     <button class="scene-btn" data-scene="git-norepo">Git · not a repo</button>
+    <button class="scene-btn" data-scene="tabs">Tabs · files + session</button>
     <button class="scene-btn" data-scene="settings">Settings · agents</button>
     <button class="scene-btn" data-scene="settings-logging">Settings · logging</button>
     <button class="scene-btn" data-scene="settings-about">Settings · about</button>
@@ -168,20 +172,20 @@
           <div class="row" style="padding-left:48px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">java</span></div>
           <div class="row" style="padding-left:62px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">com.fablecode</span></div>
           <div class="row" style="padding-left:76px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">acp</span></div>
-          <div class="row" style="padding-left:90px"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpClient.java</span><span class="mark">M</span></div>
-          <div class="row" style="padding-left:90px"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpConnection.java</span></div>
-          <div class="row" style="padding-left:90px"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpPermissionHandler.java</span></div>
+          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpClient.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpClient.java</span><span class="mark">M</span></div>
+          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpConnection.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpConnection.java</span></div>
+          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpPermissionHandler.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpPermissionHandler.java</span></div>
           <div class="row" style="padding-left:76px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">ui</span></div>
-          <div class="row" style="padding-left:90px"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">ChatPanel.java</span><span class="mark">M</span></div>
-          <div class="row" style="padding-left:90px"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">FableCodeFrame.java</span></div>
-          <div class="row" style="padding-left:90px"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">GitPanel.java</span></div>
+          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/ChatPanel.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">ChatPanel.java</span><span class="mark">M</span></div>
+          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/FableCodeFrame.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">FableCodeFrame.java</span></div>
+          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/GitPanel.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">GitPanel.java</span></div>
           <div class="row" style="padding-left:48px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">resources</span></div>
           <div class="row" style="padding-left:62px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">i18n</span></div>
-          <div class="row" style="padding-left:76px"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">messages_en.properties</span><span class="mark">M</span></div>
+          <div class="row" style="padding-left:76px" data-file="src/main/resources/i18n/messages_en.properties"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">messages_en.properties</span><span class="mark">M</span></div>
           <div class="row" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">docs</span></div>
           <div class="row" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">scripts</span></div>
-          <div class="row" style="padding-left:20px"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">pom.xml</span></div>
-          <div class="row" style="padding-left:20px"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">README.md</span></div>
+          <div class="row" style="padding-left:20px" data-file="pom.xml"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">pom.xml</span></div>
+          <div class="row" style="padding-left:20px" data-file="README.md"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">README.md</span></div>
         </div>
       </div>
 
@@ -190,24 +194,21 @@
         <div class="panel-head">
           <span class="panel-title">Agent sessions</span>
           <span class="spacer"></span>
-          <button class="tool-btn" title="New session" aria-label="New session"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <button class="tool-btn" data-new-session title="New session" aria-label="New session"><svg class="ic"><use href="#i-plus"/></svg></button>
         </div>
         <div class="session-list">
-          <div class="session active" data-session="Refactor cancel flow">
+          <div class="session active" data-session="Refactor cancel flow" data-session-key="refactor">
             <div class="s-title">Refactor cancel flow</div>
             <div class="s-meta"><span>OpenCode</span><span class="sep">·</span><span>Now</span><span class="sep">·</span><span class="s-state run">Running</span></div>
           </div>
-          <div class="session" data-session="Fix 125% scaling">
+          <div class="session" data-session="Fix 125% scaling" data-session-key="scaling">
             <div class="s-title">Fix 125% scaling</div>
             <div class="s-meta"><span>OpenCode</span><span class="sep">·</span><span>2h ago</span><span class="sep">·</span><span class="s-state">Idle</span></div>
           </div>
-          <div class="session" data-session="Git panel empty state">
+          <div class="session" data-session="Git panel empty state" data-session-key="git-empty">
             <div class="s-title">Git panel empty state</div>
             <div class="s-meta"><span>OpenCode</span><span class="sep">·</span><span>Yesterday</span><span class="sep">·</span><span class="s-state">Idle</span></div>
           </div>
-        </div>
-        <div class="session-new-wrap">
-          <button class="session-new"><svg class="ic"><use href="#i-plus"/></svg>New session</button>
         </div>
       </div>
 
@@ -229,11 +230,26 @@
       </div>
     </aside>
 
-    <!-- ================= Center workspace ================= -->
+    <!-- ================= Center workspace: tabbed ================= -->
     <main class="center">
-      <div class="chat-view" id="chatView">
-        <div class="session-head">
-          <div class="title" id="sessionTitle">Refactor cancel flow</div>
+      <!-- 页签栏：会话、代码文件、设置共用；页签可关闭、可拖动排序、可右键管理（§3.4） -->
+      <div class="tabbar" id="tabbar">
+        <div class="tabs" id="tabs" role="tablist" aria-label="Open tabs" data-reorder="true"></div>
+        <div class="tabbar-tools">
+          <button class="tool-btn" id="tabMore" title="Tab actions" aria-label="Tab actions" aria-haspopup="true">
+            <svg class="ic"><use href="#i-more"/></svg>
+          </button>
+          <button class="tool-btn" id="tabNewSession" title="New agent session" aria-label="New agent session">
+            <svg class="ic"><use href="#i-plus"/></svg>
+          </button>
+        </div>
+        <div class="popover tab-menu" id="tabMenu" hidden></div>
+      </div>
+
+      <div class="panes" id="panes">
+      <div class="pane chat-view" id="chatView">
+        <!-- 会话名已经在页签和标题栏各出现一次，头部不再重复标题，只留状态与入口（§6.1） -->
+        <div class="session-head" role="group" aria-label="Session status">
           <div class="meta">
             <span class="dot" id="headDot"></span>
             <span id="headAgent">OpenCode</span>
@@ -616,8 +632,37 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           </div>
         </div>
       </div>
-      <!-- ================= Settings (center view) ================= -->
-      <div class="settings-view" id="settingsView" hidden>
+
+      <!-- 代码文件页签：只读预览。行号 + 轻语法着色，不做编辑与保存（§3.4） -->
+      <div class="pane file-view" id="fileView" hidden>
+        <div class="file-crumb">
+          <svg class="ic"><use href="#i-file-code"/></svg>
+          <div class="crumb-path" id="fileCrumb"></div>
+          <span class="badge warn" id="fileModBadge" hidden>Modified</span>
+          <span class="spacer"></span>
+          <span class="file-meta" id="fileMeta">Java · UTF-8 · LF</span>
+          <button class="mini" data-copy id="fileCopyPath"><span>Copy path</span></button>
+        </div>
+        <div class="file-scroll" id="fileScroll">
+          <div class="code-lines" id="codeLines"></div>
+        </div>
+      </div>
+
+      <!-- 所有页签都关掉后的空态：给出两条真实的下一步，而不是一片空白（§4.3） -->
+      <div class="pane empty-pane" id="paneEmpty" hidden>
+        <div class="ep-inner">
+          <div class="ep-ic"><svg class="ic"><use href="#i-panel-left"/></svg></div>
+          <h2>No open tabs</h2>
+          <p>Open a file from the workspace, or start an agent session. Sessions and files share one tab strip.</p>
+          <div class="ep-actions">
+            <button class="btn" id="emptyNewSession" data-new-session><svg class="ic"><use href="#i-plus"/></svg>New agent session</button>
+            <button class="btn btn-quiet" id="emptyOpenFile"><svg class="ic"><use href="#i-file-code"/></svg>Open AcpClient.java</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= Settings (center tab) ================= -->
+      <div class="pane settings-view" id="settingsView" hidden>
         <nav class="settings-nav" aria-label="Settings sections">
           <div class="nav-title">Settings</div>
           <div class="nav-item on" data-pane="agents">Agents</div>
@@ -843,6 +888,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           </div>
         </div>
       </div>
+      </div><!-- /panes -->
 
       <!-- ================= Auxiliary drawer ================= -->
       <section class="drawer collapsed" id="drawer">
@@ -1138,6 +1184,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 <script src="prototype/js/01-conversation.js"></script>
 <script src="prototype/js/02-approval.js"></script>
 <script src="prototype/js/03-modals.js"></script>
+<script src="prototype/js/04-tabs.js"></script>
 <script src="prototype/js/04-shell.js"></script>
 <script src="prototype/js/05-settings.js"></script>
 <script src="prototype/js/06-agent-picker.js"></script>

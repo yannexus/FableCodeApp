@@ -52,6 +52,13 @@
     git:        { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: true,  drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow' },
     'git-clean':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'clean' },
     'git-norepo': { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'norepo' },
+    tabs:       { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow',
+                  files: [
+                    'src/main/java/com/fablecode/acp/AcpClient.java',
+                    'src/main/java/com/fablecode/ui/ChatPanel.java',
+                    'src/main/resources/i18n/messages_en.properties'
+                  ],
+                  activeFile: 'src/main/java/com/fablecode/acp/AcpClient.java' },
     settings:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: true,  permission: false, session: 'Refactor cancel flow', pane: 'agents' },
     'settings-logging': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true, permission: false, session: 'Refactor cancel flow', pane: 'logging' },
     'settings-about':   { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: true, permission: false, session: 'Refactor cancel flow', pane: 'about' },

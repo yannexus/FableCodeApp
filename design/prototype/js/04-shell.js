@@ -29,8 +29,10 @@
   }
 
   function showChat() {
-    chatView.hidden = false;
-    settingsView.hidden = true;
+    // 中央区由页签驱动：会话不再是「唯一视图」，只是当前激活的页签（§3.4）。
+    const session = tabs.find(t => t.kind === 'session');
+    if (session) activateTab(session.id);
+    else newSessionTab();
   }
 
   function showLeft(view) {
@@ -40,7 +42,8 @@
     $('#actWs').classList.toggle('active', view === 'ws');
     $('#actSessions').classList.toggle('active', view === 'sessions');
     $('#actSettings').classList.remove('active');
-    showChat();
+    // 从设置页签点左栏时回到会话；点开文件页签的用户不该被拽回去。
+    if (activeTabId === 'settings') showChat();
   }
 
   function toggleLeft(view) {
@@ -65,16 +68,9 @@
   $('#actWs').addEventListener('click', () => toggleLeft('ws'));
   $('#actSessions').addEventListener('click', () => toggleLeft('sessions'));
   $('#actSettings').addEventListener('click', () => {
-    if (!settingsView.hidden) showLeft('ws');
+    if (activeTabId === 'settings') showLeft('ws');
     else openSettings();
   });
-
-  $$('.session').forEach(s => s.addEventListener('click', () => {
-    $$('.session').forEach(x => x.classList.remove('active'));
-    s.classList.add('active');
-    tbSession.textContent = s.dataset.session;
-    $('#sessionTitle').textContent = s.dataset.session;
-  }));
 
   /* ---------- Git panel ---------- */
   $('#actGit').addEventListener('click', () => setPanelRight(rightPanel.classList.contains('collapsed')));

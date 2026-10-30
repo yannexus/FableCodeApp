@@ -8,6 +8,9 @@ import com.fable.layout.FStackAlignment;
 import com.fable.layout.FStackDirection;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.component.ChipButton;
+import com.fablecode.ui.component.ChipMenu;
+import com.fablecode.ui.component.ChipPopup;
 import com.fablecode.ui.icon.FableCodeIcons;
 import com.fablecode.ui.icon.IconName;
 import com.fablecode.ui.theme.FableCodeTokens;
@@ -82,6 +85,9 @@ public final class ComposerPanel extends JPanel {
     /** 主按钮图标尺寸（原型 15）。 */
     private static final int ACTION_ICON_SIZE = 15;
 
+    /** 「Manage agents…」条目的哨兵 id：它不是真正的 Agent，点中时跳设置页。 */
+    private static final String MANAGE_SENTINEL = "\u0000manage-agents";
+
     /** 操作栏左右内边距（原型 2 8 8 12）。 */
     private static final int BAR_PADDING_LEFT = 12;
 
@@ -111,6 +117,45 @@ public final class ComposerPanel extends JPanel {
 
     /** 当前 Agent 名称（用于占位文案 "Message OpenCode…"，来自配置，不翻译）。 */
     private transient String agentName = "";
+
+    /** 会话级 Agent 选择器（§6.3）。 */
+    private final transient ChipButton agentChip =
+            new ChipButton("", IconName.TERMINAL, true);
+
+    /** Agent 选择器弹层。 */
+    private final transient ChipPopup agentPopup = new ChipPopup();
+
+    /** 权限档位选择器（§7.3）。 */
+    private final transient ChipButton permissionChip =
+            new ChipButton("", IconName.LOCK, true);
+
+    /** 权限档位弹层。 */
+    private final transient ChipPopup permissionPopup = new ChipPopup();
+
+    /** 可选 Agent 列表（id → 显示名）；空表示没有已启用 Agent，控件不出现。 */
+    private final transient java.util.Map<String, String> availableAgents =
+            new java.util.LinkedHashMap<>();
+
+    /** 当前选中的 Agent id。 */
+    private transient String activeAgentId = "";
+
+    /** 当前权限档位 id。 */
+    private transient String activeModeId = "";
+
+    /** 可选权限档位（id → 标题/说明/是否危险）。 */
+    private final transient java.util.List<ChipMenu.Item> permissionModes =
+            new java.util.ArrayList<>();
+
+    /** Agent 切换监听器。 */
+    private final transient List<java.util.function.Consumer<String>> agentListeners =
+            new CopyOnWriteArrayList<>();
+
+    /** 权限档位切换监听器。 */
+    private final transient List<java.util.function.Consumer<String>> modeListeners =
+            new CopyOnWriteArrayList<>();
+
+    /** 「管理 Agent」监听器（跳设置页）。 */
+    private final transient List<Runnable> manageAgentsListeners = new CopyOnWriteArrayList<>();
 
     /** 输入法是否正在组合（组合期间 Enter 不发送）。 */
     private transient boolean composing;
@@ -234,6 +279,28 @@ public final class ComposerPanel extends JPanel {
         bar.setOpaque(false);
         bar.setPreferredSize(new Dimension(0, BAR_HEIGHT));
         bar.setBorder(BorderFactory.createEmptyBorder(2, BAR_PADDING_LEFT, 8, BAR_PADDING_RIGHT));
+
+        /* 会话级 Agent 选择器在最左，权限档位紧随其后（§6.3 / §7.3 的顺序）。 */
+        agentChip.setToolTipText(I18n.get(I18nKeys.UI_CHAT_AGENT_PICKER));
+        agentChip.getAccessibleContext().setAccessibleName(I18n.get(I18nKeys.UI_CHAT_AGENT_PICKER));
+        agentChip.addActionListener(event -> toggleAgentPopup());
+        agentPopup.onHide(() -> agentChip.setExpanded(false));
+        agentPopup.menu().onSelect(item -> {
+            if (MANAGE_SENTINEL.equals(item.id())) {
+                manageAgentsListeners.forEach(Runnable::run);
+                return;
+            }
+            selectAgent(item.id());
+        });
+        bar.add(agentChip, FStackAlignment.CENTER);
+
+        permissionChip.setToolTipText(I18n.get(I18nKeys.UI_CHAT_PERMISSION_PICKER));
+        permissionChip.getAccessibleContext().setAccessibleName(
+                I18n.get(I18nKeys.UI_CHAT_PERMISSION_PICKER));
+        permissionChip.addActionListener(event -> togglePermissionPopup());
+        permissionPopup.onHide(() -> permissionChip.setExpanded(false));
+        permissionPopup.menu().onSelect(item -> selectPermissionMode(item.id()));
+        bar.add(permissionChip, FStackAlignment.CENTER);
 
         hintLabel.setFont(FableCodeTokens.fontMeta());
         hintLabel.setForeground(FableCodeTokens.textMuted());
@@ -399,7 +466,36 @@ public final class ComposerPanel extends JPanel {
         input.setToolTipText(placeholderText());
         actionButton.applyState(state);
         syncActionEnabled();
+        syncPickers();
         repaint();
+    }
+
+    /**
+     * 同步两个选择器的可用性。
+     *
+     * <p>Agent 与权限档位都是<b>会话级</b>的：进程已经起来了，中途换 Agent 等于换会话、
+     * 中途改档位等于悄悄放宽后续请求（§6.3 / §7.3）。因此任务进行中禁用，并把工具提示换成
+     * 「先 Stop」的原因说明 —— 而不是让按钮点下去毫无反应。</p>
+     */
+    private void syncPickers() {
+        boolean locked = state.isTaskActive();
+        agentChip.setEnabled(!locked);
+        agentChip.setToolTipText(I18n.get(locked
+                ? I18nKeys.UI_CHAT_AGENT_PICKER_LOCKED
+                : I18nKeys.UI_CHAT_AGENT_PICKER));
+        if (locked) {
+            agentPopup.dismiss();
+            agentChip.setExpanded(false);
+        }
+
+        permissionChip.setEnabled(!locked);
+        permissionChip.setToolTipText(I18n.get(locked
+                ? I18nKeys.UI_CHAT_PERMISSION_LOCKED
+                : I18nKeys.UI_CHAT_PERMISSION_PICKER));
+        if (locked) {
+            permissionPopup.dismiss();
+            permissionChip.setExpanded(false);
+        }
     }
 
     /**
@@ -655,5 +751,248 @@ public final class ComposerPanel extends JPanel {
      */
     static IconName iconNameOf(ConversationState state) {
         return state.isTaskActive() ? IconName.SQUARE : IconName.ARROW_UP;
+    }
+
+    /* ==================== 会话级 Agent 选择器（§6.3） ==================== */
+
+    /**
+     * 设置可选 Agent 与当前选中项。
+     *
+     * <p>空集合时控件<b>不出现</b>（§6.3：没有已启用 Agent 时由空态引导配置，
+     * 而不是摆一个点不动的下拉）。</p>
+     *
+     * @param agents   id → 显示名，保持配置顺序
+     * @param activeId 当前选中的 id；不在集合内时取第一个
+     */
+    public void setAgents(java.util.Map<String, String> agents, String activeId) {
+        availableAgents.clear();
+        if (agents != null) {
+            availableAgents.putAll(agents);
+        }
+        if (activeId != null && availableAgents.containsKey(activeId)) {
+            activeAgentId = activeId;
+        } else if (!availableAgents.isEmpty()) {
+            activeAgentId = availableAgents.keySet().iterator().next();
+        } else {
+            activeAgentId = "";
+        }
+        String display = availableAgents.getOrDefault(activeAgentId, "");
+        agentChip.setText(display);
+        agentChip.setVisible(!availableAgents.isEmpty());
+        if (!display.isEmpty()) {
+            setAgentName(display);
+        }
+        rebuildAgentMenu();
+    }
+
+    /**
+     * 重新构建 Agent 弹层内容：已启用 Agent 列表 + 分隔 + Manage agents…
+     */
+    private void rebuildAgentMenu() {
+        java.util.List<ChipMenu.Item> items = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, String> entry : availableAgents.entrySet()) {
+            items.add(new ChipMenu.Item(entry.getKey(), entry.getValue(), null,
+                    IconName.TERMINAL, false));
+        }
+        items.add(new ChipMenu.Item(MANAGE_SENTINEL, I18n.get(I18nKeys.UI_CHAT_AGENT_MANAGE),
+                null, IconName.SETTINGS, false));
+        agentPopup.menu().setTitle(I18n.get(I18nKeys.UI_CHAT_AGENT_PICKER));
+        agentPopup.menu().setItems(items);
+        agentPopup.menu().setSelectedId(activeAgentId);
+    }
+
+    /**
+     * 切换 Agent 弹层的开合。
+     */
+    private void toggleAgentPopup() {
+        if (agentChip.isEnabled() == false) {
+            return;
+        }
+        if (agentPopup.isOpen()) {
+            agentPopup.dismiss();
+            return;
+        }
+        /* 两个弹层锚在同一角落，同时开必然重叠（原型同规则），开一个就收另一个。 */
+        permissionPopup.dismiss();
+        agentPopup.showAbove(agentChip);
+        agentChip.setExpanded(true);
+    }
+
+    /**
+     * 选中某个 Agent：更新显示并通知监听器，草稿保留不动。
+     *
+     * @param id Agent id
+     */
+    private void selectAgent(String id) {
+        if (id == null || !availableAgents.containsKey(id)) {
+            return;
+        }
+        agentPopup.dismiss();
+        if (id.equals(activeAgentId)) {
+            return;
+        }
+        activeAgentId = id;
+        String display = availableAgents.get(id);
+        agentChip.setText(display);
+        agentChip.setLeadingIcon(IconName.TERMINAL);
+        agentPopup.menu().setSelectedId(id);
+        setAgentName(display);
+        agentListeners.forEach(listener -> listener.accept(id));
+    }
+
+    /**
+     * 注册 Agent 切换监听器。
+     *
+     * @param listener 收到新 Agent id
+     */
+    public void addAgentListener(java.util.function.Consumer<String> listener) {
+        agentListeners.add(listener);
+    }
+
+    /**
+     * 注册「Manage agents…」监听器。
+     *
+     * @param listener 回调
+     */
+    public void addManageAgentsListener(Runnable listener) {
+        manageAgentsListeners.add(listener);
+    }
+
+    /**
+     * 当前选中 Agent 的 id。
+     *
+     * @return Agent id；无可用 Agent 时为空串
+     */
+    public String activeAgentId() {
+        return activeAgentId;
+    }
+
+    /**
+     * Agent 选择器是否可见（没有已启用 Agent 时不可见）。
+     *
+     * @return {@code true} 表示可见
+     */
+    public boolean isAgentChipVisible() {
+        return agentChip.isVisible();
+    }
+
+    /* ==================== 权限档位选择器（§7.3） ==================== */
+
+    /**
+     * 设置可选权限档位与当前档位。
+     *
+     * <p>档位列表由 Agent 声明，应用只呈现并回传 id，<b>不写死名称、不按名字猜语义</b>。
+     * 空集合时控件不出现（能力不支持就不画假控件）。</p>
+     *
+     * @param modes    档位列表
+     * @param activeId 当前档位 id；不在列表内时取第一个
+     */
+    public void setPermissionModes(java.util.List<ChipMenu.Item> modes, String activeId) {
+        permissionModes.clear();
+        if (modes != null) {
+            permissionModes.addAll(modes);
+        }
+        boolean any = !permissionModes.isEmpty();
+        permissionChip.setVisible(any);
+        if (!any) {
+            activeModeId = "";
+            return;
+        }
+        boolean found = false;
+        for (ChipMenu.Item item : permissionModes) {
+            if (item.id().equals(activeId)) {
+                found = true;
+                break;
+            }
+        }
+        applyPermissionMode(found ? activeId : permissionModes.get(0).id());
+    }
+
+    /**
+     * 选中并呈现某个权限档位：同步芯片文案、图标、语义色与警示脚注。
+     *
+     * @param id 档位 id
+     */
+    private void selectPermissionMode(String id) {
+        permissionPopup.dismiss();
+        if (id == null || id.equals(activeModeId)) {
+            return;
+        }
+        applyPermissionMode(id);
+        modeListeners.forEach(listener -> listener.accept(id));
+    }
+
+    /**
+     * 应用档位的视觉呈现（不改选中回调）。
+     *
+     * @param id 档位 id
+     */
+    private void applyPermissionMode(String id) {
+        ChipMenu.Item target = null;
+        for (ChipMenu.Item item : permissionModes) {
+            if (item.id().equals(id)) {
+                target = item;
+                break;
+            }
+        }
+        if (target == null) {
+            return;
+        }
+        activeModeId = id;
+        permissionChip.setText(target.title());
+        /* 危险档位用锁/警示图标并转危险色；普通档位用锁图标。图标随语义变化，
+         * 与文字共同表达，不只靠颜色（§11.3）。 */
+        permissionChip.setLeadingIcon(target.danger() ? IconName.ALERT : IconName.LOCK);
+        permissionChip.setTone(target.danger() ? ChipButton.Tone.OPEN : ChipButton.Tone.GUARDED);
+        permissionPopup.menu()
+                .setTitle(I18n.get(I18nKeys.UI_CHAT_PERMISSION_PICKER));
+        permissionPopup.menu().setItems(permissionModes);
+        permissionPopup.menu().setSelectedId(id);
+        permissionPopup.menu().setFooter(I18n.get(target.danger()
+                ? I18nKeys.UI_CHAT_PERMISSION_FOOT_OPEN
+                : I18nKeys.UI_CHAT_PERMISSION_FOOT));
+    }
+
+    /**
+     * 切换权限弹层的开合。
+     */
+    private void togglePermissionPopup() {
+        if (!permissionChip.isEnabled()) {
+            return;
+        }
+        if (permissionPopup.isOpen()) {
+            permissionPopup.dismiss();
+            return;
+        }
+        agentPopup.dismiss();
+        permissionPopup.showAbove(permissionChip);
+        permissionChip.setExpanded(true);
+    }
+
+    /**
+     * 注册权限档位切换监听器。
+     *
+     * @param listener 收到新档位 id
+     */
+    public void addPermissionModeListener(java.util.function.Consumer<String> listener) {
+        modeListeners.add(listener);
+    }
+
+    /**
+     * 当前权限档位 id。
+     *
+     * @return 档位 id；无可用档位时为空串
+     */
+    public String activePermissionModeId() {
+        return activeModeId;
+    }
+
+    /**
+     * 权限档位控件是否可见。
+     *
+     * @return {@code true} 表示可见
+     */
+    public boolean isPermissionChipVisible() {
+        return permissionChip.isVisible();
     }
 }
