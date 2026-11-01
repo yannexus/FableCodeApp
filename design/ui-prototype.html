@@ -489,7 +489,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 </div>
               </div>
               <div class="approval-foot">
-                <button class="btn btn-quiet" data-decision="cancel">Cancel request</button>
+                <button class="btn" data-decision="cancel">Cancel request</button>
                 <span class="spacer"></span>
                 <!-- 选项由协议返回的 options 渲染（§7.2：保留 optionId，未知选项按原始名称显示） -->
                 <div class="approval-options" id="approvalOptions" role="group" aria-label="Permission options"></div>
@@ -504,7 +504,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <div class="a-res-sub" id="approvalResultSub">run_command · mvn -q -DskipTests compile</div>
               </div>
               <span class="spacer"></span>
-              <button class="btn btn-quiet">Details</button>
+              <button class="btn">Details</button>
             </div>
           </div>
 
@@ -549,10 +549,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 [ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies
 [ERROR] com.fablecode:missing-module:jar:0.1.0 was not found</div>
                     <div class="e-foot">
-                      <button class="btn btn-quiet" data-open-logs>Open logs</button>
+                      <button class="btn" data-open-logs>Open logs</button>
                       <span class="spacer"></span>
-                      <button class="btn btn-quiet" data-copy><span>Copy</span></button>
-                      <button class="btn btn-quiet" id="errorDetailsToggle">Show details</button>
+                      <button class="btn" data-copy><span>Copy</span></button>
+                      <button class="btn" id="errorDetailsToggle">Show details</button>
                       <button class="btn">Reconnect</button>
                       <button class="btn btn-primary">Retry request</button>
                     </div>
@@ -656,7 +656,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <p>Open a file from the workspace, or start an agent session. Sessions and files share one tab strip.</p>
           <div class="ep-actions">
             <button class="btn" id="emptyNewSession" data-new-session><svg class="ic"><use href="#i-plus"/></svg>New agent session</button>
-            <button class="btn btn-quiet" id="emptyOpenFile"><svg class="ic"><use href="#i-file-code"/></svg>Open AcpClient.java</button>
+            <button class="btn" id="emptyOpenFile"><svg class="ic"><use href="#i-file-code"/></svg>Open AcpClient.java</button>
           </div>
         </div>
       </div>

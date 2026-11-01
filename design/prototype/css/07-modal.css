@@ -131,7 +131,6 @@
 .error-block .e-foot{display:flex;align-items:center;gap:8px;margin-top:10px}
 .error-block .e-foot .spacer{flex:1}
 .error-block .e-foot .btn{height:30px}
-.error-block .e-foot .btn-quiet{padding:0 8px}
 
 /* ---------- Branch confirm ---------- */
 .compare{display:flex;align-items:center;gap:8px;margin-top:2px;padding:10px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);font-family:var(--mono);font-size:12px}

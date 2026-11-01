@@ -133,8 +133,6 @@
 .btn svg{width:15px;height:15px}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn-primary:hover{background:#8b8ef8;border-color:#8b8ef8}
-.btn-quiet{background:transparent;border-color:transparent;color:var(--text-2)}
-.btn-quiet:hover{background:var(--raised);color:var(--text)}
 .btn-danger{background:transparent;border-color:rgba(228,106,106,.45);color:#f0a0a0}
 .btn-danger:hover{background:rgba(228,106,106,.1);border-color:rgba(228,106,106,.65)}
 
@@ -260,7 +258,6 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 /* ---------- 按下态（:active）：按钮必须「按得下去」 ---------- */
 .btn:active{background:var(--sunken);border-color:var(--border-strong)}
 .btn-primary:active{background:#5b5fd6;border-color:#5b5fd6}
-.btn-quiet:active{background:var(--sunken);color:var(--text)}
 .btn-danger:active{background:rgba(228,106,106,.18);border-color:rgba(228,106,106,.8)}
 .send-btn:active{background:#5b5fd6}
 .agent-chip:active:not(:disabled),
