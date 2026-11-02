@@ -1,0 +1,2137 @@
+/*
+ * FableX 结构性样式：节点怎么摆、哪里画背景。
+ *
+ * 铁律（迁移文档 RULES §3）：本文件**只引用 token**，不出现任何颜色字面量。
+ * 主题切换靠替换 theme-*.css，不靠改这里。
+ */
+
+/* ==================== 窗口根 ==================== */
+
+/* 整个窗口的底色（场景根被 FableX 包成 BorderPane 时挂这个类） */
+.f-window-root {
+    -fx-background-color: -fx-fablex-window-background;
+}
+
+/* ==================== 标题栏 ==================== */
+
+/*
+ * 标题栏本体：只铺底色，**不画分隔线**。
+ * 早先加过 1px 底部边框，人眼验收判定为「标题栏与内容之间多出一条边」——去掉，
+ * 层次感交给底色差异（标题栏比内容区亮一档）表达。
+ */
+.f-title-bar {
+    -fx-background-color: -fx-fablex-title-background;
+}
+
+/* 标题区（图标 + 文字）容器 */
+.f-title-box {
+    -fx-padding: 0;
+}
+
+/* 标题文字：单行、12px、超长省略 */
+.f-title-text {
+    -fx-text-fill: -fx-fablex-title-text;
+    -fx-font-size: 12px;
+}
+
+/* 标题图标图片 */
+.f-title-icon-image {
+    -fx-opacity: 1;
+}
+
+/* ==================== 系统按钮 ==================== */
+
+/* 三枚系统按钮的共用外观（44×38 固定格子，尺寸由 WindowConstants 决定） */
+.f-title-button {
+    -fx-background-color: -fx-fablex-title-button-background;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-cursor: default;
+}
+
+/*
+ * 三态（常态 / 悬停 / 按下）的写法有讲究，别随手简化：
+ *
+ * 1) 原生模式下这三个按钮由 Windows 当 caption 按钮处理，JavaFX 收不到鼠标事件，`:hover` /
+ *    `:pressed` 根本不会出现 —— 所以悬停与按下**主要靠样式类**（`.f-title-button-hover` /
+ *    `.f-title-button-down`，由原生消息驱动，见 FTitleBarButton）。`:hover` / `:pressed` 仅留给
+ *    降级模式（无原生能力时按钮走 JavaFX 自己的鼠标事件）。
+ * 2) JavaFX 的层叠里，**伪类不计入特异性**：`.f-title-button-close.f-title-button-hover`（2 个类）
+ *    会压过 `.f-title-button-close:pressed`（1 个类 + 1 个伪类）；同特异性时**先出现的规则赢**。
+ *    于是「关闭按钮按下」曾经永远显示成悬停红 —— 实测解析值一直是 #D9453F 而不是 #A3342F
+ *    （回归用例 TitleButtonStateCssTest 锁住了这件事）。
+ * 3) 因此按下态统一用「比悬停多一个类」的选择器写（`.f-title-button.f-title-button-down`、
+ *    `.f-title-button.f-title-button-close.f-title-button-down`），不靠规则顺序赌结果。
+ */
+
+/* 悬停底色（样式类：原生模式） */
+.f-title-button-hover {
+    -fx-background-color: -fx-fablex-title-button-hover;
+}
+
+/* 按下底色（样式类：原生模式；特异性故意高于上面一条） */
+.f-title-button.f-title-button-down {
+    -fx-background-color: -fx-fablex-title-button-pressed;
+}
+
+/* 图标：描边型矢量（fill 透明 + 1px 描边），颜色跟主题走 */
+.f-title-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-system-button-icon;
+    -fx-stroke-width: 1;
+}
+
+/* 关闭按钮悬停：红底 */
+.f-title-button-close.f-title-button-hover {
+    -fx-background-color: -fx-fablex-close-hover;
+}
+
+/* 关闭按钮按下：深红底（比悬停那条多一个 .f-title-button，稳赢） */
+.f-title-button.f-title-button-close.f-title-button-down {
+    -fx-background-color: -fx-fablex-close-pressed;
+}
+
+/* 关闭按钮悬停 / 按下时图标转白（红底上必须用白，不能继续用常规文字色） */
+.f-title-button-close.f-title-button-hover .f-title-icon,
+.f-title-button.f-title-button-close.f-title-button-down .f-title-icon {
+    -fx-stroke: -fx-fablex-close-icon-active;
+}
+
+/* ---- 降级模式（无原生能力，按钮走 JavaFX 自己的鼠标事件）：仍按伪类上色 ---- */
+
+/* 悬停底色 */
+.f-title-button:hover {
+    -fx-background-color: -fx-fablex-title-button-hover;
+}
+
+/* 关闭按钮悬停：红底 */
+.f-title-button-close:hover {
+    -fx-background-color: -fx-fablex-close-hover;
+}
+
+/* 关闭按钮悬停时图标转白 */
+.f-title-button-close:hover .f-title-icon {
+    -fx-stroke: -fx-fablex-close-icon-active;
+}
+
+/* ==================== 图标（SVG） ==================== */
+
+/*
+ * 图标节点的着色分两类（见 com.fablex.icon.SvgNodeBuilder）：
+ *   1) 跟随主题：fill 未指定 / currentColor 的形状带 .f-icon-shape，描边型图标带 .f-icon-shape-outline
+ *      —— 颜色只在这里给，切主题零成本，不需要重建节点；
+ *   2) 自带颜色（品牌色 / 多色图标）带 .f-icon-shape-fixed：**这里不写任何规则**，
+ *      主题覆盖不会把品牌色洗掉。
+ * 描边宽度 / 线端 / 转角由 SVG 属性决定（代码设置），CSS 不碰。
+ */
+.f-icon .f-icon-shape {
+    -fx-fill: -fx-fablex-text-regular;
+}
+
+.f-icon .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-regular;
+}
+
+/* ==================== 标题栏插槽 ==================== */
+
+/* 插槽本身透明；背景交给里面业务控件 */
+.f-title-slot {
+    -fx-background-color: transparent;
+}
+
+/* ==================== 分隔条（FSplitter） ==================== */
+
+/*
+ * 根节点是 5px 的命中带（透明，只负责收鼠标），视觉线是里面 1px 的 .f-splitter-line。
+ * 命中带与线宽都由 SplitterOptions 决定，CSS 只负责颜色 —— 换跟手参数不该动样式表。
+ */
+.f-splitter {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+/* 常态：最浅的边框色，不能比面板分割线更抢眼 */
+.f-splitter-line {
+    -fx-background-color: -fx-fablex-border-lighter;
+}
+
+/* 悬停 / 键盘聚焦 / 拖动中：点亮成强调文字色（1px 细线上主色偏灰，不用 color-primary） */
+.f-splitter:hover .f-splitter-line,
+.f-splitter:focused .f-splitter-line,
+.f-splitter:dragging .f-splitter-line {
+    -fx-background-color: -fx-fablex-accent-text;
+}
+
+/* ==================== 图标按钮（FIconButton） ==================== */
+
+/*
+ * 纯图标按钮：三档 18 / 28 / 36，只换底色与图标颜色，不画边框（焦点环除外）。
+ * 图标颜色由 .f-icon-shape / .f-icon-shape-outline 控制；固定色图标（品牌色）不匹配。
+ */
+.f-icon-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+}
+
+/* 小档（页签关闭）：圆角小一档 */
+.f-icon-button-compact {
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+}
+
+/* 常态：次要文字色，比面板标题弱一档 */
+.f-icon-button .f-icon-shape {
+    -fx-fill: -fx-fablex-text-secondary;
+}
+
+.f-icon-button .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+/* 悬停：浮起一档底色，图标升到主文字色 */
+.f-icon-button:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.f-icon-button:hover .f-icon-shape {
+    -fx-fill: -fx-fablex-text-primary;
+}
+
+.f-icon-button:hover .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* 按下：控件按下底（比悬停实） */
+.f-icon-button:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+}
+
+/* 激活：活动栏当前分区 / 页签当前项；常驻态，不能和 :pressed 混用 */
+.f-icon-button:active {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.f-icon-button:active .f-icon-shape {
+    -fx-fill: -fx-fablex-text-primary;
+}
+
+.f-icon-button:active .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* 键盘焦点：1px 主色边（不放光晕，图标按钮太小，光晕会糊成一圈） */
+.f-icon-button:focused {
+    -fx-border-color: -fx-fablex-control-focus;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+}
+
+/* 禁用：整体降到 40%，不单独换图标色 */
+.f-icon-button:disabled {
+    -fx-opacity: 0.4;
+}
+
+/* ==================== 中央区页签（FTabBar） ==================== */
+
+/*
+ * 栏高 36：surface 底 + 底部 1px 边框；页签最小 104 / 最大 220。
+ * 激活态用「顶部 2px 主色 + 下方画布底」两层 background 实现，不用 border-top ——
+ * border 会占布局高度，图标和文字会被迫下移 2px。
+ */
+.f-tab-bar {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-border-color: transparent transparent -fx-fablex-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-tab-bar-scroll,
+.f-tab-bar-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.f-tab-bar-strip {
+    -fx-background-color: transparent;
+}
+
+.f-tab {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent -fx-fablex-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 0 4 0 10;
+    -fx-cursor: hand;
+}
+
+.f-tab:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+/* 拖动排序：落点占位 = 被拖页签的半透明副本，看着就是「原页签变淡留在原地」
+   （指针越过邻页签中线时它跳到新位置，其它页签随之让开/合拢） */
+.f-tab-placeholder {
+    -fx-opacity: 0.55;
+}
+
+/* 拖动排序：跟着指针走的悬浮影（半透明快照 + 淡投影，与原型里被拖起来的页签一致） */
+.f-tab-ghost {
+    -fx-opacity: 0.6;
+}
+
+/* 快照失败时的降级拖影（纯文字） */
+.f-tab-ghost-fallback {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-radius: 4;
+    -fx-padding: 6 10 6 10;
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-tab:active {
+    -fx-background-color: -fx-fablex-color-primary, -fx-fablex-window-background;
+    -fx-background-insets: 0 0 34 0, 2 0 0 0;
+}
+
+/* 拖动快照的「干净版」：只留页签底色，去掉顶部激活蓝线与右侧分隔线
+   —— 蓝线表示「当前激活」，分隔线表示「相邻关系」，都不该跟着被拿起来的页签飞 */
+.f-tab:ghost-source {
+    -fx-background-color: -fx-fablex-window-background;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+}
+
+.f-tab-label {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-tab:active .f-tab-label {
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* 页签图标跟着标题走：常态次要色，激活升到主文字色（与标题同档） */
+.f-tab .f-icon-shape {
+    -fx-fill: -fx-fablex-text-secondary;
+}
+
+.f-tab .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+.f-tab:active .f-icon-shape {
+    -fx-fill: -fx-fablex-text-primary;
+}
+
+.f-tab:active .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* 状态点：6px 圆点，只表达一件事 */
+.f-tab-dot {
+    -fx-background-radius: 3;
+}
+
+.f-tab-dot-mod,
+.f-tab-dot-run,
+.f-tab-dot-wait {
+    -fx-background-color: -fx-fablex-color-warning;
+}
+
+.f-tab-dot-err {
+    -fx-background-color: -fx-fablex-color-danger;
+}
+
+/* 关闭按钮：18×18，平时透明，悬停 / 激活才显形（占位不变，页签宽度不跳） */
+.f-tab-close {
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+}
+
+.f-tab-close:hover {
+    -fx-background-color: -fx-fablex-border;
+}
+
+.f-tab-close-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-secondary;
+    -fx-stroke-width: 1.2;
+}
+
+.f-tab-close:hover .f-tab-close-icon {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* 工具区：右侧，左边一条分割线；没有工具时把线收掉 */
+.f-tab-bar-tools {
+    -fx-border-color: transparent transparent transparent -fx-fablex-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+.f-tab-bar-tools-empty {
+    -fx-border-color: transparent;
+}
+
+/* ==================== 原子控件（B1） ==================== */
+/* 所有颜色都走 token；度量照原型（按钮 32/30/24、输入 30、开关 30×17、圆点 14、分段 26） */
+
+/* ---------- FButton ---------- */
+.f-button {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-weight: 500;
+    -fx-padding: 0 12 0 12;
+    -fx-cursor: hand;
+}
+
+.f-button:hover {
+    -fx-background-color: -fx-fablex-fill-light;
+    -fx-border-color: -fx-fablex-border-hover;
+}
+
+
+.f-button:focused {
+    -fx-border-color: -fx-fablex-control-focus;
+}
+
+.f-button:disabled {
+    -fx-opacity: 0.42;
+    -fx-cursor: default;
+}
+
+/* 主操作：主色底 + 白字；hover 换主色悬停档（浅色主题压深、深色主题提亮） */
+.f-button-primary {
+    -fx-background-color: -fx-fablex-color-primary;
+    -fx-border-color: -fx-fablex-color-primary;
+    -fx-text-fill: -fx-fablex-color-white;
+}
+
+.f-button-primary:hover {
+    -fx-background-color: -fx-fablex-color-primary-hover;
+    -fx-border-color: -fx-fablex-color-primary-hover;
+}
+
+/* 弱操作：无底无边，悬停才出底 */
+.f-button-quiet {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+.f-button-quiet:hover {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* 破坏性操作：透明底 + 危险色描边与文字 */
+.f-button-danger {
+    -fx-background-color: transparent;
+    -fx-border-color: -fx-fablex-danger-border;
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+.f-button-danger:hover {
+    -fx-background-color: -fx-fablex-danger-soft;
+    -fx-border-color: -fx-fablex-danger-border;
+}
+
+/* 按下：比 hover 再深一档（旧值 control-pressed == fill，深色主题里根本看不出变化） */
+.f-button:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-border-color: -fx-fablex-border-hover;
+}
+
+.f-button-quiet:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-button-primary:pressed {
+    -fx-background-color: -fx-fablex-color-primary-pressed;
+    -fx-border-color: -fx-fablex-color-primary-pressed;
+    -fx-text-fill: -fx-fablex-color-white;
+}
+
+.f-button-danger:pressed {
+    /* 用 45% 的危险色描边色当底：比 hover 的 12% 明显重一档 */
+    -fx-background-color: -fx-fablex-danger-border;
+    -fx-border-color: -fx-fablex-danger-border;
+    -fx-text-fill: -fx-fablex-color-white;
+}
+
+/* ---------- FChip ---------- */
+.f-chip {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 5;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-text-fill: -fx-fablex-text-regular;
+    -fx-font-size: 12px;
+    -fx-padding: 0 8 0 8;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+    -fx-cursor: hand;
+}
+
+.f-chip:hover {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-border-color: -fx-fablex-border-hover;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-chip:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-border-color: -fx-fablex-border-hover;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-chip:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+/* 待处理标记：更小、无边框、胶囊底 */
+.f-chip-pending {
+    -fx-min-height: 20;
+    -fx-pref-height: 20;
+    -fx-max-height: 20;
+    -fx-background-color: -fx-fablex-fill;
+    -fx-background-radius: 10;
+    -fx-border-color: transparent;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 11px;
+    -fx-padding: 0 7 0 7;
+}
+
+/* 权限档位：受限用警示描边、放行用危险描边（配合不同图标形状，不只靠颜色） */
+.f-chip-perm:guarded {
+    -fx-border-color: -fx-fablex-warning-border;
+}
+
+.f-chip-perm:open {
+    -fx-border-color: -fx-fablex-danger-border;
+}
+
+/* ---------- FBadge ---------- */
+.f-badge {
+    -fx-background-radius: 10;
+    -fx-padding: 0 7 0 7;
+    -fx-font-size: 10.5px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+}
+
+.f-badge-muted {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-badge-user {
+    -fx-background-color: -fx-fablex-accent-soft;
+    -fx-text-fill: -fx-fablex-accent-text;
+}
+
+.f-badge-warn {
+    -fx-background-color: -fx-fablex-warning-soft;
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+/* ---------- FSwitch（30×17，圆钮 13，位移 13） ---------- */
+.f-switch {
+    -fx-background-color: -fx-fablex-switch-track;
+    -fx-background-radius: 9;
+    -fx-cursor: hand;
+}
+
+.f-switch:on {
+    -fx-background-color: -fx-fablex-color-primary;
+}
+
+.f-switch:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+.f-switch-knob {
+    -fx-fill: -fx-fablex-switch-knob;
+}
+
+/* 按下时圆钮缩一点，给一个「按到了」的触感（只缩不放，松手自然回弹） */
+.f-switch:pressed .f-switch-knob {
+    -fx-scale-x: 0.86;
+    -fx-scale-y: 0.86;
+}
+
+.f-switch:on .f-switch-knob {
+    -fx-fill: -fx-fablex-color-white;
+}
+
+/* ---------- FRadioDot（14px，圆环 + 同心实心圆，几何由代码保证同心） ---------- */
+.f-radio-dot {
+    -fx-cursor: hand;
+}
+
+.f-radio-dot-ring {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-border;
+}
+
+.f-radio-dot:on .f-radio-dot-ring {
+    -fx-stroke: -fx-fablex-color-primary;
+}
+
+.f-radio-dot-knob {
+    -fx-fill: -fx-fablex-color-primary;
+}
+
+.f-radio-dot:disabled {
+    -fx-opacity: 0.55;
+    -fx-cursor: default;
+}
+
+/* ---------- FCheckBox（14px 方框） ---------- */
+.f-check-box {
+    -fx-text-fill: -fx-fablex-text-regular;
+    -fx-font-size: 12.5px;
+    -fx-cursor: hand;
+}
+
+.f-check-box > .box {
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-background-radius: 3;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 3;
+    -fx-min-width: 14;
+    -fx-pref-width: 14;
+    -fx-max-width: 14;
+    -fx-min-height: 14;
+    -fx-pref-height: 14;
+    -fx-max-height: 14;
+}
+
+.f-check-box:selected > .box {
+    -fx-background-color: -fx-fablex-color-primary;
+    -fx-border-color: -fx-fablex-color-primary;
+}
+
+.f-check-box:selected > .box > .mark {
+    -fx-background-color: -fx-fablex-color-white;
+}
+
+.f-check-box:focused > .box {
+    -fx-border-color: -fx-fablex-control-focus;
+}
+
+.f-check-box:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+/* ---------- FSegmentedControl（26 高，选中 accent-soft） ---------- */
+.f-segmented {
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.f-segmented-item {
+    -fx-background-color: transparent;
+    -fx-text-fill: -fx-fablex-text-regular;
+    -fx-font-size: 12px;
+    -fx-padding: 0 11 0 11;
+    -fx-cursor: hand;
+    /* Modena 的 .button 默认 -fx-background-insets 是 "0 0 -1 0"：单色覆盖时底部会多画 1px，
+       正好把容器的底边框盖掉（表现为「一按下边框线就没了」）—— 必须归零 */
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+}
+
+/* 首尾选项跟着容器圆角走，否则 hover / 按下会露出直角 */
+.f-segmented-item-first {
+    -fx-background-radius: 5 0 0 5;
+}
+
+.f-segmented-item-last {
+    -fx-background-radius: 0 5 5 0;
+}
+
+/* 只有一个选项时首尾合一 */
+.f-segmented-item-first.f-segmented-item-last {
+    -fx-background-radius: 5;
+}
+
+.f-segmented-item:hover {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-segmented-item:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-segmented-item:on {
+    -fx-background-color: -fx-fablex-accent-soft;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* 选项之间的 1px 分隔线（第一个之外才加） */
+.f-segmented-item-sep {
+    -fx-border-color: transparent transparent transparent -fx-fablex-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+/* ---------- FTextField / FTextArea（凹陷底 + 1px 描边） ---------- */
+.f-text-field,
+.f-text-area {
+    /* TextArea 的内容区（.content）吃的是 control-inner-background，不设的话是主题默认的白底 */
+    -fx-control-inner-background: -fx-fablex-sunken;
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-prompt-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 13px;
+    -fx-highlight-fill: -fx-fablex-text-selection-background;
+    -fx-highlight-text-fill: -fx-fablex-text-selection-foreground;
+}
+
+.f-text-field {
+    -fx-padding: 0 9 0 9;
+}
+
+.f-text-area {
+    -fx-padding: 6 9 6 9;
+}
+
+/* TextArea 里面套了三层（scroll-pane → viewport → content），每层都可能自己刷底色；
+   三层一起设成凹陷色，否则会露出 Modena 的白色 inner background */
+.f-text-area > .scroll-pane,
+.f-text-area > .scroll-pane > .viewport,
+.f-text-area .content {
+    -fx-background-color: -fx-fablex-sunken;
+}
+
+.f-text-field:focused,
+.f-text-area:focused {
+    -fx-border-color: -fx-fablex-control-focus;
+}
+
+.f-text-field:error,
+.f-text-area:error {
+    -fx-border-color: -fx-fablex-text-danger;
+}
+
+.f-text-field:disabled,
+.f-text-area:disabled {
+    -fx-opacity: 1;
+    -fx-background-color: -fx-fablex-control-disabled-background;
+    -fx-text-fill: -fx-fablex-control-disabled-text;
+}
+
+.f-text-field-mono,
+.f-text-area-mono {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12.5px;
+}
+
+/* 无边框变体：放进自带描边的外壳里（输入区 composer 那种） */
+.f-text-area-borderless,
+.f-text-area-borderless:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 8 10 8 10;
+}
+
+/* ---------- FSelectTrigger（32 高，只是触发器） ---------- */
+.f-select-trigger {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 0 8 0 8;
+    -fx-cursor: hand;
+}
+
+.f-select-trigger:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.f-select-trigger:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+}
+
+.f-select-trigger:focused {
+    -fx-border-color: -fx-fablex-control-focus;
+}
+
+.f-select-trigger-value {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-size: 12.5px;
+}
+
+.f-select-trigger-chevron {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+/* ---------- FDivider ---------- */
+.f-divider-horizontal,
+.f-divider-vertical {
+    -fx-background-color: -fx-fablex-border;
+}
+
+/* ==================== 字段壳（FField / FFieldRow） ==================== */
+
+/*
+ * 只做「一个字段内部怎么排」：标签 / 必填星号 / 控件 / 提示一行。
+ * 不含表单容器、校验与绑定 —— 多字段用 VBox / HBox / GridPane 自己排。
+ */
+
+/* 标签在上：标签行、控件、消息行之间的间距由代码设 5，这里只定字号与颜色 */
+.f-field {
+    -fx-spacing: 5;
+}
+
+.f-field-label {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+/* 必填星号是独立节点：颜色能与标签分开，也方便以后换图标 */
+.f-field-required {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+/* 提示 / 错误行：一行只显示一条消息，级别决定颜色 */
+.f-field-message {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-field-message-hint {
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-field-message-success {
+    -fx-text-fill: -fx-fablex-text-success;
+}
+
+.f-field-message-error {
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+/* 标签在左的设置行：标签列宽由代码给（默认 160），这里只定内外间距 */
+.f-field-row {
+    -fx-hgap: 16;
+    -fx-vgap: 4;
+    -fx-padding: 8 0 8 0;
+}
+
+.f-field-row-description {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+/* 禁用：标签、说明、消息一起变灰（控件自身的禁用态由各控件 CSS 负责） */
+.f-field:disabled .f-field-label,
+.f-field-row:disabled .f-field-label,
+.f-field-row:disabled .f-field-row-description {
+    -fx-text-fill: -fx-fablex-text-disabled;
+}
+
+.f-field:disabled .f-field-message,
+.f-field-row:disabled .f-field-message {
+    -fx-text-fill: -fx-fablex-text-disabled;
+}
+
+/* ==================== B2 结构件 ==================== */
+/*
+ * 结构件只回答「一块区域怎么摆」，不认业务语义。
+ * 度量照 FableCode 原型：活动栏 48 / 面板头 40 / 状态栏 24 / 抽屉 200 / 标签条 32 / 导航 200。
+ * 所有颜色仍然只引用 token（RULES §3）。
+ */
+
+/* ---------- FScrollPane（全框架滚动条唯一样式来源） ---------- */
+
+/* 根与视口透明：底色由外层容器决定，滚动容器不刷自己的底 */
+.f-scroll-pane,
+.f-scroll-pane > .viewport,
+.f-scroll-pane .corner {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.f-scroll-pane {
+    -fx-background-insets: 0;
+}
+
+/* 滚动条本体：10px，透明轨道；2px 内边距让滑块不贴边 */
+.f-scroll-pane .scroll-bar,
+.f-list-view .scroll-bar {
+    -fx-background-color: transparent;
+    -fx-padding: 2;
+}
+
+.f-scroll-pane .scroll-bar:vertical,
+.f-list-view .scroll-bar:vertical {
+    -fx-pref-width: 10;
+}
+
+.f-scroll-pane .scroll-bar:horizontal,
+.f-list-view .scroll-bar:horizontal {
+    -fx-pref-height: 10;
+}
+
+.f-scroll-pane .scroll-bar > .track,
+.f-scroll-pane .scroll-bar > .track-background,
+.f-list-view .scroll-bar > .track,
+.f-list-view .scroll-bar > .track-background {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+/* 滑块：圆角 4，内缩 2px；悬停加深一档 */
+.f-scroll-pane .scroll-bar > .thumb,
+.f-list-view .scroll-bar > .thumb {
+    -fx-background-color: -fx-fablex-scroll-thumb;
+    -fx-background-radius: 4;
+    -fx-background-insets: 2;
+}
+
+.f-scroll-pane .scroll-bar > .thumb:hover,
+.f-list-view .scroll-bar > .thumb:hover {
+    -fx-background-color: -fx-fablex-scroll-thumb-hover;
+}
+
+/* 隐藏两端箭头：10px 的细滚动条放不下，放上反而像缺了一块 */
+.f-scroll-pane .scroll-bar > .increment-button,
+.f-scroll-pane .scroll-bar > .decrement-button,
+.f-list-view .scroll-bar > .increment-button,
+.f-list-view .scroll-bar > .decrement-button {
+    -fx-padding: 0;
+    -fx-pref-width: 0;
+    -fx-pref-height: 0;
+    -fx-opacity: 0;
+}
+
+.f-scroll-pane .scroll-bar > .increment-button > .increment-arrow,
+.f-scroll-pane .scroll-bar > .decrement-button > .decrement-arrow,
+.f-list-view .scroll-bar > .increment-button > .increment-arrow,
+.f-list-view .scroll-bar > .decrement-button > .decrement-arrow {
+    -fx-padding: 0;
+    -fx-shape: "";
+}
+
+/* ---------- FActivityBar（48 宽） ---------- */
+
+.f-activity-bar {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-padding: 6 0 6 0;
+}
+
+/* 左栏：右边一条分割线；右栏：左边一条（与原型 .activity.left / .right 一致） */
+.f-activity-bar-left {
+    -fx-border-color: transparent -fx-fablex-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.f-activity-bar-right {
+    -fx-border-color: transparent transparent transparent -fx-fablex-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+/* 项容器只负责占位与指示条，背景交给内部 FIconButton */
+.f-activity-item {
+    -fx-background-color: transparent;
+}
+
+/* 常态指示条透明，选中才点亮；位置（左/右）由代码按停靠侧决定 */
+.f-activity-indicator {
+    -fx-background-color: transparent;
+    -fx-background-radius: 1;
+}
+
+.f-activity-item:active .f-activity-indicator {
+    -fx-background-color: -fx-fablex-color-primary;
+}
+
+/* 底部工具组上方的短分隔线：24 宽，不撑满整栏 */
+.f-activity-divider {
+    -fx-background-color: -fx-fablex-border;
+}
+
+/* ---------- FSidePanel（左 256 / 右 288） ---------- */
+
+.f-side-panel {
+    -fx-background-color: -fx-fablex-control-background;
+}
+
+.f-side-panel-left {
+    -fx-border-color: transparent -fx-fablex-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.f-side-panel-right {
+    -fx-border-color: transparent transparent transparent -fx-fablex-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+/* 头部：40 高，标题 + 弹性空隙 + 右对齐工具组（间距与内边距在代码里定） */
+.f-side-panel-head {
+    -fx-min-height: 40;
+    -fx-pref-height: 40;
+    -fx-max-height: 40;
+    -fx-padding: 0 8 0 12;
+    -fx-spacing: 2;
+    -fx-alignment: center-left;
+}
+
+.f-side-panel-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-side-panel-tools {
+    -fx-spacing: 2;
+    -fx-alignment: center-right;
+}
+
+.f-side-panel-content {
+    -fx-background-color: transparent;
+}
+
+/* ---------- FStatusBar（24 高） ---------- */
+
+.f-status-bar {
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+    -fx-padding: 0 8 0 12;
+    -fx-spacing: 12;
+    -fx-alignment: center-left;
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-border-color: -fx-fablex-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.f-status-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+/* 状态点：6px 圆点；默认中性灰，四态各换一个语义色 */
+.f-status-dot {
+    -fx-min-width: 6;
+    -fx-pref-width: 6;
+    -fx-max-width: 6;
+    -fx-min-height: 6;
+    -fx-pref-height: 6;
+    -fx-max-height: 6;
+    -fx-background-radius: 3;
+    -fx-background-color: -fx-fablex-text-secondary;
+}
+
+.f-status-dot-busy {
+    -fx-background-color: -fx-fablex-color-warning;
+}
+
+.f-status-dot-ready {
+    -fx-background-color: -fx-fablex-color-success;
+}
+
+.f-status-dot-error {
+    -fx-background-color: -fx-fablex-color-danger;
+}
+
+.f-status-actions {
+    -fx-spacing: 4;
+    -fx-alignment: center-right;
+}
+
+/* ---------- FTabStrip（32 高静态下划线标签） ---------- */
+
+.f-tab-strip {
+    -fx-spacing: 1;
+    -fx-alignment: center-left;
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+    -fx-max-height: 32;
+}
+
+/* 标签：无底、无外框，只保留底部 1px 线；Modena 的 button 底纹全部归零 */
+.f-tab-strip-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 0 10 0 10;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-cursor: hand;
+}
+
+.f-tab-strip-item:hover {
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+/* 选中：文字升到主文字色，底部 1px 主色线。
+   伪类不计入特异性，所以这条必须写在 hover 之后（同特异性后赢）。 */
+.f-tab-strip-item:on {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-border-color: transparent transparent -fx-fablex-color-primary transparent;
+}
+
+.f-tab-strip-item .f-icon-shape {
+    -fx-fill: -fx-fablex-text-secondary;
+}
+
+.f-tab-strip-item .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+.f-tab-strip-item:on .f-icon-shape {
+    -fx-fill: -fx-fablex-text-primary;
+}
+
+.f-tab-strip-item:on .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* ---------- FDrawer（200 高，头部 32） ---------- */
+
+.f-drawer {
+    -fx-min-height: 200;
+    -fx-pref-height: 200;
+    -fx-max-height: 200;
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-border-color: -fx-fablex-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.f-drawer-head {
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+    -fx-max-height: 32;
+    -fx-padding: 0 8 0 4;
+    -fx-spacing: 1;
+    -fx-alignment: center-left;
+    -fx-border-color: transparent transparent -fx-fablex-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-drawer-tools {
+    -fx-spacing: 2;
+    -fx-alignment: center-right;
+}
+
+.f-drawer-body {
+    -fx-background-color: transparent;
+}
+
+/* ---------- FNavList（200 宽） ---------- */
+
+.f-nav-list {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-padding: 16 8 16 8;
+    -fx-spacing: 2;
+    -fx-border-color: transparent -fx-fablex-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.f-nav-section {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-padding: 0 10 8 10;
+}
+
+/* 导航项：扁平按钮；Modena 默认底纹与内缩必须全部归零 */
+.f-nav-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0 10 0 10;
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-fablex-text-regular;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+
+.f-nav-item:hover {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-nav-item:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* 选中：左侧 2px 主色指示条 + accent-soft 底。
+   两层背景：第一层只画左边 2px，第二层从 2px 处开始铺满整行。 */
+.f-nav-item:on {
+    -fx-background-color: -fx-fablex-color-primary, -fx-fablex-accent-soft;
+    -fx-background-insets: 0 0 0 0, 0 0 0 2;
+    -fx-background-radius: 0, 6;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-nav-item .f-icon-shape {
+    -fx-fill: -fx-fablex-text-secondary;
+}
+
+.f-nav-item .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+.f-nav-item:hover .f-icon-shape,
+.f-nav-item:on .f-icon-shape {
+    -fx-fill: -fx-fablex-text-primary;
+}
+
+.f-nav-item:hover .f-icon-shape-outline,
+.f-nav-item:on .f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* ---------- FToolbar（不画背景） ---------- */
+
+.f-toolbar {
+    -fx-background-color: transparent;
+    -fx-alignment: center-left;
+    -fx-spacing: 8;
+}
+
+.f-toolbar-left,
+.f-toolbar-right {
+    -fx-alignment: center-left;
+    -fx-spacing: 8;
+}
+
+.f-toolbar-right {
+    -fx-alignment: center-right;
+}
+
+/* ---------- FFooterBar（底部操作条） ---------- */
+
+.f-footer-bar {
+    -fx-alignment: center-left;
+    -fx-spacing: 10;
+    -fx-padding: 14 0 0 0;
+    -fx-border-color: -fx-fablex-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.f-footer-bar-hint {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+/* 警示提示：未保存 / 需要处理 */
+.f-footer-bar-hint-warning {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-footer-bar-actions {
+    -fx-spacing: 8;
+    -fx-alignment: center-right;
+}
+
+/* ==================== B3 内容件 ====================
+ * 内容件只回答「一段内容怎么读」，不认业务协议。
+ * 度量照 FableCode 原型：消息 14/1.5、代码块头 32、状态行 34、键值行 12.5、
+ * 表格头 32 / 行 36、树行 28、日志行 22。
+ * 所有颜色仍然只引用 token（RULES §3）。
+ */
+
+/* ---------- FMessage / FMessageBody ---------- */
+
+.f-message {
+    -fx-spacing: 8;
+}
+
+.f-message-head {
+    -fx-spacing: 8;
+    -fx-alignment: baseline-left;
+}
+
+.f-message-who {
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-message-time {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* 用户消息正文带一档 surface 底 + 圆角；助手消息直接铺在画布上 */
+.f-message-user .f-message-body {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-radius: 6;
+    -fx-padding: 10 12 10 12;
+}
+
+.f-message-body {
+    -fx-spacing: 0;
+}
+
+/* 段落之间 10px，最后一段靠正文容器的 padding 收尾 */
+.f-message-paragraph {
+    -fx-padding: 0 0 10 0;
+}
+
+.f-message-paragraph .f-message-text {
+    -fx-fill: -fx-fablex-text-regular;
+    -fx-font-size: 14px;
+}
+
+.f-message-strong {
+    -fx-fill: -fx-fablex-text-primary;
+    -fx-font-weight: bold;
+    -fx-font-size: 14px;
+}
+
+/* 行内代码：Text 节点没有自己的背景，用主色文字 + 等宽字表达「这是代码」 */
+.f-message-inline-code {
+    -fx-fill: -fx-fablex-accent-text;
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12.5px;
+}
+
+.f-message-heading {
+    -fx-font-size: 14px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-padding: 6 0 8 0;
+}
+
+.f-message-bullet {
+    -fx-padding: 0 0 4 20;
+    -fx-spacing: 8;
+}
+
+.f-message-bullet-mark {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 14px;
+}
+
+.f-message-caret {
+    -fx-background-color: -fx-fablex-color-primary;
+    -fx-background-radius: 1;
+}
+
+/* ---------- FCodeBlock ---------- */
+
+.f-code-block {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border-light;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.f-code-head {
+    -fx-padding: 0 8 0 12;
+    -fx-border-color: transparent transparent -fx-fablex-border-lighter transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-code-language {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-code-text {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-regular;
+    -fx-padding: 12 14 12 14;
+}
+
+.f-code-scroll {
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-background-radius: 0 0 5 5;
+}
+
+/* ---------- FStatusRow ---------- */
+
+.f-status-row {
+    -fx-border-color: transparent transparent -fx-fablex-border-lighter transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-status-line {
+    -fx-padding: 0 12 0 12;
+    -fx-spacing: 8;
+}
+
+.f-status-line-expandable {
+    -fx-cursor: hand;
+}
+
+.f-status-line-expandable:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-status-row-twist {
+    -fx-alignment: center;
+}
+
+.f-status-row-arrow {
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.f-status-row-icon {
+    -fx-alignment: center;
+}
+
+.f-status-row-dot {
+    -fx-background-radius: 3;
+}
+
+.f-status-row-dot-ok {
+    -fx-background-color: -fx-fablex-color-success;
+}
+
+.f-status-row-dot-run,
+.f-status-row-dot-wait {
+    -fx-background-color: -fx-fablex-color-warning;
+}
+
+.f-status-row-dot-fail {
+    -fx-background-color: -fx-fablex-color-danger;
+}
+
+.f-status-row-dot-idle {
+    -fx-background-color: -fx-fablex-text-disabled;
+}
+
+.f-status-row-name {
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-status-row-argument {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-status-row-state {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-status-row-state-ok {
+    -fx-text-fill: -fx-fablex-text-success;
+}
+
+.f-status-row-state-run,
+.f-status-row-state-wait {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-status-row-state-fail {
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+.f-status-row-state-idle {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-status-row-duration {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-status-detail {
+    -fx-padding: 0 12 10 40;
+}
+
+.f-status-detail > .f-scroll-pane {
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border-lighter;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.f-status-detail-text {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-padding: 8 10 8 10;
+}
+
+/* ---------- FKeyValueList ---------- */
+
+.f-key-value-row {
+    -fx-padding: 6 0 6 0;
+    -fx-spacing: 10;
+    -fx-border-color: transparent transparent -fx-fablex-border-lighter transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-key-value-row-last {
+    -fx-border-color: transparent;
+}
+
+.f-key-value-key {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-key-value-value {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-key-value-mono {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* ---------- FSystemNote ---------- */
+
+.f-system-note {
+    -fx-spacing: 7;
+    -fx-alignment: center-left;
+    -fx-padding: 4 0 4 0;
+}
+
+.f-system-note-mark {
+    -fx-min-width: 16;
+    -fx-min-height: 16;
+    -fx-pref-width: 16;
+    -fx-pref-height: 16;
+    -fx-alignment: center;
+    -fx-background-color: -fx-fablex-fill;
+    -fx-background-radius: 8;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-system-note-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-system-note-warn .f-system-note-mark {
+    -fx-background-color: -fx-fablex-warning-soft;
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-system-note-warn .f-system-note-text {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+/* ---------- FErrorBlock ---------- */
+
+.f-error-block {
+    -fx-padding: 12 14 12 14;
+    -fx-spacing: 10;
+    -fx-background-color: -fx-fablex-danger-soft;
+    -fx-background-radius: 0 6 6 0;
+    -fx-border-color: -fx-fablex-danger-border -fx-fablex-danger-border
+        -fx-fablex-danger-border -fx-fablex-color-danger;
+    -fx-border-width: 1 1 1 3;
+    -fx-border-radius: 0 6 6 0;
+}
+
+.f-error-block-warn {
+    -fx-background-color: -fx-fablex-warning-soft;
+    -fx-border-color: -fx-fablex-warning-border -fx-fablex-warning-border
+        -fx-fablex-warning-border -fx-fablex-color-warning;
+}
+
+.f-error-icon {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-fablex-text-danger;
+    -fx-padding: 1 0 0 0;
+}
+
+.f-error-block-warn .f-error-icon {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-error-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-error-impact {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-padding: 4 0 0 0;
+}
+
+.f-error-detail {
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border-lighter;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.f-error-detail-text {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-padding: 8 10 8 10;
+}
+
+.f-error-actions {
+    -fx-spacing: 8;
+}
+
+/* ---------- FCallout ---------- */
+
+.f-callout {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-radius: 0 6 6 0;
+    -fx-border-color: -fx-fablex-border-light;
+    -fx-border-width: 1;
+    -fx-border-radius: 0 6 6 0;
+}
+
+.f-callout-bar {
+    -fx-background-color: -fx-fablex-color-info;
+    -fx-background-radius: 0;
+}
+
+.f-callout-info .f-callout-bar {
+    -fx-background-color: -fx-fablex-color-primary;
+}
+
+.f-callout-success .f-callout-bar {
+    -fx-background-color: -fx-fablex-color-success;
+}
+
+.f-callout-warning .f-callout-bar {
+    -fx-background-color: -fx-fablex-color-warning;
+}
+
+.f-callout-danger .f-callout-bar {
+    -fx-background-color: -fx-fablex-color-danger;
+}
+
+.f-callout-content {
+    -fx-padding: 12 14 12 14;
+    -fx-spacing: 8;
+}
+
+.f-callout-actions {
+    -fx-spacing: 8;
+    -fx-padding: 10 0 0 0;
+    -fx-border-color: -fx-fablex-border-lighter transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+/* ---------- FListRow ---------- */
+
+.f-list-row {
+    -fx-padding: 0 10 0 10;
+    -fx-spacing: 8;
+    -fx-background-radius: 6;
+}
+
+.f-list-row:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-list-row:selected {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.f-list-row-title {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+.f-list-row:selected .f-list-row-title {
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-list-row-subtitle {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-list-row-tail-text {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-list-tail {
+    -fx-spacing: 6;
+}
+
+.f-list-row-dot {
+    -fx-background-radius: 3;
+}
+
+.f-list-row-dot-run,
+.f-list-row-dot-warn {
+    -fx-background-color: -fx-fablex-color-warning;
+}
+
+.f-list-row-dot-error {
+    -fx-background-color: -fx-fablex-color-danger;
+}
+
+/* ---------- FGroupHeader ---------- */
+
+.f-group-header {
+    -fx-padding: 0 12 0 12;
+    -fx-spacing: 6;
+    -fx-cursor: hand;
+}
+
+.f-group-header:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-group-header-arrow {
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.f-group-header-title {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-group-header-count {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* ---------- FColumnRow ---------- */
+
+.f-column-row {
+    -fx-padding: 2 12 2 12;
+    -fx-spacing: 8;
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+}
+
+.f-column-row:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-column-cell {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-column-cell-first {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-column-cell-mono {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+}
+
+.f-column-cell-ok {
+    -fx-text-fill: -fx-fablex-text-success;
+}
+
+.f-column-cell-run,
+.f-column-cell-warn {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-column-cell-danger {
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+.f-column-cell-muted {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* ---------- FListView ---------- */
+
+.f-list-view {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-control-inner-background: transparent;
+    -fx-padding: 0;
+}
+
+.f-list-view .virtual-flow,
+.f-list-view .virtual-flow .clipped-container,
+.f-list-view .virtual-flow .sheet {
+    -fx-background-color: transparent;
+}
+
+.f-list-view .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+.f-list-view .list-cell:filled:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-list-view .list-cell:filled:selected {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.f-list-view .list-cell:empty {
+    -fx-background-color: transparent;
+}
+
+.f-list-empty {
+    -fx-padding: 16;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* ---------- FFileTree ---------- */
+
+.f-file-tree {
+    -fx-background-color: transparent;
+}
+
+.f-tree-row {
+    -fx-spacing: 6;
+}
+
+.f-tree-row:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-tree-row:selected {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.f-tree-arrow {
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.f-tree-name {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-tree-row:selected .f-tree-name {
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-tree-mark {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.f-tree-mark-modified {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-tree-mark-added {
+    -fx-text-fill: -fx-fablex-text-success;
+}
+
+.f-tree-mark-deleted {
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+.f-tree-mark-untracked {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-tree-empty {
+    -fx-padding: 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* ---------- FTable ---------- */
+
+.f-table {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-fablex-border-light;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.f-table-header {
+    -fx-padding: 0 4 0 4;
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-radius: 5 5 0 0;
+    -fx-border-color: transparent transparent -fx-fablex-border-light transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-table-header-cell {
+    -fx-padding: 0 10 0 10;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-table-row {
+    -fx-padding: 0 4 0 4;
+    -fx-border-color: transparent transparent -fx-fablex-border-lighter transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-table-row:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.f-table-row:selected {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.f-table-cell {
+    -fx-padding: 0 10 0 10;
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-table-cell-mono {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-table-empty {
+    -fx-padding: 18;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-table-radio-cell,
+.f-table-radio-head {
+    -fx-alignment: center;
+}
+
+/* ==================== B4 浮层 ====================
+ * 浮层只回答「一块临时内容怎么浮起来」，不认命令 / 表单 / 权限等业务语义。
+ * 度量照 FableCode 原型：菜单行 30、浮层圆角 8 / 内边距 5、
+ * 弹窗 640（中号 560）/ 圆角 10 / 内容最高 420、提示高 24。
+ * 所有颜色仍然只引用 token（RULES §3）。
+ */
+
+/* ---------- FPopover / FMenuItem ---------- */
+
+.f-popover {
+    -fx-background-color: -fx-fablex-background-overlay;
+    -fx-background-radius: 8;
+    -fx-border-color: -fx-fablex-border-hover;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-padding: 5;
+}
+
+.f-popover-body {
+    -fx-spacing: 0;
+}
+
+.f-popover-title {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-padding: 4 8 6 8;
+}
+
+.f-menu-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 5;
+    -fx-padding: 0 8 0 8;
+    -fx-cursor: hand;
+    -fx-alignment: center-left;
+}
+
+.f-menu-item:hover,
+.f-menu-item:focused {
+    -fx-background-color: -fx-fablex-fill-light;
+}
+
+.f-menu-item:pressed {
+    -fx-background-color: -fx-fablex-sunken;
+}
+
+.f-menu-item:disabled {
+    -fx-opacity: 0.5;
+    -fx-cursor: default;
+}
+
+.f-menu-item-label {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.f-menu-item:hover .f-menu-item-label,
+.f-menu-item:focused .f-menu-item-label {
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-menu-item:disabled .f-menu-item-label {
+    -fx-text-fill: -fx-fablex-text-disabled;
+}
+
+.f-menu-item-icon {
+    -fx-alignment: center;
+}
+
+.f-menu-item-shortcut {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.f-menu-item-check {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-accent-text;
+}
+
+.f-menu-separator {
+    -fx-background-color: -fx-fablex-border;
+}
+
+.f-menu-empty {
+    -fx-padding: 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* ---------- FModal ---------- */
+
+.f-modal-layer {
+    -fx-background-color: -fx-fablex-modal-mask;
+    -fx-padding: 16;
+    -fx-alignment: center;
+}
+
+.f-modal {
+    -fx-background-color: -fx-fablex-background-overlay;
+    -fx-background-radius: 10;
+    -fx-border-color: -fx-fablex-border-hover;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-padding: 16 18 18 18;
+}
+
+.f-modal-head {
+    -fx-spacing: 10;
+    -fx-alignment: top-left;
+    -fx-padding: 0 0 10 0;
+}
+
+.f-modal-icon {
+    -fx-alignment: center;
+    -fx-background-radius: 6;
+}
+
+.f-modal-icon-accent {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.f-modal-icon-warn {
+    -fx-background-color: -fx-fablex-warning-soft;
+}
+
+.f-modal-icon-danger {
+    -fx-background-color: -fx-fablex-danger-soft;
+}
+
+.f-modal-icon-mark {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-fablex-accent-text;
+}
+
+.f-modal-icon-warn .f-modal-icon-mark {
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+
+.f-modal-icon-danger .f-modal-icon-mark {
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+.f-modal-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: 500;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-modal-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-padding: 2 0 0 0;
+}
+
+.f-modal-head-tools {
+    -fx-spacing: 6;
+    -fx-alignment: center-right;
+}
+
+.f-modal-scroll {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.f-modal-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.f-modal-content {
+    -fx-spacing: 10;
+}
+
+.f-modal-actions {
+    -fx-spacing: 8;
+    -fx-alignment: center-right;
+    -fx-padding: 16 0 0 0;
+}
+
+/* ---------- FTooltip ---------- */
+
+.f-tooltip {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-border-color: -fx-fablex-border-hover;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-padding: 0 8 0 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-regular;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-max-height: 24;
+}
+
+

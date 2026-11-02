@@ -1,0 +1,83 @@
+/*
+ * FableX 共用 token（所有主题一致的部分）
+ *
+ * 命名规则（迁移文档 §5）：旧 CSS 变量 `--window-background` → looked-up color `-fx-fablex-window-background`。
+ * 用法：在 `.root`（场景根）上声明，只能被后代节点查找。
+ *
+ * 数值来源：旧项目 `theme.css` 的 `:root` 块（0.1.2 定稿值），**不重新设计**。
+ * 明暗差异不放这里，放 theme-dark.css / theme-light.css。
+ */
+
+.root {
+    /* ============ 一、语义基色（深浅主题一致，按「白字对比 ≥ 3.0」压深过） ============ */
+    -fx-fablex-color-primary: #2B77C4;
+    -fx-fablex-color-success: #4C8F28;
+    -fx-fablex-color-warning: #C9861E;
+    -fx-fablex-color-danger: #D9453F;
+    -fx-fablex-color-info: #73767A;
+    -fx-fablex-color-white: #FFFFFF;
+    -fx-fablex-color-black: #000000;
+
+    /* ============ 二、关闭按钮交互色（红底 + 白图标） ============ */
+    /* 悬停底色：危险色，白图标与它对比 ≥ 4.0 */
+    -fx-fablex-close-hover: #D9453F;
+    /* 按下底色：危险色压深一档 */
+    -fx-fablex-close-pressed: #A3342F;
+    /* 悬停/按下时的图标色 */
+    -fx-fablex-close-icon-active: #FFFFFF;
+
+    /* ============ 三、焦点色 ============ */
+    /* 控件焦点边框 */
+    -fx-fablex-control-focus: #2B77C4;
+    /* 控件焦点光晕（主色 18% 合成色，不是纯色） */
+    -fx-fablex-control-focus-ring: rgba(43, 119, 196, 0.18);
+    /* 校验失败的焦点光晕（危险色 18%，与上面成对，改基色时一起改） */
+    -fx-fablex-control-focus-ring-error: rgba(217, 69, 63, 0.18);
+
+    /* ============ 四、文本选中与卡片阴影 ============ */
+    /* 输入框 / 文本域 / 日志 / 搜索的选中底色（半透明，压在任意底色上都可读） */
+    -fx-fablex-text-selection-background: rgba(123, 127, 246, 0.32);
+    /* 选中文字色 */
+    -fx-fablex-text-selection-foreground: #FFFFFF;
+    /* 卡片外发光阴影的起始色（多层衰减由绘制方按层数算，这里只给起始色） */
+    -fx-fablex-card-shadow: rgba(0, 0, 0, 0.047);
+    /* 危险色系的「浅底 / 浅边」（破坏性按钮与放行档位胶囊用；半透明，压在任意底上都成立） */
+    -fx-fablex-danger-soft: rgba(217, 69, 63, 0.12);
+    -fx-fablex-danger-border: rgba(217, 69, 63, 0.45);
+    /* 警示色系的「浅底 / 浅边」（需注意徽标、受限档位胶囊、提示条用） */
+    -fx-fablex-warning-soft: rgba(201, 134, 30, 0.14);
+    -fx-fablex-warning-border: rgba(201, 134, 30, 0.38);
+
+    /* 弹窗遮罩：黑色 62%，深浅主题一致（只压暗，不带主题色偏） */
+    -fx-fablex-modal-mask: rgba(0, 0, 0, 0.62);
+
+    /* 拖动时的悬浮影阴影色（页签拿起来后的投影；JavaFX 的 -fx-effect 不吃 token，
+       所以由代码读这个色再建 DropShadow） */
+    -fx-fablex-drag-shadow: rgba(0, 0, 0, 0.42);
+
+    /* ============ 五、结构引用（指向上面或主题块里的 token，不要在节点上重复写） ============ */
+    /* 内容区底色 = 窗口底色 */
+    -fx-fablex-content-background: -fx-fablex-window-background;
+    /* 系统按钮常态底色 = 标题栏底色 */
+    -fx-fablex-title-button-background: -fx-fablex-title-background;
+    /* 标题文字 = 主文字色 */
+    -fx-fablex-title-text: -fx-fablex-text-primary;
+    /* 系统按钮图标 = 常规文字色 */
+    -fx-fablex-system-button-icon: -fx-fablex-text-regular;
+    /* 覆盖层（弹层 / 抽屉）底色 = 标题栏底色 */
+    -fx-fablex-background-overlay: -fx-fablex-title-background;
+
+    /* ============ 六、结构性引用（第 3 批：滚动条 / 下拉 / 骨架屏） ============ */
+    /* 滚动条轨道 = 窗口底色（轨道不该比窗口更抢眼） */
+    -fx-fablex-scroll-track: -fx-fablex-window-background;
+    /* 下拉菜单项悬停底色 = 填充色第 2 档 */
+    -fx-fablex-dropdown-hover-background: -fx-fablex-fill-light;
+    /* 下拉菜单项按下底色 = 控件按下底色（与按钮手感一致） */
+    -fx-fablex-dropdown-pressed-background: -fx-fablex-control-pressed-background;
+    /* 骨架屏底色 = 填充色第 1 档（比窗口底亮/暗一档，才有「占位块」的形状感） */
+    -fx-fablex-skeleton-background: -fx-fablex-fill;
+
+    /* ============ 七、标题栏度量（与 WindowConstants 同值，供纯 CSS 场景使用） ============ */
+    /* 标题栏高度：38px，与 WindowConstants.TITLE_HEIGHT 一致 */
+    -fx-fablex-title-height: 38px;
+}

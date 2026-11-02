@@ -1,0 +1,301 @@
+package com.fablecode.fx.components;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+/**
+ * 左右活动栏：48 宽，竖向图标按钮组，底部工具组用分隔线隔开。
+ *
+ * <p>
+ * 只负责「按钮怎么排、当前哪个分区被选中」，不认分区语义（会话 / 文件 / 设置都由调用方给 id）。
+ * 选中项外侧会画一条 2px 主色指示条：左栏画在左边，右栏画在右边 —— 按钮本身不知道停靠侧，
+ * 所以指示条由这里统一画（见迁移文档 §12.3 B2 行）。
+ * </p>
+ *
+ * <pre>{@code
+ * FActivityBar bar = new FActivityBar(FActivityBar.Side.LEFT);
+ * bar.addItem("sessions", sessionIcon, "会话");
+ * bar.addItem("files", fileIcon, "文件");
+ * bar.addBottomItem("settings", gearIcon, "设置");
+ * bar.selectedIdProperty().addListener((obs, oldId, id) -> show(id));
+ * bar.select("sessions");
+ * }</pre>
+ */
+public class FActivityBar extends VBox {
+
+  /** 栏宽（原型 {@code .activity} 48）。 */
+  private static final double BAR_WIDTH = 48;
+
+  /** 按钮项占位宽（与栏同宽，指示条才能贴到栏边缘）。 */
+  private static final double ITEM_WIDTH = 48;
+
+  /** 按钮项高（原型 {@code .act-btn} 36）。 */
+  private static final double ITEM_HEIGHT = 36;
+
+  /** 底部工具组上方的分隔线宽（原型 24，不撑满整栏）。 */
+  private static final double DIVIDER_WIDTH = 24;
+
+  /** 选中伪类；同时挂在「项容器」和内部按钮上，CSS 可任选一层写。 */
+  private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
+
+  /**
+   * 停靠侧。
+   */
+  public enum Side {
+    /** 左栏：右边一条分割线，指示条贴左边。 */
+    LEFT("left"),
+    /** 右栏：左边一条分割线，指示条贴右边。 */
+    RIGHT("right");
+
+    /** 样式类后缀。 */
+    private final String suffix;
+
+    Side(String suffix) {
+      this.suffix = suffix;
+    }
+
+    /**
+     * 样式类后缀。
+     *
+     * @return 后缀
+     */
+    public String suffix() {
+      return suffix;
+    }
+  }
+
+  /** 停靠侧。 */
+  private final Side side;
+
+  /** 上方分区按钮组。 */
+  private final VBox topGroup = new VBox(2);
+
+  /** 底部工具按钮组。 */
+  private final VBox bottomGroup = new VBox(2);
+
+  /** 把底部组压到最下面的弹性空隙。 */
+  private final Region spacer = new Region();
+
+  /** id → 项。保持插入顺序，键盘遍历与测试都依赖它。 */
+  private final Map<String, Item> items = new LinkedHashMap<>();
+
+  /** 当前选中 id；null 表示没有选中项。 */
+  private final ReadOnlyStringWrapper selectedId =
+      new ReadOnlyStringWrapper(this, "selectedId", null);
+
+  /** 选中变化回调（可选，和属性监听二选一）。 */
+  private Consumer<String> onSelected;
+
+  /** 底部工具组的分隔线是否已经插过（只插一次）。 */
+  private boolean bottomDividerAdded;
+
+  /**
+   * 构造。
+   *
+   * @param side 停靠侧
+   */
+  public FActivityBar(Side side) {
+    this.side = Objects.requireNonNull(side, "side");
+    getStyleClass().addAll("f-activity-bar", "f-activity-bar-" + side.suffix());
+    setAlignment(Pos.TOP_CENTER);
+    setMinWidth(BAR_WIDTH);
+    setPrefWidth(BAR_WIDTH);
+    setMaxWidth(BAR_WIDTH);
+    setSpacing(0);
+
+    topGroup.setAlignment(Pos.TOP_CENTER);
+    bottomGroup.setAlignment(Pos.TOP_CENTER);
+    VBox.setVgrow(spacer, Priority.ALWAYS);
+    getChildren().addAll(topGroup, spacer, bottomGroup);
+
+    // 选择变化统一在这里刷状态：程序化 select 与点击走同一条路径，避免两处漏改。
+    selectedId.addListener((obs, oldId, id) -> {
+      updateSelection();
+      if (onSelected != null) {
+        onSelected.accept(id);
+      }
+    });
+  }
+
+  /**
+   * 添加上方分区按钮。
+   *
+   * @param id      分区 id（唯一）
+   * @param icon    图标节点
+   * @param tooltip 提示文本（空 / null 表示没有）
+   * @return 内部按钮，调用方可继续挂事件
+   * @throws IllegalArgumentException id 重复
+   */
+  public FIconButton addItem(String id, Node icon, String tooltip) {
+    return add(id, icon, tooltip, false);
+  }
+
+  /**
+   * 添加底部工具按钮（第一次调用时自动在上方插一条短分隔线）。
+   *
+   * @param id      工具 id（唯一）
+   * @param icon    图标节点
+   * @param tooltip 提示文本
+   * @return 内部按钮
+   * @throws IllegalArgumentException id 重复
+   */
+  public FIconButton addBottomItem(String id, Node icon, String tooltip) {
+    return add(id, icon, tooltip, true);
+  }
+
+  /**
+   * 实际添加逻辑。
+   *
+   * @param id       id
+   * @param icon     图标
+   * @param tooltip  提示
+   * @param atBottom 是否放底部组
+   * @return 按钮
+   */
+  private FIconButton add(String id, Node icon, String tooltip, boolean atBottom) {
+    Objects.requireNonNull(id, "id");
+    if (items.containsKey(id)) {
+      throw new IllegalArgumentException("活动栏 id 重复：" + id);
+    }
+
+    FIconButton button = new FIconButton(icon, FIconButton.Size.ACTIVITY);
+    button.tooltip(tooltip);
+    button.setMaxWidth(ITEM_WIDTH);
+
+    // 指示条画在项容器里：按钮只有 36 宽，画不进栏边缘的 6px 留白。
+    Region indicator = new Region();
+    indicator.getStyleClass().add("f-activity-indicator");
+    indicator.setMouseTransparent(true);
+    indicator.setMinWidth(2);
+    indicator.setPrefWidth(2);
+    indicator.setMaxWidth(2);
+    indicator.setMinHeight(18);
+    indicator.setPrefHeight(18);
+    indicator.setMaxHeight(18);
+
+    StackPane node = new StackPane(button, indicator);
+    node.getStyleClass().add("f-activity-item");
+    node.setAlignment(side == Side.LEFT ? Pos.CENTER_LEFT : Pos.CENTER_RIGHT);
+    node.setMinWidth(ITEM_WIDTH);
+    node.setPrefWidth(ITEM_WIDTH);
+    node.setMaxWidth(ITEM_WIDTH);
+    node.setMinHeight(ITEM_HEIGHT);
+    node.setPrefHeight(ITEM_HEIGHT);
+    node.setMaxHeight(ITEM_HEIGHT);
+
+    button.setOnAction(event -> select(id));
+
+    Item item = new Item(id, button, node);
+    items.put(id, item);
+
+    if (atBottom) {
+      ensureBottomDivider();
+      bottomGroup.getChildren().add(node);
+    } else {
+      topGroup.getChildren().add(node);
+    }
+
+    if (selectedId.get() == null) {
+      select(id);
+    }
+    return button;
+  }
+
+  /**
+   * 底部组第一次出现时插短分隔线。
+   */
+  private void ensureBottomDivider() {
+    if (bottomDividerAdded) {
+      return;
+    }
+    FDivider divider = FDivider.horizontal();
+    divider.getStyleClass().add("f-activity-divider");
+    divider.setMaxWidth(DIVIDER_WIDTH);
+    bottomGroup.getChildren().add(divider);
+    bottomDividerAdded = true;
+  }
+
+  /**
+   * 选中指定分区；id 为 null 表示清空选中。
+   *
+   * @param id 分区 id
+   * @throws IllegalArgumentException id 不存在
+   */
+  public void select(String id) {
+    if (id != null && !items.containsKey(id)) {
+      throw new IllegalArgumentException("活动栏没有这个 id：" + id);
+    }
+    selectedId.set(id);
+  }
+
+  /**
+   * 当前选中 id（只读；清空为 null）。
+   *
+   * @return 属性
+   */
+  public ReadOnlyStringProperty selectedIdProperty() {
+    return selectedId.getReadOnlyProperty();
+  }
+
+  /**
+   * 当前选中 id。
+   *
+   * @return id 或 null
+   */
+  public String selectedId() {
+    return selectedId.get();
+  }
+
+  /**
+   * 取某个分区的内部按钮。
+   *
+   * @param id 分区 id
+   * @return 按钮；不存在时 null
+   */
+  public FIconButton item(String id) {
+    Item item = items.get(id);
+    return item == null ? null : item.button;
+  }
+
+  /**
+   * 设置选中回调（与 {@link #selectedIdProperty()} 等价，便于不写监听器）。
+   *
+   * @param callback 回调，可为 null
+   */
+  public void setOnSelected(Consumer<String> callback) {
+    this.onSelected = callback;
+  }
+
+  /**
+   * 按当前 id 刷新所有项的激活态。
+   */
+  private void updateSelection() {
+    String current = selectedId.get();
+    for (Item item : items.values()) {
+      boolean active = item.id.equals(current);
+      item.node.pseudoClassStateChanged(ACTIVE, active);
+      item.button.setActive(active);
+    }
+  }
+
+  /**
+   * 活动栏项：id + 内部按钮 + 项容器（承载指示条）。
+   *
+   * @param id     分区 id
+   * @param button 图标按钮
+   * @param node   项容器
+   */
+  private record Item(String id, FIconButton button, StackPane node) {
+  }
+}

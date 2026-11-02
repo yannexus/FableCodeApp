@@ -29,13 +29,37 @@
   <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
   <!-- 依赖版本集中管理 -->
+  <!-- JavaFX 版本：EXTENDED / HeaderBar 在 27 转正式 API，是这次换掉 JNA 窗口层的前提。
+       27.0.1 的字节码目标是 JDK 25，与本工程 release 25 一致。 -->
+  <javafx.version>27.0.1</javafx.version>
   <fableui.version>0.1.2</fableui.version>
   <jackson.version>2.22.4</jackson.version>
   <junit.version>5.14.4</junit.version>
  </properties>
 
  <dependencies>
-  <!-- GUI 框架：FableUI（Swing/JNA） -->
+  <!--
+    JavaFX 27：窗口层（EXTENDED + HeaderBar）与全部组件都跑在它上面。
+    只引 base / graphics / controls 三个模块，不引 media / web / fxml（体积与攻击面）。
+    注意：本工程刻意**不**引 JNA —— 旧 FableUI 那一套 Win32 窗口过程已经被 HeaderBar 取代。
+  -->
+  <dependency>
+   <groupId>org.openjfx</groupId>
+   <artifactId>javafx-controls</artifactId>
+   <version>${javafx.version}</version>
+  </dependency>
+  <dependency>
+   <groupId>org.openjfx</groupId>
+   <artifactId>javafx-graphics</artifactId>
+   <version>${javafx.version}</version>
+  </dependency>
+  <dependency>
+   <groupId>org.openjfx</groupId>
+   <artifactId>javafx-base</artifactId>
+   <version>${javafx.version}</version>
+  </dependency>
+
+  <!-- GUI 框架（旧 Swing 时代）：迁移期保留，逐屏替换完成后删除 -->
   <dependency>
    <groupId>io.github.yannexus</groupId>
    <artifactId>fableui</artifactId>

@@ -1,0 +1,621 @@
+package com.fablecode.fx.components;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.SVGPath;
+
+/**
+ * 文件树：目录 / 文件、展开收起、M / A / D / U 变更标记、单选路径。
+ *
+ * <p>
+ * 按路径增量构建：{@link #addFile(String, Mark)} 会自动补齐中间目录，不需要手工建树。
+ * 行固定 28 高、每层缩进 14；目录箭头由组件画，文件 / 目录图标由调用方通过
+ * {@link Item#icon(Node)} 给（框架不内置图标集）。选择只暴露路径，不打开文件。
+ * </p>
+ *
+ * <pre>{@code
+ * FFileTree tree = new FFileTree();
+ * tree.addFile("src/main/java/com/fablex/App.java", FFileTree.Mark.MODIFIED);
+ * tree.addFile("docs/USAGE.md", FFileTree.Mark.ADDED);
+ * tree.selectedPathProperty().addListener((obs, old, path) -> open(path));
+ * }</pre>
+ */
+public class FFileTree extends VBox {
+
+  /** 行高（原型 {@code .tree .row} 28）。 */
+  private static final double ROW_HEIGHT = 28;
+
+  /** 每层缩进。 */
+  private static final double INDENT = 14;
+
+  /** 选中伪类。 */
+  private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
+
+  /**
+   * 变更标记。
+   */
+  public enum Mark {
+    /** 无标记。 */
+    NONE(null, ""),
+    /** 修改：警示色 M。 */
+    MODIFIED("modified", "M"),
+    /** 新增：成功色 A。 */
+    ADDED("added", "A"),
+    /** 删除：危险色 D。 */
+    DELETED("deleted", "D"),
+    /** 未跟踪：次要色 U。 */
+    UNTRACKED("untracked", "U");
+
+    /** 样式类后缀。 */
+    private final String suffix;
+
+    /** 显示字母。 */
+    private final String label;
+
+    Mark(String suffix, String label) {
+      this.suffix = suffix;
+      this.label = label;
+    }
+  }
+
+  /**
+   * 树节点。
+   */
+  public static final class Item {
+
+    /** 名称（单段）。 */
+    private final String name;
+
+    /** 相对路径（用 / 分隔）。 */
+    private final String path;
+
+    /** 是否目录。 */
+    private boolean directory;
+
+    /** 是否展开。 */
+    private boolean expanded = true;
+
+    /** 变更标记。 */
+    private Mark mark = Mark.NONE;
+
+    /** 调用方图标。 */
+    private Node icon;
+
+    /** 子节点。 */
+    private final List<Item> children = new ArrayList<>();
+
+    /**
+     * 构造。
+     *
+     * @param name      名称
+     * @param path      相对路径
+     * @param directory 是否目录
+     */
+    private Item(String name, String path, boolean directory) {
+      this.name = name;
+      this.path = path;
+      this.directory = directory;
+    }
+
+    /**
+     * 名称。
+     *
+     * @return 名称
+     */
+    public String name() {
+      return name;
+    }
+
+    /**
+     * 相对路径。
+     *
+     * @return 路径
+     */
+    public String path() {
+      return path;
+    }
+
+    /**
+     * 是否目录。
+     *
+     * @return true 表示目录
+     */
+    public boolean isDirectory() {
+      return directory;
+    }
+
+    /**
+     * 是否展开。
+     *
+     * @return true 表示展开
+     */
+    public boolean isExpanded() {
+      return expanded;
+    }
+
+    /**
+     * 设置展开态（不会自动刷新，批量改完调 {@link FFileTree#refresh()}）。
+     *
+     * @param value true 表示展开
+     * @return this
+     */
+    public Item expanded(boolean value) {
+      expanded = value;
+      return this;
+    }
+
+    /**
+     * 设置变更标记。
+     *
+     * @param value 标记
+     * @return this
+     */
+    public Item mark(Mark value) {
+      mark = value == null ? Mark.NONE : value;
+      return this;
+    }
+
+    /**
+     * 当前标记。
+     *
+     * @return 标记
+     */
+    public Mark mark() {
+      return mark;
+    }
+
+    /**
+     * 设置图标（null 表示不显示）。
+     *
+     * @param value 图标节点
+     * @return this
+     */
+    public Item icon(Node value) {
+      icon = value;
+      return this;
+    }
+
+    /**
+     * 子节点（只读视图）。
+     *
+     * @return 子节点
+     */
+    public List<Item> children() {
+      return Collections.unmodifiableList(children);
+    }
+
+    /**
+     * 添加子节点（调用方自定义树结构时用）。
+     *
+     * @param child 子节点
+     * @return this
+     */
+    public Item add(Item child) {
+      if (child != null) {
+        children.add(child);
+      }
+      return this;
+    }
+  }
+
+  /** 行容器。 */
+  private final VBox rows = new VBox();
+
+  /** 滚动容器。 */
+  private final FScrollPane scroll = FScrollPane.of(rows).verticalOnly().fitToWidth(true);
+
+  /** 根节点。 */
+  private final List<Item> roots = new ArrayList<>();
+
+  /** 当前选中项。 */
+  private Item selected;
+
+  /** 选中路径。 */
+  private final ReadOnlyStringWrapper selectedPath = new ReadOnlyStringWrapper("");
+
+  /** 当前可见行（不含空态）。 */
+  private final List<HBox> renderedRows = new ArrayList<>();
+
+  /**
+   * 构造。
+   */
+  public FFileTree() {
+    getStyleClass().add("f-file-tree");
+    setSpacing(0);
+    setMinHeight(80);
+    setPrefHeight(220);
+    rows.getStyleClass().add("f-tree-rows");
+    rows.setFillWidth(true);
+    VBox.setVgrow(scroll, Priority.ALWAYS);
+    getChildren().add(scroll);
+  }
+
+  /**
+   * 添加文件（自动补齐目录，默认无标记）。
+   *
+   * @param path 相对路径（/ 或 \ 分隔）
+   * @return 文件节点（路径非法时返回 null）
+   */
+  public Item addFile(String path) {
+    return addFile(path, Mark.NONE);
+  }
+
+  /**
+   * 添加文件（自动补齐目录）。
+   *
+   * @param path 相对路径
+   * @param mark 变更标记
+   * @return 文件节点（路径非法时返回 null）
+   */
+  public Item addFile(String path, Mark mark) {
+    String normalized = normalize(path);
+    if (normalized.isEmpty()) {
+      return null;
+    }
+    String[] segments = normalized.split("/");
+    List<Item> siblings = roots;
+    StringBuilder currentPath = new StringBuilder();
+    Item current = null;
+    for (int index = 0; index < segments.length; index++) {
+      if (currentPath.length() > 0) {
+        currentPath.append('/');
+      }
+      currentPath.append(segments[index]);
+      boolean last = index == segments.length - 1;
+      Item item = find(siblings, segments[index]);
+      if (item == null) {
+        item = new Item(segments[index], currentPath.toString(), !last);
+        siblings.add(item);
+      }
+      if (last) {
+        item.directory = false;
+        item.mark = mark == null ? Mark.NONE : mark;
+      }
+      current = item;
+      siblings = item.children;
+    }
+    refresh();
+    return current;
+  }
+
+  /**
+   * 添加目录（自动补齐上级目录）。
+   *
+   * @param path 相对路径
+   * @return 目录节点（路径非法时返回 null）
+   */
+  public Item addFolder(String path) {
+    String normalized = normalize(path);
+    if (normalized.isEmpty()) {
+      return null;
+    }
+    String[] segments = normalized.split("/");
+    List<Item> siblings = roots;
+    StringBuilder currentPath = new StringBuilder();
+    Item current = null;
+    for (String segment : segments) {
+      if (currentPath.length() > 0) {
+        currentPath.append('/');
+      }
+      currentPath.append(segment);
+      Item item = find(siblings, segment);
+      if (item == null) {
+        item = new Item(segment, currentPath.toString(), true);
+        siblings.add(item);
+      }
+      item.directory = true;
+      item.expanded = true;
+      current = item;
+      siblings = item.children;
+    }
+    refresh();
+    return current;
+  }
+
+  /**
+   * 清空。
+   *
+   * @return this
+   */
+  public FFileTree clear() {
+    roots.clear();
+    selected = null;
+    selectedPath.set("");
+    refresh();
+    return this;
+  }
+
+  /**
+   * 展开 / 收起指定路径。
+   *
+   * @param path  路径
+   * @param value true 表示展开
+   * @return this
+   */
+  public FFileTree expanded(String path, boolean value) {
+    Item item = find(normalize(path));
+    if (item != null) {
+      item.expanded = value;
+      refresh();
+    }
+    return this;
+  }
+
+  /**
+   * 全部展开。
+   *
+   * @return this
+   */
+  public FFileTree expandAll() {
+    for (Item root : roots) {
+      setExpandedRecursive(root, true);
+    }
+    refresh();
+    return this;
+  }
+
+  /**
+   * 全部收起（根目录保持可见）。
+   *
+   * @return this
+   */
+  public FFileTree collapseAll() {
+    for (Item root : roots) {
+      setExpandedRecursive(root, false);
+    }
+    refresh();
+    return this;
+  }
+
+  /**
+   * 选中指定路径。
+   *
+   * @param path 路径
+   * @return this
+   */
+  public FFileTree select(String path) {
+    Item item = find(normalize(path));
+    if (item != null && !item.directory) {
+      selectItem(item);
+      refresh();
+    }
+    return this;
+  }
+
+  /**
+   * 当前选中路径（空串表示未选）。
+   *
+   * @return 路径属性
+   */
+  public ReadOnlyStringProperty selectedPathProperty() {
+    return selectedPath.getReadOnlyProperty();
+  }
+
+  /**
+   * 当前选中路径。
+   *
+   * @return 路径
+   */
+  public String selectedPath() {
+    return selectedPath.get();
+  }
+
+  /**
+   * 根节点（只读）。
+   *
+   * @return 根节点
+   */
+  public List<Item> roots() {
+    return Collections.unmodifiableList(roots);
+  }
+
+  /**
+   * 当前可见行数（不含空态）。
+   *
+   * @return 行数
+   */
+  public int visibleRowCount() {
+    return renderedRows.size();
+  }
+
+  /**
+   * 重建所有可见行。
+   */
+  public void refresh() {
+    rows.getChildren().clear();
+    renderedRows.clear();
+    if (roots.isEmpty()) {
+      Label empty = new Label("没有文件");
+      empty.getStyleClass().add("f-tree-empty");
+      rows.getChildren().add(empty);
+      return;
+    }
+    for (Item root : roots) {
+      render(root, 0);
+    }
+  }
+
+  /**
+   * 递归渲染。
+   *
+   * @param item  节点
+   * @param depth 深度
+   */
+  private void render(Item item, int depth) {
+    HBox row = new HBox(6);
+    row.getStyleClass().add("f-tree-row");
+    row.setAlignment(Pos.CENTER_LEFT);
+    row.setMinHeight(ROW_HEIGHT);
+    row.setPrefHeight(ROW_HEIGHT);
+    row.setMaxHeight(ROW_HEIGHT);
+    row.setPadding(new Insets(0, 12, 0, 6 + depth * INDENT));
+    row.pseudoClassStateChanged(SELECTED, item == selected);
+
+    StackPane twist = new StackPane();
+    twist.getStyleClass().add("f-tree-twist");
+    twist.setMinSize(13, 13);
+    twist.setPrefSize(13, 13);
+    twist.setMaxSize(13, 13);
+    if (item.directory && !item.children.isEmpty()) {
+      SVGPath arrow = new SVGPath();
+      arrow.setContent("M0 0 L4 4 L0 8");
+      arrow.getStyleClass().add("f-tree-arrow");
+      arrow.setFill(javafx.scene.paint.Color.TRANSPARENT);
+      arrow.setStrokeWidth(1.2);
+      arrow.setRotate(item.expanded ? 90 : 0);
+      arrow.setMouseTransparent(true);
+      twist.getChildren().add(arrow);
+    }
+    row.getChildren().add(twist);
+
+    if (item.icon != null) {
+      StackPane icon = new StackPane(item.icon);
+      icon.getStyleClass().add("f-tree-icon");
+      icon.setMinSize(16, 16);
+      icon.setPrefSize(16, 16);
+      icon.setMaxSize(16, 16);
+      row.getChildren().add(icon);
+    }
+
+    Label name = new Label(item.name);
+    name.getStyleClass().add("f-tree-name");
+    name.setMinWidth(0);
+    name.setMaxWidth(Double.MAX_VALUE);
+    HBox.setHgrow(name, Priority.ALWAYS);
+    row.getChildren().add(name);
+
+    if (item.mark != Mark.NONE) {
+      Label mark = new Label(item.mark.label);
+      mark.getStyleClass().addAll("f-tree-mark", "f-tree-mark-" + item.mark.suffix);
+      row.getChildren().add(mark);
+    }
+
+    row.setOnMouseClicked(event -> {
+      if (!item.directory) {
+        selectItem(item);
+      } else if (!item.children.isEmpty()) {
+        item.expanded = !item.expanded;
+      }
+      refresh();
+    });
+
+    renderedRows.add(row);
+    rows.getChildren().add(row);
+
+    if (item.directory && item.expanded) {
+      for (Item child : item.children) {
+        render(child, depth + 1);
+      }
+    }
+  }
+
+  /**
+   * 选中（支持目录：目录也可作为当前项，但不改 selectedPath）。
+   *
+   * @param item 节点
+   */
+  private void selectItem(Item item) {
+    selected = item;
+    selectedPath.set(item == null ? "" : item.path);
+  }
+
+  /**
+   * 递归设置展开态。
+   *
+   * @param item  节点
+   * @param value 展开态
+   */
+  private static void setExpandedRecursive(Item item, boolean value) {
+    if (item.directory) {
+      item.expanded = value;
+      for (Item child : item.children) {
+        setExpandedRecursive(child, value);
+      }
+    }
+  }
+
+  /**
+   * 按完整路径查找。
+   *
+   * @param path 路径
+   * @return 节点（找不到返回 null）
+   */
+  private Item find(String path) {
+    for (Item root : roots) {
+      Item found = findIn(root, path);
+      if (found != null) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 递归查找。
+   *
+   * @param item 节点
+   * @param path 路径
+   * @return 节点（找不到返回 null）
+   */
+  private static Item findIn(Item item, String path) {
+    if (item.path.equals(path)) {
+      return item;
+    }
+    for (Item child : item.children) {
+      Item found = findIn(child, path);
+      if (found != null) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 同层按名称查找。
+   *
+   * @param siblings 同层节点
+   * @param name     名称
+   * @return 节点（找不到返回 null）
+   */
+  private static Item find(List<Item> siblings, String name) {
+    for (Item item : siblings) {
+      if (item.name.equals(name)) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 路径规范化：反斜杠转正斜杠，去掉首尾斜杠。
+   *
+   * @param path 原始路径
+   * @return 规范化路径
+   */
+  private static String normalize(String path) {
+    if (path == null) {
+      return "";
+    }
+    String normalized = path.replace('\\', '/').trim();
+    while (normalized.startsWith("/")) {
+      normalized = normalized.substring(1);
+    }
+    while (normalized.endsWith("/")) {
+      normalized = normalized.substring(0, normalized.length() - 1);
+    }
+    return normalized;
+  }
+}
