@@ -35,7 +35,7 @@
 - [ ] **分支条**：原型 `.branch-bar`（32 高）未实现，Workspace 面板缺它。
 - [ ] **文件树 / 会话列表**：`FFileTree` / `FListView` 已就绪，未接数据源。
 - [ ] **设置页**：Agents / Logging / About 三页 + 编辑弹窗未做（`FSidePanel` 换内容可承载）。
-- [~] **会话正文**：`ConversationView` 已落地（消息 / 系统提示 / 错误块三类可渲染，限宽 840 + 滚动 + 空态）；预览入口 `-Dfablecode.preview=standard|long`。待补：Markdown（代码围栏/列表走 `MarkdownParser`）、流式追底与 Jump to latest、审批块与审批结果行。
+- [~] **会话正文**：`ConversationView` 已落地（消息 / 系统提示 / 错误块三类可渲染，限宽 840 + 滚动 + 空态）；预览入口 `-Dfablecode.preview=standard|long`。**Markdown 已接**：`MarkdownRenderer` 把段落 / 标题 / 列表 / 围栏代码块落到 `FMessageBody` 与 `FCodeBlock`，行内代码用 Label 做浅底胶囊（Text 没有背景）。待补：流式追底与 Jump to latest、审批块与审批结果行、代码块语法高亮（原型有 `.tok-*`，当前单色）。偏差：列表后到下一段的间距当前 6px，原型 `ul margin-bottom:10px` + 段落 `margin-top:12px` 约 22px，视觉验收时再定。
 - [ ] **输入器行为**：Enter / Shift+Enter / IME / Send↔Stop / Agent 选择器 / 权限档位均未接（当前只有排版）。
 - [ ] **权限审批块**：行内审批视图未做（模型层 `ApprovalRequest` 等已在）。
 - [x] **空态原型缺失**：`No folder open` / `No sessions yet` 已补进原型（场景 `#no-project` / `#no-sessions`，`.panel-empty` 版式），Java 侧 `Workbench.panelEmpty(...)` 已按同一版式实现。`Open folder` 动作按钮待打开目录流程接上后再加。

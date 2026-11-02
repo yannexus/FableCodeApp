@@ -1329,11 +1329,17 @@
     -fx-font-size: 14px;
 }
 
-/* 行内代码：Text 节点没有自己的背景，用主色文字 + 等宽字表达「这是代码」 */
+/*
+ * 行内代码（原型 .msg-body code：background 浅底 + 4 圆角 + 1/5 内边距 + #c9cbff 文字）。
+ * 用 Label 承载而不是 Text —— Text 没有背景与内边距，做不出这个胶囊。
+ */
 .f-message-inline-code {
-    -fx-fill: -fx-fablex-accent-text;
+    -fx-background-color: -fx-fablex-fill;
+    -fx-background-radius: 4;
+    -fx-text-fill: -fx-fablex-accent-text;
     -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12.5px;
+    -fx-padding: 1 5 1 5;
 }
 
 .f-message-heading {
@@ -1344,7 +1350,7 @@
 }
 
 .f-message-bullet {
-    -fx-padding: 0 0 4 20;
+    -fx-padding: 0 0 6 20;
     -fx-spacing: 8;
 }
 

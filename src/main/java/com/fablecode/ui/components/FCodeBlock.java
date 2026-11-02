@@ -66,7 +66,7 @@ public class FCodeBlock extends VBox {
     copy.setMaxHeight(22);
     copy.setOnAction(event -> copyToClipboard());
 
-    reset.setOnFinished(event -> copy.setText("复制"));
+    reset.setOnFinished(event -> copy.setText(I18n.get(I18nKeys.ACTION_COPY)));
 
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);

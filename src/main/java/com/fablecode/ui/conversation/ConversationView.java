@@ -109,11 +109,8 @@ public final class ConversationView extends StackPane {
     FMessage view = message.role() == MessageRole.USER
         ? FMessage.user(author, message.time())
         : FMessage.assistant(author, message.time());
-    for (String paragraph : message.markdown().split("\\n\\s*\\n")) {
-      if (!paragraph.isBlank()) {
-        view.paragraph(paragraph.strip());
-      }
-    }
+    // 段落 / 标题 / 列表 / 围栏代码块走 Markdown 渲染（原型 #standard 的正文就含列表与代码块）
+    MarkdownRenderer.render(view.body(), message.markdown());
     return view;
   }
 
