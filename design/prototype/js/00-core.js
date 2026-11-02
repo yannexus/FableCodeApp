@@ -41,6 +41,8 @@
     standard:   { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow' },
     small:      { size: '960 × 640',         thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', small: true },
     empty:      { size: '1440 × 900 target', thread: 'empty',    mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'New session' },
+    'no-project':  { size: '1440 × 900 target', thread: 'empty',  mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'New session', leftEmpty: 'workspace' },
+    'no-sessions': { size: '1440 × 900 target', thread: 'empty',  mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'New session', left: 'sessions', leftEmpty: 'sessions' },
     long:       { size: '1440 × 900 target', thread: 'long',     mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Permission round-trip' },
     running:    { size: '1440 × 900 target', thread: 'running',  mode: 'running', right: false, drawer: 'activity', settings: false, permission: false, session: 'Refactor cancel flow' },
     permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true,  session: 'Refactor cancel flow', approval: 'standard' },

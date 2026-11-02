@@ -46,6 +46,21 @@
     if (activeTabId === 'settings') showChat();
   }
 
+  /**
+   * 左面板空态：无目录时分支条与文件树一起收掉；无会话时列表收掉、只留空态。
+   *
+   * @param {string|null} kind 'workspace' | 'sessions' | null（都有内容）
+   */
+  function setLeftEmpty(kind) {
+    const emptyWorkspace = kind === 'workspace';
+    const emptySessions = kind === 'sessions';
+    $('#wsEmpty').hidden = !emptyWorkspace;
+    $('#branchBar').hidden = emptyWorkspace;
+    $('#wsView .tree').hidden = emptyWorkspace;
+    $('#sessionsEmpty').hidden = !emptySessions;
+    $('#sessionsView .session-list').hidden = emptySessions;
+  }
+
   function toggleLeft(view) {
     const visible = !leftPanel.classList.contains('collapsed');
     const current = (view === 'ws' && !wsView.hidden) || (view === 'sessions' && !sessionsView.hidden);

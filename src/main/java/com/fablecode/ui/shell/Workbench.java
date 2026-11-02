@@ -17,6 +17,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.shape.SVGPath;
 
 /**
@@ -46,6 +47,13 @@ public final class Workbench extends VBox {
 
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
+
+  /** 文件夹图标（工作区空态）。 */
+  private static final String ICON_FOLDER = "M1.5 3.5 h4 l1.5 2 h7.5 v7 h-13 z";
+
+  /** 会话气泡图标（会话空态 / 活动栏）。 */
+  private static final String ICON_SESSION = "M2 2 h12 a1 1 0 0 1 1 1 v8 a1 1 0 0 1 -1 1 h-7 l-3.2 3 v-3 h-1.8 "
+      + "a1 1 0 0 1 -1 -1 v-8 a1 1 0 0 1 1 -1 z";
 
   /** 左侧活动栏。 */
   private final FActivityBar leftBar = new FActivityBar(FActivityBar.Side.LEFT);
@@ -175,10 +183,8 @@ public final class Workbench extends VBox {
    * 活动栏：左栏两个面板入口 + 底部设置，右栏一个源码管理入口。
    */
   private void initActivityBars() {
-    leftBar.addItem(PANEL_WORKSPACE, icon("M1.5 3.5 h4 l1.5 2 h7.5 v7 h-13 z"),
-        I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
-    leftBar.addItem(PANEL_SESSIONS, icon("M2 2 h12 a1 1 0 0 1 1 1 v8 a1 1 0 0 1 -1 1 h-7 l-3.2 3 v-3 h-1.8 "
-        + "a1 1 0 0 1 -1 -1 v-8 a1 1 0 0 1 1 -1 z"), I18n.get(I18nKeys.ACTIVITY_SESSIONS));
+    leftBar.addItem(PANEL_WORKSPACE, icon(ICON_FOLDER), I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
+    leftBar.addItem(PANEL_SESSIONS, icon(ICON_SESSION), I18n.get(I18nKeys.ACTIVITY_SESSIONS));
     leftBar.addBottomItem(ITEM_SETTINGS, icon("M8 5.2 a2.8 2.8 0 1 0 0 5.6 a2.8 2.8 0 1 0 0 -5.6 z "
         + "M8 1.5 v1.6 M8 12.9 v1.6 M1.5 8 h1.6 M12.9 8 h1.6"), I18n.get(I18nKeys.ACTIVITY_SETTINGS));
     leftBar.setOnSelected(id -> {
@@ -203,32 +209,45 @@ public final class Workbench extends VBox {
     leftPanel.setCollapsed(false);
     if (PANEL_SESSIONS.equals(id)) {
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
-      leftPanel.setContent(emptyPanel(I18n.get(I18nKeys.SESSIONS_EMPTY_TITLE),
-          I18n.get(I18nKeys.SESSIONS_EMPTY_BODY)));
+      // 新建入口在面板头的 +，空态不再放第二个按钮（原型 #no-sessions）
+      leftPanel.setContent(panelEmpty(ICON_SESSION,
+          I18n.get(I18nKeys.SESSIONS_EMPTY_TITLE), I18n.get(I18nKeys.SESSIONS_EMPTY_BODY)));
       return;
     }
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
-    leftPanel.setContent(emptyPanel(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
-        I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
+    // Open folder 等打开目录的流程接上再放按钮：不放点了没反应的入口（原型 #no-project）
+    leftPanel.setContent(panelEmpty(ICON_FOLDER,
+        I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
   }
 
   /**
-   * 面板内的两行空态（标题 + 说明），左对齐。
+   * 面板空态：图标 + 标题 + 一句说明，整体居中（原型 {@code .panel-empty}）。
    *
-   * @param title 标题
-   * @param body  说明
-   * @return 节点
+   * <p>
+   * 左面板只有 256 宽，所以不用大图标大标题：图标 24、标题 13、说明 12 且限宽 196，
+   * 避免在窄栏里折成四五行的「墙」。
+   * </p>
+   *
+   * @param iconPath SVG 路径
+   * @param title    标题
+   * @param body     说明
+   * @return 空态节点
    */
-  private Node emptyPanel(String title, String body) {
+  private Node panelEmpty(String iconPath, String title, String body) {
+    Node icon = icon(iconPath);
+    icon.getStyleClass().add("fx-panel-empty-icon");
+
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-panel-empty-title");
 
     Label bodyLabel = new Label(body);
     bodyLabel.getStyleClass().add("fx-panel-empty-body");
     bodyLabel.setWrapText(true);
+    bodyLabel.setMaxWidth(196);
 
-    VBox box = new VBox(titleLabel, bodyLabel);
+    VBox box = new VBox(icon, titleLabel, bodyLabel);
     box.getStyleClass().add("fx-panel-empty");
+    box.setAlignment(Pos.CENTER);
     return box;
   }
 
@@ -258,6 +277,8 @@ public final class Workbench extends VBox {
     icon.setContent(pathData);
     icon.getStyleClass().add("fx-activity-icon");
     icon.setStrokeWidth(1.4);
+    // 描边型图标必须清掉填充：SVGPath 默认填黑，不清就是一团黑方块（样式类名写错时也会这样）
+    icon.setFill(Color.TRANSPARENT);
     return icon;
   }
 
@@ -266,11 +287,9 @@ public final class Workbench extends VBox {
    */
   private void initRightPanel() {
     rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
-    Label body = new Label(I18n.get(I18nKeys.GIT_NO_REPO));
-    body.getStyleClass().add("fx-panel-empty-body");
-    VBox box = new VBox(body);
-    box.getStyleClass().add("fx-panel-empty");
-    rightPanel.setContent(box);
+    rightPanel.setContent(panelEmpty("M5 3.5 a1.5 1.5 0 1 0 0 3 a1.5 1.5 0 1 0 0 -3 z "
+        + "M11 9.5 a1.5 1.5 0 1 0 0 3 a1.5 1.5 0 1 0 0 -3 z M5 6.5 v5 a1.5 1.5 0 0 0 1.5 1.5 h3",
+        I18n.get(I18nKeys.GIT_NO_REPO), ""));
     rightPanel.setCollapsed(true);
   }
 }

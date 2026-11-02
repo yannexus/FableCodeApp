@@ -22,7 +22,8 @@
     tab.mode = s.mode;
     activateTab(tab.id);
 
-    showLeft('ws');
+    showLeft(s.left || 'ws');
+    setLeftEmpty(s.leftEmpty || null);
     setPanelRight(!!s.right);
     setDrawer(s.drawer || null);
     setGitState(s.gitState || null);

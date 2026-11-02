@@ -37,7 +37,7 @@
 - [ ] **会话正文**：`FMessage` / `FMessageBody` / `FCodeBlock` / `FErrorBlock` / `FSystemNote` 已就绪，缺会话容器与流式追底。
 - [ ] **输入器行为**：Enter / Shift+Enter / IME / Send↔Stop / Agent 选择器 / 权限档位均未接（当前只有排版）。
 - [ ] **权限审批块**：行内审批视图未做（模型层 `ApprovalRequest` 等已在）。
-- [ ] **空态原型缺失**：`No folder open` / `No sessions yet` 两个空态原型里没有画，按「原型先行」需先补场景再定稿。
+- [x] **空态原型缺失**：`No folder open` / `No sessions yet` 已补进原型（场景 `#no-project` / `#no-sessions`，`.panel-empty` 版式），Java 侧 `Workbench.panelEmpty(...)` 已按同一版式实现。`Open folder` 动作按钮待打开目录流程接上后再加。
 
 ## 当前执行顺序（UI 优先，ADR-013）
 

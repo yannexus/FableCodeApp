@@ -81,6 +81,8 @@
     <button class="scene-btn on" data-scene="standard">Standard 1440</button>
     <button class="scene-btn" data-scene="small">Small 960×640</button>
     <button class="scene-btn" data-scene="empty">Empty session</button>
+    <button class="scene-btn" data-scene="no-project">No project</button>
+    <button class="scene-btn" data-scene="no-sessions">No sessions</button>
     <button class="scene-btn" data-scene="long">Long message</button>
     <button class="scene-btn" data-scene="running">Running</button>
     <button class="scene-btn" data-scene="permission">Inline approval</button>
@@ -159,6 +161,12 @@
           <button class="tool-btn" title="New file" aria-label="New file"><svg class="ic"><use href="#i-plus"/></svg></button>
           <button class="tool-btn" title="Refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
         </div>
+        <div class="panel-empty" id="wsEmpty" hidden>
+          <svg class="ic pe-ic"><use href="#i-folder"/></svg>
+          <div class="pe-title">No folder open</div>
+          <div class="pe-body">Open a folder to browse its files and switch branches.</div>
+          <button class="btn pe-action"><svg class="ic"><use href="#i-folder"/></svg>Open folder</button>
+        </div>
         <button class="branch-bar" id="branchBar" aria-haspopup="true" title="feature/acp-session">
           <svg class="ic"><use href="#i-git"/></svg>
           <span class="name">feature/acp-session</span>
@@ -195,6 +203,11 @@
           <span class="panel-title">Agent sessions</span>
           <span class="spacer"></span>
           <button class="tool-btn" data-new-session title="New session" aria-label="New session"><svg class="ic"><use href="#i-plus"/></svg></button>
+        </div>
+        <div class="panel-empty" id="sessionsEmpty" hidden>
+          <svg class="ic pe-ic"><use href="#i-message"/></svg>
+          <div class="pe-title">No sessions yet</div>
+          <div class="pe-body">Sessions you start will appear here. Use + to start one.</div>
         </div>
         <div class="session-list">
           <div class="session active" data-session="Refactor cancel flow" data-session-key="refactor">
