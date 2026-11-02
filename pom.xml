@@ -4,19 +4,19 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
  <modelVersion>4.0.0</modelVersion>
 
- <repositories>
-  <repository>
-   <id>maven-central-official</id> <!-- 重点：id不要叫central！ -->
-   <name>Official Maven Central</name>
-   <url>https://repo.maven.apache.org/maven2</url>
-   <releases>
-    <enabled>true</enabled>
-   </releases>
-   <snapshots>
-    <enabled>false</enabled>
-   </snapshots>
-  </repository>
- </repositories>
+<!-- <repositories>-->
+<!--  <repository>-->
+<!--   <id>maven-central-official</id> &lt;!&ndash; 重点：id不要叫central！ &ndash;&gt;-->
+<!--   <name>Official Maven Central</name>-->
+<!--   <url>https://repo.maven.apache.org/maven2</url>-->
+<!--   <releases>-->
+<!--    <enabled>true</enabled>-->
+<!--   </releases>-->
+<!--   <snapshots>-->
+<!--    <enabled>false</enabled>-->
+<!--   </snapshots>-->
+<!--  </repository>-->
+<!-- </repositories>-->
 
  <groupId>io.github.yannexus</groupId>
  <artifactId>fablecode</artifactId>

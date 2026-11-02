@@ -35,6 +35,35 @@ public final class App {
      * @param args 忽略
      */
     public static void main(String[] args) {
+        initRuntime();
+        if (USE_SWING.equals(System.getProperty(UI_PROPERTY))) {
+            // 迁移期保留的旧路径：Swing 界面。逐屏迁完之后删掉这条分支与整个 ui 包
+            SwingUtilities.invokeLater(App::startUi);
+            return;
+        }
+        // 默认走 JavaFX：窗口层已经是 EXTENDED + HeaderBar，不再有 JNA
+        javafx.application.Application.launch(FxApp.class, args);
+    }
+
+    /** 界面实现选择用的系统属性名。 */
+    public static final String UI_PROPERTY = "fablecode.ui";
+
+    /** {@link #UI_PROPERTY} 的取值：走旧 Swing 界面。 */
+    public static final String USE_SWING = "swing";
+
+    /**
+     * 初始化与界面无关的运行时：日志、未捕获异常、退出时排空日志。
+     *
+     * <p>
+     * 两个入口（Swing {@link #main} 与 JavaFX {@link FxApp}）都要调，且必须<b>幂等</b> ——
+     * JavaFX 的 {@code Application} 可能在同进程里被 {@code launch} 一次以上（测试场景）。
+     * </p>
+     */
+    static synchronized void initRuntime() {
+        if (runtimeReady) {
+            return;
+        }
+        runtimeReady = true;
         LogSystem.initialize(LogConfig.defaults(AppPaths.logsDirectory()));
         Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
                 AppLog.error(LogChannel.APP, "uncaught_exception thread={0}", error, thread.getName()));
@@ -43,10 +72,13 @@ public final class App {
             LogSystem.shutdown();
         }, "fablecode-shutdown"));
 
-        AppLog.info(LogChannel.APP, "app_started os={0} java={1}",
-                System.getProperty("os.name"), System.getProperty("java.version"));
-        SwingUtilities.invokeLater(App::startUi);
+        AppLog.info(LogChannel.APP, "app_started os={0} java={1} ui={2}",
+                System.getProperty("os.name"), System.getProperty("java.version"),
+                System.getProperty(UI_PROPERTY, "fx"));
     }
+
+    /** 运行时是否已初始化（{@link #initRuntime()} 的幂等标记）。 */
+    private static boolean runtimeReady;
 
     /**
      * 预览场景系统属性名（开发期截图比对用；生产启动不设置即为真实空会话）。

@@ -1,0 +1,37 @@
+/*
+ * FableCode 应用级样式（JavaFX 迁移期）。
+ *
+ * 为什么单独一个文件：`base.css` 属于框架（组件怎么画），这里放的是**FableCode 界面自己**的排版约定，
+ * 不往框架 CSS 里塞应用专属类。加载顺序在主题之后，所以能覆盖框架默认。
+ *
+ * 颜色一律引用 token（-fx-fablex-*），不写死色值 —— 换主题时这里不用改。
+ */
+
+/* 大标题：内容区的段落标题 */
+.fx-heading {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+/* 正文说明 */
+.fx-body {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 13px;
+    -fx-line-spacing: 3px;
+}
+
+/* 工具栏里的说明文字（比正文再弱一档） */
+.fx-toolbar-hint {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12.5px;
+}
+
+/* 活动栏图标：常态次要色，选中升到主文字色 */
+.f-activity-icon {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+.f-icon-button:active .f-activity-icon {
+    -fx-stroke: -fx-fablex-text-primary;
+}
