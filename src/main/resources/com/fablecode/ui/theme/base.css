@@ -502,6 +502,20 @@
     -fx-text-fill: -fx-fablex-text-primary;
 }
 
+/*
+ * 鼠标点击不留边框：原型 .sb-btn 是 border:none，任何鼠标态（hover / active / focus）都没有描边。
+ * JavaFX 里点击会把焦点给按钮，.f-button:focused 会把边框换成焦点色 → 点一下按钮就多出一圈框（HB-029）。
+ * 这里按「键盘才显示焦点」处理：:focused 一律透明，:focus-visible（JavaFX 19+，只在键盘导航时命中）才画。
+ * 规则顺序不能反——两者特异性相同，后写的赢。
+ */
+.f-button-bare:focused {
+    -fx-border-color: transparent;
+}
+
+.f-button-bare:focus-visible {
+    -fx-border-color: -fx-fablex-control-focus;
+}
+
 .f-button-bare:disabled {
     -fx-cursor: default;
 }
@@ -1071,6 +1085,15 @@
 
 /* ---------- FStatusBar（24 高） ---------- */
 
+/*
+ * 顶部 1px 分隔线用**背景层**画，不用 border。
+ *
+ * JavaFX 的 border 属于 insets：24 高的栏扣掉 1px 后内容只剩 23，20 高的按钮居中在 23 里是 1.5，
+ * 取整后变成「上 3 下 1」——看着就是没居中（HB-030）。原型 .statusbar 是 border-box + align-items:center，
+ * 实际渲染同样是 3/1；这里按「内容区仍是 24」居中，得到严格的 2/2。
+ *
+ * 层序（HB-023：先声明先画、在底）：线在下、底色在上，底色 insets 1 0 0 0 让出最上面 1px。
+ */
 .f-status-bar {
     -fx-min-height: 24;
     -fx-pref-height: 24;
@@ -1078,9 +1101,8 @@
     -fx-padding: 0 8 0 12;
     -fx-spacing: 12;
     -fx-alignment: center-left;
-    -fx-background-color: -fx-fablex-control-background;
-    -fx-border-color: -fx-fablex-border transparent transparent transparent;
-    -fx-border-width: 1 0 0 0;
+    -fx-background-color: -fx-fablex-border, -fx-fablex-control-background;
+    -fx-background-insets: 0, 1 0 0 0;
 }
 
 .f-status-text {

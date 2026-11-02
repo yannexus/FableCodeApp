@@ -126,6 +126,8 @@
   `-fx-graphic-text-gap: 5` + `FButton.Size.TINY`（20 / 11.5）+ `.on` 态（accent-soft 底 + accent-text 文字，
   由抽屉/右栏的 `collapsedProperty` 驱动）。右侧组间距 12、右内边距 8。**顺带删掉原型里没有的「JavaFX 27」标签**。
   字号只能靠尺寸档：`FButton.applySize` 用行内 style 写字号，CSS 盖不住（HB-027）；结构/图标/状态一起对表（HB-028）。
+  再现两处：**鼠标点击不留边框**（`:focused` 透明 / 仅 `:focus-visible` 画，HB-029）、
+  **按钮在 24 栏内严格居中 2/2**（顶部分隔线改背景层，border 会吃掉 1px 内容高度，HB-030）。
 
 本轮已修：**内容区的**「无底无边」按钮已删（原型删了 `.btn-quiet`，组件侧同步删 `FButton.Variant.QUIET`；工具性内联按钮另立 `BARE` 变体，见下条）、组件内中文字面量走 i18n、  
 演示假数据删除（改空态）、标题栏 38→40、活动栏指示条左右对称（HB-022）、图标几何对齐 Lucide（HB-024/025）、  
