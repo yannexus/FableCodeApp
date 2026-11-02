@@ -32,7 +32,6 @@
   <!-- JavaFX 版本：EXTENDED / HeaderBar 在 27 转正式 API，是这次换掉 JNA 窗口层的前提。
        27.0.1 的字节码目标是 JDK 25，与本工程 release 25 一致。 -->
   <javafx.version>27.0.1</javafx.version>
-  <fableui.version>0.1.2</fableui.version>
   <jackson.version>2.22.4</jackson.version>
   <junit.version>5.14.4</junit.version>
  </properties>
@@ -59,12 +58,6 @@
    <version>${javafx.version}</version>
   </dependency>
 
-  <!-- GUI 框架（旧 Swing 时代）：迁移期保留，逐屏替换完成后删除 -->
-  <dependency>
-   <groupId>io.github.yannexus</groupId>
-   <artifactId>fableui</artifactId>
-   <version>${fableui.version}</version>
-  </dependency>
   <!-- JSON-RPC 与配置文件解析：全项目唯一 JSON 库 -->
   <dependency>
    <groupId>com.fasterxml.jackson.core</groupId>

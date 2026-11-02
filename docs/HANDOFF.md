@@ -292,7 +292,7 @@ UI 优先阶段：M2 UI 收尾 → M3 / M4 / M5 UI 骨架 → UI 评审 → M3 /
 - **`MessageFormat` 单引号要双写**（`It''s`），资源评审逐条检查。
 - **查本地 Maven 仓库先看 `settings.xml` 的 `localRepository`**，不要假设是 `%USERPROFILE%\.m2`。
 - **OpenCode 免费模型可能临时不可用**：实测提示词往返时出现过上游 503 重试；`OpenCodeAcpLiveTest` 的提示词用例默认关闭，避免把外部服务波动当成本地失败。
-- **不要把 FableUI 的能力当已知**：用某个组件前读 `D:\IdeaProjects\FableUI` 源码与 `docs/USAGE.md`，类名对不上就去源码找，不臆造方法。
+- **组件源码已在本仓库**（2026-11-02 由 FableUI 并入 `com.fablecode.ui`）：用某个组件前直接读本仓库源码，不要凭 FableUI 时代的记忆，也不要去外部仓库找。
 - **颜色只有 CSS 一个来源（ADR-015）**：色值写在 `theme/fablecode-theme.css` 的 `--fc-*`，Java 侧只经 `FableCodeTokens.xxx()` 读取。组件里出现 `new Color(...)` 就是缺陷；新增颜色先加 CSS 变量，否则 `FableCodeTokensTest` 会失败，运行时也会画出洋红错误色。
 - **框架主题里的 `var()` 在解析期就定值**：`--x: var(--y)` 不会跟随本文件对 `--y` 的覆盖。应用自己的派生色必须写字面量（`--title-button-background` 的坑即此）。
 

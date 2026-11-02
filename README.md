@@ -4,7 +4,7 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**M0、M1 已完成，M2（桌面聊天）UI 已完成，M3 UI 进行中**——工作台壳层、对话流（消息 / 代码块 / 工具活动行 / 输入器）、底部抽屉（Activity / Output / Logs）与行内权限审批块（含结果行、Review request 入口）已可运行，界面按 `design/ui-prototype.html` 对齐；真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证，ACP 与 UI 的接线仍待逻辑阶段。详细进度见 [docs/ROADMAP.md](docs/ROADMAP.md)、[docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**M0、M1 已完成，M2（桌面聊天）UI 已完成，M3 UI 进行中**——工作台壳层、对话流（消息 / 代码块 / 工具活动行 / 输入器）、底部抽屉（Activity / Output / Logs）与行内权限审批块（含结果行、Review request 入口）已可运行，界面按 `design/ui-prototype.html` 对齐；真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证，ACP 与 UI 的接线仍待逻辑阶段。详细进度见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 特性
 
@@ -26,7 +26,7 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 3. 在设置页确认或新增 Agent 配置（默认内置 OpenCode 模板）。
 4. 新建会话，发送消息；必要时在对话流内处理权限审批。
 
-> 详细安装、构建与打包说明见 [docs/USAGE.md](docs/USAGE.md)、[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 与 [docs/BUILD.md](docs/BUILD.md)。
+> 环境与运行命令见下方「开发期运行」；构建用 `mvn -o package`。
 
 ### 开发期运行
 
@@ -56,20 +56,14 @@ M1 的 ACP 命令行原型仍保留：
 
 | 文档 | 定位 |
 |---|---|
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 实操上手指南（环境 / 命令 / 目录 / 流程） |
-| [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑）；UI 部分指向 UI_DESIGN.md |
-| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | **界面规范唯一来源**（信息架构 / 几何 / token / 状态 / 交互 / UI 验收 / FableUI 能力映射 / 原型一致性） |
-| [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（八组评审场景的 HTML+CSS 原型，浏览器直接打开） |
+| [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑） |
+| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | **界面规范唯一来源**（信息架构 / 几何 / token / 状态 / 交互 / UI 验收 / 原型一致性） |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | 交接记录（当前进度、已定事项、遗留问题） |
 | [docs/REFERENCES.md](docs/REFERENCES.md) | 参考资料 |
+| [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（八组评审场景的 HTML+CSS 原型，浏览器直接打开） |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
-| [.agents/RULES.md](.agents/RULES.md) | 编码规范（9 条） |
 | [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |
 | [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | 里程碑 M0–M6 追踪 |
-| [docs/USAGE.md](docs/USAGE.md) | 使用手册 |
-| [docs/TECH_DECISIONS.md](docs/TECH_DECISIONS.md) | 架构决策记录（ADR） |
-| [docs/TESTING.md](docs/TESTING.md) | 测试清单 |
-| [docs/BUILD.md](docs/BUILD.md) | 构建与便携发布 |
 
 ## 技术栈
 

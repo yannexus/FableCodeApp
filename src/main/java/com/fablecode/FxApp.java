@@ -1,15 +1,15 @@
 package com.fablecode;
 
-import com.fablecode.fx.FxShell;
-import com.fablecode.fx.FxWindow;
-import com.fablecode.fx.components.FActivityBar;
-import com.fablecode.fx.components.FButton;
-import com.fablecode.fx.components.FNavList;
-import com.fablecode.fx.components.FSidePanel;
-import com.fablecode.fx.components.FStatusBar;
-import com.fablecode.fx.components.FTabBar;
-import com.fablecode.fx.components.FTabItem;
-import com.fablecode.fx.components.FToolbar;
+import com.fablecode.ui.FxShell;
+import com.fablecode.ui.FxWindow;
+import com.fablecode.ui.components.FActivityBar;
+import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FNavList;
+import com.fablecode.ui.components.FSidePanel;
+import com.fablecode.ui.components.FStatusBar;
+import com.fablecode.ui.components.FTabBar;
+import com.fablecode.ui.components.FTabItem;
+import com.fablecode.ui.components.FToolbar;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import javafx.application.Application;
@@ -122,7 +122,7 @@ public final class FxApp extends Application {
     nav.addItem("c1", "迁移 JavaFX 窗口层");
     nav.addItem("c2", "合并组件库");
     nav.addSection("源码");
-    nav.addItem("s1", "src/main/java/com/fablecode/fx");
+    nav.addItem("s1", "src/main/java/com/fablecode/ui");
     panel.setContent(nav);
     return panel;
   }
@@ -147,7 +147,8 @@ public final class FxApp extends Application {
     headline.getStyleClass().add("fx-heading");
     Label detail = new Label("""
         可以试：拖动标题栏移动窗口、双击标题栏最大化、拉窗口边缘缩放、悬停最大化按钮看 Snap 浮出。
-        下一步：把会话 / 设置 / 日志抽屉逐屏迁到 JavaFX，迁完删掉 Swing 那一套。""");
+        旧 Swing 实现已整体删除，组件全部在 com.fablecode.ui 下；
+        下一步是把这个骨架换成真正的会话界面（对话流 / 输入器 / 权限审批 / 设置 / 日志抽屉）。""");
     detail.setWrapText(true);
     detail.getStyleClass().add("fx-body");
 
