@@ -426,18 +426,6 @@
     -fx-border-color: -fx-fablex-color-primary-hover;
 }
 
-/* 弱操作：无底无边，悬停才出底 */
-.f-button-quiet {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-text-fill: -fx-fablex-text-regular;
-}
-
-.f-button-quiet:hover {
-    -fx-background-color: -fx-fablex-fill;
-    -fx-text-fill: -fx-fablex-text-primary;
-}
-
 /* 破坏性操作：透明底 + 危险色描边与文字 */
 .f-button-danger {
     -fx-background-color: transparent;
@@ -454,11 +442,6 @@
 .f-button:pressed {
     -fx-background-color: -fx-fablex-surface-pressed;
     -fx-border-color: -fx-fablex-border-hover;
-}
-
-.f-button-quiet:pressed {
-    -fx-background-color: -fx-fablex-surface-pressed;
-    -fx-text-fill: -fx-fablex-text-primary;
 }
 
 .f-button-primary:pressed {

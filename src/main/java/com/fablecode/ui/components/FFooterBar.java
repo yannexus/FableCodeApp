@@ -19,7 +19,7 @@ import javafx.scene.layout.Priority;
  * <pre>{@code
  * FFooterBar footer = new FFooterBar();
  * footer.setHint("有未保存的修改", FFooterBar.HintTone.WARNING);
- * footer.addAction(FButton.of("取消", FButton.Variant.QUIET));
+ * footer.addAction(FButton.of("Cancel"));
  * footer.addAction(FButton.of("保存", FButton.Variant.PRIMARY));
  * }</pre>
  */

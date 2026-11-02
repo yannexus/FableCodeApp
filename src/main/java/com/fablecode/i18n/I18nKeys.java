@@ -10,6 +10,57 @@ public final class I18nKeys {
     /** 应用名称。 */
     public static final String APP_NAME = "app.name";
 
+    /** 通用动作：复制。 */
+    public static final String ACTION_COPY = "action.copy";
+    /** 通用动作：已复制。 */
+    public static final String ACTION_COPIED = "action.copied";
+
+    /** 活动栏：工作区。 */
+    public static final String ACTIVITY_WORKSPACE = "activity.workspace";
+    /** 活动栏：Agent 会话。 */
+    public static final String ACTIVITY_SESSIONS = "activity.sessions";
+    /** 活动栏：源码管理。 */
+    public static final String ACTIVITY_GIT = "activity.git";
+    /** 活动栏：设置。 */
+    public static final String ACTIVITY_SETTINGS = "activity.settings";
+
+    /** 左面板标题：工作区。 */
+    public static final String WORKSPACE_TITLE = "workspace.title";
+    /** 工作区空态标题。 */
+    public static final String WORKSPACE_EMPTY_TITLE = "workspace.empty.title";
+    /** 工作区空态说明。 */
+    public static final String WORKSPACE_EMPTY_BODY = "workspace.empty.body";
+
+    /** 左面板标题：会话列表。 */
+    public static final String SESSIONS_TITLE = "sessions.title";
+    /** 新建会话。 */
+    public static final String SESSIONS_NEW = "sessions.new";
+    /** 会话空态标题。 */
+    public static final String SESSIONS_EMPTY_TITLE = "sessions.empty.title";
+    /** 会话空态说明。 */
+    public static final String SESSIONS_EMPTY_BODY = "sessions.empty.body";
+
+    /** 右面板标题：源码管理。 */
+    public static final String GIT_TITLE = "git.title";
+    /** 源码管理空态。 */
+    public static final String GIT_NO_REPO = "git.no_repo";
+
+    /** 会话空态标题。 */
+    public static final String CONVERSATION_EMPTY_TITLE = "conversation.empty.title";
+    /** 会话空态说明（参数：Agent 名）。 */
+    public static final String CONVERSATION_EMPTY_BODY = "conversation.empty.body";
+    /** 输入器占位（参数：Agent 名）。 */
+    public static final String COMPOSER_PLACEHOLDER = "composer.placeholder";
+    /** 输入器提示。 */
+    public static final String COMPOSER_HINT = "composer.hint";
+    /** 发送。 */
+    public static final String COMPOSER_SEND = "composer.send";
+
+    /** 状态栏：就绪。 */
+    public static final String STATUS_READY = "status.ready";
+    /** 状态栏：未打开项目。 */
+    public static final String STATUS_NO_PROJECT = "status.no_project";
+
     /** ACP 连接初始化中。 */
     public static final String ACP_STATUS_INITIALIZING = "acp.status.initializing";
     /** ACP 连接初始化完成。 */

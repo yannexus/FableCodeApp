@@ -1,5 +1,7 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -38,7 +40,7 @@ public class FCodeBlock extends VBox {
   private final Label code = new Label();
 
   /** 复制按钮。 */
-  private final FButton copy = FButton.of("复制", FButton.Variant.QUIET).mini();
+  private final FButton copy = FButton.of(I18n.get(I18nKeys.ACTION_COPY), FButton.Variant.DEFAULT).mini();
 
   /** 复制提示的复位动画。 */
   private final PauseTransition reset = new PauseTransition(COPIED_HINT);
@@ -106,7 +108,7 @@ public class FCodeBlock extends VBox {
    */
   public FCodeBlock code(String text) {
     code.setText(text == null ? "" : text);
-    copy.setText("复制");
+    copy.setText(I18n.get(I18nKeys.ACTION_COPY));
     return this;
   }
 
@@ -158,7 +160,7 @@ public class FCodeBlock extends VBox {
     ClipboardContent content = new ClipboardContent();
     content.putString(code.getText());
     Clipboard.getSystemClipboard().setContent(content);
-    copy.setText("已复制");
+    copy.setText(I18n.get(I18nKeys.ACTION_COPIED));
     reset.playFromStart();
   }
 }

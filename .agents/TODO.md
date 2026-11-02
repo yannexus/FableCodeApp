@@ -4,6 +4,41 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-02 全量 UI 校验（对照 design/ui-prototype.html）
+
+> 结论：**外壳几何与配色已对齐，主体内容尚未接线**。几何/颜色类问题本轮已改；「未接」的项按里程碑排。
+
+### 已对齐（实机 1440×900 采样）
+
+| 项 | 原型 | 实测 |
+|---|---|---|
+| 标题栏高 | 40 | 40（本轮从 38 改回） |
+| 活动栏宽 | 48 | 48 |
+| 左 / 右面板宽 | 256 / 288 | 256 / 288 |
+| 页签栏高 | 36 | 36 |
+| 状态栏高 | 24 | 24 |
+| 消息列 / 输入器宽 | 840 | 840 |
+| 背景层级 | #17181C / #1C1D22 / #23252C | 一致（HB-021） |
+| 主色 | #7B7FF6 | 一致 |
+
+### 本轮改掉的偏差
+
+- `FButton.Variant.QUIET` 与 `.f-button-quiet`：原型已删除「无底无边」按钮（`79feeaa`），组件侧同步删除；次级操作统一 `DEFAULT`。
+- `FCodeBlock` 的「复制 / 已复制」硬编码中文 → `action.copy` / `action.copied`，英文资源。
+- `FxApp` 里的演示骨架（假会话、假文件、中文占位）→ `ui/shell/Workbench`，全英文、空态优先，不放假数据（§12）。
+
+### 待修（按优先级）
+
+- [ ] **激活页签底色**：原型 `.tab.active{background:canvas}`，实测仍是 surface，只有顶部 2px 主色线；顺带检查页签栏底边框是否被激活页盖住。
+- [ ] **抽屉**：`FDrawer` 组件已就绪，未挂到中央区（Activity / Output / Logs 三页签）。
+- [ ] **分支条**：原型 `.branch-bar`（32 高）未实现，Workspace 面板缺它。
+- [ ] **文件树 / 会话列表**：`FFileTree` / `FListView` 已就绪，未接数据源。
+- [ ] **设置页**：Agents / Logging / About 三页 + 编辑弹窗未做（`FSidePanel` 换内容可承载）。
+- [ ] **会话正文**：`FMessage` / `FMessageBody` / `FCodeBlock` / `FErrorBlock` / `FSystemNote` 已就绪，缺会话容器与流式追底。
+- [ ] **输入器行为**：Enter / Shift+Enter / IME / Send↔Stop / Agent 选择器 / 权限档位均未接（当前只有排版）。
+- [ ] **权限审批块**：行内审批视图未做（模型层 `ApprovalRequest` 等已在）。
+- [ ] **空态原型缺失**：`No folder open` / `No sessions yet` 两个空态原型里没有画，按「原型先行」需先补场景再定稿。
+
 ## 当前执行顺序（UI 优先，ADR-013）
 
 > 先完成主要 UI 骨架、状态与交互，再做真实逻辑。M3–M5 分为“UI 完成”和“逻辑完成”两个门槛。

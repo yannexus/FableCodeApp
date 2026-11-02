@@ -34,7 +34,7 @@ import javafx.scene.layout.VBox;
  * <pre>{@code
  * FModal modal = FModal.of("切换分支", "当前工作区有 2 个未提交修改。")
  *     .setContent(new FKeyValueList().add("目标分支", "feature/b3"))
- *     .addAction(FButton.of("取消", FButton.Variant.QUIET).onClick(modal::hide))
+ *     .addAction(FButton.of("Cancel").onClick(modal::hide))
  *     .addAction(FButton.of("切换", FButton.Variant.PRIMARY));
  * modal.show(windowRootStackPane);
  * }</pre>

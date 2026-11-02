@@ -11,7 +11,7 @@ import javafx.scene.layout.Region;
  *
  * <p>
  * 变体决定「主次」：{@link Variant#PRIMARY} 主操作、{@link Variant#DEFAULT} 次操作、
- * {@link Variant#QUIET} 无边框的弱操作、{@link Variant#DANGER} 破坏性操作。高度按原型：
+ * {@link Variant#DANGER} 破坏性操作。次级操作一律用默认变体——原型没有「无底无边」的按钮。高度按原型：
  * {@link Size#NORMAL} 32（默认）、{@link Size#COMPACT} 30（输入区里用）、{@link Size#MINI} 24（表格行内）。
  * </p>
  *
@@ -30,9 +30,14 @@ public class FButton extends Button {
     DEFAULT("f-button-default"),
     /** 主操作：主色底 + 白字。 */
     PRIMARY("f-button-primary"),
-    /** 弱操作：无底无边，悬停才出底。 */
-    QUIET("f-button-quiet"),
-    /** 破坏性操作：透明底 + 危险色描边与文字。 */
+    /**
+     * 破坏性操作：透明底 + 危险色描边与文字。
+     *
+     * <p>
+     * 2026-11-02：原型删掉了「无底无边」的安静按钮（`.btn-quiet`），次级操作统一用 {@link #DEFAULT}。
+     * 组件侧同步删除，避免原型与实现各有一套变体表。
+     * </p>
+     */
     DANGER("f-button-danger");
 
     /** 样式类。 */
