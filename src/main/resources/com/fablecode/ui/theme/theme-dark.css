@@ -1,7 +1,15 @@
 /*
- * FableX 内置深色主题：只覆盖 token，不写任何结构性样式。
+ * FableCode 深色主题：只覆盖 token，不写任何结构性样式。
  *
- * 数值来源：旧项目 `theme.css` 的 `.theme-dark` 块（0.1.2 定稿值）。
+ * **数值全部来自 `design/ui-prototype.html` 的 CSS**（原型只有深色一套，所以以它为准）：
+ *   - 背景四档：`01-tokens.css` 的 --canvas / --surface / --raised / --sunken；
+ *   - 边框两档：--border / --border-strong；
+ *   - 文字三档：--text / --text-2 / --text-3，正文另取 --fc-text-body 的同值 #d9dbe1；
+ *   - 语义色与状态色：--accent / --success / --warning / --danger 及各组件里的字面量。
+ *
+ * 2026-11-02 之前的版本是从旧 FableUI 的 `theme.css` 直接搬过来的（主色是 #2B77C4 蓝、
+ * 底色是 #17181A/#26282B），与原型对不上，整体重写。
+ *
  * 加主题的正确姿势就是照抄本文件的键、换值，不要碰 base.css。
  */
 
@@ -9,95 +17,97 @@
     /* 明暗档：供条件样式引用；必须在主题块里声明，不能写进 tokens.css 的 .root */
     -fx-fablex-scheme: dark;
 
-    /* ============ 一、窗口与标题栏背景 ============ */
-    /* 窗口底色（深色海拔最低一档） */
-    -fx-fablex-window-background: #17181A;
-    /* 标题栏 / 覆盖层底色（比窗口亮一档） */
-    -fx-fablex-title-background: #26282B;
-    /* 凹陷底色：输入框内部 / 代码块 / 预格式块（比窗口再暗一档，形成「挖进去」的层次） */
-    -fx-fablex-sunken: #121316;
+    /* ============ 一、背景四档（原型 --canvas / --surface / --sunken） ============ */
+    /* 窗口 / 内容区底色 = --canvas #17181c */
+    -fx-fablex-window-background: #17181C;
+    /* 标题栏、侧栏、页签栏、状态栏、卡片 = --surface #1c1d22 */
+    -fx-fablex-title-background: #1C1D22;
+    /* 凹陷底色：输入框内部 / 代码块 / 预格式块 = --sunken #121317 */
+    -fx-fablex-sunken: #121317;
 
-    /* ============ 二、标题栏系统按钮交互状态 ============ */
-    /* 悬停底色 */
-    -fx-fablex-title-button-hover: #303030;
-    /* 按下底色 */
-    -fx-fablex-title-button-pressed: #3A3A3A;
+    /* ============ 二、标题栏系统按钮交互状态（原型 .win-btn:hover / :active） ============ */
+    /* 悬停底色 = --raised #23252c */
+    -fx-fablex-title-button-hover: #23252C;
+    /* 按下底色：原型只有关闭按钮有 :active 单独取色，其余按钮比悬停再亮一档 */
+    -fx-fablex-title-button-pressed: #2E313A;
 
-    /* ============ 二·五、选中 / 激活底（主色的低透明度合成色，压在任意底上都成立） ============ */
-    /* 选中行 / 激活的图标按钮 / 当前分支：主色 18% 压上来，不抢文字 */
-    -fx-fablex-accent-soft: rgba(43, 119, 196, 0.18);
-    /* 选中项里的强调文字：主色本身在深底上只有 3.84:1，朝白提亮到 #A8CDF2（对选中底 8.9:1） */
-    -fx-fablex-accent-text: #A8CDF2;
+    /* ============ 二·五、选中 / 激活底（原型 --accent-soft / --accent-text） ============ */
+    /* 选中行 / 激活的图标按钮 / 当前分支：主色 14%（原型默认档，不要再写 18%） */
+    -fx-fablex-accent-soft: rgba(123, 127, 246, 0.14);
+    /* 选中项里的强调文字：原型 --accent-text #b9bcff */
+    -fx-fablex-accent-text: #B9BCFF;
 
-    /* ============ 三、文字层级 ============ */
-    /* 主文字 */
-    -fx-fablex-text-primary: #E5EAF3;
-    /* 常规文字 */
-    -fx-fablex-text-regular: #CFD3DC;
-    /* 次要文字（层级可辨、仍达正文 AA：对窗口底 7.29:1） */
-    -fx-fablex-text-secondary: #A3A6AD;
-    /* 占位文字（输入框提示；对窗口底 5.55:1） */
-    -fx-fablex-text-placeholder: #8D9095;
-    /* 禁用文字（WCAG 对禁用态不作要求，这里只保证仍能看清轮廓） */
-    -fx-fablex-text-disabled: #6C6E72;
-    /* 成功文字（校验通过 / 完成提示；对窗口底 10.4:1） */
-    -fx-fablex-text-success: #7FD8A8;
-    /* 危险文字（字段错误 / 必填星号；对窗口底 8.66:1，不用 color-danger —— 它只有 4.12） */
+    /* ============ 三、文字层级（原型 --text / --text-2 / --text-3） ============ */
+    /* 主文字 = --text #e6e7ea */
+    -fx-fablex-text-primary: #E6E7EA;
+    /* 常规文字 = 正文色 #d9dbe1（原型 .msg-body 用的就是这个） */
+    -fx-fablex-text-regular: #D9DBE1;
+    /* 次要文字 = --text-2 #a2a6b0 */
+    -fx-fablex-text-secondary: #A2A6B0;
+    /* 占位文字 = --text-3 #71757f（原型输入框 placeholder 用的同一档） */
+    -fx-fablex-text-placeholder: #71757F;
+    /* 禁用文字：原型没有第四档，沿用 --text-3（再压深就读不出来了） */
+    -fx-fablex-text-disabled: #71757F;
+    /* 成功文字：原型 .state.ok 直接用 --success */
+    -fx-fablex-text-success: #4CC38A;
+    /* 危险文字：原型 .field-error / --fc-danger-text 的 #f0a0a0，不用 --danger（它只适合做底） */
     -fx-fablex-text-danger: #F0A0A0;
-    /* 警示文字（需注意徽标 / 受限档位胶囊） */
+    /* 警示文字：原型 .badge.warn / .approval-jump 的 #e5c07a */
     -fx-fablex-text-warning: #E5C07A;
 
     /* ============ 七、控件细节 ============ */
-    /* 主色悬停（主按钮 hover；浅色主题压深、深色主题提亮，方向不能反） */
-    -fx-fablex-color-primary-hover: #4C90D8;
-    /* 开关：关态轨道 / 圆钮 */
+    /* 主色悬停：原型 .btn-primary:hover / .send-btn:hover 的 #8b8ef8 */
+    -fx-fablex-color-primary-hover: #8B8EF8;
+    /* 开关：原型 .switch 轨道 #3a3d46、圆钮 #c9cdd6 */
     -fx-fablex-switch-track: #3A3D46;
     -fx-fablex-switch-knob: #C9CDD6;
-    /* 按下态底色（必须与 hover/fill 都能区分开，否则「按了没反应」） */
-    -fx-fablex-surface-pressed: #191A1D;
-    /* 主按钮按下：在 hover 档上再压一档 */
-    -fx-fablex-color-primary-pressed: #1F5E9E;
+    /* 按下态底色：比悬停（#2a2d35）再亮一档，否则「按了没反应」 */
+    -fx-fablex-surface-pressed: #2E313A;
+    /* 主按钮按下：原型 .btn-primary:active / .send-btn:active 的 #5b5fd6 */
+    -fx-fablex-color-primary-pressed: #5B5FD6;
 
-    /* ============ 四、边框层级 ============ */
-    /* 常规边框 */
-    -fx-fablex-border: #4C4D4F;
-    /* 浅边框 */
-    -fx-fablex-border-light: #414243;
-    /* 更浅边框 */
-    -fx-fablex-border-lighter: #363637;
-    /* 悬停边框 */
-    -fx-fablex-border-hover: #6C6E72;
+    /* ============ 四、边框层级（原型只有两档：#2a2c33 与 #3a3d47） ============ */
+    /* 常规边框 = --border */
+    -fx-fablex-border: #2A2C33;
+    /* 浅边框：原型没有第三档，与常规边框同值（不要为了「有层次」自己造一个） */
+    -fx-fablex-border-light: #2A2C33;
+    /* 更浅边框：取 --raised，比常规边框更靠近底色，用于面板内部的分隔线 */
+    -fx-fablex-border-lighter: #23252C;
+    /* 悬停边框 = --border-strong #3a3d47 */
+    -fx-fablex-border-hover: #3A3D47;
 
-    /* ============ 五、控件底色与填充层级（第 3 批：输入框 / 表格行 / 下拉） ============ */
-    /* 控件常态底色（比窗口底亮一档，形成「可编辑」的表面） */
-    -fx-fablex-control-background: #1F2123;
+    /* ============ 五、控件底色与填充层级 ============ */
+    /* 控件 / 面板常态底色：页签栏、活动栏、侧栏、状态栏、抽屉、用户气泡都用它 = --surface */
+    -fx-fablex-control-background: #1C1D22;
     /* 控件按下底色（与标题栏按钮按下同值，手感一致） */
-    -fx-fablex-control-pressed-background: #303030;
-    /* 控件禁用底色（比常态更暗，禁用态有底色反馈） */
-    -fx-fablex-control-disabled-background: #1A1B1D;
+    -fx-fablex-control-pressed-background: #2E313A;
+    /* 控件禁用底色：退到窗口底，禁用态一眼可辨 */
+    -fx-fablex-control-disabled-background: #17181C;
     /* 控件禁用文字 */
-    -fx-fablex-control-disabled-text: #6C6E72;
+    -fx-fablex-control-disabled-text: #71757F;
 
-    /* 填充第 1 档：表格斑马行 / 骨架屏底 */
-    -fx-fablex-fill: #303030;
-    /* 填充第 2 档：表格悬停行 / 下拉悬停 */
-    -fx-fablex-fill-light: #262727;
-    /* 填充第 3 档：最轻的分组底色 */
-    -fx-fablex-fill-lighter: #1D1D1D;
+    /* 填充第 1 档：按钮常态 / 图标按钮悬停 / 页签悬停 = --raised #23252c */
+    -fx-fablex-fill: #23252C;
+    /* 填充第 2 档：按钮悬停 / 下拉悬停 = 原型 .btn:hover 的 #2a2d35 */
+    -fx-fablex-fill-light: #2A2D35;
+    /*
+     * 填充第 3 档：表格行 / 列表行 / 树节点悬停。
+     * 原型两种手法并存：侧栏行是 --raised，表格行是 1.5% 白叠加。这里取白叠加，
+     * 因为它压在 --canvas 和 --surface 上都成立，不会把表格行画得比工具栏还重。
+     */
+    -fx-fablex-fill-lighter: rgba(255, 255, 255, 0.03);
 
-    /* ============ 六、滚动条 ============ */
-    /* 滑块（对轨道 1.71:1，能一眼找到可拖区又不喧宾夺主） */
-    -fx-fablex-scroll-thumb: #3F4042;
-    /* 滑块悬停 */
-    -fx-fablex-scroll-thumb-hover: #5C5D61;
+    /* ============ 六、滚动条（原型 ::-webkit-scrollbar-thumb #34373f / hover #454956） ============ */
+    -fx-fablex-scroll-thumb: #34373F;
+    -fx-fablex-scroll-thumb-hover: #454956;
 
     /* ============ 七、蒙层与光效（半透明合成色，改基色时不会自动跟随） ============ */
-    /* 按钮加载遮罩：深色主题用黑色系蒙层 */
+    /* 按钮加载遮罩：黑色 30% */
     -fx-fablex-button-loading-mask: rgba(0, 0, 0, 0.3);
-    /* 加载层遮罩 = 覆盖层底色 90% 不透明 */
-    -fx-fablex-loading-mask: rgba(38, 40, 43, 0.9);
+    /* 加载层遮罩 = 窗口底色 90% */
+    -fx-fablex-loading-mask: rgba(23, 24, 28, 0.9);
     /* 骨架屏扫光高光 = 填充色 67% */
-    -fx-fablex-skeleton-sheen: rgba(48, 48, 48, 0.667);
-    /* 按钮焦点环 = 主色朝白提亮一档的 47%（深色主题取 light 档会与背景同深） */
-    -fx-fablex-button-focus-ring: rgba(85, 146, 208, 0.47);
+    -fx-fablex-skeleton-sheen: rgba(35, 37, 44, 0.667);
+    /* 按钮焦点环 = 主色 47% */
+    -fx-fablex-button-focus-ring: rgba(123, 127, 246, 0.47);
 }

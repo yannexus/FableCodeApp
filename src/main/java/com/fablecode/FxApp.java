@@ -181,8 +181,8 @@ public final class FxApp extends Application {
     icon.setContent(pathData);
     icon.getStyleClass().add("f-activity-icon");
     // 描边型图标（源码 / 齿轮）需要 stroke；填充型（气泡 / 三角）用 fill。
-    // 统一按「先填充再描边」交给 CSS 决定，这里只给一个合理默认。
-    icon.setStroke(javafx.scene.paint.Color.web("#A3A6AD"));
+    // 颜色由 fx-app.css 的 .f-activity-icon 按主题给（走 -fx-fablex-text-secondary），
+    // 这里不写字面量：写死就成了换主题时不会跟着变的一处旧色。
     icon.setStrokeWidth(1.4);
     icon.setFill(javafx.scene.paint.Color.TRANSPARENT);
     return icon;

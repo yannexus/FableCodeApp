@@ -131,7 +131,9 @@
 
 间距使用 4、8、12、16、24、32；普通控件圆角目标 6，输入器 8，面板不使用卡片式大圆角。图标与文本间隔 8。悬浮层才允许一层克制阴影。鼠标悬停与焦点独立；焦点环约 2 逻辑像素且不能被裁切。
 
-实现约束：**颜色的唯一来源是 `src/main/resources/theme/fablecode-theme.css` 里的 `--fc-*` 变量**（canvas / surface / raised / sunken / border / text / accent / 三个语义色 / 正文与代码专项色）。Java 侧 `FableCodeTokens` 只按点分键读取（`fc.text.muted`），不保存字面色值；新增颜色先加 CSS 变量再加读取方法，`FableCodeTokensTest` 会校验两边一致（详见 ADR-015）。组件里出现 `new Color(...)` 视为缺陷，派生色用 `FableCodeTokens.alpha(基色, 不透明度)`。
+实现约束：**颜色的唯一来源是 `src/main/resources/com/fablecode/ui/theme/` 下的 token**——`tokens.css` 放与主题无关的语义色，`theme-dark.css` / `theme-light.css` 只覆盖明暗差异，`base.css` 只引用 token、不写字面量（现状：0 个色值字面量）。token 名形如 `-fx-fablex-*`。
+
+**取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处**（`01-tokens.css` 的 `:root` 或组件里的字面量）。原型没有的档位（例如主按钮按下色之外的极少数状态）从同一色相压深/提亮派生，并在注释里写明推导规则；不许引入新的色相，也不许把旧框架的配色整包搬过来——2026-11-02 就是因为搬运旧 FableUI 的 `theme.css`，全站配色变成了蓝色主色 + 另一套灰阶。Java 侧只按 token 名读取（`FxThemeColors.of(scene).xxx()`）；组件里出现 `new Color(...)` 或色值字面量视为缺陷（`FxThemeColors.MISSING` 的洋红除外，它是缺 token 时的错误色）。原型只有深色一套，浅色主题尚未校准。
 
 字体是布局取值，不随 `--font-family` 走：框架会把 CSS 字体栈解析成单一已安装族（并要求可显示中文），导致拉丁文失去原设计字形；正文与代码分别固定为逻辑字体 `Dialog` / `Monospaced`（带逐字回退）。
 

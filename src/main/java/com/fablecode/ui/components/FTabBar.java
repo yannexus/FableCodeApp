@@ -954,8 +954,8 @@ public final class FTabBar extends Region {
     path.setContent("M3 3 L9 9 M9 3 L3 9");
     path.getStyleClass().add("f-tab-close-icon");
     path.setStrokeWidth(1.2);
-    // 没有挂 base.css 时也看得见；挂上后 CSS 会覆盖成主题色
-    path.setStroke(javafx.scene.paint.Color.web("#8D9095"));
+    // 颜色不在这里写死：base.css 的 .f-tab-close-icon 按主题给描边色。
+    // 写死一个灰值，换主题后就会留着一处旧框架的色（2026-11-02 清掉 FableUI 遗留色）。
     return path;
   }
 
