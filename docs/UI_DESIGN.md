@@ -499,7 +499,11 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 ### 15.3 建议的 DIY 组件与基类
 
-优先**继承或组合**，不复制框架源码，不修改 FableUI 承载业务：
+> **2026-11-02 注**：UI 已迁到 JavaFX，本节（连同 §15.2 的 LAF / `JTabbedPane` 建议）仍以 **Swing 组件**书写，属历史记录，
+> 待按 JavaFX 重写。表里出现的类名（`InlineApprovalBlock` / `ComposerPanel` / `ApprovalResultRow` 等）是**规划名**，
+> **当前代码里并不存在**，不要按名字去搜实现。
+
+优先**继承或组合**，不复制框架源码，业务逻辑不进组件：
 
 | 组件 | 建议基类 | 职责 |
 |---|---|---|

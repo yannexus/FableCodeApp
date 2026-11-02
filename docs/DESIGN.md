@@ -1,12 +1,17 @@
 # FableCode 设计与规范（DESIGN.md）
 
 > 本文为完整设计方案，源自原开发文档 v0.8，信息零丢失。实操入口见 [DEVELOPMENT.md](DEVELOPMENT.md)，参考资料见 [REFERENCES.md](REFERENCES.md)。
+>
+> **2026-11-02 技术栈变更**：UI 已迁移到 **JavaFX 27**，Swing / FableUI 的实现与依赖全部移除。
+> 因此本文的 **§4（FableUI 对接策略）**、**§8（用户界面）**，以及 §2 架构图、包结构里的 `ui/*` 类清单，
+> 都属于 Swing 期记录，**不要再当作实现依据**；界面结构 / 视觉 / 交互以 `UI_DESIGN.md` + `design/ui-prototype.html` 为准，
+> 现状与待办以 `.agents/TODO.md` 为准。本文继续有效的是服务契约部分（ACP / 配置 / 日志 / i18n / 安全）。
 
 - **文档版本：** 0.9
 - **本次修订：** 明确 **UI 权威划分**——界面结构、视觉、几何、组件状态、交互细节与 UI 验收统一由 [UI_DESIGN.md](UI_DESIGN.md) 维护，`design/ui-prototype.html` 为实现的**视觉基线**；本文 §4、§8、§16.5 的 UI 内容降为「服务契约与背景说明」，冲突时以 UI_DESIGN.md 为准。此前 0.8：新增设置页「Agent 配置」GUI 管理界面，支持添加、编辑、删除、启用/禁用、设为默认；`acp/acp.json` 由只读加载调整为「GUI 可读写 + 手动编辑兼容」，采用原子写入与 `.bak` 备份，保存前检测外部修改；应用在 GUI 首次保存时按需创建 `acp/` 目录；补充分支切换、Git 面板、日志面板、错误提示等文案的资源化要求；同步更新技术选型、工程目录、配置示例、日志、安全要求、里程碑、测试清单、开发前确认事项与 i18n key。保留此前全部内容：`acp/acp.json` 位于应用根目录下 `acp/` 子目录、JDK 25 基线、左侧分支快捷切换、双侧工具栏、日志子系统、i18n 基础设施（第 1 版仅英文）、图标规范。
 - **日期：** 2026-10-27（初版 2026-10-25）
 - **目标平台：** Windows 10/11 x64
-- **GUI 框架：** 自有 FableUI（Swing/JNA）
+- **GUI 框架：** **JavaFX 27.0.1**（2026-11-02 由 Swing/FableUI 迁移，原 FableUI 依赖已移除）
 - **通信协议：** Agent Client Protocol（ACP v1）
 - **首期 Agent：** OpenCode ACP
 - **交付形式：** Windows 免安装便携目录
@@ -96,19 +101,19 @@
 - **Git 层：** 负责仓库探测、分支列表与当前分支状态；只读操作为主，分支切换为受控写操作。
 - **持久化层：** 负责应用配置、最近工作区、会话索引与 UI 状态。
 - **可观测性层：** 负责应用、ACP、子进程 stderr、Git 操作、Agent 配置保存的结构化日志、脱敏、轮转与诊断导出；不参与业务决策，不阻塞 UI 线程与协议读写线程。
-- **FableUI：** 作为界面基础，不为适配 ACP、i18n 或 Agent 配置管理而将业务逻辑塞入框架。
+- **UI 层（JavaFX）：** 只做展示与交互，不为适配 ACP / i18n / 配置管理把业务逻辑塞进 UI；组件源码在 `ui/components`。
 
 ## 3. 技术选型
 
 | 项目 | 建议 |
 |---|---|
-| Java | **Java 25（LTS）**；以 FableUI 实际构建要求为准。若 FableUI 目标分支暂不支持 25，需记录差异并评估迁移路径，不得默默降级 |
+| Java | **Java 25（LTS）**；`maven.compiler.release=25` 与本机 JDK 一致 |
 | 字节码目标 | 默认 `maven.compiler.release=25`；若为兼容旧运行时或第三方依赖，可临时降低到 21，但必须写入 pom 注释与发布说明 |
-| GUI | FableUI + Swing |
+| GUI | **JavaFX 27.0.1**（`javafx-controls` / `graphics` / `base`，module-path） |
 | 国际化 | 首选 JDK 内置 `java.util.ResourceBundle` + `.properties`（UTF-8）；不引入 ICU4J；`jlink` 只需 `java.base`。第 1 版仅 `en-US` |
 | HTTP/网络 | 首期 ACP 使用子进程 stdin/stdout，不需要自行请求模型 API |
 | JSON | 选择 Jackson 或 Gson 之一；避免重复引入 JSON 库 |
-| 并发 | `ExecutorService`、线程安全队列；UI 更新通过 Swing EDT |
+| 并发 | `ExecutorService`、线程安全队列；UI 更新切回 JavaFX 应用线程（`Platform.runLater`），后台线程不碰节点 |
 | 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；会话历史优先调用 Agent 协议能力 |
 | Git | 调用本机 `git` 可执行文件，解析稳定输出格式；不引入 JGit，避免额外依赖与打包复杂度 |
 | 日志 | 首选 JDK 内置 `java.util.logging` + 自定义异步 Handler；零第三方依赖，`jlink` 只需 `java.logging`。不混用第二套日志门面 |
@@ -120,9 +125,9 @@
 
 **JDK 25 说明：**
 
-- JDK 25 为 LTS 版本，与 JDK 21 相比模块结构无破坏性变化；Swing、`java.util.logging`、`ResourceBundle`、`jpackage`、`jlink` 用法保持一致。
+- JDK 25 为 LTS 版本，与 JDK 21 相比模块结构无破坏性变化；`java.util.logging`、`ResourceBundle`、`jpackage`、`jlink` 用法保持一致。JavaFX 走 module-path，需 `--enable-native-access=javafx.graphics`。
 - 若需利用 JDK 22–25 的新语言或并发能力（如部分预览特性转正），首期仅使用已正式化 API；预览特性不得进入首期发布。
-- 若 FableUI 构建链仍锁定 21，需在 pom 中统一 `maven.compiler.release`，避免混用导致 `UnsupportedClassVersionError`。
+- 若第三方依赖锁定更低版本，需在 pom 中统一 `maven.compiler.release`，避免混用导致 `UnsupportedClassVersionError`。
 - 打包链路需分别验证：用 JDK 25 编译、用 JDK 25 的 `jpackage` 生成运行时，二者版本必须一致。
 
 **国际化选型说明：**
