@@ -31,6 +31,16 @@ public class FButton extends Button {
     /** 主操作：主色底 + 白字。 */
     PRIMARY("f-button-primary"),
     /**
+     * 无底无边的内联工具按钮：状态栏按钮（原型 {@code .sb-btn}）、代码块 Copy（{@code .copy-btn}）。
+     *
+     * <p>
+     * 与 2026-11-02 删掉的 {@code .btn-quiet} 不是一回事：那个是**内容区的次级行动按钮**，原型把它删了，
+     * 内容区一律用 {@link #DEFAULT}（有底有边）；这里只覆盖「工具性内联按钮」——它本来就没有底色与描边，
+     * 靠悬停出底来表达可点。用错位置会让按钮在内容区「看起来不像按钮」。
+     * </p>
+     */
+    BARE("f-button-bare"),
+    /**
      * 破坏性操作：透明底 + 危险色描边与文字。
      *
      * <p>

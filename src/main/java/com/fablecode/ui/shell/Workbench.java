@@ -473,7 +473,7 @@ public final class Workbench extends VBox {
     env.getStyleClass().add("fx-status-env");
 
     // 抽屉入口（原型状态栏的 Logs 按钮）：抽屉默认完全隐藏，没有这个按钮就没有回来的入口
-    Button logs = FButton.of(I18n.get(I18nKeys.STATUS_LOGS));
+    Button logs = FButton.of(I18n.get(I18nKeys.STATUS_LOGS), FButton.Variant.BARE);
     logs.getStyleClass().add("fx-status-logs");
     logs.setOnAction(event -> openDrawer(DRAWER_ICON_LOGS));
     statusBar.addRight(logs, env);

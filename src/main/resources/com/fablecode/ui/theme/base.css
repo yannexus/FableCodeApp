@@ -471,6 +471,33 @@
     -fx-text-fill: -fx-fablex-color-white;
 }
 
+/*
+ * 无底无边的内联工具按钮（原型 .sb-btn 状态栏按钮 / .copy-btn 代码块复制）：
+ * 常态透明、悬停出 raised 底、按下 sunken 底；圆角 4、左右内边距 7（原型 padding:0 7px）。
+ * 高度与字号由调用方定（状态栏 20 / 代码块复制 22），这里只管配色与形状。
+ * 必须排在 .f-button:hover / :pressed 之后，否则会被通用悬停规则盖掉。
+ */
+.f-button-bare {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-weight: normal;
+    -fx-padding: 0 7 0 7;
+}
+
+.f-button-bare:hover {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-button-bare:pressed {
+    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-border-color: transparent;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
 /* ---------- FChip ---------- */
 .f-chip {
     -fx-background-color: transparent;
