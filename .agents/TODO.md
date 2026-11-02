@@ -144,7 +144,10 @@
 
 ### 待做（阶段 A · UI，按执行顺序）
 
-- [ ] 底部抽屉（Activity / Output / Logs；`FDrawer` 已在，未挂）
+- [x] **底部抽屉**（`Workbench.buildDrawer`）：`FDrawer` 已挂到中央区底部，Activity / Output / Logs 三页签
+  （图标 clock / terminal / scroll）+ 折叠按钮；折叠态按原型**完全隐藏**，入口是状态栏 `Logs` 按钮。
+  内容：三页签空态 + 预览数据（`-Dfablecode.preview=drawer` 或 `standard`）。
+  **未做**：Logs 的级别/通道过滤、Follow、计数与三个工具按钮（清除/打开目录/导出）——留到阶段 B 接真实日志时做。
 - [ ] 行内审批块 + 审批结果行 + 工具活动行（视图全缺）
 - [ ] 文件树 / 会话列表 / 分支条（用预览数据接线）
 - [ ] 多页签（新建 / 关闭 / 复用 / 空态）与代码文件页签

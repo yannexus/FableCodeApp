@@ -60,6 +60,25 @@ public final class I18nKeys {
     /** 发送。 */
     public static final String COMPOSER_SEND = "composer.send";
 
+    /** 抽屉页签：活动（复用已有的 {@code ui.activity.title}）。 */
+    public static final String DRAWER_ACTIVITY = "ui.activity.title";
+    /** 抽屉页签：输出。 */
+    public static final String DRAWER_OUTPUT = "ui.drawer.output";
+    /** 抽屉页签：日志。 */
+    public static final String DRAWER_LOGS = "ui.drawer.logs";
+    /** 抽屉折叠按钮（复用已有 key）。 */
+    public static final String DRAWER_COLLAPSE = "ui.drawer.collapse";
+    /** 抽屉空态：活动（复用已有 key）。 */
+    public static final String DRAWER_ACTIVITY_EMPTY = "ui.activity.empty";
+    /** 抽屉空态：输出。 */
+    public static final String DRAWER_OUTPUT_EMPTY = "ui.drawer.output_empty";
+    /** 抽屉空态：日志。 */
+    public static final String DRAWER_LOGS_EMPTY = "ui.drawer.logs_empty";
+    /** 抽屉输出页签的说明（复用已有 key）。 */
+    public static final String DRAWER_OUTPUT_NOTE = "ui.drawer.output_note";
+    /** 状态栏：打开日志抽屉。 */
+    public static final String STATUS_LOGS = "ui.status.logs";
+
     /** 状态栏：就绪。 */
     public static final String STATUS_READY = "status.ready";
     /** 状态栏：未打开项目。 */

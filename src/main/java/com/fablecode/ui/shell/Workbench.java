@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FSidePanel;
 import com.fablecode.ui.components.FStatusBar;
 import com.fablecode.ui.components.FTabBar;
@@ -13,12 +14,16 @@ import com.fablecode.ui.conversation.ConversationView;
 import com.fablecode.ui.icon.LucideIcon;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 工作台主体：活动栏 + 左右面板 + 中央页签区 + 状态栏（原型 {@code .workbench} 一行）。
@@ -47,6 +52,18 @@ public final class Workbench extends VBox {
 
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
+
+  /** 抽屉页签 id：活动。 */
+  private static final String DRAWER_ICON_ACTIVITY = "activity";
+
+  /** 抽屉页签 id：输出。 */
+  private static final String DRAWER_ICON_OUTPUT = "output";
+
+  /** 抽屉页签 id：日志。 */
+  private static final String DRAWER_ICON_LOGS = "logs";
+
+  /** 抽屉内图标边长（原型 .dtab svg 14）。 */
+  private static final double DRAWER_ICON_SIZE = 14;
 
   /** 活动栏图标边长（原型 .act-btn svg 20）。 */
   private static final double ACTIVITY_ICON = 20;
@@ -77,6 +94,12 @@ public final class Workbench extends VBox {
 
   /** 会话正文（消息列 + 空态 + 滚动）。 */
   private final ConversationView conversation = new ConversationView();
+
+  /** 底部抽屉（原型 .drawer：200 高，默认折叠＝完全隐藏，由状态栏 Logs 打开）。 */
+  private final FDrawer drawer = new FDrawer();
+
+  /** 抽屉各页签的内容（切页签只换内容，不重建）。 */
+  private final Map<String, Node> drawerPanes = new LinkedHashMap<>();
 
   /**
    * 搭工作台（生产路径：没有会话，显示空态）。
@@ -119,7 +142,7 @@ public final class Workbench extends VBox {
         I18n.get(I18nKeys.CONVERSATION_EMPTY_BODY, I18n.get(I18nKeys.APP_NAME))));
     VBox.setVgrow(conversation, Priority.ALWAYS);
 
-    VBox center = new VBox(tabBar, conversation, buildComposer());
+    VBox center = new VBox(tabBar, conversation, buildComposer(), buildDrawer());
     center.getStyleClass().add("fx-center");
     return center;
   }
@@ -159,6 +182,68 @@ public final class Workbench extends VBox {
     StackPane wrap = new StackPane(composer);
     wrap.getStyleClass().add("fx-composer-wrap");
     return wrap;
+  }
+
+  /**
+   * 底部抽屉：三个页签 + 折叠按钮（原型 {@code .drawer}）。
+   *
+   * <p>
+   * 折叠态按原型 {@code .drawer.collapsed{display:none}}——完全隐藏，不是留一条标签条；
+   * 入口是状态栏的 {@code Logs} 按钮（原型 {@code .sb-btn}），所以这里默认折叠、不占高度。
+   * </p>
+   *
+   * @return 抽屉节点
+   */
+  private Node buildDrawer() {
+    drawer.addTab(DRAWER_ICON_ACTIVITY, I18n.get(I18nKeys.DRAWER_ACTIVITY),
+        lucide(LucideIcon.Glyph.CLOCK, DRAWER_ICON_SIZE, "fx-drawer-tab-icon"));
+    drawer.addTab(DRAWER_ICON_OUTPUT, I18n.get(I18nKeys.DRAWER_OUTPUT),
+        lucide(LucideIcon.Glyph.TERMINAL, DRAWER_ICON_SIZE, "fx-drawer-tab-icon"));
+    drawer.addTab(DRAWER_ICON_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
+        lucide(LucideIcon.Glyph.SCROLL, DRAWER_ICON_SIZE, "fx-drawer-tab-icon"));
+
+    com.fablecode.ui.components.FIconButton collapse = new com.fablecode.ui.components.FIconButton(
+        lucide(LucideIcon.Glyph.CHEVRON_DOWN, DRAWER_ICON_SIZE, "fx-activity-icon"),
+        com.fablecode.ui.components.FIconButton.Size.TOOL);
+    collapse.tooltip(I18n.get(I18nKeys.DRAWER_COLLAPSE));
+    collapse.setOnAction(event -> drawer.setCollapsed(true));
+    drawer.tools().getChildren().add(collapse);
+
+    drawerPanes.put(DRAWER_ICON_ACTIVITY, drawerEmpty(I18n.get(I18nKeys.DRAWER_ACTIVITY_EMPTY)));
+    drawerPanes.put(DRAWER_ICON_OUTPUT, drawerEmpty(I18n.get(I18nKeys.DRAWER_OUTPUT_EMPTY)));
+    drawerPanes.put(DRAWER_ICON_LOGS, drawerEmpty(I18n.get(I18nKeys.DRAWER_LOGS_EMPTY)));
+
+    drawer.setOnTabSelected(id -> drawer.setContent(drawerPanes.get(id)));
+    drawer.tabStrip().select(DRAWER_ICON_ACTIVITY);
+    drawer.setContent(drawerPanes.get(DRAWER_ICON_ACTIVITY));
+    drawer.setCollapsed(true);
+    return drawer;
+  }
+
+  /**
+   * 打开抽屉并切到指定页签（状态栏 Logs 入口用）。
+   *
+   * @param id 页签 id
+   */
+  private void openDrawer(String id) {
+    drawer.tabStrip().select(id);
+    drawer.setContent(drawerPanes.get(id));
+    drawer.setCollapsed(false);
+  }
+
+  /**
+   * 抽屉空态一行（原型 {@code .drawer-empty}）。
+   *
+   * @param text 文案
+   * @return 节点
+   */
+  private Node drawerEmpty(String text) {
+    Label label = new Label(text);
+    label.getStyleClass().add("fx-drawer-empty");
+    label.setWrapText(true);
+    VBox box = new VBox(label);
+    box.getStyleClass().add("fx-drawer-pane");
+    return box;
   }
 
   /**
@@ -271,6 +356,112 @@ public final class Workbench extends VBox {
     if ("git".equals(preview)) {
       rightPanel.setCollapsed(false);
     }
+    // 抽屉默认折叠（原型 .drawer.collapsed{display:none}）；要看它得显式展开
+    if ("standard".equals(preview) || "drawer".equals(preview)) {
+      fillDrawerPreview();
+    }
+    if ("drawer".equals(preview)) {
+      openDrawer(DRAWER_ICON_ACTIVITY);
+    }
+  }
+
+  /**
+   * 预览：把抽屉三个页签填成原型 {@code #standard} 的内容。
+   *
+   * <p>只在 {@code -Dfablecode.preview} 下调用；生产启动抽屉保持空态（真实数据在阶段 B 接）。</p>
+   */
+  private void fillDrawerPreview() {
+    VBox activity = new VBox();
+    activity.getStyleClass().add("fx-drawer-pane");
+    activity.getChildren().addAll(
+        activityRow("10:24:03", LucideIcon.Glyph.CHECK_CIRCLE, "fx-act-ok", "Read",
+            "src/main/java/com/fablecode/ui/ChatPanel.java", "0.4s"),
+        activityRow("10:24:05", LucideIcon.Glyph.CHECK_CIRCLE, "fx-act-ok", "Edit",
+            "src/main/java/com/fablecode/acp/AcpClient.java", "1.1s"),
+        activityRow("10:24:08", LucideIcon.Glyph.CHECK_CIRCLE, "fx-act-ok", "Run",
+            "mvn -q -DskipTests compile", "12.4s"),
+        activityRow("10:24:21", LucideIcon.Glyph.ALERT_CIRCLE, "fx-act-fail", "Run",
+            "mvn -q -DskipTests compile", "0.9s"));
+    drawerPanes.put(DRAWER_ICON_ACTIVITY, activity);
+
+    Label note = new Label(I18n.get(I18nKeys.DRAWER_OUTPUT_NOTE));
+    note.getStyleClass().add("fx-drawer-note");
+    note.setWrapText(true);
+    Label output = new Label("[opencode] warn  MCP server \"filesystem\" did not respond within 5000ms\n"
+        + "[opencode] info  retrying model request (1/3)\n"
+        + "[opencode] error process exited with code 1\n"
+        + "[opencode] hint  check the model key configured by the CLI");
+    output.getStyleClass().add("fx-drawer-output");
+    VBox outputPane = new VBox(note, output);
+    outputPane.getStyleClass().add("fx-drawer-pane");
+    drawerPanes.put(DRAWER_ICON_OUTPUT, outputPane);
+
+    VBox logs = new VBox();
+    logs.getStyleClass().add("fx-drawer-pane");
+    logs.getChildren().addAll(
+        logRow("10:24:03.412", "INFO", "[acp]", "session/prompt id=7 status=started"),
+        logRow("10:24:03.418", "DEBUG", "[acp]", "session/update agent_message_chunk"),
+        logRow("10:24:08.120", "INFO", "[process]", "spawn command=mvn args=6 pid=24155"),
+        logRow("10:24:20.114", "ERROR", "[agent-stderr]", "process exited with code 1"),
+        logRow("10:24:21.004", "INFO", "[audit]", "acp.cancel promptId=7 decision=sent"));
+    drawerPanes.put(DRAWER_ICON_LOGS, logs);
+  }
+
+  /**
+   * 抽屉活动行（原型 {@code .act-line}）。
+   *
+   * @param time    时间
+   * @param glyph   状态图标
+   * @param state   状态样式类
+   * @param tool    工具名
+   * @param arg     参数（路径 / 命令）
+   * @param duration 耗时
+   * @return 行节点
+   */
+  private Node activityRow(String time, LucideIcon.Glyph glyph, String state, String tool,
+      String arg, String duration) {
+    Label timeLabel = new Label(time);
+    timeLabel.getStyleClass().add("fx-act-time");
+
+    Label toolLabel = new Label(tool);
+    toolLabel.getStyleClass().add("fx-act-tool");
+
+    Label argLabel = new Label(arg);
+    argLabel.getStyleClass().add("fx-act-arg");
+    HBox.setHgrow(argLabel, Priority.ALWAYS);
+    argLabel.setMaxWidth(Double.MAX_VALUE);
+
+    Label durationLabel = new Label(duration);
+    durationLabel.getStyleClass().add("fx-act-dur");
+
+    HBox row = new HBox(timeLabel, lucide(glyph, 13, state), toolLabel, argLabel, durationLabel);
+    row.getStyleClass().add("fx-act-line");
+    row.setAlignment(Pos.CENTER_LEFT);
+    return row;
+  }
+
+  /**
+   * 抽屉日志行（原型 {@code .log-line}）。
+   *
+   * @param time    时间戳
+   * @param level   级别
+   * @param channel 通道
+   * @param message 消息
+   * @return 行节点
+   */
+  private Node logRow(String time, String level, String channel, String message) {
+    Label timeLabel = new Label(time);
+    timeLabel.getStyleClass().add("fx-log-time");
+    Label levelLabel = new Label(level);
+    levelLabel.getStyleClass().add("fx-log-level");
+    Label channelLabel = new Label(channel);
+    channelLabel.getStyleClass().add("fx-log-channel");
+    Label messageLabel = new Label(message);
+    messageLabel.getStyleClass().add("fx-log-msg");
+    HBox row = new HBox(timeLabel, levelLabel, channelLabel, messageLabel);
+    row.getStyleClass().add("fx-log-line");
+    row.setAlignment(Pos.CENTER_LEFT);
+    return row;
   }
 
   /**
@@ -280,7 +471,12 @@ public final class Workbench extends VBox {
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
     Label env = new Label("JavaFX 27");
     env.getStyleClass().add("fx-status-env");
-    statusBar.addRight(env);
+
+    // 抽屉入口（原型状态栏的 Logs 按钮）：抽屉默认完全隐藏，没有这个按钮就没有回来的入口
+    Button logs = FButton.of(I18n.get(I18nKeys.STATUS_LOGS));
+    logs.getStyleClass().add("fx-status-logs");
+    logs.setOnAction(event -> openDrawer(DRAWER_ICON_LOGS));
+    statusBar.addRight(logs, env);
     rightPanel.setCollapsed(true);
   }
 

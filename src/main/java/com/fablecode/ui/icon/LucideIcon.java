@@ -37,7 +37,8 @@ public final class LucideIcon {
   private static final double STROKE = 1.75;
 
   /** 单个图元。 */
-  private static final Pattern ELEMENT = Pattern.compile("<(path|line|circle|rect)\\b([^>]*)/?>");
+  private static final Pattern ELEMENT =
+      Pattern.compile("<(path|line|polyline|polygon|circle|rect)\\b([^>]*)/?>");
 
   /**
    * 属性。
@@ -71,6 +72,20 @@ public final class LucideIcon {
     /** 分支（源码管理）。 */
     GIT("<line x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/>"
         + "<circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"M18 9a9 9 0 0 1-9 9\"/>"),
+    /** 时钟（抽屉 Activity 页签）。 */
+    CLOCK("<circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/>"),
+    /** 终端（抽屉 Output 页签）。 */
+    TERMINAL("<polyline points=\"4 17 10 11 4 5\"/><line x1=\"12\" x2=\"20\" y1=\"19\" y2=\"19\"/>"),
+    /** 卷轴（抽屉 Logs 页签）。 */
+    SCROLL("<path d=\"M15 12h-5\"/><path d=\"M15 8h-5\"/>"
+        + "<path d=\"M19 17V5a2 2 0 0 0-2-2H4\"/>"
+        + "<path d=\"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1"
+        + "a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3\"/>"),
+    /** 成功圆圈（活动状态）。 */
+    CHECK_CIRCLE("<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>"),
+    /** 告警圆圈（活动失败状态）。 */
+    ALERT_CIRCLE("<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/>"
+        + "<line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>"),
     /** 关闭。 */
     X("<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"),
     /** 加号。 */
@@ -173,6 +188,7 @@ public final class LucideIcon {
   private static Shape shapeOf(String tag, String attrs) {
     Matcher matcher = ATTR.matcher(attrs);
     String d = null;
+    String points = null;
     double x1 = 0;
     double y1 = 0;
     double x2 = 0;
@@ -202,6 +218,7 @@ public final class LucideIcon {
         case "width" -> w = num(value);
         case "height" -> h = num(value);
         case "rx" -> rx = num(value);
+        case "points" -> points = value;
         default -> {
           // 其余属性（stroke / fill 之类）颜色一律交给 CSS，这里忽略
         }
@@ -214,6 +231,8 @@ public final class LucideIcon {
         yield path;
       }
       case "line" -> new Line(x1, y1, x2, y2);
+      case "polyline" -> polyline(points, false);
+      case "polygon" -> polyline(points, true);
       case "circle" -> new Circle(cx, cy, r);
       case "rect" -> {
         Rectangle rect = new Rectangle(x, y, w, h);
@@ -223,6 +242,37 @@ public final class LucideIcon {
       }
       default -> null;
     };
+  }
+
+  /**
+   * 把 {@code points="x1 y1 x2 y2 …"} 转成描边路径。
+   *
+   * <p>
+   * Lucide 里不少图元用 {@code <polyline>}（时钟指针、终端的 {@code >}、勾选）。JavaFX 没有对应类，
+   * 用 {@link SVGPath} 走 {@code M/L} 表达最直接；{@code polygon} 再补一个 {@code Z} 闭合。
+   * 只描边不填充，与其它图元一致。
+   * </p>
+   *
+   * @param points  原始 points 串（可为 null）
+   * @param closed  是否闭合（polygon）
+   * @return 路径图元
+   */
+  private static Shape polyline(String points, boolean closed) {
+    SVGPath path = new SVGPath();
+    if (points == null || points.isBlank()) {
+      path.setContent("");
+      return path;
+    }
+    String[] numbers = points.trim().split("[\\s,]+");
+    StringBuilder d = new StringBuilder();
+    for (int i = 0; i + 1 < numbers.length; i += 2) {
+      d.append(i == 0 ? "M" : " L").append(numbers[i]).append(' ').append(numbers[i + 1]);
+    }
+    if (closed) {
+      d.append(" Z");
+    }
+    path.setContent(d.toString());
+    return path;
   }
 
   /**

@@ -142,3 +142,127 @@
 .icon-button:active .fx-activity-icon {
     -fx-stroke: -fx-fablex-text-primary;
 }
+
+
+/* ---------- 底部抽屉内容（原型 .drawer-body / .act-line / .drawer-empty） ---------- */
+.fx-drawer-pane {
+    -fx-padding: 0;
+    -fx-spacing: 0;
+}
+
+.fx-drawer-empty {
+    -fx-padding: 16 12 16 12;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+/* 页签图标：与文字同色（原型 .dtab svg 跟随 color） */
+.fx-drawer-tab-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+/* 活动行：78 时间 / 16 状态 / 工具 / 参数 / 耗时，行高 28（原型 .act-line） */
+.fx-act-line {
+    -fx-padding: 0 12 0 12;
+    -fx-spacing: 8;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-alignment: center-left;
+}
+
+.fx-act-line:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.fx-act-time {
+    -fx-min-width: 78;
+    -fx-pref-width: 78;
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.fx-act-tool {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+.fx-act-arg {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.fx-act-dur {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* 活动状态色：用主题里已有的三个语义文字色（-fx-fablex-text-*），不自己造 token */
+.fx-act-ok {
+    -fx-stroke: -fx-fablex-text-success;
+}
+
+.fx-act-fail {
+    -fx-stroke: -fx-fablex-text-danger;
+}
+
+.fx-act-run {
+    -fx-stroke: -fx-fablex-text-warning;
+}
+
+/* 输出页签：说明 + 等宽正文（原型 .pane-note / pre.output） */
+.fx-drawer-note {
+    -fx-padding: 8 12 6 12;
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.fx-drawer-output {
+    -fx-padding: 0 12 12 12;
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+/* 日志行（原型 .log-line） */
+.fx-log-line {
+    -fx-padding: 0 12 0 12;
+    -fx-spacing: 8;
+    -fx-min-height: 22;
+    -fx-pref-height: 22;
+    -fx-alignment: center-left;
+}
+
+.fx-log-time {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.fx-log-level {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.fx-log-channel {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+.fx-log-msg {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-regular;
+}
+
+/* 状态栏的 Logs 按钮（原型 .sb-btn）：矮一号，贴着状态栏 */
+.fx-status-logs {
+    -fx-min-height: 18;
+    -fx-pref-height: 18;
+    -fx-font-size: 11.5px;
+    -fx-padding: 0 6 0 6;
+}
