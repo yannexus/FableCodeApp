@@ -91,7 +91,9 @@
     -fx-min-height: -fx-fablex-title-height;
     -fx-pref-height: -fx-fablex-title-height;
     -fx-max-height: -fx-fablex-title-height;
-    -fx-background-color: -fx-fablex-title-button-background;
+    /* 常态不画背景：按钮撑满标题栏高度，不透明底色会盖掉父级那条 1px 底边（HB-026）。
+       原型 .win-btn 的 background 也是 transparent，只让 hover / pressed / 关闭红底去画。 */
+    -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-background-radius: 0;
     -fx-cursor: default;
@@ -951,14 +953,16 @@
  * 原型是 border-box：48 里含这 1px 线，内容 47 —— 视觉等价于这里的「48 内容 + 1px 覆盖层」。
  */
 .f-activity-bar {
-    -fx-background-color: -fx-fablex-border, -fx-fablex-control-background;
-    -fx-background-insets: 0 0 0 47, 0;
+    /* 层序：底色在前（先画＝在底），1px 线在后（后画＝盖在上面）。JavaFX 多层背景按声明顺序绘制，
+       与 CSS「第一个在最上」的直觉相反；写反了线会被不透明的底色整条盖掉（HB-023）。 */
+    -fx-background-color: -fx-fablex-control-background, -fx-fablex-border;
+    -fx-background-insets: 0, 0 0 0 47;
     -fx-padding: 6 0 6 0;
 }
 
 /* 左栏：线在右缘；右栏：线在左缘（原型 .activity.left / .right 的 border-right / border-left） */
 .f-activity-bar-right {
-    -fx-background-insets: 0 47 0 0, 0;
+    -fx-background-insets: 0, 0 47 0 0;
 }
 
 /* 项容器 48×36：按钮 36 居中，两侧各留 6；容器自己的背景留给选中指示条 */

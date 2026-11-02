@@ -4,8 +4,18 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.FxWindow;
 import com.fablecode.ui.shell.Workbench;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.scene.Scene;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
 import javafx.stage.Stage;
+
+import javax.imageio.ImageIO;
 
 /**
  * FableCode 的 JavaFX 入口：窗口层 + 工作台主体。
@@ -50,6 +60,47 @@ public final class FxApp extends Application {
     String appCss = FxApp.class.getResource("/com/fablecode/ui/fx-app.css").toExternalForm();
     window.scene().getStylesheets().add(appCss);
     window.show();
+
+    // 界面验收入口：-Dfablecode.shot=<png> 直接把场景渲染成图片后退出。
+    // 走 scene.snapshot 而不是抓屏：截图工具会被窗口前后叠放、最小化、DPI 缩放干扰
+    // （实测抓到过别的窗口、也抓到过被吸附成 974×1039 的窗口），而场景图导出拿到的是
+    // 确定的 CSS 像素，坐标可直接和原型量出的数值对齐。
+    String shot = System.getProperty("fablecode.shot", "");
+    if (!shot.isBlank()) {
+      Platform.runLater(() -> Platform.runLater(() -> {
+        writeScenePng(window.scene(), shot);
+        Platform.exit();
+      }));
+    }
+  }
+
+  /**
+   * 把场景渲染成 PNG（界面验收用）。
+   *
+   * <p>
+   * 只在 {@code -Dfablecode.shot} 下调用，生产启动不走这里。
+   * </p>
+   *
+   * @param scene 场景
+   * @param path  输出路径
+   */
+  private static void writeScenePng(Scene scene, String path) {
+    WritableImage image = scene.snapshot(null);
+    int width = (int) Math.round(image.getWidth());
+    int height = (int) Math.round(image.getHeight());
+    BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+    PixelReader reader = image.getPixelReader();
+    int[] row = new int[width];
+    for (int y = 0; y < height; y++) {
+      reader.getPixels(0, y, width, 1, PixelFormat.getIntArgbInstance(), row, 0, width);
+      out.setRGB(0, y, width, 1, row, 0, width);
+    }
+    try {
+      ImageIO.write(out, "png", new File(path));
+      System.out.println("scene shot " + path + " " + width + "x" + height);
+    } catch (IOException e) {
+      System.err.println("scene shot failed: " + e.getMessage());
+    }
   }
 
   /**

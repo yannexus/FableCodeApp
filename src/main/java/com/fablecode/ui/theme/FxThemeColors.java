@@ -181,15 +181,6 @@ public final class FxThemeColors {
     }
 
     /**
-     * 系统按钮常态底色（= 标题栏底色）。
-     *
-     * @return 颜色（token {@code -fx-fablex-title-button-background}）
-     */
-    public Color titleButtonBackground() {
-      return get("-fx-fablex-title-button-background");
-    }
-
-    /**
      * 标题文字色（= 主文字色）。
      *
      * @return 颜色（token {@code -fx-fablex-title-text}）

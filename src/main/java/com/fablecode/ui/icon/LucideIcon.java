@@ -2,6 +2,7 @@ package com.fablecode.ui.icon;
 
 import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Line;
@@ -38,8 +39,15 @@ public final class LucideIcon {
   /** 单个图元。 */
   private static final Pattern ELEMENT = Pattern.compile("<(path|line|circle|rect)\\b([^>]*)/?>");
 
-  /** 属性。 */
-  private static final Pattern ATTR = Pattern.compile("([a-zA-Z]+)=\"([^\"]*)\"");
+  /**
+   * 属性。
+   *
+   * <p>
+   * 名字里允许数字：SVG 的 {@code x1 / y1 / x2 / y2} 带数字，写成 {@code [a-zA-Z]+} 会在 {@code x} 处停下，
+   * 整个属性匹配失败 —— 结果是 {@code <line>} 的四个坐标全是 0，图元退化成一个小圆点（HB-024）。
+   * </p>
+   */
+  static final Pattern ATTR = Pattern.compile("([a-zA-Z][a-zA-Z0-9]*)=\"([^\"]*)\"");
 
   /**
    * 用工的图标。
@@ -140,9 +148,19 @@ public final class LucideIcon {
       }
       group.getChildren().add(shape);
     }
-    // 24 栅格 → 目标尺寸：在原点缩放，布局边界正好是 size×size
+    // 24 栅格 → 目标尺寸：绕原点缩放
     group.getTransforms().add(new Scale(size / 24.0, size / 24.0));
-    return group;
+
+    // 外面套一个定尺寸的「视口盒」：节点自身的 transform 不计入 layoutBounds，
+    // 直接把带 Scale 的 Group 交给外层，布局量到的是 24 栅格尺寸（≈21.9），肉眼看到的却是 16.5，
+    // 于是图标恒定向左上偏约 2px（HB-025，HB-015 的复发）。
+    // 原型是 .act-btn svg{width:20px;height:20px} 的 svg 视口盒被居中，这里等价。
+    Pane viewport = new Pane(group);
+    viewport.setMinSize(size, size);
+    viewport.setPrefSize(size, size);
+    viewport.setMaxSize(size, size);
+    viewport.setMouseTransparent(true);
+    return viewport;
   }
 
   /**

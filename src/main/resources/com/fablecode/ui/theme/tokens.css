@@ -62,8 +62,6 @@
     /* ============ 五、结构引用（指向上面或主题块里的 token，不要在节点上重复写） ============ */
     /* 内容区底色 = 窗口底色 */
     -fx-fablex-content-background: -fx-fablex-window-background;
-    /* 系统按钮常态底色 = 标题栏底色 */
-    -fx-fablex-title-button-background: -fx-fablex-title-background;
     /* 标题文字 = 主文字色 */
     -fx-fablex-title-text: -fx-fablex-text-primary;
     /* 系统按钮图标 = 次要文字色（原型 .win-btn 的 color:var(--text-2)） */
