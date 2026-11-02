@@ -74,7 +74,6 @@
 .fx-empty-icon {
     -fx-fill: transparent;
     -fx-stroke: -fx-fablex-text-secondary;
-    -fx-stroke-width: 1.4;
 }
 
 .fx-empty-title {
@@ -97,9 +96,6 @@
 .fx-panel-empty-icon {
     -fx-fill: transparent;
     -fx-stroke: -fx-fablex-text-placeholder;
-    -fx-stroke-width: 1.4;
-    -fx-scale-x: 1.6;
-    -fx-scale-y: 1.6;
 }
 
 .fx-panel-empty-title {

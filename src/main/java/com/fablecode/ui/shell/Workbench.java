@@ -10,6 +10,7 @@ import com.fablecode.ui.components.FTabBar;
 import com.fablecode.ui.components.FTabItem;
 import com.fablecode.ui.components.FTextArea;
 import com.fablecode.ui.conversation.ConversationView;
+import com.fablecode.ui.icon.LucideIcon;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -18,8 +19,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.SVGPath;
 
 /**
  * 工作台主体：活动栏 + 左右面板 + 中央页签区 + 状态栏（原型 {@code .workbench} 一行）。
@@ -49,12 +48,14 @@ public final class Workbench extends VBox {
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
 
-  /** 文件夹图标（工作区空态）。 */
-  private static final String ICON_FOLDER = "M1.5 3.5 h4 l1.5 2 h7.5 v7 h-13 z";
+  /** 活动栏图标边长（原型 .act-btn svg 20）。 */
+  private static final double ACTIVITY_ICON = 20;
 
-  /** 会话气泡图标（会话空态 / 活动栏）。 */
-  private static final String ICON_SESSION = "M2 2 h12 a1 1 0 0 1 1 1 v8 a1 1 0 0 1 -1 1 h-7 l-3.2 3 v-3 h-1.8 "
-      + "a1 1 0 0 1 -1 -1 v-8 a1 1 0 0 1 1 -1 z";
+  /** 面板空态图标边长（原型 .panel-empty .pe-ic 24）。 */
+  private static final double PANEL_ICON = 24;
+
+  /** 会话空态图标边长（原型 .empty .e-ic svg 28）。 */
+  private static final double EMPTY_ICON = 28;
 
   /** 左侧活动栏。 */
   private final FActivityBar leftBar = new FActivityBar(FActivityBar.Side.LEFT);
@@ -168,10 +169,7 @@ public final class Workbench extends VBox {
    * @return 空态节点
    */
   private Node emptyState(String title, String body) {
-    SVGPath icon = new SVGPath();
-    icon.setContent("M2 2 h12 a1 1 0 0 1 1 1 v8 a1 1 0 0 1 -1 1 h-7 l-3.2 3 v-3 h-1.8 "
-        + "a1 1 0 0 1 -1 -1 v-8 a1 1 0 0 1 1 -1 z");
-    icon.getStyleClass().add("fx-empty-icon");
+    Node icon = lucide(LucideIcon.Glyph.MESSAGE, EMPTY_ICON, "fx-empty-icon");
 
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-empty-title");
@@ -190,10 +188,12 @@ public final class Workbench extends VBox {
    * 活动栏：左栏两个面板入口 + 底部设置，右栏一个源码管理入口。
    */
   private void initActivityBars() {
-    leftBar.addItem(PANEL_WORKSPACE, icon(ICON_FOLDER), I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
-    leftBar.addItem(PANEL_SESSIONS, icon(ICON_SESSION), I18n.get(I18nKeys.ACTIVITY_SESSIONS));
-    leftBar.addBottomItem(ITEM_SETTINGS, icon("M8 5.2 a2.8 2.8 0 1 0 0 5.6 a2.8 2.8 0 1 0 0 -5.6 z "
-        + "M8 1.5 v1.6 M8 12.9 v1.6 M1.5 8 h1.6 M12.9 8 h1.6"), I18n.get(I18nKeys.ACTIVITY_SETTINGS));
+    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, ACTIVITY_ICON),
+        I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
+    leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, ACTIVITY_ICON),
+        I18n.get(I18nKeys.ACTIVITY_SESSIONS));
+    leftBar.addBottomItem(ITEM_SETTINGS, lucide(LucideIcon.Glyph.SETTINGS, ACTIVITY_ICON),
+        I18n.get(I18nKeys.ACTIVITY_SETTINGS));
     leftBar.setOnSelected(id -> {
       // 设置页还没做（下一步），先不让它把左栏切走，否则点一下界面就空掉
       if (!ITEM_SETTINGS.equals(id)) {
@@ -201,8 +201,7 @@ public final class Workbench extends VBox {
       }
     });
 
-    rightBar.addItem(PANEL_GIT, icon("M5 3.5 a1.5 1.5 0 1 0 0 3 a1.5 1.5 0 1 0 0 -3 z "
-        + "M11 9.5 a1.5 1.5 0 1 0 0 3 a1.5 1.5 0 1 0 0 -3 z M5 6.5 v5 a1.5 1.5 0 0 0 1.5 1.5 h3"),
+    rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, ACTIVITY_ICON),
         I18n.get(I18nKeys.ACTIVITY_GIT));
     rightBar.setOnSelected(id -> rightPanel.setCollapsed(!rightPanel.isCollapsed()));
   }
@@ -217,13 +216,13 @@ public final class Workbench extends VBox {
     if (PANEL_SESSIONS.equals(id)) {
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
       // 新建入口在面板头的 +，空态不再放第二个按钮（原型 #no-sessions）
-      leftPanel.setContent(panelEmpty(ICON_SESSION,
+      leftPanel.setContent(panelEmpty(LucideIcon.Glyph.MESSAGE,
           I18n.get(I18nKeys.SESSIONS_EMPTY_TITLE), I18n.get(I18nKeys.SESSIONS_EMPTY_BODY)));
       return;
     }
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
     // Open folder 等打开目录的流程接上再放按钮：不放点了没反应的入口（原型 #no-project）
-    leftPanel.setContent(panelEmpty(ICON_FOLDER,
+    leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
         I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
   }
 
@@ -235,14 +234,13 @@ public final class Workbench extends VBox {
    * 避免在窄栏里折成四五行的「墙」。
    * </p>
    *
-   * @param iconPath SVG 路径
-   * @param title    标题
-   * @param body     说明
+   * @param glyph 图标
+   * @param title 标题
+   * @param body  说明
    * @return 空态节点
    */
-  private Node panelEmpty(String iconPath, String title, String body) {
-    Node icon = icon(iconPath);
-    icon.getStyleClass().add("fx-panel-empty-icon");
+  private Node panelEmpty(LucideIcon.Glyph glyph, String title, String body) {
+    Node icon = lucide(glyph, PANEL_ICON, "fx-panel-empty-icon");
 
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-panel-empty-title");
@@ -292,14 +290,20 @@ public final class Workbench extends VBox {
    * @param pathData SVG 路径
    * @return 图标节点
    */
-  private Node icon(String pathData) {
-    SVGPath icon = new SVGPath();
-    icon.setContent(pathData);
-    icon.getStyleClass().add("fx-activity-icon");
-    icon.setStrokeWidth(1.4);
-    // 描边型图标必须清掉填充：SVGPath 默认填黑，不清就是一团黑方块（样式类名写错时也会这样）
-    icon.setFill(Color.TRANSPARENT);
-    return icon;
+  private Node lucide(LucideIcon.Glyph glyph, double size) {
+    return lucide(glyph, size, "fx-activity-icon");
+  }
+
+  /**
+   * 造一个 Lucide 图标（几何照抄原型 sprite，颜色由样式类决定）。
+   *
+   * @param glyph 图标
+   * @param size  边长
+   * @param style 形状上的样式类
+   * @return 图标节点
+   */
+  private Node lucide(LucideIcon.Glyph glyph, double size, String style) {
+    return LucideIcon.create(glyph, size, style);
   }
 
   /**
@@ -307,9 +311,7 @@ public final class Workbench extends VBox {
    */
   private void initRightPanel() {
     rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
-    rightPanel.setContent(panelEmpty("M5 3.5 a1.5 1.5 0 1 0 0 3 a1.5 1.5 0 1 0 0 -3 z "
-        + "M11 9.5 a1.5 1.5 0 1 0 0 3 a1.5 1.5 0 1 0 0 -3 z M5 6.5 v5 a1.5 1.5 0 0 0 1.5 1.5 h3",
-        I18n.get(I18nKeys.GIT_NO_REPO), ""));
+    rightPanel.setContent(panelEmpty(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.GIT_NO_REPO), ""));
     rightPanel.setCollapsed(true);
   }
 }

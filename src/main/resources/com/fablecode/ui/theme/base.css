@@ -24,12 +24,16 @@
  *
  * 高度取自 token：HeaderBar 默认 minHeight 是「系统按钮高度」，我们要设计稿的 38px，
  * 所以在 CSS 里显式给一次（样式表一旦设置，框架就不再覆盖它）。
- * 不画分隔线：层次交给底色差异表达。
+ * 底部分割线按原型补 1px（.titlebar border-bottom）；其余层次仍靠底色差异表达。
  */
 .f-title-bar {
     -fx-background-color: -fx-fablex-title-background;
     -fx-min-height: -fx-fablex-title-height;
     -fx-pref-height: -fx-fablex-title-height;
+    /* 底部 1px 分割线：原型 .titlebar 有 border-bottom，底色相近也要这条线，
+       否则标题栏和工作台黏成一片（2026-11-02 对照原型补回） */
+    -fx-border-color: transparent transparent -fx-fablex-border transparent;
+    -fx-border-width: 0 0 1 0;
 }
 
 /*

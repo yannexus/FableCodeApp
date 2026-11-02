@@ -44,7 +44,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.SVGPath;
+import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.theme.FxThemeColors;
 import javafx.util.Duration;
 
@@ -950,13 +950,8 @@ public final class FTabBar extends Region {
    * @return 图标节点
    */
   private static Node defaultCloseIcon() {
-    SVGPath path = new SVGPath();
-    path.setContent("M3 3 L9 9 M9 3 L3 9");
-    path.getStyleClass().add("f-tab-close-icon");
-    path.setStrokeWidth(1.2);
-    // 颜色不在这里写死：base.css 的 .f-tab-close-icon 按主题给描边色。
-    // 写死一个灰值，换主题后就会留着一处旧框架的色（2026-11-02 清掉 FableUI 遗留色）。
-    return path;
+    // 几何照抄原型的 Lucide x（24 栅格），渲染到 12px；颜色由 .f-tab-close-icon 给
+    return LucideIcon.create(LucideIcon.Glyph.X, 12, "f-tab-close-icon");
   }
 
   /**

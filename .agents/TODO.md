@@ -29,6 +29,7 @@
 
 ### 待修（按优先级）
 
+- [ ] **图标统一**：活动栏 / 空态 / 页签关闭已换成 `LucideIcon`（几何照抄原型 sprite，24 栅格、stroke 1.75、按尺寸缩放）；**标题栏三枚系统按钮仍是 10 栅格手绘路径**（`FTitleBarButton.PATH_*`），待连同 `iconContent()` 相关单测一起改成 Lucide minus/square/x。
 - [ ] **激活页签底色**：原型 `.tab.active{background:canvas}`，实测仍是 surface，只有顶部 2px 主色线；顺带检查页签栏底边框是否被激活页盖住。
 - [ ] **抽屉**：`FDrawer` 组件已就绪，未挂到中央区（Activity / Output / Logs 三页签）。
 - [ ] **分支条**：原型 `.branch-bar`（32 高）未实现，Workspace 面板缺它。

@@ -1,0 +1,219 @@
+package com.fablecode.ui.icon;
+
+import javafx.scene.Group;
+import javafx.scene.Node;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.SVGPath;
+import javafx.scene.shape.Shape;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
+import javafx.scene.transform.Scale;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Lucide 图标（24 栅格），几何与 {@code design/ui-prototype.html} 的 {@code <symbol>} 逐字一致。
+ *
+ * <p>
+ * <b>为什么不手写路径</b>：手绘「差不多」的图标在 16px 下能看，放大或换 DPI 就露馅——
+ * 库路径里的圆角半径、端点位置都是设计过的。这里直接照抄原型 sprite 里的 markup，
+ * 只有一处换算：原型 {@code .ic} 的 {@code stroke-width:1.75} 是 24 栅格单位，
+ * 渲染到 16px 时视觉描边约 1.17px，所以内部统一按 1.75 画，再整体缩放到目标尺寸。
+ * </p>
+ *
+ * <p>
+ * 颜色不走代码：每个形状都带上调用方给的样式类，由 CSS 的 {@code -fx-stroke} 决定
+ * （{@code .fx-activity-icon} 之类），换主题不用改这里。
+ * </p>
+ */
+public final class LucideIcon {
+
+  /** 描边宽度（24 栅格单位，与原型 .ic 一致）。 */
+  private static final double STROKE = 1.75;
+
+  /** 单个图元。 */
+  private static final Pattern ELEMENT = Pattern.compile("<(path|line|circle|rect)\\b([^>]*)/?>");
+
+  /** 属性。 */
+  private static final Pattern ATTR = Pattern.compile("([a-zA-Z]+)=\"([^\"]*)\"");
+
+  /**
+   * 用工的图标。
+   *
+   * <p>markup 直接来自原型的 symbol，不要在这里「优化」路径。</p>
+   */
+  public enum Glyph {
+    /** 文件夹（工作区）。 */
+    FOLDER("<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 "
+        + "7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>"),
+    /** 消息气泡（会话）。 */
+    MESSAGE("<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/>"),
+    /** 齿轮（设置）。 */
+    SETTINGS("<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 "
+        + "0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 "
+        + "0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 "
+        + "2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 "
+        + "2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 "
+        + "2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/>"
+        + "<circle cx=\"12\" cy=\"12\" r=\"3\"/>"),
+    /** 分支（源码管理）。 */
+    GIT("<line x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/>"
+        + "<circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"M18 9a9 9 0 0 1-9 9\"/>"),
+    /** 关闭。 */
+    X("<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>"),
+    /** 加号。 */
+    PLUS("<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>"),
+    /** 向下箭头。 */
+    CHEVRON_DOWN("<path d=\"m6 9 6 6 6-6\"/>"),
+    /** 向右箭头。 */
+    CHEVRON_RIGHT("<path d=\"m9 18 6-6-6-6\"/>"),
+    /** 搜索。 */
+    SEARCH("<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>"),
+    /** 垃圾桶。 */
+    TRASH("<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/>"
+        + "<path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>"),
+    /** 左侧面板。 */
+    PANEL_LEFT("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>"),
+    /** 最小化（标题栏）。 */
+    MINUS("<path d=\"M5 12h14\"/>"),
+    /** 最大化（标题栏）。 */
+    SQUARE("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>"),
+    /** 刷新。 */
+    REFRESH("<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/>"
+        + "<path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>"),
+    /** 文件。 */
+    FILE("<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>"
+        + "<path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>"),
+    /** 代码文件。 */
+    FILE_CODE("<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>"
+        + "<path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"m9 18 3-3-3-3\"/><path d=\"m15 12-3 3 3 3\"/>");
+
+    /** 原型 sprite 里的 shape markup。 */
+    private final String markup;
+
+    Glyph(String markup) {
+      this.markup = markup;
+    }
+
+    /**
+     * 原始 markup。
+     *
+     * @return markup
+     */
+    public String markup() {
+      return markup;
+    }
+  }
+
+  /**
+   * 工具类不允许实例化。
+   */
+  private LucideIcon() {
+  }
+
+  /**
+   * 造一个图标节点。
+   *
+   * @param glyph      图标
+   * @param size       目标边长（16 / 20 / 14 …）
+   * @param styleClass 形状上的样式类（决定描边色），可为 null
+   * @return 图标节点
+   */
+  public static Node create(Glyph glyph, double size, String styleClass) {
+    Group group = new Group();
+    Matcher element = ELEMENT.matcher(glyph.markup());
+    while (element.find()) {
+      Shape shape = shapeOf(element.group(1), element.group(2));
+      if (shape == null) {
+        continue;
+      }
+      shape.setFill(Color.TRANSPARENT);
+      shape.setStrokeWidth(STROKE);
+      shape.setStrokeLineCap(StrokeLineCap.ROUND);
+      shape.setStrokeLineJoin(StrokeLineJoin.ROUND);
+      if (styleClass != null) {
+        shape.getStyleClass().add(styleClass);
+      }
+      group.getChildren().add(shape);
+    }
+    // 24 栅格 → 目标尺寸：在原点缩放，布局边界正好是 size×size
+    group.getTransforms().add(new Scale(size / 24.0, size / 24.0));
+    return group;
+  }
+
+  /**
+   * 按标记名造图元。
+   *
+   * @param tag   标记名
+   * @param attrs 属性串
+   * @return 图元；不支持时返回 null
+   */
+  private static Shape shapeOf(String tag, String attrs) {
+    Matcher matcher = ATTR.matcher(attrs);
+    String d = null;
+    double x1 = 0;
+    double y1 = 0;
+    double x2 = 0;
+    double y2 = 0;
+    double cx = 0;
+    double cy = 0;
+    double r = 0;
+    double x = 0;
+    double y = 0;
+    double w = 0;
+    double h = 0;
+    double rx = 0;
+    while (matcher.find()) {
+      String key = matcher.group(1);
+      String value = matcher.group(2);
+      switch (key) {
+        case "d" -> d = value;
+        case "x1" -> x1 = num(value);
+        case "y1" -> y1 = num(value);
+        case "x2" -> x2 = num(value);
+        case "y2" -> y2 = num(value);
+        case "cx" -> cx = num(value);
+        case "cy" -> cy = num(value);
+        case "r" -> r = num(value);
+        case "x" -> x = num(value);
+        case "y" -> y = num(value);
+        case "width" -> w = num(value);
+        case "height" -> h = num(value);
+        case "rx" -> rx = num(value);
+        default -> {
+          // 其余属性（stroke / fill 之类）颜色一律交给 CSS，这里忽略
+        }
+      }
+    }
+    return switch (tag) {
+      case "path" -> {
+        SVGPath path = new SVGPath();
+        path.setContent(d);
+        yield path;
+      }
+      case "line" -> new Line(x1, y1, x2, y2);
+      case "circle" -> new Circle(cx, cy, r);
+      case "rect" -> {
+        Rectangle rect = new Rectangle(x, y, w, h);
+        rect.setArcWidth(rx * 2);
+        rect.setArcHeight(rx * 2);
+        yield rect;
+      }
+      default -> null;
+    };
+  }
+
+  /**
+   * 解析数字。
+   *
+   * @param value 文本
+   * @return 数值
+   */
+  private static double num(String value) {
+    return value == null || value.isBlank() ? 0 : Double.parseDouble(value.trim());
+  }
+}
