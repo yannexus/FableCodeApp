@@ -31,7 +31,9 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
-- 场景图导出（首选）：`java -Dfablecode.preview=standard|long -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
+- **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=standard|long|git|drawer -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
+  —— shot 模式**不显示窗口**，直接 `applyCss → layout → snapshot` 后退出（`FxApp.renderOffscreen`）；
+  默认 1424×892，可加 `-Dfablecode.shot.size=960x640`。抓屏只在必须看窗口层（系统按钮 / EXTENDED 装饰）时用。
   —— 直接渲染场景后退出，拿到 CSS 像素，不受窗口叠放 / 最小化 / 吸附干扰。
 - 抓屏（仅窗口层需要）：`scripts/shot-window.ps1 -Title FableCode -Out ...`（会被前台窗口遮挡，见 §9）。
 
@@ -78,7 +80,7 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 | **2026-11-02** | **UI 迁移到 JavaFX 27，删除 Swing/FableUI 全部实现** | 组件前缀仍 `F*`，但**源码在本仓库**（`ui/components`），不要再去 `D:\IdeaProjects\FableUI` 找 |
 | 2026-11-02 | **颜色来源改为 `ui/theme/*.css` 的 `-fx-fablex-*` token** | 取代 Swing 期的 `theme/fablecode-theme.css` + `--fc-*`；旧文件已无引用，可删 |
 | 2026-11-02 | **标题栏三枚系统按钮不换 Lucide** | 保留 18 栅格 1px 方头图形，原型 sprite 反向对齐 Java（UI_DESIGN §11.1「唯一例外」） |
-| 2026-11-02 | **UI 验收优先用场景图导出**（`-Dfablecode.shot`） | 抓屏只留给必须看真实窗口的场合（UI_DESIGN §16.5 第 4 步） |
+| 2026-11-02 | **UI 预览/验收必须离屏渲染**（`-Dfablecode.shot`，不显示窗口） | 抓屏只留给必须看真实窗口层的场合（UI_DESIGN §16.5 第 4 步、TODO 顶部规矩） |
 
 ## 6. 硬边界（违反即返工）
 
@@ -121,7 +123,7 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 - **子进程 stdout 只走协议**：任何调试输出混进 stdout 都会破坏 JSON-RPC 流；stderr 必须异步读，否则子进程会挂。
 - **OpenCode 免费模型可能临时不可用**：`OpenCodeAcpLiveTest` 的提示词用例受外部服务波动影响，必要时跳过。
 - **抓屏不可靠**：窗口被别的程序盖住时会拍到前台窗口；最小化时 `GetWindowRect` 返回 `-32000`；
-  也可能拍到被吸附改变的尺寸（实测抓到过 974×1039）。**首选场景图导出**。
+  也可能拍到被吸附改变的尺寸（实测抓到过 974×1039）。**一律走离屏渲染**（`-Dfablecode.shot`）。
 - **`.properties` 编码**：Java 9+ `ResourceBundle` 默认 UTF-8，不要回退到 `Properties.load(InputStream)` 的 ISO-8859-1 路径。
 - **`MessageFormat` 单引号要双写**（`It''s`）。
 - **`ui/components` 里 46 个组件有一半没被用过**：用之前先确认是否已在别处接线，不要因为「组件存在」就以为功能完成。

@@ -59,8 +59,9 @@
 - **窗口是 EXTENDED**：`stage.setWidth/Height` 是含边框尺寸，场景比窗口小一圈（1440×900 窗口 → 1424×892 场景）；
   标题栏用 JavaFX `HeaderBar`（left/center/right 槽位），不自绘。
 - **没有 i18n 框架**：文案全部走 `I18n` / `I18nKeys`（英文资源），组件里不许出现中文字面量。
-- **验收优先场景图导出**：`-Dfablecode.shot=<png>` 用 `scene.snapshot` 直接出图（CSS 像素，无窗口装饰）；
-  抓屏会被前台窗口遮挡 / 最小化返回 -32000 / 吸附改尺寸干扰。
+- **预览与验收必须离屏渲染**（2026-11-02 硬规则）：`-Dfablecode.shot=<png>` 在 shot 模式下**不显示窗口**，
+  直接 `applyCss → layout → snapshot` 后退出（`FxApp.renderOffscreen`，默认 1424×892，可 `-Dfablecode.shot.size=WxH`）；
+  抓屏只用于必须看窗口层（系统按钮 / EXTENDED 装饰）的场合——它会拍到前台窗口 / 最小化返回 -32000 / 吸附改尺寸。
 
 ## 已实测的 ACP / OpenCode 事实（2026-10-26）
 
