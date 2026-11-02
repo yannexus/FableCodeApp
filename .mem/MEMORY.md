@@ -128,8 +128,10 @@
   JavaFX 外壳（`FxWindow` + `ui/shell/Workbench`：标题栏 / 双活动栏 / 左右面板 / 页签栏 / 状态栏）；
   面板空态；会话正文 `ConversationView` + Markdown（`MarkdownRenderer`）；主题 token + `ThemePaletteTest`；
   图标 `LucideIcon`；预览 fixture（`ui/shell/PreviewFixtures`）与场景图导出。
-- **未完成（主体）**：会话服务接线（发消息 / 流式 / 取消）、输入器行为、多页签、抽屉、行内审批块、
-  工具活动行、文件树 / 会话列表 / 分支条接线、Git 面板内容、设置页、代码块语法高亮。
+- **未完成 · 阶段 A（UI 先做齐，2026-11-02 用户定的顺序）**：抽屉、行内审批块 + 结果行、工具活动行、
+  文件树 / 会话列表 / 分支条（预览数据接线）、多页签、设置页、Git 面板内容、输入器交互的视觉部分、代码块语法高亮。
+- **未完成 · 阶段 B（UI 评审后再接逻辑）**：会话服务接线（发消息 / 流式 / 取消）、权限往返、
+  真实数据源（目录 / Git / 会话索引）、设置页读写持久化、流式追底与 Jump to latest。
 - **测试**：`mvn -o test` → **65 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
   UI 侧没有 JavaFX 渲染测试，验收靠场景图导出 + 像素量取。
 
