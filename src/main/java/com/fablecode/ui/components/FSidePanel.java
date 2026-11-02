@@ -96,8 +96,13 @@ public class FSidePanel extends VBox {
   public FSidePanel(Side side) {
     this.side = Objects.requireNonNull(side, "side");
     getStyleClass().addAll("f-side-panel", "f-side-panel-" + side.suffix());
-    setMinWidth(0);
+    // 面板宽度是「固定的一列」，不是可被父容器抢的弹性列：
+    // 三个值都钉死默认宽，HBox 的收缩分配就动不了它（否则中央区 pref 一变大，
+    // 左右面板会被按比例各抢走几十像素 —— 展开右栏时左栏从 256 缩到 175，看着像在晃，HB-031）。
+    // 接 FSplitter 时只改 setMaxWidth / 拖动改 prefWidth，布局策略不变。
+    setMinWidth(side.width());
     setPrefWidth(side.width());
+    setMaxWidth(side.width());
 
     titleLabel.getStyleClass().add("f-side-panel-title");
     titleLabel.setMinWidth(0);

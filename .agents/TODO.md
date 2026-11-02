@@ -122,6 +122,9 @@
 - [x] **`FButton.Variant.BARE`（无底无边内联按钮）**：状态栏与代码块 `Copy`（原型 `.copy-btn`）用它。
   `BARE` 常态透明、悬停出 raised 底、按下 **sunken**、圆角 4、padding 0 7、**cursor hand**（显式，不靠继承）。
   **注意与已删的 `.btn-quiet` 区分**：内容区的次级行动仍用 `DEFAULT`。
+- [x] **三列宽度分配（HB-031）**：左右面板固定宽（`FSidePanel` 的 min=pref=max），中央区弹性
+  （`HGrow=ALWAYS` + `prefWidth=0`）。修掉「展开右栏 → 左栏 256→175、页签左移 72」的跳动。
+  待做：接 `FSplitter` 时只放开面板 `max` 与拖动改 `pref`；空间不足时的「先收右、再收左」降级策略。
 - [x] **状态栏三个 `.sb-btn`（`Workbench.statusButton`）**：Logs / Activity / Git，各带 13px Lucide 图标 +
   `-fx-graphic-text-gap: 5` + `FButton.Size.TINY`（20 / 11.5）+ `.on` 态（accent-soft 底 + accent-text 文字，
   由抽屉/右栏的 `collapsedProperty` 驱动）。右侧组间距 12、右内边距 8。**顺带删掉原型里没有的「JavaFX 27」标签**。

@@ -128,6 +128,10 @@ public final class Workbench extends VBox {
     VBox center = buildCenter();
     HBox main = new HBox(leftBar, leftPanel, center, rightPanel, rightBar);
     HBox.setHgrow(center, Priority.ALWAYS);
+    // 中央区的 pref 归零：它的宽度永远等于「剩余空间」，pref 不参与分配。
+    // 不归零的话会话正文（ScrollPane fitToWidth + TextFlow）会把 pref 撑到当前分配宽度（实测 1083），
+    // HBox 于是判定总 pref 超宽、开始按比例收缩所有子项 —— 左右面板跟着变窄（HB-031）。
+    center.setPrefWidth(0);
     VBox.setVgrow(main, Priority.ALWAYS);
 
     getChildren().addAll(main, statusBar);
