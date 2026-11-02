@@ -44,7 +44,8 @@ public final class FxApp extends Application {
     stage.setMinWidth(MIN_WINDOW_WIDTH);
     stage.setMinHeight(MIN_WINDOW_HEIGHT);
 
-    window.content(new Workbench());
+    // 预览入口：只为截图评审装载 fixture，生产启动不传该属性
+    window.content(new Workbench(System.getProperty("fablecode.preview", "")));
     // 应用级样式表挂在主题之后：里面的 .fx-* 类才能覆盖框架默认
     String appCss = FxApp.class.getResource("/com/fablecode/ui/fx-app.css").toExternalForm();
     window.scene().getStylesheets().add(appCss);

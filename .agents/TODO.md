@@ -34,7 +34,7 @@
 - [ ] **分支条**：原型 `.branch-bar`（32 高）未实现，Workspace 面板缺它。
 - [ ] **文件树 / 会话列表**：`FFileTree` / `FListView` 已就绪，未接数据源。
 - [ ] **设置页**：Agents / Logging / About 三页 + 编辑弹窗未做（`FSidePanel` 换内容可承载）。
-- [ ] **会话正文**：`FMessage` / `FMessageBody` / `FCodeBlock` / `FErrorBlock` / `FSystemNote` 已就绪，缺会话容器与流式追底。
+- [~] **会话正文**：`ConversationView` 已落地（消息 / 系统提示 / 错误块三类可渲染，限宽 840 + 滚动 + 空态）；预览入口 `-Dfablecode.preview=standard|long`。待补：Markdown（代码围栏/列表走 `MarkdownParser`）、流式追底与 Jump to latest、审批块与审批结果行。
 - [ ] **输入器行为**：Enter / Shift+Enter / IME / Send↔Stop / Agent 选择器 / 权限档位均未接（当前只有排版）。
 - [ ] **权限审批块**：行内审批视图未做（模型层 `ApprovalRequest` 等已在）。
 - [x] **空态原型缺失**：`No folder open` / `No sessions yet` 已补进原型（场景 `#no-project` / `#no-sessions`，`.panel-empty` 版式），Java 侧 `Workbench.panelEmpty(...)` 已按同一版式实现。`Open folder` 动作按钮待打开目录流程接上后再加。

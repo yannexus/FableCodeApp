@@ -49,6 +49,10 @@ public final class I18nKeys {
     public static final String CONVERSATION_EMPTY_TITLE = "conversation.empty.title";
     /** 会话空态说明（参数：Agent 名）。 */
     public static final String CONVERSATION_EMPTY_BODY = "conversation.empty.body";
+    /** 消息身份：用户。 */
+    public static final String CONVERSATION_YOU = "conversation.you";
+    /** 消息身份：未命名 Agent。 */
+    public static final String CONVERSATION_AGENT = "conversation.agent";
     /** 输入器占位（参数：Agent 名）。 */
     public static final String COMPOSER_PLACEHOLDER = "composer.placeholder";
     /** 输入器提示。 */

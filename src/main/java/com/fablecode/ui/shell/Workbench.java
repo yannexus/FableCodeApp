@@ -9,6 +9,7 @@ import com.fablecode.ui.components.FStatusBar;
 import com.fablecode.ui.components.FTabBar;
 import com.fablecode.ui.components.FTabItem;
 import com.fablecode.ui.components.FTextArea;
+import com.fablecode.ui.conversation.ConversationView;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -73,13 +74,22 @@ public final class Workbench extends VBox {
   /** 状态栏。 */
   private final FStatusBar statusBar = new FStatusBar();
 
-  /** 中央区的消息滚动区（空态与消息流都挂在这里）。 */
-  private final VBox thread = new VBox();
+  /** 会话正文（消息列 + 空态 + 滚动）。 */
+  private final ConversationView conversation = new ConversationView();
 
   /**
-   * 搭工作台。
+   * 搭工作台（生产路径：没有会话，显示空态）。
    */
   public Workbench() {
+    this(null);
+  }
+
+  /**
+   * 搭工作台，可选装预览 fixture。
+   *
+   * @param preview {@code standard} / {@code long}；其他值为空态
+   */
+  public Workbench(String preview) {
     getStyleClass().add("fx-workbench");
 
     VBox center = buildCenter();
@@ -93,6 +103,7 @@ public final class Workbench extends VBox {
     showLeftPanel(PANEL_WORKSPACE);
     initRightPanel();
     initStatusBar();
+    applyPreview(preview);
   }
 
   /**
@@ -103,15 +114,11 @@ public final class Workbench extends VBox {
   private VBox buildCenter() {
     tabBar.addTab(new FTabItem("session", I18n.get(I18nKeys.SESSIONS_NEW)));
 
-    thread.getStyleClass().add("fx-thread");
-    thread.getChildren().add(emptyState(I18n.get(I18nKeys.CONVERSATION_EMPTY_TITLE),
+    conversation.showEmpty(emptyState(I18n.get(I18nKeys.CONVERSATION_EMPTY_TITLE),
         I18n.get(I18nKeys.CONVERSATION_EMPTY_BODY, I18n.get(I18nKeys.APP_NAME))));
-    // 消息列限宽 840 居中（原型 .thread），外层容器负责居中与占满剩余高度
-    StackPane threadHost = new StackPane(thread);
-    threadHost.getStyleClass().add("fx-thread-host");
-    VBox.setVgrow(threadHost, Priority.ALWAYS);
+    VBox.setVgrow(conversation, Priority.ALWAYS);
 
-    VBox center = new VBox(tabBar, threadHost, buildComposer());
+    VBox center = new VBox(tabBar, conversation, buildComposer());
     center.getStyleClass().add("fx-center");
     return center;
   }
@@ -249,6 +256,19 @@ public final class Workbench extends VBox {
     box.getStyleClass().add("fx-panel-empty");
     box.setAlignment(Pos.CENTER);
     return box;
+  }
+
+  /**
+   * 预览入口：把 fixture 装进会话正文。生产启动不经过这里。
+   *
+   * @param preview 预览场景名
+   */
+  private void applyPreview(String preview) {
+    if ("standard".equals(preview)) {
+      conversation.setItems(PreviewFixtures.standard());
+    } else if ("long".equals(preview)) {
+      conversation.setItems(PreviewFixtures.longThread());
+    }
   }
 
   /**

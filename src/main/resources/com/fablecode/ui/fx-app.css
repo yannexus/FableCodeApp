@@ -54,8 +54,14 @@
     -fx-spacing: 24;
 }
 
-.fx-thread-host {
-    -fx-alignment: center;
+.fx-conversation {
+    -fx-background-color: -fx-fablex-window-background;
+}
+
+/* 滚动容器与视口都透出画布色，否则会露出 ScrollPane 默认底 */
+.fx-conversation-scroll,
+.fx-conversation-scroll > .viewport {
+    -fx-background-color: transparent;
 }
 
 /* 空态：图标 + 标题 + 一句说明，整体居中（原型 .empty） */
