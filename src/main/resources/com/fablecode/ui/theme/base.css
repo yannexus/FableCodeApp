@@ -134,9 +134,13 @@
 
 /* ==================== 标题栏插槽 ==================== */
 
-/* 插槽本身透明；背景交给里面业务控件 */
+/*
+ * 插槽本身**不能画背景**（连 transparent 都不行）。
+ * 原因：JavaFX 的可拾取性看「有没有 Background」，写 transparent 也算有 —— 槽位就会吃掉按下事件，
+ * 标题栏空白处拖不动窗口。留 null 才是真正的「点得穿」，事件落到 HeaderBar 背景上由它负责拖动。
+ */
 .f-title-slot {
-    -fx-background-color: transparent;
+    -fx-background-color: null;
 }
 
 /* ==================== 分隔条（FSplitter） ==================== */

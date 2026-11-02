@@ -12,8 +12,8 @@
 | **窗口与合成** | 窗口显示时序、帧、系统绘制行为 | HB-003、HB-005 |
 | **测量与取证** | 探针本身不可信导致误判 | HB-004、HB-006 |
 | **样式与主题** | CSS 层叠、token、渲染约定 | HB-007、HB-009 |
-| **布局与几何** | 对齐、尺寸计算、容器伸缩行为 | HB-015、HB-017 |
-| **API 语义** | 官方 API 的行为和名字字面意思不一致 | HB-008、HB-013、HB-016 |
+| **布局与几何** | 对齐、尺寸计算、容器伸缩行为 | HB-015、HB-017、HB-018 |
+| **API 语义** | 官方 API 的行为和名字字面意思不一致 | HB-008、HB-013、HB-016、HB-019 |
 | **构建与环境** | 工具链、PATH、进程生命周期 | HB-010、HB-011、HB-012 |
 | **迁移与升级** | 依赖升级带来的破坏性改名 | HB-014 |
 
@@ -36,6 +36,8 @@
 | HB-015 | 图标不居中、1px 描边发虚（`layoutBounds` 不含变换） | 布局与几何 |
 | HB-016 | 图标栈：官方 SVG 被拒、大 viewBox 撑爆布局、CSS 洗掉颜色 | API 语义 |
 | HB-017 | 浮层宽度塌陷成 70px；弹窗短内容被拉成整屏高 | 布局与几何 |
+| HB-018 | 标题栏拖不动：透明背景的槽位吃掉了按下事件 | 布局与几何 |
+| HB-019 | 最大化按钮点了没反应、也没有 Snap 菜单 | API 语义 |
 
 ---
 
@@ -543,6 +545,77 @@
 **教训**：遇到「尺寸不对」，先问**谁在拉伸、谁在压缩**：
 `StackPane` / `BorderPane` 会拉伸子节点，`VBox` / `HBox` 默认不拉伸 ——
 一个 `maxHeight/maxWidth` 就能定性。
+
+---
+
+## HB-018 标题栏拖不动：透明背景的槽位吃掉了按下事件
+
+**类型**：布局与几何
+
+**现象**：窗口能双击最大化（说明 `HeaderBar` 的拖动逻辑本身是好的），但**按住标题栏空白处拖不动**。
+
+**排查过程**：
+
+1. 先怀疑 `HeaderBar` 在 Windows 上没实现拖动 → 但同一套代码在上一个项目里用真实鼠标验证过能拖，
+   排除。
+2. 怀疑标题文字/图标吃掉事件：`Label` 有文本区域，是可拾取的 —— 改成 `setMouseTransparent(true)`，
+   **部分区域恢复，空白处依旧拖不动**。
+3. 转折点：把标题栏的三块布局结构列出来 —— `leftArea(HBox)` / `centerSlot(Pane)` / `rightArea(HBox)`。
+   其中 `centerSlot` **铺满中间全部宽度**，而 CSS 里写着：
+   ```css
+   .f-title-slot { -fx-background-color: transparent; }
+   ```
+4. 关键认知：JavaFX 判定一个 Region 能否接收鼠标，看的是**有没有 Background**，
+   `transparent` 也是 Background —— 于是这个「看起来透明」的槽位把中间整条都吃掉了，
+   按下事件根本到不了 `HeaderBar` 的背景。
+
+**根因**：把 CSS 的「透明」当成了「不存在」。在 JavaFX 里 `transparent` 是**有背景色但 alpha=0**，
+与「没有背景」在鼠标拾取上是两种语义。
+
+**解法**：`.f-title-slot { -fx-background-color: null; }`（清空背景才是真正的点得穿）；
+标题文字与图标额外设 `setMouseTransparent(true)`，让「按在标题上」也能拖。
+
+**验证**：真实鼠标拖动生效（自动化验不了，见 HB-012 的教训：合成事件驱动不了原生移动循环）。
+
+**教训**：布局里凡是「只做容器、不该接收鼠标」的节点，**背景要留 null，不是 transparent**；
+要它彻底不参与拾取，还可以 `setMouseTransparent(true)`。
+
+---
+
+## HB-019 最大化按钮点了没反应、也没有 Snap 菜单
+
+**类型**：API 语义
+
+**现象**：自绘的三枚标题栏按钮（`FTitleBarButton` 继承 `StackPane`）：
+点击没反应，悬停最大化按钮也**不出** Win11 的贴靠布局浮出菜单。
+
+**排查过程**：
+
+1. 先查事件：按钮自己挂了 `MOUSE_PRESSED` / `MOUSE_RELEASED`，`armed` 逻辑也写了，
+   按理点击会执行 `stage.setMaximized(...)`。
+2. 查「为什么点了没变化」→ 发现 `HeaderBar.setButtonType(...)` **从来没被调用过**。
+3. 读 `com.sun.javafx.scene.layout.HeaderButtonBehavior` 的源码才明白两件事：
+   - 声明 `buttonType` 之后，**动作由它执行**（`ICONIFY → setIconified`、
+     `MAXIMIZE → setMaximized(!isMaximized())`、`CLOSE → 派发 WINDOW_CLOSE_REQUEST`）；
+   - 命中码 `HTMINBUTTON / HTMAXBUTTON / HTCLOSE` 也是声明之后才有的 ——
+     **没有 `HTMAXBUTTON`，Windows 就不会给 Snap 浮出**。
+4. 顺带发现一个更隐蔽的坑：如果「自己执行动作」+「声明 buttonType」两件事都做，
+   最大化会被切换**两次**，表现正好是「点了没反应」。最小化/关闭因为幂等，看不出问题。
+
+**根因**：这套 API 的契约是「你只负责画，行为交给框架」。我按旧实现的习惯把行为也自己写了，
+既没有声明语义（于是没有 Snap、按下还可能被当成拖窗口），又留下了双重动作的隐患。
+
+**解法**：
+- 三枚按钮一律 `HeaderBar.setButtonType(node, ICONIFY/MAXIMIZE/CLOSE)`；
+- **不再自己执行动作**（`FTitleBarButton` 的 action 传 `null`），只保留三态视觉；
+- 最大化图标仍由 `stage.maximizedProperty()` 监听驱动（`bindStageState`），与行为解耦。
+
+**验证**：进程内探针用真实鼠标点击最大化按钮 → `maximized=false → true` 通过；
+真窗悬停最大化按钮 1.7 秒，Snap 浮出面板正常出现。
+
+**教训**：接入新 API 时先分清**谁负责行为**。官方的 caption 按钮语义是
+「声明类型 → 框架接管动作与命中码」，自己再写一遍轻则重复、重则互相抵消。
+另外「点了没反应」这个描述，第一怀疑对象应该是**动作被执行了两次**，而不是「没绑定」。
 
 ---
 

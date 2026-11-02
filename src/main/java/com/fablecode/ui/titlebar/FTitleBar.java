@@ -7,11 +7,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.HeaderBar;
-import javafx.scene.layout.HeaderButtonType;
-import javafx.scene.layout.Pane;
-import javafx.scene.layout.Priority;
+import javafx.scene.layout.*;
 import javafx.stage.Stage;
 
 /**
@@ -98,15 +94,27 @@ public class FTitleBar extends HeaderBar {
     titleIcon.setVisible(false);
     titleIcon.setManaged(false);
     titleLabel.getStyleClass().add("f-title-text");
+    // 标题文字与图标设为「鼠标穿透」：按在标题上应当拖窗口（用户直觉），
+    // 而不是被 Label 吃掉按下事件。Label 本身有文本区域，默认是可拾取的。
+    titleLabel.setMouseTransparent(true);
+    titleIcon.setMouseTransparent(true);
 
     titleBox.setAlignment(Pos.CENTER_LEFT);
     titleBox.setSpacing(WindowConstants.TITLE_SLOT_GAP);
     titleBox.getChildren().addAll(titleIcon, titleLabel);
 
-    minimizeButton = new FTitleBarButton(FTitleBarButton.Kind.MINIMIZE,
-        () -> stage.setIconified(true));
-    maximizeButton = new FTitleBarButton(FTitleBarButton.Kind.MAXIMIZE, this::toggleMaximized);
-    closeButton = new FTitleBarButton(FTitleBarButton.Kind.CLOSE, stage::close);
+    // 三枚按钮不自己执行动作：声明 buttonType 之后由 JavaFX 的 HeaderButtonBehavior 负责
+    // （最小化 → setIconified、最大化 → 切换、关闭 → 派发 WINDOW_CLOSE_REQUEST）。
+    // 为什么不能两头都做：那样最大化会被切换两次，等于「点了没反应」。
+    minimizeButton = new FTitleBarButton(FTitleBarButton.Kind.MINIMIZE, null);
+    maximizeButton = new FTitleBarButton(FTitleBarButton.Kind.MAXIMIZE, null);
+    closeButton = new FTitleBarButton(FTitleBarButton.Kind.CLOSE, null);
+
+    // 关键一步：声明 caption 语义。不声明的话 Windows 拿不到 HTMINBUTTON / HTMAXBUTTON /
+    // HTCLOSE，于是既没有悬停最大化按钮时的 Snap 浮出菜单，按下也会被当作标题栏开始拖窗口。
+    HeaderBar.setButtonType(minimizeButton, HeaderButtonType.ICONIFY);
+    HeaderBar.setButtonType(maximizeButton, HeaderButtonType.MAXIMIZE);
+    HeaderBar.setButtonType(closeButton, HeaderButtonType.CLOSE);
     HBox buttons = new HBox(minimizeButton, maximizeButton, closeButton);
     buttons.setAlignment(Pos.CENTER_RIGHT);
     buttons.getStyleClass().add("f-title-buttons");
@@ -131,18 +139,6 @@ public class FTitleBar extends HeaderBar {
     setLeft(leftArea);
     setCenter(centerSlot);
     setRight(rightArea);
-  }
-
-  /**
-   * 切换最大化 / 还原。
-   *
-   * <p>
-   * 不用 {@code WindowActions} 那套是因为 JavaFX 的 {@code setMaximized} 已经能正确
-   * 触发 Windows 的最大化动画与工作区几何（{@code EXTENDED} 下由 Glass 处理）。
-   * </p>
-   */
-  private void toggleMaximized() {
-    stage.setMaximized(!stage.isMaximized());
   }
 
   /**
