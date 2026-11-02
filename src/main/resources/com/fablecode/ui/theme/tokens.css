@@ -66,8 +66,8 @@
     -fx-fablex-title-button-background: -fx-fablex-title-background;
     /* 标题文字 = 主文字色 */
     -fx-fablex-title-text: -fx-fablex-text-primary;
-    /* 系统按钮图标 = 常规文字色 */
-    -fx-fablex-system-button-icon: -fx-fablex-text-regular;
+    /* 系统按钮图标 = 次要文字色（原型 .win-btn 的 color:var(--text-2)） */
+    -fx-fablex-system-button-icon: -fx-fablex-text-secondary;
     /* 覆盖层（弹层 / 抽屉）底色 = 标题栏底色 */
     -fx-fablex-background-overlay: -fx-fablex-title-background;
 

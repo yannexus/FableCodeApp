@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.layout.Priority;
@@ -19,8 +20,8 @@ import javafx.scene.layout.VBox;
  *
  * <p>
  * 只负责「按钮怎么排、当前哪个分区被选中」，不认分区语义（会话 / 文件 / 设置都由调用方给 id）。
- * 选中项外侧会画一条 2px 主色指示条：左栏画在左边，右栏画在右边 —— 按钮本身不知道停靠侧，
- * 所以指示条由这里统一画（见迁移文档 §12.3 B2 行）。
+ * 选中项外侧的 2px 主色指示条由样式表按停靠侧用背景层画（原型 {@code .act-btn.active::before}），
+ * 按钮本身不知道停靠侧，所以这里只负责把侧别挂成 {@code f-activity-bar-left/right} 样式类。
  * </p>
  *
  * <pre>{@code
@@ -37,7 +38,7 @@ public class FActivityBar extends VBox {
   /** 栏宽（原型 {@code .activity} 48）。 */
   private static final double BAR_WIDTH = 48;
 
-  /** 按钮项占位宽（与栏同宽，指示条才能贴到栏边缘）。 */
+  /** 按钮项占位宽（与栏同宽 48，指示条才贴得到栏边缘；按钮本身 36 由 FIconButton 定）。 */
   private static final double ITEM_WIDTH = 48;
 
   /** 按钮项高（原型 {@code .act-btn} 36）。 */
@@ -169,24 +170,17 @@ public class FActivityBar extends VBox {
       throw new IllegalArgumentException("活动栏 id 重复：" + id);
     }
 
+    // 按钮 36×36 居中在 48 的项里（原型 .act-btn 在 .activity 里 align-items:center，两侧各留 6）。
+    // 不要放宽 max 宽：StackPane 会把子节点撑到可用宽度，激活底色就会从 36×36 变成整条 48。
     FIconButton button = new FIconButton(icon, FIconButton.Size.ACTIVITY);
     button.tooltip(tooltip);
-    button.setMaxWidth(ITEM_WIDTH);
 
-    // 指示条画在项容器里：按钮只有 36 宽，画不进栏边缘的 6px 留白。
-    Region indicator = new Region();
-    indicator.getStyleClass().add("f-activity-indicator");
-    indicator.setMouseTransparent(true);
-    indicator.setMinWidth(2);
-    indicator.setPrefWidth(2);
-    indicator.setMaxWidth(2);
-    indicator.setMinHeight(18);
-    indicator.setPrefHeight(18);
-    indicator.setMaxHeight(18);
-
-    StackPane node = new StackPane(button, indicator);
+    // 选中指示条不建节点：原型是 .act-btn.active::before（2×18、圆角 1、贴栏边缘），
+    // 等价于项容器的背景层，由 base.css 按左右停靠侧给 -fx-background-insets。
+    // 建一个 2 宽的 Region 反而会被 StackPane 的对齐拉去压住按钮，且半像素处会被抗锯齿摊开。
+    StackPane node = new StackPane(button);
     node.getStyleClass().add("f-activity-item");
-    node.setAlignment(side == Side.LEFT ? Pos.CENTER_LEFT : Pos.CENTER_RIGHT);
+    node.setAlignment(Pos.CENTER);
     node.setMinWidth(ITEM_WIDTH);
     node.setPrefWidth(ITEM_WIDTH);
     node.setMaxWidth(ITEM_WIDTH);
@@ -222,6 +216,8 @@ public class FActivityBar extends VBox {
     FDivider divider = FDivider.horizontal();
     divider.getStyleClass().add("f-activity-divider");
     divider.setMaxWidth(DIVIDER_WIDTH);
+    // 原型 .activity .divider 有 margin:5px 0，叠加组内 2px 间距
+    VBox.setMargin(divider, new Insets(5, 0, 5, 0));
     bottomGroup.getChildren().add(divider);
     bottomDividerAdded = true;
   }

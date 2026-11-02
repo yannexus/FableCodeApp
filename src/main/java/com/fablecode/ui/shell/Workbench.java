@@ -267,6 +267,10 @@ public final class Workbench extends VBox {
     } else if ("long".equals(preview)) {
       conversation.setItems(PreviewFixtures.longThread());
     }
+    // 右侧活动栏默认收起（原型 §3.2），要看右栏选中态必须显式展开
+    if ("git".equals(preview)) {
+      rightPanel.setCollapsed(false);
+    }
   }
 
   /**

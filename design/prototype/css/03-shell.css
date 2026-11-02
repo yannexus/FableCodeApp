@@ -36,7 +36,8 @@ body.is-small .app{
 .titlebar .spacer{flex:1}
 .win-controls{display:flex;height:40px;margin-left:12px;flex:none}
 .win-btn{width:44px;display:grid;place-items:center;border:none;background:transparent;color:var(--text-2);cursor:pointer;padding:0}
-.win-btn svg{width:14px;height:14px}
+.win-btn svg{width:18px;height:18px;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter}
+/* 方头/1px 是 Windows 系统按钮的观感，也是 Java 侧 .f-title-icon 的取值；别让 .ic 的 1.75/round 盖掉 */
 .win-btn:hover{background:var(--raised);color:var(--text)}
 .win-btn.close:hover{background:#c94a4a;color:#fff}
 

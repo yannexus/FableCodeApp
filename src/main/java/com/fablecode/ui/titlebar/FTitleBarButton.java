@@ -26,6 +26,14 @@ import javafx.scene.shape.SVGPath;
  * </p>
  *
  * <p>
+ * <b>图标是这枚按钮的例外：保留 18 栅格的手绘图元，不换成 Lucide</b>（2026-11-02 决定）。
+ * 理由有三：Windows 标题栏按钮的笔画本来就是 1px、方头、无圆角的直角图形，换成 Lucide 会带上
+ * 圆头圆角与 1.02px 的缩放笔画；这三个图形是自绘标题栏的一部分，跟应用内图标不是同一套语义；
+ * 而改造要连带改原型与单测，收益仅是「看起来统一」。原型 {@code .win-btn} 已按本类改回同一组
+ * 路径（{@code #i-win-min / #i-win-max / #i-win-close}），两边以这份代码为准。
+ * </p>
+ *
+ * <p>
  * <b>居中为什么用 {@link StackPane} + {@link Group}</b>：图标是 {@link SVGPath}（非 resizable），
  * 它的原点在路径坐标里（例如关闭图标从 (4,4) 画到 (14,14)）。按「18×18 视口」手算偏移会让图标
  * 偏上偏左；{@code StackPane} 按子节点包围盒居中，天然正确。

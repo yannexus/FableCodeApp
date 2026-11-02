@@ -108,6 +108,11 @@
     -fx-background-color: -fx-fablex-title-button-hover;
 }
 
+/* 悬停时图标升到主文字色（原型 .win-btn:hover{color:var(--text)}） */
+.f-title-button:hover .f-title-icon {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
 .f-title-button:pressed {
     -fx-background-color: -fx-fablex-title-button-pressed;
 }
@@ -126,7 +131,10 @@
     -fx-stroke: -fx-fablex-close-icon-active;
 }
 
-/* 图标：描边型矢量（fill 透明 + 1px 描边），颜色跟主题走 */
+/*
+ * 图标：描边型矢量（fill 透明 + 1px 描边），颜色跟主题走。
+ * 这三个图形刻意不用 Lucide：Windows 标题栏按钮就是 1px、方头的直角线条，原型已按本类改回同一组路径。
+ */
 .f-title-icon {
     -fx-fill: transparent;
     -fx-stroke: -fx-fablex-system-button-icon;
@@ -935,35 +943,45 @@
 
 /* ---------- FActivityBar（48 宽） ---------- */
 
+/*
+ * 活动栏 48 宽 + 6 的上下内边距（原型 .activity width:48 padding:6px 0）。
+ *
+ * 与面板相邻的 1px 线用**背景层**画，不用 border：JavaFX 的 border 属于 insets，会从内容宽度里
+ * 吃掉 1px（48 → 47），36 的按钮随之落在 x=5.5 的半像素上，2px 指示条被抗锯齿摊成 3px 且左右不对称。
+ * 原型是 border-box：48 里含这 1px 线，内容 47 —— 视觉等价于这里的「48 内容 + 1px 覆盖层」。
+ */
 .f-activity-bar {
-    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-color: -fx-fablex-border, -fx-fablex-control-background;
+    -fx-background-insets: 0 0 0 47, 0;
     -fx-padding: 6 0 6 0;
 }
 
-/* 左栏：右边一条分割线；右栏：左边一条（与原型 .activity.left / .right 一致） */
-.f-activity-bar-left {
-    -fx-border-color: transparent -fx-fablex-border transparent transparent;
-    -fx-border-width: 0 1 0 0;
-}
-
+/* 左栏：线在右缘；右栏：线在左缘（原型 .activity.left / .right 的 border-right / border-left） */
 .f-activity-bar-right {
-    -fx-border-color: transparent transparent transparent -fx-fablex-border;
-    -fx-border-width: 0 0 0 1;
+    -fx-background-insets: 0 47 0 0, 0;
 }
 
-/* 项容器只负责占位与指示条，背景交给内部 FIconButton */
+/* 项容器 48×36：按钮 36 居中，两侧各留 6；容器自己的背景留给选中指示条 */
 .f-activity-item {
-    -fx-background-color: transparent;
-}
-
-/* 常态指示条透明，选中才点亮；位置（左/右）由代码按停靠侧决定 */
-.f-activity-indicator {
     -fx-background-color: transparent;
     -fx-background-radius: 1;
 }
 
-.f-activity-item:active .f-activity-indicator {
+/*
+ * 选中指示条 = 原型 .act-btn.active::before：
+ *   width:2px; top:9px; bottom:9px; border-radius:1px;
+ *   left:-6px（左栏）/ right:-6px（右栏）—— 即贴在 48 栏的最外缘。
+ * 这里用背景层表达：48×36 的项里挖出 2×18 的色块（左右各差 46/0 或 0/46），
+ * 尺寸、圆角、位置全部落在整数像素上，不会像半像素那样被抗锯齿摊成 3px。
+ */
+.f-activity-bar-left .f-activity-item:active {
     -fx-background-color: -fx-fablex-color-primary;
+    -fx-background-insets: 9 46 9 0;
+}
+
+.f-activity-bar-right .f-activity-item:active {
+    -fx-background-color: -fx-fablex-color-primary;
+    -fx-background-insets: 9 0 9 46;
 }
 
 /* 底部工具组上方的短分隔线：24 宽，不撑满整栏 */

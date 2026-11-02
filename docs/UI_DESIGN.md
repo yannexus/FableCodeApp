@@ -379,6 +379,10 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 活动栏图标目标 20，控件内 16，描边风格一致；命中区大于图形本身。左侧 folder、message-square/settings，右侧 git-branch 等名称以 Lucide 官方目录为准；没有能力的工具不预置图标。
 
+**唯一例外：标题栏三枚系统按钮**（最小化 / 最大化-还原 / 关闭，`FTitleBarButton`）。它们是自绘标题栏的一部分，几何与 Windows 原生按钮同构：18 栅格、1px 描边、方头方角（`M4 9 H14` / `M4 4 H14 V14 H4 Z` / `M3 7 H11 V15 H3 Z M7 3 H15 V11` / `M4 4 L14 14 M14 4 L4 14`）。原型 sprite 里的 `#i-win-min / #i-win-max / #i-win-restore / #i-win-close` 与这几个路径**逐字一致**，且 `.win-btn svg` 显式写 `stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter`，不让 `.ic` 的 1.75/round 盖掉。
+
+2026-11-02 决议：这三枚**不换成 Lucide**。原因——换过去会带上圆头圆角与 1.02px 的缩放笔画，与系统按钮该有的「细、直、克制」相反；它们也不承载应用内图标语义，不参与图标库统一。**除此之外仍只允许 Lucide**：这条例外只覆盖这三枚按钮，不是「手绘也行」的开口，新增任何图标仍须走 sprite。原型与 Java 以 `FTitleBarButton` 的路径为唯一真源：改一边必须同时改另一边。
+
 ### 11.2 文案与国际化
 
 所有应用自带可见文案、tooltip、可访问名称经 I18nKeys + I18n.get；首期仅英文 Sentence case。按钮用具体动词，错误写清影响与下一步；不用“稍后实现”的通知冒充功能。缺 key 显示 key 并 WARN，不出现空白或 !key!。Agent 文本、路径、分支、协议字段、命令保持原文。资源不含 HTML/代码，MessageFormat 单引号双写；基础与 en bundle 同步。只给真实新增界面添加 key，不复活旧文案包。
@@ -441,7 +445,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | 切换项目/会话 | 旧回调、连接中发送、草稿 | 消息/工具事件不会进入错误工作区或会话 |
 | Git 干净/错误/无 git | 共享快照、分组、过期标记 | 不伪报干净或切换成功，不并发切换 |
 | 配置保存/冲突/只读 | 就地错误、取消、备份 | 不丢未保存输入，不静默覆盖外部修改 |
-| 图标一致性 | 仅 Lucide、尺寸/描边/颜色 | 无手绘/字符/第二套图标库图标；所有图标来源可追溯且许可齐备 |
+| 图标一致性 | 应用内仅 Lucide、尺寸/描边/颜色 | 无字符/第二套图标库图标；标题栏三枚系统按钮按 §11.1 例外与原型逐字一致；其余图标来源可追溯且许可齐备 |
 | 键盘与读屏 | Tab、方向键、焦点回归、名称 | 所有主路径可用键盘完成，不靠颜色判断 |
 | 日志/导出 | 敏感内容、内存视图、权限失败 | 不泄密、不扫源码、不阻塞 EDT |
 | **原型一致性（结构）** | 区域划分、层级、顺序、默认开合 | 与 `design/ui-prototype.html` 对应场景逐项一致；无自创面板、无多余卡片/装饰、无缺失区域 |
@@ -624,7 +628,8 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 1. **读原型**：打开 `design/ui-prototype.html`，切到对应场景。现有场景：`standard` / `small` / `empty` / `no-project` / `no-sessions` / `tabs` / `long` / `running` / `permission` / `git` / `settings` / `settings-readonly` / `settings-dirty` / `settings-invalid` / `settings-empty`（也可用 URL hash 直接打开，如 `ui-prototype.html#settings-readonly`）。
    **前置硬规则：原型里没有的界面或状态，一律先补原型（含场景入口），经确认后再写 Java。** 不允许「先按规范文字自行发明一个界面，再去登记偏差」——那会把评审变成事后追认。
    **空态、加载态、错误态同样算「界面」**：不能因为「只是几行字」就在 Java 里随手写。缺哪个状态就先在原型里加场景（2026-11-02 补 `#no-project` / `#no-sessions` 就是这条规则的执行）。
-2. **抄取值**：把该场景用到的尺寸、颜色、间距、文案记到实现清单，不凭印象。
+2. **抄取值（按代码，不按眼睛）**：把该场景用到的尺寸、颜色、间距、文案从 `design/prototype/css/*.css` 与 HTML 标记里**逐条抄下来**——写下具体声明（如 `.act-btn.active::before{width:2px;top:9px;bottom:9px;border-radius:1px}`），再翻译成 JavaFX 属性。**不许对着截图目测估个数**：截图自带缩放、抗锯齿与窗口隐形边框，看一眼得出的值经常差 1–2px 且无法复核。凡是实现与原型对不上，第一动作是回去读那条 CSS 原文，而不是调像素。
+   已踩过的例子：把「栏 48 + 1px border」当成「内容 48」（JavaFX 的 border 属 insets，会扣内容宽度，见 HB-022），以及把 2px 指示条做成布局子节点后左右粗细不一致。
 3. **静态骨架**：先只做布局与样式，用固定假数据（明确标记为 fixture），不接服务。
 4. **截图比对**：100% / 125% / 150% 各截一张，与原型同尺寸并排看差异，逐条判断是「允许」还是「需登记」。
 5. **登记**：需登记的写进偏差表，含原因与影响；能改的先改，改不了再登记。
