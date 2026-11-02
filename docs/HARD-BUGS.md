@@ -11,7 +11,7 @@
 | **原生互操作** | JNA / Win32 / 窗口过程相关的坑 | HB-001、HB-002 |
 | **窗口与合成** | 窗口显示时序、帧、系统绘制行为 | HB-003、HB-005 |
 | **测量与取证** | 探针本身不可信导致误判 | HB-004、HB-006 |
-| **样式与主题** | CSS 层叠、token、渲染约定 | HB-007、HB-009 |
+| **样式与主题** | CSS 层叠、token、渲染约定 | HB-007、HB-009、HB-020 |
 | **布局与几何** | 对齐、尺寸计算、容器伸缩行为 | HB-015、HB-017、HB-018 |
 | **API 语义** | 官方 API 的行为和名字字面意思不一致 | HB-008、HB-013、HB-016、HB-019 |
 | **构建与环境** | 工具链、PATH、进程生命周期 | HB-010、HB-011、HB-012 |
@@ -36,8 +36,9 @@
 | HB-015 | 图标不居中、1px 描边发虚（`layoutBounds` 不含变换） | 布局与几何 |
 | HB-016 | 图标栈：官方 SVG 被拒、大 viewBox 撑爆布局、CSS 洗掉颜色 | API 语义 |
 | HB-017 | 浮层宽度塌陷成 70px；弹窗短内容被拉成整屏高 | 布局与几何 |
-| HB-018 | 标题栏拖不动：透明背景的槽位吃掉了按下事件 | 布局与几何 |
+| HB-018 | 标题栏拖不动：中间空槽位撑满整条，吃掉了拖动区 | 布局与几何 |
 | HB-019 | 最大化按钮点了没反应、也没有 Snap 菜单 | API 语义 |
+| HB-020 | `-fx-padding` 不接受 looked-up 值（其余尺寸属性接受） | 样式与主题 |
 
 ---
 
@@ -548,37 +549,46 @@
 
 ---
 
-## HB-018 标题栏拖不动：透明背景的槽位吃掉了按下事件
+## HB-018 标题栏拖不动：中间那个空槽位把整条拖动区吃掉了
 
 **类型**：布局与几何
 
 **现象**：窗口能双击最大化（说明 `HeaderBar` 的拖动逻辑本身是好的），但**按住标题栏空白处拖不动**。
 
-**排查过程**：
+**排查过程**（含两次误判，值得完整看）：
 
-1. 先怀疑 `HeaderBar` 在 Windows 上没实现拖动 → 但同一套代码在上一个项目里用真实鼠标验证过能拖，
-   排除。
-2. 怀疑标题文字/图标吃掉事件：`Label` 有文本区域，是可拾取的 —— 改成 `setMouseTransparent(true)`，
-   **部分区域恢复，空白处依旧拖不动**。
-3. 转折点：把标题栏的三块布局结构列出来 —— `leftArea(HBox)` / `centerSlot(Pane)` / `rightArea(HBox)`。
-   其中 `centerSlot` **铺满中间全部宽度**，而 CSS 里写着：
-   ```css
-   .f-title-slot { -fx-background-color: transparent; }
-   ```
-4. 关键认知：JavaFX 判定一个 Region 能否接收鼠标，看的是**有没有 Background**，
-   `transparent` 也是 Background —— 于是这个「看起来透明」的槽位把中间整条都吃掉了，
-   按下事件根本到不了 `HeaderBar` 的背景。
+1. 先怀疑 `HeaderBar` 在 Windows 上没实现拖动 → 同一套代码在上一个项目里用真实鼠标验证过能拖，排除。
+2. 怀疑标题文字 / 图标吃掉事件：`Label` 有文本区域，是可拾取的 —— 改成
+   `setMouseTransparent(true)`，**没变化**。
+3. **误判一**：看到 CSS 里 `.f-title-slot { -fx-background-color: transparent; }`，认定「transparent
+   也是 Background，所以槽位吃鼠标」，改成 `null` —— 没变化。因为 **`-fx-background-color: null`
+   不是合法取值，会被 CSS 解析器整条忽略**，等于没改。
+4. 用 `Robot` 打点读事件目标，确认按下落在 `Pane[f-title-slot]` 上：`Region` 的
+   `pickOnBounds` **默认 true**，节点只要在布局范围内就参与拾取，跟有没有 Background 无关 ——
+   「透明与否」这个方向从一开始就是错的。
+5. 转折点：把标题栏结构画出来 —— `leftArea(HBox)` / `centerSlot(Pane)` / `rightArea(HBox)`，
+   而 `centerSlot` 被 `HBox.setHgrow(..., ALWAYS)` + `HeaderBar` 的「center 撑满可用宽度」**双重拉伸**，
+   于是它铺满从标题文字到按钮之间的全部空间。按在空白处，事件目标永远是它。
 
-**根因**：把 CSS 的「透明」当成了「不存在」。在 JavaFX 里 `transparent` 是**有背景色但 alpha=0**，
-与「没有背景」在鼠标拾取上是两种语义。
+**根因**：把旧 Swing 实现的「三槽位」布局搬到了 `HeaderBar` 上。`HeaderBar` 自己就有
+`left / center / right` 三个区和 `alignment / margin` 约束，再叠一层槽位等于用两个布局系统抢同一块地，
+而 `center` 的语义是「**撑满**中间」，空容器照样撑满 —— 整条拖动区就这样被一个「空盒子」吃干净了。
 
-**解法**：`.f-title-slot { -fx-background-color: null; }`（清空背景才是真正的点得穿）；
-标题文字与图标额外设 `setMouseTransparent(true)`，让「按在标题上」也能拖。
+**解法**：删掉槽位体系，按原生长法重排（`FTitleBar` 现在只有左区标题 + 右区按钮）：
+- `setLeft(图标+标题)`，`setRight(按钮组)`，**`center` 保持 null**；需要居中内容时单独调用
+  `setCenterContent(...)`，并在文档里写明它会撑满；
+- 拖动判定交给 `HeaderDragType`：标题区 `DRAGGABLE_SUBTREE`（文字、图标也算可拖），
+  按钮区与后加的业务控件 `NONE`。不再用 `setMouseTransparent` 绕命中测试 ——
+  那把「不参与交互」和「可以拖动」混成了一件事；
+- `FTitleBarSlot` 整个类删除，`.f-title-slot` 样式删除。
 
-**验证**：真实鼠标拖动生效（自动化验不了，见 HB-012 的教训：合成事件驱动不了原生移动循环）。
+**验证**：`Robot` 打点的按下目标从 `Pane[f-title-slot]` 变成 `FTitleBar`；**真实鼠标拖动通过**
+（用户手动确认）。结构探针另测：标题栏高 38、`center == null`、三枚按钮各 44×38 且贴右缘。
 
-**教训**：布局里凡是「只做容器、不该接收鼠标」的节点，**背景要留 null，不是 transparent**；
-要它彻底不参与拾取，还可以 `setMouseTransparent(true)`。
+**教训**：换布局框架时**不要搬运旧框架的结构**，先读新框架的布局契约（`HeaderBar` 的 center 会撑满、
+background 默认可拖）。另外「节点的背景是 transparent 还是 null」与「节点会不会被拾取」无关 ——
+`Region.pickOnBounds` 默认 true，要它不挡事件得用 `HeaderDragType` 或 `mouseTransparent`，
+改 background 只是改外观。
 
 ---
 
@@ -616,6 +626,31 @@
 **教训**：接入新 API 时先分清**谁负责行为**。官方的 caption 按钮语义是
 「声明类型 → 框架接管动作与命中码」，自己再写一遍轻则重复、重则互相抵消。
 另外「点了没反应」这个描述，第一怀疑对象应该是**动作被执行了两次**，而不是「没绑定」。
+
+---
+
+## HB-020 `-fx-padding` 不接受 looked-up 值，其余尺寸属性接受
+
+**类型**：样式与主题
+
+**现象**：把标题区左侧留白写成 `-fx-padding: 0 0 0 -fx-fablex-title-inset;`（token 里定义 `12px`），
+运行时控制台报：
+`ClassCastException: class java.lang.Double cannot be cast to class javafx.css.Size`
+，且该条规则整条不生效（留白丢失）。
+
+**排查过程**：先确认 token 本身没问题（同文件里 `-fx-spacing: -fx-fablex-title-gap` 生效）。
+差别在目标属性的类型：`-fx-padding` 走 `InsetsConverter`，需要 `Size` 对象；
+looked-up 变量在解析后是 `Double`，转换直接失败。`-fx-spacing` / `-fx-min-width` / `-fx-pref-height`
+的目标类型就是 `Double`，所以同样的写法没问题。
+
+**根因**：JavaFX CSS 的 looked-up 值支持是**按目标类型**的，不是通用的「变量替换」。
+
+**解法**：padding 写同值字面量（`12px`），并在 token 文件里注明原因；其余属性继续用 token。
+
+**验证**：清掉报错，标题左侧留白 12px（结构探针量得标题区宽 90 = 12 + 16 图标 + 8 间距 + 文字）。
+
+**教训**：用 CSS 变量时，**失败是静默的**（一条 warning 然后整条规则作废）。看见「样式没生效」先翻日志，
+别怀疑选择器。
 
 ---
 

@@ -15,17 +15,34 @@
 /* ==================== 标题栏 ==================== */
 
 /*
- * 标题栏本体：只铺底色，**不画分隔线**。
- * 早先加过 1px 底部边框，人眼验收判定为「标题栏与内容之间多出一条边」——去掉，
- * 层次感交给底色差异（标题栏比内容区亮一档）表达。
+ * 标题栏本体：只铺底色与高度，**不写左右内边距**。
+ *
+ * 布局全部交给 HeaderBar 自己：left / right 子节点按各自「内容需要的宽度」摆放，
+ * 想要留白就写在那两个容器上（.f-title-box / .f-title-right），或者用 HeaderBar.setMargin。
+ * 早先这里塞过「左槽位 / 中槽位 / 右槽位」三个 Pane 再手工拼 padding，那是 JNA 时代
+ * 自己接管窗口过程时的写法，在 HeaderBar 上只会互相打架（中间空槽铺满整条 → 拖不动窗口）。
+ *
+ * 高度取自 token：HeaderBar 默认 minHeight 是「系统按钮高度」，我们要设计稿的 38px，
+ * 所以在 CSS 里显式给一次（样式表一旦设置，框架就不再覆盖它）。
+ * 不画分隔线：层次交给底色差异表达。
  */
 .f-title-bar {
     -fx-background-color: -fx-fablex-title-background;
+    -fx-min-height: -fx-fablex-title-height;
+    -fx-pref-height: -fx-fablex-title-height;
 }
 
-/* 标题区（图标 + 文字）容器 */
+/*
+ * 左区（图标 + 文字）。HeaderBar 只给它内容宽度，所以左侧留白写在这里最直接：
+ * 内边距属于这个容器，视觉上就是「标题离窗口左缘 12px」，逻辑上不会多出一块命中区。
+ *
+ * 注意：`-fx-padding` **不能用 looked-up 值**（0 0 0 -fx-fablex-title-inset 会在运行期抛
+ * ClassCastException：padding 要 Size，token 解析出来是 Double）。所以这里写死数值，
+ * 与 tokens.css 的「标题区左侧留白」保持同值即可；间距 / 宽高是 Double 类型，仍用 token。
+ */
 .f-title-box {
-    -fx-padding: 0;
+    -fx-padding: 0 0 0 12px;
+    -fx-spacing: -fx-fablex-title-gap;
 }
 
 /* 标题文字：单行、12px、超长省略 */
@@ -39,10 +56,37 @@
     -fx-opacity: 1;
 }
 
+/* 右区：右边距为 0（系统按钮贴窗口右缘，这是 Windows 的观感基线） */
+.f-title-right {
+    -fx-spacing: -fx-fablex-title-gap;
+    -fx-padding: 0;
+}
+
+/* 按钮之前的业务控件容器（空的时候 Java 侧会把 managed 置 false，不占位） */
+.f-title-trailing {
+    -fx-spacing: -fx-fablex-title-gap;
+    -fx-padding: 0 0 0 0;
+}
+
+/* 三枚按钮：彼此无间距，拼成一条连续的按钮带 */
+.f-title-buttons {
+    -fx-spacing: 0;
+    -fx-padding: 0;
+}
+
 /* ==================== 系统按钮 ==================== */
 
-/* 三枚系统按钮的共用外观（44×38 固定格子，尺寸由 WindowConstants 决定） */
+/*
+ * 三枚系统按钮的共用外观：宽度固定，高度等于标题栏（整格可点）。
+ * 尺寸只在这里定义 —— Java 侧不再持有 44×38 这类几何常量。
+ */
 .f-title-button {
+    -fx-min-width: -fx-fablex-title-button-width;
+    -fx-pref-width: -fx-fablex-title-button-width;
+    -fx-max-width: -fx-fablex-title-button-width;
+    -fx-min-height: -fx-fablex-title-height;
+    -fx-pref-height: -fx-fablex-title-height;
+    -fx-max-height: -fx-fablex-title-height;
     -fx-background-color: -fx-fablex-title-button-background;
     -fx-background-insets: 0;
     -fx-background-radius: 0;
@@ -50,28 +94,32 @@
 }
 
 /*
- * 三态（常态 / 悬停 / 按下）的写法有讲究，别随手简化：
+ * 三态只用伪类，不引样式类。
  *
- * 1) 原生模式下这三个按钮由 Windows 当 caption 按钮处理，JavaFX 收不到鼠标事件，`:hover` /
- *    `:pressed` 根本不会出现 —— 所以悬停与按下**主要靠样式类**（`.f-title-button-hover` /
- *    `.f-title-button-down`，由原生消息驱动，见 FTitleBarButton）。`:hover` / `:pressed` 仅留给
- *    降级模式（无原生能力时按钮走 JavaFX 自己的鼠标事件）。
- * 2) JavaFX 的层叠里，**伪类不计入特异性**：`.f-title-button-close.f-title-button-hover`（2 个类）
- *    会压过 `.f-title-button-close:pressed`（1 个类 + 1 个伪类）；同特异性时**先出现的规则赢**。
- *    于是「关闭按钮按下」曾经永远显示成悬停红 —— 实测解析值一直是 #D9453F 而不是 #A3342F
- *    （回归用例 TitleButtonStateCssTest 锁住了这件事）。
- * 3) 因此按下态统一用「比悬停多一个类」的选择器写（`.f-title-button.f-title-button-down`、
- *    `.f-title-button.f-title-button-close.f-title-button-down`），不靠规则顺序赌结果。
+ * 顺序有讲究：`:pressed` 与 `:hover` 的特异性相同（都是「1 个类 + 1 个伪类」），
+ * 所以**按下规则必须写在悬停规则之后**才能压住它。不要再混用「两个类」的选择器
+ * 去跟伪类比特异性 —— JavaFX 里伪类不计入特异性，那样写必然翻车（HB-007）。
  */
-
-/* 悬停底色（样式类：原生模式） */
-.f-title-button-hover {
+.f-title-button:hover {
     -fx-background-color: -fx-fablex-title-button-hover;
 }
 
-/* 按下底色（样式类：原生模式；特异性故意高于上面一条） */
-.f-title-button.f-title-button-down {
+.f-title-button:pressed {
     -fx-background-color: -fx-fablex-title-button-pressed;
+}
+
+/* 关闭按钮：悬停红底、按下深红底、图标转白 */
+.f-title-button-close:hover {
+    -fx-background-color: -fx-fablex-close-hover;
+}
+
+.f-title-button-close:pressed {
+    -fx-background-color: -fx-fablex-close-pressed;
+}
+
+.f-title-button-close:hover .f-title-icon,
+.f-title-button-close:pressed .f-title-icon {
+    -fx-stroke: -fx-fablex-close-icon-active;
 }
 
 /* 图标：描边型矢量（fill 透明 + 1px 描边），颜色跟主题走 */
@@ -79,39 +127,6 @@
     -fx-fill: transparent;
     -fx-stroke: -fx-fablex-system-button-icon;
     -fx-stroke-width: 1;
-}
-
-/* 关闭按钮悬停：红底 */
-.f-title-button-close.f-title-button-hover {
-    -fx-background-color: -fx-fablex-close-hover;
-}
-
-/* 关闭按钮按下：深红底（比悬停那条多一个 .f-title-button，稳赢） */
-.f-title-button.f-title-button-close.f-title-button-down {
-    -fx-background-color: -fx-fablex-close-pressed;
-}
-
-/* 关闭按钮悬停 / 按下时图标转白（红底上必须用白，不能继续用常规文字色） */
-.f-title-button-close.f-title-button-hover .f-title-icon,
-.f-title-button.f-title-button-close.f-title-button-down .f-title-icon {
-    -fx-stroke: -fx-fablex-close-icon-active;
-}
-
-/* ---- 降级模式（无原生能力，按钮走 JavaFX 自己的鼠标事件）：仍按伪类上色 ---- */
-
-/* 悬停底色 */
-.f-title-button:hover {
-    -fx-background-color: -fx-fablex-title-button-hover;
-}
-
-/* 关闭按钮悬停：红底 */
-.f-title-button-close:hover {
-    -fx-background-color: -fx-fablex-close-hover;
-}
-
-/* 关闭按钮悬停时图标转白 */
-.f-title-button-close:hover .f-title-icon {
-    -fx-stroke: -fx-fablex-close-icon-active;
 }
 
 /* ==================== 图标（SVG） ==================== */
@@ -130,17 +145,6 @@
 
 .f-icon .f-icon-shape-outline {
     -fx-stroke: -fx-fablex-text-regular;
-}
-
-/* ==================== 标题栏插槽 ==================== */
-
-/*
- * 插槽本身**不能画背景**（连 transparent 都不行）。
- * 原因：JavaFX 的可拾取性看「有没有 Background」，写 transparent 也算有 —— 槽位就会吃掉按下事件，
- * 标题栏空白处拖不动窗口。留 null 才是真正的「点得穿」，事件落到 HeaderBar 背景上由它负责拖动。
- */
-.f-title-slot {
-    -fx-background-color: null;
 }
 
 /* ==================== 分隔条（FSplitter） ==================== */

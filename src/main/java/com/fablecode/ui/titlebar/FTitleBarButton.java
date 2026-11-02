@@ -1,6 +1,5 @@
 package com.fablecode.ui.titlebar;
 
-import com.fablecode.ui.config.WindowConstants;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
@@ -14,23 +13,27 @@ import javafx.scene.shape.SVGPath;
  * 标题栏上的系统按钮（最小化 / 最大化-还原 / 关闭）。
  *
  * <p>
- * <b>为什么继承 {@link StackPane} 而不是 {@code Region} 自己算坐标</b>：图标是
- * {@link SVGPath}（非 resizable 的 {@code Shape}），它的「原点」在路径坐标里 —— 例如关闭图标
- * 从 (4,4) 画到 (14,14)。用 {@code Region} 手工居中时，若按「18×18 视口」而不是「图形包围盒」
- * 算偏移，图标就会整体偏上偏左（人眼验收连续两次报「没居中」就是这个）。{@code StackPane} +
- * {@link Group} 的居中基于子节点包围盒，**天然正确**，不再手算。
+ * <b>只负责「画」，不负责「做」</b>：按钮的语义由 {@code HeaderBar.setButtonType(...)} 声明，
+ * 点击动作与命中码（{@code HTMINBUTTON / HTMAXBUTTON / HTCLOSE}）都由 JavaFX 的
+ * {@code HeaderButtonBehavior} 处理。这里不执行任何窗口操作，也不再消费鼠标事件 ——
+ * 上一版既自己 {@code setMaximized} 又声明 {@code buttonType}，最大化被切换两次，
+ * 表现正好是「点了没反应」。
  * </p>
  *
  * <p>
- * 图标用描边（{@code -fx-fill: transparent; -fx-stroke: …; -fx-stroke-width: 1}），并整体平移
- * <b>0.5px</b>：1px 描边的中心线落在像素边界上会被抗锯齿摊到两行（看起来发虚），偏半像素才锐利。
+ * <b>尺寸交给 CSS</b>：{@code .f-title-button} 里给 {@code -fx-min/pref/max-width} 与高度，
+ * 高度取自 {@code -fx-fablex-title-height}。Java 侧不再持有 44×38 这类几何常量。
  * </p>
  *
  * <p>
- * 原生模式下这三个按钮由 Windows 当 caption 按钮处理（命中码 {@code HTCLOSE} /
- * {@code HTMAXBUTTON} / {@code HTMINBUTTON}），JavaFX 收不到鼠标事件，悬停态由
- * {@code WM_NCMOUSEMOVE} 回调加 {@code f-title-button-hover} 样式类；
- * 降级模式（{@code FableXManualDecorator}）下仍走本类的 JavaFX 点击处理。
+ * <b>居中为什么用 {@link StackPane} + {@link Group}</b>：图标是 {@link SVGPath}（非 resizable），
+ * 它的原点在路径坐标里（例如关闭图标从 (4,4) 画到 (14,14)）。按「18×18 视口」手算偏移会让图标
+ * 偏上偏左；{@code StackPane} 按子节点包围盒居中，天然正确。
+ * </p>
+ *
+ * <p>
+ * <b>为什么要平移 0.5px</b>：1px 描边的中心线落在整数像素边界上会被抗锯齿摊到两行，看起来发虚；
+ * 偏半像素才锐利。偏移必须加在 {@link Group} 上，加在图标上会被居中运算抵消。
  * </p>
  */
 public final class FTitleBarButton extends StackPane {
@@ -48,7 +51,7 @@ public final class FTitleBarButton extends StackPane {
     CLOSE
   }
 
-  /** 最小化图标：居中的横线（视口中心 (9,9)）。 */
+  /** 最小化图标：居中的横线。 */
   private static final String PATH_MINIMIZE = "M4 9 H14";
 
   /** 最大化图标：居中方框。 */
@@ -63,59 +66,24 @@ public final class FTitleBarButton extends StackPane {
   /** 半像素对齐量：让 1px 描边压住整像素，避免发虚。 */
   private static final double PIXEL_ALIGN = 0.5;
 
-  /**
-   * 原生模式下的悬停样式类。
-   *
-   * <p>
-   * 这三个按钮在原生模式下被 Windows 当 caption 按钮吃掉鼠标消息，JavaFX 的 {@code :hover} 永远不会
-   * 触发 —— 悬停态改由原生 {@code WM_NCMOUSEMOVE} 回调加这个样式类来表达。公开成常量是为了让
-   * {@code FTitleBar} 与样式回归用例用的是同一个字符串（写错一个字母就是「悬停没反应」）。
-   * </p>
-   */
-  public static final String HOVER_CLASS = "f-title-button-hover";
-
-  /**
-   * 按下样式类（与 {@code :pressed} 并存）。
-   *
-   * <p>
-   * 为什么不只用 {@code :pressed}：JavaFX 的 CSS 层叠里伪类<b>不计入特异性</b>，
-   * {@code .f-title-button-close.f-title-button-hover}（2 个类）会盖过
-   * {@code .f-title-button-close:pressed}（1 个类 + 伪类），关闭按钮的按下态因此永远显示成悬停色。
-   * 改成样式类后可以在样式表里给它多挂一个类把特异性抬高，见 {@code base.css} 系统按钮一节。
-   * </p>
-   */
-  public static final String DOWN_CLASS = "f-title-button-down";
-
-  /** 按下伪类（Region 不会自己产生这个伪类，得手动置位）。 */
+  /** 按下伪类（{@link StackPane} 不像 {@code ButtonBase} 那样自动置位，得手动维护）。 */
   private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
 
   private final Kind kind;
 
-  /** 点击动作（仅降级模式生效）。 */
-  private final Runnable action;
-
   /** 图标路径。 */
   private final SVGPath icon = new SVGPath();
-
-  /** 按下标记（不能依赖 `pressed` 伪类：它由 JavaFX 管理，会在 RELEASED 前被清掉）。 */
-  private boolean armed;
 
   /**
    * 构造系统按钮。
    *
-   * @param kind   按钮类型
-   * @param action 降级模式下的点击动作
+   * @param kind 按钮类型
    */
-  public FTitleBarButton(Kind kind, Runnable action) {
+  public FTitleBarButton(Kind kind) {
     this.kind = kind;
-    this.action = action == null ? () -> { } : action;
 
     getStyleClass().addAll("f-title-button", styleClassOf(kind));
-    setMinSize(WindowConstants.BUTTON_WIDTH, WindowConstants.BUTTON_HEIGHT);
-    setPrefSize(WindowConstants.BUTTON_WIDTH, WindowConstants.BUTTON_HEIGHT);
-    setMaxSize(WindowConstants.BUTTON_WIDTH, WindowConstants.BUTTON_HEIGHT);
     setFocusTraversable(false);
-    // 居中交给 StackPane（基于子节点包围盒，不需要知道图形本身的坐标）
     setAlignment(Pos.CENTER);
     setPadding(Insets.EMPTY);
 
@@ -125,61 +93,15 @@ public final class FTitleBarButton extends StackPane {
 
     Group iconHolder = new Group(icon);
     iconHolder.setMouseTransparent(true);
-    // 半像素偏移必须加在 **Group** 上：StackPane 是按子节点 layoutBounds 居中的，
-    // 若把偏移加在 icon 上，居中会把那 0.5 抵消掉 —— 1px 描边中心线正好落在整像素边界，
-    // 于是被抗锯齿摊成两行 49% 的灰（实测 y=18:0.49 / y=19:0.49），观感就是「变粗发虚」。
     iconHolder.setTranslateX(PIXEL_ALIGN);
     iconHolder.setTranslateY(PIXEL_ALIGN);
     getChildren().add(iconHolder);
 
-    addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
-      setArmed(true);
-      event.consume();
-    });
-    addEventHandler(MouseEvent.MOUSE_RELEASED, event -> {
-      boolean wasArmed = armed;
-      setArmed(false);
-      if (wasArmed && contains(event.getX(), event.getY())) {
-        this.action.run();
-      }
-      event.consume();
-    });
-    addEventHandler(MouseEvent.MOUSE_EXITED, event -> setArmed(false));
-  }
-
-  /**
-   * 由原生层设置「按下」外观（capture 按钮的鼠标消息到不了 JavaFX）。
-   *
-   * @param value true 表示按下
-   */
-  public void setNativePressed(boolean value) {
-    setArmed(value);
-  }
-
-  /**
-   * 设置「按下」状态：同时维护 {@code armed}、{@code :pressed} 伪类与 {@code f-title-button-down} 样式类。
-   *
-   * <p>
-   * {@link javafx.scene.layout.StackPane} 不像 {@code ButtonBase} 那样自动置 {@code :pressed}，
-   * 必须自己置位。样式类与伪类都要挂：伪类留给使用者自行写 {@code :pressed} 规则的场合，
-   * 框架自带样式表用的是样式类（伪类在 JavaFX 层叠里斗不过「两个类」的选择器，见 {@link #DOWN_CLASS}）。
-   * </p>
-   *
-   * @param value true 表示按下
-   */
-  private void setArmed(boolean value) {
-    if (armed == value) {
-      return;
-    }
-    armed = value;
-    pseudoClassStateChanged(PRESSED, value);
-    if (value) {
-      if (!getStyleClass().contains(DOWN_CLASS)) {
-        getStyleClass().add(DOWN_CLASS);
-      }
-    } else {
-      getStyleClass().remove(DOWN_CLASS);
-    }
+    // 只维护「按下」外观，不执行动作、不 consume：
+    // 动作由 HeaderButtonBehavior 的 MOUSE_RELEASED 处理器完成，consume 掉会让它收不到。
+    addEventHandler(MouseEvent.MOUSE_PRESSED, event -> pseudoClassStateChanged(PRESSED, true));
+    addEventHandler(MouseEvent.MOUSE_RELEASED, event -> pseudoClassStateChanged(PRESSED, false));
+    addEventHandler(MouseEvent.MOUSE_EXITED, event -> pseudoClassStateChanged(PRESSED, false));
   }
 
   /**

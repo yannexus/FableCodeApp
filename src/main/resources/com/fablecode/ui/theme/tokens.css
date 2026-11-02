@@ -77,7 +77,18 @@
     /* 骨架屏底色 = 填充色第 1 档（比窗口底亮/暗一档，才有「占位块」的形状感） */
     -fx-fablex-skeleton-background: -fx-fablex-fill;
 
-    /* ============ 七、标题栏度量（与 WindowConstants 同值，供纯 CSS 场景使用） ============ */
-    /* 标题栏高度：38px，与 WindowConstants.TITLE_HEIGHT 一致 */
+    /* ============ 七、标题栏度量 ============ */
+    /*
+     * 标题栏的几何量都在这里（2026-11-02 起 Java 侧不再持有这些常量）。
+     * 布局由 HeaderBar 的原生 left / center / right 三区负责，这些值只喂给它的子容器。
+     *
+     * 例外：`.f-title-box` 的左侧留白是 `-fx-padding`，而 padding **不接受 looked-up 值**
+     * （要 Size，token 解析成 Double 会抛 ClassCastException），那边写了同值字面量 12px。
+     */
+    /* 标题栏高度；同时是三枚系统按钮的高度 */
     -fx-fablex-title-height: 38px;
+    /* 标题图标的文字、业务控件与按钮之间的间距（spacing / 宽高都是 Double，支持 looked-up） */
+    -fx-fablex-title-gap: 8px;
+    /* 单枚系统按钮宽度（Windows 常态 46，设计稿用 44） */
+    -fx-fablex-title-button-width: 44px;
 }
