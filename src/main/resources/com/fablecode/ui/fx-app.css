@@ -132,10 +132,6 @@
     -fx-font-size: 12px;
 }
 
-.fx-status-env {
-    -fx-text-fill: -fx-fablex-text-placeholder;
-    -fx-font-size: 11.5px;
-}
 
 
 /* 选中的活动栏图标升到主文字色 */
@@ -259,10 +255,35 @@
     -fx-text-fill: -fx-fablex-text-regular;
 }
 
-/* 状态栏的 Logs 按钮（原型 .sb-btn）：矮一号，贴着状态栏 */
-.fx-status-logs {
-    -fx-min-height: 20;
-    -fx-pref-height: 20;
-    -fx-max-height: 20;
-    -fx-font-size: 11.5px;
+/* ---------- 状态栏内联按钮（原型 .sb-btn） ---------- */
+/*
+ * 尺寸与字号不在这里写：高 20 / 字号 11.5 由 FButton.Size.TINY 给，且字号是**行内样式**，
+ * CSS 的 -fx-font-size 盖不住（HB-027）。这里只管原型里 CSS 独有的那几条：
+ * 图标与文字间距 5、图标 13、圆角 4 —— 其余（transparent 底 / 悬停 raised / 按下 sunken / 手型光标）
+ * 都在 .f-button-bare 里。
+ */
+.fx-status-btn {
+    -fx-graphic-text-gap: 5;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+}
+
+/* 图标走 currentColor 语义：常态 text-3，悬停升主文字色，.on 时是强调色 */
+.fx-status-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.fx-status-btn:hover .fx-status-icon {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* 原型 .sb-btn.on：浅主色底 + 强调文字（比 :hover 优先级高，所以后者不会盖掉它） */
+.fx-status-btn.on {
+    -fx-background-color: -fx-fablex-accent-soft;
+    -fx-text-fill: -fx-fablex-accent-text;
+}
+
+.fx-status-btn.on .fx-status-icon {
+    -fx-stroke: -fx-fablex-accent-text;
 }

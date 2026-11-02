@@ -76,8 +76,6 @@ public final class I18nKeys {
     public static final String DRAWER_LOGS_EMPTY = "ui.drawer.logs_empty";
     /** 抽屉输出页签的说明（复用已有 key）。 */
     public static final String DRAWER_OUTPUT_NOTE = "ui.drawer.output_note";
-    /** 状态栏：打开日志抽屉。 */
-    public static final String STATUS_LOGS = "ui.status.logs";
 
     /** 状态栏：就绪。 */
     public static final String STATUS_READY = "status.ready";

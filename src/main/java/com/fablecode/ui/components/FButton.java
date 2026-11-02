@@ -76,7 +76,9 @@ public class FButton extends Button {
     /** 30：输入区 / 工具行里。 */
     COMPACT(30, 12.5, "f-button-compact"),
     /** 24：表格行内、字段旁。 */
-    MINI(24, 11.5, "f-button-mini");
+    MINI(24, 11.5, "f-button-mini"),
+    /** 20：状态栏内联按钮（原型 {@code .sb-btn} 的 height:20 / font-size:11.5）。 */
+    TINY(20, 11.5, "f-button-tiny");
 
     /** 高度。 */
     private final double height;
@@ -266,6 +268,8 @@ public class FButton extends Button {
     setMinHeight(size.height());
     setPrefHeight(size.height());
     setMaxHeight(size.height());
+    // 行内样式的优先级高于样式表：这里写了字号，任何 CSS 的 -fx-font-size 都不会生效（HB-027）。
+    // 所以尺寸档就是字号的唯一来源，要给某个按钮换字号只能换档位，不能在 CSS 里改。
     setStyle("-fx-font-size: " + size.fontSize() + "px;");
   }
 }

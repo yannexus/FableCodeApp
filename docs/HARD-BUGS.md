@@ -11,9 +11,9 @@
 | **原生互操作** | JNA / Win32 / 窗口过程相关的坑 | HB-001、HB-002 |
 | **窗口与合成** | 窗口显示时序、帧、系统绘制行为 | HB-003、HB-005 |
 | **测量与取证** | 探针本身不可信导致误判 | HB-004、HB-006 |
-| **样式与主题** | CSS 层叠、token、渲染约定 | HB-007、HB-009、HB-020、HB-021、HB-023、HB-026 |
+| **样式与主题** | CSS 层叠、token、渲染约定 | HB-007、HB-009、HB-020、HB-021、HB-023、HB-026、HB-027 |
 | **布局与几何** | 对齐、尺寸计算、容器伸缩行为 | HB-015、HB-017、HB-018、HB-022、HB-025 |
-| **API 语义** | 官方 API 的行为和名字字面意思不一致 | HB-008、HB-013、HB-016、HB-019、HB-024 |
+| **API 语义** | 官方 API 的行为和名字字面意思不一致 | HB-008、HB-013、HB-016、HB-019、HB-024、HB-028 |
 | **构建与环境** | 工具链、PATH、进程生命周期 | HB-010、HB-011、HB-012 |
 | **迁移与升级** | 依赖升级带来的破坏性改名 | HB-014 |
 
@@ -45,6 +45,8 @@
 | HB-024 | `<line>` 的 x1/y1/x2/y2 全部没解析：属性正则的字符类不吃数字 | API 语义 |
 | HB-025 | 图标恒定偏左上 2px：把 Scale 挂在返回节点上（HB-015 复发） | 布局与几何 |
 | HB-026 | 子节点不透明背景盖住父节点 border，标题栏底线在系统按钮处断掉 | 样式与主题 |
+| HB-027 | 行内 `setStyle` 盖住样式表：按钮尺寸档把字号写死，CSS 改不动 | 样式与主题 |
+| HB-028 | 还原组件只抄了配色：`.sb-btn` 少图标/少按钮/少 `.on` 态 | API 语义 |
 
 ---
 
@@ -880,6 +882,95 @@ message `(23.5,101.5)` / `(23.5,101.5)`、settings `(23.5,843.5)` / `(23.5,843.5
 **教训**：「线的某一段没了」优先怀疑**压线的那个节点**，而不是线本身：把断点坐标换算成布局常量
 （这里 1424 − 132 = 1292）几乎是立刻能定位的。另外从浏览器搬样式时，`background:transparent` 这种
 「不画就没颜色」的默认值要显式保留，别顺手给个子节点上了不透明底色。
+
+---
+
+## HB-027 行内 setStyle 盖住样式表：按钮字号在 CSS 里改不动
+
+**类型**：样式与主题
+
+**现象**：状态栏按钮（原型 `.sb-btn`，字号 11.5）渲染出来明显比旁边的状态文字大一号。在 CSS 里写
+`.fx-status-logs { -fx-font-size: 11.5px; }` 完全无效，字号仍是 13。
+
+**排查过程**：先确认 CSS 有没有被选中（用离屏 dump 打印 `lookup` 拿到的节点，样式类确实挂上了），
+再打印节点的 `getStyle()`：
+
+```
+style=[-fx-font-size: 13.0px;]
+```
+
+`getStyle()` 是**行内样式**，不是样式表。源头是 `FButton.applySize()`：
+
+```java
+setStyle("-fx-font-size: " + size.fontSize() + "px;");
+```
+
+**根因**：JavaFX 的样式来源优先级是 user-agent < **代码设值** < 样式表 < **行内 style**。
+行内 style 永远赢，所以只要组件自己写了 `-fx-font-size`，任何 `.css` 里的字号都进不来——
+而且没有任何告警，看起来「CSS 里明明写了」。
+
+**解法**：不去 CSS 里改字号，而是给尺寸档补一档正确的值
+`Size.TINY(20, 11.5, "f-button-tiny")`（对应原型 `.sb-btn` 的 `height:20 / font-size:11.5`），
+并在 `applySize()` 上写明「尺寸档是字号的唯一真源」。CSS 只负责原型里 CSS 独有的属性
+（`-fx-graphic-text-gap`、圆角、颜色、光标）。
+
+**验证**：离屏 dump 三个状态栏按钮 → `h=20.0 font=11.5 gap=5.0 icon=13x15 cursor=HAND`；
+与原型同区域并排比字：墨迹高度两边都是 **13px**。
+
+**教训**：**组件只要用 `setStyle` 写尺寸或颜色，CSS 就成了「看起来能改、实际改不动」的假接口**。
+要么彻底走样式类，要么把行内值当唯一真源并在代码里写死这条注释——否则每改一次外观都要重踩一遍。
+判定式：CSS 改了没生效 → 先 `print(node.getStyle())`，别急着加 `!important` 式的特异性。
+
+---
+
+## HB-028 还原组件只抄了配色：`.sb-btn` 少了图标、两个按钮和 `.on` 态
+
+**类型**：API 语义
+
+**现象**：原型状态栏右侧是三个 `.sb-btn`（Logs / Activity / Git，每个都是 13px 图标 + 文字 + `.on` 高亮），
+我们的状态栏只有一个**纯文字** `Logs`，悬停/选中态都没有，字号还大一号（见 HB-027）。
+
+**排查过程**：把原型里的证据逐条抄出来对照，而不是只看截图「差不多像」：
+
+| 项 | 原型原文 | 当时的实现 |
+|---|---|---|
+| 结构 | HTML 三个 `<button class="sb-btn">`：`#sbLogs` / `#sbDrawer` / `#sbGit` | 只有一个 |
+| 图标 | `.sb-btn svg{width:13px;height:13px}`，`gap:5px` | `graphic=null`，`gap` 默认 6 |
+| 字号/高度 | `font-size:11.5px; height:20px` | 13 / 20（字号来源见 HB-027） |
+| 常态色 | `color:var(--text-3)` = `#71757F` | 对 |
+| 悬停 | `background:var(--raised); color:var(--text)` | 对 |
+| 按下 | `background:var(--sunken)` = `#121317` | 用了 `surface-pressed` `#2E313A`（浅一档） |
+| 选中 | `.sb-btn.on{background:var(--accent-soft); color:var(--accent-text)}` | 没有 |
+| 行为 | `js/04-shell.js`：Logs＝打开抽屉切 Logs；Activity＝开合抽屉；Git＝开合右栏；`.on` 跟着**可见性**走 | 只有 Logs 一个动作 |
+| 光标 | `cursor:pointer` | 靠 `.f-button` 继承（实测是 HAND，但换个容器就丢） |
+
+顺带发现原型状态栏右侧**没有**版本号之类的标签，而我们塞了一个 `JavaFX 27`——凭空多出来的元素。
+
+**根因**：上一轮做 `FButton.Variant.BARE` 时，只把「有没有底色」这一个维度对齐了，
+把它当成了「配色问题」而不是「组件还原问题」：结构（几个按钮）、图标、间距、`.on` 状态、行为语义
+全都留在原地。**变体对了 ≠ 组件对了**。
+
+**解法**：
+1. `Workbench.statusButton(glyph, text, action)` 统一构造：`BARE` + 13px 图标 + `Size.TINY`（20/11.5）
+   + 样式类 `fx-status-btn`（`-fx-graphic-text-gap: 5`、圆角 4）。
+2. 三个按钮按原型语义接线；`.on` 由 `drawer.collapsedProperty()` / `rightPanel.collapsedProperty()`
+   驱动（跟着真实可见性，而不是跟着点击动作），与原型 `setDrawer()` / `setPanelRight()` 同构。
+3. `.f-button-bare` 补 `-fx-cursor: hand`（显式，不靠继承）、按下改 `-fx-fablex-sunken`。
+4. 删掉原型里不存在的 `JavaFX 27` 标签；右侧按钮组间距 4 → 12（原型 `.statusbar{gap:12px}`）。
+
+**验证**（离屏 dump + 与原型同区域并排）：
+
+```
+Logs      h=20.0 font=11.5 gap=5.0 cursor=HAND on=false bg=transparent text=#71757F
+Activity  h=20.0 font=11.5 gap=5.0 cursor=HAND on=true  bg=#7B7FF624   text=#B9BCFF
+Git       h=20.0 font=11.5 gap=5.0 cursor=HAND on=false bg=transparent text=#71757F
+```
+
+按钮间距 12、右内边距 8（原型 `padding:0 8px 0 12px`）；与原型并排比字，墨迹高度同为 13px。
+
+**教训**：还原一个组件要按**「CSS 里的每一条声明 + HTML 里的每一个实例」**逐条对表，
+而不是「先找最像的组件、把颜色调对」。只对颜色不对结构，会得到「用了正确变体但整体还是不像」的结果——
+而这种偏差没法靠看一眼截图发现，只能靠对着 CSS/HTML 原文点条数。
 
 ---
 

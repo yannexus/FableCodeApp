@@ -62,6 +62,12 @@ public final class Workbench extends VBox {
   /** 抽屉页签 id：日志。 */
   private static final String DRAWER_ICON_LOGS = "logs";
 
+  /** 状态栏按钮的 {@code .on} 样式类（原型 .sb-btn.on）。 */
+  private static final String STATUS_ON = "on";
+
+  /** 状态栏按钮图标边长（原型 .sb-btn svg 13）。 */
+  private static final double STATUS_ICON_SIZE = 13;
+
   /** 抽屉内图标边长（原型 .dtab svg 14）。 */
   private static final double DRAWER_ICON_SIZE = 14;
 
@@ -100,6 +106,9 @@ public final class Workbench extends VBox {
 
   /** 抽屉各页签的内容（切页签只换内容，不重建）。 */
   private final Map<String, Node> drawerPanes = new LinkedHashMap<>();
+
+  /** 抽屉当前页签 id（原型 {@code switchTab} 的状态）。 */
+  private String activeDrawerTab = DRAWER_ICON_ACTIVITY;
 
   /**
    * 搭工作台（生产路径：没有会话，显示空态）。
@@ -213,7 +222,10 @@ public final class Workbench extends VBox {
     drawerPanes.put(DRAWER_ICON_OUTPUT, drawerEmpty(I18n.get(I18nKeys.DRAWER_OUTPUT_EMPTY)));
     drawerPanes.put(DRAWER_ICON_LOGS, drawerEmpty(I18n.get(I18nKeys.DRAWER_LOGS_EMPTY)));
 
-    drawer.setOnTabSelected(id -> drawer.setContent(drawerPanes.get(id)));
+    drawer.setOnTabSelected(id -> {
+      activeDrawerTab = id;
+      drawer.setContent(drawerPanes.get(id));
+    });
     drawer.tabStrip().select(DRAWER_ICON_ACTIVITY);
     drawer.setContent(drawerPanes.get(DRAWER_ICON_ACTIVITY));
     drawer.setCollapsed(true);
@@ -221,11 +233,64 @@ public final class Workbench extends VBox {
   }
 
   /**
-   * 打开抽屉并切到指定页签（状态栏 Logs 入口用）。
+   * 状态栏内联按钮（原型 {@code .sb-btn}）。
+   *
+   * <p>
+   * 取值全部照 CSS 原文：高 20 / 字号 11.5（{@link FButton.Size#TINY}）、图标 13、
+   * 图标与文字间距 5、左右内边距 7、圆角 4、常态无底无边、悬停出 {@code --raised} 底。
+   * 字号只能靠尺寸档：{@code FButton.applySize} 把字号写成行内样式，CSS 盖不住（HB-027）。
+   * </p>
+   *
+   * @param glyph  图标
+   * @param text   文案
+   * @param action 点击动作
+   * @return 按钮
+   */
+  private FButton statusButton(LucideIcon.Glyph glyph, String text, Runnable action) {
+    FButton button = FButton.of(text, FButton.Variant.BARE)
+        .icon(lucide(glyph, STATUS_ICON_SIZE, "fx-status-icon"))
+        .size(FButton.Size.TINY);
+    button.getStyleClass().add("fx-status-btn");
+    button.setOnAction(event -> action.run());
+    return button;
+  }
+
+  /**
+   * 切换状态栏按钮的 {@code .on}（选中）态。
+   *
+   * @param button 按钮
+   * @param on     是否选中
+   */
+  private void setOn(FButton button, boolean on) {
+    if (on) {
+      if (!button.getStyleClass().contains(STATUS_ON)) {
+        button.getStyleClass().add(STATUS_ON);
+      }
+    } else {
+      button.getStyleClass().remove(STATUS_ON);
+    }
+  }
+
+  /**
+   * 开合抽屉（原型 {@code setDrawer(tab|null)}）。
+   *
+   * @param open {@code true} 打开并停在上次用的页签，{@code false} 折叠
+   */
+  private void setDrawerOpen(boolean open) {
+    if (!open) {
+      drawer.setCollapsed(true);
+      return;
+    }
+    openDrawer(activeDrawerTab);
+  }
+
+  /**
+   * 打开抽屉并切到指定页签（状态栏 Logs / Activity 入口用）。
    *
    * @param id 页签 id
    */
   private void openDrawer(String id) {
+    activeDrawerTab = id;
     drawer.tabStrip().select(id);
     drawer.setContent(drawerPanes.get(id));
     drawer.setCollapsed(false);
@@ -469,14 +534,26 @@ public final class Workbench extends VBox {
    */
   private void initStatusBar() {
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
-    Label env = new Label("JavaFX 27");
-    env.getStyleClass().add("fx-status-env");
 
-    // 抽屉入口（原型状态栏的 Logs 按钮）：抽屉默认完全隐藏，没有这个按钮就没有回来的入口
-    Button logs = FButton.of(I18n.get(I18nKeys.STATUS_LOGS), FButton.Variant.BARE);
-    logs.getStyleClass().add("fx-status-logs");
-    logs.setOnAction(event -> openDrawer(DRAWER_ICON_LOGS));
-    statusBar.addRight(logs, env);
+    // 原型 .statusbar 右侧三个 .sb-btn：Logs / Activity / Git（图标 13 + gap 5 + 高 20 + 字号 11.5）。
+    // 三者行为照原型 js/04-shell.js：Logs＝打开抽屉并切到 Logs；Activity＝开合抽屉（开时停在 Activity）；
+    // Git＝开合右侧源码管理面板。
+    FButton logs = statusButton(LucideIcon.Glyph.SCROLL, I18n.get(I18nKeys.UI_STATUS_LOGS),
+        () -> openDrawer(DRAWER_ICON_LOGS));
+    FButton activity = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_ACTIVITY),
+        () -> setDrawerOpen(drawer.isCollapsed()));
+    FButton git = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
+        () -> rightPanel.setCollapsed(!rightPanel.isCollapsed()));
+
+    // .on 态跟「真实可见性」走，不跟点击动作走：别处关掉面板时按钮不能还亮着
+    // （原型 setDrawer / setPanelRight 也是只读可见性去 toggle .on）。
+    drawer.collapsedProperty().addListener((obs, oldValue, collapsed) ->
+        setOn(activity, !collapsed));
+    rightPanel.collapsedProperty().addListener((obs, oldValue, collapsed) ->
+        setOn(git, !collapsed));
+    setOn(activity, !drawer.isCollapsed());
+    setOn(git, !rightPanel.isCollapsed());
+    statusBar.addRight(logs, activity, git);
     rightPanel.setCollapsed(true);
   }
 

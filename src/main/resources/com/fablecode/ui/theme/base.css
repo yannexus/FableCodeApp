@@ -485,6 +485,9 @@
     -fx-text-fill: -fx-fablex-text-placeholder;
     -fx-font-weight: normal;
     -fx-padding: 0 7 0 7;
+    /* 手型光标写在这里而不是靠 .f-button 继承：原型 .sb-btn / .copy-btn 都显式写了 cursor:pointer，
+       换成别的容器承载时也不会丢 */
+    -fx-cursor: hand;
 }
 
 .f-button-bare:hover {
@@ -492,10 +495,15 @@
     -fx-text-fill: -fx-fablex-text-primary;
 }
 
+/* 按下用 --sunken（原型 .sb-btn:active{background:var(--sunken)}），比 surface-pressed 更深一档 */
 .f-button-bare:pressed {
-    -fx-background-color: -fx-fablex-surface-pressed;
+    -fx-background-color: -fx-fablex-sunken;
     -fx-border-color: transparent;
     -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.f-button-bare:disabled {
+    -fx-cursor: default;
 }
 
 /* ---------- FChip ---------- */
@@ -1104,8 +1112,9 @@
     -fx-background-color: -fx-fablex-color-danger;
 }
 
+/* 右侧按钮组间距 12（原型 .statusbar 的 gap:12px 对三个 .sb-btn 同样生效） */
 .f-status-actions {
-    -fx-spacing: 4;
+    -fx-spacing: 12;
     -fx-alignment: center-right;
 }
 

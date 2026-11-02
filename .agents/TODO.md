@@ -5,6 +5,11 @@
 >
 > **勾选规矩（2026-11-02 起强制）**：`[x]` 必须能指出**实现文件路径**。指不出来的一律写 `[ ]`。  
 > 进度表骗人的代价比缺一条待办大得多：上一版把 11 个不存在的类勾成了完成，见下面的核对记录。
+>
+> **预览规矩（2026-11-02 起强制）**：Agent 预览 / 验收 UI **必须离屏渲染**——`-Dfablecode.shot=<png>`
+> （可配 `-Dfablecode.preview=`、`-Dfablecode.shot.size=WxH`）走 `applyCss → layout → snapshot`，不显示窗口；
+> 禁止抓屏（会被别的窗口遮挡、最小化返回 -32000、吸附改尺寸，曾经的「拍错窗口」就这么来的）。
+> 需要看窗口层本身（系统按钮、EXTENDED 装饰）时才允许抓屏。
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
@@ -114,9 +119,13 @@
 已对齐（实机 1440×900 采样）：标题栏 40 / 活动栏 48 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24 /  
 消息列与输入器 840 / 背景层级 `#17181C`·`#1C1D22`·`#23252C` / 主色 `#7B7FF6`。
 
-- [x] **`FButton.Variant.BARE`（无底无边内联按钮）**：状态栏 `Logs`（原型 `.sb-btn`）与代码块 `Copy`（原型 `.copy-btn`）
-  之前误用了 `DEFAULT`（有底有边），与原型不符。`BARE` 常态透明、悬停出 raised 底、按下 sunken 底、圆角 4、padding 0 7；
-  高度由调用方定（状态栏 20 / 代码块 22）。**注意与已删的 `.btn-quiet` 区分**：内容区的次级行动仍用 `DEFAULT`。
+- [x] **`FButton.Variant.BARE`（无底无边内联按钮）**：状态栏与代码块 `Copy`（原型 `.copy-btn`）用它。
+  `BARE` 常态透明、悬停出 raised 底、按下 **sunken**、圆角 4、padding 0 7、**cursor hand**（显式，不靠继承）。
+  **注意与已删的 `.btn-quiet` 区分**：内容区的次级行动仍用 `DEFAULT`。
+- [x] **状态栏三个 `.sb-btn`（`Workbench.statusButton`）**：Logs / Activity / Git，各带 13px Lucide 图标 +
+  `-fx-graphic-text-gap: 5` + `FButton.Size.TINY`（20 / 11.5）+ `.on` 态（accent-soft 底 + accent-text 文字，
+  由抽屉/右栏的 `collapsedProperty` 驱动）。右侧组间距 12、右内边距 8。**顺带删掉原型里没有的「JavaFX 27」标签**。
+  字号只能靠尺寸档：`FButton.applySize` 用行内 style 写字号，CSS 盖不住（HB-027）；结构/图标/状态一起对表（HB-028）。
 
 本轮已修：**内容区的**「无底无边」按钮已删（原型删了 `.btn-quiet`，组件侧同步删 `FButton.Variant.QUIET`；工具性内联按钮另立 `BARE` 变体，见下条）、组件内中文字面量走 i18n、  
 演示假数据删除（改空态）、标题栏 38→40、活动栏指示条左右对称（HB-022）、图标几何对齐 Lucide（HB-024/025）、  

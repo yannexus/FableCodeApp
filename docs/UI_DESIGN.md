@@ -643,7 +643,19 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
    已踩过的例子：把「栏 48 + 1px border」当成「内容 48」（JavaFX 的 border 属 insets，会扣内容宽度，见 HB-022），以及把 2px 指示条做成布局子节点后左右粗细不一致。
 3. **静态骨架**：先只做布局与样式，用固定假数据（明确标记为 fixture），不接服务。
 4. **截图比对**：100% / 125% / 150% 各截一张，与原型同尺寸并排看差异，逐条判断是「允许」还是「需登记」。
-   优先用**场景图导出**而不是抓屏：`java -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`（配合 `-Dfablecode.preview=git|standard|long`）直接渲染场景后退出，拿到的是确定的 CSS 像素、没有窗口装饰与 DPI 缩放，坐标能直接和原型量出的数值对。抓屏工具（`scripts/shot-window.ps1`）只用于「窗口层/系统按钮」这类必须看真实窗口的场合——它会受窗口前后叠放、最小化（`GetWindowRect` 返回 -32000）、吸附改变尺寸干扰。
+
+   **硬规则：预览与验收 UI 一律走离屏渲染（off-screen rendering），禁止抓屏**（2026-11-02 定）。
+
+   ```bash
+   java -Dfablecode.preview=standard|long|git|drawer \
+        -Dfablecode.shot=target/smoke/x.png \
+        [-Dfablecode.shot.size=960x640] \
+        ... com.fablecode.App
+   ```
+
+   这条路**不显示窗口**：`FxApp` 在 shot 模式下跳过 `Stage.show()`，直接对根节点做 `applyCss → layout → snapshot` 后退出。所以它不抢焦点、不在别人桌面上闪窗、不依赖显卡/显示器，拿到的是确定的 CSS 像素（默认 1424×892 = 1440×900 窗口减去 EXTENDED 隐形边框），坐标能直接和原型量出的数值对。
+
+   抓屏（`scripts/shot-window.ps1`）已被证明不可靠：窗口被别的程序盖住会拍到前台窗口、最小化时 `GetWindowRect` 返回 -32000、吸附会把窗口改成 974×1039。**只有必须看「窗口层」本身（系统装饰、EXTENDED 标题栏与系统按钮）时才允许抓屏**，其余一律离屏。
 5. **登记**：需登记的写进偏差表，含原因与影响；能改的先改，改不了再登记。
 6. **接行为**：骨架通过后再接服务与状态机；接入后重跑一次截图，防止行为改动带偏视觉。
 7. **归档**：截图与偏差表更新到 HANDOFF，CHANGELOG 记一条。
