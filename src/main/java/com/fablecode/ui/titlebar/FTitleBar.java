@@ -288,7 +288,7 @@ public final class FTitleBar extends HeaderBar {
    * 把窗口状态变化接到标题栏（最大化时换图标）。
    *
    * <p>
-   * 由 {@code FxShell} 挂载时调用，调用方不需要自己监听。
+   * 由 {@code FxWindow.attach(...)} 在挂载时调用，调用方不需要自己监听。
    * </p>
    */
   public void bindStageState() {

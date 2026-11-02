@@ -1,6 +1,5 @@
 package com.fablecode;
 
-import com.fablecode.ui.FxShell;
 import com.fablecode.ui.FxWindow;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
@@ -29,7 +28,7 @@ import javafx.stage.Stage;
  *
  * <p>
  * <b>这一步做什么</b>：把启动路径从 Swing 切到 JavaFX，窗口壳换成
- * {@code StageStyle.EXTENDED} + {@code HeaderBar}（见 {@link FxShell}），
+ * {@code StageStyle.EXTENDED} + {@code HeaderBar}（见 {@link FxWindow}），
  * 工作台用新组件搭出与 Swing 版一致的分区（活动栏 / 侧栏 / 页签 / 状态栏）。
  * </p>
  *
@@ -57,7 +56,7 @@ public final class FxApp extends Application {
   public void start(Stage stage) {
     // 与 Swing 入口共用同一套运行时就绪动作（日志 / 未捕获异常 / 退出排空），幂等
     App.initRuntime();
-    FxWindow window = FxShell.attach(stage);
+    FxWindow window = FxWindow.attach(stage);
     window.title(I18n.get(I18nKeys.APP_NAME));
 
     // 尺寸要在 show 之前设：EXTENDED 下 setWidth/setHeight 是**含边框**的窗口尺寸，
@@ -71,7 +70,7 @@ public final class FxApp extends Application {
     // 应用级样式表挂在主题之后：里面的 .fx-* 类才能覆盖框架默认
     String appCss = FxApp.class.getResource("/com/fablecode/ui/fx-app.css").toExternalForm();
     window.scene().getStylesheets().add(appCss);
-    FxShell.show(stage);
+    window.show();
   }
 
   /**
