@@ -45,6 +45,18 @@ public final class FxApp extends Application {
 
   @Override
   public void start(Stage stage) {
+    try {
+      startUi(stage);
+    } catch (RuntimeException | Error failure) {
+      failure.printStackTrace();
+      System.exit(1);
+    }
+  }
+
+  /**
+   * 实际界面启动（异常由 {@link #start} 打栈后重抛，便于离屏截图定位）。
+   */
+  private void startUi(Stage stage) {
     // 与命令行入口共用同一套运行时就绪动作（日志 / 未捕获异常 / 退出排空），幂等
     App.initRuntime();
     FxWindow window = FxWindow.attach(stage);
@@ -58,7 +70,11 @@ public final class FxApp extends Application {
     stage.setMinHeight(MIN_WINDOW_HEIGHT);
 
     // 预览入口：只为截图评审装载 fixture，生产启动不传该属性
-    window.content(new Workbench(System.getProperty("fablecode.preview", "")));
+    Workbench workbench = new Workbench(System.getProperty("fablecode.preview", ""));
+    window.content(workbench);
+    // 标题栏左侧放项目 / 会话信息（原型 .project-btn + .tb-session），应用名仍保留在 Stage 标题上
+    window.titleBar().setLeadingContent(workbench.titleBarContent());
+    window.titleBar().setTitleText("");
     // 应用级样式表挂在主题之后：里面的 .fx-* 类才能覆盖框架默认
     String appCss = FxApp.class.getResource("/com/fablecode/ui/fx-app.css").toExternalForm();
     window.scene().getStylesheets().add(appCss);
@@ -134,7 +150,13 @@ public final class FxApp extends Application {
    * @param path 输出路径
    */
   private static void writeScenePng(Node node, String path) {
-    WritableImage image = node.snapshot(null, null);
+    // 高 DPI 验收：-Dfablecode.shot.scale=1.25 按缩放后的像素出图。
+    // 逻辑布局不变（JavaFX 的 layout 始终按 CSS 像素算），变的只有栅格化密度——
+    // 与 Windows 125% / 150% 下把场景画到更大 backing store 是同一件事，用来查发虚、缺线、半像素缝。
+    double scale = Double.parseDouble(System.getProperty("fablecode.shot.scale", "1"));
+    javafx.scene.SnapshotParameters parameters = new javafx.scene.SnapshotParameters();
+    parameters.setTransform(new javafx.scene.transform.Scale(scale, scale));
+    WritableImage image = node.snapshot(parameters, null);
     int width = (int) Math.round(image.getWidth());
     int height = (int) Math.round(image.getHeight());
     BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);

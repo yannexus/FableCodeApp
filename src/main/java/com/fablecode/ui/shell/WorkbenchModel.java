@@ -1,0 +1,204 @@
+package com.fablecode.ui.shell;
+
+import com.fablecode.i18n.I18nKeys;
+
+import java.util.List;
+
+/**
+ * 工作台展示模型。
+ *
+ * <p>
+ * 这些类型只服务界面：字段是已经整理好的展示值或 message key，不含 ACP / Git / 配置协议。
+ * 阶段 A 由 {@link PreviewFixtures} 提供，阶段 B 再由服务层适配成同一组模型。
+ * </p>
+ */
+public final class WorkbenchModel {
+
+  /**
+   * 工具类禁止实例化。
+   */
+  private WorkbenchModel() {
+  }
+
+  /**
+   * 会话列表里的运行状态。
+   */
+  public enum SessionState {
+    /** 空闲。 */
+    IDLE(I18nKeys.UI_SESSION_IDLE, "idle"),
+    /** 运行中。 */
+    RUNNING(I18nKeys.UI_SESSION_BUSY, "run"),
+    /** 等待审批。 */
+    WAITING(I18nKeys.UI_SESSION_WAITING_APPROVAL, "wait"),
+    /** 失败。 */
+    FAILED(I18nKeys.UI_SESSION_FAILED, "error");
+
+    /** 文案 key。 */
+    private final String labelKey;
+
+    /** 状态点样式后缀。 */
+    private final String styleSuffix;
+
+    SessionState(String labelKey, String styleSuffix) {
+      this.labelKey = labelKey;
+      this.styleSuffix = styleSuffix;
+    }
+
+    /**
+     * 文案 key。
+     *
+     * @return message key
+     */
+    public String labelKey() {
+      return labelKey;
+    }
+
+    /**
+     * 状态点样式后缀。
+     *
+     * @return 后缀
+     */
+    public String styleSuffix() {
+      return styleSuffix;
+    }
+  }
+
+  /**
+   * 会话列表项。
+   *
+   * @param id    会话 id
+   * @param title 标题
+   * @param agent Agent 名称（不翻译）
+   * @param time  相对时间展示值（如 {@code Now}）
+   * @param state 运行状态
+   */
+  public record Session(String id, String title, String agent, String time, SessionState state) {
+  }
+
+  /**
+   * 本地分支。
+   *
+   * @param name    分支名（不翻译）
+   * @param current 是否当前分支
+   */
+  public record Branch(String name, boolean current) {
+  }
+
+  /**
+   * Git 变更文件。
+   *
+   * @param path   相对路径（/ 分隔）
+   * @param status 状态字母（M / A / D / U）
+   */
+  public record GitChange(String path, String status) {
+
+    /**
+     * 文件名（最后一段）。
+     *
+     * @return 文件名
+     */
+    public String fileName() {
+      int slash = path.lastIndexOf('/');
+      return slash < 0 ? path : path.substring(slash + 1);
+    }
+
+    /**
+     * 次级目录（父目录的最后一段，原型 {@code .git-file .dir}）。
+     *
+     * @return 目录名；没有目录时为空串
+     */
+    public String directory() {
+      int slash = path.lastIndexOf('/');
+      if (slash < 0) {
+        return "";
+      }
+      String parent = path.substring(0, slash);
+      int previous = parent.lastIndexOf('/');
+      return previous < 0 ? parent : parent.substring(previous + 1);
+    }
+  }
+
+  /**
+   * Git 面板状态。
+   */
+  public enum GitState {
+    /** 有变更。 */
+    CHANGES,
+    /** 干净工作区。 */
+    CLEAN,
+    /** 非 Git 仓库。 */
+    NO_REPO
+  }
+
+  /**
+   * Git 面板快照。
+   *
+   * @param branch    当前分支（不翻译）
+   * @param ahead     领先提交数
+   * @param behind    落后提交数
+   * @param staged    已暂存
+   * @param unstaged  未暂存
+   * @param untracked 未跟踪
+   * @param state     面板状态
+   */
+  public record GitSnapshot(String branch, int ahead, int behind, List<GitChange> staged,
+                            List<GitChange> unstaged, List<GitChange> untracked, GitState state) {
+
+    /**
+     * 规范化列表字段。
+     */
+    public GitSnapshot {
+      branch = branch == null ? "" : branch;
+      staged = staged == null ? List.of() : List.copyOf(staged);
+      unstaged = unstaged == null ? List.of() : List.copyOf(unstaged);
+      untracked = untracked == null ? List.of() : List.copyOf(untracked);
+      state = state == null ? GitState.CHANGES : state;
+    }
+  }
+
+  /**
+   * Agent 配置行。
+   *
+   * @param id        配置 id（不翻译）
+   * @param name      显示名（不翻译）
+   * @param transport 传输方式（{@code stdio} / {@code http}）
+   * @param endpoint  命令或 Base URL 展示值（不翻译）
+   * @param isDefault 是否默认
+   * @param enabled   是否启用
+   */
+  public record Agent(String id, String name, String transport, String endpoint,
+                      boolean isDefault, boolean enabled) {
+  }
+
+  /**
+   * 日志抽屉的一行。
+   *
+   * @param time    时间
+   * @param level   级别（INFO / DEBUG / WARN / ERROR）
+   * @param channel 通道（含方括号）
+   * @param message 已脱敏的消息
+   */
+  public record LogEntry(String time, String level, String channel, String message) {
+  }
+
+  /**
+   * 只读代码文件预览。
+   *
+   * @param path     相对路径
+   * @param language 语言展示值（不翻译）
+   * @param content  文件正文
+   * @param modified 是否修改过
+   */
+  public record FilePreview(String path, String language, String content, boolean modified) {
+
+    /**
+     * 文件名（最后一段）。
+     *
+     * @return 文件名
+     */
+    public String fileName() {
+      int slash = path.lastIndexOf('/');
+      return slash < 0 ? path : path.substring(slash + 1);
+    }
+  }
+}

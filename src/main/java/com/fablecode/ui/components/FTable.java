@@ -1,5 +1,7 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -455,7 +457,7 @@ public class FTable<T> extends VBox {
     if (emptyState != null) {
       return emptyState;
     }
-    Label empty = new Label("暂无数据");
+    Label empty = new Label(I18n.get(I18nKeys.UI_COMMON_NO_DATA));
     empty.getStyleClass().add("f-table-empty");
     return empty;
   }

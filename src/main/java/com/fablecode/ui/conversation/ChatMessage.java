@@ -53,6 +53,20 @@ public record ChatMessage(MessageRole role, String author, String time, String m
     }
 
     /**
+     * 创建带工具活动与流式标记的 Agent 消息。
+     *
+     * @param markdown  正文
+     * @param time      时间展示值
+     * @param tools     工具活动
+     * @param streaming 是否仍在输出
+     * @return 消息模型
+     */
+    public static ChatMessage agent(String markdown, String time, List<ToolActivity> tools,
+                                    boolean streaming) {
+        return new ChatMessage(MessageRole.AGENT, "", time, markdown, tools, streaming);
+    }
+
+    /**
      * 替换正文（流式追加用），其余字段保持不变。
      *
      * @param newMarkdown 新正文

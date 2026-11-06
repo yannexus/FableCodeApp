@@ -382,6 +382,11 @@ public final class I18nKeys {
 
     /** 工具状态：命令退出码 0（预览 fixture 用，逻辑填充阶段随 fixture 删除）。 */
     public static final String UI_CHAT_TOOL_STATUS_EXIT_ZERO = "ui.chat.tool_status.exit_zero";
+
+    /**
+     * 命令工具失败时的状态文案（原型 Exit 1）。
+     */
+    public static final String UI_CHAT_TOOL_STATUS_EXIT_ONE = "ui.chat.tool_status.exit_one";
     /** 输入器占位：带 Agent 名称（原型 "Message OpenCode…"）。 */
     public static final String UI_CHAT_PLACEHOLDER_AGENT = "ui.chat.placeholder_agent";
     /** 输入器占位：运行中（可继续写下一句）。 */
@@ -718,6 +723,15 @@ public final class I18nKeys {
     /** 通用：Open 按钮。 */
     public static final String UI_COMMON_OPEN = "ui.common.open";
 
+    /** 通用：空列表占位（文件树）。 */
+    public static final String UI_COMMON_NO_FILES = "ui.common.no_files";
+
+    /** 通用：空列表占位（下拉选择）。 */
+    public static final String UI_COMMON_NO_OPTIONS = "ui.common.no_options";
+
+    /** 通用：空列表占位（表格）。 */
+    public static final String UI_COMMON_NO_DATA = "ui.common.no_data";
+
     /** Agent 编辑弹窗：标题。 */
     public static final String UI_AGENT_EDIT_TITLE = "ui.agent_edit.title";
 
@@ -803,6 +817,120 @@ public final class I18nKeys {
     public static final String UI_CHAT_PERMISSION_PLAN = "ui.chat.permission_plan";
     /** 权限档位：仅计划说明。 */
     public static final String UI_CHAT_PERMISSION_PLAN_DESC = "ui.chat.permission_plan_desc";
+
+    // ---- 页签管理 ----
+    /** 页签栏：更多操作。 */
+    public static final String UI_TAB_MORE = "ui.tab.more";
+    /** 页签栏：新建会话。 */
+    public static final String UI_TAB_NEW_SESSION = "ui.tab.new_session";
+    /** 页签菜单：关闭。 */
+    public static final String UI_TAB_CLOSE = "ui.tab.close";
+    /** 页签菜单：关闭其它。 */
+    public static final String UI_TAB_CLOSE_OTHERS = "ui.tab.close_others";
+    /** 页签菜单：全部关闭。 */
+    public static final String UI_TAB_CLOSE_ALL = "ui.tab.close_all";
+    /** 页签菜单：打开的页签。 */
+    public static final String UI_TAB_LIST = "ui.tab.list";
+
+    // ---- 无页签空态 ----
+    /** 空页签区标题。 */
+    public static final String UI_EMPTY_PANE_TITLE = "ui.empty_pane.title";
+    /** 空页签区说明。 */
+    public static final String UI_EMPTY_PANE_BODY = "ui.empty_pane.body";
+    /** 空页签区：新建会话。 */
+    public static final String UI_EMPTY_PANE_NEW_SESSION = "ui.empty_pane.new_session";
+    /** 空页签区：打开文件（{0}＝文件名）。 */
+    public static final String UI_EMPTY_PANE_OPEN_FILE = "ui.empty_pane.open_file";
+
+    // ---- 文件页签 ----
+    /** 文件页签：复制路径。 */
+    public static final String UI_FILE_COPY_PATH = "ui.file.copy_path";
+    /** 文件页签：已修改徽标。 */
+    public static final String UI_FILE_MODIFIED = "ui.file.modified";
+    /** 文件页签：编码信息（{0}＝语言）。 */
+    public static final String UI_FILE_META = "ui.file.meta";
+
+    // ---- 会话头部 ----
+    /** 会话详情浮层标题。 */
+    public static final String UI_SESSION_DETAILS_TITLE = "ui.session.details_title";
+    /** 会话详情：Agent。 */
+    public static final String UI_SESSION_AGENT = "ui.session.agent";
+    /** 会话详情：Agent 名称与版本（{0}＝名称，{1}＝版本）。 */
+    public static final String UI_SESSION_AGENT_VALUE = "ui.session.agent_value";
+    /** 会话详情：会话 ID。 */
+    public static final String UI_SESSION_ID = "ui.session.id";
+    /** 会话详情：工作目录。 */
+    public static final String UI_SESSION_CWD = "ui.session.cwd";
+    /** 会话详情：协议。 */
+    public static final String UI_SESSION_PROTOCOL = "ui.session.protocol";
+    /** 会话详情：创建时间。 */
+    public static final String UI_SESSION_CREATED = "ui.session.created";
+    /** 会话头部：当前状态（Working / Waiting / Ready）。 */
+    public static final String UI_SESSION_WORKING = "ui.session.working";
+
+    // ---- 输入器补充 ----
+    /** 输入器：Agent 选择器标题。 */
+    public static final String UI_COMPOSER_AGENT_TITLE = "ui.composer.agent_title";
+    /** 输入器：管理 Agent。 */
+    public static final String UI_COMPOSER_MANAGE_AGENTS = "ui.composer.manage_agents";
+    /** 输入器：空闲提示。 */
+    public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
+    /** 输入器：失败提示。 */
+    public static final String UI_COMPOSER_HINT_ERROR = "ui.composer.hint_error";
+
+    // ---- Git 面板补充 ----
+    /** Git：搜索本地分支。 */
+    public static final String UI_GIT_BRANCH_SEARCH = "ui.git.branch_search";
+    /** Git：无匹配分支。 */
+    public static final String UI_GIT_NO_BRANCHES = "ui.git.no_branches";
+    /** Git：清除搜索。 */
+    public static final String UI_GIT_CLEAR_SEARCH = "ui.git.clear_search";
+    /** Git：当前分支。 */
+    public static final String UI_GIT_CURRENT = "ui.git.current";
+    /** Git：领先/落后（{0}＝落后，{1}＝领先）。 */
+    public static final String UI_GIT_SYNC = "ui.git.sync";
+    /** Git：无变更标题。 */
+    public static final String UI_GIT_NO_CHANGES = "ui.git.no_changes";
+    /** Git：无变更说明。 */
+    public static final String UI_GIT_NO_CHANGES_BODY = "ui.git.no_changes_body";
+    /** Git：非仓库说明。 */
+    public static final String UI_GIT_NOREPO_BODY = "ui.git.norepo_body";
+    /** Git：刷新。 */
+    public static final String UI_GIT_REFRESH = "ui.git.refresh";
+    /** Git：变更状态字母（M / A / D / U）。 */
+    public static final String UI_GIT_CHANGE_M = "ui.git.change_m";
+    /** Git：新增状态。 */
+    public static final String UI_GIT_CHANGE_A = "ui.git.change_a";
+    /** Git：删除状态。 */
+    public static final String UI_GIT_CHANGE_D = "ui.git.change_d";
+    /** Git：未跟踪状态。 */
+    public static final String UI_GIT_CHANGE_U = "ui.git.change_u";
+    /** Git：只读说明。 */
+    public static final String UI_GIT_READONLY_NOTE = "ui.git.readonly_note";
+
+    // ---- 设置页补充 ----
+    /** 设置：配置文件路径行。 */
+    public static final String UI_SETTINGS_CONFIG_FILE = "ui.settings.config_file";
+    /** 设置：用户配置徽标。 */
+    public static final String UI_SETTINGS_CONFIG_USER = "ui.settings.config_user";
+    /** 设置：只读徽标。 */
+    public static final String UI_SETTINGS_CONFIG_READONLY = "ui.settings.config_readonly";
+    /** 设置：Endpoint 列。 */
+    public static final String UI_SETTINGS_AGENTS_COL_ENDPOINT = "ui.settings.agents.col_endpoint";
+    /** 设置：日志级别 Error。 */
+    public static final String UI_SETTINGS_LOG_LEVEL_ERROR = "ui.settings.log_level.error";
+    /** 设置：日志级别 Warn。 */
+    public static final String UI_SETTINGS_LOG_LEVEL_WARN = "ui.settings.log_level.warn";
+    /** 设置：日志级别 Info。 */
+    public static final String UI_SETTINGS_LOG_LEVEL_INFO = "ui.settings.log_level.info";
+    /** 设置：日志级别 Debug。 */
+    public static final String UI_SETTINGS_LOG_LEVEL_DEBUG = "ui.settings.log_level.debug";
+    /** 设置：日志级别 Off。 */
+    public static final String UI_SETTINGS_LOG_LEVEL_OFF = "ui.settings.log_level.off";
+    /** 状态栏：Settings · 分区（{0}＝分区名）。 */
+    public static final String UI_STATUS_SETTINGS = "ui.status.settings";
+    /** 状态栏：没有消息。 */
+    public static final String UI_STATUS_NO_MESSAGES = "ui.status.no_messages";
 
     /** 工具类禁止实例化。 */
     private I18nKeys() {

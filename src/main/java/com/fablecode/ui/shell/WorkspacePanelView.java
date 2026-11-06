@@ -1,0 +1,278 @@
+package com.fablecode.ui.shell;
+
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FFileTree;
+import com.fablecode.ui.components.FPopover;
+import com.fablecode.ui.components.FTextField;
+import com.fablecode.ui.icon.LucideIcon;
+import com.fablecode.ui.shell.WorkbenchModel.Branch;
+import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+/**
+ * 左栏工作区（原型 {@code .branch-bar} + {@code .tree}）：只读浏览，点文件打开页签。
+ */
+public final class WorkspacePanelView extends VBox {
+
+  /** 文件树。 */
+  private final FFileTree tree = new FFileTree();
+
+  /** 打开文件回调。 */
+  private Consumer<String> onOpen = path -> {
+  };
+
+  /** 当前分支文本。 */
+  private final Label branchName = new Label();
+
+  /** 未提交标记。 */
+  private final Label dirty = new Label("*");
+
+  /** 分支按钮（原型 {@code .branch-bar}）。 */
+  private final FButton branchBar = new FButton();
+
+  /** 分支浮层。 */
+  private final FPopover branchPopover = new FPopover();
+
+  /** 分支列表。 */
+  private final List<Branch> branches = new ArrayList<>();
+
+  /**
+   * 构造。
+   */
+  public WorkspacePanelView() {
+    getStyleClass().add("fx-workspace-view");
+    tree.getStyleClass().add("fx-workspace-tree");
+    VBox.setVgrow(tree, Priority.ALWAYS);
+    getChildren().addAll(buildBranchBar(), tree);
+
+    tree.selectedPathProperty().addListener((obs, oldValue, path) -> {
+      if (path != null && !path.isBlank()) {
+        onOpen.accept(path);
+      }
+    });
+  }
+
+  /**
+   * 分支栏（原型 {@code .branch-bar}）。
+   */
+  private Node buildBranchBar() {
+    branchBar.getStyleClass().add("fx-branch-bar");
+    branchBar.setMaxWidth(Double.MAX_VALUE);
+    branchBar.setAlignment(Pos.CENTER_LEFT);
+    branchBar.setOnAction(event -> branchPopover.show(branchBar));
+
+    branchName.getStyleClass().add("fx-branch-name");
+    dirty.getStyleClass().add("fx-branch-dirty");
+    dirty.setVisible(false);
+    dirty.setManaged(false);
+
+    HBox content = new HBox(8,
+        LucideIcon.create(LucideIcon.Glyph.GIT, 16, "fx-branch-icon"),
+        branchName,
+        dirty,
+        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 14, "fx-branch-chevron"));
+    content.setAlignment(Pos.CENTER_LEFT);
+    HBox.setHgrow(branchName, Priority.ALWAYS);
+    branchBar.setGraphic(content);
+
+    VBox wrap = new VBox(branchBar);
+    wrap.getStyleClass().add("fx-branch-wrap");
+    return wrap;
+  }
+
+  /**
+   * 装载文件（路径 + 标记字母）。
+   *
+   * @param files {path, mark} 列表；mark 为 M / A / D / U 或空
+   */
+  public void setFiles(List<String[]> files) {
+    tree.clear();
+    for (String[] file : files) {
+      FFileTree.Mark mark = switch (file.length > 1 && file[1] != null ? file[1] : "") {
+        case "M" -> FFileTree.Mark.MODIFIED;
+        case "A" -> FFileTree.Mark.ADDED;
+        case "D" -> FFileTree.Mark.DELETED;
+        case "U" -> FFileTree.Mark.UNTRACKED;
+        default -> FFileTree.Mark.NONE;
+      };
+      tree.addFile(file[0], mark);
+    }
+    tree.addFolder("docs");
+    tree.addFolder("scripts");
+    tree.addFile("pom.xml");
+    tree.addFile("README.md");
+    for (FFileTree.Item root : tree.roots()) {
+      applyIcons(root);
+    }
+    tree.expandAll();
+    tree.refresh();
+  }
+
+  /**
+   * 给目录 / 文件挂原型里的 Lucide 图标。
+   */
+  private static void applyIcons(FFileTree.Item item) {
+    if (item.isDirectory()) {
+      item.icon(LucideIcon.create(LucideIcon.Glyph.FOLDER, 16, "fx-tree-folder-icon"));
+      for (FFileTree.Item child : item.children()) {
+        applyIcons(child);
+      }
+    } else {
+      boolean code = item.name().endsWith(".java") || item.name().endsWith(".properties");
+      item.icon(LucideIcon.create(code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE, 16,
+          "fx-tree-file-icon"));
+    }
+  }
+
+  /**
+   * 绑定分支列表。
+   *
+   * @param values 分支
+   */
+  public void setBranches(List<Branch> values) {
+    branches.clear();
+    if (values != null) {
+      branches.addAll(values);
+    }
+    rebuildBranchPopover();
+  }
+
+  /**
+   * 应用 Git 快照：分支名与未提交标记（原型 {@code #branchBar}）。
+   *
+   * @param value 快照
+   */
+  public void setSnapshot(GitSnapshot value) {
+    if (value == null) {
+      return;
+    }
+    branchName.setText(value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO) : value.branch());
+    boolean hasChanges = value.state() == WorkbenchModel.GitState.CHANGES
+        && (!value.staged().isEmpty() || !value.unstaged().isEmpty() || !value.untracked().isEmpty());
+    dirty.setVisible(hasChanges);
+    dirty.setManaged(hasChanges);
+  }
+
+  /**
+   * 重建分支浮层。
+   */
+  private void rebuildBranchPopover() {
+    branchPopover.clear();
+    branchPopover.width(360);
+    FTextField search = new FTextField();
+    search.setPromptText(I18n.get(I18nKeys.UI_GIT_BRANCH_SEARCH));
+    HBox searchRow = new HBox(8,
+        LucideIcon.create(LucideIcon.Glyph.SEARCH, 14, "fx-branch-search-icon"), search);
+    searchRow.getStyleClass().add("fx-branch-search");
+    searchRow.setAlignment(Pos.CENTER_LEFT);
+    HBox.setHgrow(search, Priority.ALWAYS);
+
+    VBox list = new VBox();
+    list.getStyleClass().add("fx-branch-list");
+    for (Branch branch : branches) {
+      list.getChildren().add(branchRow(branch));
+    }
+
+    Label foot = new Label("\u2191\u2193 Navigate    Enter Switch    Esc Close");
+    foot.getStyleClass().add("fx-branch-foot");
+
+    branchPopover.addNode(searchRow);
+    branchPopover.addNode(list);
+    branchPopover.addNode(foot);
+
+    search.textProperty().addListener((obs, oldValue, value) -> {
+      list.getChildren().clear();
+      String needle = value == null ? "" : value.toLowerCase(java.util.Locale.ROOT);
+      for (Branch branch : branches) {
+        if (branch.name().toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+          list.getChildren().add(branchRow(branch));
+        }
+      }
+      if (list.getChildren().isEmpty()) {
+        Label empty = new Label(I18n.get(I18nKeys.UI_GIT_NO_BRANCHES));
+        empty.getStyleClass().add("fx-branch-empty");
+        list.getChildren().add(empty);
+      }
+    });
+  }
+
+  /**
+   * 一条分支行。
+   */
+  private Node branchRow(Branch branch) {
+    LucideIcon.Glyph glyph = branch.current()
+        ? LucideIcon.Glyph.GIT_COMMIT : LucideIcon.Glyph.GIT;
+    Label name = new Label(branch.name());
+    name.getStyleClass().add("fx-branch-item-name");
+    HBox.setHgrow(name, Priority.ALWAYS);
+
+    HBox row = new HBox(8,
+        LucideIcon.create(glyph, 14, "fx-branch-item-icon"), name);
+    row.getStyleClass().add("fx-branch-item");
+    if (branch.current()) {
+      row.getStyleClass().add("fx-branch-item-current");
+      Label current = new Label(I18n.get(I18nKeys.UI_GIT_CURRENT));
+      current.getStyleClass().add("fx-branch-current");
+      row.getChildren().add(current);
+    }
+    row.setAlignment(Pos.CENTER_LEFT);
+    row.setOnMouseClicked(event -> branchPopover.hide());
+    return row;
+  }
+
+  /**
+   * 打开文件回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnOpen(Consumer<String> callback) {
+    onOpen = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 选中文件。
+   *
+   * @param path 路径
+   */
+  public void select(String path) {
+    tree.select(path);
+  }
+
+  /**
+   * 当前分支名。
+   *
+   * @return 分支名；没有工作区时为空串
+   */
+  public String branchName() {
+    return branchName.getText();
+  }
+
+  /**
+   * 文件树。
+   *
+   * @return 树
+   */
+  public FFileTree tree() {
+    return tree;
+  }
+
+  /**
+   * 空态图标（供面板空态复用）。
+   *
+   * @return 图标
+   */
+  public static javafx.scene.Node emptyIcon() {
+    return LucideIcon.create(LucideIcon.Glyph.FOLDER, 24, "fx-panel-empty-icon");
+  }
+}

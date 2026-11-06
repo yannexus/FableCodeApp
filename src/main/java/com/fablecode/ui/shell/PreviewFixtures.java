@@ -1,34 +1,54 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.conversation.ApprovalOption;
+import com.fablecode.ui.conversation.ApprovalRequest;
 import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.conversation.ConversationItem;
+import com.fablecode.ui.conversation.ErrorAction;
+import com.fablecode.ui.conversation.ErrorNotice;
+import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolKind;
+import com.fablecode.ui.conversation.ToolState;
+import com.fablecode.ui.shell.WorkbenchModel.Agent;
+import com.fablecode.ui.shell.WorkbenchModel.Branch;
+import com.fablecode.ui.shell.WorkbenchModel.FilePreview;
+import com.fablecode.ui.shell.WorkbenchModel.GitChange;
+import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
+import com.fablecode.ui.shell.WorkbenchModel.GitState;
+import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
+import com.fablecode.ui.shell.WorkbenchModel.Session;
+import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 
 import java.util.List;
 
 /**
- * 预览用的会话 fixture。
+ * 预览用的界面 fixture。
  *
  * <p>
- * <b>只允许出现在预览入口</b>（{@code -Dfablecode.preview=standard|long}）：
- * 生产启动读不到这里，界面上一旦出现假会话就说明有人把 fixture 接到了真实路径上
- * （{@code UI_DESIGN.md} §12）。
+ * <b>只允许出现在预览入口</b>（{@code -Dfablecode.preview=...}）：生产启动读不到这里，
+ * 界面上一旦出现假数据就说明有人把 fixture 接到了真实路径上（{@code UI_DESIGN.md} §12）。
  * </p>
  *
  * <p>
- * 内容对着原型 {@code #standard} / {@code #long} 的正文抄：段落里带行内代码与加粗、一组列表、
- * 一个围栏代码块——这四样正好覆盖 Markdown 渲染器支持的全部块级语法。
+ * 场景名与 {@code design/ui-prototype.html} 的 {@code #场景} 一一对应；内容照原型抄，
+ * 覆盖会话正文、工具行、审批、错误块、文件树、Git、设置与日志。
  * </p>
  */
 public final class PreviewFixtures {
 
+  /** 原型里的当前分支（不翻译）。 */
+  private static final String CURRENT_BRANCH = "feature/acp-session";
+
   /**
-   * 工具类不允许实例化。
+   * 工具类禁止实例化。
    */
   private PreviewFixtures() {
   }
 
   /**
-   * 标准对话：一问一答，含列表与代码块（原型 {@code #standard} 的前几段）。
+   * 标准对话：一问一答，含列表、代码块与两条工具活动（原型 {@code #standard}）。
    *
    * @return 条目
    */
@@ -54,33 +74,551 @@ public final class PreviewFixtures {
             + "});\n"
             + "\n"
             + "refreshComposer(client.isBusy() ? State.RUNNING : State.READY);\n"
-            + "```\n", "10:24"),
+            + "```\n", "10:24", List.of(
+                edit("src/main/java/com/fablecode/acp/AcpClient.java", ToolState.COMPLETED,
+                    I18nKeys.UI_CHAT_TOOL_STATUS_COMPLETED, "1.1s", List.of()),
+                command("mvn -q -DskipTests compile", ToolState.COMPLETED,
+                    I18nKeys.UI_CHAT_TOOL_STATUS_EXIT_ZERO, "12.4s",
+                    List.of("cwd  C://work//fablecode",
+                        "[INFO] Compiling 47 source files with javac [debug release 25]",
+                        "[INFO] BUILD SUCCESS",
+                        "[INFO] Total time:  12.381 s"))), false),
         ChatMessage.user("Go ahead.", "10:25"),
         ChatMessage.agent("Done. `cancelCurrentTask()` clears the active prompt id first, so a second "
             + "click returns false instead of sending another frame.", "10:26"));
   }
 
   /**
-   * 长消息：验证限宽 840 下的换行、小标题、有序列表与段落间距，对应原型 {@code #long}。
+   * 长消息：验证限宽 840 下的换行、小标题、列表、代码块与工具行（原型 {@code #long}）。
    *
    * @return 条目
    */
   public static List<ConversationItem> longThread() {
     return List.of(
-        ChatMessage.user("Walk me through how the permission round-trip works, including what happens "
-            + "when the window loses focus while a request is pending.", "09:40"),
-        ChatMessage.agent("### Where the boundary sits\n"
+        ChatMessage.user("Walk me through how the permission round-trip is structured, and where the "
+            + "UI boundary sits.", "10:31"),
+        ChatMessage.agent("### Permission round-trip\n"
             + "\n"
-            + "The request is created by the agent, not by the UI: `session/request_permission` "
-            + "arrives on the same line-delimited JSON-RPC stream as everything else.\n"
+            + "Every `session/request_permission` arrives on the ACP read thread and is handed to the "
+            + "application layer as a typed request. The UI never parses JSON-RPC; it receives a display "
+            + "model with the tool name, target, original request text and the option list returned by the agent.\n"
             + "\n"
-            + "1. The client parks it in a map keyed by `toolCallId`.\n"
-            + "2. The UI gets a typed **ApprovalRequest** and shows it inline.\n"
-            + "3. Nothing is answered until a button is pressed; the request is removed from the map "
-            + "before the future completes, so a second click cannot answer it twice.\n"
+            + "The approval window is a single modal. It preserves the protocol option ids, focuses the "
+            + "safe choice, and returns exactly one decision. Escape and window close map to **cancelled**, "
+            + "which is distinct from choosing a reject option. That distinction matters because the agent "
+            + "may treat them differently.\n"
             + "\n"
-            + "Focus does not matter: the pending request stays alive while the window is in the "
-            + "background. When the window comes back the block is still there with the same options.",
-            "09:41"));
+            + "- The service layer records the audit entry, never the UI.\n"
+            + "- Only one request is shown at a time; additional requests are represented by a pending count.\n"
+            + "- If the session ends or the task is cancelled, the stale window closes and no late response is sent.\n"
+            + "\n"
+            + "### Handler shape\n"
+            + "\n"
+            + "The handler keeps a request id, the original options and a completion flag. The flag is what "
+            + "makes the response idempotent under double clicks, timeouts and session teardown.\n"
+            + "\n"
+            + "```java\n"
+            + "public void decide(String id, String optionId) {\n"
+            + "    Pending p = pending.remove(id);\n"
+            + "    if (p == null || !p.done.compareAndSet(false, true)) {\n"
+            + "        return; // already answered or expired\n"
+            + "    }\n"
+            + "    p.future.complete(new Decision(optionId));\n"
+            + "}\n"
+            + "```\n"
+            + "\n"
+            + "The important invariant is that a request is removed from the map before completion, so a "
+            + "late cancel or a second click cannot complete it twice.", "10:32", List.of(
+                edit("src/main/java/com/fablecode/acp/AcpPermissionHandler.java",
+                    ToolState.COMPLETED, I18nKeys.UI_CHAT_TOOL_STATUS_COMPLETED, "2.3s", List.of())),
+            false));
   }
+
+  /**
+   * 运行中的会话：一条进行中的命令与一条排队中的编辑（原型 {@code #running}）。
+   *
+   * @return 条目
+   */
+  public static List<ConversationItem> running() {
+    return List.of(
+        ChatMessage.user("Add the cancel guard, then compile to make sure it still builds.", "10:24"),
+        ChatMessage.agent("I'll update the cancel path and compile the module to check the guard.",
+            "10:24", List.of(
+                command("mvn -q -DskipTests compile", ToolState.RUNNING,
+                    I18nKeys.UI_CHAT_TOOL_STATUS_RUNNING, "12.4s",
+                    List.of("cwd  C:\\work\\fablecode",
+                        "input  mvn -q -DskipTests compile",
+                        "[INFO] Compiling 47 source files with javac [debug release 25]",
+                        "[INFO] BUILD SUCCESS",
+                        "[INFO] Total time:  12.381 s")),
+                edit("src/main/java/com/fablecode/ui/ChatPanel.java", ToolState.QUEUED,
+                    I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED, "—", List.of())), true));
+  }
+
+  /**
+   * 等待审批：消息 + 行内审批块（原型 {@code #permission}）。
+   *
+   * @param options 协议返回的选项
+   * @return 条目
+   */
+  public static List<ConversationItem> permission(List<ApprovalOption> options) {
+    List<ConversationItem> items = new java.util.ArrayList<>(running());
+    items.add(new ApprovalRequest("req-7", "run_command", "C:\\work\\fablecode",
+        "mvn -q -DskipTests compile", options, 1));
+    return List.copyOf(items);
+  }
+
+  /**
+   * 审批的三种选项集合。
+   *
+   * @param preset {@code standard} / {@code custom} / {@code none}
+   * @return 选项
+   */
+  public static List<ApprovalOption> approvalOptions(String preset) {
+    if ("custom".equals(preset)) {
+      return List.of(
+          ApprovalOption.reject("reject_once", "Reject"),
+          ApprovalOption.allowAlways("allow_always", "Always allow"),
+          new ApprovalOption("allow_for_folder", "Allow for this folder",
+              com.fablecode.ui.conversation.ApprovalOptionKind.OTHER),
+          ApprovalOption.allowOnce("allow_once", "Allow once"));
+    }
+    if ("none".equals(preset)) {
+      return List.of();
+    }
+    return List.of(
+        ApprovalOption.reject("reject_once", "Reject"),
+        ApprovalOption.allowAlways("allow_always", "Always allow"),
+        ApprovalOption.allowOnce("allow_once", "Allow once"));
+  }
+
+  /**
+   * 失败态：失败的工具行 + 错误块（原型 {@code #failed}）。
+   *
+   * @return 条目
+   */
+  public static List<ConversationItem> failed() {
+    ErrorNotice notice = new ErrorNotice(ErrorSeverity.ERROR,
+        I18nKeys.UI_ERROR_CONNECTION_LOST, new Object[0],
+        I18nKeys.UI_ERROR_CONNECTION_LOST_IMPACT,
+        "code=1 · prompt=7 · channel=agent-stderr\n"
+            + "[ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies\n"
+            + "[ERROR] com.fablecode:missing-module:jar:0.1.0 was not found",
+        List.of(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS),
+            ErrorAction.reconnect(I18nKeys.UI_ERROR_RECONNECT),
+            ErrorAction.retry(I18nKeys.UI_ERROR_RETRY)));
+    return List.of(
+        ChatMessage.user("Add the cancel guard, then compile to make sure it still builds.", "10:24"),
+        ChatMessage.agent("I'll compile first so we know the baseline before touching the cancel path.",
+            "10:24", List.of(
+                command("mvn -q -DskipTests compile", ToolState.FAILED,
+                    I18nKeys.UI_CHAT_TOOL_STATUS_EXIT_ONE, "0.9s",
+                    List.of("cwd  C://work//fablecode",
+                        "[ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies",
+                        "[ERROR] com.fablecode:missing-module:jar:0.1.0 was not found",
+                        "[ERROR] -> [Help 1]"))), false),
+        notice);
+  }
+
+  /**
+   * 空会话。
+   *
+   * @return 空列表
+   */
+  public static List<ConversationItem> empty() {
+    return List.of();
+  }
+
+  /**
+   * 左侧会话列表。
+   *
+   * @return 会话
+   */
+  public static List<Session> sessions() {
+    return List.of(
+        new Session("refactor", "Refactor cancel flow", "OpenCode", "Now", SessionState.RUNNING),
+        new Session("scaling", "Fix 125% scaling", "OpenCode", "2h ago", SessionState.IDLE),
+        new Session("git-empty", "Git panel empty state", "OpenCode", "Yesterday", SessionState.IDLE));
+  }
+
+  /**
+   * 工作区文件树（相对路径 + 变更标记）。
+   *
+   * @return {路径, 标记字母} 数组
+   */
+  public static List<String[]> workspaceFiles() {
+    return List.of(
+        new String[] {"src/main/java/com/fablecode/acp/AcpClient.java", "M"},
+        new String[] {"src/main/java/com/fablecode/acp/AcpConnection.java", ""},
+        new String[] {"src/main/java/com/fablecode/acp/AcpPermissionHandler.java", ""},
+        new String[] {"src/main/java/com/fablecode/ui/ChatPanel.java", "M"},
+        new String[] {"src/main/java/com/fablecode/ui/FableCodeFrame.java", ""},
+        new String[] {"src/main/java/com/fablecode/ui/GitPanel.java", ""},
+        new String[] {"src/main/resources/i18n/messages_en.properties", "M"},
+        new String[] {"pom.xml", ""},
+        new String[] {"README.md", ""});
+  }
+
+  /**
+   * 本地分支。
+   *
+   * @return 分支
+   */
+  public static List<Branch> branches() {
+    return List.of(
+        new Branch(CURRENT_BRANCH, true),
+        new Branch("feature/permission-dialog", false),
+        new Branch("fix/scaling-125", false),
+        new Branch("main", false),
+        new Branch("release/0.1", false));
+  }
+
+  /**
+   * 有变更的 Git 快照。
+   *
+   * @return 快照
+   */
+  public static GitSnapshot gitChanges() {
+    return new GitSnapshot(CURRENT_BRANCH, 0, 0,
+        List.of(new GitChange("src/main/java/com/fablecode/acp/AcpClient.java", "M"),
+            new GitChange("src/main/java/com/fablecode/ui/ChatPanel.java", "M")),
+        List.of(new GitChange("src/main/java/com/fablecode/acp/AcpClient.java", "M"),
+            new GitChange("src/main/java/com/fablecode/ui/FableCodeFrame.java", "M"),
+            new GitChange("src/main/resources/i18n/messages_en.properties", "M")),
+        List.of(new GitChange("notes/scratch.md", "U")),
+        GitState.CHANGES);
+  }
+
+  /**
+   * 干净工作区。
+   *
+   * @return 快照
+   */
+  public static GitSnapshot gitClean() {
+    return new GitSnapshot(CURRENT_BRANCH, 0, 0, List.of(), List.of(), List.of(), GitState.CLEAN);
+  }
+
+  /**
+   * 非 Git 仓库。
+   *
+   * @return 快照
+   */
+  public static GitSnapshot gitNoRepo() {
+    return new GitSnapshot("", 0, 0, List.of(), List.of(), List.of(), GitState.NO_REPO);
+  }
+
+  /**
+   * Agent 配置行。
+   *
+   * @return Agent
+   */
+  public static List<Agent> agents() {
+    return List.of(
+        new Agent("opencode", "OpenCode", "stdio", "opencode acp", true, true),
+        new Agent("qwen", "Qwen Code", "stdio", "qwen --acp", false, false),
+        new Agent("claude", "Claude Code", "stdio", "claude-code --acp", false, true),
+        new Agent("gateway", "Local Gateway", "http", "http://127.0.0.1:8080/v1 · openai-chat",
+            false, true));
+  }
+
+  /**
+   * 设置页显示用的配置文件路径。
+   *
+   * @return 路径
+   */
+  public static String configPath() {
+    return "C:\\FableCode\\acp\\acp.json";
+  }
+
+  /**
+   * 设置页显示用的日志目录。
+   *
+   * @return 路径
+   */
+  public static String logDirectory() {
+    return "C:\\FableCode\\logs";
+  }
+
+  /**
+   * 日志抽屉的预置行。
+   *
+   * @return 日志
+   */
+  public static List<LogEntry> logs() {
+    return List.of(
+        new LogEntry("10:24:03.412", "INFO", "[acp]", "session/prompt id=7 status=started"),
+        new LogEntry("10:24:03.418", "DEBUG", "[acp]", "session/update agent_message_chunk"),
+        new LogEntry("10:24:05.002", "INFO", "[activity]", "tool=edit_file status=completed durationMs=1812"),
+        new LogEntry("10:24:08.120", "INFO", "[process]", "spawn command=mvn args=6 pid=24155"),
+        new LogEntry("10:24:19.331", "WARN", "[git]", "status refresh skipped: repository busy"),
+        new LogEntry("10:24:20.114", "ERROR", "[agent-stderr]", "process exited with code 1"),
+        new LogEntry("10:24:20.118", "INFO", "[app]", "prompt id=7 finished status=error"),
+        new LogEntry("10:24:21.004", "INFO", "[audit]", "acp.cancel promptId=7 decision=sent"));
+  }
+
+  /**
+   * 第三方输出（stderr，已脱敏）。
+   *
+   * @return 文本
+   */
+  public static String output() {
+    return "[opencode] warn  MCP server \"filesystem\" did not respond within 5000ms\n"
+        + "[opencode] info  retrying model request (1/3)\n"
+        + "[opencode] error process exited with code 1\n"
+        + "[opencode] hint  check the model key configured by the CLI";
+  }
+
+  /**
+   * 取文件预览；未预置的文件给一段说明，避免点开是空白。
+   *
+   * @param path 相对路径
+   * @return 文件预览
+   */
+  public static FilePreview filePreview(String path) {
+    if (path == null || path.isBlank()) {
+      return new FilePreview("", "text", "", false);
+    }
+    if (path.endsWith("AcpClient.java")) {
+      return new FilePreview(path, "Java", ACP_CLIENT, true);
+    }
+    if (path.endsWith("AcpConnection.java")) {
+      return new FilePreview(path, "Java", ACP_CONNECTION, false);
+    }
+    if (path.endsWith("AcpPermissionHandler.java")) {
+      return new FilePreview(path, "Java", ACP_PERMISSION, false);
+    }
+    if (path.endsWith("ChatPanel.java")) {
+      return new FilePreview(path, "Java", CHAT_PANEL, true);
+    }
+    if (path.endsWith("messages_en.properties")) {
+      return new FilePreview(path, "properties", MESSAGES, true);
+    }
+    if (path.endsWith("pom.xml")) {
+      return new FilePreview(path, "XML", POM, false);
+    }
+    if (path.endsWith("README.md")) {
+      return new FilePreview(path, "Markdown", README, false);
+    }
+    return new FilePreview(path, "Java",
+        "// Read-only preview for " + path + "\n"
+            + "// The real file content is loaded by the workspace service in stage B.\n", false);
+  }
+
+  /**
+   * 编辑工具行。
+   */
+  private static ToolActivity edit(String path, ToolState state, String statusKey, String duration,
+                                   List<String> detail) {
+    return new ToolActivity("", I18nKeys.UI_CHAT_TOOL_EDIT, path, ToolKind.EDIT, state,
+        statusKey, duration, detail);
+  }
+
+  /**
+   * 命令工具行。
+   */
+  private static ToolActivity command(String command, ToolState state, String statusKey,
+                                      String duration, List<String> detail) {
+    return new ToolActivity("", I18nKeys.UI_CHAT_TOOL_COMMAND, command, ToolKind.COMMAND, state,
+        statusKey, duration, detail);
+  }
+
+  /** 原型 AcpClient.java 预览正文。 */
+  private static final String ACP_CLIENT = """
+      package com.fablecode.acp;
+
+      import java.util.concurrent.CompletableFuture;
+      import java.util.concurrent.atomic.AtomicReference;
+
+      // One session at a time: the client owns the process, the prompt id and the
+      // cancel guard. The UI layer never sees a JSON-RPC frame.
+      public final class AcpClient implements AutoCloseable {
+
+          private final AcpConnection connection;
+          private final AtomicReference<String> activePrompt = new AtomicReference<>();
+
+          public AcpClient(AcpConnection connection) {
+              this.connection = connection;
+          }
+
+          public boolean isBusy() {
+              return activePrompt.get() != null;
+          }
+
+          // Cancelling twice must not send two session/cancel frames. The first call
+          // clears the id; the second sees null and returns false.
+          public boolean cancelCurrentTask() {
+              String id = activePrompt.getAndSet(null);
+              if (id == null) {
+                  return false;
+              }
+              connection.notify("session/cancel", new CancelParams(id));
+              return true;
+          }
+
+          public CompletableFuture<Void> prompt(String sessionId, String text) {
+              activePrompt.set(sessionId);
+              return connection.request("session/prompt", new PromptParams(sessionId, text))
+                      .thenApply(frame -> null);
+          }
+
+          @Override
+          public void close() {
+              activePrompt.set(null);
+              connection.close();
+          }
+      }
+      """;
+
+  /** 原型 AcpConnection.java 预览正文。 */
+  private static final String ACP_CONNECTION = """
+      package com.fablecode.acp;
+
+      import java.io.BufferedReader;
+      import java.io.InputStreamReader;
+      import java.nio.charset.StandardCharsets;
+
+      // Owns the child process and the line-delimited JSON-RPC stream. Reads happen
+      // on one thread only; callers never touch the process streams directly.
+      final class AcpConnection implements AutoCloseable {
+
+          private final Process process;
+          private final BufferedReader reader;
+
+          AcpConnection(Process process) {
+              this.process = process;
+              this.reader = new BufferedReader(
+                      new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+          }
+
+          void notify(String method, Object params) {
+              write(frame(method, params, null));
+          }
+
+          void close() {
+              process.destroy();
+          }
+      }
+      """;
+
+  /** 原型 AcpPermissionHandler.java 预览正文。 */
+  private static final String ACP_PERMISSION = """
+      package com.fablecode.acp;
+
+      import java.util.Map;
+      import java.util.concurrent.CompletableFuture;
+      import java.util.concurrent.ConcurrentHashMap;
+
+      // Every request is removed from the map before it completes, so a late cancel
+      // or a second click cannot answer the same request twice.
+      public final class AcpPermissionHandler {
+
+          private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+
+          public CompletableFuture<Decision> request(PermissionRequest req) {
+              Pending p = new Pending(req.options());
+              pending.put(req.id(), p);
+              return p.future;
+          }
+
+          public void decide(String id, String optionId) {
+              Pending p = pending.remove(id);
+              if (p == null || !p.done.compareAndSet(false, true)) {
+                  return; // already answered or expired
+              }
+              p.future.complete(new Decision(optionId));
+          }
+
+          public void cancelAll() {
+              pending.forEach((id, p) -> {
+                  if (p.done.compareAndSet(false, true)) {
+                      p.future.complete(Decision.cancelled());
+                  }
+              });
+              pending.clear();
+          }
+      }
+      """;
+
+  /** 原型 ChatPanel.java 预览正文。 */
+  private static final String CHAT_PANEL = """
+      package com.fablecode.ui;
+
+      import javax.swing.JPanel;
+      import javax.swing.JTextArea;
+
+      // The composer mirrors the session state. It never starts or stops a task on
+      // its own: it only reflects what the client already reported.
+      final class ChatPanel extends JPanel {
+
+          private final JTextArea input = new JTextArea(2, 40);
+          private State state = State.READY;
+
+          enum State { READY, RUNNING, WAITING, CLOSED }
+
+          void refreshComposer(State next) {
+              this.state = next;
+              boolean closed = next == State.CLOSED;
+              input.setEnabled(!closed);
+              input.setEditable(!closed);
+              stopButton.setVisible(next == State.RUNNING || next == State.WAITING);
+              sendButton.setVisible(next == State.READY);
+          }
+
+          void appendSystemNote(String text) {
+              transcript.append("\\n" + text + "\\n");
+          }
+
+          State state() {
+              return state;
+          }
+      }
+      """;
+
+  /** 原型 messages_en.properties 预览正文。 */
+  private static final String MESSAGES = """
+      # Chat surface
+      chat.composer.placeholder=Message {0}
+      chat.task.cancelled=Task cancelled
+      chat.hint.idle=Enter to send, Shift+Enter for newline
+      chat.hint.running=Task running - Stop to cancel
+
+      # Permission dialog
+      permission.title=Permission required
+      permission.allowOnce=Allow once
+      permission.alwaysAllow=Always allow
+      permission.cancel=Cancel request
+
+      # Status bar
+      status.ready=Ready
+      status.failed=Failed - Agent process exited
+      """;
+
+  /** 原型 pom.xml 预览正文。 */
+  private static final String POM = """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <project xmlns="http://maven.apache.org/POM/4.0.0">
+        <modelVersion>4.0.0</modelVersion>
+
+        <groupId>com.fablecode</groupId>
+        <artifactId>fablecode</artifactId>
+        <version>0.1.0</version>
+
+        <properties>
+          <maven.compiler.release>25</maven.compiler.release>
+          <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        </properties>
+      </project>
+      """;
+
+  /** 原型 README.md 预览正文。 */
+  private static final String README = """
+      # FableCode
+
+      A desktop client for ACP agents. No telemetry, no network calls of its own.
+
+      - Workspace tree, agent sessions and source control live in the side panels.
+      - The center area is tabbed: sessions and files share one tab strip.
+      - Permission requests are answered inline, in the conversation.
+      - Git is read-only in this version; staging and commits are not available.
+      """;
 }

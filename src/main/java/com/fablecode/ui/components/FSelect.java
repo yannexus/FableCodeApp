@@ -1,5 +1,7 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -161,7 +163,7 @@ public class FSelect<T> extends FSelectTrigger {
     popover.clear();
     popover.width(Math.max(180, getWidth()));
     if (items.isEmpty()) {
-      Label empty = new Label("没有选项");
+      Label empty = new Label(I18n.get(I18nKeys.UI_COMMON_NO_OPTIONS));
       empty.getStyleClass().add("f-menu-empty");
       popover.addNode(empty);
     } else {

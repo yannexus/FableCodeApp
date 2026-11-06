@@ -2,29 +2,27 @@ package com.fablecode.ui.conversation;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FErrorBlock;
 import com.fablecode.ui.components.FMessage;
 import com.fablecode.ui.components.FScrollPane;
+import com.fablecode.ui.components.FStatusRow;
 import com.fablecode.ui.components.FSystemNote;
+import com.fablecode.ui.icon.LucideIcon;
+import java.util.List;
+import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-
-import java.util.List;
 
 /**
  * 会话正文：可滚动的消息列 + 空态（原型 {@code .chat-scroll} / {@code .thread} / {@code .empty}）。
  *
  * <p>
  * 只认 {@link ConversationItem} 展示模型，不认协议：条目怎么来的由调用方决定。
- * 消息列限宽 840 居中，与输入器同轴（原型 §6.1）。
- * </p>
- *
- * <p>
- * <b>本切片只渲染三种条目</b>：消息、系统提示行、错误块。行内审批与审批结果
- * （{@link ApprovalRequest} / {@link ApprovalResult}）的视图还没做，遇到时跳过并记一次日志——
- * 宁可少画，也不发明一套原型里没有的审批样式。
+ * 消息列限宽 840 居中，与输入器同轴（原型 §6.1）。消息内的工具活动、流式光标，
+ * 应用层错误块，以及行内审批与审批结果都在这里落地。
  * </p>
  */
 public final class ConversationView extends StackPane {
@@ -34,6 +32,22 @@ public final class ConversationView extends StackPane {
 
   /** 滚动容器。 */
   private final FScrollPane scroll = new FScrollPane();
+
+  /** 错误动作回调（接抽屉 / 重连等）。 */
+  private Consumer<ErrorActionKind> onErrorAction = kind -> {
+  };
+
+  /** 审批选择回调。 */
+  private java.util.function.BiConsumer<ApprovalRequest, ApprovalOption> onApprovalDecision =
+      (request, option) -> {
+      };
+
+  /** 审批取消回调。 */
+  private Consumer<ApprovalRequest> onApprovalCancel = request -> {
+  };
+
+  /** 当前审批块节点（滚动定位用）。 */
+  private Node approvalNode;
 
   /**
    * 建一个空会话视图。
@@ -69,37 +83,95 @@ public final class ConversationView extends StackPane {
    */
   public void setItems(List<ConversationItem> items) {
     thread.getChildren().clear();
+    approvalNode = null;
     for (ConversationItem item : items) {
       Node node = render(item);
       if (node != null) {
         thread.getChildren().add(node);
+        if (item instanceof ApprovalRequest) {
+          approvalNode = node;
+        }
       }
     }
     scroll.setVvalue(0);
   }
 
   /**
+   * 直接替换消息列内容（调用方自带空态 / 自定义节点）。
+   *
+   * @param nodes 节点
+   */
+  public void setContent(Node... nodes) {
+    approvalNode = null;
+    thread.getChildren().setAll(nodes);
+    scroll.setVvalue(0);
+  }
+
+  /**
+   * 设置错误动作回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnErrorAction(Consumer<ErrorActionKind> callback) {
+    onErrorAction = callback == null ? kind -> {
+    } : callback;
+  }
+
+  /**
+   * 设置审批回调。
+   *
+   * @param decision 选择回调
+   * @param cancel   取消回调
+   */
+  public void setOnApproval(
+      java.util.function.BiConsumer<ApprovalRequest, ApprovalOption> decision,
+      Consumer<ApprovalRequest> cancel) {
+    onApprovalDecision = decision == null ? (request, option) -> {
+    } : decision;
+    onApprovalCancel = cancel == null ? request -> {
+    } : cancel;
+  }
+
+  /**
+   * 是否存在待处理审批。
+   *
+   * @return true 表示有
+   */
+  public boolean hasApproval() {
+    return approvalNode != null;
+  }
+
+  /**
+   * 滚动到行内审批块。
+   */
+  public void scrollToApproval() {
+    if (approvalNode == null) {
+      return;
+    }
+    // 审批块固定在会话流末尾：滚到底即可完整露出，不需要按像素算 y。
+    scroll.setVvalue(1.0);
+  }
+
+  /**
    * 渲染单条条目。
    *
    * @param item 条目
-   * @return 节点；当前切片不支持的条目返回 {@code null}
+   * @return 节点
    */
   private Node render(ConversationItem item) {
     return switch (item) {
       case ChatMessage message -> renderMessage(message);
-      case SystemNote note -> note.severity() == com.fablecode.ui.conversation.ErrorSeverity.WARNING
+      case SystemNote note -> note.severity() == ErrorSeverity.WARNING
           ? FSystemNote.warn(I18n.get(note.messageKey(), note.arguments()))
           : FSystemNote.info(I18n.get(note.messageKey(), note.arguments()));
-      case ErrorNotice error -> FErrorBlock.of(I18n.get(error.titleKey(), error.titleArgs()),
-          I18n.get(error.impactKey()));
-      // 审批块与审批结果行还没做视图：不渲染，也不临时造一个样式（原型 §7 的形态另行实现）
-      case ApprovalRequest ignored -> null;
-      case ApprovalResult ignored -> null;
+      case ErrorNotice error -> renderError(error);
+      case ApprovalRequest request -> renderApproval(request);
+      case ApprovalResult result -> ApprovalView.result(result);
     };
   }
 
   /**
-   * 渲染一条消息：身份行 + 正文段落。
+   * 渲染一条消息：身份行 + 正文 + 工具活动 + 流式光标。
    *
    * @param message 消息
    * @return 节点
@@ -111,6 +183,119 @@ public final class ConversationView extends StackPane {
         : FMessage.assistant(author, message.time());
     // 段落 / 标题 / 列表 / 围栏代码块走 Markdown 渲染（原型 #standard 的正文就含列表与代码块）
     MarkdownRenderer.render(view.body(), message.markdown());
+    if (!message.tools().isEmpty()) {
+      view.body().addNode(toolRows(message.tools()));
+    }
+    view.body().streaming(message.streaming());
+    return view;
+  }
+
+  /**
+   * 工具活动行容器（原型 {@code .tool-rows}）。
+   *
+   * @param tools 工具活动
+   * @return 节点
+   */
+  private Node toolRows(List<ToolActivity> tools) {
+    VBox rows = new VBox();
+    rows.getStyleClass().add("fx-tool-rows");
+    VBox.setMargin(rows, new javafx.geometry.Insets(12, 0, 2, 0));
+    for (ToolActivity tool : tools) {
+      FStatusRow row = FStatusRow.of(toolName(tool))
+          .argument(tool.target())
+          .status(statusOf(tool.state()), statusText(tool))
+          .duration(tool.duration())
+          .icon(LucideIcon.create(iconOf(tool.kind()), 15, "fx-tool-row-icon"));
+      if (!tool.detailLines().isEmpty()) {
+        row.detail(String.join("\n", tool.detailLines()));
+      }
+      row.getStyleClass().add("fx-tool-row");
+      rows.getChildren().add(row);
+    }
+    return rows;
+  }
+
+  /**
+   * 工具显示名：优先 Agent 给出的名称，否则用类型默认文案。
+   */
+  private static String toolName(ToolActivity tool) {
+    if (!tool.name().isBlank()) {
+      return tool.name();
+    }
+    return I18n.get(tool.nameKey().isBlank()
+        ? tool.kind().defaultNameKey() : tool.nameKey());
+  }
+
+  /**
+   * 状态文字：优先模型给出的 key，否则用状态默认文案。
+   */
+  private static String statusText(ToolActivity tool) {
+    String key = tool.statusKey();
+    if (key != null && !key.isBlank()) {
+      return I18n.get(key);
+    }
+    return I18n.get(tool.state().defaultStatusKey());
+  }
+
+  /**
+   * 模型状态到视觉状态。
+   */
+  private static FStatusRow.Status statusOf(ToolState state) {
+    return switch (state) {
+      case QUEUED -> FStatusRow.Status.IDLE;
+      case RUNNING -> FStatusRow.Status.RUN;
+      case WAITING_APPROVAL -> FStatusRow.Status.WAIT;
+      case COMPLETED -> FStatusRow.Status.OK;
+      case FAILED -> FStatusRow.Status.FAIL;
+    };
+  }
+
+  /**
+   * 工具类型到图标。
+   */
+  private static LucideIcon.Glyph iconOf(ToolKind kind) {
+    return switch (kind) {
+      case EDIT -> LucideIcon.Glyph.PENCIL;
+      case COMMAND -> LucideIcon.Glyph.TERMINAL;
+      case READ -> LucideIcon.Glyph.FILE;
+      case OTHER -> LucideIcon.Glyph.CODE;
+    };
+  }
+
+  /**
+   * 渲染应用层错误块（摘要 → 影响 → 技术详情 → 动作行）。
+   *
+   * @param error 错误
+   * @return 节点
+   */
+  private Node renderError(ErrorNotice error) {
+    FErrorBlock block = FErrorBlock.of(I18n.get(error.titleKey(), error.titleArgs()),
+        I18n.get(error.impactKey()));
+    if (error.severity() == ErrorSeverity.WARNING) {
+      block.warn(true);
+    }
+    if (error.hasTechnicalDetail()) {
+      block.detail(error.technicalDetail());
+    }
+    for (ErrorAction action : error.actions()) {
+      FButton button = FButton.of(I18n.get(action.labelKey()), FButton.Variant.DEFAULT)
+          .size(FButton.Size.MINI);
+      button.setOnAction(event -> onErrorAction.accept(action.kind()));
+      block.addAction(button);
+    }
+    return block;
+  }
+
+  /**
+   * 渲染行内审批块。
+   *
+   * @param request 请求
+   * @return 节点
+   */
+  private Node renderApproval(ApprovalRequest request) {
+    ApprovalView view = new ApprovalView(request)
+        .onDecision(option -> onApprovalDecision.accept(request, option))
+        .onCancel(() -> onApprovalCancel.accept(request));
     return view;
   }
 
