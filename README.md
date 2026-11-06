@@ -1,18 +1,19 @@
 # FableCode
 
-> 基于 FableUI 的 Windows 桌面编程 Agent 工作台
+> 基于 JavaFX 27 的 Windows 桌面编程 Agent 工作台
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**M0、M1 已完成，M2（桌面聊天）UI 已完成，M3 UI 进行中**——工作台壳层、对话流（消息 / 代码块 / 工具活动行 / 输入器）、底部抽屉（Activity / Output / Logs）与行内权限审批块（含结果行、Review request 入口）已可运行，界面按 `design/ui-prototype.html` 对齐；真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证，ACP 与 UI 的接线仍待逻辑阶段。详细进度见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具活动行 / 输入器 / 行内权限审批与结果行）、底部抽屉（Activity / Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地，24 个原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证，**ACP 与 UI 的接线仍待阶段 B**。详细进度见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 特性
 
 - 选择本地项目工作目录
 - 通过 ACP 连接本机 CLI Agent，创建会话、实时收发消息
 - 设置页 **GUI 管理 Agent**（添加 / 编辑 / 删除 / 启用 / 禁用 / 设为默认）
-- 对话流行的内联权限审批
-- 左侧分支快捷切换条 + 右侧 Git 状态面板
+- 对话流内的行内权限审批
+- 左侧分支条 + 右侧 Git 状态面板
+- 统一页签栏（会话 / 文件 / 设置）与无页签空态
 - 结构化、可脱敏、可诊断导出的日志系统
 - 国际化基础设施（第 1 版仅英文 en-US）
 - Windows 10/11 x64 **免安装便携目录**发布
@@ -30,7 +31,7 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 
 ### 开发期运行
 
-M2 主窗口（FableUI）可直接运行：
+JavaFX 主窗口可直接运行：
 
 ```powershell
 .\scripts\run-ui.ps1
@@ -38,10 +39,17 @@ M2 主窗口（FableUI）可直接运行：
 
 窗口会打开当前目录作为工作区；日志写入 `target/ui-home/data/logs/`，不污染源码目录。
 
-要看对话流的评审场景（模拟数据，仅开发期；生产启动不传该参数即为真实空会话）：
+要看界面评审场景（模拟数据，仅开发期；生产启动不传该参数即为真实空会话）：
 
 ```powershell
-.\scripts\preview-ui.ps1 -Scenario standard   # standard | long | running | empty
+.\scripts\preview-ui.ps1 -Scenario standard   # 场景名见 design/prototype/js/00-core.js
+```
+
+场景名与原型一致（`standard` / `long` / `running` / `permission*` / `failed` / `git*` / `tabs` /
+`settings*` / `empty` / `no-project` / `no-sessions`），另有 `drawer`。离屏出图：
+
+```powershell
+java -Dfablecode.preview=standard -Dfablecode.shot=target/smoke/ui-standard.png -cp ... com.fablecode.App
 ```
 
 M1 的 ACP 命令行原型仍保留：
@@ -61,14 +69,14 @@ M1 的 ACP 命令行原型仍保留：
 | [docs/HANDOFF.md](docs/HANDOFF.md) | 交接记录（当前进度、已定事项、遗留问题） |
 | [docs/HARD-BUGS.md](docs/HARD-BUGS.md) | **疑难问题排查记录**（类型 / 现象 / 排查过程 / 根因 / 解法 / 验证） |
 | [docs/REFERENCES.md](docs/REFERENCES.md) | 参考资料 |
-| [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（八组评审场景的 HTML+CSS 原型，浏览器直接打开） |
+| [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（24 个评审场景的 HTML+CSS 原型，浏览器直接打开） |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
 | [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |
 | [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
 
 ## 技术栈
 
-Java 25（LTS）、FableUI 0.0.4（Swing/JNA）、Maven、ACP v1 / JSON-RPC 2.0、`jpackage`/`jlink`。
+Java 25（LTS）、JavaFX 27.0.1（controls / graphics / base）、Maven、ACP v1 / JSON-RPC 2.0、Jackson、`jpackage`/`jlink`。
 
 ## License
 

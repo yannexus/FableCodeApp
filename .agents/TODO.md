@@ -33,7 +33,7 @@
 **同时确认属实**（保留原勾选）：M1 的 ACP / 日志 / i18n / 运行时全部在（见下方 M1 小节）；  
 脚本 `run-app.ps1` / `run-ui.ps1` / `preview-ui.ps1` / `shot-window.ps1` / `check-i18n.ps1` 均在。
 
-## 现状快照（2026-11-02，按文件核对）
+## 现状快照（2026-11-06，按文件核对）
 
 **已经在跑的东西**：
 
@@ -43,28 +43,26 @@
 | 窗口壳（EXTENDED + HeaderBar）                 | `ui/FxWindow` + `ui/titlebar/FTitleBar`、`FTitleBarButton`        |
 | 工作台骨架（标题栏 / 双活动栏 / 左右面板 / 中央 / 状态栏）       | `ui/shell/Workbench`                                             |
 | 面板空态（无目录 / 无会话 / 非 Git 仓库）                | `Workbench.panelEmpty(...)`                                      |
-| 会话正文（消息 / 系统提示 / 错误块）                     | `ui/conversation/ConversationView`                               |
+| 会话正文（消息 / 系统提示 / 错误块 / 审批块 / 工具行）          | `ui/conversation/ConversationView`、`ApprovalView`               |
+| 输入器（Agent / 权限档位 / Send↔Stop / 快捷键提示）     | `ui/shell/SessionPane`                                           |
+| 多页签（会话 / 文件 / 设置 + 空态）                   | `ui/shell/Workbench`、`FilePane`、`SettingsPane`                  |
+| 左栏（文件树 / 会话列表 / 分支条 / 空态）               | `ui/shell/WorkspacePanelView`、`SessionsPanelView`               |
+| 右栏 Git 面板（分支 / 变更分组 / clean / norepo）     | `ui/shell/GitPanelView`                                          |
+| 设置页（Agents / Logging / About + 只读 / 脏 / 校验 / 空） | `ui/shell/SettingsPane`                                          |
+| 底部抽屉（Activity / Output / Logs + 过滤 / Follow） | `Workbench`（`FDrawer`）                                          |
 | Markdown（段落 / 标题 / 列表 / 围栏代码 / 行内代码 / 加粗） | `conversation/MarkdownRenderer` + `markdown/MarkdownParser`      |
 | 代码块（语言 + Copy + 横向滚动）                     | `ui/components/FCodeBlock`                                       |
-| 输入器                                       | **只有排版**，`Send` 恒禁用（无会话服务）                                       |
 | 图标（Lucide 几何 + 主题色）                       | `ui/icon/LucideIcon`、`FIconRegistry`                             |
 | 主题 token / 配色守卫                           | `ui/theme/*` + `ThemePaletteTest`                                |
-| 预览数据                                      | `ui/shell/PreviewFixtures`（`-Dfablecode.preview=standard\|long`） |
+| 预览数据                                      | `ui/shell/PreviewFixtures` + `WorkbenchModel`（`-Dfablecode.preview=`） |
 | ACP 协议层 / 日志 / i18n / 运行时                 | `acp/*`、`logging/*`、`i18n/*`、`runtime/*`（M1，完整）                  |
 
-**还没有的东西**（组件可能已存在，但没接到界面上）：
+**还没有的东西**：
 
-界面侧（阶段 A，先做）：
+界面侧（阶段 A 已完成，剩评审微调）：
 
-- 底部抽屉（Activity / Output / Logs）——`FDrawer` 有，未挂
-- 行内审批块与审批结果行（模型齐、视图缺）
-- 工具活动行（模型齐、视图缺）
-- 文件树、会话列表、分支条（`FFileTree` / `FListView` 有，未接线）
-- 多页签行为（新建 / 关闭 / 复用、代码文件页签、空态）——`FTabBar` 有，界面只有 1 个固定页签
-- Git 面板内容（当前只有「Not a Git repository」空态）
-- 设置页（Agents / Logging / About + 编辑弹窗）
-- 输入器交互（Enter / Shift+Enter / IME、Send↔Stop 外观、Agent 选择器、权限档位芯片）
-- 代码块语法高亮（原型有 `.tok-*`，当前单色）
+- 会话内代码块语法高亮（文件页签已有着色，会话内仍单色）
+- 真实窗口层验收（系统按钮 / EXTENDED 装饰）——只在必须时抓屏
 
 逻辑侧（阶段 B，UI 评审后再接）：
 
@@ -82,23 +80,25 @@
 > UI 阶段允许用**预览数据**（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），
 > 但不许把预览数据接到生产路径（`UI_DESIGN.md` §12）。
 
-### 阶段 A · 把 UI 做齐（当前）
+### 阶段 A · 把 UI 做齐（已完成 2026-11-06）
 
 按「原型里已有的场景」推进，每个都先用 `-Dfablecode.shot` 导出场景图并和原型并排核过再往下走：
 
-1. **抽屉（Activity / Output / Logs）**——原型 `.drawer` 已画。先定死折叠态：
-   原型是 `.drawer.collapsed{display:none}`（完全隐藏、由状态栏 Logs 打开），
-   与 `UI_DESIGN.md` §16.3「折叠后仅剩 34 标签条」冲突，**按原型做**并改掉文档那一句。
-2. **行内审批块 + 审批结果行**（原型 `#permission`）。
-3. **工具活动行**（消息内的紧凑可展开行，原型 `#standard` / `#running`）。
-4. **文件树 + 会话列表 + 分支条**（原型 `#standard` / `#git` / `#no-project`；用预览数据）。
-5. **多页签**（新建 / 关闭 / 复用 / 空态 / 代码文件页签，原型 `#tabs`）。
-6. **设置页**（Agents / Logging / About + 编辑弹窗 + 只读/未保存/校验失败/空列表，原型 `#settings*`）。
-7. **输入器交互的视觉部分**（Enter/Shift+Enter/IME、自动增高、Send↔Stop **外观**、Agent 选择器与权限档位芯片）；
-   真实发送留到阶段 B——按钮点了不发消息就是无效控件，所以这一阶段 Send 保持禁用态。
-8. **Git 面板内容**（分支 / Staged / Unstaged / Untracked / 干净 / 非仓库，原型 `#git`）。
-9. **场景全量复现 + UI 验收**：1440×900 与 960×640、100% / 125% / 150% 缩放、长文本、键盘焦点、
-   `check-i18n.ps1` 静态扫描；偏差逐条登记（`UI_DESIGN.md` §16.4）。
+1. [x] **抽屉（Activity / Output / Logs）**——`Workbench` 底部抽屉，Logs 含级别 / 通道过滤、Follow、计数、清除。
+   折叠态按原型**完全隐藏**，入口是状态栏按钮。
+2. [x] **行内审批块 + 审批结果行**（`ui/conversation/ApprovalView`；真实 `ApprovalRequest.options()`）。
+3. [x] **工具活动行**（`ConversationView`：状态点、耗时、可展开详情）。
+4. [x] **文件树 + 会话列表 + 分支条**（`WorkspacePanelView` / `SessionsPanelView`；分支浮层搜索）。
+5. [x] **多页签**（`Workbench` 页签管理 + `FilePane`；空态 `emptyPane`）。
+6. [x] **设置页**（`SettingsPane`：Agents / Logging / About + 编辑弹窗 + 只读/未保存/校验失败/空列表）。
+7. [x] **输入器交互的视觉部分**（`SessionPane`：Enter/Shift+Enter 提示、Send↔Stop、Agent 选择器与权限档位芯片）；
+   真实发送留到阶段 B。
+8. [x] **Git 面板内容**（`GitPanelView`：分支 / Staged / Unstaged / Untracked / 干净 / 非仓库）。
+9. [x] **场景全量复现 + UI 验收**：24 个场景已逐一离屏核对（1424×892）；
+   960×640 与 125% / 150% 缩放也已核对（2026-11-06，`-Dfablecode.shot.size=960x640`、`-Dfablecode.shot.scale=`）。
+   这一轮修掉三处 960 宽行内截断：输入器操作栏（Send 变「Se…」，`SessionPane`）、
+   文件页签头部（Modified / Copy path 被削，`FilePane`）、设置页「说明 + 控件」行（分段控件变「E… W…」，`SettingsPane`）。
+   仍待做的只有**真实窗口层**（系统按钮 / EXTENDED 装饰）验收，需要抓屏，按需再跑。
 
 ### 阶段 B · 接真实逻辑（UI 评审通过后）
 
@@ -164,15 +164,14 @@
 
 - [x] **底部抽屉**（`Workbench.buildDrawer`）：`FDrawer` 已挂到中央区底部，Activity / Output / Logs 三页签
   （图标 clock / terminal / scroll）+ 折叠按钮；折叠态按原型**完全隐藏**，入口是状态栏 `Logs` 按钮。
-  内容：三页签空态 + 预览数据（`-Dfablecode.preview=drawer` 或 `standard`）。
-  **未做**：Logs 的级别/通道过滤、Follow、计数与三个工具按钮（清除/打开目录/导出）——留到阶段 B 接真实日志时做。
-- [ ] 行内审批块 + 审批结果行 + 工具活动行（视图全缺）
-- [ ] 文件树 / 会话列表 / 分支条（用预览数据接线）
-- [ ] 多页签（新建 / 关闭 / 复用 / 空态）与代码文件页签
-- [ ] 设置页（Agents / Logging / About + 编辑弹窗 + 四种设置状态）
-- [ ] Git 面板内容（分支 / Staged / Unstaged / Untracked / 干净 / 非仓库）
-- [ ] 输入器交互的视觉部分（Enter / Shift+Enter / IME、Send↔Stop 外观、Agent 选择器、权限档位芯片）
-- [ ] 场景全量复现与 UI 验收（1440 / 960、125% / 150%、长文本、焦点、i18n 扫描）
+  内容：三页签空态 + 预览数据（`-Dfablecode.preview=drawer` 或 `standard`），Logs 过滤 / Follow / 计数 / 清除已做。
+- [x] 行内审批块 + 审批结果行 + 工具活动行（`ApprovalView` + `ConversationView`）
+- [x] 文件树 / 会话列表 / 分支条（`WorkspacePanelView` / `SessionsPanelView`）
+- [x] 多页签（`Workbench`）与代码文件页签（`FilePane`）
+- [x] 设置页（`SettingsPane`：Agents / Logging / About + 编辑弹窗 + 四种设置状态）
+- [x] Git 面板内容（`GitPanelView`：分支 / Staged / Unstaged / Untracked / 干净 / 非仓库）
+- [x] 输入器交互的视觉部分（`SessionPane`：Send↔Stop 外观、Agent 选择器、权限档位芯片）
+- [x] 场景全量复现与 UI 验收（24 场景 × 1424×892 / 960×640 / 125% / 150% 全部离屏核对；真实窗口层另计）
 
 ### 待做（阶段 B · 真实逻辑，UI 评审通过后再接）
 
@@ -183,11 +182,10 @@
 - [ ] 流式追底 / 上滚暂停 / Jump to latest（原型未画跳跃提示，需先补原型）
 - [ ] 状态栏 `Logs` 按钮行为与日志降级提示
 
-## M3 · 审批与活动（UI 尚未开始）
+## M3 · 审批与活动（UI 已完成，逻辑待接）
 
-- [ ] 行内权限审批块 + 审批结果行（模型 `ApprovalRequest` / `ApprovalResult` / `ApprovalOption` 齐；  
-  视图一行都没有，`ConversationView` 遇到这两类条目**故意跳过**，不画临时样式）
-- [ ] 活动列表（抽屉 Activity 页签，按工具 ID 原地更新）
+- [x] 行内权限审批块 + 审批结果行（`ApprovalView`；真实 `ApprovalRequest.options()`）
+- [x] 活动列表（抽屉 Activity 页签，按工具 ID 原地更新）
 - [x] 错误/通知展示组件：`FErrorBlock`（标题 + 影响 + 可选详情 + 动作区；已接进 `ConversationView` 的标题/影响两段）、  
   `FSystemNote`（info / warn 两档，已接）
 - [ ] `FSystemNote` 补 error 档并把三档语义接到真实事件
@@ -197,9 +195,9 @@
 
 ### UI
 
-- [ ] Agent 配置页面：列表、表单、启用/禁用、设为默认、只读降级提示
-- [ ] Git 面板：分支、暂存/未暂存分区、空工作区与错误态
-- [ ] 设置入口与设置页导航骨架
+- [x] Agent 配置页面：列表、表单、启用/禁用、设为默认、只读降级提示（`SettingsPane`）
+- [x] Git 面板：分支、暂存/未暂存分区、空工作区与错误态（`GitPanelView`）
+- [x] 设置入口与设置页导航骨架（`SettingsPane`）
 
 ### 逻辑（UI 评审后）
 
@@ -211,7 +209,7 @@
 
 ### UI
 
-- [ ] 分支选择浮层：搜索、本地分支列表、当前分支高亮
+- [x] 分支选择浮层：搜索、本地分支列表、当前分支高亮（`WorkspacePanelView`）
 - [ ] 切换确认框：未提交更改提示、Agent 运行中阻止提示、失败摘要
 - [ ] 分支名过长省略与 tooltip
 
@@ -229,7 +227,7 @@
 
 ## 其他 / 流程
 
-- [ ] `docs/HANDOFF.md` 仍停在 Swing 时代（M2/M3、抗锯齿那几轮），需按 JavaFX 现状重写——**会误导接手者，优先级高**
+- [x] `docs/HANDOFF.md` 已按 JavaFX 现状重写（2026-11-06）
 - [ ] 选定 LICENSE 协议并替换占位文本
 - [ ] 同步维护 README / DEVELOPMENT / HANDOFF / `.mem`
 

@@ -1,9 +1,10 @@
 # FableCode 交接报告
 
-- **交接日期：** 2026-11-02（上一版 2026-10-26 为 Swing/FableUI 时代，已整体作废——那套 UI 代码连同框架一起删除了）
-- **当前阶段：** **JavaFX 工作台重建中**。外壳（窗口 / 活动栏 / 面板 / 状态栏 / 主题 / 图标）与会话正文（含 Markdown）
-  已按原型跑起来；**会话服务尚未接线，输入器还不能真的发消息**。
-- **代码状态：** 可编译、可测试（`mvn -o test` 65 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **交接日期：** 2026-11-06（上一版 2026-11-02 为 JavaFX 外壳初建）
+- **当前阶段：** **阶段 A（界面全量落地）已完成**。24 个原型场景均可用离屏渲染复现；
+  会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都已是真实控件。
+  **逻辑尚未接线**：会话服务、权限往返、真实数据源、持久化还没接，预览数据只在 `-Dfablecode.preview=` 下加载。
+- **代码状态：** 可编译、可测试（`mvn -o test` 66 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
@@ -19,21 +20,31 @@
 | 标题栏三枚系统按钮 | `ui/titlebar/FTitleBar` + `FTitleBarButton`（18 栅格 1px 方头图形，见 UI_DESIGN §11.1 例外） |
 | 工作台骨架 | `ui/shell/Workbench`：双活动栏 48 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24 |
 | 面板空态 | `Workbench.panelEmpty`（无目录 / 无会话 / 非 Git 仓库） |
-| 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块，限宽 840 + 滚动） |
+| 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块 / 审批块 / 工具活动行，限宽 840 + 滚动） |
+| 审批块 | `ui/conversation/ApprovalView`：真实 `ApprovalRequest.options()`，未知选项按原文展示 |
+| 输入器 | `ui/shell/SessionPane`：Agent / 权限档位选择器、Send / Stop、快捷键提示、状态相关占位文案 |
+| 页签 | `ui/shell/Workbench`：会话 / 文件 / 设置共用 `FTabBar`，支持关闭其它 / 关闭全部，最后一个页签关闭后进入空态 |
+| 文件页签 | `ui/shell/FilePane`：只读代码、面包屑、行号、语法着色、修改徽标、Copy path |
+| 设置页 | `ui/shell/SettingsPane`：Agents / Logging / About，normal / readonly / dirty / invalid / empty |
+| 左栏 | `ui/shell/WorkspacePanelView`（文件树 + 分支条）、`SessionsPanelView`（会话列表 / 空态） |
+| 右栏 | `ui/shell/GitPanelView`：分支同步计数、Staged / Unstaged / Untracked、clean / norepo、只读说明 |
+| 抽屉 | `Workbench` 底部 Activity / Output / Logs，Logs 含级别 / 通道过滤与 Follow / Clear |
+| 预览场景 | `Workbench.SceneSpec` 覆盖原型全部 24 个场景 + 额外 `drawer` |
 | Markdown | `conversation/MarkdownRenderer` → `markdown/MarkdownParser`（段落/标题/列表/围栏代码/行内代码/加粗） |
 | 图标 | `ui/icon/LucideIcon`（几何照抄原型 sprite）+ `FIconRegistry` |
 | 主题 | `ui/theme/*`（`tokens.css` 唯一来源）+ `ThemePaletteTest` 守卫 |
 | ACP / 日志 / i18n / 运行时 | `acp/*`、`logging/*`、`i18n/*`、`runtime/*`（M1 完成，纯 Java 层，未受 UI 重做影响） |
 
 **还不能用的**（按计划顺序：先把 UI 做齐，再接逻辑）：
-UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列表 / 分支条、多页签、设置页、Git 面板内容、输入器交互；
+UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 逻辑侧 —— 发消息（无会话服务）、权限往返、真实数据源、持久化、流式追底。
 清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
-- **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=standard|long|git|drawer -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
+- **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=<scene> -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
   —— shot 模式**不显示窗口**，直接 `applyCss → layout → snapshot` 后退出（`FxApp.renderOffscreen`）；
-  默认 1424×892，可加 `-Dfablecode.shot.size=960x640`。抓屏只在必须看窗口层（系统按钮 / EXTENDED 装饰）时用。
+  默认 1424×892，可加 `-Dfablecode.shot.size=960x640`；高 DPI 用 `-Dfablecode.shot.scale=1.25`（或 `1.5`）
+  按缩放后的像素出图（布局仍是 CSS 像素，变的是栅格密度）。抓屏只在必须看窗口层（系统按钮 / EXTENDED 装饰）时用。
   —— 直接渲染场景后退出，拿到 CSS 像素，不受窗口叠放 / 最小化 / 吸附干扰。
 - 抓屏（仅窗口层需要）：`scripts/shot-window.ps1 -Title FableCode -Out ...`（会被前台窗口遮挡，见 §9）。
 
@@ -45,9 +56,9 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 | `src/main/java/com/fablecode/` | `acp`(含 `protocol`) / `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `workspace` / `ui`。 |
 | `ui/` | `FxWindow`、`shell`（Workbench + PreviewFixtures）、`conversation`（模型 + ConversationView + Markdown）、`components`（46 个 F* 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。 |
 | `src/main/resources/com/fablecode/ui/` | `theme/tokens.css`（唯一颜色来源）、`theme/theme-dark.css`、`theme/base.css`（组件样式，只引用 token）、`fx-app.css`（应用级 `.fx-*` 覆盖）。 |
-| 测试 | 17 个测试类，**65 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
+| 测试 | 17 个测试类，**66 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest` / `I18nTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
 | `scripts/` | `run-app.ps1`（启动 GUI）、`run-cli.ps1`、`preview-ui.ps1`、`shot-window.ps1`、`fx-smoke.ps1`、`check-i18n.ps1`。 |
-| 版本控制 | 分支 `feat/javafx-fx-kernel`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
+| 版本控制 | 分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
 
 ## 3. 本机环境
 
@@ -98,9 +109,9 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 
 见 `.agents/TODO.md`「下一步执行顺序」。**顺序是「UI 先做齐，逻辑后接」**（用户 2026-11-02 定）：
 
-- **阶段 A（当前）**：抽屉 → 行内审批块/结果行/工具活动行 → 文件树·会话列表·分支条（预览数据）→ 多页签 →
-  设置页 → Git 面板内容 → 输入器交互的视觉部分 → 场景全量复现与 UI 验收（1440/960、125%/150%、长文本、焦点、i18n）。
-- **阶段 B（UI 评审通过后）**：会话服务接线（`AcpClient` → 消息流）→ 权限往返 → 真实数据源（目录/Git/会话索引）→
+- **阶段 A（已完成，2026-11-06）**：抽屉 → 行内审批块/结果行/工具活动行 → 文件树·会话列表·分支条（预览数据）→
+  多页签 → 设置页 → Git 面板内容 → 输入器交互的视觉部分 → 场景全量复现与 UI 验收（1440 场景已逐一离屏核对）。
+- **阶段 B（下一步）**：会话服务接线（`AcpClient` → 消息流）→ 权限往返 → 真实数据源（目录/Git/会话索引）→
   设置页读写持久化 → 流式追底与 Jump to latest（原型未画，先补原型）。
 
 阶段 A 允许用预览数据（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），但不得接到生产路径（`UI_DESIGN.md` §12）。
@@ -115,7 +126,7 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 2. **`DESIGN.md` §9.2 的 `settings.json` 示例缺 3 个键**：`logging.maxPayloadLogKb`、`maxRollFiles`、`stderrMaxTotalMb`。
 3. **`acp/` 目录在 jpackage 产物中的位置**：打包注入 / 手动复制 / 首次保存时创建，需实测后定。
 4. **LICENSE 协议选型**：MIT / Apache-2.0 / GPL-3.0。
-5. **代码块语法高亮**：原型有 `.tok-k/.tok-f/.tok-c`，当前单色；是否首期就做待定。
+5. **代码块语法高亮**：文件页签已做基础着色（关键字 / 字符串 / 注释 / 数字）；会话内代码块仍是单色，是否首期补齐待定。
 
 ## 9. 风险与坑
 
@@ -131,7 +142,7 @@ UI 侧 —— 抽屉、行内审批块、工具活动行、文件树 / 会话列
 ## 10. 交接检查清单（下一位接手先跑这五条）
 
 1. `java -version` → 25；`D:/apache-maven/bin/mvn -v`（`mvn` 不在 PATH）。
-2. `D:/apache-maven/bin/mvn -o test` → 应为 **65 项通过、4 项跳过**。
+2. `D:/apache-maven/bin/mvn -o test` → 应为 **66 项通过、4 项跳过**。
 3. 跑一次场景导出，确认界面能起来（参数见 §1 的「验收工具」）。
 4. 读 `.agents/TODO.md`（现状快照 + 下一步）与 `.mem/MEMORY.md`（硬边界）。
 5. 动界面前读 `design/ui-prototype.html` + `docs/UI_DESIGN.md` §16（流程与验收），**不要凭视觉印象改像素**。

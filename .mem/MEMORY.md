@@ -12,6 +12,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
+- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 24 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。会话 / 文件 / 设置共用一个页签栏；审批块、工具行、抽屉、Git 面板、文件树 / 会话列表 / 分支条、输入器都是真实控件。**阶段 B（会话服务 / 权限往返 / 真实数据源 / 持久化）尚未开始**。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -29,7 +30,7 @@
 
 **本机 Maven 本地仓库位置不固定**：以本机 `conf/settings.xml` 的 `localRepository` 为准（不同开发机可能不同）。查依赖是否装好要去该路径，不要假设 `%USERPROFILE%\.m2`。
 
-**JavaFX 来源**：`org.openjfx:javafx-*:27.0.1`（本机 Maven 仓库路径见 `conf/settings.xml` 的 `localRepository`）。启动必须带 `--enable-native-access=javafx.graphics`；GUI 组件源码在**本仓库** `ui/components`（46 个 `F*`），不要再去外部仓库找。
+**JavaFX 来源**：`org.openjfx:javafx-*:27.0.1`（本机 Maven 仓库路径见 `conf/settings.xml` 的 `localRepository`）。启动必须带 `--enable-native-access=javafx.graphics`（module-path）或 `--enable-native-access=ALL-UNNAMED`（classpath；`javafx.graphics` 在 classpath 方式下会报 “Unknown module”）。GUI 组件源码在**本仓库** `ui/components`（46 个 `F*`），不要再去外部仓库找。
 
 ## 本机环境基线
 
