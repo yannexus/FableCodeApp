@@ -48,9 +48,9 @@
 
 /* ---------- 停止（composer）与危险确认（弹窗）：透明底 + 危险描边 ---------- */
 .btn.btn-stop,.btn.btn-confirm-danger{
-  --b-bg:transparent;              --b-fg:#f0a0a0; --b-bd:rgba(228,106,106,.45);
-  --b-bg-h:rgba(228,106,106,.1);   --b-fg-h:#f0a0a0; --b-bd-h:rgba(228,106,106,.65);
-  --b-bg-a:rgba(228,106,106,.18);  --b-fg-a:#f0a0a0; --b-bd-a:rgba(228,106,106,.8);
+  --b-bg:transparent;                       --b-fg:var(--danger-text); --b-bd:rgb(var(--danger-rgb) / .45);
+  --b-bg-h:rgb(var(--danger-rgb) / .1);     --b-fg-h:var(--danger-text); --b-bd-h:rgb(var(--danger-rgb) / .65);
+  --b-bg-a:rgb(var(--danger-rgb) / .18);    --b-fg-a:var(--danger-text); --b-bd-a:rgb(var(--danger-rgb) / .8);
 }
 
 /* ---------- 发送 ---------- */
@@ -116,8 +116,8 @@
 }
 .btn.btn-win svg{width:18px;height:18px;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter}
 .btn.btn-win.close{
-  --b-bg-h:#c94a4a; --b-fg-h:#fff; --b-bd-h:transparent;
-  --b-bg-a:#a83b3b; --b-fg-a:#fff; --b-bd-a:transparent;
+  --b-bg-h:var(--close-btn-hover); --b-fg-h:#fff; --b-bd-h:transparent;
+  --b-bg-a:var(--close-btn-active); --b-fg-a:#fff; --b-bd-a:transparent;
 }
 
 /* ---------- 标题栏项目切换 ---------- */
@@ -145,7 +145,7 @@
 }
 .btn.btn-branch > svg{width:16px;height:16px;flex:none}
 .btn.btn-branch .name{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.btn.btn-branch .dirty{color:var(--warning);font-weight:600;flex:none}
+.btn.btn-branch .dirty{color:var(--warning-text);font-weight:600;flex:none}
 .btn.btn-branch .chev{width:14px;height:14px;color:var(--text-3);flex:none}
 
 /* ---------- 代码块复制 ---------- */
@@ -176,13 +176,13 @@
 /* ---------- 状态栏日志提示 ---------- */
 .statusbar .btn-log{
   --b-bg:transparent; --b-fg:var(--text-3); --b-bd:transparent;
-  --b-bg-h:rgba(217,169,78,.14); --b-fg-h:var(--text-3); --b-bd-h:transparent;
+  --b-bg-h:var(--warning-soft); --b-fg-h:var(--text-3); --b-bd-h:transparent;
   --b-bg-a:transparent;          --b-fg-a:var(--text-3); --b-bd-a:transparent;
   display:flex;gap:5px;height:auto;padding:0 4px;border:none;border-radius:4px;
   font:inherit;white-space:nowrap;
 }
 .statusbar .btn-log.warn{
-  --b-fg:var(--warning);--b-fg-h:var(--warning);--b-fg-a:var(--warning);
+  --b-fg:var(--warning-text);--b-fg-h:var(--warning-text);--b-fg-a:var(--warning-text);
 }
 .statusbar .btn-log svg{width:13px;height:13px}
 
@@ -198,9 +198,9 @@
 
 /* ---------- 审批跳转胶囊 ---------- */
 .session-head .btn-jump{
-  --b-bg:rgba(217,169,78,.08); --b-fg:#e5c07a; --b-bd:rgba(217,169,78,.3);
-  --b-bg-h:rgba(217,169,78,.14); --b-fg-h:#e5c07a; --b-bd-h:rgba(217,169,78,.3);
-  --b-bg-a:rgba(217,169,78,.08); --b-fg-a:#e5c07a; --b-bd-a:rgba(217,169,78,.3);
+  --b-bg:var(--warning-faint); --b-fg:var(--warning-text); --b-bd:var(--warning-border);
+  --b-bg-h:var(--warning-soft); --b-fg-h:var(--warning-text); --b-bd-h:var(--warning-border);
+  --b-bg-a:var(--warning-faint); --b-fg-a:var(--warning-text); --b-bd-a:var(--warning-border);
   height:18px;padding:0 7px;border:1px solid var(--b-bd);border-radius:10px;
   font-size:11.5px;font-weight:400;gap:4px;
 }
@@ -245,10 +245,10 @@
 }
 .btn.btn-chip svg{width:13px;height:13px;color:var(--text-3)}
 /* 档位只改常态边框变量，不写 border-color 属性，避免压过 :hover 的状态色 */
-.btn.btn-chip.is-guarded{--b-bd:rgba(217,169,78,.35)}
-.btn.btn-chip.is-guarded svg{color:var(--warning)}
-.btn.btn-chip.is-allow-all{--b-bd:rgba(228,106,106,.35)}
-.btn.btn-chip.is-allow-all svg{color:var(--danger)}
+.btn.btn-chip.is-guarded{--b-bd:var(--warning-border)}
+.btn.btn-chip.is-guarded svg{color:var(--warning-text)}
+.btn.btn-chip.is-allow-all{--b-bd:var(--danger-border)}
+.btn.btn-chip.is-allow-all svg{color:var(--danger-text)}
 
 /* ============================================================
    上下文覆盖：只能改「取值」，不能改状态机制。

@@ -262,3 +262,73 @@
   7/7 差异 0 px（PNG 完全相同）。
 - **影响范围**：原型 CSS / HTML / JS、`docs/UI_DESIGN.md`、`docs/HANDOFF.md`、`tokens.css`、`fx-app.css`。
   JavaFX 侧只改了两处 token 引用，无类名或结构变化。
+
+## 2026-11-07 · 语义色收敛为角色 token（UI_DESIGN v2.6）
+
+- **改了什么**：`01-tokens.css` 新增语义角色——每种语义保留一个基色 `--success` / `--warning` / `--danger`
+  （只作实心填充与色相来源），另给 `-text` / `-soft` / `-faint` / `-border` 四个角色；`03` / `04` / `05` /
+  `07` / `08` / `09` / `10` 共 7 个组件文件里的语义色字面量全部改为引用角色。危险按钮 45/65/80% 描边与
+  全放行选中行 10/16% 底色保留为组件状态阶梯，但色相改从新增的 `rgb(var(--danger-rgb) / N%)` 取；
+  窗口关闭按钮的两档红提为 `--close-btn-hover` / `--close-btn-active`，与 danger 语义脱钩。
+- **为什么**：同一 semantic 在原型里散成 15 档 alpha、3 种警示文字色（`#d9a94e` / `#e5c07a` / `#e0c184`）、
+  3 种危险文字色（`#e46a6a` / `#f0a0a0` / `#eeb0b0`）；`.note` 内部图标用 `#d9a94e`、正文用 `#e0c184`，
+  同一组件出现两种黄。基色既当填充又当文字，换色时无法判断哪些位置该跟着变。收敛后组件 CSS 的语义色
+  字面量为 0，alpha 降到 9 档（角色 6/12/32 + 危险控件 10/16/18/45/65/80）。
+- **不变式**：状态色借用语义色，不另起第二套——实心点用基色（`#d9a94e`），状态文字用 `-text`（`#e5c07a`）；
+  错误 / 删除 / 破坏性操作 / 权限全放行统一 `--danger-text` `#f0a0a0`。警告文字从 `#d9a94e` / `#e0c184`
+  提亮到 `#e5c07a`，危险文字从 `#e46a6a` / `#eeb0b0` 统一到 `#f0a0a0`；在 `--surface` `#1c1d22` 上
+  对比度分别为 9.74 / 8.20 / 7.60，均 ≥ AA。
+- **视觉**：非零变化，均为预期色值收敛。Edge 无头 1440×900，10 个场景改前/改后截图逐像素比对：
+  settings / settings-empty **0 px**；standard 672、tabs 266、git 1643、permission 6886、
+  settings-invalid 32、failed 2544、settings-readonly 4207、settings-dirty 497。逐元素计算样式比对确认
+  所有差异像素都落在语义属性发生变化的元素矩形内；个别场景的左侧活动栏图标边缘有 2 px ±1 通道取整噪声
+  （本轮落在 git / failed，重跑位置漂移，计算样式无变化）。视觉上：提示块描边 28/30% → 32%，
+  审批跳转胶囊底 8% → 6%、悬停 14% → 12%，日志 / 会话 / Git 状态文字提亮，只读横幅与 `.note` 正文
+  从 `#e0c184` 改为 `#e5c07a`，必填星号从 `#e46a6a` 改为 `#f0a0a0`。
+- **文档**：`UI_DESIGN.md` 升 v2.6（§4.1 角色表 + 状态色借用 + 组件阶梯 + 语法高亮独立调色板；
+  实现约束改为「组件 CSS 不写语义色字面量」），原型头部同步 v2.6；`HANDOFF.md` §12 新增
+  D-008（JavaFX 浅底 / 描边未拆角色）、D-009（语法高亮借用 `text-success` / `text-warning`）。
+  JavaFX 仅改注释：`tokens.css` 旧 `.btn-danger` 引用、`theme-dark.css` 旧 `--fc-danger-text` 命名；
+  文字 token 取值本就与原型 `--*-text` 同值，无需回改。`ThemePaletteTest` 3/3 通过。
+- **影响范围**：原型 CSS / HTML 与两份文档；`src/main/resources` 仅注释。无类名、结构、布局变化。
+
+## 2026-11-07 · 面板 / 抽屉可调尺寸 + 删除重复日志入口（UI_DESIGN v2.7）
+
+- **左右面板宽度**：`leftPanel` / `rightPanel` 内缘各加一个 9px 命中带，拖动改宽度。范围按 §3.2：
+  左 256（220–360）、右 288（240–400）；窄窗下动态上限为「工作台可用宽 − 另一侧宽 − 320」，
+  不低于各自最小值。方向键 ±16（Shift ±48），Home / 双击复位。命中带默认透明，
+  只在 hover / focus-visible / 拖动时显示 1px 强调线，所以默认截图不产生位移。
+- **抽屉高度**：抽屉上缘同样加 9px 命中带，高 200（140–320），同时受中央区高度 35% 与
+  「消息区 ≥200 + 输入器可见」约束。1440×900 下实测上限 263（35% 先到顶），140 为下限。
+- **状态栏 Logs 入口**：删除 `#sbLogs` 按钮及其监听；日志仍可从状态栏 Activity 打开抽屉后切
+  Logs 页签。顺手把 `#logWarn` 从死按钮接上 `setDrawer('logs')`——§10.3 早就要求降级提示可点。
+- **Settings → Logging**：删除重复的 `Open log directory` 工具条，路径行保留 `Copy path` / `Open`；
+  诊断导出仍在 Logs 抽屉。Agents 页共用的 `.settings-toolbar` 不变。
+- **约束来源**：`UI_DESIGN.md` §3.2 原本已写范围，只是原型一直用固定宽高；本轮把规格落地。
+  原型不写 localStorage（评审截图要可复现）；JavaFX 侧固定宽高与两个日志入口登记为
+  D-010 ~ D-013（`FSidePanel` / `FDrawer` 还没接 `FSplitterPanel`）。
+- **验证**：Edge 无头 1440×900，12 个场景改前/改后逐像素比对——settings-logging 18481 px
+  （工具条删除后 footer 上移），其余 11 个场景 229–231 px，差异全部落在状态栏右侧 Logs 按钮区域；
+  个别场景另有 2 px 活动栏图标 ±1 通道取整噪声（重跑位置漂移）。CDP 真实拖拽实测：左 360/220/复位 256、
+  右 400/240、抽屉 263/140/复位 200、键盘右移 272；`#sbLogs` 与 logging 工具条均为 0 个。
+  对比图在 `target/resize-shots/`。
+- **影响范围**：`design/ui-prototype.html`、`03-shell.css`、`04-conversation.css`、`04-shell.js`、
+  新增 `11-resizers.js`、两份文档。JavaFX 未改，偏差已登记。
+
+## 2026-11-07 · 用户消息底色提到 raised（UI_DESIGN v2.8）
+
+- **改了什么**：`.msg.user .msg-body` 的背景从 `--surface` `#1c1d22` 改为 `--raised` `#23252c`；
+  用户气泡内的行内代码改回 `--surface`，避免和气泡同色消失。JavaFX 同步：
+  `.f-message-user .f-message-body` 用 `-fx-fablex-fill`，`.f-message-user .f-message-inline-code`
+  用 `-fx-fablex-control-background`；`FMessage` 注释同步。
+- **为什么**：用户消息与画布同为 `--surface` 时只靠内边距区分，滚动长对话时角色边界偏弱；
+  提到 `--raised` 后与 canvas `#17181c` 拉开一档，仍保持「轻底色、不包卡片」。
+- **行内代码**：气泡变 raised 后代码块不能再共用 raised；用户气泡内单独下沉到 surface，
+  与助手消息里的代码胶囊（raised on canvas）保持同一种「和背景差一档」的关系。
+- **视觉**：Edge 无头 1440×900，取含用户消息的 6 个场景与 v2.7 截图比对——
+  standard 48,479 px、git 46,002、failed 32,184、small 34,962，差异全部落在用户气泡矩形内；
+  tabs / permission 各 2 px 活动栏图标取整噪声。计算样式：气泡 `rgb(35,37,44)`、
+  气泡内代码 `rgb(28,29,34)`。截图在 `target/msg-shots/`。
+- **文档**：`UI_DESIGN.md` 升 v2.8（§6.1 / §13 明确用户消息底色与行内代码取值），原型头部同步。
+  JavaFX 已回改，无新增偏差。
+- **影响范围**：原型 `04-conversation.css`、`base.css`、`FMessage.java` 注释、`docs/UI_DESIGN.md`、`CHANGELOG.md`。

@@ -16,10 +16,10 @@
 .git-file .st{width:14px;flex:none;text-align:center;font-family:var(--mono);font-size:11px;font-weight:600}
 .git-file .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .git-file .dir{font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.git-file .st.m{color:var(--warning)}
-.git-file .st.a{color:var(--success)}
-.git-file .st.d{color:var(--danger)}
-.git-file .st.u{color:var(--success)}
+.git-file .st.m{color:var(--warning-text)}
+.git-file .st.a{color:var(--success-text)}
+.git-file .st.d{color:var(--danger-text)}
+.git-file .st.u{color:var(--success-text)}
 .git-state{margin:12px;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r);text-align:center;font-size:12px;line-height:1.6;color:var(--text-3)}
 .git-state .t{font-size:12.5px;color:var(--text-2);margin-bottom:2px}
 .git-note{margin-top:auto;padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--text-3)}

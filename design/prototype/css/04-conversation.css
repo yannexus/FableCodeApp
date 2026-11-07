@@ -39,9 +39,11 @@
   padding:1px 5px;color:#c9cbff;
 }
 .msg.user .msg-body{
-  background:var(--surface);border-radius:var(--r);padding:10px 12px;color:var(--text);
+  background:var(--raised);border-radius:var(--r);padding:10px 12px;color:var(--text);
 }
 .msg.user .msg-body p{margin:0}
+/* 用户气泡本身已是 raised；行内代码下沉一档到 surface，避免同色消失 */
+.msg.user .msg-body code{background:var(--surface)}
 
 /* ---------- Tool activity row (compact, expandable) ---------- */
 .tool-rows{display:flex;flex-direction:column;margin:12px 0 2px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
@@ -61,10 +63,10 @@
 .tool-line .spacer{flex:1}
 .tool-line .state{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-3);white-space:nowrap}
 .tool-line .state svg{width:13px;height:13px}
-.tool-line .state.ok{color:var(--success)}
-.tool-line .state.run{color:var(--warning)}
-.tool-line .state.wait{color:var(--warning)}
-.tool-line .state.fail{color:var(--danger)}
+.tool-line .state.ok{color:var(--success-text)}
+.tool-line .state.run{color:var(--warning-text)}
+.tool-line .state.wait{color:var(--warning-text)}
+.tool-line .state.fail{color:var(--danger-text)}
 .tool-line .dur{font-family:var(--mono);font-size:12px;color:var(--text-3);white-space:nowrap}
 .tool-detail{padding:2px 24px 10px;font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);overflow:auto}
 .tool-detail .k{color:var(--text-3)}
@@ -88,8 +90,8 @@
   padding-left:1px;
 }
 .sys-note svg{width:13px;height:13px;flex:none}
-.sys-note.warn{color:var(--warning)}
-.sys-note.warn svg{color:var(--warning)}
+.sys-note.warn{color:var(--warning-text)}
+.sys-note.warn svg{color:var(--warning-text)}
 
 /* ---------- Streaming caret (no blinking) ---------- */
 .caret{display:inline-block;width:2px;height:14px;background:var(--accent);vertical-align:-2px;margin-left:3px;border-radius:1px}
@@ -151,14 +153,26 @@
 .perm-pop .pop-item.on .pi-t{color:var(--text)}
 .perm-pop .pop-item.on .pi-ic{color:var(--accent)}
 /* 全放行不是「更好的选择」：选中态用危险色描边，不鼓励 */
-.perm-pop .pop-item.danger.on{background:rgba(228,106,106,.1);box-shadow:inset 0 0 0 1px rgba(228,106,106,.28)}
-.perm-pop .pop-item.danger.on .pi-t,.perm-pop .pop-item.danger.on .pi-ic{color:var(--danger)}
+.perm-pop .pop-item.danger.on{background:var(--danger-soft);box-shadow:inset 0 0 0 1px var(--danger-border)}
+.perm-pop .pop-item.danger.on .pi-t,.perm-pop .pop-item.danger.on .pi-ic{color:var(--danger-text)}
 .perm-pop .pop-item .pi-check{margin-left:auto;align-self:center;width:13px;height:13px;color:var(--accent)}
 .perm-foot{border-top:1px solid var(--border);padding:6px 8px;font-size:10.5px;line-height:1.45;color:var(--text-3)}
 
 /* ---------- Auxiliary drawer ---------- */
-.drawer{flex:none;height:200px;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface)}
+.drawer{flex:none;height:200px;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface);position:relative}
 .drawer.collapsed{display:none}
+/* 抽屉高度拖拽：命中带贴在抽屉上缘，视觉线只在悬停/聚焦/拖动时出现。 */
+.drawer-resizer{
+  position:absolute;left:0;right:0;top:-9px;height:9px;z-index:6;
+  cursor:row-resize;touch-action:none;outline:none;
+}
+.drawer-resizer::after{
+  content:"";position:absolute;left:0;right:0;top:8px;height:1px;background:transparent;
+}
+.drawer-resizer:hover::after,
+.drawer-resizer:focus-visible::after,
+.drawer-resizer.is-resizing::after{background:var(--accent)}
+body.is-resizing-drawer,body.is-resizing-drawer *{cursor:row-resize!important;user-select:none}
 .drawer-head{height:32px;flex:none;display:flex;align-items:center;gap:1px;padding:0 8px 0 4px;border-bottom:1px solid var(--border)}
 .drawer-head .spacer{flex:1}
 .drawer-body{flex:1;overflow:auto;font-size:12px}
@@ -169,9 +183,9 @@
 .drawer-empty{padding:16px 12px;font-size:12px;color:var(--text-3)}
 .act-line .s{display:grid;place-items:center}
 .act-line .s svg{width:13px;height:13px}
-.act-line .s.ok{color:var(--success)}
-.act-line .s.run{color:var(--warning)}
-.act-line .s.fail{color:var(--danger)}
+.act-line .s.ok{color:var(--success-text)}
+.act-line .s.run{color:var(--warning-text)}
+.act-line .s.fail{color:var(--danger-text)}
 .act-line .tool{color:var(--text);font-size:12px;font-weight:500;min-width:52px}
 .act-line .arg{font-family:var(--mono);font-size:11.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .act-line .dur{font-family:var(--mono);font-size:11px;color:var(--text-3)}
@@ -182,8 +196,8 @@
 .log-line .lv{font-weight:600}
 .lv.info{color:#8aa4e8}
 .lv.debug{color:#9b93d8}
-.lv.warn{color:var(--warning)}
-.lv.error{color:var(--danger)}
+.lv.warn{color:var(--warning-text)}
+.lv.error{color:var(--danger-text)}
 .log-line .ch{color:#7c8496}
 .log-line .msg{color:#b9bec9;overflow:hidden;text-overflow:ellipsis}
 pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line-height:1.5;color:#b9bec9;white-space:pre;overflow:auto}

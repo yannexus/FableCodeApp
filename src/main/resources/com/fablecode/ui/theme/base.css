@@ -1360,11 +1360,16 @@
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
-/* 用户消息正文带一档 surface 底 + 圆角；助手消息直接铺在画布上 */
+/* 用户消息正文带一档 raised 底 + 圆角；助手消息直接铺在画布上 */
 .f-message-user .f-message-body {
-    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-color: -fx-fablex-fill;
     -fx-background-radius: 6;
     -fx-padding: 10 12 10 12;
+}
+
+/* 用户气泡已是 raised；行内代码下沉一档到 surface，避免同色消失 */
+.f-message-user .f-message-inline-code {
+    -fx-background-color: -fx-fablex-control-background;
 }
 
 .f-message-body {

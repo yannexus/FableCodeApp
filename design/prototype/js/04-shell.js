@@ -98,7 +98,8 @@
     if (drawer.classList.contains('collapsed')) setDrawer('activity');
     else setDrawer(null);
   });
-  $('#sbLogs').addEventListener('click', () => setDrawer('logs'));
+  /* 状态栏 Logs 入口已按 v2.7 删除；日志降级提示仍是可聚焦控件，点击落到 Logs 页签。 */
+  $('#logWarn').addEventListener('click', () => setDrawer('logs'));
 
   /* ---------- Git panel states (§8.1: 干净工作区 / 非仓库) ---------- */
   function setGitState(state) {

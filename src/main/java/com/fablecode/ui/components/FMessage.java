@@ -11,7 +11,7 @@ import javafx.scene.layout.VBox;
  *
  * <p>
  * 只负责排版与身份样式，不认会话协议：名称、时间、正文都由调用方给。
- * 用户消息的正文会带一档 `surface` 底和圆角（原型 {@code .msg.user}），助手消息直接铺在画布上。
+ * 用户消息的正文会带一档 `raised` 底和圆角（原型 {@code .msg.user}），助手消息直接铺在画布上。
  * </p>
  *
  * <pre>{@code

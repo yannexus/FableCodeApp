@@ -121,7 +121,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 
 ## 8. 未决问题（需用户确认）
 
-1. **抽屉折叠态**：原型 `.drawer.collapsed{display:none}`（完全隐藏，由状态栏 Logs 打开）
+1. **抽屉折叠态**：原型 `.drawer.collapsed{display:none}`（完全隐藏，由状态栏 Activity 打开；Logs 为抽屉内页签）
    vs `UI_DESIGN.md` §16.3「折叠后仅剩 34 的标签条」——两者冲突，尚未定。
 2. **`DESIGN.md` §9.2 的 `settings.json` 示例缺 3 个键**：`logging.maxPayloadLogKb`、`maxRollFiles`、`stderrMaxTotalMb`。
 3. **`acp/` 目录在 jpackage 产物中的位置**：打包注入 / 手动复制 / 首次保存时创建，需实测后定。
@@ -174,6 +174,21 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-005 | `.fx-agent-row:hover` | `rgba(255,255,255,.015)` | `-fx-fablex-fill-lighter` `rgba(255,255,255,.03)` | token 只有 .03 档，没有 .015 档 | 悬停比其他行（浮层 / 树行）重一倍，观感不同 | 待确认 | 打开 |
 | D-006 | 可点击行按下态（`.fx-branch-item` / 文件树行 / 页签 / 浮层条目 / 日志行 …） | `:active{background:var(--sunken)}`（`10-interactions.css`） | 未实现：行节点是 `HBox` / `Region`，`:pressed` 不会自动置位，写了也是死规则 | 需要 `setOnMousePressed` 里 `pseudoClassStateChanged`，或改用 `ButtonBase`；本次仅在 `fx-app.css` 留注释 | 按下无反馈，与按钮按下（`-fx-fablex-surface-pressed`）手感不一致 | 待确认 | 打开 |
 | D-007 | `tokens.css` 下拉悬停 / 按下 token | `.pop-item` / `.bp-item`：hover `var(--raised)` `#23252C`、active `var(--sunken)` `#121317` | 原为 `fill-light` `#2A2D35` / `control-pressed-background` `#2E313A` | v2.0 把浮层面板压到 `--surface` 后，行悬停不再等于按钮悬停，token 注释与取值一起过期 | 已按原型改回 `fill` / `sunken`；`.fx-branch-item:hover` 同步（两处取值都从原型抄来） | 无需确认（纯 token 对齐） | 已收敛 |
+| D-008 | `tokens.css` / `base.css` 语义浅底与描边 | 语义色拆成基色 + `-text` / `-soft` / `-faint` / `-border`：小图标块 12%、大字提示块 6%、提示块描边 32%；危险控件 45% 描边单列 | `warning-soft` / `danger-soft` 均为 12%，同时充当小图标块与大字提示块底；`warning-border` 35% / `danger-border` 45% 同时充当提示块描边与危险按钮常态边（`base.css:451,599,1627,1640,1649,2143,2147`） | v2.6 把「小面积浅底 / 大面积浅底 / 提示描边 / 控件描边」拆成不同角色；JavaFX token 仍一档到底，`danger-border` 被 `.f-button-danger` 复用 | 大字提示块比原型偏黄/偏红一档，提示块边框明显更重（32% → 35%/45%） | 待确认 | 打开 |
+| D-009 | `fx-app.css` 语法高亮 | `.tok-s` `#a9d98a` / `.tok-n` `#e8a07a` / `.tok-k` `#c39ae8` 是独立调色板，不引用语义色 | `.fx-code-string` 用 `-fx-fablex-text-success` `#4CC38A`、`.fx-code-number` 用 `-fx-fablex-text-warning` `#E5C07A`（`fx-app.css:758,760`） | v2.6 明确语法高亮不复用语义角色；JavaFX 仍借用语义文字色，且色相与原型不同 | 代码块里的字符串/数字比原型更饱和、更偏纯绿/纯黄 | 待确认 | 打开 |
+| D-010 | 左右内容面板宽度 | 左 256（220–360）/ 右 288（240–400），内缘拖动、方向键 / 双击复位，原型不持久化 | `Workbench.java:182` 用 `HBox(leftBar,leftPanel,center,rightPanel,rightBar)`；`FSidePanel` 固定 `min = pref = max = side.width()`（`FSidePanel.java:102-105`），未接 `FSplitterPanel` | v2.7 原型放开宽度上限；JavaFX 仍是固定列，本轮只登记 | 不能调宽；长路径 / 分支名只能截断 | 待确认 | 打开 |
+| D-011 | 辅助抽屉高度 | 200（140–320，且 ≤中央区高度 35%、消息区 ≥200），上缘拖动、方向键 / 双击复位 | `FDrawer` 固定 `min = pref = max = 200`（`FDrawer.java:57-59`） | 同上 | 不能上下拉；长日志只能滚动 | 待确认 | 打开 |
+| D-012 | 状态栏 Logs 入口 | 已删除；日志从状态栏 Activity 打开抽屉后切 Logs 页签，降级提示可点 | `Workbench.java:614-627` 仍 `statusBar.addRight(logs, activity, git)` | v2.7 去重：同一抽屉已有 Activity 入口，状态栏不再重复 Logs | 状态栏多一个重复入口 | 待确认 | 打开 |
+| D-013 | 设置 → Logging 的 Open log directory | 已删除；路径行保留 Copy path / Open，诊断导出在 Logs 抽屉 | `SettingsPane.java:326-327` 仍建 `.fx-settings-toolbar` 并加 `UI_SETTINGS_LOGGING_OPEN_DIR` | 同上，按钮与路径行 Open 重复 | 设置页多一个重复入口 | 待确认 | 打开 |
+
+> 2026-11-07 v2.7 说明：D-010 / D-011 需要把 `Workbench` 的 `HBox` 列改为 `FSplitterPanel`
+> （或给 `FSidePanel` 接 `FSplitter` 并改 prefWidth），同时守住 §3.2 的 min/max 与抽屉 35% 上限；
+> D-012 / D-013 只是删两个重复入口，回改成本低，可与下一轮一起做。
+
+> 2026-11-07 v2.6 说明：D-008 / D-009 是语义色角色收敛产生的实现侧差异。文字角色已对齐
+> （`text-success` `#4CC38A` / `text-danger` `#F0A0A0` / `text-warning` `#E5C07A` 与原型
+> `--*-text` 同值），无需回改；浅底与描边需先把 token 拆成 `-faint` / `-border` / 控件描边三档，
+> 再统一替换 `base.css` 的提示块与 `.f-button-danger`。
 
 > 2026-11-07 说明：D-001 ~ D-006 都是「原型已改、JavaFX 未回改」的同一根因（表格与行状态），
 > 按 §16.4 第 3 条，同类偏差已累计 6 条——下一轮应一次性重做 `SettingsPane` 的表格布局

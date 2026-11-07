@@ -43,6 +43,22 @@ body.is-small .app{
 .panel.left{width:256px;border-right:1px solid var(--border)}
 .panel.right{width:288px;border-left:1px solid var(--border)}
 .panel.collapsed{display:none}
+/* 宽度拖拽：命中带 9px，视觉线 1px；默认透明，悬停/聚焦/拖动才显强调色。
+   命中带贴在面板内缘，不参与布局，所以默认截图不产生任何位移。 */
+.panel-resizer{
+  position:absolute;top:0;bottom:0;width:9px;z-index:6;
+  cursor:col-resize;touch-action:none;outline:none;
+}
+.panel.left .panel-resizer{right:-9px}
+.panel.right .panel-resizer{left:-9px}
+.panel-resizer::after{
+  content:"";position:absolute;top:0;bottom:0;left:0;width:1px;background:transparent;
+}
+.panel.right .panel-resizer::after{left:auto;right:0}
+.panel-resizer:hover::after,
+.panel-resizer:focus-visible::after,
+.panel-resizer.is-resizing::after{background:var(--accent)}
+body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user-select:none}
 .panel-head{height:40px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 12px}
 .panel-title{font-size:13px;font-weight:500;color:var(--text-2);white-space:nowrap}
 .panel-head .spacer{flex:1}
@@ -60,7 +76,7 @@ body.is-small .app{
 .row .tw svg{width:13px;height:13px}
 .row .fi{width:16px;height:16px;flex:none;color:var(--text-3)}
 .row .nm{overflow:hidden;text-overflow:ellipsis}
-.row .mark{margin-left:auto;font-size:11px;font-weight:600;color:var(--warning)}
+.row .mark{margin-left:auto;font-size:11px;font-weight:600;color:var(--warning-text)}
 
 /* ---------- Agent sessions ---------- */
 .sessions-view{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -72,7 +88,7 @@ body.is-small .app{
 .session .s-meta{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12px;color:var(--text-3)}
 .session .s-meta .sep{color:var(--border-strong)}
 .session .s-state{color:var(--text-2)}
-.session .s-state.run{color:var(--warning)}
+.session .s-state.run{color:var(--warning-text)}
 /* ---------- Status bar (24) ---------- */
 .statusbar{
   height:24px;flex:none;display:flex;align-items:center;gap:12px;padding:0 8px 0 12px;

@@ -2,9 +2,10 @@
  * FableCode 配色 token —— 与主题无关的部分（明暗两套共用）
  *
  * 数值唯一来源：`design/ui-prototype.html` 的 CSS。
- * 原型把配色写在两处，取值时两处都要看：
- *   - `design/prototype/css/01-tokens.css` 的 `:root`（15 个语义色）；
- *   - 各组件文件里直接写的字面量（例如 `.btn-primary:active`、`.win-btn.close:hover`）。
+ *   - 语义色集中在 `design/prototype/css/01-tokens.css` 的 `:root`（基色 + `-text` / `-soft` /
+ *     `-faint` / `-border` 角色），组件文件只引用角色，不再写语义色字面量；
+ *   - 非语义色（accent、语法高亮 `.tok-*`）仍按各组件取值抄，例如 `.btn-primary:active`、
+ *     `.btn-win.close:hover`。
  *
  * 命名规则（迁移文档 §5）：旧 CSS 变量 `--window-background` → looked-up color `-fx-fablex-window-background`。
  * 用法：在 `.root`（场景根）上声明，只能被后代节点查找。
@@ -46,10 +47,12 @@
     -fx-fablex-text-selection-foreground: #FFFFFF;
     /* 浮层投影起始色：原型浮层是 0 12px 32px rgba(0,0,0,.38) */
     -fx-fablex-card-shadow: rgba(0, 0, 0, 0.38);
-    /* 危险色的浅底/浅边：原型 .btn-danger 边 45%、.approval-jump 之类的浅底在 6%~12% */
+    /* 危险色：小面积浅底 12%、控件描边 45%。原型提示块用 --danger-faint 6% /
+       --danger-border 32%，JavaFX 尚未拆分（HANDOFF D-008） */
     -fx-fablex-danger-soft: rgba(228, 106, 106, 0.12);
     -fx-fablex-danger-border: rgba(228, 106, 106, 0.45);
-    /* 警示色的浅底/浅边：原型 .badge.warn 底 12%、.perm-chip.guarded 边 35% */
+    /* 警示色：小面积浅底 12%、控件描边 35%。原型提示块用 --warning-faint 6% /
+       --warning-border 32%，JavaFX 尚未拆分（HANDOFF D-008） */
     -fx-fablex-warning-soft: rgba(217, 169, 78, 0.12);
     -fx-fablex-warning-border: rgba(217, 169, 78, 0.35);
 

@@ -6,7 +6,7 @@
 <title>FableCode · UI Prototype (per docs/UI_DESIGN.md)</title>
 <!--
   FableCode UI prototype — implementation visual baseline.
-  Authority: docs/UI_DESIGN.md v2.5 (2026-11-07). Rules live in the doc; concrete values and
+  Authority: docs/UI_DESIGN.md v2.8 (2026-11-07). Rules live in the doc; concrete values and
   state instances live here. If the two disagree, fix the doc first, then this file, then Java.
   Baseline rule: the JavaFX implementation must match this file. Allowed deviations are
   limited to JavaFX vs CSS box-model differences and must be registered per UI_DESIGN.md §16.4.
@@ -163,8 +163,9 @@
       </button>
     </nav>
 
-    <!-- ================= Left panel (256) ================= -->
+    <!-- ================= Left panel (256, resizable 220–360) ================= -->
     <aside class="panel left" id="leftPanel">
+      <div class="panel-resizer" id="leftResizer" role="separator" aria-orientation="vertical" aria-label="Resize left panel" aria-controls="leftPanel" tabindex="0"></div>
       <!-- Workspace -->
       <div class="sessions-view" id="wsView">
         <div class="panel-head">
@@ -870,10 +871,6 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               <button class="btn btn-mini">Open</button>
             </div>
 
-            <div class="settings-toolbar">
-              <button class="btn btn-mini">Open log directory</button>
-            </div>
-
             <div class="settings-foot">
               <span class="unsaved" data-unsaved hidden>Unsaved changes</span>
               <span class="spacer"></span>
@@ -932,6 +929,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 
       <!-- ================= Auxiliary drawer ================= -->
       <section class="drawer collapsed" id="drawer">
+        <div class="drawer-resizer" id="drawerResizer" role="separator" aria-orientation="horizontal" aria-label="Resize drawer" aria-controls="drawer" tabindex="0"></div>
         <div class="drawer-head">
           <button class="btn btn-dtab on" data-tab="activity"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
           <button class="btn btn-dtab" data-tab="output"><svg class="ic"><use href="#i-terminal"/></svg>Output</button>
@@ -985,8 +983,9 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
       </section>
     </main>
 
-    <!-- ================= Right panel: Git (288, collapsed by default) ================= -->
+    <!-- ================= Right panel: Git (288, resizable 240–400, collapsed by default) ================= -->
     <aside class="panel right collapsed" id="rightPanel">
+      <div class="panel-resizer" id="rightResizer" role="separator" aria-orientation="vertical" aria-label="Resize right panel" aria-controls="rightPanel" tabindex="0"></div>
       <div class="panel-head">
         <span class="panel-title">Source control</span>
         <span class="spacer"></span>
@@ -1035,7 +1034,6 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
     <div class="st"><span class="dot busy" id="sbDot"></span><span class="txt" id="sbText">Working · Running mvn -q -DskipTests compile</span></div>
     <button class="btn btn-log warn" id="logWarn" title="Open logs" hidden><svg class="ic"><use href="#i-alert"/></svg><span>Logs are read-only · kept in memory</span></button>
     <div class="spacer"></div>
-    <button class="btn btn-status" id="sbLogs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
     <button class="btn btn-status" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
     <button class="btn btn-status" id="sbGit"><svg class="ic"><use href="#i-git"/></svg>Git</button>
   </footer>
@@ -1232,5 +1230,6 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 <script src="prototype/js/08-scenes.js"></script>
 <script src="prototype/js/09-boot.js"></script>
 <script src="prototype/js/10-table-columns.js"></script>
+<script src="prototype/js/11-resizers.js"></script>
 </body>
 </html>

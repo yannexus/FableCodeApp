@@ -48,11 +48,11 @@
     -fx-fablex-text-placeholder: #71757F;
     /* 禁用文字：原型没有第四档，沿用 --text-3（再压深就读不出来了） */
     -fx-fablex-text-disabled: #71757F;
-    /* 成功文字：原型 .state.ok 直接用 --success */
+    /* 成功文字：原型 .state.ok / .check-result.ok / .git-file .st.a 的 --success-text */
     -fx-fablex-text-success: #4CC38A;
-    /* 危险文字：原型 .field-error / --fc-danger-text 的 #f0a0a0，不用 --danger（它只适合做底） */
+    /* 危险文字：原型 .field-error / .note.danger 的 --danger-text #f0a0a0，不用 --danger（它只适合做底） */
     -fx-fablex-text-danger: #F0A0A0;
-    /* 警示文字：原型 .badge.warn / .approval-jump 的 #e5c07a */
+    /* 警示文字：原型 .badge.warn / .btn-jump 的 --warning-text #e5c07a */
     -fx-fablex-text-warning: #E5C07A;
 
     /* ============ 七、控件细节 ============ */
