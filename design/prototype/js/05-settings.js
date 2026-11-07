@@ -64,9 +64,9 @@
     setDrawer(null);
     setPanelRight(false);
     leftPanel.classList.add('collapsed');
-    $('#actWs').classList.remove('active');
-    $('#actSessions').classList.remove('active');
-    $('#actSettings').classList.add('active');
+    $('#actWs').classList.remove('on');
+    $('#actSessions').classList.remove('on');
+    $('#actSettings').classList.add('on');
     sbDot.className = 'dot ready';
     showSettingsPane(pane || 'agents');
   }
@@ -85,7 +85,7 @@
     const readOnly = state === 'readonly';
     agentsBanner.hidden = !readOnly;
     // 只读时目录打不开：Open 换成 Copy path（横幅承诺「仍可复制路径」），Reload 保留。
-    const rowActions = agentsPane.querySelectorAll('.config-row button.mini');
+    const rowActions = agentsPane.querySelectorAll('.config-row .btn-mini');
     if (rowActions.length >= 2) {
       const openBtn = rowActions[rowActions.length - 1];
       openBtn.textContent = readOnly ? 'Copy path' : 'Open';
@@ -101,6 +101,9 @@
     }
     const empty = state === 'empty';
     agentsTable.hidden = empty;
+    // 外层 wrap 也要一起隐藏，否则空态会留下一个带边框的空框。
+    const tableWrap = agentsTable.closest('.agent-table-wrap');
+    if (tableWrap) tableWrap.hidden = empty;
     agentsPane.querySelector('#agentEmpty').hidden = !empty;
     const dirty = state === 'dirty' || state === 'invalid';
     agentsUnsaved.hidden = !dirty;
@@ -126,7 +129,7 @@
   let agentMode = 'edit';
 
   const agentRows = () => $$('#agentRows tr');
-  const selectedAgentRow = () => document.querySelector('#agentRows tr.sel');
+  const selectedAgentRow = () => document.querySelector('#agentRows tr.on');
 
   function markAgentsDirty() {
     agentsUnsaved.hidden = false;
@@ -305,8 +308,8 @@
 
   function wireAgentRow(row) {
     row.addEventListener('click', () => {
-      agentRows().forEach(other => other.classList.remove('sel'));
-      row.classList.add('sel');
+      agentRows().forEach(other => other.classList.remove('on'));
+      row.classList.add('on');
     });
     const sw = row.querySelector('.switch');
     if (sw) {
@@ -407,8 +410,8 @@
         + '<td class="mono">' + cellText + '</td>'
         + '<td><span class="radio-dot"></span></td>'
         + '<td><button class="switch on" aria-pressed="true" aria-label="Enable ' + displayName + '"></button></td>';
-      agentRows().forEach(other => other.classList.remove('sel'));
-      row.classList.add('sel');
+      agentRows().forEach(other => other.classList.remove('on'));
+      row.classList.add('on');
       wireAgentRow(row);
       $('#agentRows').appendChild(row);
     }
@@ -450,7 +453,7 @@
         row.remove();
         const first = agentRows()[0];
         if (first) {
-          first.classList.add('sel');
+          first.classList.add('on');
         } else {
           // 删空了就落到空态，而不是留一张没有行的表（§9.2）。
           agentsTable.hidden = true;

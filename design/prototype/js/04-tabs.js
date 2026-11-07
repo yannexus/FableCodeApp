@@ -378,7 +378,7 @@ final class GitPanel extends JPanel {
   function renderTabs() {
     tabStrip.innerHTML = tabs.map(tab => {
       const active = tab.id === activeTabId;
-      return '<div class="tab' + (active ? ' active' : '') + '" role="tab"' +
+      return '<div class="tab' + (active ? ' on' : '') + '" role="tab"' +
         ' aria-selected="' + active + '" tabindex="' + (active ? '0' : '-1') + '"' +
         ' data-tabid="' + escAttr(tab.id) + '"' +
         ' draggable="true"' +
@@ -386,12 +386,12 @@ final class GitPanel extends JPanel {
         '<svg class="ic tic"><use href="' + tabIcon(tab.kind) + '"/></svg>' +
         tabDot(tab) +
         '<span class="tlabel">' + escText(tab.title) + '</span>' +
-        '<button class="tclose" data-close="' + escAttr(tab.id) + '" draggable="false"' +
+        '<button class="btn btn-tclose" data-close="' + escAttr(tab.id) + '" draggable="false"' +
         ' title="Close tab" aria-label="Close ' + escAttr(tab.title) + '">' +
         '<svg class="ic"><use href="#i-x"/></svg></button>' +
         '</div>';
     }).join('');
-    const current = tabStrip.querySelector('.tab.active');
+    const current = tabStrip.querySelector('.tab.on');
     if (current) current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -402,12 +402,12 @@ final class GitPanel extends JPanel {
     const activePath = active && active.kind === 'file' ? active.path : null;
     $$('.session').forEach(el => {
       const key = el.dataset.sessionKey;
-      el.classList.toggle('active', key === activeSessionKey);
-      el.classList.toggle('open', tabs.some(tab => tab.kind === 'session' && tab.key === key));
+      el.classList.toggle('on', key === activeSessionKey);
+      el.classList.toggle('is-open-tab', tabs.some(tab => tab.kind === 'session' && tab.key === key));
     });
     $$('.tree .row[data-file]').forEach(row => {
-      row.classList.toggle('active', row.dataset.file === activePath);
-      row.classList.toggle('open', tabs.some(tab => tab.kind === 'file' && tab.path === row.dataset.file));
+      row.classList.toggle('on', row.dataset.file === activePath);
+      row.classList.toggle('is-open-tab', tabs.some(tab => tab.kind === 'file' && tab.path === row.dataset.file));
     });
   }
 
@@ -597,12 +597,12 @@ final class GitPanel extends JPanel {
     settingsView.hidden = tab.kind !== 'settings';
     if (tab.kind === 'session') {
       applySessionTab(tab);
-      $('#actSettings').classList.remove('active');
+      $('#actSettings').classList.remove('on');
     } else if (tab.kind === 'file') {
       renderFileTab(tab);
-      $('#actSettings').classList.remove('active');
+      $('#actSettings').classList.remove('on');
     } else {
-      $('#actSettings').classList.add('active');
+      $('#actSettings').classList.add('on');
       showSettingsPane(tab.pane || 'agents');
     }
     syncTopbar(tab);
@@ -622,7 +622,7 @@ final class GitPanel extends JPanel {
     tbDot.className = 'dot';
     sbDot.className = 'dot';
     sbText.textContent = 'Ready · no open tabs';
-    $('#actSettings').classList.remove('active');
+    $('#actSettings').classList.remove('on');
     renderTabs();
     syncSideIndicators();
   }
@@ -805,7 +805,7 @@ final class GitPanel extends JPanel {
     if (!next) return;
     e.preventDefault();
     activateTab(next.id);
-    const el = tabStrip.querySelector('.tab.active');
+    const el = tabStrip.querySelector('.tab.on');
     if (el) el.focus();
   });
 

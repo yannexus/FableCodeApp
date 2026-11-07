@@ -1,0 +1,28 @@
+/* ============================================================
+   10. Interactions — 可点击行的按下态
+   ------------------------------------------------------------
+   状态真源：所有「可点击行」按下时统一比悬停再深一档（--sunken），
+   与 09-buttons.css 的按钮按下态同一约定（原 03-shell.css 按下态注释）。
+   本文件必须最后加载：各组件的 :hover 分散在 03 / 04 / 05 / 06 / 08，
+   同特异性下只有写在后面，:active 才不会被 :hover 盖掉。
+   .switch / .segmented / .seg-choice 是独立组件，.scene-btn 是评审工具条，均不纳入。
+   ============================================================ */
+.session:active,
+.tab:active,
+.tree .row[data-file]:active,
+.tm-item:active,
+.pop-item:active,
+.bp-item:active,
+.perm-pop .pop-item:active,
+.settings-nav .nav-item:active,
+.agent-table tbody tr:active td,
+.tool-row.expandable .tool-line:active,
+.git-file:active,
+.act-line:active,
+.log-line:active,
+.cl:active{
+  background:var(--sunken);
+}
+/* 危险选中行的选择器是 .perm-pop .pop-item.danger.on（0,4,0），高于上面的
+   .perm-pop .pop-item:active（0,3,0），需单独补：红调加深一档，同样是「比悬停再深」 */
+.perm-pop .pop-item.danger.on:active{background:rgba(228,106,106,.16)}

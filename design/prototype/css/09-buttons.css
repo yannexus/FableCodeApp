@@ -1,0 +1,268 @@
+/* ============================================================
+   9. Buttons — 全站唯一的按钮基类 .btn
+   ------------------------------------------------------------
+   结构约定（2026-11-06 收敛）：
+     .btn        唯一基类，负责 reset + 一套状态机制（hover / active / disabled）
+     .btn-*      .btn 的子类，按「用途」命名；颜色与尺寸直接写在本类里，
+                 不设 .btn-sm / .btn-xs / .btn-bare / .btn-danger 之类档位类
+     .on   唯一选中态；.close / .warn / .copy 等修饰沿用旧名
+     .is-visible / .is-open-tab / .is-allow-all / .is-guarded  按语义拆分的状态
+   状态色通过 --b-* 变量交给基类的 :hover/:active/:disabled 统一消费；
+   子类只要给出变量值与自己的几何，不需要再写一遍状态选择器。
+   小按钮类（.btn-mini / .btn-chip）只给文字色、边框色与几何，鼠标状态色一律继承基类，
+   不得再写 :hover / :active 规则或覆盖 --b-*-h / --b-*-a；常态底 --b-bg 也不写，
+   直接继承 .btn 的 var(--raised)，否则透明底会透出容器色、hover 又突然跳成实心底。
+
+   不属于本文件、也不属于 .btn 体系（独立组件 / 原型外壳）：
+     .switch                     开关组件，留在 08-settings.css
+     .segmented button           分段控件，留在 08-settings.css
+     .seg-choice button          分段控件，留在 07-modal.css
+     .scene-btn                  评审工具条，不是产品 UI，留在 02-review-chrome.css
+
+   本文件位于 01..08 之后；10-interactions.css 另管可点击行状态，排在它后面。
+   ============================================================ */
+
+/* ---------- 基类：DEFAULT 外观也是它的默认值 ---------- */
+.btn{
+  --b-bg:var(--raised);          --b-fg:var(--text);          --b-bd:var(--border-strong);
+  --b-bg-h:#2a2d35;              --b-fg-h:var(--text);        --b-bd-h:#464a56;
+  --b-bg-a:var(--sunken);        --b-fg-a:var(--text);        --b-bd-a:var(--border-strong);
+  --b-dis:.42;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:32px;padding:0 12px;
+  border:1px solid var(--b-bd);border-radius:var(--r);
+  background:var(--b-bg);color:var(--b-fg);
+  font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;
+}
+.btn:hover{background:var(--b-bg-h);color:var(--b-fg-h);border-color:var(--b-bd-h)}
+.btn:active{background:var(--b-bg-a);color:var(--b-fg-a);border-color:var(--b-bd-a)}
+.btn:disabled{opacity:var(--b-dis);cursor:not-allowed}
+.btn svg{width:15px;height:15px}
+
+/* ---------- 主操作（唯一强调档） ---------- */
+.btn.btn-primary{
+  --b-bg:var(--accent);  --b-fg:#fff;  --b-bd:var(--accent);
+  --b-bg-h:#8b8ef8;      --b-fg-h:#fff; --b-bd-h:#8b8ef8;
+  --b-bg-a:#5b5fd6;      --b-fg-a:#fff; --b-bd-a:#5b5fd6;
+}
+
+/* ---------- 停止（composer）与危险确认（弹窗）：透明底 + 危险描边 ---------- */
+.btn.btn-stop,.btn.btn-confirm-danger{
+  --b-bg:transparent;              --b-fg:#f0a0a0; --b-bd:rgba(228,106,106,.45);
+  --b-bg-h:rgba(228,106,106,.1);   --b-fg-h:#f0a0a0; --b-bd-h:rgba(228,106,106,.65);
+  --b-bg-a:rgba(228,106,106,.18);  --b-fg-a:#f0a0a0; --b-bd-a:rgba(228,106,106,.8);
+}
+
+/* ---------- 发送 ---------- */
+.btn.btn-send{
+  --b-bg:var(--accent); --b-fg:#fff; --b-bd:transparent;
+  --b-bg-h:#8b8ef8;     --b-fg-h:#fff; --b-bd-h:transparent;
+  --b-bg-a:#5b5fd6;     --b-fg-a:#fff; --b-bd-a:transparent;
+  height:30px;padding:0 11px;border:none;border-radius:var(--r);
+  font-size:13px;font-weight:500;gap:6px;
+}
+.btn.btn-send:disabled{background:var(--raised);color:var(--text-3);opacity:1;cursor:not-allowed}
+.btn.btn-send svg{width:15px;height:15px}
+
+/* ---------- 设置页行操作 / 复制路径等小按钮 ---------- */
+/* 不写 --b-bg：继承 .btn 的 var(--raised)。显式写 transparent 会透出所在面板底色，
+   与 hover 的实心底反差过大，看起来反而「总有背景」。与 .btn-chip 同一约定。 */
+/* 只给文字色 / 边框色与几何；hover / active / disabled 一律继承 .btn 基类。 */
+.btn.btn-mini{
+  --b-fg:var(--text-2); --b-bd:var(--border-strong);
+  display:inline-block;
+  height:24px;padding:0 8px;border-radius:5px;
+  font-size:11.5px;font-weight:400;
+}
+
+/* ---------- 面板工具图标 28×28 ---------- */
+.btn.btn-tool{
+  --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
+  --b-dis:.4;
+  width:28px;height:28px;padding:0;display:grid;place-items:center;
+  border:none;border-radius:var(--r);
+}
+.btn.btn-tool svg{width:16px;height:16px}
+
+/* ---------- 活动栏图标 36×36 ---------- */
+.btn.btn-act{
+  --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
+  position:relative;width:36px;height:36px;padding:0;display:grid;place-items:center;
+  border:none;border-radius:var(--r);
+}
+.btn.btn-act svg{width:20px;height:20px}
+.btn.btn-act.on{
+  --b-bg:var(--accent-soft); --b-fg:var(--text);
+  --b-bg-h:var(--accent-soft); --b-fg-h:var(--text);
+  --b-bg-a:var(--accent-soft); --b-fg-a:var(--text);
+}
+.btn.btn-act.on::before{
+  content:"";position:absolute;left:-6px;top:9px;bottom:9px;width:2px;
+  border-radius:1px;background:var(--accent);
+}
+.activity.right .btn-act.on::before{left:auto;right:-6px}
+
+/* ---------- 标题栏窗口控制（高度由 40 的 .win-controls 拉伸） ---------- */
+.btn.btn-win{
+  --b-bg:transparent;     --b-fg:var(--text-2); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
+  width:44px;height:auto;padding:0;display:grid;place-items:center;
+  border:none;border-radius:0;
+}
+.btn.btn-win svg{width:18px;height:18px;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter}
+.btn.btn-win.close{
+  --b-bg-h:#c94a4a; --b-fg-h:#fff; --b-bd-h:transparent;
+  --b-bg-a:#a83b3b; --b-fg-a:#fff; --b-bd-a:transparent;
+}
+
+/* ---------- 标题栏项目切换 ---------- */
+.btn.btn-project{
+  --b-bg:transparent;     --b-fg:var(--text); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:transparent;   --b-fg-a:var(--text); --b-bd-a:transparent;
+  display:flex;justify-content:flex-start;gap:7px;
+  height:28px;padding:0 8px;border:none;border-radius:var(--r);
+  font-size:13px;font-weight:400;
+}
+.btn.btn-project svg{width:16px;height:16px;color:var(--text-2)}
+.btn.btn-project .pname{font-size:13px;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn.btn-project .chev{width:14px;height:14px;color:var(--text-3)}
+
+/* ---------- 分支条 ---------- */
+.btn.btn-branch{
+  --b-bg:transparent;     --b-fg:var(--text-2); --b-bd:var(--border);
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:var(--border);
+  --b-bg-a:transparent;   --b-fg-a:var(--text-2); --b-bd-a:var(--border);
+  height:32px;flex:none;margin:0 8px 4px;padding:0 8px;
+  border:1px solid var(--b-bd);border-radius:var(--r);
+  display:flex;justify-content:flex-start;gap:8px;text-align:left;
+  font-weight:400;
+}
+.btn.btn-branch > svg{width:16px;height:16px;flex:none}
+.btn.btn-branch .name{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn.btn-branch .dirty{color:var(--warning);font-weight:600;flex:none}
+.btn.btn-branch .chev{width:14px;height:14px;color:var(--text-3);flex:none}
+
+/* ---------- 代码块复制 ---------- */
+.btn.btn-copy{
+  --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
+  height:22px;padding:0 7px;border:none;border-radius:4px;
+  font-size:11.5px;font-weight:400;gap:5px;
+}
+.btn.btn-copy svg{width:13px;height:13px}
+
+/* ---------- 状态栏按钮 ---------- */
+.btn.btn-status{
+  --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
+  height:20px;padding:0 7px;border:none;border-radius:4px;
+  font-size:11.5px;font-weight:400;gap:5px;
+}
+.btn.btn-status svg{width:13px;height:13px}
+.btn.btn-status.on{
+  --b-bg:var(--accent-soft); --b-fg:var(--accent-text);
+  --b-bg-h:var(--accent-soft); --b-fg-h:var(--accent-text);
+  --b-bg-a:var(--accent-soft); --b-fg-a:var(--accent-text);
+}
+
+/* ---------- 状态栏日志提示 ---------- */
+.statusbar .btn-log{
+  --b-bg:transparent; --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:rgba(217,169,78,.14); --b-fg-h:var(--text-3); --b-bd-h:transparent;
+  --b-bg-a:transparent;          --b-fg-a:var(--text-3); --b-bd-a:transparent;
+  display:flex;gap:5px;height:auto;padding:0 4px;border:none;border-radius:4px;
+  font:inherit;white-space:nowrap;
+}
+.statusbar .btn-log.warn{
+  --b-fg:var(--warning);--b-fg-h:var(--warning);--b-fg-a:var(--warning);
+}
+.statusbar .btn-log svg{width:13px;height:13px}
+
+/* ---------- 会话头 Details ---------- */
+.session-head .btn-details{
+  --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:var(--raised); --b-fg-h:var(--text-2); --b-bd-h:transparent;
+  --b-bg-a:transparent;   --b-fg-a:var(--text-3); --b-bd-a:transparent;
+  height:18px;padding:0 4px;border:none;border-radius:4px;
+  font-size:12px;font-weight:400;gap:4px;
+}
+.session-head .btn-details svg{width:13px;height:13px}
+
+/* ---------- 审批跳转胶囊 ---------- */
+.session-head .btn-jump{
+  --b-bg:rgba(217,169,78,.08); --b-fg:#e5c07a; --b-bd:rgba(217,169,78,.3);
+  --b-bg-h:rgba(217,169,78,.14); --b-fg-h:#e5c07a; --b-bd-h:rgba(217,169,78,.3);
+  --b-bg-a:rgba(217,169,78,.08); --b-fg-a:#e5c07a; --b-bd-a:rgba(217,169,78,.3);
+  height:18px;padding:0 7px;border:1px solid var(--b-bd);border-radius:10px;
+  font-size:11.5px;font-weight:400;gap:4px;
+}
+
+/* ---------- 辅助抽屉页签 ---------- */
+.btn.btn-dtab{
+  --b-bg:transparent; --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:transparent; --b-fg-h:var(--text-2); --b-bd-h:transparent;
+  --b-bg-a:transparent; --b-fg-a:var(--text-3); --b-bd-a:transparent;
+  height:32px;padding:0 10px;gap:6px;
+  border:none;border-bottom:1px solid transparent;border-radius:0;margin-bottom:-1px;
+  font-size:12px;font-weight:400;
+}
+.btn.btn-dtab svg{width:14px;height:14px}
+.btn.btn-dtab:hover{border-bottom-color:var(--b-bd-h)}
+.btn.btn-dtab:active{border-bottom-color:var(--b-bd-a)}
+.btn.btn-dtab.on{
+  --b-fg:var(--text);--b-fg-h:var(--text);--b-fg-a:var(--text);
+  --b-bd-h:var(--accent);--b-bd-a:var(--accent);
+  border-bottom-color:var(--accent);
+}
+
+/* ---------- 页签关闭（JS 动态生成） ---------- */
+.tab .btn-tclose{
+  --b-bg:transparent;         --b-fg:var(--text-3); --b-bd:transparent;
+  --b-bg-h:var(--border-strong); --b-fg-h:var(--text); --b-bd-h:transparent;
+  --b-bg-a:var(--sunken);     --b-fg-a:var(--text); --b-bd-a:transparent;
+  width:18px;height:18px;flex:none;display:grid;place-items:center;
+  margin-left:auto;padding:0;border:none;border-radius:4px;opacity:0;
+}
+.tab:hover .btn-tclose,.tab.on .btn-tclose{opacity:1}
+.tab .btn-tclose svg{width:12px;height:12px}
+
+/* ---------- 输入器芯片（Agent 选择与权限档位共用同一组件） ---------- */
+/* 与 .btn-mini 同理：只给常态外观与几何，鼠标状态色继承 .btn 基类。 */
+.btn.btn-chip{
+  /* 不写 --b-bg：继承 .btn 的 var(--raised)。显式写 transparent 会透出 .composer 的
+     --surface 底色，且 hover 时从透明直接跳到 --b-bg-h，看起来反而「总有背景」。 */
+  --b-fg:var(--text-2); --b-bd:var(--border);
+  height:24px;padding:0 8px;border-radius:5px;
+  font-size:12px;font-weight:400;gap:5px;white-space:nowrap;
+}
+.btn.btn-chip svg{width:13px;height:13px;color:var(--text-3)}
+/* 档位只改常态边框变量，不写 border-color 属性，避免压过 :hover 的状态色 */
+.btn.btn-chip.is-guarded{--b-bd:rgba(217,169,78,.35)}
+.btn.btn-chip.is-guarded svg{color:var(--warning)}
+.btn.btn-chip.is-allow-all{--b-bd:rgba(228,106,106,.35)}
+.btn.btn-chip.is-allow-all svg{color:var(--danger)}
+
+/* ============================================================
+   上下文覆盖：只能改「取值」，不能改状态机制。
+   .btn 的 :hover / :active / [disabled] 是唯一的状态真源；上下文规则若直接写
+   background / color / border-color，就会像早期 .modal .btn:not(...) 那样把按下态压掉。
+   ============================================================ */
+.composer .btn-stop{height:30px}
+.modal-actions .btn{height:32px}
+/* 弹窗面板底色为 --surface，.btn 默认填充 --raised 已亮一档，无需上下文覆盖。 */
+.approval-foot .btn{height:30px}
+.approval-options .btn{flex:none}
+.error-block .e-foot .btn{height:30px}
+.field-group > .btn-mini{margin-bottom:12px}
+.kv .btn.copy{flex:none;margin-left:auto}
+.panel-empty .btn{margin-top:10px}
+.settings-toolbar.is-locked button{opacity:.42;cursor:not-allowed}
+.settings-toolbar.is-locked button:disabled{opacity:.42}

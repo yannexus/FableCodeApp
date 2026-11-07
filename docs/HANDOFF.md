@@ -159,3 +159,22 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | `.agents/RULES.md` | 工程规约 |
 | `.mem/MEMORY.md` | 长期事实：技术栈、决策、硬边界 |
 | `.mem/YYYY-MM-DD.md` | 逐日流水（历史细节都在这里，本文不复制） |
+
+## 12. 原型偏差登记（UI_DESIGN §16.4）
+
+规则见 `UI_DESIGN.md` §16.4：**一个偏差一行、只增不删**，解决后状态改 `已收敛` 但保留行；
+未登记的偏差在评审中按缺陷处理。`允许` 项（≤2 px 盒模型差、字体回退、系统阴影、100–160 ms 动画浮动）不入表。
+
+| 编号 | 位置（模块 / 类） | 原型 | 实现 | 原因 | 影响 | 用户确认 | 状态 |
+|---|---|---|---|---|---|---|---|
+| D-001 | `fx-app.css` `.fx-agent-table` 外框色 | `.agent-table-wrap` 1px `--border-strong` `#3A3D47` | `-fx-fablex-border` `#2A2C33` | 2026-11-07 表格重做只在原型侧落地，JavaFX 未同步 | 外框比列线暗一档，框与网格不同色 | 待确认 | 打开 |
+| D-002 | `fx-app.css` `.fx-agent-head` 表头底色 | `--raised` `#23252C`（`.agent-table th`） | `-fx-fablex-control-background` `#1C1D22` | 同上 | 表头与表体同色，表头层级消失 | 待确认 | 打开 |
+| D-003 | `.fx-agent-row` / `.fx-agent-head` 列网格 | 每列右缘 1px `--border-strong` 竖线（末列无） | 无竖线，只有行线 `-fx-fablex-border-lighter` | 行是 `HBox` 手工布局，没有「列」概念 | 列边界不可见，长 Endpoint 与 ID 在视觉上连成一片 | 待确认 | 打开 |
+| D-004 | `SettingsPane` 列宽 | `.col-resizer` 拖拽 / 方向键 ±2%（Shift 5%）/ 双击或 Home 整表复位，默认 24/14/38/12/12% | 固定 `minWidth/prefWidth`（ID 140、Default 72、Enabled 72），Name 与 Endpoint 均分 | 需自绘把手 + 相邻两列重分配；`GridPane` 的 Constraints 在拖拽时会被 `HBox` 宽度反推 | 用户不能按内容调列宽；长 URL 只能靠 tooltip | 待确认 | 打开 |
+| D-005 | `.fx-agent-row:hover` | `rgba(255,255,255,.015)` | `-fx-fablex-fill-lighter` `rgba(255,255,255,.03)` | token 只有 .03 档，没有 .015 档 | 悬停比其他行（浮层 / 树行）重一倍，观感不同 | 待确认 | 打开 |
+| D-006 | 可点击行按下态（`.fx-branch-item` / 文件树行 / 页签 / 浮层条目 / 日志行 …） | `:active{background:var(--sunken)}`（`10-interactions.css`） | 未实现：行节点是 `HBox` / `Region`，`:pressed` 不会自动置位，写了也是死规则 | 需要 `setOnMousePressed` 里 `pseudoClassStateChanged`，或改用 `ButtonBase`；本次仅在 `fx-app.css` 留注释 | 按下无反馈，与按钮按下（`-fx-fablex-surface-pressed`）手感不一致 | 待确认 | 打开 |
+| D-007 | `tokens.css` 下拉悬停 / 按下 token | `.pop-item` / `.bp-item`：hover `var(--raised)` `#23252C`、active `var(--sunken)` `#121317` | 原为 `fill-light` `#2A2D35` / `control-pressed-background` `#2E313A` | v2.0 把浮层面板压到 `--surface` 后，行悬停不再等于按钮悬停，token 注释与取值一起过期 | 已按原型改回 `fill` / `sunken`；`.fx-branch-item:hover` 同步（两处取值都从原型抄来） | 无需确认（纯 token 对齐） | 已收敛 |
+
+> 2026-11-07 说明：D-001 ~ D-006 都是「原型已改、JavaFX 未回改」的同一根因（表格与行状态），
+> 按 §16.4 第 3 条，同类偏差已累计 6 条——下一轮应一次性重做 `SettingsPane` 的表格布局
+> （`GridPane` + 列线 + 把手）与行节点基类（`ButtonBase` 或伪类），而不是继续逐条打补丁。

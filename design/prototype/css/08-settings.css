@@ -21,12 +21,6 @@
 .badge{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:10px;font-size:10.5px;font-weight:600;white-space:nowrap}
 .badge.user{background:var(--accent-soft);color:var(--accent-text)}
 .badge.warn{background:rgba(217,169,78,.12);color:#e5c07a}
-.mini{
-  height:24px;padding:0 8px;border:1px solid var(--border-strong);border-radius:5px;background:transparent;
-  color:var(--text-2);font-size:11.5px;cursor:pointer;white-space:nowrap;
-}
-.mini:hover{background:var(--raised);color:var(--text)}
-.mini:disabled{opacity:.4;cursor:not-allowed}
 
 .readonly-banner{
   display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid rgba(217,169,78,.28);
@@ -34,18 +28,49 @@
 }
 .readonly-banner svg{width:14px;height:14px;flex:none;color:var(--warning)}
 
-.agent-table{width:100%;border-collapse:collapse;margin-top:16px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
-.agent-table th{
-  text-align:left;font-size:11px;font-weight:500;color:var(--text-3);padding:8px 10px;
-  background:var(--surface);border-bottom:1px solid var(--border);
+/* ---------- Agents 表格：外框 + 行列网格 + 可调节列宽 ----------
+   wrap 负责外框 / 圆角 / 裁剪（table 元素自身的 overflow:hidden 不生效，且
+   border-collapse:collapse 下 border-radius 会被忽略）；table-layout:fixed 让
+   <colgroup> 成为列宽唯一真源。列宽拖拽见 prototype/js/10-table-columns.js。 */
+.agent-table-wrap{
+  margin-top:16px;border:1px solid var(--border-strong);border-radius:var(--r);
+  background:var(--surface);overflow:hidden;
 }
-.agent-table td{padding:9px 10px;border-bottom:1px solid var(--border);font-size:12.5px;color:var(--text-2)}
-.agent-table tr:last-child td{border-bottom:none}
+.agent-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;margin:0;border:none}
+.agent-table th,.agent-table td{
+  /* 列线比行线亮一档：网格以「列」为主，列边界也是列宽拖拽的命中提示 */
+  padding:9px 10px;border-right:1px solid var(--border-strong);border-bottom:1px solid var(--border);
+  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.agent-table th{
+  position:relative;overflow:visible;padding-top:8px;padding-bottom:8px;
+  font-size:11px;font-weight:500;color:var(--text-3);background:var(--raised);
+  border-bottom-color:var(--border-strong);
+}
+.agent-table th .th-label{display:block;overflow:hidden;text-overflow:ellipsis}
+.agent-table td{font-size:12.5px;color:var(--text-2)}
+.agent-table th:last-child,.agent-table td:last-child{border-right:none}
+.agent-table tbody tr:last-child td{border-bottom:none}
 .agent-table tbody tr{cursor:default}
 .agent-table tbody tr:hover td{background:rgba(255,255,255,.015)}
-.agent-table tbody tr.sel td{background:var(--accent-soft)}
+.agent-table tbody tr.on td{background:var(--accent-soft)}
 .agent-table .mono{font-family:var(--mono);font-size:12px;color:var(--text)}
-.agent-table .dim{color:var(--text-3);font-size:11.5px}
+/* 列宽把手：默认隐形，hover 表头显示竖线，拖拽 / 键盘聚焦时转为强调色。
+   放在 th 上而不是单元格边框上，避免影响 border-collapse 与选中态背景。 */
+.agent-table .col-resizer{
+  position:absolute;top:0;right:-3px;width:7px;height:100%;z-index:2;
+  cursor:col-resize;touch-action:none;
+}
+.agent-table .col-resizer::after{
+  content:"";position:absolute;left:3px;top:0;bottom:0;width:1px;background:transparent;
+}
+.agent-table th:hover .col-resizer::after{background:var(--border-strong)}
+/* 三条强调态都要带上 th，否则特异性低于上面的 `th:hover` 规则，颜色会被压回去 */
+.agent-table th:hover .col-resizer:hover::after,
+.agent-table th .col-resizer:focus-visible::after,
+.agent-table th.is-resizing .col-resizer::after{width:2px;background:var(--accent)}
+.agent-table .col-resizer:focus-visible{outline:none}
+body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-select:none}
 .radio-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--border-strong);display:inline-block;position:relative;vertical-align:-2px}
 .radio-dot.on{border-color:var(--accent)}
 .radio-dot.on::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;
@@ -97,7 +122,9 @@
 .segmented{display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--r);overflow:hidden}
 .segmented button{height:26px;padding:0 10px;border:0;background:transparent;color:var(--text-2);font:12px var(--sans);cursor:pointer}
 .segmented button + button{border-left:1px solid var(--border)}
-.segmented button:hover{background:var(--raised);color:var(--text)}
+/* 排除 .on：选中段悬停时保持强调底色，不闪回 --raised（当前 .on 规则在后、
+   同特异性已能压住，这里显式排除以免后续调整顺序时出错） */
+.segmented button:not(.on):hover{background:var(--raised);color:var(--text)}
 .segmented button.on{background:var(--accent-soft);color:var(--accent-text)}
 .input.compact{width:64px;height:26px;padding:4px 8px;font-size:12px}
 .kv-list{margin-top:12px;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--surface)}
@@ -113,11 +140,7 @@
 .agent-table.is-locked tbody tr{cursor:default}
 .agent-table.is-locked .radio-dot{opacity:.55}
 .agent-table.is-locked .switch{opacity:.45;cursor:not-allowed}
-.settings-toolbar.is-locked button{opacity:.42;cursor:not-allowed}
-.settings-toolbar.is-locked button:disabled{opacity:.42}
 .badge.locked{background:rgba(217,169,78,.12);color:#e5c07a}
-.ro-flag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#e0c184}
-.ro-flag svg{width:12px;height:12px;flex:none;color:var(--warning)}
 /* 表格空态：没有 Agent 时给出下一步，而不是留一片空白。 */
 .agent-empty{padding:26px 12px;text-align:center;color:var(--text-3);font-size:12.5px}
 .agent-empty .t{font-size:13px;color:var(--text-2);margin-bottom:4px}
@@ -133,7 +156,6 @@
 .env-row .input.k{max-width:150px}
 
 /* ---------- Structural helpers ---------- */
-.panel{position:relative}
 .thread.empty{height:100%;justify-content:center}
 button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input:focus-visible,textarea:focus-visible{outline:none}
@@ -143,5 +165,3 @@ body.is-small .composer-wrap{padding:8px 16px 12px}
 body.is-small .settings-inner{padding:16px}
 body.is-small .statusbar .txt{max-width:38vw}
 
-/* ---------- 按下态（:active） ---------- */
-.mini:active{background:var(--sunken);color:var(--text)}

@@ -72,10 +72,12 @@
     /* ============ 六、结构性引用（第 3 批：滚动条 / 下拉 / 骨架屏） ============ */
     /* 滚动条轨道 = 窗口底色（原型滚动条轨道是透明的，等于透出底色） */
     -fx-fablex-scroll-track: -fx-fablex-window-background;
-    /* 下拉菜单项悬停底色 = 填充色第 2 档（原型 .pop-item:hover 的 #2a2d35） */
-    -fx-fablex-dropdown-hover-background: -fx-fablex-fill-light;
-    /* 下拉菜单项按下底色 = 控件按下底色（与按钮手感一致） */
-    -fx-fablex-dropdown-pressed-background: -fx-fablex-control-pressed-background;
+    /* 下拉菜单项悬停底色 = 填充色第 1 档：原型 .pop-item / .bp-item 的 :hover 用 var(--raised) #23252C。
+       注意不是 #2A2D35——那是 .btn:hover 的取值，v2.0 把浮层面板压到 --surface 之后，
+       行悬停与按钮悬停不再同值（UI_DESIGN §4.1） */
+    -fx-fablex-dropdown-hover-background: -fx-fablex-fill;
+    /* 下拉菜单项按下底色 = 内凹底：原型 .pop-item:active / .bp-item:active 的 var(--sunken) #121317 */
+    -fx-fablex-dropdown-pressed-background: -fx-fablex-sunken;
     /* 骨架屏底色 = 填充色第 1 档（比窗口底亮一档，才有「占位块」的形状感） */
     -fx-fablex-skeleton-background: -fx-fablex-fill;
 

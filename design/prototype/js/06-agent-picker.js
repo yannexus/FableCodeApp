@@ -61,15 +61,16 @@ const permPop = $('#permPop');
  * @param {string} mode 档位 id（回传给 Agent 的 modeId）
  */
 function applyPermMode(mode) {
-  const item = $(`.perm-item[data-mode="${mode}"]`, permPop);
+  const item = $(`.pop-item[data-mode="${mode}"]`, permPop);
   if (!item) return;
   const kind = item.dataset.kind || 'guarded';
   $('#permChipName').textContent = item.querySelector('.pi-t').textContent;
   const chipIcon = permChip.querySelector('svg use');
   const itemIcon = item.querySelector('.pi-ic use').getAttribute('href');
   if (chipIcon) chipIcon.setAttribute('href', itemIcon);
-  permChip.className = 'perm-chip ' + kind;
-  $$('.perm-item', permPop).forEach(other => {
+  const chipState = kind === 'open' ? 'is-allow-all' : 'is-guarded';
+  permChip.className = 'btn btn-chip ' + chipState;
+  $$('.pop-item', permPop).forEach(other => {
     other.classList.toggle('on', other === item);
     const existing = other.querySelector('.pi-check');
     if (other === item && !existing) {
@@ -96,7 +97,7 @@ permChip.addEventListener('click', e => {
 });
 
 permPop.addEventListener('click', e => {
-  const item = e.target.closest('.perm-item');
+  const item = e.target.closest('.pop-item');
   if (!item) return;
   permPop.hidden = true;
   applyPermMode(item.dataset.mode);

@@ -1,0 +1,264 @@
+# 变更记录
+
+## 2026-11-06 · 原型按钮类名收敛（UI_DESIGN v1.5）
+
+- **改了什么**：`design/ui-prototype.html` 中 57 个 `<button>` 的类名统一为「`.btn` + 用途子类」；新增
+  `design/prototype/css/09-buttons.css` 承载全部按钮规则，并从 `01..08` 摘除分散的旧按钮规则；同步
+  `prototype/js/` 中动态生成的 className 与选择器。
+- **为什么**：原型里 `tool-btn` / `act-btn` / `win-btn` / `mini` / `sb-btn` 等二十余套互不相干的按钮类，
+  颜色、尺寸、状态各写各的，HTML 里也难以判断一个按钮属于哪一套。
+- **不设档位类**：按评审意见取消 `.btn-sm` / `.btn-xs` / `.btn-danger` / `.btn-bare` 等尺寸 / 颜色档位；
+  颜色与大小由各用途类在 CSS 里直接给出。`.btn-primary` 作为现有主操作类保留。
+- **独立组件**：`.switch`、`.segmented button`、`.seg-choice button` 不纳入本次收敛；`.scene-btn` 属评审工具条，
+  不是产品 UI。
+- **视觉**：零变化。以 Edge 无头渲染 1440×900，对 7 个评审场景（standard / permission / settings /
+  settings-invalid / failed / tabs / git）做改前改后截图逐字节比对，7/7 完全一致。
+- **后续修复（同日）**：`09-buttons.css` 里 `.modal .btn:not(...)` 曾以高特异性直接写
+  `background` / `color` / `border-color`，把弹窗内次要按钮从 `.btn` 状态机制里摘出去——`:active` 被完全压掉，
+  `:hover` 被专用规则接管，`:not()` 排除清单还会误伤/漏排除。改为 `.modal :where(.btn)` **只提供 `--b-*` 变量**：
+  特异性降到 (0,1,0)，`.btn-*` 子类自动优先，normal / hover / active / disabled 全部回归基类统一消费。
+  `--b-bg:#2e313a` 保留，满足 §9.2.1「Cancel 必须有可见填充与描边」（`.btn` 默认底色与弹窗底色同为 `--raised`）。
+  实测 Cancel 三态 `#2e313a → #383c46 → #121317`，弹窗内 `.btn-mini`(transparent) 与 `.btn-primary`(accent)
+  不受影响；7 个默认场景截图逐字节一致。规则已写入 §4.1。
+- **影响范围**：仅原型 HTML / CSS / JS 与 `docs/UI_DESIGN.md` §4.1、§4.3 的类名表述。JavaFX 实现不读取原型
+  类名且视觉逐字节一致，**无需回改，无新增偏差**（§16.6 第 5 步已核）。
+- **历史文档**：`docs/HARD-BUGS.md` 中的原型类名为收敛前名称，按该文首的对照说明查阅。
+
+### 后续：零视觉结构治理（同日）
+
+- 新增 `design/prototype/css/10-interactions.css`（最后加载）：`.session` / `.tab` / `.tree .row[data-file]` /
+  `.tm-item` / `.pop-item` / `.bp-item` / `.perm-item` / `.nav-item` / `.agent-table tbody tr` / 可展开
+  `.tool-line` 统一 `:active → var(--sunken)`，与按钮按下态同一约定。此前只有 `.pop-item` / `.tm-item`
+  在 `06-popovers.css` 末尾有一条补了漏的补丁。
+- `06-popovers.css` 重写：`.popover` 与 `.branch-pop`、`.pop-item` 与 `.bp-item` 的逐属性重复合并，
+  取值逐字保留；删掉 3 处冗余 `[hidden]` 声明（`01-tokens.css` 的 `!important` 已覆盖）与末尾 `:active` 补丁。
+- 合并补丁式追加：`.panel` / `.session` / `.session .s-title` / `.composer-bar` / `.perm-pop .pop-title`
+  的二次定义并回原规则；删 3 个真死类 `.ic-20` / `.ro-flag` / `.agent-table .dim`。
+- 复查：完全重复的选择器 6 组 → 1 组（剩下的 `.review-size` 是 `@media` 响应式覆盖，属正常）；
+  CSS 规则 579 → 566。7 场景静态截图 6/7 逐字节一致，permission 仅 `span.tab-dot.wait` 呼吸动画噪声；
+  CDP 强制伪类实测各可点击行 normal / hover / active 三态均正确。
+- **本轮未做**（会改变视觉基线或牵动 JS，待确认）：两套 hover 底色 `var(--raised)` 与 `#2a2d35` 的合并、
+  语义色 9 档透明度收敛、伪交互 div 补 `tabindex` 的键盘可达性。
+
+### 后续：选中态类名统一（同日）
+
+- **唯一选中态 `.on`**：`.active`（当前会话 / 页签 / 文件行 / 活动栏）、`.current`（分支浮层当前分支）、
+  `.sel`（Agent 表格选中行）全部收编；`.open` 一词三义拆为 `.is-visible`（弹窗显示）、
+  `.is-open-tab`（已在页签打开）、`.is-allow-all`（权限全放行），权限受限档位 `.guarded` → `.is-guarded`。
+  取值逐字保留，只改类名。
+- 改动覆盖 20 处 CSS 选择器、5 处 HTML 静态 class、约 30 处 JS `classList` / 模板字符串 / `querySelector`
+  选择器，以及 `UI_DESIGN.md` §4.1、`HARD-BUGS.md` 历史对照说明、`09-buttons.css` 头注释。
+- **踩坑**：`05-settings.js` 的 `selectedAgentRow()` 用的是选择器字符串 `'#agentRows tr.sel'`，不在
+  `classList` 替换范围内，漏改后选中行找不到、工具栏按钮被判为「无选中项」而全部禁用。已补改。
+  改类名时必须同时扫「类名字符串」和「选择器字符串」两类出现点。
+- 验证：7 场景静态截图 6/7 逐字节一致（permission 仍为 `tab-dot` 呼吸动画噪声）；CDP 运行时确认
+  `.tab.on` / `.session.on` / `.btn-act.on` / `#agentRows tr.on` / `.bp-item.on` 等全部生效，
+  旧类名残留 0；打开弹窗得 `.modal-layer.is-visible`，切 `perm-open` 场景得 `.is-allow-all`。
+
+### 类名对照（旧 → 新）
+
+| 旧 | 新 |
+|---|---|
+| `btn` | `btn`（不变） |
+| `btn btn-primary` | `btn btn-primary`（不变） |
+| `btn btn-danger` | `btn btn-stop`；确认弹窗动态按钮 `btn btn-confirm-danger` |
+| `btn pe-action` | `btn`（布局改由 `.panel-empty .btn` 承担） |
+| `tool-btn` | `btn btn-tool` |
+| `act-btn` / `act-btn active` | `btn btn-act` / `btn btn-act active` |
+| `win-btn` / `win-btn close` | `btn btn-win` / `btn btn-win close` |
+| `project-btn` | `btn btn-project` |
+| `branch-bar` | `btn btn-branch` |
+| `details` | `btn btn-details` |
+| `approval-jump` | `btn btn-jump` |
+| `copy-btn` | `btn btn-copy` |
+| `sb-btn` | `btn btn-status` |
+| `log-hint warn` | `btn btn-log warn` |
+| `mini` / `mini copy` | `btn btn-mini` / `btn btn-mini copy` |
+| `agent-chip` | `btn btn-chip` |
+| `perm-chip guarded` | `btn btn-perm guarded` |
+| `send-btn` | `btn btn-send` |
+| `dtab` / `dtab on` | `btn btn-dtab` / `btn btn-dtab on` |
+| `tclose`（JS 动态） | `btn btn-tclose` |
+| `scene-btn`、`switch`、分段控件 button | 不改动 |
+
+### 后续：可点击行 hover 底色合并（同日，UI_DESIGN v1.6）
+
+- 3 处硬编码 `#2a2d35` → `var(--raised)`：`03-shell.css` 的 `.tm-item:hover`、
+  `04-conversation.css` 的 `.perm-item:hover`、`06-popovers.css` 的 `.pop-item:hover, .bp-item:hover`。
+  加上原本就用 `var(--raised)` 的 9 处，可点击行 hover 现在共用一个 token。
+- **按钮 hover 不合并**：`09-buttons.css` 的 `--b-bg-h:#2a2d35` 保留。`.btn` 默认底就是
+  `var(--raised)`，若 hover 同色则悬停完全无反馈；这一处是功能性提亮，不是配色不一致。
+- 这是本系列里**第一次改变视觉基线**：4 类浮层 / 菜单行的 hover 由 `#2a2d35` 变 `#23252c`（暗一档）。
+  静态截图不受影响（hover 态默认不显示），7 场景复验 6/7 逐字节一致，permission 仍为 `tab-dot` 动画噪声。
+- **JavaFX 回改点（按 §16.6 第 5 步登记，本轮未改实现层）**：
+  `src/main/resources/com/fablecode/ui/fx-app.css:925` 的 `.fx-branch-item:hover` 与
+  `src/main/resources/com/fablecode/ui/theme/tokens.css:75-76` 的
+  `-fx-fablex-dropdown-hover-background`（及引用原型 `.pop-item:hover #2a2d35` 的注释）
+  应从 `-fx-fablex-fill-light`(#2A2D35) 改为 `-fx-fablex-fill`(#23252C)。
+  `base.css` 里按钮 hover 对 `-fx-fablex-fill-light` 的使用保持不变。
+- 表格行 / 代码行的白叠加 hover（`rgba(255,255,255,.015)` 与 `.02`）属第三套手法，本次未合并。
+
+### 后续：mini / chip 状态色回归基类，perm 并入 chip（同日，UI_DESIGN v1.7）
+
+- `.btn-mini`：删掉自设的 `--b-bg-h` / `--b-fg-h` / `--b-bd-h` / `--b-bg-a` / `--b-fg-a` / `--b-bd-a` / `--b-dis`，
+  只保留常态外观（`transparent` 底 + `--text-2` 字 + `--border-strong` 边）与几何；
+  hover / active / disabled 全部继承 `.btn` 基类（`#2a2d35` / `--sunken` / `.42`）。
+- `.btn-perm` 与 `.btn-chip` 规则高度重合，已合并为**单一 `.btn-chip`**（Agent 选择与权限档位共用）。
+  HTML 静态 class 与 `06-agent-picker.js` 动态 className 同步改名；`is-guarded` / `is-allow-all` 保留为档位修饰。
+- `.btn-chip` 原有 `:hover:not(:disabled)` / `:active:not(:disabled)` 是**直接写属性**、绕过基类变量机制，
+  已删除；改为只提供常态变量。`is-guarded` / `is-allow-all` 也从 `border-color` 属性改为 `--b-bd` 变量，
+  避免高特异性压过 `:hover` 的状态色（与弹窗 `.modal .btn:not(...)` 同源问题）。
+- 视觉影响：mini / chip 的 hover 由 `--raised` 变为基类 `#2a2d35`、hover 边框变 `#464a56`、disabled 由 .4/.45 变 .42；
+  静态截图不受影响。文档 §4.1 已写入「小按钮不另设状态色」规则。
+
+### 后续：chip 常态底色继承基类（同日，UI_DESIGN v1.8）
+
+- 现象：`.btn-chip` 显式写了 `--b-bg:transparent`，视觉上却仍像有背景；删掉这一行反而正常。
+- 实测（CDP computed style）：chip 常态 `background-color` 确实是 `rgba(0,0,0,0)`，`transparent` 生效。
+  看起来有底来自三处叠加——`.btn` 基类的 `border:1px solid` 仍在、透明区透出父容器
+  `.composer` 的 `--surface` `#1c1d22`、以及 hover 时继承基类 `--b-bg-h:#2a2d35` 突然出现实心底。
+  不写该属性时继承 `var(--raised)` `#23252c`，常态与 hover 只差一档，视觉连续。
+- 改动：删除 `.btn.btn-chip` 的 `--b-bg:transparent;`（仅此一处；`.btn-mini` 的 `--b-bg:transparent`
+  当时保持不变、理由是它位于设置页 canvas 底上——**该判断已在 v2.2 撤销，mini 一并删除**）。
+  `--b-fg` / `--b-bd` 与几何保留。
+- 影响：chip 常态由透明变 `#23252c` 实心，**静态截图会变化**；hover / active / disabled 仍全部继承 `.btn`。
+- 文档 §4.1 补「常态底色也不要显式写 transparent」的规则。
+
+### 纠错：撤销 v1.6 的 hover 底色合并（同日，UI_DESIGN v1.9）
+
+- **问题**：v1.6 把 `.tm-item` / `.perm-item` / `.pop-item` / `.bp-item` 的 hover 从 `#2a2d35`
+  改成 `var(--raised)` #23252c。但 `.popover` / `.branch-pop` 的**底色本身就是 `var(--raised)`**，
+  改完 hover 与容器完全同色，浮层/菜单行悬停反馈彻底消失。
+- **根因**：误把「按容器底色分层」当成配色不一致。坐在 `--surface` / `--canvas` 上的行用 `--raised`
+  是亮一档；坐在 `--raised` 浮层上的行必须再亮一档到 `#2a2d35`。两套值各自成立，不该合并。
+- **改动**：3 处 hover 规则恢复 `#2a2d35`；`.row` / `.session` / `.tab` / `.nav-item` / `.segmented`
+  等 9 处原本用 `var(--raised)` 的规则保持不变。§4.1 的错误规则改写为「按容器底色分层，不得合并」。
+- **同时撤销 JavaFX 回改登记**：v1.6 里登记的 `fx-app.css:925 .fx-branch-item:hover` 与
+  `theme/tokens.css:75-76 -fx-fablex-dropdown-hover-background` 从 `fill-light` 改为 `fill` 的任务**作废**——
+  Java 侧 `-fx-fablex-fill-light` = #2A2D35 与恢复后的原型值一致，无需改动，也不产生偏差。
+- 静态截图：hover 态默认不显示，7 场景与改前逐字节一致（permission 仍为 `tab-dot` 动画噪声）。
+
+### 面板底色统一 --surface（同日，UI_DESIGN v2.0）
+
+- 用户方案：根因不是两套 hover 色，而是 `.popover` / `.modal` 等面板底色太亮（`--raised` #23252c）。
+  把面板压到 `--surface` #1c1d22 后，行 hover 用 `var(--raised)` 就自然是亮一档、可见，全站只需一个 hover 值。
+- 面板底色 `var(--raised)` → `var(--surface)`：`06-popovers.css` 的 `.popover, .branch-pop`（连带
+  `.tab-menu` / `.agent-pop` / `.perm-pop`）、`07-modal.css` 的 `.modal` 与 sticky `.modal-actions`。
+  **不含**局部填充（行内 code、`.pending-chip`、`.a-res-ic.neutral`、`.badge.muted`、`.btn-send:disabled`）。
+- 3 处行 hover `#2a2d35` → `var(--raised)`（`.tm-item` / `.perm-item` / `.pop-item, .bp-item`）；
+  其余 9 处保持 `var(--raised)`。至此全部可点击行 hover 只有一个值；按钮 hover 仍为 `#2a2d35`
+  （`.btn` 常态底即 `--raised`，需再亮一档），是唯一有理由的例外。
+- 删除 `09-buttons.css` 的 `.modal :where(.btn)` 上下文提亮：弹窗底色变 `--surface` 后，
+  Cancel 用 `.btn` 默认 `--raised` 已有可见填充，不需要 `#2e313a` 那套特殊值；§9.2.1 同步改写。
+- `.seg-choice button:hover:not(.on)` 原本与 modal 底色同色、完全看不到反馈，现在自动可见，无需单独修。
+- **JavaFX 一致性**：`theme-dark.css` 的 `-fx-fablex-title-background: #1C1D22` 与 `tokens.css` 的
+  `-fx-fablex-background-overlay: -fx-fablex-title-background` 本就等于 `--surface`，面板底色这次是对齐实现层。
+  仍有一处待回改：`theme/tokens.css:75-76 -fx-fablex-dropdown-hover-background` 与
+  `fx-app.css:925 .fx-branch-item:hover` 用的是 `fill-light` #2A2D35，应改为 `fill` #23252C；
+  `base.css` 中按钮 hover 对 `fill-light` 的使用保持不变。本轮未改 `src/main`。
+- 静态截图：浮层 / 弹窗默认隐藏，7 场景与改前逐字节一致（permission 仍为 `tab-dot` 动画噪声）。
+
+### 权限档位条目并入 .pop-item（同日，UI_DESIGN v2.1）
+
+- 继 `.btn-perm` → `.btn-chip` 之后，删除第二个 perm 组件类 `.perm-item`：`#permPop` 里 4 个档位条目
+  的 HTML 统一为 `class="pop-item"`（含 `.on` / `.danger` 修饰），CSS 与 `10-interactions.css` 的
+  按下态、以及 `06-agent-picker.js` 的三处选择器 / `closest()` 同步改名。
+- **保留两行版式**：`.pop-item` 基类是单行 30px 高，直接替换会裁掉描述行。改为由 `.perm-pop .pop-item`
+  上下文覆盖 `align-items:flex-start; height:auto; padding:7px 8px`，并保留 `.pi-ic` / `.pi-main` /
+  `.pi-t` / `.pi-d` / `.pi-check` 子元素规则与 `.danger.on` 危险选中态。取值逐字保留，视觉零变化。
+- **perm 命名排查**：`.perm-item` / `.btn-perm` / `perm-chip` 作为类名已全部清零。仍存在的
+  `.perm-pop`（浮层容器）、`.perm-foot`（脚注）有定义且有使用，不是孤儿；`permChip` / `permPop` /
+  `permFoot` / `permMode` 以及场景 id `perm-open` / `perm-plan` 是 JS 变量名、DOM id 与场景数据字段，
+  不是 CSS 类名，保留。文档 §4.1 的 `.perm-item` 引用同步改为 `.pop-item`。
+
+### `.btn-mini` 常态底色继承基类（同日，UI_DESIGN v2.2）
+
+- 用户要求：`.btn-mini` 不应改变默认背景颜色。删除 `.btn.btn-mini` 的 `--b-bg:transparent`，
+  与 `.btn-chip`（v1.8）采用同一约定：只声明 `--b-fg` / `--b-bd` 与几何，常态底继承 `.btn` 的
+  `var(--raised)` #23252c，鼠标三态继续全部继承基类。
+- 撤销 v1.8 中「mini 位于 canvas 底上、情况不同所以保留 transparent」的判断：透明底同样会透出
+  所在面板色并保留描边，hover 又跳到 #2a2d35 实心底，问题与 chip 完全一致。
+- 影响：mini 常态由透明变 #23252c 实心，**静态截图会变化**（设置页、审批块、抽屉等含 mini 的场景），
+  hover / active / disabled 取值不变。`09-buttons.css` 头注释、UI_DESIGN §4.1 的规则扩展为两个小按钮类共用。
+- 未动 `src/main`；JavaFX 侧下拉 hover 回改点（`tokens.css:75-76`、`fx-app.css:925`）仍挂着。
+
+### 修复 `.perm-pop .pop-item` 悬停文字色（同日，UI_DESIGN v2.3）
+
+- **现象**：权限档位浮层 hover 一行时只有底色变，标题 / 描述文字颜色不变；普通 `.pop-item`
+  hover 时文字从 `--text-2` 提到 `--text`，两者行为不一致（v2.1 合并类名后引入）。
+- **根因**：两行版式的文字由子元素 `.pi-t` / `.pi-d` / `.pi-ic` 自设 `color`，父级
+  `.pop-item:hover{color:var(--text)}` 的继承链被截断；且 `.perm-pop .pop-item` 还写了
+  `color:var(--text)`，把父级常态色也钉死，连父级都没有 `--text-2 → --text` 的变化。
+- **改动**（`04-conversation.css`）：删掉该上下文里无效的 `color:var(--text)`；新增
+  `.perm-pop .pop-item:hover .pi-t{color:var(--text)}` 与 `.pi-d{color:var(--text-2)}`。
+  图标保持不动（对齐 `.pop-item svg`）；`.on` / `.danger.on` 的标题与图标强调色特异性更高，不受影响。
+- **实测**：未选中行 hover `pi-t 162,166,176 → 230,231,234`、`pi-d 113,117,127 → 162,166,176`；
+  选中行 `.pi-t` 保持 `--text`、`.pi-d` 提亮；`danger.on` 标题 / 图标保持 `rgb(228,106,106)`。
+- **视觉**：静态 7 场景 6 个逐字节一致（permission 的 32px 是 `tab-dot` 呼吸动画噪声）；
+  只有浮层悬停态发生变化，属预期。
+- **新发现、未改**：`.perm-pop .pop-item.danger.on{background:...}` 特异性 (0,4,0) 高于
+  `10-interactions.css` 的按下态 (0,3,0)，危险选中档位按下时背景不变，仍缺按下反馈。
+
+### 重做 Settings / Agents 表格：外框 + 列网格 + 列宽可调节（同日，UI_DESIGN v2.4）
+
+- **改了什么**：
+  - HTML：新增 `#agentTableWrap` 外层容器、`<colgroup>` 五列（24/14/38/12/12%）、表头
+    `.th-label` 与前四列的 `.col-resizer`；引入新脚本 `prototype/js/10-table-columns.js`。
+  - CSS（`08-settings.css`）：外框与竖向列线用 `--border-strong`，行线用 `--border`，
+    表头底 `--raised`；`table-layout:fixed` + `border-collapse:separate`；单元格 ellipsis。
+  - JS：拖拽 / 左右方向键 / 双击或 `Home` 复位，只在相邻两列间重新分配、两列之和恒定；
+    截断单元格给原生 tooltip；空态 wrap 与 table 一起隐藏（`05-settings.js`）。
+- **为什么**：旧表格只有外框与横线，列边界看不出来，列宽由内容自动分配且无法调整。
+  `border-collapse:collapse` 下 `border-radius` 被忽略、table 的 `overflow:hidden` 也不生效，
+  所以外框与圆角必须交给 wrap。
+- **交互约定**：最小列宽 8%（约 67px @840），最后一列无把手；列宽**不持久化**，
+  保证每次评审截图都从同一基线出发。
+- **CDP 实测**：拖动首个把手 +60px → `24/14` 变 `30/8`（触底保护），总和 100%、表宽 790px 不变；
+  双击 / `Home` 复位 `24/14/38/12/12`；方向键 ±2%、Shift ±5%；把手 hover 为
+  `rgb(123,127,246)` 2px；拖窄后 `opencode` 截断为 `open…` 并给出 tooltip；
+  空态 wrap / table 均 `display:none`。
+- **过程中修掉一个层叠缺陷**：`.agent-table th:hover .col-resizer::after` 特异性 (0,3,2)
+  高于 `.col-resizer:hover::after` (0,3,1)，把手强调色被压回 `--border-strong`；
+  给三条强调态选择器都补上 `th` 后恢复 accent。
+- **视觉**：本系列第三次改变视觉基线。`settings` / `settings-invalid` 按预期变化，
+  其余 5 个场景逐字节一致（permission 的 32px 是 `tab-dot` 动画噪声）；
+  另出图 `settings-empty` / `settings-readonly` / `settings-dirty` 确认无回归。
+- **JavaFX 回改（§16.6 第 5 步，仅登记、未改 `src/main`）**：Java 侧 Agent 表格目前没有
+  列分隔线与列宽调节，需补列分隔样式、默认列宽与拖拽把手；在此之前按 §16.4 登记为待回改偏差。
+  此前登记的 `theme/tokens.css:75-76`、`fx-app.css:925` 下拉 hover 回改点仍然挂着。
+
+## 2026-11-07 · 收口上一轮遗留的 4 个确定性缺陷 + 启用偏差登记（UI_DESIGN v2.5）
+
+- **按下态补齐**：`10-interactions.css` 补 `.git-file`（Git 改动文件）/ `.act-line`（活动行）/
+  `.log-line`（日志行）/ `.cl`（代码行）四条 `:active{background:var(--sunken)}`——这四类行都有 `:hover`
+  却没有按下态，与「所有可点击行按下比悬停再深一档」的约定不一致。
+- **危险选中行**：`.perm-pop .pop-item.danger.on` 特异性 (0,4,0)，压过通用的
+  `.perm-pop .pop-item:active` (0,3,0)，v2.3 已记「缺按下反馈」。新增
+  `.perm-pop .pop-item.danger.on:active{background:rgba(228,106,106,.16)}`：红调加深，而不是变回灰底，
+  否则「全放行」的风险色会在按下瞬间消失。
+- **分段控件**：`.segmented button:hover` → `:not(.on):hover`，选中段悬停保持强调底色。
+  当前 `.on` 规则在后、同特异性已能压住，这属于显式化（防止后续调序时闪回 `--raised`），零视觉变化。
+- **页签菜单层级**：`.tab-menu{z-index:45}` 原写在 `03-shell.css`，而该元素同时带 `.popover`
+  （`06-popovers.css` 在本文件之后加载，`.popover{z-index:40}` 同特异性取胜），45 一直是死的。
+  规则移到 `06-popovers.css` 的 `.popover` 之后，实测 `#tabMenu` computed z-index 40 → 45。
+- **表格标记收拾**（`design/ui-prototype.html`）：`title` 改英文（原「拖动调节列宽 · 双击复位整表」，
+  与全站英文文案不一致）；删掉无人引用的 `id="agentTableWrap"`；表头的
+  `aria-valuemin="8"` / `aria-valuenow` 从 HTML 移除，改由 `js/10-table-columns.js` 首屏
+  `syncAria()` 写入——`MIN = 8` 与 `<colgroup>` 成为唯一真源，不再有两处数字要对齐。
+  `resetAll()` 里重复的 aria 写入合并进同一个 `syncAria()`。
+- **偏差登记表启用**：`docs/HANDOFF.md` 新增 §12「原型偏差登记（UI_DESIGN §16.4）」，
+  登记 JavaFX 侧 7 条：D-001 表格外框色、D-002 表头底色、D-003 列竖线缺失、D-004 列宽不可调、
+  D-005 行 hover 白叠加 .03/.015、D-006 可点击行按下态未接、D-007 下拉 hover/按下 token（已收敛）。
+- **JavaFX token 回改**（D-007，唯一动 `src/main` 的一处）：`tokens.css` 的
+  `-fx-fablex-dropdown-hover-background` 由 `fill-light` `#2A2D35` 改为 `fill` `#23252C`、
+  `-fx-fablex-dropdown-pressed-background` 由 `control-pressed-background` `#2E313A` 改为 `sunken` `#121317`；
+  `fx-app.css` 的 `.fx-branch-item:hover` 同步改 `-fx-fablex-fill`，并注明行节点是 `HBox`、`:pressed`
+  不会自动生效（按下态登记为 D-006）。`#2A2D35` 自此只属于 `.btn:hover`。
+- **文档**：`UI_DESIGN.md` 升 3 处滞后——v2.4 版本行与「实现基线 v2.1 同步」、§4.1「09-buttons.css 必须最后加载」
+  （实际最后是 `10-interactions.css`）、§9.2 列名 `Command` → `Endpoint`（表头固定、不随条目类型改名）；
+  §15.2 / §15.3 里已删除的 `fablecode-theme.css` 标注为「随 Swing 实现删除」；§4.1 补按下态清单与两条例外。
+- **视觉**：零变化。以「同一份原型、只回退本轮 4 处 CSS 改动」的对照组跑 7 个评审场景
+  （standard / tabs / git / permission / settings / settings-invalid / failed），1440×900 逐像素比对
+  7/7 差异 0 px（PNG 完全相同）。
+- **影响范围**：原型 CSS / HTML / JS、`docs/UI_DESIGN.md`、`docs/HANDOFF.md`、`tokens.css`、`fx-app.css`。
+  JavaFX 侧只改了两处 token 引用，无类名或结构变化。

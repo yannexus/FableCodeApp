@@ -6,14 +6,14 @@
 
   function openModal(id) {
     const m = document.getElementById(id);
-    if (m) m.classList.add('open');
+    if (m) m.classList.add('is-visible');
   }
   function closeModal(id) {
     const m = document.getElementById(id);
-    if (m) m.classList.remove('open');
+    if (m) m.classList.remove('is-visible');
   }
   function closeAllModals() {
-    $$('.modal-layer').forEach(m => m.classList.remove('open'));
+    $$('.modal-layer').forEach(m => m.classList.remove('is-visible'));
   }
   function closePopovers() {
     $('#projectPop').hidden = true;
@@ -46,7 +46,7 @@
   });
 
   $$('#branchList .bp-item').forEach(it => it.addEventListener('click', () => {
-    const current = it.classList.contains('current');
+    const current = it.classList.contains('on');
     $('#branchPop').hidden = true;
     if (current) return;
     openConfirm(it.dataset.branch);
@@ -74,7 +74,7 @@
     $('#confirmRunning').hidden = !config.blocked;
     const action = $('#confirmAction');
     action.textContent = config.confirmLabel || 'Confirm';
-    action.className = 'btn' + (config.danger ? ' btn-danger' : '');
+    action.className = 'btn' + (config.danger ? ' btn-confirm-danger' : '');
     action.disabled = !!config.blocked;
     confirmHandler = config.onConfirm || null;
     openModal('confirmModal');
@@ -102,10 +102,10 @@
   /* ---------- Modal close ---------- */
   $$('[data-close]').forEach(b => b.addEventListener('click', () => {
     const layer = b.closest('.modal-layer');
-    if (layer) layer.classList.remove('open');
+    if (layer) layer.classList.remove('is-visible');
   }));
   $$('.modal-layer').forEach(layer => layer.addEventListener('click', e => {
-    if (e.target === layer) layer.classList.remove('open');
+    if (e.target === layer) layer.classList.remove('is-visible');
   }));
 
   /* ---------- Copy feedback ---------- */

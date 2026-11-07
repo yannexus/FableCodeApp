@@ -6,15 +6,17 @@
 <title>FableCode · UI Prototype (per docs/UI_DESIGN.md)</title>
 <!--
   FableCode UI prototype — implementation visual baseline.
-  Authority: docs/UI_DESIGN.md v1.3 (2026-10-27). Rules live in the doc; concrete values and
+  Authority: docs/UI_DESIGN.md v2.5 (2026-11-07). Rules live in the doc; concrete values and
   state instances live here. If the two disagree, fix the doc first, then this file, then Java.
-  Baseline rule: the Java/Swing implementation must match this file. Allowed deviations are
-  limited to Swing vs CSS box-model differences and must be registered per UI_DESIGN.md §16.4.
+  Baseline rule: the JavaFX implementation must match this file. Allowed deviations are
+  limited to JavaFX vs CSS box-model differences and must be registered per UI_DESIGN.md §16.4.
   Icons: Lucide (ISC). Paths inlined as local SVG resources; activity 20px, controls 16px.
   This file is a design prototype only. It is not wired to ACP, Git, config IO or logs.
 
   Layout (2026-10-29 拆分为多文件，只做物理切分，样式与行为未改):
     prototype/css/01..08   样式，按 UI_DESIGN 章节分区，数字前缀即层叠顺序
+      prototype/css/09-buttons.css  按钮组件层（唯一 .btn 基类 + 用途子类）
+    prototype/css/10-interactions.css  可点击行按下态，必须最后加载
     prototype/js/00..09    脚本，按依赖顺序加载，共享同一全局词法作用域
     本文件                  只剩 HTML 结构
 
@@ -34,6 +36,8 @@
 <link rel="stylesheet" href="prototype/css/06-popovers.css">
 <link rel="stylesheet" href="prototype/css/07-modal.css">
 <link rel="stylesheet" href="prototype/css/08-settings.css">
+<link rel="stylesheet" href="prototype/css/09-buttons.css">
+<link rel="stylesheet" href="prototype/css/10-interactions.css">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -119,7 +123,7 @@
 <div class="app" id="app">
   <!-- ================= Title bar (40) ================= -->
   <header class="titlebar">
-    <button class="project-btn" id="projectBtn" aria-haspopup="true" title="C:\work\fablecode">
+    <button class="btn btn-project" id="projectBtn" aria-haspopup="true" title="C:\work\fablecode">
       <svg class="ic"><use href="#i-folder-open"/></svg>
       <span class="pname">fablecode</span>
       <svg class="ic chev"><use href="#i-chevron-down"/></svg>
@@ -137,24 +141,24 @@
     </div>
     <div class="spacer"></div>
     <div class="win-controls">
-      <button class="win-btn" title="Minimize" aria-label="Minimize"><svg class="ic"><use href="#i-win-min"/></svg></button>
-      <button class="win-btn" title="Maximize" aria-label="Maximize"><svg class="ic"><use href="#i-win-max"/></svg></button>
-      <button class="win-btn close" title="Close" aria-label="Close"><svg class="ic"><use href="#i-win-close"/></svg></button>
+      <button class="btn btn-win" title="Minimize" aria-label="Minimize"><svg class="ic"><use href="#i-win-min"/></svg></button>
+      <button class="btn btn-win" title="Maximize" aria-label="Maximize"><svg class="ic"><use href="#i-win-max"/></svg></button>
+      <button class="btn btn-win close" title="Close" aria-label="Close"><svg class="ic"><use href="#i-win-close"/></svg></button>
     </div>
   </header>
 
   <div class="workbench">
     <!-- ================= Left activity bar (48) ================= -->
     <nav class="activity left" aria-label="Primary">
-      <button class="act-btn active" id="actWs" title="Workspace" aria-label="Workspace">
+      <button class="btn btn-act on" id="actWs" title="Workspace" aria-label="Workspace">
         <svg class="ic"><use href="#i-folder"/></svg>
       </button>
-      <button class="act-btn" id="actSessions" title="Agent sessions" aria-label="Agent sessions">
+      <button class="btn btn-act" id="actSessions" title="Agent sessions" aria-label="Agent sessions">
         <svg class="ic"><use href="#i-message"/></svg>
       </button>
       <div class="grow"></div>
       <div class="divider"></div>
-      <button class="act-btn" id="actSettings" title="Settings" aria-label="Settings">
+      <button class="btn btn-act" id="actSettings" title="Settings" aria-label="Settings">
         <svg class="ic"><use href="#i-settings"/></svg>
       </button>
     </nav>
@@ -166,16 +170,16 @@
         <div class="panel-head">
           <span class="panel-title">Workspace</span>
           <span class="spacer"></span>
-          <button class="tool-btn" title="New file" aria-label="New file"><svg class="ic"><use href="#i-plus"/></svg></button>
-          <button class="tool-btn" title="Refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          <button class="btn btn-tool" title="New file" aria-label="New file"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <button class="btn btn-tool" title="Refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
         </div>
         <div class="panel-empty" id="wsEmpty" hidden>
           <svg class="ic pe-ic"><use href="#i-folder"/></svg>
           <div class="pe-title">No folder open</div>
           <div class="pe-body">Open a folder to browse its files and switch branches.</div>
-          <button class="btn pe-action"><svg class="ic"><use href="#i-folder"/></svg>Open folder</button>
+          <button class="btn"><svg class="ic"><use href="#i-folder"/></svg>Open folder</button>
         </div>
-        <button class="branch-bar" id="branchBar" aria-haspopup="true" title="feature/acp-session">
+        <button class="btn btn-branch" id="branchBar" aria-haspopup="true" title="feature/acp-session">
           <svg class="ic"><use href="#i-git"/></svg>
           <span class="name">feature/acp-session</span>
           <span class="dirty" title="Uncommitted changes">*</span>
@@ -210,7 +214,7 @@
         <div class="panel-head">
           <span class="panel-title">Agent sessions</span>
           <span class="spacer"></span>
-          <button class="tool-btn" data-new-session title="New session" aria-label="New session"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <button class="btn btn-tool" data-new-session title="New session" aria-label="New session"><svg class="ic"><use href="#i-plus"/></svg></button>
         </div>
         <div class="panel-empty" id="sessionsEmpty" hidden>
           <svg class="ic pe-ic"><use href="#i-message"/></svg>
@@ -218,7 +222,7 @@
           <div class="pe-body">Sessions you start will appear here. Use + to start one.</div>
         </div>
         <div class="session-list">
-          <div class="session active" data-session="Refactor cancel flow" data-session-key="refactor">
+          <div class="session on" data-session="Refactor cancel flow" data-session-key="refactor">
             <div class="s-title">Refactor cancel flow</div>
             <div class="s-meta"><span>OpenCode</span><span class="sep">·</span><span>Now</span><span class="sep">·</span><span class="s-state run">Running</span></div>
           </div>
@@ -240,12 +244,12 @@
           <input id="branchSearch" type="text" placeholder="Search local branches" aria-label="Search local branches" spellcheck="false">
         </div>
         <div class="bp-list" id="branchList">
-          <div class="bp-item current" data-branch="feature/acp-session"><svg class="ic"><use href="#i-git-commit"/></svg><span>feature/acp-session</span><span class="cur">Current</span></div>
+          <div class="bp-item on" data-branch="feature/acp-session"><svg class="ic"><use href="#i-git-commit"/></svg><span>feature/acp-session</span><span class="cur">Current</span></div>
           <div class="bp-item" data-branch="feature/permission-dialog"><svg class="ic"><use href="#i-git"/></svg><span>feature/permission-dialog</span></div>
           <div class="bp-item" data-branch="fix/scaling-125"><svg class="ic"><use href="#i-git"/></svg><span>fix/scaling-125</span></div>
           <div class="bp-item" data-branch="main"><svg class="ic"><use href="#i-git"/></svg><span>main</span></div>
           <div class="bp-item" data-branch="release/0.1"><svg class="ic"><use href="#i-git"/></svg><span>release/0.1</span></div>
-          <div class="bp-empty" id="branchEmpty" hidden>No branches match. <button class="mini" id="branchClear">Clear search</button></div>
+          <div class="bp-empty" id="branchEmpty" hidden>No branches match. <button class="btn btn-mini" id="branchClear">Clear search</button></div>
         </div>
         <div class="bp-foot"><span>↑↓ Navigate</span><span>Enter Switch</span><span>Esc Close</span></div>
       </div>
@@ -257,10 +261,10 @@
       <div class="tabbar" id="tabbar">
         <div class="tabs" id="tabs" role="tablist" aria-label="Open tabs" data-reorder="true"></div>
         <div class="tabbar-tools">
-          <button class="tool-btn" id="tabMore" title="Tab actions" aria-label="Tab actions" aria-haspopup="true">
+          <button class="btn btn-tool" id="tabMore" title="Tab actions" aria-label="Tab actions" aria-haspopup="true">
             <svg class="ic"><use href="#i-more"/></svg>
           </button>
-          <button class="tool-btn" id="tabNewSession" title="New agent session" aria-label="New agent session">
+          <button class="btn btn-tool" id="tabNewSession" title="New agent session" aria-label="New agent session">
             <svg class="ic"><use href="#i-plus"/></svg>
           </button>
         </div>
@@ -277,14 +281,14 @@
             <span class="sep">·</span>
             <span id="headState">Working</span>
             <span class="sep">·</span>
-            <button class="details" id="detailsBtn" aria-haspopup="true">Details <svg class="ic"><use href="#i-more"/></svg></button>
-            <button class="approval-jump" id="jumpApproval" hidden>Review request</button>
+            <button class="btn btn-details" id="detailsBtn" aria-haspopup="true">Details <svg class="ic"><use href="#i-more"/></svg></button>
+            <button class="btn btn-jump" id="jumpApproval" hidden>Review request</button>
           </div>
 
           <!-- 技术 ID 只放在详情里（§6）：标题行保持「Agent + 状态」一句话 -->
           <div class="popover session-details-pop" id="sessionDetailsPop" hidden>
             <div class="kv"><span class="k">Agent</span><span class="v" id="detailsAgent">OpenCode 1.4.2</span></div>
-            <div class="kv"><span class="k">Session ID</span><span class="v mono">ses_7f3c1a</span><button class="mini copy" data-copy-icon title="Copy session ID" aria-label="Copy session ID"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg></button></div>
+            <div class="kv"><span class="k">Session ID</span><span class="v mono">ses_7f3c1a</span><button class="btn btn-mini copy" data-copy-icon title="Copy session ID" aria-label="Copy session ID"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg></button></div>
             <div class="kv"><span class="k">Workspace</span><span class="v mono">C://work//fablecode</span></div>
             <div class="kv"><span class="k">Model</span><span class="v mono">claude-sonnet-4.5</span></div>
             <div class="kv"><span class="k">Started</span><span class="v">10:22 · 3m 12s elapsed</span></div>
@@ -348,7 +352,7 @@
                     <span>ChatPanel.java</span>
                     <span class="lang">Java</span>
                     <span class="spacer"></span>
-                    <button class="copy-btn" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Copy</span></button>
+                    <button class="btn btn-copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Copy</span></button>
                   </div>
 <pre><span class="tok-c">// Composer reflects the session state.</span>
 stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
@@ -390,7 +394,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                     <span>AcpPermissionHandler.java</span>
                     <span class="lang">Java</span>
                     <span class="spacer"></span>
-                    <button class="copy-btn" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Copy</span></button>
+                    <button class="btn btn-copy" data-copy><svg class="ic"><use href="#i-copy"/></svg><span>Copy</span></button>
                   </div>
 <pre><span class="tok-k">public final class</span> <span class="tok-f">AcpPermissionHandler</span> {
     <span class="tok-k">private final</span> Map&lt;String, Pending&gt; pending = <span class="tok-k">new</span> ConcurrentHashMap&lt;&gt;();
@@ -500,7 +504,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <div class="kv">
                   <span class="k">Target</span>
                   <span class="v mono">C:\work\fablecode</span>
-                  <button class="mini copy" data-copy-icon title="Copy target" aria-label="Copy target"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg></button>
+                  <button class="btn btn-mini copy" data-copy-icon title="Copy target" aria-label="Copy target"><svg class="ic" style="width:13px;height:13px"><use href="#i-copy"/></svg></button>
                 </div>
                 <div class="section-label">Request</div>
                 <div class="cmd-box">mvn -q -DskipTests compile</div>
@@ -595,7 +599,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <div class="composer">
             <textarea id="composerInput" rows="2" placeholder="Message OpenCode…" aria-label="Message input" spellcheck="false"></textarea>
             <div class="composer-bar">
-              <button class="agent-chip" id="agentChip" aria-haspopup="true" title="Agent for this session">
+              <button class="btn btn-chip" id="agentChip" aria-haspopup="true" title="Agent for this session">
                 <span id="agentChipName">OpenCode</span>
                 <svg class="ic"><use href="#i-chevron-down"/></svg>
               </button>
@@ -607,28 +611,28 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <div class="pop-sep"></div>
                 <div class="pop-item" data-manage-agents><svg class="ic"><use href="#i-settings"/></svg><span>Manage agents…</span></div>
               </div>
-              <button class="perm-chip guarded" id="permChip" aria-haspopup="true" title="Permission mode for this session">
+              <button class="btn btn-chip is-guarded" id="permChip" aria-haspopup="true" title="Permission mode for this session">
                 <svg class="ic"><use href="#i-lock"/></svg>
                 <span id="permChipName">Ask every time</span>
                 <svg class="ic"><use href="#i-chevron-down"/></svg>
               </button>
               <div class="popover perm-pop" id="permPop" hidden>
                 <div class="pop-title">Permission mode for this session</div>
-                <div class="perm-item" data-mode="ask" data-kind="guarded">
+                <div class="pop-item" data-mode="ask" data-kind="guarded">
                   <svg class="ic pi-ic"><use href="#i-lock"/></svg>
                   <div class="pi-main">
                     <div class="pi-t">Ask every time</div>
                     <div class="pi-d">Every tool call waits for your decision in the conversation.</div>
                   </div>
                 </div>
-                <div class="perm-item on" data-mode="edits" data-kind="guarded">
+                <div class="pop-item on" data-mode="edits" data-kind="guarded">
                   <svg class="ic pi-ic"><use href="#i-pencil"/></svg>
                   <div class="pi-main">
                     <div class="pi-t">Allow file edits</div>
                     <div class="pi-d">Edits inside the workspace proceed; commands still ask.</div>
                   </div>
                 </div>
-                <div class="perm-item danger" data-mode="all" data-kind="open">
+                <div class="pop-item danger" data-mode="all" data-kind="open">
                   <svg class="ic pi-ic"><use href="#i-alert"/></svg>
                   <div class="pi-main">
                     <div class="pi-t">Allow everything</div>
@@ -636,7 +640,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                   </div>
                 </div>
                 <div class="pop-sep"></div>
-                <div class="perm-item" data-mode="plan" data-kind="guarded">
+                <div class="pop-item" data-mode="plan" data-kind="guarded">
                   <svg class="ic pi-ic"><use href="#i-scroll"/></svg>
                   <div class="pi-main">
                     <div class="pi-t">Plan only</div>
@@ -647,8 +651,8 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               </div>
               <span class="hint" id="composerHint">Enter to send · Shift+Enter for newline</span>
               <span class="spacer"></span>
-              <button class="send-btn" id="sendBtn"><svg class="ic"><use href="#i-arrow-up"/></svg>Send</button>
-              <button class="btn btn-danger" id="stopBtn" hidden><svg class="ic"><use href="#i-square"/></svg>Stop</button>
+              <button class="btn btn-send" id="sendBtn"><svg class="ic"><use href="#i-arrow-up"/></svg>Send</button>
+              <button class="btn btn-stop" id="stopBtn" hidden><svg class="ic"><use href="#i-square"/></svg>Stop</button>
             </div>
           </div>
         </div>
@@ -662,7 +666,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
           <span class="badge warn" id="fileModBadge" hidden>Modified</span>
           <span class="spacer"></span>
           <span class="file-meta" id="fileMeta">Java · UTF-8 · LF</span>
-          <button class="mini" data-copy id="fileCopyPath"><span>Copy path</span></button>
+          <button class="btn btn-mini" data-copy id="fileCopyPath"><span>Copy path</span></button>
         </div>
         <div class="file-scroll" id="fileScroll">
           <div class="code-lines" id="codeLines"></div>
@@ -700,8 +704,8 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               <span class="path" title="C:\FableCode\acp\acp.json">C:\FableCode\acp\acp.json</span>
               <span class="badge user">User file</span>
               <span class="spacer"></span>
-              <button class="mini">Reload</button>
-              <button class="mini">Open</button>
+              <button class="btn btn-mini">Reload</button>
+              <button class="btn btn-mini">Open</button>
             </div>
 
             <div class="readonly-banner" hidden>
@@ -709,42 +713,57 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               <span>Read-only: C:\FableCode\acp is not writable. Editing is disabled; you can still copy the path.</span>
             </div>
 
-            <table class="agent-table">
-              <thead>
-                <tr><th>Name</th><th>ID</th><th>Endpoint</th><th>Default</th><th>Enabled</th></tr>
-              </thead>
-              <tbody id="agentRows">
-                <tr class="sel" data-id="opencode" data-name="OpenCode" data-transport="stdio" data-cmd="opencode" data-args="acp">
-                  <td>OpenCode</td>
-                  <td class="mono">opencode</td>
-                  <td class="mono">opencode acp</td>
-                  <td><span class="radio-dot on"></span></td>
-                  <td><button class="switch on" aria-pressed="true" aria-label="Enable OpenCode"></button></td>
-                </tr>
-                <tr data-id="qwen" data-name="Qwen Code" data-transport="stdio" data-cmd="qwen" data-args="--acp">
-                  <td>Qwen Code</td>
-                  <td class="mono">qwen</td>
-                  <td class="mono">qwen --acp</td>
-                  <td><span class="radio-dot"></span></td>
-                  <td><button class="switch" aria-pressed="false" aria-label="Enable Qwen Code"></button></td>
-                </tr>
-                <tr data-id="claude" data-name="Claude Code" data-transport="stdio" data-cmd="claude-code" data-args="--acp">
-                  <td>Claude Code</td>
-                  <td class="mono">claude</td>
-                  <td class="mono">claude-code --acp</td>
-                  <td><span class="radio-dot"></span></td>
-                  <td><button class="switch on" aria-pressed="true" aria-label="Enable Claude Code"></button></td>
-                </tr>
-                <!-- HTTP 服务商：无子进程，列里显示 baseUrl 与协议（§9.2） -->
-                <tr data-id="gateway" data-name="Local Gateway" data-transport="http" data-url="http://127.0.0.1:8080/v1" data-model="gpt-4o-mini">
-                  <td>Local Gateway</td>
-                  <td class="mono">gateway</td>
-                  <td class="mono">http://127.0.0.1:8080/v1 · openai-chat</td>
-                  <td><span class="radio-dot"></span></td>
-                  <td><button class="switch on" aria-pressed="true" aria-label="Enable Local Gateway"></button></td>
-                </tr>
-              </tbody>
-            </table>
+            <!-- Agents 表格：wrap 负责外框 / 圆角 / 裁剪，table 负责行列网格。
+                 <colgroup> 是列宽唯一真源；表头 .col-resizer 拖动时在相邻两列之间重新分配
+                 百分比，双击或 Home 复位整表。见 prototype/js/10-table-columns.js。 -->
+            <div class="agent-table-wrap">
+              <table class="agent-table" id="agentTable">
+                <colgroup>
+                  <col style="width:24%"><col style="width:14%"><col style="width:38%">
+                  <col style="width:12%"><col style="width:12%">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th><span class="th-label">Name</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Name column" title="Drag to resize · double-click resets all columns"></span></th>
+                    <th><span class="th-label">ID</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize ID column" title="Drag to resize · double-click resets all columns"></span></th>
+                    <th><span class="th-label">Endpoint</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Endpoint column" title="Drag to resize · double-click resets all columns"></span></th>
+                    <th><span class="th-label">Default</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize Default column" title="Drag to resize · double-click resets all columns"></span></th>
+                    <th><span class="th-label">Enabled</span></th>
+                  </tr>
+                </thead>
+                <tbody id="agentRows">
+                  <tr class="on" data-id="opencode" data-name="OpenCode" data-transport="stdio" data-cmd="opencode" data-args="acp">
+                    <td>OpenCode</td>
+                    <td class="mono">opencode</td>
+                    <td class="mono">opencode acp</td>
+                    <td><span class="radio-dot on"></span></td>
+                    <td><button class="switch on" aria-pressed="true" aria-label="Enable OpenCode"></button></td>
+                  </tr>
+                  <tr data-id="qwen" data-name="Qwen Code" data-transport="stdio" data-cmd="qwen" data-args="--acp">
+                    <td>Qwen Code</td>
+                    <td class="mono">qwen</td>
+                    <td class="mono">qwen --acp</td>
+                    <td><span class="radio-dot"></span></td>
+                    <td><button class="switch" aria-pressed="false" aria-label="Enable Qwen Code"></button></td>
+                  </tr>
+                  <tr data-id="claude" data-name="Claude Code" data-transport="stdio" data-cmd="claude-code" data-args="--acp">
+                    <td>Claude Code</td>
+                    <td class="mono">claude</td>
+                    <td class="mono">claude-code --acp</td>
+                    <td><span class="radio-dot"></span></td>
+                    <td><button class="switch on" aria-pressed="true" aria-label="Enable Claude Code"></button></td>
+                  </tr>
+                  <!-- HTTP 服务商：无子进程，列里显示 baseUrl 与协议（§9.2） -->
+                  <tr data-id="gateway" data-name="Local Gateway" data-transport="http" data-url="http://127.0.0.1:8080/v1" data-model="gpt-4o-mini">
+                    <td>Local Gateway</td>
+                    <td class="mono">gateway</td>
+                    <td class="mono">http://127.0.0.1:8080/v1 · openai-chat</td>
+                    <td><span class="radio-dot"></span></td>
+                    <td><button class="switch on" aria-pressed="true" aria-label="Enable Local Gateway"></button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
             <div class="agent-empty" id="agentEmpty" hidden>
               <div class="t">No agents configured</div>
@@ -752,11 +771,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             </div>
 
             <div class="settings-toolbar">
-              <button class="mini" id="addAgentBtn">Add</button>
-              <button class="mini" id="editAgentBtn">Edit</button>
-              <button class="mini" id="deleteAgentBtn">Delete</button>
-              <button class="mini" id="defaultAgentBtn">Set as default</button>
-              <button class="mini" id="checkCmdBtn">Check command</button>
+              <button class="btn btn-mini" id="addAgentBtn">Add</button>
+              <button class="btn btn-mini" id="editAgentBtn">Edit</button>
+              <button class="btn btn-mini" id="deleteAgentBtn">Delete</button>
+              <button class="btn btn-mini" id="defaultAgentBtn">Set as default</button>
+              <button class="btn btn-mini" id="checkCmdBtn">Check command</button>
             </div>
             <div class="check-result" id="agentListCheck" hidden></div>
             <div class="settings-foot">
@@ -847,12 +866,12 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
               <svg class="ic"><use href="#i-folder"/></svg>
               <span class="path" title="C:\FableCode\logs">C:\FableCode\logs</span>
               <span class="spacer"></span>
-              <button class="mini">Copy path</button>
-              <button class="mini">Open</button>
+              <button class="btn btn-mini">Copy path</button>
+              <button class="btn btn-mini">Open</button>
             </div>
 
             <div class="settings-toolbar">
-              <button class="mini">Open log directory</button>
+              <button class="btn btn-mini">Open log directory</button>
             </div>
 
             <div class="settings-foot">
@@ -877,13 +896,13 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <span class="k">Config file</span>
                 <span class="v" title="C:\FableCode\acp\acp.json">C:\FableCode\acp\acp.json</span>
                 <span class="spacer"></span>
-                <button class="mini">Copy path</button>
+                <button class="btn btn-mini">Copy path</button>
               </div>
               <div class="kv-row">
                 <span class="k">Log directory</span>
                 <span class="v" title="C:\FableCode\logs">C:\FableCode\logs</span>
                 <span class="spacer"></span>
-                <button class="mini">Open</button>
+                <button class="btn btn-mini">Open</button>
               </div>
               <div class="kv-row">
                 <span class="k">Language</span>
@@ -914,11 +933,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
       <!-- ================= Auxiliary drawer ================= -->
       <section class="drawer collapsed" id="drawer">
         <div class="drawer-head">
-          <button class="dtab on" data-tab="activity"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
-          <button class="dtab" data-tab="output"><svg class="ic"><use href="#i-terminal"/></svg>Output</button>
-          <button class="dtab" data-tab="logs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
+          <button class="btn btn-dtab on" data-tab="activity"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
+          <button class="btn btn-dtab" data-tab="output"><svg class="ic"><use href="#i-terminal"/></svg>Output</button>
+          <button class="btn btn-dtab" data-tab="logs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
           <span class="spacer"></span>
-          <button class="tool-btn" id="drawerCollapse" title="Collapse" aria-label="Collapse"><svg class="ic"><use href="#i-chevron-down"/></svg></button>
+          <button class="btn btn-tool" id="drawerCollapse" title="Collapse" aria-label="Collapse"><svg class="ic"><use href="#i-chevron-down"/></svg></button>
         </div>
         <div class="drawer-body" id="paneActivity">
           <div class="act-line"><span class="t">10:24:03</span><span class="s ok"><svg class="ic"><use href="#i-check-circle"/></svg></span><span class="tool">Read</span><span class="arg">src/main/java/com/fablecode/ui/ChatPanel.java</span><span class="dur">0.4s</span></div>
@@ -947,9 +966,9 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <label class="follow"><input type="checkbox" id="logFollow" checked>Follow</label>
             <span class="spacer"></span>
             <span class="buf" id="logCount">8 of 8 lines</span>
-            <button class="tool-btn" id="logClear" title="Clear view (files are kept)" aria-label="Clear view"><svg class="ic"><use href="#i-trash"/></svg></button>
-            <button class="tool-btn" id="logOpen" title="Open log directory" aria-label="Open log directory"><svg class="ic"><use href="#i-folder-open"/></svg></button>
-            <button class="tool-btn" id="logExport" title="Export diagnostics" aria-label="Export diagnostics"><svg class="ic"><use href="#i-external"/></svg></button>
+            <button class="btn btn-tool" id="logClear" title="Clear view (files are kept)" aria-label="Clear view"><svg class="ic"><use href="#i-trash"/></svg></button>
+            <button class="btn btn-tool" id="logOpen" title="Open log directory" aria-label="Open log directory"><svg class="ic"><use href="#i-folder-open"/></svg></button>
+            <button class="btn btn-tool" id="logExport" title="Export diagnostics" aria-label="Export diagnostics"><svg class="ic"><use href="#i-external"/></svg></button>
           </div>
           <div id="logList">
             <div class="log-line" data-lv="info" data-ch="acp"><span class="lt">10:24:03.412</span><span class="lv info">INFO</span><span class="ch">[acp]</span><span class="msg">session/prompt id=7 status=started</span></div>
@@ -971,7 +990,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
       <div class="panel-head">
         <span class="panel-title">Source control</span>
         <span class="spacer"></span>
-        <button class="tool-btn" title="Refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
+        <button class="btn btn-tool" title="Refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
       </div>
       <div class="git-top">
         <svg class="ic"><use href="#i-git"/></svg>
@@ -1005,7 +1024,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 
     <!-- ================= Right activity bar (48) ================= -->
     <nav class="activity right" aria-label="Tools">
-      <button class="act-btn" id="actGit" title="Source control" aria-label="Source control">
+      <button class="btn btn-act" id="actGit" title="Source control" aria-label="Source control">
         <svg class="ic"><use href="#i-git"/></svg>
       </button>
     </nav>
@@ -1014,11 +1033,11 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   <!-- ================= Status bar (24) ================= -->
   <footer class="statusbar">
     <div class="st"><span class="dot busy" id="sbDot"></span><span class="txt" id="sbText">Working · Running mvn -q -DskipTests compile</span></div>
-    <button class="log-hint warn" id="logWarn" title="Open logs" hidden><svg class="ic"><use href="#i-alert"/></svg><span>Logs are read-only · kept in memory</span></button>
+    <button class="btn btn-log warn" id="logWarn" title="Open logs" hidden><svg class="ic"><use href="#i-alert"/></svg><span>Logs are read-only · kept in memory</span></button>
     <div class="spacer"></div>
-    <button class="sb-btn" id="sbLogs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
-    <button class="sb-btn" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
-    <button class="sb-btn" id="sbGit"><svg class="ic"><use href="#i-git"/></svg>Git</button>
+    <button class="btn btn-status" id="sbLogs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
+    <button class="btn btn-status" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
+    <button class="btn btn-status" id="sbGit"><svg class="ic"><use href="#i-git"/></svg>Git</button>
   </footer>
 
   <!-- ================= Branch switch confirmation (§8.3) ================= -->
@@ -1097,7 +1116,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <label for="agentCmd">Command<span class="req">*</span></label>
             <div class="inline">
               <input class="input mono" id="agentCmd" value="opencode" aria-describedby="agentCmdError">
-              <button class="mini" id="agentCmdCheck">Check command</button>
+              <button class="btn btn-mini" id="agentCmdCheck">Check command</button>
             </div>
             <div class="field-hint">Executable name or absolute path. No shell expansion.</div>
             <div class="field-error" id="agentCmdError" hidden>
@@ -1116,10 +1135,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <div class="env-row">
               <input class="input mono k" placeholder="KEY">
               <input class="input mono" placeholder="Value">
-              <button class="mini">Remove</button>
+              <button class="btn btn-mini">Remove</button>
             </div>
             <div class="field-hint">Do not store secrets here. Sensitive values are injected externally.</div>
-            <button class="mini">Add variable</button>
+            <button class="btn btn-mini">Add variable</button>
           </div>
           <div class="field">
             <label for="agentProtocol">Protocol</label>
@@ -1162,10 +1181,10 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             <div class="env-row">
               <input class="input mono k" placeholder="X-Org">
               <input class="input mono" placeholder="team-a">
-              <button class="mini">Remove</button>
+              <button class="btn btn-mini">Remove</button>
             </div>
             <div class="field-hint">Do not store secrets here. Use auth below for credentials.</div>
-            <button class="mini">Add header</button>
+            <button class="btn btn-mini">Add header</button>
           </div>
           <div class="field">
             <label for="agentAuthType">Authentication</label>
@@ -1185,7 +1204,7 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
             </div>
           </div>
           <div class="check-result" id="agentEndpointCheck" hidden></div>
-          <button class="mini" id="agentTestConn">Test connection</button>
+          <button class="btn btn-mini" id="agentTestConn">Test connection</button>
         </div>
         <div class="field" style="margin-bottom:2px">
           <label>Enabled</label>
@@ -1212,5 +1231,6 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
 <script src="prototype/js/07-details.js"></script>
 <script src="prototype/js/08-scenes.js"></script>
 <script src="prototype/js/09-boot.js"></script>
+<script src="prototype/js/10-table-columns.js"></script>
 </body>
 </html>

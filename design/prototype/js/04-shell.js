@@ -6,12 +6,12 @@
 
   function setPanelRight(visible) {
     rightPanel.classList.toggle('collapsed', !visible);
-    $('#actGit').classList.toggle('active', visible);
+    $('#actGit').classList.toggle('on', visible);
     $('#sbGit').classList.toggle('on', visible);
   }
 
   function switchTab(k) {
-    $$('.dtab').forEach(t => t.classList.toggle('on', t.dataset.tab === k));
+    $$('.btn-dtab').forEach(t => t.classList.toggle('on', t.dataset.tab === k));
     $('#paneActivity').hidden = k !== 'activity';
     $('#paneOutput').hidden = k !== 'output';
     $('#paneLogs').hidden = k !== 'logs';
@@ -39,9 +39,9 @@
     leftPanel.classList.remove('collapsed');
     wsView.hidden = (view !== 'ws');
     sessionsView.hidden = (view !== 'sessions');
-    $('#actWs').classList.toggle('active', view === 'ws');
-    $('#actSessions').classList.toggle('active', view === 'sessions');
-    $('#actSettings').classList.remove('active');
+    $('#actWs').classList.toggle('on', view === 'ws');
+    $('#actSessions').classList.toggle('on', view === 'sessions');
+    $('#actSettings').classList.remove('on');
     // 从设置页签点左栏时回到会话；点开文件页签的用户不该被拽回去。
     if (activeTabId === 'settings') showChat();
   }
@@ -92,7 +92,7 @@
   $('#sbGit').addEventListener('click', () => setPanelRight(rightPanel.classList.contains('collapsed')));
 
   /* ---------- Drawer ---------- */
-  $$('.dtab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  $$('.btn-dtab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   $('#drawerCollapse').addEventListener('click', () => setDrawer(null));
   $('#sbDrawer').addEventListener('click', () => {
     if (drawer.classList.contains('collapsed')) setDrawer('activity');

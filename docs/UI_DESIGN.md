@@ -1,11 +1,29 @@
 # FableCode UI 设计规范
 
-- **版本**：1.4 · 2026-11-06
+- **版本**：2.5 · 2026-11-07
 - **状态**：阶段 A（界面全量落地）已完成；本文继续作为界面规则来源，实现状态以 `docs/HANDOFF.md` 为准。
-- **本次修订**：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fablex-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16「原型基线与实现一致性（强制）」；1.2：权限审批改为**对话流内联审批块**。
+- **本次修订**：补齐可点击行的按下态——`.git-file` / `.act-line` / `.log-line` / 代码行 `.cl` 收进
+  §4.4 的统一约定，`.perm-pop .pop-item.danger.on` 单列一条（选中态特异性 0,4,0 会压掉通用 `:active`）；
+  分段控件悬停显式排除 `.on`；页签菜单 `z-index` 归位到 `06-popovers.css`（原值写在 `03-shell.css`，
+  被同特异性的 `.popover{z-index:40}` 覆盖）；Agents 表格的 aria 数值改由 `js/10-table-columns.js`
+  首屏写入，HTML 不再重复 `MIN`。同时**启用 §16.4 偏差登记表**：首轮登记 JavaFX 侧 6 条待回改项。
+  此前 2.4：重做 Settings / Agents 表格——外框 + 竖向列网格 + 可拖拽列宽（§9.2）。
+  此前 2.3：修复 `.perm-pop .pop-item` 悬停时文字色不变——两行档位条目的 `.pi-t` / `.pi-d`
+  自设 `color`，父级 `.pop-item:hover` 传不下来，补显式提亮规则，与单行 `.pop-item` 行为一致。
+  此前 2.2：`.btn-mini` 删除 `--b-bg:transparent`，常态底继承 `.btn` 的 `var(--raised)`；
+  小按钮（`.btn-mini` / `.btn-chip`）常态与鼠标状态色一律取基类默认值。
+  此前 2.1：权限档位条目删除 `.perm-item`、统一改用 `.pop-item`（两行版式由 `.perm-pop` 上下文覆盖）。
+  此前 2.0：浮层 / 弹窗面板底色统一为 `--surface`，可点击行 hover 统一为 `var(--raised)`，
+  弹窗按钮不再需要上下文提亮，全站只留一个行 hover 值。此前 1.9：撤销 v1.6 的 hover 合并、
+  恢复按容器底色分层。此前 1.8：`.btn-chip` 常态底色也继承 `.btn`，不再显式写 `--b-bg:transparent`
+  （透明会透出 `.composer` 的 `--surface`，且 hover 从透明跳到实心底，视觉不连续）。
+  此前 1.7：`.btn-mini` / `.btn-chip` 不再自设鼠标状态色，一律继承 `.btn` 基类；`.btn-perm` 并入 `.btn-chip`。
+  此前 1.6：可点击行 hover 底色统一为 `var(--raised)`，硬编码 `#2a2d35` 只保留给按钮 hover
+  （须比默认底亮一档）；选中态统一为 `.on`、`.open` 三义拆分。此前 1.5：原型按钮收敛为唯一基类 `.btn`
+  + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fablex-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 - **适用范围**：Windows 10/11 x64，JavaFX 27 / JDK 25，首期英文 en-US。
 - **权威边界**：本文唯一维护界面结构、视觉、交互、组件状态与 UI 验收；[DESIGN.md](DESIGN.md) 维护服务契约与安全要求；[TECH_DECISIONS.md](TECH_DECISIONS.md) 维护技术决策。
-- **实现基线**：`design/ui-prototype.html`（v1.3 同步）是本文的可执行视觉参照。本文描述规则，原型给出取值与状态实例；**两者冲突时，先修本文，再改原型，最后才写 Java**。实现必须按原型对齐，偏差须登记（§16）。
+- **实现基线**：`design/ui-prototype.html`（v2.5 同步）是本文的可执行视觉参照。本文描述规则，原型给出取值与状态实例；**两者冲突时，先修本文，再改原型，最后才写 Java**。实现必须按原型对齐，偏差须登记（§16）。
 - **重构基线**：旧 UI 实现已删除，不继承旧组件尺寸、绘制方式或验收结论。JavaFX 27 / JDK 25、国际化和分层约束继续有效。本文尺寸是逻辑像素设计目标，必须经原型验证，不是现有框架 API 承诺。
 
 ## 1. 设计目标与审美方向
@@ -137,11 +155,53 @@
 
 **按钮变体只有四档，别自创第五档**：`DEFAULT`（次操作：填充底 + 描边）、`PRIMARY`（主操作：主色底）、
 `DANGER`（破坏性：透明底 + 危险色描边），以及 **`BARE`（工具性内联按钮：常态无底无边，悬停出底）**。
-`BARE` 只用于「本来就没有底色」的场合——状态栏按钮（原型 `.sb-btn`，高 20）、代码块 Copy（`.copy-btn`，高 22）、
-抽屉页签这类**工具位**；**内容区的次级行动不要用 `BARE`**，原型已经删掉了通用 `.btn-quiet`，内容区一律 `DEFAULT`，
+`BARE` 只用于「本来就没有底色」的场合——状态栏按钮（原型 `.btn-status`，高 20）、代码块 Copy（`.btn-copy`，高 22）、
+抽屉页签这类**工具位**；**内容区的次级行动不要用 `BARE`**，早期通用 `.btn-quiet` 已删除，内容区一律 `DEFAULT`，
 否则按钮在正文里会「看起来不像按钮」。
 
-**焦点语义按输入方式区分**：`BARE` 这类工具位按钮，鼠标点击（`:focused`）不画任何边框/描边——原型 `.sb-btn` 是 `border:none`；
+**原型类名（2026-11-06 收敛）**：所有 `<button>` 一律带唯一基类 `.btn`，其余为按用途命名的 `.btn-*` 子类，
+集中在 `design/prototype/css/09-buttons.css`（在 01..08 之后加载；**最后加载的是
+`10-interactions.css`**，它负责可点击行的 `:active`，必须晚于各组件的 `:hover`）。`.btn` 自身即 `DEFAULT`、`.btn-primary` 即 `PRIMARY`；
+`DANGER` 落到 `.btn-stop` / `.btn-confirm-danger`；`BARE` 落到 `.btn-tool` / `.btn-copy` / `.btn-status` / `.btn-act` /
+`.btn-win` / `.btn-details` / `.btn-dtab` / `.btn-tclose` 等工具位类。颜色与尺寸由各用途类直接给出，
+**不设 `.btn-sm` / `.btn-xs` / `.btn-bare` / `.btn-danger` 之类档位类**；`:hover` / `:active` / `[disabled]`
+只在 `.btn` 定义一次，子类经 `--b-*` 变量提供取值。**上下文（如 `.modal`）也只能改写 `--b-*`，不得直接写
+`background` / `color` / `border-color` 覆盖按钮**——高特异性会把按下态整个压掉（2026-11-06 已修一次）；
+需要局部取值时用 `:where(.btn)` 降低特异性，让 `.btn-*` 子类自动优先，不靠 `:not()` 排除清单。
+`.switch`、`.segmented button`、`.seg-choice button`
+是独立组件，不并入 `.btn`；`.scene-btn` 属评审工具条，不是产品 UI。
+
+**选中态只有 `.on` 一个类名**（2026-11-06 统一）：页签、会话、文件行、列表项、表格行、活动栏、状态栏、
+导航、开关、分段控件、浮层条目一律用它；`.active` / `.current` / `.sel` 已废弃。`.open` 一词三义已拆开：
+`.is-visible`（弹窗显示）、`.is-open-tab`（该会话 / 文件已在页签打开）、`.is-allow-all`（权限全放行），
+权限受限档位为 `.is-guarded`。
+**可点击行的按下态集中在 `10-interactions.css`**（必须最后加载才压得过各组件的 `:hover`）：会话、页签、
+文件树行、菜单项、浮层条目、权限档位、设置导航、表格行、可展开工具行、Git 改动文件 `.git-file`、
+活动行 `.act-line`、日志行 `.log-line`、代码行 `.cl` 一律 `:active{background:var(--sunken)}`——比悬停再深一档。
+两条例外：`.perm-pop .pop-item.danger.on` 的选中态特异性（0,4,0）高于通用 `:active`（0,3,0），
+需单独补 `rgba(228,106,106,.16)`（红调加深，不能变回灰底，否则「全放行」的风险色在按下瞬间消失）；
+`.segmented button` 的悬停规则要排除 `.on`，选中段悬停时保持强调底色。
+改名只动类名、不动取值，7 个评审场景截图与改名前后逐字节一致。
+
+**面板底色与行悬停底色统一**（2026-11-06，v2.0）：所有承载可点击行的浮层 / 弹窗面板
+（`.popover` / `.branch-pop` / `.tab-menu` / `.agent-pop` / `.perm-pop` / `.modal` / `.modal-actions`）
+底色统一为 `--surface` `#1c1d22`；所有可点击行（`.pop-item` / `.bp-item` / `.tm-item` /
+`.seg-choice button`，含 `.perm-pop` 内的两行档位条目）的 `:hover` 底色统一为 `var(--raised)` `#23252c`，正好亮一档。
+**悬停文字色必须同步提亮**：`.pop-item:hover` 把 `color` 从 `--text-2` 提到 `--text`；两行档位条目的
+标题 / 描述由 `.pi-t` / `.pi-d` 自设颜色，父级 `color` 传不下来，须由 `.perm-pop .pop-item:hover .pi-t/.pi-d`
+显式提亮到 `--text` / `--text-2`。图标同 `.pop-item svg` 保持次要色，`.on` / `.danger.on` 的强调色优先。
+按钮 hover 是唯一例外：`.btn` 常态填充即 `--raised`，必须再亮一档 `#2a2d35`（经 `--b-bg-h`）。
+原因：面板用 `--raised` 时行 hover 同色不可见；压到 `--surface` 后一个 hover 值即可全局成立。
+JavaFX 侧 `-fx-fablex-background-overlay` 本就等于 `-fx-fablex-title-background` `#1C1D22`，与此处一致。
+表格行 / 代码行的白叠加属另一类手法。
+**小按钮不另设状态色，也不另设常态底色**：`.btn-mini` 与 `.btn-chip`（Agent 选择与权限档位共用）
+只声明文字色 / 边框色与几何；`--b-bg` 不写，继承 `.btn` 的 `var(--raised)` #23252c，
+`:hover` / `:active` / `[disabled]` 也全部继承 `.btn` 基类；不得再写 `:hover` 规则或覆盖
+`--b-*-h` / `--b-*-a`。原因：显式写 `transparent` 会透出面板底色并保留一圈描边，看起来仍像有底，
+且 hover 时从透明突然跳到 `#2a2d35` 实心底，视觉不连续。
+档位修饰（`.is-guarded` / `.is-allow-all`）只改 `--b-bd` 变量，不写 `border-color` 属性。
+
+**焦点语义按输入方式区分**：`BARE` 这类工具位按钮，鼠标点击（`:focused`）不画任何边框/描边——原型 `.btn-status` 是 `border:none`；
 只有键盘导航（`:focus-visible`，JavaFX 19+）才显示强调色焦点框。理由：`:focused` 是鼠标与键盘的并集，
 把可访问性提示写在 `:focused` 上，鼠标点过之后就会一直挂着一圈框（HB-029）。其余变体（有边框的按钮/输入框）不受影响。
 
@@ -185,6 +245,7 @@
 ### 4.3 常用控件
 
 - 普通按钮高 32，小型工具按钮 28；模态框主行动 32–36。只有一个明确主行动，次操作用低强调或文本按钮。
+- 按钮类名只有一个真源：`.btn` 基类 + `09-buttons.css` 里的用途子类；不要在实现里另造尺寸 / 颜色档位（§4.1）。
 - 按钮具备 normal、hover、pressed、focus、disabled、loading；加载时保持宽度，避免布局跳动。禁用原因应可通过旁侧说明或可访问描述获知。
 - 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 `TECH_DECISIONS.md` ADR-017。
 - 树/列表行高 28；选中背景贯穿可点区域。文件状态标记与名称分开，不使用 emoji 充当图标。
@@ -317,7 +378,21 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 ### 9.2 Agent 列表与编辑
 
-顶部显示配置路径、User file/Builtin 来源、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。列表为原生表格：Name / ID / Command / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
+顶部显示配置路径、User file/Builtin 来源、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
+
+**表格结构（v2.4 重做）**：外层 `.agent-table-wrap` 负责 1px `--border-strong` 外框与圆角裁剪；
+`<table>` 用 `table-layout:fixed` + `<colgroup>` 作为列宽唯一真源。表头与每个单元格都有
+1px `--border-strong` **竖向列分隔线**，行分隔线用淡一档的 `--border`，表头底色 `--raised`。
+必须用 `border-collapse:separate`：`collapse` 下 `border-radius` 被忽略，且 table 元素自身的
+`overflow:hidden` 不生效，外框与圆角只能交给 wrap。单元格统一 `white-space:nowrap` +
+`text-overflow:ellipsis`，长 URL 不换行。
+
+**列宽可调节**：每列表头右缘放 `.col-resizer`（`role="separator"`，可键盘聚焦），拖动时在
+「当前列 + 相邻右列」之间重新分配百分比，两列之和恒定，因此表格总宽始终 100%、不会撑破内容区。
+默认列宽 `24 / 14 / 38 / 12 / 12`，最小 8%（840px 内容宽约 67px）；最后一列没有右邻，不设把手。
+双击把手或按 `Home` 整表复位，左右方向键每步 2%（Shift 5%）；被截断的单元格给原生 tooltip。
+**列宽不持久化**：原型是视觉基线，评审截图必须每次都从同一状态出发。空态时 wrap 与 table 一起隐藏，
+不留带边框的空框。
 
 工具栏 `Add` 打开**同一个弹窗的空白态**（标题 `Add agent`、主行动 `Add agent`），不另做一套表单；保存通过校验后追加到列表并置未保存态。编辑弹窗约 640 宽，字段依次为 id、displayName、**transport 选择**、enabled，以及依赖 transport 的字段组（见下）。错误在字段下展示，保留输入，不关闭弹窗。
 
@@ -331,7 +406,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 - 切换 `transport` 时保留已填的公共字段（id / displayName / enabled），清空另一组的专属字段并在弹窗内提示，避免把 command 带进 http 条目。
 - `protocol` 是可选项而非自由文本：只列出该 `transport` 下应用已实现的适配器；未实现的不出现在列表里，也不允许手填绕过。
-- 列表表格的 `Command` 列对 HTTP 条目显示 `baseUrl` 与协议（如 `http://…/v1 · openai-chat`），不显示为空或 `—`；表头随之改为 `Endpoint`。
+- 列表表格的 `Endpoint` 列对 stdio 条目显示命令与参数（如 `opencode acp`）、对 HTTP 条目显示 `baseUrl` 与协议（如 `http://…/v1 · openai-chat`），不显示为空或 `—`；**表头固定为 `Endpoint`**，不随条目类型改名。
 
 服务校验规则见 [DESIGN.md §9.1](DESIGN.md)：id 非空且唯一，匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`；displayName 最长 64、空则回退 id；command 必填；args 单项最多 512 且不可 null；env 名称合法、值最长 2048；默认项必须存在，回退规则由服务层负责。GUI 校验不能替代服务层。
 
@@ -345,7 +420,8 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 - 操作行是内容流的最后一行：**Cancel 与主行动紧挨成组、靠右**，不做左右两端（同一组决策分成两端会让人误以为分属两个区域）。
 - 弹窗高度按内容计算，**装得下就不出现滚动条**；只有超过屏幕可用高度时才让正文滚动，操作行始终留在底部可见。
-- 弹窗内的次要按钮（Cancel）必须有可见填充与描边。弹窗底色是 `--raised`，而 `.btn` 默认底色也是 `--raised`，同色会让按钮看起来只有文字。
+- 弹窗内的次要按钮（Cancel）必须有可见填充与描边。弹窗底色统一为 `--surface` `#1c1d22`，
+  `.btn` 默认填充 `--raised` 已亮一档，无需再给弹窗按钮额外提亮；不得重新引入 `.modal .btn` 之类的上下文覆盖。
 - 不在弹窗正文里画第二个关闭按钮：窗口标题栏已有原生关闭按钮。
 
 ### 9.3.1 设置页的状态变体（强制）
@@ -399,7 +475,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 活动栏图标目标 20，控件内 16，描边风格一致；命中区大于图形本身。左侧 folder、message-square/settings，右侧 git-branch 等名称以 Lucide 官方目录为准；没有能力的工具不预置图标。
 
-**唯一例外：标题栏三枚系统按钮**（最小化 / 最大化-还原 / 关闭，`FTitleBarButton`）。它们是自绘标题栏的一部分，几何与 Windows 原生按钮同构：18 栅格、1px 描边、方头方角（`M4 9 H14` / `M4 4 H14 V14 H4 Z` / `M3 7 H11 V15 H3 Z M7 3 H15 V11` / `M4 4 L14 14 M14 4 L4 14`）。原型 sprite 里的 `#i-win-min / #i-win-max / #i-win-restore / #i-win-close` 与这几个路径**逐字一致**，且 `.win-btn svg` 显式写 `stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter`，不让 `.ic` 的 1.75/round 盖掉。
+**唯一例外：标题栏三枚系统按钮**（最小化 / 最大化-还原 / 关闭，`FTitleBarButton`）。它们是自绘标题栏的一部分，几何与 Windows 原生按钮同构：18 栅格、1px 描边、方头方角（`M4 9 H14` / `M4 4 H14 V14 H4 Z` / `M3 7 H11 V15 H3 Z M7 3 H15 V11` / `M4 4 L14 14 M14 4 L4 14`）。原型 sprite 里的 `#i-win-min / #i-win-max / #i-win-restore / #i-win-close` 与这几个路径**逐字一致**，且 `.btn-win svg` 显式写 `stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter`，不让 `.ic` 的 1.75/round 盖掉。
 
 2026-11-02 决议：这三枚**不换成 Lucide**。原因——换过去会带上圆头圆角与 1.02px 的缩放笔画，与系统按钮该有的「细、直、克制」相反；它们也不承载应用内图标语义，不参与图标库统一。**除此之外仍只允许 Lucide**：这条例外只覆盖这三枚按钮，不是「手绘也行」的开口，新增任何图标仍须走 sprite。原型与 Java 以 `FTitleBarButton` 的路径为唯一真源：改一边必须同时改另一边。
 
@@ -500,7 +576,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | 抽屉标签页 | `JTabbedPane` + `FTabbedPaneUI`（LAF 已注册）、`FScrollBarUI` | **页签需 DIY，正文可用** | 页签用自绘 `DrawerTabButton`：原型要把 1px 强调下划线压在栏底（负外边距叠线），`JTabbedPane` 的页签边框表达不了；内容区仍用 `FStack` + 可见性切换与 preferred size 承担高度；日志过滤用 `JComboBox` + `JCheckBox`，正文用 `JTextPane`（可复制选区 + 横向滚动） |
 | 中央页签栏（会话 / 文件 / 设置） | 无专用页签栏；`JTabbedPane` 的页签边框与「激活页盖住栏底边」表达不了；关闭按钮、状态点、横向溢出都要自绘 | **需 DIY（中）** | `TabStrip`：36 高，页签 104–220 自适应省略，激活页顶部 2 px 强调条 + canvas 底色（`paintComponent` 补 1 px 盖线）；关闭按钮悬停/激活才出现，中键关闭；溢出横向滚动并支持滚轮横向；右键与栏尾 `⋯` 共用 `JPopupMenu` 管理菜单。正文用 `FStack` 切可见性，**不重建会话视图** |
 | 状态栏 | `FFooter` + `FText` + `FButtonUI` 文本按钮 | **直接可用** | 高度 24–32；等待审批/日志降级用文字 + 图标，不只变色 |
-| 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | 新增 `fablecode-theme.css`，覆盖 `--window-background`、`--title-background`、`--color-primary`、`--border-*`、`--fill-*`、`--radius-base` 等；CSS 子集只允许 `--` 变量，不支持 at-rule/嵌套/calc |
+| 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | Swing 期写的是 `fablecode-theme.css`（`--fc-*` 变量），**该文件已随 Swing 实现删除**；现行做法是 `ui/theme/tokens.css` + `theme-dark.css` 的 `-fx-fablex-*` token，组件样式只引用 token（§4.1） |
 | 按钮、标签、徽标、提示、空态、结果、骨架 | `FButtonUI`（PRIMARY/DANGER 等、plain/text/link/borderless、size、icon、loading）、`FTag`、`FBadge`、`FAlert`、`FEmpty`、`FResult`、`FSkeleton`、`FLoading` | **直接可用** | 主行动用 `FButtonType.PRIMARY`；危险动作用 `DANGER`；图标用 `FButtonUI.setIcon`；空态用 `FEmpty.setExtra` |
 | 行内权限审批块 | `FAlert` 只表达静态提示，没有「详情区滚动 + 固定操作行 + 结果行」结构 | **需 DIY（中）** | `InlineApprovalBlock`：自绘左侧 3px 强调条与右侧圆角（`Area` 组合，圆角只在右半）；详情区用 `JScrollPane` + `Scrollable` 追踪宽度的容器并封顶 240；操作行不参与滚动。结果行 `ApprovalResultRow` 复用同一轮廓。`FButtonUI` 的 PRIMARY 用于 Allow once，其余用默认类型——「始终允许」刻意不用 SUCCESS。 |
 | 简单确认框 | `FMessageBox` Builder（title / icon / messages / confirm / cancel / type） | **直接可用** | 分支切换确认可用；复杂表单不要硬塞，改用 `JDialog` + FableUI 布局 |
@@ -538,7 +614,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | `ProjectSwitcher` | `FDropdown` 或自定义 popup | Open folder、当前项目高亮、完整路径 tooltip |
 | `FableCodeIcons` | 资源注册表 + `FImageIcon` | Lucide SVG→多倍 PNG；尺寸 20/16；主题着色；许可登记 |
 | `ActivityBar` / `ActivityIcon` | `JPanel` + `JToggleButton` + `com.fable.layout` | 48 px 活动栏、20 px 图标、选中条、键盘方向键 |
-| `FableCodeTheme` | `FableTheme.deriveFrom` | `fablecode-theme.css`：深色底、紫色主色、6 px 圆角、边框/填充层级 |
+| `FableCodeTheme` | （已废弃）`FableTheme.deriveFrom` | 原计划 `fablecode-theme.css`，**该文件已删除**；现由 `ui/theme/*.css` 承担：深色底、紫色主色、6 px 圆角、边框/填充层级 |
 
 **边界**：这些组件只接收类型化展示模型与动作接口；不解析 ACP/JSON，不执行 Git，不读写配置或日志文件。刷新、取消、关闭按幂等设计；异步结果按工作区/会话/请求版本关联（§12）。
 
@@ -590,7 +666,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 | 几何 | 左右内容面板 | 256 / 288；范围 220–360；可拖动并记忆 | 量取 + 重启验证 |
 | 几何 | 消息列与输入器 | 最大宽 **840**，居中；消息块间距 24；正文 14 / 行高 1.5 | 量取 |
 | 几何 | 会话头 | 总高 **34**（含 1 px 分隔线）；单行状态、无标题；审批胶囊与 Details 同为 18 高 | 量取，容差 1 px |
-| 几何 | 状态栏内联按钮（`.sb-btn`） | 高 20；在 24 高的状态栏里**严格居中（上 2 / 下 2）**；顶部 1 px 分隔线由背景层绘制、不吃内容高度（HB-030） | 量取，容差 1 px |
+| 几何 | 状态栏内联按钮（`.btn-status`） | 高 20；在 24 高的状态栏里**严格居中（上 2 / 下 2）**；顶部 1 px 分隔线由背景层绘制、不吃内容高度（HB-030） | 量取，容差 1 px |
 | 几何 | 分支配额与浮层 | 分支条高 32；浮层宽 **360**，锚定左面板内侧 | 量取 |
 | 几何 | 辅助抽屉 | 高 200；**折叠＝完全隐藏**（原型 `.drawer.collapsed{display:none}`），入口是状态栏 `Logs` 按钮，不留标签条 | 量取 |
 | 几何 | 中央页签 | 栏高 **36**；页签宽 104–220（960 窗口 88–150）；激活页顶部强调条 2 px；关闭命中区 ≥18×18 | 量取 |
@@ -634,11 +710,12 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 - 把内联审批改回弹窗、把只读 Git 加上 stage/commit、给未实现能力摆入口。
 - 任何用户可见文案绕过 i18n。
 
-**偏差登记表**（写在 `docs/HANDOFF.md` 的「原型偏差登记」小节，逐条累加，不删除历史）
+**偏差登记表**（写在 `docs/HANDOFF.md` 的「原型偏差登记」小节，逐条累加，不删除历史。
+现行表在 HANDOFF §12，编号从 `D-001` 起；下面只是**格式示例**，不要往里加行）
 
 | 编号 | 位置（模块 / 类） | 原型 | 实现 | 原因 | 影响 | 用户确认 | 状态 |
 |---|---|---|---|---|---|---|---|
-| D-001 | 例：`ConversationView` 代码块圆角 | 6 px | 4 px | FableUI 边框绘制限制 | 视觉轻微 | 待确认 | 打开 |
+| D-000（示例） | `ConversationView` 代码块圆角 | 6 px | 4 px | 边框绘制限制 | 视觉轻微 | 待确认 | 打开 |
 
 规则：
 
@@ -653,7 +730,7 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 1. **读原型**：打开 `design/ui-prototype.html`，切到对应场景。现有场景：`standard` / `small` / `empty` / `no-project` / `no-sessions` / `tabs` / `long` / `running` / `permission` / `git` / `settings` / `settings-readonly` / `settings-dirty` / `settings-invalid` / `settings-empty`（也可用 URL hash 直接打开，如 `ui-prototype.html#settings-readonly`）。
    **前置硬规则：原型里没有的界面或状态，一律先补原型（含场景入口），经确认后再写 Java。** 不允许「先按规范文字自行发明一个界面，再去登记偏差」——那会把评审变成事后追认。
    **空态、加载态、错误态同样算「界面」**：不能因为「只是几行字」就在 Java 里随手写。缺哪个状态就先在原型里加场景（2026-11-02 补 `#no-project` / `#no-sessions` 就是这条规则的执行）。
-2. **抄取值（按代码，不按眼睛）**：把该场景用到的尺寸、颜色、间距、文案从 `design/prototype/css/*.css` 与 HTML 标记里**逐条抄下来**——写下具体声明（如 `.act-btn.active::before{width:2px;top:9px;bottom:9px;border-radius:1px}`），再翻译成 JavaFX 属性。**不许对着截图目测估个数**：截图自带缩放、抗锯齿与窗口隐形边框，看一眼得出的值经常差 1–2px 且无法复核。凡是实现与原型对不上，第一动作是回去读那条 CSS 原文，而不是调像素。
+2. **抄取值（按代码，不按眼睛）**：把该场景用到的尺寸、颜色、间距、文案从 `design/prototype/css/*.css` 与 HTML 标记里**逐条抄下来**——写下具体声明（如 `.btn-act.on::before{width:2px;top:9px;bottom:9px;border-radius:1px}`），再翻译成 JavaFX 属性。**不许对着截图目测估个数**：截图自带缩放、抗锯齿与窗口隐形边框，看一眼得出的值经常差 1–2px 且无法复核。凡是实现与原型对不上，第一动作是回去读那条 CSS 原文，而不是调像素。
    已踩过的例子：把「栏 48 + 1px border」当成「内容 48」（JavaFX 的 border 属 insets，会扣内容宽度，见 HB-022），以及把 2px 指示条做成布局子节点后左右粗细不一致。
 3. **静态骨架**：先只做布局与样式，用固定假数据（明确标记为 fixture），不接服务。
 4. **截图比对**：100% / 125% / 150% 各截一张，与原型同尺寸并排看差异，逐条判断是「允许」还是「需登记」。
