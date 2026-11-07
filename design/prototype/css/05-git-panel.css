@@ -1,25 +1,25 @@
 /* ============================================================
    5. Right panel — Git (read-only)
    ============================================================ */
-.git-top{display:flex;align-items:center;gap:7px;padding:0 12px 8px;font-size:12px;color:var(--text-2)}
+.git-scroll{flex:1;min-height:0;overflow:auto;padding-bottom:4px}
+.git-top{display:flex;align-items:center;gap:7px;padding:0 12px 8px;font-size:12px;color:var(--text-2);min-width:max-content}
 .git-top svg{width:15px;height:15px;color:var(--text-3)}
-.git-top .name{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.git-top .name{color:var(--text);white-space:nowrap}
 .git-top .sync{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--text-3);white-space:nowrap}
 .git-group{margin-top:2px}
-.git-group-head{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:12px;color:var(--text-2)}
+.git-group-head{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px;font-size:12px;color:var(--text-2);min-width:max-content}
 .git-group-head .tw{width:14px;height:14px;display:grid;place-items:center;color:var(--text-3)}
 .git-group-head .tw svg{width:13px;height:13px}
 .git-group-head .cnt{font-size:11px;color:var(--text-3);font-family:var(--mono)}
 .git-group-head .spacer{flex:1}
-.git-file{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px 0 30px;font-size:12.5px;color:var(--text-2)}
-.git-file:hover{background:var(--raised);color:var(--text)}
+.git-file{display:flex;align-items:center;gap:8px;height:28px;padding:0 12px 0 30px;font-size:12.5px;color:var(--text-2);min-width:max-content;cursor:default}
 .git-file .st{width:14px;flex:none;text-align:center;font-family:var(--mono);font-size:11px;font-weight:600}
-.git-file .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
-.git-file .dir{font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.git-file .fn{white-space:nowrap;color:var(--text)}
+.git-file .dir{font-size:11px;color:var(--text-3);white-space:nowrap}
 .git-file .st.m{color:var(--warning-text)}
 .git-file .st.a{color:var(--success-text)}
 .git-file .st.d{color:var(--danger-text)}
 .git-file .st.u{color:var(--success-text)}
 .git-state{margin:12px;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r);text-align:center;font-size:12px;line-height:1.6;color:var(--text-3)}
 .git-state .t{font-size:12.5px;color:var(--text-2);margin-bottom:2px}
-.git-note{margin-top:auto;padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--text-3)}
+.git-note{padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--text-3);flex:none}

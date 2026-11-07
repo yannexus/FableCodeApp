@@ -66,16 +66,20 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 /* ---------- Branch bar (32) ---------- */
 
 /* ---------- File tree ---------- */
-.tree{flex:1;overflow:auto;padding:2px 6px 12px}
+.tree{flex:1;min-height:0;overflow:auto;padding:2px 6px 12px}
 .row{
   display:flex;align-items:center;gap:6px;height:28px;padding:0 6px;
   border-radius:var(--r);font-size:13px;color:var(--text-2);white-space:nowrap;
+  min-width:max-content;
 }
 .row:hover{background:var(--raised);color:var(--text)}
+.row[data-dir]{cursor:pointer}
+.row:focus-visible{background:var(--raised);color:var(--text);outline:1px solid var(--accent);outline-offset:-1px}
 .row .tw{width:14px;height:14px;display:grid;place-items:center;color:var(--text-3);flex:none}
-.row .tw svg{width:13px;height:13px}
+.row .tw svg{width:13px;height:13px;transition:transform 120ms ease}
+.row.is-collapsed .tw svg{transform:rotate(-90deg)}
 .row .fi{width:16px;height:16px;flex:none;color:var(--text-3)}
-.row .nm{overflow:hidden;text-overflow:ellipsis}
+.row .nm{white-space:nowrap}
 .row .mark{margin-left:auto;font-size:11px;font-weight:600;color:var(--warning-text)}
 
 /* ---------- Agent sessions ---------- */

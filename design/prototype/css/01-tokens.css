@@ -66,6 +66,7 @@ body{
 ::-webkit-scrollbar-thumb{background:#34373f;border:2px solid transparent;background-clip:content-box;border-radius:8px}
 ::-webkit-scrollbar-thumb:hover{background:#454956;background-clip:content-box}
 ::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-corner{background:transparent}
 button{font:inherit}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
 .ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}

@@ -180,6 +180,13 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-011 | 辅助抽屉高度 | 200（140–320，且 ≤中央区高度 35%、消息区 ≥200），上缘拖动、方向键 / 双击复位 | `FDrawer` 固定 `min = pref = max = 200`（`FDrawer.java:57-59`） | 同上 | 不能上下拉；长日志只能滚动 | 待确认 | 打开 |
 | D-012 | 状态栏 Logs 入口 | 已删除；日志从状态栏 Activity 打开抽屉后切 Logs 页签，降级提示可点 | `Workbench.java:614-627` 仍 `statusBar.addRight(logs, activity, git)` | v2.7 去重：同一抽屉已有 Activity 入口，状态栏不再重复 Logs | 状态栏多一个重复入口 | 待确认 | 打开 |
 | D-013 | 设置 → Logging 的 Open log directory | 已删除；路径行保留 Copy path / Open，诊断导出在 Logs 抽屉 | `SettingsPane.java:326-327` 仍建 `.fx-settings-toolbar` 并加 `UI_SETTINGS_LOGGING_OPEN_DIR` | 同上，按钮与路径行 Open 重复 | 设置页多一个重复入口 | 待确认 | 打开 |
+| D-014 | `FFileTree` 横向滚动 / 键盘导航 | `.tree` 行 `min-width:max-content`，长文件名横向滚动；↑↓←→ / Home / End / Enter / Space 可遍历与开合 | `FFileTree.java:220` 仍是 `verticalOnly().fitToWidth(true)`，行是 `HBox`，没有横向条与键盘树导航 | v2.9 只改原型；改 `fitToWidth(false)` 会让 hover 背景不满宽，需先把行容器改成可撑满 | 长文件名仍被压缩/截断，键盘无法遍历文件树 | 待确认 | 打开 |
+| D-015 | `GitPanelView` 横向滚动 / 文件行反馈 | `.git-scroll` 横向滚动，`.git-file` 无 hover / active | `GitPanelView` 的 `body` 是普通 `VBox`，无横向 `ScrollPane`；`fx-app.css:865` 仍有 `.fx-git-file:hover` | v2.9 原型已取消文件行反馈，JavaFX 未回改 | 长路径仍省略；鼠标移过仍像可点击 | 待确认 | 打开 |
+
+> 2026-11-07 v2.9 说明：D-014 / D-015 都是「原型已支持横向滚动，JavaFX 仍压缩」的同一类差异。
+> `FFileTree` 需要把行容器的最小宽度绑到视口（或改用可撑满的 HBox）后再关 `fitToWidth`，
+> 否则 hover 背景只覆盖内容宽度；`GitPanelView` 需要把 `body` 包进横向 `ScrollPane`，
+> 并同步删掉 `.fx-git-file:hover`。两条都可与 D-010 / D-011 的面板改造一起做。
 
 > 2026-11-07 v2.7 说明：D-010 / D-011 需要把 `Workbench` 的 `HBox` 列改为 `FSplitterPanel`
 > （或给 `FSidePanel` 接 `FSplitter` 并改 prefWidth），同时守住 §3.2 的 min/max 与抽屉 35% 上限；

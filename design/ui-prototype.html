@@ -6,7 +6,7 @@
 <title>FableCode · UI Prototype (per docs/UI_DESIGN.md)</title>
 <!--
   FableCode UI prototype — implementation visual baseline.
-  Authority: docs/UI_DESIGN.md v2.8 (2026-11-07). Rules live in the doc; concrete values and
+  Authority: docs/UI_DESIGN.md v2.9 (2026-11-07). Rules live in the doc; concrete values and
   state instances live here. If the two disagree, fix the doc first, then this file, then Java.
   Baseline rule: the JavaFX implementation must match this file. Allowed deviations are
   limited to JavaFX vs CSS box-model differences and must be registered per UI_DESIGN.md §16.4.
@@ -186,27 +186,30 @@
           <span class="dirty" title="Uncommitted changes">*</span>
           <svg class="ic chev"><use href="#i-chevron-down"/></svg>
         </button>
-        <div class="tree">
-          <div class="row" style="padding-left:6px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">fablecode</span></div>
-          <div class="row" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">src</span></div>
-          <div class="row" style="padding-left:34px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">main</span></div>
-          <div class="row" style="padding-left:48px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">java</span></div>
-          <div class="row" style="padding-left:62px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">com.fablecode</span></div>
-          <div class="row" style="padding-left:76px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">acp</span></div>
-          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpClient.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpClient.java</span><span class="mark">M</span></div>
-          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpConnection.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpConnection.java</span></div>
-          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpPermissionHandler.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpPermissionHandler.java</span></div>
-          <div class="row" style="padding-left:76px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">ui</span></div>
-          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/ChatPanel.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">ChatPanel.java</span><span class="mark">M</span></div>
-          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/FableCodeFrame.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">FableCodeFrame.java</span></div>
-          <div class="row" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/GitPanel.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">GitPanel.java</span></div>
-          <div class="row" style="padding-left:48px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">resources</span></div>
-          <div class="row" style="padding-left:62px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">i18n</span></div>
-          <div class="row" style="padding-left:76px" data-file="src/main/resources/i18n/messages_en.properties"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">messages_en.properties</span><span class="mark">M</span></div>
-          <div class="row" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">docs</span></div>
-          <div class="row" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-right"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">scripts</span></div>
-          <div class="row" style="padding-left:20px" data-file="pom.xml"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">pom.xml</span></div>
-          <div class="row" style="padding-left:20px" data-file="README.md"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">README.md</span></div>
+        <div class="tree" id="wsTree" role="tree" aria-label="Workspace files">
+          <div class="row" data-dir="fablecode" data-depth="0" style="padding-left:6px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">fablecode</span></div>
+          <div class="row" data-dir="src" data-depth="1" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">src</span></div>
+          <div class="row" data-dir="main" data-depth="2" style="padding-left:34px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">main</span></div>
+          <div class="row" data-dir="java" data-depth="3" style="padding-left:48px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">java</span></div>
+          <div class="row" data-dir="com.fablecode" data-depth="4" style="padding-left:62px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">com.fablecode</span></div>
+          <div class="row" data-dir="acp" data-depth="5" style="padding-left:76px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">acp</span></div>
+          <div class="row" data-depth="6" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpClient.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpClient.java</span><span class="mark">M</span></div>
+          <div class="row" data-depth="6" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpConnection.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpConnection.java</span></div>
+          <div class="row" data-depth="6" style="padding-left:90px" data-file="src/main/java/com/fablecode/acp/AcpPermissionHandler.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">AcpPermissionHandler.java</span></div>
+          <div class="row" data-dir="ui" data-depth="5" style="padding-left:76px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">ui</span></div>
+          <div class="row" data-depth="6" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/ChatPanel.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">ChatPanel.java</span><span class="mark">M</span></div>
+          <div class="row" data-depth="6" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/FableCodeFrame.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">FableCodeFrame.java</span></div>
+          <div class="row" data-depth="6" style="padding-left:90px" data-file="src/main/java/com/fablecode/ui/GitPanel.java"><span class="tw"></span><svg class="ic fi"><use href="#i-file-code"/></svg><span class="nm">GitPanel.java</span></div>
+          <div class="row" data-dir="resources" data-depth="3" style="padding-left:48px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">resources</span></div>
+          <div class="row" data-dir="i18n" data-depth="4" style="padding-left:62px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">i18n</span></div>
+          <div class="row" data-depth="5" style="padding-left:76px" data-file="src/main/resources/i18n/messages_en.properties"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">messages_en.properties</span><span class="mark">M</span></div>
+          <div class="row is-collapsed" data-dir="docs" data-depth="1" aria-expanded="false" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">docs</span></div>
+          <div class="row" data-depth="2" style="padding-left:34px" data-file="docs/UI_DESIGN.md"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">UI_DESIGN.md</span></div>
+          <div class="row" data-depth="2" style="padding-left:34px" data-file="docs/HANDOFF.md"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">HANDOFF.md</span></div>
+          <div class="row is-collapsed" data-dir="scripts" data-depth="1" aria-expanded="false" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">scripts</span></div>
+          <div class="row" data-depth="2" style="padding-left:34px" data-file="scripts/preview-ui.ps1"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">preview-ui.ps1</span></div>
+          <div class="row" data-depth="1" style="padding-left:20px" data-file="pom.xml"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">pom.xml</span></div>
+          <div class="row" data-depth="1" style="padding-left:20px" data-file="README.md"><span class="tw"></span><svg class="ic fi"><use href="#i-file"/></svg><span class="nm">README.md</span></div>
         </div>
       </div>
 
@@ -991,31 +994,33 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
         <span class="spacer"></span>
         <button class="btn btn-tool" title="Refresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
       </div>
-      <div class="git-top">
-        <svg class="ic"><use href="#i-git"/></svg>
-        <span class="name">feature/acp-session</span>
-        <span class="sync">0↓ 0↑</span>
-      </div>
+      <div class="git-scroll">
+        <div class="git-top">
+          <svg class="ic"><use href="#i-git"/></svg>
+          <span class="name">feature/acp-session</span>
+          <span class="sync">0↓ 0↑</span>
+        </div>
 
-      <div class="git-state" id="gitClean" hidden><div class="t">No changes</div>Working tree is clean.</div>
-      <div class="git-state" id="gitNoRepo" hidden><div class="t">Not a Git repository</div>Source control is unavailable for this folder.</div>
+        <div class="git-state" id="gitClean" hidden><div class="t">No changes</div>Working tree is clean.</div>
+        <div class="git-state" id="gitNoRepo" hidden><div class="t">Not a Git repository</div>Source control is unavailable for this folder.</div>
 
-      <div class="git-group">
-        <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Staged</span><span class="cnt">2</span></div>
-        <div class="git-file" title="src/main/java/com/fablecode/acp/AcpClient.java"><span class="st m">M</span><span class="fn">AcpClient.java</span><span class="dir">acp</span></div>
-        <div class="git-file" title="src/main/java/com/fablecode/ui/ChatPanel.java"><span class="st m">M</span><span class="fn">ChatPanel.java</span><span class="dir">ui</span></div>
-      </div>
+        <div class="git-group">
+          <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Staged</span><span class="cnt">2</span></div>
+          <div class="git-file" title="src/main/java/com/fablecode/acp/AcpClient.java"><span class="st m">M</span><span class="fn">AcpClient.java</span><span class="dir">acp</span></div>
+          <div class="git-file" title="src/main/java/com/fablecode/ui/ChatPanel.java"><span class="st m">M</span><span class="fn">ChatPanel.java</span><span class="dir">ui</span></div>
+        </div>
 
-      <div class="git-group">
-        <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Unstaged</span><span class="cnt">3</span></div>
-        <div class="git-file" title="src/main/java/com/fablecode/acp/AcpClient.java"><span class="st m">M</span><span class="fn">AcpClient.java</span><span class="dir">acp</span></div>
-        <div class="git-file" title="src/main/java/com/fablecode/ui/FableCodeFrame.java"><span class="st m">M</span><span class="fn">FableCodeFrame.java</span><span class="dir">ui</span></div>
-        <div class="git-file" title="src/main/resources/i18n/messages_en.properties"><span class="st m">M</span><span class="fn">messages_en.properties</span><span class="dir">i18n</span></div>
-      </div>
+        <div class="git-group">
+          <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Unstaged</span><span class="cnt">3</span></div>
+          <div class="git-file" title="src/main/java/com/fablecode/acp/AcpClient.java"><span class="st m">M</span><span class="fn">AcpClient.java</span><span class="dir">acp</span></div>
+          <div class="git-file" title="src/main/java/com/fablecode/ui/FableCodeFrame.java"><span class="st m">M</span><span class="fn">FableCodeFrame.java</span><span class="dir">ui</span></div>
+          <div class="git-file" title="src/main/resources/i18n/messages_en.properties"><span class="st m">M</span><span class="fn">messages_en.properties</span><span class="dir">i18n</span></div>
+        </div>
 
-      <div class="git-group">
-        <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Untracked</span><span class="cnt">1</span></div>
-        <div class="git-file" title="notes/scratch.md"><span class="st u">U</span><span class="fn">scratch.md</span><span class="dir">notes</span></div>
+        <div class="git-group">
+          <div class="git-group-head"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><span>Untracked</span><span class="cnt">1</span></div>
+          <div class="git-file" title="notes/scratch.md"><span class="st u">U</span><span class="fn">scratch.md</span><span class="dir">notes</span></div>
+        </div>
       </div>
 
       <div class="git-note">Read-only in this version. Staging, commits and merges are not available.</div>

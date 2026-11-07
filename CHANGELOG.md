@@ -332,3 +332,27 @@
 - **文档**：`UI_DESIGN.md` 升 v2.8（§6.1 / §13 明确用户消息底色与行内代码取值），原型头部同步。
   JavaFX 已回改，无新增偏差。
 - **影响范围**：原型 `04-conversation.css`、`base.css`、`FMessage.java` 注释、`docs/UI_DESIGN.md`、`CHANGELOG.md`。
+
+## 2026-11-07 · 文件树交互与左右面板横向滚动（UI_DESIGN v2.9）
+
+- **文件树**：`docs` / `scripts` 补真实子项并默认折叠，作为目录展开/折叠的可见示例；目录行点击切换，
+  箭头用 `rotate(-90deg)` 表示折叠。行增加 `role=treeitem` / `aria-level` / `aria-expanded` /
+  `aria-selected`，并补一套树键盘操作：↑/↓ 逐行、→ 展开或进入首个子级、← 折叠或回父级、
+  Home/End 首尾、Enter/Space 打开文件或切换目录；焦点环 1px `--accent`。
+  折叠只把后代行 `hidden`，不重建 DOM，缩进与行高不变。
+- **横向滚动**：`.tree` 行与 `.git-file` 行改为 `min-width:max-content`，去掉文件名/目录的
+  `text-overflow:ellipsis`；左栏由 `.tree`、右栏由新增 `.git-scroll` 出横向滚动条。
+  Git 面板的 `.git-note` 留在滚动区外，仍固定在面板底部。补 `::-webkit-scrollbar-corner`
+  透明底，避免双向滚动时右下角出现白块。
+- **Git 只读行**：删除 `.git-file:hover`、`.git-file:active` 与 `10-interactions.css` 中的
+  `.git-file:active`，行加 `cursor:default`；分组标题的折叠仍可点击。状态字母 / 文件名 / 目录只读。
+- **文档**：`UI_DESIGN.md` 升 v2.9（§4.4 / §5.2 / §8.1），原型头部版本同步；JavaFX 侧横向滚动、
+  树键盘与 Git 行 hover 未回改，登记 D-014 / D-015。
+- **验证**：`node --check design/prototype/js/04-tabs.js` 通过；`mvn -q -DskipTests compile` 退出 0。
+  Edge 无头 1440×900 生成 standard / git / tabs / small 截图。CDP 实测：docs 初始 `aria-expanded=false`
+  且子项隐藏，点击后展开、再点收起；键盘 ArrowDown 落到 `src`、End 落到 `README.md`；
+  左栏 220 px 时 tree `clientWidth=219 / scrollWidth=317`；右栏 240 px 时临时加长文件名后
+  `.git-scroll` `239 / 445`，`.git-file` 计算 `min-width:max-content`，`.git-file:hover` 规则为 0 条，
+  6 个 Git 行均无 `tabindex`。
+- **影响范围**：`design/ui-prototype.html`、`01-tokens.css`、`03-shell.css`、`05-git-panel.css`、
+  `10-interactions.css`、`04-tabs.js`、`docs/UI_DESIGN.md`、`docs/HANDOFF.md`、`CHANGELOG.md`。

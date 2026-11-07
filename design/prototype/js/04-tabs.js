@@ -408,6 +408,7 @@ final class GitPanel extends JPanel {
     $$('.tree .row[data-file]').forEach(row => {
       row.classList.toggle('on', row.dataset.file === activePath);
       row.classList.toggle('is-open-tab', tabs.some(tab => tab.kind === 'file' && tab.path === row.dataset.file));
+      row.setAttribute('aria-selected', String(row.dataset.file === activePath));
     });
   }
 
@@ -842,10 +843,114 @@ final class GitPanel extends JPanel {
     if (e.key === 'Escape') closeTabMenu();
   });
 
-  /* 文件树：点击文件即开页签；同一路径复用已有页签 */
-  $$('.tree .row[data-file]').forEach(row => {
-    row.addEventListener('click', () => openFileTab(row.dataset.file));
-  });
+  /* 文件树：目录展开/折叠、文件开页签，以及最低限度的树键盘操作（§5.2）。
+     行在 DOM 里是扁平的，用 data-depth 表示层级；折叠只把后代行 hidden，
+     缩进与行高不变，展开时按祖先状态统一重算可见性。 */
+  (function initWorkspaceTree() {
+    const tree = $('#wsTree');
+    if (!tree) return;
+    const rows = $$('.row', tree);
+    const depth = row => Number(row.dataset.depth || 0);
+    const isFolder = row => Boolean(row.dataset.dir);
+    const expanded = row => row.getAttribute('aria-expanded') !== 'false';
+    const visibleRows = () => rows.filter(row => !row.hidden);
+
+    function syncVisibility() {
+      const open = [];
+      rows.forEach(row => {
+        const d = depth(row);
+        while (open.length && open[open.length - 1].depth >= d) open.pop();
+        row.hidden = open.some(entry => !entry.expanded);
+        if (isFolder(row)) open.push({ depth: d, expanded: expanded(row) });
+      });
+    }
+
+    function setExpanded(row, value) {
+      row.setAttribute('aria-expanded', String(value));
+      row.classList.toggle('is-collapsed', !value);
+      syncVisibility();
+    }
+
+    function toggleFolder(row) {
+      setExpanded(row, !expanded(row));
+    }
+
+    function parentRow(row) {
+      const d = depth(row);
+      for (let i = rows.indexOf(row) - 1; i >= 0; i--) {
+        if (depth(rows[i]) < d && isFolder(rows[i])) return rows[i];
+      }
+      return null;
+    }
+
+    function firstChild(row) {
+      const next = rows[rows.indexOf(row) + 1];
+      return next && depth(next) === depth(row) + 1 ? next : null;
+    }
+
+    function focusRow(row) {
+      if (!row) return;
+      rows.forEach(r => { r.tabIndex = r === row ? 0 : -1; });
+      row.focus();
+    }
+
+    function activate(row) {
+      if (isFolder(row)) toggleFolder(row);
+      else if (row.dataset.file) openFileTab(row.dataset.file);
+    }
+
+    tree.addEventListener('click', e => {
+      const row = e.target.closest('.row');
+      if (row && tree.contains(row)) {
+        focusRow(row);
+        activate(row);
+      }
+    });
+
+    tree.addEventListener('keydown', e => {
+      const row = e.target.closest('.row');
+      if (!row || !tree.contains(row)) return;
+      const list = visibleRows();
+      const i = list.indexOf(row);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        focusRow(list[i + (e.key === 'ArrowDown' ? 1 : -1)] || row);
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        focusRow(e.key === 'Home' ? list[0] : list[list.length - 1]);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (!isFolder(row)) return;
+        if (!expanded(row)) setExpanded(row, true);
+        else focusRow(firstChild(row));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (isFolder(row) && expanded(row)) setExpanded(row, false);
+        else focusRow(parentRow(row));
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activate(row);
+      }
+    });
+
+    tree.addEventListener('focusin', e => {
+      const row = e.target.closest('.row');
+      if (row) rows.forEach(r => { r.tabIndex = r === row ? 0 : -1; });
+    });
+
+    rows.forEach((row, i) => {
+      row.tabIndex = i === 0 ? 0 : -1;
+      row.setAttribute('role', 'treeitem');
+      row.setAttribute('aria-level', String(depth(row) + 1));
+      if (isFolder(row)) {
+        if (!row.hasAttribute('aria-expanded')) row.setAttribute('aria-expanded', 'true');
+        row.classList.toggle('is-collapsed', !expanded(row));
+      } else {
+        row.setAttribute('aria-selected', 'false');
+      }
+    });
+    syncVisibility();
+  })();
 
   /* Agent sessions：点击会话即开会话页签 */
   $$('.session').forEach(item => {
