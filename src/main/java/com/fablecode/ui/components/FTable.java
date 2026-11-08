@@ -46,7 +46,7 @@ public class FTable<T> extends VBox {
   /** 选中伪类。 */
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
-  /** 正在拖拽的伪类（把手强调色）。 */
+  /** 正在拖拽的伪类：落在**表头单元格**上，直接把列线染成强调色（避免另画一条线与列线错位）。 */
   private static final PseudoClass RESIZING = PseudoClass.getPseudoClass("resizing");
 
   /** 表头高度（原型 th 上下 8 + 11px 行高）。 */
@@ -359,7 +359,7 @@ public class FTable<T> extends VBox {
     cell.setMinWidth(0);
     // 末列没有把手：原型 th:last-child 不画列线、也不再分列
     if (index < columns.size() - 1) {
-      cell.getChildren().add(buildResizer(index));
+      cell.getChildren().add(buildResizer(index, cell));
     } else {
       cell.getStyleClass().add("f-table-cell-last");
     }
@@ -367,12 +367,19 @@ public class FTable<T> extends VBox {
   }
 
   /**
-   * 造列宽把手（透明命中带，悬停出线）。
+   * 造列宽把手（透明命中带）。
+   *
+   * <p>
+   * 强调线不画在把手上，而是给**表头单元格**置 {@code :resizing}，由 CSS 把单元格自身的
+   * 1px 右边框染成强调色。把手是叠在单元格上的独立节点，它的坐标要经过 padding / 对齐 /
+   * translate 三道换算，画出来总会离列线差 1-2px——拖动时就变成「另一条竖线」。
+   * </p>
    *
    * @param index 列下标
+   * @param cell  所属表头单元格
    * @return 把手
    */
-  private Region buildResizer(int index) {
+  private Region buildResizer(int index, StackPane cell) {
     Region handle = new Region();
     handle.getStyleClass().add("f-table-resizer");
     handle.setMinWidth(HANDLE_WIDTH);
@@ -382,11 +389,18 @@ public class FTable<T> extends VBox {
     handle.setFocusTraversable(true);
     StackPane.setAlignment(handle, Pos.CENTER_RIGHT);
     // 命中带跨在列线两侧（原型 right:-3px）
-    handle.setTranslateX(HANDLE_WIDTH / 2 - 1);
+    handle.setTranslateX(HANDLE_WIDTH / 2 - 0.5);
+
+    javafx.beans.property.BooleanProperty pressed = new javafx.beans.property.SimpleBooleanProperty();
+    Runnable sync = () -> cell.pseudoClassStateChanged(RESIZING,
+        pressed.get() || handle.isHover() || handle.isFocused());
+    pressed.addListener((obs, oldValue, value) -> sync.run());
+    handle.hoverProperty().addListener((obs, oldValue, value) -> sync.run());
+    handle.focusedProperty().addListener((obs, oldValue, value) -> sync.run());
 
     handle.setOnMousePressed(event -> {
       startDrag(index, event.getSceneX());
-      handle.pseudoClassStateChanged(RESIZING, true);
+      pressed.set(true);
       event.consume();
     });
     handle.setOnMouseDragged(event -> {
@@ -395,10 +409,8 @@ public class FTable<T> extends VBox {
         event.consume();
       }
     });
-    handle.setOnMouseReleased(event -> {
-      resizing = false;
-      handle.pseudoClassStateChanged(RESIZING, false);
-    });
+    handle.setOnMouseReleased(event -> pressed.set(false));
+    handle.setOnMouseExited(event -> pressed.set(false));
     handle.setOnMouseClicked(event -> {
       if (event.getClickCount() == 2) {
         resetWidths();

@@ -1999,11 +1999,15 @@
 }
 
 .f-table-head-cell {
-    -fx-padding: 0 10 0 10;
+    /* 表头单元格不留内边距：列宽把手要对齐到单元格右缘（列线），
+       内边距会把把手连同强调线一起往里挤 10px，拖动时看起来像多了一条竖线。
+       文字的左右留白改由 .f-table-head-label 负责。 */
+    -fx-padding: 0;
 }
 
 /* 表头文字：11px / text-3 / 500（原型 th） */
 .f-table-head-label {
+    -fx-padding: 0 10 0 10;
     -fx-font-size: 11px;
     -fx-font-weight: 500;
     -fx-text-fill: -fx-fablex-text-placeholder;
@@ -2052,19 +2056,17 @@
  * 拖拽 / 键盘聚焦时转 2px 强调色（原型三条强调态选择器）。
  */
 .f-table-resizer {
+    /* 命中带本身始终透明：强调线画在单元格的右边框上，见下面 :resizing */
     -fx-background-color: transparent;
-    -fx-background-insets: 0 3 0 3;
 }
 
-.f-table-head-cell:hover .f-table-resizer {
-    -fx-background-color: -fx-fablex-border-strong;
-}
-
-.f-table-resizer:hover,
-.f-table-resizer:focused,
-.f-table-resizer:resizing {
-    -fx-background-color: -fx-fablex-color-primary;
-    -fx-background-insets: 0 2 0 3;
+/*
+ * 列宽拖拽的强调态：不另画一条线，直接把表头单元格的 1px 右边框染成强调色——
+ * 线的位置天然等于列线，不会出现「拖动时多出一条竖线」。
+ * hover / 键盘聚焦 / 拖动中由 Java 侧统一置 :resizing。
+ */
+.f-table-head-cell:resizing {
+    -fx-border-color: transparent -fx-fablex-color-primary transparent transparent;
 }
 
 .f-table-empty {
