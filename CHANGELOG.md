@@ -455,3 +455,58 @@
   `git-panel.png`、`tree.png`、`report.json`。
 - **影响范围**：`design/ui-prototype.html`、`01-tokens.css`、`03-shell.css`、`docs/UI_DESIGN.md`、`CHANGELOG.md`
   （不改 `05-git-panel.css` / JS / HANDOFF / Java）。
+
+## 2026-11-08 · 修面板拖拽命中带跨接缝压住会话滚动条
+
+- **缺陷**：左/右面板的 9px 宽度拖拽命中带向中央区一侧伸出（`.panel.right` `left:-9px`、
+  `.panel.left` `right:-9px`），整条带子落在中央区里。中央区右缘正是 `.chat-scroll` 的 10px 纵向滚动条，
+  实测 10 列里有 8 列被 `#rightResizer` 覆盖，点滚动条命中拖拽带——只能缩放面板，滚动条拖不动。
+  同类问题：左命中带盖住第一个页签左缘 8px 与会话区左缘；页签栏 `+` 右缘 2px、抽屉页签按钮左缘 4px
+  也在带子下面（`elementFromPoint` 实测）。
+- **修法**：命中带改为贴在**面板自己这一侧的内缘**——`.panel.left .panel-resizer{right:0}`、
+  `.panel.right .panel-resizer{left:0}`；宽度仍为 9px，仍不参与布局（默认截图不产生位移）。
+  同时把「面板内缘留白 ≥ 9px」落成硬约束，让命中带只压空白：`.tree` 右内边距 6 → 10
+  （`padding:2px 10px 12px 6px`，左内边距保持 6）、`.panel.left .panel-head` 右内边距 8 → 10、
+  `.btn.btn-branch` 右外边距 8 → 10。1px 视觉强调线仍画在面板自己的边框上——定位上下文是面板
+  padding box，故改为 `.panel.right .panel-resizer::after{left:-1px}` /
+  `.panel.left .panel-resizer::after{right:-1px}`。抽屉上缘命中带维持外侧 `top:-9px`：它落在输入器
+  底部留白上（发送按钮底边 651 < 带子顶边 668），移进抽屉反而会压住抽屉页签按钮的顶边。
+- **文档**：`UI_DESIGN.md` §3.2 原型拖动写入命中带位置与留白约束（本次起文档不再记版本号，正文直接改）。
+  HANDOFF 的 D-014 / D-015 是 JavaFX 侧缺口，与本缺陷无关，不改。
+- **验证**：`target/verify-v213.js`（Edge 无头 1440×900 `#git`）14 项全通过：两条命中带都在自己面板内
+  （左 `[294,303]` ∈ 面板 `[48,304]`、右 `[1105,1114]` ∈ `[1104,1392]`）；滚动条 10px 内 9 个采样列
+  全部命中 `#chatScroll`（第 10 列是面板边框）；**在滚动条上按下并左拖 40px，右面板宽度 288 → 288
+  不变**、body 无 `is-resizing-panel`；在命中带上拖 −30px，右面板 288 → 318、左面板 256 → 286
+  仍可缩放；第一个页签左缘向内 1px 处命中 `.tab`；两条强调线分别落在 `[333,334]` / `[1074,1075]`，
+  与面板边框重合。16 个评审场景前后截图像素比对（`target/v213-before` / `target/v213-after`：
+  empty / failed / git / git-clean / git-norepo / long / no-project / no-sessions / permission /
+  running / settings ×3 / small / standard / tabs）：差异**全部落在 x ≤ 294**，即左面板右缘窄条
+  （文件树横向滚动条与长文件名裁剪边缘、标题行尾部按钮 2px），中央区与右侧面板 0 像素差异。
+  截图 `target/v213-shots/`（`default.png`、`resizing-accent-line.png`、`report.json`、
+  `zoom-left-seam.png`、`zoom-right-seam.png`）。
+- **影响范围**：`design/prototype/css/03-shell.css`、`09-buttons.css`、`docs/UI_DESIGN.md`、
+  `CHANGELOG.md`（不改 `design/ui-prototype.html` / JS / HANDOFF / Java）。
+
+## 2026-11-08 · 设计文档去掉版本号与修订记录，历史迁到 `.mem/DOC-REVISIONS.md`
+
+- **背景**：`docs/DESIGN.md` 与 `docs/UI_DESIGN.md` 长期把版本号 + 「本次修订 / 此前 X.Y」链写在文件头，
+  两个文件正文因此各带一段只增不减的历史，改一次规格就要在正文里插一句「此前 X.Y」，越读越像归档。
+  用户 2026-11-08 指令：**迁到 `.mem/`，以后文档直接改**。
+- **迁移**：新建 `.mem/DOC-REVISIONS.md`——按文档分节，`此后变更` 记新条目（新的加在最上面），
+  `迁移基线` 原文照搬迁出前的历史（`UI_DESIGN.md` v2.13 → 1.2 共 66 行、`DESIGN.md` 的「文档版本 0.9 /
+  本次修订」两行），不拆条目、不改措辞、信息零丢失。三类记录分工写明：本文件 = 文档本身改了什么、
+  `YYYY-MM-DD.md` = 当日实现流水、`CHANGELOG.md` = 面向实现的影响范围。
+- **删改**：`UI_DESIGN.md` 删版本头与整条修订链（65 行）换成一行「修订记录」指针；同时清掉正文里
+  12 处悬空版本戳（`（v2.12 同步）`、`（2026-11-02 定，HB-031；2026-11-07 v2.7 放开上限）`、
+  `（v2.12 用户明确…）`、`### 3.4 中央区页签（2026-10-30 修订）`、`（v2.6）`、`（v2.4 重做）`、
+  §5.2 / §8.1 的 `（v2.12）` 等），规则文字一条没动；§16.6 变更流程去掉「版本号 +0.1」与
+  「文件头同步版本」两步，改为直接改正文 + 需要留痕写 `.mem/`。`DESIGN.md` 同样处理。
+- **连带**：`design/ui-prototype.html` 头部 `Authority: docs/UI_DESIGN.md v2.13 (2026-11-08)` →
+  `Authority: docs/UI_DESIGN.md`；`.agents/AGENTS.md` 两处「技术决策在 `docs/DESIGN.md` 追加记录」
+  改为「直接改正文 + 决策写 `.mem/DOC-REVISIONS.md`」；`.mem/MEMORY.md` 维护约定与已拍板决策表各加一条。
+- **验证**：`docs/UI_DESIGN.md` 一级、二级、三级标题共 **63 个一个不少**（仅 3.4 去掉日期戳）；
+  `git diff` 逐 hunk 复核，全部为上述预期改动，无正文丢失；`.mem` 基线 66 行与迁出前原文逐行相同；
+  全部文件保持 CRLF，`git diff --check` 无告警。
+- **影响范围**：`docs/DESIGN.md`、`docs/UI_DESIGN.md`、`design/ui-prototype.html`（仅头注释）、
+  `.mem/DOC-REVISIONS.md`（新增）、`.mem/MEMORY.md`、`.agents/AGENTS.md`、`CHANGELOG.md`
+  （不改 CSS / JS / Java）。

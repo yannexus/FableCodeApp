@@ -44,29 +44,40 @@ body.is-small .app{
 .panel.right{width:288px;border-left:1px solid var(--border)}
 .panel.collapsed{display:none}
 /* 宽度拖拽：命中带 9px，视觉线 1px；默认透明，悬停/聚焦/拖动才显强调色。
-   命中带贴在面板内缘，不参与布局，所以默认截图不产生任何位移。 */
+   命中带贴在面板内缘、不参与布局，所以默认截图不产生任何位移。
+   命中带必须留在面板自己这一侧：跨过接缝伸进中央区会盖住会话区纵向滚动条
+   （中央区右缘 10px）和页签左缘，点滚动条就变成拖宽度（v2.13 修复）。
+   面板内缘留白必须 ≥ 9px，命中带才只压到空白、不挡可点内容：
+   右面板 .panel-head / .git-top / .git-group-head 左内边距 12、.git-file 30；
+   左面板文件树的右内边距见下方 .tree。 */
 .panel-resizer{
   position:absolute;top:0;bottom:0;width:9px;z-index:6;
   cursor:col-resize;touch-action:none;outline:none;
 }
-.panel.left .panel-resizer{right:-9px}
-.panel.right .panel-resizer{left:-9px}
+.panel.left .panel-resizer{right:0}
+.panel.right .panel-resizer{left:0}
 .panel-resizer::after{
   content:"";position:absolute;top:0;bottom:0;left:0;width:1px;background:transparent;
 }
-.panel.right .panel-resizer::after{left:auto;right:0}
+/* 视觉线盖在面板自己的 1px 边框上：定位上下文是面板的 padding box，故往内偏 1px。 */
+.panel.left .panel-resizer::after{left:auto;right:-1px}
+.panel.right .panel-resizer::after{left:-1px}
 .panel-resizer:hover::after,
 .panel-resizer:focus-visible::after,
 .panel-resizer.is-resizing::after{background:var(--accent)}
 body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user-select:none}
 .panel-head{height:40px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px 0 12px}
+/* 左面板的内缘（右侧）要给 9px 拖拽命中带留出 ≥9px 空白，标题行的尾部按钮才不会被压住。 */
+.panel.left .panel-head{padding-right:10px}
 .panel-title{font-size:13px;font-weight:500;color:var(--text-2);white-space:nowrap}
 .panel-head .spacer{flex:1}
 
 /* ---------- Branch bar (32) ---------- */
 
 /* ---------- File tree ---------- */
-.tree{flex:1;min-height:0;overflow:auto;padding:2px 6px 12px}
+/* 文件树：右内边距 10px = 拖拽命中带 9px + 1px 边框。命中带贴在面板内缘，
+   留白不足会把行的右侧 9px 压在命中带下，点行尾就变成拖宽度（v2.13）。 */
+.tree{flex:1;min-height:0;overflow:auto;padding:2px 10px 12px 6px}
 .row{
   display:flex;align-items:center;gap:6px;height:28px;padding:0 6px;
   border-radius:var(--r);font-size:13px;color:var(--text-2);white-space:nowrap;
