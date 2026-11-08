@@ -188,6 +188,17 @@ public class FTable<T> extends VBox {
   private double appliedWidth = -1;
 
   /**
+   * 每列上次写入的像素宽度。
+   *
+   * <p>
+   * 拖动只改相邻两列的权重，其余列的宽度理论上不变；如果照样给它们重设 prefWidth，
+   * 会触发整表重排，单元格内容在连续拖拽事件里来回跳 1px。这里按列记下已应用值，
+   * 宽度没变就不碰节点。
+   * </p>
+   */
+  private double[] appliedColumnWidths = new double[0];
+
+  /**
    * 构造。
    *
    * @param columnList 列定义（至少一列）
@@ -335,6 +346,8 @@ public class FTable<T> extends VBox {
       headCells.add(cell);
       head.getChildren().add(cell);
     }
+    appliedColumnWidths = new double[columns.size()];
+    Arrays.fill(appliedColumnWidths, -1);
     rebuildBody();
     applyWidths();
   }
@@ -576,10 +589,16 @@ public class FTable<T> extends VBox {
 
   /**
    * 按当前权重把宽度写进每个单元格。
+   *
+   * <p>
+   * 列边界用「累计宽度的四舍五入」算，而不是「每列各自 floor、末列吃余量」：
+   * 后者会让末列宽度随前面任意一列的取整变化而跳动，拖动时表现为后面几列的内容在抖。
+   * 累计边界只由权重决定，拖动第 i 列时第 i+1 列之后的边界完全不动。
+   * </p>
    */
   private void applyWidths() {
     appliedWidth = getWidth();
-    double available = contentWidth();
+    double available = Math.round(contentWidth());
     if (available <= 0 || columns.isEmpty()) {
       return;
     }
@@ -590,14 +609,21 @@ public class FTable<T> extends VBox {
     if (total <= 0) {
       return;
     }
-    double used = 0;
+    double cumulative = 0;
+    double previousBoundary = 0;
     for (int i = 0; i < columns.size(); i++) {
-      double width = Math.floor(available * weights[i] / total);
-      if (i == columns.size() - 1) {
-        // 末列吃掉取整余量，避免右边漏 1px 空隙
-        width = available - used;
+      cumulative += available * weights[i] / total;
+      // 末列边界固定为总宽，避免累计取整后右边漏 1px
+      double boundary = i == columns.size() - 1 ? available : Math.round(cumulative);
+      double width = boundary - previousBoundary;
+      previousBoundary = boundary;
+      if (i < appliedColumnWidths.length && Math.abs(appliedColumnWidths[i] - width) < 0.01) {
+        // 该列宽度没变：不碰节点，避免把未受影响的列卷进重排
+        continue;
       }
-      used += width;
+      if (i < appliedColumnWidths.length) {
+        appliedColumnWidths[i] = width;
+      }
       setCellWidth(headCells.get(i), width);
       for (RowRef<T> row : rows) {
         if (i < row.node.getChildren().size()) {
