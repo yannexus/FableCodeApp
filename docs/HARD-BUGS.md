@@ -1200,6 +1200,39 @@ HBox 按 pref 比例把**每个**子项各削一点，于是 `Send` 变「Se…�
 
 ---
 
+## HB-035 设置页表格无限变宽：列宽反过来撑大了表的 minWidth
+
+**类型**：布局 / 反馈回路
+
+**现象**：打开 Settings → Agents，Agent 表格越来越宽（窗口宽 1424 时也能涨到远超内容列宽），
+横向滚动条出现后仍继续长；切回别的页签再回来，宽度已经很大。
+
+**排查过程**：表格宽度是 `FTable.applyWidths()` 从 `getWidth()` 算出来的，先怀疑是布局多跑了几轮。
+在离屏模式里连跑 6 次 `applyCss + layout`，宽度稳定在 792，没有复现——说明单靠重复布局不触发。
+于是换一种验证：临时让 `computePrefWidth()` 返回 5000（模拟「pref 比父容器大」），
+修复前表格立刻跟着变宽，修复后仍然钉在 788。差异点就在**单元格的 minWidth**：
+
+```
+setCellWidth(cell, width):
+  cell.setMinWidth(width)   ← 问题
+  cell.setPrefWidth(width)
+  cell.setMaxWidth(width)
+```
+
+**根因**：`minWidth` 是会被父容器沿用的硬约束。设成列宽后，行 / 表 / 设置页的最小宽度都变成了「当前算出的总宽」；
+设置页在 `ScrollPane(fitToWidth=true)` 里，内容最小宽度一变大，视口就不再能把它压回去，
+下一次布局 `getWidth()` 拿到更大的值 → 列宽更大 → minWidth 更大，形成正反馈。
+`pref` 本来也会被父容器覆盖，只有 `min` 不会。
+
+**解法**：
+1. `FTable` 构造里 `setMinWidth(0)` + `setMaxWidth(Double.MAX_VALUE)`——宽度只由父容器驱动，pref 不再参与；
+2. `setCellWidth` 只锁 `pref` / `max`，`minWidth` 一律归 0。
+
+**验证**：settings 五个状态（normal / empty / readonly / dirty / invalid）与修复前逐像素一致；
+临时注入 `prefWidth=5000` 后表格仍保持 788（与上方配置行等宽），不再溢出。
+
+---
+
 ## 附：被有意舍弃的历史条目
 
 2026-11-02 与 FableUI 的旧记录合并时，**原 B-001 / B-002 / B-003 / B-005 / B-006 / B-007 /

@@ -202,6 +202,10 @@ public class FTable<T> extends VBox {
     body.getStyleClass().add("f-table-body");
     // 外框由 CSS 的 1px 边框负责；内边距 1 让行底色不盖住外框（子节点画在父边框之上）
     setPadding(new Insets(1));
+    // 宽度只由父容器决定：列宽是从「当前宽度」算出来的，如果表再按内容反推 pref / min，
+    // 就会形成「算出列宽 -> 内容变宽 -> 表变宽 -> 再算列宽」的正反馈，表现为表格无限自动变宽。
+    setMinWidth(0);
+    setMaxWidth(Double.MAX_VALUE);
     getChildren().addAll(head, body);
     columns(columnList);
     // 宽度变化后重算列宽（窗口缩放 / 面板拖拽都会走到这里）
@@ -609,7 +613,9 @@ public class FTable<T> extends VBox {
    */
   private static void setCellWidth(Node node, double width) {
     if (node instanceof Region region) {
-      region.setMinWidth(width);
+      // min 必须是 0：设成列宽会让「单元格最小宽度之和」成为表的最小宽度，
+      // 父容器（ScrollPane 的 fitToWidth）就会反过来把表撑得更宽，列宽跟着变大 —— 正反馈。
+      region.setMinWidth(0);
       region.setPrefWidth(width);
       region.setMaxWidth(width);
     }

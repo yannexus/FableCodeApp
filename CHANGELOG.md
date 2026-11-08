@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2026-11-08 · 修复表格无限自动变宽（HB-035）
+
+- **现象**：Settings → Agents 表格会持续变宽，直到远超内容列宽。
+- **根因**：`FTable` 用自身宽度算列宽，又把列宽写进单元格的 `minWidth`；
+  设置页在 `ScrollPane(fitToWidth)` 里，内容最小宽度一变大会反过来撑宽表，下一轮再算更大的列宽——正反馈。
+- **修复**：`FTable` 的 `minWidth=0` / `maxWidth=MAX`（宽度只由父容器驱动）；单元格只锁 `pref` / `max`，`min` 归 0。
+- **验证**：settings 五态逐像素零差异；注入 `prefWidth=5000` 的极端场景下表宽仍是 788；
+  `mvn -o test` 69 项通过。
+
 ## 2026-11-08 · 面板宽 / 抽屉高可拖动（D-010 / D-011）
 
 - **命中带不占布局**：`Workbench.wrapPanel` 把面板包进 `StackPane`，9px 命中带贴内缘覆盖；
