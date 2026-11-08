@@ -356,3 +356,102 @@
   6 个 Git 行均无 `tabindex`。
 - **影响范围**：`design/ui-prototype.html`、`01-tokens.css`、`03-shell.css`、`05-git-panel.css`、
   `10-interactions.css`、`04-tabs.js`、`docs/UI_DESIGN.md`、`docs/HANDOFF.md`、`CHANGELOG.md`。
+
+## 2026-11-08 · 文件树 Git 状态改用文件名颜色（UI_DESIGN v2.10）
+
+- **改了什么**：文件树删掉 3 个 `<span class="mark">M</span>` 徽标（及 `03-shell.css` 的
+  `.row .mark` 规则），改为在文件名 `.nm` 本身用文字颜色表达 Git 状态；对应行加 `data-git="modified"`。
+- **一一对应**：`01-tokens.css` 新增 `--git-status-modified`（M 已修改，warning）/ `--git-status-added`
+  （A 新增，success）/ `--git-status-deleted`（D 删除，danger）/ `--git-status-untracked`
+  （U 未跟踪，success，与新增同色）四个语义变量；右侧 `05-git-panel.css` 的 `.st.{m,a,d,u}`
+  与文件树 `.tree .row[data-git=…] .nm` 共用这组变量，颜色严格一致。右侧面板只抽变量、视觉零变化。
+- **着色文件**：逐个核对文件树与 Git 面板文件列表，仅给出现在 Git 面板的 4 个文件着色——
+  `AcpClient.java` / `ChatPanel.java` / `FableCodeFrame.java` / `messages_en.properties`（均 M 已修改）；
+  其余文件保持默认前景色（`--text-2`）。`FableCodeFrame.java` 在 Git 面板 Unstaged/M 但原本无 M 徽标，
+  本轮补上以对齐「一一对应」。Staged / Unstaged / Untracked 是面板分组，不是每文件状态色，不另配色。
+- **可读性 / 交互态**：状态色只声明在 `.nm` 上，父行 hover / focus-visible / `.on` / `.is-open-tab`
+  改的是继承色，压不掉它；折叠箭头 `.tw`、文件图标 `.fi` 与缩进不受影响。`04-tabs.js` 无 M 徽标
+  DOM 依赖，展开/折叠与键盘导航逻辑不动。
+- **文档**：`UI_DESIGN.md` 升 v2.10（版本头、§4.1 状态色规则、§5.2 / §8.1、实现基线），
+  原型头部版本同步。HANDOFF 的 D-014 / D-015 未提 M 标记 / 状态展示规则，不改；JavaFX 侧文件名
+  状态着色未回改，如需登记可另起一条偏差。
+- **验证**：`node --check design/prototype/js/*.js` 全通过；`git diff --check` 退出 0；
+  `mvn -q -DskipTests compile` 退出 0。Edge 无头 1440×900（`#git` 场景）CDP 实测：
+  `.row .mark` 数量 0；4 个着色文件名与 5 个 `.st.m` 字母同为 `rgb(229,192,122)`，
+  `.st.u`（scratch.md）为 `rgb(76,195,138)`，未着色行保持 `rgb(162,166,176)`；
+  强制 `:hover` / `:focus-visible` 与加 `.on` 后文件名色不变；`.tree` `overflow-x:auto`、
+  行 `min-width:max-content`；docs 折叠 `false→true` 且子项显示、再点复原；
+  ArrowDown 焦点 `fablecode→src`。截图 `target/v210-shots/git.png`。
+- **影响范围**：`design/ui-prototype.html`、`01-tokens.css`、`03-shell.css`、`05-git-panel.css`、
+  `docs/UI_DESIGN.md`、`CHANGELOG.md`（本轮不改 JS、不改 HANDOFF、不动右侧面板展示）。
+
+## 2026-11-08 · 补齐 Git 状态陈列 + 左右文件名颜色一一对应 + 徽标垂直居中（UI_DESIGN v2.11）
+
+- **前提**：原型是 UI 参考模版，要尽可能陈列各种 UI 状态，**不模拟一次真实 git 状态**。故删除态 D
+  仍列入文件树、同一文件同现 Staged / Unstaged、各分组混放不同状态，都是刻意示例，不按真实仓库省略。
+- **改了什么**：右侧 Git 面板**每行文件名**（`.fn`）也按状态着色——行加 `data-git`，`05-git-panel.css`
+  用 `.git-file[data-git=…] .fn` 引用 `--git-status-*`，与文件树 `.tree .row[data-git] .nm` 共用同一组
+  变量。上一轮只给文件树 `.nm` 和右侧 `.st` 徽标上色、方向不完整，本轮补齐。
+- **状态陈列（双向一一对应）**：M / A / D / U 四种状态都有实例行与对应着色文件树条目。M 已修改
+  `--git-status-modified` rgb(229,192,122)：AcpClient.java / ChatPanel.java / FableCodeFrame.java /
+  messages_en.properties；A 新增 `--git-status-added` rgb(76,195,138)：AcpSession.java（acp 下新增）；
+  D 删除 `--git-status-deleted` rgb(240,160,160)：LegacyTransport.java（acp 下，删除态仍陈列）；
+  U 未跟踪 `--git-status-untracked` rgb(76,195,138，与 A 同色)：scratch.md（新增 `notes` 目录）。
+  Staged(3) / Unstaged(4) / Untracked(1) 共 8 行，AcpClient.java 同现两组（§8.1 既定示例）。
+- **`.st` 垂直居中**：根因不是缺 `align-items:center`（已有、box 偏差 0），而是无单位 `line-height:1.5`
+  被 `.st`(11px) / `.fn`(12.5px) 各自字号重算成 16.5 / 18.75px，文字中心错位。修法：`05-git-panel.css`
+  给 `.git-file` 固定 `line-height:18px`（按长度继承，三子元素共用同一行盒），显式 `flex:0 0 auto`，
+  保留 `align-items:center` / `gap:8px` / `min-width:max-content`。
+- **文档**：`UI_DESIGN.md` 升 v2.11（版本头、本次修订、§4.1 / §5.2 / §8.1、实现基线），原型头部同步。
+  HANDOFF 的 D-014 / D-015 未提状态展示规则，不改；JavaFX 侧文件名状态着色未回改。
+- **验证**：`node --check design/prototype/js/*.js` 全通过；`git diff --check` 退出 0；
+  `mvn -q -DskipTests compile` 退出 0。Edge 无头 1440×900（`#git`）CDP 实测
+  （`target/verify-v211.js`）：修前真实 v2.10 状态 6 行文字中心 Y 偏差 max **0.125 px**、
+  修前同 8 行模拟（注入 `line-height:1.5`）0.125 px → 修后 8 行 **0 px**（box 偏差始终 0）；
+  左右颜色：文件树 7 条着色 / 右侧 8 行 7 个唯一文件，`missingInTree=[]` / `missingInPanel=[]` /
+  `mismatches=[]`，每行 `.st` 与 `.fn` 颜色一致；四种状态 RGB 如上；行高统一 `18px|18px|18px`、
+  `flex-shrink:0` / `alignItems:center` / 重叠 `[]` / `.git-file:hover` 规则 0 条 / 无 tabindex；
+  横向滚动 `.git-scroll` `clientWidth=287 / scrollWidth=568`、行 `min-width:max-content`；
+  docs 折叠 `false→true` 且子项显示、再点复原；ArrowDown 焦点 `fablecode→src`；
+  强制 `:hover` / `:focus-visible` 与加 `.on` 后文件树 `.nm`、面板 `.fn` 状态色均不变。
+  截图 `target/v211-shots/git.png`、`git-panel.png`、`report.json`。
+- **影响范围**：`design/ui-prototype.html`、`05-git-panel.css`、`docs/UI_DESIGN.md`、`CHANGELOG.md`
+  （沿用 `01-tokens.css` / `03-shell.css` 的 v2.10 变量与文件树规则，不改 JS / HANDOFF / Java）。
+
+## 2026-11-08 · U 独立色 / D 灰色系 / 删除态只在 Git 面板展示（UI_DESIGN v2.12）
+
+- **前提**：工作区仍有前两轮（v2.10 + v2.11）未提交改动，全部保留，未 reset / checkout / 丢弃；本轮不提交、不 push。
+- **U 独立色**：`01-tokens.css` 的 `--git-status-untracked` 由 `--success-text` #4cc38a（与 A 同色）改为
+  既有 `--accent-text` #b9bcff（紫/蓝，此前已用于 `.btn-primary` / `.bp-item .cur`，但未用于 git 状态）。
+  沿用语义 `-text` 角色而非 `--accent` 基色，符合 §4.1「文字不拿填充基色」；深色底上对比度约 9.4:1，
+  与 A 绿 #4cc38a 三通道差 [109,7,117]，明显可区分。不新增 token、不散落硬编码色值。
+- **D 灰色系**：`--git-status-deleted` 由 `--danger-text` #f0a0a0 改为 `--text-2` #a2a6b0 中性灰
+  （R/G/B = 162/166/176，最大通道差 14，属灰；与 #f0a0a0 明显不同），在 `--surface` #1c1d22 上
+  对比度 6.9:1 ≥ AA。变量保留，供右侧面板使用。
+- **文件树不再显示 D**：`design/ui-prototype.html` 删去 `LegacyTransport.java`（`data-git="deleted"`）行，
+  树内 `data-git="deleted"` 条目归零、树中不再出现 `LegacyTransport.java`；右侧 Git 面板 D 行
+  （`.st.d` 与 `data-git="deleted"` 的 `.fn`）保留，否则无法展示 D 状态。`03-shell.css` 删掉已无实例的
+  `.tree .row[data-git="deleted"] .nm` 规则。`04-tabs.js` 无 `LegacyTransport` / `data-git=deleted`
+  依赖，未改动，键盘导航不受影响。
+- **一一对应的收敛**：M / A / U 仍左右一一对应，D 仅右侧面板有。按用户明确要求执行，文档如实写明
+  「删除态文件只在 Git 面板展示，文件树不显示」，不为凑一一对应把 D 加回树里。
+- **保持**：`--git-status-modified` #e5c07a / `--git-status-added` #4cc38a 不变；`.st` 固定
+  `line-height:18px` 与 `flex:0 0 auto`（`05-git-panel.css:18/20`）不动；左右面板横向滚动不压缩文件名、
+  徽标垂直居中、文件树无 M 徽标、目录展开/折叠与键盘导航、右侧行只读无 hover、hover / focus / `.on`
+  下着色不丢。`05-git-panel.css` 的 `.st.*` 与 `.git-file[data-git] .fn` 全部引用 `--git-status-*`，
+  改变量即生效，本轮未改。
+- **文档**：`UI_DESIGN.md` 升 v2.12（版本头、本次修订、实现基线、§4.1 / §5.2 / §8.1），原型头部版本同步。
+  HANDOFF 的 D-014 / D-015 未涉及状态展示规则，不改；JavaFX 侧文件名状态着色仍未回改。
+- **验证**：`node --check design/prototype/js/*.js` 全通过；`git diff --check` 退出 0；
+  `mvn -q -DskipTests compile` 退出 0。Edge 无头 1440×900（`#git`）CDP 实测（`target/verify-v212.js`）：
+  四态 RGB M rgb(229,192,122) / A rgb(76,195,138) / U rgb(185,188,255) / D rgb(162,166,176)；
+  U≠A（通道差 [109,7,117]）；D 通道差 14、对比度 6.9:1、与 #f0a0a0 不同；树内 `deleted` 条目 0、
+  `LegacyTransport.java` 0，右侧 D 行 1（`.st.d` 1）；M/A/U 6 对左右 color 逐一相同、每行 `.st` 与 `.fn`
+  同色；8 行文字中心 Y 偏差 max 0 px、box 偏差 0 px、行高统一 `18px|18px|18px`、`flex-shrink:0`、
+  `alignItems:center`、重叠 `[]`；`.git-scroll` `clientWidth=287 / scrollWidth=568` 可横滚、
+  行 `min-width:max-content`、`.git-file:hover` 规则 0 条、无 tabindex；docs 折叠 `false→true` 且子项显示、
+  再点复原；ArrowDown 焦点 `fablecode→src`、End 到 `notes/scratch.md`；强制 `:hover` / `:focus-visible`
+  与加 `.on` 后文件树 `.nm`、面板 `.fn` / `.st` 状态色全部保持。截图 `target/v212-shots/git.png`、
+  `git-panel.png`、`tree.png`、`report.json`。
+- **影响范围**：`design/ui-prototype.html`、`01-tokens.css`、`03-shell.css`、`docs/UI_DESIGN.md`、`CHANGELOG.md`
+  （不改 `05-git-panel.css` / JS / HANDOFF / Java）。

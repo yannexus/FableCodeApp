@@ -80,7 +80,14 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 .row.is-collapsed .tw svg{transform:rotate(-90deg)}
 .row .fi{width:16px;height:16px;flex:none;color:var(--text-3)}
 .row .nm{white-space:nowrap}
-.row .mark{margin-left:auto;font-size:11px;font-weight:600;color:var(--warning-text)}
+/* 文件树文件名颜色：M / A / U 与右侧 Git 面板状态一一对应（01-tokens.css 的 --git-status-*）。
+   删除态 D 只在右侧 Git 面板展示、文件树不显示，故此处无 deleted 规则（§5.2 / §8.1）。
+   颜色只声明在 .nm 上，父级 .row 的 hover / focus-visible / .on / .is-open-tab 改的是
+   继承色，压不掉 .nm 自身声明，状态色在交互态下不丢失；未改动文件不命中规则，保持默认前景色。
+   折叠箭头 .tw 与文件图标 .fi 不受影响。 */
+.tree .row[data-git="modified"] .nm{color:var(--git-status-modified)}
+.tree .row[data-git="added"] .nm{color:var(--git-status-added)}
+.tree .row[data-git="untracked"] .nm{color:var(--git-status-untracked)}
 
 /* ---------- Agent sessions ---------- */
 .sessions-view{flex:1;display:flex;flex-direction:column;min-height:0}

@@ -40,6 +40,16 @@
   --danger-faint:rgba(228,106,106,.06);
   --danger-border:rgba(228,106,106,.32);
 
+  /* Git 状态色：右侧面板状态字母 .git-file .st.{m,a,d,u}、右侧文件名 .git-file[data-git] .fn
+     与文件树 .tree .row[data-git] .nm 共用同一组变量，不散落字面量（§4.1 / §5.2 / §8.1）。
+     取值沿用语义 -text 角色：M=warning-text，A=success-text，U=accent-text（独立色，与 A 的绿
+     明显区分），D=text-2 中性灰。删除态只在右侧 Git 面板展示、文件树不显示，故
+     --git-status-deleted 仅供面板使用；M / A / U 仍左右一一对应。 */
+  --git-status-modified:var(--warning-text);
+  --git-status-added:var(--success-text);
+  --git-status-deleted:var(--text-3);
+  --git-status-untracked:var(--accent-text);
+
   /* 窗口关闭按钮（§11.1 标题栏例外）：与 danger 语义无关，单独命名 */
   --close-btn-hover:#c94a4a;
   --close-btn-active:#a83b3b;
