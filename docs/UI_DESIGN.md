@@ -159,7 +159,7 @@
 **文件树与 Git 面板文件名颜色**：上表的 `-text` 角色再按
 Git 状态抽成 `--git-status-modified`（M 已修改，warning-text #e5c07a）/ `--git-status-added`
 （A 新增，success-text #4cc38a）/ `--git-status-untracked`（U 未跟踪，accent-text #b9bcff，
-独立色、与 A 的绿明显区分）/ `--git-status-deleted`（D 删除，text-2 中性灰 #a2a6b0）四个语义变量。
+独立色、与 A 的绿明显区分）/ `--git-status-deleted`（D 删除，text-3 中性灰 #71757f）四个语义变量。
 右侧面板状态字母 `.git-file .st.{m,a,d,u}`、右侧文件名 `.git-file[data-git=…] .fn` 与文件树
 `.tree .row[data-git=…] .nm` 三者共用这组变量，不另起字面量；M / A / U 同名文件左右颜色恒定一致、
 双向一一对应。**D 删除态是例外：删除态文件只在右侧 Git 面板展示，文件树不显示**（用户明确
@@ -388,7 +388,8 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 ### 8.1 只读 Git 面板
 
-顶部为当前分支和 Refresh，下面是 Staged、Unstaged、Untracked 分组及数量；空分组可折叠。同一文件可同时出现在暂存与未暂存组，不错误去重。每行显示状态字母/图标、文件名与次级目录；长路径 tooltip 完整。首期不提供 stage、commit、merge、stash 等操作。改动文件行是只读展示，不响应点击、悬停或选中；分组标题的折叠是唯一可点击行为。长文件名与目录不压缩省略，超出面板宽度时面板出横向滚动条。每行**状态字母与文件名**的颜色：M / A / U 与文件树同名文件一一对应（§4.1 / §5.2），两侧共用 `--git-status-*` 变量；**D 删除态只在 Git 面板展示，文件树不显示**。状态字母词汇表为 M / A / D / U 四类：M 已修改 `--git-status-modified` #e5c07a、A 新增 `--git-status-added` #4cc38a、U 未跟踪 `--git-status-untracked` → `--accent-text` #b9bcff（独立色，与 A 的绿明显区分）、D 删除 `--git-status-deleted` → `--text-2` 中性灰 #a2a6b0（灰色系，R/G/B 接近，不再是红 #f0a0a0）。四种状态在 Staged / Unstaged / Untracked 各分组均有实例行（原型是参考模版，刻意陈列，不模拟真实仓库）。右侧 `.git-file` 行用固定长度 `line-height:18px` + `display:flex; align-items:center` 统一 `.st` / `.fn` / `.dir` 的行盒——不能用无单位 `1.5`，它会被 `.st`(11px) / `.fn`(12.5px) 各自字号重算成 16.5 / 18.75px 导致文字中心错位；徽标 `flex:0 0 auto`、`gap:8px` 不压缩不重叠，全部状态行垂直居中。`min-width:max-content` 横向滚动与只读展示（无 hover / 选中 / tabindex）不变。
+顶部为当前分支和 Refresh，下面是 Staged、Unstaged、Untracked 分组及数量；空分组可折叠。同一文件可同时出现在暂存与未暂存组，不错误去重。每行显示状态字母/图标、文件名与次级目录；长路径 tooltip 
+完整。首期不提供 stage、commit、merge、stash 等操作。改动文件行是只读展示，不响应点击、悬停或选中；分组标题的折叠是唯一可点击行为。长文件名与目录不压缩省略，超出面板宽度时面板出横向滚动条。每行**状态字母与文件名**的颜色：M / A / U 与文件树同名文件一一对应（§4.1 / §5.2），两侧共用 `--git-status-*` 变量；**D 删除态只在 Git 面板展示，文件树不显示**。状态字母词汇表为 M / A / D / U 四类：M 已修改 `--git-status-modified` #e5c07a、A 新增 `--git-status-added` #4cc38a、U 未跟踪 `--git-status-untracked` → `--accent-text` #b9bcff（独立色，与 A 的绿明显区分）、D 删除 `--git-status-deleted` → `--text-3` 中性灰 #71757f（灰色系，R/G/B 接近，不再是红 #f0a0a0）。四种状态在 Staged / Unstaged / Untracked 各分组均有实例行（原型是参考模版，刻意陈列，不模拟真实仓库）。右侧 `.git-file` 行用固定长度 `line-height:18px` + `display:flex; align-items:center` 统一 `.st` / `.fn` / `.dir` 的行盒——不能用无单位 `1.5`，它会被 `.st`(11px) / `.fn`(12.5px) 各自字号重算成 16.5 / 18.75px 导致文字中心错位；徽标 `flex:0 0 auto`、`gap:8px` 不压缩不重叠，全部状态行垂直居中。`min-width:max-content` 横向滚动与只读展示（无 hover / 选中 / tabindex）不变。
 
 加载保留上次快照并标记刷新中；错误保留快照并标记过期。非仓库、git 缺失、超时、干净工作区分别呈现。Refresh 去重，旧工作区的结果不得覆盖新工作区。分支条与 Git 面板共享服务快照，不各自轮询。
 
