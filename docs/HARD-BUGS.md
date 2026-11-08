@@ -1297,6 +1297,76 @@ step=2 widths=[223,  79, 303, 95, 96]
 
 ---
 
+## HB-038 抽屉拉不动：CSS 写死高度压过了 Java 的 setPrefHeight
+
+**类型**：样式优先级 / 尺寸真源
+
+**现象**：抽屉上缘有命中带、hover 也能看到强调线，但上下拖动毫无反应，抽屉始终 200 高。
+
+**排查过程**：用合成事件拖动命中带并打印 `getLayoutBounds().getHeight()` 与 `getPrefHeight()`：
+
+```
+step=1 dy=-4  drawerH=200.0 prefH=204.0
+step=2 dy=-8  drawerH=200.0 prefH=208.0
+step=3 dy=-12 drawerH=200.0 prefH=212.0
+```
+
+`pref` 在变、实际高度不动——说明拖拽逻辑没问题，是布局把实际高度钉住了。查 `.f-drawer` 的样式：
+
+```css
+.f-drawer { -fx-min-height: 200; -fx-pref-height: 200; -fx-max-height: 200; }
+```
+
+**根因**：JavaFX 的 CSS 来源优先级是 USER_AGENT < USER < AUTHOR < INLINE。
+`setPrefHeight()` 属于 USER，样式表属于 AUTHOR——**CSS 会盖掉 Java 的 setter**。
+`FDrawer` 在构造里设了三档高度，样式表里又写死 200，拖动改了 pref 也被 CSS 压回 200。
+
+**解法**：
+1. 删掉 `.f-drawer` 里的三行高度，尺寸只由 `FDrawer` 管理（140 / 200 / 320）。
+2. `setDrawerHeight()` 让 `minHeight` 跟着目标高度一起走：VBox 空间不足时会先把最后一个子节点压到
+   `minHeight`，只改 `prefHeight` 会被压回 140。
+3. 默认 `minHeight` 取 200（不是 140），否则一启动就被压到 140。
+4. 中央区高度变化时把抽屉夹回动态上限，避免窗口变矮后抽屉顶掉消息区。
+
+**验证**：合成拖动 20 步，抽屉高度 200 → 204 → … → 236 连续变化；drawer / standard / git 三个场景截图与修改前逐像素一致。
+
+---
+
+## HB-039 图标「消失」：LucideIcon 只挂了调用方给的类，没有兜底颜色
+
+**类型**：样式 / 组件默认值
+
+**现象**：空页签页的两个按钮只显示文字、左侧一块 15px 空白；面板标题栏的 ＋ / 刷新、页签栏的 ＋ / …、
+工具栏里的若干图标也时有时无。看着像「部分 SVG 缺失」。
+
+**排查过程**：先怀疑图元解析（`FILE_CODE` 的路径带圆弧），但 `PLUS` 是最简单的两条 path 也不显示。
+再看 `LucideIcon.create()`：
+
+```java
+shape.setFill(Color.TRANSPARENT);
+if (styleClass != null) shape.getStyleClass().add(styleClass);   // 只挂调用方的类
+```
+
+调用方传的是 `fx-button-icon-shape`、`fx-tool-icon`、`fx-tab-icon` 这类类名，而 CSS 里**没有对应规则**；
+描边色停留在 JavaFX 默认的黑色，压在深色底上就是「不存在」。空白仍然占 15px，
+按钮的图文组因此整体偏移，看起来像「label 没居中」。
+
+**根因**：组件的默认色依赖「调用方一定传了一个 CSS 里定义过的类」，这是一个没有兜底的隐式契约。
+同类隐式契约还有：只给形状挂类、不给视口挂 `f-icon`，导致 `.f-icon .f-icon-shape` 的兜底规则也匹配不上。
+
+**解法**：`LucideIcon.create()` 给每个图元追加 `f-icon-shape-outline`，`base.css` 里用**单类**选择器
+（0,1,0）给一个默认描边色；调用方的自定义类同特异性、写在后面即可覆盖。这样：
+- 没传类 → 用默认正文色，图标可见；
+- 传了已定义的类（如 `.fx-activity-icon`）→ 覆盖默认；
+- 传了未定义的类 → 退化为默认色，而不是消失。
+
+**验证**：空页签（临时场景）、permission、settings 三处截图，按钮图标、面板工具图标、页签工具图标全部出现；
+按钮图文组水平居中（左右留白差 ≤1px）；`mvn -o test` 69 项通过。
+
+**教训**：组件给节点挂样式类时，必须有「类没定义也不至于不可见」的兜底，否则缺失是静默的。
+
+---
+
 ## 附：被有意舍弃的历史条目
 
 2026-11-02 与 FableUI 的旧记录合并时，**原 B-001 / B-002 / B-003 / B-005 / B-006 / B-007 /

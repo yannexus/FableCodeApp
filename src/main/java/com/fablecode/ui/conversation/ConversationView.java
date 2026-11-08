@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -29,6 +31,12 @@ public final class ConversationView extends StackPane {
 
   /** 消息列（限宽 840）。 */
   private final VBox thread = new VBox();
+
+  /**
+   * 消息列宿主：ScrollPane 会把内容放在左上角，原型 `.thread{margin:0 auto}` 的水平居中
+   * 在 JavaFX 里要靠外面这层 StackPane 才能成立（否则消息列贴着左缘，和输入器不同轴）。
+   */
+  private final StackPane holder = new StackPane(thread);
 
   /** 滚动容器。 */
   private final FScrollPane scroll = new FScrollPane();
@@ -59,7 +67,8 @@ public final class ConversationView extends StackPane {
     thread.setFillWidth(true);
     thread.setAlignment(Pos.TOP_LEFT);
 
-    scroll.setContent(thread);
+    holder.setAlignment(Pos.TOP_CENTER);
+    scroll.setContent(holder);
     scroll.getStyleClass().add("fx-conversation-scroll");
     scroll.setFitToWidth(true);
 
@@ -73,7 +82,18 @@ public final class ConversationView extends StackPane {
    * @param empty 空态节点
    */
   public void showEmpty(Node empty) {
+    // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，
+    // 只塞进 thread 会贴在顶部（滚动态内容高度 = 内容 pref）。
+    thread.setAlignment(Pos.CENTER);
+    // 让消息列自身也能被拉满：StackPane 只有在子节点 maxHeight 允许时才会把它撑到宿主高度
+    thread.setMaxHeight(Double.MAX_VALUE);
     thread.getChildren().setAll(empty);
+    VBox.setVgrow(empty, Priority.ALWAYS);
+    if (empty instanceof Region region) {
+      region.setMaxHeight(Double.MAX_VALUE);
+    }
+    // 让内容高度跟随视口，空态才有「一整块可居中的高度」
+    scroll.setFitToHeight(true);
   }
 
   /**
@@ -82,6 +102,10 @@ public final class ConversationView extends StackPane {
    * @param items 条目
    */
   public void setItems(List<ConversationItem> items) {
+    // 有消息时按内容高度滚动，不再拉满视口
+    scroll.setFitToHeight(false);
+    thread.setAlignment(Pos.TOP_LEFT);
+    thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
     approvalNode = null;
     for (ConversationItem item : items) {

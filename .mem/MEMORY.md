@@ -64,6 +64,8 @@
   `FButton.Size` 只挂类（高度 `base`、字号 `typography`），**禁止行内样式**。
 - **尺寸夹取的时序坑**：`root.widthProperty()` 首次会报 0 / 中间值，任何「只缩小不放大」的夹取
   （面板宽、抽屉高）必须在宽度 ≥900 时才执行，否则启动即被压到最小值（HB-034）。
+- **原型 → JavaFX 移植检查单**：`.agents/AGENTS.md` §6（几何归属、像素栅格、状态覆盖、
+  交互态验收、真窗口验证）。2026-11-08 表格连续返工 5 次的复盘就在那里。
 - **行按下态**：行不是 ButtonBase，`FRows.install(node)` 维护 `:pressed`；离屏验收用
   `-Dfablecode.shot.force=.f-tab:pressed`（布局之后置伪类，早于 applyCss 会 0 命中）。
 - **窗口是 EXTENDED**：`stage.setWidth/Height` 是含边框尺寸，场景比窗口小一圈（1440×900 窗口 → 1424×892 场景）；

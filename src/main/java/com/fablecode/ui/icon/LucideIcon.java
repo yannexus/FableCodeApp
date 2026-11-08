@@ -196,6 +196,9 @@ public final class LucideIcon {
       shape.setStrokeWidth(STROKE);
       shape.setStrokeLineCap(StrokeLineCap.ROUND);
       shape.setStrokeLineJoin(StrokeLineJoin.ROUND);
+      // 兜底样式类：调用方给的类若在 CSS 里没有颜色规则，描边会保持默认黑色 -> 深色背景上「图标消失」。
+      // 这里先挂 f-icon-shape-outline（base.css 里有一条单类默认色），自定义类再挂上去覆盖它。
+      shape.getStyleClass().add("f-icon-shape-outline");
       if (styleClass != null) {
         shape.getStyleClass().add(styleClass);
       }

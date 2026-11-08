@@ -204,6 +204,15 @@ public final class Workbench extends StackPane {
     });
     leftPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
     rightPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
+    // 窗口变矮时把抽屉夹回上限（抽屉的 min 会跟着拖动值走，不夹会顶掉消息区）
+    centerBox.heightProperty().addListener((obs, oldValue, value) -> {
+      if (value.doubleValue() > 0 && !drawer.isCollapsed()) {
+        double limit = maxDrawerHeight();
+        if (drawer.drawerHeight() > limit) {
+          drawer.setDrawerHeight(limit, limit);
+        }
+      }
+    });
 
     initActivityBars();
     initPanels();
@@ -329,6 +338,9 @@ public final class Workbench extends StackPane {
     handle.setFocusTraversable(true);
 
     StackPane wrap = new StackPane(paneHost, handle);
+    // 内容区必须能被压缩：否则 VBox 空间不够时会去压抽屉（压到 minHeight 140），
+    // 表现为「抽屉高度拖不动、一拖就贴到底」
+    wrap.setMinHeight(0);
     StackPane.setAlignment(handle, Pos.BOTTOM_CENTER);
     // 抽屉折叠时命中带一起隐藏：此时抽屉由状态栏打开，没有可拖的上缘
     handle.visibleProperty().bind(drawer.visibleProperty());

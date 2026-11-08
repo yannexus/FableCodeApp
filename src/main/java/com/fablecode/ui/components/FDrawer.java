@@ -60,8 +60,10 @@ public class FDrawer extends VBox {
    */
   public FDrawer() {
     getStyleClass().add("f-drawer");
-    // 高度按 min / pref / max 三档：pref 是默认 200，拖拽只改 pref
-    setMinHeight(DRAWER_MIN_HEIGHT);
+    // 高度按 min / pref / max 三档，默认 200。min 先取 200：
+    // VBox 空间不足时会把最后一个子节点压到 min，min=140 会让抽屉一启动就贴到底；
+    // 拖动时 setDrawerHeight 会把 min 跟着目标高度一起放下来（最低 140）。
+    setMinHeight(DRAWER_HEIGHT);
     setPrefHeight(DRAWER_HEIGHT);
     setMaxHeight(DRAWER_MAX_HEIGHT);
 
@@ -107,13 +109,18 @@ public class FDrawer extends VBox {
    */
   public void setDrawerHeight(double value, double max) {
     double limit = Math.max(DRAWER_MIN_HEIGHT, Math.min(DRAWER_MAX_HEIGHT, max));
-    setPrefHeight(Math.max(DRAWER_MIN_HEIGHT, Math.min(limit, value)));
+    double height = Math.max(DRAWER_MIN_HEIGHT, Math.min(limit, value));
+    // min 必须跟着 pref 一起走：VBox 空间不足时会先把最后一个子节点压到 minHeight，
+    // 只改 pref 的话抽屉会被压回 140，看起来就是「拉不动」。
+    setMinHeight(height);
+    setPrefHeight(height);
   }
 
   /**
    * 复位到默认高度。
    */
   public void resetDrawerHeight() {
+    setMinHeight(DRAWER_HEIGHT);
     setPrefHeight(DRAWER_HEIGHT);
   }
 

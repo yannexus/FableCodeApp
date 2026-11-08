@@ -142,6 +142,15 @@
 /* ==================== 图标（SVG） ==================== */
 
 /*
+ * 兜底描边色：LucideIcon.create 给每个图元挂 f-icon-shape-outline。
+ * 这里用**单类**选择器（0,1,0），调用方的自定义类同特异性、写在后面即可覆盖；
+ * 没有自定义类的图标也不会变成「黑描边 = 看不见」。
+ */
+.f-icon-shape-outline {
+    -fx-stroke: -fx-fablex-text-regular;
+}
+
+/*
  * 图标节点的着色分两类（见 com.fablex.icon.SvgNodeBuilder）：
  *   1) 跟随主题：fill 未指定 / currentColor 的形状带 .f-icon-shape，描边型图标带 .f-icon-shape-outline
  *      —— 颜色只在这里给，切主题零成本，不需要重建节点；
@@ -514,6 +523,9 @@
 .f-button-bare:hover {
     -fx-background-color: -fx-fablex-fill;
     -fx-text-fill: -fx-fablex-text-primary;
+    /* 必须显式声明：.f-button:hover 会把边框染成 border-hover，这里不写就会被继承出来，
+       状态栏按钮悬停时会「有时有边框、有时没有」（点了按钮拿到焦点后又被 :focused 盖掉） */
+    -fx-border-color: transparent;
 }
 
 /* 按下用 --sunken（原型 .sb-btn:active{background:var(--sunken)}），比 surface-pressed 更深一档 */
@@ -1213,9 +1225,11 @@
 /* ---------- FDrawer（200 高，头部 32） ---------- */
 
 .f-drawer {
-    -fx-min-height: 200;
-    -fx-pref-height: 200;
-    -fx-max-height: 200;
+    /*
+     * 高度不写在 CSS 里：FDrawer 用 min/pref/max 三档管理（140 / 200 / 320）。
+     * CSS 的优先级高于 Java 的 setter（AUTHOR > USER），这里一旦写死 200，
+     * 拖动改 prefHeight 会被样式表压回去 —— 表现就是「抽屉拉不动」。
+     */
     -fx-background-color: -fx-fablex-control-background;
     -fx-border-color: -fx-fablex-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
@@ -1972,8 +1986,9 @@
 /* ---------- FTable（原型 .agent-table-wrap + .agent-table） ---------- */
 
 /*
- * 外框与圆角由容器负责（原型 .agent-table-wrap）：table 自身 overflow:hidden 不生效，
- * 圆角也会被行底色吃掉。这里 1px 边框 + 1px 内边距（Java 侧设置），行底色不会盖住框线。
+ * 外框与圆角由容器负责（原型 .agent-table-wrap）。
+ * 只画 1px 边框、不加内边距：边框已计入 insets，行与表头会排在边框内侧；
+ * 额外 padding 会在边框和内容之间露出一条 1px 的窗口底色缝。
  */
 .f-table {
     -fx-background-color: transparent;
@@ -2030,6 +2045,14 @@
 
 .f-table-row:selected {
     -fx-background-color: -fx-fablex-accent-soft;
+}
+
+/*
+ * 末行被选中时把底部两角收圆：表格没有内边距，行底色会一直铺到外框，
+ * 不收圆角就会把外框的圆角盖成直角（原型靠 .agent-table-wrap 的 overflow:hidden 遮住）。
+ */
+.f-table-row-last:selected {
+    -fx-background-radius: 0 0 5 5;
 }
 
 .f-table-cell-box {

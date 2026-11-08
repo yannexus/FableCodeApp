@@ -11,7 +11,6 @@ import java.util.function.Function;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.css.PseudoClass;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
@@ -211,8 +210,8 @@ public class FTable<T> extends VBox {
     head.setPrefHeight(HEAD_HEIGHT);
     head.setMaxHeight(HEAD_HEIGHT);
     body.getStyleClass().add("f-table-body");
-    // 外框由 CSS 的 1px 边框负责；内边距 1 让行底色不盖住外框（子节点画在父边框之上）
-    setPadding(new Insets(1));
+    // 外框由 CSS 的 1px 边框负责；不要再加内边距：边框本身已经计入 insets，
+    // 子节点会排在边框内侧，额外 padding 只会在边框与内容之间留一条 1px 的底色缝。
     // 宽度只由父容器决定：列宽是从「当前宽度」算出来的，如果表再按内容反推 pref / min，
     // 就会形成「算出列宽 -> 内容变宽 -> 表变宽 -> 再算列宽」的正反馈，表现为表格无限自动变宽。
     setMinWidth(0);
@@ -584,7 +583,10 @@ public class FTable<T> extends VBox {
    * @return 宽度
    */
   private double contentWidth() {
-    return Math.max(0, getWidth() - getPadding().getLeft() - getPadding().getRight() - 2);
+    // 必须用 snappedInsets：高 DPI 下 JavaFX 会把 1px 边框/内边距吸附到 1/scale 的整数倍
+    //（1.25 倍屏实测每边 2.4px，而不是 2px）。按固定 4px 算会和真实内容盒差 0.8px，
+    // 列宽之和超出内容盒后 HBox 会把所有列按比例压缩，宽度变成小数、每帧重排 —— 这就是拖动时的抖动。
+    return Math.max(0, getWidth() - snappedLeftInset() - snappedRightInset());
   }
 
   /**
@@ -598,8 +600,12 @@ public class FTable<T> extends VBox {
    */
   private void applyWidths() {
     appliedWidth = getWidth();
-    double available = Math.round(contentWidth());
-    if (available <= 0 || columns.isEmpty()) {
+    double scale = pixelScale();
+    // 以「设备像素」为单位分配：JavaFX 会把 Region 的宽高吸附到 1/scale 的整数倍（125% 屏是 0.8px）。
+    // 如果按 1px 取整，每列会被向上吸附 0~0.8px，宽度之和超过内容盒，HBox 只能压缩/溢出，
+    // 累积的 x 每帧在两种取整结果之间跳 —— 这就是拖动时后面几列「抖」的来源。
+    double availableDevice = Math.floor(contentWidth() * scale + 1e-6);
+    if (availableDevice <= 0 || columns.isEmpty()) {
       return;
     }
     double total = 0;
@@ -612,12 +618,12 @@ public class FTable<T> extends VBox {
     double cumulative = 0;
     double previousBoundary = 0;
     for (int i = 0; i < columns.size(); i++) {
-      cumulative += available * weights[i] / total;
-      // 末列边界固定为总宽，避免累计取整后右边漏 1px
-      double boundary = i == columns.size() - 1 ? available : Math.round(cumulative);
-      double width = boundary - previousBoundary;
+      cumulative += availableDevice * weights[i] / total;
+      // 末列边界固定为总宽，避免累计取整后右边漏一个设备像素
+      double boundary = i == columns.size() - 1 ? availableDevice : Math.round(cumulative);
+      double width = (boundary - previousBoundary) / scale;
       previousBoundary = boundary;
-      if (i < appliedColumnWidths.length && Math.abs(appliedColumnWidths[i] - width) < 0.01) {
+      if (i < appliedColumnWidths.length && Math.abs(appliedColumnWidths[i] - width) < 1e-6) {
         // 该列宽度没变：不碰节点，避免把未受影响的列卷进重排
         continue;
       }
@@ -631,6 +637,19 @@ public class FTable<T> extends VBox {
         }
       }
     }
+  }
+
+  /**
+   * 当前渲染缩放（125% 屏返回 1.25），用于把列宽对齐到设备像素栅格。
+   *
+   * @return 缩放系数（拿不到窗口时按 1 处理）
+   */
+  private double pixelScale() {
+    if (getScene() == null || getScene().getWindow() == null) {
+      return 1;
+    }
+    double scale = getScene().getWindow().getOutputScaleX();
+    return scale > 0 ? scale : 1;
   }
 
   @Override

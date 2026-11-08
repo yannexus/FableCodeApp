@@ -48,6 +48,10 @@ Vue / React 中，以下位置均需注释：
 
 当agent需要预览生成的UI时，优先考虑**离屏渲染**截图。
 
+离屏截图只覆盖静态常态：交互态（hover / pressed / focus / 拖动）要用
+`-Dfablecode.shot.force=<selector>:<pseudo>` 单独出图；同时看 100% / 125% / 150% 三档缩放。
+原型 → JavaFX 的移植检查单见 `AGENTS.md` §6。
+
 ## 10. 数据库结构同步
 
 若数据库结构发生改变，请**及时更新**相关数据结构代码与初始化 SQL 脚本。

@@ -470,22 +470,6 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * 表头 / 行单元格的宽度。
-   */
-  private static Label cell(String text, boolean header, double width) {
-    Label label = new Label(text);
-    label.getStyleClass().add(header ? "fx-agent-head-cell" : "fx-agent-cell");
-    if (width > 0) {
-      label.setMinWidth(width);
-      label.setPrefWidth(width);
-    } else {
-      HBox.setHgrow(label, Priority.ALWAYS);
-      label.setMaxWidth(Double.MAX_VALUE);
-    }
-    return label;
-  }
-
-  /**
    * 小号工具按钮。
    */
   private static FButton mini(String text) {
