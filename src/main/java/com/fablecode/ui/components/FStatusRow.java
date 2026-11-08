@@ -165,6 +165,10 @@ public class FStatusRow extends VBox {
         setExpanded(!expanded);
       }
     });
+    // 只有可展开的行才是「可点击行」；纯展示行不装按下态
+    if (expandable) {
+      FRows.install(line);
+    }
 
     detail.getStyleClass().add("f-status-detail");
     detail.setVisible(false);

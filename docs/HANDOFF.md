@@ -4,7 +4,7 @@
 - **当前阶段：** **阶段 A（界面全量落地）已完成**。24 个原型场景均可用离屏渲染复现；
   会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都已是真实控件。
   **逻辑尚未接线**：会话服务、权限往返、真实数据源、持久化还没接，预览数据只在 `-Dfablecode.preview=` 下加载。
-- **代码状态：** 可编译、可测试（`mvn -o test` 66 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（`mvn -o test` 69 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
@@ -55,8 +55,8 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；依赖 **JavaFX 27.0.1**（controls/graphics/base）、`jackson-databind`、`junit-jupiter`(test)。**没有 FableUI / Swing 依赖**。 |
 | `src/main/java/com/fablecode/` | `acp`(含 `protocol`) / `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `workspace` / `ui`。 |
 | `ui/` | `FxWindow`、`shell`（Workbench + PreviewFixtures）、`conversation`（模型 + ConversationView + Markdown）、`components`（46 个 F* 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。 |
-| `src/main/resources/com/fablecode/ui/` | `theme/tokens.css`（唯一颜色来源）、`theme/theme-dark.css`、`theme/base.css`（组件样式，只引用 token）、`fx-app.css`（应用级 `.fx-*` 覆盖）。 |
-| 测试 | 17 个测试类，**66 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest` / `I18nTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
+| `src/main/resources/com/fablecode/ui/` | `theme/tokens.css`（唯一颜色来源）、`theme/typography.css`（字体与字号）、`theme/theme-dark.css`、`theme/base.css`（组件样式，只引用 token）、`pages/*.css`（页面样式：shell / conversation / file / panels / settings / drawer / interactions）。 |
+| 测试 | 18 个测试类，**69 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest` / `I18nTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
 | `scripts/` | `run-app.ps1`（启动 GUI）、`run-cli.ps1`、`preview-ui.ps1`、`shot-window.ps1`、`fx-smoke.ps1`、`check-i18n.ps1`。 |
 | 版本控制 | 分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
 
@@ -167,21 +167,22 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 
 | 编号 | 位置（模块 / 类） | 原型 | 实现 | 原因 | 影响 | 用户确认 | 状态 |
 |---|---|---|---|---|---|---|---|
-| D-001 | `fx-app.css` `.fx-agent-table` 外框色 | `.agent-table-wrap` 1px `--border-strong` `#3A3D47` | `-fx-fablex-border` `#2A2C33` | 2026-11-07 表格重做只在原型侧落地，JavaFX 未同步 | 外框比列线暗一档，框与网格不同色 | 待确认 | 打开 |
-| D-002 | `fx-app.css` `.fx-agent-head` 表头底色 | `--raised` `#23252C`（`.agent-table th`） | `-fx-fablex-control-background` `#1C1D22` | 同上 | 表头与表体同色，表头层级消失 | 待确认 | 打开 |
-| D-003 | `.fx-agent-row` / `.fx-agent-head` 列网格 | 每列右缘 1px `--border-strong` 竖线（末列无） | 无竖线，只有行线 `-fx-fablex-border-lighter` | 行是 `HBox` 手工布局，没有「列」概念 | 列边界不可见，长 Endpoint 与 ID 在视觉上连成一片 | 待确认 | 打开 |
-| D-004 | `SettingsPane` 列宽 | `.col-resizer` 拖拽 / 方向键 ±2%（Shift 5%）/ 双击或 Home 整表复位，默认 24/14/38/12/12% | 固定 `minWidth/prefWidth`（ID 140、Default 72、Enabled 72），Name 与 Endpoint 均分 | 需自绘把手 + 相邻两列重分配；`GridPane` 的 Constraints 在拖拽时会被 `HBox` 宽度反推 | 用户不能按内容调列宽；长 URL 只能靠 tooltip | 待确认 | 打开 |
-| D-005 | `.fx-agent-row:hover` | `rgba(255,255,255,.015)` | `-fx-fablex-fill-lighter` `rgba(255,255,255,.03)` | token 只有 .03 档，没有 .015 档 | 悬停比其他行（浮层 / 树行）重一倍，观感不同 | 待确认 | 打开 |
-| D-006 | 可点击行按下态（`.fx-branch-item` / 文件树行 / 页签 / 浮层条目 / 日志行 …） | `:active{background:var(--sunken)}`（`10-interactions.css`） | 未实现：行节点是 `HBox` / `Region`，`:pressed` 不会自动置位，写了也是死规则 | 需要 `setOnMousePressed` 里 `pseudoClassStateChanged`，或改用 `ButtonBase`；本次仅在 `fx-app.css` 留注释 | 按下无反馈，与按钮按下（`-fx-fablex-surface-pressed`）手感不一致 | 待确认 | 打开 |
-| D-007 | `tokens.css` 下拉悬停 / 按下 token | `.pop-item` / `.bp-item`：hover `var(--raised)` `#23252C`、active `var(--sunken)` `#121317` | 原为 `fill-light` `#2A2D35` / `control-pressed-background` `#2E313A` | v2.0 把浮层面板压到 `--surface` 后，行悬停不再等于按钮悬停，token 注释与取值一起过期 | 已按原型改回 `fill` / `sunken`；`.fx-branch-item:hover` 同步（两处取值都从原型抄来） | 无需确认（纯 token 对齐） | 已收敛 |
-| D-008 | `tokens.css` / `base.css` 语义浅底与描边 | 语义色拆成基色 + `-text` / `-soft` / `-faint` / `-border`：小图标块 12%、大字提示块 6%、提示块描边 32%；危险控件 45% 描边单列 | `warning-soft` / `danger-soft` 均为 12%，同时充当小图标块与大字提示块底；`warning-border` 35% / `danger-border` 45% 同时充当提示块描边与危险按钮常态边（`base.css:451,599,1627,1640,1649,2143,2147`） | v2.6 把「小面积浅底 / 大面积浅底 / 提示描边 / 控件描边」拆成不同角色；JavaFX token 仍一档到底，`danger-border` 被 `.f-button-danger` 复用 | 大字提示块比原型偏黄/偏红一档，提示块边框明显更重（32% → 35%/45%） | 待确认 | 打开 |
-| D-009 | `fx-app.css` 语法高亮 | `.tok-s` `#a9d98a` / `.tok-n` `#e8a07a` / `.tok-k` `#c39ae8` 是独立调色板，不引用语义色 | `.fx-code-string` 用 `-fx-fablex-text-success` `#4CC38A`、`.fx-code-number` 用 `-fx-fablex-text-warning` `#E5C07A`（`fx-app.css:758,760`） | v2.6 明确语法高亮不复用语义角色；JavaFX 仍借用语义文字色，且色相与原型不同 | 代码块里的字符串/数字比原型更饱和、更偏纯绿/纯黄 | 待确认 | 打开 |
-| D-010 | 左右内容面板宽度 | 左 256（220–360）/ 右 288（240–400），内缘拖动、方向键 / 双击复位，原型不持久化 | `Workbench.java:182` 用 `HBox(leftBar,leftPanel,center,rightPanel,rightBar)`；`FSidePanel` 固定 `min = pref = max = side.width()`（`FSidePanel.java:102-105`），未接 `FSplitterPanel` | v2.7 原型放开宽度上限；JavaFX 仍是固定列，本轮只登记 | 不能调宽；长路径 / 分支名只能截断 | 待确认 | 打开 |
-| D-011 | 辅助抽屉高度 | 200（140–320，且 ≤中央区高度 35%、消息区 ≥200），上缘拖动、方向键 / 双击复位 | `FDrawer` 固定 `min = pref = max = 200`（`FDrawer.java:57-59`） | 同上 | 不能上下拉；长日志只能滚动 | 待确认 | 打开 |
-| D-012 | 状态栏 Logs 入口 | 已删除；日志从状态栏 Activity 打开抽屉后切 Logs 页签，降级提示可点 | `Workbench.java:614-627` 仍 `statusBar.addRight(logs, activity, git)` | v2.7 去重：同一抽屉已有 Activity 入口，状态栏不再重复 Logs | 状态栏多一个重复入口 | 待确认 | 打开 |
-| D-013 | 设置 → Logging 的 Open log directory | 已删除；路径行保留 Copy path / Open，诊断导出在 Logs 抽屉 | `SettingsPane.java:326-327` 仍建 `.fx-settings-toolbar` 并加 `UI_SETTINGS_LOGGING_OPEN_DIR` | 同上，按钮与路径行 Open 重复 | 设置页多一个重复入口 | 待确认 | 打开 |
-| D-014 | `FFileTree` 横向滚动 / 键盘导航 | `.tree` 行 `min-width:max-content`，长文件名横向滚动；↑↓←→ / Home / End / Enter / Space 可遍历与开合 | `FFileTree.java:220` 仍是 `verticalOnly().fitToWidth(true)`，行是 `HBox`，没有横向条与键盘树导航 | v2.9 只改原型；改 `fitToWidth(false)` 会让 hover 背景不满宽，需先把行容器改成可撑满 | 长文件名仍被压缩/截断，键盘无法遍历文件树 | 待确认 | 打开 |
-| D-015 | `GitPanelView` 横向滚动 / 文件行反馈 | `.git-scroll` 横向滚动，`.git-file` 无 hover / active | `GitPanelView` 的 `body` 是普通 `VBox`，无横向 `ScrollPane`；`fx-app.css:865` 仍有 `.fx-git-file:hover` | v2.9 原型已取消文件行反馈，JavaFX 未回改 | 长路径仍省略；鼠标移过仍像可点击 | 待确认 | 打开 |
+| D-001 | `pages/settings.css` 表格外框色 | `.agent-table-wrap` 1px `--border-strong` `#3A3D47` | `FTable` 改用 `-fx-fablex-border-strong` | 2026-11-08 表格重做（`FTable` 重写 + `SettingsPane` 迁移） | 外框与列线同色 | 无需确认 | 已收敛 |
+| D-002 | `pages/settings.css` 表头底色 | `--raised` `#23252C`（`.agent-table th`） | `.f-table-head` 用 `-fx-fablex-fill` | 同上 | 表头比表体亮一档，层级恢复 | 无需确认 | 已收敛 |
+| D-003 | `.f-table-cell-box` 列网格 | 每列右缘 1px `--border-strong` 竖线（末列无） | 每个单元格 `border-right` + 末列 `f-table-cell-last` | 同上；列宽由权重算成像素，天然对齐 | 列边界可见 | 无需确认 | 已收敛 |
+| D-004 | `SettingsPane` 列宽 | 拖拽 / 方向键 ±2%（Shift 5%）/ 双击或 Home 复位，默认 24/14/38/12/12%，最小 8% | `FTable` 实现权重列 + 把手（`f-table-resizer`），`weights()` 暴露给测试 | 相邻两列重分配、两列之和恒定；不持久化 | 用户可按内容调列宽 | 无需确认 | 已收敛 |
+| D-005 | `.f-table-row:hover` | `rgba(255,255,255,.015)` | 新增 token `-fx-fablex-fill-row-hover` = 1.5% | 表格行与侧栏行（3%）分级 | 悬停轻重与原型一致 | 无需确认 | 已收敛 |
+| D-006 | 可点击行按下态 | `:active{background:var(--sunken)}`（`10-interactions.css`） | 新增 `FRows.install(...)` 维护 `:pressed`，`pages/interactions.css` 最后加载写 `.f-row:pressed` | 行不是 ButtonBase，伪类只能手工置位 | 页签 / 树行 / 会话行 / 分支 / 分组头 / 表格行按下有深色反馈 | 无需确认 | 已收敛 |
+| D-007 | `tokens.css` 下拉悬停 / 按下 token | `.pop-item` / `.bp-item`：hover `var(--raised)`、active `var(--sunken)` | `fill` / `sunken` | v2.0 面板压到 `--surface` 后的对齐 | 与原型一致 | 无需确认 | 已收敛 |
+| D-008 | `tokens.css` 语义浅底与描边 | 基色 + `-text` / `-soft` 12% / `-faint` 6% / `-border` 32%；危险控件 45/65/80% | 新增 `warning-faint` / `danger-faint`，`border` 统一 32%，危险按钮拆到 `danger-control-border*` | v2.6 角色拆分 | 提示块浅底与描边回到原型取值 | 无需确认 | 已收敛 |
+| D-009 | `pages/file.css` 语法高亮 | `.tok-*` 独立调色板 `#a9d98a` / `#e8a07a` / `#c6a0ff` / `#707786` / `#d3d6de` | 新增 `-fx-fablex-syntax-*` 五个 token，`.fx-code-*` 只引用它们 | v2.6 明确语法高亮不复用语义色 | 代码着色与原型一致 | 无需确认 | 已收敛 |
+| D-010 | 左右内容面板宽度 | 左 256（220–360）/ 右 288（240–400），内缘拖动、键盘 / 双击复位 | `FSidePanel` 改为 min/pref/max 三档 + `Workbench.wrapPanel` 覆盖式 9px 命中带（不占布局）；拖动只改 pref，方向键 ±16（Shift 48）、Home / 双击复位 | 动态上限 = 可用宽 − 另一侧宽 − 320，窄窗先收右再收左 | 可调宽；默认截图零位移 | 无需确认 | 已收敛 |
+| D-011 | 辅助抽屉高度 | 200（140–320，且 ≤中央区 35%、消息区 ≥200） | `FDrawer` 改为 140 / 200 / 320 三档 + `Workbench.wrapPaneHost` 下缘命中带；上限 = min(320, 中央区 35%, 中央区−320) | 命中带留在抽屉外侧，避免压住 32px 标签条 | 可上下拉；折叠时命中带一起隐藏 | 无需确认 | 已收敛 |
+| D-012 | 状态栏 Logs 入口 | 已删除；日志从 Activity 打开抽屉后切 Logs 页签 | `initStatusBar` 不再创建 Logs 按钮 | v2.7 去重 | 状态栏少一个重复入口 | 无需确认 | 已收敛 |
+| D-013 | 设置 → Logging 的 Open log directory | 已删除；路径行保留 Copy path / Open | `buildLogging` 删除工具条 | 同上 | 设置页少一个重复入口 | 无需确认 | 已收敛 |
+| D-014 | `FFileTree` 横向滚动 / 键盘导航 | 行 `min-width:max-content`，长文件名横向滚动；↑↓←→ / Home / End / Enter / Space | `FScrollPane` 关 `fitToWidth`、行最小宽取内容宽、行可聚焦并接树键位 | 行容器是 HBox，键盘选择模型需自行维护 | 长文件名可横拖；键盘可遍历与开合 | 无需确认 | 已收敛 |
+| D-015 | `GitPanelView` 横向滚动 / 文件行反馈 | `.git-scroll` 横向滚动，`.git-file` 无 hover / active | `body` 外包 `FScrollPane(fitToWidth=false)`，文件名不省略；删除 `.fx-git-file:hover` | v2.9 原型取消行反馈 | 长路径可横拖且不再像可点击 | 无需确认 | 已收敛 |
+| D-016 | Git 状态色 | v2.11：M=warning-text、A=success-text、D=text-3、U=accent-text | `fx-git-status-{m,a,d,u}` 按此取值 | 上一轮只登记未回改 | U 由灰变强调色、D 由红变中性灰 | 无需确认 | 已收敛 |
 
 > 2026-11-07 v2.9 说明：D-014 / D-015 都是「原型已支持横向滚动，JavaFX 仍压缩」的同一类差异。
 > `FFileTree` 需要把行容器的最小宽度绑到视口（或改用可撑满的 HBox）后再关 `fitToWidth`，

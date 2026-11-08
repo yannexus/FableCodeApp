@@ -64,6 +64,8 @@
     /* ============ 四、边框层级 ============ */
     /* 常规边框 */
     -fx-fablex-border: #DCDEE6;
+    /* 强边框：表格外框 / 列线 / 可调宽把手（浅色下比常规边框深一档） */
+    -fx-fablex-border-strong: #C0C4CC;
     /* 浅边框 */
     -fx-fablex-border-light: #E4E7ED;
     /* 更浅边框 */

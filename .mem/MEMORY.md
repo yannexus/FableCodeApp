@@ -58,6 +58,14 @@
 - **颜色只有一个来源**：`src/main/resources/com/fablecode/ui/theme/tokens.css` 定值、`theme-dark.css` 只覆盖明暗差异、
   `base.css` 只引用 token（0 个色值字面量）。token 前缀 `-fx-fablex-*`；取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处。
   组件里出现 `new Color(...)` 或色值字面量即缺陷，`ThemePaletteTest` 会拦住（HB-021 是整包搬旧主题的反例）。
+- **样式分层（2026-11-08 起）**：`tokens` → `typography`（字体族与字号唯一来源）→ `base`（组件 `f-*`）→ `theme-dark/light`
+  → `pages/{shell,conversation,file,panels,settings,drawer}.css`（页面 `fx-*`）→ `pages/interactions.css`（按下态，最后加载）。
+  页面样式只写栅格；可点击行的状态属组件。字号只允许用 `typography.css` 的档位值；`CssIntegrityTest` 守这三条。
+  `FButton.Size` 只挂类（高度 `base`、字号 `typography`），**禁止行内样式**。
+- **尺寸夹取的时序坑**：`root.widthProperty()` 首次会报 0 / 中间值，任何「只缩小不放大」的夹取
+  （面板宽、抽屉高）必须在宽度 ≥900 时才执行，否则启动即被压到最小值（HB-034）。
+- **行按下态**：行不是 ButtonBase，`FRows.install(node)` 维护 `:pressed`；离屏验收用
+  `-Dfablecode.shot.force=.f-tab:pressed`（布局之后置伪类，早于 applyCss 会 0 命中）。
 - **窗口是 EXTENDED**：`stage.setWidth/Height` 是含边框尺寸，场景比窗口小一圈（1440×900 窗口 → 1424×892 场景）；
   标题栏用 JavaFX `HeaderBar`（left/center/right 槽位），不自绘。
 - **没有 i18n 框架**：文案全部走 `I18n` / `I18nKeys`（英文资源），组件里不许出现中文字面量。

@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FRows;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.GitChange;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
@@ -29,6 +30,13 @@ public final class GitPanelView extends VBox {
   /** 变更区。 */
   private final VBox body = new VBox();
 
+  /**
+   * 变更区滚动容器：横向也允许滚动（原型 v2.9 的 `.git-scroll`）。
+   * 长路径不再省略，整行可以横拖；底部只读说明留在滚动区外。
+   */
+  private final com.fablecode.ui.components.FScrollPane bodyScroll =
+      new com.fablecode.ui.components.FScrollPane(body).fitToWidth(false);
+
   /** 当前快照。 */
   private GitSnapshot snapshot;
 
@@ -37,8 +45,11 @@ public final class GitPanelView extends VBox {
    */
   public GitPanelView() {
     getStyleClass().add("fx-git-panel");
-    VBox.setVgrow(body, Priority.ALWAYS);
-    getChildren().addAll(buildTop(), body, buildNote());
+    VBox.setVgrow(bodyScroll, Priority.ALWAYS);
+    // 内容比视口窄时行仍撑满视口（分组标题的悬停底色要满宽）
+    body.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
+        () -> bodyScroll.getViewportBounds().getWidth(), bodyScroll.viewportBoundsProperty()));
+    getChildren().addAll(buildTop(), bodyScroll, buildNote());
   }
 
   /**
@@ -133,6 +144,8 @@ public final class GitPanelView extends VBox {
       files.getChildren().add(fileRow(change, kind));
     }
     files.getStyleClass().add("fx-git-group-files");
+    // 分组标题可折叠：补按下态
+    FRows.install(head);
     head.setOnMouseClicked(event -> {
       boolean visible = !files.isVisible();
       files.setVisible(visible);
@@ -153,6 +166,8 @@ public final class GitPanelView extends VBox {
         java.util.Locale.ROOT));
     Label name = new Label(change.fileName());
     name.getStyleClass().add("fx-git-file-name");
+    // 横向滚动模式下不省略：宽度取自身内容，行因此可以撑出视口
+    name.setMinWidth(Region.USE_PREF_SIZE);
     name.setMaxWidth(Double.MAX_VALUE);
     HBox.setHgrow(name, Priority.ALWAYS);
     Label dir = new Label(change.directory());

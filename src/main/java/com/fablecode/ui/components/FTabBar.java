@@ -1006,6 +1006,8 @@ public final class FTabBar extends Region {
       setMinHeight(HEIGHT);
       setPrefHeight(HEIGHT);
       setMaxHeight(HEIGHT);
+      // 页签也是可点击行：补按下态（与 10-interactions.css 对应）
+      FRows.install(this);
 
       iconBox.getStyleClass().add("f-tab-icon");
       iconBox.setMinSize(14, 14);

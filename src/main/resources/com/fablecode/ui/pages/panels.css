@@ -1,0 +1,248 @@
+/*
+ * FableCode 页面样式（panels）。
+ *
+ * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
+ * 颜色只引用 token（-fx-fablex-*），字体与字号见 typography.css。
+ */
+
+/* ---------- Git 面板 ---------- */
+.fx-branch-wrap {
+    -fx-padding: 0 8 4 8;
+}
+
+.fx-branch-bar {
+    -fx-background-color: transparent;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 0 8;
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+    -fx-max-height: 32;
+    -fx-alignment: center-left;
+}
+
+.fx-branch-bar:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.fx-branch-icon { -fx-stroke: -fx-fablex-text-secondary; }
+.fx-branch-chevron { -fx-stroke: -fx-fablex-text-placeholder; }
+
+.fx-branch-name {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.fx-branch-dirty {
+    -fx-text-fill: -fx-fablex-text-warning;
+    -fx-font-weight: bold;
+}
+
+.fx-git-top {
+    -fx-padding: 0 12 8 12;
+    -fx-spacing: 7;
+    -fx-alignment: center-left;
+}
+
+.fx-git-top-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+
+.fx-git-top-name {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-size: 12px;
+}
+
+.fx-git-state {
+    -fx-padding: 8 12;
+    -fx-spacing: 3;
+}
+
+.fx-git-state-title {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12.5px;
+}
+
+.fx-git-state-body {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+.fx-git-group {
+    -fx-spacing: 0;
+}
+
+.fx-git-group-head {
+    -fx-padding: 0 12;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-spacing: 6;
+}
+
+.fx-git-group-head:hover {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.fx-git-group-chevron { -fx-stroke: -fx-fablex-text-placeholder; }
+
+.fx-git-group-title {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.fx-git-group-count {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 11px;
+}
+
+.fx-git-file {
+    -fx-padding: 0 12 0 30;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-spacing: 8;
+}
+
+/* Git 文件行只读（原型 v2.9）：不画悬停底色，也不给按下态，避免看起来像可点击 */
+
+.fx-git-status {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-min-width: 14;
+    -fx-pref-width: 14;
+}
+
+/*
+ * Git 状态字母与文件名（原型 v2.11 的 --git-status-*）：M=警示文字、A=成功文字、
+ * D=占位灰（删除态在原型里是中性的，不用危险色）、U=强调文字。两侧面板共用同一组取值。
+ */
+.fx-git-status-m { -fx-text-fill: -fx-fablex-text-warning; }
+.fx-git-status-a { -fx-text-fill: -fx-fablex-text-success; }
+.fx-git-status-d { -fx-text-fill: -fx-fablex-text-placeholder; }
+.fx-git-status-u { -fx-text-fill: -fx-fablex-accent-text; }
+
+.fx-git-file-name {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12.5px;
+}
+
+.fx-git-file-dir {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 11px;
+    -fx-alignment: center-right;
+}
+
+.fx-git-note {
+    -fx-padding: 8 12;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 11.5px;
+    -fx-border-color: -fx-fablex-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+/* 分支浮层（原型 .branch-pop） */
+.fx-branch-search {
+    -fx-padding: 8;
+    -fx-spacing: 8;
+    -fx-border-color: transparent transparent -fx-fablex-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.fx-branch-search-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+
+.fx-branch-list {
+    -fx-padding: 5;
+    -fx-spacing: 1;
+}
+
+.fx-branch-item {
+    -fx-padding: 0 8;
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+    -fx-spacing: 8;
+    -fx-background-radius: 5;
+}
+
+/* 行悬停 = 原型 .bp-item:hover 的 var(--raised)；#2A2D35 只属于 .btn:hover（UI_DESIGN §4.1）。
+   按下态还没接：这些行是 HBox，`:pressed` 不会自动生效（见 HANDOFF 偏差 D-006） */
+.fx-branch-item:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+
+.fx-branch-item-current {
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
+.fx-branch-item-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+.fx-branch-item-current .fx-branch-item-icon { -fx-stroke: -fx-fablex-accent-text; }
+
+.fx-branch-item-name {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.fx-branch-current {
+    -fx-text-fill: -fx-fablex-accent-text;
+    -fx-font-size: 11px;
+}
+
+.fx-branch-empty {
+    -fx-padding: 10 8;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+.fx-branch-foot {
+    -fx-padding: 6 8;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 10.5px;
+    -fx-border-color: -fx-fablex-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+/* ---------- 工作区 / 会话列表 ---------- */
+.fx-workspace-view,
+.fx-workspace-tree,
+.fx-session-list-scroll,
+.fx-session-list-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fx-session-list {
+    -fx-padding: 4 8;
+}
+
+.fx-session-row {
+    -fx-padding: 8 10;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-border-color: transparent;
+}
+
+.fx-session-row:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.fx-session-row-active {
+    -fx-background-color: -fx-fablex-accent-soft;
+    -fx-border-color: -fx-fablex-accent-soft;
+}
+
+.fx-session-row-title {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-size: 13px;
+}
+
+.fx-session-row-meta,
+.fx-session-row-sep {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+.fx-session-row-state { -fx-text-fill: -fx-fablex-text-secondary; -fx-font-size: 12px; }
+.fx-session-row-state-run { -fx-text-fill: -fx-fablex-text-warning; }
+.fx-session-row-state-wait { -fx-text-fill: -fx-fablex-text-warning; }
+.fx-session-row-state-error { -fx-text-fill: -fx-fablex-text-danger; }
+
+/* 工作区文件树图标 */
+.fx-tree-folder-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+.fx-tree-file-icon { -fx-stroke: -fx-fablex-text-placeholder; }

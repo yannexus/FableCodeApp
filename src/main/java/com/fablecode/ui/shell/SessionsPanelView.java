@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FRows;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
@@ -81,6 +82,8 @@ public final class SessionsPanelView extends VBox {
     VBox row = new VBox(2, title, meta);
     row.getStyleClass().add("fx-session-row");
     row.setUserData(session.id());
+    // 会话行可点：补按下态（原型 .session:active）
+    FRows.install(row);
     row.setOnMouseClicked(event -> {
       activeId = session.id();
       refreshSelection();

@@ -38,19 +38,27 @@ public class FSidePanel extends VBox {
    * 停靠侧。
    */
   public enum Side {
-    /** 左栏：默认 256 宽，右侧分割线。 */
-    LEFT(256, "left"),
-    /** 右栏：默认 288 宽，左侧分割线。 */
-    RIGHT(288, "right");
+    /** 左栏：默认 256，可拖 220–360。 */
+    LEFT(256, 220, 360, "left"),
+    /** 右栏：默认 288，可拖 240–400。 */
+    RIGHT(288, 240, 400, "right");
 
     /** 默认宽度。 */
     private final double width;
 
+    /** 最小宽度（原型 §3.2）。 */
+    private final double minWidth;
+
+    /** 最大宽度（原型 §3.2）。 */
+    private final double maxWidth;
+
     /** 样式类后缀 / 停靠侧标识。 */
     private final String suffix;
 
-    Side(double width, String suffix) {
+    Side(double width, double minWidth, double maxWidth, String suffix) {
       this.width = width;
+      this.minWidth = minWidth;
+      this.maxWidth = maxWidth;
       this.suffix = suffix;
     }
 
@@ -61,6 +69,24 @@ public class FSidePanel extends VBox {
      */
     public double width() {
       return width;
+    }
+
+    /**
+     * 最小宽度。
+     *
+     * @return 逻辑像素
+     */
+    public double minWidth() {
+      return minWidth;
+    }
+
+    /**
+     * 最大宽度。
+     *
+     * @return 逻辑像素
+     */
+    public double maxWidth() {
+      return maxWidth;
     }
 
     /**
@@ -96,13 +122,12 @@ public class FSidePanel extends VBox {
   public FSidePanel(Side side) {
     this.side = Objects.requireNonNull(side, "side");
     getStyleClass().addAll("f-side-panel", "f-side-panel-" + side.suffix());
-    // 面板宽度是「固定的一列」，不是可被父容器抢的弹性列：
-    // 三个值都钉死默认宽，HBox 的收缩分配就动不了它（否则中央区 pref 一变大，
-    // 左右面板会被按比例各抢走几十像素 —— 展开右栏时左栏从 256 缩到 175，看着像在晃，HB-031）。
-    // 接 FSplitter 时只改 setMaxWidth / 拖动改 prefWidth，布局策略不变。
-    setMinWidth(side.width());
+    // 宽度按「min / pref / max」三档给：pref 是默认值，拖动只改 pref（HB-031 之后布局策略不变）。
+    // 早先三个值都钉死默认宽，是为了防 HBox 按比例抢列；接上拖拽后 min 必须放开到 220 / 240，
+    // 否则 HBox 空间不足时无法按 §3.2 的降级顺序收缩。
+    setMinWidth(side.minWidth());
     setPrefWidth(side.width());
-    setMaxWidth(side.width());
+    setMaxWidth(side.maxWidth());
 
     titleLabel.getStyleClass().add("f-side-panel-title");
     titleLabel.setMinWidth(0);
@@ -193,6 +218,32 @@ public class FSidePanel extends VBox {
    */
   public void setContent(Node node) {
     content.getChildren().setAll(node == null ? new Node[0] : new Node[] {node});
+  }
+
+  /**
+   * 当前面板宽度。
+   *
+   * @return 逻辑像素（未布局时取 pref）
+   */
+  public double panelWidth() {
+    return getPrefWidth() > 0 ? getPrefWidth() : side.width();
+  }
+
+  /**
+   * 设面板宽度（按 §3.2 的 min / max 钳制，拖拽只改 pref）。
+   *
+   * @param value 目标宽度
+   */
+  public void setPanelWidth(double value) {
+    double clamped = Math.max(side.minWidth(), Math.min(side.maxWidth(), value));
+    setPrefWidth(clamped);
+  }
+
+  /**
+   * 复位到默认宽度。
+   */
+  public void resetPanelWidth() {
+    setPrefWidth(side.width());
   }
 
   /**

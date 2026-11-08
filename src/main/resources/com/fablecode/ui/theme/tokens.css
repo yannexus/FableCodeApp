@@ -47,14 +47,50 @@
     -fx-fablex-text-selection-foreground: #FFFFFF;
     /* 浮层投影起始色：原型浮层是 0 12px 32px rgba(0,0,0,.38) */
     -fx-fablex-card-shadow: rgba(0, 0, 0, 0.38);
-    /* 危险色：小面积浅底 12%、控件描边 45%。原型提示块用 --danger-faint 6% /
-       --danger-border 32%，JavaFX 尚未拆分（HANDOFF D-008） */
+
+    /*
+     * 语义角色（原型 v2.6 的 `-text` / `-soft` / `-faint` / `-border`）：
+     *   -text   文字与图标（放在 theme-dark/light，跟明暗走）
+     *   -soft   小面积浅底 12%：图标块、胶囊、选中行
+     *   -faint  大面积浅底 6%：提示块、只读横幅
+     *   -border 提示块描边 32%
+     * 危险控件另有 45% 描边（`-fx-fablex-danger-control-border`），不要与提示块描边混用。
+     */
     -fx-fablex-danger-soft: rgba(228, 106, 106, 0.12);
-    -fx-fablex-danger-border: rgba(228, 106, 106, 0.45);
-    /* 警示色：小面积浅底 12%、控件描边 35%。原型提示块用 --warning-faint 6% /
-       --warning-border 32%，JavaFX 尚未拆分（HANDOFF D-008） */
+    -fx-fablex-danger-faint: rgba(228, 106, 106, 0.06);
+    -fx-fablex-danger-border: rgba(228, 106, 106, 0.32);
+    /*
+     * 危险控件阶梯（原型 .btn-stop / .btn-confirm-danger 的 45/65/80% 描边 + 18% 按下底）：
+     * 与提示块的 32% 描边分开命名，否则「改提示块描边」会顺手改重危险按钮。
+     */
+    -fx-fablex-danger-control-border: rgba(228, 106, 106, 0.45);
+    -fx-fablex-danger-control-border-hover: rgba(228, 106, 106, 0.65);
+    -fx-fablex-danger-control-border-pressed: rgba(228, 106, 106, 0.80);
+    -fx-fablex-danger-soft-strong: rgba(228, 106, 106, 0.18);
     -fx-fablex-warning-soft: rgba(217, 169, 78, 0.12);
-    -fx-fablex-warning-border: rgba(217, 169, 78, 0.35);
+    -fx-fablex-warning-faint: rgba(217, 169, 78, 0.06);
+    -fx-fablex-warning-border: rgba(217, 169, 78, 0.32);
+
+    /*
+     * 表格行悬停：白叠加 1.5%（原型 `.agent-table tbody tr:hover td`）。
+     * `-fx-fablex-fill-lighter` 是 3%，留给侧栏树行 / 列表行，两者不要合并（HANDOFF D-005）。
+     */
+    -fx-fablex-fill-row-hover: rgba(255, 255, 255, 0.015);
+
+    /*
+     * 语法高亮调色板：独立于语义色（原型 `.tok-*`）。
+     * 语义色表达状态，语法色表达词法，两者换色节奏不同，不得互相引用（UI_DESIGN §4.1）。
+     */
+    /* 关键字 / 控制流：原型 .tok-k */
+    -fx-fablex-syntax-keyword: #C6A0FF;
+    /* 字符串：原型 .tok-s */
+    -fx-fablex-syntax-string: #A9D98A;
+    /* 数字 / 常量：原型 .tok-n */
+    -fx-fablex-syntax-number: #E8A07A;
+    /* 注释：原型 .tok-c */
+    -fx-fablex-syntax-comment: #707786;
+    /* 普通代码文字：原型 .code-block pre 的前景色 */
+    -fx-fablex-syntax-plain: #D3D6DE;
 
     /* 弹窗遮罩：原型 .modal-layer 的 rgba(8,9,12,.62)（带一点冷色偏，不是纯黑） */
     -fx-fablex-modal-mask: rgba(8, 9, 12, 0.62);

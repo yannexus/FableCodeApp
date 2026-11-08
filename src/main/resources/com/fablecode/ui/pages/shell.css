@@ -1,0 +1,261 @@
+/*
+ * FableCode 页面样式（shell）。
+ *
+ * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
+ * 颜色只引用 token（-fx-fablex-*），字体与字号见 typography.css。
+ */
+
+/* 活动栏图标：常态次要色，选中升到主文字色（类名与 Workbench 保持一致，别写成 f-activity-icon） */
+.fx-activity-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+/* ---------- 工作台主体（原型 .workbench / .center） ---------- */
+.fx-workbench {
+    -fx-background-color: -fx-fablex-window-background;
+}
+
+.fx-center {
+    -fx-background-color: -fx-fablex-window-background;
+}
+
+/* 消息列：限宽 840 居中（原型 .thread） */
+.fx-thread {
+    -fx-max-width: 840;
+    -fx-padding: 24 24 8 24;
+    -fx-spacing: 24;
+}
+
+.fx-conversation {
+    -fx-background-color: -fx-fablex-window-background;
+}
+
+/* 滚动容器与视口都透出画布色，否则会露出 ScrollPane 默认底 */
+.fx-conversation-scroll,
+.fx-conversation-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+/* 空态：图标 + 标题 + 一句说明，整体居中（原型 .empty） */
+.fx-empty {
+    -fx-spacing: 6;
+    -fx-padding: 24;
+    -fx-alignment: center;
+}
+
+.fx-empty-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+.fx-empty-title {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-size: 18px;
+}
+
+.fx-empty-body {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 13px;
+}
+
+/* 面板空态：图标 24 + 标题 13 + 说明 12，整体居中，正文限宽 196（原型 .panel-empty） */
+.fx-panel-empty {
+    -fx-alignment: center;
+    -fx-spacing: 6;
+    -fx-padding: 0 20 24 20;
+}
+
+.fx-panel-empty-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.fx-panel-empty-title {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 13px;
+}
+
+.fx-panel-empty-body {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+/* 输入器（原型 .composer / .composer-wrap） */
+.fx-composer-wrap {
+    -fx-padding: 8 24 16 24;
+    -fx-alignment: center;
+}
+
+.fx-composer {
+    -fx-background-color: -fx-fablex-control-background;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+
+.fx-composer-bar {
+    -fx-padding: 2 8 8 12;
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+}
+
+.fx-composer-hint {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+
+
+/* 选中的活动栏图标升到主文字色 */
+.icon-button:active .fx-activity-icon {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+
+
+/* ---------- 状态栏内联按钮（原型 .sb-btn） ---------- */
+/*
+ * 尺寸与字号不在这里写：高 20 / 字号 11.5 由 FButton.Size.TINY 给，且字号是**行内样式**，
+ * CSS 的 -fx-font-size 盖不住（HB-027）。这里只管原型里 CSS 独有的那几条：
+ * 图标与文字间距 5、图标 13、圆角 4 —— 其余（transparent 底 / 悬停 raised / 按下 sunken / 手型光标）
+ * 都在 .f-button-bare 里。
+ */
+.fx-status-btn {
+    -fx-graphic-text-gap: 5;
+    -fx-background-radius: 4;
+    -fx-border-radius: 4;
+}
+
+/* 图标走 currentColor 语义：常态 text-3，悬停升主文字色，.on 时是强调色 */
+.fx-status-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.fx-status-btn:hover .fx-status-icon {
+    -fx-stroke: -fx-fablex-text-primary;
+}
+
+/* 原型 .sb-btn.on：浅主色底 + 强调文字（比 :hover 优先级高，所以后者不会盖掉它） */
+.fx-status-btn.on {
+    -fx-background-color: -fx-fablex-accent-soft;
+    -fx-text-fill: -fx-fablex-accent-text;
+}
+
+.fx-status-btn.on .fx-status-icon {
+    -fx-stroke: -fx-fablex-accent-text;
+}
+
+/* ============================================================
+ * 2026-11-05 UI 补齐：标题栏 / 会话头 / 输入器 / 审批 / 文件 / Git / 设置
+ * 数值全部取自 design/prototype/css；颜色只用 -fx-fablex-* token。
+ * ============================================================ */
+
+/* ---------- 标题栏业务区（原型 .project-btn / .tb-session） ---------- */
+.fx-title-content {
+    -fx-padding: 0 0 0 2;
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+}
+
+.fx-title-project {
+    -fx-padding: 0 8 0 6;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-background-radius: 4;
+}
+
+.fx-title-project:hover {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.fx-title-project-icon {
+    -fx-stroke: -fx-fablex-text-secondary;
+}
+
+.fx-title-project-chevron {
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
+.fx-title-project .label {
+    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-font-size: 13px;
+}
+
+.fx-title-sep {
+    -fx-background-color: -fx-fablex-border;
+    -fx-min-width: 1;
+    -fx-pref-width: 1;
+    -fx-max-width: 1;
+    -fx-min-height: 16;
+    -fx-pref-height: 16;
+    -fx-max-height: 16;
+}
+
+.fx-title-dot {
+    -fx-background-radius: 50%;
+    -fx-background-color: -fx-fablex-text-placeholder;
+}
+
+.fx-title-dot-ready { -fx-background-color: -fx-fablex-color-success; }
+.fx-title-dot-busy  { -fx-background-color: -fx-fablex-color-warning; }
+.fx-title-dot-error { -fx-background-color: -fx-fablex-color-danger; }
+
+.fx-title-session {
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-font-size: 12px;
+}
+
+.fx-title-agent {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+
+/* ---------- 无页签空态 ---------- */
+.fx-empty-pane {
+    -fx-background-color: -fx-fablex-window-background;
+    -fx-padding: 24;
+    -fx-alignment: center;
+}
+
+.fx-empty-pane-inner {
+    -fx-max-width: 460;
+    -fx-alignment: center;
+}
+
+
+/* ---------- 面板 / 抽屉拖拽命中带（原型 .panel-resizer） ---------- */
+/*
+ * 9px 命中带覆盖在面板内缘 / 抽屉上缘，不参与布局；默认全透明，所以默认截图零位移。
+ * hover / 键盘聚焦 / 拖动时才画 1px 强调线：靠 background-insets 把 9px 收成 1px。
+ */
+.f-panel-resizer,
+.f-drawer-resizer {
+    -fx-background-color: transparent;
+}
+
+/* 命中带在面板右侧时，线画在右缘（左边 8px 留白） */
+.f-panel-resizer-right {
+    -fx-background-insets: 0 0 0 8;
+}
+
+/* 命中带在面板左侧时，线画在左缘 */
+.f-panel-resizer-left {
+    -fx-background-insets: 0 8 0 0;
+}
+
+/* 抽屉命中带在内容区下缘，线画在最下 1px（贴着抽屉上边框） */
+.f-drawer-resizer {
+    -fx-background-insets: 8 0 0 0;
+}
+
+.f-panel-resizer:hover,
+.f-panel-resizer:focused,
+.f-panel-resizer:resizing,
+.f-drawer-resizer:hover,
+.f-drawer-resizer:focused,
+.f-drawer-resizer:resizing {
+    -fx-background-color: -fx-fablex-color-primary;
+}

@@ -1,0 +1,13 @@
+/*
+ * 交互态（最后加载）：可点击行的按下反馈。
+ *
+ * 原型 `10-interactions.css` 的约定：所有可点击行按下时统一比悬停再深一档（--sunken），
+ * 与按钮按下态同一手感。
+ *
+ * 为什么必须最后加载：页面的 `:hover` 规则与 `.f-row:pressed` 特异性相同（类 + 伪类），
+ * 只有写在后面才能压住悬停底色。按到一半移开鼠标时由 FRows 复位伪类。
+ */
+
+.f-row:pressed {
+    -fx-background-color: -fx-fablex-sunken;
+}

@@ -216,8 +216,11 @@ public class FFileTree extends VBox {
   /** 行容器。 */
   private final VBox rows = new VBox();
 
-  /** 滚动容器。 */
-  private final FScrollPane scroll = FScrollPane.of(rows).verticalOnly().fitToWidth(true);
+  /**
+   * 滚动容器：横向也允许滚动（原型 v2.9 的 `.tree{overflow-x:auto}` + 行 `min-width:max-content`）。
+   * 长文件名不再省略成 `AcpConnectionJ…`，而是整行可以横拖。
+   */
+  private final FScrollPane scroll = FScrollPane.of(rows).fitToWidth(false);
 
   /** 根节点。 */
   private final List<Item> roots = new ArrayList<>();
@@ -231,6 +234,15 @@ public class FFileTree extends VBox {
   /** 当前可见行（不含空态）。 */
   private final List<HBox> renderedRows = new ArrayList<>();
 
+  /** 当前可见项（与 {@link #renderedRows} 一一对应，键盘导航用）。 */
+  private final List<Item> visibleItems = new ArrayList<>();
+
+  /** 可见项 → 行节点（键盘导航要按项找行）。 */
+  private final java.util.Map<Item, HBox> rowByItem = new java.util.HashMap<>();
+
+  /** 可见项 → 父目录（左方向键回到父级）。 */
+  private final java.util.Map<Item, Item> parentOf = new java.util.HashMap<>();
+
   /**
    * 构造。
    */
@@ -241,6 +253,10 @@ public class FFileTree extends VBox {
     setPrefHeight(220);
     rows.getStyleClass().add("f-tree-rows");
     rows.setFillWidth(true);
+    // 内容比视口窄时行仍要撑满（否则悬停底色只覆盖文字宽度）；
+    // 内容更宽时行按自身宽度溢出，交给横向滚动条
+    rows.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
+        () -> scroll.getViewportBounds().getWidth(), scroll.viewportBoundsProperty()));
     VBox.setVgrow(scroll, Priority.ALWAYS);
     getChildren().add(scroll);
   }
@@ -439,6 +455,9 @@ public class FFileTree extends VBox {
   public void refresh() {
     rows.getChildren().clear();
     renderedRows.clear();
+    visibleItems.clear();
+    rowByItem.clear();
+    parentOf.clear();
     if (roots.isEmpty()) {
       Label empty = new Label(I18n.get(I18nKeys.UI_COMMON_NO_FILES));
       empty.getStyleClass().add("f-tree-empty");
@@ -465,6 +484,8 @@ public class FFileTree extends VBox {
     row.setMaxHeight(ROW_HEIGHT);
     row.setPadding(new Insets(0, 12, 0, 6 + depth * INDENT));
     row.pseudoClassStateChanged(SELECTED, item == selected);
+    // 树行可点（选中 / 展开 / 打开文件）：补按下态
+    FRows.install(row);
 
     StackPane twist = new StackPane();
     twist.getStyleClass().add("f-tree-twist");
@@ -494,7 +515,8 @@ public class FFileTree extends VBox {
 
     Label name = new Label(item.name);
     name.getStyleClass().add("f-tree-name");
-    name.setMinWidth(0);
+    // 横向滚动模式下不省略：最小宽度取自身内容宽度，行因此可以撑出视口
+    name.setMinWidth(Region.USE_PREF_SIZE);
     name.setMaxWidth(Double.MAX_VALUE);
     HBox.setHgrow(name, Priority.ALWAYS);
     row.getChildren().add(name);
@@ -506,6 +528,7 @@ public class FFileTree extends VBox {
     }
 
     row.setOnMouseClicked(event -> {
+      row.requestFocus();
       if (!item.directory) {
         selectItem(item);
       } else if (!item.children.isEmpty()) {
@@ -513,14 +536,125 @@ public class FFileTree extends VBox {
       }
       refresh();
     });
+    // 键盘导航（原型 v2.9 的树操作）：行可获得焦点，焦点即当前行
+    row.setFocusTraversable(true);
+    row.focusedProperty().addListener((obs, wasFocused, focused) -> {
+      if (focused) {
+        selectItem(item);
+      }
+    });
+    row.setOnKeyPressed(event -> {
+      if (handleKey(item, event.getCode())) {
+        event.consume();
+      }
+    });
 
     renderedRows.add(row);
+    visibleItems.add(item);
+    rowByItem.put(item, row);
     rows.getChildren().add(row);
 
     if (item.directory && item.expanded) {
       for (Item child : item.children) {
+        parentOf.put(child, item);
         render(child, depth + 1);
       }
+    }
+  }
+
+  /**
+   * 树键盘操作（原型 v2.9）：↑↓ 逐行、→ 展开或进入首个子级、← 折叠或回父级、
+   * Home / End 首尾、Enter / Space 打开文件或切换目录。
+   *
+   * @param item 当前项
+   * @param code 按键
+   * @return 是否处理了该按键
+   */
+  private boolean handleKey(Item item, javafx.scene.input.KeyCode code) {
+    int index = visibleItems.indexOf(item);
+    if (index < 0) {
+      return false;
+    }
+    switch (code) {
+      case DOWN -> focusAt(index + 1);
+      case UP -> focusAt(index - 1);
+      case HOME -> focusAt(0);
+      case END -> focusAt(visibleItems.size() - 1);
+      case RIGHT -> {
+        if (item.directory && !item.children.isEmpty()) {
+          if (!item.expanded) {
+            item.expanded = true;
+            refresh();
+            focusItem(item);
+          } else {
+            focusItem(item.children.get(0));
+          }
+        }
+      }
+      case LEFT -> {
+        if (item.directory && item.expanded && !item.children.isEmpty()) {
+          item.expanded = false;
+          refresh();
+          focusItem(item);
+        } else {
+          Item parent = parentOf.get(item);
+          if (parent != null) {
+            focusItem(parent);
+          }
+        }
+      }
+      case ENTER, SPACE -> {
+        if (!item.directory) {
+          selectItem(item);
+        } else if (!item.children.isEmpty()) {
+          item.expanded = !item.expanded;
+          refresh();
+          focusItem(item);
+        }
+      }
+      default -> {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 聚焦第 n 个可见项。
+   *
+   * @param index 下标
+   */
+  private void focusAt(int index) {
+    if (index >= 0 && index < visibleItems.size()) {
+      focusItem(visibleItems.get(index));
+    }
+  }
+
+  /**
+   * 把焦点移到指定项并滚动到可见区域。
+   *
+   * @param item 节点
+   */
+  private void focusItem(Item item) {
+    HBox row = rowByItem.get(item);
+    if (row == null) {
+      return;
+    }
+    selectItem(item);
+    row.requestFocus();
+    double rowTop = row.getBoundsInParent().getMinY();
+    double rowBottom = rowTop + row.getHeight();
+    double contentHeight = rows.getHeight();
+    double viewportHeight = scroll.getViewportBounds().getHeight();
+    double scrollable = contentHeight - viewportHeight;
+    if (scrollable <= 0) {
+      return;
+    }
+    double top = scroll.getVvalue() * scrollable;
+    if (rowTop < top) {
+      scroll.setVvalue(rowTop / scrollable);
+    } else if (rowBottom > top + viewportHeight) {
+      scroll.setVvalue((rowBottom - viewportHeight) / scrollable);
     }
   }
 

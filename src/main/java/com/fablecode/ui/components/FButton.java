@@ -69,34 +69,40 @@ public class FButton extends Button {
 
   /**
    * 高度档。
+   *
+   * <p>
+   * 几何与字号都不在 Java 里写：高度由 {@code base.css} 的 {@code .f-button-*} 负责，
+   * 字号由 {@code typography.css} 的 {@code .f-type-*} 负责（行内样式会盖掉 CSS，见 HB-027）。
+   * 枚举里的 height 只作为设计值的文档与断言依据。
+   * </p>
    */
   public enum Size {
     /** 32：默认。 */
-    NORMAL(32, 13, "f-button-normal"),
+    NORMAL(32, "f-button-normal", "f-type-body"),
     /** 30：输入区 / 工具行里。 */
-    COMPACT(30, 12.5, "f-button-compact"),
+    COMPACT(30, "f-button-compact", "f-type-label-lg"),
     /** 24：表格行内、字段旁。 */
-    MINI(24, 11.5, "f-button-mini"),
+    MINI(24, "f-button-mini", "f-type-small"),
     /** 20：状态栏内联按钮（原型 {@code .sb-btn} 的 height:20 / font-size:11.5）。 */
-    TINY(20, 11.5, "f-button-tiny");
+    TINY(20, "f-button-tiny", "f-type-small");
 
-    /** 高度。 */
+    /** 设计高度（像素），只用于文档与测试断言。 */
     private final double height;
 
-    /** 字号。 */
-    private final double fontSize;
-
-    /** 样式类。 */
+    /** 高度档样式类（base.css）。 */
     private final String styleClass;
 
-    Size(double height, double fontSize, String styleClass) {
+    /** 字号档样式类（typography.css）。 */
+    private final String typeClass;
+
+    Size(double height, String styleClass, String typeClass) {
       this.height = height;
-      this.fontSize = fontSize;
       this.styleClass = styleClass;
+      this.typeClass = typeClass;
     }
 
     /**
-     * 取高度。
+     * 取设计高度。
      *
      * @return 高度（像素）
      */
@@ -105,21 +111,21 @@ public class FButton extends Button {
     }
 
     /**
-     * 取字号。
-     *
-     * @return 字号（像素）
-     */
-    public double fontSize() {
-      return fontSize;
-    }
-
-    /**
-     * 取样式类名。
+     * 取高度档样式类名。
      *
      * @return 样式类
      */
     public String styleClass() {
       return styleClass;
+    }
+
+    /**
+     * 取字号档样式类名。
+     *
+     * @return 样式类
+     */
+    public String typeClass() {
+      return typeClass;
     }
   }
 
@@ -148,6 +154,7 @@ public class FButton extends Button {
     super(text);
     getStyleClass().add("f-button");
     setFocusTraversable(true);
+    // 高度由 CSS 的 .f-button-* 决定；这里只声明「不随父容器拉伸」，不写具体数值
     setMaxHeight(Region.USE_PREF_SIZE);
     iconSlot.getStyleClass().add("f-button-icon");
     iconSlot.setMouseTransparent(true);
@@ -212,11 +219,7 @@ public class FButton extends Button {
    * @return this（链式）
    */
   public FButton size(Size value) {
-    if (size != null) {
-      getStyleClass().remove(size.styleClass());
-    }
     size = value == null ? Size.NORMAL : value;
-    getStyleClass().add(size.styleClass());
     applySize();
     return this;
   }
@@ -262,14 +265,19 @@ public class FButton extends Button {
   }
 
   /**
-   * 应用高度档（高度 / 字号写进行内样式，避免每个档位再写一遍 CSS 选择器）。
+   * 应用高度档。
+   *
+   * <p>
+   * 只挂样式类，不写行内样式也不写数值：高度在 {@code base.css}（.f-button-*）、
+   * 字号在 {@code typography.css}（.f-type-*）。行内样式优先级高于样式表，写一次就把
+   * 所有 CSS 档位都盖死了（HB-027）。
+   * </p>
    */
   private void applySize() {
-    setMinHeight(size.height());
-    setPrefHeight(size.height());
-    setMaxHeight(size.height());
-    // 行内样式的优先级高于样式表：这里写了字号，任何 CSS 的 -fx-font-size 都不会生效（HB-027）。
-    // 所以尺寸档就是字号的唯一来源，要给某个按钮换字号只能换档位，不能在 CSS 里改。
-    setStyle("-fx-font-size: " + size.fontSize() + "px;");
+    // 先摘掉全部档位类，避免多次切换后残留（同时保证构造期 NORMAL 只挂一次）
+    for (Size candidate : Size.values()) {
+      getStyleClass().removeAll(candidate.styleClass(), candidate.typeClass());
+    }
+    getStyleClass().addAll(size.styleClass(), size.typeClass());
   }
 }

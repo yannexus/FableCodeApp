@@ -42,8 +42,15 @@ class ThemePaletteTest {
     /** 结构性样式：只允许引用 token，不允许出现色值。 */
     private static final String BASE = "/com/fablecode/ui/theme/base.css";
 
-    /** 应用级样式：同样只允许引用 token。 */
-    private static final String APP_CSS = "/com/fablecode/ui/fx-app.css";
+    /** 页面级样式（fx-app.css 拆分后的六个文件）：同样只允许引用 token。 */
+    private static final List<String> PAGES = List.of(
+            "/com/fablecode/ui/pages/shell.css",
+            "/com/fablecode/ui/pages/conversation.css",
+            "/com/fablecode/ui/pages/file.css",
+            "/com/fablecode/ui/pages/panels.css",
+            "/com/fablecode/ui/pages/settings.css",
+            "/com/fablecode/ui/pages/drawer.css",
+      "/com/fablecode/ui/pages/interactions.css");
 
     /** 从 CSS 里抓 `-fx-fablex-name: value;` 的声明。 */
     private static final Pattern DECLARATION =
@@ -70,6 +77,24 @@ class ThemePaletteTest {
         // 边框两档 = 原型 --border / --border-strong
         assertToken(tokens, "border", "#2A2C33");
         assertToken(tokens, "border-hover", "#3A3D47");
+        assertToken(tokens, "border-strong", "#3A3D47");
+
+        // 语义角色的浅底与描边 = 原型 --warning-faint / --danger-faint / --*-border
+        assertToken(tokens, "warning-soft", "rgba(217,169,78,0.12)");
+        assertToken(tokens, "warning-faint", "rgba(217,169,78,0.06)");
+        assertToken(tokens, "warning-border", "rgba(217,169,78,0.32)");
+        assertToken(tokens, "danger-soft", "rgba(228,106,106,0.12)");
+        assertToken(tokens, "danger-faint", "rgba(228,106,106,0.06)");
+        assertToken(tokens, "danger-border", "rgba(228,106,106,0.32)");
+        // 危险控件描边与提示块描边分开（原型 .btn-stop 的 45%）
+        assertToken(tokens, "danger-control-border", "rgba(228,106,106,0.45)");
+
+        // 语法高亮是独立调色板，不引用语义色（原型 .tok-*）
+        assertToken(tokens, "syntax-keyword", "#C6A0FF");
+        assertToken(tokens, "syntax-string", "#A9D98A");
+        assertToken(tokens, "syntax-number", "#E8A07A");
+        assertToken(tokens, "syntax-comment", "#707786");
+        assertToken(tokens, "syntax-plain", "#D3D6DE");
 
         // 文字 = 原型 --text / --text-2 / --text-3
         assertToken(tokens, "text-primary", "#E6E7EA");
@@ -110,7 +135,7 @@ class ThemePaletteTest {
                 "#8D9095", // 旧占位文字
                 "#4C4D4F" // 旧边框
         );
-        for (String path : List.of(TOKENS, THEME_DARK, BASE, APP_CSS)) {
+        for (String path : allCss()) {
             // 注释里可以写「旧配色是 #2B77C4」这类说明，注释不会上色，不参与判断
             String css = stripComments(read(path)).toUpperCase();
             for (String color : banned) {
@@ -132,13 +157,25 @@ class ThemePaletteTest {
     @Test
     void baseHasNoColorLiterals() throws IOException {
         Pattern colorLiteral = Pattern.compile(":\\s*[^;]*(#[0-9a-fA-F]{3,8}|rgba?\\()");
-        for (String path : List.of(BASE, APP_CSS)) {
+        for (String path : allCss()) {
             String css = stripComments(read(path));
             Matcher matcher = colorLiteral.matcher(css);
             boolean found = matcher.find();
             String evidence = found ? matcher.group().trim() : "";
             assertFalse(found, path + " 出现了色值字面量：" + evidence);
         }
+    }
+
+    /**
+     * 需要检查色值字面量的样式表（组件层 + 页面层）。
+     *
+     * @return 样式表路径
+     */
+    private static List<String> allCss() {
+        List<String> all = new java.util.ArrayList<>();
+        all.add(BASE);
+        all.addAll(PAGES);
+        return all;
     }
 
     /**

@@ -732,6 +732,9 @@ public final class I18nKeys {
     /** 通用：空列表占位（表格）。 */
     public static final String UI_COMMON_NO_DATA = "ui.common.no_data";
 
+    /** 表格列宽把手（可访问名）。 */
+    public static final String UI_COMMON_RESIZE_COLUMN = "ui.common.resize_column";
+
     /** Agent 编辑弹窗：标题。 */
     public static final String UI_AGENT_EDIT_TITLE = "ui.agent_edit.title";
 

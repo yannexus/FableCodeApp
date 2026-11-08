@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FFileTree;
+import com.fablecode.ui.components.FRows;
 import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FTextField;
 import com.fablecode.ui.icon.LucideIcon;
@@ -226,6 +227,8 @@ public final class WorkspacePanelView extends VBox {
       row.getChildren().add(current);
     }
     row.setAlignment(Pos.CENTER_LEFT);
+    // 分支条目可点：补按下态
+    FRows.install(row);
     row.setOnMouseClicked(event -> branchPopover.hide());
     return row;
   }

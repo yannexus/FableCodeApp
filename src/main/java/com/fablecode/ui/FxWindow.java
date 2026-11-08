@@ -201,18 +201,19 @@ public final class FxWindow {
   }
 
   /**
-   * 主题样式表顺序：token → 组件样式 → 主题覆盖。
+   * 主题样式表顺序：token → 排版 → 组件样式 → 主题覆盖。
    *
    * <p>
-   * 顺序不能乱：{@code tokens.css} 定义变量，{@code base.css} 用变量写组件样式，
-   * 主题文件只覆盖变量值。反过来组件样式拿到的还是上一套变量。
+   * 顺序不能乱：{@code tokens.css} 定义变量，{@code typography.css} 定字体与字号档，
+   * {@code base.css} 用变量写组件样式，主题文件只覆盖变量值。
    * </p>
    *
    * @param theme 主题
    * @return 样式表 URL 列表
    */
   private static List<String> stylesheetsOf(FxTheme theme) {
-    return List.of(FxThemeResources.TOKENS, FxThemeResources.BASE, theme.stylesheets().get(0));
+    return List.of(FxThemeResources.TOKENS, FxThemeResources.TYPOGRAPHY, FxThemeResources.BASE,
+        theme.stylesheets().get(0));
   }
 
   /**

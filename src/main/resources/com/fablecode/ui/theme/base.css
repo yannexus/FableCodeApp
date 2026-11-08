@@ -56,10 +56,6 @@
 }
 
 /* 标题图标图片 */
-.f-title-icon-image {
-    -fx-opacity: 1;
-}
-
 /* 右区：右边距为 0（系统按钮贴窗口右缘，这是 Windows 的观感基线） */
 .f-title-right {
     -fx-spacing: -fx-fablex-title-gap;
@@ -418,6 +414,30 @@
     -fx-border-color: -fx-fablex-border-hover;
 }
 
+/*
+ * 尺寸档：只负责高度（原型 32 / 30 / 24 / 20）。字号在 typography.css 的 .f-type-*，
+ * FButton 会把「高度档 + 字号档」两个类一起挂上；这里不写 -fx-font-size，避免第二处字号真源。
+ */
+.f-button-normal {
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+}
+
+.f-button-compact {
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+}
+
+.f-button-mini {
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+}
+
+.f-button-tiny {
+    -fx-min-height: 20;
+    -fx-pref-height: 20;
+}
+
 
 .f-button:focused {
     -fx-border-color: -fx-fablex-control-focus;
@@ -440,16 +460,17 @@
     -fx-border-color: -fx-fablex-color-primary-hover;
 }
 
-/* 破坏性操作：透明底 + 危险色描边与文字 */
+/* 破坏性操作：透明底 + 危险色描边与文字（原型 .btn-stop：常态 45% 描边） */
 .f-button-danger {
     -fx-background-color: transparent;
-    -fx-border-color: -fx-fablex-danger-border;
+    -fx-border-color: -fx-fablex-danger-control-border;
     -fx-text-fill: -fx-fablex-text-danger;
 }
 
 .f-button-danger:hover {
+    /* 原型 hover 底色 10%，与 12% 的 soft 档同视觉档位，直接复用 soft（差值 2pp） */
     -fx-background-color: -fx-fablex-danger-soft;
-    -fx-border-color: -fx-fablex-danger-border;
+    -fx-border-color: -fx-fablex-danger-control-border-hover;
 }
 
 /* 按下：比 hover 再深一档（旧值 control-pressed == fill，深色主题里根本看不出变化） */
@@ -465,10 +486,10 @@
 }
 
 .f-button-danger:pressed {
-    /* 用 45% 的危险色描边色当底：比 hover 的 12% 明显重一档 */
-    -fx-background-color: -fx-fablex-danger-border;
-    -fx-border-color: -fx-fablex-danger-border;
-    -fx-text-fill: -fx-fablex-color-white;
+    /* 原型 .btn-stop:active：18% 红底 + 80% 描边，文字仍是 danger-text（不要翻白） */
+    -fx-background-color: -fx-fablex-danger-soft-strong;
+    -fx-border-color: -fx-fablex-danger-control-border-pressed;
+    -fx-text-fill: -fx-fablex-text-danger;
 }
 
 /*
@@ -799,7 +820,6 @@
 
 .f-text-field-mono,
 .f-text-area-mono {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12.5px;
 }
 
@@ -1400,7 +1420,6 @@
     -fx-background-color: -fx-fablex-fill;
     -fx-background-radius: 4;
     -fx-text-fill: -fx-fablex-accent-text;
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12.5px;
     -fx-padding: 1 5 1 5;
 }
@@ -1444,13 +1463,11 @@
 }
 
 .f-code-language {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 11px;
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
 .f-code-text {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12.5px;
     -fx-text-fill: -fx-fablex-text-regular;
     -fx-padding: 12 14 12 14;
@@ -1521,7 +1538,6 @@
 }
 
 .f-status-row-argument {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;
 }
@@ -1549,7 +1565,6 @@
 }
 
 .f-status-row-duration {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
@@ -1567,7 +1582,6 @@
 }
 
 .f-status-detail-text {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;
     -fx-padding: 8 10 8 10;
@@ -1597,7 +1611,6 @@
 }
 
 .f-key-value-mono {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-primary;
 }
@@ -1639,10 +1652,11 @@
 
 /* ---------- FErrorBlock ---------- */
 
+/* 大面积提示块用 faint（6%），小图标块才用 soft（12%）——原型 07-modal.css 的 .error-block / .note */
 .f-error-block {
     -fx-padding: 12 14 12 14;
     -fx-spacing: 10;
-    -fx-background-color: -fx-fablex-danger-soft;
+    -fx-background-color: -fx-fablex-danger-faint;
     -fx-background-radius: 0 6 6 0;
     -fx-border-color: -fx-fablex-danger-border -fx-fablex-danger-border
         -fx-fablex-danger-border -fx-fablex-color-danger;
@@ -1651,7 +1665,7 @@
 }
 
 .f-error-block-warn {
-    -fx-background-color: -fx-fablex-warning-soft;
+    -fx-background-color: -fx-fablex-warning-faint;
     -fx-border-color: -fx-fablex-warning-border -fx-fablex-warning-border
         -fx-fablex-warning-border -fx-fablex-color-warning;
 }
@@ -1688,7 +1702,6 @@
 }
 
 .f-error-detail-text {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;
     -fx-padding: 8 10 8 10;
@@ -1815,7 +1828,6 @@
 }
 
 .f-group-header-count {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 11px;
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
@@ -1825,7 +1837,6 @@
 .f-column-row {
     -fx-padding: 2 12 2 12;
     -fx-spacing: 8;
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
 }
 
 .f-column-row:hover {
@@ -1833,7 +1844,6 @@
 }
 
 .f-column-cell {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 11.5px;
     -fx-text-fill: -fx-fablex-text-secondary;
 }
@@ -1843,7 +1853,6 @@
 }
 
 .f-column-cell-mono {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
 }
 
 .f-column-cell-ok {
@@ -1934,7 +1943,6 @@
 }
 
 .f-tree-mark {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 11px;
     -fx-font-weight: bold;
 }
@@ -1961,65 +1969,108 @@
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
-/* ---------- FTable ---------- */
+/* ---------- FTable（原型 .agent-table-wrap + .agent-table） ---------- */
 
+/*
+ * 外框与圆角由容器负责（原型 .agent-table-wrap）：table 自身 overflow:hidden 不生效，
+ * 圆角也会被行底色吃掉。这里 1px 边框 + 1px 内边距（Java 侧设置），行底色不会盖住框线。
+ */
 .f-table {
     -fx-background-color: transparent;
     -fx-background-radius: 6;
-    -fx-border-color: -fx-fablex-border-light;
+    -fx-border-color: -fx-fablex-border-strong;
     -fx-border-width: 1;
     -fx-border-radius: 6;
 }
 
-.f-table-header {
-    -fx-padding: 0 4 0 4;
-    -fx-background-color: -fx-fablex-control-background;
+/* 表头底色比表体亮一档（原型 th 用 --raised），下缘用强边框与表体分开 */
+.f-table-head {
+    -fx-background-color: -fx-fablex-fill;
     -fx-background-radius: 5 5 0 0;
-    -fx-border-color: transparent transparent -fx-fablex-border-light transparent;
+    -fx-border-color: transparent transparent -fx-fablex-border-strong transparent;
     -fx-border-width: 0 0 1 0;
 }
 
-.f-table-header-cell {
+/* 列线比行线亮一档（原型 td/th border-right: 1px solid var(--border-strong)） */
+.f-table-head-cell,
+.f-table-cell-box {
+    -fx-border-color: transparent -fx-fablex-border-strong transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.f-table-head-cell {
     -fx-padding: 0 10 0 10;
+}
+
+/* 表头文字：11px / text-3 / 500（原型 th） */
+.f-table-head-label {
     -fx-font-size: 11px;
+    -fx-font-weight: 500;
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
+/* 行：下缘 1px 常规边框；末行不画（避免与外框叠成两像素） */
 .f-table-row {
-    -fx-padding: 0 4 0 4;
-    -fx-border-color: transparent transparent -fx-fablex-border-lighter transparent;
+    -fx-border-color: transparent transparent -fx-fablex-border transparent;
     -fx-border-width: 0 0 1 0;
 }
 
+.f-table-row-last {
+    -fx-border-width: 0;
+}
+
+/* 表格行悬停是 1.5% 白叠加，比侧栏行（3%）轻，两者不要合并（D-005） */
 .f-table-row:hover {
-    -fx-background-color: -fx-fablex-fill-lighter;
+    -fx-background-color: -fx-fablex-fill-row-hover;
 }
 
 .f-table-row:selected {
     -fx-background-color: -fx-fablex-accent-soft;
 }
 
-.f-table-cell {
+.f-table-cell-box {
     -fx-padding: 0 10 0 10;
+}
+
+/* 末列没有右侧列线 */
+.f-table-cell-last {
+    -fx-border-width: 0;
+}
+
+.f-table-cell {
     -fx-font-size: 12.5px;
     -fx-text-fill: -fx-fablex-text-secondary;
 }
 
 .f-table-cell-mono {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/*
+ * 列宽把手：默认透明，只负责收鼠标；悬停表头显示 1px 竖线（border-strong），
+ * 拖拽 / 键盘聚焦时转 2px 强调色（原型三条强调态选择器）。
+ */
+.f-table-resizer {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0 3 0 3;
+}
+
+.f-table-head-cell:hover .f-table-resizer {
+    -fx-background-color: -fx-fablex-border-strong;
+}
+
+.f-table-resizer:hover,
+.f-table-resizer:focused,
+.f-table-resizer:resizing {
+    -fx-background-color: -fx-fablex-color-primary;
+    -fx-background-insets: 0 2 0 3;
 }
 
 .f-table-empty {
     -fx-padding: 18;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-placeholder;
-}
-
-.f-table-radio-cell,
-.f-table-radio-head {
-    -fx-alignment: center;
 }
 
 /* ==================== B4 浮层 ====================
@@ -2092,7 +2143,6 @@
 }
 
 .f-menu-item-shortcut {
-    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
     -fx-font-size: 10.5px;
     -fx-text-fill: -fx-fablex-text-placeholder;
 }

@@ -13,6 +13,20 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-08 · JavaFX 侧对齐原型（本轮）
+
+- [x] 样式分层：`fx-app.css` 拆成 `pages/*.css` + 新增 `typography.css` / `interactions.css`（`FxApp.PAGE_STYLESHEETS`）
+- [x] 字号与字体收敛：等宽栈一处、字号 11 档白名单、`FButton` 去掉行内样式（`typography.css` / `FButton.java`）
+- [x] `CssIntegrityTest`：token 引用、字体族位置、字号档位三条守卫
+- [x] 语义 token 补齐 + 语法高亮独立色板（`theme/tokens.css`）
+- [x] 行按下态 `FRows` + `pages/interactions.css`（D-006）
+- [x] `FTable` 重写（列网格 / 可调列宽 / hover 1.5% / 选中）+ `SettingsPane` 迁移（D-001~D-005）
+- [x] 文件树与 Git 面板横向滚动、文件树键盘导航（D-014 / D-015）
+- [x] 删除状态栏 Logs 与设置页 Logging 工具条（D-012 / D-013）
+- [x] 面板宽 / 抽屉高可拖动（D-010 / D-011）：`Workbench.wrapPanel` / `wrapPaneHost` 覆盖式 9px 命中带，不占布局
+- [ ] 浅色主题按原型校准（原型只有深色，仍是旧蓝系配色）
+- [ ] 会话内代码块语法高亮（阶段 A 遗留）
+
 ## 进度核对记录（2026-11-02）
 
 **错因**：UI 从 Swing 迁到 JavaFX 时，旧 `ui` 包整体删除重做，但进度表沿用了「当时写完过」的勾选状态，  

@@ -31,8 +31,14 @@ import javafx.scene.layout.VBox;
  */
 public class FDrawer extends VBox {
 
-  /** 抽屉高度（原型 {@code .drawer} 200）。 */
+  /** 抽屉默认高度（原型 {@code .drawer} 200）。 */
   private static final double DRAWER_HEIGHT = 200;
+
+  /** 抽屉最小高度（原型 §3.2）。 */
+  private static final double DRAWER_MIN_HEIGHT = 140;
+
+  /** 抽屉最大高度（原型 §3.2；实际上限还会被中央区 35% 与消息区高度压缩）。 */
+  private static final double DRAWER_MAX_HEIGHT = 320;
 
   /** 头部高度（原型 {@code .drawer-head} 32）。 */
   private static final double HEAD_HEIGHT = 32;
@@ -54,9 +60,10 @@ public class FDrawer extends VBox {
    */
   public FDrawer() {
     getStyleClass().add("f-drawer");
-    setMinHeight(DRAWER_HEIGHT);
+    // 高度按 min / pref / max 三档：pref 是默认 200，拖拽只改 pref
+    setMinHeight(DRAWER_MIN_HEIGHT);
     setPrefHeight(DRAWER_HEIGHT);
-    setMaxHeight(DRAWER_HEIGHT);
+    setMaxHeight(DRAWER_MAX_HEIGHT);
 
     tools.getStyleClass().add("f-drawer-tools");
     tools.setAlignment(Pos.CENTER_RIGHT);
@@ -81,6 +88,33 @@ public class FDrawer extends VBox {
       setVisible(!value);
       setManaged(!value);
     });
+  }
+
+  /**
+   * 当前抽屉高度。
+   *
+   * @return 逻辑像素（未布局时取 pref）
+   */
+  public double drawerHeight() {
+    return getPrefHeight() > 0 ? getPrefHeight() : DRAWER_HEIGHT;
+  }
+
+  /**
+   * 设抽屉高度（按 min / max 与调用方给的上限钳制）。
+   *
+   * @param value 目标高度
+   * @param max   动态上限（35%、消息区余量等）
+   */
+  public void setDrawerHeight(double value, double max) {
+    double limit = Math.max(DRAWER_MIN_HEIGHT, Math.min(DRAWER_MAX_HEIGHT, max));
+    setPrefHeight(Math.max(DRAWER_MIN_HEIGHT, Math.min(limit, value)));
+  }
+
+  /**
+   * 复位到默认高度。
+   */
+  public void resetDrawerHeight() {
+    setPrefHeight(DRAWER_HEIGHT);
   }
 
   /**

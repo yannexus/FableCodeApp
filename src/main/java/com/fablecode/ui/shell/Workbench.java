@@ -111,6 +111,9 @@ public final class Workbench extends StackPane {
   /** 底部抽屉。 */
   private final FDrawer drawer = new FDrawer();
 
+  /** 中央区（页签栏 + 内容 + 抽屉）；抽屉高度上限要读它的高度。 */
+  private VBox centerBox;
+
   /** 页签 id → 内容。 */
   private final Map<String, Node> panes = new LinkedHashMap<>();
 
@@ -178,20 +181,204 @@ public final class Workbench extends StackPane {
     StackPane.setAlignment(overlay, Pos.CENTER);
     overlay.setVisible(true);
 
-    VBox center = buildCenter();
-    HBox main = new HBox(leftBar, leftPanel, center, rightPanel, rightBar);
-    HBox.setHgrow(center, Priority.ALWAYS);
-    center.setPrefWidth(0);
+    centerBox = buildCenter();
+    // 面板与中央区之间各夹一个 9px 命中带（StackPane 覆盖层，不占布局）：
+    // 原型 .panel-resizer 贴面板内缘，默认透明，只在 hover / 聚焦 / 拖动时显 1px 强调线
+    StackPane leftWrap = wrapPanel(leftPanel);
+    StackPane rightWrap = wrapPanel(rightPanel);
+    HBox main = new HBox(leftBar, leftWrap, centerBox, rightWrap, rightBar);
+    HBox.setHgrow(centerBox, Priority.ALWAYS);
+    centerBox.setPrefWidth(0);
     VBox.setVgrow(main, Priority.ALWAYS);
     root.getChildren().addAll(main, statusBar);
 
     getChildren().addAll(root, overlay);
+
+    // 窗口变窄 / 展开关闭任一侧后，把已有宽度夹回动态上限
+    // 只在窗口宽度有效时夹取：场景首次布局会先报 0 / 很小的宽度，
+    // 那时夹一次会把两侧面板直接压到最小值，之后再也不会长回来。
+    root.widthProperty().addListener((obs, oldValue, value) -> {
+      if (value.doubleValue() >= 900) {
+        clampPanelWidths();
+      }
+    });
+    leftPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
+    rightPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
 
     initActivityBars();
     initPanels();
     initDrawer();
     initStatusBar();
     applyScene();
+  }
+
+  /**
+   * 面板包装：面板 + 内缘 9px 命中带。
+   *
+   * <p>
+   * 命中带不参与布局（StackPane 覆盖在面板边缘），所以默认截图零位移；
+   * 宽度只改面板的 prefWidth，min / max 仍按 §3.2 的 220-360 / 240-400 钳制。
+   * </p>
+   *
+   * @param panel 面板
+   * @return 包装层
+   */
+  private StackPane wrapPanel(FSidePanel panel) {
+    boolean atRight = panel.side() == FSidePanel.Side.LEFT;
+    Region handle = new Region();
+    handle.getStyleClass().addAll("f-panel-resizer",
+        atRight ? "f-panel-resizer-right" : "f-panel-resizer-left");
+    handle.setMinWidth(9);
+    handle.setPrefWidth(9);
+    handle.setMaxWidth(9);
+    handle.setCursor(javafx.scene.Cursor.H_RESIZE);
+    handle.setFocusTraversable(true);
+
+    StackPane wrap = new StackPane(panel, handle);
+    StackPane.setAlignment(handle, atRight ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
+    // 折叠时整列（含命中带）一起让位
+    wrap.visibleProperty().bind(panel.visibleProperty());
+    wrap.managedProperty().bind(panel.managedProperty());
+
+    final double[] start = new double[2];
+    final javafx.css.PseudoClass resizing = javafx.css.PseudoClass.getPseudoClass("resizing");
+    handle.setOnMousePressed(event -> {
+      start[0] = event.getSceneX();
+      start[1] = panel.panelWidth();
+      handle.pseudoClassStateChanged(resizing, true);
+      event.consume();
+    });
+    handle.setOnMouseDragged(event -> {
+      double delta = event.getSceneX() - start[0];
+      double target = atRight ? start[1] + delta : start[1] - delta;
+      panel.setPanelWidth(Math.min(target, maxPanelWidth(panel)));
+      event.consume();
+    });
+    handle.setOnMouseReleased(event -> handle.pseudoClassStateChanged(resizing, false));
+    handle.setOnMouseClicked(event -> {
+      if (event.getClickCount() == 2) {
+        panel.resetPanelWidth();
+      }
+    });
+    handle.setOnKeyPressed(event -> {
+      double step = event.isShiftDown() ? 48 : 16;
+      switch (event.getCode()) {
+        case LEFT -> panel.setPanelWidth(panel.panelWidth() + (atRight ? -step : step));
+        case RIGHT -> panel.setPanelWidth(panel.panelWidth() + (atRight ? step : -step));
+        case HOME -> panel.resetPanelWidth();
+        default -> {
+          return;
+        }
+      }
+      event.consume();
+    });
+    return wrap;
+  }
+
+  /**
+   * 面板的动态上限：可用宽 - 另一侧宽 - 中央区硬底 320（原型 §3.2）。
+   *
+   * @param panel 面板
+   * @return 上限（不小于该面板的最小宽度）
+   */
+  private double maxPanelWidth(FSidePanel panel) {
+    FSidePanel other = panel == leftPanel ? rightPanel : leftPanel;
+    double free = Math.max(0, root.getWidth() - 96);
+    double otherWidth = other.isCollapsed() ? 0 : other.panelWidth();
+    double dynamic = free - otherWidth - 320;
+    return Math.max(panel.side().minWidth(),
+        Math.min(panel.side().maxWidth(), dynamic));
+  }
+
+  /**
+   * 把两侧面板宽度夹回动态上限（窗口变窄 / 另一侧展开后调用）。
+   */
+  private void clampPanelWidths() {
+    // 窗口还没布局（宽度 0 / 很小）时不算：否则启动期一次夹取会把面板直接压到最小值
+    if (root.getWidth() < 900) {
+      return;
+    }
+    // 降级顺序（原型 §3.2）：先委屈右侧、再委屈左侧；上限随另一侧宽度与窗口宽变化
+    if (!rightPanel.isCollapsed()) {
+      rightPanel.setPanelWidth(Math.min(rightPanel.panelWidth(), maxPanelWidth(rightPanel)));
+    }
+    if (!leftPanel.isCollapsed()) {
+      leftPanel.setPanelWidth(Math.min(leftPanel.panelWidth(), maxPanelWidth(leftPanel)));
+    }
+  }
+
+  /**
+   * 中央内容包装：内容宿主 + 下缘 9px 抽屉命中带。
+   *
+   * <p>
+   * 命中带要留在抽屉**外侧**（原型 §3.2）：抽屉上缘是自己的 32px 标签条，
+   * 覆盖上去会让点页签的上半截变成拖高度。落在内容宿主下缘即输入器的底部留白，
+   * 不占布局，默认截图零位移。
+   * </p>
+   *
+   * @return 包装层
+   */
+  private StackPane wrapPaneHost() {
+    Region handle = new Region();
+    handle.getStyleClass().add("f-drawer-resizer");
+    handle.setMinHeight(9);
+    handle.setPrefHeight(9);
+    handle.setMaxHeight(9);
+    handle.setMaxWidth(Double.MAX_VALUE);
+    handle.setCursor(javafx.scene.Cursor.V_RESIZE);
+    handle.setFocusTraversable(true);
+
+    StackPane wrap = new StackPane(paneHost, handle);
+    StackPane.setAlignment(handle, Pos.BOTTOM_CENTER);
+    // 抽屉折叠时命中带一起隐藏：此时抽屉由状态栏打开，没有可拖的上缘
+    handle.visibleProperty().bind(drawer.visibleProperty());
+    handle.managedProperty().bind(drawer.visibleProperty());
+
+    final double[] start = new double[2];
+    final javafx.css.PseudoClass resizing = javafx.css.PseudoClass.getPseudoClass("resizing");
+    handle.setOnMousePressed(event -> {
+      start[0] = event.getSceneY();
+      start[1] = drawer.drawerHeight();
+      handle.pseudoClassStateChanged(resizing, true);
+      event.consume();
+    });
+    handle.setOnMouseDragged(event -> {
+      double delta = event.getSceneY() - start[0];
+      drawer.setDrawerHeight(start[1] - delta, maxDrawerHeight());
+      event.consume();
+    });
+    handle.setOnMouseReleased(event -> handle.pseudoClassStateChanged(resizing, false));
+    handle.setOnMouseClicked(event -> {
+      if (event.getClickCount() == 2) {
+        drawer.resetDrawerHeight();
+      }
+    });
+    handle.setOnKeyPressed(event -> {
+      double step = event.isShiftDown() ? 48 : 16;
+      switch (event.getCode()) {
+        case UP -> drawer.setDrawerHeight(drawer.drawerHeight() + step, maxDrawerHeight());
+        case DOWN -> drawer.setDrawerHeight(drawer.drawerHeight() - step, maxDrawerHeight());
+        case HOME -> drawer.resetDrawerHeight();
+        default -> {
+          return;
+        }
+      }
+      event.consume();
+    });
+    return wrap;
+  }
+
+  /**
+   * 抽屉的动态上限：<=320、<=中央区高度 35%、并给消息区留 200（原型 §3.2）。
+   *
+   * @return 上限
+   */
+  private double maxDrawerHeight() {
+    double centerHeight = centerBox == null ? 0 : centerBox.getHeight();
+    if (centerHeight <= 0) {
+      return 320;
+    }
+    return Math.min(320, Math.min(centerHeight * 0.35, centerHeight - 320));
   }
 
   /**
@@ -208,7 +395,10 @@ public final class Workbench extends StackPane {
       return true;
     });
 
-    VBox center = new VBox(tabBar, paneHost, drawer);
+    StackPane paneWrap = wrapPaneHost();
+    // 内容宿主原来靠 VGrow 撑满中央区；外面多包了一层 StackPane，撑满要挂在包装层上
+    VBox.setVgrow(paneWrap, Priority.ALWAYS);
+    VBox center = new VBox(tabBar, paneWrap, drawer);
     center.getStyleClass().add("fx-center");
     return center;
   }
@@ -611,8 +801,7 @@ public final class Workbench extends StackPane {
   private void initStatusBar() {
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
 
-    FButton logs = statusButton(LucideIcon.Glyph.SCROLL, I18n.get(I18nKeys.UI_STATUS_LOGS),
-        () -> openDrawer(DRAWER_LOGS));
+    // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重），状态栏不再放第二个
     statusActivity = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_ACTIVITY),
         () -> setDrawerOpen(drawer.isCollapsed()));
     statusGit = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
@@ -624,7 +813,7 @@ public final class Workbench extends StackPane {
         setOn(statusGit, !collapsed));
     setOn(statusActivity, !drawer.isCollapsed());
     setOn(statusGit, !rightPanel.isCollapsed());
-    statusBar.addRight(logs, statusActivity, statusGit);
+    statusBar.addRight(statusActivity, statusGit);
   }
 
   /**

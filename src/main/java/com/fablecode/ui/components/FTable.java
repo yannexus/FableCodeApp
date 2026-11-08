@@ -3,39 +3,41 @@ package com.fablecode.ui.components;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.css.PseudoClass;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
- * 轻量数据表：列定义 + 单选行 + 空态，可选首列单选圆点。
+ * 数据表：外框 + 列网格 + 可调列宽（原型 {@code .agent-table}）。
  *
  * <p>
- * 没有用 {@link javafx.scene.control.TableView}：FableX 的表格都很小（代理列表、权限摘要），
- * 更需要「固定行高 + 单选圆点 + 简单 CSS」而不是虚拟化与可编辑列。行由 HBox 拼，
- * 列宽与表头共用同一份定义，保证对齐。数据量大的场景请用 TableView 自行封装。
+ * 不用 {@link javafx.scene.control.TableView}：这里的表格都很小（Agent 列表），要的是
+ * 「列宽按百分比分配 + 相邻两列拖拽重分配 + 行线 / 列线 + 单选行」，而不是虚拟化与可编辑单元格。
+ * 列宽按权重算成像素写进每个单元格的 {@code prefWidth}——不用 {@code HGrow}，
+ * 否则布局会按弹性规则把拖拽结果打回去。
  * </p>
  *
- * <pre>{@code
- * FTable<Agent> table = new FTable<>();
- * table.radioColumn();
- * table.addColumn("名称", 160, Agent::name);
- * table.addColumn("模型", 0, Agent::model, true);
- * table.setItems(agents);
- * table.selectedItemProperty().addListener((obs, old, agent) -> show(agent));
- * }</pre>
+ * <p>
+ * 权重之和不必等于 100，按比例分配；每列最小占比 8%，拖到边界只钳制、不越界。
+ * 双击把手复位整表，方向键 ±2%（Shift ±5%），Home 复位。列宽不持久化（预览截图要可复现）。
+ * </p>
  *
  * @param <T> 行数据类型
  */
@@ -44,52 +46,77 @@ public class FTable<T> extends VBox {
   /** 选中伪类。 */
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
-  /** 单选列宽。 */
-  private static final double RADIO_WIDTH = 34;
+  /** 正在拖拽的伪类（把手强调色）。 */
+  private static final PseudoClass RESIZING = PseudoClass.getPseudoClass("resizing");
 
-  /** 表头高度。 */
-  private static final double HEADER_HEIGHT = 32;
+  /** 表头高度（原型 th 上下 8 + 11px 行高）。 */
+  private static final double HEAD_HEIGHT = 32;
 
-  /** 默认行高。 */
-  private static final double DEFAULT_ROW_HEIGHT = 36;
+  /** 默认行高（原型 td 上下 9 + 12.5px 行高 ≈ 40）。 */
+  private static final double ROW_HEIGHT = 40;
 
-  /**
-   * 列定义。
-   *
-   * @param <T> 行类型
-   */
+  /** 列宽把手命中宽度（原型 width:7px）。 */
+  private static final double HANDLE_WIDTH = 7;
+
+  /** 最小列宽占比 8%（原型 MIN = 8）。 */
+  private static final double MIN_PERCENT = 8;
+
+  /** 列定义：文本列或控件列。 */
   public static final class Column<T> {
 
-    /** 表头。 */
+    /** 表头文字。 */
     private final String title;
 
-    /** 宽度；&lt;=0 表示弹性列。 */
-    private final double width;
+    /** 初始权重（百分比，按比例分配）。 */
+    private final double weight;
 
-    /** 取值函数。 */
-    private final Function<T, String> value;
+    /** 文本取值（控件列时为 null）。 */
+    private final Function<T, String> text;
 
-    /** 是否等宽。 */
+    /** 控件取值（文本列时为 null）。 */
+    private final Function<T, Node> node;
+
+    /** 是否等宽字体（只对文本列生效）。 */
     private boolean mono;
 
     /** 对齐。 */
     private Pos align = Pos.CENTER_LEFT;
 
-    /**
-     * 构造。
-     *
-     * @param title 表头
-     * @param width 宽度（&lt;=0 表示弹性）
-     * @param value 取值函数
-     */
-    public Column(String title, double width, Function<T, String> value) {
+    private Column(String title, double weight, Function<T, String> text, Function<T, Node> node) {
       this.title = title == null ? "" : title;
-      this.width = width;
-      this.value = value;
+      this.weight = weight;
+      this.text = text;
+      this.node = node;
     }
 
     /**
-     * 设置等宽。
+     * 文本列。
+     *
+     * @param title  表头
+     * @param weight 权重
+     * @param value  取值
+     * @param <T>    行类型
+     * @return 列定义
+     */
+    public static <T> Column<T> text(String title, double weight, Function<T, String> value) {
+      return new Column<>(title, weight, value, null);
+    }
+
+    /**
+     * 控件列（开关 / 单选圆点等）。
+     *
+     * @param title  表头
+     * @param weight 权重
+     * @param value  取值
+     * @param <T>    行类型
+     * @return 列定义
+     */
+    public static <T> Column<T> node(String title, double weight, Function<T, Node> value) {
+      return new Column<>(title, weight, null, value);
+    }
+
+    /**
+     * 设等宽字体。
      *
      * @param value true 表示等宽
      * @return this
@@ -100,7 +127,7 @@ public class FTable<T> extends VBox {
     }
 
     /**
-     * 设置对齐。
+     * 设对齐。
      *
      * @param value 对齐
      * @return this
@@ -109,134 +136,100 @@ public class FTable<T> extends VBox {
       align = value == null ? Pos.CENTER_LEFT : value;
       return this;
     }
-
-    /**
-     * 是否弹性列。
-     *
-     * @return true 表示弹性
-     */
-    public boolean growable() {
-      return width <= 0;
-    }
   }
 
-  /**
-   * 已渲染行。
-   */
-  private static final class Row<T> {
-
-    /** 数据。 */
-    private final T item;
-
-    /** 行节点。 */
-    private final HBox node;
-
-    /** 单选圆点（未启用时为 null）。 */
-    private final FRadioDot dot;
-
-    Row(T item, HBox node, FRadioDot dot) {
-      this.item = item;
-      this.node = node;
-      this.dot = dot;
-    }
+  /** 已渲染的一行。 */
+  private record RowRef<T>(T item, HBox node) {
   }
 
   /** 表头。 */
-  private final HBox header = new HBox();
+  private final HBox head = new HBox();
 
-  /** 行容器。 */
+  /** 表体。 */
   private final VBox body = new VBox();
-
-  /** 滚动容器。 */
-  private final FScrollPane scroll = FScrollPane.of(body).verticalOnly().fitToWidth(true);
 
   /** 列定义。 */
   private final List<Column<T>> columns = new ArrayList<>();
+
+  /** 当前权重（%），随列定义重建。 */
+  private double[] weights = new double[0];
 
   /** 数据。 */
   private final List<T> items = new ArrayList<>();
 
   /** 已渲染行。 */
-  private final List<Row<T>> rows = new ArrayList<>();
+  private final List<RowRef<T>> rows = new ArrayList<>();
+
+  /** 表头单元格（与列一一对应）。 */
+  private final List<StackPane> headCells = new ArrayList<>();
+
+  /** 行高。 */
+  private double rowHeight = ROW_HEIGHT;
 
   /** 当前选中项。 */
   private final ReadOnlyObjectWrapper<T> selectedItem = new ReadOnlyObjectWrapper<>();
 
-  /** 是否启用首列单选圆点。 */
-  private boolean radioColumn;
-
-  /** 行高。 */
-  private double rowHeight = DEFAULT_ROW_HEIGHT;
-
   /** 空态节点。 */
   private Node emptyState;
 
+  /** 是否正在拖拽列宽。 */
+  private boolean resizing;
+
+  /** 拖拽起点（场景 X）。 */
+  private double dragStartX;
+
+  /** 拖拽开始时的权重快照。 */
+  private double[] dragStartWeights;
+
+  /** 正在拖拽的列。 */
+  private int dragColumn;
+
+  /** 上次应用列宽时的表宽（用于在布局期补一次计算，避免首次布局拿到旧宽度）。 */
+  private double appliedWidth = -1;
+
   /**
    * 构造。
+   *
+   * @param columnList 列定义（至少一列）
    */
-  public FTable() {
+  @SafeVarargs
+  public FTable(Column<T>... columnList) {
     getStyleClass().add("f-table");
-    header.getStyleClass().add("f-table-header");
+    head.getStyleClass().add("f-table-head");
+    head.setMinHeight(HEAD_HEIGHT);
+    head.setPrefHeight(HEAD_HEIGHT);
+    head.setMaxHeight(HEAD_HEIGHT);
     body.getStyleClass().add("f-table-body");
-    scroll.getStyleClass().add("f-table-scroll");
-    VBox.setVgrow(scroll, Priority.ALWAYS);
-    getChildren().addAll(header, scroll);
-    refresh();
+    // 外框由 CSS 的 1px 边框负责；内边距 1 让行底色不盖住外框（子节点画在父边框之上）
+    setPadding(new Insets(1));
+    getChildren().addAll(head, body);
+    columns(columnList);
+    // 宽度变化后重算列宽（窗口缩放 / 面板拖拽都会走到这里）
+    widthProperty().addListener((obs, oldValue, newValue) -> applyWidths());
   }
 
   /**
-   * 加一列（默认左对齐、非等宽）。
+   * 重设列定义（空表也允许先建列、后灌数据）。
    *
-   * @param title 表头
-   * @param width 宽度（&lt;=0 表示弹性）
-   * @param value 取值函数
-   * @return 列定义（可继续设置 mono / align）
-   */
-  public Column<T> addColumn(String title, double width, Function<T, String> value) {
-    return addColumn(new Column<>(title, width, value));
-  }
-
-  /**
-   * 加一列。
-   *
-   * @param title 表头
-   * @param width 宽度（&lt;=0 表示弹性）
-   * @param value 取值函数
-   * @param mono  是否等宽
-   * @return 列定义
-   */
-  public Column<T> addColumn(String title, double width, Function<T, String> value, boolean mono) {
-    return addColumn(new Column<>(title, width, value).mono(mono));
-  }
-
-  /**
-   * 加一列（带完整定义）。
-   *
-   * @param column 列定义
-   * @return 列定义
-   */
-  public Column<T> addColumn(Column<T> column) {
-    if (column == null || column.value == null) {
-      return null;
-    }
-    columns.add(column);
-    refresh();
-    return column;
-  }
-
-  /**
-   * 启用首列单选圆点（只做指示，行点击决定选中）。
-   *
+   * @param columnList 列定义
    * @return this
    */
-  public FTable<T> radioColumn() {
-    radioColumn = true;
-    refresh();
+  @SafeVarargs
+  public final FTable<T> columns(Column<T>... columnList) {
+    columns.clear();
+    columns.addAll(Arrays.asList(columnList));
+    weights = new double[columns.size()];
+    for (int i = 0; i < columns.size(); i++) {
+      weights[i] = columns.get(i).weight;
+    }
+    head.getChildren().clear();
+    headCells.clear();
+    rebuild();
     return this;
   }
 
   /**
-   * 设置数据。
+   * 设数据。
    *
    * @param values 数据（null 视为空）
    * @return this
@@ -250,126 +243,222 @@ public class FTable<T> extends VBox {
     if (selected != null && !items.contains(selected)) {
       selectedItem.set(null);
     }
-    refresh();
+    rebuild();
     return this;
   }
 
   /**
-   * 当前数据（只读）。
+   * 当前选中项（可能为 null）。
    *
-   * @return 数据
-   */
-  public List<T> items() {
-    return Collections.unmodifiableList(items);
-  }
-
-  /**
-   * 刷新（数据或列定义变化后调用）。
-   */
-  public void refresh() {
-    rebuildHeader();
-    rebuildBody();
-  }
-
-  /**
-   * 当前选中项。
-   *
-   * @return 选中项属性
-   */
-  public ReadOnlyObjectProperty<T> selectedItemProperty() {
-    return selectedItem.getReadOnlyProperty();
-  }
-
-  /**
-   * 当前选中项。
-   *
-   * @return 选中项（可能为 null）
+   * @return 选中项
    */
   public T selectedItem() {
     return selectedItem.get();
   }
 
   /**
-   * 选中一行。
+   * 选中项属性。
    *
-   * @param index 下标
-   * @return this
+   * @return 只读属性
    */
-  public FTable<T> select(int index) {
-    if (index >= 0 && index < items.size()) {
-      selectedItem.set(items.get(index));
-      updateSelection();
-    }
-    return this;
+  public ReadOnlyObjectProperty<T> selectedItemProperty() {
+    return selectedItem.getReadOnlyProperty();
   }
 
   /**
-   * 清空选择。
+   * 选中一行（null 表示清空）。
    *
+   * @param item 数据
    * @return this
    */
-  public FTable<T> clearSelection() {
-    selectedItem.set(null);
+  public FTable<T> select(T item) {
+    selectedItem.set(item);
     updateSelection();
     return this;
   }
 
   /**
-   * 当前选中行下标。
-   *
-   * @return 下标（未选返回 -1）
-   */
-  public int selectedIndex() {
-    T selected = selectedItem.get();
-    return selected == null ? -1 : items.indexOf(selected);
-  }
-
-  /**
-   * 设置行高。
+   * 设行高（默认 40）。
    *
    * @param value 行高
    * @return this
    */
   public FTable<T> rowHeight(double value) {
-    rowHeight = value > 0 ? value : DEFAULT_ROW_HEIGHT;
-    refresh();
+    rowHeight = value > 0 ? value : ROW_HEIGHT;
+    rebuild();
     return this;
   }
 
   /**
-   * 设置空态节点（null 表示用默认「暂无数据」）。
+   * 设空态节点。
    *
-   * @param node 空态节点
+   * @param node 节点
    * @return this
    */
   public FTable<T> setEmptyState(Node node) {
     emptyState = node;
-    refresh();
+    rebuild();
     return this;
   }
 
   /**
-   * 重建表头。
+   * 当前列宽权重（%）。供测试断言「两列之和恒定、触底 8%」。
+   *
+   * @return 权重副本
    */
-  private void rebuildHeader() {
-    header.getChildren().clear();
-    header.setMinHeight(HEADER_HEIGHT);
-    header.setPrefHeight(HEADER_HEIGHT);
-    header.setMaxHeight(HEADER_HEIGHT);
-    if (radioColumn) {
-      header.getChildren().add(radioHeaderCell());
-    }
-    for (Column<T> column : columns) {
-      Label cell = new Label(column.title);
-      cell.getStyleClass().add("f-table-header-cell");
-      cell.setAlignment(column.align);
-      applyWidth(cell, column);
-      header.getChildren().add(cell);
-    }
+  public double[] weights() {
+    return weights.clone();
   }
 
   /**
-   * 重建所有行。
+   * 复位列宽到初始权重。
+   */
+  public void resetWidths() {
+    for (int i = 0; i < weights.length; i++) {
+      weights[i] = columns.get(i).weight;
+    }
+    applyWidths();
+  }
+
+  /**
+   * 重建表头与表体。
+   */
+  private void rebuild() {
+    head.getChildren().clear();
+    headCells.clear();
+    for (int i = 0; i < columns.size(); i++) {
+      StackPane cell = buildHeadCell(i);
+      headCells.add(cell);
+      head.getChildren().add(cell);
+    }
+    rebuildBody();
+    applyWidths();
+  }
+
+  /**
+   * 造一个表头单元格：文字 + 右侧列宽把手。
+   *
+   * @param index 列下标
+   * @return 单元格
+   */
+  private StackPane buildHeadCell(int index) {
+    Column<T> column = columns.get(index);
+    Label label = new Label(column.title);
+    label.getStyleClass().add("f-table-head-label");
+    label.setMaxWidth(Double.MAX_VALUE);
+    label.setAlignment(column.align);
+    label.setTextOverrun(OverrunStyle.ELLIPSIS);
+
+    StackPane cell = new StackPane(label);
+    cell.getStyleClass().add("f-table-head-cell");
+    cell.setAlignment(Pos.CENTER_LEFT);
+    cell.setMinWidth(0);
+    // 末列没有把手：原型 th:last-child 不画列线、也不再分列
+    if (index < columns.size() - 1) {
+      cell.getChildren().add(buildResizer(index));
+    } else {
+      cell.getStyleClass().add("f-table-cell-last");
+    }
+    return cell;
+  }
+
+  /**
+   * 造列宽把手（透明命中带，悬停出线）。
+   *
+   * @param index 列下标
+   * @return 把手
+   */
+  private Region buildResizer(int index) {
+    Region handle = new Region();
+    handle.getStyleClass().add("f-table-resizer");
+    handle.setMinWidth(HANDLE_WIDTH);
+    handle.setPrefWidth(HANDLE_WIDTH);
+    handle.setMaxWidth(HANDLE_WIDTH);
+    handle.setCursor(Cursor.H_RESIZE);
+    handle.setFocusTraversable(true);
+    StackPane.setAlignment(handle, Pos.CENTER_RIGHT);
+    // 命中带跨在列线两侧（原型 right:-3px）
+    handle.setTranslateX(HANDLE_WIDTH / 2 - 1);
+
+    handle.setOnMousePressed(event -> {
+      startDrag(index, event.getSceneX());
+      handle.pseudoClassStateChanged(RESIZING, true);
+      event.consume();
+    });
+    handle.setOnMouseDragged(event -> {
+      if (resizing) {
+        dragTo(event.getSceneX());
+        event.consume();
+      }
+    });
+    handle.setOnMouseReleased(event -> {
+      resizing = false;
+      handle.pseudoClassStateChanged(RESIZING, false);
+    });
+    handle.setOnMouseClicked(event -> {
+      if (event.getClickCount() == 2) {
+        resetWidths();
+      }
+    });
+    handle.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.LEFT || event.getCode() == KeyCode.RIGHT) {
+        // 键盘按百分比步进：不经过像素换算，屏幕缩放不影响手感
+        double step = event.isShiftDown() ? 5 : 2;
+        startDrag(index, 0);
+        shiftWeights(index, event.getCode() == KeyCode.RIGHT ? step : -step);
+        event.consume();
+      } else if (event.getCode() == KeyCode.HOME) {
+        resetWidths();
+        event.consume();
+      }
+    });
+    handle.setAccessibleText(I18n.get(I18nKeys.UI_COMMON_RESIZE_COLUMN));
+    return handle;
+  }
+
+  /**
+   * 记录拖拽起点。
+   *
+   * @param index   列下标
+   * @param sceneX  鼠标场景 X（键盘操作传 0）
+   */
+  private void startDrag(int index, double sceneX) {
+    dragColumn = index;
+    dragStartX = sceneX;
+    dragStartWeights = weights.clone();
+    resizing = true;
+  }
+
+  /**
+   * 按像素位移重分配相邻两列。
+   *
+   * @param sceneX 当前鼠标场景 X
+   */
+  private void dragTo(double sceneX) {
+    double available = Math.max(1, contentWidth());
+    double deltaPercent = (sceneX - dragStartX) / available * 100;
+    shiftWeights(dragColumn, deltaPercent);
+  }
+
+  /**
+   * 相邻两列按百分比重分配（两列之和恒定，各自不低于 8%）。
+   *
+   * @param index 列下标
+   * @param delta 位移（百分点）
+   */
+  private void shiftWeights(int index, double delta) {
+    if (index < 0 || index + 1 >= weights.length) {
+      return;
+    }
+    double pair = dragStartWeights[index] + dragStartWeights[index + 1];
+    double left = Math.max(MIN_PERCENT, Math.min(pair - MIN_PERCENT, dragStartWeights[index] + delta));
+    weights[index] = left;
+    weights[index + 1] = pair - left;
+    applyWidths();
+  }
+
+  /**
+   * 重建表体。
    */
   private void rebuildBody() {
     body.getChildren().clear();
@@ -378,73 +467,61 @@ public class FTable<T> extends VBox {
       body.getChildren().add(emptyNode());
       return;
     }
-    for (T item : items) {
-      FRadioDot dot = null;
+    for (int r = 0; r < items.size(); r++) {
+      T item = items.get(r);
       HBox row = new HBox();
       row.getStyleClass().add("f-table-row");
       row.setAlignment(Pos.CENTER_LEFT);
       row.setMinHeight(rowHeight);
       row.setPrefHeight(rowHeight);
       row.setMaxHeight(rowHeight);
-
-      if (radioColumn) {
-        dot = new FRadioDot().clickable(false);
-        StackPane radio = new StackPane(dot);
-        radio.getStyleClass().add("f-table-radio-cell");
-        radio.setMinWidth(RADIO_WIDTH);
-        radio.setPrefWidth(RADIO_WIDTH);
-        radio.setMaxWidth(RADIO_WIDTH);
-        row.getChildren().add(radio);
+      if (r == items.size() - 1) {
+        row.getStyleClass().add("f-table-row-last");
       }
-
-      for (Column<T> column : columns) {
-        String text = column.value.apply(item);
-        Label cell = new Label(text == null ? "" : text);
-        cell.getStyleClass().add("f-table-cell");
-        cell.setAlignment(column.align);
-        if (column.mono) {
-          cell.getStyleClass().add("f-table-cell-mono");
-        }
-        applyWidth(cell, column);
-        row.getChildren().add(cell);
+      for (int c = 0; c < columns.size(); c++) {
+        row.getChildren().add(buildBodyCell(columns.get(c), item, c));
       }
-
-      row.setOnMouseClicked(event -> {
-        selectedItem.set(item);
-        updateSelection();
-      });
-
-      rows.add(new Row<>(item, row, dot));
+      row.setOnMouseClicked(event -> select(item));
+      // 可点击行：补按下态（原型 .agent-table tbody tr:active）
+      FRows.install(row);
+      rows.add(new RowRef<>(item, row));
       body.getChildren().add(row);
     }
     updateSelection();
   }
 
   /**
-   * 同步所有行 / 圆点的选中态。
-   */
-  private void updateSelection() {
-    T selected = selectedItem.get();
-    for (Row<T> row : rows) {
-      boolean on = selected != null && Objects.equals(row.item, selected);
-      row.node.pseudoClassStateChanged(SELECTED, on);
-      if (row.dot != null) {
-        row.dot.setSelected(on);
-      }
-    }
-  }
-
-  /**
-   * 表头单选列占位。
+   * 造一个表体单元格。
    *
-   * @return 占位节点
+   * @param column 列定义
+   * @param item   行数据
+   * @param index  列下标
+   * @return 单元格
    */
-  private Node radioHeaderCell() {
-    StackPane cell = new StackPane();
-    cell.getStyleClass().add("f-table-radio-head");
-    cell.setMinWidth(RADIO_WIDTH);
-    cell.setPrefWidth(RADIO_WIDTH);
-    cell.setMaxWidth(RADIO_WIDTH);
+  private StackPane buildBodyCell(Column<T> column, T item, int index) {
+    Node content;
+    if (column.text != null) {
+      String text = column.text.apply(item);
+      Label label = new Label(text == null ? "" : text);
+      label.getStyleClass().add(column.mono ? "f-table-cell-mono" : "f-table-cell");
+      label.setMaxWidth(Double.MAX_VALUE);
+      label.setAlignment(column.align);
+      label.setTextOverrun(OverrunStyle.ELLIPSIS);
+      if (text != null && !text.isBlank()) {
+        // 原生 tooltip：列宽拖窄后仍能看到完整值（原型给截断单元格加 title）
+        Tooltip.install(label, new Tooltip(text));
+      }
+      content = label;
+    } else {
+      Node node = column.node.apply(item);
+      content = node == null ? new Region() : node;
+    }
+    StackPane cell = new StackPane(content);
+    cell.getStyleClass().add("f-table-cell-box");
+    StackPane.setAlignment(content, column.align);
+    if (index == columns.size() - 1) {
+      cell.getStyleClass().add("f-table-cell-last");
+    }
     return cell;
   }
 
@@ -463,20 +540,78 @@ public class FTable<T> extends VBox {
   }
 
   /**
-   * 应用列宽 / 弹性。
-   *
-   * @param node   单元格
-   * @param column 列定义
+   * 同步选中态（行伪类，CSS 里是 .f-table-row:selected）。
    */
-  private static void applyWidth(Label node, Column<?> column) {
-    if (column.growable()) {
-      node.setMinWidth(0);
-      node.setMaxWidth(Double.MAX_VALUE);
-      HBox.setHgrow(node, Priority.ALWAYS);
-    } else {
-      node.setMinWidth(column.width);
-      node.setPrefWidth(column.width);
-      node.setMaxWidth(column.width);
+  private void updateSelection() {
+    T selected = selectedItem.get();
+    for (RowRef<T> row : rows) {
+      row.node.pseudoClassStateChanged(SELECTED, selected != null && Objects.equals(row.item, selected));
+    }
+  }
+
+  /**
+   * 表格可用内容宽度（去掉左右 padding 与 1px 外框）。
+   *
+   * @return 宽度
+   */
+  private double contentWidth() {
+    return Math.max(0, getWidth() - getPadding().getLeft() - getPadding().getRight() - 2);
+  }
+
+  /**
+   * 按当前权重把宽度写进每个单元格。
+   */
+  private void applyWidths() {
+    appliedWidth = getWidth();
+    double available = contentWidth();
+    if (available <= 0 || columns.isEmpty()) {
+      return;
+    }
+    double total = 0;
+    for (double weight : weights) {
+      total += weight;
+    }
+    if (total <= 0) {
+      return;
+    }
+    double used = 0;
+    for (int i = 0; i < columns.size(); i++) {
+      double width = Math.floor(available * weights[i] / total);
+      if (i == columns.size() - 1) {
+        // 末列吃掉取整余量，避免右边漏 1px 空隙
+        width = available - used;
+      }
+      used += width;
+      setCellWidth(headCells.get(i), width);
+      for (RowRef<T> row : rows) {
+        if (i < row.node.getChildren().size()) {
+          setCellWidth(row.node.getChildren().get(i), width);
+        }
+      }
+    }
+  }
+
+  @Override
+  protected void layoutChildren() {
+    // 首次布局前宽度监听可能还没触发（或被中间布局改过），这里补一次；
+    // 不加这个，行底色会比外框窄几像素，选中行右边露出画布色。
+    if (Math.abs(getWidth() - appliedWidth) > 0.5) {
+      applyWidths();
+    }
+    super.layoutChildren();
+  }
+
+  /**
+   * 给单元格写死宽度。
+   *
+   * @param node  单元格
+   * @param width 宽度
+   */
+  private static void setCellWidth(Node node, double width) {
+    if (node instanceof Region region) {
+      region.setMinWidth(width);
+      region.setPrefWidth(width);
+      region.setMaxWidth(width);
     }
   }
 }

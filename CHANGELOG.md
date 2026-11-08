@@ -1,5 +1,46 @@
 # 变更记录
 
+## 2026-11-08 · 面板宽 / 抽屉高可拖动（D-010 / D-011）
+
+- **命中带不占布局**：`Workbench.wrapPanel` 把面板包进 `StackPane`，9px 命中带贴内缘覆盖；
+  `wrapPaneHost` 把抽屉命中带放在内容宿主下缘（对着输入器底部留白），不压抽屉自己的 32px 标签条。
+  默认透明，只有 hover / 键盘聚焦 / 拖动时画 1px 强调线，24 个场景逐像素零差异。
+- **三档尺寸**：`FSidePanel` 改为 min/pref/max = 220/256/360（右 240/288/400），`FDrawer` 改为 140/200/320；
+  拖动只改 pref，方向键 ±16（Shift ±48），Home / 双击复位。
+- **动态上限**：面板 = 可用宽 − 另一侧宽 − 320，窄窗先收右再收左；抽屉 = min(320, 中央区 35%, 中央区 − 320)。
+- **坑**：宽度监听在首次布局会先报 0 / 很小的值，此时夹一次会把面板直接压到最小值且不再长回来——
+  `clampPanelWidths` 在 `root.getWidth() < 900` 时直接返回（HB-034）。
+- **验证**：`mvn -o test` 69 项通过；24 场景与上一轮逐像素一致（命中带默认不可见）；
+  `-Dfablecode.shot.force=.f-panel-resizer:hover` 拍到 x=303 / 1088 的强调线，
+  `.f-drawer-resizer:hover` 拍到抽屉上缘 1px 线。
+
+## 2026-11-08 · JavaFX 侧对齐原型 + 组件/样式治理
+
+- **背景**：原型在 11-06 ~ 11-08 做了 7 轮治理（按钮收敛、语义色角色、面板底色、表格重做、按下态、
+  横向滚动、Git 状态色），JavaFX 侧只跟了两处 token 注释，其余全挂在 `HANDOFF.md` §12（D-001 ~ D-015）。
+- **样式分层**：`fx-app.css`（1277 行）拆成 `pages/shell|conversation|file|panels|settings|drawer.css`，
+  新增 `pages/interactions.css`（最后加载，承载按下态）与 `theme/typography.css`（字体与字号唯一来源）。
+  删除 4 条无引用规则、2 条永不命中的活动栏图标规则、1 条空规则。
+- **token 补齐**：`border-strong`（#3A3D47）、`fill-row-hover`（白 1.5%）、`warning/danger-faint`（6%）、
+  提示块描边统一 32%、危险控件 45/65/80% 单列、语法高亮五色（`#c6a0ff/#a9d98a/#e8a07a/#707786/#d3d6de`）。
+- **字号与字体**：等宽字体栈从 41 处收敛到 `typography.css` 一处；`typography.css` 声明 11 档字号，
+  其余样式表只允许引用档位值（`CssIntegrityTest` 校验）。`FButton` 删掉 `setStyle("-fx-font-size")`，
+  高度与字号改由 `.f-button-*` / `.f-type-*` 两个类承担（符合 RULES「禁止内联样式」）。
+- **可点击行按下态（D-006）**：新增 `FRows.install(...)` 维护 `:pressed`，覆盖页签 / 文件树行 / 会话行 /
+  分支条目 / Git 分组头 / 表格行；`pages/interactions.css` 的 `.f-row:pressed` 用 `sunken`。
+  `FxApp` 加 `-Dfablecode.shot.force=<selector>:<pseudo>` 验收钩子，离屏截图能拍 pressed 态（实测 #121317）。
+- **表格重做（D-001 ~ D-005）**：重写 `FTable` 为「权重列 + 列线 + 外框 + 可拖拽列宽」，默认 24/14/38/12/12、
+  最小 8%、双击 / Home 复位、方向键 ±2%（Shift 5%）、行 hover 1.5%、选中行 accent-soft、单元格省略 + tooltip；
+  `SettingsPane` 迁移到 `FTable`，删除 `.fx-agent-*` 手写列布局。
+- **横向滚动与键盘（D-014 / D-015）**：文件树与 Git 面板改用 `FScrollPane(fitToWidth=false)`，
+  文件名不省略、行最小宽取内容宽；文件树补 ↑↓←→ / Home / End / Enter / Space；Git 文件行删除 hover。
+- **入口去重（D-012 / D-013）**：删状态栏 Logs 按钮与设置页 Logging 工具条。
+- **未做**：D-010 / D-011（面板宽 / 抽屉高可拖动）仍打开——命中带必须做成面板内缘覆盖层，
+  占 9px 布局会把整列平移，留待与抽屉上限一起改。
+- **验证**：`mvn -o test` 69 项通过、4 项跳过（新增 `CssIntegrityTest` 3 项）；24 个场景离屏重出图，
+  960×640 复核设置页与 Git 场景；`failed` / `settings-readonly` / `tabs` / 各 `permission` 的像素差异
+  逐条落在预期 token 变化（提示块浅底、语法色、Git U/D 色、卡片描边）内。
+
 ## 2026-11-06 · 原型按钮类名收敛（UI_DESIGN v1.5）
 
 - **改了什么**：`design/ui-prototype.html` 中 57 个 `<button>` 的类名统一为「`.btn` + 用途子类」；新增

@@ -7,6 +7,7 @@ import com.fablecode.ui.shell.Workbench;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -43,6 +44,31 @@ public final class FxApp extends Application {
   /** 最小窗口高（原型 §3.2）。 */
   private static final int MIN_WINDOW_HEIGHT = 640;
 
+  /**
+   * 页面级样式表（顺序 = 加载顺序）。
+   *
+   * <p>
+   * 只放 `.fx-*` 页面栅格与区块排布；组件外观在 {@code theme/base.css}，
+   * 字体字号在 {@code theme/typography.css}。新增页面时只加这里的一个文件，
+   * 不要回头往组件样式里塞页面规则。
+   * </p>
+   */
+  private static final List<String> PAGE_STYLESHEETS = List.of(
+      // 外壳：工作台栅格、标题栏、状态栏按钮、空态
+      "/com/fablecode/ui/pages/shell.css",
+      // 会话：会话头、输入器芯片、工具行、行内审批、无页签空态
+      "/com/fablecode/ui/pages/conversation.css",
+      // 文件页签：面包屑、代码行、语法着色
+      "/com/fablecode/ui/pages/file.css",
+      // 左栏与右栏：文件树、会话列表、分支条、Git 面板
+      "/com/fablecode/ui/pages/panels.css",
+      // 设置页
+      "/com/fablecode/ui/pages/settings.css",
+      // 底部抽屉：Activity / Output / Logs
+      "/com/fablecode/ui/pages/drawer.css",
+      // 交互态必须最后：按下态要压住各页面的悬停底色
+      "/com/fablecode/ui/pages/interactions.css");
+
   @Override
   public void start(Stage stage) {
     try {
@@ -75,9 +101,11 @@ public final class FxApp extends Application {
     // 标题栏左侧放项目 / 会话信息（原型 .project-btn + .tb-session），应用名仍保留在 Stage 标题上
     window.titleBar().setLeadingContent(workbench.titleBarContent());
     window.titleBar().setTitleText("");
-    // 应用级样式表挂在主题之后：里面的 .fx-* 类才能覆盖框架默认
-    String appCss = FxApp.class.getResource("/com/fablecode/ui/fx-app.css").toExternalForm();
-    window.scene().getStylesheets().add(appCss);
+    // 页面级样式表挂在主题之后：只放布局与区块排布，组件外观仍由 theme/base.css 决定。
+    // 顺序 = 页面出现顺序，同一元素上的跨文件覆盖按这个顺序生效（调整顺序前先看截图）。
+    for (String page : PAGE_STYLESHEETS) {
+      window.scene().getStylesheets().add(FxApp.class.getResource(page).toExternalForm());
+    }
 
     // 界面验收入口：-Dfablecode.shot=<png> 走**离屏渲染**，不显示窗口、直接出图后退出。
     //
@@ -115,8 +143,40 @@ public final class FxApp extends Application {
       region.resize(size[0], size[1]);
     }
     root.layout();
+    // 伪类钩子放在第一次布局之后：页签 / 列表的行是布局期才生成的，提前找会 0 命中
+    applyForcedPseudoClasses(root);
+    root.applyCss();
+    root.layout();
     writeScenePng(root, path);
     Platform.exit();
+  }
+
+  /**
+   * 验收钩子：把指定伪类强制打到匹配的节点上（仅离屏截图生效）。
+   *
+   * <p>
+   * 悬停 / 按下这类状态拍不到——离屏渲染没有真实鼠标。需要验收行按下态时用
+   * {@code -Dfablecode.shot.force=.fx-session-row:pressed}（多个用英文逗号分隔），
+   * 布局完成后再置伪类，随后 snapshot 就能看到深一档的底色。
+   * </p>
+   *
+   * @param root 场景根
+   */
+  private static void applyForcedPseudoClasses(Parent root) {
+    String spec = System.getProperty("fablecode.shot.force", "");
+    if (spec.isBlank()) {
+      return;
+    }
+    for (String item : spec.split(",")) {
+      String[] parts = item.trim().split(":");
+      if (parts.length != 2) {
+        continue;
+      }
+      javafx.css.PseudoClass pseudo = javafx.css.PseudoClass.getPseudoClass(parts[1].trim());
+      for (Node node : root.lookupAll(parts[0].trim())) {
+        node.pseudoClassStateChanged(pseudo, true);
+      }
+    }
   }
 
   /**

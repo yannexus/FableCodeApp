@@ -12,6 +12,7 @@ import com.fablecode.ui.components.FRadioDot;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.components.FSegmentedControl;
 import com.fablecode.ui.components.FSwitch;
+import com.fablecode.ui.components.FTable;
 import com.fablecode.ui.components.FTextField;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
@@ -59,8 +60,8 @@ public final class SettingsPane extends HBox {
   /** 关于分区页。 */
   private final VBox aboutPage;
 
-  /** Agents 表格。 */
-  private final VBox agentTable = new VBox();
+  /** Agents 表格（外框 + 列网格 + 可调列宽，原型 .agent-table）。 */
+  private final FTable<Agent> agentTable = new FTable<>();
 
   /** Agents 空态。 */
   private final VBox agentEmpty = new VBox();
@@ -171,6 +172,8 @@ public final class SettingsPane extends HBox {
     page.getChildren().add(readonlyBanner);
 
     buildAgentTable(agents);
+    // 原型 .agent-table-wrap{margin-top:16px}
+    VBox.setMargin(agentTable, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(agentTable);
 
     agentEmpty.getStyleClass().add("fx-agent-empty");
@@ -198,69 +201,42 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * Agents 表格：表头 + 行（名称 / ID / Endpoint / Default / Enabled）。
+   * Agents 表格：五列（名称 / ID / Endpoint / Default / Enabled），列宽可调。
+   *
+   * <p>
+   * 默认列宽取原型 `<colgroup>` 的 24 / 14 / 38 / 12 / 12（%）；末列没有把手。
+   * 行可点选中，选中态是强调浅底（原型 `tr.on`）。
+   * </p>
    */
   private void buildAgentTable(List<Agent> agents) {
-    agentTable.getStyleClass().add("fx-agent-table");
-
-    HBox header = new HBox();
-    header.getStyleClass().add("fx-agent-head");
-    header.setAlignment(Pos.CENTER_LEFT);
-    header.getChildren().addAll(
-        cell(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_NAME), true, 0),
-        cell(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ID), true, 140),
-        cell(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENDPOINT), true, 0),
-        cell(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_DEFAULT), true, 72),
-        cell(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENABLED), true, 72));
-    agentTable.getChildren().add(header);
-
-    boolean first = true;
-    for (Agent agent : agents) {
-      agentTable.getChildren().add(agentRow(agent, first));
-      first = false;
+    FTable.Column<Agent> name = FTable.Column.text(
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_NAME), 24, Agent::name);
+    FTable.Column<Agent> id = FTable.Column.text(
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ID), 14, Agent::id).mono(true);
+    FTable.Column<Agent> endpoint = FTable.Column.text(
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENDPOINT), 38, Agent::endpoint).mono(true);
+    FTable.Column<Agent> def = FTable.Column.node(
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_DEFAULT), 12, agent -> {
+          FRadioDot radio = FRadioDot.of(agent.isDefault());
+          HBox box = new HBox(radio);
+          box.setAlignment(Pos.CENTER_LEFT);
+          return box;
+        });
+    FTable.Column<Agent> enabled = FTable.Column.node(
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENABLED), 12, agent -> {
+          FSwitch toggle = new FSwitch();
+          toggle.setSelected(agent.enabled());
+          switches.add(toggle);
+          HBox box = new HBox(toggle);
+          box.setAlignment(Pos.CENTER_LEFT);
+          return box;
+        });
+    // 列定义只能在构造时给一次：FTable 的列权重决定列宽，运行期不重建列
+    agentTable.columns(name, id, endpoint, def, enabled);
+    agentTable.setItems(agents);
+    if (!agents.isEmpty()) {
+      agentTable.select(agents.get(0));
     }
-  }
-
-  /**
-   * 一行 Agent。
-   */
-  private Node agentRow(Agent agent, boolean selected) {
-    Label name = new Label(agent.name());
-    name.getStyleClass().add("fx-agent-cell");
-    HBox.setHgrow(name, Priority.ALWAYS);
-    name.setMaxWidth(Double.MAX_VALUE);
-
-    Label id = new Label(agent.id());
-    id.getStyleClass().addAll("fx-agent-cell", "fx-agent-mono");
-    id.setMinWidth(140);
-    id.setPrefWidth(140);
-
-    Label endpoint = new Label(agent.endpoint());
-    endpoint.getStyleClass().addAll("fx-agent-cell", "fx-agent-mono");
-    HBox.setHgrow(endpoint, Priority.ALWAYS);
-    endpoint.setMaxWidth(Double.MAX_VALUE);
-
-    FRadioDot radio = FRadioDot.of(agent.isDefault());
-    HBox def = new HBox(radio);
-    def.setMinWidth(72);
-    def.setPrefWidth(72);
-    def.setAlignment(Pos.CENTER_LEFT);
-
-    FSwitch toggle = new FSwitch();
-    toggle.setSelected(agent.enabled());
-    switches.add(toggle);
-    HBox enabled = new HBox(toggle);
-    enabled.setMinWidth(72);
-    enabled.setPrefWidth(72);
-    enabled.setAlignment(Pos.CENTER_LEFT);
-
-    HBox row = new HBox(name, id, endpoint, def, enabled);
-    row.getStyleClass().add("fx-agent-row");
-    if (selected) {
-      row.getStyleClass().add("fx-agent-row-selected");
-    }
-    row.setAlignment(Pos.CENTER_LEFT);
-    return row;
   }
 
   /**
@@ -321,11 +297,6 @@ public final class SettingsPane extends HBox {
         mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN)));
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
-
-    HBox toolbar = new HBox(6);
-    toolbar.getStyleClass().add("fx-settings-toolbar");
-    toolbar.getChildren().add(mini(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_OPEN_DIR)));
-    page.getChildren().add(toolbar);
 
     page.getChildren().add(foot(false));
     return page;

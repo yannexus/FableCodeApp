@@ -1,0 +1,133 @@
+/*
+ * FableCode 排版层：字体族与字号阶梯。
+ *
+ * 加载顺序：tokens → **typography** → base → theme → pages。
+ * 排版为什么单独一层：JavaFX CSS 没有自定义属性，`-fx-font-size` 不吃 looked-up 值（HB-020），
+ * 字号无法像颜色那样集中成 token；只能靠「一个文件 + 一份阶梯」来保证不散落。
+ *
+ * 两条纪律：
+ *   1. 字体族（-fx-font-family）只允许出现在本文件。等宽栈在这里写一次，
+ *      其余文件通过选择器分组共享，不再各自复制（改字体只改这一处）。
+ *   2. 字号只用本文件列出的档位，不允许出现 11.2 / 12.8 这类随手值；`CssIntegrityTest` 会拦住。
+ *      组件 CSS 可以直接写档位里的数值（历史规则太多，逐个改挂类收益不大），
+ *      但**新代码优先挂 `.f-type-*`**；出现档位外的值一律视为缺陷。
+ *      档位按角色命名而不是按数值命名，换字号时改值不改类名。
+ *
+ * 与原型的关系：原型 `01-tokens.css` 的 `--sans` / `--mono` 都以微软雅黑为主；
+ * JavaFX 侧当前沿用系统默认字体与 Consolas 等宽栈，字族对齐单独排期（会整体改变文字观感），
+ * 本轮只收敛「同一份栈只写一次」与字号档位。
+ */
+
+/* 根字号：与 Modena 默认一致（13px），给所有未显式设字号的节点一个确定基准 */
+/*
+ * 根字号：刻意不覆盖。
+ *
+ * JavaFX 的默认字体来自 `Font.getDefault()`（System / 13），Modena 的 `.root` 也不声明字体；
+ * 一旦在这里写 `-fx-font-size: 13px`，JavaFX 会用默认字体族重建一次 Font，
+ * 实测会让右栏 / 会话头的文字整片重绘（像素级差异，肉眼几乎看不出）。
+ * 需要统一根字号时，先走 §16.6 的原型流程，并接受一次全站视觉基线重取样。
+ */
+
+/* ============ 一、字号阶梯（唯一来源） ============ */
+/* 微标：系统提示里的圆点字符 */
+.f-type-caption-xs {
+    -fx-font-size: 10px;
+}
+
+/* 说明文字：日志级别、辅助计数 */
+.f-type-caption {
+    -fx-font-size: 10.5px;
+}
+
+/* 微字：时间戳、状态字母、快捷键 */
+.f-type-micro {
+    -fx-font-size: 11px;
+}
+
+/* 小字：次要信息、徽标、小按钮 */
+.f-type-small {
+    -fx-font-size: 11.5px;
+}
+
+/* 标签：表单标签、页签、列表标题 */
+.f-type-label {
+    -fx-font-size: 12px;
+}
+
+/* 大标签：强调型标签、紧凑按钮 */
+.f-type-label-lg {
+    -fx-font-size: 12.5px;
+}
+
+/* 正文：会话正文、按钮默认档 */
+.f-type-body {
+    -fx-font-size: 13px;
+}
+
+/* 小标题：审批块标题、设置项标题 */
+.f-type-title {
+    -fx-font-size: 14px;
+}
+
+/* 强调标题：弹窗标题（原型 .modal-head .m-title 15px）、错误块图标 */
+.f-type-mark {
+    -fx-font-size: 15px;
+}
+
+/* 区段标题：面板标题 */
+.f-type-heading {
+    -fx-font-size: 16px;
+}
+
+/* 页面标题：设置页 h1、空态标题 */
+.f-type-display {
+    -fx-font-size: 18px;
+}
+
+/* ============ 二、等宽字体（唯一字体栈） ============ */
+/*
+ * 组件与页面的等宽元素全部在这里登记，选择器按「组件 / 页面」两段排列，新增时追加到对应段。
+ * 只写字体族：字号仍由各规则自己的 `.f-type-*` 或字号声明决定。
+ */
+.f-text-field-mono,
+.f-text-area-mono,
+.f-message-inline-code,
+.f-code-language,
+.f-code-text,
+.f-status-row-argument,
+.f-status-row-duration,
+.f-status-detail-text,
+.f-key-value-mono,
+.f-error-detail-text,
+.f-group-header-count,
+.f-column-row,
+.f-column-cell,
+.f-column-cell-mono,
+.f-tree-mark,
+.f-table-cell-mono,
+.f-menu-item-shortcut,
+.fx-act-time,
+.fx-act-arg,
+.fx-drawer-output,
+.fx-log-time,
+.fx-log-level,
+.fx-log-channel,
+.fx-log-msg,
+.fx-session-details-value,
+.fx-approval-mono,
+.fx-approval-command,
+.fx-approval-result-sub,
+.fx-file-crumb-part,
+.fx-code-line-number,
+.fx-code-plain,
+.fx-code-comment,
+.fx-code-string,
+.fx-code-keyword,
+.fx-code-number,
+.fx-git-group-count,
+.fx-git-status,
+.fx-branch-item-name,
+.fx-config-path,
+.fx-agent-mono {
+    -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+}
