@@ -57,6 +57,12 @@ public final class ConversationView extends StackPane {
   /** 当前审批块节点（滚动定位用）。 */
   private Node approvalNode;
 
+  /** 当前流式助手消息节点（只重渲染它的正文，不重建整棵会话树）。 */
+  private FMessage streamingView;
+
+  /** 当前流式消息已累积的 Markdown 原文。 */
+  private final StringBuilder streamingText = new StringBuilder();
+
   /**
    * 建一个空会话视图。
    */
@@ -82,6 +88,7 @@ public final class ConversationView extends StackPane {
    * @param empty 空态节点
    */
   public void showEmpty(Node empty) {
+    resetStreaming();
     // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，
     // 只塞进 thread 会贴在顶部（滚动态内容高度 = 内容 pref）。
     thread.setAlignment(Pos.CENTER);
@@ -102,6 +109,7 @@ public final class ConversationView extends StackPane {
    * @param items 条目
    */
   public void setItems(List<ConversationItem> items) {
+    resetStreaming();
     // 有消息时按内容高度滚动，不再拉满视口
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
@@ -126,9 +134,73 @@ public final class ConversationView extends StackPane {
    * @param nodes 节点
    */
   public void setContent(Node... nodes) {
+    resetStreaming();
     approvalNode = null;
     thread.getChildren().setAll(nodes);
     scroll.setVvalue(0);
+  }
+
+  /**
+   * 开始一轮流式输出：在会话流末尾追加一条空的助手消息并显示尾部光标。
+   *
+   * <p>
+   * 原型里流式消息是「一条随文本增长的消息」，不是每来一个 chunk 多一条；
+   * 这里只建一次节点，后续 {@link #appendStreamingChunk(String)} 只重渲染它的正文，
+   * 避免高频 chunk 把整棵会话树重建一遍（DESIGN.md M2「高频输出下 UI 不卡顿」）。
+   * </p>
+   */
+  public void beginStreaming() {
+    resetStreaming();
+    scroll.setFitToHeight(false);
+    thread.setAlignment(Pos.TOP_LEFT);
+    thread.setMaxHeight(Region.USE_PREF_SIZE);
+    FMessage view = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), "");
+    view.body().streaming(true);
+    thread.getChildren().add(view);
+    streamingView = view;
+    scroll.setVvalue(1.0);
+  }
+
+  /**
+   * 追加一段流式文本。
+   *
+   * @param chunk 文本片段
+   */
+  public void appendStreamingChunk(String chunk) {
+    if (chunk == null || chunk.isEmpty()) {
+      return;
+    }
+    if (streamingView == null) {
+      beginStreaming();
+    }
+    streamingText.append(chunk);
+    streamingView.body().clear();
+    MarkdownRenderer.render(streamingView.body(), streamingText.toString());
+    streamingView.body().streaming(true);
+    scroll.setVvalue(1.0);
+  }
+
+  /**
+   * 结束流式输出：去掉尾部光标并返回本轮完整正文。
+   *
+   * @return 累积的 Markdown 原文
+   */
+  public String endStreaming() {
+    String text = streamingText.toString();
+    if (streamingView != null) {
+      streamingView.body().streaming(false);
+    }
+    streamingView = null;
+    streamingText.setLength(0);
+    return text;
+  }
+
+  /**
+   * 丢弃流式状态（整表重建 / 切空态时调用）。
+   */
+  private void resetStreaming() {
+    streamingView = null;
+    streamingText.setLength(0);
   }
 
   /**

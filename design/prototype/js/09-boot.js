@@ -11,6 +11,7 @@
     if (!e.target.closest('#sessionDetailsPop') && !e.target.closest('#detailsBtn')) $('#sessionDetailsPop').hidden = true;
     if (!e.target.closest('#agentPop') && !e.target.closest('#agentChip')) $('#agentPop').hidden = true;
     if (!e.target.closest('#permPop') && !e.target.closest('#permChip')) $('#permPop').hidden = true;
+    if (!e.target.closest('#modelPop') && !e.target.closest('#modelChip')) $('#modelPop').hidden = true;
   });
 
   document.addEventListener('keydown', e => {

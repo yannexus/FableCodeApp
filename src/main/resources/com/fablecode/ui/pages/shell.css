@@ -94,6 +94,11 @@
     -fx-background-radius: 8;
 }
 
+/* 原型 .composer:focus-within：JavaFX 没有该伪类，由 SessionPane 监听输入框焦点手工置位 */
+.fx-composer:focus-within {
+    -fx-border-color: -fx-fablex-control-focus;
+}
+
 .fx-composer-bar {
     -fx-padding: 2 8 8 12;
     -fx-spacing: 8;

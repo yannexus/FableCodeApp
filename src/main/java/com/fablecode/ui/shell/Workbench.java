@@ -132,6 +132,9 @@ public final class Workbench extends StackPane {
   /** 当前会话页（没有会话页签时为 null）。 */
   private SessionPane sessionPane;
 
+  /** 生产路径的会话服务接线；预览场景为 null（AGENTS.md §6.3 第 8 条：fixture 不接生产路径）。 */
+  private SessionController sessionController;
+
   /** 设置页。 */
   private SettingsPane settingsPane;
 
@@ -989,12 +992,23 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 应用退出：关闭真实会话服务（预览场景没有 controller，空操作）。
+   */
+  public void close() {
+    if (sessionController != null) {
+      sessionController.close();
+    }
+  }
+
+  /**
    * 应用预览场景；生产路径走空态。
    */
   private void applyScene() {
     if (preview.isBlank()) {
-      openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-          List.of(), SessionState.IDLE);
+      SessionPane pane = openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
+          I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE);
+      // 只在生产路径接真实会话服务：预览 24 个场景必须保持逐像素一致
+      sessionController = new SessionController(pane);
       showLeftPanel(PANEL_WORKSPACE);
       leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
           I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));

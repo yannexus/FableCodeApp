@@ -26,6 +26,9 @@
     agentChip.disabled = running || waiting;
     agentChip.title = agentChip.disabled ? 'Stop the task to change agent' : 'Agent for this session';
     if (agentChip.disabled) agentPop.hidden = true;
+    modelChip.disabled = running || waiting;
+    modelChip.title = modelChip.disabled ? 'Stop the task to change model' : 'Model for this session';
+    if (modelChip.disabled) modelPop.hidden = true;
     composerHint.textContent = dead
       ? 'Session closed · reconnect to continue'
       : waiting

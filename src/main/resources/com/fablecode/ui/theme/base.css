@@ -553,62 +553,6 @@
     -fx-cursor: default;
 }
 
-/* ---------- FChip ---------- */
-.f-chip {
-    -fx-background-color: transparent;
-    -fx-background-insets: 0;
-    -fx-background-radius: 5;
-    -fx-border-color: -fx-fablex-border;
-    -fx-border-width: 1;
-    -fx-border-radius: 5;
-    -fx-text-fill: -fx-fablex-text-regular;
-    -fx-font-size: 12px;
-    -fx-padding: 0 8 0 8;
-    -fx-min-height: 24;
-    -fx-pref-height: 24;
-    -fx-max-height: 24;
-    -fx-cursor: hand;
-}
-
-.f-chip:hover {
-    -fx-background-color: -fx-fablex-fill;
-    -fx-border-color: -fx-fablex-border-hover;
-    -fx-text-fill: -fx-fablex-text-primary;
-}
-
-.f-chip:pressed {
-    -fx-background-color: -fx-fablex-surface-pressed;
-    -fx-border-color: -fx-fablex-border-hover;
-    -fx-text-fill: -fx-fablex-text-primary;
-}
-
-.f-chip:disabled {
-    -fx-opacity: 0.45;
-    -fx-cursor: default;
-}
-
-/* 待处理标记：更小、无边框、胶囊底 */
-.f-chip-pending {
-    -fx-min-height: 20;
-    -fx-pref-height: 20;
-    -fx-max-height: 20;
-    -fx-background-color: -fx-fablex-fill;
-    -fx-background-radius: 10;
-    -fx-border-color: transparent;
-    -fx-text-fill: -fx-fablex-text-secondary;
-    -fx-font-size: 11px;
-    -fx-padding: 0 7 0 7;
-}
-
-/* 权限档位：受限用警示描边、放行用危险描边（配合不同图标形状，不只靠颜色） */
-.f-chip-perm:guarded {
-    -fx-border-color: -fx-fablex-warning-border;
-}
-
-.f-chip-perm:open {
-    -fx-border-color: -fx-fablex-danger-border;
-}
-
 /* ---------- FBadge ---------- */
 .f-badge {
     -fx-background-radius: 10;
@@ -835,12 +779,26 @@
     -fx-font-size: 12.5px;
 }
 
-/* 无边框变体：放进自带描边的外壳里（输入区 composer 那种） */
+/*
+ * 无边框变体：放进自带描边与底色的外壳里（原型 .composer）。
+ * 外壳是 --surface #1C1D22，textarea 必须整块透明；但 .f-text-area 内部三层
+ * （scroll-pane / viewport / content）会被统一刷成 --sunken #121317，
+ * 且选择器特异性更高——不单独覆盖，输入区就会比原型暗一档（D-021）。
+ * 内边距与字号取原型 .composer textarea：11px 12px 2px / 14px。
+ */
 .f-text-area-borderless,
 .f-text-area-borderless:focused {
     -fx-background-color: transparent;
+    -fx-control-inner-background: transparent;
     -fx-border-color: transparent;
-    -fx-padding: 8 10 8 10;
+    -fx-padding: 11 12 2 12;
+    -fx-font-size: 14px;
+}
+
+.f-text-area-borderless > .scroll-pane,
+.f-text-area-borderless > .scroll-pane > .viewport,
+.f-text-area-borderless .content {
+    -fx-background-color: transparent;
 }
 
 /* ---------- FSelectTrigger（32 高，只是触发器） ---------- */

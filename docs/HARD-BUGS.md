@@ -1367,6 +1367,33 @@ if (styleClass != null) shape.getStyleClass().add(styleClass);   // 只挂调用
 
 ---
 
+## HB-040 页脚横线上移 16px：JavaFX 没有 margin，别用 padding 顶
+
+**类型**：样式 / 布局等价
+
+**现象**：Settings / Agents 里，5 个 mini 按钮行下方那条分隔横线紧贴按钮行；原型里它应该在按钮行下方 16px。
+
+**排查过程**：先确认原型该区域是**两个块**（`.settings-toolbar` + `.settings-foot`），横线是 foot 的 `border-top`；
+JavaFX 也是两个 HBox，结构没错。逐段量间距：`表格底 →12→ 按钮行(24) →?→ 横线(1) →14→ Cancel/Save(32)`，
+原型在 `?` 处有 `margin-top:16px`，JavaFX 的 `page` 是 `-fx-spacing:0` 且 `add(foot(true))` 没有 `VBox.setMargin`。
+
+**根因**：JavaFX CSS **没有 `-fx-margin` 属性**，原型 `margin-top` 的等价物是父容器的布局约束
+`VBox.setMargin`。`.fx-settings-foot` 已正确写了 `border-top:1px` 与 `padding-top:14`，唯独外层 16px 没搬过来。
+
+**第一版容易改错**：把 16px 加进 `-fx-padding`（写成 `30 0 0 0`）。border 画在节点上边缘、padding 在 border 内侧
+（HB-022），改 padding 后横线**原地不动**，「线 → 内容」却从 14px 变成 30px —— 两头都错。
+
+**解法**：在调用点 `VBox.setMargin(foot, new Insets(16,0,0,0))`，把整个节点（含 border）一起下移。
+注意 `foot()` 被 Agents / Logging 共用、About 是独立 footer，必须三个调用点逐个声明，不能写进 `foot()` 内部。
+
+**验证**：`Px` 扫 `#2A2C33` 线色，修改前 y=452、修改后 y=468（差 16）；`Crop` 裁 foot 带平移对比 `DIFF 0`；
+掩膜差异只落 foot 带；`standard` 零差异；960×640 / 125% / 150% 复核；69 项测试通过。
+
+**教训**：原型 `margin-*` 在 JavaFX 里没有同名 CSS 属性，必须映射到父容器布局约束；
+`border` 在 insets 外层，padding 管不到 border 的位置。
+
+---
+
 ## 附：被有意舍弃的历史条目
 
 2026-11-02 与 FableUI 的旧记录合并时，**原 B-001 / B-002 / B-003 / B-005 / B-006 / B-007 /

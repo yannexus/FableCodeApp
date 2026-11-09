@@ -129,6 +129,13 @@
 .agent-pop .pop-item .check{margin-left:auto;color:var(--accent);width:14px;height:14px}
 .agent-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
 
+/* ---------- Composer model picker（与 agent-pop 同款，第三个 .btn-chip） ---------- */
+.model-pop{bottom:32px;left:8px;width:240px;padding:5px}
+.model-pop .pop-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px}
+.model-pop .pop-item .check{margin-left:auto;color:var(--accent);width:14px;height:14px}
+.model-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
+.model-foot{font-size:11px;color:var(--text-3);padding:6px 8px 2px;line-height:1.45}
+
 /* ---------- Permission mode picker (§7.3：会话级权限档位) ----------
    档位来自 Agent 在 session/new 里声明的模式，不写死；应用只负责呈现与回传 modeId。 */
 .perm-pop{bottom:32px;left:8px;width:336px;padding:5px}

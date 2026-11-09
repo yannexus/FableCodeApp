@@ -522,6 +522,9 @@ public final class I18nKeys {
     /** 错误块动作：打开日志查看技术详情。 */
     public static final String UI_ERROR_OPEN_LOGS = "ui.error.open_logs";
 
+    /** 错误块：会话启动 / 请求失败的影响与下一步。 */
+    public static final String UI_ERROR_SESSION_FAILED_IMPACT = "ui.error.session_failed_impact";
+
     /** 状态栏：日志文件不可写，仅在内存保留。 */
     public static final String UI_STATUS_LOGS_UNWRITABLE = "ui.status.logs_unwritable";
 
@@ -876,6 +879,10 @@ public final class I18nKeys {
     public static final String UI_COMPOSER_AGENT_TITLE = "ui.composer.agent_title";
     /** 输入器：管理 Agent。 */
     public static final String UI_COMPOSER_MANAGE_AGENTS = "ui.composer.manage_agents";
+    /** 输入器：模型选择器标题。 */
+    public static final String UI_COMPOSER_MODEL_TITLE = "ui.composer.model_title";
+    /** 输入器：模型选择器脚注。 */
+    public static final String UI_COMPOSER_MODEL_FOOT = "ui.composer.model_foot";
     /** 输入器：空闲提示。 */
     public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
     /** 输入器：失败提示。 */

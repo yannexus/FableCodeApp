@@ -69,6 +69,9 @@ public final class FxApp extends Application {
       // 交互态必须最后：按下态要压住各页面的悬停底色
       "/com/fablecode/ui/pages/interactions.css");
 
+  /** 当前工作台；退出时用于关闭会话服务。 */
+  private Workbench workbench;
+
   @Override
   public void start(Stage stage) {
     try {
@@ -76,6 +79,13 @@ public final class FxApp extends Application {
     } catch (RuntimeException | Error failure) {
       failure.printStackTrace();
       System.exit(1);
+    }
+  }
+
+  @Override
+  public void stop() {
+    if (workbench != null) {
+      workbench.close();
     }
   }
 
@@ -96,7 +106,7 @@ public final class FxApp extends Application {
     stage.setMinHeight(MIN_WINDOW_HEIGHT);
 
     // 预览入口：只为截图评审装载 fixture，生产启动不传该属性
-    Workbench workbench = new Workbench(System.getProperty("fablecode.preview", ""));
+    workbench = new Workbench(System.getProperty("fablecode.preview", ""));
     window.content(workbench);
     // 标题栏左侧放项目 / 会话信息（原型 .project-btn + .tb-session），应用名仍保留在 Stage 标题上
     window.titleBar().setLeadingContent(workbench.titleBarContent());

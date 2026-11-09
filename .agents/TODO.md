@@ -13,6 +13,44 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-09 · modelPop 错位与 FChip 清理
+
+- [x] 原型浮层按 `modelChip.offsetLeft` 动态对齐（Edge headless 展开态截图验证）
+- [x] 删除零引用 `FChip.java`（用户删除）+ `base.css` 的 `.f-chip*` 死样式；文档组件计数 46 → 45
+- [x] 口径统一：芯片 = 原型 `.btn.btn-chip` / JavaFX `FButton(MINI)` + `.fx-chip-button` + `FPopover`
+- [x] `mvn -o test` 72 项；Java 侧 24 场景零差异
+
+## 2026-11-09 · 会话级模型选择（复用芯片组件）
+
+- [x] 改 `UI_DESIGN.md §6` 解除「不实现模型切换」，`DOC-REVISIONS.md` 留一条
+- [x] 原型先行：`ui-prototype.html` 加 `#modelChip` / `#modelPop`，CSS + 4 个 JS 补齐互斥 / 禁用 / 收起 / 关闭
+- [x] `SessionPane` 加第三个同款 `FButton(MINI)` + `FPopover`，`setModelOptions(List)` 留 configOptions 接口
+- [x] i18n 2 个 key；`.fx-model-foot` 复用脚注样式
+- [x] 24 场景 + 960 宽验收（差异只在芯片带）、`node --check`、`mvn -o test` 72 项
+- [ ] 服务层透出 `session/new` 的 `configOptions` 并调用 `setModelOptions`（阶段 B 后续）
+- [ ] 真窗口验收三个浮层内容（Popup 离屏拍不到）
+
+## 2026-11-09 · 阶段 B 第 1 项：会话服务接线
+
+- [x] `acp/AcpSessionService.java`：懒启动 ACP（配置加载 → launch → initialize → session/new）、
+  后台 `prompt()`、`session/update` 事件化、取消与关闭；权限仍用 `denyAll()`（第 2 项再接）
+- [x] `ui/shell/SessionController.java`：`Platform.runLater` 把服务事件写回 `SessionPane`，维护 `ConversationItem` 列表
+- [x] `ConversationView` 流式增量 API（只重渲染末条消息，不重建整棵会话树）
+- [x] `Workbench` 只在生产路径挂 controller；`FxApp.stop()` 关闭服务；预览 24 场景逐像素零回归
+- [x] `AcpSessionServiceTest` 3 项（完整往返 / 取消单一终态 / 无 Agent 失败）；`mvn -o test` 72 项通过
+- [x] 交互态验收：流式进行中（Stop / Working / 光标）、完成态、失败态三张离屏图；验收钩子已删除
+- [ ] 阶段 B 后续：权限往返、真实数据源、设置页读写持久化、流式追底与 Jump to latest
+
+## 2026-11-09 · Settings 底部横线对齐原型
+
+- [x] `SettingsPane` 三处 foot 补 `VBox.setMargin(16,0,0,0)`（Agents / Logging / About，D-017 / D-018）
+- [x] readonly 横幅补 10px（D-019）；`foot()` 去掉 `HBox(8)` 双声明（CSS `-fx-spacing:10` 为唯一真源）
+- [x] 逐像素验收：横线 y 452→468、foot 带平移 `DIFF 0`、7 场景 + 960 / 125% / 150%、`mvn -o test` 69 项
+- [x] 文档：HANDOFF D-017~D-020、CHANGELOG、HARD-BUGS HB-040、.mem 当日流水与 MEMORY
+- [x] 补全 `.agents/AGENTS.md` §6：七类根因、CSS→JavaFX 等价映射表、验收矩阵、迁移工作流（`RULES.md` §9 / `.mem/MEMORY.md` 同步）
+- [ ] **Check command 结果行（D-020）**：原型 `.check-result` 有 `.ok/.fail` 态，JavaFX 完全缺失；
+  需先按 `UI_DESIGN.md §16.5` 在原型补结果态场景，再补节点 / 样式 / i18n key / 行为接线
+
 ## 2026-11-08 · JavaFX 侧对齐原型（本轮）
 
 - [x] 样式分层：`fx-app.css` 拆成 `pages/*.css` + 新增 `typography.css` / `interactions.css`（`FxApp.PAGE_STYLESHEETS`）
@@ -116,7 +154,7 @@
 
 ### 阶段 B · 接真实逻辑（UI 评审通过后）
 
-1. **会话服务接线**：`AcpClient` → 消息流（发送 / 流式追加 / 取消 / 失败态），输入器随状态切 Send/Stop。
+1. [x] **会话服务接线**（2026-11-09 已落地）：`AcpClient` → 消息流（发送 / 流式追加 / 取消 / 失败态），输入器随状态切 Send/Stop。
 2. **权限往返**：行内审批块 → `AcpPermissionHandler`（批准 / 拒绝 / 取消 + 审计日志）。
 3. **文件树 / 会话列表 / Git / 分支**接真实数据源（`GitService`、目录扫描、会话索引）。
 4. **设置页读写**：`acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测 + 只读降级。
@@ -189,7 +227,7 @@
 
 ### 待做（阶段 B · 真实逻辑，UI 评审通过后再接）
 
-- [ ] 会话服务接线（发送、流式追加、取消、草稿隔离）
+- [x] 会话服务接线（发送、流式追加、取消、失败态；草稿隔离留后续）
 - [ ] 权限往返（行内审批 → `AcpPermissionHandler`）与审计
 - [ ] 文件树 / 会话列表 / Git / 分支的真实数据源
 - [ ] 设置页读写（`acp/acp.json` 原子写入 + `.bak` + 冲突检测）

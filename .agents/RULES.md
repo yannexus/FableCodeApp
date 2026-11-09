@@ -50,7 +50,9 @@ Vue / React 中，以下位置均需注释：
 
 离屏截图只覆盖静态常态：交互态（hover / pressed / focus / 拖动）要用
 `-Dfablecode.shot.force=<selector>:<pseudo>` 单独出图；同时看 100% / 125% / 150% 三档缩放。
-原型 → JavaFX 的移植检查单见 `AGENTS.md` §6。
+原型 → JavaFX 的移植检查单见 `AGENTS.md` §6（七类根因、CSS→JavaFX 等价映射表、验收矩阵、迁移工作流）：
+迁移前逐条列规格并勾销，改共享规则要扫全部调用点，验收必须包含**生产入口**与全状态场景，
+before / after 同批重拍。每新增一条 HB / D 要回写 §6，检查单不随实践生长就是下一轮返工的原因。
 
 ## 10. 数据库结构同步
 

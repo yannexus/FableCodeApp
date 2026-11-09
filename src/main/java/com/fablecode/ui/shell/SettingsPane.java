@@ -169,6 +169,8 @@ public final class SettingsPane extends HBox {
     bannerText.setWrapText(true);
     bannerText.getStyleClass().add("fx-readonly-text");
     readonlyBanner.getChildren().addAll(lock, bannerText);
+    // 原型 .readonly-banner{margin-top:10px}
+    VBox.setMargin(readonlyBanner, new javafx.geometry.Insets(10, 0, 0, 0));
     page.getChildren().add(readonlyBanner);
 
     buildAgentTable(agents);
@@ -196,7 +198,12 @@ public final class SettingsPane extends HBox {
         mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK)));
     page.getChildren().add(agentToolbar);
 
-    page.getChildren().add(foot(true));
+    // 原型 .settings-foot{margin-top:16px}：JavaFX 没有 -fx-margin，
+    // 用 VBox 布局约束把整个节点（含 border-top 横线）下移 16px；
+    // 改成 -fx-padding 只会拉大「线 → 内容」，横线本身不会动。
+    HBox agentsFoot = foot(true);
+    VBox.setMargin(agentsFoot, new javafx.geometry.Insets(16, 0, 0, 0));
+    page.getChildren().add(agentsFoot);
     return page;
   }
 
@@ -298,7 +305,9 @@ public final class SettingsPane extends HBox {
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
 
-    page.getChildren().add(foot(false));
+    HBox loggingFoot = foot(false);
+    VBox.setMargin(loggingFoot, new javafx.geometry.Insets(16, 0, 0, 0));
+    page.getChildren().add(loggingFoot);
     return page;
   }
 
@@ -340,6 +349,7 @@ public final class SettingsPane extends HBox {
     HBox footer = new HBox(legal);
     footer.getStyleClass().add("fx-settings-foot");
     footer.setAlignment(Pos.CENTER_RIGHT);
+    VBox.setMargin(footer, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(footer);
     return page;
   }
@@ -379,7 +389,9 @@ public final class SettingsPane extends HBox {
       saveAgents = save;
     }
 
-    HBox foot = new HBox(8, unsavedLabel, spacer, legal, cancel, save);
+    // spacing 由 settings.css 的 .fx-settings-foot{-fx-spacing:10} 统一给；
+    // 这里不再写 8（CSS 是 AUTHOR 真源，Java setter 会被覆盖，留着只会误导）。
+    HBox foot = new HBox(unsavedLabel, spacer, legal, cancel, save);
     foot.getStyleClass().add("fx-settings-foot");
     foot.setAlignment(Pos.CENTER_LEFT);
     return foot;

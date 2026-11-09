@@ -32,8 +32,8 @@
     e.stopPropagation();
     if (agentChip.disabled) return;
     agentPop.hidden = !agentPop.hidden;
-    // 同 permChip：两个浮层共用一个锚点，互斥展开。
-    if (!agentPop.hidden) permPop.hidden = true;
+    // 同 permChip / modelChip：三个浮层共用一个锚点，互斥展开。
+    if (!agentPop.hidden) { permPop.hidden = true; modelPop.hidden = true; }
   });
 
   agentPop.addEventListener('click', e => {
@@ -92,8 +92,8 @@ permChip.addEventListener('click', e => {
   e.stopPropagation();
   if (permChip.disabled) return;
   permPop.hidden = !permPop.hidden;
-  // 两个浮层锚在输入器同一角落，同时展开会叠在一起，开一个就收另一个。
-  if (!permPop.hidden) agentPop.hidden = true;
+  // 三个浮层锚在输入器同一角落，同时展开会叠在一起，开一个就收另外两个。
+  if (!permPop.hidden) { agentPop.hidden = true; modelPop.hidden = true; }
 });
 
 permPop.addEventListener('click', e => {
@@ -103,3 +103,51 @@ permPop.addEventListener('click', e => {
   applyPermMode(item.dataset.mode);
 });
 
+
+/* ---------- Model picker（§6：与 Agent / 权限档位共用 .btn-chip 与 popover 形态） ----------
+   模型列表来自 Agent 声明的 configOptions；这里用 data-model 承载 id，切换只回传 id，
+   不按名称猜语义。运行中不可改，与 Agent 选择器同一约束。 */
+const modelChip = $('#modelChip');
+const modelPop = $('#modelPop');
+
+/**
+ * 应用模型选择：同步芯片文案并勾选对应条目。
+ *
+ * @param {string} model 模型 id
+ */
+function applyModel(model) {
+  $('#modelChipName').textContent = model;
+  $$('#modelPop .pop-item[data-model]').forEach(item => {
+    const on = item.dataset.model === model;
+    item.classList.toggle('on', on);
+    const existing = item.querySelector('.check');
+    if (on && !existing) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ic check');
+      svg.innerHTML = '<use href="#i-check"></use>';
+      item.appendChild(svg);
+    } else if (!on && existing) {
+      existing.remove();
+    }
+  });
+}
+
+modelChip.addEventListener('click', e => {
+  e.stopPropagation();
+  if (modelChip.disabled) return;
+  modelPop.hidden = !modelPop.hidden;
+  if (!modelPop.hidden) {
+    // 浮层是 .composer-bar 的绝对定位子元素：按芯片自身 offsetLeft 对齐，
+    // 否则 CSS 的 left:8px 会让它停在操作栏最左边，离第三个芯片很远（错位）。
+    modelPop.style.left = modelChip.offsetLeft + "px";
+    agentPop.hidden = true;
+    permPop.hidden = true;
+  }
+});
+
+modelPop.addEventListener('click', e => {
+  const item = e.target.closest('.pop-item');
+  if (!item) return;
+  modelPop.hidden = true;
+  if (item.dataset.model) applyModel(item.dataset.model);
+});

@@ -125,7 +125,8 @@
 .fx-perm-guarded .fx-perm-chip-icon { -fx-stroke: -fx-fablex-text-warning; }
 .fx-perm-open .fx-perm-chip-icon { -fx-stroke: -fx-fablex-text-danger; }
 
-.fx-perm-foot {
+.fx-perm-foot,
+.fx-model-foot {
     -fx-padding: 6 8;
     -fx-font-size: 10.5px;
     -fx-text-fill: -fx-fablex-text-placeholder;

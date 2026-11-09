@@ -1,5 +1,92 @@
 # 变更记录
 
+## 2026-11-09 · 修正 modelPop 浮层错位，清理 FChip 死组件
+
+- **现象**：原型里点 `modelChip`，浮层停在操作栏最左边（x≈438），而第三个芯片在 x≈690，偏约 250px。
+  Edge headless 展开态截图确认。
+- **根因**：`.popover` 是 `position:absolute`，定位上下文是 `.composer-bar`（`position:relative`）；
+  三个浮层都写 `left:8px`，即相对操作栏左缘。前两个芯片靠左所以不明显，第三个离左缘远就明显错位。
+- **修复**：`06-agent-picker.js` 在展开 `modelPop` 时按 `modelChip.offsetLeft` 动态设置 `left`，
+  让浮层左缘对齐芯片；CSS 的 `left:8px` 保留作 JS 未执行时的兜底。重拍截图确认浮层贴着芯片上方、完整无裁切。
+- **清理**：用户删除了零引用的 `ui/components/FChip.java`（与「输入器芯片」概念混淆）；
+  同步删掉 `base.css` 里配套的 `.f-chip*` 死样式块，并把文档里的组件计数 46 → 45。
+  **芯片统一口径**：原型 `.btn.btn-chip`，JavaFX `FButton(MINI)` + `.fx-chip-button` + `FPopover`，不再有 FChip。
+- **验证**：`node --check` 通过；`mvn -o test` 72 项通过；Java 侧 24 场景逐像素零差异（本轮只改原型与 CSS）。
+
+## 2026-11-09 · 新增会话级模型选择（复用输入器芯片）
+
+- **决策变更**：`UI_DESIGN.md §6` 原本写「不实现的附件、模型切换、语音按钮不显示」，本轮按用户决定解除
+  模型切换禁令；`DOC-REVISIONS.md` 留了一条（理由：ACP 已能拿到模型能力，UI 不该另造选择器）。
+- **复用**：模型选择与 Agent 选择器、权限档位**共用同一套组件**——原型 `.btn.btn-chip`
+  （`09-buttons.css:238` 注释明写三者共用），JavaFX `FButton(MINI)` + `.fx-chip-button` + `FPopover`；
+  不引入 `FSelect`、不重构现有两个 picker。新增第三个 chip 与浮层，只是数据源不同。
+- **原型先行**：`design/ui-prototype.html` 加 `#modelChip` / `#modelPop`，`04-conversation.css` 加
+  `.model-pop`（与 `.agent-pop` 同款），`06-agent-picker.js` 加三浮层互斥与选中，
+  `01-conversation.js` / `08-scenes.js` / `09-boot.js` 补齐运行中禁用、切场景收起、外部点击关闭。
+- **Java**：`SessionPane` 加 `modelChip` / `modelPopover` / `modelOptions`，`setModelOptions(List)`
+  留作服务层注入 `configOptions` 的接口；列表为空时芯片隐藏（§6 规则）；`conversation.css` 把
+  `.fx-model-foot` 与 `.fx-perm-foot` 并列复用脚注样式；新增 2 个 i18n key。
+- **验证**：24 场景与上一轮对比，差异只落 composer-bar 芯片带（高 23px），`tabs` / `settings` 零差异；
+  1424 与 960 宽出图确认三个芯片同款、hint 按 600px 降级规则隐藏、Send 完整；`node --check` 四个 JS 通过；
+  `mvn -o test` 72 项通过。
+- **未做**：`FPopover` 是 Popup，离屏截图拍不到浮层内容（既有情况，agent/perm 浮层同理）；
+  服务层尚未透出 `configOptions`，当前用原型同款占位模型列表，接口已留好。
+
+## 2026-11-09 · 会话输入框背景色与焦点态对齐原型（D-021）
+
+- **现象**：用户指出 chat 输入框背景色等 UI 区域仍与原型不符。像素取样：输入框**内部** `#121317`，
+  外框 / 操作栏 `#1C1D22`，而原型 `.composer textarea{background:transparent}` 整块应是 surface `#1C1D22`。
+- **根因**：`.f-text-area-borderless` 只把 TextArea 节点自身设成透明，但 `base.css` 里
+  `.f-text-area > .scroll-pane / .viewport / .content` 被统一刷成 `-fx-fablex-sunken`，
+  且选择器特异性更高（0,2,0 vs 0,1,0），borderless 变体没有例外规则。
+- **修复**：borderless 变体同时覆盖自身 `-fx-control-inner-background` 与内部三层为 transparent；
+  内边距按原型改 `11 12 2 12`、字号 14px；新增 `.fx-composer:focus-within`（JavaFX 无此伪类，
+  由 `SessionPane` 监听 `input.focusedProperty()` 手工置位）让外框聚焦时染主色。
+- **验证**：`Px` 量输入区 y=770~795 由 `#121317` → `#1C1D22`；focus 态外框 `#292B32` → `#52559C`；
+  24 场景与修改前对比，差异 bbox 只落输入器 textarea 带（815×33），`tabs` / `settings` 等无输入器场景零差异；
+  `mvn -o test` 72 项通过。
+
+## 2026-11-09 · 阶段 B 第 1 项：会话服务接线
+
+- **背景**：UI 阶段 A 已完成，但生产入口只能看不能用——`SessionPane` 的发送回调一直是空实现，
+  `AcpClient`（M1 已完成）从未接到界面。按 `HANDOFF.md §7` 顺序开阶段 B 第 1 项。
+- **服务层**：新增 `acp/AcpSessionService`（`DESIGN.md §5` 规划位）。UI 只认 `Event` 不认 JSON-RPC：
+  懒启动（首次发送才加载配置 / 起子进程 / 握手 / 建会话）、单线程 worker 跑阻塞的 `prompt()`、
+  `session/update` 转成 `TextChunk`，终态统一为 `Completed` / `Cancelled` / `Failed(messageKey)`。
+  用户消息内容不进日志；权限仍用 `denyAll()` 安全默认。
+- **UI 适配**：新增 `ui/shell/SessionController`，事件经 `Platform.runLater` 回 JavaFX 线程；
+  `ConversationView` 加 `beginStreaming` / `appendStreamingChunk` / `endStreaming`，
+  只重渲染末条消息正文，避免高频 chunk 重建整棵会话树。失败态给错误块 + Open logs 动作，且**不锁死输入器**以便重试。
+- **隔离**：`Workbench` 只在 `preview.isBlank()`（生产路径）创建 controller；`FxApp.stop()` 退出时关闭服务。
+  预览 fixture 不接生产路径，24 个场景逐像素零回归。
+- **验证**：`AcpSessionServiceTest` 3 项（内存管道模拟 ACP 对端：完整往返 / 取消单一终态 / 无 Agent 失败）；
+  `mvn -o test` **72 项通过、4 项跳过**；24 场景离屏回归与修改前逐像素一致；
+  流式进行中 / 完成 / 失败三张交互态离屏图确认闭环（临时验收钩子已删除）。
+- **未做**：权限往返、真实数据源、持久化、流式追底（阶段 B 后续项）；真实窗口拖动与 `opencode` 实机联调待用户确认。
+
+## 2026-11-09 · Settings 底部横线位置对齐原型（D-017~D-019 / HB-040）
+
+- **现象**：用户从应用截图指出 Agents 表格下方那条横线位置与原型不一致——它紧贴
+  Add / Edit / Delete / Set as default / Check command 按钮行，而原型里线在按钮行下方 16px，
+  是「表格操作区」与「保存操作区」之间的分隔线。
+- **根因**：原型 `.settings-foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}`。
+  JavaFX **没有 `-fx-margin`**，`page`（`.fx-settings-inner`）是 `-fx-spacing:0`，
+  `buildAgents()` 又直接 `add(foot(true))`、没有给 `VBox.setMargin` → 按钮行底到横线间距 0，
+  整条 foot 上移 16px。
+- **修复**：三个调用点各补 `VBox.setMargin(foot, Insets(16,0,0,0))`（Agents / Logging / About），
+  readonly 横幅补 10px；`foot()` 去掉 `new HBox(8, …)` 的双声明，让 CSS 的 `-fx-spacing:10` 成为唯一真源。
+  **不能用 `-fx-padding:30` 顶替**：border 画在节点上边缘、padding 在 border 内侧，
+  改 padding 只会让「线 → 内容」从 14px 变 30px，横线本身一格都不下移。
+- **同区域其余差异**：`.check-result` 结果行完全缺失（功能类，登记 D-020「打开」，
+  需原型先补结果态场景再接线，另立待办）；toolbar 的 12px 用 padding 而非 margin 属视觉等价，不改。
+- **验证**：修改前后逐像素对比，横线 y 452 → 468（正好 +16），foot 带裁剪平移 `DIFF 0`，
+  掩膜差异只落 foot 带；`standard` 零差异；7 个 settings 场景 + 960×640 / 125% / 150% 复核；
+  `mvn -o test` 69 项通过、4 项跳过。
+- **同日补全 Agent 移植经验**：`.agents/AGENTS.md` §6 从「表格返工 5 次复盘」扩成
+  「七类根因分类 + CSS→JavaFX 等价映射表（15 条）+ 八件易漏事项 + 分组硬规则 + 迁移工作流 + 三阶段自检」，
+  补进此前未沉淀的空态两轮居中、抖动两轮、生产入口差异、HB-040、`.check-result` 缺失等；
+  `RULES.md` §9 与 `.mem/MEMORY.md` 指针同步。
+
 ## 2026-11-08 · 修复拖动列宽时后续列抖动（HB-037）
 
 - **现象**：拖第一列时后面几列的文字与开关原地微抖。

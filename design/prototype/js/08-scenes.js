@@ -35,6 +35,7 @@
     setRunState(false);
     applyPermMode(s.permMode || 'edits');
     permPop.hidden = true;
+    modelPop.hidden = true;
 
     if (name === 'empty') {
       sbText.textContent = 'Ready · no messages yet';

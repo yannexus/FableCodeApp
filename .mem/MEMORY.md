@@ -13,7 +13,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
-- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 24 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。会话 / 文件 / 设置共用一个页签栏；审批块、工具行、抽屉、Git 面板、文件树 / 会话列表 / 分支条、输入器都是真实控件。**阶段 B（会话服务 / 权限往返 / 真实数据源 / 持久化）尚未开始**。
+- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 24 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 第 1 项（会话服务接线）已于 2026-11-09 落地**：`AcpSessionService` + `SessionController`，生产入口可发送 / 流式追加 / 取消 / 失败态；权限往返、真实数据源、持久化仍未开始。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -31,7 +31,7 @@
 
 **本机 Maven 本地仓库位置不固定**：以本机 `conf/settings.xml` 的 `localRepository` 为准（不同开发机可能不同）。查依赖是否装好要去该路径，不要假设 `%USERPROFILE%\.m2`。
 
-**JavaFX 来源**：`org.openjfx:javafx-*:27.0.1`（本机 Maven 仓库路径见 `conf/settings.xml` 的 `localRepository`）。启动必须带 `--enable-native-access=javafx.graphics`（module-path）或 `--enable-native-access=ALL-UNNAMED`（classpath；`javafx.graphics` 在 classpath 方式下会报 “Unknown module”）。GUI 组件源码在**本仓库** `ui/components`（46 个 `F*`），不要再去外部仓库找。
+**JavaFX 来源**：`org.openjfx:javafx-*:27.0.1`（本机 Maven 仓库路径见 `conf/settings.xml` 的 `localRepository`）。启动必须带 `--enable-native-access=javafx.graphics`（module-path）或 `--enable-native-access=ALL-UNNAMED`（classpath；`javafx.graphics` 在 classpath 方式下会报 “Unknown module”）。GUI 组件源码在**本仓库** `ui/components`（45 个 `F*`），不要再去外部仓库找。
 
 ## 本机环境基线
 
@@ -62,10 +62,15 @@
   → `pages/{shell,conversation,file,panels,settings,drawer}.css`（页面 `fx-*`）→ `pages/interactions.css`（按下态，最后加载）。
   页面样式只写栅格；可点击行的状态属组件。字号只允许用 `typography.css` 的档位值；`CssIntegrityTest` 守这三条。
   `FButton.Size` 只挂类（高度 `base`、字号 `typography`），**禁止行内样式**。
+- **JavaFX 没有 `-fx-margin`**：原型 `margin-top/bottom` 的等价物是父容器布局约束
+  `VBox.setMargin(node, new Insets(...))`（HBox 同理）。CSS 里写 `-fx-margin` 会被静默忽略；
+  **不要用 `-fx-padding` 顶替** —— border 画在节点上边缘、padding 在 border 内侧，
+  加 padding 只拉大「线 → 内容」，带 border 的节点本身不下移（HB-040）。
 - **尺寸夹取的时序坑**：`root.widthProperty()` 首次会报 0 / 中间值，任何「只缩小不放大」的夹取
   （面板宽、抽屉高）必须在宽度 ≥900 时才执行，否则启动即被压到最小值（HB-034）。
-- **原型 → JavaFX 移植检查单**：`.agents/AGENTS.md` §6（几何归属、像素栅格、状态覆盖、
-  交互态验收、真窗口验证）。2026-11-08 表格连续返工 5 次的复盘就在那里。
+- **原型 → JavaFX 移植检查单**：`.agents/AGENTS.md` §6（2026-11-08 建立、2026-11-09 补全）：
+  七类根因分类、CSS→JavaFX 等价映射表、验收矩阵、迁移工作流与三阶段自检。
+  **每新增一条 HB / D 必须回看并补写本节**——检查单不随实践生长就是下一轮返工的原因。
 - **行按下态**：行不是 ButtonBase，`FRows.install(node)` 维护 `:pressed`；离屏验收用
   `-Dfablecode.shot.force=.f-tab:pressed`（布局之后置伪类，早于 applyCss 会 0 命中）。
 - **窗口是 EXTENDED**：`stage.setWidth/Height` 是含边框尺寸，场景比窗口小一圈（1440×900 窗口 → 1424×892 场景）；
@@ -146,7 +151,7 @@
   文件树 / 会话列表 / 分支条（预览数据接线）、多页签、设置页、Git 面板内容、输入器交互的视觉部分、代码块语法高亮。
 - **未完成 · 阶段 B（UI 评审后再接逻辑）**：会话服务接线（发消息 / 流式 / 取消）、权限往返、
   真实数据源（目录 / Git / 会话索引）、设置页读写持久化、流式追底与 Jump to latest。
-- **测试**：`mvn -o test` → **65 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
+- **测试**：`mvn -o test` → **72 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
   UI 侧没有 JavaFX 渲染测试，验收靠场景图导出 + 像素量取。
 
 ## 历史：Swing 期 M2 事实（已作废，仅存档）

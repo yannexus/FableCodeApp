@@ -21,6 +21,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -98,6 +99,18 @@ public final class SessionPane extends VBox {
 
   /** 权限档位选择器。 */
   private final FButton permissionChip = new FButton();
+
+  /** 模型选择器：与 Agent / 权限档位共用 .fx-chip-button，不另造组件。 */
+  private final FButton modelChip = new FButton();
+
+  /** 模型选择浮层。 */
+  private final FPopover modelPopover = new FPopover();
+
+  /** 当前模型 id（不翻译，来自 Agent 声明）。 */
+  private String modelName = "gpt-4o";
+
+  /** 可选模型；后续由服务层从 session/new 的 configOptions 注入。 */
+  private List<String> modelOptions = List.of("gpt-4o", "claude-sonnet-4", "qwen-coder");
 
   /** 发送按钮。 */
   private final FButton send = FButton.of(I18n.get(I18nKeys.UI_CHAT_SEND), FButton.Variant.PRIMARY)
@@ -221,11 +234,13 @@ public final class SessionPane extends VBox {
     permissionChip.size(FButton.Size.MINI);
     agentChip.getStyleClass().addAll("fx-chip-button", "fx-agent-chip");
     permissionChip.getStyleClass().addAll("fx-chip-button", "fx-perm-chip");
+    modelChip.size(FButton.Size.MINI);
+    modelChip.getStyleClass().add("fx-chip-button");
 
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
     // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
     for (javafx.scene.control.Control fixed : new javafx.scene.control.Control[] {
-        agentChip, permissionChip, send, stop}) {
+        agentChip, permissionChip, modelChip, send, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
     hint.setMinWidth(0);
@@ -233,7 +248,7 @@ public final class SessionPane extends VBox {
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    HBox bar = new HBox(8, agentChip, permissionChip, hint, spacer, send, stop);
+    HBox bar = new HBox(8, agentChip, permissionChip, modelChip, hint, spacer, send, stop);
     bar.getStyleClass().add("fx-composer-bar");
     bar.setAlignment(Pos.CENTER_LEFT);
 
@@ -246,6 +261,10 @@ public final class SessionPane extends VBox {
     VBox composer = new VBox(input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
+    // 原型 .composer:focus-within 把外框染成半透明主色；JavaFX 无此伪类，手工按输入框焦点置位
+    PseudoClass focusWithin = PseudoClass.getPseudoClass("focus-within");
+    input.focusedProperty().addListener((obs, wasFocused, focused) ->
+        composer.pseudoClassStateChanged(focusWithin, focused));
 
     StackPane wrap = new StackPane(composer);
     wrap.getStyleClass().add("fx-composer-wrap");
@@ -279,8 +298,22 @@ public final class SessionPane extends VBox {
    * Agent / 权限选择浮层。
    */
   private void configurePickers() {
-    agentChip.setOnAction(event -> agentPopover.show(agentChip));
-    permissionChip.setOnAction(event -> permissionPopover.show(permissionChip));
+    // 三个浮层锚在输入器同一角落，互斥展开（原型 06-agent-picker.js）
+    agentChip.setOnAction(event -> {
+      permissionPopover.hide();
+      modelPopover.hide();
+      agentPopover.show(agentChip);
+    });
+    permissionChip.setOnAction(event -> {
+      agentPopover.hide();
+      modelPopover.hide();
+      permissionPopover.show(permissionChip);
+    });
+    modelChip.setOnAction(event -> {
+      agentPopover.hide();
+      permissionPopover.hide();
+      modelPopover.show(modelChip);
+    });
 
     detailsPopover.addTitle(I18n.get(I18nKeys.UI_SESSION_DETAILS_TITLE));
     detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_ID), "ses_01J8Z6QK3"));
@@ -315,6 +348,20 @@ public final class SessionPane extends VBox {
     foot.getStyleClass().add("fx-perm-foot");
     foot.setWrapText(true);
     permissionPopover.addNode(foot);
+
+    modelPopover.clear();
+    modelPopover.addTitle(I18n.get(I18nKeys.UI_COMPOSER_MODEL_TITLE));
+    for (String model : modelOptions) {
+      modelPopover.addItem(model, null, () -> setModelName(model))
+          .checked(model.equals(modelName));
+    }
+    if (!modelOptions.isEmpty()) {
+      modelPopover.addSeparator();
+    }
+    Label modelFoot = new Label(I18n.get(I18nKeys.UI_COMPOSER_MODEL_FOOT));
+    modelFoot.getStyleClass().add("fx-model-foot");
+    modelFoot.setWrapText(true);
+    modelPopover.addNode(modelFoot);
   }
 
   /**
@@ -352,6 +399,7 @@ public final class SessionPane extends VBox {
     input.setEditable(!failed);
     agentChip.setDisable(running);
     permissionChip.setDisable(running);
+    modelChip.setDisable(running);
 
     String hintText = switch (state) {
       case IDLE -> I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
@@ -377,6 +425,11 @@ public final class SessionPane extends VBox {
     });
 
     agentChip.setText(agentName + "  \u2039");
+    modelChip.setText(modelName + "  \u2039");
+    // 能力未声明 / 服务层未透出模型列表时隐藏（UI_DESIGN §6）
+    boolean modelsReady = !modelOptions.isEmpty();
+    modelChip.setVisible(modelsReady);
+    modelChip.setManaged(modelsReady);
     permissionChip.setText(I18n.get(permissionMode.labelKey) + "  \u2039");
     permissionChip.setGraphic(LucideIcon.create(permissionMode.glyph, 13, "fx-perm-chip-icon"));
     permissionChip.getStyleClass().removeAll("fx-perm-guarded", "fx-perm-open");
@@ -416,6 +469,44 @@ public final class SessionPane extends VBox {
   public void setAgentName(String name) {
     agentName = name == null || name.isBlank() ? "OpenCode" : name;
     updateComposer();
+  }
+
+  /**
+   * 设置当前模型 id（不翻译）。
+   *
+   * @param name 模型 id
+   */
+  private void setModelName(String name) {
+    modelName = name == null || name.isBlank() ? "" : name;
+    rebuildPickers();
+    updateComposer();
+  }
+
+  /**
+   * 由服务层注入可选模型（来源：session/new 的 configOptions）。
+   *
+   * <p>
+   * 空列表表示能力未就绪，芯片隐藏。当前值不在新列表里时自动取第一项。
+   * </p>
+   *
+   * @param models 模型 id 列表
+   */
+  public void setModelOptions(List<String> models) {
+    modelOptions = models == null || models.isEmpty() ? List.of() : List.copyOf(models);
+    if (!modelOptions.contains(modelName)) {
+      modelName = modelOptions.isEmpty() ? "" : modelOptions.get(0);
+    }
+    rebuildPickers();
+    updateComposer();
+  }
+
+  /**
+   * 当前模型 id。
+   *
+   * @return 模型 id；能力未就绪时为空串
+   */
+  public String modelName() {
+    return modelName;
   }
 
   /**

@@ -22,7 +22,7 @@
 | 面板空态 | `Workbench.panelEmpty`（无目录 / 无会话 / 非 Git 仓库） |
 | 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块 / 审批块 / 工具活动行，限宽 840 + 滚动） |
 | 审批块 | `ui/conversation/ApprovalView`：真实 `ApprovalRequest.options()`，未知选项按原文展示 |
-| 输入器 | `ui/shell/SessionPane`：Agent / 权限档位选择器、Send / Stop、快捷键提示、状态相关占位文案 |
+| 输入器 | `ui/shell/SessionPane`：Agent / 权限档位 / **模型选择**三个同款芯片、Send / Stop、快捷键提示、状态相关占位文案 |
 | 页签 | `ui/shell/Workbench`：会话 / 文件 / 设置共用 `FTabBar`，支持关闭其它 / 关闭全部，最后一个页签关闭后进入空态 |
 | 文件页签 | `ui/shell/FilePane`：只读代码、面包屑、行号、语法着色、修改徽标、Copy path |
 | 设置页 | `ui/shell/SettingsPane`：Agents / Logging / About，normal / readonly / dirty / invalid / empty |
@@ -30,6 +30,8 @@
 | 右栏 | `ui/shell/GitPanelView`：分支同步计数、Staged / Unstaged / Untracked、clean / norepo、只读说明 |
 | 抽屉 | `Workbench` 底部 Activity / Output / Logs，Logs 含级别 / 通道过滤与 Follow / Clear |
 | 预览场景 | `Workbench.SceneSpec` 覆盖原型全部 24 个场景 + 额外 `drawer` |
+| 会话服务（阶段 B 第 1 项） | `acp/AcpSessionService`（懒启动 ACP、事件化）+ `ui/shell/SessionController`（JavaFX 线程适配）；
+  生产入口支持发送 / 流式追加 / 取消 / 失败态，**预览场景不接生产路径** |
 | Markdown | `conversation/MarkdownRenderer` → `markdown/MarkdownParser`（段落/标题/列表/围栏代码/行内代码/加粗） |
 | 图标 | `ui/icon/LucideIcon`（几何照抄原型 sprite）+ `FIconRegistry` |
 | 主题 | `ui/theme/*`（`tokens.css` 唯一来源）+ `ThemePaletteTest` 守卫 |
@@ -37,8 +39,8 @@
 
 **还不能用的**（按计划顺序：先把 UI 做齐，再接逻辑）：
 UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
-逻辑侧 —— 发消息（无会话服务）、权限往返、真实数据源、持久化、流式追底。
-清单与顺序见 `.agents/TODO.md`。
+逻辑侧 —— 阶段 B 第 1 项「会话服务接线」已于 2026-11-09 落地（生产入口可用）；
+仍待接：权限往返、真实数据源、持久化、流式追底。清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
 - **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=<scene> -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
@@ -53,10 +55,10 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | 路径 | 现状 |
 |---|---|
 | `pom.xml` | `io.github.yannexus:fablecode:0.1.0`；`maven.compiler.release=25`；依赖 **JavaFX 27.0.1**（controls/graphics/base）、`jackson-databind`、`junit-jupiter`(test)。**没有 FableUI / Swing 依赖**。 |
-| `src/main/java/com/fablecode/` | `acp`(含 `protocol`) / `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `workspace` / `ui`。 |
-| `ui/` | `FxWindow`、`shell`（Workbench + PreviewFixtures）、`conversation`（模型 + ConversationView + Markdown）、`components`（46 个 F* 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。 |
+| `src/main/java/com/fablecode/` | `acp`(含 `protocol` / `AcpSessionService`) / `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `workspace` / `ui`。 |
+| `ui/` | `FxWindow`、`shell`（Workbench + PreviewFixtures + `SessionController`）、`conversation`（模型 + ConversationView + Markdown）、`components`（45 个 F* 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。 |
 | `src/main/resources/com/fablecode/ui/` | `theme/tokens.css`（唯一颜色来源）、`theme/typography.css`（字体与字号）、`theme/theme-dark.css`、`theme/base.css`（组件样式，只引用 token）、`pages/*.css`（页面样式：shell / conversation / file / panels / settings / drawer / interactions）。 |
-| 测试 | 18 个测试类，**69 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest` / `I18nTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
+| 测试 | 19 个测试类，**72 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest` / `I18nTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
 | `scripts/` | `run-app.ps1`（启动 GUI）、`run-cli.ps1`、`preview-ui.ps1`、`shot-window.ps1`、`fx-smoke.ps1`、`check-i18n.ps1`。 |
 | 版本控制 | 分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
 
@@ -111,8 +113,11 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 
 - **阶段 A（已完成，2026-11-06）**：抽屉 → 行内审批块/结果行/工具活动行 → 文件树·会话列表·分支条（预览数据）→
   多页签 → 设置页 → Git 面板内容 → 输入器交互的视觉部分 → 场景全量复现与 UI 验收（1440 场景已逐一离屏核对）。
-- **阶段 B（下一步）**：会话服务接线（`AcpClient` → 消息流）→ 权限往返 → 真实数据源（目录/Git/会话索引）→
-  设置页读写持久化 → 流式追底与 Jump to latest（原型未画，先补原型）。
+- **阶段 B（进行中）**：
+  - [x] 第 1 项**会话服务接线**（2026-11-09）：`AcpSessionService` + `SessionController`，
+    生产入口发送 / 流式追加 / 取消 / 失败态；预览 24 场景逐像素零回归，服务层 3 项单测。
+  - [ ] 权限往返 → 真实数据源（目录/Git/会话索引）→ 设置页读写持久化 →
+    流式追底与 Jump to latest（原型未画，先补原型）。
 
 阶段 A 允许用预览数据（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），但不得接到生产路径（`UI_DESIGN.md` §12）。
 
@@ -137,12 +142,12 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
   也可能拍到被吸附改变的尺寸（实测抓到过 974×1039）。**一律走离屏渲染**（`-Dfablecode.shot`）。
 - **`.properties` 编码**：Java 9+ `ResourceBundle` 默认 UTF-8，不要回退到 `Properties.load(InputStream)` 的 ISO-8859-1 路径。
 - **`MessageFormat` 单引号要双写**（`It''s`）。
-- **`ui/components` 里 46 个组件有一半没被用过**：用之前先确认是否已在别处接线，不要因为「组件存在」就以为功能完成。
+- **`ui/components` 里 45 个组件有一半没被用过**：用之前先确认是否已在别处接线，不要因为「组件存在」就以为功能完成。
 
 ## 10. 交接检查清单（下一位接手先跑这五条）
 
 1. `java -version` → 25；`D:/apache-maven/bin/mvn -v`（`mvn` 不在 PATH）。
-2. `D:/apache-maven/bin/mvn -o test` → 应为 **66 项通过、4 项跳过**。
+2. `D:/apache-maven/bin/mvn -o test` → 应为 **72 项通过、4 项跳过**。
 3. 跑一次场景导出，确认界面能起来（参数见 §1 的「验收工具」）。
 4. 读 `.agents/TODO.md`（现状快照 + 下一步）与 `.mem/MEMORY.md`（硬边界）。
 5. 动界面前读 `design/ui-prototype.html` + `docs/UI_DESIGN.md` §16（流程与验收），**不要凭视觉印象改像素**。
@@ -183,6 +188,11 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-014 | `FFileTree` 横向滚动 / 键盘导航 | 行 `min-width:max-content`，长文件名横向滚动；↑↓←→ / Home / End / Enter / Space | `FScrollPane` 关 `fitToWidth`、行最小宽取内容宽、行可聚焦并接树键位 | 行容器是 HBox，键盘选择模型需自行维护 | 长文件名可横拖；键盘可遍历与开合 | 无需确认 | 已收敛 |
 | D-015 | `GitPanelView` 横向滚动 / 文件行反馈 | `.git-scroll` 横向滚动，`.git-file` 无 hover / active | `body` 外包 `FScrollPane(fitToWidth=false)`，文件名不省略；删除 `.fx-git-file:hover` | v2.9 原型取消行反馈 | 长路径可横拖且不再像可点击 | 无需确认 | 已收敛 |
 | D-016 | Git 状态色 | v2.11：M=warning-text、A=success-text、D=text-3、U=accent-text | `fx-git-status-{m,a,d,u}` 按此取值 | 上一轮只登记未回改 | U 由灰变强调色、D 由红变中性灰 | 无需确认 | 已收敛 |
+| D-017 | `SettingsPane` Agents 页脚横线 | `.settings-foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}`（`08-settings.css:86`） | `buildAgents()` 补 `VBox.setMargin(agentsFoot, Insets(16,0,0,0))`；不能用 `-fx-padding` 顶替 | 2026-11-09 排查：JavaFX 无 `-fx-margin`，`page` 的 `-fx-spacing:0` 让横线紧贴 5 按钮行 | 横线下移 16px，落在按钮行与 Cancel/Save 之间 | 用户截图指出 | 已收敛 |
+| D-018 | `SettingsPane` Logging / About 页脚 | 同一条 `.settings-foot` 共享规则（`ui-prototype.html:880` / `:928`） | `buildLogging()` / `buildAbout()` 各补 16px `VBox.setMargin` | 同 D-017，三页同根因；About 是独立 footer，不能写进 `foot()` | 两页横线位置与原型一致 | 无需确认 | 已收敛 |
+| D-019 | `SettingsPane` 只读横幅 | `.readonly-banner{margin-top:10px}`（`08-settings.css:26`） | `buildAgents()` 补 `VBox.setMargin(readonlyBanner, Insets(10,0,0,0))` | 同上，仅 `settings-readonly` 态可见 | 横幅与配置行不再贴住 | 无需确认 | 已收敛 |
+| D-020 | `SettingsPane` Check command 结果行 | `.check-result`（`ui-prototype.html:787`、`08-settings.css:106-109`）带 `.ok/.fail` 态 | 未实现 | 属功能缺失而非样式偏移；需原型先补结果态场景，再补节点 / 样式 / i18n / 行为接线 | 常态 `[hidden]` 不占布局，静态截图不可见；点 Check command 后无结果展示 | 待确认 | 打开 |
+| D-021 | 会话输入器 `.composer` | `textarea{background:transparent;padding:11px 12px 2px;font:14px/1.5}` + `.composer:focus-within{border-color:rgba(123,127,246,.55)}`（`04-conversation.css:112-122`） | `.f-text-area-borderless` 覆盖自身 `-fx-control-inner-background` 与内部三层 `.scroll-pane/.viewport/.content` 为透明；内边距改 `11 12 2 12`、字号 14px；`SessionPane` 监听输入框焦点手工置 `:focus-within` | 2026-11-09：`.f-text-area .content` 的 sunken 底色规则特异性高于 borderless 变体，输入区露出 `#121317`，比外壳 `#1C1D22` 暗一档 | 输入框整块回到 surface、聚焦时外框染主色；24 场景差异只落输入器区域 | 用户指出 | 已收敛 |
 
 > 2026-11-07 v2.9 说明：D-014 / D-015 都是「原型已支持横向滚动，JavaFX 仍压缩」的同一类差异。
 > `FFileTree` 需要把行容器的最小宽度绑到视口（或改用可撑满的 HBox）后再关 `fitToWidth`，
