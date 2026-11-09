@@ -33,7 +33,10 @@
     if (agentChip.disabled) return;
     agentPop.hidden = !agentPop.hidden;
     // 同 permChip / modelChip：三个浮层共用一个锚点，互斥展开。
-    if (!agentPop.hidden) { permPop.hidden = true; modelPop.hidden = true; }
+    if (!agentPop.hidden) {
+      agentPop.style.left = agentChip.offsetLeft + "px";
+      permPop.hidden = true; modelPop.hidden = true;
+    }
   });
 
   agentPop.addEventListener('click', e => {
@@ -93,7 +96,10 @@ permChip.addEventListener('click', e => {
   if (permChip.disabled) return;
   permPop.hidden = !permPop.hidden;
   // 三个浮层锚在输入器同一角落，同时展开会叠在一起，开一个就收另外两个。
-  if (!permPop.hidden) { agentPop.hidden = true; modelPop.hidden = true; }
+  if (!permPop.hidden) {
+    permPop.style.left = permChip.offsetLeft + "px";
+    agentPop.hidden = true; modelPop.hidden = true;
+  }
 });
 
 permPop.addEventListener('click', e => {
@@ -137,8 +143,7 @@ modelChip.addEventListener('click', e => {
   if (modelChip.disabled) return;
   modelPop.hidden = !modelPop.hidden;
   if (!modelPop.hidden) {
-    // 浮层是 .composer-bar 的绝对定位子元素：按芯片自身 offsetLeft 对齐，
-    // 否则 CSS 的 left:8px 会让它停在操作栏最左边，离第三个芯片很远（错位）。
+    // 三个浮层共用一个锚点规则：按各自芯片 offsetLeft 对齐，避免换顺序后偏到最左边。
     modelPop.style.left = modelChip.offsetLeft + "px";
     agentPop.hidden = true;
     permPop.hidden = true;

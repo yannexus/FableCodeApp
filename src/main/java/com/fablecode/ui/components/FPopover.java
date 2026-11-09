@@ -108,8 +108,8 @@ public class FPopover extends Popup {
    * @param text 标签
    * @return 菜单行
    */
-  public FMenuItem addItem(String text) {
-    FMenuItem item = new FMenuItem(text);
+  public PopoverItem addItem(String text) {
+    PopoverItem item = new PopoverItem(text);
     addItem(item);
     return item;
   }
@@ -121,8 +121,8 @@ public class FPopover extends Popup {
    * @param icon 图标
    * @return 菜单行
    */
-  public FMenuItem addItem(String text, Node icon) {
-    FMenuItem item = new FMenuItem(text).icon(icon);
+  public PopoverItem addItem(String text, Node icon) {
+    PopoverItem item = new PopoverItem(text).icon(icon);
     addItem(item);
     return item;
   }
@@ -135,8 +135,8 @@ public class FPopover extends Popup {
    * @param action 点击动作
    * @return 菜单行
    */
-  public FMenuItem addItem(String text, Node icon, Runnable action) {
-    FMenuItem item = new FMenuItem(text).icon(icon);
+  public PopoverItem addItem(String text, Node icon, Runnable action) {
+    PopoverItem item = new PopoverItem(text).icon(icon);
     if (action != null) {
       item.setOnAction(event -> action.run());
     }
@@ -150,7 +150,7 @@ public class FPopover extends Popup {
    * @param item 菜单行
    * @return this
    */
-  public FPopover addItem(FMenuItem item) {
+  public FPopover addItem(PopoverItem item) {
     if (item == null) {
       return this;
     }
@@ -166,7 +166,7 @@ public class FPopover extends Popup {
    */
   public FPopover addSeparator() {
     Region separator = new Region();
-    separator.getStyleClass().add("f-menu-separator");
+    separator.getStyleClass().add("f-popover-separator");
     separator.setMinHeight(1);
     separator.setPrefHeight(1);
     separator.setMaxHeight(1);
@@ -223,10 +223,10 @@ public class FPopover extends Popup {
    *
    * @return 菜单行
    */
-  public List<FMenuItem> items() {
-    List<FMenuItem> items = new ArrayList<>();
+  public List<PopoverItem> items() {
+    List<PopoverItem> items = new ArrayList<>();
     for (Node node : body.getChildren()) {
-      if (node instanceof FMenuItem item) {
+      if (node instanceof PopoverItem item) {
         items.add(item);
       }
     }
@@ -318,7 +318,7 @@ public class FPopover extends Popup {
    */
   private void focusFirst() {
     Platform.runLater(() -> {
-      for (FMenuItem item : items()) {
+      for (PopoverItem item : items()) {
         if (!item.isDisabled() && item.isVisible()) {
           item.requestFocus();
           return;
@@ -361,7 +361,7 @@ public class FPopover extends Popup {
         && code != KeyCode.END) {
       return;
     }
-    List<FMenuItem> enabled = items().stream()
+    List<PopoverItem> enabled = items().stream()
         .filter(item -> !item.isDisabled() && item.isVisible())
         .toList();
     if (enabled.isEmpty()) {

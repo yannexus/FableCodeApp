@@ -2063,7 +2063,7 @@
  * 所有颜色仍然只引用 token（RULES §3）。
  */
 
-/* ---------- FPopover / FMenuItem ---------- */
+/* ---------- FPopover / PopoverItem ---------- */
 
 .f-popover {
     -fx-background-color: -fx-fablex-background-overlay;
@@ -2084,7 +2084,7 @@
     -fx-padding: 4 8 6 8;
 }
 
-.f-menu-item {
+.f-popover-item {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-background-radius: 5;
@@ -2093,53 +2093,76 @@
     -fx-alignment: center-left;
 }
 
-.f-menu-item:hover,
-.f-menu-item:focused {
+.f-popover-item:hover,
+.f-popover-item:focused {
     -fx-background-color: -fx-fablex-fill-light;
 }
 
-.f-menu-item:pressed {
+.f-popover-item:pressed {
     -fx-background-color: -fx-fablex-sunken;
 }
 
-.f-menu-item:disabled {
+.f-popover-item:disabled {
     -fx-opacity: 0.5;
     -fx-cursor: default;
 }
 
-.f-menu-item-label {
+.f-popover-item-title {
     -fx-font-size: 13px;
     -fx-text-fill: -fx-fablex-text-secondary;
 }
 
-.f-menu-item:hover .f-menu-item-label,
-.f-menu-item:focused .f-menu-item-label {
+.f-popover-item:hover .f-popover-item-title,
+.f-popover-item:focused .f-popover-item-title {
     -fx-text-fill: -fx-fablex-text-primary;
 }
 
-.f-menu-item:disabled .f-menu-item-label {
+.f-popover-item:disabled .f-popover-item-title {
     -fx-text-fill: -fx-fablex-text-disabled;
 }
 
-.f-menu-item-icon {
+.f-popover-item-icon {
     -fx-alignment: center;
 }
 
-.f-menu-item-shortcut {
+.f-popover-item-shortcut {
     -fx-font-size: 10.5px;
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
-.f-menu-item-check {
+.f-popover-item-check {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-accent-text;
 }
 
-.f-menu-separator {
+/* 两行版式（原型 .perm-pop .pop-item：标题 + 行为说明） */
+.f-popover-item-two-line {
+    -fx-padding: 7 8 7 8;
+}
+
+.f-popover-item-two-line .f-popover-item-title {
+    -fx-font-size: 12.5px;
+}
+
+.f-popover-item-desc {
+    -fx-font-size: 11px;
+    -fx-fill: -fx-fablex-text-placeholder;
+}
+
+.f-popover-item:hover .f-popover-item-desc,
+.f-popover-item:focused .f-popover-item-desc {
+    -fx-fill: -fx-fablex-text-secondary;
+}
+
+.f-popover-item-content {
+    -fx-alignment: center-left;
+}
+
+.f-popover-separator {
     -fx-background-color: -fx-fablex-border;
 }
 
-.f-menu-empty {
+.f-popover-empty {
     -fx-padding: 12;
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-placeholder;

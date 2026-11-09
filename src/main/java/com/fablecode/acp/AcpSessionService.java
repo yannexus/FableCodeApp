@@ -1,5 +1,6 @@
 package com.fablecode.acp;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AcpConfigRepository;
@@ -13,6 +14,8 @@ import com.fablecode.runtime.PlatformCommandResolver;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,6 +56,10 @@ public final class AcpSessionService implements AutoCloseable {
 
         /** Agent 已就绪。 */
         record Started(String agentName) implements Event {
+        }
+
+        /** Agent 声明的可用模型；空列表表示能力未就绪（UI 隐藏芯片）。 */
+        record Models(List<String> models, String current) implements Event {
         }
 
         /** 流式文本片段。 */
@@ -313,9 +320,11 @@ public final class AcpSessionService implements AutoCloseable {
                 closeQuietly(launched);
                 throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, e);
             }
+            AcpSession acpSession;
             try {
                 AppLog.info(LogChannel.ACP, "session_service_session_new_start cwd={0}", cwd);
-                sessionId = launched.newSession(cwd).sessionId();
+                acpSession = launched.newSession(cwd);
+                sessionId = acpSession.sessionId();
             } catch (AcpRequestException e) {
                 closeQuietly(launched);
                 throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, e);
@@ -323,7 +332,64 @@ public final class AcpSessionService implements AutoCloseable {
             client = launched;
             AppLog.info(LogChannel.ACP, "session_service_ready sessionId={0}", sessionId);
             emit(new Event.Started(agent.displayName()));
+            ModelOptions options = parseModelOptions(acpSession.configOptions());
+            emit(new Event.Models(options.models(), options.current()));
         }
+    }
+
+    /**
+     * 从 {@code session/new} 的 configOptions 里取出模型下拉选项。
+     *
+     * <p>
+     * ACP 的 configOptions 是会话配置选项数组：模型项通常是 {@code id=model}、{@code type=select}，
+     * {@code options[].value} 是模型 id，{@code currentValue} 是当前值；也兼容对象形状。
+     * 找不到或没有选项时返回空列表，UI 会隐藏模型芯片（UI_DESIGN §6）。
+     * </p>
+     *
+     * @param configOptions 原始 JSON
+     * @return 模型选项
+     */
+    static ModelOptions parseModelOptions(JsonNode configOptions) {
+        if (configOptions == null || configOptions.isNull()) {
+            return new ModelOptions(List.of(), "");
+        }
+        JsonNode option = null;
+        if (configOptions.isArray()) {
+            for (JsonNode item : configOptions) {
+                String id = item.path("id").asText("");
+                if (id.equalsIgnoreCase("model") || id.toLowerCase().contains("model")) {
+                    option = item;
+                    break;
+                }
+            }
+        } else if (configOptions.isObject()) {
+            option = configOptions.get("model");
+            if (option == null) {
+                option = configOptions.get("models");
+            }
+        }
+        if (option == null) {
+            return new ModelOptions(List.of(), "");
+        }
+        JsonNode values = option.isArray() ? option : option.get("options");
+        List<String> models = new ArrayList<>();
+        if (values != null && values.isArray()) {
+            for (JsonNode value : values) {
+                String id = value.path("value").asText("");
+                if (id.isBlank()) {
+                    id = value.path("name").asText("");
+                }
+                if (!id.isBlank() && !models.contains(id)) {
+                    models.add(id);
+                }
+            }
+        }
+        String current = option.path("currentValue").asText("");
+        return new ModelOptions(List.copyOf(models), current);
+    }
+
+    /** 模型选项解析结果。 */
+    record ModelOptions(List<String> models, String current) {
     }
 
     /**

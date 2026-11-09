@@ -618,6 +618,18 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                 <div class="pop-sep"></div>
                 <div class="pop-item" data-manage-agents><svg class="ic"><use href="#i-settings"/></svg><span>Manage agents…</span></div>
               </div>
+              <button class="btn btn-chip" id="modelChip" aria-haspopup="true" title="Model for this session">
+                <span id="modelChipName">gpt-4o</span>
+                <svg class="ic"><use href="#i-chevron-down"/></svg>
+              </button>
+              <div class="popover model-pop" id="modelPop" hidden>
+                <div class="pop-title">Model for this session</div>
+                <div class="pop-item on" data-model="gpt-4o"><span>gpt-4o</span><svg class="ic check"><use href="#i-check"/></svg></div>
+                <div class="pop-item" data-model="claude-sonnet-4"><span>claude-sonnet-4</span></div>
+                <div class="pop-item" data-model="qwen-coder"><span>qwen-coder</span></div>
+                <div class="pop-sep"></div>
+                <div class="model-foot" id="modelFoot">Models are provided by the agent. Changing the model applies to the rest of this session.</div>
+              </div>
               <button class="btn btn-chip is-guarded" id="permChip" aria-haspopup="true" title="Permission mode for this session">
                 <svg class="ic"><use href="#i-lock"/></svg>
                 <span id="permChipName">Ask every time</span>
@@ -655,18 +667,6 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
                   </div>
                 </div>
                 <div class="perm-foot" id="permFoot">Modes are provided by the agent. Changing the mode applies to the rest of this session.</div>
-              </div>
-              <button class="btn btn-chip" id="modelChip" aria-haspopup="true" title="Model for this session">
-                <span id="modelChipName">gpt-4o</span>
-                <svg class="ic"><use href="#i-chevron-down"/></svg>
-              </button>
-              <div class="popover model-pop" id="modelPop" hidden>
-                <div class="pop-title">Model for this session</div>
-                <div class="pop-item on" data-model="gpt-4o"><span>gpt-4o</span><svg class="ic check"><use href="#i-check"/></svg></div>
-                <div class="pop-item" data-model="claude-sonnet-4"><span>claude-sonnet-4</span></div>
-                <div class="pop-item" data-model="qwen-coder"><span>qwen-coder</span></div>
-                <div class="pop-sep"></div>
-                <div class="model-foot" id="modelFoot">Models are provided by the agent. Changing the model applies to the rest of this session.</div>
               </div>
               <span class="hint" id="composerHint">Enter to send · Shift+Enter for newline</span>
               <span class="spacer"></span>

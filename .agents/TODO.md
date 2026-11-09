@@ -13,6 +13,34 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-09 · PopoverItem 统一三个浮层
+
+- [x] 新建 `PopoverItem`（图标 / 标题 / 可选描述 / 快捷键 / 勾选，两行版式），删除 `FMenuItem`
+- [x] `FPopover` / `FSelect` / CSS `.f-menu-item*` → `.f-popover-item*` 全部替换，三个浮层条目统一
+- [x] 权限档位接两行描述，D-022 收敛（HANDOFF 改「已收敛」）
+- [x] 真窗口出图确认四档位不重叠、74 项测试、24 场景零差异、无残留
+
+## 2026-11-09 · 芯片箭头对齐原型
+
+- [x] 三个 chip 统一 `ContentDisplay.GRAPHIC_ONLY` + `chipContent`（文字 + chevron-down 13px）
+- [x] 去掉文本 `‹`；权限芯片保留前置图标；新增 `.fx-chip-label` / `.fx-chip-chevron` 样式
+- [x] 补 `setAccessibleText`；放大图 / 1424 / 960 / 74 项测试 / 24 场景回归
+
+## 2026-11-09 · 芯片换序与浮层统一
+
+- [x] 操作栏顺序 Agent / Model / Permission（原型 HTML + Java HBox）
+- [x] 三个浮层按各自 chip 的 offsetLeft 动态对齐（避免换序后偏到最左边）
+- [x] model 浮层去掉多余 separator，三个浮层各保留一条线
+- [x] 三个浮层统一 width(240)；真窗口出图确认同宽、单线
+- [x] 1424 / 960 出图、74 项测试、node --check
+
+## 2026-11-09 · 完成两项待办 + 浮层验收
+
+- [x] `AcpSessionService` 解析 `configOptions` 模型项 → `Models` 事件 → `SessionController` 调 `setModelOptions`
+- [x] 真窗口 `PopupProbe` 出三张浮层图（`target/popup-*.png`），确认标题 / 选项 / 勾选 / 脚注
+- [x] 修 agent 浮层缺勾选、三个浮层被长脚注撑宽、权限档位缺图标
+- [x] **D-022**：权限档位浮层补两行版式（`PopoverItem` 已支持，标题 + 说明完整显示）
+
 ## 2026-11-09 · modelPop 错位与 FChip 清理
 
 - [x] 原型浮层按 `modelChip.offsetLeft` 动态对齐（Edge headless 展开态截图验证）
@@ -27,8 +55,8 @@
 - [x] `SessionPane` 加第三个同款 `FButton(MINI)` + `FPopover`，`setModelOptions(List)` 留 configOptions 接口
 - [x] i18n 2 个 key；`.fx-model-foot` 复用脚注样式
 - [x] 24 场景 + 960 宽验收（差异只在芯片带）、`node --check`、`mvn -o test` 72 项
-- [ ] 服务层透出 `session/new` 的 `configOptions` 并调用 `setModelOptions`（阶段 B 后续）
-- [ ] 真窗口验收三个浮层内容（Popup 离屏拍不到）
+- [x] 服务层透出 `session/new` 的 `configOptions` 并调用 `setModelOptions`（Models 事件 + 5 项单测）
+- [x] 真窗口验收三个浮层内容（PopupProbe 出图，验完删除）；顺带修勾选 / 宽度 / 图标
 
 ## 2026-11-09 · 阶段 B 第 1 项：会话服务接线
 

@@ -94,6 +94,9 @@
 | `background: transparent`（输入控件放在带底色外壳内） | 同时覆盖节点自身 `-fx-control-inner-background` 与内部三层 `.scroll-pane` / `.viewport` / `.content`；三层规则特异性更高，漏了就露出 sunken | 输入区比外壳暗一档 | D-021 |
 | `:focus-within` | JavaFX 无此伪类，监听子节点 `focusedProperty()` 给外壳手工置同名伪类 | 聚焦时外框无反馈 | D-021 |
 | 浮层 `position:absolute` + 固定 `left` | 定位基准是最近的 positioned 祖先；多个锚点共用容器时按锚点 `offsetLeft` 动态对齐，别用固定值 | 第三个芯片的浮层停在容器最左边 | 2026-11-09 |
+| `.pop-item` 两行版式（标题 + 描述） | `PopoverItem.description(...)`：用 `Text` + `wrappingWidth` 绑**确定宽度**（绑容器 width 会循环撑宽浮层），高度交给布局自适应；固定高度会裁行、相邻档位重叠 | 描述被省略号截断 / 档位重叠 / 浮层被撑宽 | D-022（已收敛） |
+| 浮层底部分隔线 + 脚注 | `addSeparator()` 与脚注的 `border-top` 二选一；两者都画就多一条线。共用组件时统一宽度与线数 | 某个浮层底部双线、三个浮层宽窄不一 | 2026-11-09 |
+| 控件尾部的 chevron / 图标 | 用 `LucideIcon` 作 graphic（含尺寸与描边色），不要用文本字符 `‹` / `>` 冒充；`GRAPHIC_ONLY` 时记得补 `setAccessibleText` | 箭头方向与形状都不对、无障碍文本丢失 | 2026-11-09 |
 | `margin: 0 auto` | 外层 `StackPane` + `Pos.TOP_CENTER`（ScrollPane 内容一律靠左上） | 宽窗口下整列贴左、与输入器不同轴 | 空态第二轮 |
 | `flex: 1` | 子节点 `vgrow=ALWAYS` + `maxHeight=MAX` + 容器 `fitToHeight(true)` | 节点贴顶、不参与剩余高度 | 空态第一轮 |
 | `display:flex; gap` | HBox / VBox + `-fx-spacing`（**只在一处声明**） | Java 构造器与 CSS 双声明，实际值靠优先级决定 | D-017 附带 |

@@ -90,7 +90,7 @@ class AcpSessionServiceTest {
                 + "\"agentCapabilities\":{}}");
 
         JsonNode newSession = request("session/new");
-        respond(newSession, "{\"sessionId\":\"s1\"}");
+        respond(newSession, "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\",\"type\":\"select\",\"options\":[{\"value\":\"gpt-4o\"},{\"value\":\"claude-sonnet-4\"}],\"currentValue\":\"gpt-4o\"}]}");
 
         JsonNode prompt = request("session/prompt");
         notifyChunk("Hello ");
@@ -98,6 +98,8 @@ class AcpSessionServiceTest {
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
 
         assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(
+                List.of("gpt-4o", "claude-sonnet-4"), "gpt-4o"), take());
         assertEquals(new AcpSessionService.Event.TextChunk("Hello "), take());
         assertEquals(new AcpSessionService.Event.TextChunk("world"), take());
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
@@ -116,7 +118,7 @@ class AcpSessionServiceTest {
         service.send("hello");
         respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
                 + "\"agentCapabilities\":{}}");
-        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\",\"type\":\"select\",\"options\":[{\"value\":\"gpt-4o\"},{\"value\":\"claude-sonnet-4\"}],\"currentValue\":\"gpt-4o\"}]}");
         JsonNode prompt = request("session/prompt");
 
         service.cancel();
@@ -125,8 +127,37 @@ class AcpSessionServiceTest {
         respond(prompt, "{\"stopReason\":\"cancelled\"}");
 
         assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(
+                List.of("gpt-4o", "claude-sonnet-4"), "gpt-4o"), take());
         assertEquals(new AcpSessionService.Event.Cancelled(), take());
         assertNull(events.poll(300, TimeUnit.MILLISECONDS), "取消后不应再发 Completed");
+    }
+
+    /**
+     * configOptions 数组形状：取 model 项的 option.value 与 currentValue，
+     * 缺 value 时回退 name。
+     */
+    @Test
+    void parsesModelOptionsArray() throws Exception {
+        JsonNode options = MAPPER.readTree("[{\"id\":\"model\",\"type\":\"select\","
+                + "\"options\":[{\"value\":\"gpt-4o\"},{\"name\":\"qwen-coder\"}],"
+                + "\"currentValue\":\"gpt-4o\"}]");
+        AcpSessionService.ModelOptions parsed = AcpSessionService.parseModelOptions(options);
+        assertEquals(List.of("gpt-4o", "qwen-coder"), parsed.models());
+        assertEquals("gpt-4o", parsed.current());
+    }
+
+    /**
+     * configOptions 缺失、不含模型项或选项为空时都返回空列表（UI 隐藏芯片）。
+     */
+    @Test
+    void parsesEmptyModelOptions() throws Exception {
+        assertTrue(AcpSessionService.parseModelOptions(null).models().isEmpty());
+        assertTrue(AcpSessionService.parseModelOptions(
+                MAPPER.readTree("[{\"id\":\"thinking\",\"type\":\"select\"}]"))
+                .models().isEmpty());
+        assertTrue(AcpSessionService.parseModelOptions(
+                MAPPER.readTree("{\"model\":{\"options\":[]}}")).models().isEmpty());
     }
 
     /**

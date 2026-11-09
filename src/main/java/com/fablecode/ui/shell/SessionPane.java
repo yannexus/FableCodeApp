@@ -24,6 +24,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -46,16 +47,23 @@ public final class SessionPane extends VBox {
    */
   public enum PermissionMode {
     /** 逐次询问。 */
-    ASK(I18nKeys.UI_CHAT_PERMISSION_ASK, "fx-perm-guarded", LucideIcon.Glyph.LOCK),
+    ASK(I18nKeys.UI_CHAT_PERMISSION_ASK, I18nKeys.UI_CHAT_PERMISSION_ASK_DESC,
+        "fx-perm-guarded", LucideIcon.Glyph.LOCK),
     /** 允许文件编辑。 */
-    EDITS(I18nKeys.UI_CHAT_PERMISSION_EDITS, "fx-perm-guarded", LucideIcon.Glyph.PENCIL),
+    EDITS(I18nKeys.UI_CHAT_PERMISSION_EDITS, I18nKeys.UI_CHAT_PERMISSION_EDITS_DESC,
+        "fx-perm-guarded", LucideIcon.Glyph.PENCIL),
     /** 全部放行。 */
-    ALL(I18nKeys.UI_CHAT_PERMISSION_ALL, "fx-perm-open", LucideIcon.Glyph.ALERT),
+    ALL(I18nKeys.UI_CHAT_PERMISSION_ALL, I18nKeys.UI_CHAT_PERMISSION_ALL_DESC,
+        "fx-perm-open", LucideIcon.Glyph.ALERT),
     /** 仅计划。 */
-    PLAN(I18nKeys.UI_CHAT_PERMISSION_PLAN, "fx-perm-guarded", LucideIcon.Glyph.SCROLL);
+    PLAN(I18nKeys.UI_CHAT_PERMISSION_PLAN, I18nKeys.UI_CHAT_PERMISSION_PLAN_DESC,
+        "fx-perm-guarded", LucideIcon.Glyph.SCROLL);
 
     /** 文案 key。 */
     private final String labelKey;
+
+    /** 行为说明文案 key（两行版式的第二行）。 */
+    private final String descKey;
 
     /** 视觉档位样式类。 */
     private final String styleClass;
@@ -63,8 +71,10 @@ public final class SessionPane extends VBox {
     /** 图标。 */
     private final LucideIcon.Glyph glyph;
 
-    PermissionMode(String labelKey, String styleClass, LucideIcon.Glyph glyph) {
+    PermissionMode(String labelKey, String descKey, String styleClass,
+        LucideIcon.Glyph glyph) {
       this.labelKey = labelKey;
+      this.descKey = descKey;
       this.styleClass = styleClass;
       this.glyph = glyph;
     }
@@ -236,6 +246,10 @@ public final class SessionPane extends VBox {
     permissionChip.getStyleClass().addAll("fx-chip-button", "fx-perm-chip");
     modelChip.size(FButton.Size.MINI);
     modelChip.getStyleClass().add("fx-chip-button");
+    // 原型 .btn-chip 的箭头是 SVG chevron-down，不是文本尖括号；三个芯片统一用 graphic 承载内容
+    for (FButton chip : new FButton[] {agentChip, modelChip, permissionChip}) {
+      chip.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+    }
 
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
     // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
@@ -248,7 +262,7 @@ public final class SessionPane extends VBox {
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    HBox bar = new HBox(8, agentChip, permissionChip, modelChip, hint, spacer, send, stop);
+    HBox bar = new HBox(8, agentChip, modelChip, permissionChip, hint, spacer, send, stop);
     bar.getStyleClass().add("fx-composer-bar");
     bar.setAlignment(Pos.CENTER_LEFT);
 
@@ -269,6 +283,26 @@ public final class SessionPane extends VBox {
     StackPane wrap = new StackPane(composer);
     wrap.getStyleClass().add("fx-composer-wrap");
     return wrap;
+  }
+
+  /**
+   * 芯片内容：可选前置图标 + 文字 + 下拉 chevron（原型 {@code .btn-chip svg}）。
+   *
+   * @param text    芯片文字
+   * @param leading 前置图标（权限档位用，其余为 null）
+   * @return 内容节点
+   */
+  private static Node chipContent(String text, Node leading) {
+    HBox box = new HBox(5);
+    box.setAlignment(Pos.CENTER_LEFT);
+    if (leading != null) {
+      box.getChildren().add(leading);
+    }
+    Label label = new Label(text);
+    label.getStyleClass().add("fx-chip-label");
+    box.getChildren().addAll(label,
+        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-chip-chevron"));
+    return box;
   }
 
   /**
@@ -328,10 +362,14 @@ public final class SessionPane extends VBox {
    * 重建 Agent / 权限浮层内容。
    */
   private void rebuildPickers() {
+    // 三个浮层是同一个 FPopover 组件，统一宽度 240；不设会被长脚注撑到 500px 以上。
+    // 原型 .perm-pop 的 336 是给两行描述预留的，Java 侧 D-022 未实现两行，无需加宽。
     agentPopover.clear();
+    agentPopover.width(240);
     agentPopover.addTitle(I18n.get(I18nKeys.UI_COMPOSER_AGENT_TITLE));
     for (String name : List.of("OpenCode", "Qwen Code", "Claude Code")) {
-      agentPopover.addItem(name, null, () -> setAgentName(name));
+      agentPopover.addItem(name, null, () -> setAgentName(name))
+          .checked(name.equals(agentName));
     }
     agentPopover.addSeparator();
     agentPopover.addItem(I18n.get(I18nKeys.UI_COMPOSER_MANAGE_AGENTS),
@@ -339,9 +377,14 @@ public final class SessionPane extends VBox {
         });
 
     permissionPopover.clear();
+    permissionPopover.width(240);
     permissionPopover.addTitle(I18n.get(I18nKeys.UI_CHAT_PERMISSION_PICKER));
     for (PermissionMode mode : PermissionMode.values()) {
-      permissionPopover.addItem(I18n.get(mode.labelKey), null, () -> setPermissionMode(mode));
+      permissionPopover.addItem(I18n.get(mode.labelKey),
+              LucideIcon.create(mode.glyph, 15, "fx-popover-icon"),
+              () -> setPermissionMode(mode))
+          .description(I18n.get(mode.descKey))
+          .checked(mode.equals(permissionMode));
     }
     Label foot = new Label(I18n.get(permissionMode == PermissionMode.ALL
         ? I18nKeys.UI_CHAT_PERMISSION_FOOT_OPEN : I18nKeys.UI_CHAT_PERMISSION_FOOT));
@@ -350,13 +393,11 @@ public final class SessionPane extends VBox {
     permissionPopover.addNode(foot);
 
     modelPopover.clear();
+    modelPopover.width(240);
     modelPopover.addTitle(I18n.get(I18nKeys.UI_COMPOSER_MODEL_TITLE));
     for (String model : modelOptions) {
       modelPopover.addItem(model, null, () -> setModelName(model))
           .checked(model.equals(modelName));
-    }
-    if (!modelOptions.isEmpty()) {
-      modelPopover.addSeparator();
     }
     Label modelFoot = new Label(I18n.get(I18nKeys.UI_COMPOSER_MODEL_FOOT));
     modelFoot.getStyleClass().add("fx-model-foot");
@@ -424,14 +465,17 @@ public final class SessionPane extends VBox {
       case FAILED -> "fx-session-dot-error";
     });
 
-    agentChip.setText(agentName + "  \u2039");
-    modelChip.setText(modelName + "  \u2039");
+    agentChip.setGraphic(chipContent(agentName, null));
+    agentChip.setAccessibleText(agentName);
+    modelChip.setGraphic(chipContent(modelName, null));
+    modelChip.setAccessibleText(modelName);
     // 能力未声明 / 服务层未透出模型列表时隐藏（UI_DESIGN §6）
     boolean modelsReady = !modelOptions.isEmpty();
     modelChip.setVisible(modelsReady);
     modelChip.setManaged(modelsReady);
-    permissionChip.setText(I18n.get(permissionMode.labelKey) + "  \u2039");
-    permissionChip.setGraphic(LucideIcon.create(permissionMode.glyph, 13, "fx-perm-chip-icon"));
+    permissionChip.setGraphic(chipContent(I18n.get(permissionMode.labelKey),
+        LucideIcon.create(permissionMode.glyph, 13, "fx-perm-chip-icon")));
+    permissionChip.setAccessibleText(I18n.get(permissionMode.labelKey));
     permissionChip.getStyleClass().removeAll("fx-perm-guarded", "fx-perm-open");
     permissionChip.getStyleClass().add(permissionMode.styleClass);
 
@@ -485,15 +529,31 @@ public final class SessionPane extends VBox {
   /**
    * 由服务层注入可选模型（来源：session/new 的 configOptions）。
    *
-   * <p>
-   * 空列表表示能力未就绪，芯片隐藏。当前值不在新列表里时自动取第一项。
-   * </p>
-   *
    * @param models 模型 id 列表
    */
   public void setModelOptions(List<String> models) {
+    applyModelOptions(models, null);
+  }
+
+  /**
+   * 由服务层注入可选模型与 Agent 声明的当前值。
+   *
+   * <p>
+   * 空列表表示能力未就绪，芯片隐藏。current 有效时优先用它，否则当前值不在新列表里时取第一项。
+   * </p>
+   *
+   * @param models  模型 id 列表
+   * @param current Agent 声明的当前模型 id
+   */
+  public void setModelOptions(List<String> models, String current) {
+    applyModelOptions(models, current);
+  }
+
+  private void applyModelOptions(List<String> models, String current) {
     modelOptions = models == null || models.isEmpty() ? List.of() : List.copyOf(models);
-    if (!modelOptions.contains(modelName)) {
+    if (current != null && !current.isBlank() && modelOptions.contains(current)) {
+      modelName = current;
+    } else if (!modelOptions.contains(modelName)) {
       modelName = modelOptions.isEmpty() ? "" : modelOptions.get(0);
     }
     rebuildPickers();

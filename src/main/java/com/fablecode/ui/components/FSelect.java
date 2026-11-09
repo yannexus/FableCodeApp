@@ -14,7 +14,7 @@ import javafx.event.ActionEvent;
 import javafx.scene.control.Label;
 
 /**
- * 下拉选择器：{@link FSelectTrigger} + {@link FPopover} + {@link FMenuItem} 的组合。
+ * 下拉选择器：{@link FSelectTrigger} + {@link FPopover} + {@link PopoverItem} 的组合。
  *
  * <p>
  * 只提供「当前值 + 选项 + 选中」三件事，不认业务类型：显示文本由
@@ -164,11 +164,11 @@ public class FSelect<T> extends FSelectTrigger {
     popover.width(Math.max(180, getWidth()));
     if (items.isEmpty()) {
       Label empty = new Label(I18n.get(I18nKeys.UI_COMMON_NO_OPTIONS));
-      empty.getStyleClass().add("f-menu-empty");
+      empty.getStyleClass().add("f-popover-empty");
       popover.addNode(empty);
     } else {
       for (T item : items) {
-        FMenuItem row = new FMenuItem(textProvider.apply(item));
+        PopoverItem row = new PopoverItem(textProvider.apply(item));
         row.checked(Objects.equals(item, value.get()));
         row.setOnAction(event -> {
           value.set(item);

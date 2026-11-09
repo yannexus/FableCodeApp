@@ -1,5 +1,61 @@
 # 变更记录
 
+## 2026-11-09 · PopoverItem 统一三个浮层并收敛 D-022
+
+- **组件替换**：删 `FMenuItem`，新建 `ui/components/PopoverItem`（图标 + 标题 + 可选描述 + 快捷键 / 勾选）。
+  单行 30 高；`description(...)` 切两行版式（原型 `.perm-pop .pop-item`）。
+  `FPopover` / `FSelect` 全部改用 `PopoverItem`，CSS `.f-menu-item*` → `.f-popover-item*`，
+  `typography.css` 同步。三个输入器浮层现在真正共用同一个条目组件。
+- **D-022 收敛**：`PermissionMode` 加 `descKey`（复用已有的四个 i18n 描述文案），
+  `rebuildPickers()` 给权限项接上两行描述。描述用 `Text` + `wrappingWidth` 绑 `content.prefWidth`：
+  绑 `textBox.width` 会与 Text 的 prefWidth 循环把浮层撑到 459px；固定 48px 高度会裁掉第三行、
+  让相邻档位重叠；最后改成高度自适应，四档位标题 + 描述完整、不重叠。
+- **验证**：真窗口 `PopupProbe` 出图确认权限四档位完整、勾选与脚注都在，agent / model 仍单行；
+  `mvn -o test` 74 项通过；24 场景逐像素零差异（浮层默认隐藏）；`node --check` 通过；
+  无 `f-menu-*` / `FMenuItem` 残留，探针已删除。
+
+## 2026-11-09 · 三个输入器芯片的箭头对齐原型
+
+- **现象**：用户指出三个 chip 的箭头与原型不符。原型是 `<svg class="ic">` 的
+  `#i-chevron-down`（13×13、`m6 9 6 6 6-6` 向下 V 形，`color:var(--text-3)`），
+  Java 侧却用文本字符 `‹`（U+2039 左尖括号）拼在 `setText` 里，方向与形状都不对。
+- **修复**：三个 chip 统一改为 `ContentDisplay.GRAPHIC_ONLY` + `chipContent(text, leading)`
+  承载「可选前置图标 + 文字 + `LucideIcon.CHEVRON_DOWN`(13px)」；权限芯片保留左侧铅笔 / 锁图标。
+  新增 `.fx-chip-label` / `.fx-chip-chevron` 样式（文字色随 hover 变化、箭头用 placeholder 描边）。
+  graphic-only 后补 `setAccessibleText`，不退化无障碍文本。
+- **验证**：芯片区域放大图确认三个箭头都是向下 V 形且一致、前置图标保留；1424 / 960 出图
+  确认完整显示与 hint 降级；`mvn -o test` 74 项通过；24 场景差异只落芯片带、
+  `tabs` / `settings` 零差异；`node --check` 通过。
+
+## 2026-11-09 · 输入器芯片换序与三个浮层统一
+
+- **换序**：按用户要求把操作栏改为 Agent / Model / Permission（原型 HTML + Java `HBox` 同步）。
+  换序后 `permPop` 固定 `left:8px` 会像之前 `modelPop` 一样偏到最左边，遂把三个浮层统一改成
+  按各自 chip 的 `offsetLeft` 动态对齐（`06-agent-picker.js`）。
+- **model 多一条线**：`.fx-model-foot` 自带 `border-top`，Java 侧又调了 `addSeparator()`；
+  去掉 separator，三个浮层各保留一条线（agent 是 separator，perm / model 是脚注 border-top）。
+- **粗细统一**：Java 侧原为 240 / 336 / 240，perm 的 336 是原型给两行描述预留的，
+  但 Java 侧 D-022 未实现两行，没有加宽理由 → 统一 `width(240)`。原型 `.perm-pop` 仍为 336（D-022）。
+- **验证**：真窗口 `PopupProbe` 重拍三张浮层图（`target/popup2-*.png`）确认同宽、model 单线；
+  Edge headless 原型图确认换序后 `permPop` 贴住第三位芯片；1424 / 960 出图确认顺序与 hint 降级；
+  `mvn -o test` 74 项通过；24 场景差异只落芯片带、`tabs` / `settings` 零差异；`node --check` 通过。
+
+## 2026-11-09 · 完成两项待办：configOptions 接线与浮层真窗口验收
+
+- **configOptions 接线**：`AcpSessionService` 从 `session/new` 结果解析 configOptions 的模型项
+  （数组 / 对象形状兼容，取 `options[].value` 与 `currentValue`），新增 `Models` 事件；
+  `SessionController` 调 `SessionPane.setModelOptions(models, current)`，能力未声明时芯片隐藏。
+  `AcpSessionServiceTest` 扩到 5 项，覆盖数组解析、缺失 / 空选项、事件序列。
+- **真窗口验收**：临时 `PopupProbe`（真实 Stage + 反射取三个 `FPopover`）展开并 snapshot 浮层卡片，
+  出图确认标题 / 选项 / 勾选 / 脚注。验收中发现并修掉三处缺陷：
+  - agent 浮层缺当前项勾选 → 补 `.checked(...)`
+  - 三个浮层被长脚注撑宽到 520px → 按原型设 `.width(240 / 336 / 240)`
+  - 权限档位缺图标 → 补 `LucideIcon`（复用 `PermissionMode.glyph`）
+  探针验证后删除，不入库；三张图留在 `target/popup-*.png`。
+- **登记 D-022（打开）**：权限档位浮层仍是单行，`FMenuItem` 不支持原型的两行（标题 + 描述）版式，
+  需自定义行或扩展组件；本轮未做，已写进 `AGENTS.md §6.2` 映射表。
+- **验证**：`mvn -o test` **74 项通过、4 跳过**；24 场景逐像素零差异（浮层默认隐藏）。
+
 ## 2026-11-09 · 修正 modelPop 浮层错位，清理 FChip 死组件
 
 - **现象**：原型里点 `modelChip`，浮层停在操作栏最左边（x≈438），而第三个芯片在 x≈690，偏约 250px。

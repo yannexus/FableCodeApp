@@ -101,6 +101,8 @@ final class SessionController {
     private void onEvent(AcpSessionService.Event event) {
         switch (event) {
             case AcpSessionService.Event.Started started -> pane.setAgentName(started.agentName());
+            case AcpSessionService.Event.Models models ->
+                    pane.setModelOptions(models.models(), models.current());
             case AcpSessionService.Event.TextChunk chunk ->
                     pane.conversation().appendStreamingChunk(chunk.text());
             case AcpSessionService.Event.Completed completed -> finish();

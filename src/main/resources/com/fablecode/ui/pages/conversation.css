@@ -113,6 +113,19 @@
     -fx-opacity: 0.45;
 }
 
+/* 芯片内容：文字与下拉 chevron（原型 .btn-chip 的 13px svg） */
+.fx-chip-label {
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+.fx-chip-button:hover .fx-chip-label {
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+.fx-chip-chevron {
+    -fx-stroke: -fx-fablex-text-placeholder;
+}
+
 .fx-perm-guarded {
     -fx-border-color: -fx-fablex-warning-border;
 }
