@@ -4,11 +4,9 @@
    共享同一全局词法作用域（经典脚本，非 module）。
    ============================================================ */
 
-  /* ---------- Session details popover (§6: 技术 ID 只在详情里) ---------- */
-  $('#detailsBtn').addEventListener('click', e => {
-    e.stopPropagation();
-    $('#sessionDetailsPop').hidden = !$('#sessionDetailsPop').hidden;
-  });
+  /* ---------- Session details popover (§6: 技术 ID 只在详情里) ----------
+     向下展开、左缘与 Details 按钮对齐、再点收起，全部由 Popover 组件负责。 */
+  Popover.attach($('#detailsBtn'), $('#sessionDetailsPop'), { placement: Popover.BELOW });
 
   /* ---------- Tool activity rows: 展开查看详情 (§10) ---------- */
   $$('.tool-row.expandable').forEach(row => {

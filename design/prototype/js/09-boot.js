@@ -4,26 +4,26 @@
    共享同一全局词法作用域（经典脚本，非 module）。
    ============================================================ */
 
-  /* ---------- Dismiss on outside click / Escape ---------- */
-  document.addEventListener('click', e => {
-    if (!e.target.closest('#projectPop') && !e.target.closest('#projectBtn')) $('#projectPop').hidden = true;
-    if (!e.target.closest('#branchPop') && !e.target.closest('#branchBar')) $('#branchPop').hidden = true;
-    if (!e.target.closest('#sessionDetailsPop') && !e.target.closest('#detailsBtn')) $('#sessionDetailsPop').hidden = true;
-    if (!e.target.closest('#agentPop') && !e.target.closest('#agentChip')) $('#agentPop').hidden = true;
-    if (!e.target.closest('#permPop') && !e.target.closest('#permChip')) $('#permPop').hidden = true;
-    if (!e.target.closest('#modelPop') && !e.target.closest('#modelChip')) $('#modelPop').hidden = true;
-  });
-
+  /* ---------- Dismiss on outside click / Escape ----------
+     点外部关闭、Esc、↑↓/Home/End、再点触发按钮收起，全部由 00-core.js 的
+     Popover 组件统一处理（对应 Java 侧 FPopover 的场景 MOUSE_PRESSED / KEY_PRESSED 过滤器）。
+     这里只补「Esc 同时关弹窗」和分支搜索框的复位。 */
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     closeAllModals();
-    $('#projectPop').hidden = true;
-    $('#branchPop').hidden = true;
-    $('#sessionDetailsPop').hidden = true;
-    $('#agentPop').hidden = true;
-    $('#permPop').hidden = true;
+    Popover.closeAll();
     $('#branchSearch').value = '';
   });
+
+  /* 评审两张图（对应 Java 侧 -Dfablecode.shot 的 <scene>-dialog1.png）：
+     ?view=main   主图：只保留「模态打开时内容区压暗」，子窗口不在主场景里
+     ?view=dialog  默认：显示子窗口本体
+     两者与 #<scene> 组合使用，例如 ...?view=main#settings-invalid。 */
+  function setProtoView(view) {
+    body.classList.toggle('proto-view-main', view === 'main');
+  }
+  window.setProtoView = setProtoView;
+  setProtoView(new URLSearchParams(location.search).get('view') || 'dialog');
 
   /* 初始场景：支持用 URL hash 直接打开某个评审场景（如 ...#settings-readonly），
      便于逐个状态截图评审，也便于自动化核对。 */

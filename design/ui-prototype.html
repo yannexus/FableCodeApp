@@ -27,6 +27,14 @@
 
   Scene switch (top bar) = the review scenarios required by UI_DESIGN.md §13, plus state
   variants for the states §6/§8/§10 require (failed, git clean/not-a-repo, settings pages).
+
+  2026-11-10 同步（与 Java 侧同批改判）：
+    - 弹窗是真正的 owned 模态子窗口：40px 窗口标题栏（标题 + 仅关闭按钮、可拖动、可调整大小），
+      标题只出现一次；正文顶部只留语义色图标 + 副标题；遮罩只压暗内容区、不压主窗口标题栏。
+    - 浮层是「触发按钮 + 面板」一个组件、且是场景内节点（00-core.js 的 Popover），
+      统一「正上方/正下方 + 左缘对齐 + 4px + 再点收起 + 点外部/Esc 关闭 + 跟随锚点」。
+    - 评审两张图：Java 的 -Dfablecode.shot 会把子窗口单独出成 <scene>-dialog1.png；
+      原型用 ?view=main 复现「主图带压暗但不显示子窗口」，?view=dialog（默认）显示完整弹窗。
 -->
 <link rel="stylesheet" href="prototype/css/01-tokens.css">
 <link rel="stylesheet" href="prototype/css/02-review-chrome.css">
@@ -1065,14 +1073,18 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   <!-- ================= Branch switch confirmation (§8.3) ================= -->
   <div class="modal-layer" id="confirmModal">
     <div class="modal medium" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-      <div class="modal-head">
-        <span class="m-ic warn"><svg class="ic"><use href="#i-alert"/></svg></span>
-        <div>
-          <div class="m-title" id="confirmTitle">Switch branch?</div>
-          <div class="m-sub" id="confirmSub">The workspace has uncommitted changes.</div>
-        </div>
+      <!-- 真实 owned 子窗口的标题栏：标题只出现在这里；只留关闭按钮，隐藏最小化 / 最大化 -->
+      <div class="modal-titlebar" data-window-drag>
+        <span class="modal-title-text" id="confirmTitle">Switch branch?</span>
+        <span class="spacer"></span>
+        <button class="btn btn-win close" data-close title="Close" aria-label="Close"><svg class="ic"><use href="#i-win-close"/></svg></button>
       </div>
       <div class="modal-body">
+        <!-- 正文顶部只留语义色图标 + 一句副标题（标题已在窗口标题栏，不再重复） -->
+        <div class="modal-head">
+          <span class="m-ic warn"><svg class="ic"><use href="#i-alert"/></svg></span>
+          <div class="m-sub" id="confirmSub">The workspace has uncommitted changes.</div>
+        </div>
         <div class="compare" id="confirmCompare">
           <span class="b"><svg class="ic"><use href="#i-git"/></svg><span>feature/acp-session</span></span>
           <svg class="ic arrow"><use href="#i-chevron-right"/></svg>
@@ -1101,14 +1113,16 @@ stopButton.<span class="tok-f">addActionListener</span>(e -&gt; {
   <!-- ================= Agent edit dialog (§9.2) ================= -->
   <div class="modal-layer stack" id="agentEditModal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
-      <div class="modal-head">
-        <span class="m-ic"><svg class="ic"><use href="#i-settings"/></svg></span>
-        <div>
-          <div class="m-title" id="editTitle">Edit agent</div>
-          <div class="m-sub" id="editSub">Fields are validated before saving.</div>
-        </div>
+      <div class="modal-titlebar" data-window-drag>
+        <span class="modal-title-text" id="editTitle">Edit agent</span>
+        <span class="spacer"></span>
+        <button class="btn btn-win close" data-close title="Close" aria-label="Close"><svg class="ic"><use href="#i-win-close"/></svg></button>
       </div>
       <div class="modal-body">
+        <div class="modal-head">
+          <span class="m-ic"><svg class="ic"><use href="#i-settings"/></svg></span>
+          <div class="m-sub" id="editSub">Fields are validated before saving.</div>
+        </div>
         <div class="form-grid">
           <div class="field">
             <label for="agentId">ID<span class="req">*</span></label>

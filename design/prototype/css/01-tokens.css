@@ -34,6 +34,10 @@
   --warning-text:#e5c07a;
   --warning-soft:rgba(217,169,78,.12);
   --warning-faint:rgba(217,169,78,.06);
+  /* 警告色按下档：原型早期把 .btn-jump:active 写成 --warning-faint（比悬停更淡，
+     「越按越淡」），Java 侧按 danger 的 18% 档补了 -fx-fablex-warning-soft-strong，
+     这里同步为同一个值，保证「按下比悬停再深」在两端一致。 */
+  --warning-soft-strong:rgba(217,169,78,.18);
   --warning-border:rgba(217,169,78,.32);
   --danger-text:#f0a0a0;
   --danger-soft:rgba(228,106,106,.12);

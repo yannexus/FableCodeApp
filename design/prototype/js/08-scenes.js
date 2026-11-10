@@ -28,14 +28,11 @@
     setDrawer(s.drawer || null);
     setGitState(s.gitState || null);
     $('#logWarn').hidden = !s.failed;
-    $('#sessionDetailsPop').hidden = true;
     refreshLogs();
 
     resetApproval();
     setRunState(false);
     applyPermMode(s.permMode || 'edits');
-    permPop.hidden = true;
-    modelPop.hidden = true;
 
     if (name === 'empty') {
       sbText.textContent = 'Ready · no messages yet';

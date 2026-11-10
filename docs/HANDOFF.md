@@ -13,6 +13,9 @@
   **浮层统一由 `ui/components/FPopover` 提供**——绑定触发按钮 + 展开方向（`Placement.ABOVE/BELOW`），
   是**场景内浮层而不是独立窗口**（阴影单独一层且 `mouseTransparent`，见 UI_DESIGN §4.4 的实测理由），
   再点按钮 / 点外部 / Esc 都能收起。
+  HTML 原型已于 2026-11-10 同步上述三处改判（`prototype/js/00-core.js` 的 `Popover`、
+  `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
+  `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **仍待接**：流式追底与 Jump to latest（会话历史只能看、不能续聊，见 D-016）。
 - **代码状态：** 可编译、可测试（`mvn -o test` 124 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 

@@ -1,5 +1,30 @@
 # 变更记录
 
+## 2026-11-10 · 同步 HTML 原型（浮层组件化 / 弹窗子窗口 / 按下态）
+
+- **背景**：本轮 Java 侧连续改判了弹窗与浮层形态，而 `design/ui-prototype.html` 是视觉基线，
+  还停留在「场景内卡片弹窗 + 每个浮层各写一套开关」的旧版，基线本身已过时。
+- **浮层**：新增 `design/prototype/js/00-core.js` 的 `Popover` 组件（对应 `FPopover`）——
+  `attach(trigger, pop, {placement, group, beforeShow})`、唯一 `place()`（左缘对齐 + 4px + 翻面夹窗）、
+  再点收起、点外部 / Esc 关闭、`.is-active` 当前行 + 场景级键盘导航、`ResizeObserver` 跟随锚点。
+  迁移三个芯片（ABOVE / composer 互斥）、项目与分支浮层、Details、页签「更多」菜单与右键菜单；
+  `06/03/04-conversation/03-shell` 的硬编码 `bottom:32px / left / top` 全部删除，
+  位置只剩组件里一套。移除 DOM 依赖：面板统一挂到窗口根节点（fixed），不再受各自祖先 overflow 影响。
+- **弹窗**：两个 `.modal` 加 40px 窗口标题栏（标题 + 仅关闭按钮），`.m-title` 从正文移走，
+  head 只留语义图标 + 副标题；遮罩改为相对 `.app` 的 `top:40px`，只压暗内容区、不盖主窗口标题栏；
+  标题栏可拖动（pointer 事件 + transform）、窗口可 `resize`、高上限 `86vh`、操作行 sticky。
+  新增 `?view=main|dialog` 复现 Java 侧「主图 + `-dialog1.png`」两张评审图。
+- **按下态**：`01-tokens.css` 补 `--warning-soft-strong`（18%）；`09-buttons.css` 把
+  `.btn-project / .btn-branch / .btn-details / .btn-log / .btn-dtab` 的 `--b-bg-a` 从 `transparent`
+  改为 `--sunken`，`.btn-jump` 从 `--warning-faint` 改为 `--warning-soft-strong`，与 Java 侧取值一致。
+- **验证**（无头 Edge + CDP，`target/smoke/proto-check.mjs`，不入库）：真实点击量到
+  `间距 4.0 / 左缘偏差 0` 且连开 3 轮稳定；再点收起、三次重开、同组互斥、无时间窗依赖、
+  Esc、`.is-active` 且不抢焦点、Details 下弹 4.0；弹窗标题栏 / 只留关闭按钮 / 标题只出现一次 /
+  压暗不盖标题栏 / `view=main` 主图；全流程零 JS 异常。
+  **两个原型专属坑**：① `offsetWidth/Height` 是整数，量卡片要用 `getBoundingClientRect()`，
+  否则间距 4→4.5；② `[hidden]` 刚摘掉时几何可能还是 0×0，必须强制同步布局并连着两帧校正，
+  否则卡片被夹到窗口底部。③ `file://` 子资源会走内存缓存，验收脚本加版本哨兵 + 忽略缓存重载。
+
 ## 2026-11-10 · 浮层改成场景内浮层（不再用 Popup 窗口）
 
 - **现象**：上一版把切换收进组件、也去掉了抢焦点，但用户手测仍关不掉。

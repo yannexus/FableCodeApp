@@ -8,7 +8,7 @@
 .session-head{
   position:relative;flex:none;padding:8px 24px 7px;border-bottom:1px solid var(--border);
 }
-.session-details-pop{left:24px;top:36px;width:360px;padding:8px 12px}
+.session-details-pop{width:360px;padding:8px 12px}
 .session-head .meta{
   display:flex;align-items:center;flex-wrap:wrap;row-gap:2px;gap:7px;
   min-height:18px;font-size:12px;color:var(--text-3);
@@ -124,13 +124,13 @@
 .composer-bar .spacer{flex:1}
 
 /* ---------- Composer agent picker (§6.3) ---------- */
-.agent-pop{bottom:32px;left:8px;width:240px;padding:5px}
+.agent-pop{width:240px;padding:5px}
 .agent-pop .pop-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px}
 .agent-pop .pop-item .check{margin-left:auto;color:var(--accent);width:14px;height:14px}
 .agent-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
 
 /* ---------- Composer model picker（与 agent-pop 同款，第三个 .btn-chip） ---------- */
-.model-pop{bottom:32px;left:8px;width:240px;padding:5px}
+.model-pop{width:240px;padding:5px}
 .model-pop .pop-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px}
 .model-pop .pop-item .check{margin-left:auto;color:var(--accent);width:14px;height:14px}
 .model-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
@@ -138,7 +138,7 @@
 
 /* ---------- Permission mode picker (§7.3：会话级权限档位) ----------
    档位来自 Agent 在 session/new 里声明的模式，不写死；应用只负责呈现与回传 modeId。 */
-.perm-pop{bottom:32px;left:8px;width:336px;padding:5px}
+.perm-pop{width:336px;padding:5px}
 .perm-pop .pop-title{font-size:11px;color:var(--text-3);padding:6px 8px 4px}
 /* 权限档位条目统一用 .pop-item；两行版式由 .perm-pop 上下文覆盖，
    否则基类固定的 30px 高度会把描述行裁掉。hover / 选中态取 .pop-item 的通用规则。
@@ -154,8 +154,10 @@
 /* 与 .pop-item:hover{color:var(--text)} 对齐：标题提亮到 --text，描述跟着亮一档；
    图标同 .pop-item svg 保持 --text-3 / .on 的强调色不变。写在 .on 规则之前，
    .on 与 .danger.on 的标题色特异性更高或同值，不会被覆盖。 */
-.perm-pop .pop-item:hover .pi-t{color:var(--text)}
-.perm-pop .pop-item:hover .pi-d{color:var(--text-2)}
+.perm-pop .pop-item:hover .pi-t,
+.perm-pop .pop-item.is-active .pi-t{color:var(--text)}
+.perm-pop .pop-item:hover .pi-d,
+.perm-pop .pop-item.is-active .pi-d{color:var(--text-2)}
 .perm-pop .pop-item.on{background:var(--accent-soft)}
 .perm-pop .pop-item.on .pi-t{color:var(--text)}
 .perm-pop .pop-item.on .pi-ic{color:var(--accent)}

@@ -28,21 +28,10 @@
     });
   }
 
-  agentChip.addEventListener('click', e => {
-    e.stopPropagation();
-    if (agentChip.disabled) return;
-    agentPop.hidden = !agentPop.hidden;
-    // 同 permChip / modelChip：三个浮层共用一个锚点，互斥展开。
-    if (!agentPop.hidden) {
-      agentPop.style.left = agentChip.offsetLeft + "px";
-      permPop.hidden = true; modelPop.hidden = true;
-    }
-  });
-
   agentPop.addEventListener('click', e => {
     const item = e.target.closest('.pop-item');
     if (!item) return;
-    agentPop.hidden = true;
+    Popover.hide(agentPop);
     if (item.dataset.manageAgents !== undefined) {
       openSettings();
       showSettingsPane('agents');
@@ -91,21 +80,10 @@ function applyPermMode(mode) {
     : 'Modes are provided by the agent. Changing the mode applies to the rest of this session.';
 }
 
-permChip.addEventListener('click', e => {
-  e.stopPropagation();
-  if (permChip.disabled) return;
-  permPop.hidden = !permPop.hidden;
-  // 三个浮层锚在输入器同一角落，同时展开会叠在一起，开一个就收另外两个。
-  if (!permPop.hidden) {
-    permPop.style.left = permChip.offsetLeft + "px";
-    agentPop.hidden = true; modelPop.hidden = true;
-  }
-});
-
 permPop.addEventListener('click', e => {
   const item = e.target.closest('.pop-item');
   if (!item) return;
-  permPop.hidden = true;
+  Popover.hide(permPop);
   applyPermMode(item.dataset.mode);
 });
 
@@ -138,21 +116,17 @@ function applyModel(model) {
   });
 }
 
-modelChip.addEventListener('click', e => {
-  e.stopPropagation();
-  if (modelChip.disabled) return;
-  modelPop.hidden = !modelPop.hidden;
-  if (!modelPop.hidden) {
-    // 三个浮层共用一个锚点规则：按各自芯片 offsetLeft 对齐，避免换顺序后偏到最左边。
-    modelPop.style.left = modelChip.offsetLeft + "px";
-    agentPop.hidden = true;
-    permPop.hidden = true;
-  }
-});
-
 modelPop.addEventListener('click', e => {
   const item = e.target.closest('.pop-item');
   if (!item) return;
-  modelPop.hidden = true;
+  Popover.hide(modelPop);
   if (item.dataset.model) applyModel(item.dataset.model);
 });
+
+/* ---------- 统一绑定（对应 Java 侧 FPopover.attach） ----------
+   三个芯片都从**正上方**展开、卡片左缘与芯片左缘对齐、同组互斥；
+   点一下展开、再点一下收起，位置/开关/键盘全在 00-core.js 的 Popover 里，
+   调用点不再写 hidden = !hidden，也不再手算 offsetLeft。 */
+Popover.attach(agentChip, agentPop, { placement: Popover.ABOVE, group: 'composer' });
+Popover.attach(modelChip, modelPop, { placement: Popover.ABOVE, group: 'composer' });
+Popover.attach(permChip, permPop, { placement: Popover.ABOVE, group: 'composer' });

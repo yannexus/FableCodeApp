@@ -1,45 +1,70 @@
 /* ============================================================
    7. Modal base
    ============================================================ */
-/* fixed 而非 absolute：弹窗层要相对视口居中并受视口高度约束。
-   用 absolute 时包含块是最近的定位祖先（或初始包含块），原型里模态挂在 .stage 内、
-   而 .stage 自身可滚动，结果是小窗口下弹窗底部的操作行被裁到可视区外（§9.2.1 违规）。 */
+/* 弹窗 = 真正的 owned 模态子窗口（2026-11-10 与 Java 侧 FxDialog 同步）。
+   遮罩只压暗**主窗口内容区**：.app 是 position:relative，层从 top:40px 起，
+   主窗口标题栏（.titlebar 40px）保持原亮度——窗口仍是活动状态。
+   Java 侧由系统模态拦输入、压暗层 mouseTransparent；浏览器没有系统模态，
+   这里让遮罩兼作「点外部关闭」，属于 HTML 原型的等价替代。
+   position 用 absolute 而不是 fixed：fixed 相对视口会连带压暗评审工具条与标题栏，
+   而窗口模态的参照物本来就是 .app；.app 自身不滚动，弹窗不会被裁。 */
 .modal-layer{
-  position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+  position:absolute;top:40px;left:0;right:0;bottom:0;z-index:60;
+  display:none;align-items:center;justify-content:center;
   background:rgba(8,9,12,.62);padding:16px;
 }
 .modal-layer.is-visible{display:flex}
 .modal-layer.stack{z-index:70}
-/* 弹窗是一个整体面板：标题、内容、操作按钮都在同一层流式排布，
-   不再拆出独立的 footer 横条（footer 的边框与另一套底色会让它看起来像
-   另一个容器，小窗口下还会把按钮挤到可视区外）。 */
-/* 弹窗整块滚动；操作行用 sticky 贴在底部（§9.2.1：操作行始终可见）。
-   不给它加分隔线、不换底色——仍然是一个整体面板，只是不跟着正文滚出视口。 */
+
+/* 子窗口本体：标题栏是窗口层（40px），下面才是正文。
+   可调整大小（resize 手柄等价于 Java 侧 Stage.setResizable(true)），
+   高度上限 = 屏可视高 86%，超出由正文滚动，操作行 sticky 始终可见。 */
 .modal{
-  width:min(640px,100%);max-height:100%;
+  width:min(640px,100%);max-width:100%;
+  max-height:min(86vh,100%);min-width:min(360px,100%);min-height:180px;
   background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;
-  box-shadow:0 24px 56px rgba(0,0,0,.5);overflow:auto;
-  padding:16px 18px 18px;
+  box-shadow:0 24px 56px rgba(0,0,0,.5);
+  overflow:auto;resize:both;padding:0;
 }
 .modal.medium{width:min(560px,100%)}
+/* 子窗口标题栏：与主窗口 .titlebar 同高同底色；只留关闭按钮。
+   sticky 让正文滚动时标题栏留在窗口顶端（真窗口的标题栏不会滚走）。
+   cursor:move + data-window-drag → 03-modals.js 里的拖动实现。 */
+.modal-titlebar{
+  position:sticky;top:0;z-index:2;
+  height:40px;display:flex;align-items:center;gap:8px;
+  padding:0 0 0 18px;background:var(--surface);
+  border-bottom:1px solid var(--border);border-radius:9px 9px 0 0;
+  user-select:none;cursor:move;
+}
+.modal-titlebar .modal-title-text{
+  font-size:13px;font-weight:500;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.modal-titlebar .spacer{flex:1}
+.modal-titlebar .btn-win.close{height:40px;width:46px;border-radius:0}
+.modal-body{padding:16px 18px 18px}
+/* 正文顶部只留「语义色图标 + 一句副标题」：标题已在窗口标题栏，不能重复。 */
 .modal-head{display:flex;align-items:flex-start;gap:10px;padding:0 0 10px}
 .modal-head .m-ic{width:28px;height:28px;display:grid;place-items:center;border-radius:var(--r);background:var(--accent-soft);color:var(--accent-text);flex:none}
 .modal-head .m-ic svg{width:16px;height:16px}
 .modal-head .m-ic.warn{background:var(--warning-soft);color:var(--warning-text)}
 .modal-head .m-ic.danger{background:var(--danger-soft);color:var(--danger-text)}
-.modal-head .m-title{font-size:15px;font-weight:500;color:var(--text);line-height:1.35}
-.modal-head .m-sub{font-size:12px;color:var(--text-3);margin-top:2px;line-height:1.5}
-.modal-head .spacer{flex:1}
+.modal-head .m-sub{font-size:12px;color:var(--text-3);padding-top:5px;line-height:1.5}
 /* 操作按钮：内容流里的最后一行。两个按钮成组靠右紧挨着——Cancel 与主行动是
-   同一组决策，分成左右两端会让它们看起来属于两个不同的区域。 */
-/* sticky 而不是独立 footer：底边 -18px 抵消 .modal 的 padding-bottom，
-   滚动时按钮不会悬在半空，也不会被内容穿过。 */
+   同一组决策，分成左右两端会让它们看起来属于两个不同的区域。
+   sticky 抵消 .modal-body 的 padding-bottom，滚动时按钮不会悬在半空。 */
 .modal-actions{
   display:flex;align-items:center;justify-content:flex-end;gap:8px;
   margin-top:16px;padding-bottom:2px;
   position:sticky;bottom:-18px;
   background:var(--surface);
 }
+
+/* 评审两张图：Java 的 -Dfablecode.shot 把子窗口单独出成 <scene>-dialog1.png，
+   主图只保留「模态期间压暗」的状态。原型用 ?view=main 复现主图，
+   ?view=dialog（默认）复现子窗口本体；两者成对看，语义一致。 */
+body.proto-view-main .modal{visibility:hidden}
 
 .kv{display:flex;gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px solid var(--border)}
 .kv:last-child{border-bottom:none}

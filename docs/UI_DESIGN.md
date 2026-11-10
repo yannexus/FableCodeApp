@@ -219,8 +219,9 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
 同特异性（类 + 伪类）的规则只有写在后面才生效，因此**悬停写在页面 CSS 的控件，其按下规则必须补在
 `pages/interactions.css`**（输入器芯片、会话头 Details、标题栏项目切换、分支条、审批跳转胶囊）；
 芯片按下的边框同时升到 `--border-strong`，文字升到主文字色。
-原型里 `.btn-project / .btn-branch / .btn-details` 的按下值写的是 `transparent`（按下等于把悬停底色收掉，
-看上去像闪一下、没有反馈），不采纳，按本节约定统一用 `--sunken`。
+原型早期把这些按下值写成 `transparent` / `--warning-faint`（按下等于把悬停底色收掉，或比悬停更淡），
+2026-11-10 已把 `design/prototype/css/09-buttons.css` 同步为 `--sunken` 与 `--warning-soft-strong`（18%），
+两端取值一致，不再有「按下去闪一下」的偏差。
 
 **浮层 = 「触发按钮 + 面板」一个组件，且是场景内浮层**（2026-11-10 修订）：用
 `FPopover.attach(trigger, Placement)` 把面板绑到按钮上，展开方向在绑定时定下来
@@ -246,8 +247,15 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
   `:active-item` 伪类（与 `:focused` 同一套配色），键盘导航（Esc / ↑↓ / Home / End）挂在**锚点场景**的
   `KEY_PRESSED` 过滤器上。
 
+**原型同步**（2026-11-10）：`design/prototype/js/00-core.js` 的 `Popover` 与本节一一对应——
+`attach(trigger, pop, {placement, group, beforeShow})`、唯一的 `place()`、`.is-active` 当前行、
+`ResizeObserver` 跟随锚点。两处**机制差异**登记在文件头：CSS `box-shadow` 不参与命中测试，
+无需像 JavaFX 那样把阴影拆到 `mouseTransparent` 层；DOM 是单文档、没有窗口焦点问题，
+分支搜索框仍可直接聚焦。观感与交互语义一致即可，不要求实现手法相同。
+
 > **验收口径**：涉及窗口层（焦点 / 激活 / 层级 / 可命中区域）的行为**必须用真实鼠标（Robot）验**，
 > 合成 `fireEvent` 只验状态机——上面两个「自测全绿、实机必坏」的坑都是这么漏掉的。
+> HTML 原型用无头浏览器（CDP）真实点击验收：见 `target/smoke/proto-check.mjs`（不入库）。
 
 **Git 改动文件行 `.git-file` 是只读展示，不参与可点击行**：无 hover、无 `:active`、无选中态，
 状态字母 / 文件名 / 目录只用于阅读；分组标题的折叠仍可点击。
@@ -562,6 +570,9 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 - **样式**：子窗口继承 owner 场景的**全部**样式表（4 张主题 + 7 张页面），只拷主题会让表单排版全丢。
 - **验收**：`-Dfablecode.shot` 是离屏渲染，子窗口不在主场景里——该模式下弹窗不上屏、只排版，
   再由 `FxApp` 单独出第二张图（`<name>-dialog1.png`），主图同时保持「模态打开时」的压暗状态，两张图要成对看。
+  原型对应：`?view=main#settings-invalid` 出「主图（压暗、无子窗口）」，`?view=dialog#settings-invalid`
+  出「子窗口本体」；窗口标题栏、只留关闭按钮、压暗不盖主窗口标题栏、可拖动 / 可调整大小都在
+  `design/prototype/css/07-modal.css` 与 `03-modals.js` 里。
 
 ### 9.3.1 设置页的状态变体（强制）
 
@@ -571,7 +582,7 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 |---|---|---|
 | 只读 | `#settings-readonly` | 显示只读横幅（含不可写目录）；路径行徽标变 `Read-only`；**`Open` 换成 `Copy path`**（横幅承诺「仍可复制路径」就必须真有这个按钮）、`Reload` 保留；表格开关与工具栏动作降级且不可交互；保存禁用 |
 | 未保存 | `#settings-dirty` | 保存区左侧出现 `Unsaved changes`，保存按钮转为主色可点；只改标记，**不显示保存成功反馈** |
-| 校验失败 | `#settings-invalid` | 编辑弹窗保持打开、输入保留；出错字段边框转危险色，错误行（图标 + 文案）紧贴字段下方 |
+| 校验失败 | `#settings-invalid` | 编辑弹窗保持打开、输入保留；出错字段边框转危险色，错误行（图标 + 文案）紧贴字段下方。原型用 `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png` |
 | 空列表 | `#settings-empty` | 表格位置换成居中空态：一句标题 + 一句下一步说明；工具栏与保存区照常在原位 |
 
 规则：这些状态**不允许只存在于 Java 实现里**。原型缺哪个状态，先补原型（并在场景切换器里可复现），再写 Java。
@@ -876,6 +887,8 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 1. **读原型**：打开 `design/ui-prototype.html`，切到对应场景。现有场景：`standard` / `small` / `empty` / `no-project` / `no-sessions` / `tabs` / `long` / `running` / `permission` / `git` / `settings` / `settings-readonly` / `settings-dirty` / `settings-invalid` / `settings-empty`（也可用 URL hash 直接打开，如 `ui-prototype.html#settings-readonly`）。
    **前置硬规则：原型里没有的界面或状态，一律先补原型（含场景入口），经确认后再写 Java。** 不允许「先按规范文字自行发明一个界面，再去登记偏差」——那会把评审变成事后追认。
    **空态、加载态、错误态同样算「界面」**：不能因为「只是几行字」就在 Java 里随手写。缺哪个状态就先在原型里加场景（2026-11-02 补 `#no-project` / `#no-sessions` 就是这条规则的执行）。
+   浮层交互以 `prototype/js/00-core.js` 的 `Popover` 为准，弹窗形态以 `prototype/css/07-modal.css` 为准；
+   `settings-invalid` 评审需同时核对 `?view=main` 与 `?view=dialog` 两张图。
 2. **抄取值（按代码，不按眼睛）**：把该场景用到的尺寸、颜色、间距、文案从 `design/prototype/css/*.css` 与 HTML 标记里**逐条抄下来**——写下具体声明（如 `.btn-act.on::before{width:2px;top:9px;bottom:9px;border-radius:1px}`），再翻译成 JavaFX 属性。**不许对着截图目测估个数**：截图自带缩放、抗锯齿与窗口隐形边框，看一眼得出的值经常差 1–2px 且无法复核。凡是实现与原型对不上，第一动作是回去读那条 CSS 原文，而不是调像素。
    已踩过的例子：把「栏 48 + 1px border」当成「内容 48」（JavaFX 的 border 属 insets，会扣内容宽度，见 HB-022），以及把 2px 指示条做成布局子节点后左右粗细不一致。
 3. **静态骨架**：先只做布局与样式，用固定假数据（明确标记为 fixture），不接服务。

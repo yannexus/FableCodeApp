@@ -6,7 +6,16 @@
 
   function openModal(id) {
     const m = document.getElementById(id);
-    if (m) m.classList.add('is-visible');
+    if (!m) return;
+    // 每次打开都回到 owner 居中：上一次拖走的位置不留到下一次
+    // （对应 Java 侧 FxDialog 显示时复位卡片位置）。
+    const modal = m.querySelector('.modal');
+    if (modal) {
+      modal.style.transform = '';
+      modal.dataset.dx = '0';
+      modal.dataset.dy = '0';
+    }
+    m.classList.add('is-visible');
   }
   function closeModal(id) {
     const m = document.getElementById(id);
@@ -16,16 +25,15 @@
     $$('.modal-layer').forEach(m => m.classList.remove('is-visible'));
   }
   function closePopovers() {
-    $('#projectPop').hidden = true;
-    $('#branchPop').hidden = true;
+    Popover.closeAll();
   }
 
-  /* ---------- Branch bar + popover ---------- */
-  $('#branchBar').addEventListener('click', e => {
-    e.stopPropagation();
-    $('#branchPop').hidden = !$('#branchPop').hidden;
-    $('#projectPop').hidden = true;
-    if (!$('#branchPop').hidden) setTimeout(() => $('#branchSearch').focus(), 0);
+  /* ---------- Branch bar + popover（统一绑定） ----------
+     onShow 里聚焦搜索框：HTML 是同一文档，没有 JavaFX 那种「浮层窗口抢焦点后
+     点击被系统吞掉」的问题，分支搜索仍可直接输入（见 00-core.js 差异说明）。 */
+  Popover.attach($('#branchBar'), $('#branchPop'), {
+    placement: Popover.BELOW,
+    onShow: () => setTimeout(() => $('#branchSearch').focus(), 0)
   });
 
   $('#branchSearch').addEventListener('input', e => {
@@ -47,7 +55,7 @@
 
   $$('#branchList .bp-item').forEach(it => it.addEventListener('click', () => {
     const current = it.classList.contains('on');
-    $('#branchPop').hidden = true;
+    Popover.hide($('#branchPop'));
     if (current) return;
     openConfirm(it.dataset.branch);
   }));
@@ -122,3 +130,34 @@
     btn.title = 'Copied';
     setTimeout(() => { btn.title = old; }, 1600);
   }));
+
+
+  /* ---------- 子窗口标题栏拖动（对应 Java 侧 FxDialog 的可拖动窗口） ----------
+     JavaFX 里拖动 / 关闭 / Alt+F4 全由 OS 窗口层负责；HTML 原型没有第二个窗口，
+     用 pointer 事件模拟拖动。平移用 transform 而不是 left/top，
+     免得破坏 .modal-layer 的 flex 居中；关闭按钮不参与拖动。 */
+  $$('[data-window-drag]').forEach(bar => {
+    const modal = bar.closest('.modal');
+    if (!modal) return;
+    let start = null;
+    bar.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      start = {
+        x: e.clientX, y: e.clientY,
+        dx: Number(modal.dataset.dx || 0), dy: Number(modal.dataset.dy || 0)
+      };
+      // 合成事件（自动化验收）没有有效 pointerId，捕获失败不影响拖动计算
+      try { bar.setPointerCapture(e.pointerId); } catch (ignored) { /* noop */ }
+    });
+    bar.addEventListener('pointermove', e => {
+      if (!start) return;
+      const dx = start.dx + e.clientX - start.x;
+      const dy = start.dy + e.clientY - start.y;
+      modal.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      modal.dataset.dx = dx;
+      modal.dataset.dy = dy;
+    });
+    const stop = () => { start = null; };
+    bar.addEventListener('pointerup', stop);
+    bar.addEventListener('pointercancel', stop);
+  });

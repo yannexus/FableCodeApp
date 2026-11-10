@@ -72,12 +72,8 @@
     showLeft(view);
   }
 
-  /* ---------- Title bar ---------- */
-  $('#projectBtn').addEventListener('click', e => {
-    e.stopPropagation();
-    $('#projectPop').hidden = !$('#projectPop').hidden;
-    $('#branchPop').hidden = true;
-  });
+  /* ---------- Title bar（统一绑定，向下展开 + 再点收起） ---------- */
+  Popover.attach($('#projectBtn'), $('#projectPop'), { placement: Popover.BELOW });
 
   /* ---------- Left activity bar ---------- */
   $('#actWs').addEventListener('click', () => toggleLeft('ws'));

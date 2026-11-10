@@ -687,24 +687,17 @@ final class GitPanel extends JPanel {
       '<div class="tm-list">' + list + '</div>';
   }
 
-  function openTabMenu(tabId, x) {
+  /* 右键菜单：按屏幕坐标展开（对应 Java 侧 FPopover.showAt / openAt）。
+     更多按钮走下面的 attach，用触发按钮做锚点，两者共用同一个面板。 */
+  function openTabMenu(tabId, x, y) {
     const tab = tabs.find(t => t.id === tabId) || tabs.find(t => t.id === activeTabId);
-    if (!tab) {
-      closeTabMenu();
-      return;
-    }
+    if (!tab) { closeTabMenu(); return; }
     renderTabMenu(tab);
-    tabMenu.hidden = false;
-    const host = tabbar.getBoundingClientRect();
-    const width = tabMenu.offsetWidth;
-    const rawLeft = (x == null ? host.right - 76 : x) - host.left - 4;
-    const left = Math.max(4, Math.min(rawLeft, host.width - width - 4));
-    tabMenu.style.left = left + 'px';
-    tabMenu.style.top = (host.height + 2) + 'px';
+    Popover.openAt(tabMenu, x, y, Popover.BELOW);
   }
 
   function closeTabMenu() {
-    tabMenu.hidden = true;
+    Popover.hide(tabMenu);
   }
 
   /* ---------- 事件 ---------- */
@@ -788,7 +781,7 @@ final class GitPanel extends JPanel {
     const el = e.target.closest('.tab');
     if (!el) return;
     e.preventDefault();
-    openTabMenu(el.dataset.tabid, e.clientX);
+    openTabMenu(el.dataset.tabid, e.clientX, e.clientY);
   });
 
   tabStrip.addEventListener('wheel', e => {
@@ -821,27 +814,19 @@ final class GitPanel extends JPanel {
       return;
     }
     const goto = e.target.closest('[data-goto]');
-    if (goto) activateTab(goto.dataset.goto);
+    if (goto) {
+      activateTab(goto.dataset.goto);
+      closeTabMenu();
+    }
   });
 
-  $('#tabMore').addEventListener('click', e => {
-    e.stopPropagation();
-    if (!tabMenu.hidden) {
-      closeTabMenu();
-      return;
-    }
-    openTabMenu(activeTabId, null);
+  /* 页签「更多」按钮：内容每次展开前重建，位置 / 开关 / 键盘由 Popover 统一负责。 */
+  Popover.attach($('#tabMore'), tabMenu, {
+    placement: Popover.BELOW,
+    beforeShow: () => renderTabMenu(tabs.find(t => t.id === activeTabId) || tabs[0])
   });
 
   $('#tabNewSession').addEventListener('click', newSessionTab);
-
-  document.addEventListener('click', e => {
-    if (!e.target.closest('#tabMenu') && !e.target.closest('#tabMore')) closeTabMenu();
-  });
-
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeTabMenu();
-  });
 
   /* 文件树：目录展开/折叠、文件开页签，以及最低限度的树键盘操作（§5.2）。
      行在 DOM 里是扁平的，用 data-depth 表示层级；折叠只把后代行 hidden，

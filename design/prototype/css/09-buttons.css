@@ -10,8 +10,14 @@
    状态色通过 --b-* 变量交给基类的 :hover/:active/:disabled 统一消费；
    子类只要给出变量值与自己的几何，不需要再写一遍状态选择器。
    小按钮类（.btn-mini / .btn-chip）只给文字色、边框色与几何，鼠标状态色一律继承基类，
-   不得再写 :hover / :active 规则或覆盖 --b-*-h / --b-*-a；常态底 --b-bg 也不写，
-   直接继承 .btn 的 var(--raised)，否则透明底会透出容器色、hover 又突然跳成实心底。
+   不得再写 :hover / :active 规则；常态底 --b-bg 也不写，直接继承 .btn 的 var(--raised)，
+   否则透明底会透出容器色、hover 又突然跳成实心底。
+
+   **按下态一律比悬停再深一档（2026-11-10 与 Java 侧同步）**：--b-bg-a 统一取 --sunken
+   （#121317），警告胶囊取 --warning-soft-strong（18%）。早期把 .btn-project /
+   .btn-branch / .btn-details 的按下值写成 transparent（等于把悬停底色收掉，看着像闪一下），
+   .btn-jump 写成 --warning-faint（比悬停更淡）——这些都违反「按下比悬停深」，已更正。
+   例外：.on 选中态按下保持强调底色（--accent-soft），避免选中色在按下瞬间消失。
 
    不属于本文件、也不属于 .btn 体系（独立组件 / 原型外壳）：
      .switch                     开关组件，留在 08-settings.css
@@ -124,7 +130,7 @@
 .btn.btn-project{
   --b-bg:transparent;     --b-fg:var(--text); --b-bd:transparent;
   --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
-  --b-bg-a:transparent;   --b-fg-a:var(--text); --b-bd-a:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
   display:flex;justify-content:flex-start;gap:7px;
   height:28px;padding:0 8px;border:none;border-radius:var(--r);
   font-size:13px;font-weight:400;
@@ -137,7 +143,7 @@
 .btn.btn-branch{
   --b-bg:transparent;     --b-fg:var(--text-2); --b-bd:var(--border);
   --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:var(--border);
-  --b-bg-a:transparent;   --b-fg-a:var(--text-2); --b-bd-a:var(--border);
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:var(--border);
   height:32px;flex:none;margin:0 10px 4px 8px;padding:0 8px;
   border:1px solid var(--b-bd);border-radius:var(--r);
   display:flex;justify-content:flex-start;gap:8px;text-align:left;
@@ -177,7 +183,7 @@
 .statusbar .btn-log{
   --b-bg:transparent; --b-fg:var(--text-3); --b-bd:transparent;
   --b-bg-h:var(--warning-soft); --b-fg-h:var(--text-3); --b-bd-h:transparent;
-  --b-bg-a:transparent;          --b-fg-a:var(--text-3); --b-bd-a:transparent;
+  --b-bg-a:var(--sunken);        --b-fg-a:var(--text); --b-bd-a:transparent;
   display:flex;gap:5px;height:auto;padding:0 4px;border:none;border-radius:4px;
   font:inherit;white-space:nowrap;
 }
@@ -190,7 +196,7 @@
 .session-head .btn-details{
   --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
   --b-bg-h:var(--raised); --b-fg-h:var(--text-2); --b-bd-h:transparent;
-  --b-bg-a:transparent;   --b-fg-a:var(--text-3); --b-bd-a:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
   height:18px;padding:0 4px;border:none;border-radius:4px;
   font-size:12px;font-weight:400;gap:4px;
 }
@@ -200,7 +206,7 @@
 .session-head .btn-jump{
   --b-bg:var(--warning-faint); --b-fg:var(--warning-text); --b-bd:var(--warning-border);
   --b-bg-h:var(--warning-soft); --b-fg-h:var(--warning-text); --b-bd-h:var(--warning-border);
-  --b-bg-a:var(--warning-faint); --b-fg-a:var(--warning-text); --b-bd-a:var(--warning-border);
+  --b-bg-a:var(--warning-soft-strong); --b-fg-a:var(--warning-text); --b-bd-a:var(--warning-border);
   height:18px;padding:0 7px;border:1px solid var(--b-bd);border-radius:10px;
   font-size:11.5px;font-weight:400;gap:4px;
 }
@@ -209,7 +215,7 @@
 .btn.btn-dtab{
   --b-bg:transparent; --b-fg:var(--text-3); --b-bd:transparent;
   --b-bg-h:transparent; --b-fg-h:var(--text-2); --b-bd-h:transparent;
-  --b-bg-a:transparent; --b-fg-a:var(--text-3); --b-bd-a:transparent;
+  --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
   height:32px;padding:0 10px;gap:6px;
   border:none;border-bottom:1px solid transparent;border-radius:0;margin-bottom:-1px;
   font-size:12px;font-weight:400;
