@@ -1,5 +1,7 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.agent.AcpConfig;
+import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FBadge;
@@ -92,23 +94,17 @@ public final class SettingsPane extends HBox {
   /** 每行的 Default 单选钮（id → 圆点）；切换默认时统一刷新选中态。 */
   private final java.util.Map<String, FRadioDot> radios = new java.util.LinkedHashMap<>();
 
-  /** Enabled 草稿（id → 是否启用），保存时写回配置。 */
-  private final java.util.Map<String, Boolean> enabledDraft = new java.util.LinkedHashMap<>();
+  /** 编辑中的配置草稿（真源）：开关 / 单选 / 增删改都改它，表格行是它的投影。 */
+  private AcpConfig draft = new AcpConfig(1, "", List.of());
 
-  /** 草稿里选定的默认 Agent id。 */
-  private String defaultDraft = "";
-
-  /** 最近一次成功保存（或重新载入）的行，Cancel 用它们回退。 */
-  private List<Agent> savedRows = List.of();
-
-  /** 最近一次成功保存的默认 Agent。 */
-  private String savedDefault = "";
+  /** 最近一次成功保存（或重新载入）的配置，Cancel 用它回退。 */
+  private AcpConfig saved = new AcpConfig(1, "", List.of());
 
   /** 保存回调；预览场景为 {@code null}（不落盘，只清状态）。 */
   private AgentSaver saver;
 
   /** 回读磁盘回调；返回 {@code null} 表示失败。 */
-  private java.util.function.Supplier<List<Agent>> reloader;
+  private java.util.function.Supplier<AcpConfig> reloader;
 
   /** 保存结果错误提示（Agents 页脚，危险色）。 */
   private Label errorLabel;
@@ -126,12 +122,11 @@ public final class SettingsPane extends HBox {
     /**
      * 保存草稿。
      *
-     * @param rows           表格行（只含 displayName / enabled / default 语义）
-     * @param defaultAgentId 用户选定的默认 Agent
-     * @param overwrite      {@code true} 表示忽略 mtime 冲突直接覆盖
+     * @param draft     编辑中的完整配置（含增删改后的 profile 列表）
+     * @param overwrite {@code true} 表示忽略 mtime 冲突直接覆盖
      * @return 保存结果
      */
-    SaveOutcome save(List<Agent> rows, String defaultAgentId, boolean overwrite);
+    SaveOutcome save(AcpConfig draft, boolean overwrite);
   }
 
   /** 保存结果。 */
@@ -156,11 +151,11 @@ public final class SettingsPane extends HBox {
   /**
    * 构造。
    *
-   * @param agents      Agent 配置
+   * @param config      Agent 配置（编辑草稿的起点）
    * @param configPath  配置文件展示路径
    * @param logPath     日志目录展示路径
    */
-  public SettingsPane(List<Agent> agents, String configPath, String logPath) {
+  public SettingsPane(AcpConfig config, String configPath, String logPath) {
     getStyleClass().add("fx-settings");
 
     nav.getStyleClass().add("fx-settings-nav");
@@ -169,7 +164,7 @@ public final class SettingsPane extends HBox {
     nav.addItem(PANE_LOGGING, I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING));
     nav.addItem(PANE_ABOUT, I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT));
 
-    agentsPage = buildAgents(agents, configPath);
+    agentsPage = buildAgents(config, configPath);
     loggingPage = buildLogging(logPath);
     aboutPage = buildAbout(configPath, logPath);
 
@@ -201,7 +196,7 @@ public final class SettingsPane extends HBox {
   /**
    * Agents 分区。
    */
-  private VBox buildAgents(List<Agent> agents, String configPath) {
+  private VBox buildAgents(AcpConfig config, String configPath) {
     VBox page = new VBox();
     page.getStyleClass().add("fx-settings-inner");
     page.setPrefWidth(840);
@@ -209,11 +204,11 @@ public final class SettingsPane extends HBox {
 
     reloadButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
     reloadButton.setOnAction(event -> reloadFromDisk());
-    Node config = configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge, reloadButton, openConfig);
-    VBox.setMargin(config, new javafx.geometry.Insets(16, 0, 0, 0));
+    Node configCard = configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge, reloadButton, openConfig);
+    VBox.setMargin(configCard, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().addAll(
         heading(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_TITLE), I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DESC)),
-        config);
+        configCard);
 
     readonlyBanner.getStyleClass().add("fx-readonly-banner");
     readonlyBanner.setAlignment(Pos.CENTER_LEFT);
@@ -230,7 +225,7 @@ public final class SettingsPane extends HBox {
     VBox.setMargin(readonlyBanner, new javafx.geometry.Insets(10, 0, 0, 0));
     page.getChildren().add(readonlyBanner);
 
-    buildAgentTable(agents);
+    buildAgentTable();
     // 原型 .agent-table-wrap{margin-top:16px}
     VBox.setMargin(agentTable, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(agentTable);
@@ -246,13 +241,28 @@ public final class SettingsPane extends HBox {
     agentEmpty.setManaged(false);
     page.getChildren().add(agentEmpty);
 
+    // 表格与空态都就位后再装草稿：refreshRows 会按配置里的条目数决定显示哪个
+    applyConfig(config);
+
     agentToolbar.getStyleClass().add("fx-settings-toolbar");
-    agentToolbar.getChildren().addAll(
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_ADD)),
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_EDIT)),
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE)),
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SET_DEFAULT)),
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK)));
+    FButton addButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_ADD));
+    addButton.setOnAction(event -> addAgent());
+    FButton editButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_EDIT));
+    editButton.setOnAction(event -> editAgent());
+    FButton deleteButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE));
+    deleteButton.setOnAction(event -> deleteAgent());
+    FButton defaultButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SET_DEFAULT));
+    defaultButton.setOnAction(event -> {
+      Agent row = agentTable.selectedItem();
+      if (row == null) {
+        showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
+      } else {
+        selectDefault(row.id());
+      }
+    });
+    FButton checkButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK));
+    checkButton.setOnAction(event -> checkSelectedCommand());
+    agentToolbar.getChildren().addAll(addButton, editButton, deleteButton, defaultButton, checkButton);
     page.getChildren().add(agentToolbar);
 
     // 原型 .settings-foot{margin-top:16px}：JavaFX 没有 -fx-margin，
@@ -272,7 +282,7 @@ public final class SettingsPane extends HBox {
    * 行可点选中，选中态是强调浅底（原型 `tr.on`）。
    * </p>
    */
-  private void buildAgentTable(List<Agent> agents) {
+  private void buildAgentTable() {
     FTable.Column<Agent> name = FTable.Column.text(
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_NAME), 24, Agent::name);
     FTable.Column<Agent> id = FTable.Column.text(
@@ -282,7 +292,7 @@ public final class SettingsPane extends HBox {
     FTable.Column<Agent> def = FTable.Column.node(
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_DEFAULT), 12, agent -> {
           // 默认项单选：点谁谁成为 defaultAgent，同一时刻只有一个亮（保存后写入配置）
-          FRadioDot radio = FRadioDot.of(agent.id().equals(defaultDraft))
+          FRadioDot radio = FRadioDot.of(agent.isDefault())
               .clickable(true)
               .onSelected(() -> selectDefault(agent.id()));
           radios.put(agent.id(), radio);
@@ -293,53 +303,140 @@ public final class SettingsPane extends HBox {
     FTable.Column<Agent> enabled = FTable.Column.node(
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENABLED), 12, agent -> {
           FSwitch toggle = new FSwitch();
-          toggle.setSelected(enabledDraft.getOrDefault(agent.id(), agent.enabled()));
+          toggle.setSelected(agent.enabled());
           switches.add(toggle);
-          toggle.selectedProperty().addListener((observable, was, now) -> {
-            enabledDraft.put(agent.id(), now);
-            markDirty();
-          });
+          // 只在用户拨动时改草稿：先 setSelected 再挂监听，装载不会误标脏
+          toggle.selectedProperty().addListener((observable, was, now) -> setEnabled(agent.id(), now));
           HBox box = new HBox(toggle);
           box.setAlignment(Pos.CENTER_LEFT);
           return box;
         });
     // 列定义只能在构造时给一次：FTable 的列权重决定列宽，运行期不重建列
     agentTable.columns(name, id, endpoint, def, enabled);
-    applyRows(agents);
   }
 
   /**
-   * 装载表格行并重置草稿快照（构造、Reload、Cancel 共用）。
+   * 装载配置并重置草稿快照（构造、Reload、Cancel 共用）：{@code saved} 与 {@code draft} 同时指向它。
    *
-   * <p>必须先清空 {@code switches} / {@code radios}：{@code FTable.setItems} 会重建单元格，
-   * 工厂方法会把新节点重新登记进来，旧节点留着会被只读态误用。</p>
+   * @param config 配置；{@code null} 视为空目录
    */
-  private void applyRows(List<Agent> rows) {
-    List<Agent> next = rows == null ? List.of() : List.copyOf(rows);
-    savedRows = next;
-    defaultDraft = next.stream().filter(Agent::isDefault).map(Agent::id).findFirst().orElse("");
-    savedDefault = defaultDraft;
-    switches.clear();
-    radios.clear();
-    enabledDraft.clear();
-    for (Agent row : next) {
-      enabledDraft.put(row.id(), row.enabled());
-    }
-    agentTable.setItems(next);
-    if (!next.isEmpty()) {
-      agentTable.select(next.get(0));
-    }
+  private void applyConfig(AcpConfig config) {
+    AcpConfig next = config == null ? new AcpConfig(1, "", List.of()) : config;
+    saved = next;
+    draft = next;
+    refreshRows();
     clearError();
   }
 
   /**
-   * 选默认 Agent（表格里的单选钮）。
+   * 按草稿重建表格行（开关 / 单选 / 增删改都走这里）。
+   *
+   * <p>
+   * 必须先清空 {@code switches} / {@code radios}：{@code FTable.setItems} 会重建单元格，
+   * 工厂方法会把新节点重新登记进来，旧节点留着会被只读态误用。
+   * </p>
    */
-  private void selectDefault(String id) {
+  private void refreshRows() {
+    Agent selected = agentTable.selectedItem();
+    String keep = selected == null ? "" : selected.id();
+    List<Agent> rows = AgentCatalog.rowsOf(draft.agents(), draft.defaultAgent());
+    switches.clear();
+    radios.clear();
+    agentTable.setItems(rows);
+    if (!rows.isEmpty()) {
+      Agent next = rows.stream().filter(row -> row.id().equals(keep)).findFirst().orElse(rows.get(0));
+      agentTable.select(next);
+    }
+    syncEmptyState();
+  }
+
+  /**
+   * 表格 / 空态互斥显示（删到最后一个 Agent 时切空态，加回来再切回表格）。
+   */
+  private void syncEmptyState() {
+    boolean empty = draft.agents().isEmpty();
+    agentTable.setVisible(!empty);
+    agentTable.setManaged(!empty);
+    agentEmpty.setVisible(empty);
+    agentEmpty.setManaged(empty);
+  }
+
+  /**
+   * 草稿里替换 / 追加一条 profile（按 id 定位，找不到就追加）。
+   *
+   * @param profile 新的定义
+   * @param oldId   被替换的 id（新增时传 {@code null} 或与 {@code profile.id()} 相同）
+   */
+  private void putProfile(AgentProfile profile, String oldId) {
+    List<AgentProfile> agents = new java.util.ArrayList<>(draft.agents());
+    int index = -1;
+    for (int i = 0; i < agents.size(); i++) {
+      if (agents.get(i).id().equals(oldId == null ? profile.id() : oldId)) {
+        index = i;
+        break;
+      }
+    }
+    if (index >= 0) {
+      agents.set(index, profile);
+    } else {
+      agents.add(profile);
+    }
+    String nextDefault = draft.defaultAgent();
+    // 改 id 时默认项要跟着走，否则保存会因「默认项不存在」被仓库打回
+    if (oldId != null && oldId.equals(nextDefault)) {
+      nextDefault = profile.id();
+    }
+    if (nextDefault == null || nextDefault.isBlank()) {
+      nextDefault = profile.id();
+    }
+    draft = new AcpConfig(draft.version(), nextDefault, agents);
+    refreshRows();
+    markDirty();
+  }
+
+  /**
+   * 删除草稿里的一条 profile；被删的正好是默认项时回退到第一个启用的条目。
+   *
+   * @param id Agent id
+   */
+  private void removeProfile(String id) {
+    List<AgentProfile> agents = new java.util.ArrayList<>(draft.agents());
+    agents.removeIf(profile -> profile.id().equals(id));
+    String nextDefault = draft.defaultAgent();
+    if (id.equals(nextDefault)) {
+      nextDefault = agents.stream().filter(AgentProfile::isEnabled)
+          .map(AgentProfile::id).findFirst()
+          .orElse(agents.isEmpty() ? "" : agents.get(0).id());
+    }
+    draft = new AcpConfig(draft.version(), nextDefault, agents);
+    refreshRows();
+    markDirty();
+  }
+
+  /**
+   * 改 Enabled（草稿）。
+   */
+  private void setEnabled(String id, boolean enabled) {
     if ("readonly".equals(agentsState)) {
       return;
     }
-    defaultDraft = id;
+    for (AgentProfile profile : draft.agents()) {
+      if (profile.id().equals(id)) {
+        putProfile(new AgentProfile(profile.id(), profile.displayName(), profile.command(),
+            profile.args(), enabled, profile.env()), id);
+        return;
+      }
+    }
+  }
+
+  /**
+   * 选默认 Agent（表格里的单选钮 / 工具栏 Set as default）。
+   */
+  private void selectDefault(String id) {
+    if ("readonly".equals(agentsState) || id == null || id.isBlank()) {
+      return;
+    }
+    draft = new AcpConfig(draft.version(), id, draft.agents());
     for (var entry : radios.entrySet()) {
       entry.getValue().setSelected(entry.getKey().equals(id));
     }
@@ -347,15 +444,90 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * 草稿 → 表格行（enabled / default 用草稿，其余字段照抄）。
+   * 工具栏 Add：弹编辑窗，保存后追加进草稿。
    */
-  private List<Agent> draftRows() {
-    List<Agent> rows = new java.util.ArrayList<>(savedRows.size());
-    for (Agent row : savedRows) {
-      rows.add(new Agent(row.id(), row.name(), row.transport(), row.endpoint(),
-          row.id().equals(defaultDraft), enabledDraft.getOrDefault(row.id(), row.enabled())));
+  private void addAgent() {
+    AgentEditDialog.show(hostStack(), null, draft.agents(),
+        profile -> putProfile(profile, null));
+  }
+
+  /**
+   * 工具栏 Edit：弹编辑窗，保存后替换草稿里的同名条目。
+   */
+  private void editAgent() {
+    AgentProfile profile = selectedProfile();
+    if (profile == null) {
+      showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
+      return;
     }
-    return List.copyOf(rows);
+    List<AgentProfile> siblings = draft.agents().stream()
+        .filter(other -> !other.id().equals(profile.id())).toList();
+    AgentEditDialog.show(hostStack(), profile, siblings,
+        edited -> putProfile(edited, profile.id()));
+  }
+
+  /**
+   * 工具栏 Delete：确认后从草稿移除（不立即落盘，仍需 Save）。
+   */
+  private void deleteAgent() {
+    AgentProfile profile = selectedProfile();
+    if (profile == null) {
+      showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
+      return;
+    }
+    FModal modal = FModal.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_TITLE),
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_BODY, profile.displayName()))
+        .size(FModal.Size.MEDIUM)
+        .tone(FModal.Tone.DANGER);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
+    cancel.setOnAction(event -> modal.hide());
+    FButton remove = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE),
+        FButton.Variant.DANGER);
+    remove.setOnAction(event -> {
+      modal.hide();
+      removeProfile(profile.id());
+    });
+    modal.addAction(cancel);
+    modal.addAction(remove);
+    modal.show(hostStack());
+  }
+
+  /**
+   * 工具栏 Check command：在 PATH 上找一次，结果用弹窗报出来（不执行命令）。
+   */
+  private void checkSelectedCommand() {
+    AgentProfile profile = selectedProfile();
+    if (profile == null) {
+      showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
+      return;
+    }
+    String command = profile.command() == null ? "" : profile.command().trim();
+    var hit = com.fablecode.agent.AgentCommandResolver.resolve(command);
+    String body = hit.map(path -> I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_OK, path.toString()))
+        .orElseGet(() -> I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_MISSING, command));
+    FModal modal = FModal.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_TITLE), body)
+        .size(FModal.Size.MEDIUM)
+        .tone(hit.isPresent() ? FModal.Tone.ACCENT : FModal.Tone.WARN);
+    FButton close = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_CLOSE));
+    close.setOnAction(event -> modal.hide());
+    modal.addAction(close);
+    modal.show(hostStack());
+  }
+
+  /**
+   * 当前选中的行对应的 profile；没有选中或行已消失时返回 {@code null}。
+   */
+  private AgentProfile selectedProfile() {
+    Agent row = agentTable.selectedItem();
+    if (row == null) {
+      return null;
+    }
+    for (AgentProfile profile : draft.agents()) {
+      if (profile.id().equals(row.id())) {
+        return profile;
+      }
+    }
+    return null;
   }
 
   /**
@@ -515,12 +687,12 @@ public final class SettingsPane extends HBox {
    */
   private void saveAgents() {
     if (saver == null) {
-      savedRows = draftRows();
-      savedDefault = defaultDraft;
+      // 预览场景不落盘：把草稿当作已保存，只清状态
+      saved = draft;
       hideDirty();
       return;
     }
-    handleOutcome(saver.save(draftRows(), defaultDraft, false));
+    handleOutcome(saver.save(draft, false));
   }
 
   /**
@@ -532,8 +704,7 @@ public final class SettingsPane extends HBox {
     }
     switch (outcome) {
       case SAVED -> {
-        savedRows = draftRows();
-        savedDefault = defaultDraft;
+        saved = draft;
         clearError();
         setAgentsState("normal");
       }
@@ -564,7 +735,7 @@ public final class SettingsPane extends HBox {
     overwrite.setOnAction(event -> {
       modal.hide();
       if (saver != null) {
-        handleOutcome(saver.save(draftRows(), defaultDraft, true));
+        handleOutcome(saver.save(draft, true));
       }
     });
     modal.addAction(cancel);
@@ -580,12 +751,12 @@ public final class SettingsPane extends HBox {
     if (reloader == null) {
       return;
     }
-    List<Agent> rows = reloader.get();
-    if (rows == null) {
+    AcpConfig fresh = reloader.get();
+    if (fresh == null) {
       showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD_FAILED));
       return;
     }
-    applyRows(rows);
+    applyConfig(fresh);
     setAgentsState("normal");
   }
 
@@ -593,7 +764,7 @@ public final class SettingsPane extends HBox {
    * 丢弃草稿：回到上次保存的内容。
    */
   private void revertDraft() {
-    applyRows(savedRows);
+    applyConfig(saved);
     hideDirty();
   }
 
@@ -665,9 +836,9 @@ public final class SettingsPane extends HBox {
   /**
    * 设置回读回调（Reload / 冲突时使用）。
    *
-   * @param handler 返回新行；失败返回 {@code null}
+   * @param handler 返回磁盘上的新配置；失败返回 {@code null}
    */
-  public void setAgentReloader(java.util.function.Supplier<List<Agent>> handler) {
+  public void setAgentReloader(java.util.function.Supplier<AcpConfig> handler) {
     reloader = handler;
   }
 
@@ -827,7 +998,8 @@ public final class SettingsPane extends HBox {
   public void setAgentsState(String state) {
     agentsState = state == null || state.isBlank() ? "normal" : state;
     boolean readOnly = "readonly".equals(agentsState);
-    boolean empty = "empty".equals(agentsState);
+    // 「empty」是预览场景显式指定的空态；生产路径上删到最后一个 Agent 也要切空态
+    boolean empty = "empty".equals(agentsState) || draft.agents().isEmpty();
     boolean dirty = "dirty".equals(agentsState) || "invalid".equals(agentsState);
 
     readonlyBanner.setVisible(readOnly);
@@ -870,6 +1042,11 @@ public final class SettingsPane extends HBox {
   /**
    * 校验态弹窗（原型 settings-invalid）：弹窗保持打开、输入保留、错误显示在字段下方。
    *
+   * <p>
+   * 只在预览场景用：真实的新增 / 编辑走 {@link AgentEditDialog}，那边的校验是活的
+   * （点 Save 才校验，错误挂在同一套字段下方）。
+   * </p>
+   *
    * @param host 弹窗宿主
    */
   public void showAgentEditInvalid(StackPane host) {
@@ -877,7 +1054,7 @@ public final class SettingsPane extends HBox {
     id.error(true);
     FField idField = FField.of(I18n.get(I18nKeys.UI_AGENT_EDIT_ID), id)
         .required(true)
-        .error("ID is required.");
+        .error(I18n.get(I18nKeys.UI_AGENT_EDIT_ERROR_ID_REQUIRED));
 
     FTextField name = new FTextField("OpenCode").mono();
     FField nameField = FField.of(I18n.get(I18nKeys.UI_AGENT_EDIT_NAME), name);

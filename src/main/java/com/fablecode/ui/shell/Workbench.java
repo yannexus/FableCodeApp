@@ -176,8 +176,11 @@ public final class Workbench extends StackPane {
   /** 默认 Agent id。 */
   private String defaultAgentId = "";
 
-  /** Agent 目录：Agents 表格与输入器共用，回写时只改 name / enabled / default。 */
+  /** Agent 目录：Agents 表格与输入器共用的投影（配置 → 表格行）。 */
   private AgentCatalog agentCatalog = new AgentCatalog(null);
+
+  /** 当前生效的 Agent 配置（设置页打开时作为草稿起点）。 */
+  private AcpConfig agentConfig = new AcpConfig(1, "", List.of());
 
   /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
   private Instant agentConfigMtime;
@@ -694,7 +697,7 @@ public final class Workbench extends StackPane {
     if (pane == null) {
       boolean previewMode = !preview.isBlank();
       pane = new SettingsPane(
-          previewMode ? PreviewFixtures.agents() : configuredAgents,
+          previewMode ? PreviewFixtures.agentsConfig() : agentConfig,
           previewMode ? PreviewFixtures.configPath() : AppPaths.acpConfigFile().toString(),
           previewMode ? PreviewFixtures.logDirectory() : AppPaths.logsDirectory().toString());
       if (!previewMode) {
@@ -1284,6 +1287,7 @@ public final class Workbench extends StackPane {
    */
   private void applyAgentConfig(AcpConfig config, Instant modifiedAt) {
     agentCatalog = new AgentCatalog(config);
+    agentConfig = agentCatalog.config();
     agentConfigMtime = modifiedAt;
     configuredAgents = agentCatalog.rows();
     defaultAgentId = agentCatalog.defaultAgentId();
@@ -1298,18 +1302,18 @@ public final class Workbench extends StackPane {
   /**
    * 设置页保存：校验 → mtime 冲突检测 → 原子写入 + .bak（UI_DESIGN §9.3）。
    *
-   * @param rows           表格行
-   * @param defaultAgentId 用户选定的默认 Agent
-   * @param overwrite      {@code true} 表示忽略冲突直接覆盖
+   * <p>设置页已经把增删改都做进草稿配置里，这里不再做行 → profile 的合并，直接落盘。</p>
+   *
+   * @param draft     设置页的草稿配置
+   * @param overwrite {@code true} 表示忽略冲突直接覆盖
    * @return 保存结果
    */
-  private SettingsPane.SaveOutcome saveAgentConfig(List<Agent> rows, String defaultAgentId, boolean overwrite) {
+  private SettingsPane.SaveOutcome saveAgentConfig(AcpConfig draft, boolean overwrite) {
     Path file = AppPaths.acpConfigFile();
-    AcpConfig next = agentCatalog.withEdits(rows, defaultAgentId);
     try {
       AcpConfigRepository.SaveResult result = acpConfigRepository()
-          .save(file, next, overwrite ? null : agentConfigMtime);
-      applyAgentConfig(next, result.modifiedAt());
+          .save(file, draft, overwrite ? null : agentConfigMtime);
+      applyAgentConfig(draft, result.modifiedAt());
       return SettingsPane.SaveOutcome.SAVED;
     } catch (AcpConfigConflictException e) {
       return SettingsPane.SaveOutcome.CONFLICT;
@@ -1322,13 +1326,13 @@ public final class Workbench extends StackPane {
   /**
    * 设置页 Reload：从磁盘重读配置。
    *
-   * @return 新行；读取失败返回 {@code null}
+   * @return 新配置；读取失败返回 {@code null}
    */
-  private List<Agent> reloadAgentConfig() {
+  private AcpConfig reloadAgentConfig() {
     try {
       AcpConfig config = acpConfigRepository().loadFromAppRoot(AppPaths.appRoot());
       applyAgentConfig(config, AcpConfigRepository.lastModified(AppPaths.acpConfigFile()));
-      return agentCatalog.rows();
+      return config;
     } catch (RuntimeException e) {
       return null;
     }

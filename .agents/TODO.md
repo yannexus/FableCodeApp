@@ -31,9 +31,27 @@
   外部改 mtime→保存不写盘、保留草稿、弹窗出现；点 Default 单选→保存后 defaultAgent=qwen
 - [x] 24 场景回归：只有 `settings-readonly` 差 448px（Default 单选在只读态变淡，原型 `.agent-table.is-locked
   .radio-dot{opacity:.55}` 本来就是这么画的，JavaFX 之前漏了）
-- [ ] **新增 / 编辑 / 删除 Agent 弹窗未接线**：`UI_AGENT_EDIT_*` 文案与 `showAgentEditInvalid` 只有视觉态，
-  表格目前只能改 name / enabled / default
 - [ ] 会话索引（生产会话列表仍空态）、流式追底 / Jump to latest（原型未画，先补原型）
+
+## 2026-11-10 · 阶段 B 第 4 项补齐：Agent 增删改弹窗
+
+- [x] `AgentEditDialog`：id / displayName / command（带 `Check command`）/ args（每行一个）/ env（键值行 + Add variable）/
+  enabled；id + displayName 用 50/50 网格；校验在点主行动时跑，错误挂字段下方且保留输入、不关弹窗
+- [x] `AgentCommandResolver`：只在 PATH / PATHEXT 上找文件，**不执行**；纯函数，4 项单测
+- [x] 设置页改持 `AcpConfig` 草稿（表格是投影）：开关 / 单选 / 增删改直接改草稿；`Delete` 走确认弹窗，
+  删默认项回退到第一个启用项；改 id 时默认项跟着改；`AgentSaver` 改签名为 `save(AcpConfig, overwrite)`，
+  `reloadAgentConfig` 返回 `AcpConfig`；工具栏 Add / Edit / Delete / Set as default / Check 全部接线
+- [x] `AgentCatalog` 去掉 `withEdits`（只在「行 → profile」单向合并时才需要，现在草稿本身就是配置），
+  改提供 `profiles()` / `rowsOf(...)`；`PreviewFixtures.agentsConfig()` 保证端点文本逐字符不变
+- [x] 校验与仓库共用一套规则：`AcpConfigRepository.isValidId` / `argMaxLength` 对界面暴露，
+  避免「界面放过、落盘炸」
+- [x] 单测 +8（`AgentEditDialogTest` 4、`AgentCommandResolverTest` 4），`AgentCatalogTest` 6 项；
+  `mvn -o test` 110 项通过、4 跳过；`check-i18n.ps1` 通过
+- [x] 端到端探针（`target/smoke/AgentCrudProbe.java`，不入库）：新增落盘 3 条（含 args / env）、改 id + 改名后
+  command / args / env 原样保留、重名被拦且弹窗不关、`Check command` 命中真实路径、删除后默认项回退、删空切空态
+- [x] 24 场景回归：相对上一版逐像素 **24/24 完全一致**（预览 fixture 改配置后端点文本逐字符相同）
+- [ ] 弹窗的 `transport` 分段 / HTTP 组 / Protocol 下拉 / Test connection：`AgentProfile` 没有对应字段，
+  登记为偏差 D-015，等配置模型支持再做
 
 ## 2026-11-10 · 阶段 B 第 3 项：真实数据源（含回归修复）
 
@@ -121,7 +139,7 @@
 - [x] `Workbench` 只在生产路径挂 controller；`FxApp.stop()` 关闭服务；预览 24 场景逐像素零回归
 - [x] `AcpSessionServiceTest` 3 项（完整往返 / 取消单一终态 / 无 Agent 失败）；`mvn -o test` 72 项通过
 - [x] 交互态验收：流式进行中（Stop / Working / 光标）、完成态、失败态三张离屏图；验收钩子已删除
-- [ ] 阶段 B 后续：会话索引（真实数据源的其余部分已于 2026-11-10 落地）、设置页读写持久化、流式追底与 Jump to latest
+- [ ] 阶段 B 后续：会话索引（真实数据源与设置页读写已于 2026-11-10 落地）、流式追底与 Jump to latest
 
 ## 2026-11-09 · Settings 底部横线对齐原型
 

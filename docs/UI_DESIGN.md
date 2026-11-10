@@ -470,6 +470,15 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 - `protocol` 是可选项而非自由文本：只列出该 `transport` 下应用已实现的适配器；未实现的不出现在列表里，也不允许手填绕过。
 - 列表表格的 `Endpoint` 列对 stdio 条目显示命令与参数（如 `opencode acp`）、对 HTTP 条目显示 `baseUrl` 与协议（如 `http://…/v1 · openai-chat`），不显示为空或 `—`；**表头固定为 `Endpoint`**，不随条目类型改名。
 
+**实现落点（2026-11-10）**：弹窗是 `ui/shell/AgentEditDialog`，字段为 id / displayName / command（带 `Check command`）/
+args（每行一个）/ env（键值行 + `Add variable`）/ enabled；id + displayName 用两列等宽网格，其余整行。
+校验在点主行动时跑（必填、`^[a-z0-9][a-z0-9_-]{0,63}$`、id 唯一），错误挂在字段下方且保留输入、不关弹窗。
+设置页持一份 `AcpConfig` 草稿，表格是它的投影：开关 / 单选 / 增删改都直接改草稿，`Delete` 删除默认项时回退到第一个启用项，
+改 id 时默认项跟着改；全部改动仍要按 `Save` 才落盘。
+**范围收窄**：`transport` 分段、`stdio` 组的 `protocol`、`http` 组（baseUrl / model / headers / protocol / auth）与
+`Test connection` 都**没有**实现——`AgentProfile` 目前只有 `id / displayName / command / args / enabled / env`，
+没有对应字段，画出来就是点了没作用的假控件。差异登记为 `docs/HANDOFF.md` 的 **D-015**（状态：打开）。
+
 服务校验规则见 [DESIGN.md §9.1](DESIGN.md)：id 非空且唯一，匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`；displayName 最长 64、空则回退 id；command 必填；args 单项最多 512 且不可 null；env 名称合法、值最长 2048；默认项必须存在，回退规则由服务层负责。GUI 校验不能替代服务层。
 
 ### 9.3 保存、冲突与只读
@@ -480,8 +489,10 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写同目录 `acp.json.tmp` 后 `ATOMIC_MOVE` 替换（不支持时退化为普通替换）→
 覆盖前把旧文件复制成 `acp.json.bak`。设置页 `SettingsPane` 只持有草稿（Enabled 开关 + Default 单选），Save 通过 `AgentSaver` 回调交给
 `Workbench.saveAgentConfig`；冲突时弹 Overwrite / Reload / Cancel 三选一，Reload 与页头 `Reload` 共用 `AgentCatalog` 重读；
-目录不可写时 `AcpConfigRepository.isWritable` 判定后直接进入只读态。**新增 / 编辑 / 删除**（`UI_AGENT_EDIT_*` 弹窗）尚未接线，
-表格目前只改 displayName / enabled / defaultAgent；`AgentCatalog.withEdits` 不对 Endpoint 反解 command / args。
+目录不可写时 `AcpConfigRepository.isWritable` 判定后直接进入只读态。
+**新增 / 编辑 / 删除**（2026-11-10 接线）：`AgentEditDialog` 产出完整 `AgentProfile`（含 command / args / env），
+设置页把结果并进草稿配置，保存时整份 `AcpConfig` 交给仓库校验后落盘——不做「Endpoint 反解 command」，
+那张表格里的 Endpoint 是展示串，反解在含空格路径上会出错。
 
 ### 9.2.1 弹窗形态（强制）
 

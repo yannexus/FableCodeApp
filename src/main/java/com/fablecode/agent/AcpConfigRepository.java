@@ -168,6 +168,27 @@ public final class AcpConfigRepository {
     }
 
     /**
+     * id 是否合法（DESIGN.md §9.1）。
+     *
+     * <p>界面在保存前用它做行内校验，与 {@link #save} 走同一个正则——两处各写一份迟早会分叉。</p>
+     *
+     * @param id 待校验的 id
+     * @return {@code true} 表示合法
+     */
+    public static boolean isValidId(String id) {
+        return id != null && ID_PATTERN.matcher(id).matches();
+    }
+
+    /**
+     * 单个启动参数的长度上限（DESIGN.md §9.1）。
+     *
+     * @return 字符数上限
+     */
+    public static int argMaxLength() {
+        return ARG_MAX_LENGTH;
+    }
+
+    /**
      * 文件 mtime；文件不存在时返回 {@code null}。
      *
      * @param configFile 配置文件

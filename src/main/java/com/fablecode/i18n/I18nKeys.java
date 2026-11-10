@@ -599,6 +599,24 @@ public final class I18nKeys {
     /** Agents 页：工具栏 Check command。 */
     public static final String UI_SETTINGS_AGENTS_CHECK = "ui.settings.agents.check";
 
+    /** Agents 页：命令检查结果弹窗标题。 */
+    public static final String UI_SETTINGS_AGENTS_CHECK_TITLE = "ui.settings.agents.check_title";
+
+    /** Agents 页：命令检查命中（参数是路径）。 */
+    public static final String UI_SETTINGS_AGENTS_CHECK_OK = "ui.settings.agents.check_ok";
+
+    /** Agents 页：命令检查未命中（参数是命令名）。 */
+    public static final String UI_SETTINGS_AGENTS_CHECK_MISSING = "ui.settings.agents.check_missing";
+
+    /** Agents 页：删除确认弹窗标题。 */
+    public static final String UI_SETTINGS_AGENTS_DELETE_TITLE = "ui.settings.agents.delete_title";
+
+    /** Agents 页：删除确认弹窗正文（参数是 Agent 名）。 */
+    public static final String UI_SETTINGS_AGENTS_DELETE_BODY = "ui.settings.agents.delete_body";
+
+    /** Agents 页：未选中行就点 Edit / Delete / 检查时的提示。 */
+    public static final String UI_SETTINGS_AGENTS_SELECT_FIRST = "ui.settings.agents.select_first";
+
     /** Agents 页：底部说明。 */
     public static final String UI_SETTINGS_AGENTS_FOOT_NOTE = "ui.settings.agents.foot_note";
 
@@ -808,6 +826,24 @@ public final class I18nKeys {
 
     /** Agent 编辑弹窗：必填标记的可访问说明。 */
     public static final String UI_AGENT_EDIT_REQUIRED = "ui.agent_edit.required";
+
+    /** Agent 编辑弹窗：新增时的标题。 */
+    public static final String UI_AGENT_EDIT_TITLE_ADD = "ui.agent_edit.title_add";
+
+    /** Agent 编辑弹窗：ID 字段说明。 */
+    public static final String UI_AGENT_EDIT_ID_HINT = "ui.agent_edit.id_hint";
+
+    /** Agent 编辑弹窗：ID 为空。 */
+    public static final String UI_AGENT_EDIT_ERROR_ID_REQUIRED = "ui.agent_edit.error_id_required";
+
+    /** Agent 编辑弹窗：ID 形态非法。 */
+    public static final String UI_AGENT_EDIT_ERROR_ID_INVALID = "ui.agent_edit.error_id_invalid";
+
+    /** Agent 编辑弹窗：ID 与其它 Agent 重复。 */
+    public static final String UI_AGENT_EDIT_ERROR_ID_DUPLICATE = "ui.agent_edit.error_id_duplicate";
+
+    /** Agent 编辑弹窗：Command 为空。 */
+    public static final String UI_AGENT_EDIT_ERROR_COMMAND_REQUIRED = "ui.agent_edit.error_command_required";
 
     /** 会话级 Agent 选择器提示（§6.3）。 */
     public static final String UI_CHAT_AGENT_PICKER = "ui.chat.agent_picker";

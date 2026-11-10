@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Agents 目录映射测试：表格行 ↔ 配置的双向转换。
+ * Agents 目录映射测试：配置（真源）→ 表格行的投影。
  */
 class AgentCatalogTest {
 
@@ -43,45 +43,47 @@ class AgentCatalogTest {
     }
 
     /**
-     * 回写只改 displayName / enabled / defaultAgent，command / args / env 原样保留。
+     * 投影不改配置：profiles() 就是配置里的定义，command / args / env 一个字节都不动。
      */
     @Test
-    void editsOnlyTouchEditableFields() {
-        AgentCatalog catalog = new AgentCatalog(config());
-        List<Agent> rows = List.of(
-                new Agent("opencode", "OpenCode Renamed", "stdio", "opencode acp --verbose", false, false),
-                new Agent("qwen", "Qwen Code", "stdio", "qwen", true, true));
+    void profilesAreTheSourceOfTruth() {
+        AcpConfig config = config();
+        AgentCatalog catalog = new AgentCatalog(config);
 
-        AcpConfig edited = catalog.withEdits(rows, "qwen");
+        assertEquals(config.agents(), catalog.profiles());
+        assertEquals(config, catalog.config());
 
-        assertEquals("qwen", edited.defaultAgent());
-        AgentProfile openCode = edited.findAgent("opencode").orElseThrow();
-        assertEquals("OpenCode Renamed", openCode.displayName());
-        // 表格里的 Endpoint 是展示串，不能反解成启动参数
+        AgentProfile openCode = catalog.profiles().get(0);
         assertEquals("opencode", openCode.command());
         assertEquals(List.of("acp", "--verbose"), openCode.args());
         assertEquals(Map.of("KEY", "value"), openCode.env());
-        assertFalse(openCode.isEnabled());
-
-        AgentProfile qwen = edited.findAgent("qwen").orElseThrow();
-        assertTrue(qwen.isEnabled());
-        assertEquals("qwen", qwen.command());
     }
 
     /**
-     * 默认项为空或指向不存在的 id 时保留原值；未知行被忽略。
+     * rowsOf 只做投影：空列表给空行，默认 id 为空时不点亮任何行，未知 id 同。
      */
     @Test
-    void keepsDefaultWhenSelectionIsInvalid() {
-        AgentCatalog catalog = new AgentCatalog(config());
-        List<Agent> rows = List.of(
-                new Agent("opencode", "OpenCode", "stdio", "opencode acp", true, true),
-                new Agent("ghost", "Ghost", "stdio", "ghost", false, true));
+    void rowsOfHandlesEmptyAndUnknownDefault() {
+        assertTrue(AgentCatalog.rowsOf(List.of(), "opencode").isEmpty());
+        assertTrue(AgentCatalog.rowsOf(null, "opencode").isEmpty());
 
-        assertEquals("opencode", catalog.withEdits(rows, "").defaultAgent());
-        assertEquals("opencode", catalog.withEdits(rows, "ghost").defaultAgent());
-        assertEquals("opencode", catalog.withEdits(rows, null).defaultAgent());
-        assertEquals(2, catalog.withEdits(rows, "").agents().size());
+        List<Agent> noDefault = AgentCatalog.rowsOf(config().agents(), "");
+        assertEquals(2, noDefault.size());
+        assertTrue(noDefault.stream().noneMatch(Agent::isDefault));
+
+        List<Agent> unknown = AgentCatalog.rowsOf(config().agents(), "ghost");
+        assertTrue(unknown.stream().noneMatch(Agent::isDefault));
+    }
+
+    /**
+     * 没有 command 的条目只留空串，不会抛异常（预览 fixture 里 http 条目就是这样）。
+     */
+    @Test
+    void endpointToleratesBlankCommandAndArgs() {
+        AgentProfile bare = new AgentProfile("bare", "Bare", null, List.of("", "  "), true, Map.of());
+
+        assertEquals("", AgentCatalog.endpointOf(bare));
+        assertEquals(1, AgentCatalog.rowsOf(List.of(bare), "bare").size());
     }
 
     /**
@@ -95,6 +97,17 @@ class AgentCatalogTest {
 
         assertEquals("claude", catalog.defaultAgentId());
         assertTrue(catalog.rows().get(1).isDefault());
+    }
+
+    /**
+     * 空配置（内置模板都读不到时的兜底）给出空目录，不抛异常。
+     */
+    @Test
+    void nullConfigBecomesEmptyCatalog() {
+        AgentCatalog catalog = new AgentCatalog(null);
+
+        assertTrue(catalog.rows().isEmpty());
+        assertEquals("", catalog.defaultAgentId());
     }
 
     /**

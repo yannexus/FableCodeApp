@@ -1,5 +1,33 @@
 # 变更记录
 
+## 2026-11-10 · Agent 增删改弹窗：设置页从「只能拨开关」到「能维护目录」
+
+- **背景**：上一版把 Save 接到了 `acp.json`，但工具栏的 Add / Edit / Delete 仍是视觉态——连新增一个 Agent 都做不到，
+  改 id、改 command、加环境变量只能手改文件。
+- **草稿模型换代**：设置页不再持「表格行 + enabled 草稿表」，改持一份 `AcpConfig`，表格行只是它的投影
+  （`AgentCatalog.rowsOf`）。开关 / Default 单选 / 增删改都直接改配置，保存时整份交给仓库——
+  这样新增条目才能带上 command / args / env，而 Endpoint 仍然是展示串、永远不反解。
+  随之删掉 `AgentCatalog.withEdits`（合并方向反了），`AgentSaver` 改签名 `save(AcpConfig, overwrite)`。
+- **`AgentEditDialog`（新）**：id / displayName / command（带 `Check command`）/ args（每行一个，不按空格拆）/
+  env（KEY / Value / Remove + Add variable）/ enabled。id + displayName 用 50/50 网格（`FModal` 内容区上限 420px，
+  单列会顶出滚动条把 Enabled 挤到折线以下）。校验在点主行动时跑：必填、`isValidId`、id 唯一，
+  错误挂字段下方、保留输入、不关弹窗。
+- **`AgentCommandResolver`（新）**：在 `PATH` / `PATHEXT` 上找可执行文件，**只查不执行**——配置里的 command 是用户输入，
+  不能当执行入口。纯函数，4 项单测。
+- **校验单一真源**：`AcpConfigRepository` 暴露 `isValidId` / `argMaxLength`，界面与落盘用同一套正则与上限，
+  不会出现「界面放过、仓库打回」。
+- **删除与改 id 的连带规则**：删掉的正好是默认项 → 回退到第一个启用项（全禁用则取第一个）；改 id 时默认项跟着改；
+  删到空 → 切空态；所有改动仍需 `Save` 才落盘。
+- **预览零变化**：`PreviewFixtures.agentsConfig()` 把原来的行改成 profile，端点文本按 `command + args` 逐字符还原
+  （`opencode` + `[acp]` → `opencode acp`），24 个评审场景逐像素 **24/24 完全一致**。
+- **验证**：`mvn -o test` **110 通过 / 4 跳过**（新增 `AgentEditDialogTest` 4、`AgentCommandResolverTest` 4、
+  `AgentCatalogTest` 扩到 6）；`check-i18n.ps1` 通过；端到端探针 `target/smoke/AgentCrudProbe.java`（不入库）
+  跑通新增落盘（含 args / env）、改 id + 改名后 command / args / env 原样保留、重名被拦且弹窗不关、
+  `Check command` 命中真实路径、删除回退默认项、删空切空态。
+- **文档**：`UI_DESIGN.md` §9.2 补弹窗实现落点与范围收窄、§9.3 改写「尚未接线」；`HANDOFF.md` 增 **D-015**
+  （transport / HTTP 组 / Protocol / Test connection 未实现，因 `AgentProfile` 无对应字段）、更新测试数与能力表；
+  `.agents/TODO.md` 勾掉弹窗项并列出偏差。
+
 ## 2026-11-10 · 阶段 B 第 4 项：设置页读写（acp.json 落盘）
 
 - **保存链路**：`AcpConfigRepository.save(file, config, expectedModifiedAt)` —— 校验（id 形态 / 唯一、command 必填、

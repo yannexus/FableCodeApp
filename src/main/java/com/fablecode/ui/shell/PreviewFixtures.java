@@ -1,5 +1,7 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.agent.AcpConfig;
+import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
@@ -22,6 +24,7 @@ import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 预览用的界面 fixture。
@@ -296,7 +299,7 @@ public final class PreviewFixtures {
    * @return Agent
    */
   public static List<Agent> agentPicker() {
-    List<Agent> all = agents();
+    List<Agent> all = new AgentCatalog(agentsConfig()).rows();
     return List.of(all.get(0), all.get(1), all.get(2));
   }
 
@@ -358,17 +361,24 @@ public final class PreviewFixtures {
   }
 
   /**
-   * Agent 配置行。
+   * 预览用的 Agent 配置（设置页草稿的起点）。
    *
-   * @return Agent
+   * <p>
+   * 端点文本必须与旧的 fixture 行逐字符一致：表格的 Endpoint 列是 {@code command + args} 拼出来的，
+   * 所以 {@code "opencode acp"} 要拆成 command {@code opencode} + args {@code [acp]}，
+   * 否则 24 个评审场景的像素比对会凭空多出差异。Local Gateway 的端点本来就是一句展示文本，
+   * 整体塞进 command——预览不落盘，不会有人拿它去 spawn 进程。
+   * </p>
+   *
+   * @return 配置
    */
-  public static List<Agent> agents() {
-    return List.of(
-        new Agent("opencode", "OpenCode", "stdio", "opencode acp", true, true),
-        new Agent("qwen", "Qwen Code", "stdio", "qwen --acp", false, false),
-        new Agent("claude", "Claude Code", "stdio", "claude-code --acp", false, true),
-        new Agent("gateway", "Local Gateway", "http", "http://127.0.0.1:8080/v1 · openai-chat",
-            false, true));
+  public static AcpConfig agentsConfig() {
+    return new AcpConfig(1, "opencode", List.of(
+        new AgentProfile("opencode", "OpenCode", "opencode", List.of("acp"), true, Map.of()),
+        new AgentProfile("qwen", "Qwen Code", "qwen", List.of("--acp"), false, Map.of()),
+        new AgentProfile("claude", "Claude Code", "claude-code", List.of("--acp"), true, Map.of()),
+        new AgentProfile("gateway", "Local Gateway", "http://127.0.0.1:8080/v1 · openai-chat",
+            List.of(), true, Map.of())));
   }
 
   /**
