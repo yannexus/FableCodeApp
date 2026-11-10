@@ -13,7 +13,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
-- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 24 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 第 1 项（会话服务接线）已于 2026-11-09 落地**：`AcpSessionService` + `SessionController`，生产入口可发送 / 流式追加 / 取消 / 失败态；权限往返、真实数据源、持久化仍未开始。
+- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 24 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 第 1 项（会话服务接线）已于 2026-11-09 落地**：`AcpSessionService` + `SessionController`，生产入口可发送 / 流式追加 / 取消 / 失败态。**第 2 项（权限往返）已于 2026-11-10 落地**：行内审批 → `decidePermission` / `cancelPermission` → ACP `selected` / `cancelled`；真实数据源、持久化仍未开始。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -147,11 +147,9 @@
   JavaFX 外壳（`FxWindow` + `ui/shell/Workbench`：标题栏 / 双活动栏 / 左右面板 / 页签栏 / 状态栏）；
   面板空态；会话正文 `ConversationView` + Markdown（`MarkdownRenderer`）；主题 token + `ThemePaletteTest`；
   图标 `LucideIcon`；预览 fixture（`ui/shell/PreviewFixtures`）与场景图导出。
-- **未完成 · 阶段 A（UI 先做齐，2026-11-02 用户定的顺序）**：抽屉、行内审批块 + 结果行、工具活动行、
-  文件树 / 会话列表 / 分支条（预览数据接线）、多页签、设置页、Git 面板内容、输入器交互的视觉部分、代码块语法高亮。
-- **未完成 · 阶段 B（UI 评审后再接逻辑）**：会话服务接线（发消息 / 流式 / 取消）、权限往返、
-  真实数据源（目录 / Git / 会话索引）、设置页读写持久化、流式追底与 Jump to latest。
-- **测试**：`mvn -o test` → **74 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
+- **未完成 · 阶段 B 后续**：真实数据源（目录 / Git / 会话索引）、设置页读写持久化、流式追底与 Jump to latest；
+  工具调用行仍未接真实 `session/update`；真机 OpenCode 权限往返待验收（需模型密钥）。
+- **测试**：`mvn -o test` → **77 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
   UI 侧没有 JavaFX 渲染测试，验收靠场景图导出 + 像素量取。
 
 ## 历史：Swing 期 M2 事实（已作废，仅存档）
@@ -192,6 +190,7 @@
 - **`env` 不得存密钥**：GUI 要提示，日志只记键名不记值。
 - **Windows 路径与空格**：进程启动参数按数组原样传递，禁止走 shell 二次解析。
 - **`.properties` + `MessageFormat`**：单引号需双写（`It''s`），资源评审逐条检查；不得用 `Properties.load(InputStream)` 的 ISO-8859-1 老路径。
+- **ACP 权限线程是单线程 executor**：`AcpPermissionHandler` 在权限线程阻塞等待用户决定。取消整轮 / 关闭服务时**必须**唤醒等待者（`AcpSessionService.cancelPendingPermissions`），否则线程永久卡住，下一次权限请求永远不执行；daemon 线程不阻止退出，问题很隐蔽（2026-11-10）。
 - **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。
 - （历史，已作废）**文字抗锯齿由框架统一处理（2026-10-29，FableUI 0.1.2 / ADR-002）**：Swing 的 `Graphics2D` 默认**不做**文字抗锯齿，但没有进程级开关（实测 `UIManager.put(KEY_TEXT_ANTIALIASING, …)`、`-Dswing.aatext`、`-Dawt.useSystemAAFontSettings` **全部无效**）。FableUI 0.1.2 起由 `FTextSurface` 根容器在 `paint()` 入口注入一次、子孙经 `Graphics` 继承，策略在 `com.fable.paint.FTextAntialiasing`（`-Dfable.text.antialiasing=platform|grayscale|off`，默认 platform）。**应用层不要再出现任何抗锯齿代码**：内容区 / 弹窗各包一层 `new FTextSurface(...)` 即可，标题栏与 `FMessageBox` 框架已自带。
 - （历史，已作废）**按钮字号以组件字体为唯一真源（TD-001 已修，2026-10-29 / FableUI 0.1.2 / ADR-017）**：`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻同步到组件字体，之后布局 / 基线 / 绘制都读 `getFont()`，所以**不再需要**「先 `setFont` 再 `setMetrics`」的配对纪律。改字号仍推荐 `FButtonUI.setFontSize(...)`；`setMetrics` 与 `setFont` 谁后调用谁赢。

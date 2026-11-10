@@ -228,6 +228,22 @@ public final class AcpClient implements AutoCloseable {
     }
 
     /**
+     * 指定会话内仍在排队的权限请求数（含正在决策的那一条）。
+     *
+     * @param sessionId 会话 ID
+     * @return 数量
+     */
+    public int pendingPermissionCount(String sessionId) {
+        int count = 0;
+        for (PendingPermission pending : pendingPermissions.values()) {
+            if (pending.request().sessionId().equals(sessionId)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
      * 关闭连接与子进程；待处理权限请求统一回复 cancelled。
      */
     @Override

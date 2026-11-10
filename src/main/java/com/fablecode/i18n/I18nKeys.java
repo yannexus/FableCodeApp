@@ -400,6 +400,8 @@ public final class I18nKeys {
     public static final String UI_CHAT_EMPTY_TITLE = "ui.chat.empty_title";
     /** 空态：一句说明（带 Agent 名称占位）。 */
     public static final String UI_CHAT_EMPTY_BODY = "ui.chat.empty_body";
+    /** 空态：未连接 Agent 时的通用说明。 */
+    public static final String UI_CHAT_EMPTY_BODY_NO_AGENT = "ui.chat.empty_body_no_agent";
     /** 空态：唯一的示例行动（只填草稿，不直接发送）。 */
     public static final String UI_CHAT_EMPTY_ACTION = "ui.chat.empty_action";
     /** 系统提示：已切换分支（预览 fixture 用）。 */
@@ -855,6 +857,10 @@ public final class I18nKeys {
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：编码信息（{0}＝语言）。 */
     public static final String UI_FILE_META = "ui.file.meta";
+    /** 文件页签：二进制文件说明。 */
+    public static final String UI_FILE_BINARY = "ui.file.binary";
+    /** 文件页签：内容截断说明。 */
+    public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
 
     // ---- 会话头部 ----
     /** 会话详情浮层标题。 */
@@ -871,6 +877,8 @@ public final class I18nKeys {
     public static final String UI_SESSION_PROTOCOL = "ui.session.protocol";
     /** 会话详情：创建时间。 */
     public static final String UI_SESSION_CREATED = "ui.session.created";
+    /** 会话头部：未连接 Agent 时的芯片/名称占位。 */
+    public static final String UI_SESSION_AGENT_UNKNOWN = "ui.session.agent_unknown";
     /** 会话头部：当前状态（Working / Waiting / Ready）。 */
     public static final String UI_SESSION_WORKING = "ui.session.working";
 
@@ -883,6 +891,8 @@ public final class I18nKeys {
     public static final String UI_COMPOSER_MODEL_TITLE = "ui.composer.model_title";
     /** 输入器：模型选择器脚注。 */
     public static final String UI_COMPOSER_MODEL_FOOT = "ui.composer.model_foot";
+    /** 输入器：尚未拿到模型列表时芯片上的占位文案（不编造模型名）。 */
+    public static final String UI_COMPOSER_MODEL_UNKNOWN = "ui.composer.model_unknown";
     /** 输入器：空闲提示。 */
     public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
     /** 输入器：失败提示。 */

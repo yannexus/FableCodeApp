@@ -17,9 +17,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -39,7 +42,9 @@ import java.util.function.Supplier;
  * </p>
  *
  * <p>
- * 权限决策本轮仍用 {@link AcpPermissionHandler#denyAll()}（安全默认），行内审批往返是阶段 B 第 2 项。
+ * 权限往返：{@link AcpClient} 在独立的权限线程调用 {@link #awaitPermission}；这里把协议请求转成
+ * {@link Event.PermissionRequested} 事件，然后阻塞等待 UI 通过 {@link #decidePermission} 应答。
+ * 用户取消 / 关闭服务时会批量唤醒等待者，避免权限线程永久阻塞。
  * </p>
  */
 public final class AcpSessionService implements AutoCloseable {
@@ -66,6 +71,21 @@ public final class AcpSessionService implements AutoCloseable {
         record TextChunk(String text) implements Event {
         }
 
+        /**
+         * 待审批的权限请求（UI 渲染行内审批块）。
+         *
+         * @param requestId    应用内请求 ID（应答时回传，不展示）
+         * @param toolName     工具名（Agent 原文，不翻译）
+         * @param target       目标路径（Agent 原文，空串表示未指定）
+         * @param requestText  请求原文（命令 / 脚本，空串表示没有）
+         * @param options      协议选项（顺序即展示顺序）
+         * @param pendingCount 除本条外仍在排队的请求数
+         */
+        record PermissionRequested(String requestId, String toolName, String target,
+                                   String requestText, List<PermissionOption> options,
+                                   int pendingCount) implements Event {
+        }
+
         /** 本轮正常结束。 */
         record Completed(String stopReason) implements Event {
         }
@@ -80,6 +100,25 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 一个协议权限选项（UI 无关）。
+     *
+     * @param optionId 协议选项 ID，应答时原样回传
+     * @param label    展示文案（Agent 原文，不翻译）
+     * @param kind     协议 kind：allow_once / allow_always / reject_once / reject_always / 自定义
+     */
+    public record PermissionOption(String optionId, String label, String kind) {
+
+        /**
+         * 规范化字段，避免 UI 出现 null 分支。
+         */
+        public PermissionOption {
+            optionId = optionId == null ? "" : optionId;
+            label = label == null ? "" : label;
+            kind = kind == null ? "" : kind;
+        }
+    }
+
+    /**
      * 创建 ACP 客户端的钩子：生产走 {@link AcpClient#launch}，测试可注入带内存连接的客户端。
      */
     @FunctionalInterface
@@ -88,14 +127,15 @@ public final class AcpSessionService implements AutoCloseable {
         /**
          * 创建客户端。
          *
-         * @param profile Agent 启动定义
-         * @param cwd     工作目录
-         * @param updates 会话更新监听器
+         * @param profile    Agent 启动定义
+         * @param cwd        工作目录
+         * @param updates    会话更新监听器
+         * @param permissions 权限决策处理器
          * @return 客户端
          * @throws IOException 子进程启动失败
          */
-        AcpClient create(AgentProfile profile, Path cwd, Consumer<AcpSessionUpdate> updates)
-                throws IOException;
+        AcpClient create(AgentProfile profile, Path cwd, Consumer<AcpSessionUpdate> updates,
+                         AcpPermissionHandler permissions) throws IOException;
     }
 
     /** 事件出口；可能在 worker 或协议读线程上被调用，由调用方切回 UI 线程。 */
@@ -129,8 +169,18 @@ public final class AcpSessionService implements AutoCloseable {
     /** 本轮是否已取消：取消后不再发 Completed，避免终态重复。 */
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
+    /** 用户选定的 Agent id；空串表示使用配置里的默认 Agent。 */
+    private volatile String preferredAgentId = "";
+
     /** 关闭幂等标记。 */
     private final AtomicBoolean closed = new AtomicBoolean(false);
+
+    /** 应用内权限请求 ID 序号。 */
+    private final AtomicLong permissionSeq = new AtomicLong();
+
+    /** 待应答的权限请求：应用内 ID → 等待者。 */
+    private final ConcurrentHashMap<String, CompletableFuture<AcpPermissionDecision>>
+            permissionWaiters = new ConcurrentHashMap<>();
 
     /** 是否校验 Agent 命令可执行；注入客户端工厂（测试）时跳过。 */
     private final boolean checkCommand;
@@ -144,8 +194,7 @@ public final class AcpSessionService implements AutoCloseable {
     public AcpSessionService(Consumer<Event> sink) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
-                Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize(),
-                AcpClient::launch, true);
+                AppPaths.projectRoot(), AcpClient::launch, true);
     }
 
     /**
@@ -211,6 +260,8 @@ public final class AcpSessionService implements AutoCloseable {
             current = client;
             id = sessionId;
         }
+        // 先唤醒权限线程，再让协议层把待处理请求统一回 cancelled
+        cancelPendingPermissions();
         if (current == null || id == null) {
             return;
         }
@@ -225,6 +276,87 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 切换后续会话使用的 Agent。
+     *
+     * <p>
+     * 已连接时关闭当前客户端并清空会话，下一次发送会用新 Agent 重新握手与建会话；
+     * 调用方必须保证没有正在进行的提示词（{@code SessionController} 负责拦截）。
+     * </p>
+     *
+     * @param agentId 配置里的 Agent id；空串表示回到默认 Agent
+     * @return true 表示设置已生效
+     */
+    public boolean selectAgent(String agentId) {
+        if (closed.get()) {
+            return false;
+        }
+        String next = agentId == null ? "" : agentId;
+        synchronized (lock) {
+            if (next.equals(preferredAgentId)) {
+                return true;
+            }
+            preferredAgentId = next;
+            if (client != null) {
+                client.close();
+                client = null;
+                sessionId = null;
+                AppLog.info(LogChannel.ACP, "session_service_agent_switch agentId={0}", next);
+            }
+            return true;
+        }
+    }
+
+    /**
+     * 当前 ACP 会话 id。
+     *
+     * @return 会话 id；未建会话时为空串
+     */
+    public String currentSessionId() {
+        synchronized (lock) {
+            return sessionId == null ? "" : sessionId;
+        }
+    }
+
+    /**
+     * 回应用户的审批决定。
+     *
+     * @param requestId 事件里的应用内请求 ID
+     * @param optionId  协议选项 ID；{@code null} 表示取消整个请求
+     * @return true 表示找到了等待中的请求
+     */
+    public boolean decidePermission(String requestId, String optionId) {
+        CompletableFuture<AcpPermissionDecision> waiter = permissionWaiters.remove(requestId);
+        if (waiter == null) {
+            return false;
+        }
+        AcpPermissionDecision decision = optionId == null || optionId.isBlank()
+                ? AcpPermissionDecision.cancelled()
+                : AcpPermissionDecision.select(optionId);
+        AppLog.info(LogChannel.ACP, "permission_user_decision requestId={0} optionId={1}",
+                requestId, decision.isCancelled() ? "cancelled" : decision.optionId());
+        return waiter.complete(decision);
+    }
+
+    /**
+     * 取消一条待处理审批（对应行内审批的 Cancel request）。
+     *
+     * @param requestId 事件里的应用内请求 ID
+     * @return true 表示找到了等待中的请求
+     */
+    public boolean cancelPermission(String requestId) {
+        return decidePermission(requestId, null);
+    }
+
+    /**
+     * 批量唤醒所有等待中的审批（取消 / 关闭时用）。
+     */
+    private void cancelPendingPermissions() {
+        for (String requestId : List.copyOf(permissionWaiters.keySet())) {
+            decidePermission(requestId, null);
+        }
+    }
+
+    /**
      * 关闭服务：停止 worker、关闭连接与子进程。
      */
     @Override
@@ -232,6 +364,7 @@ public final class AcpSessionService implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        cancelPendingPermissions();
         worker.shutdownNow();
         AcpClient current;
         synchronized (lock) {
@@ -298,7 +431,10 @@ public final class AcpSessionService implements AutoCloseable {
             } catch (RuntimeException e) {
                 throw new StartFailure(I18nKeys.UI_ERROR_START, e);
             }
-            AgentProfile agent = config.selectAgent().orElse(null);
+            AgentProfile agent = config.findAgent(preferredAgentId)
+                    .filter(AgentProfile::isEnabled)
+                    .or(() -> config.selectAgent())
+                    .orElse(null);
             if (agent == null) {
                 throw new StartFailure(I18nKeys.UI_ERROR_NO_AGENT, null);
             }
@@ -308,7 +444,7 @@ public final class AcpSessionService implements AutoCloseable {
 
             AcpClient launched;
             try {
-                launched = clientFactory.create(agent, cwd, this::onUpdate);
+                launched = clientFactory.create(agent, cwd, this::onUpdate, this::awaitPermission);
             } catch (IOException e) {
                 throw new StartFailure(I18nKeys.ACP_ERROR_PROCESS_START, e);
             }
@@ -390,6 +526,165 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** 模型选项解析结果。 */
     record ModelOptions(List<String> models, String current) {
+    }
+
+    /**
+     * 权限处理器：把协议请求转成 UI 事件并阻塞等待用户决定。
+     *
+     * <p>
+     * 由 {@link AcpClient} 的权限线程调用，不能碰 JavaFX 节点；事件经 {@link #sink} 交给
+     * {@code SessionController} 切回 UI 线程。取消 / 关闭会通过 {@link #cancelPendingPermissions()}
+     * 唤醒这里，避免单线程权限执行器被永久占住。
+     * </p>
+     *
+     * @param request 协议权限请求
+     * @return 用户决定；等待被中断或关闭时返回 {@code cancelled}
+     */
+    private AcpPermissionDecision awaitPermission(AcpPermissionRequest request) {
+        String requestId = "perm-" + permissionSeq.incrementAndGet();
+        CompletableFuture<AcpPermissionDecision> waiter = new CompletableFuture<>();
+        permissionWaiters.put(requestId, waiter);
+
+        PermissionDetails details = describePermission(request.toolCall());
+        List<PermissionOption> options = new ArrayList<>();
+        for (AcpPermissionOption option : request.options()) {
+            options.add(new PermissionOption(option.optionId(), option.name(), option.kind()));
+        }
+        int pending = 0;
+        synchronized (lock) {
+            if (client != null) {
+                pending = Math.max(0, client.pendingPermissionCount(request.sessionId()) - 1);
+            }
+        }
+        AppLog.info(LogChannel.ACP, "permission_prompt requestId={0} toolCallId={1} options={2}",
+                requestId, request.toolCallId(), options.size());
+        try {
+            emit(new Event.PermissionRequested(requestId, details.toolName(), details.target(),
+                    details.requestText(), List.copyOf(options), pending));
+        } catch (RuntimeException e) {
+            // 事件出口异常时不能让权限线程永久等待
+            permissionWaiters.remove(requestId);
+            AppLog.warn(LogChannel.ACP, "permission_emit_failed requestId={0}", requestId);
+            return AcpPermissionDecision.cancelled();
+        }
+        try {
+            return waiter.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return AcpPermissionDecision.cancelled();
+        } catch (java.util.concurrent.ExecutionException e) {
+            AppLog.warn(LogChannel.ACP, "permission_wait_failed requestId={0}", requestId);
+            return AcpPermissionDecision.cancelled();
+        } finally {
+            permissionWaiters.remove(requestId);
+        }
+    }
+
+    /**
+     * 把协议 {@code toolCall} 映射成审批块要展示的三段文本。
+     *
+     * <p>
+     * 只读取结构化字段（title / kind / locations / rawInput 的常见键），不把整棵 JSON
+     * 倒进界面；请求原文截断到 2000 字符，避免超长脚本撑破会话。
+     * </p>
+     *
+     * @param toolCall 协议工具调用
+     * @return 展示字段
+     */
+    static PermissionDetails describePermission(JsonNode toolCall) {
+        if (toolCall == null || !toolCall.isObject()) {
+            return new PermissionDetails("", "", "");
+        }
+        String toolName = text(toolCall, "toolName");
+        if (toolName.isBlank()) {
+            toolName = text(toolCall, "title");
+        }
+        if (toolName.isBlank()) {
+            toolName = text(toolCall, "kind");
+        }
+
+        String target = "";
+        JsonNode locations = toolCall.get("locations");
+        if (locations != null && locations.isArray()) {
+            for (JsonNode location : locations) {
+                target = text(location, "path");
+                if (!target.isBlank()) {
+                    break;
+                }
+            }
+        }
+
+        JsonNode rawInput = toolCall.get("rawInput");
+        if (target.isBlank() && rawInput != null && rawInput.isObject()) {
+            for (String key : List.of("path", "filePath", "file", "cwd")) {
+                target = text(rawInput, key);
+                if (!target.isBlank()) {
+                    break;
+                }
+            }
+        }
+
+        String requestText = "";
+        if (rawInput != null && rawInput.isTextual()) {
+            requestText = rawInput.asText("");
+        } else if (rawInput != null && rawInput.isObject()) {
+            for (String key : List.of("command", "cmd", "script", "query")) {
+                requestText = text(rawInput, key);
+                if (!requestText.isBlank()) {
+                    break;
+                }
+            }
+        }
+        if (requestText.isBlank()) {
+            JsonNode content = toolCall.get("content");
+            if (content != null && content.isArray()) {
+                for (JsonNode block : content) {
+                    String text = block.path("content").path("text").asText("");
+                    if (text.isBlank()) {
+                        text = block.path("text").asText("");
+                    }
+                    if (!text.isBlank()) {
+                        requestText = text;
+                        break;
+                    }
+                }
+            }
+        }
+        return new PermissionDetails(toolName.trim(), clip(target.trim(), 500),
+                clip(requestText.trim(), 2000));
+    }
+
+    /**
+     * 读取文本字段；缺失或非文本时返回空串。
+     *
+     * @param node 对象
+     * @param key  字段名
+     * @return 文本
+     */
+    private static String text(JsonNode node, String key) {
+        JsonNode value = node == null ? null : node.get(key);
+        return value == null || !value.isTextual() ? "" : value.asText("");
+    }
+
+    /**
+     * 截断过长文本（按 Java 字符计），保留前缀。
+     *
+     * @param value 原文
+     * @param max   最大长度
+     * @return 截断结果
+     */
+    private static String clip(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
+    /**
+     * 审批块的展示字段。
+     *
+     * @param toolName    工具名
+     * @param target      目标
+     * @param requestText 请求原文
+     */
+    record PermissionDetails(String toolName, String target, String requestText) {
     }
 
     /**

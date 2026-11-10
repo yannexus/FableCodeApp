@@ -165,7 +165,8 @@ public final class SettingsPane extends HBox {
     readonlyBanner.setManaged(false);
     Label lock = new Label();
     lock.setGraphic(LucideIcon.create(LucideIcon.Glyph.LOCK, 14, "fx-readonly-icon"));
-    Label bannerText = new Label(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_READONLY, "C:\\FableCode\\acp"));
+    Label bannerText = new Label(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_READONLY,
+        parentDirectory(configPath)));
     bannerText.setWrapText(true);
     bannerText.getStyleClass().add("fx-readonly-text");
     readonlyBanner.getChildren().addAll(lock, bannerText);
@@ -519,6 +520,18 @@ public final class SettingsPane extends HBox {
    */
   public String pane() {
     return pane;
+  }
+
+  /**
+   * 配置文件所在目录（只读横幅里展示）。
+   *
+   * @param configPath 配置文件展示路径
+   * @return 目录
+   */
+  private static String parentDirectory(String configPath) {
+    String value = configPath == null ? "" : configPath;
+    int slash = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'));
+    return slash <= 0 ? value : value.substring(0, slash);
   }
 
   /**

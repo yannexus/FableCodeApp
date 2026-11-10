@@ -104,6 +104,49 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 追加一个条目，不清空已有内容（保留正在流式的消息节点）。
+   *
+   * <p>
+   * 权限请求到达时不能走 {@link #setItems(List)}：那会重建整条会话、丢掉流式状态。
+   * 这里只把新节点挂到末尾，并记录审批块位置供 {@link #scrollToApproval()} 使用。
+   * </p>
+   *
+   * @param item 条目
+   */
+  public void appendItem(ConversationItem item) {
+    Node node = render(item);
+    if (node == null) {
+      return;
+    }
+    scroll.setFitToHeight(false);
+    thread.setAlignment(Pos.TOP_LEFT);
+    thread.setMaxHeight(Region.USE_PREF_SIZE);
+    thread.getChildren().add(node);
+    if (item instanceof ApprovalRequest) {
+      approvalNode = node;
+    }
+    scroll.setVvalue(1.0);
+  }
+
+  /**
+   * 把待审批块就地替换成结果行（原型 {@code .approval-result}）。
+   *
+   * @param request 已决定的请求
+   * @param result  结果
+   */
+  public void resolveApproval(ApprovalRequest request, ApprovalResult result) {
+    Node node = render(result);
+    int index = approvalNode == null ? -1 : thread.getChildren().indexOf(approvalNode);
+    if (index >= 0) {
+      thread.getChildren().set(index, node);
+    } else {
+      thread.getChildren().add(node);
+    }
+    approvalNode = null;
+    scroll.setVvalue(1.0);
+  }
+
+  /**
    * 渲染条目列表。
    *
    * @param items 条目

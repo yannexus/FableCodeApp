@@ -98,25 +98,68 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setFiles(List<String[]> files) {
     tree.clear();
+    List<String> paths = new ArrayList<>(files.size());
+    List<FFileTree.Mark> marks = new ArrayList<>(files.size());
     for (String[] file : files) {
-      FFileTree.Mark mark = switch (file.length > 1 && file[1] != null ? file[1] : "") {
-        case "M" -> FFileTree.Mark.MODIFIED;
-        case "A" -> FFileTree.Mark.ADDED;
-        case "D" -> FFileTree.Mark.DELETED;
-        case "U" -> FFileTree.Mark.UNTRACKED;
-        default -> FFileTree.Mark.NONE;
-      };
-      tree.addFile(file[0], mark);
+      if (file == null || file.length == 0 || file[0] == null || file[0].isBlank()) {
+        continue;
+      }
+      paths.add(file[0]);
+      marks.add(markOf(file.length > 1 ? file[1] : ""));
     }
-    tree.addFolder("docs");
-    tree.addFolder("scripts");
-    tree.addFile("pom.xml");
-    tree.addFile("README.md");
+    tree.addFiles(paths, marks);
     for (FFileTree.Item root : tree.roots()) {
       applyIcons(root);
     }
-    tree.expandAll();
+    expandTopLevel();
     tree.refresh();
+  }
+
+  /**
+   * 补充空目录（真实扫描只返回文件，预览需要 docs / scripts 这类空目录）。
+   *
+   * @param folders 相对目录路径
+   */
+  public void setFolders(List<String> folders) {
+    if (folders == null || folders.isEmpty()) {
+      return;
+    }
+    for (String folder : folders) {
+      tree.addFolder(folder);
+    }
+    for (FFileTree.Item root : tree.roots()) {
+      applyIcons(root);
+    }
+    expandTopLevel();
+    tree.refresh();
+  }
+
+  /**
+   * 标记字母 → 树标记。
+   *
+   * @param mark 字母
+   * @return 标记
+   */
+  private static FFileTree.Mark markOf(String mark) {
+    return switch (mark == null ? "" : mark) {
+      case "M" -> FFileTree.Mark.MODIFIED;
+      case "A" -> FFileTree.Mark.ADDED;
+      case "D" -> FFileTree.Mark.DELETED;
+      case "U" -> FFileTree.Mark.UNTRACKED;
+      default -> FFileTree.Mark.NONE;
+    };
+  }
+
+  /**
+   * 只展开顶层目录：真实仓库上千个文件全展开会一次生成太多行。
+   */
+  private void expandTopLevel() {
+    tree.collapseAll();
+    for (FFileTree.Item root : tree.roots()) {
+      if (root.isDirectory()) {
+        root.expanded(true);
+      }
+    }
   }
 
   /**
@@ -133,6 +176,13 @@ public final class WorkspacePanelView extends VBox {
       item.icon(LucideIcon.create(code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE, 16,
           "fx-tree-file-icon"));
     }
+  }
+
+  /**
+   * 全部展开（预览场景用）。
+   */
+  public void expandAll() {
+    tree.expandAll();
   }
 
   /**

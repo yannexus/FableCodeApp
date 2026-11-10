@@ -153,6 +153,30 @@ public final class FxApp extends Application {
       region.resize(size[0], size[1]);
     }
     root.layout();
+    // 生产路径的工作区扫描在后台线程，结果经 Platform.runLater 回填。不能在 JavaFX
+    // 线程上阻塞等它（同线程会死锁），所以把出图排到延迟之后的事件里：
+    // -Dfablecode.shot.wait=1200 只用于生产态验收，默认 0 保持原来的同步出图。
+    long waitMs = Long.parseLong(System.getProperty("fablecode.shot.wait", "0"));
+    if (waitMs > 0) {
+      java.util.Timer timer = new java.util.Timer("fablecode-shot-wait", true);
+      timer.schedule(new java.util.TimerTask() {
+        @Override
+        public void run() {
+          Platform.runLater(() -> finishShot(root, path));
+        }
+      }, waitMs);
+      return;
+    }
+    finishShot(root, path);
+  }
+
+  /**
+   * 布局后的强制伪类 + 出图 + 退出（只有离屏截图会调用）。
+   *
+   * @param root 场景根
+   * @param path 输出路径
+   */
+  private static void finishShot(Parent root, String path) {
     // 伪类钩子放在第一次布局之后：页签 / 列表的行是布局期才生成的，提前找会 0 命中
     applyForcedPseudoClasses(root);
     root.applyCss();

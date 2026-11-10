@@ -1,0 +1,88 @@
+package com.fablecode.workspace;
+
+import com.fablecode.git.GitStatus;
+
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * 一次工作区扫描的结果。
+ *
+ * <p>
+ * 服务层只返回路径、变更标记、分支与 Git 状态；展示值（省略、图标、状态文案）由 UI 适配层决定。
+ * </p>
+ *
+ * @param root     项目根目录（绝对路径）
+ * @param files    文件列表（相对路径 + 变更标记）
+ * @param branches 本地分支名
+ * @param git      Git 状态
+ * @param error    扫描失败原因；成功时为 {@code null}
+ */
+public record WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<String> branches,
+                                GitStatus git, String error) {
+
+    /**
+     * 规范化集合，避免 UI 出现 null 分支。
+     */
+    public WorkspaceSnapshot {
+        files = files == null ? List.of() : List.copyOf(files);
+        branches = branches == null ? List.of() : List.copyOf(branches);
+        git = git == null ? new GitStatus("", true, List.of(), null) : git;
+    }
+
+    /**
+     * 扫描是否成功。
+     *
+     * @return 成功为 {@code true}
+     */
+    public boolean available() {
+        return error == null;
+    }
+
+    /**
+     * 当前分支名。
+     *
+     * @return 分支名；非仓库时为空串
+     */
+    public String branch() {
+        return git.branch();
+    }
+
+    /**
+     * 按相对路径查变更标记。
+     *
+     * @param path 相对路径
+     * @return 标记字母；没有变更时为空串
+     */
+    public String markOf(String path) {
+        if (path == null) {
+            return "";
+        }
+        String normalized = path.replace('\\', '/');
+        for (WorkspaceFile file : files) {
+            if (file.path().equals(normalized)) {
+                return file.mark();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 是否修改过（用于文件页签的 Modified 徽标）。
+     *
+     * @param path 相对路径
+     * @return 有变更标记时为 {@code true}
+     */
+    public boolean modified(String path) {
+        return !markOf(path).isBlank();
+    }
+
+    /**
+     * 文件总数。
+     *
+     * @return 数量
+     */
+    public int fileCount() {
+        return files.size();
+    }
+}

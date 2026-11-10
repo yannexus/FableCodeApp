@@ -1,7 +1,13 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.agent.AcpConfig;
+import com.fablecode.agent.AcpConfigRepository;
+import com.fablecode.agent.AgentProfile;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.LogSystem;
+import com.fablecode.runtime.AppPaths;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
@@ -13,12 +19,23 @@ import com.fablecode.ui.components.FTabBar;
 import com.fablecode.ui.components.FTabItem;
 import com.fablecode.ui.components.FTextField;
 import com.fablecode.ui.icon.LucideIcon;
+import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fablecode.workspace.FileContent;
+import com.fablecode.workspace.WorkspaceService;
+import com.fablecode.workspace.WorkspaceSnapshot;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -134,6 +151,31 @@ public final class Workbench extends StackPane {
 
   /** 生产路径的会话服务接线；预览场景为 null（AGENTS.md §6.3 第 8 条：fixture 不接生产路径）。 */
   private SessionController sessionController;
+
+  /** 工作区服务：目录扫描 / 文件读取 / Git 汇总。 */
+  private final WorkspaceService workspaceService = new WorkspaceService();
+
+  /** 工作区后台线程：扫描与 Git 命令不占 JavaFX 应用线程。 */
+  private final ExecutorService workspaceExecutor = Executors.newSingleThreadExecutor(runnable -> {
+    Thread thread = new Thread(runnable, "fablecode-workspace");
+    thread.setDaemon(true);
+    return thread;
+  });
+
+  /** 当前项目根目录；预览场景为 null。 */
+  private Path projectRoot;
+
+  /** 最近一次工作区扫描结果。 */
+  private WorkspaceSnapshot workspace;
+
+  /** 配置里的 Agent（生产路径）。 */
+  private List<Agent> configuredAgents = List.of();
+
+  /** 默认 Agent id。 */
+  private String defaultAgentId = "";
+
+  /** 扫描序号：只接受最后一次请求的结果。 */
+  private int workspaceToken;
 
   /** 设置页。 */
   private SettingsPane settingsPane;
@@ -431,7 +473,8 @@ public final class Workbench extends StackPane {
         LucideIcon.create(LucideIcon.Glyph.PLUS, 16, "fx-tab-tool-icon"));
     create.tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
     create.setOnAction(event -> openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
-        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE));
+        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
+        currentAgentName()));
 
     tabBar.tools().getChildren().addAll(more, create);
   }
@@ -492,7 +535,7 @@ public final class Workbench extends StackPane {
    * 打开（或复用）会话页签。
    */
   private SessionPane openSessionTab(String title, String emptyTitle, List<com.fablecode.ui.conversation.ConversationItem> items,
-                                     SessionState state) {
+                                     SessionState state, String agentName) {
     String id = "session";
     SessionPane pane = sessionPane;
     if (pane == null || tabBar.item(id) == null) {
@@ -505,7 +548,22 @@ public final class Workbench extends StackPane {
       pane.setOnApproval((request, option) -> {
       }, request -> {
       });
+      pane.setOnStateChanged(this::updateStatus);
       sessionPane = pane;
+      if (preview.isBlank()) {
+        // 关闭全部页签后再「新建会话」会走这里重新造 SessionPane：必须把真实
+        // Agent 目录、当前 Agent 名、工作目录重新注入，否则三个芯片只剩权限档位，
+        // 会话控制器也还绑在旧 pane 上（Send / Stop / 审批全部失效）。
+        pane.setAgents(configuredAgents);
+        pane.setAgentName(currentAgentName());
+        if (projectRoot != null) {
+          pane.setSessionDetails("", projectRoot.toString(), "");
+        }
+        if (sessionController != null) {
+          sessionController.close();
+        }
+        sessionController = new SessionController(pane);
+      }
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, title,
           LucideIcon.create(LucideIcon.Glyph.MESSAGE, TAB_ICON, "fx-tab-icon")), true);
@@ -517,8 +575,9 @@ public final class Workbench extends StackPane {
     }
     pane.setState(state);
     if (items.isEmpty()) {
-      pane.showEmpty(emptyState(emptyTitle,
-          I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, "OpenCode")));
+      pane.showEmpty(emptyState(emptyTitle, agentName == null || agentName.isBlank()
+          ? I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY_NO_AGENT)
+          : I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, agentName)));
     } else {
       pane.setItems(items);
     }
@@ -537,8 +596,11 @@ public final class Workbench extends StackPane {
       tabBar.select(id);
       return;
     }
+    WorkbenchModel.FilePreview file = previewFile(path);
+    if (file == null) {
+      return;
+    }
     FilePane pane = new FilePane();
-    WorkbenchModel.FilePreview file = PreviewFixtures.filePreview(path);
     pane.setFile(file);
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
@@ -552,14 +614,77 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 取文件预览：预览场景读 fixture，生产路径读真实工作区。
+   *
+   * @param path 相对路径
+   * @return 预览；文件不存在 / 路径非法时返回 null
+   */
+  private WorkbenchModel.FilePreview previewFile(String path) {
+    if (!preview.isBlank()) {
+      return PreviewFixtures.filePreview(path);
+    }
+    if (workspace == null || projectRoot == null) {
+      return null;
+    }
+    boolean modified = workspace.modified(path);
+    Optional<FileContent> content = workspaceService.readFile(projectRoot, path, modified);
+    if (content.isEmpty()) {
+      return null;
+    }
+    FileContent file = content.get();
+    String text = file.binary() ? I18n.get(I18nKeys.UI_FILE_BINARY) : file.content();
+    if (file.truncated()) {
+      text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
+    }
+    return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified());
+  }
+
+  /**
+   * 无页签空态里的「打开文件」目标：预览用原型路径，生产用真实工作区文件。
+   *
+   * @return 相对路径；没有可选文件时为空串
+   */
+  private String emptyPaneFile() {
+    if (!preview.isBlank()) {
+      return "src/main/java/com/fablecode/acp/AcpClient.java";
+    }
+    if (workspace == null || workspace.files().isEmpty()) {
+      return "";
+    }
+    for (var file : workspace.files()) {
+      if ("README.md".equalsIgnoreCase(file.path())) {
+        return file.path();
+      }
+    }
+    return workspace.files().get(0).path();
+  }
+
+  /**
+   * 路径最后一段。
+   *
+   * @param path 路径
+   * @return 文件名
+   */
+  private static String fileNameOf(String path) {
+    if (path == null || path.isBlank()) {
+      return "";
+    }
+    String normalized = path.replace('\\', '/');
+    return normalized.substring(normalized.lastIndexOf('/') + 1);
+  }
+
+  /**
    * 打开设置页签。
    */
   private SettingsPane openSettings(String paneId, String state) {
     String id = "settings";
     SettingsPane pane = settingsPane;
     if (pane == null) {
-      pane = new SettingsPane(PreviewFixtures.agents(), PreviewFixtures.configPath(),
-          PreviewFixtures.logDirectory());
+      boolean previewMode = !preview.isBlank();
+      pane = new SettingsPane(
+          previewMode ? PreviewFixtures.agents() : configuredAgents,
+          previewMode ? PreviewFixtures.configPath() : AppPaths.acpConfigFile().toString(),
+          previewMode ? PreviewFixtures.logDirectory() : AppPaths.logsDirectory().toString());
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
@@ -594,11 +719,15 @@ public final class Workbench extends StackPane {
     FButton newSession = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_NEW_SESSION))
         .icon(LucideIcon.create(LucideIcon.Glyph.PLUS, 15, "fx-button-icon-shape"));
     newSession.setOnAction(event -> openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
-        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE));
-    FButton openFile = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_OPEN_FILE, "AcpClient.java"))
+        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
+        currentAgentName()));
+    String openTarget = emptyPaneFile();
+    FButton openFile = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_OPEN_FILE,
+            fileNameOf(openTarget)))
         .icon(LucideIcon.create(LucideIcon.Glyph.FILE_CODE, 15, "fx-button-icon-shape"));
-    openFile.setOnAction(event -> openFileTab(
-        "src/main/java/com/fablecode/acp/AcpClient.java"));
+    openFile.setOnAction(event -> openFileTab(openTarget));
+    openFile.setVisible(!openTarget.isBlank());
+    openFile.setManaged(!openTarget.isBlank());
 
     HBox actions = new HBox(8, newSession, openFile);
     actions.setAlignment(Pos.CENTER);
@@ -699,7 +828,7 @@ public final class Workbench extends StackPane {
         }
       }
       openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-          List.of(), session.state());
+          List.of(), session.state(), session.agent());
     });
 
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
@@ -711,6 +840,7 @@ public final class Workbench extends StackPane {
     FIconButton refresh = new FIconButton(
         LucideIcon.create(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
     refresh.tooltip(I18n.get(I18nKeys.UI_GIT_REFRESH));
+    refresh.setOnAction(event -> refreshWorkspace());
     rightPanel.tools().getChildren().add(refresh);
     rightPanel.setCollapsed(true);
   }
@@ -747,6 +877,7 @@ public final class Workbench extends StackPane {
     if (secondTooltip != null) {
       FIconButton refresh = new FIconButton(lucide(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
       refresh.tooltip(secondTooltip);
+      refresh.setOnAction(event -> refreshWorkspace());
       leftPanel.tools().getChildren().add(refresh);
     }
   }
@@ -861,9 +992,21 @@ public final class Workbench extends StackPane {
    */
   private void openDrawer(String id) {
     activeDrawer = id;
+    if (DRAWER_LOGS.equals(id) && preview.isBlank()) {
+      drawerPanes.put(DRAWER_LOGS, buildLogsPane(realLogs()));
+    }
     drawer.tabStrip().select(id);
     drawer.setContent(drawerPanes.get(id));
     drawer.setCollapsed(false);
+  }
+
+  /**
+   * 生产路径：内存环形缓冲里的真实日志行。
+   *
+   * @return 最近 200 条
+   */
+  private static List<LogEntry> realLogs() {
+    return LogModelMapper.rows(LogSystem.ringBuffer().snapshot(), 200);
   }
 
   /**
@@ -998,6 +1141,7 @@ public final class Workbench extends StackPane {
     if (sessionController != null) {
       sessionController.close();
     }
+    workspaceExecutor.shutdownNow();
   }
 
   /**
@@ -1005,15 +1149,7 @@ public final class Workbench extends StackPane {
    */
   private void applyScene() {
     if (preview.isBlank()) {
-      SessionPane pane = openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
-          I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE);
-      // 只在生产路径接真实会话服务：预览 24 个场景必须保持逐像素一致
-      sessionController = new SessionController(pane);
-      showLeftPanel(PANEL_WORKSPACE);
-      leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
-          I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
-      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
-      updateTitleBar("session");
+      initProduction();
       return;
     }
 
@@ -1024,6 +1160,8 @@ public final class Workbench extends StackPane {
           I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
     } else if (PANEL_WORKSPACE.equals(spec.left())) {
       workspaceView.setFiles(PreviewFixtures.workspaceFiles());
+      workspaceView.setFolders(PreviewFixtures.workspaceFolders());
+      workspaceView.expandAll();
       workspaceView.setBranches(PreviewFixtures.branches());
       workspaceView.setSnapshot(spec.git());
       leftPanel.setContent(workspaceView);
@@ -1035,8 +1173,13 @@ public final class Workbench extends StackPane {
     }
 
     openSessionTab(spec.sessionTitle(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-        spec.items(), spec.state());
+        spec.items(), spec.state(), "OpenCode");
     sessionPane.setPermissionMode(spec.permission());
+    sessionPane.setAgents(PreviewFixtures.agentPicker());
+    sessionPane.setAgentName("OpenCode");
+    sessionPane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
+    String[] details = PreviewFixtures.sessionDetails();
+    sessionPane.setSessionDetails(details[0], details[1], details[2]);
 
     if (spec.settings()) {
       openSettings(spec.settingsPane(), spec.agentsState());
@@ -1069,6 +1212,135 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 生产入口：接真实数据源，不加载任何 fixture。
+   *
+   * <p>Agent 来自 {@code acp/acp.json}（缺失或非法时回退内置模板），工作区与 Git 来自
+   * {@link AppPaths#projectRoot()}，模型列表等 ACP {@code session/new} 的 configOptions 回填，
+   * 日志来自内存环形缓冲。目录扫描与 git 命令走后台线程，结果回到 JavaFX 线程后一次性回填
+   * （DESIGN.md §12）。</p>
+   */
+  private void initProduction() {
+    projectRoot = AppPaths.projectRoot();
+    if (Files.isDirectory(projectRoot)) {
+      Path name = projectRoot.getFileName();
+      if (name != null) {
+        projectName.setText(name.toString());
+      }
+    }
+    loadAgentCatalog();
+
+    // openSessionTab 的新建分支会注入真实 Agent 目录并挂载 SessionController
+    openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
+        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
+        currentAgentName());
+    showLeftPanel(PANEL_WORKSPACE);
+    updateTitleBar("session");
+    refreshWorkspace();
+  }
+
+  /**
+   * 从真实配置构造 Settings 表格与输入器 Agent 选择器共用的列表。
+   *
+   * <p>配置里只有 {@code command / args}，没有 transport 字段，因此 transport 固定 stdio，
+   * Endpoint 用 command 与 args 拼出（UI 不解析协议、不读配置文件，只调用仓库服务）。</p>
+   */
+  private void loadAgentCatalog() {
+    AcpConfig config;
+    try {
+      config = new AcpConfigRepository(new ObjectMapper())
+          .loadFromAppRoot(AppPaths.appRoot());
+    } catch (RuntimeException e) {
+      // 内置模板也读不到时不能让界面起不来：列表为空，空态走 no-agent 文案
+      config = new AcpConfig(1, "", List.of());
+    }
+    defaultAgentId = config.selectAgent().map(AgentProfile::id).orElse("");
+    List<Agent> agents = new ArrayList<>();
+    for (AgentProfile profile : config.agents()) {
+      StringBuilder endpoint = new StringBuilder();
+      if (profile.command() != null && !profile.command().isBlank()) {
+        endpoint.append(profile.command());
+      }
+      for (String arg : profile.args()) {
+        if (arg != null && !arg.isBlank()) {
+          if (endpoint.length() > 0) {
+            endpoint.append(' ');
+          }
+          endpoint.append(arg);
+        }
+      }
+      agents.add(new Agent(profile.id(), profile.displayName(), "stdio", endpoint.toString(),
+          profile.id().equals(defaultAgentId), profile.isEnabled()));
+    }
+    configuredAgents = List.copyOf(agents);
+  }
+
+  /**
+   * 当前 Agent 显示名：优先配置里的默认项，其次第一个启用项。
+   *
+   * @return 名称；没有可用 Agent 时为空串（空态用 no-agent 文案）
+   */
+  private String currentAgentName() {
+    return configuredAgents.stream()
+        .filter(agent -> agent.enabled() && agent.id().equals(defaultAgentId))
+        .findFirst()
+        .or(() -> configuredAgents.stream().filter(Agent::enabled).findFirst())
+        .map(Agent::name)
+        .orElse("");
+  }
+
+  /**
+   * 重新扫描工作区：首屏、左栏刷新、右栏 Git 刷新共用同一条路径。
+   *
+   * <p>{@code workspaceToken} 保证只接受最后一次请求的结果，避免连续点击刷新时
+   * 旧结果后到把界面写回去。</p>
+   */
+  private void refreshWorkspace() {
+    if (!preview.isBlank() || projectRoot == null || !Files.isDirectory(projectRoot)) {
+      return;
+    }
+    final Path root = projectRoot;
+    final int token = ++workspaceToken;
+    workspaceExecutor.submit(() -> {
+      WorkspaceSnapshot snapshot = workspaceService.scan(root);
+      Platform.runLater(() -> {
+        if (token == workspaceToken) {
+          applyWorkspace(snapshot);
+        }
+      });
+    });
+  }
+
+  /**
+   * 把扫描结果回填到文件树 / 分支条 / Git 面板。
+   *
+   * @param snapshot 工作区快照
+   */
+  private void applyWorkspace(WorkspaceSnapshot snapshot) {
+    workspace = snapshot;
+    WorkbenchModel.GitSnapshot git = WorkspaceModelMapper.snapshot(snapshot);
+    gitPanel.setSnapshot(git);
+    if (!snapshot.available() || snapshot.files().isEmpty()) {
+      workspaceView.setFiles(List.of());
+      workspaceView.setBranches(List.of());
+      workspaceView.setSnapshot(git);
+      if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
+        leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
+            I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
+      }
+      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
+      return;
+    }
+    workspaceView.setFiles(WorkspaceModelMapper.files(snapshot.files()));
+    workspaceView.setBranches(WorkspaceModelMapper.branches(snapshot.branches(), snapshot.branch()));
+    workspaceView.setSnapshot(git);
+    if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
+      leftPanel.setContent(workspaceView);
+    }
+    statusBar.setStatus(FStatusBar.Status.READY,
+        detail(I18n.get(I18nKeys.STATUS_READY), snapshot.branch()));
+  }
+
+  /**
    * 填抽屉内容（只在预览场景调用）。
    */
   private void fillDrawer() {
@@ -1091,14 +1363,16 @@ public final class Workbench extends StackPane {
     outputPane.getStyleClass().add("fx-drawer-pane");
     drawerPanes.put(DRAWER_OUTPUT, outputPane);
 
-    drawerPanes.put(DRAWER_LOGS, buildLogsPane());
+    drawerPanes.put(DRAWER_LOGS, buildLogsPane(PreviewFixtures.logs()));
     drawer.setContent(drawerPanes.get(activeDrawer));
   }
 
   /**
    * 日志抽屉：过滤条 + 日志行。
+   *
+   * @param logs 日志行
    */
-  private Node buildLogsPane() {
+  private Node buildLogsPane(List<LogEntry> logs) {
     VBox pane = new VBox();
     pane.getStyleClass().addAll("fx-drawer-pane", "fx-log-pane");
 
@@ -1112,7 +1386,6 @@ public final class Workbench extends StackPane {
     follow.getStyleClass().add("fx-log-follow");
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
-    List<LogEntry> logs = PreviewFixtures.logs();
     Label count = new Label(I18n.get(I18nKeys.UI_LOG_BUFFER, logs.size()));
     count.getStyleClass().add("fx-log-count");
     FIconButton clear = new FIconButton(

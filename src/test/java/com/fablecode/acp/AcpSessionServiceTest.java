@@ -161,6 +161,128 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 权限往返：Agent 请求审批 → UI 选择 allow_once → 协议收到 selected 应答，本轮继续。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void permissionDecisionRoundTrip() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+
+        notifyPermission(41, "call_1");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        AcpSessionService.Event event = take();
+        assertTrue(event instanceof AcpSessionService.Event.PermissionRequested);
+        AcpSessionService.Event.PermissionRequested permission =
+                (AcpSessionService.Event.PermissionRequested) event;
+        assertEquals("Run command", permission.toolName());
+        assertEquals("C:\\work\\fablecode", permission.target());
+        assertEquals("mvn -q -DskipTests compile", permission.requestText());
+        assertEquals(0, permission.pendingCount());
+        assertEquals(List.of(
+                new AcpSessionService.PermissionOption("allow-once", "Allow once", "allow_once"),
+                new AcpSessionService.PermissionOption("reject-once", "Reject", "reject_once")),
+                permission.options());
+
+        assertTrue(service.decidePermission(permission.requestId(), "allow-once"));
+
+        JsonNode permissionResponse = MAPPER.readTree(agentReader.readLine());
+        assertEquals(41, permissionResponse.path("id").asLong());
+        assertEquals("selected",
+                permissionResponse.path("result").path("outcome").path("outcome").asText());
+        assertEquals("allow-once",
+                permissionResponse.path("result").path("outcome").path("optionId").asText());
+
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 取消审批回传 cancelled outcome，而不是伪造一个 reject 选项。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void permissionCancelRespondsCancelled() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+
+        notifyPermission(42, "call_2");
+        take();
+        take();
+        AcpSessionService.Event.PermissionRequested permission =
+                (AcpSessionService.Event.PermissionRequested) take();
+
+        assertTrue(service.cancelPermission(permission.requestId()));
+
+        JsonNode permissionResponse = MAPPER.readTree(agentReader.readLine());
+        assertEquals("cancelled",
+                permissionResponse.path("result").path("outcome").path("outcome").asText());
+
+        respond(prompt, "{\"stopReason\":\"cancelled\"}");
+        assertEquals(new AcpSessionService.Event.Completed("cancelled"), take());
+    }
+
+    /**
+     * 取消整轮时唤醒等待中的审批线程，后续请求不会被卡死。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void cancelWakesPendingPermission() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+
+        notifyPermission(43, "call_3");
+        take();
+        take();
+        take();
+
+        service.cancel();
+        assertEquals(new AcpSessionService.Event.Cancelled(), take());
+
+        // 出站可能是 session/cancel 通知与权限应答，顺序不定：循环读到 id=43 的应答
+        boolean sawCancel = false;
+        JsonNode permissionResponse = null;
+        for (int i = 0; i < 4 && (permissionResponse == null || !sawCancel); i++) {
+            JsonNode line = MAPPER.readTree(agentReader.readLine());
+            if ("session/cancel".equals(line.path("method").asText())) {
+                sawCancel = true;
+            }
+            if (line.path("id").asLong() == 43) {
+                permissionResponse = line;
+            }
+        }
+        assertTrue(sawCancel, "应发出 session/cancel 通知");
+        assertNotNull(permissionResponse, "权限请求应收到 cancelled 应答");
+        assertEquals("cancelled",
+                permissionResponse.path("result").path("outcome").path("outcome").asText());
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "取消后不应出现第二个终态");
+
+        respond(prompt, "{\"stopReason\":\"cancelled\"}");
+    }
+
+    /**
      * 配置里没有可用 Agent 时直接失败，且不会启动客户端。
      *
      * @throws Exception 等待失败
@@ -170,7 +292,7 @@ class AcpSessionServiceTest {
         service = new AcpSessionService(events::add,
                 () -> new AcpConfig(1, "missing", List.of()),
                 Path.of(".").toAbsolutePath().normalize(),
-                (profile, cwd, updates) -> {
+                (profile, cwd, updates, permissions) -> {
                     throw new AssertionError("无 Agent 时不应启动客户端");
                 });
 
@@ -204,10 +326,9 @@ class AcpSessionServiceTest {
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
                 Path.of(".").toAbsolutePath().normalize(),
-                (profile, cwd, updates) -> {
+                (profile, cwd, updates, permissions) -> {
                     // 包内构造：测试用连接没有子进程管理器
-                    AcpClient client = new AcpClient(null, connection, updates,
-                            AcpPermissionHandler.denyAll());
+                    AcpClient client = new AcpClient(null, connection, updates, permissions);
                     connection.start();
                     return client;
                 });
@@ -250,6 +371,27 @@ class AcpSessionServiceTest {
         writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
                 + "\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\","
                 + "\"content\":{\"type\":\"text\",\"text\":\"" + text + "\"}}}}");
+    }
+
+    /**
+     * 推一条权限请求（Agent → 客户端）。
+     *
+     * @param id          JSON-RPC 请求 id
+     * @param toolCallId  工具调用 ID
+     * @throws IOException 写入失败
+     */
+    private void notifyPermission(long id, String toolCallId) throws IOException {
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + id
+                + ",\"method\":\"session/request_permission\",\"params\":{"
+                + "\"sessionId\":\"s1\",\"toolCall\":{"
+                + "\"toolCallId\":\"" + toolCallId + "\","
+                + "\"title\":\"Run command\",\"kind\":\"execute\","
+                + "\"locations\":[{\"path\":\"C:\\\\work\\\\fablecode\"}],"
+                + "\"rawInput\":{\"command\":\"mvn -q -DskipTests compile\"}},"
+                + "\"options\":["
+                + "{\"optionId\":\"allow-once\",\"name\":\"Allow once\",\"kind\":\"allow_once\"},"
+                + "{\"optionId\":\"reject-once\",\"name\":\"Reject\",\"kind\":\"reject_once\"}"
+                + "]}}");
     }
 
     /**

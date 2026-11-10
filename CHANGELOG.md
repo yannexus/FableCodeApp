@@ -1,5 +1,82 @@
 # 变更记录
 
+## 2026-11-10 · 回归修复：Agent 浮层文字不居中 + 两个输入器芯片消失
+
+- **用户反馈**：Agent 选择面板里 `OpenCode` 文字不垂直居中；模型选择组件不见；新开会话后只剩权限档位。
+- **根因 1（浮层）**：`PopoverItem` 为支持两行版式把标题放进 `VBox textBox`，而 `HBox.fillHeight`
+  默认会把该 VBox 拉到整行高，VBox 又默认 `TOP_LEFT` 对齐，于是**单行**条目的标题贴在上沿。
+  旧 `FMenuItem` 直接放 `Label`（自带垂直居中），换成两行组件后这一条退化没被发现。
+  临时探针实测：修复前 `topPad=0 / bottomPad=12`（delta 12），改 `textBox` 单行 `CENTER_LEFT` 后
+  `6 / 6`（delta 0）；`description()` 里两行版式显式改回 `TOP_LEFT`，权限档位外观不变。
+- **根因 2（芯片）**：`SessionPane.updateComposer()` 在 `agentName` 为空 / `modelOptions` 为空时
+  `setVisible(false)`；真实数据源接线后生产未连 ACP 就没有模型列表，于是模型芯片整枚消失。
+  又因 `Workbench.openSessionTab()` 在**新建** `SessionPane` 时没有重新注入 Agent 目录、Agent 名，
+  关闭全部页签再新建会话就只剩权限芯片；`SessionController` 还绑在旧 pane 上（Send / Stop / 审批会失效）。
+- **修复**：两个芯片改为常显，用 `No agent`（已有）/ 新增 `No model`（`ui.composer.model_unknown`，
+  两份 properties 同步）占位，**不编造名称**，连接后由真实列表覆盖；
+  `openSessionTab` 的新建分支统一注入 `configuredAgents` / `currentAgentName()` / 工作目录并重挂 controller，
+  `initProduction()` 里重复的三行注入删掉。
+- **规格同步**：`docs/UI_DESIGN.md` §6.3 把「数据未到就隐藏芯片」改成「常显 + 占位」，
+  修订理由记在 `.mem/DOC-REVISIONS.md`；与 §6.3 原有的「任何宽度下都完整显示」对齐。
+  原型 `design/ui-prototype.html` 未改。
+- **验证**：`mvn -o test` 92 通过 / 4 跳过；`check-i18n.ps1` 通过；
+  24 个评审场景与修复前**逐像素 24/24 完全相同**（`standard` 对 08:52 基线也 diff 0）；
+  生产态截图操作栏恢复 `OpenCode` / `No model` / `Allow file edits` 三枚芯片。
+
+## 2026-11-10 · 阶段 B 第 3 项：真实数据源接线（收尾）
+
+- **背景**：上一会话（IntelliJ / OpenCode 线程「项目整体复盘」）在写这批改动时因
+  `provider.free-limit` 中断，留下 `Workbench.java` 5 处编译错误（缺 `currentAgentName()` /
+  `refreshWorkspace()` / `initProduction()`，生产分支还留着旧的 4 参 `openSessionTab`），
+  全程没跑过测试、没提交。本轮把断点接上并补完验证。
+- **Agent / 模型去模拟化**：生产路径的 Settings Agents 表、输入器 Agent 选择器改从
+  `AcpConfigRepository.loadFromAppRoot()`（`acp/acp.json`，缺失或非法回退内置模板）读取；
+  模型列表只由 ACP `session/new` 的 `configOptions` 回填，未连接时隐藏。
+  `SessionPane` 的硬编码 `OpenCode / Qwen Code / Claude Code` 与 `gpt-4o / claude-sonnet-4 / qwen-coder`
+  默认值已删除；模拟列表只留在 `PreviewFixtures`，且仅 `-Dfablecode.preview=` 下加载。
+  标题栏项目名、只读横幅路径、状态栏分支也都改成真实值。
+- **工作区 / Git / 日志**：新增 `com.fablecode.workspace` 包（`WorkspaceService` 目录扫描 /
+  只读文件读取 / 体积与深度上限 / 忽略构建目录 / 路径穿越防护）与 `ui/shell/WorkspaceModelMapper`、
+  `LogModelMapper`；`GitService` 加 ahead/behind 与 `listBranches`。
+  生产启动以 `AppPaths.projectRoot()`（`-Dfablecode.project` 可覆盖）为项目根，后台线程扫描后
+  `Platform.runLater` 回填文件树、分支条、Git 面板、状态栏，`workspaceToken` 丢弃过期结果；
+  文件页签读真实文件；Logs 抽屉读 `LogSystem.ringBuffer()`；`close()` 关掉后台线程。
+- **边界（不虚报）**：**会话索引仍未接**——生产路径会话列表保持空态，设置页读写持久化、
+  流式追底 / Jump to latest 也未做。这几项仍留在 `.agents/TODO.md`。
+- **验收钩子**：`FxApp` 加 `-Dfablecode.shot.wait=<ms>`，仅离屏截图模式生效，把出图排到延迟后的
+  JavaFX 事件里，用于等后台扫描回填；默认 0，不改变原有同步出图。
+- **验证**：`mvn -o test` **92 项通过 / 4 跳过**（新增 `WorkspaceServiceTest` 7 项、
+  `WorkspaceModelMapperTest` 5 项、`LogModelMapperTest` 3 项）；`check-i18n.ps1` 通过；
+  24 个评审场景全部离屏出图，`standard` 与 08:52 基线逐像素 **diff 0**；
+  生产态 `-Dfablecode.shot.wait=1500` 截图可见真实文件树 / `master` 分支 / Git 变更标记 /
+  `OpenCode` Agent（左栏差异 18091 px，其余区域不变）。
+- **影响范围**：`Workbench.java`、`FxApp.java`、上批新增的 `workspace/*` 与两个 mapper、
+  `AppPaths`、`GitService`、`GitStatus`、`AcpSessionService`、`SessionPane`、`SessionController`、
+  `SettingsPane`、`PreviewFixtures`、`FFileTree`、`ConversationView`、`I18nKeys` 与两份 properties；
+  文档 `docs/HANDOFF.md`、`.agents/TODO.md`、`.mem/2026-11-10.md`。不动 `design/` 原型。
+
+## 2026-11-10 · 阶段 B 第 2 项：权限往返接线
+
+- **服务侧**：`AcpSessionService.ClientFactory` 增加 `AcpPermissionHandler` 参数；`AcpClient`
+  在权限线程调用服务处理器。服务把协议请求转成 `Event.PermissionRequested`
+  （requestId / toolName / target / requestText / options / pendingCount），随后阻塞等待 UI 决定。
+- **决定回传**：新增 `decidePermission(requestId, optionId)` 与 `cancelPermission(requestId)`；
+  `selected` / `cancelled` 由 `AcpClient` 按协议原样回传。取消整轮与关闭服务会批量唤醒等待者，
+  避免单线程权限执行器被永久占住。
+- **展示映射**：`describePermission` 只取 `title / kind / locations / rawInput` 的结构化字段
+  （command / cmd / script / query、path / filePath / file / cwd），请求原文截断 2000 字，
+  不把整棵 JSON 倒进界面；`rawInput` 不写日志。
+- **UI**：`SessionController` 收到审批事件时先定稿当前流式消息，再在末尾追加审批块（不整表重建）；
+  决定后原地替换成结果行。协议 kind → `ApprovalOptionKind`，自定义选项按原文展示；
+  Stop / 失败 / 完成时未决审批统一按 cancelled 收尾。状态栏通过 `SessionPane.setOnStateChanged`
+  跟随 Running / Waiting / Failed 更新，Waiting 带工具名。
+- **审计**：服务记 `permission_prompt`（requestId / toolCallId / 选项数）与
+  `permission_user_decision`（requestId / optionId），不记录命令或文件内容。
+- **验证**：`AcpSessionServiceTest` 新增 3 项（selected 回传 / cancelled 回传 / 取消唤醒权限线程）；
+  `mvn -o test` **77 项通过、4 跳过**；`check-i18n.ps1` 通过；预览 24 场景未改动。
+- **顺手修正**：`SessionPane` 的模型芯片默认值原本硬编码 `gpt-4o` 等 fixture 数据，导致生产未连接时也显示假模型。
+  现默认空列表（隐藏芯片），预览场景由 `PreviewFixtures.modelOptions()` 注入，原型观感不变。
+
 ## 2026-11-09 · PopoverItem 统一三个浮层并收敛 D-022
 
 - **组件替换**：删 `FMenuItem`，新建 `ui/components/PopoverItem`（图标 + 标题 + 可选描述 + 快捷键 / 勾选）。

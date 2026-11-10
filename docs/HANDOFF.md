@@ -1,10 +1,12 @@
 # FableCode 交接报告
 
-- **交接日期：** 2026-11-06（上一版 2026-11-02 为 JavaFX 外壳初建）
-- **当前阶段：** **阶段 A（界面全量落地）已完成**。24 个原型场景均可用离屏渲染复现；
-  会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都已是真实控件。
-  **逻辑尚未接线**：会话服务、权限往返、真实数据源、持久化还没接，预览数据只在 `-Dfablecode.preview=` 下加载。
-- **代码状态：** 可编译、可测试（`mvn -o test` 69 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **交接日期：** 2026-11-10（上一版 2026-11-06 为阶段 A 收尾）
+- **当前阶段：** **阶段 A（界面全量落地）已完成**；**阶段 B 进行中**——第 1 项「会话服务接线」2026-11-09 落地，
+  第 2 项「权限往返」2026-11-10 接线（AcpClient 权限处理器 → 行内审批块 → 协议应答），
+  第 3 项「真实数据源」2026-11-10 落地（Agent 配置 / 工作区 / Git / 文件 / 日志走真实来源）。
+  24 个原型场景均可用离屏渲染复现；会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、
+  文件树 / 会话列表、输入器都是真实控件。**仍待接**：会话索引、设置页读写持久化、流式追底与 Jump to latest。
+- **代码状态：** 可编译、可测试（`mvn -o test` 92 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
@@ -32,6 +34,12 @@
 | 预览场景 | `Workbench.SceneSpec` 覆盖原型全部 24 个场景 + 额外 `drawer` |
 | 会话服务（阶段 B 第 1 项） | `acp/AcpSessionService`（懒启动 ACP、事件化）+ `ui/shell/SessionController`（JavaFX 线程适配）；
   生产入口支持发送 / 流式追加 / 取消 / 失败态，**预览场景不接生产路径** |
+| 权限往返（阶段 B 第 2 项） | `AcpSessionService` 权限处理器 → `Event.PermissionRequested` → 行内审批块 →
+  `decidePermission` / `cancelPermission` → `AcpClient` 回传 `selected` / `cancelled`；取消 / 关闭会唤醒等待线程 |
+| 真实数据源（阶段 B 第 3 项） | `workspace/WorkspaceService` + `ui/shell/WorkspaceModelMapper` / `LogModelMapper`；
+  生产按 `AppPaths.projectRoot()` 后台扫描目录与 git，回填文件树 / 分支条 / Git 面板 / 状态栏；
+  Agent 来自 `acp/acp.json`（回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`。
+  **会话索引未接** |
 | Markdown | `conversation/MarkdownRenderer` → `markdown/MarkdownParser`（段落/标题/列表/围栏代码/行内代码/加粗） |
 | 图标 | `ui/icon/LucideIcon`（几何照抄原型 sprite）+ `FIconRegistry` |
 | 主题 | `ui/theme/*`（`tokens.css` 唯一来源）+ `ThemePaletteTest` 守卫 |
@@ -39,14 +47,19 @@
 
 **还不能用的**（按计划顺序：先把 UI 做齐，再接逻辑）：
 UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
-逻辑侧 —— 阶段 B 第 1 项「会话服务接线」已于 2026-11-09 落地（生产入口可用）；
-仍待接：权限往返、真实数据源、持久化、流式追底。清单与顺序见 `.agents/TODO.md`。
+逻辑侧 —— 阶段 B 第 1 项「会话服务接线」2026-11-09 落地，第 2 项「权限往返」与
+第 3 项「真实数据源」2026-11-10 落地（生产入口可用）；
+仍待接：**会话索引**（生产会话列表仍是空态）、设置页读写持久化、流式追底与 Jump to latest。
+清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
 - **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=<scene> -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
   —— shot 模式**不显示窗口**，直接 `applyCss → layout → snapshot` 后退出（`FxApp.renderOffscreen`）；
   默认 1424×892，可加 `-Dfablecode.shot.size=960x640`；高 DPI 用 `-Dfablecode.shot.scale=1.25`（或 `1.5`）
-  按缩放后的像素出图（布局仍是 CSS 像素，变的是栅格密度）。抓屏只在必须看窗口层（系统按钮 / EXTENDED 装饰）时用。
+  按缩放后的像素出图（布局仍是 CSS 像素，变的是栅格密度）。
+  **生产态**要等后台工作区扫描回填才看得到真实文件树时，加 `-Dfablecode.shot.wait=1500`——只在 shot 模式生效，
+  把出图排到延迟后的 JavaFX 事件里（不能在 UI 线程阻塞等 `Platform.runLater`），默认 0 保持同步出图。
+  抓屏只在必须看窗口层（系统按钮 / EXTENDED 装饰）时用。
   —— 直接渲染场景后退出，拿到 CSS 像素，不受窗口叠放 / 最小化 / 吸附干扰。
 - 抓屏（仅窗口层需要）：`scripts/shot-window.ps1 -Title FableCode -Out ...`（会被前台窗口遮挡，见 §9）。
 
@@ -58,7 +71,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | `src/main/java/com/fablecode/` | `acp`(含 `protocol` / `AcpSessionService`) / `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `workspace` / `ui`。 |
 | `ui/` | `FxWindow`、`shell`（Workbench + PreviewFixtures + `SessionController`）、`conversation`（模型 + ConversationView + Markdown）、`components`（45 个 F* 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。 |
 | `src/main/resources/com/fablecode/ui/` | `theme/tokens.css`（唯一颜色来源）、`theme/typography.css`（字体与字号）、`theme/theme-dark.css`、`theme/base.css`（组件样式，只引用 token）、`pages/*.css`（页面样式：shell / conversation / file / panels / settings / drawer / interactions）。 |
-| 测试 | 19 个测试类，**74 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。UI 侧只有 `ThemePaletteTest` / `LucideIconTest` / `MarkdownParserTest` / `I18nTest`，**没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取。 |
+| 测试 | 22 个测试类，**92 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。新增 `WorkspaceServiceTest` / `WorkspaceModelMapperTest` / `LogModelMapperTest` 共 15 项纯模型与服务单测；**仍没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取，弹层条目的垂直居中用临时探针量上下留白（`target/smoke/PopItemProbe.java`，不入库）。 |
 | `scripts/` | `run-app.ps1`（启动 GUI）、`run-cli.ps1`、`preview-ui.ps1`、`shot-window.ps1`、`fx-smoke.ps1`、`check-i18n.ps1`。 |
 | 版本控制 | 分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
 
@@ -116,8 +129,13 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 - **阶段 B（进行中）**：
   - [x] 第 1 项**会话服务接线**（2026-11-09）：`AcpSessionService` + `SessionController`，
     生产入口发送 / 流式追加 / 取消 / 失败态；预览 24 场景逐像素零回归，服务层 3 项单测。
-  - [ ] 权限往返 → 真实数据源（目录/Git/会话索引）→ 设置页读写持久化 →
-    流式追底与 Jump to latest（原型未画，先补原型）。
+  - [x] 第 2 项**权限往返**（2026-11-10）：`AcpPermissionHandler` → `PermissionRequested` 事件 →
+    行内审批块 → `decidePermission` / `cancelPermission` → 协议 `selected` / `cancelled`；
+    取消与关闭会唤醒权限线程；服务层 3 项权限单测。
+  - [x] 第 3 项**真实数据源**（2026-11-10）：Agent 配置 / 工作区目录 / Git / 分支 / 文件 / 日志
+    全部走真实来源，生产用后台线程扫描；预览 24 场景逐像素零回归，新增 15 项服务与映射器单测。
+    **会话索引未接**（生产会话列表保持空态）。
+  - [ ] 会话索引 → 设置页读写持久化 → 流式追底与 Jump to latest（原型未画，先补原型）。
 
 阶段 A 允许用预览数据（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），但不得接到生产路径（`UI_DESIGN.md` §12）。
 
@@ -147,7 +165,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 ## 10. 交接检查清单（下一位接手先跑这五条）
 
 1. `java -version` → 25；`D:/apache-maven/bin/mvn -v`（`mvn` 不在 PATH）。
-2. `D:/apache-maven/bin/mvn -o test` → 应为 **74 项通过、4 项跳过**。
+2. `D:/apache-maven/bin/mvn -o test` → 应为 **92 项通过、4 项跳过**。
 3. 跑一次场景导出，确认界面能起来（参数见 §1 的「验收工具」）。
 4. 读 `.agents/TODO.md`（现状快照 + 下一步）与 `.mem/MEMORY.md`（硬边界）。
 5. 动界面前读 `design/ui-prototype.html` + `docs/UI_DESIGN.md` §16（流程与验收），**不要凭视觉印象改像素**。

@@ -110,6 +110,10 @@ public class PopoverItem extends Button {
     description.setManaged(false);
 
     textBox.getStyleClass().add("f-popover-item-text");
+    // HBox 的 fillHeight 默认会把 textBox 拉到整行高；VBox 默认顶部对齐，
+    // 单行条目的标题就会贴在上沿、下方留白明显偏大。单行时让内容居中，
+    // 两行版式在 description() 里改回顶部对齐（标题 + 描述仍需自上而下排）。
+    textBox.setAlignment(Pos.CENTER_LEFT);
     textBox.getChildren().addAll(title, description);
     HBox.setHgrow(textBox, Priority.ALWAYS);
 
@@ -178,6 +182,7 @@ public class PopoverItem extends Button {
     boolean twoLine = text != null && !text.isBlank();
     description.setVisible(twoLine);
     description.setManaged(twoLine);
+    textBox.setAlignment(twoLine ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
     if (twoLine) {
       getStyleClass().add("f-popover-item-two-line");
       // Text 已按 wrappingWidth 换行，prefHeight 能算准，直接交给布局引擎自适应；

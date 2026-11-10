@@ -13,6 +13,37 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-10 · 阶段 B 第 3 项：真实数据源（含回归修复）
+
+- [x] `workspace/WorkspaceService`（目录扫描 / 只读文件 / 忽略构建目录 / 路径穿越防护）、
+  `WorkspaceSnapshot` / `WorkspaceFile` / `FileContent`；`GitService` 加 ahead/behind 与 `listBranches`
+- [x] `ui/shell/WorkspaceModelMapper` / `LogModelMapper`：服务结果 → 文件树 / 分支 / Git 快照 / 日志行
+- [x] `Workbench.initProduction()` / `refreshWorkspace()` / `applyWorkspace()`：后台线程扫描 + `Platform.runLater`
+  回填，`workspaceToken` 丢弃过期结果，`close()` 关掉后台线程
+- [x] Settings Agents 表、输入器 Agent 选择器改读 `acp/acp.json`（回退内置模板），删掉组件里的硬编码
+  Agent / 模型默认值；标题栏项目名、只读横幅路径、状态栏分支改真实值
+- [x] 文件页签读真实文件、Logs 抽屉读 `LogSystem.ringBuffer()`；`AppPaths.projectRoot()` 支持
+  `-Dfablecode.project` 覆盖，会话服务与工作区共用同一项目根
+- [x] 单测 15 项（`WorkspaceServiceTest` / `WorkspaceModelMapperTest` / `LogModelMapperTest`）；
+  `mvn -o test` 92 项通过、4 跳过；`check-i18n.ps1` 通过
+- [x] 24 个预览场景与改动前逐像素 24/24 一致；`FxApp` 加 `-Dfablecode.shot.wait` 供生产态截图等后台回填
+- [x] 用户反馈的两处回归修复：`PopoverItem` 单行标题垂直居中（上下留白 0/12 → 6/6）；
+  Agent / 模型芯片改常显 + 占位文案，新建会话页签重新注入真实 Agent 目录并重挂 `SessionController`
+- [ ] **会话索引未接**：生产会话列表仍是空态（本轮没有做会话持久化，不勾这项）
+- [ ] 设置页 `acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测；流式追底 / Jump to latest
+
+## 2026-11-10 · 阶段 B 第 2 项：权限往返
+
+- [x] `AcpSessionService.ClientFactory` 传入 `AcpPermissionHandler`；`AcpClient` 权限线程调用服务处理器
+- [x] 新增 `Event.PermissionRequested`（requestId / toolName / target / requestText / options / pendingCount）与 `PermissionOption`
+- [x] 服务侧阻塞等待 UI 决定：`decidePermission` / `cancelPermission`；取消、关闭批量唤醒，避免权限线程永久占住
+- [x] `describePermission` 只取 `title / kind / locations / rawInput` 结构化字段，请求原文截断 2000 字，不倾倒整棵 JSON
+- [x] `SessionController`：审批块追加不重建流式消息；决定后换成结果行；Stop / 失败 / 完成时未决审批按 cancelled 收尾
+- [x] 协议 kind → `ApprovalOptionKind`；自定义选项保留原文与中性结果
+- [x] 单测 3 项：selected 回传 / cancelled 回传 / 取消唤醒权限线程；`mvn -o test` 77 项通过、4 跳过
+- [x] 顺手修正：`SessionPane` 模型芯片默认 fixture 数据泄漏到生产（默认改为空，预览由 `PreviewFixtures` 注入）
+- [ ] 真机 OpenCode 权限往返验收（需模型密钥，未跑）
+
 ## 2026-11-09 · PopoverItem 统一三个浮层
 
 - [x] 新建 `PopoverItem`（图标 / 标题 / 可选描述 / 快捷键 / 勾选，两行版式），删除 `FMenuItem`
@@ -67,7 +98,7 @@
 - [x] `Workbench` 只在生产路径挂 controller；`FxApp.stop()` 关闭服务；预览 24 场景逐像素零回归
 - [x] `AcpSessionServiceTest` 3 项（完整往返 / 取消单一终态 / 无 Agent 失败）；`mvn -o test` 72 项通过
 - [x] 交互态验收：流式进行中（Stop / Working / 光标）、完成态、失败态三张离屏图；验收钩子已删除
-- [ ] 阶段 B 后续：权限往返、真实数据源、设置页读写持久化、流式追底与 Jump to latest
+- [ ] 阶段 B 后续：会话索引（真实数据源的其余部分已于 2026-11-10 落地）、设置页读写持久化、流式追底与 Jump to latest
 
 ## 2026-11-09 · Settings 底部横线对齐原型
 
@@ -183,8 +214,9 @@
 ### 阶段 B · 接真实逻辑（UI 评审通过后）
 
 1. [x] **会话服务接线**（2026-11-09 已落地）：`AcpClient` → 消息流（发送 / 流式追加 / 取消 / 失败态），输入器随状态切 Send/Stop。
-2. **权限往返**：行内审批块 → `AcpPermissionHandler`（批准 / 拒绝 / 取消 + 审计日志）。
-3. **文件树 / 会话列表 / Git / 分支**接真实数据源（`GitService`、目录扫描、会话索引）。
+2. [x] **权限往返**（2026-11-10 已落地）：行内审批块 → `AcpPermissionHandler`（批准 / 拒绝 / 取消 + 审计日志）。
+3. [~] **文件树 / Git / 分支**接真实数据源（2026-11-10 已落地：`WorkspaceService`、`GitService`、后台扫描）；
+   **会话列表 / 会话索引仍未接**，生产保持空态。
 4. **设置页读写**：`acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测 + 只读降级。
 5. **持久化**：最近工作区、UI 状态、日志配置。
 6. **流式细化**：追底 / 上滚暂停 / Jump to latest（原型未画，先补原型再实现）。
@@ -256,8 +288,10 @@
 ### 待做（阶段 B · 真实逻辑，UI 评审通过后再接）
 
 - [x] 会话服务接线（发送、流式追加、取消、失败态；草稿隔离留后续）
-- [ ] 权限往返（行内审批 → `AcpPermissionHandler`）与审计
-- [ ] 文件树 / 会话列表 / Git / 分支的真实数据源
+- [x] 权限往返（行内审批 → `AcpPermissionHandler`）：`AcpSessionService` 权限处理器 + `SessionController` 结果行；
+  取消 / 关闭会唤醒等待线程；单测 3 项
+- [x] 文件树 / Git / 分支的真实数据源（`WorkspaceService` + `WorkspaceModelMapper`，生产后台扫描）
+- [ ] 会话列表的真实数据源（会话索引；尚无会话持久化）
 - [ ] 设置页读写（`acp/acp.json` 原子写入 + `.bak` + 冲突检测）
 - [ ] 流式追底 / 上滚暂停 / Jump to latest（原型未画跳跃提示，需先补原型）
 - [ ] 状态栏 `Logs` 按钮行为与日志降级提示
@@ -269,7 +303,7 @@
 - [x] 错误/通知展示组件：`FErrorBlock`（标题 + 影响 + 可选详情 + 动作区；已接进 `ConversationView` 的标题/影响两段）、  
   `FSystemNote`（info / warn 两档，已接）
 - [ ] `FSystemNote` 补 error 档并把三档语义接到真实事件
-- [ ] 权限批准/拒绝往返、取消处理、审计日志（逻辑阶段）
+- [x] 权限批准/拒绝往返、取消处理、审计日志（`AcpSessionService` + `SessionController`，2026-11-10）
 
 ## M4 · 持久化、Git 面板与 Agent 配置 GUI（UI 骨架优先）
 

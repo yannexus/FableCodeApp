@@ -243,6 +243,9 @@ public class FFileTree extends VBox {
   /** 可见项 → 父目录（左方向键回到父级）。 */
   private final java.util.Map<Item, Item> parentOf = new java.util.HashMap<>();
 
+  /** 批量添加时抑制逐条刷新。 */
+  private boolean batching;
+
   /**
    * 构造。
    */
@@ -307,6 +310,29 @@ public class FFileTree extends VBox {
     }
     refresh();
     return current;
+  }
+
+  /**
+   * 批量添加文件：期间不逐条刷新，结束后统一刷一次。
+   *
+   * <p>真实项目可能有上千个文件，逐条 {@code refresh()} 会重复构建整棵树。</p>
+   *
+   * @param paths  相对路径
+   * @param marks  与 {@code paths} 对应的标记；长度不足时按无标记处理
+   * @return this
+   */
+  public FFileTree addFiles(List<String> paths, List<Mark> marks) {
+    batching = true;
+    try {
+      for (int index = 0; index < paths.size(); index++) {
+        Mark mark = marks != null && index < marks.size() ? marks.get(index) : Mark.NONE;
+        addFile(paths.get(index), mark);
+      }
+    } finally {
+      batching = false;
+    }
+    refresh();
+    return this;
   }
 
   /**
@@ -453,6 +479,9 @@ public class FFileTree extends VBox {
    * 重建所有可见行。
    */
   public void refresh() {
+    if (batching) {
+      return;
+    }
     rows.getChildren().clear();
     renderedRows.clear();
     visibleItems.clear();

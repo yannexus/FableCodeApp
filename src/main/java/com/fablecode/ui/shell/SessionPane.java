@@ -8,6 +8,7 @@ import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FTextArea;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
+import com.fablecode.ui.conversation.ApprovalResult;
 import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ConversationView;
@@ -116,11 +117,11 @@ public final class SessionPane extends VBox {
   /** 模型选择浮层。 */
   private final FPopover modelPopover = new FPopover();
 
-  /** 当前模型 id（不翻译，来自 Agent 声明）。 */
-  private String modelName = "gpt-4o";
+  /** 当前模型 id（不翻译，来自 Agent 声明）；未连接时为空串，芯片隐藏。 */
+  private String modelName = "";
 
-  /** 可选模型；后续由服务层从 session/new 的 configOptions 注入。 */
-  private List<String> modelOptions = List.of("gpt-4o", "claude-sonnet-4", "qwen-coder");
+  /** 可选模型；由服务层从 session/new 的 configOptions 注入，预览由 fixture 注入。 */
+  private List<String> modelOptions = List.of();
 
   /** 发送按钮。 */
   private final FButton send = FButton.of(I18n.get(I18nKeys.UI_CHAT_SEND), FButton.Variant.PRIMARY)
@@ -135,11 +136,31 @@ public final class SessionPane extends VBox {
   /** 当前状态。 */
   private SessionState state = SessionState.IDLE;
 
+  /** 状态变化回调（状态栏用）。 */
+  private Runnable onStateChanged = () -> {
+  };
+
   /** 当前权限档位。 */
   private PermissionMode permissionMode = PermissionMode.EDITS;
 
   /** Agent 名称（不翻译）。 */
-  private String agentName = "OpenCode";
+  private String agentName = "";
+
+  /** 可选 Agent（来自 acp/acp.json；预览由 fixture 注入）。 */
+  private List<WorkbenchModel.Agent> agents = List.of();
+
+  /** 选中 Agent 回调（参数是配置 id）。 */
+  private Consumer<String> onAgentSelected = id -> {
+  };
+
+  /** 详情浮层里的会话 id（不翻译）。 */
+  private String sessionId = "";
+
+  /** 工作目录（不翻译）。 */
+  private String sessionCwd = "";
+
+  /** 创建时间展示值（不翻译）。 */
+  private String sessionCreated = "";
 
   /** 发送回调。 */
   private Consumer<String> onSend = text -> {
@@ -233,7 +254,8 @@ public final class SessionPane extends VBox {
    * 输入器（原型 {@code .composer}）。
    */
   private Node buildComposer() {
-    input.setPromptText(I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName));
+    input.setPromptText(I18n.get(agentName.isBlank()
+        ? I18nKeys.UI_CHAT_PLACEHOLDER : I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName));
     input.autoGrow(52, 200);
     input.borderless();
     input.setAccessibleText(I18n.get(I18nKeys.UI_CHAT_INPUT_LABEL));
@@ -349,13 +371,25 @@ public final class SessionPane extends VBox {
       modelPopover.show(modelChip);
     });
 
+    rebuildDetails();
+  }
+
+  /**
+   * 重建详情浮层：只展示服务层实际给出的值，不编造会话 id / 目录 / 时间。
+   */
+  private void rebuildDetails() {
+    detailsPopover.clear();
     detailsPopover.addTitle(I18n.get(I18nKeys.UI_SESSION_DETAILS_TITLE));
-    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_ID), "ses_01J8Z6QK3"));
-    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_AGENT),
-        I18n.get(I18nKeys.UI_SESSION_AGENT_VALUE, agentName, "1.4.2")));
-    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_CWD), "C:\\work\\fablecode"));
-    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_PROTOCOL), "ACP v1"));
-    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_CREATED), "2026-11-02 10:21"));
+    if (!sessionId.isBlank()) {
+      detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_ID), sessionId));
+    }
+    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_AGENT), agentName));
+    if (!sessionCwd.isBlank()) {
+      detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_CWD), sessionCwd));
+    }
+    if (!sessionCreated.isBlank()) {
+      detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_CREATED), sessionCreated));
+    }
   }
 
   /**
@@ -367,9 +401,12 @@ public final class SessionPane extends VBox {
     agentPopover.clear();
     agentPopover.width(240);
     agentPopover.addTitle(I18n.get(I18nKeys.UI_COMPOSER_AGENT_TITLE));
-    for (String name : List.of("OpenCode", "Qwen Code", "Claude Code")) {
-      agentPopover.addItem(name, null, () -> setAgentName(name))
-          .checked(name.equals(agentName));
+    for (WorkbenchModel.Agent agent : agents) {
+      if (!agent.enabled()) {
+        continue;
+      }
+      agentPopover.addItem(agent.name(), null, () -> selectAgent(agent))
+          .checked(agent.name().equals(agentName));
     }
     agentPopover.addSeparator();
     agentPopover.addItem(I18n.get(I18nKeys.UI_COMPOSER_MANAGE_AGENTS),
@@ -452,12 +489,6 @@ public final class SessionPane extends VBox {
 
     statusDot.getStyleClass().removeAll("fx-session-dot-ready", "fx-session-dot-busy",
         "fx-session-dot-wait", "fx-session-dot-error");
-    metaLabel.setText(agentName + " \u00b7 " + switch (state) {
-      case IDLE -> I18n.get(I18nKeys.UI_SESSION_IDLE);
-      case RUNNING -> I18n.get(I18nKeys.UI_SESSION_WORKING);
-      case WAITING -> I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
-      case FAILED -> I18n.get(I18nKeys.UI_SESSION_FAILED);
-    });
     statusDot.getStyleClass().add(switch (state) {
       case IDLE -> "fx-session-dot-ready";
       case RUNNING -> "fx-session-dot-busy";
@@ -465,14 +496,24 @@ public final class SessionPane extends VBox {
       case FAILED -> "fx-session-dot-error";
     });
 
-    agentChip.setGraphic(chipContent(agentName, null));
-    agentChip.setAccessibleText(agentName);
-    modelChip.setGraphic(chipContent(modelName, null));
-    modelChip.setAccessibleText(modelName);
-    // 能力未声明 / 服务层未透出模型列表时隐藏（UI_DESIGN §6）
-    boolean modelsReady = !modelOptions.isEmpty();
-    modelChip.setVisible(modelsReady);
-    modelChip.setManaged(modelsReady);
+    // 三个芯片是输入器的固定结构，不因数据未到而整个消失（用户会以为组件被删了）。
+    // 数据缺席时只写占位文案，不编造 Agent / 模型名：真实列表分别来自 acp.json
+    // 与 ACP session/new 的 configOptions，连接后由 setAgents / setModelOptions 覆盖。
+    boolean hasAgent = !agentName.isBlank();
+    String agentLabel = hasAgent ? agentName : I18n.get(I18nKeys.UI_SESSION_AGENT_UNKNOWN);
+    agentChip.setGraphic(chipContent(agentLabel, null));
+    agentChip.setAccessibleText(agentLabel);
+    agentChip.setVisible(true);
+    agentChip.setManaged(true);
+    metaLabel.setText(hasAgent
+        ? agentName + " \u00b7 " + stateText()
+        : stateText());
+    String modelLabel = modelName == null || modelName.isBlank()
+        ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
+    modelChip.setGraphic(chipContent(modelLabel, null));
+    modelChip.setAccessibleText(modelLabel);
+    modelChip.setVisible(true);
+    modelChip.setManaged(true);
     permissionChip.setGraphic(chipContent(I18n.get(permissionMode.labelKey),
         LucideIcon.create(permissionMode.glyph, 13, "fx-perm-chip-icon")));
     permissionChip.setAccessibleText(I18n.get(permissionMode.labelKey));
@@ -480,11 +521,27 @@ public final class SessionPane extends VBox {
     permissionChip.getStyleClass().add(permissionMode.styleClass);
 
     input.setPromptText(switch (state) {
-      case IDLE -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
+      case IDLE -> agentName.isBlank()
+          ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
+          : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
       case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
       case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
       case FAILED -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
     });
+  }
+
+  /**
+   * 当前状态文案（不翻译 Agent 名）。
+   *
+   * @return 展示文案
+   */
+  private String stateText() {
+    return switch (state) {
+      case IDLE -> I18n.get(I18nKeys.UI_SESSION_IDLE);
+      case RUNNING -> I18n.get(I18nKeys.UI_SESSION_WORKING);
+      case WAITING -> I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
+      case FAILED -> I18n.get(I18nKeys.UI_SESSION_FAILED);
+    };
   }
 
   /**
@@ -511,8 +568,82 @@ public final class SessionPane extends VBox {
    * @param name 名称（不翻译）
    */
   public void setAgentName(String name) {
-    agentName = name == null || name.isBlank() ? "OpenCode" : name;
+    agentName = name == null ? "" : name;
+    rebuildDetails();
     updateComposer();
+  }
+
+  /**
+   * 当前 Agent 名。
+   *
+   * @return 名称；未连接时为空串
+   */
+  public String agentName() {
+    return agentName;
+  }
+
+  /**
+   * 注入可选 Agent（来自 acp/acp.json；预览由 fixture 注入）。
+   *
+   * @param values Agent 列表
+   */
+  public void setAgents(List<WorkbenchModel.Agent> values) {
+    agents = values == null ? List.of() : List.copyOf(values);
+    if (agentName.isBlank()) {
+      agents.stream()
+          .filter(WorkbenchModel.Agent::enabled)
+          .findFirst()
+          .ifPresent(agent -> agentName = agent.name());
+    }
+    rebuildPickers();
+    updateComposer();
+  }
+
+  /**
+   * 选中 Agent：更新展示名并交给控制器切换到下一个会话。
+   *
+   * @param agent Agent
+   */
+  private void selectAgent(WorkbenchModel.Agent agent) {
+    agentName = agent.name();
+    agentPopover.hide();
+    rebuildPickers();
+    updateComposer();
+    onAgentSelected.accept(agent.id());
+  }
+
+  /**
+   * 选中 Agent 回调。
+   *
+   * @param callback 回调（参数是配置 id）
+   */
+  public void setOnAgentSelected(Consumer<String> callback) {
+    onAgentSelected = callback == null ? id -> {
+    } : callback;
+  }
+
+  /**
+   * 设置详情浮层里的会话信息。
+   *
+   * @param id      会话 id（不翻译，空串表示尚未建会话）
+   * @param cwd     工作目录（不翻译）
+   * @param created 创建时间展示值（不翻译）
+   */
+  public void setSessionDetails(String id, String cwd, String created) {
+    sessionId = id == null ? "" : id;
+    sessionCwd = cwd == null ? "" : cwd;
+    sessionCreated = created == null ? "" : created;
+    rebuildDetails();
+  }
+
+  /**
+   * 更新详情里的会话 id（服务层建会话后回填）。
+   *
+   * @param id 会话 id
+   */
+  public void setSessionId(String id) {
+    sessionId = id == null ? "" : id;
+    rebuildDetails();
   }
 
   /**
@@ -575,12 +706,7 @@ public final class SessionPane extends VBox {
    * @return 文本
    */
   public String metaText() {
-    return agentName + " \u00b7 " + switch (state) {
-      case IDLE -> I18n.get(I18nKeys.UI_SESSION_IDLE);
-      case RUNNING -> I18n.get(I18nKeys.UI_SESSION_WORKING);
-      case WAITING -> I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
-      case FAILED -> I18n.get(I18nKeys.UI_SESSION_FAILED);
-    };
+    return agentName.isBlank() ? stateText() : agentName + " \u00b7 " + stateText();
   }
 
   /**
@@ -591,6 +717,17 @@ public final class SessionPane extends VBox {
   public void setState(SessionState value) {
     state = value == null ? SessionState.IDLE : value;
     updateComposer();
+    onStateChanged.run();
+  }
+
+  /**
+   * 状态变化回调（用于状态栏跟着 Running / Waiting / Failed 更新）。
+   *
+   * @param callback 回调；null 表示清空
+   */
+  public void setOnStateChanged(Runnable callback) {
+    onStateChanged = callback == null ? () -> {
+    } : callback;
   }
 
   /**
@@ -631,18 +768,24 @@ public final class SessionPane extends VBox {
     emptyThread = items.isEmpty();
     runningSummary = "";
     pendingTool = "";
+    String running = "";
+    String queued = "";
     for (ConversationItem item : items) {
       if (item instanceof ApprovalRequest request) {
         pendingTool = request.toolName();
       } else if (item instanceof ChatMessage message) {
         for (ToolActivity tool : message.tools()) {
-          if (tool.state() == ToolState.RUNNING || tool.state() == ToolState.QUEUED) {
-            runningSummary = tool.target().isBlank()
-                ? tool.name() : tool.name() + " " + tool.target();
+          String summary = tool.target().isBlank()
+              ? tool.name() : tool.name() + " " + tool.target();
+          if (tool.state() == ToolState.RUNNING) {
+            running = summary;
+          } else if (tool.state() == ToolState.QUEUED) {
+            queued = summary;
           }
         }
       }
     }
+    runningSummary = running.isBlank() ? queued : running;
     boolean pending = items.stream().anyMatch(ApprovalRequest.class::isInstance);
     approvalPending.set(pending);
     approvalJump.setVisible(pending);
@@ -677,6 +820,37 @@ public final class SessionPane extends VBox {
    */
   public String pendingTool() {
     return pendingTool;
+  }
+
+  /**
+   * 追加一个条目（保留流式节点），用于运行中插入审批块。
+   *
+   * @param item 条目
+   */
+  public void addItem(ConversationItem item) {
+    conversation.appendItem(item);
+    emptyThread = false;
+    if (item instanceof ApprovalRequest request) {
+      pendingTool = request.toolName();
+      approvalPending.set(true);
+      approvalJump.setVisible(true);
+      approvalJump.setManaged(true);
+      conversation.scrollToApproval();
+    }
+  }
+
+  /**
+   * 把审批块就地替换成结果行。
+   *
+   * @param request 已决定的请求
+   * @param result  结果
+   */
+  public void resolveApproval(ApprovalRequest request, ApprovalResult result) {
+    conversation.resolveApproval(request, result);
+    pendingTool = "";
+    approvalPending.set(false);
+    approvalJump.setVisible(false);
+    approvalJump.setManaged(false);
   }
 
   /**

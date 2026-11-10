@@ -2,6 +2,11 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.acp.AcpSessionService;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.conversation.ApprovalDecision;
+import com.fablecode.ui.conversation.ApprovalOption;
+import com.fablecode.ui.conversation.ApprovalOptionKind;
+import com.fablecode.ui.conversation.ApprovalRequest;
+import com.fablecode.ui.conversation.ApprovalResult;
 import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
@@ -15,7 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 会话控制器：把 {@link AcpSessionService} 的事件写回 {@link SessionPane}（阶段 B 第 1 项）。
+ * 会话控制器：把 {@link AcpSessionService} 的事件写回 {@link SessionPane}（阶段 B 第 1 / 2 项）。
  *
  * <p>
  * 这是 UI 侧唯一的接线点：{@code Workbench} 只在生产路径创建它，预览场景不接真实服务。
@@ -24,7 +29,8 @@ import java.util.List;
  * </p>
  *
  * <p>
- * 本轮闭环：发送 → 流式追加 → 完成 / 取消 / 失败。权限往返、真实数据源与持久化是阶段 B 后续项。
+ * 本轮闭环：发送 → 流式追加 → 完成 / 取消 / 失败；权限请求 → 行内审批块 → 决定回传协议层。
+ * 真实数据源与持久化是阶段 B 后续项。
  * </p>
  */
 final class SessionController {
@@ -44,6 +50,9 @@ final class SessionController {
     /** 是否有一轮提示词在进行中。 */
     private boolean sending;
 
+    /** 当前待处理的审批块；同一时刻只会有一条。 */
+    private ApprovalRequest activeApproval;
+
     /**
      * 绑定到会话页。
      *
@@ -54,6 +63,21 @@ final class SessionController {
         this.service = new AcpSessionService(event -> Platform.runLater(() -> onEvent(event)));
         pane.setOnSend(this::send);
         pane.setOnStop(this::stop);
+        pane.setOnApproval(this::decide, this::cancelApproval);
+        pane.setOnAgentSelected(this::selectAgent);
+    }
+
+    /**
+     * 切换 Agent：只在空闲时生效，下一次发送会用新 Agent 重新建会话。
+     *
+     * @param agentId 配置 id
+     */
+    private void selectAgent(String agentId) {
+        if (sending) {
+            return;
+        }
+        service.selectAgent(agentId);
+        pane.setSessionId("");
     }
 
     /**
@@ -72,6 +96,11 @@ final class SessionController {
         if (sending || text == null || text.isBlank()) {
             return;
         }
+        // 上一轮若留下未处理的审批块，先按取消收尾，保证一个提示词只有一条审批
+        if (activeApproval != null) {
+            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
+                    activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
         sending = true;
         items.add(ChatMessage.user(text, now()));
         // 第一次发送要把空态换成消息列表；之后整表重建，保持 items 为唯一真源
@@ -88,6 +117,10 @@ final class SessionController {
         if (!sending) {
             return;
         }
+        if (activeApproval != null) {
+            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
+                    activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
         // 立刻放开输入器；终态事件 Cancelled 随后到达并结束流式消息
         pane.setState(WorkbenchModel.SessionState.IDLE);
         service.cancel();
@@ -100,11 +133,15 @@ final class SessionController {
      */
     private void onEvent(AcpSessionService.Event event) {
         switch (event) {
-            case AcpSessionService.Event.Started started -> pane.setAgentName(started.agentName());
+            case AcpSessionService.Event.Started started -> {
+                pane.setAgentName(started.agentName());
+                pane.setSessionId(service.currentSessionId());
+            }
             case AcpSessionService.Event.Models models ->
                     pane.setModelOptions(models.models(), models.current());
             case AcpSessionService.Event.TextChunk chunk ->
                     pane.conversation().appendStreamingChunk(chunk.text());
+            case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
             case AcpSessionService.Event.Completed completed -> finish();
             case AcpSessionService.Event.Cancelled cancelled -> finish();
             case AcpSessionService.Event.Failed failed -> fail(failed.messageKey());
@@ -112,14 +149,135 @@ final class SessionController {
     }
 
     /**
-     * 正常 / 取消结束：把流式正文定稿为一条普通助手消息。
+     * 权限请求到达：定稿当前流式正文，把审批块追加到会话末尾并切到等待态。
+     *
+     * <p>
+     * 这里不能用 {@code pane.setItems} 重建整表——流式节点会被清掉。先用
+     * {@code endStreaming()} 把已输出正文变成普通消息，再追加审批节点；后续 chunk 会
+     * 自动在审批块之后另起一条流式消息。
+     * </p>
+     *
+     * @param event 权限事件
      */
-    private void finish() {
+    private void requestPermission(AcpSessionService.Event.PermissionRequested event) {
+        finalizeStreaming();
+        List<ApprovalOption> options = new ArrayList<>();
+        for (AcpSessionService.PermissionOption option : event.options()) {
+            options.add(new ApprovalOption(option.optionId(), option.label(),
+                    optionKind(option.kind())));
+        }
+        ApprovalRequest request = new ApprovalRequest(event.requestId(), event.toolName(),
+                event.target(), event.requestText(), options, event.pendingCount());
+        activeApproval = request;
+        items.add(request);
+        pane.addItem(request);
+        pane.setState(WorkbenchModel.SessionState.WAITING);
+    }
+
+    /**
+     * 用户选择协议选项。
+     *
+     * @param request 审批请求
+     * @param option  选中的选项
+     */
+    private void decide(ApprovalRequest request, ApprovalOption option) {
+        if (activeApproval == null || !activeApproval.requestId().equals(request.requestId())) {
+            return;
+        }
+        ApprovalDecision decision = decisionOf(option.kind());
+        ApprovalResult result = decision == null
+                ? ApprovalResult.custom(request.toolName(), request.target(), option.label())
+                : ApprovalResult.of(request.toolName(), request.target(), decision);
+        resolveApproval(request, result);
+        service.decidePermission(request.requestId(), option.optionId());
+    }
+
+    /**
+     * 用户点 Cancel request：取消整个审批请求（不是拒绝选项）。
+     *
+     * @param request 审批请求
+     */
+    private void cancelApproval(ApprovalRequest request) {
+        if (activeApproval == null || !activeApproval.requestId().equals(request.requestId())) {
+            return;
+        }
+        resolveApproval(request, ApprovalResult.of(request.toolName(), request.target(),
+                ApprovalDecision.CANCELLED));
+        service.cancelPermission(request.requestId());
+    }
+
+    /**
+     * 把审批块换成结果行并更新状态。
+     *
+     * @param request 请求
+     * @param result  结果
+     */
+    private void resolveApproval(ApprovalRequest request, ApprovalResult result) {
+        int index = items.indexOf(request);
+        if (index >= 0) {
+            items.set(index, result);
+        } else {
+            items.add(result);
+        }
+        pane.resolveApproval(request, result);
+        activeApproval = null;
+        pane.setState(sending ? WorkbenchModel.SessionState.RUNNING
+                : WorkbenchModel.SessionState.IDLE);
+    }
+
+    /**
+     * 结束正在流式的消息（若有），把可见正文写入 items，避免追加审批后丢内容。
+     */
+    private void finalizeStreaming() {
         String markdown = pane.conversation().endStreaming();
         if (!markdown.isBlank()) {
             items.add(ChatMessage.agent(markdown, ""));
         }
+    }
+
+    /**
+     * 协议 kind → 视觉语义。
+     *
+     * @param kind 协议 kind
+     * @return 语义档位
+     */
+    private static ApprovalOptionKind optionKind(String kind) {
+        return switch (kind == null ? "" : kind) {
+            case "allow_once" -> ApprovalOptionKind.ALLOW_ONCE;
+            case "allow_always" -> ApprovalOptionKind.ALLOW_ALWAYS;
+            case "reject_once", "reject_always" -> ApprovalOptionKind.REJECT;
+            default -> ApprovalOptionKind.OTHER;
+        };
+    }
+
+    /**
+     * 视觉语义 → 结果语义；自定义选项返回 {@code null}（按原文展示）。
+     *
+     * @param kind 选项语义
+     * @return 结果语义
+     */
+    private static ApprovalDecision decisionOf(ApprovalOptionKind kind) {
+        return switch (kind) {
+            case ALLOW_ONCE -> ApprovalDecision.ALLOWED_ONCE;
+            case ALLOW_ALWAYS -> ApprovalDecision.ALWAYS_ALLOWED;
+            case REJECT -> ApprovalDecision.REJECTED;
+            case OTHER -> null;
+        };
+    }
+
+    /**
+     * 正常 / 取消结束：把流式正文定稿为一条普通助手消息。
+     */
+    private void finish() {
         sending = false;
+        if (activeApproval != null) {
+            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
+                    activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        String markdown = pane.conversation().endStreaming();
+        if (!markdown.isBlank()) {
+            items.add(ChatMessage.agent(markdown, ""));
+        }
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
         pane.setState(WorkbenchModel.SessionState.IDLE);
     }
@@ -130,6 +288,11 @@ final class SessionController {
      * @param messageKey 摘要文案 key
      */
     private void fail(String messageKey) {
+        sending = false;
+        if (activeApproval != null) {
+            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
+                    activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
         String markdown = pane.conversation().endStreaming();
         if (!markdown.isBlank()) {
             items.add(ChatMessage.agent(markdown, ""));
@@ -140,7 +303,6 @@ final class SessionController {
                         I18nKeys.UI_ERROR_SESSION_FAILED_IMPACT)
                 .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS)));
         pane.setItems(items);
-        sending = false;
         pane.setState(WorkbenchModel.SessionState.IDLE);
     }
 

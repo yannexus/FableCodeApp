@@ -13,6 +13,9 @@ public final class AppPaths {
     /** 应用根目录系统属性名。 */
     public static final String HOME_PROPERTY = "fablecode.home";
 
+    /** 项目工作目录覆盖属性名；缺省取进程当前目录。 */
+    public static final String PROJECT_PROPERTY = "fablecode.project";
+
     /** ACP 配置目录名。 */
     public static final String ACP_DIRECTORY = "acp";
 
@@ -36,6 +39,15 @@ public final class AppPaths {
      */
     public static Path appRoot() {
         return resolve(System.getProperty(HOME_PROPERTY), Path.of("").toAbsolutePath());
+    }
+
+    /**
+     * 项目工作目录：{@code -Dfablecode.project=<dir>} 优先，否则进程当前目录。
+     *
+     * @return 绝对路径（可能不存在）
+     */
+    public static Path projectRoot() {
+        return resolve(System.getProperty(PROJECT_PROPERTY), Path.of("").toAbsolutePath());
     }
 
     /**

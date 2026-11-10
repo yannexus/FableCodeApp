@@ -41,6 +41,28 @@ public final class PreviewFixtures {
   /** 原型里的当前分支（不翻译）。 */
   private static final String CURRENT_BRANCH = "feature/acp-session";
 
+  /** 原型输入器里的模型下拉选项（不翻译）。 */
+  private static final List<String> MODEL_OPTIONS =
+      List.of("gpt-4o", "claude-sonnet-4", "qwen-coder");
+
+  /**
+   * 原型当前模型。
+   *
+   * @return 模型 id
+   */
+  public static String currentModel() {
+    return MODEL_OPTIONS.get(0);
+  }
+
+  /**
+   * 原型模型选项。
+   *
+   * @return 模型 id 列表
+   */
+  public static List<String> modelOptions() {
+    return MODEL_OPTIONS;
+  }
+
   /**
    * 工具类禁止实例化。
    */
@@ -257,6 +279,34 @@ public final class PreviewFixtures {
         new String[] {"src/main/resources/i18n/messages_en.properties", "M"},
         new String[] {"pom.xml", ""},
         new String[] {"README.md", ""});
+  }
+
+  /**
+   * 工作区里的空目录（原型树里的 docs / scripts）。
+   *
+   * @return 相对目录
+   */
+  public static List<String> workspaceFolders() {
+    return List.of("docs", "scripts");
+  }
+
+  /**
+   * 输入器 Agent 选择器（原型只有前三个）。
+   *
+   * @return Agent
+   */
+  public static List<Agent> agentPicker() {
+    List<Agent> all = agents();
+    return List.of(all.get(0), all.get(1), all.get(2));
+  }
+
+  /**
+   * 预览详情浮层的会话信息（原型写死的演示值）。
+   *
+   * @return {sessionId, cwd, created}
+   */
+  public static String[] sessionDetails() {
+    return new String[] {"ses_01J8Z6QK3", "C:\\work\\fablecode", "2026-11-02 10:21"};
   }
 
   /**
