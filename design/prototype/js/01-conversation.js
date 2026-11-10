@@ -23,12 +23,14 @@
     stopBtn.hidden = !(running || waiting);
     composerInput.disabled = dead;
     // 会话级 Agent 只能在空闲时改：进程已经起来了，中途换 Agent 等于换会话（§6.3）。
+    // 收起必须走组件，不能自己写 hidden = true —— 否则 aria-expanded / .is-active /
+    // 当前指针 / 跟随监听都留在「展开」态，键盘还会操作到隐藏的面板。
     agentChip.disabled = running || waiting;
     agentChip.title = agentChip.disabled ? 'Stop the task to change agent' : 'Agent for this session';
-    if (agentChip.disabled) agentPop.hidden = true;
+    if (agentChip.disabled) Popover.hide(agentPop);
     modelChip.disabled = running || waiting;
     modelChip.title = modelChip.disabled ? 'Stop the task to change model' : 'Model for this session';
-    if (modelChip.disabled) modelPop.hidden = true;
+    if (modelChip.disabled) Popover.hide(modelPop);
     composerHint.textContent = dead
       ? 'Session closed · reconnect to continue'
       : waiting

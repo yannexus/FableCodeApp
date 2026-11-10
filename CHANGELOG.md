@@ -1,5 +1,21 @@
 # 变更记录
 
+## 2026-11-10 · 补：HTML 原型浮层状态归零（同步收尾）
+
+- 上一轮同步后复查，原型里还剩 3 处**绕过 `Popover` 组件**直接写 `hidden = true`：
+  `01-conversation.js`（进入 running / waiting 时收起 agent / model 面板）、
+  `04-tabs.js`（切换会话页签时收起详情面板）。面板虽然看不见，但 `aria-expanded`、
+  `.is-active` 当前行、组件 `active` 指针与 `ResizeObserver` 都留在展开态，
+  场景级键盘导航还会点到已经隐藏的菜单行。
+- 三处改走 `Popover.hide(...)`；`00-core.js` 的 `close()` 改为**幂等**（不再因面板已 hidden 就提前返回），
+  `hide()` 增加「尚未 attach」的兜底。位置 / 方向 / 开关逻辑至此**只剩组件里一套**，
+  与 Java 侧 `FPopover.hide()` 的单一状态真源一致。
+- 验收（无头 Edge + CDP）：原 25 条断言全过，新增 4 条状态归零断言也全过——
+  运行中禁用芯片后面板隐藏且 `aria-expanded=false` / 无 `.is-active` / `isOpen=false`、
+  Enter 不再选中隐藏菜单行、切换页签收起详情面板、`closeAll()` 能清理外部隐藏写入；
+  全流程零 JS 异常。`Popover.version` 升到 4 作为无缓存重载哨兵。
+- 文档：`UI_DESIGN.md` §4.4 原型同步段补「收起只走组件 API」的约束。
+
 ## 2026-11-10 · 同步 HTML 原型（浮层组件化 / 弹窗子窗口 / 按下态）
 
 - **背景**：本轮 Java 侧连续改判了弹窗与浮层形态，而 `design/ui-prototype.html` 是视觉基线，

@@ -185,7 +185,10 @@ const Popover = (() => {
   }
 
   function close(entry) {
-    if (!entry || entry.pop.hidden) return;
+    if (!entry) return;
+    // 不能因 pop 已经 hidden 就提前 return：外部代码可能直接写过 hidden = true，
+    // 那样 aria-expanded / .is-active / active 指针 / 跟随监听都会残留，
+    // 键盘导航还会作用在已经隐藏的面板上。收起必须是幂等的状态归零。
     entry.pop.hidden = true;
     entry.trigger.setAttribute('aria-expanded', 'false');
     clearActive(entry);
@@ -193,7 +196,11 @@ const Popover = (() => {
   }
 
   /** 收起指定面板（菜单项被选中后调用）。 */
-  function hide(pop) { close(entries.find(e => e.pop === pop)); }
+  function hide(pop) {
+    const entry = entries.find(e => e.pop === pop);
+    if (entry) close(entry);
+    else if (pop) pop.hidden = true;   // 尚未 attach 时的兜底（脚本加载早期）
+  }
   function toggle(entry) { if (entry) entry.pop.hidden ? show(entry) : close(entry); }
   function closeAll() { entries.slice().forEach(close); }
   function isOpen(pop) { const e = entries.find(x => x.pop === pop); return !!e && !e.pop.hidden; }
@@ -282,5 +289,5 @@ const Popover = (() => {
     if (next !== null) { markActive(active, next); e.preventDefault(); }
   });
 
-  return { ABOVE, BELOW, GAP, version: 3, attach, show, hide, closeAll, isOpen, openAt };
+  return { ABOVE, BELOW, GAP, version: 4, attach, show, hide, closeAll, isOpen, openAt };
 })();

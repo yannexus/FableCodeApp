@@ -11,6 +11,12 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-10 · §4.4 补「收起只走组件 API」**：原型同步完成后复查，仍有 3 处调用点直接写
+  `pop.hidden = true`（`01-conversation.js` 禁用芯片、`04-tabs.js` 切换会话页签），
+  面板隐藏了但 `aria-expanded` / `.is-active` / 当前指针 / 跟随监听没归零，场景级键盘还能操作隐藏行。
+  正文补上约束：调用点一律 `Popover.hide(...)`，组件 `close()` 必须幂等。对应 Java 侧
+  `FPopover.hide()` 的单一状态真源。
+
 - **2026-11-10 · 原型同步，§4.4 的「有意不采纳原型」条目撤销**：本轮 Java 侧改判按下态时，
   本文记了「原型 `.btn-project/.btn-branch/.btn-details:active = transparent` 不采纳，统一 `--sunken`」。
   原型是视觉基线，长期留着相反取值会让「按文档抄值」的人抄错，故本轮把 `09-buttons.css` 同步为

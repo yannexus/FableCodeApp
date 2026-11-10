@@ -525,7 +525,8 @@ final class GitPanel extends JPanel {
     setThread(tab.thread || 'standard');
     setComposer(tab.mode || 'idle');
     setStatus(tab.mode || 'idle');
-    $('#sessionDetailsPop').hidden = true;
+    // 详情浮层属于上一个会话：切换页签时统一由组件收起（不要直接写 hidden）。
+    Popover.hide($('#sessionDetailsPop'));
   }
 
   /* ---------- 文件页签 ---------- */
