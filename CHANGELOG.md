@@ -1,5 +1,28 @@
 # 变更记录
 
+## 2026-11-10 · 阶段 B 第 4 项：设置页读写（acp.json 落盘）
+
+- **保存链路**：`AcpConfigRepository.save(file, config, expectedModifiedAt)` —— 校验（id 形态 / 唯一、command 必填、
+  args ≤512、默认项必须存在）→ 与加载时记下的 mtime 比对，不一致抛 `AcpConfigConflictException` 且**不写盘** →
+  同目录写 `acp.json.tmp` 后 `ATOMIC_MOVE` 替换（不支持原子移动时退化普通替换）→ 覆盖前把旧文件复制成
+  `acp.json.bak`，返回新 mtime。另加 `isWritable`（沿父链找已存在目录）/ `lastModified`。
+- **目录映射**：新增 `ui/shell/AgentCatalog`，把 `Workbench.loadAgentCatalog` 里的 profile→行 映射搬出来，
+  并提供 `withEdits(rows, defaultId)`：**只回写 displayName / enabled / defaultAgent**，
+  command / args / env 原样保留——表格的 Endpoint 是 `command + args` 的展示串，反解会在含空格路径上出错。
+- **设置页**：Enabled 开关与 Default 单选钮可交互（`FRadioDot.clickable/onSelected`）并置脏；Save 走
+  `AgentSaver` 回调（`SAVED` / `CONFLICT` / `FAILED`）；失败保留草稿并在页脚显示危险色原因（新增
+  `.fx-settings-error`）；冲突弹 Overwrite / Reload / Cancel（默认 Cancel，覆盖是中性按钮不是主按钮）；
+  Cancel 回到上次保存；页头 `Reload` 重读磁盘；只读态禁用开关与单选（原型 `.is-locked .radio-dot{opacity:.55}` 早就画了，之前漏实现）。
+- **Workbench**：`saveAgentConfig` 成功后刷新 Agent 目录 / 默认 Agent / 已打开会话页的 Agent 选择器；
+  `AcpConfigRepository.isWritable` 为假时直接进只读态（放在 `setAgentsState` 之后，避免被场景状态覆盖）。
+- **i18n**：新增 5 个 key（`save_failed` / `conflict_title` / `conflict_body` / `overwrite` / `reload_failed`），
+  两份 properties 同步；`check-i18n.ps1` 通过。
+- **验证**：`mvn -o test` **102 通过 / 4 跳过**（`AcpConfigRepositoryTest` +7、`AgentCatalogTest` +4）；
+  探针端到端跑通「切开关 → 脏 → 保存落盘」「外部改 mtime → 不写盘 + 保留草稿 + 弹窗」「点 Default → 保存后
+  defaultAgent=qwen」；24 个评审场景重跑，只有 `settings-readonly` 差 448px（只读态单选变淡，属补齐原型）。
+- **未做**：新增 / 编辑 / 删除 Agent 的弹窗仍是视觉态（`showAgentEditInvalid` 只覆盖校验演示），
+  表格暂只能改 name / enabled / default；产物不落 `settings.json`（最近工作区 / UI 状态仍无持久化）。
+
 ## 2026-11-10 · 左栏滚动条贴边 + 命中带收窄 + 侧栏统一 canvas
 
 - **问题**：左栏纵向滚动条与面板边框之间有一条 10px 空白带，而右侧/中央区的滚动条是贴着边框的

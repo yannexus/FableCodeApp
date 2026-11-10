@@ -476,6 +476,13 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 保存当前全部变更：校验 → 检测外部修改 → 原子保存及 .bak → 更新来源/未保存状态。保存失败保留草稿和错误；不显示成功 toast。mtime 冲突提供 Overwrite / Reload / Cancel，默认 Cancel；覆盖需明确风险，Reload 需说明丢弃本地变更。删除默认/activeAgent 要说明回退结果。保存只影响新会话，不重启运行中的会话。只读时禁用编辑与保存，但允许查看/复制路径。
 
+**实现落点（2026-11-10）**：`AcpConfigRepository.save(file, config, expectedModifiedAt)` 做校验（id 形态 / 唯一、command 必填、args 长度、默认项必须存在）→
+mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写同目录 `acp.json.tmp` 后 `ATOMIC_MOVE` 替换（不支持时退化为普通替换）→
+覆盖前把旧文件复制成 `acp.json.bak`。设置页 `SettingsPane` 只持有草稿（Enabled 开关 + Default 单选），Save 通过 `AgentSaver` 回调交给
+`Workbench.saveAgentConfig`；冲突时弹 Overwrite / Reload / Cancel 三选一，Reload 与页头 `Reload` 共用 `AgentCatalog` 重读；
+目录不可写时 `AcpConfigRepository.isWritable` 判定后直接进入只读态。**新增 / 编辑 / 删除**（`UI_AGENT_EDIT_*` 弹窗）尚未接线，
+表格目前只改 displayName / enabled / defaultAgent；`AgentCatalog.withEdits` 不对 Endpoint 反解 command / args。
+
 ### 9.2.1 弹窗形态（强制）
 
 弹窗是**一个整体面板**：标题、字段、操作按钮在同一层流式排布，**不允许**拆出带分隔线与另一套底色的 footer 横条。理由：分隔线会让底部看起来像另一个容器；固定高度的 footer 在内容变长时会被挤出可视区（实测整块消失）。

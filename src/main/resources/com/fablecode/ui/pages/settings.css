@@ -185,6 +185,12 @@
     -fx-font-size: 12px;
 }
 
+/* 保存失败 / 冲突后的原因提示：危险色，与「未保存」的警示色区分开 */
+.fx-settings-error {
+    -fx-text-fill: -fx-fablex-text-danger;
+    -fx-font-size: 12px;
+}
+
 .fx-settings-legal {
     -fx-text-fill: -fx-fablex-text-placeholder;
     -fx-font-size: 11.5px;

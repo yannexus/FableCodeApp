@@ -1,11 +1,13 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.agent.AcpConfig;
+import com.fablecode.agent.AcpConfigConflictException;
 import com.fablecode.agent.AcpConfigRepository;
-import com.fablecode.agent.AgentProfile;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogSystem;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.ui.components.FActivityBar;
@@ -28,7 +30,7 @@ import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -173,6 +175,12 @@ public final class Workbench extends StackPane {
 
   /** 默认 Agent id。 */
   private String defaultAgentId = "";
+
+  /** Agent 目录：Agents 表格与输入器共用，回写时只改 name / enabled / default。 */
+  private AgentCatalog agentCatalog = new AgentCatalog(null);
+
+  /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
+  private Instant agentConfigMtime;
 
   /** 扫描序号：只接受最后一次请求的结果。 */
   private int workspaceToken;
@@ -689,6 +697,11 @@ public final class Workbench extends StackPane {
           previewMode ? PreviewFixtures.agents() : configuredAgents,
           previewMode ? PreviewFixtures.configPath() : AppPaths.acpConfigFile().toString(),
           previewMode ? PreviewFixtures.logDirectory() : AppPaths.logsDirectory().toString());
+      if (!previewMode) {
+        // 只有生产路径写盘：预览的 24 个场景必须保持纯展示
+        pane.setAgentSaver(this::saveAgentConfig);
+        pane.setAgentReloader(this::reloadAgentConfig);
+      }
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
@@ -696,6 +709,10 @@ public final class Workbench extends StackPane {
     }
     pane.showPane(paneId);
     pane.setAgentsState(state);
+    // 配置目录不可写时降级只读（放在 setAgentsState 之后，否则会被场景状态覆盖）
+    if (preview.isBlank()) {
+      pane.setConfigWritable(AcpConfigRepository.isWritable(AppPaths.acpConfigFile()));
+    }
     tabBar.select(id);
     leftPanel.setCollapsed(true);
     setBarSelection(ITEM_SETTINGS);
@@ -1245,37 +1262,83 @@ public final class Workbench extends StackPane {
   /**
    * 从真实配置构造 Settings 表格与输入器 Agent 选择器共用的列表。
    *
-   * <p>配置里只有 {@code command / args}，没有 transport 字段，因此 transport 固定 stdio，
-   * Endpoint 用 command 与 args 拼出（UI 不解析协议、不读配置文件，只调用仓库服务）。</p>
+   * <p>映射规则在 {@link AgentCatalog}：transport 固定 stdio、Endpoint 由 command + args 拼出。
+   * 这里只负责「读文件 + 失败兜底 + 记住 mtime」（保存时用它做冲突检测）。</p>
    */
   private void loadAgentCatalog() {
     AcpConfig config;
     try {
-      config = new AcpConfigRepository(new ObjectMapper())
-          .loadFromAppRoot(AppPaths.appRoot());
+      config = acpConfigRepository().loadFromAppRoot(AppPaths.appRoot());
     } catch (RuntimeException e) {
       // 内置模板也读不到时不能让界面起不来：列表为空，空态走 no-agent 文案
       config = new AcpConfig(1, "", List.of());
     }
-    defaultAgentId = config.selectAgent().map(AgentProfile::id).orElse("");
-    List<Agent> agents = new ArrayList<>();
-    for (AgentProfile profile : config.agents()) {
-      StringBuilder endpoint = new StringBuilder();
-      if (profile.command() != null && !profile.command().isBlank()) {
-        endpoint.append(profile.command());
+    applyAgentConfig(config, AcpConfigRepository.lastModified(AppPaths.acpConfigFile()));
+  }
+
+  /**
+   * 套用一份配置：刷新目录、默认 Agent、已打开会话页的 Agent 选择器。
+   *
+   * @param config     配置
+   * @param modifiedAt 读取时的 mtime
+   */
+  private void applyAgentConfig(AcpConfig config, Instant modifiedAt) {
+    agentCatalog = new AgentCatalog(config);
+    agentConfigMtime = modifiedAt;
+    configuredAgents = agentCatalog.rows();
+    defaultAgentId = agentCatalog.defaultAgentId();
+    for (Node node : panes.values()) {
+      if (node instanceof SessionPane pane) {
+        pane.setAgents(configuredAgents);
+        pane.setAgentName(currentAgentName());
       }
-      for (String arg : profile.args()) {
-        if (arg != null && !arg.isBlank()) {
-          if (endpoint.length() > 0) {
-            endpoint.append(' ');
-          }
-          endpoint.append(arg);
-        }
-      }
-      agents.add(new Agent(profile.id(), profile.displayName(), "stdio", endpoint.toString(),
-          profile.id().equals(defaultAgentId), profile.isEnabled()));
     }
-    configuredAgents = List.copyOf(agents);
+  }
+
+  /**
+   * 设置页保存：校验 → mtime 冲突检测 → 原子写入 + .bak（UI_DESIGN §9.3）。
+   *
+   * @param rows           表格行
+   * @param defaultAgentId 用户选定的默认 Agent
+   * @param overwrite      {@code true} 表示忽略冲突直接覆盖
+   * @return 保存结果
+   */
+  private SettingsPane.SaveOutcome saveAgentConfig(List<Agent> rows, String defaultAgentId, boolean overwrite) {
+    Path file = AppPaths.acpConfigFile();
+    AcpConfig next = agentCatalog.withEdits(rows, defaultAgentId);
+    try {
+      AcpConfigRepository.SaveResult result = acpConfigRepository()
+          .save(file, next, overwrite ? null : agentConfigMtime);
+      applyAgentConfig(next, result.modifiedAt());
+      return SettingsPane.SaveOutcome.SAVED;
+    } catch (AcpConfigConflictException e) {
+      return SettingsPane.SaveOutcome.CONFLICT;
+    } catch (RuntimeException e) {
+      AppLog.warn(LogChannel.APP, "acp_config_save_failed path={0} error={1}", file, e.getMessage());
+      return SettingsPane.SaveOutcome.FAILED;
+    }
+  }
+
+  /**
+   * 设置页 Reload：从磁盘重读配置。
+   *
+   * @return 新行；读取失败返回 {@code null}
+   */
+  private List<Agent> reloadAgentConfig() {
+    try {
+      AcpConfig config = acpConfigRepository().loadFromAppRoot(AppPaths.appRoot());
+      applyAgentConfig(config, AcpConfigRepository.lastModified(AppPaths.acpConfigFile()));
+      return agentCatalog.rows();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
+   * 配置仓库（每个调用点新建：无状态，只包一个 ObjectMapper）。
+   */
+  private static AcpConfigRepository acpConfigRepository() {
+    return new AcpConfigRepository(new ObjectMapper());
   }
 
   /**

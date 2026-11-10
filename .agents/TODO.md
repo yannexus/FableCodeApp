@@ -13,6 +13,28 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-10 · 阶段 B 第 4 项：设置页读写（acp.json 落盘）
+
+- [x] `AcpConfigRepository.save(file, config, expectedModifiedAt)`：校验（id 形态 / 唯一、command 必填、
+  args 长度、默认项存在）→ mtime 冲突检测（`AcpConfigConflictException`）→ 同目录 `.tmp` + `ATOMIC_MOVE`
+  （不支持时退化普通替换）→ 覆盖前写 `acp.json.bak`；另加 `isWritable` / `lastModified`
+- [x] `ui/shell/AgentCatalog`：profile ↔ 表格行双向映射；回写只改 displayName / enabled / defaultAgent，
+  command / args / env 原样保留（Endpoint 是展示串，不反解）
+- [x] `SettingsPane` 接线：Enabled 开关与 Default 单选可交互并置脏；Save 走 `AgentSaver` 回调；
+  失败保留草稿 + 页脚错误（`.fx-settings-error`）；mtime 冲突弹 Overwrite / Reload / Cancel（默认 Cancel）；
+  Cancel 回到上次保存；页头 Reload 重读磁盘；只读态禁用开关与单选
+- [x] `Workbench.saveAgentConfig` / `reloadAgentConfig`：保存后刷新 Agent 目录、默认 Agent 与已打开会话页的
+  选择器；`AcpConfigRepository.isWritable` 为假时直接 readonly
+- [x] 单测 11 项（`AcpConfigRepositoryTest` 新增 7：首次保存 / `.bak` / 冲突 / 跳过冲突 / 校验 / 可写判断；
+  `AgentCatalogTest` 4）；`mvn -o test` 102 项通过、4 跳过；`check-i18n.ps1` 通过
+- [x] 探针端到端验证（`target/smoke/SettingsSaveProbe.java`，不入库）：切开关→脏→保存落盘（qwen.enabled=true）；
+  外部改 mtime→保存不写盘、保留草稿、弹窗出现；点 Default 单选→保存后 defaultAgent=qwen
+- [x] 24 场景回归：只有 `settings-readonly` 差 448px（Default 单选在只读态变淡，原型 `.agent-table.is-locked
+  .radio-dot{opacity:.55}` 本来就是这么画的，JavaFX 之前漏了）
+- [ ] **新增 / 编辑 / 删除 Agent 弹窗未接线**：`UI_AGENT_EDIT_*` 文案与 `showAgentEditInvalid` 只有视觉态，
+  表格目前只能改 name / enabled / default
+- [ ] 会话索引（生产会话列表仍空态）、流式追底 / Jump to latest（原型未画，先补原型）
+
 ## 2026-11-10 · 阶段 B 第 3 项：真实数据源（含回归修复）
 
 - [x] `workspace/WorkspaceService`（目录扫描 / 只读文件 / 忽略构建目录 / 路径穿越防护）、
@@ -30,7 +52,8 @@
 - [x] 用户反馈的两处回归修复：`PopoverItem` 单行标题垂直居中（上下留白 0/12 → 6/6）；
   Agent / 模型芯片改常显 + 占位文案，新建会话页签重新注入真实 Agent 目录并重挂 `SessionController`
 - [ ] **会话索引未接**：生产会话列表仍是空态（本轮没有做会话持久化，不勾这项）
-- [ ] 设置页 `acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测；流式追底 / Jump to latest
+- [x] 设置页 `acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测（2026-11-10，见上一条）
+- [ ] 流式追底 / Jump to latest（原型未画，先补原型）
 
 ## 2026-11-10 · 阶段 B 第 2 项：权限往返
 

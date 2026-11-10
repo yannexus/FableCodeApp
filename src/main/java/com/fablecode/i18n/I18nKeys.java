@@ -608,6 +608,21 @@ public final class I18nKeys {
     /** Agents 页：空列表说明。 */
     public static final String UI_SETTINGS_AGENTS_EMPTY_BODY = "ui.settings.agents.empty_body";
 
+    /** 设置页 Agents：保存失败（校验或写入异常）。 */
+    public static final String UI_SETTINGS_AGENTS_SAVE_FAILED = "ui.settings.agents.save_failed";
+
+    /** 设置页 Agents：文件被外部修改的弹窗标题。 */
+    public static final String UI_SETTINGS_AGENTS_CONFLICT_TITLE = "ui.settings.agents.conflict_title";
+
+    /** 设置页 Agents：冲突弹窗正文。 */
+    public static final String UI_SETTINGS_AGENTS_CONFLICT_BODY = "ui.settings.agents.conflict_body";
+
+    /** 设置页 Agents：覆盖写入按钮。 */
+    public static final String UI_SETTINGS_AGENTS_OVERWRITE = "ui.settings.agents.overwrite";
+
+    /** 设置页 Agents：重新载入失败。 */
+    public static final String UI_SETTINGS_AGENTS_RELOAD_FAILED = "ui.settings.agents.reload_failed";
+
     /** 设置页通用：未保存提示。 */
     public static final String UI_SETTINGS_UNSAVED = "ui.settings.unsaved";
 

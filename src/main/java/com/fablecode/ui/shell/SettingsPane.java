@@ -89,6 +89,61 @@ public final class SettingsPane extends HBox {
   /** Agent 开关（只读时统一禁用）。 */
   private final List<FSwitch> switches = new java.util.ArrayList<>();
 
+  /** 每行的 Default 单选钮（id → 圆点）；切换默认时统一刷新选中态。 */
+  private final java.util.Map<String, FRadioDot> radios = new java.util.LinkedHashMap<>();
+
+  /** Enabled 草稿（id → 是否启用），保存时写回配置。 */
+  private final java.util.Map<String, Boolean> enabledDraft = new java.util.LinkedHashMap<>();
+
+  /** 草稿里选定的默认 Agent id。 */
+  private String defaultDraft = "";
+
+  /** 最近一次成功保存（或重新载入）的行，Cancel 用它们回退。 */
+  private List<Agent> savedRows = List.of();
+
+  /** 最近一次成功保存的默认 Agent。 */
+  private String savedDefault = "";
+
+  /** 保存回调；预览场景为 {@code null}（不落盘，只清状态）。 */
+  private AgentSaver saver;
+
+  /** 回读磁盘回调；返回 {@code null} 表示失败。 */
+  private java.util.function.Supplier<List<Agent>> reloader;
+
+  /** 保存结果错误提示（Agents 页脚，危险色）。 */
+  private Label errorLabel;
+
+  /** 页脚的 Reload 按钮。 */
+  private FButton reloadButton;
+
+  /**
+   * 保存回调：把草稿写进 {@code acp/acp.json}。
+   *
+   * <p>返回冲突时不落盘，由设置页弹 Overwrite / Reload / Cancel（UI_DESIGN §9.3）。</p>
+   */
+  public interface AgentSaver {
+
+    /**
+     * 保存草稿。
+     *
+     * @param rows           表格行（只含 displayName / enabled / default 语义）
+     * @param defaultAgentId 用户选定的默认 Agent
+     * @param overwrite      {@code true} 表示忽略 mtime 冲突直接覆盖
+     * @return 保存结果
+     */
+    SaveOutcome save(List<Agent> rows, String defaultAgentId, boolean overwrite);
+  }
+
+  /** 保存结果。 */
+  public enum SaveOutcome {
+    /** 已写入。 */
+    SAVED,
+    /** 文件被外部修改。 */
+    CONFLICT,
+    /** 校验或写入失败。 */
+    FAILED
+  }
+
   /** 当前状态。 */
   private String agentsState = "normal";
 
@@ -152,8 +207,9 @@ public final class SettingsPane extends HBox {
     page.setPrefWidth(840);
     page.setMaxWidth(840);
 
-    Node config = configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge,
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD)), openConfig);
+    reloadButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
+    reloadButton.setOnAction(event -> reloadFromDisk());
+    Node config = configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge, reloadButton, openConfig);
     VBox.setMargin(config, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().addAll(
         heading(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_TITLE), I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DESC)),
@@ -225,7 +281,11 @@ public final class SettingsPane extends HBox {
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENDPOINT), 38, Agent::endpoint).mono(true);
     FTable.Column<Agent> def = FTable.Column.node(
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_DEFAULT), 12, agent -> {
-          FRadioDot radio = FRadioDot.of(agent.isDefault());
+          // 默认项单选：点谁谁成为 defaultAgent，同一时刻只有一个亮（保存后写入配置）
+          FRadioDot radio = FRadioDot.of(agent.id().equals(defaultDraft))
+              .clickable(true)
+              .onSelected(() -> selectDefault(agent.id()));
+          radios.put(agent.id(), radio);
           HBox box = new HBox(radio);
           box.setAlignment(Pos.CENTER_LEFT);
           return box;
@@ -233,18 +293,69 @@ public final class SettingsPane extends HBox {
     FTable.Column<Agent> enabled = FTable.Column.node(
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_COL_ENABLED), 12, agent -> {
           FSwitch toggle = new FSwitch();
-          toggle.setSelected(agent.enabled());
+          toggle.setSelected(enabledDraft.getOrDefault(agent.id(), agent.enabled()));
           switches.add(toggle);
+          toggle.selectedProperty().addListener((observable, was, now) -> {
+            enabledDraft.put(agent.id(), now);
+            markDirty();
+          });
           HBox box = new HBox(toggle);
           box.setAlignment(Pos.CENTER_LEFT);
           return box;
         });
     // 列定义只能在构造时给一次：FTable 的列权重决定列宽，运行期不重建列
     agentTable.columns(name, id, endpoint, def, enabled);
-    agentTable.setItems(agents);
-    if (!agents.isEmpty()) {
-      agentTable.select(agents.get(0));
+    applyRows(agents);
+  }
+
+  /**
+   * 装载表格行并重置草稿快照（构造、Reload、Cancel 共用）。
+   *
+   * <p>必须先清空 {@code switches} / {@code radios}：{@code FTable.setItems} 会重建单元格，
+   * 工厂方法会把新节点重新登记进来，旧节点留着会被只读态误用。</p>
+   */
+  private void applyRows(List<Agent> rows) {
+    List<Agent> next = rows == null ? List.of() : List.copyOf(rows);
+    savedRows = next;
+    defaultDraft = next.stream().filter(Agent::isDefault).map(Agent::id).findFirst().orElse("");
+    savedDefault = defaultDraft;
+    switches.clear();
+    radios.clear();
+    enabledDraft.clear();
+    for (Agent row : next) {
+      enabledDraft.put(row.id(), row.enabled());
     }
+    agentTable.setItems(next);
+    if (!next.isEmpty()) {
+      agentTable.select(next.get(0));
+    }
+    clearError();
+  }
+
+  /**
+   * 选默认 Agent（表格里的单选钮）。
+   */
+  private void selectDefault(String id) {
+    if ("readonly".equals(agentsState)) {
+      return;
+    }
+    defaultDraft = id;
+    for (var entry : radios.entrySet()) {
+      entry.getValue().setSelected(entry.getKey().equals(id));
+    }
+    markDirty();
+  }
+
+  /**
+   * 草稿 → 表格行（enabled / default 用草稿，其余字段照抄）。
+   */
+  private List<Agent> draftRows() {
+    List<Agent> rows = new java.util.ArrayList<>(savedRows.size());
+    for (Agent row : savedRows) {
+      rows.add(new Agent(row.id(), row.name(), row.transport(), row.endpoint(),
+          row.id().equals(defaultDraft), enabledDraft.getOrDefault(row.id(), row.enabled())));
+    }
+    return List.copyOf(rows);
   }
 
   /**
@@ -364,6 +475,11 @@ public final class SettingsPane extends HBox {
     unsavedLabel.setVisible(false);
     unsavedLabel.setManaged(false);
 
+    Label error = new Label();
+    error.getStyleClass().add("fx-settings-error");
+    error.setVisible(false);
+    error.setManaged(false);
+
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
@@ -374,29 +490,198 @@ public final class SettingsPane extends HBox {
     FButton save = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_SAVE), FButton.Variant.PRIMARY)
         .size(FButton.Size.NORMAL);
     save.setDisable(true);
-    save.setOnAction(event -> {
-      unsavedLabel.setVisible(false);
-      unsavedLabel.setManaged(false);
-      save.setDisable(true);
-    });
-    cancel.setOnAction(event -> {
-      unsavedLabel.setVisible(false);
-      unsavedLabel.setManaged(false);
-      save.setDisable(true);
-    });
+    save.setOnAction(event -> saveAgents());
+    // 取消 = 丢弃草稿回到上次保存的内容（不写盘）
+    cancel.setOnAction(event -> revertDraft());
 
     if (agents) {
       unsaved = unsavedLabel;
+      errorLabel = error;
       saveAgents = save;
     }
 
     // spacing 由 settings.css 的 .fx-settings-foot{-fx-spacing:10} 统一给；
     // 这里不再写 8（CSS 是 AUTHOR 真源，Java setter 会被覆盖，留着只会误导）。
-    HBox foot = new HBox(unsavedLabel, spacer, legal, cancel, save);
+    HBox foot = new HBox(unsavedLabel, error, spacer, legal, cancel, save);
     foot.getStyleClass().add("fx-settings-foot");
     foot.setAlignment(Pos.CENTER_LEFT);
     return foot;
   }
+
+  /**
+   * 保存草稿（UI_DESIGN §9.3：校验 → 冲突检测 → 原子保存 + .bak → 更新来源 / 未保存状态）。
+   *
+   * <p>预览场景没有 saver：只清未保存状态，不写盘。</p>
+   */
+  private void saveAgents() {
+    if (saver == null) {
+      savedRows = draftRows();
+      savedDefault = defaultDraft;
+      hideDirty();
+      return;
+    }
+    handleOutcome(saver.save(draftRows(), defaultDraft, false));
+  }
+
+  /**
+   * 处理保存结果：成功清状态；冲突弹三选一；失败保留草稿并显示原因。
+   */
+  private void handleOutcome(SaveOutcome outcome) {
+    if (outcome == null) {
+      outcome = SaveOutcome.FAILED;
+    }
+    switch (outcome) {
+      case SAVED -> {
+        savedRows = draftRows();
+        savedDefault = defaultDraft;
+        clearError();
+        setAgentsState("normal");
+      }
+      case CONFLICT -> showConflictModal();
+      case FAILED -> {
+        hideDirty();
+        showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SAVE_FAILED));
+      }
+    }
+  }
+
+  /**
+   * mtime 冲突：Overwrite / Reload / Cancel，默认 Cancel（不覆盖）。
+   */
+  private void showConflictModal() {
+    FModal modal = FModal.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CONFLICT_TITLE),
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CONFLICT_BODY))
+        .size(FModal.Size.MEDIUM)
+        .tone(FModal.Tone.WARN);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
+    cancel.setOnAction(event -> modal.hide());
+    FButton reload = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
+    reload.setOnAction(event -> {
+      modal.hide();
+      reloadFromDisk();
+    });
+    FButton overwrite = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OVERWRITE));
+    overwrite.setOnAction(event -> {
+      modal.hide();
+      if (saver != null) {
+        handleOutcome(saver.save(draftRows(), defaultDraft, true));
+      }
+    });
+    modal.addAction(cancel);
+    modal.addAction(reload);
+    modal.addAction(overwrite);
+    modal.show(hostStack());
+  }
+
+  /**
+   * 从磁盘重新载入 Agents（Reload 按钮与冲突弹窗共用）：丢弃本地草稿。
+   */
+  public void reloadFromDisk() {
+    if (reloader == null) {
+      return;
+    }
+    List<Agent> rows = reloader.get();
+    if (rows == null) {
+      showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD_FAILED));
+      return;
+    }
+    applyRows(rows);
+    setAgentsState("normal");
+  }
+
+  /**
+   * 丢弃草稿：回到上次保存的内容。
+   */
+  private void revertDraft() {
+    applyRows(savedRows);
+    hideDirty();
+  }
+
+  /**
+   * 标记有未保存改动（只读时忽略）。
+   */
+  private void markDirty() {
+    if ("readonly".equals(agentsState)) {
+      return;
+    }
+    clearError();
+    unsaved.setVisible(true);
+    unsaved.setManaged(true);
+    saveAgents.setDisable(false);
+  }
+
+  /**
+   * 清掉未保存提示并禁用保存按钮。
+   */
+  private void hideDirty() {
+    unsaved.setVisible(false);
+    unsaved.setManaged(false);
+    saveAgents.setDisable(true);
+  }
+
+  /**
+   * 页脚错误提示（失败 / 冲突后保留草稿，只报原因）。
+   */
+  private void showError(String message) {
+    if (errorLabel == null) {
+      return;
+    }
+    errorLabel.setText(message);
+    errorLabel.setVisible(true);
+    errorLabel.setManaged(true);
+    unsaved.setVisible(false);
+    unsaved.setManaged(false);
+  }
+
+  /**
+   * 清掉页脚错误。
+   */
+  private void clearError() {
+    if (errorLabel == null) {
+      return;
+    }
+    errorLabel.setText("");
+    errorLabel.setVisible(false);
+    errorLabel.setManaged(false);
+  }
+
+  /**
+   * 弹窗宿主：设置页所在的 StackPane。
+   */
+  private StackPane hostStack() {
+    var parent = getParent();
+    return parent instanceof StackPane stack ? stack : new StackPane();
+  }
+
+  /**
+   * 设置保存回调（生产路径）；预览场景不设置。
+   *
+   * @param handler 回调
+   */
+  public void setAgentSaver(AgentSaver handler) {
+    saver = handler;
+  }
+
+  /**
+   * 设置回读回调（Reload / 冲突时使用）。
+   *
+   * @param handler 返回新行；失败返回 {@code null}
+   */
+  public void setAgentReloader(java.util.function.Supplier<List<Agent>> handler) {
+    reloader = handler;
+  }
+
+  /**
+   * 配置目录不可写时降级为只读（禁用编辑与保存，仍可查看 / 复制路径）。
+   *
+   * @param writable 是否可写
+   */
+  public void setConfigWritable(boolean writable) {
+    if (!writable) {
+      setAgentsState("readonly");
+    }
+  }
+
 
   /**
    * 分区标题 + 说明。
@@ -557,6 +842,9 @@ public final class SettingsPane extends HBox {
     }
     for (FSwitch toggle : switches) {
       toggle.setDisable(readOnly);
+    }
+    for (FRadioDot radio : radios.values()) {
+      radio.setDisable(readOnly);
     }
 
     sourceBadge.setText(I18n.get(readOnly
