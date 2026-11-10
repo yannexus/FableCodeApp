@@ -7,8 +7,13 @@
   第 4 项「设置页读写」2026-11-10 落地（`acp.json` 原子保存 + `.bak` + mtime 冲突三选一 + 只读降级，
   含 Agent 的新增 / 编辑 / 删除弹窗与 Check command）；会话索引 2026-11-10 落地
   （`data/sessions.json`，列表接真实历史，**不支持恢复对话**，见 D-016）。
-  24 个原型场景均可用离屏渲染复现；会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、
-  文件树 / 会话列表、输入器都是真实控件。**仍待接**：流式追底与 Jump to latest（会话历史只能看、不能续聊，见 D-016）。
+  24 个原型场景均可用离屏渲染复现（`settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张）；
+  会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都是真实控件，
+  **弹窗是真正的 owned 模态子窗口**（`ui/dialog/FxDialog`，标题栏 = `FTitleBar`，旧 `FModal` 已删除）；
+  **浮层统一由 `ui/components/FPopover` 提供**——绑定触发按钮 + 展开方向（`Placement.ABOVE/BELOW`），
+  是**场景内浮层而不是独立窗口**（阴影单独一层且 `mouseTransparent`，见 UI_DESIGN §4.4 的实测理由），
+  再点按钮 / 点外部 / Esc 都能收起。
+  **仍待接**：流式追底与 Jump to latest（会话历史只能看、不能续聊，见 D-016）。
 - **代码状态：** 可编译、可测试（`mvn -o test` 124 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；

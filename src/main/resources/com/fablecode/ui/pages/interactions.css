@@ -1,13 +1,44 @@
 /*
- * 交互态（最后加载）：可点击行的按下反馈。
+ * 交互态（最后加载）：按下态的唯一集中地。
  *
- * 原型 `10-interactions.css` 的约定：所有可点击行按下时统一比悬停再深一档（--sunken），
- * 与按钮按下态同一手感。
+ * 为什么必须最后加载：页面里的 `:hover` 规则与这里的 `:pressed` 特异性相同
+ * （都是「类 + 伪类」，JavaFX 里伪类不计入特异性），只有写在后面才压得住悬停底色。
+ * 2026-11-10 的回归正出在这：`.fx-chip-button:hover` 写在 pages/conversation.css，
+ * 而按下规则原本只有 base.css 里的 `.f-button:pressed`，于是芯片按下去**和悬停一个色**。
+ * 按到一半移开鼠标时由 FRows 复位伪类（行）或由控件自己的 :pressed 状态机复位（按钮）。
  *
- * 为什么必须最后加载：页面的 `:hover` 规则与 `.f-row:pressed` 特异性相同（类 + 伪类），
- * 只有写在后面才能压住悬停底色。按到一半移开鼠标时由 FRows 复位伪类。
+ * 约定：按下统一比悬停再深一档（原型 `--sunken` #121317）。
+ * 原型里 `.btn-project / .btn-branch / .btn-details` 的 `--b-bg-a` 写的是 `transparent`
+ * （按下等于「把悬停底色收掉」，看着像闪一下、没有按下反馈），这里不采纳：
+ * 以 UI_DESIGN §4.4「按下比悬停再深」为准。
  */
+
+/* ---------- 可点击行 ---------- */
 
 .f-row:pressed {
     -fx-background-color: -fx-fablex-sunken;
+}
+
+/* ---------- 页面级按钮（悬停写在各自的 pages/*.css，按下必须补在这里） ---------- */
+
+/* 输入器芯片（Agent / 模型 / 权限）：常态透明、悬停 fill、按下 sunken */
+.fx-chip-button:pressed {
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-border-color: -fx-fablex-border-strong;
+}
+
+.fx-chip-button:pressed .fx-chip-label {
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* 会话头 Details / 标题栏项目切换 / 分支条：悬停 fill，按下 sunken */
+.fx-session-details:pressed,
+.fx-title-project:pressed,
+.fx-branch-bar:pressed {
+    -fx-background-color: -fx-fablex-sunken;
+}
+
+/* 审批跳转胶囊：悬停 warning-soft，按下取加深一档的 warning-soft-strong（保留警示色相） */
+.fx-approval-jump:pressed {
+    -fx-background-color: -fx-fablex-warning-soft-strong;
 }

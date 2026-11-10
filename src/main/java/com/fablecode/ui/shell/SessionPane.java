@@ -209,7 +209,9 @@ public final class SessionPane extends VBox {
         .icon(LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-session-details-icon"))
         .size(FButton.Size.MINI);
     detailsButton.getStyleClass().add("fx-session-details");
-    detailsButton.setOnAction(event -> detailsPopover.show(detailsButton));
+    // 位置 / 开关都交给组件：这里只声明「向下展开」和「展开前重建内容」
+    detailsPopover.attach(detailsButton, FPopover.Placement.BELOW)
+        .onBeforeShow(this::rebuildDetails);
 
     approvalJump = FButton.of(I18n.get(I18nKeys.UI_APPROVAL_REVIEW), FButton.Variant.BARE)
         .icon(LucideIcon.create(LucideIcon.Glyph.ALERT, 13, "fx-approval-jump-icon"))
@@ -352,26 +354,24 @@ public final class SessionPane extends VBox {
 
   /**
    * Agent / 权限选择浮层。
+   *
+   * <p>
+   * 三个浮层都从**芯片正上方**展开、卡片左缘与芯片左缘对齐，并且互斥展开（原型 06-agent-picker.js）。
+   * 位置、互斥、开关全部由 {@code FPopover} 统一处理：调用点只声明「绑哪个按钮、朝哪边开」，
+   * 不写 {@code setOnAction}、不判断 {@code isShowing()}、不留任何「关掉又弹回来」的时序分支。
+   * </p>
    */
   private void configurePickers() {
-    // 三个浮层锚在输入器同一角落，互斥展开（原型 06-agent-picker.js）
-    agentChip.setOnAction(event -> {
-      permissionPopover.hide();
-      modelPopover.hide();
-      agentPopover.show(agentChip);
-    });
-    permissionChip.setOnAction(event -> {
-      agentPopover.hide();
-      modelPopover.hide();
-      permissionPopover.show(permissionChip);
-    });
-    modelChip.setOnAction(event -> {
-      agentPopover.hide();
-      permissionPopover.hide();
-      modelPopover.show(modelChip);
-    });
+    // 同组互斥：打开一个，另外两个自动收起（不再在调用点手动 hide）
+    agentPopover.group("composer").attach(agentChip, FPopover.Placement.ABOVE)
+        .onBeforeShow(this::rebuildPickers);
+    permissionPopover.group("composer").attach(permissionChip, FPopover.Placement.ABOVE)
+        .onBeforeShow(this::rebuildPickers);
+    modelPopover.group("composer").attach(modelChip, FPopover.Placement.ABOVE)
+        .onBeforeShow(this::rebuildPickers);
 
     rebuildDetails();
+    rebuildPickers();
   }
 
   /**

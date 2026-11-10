@@ -107,8 +107,19 @@ public final class Workbench extends StackPane {
   /** 根布局。 */
   private final VBox root = new VBox();
 
-  /** 弹窗宿主。 */
+  /**
+   * 模态子窗口的压暗层（不承载弹窗本体：弹窗是独立的 owned 窗口）。
+   *
+   * <p>
+   * 只有 {@code FxDialog} 打开期间才被加上 {@code .f-dialog-dim}（半透明暗色），
+   * 关闭即摘掉。平时完全透明、也不参与命中（{@code mouseTransparent}）。
+   * </p>
+   */
   private final StackPane overlay = new StackPane();
+
+  /** 页签管理浮层（复用实例，见 {@link #rebuildTabMenu()}）。 */
+  private final com.fablecode.ui.components.FPopover tabMenuPopover =
+      new com.fablecode.ui.components.FPopover();
 
   /** 左侧活动栏。 */
   private final FActivityBar leftBar = new FActivityBar(FActivityBar.Side.LEFT);
@@ -239,8 +250,8 @@ public final class Workbench extends StackPane {
     this.preview = preview == null ? "" : preview;
     getStyleClass().add("fx-workbench-shell");
     root.getStyleClass().add("fx-workbench");
-    overlay.getStyleClass().add("fx-modal-layer");
     overlay.setPickOnBounds(false);
+    overlay.setMouseTransparent(true);
     StackPane.setAlignment(overlay, Pos.CENTER);
     overlay.setVisible(true);
 
@@ -489,7 +500,9 @@ public final class Workbench extends StackPane {
     FIconButton more = new FIconButton(
         LucideIcon.create(LucideIcon.Glyph.MORE, 16, "fx-tab-tool-icon"));
     more.tooltip(I18n.get(I18nKeys.UI_TAB_MORE));
-    more.setOnAction(event -> showTabMenu());
+    // 绑到按钮：展开方向、位置、再点收起全由 FPopover 负责，内容展开前重建
+    tabMenuPopover.attach(more, com.fablecode.ui.components.FPopover.Placement.BELOW)
+        .onBeforeShow(this::rebuildTabMenu);
 
     FIconButton create = new FIconButton(
         LucideIcon.create(LucideIcon.Glyph.PLUS, 16, "fx-tab-tool-icon"));
@@ -502,10 +515,11 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 页签管理浮层（更多按钮）。
+   * 重建页签管理浮层的内容（{@link #tabMenuPopover} 展开前调用）。
    */
-  private void showTabMenu() {
-    com.fablecode.ui.components.FPopover popover = new com.fablecode.ui.components.FPopover();
+  private void rebuildTabMenu() {
+    com.fablecode.ui.components.FPopover popover = tabMenuPopover;
+    popover.clear();
     popover.addTitle(I18n.get(I18nKeys.UI_TAB_LIST));
     for (FTabItem item : tabBar.tabs()) {
       popover.addItem(item.title(), null, () -> tabBar.select(item.id()));
@@ -514,7 +528,6 @@ public final class Workbench extends StackPane {
     popover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_OTHERS), null,
         () -> closeOthers(tabBar.selectedId()));
     popover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_ALL), null, tabBar::closeAll);
-    popover.show(tabBar.tools());
   }
 
   /**
@@ -709,6 +722,8 @@ public final class Workbench extends StackPane {
           previewMode ? PreviewFixtures.agentsConfig() : agentConfig,
           previewMode ? PreviewFixtures.configPath() : AppPaths.acpConfigFile().toString(),
           previewMode ? PreviewFixtures.logDirectory() : AppPaths.logsDirectory().toString());
+      // 模态弹窗要压暗整个内容区（不是只压暗这张页签），把覆盖层交给设置页
+      pane.setModalHost(overlay);
       if (!previewMode) {
         // 只有生产路径写盘：预览的 24 个场景必须保持纯展示
         pane.setAgentSaver(this::saveAgentConfig);

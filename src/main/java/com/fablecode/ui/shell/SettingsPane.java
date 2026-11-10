@@ -8,7 +8,7 @@ import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FField;
 import com.fablecode.ui.components.FKeyValueList;
-import com.fablecode.ui.components.FModal;
+import com.fablecode.ui.dialog.FxDialog;
 import com.fablecode.ui.components.FNavList;
 import com.fablecode.ui.components.FRadioDot;
 import com.fablecode.ui.components.FScrollPane;
@@ -33,7 +33,7 @@ import javafx.scene.layout.VBox;
  *
  * <p>
  * 三种分区共用同一套「标题 + 说明 + 配置行 + 设置行 + 页脚」排版。Agents 的只读、脏、校验、
- * 空列表四个状态都在这里落地；校验态会用 {@link FModal} 叠在宿主窗口上。
+ * 空列表四个状态都在这里落地；校验态会用 {@link FxDialog} 作为模态子窗口弹出。
  * </p>
  */
 public final class SettingsPane extends HBox {
@@ -105,6 +105,9 @@ public final class SettingsPane extends HBox {
 
   /** 回读磁盘回调；返回 {@code null} 表示失败。 */
   private java.util.function.Supplier<AcpConfig> reloader;
+
+  /** 模态弹窗的压暗层（工作台覆盖层）；没注入时退化成「父节点」，只压暗所在页签。 */
+  private StackPane modalHost;
 
   /** 保存结果错误提示（Agents 页脚，危险色）。 */
   private Label errorLabel;
@@ -475,21 +478,21 @@ public final class SettingsPane extends HBox {
       showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
       return;
     }
-    FModal modal = FModal.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_TITLE),
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_TITLE),
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_BODY, profile.displayName()))
-        .size(FModal.Size.MEDIUM)
-        .tone(FModal.Tone.DANGER);
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER);
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
-    cancel.setOnAction(event -> modal.hide());
+    cancel.setOnAction(event -> dialog.hide());
     FButton remove = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE),
         FButton.Variant.DANGER);
     remove.setOnAction(event -> {
-      modal.hide();
+      dialog.hide();
       removeProfile(profile.id());
     });
-    modal.addAction(cancel);
-    modal.addAction(remove);
-    modal.show(hostStack());
+    dialog.addAction(cancel);
+    dialog.addAction(remove);
+    dialog.show(hostStack());
   }
 
   /**
@@ -505,13 +508,13 @@ public final class SettingsPane extends HBox {
     var hit = com.fablecode.agent.AgentCommandResolver.resolve(command);
     String body = hit.map(path -> I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_OK, path.toString()))
         .orElseGet(() -> I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_MISSING, command));
-    FModal modal = FModal.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_TITLE), body)
-        .size(FModal.Size.MEDIUM)
-        .tone(hit.isPresent() ? FModal.Tone.ACCENT : FModal.Tone.WARN);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_TITLE), body)
+        .size(FxDialog.Size.MEDIUM)
+        .tone(hit.isPresent() ? FxDialog.Tone.ACCENT : FxDialog.Tone.WARN);
     FButton close = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_CLOSE));
-    close.setOnAction(event -> modal.hide());
-    modal.addAction(close);
-    modal.show(hostStack());
+    close.setOnAction(event -> dialog.hide());
+    dialog.addAction(close);
+    dialog.show(hostStack());
   }
 
   /**
@@ -720,28 +723,28 @@ public final class SettingsPane extends HBox {
    * mtime 冲突：Overwrite / Reload / Cancel，默认 Cancel（不覆盖）。
    */
   private void showConflictModal() {
-    FModal modal = FModal.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CONFLICT_TITLE),
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CONFLICT_TITLE),
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CONFLICT_BODY))
-        .size(FModal.Size.MEDIUM)
-        .tone(FModal.Tone.WARN);
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.WARN);
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
-    cancel.setOnAction(event -> modal.hide());
+    cancel.setOnAction(event -> dialog.hide());
     FButton reload = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
     reload.setOnAction(event -> {
-      modal.hide();
+      dialog.hide();
       reloadFromDisk();
     });
     FButton overwrite = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OVERWRITE));
     overwrite.setOnAction(event -> {
-      modal.hide();
+      dialog.hide();
       if (saver != null) {
         handleOutcome(saver.save(draft, true));
       }
     });
-    modal.addAction(cancel);
-    modal.addAction(reload);
-    modal.addAction(overwrite);
-    modal.show(hostStack());
+    dialog.addAction(cancel);
+    dialog.addAction(reload);
+    dialog.addAction(overwrite);
+    dialog.show(hostStack());
   }
 
   /**
@@ -817,11 +820,25 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * 弹窗宿主：设置页所在的 StackPane。
+   * 弹窗宿主：优先用工作台覆盖层（压暗整个内容区），没有注入时退回父节点。
    */
   private StackPane hostStack() {
+    // 优先用工作台注入的覆盖层：模态弹窗要压暗**整个内容区**，
+    // 退到「父节点」只会压暗设置页这张页签，左边栏与页签条还亮着。
+    if (modalHost != null) {
+      return modalHost;
+    }
     var parent = getParent();
     return parent instanceof StackPane stack ? stack : new StackPane();
+  }
+
+  /**
+   * 注入模态弹窗的压暗层（工作台覆盖层）。
+   *
+   * @param host 铺满内容区的覆盖层
+   */
+  public void setModalHost(StackPane host) {
+    modalHost = host;
   }
 
   /**
@@ -1074,15 +1091,16 @@ public final class SettingsPane extends HBox {
 
     VBox content = new VBox(10, idField, nameField, commandField, argsField, enabledRow);
 
-    FModal modal = FModal.of(I18n.get(I18nKeys.UI_AGENT_EDIT_TITLE),
-        I18n.get(I18nKeys.UI_AGENT_EDIT_SUBTITLE)).size(FModal.Size.MEDIUM);
-    modal.setContent(content);
+    // 与真实的编辑弹窗同一个组件、同一个形态，预览图才能代表实际界面
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_AGENT_EDIT_TITLE),
+        I18n.get(I18nKeys.UI_AGENT_EDIT_SUBTITLE)).size(FxDialog.Size.MEDIUM);
+    dialog.setContent(content);
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
-    cancel.setOnAction(event -> modal.hide());
+    cancel.setOnAction(event -> dialog.hide());
     FButton add = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_SAVE), FButton.Variant.PRIMARY);
-    modal.addAction(cancel);
-    modal.addAction(add);
-    modal.show(host);
+    dialog.addAction(cancel);
+    dialog.addAction(add);
+    dialog.show(host);
   }
 
   /**

@@ -182,7 +182,24 @@ public final class FxApp extends Application {
     root.applyCss();
     root.layout();
     writeScenePng(root, path);
+    // 模态子窗口是独立的 owned 窗口，不在主场景里：单独再出一张图（设置页校验态会用到）
+    writeDialogShots(path);
     Platform.exit();
+  }
+
+  /**
+   * 把离屏模式下「只排版未上屏」的模态子窗口逐张出图，文件名加 {@code -dialog} 后缀。
+   *
+   * @param mainPath 主图路径（用它推同目录的同名前缀）
+   */
+  private static void writeDialogShots(String mainPath) {
+    String base = mainPath.toLowerCase(java.util.Locale.ROOT).endsWith(".png")
+        ? mainPath.substring(0, mainPath.length() - 4) : mainPath;
+    int index = 1;
+    for (com.fablecode.ui.dialog.FxDialog dialog : com.fablecode.ui.dialog.FxDialog.headless()) {
+      writeScenePng(dialog.sceneRoot(), base + "-dialog" + index + ".png");
+      index++;
+    }
   }
 
   /**

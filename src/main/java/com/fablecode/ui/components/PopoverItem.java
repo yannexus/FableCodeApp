@@ -79,6 +79,10 @@ public class PopoverItem extends Button {
    * @param text 标题
    */
   public PopoverItem(String text) {
+    // 菜单行不参与焦点：浮层是独立的 popup 窗口，只要有可聚焦节点，Scene 就会把焦点给它，
+    // 窗口随之被激活——Windows 会把之后发往主窗口的点击当成「激活窗口」吃掉，
+    // 触发按钮再也收不到点击（表现为「再点一次关不掉」）。高亮由 FPopover 的 :active-item 维护。
+    setFocusTraversable(false);
     getStyleClass().add("f-popover-item");
     setMinHeight(SINGLE_HEIGHT);
     setPrefHeight(SINGLE_HEIGHT);

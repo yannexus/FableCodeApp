@@ -70,7 +70,9 @@ public final class WorkspacePanelView extends VBox {
     branchBar.getStyleClass().add("fx-branch-bar");
     branchBar.setMaxWidth(Double.MAX_VALUE);
     branchBar.setAlignment(Pos.CENTER_LEFT);
-    branchBar.setOnAction(event -> branchPopover.show(branchBar));
+    // 分支条自身就是触发按钮：方向 / 位置 / 开关交给组件，内容展开前重建
+    branchPopover.attach(branchBar, FPopover.Placement.BELOW)
+        .onBeforeShow(this::rebuildBranchPopover);
 
     branchName.getStyleClass().add("fx-branch-name");
     dirty.getStyleClass().add("fx-branch-dirty");

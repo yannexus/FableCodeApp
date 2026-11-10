@@ -7,7 +7,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FField;
-import com.fablecode.ui.components.FModal;
+import com.fablecode.ui.dialog.FxDialog;
 import com.fablecode.ui.components.FSwitch;
 import com.fablecode.ui.components.FTextArea;
 import com.fablecode.ui.components.FTextField;
@@ -120,8 +120,8 @@ final class AgentEditDialog {
     enabled.labelNode().setVisible(false);
     enabled.labelNode().setManaged(false);
 
-    // ID 与显示名并排：原型 .form-grid 就是两列，同时给下面的字段腾出高度
-    // （FModal 的内容区上限 420px，超了会出现滚动条，Enabled 会被挤到折线以下）。
+    // ID 与显示名并排：原型 .form-grid 就是两列，同时给下面的字段省高度
+    // （窗口高度上限是屏幕的 86%，短表单没必要一字段一行）。
     // 用 GridPane 的 50% 列约束而不是 HBox + HGrow：后者要靠 prefWidth 拉平，
     // 而 FField 里可换行的提示文字在窄 pref 下会算出一堆行高，把整行撑爆。
     GridPane idNameRow = new GridPane();
@@ -142,14 +142,15 @@ final class AgentEditDialog {
     VBox content = new VBox(10, idNameRow, command, args, env, enabled);
     content.setFillWidth(true);
 
-    FModal modal = FModal.of(
+    // 真实的模态子窗口（owned Stage）：标题栏是窗口自己的，能拖出主窗口，不受场景裁剪
+    FxDialog dialog = FxDialog.of(
         I18n.get(adding ? I18nKeys.UI_AGENT_EDIT_TITLE_ADD : I18nKeys.UI_AGENT_EDIT_TITLE),
         I18n.get(I18nKeys.UI_AGENT_EDIT_SUBTITLE))
-        .size(FModal.Size.MEDIUM);
-    modal.setContent(content);
+        .size(FxDialog.Size.MEDIUM);
+    dialog.setContent(content);
 
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
-    cancel.setOnAction(event -> modal.hide());
+    cancel.setOnAction(event -> dialog.hide());
     FButton save = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_SAVE), FButton.Variant.PRIMARY);
     save.setOnAction(event -> {
       id.clearMessage();
@@ -175,12 +176,12 @@ final class AgentEditDialog {
       }
       AgentProfile profile = new AgentProfile(nextId, trim(nameField.getText()), nextCommand,
           parseArgs(argsField.getText()), enabledSwitch.isSelected(), parseEnv(envRows));
-      modal.hide();
+      dialog.hide();
       onSave.accept(profile);
     });
-    modal.addAction(cancel);
-    modal.addAction(save);
-    modal.show(host);
+    dialog.addAction(cancel);
+    dialog.addAction(save);
+    dialog.show(host);
   }
 
   /**

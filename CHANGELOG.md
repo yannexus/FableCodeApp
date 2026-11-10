@@ -1,5 +1,125 @@
 # 变更记录
 
+## 2026-11-10 · 浮层改成场景内浮层（不再用 Popup 窗口）
+
+- **现象**：上一版把切换收进组件、也去掉了抢焦点，但用户手测仍关不掉。
+- **复现**（`target/smoke/RealClickProbe`，真实鼠标）：浮层打开后点芯片，
+  **主场景和浮层场景都收不到事件**，按钮 action 计数停在 1 —— 事件在系统层就没进来。
+- **根因（两处叠加，都是「可命中区域」比视觉大）**：
+  1. `Popup` 是独立窗口，窗口比卡片大一圈（阴影留白 32px + effect 溢出 17px，实测窗口 286×395 / 卡片 240×346），
+     底部那段透明区正好压在芯片上（芯片顶边 656、卡片底 652、窗口底 ~685），点击落在透明区被窗口吃掉；
+  2. 即便改成场景内，`DropShadow` 也会**放大节点的可命中区域**（卡片 346 高、可命中区 379 高），
+     阴影照样罩住芯片 —— 实测改为场景内后第一次复测，点击目标仍是我们自己的 `VBox`。
+  验证方法：把窗口整体上移 44px 让开芯片后，真实点击立刻恢复 `true→false→true`（action 1→2→3）。
+- **改法**：
+  - `FPopover` 从 `Popup` 改成 `StackPane`：展开时挂到窗口根节点（`managed=false` + `relocate`），
+    收起摘掉；`isShowing()` 自己维护。**不再有第二个 OS 窗口**，窗口层的点击吞并、焦点、层级问题一次性消失。
+  - 阴影拆成独立一层 `.f-popover-shadow`（`mouseTransparent`），卡片本身不挂 effect，可命中区域 == 视觉边界。
+  - 位置一次算准：卡片左缘对齐锚点、纵向 4px，放不下翻面并夹进窗口；首帧文本排版未定稿 → 下一帧再摆一次。
+- **验证**：真实鼠标连点三次 `showing=true→false→true`、action `1→2→3`、间距恒 **4.0**；
+  行为探针（3 轮打开 / 二次关 / 三次开 / 互斥 / 700ms 慢点击 / Details 下弹 4.0 / Esc 关闭）全过；
+  `mvn -o test` 124 通过；25 张场景图逐像素零差异。
+- **文档**：`UI_DESIGN.md` §4.4 改为「场景内浮层 + 阴影独立层」，并补「窗口层行为必须用真实鼠标验」的验收口径。
+
+- **补：跟随锚点**。改成场景内节点后，位置只在展开那一刻算一次——窗口缩放、输入器长高把芯片顶上去、
+  侧栏折叠都会让卡片脱离锚点（`Popup` 时代窗口坐标同样是死的，只是没人注意）。展开期间挂
+  `anchor.localToSceneTransformProperty()` 与承载层 `layoutBounds` 两个监听重摆，收起即摘。
+  实测窗口 680→760、芯片屏幕 y 656→736，间距仍 4.0；真实点击 1→2→3 与行为探针全部无回归。
+
+## 2026-11-10 · 浮层改「不抢焦点」，修真实鼠标下二次点击失效
+
+- **现象**：上一次改动后，合成事件测试全过，但真实鼠标点 agent / model / perm 芯片仍关不掉面板。
+- **复现**（`target/smoke/RealClickProbe`，Robot 真实点击）：
+  `点击后 1: showing=true action次数=1 popupFocused=true` → `点击后 2: showing=true action次数=1`：
+  第二次点击**根本没进程序**（action 计数不增），所以不是切换逻辑的问题。
+- **根因**：`focusFirst()` 对浮层第一行 `requestFocus()`，浮层窗口因此成为活动窗口；
+  Windows 会把之后发往主窗口的点击判给这个 popup，而组件已经 `setAutoHide(false)`，
+  没人再处理这些点击 → 触发按钮收不到 action，面板看起来「点不掉」。
+  合成事件是直接派发到节点的，绕过了窗口层，所以测不出来——这是上一轮「自测通过、实机失败」的原因。
+- **改法**：
+  - 删掉 `focusFirst()`，浮层窗口不再请求焦点（`card.setFocusTraversable(false)`）；
+  - 当前行高亮改用 `:active-item` 伪类（`base.css` 里与 `:focused` 同一套配色），观感不变；
+  - 键盘导航（Esc / ↑↓ / Home / End，浮层有焦点时还有 Enter / 空格）改挂**锚点场景**的
+    `KEY_PRESSED` 过滤器，不再依赖浮层焦点。
+- **验证**：Robot 真实点击三次 `showing=true → false → true`、action 计数 1 → 2 → 3、
+  第二次点击后 `popupFocused=false`；行为探针 3 轮间距仍恒 4.0、互斥 / 慢点击 / 下弹全部通过；
+  `mvn -o test` 124 通过；25 张场景图逐像素零差异。
+- **文档**：`UI_DESIGN.md` §4.4 增「浮层绝不抢窗口焦点」及其实测理由。
+
+## 2026-11-10 · FPopover 收敛为「按钮 + 面板」组件，修间距漂移与二次点击
+
+- **背景**：用户报两处回归——① 权限浮层离芯片的间距时大时小；② 三个芯片「再点一次」关不掉。
+- **根因 1（间距）**：`showAbove` 只在 show 的**同一帧**按实测卡片对齐一次，而首帧卡片高度还没定稿
+  （真实工作台里首次量到 374，定稿 346，样式表 + 文本排版要等一个脉冲），误差 28px 被永久留在间距里。
+  实测：首次打开 `gap=4 → +1 帧 32`，后续打开都正常 → 用户看到的就是「时大时小」。
+- **根因 2（开关）**：`showAbove` 的 `if (isShowing()) { hide(); return; }` 分支**不消费**按下记录，
+  残留记录让 300ms 内的下一次点击被误判成「关闭」→ 第三次点打不开；同时 `trackOutsidePress` 用
+  `isShowing()` 守卫，若 `Popup.autoHide` 在按下阶段先收起浮层，记录就丢了 → 随后重新打开（点不关）；
+  判定还依赖 300ms 时间窗，慢点击必失效。
+- **改法：把「触发按钮 + 面板」整合成一个组件**：新增 `FPopover.attach(Node, Placement)`，
+  方向 `Placement.ABOVE / BELOW` 在绑定时固定；`onBeforeShow(Runnable)` 在展开前重建内容；
+  `group(name)` 让同组浮层互斥。调用点不再写 `setOnAction`、不再判断 `isShowing()`、不再手算坐标。
+- **位置只有一套实现**：`open()` → `place()`，卡片左缘对齐锚点左缘、纵向 4px，首选侧放不下翻另一侧再夹屏；
+  show 之后按实测几何对齐**两次**（同步 + 下一帧），期间 `opacity 0→1` 遮住跳动。
+- **开关自己接管**：`setAutoHide(false)`，场景 `MOUSE_PRESSED` 过滤器负责收起并记下「这一下按的是不是
+  当前面板的锚点」，触发按钮的 action 随后到达并消费记录；浮层没开时的任何按下都会清掉残留。
+  去掉 300ms 时间窗（按住 700ms 再松手实测仍能关闭）。
+- **迁移**：`SessionPane`（三个芯片 + Details）、`FSelect`、页签「更多」菜单、Git 分支条全部改用 `attach`；
+  FSelect 自己的 `toggle()` 里的 `isShowing()` 分支删除。
+- **验证**：真实 Workbench 探针（`target/smoke/PopBehaviorProbe`，不入库）连开 3 轮：打开当帧 / +1 帧 /
+  +250ms 间距恒为 **4.0**；二次点击关闭、三次点击重新打开；打开 perm 后点 agent → perm 自动收起、
+  agent 间距 4.0；按住 700ms 慢点击关闭；Details 向下弹间距 4.0 且可切换。
+  `mvn -o test` **124 通过 / 4 跳过**；24 场景重拍 **25/25 与上一轮逐像素一致**（浮层不在静态场景里）。
+- **文档**：`UI_DESIGN.md` §4.4 改写为「浮层 = 触发按钮 + 面板」的组件约定（位置、两帧校正、接管 autoHide、分组）；
+  §6.3、§8.2 改为 `attach` 表述。
+
+## 2026-11-10 · 按下态回归修正 + 浮层统一「再点一次收起」
+
+- **背景**：① 用户反馈所有按钮的鼠标状态色不正常、尤其是按下态；② 要求全站浮层都能再点触发按钮关闭。
+- **按下态（根因两条）**：
+  1. 深色主题的 `-fx-fablex-surface-pressed` 是 `#2E313A`，比悬停 `#2A2D35` **更亮**——按下反而「浮起来」。
+     按原型 `.btn:active{background:var(--sunken)}` 改成 `#121317`，`-fx-fablex-title-button-pressed` 同档。
+     影响面：`FButton` 全部变体、`FIconButton`、`FTitleBarButton`、`FSegmentedControl`、`FSelectTrigger`、`FNavItem`。
+  2. 输入器芯片 / 会话头 Details / 标题栏项目切换 / 分支条 / 审批跳转胶囊的 `:hover` 写在 `pages/*.css`，
+     按下规则只在 `base.css` —— 同特异性（类 + 伪类）下后加载的悬停把按下压掉，**按下去和悬停一个色**。
+     按下态按既有约定补进 `pages/interactions.css`（最后加载）。补充 `-fx-fablex-warning-soft-strong`（18%）作为胶囊按下档。
+     `.f-tab-close` 补 `:pressed`（原来被自己的 `:hover` 盖住）。
+- **浮层**：「再点一次触发按钮收起」下沉到 `FPopover.show(Node)` / `showAbove(Node)`——组件记住「这次 show 之前
+  那一下按在哪个节点上」，按的是同一个锚点就只关闭、不重开；换锚点则正常展开。删掉上一轮临时加的 `toggleAbove`，
+  `SessionPane` 三个芯片改回 `showAbove`。`Workbench.showTabMenu` 每次 `new FPopover()` 改成复用实例
+  （否则新实例不认识「自己刚被关掉」），`FSelect` / 分支条 / Details 原本就复用实例，无需改动。
+- **验证**：全站扫描探针 `PressStateScan`（不入库）遍历 `standard / settings-agents / permission / drawer`
+  四个场景共 203+203+190+203 个可悬停控件，强制 `:hover` 与 `:pressed` 后比对底色：
+  **「按下变亮」归零**，剩下的「无按下反馈」只有滚动条滑块（54）与面板 / 抽屉拖拽带（12），都不是按钮。
+  浮层切换探针 6 条断言全过（同芯片再点关闭、换锚点正常开、`show` 与 `showAbove` 行为一致）；
+  24 场景（含 `settings-invalid-dialog1`）逐像素 **25/25 与上一轮完全一致**（静态图不含按下态，符合预期）。
+  强制按下态出图用于目视：芯片按下 `#121317`、边框 `--border-strong`、文字升主文字色。
+- **文档**：`UI_DESIGN.md` §4.4 补「按下统一比悬停深一档 / 页面级悬停必须配按下 / 浮层切换属组件行为」；
+  §6.3、§8.2 各补一句「再点一次收起」。
+
+## 2026-11-10 · 弹窗改成真实的模态子窗口（删掉 FModal）
+
+- **背景**：上一版把弹窗画成场景内的卡片，再自己拼一条标题栏（`FModalTitleBar`）来实现「像窗口」。它拖不出主窗口、
+  没有自己的焦点与生命周期——用户在设置页想把编辑弹窗挪开看底下的表格时立刻露馅。要求是「真的 `FxWindow` 子窗口」。
+- **新增 `com.fablecode.ui.dialog.FxDialog`**：`Stage` + `initOwner` + `WINDOW_MODAL` + `StageStyle.EXTENDED`，
+  壳直接复用 `FxWindow.attach`（标题栏就是 `FTitleBar`，拖动 / 关闭 / Alt+F4 由 `HeaderBar` 原生处理）。
+  只保留关闭按钮（隐藏最小化 / 最大化）；可调整大小，最小宽 = 初始宽，高上限 = 屏可视高 86%，超出正文滚动。
+- **尺寸坑（实测）**：`stage.sizeToScene()` 在 show 之前是**空操作**（会把宽高设成 `NaN`），
+  所以尺寸要在 show 前自己算：内容宽 + EXTENDED 隐形边框（左右 8、上下 4，与 `FxApp` 的场景换算一致）。
+- **压暗**：打开期间给 `Workbench.overlay` 加 `.f-dialog-dim`（内容区压暗、标题栏不压），关闭即摘掉；
+  输入拦截本身由系统模态负责，压暗层 `mouseTransparent`，不靠它挡点击。
+- **样式继承**：子窗口 `setAll(owner.getScene().getStylesheets())` —— 4 张主题 + 7 张页面，只拷主题表单排版全丢。
+- **迁移**：`AgentEditDialog` 与设置页三处确认框（删除 / Check command / 保存冲突）+ 预览用校验态弹窗全部换成 `FxDialog`；
+  **删除** `FModal`（584 行）、`FModalTitleBar`（228 行）与 `base.css` 的 `.f-modal*`（含上一版自绘标题栏），
+  新增 `.f-dialog*`。`Workbench.overlay` 从「弹窗宿主」降级为纯压暗层。
+- **验收改动**：`-Dfablecode.shot` 是离屏渲染，子窗口不在主场景里。该模式下 `FxDialog` 不上屏、只排版，
+  由 `FxApp` 追加渲染 `<name>-dialog1.png`，主图仍带压暗——`settings-invalid` 从此是**两张图**。
+- **验证**：`mvn -o test` **124 通过 / 4 跳过**；24 场景重拍后 23 个逐像素完全一致，
+  `settings-invalid` 差异 bbox 恰为原弹窗卡片 (432,239)-(992,693)，其余像素 0 变化；
+  探针 `target/smoke/DialogProbe.java`（不入库）量到 owner / `WINDOW_MODAL` / `EXTENDED` / 居中偏移 0,0 /
+  标题栏 40 / 压暗开与关的像素差（(23,24,28) → (13,14,18)）/ × 与 Esc 双向关闭链路。
+- **文档**：`UI_DESIGN.md` §9.2.1 整节重写（弹窗形态从「场景内整体面板」改为「真实 owned 模态子窗口」）。
+
 ## 2026-11-10 · 会话索引：左栏会话列表接真实历史
 
 - **背景**：生产环境的左栏会话列表一直是空态——会话只活在页签里，关掉就再也找不回来。

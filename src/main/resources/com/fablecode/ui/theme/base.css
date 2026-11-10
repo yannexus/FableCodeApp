@@ -381,6 +381,11 @@
     -fx-background-color: -fx-fablex-border;
 }
 
+/* 按下：比悬停再深一档（原型 --sunken）。不写这条就会被上面的 :hover 盖住——同特异性、写在后面 */
+.f-tab-close:pressed {
+    -fx-background-color: -fx-fablex-sunken;
+}
+
 .f-tab-close-icon {
     -fx-fill: transparent;
     -fx-stroke: -fx-fablex-text-secondary;
@@ -2070,6 +2075,15 @@
 
 /* ---------- FPopover / PopoverItem ---------- */
 
+/*
+ * 阴影底层：只画一块与卡片同形同色的底，effect 由代码挂 DropShadow。
+ * 它 mouseTransparent，效果放大的是它的可命中区而不是卡片的——挂在卡片上会挡住触发按钮。
+ */
+.f-popover-shadow {
+    -fx-background-color: -fx-fablex-background-overlay;
+    -fx-background-radius: 8;
+}
+
 .f-popover {
     -fx-background-color: -fx-fablex-background-overlay;
     -fx-background-radius: 8;
@@ -2098,8 +2112,14 @@
     -fx-alignment: center-left;
 }
 
+/*
+ * 当前行有三种来源：鼠标悬停、真实焦点（浮层被点过）、以及组件自己维护的 :active-item。
+ * 第三种是因为浮层**不能抢窗口焦点**：抢了之后 Windows 会把发往主窗口的点击判给 popup，
+ * 触发按钮就再也收不到点击（表现为「再点一次关不掉」）。
+ */
 .f-popover-item:hover,
-.f-popover-item:focused {
+.f-popover-item:focused,
+.f-popover-item:active-item {
     -fx-background-color: -fx-fablex-fill-light;
 }
 
@@ -2118,7 +2138,8 @@
 }
 
 .f-popover-item:hover .f-popover-item-title,
-.f-popover-item:focused .f-popover-item-title {
+.f-popover-item:focused .f-popover-item-title,
+.f-popover-item:active-item .f-popover-item-title {
     -fx-text-fill: -fx-fablex-text-primary;
 }
 
@@ -2155,7 +2176,8 @@
 }
 
 .f-popover-item:hover .f-popover-item-desc,
-.f-popover-item:focused .f-popover-item-desc {
+.f-popover-item:focused .f-popover-item-desc,
+.f-popover-item:active-item .f-popover-item-desc {
     -fx-fill: -fx-fablex-text-secondary;
 }
 
@@ -2173,95 +2195,87 @@
     -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
-/* ---------- FModal ---------- */
+/* ---------- FxDialog（真实子窗口的正文版式） ---------- */
 
-.f-modal-layer {
-    -fx-background-color: -fx-fablex-modal-mask;
-    -fx-padding: 16;
-    -fx-alignment: center;
-}
-
-.f-modal {
+/*
+ * 弹窗是 owned 的 EXTENDED 窗口：标题栏、边框、投影都由窗口层负责，这里只排正文。
+ * 底色用 surface（与主窗口的 canvas 区分一档），标题栏由 .f-title-bar 自己上色。
+ */
+.f-window-root.f-dialog-window {
     -fx-background-color: -fx-fablex-background-overlay;
-    -fx-background-radius: 10;
-    -fx-border-color: -fx-fablex-border-hover;
-    -fx-border-width: 1;
-    -fx-border-radius: 10;
-    -fx-padding: 16 18 18 18;
 }
 
-.f-modal-head {
+.f-dialog {
+    -fx-padding: 16 18 18 18;
+    -fx-spacing: 0;
+}
+
+.f-dialog-head {
     -fx-spacing: 10;
     -fx-alignment: top-left;
     -fx-padding: 0 0 10 0;
 }
 
-.f-modal-icon {
+.f-dialog-icon {
     -fx-alignment: center;
     -fx-background-radius: 6;
 }
 
-.f-modal-icon-accent {
+.f-dialog-icon-accent {
     -fx-background-color: -fx-fablex-accent-soft;
 }
 
-.f-modal-icon-warn {
+.f-dialog-icon-warn {
     -fx-background-color: -fx-fablex-warning-soft;
 }
 
-.f-modal-icon-danger {
+.f-dialog-icon-danger {
     -fx-background-color: -fx-fablex-danger-soft;
 }
 
-.f-modal-icon-mark {
+.f-dialog-icon-mark {
     -fx-font-size: 14px;
     -fx-font-weight: bold;
     -fx-text-fill: -fx-fablex-accent-text;
 }
 
-.f-modal-icon-warn .f-modal-icon-mark {
+.f-dialog-icon-warn .f-dialog-icon-mark {
     -fx-text-fill: -fx-fablex-text-warning;
 }
 
-.f-modal-icon-danger .f-modal-icon-mark {
+.f-dialog-icon-danger .f-dialog-icon-mark {
     -fx-text-fill: -fx-fablex-text-danger;
 }
 
-.f-modal-title {
-    -fx-font-size: 15px;
-    -fx-font-weight: 500;
-    -fx-text-fill: -fx-fablex-text-primary;
-}
-
-.f-modal-subtitle {
+.f-dialog-subtitle {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-placeholder;
-    -fx-padding: 2 0 0 0;
+    -fx-padding: 5 0 0 0;
 }
 
-.f-modal-head-tools {
-    -fx-spacing: 6;
-    -fx-alignment: center-right;
-}
-
-.f-modal-scroll {
+.f-dialog-scroll {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-padding: 0;
 }
 
-.f-modal-scroll > .viewport {
+.f-dialog-scroll > .viewport {
     -fx-background-color: transparent;
 }
 
-.f-modal-content {
+.f-dialog-content {
     -fx-spacing: 10;
 }
 
-.f-modal-actions {
+.f-dialog-actions {
     -fx-spacing: 8;
     -fx-alignment: center-right;
     -fx-padding: 16 0 0 0;
+}
+
+/* 模态期间压暗主窗口内容区（标题栏不压：窗口仍是活动状态） */
+.f-dialog-dim {
+    -fx-background-color: -fx-fablex-modal-mask;
 }
 
 /* ---------- FTooltip ---------- */

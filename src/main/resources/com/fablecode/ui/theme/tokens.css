@@ -69,6 +69,11 @@
     -fx-fablex-danger-soft-strong: rgba(228, 106, 106, 0.18);
     -fx-fablex-warning-soft: rgba(217, 169, 78, 0.12);
     -fx-fablex-warning-faint: rgba(217, 169, 78, 0.06);
+    /*
+     * 警告色按下档（原型 .btn-jump:active 取 --warning-faint 会「越按越淡」，
+     * 与「按下比悬停再深」的约定相反，这里按 danger 的 18% 档补一档）。
+     */
+    -fx-fablex-warning-soft-strong: rgba(217, 169, 78, 0.18);
     -fx-fablex-warning-border: rgba(217, 169, 78, 0.32);
 
     /*

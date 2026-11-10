@@ -28,8 +28,8 @@
     /* ============ 二、标题栏系统按钮交互状态（原型 .win-btn:hover / :active） ============ */
     /* 悬停底色 = --raised #23252c */
     -fx-fablex-title-button-hover: #23252C;
-    /* 按下底色：原型只有关闭按钮有 :active 单独取色，其余按钮比悬停再亮一档 */
-    -fx-fablex-title-button-pressed: #2E313A;
+    /* 按下底色 = --sunken：原型 .btn-win:active 取的就是它，按下要**变暗**才读得出「按下去」 */
+    -fx-fablex-title-button-pressed: #121317;
 
     /* ============ 二·五、选中 / 激活底（原型 --accent-soft / --accent-text） ============ */
     /* 选中行 / 激活的图标按钮 / 当前分支：主色 14%（原型默认档，不要再写 18%） */
@@ -61,8 +61,12 @@
     /* 开关：原型 .switch 轨道 #3a3d46、圆钮 #c9cdd6 */
     -fx-fablex-switch-track: #3A3D46;
     -fx-fablex-switch-knob: #C9CDD6;
-    /* 按下态底色：比悬停（#2a2d35）再亮一档，否则「按了没反应」 */
-    -fx-fablex-surface-pressed: #2E313A;
+    /*
+     * 按下态底色 = 原型 --sunken #121317。**必须比悬停暗**：
+     * 早前写成 #2E313A（比悬停 #2a2d35 还亮），按钮按下时反而「浮起来」，
+     * 全站按钮的按下手感都是错的（2026-11-10 按原型更正）。
+     */
+    -fx-fablex-surface-pressed: #121317;
     /* 主按钮按下：原型 .btn-primary:active / .send-btn:active 的 #5b5fd6 */
     -fx-fablex-color-primary-pressed: #5B5FD6;
 

@@ -54,6 +54,8 @@ public class FSelect<T> extends FSelectTrigger {
   public FSelect() {
     getStyleClass().add("f-select");
     value.addListener((obs, old, current) -> updateValueText());
+    // 内容每次展开前重建（选项 / 当前值都可能变），位置与开关由 FPopover 统一负责
+    popover.onBeforeShow(this::rebuildOptions);
     addEventHandler(ActionEvent.ACTION, event -> toggle());
   }
 
@@ -140,11 +142,7 @@ public class FSelect<T> extends FSelectTrigger {
    * 打开 / 关闭浮层。
    */
   public void toggle() {
-    if (popover.isShowing()) {
-      popover.hide();
-      return;
-    }
-    showOptions();
+    popover.open(this, FPopover.Placement.BELOW);
   }
 
   /**
@@ -157,9 +155,9 @@ public class FSelect<T> extends FSelectTrigger {
   }
 
   /**
-   * 重建并显示选项。
+   * 重建选项内容（展开前由 {@link FPopover#onBeforeShow(Runnable)} 调用）。
    */
-  private void showOptions() {
+  private void rebuildOptions() {
     popover.clear();
     popover.width(Math.max(180, getWidth()));
     if (items.isEmpty()) {
@@ -177,7 +175,6 @@ public class FSelect<T> extends FSelectTrigger {
         popover.addItem(row);
       }
     }
-    popover.show(this);
   }
 
   /**

@@ -773,6 +773,9 @@ public final class I18nKeys {
     /** 表格列宽把手（可访问名）。 */
     public static final String UI_COMMON_RESIZE_COLUMN = "ui.common.resize_column";
 
+    /** 通用：弹窗标题栏的关闭按钮（可访问名）。 */
+    public static final String UI_COMMON_CLOSE = "ui.common.close";
+
     /** Agent 编辑弹窗：标题。 */
     public static final String UI_AGENT_EDIT_TITLE = "ui.agent_edit.title";
 
