@@ -241,9 +241,11 @@
     -fx-background-color: transparent;
 }
 
-/* 命中带在面板右侧时，线画在右缘（左边 8px 留白） */
+/* 命中带在面板右侧时，线画在右缘（左边留白 = 带宽 − 1）。
+   左面板带宽 4px：内缘同侧站着纵向滚动条，带宽 9px 会把 6px 的滑块整条压住
+   （点滚动条变成拖宽度），4px 只压外侧 2px。见 Workbench.wrapPanel。 */
 .f-panel-resizer-right {
-    -fx-background-insets: 0 0 0 8;
+    -fx-background-insets: 0 0 0 3;
 }
 
 /* 命中带在面板左侧时，线画在左缘 */

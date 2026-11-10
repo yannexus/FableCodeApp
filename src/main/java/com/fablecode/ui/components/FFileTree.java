@@ -511,6 +511,7 @@ public class FFileTree extends VBox {
     row.setMinHeight(ROW_HEIGHT);
     row.setPrefHeight(ROW_HEIGHT);
     row.setMaxHeight(ROW_HEIGHT);
+    // 右内边距 12：与纵向滚动条（贴面板内缘）留出呼吸；命中带只有 4px，不会压到文字
     row.setPadding(new Insets(0, 12, 0, 6 + depth * INDENT));
     row.pseudoClassStateChanged(SELECTED, item == selected);
     // 树行可点（选中 / 展开 / 打开文件）：补按下态

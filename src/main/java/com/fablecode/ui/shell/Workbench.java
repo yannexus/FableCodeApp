@@ -282,9 +282,13 @@ public final class Workbench extends StackPane {
     Region handle = new Region();
     handle.getStyleClass().addAll("f-panel-resizer",
         atRight ? "f-panel-resizer-right" : "f-panel-resizer-left");
-    handle.setMinWidth(9);
-    handle.setPrefWidth(9);
-    handle.setMaxWidth(9);
+    // 命中带宽度按面板侧别：左面板内缘同侧站着纵向滚动条，9px 会把 6px 的滑块整条压住
+    // （点滚动条变成拖宽度），收窄到 4px——只压住滑块外侧 2px，剩 4px 仍可拖动；
+    // 右面板命中带在左缘、那里是 12px 的空白内边距，保持 9px。原型 .panel.left .panel-resizer 同步。
+    double bandWidth = atRight ? 4 : 9;
+    handle.setMinWidth(bandWidth);
+    handle.setPrefWidth(bandWidth);
+    handle.setMaxWidth(bandWidth);
     handle.setCursor(javafx.scene.Cursor.H_RESIZE);
     handle.setFocusTraversable(true);
 

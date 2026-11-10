@@ -1,5 +1,25 @@
 # 变更记录
 
+## 2026-11-10 · 左栏滚动条贴边 + 命中带收窄 + 侧栏统一 canvas
+
+- **问题**：左栏纵向滚动条与面板边框之间有一条 10px 空白带，而右侧/中央区的滚动条是贴着边框的
+  （滑块到边框 2px）——两侧位置不一致；同时左栏底色仍是 surface，与已改 canvas 的右栏不一致。
+- **根因**：上一版为了避开 9px 宽度拖拽命中带，让滚动容器右让 10px。方向错了：滚动条本身画在
+  `padding` 之外，位置只由容器宽度决定，**该让位的是命中带，不是滚动条**。
+- **原型**（`design/prototype/css/03-shell.css`）：`.tree` / `.session-list` 回到原来的内边距、
+  滚动条贴面板内缘；`.panel.left .panel-resizer{width:4px}` —— 4px 只压住 6px 滑块的外侧 2px，
+  余下 4px 仍能拖动滚动条（9px 会把滑块整条盖住，点滚动条变成拖面板）。`.panel` 底色改 `var(--canvas)`。
+- **JavaFX**：撤掉 `.f-side-panel-left .fx-workspace-tree` / `.fx-sessions-view` 的右让 10px，
+  文件树行 `Insets(0,12,0,…)`、`.fx-session-list` `4 8` 复原；`Workbench.wrapPanel` 的命中带按侧别取值
+  （左 4 / 右 9），`.f-panel-resizer-right` 的 `-fx-background-insets` 随之改 `0 0 0 3` 保持 1px 视觉线贴边；
+  `.f-side-panel` 底色由 `control-background`(#1C1D22) 改 `window-background`(#17181C)。
+- **验证**：原型 CDP —— 槽位 `[293,303]`、滑块 `[295,301]`、命中带 `[299,303]`，滑块到边框 2px；
+  生产态截图 —— 滑块 `x=295..300`、边框 `303`（间隙 2px），左栏底色 `(23,24,28)`；
+  24 个评审场景重跑，左栏 305 行文字端点与原始基线**逐一相同**（只有底色、滑块宽度变化）；
+  `mvn -o test` 92 通过 / 4 跳过。
+- **文档**：`UI_DESIGN.md` §3.2（命中带左 4 / 右 9、滚动条贴边）、§4.1 背景层级表（canvas 含侧栏）、
+  §4.3（滚动条唯一规格）；`docs/HARD-BUGS.md` **HB-041** 记下两次改判。
+
 ## 2026-11-10 · 回归修复：Agent 浮层文字不居中 + 两个输入器芯片消失
 
 - **用户反馈**：Agent 选择面板里 `OpenCode` 文字不垂直居中；模型选择组件不见；新开会话后只剩权限档位。

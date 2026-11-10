@@ -925,59 +925,62 @@
     -fx-background-insets: 0;
 }
 
-/* 滚动条本体：10px，透明轨道；2px 内边距让滑块不贴边 */
-.f-scroll-pane .scroll-bar,
-.f-list-view .scroll-bar {
+/* 全框架滚动条唯一样式来源：原型 ::-webkit-scrollbar 10px、滑块内缩 2px（实际可见 6px）。
+   不限定父容器——FTextArea / ComboBox 等 JavaFX 控件内部的 ScrollPane 不带 .f-scroll-pane，
+   只写 .f-scroll-pane / .f-list-view 时它们会露出 Modena 的 14px 轨道 + 箭头（宽度与原型不符）。
+   min / max 一起锁死：只给 pref-width，Modena 的 min-width 仍会把垂直条顶回 14px。 */
+.scroll-bar {
     -fx-background-color: transparent;
-    -fx-padding: 2;
+    /* 轨道不吃内边距：滑块位置由 thumb 的 background-insets 决定。
+       以前这里写 2，再叠加 thumb 的 insets 2，10px 条实际只画出 2px 细线（与原型 6px 不符）。 */
+    -fx-padding: 0;
 }
 
-.f-scroll-pane .scroll-bar:vertical,
-.f-list-view .scroll-bar:vertical {
+.scroll-bar:vertical {
     -fx-pref-width: 10;
+    -fx-min-width: 10;
+    -fx-max-width: 10;
 }
 
-.f-scroll-pane .scroll-bar:horizontal,
-.f-list-view .scroll-bar:horizontal {
+.scroll-bar:horizontal {
     -fx-pref-height: 10;
+    -fx-min-height: 10;
+    -fx-max-height: 10;
 }
 
-.f-scroll-pane .scroll-bar > .track,
-.f-scroll-pane .scroll-bar > .track-background,
-.f-list-view .scroll-bar > .track,
-.f-list-view .scroll-bar > .track-background {
+.scroll-bar > .track,
+.scroll-bar > .track-background {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
 }
 
-/* 滑块：圆角 4，内缩 2px；悬停加深一档 */
-.f-scroll-pane .scroll-bar > .thumb,
-.f-list-view .scroll-bar > .thumb {
+/* 滑块：圆角 3（6px 宽即胶囊形），四周内缩 2px —— 轨道 10px、可见 6px，与原型
+   ::-webkit-scrollbar-thumb{border:2px solid transparent;background-clip:content-box} 一致 */
+.scroll-bar > .thumb {
     -fx-background-color: -fx-fablex-scroll-thumb;
-    -fx-background-radius: 4;
+    -fx-background-radius: 3;
     -fx-background-insets: 2;
 }
 
-.f-scroll-pane .scroll-bar > .thumb:hover,
-.f-list-view .scroll-bar > .thumb:hover {
+.scroll-bar > .thumb:hover {
     -fx-background-color: -fx-fablex-scroll-thumb-hover;
 }
 
 /* 隐藏两端箭头：10px 的细滚动条放不下，放上反而像缺了一块 */
-.f-scroll-pane .scroll-bar > .increment-button,
-.f-scroll-pane .scroll-bar > .decrement-button,
-.f-list-view .scroll-bar > .increment-button,
-.f-list-view .scroll-bar > .decrement-button {
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button {
     -fx-padding: 0;
     -fx-pref-width: 0;
     -fx-pref-height: 0;
+    -fx-min-width: 0;
+    -fx-min-height: 0;
+    -fx-max-width: 0;
+    -fx-max-height: 0;
     -fx-opacity: 0;
 }
 
-.f-scroll-pane .scroll-bar > .increment-button > .increment-arrow,
-.f-scroll-pane .scroll-bar > .decrement-button > .decrement-arrow,
-.f-list-view .scroll-bar > .increment-button > .increment-arrow,
-.f-list-view .scroll-bar > .decrement-button > .decrement-arrow {
+.scroll-bar > .increment-button > .increment-arrow,
+.scroll-bar > .decrement-button > .decrement-arrow {
     -fx-padding: 0;
     -fx-shape: "";
 }
@@ -1034,8 +1037,10 @@
 
 /* ---------- FSidePanel（左 256 / 右 288） ---------- */
 
+/* 侧栏底色 = --canvas（2026-11-10 用户决定）：左右两栏都与中央内容区同底，
+   只靠 1px 边框分界。原型 .panel 同改。 */
 .f-side-panel {
-    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-color: -fx-fablex-window-background;
 }
 
 .f-side-panel-left {
