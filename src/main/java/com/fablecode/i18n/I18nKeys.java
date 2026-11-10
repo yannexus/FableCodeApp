@@ -845,6 +845,21 @@ public final class I18nKeys {
     /** Agent 编辑弹窗：Command 为空。 */
     public static final String UI_AGENT_EDIT_ERROR_COMMAND_REQUIRED = "ui.agent_edit.error_command_required";
 
+    /** 会话列表：相对时间「刚刚」。 */
+    public static final String UI_SESSIONS_TIME_NOW = "ui.sessions.time.now";
+
+    /** 会话列表：相对时间「N 分钟前」（参数是分钟数）。 */
+    public static final String UI_SESSIONS_TIME_MINUTES = "ui.sessions.time.minutes";
+
+    /** 会话列表：相对时间「N 小时前」（参数是小时数）。 */
+    public static final String UI_SESSIONS_TIME_HOURS = "ui.sessions.time.hours";
+
+    /** 会话列表：相对时间「昨天」。 */
+    public static final String UI_SESSIONS_TIME_YESTERDAY = "ui.sessions.time.yesterday";
+
+    /** 会话列表：没有提示词时的占位标题。 */
+    public static final String UI_SESSIONS_UNTITLED = "ui.sessions.untitled";
+
     /** 会话级 Agent 选择器提示（§6.3）。 */
     public static final String UI_CHAT_AGENT_PICKER = "ui.chat.agent_picker";
     /** 会话级 Agent 选择器：运行中不可切换的原因。 */

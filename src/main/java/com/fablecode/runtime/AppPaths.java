@@ -28,6 +28,9 @@ public final class AppPaths {
     /** 日志目录名。 */
     public static final String LOGS_DIRECTORY = "logs";
 
+    /** 会话索引文件名。 */
+    public static final String SESSION_INDEX_FILE = "sessions.json";
+
     /** 工具类禁止实例化。 */
     private AppPaths() {
     }
@@ -66,6 +69,15 @@ public final class AppPaths {
      */
     public static Path dataDirectory() {
         return appRoot().resolve(DATA_DIRECTORY);
+    }
+
+    /**
+     * 会话索引文件 {@code <appRoot>/data/sessions.json}。
+     *
+     * @return 索引文件路径（可能不存在）
+     */
+    public static Path sessionIndexFile() {
+        return dataDirectory().resolve(SESSION_INDEX_FILE);
     }
 
     /**

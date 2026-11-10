@@ -5,10 +5,11 @@
   第 2 项「权限往返」2026-11-10 接线（AcpClient 权限处理器 → 行内审批块 → 协议应答），
   第 3 项「真实数据源」2026-11-10 落地（Agent 配置 / 工作区 / Git / 文件 / 日志走真实来源），
   第 4 项「设置页读写」2026-11-10 落地（`acp.json` 原子保存 + `.bak` + mtime 冲突三选一 + 只读降级，
-  含 Agent 的新增 / 编辑 / 删除弹窗与 Check command）。
+  含 Agent 的新增 / 编辑 / 删除弹窗与 Check command）；会话索引 2026-11-10 落地
+  （`data/sessions.json`，列表接真实历史，**不支持恢复对话**，见 D-016）。
   24 个原型场景均可用离屏渲染复现；会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、
-  文件树 / 会话列表、输入器都是真实控件。**仍待接**：会话索引、流式追底与 Jump to latest。
-- **代码状态：** 可编译、可测试（`mvn -o test` 110 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+  文件树 / 会话列表、输入器都是真实控件。**仍待接**：流式追底与 Jump to latest（会话历史只能看、不能续聊，见 D-016）。
+- **代码状态：** 可编译、可测试（`mvn -o test` 124 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
@@ -40,8 +41,11 @@
   `decidePermission` / `cancelPermission` → `AcpClient` 回传 `selected` / `cancelled`；取消 / 关闭会唤醒等待线程 |
 | 真实数据源（阶段 B 第 3 项） | `workspace/WorkspaceService` + `ui/shell/WorkspaceModelMapper` / `LogModelMapper`；
   生产按 `AppPaths.projectRoot()` 后台扫描目录与 git，回填文件树 / 分支条 / Git 面板 / 状态栏；
-  Agent 来自 `acp/acp.json`（回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`。
-  **会话索引未接** |
+  Agent 来自 `acp/acp.json`（回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`；
+  会话列表读 `data/sessions.json`（见下一行） |
+| 会话索引 | `session/SessionIndex` 读写 `data/sessions.json`（只存 id / 标题 / Agent / cwd / 时间，不存正文）；
+  写入时机是 `AcpSessionService` 的 `Started` 与每轮收尾；上限 200 条、损坏回退空表；
+  时间为相对格式（`SessionTimeFormat`）。**点击不恢复对话**（D-016） |
 | 设置页读写（阶段 B 第 4 项） | `AcpConfigRepository.save(file, config, expectedModifiedAt)`：校验 → mtime 冲突检测 →
   同目录 `.tmp` + `ATOMIC_MOVE` → 覆盖前写 `.bak`；`SettingsPane` 用 `AgentSaver` 回调，
   冲突弹 Overwrite / Reload / Cancel，目录不可写走只读态；映射在 `ui/shell/AgentCatalog`
@@ -55,8 +59,8 @@
 **还不能用的**（按计划顺序：先把 UI 做齐，再接逻辑）：
 UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 逻辑侧 —— 阶段 B 第 1 项「会话服务接线」2026-11-09 落地，第 2 项「权限往返」与
-第 3 项「真实数据源」2026-11-10 落地（生产入口可用）、第 4 项「设置页读写」2026-11-10 落地；
-仍待接：**会话索引**（生产会话列表仍是空态）、流式追底与 Jump to latest。
+第 3 项「真实数据源」2026-11-10 落地（生产入口可用）、第 4 项「设置页读写」2026-11-10 落地、
+会话索引 2026-11-10 落地（列表读 `data/sessions.json`，**点击不恢复对话**）；仍待接：流式追底与 Jump to latest。
 清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
@@ -78,9 +82,10 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | `src/main/java/com/fablecode/` | `acp`(含 `protocol` / `AcpSessionService`) / `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `workspace` / `ui`。 |
 | `ui/` | `FxWindow`、`shell`（Workbench + PreviewFixtures + `SessionController`）、`conversation`（模型 + ConversationView + Markdown）、`components`（45 个 F* 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。 |
 | `src/main/resources/com/fablecode/ui/` | `theme/tokens.css`（唯一颜色来源）、`theme/typography.css`（字体与字号）、`theme/theme-dark.css`、`theme/base.css`（组件样式，只引用 token）、`pages/*.css`（页面样式：shell / conversation / file / panels / settings / drawer / interactions）。 |
-| 测试 | 25 个测试类，**110 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。新增 `WorkspaceServiceTest` / `WorkspaceModelMapperTest` / `LogModelMapperTest` 共 15 项纯模型与服务单测、
+| 测试 | 27 个测试类，**124 项，4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。新增 `WorkspaceServiceTest` / `WorkspaceModelMapperTest` / `LogModelMapperTest` 共 15 项纯模型与服务单测、
 `AcpConfigRepositoryTest` 补 7 项保存 / 冲突 / 校验、`AgentCatalogTest` 6 项目录映射、
-`AgentEditDialogTest` 4 项行内校验与参数拆分、`AgentCommandResolverTest` 4 项命令查找；**仍没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取，弹层条目的垂直居中用临时探针量上下留白（`target/smoke/PopItemProbe.java`，不入库）。 |
+`AgentEditDialogTest` 4 项行内校验与参数拆分、`AgentCommandResolverTest` 4 项命令查找、
+`SessionIndexTest` 9 项索引读写与裁剪、`SessionTimeFormatTest` 4 项相对时间；**仍没有 JavaFX 渲染测试**——UI 验收靠场景图导出 + 像素量取，弹层条目的垂直居中用临时探针量上下留白（`target/smoke/PopItemProbe.java`，不入库）。 |
 | `scripts/` | `run-app.ps1`（启动 GUI）、`run-cli.ps1`、`preview-ui.ps1`、`shot-window.ps1`、`fx-smoke.ps1`、`check-i18n.ps1`。 |
 | 版本控制 | 分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
 
@@ -143,12 +148,13 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
     取消与关闭会唤醒权限线程；服务层 3 项权限单测。
   - [x] 第 3 项**真实数据源**（2026-11-10）：Agent 配置 / 工作区目录 / Git / 分支 / 文件 / 日志
     全部走真实来源，生产用后台线程扫描；预览 24 场景逐像素零回归，新增 15 项服务与映射器单测。
-    **会话索引未接**（生产会话列表保持空态）。
   - [x] 第 4 项**设置页读写**（2026-11-10）：`AcpConfigRepository.save` 原子写 + `.bak` + mtime 冲突检测，
     设置页 Save / Reload / Cancel / 冲突三选一 / 只读降级全部接线；7 项仓库单测 + 6 项目录映射单测。
   - [x] 第 4 项补齐（2026-11-10）：**新增 / 编辑 / 删除**弹窗、工具栏五项全部接线；设置页改持
     `AcpConfig` 草稿，表格是它的投影。弹窗只实现 stdio 组（`AgentProfile` 没有 transport / baseUrl，
     HTTP 组与 Protocol 下拉登记为 D-015）。
+  - [x] 会话索引（2026-11-10）：`data/sessions.json` 存 id / 标题 / Agent / cwd / 时间，`Started` 与每轮
+    收尾时写入；列表显示相对时间。**点历史行只开新会话、不恢复对话**（D-016，缺 ACP `session/load`）。
   - [ ] 会话索引 → 流式追底与 Jump to latest（原型未画，先补原型）。
 
 阶段 A 允许用预览数据（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），但不得接到生产路径（`UI_DESIGN.md` §12）。
@@ -219,6 +225,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-013 | 设置 → Logging 的 Open log directory | 已删除；路径行保留 Copy path / Open | `buildLogging` 删除工具条 | 同上 | 设置页少一个重复入口 | 无需确认 | 已收敛 |
 | D-014 | `FFileTree` 横向滚动 / 键盘导航 | 行 `min-width:max-content`，长文件名横向滚动；↑↓←→ / Home / End / Enter / Space | `FScrollPane` 关 `fitToWidth`、行最小宽取内容宽、行可聚焦并接树键位 | 行容器是 HBox，键盘选择模型需自行维护 | 长文件名可横拖；键盘可遍历与开合 | 无需确认 | 已收敛 |
 | D-015 | `AgentEditDialog` 表单范围 | 公共字段 + `transport` 分段，`stdio` 组（command / args / env / protocol）与 `http` 组（baseUrl / model / headers / protocol / auth）两套 | 只实现公共字段 + `stdio` 组；不画 transport 分段、Protocol 下拉、HTTP 组、Test connection | `AgentProfile` 只有 `id / displayName / command / args / enabled / env`，没有 transport / baseUrl / model / protocol / auth 字段——画出来就是点了没作用的假控件 | 本机 CLI 类型的 Agent 可以完整增删改；远程 HTTP Agent 只能手改 `acp.json` | 待确认 | 打开 |
+| D-016 | 会话列表点击行为 | 点会话 → 打开 / 聚焦会话页签，「页签关掉后点一下即可恢复」 | 列表读 `data/sessions.json` 的真实历史；点击打开一个**新**会话页签（沿用标题与 Agent 名），对话内容不恢复 | ACP 侧没有接 `session/load`：`AcpClient` 只有 `session/new` / `prompt` / `cancel`，拿不到历史消息回放 | 能看到历史会话清单与最近活动时间；点开是空白新会话，不是续聊 | 待确认 | 打开 |
 | D-015 | `GitPanelView` 横向滚动 / 文件行反馈 | `.git-scroll` 横向滚动，`.git-file` 无 hover / active | `body` 外包 `FScrollPane(fitToWidth=false)`，文件名不省略；删除 `.fx-git-file:hover` | v2.9 原型取消行反馈 | 长路径可横拖且不再像可点击 | 无需确认 | 已收敛 |
 | D-016 | Git 状态色 | v2.11：M=warning-text、A=success-text、D=text-3、U=accent-text | `fx-git-status-{m,a,d,u}` 按此取值 | 上一轮只登记未回改 | U 由灰变强调色、D 由红变中性灰 | 无需确认 | 已收敛 |
 | D-017 | `SettingsPane` Agents 页脚横线 | `.settings-foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}`（`08-settings.css:86`） | `buildAgents()` 补 `VBox.setMargin(agentsFoot, Insets(16,0,0,0))`；不能用 `-fx-padding` 顶替 | 2026-11-09 排查：JavaFX 无 `-fx-margin`，`page` 的 `-fx-spacing:0` 让横线紧贴 5 按钮行 | 横线下移 16px，落在按钮行与 Cancel/Save 之间 | 用户截图指出 | 已收敛 |

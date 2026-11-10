@@ -31,7 +31,25 @@
   外部改 mtime→保存不写盘、保留草稿、弹窗出现；点 Default 单选→保存后 defaultAgent=qwen
 - [x] 24 场景回归：只有 `settings-readonly` 差 448px（Default 单选在只读态变淡，原型 `.agent-table.is-locked
   .radio-dot{opacity:.55}` 本来就是这么画的，JavaFX 之前漏了）
-- [ ] 会话索引（生产会话列表仍空态）、流式追底 / Jump to latest（原型未画，先补原型）
+- [ ] 流式追底 / Jump to latest（原型未画，先补原型）
+
+## 2026-11-10 · 会话索引（生产会话列表接真实历史）
+
+- [x] `session/SessionIndex`：`data/sessions.json` 只存 id / 标题 / Agent / cwd / createdAt / updatedAt，
+  **不存对话正文**（正文归 Agent 侧，再存一份会和 Agent 上下文分叉）；同目录 `.tmp` + `ATOMIC_MOVE`；
+  缺失或损坏回退空表并记日志；上限 200 条、按最近活动倒序
+- [x] `session/SessionRecord`：标题取提示词首个非空行、截断 80 字；`touched` 只换标题 / Agent / 时间，
+  `createdAt` 不动
+- [x] `session/SessionTimeFormat`：Now / Nm ago / Nh ago / Yesterday / MM-dd（跨年补年份），纯函数
+- [x] `SessionController.setOnSessionActivity`：`Started` 上报（带提示词）+ 每轮收尾上报（只刷时间）；
+  会话 id 还没拿到时静默跳过
+- [x] `Workbench`：生产启动装载索引、每次活动后刷新左栏；预览路径不碰索引
+- [x] 单测 13 项（`SessionIndexTest` 9、`SessionTimeFormatTest` 4）；`mvn -o test` 124 项通过、4 跳过
+- [x] 探针（`target/smoke/SessionsProbe.java`，不入库）：预置 3 条索引启动真实 `Workbench`，切到会话面板出图——
+  标题 / Agent / Now·3h ago·Yesterday / Ready 全部正确
+- [ ] **点历史行不恢复对话**：打开的是新会话页签（沿用标题与 Agent），因为 `AcpClient` 没有 `session/load`。
+  登记为偏差 D-016；要做真恢复，先接 ACP 的 load 能力
+- [ ] 列表行状态固定 `Ready`：历史条目没有实时运行态
 
 ## 2026-11-10 · 阶段 B 第 4 项补齐：Agent 增删改弹窗
 
@@ -139,7 +157,7 @@
 - [x] `Workbench` 只在生产路径挂 controller；`FxApp.stop()` 关闭服务；预览 24 场景逐像素零回归
 - [x] `AcpSessionServiceTest` 3 项（完整往返 / 取消单一终态 / 无 Agent 失败）；`mvn -o test` 72 项通过
 - [x] 交互态验收：流式进行中（Stop / Working / 光标）、完成态、失败态三张离屏图；验收钩子已删除
-- [ ] 阶段 B 后续：会话索引（真实数据源与设置页读写已于 2026-11-10 落地）、流式追底与 Jump to latest
+- [ ] 阶段 B 后续：流式追底与 Jump to latest（真实数据源 / 设置页读写 / 会话索引已于 2026-11-10 落地）
 
 ## 2026-11-09 · Settings 底部横线对齐原型
 
@@ -332,7 +350,7 @@
 - [x] 权限往返（行内审批 → `AcpPermissionHandler`）：`AcpSessionService` 权限处理器 + `SessionController` 结果行；
   取消 / 关闭会唤醒等待线程；单测 3 项
 - [x] 文件树 / Git / 分支的真实数据源（`WorkspaceService` + `WorkspaceModelMapper`，生产后台扫描）
-- [ ] 会话列表的真实数据源（会话索引；尚无会话持久化）
+- [x] 会话列表的真实数据源（会话索引，2026-11-10；仅展示，不支持恢复对话）
 - [ ] 设置页读写（`acp/acp.json` 原子写入 + `.bak` + 冲突检测）
 - [ ] 流式追底 / 上滚暂停 / Jump to latest（原型未画跳跃提示，需先补原型）
 - [ ] 状态栏 `Logs` 按钮行为与日志降级提示
@@ -356,7 +374,8 @@
 
 ### 逻辑（UI 评审后）
 
-- [ ] 配置 / 最近工作区 / 会话索引 / 日志配置持久化
+- [x] 会话索引持久化（`data/sessions.json`，2026-11-10）
+- [ ] 配置运行期改动 / 最近工作区 / 日志偏好持久化
 - [ ] 右侧 Git 状态刷新、暂存/未暂存分组与共享状态
 - [ ] 设置页 Agent 配置读写（增删改 / 启用禁用 / 设默认 / 外部修改检测 / 只读降级）
 

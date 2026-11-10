@@ -1,5 +1,29 @@
 # 变更记录
 
+## 2026-11-10 · 会话索引：左栏会话列表接真实历史
+
+- **背景**：生产环境的左栏会话列表一直是空态——会话只活在页签里，关掉就再也找不回来。
+- **索引**（`com.fablecode.session`）：`data/sessions.json` 只存 `id / title / agent / cwd / createdAt / updatedAt`，
+  **不存对话正文**——正文归 Agent 侧，FableCode 再存一份就会和 Agent 的上下文分叉。
+  写入用同目录 `.tmp` + `ATOMIC_MOVE`；文件缺失或损坏一律回退空表并记一条日志（索引坏了不该让界面起不来，
+  下一次活动会用有效内容覆盖）；上限 200 条，按最近活动倒序，超出丢最久未动的。
+  写入发生在会话开始与每轮收尾（一天几十次、文件 ≤ 20KB），因此同步写，不排线程池。
+- **标题**：取首条提示词的首个非空行，截断到 80 字（多行需求 / 堆栈直接贴进来不会把列表撑爆）。
+- **时间**：`SessionTimeFormat` 相对格式 `Now` / `Nm ago` / `Nh ago` / `Yesterday` / `MM-dd`（跨年补年份），
+  纯函数、按系统时区格式化。
+- **接线**：`SessionController` 在 `Started`（带提示词）与每轮收尾（只刷时间）上报 `SessionActivity`；
+  `Workbench` 在生产启动时装载索引、每次活动后刷新左栏；预览路径不碰索引（24 场景仍走 fixture）。
+- **i18n**：新增 5 个 key（时间三档 + Yesterday + 占位标题），中英双份。
+- **验证**：`mvn -o test` **124 通过 / 4 跳过**（新增 `SessionIndexTest` 9、`SessionTimeFormatTest` 4）；
+  `check-i18n.ps1` 通过；24 个评审场景逐像素 **24/24 完全一致**；探针 `target/smoke/SessionsProbe.java`
+  （不入库）预置 3 条索引启动真实 `Workbench`，切到会话面板截图确认标题 / Agent / `Now`·`3h ago`·`Yesterday` /
+  `Ready` 全部正确。
+- **未做（如实登记）**：点历史行只打开一个**新**会话页签（沿用标题与 Agent），不恢复对话——
+  `AcpClient` 只有 `session/new` / `prompt` / `cancel`，没有 `session/load`。登记为 HANDOFF **D-016**。
+  列表行状态固定 `Ready`：历史条目没有实时运行态。
+- **文档**：`UI_DESIGN.md` §5.3 补实现落点与范围；`HANDOFF.md` 增 D-016、补能力表行、更新测试数；
+  `.agents/TODO.md` 勾掉会话列表数据源。
+
 ## 2026-11-10 · Agent 增删改弹窗：设置页从「只能拨开关」到「能维护目录」
 
 - **背景**：上一版把 Save 接到了 `acp.json`，但工具栏的 Add / Edit / Delete 仍是视觉态——连新增一个 Agent 都做不到，

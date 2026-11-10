@@ -1,0 +1,180 @@
+package com.fablecode.session;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 会话索引读写测试。
+ */
+class SessionIndexTest {
+
+    /** 临时目录。 */
+    @TempDir
+    Path tempDir;
+
+    /**
+     * 首次记录：目录不存在时自动建，写入后能读回。
+     */
+    @Test
+    void recordsIntoMissingDirectory() {
+        Path file = tempDir.resolve("data").resolve("sessions.json");
+        SessionIndex index = new SessionIndex(new ObjectMapper(), file);
+        Instant at = Instant.parse("2026-11-10T04:00:00Z");
+
+        SessionRecord written = index.record("ses_1", "Fix login bug", "OpenCode",
+                "C:\\work\\demo", at);
+
+        assertNotNull(written);
+        assertTrue(Files.isRegularFile(file));
+        List<SessionRecord> loaded = index.load();
+        assertEquals(1, loaded.size());
+        assertEquals("ses_1", loaded.get(0).id());
+        assertEquals("Fix login bug", loaded.get(0).title());
+        assertEquals("OpenCode", loaded.get(0).agent());
+        assertEquals("C:\\work\\demo", loaded.get(0).cwd());
+        assertEquals(at, loaded.get(0).createdAt());
+        assertEquals(at, loaded.get(0).updatedAt());
+    }
+
+    /**
+     * 同一会话再次活动：不新增条目，createdAt 保留，updatedAt 前进；空标题不覆盖原值。
+     */
+    @Test
+    void touchingSameSessionKeepsCreatedAt() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant first = Instant.parse("2026-11-10T04:00:00Z");
+        Instant second = Instant.parse("2026-11-10T05:30:00Z");
+
+        index.record("ses_1", "First prompt", "OpenCode", "/work", first);
+        index.record("ses_1", "", "OpenCode", "/work", second);
+
+        List<SessionRecord> loaded = index.load();
+        assertEquals(1, loaded.size());
+        assertEquals("First prompt", loaded.get(0).title());
+        assertEquals(first, loaded.get(0).createdAt());
+        assertEquals(second, loaded.get(0).updatedAt());
+    }
+
+    /**
+     * 列表按最近活动倒序。
+     */
+    @Test
+    void loadsNewestFirst() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        index.record("old", "Old", "OpenCode", "/work", Instant.parse("2026-11-09T01:00:00Z"));
+        index.record("new", "New", "OpenCode", "/work", Instant.parse("2026-11-10T01:00:00Z"));
+
+        assertEquals(List.of("new", "old"),
+                index.load().stream().map(SessionRecord::id).toList());
+    }
+
+    /**
+     * 损坏文件回退空表，不抛异常；下一次写入能把它修好。
+     */
+    @Test
+    void corruptFileFallsBackToEmpty() throws IOException {
+        Path file = tempDir.resolve("sessions.json");
+        Files.writeString(file, "{ not json");
+        SessionIndex index = new SessionIndex(new ObjectMapper(), file);
+
+        assertTrue(index.load().isEmpty());
+
+        index.record("ses_1", "Recovered", "OpenCode", "/work", Instant.parse("2026-11-10T04:00:00Z"));
+        assertEquals(1, index.load().size());
+    }
+
+    /**
+     * 超过上限时丢最久未活动的条目。
+     */
+    @Test
+    void trimsToMaxEntries() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant base = Instant.parse("2026-11-01T00:00:00Z");
+        for (int i = 0; i < SessionIndex.MAX_ENTRIES + 5; i++) {
+            index.record("ses_" + i, "Session " + i, "OpenCode", "/work", base.plusSeconds(i * 60L));
+        }
+
+        List<SessionRecord> loaded = index.load();
+        assertEquals(SessionIndex.MAX_ENTRIES, loaded.size());
+        // 最早的五条被丢掉
+        assertFalse(loaded.stream().anyMatch(record -> record.id().equals("ses_0")));
+        assertEquals("ses_" + (SessionIndex.MAX_ENTRIES + 4), loaded.get(0).id());
+    }
+
+    /**
+     * 空白 id 不写盘。
+     */
+    @Test
+    void blankIdIsIgnored() {
+        Path file = tempDir.resolve("sessions.json");
+        SessionIndex index = new SessionIndex(new ObjectMapper(), file);
+
+        assertNull(index.record("  ", "Title", "OpenCode", "/work", Instant.now()));
+        assertFalse(Files.exists(file));
+    }
+
+    /**
+     * 标题超长截断，保留省略号。
+     */
+    @Test
+    void truncatesLongTitle() {
+        String longTitle = "a".repeat(SessionRecord.TITLE_MAX_LENGTH + 20);
+
+        String truncated = SessionRecord.truncateTitle(longTitle);
+
+        assertEquals(SessionRecord.TITLE_MAX_LENGTH, truncated.length());
+        assertTrue(truncated.endsWith("\u2026"));
+    }
+
+    /**
+     * 标题取提示词第一个非空行（多行需求贴进来时不能整段塞进列表）。
+     */
+    @Test
+    void titleOfTakesFirstNonBlankLine() {
+        assertEquals("Fix login bug", SessionRecord.titleOf("\n\n  Fix login bug  \nsecond line"));
+        assertEquals("", SessionRecord.titleOf("   \n\t\n"));
+        assertEquals("", SessionRecord.titleOf(null));
+        assertEquals(SessionRecord.TITLE_MAX_LENGTH,
+                SessionRecord.titleOf("b".repeat(SessionRecord.TITLE_MAX_LENGTH + 5)).length());
+    }
+
+    /**
+     * 文件缺失时返回空表。
+     */
+    @Test
+    void missingFileReturnsEmpty() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("nope.json"));
+
+        assertTrue(index.load().isEmpty());
+    }
+
+    /**
+     * 显式保存整份索引（reload 之外的另一条路径）也能读回。
+     */
+    @Test
+    void savesWholeList() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        List<SessionRecord> records = new ArrayList<>();
+        records.add(new SessionRecord("a", "A", "OpenCode", "/work",
+                Instant.parse("2026-11-10T01:00:00Z"), Instant.parse("2026-11-10T02:00:00Z")));
+
+        index.save(records);
+
+        assertEquals(1, index.load().size());
+        assertEquals("A", index.load().get(0).title());
+    }
+}

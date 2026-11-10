@@ -15,9 +15,11 @@ import com.fablecode.ui.conversation.ErrorSeverity;
 import javafx.application.Platform;
 
 import java.time.LocalTime;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * 会话控制器：把 {@link AcpSessionService} 的事件写回 {@link SessionPane}（阶段 B 第 1 / 2 项）。
@@ -53,6 +55,13 @@ final class SessionController {
     /** 当前待处理的审批块；同一时刻只会有一条。 */
     private ApprovalRequest activeApproval;
 
+    /** 本轮提示词原文；会话开始回调用它生成列表标题。 */
+    private String lastPrompt = "";
+
+    /** 会话活动回调（会话索引记录用）；默认什么都不做。 */
+    private Consumer<SessionActivity> onActivity = activity -> {
+    };
+
     /**
      * 绑定到会话页。
      *
@@ -65,6 +74,29 @@ final class SessionController {
         pane.setOnStop(this::stop);
         pane.setOnApproval(this::decide, this::cancelApproval);
         pane.setOnAgentSelected(this::selectAgent);
+    }
+
+    /**
+     * 一次会话活动（会话 id 已确定时上报，用于写会话索引）。
+     *
+     * @param sessionId ACP 会话 id
+     * @param agentName Agent 显示名
+     * @param prompt    本轮提示词；只有会话开始时非空，用于生成标题
+     * @param at        活动时间
+     */
+    record SessionActivity(String sessionId, String agentName, String prompt, Instant at) {
+    }
+
+    /**
+     * 注册会话活动回调。
+     *
+     * <p>只在「会话 id 已拿到」之后触发：Started 一次（带提示词），每轮收尾一次（不带）。</p>
+     *
+     * @param handler 回调
+     */
+    void setOnSessionActivity(Consumer<SessionActivity> handler) {
+        onActivity = handler == null ? activity -> {
+        } : handler;
     }
 
     /**
@@ -102,6 +134,7 @@ final class SessionController {
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
         sending = true;
+        lastPrompt = text;
         items.add(ChatMessage.user(text, now()));
         // 第一次发送要把空态换成消息列表；之后整表重建，保持 items 为唯一真源
         pane.setItems(items);
@@ -136,6 +169,7 @@ final class SessionController {
             case AcpSessionService.Event.Started started -> {
                 pane.setAgentName(started.agentName());
                 pane.setSessionId(service.currentSessionId());
+                emitActivity(started.agentName(), lastPrompt);
             }
             case AcpSessionService.Event.Models models ->
                     pane.setModelOptions(models.models(), models.current());
@@ -146,6 +180,20 @@ final class SessionController {
             case AcpSessionService.Event.Cancelled cancelled -> finish();
             case AcpSessionService.Event.Failed failed -> fail(failed.messageKey());
         }
+    }
+
+    /**
+     * 上报一次会话活动；会话 id 还没拿到（首次启动失败）时静默跳过。
+     *
+     * @param agentName Agent 显示名
+     * @param prompt    本轮提示词；空串表示只刷新时间
+     */
+    private void emitActivity(String agentName, String prompt) {
+        String sessionId = service.currentSessionId();
+        if (sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        onActivity.accept(new SessionActivity(sessionId, agentName, prompt, Instant.now()));
     }
 
     /**
@@ -280,6 +328,7 @@ final class SessionController {
         }
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
         pane.setState(WorkbenchModel.SessionState.IDLE);
+        emitActivity(pane.agentName(), "");
     }
 
     /**
@@ -297,6 +346,7 @@ final class SessionController {
         if (!markdown.isBlank()) {
             items.add(ChatMessage.agent(markdown, ""));
         }
+        emitActivity(pane.agentName(), "");
         // 错误块带一个安全动作（查看日志）；失败态不锁死输入，用户可直接改文本重试。
         // SessionState.FAILED 会把输入框 disable，留给「连接断开」这类不可恢复场景。
         items.add(ErrorNotice.of(ErrorSeverity.ERROR, messageKey,

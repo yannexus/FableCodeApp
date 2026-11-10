@@ -9,6 +9,9 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogSystem;
+import com.fablecode.session.SessionIndex;
+import com.fablecode.session.SessionRecord;
+import com.fablecode.session.SessionTimeFormat;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
@@ -32,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -181,6 +185,9 @@ public final class Workbench extends StackPane {
 
   /** 当前生效的 Agent 配置（设置页打开时作为草稿起点）。 */
   private AcpConfig agentConfig = new AcpConfig(1, "", List.of());
+
+  /** 会话索引（{@code data/sessions.json}）；预览路径为 {@code null}，不读不写。 */
+  private SessionIndex sessionIndex;
 
   /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
   private Instant agentConfigMtime;
@@ -578,6 +585,8 @@ public final class Workbench extends StackPane {
           sessionController.close();
         }
         sessionController = new SessionController(pane);
+        // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
+        sessionController.setOnSessionActivity(this::onSessionActivity);
       }
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, title,
@@ -1252,6 +1261,7 @@ public final class Workbench extends StackPane {
       }
     }
     loadAgentCatalog();
+    sessionIndex = new SessionIndex(new ObjectMapper(), AppPaths.sessionIndexFile());
 
     // openSessionTab 的新建分支会注入真实 Agent 目录并挂载 SessionController
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
@@ -1259,6 +1269,7 @@ public final class Workbench extends StackPane {
         currentAgentName());
     showLeftPanel(PANEL_WORKSPACE);
     updateTitleBar("session");
+    refreshSessionList();
     refreshWorkspace();
   }
 
@@ -1296,6 +1307,45 @@ public final class Workbench extends StackPane {
         pane.setAgents(configuredAgents);
         pane.setAgentName(currentAgentName());
       }
+    }
+  }
+
+  /**
+   * 会话活动：写索引并刷新左栏列表。
+   *
+   * @param activity 会话 id / Agent / 本轮提示词 / 时间
+   */
+  private void onSessionActivity(SessionController.SessionActivity activity) {
+    if (sessionIndex == null || activity == null || activity.sessionId().isBlank()) {
+      return;
+    }
+    sessionIndex.record(activity.sessionId(), SessionRecord.titleOf(activity.prompt()),
+        activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
+    refreshSessionList();
+  }
+
+  /**
+   * 按索引重建左栏会话列表（启动、写入后、切到会话面板时调用）。
+   *
+   * <p>预览路径不碰索引：24 个评审场景的列表仍用 fixture。</p>
+   */
+  private void refreshSessionList() {
+    if (sessionIndex == null || !preview.isBlank()) {
+      return;
+    }
+    Instant now = Instant.now();
+    List<Session> sessions = new ArrayList<>();
+    for (SessionRecord record : sessionIndex.load()) {
+      sessions.add(new Session(record.id(),
+          record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
+          record.agent(),
+          SessionTimeFormat.relative(now, record.updatedAt()),
+          SessionState.IDLE));
+    }
+    AppLog.info(LogChannel.APP, "session_list_refreshed records={0}", sessions.size());
+    sessionsView.setSessions(sessions);
+    if (PANEL_SESSIONS.equals(leftPanel.getUserData())) {
+      leftPanel.setContent(sessions.isEmpty() ? SessionsPanelView.emptyState() : sessionsView);
     }
   }
 

@@ -1,0 +1,98 @@
+package com.fablecode.session;
+
+import java.time.Instant;
+
+/**
+ * 一条会话索引记录（{@code data/sessions.json} 的元素）。
+ *
+ * <p>
+ * 只存「列表要显示什么」，不存对话内容：标题、Agent、工作目录与时间戳。
+ * 对话正文仍归 Agent 侧管理，FableCode 不做第二份副本（也就不会和 Agent 的上下文分叉）。
+ * </p>
+ *
+ * @param id        ACP 会话 ID（{@code session/new} 返回的那个）
+ * @param title     列表标题（首条提示词的首行，截断后存）
+ * @param agent     Agent 显示名；旧记录可能为空
+ * @param cwd       会话工作目录
+ * @param createdAt 首次出现时间
+ * @param updatedAt 最近一次活动时间
+ */
+public record SessionRecord(
+        String id,
+        String title,
+        String agent,
+        String cwd,
+        Instant createdAt,
+        Instant updatedAt) {
+
+    /** 标题长度上限：列表一行放不下，超出截断并补省略号。 */
+    public static final int TITLE_MAX_LENGTH = 80;
+
+    /**
+     * 规范化字段：去空白、补默认值，避免下游出现 null 分支。
+     */
+    public SessionRecord {
+        id = id == null ? "" : id.trim();
+        title = title == null ? "" : title.strip();
+        agent = agent == null ? "" : agent.strip();
+        cwd = cwd == null ? "" : cwd;
+        createdAt = createdAt == null ? Instant.EPOCH : createdAt;
+        updatedAt = updatedAt == null ? createdAt : updatedAt;
+    }
+
+    /**
+     * 截断到标题上限（超长补 {@code …}）。
+     *
+     * @param raw 原始文本
+     * @return 可入库的标题
+     */
+    public static String truncateTitle(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String value = raw.strip();
+        if (value.length() <= TITLE_MAX_LENGTH) {
+            return value;
+        }
+        return value.substring(0, TITLE_MAX_LENGTH - 1) + "\u2026";
+    }
+
+    /**
+     * 从提示词取列表标题：第一个非空行，截断。
+     *
+     * <p>提示词常是多行（贴需求、贴堆栈），整段塞进列表会把一行撑爆，所以只取首行。</p>
+     *
+     * @param prompt 提示词
+     * @return 标题；没有可用内容时为空串
+     */
+    public static String titleOf(String prompt) {
+        if (prompt == null) {
+            return "";
+        }
+        for (String line : prompt.split("\\R")) {
+            String value = line.strip();
+            if (!value.isEmpty()) {
+                return truncateTitle(value);
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 换标题 / Agent 或刷新时间后的副本。
+     *
+     * @param nextTitle 新标题；空串表示保留原值
+     * @param nextAgent 新 Agent 名；空串表示保留原值
+     * @param at        新的活动时间
+     * @return 新记录
+     */
+    public SessionRecord touched(String nextTitle, String nextAgent, Instant at) {
+        return new SessionRecord(
+                id,
+                nextTitle == null || nextTitle.isBlank() ? title : truncateTitle(nextTitle),
+                nextAgent == null || nextAgent.isBlank() ? agent : nextAgent,
+                cwd,
+                createdAt,
+                at == null ? updatedAt : at);
+    }
+}
