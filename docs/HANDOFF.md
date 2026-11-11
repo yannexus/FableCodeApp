@@ -6,7 +6,7 @@
   第 3 项「真实数据源」2026-11-10 落地（Agent 配置 / 工作区 / Git / 文件 / 日志走真实来源），
   第 4 项「设置页读写」2026-11-10 落地（`acp.json` 原子保存 + `.bak` + mtime 冲突三选一 + 只读降级，
   含 Agent 的新增 / 编辑 / 删除弹窗与 Check command）；会话索引 2026-11-10 落地
-  （`data/sessions.json`，列表接真实历史，**不支持恢复对话**，见 D-016）；
+  （`data/sessions.json`，列表接真实历史，2026-11-11 起支持 `session/load` 恢复续聊，见 D-016）；
   流式追底 / Jump to latest 2026-11-11 落地（用户上滚暂停跟底、未读累计、点胶囊回底，原型补 `jump` 场景）；
   工具活动接真实数据 2026-11-11 落地（`tool_call` / `tool_call_update` → 会话工具段 + Activity 抽屉，
   Output 抽屉接脱敏 Agent stderr）；用户偏好持久化 2026-11-11 落地（`data/settings.json`：
@@ -21,7 +21,7 @@
   HTML 原型已于 2026-11-10 同步上述三处改判（`prototype/js/00-core.js` 的 `Popover`、
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
-  **仍待接**：会话历史只能看、不能续聊（D-016，缺 ACP `session/load`）。
+  **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
 - **代码状态：** 可编译、可测试（`mvn -o test` 124 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
@@ -65,7 +65,7 @@
   会话列表读 `data/sessions.json`（见下一行） |
 | 会话索引 | `session/SessionIndex` 读写 `data/sessions.json`（只存 id / 标题 / Agent / cwd / 时间，不存正文）；
   写入时机是 `AcpSessionService` 的 `Started` 与每轮收尾；上限 200 条、损坏回退空表；
-  时间为相对格式（`SessionTimeFormat`）。**点击不恢复对话**（D-016） |
+  时间为相对格式（`SessionTimeFormat`）。点击历史行经 `session/load` 恢复正文并续聊；cwd 不同会先切工作区（D-016 已收敛） |
 | 设置页读写（阶段 B 第 4 项） | `AcpConfigRepository.save(file, config, expectedModifiedAt)`：校验 → mtime 冲突检测 →
   同目录 `.tmp` + `ATOMIC_MOVE` → 覆盖前写 `.bak`；`SettingsPane` 用 `AgentSaver` 回调，
   冲突弹 Overwrite / Reload / Cancel，目录不可写走只读态；映射在 `ui/shell/AgentCatalog`
@@ -80,7 +80,7 @@
 UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 逻辑侧 —— 阶段 B 第 1 项「会话服务接线」2026-11-09 落地，第 2 项「权限往返」与
 第 3 项「真实数据源」2026-11-10 落地（生产入口可用）、第 4 项「设置页读写」2026-11-10 落地、
-会话索引 2026-11-10 落地（列表读 `data/sessions.json`，**点击不恢复对话**）；
+会话索引 2026-11-10 落地（列表读 `data/sessions.json`，2026-11-11 起点击恢复对话）；
 流式追底 / Jump to latest 2026-11-11 落地；工具活动接真实数据 2026-11-11 落地。清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
@@ -174,7 +174,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
     `AcpConfig` 草稿，表格是它的投影。弹窗只实现 stdio 组（`AgentProfile` 没有 transport / baseUrl，
     HTTP 组与 Protocol 下拉登记为 D-015）。
   - [x] 会话索引（2026-11-10）：`data/sessions.json` 存 id / 标题 / Agent / cwd / 时间，`Started` 与每轮
-    收尾时写入；列表显示相对时间。**点历史行只开新会话、不恢复对话**（D-016，缺 ACP `session/load`）。
+    收尾时写入；列表显示相对时间。2026-11-11 起点击历史行用 `session/load` 恢复正文与工具行，并按记录 cwd / Agent 续聊。
   - [x] 流式追底 / Jump to latest（2026-11-11）：`ConversationView` 上滚暂停跟底、未读累计、
     点胶囊回底；原型补 `jump` 场景与 `.btn-jump-latest`；15 项行为探针 + 25 场景离屏出图。
   - [x] 工具活动接真实数据（2026-11-11）：`tool_call` / `tool_call_update` 经 `ToolCallState` 事件进入
@@ -252,7 +252,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-013 | 设置 → Logging 的 Open log directory | 已删除；路径行保留 Copy path / Open | `buildLogging` 删除工具条 | 同上 | 设置页少一个重复入口 | 无需确认 | 已收敛 |
 | D-014 | `FFileTree` 横向滚动 / 键盘导航 | 行 `min-width:max-content`，长文件名横向滚动；↑↓←→ / Home / End / Enter / Space | `FScrollPane` 关 `fitToWidth`、行最小宽取内容宽、行可聚焦并接树键位 | 行容器是 HBox，键盘选择模型需自行维护 | 长文件名可横拖；键盘可遍历与开合 | 无需确认 | 已收敛 |
 | D-015 | `AgentEditDialog` 表单范围 | 公共字段 + `transport` 分段，`stdio` 组（command / args / env / protocol）与 `http` 组（baseUrl / model / headers / protocol / auth）两套 | 只实现公共字段 + `stdio` 组；不画 transport 分段、Protocol 下拉、HTTP 组、Test connection | `AgentProfile` 只有 `id / displayName / command / args / enabled / env`，没有 transport / baseUrl / model / protocol / auth 字段——画出来就是点了没作用的假控件 | 本机 CLI 类型的 Agent 可以完整增删改；远程 HTTP Agent 只能手改 `acp.json` | 待确认 | 打开 |
-| D-016 | 会话列表点击行为 | 点会话 → 打开 / 聚焦会话页签，「页签关掉后点一下即可恢复」 | 列表读 `data/sessions.json` 的真实历史；点击打开一个**新**会话页签（沿用标题与 Agent 名），对话内容不恢复 | ACP 侧没有接 `session/load`：`AcpClient` 只有 `session/new` / `prompt` / `cancel`，拿不到历史消息回放 | 能看到历史会话清单与最近活动时间；点开是空白新会话，不是续聊 | 待确认 | 打开 |
+| D-016 | 会话列表点击行为 | 点会话 → 打开 / 聚焦会话页签，「页签关掉后点一下即可恢复」 | 列表读 `data/sessions.json` 的真实历史；点击用 `session/load` 回放正文 / 工具行，并续在同一会话上 | 2026-11-11 已接 `session/load`：先确认 `loadSession` 能力，cwd 不一致时先切工作区 | 历史会话可续聊 | 无需确认 | 已收敛 |
 | D-015 | `GitPanelView` 横向滚动 / 文件行反馈 | `.git-scroll` 横向滚动，`.git-file` 无 hover / active | `body` 外包 `FScrollPane(fitToWidth=false)`，文件名不省略；删除 `.fx-git-file:hover` | v2.9 原型取消行反馈 | 长路径可横拖且不再像可点击 | 无需确认 | 已收敛 |
 | D-016 | Git 状态色 | v2.11：M=warning-text、A=success-text、D=text-3、U=accent-text | `fx-git-status-{m,a,d,u}` 按此取值 | 上一轮只登记未回改 | U 由灰变强调色、D 由红变中性灰 | 无需确认 | 已收敛 |
 | D-017 | `SettingsPane` Agents 页脚横线 | `.settings-foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}`（`08-settings.css:86`） | `buildAgents()` 补 `VBox.setMargin(agentsFoot, Insets(16,0,0,0))`；不能用 `-fx-padding` 顶替 | 2026-11-09 排查：JavaFX 无 `-fx-margin`，`page` 的 `-fx-spacing:0` 让横线紧贴 5 按钮行 | 横线下移 16px，落在按钮行与 Cancel/Save 之间 | 用户截图指出 | 已收敛 |

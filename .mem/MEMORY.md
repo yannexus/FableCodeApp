@@ -196,6 +196,7 @@
 - **偏好文件**：`data/settings.json` 由 `SettingsStore` 读写（损坏/缺失回退默认，原子写 + `.bak`），`SettingsRuntime.initialize()` 在启动时套用日志配置；`SettingsRuntime.save()` 落盘后重启日志子系统，级别与 UI 缓冲即时生效，轮转参数下次启动生效。
 - **预览守卫**：`fablecode.preview` 与 `fablecode.shot` 路径不读不写 settings.json；窗口几何与面板/抽屉布局只由生产入口保存（`FxApp.saveWindowState` + `Workbench.layoutSnapshot`）。
 - **工作区**：`ui.workspace` 记上次目录、`ui.recentWorkspaces` 记最近 5 个（最新在前、去重）；启动优先级 `-Dfablecode.project` > 偏好 > 当前目录。标题栏 `.fx-title-project` 接 `FPopover`（`Open folder…` + `Recent` 分组，当前项勾选），切换会关全部页签、用新 cwd 重开会话并重扫工作区。
+- **历史恢复**：`session/load` 需 `agentCapabilities.loadSession` 且 `cwd` 与创建时一致；Agent 在响应前用 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`，响应后同一 `sessionId` 续聊。OpenCode 2.2 的 ACP id 来自 `session_v2`，旧 `session` 表 id 会 `session not found`。
 
 ## 已知风险与坑
 

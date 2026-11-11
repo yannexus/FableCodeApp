@@ -32,7 +32,7 @@
   `mvn -o test` 124 项通过、4 跳过；
   `check-i18n.ps1` 通过；25 个预览场景（含新增 `jump`）离屏出图
 - [ ] 真窗口滚动 / 触控板惯性滚动验收（离屏只验状态机与像素位置）
-- [ ] 历史会话正文仍不可恢复（D-016，缺 ACP `session/load`）；Jump to latest 只作用于当前会话
+- [x] 历史会话正文恢复（D-016，2026-11-11）：接 ACP `session/load`，回放用户 / 文本 / 工具行并续聊
 
 ## 2026-11-10 · 阶段 B 第 4 项：设置页读写（acp.json 落盘）
 
@@ -68,8 +68,8 @@
 - [x] 单测 13 项（`SessionIndexTest` 9、`SessionTimeFormatTest` 4）；`mvn -o test` 124 项通过、4 跳过
 - [x] 探针（`target/smoke/SessionsProbe.java`，不入库）：预置 3 条索引启动真实 `Workbench`，切到会话面板出图——
   标题 / Agent / Now·3h ago·Yesterday / Ready 全部正确
-- [ ] **点历史行不恢复对话**：打开的是新会话页签（沿用标题与 Agent），因为 `AcpClient` 没有 `session/load`。
-  登记为偏差 D-016；要做真恢复，先接 ACP 的 load 能力
+- [x] **点历史行恢复对话**（2026-11-11）：`AcpClient.loadSession` + `AcpSessionService.restore`；
+  能力不满足 / cwd 不一致时给出失败块；顶部 D-016 已收敛
 - [ ] 列表行状态固定 `Ready`：历史条目没有实时运行态
 
 ## 2026-11-10 · 阶段 B 第 4 项补齐：Agent 增删改弹窗
@@ -297,7 +297,7 @@
 1. [x] **会话服务接线**（2026-11-09 已落地）：`AcpClient` → 消息流（发送 / 流式追加 / 取消 / 失败态），输入器随状态切 Send/Stop。
 2. [x] **权限往返**（2026-11-10 已落地）：行内审批块 → `AcpPermissionHandler`（批准 / 拒绝 / 取消 + 审计日志）。
 3. [x] **文件树 / Git / 分支**接真实数据源（2026-11-10 已落地：`WorkspaceService`、`GitService`、后台扫描）；
-   会话列表 / 会话索引同日落地（`SessionIndex`，只展示、不恢复对话）。
+   会话列表 / 会话索引同日落地（`SessionIndex`；2026-11-11 起支持 `session/load` 恢复续聊）。
 4. [x] **设置页读写**（2026-11-10）：`acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测 + 只读降级。
 5. [x] **持久化**（2026-11-11）：`data/settings.json` 存窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好；
    `SettingsRuntime` 启动套用日志，设置页 Logging 保存后级别与缓冲即时生效；
@@ -375,7 +375,7 @@
 - [x] 权限往返（行内审批 → `AcpPermissionHandler`）：`AcpSessionService` 权限处理器 + `SessionController` 结果行；
   取消 / 关闭会唤醒等待线程；单测 3 项
 - [x] 文件树 / Git / 分支的真实数据源（`WorkspaceService` + `WorkspaceModelMapper`，生产后台扫描）
-- [x] 会话列表的真实数据源（会话索引，2026-11-10；仅展示，不支持恢复对话）
+- [x] 会话列表的真实数据源（会话索引，2026-11-10；2026-11-11 起支持恢复续聊）
 - [x] 设置页读写（`acp/acp.json` 原子写入 + `.bak` + 冲突检测；2026-11-10）
 - [x] 流式追底 / 上滚暂停 / Jump to latest（2026-11-11）
 - [x] 工具活动接真实数据（2026-11-11）：`tool_call` / `tool_call_update` → `ToolCallState` 事件 →

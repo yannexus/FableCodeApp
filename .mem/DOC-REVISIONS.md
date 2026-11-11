@@ -196,6 +196,9 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-11 · §6.3 补 `session/load`**：明确恢复历史会话的前置能力（`agentCapabilities.loadSession`）、
+  `cwd` 必须与会话创建时一致、回放事件类型（`user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`）
+  以及响应后用同一 `sessionId` 续聊；记录 OpenCode 2.2 的 ACP 会话 id 来自 `session_v2` 表。
 - **2026-11-11 · §9.2 `settings.json` 补 UI 状态与日志字段**：新增 `ui.window`（宽 / 高 / 最大化）、
   `ui.workspace`（上次工作区）、`ui.recentWorkspaces`（最近 5 个）与 `ui.layout`（左右面板宽与折叠、抽屉高与页签、左面板内容）；
   `logging` 补上原示例缺的 `maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb`。
