@@ -1,13 +1,16 @@
 # FableCode 交接报告
 
-- **交接日期：** 2026-11-10（上一版 2026-11-06 为阶段 A 收尾）
+- **交接日期：** 2026-11-11（上一版 2026-11-10）
 - **当前阶段：** **阶段 A（界面全量落地）已完成**；**阶段 B 进行中**——第 1 项「会话服务接线」2026-11-09 落地，
   第 2 项「权限往返」2026-11-10 接线（AcpClient 权限处理器 → 行内审批块 → 协议应答），
   第 3 项「真实数据源」2026-11-10 落地（Agent 配置 / 工作区 / Git / 文件 / 日志走真实来源），
   第 4 项「设置页读写」2026-11-10 落地（`acp.json` 原子保存 + `.bak` + mtime 冲突三选一 + 只读降级，
   含 Agent 的新增 / 编辑 / 删除弹窗与 Check command）；会话索引 2026-11-10 落地
-  （`data/sessions.json`，列表接真实历史，**不支持恢复对话**，见 D-016）。
-  24 个原型场景均可用离屏渲染复现（`settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张）；
+  （`data/sessions.json`，列表接真实历史，**不支持恢复对话**，见 D-016）；
+  流式追底 / Jump to latest 2026-11-11 落地（用户上滚暂停跟底、未读累计、点胶囊回底，原型补 `jump` 场景）；
+  工具活动接真实数据 2026-11-11 落地（`tool_call` / `tool_call_update` → 会话工具段 + Activity 抽屉，
+  Output 抽屉接脱敏 Agent stderr）。
+  25 个原型场景均可用离屏渲染复现（`settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张）；
   会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都是真实控件，
   **弹窗是真正的 owned 模态子窗口**（`ui/dialog/FxDialog`，标题栏 = `FTitleBar`，旧 `FModal` 已删除）；
   **浮层统一由 `ui/components/FPopover` 提供**——绑定触发按钮 + 展开方向（`Placement.ABOVE/BELOW`），
@@ -16,7 +19,7 @@
   HTML 原型已于 2026-11-10 同步上述三处改判（`prototype/js/00-core.js` 的 `Popover`、
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
-  **仍待接**：流式追底与 Jump to latest（会话历史只能看、不能续聊，见 D-016）。
+  **仍待接**：会话历史只能看、不能续聊（D-016，缺 ACP `session/load`）。
 - **代码状态：** 可编译、可测试（`mvn -o test` 124 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
@@ -33,7 +36,7 @@
 | 标题栏三枚系统按钮 | `ui/titlebar/FTitleBar` + `FTitleBarButton`（18 栅格 1px 方头图形，见 UI_DESIGN §11.1 例外） |
 | 工作台骨架 | `ui/shell/Workbench`：双活动栏 48 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24 |
 | 面板空态 | `Workbench.panelEmpty`（无目录 / 无会话 / 非 Git 仓库） |
-| 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块 / 审批块 / 工具活动行，限宽 840 + 滚动） |
+| 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块 / 审批块 / 工具活动行，限宽 840 + 滚动）；流式追底：用户上滚暂停、未读累计、Jump to latest 回底（`following` / `unread` / `programmaticScroll`） |
 | 审批块 | `ui/conversation/ApprovalView`：真实 `ApprovalRequest.options()`，未知选项按原文展示 |
 | 输入器 | `ui/shell/SessionPane`：Agent / **模型选择** / 权限档位三个同款芯片、Send / Stop、快捷键提示、状态相关占位文案 |
 | 页签 | `ui/shell/Workbench`：会话 / 文件 / 设置共用 `FTabBar`，支持关闭其它 / 关闭全部，最后一个页签关闭后进入空态 |
@@ -41,12 +44,15 @@
 | 设置页 | `ui/shell/SettingsPane`：Agents / Logging / About，normal / readonly / dirty / invalid / empty |
 | 左栏 | `ui/shell/WorkspacePanelView`（文件树 + 分支条）、`SessionsPanelView`（会话列表 / 空态） |
 | 右栏 | `ui/shell/GitPanelView`：分支同步计数、Staged / Unstaged / Untracked、clean / norepo、只读说明 |
-| 抽屉 | `Workbench` 底部 Activity / Output / Logs，Logs 含级别 / 通道过滤与 Follow / Clear |
-| 预览场景 | `Workbench.SceneSpec` 覆盖原型全部 24 个场景 + 额外 `drawer` |
+| 抽屉 | `Workbench` 底部 Activity / Output / Logs，Logs 含级别 / 通道过滤与 Follow / Clear；生产路径 Activity 行按 `toolCallId` 原地刷新，Output 追加脱敏 stderr（上限 2000 行） |
+| 预览场景 | `Workbench.SceneSpec` 覆盖原型全部 25 个场景 + 额外 `drawer` |
 | 会话服务（阶段 B 第 1 项） | `acp/AcpSessionService`（懒启动 ACP、事件化）+ `ui/shell/SessionController`（JavaFX 线程适配）；
   生产入口支持发送 / 流式追加 / 取消 / 失败态，**预览场景不接生产路径** |
 | 权限往返（阶段 B 第 2 项） | `AcpSessionService` 权限处理器 → `Event.PermissionRequested` → 行内审批块 →
   `decidePermission` / `cancelPermission` → `AcpClient` 回传 `selected` / `cancelled`；取消 / 关闭会唤醒等待线程 |
+| 工具活动（阶段 B 第 5 项） | `AcpSessionService.Event.ToolUpdated`（`ToolCallState` 已解析字段）+ `ui/shell/ToolCallEntry`
+  合并增量；`ConversationView.updateToolSegment` 把文字 / 工具 / 后续文字分成独立消息段，保持真实顺序；
+  `Workbench` 的 Activity 行按 ID 就地刷新，Output 接 `Event.AgentStderr`（脱敏、截断） |
 | 真实数据源（阶段 B 第 3 项） | `workspace/WorkspaceService` + `ui/shell/WorkspaceModelMapper` / `LogModelMapper`；
   生产按 `AppPaths.projectRoot()` 后台扫描目录与 git，回填文件树 / 分支条 / Git 面板 / 状态栏；
   Agent 来自 `acp/acp.json`（回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`；
@@ -68,8 +74,8 @@
 UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 逻辑侧 —— 阶段 B 第 1 项「会话服务接线」2026-11-09 落地，第 2 项「权限往返」与
 第 3 项「真实数据源」2026-11-10 落地（生产入口可用）、第 4 项「设置页读写」2026-11-10 落地、
-会话索引 2026-11-10 落地（列表读 `data/sessions.json`，**点击不恢复对话**）；仍待接：流式追底与 Jump to latest。
-清单与顺序见 `.agents/TODO.md`。
+会话索引 2026-11-10 落地（列表读 `data/sessions.json`，**点击不恢复对话**）；
+流式追底 / Jump to latest 2026-11-11 落地；工具活动接真实数据 2026-11-11 落地。清单与顺序见 `.agents/TODO.md`。
 
 **验收工具**：
 - **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=<scene> -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
@@ -163,7 +169,11 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
     HTTP 组与 Protocol 下拉登记为 D-015）。
   - [x] 会话索引（2026-11-10）：`data/sessions.json` 存 id / 标题 / Agent / cwd / 时间，`Started` 与每轮
     收尾时写入；列表显示相对时间。**点历史行只开新会话、不恢复对话**（D-016，缺 ACP `session/load`）。
-  - [ ] 会话索引 → 流式追底与 Jump to latest（原型未画，先补原型）。
+  - [x] 流式追底 / Jump to latest（2026-11-11）：`ConversationView` 上滚暂停跟底、未读累计、
+    点胶囊回底；原型补 `jump` 场景与 `.btn-jump-latest`；15 项行为探针 + 25 场景离屏出图。
+  - [x] 工具活动接真实数据（2026-11-11）：`tool_call` / `tool_call_update` 经 `ToolCallState` 事件进入
+    `ToolCallEntry` 增量合并；会话流按「文字 → 工具段 → 文字」分段保持顺序；Activity 抽屉按 ID 原地刷新，
+    Output 接脱敏 stderr；`ToolState.CANCELLED` 与 rejected 文案补齐。
 
 阶段 A 允许用预览数据（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），但不得接到生产路径（`UI_DESIGN.md` §12）。
 

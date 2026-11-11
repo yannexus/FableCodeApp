@@ -2,6 +2,7 @@
 
 > 维护约定：本文件只保存稳定的跨会话事实与已拍板决策，就地更新并保持精简；逐日操作流水写入同目录的 `YYYY-MM-DD.md`。超过 30 天的流水按主题蒸馏进本文件后删除。
 > 文档修订约定（用户 2026-11-08 指令）：`docs/DESIGN.md` 与 `docs/UI_DESIGN.md` **不设版本号、不写修订历史**，要改就直接改正文；文档本身的变更历史写 `DOC-REVISIONS.md`（迁出前的旧修订链也留在那里），当日实现流水仍写 `YYYY-MM-DD.md`。
+> 2026-11-11 起 `CHANGELOG.md` 已删除（用户指令）：实现 / 验证流水与影响范围一律写 `.mem/YYYY-MM-DD.md`。
 > 目录名说明：FableCode 使用仓库根 `.mem/`（用户 2026-10-25 指令）；兄弟项目 FableUI 用的是 `.memory/`，两者不通用。
 
 ## 项目定位
@@ -13,7 +14,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
-- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 24 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 第 1 项（会话服务接线）已于 2026-11-09 落地**：`AcpSessionService` + `SessionController`，生产入口可发送 / 流式追加 / 取消 / 失败态。**第 2 项（权限往返）已于 2026-11-10 落地**：行内审批 → `decidePermission` / `cancelPermission` → ACP `selected` / `cancelled`；真实数据源、持久化仍未开始。
+- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 25 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 进行中**：第 1 项会话服务接线（2026-11-09）、第 2 项权限往返（2026-11-10）、第 3 项真实数据源与第 4 项设置页读写 / 会话索引（2026-11-10）、流式追底与 Jump to latest（2026-11-11）均已落地；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**仍缺**：历史会话正文恢复（D-016，缺 ACP `session/load`）。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -79,6 +80,9 @@
 - **预览与验收必须离屏渲染**（2026-11-02 硬规则）：`-Dfablecode.shot=<png>` 在 shot 模式下**不显示窗口**，
   直接 `applyCss → layout → snapshot` 后退出（`FxApp.renderOffscreen`，默认 1424×892，可 `-Dfablecode.shot.size=WxH`）；
   抓屏只用于必须看窗口层（系统按钮 / EXTENDED 装饰）的场合——它会拍到前台窗口 / 最小化返回 -32000 / 吸附改尺寸。
+- **`ScrollPane.vvalue` 是比例不是像素**：内容变高时 `vvalue` 会自动变小（0.4 → 0.389）以保持像素偏移；
+  验证「不抢阅读位置」必须比较 `vvalue * (contentHeight - viewportHeight)`，直接比 `vvalue` 会误报失败。
+  `ConversationView` 的 Jump to latest 就靠这个语义：上滚后新内容只累计未读、像素位置不动。
 
 ## 已实测的 ACP / OpenCode 事实（2026-10-26）
 
@@ -147,10 +151,10 @@
   JavaFX 外壳（`FxWindow` + `ui/shell/Workbench`：标题栏 / 双活动栏 / 左右面板 / 页签栏 / 状态栏）；
   面板空态；会话正文 `ConversationView` + Markdown（`MarkdownRenderer`）；主题 token + `ThemePaletteTest`；
   图标 `LucideIcon`；预览 fixture（`ui/shell/PreviewFixtures`）与场景图导出。
-- **未完成 · 阶段 B 后续**：真实数据源（目录 / Git / 会话索引）、设置页读写持久化、流式追底与 Jump to latest；
-  工具调用行仍未接真实 `session/update`；真机 OpenCode 权限往返待验收（需模型密钥）。
-- **测试**：`mvn -o test` → **77 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
-  UI 侧没有 JavaFX 渲染测试，验收靠场景图导出 + 像素量取。
+- **未完成 · 阶段 B 后续**：工具调用行仍未接真实 `session/update`；真机 OpenCode 权限往返待验收（需模型密钥）；
+  历史会话正文恢复（D-016，缺 ACP `session/load`）。真实数据源、设置页读写、会话索引、流式追底均已落地。
+- **测试**：`mvn -o test` → **124 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
+  UI 侧没有 JavaFX 渲染测试，验收靠场景图导出 + 像素量取；行为探针（如 `JumpProbe`）临时放 `target/smoke`，不入库。
 
 ## 历史：Swing 期 M2 事实（已作废，仅存档）
 
@@ -181,6 +185,13 @@
   {"permission":{"bash":{"*":"ask"}}}
   ```
   并让 `session/new` 的 cwd 指向该临时项目，才能稳定触发权限请求。
+
+## 阶段 B 工具活动事实（2026-11-11）
+
+- **工具事件**：`tool_call` / `tool_call_update` 由 `AcpSessionService.describeToolCall` 解析成 `ToolCallState`（缺失字段＝空串），UI 侧 `ToolCallEntry` 只覆盖非空字段；首次进入终态时锁定结束时间。
+- **顺序**：会话流按「文字段 → 工具段 → 后续文字」拆成独立消息节点，工具段不带流式光标；工具段在 `items` 的插入位置必须记下（审批块可能插在它后面），否则失败重建会颠倒顺序。
+- **stderr 消费**：`AcpProcessManager` 传入自定义 consumer 时，`AcpStderrPump` **不再**自动写 `AGENT_STDERR` 日志；服务侧 consumer 必须自己 `AppLog.infoRaw` 再发 `Event.AgentStderr`。
+- **抽屉**：生产路径在 `SessionController` 创建时绑定 Activity / Output（`Workbench.bindProductionDrawers`）；Activity 行按 `toolCallId` 原地替换，Output 环形队列上限 2000 行。
 
 ## 已知风险与坑
 

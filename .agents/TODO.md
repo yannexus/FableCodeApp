@@ -13,6 +13,27 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-11 · 阶段 B：流式追底 / Jump to latest
+
+- [x] 原型先行：`design/ui-prototype.html` 补 `jump` 场景与 `.btn-jump-latest`，
+  消息区外包 `.chat-body` 作定位上下文（胶囊停在输入器上方）；
+  `01-conversation.js` 用同一套 `setJumpState` / 滚动监听 / 点击回底，`08-scenes.js` 还原上滚位置与未读数
+- [x] `ConversationView` 状态机：用户上滚暂停跟底（`following`）、新内容只累计 `unread`、不抢滚动位置；
+  点胶囊 `scrollToLatest()` 回底并清零；程序化滚动用 `programmaticScroll` 哨兵避免把「滚到底」误判成用户上滚
+- [x] 流式消息按一条计未读（`beginStreaming` 计、`appendStreamingChunk` 不计），
+  上滚期间内容高度变化时按像素偏移保持阅读位置
+- [x] 胶囊 `pages/conversation.css` `.fx-jump-latest`：常态 / 悬停 / 按下全部继承 `.f-button`，只写几何
+  （28 高、14 圆角、12 内边距、13 图标、`0 6 18` 阴影）；i18n 新增 `conversation.jump_latest` /
+  `conversation.jump_latest.count`（中英两份 + `I18nKeys`）
+- [x] 预览场景：`Workbench` 新增 `jump`（running + 2 条未读），`ConversationView.previewJump` 只用于出图，
+  不参与生产滚动逻辑
+- [x] 验证：`target/smoke/JumpProbe.java`（不入库）15 项断言全过——底部隐藏 / 上滚出现 / 新内容不抢像素位置 /
+  未读累计 1、2 / 点击回底并隐藏 / 回底后继续跟底 / 手动回底恢复跟底并清零未读；
+  `mvn -o test` 124 项通过、4 跳过；
+  `check-i18n.ps1` 通过；25 个预览场景（含新增 `jump`）离屏出图
+- [ ] 真窗口滚动 / 触控板惯性滚动验收（离屏只验状态机与像素位置）
+- [ ] 历史会话正文仍不可恢复（D-016，缺 ACP `session/load`）；Jump to latest 只作用于当前会话
+
 ## 2026-11-10 · 阶段 B 第 4 项：设置页读写（acp.json 落盘）
 
 - [x] `AcpConfigRepository.save(file, config, expectedModifiedAt)`：校验（id 形态 / 唯一、command 必填、
@@ -31,7 +52,7 @@
   外部改 mtime→保存不写盘、保留草稿、弹窗出现；点 Default 单选→保存后 defaultAgent=qwen
 - [x] 24 场景回归：只有 `settings-readonly` 差 448px（Default 单选在只读态变淡，原型 `.agent-table.is-locked
   .radio-dot{opacity:.55}` 本来就是这么画的，JavaFX 之前漏了）
-- [ ] 流式追底 / Jump to latest（原型未画，先补原型）
+- [x] 流式追底 / Jump to latest（2026-11-11 落地，见文首当日条目）
 
 ## 2026-11-10 · 会话索引（生产会话列表接真实历史）
 
@@ -89,7 +110,7 @@
   Agent / 模型芯片改常显 + 占位文案，新建会话页签重新注入真实 Agent 目录并重挂 `SessionController`
 - [ ] **会话索引未接**：生产会话列表仍是空态（本轮没有做会话持久化，不勾这项）
 - [x] 设置页 `acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测（2026-11-10，见上一条）
-- [ ] 流式追底 / Jump to latest（原型未画，先补原型）
+- [x] 流式追底 / Jump to latest（2026-11-11 落地，见文首当日条目）
 
 ## 2026-11-10 · 阶段 B 第 2 项：权限往返
 
@@ -157,7 +178,8 @@
 - [x] `Workbench` 只在生产路径挂 controller；`FxApp.stop()` 关闭服务；预览 24 场景逐像素零回归
 - [x] `AcpSessionServiceTest` 3 项（完整往返 / 取消单一终态 / 无 Agent 失败）；`mvn -o test` 72 项通过
 - [x] 交互态验收：流式进行中（Stop / Working / 光标）、完成态、失败态三张离屏图；验收钩子已删除
-- [ ] 阶段 B 后续：流式追底与 Jump to latest（真实数据源 / 设置页读写 / 会话索引已于 2026-11-10 落地）
+- [x] 阶段 B 后续：流式追底与 Jump to latest（2026-11-11 落地，见文首当日条目；
+  真实数据源 / 设置页读写 / 会话索引已于 2026-11-10 落地）
 
 ## 2026-11-09 · Settings 底部横线对齐原型
 
@@ -240,7 +262,7 @@
 - 权限往返（行内审批块 → `AcpPermissionHandler`）
 - 文件树 / 会话列表 / Git / 分支的真实数据源
 - 设置页读写持久化
-- 流式追底 / 上滚暂停 / Jump to latest（原型未画，需先补原型）
+- [x] 流式追底 / 上滚暂停 / Jump to latest（2026-11-11 落地，见文首当日条目）
 - 状态栏 `Logs` 按钮的真实行为
 
 ## 下一步执行顺序（**UI 先做齐，逻辑后接**）
@@ -274,11 +296,11 @@
 
 1. [x] **会话服务接线**（2026-11-09 已落地）：`AcpClient` → 消息流（发送 / 流式追加 / 取消 / 失败态），输入器随状态切 Send/Stop。
 2. [x] **权限往返**（2026-11-10 已落地）：行内审批块 → `AcpPermissionHandler`（批准 / 拒绝 / 取消 + 审计日志）。
-3. [~] **文件树 / Git / 分支**接真实数据源（2026-11-10 已落地：`WorkspaceService`、`GitService`、后台扫描）；
-   **会话列表 / 会话索引仍未接**，生产保持空态。
-4. **设置页读写**：`acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测 + 只读降级。
+3. [x] **文件树 / Git / 分支**接真实数据源（2026-11-10 已落地：`WorkspaceService`、`GitService`、后台扫描）；
+   会话列表 / 会话索引同日落地（`SessionIndex`，只展示、不恢复对话）。
+4. [x] **设置页读写**（2026-11-10）：`acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测 + 只读降级。
 5. **持久化**：最近工作区、UI 状态、日志配置。
-6. **流式细化**：追底 / 上滚暂停 / Jump to latest（原型未画，先补原型再实现）。
+6. [x] **流式细化**（2026-11-11）：追底 / 上滚暂停 / Jump to latest。
 
 > 规则不变：**原型里没有的界面或状态，先补 `design/ui-prototype.html`（含 `#场景` 入口），确认后再写 Java**；  
 > 空态 / 加载态 / 错误态同样算界面（`UI_DESIGN.md` §16.5 第 0 步）。
@@ -351,8 +373,11 @@
   取消 / 关闭会唤醒等待线程；单测 3 项
 - [x] 文件树 / Git / 分支的真实数据源（`WorkspaceService` + `WorkspaceModelMapper`，生产后台扫描）
 - [x] 会话列表的真实数据源（会话索引，2026-11-10；仅展示，不支持恢复对话）
-- [ ] 设置页读写（`acp/acp.json` 原子写入 + `.bak` + 冲突检测）
-- [ ] 流式追底 / 上滚暂停 / Jump to latest（原型未画跳跃提示，需先补原型）
+- [x] 设置页读写（`acp/acp.json` 原子写入 + `.bak` + 冲突检测；2026-11-10）
+- [x] 流式追底 / 上滚暂停 / Jump to latest（2026-11-11）
+- [x] 工具活动接真实数据（2026-11-11）：`tool_call` / `tool_call_update` → `ToolCallState` 事件 →
+  `ToolCallEntry` 增量合并；会话流「文字 → 工具段 → 文字」分段；Activity 抽屉按 ID 原地刷新，
+  Output 抽屉接脱敏 stderr（上限 2000 行）
 - [ ] 状态栏 `Logs` 按钮行为与日志降级提示
 
 ## M3 · 审批与活动（UI 已完成，逻辑待接）

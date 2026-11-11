@@ -34,7 +34,8 @@
 3. **证据**：不靠"应该/大概"；涉及 FableUI、JDK、OpenCode ACP 的行为必须核对真实源码/输出。
 4. **执行**：只改任务范围内代码；分层清晰（UI 不碰协议/文件/git，见开发方案 2.1）。
 5. **验证**：`mvn -o compile` / `mvn -o test` 通过；界面改动要真窗跑一遍并截图。
-6. **交付**：更新 `CHANGELOG.md`、`HANDOFF.md`、`.mem/` 每日文件、`TODO.md`，提交信息遵循规范。
+6. **交付**：更新 `HANDOFF.md`、`.mem/` 每日文件、`TODO.md`，提交信息遵循规范。
+   （2026-11-11 起不再维护 `CHANGELOG.md`：实现与影响范围记录在 `.mem/YYYY-MM-DD.md`。）
 
 ## 3. 文档维护纪律
 
