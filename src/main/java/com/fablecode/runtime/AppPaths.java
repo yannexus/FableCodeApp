@@ -31,6 +31,9 @@ public final class AppPaths {
     /** 会话索引文件名。 */
     public static final String SESSION_INDEX_FILE = "sessions.json";
 
+    /** 用户偏好文件名。 */
+    public static final String SETTINGS_FILE = "settings.json";
+
     /** 工具类禁止实例化。 */
     private AppPaths() {
     }
@@ -78,6 +81,15 @@ public final class AppPaths {
      */
     public static Path sessionIndexFile() {
         return dataDirectory().resolve(SESSION_INDEX_FILE);
+    }
+
+    /**
+     * 用户偏好文件 {@code <appRoot>/data/settings.json}。
+     *
+     * @return 偏好文件路径（可能不存在）
+     */
+    public static Path settingsFile() {
+        return dataDirectory().resolve(SETTINGS_FILE);
     }
 
     /**

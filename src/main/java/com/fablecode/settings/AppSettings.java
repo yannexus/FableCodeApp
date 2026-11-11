@@ -1,0 +1,343 @@
+package com.fablecode.settings;
+
+import com.fablecode.logging.LogConfig;
+import com.fablecode.logging.LogLevel;
+
+import java.nio.file.Path;
+import java.util.Locale;
+
+/**
+ * 用户偏好（{@code data/settings.json}，DESIGN.md §9.2）。
+ *
+ * <p>
+ * 与 {@code acp/acp.json} 分开：这份文件只放本机偏好，更新程序时保留。
+ * 所有字段都有默认值，文件缺失 / 损坏 / 未知字段都不影响启动。
+ * </p>
+ *
+ * @param version     结构版本
+ * @param activeAgent 上次使用的 Agent id；空串表示用配置里的默认 Agent
+ * @param ui          界面偏好
+ * @param logging     日志偏好
+ */
+public record AppSettings(int version, String activeAgent, Ui ui, Logging logging) {
+
+    /** 当前结构版本。 */
+    public static final int CURRENT_VERSION = 1;
+
+    /**
+     * 规范化字段，避免上层判空。
+     */
+    public AppSettings {
+        version = version <= 0 ? CURRENT_VERSION : version;
+        activeAgent = activeAgent == null ? "" : activeAgent;
+        ui = ui == null ? Ui.defaults() : ui;
+        logging = logging == null ? Logging.defaults() : logging;
+    }
+
+    /**
+     * 默认偏好。
+     *
+     * @return 默认值
+     */
+    public static AppSettings defaults() {
+        return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults());
+    }
+
+    /**
+     * 替换窗口几何。
+     *
+     * @param value 新值
+     * @return 新偏好
+     */
+    public AppSettings withWindow(Window value) {
+        return new AppSettings(version, activeAgent, ui.withWindow(value), logging);
+    }
+
+    /**
+     * 替换布局偏好。
+     *
+     * @param value 新值
+     * @return 新偏好
+     */
+    public AppSettings withLayout(Layout value) {
+        return new AppSettings(version, activeAgent, ui.withLayout(value), logging);
+    }
+
+    /**
+     * 替换日志偏好。
+     *
+     * @param value 新值
+     * @return 新偏好
+     */
+    public AppSettings withLogging(Logging value) {
+        return new AppSettings(version, activeAgent, ui, value);
+    }
+
+    /**
+     * 替换上次使用的 Agent。
+     *
+     * @param value Agent id
+     * @return 新偏好
+     */
+    public AppSettings withActiveAgent(String value) {
+        return new AppSettings(version, value, ui, logging);
+    }
+
+    /**
+     * 界面偏好。
+     *
+     * @param theme  主题 id（当前只有 dark）
+     * @param locale 语言（当前只有 en-US）
+     * @param window 窗口几何
+     * @param layout 面板 / 抽屉布局
+     */
+    public record Ui(String theme, String locale, Window window, Layout layout) {
+
+        /**
+         * 规范化字段。
+         */
+        public Ui {
+            theme = theme == null || theme.isBlank() ? "dark" : theme;
+            locale = locale == null || locale.isBlank() ? "en-US" : locale;
+            window = window == null ? Window.defaults() : window;
+            layout = layout == null ? Layout.defaults() : layout;
+        }
+
+        /**
+         * 默认界面偏好。
+         *
+         * @return 默认值
+         */
+        public static Ui defaults() {
+            return new Ui("dark", "en-US", Window.defaults(), Layout.defaults());
+        }
+
+        /**
+         * 替换窗口几何。
+         *
+         * @param value 新值
+         * @return 新界面偏好
+         */
+        public Ui withWindow(Window value) {
+            return new Ui(theme, locale, value, layout);
+        }
+
+        /**
+         * 替换布局。
+         *
+         * @param value 新值
+         * @return 新界面偏好
+         */
+        public Ui withLayout(Layout value) {
+            return new Ui(theme, locale, window, value);
+        }
+    }
+
+    /**
+     * 窗口几何（逻辑像素，含 EXTENDED 边框）。
+     *
+     * @param width     窗口宽
+     * @param height    窗口高
+     * @param maximized 是否最大化
+     */
+    public record Window(double width, double height, boolean maximized) {
+
+        /** 默认宽（原型 1440）。 */
+        public static final double DEFAULT_WIDTH = 1440;
+
+        /** 默认高（原型 900）。 */
+        public static final double DEFAULT_HEIGHT = 900;
+
+        /** 最小宽（原型 §3.2）。 */
+        public static final double MIN_WIDTH = 960;
+
+        /** 最小高（原型 §3.2）。 */
+        public static final double MIN_HEIGHT = 640;
+
+        /**
+         * 夹到合法范围，避免坏文件把窗口设成 0。
+         */
+        public Window {
+            width = width >= MIN_WIDTH ? Math.min(width, 10_000) : DEFAULT_WIDTH;
+            height = height >= MIN_HEIGHT ? Math.min(height, 10_000) : DEFAULT_HEIGHT;
+        }
+
+        /**
+         * 默认几何。
+         *
+         * @return 默认值
+         */
+        public static Window defaults() {
+            return new Window(DEFAULT_WIDTH, DEFAULT_HEIGHT, false);
+        }
+    }
+
+    /**
+     * 面板与抽屉布局。
+     *
+     * @param leftWidth      左面板宽
+     * @param rightWidth     右面板宽
+     * @param drawerHeight   抽屉高
+     * @param drawerTab      抽屉当前页签（activity / output / logs）
+     * @param leftPanel      左面板内容（workspace / sessions）
+     * @param leftCollapsed  左面板是否收起
+     * @param rightCollapsed 右面板是否收起
+     */
+    public record Layout(double leftWidth, double rightWidth, double drawerHeight, String drawerTab,
+                         String leftPanel, boolean leftCollapsed, boolean rightCollapsed) {
+
+        /** 左面板默认宽（UI_DESIGN §3.2）。 */
+        public static final double DEFAULT_LEFT_WIDTH = 256;
+
+        /** 右面板默认宽（UI_DESIGN §3.2）。 */
+        public static final double DEFAULT_RIGHT_WIDTH = 288;
+
+        /** 抽屉默认高（UI_DESIGN §3.2）。 */
+        public static final double DEFAULT_DRAWER_HEIGHT = 200;
+
+        /**
+         * 夹到合法范围，未知 id 回退默认。
+         */
+        public Layout {
+            leftWidth = clamp(leftWidth, 220, 360, DEFAULT_LEFT_WIDTH);
+            rightWidth = clamp(rightWidth, 240, 400, DEFAULT_RIGHT_WIDTH);
+            drawerHeight = clamp(drawerHeight, 140, 320, DEFAULT_DRAWER_HEIGHT);
+            drawerTab = "output".equals(drawerTab) || "logs".equals(drawerTab) ? drawerTab : "activity";
+            leftPanel = "sessions".equals(leftPanel) ? "sessions" : "workspace";
+        }
+
+        /**
+         * 默认布局。
+         *
+         * @return 默认值
+         */
+        public static Layout defaults() {
+            return new Layout(DEFAULT_LEFT_WIDTH, DEFAULT_RIGHT_WIDTH, DEFAULT_DRAWER_HEIGHT,
+                    "activity", "workspace", false, true);
+        }
+
+        /**
+         * 夹取数值；非法值用默认值。
+         */
+        private static double clamp(double value, double min, double max, double fallback) {
+            if (Double.isNaN(value) || value <= 0) {
+                return fallback;
+            }
+            return Math.max(min, Math.min(max, value));
+        }
+    }
+
+    /**
+     * 日志偏好（字段名对齐 DESIGN.md §9.2 的 {@code logging} 分区）。
+     *
+     * <p>{@code acpProtocolLevel} 的 {@code OFF} 在 {@link LogConfig} 里没有对应档位，
+     * 映射成 {@link LogLevel#ERROR}（只留错误）作为最接近的可用值。</p>
+     *
+     * @param level             全局级别（TRACE / DEBUG / INFO / WARN / ERROR）
+     * @param acpProtocolLevel  ACP 通道级别（OFF / INFO / DEBUG）
+     * @param logAcpPayload     是否记录脱敏协议报文
+     * @param logUserContent    是否记录用户消息内容
+     * @param jsonLines         是否输出 JSON Lines
+     * @param maxPayloadLogKb   单条报文截断上限（KB）
+     * @param maxFileSizeMb     单文件滚动阈值（MB）
+     * @param maxRollFiles      单通道滚动文件数
+     * @param retainDays        保留天数
+     * @param maxTotalSizeMb    日志目录总量上限（MB）
+     * @param queueCapacity     异步队列容量
+     * @param uiBufferLines     UI 环形缓冲行数
+     * @param stderrMaxTotalMb  子进程 stderr 总量上限（MB）
+     */
+    public record Logging(String level, String acpProtocolLevel, boolean logAcpPayload,
+                          boolean logUserContent, boolean jsonLines, int maxPayloadLogKb,
+                          int maxFileSizeMb, int maxRollFiles, int retainDays, int maxTotalSizeMb,
+                          int queueCapacity, int uiBufferLines, int stderrMaxTotalMb) {
+
+        /**
+         * 规范化：级别只接受界面给出的档位，数值越界回退默认。
+         */
+        public Logging {
+            level = normalizeLevel(level, LogLevel.INFO);
+            acpProtocolLevel = normalizeAcpLevel(acpProtocolLevel);
+            maxPayloadLogKb = clamp(maxPayloadLogKb, 1, 1024, LogConfig.DEFAULT_MAX_PAYLOAD_LOG_KB);
+            maxFileSizeMb = clamp(maxFileSizeMb, 1, 1024, LogConfig.DEFAULT_MAX_FILE_SIZE_MB);
+            maxRollFiles = clamp(maxRollFiles, 0, 100, LogConfig.DEFAULT_MAX_ROLL_FILES);
+            retainDays = clamp(retainDays, 1, 365, LogConfig.DEFAULT_RETAIN_DAYS);
+            maxTotalSizeMb = clamp(maxTotalSizeMb, 1, 10_240, LogConfig.DEFAULT_MAX_TOTAL_SIZE_MB);
+            queueCapacity = clamp(queueCapacity, 128, 1_048_576, LogConfig.DEFAULT_QUEUE_CAPACITY);
+            uiBufferLines = clamp(uiBufferLines, 100, 100_000, LogConfig.DEFAULT_UI_BUFFER_LINES);
+            stderrMaxTotalMb = clamp(stderrMaxTotalMb, 1, 10_240, LogConfig.DEFAULT_STDERR_MAX_TOTAL_MB);
+        }
+
+        /**
+         * 默认日志偏好。
+         *
+         * @return 默认值
+         */
+        public static Logging defaults() {
+            return new Logging("INFO", "INFO", false, false, false,
+                    LogConfig.DEFAULT_MAX_PAYLOAD_LOG_KB, LogConfig.DEFAULT_MAX_FILE_SIZE_MB,
+                    LogConfig.DEFAULT_MAX_ROLL_FILES, LogConfig.DEFAULT_RETAIN_DAYS,
+                    LogConfig.DEFAULT_MAX_TOTAL_SIZE_MB, LogConfig.DEFAULT_QUEUE_CAPACITY,
+                    LogConfig.DEFAULT_UI_BUFFER_LINES, LogConfig.DEFAULT_STDERR_MAX_TOTAL_MB);
+        }
+
+        /**
+         * 转成日志子系统配置。
+         *
+         * @param logDirectory 日志目录
+         * @return 日志配置
+         */
+        public LogConfig toLogConfig(Path logDirectory) {
+            LogLevel global = LogLevel.valueOf(level);
+            LogLevel acp = "OFF".equals(acpProtocolLevel)
+                    ? LogLevel.ERROR : LogLevel.valueOf(acpProtocolLevel);
+            return new LogConfig(logDirectory, global, acp, logAcpPayload, maxPayloadLogKb,
+                    logUserContent, jsonLines, maxFileSizeMb, maxRollFiles, retainDays,
+                    maxTotalSizeMb, queueCapacity, uiBufferLines, stderrMaxTotalMb);
+        }
+
+        /**
+         * 界面级别 → 存储串。
+         *
+         * @param value 级别
+         * @return 大写级别；未识别返回 INFO
+         */
+        private static String normalizeLevel(String value, LogLevel fallback) {
+            if (value == null) {
+                return fallback.name();
+            }
+            try {
+                return LogLevel.valueOf(value.trim().toUpperCase(Locale.ROOT)).name();
+            } catch (IllegalArgumentException e) {
+                return fallback.name();
+            }
+        }
+
+        /**
+         * ACP 通道级别只接受 OFF / INFO / DEBUG。
+         *
+         * @param value 级别
+         * @return 规范化值
+         */
+        private static String normalizeAcpLevel(String value) {
+            if (value == null) {
+                return "INFO";
+            }
+            String upper = value.trim().toUpperCase(Locale.ROOT);
+            return switch (upper) {
+                case "OFF", "INFO", "DEBUG" -> upper;
+                default -> "INFO";
+            };
+        }
+
+        /**
+         * 夹取数值。
+         */
+        private static int clamp(int value, int min, int max, int fallback) {
+            if (value <= 0) {
+                return fallback;
+            }
+            return Math.max(min, Math.min(max, value));
+        }
+    }
+}

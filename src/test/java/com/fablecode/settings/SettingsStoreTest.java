@@ -1,0 +1,196 @@
+package com.fablecode.settings;
+
+import com.fablecode.logging.LogConfig;
+import com.fablecode.logging.LogLevel;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@code settings.json} 读写：默认值、容错、原子保存、日志映射。
+ */
+class SettingsStoreTest {
+
+    /** 临时目录。 */
+    @TempDir
+    Path dir;
+
+    /**
+     * 文件不存在时返回默认值。
+     */
+    @Test
+    void missingFileFallsBackToDefaults() {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        AppSettings settings = store.load();
+
+        assertEquals(AppSettings.CURRENT_VERSION, settings.version());
+        assertEquals(1440, settings.ui().window().width());
+        assertEquals("INFO", settings.logging().level());
+        assertTrue(settings.ui().layout().rightCollapsed());
+    }
+
+    /**
+     * 完整往返：嵌套字段与数值都保留。
+     */
+    @Test
+    void roundTripKeepsNestedValues() {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        AppSettings settings = AppSettings.defaults()
+                .withWindow(new AppSettings.Window(1200, 760, true))
+                .withLayout(new AppSettings.Layout(300, 320, 240, "output", "sessions", true, false))
+                .withLogging(logging("DEBUG"))
+                .withActiveAgent("opencode");
+
+        assertTrue(store.save(settings));
+        AppSettings loaded = store.load();
+
+        assertEquals(1200, loaded.ui().window().width());
+        assertTrue(loaded.ui().window().maximized());
+        assertEquals(300, loaded.ui().layout().leftWidth());
+        assertEquals("sessions", loaded.ui().layout().leftPanel());
+        assertEquals("output", loaded.ui().layout().drawerTab());
+        assertEquals("DEBUG", loaded.logging().level());
+        assertEquals("opencode", loaded.activeAgent());
+    }
+
+    /**
+     * 损坏文件不阻断启动。
+     *
+     * @throws Exception 写入失败
+     */
+    @Test
+    void corruptFileFallsBackToDefaults() throws Exception {
+        Path file = dir.resolve("settings.json");
+        Files.writeString(file, "{not-json");
+
+        AppSettings settings = new SettingsStore(file).load();
+
+        assertEquals(1440, settings.ui().window().width());
+    }
+
+    /**
+     * 未知字段被忽略，已知字段照常读取。
+     *
+     * @throws Exception 写入失败
+     */
+    @Test
+    void unknownFieldsAreIgnored() throws Exception {
+        Path file = dir.resolve("settings.json");
+        Files.writeString(file, """
+                {"version":1,"futureFlag":true,"ui":{"window":{"width":1100,"height":700}}}
+                """);
+
+        AppSettings settings = new SettingsStore(file).load();
+
+        assertEquals(1100, settings.ui().window().width());
+        assertEquals(700, settings.ui().window().height());
+    }
+
+    /**
+     * 非法数值与级别被规范化，不抛异常。
+     *
+     * @throws Exception 写入失败
+     */
+    @Test
+    void invalidValuesAreNormalized() throws Exception {
+        Path file = dir.resolve("settings.json");
+        Files.writeString(file, """
+                {"version":1,"ui":{"window":{"width":0,"height":-1},
+                 "layout":{"leftWidth":10,"drawerTab":"nope","leftPanel":"nope"}},
+                 "logging":{"level":"banana","acpProtocolLevel":"warn","retainDays":0}}
+                """);
+
+        AppSettings settings = new SettingsStore(file).load();
+
+        assertEquals(1440, settings.ui().window().width());
+        assertEquals(900, settings.ui().window().height());
+        assertEquals(220, settings.ui().layout().leftWidth());
+        assertEquals("activity", settings.ui().layout().drawerTab());
+        assertEquals("workspace", settings.ui().layout().leftPanel());
+        assertEquals("INFO", settings.logging().level());
+        assertEquals("INFO", settings.logging().acpProtocolLevel());
+        assertEquals(LogConfig.DEFAULT_RETAIN_DAYS, settings.logging().retainDays());
+    }
+
+    /**
+     * 第二次保存前留 {@code .bak}。
+     *
+     * @throws Exception 读取失败
+     */
+    @Test
+    void saveKeepsBackup() throws Exception {
+        Path file = dir.resolve("settings.json");
+        SettingsStore store = new SettingsStore(file);
+        assertTrue(store.save(AppSettings.defaults()));
+        assertTrue(store.save(AppSettings.defaults().withWindow(new AppSettings.Window(1280, 800, false))));
+
+        assertTrue(Files.isRegularFile(dir.resolve("settings.json.bak")));
+        assertEquals(1280, store.load().ui().window().width());
+    }
+
+    /**
+     * update 先读磁盘再改，保留设置页刚写入的日志偏好。
+     */
+    @Test
+    void updatePreservesOtherSections() {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        store.save(AppSettings.defaults().withLogging(logging("DEBUG")));
+
+        AppSettings next = store.update(settings ->
+                settings.withWindow(new AppSettings.Window(1000, 700, false)));
+
+        assertEquals("DEBUG", next.logging().level());
+        assertEquals("DEBUG", store.load().logging().level());
+        assertEquals(1000, store.load().ui().window().width());
+    }
+
+    /**
+     * 日志偏好映射到 LogConfig；OFF 落到 ERROR。
+     */
+    @Test
+    void loggingMapsToLogConfig() {
+        AppSettings.Logging logging = new AppSettings.Logging("warn", "OFF", true, true, true,
+                16, 12, 3, 14, 64, 4096, 1500, 24);
+
+        LogConfig config = logging.toLogConfig(dir);
+
+        assertEquals(LogLevel.WARN, config.level());
+        assertEquals(LogLevel.ERROR, config.acpProtocolLevel());
+        assertTrue(config.logAcpPayload());
+        assertTrue(config.logUserContent());
+        assertEquals(12, config.maxFileSizeMb());
+        assertEquals(14, config.retainDays());
+        assertEquals(1500, config.uiBufferLines());
+    }
+
+    /**
+     * 只替换级别的日志偏好。
+     */
+    private static AppSettings.Logging logging(String level) {
+        AppSettings.Logging value = AppSettings.Logging.defaults();
+        return new AppSettings.Logging(level, value.acpProtocolLevel(), value.logAcpPayload(),
+                value.logUserContent(), value.jsonLines(), value.maxPayloadLogKb(),
+                value.maxFileSizeMb(), value.maxRollFiles(), value.retainDays(),
+                value.maxTotalSizeMb(), value.queueCapacity(), value.uiBufferLines(),
+                value.stderrMaxTotalMb());
+    }
+
+    /**
+     * 空文件与 null 不产生异常。
+     *
+     * @throws Exception 写入失败
+     */
+    @Test
+    void emptyFileFallsBack() throws Exception {
+        Path file = dir.resolve("settings.json");
+        Files.writeString(file, "");
+        AppSettings settings = new SettingsStore(file).load();
+        assertEquals("", settings.activeAgent());
+        assertEquals(1440, settings.ui().window().width());
+    }
+}

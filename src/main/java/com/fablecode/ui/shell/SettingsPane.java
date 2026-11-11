@@ -4,6 +4,7 @@ import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.settings.AppSettings;
 import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FField;
@@ -79,6 +80,42 @@ public final class SettingsPane extends HBox {
 
   /** 保存按钮（Agents 页专用）。 */
   private FButton saveAgents;
+
+  /** Logging 页：级别分段。 */
+  private FSegmentedControl loggingLevel;
+
+  /** Logging 页：ACP 通道级别。 */
+  private FSegmentedControl loggingAcpLevel;
+
+  /** Logging 页：UI 缓冲行数。 */
+  private FTextField loggingBuffer;
+
+  /** Logging 页：记录协议报文。 */
+  private FSwitch loggingPayload;
+
+  /** Logging 页：记录用户内容。 */
+  private FSwitch loggingContent;
+
+  /** Logging 页：保留天数。 */
+  private FTextField loggingDays;
+
+  /** Logging 页：单文件大小。 */
+  private FTextField loggingSize;
+
+  /** Logging 页：未保存提示。 */
+  private Label loggingUnsaved;
+
+  /** Logging 页：保存按钮。 */
+  private FButton loggingSave;
+
+  /** Logging 页当前值（不含未暴露的字段）。 */
+  private AppSettings.Logging loggingValue = AppSettings.Logging.defaults();
+
+  /** Logging 保存回调；返回 false 表示落盘失败。 */
+  private java.util.function.Predicate<AppSettings.Logging> loggingSaver;
+
+  /** 回填控件时抑制脏标记。 */
+  private boolean loggingSilent;
 
   /** 配置来源徽标。 */
   private final FBadge sourceBadge = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER),
@@ -546,44 +583,44 @@ public final class SettingsPane extends HBox {
         I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DESC)));
 
     VBox now = section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_NOW));
-    FSegmentedControl level = new FSegmentedControl(
+    loggingLevel = new FSegmentedControl(
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_ERROR),
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_WARN),
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_INFO),
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_DEBUG));
-    level.setSelectedIndex(2);
+    loggingAcpLevel = new FSegmentedControl(I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_OFF),
+        I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_INFO),
+        I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_DEBUG));
+    loggingBuffer = new FTextField("2000").mono();
     now.getChildren().addAll(
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LEVEL),
-            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LEVEL_DESC), level, true, false),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LEVEL_DESC), loggingLevel, true, false),
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ACP_LEVEL),
-            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ACP_LEVEL_DESC),
-            new FSegmentedControl(I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_OFF),
-                I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_INFO),
-                I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_DEBUG)), false, false),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ACP_LEVEL_DESC), loggingAcpLevel, false, false),
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_BUFFER),
-            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_BUFFER_DESC),
-            new FTextField("2000").mono(), false, true));
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_BUFFER_DESC), loggingBuffer, false, true));
     page.getChildren().add(now);
 
     VBox next = section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_RESTART));
-    FSwitch protocol = new FSwitch();
-    FSwitch content = new FSwitch();
-    FTextField days = new FTextField("14").mono();
-    days.setMaxWidth(64);
-    FTextField size = new FTextField("20").mono();
-    size.setMaxWidth(64);
-    HBox rotation = new HBox(6, unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), days,
-        unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DAYS)), size,
+    loggingPayload = new FSwitch();
+    loggingContent = new FSwitch();
+    loggingDays = new FTextField("14").mono();
+    loggingDays.setMaxWidth(64);
+    loggingSize = new FTextField("20").mono();
+    loggingSize.setMaxWidth(64);
+    HBox rotation = new HBox(6, unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), loggingDays,
+        unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DAYS)), loggingSize,
         unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
     rotation.setAlignment(Pos.CENTER_LEFT);
     next.getChildren().addAll(
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL),
-            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL_DESC), protocol, true, false),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL_DESC), loggingPayload, true, false),
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT),
-            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT_DESC), content, false, false),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT_DESC), loggingContent, false, false),
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION_DESC), rotation, false, true));
     page.getChildren().add(next);
+    wireLoggingDirty();
 
     FBadge muted = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER), FBadge.Variant.USER);
     Node logConfig = configRow(LucideIcon.Glyph.FOLDER, logPath, muted,
@@ -665,14 +702,24 @@ public final class SettingsPane extends HBox {
     FButton save = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_SAVE), FButton.Variant.PRIMARY)
         .size(FButton.Size.NORMAL);
     save.setDisable(true);
-    save.setOnAction(event -> saveAgents());
     // 取消 = 丢弃草稿回到上次保存的内容（不写盘）
-    cancel.setOnAction(event -> revertDraft());
+    cancel.setOnAction(event -> {
+      if (agents) {
+        revertDraft();
+      } else {
+        resetLoggingControls();
+      }
+    });
 
     if (agents) {
       unsaved = unsavedLabel;
       errorLabel = error;
       saveAgents = save;
+      save.setOnAction(event -> saveAgents());
+    } else {
+      loggingUnsaved = unsavedLabel;
+      loggingSave = save;
+      save.setOnAction(event -> saveLogging());
     }
 
     // spacing 由 settings.css 的 .fx-settings-foot{-fx-spacing:10} 统一给；
@@ -857,6 +904,137 @@ public final class SettingsPane extends HBox {
    */
   public void setAgentReloader(java.util.function.Supplier<AcpConfig> handler) {
     reloader = handler;
+  }
+
+  /**
+   * 回填日志偏好（设置页每次打开时调用）。
+   *
+   * @param value 偏好
+   */
+  public void setLogging(AppSettings.Logging value) {
+    loggingValue = value == null ? AppSettings.Logging.defaults() : value;
+    resetLoggingControls();
+  }
+
+  /**
+   * 设置日志保存回调；返回 {@code false} 表示落盘失败（保留未保存状态）。
+   *
+   * @param handler 回调
+   */
+  public void setLoggingSaver(java.util.function.Predicate<AppSettings.Logging> handler) {
+    loggingSaver = handler;
+  }
+
+  /** 日志级别分段顺序（与界面文案一致）。 */
+  private static final String[] LOG_LEVELS = {"ERROR", "WARN", "INFO", "DEBUG"};
+
+  /** ACP 通道级别分段顺序。 */
+  private static final String[] ACP_LEVELS = {"OFF", "INFO", "DEBUG"};
+
+  /**
+   * 控件变化 → 脏标记（回填期间抑制）。
+   */
+  private void wireLoggingDirty() {
+    loggingLevel.selectedIndexProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+    loggingAcpLevel.selectedIndexProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+    loggingPayload.selectedProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+    loggingContent.selectedProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+    loggingBuffer.textProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+    loggingDays.textProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+    loggingSize.textProperty().addListener((obs, oldValue, value) -> markLoggingDirty());
+  }
+
+  /**
+   * 显示未保存状态并放开 Save。
+   */
+  private void markLoggingDirty() {
+    if (loggingSilent || loggingUnsaved == null) {
+      return;
+    }
+    loggingUnsaved.setVisible(true);
+    loggingUnsaved.setManaged(true);
+    loggingSave.setDisable(false);
+  }
+
+  /**
+   * 清掉未保存状态。
+   */
+  private void hideLoggingDirty() {
+    if (loggingUnsaved == null) {
+      return;
+    }
+    loggingUnsaved.setVisible(false);
+    loggingUnsaved.setManaged(false);
+    loggingSave.setDisable(true);
+  }
+
+  /**
+   * 把 {@link #loggingValue} 回填到控件。
+   */
+  private void resetLoggingControls() {
+    if (loggingLevel == null) {
+      return;
+    }
+    loggingSilent = true;
+    try {
+      loggingLevel.setSelectedIndex(indexOf(LOG_LEVELS, loggingValue.level(), 2));
+      loggingAcpLevel.setSelectedIndex(indexOf(ACP_LEVELS, loggingValue.acpProtocolLevel(), 1));
+      loggingBuffer.setText(Integer.toString(loggingValue.uiBufferLines()));
+      loggingPayload.setSelected(loggingValue.logAcpPayload());
+      loggingContent.setSelected(loggingValue.logUserContent());
+      loggingDays.setText(Integer.toString(loggingValue.retainDays()));
+      loggingSize.setText(Integer.toString(loggingValue.maxFileSizeMb()));
+    } finally {
+      loggingSilent = false;
+    }
+    hideLoggingDirty();
+  }
+
+  /**
+   * 收集控件值并保存；数值非法时用当前值（模型层再做一次范围钳制）。
+   */
+  private void saveLogging() {
+    AppSettings.Logging next = new AppSettings.Logging(
+        LOG_LEVELS[loggingLevel.getSelectedIndex()],
+        ACP_LEVELS[loggingAcpLevel.getSelectedIndex()],
+        loggingPayload.isSelected(),
+        loggingContent.isSelected(),
+        loggingValue.jsonLines(),
+        loggingValue.maxPayloadLogKb(),
+        parseInt(loggingSize, loggingValue.maxFileSizeMb()),
+        loggingValue.maxRollFiles(),
+        parseInt(loggingDays, loggingValue.retainDays()),
+        loggingValue.maxTotalSizeMb(),
+        loggingValue.queueCapacity(),
+        parseInt(loggingBuffer, loggingValue.uiBufferLines()),
+        loggingValue.stderrMaxTotalMb());
+    if (loggingSaver == null || loggingSaver.test(next)) {
+      loggingValue = next;
+      hideLoggingDirty();
+    }
+  }
+
+  /**
+   * 在枚举数组中找下标。
+   */
+  private static int indexOf(String[] values, String value, int fallback) {
+    for (int i = 0; i < values.length; i++) {
+      if (values[i].equals(value)) {
+        return i;
+      }
+    }
+    return fallback;
+  }
+
+  /**
+   * 解析正整数；空串 / 非数字时回退。
+   */
+  private static int parseInt(FTextField field, int fallback) {
+    try {
+      return Integer.parseInt(field.getText().trim());
+    } catch (NumberFormatException e) {
+      return fallback;
+    }
   }
 
   /**

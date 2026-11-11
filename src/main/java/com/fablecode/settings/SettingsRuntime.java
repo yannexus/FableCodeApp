@@ -1,0 +1,69 @@
+package com.fablecode.settings;
+
+import com.fablecode.logging.LogSystem;
+import com.fablecode.runtime.AppPaths;
+
+/**
+ * 偏好的进程级入口：启动加载 + 日志子系统套用 + 保存。
+ *
+ * <p>UI 只认这个类；{@link SettingsStore} 只负责文件读写，不碰日志子系统。</p>
+ */
+public final class SettingsRuntime {
+
+    /** 当前偏好。 */
+    private static volatile AppSettings current = AppSettings.defaults();
+
+    /** 读写器；{@link #initialize()} 之前为 null。 */
+    private static volatile SettingsStore store;
+
+    /** 工具类禁止实例化。 */
+    private SettingsRuntime() {
+    }
+
+    /**
+     * 启动初始化：读偏好并按 {@code logging} 分区启动日志子系统。
+     */
+    public static synchronized void initialize() {
+        store = new SettingsStore(AppPaths.settingsFile());
+        current = store.load();
+        LogSystem.initialize(current.logging().toLogConfig(AppPaths.logsDirectory()));
+    }
+
+    /**
+     * 当前偏好。
+     *
+     * @return 偏好（不为 null）
+     */
+    public static AppSettings current() {
+        return current;
+    }
+
+    /**
+     * 读写器（退出保存布局时用）。
+     *
+     * @return 读写器
+     */
+    public static SettingsStore store() {
+        SettingsStore value = store;
+        if (value == null) {
+            value = new SettingsStore(AppPaths.settingsFile());
+            store = value;
+        }
+        return value;
+    }
+
+    /**
+     * 保存偏好并立即套用日志配置。
+     *
+     * @param next 新偏好
+     * @return {@code false} 表示落盘失败（内存值不变）
+     */
+    public static synchronized boolean save(AppSettings next) {
+        if (next == null || !store().save(next)) {
+            return false;
+        }
+        current = next;
+        LogSystem.initialize(next.logging().toLogConfig(AppPaths.logsDirectory()));
+        return true;
+    }
+}

@@ -2,9 +2,9 @@ package com.fablecode;
 
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
-import com.fablecode.logging.LogConfig;
 import com.fablecode.logging.LogSystem;
-import com.fablecode.runtime.AppPaths;
+import com.fablecode.settings.AppSettings;
+import com.fablecode.settings.SettingsRuntime;
 import javafx.application.Application;
 
 /**
@@ -39,6 +39,15 @@ public final class App {
     }
 
     /**
+     * 当前用户偏好。
+     *
+     * @return 偏好（不为 null）
+     */
+    static AppSettings settings() {
+        return SettingsRuntime.current();
+    }
+
+    /**
      * 初始化与界面无关的运行时：日志、未捕获异常、退出时排空日志。
      *
      * <p>
@@ -50,7 +59,7 @@ public final class App {
             return;
         }
         runtimeReady = true;
-        LogSystem.initialize(LogConfig.defaults(AppPaths.logsDirectory()));
+        SettingsRuntime.initialize();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
                 AppLog.error(LogChannel.APP, "uncaught_exception thread={0}", error, thread.getName()));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

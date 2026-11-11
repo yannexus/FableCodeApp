@@ -2,6 +2,8 @@ package com.fablecode;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.settings.AppSettings;
+import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.FxWindow;
 import com.fablecode.ui.shell.Workbench;
 import java.awt.image.BufferedImage;
@@ -72,6 +74,12 @@ public final class FxApp extends Application {
   /** 当前工作台；退出时用于关闭会话服务。 */
   private Workbench workbench;
 
+  /** 宿主窗口；退出时读取几何。 */
+  private Stage stage;
+
+  /** 是否持久化界面状态（预览 / 离屏截图不写盘）。 */
+  private boolean persistLayout;
+
   @Override
   public void start(Stage stage) {
     try {
@@ -84,6 +92,7 @@ public final class FxApp extends Application {
 
   @Override
   public void stop() {
+    saveWindowState();
     if (workbench != null) {
       workbench.close();
     }
@@ -93,21 +102,32 @@ public final class FxApp extends Application {
    * 实际界面启动（异常由 {@link #start} 打栈后重抛，便于离屏截图定位）。
    */
   private void startUi(Stage stage) {
+    this.stage = stage;
     // 与命令行入口共用同一套运行时就绪动作（日志 / 未捕获异常 / 退出排空），幂等
     App.initRuntime();
+    AppSettings settings = App.settings();
+    String preview = System.getProperty("fablecode.preview", "");
+    String shot = System.getProperty("fablecode.shot", "");
+    // 预览 / 离屏截图必须保持固定场景，不读也不写用户布局
+    persistLayout = preview.isBlank() && shot.isBlank();
+
     FxWindow window = FxWindow.attach(stage);
     window.title(I18n.get(I18nKeys.APP_NAME));
 
     // 尺寸要在 show 之前设：EXTENDED 下 setWidth/setHeight 是**含边框**的窗口尺寸，
     // 比场景大一圈（实测 960×640 的场景对应 976×648 的窗口），这里直接给窗口尺寸。
-    stage.setWidth(WINDOW_WIDTH);
-    stage.setHeight(WINDOW_HEIGHT);
+    AppSettings.Window geometry = settings.ui().window();
+    stage.setWidth(geometry.width());
+    stage.setHeight(geometry.height());
     stage.setMinWidth(MIN_WINDOW_WIDTH);
     stage.setMinHeight(MIN_WINDOW_HEIGHT);
 
     // 预览入口：只为截图评审装载 fixture，生产启动不传该属性
-    workbench = new Workbench(System.getProperty("fablecode.preview", ""));
+    workbench = new Workbench(preview);
     window.content(workbench);
+    if (persistLayout) {
+      workbench.applyLayout(settings.ui().layout());
+    }
     // 标题栏左侧放项目 / 会话信息（原型 .project-btn + .tb-session），应用名仍保留在 Stage 标题上
     window.titleBar().setLeadingContent(workbench.titleBarContent());
     window.titleBar().setTitleText("");
@@ -123,12 +143,33 @@ public final class FxApp extends Application {
     // （实测抓到过别的窗口、抓到过被吸附成 974×1039 的窗口、最小化时 GetWindowRect 返回 -32000），
     // 而且会抢焦点、在别人的桌面上闪一下。离屏渲染拿到的是确定的 CSS 像素，坐标能直接和原型量出的数值对。
     // 实现上不用 Stage：根节点的 applyCss + layout + snapshot 就足够，全程不碰窗口层。
-    String shot = System.getProperty("fablecode.shot", "");
     if (shot.isBlank()) {
       window.show();
+      if (persistLayout && geometry.maximized()) {
+        // 先按普通尺寸 show，再最大化：部分平台在 show 之前设置会被忽略
+        stage.setMaximized(true);
+      }
     } else {
       renderOffscreen(window.scene(), shot);
     }
+  }
+
+  /**
+   * 退出前保存窗口几何与面板布局；预览 / 截图路径不写盘。
+   */
+  private void saveWindowState() {
+    if (!persistLayout || stage == null || workbench == null) {
+      return;
+    }
+    boolean maximized = stage.isMaximized();
+    AppSettings.Window current = App.settings().ui().window();
+    // 最大化时 stage 尺寸是屏幕尺寸，保留上一次的还原尺寸，避免下次启动「未最大化但满屏」
+    double width = maximized ? current.width() : stage.getWidth();
+    double height = maximized ? current.height() : stage.getHeight();
+    AppSettings.Window geometry = new AppSettings.Window(width, height, maximized);
+    SettingsRuntime.store().update(settings -> settings
+        .withWindow(geometry)
+        .withLayout(workbench.layoutSnapshot()));
   }
 
   /**

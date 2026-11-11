@@ -13,6 +13,8 @@ import com.fablecode.session.SessionIndex;
 import com.fablecode.session.SessionRecord;
 import com.fablecode.session.SessionTimeFormat;
 import com.fablecode.runtime.AppPaths;
+import com.fablecode.settings.AppSettings;
+import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
@@ -760,6 +762,8 @@ public final class Workbench extends StackPane {
         // 只有生产路径写盘：预览的 24 个场景必须保持纯展示
         pane.setAgentSaver(this::saveAgentConfig);
         pane.setAgentReloader(this::reloadAgentConfig);
+        pane.setLogging(SettingsRuntime.current().logging());
+        pane.setLoggingSaver(this::saveLoggingSettings);
       }
       settingsPane = pane;
       panes.put(id, pane);
@@ -1225,6 +1229,43 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 应用上次保存的面板 / 抽屉布局（生产入口启动时调用）。
+   *
+   * @param layout 布局偏好
+   */
+  public void applyLayout(AppSettings.Layout layout) {
+    if (layout == null) {
+      return;
+    }
+    showLeftPanel(PANEL_SESSIONS.equals(layout.leftPanel()) ? PANEL_SESSIONS : PANEL_WORKSPACE);
+    leftPanel.setPanelWidth(layout.leftWidth());
+    rightPanel.setPanelWidth(layout.rightWidth());
+    leftPanel.setCollapsed(layout.leftCollapsed());
+    rightPanel.setCollapsed(layout.rightCollapsed());
+    drawer.setDrawerHeight(layout.drawerHeight(), 320);
+
+    String tab = layout.drawerTab();
+    if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
+      if (DRAWER_LOGS.equals(tab) && preview.isBlank()) {
+        drawerPanes.put(DRAWER_LOGS, buildLogsPane(realLogs()));
+      }
+      drawer.tabStrip().select(tab);
+      drawer.setContent(drawerPanes.get(tab));
+    }
+  }
+
+  /**
+   * 当前布局快照（退出时写入 settings.json）。
+   *
+   * @return 布局偏好
+   */
+  public AppSettings.Layout layoutSnapshot() {
+    return new AppSettings.Layout(leftPanel.panelWidth(), rightPanel.panelWidth(),
+        drawer.drawerHeight(), activeDrawer, String.valueOf(leftPanel.getUserData()),
+        leftPanel.isCollapsed(), rightPanel.isCollapsed());
+  }
+
+  /**
    * 应用预览场景；生产路径走空态。
    */
   private void applyScene() {
@@ -1421,6 +1462,16 @@ public final class Workbench extends StackPane {
       AppLog.warn(LogChannel.APP, "acp_config_save_failed path={0} error={1}", file, e.getMessage());
       return SettingsPane.SaveOutcome.FAILED;
     }
+  }
+
+  /**
+   * 保存日志偏好：落盘 + 立即套用级别 / 缓冲等运行期配置。
+   *
+   * @param logging 新偏好
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveLoggingSettings(AppSettings.Logging logging) {
+    return SettingsRuntime.save(SettingsRuntime.current().withLogging(logging));
   }
 
   /**
