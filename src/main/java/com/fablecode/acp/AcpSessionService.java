@@ -8,6 +8,7 @@ import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
+import com.fablecode.logging.LogRedactor;
 import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
@@ -90,6 +91,14 @@ public final class AcpSessionService implements AutoCloseable {
         record Completed(String stopReason) implements Event {
         }
 
+        /** 工具调用创建或更新（已解析为 UI 无关字段）。 */
+        record ToolUpdated(ToolCallState state) implements Event {
+        }
+
+        /** Agent 子进程 stderr 的一行（已脱敏、已截断）。 */
+        record AgentStderr(String line) implements Event {
+        }
+
         /** 本轮被用户取消。 */
         record Cancelled() implements Event {
         }
@@ -119,6 +128,42 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 一次工具调用更新的已解析快照（UI 无关，不携带 ACP 协议名）。
+     *
+     * <p>字符串字段空串表示「本次更新没带这个字段」，由上层决定是否沿用上一次的值——
+     * {@code tool_call_update} 允许只带状态或只带结果。</p>
+     *
+     * @param toolCallId   工具调用 ID（会话内唯一）
+     * @param title        人类可读标题
+     * @param name         工具程序名（如 {@code read_file}）
+     * @param kind         协议分类（read / edit / execute / ...）
+     * @param status       pending / in_progress / completed / failed / cancelled
+     * @param location     目标路径或命令（已从 locations / rawInput 提取）
+     * @param input        原始输入摘要
+     * @param output       原始输出摘要
+     * @param contentLines 内容块摘要（文本 / diff / terminal）
+     */
+    public record ToolCallState(String toolCallId, String title, String name, String kind,
+                                String status, String location, String input, String output,
+                                List<String> contentLines) {
+
+        /**
+         * 规范化字段，避免上层出现 null 分支。
+         */
+        public ToolCallState {
+            toolCallId = toolCallId == null ? "" : toolCallId;
+            title = title == null ? "" : title;
+            name = name == null ? "" : name;
+            kind = kind == null ? "" : kind;
+            status = status == null ? "" : status;
+            location = location == null ? "" : location;
+            input = input == null ? "" : input;
+            output = output == null ? "" : output;
+            contentLines = contentLines == null ? List.of() : List.copyOf(contentLines);
+        }
+    }
+
+    /**
      * 创建 ACP 客户端的钩子：生产走 {@link AcpClient#launch}，测试可注入带内存连接的客户端。
      */
     @FunctionalInterface
@@ -131,11 +176,12 @@ public final class AcpSessionService implements AutoCloseable {
          * @param cwd        工作目录
          * @param updates    会话更新监听器
          * @param permissions 权限决策处理器
+         * @param stderr     stderr 每行消费者
          * @return 客户端
          * @throws IOException 子进程启动失败
          */
         AcpClient create(AgentProfile profile, Path cwd, Consumer<AcpSessionUpdate> updates,
-                         AcpPermissionHandler permissions) throws IOException;
+                         AcpPermissionHandler permissions, Consumer<String> stderr) throws IOException;
     }
 
     /** 事件出口；可能在 worker 或协议读线程上被调用，由调用方切回 UI 线程。 */
@@ -444,7 +490,8 @@ public final class AcpSessionService implements AutoCloseable {
 
             AcpClient launched;
             try {
-                launched = clientFactory.create(agent, cwd, this::onUpdate, this::awaitPermission);
+                launched = clientFactory.create(agent, cwd, this::onUpdate, this::awaitPermission,
+                        this::onStderr);
             } catch (IOException e) {
                 throw new StartFailure(I18nKeys.ACP_ERROR_PROCESS_START, e);
             }
@@ -700,10 +747,169 @@ public final class AcpSessionService implements AutoCloseable {
             }
             return;
         }
-        // 工具调用更新留到阶段 B 的权限往返接线；这里只记日志，不丢事件。
-        if (update.kind().contains("tool_call")) {
-            AppLog.info(LogChannel.ACP, "session_service_tool_update kind={0}", update.kind());
+        if ("tool_call".equals(update.kind()) || "tool_call_update".equals(update.kind())) {
+            ToolCallState state = describeToolCall(update.update());
+            if (!state.toolCallId().isBlank()) {
+                emit(new Event.ToolUpdated(state));
+            }
         }
+    }
+
+    /**
+     * stderr 一行：先落日志，再脱敏上屏（Output 抽屉）。
+     *
+     * @param line 原始行
+     */
+    private void onStderr(String line) {
+        AppLog.infoRaw(LogChannel.AGENT_STDERR, line);
+        emit(new Event.AgentStderr(clip(LogRedactor.redact(line), 1_000)));
+    }
+
+    /**
+     * 把 {@code tool_call} / {@code tool_call_update} 解析成展示快照。
+     *
+     * <p>字段缺失保留空串；只有显式出现的字段才覆盖上一次的值，由 UI 侧合并。</p>
+     *
+     * @param update 协议更新内容
+     * @return 快照
+     */
+    static ToolCallState describeToolCall(JsonNode update) {
+        if (update == null || !update.isObject()) {
+            return new ToolCallState("", "", "", "", "", "", "", "", List.of());
+        }
+        String location = "";
+        JsonNode locations = update.get("locations");
+        if (locations != null && locations.isArray() && !locations.isEmpty()) {
+            location = text(locations.get(0), "path");
+        }
+        JsonNode rawInput = update.get("rawInput");
+        if (location.isBlank()) {
+            location = inputTarget(rawInput);
+        }
+        return new ToolCallState(
+                text(update, "toolCallId"),
+                text(update, "title"),
+                text(update, "name"),
+                text(update, "kind"),
+                text(update, "status"),
+                location,
+                summarizeInput(rawInput),
+                summarizeOutput(update.get("rawOutput")),
+                contentLines(update.get("content")));
+    }
+
+    /**
+     * 从原始输入里提取可展示的目标（路径 / 命令 / 查询）。
+     *
+     * @param rawInput 原始输入
+     * @return 目标；没有合适字段时为空串
+     */
+    private static String inputTarget(JsonNode rawInput) {
+        if (rawInput == null || rawInput.isNull()) {
+            return "";
+        }
+        if (rawInput.isTextual()) {
+            return clip(rawInput.asText(""), 300);
+        }
+        if (!rawInput.isObject()) {
+            return "";
+        }
+        for (String key : List.of("command", "cmd", "path", "filePath", "file_path",
+                "pattern", "query", "url")) {
+            String value = text(rawInput, key);
+            if (!value.isBlank()) {
+                return clip(value, 300);
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 原始输入摘要：常见字段优先，否则压缩 JSON。
+     *
+     * @param rawInput 原始输入
+     * @return 摘要；没有输入时为空串
+     */
+    private static String summarizeInput(JsonNode rawInput) {
+        if (rawInput == null || rawInput.isNull()) {
+            return "";
+        }
+        if (rawInput.isTextual()) {
+            return clip(rawInput.asText(""), 400);
+        }
+        for (String key : List.of("command", "cmd", "path", "filePath", "file_path",
+                "pattern", "query", "url", "description")) {
+            String value = text(rawInput, key);
+            if (!value.isBlank()) {
+                return clip(value, 400);
+            }
+        }
+        return clip(rawInput.toString(), 400);
+    }
+
+    /**
+     * 原始输出摘要：常见字段优先，否则压缩 JSON。
+     *
+     * @param rawOutput 原始输出
+     * @return 摘要；没有输出时为空串
+     */
+    private static String summarizeOutput(JsonNode rawOutput) {
+        if (rawOutput == null || rawOutput.isNull()) {
+            return "";
+        }
+        if (rawOutput.isTextual()) {
+            return clip(rawOutput.asText(""), 2_000);
+        }
+        for (String key : List.of("output", "stdout", "stderr", "text", "content", "result")) {
+            String value = text(rawOutput, key);
+            if (!value.isBlank()) {
+                return clip(value, 2_000);
+            }
+        }
+        return clip(rawOutput.toString(), 800);
+    }
+
+    /**
+     * 内容块摘要：文本 / diff / 终端各自压成一行。
+     *
+     * @param content 内容数组
+     * @return 摘要行；没有内容时为空列表
+     */
+    private static List<String> contentLines(JsonNode content) {
+        if (content == null || !content.isArray() || content.isEmpty()) {
+            return List.of();
+        }
+        List<String> lines = new ArrayList<>();
+        for (JsonNode item : content) {
+            if (lines.size() >= 6) {
+                break;
+            }
+            String type = text(item, "type");
+            String line = switch (type) {
+                case "content" -> {
+                    String value = text(item.path("content"), "text");
+                    yield value.isBlank() ? text(item, "text") : value;
+                }
+                case "diff" -> {
+                    String path = text(item, "path");
+                    JsonNode additions = item.get("additions");
+                    JsonNode deletions = item.get("deletions");
+                    // ACP 的 diff 只保证 path；有统计字段时才展示 +N/-M
+                    yield path.isBlank() || additions == null || deletions == null
+                            ? path
+                            : path + " (+" + additions.asInt(0) + "/-" + deletions.asInt(0) + ")";
+                }
+                case "terminal" -> {
+                    String id = text(item, "terminalId");
+                    yield id.isBlank() ? "" : "terminal: " + id;
+                }
+                default -> text(item, "text");
+            };
+            if (!line.isBlank()) {
+                lines.add(clip(line, 300));
+            }
+        }
+        return lines;
     }
 
     /**

@@ -7,7 +7,40 @@
   function setThread(name) {
     Object.keys(threads).forEach(k => { threads[k].hidden = (k !== name); });
     $('#chatScroll').scrollTop = 0;
+    setJumpState(false, 0);
   }
+
+  /* ---------- Jump to latest（§6.4 流式追底） ----------
+     用户上滚后自动跟底暂停：新内容只累计未读，不抢滚动位置。
+     这个胶囊浮在会话区底部中央；可见性与未读数只有这里一套状态。 */
+  const jumpLatest = $('#jumpLatest');
+  const jumpLatestText = $('#jumpLatestText');
+  let jumpUnread = 0;
+
+  function setJumpState(visible, count) {
+    jumpUnread = Math.max(0, count | 0);
+    jumpLatest.hidden = !visible;
+    jumpLatestText.textContent = jumpUnread > 0
+      ? `Jump to latest · ${jumpUnread} new`
+      : 'Jump to latest';
+    jumpLatest.setAttribute('aria-label', jumpLatestText.textContent);
+  }
+
+  function chatAtBottom() {
+    const el = $('#chatScroll');
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
+  }
+
+  $('#chatScroll').addEventListener('scroll', () => {
+    const bottom = chatAtBottom();
+    setJumpState(!bottom, bottom ? 0 : jumpUnread);
+  });
+
+  jumpLatest.addEventListener('click', () => {
+    const el = $('#chatScroll');
+    el.scrollTop = el.scrollHeight;
+    setJumpState(false, 0);
+  });
 
   function updateSendState() {
     if (currentMode === 'running' || currentMode === 'waiting') return;

@@ -45,6 +45,7 @@
     'no-sessions': { size: '1440 × 900 target', thread: 'empty',  mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'New session', left: 'sessions', leftEmpty: 'sessions' },
     long:       { size: '1440 × 900 target', thread: 'long',     mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Permission round-trip' },
     running:    { size: '1440 × 900 target', thread: 'running',  mode: 'running', right: false, drawer: 'activity', settings: false, permission: false, session: 'Refactor cancel flow' },
+    jump:       { size: '1440 × 900 target', thread: 'running',  mode: 'running', right: false, drawer: 'activity', settings: false, permission: false, session: 'Refactor cancel flow', jump: 2 },
     permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true,  session: 'Refactor cancel flow', approval: 'standard' },
     'permission-custom': { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'custom' },
     'permission-none':   { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'activity', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'none' },

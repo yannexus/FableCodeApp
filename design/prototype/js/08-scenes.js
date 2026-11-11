@@ -64,6 +64,17 @@
       if (s.activeFile) activateTab('file:' + s.activeFile);
     }
 
+    // 上滚 / 未读场景：等布局完成后把消息区滚到中段并亮出 Jump to latest。
+    if (s.jump) {
+      setTimeout(() => {
+        const el = $('#chatScroll');
+        el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - 120);
+        setJumpState(true, s.jump);
+      }, 0);
+    } else {
+      setJumpState(false, 0);
+    }
+
     $$('.scene-btn').forEach(b => b.classList.toggle('on', b.dataset.scene === name));
   }
 

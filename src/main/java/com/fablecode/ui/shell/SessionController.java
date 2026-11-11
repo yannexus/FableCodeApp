@@ -12,13 +12,17 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.ToolActivity;
 import javafx.application.Platform;
 
+import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -43,6 +47,9 @@ final class SessionController {
     /** 当前会话页。 */
     private final SessionPane pane;
 
+    /** 项目根目录；工具行把绝对路径收敛成相对路径。 */
+    private final Path projectRoot;
+
     /** 会话服务（懒启动 Agent 子进程）。 */
     private final AcpSessionService service;
 
@@ -58,6 +65,33 @@ final class SessionController {
     /** 本轮提示词原文；会话开始回调用它生成列表标题。 */
     private String lastPrompt = "";
 
+    /** 本轮已出现的工具调用；键为协议 toolCallId，顺序即首次出现顺序。 */
+    private final Map<String, ToolCallEntry> toolCalls = new LinkedHashMap<>();
+
+    /** 当前是否有一条工具段消息挂在会话流末尾。 */
+    private boolean toolSegmentOpen;
+
+    /** 工具段在 items 中的插入位置（-1 表示未打开）；审批块可能插在工具段之后。 */
+    private int toolSegmentIndex = -1;
+
+    /** 工具活动回调（Activity 抽屉）；默认什么都不做。 */
+    private Consumer<ToolActivityUpdate> onToolActivity = update -> {
+    };
+
+    /** Agent stderr 回调（Output 抽屉）；默认什么都不做。 */
+    private Consumer<String> onStderr = line -> {
+    };
+
+    /**
+     * 一次工具活动刷新（同一 toolCallId 会多次上报）。
+     *
+     * @param toolCallId 工具调用 ID
+     * @param time       开始时间展示值
+     * @param activity   合并后的展示模型
+     */
+    record ToolActivityUpdate(String toolCallId, String time, ToolActivity activity) {
+    }
+
     /** 会话活动回调（会话索引记录用）；默认什么都不做。 */
     private Consumer<SessionActivity> onActivity = activity -> {
     };
@@ -65,10 +99,12 @@ final class SessionController {
     /**
      * 绑定到会话页。
      *
-     * @param pane 会话页
+     * @param pane        会话页
+     * @param projectRoot 项目根目录，可为 null
      */
-    SessionController(SessionPane pane) {
+    SessionController(SessionPane pane, Path projectRoot) {
         this.pane = pane;
+        this.projectRoot = projectRoot;
         this.service = new AcpSessionService(event -> Platform.runLater(() -> onEvent(event)));
         pane.setOnSend(this::send);
         pane.setOnStop(this::stop);
@@ -96,6 +132,26 @@ final class SessionController {
      */
     void setOnSessionActivity(Consumer<SessionActivity> handler) {
         onActivity = handler == null ? activity -> {
+        } : handler;
+    }
+
+    /**
+     * 注册工具活动回调（Activity 抽屉）。
+     *
+     * @param handler 回调
+     */
+    void setOnToolActivity(Consumer<ToolActivityUpdate> handler) {
+        onToolActivity = handler == null ? update -> {
+        } : handler;
+    }
+
+    /**
+     * 注册 Agent stderr 回调（Output 抽屉）。
+     *
+     * @param handler 回调
+     */
+    void setOnStderr(Consumer<String> handler) {
+        onStderr = handler == null ? line -> {
         } : handler;
     }
 
@@ -135,6 +191,9 @@ final class SessionController {
         }
         sending = true;
         lastPrompt = text;
+        toolCalls.clear();
+        toolSegmentOpen = false;
+        toolSegmentIndex = -1;
         items.add(ChatMessage.user(text, now()));
         // 第一次发送要把空态换成消息列表；之后整表重建，保持 items 为唯一真源
         pane.setItems(items);
@@ -173,8 +232,13 @@ final class SessionController {
             }
             case AcpSessionService.Event.Models models ->
                     pane.setModelOptions(models.models(), models.current());
-            case AcpSessionService.Event.TextChunk chunk ->
-                    pane.conversation().appendStreamingChunk(chunk.text());
+            case AcpSessionService.Event.TextChunk chunk -> {
+                // 工具段之后的正文另起一条消息，保持「文字 → 工具 → 文字」的真实顺序
+                closeToolSegment();
+                pane.conversation().appendStreamingChunk(chunk.text());
+            }
+            case AcpSessionService.Event.ToolUpdated tool -> onToolUpdated(tool.state());
+            case AcpSessionService.Event.AgentStderr stderr -> onStderr.accept(stderr.line());
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
             case AcpSessionService.Event.Completed completed -> finish();
             case AcpSessionService.Event.Cancelled cancelled -> finish();
@@ -194,6 +258,58 @@ final class SessionController {
             return;
         }
         onActivity.accept(new SessionActivity(sessionId, agentName, prompt, Instant.now()));
+    }
+
+    /**
+     * 工具调用创建 / 更新：合并到本轮，刷新会话工具段与 Activity 抽屉。
+     *
+     * @param state 已解析快照
+     */
+    private void onToolUpdated(AcpSessionService.ToolCallState state) {
+        ToolCallEntry entry = toolCalls.computeIfAbsent(state.toolCallId(),
+                id -> new ToolCallEntry(id, projectRoot));
+        entry.merge(state, Instant.now());
+        if (!toolSegmentOpen) {
+            // 文字段先定稿，工具行另起一条消息，避免后续正文排到工具行上方
+            finalizeStreaming();
+            toolSegmentOpen = true;
+            toolSegmentIndex = items.size();
+        }
+        pane.updateTools(snapshot());
+        onToolActivity.accept(new ToolActivityUpdate(entry.toolCallId(), entry.time(),
+                entry.toActivity()));
+    }
+
+    /**
+     * 当前工具行快照（顺序即首次出现顺序）。
+     *
+     * @return 工具活动
+     */
+    private List<ToolActivity> snapshot() {
+        List<ToolActivity> tools = new ArrayList<>();
+        for (ToolCallEntry entry : toolCalls.values()) {
+            tools.add(entry.toActivity());
+        }
+        return tools;
+    }
+
+    /**
+     * 收尾工具段：把工具行写入 items（视图节点保持原位），后续正文另起消息。
+     */
+    private void closeToolSegment() {
+        if (!toolSegmentOpen) {
+            return;
+        }
+        toolSegmentOpen = false;
+        pane.endToolSegment();
+        List<ToolActivity> tools = snapshot();
+        if (!tools.isEmpty()) {
+            // 审批块可能在这期间已经追加到末尾，工具段要插回它原本的位置
+            int index = Math.min(Math.max(toolSegmentIndex, 0), items.size());
+            items.add(index, ChatMessage.agent("", "", tools, false));
+        }
+        toolSegmentIndex = -1;
+        toolCalls.clear();
     }
 
     /**
@@ -326,6 +442,7 @@ final class SessionController {
         if (!markdown.isBlank()) {
             items.add(ChatMessage.agent(markdown, ""));
         }
+        closeToolSegment();
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
@@ -346,6 +463,7 @@ final class SessionController {
         if (!markdown.isBlank()) {
             items.add(ChatMessage.agent(markdown, ""));
         }
+        closeToolSegment();
         emitActivity(pane.agentName(), "");
         // 错误块带一个安全动作（查看日志）；失败态不锁死输入，用户可直接改文本重试。
         // SessionState.FAILED 会把输入框 disable，留给「连接断开」这类不可恢复场景。

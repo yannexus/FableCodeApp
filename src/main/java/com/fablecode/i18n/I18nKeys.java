@@ -53,6 +53,10 @@ public final class I18nKeys {
     public static final String CONVERSATION_YOU = "conversation.you";
     /** 消息身份：未命名 Agent。 */
     public static final String CONVERSATION_AGENT = "conversation.agent";
+    /** 会话流：回到最新内容。 */
+    public static final String CONVERSATION_JUMP_LATEST = "conversation.jump_latest";
+    /** 会话流：回到最新内容（带未读条数，参数：条数）。 */
+    public static final String CONVERSATION_JUMP_LATEST_COUNT = "conversation.jump_latest.count";
     /** 输入器占位（参数：Agent 名）。 */
     public static final String COMPOSER_PLACEHOLDER = "composer.placeholder";
     /** 输入器提示。 */
@@ -370,6 +374,10 @@ public final class I18nKeys {
     public static final String UI_CHAT_TOOL_STATUS_COMPLETED = "ui.chat.tool_status.completed";
     /** 工具状态：失败。 */
     public static final String UI_CHAT_TOOL_STATUS_FAILED = "ui.chat.tool_status.failed";
+    /** 工具状态：已取消。 */
+    public static final String UI_CHAT_TOOL_STATUS_CANCELLED = "ui.chat.tool_status.cancelled";
+    /** 工具状态：被拒绝（权限拒绝，视觉上按失败处理）。 */
+    public static final String UI_CHAT_TOOL_STATUS_REJECTED = "ui.chat.tool_status.rejected";
 
     /** 工具名：编辑。 */
     public static final String UI_CHAT_TOOL_EDIT = "ui.chat.tool.edit";

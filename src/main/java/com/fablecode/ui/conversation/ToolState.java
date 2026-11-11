@@ -22,7 +22,10 @@ public enum ToolState {
     COMPLETED("ui.chat.tool_status.completed"),
 
     /** 失败或被拒绝。 */
-    FAILED("ui.chat.tool_status.failed");
+    FAILED("ui.chat.tool_status.failed"),
+
+    /** 已取消：Agent 收到 Stop 后放弃执行，用中性色，不当作失败。 */
+    CANCELLED("ui.chat.tool_status.cancelled");
 
     /** 默认状态文案 key（模型未显式给出时使用）。 */
     private final String defaultStatusKey;

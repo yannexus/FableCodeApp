@@ -1,0 +1,316 @@
+package com.fablecode.ui.shell;
+
+import com.fablecode.acp.AcpSessionService;
+import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.LogRedactor;
+import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolKind;
+import com.fablecode.ui.conversation.ToolState;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 一次工具调用在 UI 侧的累积状态。
+ *
+ * <p>{@code tool_call} 只带标题与分类，{@code tool_call_update} 再逐步补齐状态、位置与结果；
+ * 本类负责把这些增量合并成一条可直接渲染的 {@link ToolActivity}，同时记录开始/结束时间。
+ * 视图只读合并结果，不再判断协议字段。</p>
+ */
+final class ToolCallEntry {
+
+    /** 活动抽屉的时间格式。 */
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+    /** 详情里原始输入的最大展示长度。 */
+    private static final int INPUT_MAX = 300;
+
+    /** 详情里单条内容块的最大展示长度。 */
+    private static final int CONTENT_MAX = 300;
+
+    /** 详情里输出摘要的最大展示长度。 */
+    private static final int OUTPUT_MAX = 2_000;
+
+    /** 工具调用 ID（会话内唯一）。 */
+    private final String toolCallId;
+
+    /** 项目根目录；用于把绝对路径收敛成相对路径，可为 null。 */
+    private final Path projectRoot;
+
+    /** 开始时间（第一次收到更新时记录）。 */
+    private Instant startedAt;
+
+    /** 终止时间（completed / failed / cancelled）。 */
+    private Instant endedAt;
+
+    /** 人类可读标题。 */
+    private String title = "";
+
+    /** 工具程序名。 */
+    private String name = "";
+
+    /** 目标路径或命令。 */
+    private String location = "";
+
+    /** 原始输入摘要。 */
+    private String input = "";
+
+    /** 原始输出摘要。 */
+    private String output = "";
+
+    /** 内容块摘要。 */
+    private List<String> contentLines = List.of();
+
+    /** 图标档位。 */
+    private ToolKind kind = ToolKind.OTHER;
+
+    /** 执行状态。 */
+    private ToolState state = ToolState.QUEUED;
+
+    /** 状态文案 key；null 表示用状态默认文案。 */
+    private String statusKey;
+
+    /**
+     * 创建一条工具活动。
+     *
+     * @param toolCallId  工具调用 ID
+     * @param projectRoot 项目根目录，可为 null
+     */
+    ToolCallEntry(String toolCallId, Path projectRoot) {
+        this.toolCallId = toolCallId == null ? "" : toolCallId;
+        this.projectRoot = projectRoot;
+    }
+
+    /**
+     * 工具调用 ID。
+     *
+     * @return ID
+     */
+    String toolCallId() {
+        return toolCallId;
+    }
+
+    /**
+     * 合并一次协议更新；只覆盖本次实际出现的字段。
+     *
+     * @param update 已解析快照
+     * @param now    本次更新时间
+     */
+    void merge(AcpSessionService.ToolCallState update, Instant now) {
+        if (startedAt == null) {
+            startedAt = now;
+        }
+        if (!update.title().isBlank()) {
+            title = update.title();
+        }
+        if (!update.name().isBlank()) {
+            name = update.name();
+        }
+        if (!update.location().isBlank()) {
+            location = update.location();
+        }
+        if (!update.input().isBlank()) {
+            input = update.input();
+        }
+        if (!update.output().isBlank()) {
+            output = update.output();
+        }
+        if (!update.contentLines().isEmpty()) {
+            contentLines = update.contentLines();
+        }
+        if (!update.kind().isBlank()) {
+            kind = kindOf(update.kind());
+        }
+        if (!update.status().isBlank()) {
+            applyStatus(update.status(), now);
+        }
+    }
+
+    /**
+     * 合并后的展示模型。
+     *
+     * @return 工具活动
+     */
+    ToolActivity toActivity() {
+        return new ToolActivity(displayName(), kind.defaultNameKey(), target(), kind, state,
+                statusKey, duration(), details());
+    }
+
+    /**
+     * 活动抽屉使用的时间（开始时间）。
+     *
+     * @return HH:mm:ss；未开始时为空串
+     */
+    String time() {
+        return startedAt == null ? "" : LocalTime.ofInstant(startedAt, ZoneId.systemDefault())
+                .format(TIME_FORMAT);
+    }
+
+    /**
+     * 工具显示名：已知分类用默认文案，其他工具用标题。
+     *
+     * @return 显示名
+     */
+    private String displayName() {
+        if (kind == ToolKind.OTHER) {
+            if (!title.isBlank()) {
+                return title;
+            }
+            if (!name.isBlank()) {
+                return name;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 目标展示值：优先位置/命令，其次标题。
+     *
+     * @return 目标
+     */
+    private String target() {
+        String value = location.isBlank() ? title : location;
+        return relativize(value);
+    }
+
+    /**
+     * 把项目内绝对路径收敛成相对路径并统一斜杠。
+     *
+     * @param value 路径或命令
+     * @return 展示值
+     */
+    private String relativize(String value) {
+        if (value.isBlank() || projectRoot == null) {
+            return value.replace('\\', '/');
+        }
+        try {
+            Path path = Path.of(value);
+            if (path.isAbsolute() && path.startsWith(projectRoot)) {
+                value = projectRoot.relativize(path).toString();
+            }
+        } catch (RuntimeException e) {
+            // 命令、URL 等不是合法路径，按原文展示
+        }
+        return value.replace('\\', '/');
+    }
+
+    /**
+     * 耗时展示值；未结束时为空串（抽屉改显示状态文案）。
+     *
+     * @return 形如 {@code 1.1s}
+     */
+    private String duration() {
+        if (startedAt == null || endedAt == null) {
+            return "";
+        }
+        long millis = Math.max(Duration.between(startedAt, endedAt).toMillis(), 100L);
+        return String.format(Locale.ROOT, "%.1fs", millis / 1_000.0);
+    }
+
+    /**
+     * 详情行：输入 → 内容块 → 输出，全部脱敏并按上限截断。
+     *
+     * @return 详情行
+     */
+    private List<String> details() {
+        List<String> lines = new ArrayList<>();
+        if (!input.isBlank()) {
+            lines.add("input  " + clip(LogRedactor.redact(input), INPUT_MAX));
+        }
+        for (String line : contentLines) {
+            if (!line.isBlank()) {
+                lines.add(clip(LogRedactor.redact(line), CONTENT_MAX));
+            }
+        }
+        if (!output.isBlank()) {
+            lines.add(clip(LogRedactor.redact(output), OUTPUT_MAX));
+        }
+        return lines;
+    }
+
+    /**
+     * 状态合并；进入终态时记录结束时间。
+     *
+     * @param status 协议状态
+     * @param now    更新时间
+     */
+    private void applyStatus(String status, Instant now) {
+        switch (status) {
+            case "pending" -> {
+                state = ToolState.QUEUED;
+                statusKey = null;
+            }
+            case "in_progress" -> {
+                state = ToolState.RUNNING;
+                statusKey = null;
+            }
+            case "completed" -> {
+                state = ToolState.COMPLETED;
+                statusKey = null;
+                markEnded(now);
+            }
+            case "failed" -> {
+                state = ToolState.FAILED;
+                statusKey = null;
+                markEnded(now);
+            }
+            case "cancelled" -> {
+                state = ToolState.CANCELLED;
+                statusKey = null;
+                markEnded(now);
+            }
+            case "rejected" -> {
+                state = ToolState.FAILED;
+                statusKey = I18nKeys.UI_CHAT_TOOL_STATUS_REJECTED;
+                markEnded(now);
+            }
+            default -> {
+                // 未知状态保持上一次的值，避免把运行中的行误判成完成
+            }
+        }
+    }
+
+    /**
+     * 记录结束时间（只记第一次）。
+     *
+     * @param now 更新时间
+     */
+    private void markEnded(Instant now) {
+        if (endedAt == null) {
+            endedAt = now;
+        }
+    }
+
+    /**
+     * 协议分类 → 图标档位。
+     *
+     * @param value 协议 kind
+     * @return 图标档位
+     */
+    private static ToolKind kindOf(String value) {
+        return switch (value) {
+            case "read" -> ToolKind.READ;
+            case "edit", "delete", "move" -> ToolKind.EDIT;
+            case "execute" -> ToolKind.COMMAND;
+            default -> ToolKind.OTHER;
+        };
+    }
+
+    /**
+     * 按字符截断。
+     *
+     * @param value 原文
+     * @param max   上限
+     * @return 截断结果
+     */
+    private static String clip(String value, int max) {
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+}

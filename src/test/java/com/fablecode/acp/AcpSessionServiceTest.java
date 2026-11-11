@@ -161,6 +161,43 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 工具调用通知转成 UI 无关快照：ID / 状态 / 位置 / 输出都到位。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void toolCallEmitsParsedState() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
+                + "\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"tool_call\","
+                + "\"toolCallId\":\"call_9\",\"title\":\"Reading file\",\"name\":\"read_file\","
+                + "\"kind\":\"read\",\"status\":\"pending\","
+                + "\"locations\":[{\"path\":\"C:\\\\work\\\\fablecode\\\\src\\\\Main.java\"}]}}}");
+
+        AcpSessionService.Event event = take();
+        assertTrue(event instanceof AcpSessionService.Event.ToolUpdated);
+        AcpSessionService.ToolCallState state =
+                ((AcpSessionService.Event.ToolUpdated) event).state();
+        assertEquals("call_9", state.toolCallId());
+        assertEquals("read", state.kind());
+        assertEquals("pending", state.status());
+        assertEquals("C:\\work\\fablecode\\src\\Main.java", state.location());
+
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
      * 权限往返：Agent 请求审批 → UI 选择 allow_once → 协议收到 selected 应答，本轮继续。
      *
      * @throws Exception 读写失败
@@ -292,7 +329,7 @@ class AcpSessionServiceTest {
         service = new AcpSessionService(events::add,
                 () -> new AcpConfig(1, "missing", List.of()),
                 Path.of(".").toAbsolutePath().normalize(),
-                (profile, cwd, updates, permissions) -> {
+                (profile, cwd, updates, permissions, stderr) -> {
                     throw new AssertionError("无 Agent 时不应启动客户端");
                 });
 
@@ -326,7 +363,7 @@ class AcpSessionServiceTest {
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
                 Path.of(".").toAbsolutePath().normalize(),
-                (profile, cwd, updates, permissions) -> {
+                (profile, cwd, updates, permissions, stderr) -> {
                     // 包内构造：测试用连接没有子进程管理器
                     AcpClient client = new AcpClient(null, connection, updates, permissions);
                     connection.start();

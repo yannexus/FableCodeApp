@@ -1,5 +1,6 @@
 package com.fablecode.ui.conversation;
 
+import com.fablecode.i18n.I18n;
 import java.util.List;
 
 /**
@@ -39,5 +40,18 @@ public record ToolActivity(String name, String nameKey, String target, ToolKind 
      */
     public boolean hasDetail() {
         return !detailLines.isEmpty();
+    }
+
+    /**
+     * 工具显示名：优先 Agent 给出的名称，否则用类型默认文案。
+     *
+     * @return 可直接展示的名称
+     */
+    public String displayName() {
+        if (name != null && !name.isBlank()) {
+            return name;
+        }
+        String key = nameKey == null || nameKey.isBlank() ? kind.defaultNameKey() : nameKey;
+        return I18n.get(key);
     }
 }

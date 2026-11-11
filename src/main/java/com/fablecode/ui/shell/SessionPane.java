@@ -854,6 +854,35 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 更新当前工具段（运行中实时刷新，不重建消息列）。
+   *
+   * @param tools 工具活动（顺序即执行顺序）
+   */
+  public void updateTools(List<ToolActivity> tools) {
+    conversation.updateToolSegment(tools);
+    emptyThread = false;
+    String running = "";
+    String queued = "";
+    for (ToolActivity tool : tools) {
+      String summary = tool.target().isBlank()
+          ? tool.displayName() : tool.displayName() + " " + tool.target();
+      if (tool.state() == ToolState.RUNNING) {
+        running = summary;
+      } else if (tool.state() == ToolState.QUEUED) {
+        queued = summary;
+      }
+    }
+    runningSummary = running.isBlank() ? queued : running;
+  }
+
+  /**
+   * 工具段收尾：后续正文另起一条消息。
+   */
+  public void endToolSegment() {
+    conversation.endToolSegment();
+  }
+
+  /**
    * 用空态替换正文。
    *
    * @param empty 空态节点

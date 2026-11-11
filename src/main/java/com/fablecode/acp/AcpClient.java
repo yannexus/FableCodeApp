@@ -125,11 +125,32 @@ public final class AcpClient implements AutoCloseable {
     public static AcpClient launch(AgentProfile profile, Path workingDirectory,
                                    Consumer<AcpSessionUpdate> updateListener,
                                    AcpPermissionHandler permissionHandler) throws IOException {
+        return launch(profile, workingDirectory, updateListener, permissionHandler, null);
+    }
+
+    /**
+     * 启动 Agent 子进程并建立 ACP 连接，同时接管 stderr。
+     *
+     * <p>stderr 消费者为 {@code null} 时仍按原行为只写 {@code agent-stderr} 日志；
+     * 传入消费者后由调用方决定「记日志 + 上屏」，避免同一行被两处消费。</p>
+     *
+     * @param profile           Agent 启动定义
+     * @param workingDirectory  子进程工作目录
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     * @param stderrConsumer    stderr 每行消费者；可为 null
+     * @return ACP 客户端
+     * @throws IOException 子进程启动失败
+     */
+    public static AcpClient launch(AgentProfile profile, Path workingDirectory,
+                                   Consumer<AcpSessionUpdate> updateListener,
+                                   AcpPermissionHandler permissionHandler,
+                                   Consumer<String> stderrConsumer) throws IOException {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(workingDirectory, "workingDirectory");
         AcpLaunchSpec spec = new AcpLaunchSpec(
                 profile.command(), profile.args(), workingDirectory, profile.env());
-        AcpProcessManager processManager = AcpProcessManager.start(spec, null);
+        AcpProcessManager processManager = AcpProcessManager.start(spec, stderrConsumer);
         AcpConnection connection = new AcpConnection(
                 processManager.stdin(), processManager.stdout(), new ObjectMapper(), AcpTimeouts.REQUEST_MS);
         AcpClient client = new AcpClient(processManager, connection, updateListener, permissionHandler);

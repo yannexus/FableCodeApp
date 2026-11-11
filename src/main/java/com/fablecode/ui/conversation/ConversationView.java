@@ -60,8 +60,28 @@ public final class ConversationView extends StackPane {
   /** 当前流式助手消息节点（只重渲染它的正文，不重建整棵会话树）。 */
   private FMessage streamingView;
 
+  /** 当前工具段节点（一条只放工具行的助手消息；后续正文另起一条消息）。 */
+  private FMessage toolSegmentView;
+
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
+
+  /** 跳到底部按钮（用户上滚且内容溢出时显示）。 */
+  private final FButton jumpLatest = FButton.of(
+          I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST), FButton.Variant.DEFAULT)
+      .icon(LucideIcon.create(LucideIcon.Glyph.ARROW_DOWN, 13, "fx-jump-latest-icon"));
+
+  /** 是否跟随新内容滚到底部。 */
+  private boolean following = true;
+
+  /** 停止跟随后到达的新条目数（流式消息按一条计）。 */
+  private int unread;
+
+  /** 程序化滚动期间忽略 vvalue 监听，避免把「滚到底」误判成用户上滚。 */
+  private boolean programmaticScroll;
+
+  /** 判定「已到底」的容差（vvalue 是 0..1 的比例）。 */
+  private static final double BOTTOM_EPSILON = 0.001;
 
   /**
    * 建一个空会话视图。
@@ -78,8 +98,136 @@ public final class ConversationView extends StackPane {
     scroll.getStyleClass().add("fx-conversation-scroll");
     scroll.setFitToWidth(true);
 
-    getChildren().add(scroll);
+    jumpLatest.getStyleClass().add("fx-jump-latest");
+    jumpLatest.setVisible(false);
+    jumpLatest.setManaged(false);
+    jumpLatest.setOnAction(event -> scrollToLatest());
+
+    getChildren().addAll(scroll, jumpLatest);
     StackPane.setAlignment(scroll, Pos.CENTER);
+    StackPane.setAlignment(jumpLatest, Pos.BOTTOM_CENTER);
+    StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 0, 12, 0));
+
+    scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
+    scroll.viewportBoundsProperty().addListener((obs, oldValue, value) -> {
+      if (!overflowing()) {
+        setFollowing(true);
+      }
+    });
+  }
+
+  /**
+   * 用户滚动后重新判断是否继续跟底。
+   */
+  private void onScroll() {
+    if (programmaticScroll) {
+      return;
+    }
+    setFollowing(atBottom());
+  }
+
+  /**
+   * 是否已经滚到底部（内容没溢出时永远算到底）。
+   *
+   * @return true 表示在底部
+   */
+  private boolean atBottom() {
+    return !overflowing() || scroll.getVvalue() >= 1 - BOTTOM_EPSILON;
+  }
+
+  /**
+   * 内容是否高过视口。
+   *
+   * @return 需要滚动时为 true
+   */
+  private boolean overflowing() {
+    double content = scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
+    return content > scroll.getViewportBounds().getHeight() + 1;
+  }
+
+  /**
+   * 切换跟底状态；回到跟底时清空未读。
+   *
+   * @param value true 表示跟底
+   */
+  private void setFollowing(boolean value) {
+    boolean changed = following != value;
+    following = value;
+    if (value) {
+      unread = 0;
+    }
+    if (changed || value) {
+      updateJump();
+    }
+  }
+
+  /**
+   * 新内容到达：跟底时滚到底；用户上滚时只累计未读，不抢滚动位置。
+   *
+   * @param count 是否算一条未读（流式消息只在开始时算一次）
+   */
+  private void contentArrived(boolean count) {
+    if (following || !overflowing()) {
+      setFollowing(true);
+      scrollToBottom();
+      return;
+    }
+    if (count) {
+      unread++;
+      updateJump();
+    }
+  }
+
+  /**
+   * 程序化滚到底部。
+   */
+  private void scrollToBottom() {
+    programmaticScroll = true;
+    try {
+      scroll.setVvalue(1.0);
+    } catch (RuntimeException ignored) {
+      // 内容尚未布局时 setVvalue 不应中断调用方
+    } finally {
+      programmaticScroll = false;
+    }
+  }
+
+  /**
+   * 回到最新内容并恢复自动跟底（Jump to latest）。
+   */
+  public void scrollToLatest() {
+    following = true;
+    unread = 0;
+    scrollToBottom();
+    updateJump();
+  }
+
+  /**
+   * 刷新「Jump to latest」按钮的可见性与未读数。
+   */
+  private void updateJump() {
+    boolean visible = !following && overflowing();
+    jumpLatest.setVisible(visible);
+    jumpLatest.setManaged(visible);
+    String text = unread > 0
+        ? I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, unread)
+        : I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST);
+    jumpLatest.setText(text);
+    jumpLatest.setAccessibleText(text);
+  }
+
+  /**
+   * 预览场景专用：展示「上滚后」的状态（不参与生产滚动逻辑）。
+   *
+   * @param unread 未读条数
+   */
+  public void previewJump(int unread) {
+    following = false;
+    this.unread = Math.max(1, unread);
+    updateJump();
+    jumpLatest.setVisible(true);
+    jumpLatest.setManaged(true);
   }
 
   /**
@@ -101,6 +249,9 @@ public final class ConversationView extends StackPane {
     }
     // 让内容高度跟随视口，空态才有「一整块可居中的高度」
     scroll.setFitToHeight(true);
+    following = true;
+    unread = 0;
+    updateJump();
   }
 
   /**
@@ -125,7 +276,7 @@ public final class ConversationView extends StackPane {
     if (item instanceof ApprovalRequest) {
       approvalNode = node;
     }
-    scroll.setVvalue(1.0);
+    contentArrived(true);
   }
 
   /**
@@ -143,7 +294,7 @@ public final class ConversationView extends StackPane {
       thread.getChildren().add(node);
     }
     approvalNode = null;
-    scroll.setVvalue(1.0);
+    contentArrived(false);
   }
 
   /**
@@ -168,7 +319,10 @@ public final class ConversationView extends StackPane {
         }
       }
     }
+    following = true;
+    unread = 0;
     scroll.setVvalue(0);
+    updateJump();
   }
 
   /**
@@ -180,7 +334,10 @@ public final class ConversationView extends StackPane {
     resetStreaming();
     approvalNode = null;
     thread.getChildren().setAll(nodes);
+    following = true;
+    unread = 0;
     scroll.setVvalue(0);
+    updateJump();
   }
 
   /**
@@ -201,7 +358,7 @@ public final class ConversationView extends StackPane {
     view.body().streaming(true);
     thread.getChildren().add(view);
     streamingView = view;
-    scroll.setVvalue(1.0);
+    contentArrived(true);
   }
 
   /**
@@ -220,7 +377,7 @@ public final class ConversationView extends StackPane {
     streamingView.body().clear();
     MarkdownRenderer.render(streamingView.body(), streamingText.toString());
     streamingView.body().streaming(true);
-    scroll.setVvalue(1.0);
+    contentArrived(false);
   }
 
   /**
@@ -239,10 +396,40 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 建立或更新工具段：一段只放工具行的助手消息。
+   *
+   * <p>正文与工具行分开成两段，是为了保持「文字 → 工具 → 后续文字」的真实顺序；
+   * 工具段自身不带流式光标，也不参与 Markdown 重渲染。</p>
+   *
+   * @param tools 工具活动（非空）
+   */
+  public void updateToolSegment(List<ToolActivity> tools) {
+    List<ToolActivity> rows = tools == null ? List.of() : List.copyOf(tools);
+    if (toolSegmentView == null) {
+      scroll.setFitToHeight(false);
+      thread.setAlignment(Pos.TOP_LEFT);
+      thread.setMaxHeight(Region.USE_PREF_SIZE);
+      toolSegmentView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), "");
+      thread.getChildren().add(toolSegmentView);
+      contentArrived(true);
+    }
+    toolSegmentView.body().clear();
+    toolSegmentView.body().addNode(toolRows(rows));
+  }
+
+  /**
+   * 工具段收尾：后续正文另起一条消息。
+   */
+  public void endToolSegment() {
+    toolSegmentView = null;
+  }
+
+  /**
    * 丢弃流式状态（整表重建 / 切空态时调用）。
    */
   private void resetStreaming() {
     streamingView = null;
+    toolSegmentView = null;
     streamingText.setLength(0);
   }
 
@@ -288,7 +475,7 @@ public final class ConversationView extends StackPane {
       return;
     }
     // 审批块固定在会话流末尾：滚到底即可完整露出，不需要按像素算 y。
-    scroll.setVvalue(1.0);
+    scrollToLatest();
   }
 
   /**
@@ -340,7 +527,7 @@ public final class ConversationView extends StackPane {
     rows.getStyleClass().add("fx-tool-rows");
     VBox.setMargin(rows, new javafx.geometry.Insets(12, 0, 2, 0));
     for (ToolActivity tool : tools) {
-      FStatusRow row = FStatusRow.of(toolName(tool))
+      FStatusRow row = FStatusRow.of(tool.displayName())
           .argument(tool.target())
           .status(statusOf(tool.state()), statusText(tool))
           .duration(tool.duration())
@@ -352,17 +539,6 @@ public final class ConversationView extends StackPane {
       rows.getChildren().add(row);
     }
     return rows;
-  }
-
-  /**
-   * 工具显示名：优先 Agent 给出的名称，否则用类型默认文案。
-   */
-  private static String toolName(ToolActivity tool) {
-    if (!tool.name().isBlank()) {
-      return tool.name();
-    }
-    return I18n.get(tool.nameKey().isBlank()
-        ? tool.kind().defaultNameKey() : tool.nameKey());
   }
 
   /**
@@ -386,6 +562,7 @@ public final class ConversationView extends StackPane {
       case WAITING_APPROVAL -> FStatusRow.Status.WAIT;
       case COMPLETED -> FStatusRow.Status.OK;
       case FAILED -> FStatusRow.Status.FAIL;
+      case CANCELLED -> FStatusRow.Status.IDLE;
     };
   }
 
