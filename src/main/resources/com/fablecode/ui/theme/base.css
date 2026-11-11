@@ -2296,3 +2296,40 @@
 }
 
 
+
+/* 分支确认：对应原型 .compare，字体族由 typography 集中声明。 */
+.fx-branch-compare {
+    -fx-padding: 10 11;
+    -fx-border-color: -fx-fablex-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-background-color: -fx-fablex-sunken;
+    -fx-font-size: 12px;
+}
+/* 源分支保持次级色，目标分支强调但不使用危险色。 */
+.fx-branch-compare-from { -fx-text-fill: -fx-fablex-text-secondary; }
+.fx-branch-compare-to { -fx-text-fill: -fx-fablex-accent-text; }
+/* 两端分支图标与中间箭头采用同一占位色。 */
+.fx-branch-compare-icon, .fx-branch-compare-arrow { -fx-stroke: -fx-fablex-text-placeholder; }
+/* 未提交与运行中提示分别使用警告与危险语义。 */
+.fx-branch-note {
+    -fx-padding: 9 10;
+    -fx-border-color: -fx-fablex-warning-border;
+    -fx-background-color: -fx-fablex-warning-faint;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-warning;
+}
+.fx-branch-note-danger {
+    -fx-border-color: -fx-fablex-danger-border;
+    -fx-background-color: -fx-fablex-danger-faint;
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+/* 分支失败在条下显示摘要；键盘行焦点复用当前项的主色。 */
+.fx-branch-error { -fx-font-size: 12px; -fx-text-fill: -fx-fablex-text-danger; -fx-padding: 6 0 2 0; }
+.fx-branch-item:focused { -fx-background-color: -fx-fablex-accent-soft; }
+
+/* 分支风险图标与所在提示块同色，不依赖默认文字标记。 */
+.fx-branch-warning-icon { -fx-stroke: -fx-fablex-text-warning; }
+.fx-branch-danger-icon { -fx-stroke: -fx-fablex-text-danger; }

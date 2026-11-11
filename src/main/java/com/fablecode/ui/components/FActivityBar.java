@@ -188,7 +188,14 @@ public class FActivityBar extends VBox {
     node.setPrefHeight(ITEM_HEIGHT);
     node.setMaxHeight(ITEM_HEIGHT);
 
-    button.setOnAction(event -> select(id));
+    button.setOnAction(event -> {
+      // 再次点击当前项仍是一次动作（例如收起面板或聚焦设置页）。
+      if (id.equals(selectedId.get())) {
+        if (onSelected != null) onSelected.accept(id);
+      } else {
+        select(id);
+      }
+    });
 
     Item item = new Item(id, button, node);
     items.put(id, item);

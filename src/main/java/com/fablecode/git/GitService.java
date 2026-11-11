@@ -1,6 +1,9 @@
 package com.fablecode.git;
 
 import java.io.IOException;
+import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -10,15 +13,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 只读 Git 服务。
+ * Git 服务：只读状态 + 受控的分支切换。
  *
- * <p>UI 层不直接执行 git 命令；本服务固定参数、限定超时，返回 {@link GitStatus}。
- * 当前只读取分支、上游计数、工作区变更与本地分支列表，不提供暂存、提交或分支切换。</p>
+ * <p>UI 层不直接执行 git 命令；本服务固定参数、限定超时。当前提供分支 / 上游计数 / 工作区变更 /
+ * 本地分支列表读取，以及 {@link #switchBranch(Path, String, String, boolean)}。</p>
  */
 public final class GitService {
 
     /** git 命令超时秒数。 */
     private static final long TIMEOUT_SECONDS = 5L;
+
+    /** 分支切换超时秒数（checkout 可能触发文件写入）。 */
+    private static final long SWITCH_TIMEOUT_SECONDS = 20L;
 
     /** 上游计数段，如 {@code [ahead 1, behind 2]}。 */
     private static final Pattern TRACKING = Pattern.compile("\\[([^\\]]*)]");
@@ -36,35 +42,10 @@ public final class GitService {
      * @return 状态快照；非 Git 仓库或 git 不可用时返回带错误信息的快照
      */
     public GitStatus readStatus(Path directory) {
-        ProcessBuilder builder = new ProcessBuilder(
+        CommandResult result = readCommand(directory,
                 "git", "status", "--porcelain=v1", "--branch");
-        builder.directory(directory.toFile());
-        builder.redirectErrorStream(true);
-        Process process;
-        try {
-            process = builder.start();
-        } catch (IOException e) {
-            return new GitStatus("", true, List.of(), e.getMessage());
-        }
-        try {
-            if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return new GitStatus("", true, List.of(), "git status timed out");
-            }
-            String output = new String(process.getInputStream().readAllBytes(),
-                    StandardCharsets.UTF_8).strip();
-            if (process.exitValue() != 0) {
-                return new GitStatus("", true, List.of(),
-                        output.isEmpty() ? "git exited with " + process.exitValue() : output);
-            }
-            return parseStatus(output);
-        } catch (IOException e) {
-            return new GitStatus("", true, List.of(), e.getMessage());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            process.destroyForcibly();
-            return new GitStatus("", true, List.of(), "git status interrupted");
-        }
+        return result.error() == null ? parseStatus(result.output().strip())
+                : new GitStatus("", true, List.of(), result.error());
     }
 
     /**
@@ -80,6 +61,96 @@ public final class GitService {
             return List.of();
         }
         return output.stream().filter(line -> !line.isBlank()).map(String::trim).sorted().toList();
+    }
+
+    /**
+     * 切换分支。
+     *
+     * <p>只接受实际存在的本地分支；执行前复检源分支与脏状态。
+     * 命令失败返回 Git 原文与可翻译摘要 key，不自动 stash、commit 或强制覆盖。</p>
+     *
+     * @param directory 工作目录
+     * @param branch    目标分支
+     * @param expectedBranch 确认时的源分支
+     * @param dirtyConfirmed 是否已确认未提交更改风险
+     * @return 结果
+     */
+    public synchronized SwitchResult switchBranch(Path directory, String branch,
+                                                  String expectedBranch, boolean dirtyConfirmed) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "branch_switch_request from={0} to={1}", expectedBranch, branch);
+        SwitchResult result = doSwitch(directory, branch, expectedBranch, dirtyConfirmed);
+        AppLog.info(LogChannel.GIT, "branch_switch_result from={0} to={1} ok={2} elapsedMs={3} key={4} detail={5}",
+                expectedBranch, branch, result.ok(), (System.nanoTime() - started) / 1_000_000,
+                result.messageKey(), result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_switch_blocked_or_failed key={0}", result.messageKey());
+        }
+        return result;
+    }
+
+    /** 重新检查本地分支、源分支和脏状态；Git 自身负责阻止覆盖冲突文件。 */
+    private SwitchResult doSwitch(Path directory, String branch, String expectedBranch,
+                                  boolean dirtyConfirmed) {
+        if (directory == null || branch == null || branch.isBlank()
+                || branch.startsWith("-") || branch.chars().anyMatch(Character::isWhitespace)
+                || !listBranches(directory).contains(branch)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_INVALID);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(expectedBranch)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_CHANGED);
+        }
+        if (!status.clean() && !dirtyConfirmed) {
+            return failure(I18nKeys.UI_GIT_SWITCH_DIRTY);
+        }
+        // --no-guess 禁止隐式检出远程分支；不传 force/discard，保留 Git 的冲突保护。
+        ProcessBuilder builder = new ProcessBuilder("git", "switch", "--no-guess", "--", branch);
+        builder.directory(directory.toFile());
+        builder.redirectErrorStream(true);
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException e) {
+            return new SwitchResult(false, String.valueOf(e.getMessage()), I18nKeys.UI_GIT_SWITCH_FAILED);
+        }
+        // 边运行边排空管道，避免大量文件警告填满 stdout 后 waitFor 卡住。
+        StringBuffer output = new StringBuffer();
+        Thread reader = Thread.ofVirtual().start(() -> {
+            try (var stream = process.inputReader(StandardCharsets.UTF_8)) {
+                char[] buffer = new char[2048];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    int remaining = Math.max(0, 16_384 - output.length());
+                    output.append(buffer, 0, Math.min(count, remaining));
+                }
+            } catch (IOException ignored) {
+                // 超时或取消时进程销毁会关闭流；结果由调用线程报告。
+            }
+        });
+        try {
+            if (!process.waitFor(SWITCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                reader.join(1000);
+                return failure(I18nKeys.UI_GIT_SWITCH_TIMEOUT);
+            }
+            reader.join(1000);
+            return new SwitchResult(process.exitValue() == 0, output.toString().strip(),
+                    process.exitValue() == 0 ? "" : I18nKeys.UI_GIT_SWITCH_FAILED);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            return failure(I18nKeys.UI_GIT_SWITCH_FAILED);
+        }
+    }
+
+    /** 创建带可翻译摘要的失败结果。 */
+    private static SwitchResult failure(String key) {
+        return new SwitchResult(false, "", key);
+    }
+
+    /** 分支切换结果：第三方输出与应用文案 key 分开传递。 */
+    public record SwitchResult(boolean ok, String message, String messageKey) {
     }
 
     /**
@@ -152,26 +223,55 @@ public final class GitService {
      * @return 输出行；失败时为 {@code null}
      */
     private static List<String> run(Path directory, String... command) {
-        ProcessBuilder builder = new ProcessBuilder(command);
-        builder.directory(directory.toFile());
-        builder.redirectErrorStream(true);
+        CommandResult result = readCommand(directory, command);
+        return result.error() == null ? result.output().lines().toList() : null;
+    }
+
+    /** 只读命令结果：协议输出与诊断信息严格分离。 */
+    private record CommandResult(String output, String error) {
+    }
+
+    /**
+     * 同时排空 stdout / stderr，再等待命令结束，避免管道写满形成互等。
+     * 输出读取同样受超时约束；取消时终止进程并关闭流。
+     */
+    private static CommandResult readCommand(Path directory, String... command) {
+        Process process = null;
+        var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
         try {
-            Process process = builder.start();
+            ProcessBuilder builder = new ProcessBuilder(command);
+            builder.directory(directory.toFile());
+            // stderr 不能混入 porcelain 首行，也不能在 waitFor 期间无人消费。
+            process = builder.start();
+            final Process running = process;
+            var stdout = readers.submit(() -> running.getInputStream().readAllBytes());
+            var stderr = readers.submit(() -> running.getErrorStream().readAllBytes());
             if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return null;
+                return new CommandResult("", "git command timed out");
             }
+            String output = new String(stdout.get(TIMEOUT_SECONDS, TimeUnit.SECONDS), StandardCharsets.UTF_8);
+            String error = new String(stderr.get(TIMEOUT_SECONDS, TimeUnit.SECONDS), StandardCharsets.UTF_8).strip();
             if (process.exitValue() != 0) {
-                return null;
+                return new CommandResult("", error.isEmpty() ? "git exited with " + process.exitValue() : error);
             }
-            String output = new String(process.getInputStream().readAllBytes(),
-                    StandardCharsets.UTF_8);
-            return output.lines().toList();
-        } catch (IOException e) {
-            return null;
+            return new CommandResult(output, null);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
+            return new CommandResult("", "git command interrupted");
+        } catch (IOException | java.util.concurrent.ExecutionException
+                 | java.util.concurrent.TimeoutException e) {
+            return new CommandResult("", String.valueOf(e.getMessage()));
+        } finally {
+            if (process != null) {
+                process.destroyForcibly();
+                try {
+                    process.getInputStream().close();
+                    process.getErrorStream().close();
+                } catch (IOException ignored) {
+                    // 进程销毁后流可能已关闭。
+                }
+            }
+            readers.shutdownNow();
         }
     }
 }

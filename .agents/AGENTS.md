@@ -100,6 +100,7 @@
 | 控件尾部的 chevron / 图标 | 用 `LucideIcon` 作 graphic（含尺寸与描边色），不要用文本字符 `‹` / `>` 冒充；`GRAPHIC_ONLY` 时记得补 `setAccessibleText` | 箭头方向与形状都不对、无障碍文本丢失 | 2026-11-09 |
 | `margin: 0 auto` | 外层 `StackPane` + `Pos.TOP_CENTER`（ScrollPane 内容一律靠左上） | 宽窗口下整列贴左、与输入器不同轴 | 空态第二轮 |
 | `flex: 1` | 子节点 `vgrow=ALWAYS` + `maxHeight=MAX` + 容器 `fitToHeight(true)` | 节点贴顶、不参与剩余高度 | 空态第一轮 |
+| 有限宽度下自动换行与窗口测高 | 滚动容器声明 `getContentBias()=HORIZONTAL`，按传入宽度计算正文 `prefHeight(width)`；仅覆盖测高但不声明偏向仍可能收到 `-1` | 首显按单行高度量窗口，末行被视口裁掉并出现无必要的滚动条 | HB-042 |
 | `display:flex; gap` | HBox / VBox + `-fx-spacing`（**只在一处声明**） | Java 构造器与 CSS 双声明，实际值靠优先级决定 | D-017 附带 |
 | `align-items:center` | `setAlignment(Pos.CENTER_LEFT / CENTER)` | 行内高低不齐 | — |
 | `overflow:hidden` + `border-radius` | 末行 `background-radius` 收圆角或 `setClip`；表格外框靠容器 | 选中行底色把外框圆角盖成直角 | HB-035 |

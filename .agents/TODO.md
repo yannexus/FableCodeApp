@@ -13,6 +13,27 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-11 · 历史恢复残留空态
+
+- [x] `ConversationView.leaveEmptyState`：增量用户 / Agent / 工具 / 审批入口先移除空态；`SessionPane.showEmpty` 同步 emptyThread。
+- [x] `Workbench` 历史列表先检查 controller busy，再重置页面，防止连续点击将空态重新塞进正在回放的正文。
+- [x] 完整测试 162 项、0 失败、4 跳过；`EmptyRestoreProbe` 覆盖 No tabs / 空会话、用户 / Agent / 工具首条回放共 12 项。未重新跑真实 Agent 历史恢复与人工连续点击。
+
+## 2026-11-11 · 文件树取消 pressed 背景
+
+- [x] `FFileTree` 移除 `FRows.install`，文件 / 目录行仅保留 hover 与选中背景；原型 `10-interactions.css` 移除树 active，`UI_DESIGN.md` 明确例外。
+- [x] 验证：完整测试 162 项、0 失败、4 跳过；背景状态探针 13 项、三档离屏截图；真窗口事件回归 10 项（单击 / 双击 / Enter / 关闭重开）。人工鼠标按住移出未覆盖。
+
+## 2026-11-11 · 陈旧交互缺陷修复
+
+- [x] 启动 / 切换 Agent 后预加载真实模型：`AcpSessionService.prepareAgent` + `SessionController`；
+  切换立即清旧模型，版本过滤旧结果，空会话不进历史索引；`AcpClient.setConfigOption` 接真实模型写回。
+- [x] 文件单击选择、双击 / Enter / Space 打开：`FFileTree.setOnOpen` 与 `WorkspacePanelView`，原型 `04-tabs.js` 同步。
+- [x] 页签关闭清缓存、同步树 / 活动栏且可重开：`Workbench`；`FActivityBar` 当前项重复点击也派发动作。
+- [x] 验证：完整测试 158 项、0 失败、4 跳过；离屏 / 真窗口控件探针各 10 项；
+  三档 snapshot；真实 OpenCode 18 个模型及 set_config_option 成功，无提示词调用；i18n / JS 语法 / diff 检查通过。
+- [ ] 多个真实 Agent 快速交替选择的端到端验收、人工逐键与真实鼠标双击走查（本轮控件事件由探针派发）。
+
 ## 2026-11-11 · 阶段 B：流式追底 / Jump to latest
 
 - [x] 原型先行：`design/ui-prototype.html` 补 `jump` 场景与 `.btn-jump-latest`，
@@ -406,7 +427,12 @@
 - [x] 日志偏好持久化（2026-11-11）
 - [x] 上次工作区持久化 + 标题栏 `Open folder…` 切换（2026-11-11）
 - [x] 最近工作区列表（原型 `project` 场景 + 菜单 Recent 分组；最多 5 个，无清空动作）
-- [ ] 右侧 Git 状态刷新、暂存/未暂存分组与共享状态
+- [x] Git 大输出读取防阻塞：`GitService.readCommand` 并行排空 stdout / stderr；
+  `GitReadStatusTest` 验证 1200 文件 / 1200 分支 / 非仓库；完整测试 157 项、4 跳过。
+- [x] Git 自动刷新：`Workbench` 五秒 Timeline + `WorkspaceRefreshGate`，定时跳过在途扫描、手动合并一次补刷，目录版本 / close 过滤旧结果；共享快照只更新变化区域。
+- [x] 树状态保留：`WorkspacePanelView.setFiles` + `FFileTree.captureViewState/restoreViewState`，不变不重建，变更保留展开 / 选择 / 滚动，切目录先清空。
+- [x] 验证：`WorkspaceRefreshGateTest` 4 项；完整 162 项、0 失败、4 跳过；生产入口离屏 / 真窗口定时刷新探针各 6 项。
+- [ ] Git 刷新间隔 / enabled 配置尚未接偏好模型（当前固定 5 秒）；人工大仓库性能及滚动位置专项走查。
 - [ ] 设置页 Agent 配置读写（增删改 / 启用禁用 / 设默认 / 外部修改检测 / 只读降级）
 
 ## M5 · 分支快捷切换（UI 骨架优先）
@@ -414,14 +440,16 @@
 ### UI
 
 - [x] 分支选择浮层：搜索、本地分支列表、当前分支高亮（`WorkspacePanelView`）
-- [ ] 切换确认框：未提交更改提示、Agent 运行中阻止提示、失败摘要
-- [ ] 分支名过长省略与 tooltip
+- [x] 切换确认框与失败摘要：`Workbench.requestBranchSwitch` / `WorkspacePanelView.showBranchError`（2026-11-11）
+- [x] 分支名中间省略与 tooltip：`WorkspacePanelView` / `Workbench.branchCompareLabel`
 
 ### 逻辑（UI 评审后）
 
-- [ ] 分支切换、安全检查（未提交更改、Agent 运行中阻止）
-- [ ] 文件树与右侧面板同步刷新
-- [ ] `GIT` 审计日志
+- [x] 分支切换与复检：`GitService.switchBranch` / `WorkspaceService`；`SessionController.isBusy` 阻止运行与取消未收尾时切换
+- [x] 文件树 / Git 刷新与系统提示：`Workbench.performBranchSwitch` / `SessionController.branchSwitched`，不重建会话
+- [x] `GIT` 请求 / 结果 / 耗时与阻止日志：`GitService` / `Workbench`
+- [x] 验证：`GitBranchSwitchTest` 7 项；完整测试 154 项（0 失败 / 4 跳过），生产入口离屏探针 15 项、真窗口 16 项、三档缩放
+- [ ] 后续走查：大量分支浮层滚动、完整人工键盘路径；浅色主题视觉仍待统一校准
 
 ## M6 · 便携版（后续）
 

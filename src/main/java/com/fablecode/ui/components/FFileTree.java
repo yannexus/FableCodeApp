@@ -32,7 +32,7 @@ import javafx.scene.shape.SVGPath;
  * FFileTree tree = new FFileTree();
  * tree.addFile("src/main/java/com/fablex/App.java", FFileTree.Mark.MODIFIED);
  * tree.addFile("docs/USAGE.md", FFileTree.Mark.ADDED);
- * tree.selectedPathProperty().addListener((obs, old, path) -> open(path));
+ * tree.setOnOpen(path -> open(path)); // 双击或 Enter / Space，与选择分离
  * }</pre>
  */
 public class FFileTree extends VBox {
@@ -228,6 +228,14 @@ public class FFileTree extends VBox {
   /** 当前选中项。 */
   private Item selected;
 
+  /** 文件激活回调，与路径选择变化分离，允许重复打开同一文件。 */
+  private java.util.function.Consumer<String> onOpen = path -> {};
+
+  /** 注册双击或 Enter / Space 打开文件动作。 */
+  public void setOnOpen(java.util.function.Consumer<String> handler) {
+    onOpen = handler == null ? path -> {} : handler;
+  }
+
   /** 选中路径。 */
   private final ReadOnlyStringWrapper selectedPath = new ReadOnlyStringWrapper("");
 
@@ -369,6 +377,40 @@ public class FFileTree extends VBox {
     return current;
   }
 
+  /** 文件列表刷新前保存的目录展开、选择、滚动状态。 */
+  public record ViewState(java.util.Map<String, Boolean> expanded, String selectedPath,
+                          double horizontal, double vertical) {}
+
+  /** 记录当前视图状态，按路径而非旧节点身份保存。 */
+  public ViewState captureViewState() {
+    java.util.Map<String, Boolean> expanded = new java.util.HashMap<>();
+    captureExpanded(roots, expanded);
+    return new ViewState(java.util.Map.copyOf(expanded), selectedPath(), scroll.getHvalue(), scroll.getVvalue());
+  }
+
+  /** 收集目录状态，包含不可见的后代目录。 */
+  private static void captureExpanded(List<Item> items, java.util.Map<String, Boolean> values) {
+    for (Item item : items) {
+      if (item.directory) {
+        values.put(item.path, item.expanded);
+        captureExpanded(item.children, values);
+      }
+    }
+  }
+
+  /** 恢复已有目录状态，新目录使用默认值；已删除的选择清空。 */
+  public void restoreViewState(ViewState state) {
+    state.expanded().forEach((path, expanded) -> {
+      Item item = find(normalize(path));
+      if (item != null && item.directory) item.expanded = expanded;
+    });
+    Item item = find(normalize(state.selectedPath()));
+    selectItem(item);
+    refresh();
+    scroll.setHvalue(state.horizontal());
+    scroll.setVvalue(state.vertical());
+  }
+
   /**
    * 清空。
    *
@@ -431,6 +473,11 @@ public class FFileTree extends VBox {
    * @return this
    */
   public FFileTree select(String path) {
+    if (path == null || path.isBlank()) {
+      selectItem(null);
+      refresh();
+      return this;
+    }
     Item item = find(normalize(path));
     if (item != null && !item.directory) {
       selectItem(item);
@@ -514,8 +561,7 @@ public class FFileTree extends VBox {
     // 右内边距 12：与纵向滚动条（贴面板内缘）留出呼吸；命中带只有 4px，不会压到文字
     row.setPadding(new Insets(0, 12, 0, 6 + depth * INDENT));
     row.pseudoClassStateChanged(SELECTED, item == selected);
-    // 树行可点（选中 / 展开 / 打开文件）：补按下态
-    FRows.install(row);
+    // 文件 / 目录行仅保留 hover 与选中背景，不接入通用 pressed 底色（UI_DESIGN §4）。
 
     StackPane twist = new StackPane();
     twist.getStyleClass().add("f-tree-twist");
@@ -558,13 +604,16 @@ public class FFileTree extends VBox {
     }
 
     row.setOnMouseClicked(event -> {
+      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
       row.requestFocus();
+      selectItem(item);
       if (!item.directory) {
-        selectItem(item);
+        renderedRows.forEach(node -> node.pseudoClassStateChanged(SELECTED, node == row));
+        if (event.getClickCount() == 2) onOpen.accept(item.path);
       } else if (!item.children.isEmpty()) {
         item.expanded = !item.expanded;
+        refresh();
       }
-      refresh();
     });
     // 键盘导航（原型 v2.9 的树操作）：行可获得焦点，焦点即当前行
     row.setFocusTraversable(true);
@@ -636,6 +685,7 @@ public class FFileTree extends VBox {
       case ENTER, SPACE -> {
         if (!item.directory) {
           selectItem(item);
+          onOpen.accept(item.path);
         } else if (!item.children.isEmpty()) {
           item.expanded = !item.expanded;
           refresh();
@@ -689,13 +739,14 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 选中（支持目录：目录也可作为当前项，但不改 selectedPath）。
+   * 选中（含目录），只更新当前路径与高亮，不触发打开动作。
    *
    * @param item 节点
    */
   private void selectItem(Item item) {
     selected = item;
     selectedPath.set(item == null ? "" : item.path);
+    rowByItem.forEach((value, row) -> row.pseudoClassStateChanged(SELECTED, value == item));
   }
 
   /**

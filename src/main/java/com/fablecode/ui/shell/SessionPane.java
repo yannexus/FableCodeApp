@@ -123,6 +123,14 @@ public final class SessionPane extends VBox {
   /** 可选模型；由服务层从 session/new 的 configOptions 注入，预览由 fixture 注入。 */
   private List<String> modelOptions = List.of();
 
+  /** 用户选择模型动作；服务回填不触发，防止循环请求。 */
+  private Consumer<String> onModelSelected = model -> {};
+
+  /** 注册真实模型切换回调。 */
+  public void setOnModelSelected(Consumer<String> handler) {
+    onModelSelected = handler == null ? model -> {} : handler;
+  }
+
   /** 发送按钮。 */
   private final FButton send = FButton.of(I18n.get(I18nKeys.UI_CHAT_SEND), FButton.Variant.PRIMARY)
       .icon(LucideIcon.create(LucideIcon.Glyph.ARROW_UP, 15, "fx-send-icon"))
@@ -655,6 +663,7 @@ public final class SessionPane extends VBox {
     modelName = name == null || name.isBlank() ? "" : name;
     rebuildPickers();
     updateComposer();
+    onModelSelected.accept(modelName);
   }
 
   /**
@@ -888,6 +897,7 @@ public final class SessionPane extends VBox {
    * @param empty 空态节点
    */
   public void showEmpty(Node empty) {
+    emptyThread = true;
     conversation.showEmpty(empty);
     approvalPending.set(false);
     approvalJump.setVisible(false);

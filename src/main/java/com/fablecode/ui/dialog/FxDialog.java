@@ -151,7 +151,21 @@ public final class FxDialog {
   private final VBox content = new VBox();
 
   /** 正文滚动。 */
-  private final FScrollPane scroll = FScrollPane.of(content).verticalOnly();
+  private final FScrollPane scroll = new FScrollPane(content) {
+    /** 向 VBox 声明高度依赖宽度，确保首显传入有限宽度。 */
+    @Override
+    public javafx.geometry.Orientation getContentBias() {
+      return javafx.geometry.Orientation.HORIZONTAL;
+    }
+
+    /** 正文可能含换行节点：首显测高必须传入视口宽度，而非按无限宽度量单行。 */
+    @Override
+    protected double computePrefHeight(double width) {
+      double contentWidth = width < 0 ? content.prefWidth(-1)
+          : Math.max(0, width - snappedLeftInset() - snappedRightInset());
+      return content.prefHeight(contentWidth) + snappedTopInset() + snappedBottomInset();
+    }
+  }.verticalOnly();
 
   /** 操作行。 */
   private final HBox actions = new HBox(8);
@@ -525,6 +539,10 @@ public final class FxDialog {
   public void hide() {
     if (stage.isShowing()) {
       stage.close();
+    }
+    if (SHOT_MODE && showing) {
+      undim();
+      if (onClosed != null) { onClosed.run(); }
     }
     showing = false;
   }

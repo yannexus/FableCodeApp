@@ -229,6 +229,18 @@ public final class AcpSessionService implements AutoCloseable {
     /** 用户选定的 Agent id；空串表示使用配置里的默认 Agent。 */
     private volatile String preferredAgentId = "";
 
+    /** 模型预加载请求版本；只发布最近选择的 Agent 结果。 */
+    private final AtomicLong preparationVersion = new AtomicLong();
+
+    /** 当前空会话或已发送会话声明的模型。 */
+    private ModelOptions modelOptions = new ModelOptions(List.of(), "");
+
+    /** Agent 声明的模型配置项 ID，不能假定所有 Agent 都叫 model。 */
+    private String modelConfigId = "model";
+
+    /** 预加载的空会话只在首次真正发送时上报活动，后续发送不重复改标题。 */
+    private boolean preparedSessionUnannounced;
+
     /** 关闭幂等标记。 */
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
@@ -295,6 +307,47 @@ public final class AcpSessionService implements AutoCloseable {
      *
      * @param text 用户文本
      */
+    /**
+     * 后台预加载选定 Agent 的模型，不发送用户提示词；切换与启动都在串行线程执行。
+     * 快速连续选择只发布最后一次结果，失败保留空列表并记录诊断，不插入聊天错误块。
+     */
+    public void prepareAgent(String agentId) {
+        if (closed.get()) return;
+        long version = preparationVersion.incrementAndGet();
+        worker.execute(() -> {
+            if (closed.get() || version != preparationVersion.get()) return;
+            try {
+                selectAgent(agentId);
+                boolean creating = currentSessionId().isBlank();
+                ensureStarted(false);
+                if (creating) preparedSessionUnannounced = true;
+                if (version == preparationVersion.get()) {
+                    emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+                }
+            } catch (StartFailure | RuntimeException e) {
+                AppLog.warn(LogChannel.ACP, "session_model_preparation_failed type={0}", e.getClass().getSimpleName());
+                if (version == preparationVersion.get()) emit(new Event.Models(List.of(), ""));
+            }
+        });
+    }
+
+    /** 将模型选择写回 ACP，会话串行处理，失败回填原值而不是只改 UI。 */
+    public void selectModel(String model) {
+        if (closed.get()) return;
+        long version = preparationVersion.get();
+        worker.execute(() -> {
+            if (version != preparationVersion.get() || !modelOptions.models().contains(model)) return;
+            try {
+                JsonNode options = client.setConfigOption(sessionId, modelConfigId, model);
+                modelOptions = options == null ? new ModelOptions(modelOptions.models(), model)
+                        : parseModelOptions(options);
+            } catch (RuntimeException e) {
+                AppLog.warn(LogChannel.ACP, "session_model_change_failed type={0}", e.getClass().getSimpleName());
+            }
+            if (version == preparationVersion.get()) emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+        });
+    }
+
     public void send(String text) {
         if (text == null || text.isBlank() || closed.get()) {
             return;
@@ -445,6 +498,12 @@ public final class AcpSessionService implements AutoCloseable {
         long startedAt = System.currentTimeMillis();
         try {
             ensureStarted();
+            if (preparedSessionUnannounced) {
+                preparedSessionUnannounced = false;
+                AgentProfile agent = configSupplier.get().findAgent(preferredAgentId)
+                        .or(() -> configSupplier.get().selectAgent()).orElse(null);
+                if (agent != null) emit(new Event.Started(agent.displayName()));
+            }
             AppLog.info(LogChannel.ACP, "session_service_prompt_start sessionId={0}", sessionId);
             AcpPromptResult result = client.prompt(sessionId, text);
             long elapsed = System.currentTimeMillis() - startedAt;
@@ -486,6 +545,7 @@ public final class AcpSessionService implements AutoCloseable {
         if (sessionId == null || sessionId.isBlank() || closed.get()) {
             return;
         }
+        preparationVersion.incrementAndGet();
         cancelled.set(false);
         worker.execute(() -> runRestore(sessionId));
     }
@@ -497,6 +557,7 @@ public final class AcpSessionService implements AutoCloseable {
      */
     private void runRestore(String targetId) {
         try {
+            preparedSessionUnannounced = false;
             ensureClient();
             AcpInitializeResult init;
             synchronized (lock) {
@@ -511,8 +572,9 @@ public final class AcpSessionService implements AutoCloseable {
             synchronized (lock) {
                 sessionId = targetId;
             }
-            ModelOptions options = parseModelOptions(loaded.configOptions());
-            emit(new Event.Models(options.models(), options.current()));
+            modelOptions = parseModelOptions(loaded.configOptions());
+            modelConfigId = modelConfigId(loaded.configOptions());
+            emit(new Event.Models(modelOptions.models(), modelOptions.current()));
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
             emit(new Event.HistoryLoaded(targetId));
         } catch (StartFailure e) {
@@ -534,6 +596,11 @@ public final class AcpSessionService implements AutoCloseable {
      * @throws StartFailure 任一阶段失败（带对应文案 key）
      */
     private void ensureClient() throws StartFailure {
+        ensureClient(true);
+    }
+
+    /** 预加载不产生会话活动事件，避免空会话进入历史索引。 */
+    private void ensureClient(boolean publishStarted) throws StartFailure {
         synchronized (lock) {
             if (client != null) {
                 return;
@@ -575,7 +642,7 @@ public final class AcpSessionService implements AutoCloseable {
             client = launched;
             AppLog.info(LogChannel.ACP, "session_service_ready agent={0} loadSession={1}",
                     agent.id(), init.supportsLoadSession());
-            emit(new Event.Started(agent.displayName()));
+            if (publishStarted) emit(new Event.Started(agent.displayName()));
         }
     }
 
@@ -585,7 +652,12 @@ public final class AcpSessionService implements AutoCloseable {
      * @throws StartFailure 任一阶段失败（带对应文案 key）
      */
     private void ensureStarted() throws StartFailure {
-        ensureClient();
+        ensureStarted(true);
+    }
+
+    /** 预加载时不直接发布模型，交由请求版本校验后发布。 */
+    private void ensureStarted(boolean publishModels) throws StartFailure {
+        ensureClient(publishModels);
         synchronized (lock) {
             if (sessionId != null) {
                 return;
@@ -602,8 +674,9 @@ public final class AcpSessionService implements AutoCloseable {
                 throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, e);
             }
             AppLog.info(LogChannel.ACP, "session_service_session_ready sessionId={0}", sessionId);
-            ModelOptions options = parseModelOptions(acpSession.configOptions());
-            emit(new Event.Models(options.models(), options.current()));
+            modelOptions = parseModelOptions(acpSession.configOptions());
+            modelConfigId = modelConfigId(acpSession.configOptions());
+            if (publishModels) emit(new Event.Models(modelOptions.models(), modelOptions.current()));
         }
     }
 
@@ -656,6 +729,17 @@ public final class AcpSessionService implements AutoCloseable {
         }
         String current = option.path("currentValue").asText("");
         return new ModelOptions(List.copyOf(models), current);
+    }
+
+    /** 读取真实模型配置项 ID，用于 session/set_config_option。 */
+    private static String modelConfigId(JsonNode options) {
+        if (options != null && options.isArray()) {
+            for (JsonNode option : options) {
+                String id = option.path("id").asText("");
+                if (id.toLowerCase(java.util.Locale.ROOT).contains("model")) return id;
+            }
+        }
+        return "model";
     }
 
     /** 模型选项解析结果。 */

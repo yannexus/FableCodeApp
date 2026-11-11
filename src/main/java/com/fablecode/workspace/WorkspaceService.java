@@ -69,6 +69,20 @@ public final class WorkspaceService {
     }
 
     /**
+     * 切换 Git 分支。
+     *
+     * @param root   项目根目录
+     * @param branch 目标分支
+     * @param expectedBranch 确认时的源分支
+     * @param dirtyConfirmed 是否已确认未提交更改风险
+     * @return 结果
+     */
+    public GitService.SwitchResult switchBranch(Path root, String branch,
+                                                String expectedBranch, boolean dirtyConfirmed) {
+        return gitService.switchBranch(root, branch, expectedBranch, dirtyConfirmed);
+    }
+
+    /**
      * 扫描项目目录。
      *
      * @param root 项目根目录

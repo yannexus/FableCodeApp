@@ -22,11 +22,68 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（`mvn -o test` 124 项，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（`mvn -o test` 154 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
 > 历史流水在 `.mem/YYYY-MM-DD.md`，本文不复制。
+
+## 2026-11-11 · M5 分支切换收尾
+
+- `WorkspacePanelView` 的分支选择（鼠标 / 上下键 / Enter）接 `Workbench` 确认流程；同分支不执行。
+- 干净且空闲时直接切换；未提交更改显示风险说明，运行中 / 审批中 / 历史回放中 / 取消尚未收尾时阻止切换；默认焦点 Cancel。
+- `GitService.switchBranch` 执行前重新检查本地分支、源分支及脏状态；固定参数 `git switch --no-guess -- <branch>`，
+  不自动 stash / commit / force。UI 去重并在执行期间禁用操作；服务串行执行，后台读取输出且有超时。
+- 成功刷新树与 Git，在 `SessionController.items` 追加系统提示（下次发送不丢失），保留 ACP 会话与文件页签。
+  失败在分支条下显示可翻译摘要与截断脱敏详情，至多 16K 字符的详细输出进 GIT 审计日志。
+- `FxDialog` 修复换行内容首显测高（HB-042）；离屏 hide 同步释放压暗层。
+- 验证：临时真实仓库单测 7 项；完整测试 154 项（0 失败 / 4 跳过）；生产入口离屏探针 15 项、真窗口 16 项，
+  100% / 125% / 150% 布局与截图，设置编辑弹窗回归，i18n 与 diff 检查。
+- 修改未提交、未推送。未覆盖：浅色主题视觉校准、大量分支浮层滚动、系统窗口拖动与键盘逐键人工走查。
+
+## 2026-11-11 · 后续检查：Git 只读命令大输出
+
+- `GitService.readCommand` 改为虚拟线程并行消费 stdout / stderr，避免先等待退出造成管道写满超时；
+  错误输出不混入 porcelain，退出 / 超时 / 中断时清理进程与读取任务。
+- `GitReadStatusTest` 新增 3 项：1200 个未跟踪文件、1200 个本地分支、非仓库诊断。
+  完整 `mvn -o test`：157 项、0 失败、4 跳过。未改 UI，无新增视觉验收。
+- 已核实手动刷新、暂存 / 未暂存分组、左右共享扫描快照已实现；下一步补 Git 自动刷新，
+  注意刷新去重、过期结果、工作区切换与 close 清理，不要周期性重建文件树丢失展开状态。
+
+## 2026-11-11 · 三项陈旧交互问题
+
+- 模型：`SessionController` 在有工作区 / Agent 时调用 `prepareAgent`，后台握手 + 空会话取真实模型，
+  切 Agent 清旧列表并按版本过滤过期预加载；无需先发消息，空会话不写历史索引。
+  `SessionPane` 用户选模型接 `AcpClient.setConfigOption`，失败回填旧值；真实 OpenCode 返回 18 模型，写回成功。
+- 文件树：选择与激活分离，单击 / 方向键只选；双击或 Enter / Space 打开，关闭后同一路径可重开。
+  原型 `04-tabs.js` 与 `UI_DESIGN.md` 已同步。
+- 页签：关闭统一清 panes / settingsPane / sessionPane / 控制器，忽略关闭后排队事件；
+  激活与关闭同步树高亮 / 设置活动栏。活动栏重复点击仍触发动作，设置页复用先检查页签是否存在。
+- 验证：158 项测试、0 失败、4 跳过；离屏 / 真窗口各 10 项控件探针、100 / 125 / 150% snapshot；
+  i18n / JS / diff 检查通过。未覆盖多个真实 Agent 快速交替选择、人工鼠标双击与逐键走查、浅色主题。
+
+## 2026-11-11 · Git 自动刷新
+
+- `Workbench` 生产入口启动五秒 Timeline，预览不启动，close 停止。左右栏与手动刷新共用后台扫描链。
+- `WorkspaceRefreshGate`：同时最多一个扫描，定时 tick 跳过、手动连点合并一次补刷；切目录使用版本而非只比路径（A→B→A 旧结果也失效）；关闭拒绝在途结果，异常也释放门禁。
+- 快照完全一致直接返回；文件 / 分支 / Git 只更新变化部分，不周期性重建控件或覆盖运行 / 审批状态栏。
+  文件列表变化时按路径恢复展开、选择与滚动；切工作区先清空，不把前项目状态带入。
+- 验证：完整 162 项、0 失败、4 跳过；门禁单测 4 项；生产入口离屏 / 真窗口定时探针各 6 项（不变节点身份、新增 / 删除文件后折叠与选择、Git 快照、close 停表）。
+- 未覆盖：人工大仓库性能、滚动位置专项走查；刷新间隔暂固定 5 秒，git 偏好尚未实现。无新增视觉组件，本轮未重拍全场景 / DPI 矩阵。
+
+## 2026-11-11 · 文件树背景交互
+
+- 按用户确认方案，`FFileTree` 文件 / 目录行移除 `FRows.install`，取消 pressed 独立底色；现有 hover / selected CSS 不改，选中优先。其他组件仍保留通用 pressed。
+- 原型 `10-interactions.css` 移除文件树 active，`UI_DESIGN.md` 与 DOC-REVISIONS 同步例外。
+- 验证：完整测试 162 项、0 失败、4 跳过；背景矩阵探针 13 项（文件 / 目录按住、移出、选中优先），100 / 125 / 150% 离屏 snapshot；真窗口事件回归 10 项。
+- 未覆盖人工真实鼠标按住移出、浅色主题专项；修改未提交推送。
+
+## 2026-11-11 · 历史恢复空态残留修复
+
+- 截图反馈：No tabs / 空会话恢复历史时，Start a conversation 与历史消息同存。
+- `ConversationView` 追踪 showingEmpty，所有增量正文入口统一 leaveEmptyState，覆盖用户 / Agent / 工具 / 审批；`SessionPane.showEmpty` 同步 emptyThread。
+- `Workbench` 列表点击在改页面前检查 busy，避免连续点击先 showEmpty、随后 restore 被拒绝而留下占位。
+- 完整 162 项、0 失败、4 跳过；临时 EmptyRestoreProbe 两入口共 12 项通过。未跑真实 Agent 恢复及人工连续点击 / 新截图，本轮未提交推送。
 
 ## 1. 当前状态
 

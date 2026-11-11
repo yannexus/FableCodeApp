@@ -28,6 +28,7 @@ import com.fablecode.ui.components.FTabItem;
 import com.fablecode.ui.components.FTextField;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolState;
+import com.fablecode.ui.dialog.FxDialog;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
@@ -206,6 +207,16 @@ public final class Workbench extends StackPane {
   /** 生产路径的会话服务接线；预览场景为 null（AGENTS.md §6.3 第 8 条：fixture 不接生产路径）。 */
   private SessionController sessionController;
 
+  /** 分支确认框去重；执行期间阻止新任务和目录切换。 */
+  private boolean branchSwitchPending;
+
+  /** 当前分支确认窗口，关闭工作台时一并释放。 */
+  private FxDialog branchDialog;
+
+  /** 是否正在后台切换分支。 */
+  private boolean branchSwitching;
+
+
   /** 标题栏项目按钮的浮层（Open folder… + 当前工作区）。 */
   private final FPopover projectPopover = new FPopover();
 
@@ -246,8 +257,16 @@ public final class Workbench extends StackPane {
   /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
   private Instant agentConfigMtime;
 
-  /** 扫描序号：只接受最后一次请求的结果。 */
-  private int workspaceToken;
+  /** 所有刷新入口共用的请求门禁，只在 JavaFX 线程访问。 */
+  private final com.fablecode.workspace.WorkspaceRefreshGate workspaceRefreshGate =
+      new com.fablecode.workspace.WorkspaceRefreshGate();
+
+  /** 生产路径五秒刷新一次；预览不启动，关闭时停止。 */
+  private final javafx.animation.Timeline workspaceRefreshTimer = new javafx.animation.Timeline(
+      new javafx.animation.KeyFrame(javafx.util.Duration.seconds(5), event -> refreshWorkspace(false)));
+
+  /** 关闭后不再排队刷新。 */
+  private boolean closed;
 
   /** 设置页。 */
   private SettingsPane settingsPane;
@@ -524,7 +543,17 @@ public final class Workbench extends StackPane {
 
     tabBar.selectedIdProperty().addListener((obs, oldValue, id) -> activateTab(id));
     tabBar.setOnTabCloseRequested(item -> {
-      panes.remove(item.id());
+      Node removed = panes.remove(item.id());
+      if (removed == settingsPane) settingsPane = null;
+      if (removed == sessionPane) {
+        if (sessionController != null) sessionController.close();
+        sessionController = null;
+        sessionPane = null;
+      }
+      if (item.id().startsWith("file:")) workspaceView.select(null);
+      if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
+        setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
+      }
       return true;
     });
 
@@ -588,6 +617,12 @@ public final class Workbench extends StackPane {
    * 激活页签内容。
    */
   private void activateTab(String id) {
+    workspaceView.select(id != null && id.startsWith("file:") ? id.substring(5) : null);
+    if (ITEM_SETTINGS.equals(id)) {
+      setBarSelection(ITEM_SETTINGS);
+    } else if (ITEM_SETTINGS.equals(leftBar.selectedId())) {
+      setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
+    }
     if (id == null) {
       paneHost.getChildren().setAll(emptyPane());
       updateTitleBar(null);
@@ -763,7 +798,7 @@ public final class Workbench extends StackPane {
   private SettingsPane openSettings(String paneId, String state) {
     String id = "settings";
     SettingsPane pane = settingsPane;
-    if (pane == null) {
+    if (pane == null || tabBar.item(id) == null) {
       boolean previewMode = !preview.isBlank();
       pane = new SettingsPane(
           previewMode ? PreviewFixtures.agentsConfig() : agentConfig,
@@ -917,7 +952,13 @@ public final class Workbench extends StackPane {
    */
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
+    workspaceView.setOnBranchSelected(this::requestBranchSwitch);
     sessionsView.setOnSelect(session -> {
+      // 回放 / 发送期间重复点击不能先把正文换成空态，再被 restore 的 busy 检查拒绝。
+      if (sessionController != null && sessionController.isBusy()) {
+        tabBar.select("session");
+        return;
+      }
       SessionRecord record = sessionRecords.get(session.id());
       // 历史会话的 cwd 可能不是当前工作区：先切工作区，服务才能用同一 cwd 恢复
       if (preview.isBlank() && record != null && projectRoot != null
@@ -1264,9 +1305,13 @@ public final class Workbench extends StackPane {
    * 应用退出：关闭真实会话服务（预览场景没有 controller，空操作）。
    */
   public void close() {
+    closed = true;
+    workspaceRefreshTimer.stop();
+    workspaceRefreshGate.close();
     if (sessionController != null) {
       sessionController.close();
     }
+    if (branchDialog != null) { branchDialog.hide(); }
     workspaceExecutor.shutdownNow();
   }
 
@@ -1363,7 +1408,7 @@ public final class Workbench extends StackPane {
    * @param target 新目录
    */
   void switchWorkspace(Path target) {
-    if (!preview.isBlank() || target == null) {
+    if (!preview.isBlank() || target == null || branchSwitching) {
       return;
     }
     Path next = target.toAbsolutePath().normalize();
@@ -1372,6 +1417,9 @@ public final class Workbench extends StackPane {
     }
     Path previous = projectRoot;
     projectRoot = next;
+    workspaceRefreshGate.switchRoot(next);
+    workspace = null;
+    workspaceView.setFiles(List.of());
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
     // 工作区变了：旧会话 cwd、文件树、Git 快照都失效，关掉全部页签后重新开会话
@@ -1412,6 +1460,147 @@ public final class Workbench extends StackPane {
       }
     }
     return "";
+  }
+
+  /**
+   * 请求切换分支：脏工作区 / 运行中的任务按原型 §8.3 出确认框。
+   *
+   * @param target 目标分支
+   */
+  private void requestBranchSwitch(String target) {
+    if (!preview.isBlank() || target == null || target.isBlank() || workspace == null
+        || branchSwitchPending || branchSwitching) {
+      return;
+    }
+    String current = workspace.branch();
+    if (target.equals(current)) {
+      return;
+    }
+    boolean running = sessionController != null && sessionController.isBusy();
+    if (running) {
+      AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
+    }
+    boolean dirty = !workspace.git().clean();
+    int changes = workspace.git().changes().size();
+    // 干净且空闲时直接切换；只有风险或阻止状态需要确认界面。
+    if (!running && !dirty) {
+      performBranchSwitch(target, current, false);
+      return;
+    }
+
+    Path root = projectRoot;
+    branchSwitchPending = true;
+    String subtitle;
+    if (running) {
+      subtitle = I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING);
+    } else if (dirty) {
+      subtitle = I18n.get(I18nKeys.UI_GIT_SWITCH_DIRTY);
+    } else {
+      subtitle = I18n.get(I18nKeys.UI_GIT_SWITCH_CLEAN, target);
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_SWITCH_TITLE), subtitle)
+        .size(FxDialog.Size.MEDIUM)
+        .tone(running ? FxDialog.Tone.DANGER
+            : dirty ? FxDialog.Tone.WARN : FxDialog.Tone.ACCENT)
+        .icon(lucide(running ? LucideIcon.Glyph.ALERT_CIRCLE : LucideIcon.Glyph.ALERT,
+            16, running ? "fx-branch-danger-icon" : "fx-branch-warning-icon"));
+
+    HBox compare = new HBox(8,
+        lucide(LucideIcon.Glyph.GIT, 13, "fx-branch-compare-icon"),
+        branchCompareLabel(current, false),
+        lucide(LucideIcon.Glyph.CHEVRON_RIGHT, 13, "fx-branch-compare-arrow"),
+        lucide(LucideIcon.Glyph.GIT, 13, "fx-branch-compare-icon"),
+        branchCompareLabel(target, true));
+    compare.getStyleClass().add("fx-branch-compare");
+    compare.setAlignment(Pos.CENTER_LEFT);
+    VBox.setMargin(compare, new javafx.geometry.Insets(2, 0, 0, 0));
+    dialog.addContent(compare);
+    if (dirty) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_NOTE, changes));
+      note.getStyleClass().add("fx-branch-note");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(lucide(LucideIcon.Glyph.ALERT, 14, "fx-branch-warning-icon"));
+      dialog.addContent(note);
+    }
+    if (running) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
+      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(lucide(LucideIcon.Glyph.ALERT_CIRCLE, 14, "fx-branch-danger-icon"));
+      dialog.addContent(note);
+    }
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> { branchSwitchPending = false; dialog.hide(); });
+    dialog.onClosed(() -> branchSwitchPending = false);
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_SWITCH_ACTION));
+    confirm.setDisable(running);
+    confirm.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+      if (java.util.Objects.equals(root, projectRoot)) {
+        performBranchSwitch(target, current, dirty);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    branchDialog = dialog;
+    dialog.show(overlay);
+  }
+
+  /**
+   * 对比行里的分支名。
+   */
+  private static Label branchCompareLabel(String branch, boolean target) {
+    Label label = new Label(branch);
+    label.getStyleClass().add(target ? "fx-branch-compare-to" : "fx-branch-compare-from");
+    label.setMinWidth(0);
+    label.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS);
+    label.setTooltip(new javafx.scene.control.Tooltip(branch));
+    HBox.setHgrow(label, Priority.ALWAYS);
+    return label;
+  }
+
+  /**
+   * 后台执行 git switch，完成后重扫；失败在分支条下显示摘要。
+   *
+   * @param target 目标分支
+   */
+  private void performBranchSwitch(String target, String current, boolean dirtyConfirmed) {
+    Path root = projectRoot;
+    if (root == null || branchSwitching) {
+      return;
+    }
+    // Stop 后 UI 先回 IDLE，控制器在协议终态到达前仍忙，必须检查控制器真状态。
+    if (sessionController != null && sessionController.isBusy()) {
+      AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
+      workspaceView.showBranchError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
+      return;
+    }
+    branchSwitching = true;
+    workspaceView.showBranchError("");
+    setDisable(true);
+    workspaceExecutor.execute(() -> {
+      var result = workspaceService.switchBranch(root, target, current, dirtyConfirmed);
+      Platform.runLater(() -> {
+        branchSwitching = false;
+        setDisable(false);
+        if (result.ok()) {
+          if (sessionController != null) {
+            sessionController.branchSwitched(target);
+          }
+        } else {
+          String summary = I18n.get(result.messageKey());
+          String detail = com.fablecode.logging.LogRedactor.redact(result.message());
+          workspaceView.showBranchError(summary + (detail.isBlank() ? "" : "\n"
+              + detail.substring(0, Math.min(500, detail.length()))));
+        }
+        // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
+        refreshWorkspace();
+      });
+    });
   }
 
   /**
@@ -1551,6 +1740,8 @@ public final class Workbench extends StackPane {
     updateTitleBar("session");
     refreshSessionList();
     refreshWorkspace();
+    workspaceRefreshTimer.setCycleCount(javafx.animation.Animation.INDEFINITE);
+    workspaceRefreshTimer.play();
   }
 
   /**
@@ -1704,20 +1895,33 @@ public final class Workbench extends StackPane {
   /**
    * 重新扫描工作区：首屏、左栏刷新、右栏 Git 刷新共用同一条路径。
    *
-   * <p>{@code workspaceToken} 保证只接受最后一次请求的结果，避免连续点击刷新时
-   * 旧结果后到把界面写回去。</p>
+   * <p>扫描中手动请求最多合并一次补刷，定时请求不排队；目录版本与关闭门禁过滤旧结果。</p>
    */
   private void refreshWorkspace() {
-    if (!preview.isBlank() || projectRoot == null || !Files.isDirectory(projectRoot)) {
-      return;
-    }
-    final Path root = projectRoot;
-    final int token = ++workspaceToken;
+    refreshWorkspace(true);
+  }
+
+  /** 定时与手动刷新共用后台执行器；异常也必须释放门禁。 */
+  private void refreshWorkspace(boolean manual) {
+    if (closed || !preview.isBlank() || projectRoot == null || branchSwitching) return;
+    workspaceRefreshGate.switchRoot(projectRoot);
+    var ticket = workspaceRefreshGate.request(manual);
+    if (ticket == null) return;
     workspaceExecutor.submit(() -> {
-      WorkspaceSnapshot snapshot = workspaceService.scan(root);
+      WorkspaceSnapshot result = null;
+      try {
+        result = workspaceService.scan(ticket.root());
+      } catch (RuntimeException e) {
+        AppLog.warn(LogChannel.GIT, "workspace_refresh_failed type={0}", e.getClass().getSimpleName());
+      }
+      final WorkspaceSnapshot snapshot = result;
       Platform.runLater(() -> {
-        if (token == workspaceToken) {
-          applyWorkspace(snapshot);
+        try {
+          if (snapshot != null && workspaceRefreshGate.accepts(ticket) && !branchSwitching) {
+            applyWorkspace(snapshot);
+          }
+        } finally {
+          if (workspaceRefreshGate.complete()) refreshWorkspace();
         }
       });
     });
@@ -1729,9 +1933,14 @@ public final class Workbench extends StackPane {
    * @param snapshot 工作区快照
    */
   private void applyWorkspace(WorkspaceSnapshot snapshot) {
+    WorkspaceSnapshot previous = workspace;
+    if (snapshot.equals(previous)) return;
     workspace = snapshot;
     WorkbenchModel.GitSnapshot git = WorkspaceModelMapper.snapshot(snapshot);
-    gitPanel.setSnapshot(git);
+    if (previous == null || !git.equals(WorkspaceModelMapper.snapshot(previous))) {
+      gitPanel.setSnapshot(git);
+      workspaceView.setSnapshot(git);
+    }
     if (!snapshot.available() || snapshot.files().isEmpty()) {
       workspaceView.setFiles(List.of());
       workspaceView.setBranches(List.of());
@@ -1743,14 +1952,18 @@ public final class Workbench extends StackPane {
       statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
       return;
     }
-    workspaceView.setFiles(WorkspaceModelMapper.files(snapshot.files()));
-    workspaceView.setBranches(WorkspaceModelMapper.branches(snapshot.branches(), snapshot.branch()));
-    workspaceView.setSnapshot(git);
+    if (previous == null || !previous.files().equals(snapshot.files())) {
+      workspaceView.setFiles(WorkspaceModelMapper.files(snapshot.files()));
+    }
+    if (previous == null || !previous.branches().equals(snapshot.branches())
+        || !previous.branch().equals(snapshot.branch())) {
+      workspaceView.setBranches(WorkspaceModelMapper.branches(snapshot.branches(), snapshot.branch()));
+    }
     if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
       leftPanel.setContent(workspaceView);
     }
-    statusBar.setStatus(FStatusBar.Status.READY,
-        detail(I18n.get(I18nKeys.STATUS_READY), snapshot.branch()));
+    // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
+    updateStatus();
   }
 
   /**

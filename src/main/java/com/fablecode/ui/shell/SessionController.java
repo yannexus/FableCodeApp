@@ -62,6 +62,9 @@ final class SessionController {
     /** 是否正在恢复历史会话（回放期间禁止发送 / 停止）。 */
     private boolean restoring;
 
+    /** 页签关闭后忽略已排入 JavaFX 队列的服务事件。 */
+    private boolean closed;
+
     /** 当前待处理的审批块；同一时刻只会有一条。 */
     private ApprovalRequest activeApproval;
 
@@ -113,6 +116,9 @@ final class SessionController {
         pane.setOnStop(this::stop);
         pane.setOnApproval(this::decide, this::cancelApproval);
         pane.setOnAgentSelected(this::selectAgent);
+        pane.setOnModelSelected(service::selectModel);
+        // 有真实项目与可用 Agent 才预加载模型，不需要先发送消息。
+        if (projectRoot != null && !pane.agentName().isBlank()) service.prepareAgent("");
     }
 
     /**
@@ -124,6 +130,18 @@ final class SessionController {
      * @param at        活动时间
      */
     record SessionActivity(String sessionId, String agentName, String prompt, Instant at) {
+    }
+
+    /** 协议回合未收尾或历史仍在回放时，不允许改变仓库。 */
+    boolean isBusy() {
+        return sending || restoring;
+    }
+
+    /** 记录应用分支切换提示，不发给 Agent，也不重建 ACP 会话。 */
+    void branchSwitched(String branch) {
+        items.add(new com.fablecode.ui.conversation.SystemNote(
+                I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCHED, new Object[]{branch}));
+        pane.setItems(items);
     }
 
     /**
@@ -164,17 +182,19 @@ final class SessionController {
      * @param agentId 配置 id
      */
     private void selectAgent(String agentId) {
-        if (sending) {
+        if (isBusy()) {
             return;
         }
-        service.selectAgent(agentId);
+        pane.setModelOptions(List.of(), "");
         pane.setSessionId("");
+        service.prepareAgent(agentId);
     }
 
     /**
      * 关闭服务（应用退出时调用）。
      */
     void close() {
+        closed = true;
         service.close();
     }
 
@@ -253,6 +273,7 @@ final class SessionController {
      * @param event 事件
      */
     private void onEvent(AcpSessionService.Event event) {
+        if (closed) return;
         switch (event) {
             case AcpSessionService.Event.Started started -> {
                 pane.setAgentName(started.agentName());

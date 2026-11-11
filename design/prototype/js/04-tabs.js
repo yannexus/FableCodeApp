@@ -889,8 +889,13 @@ final class GitPanel extends JPanel {
       const row = e.target.closest('.row');
       if (row && tree.contains(row)) {
         focusRow(row);
-        activate(row);
+        if (isFolder(row)) activate(row);
       }
+    });
+
+    tree.addEventListener('dblclick', e => {
+      const row = e.target.closest('.row');
+      if (row && tree.contains(row) && row.dataset.file) activate(row);
     });
 
     tree.addEventListener('keydown', e => {

@@ -233,6 +233,13 @@ public final class AcpClient implements AutoCloseable {
         return new AcpSession(sessionId, result.get("configOptions"));
     }
 
+    /** 设置会话配置项；返回 Agent 确认后的完整配置选项。 */
+    public JsonNode setConfigOption(String sessionId, String configId, String value) {
+        return awaitResult("session/set_config_option",
+                Map.of("sessionId", sessionId, "configId", configId, "value", value),
+                AcpTimeouts.SESSION_NEW_MS).get("configOptions");
+    }
+
     /**
      * 发送文本提示词并等待本轮完成。
      *

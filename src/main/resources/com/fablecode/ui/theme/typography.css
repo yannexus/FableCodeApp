@@ -128,6 +128,7 @@
 .fx-git-status,
 .fx-branch-item-name,
 .fx-config-path,
-.fx-agent-mono {
+.fx-agent-mono,
+.fx-branch-compare {
     -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
 }

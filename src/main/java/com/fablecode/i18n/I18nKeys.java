@@ -793,6 +793,8 @@ public final class I18nKeys {
 
     /** 通用：弹窗标题栏的关闭按钮（可访问名）。 */
     public static final String UI_COMMON_CLOSE = "ui.common.close";
+    /** 通用：取消。 */
+    public static final String UI_COMMON_CANCEL = "ui.common.cancel";
 
     /** Agent 编辑弹窗：标题。 */
     public static final String UI_AGENT_EDIT_TITLE = "ui.agent_edit.title";
@@ -994,6 +996,30 @@ public final class I18nKeys {
     public static final String UI_GIT_CLEAR_SEARCH = "ui.git.clear_search";
     /** Git：当前分支。 */
     public static final String UI_GIT_CURRENT = "ui.git.current";
+    /** 分支切换确认：标题。 */
+    /** 分支切换状态或键盘说明。 */
+    public static final String UI_GIT_SWITCH_INVALID = "ui.git.switch.invalid";
+    /** 分支切换状态或键盘说明。 */
+    public static final String UI_GIT_SWITCH_CHANGED = "ui.git.switch.changed";
+    /** 分支切换状态或键盘说明。 */
+    public static final String UI_GIT_SWITCH_TIMEOUT = "ui.git.switch.timeout";
+    /** 分支切换状态或键盘说明。 */
+    public static final String UI_GIT_SWITCH_KEYS = "ui.git.switch.keys";
+    public static final String UI_GIT_SWITCH_TITLE = "ui.git.switch.title";
+    /** 分支切换确认：脏工作区副标题。 */
+    public static final String UI_GIT_SWITCH_DIRTY = "ui.git.switch.dirty";
+    /** 分支切换确认：干净工作区副标题（参数：目标分支）。 */
+    public static final String UI_GIT_SWITCH_CLEAN = "ui.git.switch.clean";
+    /** 分支切换确认：未提交文件说明（参数：文件数）。 */
+    public static final String UI_GIT_SWITCH_NOTE = "ui.git.switch.note";
+    /** 分支切换确认：运行中副标题。 */
+    public static final String UI_GIT_SWITCH_RUNNING = "ui.git.switch.running";
+    /** 分支切换确认：运行中禁止切换说明。 */
+    public static final String UI_GIT_SWITCH_RUNNING_NOTE = "ui.git.switch.running_note";
+    /** 分支切换确认：确认按钮。 */
+    public static final String UI_GIT_SWITCH_ACTION = "ui.git.switch.action";
+    /** 分支切换失败标题。 */
+    public static final String UI_GIT_SWITCH_FAILED = "ui.git.switch.failed";
     /** Git：领先/落后（{0}＝落后，{1}＝领先）。 */
     public static final String UI_GIT_SYNC = "ui.git.sync";
     /** Git：无变更标题。 */

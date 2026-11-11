@@ -72,7 +72,7 @@
 - **原型 → JavaFX 移植检查单**：`.agents/AGENTS.md` §6（2026-11-08 建立、2026-11-09 补全）：
   七类根因分类、CSS→JavaFX 等价映射表、验收矩阵、迁移工作流与三阶段自检。
   **每新增一条 HB / D 必须回看并补写本节**——检查单不随实践生长就是下一轮返工的原因。
-- **行按下态**：行不是 ButtonBase，`FRows.install(node)` 维护 `:pressed`；离屏验收用
+- **行按下态**：行不是 ButtonBase，`FRows.install(node)` 维护 `:pressed`；**文件树例外**（2026-11-11 用户确认）：文件 / 目录行不接 FRows，仅 hover / selected 背景、选中优先。离屏验收用
   `-Dfablecode.shot.force=.f-tab:pressed`（布局之后置伪类，早于 applyCss 会 0 命中）。
 - **窗口是 EXTENDED**：`stage.setWidth/Height` 是含边框尺寸，场景比窗口小一圈（1440×900 窗口 → 1424×892 场景）；
   标题栏用 JavaFX `HeaderBar`（left/center/right 槽位），不自绘。
@@ -210,3 +210,28 @@
 - **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。
 - （历史，已作废）**文字抗锯齿由框架统一处理（2026-10-29，FableUI 0.1.2 / ADR-002）**：Swing 的 `Graphics2D` 默认**不做**文字抗锯齿，但没有进程级开关（实测 `UIManager.put(KEY_TEXT_ANTIALIASING, …)`、`-Dswing.aatext`、`-Dawt.useSystemAAFontSettings` **全部无效**）。FableUI 0.1.2 起由 `FTextSurface` 根容器在 `paint()` 入口注入一次、子孙经 `Graphics` 继承，策略在 `com.fable.paint.FTextAntialiasing`（`-Dfable.text.antialiasing=platform|grayscale|off`，默认 platform）。**应用层不要再出现任何抗锯齿代码**：内容区 / 弹窗各包一层 `new FTextSurface(...)` 即可，标题栏与 `FMessageBox` 框架已自带。
 - （历史，已作废）**按钮字号以组件字体为唯一真源（TD-001 已修，2026-10-29 / FableUI 0.1.2 / ADR-017）**：`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻同步到组件字体，之后布局 / 基线 / 绘制都读 `getFont()`，所以**不再需要**「先 `setFont` 再 `setMetrics`」的配对纪律。改字号仍推荐 `FButtonUI.setFontSize(...)`；`setMetrics` 与 `setFont` 谁后调用谁赢。
+
+
+## 2026-11-11 · 工作区自动刷新
+
+- 生产 `Workbench` 五秒扫描、左右共享快照；`WorkspaceRefreshGate` 单在途，手动合并一次，定时不排队，目录版本与 close 过滤旧结果。
+- 相同快照不重建；列表变化按路径恢复树展开 / 选择 / 滚动，切目录清空。定时刷新不能覆盖运行 / 审批状态栏。
+- Git 偏好未接，间隔暂固定五秒；预览不启动定时器。
+
+## 2026-11-11 · 会话模型与页签生命周期
+
+- 会话页有真实工作区与启用 Agent 时后台 `prepareAgent` 握手建空会话取模型，无需首次 prompt；
+  切 Agent 清旧列表、版本过滤过期结果。空会话不上报索引活动；选模型通过 `session/set_config_option` 写回。
+- 文件树选择不代表打开：单击 / 方向键选中，双击 / Enter / Space 通过独立 `setOnOpen` 打开。
+- 页签关闭必须清对应缓存与控制器，活动栏重复点击仍是动作；关闭后同文件 / 设置可重开。
+
+## 2026-11-11 · M5 分支切换
+
+- `GitService.switchBranch(root, branch, expectedBranch, dirtyConfirmed)` 仅切本地分支，执行前复检源分支与脏状态，
+  不自动 stash / commit / force。UI 以控制器 `isBusy()` 阻止运行 / 审批 / 回放 / 取消未收尾时切换。
+- 确认框去重、后台执行期间锁定操作，成功刷新树/Git，系统提示写入控制器 items，ACP 会话与文件页签保持。
+  失败摘要在分支条下；GIT 日志记录请求 / 结果 / 耗时。
+- Git porcelain 必须只解析 stdout，配置读取警告进入 stderr 时不能混入首行。
+- HB-042：换行正文的 ScrollPane 要声明水平内容偏向并按传入宽度测高，否则窗口首显按单行高度裁掉尾行；
+  只覆盖 computePrefHeight 而不声明 getContentBias 不够。
+- 验证：154 项（0 失败 / 4 跳过），临时仓库 7 项，生产入口离屏 15 项、真窗口 16 项，三档缩放。

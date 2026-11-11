@@ -237,6 +237,7 @@ public final class ConversationView extends StackPane {
    */
   public void showEmpty(Node empty) {
     resetStreaming();
+    showingEmpty = true;
     // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，
     // 只塞进 thread 会贴在顶部（滚动态内容高度 = 内容 pref）。
     thread.setAlignment(Pos.CENTER);
@@ -254,13 +255,23 @@ public final class ConversationView extends StackPane {
     updateJump();
   }
 
+  /** 空态与真实消息互斥，不能把占位节点当作历史消息保留。 */
+  private boolean showingEmpty;
+
+  /** 增量正文入口统一退出空态，避免回放 / 工具 / 流式路径遗漏清理。 */
+  private void leaveEmptyState() {
+    if (showingEmpty) {
+      thread.getChildren().clear();
+      approvalNode = null;
+      showingEmpty = false;
+    }
+    scroll.setFitToHeight(false);
+    thread.setAlignment(Pos.TOP_LEFT);
+    thread.setMaxHeight(Region.USE_PREF_SIZE);
+  }
+
   /**
-   * 追加一个条目，不清空已有内容（保留正在流式的消息节点）。
-   *
-   * <p>
-   * 权限请求到达时不能走 {@link #setItems(List)}：那会重建整条会话、丢掉流式状态。
-   * 这里只把新节点挂到末尾，并记录审批块位置供 {@link #scrollToApproval()} 使用。
-   * </p>
+   * 追加条目并退出空态，保留正在流式的消息；审批不重建整表。
    *
    * @param item 条目
    */
@@ -269,9 +280,7 @@ public final class ConversationView extends StackPane {
     if (node == null) {
       return;
     }
-    scroll.setFitToHeight(false);
-    thread.setAlignment(Pos.TOP_LEFT);
-    thread.setMaxHeight(Region.USE_PREF_SIZE);
+    leaveEmptyState();
     thread.getChildren().add(node);
     if (item instanceof ApprovalRequest) {
       approvalNode = node;
@@ -286,6 +295,7 @@ public final class ConversationView extends StackPane {
    * @param result  结果
    */
   public void resolveApproval(ApprovalRequest request, ApprovalResult result) {
+    leaveEmptyState();
     Node node = render(result);
     int index = approvalNode == null ? -1 : thread.getChildren().indexOf(approvalNode);
     if (index >= 0) {
@@ -303,6 +313,7 @@ public final class ConversationView extends StackPane {
    * @param items 条目
    */
   public void setItems(List<ConversationItem> items) {
+    showingEmpty = false;
     resetStreaming();
     // 有消息时按内容高度滚动，不再拉满视口
     scroll.setFitToHeight(false);
@@ -331,6 +342,7 @@ public final class ConversationView extends StackPane {
    * @param nodes 节点
    */
   public void setContent(Node... nodes) {
+    showingEmpty = false;
     resetStreaming();
     approvalNode = null;
     thread.getChildren().setAll(nodes);
@@ -351,9 +363,7 @@ public final class ConversationView extends StackPane {
    */
   public void beginStreaming() {
     resetStreaming();
-    scroll.setFitToHeight(false);
-    thread.setAlignment(Pos.TOP_LEFT);
-    thread.setMaxHeight(Region.USE_PREF_SIZE);
+    leaveEmptyState();
     FMessage view = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), "");
     view.body().streaming(true);
     thread.getChildren().add(view);
@@ -406,9 +416,7 @@ public final class ConversationView extends StackPane {
   public void updateToolSegment(List<ToolActivity> tools) {
     List<ToolActivity> rows = tools == null ? List.of() : List.copyOf(tools);
     if (toolSegmentView == null) {
-      scroll.setFitToHeight(false);
-      thread.setAlignment(Pos.TOP_LEFT);
-      thread.setMaxHeight(Region.USE_PREF_SIZE);
+      leaveEmptyState();
       toolSegmentView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), "");
       thread.getChildren().add(toolSegmentView);
       contentArrived(true);

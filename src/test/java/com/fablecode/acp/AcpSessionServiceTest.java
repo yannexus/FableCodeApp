@@ -80,6 +80,34 @@ class AcpSessionServiceTest {
      * @throws Exception 读写失败
      */
     @Test
+    void preparesModelsBeforePromptAndWritesSelection() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\",\"options\":[{\"value\":\"a\"},{\"value\":\"b\"}],\"currentValue\":\"a\"}]}");
+        assertEquals(new AcpSessionService.Event.Models(List.of("a", "b"), "a"), take());
+        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "预加载不应上报 Started 或聊天终态");
+        service.prepareAgent("");
+        assertEquals(new AcpSessionService.Event.Models(List.of("a", "b"), "a"), take(),
+                "重复选择应复用空会话而不是再建会话");
+        service.selectModel("b");
+        JsonNode change = request("session/set_config_option");
+        assertEquals("s1", change.path("params").path("sessionId").asText());
+        assertEquals("model", change.path("params").path("configId").asText());
+        assertEquals("b", change.path("params").path("value").asText());
+        respond(change, "{\"configOptions\":[{\"id\":\"model\",\"options\":[{\"value\":\"a\"},{\"value\":\"b\"}],\"currentValue\":\"b\"}]}");
+        assertEquals(new AcpSessionService.Event.Models(List.of("a", "b"), "b"), take());
+        service.send("hello");
+        JsonNode prompt = request("session/prompt");
+        assertEquals("s1", prompt.path("params").path("sessionId").asText());
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /** 普通发送路径仍保持原有事件顺序。 */
+    @Test
     void streamsChunksAndCompletes() throws Exception {
         startConnection();
         newService();

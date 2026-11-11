@@ -5,11 +5,11 @@
    与 09-buttons.css 的 --b-bg-a 同一约定（2026-11-10 起两端都取 --sunken / 18% 警告档）。
    本文件必须最后加载：各组件的 :hover 分散在 03 / 04 / 05 / 06 / 08，
    同特异性下只有写在后面，:active 才不会被 :hover 盖掉。
+   文件树是例外：文件 / 目录行只保留 hover 与选中背景，不提供独立 active 底色。
    .switch / .segmented / .seg-choice 是独立组件，.scene-btn 是评审工具条，均不纳入。
    ============================================================ */
 .session:active,
 .tab:active,
-.tree .row[data-file]:active,
 .tm-item:active,
 .pop-item:active,
 .bp-item:active,

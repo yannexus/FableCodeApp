@@ -21,7 +21,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * 左栏工作区（原型 {@code .branch-bar} + {@code .tree}）：只读浏览，点文件打开页签。
+ * 左栏工作区（原型 {@code .branch-bar} + {@code .tree}）：只读浏览，双击文件打开页签。
  */
 public final class WorkspacePanelView extends VBox {
 
@@ -32,6 +32,10 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onOpen = path -> {
   };
 
+  /** 选择分支回调（非当前分支被点击时触发）。 */
+  private Consumer<String> onBranchSelected = branch -> {
+  };
+
   /** 当前分支文本。 */
   private final Label branchName = new Label();
 
@@ -40,6 +44,9 @@ public final class WorkspacePanelView extends VBox {
 
   /** 分支按钮（原型 {@code .branch-bar}）。 */
   private final FButton branchBar = new FButton();
+
+  /** 分支条下的错误摘要，默认隐藏且不占位。 */
+  private final Label branchError = new Label();
 
   /** 分支浮层。 */
   private final FPopover branchPopover = new FPopover();
@@ -56,11 +63,7 @@ public final class WorkspacePanelView extends VBox {
     VBox.setVgrow(tree, Priority.ALWAYS);
     getChildren().addAll(buildBranchBar(), tree);
 
-    tree.selectedPathProperty().addListener((obs, oldValue, path) -> {
-      if (path != null && !path.isBlank()) {
-        onOpen.accept(path);
-      }
-    });
+    tree.setOnOpen(path -> onOpen.accept(path));
   }
 
   /**
@@ -88,7 +91,13 @@ public final class WorkspacePanelView extends VBox {
     HBox.setHgrow(branchName, Priority.ALWAYS);
     branchBar.setGraphic(content);
 
-    VBox wrap = new VBox(branchBar);
+    branchName.setMinWidth(0);
+    branchName.setMaxWidth(Double.MAX_VALUE);
+    branchName.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS);
+    branchError.getStyleClass().add("fx-branch-error");
+    branchError.setWrapText(true);
+    showBranchError("");
+    VBox wrap = new VBox(branchBar, branchError);
     wrap.getStyleClass().add("fx-branch-wrap");
     return wrap;
   }
@@ -99,6 +108,7 @@ public final class WorkspacePanelView extends VBox {
    * @param files {path, mark} 列表；mark 为 M / A / D / U 或空
    */
   public void setFiles(List<String[]> files) {
+    FFileTree.ViewState state = tree.captureViewState();
     tree.clear();
     List<String> paths = new ArrayList<>(files.size());
     List<FFileTree.Mark> marks = new ArrayList<>(files.size());
@@ -114,7 +124,7 @@ public final class WorkspacePanelView extends VBox {
       applyIcons(root);
     }
     expandTopLevel();
-    tree.refresh();
+    tree.restoreViewState(state);
   }
 
   /**
@@ -210,6 +220,10 @@ public final class WorkspacePanelView extends VBox {
       return;
     }
     branchName.setText(value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO) : value.branch());
+    branchName.setTooltip(new javafx.scene.control.Tooltip(value.branch()));
+    boolean repository = value.state() != WorkbenchModel.GitState.NO_REPO;
+    branchBar.setVisible(repository);
+    branchBar.setManaged(repository);
     boolean hasChanges = value.state() == WorkbenchModel.GitState.CHANGES
         && (!value.staged().isEmpty() || !value.unstaged().isEmpty() || !value.untracked().isEmpty());
     dirty.setVisible(hasChanges);
@@ -236,7 +250,14 @@ public final class WorkspacePanelView extends VBox {
       list.getChildren().add(branchRow(branch));
     }
 
-    Label foot = new Label("\u2191\u2193 Navigate    Enter Switch    Esc Close");
+    search.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+      if (event.getCode() == javafx.scene.input.KeyCode.DOWN) {
+        list.getChildren().stream().filter(Node::isFocusTraversable).findFirst()
+            .ifPresent(Node::requestFocus);
+        event.consume();
+      }
+    });
+    Label foot = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_KEYS));
     foot.getStyleClass().add("fx-branch-foot");
 
     branchPopover.addNode(searchRow);
@@ -279,10 +300,54 @@ public final class WorkspacePanelView extends VBox {
       row.getChildren().add(current);
     }
     row.setAlignment(Pos.CENTER_LEFT);
-    // 分支条目可点：补按下态
+    // 分支条目可点：补按下态；点非当前分支走切换确认
     FRows.install(row);
-    row.setOnMouseClicked(event -> branchPopover.hide());
+    row.setFocusTraversable(true);
+    name.setMinWidth(0);
+    name.setTooltip(new javafx.scene.control.Tooltip(branch.name()));
+    row.setOnKeyPressed(event -> {
+      var code = event.getCode();
+      if (code == javafx.scene.input.KeyCode.ENTER || code == javafx.scene.input.KeyCode.SPACE) {
+        selectBranch(branch);
+        event.consume();
+      } else if (code == javafx.scene.input.KeyCode.DOWN || code == javafx.scene.input.KeyCode.UP) {
+        var siblings = ((VBox) row.getParent()).getChildren();
+        int index = siblings.indexOf(row) + (code == javafx.scene.input.KeyCode.DOWN ? 1 : -1);
+        if (index >= 0 && index < siblings.size()) { siblings.get(index).requestFocus(); }
+        event.consume();
+      }
+    });
+    row.setOnMouseClicked(event -> {
+      if (event.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+        selectBranch(branch);
+      }
+    });
     return row;
+  }
+
+  /** 关闭浮层后通知应用层；当前分支不触发写操作。 */
+  private void selectBranch(Branch branch) {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    if (!branch.current()) { onBranchSelected.accept(branch.name()); }
+  }
+
+  /** 更新错误摘要；空串恢复默认隐藏状态。 */
+  public void showBranchError(String message) {
+    branchError.setText(message);
+    boolean visible = message != null && !message.isBlank();
+    branchError.setVisible(visible);
+    branchError.setManaged(visible);
+  }
+
+  /**
+   * 选择分支回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnBranchSelected(Consumer<String> callback) {
+    onBranchSelected = callback == null ? branch -> {
+    } : callback;
   }
 
   /**
