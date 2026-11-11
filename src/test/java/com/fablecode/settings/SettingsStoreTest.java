@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,7 +47,8 @@ class SettingsStoreTest {
                 .withLayout(new AppSettings.Layout(300, 320, 240, "output", "sessions", true, false))
                 .withLogging(logging("DEBUG"))
                 .withActiveAgent("opencode")
-                .withWorkspace("D:/work/demo");
+                .withWorkspace("D:/work/demo")
+                .withRecentWorkspaces(List.of("D:/work/demo", "D:/work/other"));
 
         assertTrue(store.save(settings));
         AppSettings loaded = store.load();
@@ -59,6 +61,18 @@ class SettingsStoreTest {
         assertEquals("DEBUG", loaded.logging().level());
         assertEquals("opencode", loaded.activeAgent());
         assertEquals("D:/work/demo", loaded.ui().workspace());
+        assertEquals(List.of("D:/work/demo", "D:/work/other"), loaded.ui().recentWorkspaces());
+    }
+
+    /**
+     * 最近工作区去重、去空并截到 5 个。
+     */
+    @Test
+    void recentWorkspacesAreNormalized() {
+        AppSettings settings = AppSettings.defaults()
+                .withRecentWorkspaces(List.of("a", "b", "a", "", "c", "d", "e", "f"));
+
+        assertEquals(List.of("a", "b", "c", "d", "e"), settings.ui().recentWorkspaces());
     }
 
     /**

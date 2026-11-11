@@ -4,6 +4,9 @@ import com.fablecode.logging.LogConfig;
 import com.fablecode.logging.LogLevel;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -74,6 +77,16 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
     }
 
     /**
+     * 替换最近工作区列表。
+     *
+     * @param value 绝对路径列表（去重、最多 5 个）
+     * @return 新偏好
+     */
+    public AppSettings withRecentWorkspaces(List<String> value) {
+        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging);
+    }
+
+    /**
      * 替换日志偏好。
      *
      * @param value 新值
@@ -101,8 +114,10 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param window    窗口几何
      * @param layout    面板 / 抽屉布局
      * @param workspace 上次打开的工作区绝对路径；空串表示跟随启动目录
+     * @param recentWorkspaces 最近工作区（最新在前，最多 5 个）
      */
-    public record Ui(String theme, String locale, Window window, Layout layout, String workspace) {
+    public record Ui(String theme, String locale, Window window, Layout layout, String workspace,
+                     List<String> recentWorkspaces) {
 
         /**
          * 规范化字段。
@@ -113,6 +128,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             window = window == null ? Window.defaults() : window;
             layout = layout == null ? Layout.defaults() : layout;
             workspace = workspace == null ? "" : workspace;
+            recentWorkspaces = normalizeRecent(recentWorkspaces);
         }
 
         /**
@@ -121,7 +137,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 默认值
          */
         public static Ui defaults() {
-            return new Ui("dark", "en-US", Window.defaults(), Layout.defaults(), "");
+            return new Ui("dark", "en-US", Window.defaults(), Layout.defaults(), "", List.of());
         }
 
         /**
@@ -131,7 +147,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWindow(Window value) {
-            return new Ui(theme, locale, value, layout, workspace);
+            return new Ui(theme, locale, value, layout, workspace, recentWorkspaces);
         }
 
         /**
@@ -141,7 +157,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withLayout(Layout value) {
-            return new Ui(theme, locale, window, value, workspace);
+            return new Ui(theme, locale, window, value, workspace, recentWorkspaces);
         }
 
         /**
@@ -151,7 +167,36 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWorkspace(String value) {
-            return new Ui(theme, locale, window, layout, value);
+            return new Ui(theme, locale, window, layout, value, recentWorkspaces);
+        }
+
+        /**
+         * 替换最近工作区。
+         *
+         * @param value 路径列表
+         * @return 新界面偏好
+         */
+        public Ui withRecentWorkspaces(List<String> value) {
+            return new Ui(theme, locale, window, layout, workspace, value);
+        }
+
+        /**
+         * 去重、去空、保序并截到 5 个。
+         */
+        private static List<String> normalizeRecent(List<String> value) {
+            if (value == null || value.isEmpty()) {
+                return List.of();
+            }
+            LinkedHashSet<String> unique = new LinkedHashSet<>();
+            for (String path : value) {
+                if (path != null && !path.isBlank()) {
+                    unique.add(path);
+                }
+                if (unique.size() >= 5) {
+                    break;
+                }
+            }
+            return List.copyOf(new ArrayList<>(unique));
         }
     }
 

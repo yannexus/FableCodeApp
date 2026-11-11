@@ -19,6 +19,9 @@
 .tab-menu{z-index:45}
 .branch-pop{width:360px;z-index:30}
 .project-pop{width:280px;padding:5px}
+.project-pop .pop-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px}
+/* 工作区名可能很长：单行省略，勾选仍贴右缘 */
+.project-pop .pop-item .pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* 两类浮层条目共用骨架与悬停；差异只在内边距、字号与图标尺寸。 */
 .pop-item,

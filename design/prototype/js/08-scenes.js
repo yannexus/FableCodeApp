@@ -75,6 +75,11 @@
       setJumpState(false, 0);
     }
 
+    // 项目浮层场景：布局完成后点一次触发按钮，展开「Recent」工作区列表。
+    if (name === 'project') {
+      setTimeout(() => $('#projectBtn').click(), 0);
+    }
+
     $$('.scene-btn').forEach(b => b.classList.toggle('on', b.dataset.scene === name));
   }
 

@@ -306,6 +306,8 @@ public final class I18nKeys {
     public static final String UI_TITLEBAR_PROJECT_SWITCH = "ui.titlebar.project_switch";
     /** 项目浮层：打开文件夹。 */
     public static final String UI_TITLEBAR_OPEN_FOLDER = "ui.titlebar.open_folder";
+    /** 项目浮层：最近工作区分组标题。 */
+    public static final String UI_TITLEBAR_RECENT = "ui.titlebar.recent";
     /** 目录选择器标题。 */
     public static final String UI_TITLEBAR_CHOOSE_FOLDER = "ui.titlebar.choose_folder";
     /** 标题栏：Agent 与状态摘要。 */

@@ -188,6 +188,9 @@ public final class Workbench extends StackPane {
   /** stderr 保留行数上限。 */
   private static final int OUTPUT_MAX_LINES = 2_000;
 
+  /** 最近工作区最多展示 / 保存的数量。 */
+  private static final int MAX_RECENT_WORKSPACES = 5;
+
   /** 工作区文件树。 */
   private final WorkspacePanelView workspaceView = new WorkspacePanelView();
 
@@ -1347,6 +1350,7 @@ public final class Workbench extends StackPane {
     if (!Files.isDirectory(next) || next.equals(projectRoot)) {
       return;
     }
+    Path previous = projectRoot;
     projectRoot = next;
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
@@ -1360,21 +1364,56 @@ public final class Workbench extends StackPane {
     refreshWorkspace();
     updateTitleBar(tabBar.selectedId());
     updateStatus();
-    SettingsRuntime.remember(SettingsRuntime.current().withWorkspace(next.toString()));
+
+    List<String> recent = new ArrayList<>();
+    recent.add(next.toString());
+    if (previous != null) {
+      recent.add(previous.toString());
+    }
+    recent.addAll(SettingsRuntime.current().ui().recentWorkspaces());
+    SettingsRuntime.remember(SettingsRuntime.current()
+        .withWorkspace(next.toString())
+        .withRecentWorkspaces(recent));
   }
 
   /**
-   * 重建项目浮层：Open folder + 当前工作区勾选。
+   * 重建项目浮层：Open folder + 最近工作区（当前项勾选）。
    */
   private void rebuildProjectMenu() {
     projectPopover.clear();
     projectPopover.addItem(I18n.get(I18nKeys.UI_TITLEBAR_OPEN_FOLDER),
         lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-popover-icon"), this::chooseWorkspace);
     projectPopover.addSeparator();
-    projectPopover.addItem(projectName.getText(),
-            lucide(LucideIcon.Glyph.FOLDER, 14, "fx-popover-icon"), null)
-        .checkable(true)
-        .checked(true);
+    projectPopover.addTitle(I18n.get(I18nKeys.UI_TITLEBAR_RECENT));
+
+    // 当前工作区永远在列表里（即使还没写进最近列表），再按最近顺序补其它目录
+    java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
+    if (projectRoot != null) {
+      candidates.add(projectRoot.toString());
+    }
+    candidates.addAll(SettingsRuntime.current().ui().recentWorkspaces());
+
+    int shown = 0;
+    for (String value : candidates) {
+      Path dir;
+      try {
+        dir = Path.of(value).toAbsolutePath().normalize();
+      } catch (RuntimeException e) {
+        continue;
+      }
+      if (!Files.isDirectory(dir)) {
+        continue;
+      }
+      Path name = dir.getFileName();
+      boolean current = projectRoot != null && dir.equals(projectRoot);
+      projectPopover.addItem(name == null ? dir.toString() : name.toString(),
+              lucide(LucideIcon.Glyph.FOLDER, 14, "fx-popover-icon"), () -> switchWorkspace(dir))
+          .checkable(true)
+          .checked(current);
+      if (++shown >= MAX_RECENT_WORKSPACES) {
+        break;
+      }
+    }
   }
 
   /**
