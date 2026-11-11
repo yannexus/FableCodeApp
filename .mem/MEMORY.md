@@ -193,6 +193,8 @@
 - **顺序**：会话流按「文字段 → 工具段 → 后续文字」拆成独立消息节点，工具段不带流式光标；工具段在 `items` 的插入位置必须记下（审批块可能插在它后面），否则失败重建会颠倒顺序。
 - **stderr 消费**：`AcpProcessManager` 传入自定义 consumer 时，`AcpStderrPump` **不再**自动写 `AGENT_STDERR` 日志；服务侧 consumer 必须自己 `AppLog.infoRaw` 再发 `Event.AgentStderr`。
 - **抽屉**：生产路径在 `SessionController` 创建时绑定 Activity / Output（`Workbench.bindProductionDrawers`）；Activity 行按 `toolCallId` 原地替换，Output 环形队列上限 2000 行。
+- **偏好文件**：`data/settings.json` 由 `SettingsStore` 读写（损坏/缺失回退默认，原子写 + `.bak`），`SettingsRuntime.initialize()` 在启动时套用日志配置；`SettingsRuntime.save()` 落盘后重启日志子系统，级别与 UI 缓冲即时生效，轮转参数下次启动生效。
+- **预览守卫**：`fablecode.preview` 与 `fablecode.shot` 路径不读不写 settings.json；窗口几何与面板/抽屉布局只由生产入口保存（`FxApp.saveWindowState` + `Workbench.layoutSnapshot`）。
 
 ## 已知风险与坑
 

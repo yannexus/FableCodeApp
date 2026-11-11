@@ -622,10 +622,21 @@ HTTP 服务（`transport=http`，无子进程）：
 
 ```json
 {
+  "version": 1,
   "activeAgent": "opencode",
   "ui": {
     "theme": "dark",
-    "locale": "en-US"
+    "locale": "en-US",
+    "window": { "width": 1440, "height": 900, "maximized": false },
+    "layout": {
+      "leftWidth": 256,
+      "rightWidth": 288,
+      "drawerHeight": 200,
+      "drawerTab": "activity",
+      "leftPanel": "workspace",
+      "leftCollapsed": false,
+      "rightCollapsed": true
+    }
   },
   "git": {
     "enabled": true,
@@ -639,17 +650,22 @@ HTTP 服务（`transport=http`，无子进程）：
     "logAcpPayload": false,
     "logUserContent": false,
     "jsonLines": false,
+    "maxPayloadLogKb": 16,
     "maxFileSizeMb": 8,
+    "maxRollFiles": 5,
     "retainDays": 7,
     "maxTotalSizeMb": 50,
     "queueCapacity": 8192,
-    "uiBufferLines": 2000
+    "uiBufferLines": 2000,
+    "stderrMaxTotalMb": 20
   }
 }
 ```
 
 - `activeAgent` 引用 `acp/acp.json` 中的 `agents[].id`；引用无效时回退 `defaultAgent`。
 - `ui.locale` 第 1 版仅接受 `en-US`；非法值回退到 `en-US` 并记录一条 `WARN` 到 `APP` 通道。第 1 版不提供语言切换 UI，配置项为后续扩展预留。
+- `ui.window` / `ui.layout` 只由生产入口读写：预览（`-Dfablecode.preview`）与离屏截图（`-Dfablecode.shot`）不读不写，保证场景图可复现。退出时保存窗口几何与面板 / 抽屉布局；数值越界按 §3.2 的 min / max 回退。
+- `logging` 在启动时套用到日志子系统；在设置页保存后级别与 UI 缓冲即时生效，轮转 / 保留策略下次启动生效。`acpProtocolLevel` 的 `OFF` 在 `LogConfig` 里没有对应档位，按 `ERROR` 处理（只留错误）。
 - 用户偏好与程序文件分离，便于更新程序时保留数据。
 - 密钥不应保存在 `settings.json`、`acp/acp.json` 或普通日志中；模型密钥优先交由 CLI 自身配置管理。
 
