@@ -16,6 +16,7 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -195,6 +196,64 @@ class AcpSessionServiceTest {
 
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 历史恢复：session/load 回放用户消息 / 文本 / 工具调用，完成后发 HistoryLoaded。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void restoreReplaysHistory() throws Exception {
+        startConnection();
+        newService();
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        JsonNode load = request("session/load");
+        assertEquals("sess_old", load.path("params").path("sessionId").asText());
+        assertEquals(Path.of(".").toAbsolutePath().normalize().toString(),
+                load.path("params").path("cwd").asText());
+
+        notifyUserChunk("old question");
+        notifyChunk("old answer");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
+                + "\"sessionId\":\"sess_old\",\"update\":{\"sessionUpdate\":\"tool_call\","
+                + "\"toolCallId\":\"call_1\",\"title\":\"Read file\",\"kind\":\"read\","
+                + "\"status\":\"in_progress\",\"locations\":[{\"path\":\"/tmp/a.txt\"}]}}}");
+        respond(load, "{\"configOptions\":[]}");
+
+        List<AcpSessionService.Event> events = new ArrayList<>();
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            events.add(event);
+        } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), events.get(0));
+        assertTrue(events.contains(new AcpSessionService.Event.UserMessageChunk("old question")));
+        assertTrue(events.contains(new AcpSessionService.Event.TextChunk("old answer")));
+        assertTrue(events.stream().anyMatch(e -> e instanceof AcpSessionService.Event.ToolUpdated));
+        assertEquals("sess_old", service.currentSessionId());
+    }
+
+    /**
+     * Agent 不支持 loadSession 时直接失败，不发 session/load。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void restoreWithoutCapabilityFails() throws Exception {
+        startConnection();
+        newService();
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Failed(I18nKeys.ACP_ERROR_LOAD_UNSUPPORTED), take());
     }
 
     /**
@@ -407,6 +466,18 @@ class AcpSessionServiceTest {
     private void notifyChunk(String text) throws IOException {
         writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
                 + "\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\","
+                + "\"content\":{\"type\":\"text\",\"text\":\"" + text + "\"}}}}");
+    }
+
+    /**
+     * 推一段 user_message_chunk 通知。
+     *
+     * @param text 文本片段
+     * @throws IOException 写入失败
+     */
+    private void notifyUserChunk(String text) throws IOException {
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
+                + "\"sessionId\":\"sess_old\",\"update\":{\"sessionUpdate\":\"user_message_chunk\","
                 + "\"content\":{\"type\":\"text\",\"text\":\"" + text + "\"}}}}");
     }
 

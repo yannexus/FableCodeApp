@@ -240,6 +240,9 @@ public final class Workbench extends StackPane {
   /** 会话索引（{@code data/sessions.json}）；预览路径为 {@code null}，不读不写。 */
   private SessionIndex sessionIndex;
 
+  /** 最近一次读到的会话记录（点击恢复时需要 cwd / Agent）。 */
+  private final Map<String, SessionRecord> sessionRecords = new LinkedHashMap<>();
+
   /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
   private Instant agentConfigMtime;
 
@@ -915,6 +918,20 @@ public final class Workbench extends StackPane {
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
     sessionsView.setOnSelect(session -> {
+      SessionRecord record = sessionRecords.get(session.id());
+      // 历史会话的 cwd 可能不是当前工作区：先切工作区，服务才能用同一 cwd 恢复
+      if (preview.isBlank() && record != null && projectRoot != null
+          && record.cwd() != null && !record.cwd().isBlank()) {
+        try {
+          Path cwd = Path.of(record.cwd()).toAbsolutePath().normalize();
+          if (!cwd.equals(projectRoot)) {
+            switchWorkspace(cwd);
+          }
+        } catch (RuntimeException e) {
+          AppLog.warn(LogChannel.APP, "session_restore_bad_cwd id={0} error={1}",
+              record.id(), e.getClass().getSimpleName());
+        }
+      }
       if (sessionPane != null) {
         sessionPane.setSessionTitle(session.title());
         if (tabBar.item("session") != null) {
@@ -923,6 +940,9 @@ public final class Workbench extends StackPane {
       }
       openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
           List.of(), session.state(), session.agent());
+      if (preview.isBlank() && record != null && sessionController != null) {
+        sessionController.restore(record.id(), agentIdOf(record.agent()));
+      }
     });
 
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
@@ -1377,6 +1397,24 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 会话记录里的 Agent 显示名 → 配置 id。
+   *
+   * @param displayName 显示名
+   * @return 配置 id；找不到返回空串（用默认 Agent）
+   */
+  private String agentIdOf(String displayName) {
+    if (displayName == null || displayName.isBlank()) {
+      return "";
+    }
+    for (Agent agent : configuredAgents) {
+      if (agent.name().equalsIgnoreCase(displayName)) {
+        return agent.id();
+      }
+    }
+    return "";
+  }
+
+  /**
    * 重建项目浮层：Open folder + 最近工作区（当前项勾选）。
    */
   private void rebuildProjectMenu() {
@@ -1577,7 +1615,9 @@ public final class Workbench extends StackPane {
     }
     Instant now = Instant.now();
     List<Session> sessions = new ArrayList<>();
+    sessionRecords.clear();
     for (SessionRecord record : sessionIndex.load()) {
+      sessionRecords.put(record.id(), record);
       sessions.add(new Session(record.id(),
           record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
           record.agent(),

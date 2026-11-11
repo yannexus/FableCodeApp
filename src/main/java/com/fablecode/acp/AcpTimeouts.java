@@ -19,6 +19,9 @@ public final class AcpTimeouts {
     /** {@code session/prompt} 超时（模型推理与工具执行可能较慢）。 */
     public static final long PROMPT_MS = 180_000L;
 
+    /** {@code session/load} 超时（历史回放可能包含大量消息与工具块）。 */
+    public static final long SESSION_LOAD_MS = 120_000L;
+
     /** 关闭子进程时等待正常退出的秒数。 */
     public static final long CLOSE_GRACE_SECONDS = 5L;
 

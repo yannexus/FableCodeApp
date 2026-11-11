@@ -17,4 +17,14 @@ public record AcpInitializeResult(
         AcpAgentInfo agentInfo,
         JsonNode authMethods,
         JsonNode raw) {
+
+    /**
+     * Agent 是否声明支持 {@code session/load}。
+     *
+     * @return true 表示可恢复历史会话
+     */
+    public boolean supportsLoadSession() {
+        return agentCapabilities != null
+                && agentCapabilities.path("loadSession").asBoolean(false);
+    }
 }

@@ -105,6 +105,10 @@ public final class I18nKeys {
     public static final String ACP_ERROR_SESSION_CREATE = "acp.error.session_create";
     /** 提示词请求失败。 */
     public static final String ACP_ERROR_PROMPT = "acp.error.prompt";
+    /** 历史会话恢复失败。 */
+    public static final String ACP_ERROR_SESSION_LOAD = "acp.error.session_load";
+    /** Agent 不支持 session/load。 */
+    public static final String ACP_ERROR_LOAD_UNSUPPORTED = "acp.error.load_unsupported";
 
     /** 命令行用法。 */
     public static final String CLI_USAGE = "cli.usage";

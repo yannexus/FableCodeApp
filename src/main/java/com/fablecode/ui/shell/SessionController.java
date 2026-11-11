@@ -59,6 +59,9 @@ final class SessionController {
     /** 是否有一轮提示词在进行中。 */
     private boolean sending;
 
+    /** 是否正在恢复历史会话（回放期间禁止发送 / 停止）。 */
+    private boolean restoring;
+
     /** 当前待处理的审批块；同一时刻只会有一条。 */
     private ApprovalRequest activeApproval;
 
@@ -176,12 +179,38 @@ final class SessionController {
     }
 
     /**
+     * 恢复历史会话：清空当前视图，由服务回放历史事件后重建。
+     *
+     * @param sessionId 会话 ID
+     * @param agentId   Agent 配置 id；空串表示用默认 Agent
+     */
+    void restore(String sessionId, String agentId) {
+        if (sending || restoring || sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        restoring = true;
+        lastPrompt = "";
+        activeApproval = null;
+        toolCalls.clear();
+        toolSegmentOpen = false;
+        toolSegmentIndex = -1;
+        items.clear();
+        pane.setItems(items);
+        pane.setSessionId(sessionId);
+        pane.setState(WorkbenchModel.SessionState.RUNNING);
+        if (agentId != null && !agentId.isBlank()) {
+            service.selectAgent(agentId);
+        }
+        service.restore(sessionId);
+    }
+
+    /**
      * 用户发送一条提示词。
      *
      * @param text 输入文本
      */
     private void send(String text) {
-        if (sending || text == null || text.isBlank()) {
+        if (sending || restoring || text == null || text.isBlank()) {
             return;
         }
         // 上一轮若留下未处理的审批块，先按取消收尾，保证一个提示词只有一条审批
@@ -206,7 +235,7 @@ final class SessionController {
      * 用户点 Stop。
      */
     private void stop() {
-        if (!sending) {
+        if (!sending || restoring) {
             return;
         }
         if (activeApproval != null) {
@@ -238,6 +267,12 @@ final class SessionController {
                 pane.conversation().appendStreamingChunk(chunk.text());
             }
             case AcpSessionService.Event.ToolUpdated tool -> onToolUpdated(tool.state());
+            case AcpSessionService.Event.UserMessageChunk user -> onUserMessage(user.text());
+            case AcpSessionService.Event.HistoryLoaded loaded -> {
+                restoring = false;
+                pane.setSessionId(loaded.sessionId());
+                finish();
+            }
             case AcpSessionService.Event.AgentStderr stderr -> onStderr.accept(stderr.line());
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
             case AcpSessionService.Event.Completed completed -> finish();
@@ -258,6 +293,19 @@ final class SessionController {
             return;
         }
         onActivity.accept(new SessionActivity(sessionId, agentName, prompt, Instant.now()));
+    }
+
+    /**
+     * 历史回放中的用户消息：先定稿上一段 Agent 正文 / 工具行，再插入用户消息。
+     *
+     * @param text 用户消息原文
+     */
+    private void onUserMessage(String text) {
+        finalizeStreaming();
+        closeToolSegment();
+        ChatMessage message = ChatMessage.user(text, "");
+        items.add(message);
+        pane.addItem(message);
     }
 
     /**
@@ -455,6 +503,7 @@ final class SessionController {
      */
     private void fail(String messageKey) {
         sending = false;
+        restoring = false;
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));

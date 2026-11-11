@@ -215,6 +215,25 @@ public final class AcpClient implements AutoCloseable {
     }
 
     /**
+     * 恢复已有会话：Agent 会在响应前通过 {@code session/update} 回放历史。
+     *
+     * @param sessionId 会话 ID
+     * @param cwd       会话工作目录，必须与创建时一致
+     * @return 会话信息（configOptions）
+     * @throws AcpRequestException 会话不存在 / cwd 不一致 / Agent 不支持
+     */
+    public AcpSession loadSession(String sessionId, Path cwd) {
+        Objects.requireNonNull(sessionId, "sessionId");
+        Objects.requireNonNull(cwd, "cwd");
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("sessionId", sessionId);
+        params.put("cwd", cwd.toAbsolutePath().normalize().toString());
+        params.put("mcpServers", List.of());
+        JsonNode result = awaitResult("session/load", params, AcpTimeouts.SESSION_LOAD_MS);
+        return new AcpSession(sessionId, result.get("configOptions"));
+    }
+
+    /**
      * 发送文本提示词并等待本轮完成。
      *
      * @param sessionId 会话 ID

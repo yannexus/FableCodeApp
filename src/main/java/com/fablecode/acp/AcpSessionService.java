@@ -72,6 +72,14 @@ public final class AcpSessionService implements AutoCloseable {
         record TextChunk(String text) implements Event {
         }
 
+        /** 历史回放中的用户消息（{@code session/load}）。 */
+        record UserMessageChunk(String text) implements Event {
+        }
+
+        /** 历史会话恢复完成；此后 {@link #send(String)} 会续在原会话上。 */
+        record HistoryLoaded(String sessionId) implements Event {
+        }
+
         /**
          * 待审批的权限请求（UI 渲染行内审批块）。
          *
@@ -212,6 +220,9 @@ public final class AcpSessionService implements AutoCloseable {
     /** 当前 ACP 会话 ID。 */
     private String sessionId;
 
+    /** 当前客户端的初始化结果（能力判定用）；随 client 一起清空。 */
+    private AcpInitializeResult initializeResult;
+
     /** 本轮是否已取消：取消后不再发 Completed，避免终态重复。 */
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
@@ -346,6 +357,7 @@ public final class AcpSessionService implements AutoCloseable {
                 client.close();
                 client = null;
                 sessionId = null;
+                initializeResult = null;
                 AppLog.info(LogChannel.ACP, "session_service_agent_switch agentId={0}", next);
             }
             return true;
@@ -417,6 +429,7 @@ public final class AcpSessionService implements AutoCloseable {
             current = client;
             client = null;
             sessionId = null;
+            initializeResult = null;
         }
         if (current != null) {
             current.close();
@@ -462,11 +475,65 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * 懒启动：加载配置 → 起 Agent → initialize → session/new。
+     * 恢复历史会话：握手后调用 {@code session/load}，由 Agent 回放历史。
+     *
+     * <p>回放通过普通 {@link Event} 流出（用户消息 / 文本 / 工具调用），
+     * 完成后发 {@link Event.HistoryLoaded}；之后 {@link #send(String)} 续在原会话上。</p>
+     *
+     * @param sessionId 已有会话 ID
+     */
+    public void restore(String sessionId) {
+        if (sessionId == null || sessionId.isBlank() || closed.get()) {
+            return;
+        }
+        cancelled.set(false);
+        worker.execute(() -> runRestore(sessionId));
+    }
+
+    /**
+     * 在 worker 上恢复会话。
+     *
+     * @param targetId 会话 ID
+     */
+    private void runRestore(String targetId) {
+        try {
+            ensureClient();
+            AcpInitializeResult init;
+            synchronized (lock) {
+                init = initializeResult;
+            }
+            if (init == null || !init.supportsLoadSession()) {
+                emit(new Event.Failed(I18nKeys.ACP_ERROR_LOAD_UNSUPPORTED));
+                return;
+            }
+            AppLog.info(LogChannel.ACP, "session_service_load_start sessionId={0}", targetId);
+            AcpSession loaded = client.loadSession(targetId, cwd);
+            synchronized (lock) {
+                sessionId = targetId;
+            }
+            ModelOptions options = parseModelOptions(loaded.configOptions());
+            emit(new Event.Models(options.models(), options.current()));
+            AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
+            emit(new Event.HistoryLoaded(targetId));
+        } catch (StartFailure e) {
+            AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
+                    e.messageKey, String.valueOf(e.getCause()));
+            emit(new Event.Failed(e.messageKey));
+        } catch (AcpRequestException e) {
+            AppLog.error(LogChannel.ACP, "session_service_load_failed sessionId={0}", e, targetId);
+            emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD));
+        } catch (RuntimeException e) {
+            AppLog.error(LogChannel.ACP, "session_service_load_unexpected", e);
+            emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD));
+        }
+    }
+
+    /**
+     * 懒启动客户端：加载配置 → 起 Agent → initialize。
      *
      * @throws StartFailure 任一阶段失败（带对应文案 key）
      */
-    private void ensureStarted() throws StartFailure {
+    private void ensureClient() throws StartFailure {
         synchronized (lock) {
             if (client != null) {
                 return;
@@ -496,25 +563,45 @@ public final class AcpSessionService implements AutoCloseable {
                 throw new StartFailure(I18nKeys.ACP_ERROR_PROCESS_START, e);
             }
 
+            AcpInitializeResult init;
             try {
                 AppLog.info(LogChannel.ACP, "session_service_initialize_start agent={0}", agent.id());
-                launched.initialize();
+                init = launched.initialize();
             } catch (AcpRequestException e) {
                 closeQuietly(launched);
                 throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, e);
             }
+            initializeResult = init;
+            client = launched;
+            AppLog.info(LogChannel.ACP, "session_service_ready agent={0} loadSession={1}",
+                    agent.id(), init.supportsLoadSession());
+            emit(new Event.Started(agent.displayName()));
+        }
+    }
+
+    /**
+     * 懒启动：确保客户端与会话都存在（没有会话时 {@code session/new}）。
+     *
+     * @throws StartFailure 任一阶段失败（带对应文案 key）
+     */
+    private void ensureStarted() throws StartFailure {
+        ensureClient();
+        synchronized (lock) {
+            if (sessionId != null) {
+                return;
+            }
             AcpSession acpSession;
             try {
                 AppLog.info(LogChannel.ACP, "session_service_session_new_start cwd={0}", cwd);
-                acpSession = launched.newSession(cwd);
+                acpSession = client.newSession(cwd);
                 sessionId = acpSession.sessionId();
             } catch (AcpRequestException e) {
-                closeQuietly(launched);
+                closeQuietly(client);
+                client = null;
+                initializeResult = null;
                 throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, e);
             }
-            client = launched;
-            AppLog.info(LogChannel.ACP, "session_service_ready sessionId={0}", sessionId);
-            emit(new Event.Started(agent.displayName()));
+            AppLog.info(LogChannel.ACP, "session_service_session_ready sessionId={0}", sessionId);
             ModelOptions options = parseModelOptions(acpSession.configOptions());
             emit(new Event.Models(options.models(), options.current()));
         }
@@ -744,6 +831,13 @@ public final class AcpSessionService implements AutoCloseable {
             String text = update.update().path("content").path("text").asText("");
             if (!text.isEmpty()) {
                 emit(new Event.TextChunk(text));
+            }
+            return;
+        }
+        if ("user_message_chunk".equals(update.kind())) {
+            String text = update.update().path("content").path("text").asText("");
+            if (!text.isEmpty()) {
+                emit(new Event.UserMessageChunk(text));
             }
             return;
         }
