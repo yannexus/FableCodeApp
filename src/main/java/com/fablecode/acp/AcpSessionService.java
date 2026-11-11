@@ -848,7 +848,7 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * 原始输出摘要：常见字段优先，否则压缩 JSON。
+     * 原始输出摘要：OpenCode 把结果放在 {@code metadata}，优先取 diff / output / exit。
      *
      * @param rawOutput 原始输出
      * @return 摘要；没有输出时为空串
@@ -860,13 +860,79 @@ public final class AcpSessionService implements AutoCloseable {
         if (rawOutput.isTextual()) {
             return clip(rawOutput.asText(""), 2_000);
         }
+        if (!rawOutput.isObject()) {
+            return clip(rawOutput.toString(), 800);
+        }
+        JsonNode metadata = rawOutput.get("metadata");
+        if (metadata != null && metadata.isObject()) {
+            String diff = text(metadata, "diff");
+            if (!diff.isBlank()) {
+                return summarizeDiff(diff);
+            }
+            String output = text(metadata, "output");
+            if (!output.isBlank()) {
+                return clip(output, 2_000);
+            }
+            for (String key : List.of("stdout", "stderr", "text")) {
+                String value = text(metadata, key);
+                if (!value.isBlank()) {
+                    return clip(value, 2_000);
+                }
+            }
+        }
         for (String key : List.of("output", "stdout", "stderr", "text", "content", "result")) {
             String value = text(rawOutput, key);
             if (!value.isBlank()) {
                 return clip(value, 2_000);
             }
         }
+        if (rawOutput.hasNonNull("error")) {
+            return clip(rawOutput.path("error").asText(""), 800);
+        }
         return clip(rawOutput.toString(), 800);
+    }
+
+    /**
+     * 统一 diff 压成 {@code path (+N/-M)}，避免把整段补丁倒进详情。
+     *
+     * @param diff 统一 diff
+     * @return 摘要
+     */
+    private static String summarizeDiff(String diff) {
+        String path = "";
+        int additions = 0;
+        int deletions = 0;
+        for (String line : diff.split("\n", -1)) {
+            if (line.startsWith("+++ ") || line.startsWith("--- ")) {
+                if (path.isBlank()) {
+                    path = stripDiffPrefix(line.substring(4).trim());
+                }
+                continue;
+            }
+            if (line.startsWith("+")) {
+                additions++;
+            } else if (line.startsWith("-")) {
+                deletions++;
+            }
+        }
+        if (path.isBlank()) {
+            return clip(diff.replace('\n', ' '), 500);
+        }
+        return path + " (+" + additions + "/-" + deletions + ")";
+    }
+
+    /**
+     * 去掉 diff 路径前缀 {@code a/}、{@code b/} 与时间戳。
+     *
+     * @param value 原始路径行
+     * @return 路径
+     */
+    private static String stripDiffPrefix(String value) {
+        String path = value.split("\t", 2)[0].trim();
+        if (path.startsWith("a/") || path.startsWith("b/")) {
+            path = path.substring(2);
+        }
+        return path;
     }
 
     /**

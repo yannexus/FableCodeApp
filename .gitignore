@@ -40,4 +40,4 @@ build/
 .workbuddy/
 
 ### 运行期目录（开发时不带 -Dfablecode.home 会在仓库根生成）###
-acp/
+/acp/
