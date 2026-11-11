@@ -64,6 +64,16 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
     }
 
     /**
+     * 替换当前工作区。
+     *
+     * @param value 工作区绝对路径；空串表示跟随启动目录
+     * @return 新偏好
+     */
+    public AppSettings withWorkspace(String value) {
+        return new AppSettings(version, activeAgent, ui.withWorkspace(value), logging);
+    }
+
+    /**
      * 替换日志偏好。
      *
      * @param value 新值
@@ -86,12 +96,13 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
     /**
      * 界面偏好。
      *
-     * @param theme  主题 id（当前只有 dark）
-     * @param locale 语言（当前只有 en-US）
-     * @param window 窗口几何
-     * @param layout 面板 / 抽屉布局
+     * @param theme     主题 id（当前只有 dark）
+     * @param locale    语言（当前只有 en-US）
+     * @param window    窗口几何
+     * @param layout    面板 / 抽屉布局
+     * @param workspace 上次打开的工作区绝对路径；空串表示跟随启动目录
      */
-    public record Ui(String theme, String locale, Window window, Layout layout) {
+    public record Ui(String theme, String locale, Window window, Layout layout, String workspace) {
 
         /**
          * 规范化字段。
@@ -101,6 +112,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             locale = locale == null || locale.isBlank() ? "en-US" : locale;
             window = window == null ? Window.defaults() : window;
             layout = layout == null ? Layout.defaults() : layout;
+            workspace = workspace == null ? "" : workspace;
         }
 
         /**
@@ -109,7 +121,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 默认值
          */
         public static Ui defaults() {
-            return new Ui("dark", "en-US", Window.defaults(), Layout.defaults());
+            return new Ui("dark", "en-US", Window.defaults(), Layout.defaults(), "");
         }
 
         /**
@@ -119,7 +131,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWindow(Window value) {
-            return new Ui(theme, locale, value, layout);
+            return new Ui(theme, locale, value, layout, workspace);
         }
 
         /**
@@ -129,7 +141,17 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withLayout(Layout value) {
-            return new Ui(theme, locale, window, value);
+            return new Ui(theme, locale, window, value, workspace);
+        }
+
+        /**
+         * 替换工作区。
+         *
+         * @param value 工作区绝对路径
+         * @return 新界面偏好
+         */
+        public Ui withWorkspace(String value) {
+            return new Ui(theme, locale, window, layout, value);
         }
     }
 

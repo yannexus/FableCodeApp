@@ -19,6 +19,7 @@ import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIconButton;
+import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.components.FSidePanel;
 import com.fablecode.ui.components.FStatusBar;
@@ -35,10 +36,10 @@ import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fablecode.workspace.FileContent;
 import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.util.ArrayDeque;
+import java.time.Instant;import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -50,12 +51,15 @@ import java.util.concurrent.Executors;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
 
 /**
  * 工作台主体：标题栏内容 + 活动栏 + 左右面板 + 中央页签区 + 状态栏。
@@ -198,6 +202,9 @@ public final class Workbench extends StackPane {
 
   /** 生产路径的会话服务接线；预览场景为 null（AGENTS.md §6.3 第 8 条：fixture 不接生产路径）。 */
   private SessionController sessionController;
+
+  /** 标题栏项目按钮的浮层（Open folder… + 当前工作区）。 */
+  private final FPopover projectPopover = new FPopover();
 
   /** 工作区服务：目录扫描 / 文件读取 / Git 汇总。 */
   private final WorkspaceService workspaceService = new WorkspaceService();
@@ -1116,6 +1123,18 @@ public final class Workbench extends StackPane {
         lucide(LucideIcon.Glyph.CHEVRON_DOWN, 14, "fx-title-project-chevron"));
     project.getStyleClass().add("fx-title-project");
     project.setAlignment(Pos.CENTER_LEFT);
+    // 项目按钮：原型 .btn-project 打开 .project-pop（Open folder… + 当前工作区）
+    project.setFocusTraversable(true);
+    project.setAccessibleRole(AccessibleRole.BUTTON);
+    project.setAccessibleText(I18n.get(I18nKeys.UI_TITLEBAR_PROJECT_SWITCH));
+    project.setOnMouseClicked(event -> projectPopover.toggle());
+    project.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
+        projectPopover.toggle();
+        event.consume();
+      }
+    });
+    projectPopover.attach(project, FPopover.Placement.BELOW).onBeforeShow(this::rebuildProjectMenu);
 
     Region sep = new Region();
     sep.getStyleClass().add("fx-title-sep");
@@ -1266,6 +1285,99 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 启动工作区：`-Dfablecode.project` 优先，其次上次保存的目录，最后进程目录。
+   *
+   * @return 绝对路径
+   */
+  private Path resolveStartupWorkspace() {
+    if (!System.getProperty(AppPaths.PROJECT_PROPERTY, "").isBlank()) {
+      return AppPaths.projectRoot();
+    }
+    String saved = SettingsRuntime.current().ui().workspace();
+    if (!saved.isBlank()) {
+      try {
+        Path path = Path.of(saved).toAbsolutePath().normalize();
+        if (Files.isDirectory(path)) {
+          return path;
+        }
+      } catch (RuntimeException e) {
+        // 非法路径按未保存处理
+      }
+    }
+    return AppPaths.projectRoot();
+  }
+
+  /**
+   * 当前工作区。
+   *
+   * @return 绝对路径，可能为 null
+   */
+  public Path workspaceRoot() {
+    return projectRoot;
+  }
+
+  /**
+   * 选择工作区目录（生产入口）。
+   */
+  private void chooseWorkspace() {
+    if (!preview.isBlank()) {
+      return;
+    }
+    DirectoryChooser chooser = new DirectoryChooser();
+    chooser.setTitle(I18n.get(I18nKeys.UI_TITLEBAR_CHOOSE_FOLDER));
+    if (projectRoot != null && Files.isDirectory(projectRoot)) {
+      chooser.setInitialDirectory(projectRoot.toFile());
+    }
+    File chosen = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
+    if (chosen != null) {
+      switchWorkspace(chosen.toPath());
+    }
+  }
+
+  /**
+   * 切换工作区：更新标题 / 文件树 / Git，关闭旧页签并开一个绑定新 cwd 的会话。
+   *
+   * @param target 新目录
+   */
+  void switchWorkspace(Path target) {
+    if (!preview.isBlank() || target == null) {
+      return;
+    }
+    Path next = target.toAbsolutePath().normalize();
+    if (!Files.isDirectory(next) || next.equals(projectRoot)) {
+      return;
+    }
+    projectRoot = next;
+    Path name = next.getFileName();
+    projectName.setText(name == null ? next.toString() : name.toString());
+    // 工作区变了：旧会话 cwd、文件树、Git 快照都失效，关掉全部页签后重新开会话
+    tabBar.closeAll();
+    panes.clear();
+    sessionPane = null;
+    settingsPane = null;
+    openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
+        List.of(), SessionState.IDLE, currentAgentName());
+    refreshWorkspace();
+    updateTitleBar(tabBar.selectedId());
+    updateStatus();
+    SettingsRuntime.remember(SettingsRuntime.current().withWorkspace(next.toString()));
+  }
+
+  /**
+   * 重建项目浮层：Open folder + 当前工作区勾选。
+   */
+  private void rebuildProjectMenu() {
+    projectPopover.clear();
+    projectPopover.addItem(I18n.get(I18nKeys.UI_TITLEBAR_OPEN_FOLDER),
+        lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-popover-icon"), this::chooseWorkspace);
+    projectPopover.addSeparator();
+    projectPopover.addItem(projectName.getText(),
+            lucide(LucideIcon.Glyph.FOLDER, 14, "fx-popover-icon"), null)
+        .checkable(true)
+        .checked(true);
+  }
+
+  /**
    * 应用预览场景；生产路径走空态。
    */
   private void applyScene() {
@@ -1344,7 +1456,7 @@ public final class Workbench extends StackPane {
    * （DESIGN.md §12）。</p>
    */
   private void initProduction() {
-    projectRoot = AppPaths.projectRoot();
+    projectRoot = resolveStartupWorkspace();
     if (Files.isDirectory(projectRoot)) {
       Path name = projectRoot.getFileName();
       if (name != null) {

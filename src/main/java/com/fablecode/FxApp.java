@@ -2,6 +2,7 @@ package com.fablecode;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.FxWindow;
@@ -167,9 +168,12 @@ public final class FxApp extends Application {
     double width = maximized ? current.width() : stage.getWidth();
     double height = maximized ? current.height() : stage.getHeight();
     AppSettings.Window geometry = new AppSettings.Window(width, height, maximized);
-    SettingsRuntime.store().update(settings -> settings
-        .withWindow(geometry)
-        .withLayout(workbench.layoutSnapshot()));
+    String workspace = System.getProperty(AppPaths.PROJECT_PROPERTY, "").isBlank()
+        && workbench.workspaceRoot() != null ? workbench.workspaceRoot().toString() : null;
+    SettingsRuntime.store().update(settings -> {
+      AppSettings next = settings.withWindow(geometry).withLayout(workbench.layoutSnapshot());
+      return workspace == null ? next : next.withWorkspace(workspace);
+    });
   }
 
   /**

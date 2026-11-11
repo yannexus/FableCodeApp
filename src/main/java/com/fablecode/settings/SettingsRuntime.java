@@ -66,4 +66,18 @@ public final class SettingsRuntime {
         LogSystem.initialize(next.logging().toLogConfig(AppPaths.logsDirectory()));
         return true;
     }
+
+    /**
+     * 保存偏好但不重启日志子系统（工作区 / 窗口几何等非日志字段用）。
+     *
+     * @param next 新偏好
+     * @return {@code false} 表示落盘失败（内存值不变）
+     */
+    public static synchronized boolean remember(AppSettings next) {
+        if (next == null || !store().save(next)) {
+            return false;
+        }
+        current = next;
+        return true;
+    }
 }

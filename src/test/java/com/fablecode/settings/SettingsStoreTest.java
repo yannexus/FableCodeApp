@@ -32,6 +32,7 @@ class SettingsStoreTest {
         assertEquals(1440, settings.ui().window().width());
         assertEquals("INFO", settings.logging().level());
         assertTrue(settings.ui().layout().rightCollapsed());
+        assertEquals("", settings.ui().workspace());
     }
 
     /**
@@ -44,7 +45,8 @@ class SettingsStoreTest {
                 .withWindow(new AppSettings.Window(1200, 760, true))
                 .withLayout(new AppSettings.Layout(300, 320, 240, "output", "sessions", true, false))
                 .withLogging(logging("DEBUG"))
-                .withActiveAgent("opencode");
+                .withActiveAgent("opencode")
+                .withWorkspace("D:/work/demo");
 
         assertTrue(store.save(settings));
         AppSettings loaded = store.load();
@@ -56,6 +58,7 @@ class SettingsStoreTest {
         assertEquals("output", loaded.ui().layout().drawerTab());
         assertEquals("DEBUG", loaded.logging().level());
         assertEquals("opencode", loaded.activeAgent());
+        assertEquals("D:/work/demo", loaded.ui().workspace());
     }
 
     /**
