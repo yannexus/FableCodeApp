@@ -189,6 +189,7 @@
 ## 阶段 B 工具活动事实（2026-11-11）
 
 - **工具事件**：`tool_call` / `tool_call_update` 由 `AcpSessionService.describeToolCall` 解析成 `ToolCallState`（缺失字段＝空串），UI 侧 `ToolCallEntry` 只覆盖非空字段；首次进入终态时锁定结束时间。
+- **OpenCode 适配器**：kind 映射 `shell→execute`、`webfetch→fetch`、`edit/patch/write→edit`、`grep/glob→search`、`read→read`、`subagent→think`；**completed 更新不带 kind/title/rawInput**，必须保留旧值；`rawOutput` 在 `metadata` 下（bash：output/exit；edit：diff/filediff），工具详情优先取 `metadata.diff` 压缩成 `path (+N/-M)`、`metadata.output` 原文。
 - **顺序**：会话流按「文字段 → 工具段 → 后续文字」拆成独立消息节点，工具段不带流式光标；工具段在 `items` 的插入位置必须记下（审批块可能插在它后面），否则失败重建会颠倒顺序。
 - **stderr 消费**：`AcpProcessManager` 传入自定义 consumer 时，`AcpStderrPump` **不再**自动写 `AGENT_STDERR` 日志；服务侧 consumer 必须自己 `AppLog.infoRaw` 再发 `Event.AgentStderr`。
 - **抽屉**：生产路径在 `SessionController` 创建时绑定 Activity / Output（`Workbench.bindProductionDrawers`）；Activity 行按 `toolCallId` 原地替换，Output 环形队列上限 2000 行。
