@@ -196,10 +196,11 @@
 
 ### 此后变更（新条目加在最上面）
 
-- **2026-11-11 · §9.2 `settings.json` 补 UI 状态与日志字段**：新增 `ui.window`（宽 / 高 / 最大化）与
-  `ui.layout`（左右面板宽与折叠、抽屉高与页签、左面板内容）；`logging` 补上原示例缺的
-  `maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb`。明确预览 / 离屏截图不读不写该文件，
-  `acpProtocolLevel=OFF` 映射到 `ERROR`，轮转参数下次启动生效。
+- **2026-11-11 · §9.2 `settings.json` 补 UI 状态与日志字段**：新增 `ui.window`（宽 / 高 / 最大化）、
+  `ui.workspace`（上次工作区）与 `ui.layout`（左右面板宽与折叠、抽屉高与页签、左面板内容）；
+  `logging` 补上原示例缺的 `maxPayloadLogKb` / `maxRollFiles` / `stderrMaxTotalMb`。
+  明确预览 / 离屏截图不读不写该文件，`acpProtocolLevel=OFF` 映射到 `ERROR`，轮转参数下次启动生效；
+  工作区启动优先级与切换行为同步写入正文。
 - **2026-11-08 · 修订历史迁出文档**：删掉「文档版本 0.9」与「本次修订」两行，正文改为直接维护。
   原内容见下方「迁移基线」。
 

@@ -10,7 +10,8 @@
   流式追底 / Jump to latest 2026-11-11 落地（用户上滚暂停跟底、未读累计、点胶囊回底，原型补 `jump` 场景）；
   工具活动接真实数据 2026-11-11 落地（`tool_call` / `tool_call_update` → 会话工具段 + Activity 抽屉，
   Output 抽屉接脱敏 Agent stderr）；用户偏好持久化 2026-11-11 落地（`data/settings.json`：
-  窗口几何 / 面板抽屉布局 / 日志偏好，设置页 Logging 保存后级别与缓冲即时生效）。
+  窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好，设置页 Logging 保存后级别与缓冲即时生效，
+  标题栏项目菜单可切换工作区）。
   25 个原型场景均可用离屏渲染复现（`settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张）；
   会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都是真实控件，
   **弹窗是真正的 owned 模态子窗口**（`ui/dialog/FxDialog`，标题栏 = `FTitleBar`，旧 `FModal` 已删除）；
@@ -55,8 +56,9 @@
   合并增量；`ConversationView.updateToolSegment` 把文字 / 工具 / 后续文字分成独立消息段，保持真实顺序；
   `Workbench` 的 Activity 行按 ID 就地刷新，Output 接 `Event.AgentStderr`（脱敏、截断） |
 | 用户偏好（阶段 B 第 6 项） | `settings/AppSettings` + `SettingsStore`（容错加载、原子写 + `.bak`）+ `SettingsRuntime`
-  （启动套用日志、保存后即时生效）；`data/settings.json` 存窗口几何 / 面板抽屉布局 / 日志偏好；
-  退出保存，预览与截图路径不读不写。**最近工作区切换未做**（当前工作区固定为启动目录） |
+  （启动套用日志、保存后即时生效）；`data/settings.json` 存窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好；
+  退出保存，预览与截图路径不读不写。标题栏项目菜单（`.project-pop`）可 `Open folder…` 切换工作区，
+  切换后关闭旧页签并用新 cwd 重开会话。**只保留一个上次工作区，没有最近列表** |
 | 真实数据源（阶段 B 第 3 项） | `workspace/WorkspaceService` + `ui/shell/WorkspaceModelMapper` / `LogModelMapper`；
   生产按 `AppPaths.projectRoot()` 后台扫描目录与 git，回填文件树 / 分支条 / Git 面板 / 状态栏；
   Agent 来自 `acp/acp.json`（回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`；
@@ -178,9 +180,9 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
   - [x] 工具活动接真实数据（2026-11-11）：`tool_call` / `tool_call_update` 经 `ToolCallState` 事件进入
     `ToolCallEntry` 增量合并；会话流按「文字 → 工具段 → 文字」分段保持顺序；Activity 抽屉按 ID 原地刷新，
     Output 接脱敏 stderr；`ToolState.CANCELLED` 与 rejected 文案补齐。
-  - [x] 用户偏好持久化（2026-11-11）：`data/settings.json` 存窗口几何 / 面板抽屉布局 / 日志偏好；
+  - [x] 用户偏好持久化（2026-11-11）：`data/settings.json` 存窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好；
     `SettingsRuntime` 启动套用日志、设置页保存后级别与缓冲即时生效；损坏文件回退默认值；9 项存储单测。
-    **最近工作区切换未做**（没有切换入口，工作区仍是启动目录）。
+    标题栏项目菜单可 `Open folder…` 切换工作区（关闭旧页签、用新 cwd 重开会话），只保留一个上次工作区。
 
 阶段 A 允许用预览数据（`ui/shell/PreviewFixtures`，只在 `-Dfablecode.preview=` 下加载），但不得接到生产路径（`UI_DESIGN.md` §12）。
 

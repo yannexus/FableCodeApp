@@ -195,6 +195,7 @@
 - **抽屉**：生产路径在 `SessionController` 创建时绑定 Activity / Output（`Workbench.bindProductionDrawers`）；Activity 行按 `toolCallId` 原地替换，Output 环形队列上限 2000 行。
 - **偏好文件**：`data/settings.json` 由 `SettingsStore` 读写（损坏/缺失回退默认，原子写 + `.bak`），`SettingsRuntime.initialize()` 在启动时套用日志配置；`SettingsRuntime.save()` 落盘后重启日志子系统，级别与 UI 缓冲即时生效，轮转参数下次启动生效。
 - **预览守卫**：`fablecode.preview` 与 `fablecode.shot` 路径不读不写 settings.json；窗口几何与面板/抽屉布局只由生产入口保存（`FxApp.saveWindowState` + `Workbench.layoutSnapshot`）。
+- **工作区**：`ui.workspace` 记上次目录；启动优先级 `-Dfablecode.project` > 偏好 > 当前目录。标题栏 `.fx-title-project` 接 `FPopover`（`Open folder…` + 当前工作区勾选），切换会关全部页签、用新 cwd 重开会话并重扫工作区；只保留一个上次工作区。
 
 ## 已知风险与坑
 
