@@ -16,6 +16,7 @@
 ## 2026-11-12 · Logs Follow 与错误块简化
 
 - [x] Follow 只在用户上滚且内容超出视口时关闭，并同步熄灭图标；程序化滚底与初始布局不再误关。
+- [x] `logAutoScroll` 守卫覆盖 Send 触发日志追加；Follow 图标移到工具条右侧（计数之后、Clear 之前）。
 - [x] 追加日志等下一帧布局后滚底，打开 Logs 页签时补一次滚底。
 - [x] 错误块改为摘要 → 原生错误正文 → 动作行；删除技术详情折叠区、Show details / Copy 与「Messages above are kept…」通用影响句，原型与 JavaFX 同步。
 - [ ] 真实 Agent 错误响应下滚动跟随（连续日志）与错误块真窗口走查。
