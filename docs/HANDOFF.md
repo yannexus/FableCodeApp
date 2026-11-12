@@ -12,7 +12,7 @@
   Output 抽屉接脱敏 Agent stderr）；用户偏好持久化 2026-11-11 落地（`data/settings.json`：
   窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好，设置页 Logging 保存后级别与缓冲即时生效，
   标题栏项目菜单可切换工作区并列出最近 5 个）。
-  原型 31 个场景已覆盖近期全部界面状态，JavaFX 预览可复现其中 25 个（另有 `drawer`）；`notes` 与 `branch-error` 仍只在原型，待补 `SceneSpec`；
+  原型 31 个场景中，除 `small`（改用 `-Dfablecode.shot.size=960x640`）与 `project`（项目菜单展开）外均可用 `-Dfablecode.preview` 复现，另有 `drawer`；
   `settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张；
   会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都是真实控件，
   **弹窗是真正的 owned 模态子窗口**（`ui/dialog/FxDialog`，标题栏 = `FTitleBar`，旧 `FModal` 已删除）；

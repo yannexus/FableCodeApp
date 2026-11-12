@@ -19,7 +19,8 @@
 - [x] 原型 Logs 的 Follow 改为图标按钮（开启强调色、用户上滚自动关闭），计数改为 `<n> lines`；状态栏 / 会话头接 AgentActivity 七态文案，`running` / `jump` 场景显示 `Running Edit`。
 - [x] JavaFX 与原型移除所有按钮类组件的焦点效果：`.f-button` / `.f-icon-button` / BARE 的 focused 描边删除并置透明焦点色；原型 `button:focus(-visible)` 统一 `outline:none`，输入框与可聚焦行保留。
 - [x] 验证：完整测试 164 项、0 失败、4 跳过；`check-i18n.ps1` 与五个 JS 的 `node --check` 通过；Edge headless 出 `running` / `branch-error` / `git-norepo` / `failed` 四场景图。
-- [ ] JavaFX `SceneSpec` 补 `branch-error` 与 `notes` 预览场景，保持与原型场景表一一对应。
+- [x] JavaFX `SceneSpec` 补 `notes` 与 `branch-error` 预览场景，`PreviewFixtures.notes()` 复用真实 i18n key；`preview-ui.ps1` 场景白名单同步，`settings-agents` 别名落地。
+- [ ] `project`（项目菜单展开）与 `small`（小窗）的预览入口；前者需 `FPopover` 预览打开能力，后者用 `-Dfablecode.shot.size`。
 - [ ] 真实键盘 Tab 焦点走查（按钮无框后确认输入框 / 行仍可定位）与浅色主题走查。
 
 ## 2026-11-12 · D-020 Check command 结果行
