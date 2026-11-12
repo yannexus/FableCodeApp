@@ -111,6 +111,12 @@
 - 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
 - 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
 
+## 2026-11-12 · 会话区自动跟底修复
+
+- `setItems` 重建后不再把 `vvalue` 置 0；`scrollToBottom()` 等布局完成（`applyCss + layout`）再置底并补一帧，连续 chunk 合并排队。
+- 修复 Send / 新消息后停在旧底部、following 被误判为 false 的问题；用户上滚仍暂停跟底并显示 Jump to latest。
+- 验证：`long` 场景加 `-Dfablecode.shot.wait=800` 确认显示末尾工具行；完整测试 166 项、0 失败、4 跳过。
+
 ## 2026-11-12 · Logs Follow 与错误块简化
 
 - Follow 改为纯手动开关：不再由 `vvalue` 自动关闭，只有再次点击才取消；开启时追加日志在布局后滚底，打开 Logs 页签也补一次滚底。
