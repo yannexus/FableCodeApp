@@ -12,7 +12,8 @@
   Output 抽屉接脱敏 Agent stderr）；用户偏好持久化 2026-11-11 落地（`data/settings.json`：
   窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好，设置页 Logging 保存后级别与缓冲即时生效，
   标题栏项目菜单可切换工作区并列出最近 5 个）。
-  25 个原型场景均可用离屏渲染复现（`settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张）；
+  原型 31 个场景已覆盖近期全部界面状态，JavaFX 预览可复现其中 25 个（另有 `drawer`）；`notes` 与 `branch-error` 仍只在原型，待补 `SceneSpec`；
+  `settings-invalid` 因弹窗改为真实子窗口，改为「主图 + `-dialog1.png`」两张；
   会话 / 文件 / 设置三类页签、审批块、工具活动行、抽屉、Git 面板、文件树 / 会话列表、输入器都是真实控件，
   **弹窗是真正的 owned 模态子窗口**（`ui/dialog/FxDialog`，标题栏 = `FTitleBar`，旧 `FModal` 已删除）；
   **浮层统一由 `ui/components/FPopover` 提供**——绑定触发按钮 + 展开方向（`Placement.ABOVE/BELOW`），
@@ -109,6 +110,12 @@
 - 修复列表重建后 active class 丢失：`SessionsPanelView.setSessions` 现在始终按 `activeId` 恢复选中态，当前 id 被删除时才清空。
 - 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
 - 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
+
+## 2026-11-12 · 原型同步与按钮焦点移除
+
+- 原型补齐此前只落在 JavaFX 的视觉：`branch-error` 场景与分支条失败摘要、非 Git 仓库隐藏分支条、分支浮层键盘导航（↑/↓、Enter/Space、Esc、搜索框 ↓ 进入列表）、Logs 的 Follow 图标按钮（开启强调色、上滚自动关闭）与 `<n> lines` 计数、AgentActivity 七态状态文案（`running` / `jump` 场景显示 `Running Edit`，JavaFX 预览同步置 `RUNNING_TOOL`）。
+- 按钮类组件取消焦点效果：JavaFX 删除 `.f-button:focused`、`.f-icon-button:focused`、`.f-button-bare:focused/:focus-visible` 的描边，并把按钮级 `-fx-focus-color` 置透明；原型 `button:focus(-visible)` 统一 `outline:none`。输入框、可聚焦行、浮层条目的焦点提示保留。
+- 验证：五个改动 JS `node --check` 通过；Edge headless 出 `running` / `branch-error` / `git-norepo` / `failed` 四张 1440×900 图；完整测试 164 项、0 失败、4 跳过；`check-i18n.ps1` 通过。未做真实键盘 Tab / 浅色主题走查。
 
 ## 2026-11-12 · 系统提示 error 档与验收入口
 

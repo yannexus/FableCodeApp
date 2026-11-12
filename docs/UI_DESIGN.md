@@ -286,9 +286,7 @@ JavaFX 侧 `-fx-fablex-background-overlay` 本就等于 `-fx-fablex-title-backgr
 且 hover 时从透明突然跳到 `#2a2d35` 实心底，视觉不连续。
 档位修饰（`.is-guarded` / `.is-allow-all`）只改 `--b-bd` 变量，不写 `border-color` 属性。
 
-**焦点语义按输入方式区分**：`BARE` 这类工具位按钮，鼠标点击（`:focused`）不画任何边框/描边——原型 `.btn-status` 是 `border:none`；
-只有键盘导航（`:focus-visible`，JavaFX 19+）才显示强调色焦点框。理由：`:focused` 是鼠标与键盘的并集，
-把可访问性提示写在 `:focused` 上，鼠标点过之后就会一直挂着一圈框（HB-029）。其余变体（有边框的按钮/输入框）不受影响。
+**按钮类组件不绘制焦点框**（2026-11-12 用户决策）：`FButton` / `FIconButton`（含 `BARE`、主操作、危险操作及所有 `.btn` 原型变体）在鼠标点击与键盘 Tab 下都不加描边、光晕或 outline。输入框、可聚焦行、浮层条目等非按钮控件仍保留各自的焦点提示，避免用键盘时丢失位置。
 
 间距使用 4、8、12、16、24、32；普通控件圆角目标 6，输入器 8，面板不使用卡片式大圆角。图标与文本间隔 8。悬浮层才允许一层克制阴影。鼠标悬停与焦点独立；焦点环约 2 逻辑像素且不能被裁切。
 
@@ -345,7 +343,7 @@ JavaFX 侧 `-fx-fablex-background-overlay` 本就等于 `-fx-fablex-title-backgr
 
 - 普通按钮高 32，小型工具按钮 28；模态框主行动 32–36。只有一个明确主行动，次操作用低强调或文本按钮。
 - 按钮类名只有一个真源：`.btn` 基类 + `09-buttons.css` 里的用途子类；不要在实现里另造尺寸 / 颜色档位（§4.1）。
-- 按钮具备 normal、hover、pressed、focus、disabled、loading；加载时保持宽度，避免布局跳动。禁用原因应可通过旁侧说明或可访问描述获知。
+- 按钮具备 normal、hover、pressed、disabled、loading（focus 仍可到达，但不绘制焦点框，见 §4.1）；加载时保持宽度，避免布局跳动。禁用原因应可通过旁侧说明或可访问描述获知。
 - 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 `TECH_DECISIONS.md` ADR-017。
 - 树/列表行高 28；选中背景贯穿可点区域。文件状态标记与名称分开，不使用 emoji 充当图标。
 - 输入框默认轻边界，聚焦强调；校验失败在字段下方给具体原因，不用弹窗逐个报字段错误。
@@ -647,8 +645,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 | 场景 | 行为 |
 |---|---|
-| 全局 | Tab/Shift+Tab 按视觉顺序；焦点环始终可见 |
-| 活动栏/标签 | 键盘可进入，方向键切项，Enter/Space 激活 |
+| 全局 | Tab/Shift+Tab 按视觉顺序；按钮类组件不绘制焦点框，输入框与可聚焦行仍显示焦点提示 |
+| 活动栏/标签 | 键盘可进入，方向键切项，Enter/Space 激活，按钮项不绘制焦点框 |
 | 项目/分支浮层 | 打开聚焦搜索，方向键选项，Escape 关闭并还原焦点 |
 | 输入器 | Enter/Ctrl+Enter 发送，Shift+Enter 换行，输入法组合例外 |
 | 阻断式模态框（分支切换、未保存更改、Agent 编辑） | 焦点局限窗口内，Escape 安全取消，不默认批准 |
@@ -680,7 +678,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 ## 13. 设计评审与重构顺序
 
 1. **规范评审**：确认本文信息架构、视觉方向、默认开合、快捷键与审批策略；未确认内容标为设计草案。
-2. **关键场景样稿**：由 `design/ui-prototype.html` 提供标准宽屏、小窗口、空会话、长消息/代码、运行中、行内权限审批、失败态、页签混排（会话 + 文件 + 设置）、Git（有改动 / 干净工作区 / 非仓库）、设置（Agents 四态 + Check command 结果态 + Logging + Git + About）等场景；顶部 Review 栏逐个切换，先评审，不接入真实模型调用。场景按 §6/§8/§10 要求的状态补齐，不要求每个状态都做成独立按钮以外的「新页面」。
+2. **关键场景样稿**：由 `design/ui-prototype.html` 提供标准宽屏、小窗口、空会话、长消息/代码、运行中、行内权限审批、失败态、系统提示三档、分支切换失败、页签混排（会话 + 文件 + 设置）、Git（有改动 / 干净工作区 / 非仓库）、设置（Agents 四态 + Check command 结果态 + Logging + Git + About）等场景；顶部 Review 栏逐个切换，先评审，不接入真实模型调用。场景按 §6/§8/§10 要求的状态补齐，不要求每个状态都做成独立按钮以外的「新页面」。
 3. **视觉基线冻结**：交付 token 映射、控件状态表、100%/125%/150% 缩放截图，记录用户评审结论。评审通过后，**原型取值即冻结为实现基线**（§16），后续变更走 §16.6 流程；未通过不进入骨架大规模实现。
 4. **原型对齐实现**：每个模块先按原型做静态骨架（尺寸、间距、层级、状态、文案全部照原型），截图与原型并排比对，登记偏差（§16.4），通过后再接行为。禁止「先把功能跑通、视觉以后再说」。
 5. **UI 骨架**：先独立面板开合与稳定中央区，再消息/输入，再审批/活动，再设置/Git/分支；使用明确标记的测试 fixture。
@@ -855,7 +853,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | Git | 面板 | 只读 Staged / Unstaged / Untracked 三组；同一文件可同时出现在两组；**无 stage/commit 入口** | 目视 |
 | 分支 | 切换前检查 | 未提交更改需确认；Agent 运行中禁止切换；失败就地显示错误摘要 | 场景走查 |
 | 设置 | 容器 | 中央 Settings + 左侧分类导航；Agents 表格 + 编辑弹窗 + Unsaved changes + 只读横幅 | 目视 |
-| 抽屉 | 三个页签 | Activity / Output / Logs；**Output 只显示脱敏 stderr，不显示 ACP stdout**；Logs 有级别/通道过滤、Follow | 目视 + 数据源核对 |
+| 抽屉 | 三个页签 | Activity / Output / Logs；**Output 只显示脱敏 stderr，不显示 ACP stdout**；Logs 有级别/通道过滤、Follow 图标按钮（上滚自动关闭）与 Clear | 目视 + 数据源核对 |
 | 图标 | 来源与尺寸 | 仅 Lucide；活动区 20、控件 16；不混 Feather、不用字符或手绘 | 资源审计 |
 | 文案 | 句式 | 面板标题 Sentence case；按钮用动词短语；无「导航」「入口」「大盘」式营销词；全部走 i18n | 文案走查 |
 

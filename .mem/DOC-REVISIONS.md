@@ -12,6 +12,8 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-12 · §4.1 / §11.3 取消按钮焦点框**：`FButton` / `FIconButton`（含 BARE、主操作、危险操作）与原型所有 `button` 不再绘制焦点框，鼠标与键盘一致；输入框、可聚焦行、浮层条目保留焦点提示。§4.3 按钮状态、§11.3 键盘表、§10 抽屉 Follow 同步更新，原型补 `branch-error` 场景与分支列表键盘导航。
+
 - **2026-11-12 · §9.2 补 Check command 结果行**：明确结果就地显示在 Agents 工具栏下方，成功绿色对勾 + `Found at <path>`、失败危险色 + `<command> was not found on PATH.`、空命令提示先输入；不弹窗、不改配置，切换选中行收起。原型补 `settings-check-ok/fail` 场景后 JavaFX 才能跟进。
 
 - **2026-11-12 · §9 设置页新增 Git 分区**：§9.1 分类由 Agents / Logging / About 改为 Agents / Logging / Git / About；§9.4 补 Git 设置内容——Automatic refresh、Refresh interval（2–300 秒，关闭自动刷新时禁用输入）与 Allow branch switch during agent tasks（默认关闭）；页脚明确改动立即生效，手动刷新不受自动刷新开关影响。原型新增 `settings-git` 场景，保持与其它分区同一套「标题 + 说明 + 设置行 + 页脚」排版。

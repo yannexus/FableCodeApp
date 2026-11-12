@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-12 · 原型同步与按钮焦点移除
+
+- [x] 原型补分支条失败摘要与 `branch-error` 场景；非 Git 仓库时同步隐藏分支条；分支浮层补 ↑/↓、Enter/Space、Esc 与搜索框 ↓ 进入列表的键盘操作。
+- [x] 原型 Logs 的 Follow 改为图标按钮（开启强调色、用户上滚自动关闭），计数改为 `<n> lines`；状态栏 / 会话头接 AgentActivity 七态文案，`running` / `jump` 场景显示 `Running Edit`。
+- [x] JavaFX 与原型移除所有按钮类组件的焦点效果：`.f-button` / `.f-icon-button` / BARE 的 focused 描边删除并置透明焦点色；原型 `button:focus(-visible)` 统一 `outline:none`，输入框与可聚焦行保留。
+- [x] 验证：完整测试 164 项、0 失败、4 跳过；`check-i18n.ps1` 与五个 JS 的 `node --check` 通过；Edge headless 出 `running` / `branch-error` / `git-norepo` / `failed` 四场景图。
+- [ ] JavaFX `SceneSpec` 补 `branch-error` 与 `notes` 预览场景，保持与原型场景表一一对应。
+- [ ] 真实键盘 Tab 焦点走查（按钮无框后确认输入框 / 行仍可定位）与浅色主题走查。
+
 ## 2026-11-12 · D-020 Check command 结果行
 
 - [x] `SettingsPane` 工具栏下新增内联结果行：命中绿色对勾 + `Found at <path>`，未命中危险色 + `<command> was not found on PATH.`，空命令提示先输入；不再弹结果窗。
