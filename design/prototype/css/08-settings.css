@@ -157,7 +157,9 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 
 /* ---------- Structural helpers ---------- */
 .thread.empty{height:100%;justify-content:center}
-button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 按钮类组件不显示焦点框（用户 2026-11-12 决策）；行 / 分隔条等 tabindex 节点仍保留。 */
+button:focus,button:focus-visible{outline:none}
+[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input:focus-visible,textarea:focus-visible{outline:none}
 body.is-small .session-head{padding:7px 16px 6px}
 body.is-small .thread{padding:16px 16px 8px}

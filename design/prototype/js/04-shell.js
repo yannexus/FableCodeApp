@@ -51,14 +51,33 @@
    *
    * @param {string|null} kind 'workspace' | 'sessions' | null（都有内容）
    */
+  let leftEmptyWorkspace = false;
+  let gitNoRepo = false;
+
   function setLeftEmpty(kind) {
     const emptyWorkspace = kind === 'workspace';
     const emptySessions = kind === 'sessions';
+    leftEmptyWorkspace = emptyWorkspace;
     $('#wsEmpty').hidden = !emptyWorkspace;
-    $('#branchBar').hidden = emptyWorkspace;
-    $('#wsView .tree').hidden = emptyWorkspace;
+    $('#wsTree').hidden = emptyWorkspace;
     $('#sessionsEmpty').hidden = !emptySessions;
     $('#sessionsView .session-list').hidden = emptySessions;
+    updateBranchChrome();
+  }
+
+  /* 分支条在「无目录」与「非 Git 仓库」两种情况下都隐藏（Java setSnapshot 同规则）。 */
+  function updateBranchChrome() {
+    const hidden = leftEmptyWorkspace || gitNoRepo;
+    $('#branchBar').hidden = hidden;
+    if (hidden) showBranchError('');
+  }
+
+  /* 分支切换失败摘要：空串恢复隐藏，避免残留上一次失败。 */
+  function showBranchError(message) {
+    const text = (message || '').trim();
+    const el = $('#branchError');
+    el.textContent = text;
+    el.hidden = !text || $('#branchBar').hidden;
   }
 
   function toggleLeft(view) {
@@ -101,6 +120,7 @@
   function setGitState(state) {
     const clean = state === 'clean';
     const norepo = state === 'norepo';
+    gitNoRepo = norepo;
     $('#gitClean').hidden = !clean;
     $('#gitNoRepo').hidden = !norepo;
     $$('#rightPanel .git-group').forEach(g => { g.hidden = clean || norepo; });
@@ -108,6 +128,7 @@
     const note = $('#rightPanel .git-note');
     if (top) top.hidden = norepo;
     if (note) note.hidden = norepo;
+    updateBranchChrome();
   }
 
   /* ---------- Logs drawer: 级别 / 通道过滤、Follow、Clear (§10) ---------- */
@@ -126,18 +147,40 @@
       row.hidden = !match;
       if (match) shown++;
     });
-    logCount.textContent = shown + ' of ' + rows.length + ' lines';
+    logCount.textContent = shown + ' lines';
     logEmpty.hidden = shown > 0;
     logEmpty.textContent = rows.length === 0
       ? 'View cleared. Log files on disk are untouched.'
       : 'No log entries match the current filter.';
-    if ($('#logFollow').checked && shown > 0) {
+    if ($('#logFollow').classList.contains('on') && shown > 0) {
       const pane = $('#paneLogs');
       pane.scrollTop = pane.scrollHeight;
     }
   }
 
-  ['#logLevel', '#logChannel', '#logFollow'].forEach(sel =>
+  /* Follow 是图标按钮：开启时滚到末尾，用户上滚离开底部自动关闭（对应 Java 侧 vvalue < 0.98）。 */
+  function setLogFollow(on) {
+    const follow = $('#logFollow');
+    follow.classList.toggle('on', on);
+    follow.setAttribute('aria-pressed', String(on));
+  }
+
+  $('#logFollow').addEventListener('click', () => {
+    const on = !$('#logFollow').classList.contains('on');
+    setLogFollow(on);
+    if (on) {
+      const pane = $('#paneLogs');
+      pane.scrollTop = pane.scrollHeight;
+    }
+  });
+
+  $('#paneLogs').addEventListener('scroll', () => {
+    const pane = $('#paneLogs');
+    const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 2;
+    if (!atBottom) setLogFollow(false);
+  });
+
+  ['#logLevel', '#logChannel'].forEach(sel =>
     $(sel).addEventListener('change', refreshLogs));
   $('#logClear').addEventListener('click', () => {
     logRows().forEach(row => row.remove());

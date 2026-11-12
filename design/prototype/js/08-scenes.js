@@ -21,12 +21,15 @@
     tab.thread = s.thread;
     tab.mode = s.mode;
     activateTab(tab.id);
+    // 细粒度 Agent 阶段（Running Edit / Thinking / Cancelling）：页签状态只给生命周期。
+    if (s.activity) setAgentActivity(s.activity, s.tool);
 
     showLeft(s.left || 'ws');
     setLeftEmpty(s.leftEmpty || null);
     setPanelRight(!!s.right);
     setDrawer(s.drawer || null);
     setGitState(s.gitState || null);
+    showBranchError(s.branchError || '');
     $('#logWarn').hidden = !s.failed;
     refreshLogs();
 

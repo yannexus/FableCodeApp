@@ -41,6 +41,7 @@
 .bp-item svg{width:14px;height:14px;color:var(--text-3);flex:none}
 .pop-item .check{margin-left:auto;color:var(--accent)}
 .bp-item.on{background:var(--accent-soft);color:var(--text)}
+.bp-list .bp-item:focus-visible{background:var(--accent-soft);color:var(--text);outline:none}
 .bp-item .cur{margin-left:auto;font-size:10.5px;color:var(--accent-text)}
 .pop-sep{height:1px;background:var(--border);margin:5px 2px}
 

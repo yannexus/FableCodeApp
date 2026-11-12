@@ -120,6 +120,7 @@
     <button class="scene-btn" data-scene="git">Git</button>
     <button class="scene-btn" data-scene="git-clean">Git · clean</button>
     <button class="scene-btn" data-scene="git-norepo">Git · not a repo</button>
+    <button class="scene-btn" data-scene="branch-error">Branch · switch failed</button>
     <button class="scene-btn" data-scene="tabs">Tabs · files + session</button>
     <button class="scene-btn" data-scene="settings">Settings · agents</button>
     <button class="scene-btn" data-scene="settings-logging">Settings · logging</button>
@@ -206,6 +207,8 @@
           <span class="dirty" title="Uncommitted changes">*</span>
           <svg class="ic chev"><use href="#i-chevron-down"/></svg>
         </button>
+        <!-- 分支切换失败摘要（对应 Java .fx-branch-error）：默认隐藏且不占位 -->
+        <div class="branch-error" id="branchError" hidden></div>
         <div class="tree" id="wsTree" role="tree" aria-label="Workspace files">
           <div class="row" data-dir="fablecode" data-depth="0" style="padding-left:6px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">fablecode</span></div>
           <div class="row" data-dir="src" data-depth="1" style="padding-left:20px"><span class="tw"><svg class="ic"><use href="#i-chevron-down"/></svg></span><svg class="ic fi"><use href="#i-folder"/></svg><span class="nm">src</span></div>
@@ -271,11 +274,11 @@
           <input id="branchSearch" type="text" placeholder="Search local branches" aria-label="Search local branches" spellcheck="false">
         </div>
         <div class="bp-list" id="branchList">
-          <div class="bp-item on" data-branch="feature/acp-session"><svg class="ic"><use href="#i-git-commit"/></svg><span>feature/acp-session</span><span class="cur">Current</span></div>
-          <div class="bp-item" data-branch="feature/permission-dialog"><svg class="ic"><use href="#i-git"/></svg><span>feature/permission-dialog</span></div>
-          <div class="bp-item" data-branch="fix/scaling-125"><svg class="ic"><use href="#i-git"/></svg><span>fix/scaling-125</span></div>
-          <div class="bp-item" data-branch="main"><svg class="ic"><use href="#i-git"/></svg><span>main</span></div>
-          <div class="bp-item" data-branch="release/0.1"><svg class="ic"><use href="#i-git"/></svg><span>release/0.1</span></div>
+          <div class="bp-item on" tabindex="0" data-branch="feature/acp-session"><svg class="ic"><use href="#i-git-commit"/></svg><span>feature/acp-session</span><span class="cur">Current</span></div>
+          <div class="bp-item" tabindex="0" data-branch="feature/permission-dialog"><svg class="ic"><use href="#i-git"/></svg><span>feature/permission-dialog</span></div>
+          <div class="bp-item" tabindex="0" data-branch="fix/scaling-125"><svg class="ic"><use href="#i-git"/></svg><span>fix/scaling-125</span></div>
+          <div class="bp-item" tabindex="0" data-branch="main"><svg class="ic"><use href="#i-git"/></svg><span>main</span></div>
+          <div class="bp-item" tabindex="0" data-branch="release/0.1"><svg class="ic"><use href="#i-git"/></svg><span>release/0.1</span></div>
           <div class="bp-empty" id="branchEmpty" hidden>No branches match. <button class="btn btn-mini" id="branchClear">Clear search</button></div>
         </div>
         <div class="bp-foot"><span>↑↓ Navigate</span><span>Enter Switch</span><span>Esc Close</span></div>
@@ -1068,9 +1071,9 @@
             <select class="filter" id="logChannel" aria-label="Filter by channel">
               <option value="">All channels</option><option value="app">app</option><option value="acp">acp</option><option value="activity">activity</option><option value="process">process</option><option value="git">git</option><option value="agent-stderr">agent-stderr</option><option value="audit">audit</option>
             </select>
-            <label class="follow"><input type="checkbox" id="logFollow" checked>Follow</label>
+            <button class="btn btn-tool log-follow on" id="logFollow" title="Follow" aria-label="Follow" aria-pressed="true"><svg class="ic"><use href="#i-arrow-down"/></svg></button>
             <span class="spacer"></span>
-            <span class="buf" id="logCount">8 of 8 lines</span>
+            <span class="buf" id="logCount">8 lines</span>
             <button class="btn btn-tool" id="logClear" title="Clear view (files are kept)" aria-label="Clear view"><svg class="ic"><use href="#i-trash"/></svg></button>
             <button class="btn btn-tool" id="logOpen" title="Open log directory" aria-label="Open log directory"><svg class="ic"><use href="#i-folder-open"/></svg></button>
             <button class="btn btn-tool" id="logExport" title="Export diagnostics" aria-label="Export diagnostics"><svg class="ic"><use href="#i-external"/></svg></button>

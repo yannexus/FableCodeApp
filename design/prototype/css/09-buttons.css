@@ -154,6 +154,12 @@
 .btn.btn-branch .dirty{color:var(--warning-text);font-weight:600;flex:none}
 .btn.btn-branch .chev{width:14px;height:14px;color:var(--text-3);flex:none}
 
+/* 分支切换失败摘要：危险色、可换行，紧贴分支条下方（Java .fx-branch-error）。 */
+.branch-error{
+  margin:-2px 10px 6px 12px;font-size:12px;line-height:1.45;
+  color:var(--danger-text);white-space:pre-wrap;
+}
+
 /* ---------- 代码块复制 ---------- */
 .btn.btn-copy{
   --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;

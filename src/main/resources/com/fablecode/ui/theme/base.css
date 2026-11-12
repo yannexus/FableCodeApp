@@ -201,6 +201,9 @@
     -fx-background-insets: 0;
     -fx-padding: 0;
     -fx-cursor: hand;
+    /* 按钮类组件不绘制焦点框（用户 2026-11-12 决策）：连同 Modena 焦点色一起透明。 */
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
 }
 
 /* 小档（页签关闭）：圆角小一档 */
@@ -247,14 +250,6 @@
 
 .f-icon-button:active .f-icon-shape-outline {
     -fx-stroke: -fx-fablex-text-primary;
-}
-
-/* 键盘焦点：1px 主色边（不放光晕，图标按钮太小，光晕会糊成一圈） */
-.f-icon-button:focused {
-    -fx-border-color: -fx-fablex-control-focus;
-    -fx-border-width: 1;
-    -fx-border-radius: 6;
-    -fx-border-insets: 0;
 }
 
 /* 禁用：整体降到 40%，不单独换图标色 */
@@ -421,6 +416,9 @@
     -fx-font-weight: 500;
     -fx-padding: 0 12 0 12;
     -fx-cursor: hand;
+    /* 按钮类组件不绘制焦点框（用户 2026-11-12 决策）：连同 Modena 焦点色一起透明。 */
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
 }
 
 .f-button:hover {
@@ -452,10 +450,6 @@
     -fx-pref-height: 20;
 }
 
-
-.f-button:focused {
-    -fx-border-color: -fx-fablex-control-focus;
-}
 
 .f-button:disabled {
     -fx-opacity: 0.42;
@@ -529,7 +523,7 @@
     -fx-background-color: -fx-fablex-fill;
     -fx-text-fill: -fx-fablex-text-primary;
     /* 必须显式声明：.f-button:hover 会把边框染成 border-hover，这里不写就会被继承出来，
-       状态栏按钮悬停时会「有时有边框、有时没有」（点了按钮拿到焦点后又被 :focused 盖掉） */
+       状态栏按钮悬停时会「有时有边框、有时没有」（HB-029 的焦点叠加问题已随焦点框移除） */
     -fx-border-color: transparent;
 }
 
@@ -541,19 +535,10 @@
 }
 
 /*
- * 鼠标点击不留边框：原型 .sb-btn 是 border:none，任何鼠标态（hover / active / focus）都没有描边。
- * JavaFX 里点击会把焦点给按钮，.f-button:focused 会把边框换成焦点色 → 点一下按钮就多出一圈框（HB-029）。
- * 这里按「键盘才显示焦点」处理：:focused 一律透明，:focus-visible（JavaFX 19+，只在键盘导航时命中）才画。
- * 规则顺序不能反——两者特异性相同，后写的赢。
+ * 按钮类组件不绘制焦点框（用户 2026-11-12 决策）。
+ * 原型 .sb-btn 是 border:none；JavaFX 里鼠标点击也会把焦点给按钮，此前 :focused / :focus-visible
+ * 会多出一圈框（HB-029）。现在鼠标与键盘都不再给按钮加描边。
  */
-.f-button-bare:focused {
-    -fx-border-color: transparent;
-}
-
-.f-button-bare:focus-visible {
-    -fx-border-color: -fx-fablex-control-focus;
-}
-
 .f-button-bare:disabled {
     -fx-cursor: default;
 }

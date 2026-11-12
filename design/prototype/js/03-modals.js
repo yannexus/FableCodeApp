@@ -56,8 +56,36 @@
   $$('#branchList .bp-item').forEach(it => it.addEventListener('click', () => {
     const current = it.classList.contains('on');
     Popover.hide($('#branchPop'));
+    $('#branchBar').focus();
     if (current) return;
     openConfirm(it.dataset.branch);
+  }));
+
+  /* 分支列表键盘：搜索框 ↓ 进入列表，↑/↓ 移动，Enter/Space 切换，Esc 关闭并归还焦点。 */
+  const visibleBranchItems = () => $$('#branchList .bp-item').filter(it => !it.hidden);
+
+  $('#branchSearch').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') {
+      const first = visibleBranchItems()[0];
+      if (first) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  $$('#branchList .bp-item').forEach(it => it.addEventListener('keydown', e => {
+    const items = visibleBranchItems();
+    const index = items.indexOf(it);
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      it.click();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = items[index + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (next) next.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      Popover.hide($('#branchPop'));
+      $('#branchBar').focus();
+    }
   }));
 
   let confirmHandler = null;

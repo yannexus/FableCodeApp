@@ -85,21 +85,67 @@
     updateSendState();
   }
 
-  function setStatus(state) {
-    const running = state === 'running';
-    const waiting = state === 'waiting';
-    const dead = state === 'error';
+  /* ---------- Agent 活动状态（对应 Java AgentActivity 七态） ----------
+     生命周期 state 决定输入器 / 审批块，activity 只决定「现在在说什么」。
+     状态栏与标题栏共用同一套文案，避免三处各写一份。 */
+  let agentActivity = 'ready';
+  let activeTool = '';
+
+  function agentActivityText() {
+    if (agentActivity === 'running_tool') {
+      return 'Running ' + (activeTool || 'tool');
+    }
+    const labels = {
+      ready: 'Ready',
+      connecting: 'Connecting...',
+      thinking: 'Thinking...',
+      waiting_approval: 'Waiting for approval',
+      cancelling: 'Cancelling...',
+      failed: 'Failed'
+    };
+    return labels[agentActivity] || 'Ready';
+  }
+
+  function setStatus(state, activity, tool) {
+    currentMode = state;
+    if (activity) {
+      agentActivity = activity;
+      activeTool = tool || '';
+    } else if (state === 'error') {
+      agentActivity = 'failed';
+    } else if (state === 'waiting') {
+      agentActivity = 'waiting_approval';
+    } else if (state === 'running') {
+      agentActivity = 'thinking';
+    } else {
+      agentActivity = 'ready';
+    }
+    renderStatus();
+  }
+
+  /* 细粒度阶段切换（连接 / 工具 / 取消）：不改变生命周期 state。 */
+  function setAgentActivity(activity, tool) {
+    agentActivity = activity || 'ready';
+    activeTool = tool || '';
+    renderStatus();
+  }
+
+  function renderStatus() {
+    const running = currentMode === 'running';
+    const waiting = currentMode === 'waiting';
+    const dead = currentMode === 'error';
+    const label = agentActivityText();
     headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
-    headState.textContent = dead ? 'Failed' : waiting ? 'Waiting for approval' : running ? 'Working' : 'Ready';
+    headState.textContent = label;
     tbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
-    $('#tbState').textContent = dead ? 'Failed' : waiting ? 'Waiting' : running ? 'Working' : 'Ready';
+    $('#tbState').textContent = label;
     sbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
     sbText.textContent = dead
       ? 'Failed · Agent process exited (exit 1)'
       : waiting
         ? 'Waiting for approval · run_command'
         : running
-          ? 'Working · Running mvn -q -DskipTests compile'
+          ? label + ' · Running mvn -q -DskipTests compile'
           : 'Ready · feature/acp-session';
     $('#jumpApproval').hidden = !waiting;
   }

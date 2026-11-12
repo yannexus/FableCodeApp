@@ -234,8 +234,9 @@ pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line
 .pane-note{padding:7px 12px;border-bottom:1px solid var(--border);font-size:11.5px;color:var(--text-3)}
 .log-tools{display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:1}
 .filter{height:22px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--sunken);color:var(--text-2);font-size:11px;outline:none}
-.follow{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-3);white-space:nowrap}
-.follow input{accent-color:var(--accent);margin:0}
+/* Follow 图标按钮：开启时图标转强调色（对应 Java 侧 :active 伪类）。 */
+.btn.btn-tool.log-follow.on{color:var(--accent-text)}
+.btn.btn-tool.log-follow.on svg{color:var(--accent-text)}
 .log-tools .spacer{flex:1}
 .log-tools .buf{font-family:var(--mono);font-size:10.5px;color:var(--text-3);white-space:nowrap}
 
