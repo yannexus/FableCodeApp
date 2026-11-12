@@ -195,6 +195,9 @@ public final class Workbench extends StackPane {
   /** 生产抽屉：日志计数标签。 */
   private Label logCount;
 
+  /** Logs 的 Follow 图标按钮；上滚自动关闭时同步取消高亮。 */
+  private FIconButton logFollowButton;
+
   /** Logs 是否自动跟随底部。 */
   private boolean logFollowing = true;
 
@@ -1124,6 +1127,9 @@ public final class Workbench extends StackPane {
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
       drawer.setContent(drawerPanes.get(id));
+      if (DRAWER_LOGS.equals(id) && logFollowing) {
+        scrollToLogsEnd();
+      }
     });
     drawer.tabStrip().select(DRAWER_ACTIVITY);
     drawer.setContent(drawerPanes.get(DRAWER_ACTIVITY));
@@ -1196,6 +1202,9 @@ public final class Workbench extends StackPane {
     drawer.tabStrip().select(id);
     drawer.setContent(drawerPanes.get(id));
     drawer.setCollapsed(false);
+    if (DRAWER_LOGS.equals(id) && logFollowing) {
+      scrollToLogsEnd();
+    }
   }
 
   /**
@@ -2254,8 +2263,7 @@ public final class Workbench extends StackPane {
     follow.setAccessibleText(I18n.get(I18nKeys.UI_LOG_FOLLOW));
     follow.setActive(logFollowing);
     follow.setOnAction(event -> {
-      logFollowing = !logFollowing;
-      follow.setActive(logFollowing);
+      setLogFollowing(!logFollowing);
       if (logFollowing) {
         scrollToLogsEnd();
       }
@@ -2296,17 +2304,22 @@ public final class Workbench extends StackPane {
       rows.getChildren().add(logRow(entry));
     }
     FScrollPane scroll = FScrollPane.of(rows).fitToWidth(true).verticalOnly();
-    scroll.vvalueProperty().addListener((obs, oldValue, value) ->
-        logFollowing = value.doubleValue() >= 0.98);
-    // Follow 默认开启：首次打开就落到最新一条，而不是停在顶部旧日志。
-    scroll.setVvalue(1.0);
+    // 只处理用户上滚：程序化滚到底或内容未超过视口时不关闭 Follow。
+    scroll.vvalueProperty().addListener((obs, oldValue, value) -> {
+      if (!logFollowing || value.doubleValue() >= 0.98 || logContentFits(scroll)) {
+        return;
+      }
+      setLogFollowing(false);
+    });
     VBox.setVgrow(scroll, Priority.ALWAYS);
     pane.getChildren().add(scroll);
-    if (preview.isBlank()) {
-      logRows = rows;
-      logScroll = scroll;
-      logCount = count;
-    }
+    logRows = rows;
+    logScroll = scroll;
+    logCount = count;
+    logFollowButton = follow;
+    // Follow 默认开启：先直接置底，再在布局完成后补一次，避免首次打开停在顶部。
+    scroll.setVvalue(1.0);
+    scrollToLogsEnd();
     return pane;
   }
 
@@ -2352,9 +2365,39 @@ public final class Workbench extends StackPane {
 
   /** 将 Logs 视图跟随到末尾。 */
   private void scrollToLogsEnd() {
-    if (logScroll != null) {
-      logScroll.setVvalue(1.0);
+    // 追加行后需要等一次布局，vvalue 才会对应新的内容高度；否则会停在旧底部。
+    Platform.runLater(() -> {
+      if (logFollowing && logScroll != null) {
+        logScroll.setVvalue(1.0);
+      }
+    });
+  }
+
+  /**
+   * 更新 Follow 状态并同步图标高亮。
+   *
+   * @param value 是否跟随
+   */
+  private void setLogFollowing(boolean value) {
+    logFollowing = value;
+    if (logFollowButton != null) {
+      logFollowButton.setActive(value);
     }
+  }
+
+  /**
+   * 日志内容是否还没超出视口（此时没有可滚动空间，不应关闭 Follow）。
+   *
+   * @param scroll 日志滚动容器
+   * @return true 表示内容可完整显示
+   */
+  private static boolean logContentFits(FScrollPane scroll) {
+    if (scroll == null || scroll.getContent() == null) {
+      return true;
+    }
+    double contentHeight = scroll.getContent().getBoundsInLocal().getHeight();
+    double viewportHeight = scroll.getViewportBounds().getHeight();
+    return viewportHeight <= 0 || contentHeight <= viewportHeight + 1;
   }
 
   /**

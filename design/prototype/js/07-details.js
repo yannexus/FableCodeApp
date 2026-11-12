@@ -20,13 +20,5 @@
     });
   });
 
-  /* ---------- Error block (§10.1): 展开技术详情 / 跳到日志 ---------- */
-  const errorDetail = $('#errorDetail');
-  const errorToggle = $('#errorDetailsToggle');
-  if (errorToggle && errorDetail) {
-    errorToggle.addEventListener('click', () => {
-      errorDetail.hidden = !errorDetail.hidden;
-      errorToggle.textContent = errorDetail.hidden ? 'Show details' : 'Hide details';
-    });
-  }
+  /* ---------- Error block (§10.1): 跳到日志 ---------- */
   $$('[data-open-logs]').forEach(b => b.addEventListener('click', () => setDrawer('logs')));

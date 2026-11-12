@@ -5,27 +5,22 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * 行内错误块：摘要 → 影响 → 技术详情 → 动作行，四段按需出现。
+ * 行内错误块：摘要 → 原生错误正文 → 动作行，三段按需出现。
  *
  * <p>
  * 危险态（默认）用红色左边条 + 淡红底；{@link #warn(boolean)} 切换为警示色，用于「可能失败 / 降级」。
- * 技术详情是等宽、可横向滚动的只读区，最长 140px 后自身滚动（原型 {@code .e-detail}）。
+ * 原生错误直接作为正文展示，不再折叠到额外的黑色详情区。
  * </p>
  *
  * <pre>{@code
- * FErrorBlock error = FErrorBlock.of("构建失败", "依赖解析在离线模式下不可用。")
- *     .detail("Could not resolve dependencies ...")
+ * FErrorBlock error = FErrorBlock.of("构建失败", "Could not resolve dependencies ...")
  *     .addAction(FButton.of("重试", FButton.Variant.PRIMARY));
  * }</pre>
  */
 public class FErrorBlock extends HBox {
-
-  /** 详情区最大高度（原型 140）。 */
-  private static final double DETAIL_MAX_HEIGHT = 140;
 
   /** 图标。 */
   private final Label icon = new Label("!");
@@ -44,9 +39,6 @@ public class FErrorBlock extends HBox {
 
   /** 是否警示态。 */
   private boolean warn;
-
-  /** 详情节点（未设置为 null）。 */
-  private Node detail;
 
   /**
    * 构造。
@@ -122,34 +114,6 @@ public class FErrorBlock extends HBox {
   }
 
   /**
-   * 设置技术详情（等宽、可横向滚动）。
-   *
-   * @param text 详情
-   * @return this
-   */
-  public FErrorBlock detail(String text) {
-    removeDetail();
-    if (text == null || text.isBlank()) {
-      return this;
-    }
-    Label label = new Label(text);
-    label.getStyleClass().add("f-error-detail-text");
-    label.setWrapText(false);
-    label.setMaxWidth(Region.USE_PREF_SIZE);
-
-    FScrollPane scroll = FScrollPane.of(label).fitToWidth(false);
-    scroll.getStyleClass().add("f-error-detail");
-    scroll.setMaxHeight(DETAIL_MAX_HEIGHT);
-    scroll.setPrefHeight(Math.min(DETAIL_MAX_HEIGHT, 76));
-    scroll.setMinHeight(40);
-    VBox.setMargin(scroll, new javafx.geometry.Insets(10, 0, 0, 0));
-
-    detail = scroll;
-    main.getChildren().add(1 + (impact.isManaged() ? 1 : 0), scroll);
-    return this;
-  }
-
-  /**
    * 加动作按钮（第一个动作出现时动作行才显示）。
    *
    * @param node 按钮 / 节点
@@ -201,15 +165,5 @@ public class FErrorBlock extends HBox {
    */
   public HBox actions() {
     return actions;
-  }
-
-  /**
-   * 移除当前详情节点。
-   */
-  private void removeDetail() {
-    if (detail != null) {
-      main.getChildren().remove(detail);
-      detail = null;
-    }
   }
 }

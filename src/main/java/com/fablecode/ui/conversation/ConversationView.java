@@ -595,13 +595,11 @@ public final class ConversationView extends StackPane {
    * @return 节点
    */
   private Node renderError(ErrorNotice error) {
-    FErrorBlock block = FErrorBlock.of(I18n.get(error.titleKey(), error.titleArgs()),
-        I18n.get(error.impactKey()));
+    String impact = error.impactKey().isBlank()
+        ? "" : I18n.get(error.impactKey(), error.impactArgs());
+    FErrorBlock block = FErrorBlock.of(I18n.get(error.titleKey(), error.titleArgs()), impact);
     if (error.severity() == ErrorSeverity.WARNING) {
       block.warn(true);
-    }
-    if (error.hasTechnicalDetail()) {
-      block.detail(error.technicalDetail());
     }
     for (ErrorAction action : error.actions()) {
       FButton button = FButton.of(I18n.get(action.labelKey()), FButton.Variant.DEFAULT)

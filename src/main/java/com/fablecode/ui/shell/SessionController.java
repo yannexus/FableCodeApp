@@ -625,15 +625,16 @@ final class SessionController {
         }
         closeToolSegment();
         emitActivity(pane.agentName(), "");
-        // 原生错误只作为技术详情展示，先脱敏并限长；失败态仍可编辑输入器直接重试。
+        // 原生错误直接作为错误块正文，先脱敏并限长；失败态仍可编辑输入器直接重试。
         String safeDetail = detail == null ? "" : LogRedactor.redact(detail).trim();
         if (safeDetail.length() > FAILURE_DETAIL_MAX) {
             safeDetail = safeDetail.substring(0, FAILURE_DETAIL_MAX);
         }
-        items.add(ErrorNotice.of(ErrorSeverity.ERROR, messageKey,
-                        I18nKeys.UI_ERROR_SESSION_FAILED_IMPACT)
-                .withTechnicalDetail(safeDetail)
-                .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS)));
+        ErrorNotice notice = ErrorNotice.of(ErrorSeverity.ERROR, messageKey,
+                safeDetail.isBlank() ? "" : I18nKeys.UI_ERROR_NATIVE_DETAIL)
+            .withImpactArgs(safeDetail)
+            .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS));
+        items.add(notice);
         pane.setItems(items);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.FAILED, "");
         pane.setState(WorkbenchModel.SessionState.FAILED);

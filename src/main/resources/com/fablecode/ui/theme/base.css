@@ -1670,20 +1670,6 @@
     -fx-padding: 4 0 0 0;
 }
 
-.f-error-detail {
-    -fx-background-color: -fx-fablex-sunken;
-    -fx-background-radius: 6;
-    -fx-border-color: -fx-fablex-border-lighter;
-    -fx-border-width: 1;
-    -fx-border-radius: 6;
-}
-
-.f-error-detail-text {
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablex-text-secondary;
-    -fx-padding: 8 10 8 10;
-}
-
 .f-error-actions {
     -fx-spacing: 8;
 }

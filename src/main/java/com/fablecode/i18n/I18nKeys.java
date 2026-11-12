@@ -536,21 +536,6 @@ public final class I18nKeys {
     /** 会话头：回到待处理请求。 */
     public static final String UI_APPROVAL_REVIEW = "ui.approval.review";
 
-    /** 错误块：技术详情区。 */
-    public static final String UI_ERROR_DETAILS = "ui.error.details";
-
-    /** 错误块：展开技术详情。 */
-    public static final String UI_ERROR_SHOW_DETAILS = "ui.error.show_details";
-
-    /** 错误块：折叠技术详情。 */
-    public static final String UI_ERROR_HIDE_DETAILS = "ui.error.hide_details";
-
-    /** 错误块：复制技术详情。 */
-    public static final String UI_ERROR_COPY_DETAILS = "ui.error.copy_details";
-
-    /** 错误块：详情已复制（约 2 秒反馈）。 */
-    public static final String UI_ERROR_DETAILS_COPIED = "ui.error.details_copied";
-
     /** 错误块：连接已失效的摘要。 */
     public static final String UI_ERROR_CONNECTION_LOST = "ui.error.connection_lost";
 
@@ -566,8 +551,8 @@ public final class I18nKeys {
     /** 错误块动作：打开日志查看技术详情。 */
     public static final String UI_ERROR_OPEN_LOGS = "ui.error.open_logs";
 
-    /** 错误块：会话启动 / 请求失败的影响与下一步。 */
-    public static final String UI_ERROR_SESSION_FAILED_IMPACT = "ui.error.session_failed_impact";
+    /** 错误块正文：Agent / 传输层返回的原生错误（参数是脱敏后的文本）。 */
+    public static final String UI_ERROR_NATIVE_DETAIL = "ui.error.native_detail";
 
     /** 状态栏：日志文件不可写，仅在内存保留。 */
     public static final String UI_STATUS_LOGS_UNWRITABLE = "ui.status.logs_unwritable";
