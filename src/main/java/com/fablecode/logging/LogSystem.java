@@ -2,6 +2,8 @@ package com.fablecode.logging;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Handler;
 import java.util.logging.Logger;
 
@@ -25,6 +27,9 @@ public final class LogSystem {
     /** 当前异步 writer。 */
     private static AsyncLogWriter writer;
 
+    /** 跨 writer 重建仍保持的 UI 订阅者。 */
+    private static final Set<LogListener> LISTENERS = ConcurrentHashMap.newKeySet();
+
     static {
         for (LogChannel channel : LogChannel.values()) {
             LOGGERS.put(channel, Logger.getLogger(LOGGER_PREFIX + channel.name().toLowerCase(java.util.Locale.ROOT)));
@@ -44,6 +49,7 @@ public final class LogSystem {
         shutdown();
         AsyncLogWriter newWriter = new AsyncLogWriter(config);
         writer = newWriter;
+        LISTENERS.forEach(newWriter::addListener);
         for (LogChannel channel : LogChannel.values()) {
             Logger logger = LOGGERS.get(channel);
             logger.setUseParentHandlers(false);
@@ -73,6 +79,43 @@ public final class LogSystem {
         if (writer != null) {
             writer.close();
             writer = null;
+        }
+    }
+
+    /**
+     * 注册当前 writer 的内存日志监听器；初始化后注册即可。
+     *
+     * @param listener 监听器
+     */
+    public static synchronized void addListener(LogListener listener) {
+        if (listener != null) {
+            LISTENERS.add(listener);
+            if (writer != null) {
+                writer.addListener(listener);
+            }
+        }
+    }
+
+    /**
+     * 注销当前 writer 的内存日志监听器。
+     *
+     * @param listener 监听器
+     */
+    public static synchronized void removeListener(LogListener listener) {
+        if (listener != null) {
+            LISTENERS.remove(listener);
+            if (writer != null) {
+                writer.removeListener(listener);
+            }
+        }
+    }
+
+    /**
+     * 清空 UI 内存缓冲，不影响已落盘日志。
+     */
+    public static synchronized void clearBuffer() {
+        if (writer != null) {
+            writer.ringBuffer().clear();
         }
     }
 

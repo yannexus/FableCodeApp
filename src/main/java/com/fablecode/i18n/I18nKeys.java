@@ -185,6 +185,16 @@ public final class I18nKeys {
     public static final String UI_SESSION_IDLE = "ui.session.idle";
     /** 会话运行中。 */
     public static final String UI_SESSION_BUSY = "ui.session.busy";
+    /** Agent 正在连接。 */
+    public static final String UI_AGENT_STATUS_CONNECTING = "ui.agent.status.connecting";
+    /** Agent 正在思考。 */
+    public static final String UI_AGENT_STATUS_THINKING = "ui.agent.status.thinking";
+    /** Agent 正在运行工具。 */
+    public static final String UI_AGENT_STATUS_RUNNING_TOOL = "ui.agent.status.running_tool";
+    /** Agent 等待审批。 */
+    public static final String UI_AGENT_STATUS_WAITING_APPROVAL = "ui.agent.status.waiting_approval";
+    /** Agent 正在取消。 */
+    public static final String UI_AGENT_STATUS_CANCELLING = "ui.agent.status.cancelling";
     /** 当前会话 ID。 */
     public static final String UI_SESSION_CURRENT = "ui.session.current";
     /** 新建会话。 */
@@ -373,6 +383,8 @@ public final class I18nKeys {
     public static final String UI_SESSION_CANCELLING = "ui.session.cancelling";
     /** 会话状态：失败。 */
     public static final String UI_SESSION_FAILED = "ui.session.failed";
+    /** Agent 就绪。 */
+    public static final String UI_AGENT_STATUS_READY = "ui.agent.status.ready";
 
     /** 工具状态：排队中。 */
     public static final String UI_CHAT_TOOL_STATUS_QUEUED = "ui.chat.tool_status.queued";
@@ -424,6 +436,12 @@ public final class I18nKeys {
     public static final String UI_CHAT_EMPTY_ACTION = "ui.chat.empty_action";
     /** 系统提示：已切换分支（预览 fixture 用）。 */
     public static final String UI_CHAT_NOTE_BRANCH_SWITCHED = "ui.chat.note.branch_switched";
+
+    /** 系统提示：带未提交更改的分支切换（参数是分支名）。 */
+    public static final String UI_CHAT_NOTE_BRANCH_SWITCHED_DIRTY = "ui.chat.note.branch_switched_dirty";
+
+    /** 系统提示：分支切换失败（参数是分支名与原因）。 */
+    public static final String UI_CHAT_NOTE_BRANCH_SWITCH_FAILED = "ui.chat.note.branch_switch_failed";
 
     /** Output 页签。 */
     public static final String UI_OUTPUT_TITLE = "ui.output.title";
@@ -628,6 +646,9 @@ public final class I18nKeys {
 
     /** Agents 页：命令检查未命中（参数是命令名）。 */
     public static final String UI_SETTINGS_AGENTS_CHECK_MISSING = "ui.settings.agents.check_missing";
+
+    /** Agents 页：命令检查时命令为空。 */
+    public static final String UI_SETTINGS_AGENTS_CHECK_EMPTY = "ui.settings.agents.check_empty";
 
     /** Agents 页：删除确认弹窗标题。 */
     public static final String UI_SETTINGS_AGENTS_DELETE_TITLE = "ui.settings.agents.delete_title";

@@ -78,6 +78,12 @@ public final class SettingsPane extends HBox {
   /** Agents 工具栏。 */
   private final HBox agentToolbar = new HBox(6);
 
+  /** Check command 结果行（图标 + 文案，默认隐藏）。 */
+  private final HBox agentCheckResult = new HBox(6);
+
+  /** Check command 结果文案。 */
+  private final Label agentCheckText = new Label();
+
   /** 只读横幅。 */
   private final HBox readonlyBanner = new HBox(8);
 
@@ -340,6 +346,17 @@ public final class SettingsPane extends HBox {
     agentToolbar.getChildren().addAll(addButton, editButton, deleteButton, defaultButton, checkButton);
     page.getChildren().add(agentToolbar);
 
+    // 原型 .check-result{margin-top:5px}：结果行紧贴工具栏下方，默认不占布局。
+    agentCheckText.getStyleClass().add("fx-check-result-text");
+    agentCheckResult.getStyleClass().add("fx-check-result");
+    agentCheckResult.setAlignment(Pos.CENTER_LEFT);
+    agentCheckResult.setVisible(false);
+    agentCheckResult.setManaged(false);
+    VBox.setMargin(agentCheckResult, new javafx.geometry.Insets(5, 0, 0, 0));
+    page.getChildren().add(agentCheckResult);
+    // 换选中行后上一次探测结果不再对应当前 Agent，先收起。
+    agentTable.selectedItemProperty().addListener((obs, oldValue, value) -> hideAgentCheckResult());
+
     // 原型 .settings-foot{margin-top:16px}：JavaFX 没有 -fx-margin，
     // 用 VBox 布局约束把整个节点（含 border-top 横线）下移 16px；
     // 改成 -fx-padding 只会拉大「线 → 内容」，横线本身不会动。
@@ -568,25 +585,55 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * 工具栏 Check command：在 PATH 上找一次，结果用弹窗报出来（不执行命令）。
+   * 工具栏 Check command：在 PATH 上找一次，结果写进工具栏下方的结果行（不执行命令）。
+   *
+   * <p>原型 {@code .check-result}：成功用绿色 + 对勾，失败用危险色 + 警示；不改配置、不弹窗。</p>
    */
   private void checkSelectedCommand() {
     AgentProfile profile = selectedProfile();
     if (profile == null) {
+      hideAgentCheckResult();
       showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
       return;
     }
     String command = profile.command() == null ? "" : profile.command().trim();
+    if (command.isEmpty()) {
+      showAgentCheckResult(false, I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_EMPTY));
+      return;
+    }
+    clearError();
     var hit = com.fablecode.agent.AgentCommandResolver.resolve(command);
-    String body = hit.map(path -> I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_OK, path.toString()))
-        .orElseGet(() -> I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_MISSING, command));
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_TITLE), body)
-        .size(FxDialog.Size.MEDIUM)
-        .tone(hit.isPresent() ? FxDialog.Tone.ACCENT : FxDialog.Tone.WARN);
-    FButton close = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_CLOSE));
-    close.setOnAction(event -> dialog.hide());
-    dialog.addAction(close);
-    dialog.show(hostStack());
+    if (hit.isPresent()) {
+      showAgentCheckResult(true, I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_OK, hit.get().toString()));
+    } else {
+      showAgentCheckResult(false, I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_MISSING, command));
+    }
+  }
+
+  /**
+   * 显示 Check command 结果行。
+   *
+   * @param ok   {@code true} 表示在 PATH 上找到
+   * @param text 结果文案
+   */
+  private void showAgentCheckResult(boolean ok, String text) {
+    agentCheckText.setText(text);
+    agentCheckResult.getStyleClass().removeAll("fx-check-result-ok", "fx-check-result-fail");
+    agentCheckResult.getStyleClass().add(ok ? "fx-check-result-ok" : "fx-check-result-fail");
+    Node icon = LucideIcon.create(ok ? LucideIcon.Glyph.CHECK_CIRCLE : LucideIcon.Glyph.ALERT_CIRCLE,
+        12, "fx-check-result-icon");
+    agentCheckResult.getChildren().setAll(icon, agentCheckText);
+    agentCheckResult.setVisible(true);
+    agentCheckResult.setManaged(true);
+  }
+
+  /**
+   * 收起 Check command 结果行。
+   */
+  private void hideAgentCheckResult() {
+    agentCheckResult.setVisible(false);
+    agentCheckResult.setManaged(false);
+    agentCheckResult.getChildren().clear();
   }
 
   /**
@@ -1389,7 +1436,7 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * 设置 Agents 状态：normal / readonly / dirty / invalid / empty。
+   * 设置 Agents 状态：normal / readonly / dirty / invalid / empty / check-ok / check-fail。
    *
    * @param state 状态
    */
@@ -1399,6 +1446,8 @@ public final class SettingsPane extends HBox {
     // 「empty」是预览场景显式指定的空态；生产路径上删到最后一个 Agent 也要切空态
     boolean empty = "empty".equals(agentsState) || draft.agents().isEmpty();
     boolean dirty = "dirty".equals(agentsState) || "invalid".equals(agentsState);
+    boolean checkOk = "check-ok".equals(agentsState);
+    boolean checkFail = "check-fail".equals(agentsState);
 
     readonlyBanner.setVisible(readOnly);
     readonlyBanner.setManaged(readOnly);
@@ -1426,6 +1475,16 @@ public final class SettingsPane extends HBox {
     unsaved.setVisible(dirty);
     unsaved.setManaged(dirty);
     saveAgents.setDisable(!dirty || readOnly);
+
+    // 预览场景：结果行状态由场景参数直接给，生产路径只在点 Check command 时出现。
+    if (checkOk) {
+      showAgentCheckResult(true, I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_OK,
+          "C:\\FableCode\\opencode.cmd"));
+    } else if (checkFail) {
+      showAgentCheckResult(false, I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK_MISSING, "opencode"));
+    } else {
+      hideAgentCheckResult();
+    }
   }
 
   /**

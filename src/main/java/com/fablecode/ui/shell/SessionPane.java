@@ -16,6 +16,7 @@ import com.fablecode.ui.conversation.ErrorActionKind;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolState;
 import com.fablecode.ui.icon.LucideIcon;
+import com.fablecode.ui.shell.WorkbenchModel.AgentActivity;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -190,6 +191,12 @@ public final class SessionPane extends VBox {
 
   /** 正在运行的工具摘要（状态栏用）。 */
   private String runningSummary = "";
+
+  /** Agent 细粒度活动（Thinking / tool / approval）。 */
+  private AgentActivity agentActivity = AgentActivity.READY;
+
+  /** 当前工具展示名。 */
+  private String activeTool = "";
 
   /** 待审批的工具名（状态栏用）。 */
   private String pendingTool = "";
@@ -544,10 +551,14 @@ public final class SessionPane extends VBox {
    * @return 展示文案
    */
   private String stateText() {
-    return switch (state) {
-      case IDLE -> I18n.get(I18nKeys.UI_SESSION_IDLE);
-      case RUNNING -> I18n.get(I18nKeys.UI_SESSION_WORKING);
-      case WAITING -> I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
+    return switch (agentActivity) {
+      case READY -> I18n.get(I18nKeys.UI_AGENT_STATUS_READY);
+      case CONNECTING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CONNECTING);
+      case THINKING -> I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING);
+      case RUNNING_TOOL -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL,
+          activeTool.isBlank() ? I18n.get(I18nKeys.UI_SESSION_WORKING) : activeTool);
+      case WAITING_APPROVAL -> I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL);
+      case CANCELLING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CANCELLING);
       case FAILED -> I18n.get(I18nKeys.UI_SESSION_FAILED);
     };
   }
@@ -725,8 +736,43 @@ public final class SessionPane extends VBox {
    */
   public void setState(SessionState value) {
     state = value == null ? SessionState.IDLE : value;
+    if (state == SessionState.IDLE) {
+      agentActivity = AgentActivity.READY;
+      activeTool = "";
+    } else if (state == SessionState.RUNNING) {
+      if (agentActivity == AgentActivity.READY || agentActivity == AgentActivity.FAILED) {
+        agentActivity = AgentActivity.THINKING;
+      }
+    } else if (state == SessionState.WAITING) {
+      agentActivity = AgentActivity.WAITING_APPROVAL;
+    } else if (state == SessionState.FAILED) {
+      agentActivity = AgentActivity.FAILED;
+    }
     updateComposer();
     onStateChanged.run();
+  }
+
+  /**
+   * 设置 Agent 细粒度活动。
+   *
+   * @param activity 活动阶段
+   * @param toolName 工具名，可为空
+   */
+  public void setAgentActivity(AgentActivity activity, String toolName) {
+    agentActivity = activity == null ? AgentActivity.READY : activity;
+    activeTool = toolName == null ? "" : toolName;
+    updateComposer();
+    onStateChanged.run();
+  }
+
+  /** 当前 Agent 活动阶段。 */
+  public AgentActivity agentActivity() {
+    return agentActivity;
+  }
+
+  /** 状态栏使用的 Agent 活动文案。 */
+  public String activityText() {
+    return stateText();
   }
 
   /**

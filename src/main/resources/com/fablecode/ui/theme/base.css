@@ -1632,6 +1632,16 @@
     -fx-text-fill: -fx-fablex-text-warning;
 }
 
+/* 错误档：危险色；标记用 ×，避免只靠颜色区分 warn / error。 */
+.f-system-note-error .f-system-note-mark {
+    -fx-background-color: -fx-fablex-danger-soft;
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
+.f-system-note-error .f-system-note-text {
+    -fx-text-fill: -fx-fablex-text-danger;
+}
+
 /* ---------- FErrorBlock ---------- */
 
 /* 大面积提示块用 faint（6%），小图标块才用 soft（12%）——原型 07-modal.css 的 .error-block / .note */

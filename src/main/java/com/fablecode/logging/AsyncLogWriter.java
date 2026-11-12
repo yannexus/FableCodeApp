@@ -9,6 +9,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 异步日志 writer。
@@ -60,6 +61,9 @@ public final class AsyncLogWriter implements AutoCloseable {
     /** 已写入条数。 */
     private final AtomicLong writtenCount = new AtomicLong();
 
+    /** 内存日志订阅者；回调不得阻塞 writer 线程。 */
+    private final CopyOnWriteArrayList<LogListener> listeners = new CopyOnWriteArrayList<>();
+
     /** 同步降级写锁。 */
     private final Object syncWriteLock = new Object();
 
@@ -97,6 +101,13 @@ public final class AsyncLogWriter implements AutoCloseable {
             return;
         }
         ringBuffer.add(event);
+        for (LogListener listener : listeners) {
+            try {
+                listener.onLog(event);
+            } catch (RuntimeException ignored) {
+                // UI / diagnostics listener must never break logging.
+            }
+        }
         if (queue.offer(event)) {
             return;
         }
@@ -112,6 +123,26 @@ public final class AsyncLogWriter implements AutoCloseable {
             return;
         }
         droppedCount.incrementAndGet();
+    }
+
+    /**
+     * 注册内存日志监听器。
+     *
+     * @param listener 监听器
+     */
+    public void addListener(LogListener listener) {
+        if (listener != null) {
+            listeners.addIfAbsent(listener);
+        }
+    }
+
+    /**
+     * 注销内存日志监听器。
+     *
+     * @param listener 监听器
+     */
+    public void removeListener(LogListener listener) {
+        listeners.remove(listener);
     }
 
     /**
@@ -213,6 +244,7 @@ public final class AsyncLogWriter implements AutoCloseable {
         }
         flush();
         writers.values().forEach(ChannelFileWriter::close);
+        listeners.clear();
     }
 
     /**

@@ -136,6 +136,17 @@
     const dirty = state === 'dirty' || state === 'invalid';
     agentsUnsaved.hidden = !dirty;
     agentsSave.disabled = !dirty;
+    // 结果行：check-ok / check-fail 场景展示探测结果，其它状态隐藏，避免残留上一次结果。
+    const check = state === 'check-ok' || state === 'check-fail';
+    const listCheck = agentsPane.querySelector('#agentListCheck');
+    if (check) {
+      setCheckResult(listCheck, state === 'check-ok' ? 'ok' : 'fail',
+        state === 'check-ok'
+          ? 'Found at C:\\FableCode\\opencode.cmd'
+          : 'opencode was not found on PATH.');
+    } else {
+      listCheck.hidden = true;
+    }
   }
 
   /* 字段校验态：错误显示在字段下方，弹窗保持打开、输入保留（§9.2）。

@@ -46,6 +46,17 @@ public record SystemNote(ErrorSeverity severity, String messageKey, Object[] arg
     }
 
     /**
+     * 创建带参数的信息级提示。
+     *
+     * @param messageKey message key
+     * @param arguments  格式化参数
+     * @return 系统提示
+     */
+    public static SystemNote info(String messageKey, Object... arguments) {
+        return new SystemNote(ErrorSeverity.INFO, messageKey, arguments);
+    }
+
+    /**
      * 创建警告级提示（功能降级但可继续，例如日志不可写）。
      *
      * @param messageKey message key
@@ -54,6 +65,17 @@ public record SystemNote(ErrorSeverity severity, String messageKey, Object[] arg
      */
     public static SystemNote warning(String messageKey, Object... arguments) {
         return new SystemNote(ErrorSeverity.WARNING, messageKey, arguments);
+    }
+
+    /**
+     * 创建错误级提示（失败事实，但还没到需要错误块 + 动作的程度）。
+     *
+     * @param messageKey message key
+     * @param arguments  格式化参数
+     * @return 系统提示
+     */
+    public static SystemNote error(String messageKey, Object... arguments) {
+        return new SystemNote(ErrorSeverity.ERROR, messageKey, arguments);
     }
 
     /**

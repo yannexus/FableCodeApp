@@ -111,6 +111,8 @@
 .sys-note svg{width:13px;height:13px;flex:none}
 .sys-note.warn{color:var(--warning-text)}
 .sys-note.warn svg{color:var(--warning-text)}
+.sys-note.error{color:var(--danger-text)}
+.sys-note.error svg{color:var(--danger-text)}
 
 /* ---------- Streaming caret (no blinking) ---------- */
 .caret{display:inline-block;width:2px;height:14px;background:var(--accent);vertical-align:-2px;margin-left:3px;border-radius:1px}

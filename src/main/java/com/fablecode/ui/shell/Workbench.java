@@ -186,6 +186,31 @@ public final class Workbench extends StackPane {
   /** 生产抽屉：输出滚动容器。 */
   private FScrollPane outputScroll;
 
+  /** 生产抽屉：日志行容器。 */
+  private VBox logRows;
+
+  /** 生产抽屉：日志滚动容器。 */
+  private FScrollPane logScroll;
+
+  /** 生产抽屉：日志计数标签。 */
+  private Label logCount;
+
+  /** Logs 是否自动跟随底部。 */
+  private boolean logFollowing = true;
+
+  /** 清空 Logs 后使已排队的旧 UI 回调失效。 */
+  private long logEpoch;
+
+  /** Activity / Output 是否自动跟随底部。 */
+  private boolean activityFollowing = true;
+  private boolean outputFollowing = true;
+
+  /** 生产抽屉：日志监听器已注册。 */
+  private boolean logListenerBound;
+
+  /** 稳定的日志监听器引用，便于注销。 */
+  private final com.fablecode.logging.LogListener logListener = this::onLogEvent;
+
   /** stderr 保留行数上限。 */
   private static final int OUTPUT_MAX_LINES = 2_000;
 
@@ -355,6 +380,9 @@ public final class Workbench extends StackPane {
     initActivityBars();
     initPanels();
     initDrawer();
+    if (preview.isBlank()) {
+      bindLogStream();
+    }
     initStatusBar();
     applyScene();
   }
@@ -1091,7 +1119,8 @@ public final class Workbench extends StackPane {
 
     drawerPanes.put(DRAWER_ACTIVITY, drawerEmpty(I18n.get(I18nKeys.UI_ACTIVITY_EMPTY)));
     drawerPanes.put(DRAWER_OUTPUT, drawerEmpty(I18n.get(I18nKeys.UI_OUTPUT_EMPTY)));
-    drawerPanes.put(DRAWER_LOGS, drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
+    drawerPanes.put(DRAWER_LOGS, preview.isBlank()
+        ? buildLogsPane(realLogs()) : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
       drawer.setContent(drawerPanes.get(id));
@@ -1164,9 +1193,6 @@ public final class Workbench extends StackPane {
    */
   private void openDrawer(String id) {
     activeDrawer = id;
-    if (DRAWER_LOGS.equals(id) && preview.isBlank()) {
-      drawerPanes.put(DRAWER_LOGS, buildLogsPane(realLogs()));
-    }
     drawer.tabStrip().select(id);
     drawer.setContent(drawerPanes.get(id));
     drawer.setCollapsed(false);
@@ -1302,7 +1328,7 @@ public final class Workbench extends StackPane {
             ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES)
             : detail(I18n.get(I18nKeys.STATUS_READY), workspaceView.branchName()));
         case RUNNING -> statusBar.setStatus(FStatusBar.Status.READY,
-            detail(I18n.get(I18nKeys.UI_SESSION_WORKING), sessionPane.runningSummary()));
+            detail(sessionPane.activityText(), sessionPane.runningSummary()));
         case WAITING -> statusBar.setStatus(FStatusBar.Status.READY,
             detail(I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL), sessionPane.pendingTool()));
         case FAILED -> statusBar.setStatus(FStatusBar.Status.ERROR,
@@ -1323,6 +1349,10 @@ public final class Workbench extends StackPane {
    */
   public void close() {
     closed = true;
+    if (logListenerBound) {
+      LogSystem.removeListener(logListener);
+      logListenerBound = false;
+    }
     workspaceRefreshTimer.stop();
     workspaceRefreshGate.close();
     if (sessionController != null) {
@@ -1350,9 +1380,6 @@ public final class Workbench extends StackPane {
 
     String tab = layout.drawerTab();
     if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
-      if (DRAWER_LOGS.equals(tab) && preview.isBlank()) {
-        drawerPanes.put(DRAWER_LOGS, buildLogsPane(realLogs()));
-      }
       drawer.tabStrip().select(tab);
       drawer.setContent(drawerPanes.get(tab));
     }
@@ -1613,9 +1640,12 @@ public final class Workbench extends StackPane {
         setDisable(false);
         if (result.ok()) {
           if (sessionController != null) {
-            sessionController.branchSwitched(target);
+            sessionController.branchSwitched(target, dirtyConfirmed);
           }
         } else {
+          if (sessionController != null) {
+            sessionController.branchSwitchFailed(target, result.messageKey());
+          }
           String summary = I18n.get(result.messageKey());
           String detail = com.fablecode.logging.LogRedactor.redact(result.message());
           workspaceView.showBranchError(summary + (detail.isBlank() ? "" : "\n"
@@ -2072,6 +2102,9 @@ public final class Workbench extends StackPane {
       VBox activityContent = new VBox(activityEmpty, activityRows);
       activityContent.getStyleClass().add("fx-drawer-pane");
       activityScroll = FScrollPane.of(activityContent).fitToWidth(true).verticalOnly();
+      activityScroll.vvalueProperty().addListener((obs, oldValue, value) ->
+          activityFollowing = value.doubleValue() >= 0.98);
+
 
       outputLines.getStyleClass().add("fx-drawer-pane");
       Label note = new Label(I18n.get(I18nKeys.UI_DRAWER_OUTPUT_NOTE));
@@ -2080,6 +2113,8 @@ public final class Workbench extends StackPane {
       VBox outputContent = new VBox(note, outputLines);
       outputContent.getStyleClass().add("fx-drawer-pane");
       outputScroll = FScrollPane.of(outputContent).fitToWidth(true).verticalOnly();
+      outputScroll.vvalueProperty().addListener((obs, oldValue, value) ->
+          outputFollowing = value.doubleValue() >= 0.98);
     }
     activityRows.getChildren().clear();
     activityRowNodes.clear();
@@ -2087,6 +2122,8 @@ public final class Workbench extends StackPane {
     activityEmpty.setManaged(true);
     outputLines.getChildren().clear();
     outputQueue.clear();
+    activityFollowing = true;
+    outputFollowing = true;
     drawerPanes.put(DRAWER_ACTIVITY, activityScroll);
     drawerPanes.put(DRAWER_OUTPUT, outputScroll);
     if (DRAWER_ACTIVITY.equals(activeDrawer) || DRAWER_OUTPUT.equals(activeDrawer)) {
@@ -2113,7 +2150,9 @@ public final class Workbench extends StackPane {
     }
     activityEmpty.setVisible(false);
     activityEmpty.setManaged(false);
-    activityScroll.setVvalue(1.0);
+    if (activityFollowing) {
+      activityScroll.setVvalue(1.0);
+    }
   }
 
   /**
@@ -2133,7 +2172,9 @@ public final class Workbench extends StackPane {
     while (outputQueue.size() > OUTPUT_MAX_LINES) {
       outputLines.getChildren().remove(outputQueue.removeFirst());
     }
-    outputScroll.setVvalue(1.0);
+    if (outputFollowing) {
+      outputScroll.setVvalue(1.0);
+    }
   }
 
   /**
@@ -2200,8 +2241,19 @@ public final class Workbench extends StackPane {
     FButton channel = FButton.of(I18n.get(I18nKeys.UI_LOG_CHANNEL_ALL), FButton.Variant.DEFAULT)
         .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-log-filter-icon"))
         .size(FButton.Size.MINI);
-    Label follow = new Label("\u2713 " + I18n.get(I18nKeys.UI_LOG_FOLLOW));
-    follow.getStyleClass().add("fx-log-follow");
+    FIconButton follow = new FIconButton(
+        lucide(LucideIcon.Glyph.ARROW_DOWN, 14, "fx-log-follow-icon"), FIconButton.Size.COMPACT);
+    follow.getStyleClass().add("fx-log-follow-button");
+    follow.tooltip(I18n.get(I18nKeys.UI_LOG_FOLLOW));
+    follow.setAccessibleText(I18n.get(I18nKeys.UI_LOG_FOLLOW));
+    follow.setActive(logFollowing);
+    follow.setOnAction(event -> {
+      logFollowing = !logFollowing;
+      follow.setActive(logFollowing);
+      if (logFollowing) {
+        scrollToLogsEnd();
+      }
+    });
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
     Label count = new Label(I18n.get(I18nKeys.UI_LOG_BUFFER, logs.size()));
@@ -2209,6 +2261,16 @@ public final class Workbench extends StackPane {
     FIconButton clear = new FIconButton(
         lucide(LucideIcon.Glyph.TRASH, 14, "fx-log-tool-icon"), FIconButton.Size.COMPACT);
     clear.tooltip(I18n.get(I18nKeys.UI_LOG_CLEAR));
+    clear.setOnAction(event -> {
+      logEpoch++;
+      if (logRows != null) {
+        logRows.getChildren().clear();
+      }
+      LogSystem.clearBuffer();
+      if (logCount != null) {
+        logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, 0));
+      }
+    });
     FIconButton open = new FIconButton(
         lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-log-tool-icon"), FIconButton.Size.COMPACT);
     open.tooltip(I18n.get(I18nKeys.UI_LOG_OPEN_DIR));
@@ -2228,9 +2290,63 @@ public final class Workbench extends StackPane {
       rows.getChildren().add(logRow(entry));
     }
     FScrollPane scroll = FScrollPane.of(rows).fitToWidth(true).verticalOnly();
+    scroll.vvalueProperty().addListener((obs, oldValue, value) ->
+        logFollowing = value.doubleValue() >= 0.98);
     VBox.setVgrow(scroll, Priority.ALWAYS);
     pane.getChildren().add(scroll);
+    if (preview.isBlank()) {
+      logRows = rows;
+      logScroll = scroll;
+      logCount = count;
+    }
     return pane;
+  }
+
+  /**
+   * 绑定日志环形缓冲的实时增量；回调线程只做事件转发，节点更新回到 JavaFX 线程。
+   */
+  private void bindLogStream() {
+    if (logListenerBound) {
+      return;
+    }
+    LogSystem.addListener(logListener);
+    logListenerBound = true;
+  }
+
+  /**
+   * 收到一条实时日志。
+   */
+  private void onLogEvent(com.fablecode.logging.LogEvent event) {
+    if (event == null || closed) {
+      return;
+    }
+    long epoch = logEpoch;
+    Platform.runLater(() -> {
+      if (closed || logRows == null || epoch != logEpoch) {
+        return;
+      }
+      LogEntry entry = LogModelMapper.rows(List.of(event), 1).stream().findFirst().orElse(null);
+      if (entry == null) {
+        return;
+      }
+      logRows.getChildren().add(logRow(entry));
+      while (logRows.getChildren().size() > 200) {
+        logRows.getChildren().remove(0);
+      }
+      if (logCount != null) {
+        logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, logRows.getChildren().size()));
+      }
+      if (logFollowing) {
+        scrollToLogsEnd();
+      }
+    });
+  }
+
+  /** 将 Logs 视图跟随到末尾。 */
+  private void scrollToLogsEnd() {
+    if (logScroll != null) {
+      logScroll.setVvalue(1.0);
+    }
   }
 
   /**
@@ -2430,6 +2546,14 @@ public final class Workbench extends StackPane {
         case "settings-empty" -> {
           settings = true;
           agentsState = "empty";
+        }
+        case "settings-check-ok" -> {
+          settings = true;
+          agentsState = "check-ok";
+        }
+        case "settings-check-fail" -> {
+          settings = true;
+          agentsState = "check-fail";
         }
         case "drawer" -> drawer = DRAWER_ACTIVITY;
         default -> {

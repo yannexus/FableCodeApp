@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.acp.AcpSessionService;
+import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.conversation.ApprovalDecision;
 import com.fablecode.ui.conversation.ApprovalOption;
@@ -12,7 +13,9 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolState;
 import javafx.application.Platform;
 
 import java.nio.file.Path;
@@ -137,10 +140,29 @@ final class SessionController {
         return sending || restoring;
     }
 
-    /** 记录应用分支切换提示，不发给 Agent，也不重建 ACP 会话。 */
-    void branchSwitched(String branch) {
-        items.add(new com.fablecode.ui.conversation.SystemNote(
-                I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCHED, new Object[]{branch}));
+    /**
+     * 记录应用分支切换提示，不发给 Agent，也不重建 ACP 会话。
+     *
+     * @param branch         目标分支
+     * @param dirtyConfirmed 是否在未提交更改的情况下确认切换
+     */
+    void branchSwitched(String branch, boolean dirtyConfirmed) {
+        items.add(dirtyConfirmed
+                ? SystemNote.warning(I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCHED_DIRTY, branch)
+                : SystemNote.info(I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCHED, branch));
+        pane.setItems(items);
+    }
+
+    /**
+     * 记录分支切换失败：危险级系统提示，不弹窗；分支条仍保留详细原因。
+     *
+     * @param branch    目标分支
+     * @param reasonKey 失败原因的 i18n key
+     */
+    void branchSwitchFailed(String branch, String reasonKey) {
+        String key = reasonKey == null || reasonKey.isBlank()
+                ? I18nKeys.UI_GIT_SWITCH_FAILED : reasonKey;
+        items.add(SystemNote.error(I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCH_FAILED, branch, I18n.get(key)));
         pane.setItems(items);
     }
 
@@ -218,6 +240,7 @@ final class SessionController {
         pane.setItems(items);
         pane.setSessionId(sessionId);
         pane.setState(WorkbenchModel.SessionState.RUNNING);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
         if (agentId != null && !agentId.isBlank()) {
             service.selectAgent(agentId);
         }
@@ -248,6 +271,7 @@ final class SessionController {
         pane.setItems(items);
         pane.conversation().beginStreaming();
         pane.setState(WorkbenchModel.SessionState.RUNNING);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
         service.send(text);
     }
 
@@ -263,7 +287,8 @@ final class SessionController {
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
         // 立刻放开输入器；终态事件 Cancelled 随后到达并结束流式消息
-        pane.setState(WorkbenchModel.SessionState.IDLE);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.CANCELLING, "");
+        // 保持 RUNNING 直到 Cancelled 事件到达，让标题栏显示 CANCELLING。
         service.cancel();
     }
 
@@ -280,12 +305,14 @@ final class SessionController {
                 pane.setSessionId(service.currentSessionId());
                 // 历史回放启动 ACP 只是恢复连接，不是新的会话活动，不更新索引时间。
                 if (!restoring) {
+                    pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
                     emitActivity(started.agentName(), lastPrompt);
                 }
             }
             case AcpSessionService.Event.Models models ->
                     pane.setModelOptions(models.models(), models.current());
             case AcpSessionService.Event.TextChunk chunk -> {
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
                 // 工具段之后的正文另起一条消息，保持「文字 → 工具 → 文字」的真实顺序
                 closeToolSegment();
                 pane.conversation().appendStreamingChunk(chunk.text());
@@ -348,8 +375,11 @@ final class SessionController {
             toolSegmentIndex = items.size();
         }
         pane.updateTools(snapshot());
-        onToolActivity.accept(new ToolActivityUpdate(entry.toolCallId(), entry.time(),
-                entry.toActivity()));
+        ToolActivity activity = entry.toActivity();
+        pane.setAgentActivity(activity.state() == ToolState.RUNNING
+                ? WorkbenchModel.AgentActivity.RUNNING_TOOL : WorkbenchModel.AgentActivity.THINKING,
+                activity.displayName());
+        onToolActivity.accept(new ToolActivityUpdate(entry.toolCallId(), entry.time(), activity));
     }
 
     /**
@@ -408,6 +438,7 @@ final class SessionController {
         items.add(request);
         pane.addItem(request);
         pane.setState(WorkbenchModel.SessionState.WAITING);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_APPROVAL, request.toolName());
     }
 
     /**
@@ -457,8 +488,13 @@ final class SessionController {
         }
         pane.resolveApproval(request, result);
         activeApproval = null;
-        pane.setState(sending ? WorkbenchModel.SessionState.RUNNING
-                : WorkbenchModel.SessionState.IDLE);
+        if (sending) {
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+            pane.setState(WorkbenchModel.SessionState.RUNNING);
+        } else {
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+            pane.setState(WorkbenchModel.SessionState.IDLE);
+        }
     }
 
     /**
@@ -517,6 +553,7 @@ final class SessionController {
         }
         closeToolSegment();
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         if (!wasRestoring) {
             emitActivity(pane.agentName(), "");
@@ -547,11 +584,12 @@ final class SessionController {
                         I18nKeys.UI_ERROR_SESSION_FAILED_IMPACT)
                 .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS)));
         pane.setItems(items);
-        pane.setState(WorkbenchModel.SessionState.IDLE);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.FAILED, "");
+        pane.setState(WorkbenchModel.SessionState.FAILED);
     }
 
     /**
-     * 当前时间展示值。
+     * 当前时间展示值.
      *
      * @return HH:mm
      */

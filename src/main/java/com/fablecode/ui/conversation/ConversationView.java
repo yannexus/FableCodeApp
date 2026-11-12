@@ -495,9 +495,11 @@ public final class ConversationView extends StackPane {
   private Node render(ConversationItem item) {
     return switch (item) {
       case ChatMessage message -> renderMessage(message);
-      case SystemNote note -> note.severity() == ErrorSeverity.WARNING
-          ? FSystemNote.warn(I18n.get(note.messageKey(), note.arguments()))
-          : FSystemNote.info(I18n.get(note.messageKey(), note.arguments()));
+      case SystemNote note -> switch (note.severity()) {
+        case WARNING -> FSystemNote.warn(I18n.get(note.messageKey(), note.arguments()));
+        case ERROR -> FSystemNote.error(I18n.get(note.messageKey(), note.arguments()));
+        case INFO -> FSystemNote.info(I18n.get(note.messageKey(), note.arguments()));
+      };
       case ErrorNotice error -> renderError(error);
       case ApprovalRequest request -> renderApproval(request);
       case ApprovalResult result -> ApprovalView.result(result);

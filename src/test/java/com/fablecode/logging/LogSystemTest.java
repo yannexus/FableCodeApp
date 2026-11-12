@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,6 +82,29 @@ class LogSystemTest {
         assertFalse(errorLog.contains("abc.def.ghi"), errorLog);
         assertFalse(stderrLog.contains("supersecret1234"), stderrLog);
         assertFalse(LogSystem.isInitialized());
+    }
+
+    /**
+     * 内存监听器在写入线程实时收到事件，且缓冲清空不影响落盘能力。
+     *
+     * @throws IOException 测试目录创建失败
+     */
+    @Test
+    void notifiesListenersAndClearsUiBuffer() throws IOException {
+        logDirectory = Files.createTempDirectory("fablecode-log-listener-");
+        LogSystem.initialize(LogConfig.defaults(logDirectory));
+        List<LogEvent> received = new java.util.concurrent.CopyOnWriteArrayList<>();
+        LogListener listener = received::add;
+        LogSystem.addListener(listener);
+
+        AppLog.info(LogChannel.APP, "live_event");
+        assertEquals(1, received.size());
+        assertEquals("live_event", received.get(0).message());
+        assertTrue(LogSystem.ringBuffer().size() >= 1);
+
+        LogSystem.clearBuffer();
+        assertEquals(0, LogSystem.ringBuffer().size());
+        LogSystem.removeListener(listener);
     }
 
     /**

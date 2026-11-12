@@ -64,6 +64,26 @@ public final class WorkbenchModel {
   }
 
   /**
+   * Agent 当前活动阶段；用于标题栏和状态栏的细粒度展示，不替代会话生命周期状态。
+   */
+  public enum AgentActivity {
+    /** 空闲。 */
+    READY,
+    /** 正在连接。 */
+    CONNECTING,
+    /** Agent 正在生成或思考。 */
+    THINKING,
+    /** 正在执行工具。 */
+    RUNNING_TOOL,
+    /** 等待用户审批。 */
+    WAITING_APPROVAL,
+    /** 正在取消。 */
+    CANCELLING,
+    /** 本轮失败。 */
+    FAILED
+  }
+
+  /**
    * 会话列表项。
    *
    * @param id    会话 id

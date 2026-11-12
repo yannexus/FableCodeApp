@@ -129,6 +129,10 @@
 
 .fx-log-filter-icon { -fx-stroke: -fx-fablex-text-placeholder; }
 .fx-log-tool-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+.fx-log-follow-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+.fx-log-follow-button:active .fx-log-follow-icon {
+    -fx-stroke: -fx-fablex-accent-text;
+}
 
 .fx-log-follow,
 .fx-log-count {
