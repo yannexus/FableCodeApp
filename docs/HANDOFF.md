@@ -111,6 +111,12 @@
 - 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
 - 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
 
+## 2026-11-12 · 工具行精简与展开保持
+
+- 工具行只显示标题 + 参数，移除图标、状态点 / 状态文字与耗时；`FStatusRow.compact()` 收起这些列，原型同步删除 `.ti` / `.state` / `.dur`。
+- 工具段重建时按「序号 + 标题 + 参数」恢复用户展开的详情；`updateToolSegment` 触发跟底，工具行增加或正文增长时不再停在旧位置。
+- 验证：`standard` 离屏图确认工具行形态；完整测试 166 项、0 失败、4 跳过。
+
 ## 2026-11-12 · 会话区自动跟底修复
 
 - `setItems` 重建后不再把 `vvalue` 置 0；`scrollToBottom()` 等布局完成（`applyCss + layout`）再置底并补一帧，连续 chunk 合并排队。
