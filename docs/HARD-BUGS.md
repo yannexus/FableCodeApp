@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## 2026-11-12 · Run 参数被 cwd 相对化清空
+
+- **类型**：协议语义映射 / 验证缺失。
+- **现象**：连续 shell 工具行仅显示 Run，命令参数一直空白，已有 input 回退修复仍无效。
+- **排查过程**：先怀疑 rawInput 别名/嵌套结构并增加兼容逻辑；没有真实证据，随后撤回。用真实 OpenCode `session/load` 回放截图会话，发现每条 shell 同时带 locations.path=项目根目录、rawInput.command=具体命令。
+- **根因**：target 优先 location，根目录 cwd 非空而阻断 input 回退；最后 relativize(cwd) 产生空字符串。旧测试只覆盖无 location 的命令，未覆盖真实协议中 cwd 与 command 并存。
+- **解法**：COMMAND 优先原始输入摘要并脱敏，不把命令当路径相对化或统一反斜杠；其它文件工具仍按路径规则处理。
+- **验证**：解析与累计合并回归覆盖 cwd+command 和后续 completed 更新；全量 170 项、0 失败、4 跳过；离屏参数 Label 452px、可见，截图 target/smoke/command-target.png。新 prompt 验收被上游额度限制阻断。
+
+
 > 只收「查了很久才定位」或「第一版修错了」的问题。日常小改动不写。
 > 每条固定六段：**类型 → 现象 → 排查过程 → 根因 → 解法 → 验证**。
 > 排查过程故意保留走错的路 —— 记住别人在哪踩空，比记住正确答案更有用。

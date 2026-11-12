@@ -1,5 +1,12 @@
 # FableCode 交接报告
 
+## Run 参数空白修复（2026-11-12）
+
+- 真实 OpenCode `session/load` 回放证实 shell 同时返回 `locations.path=cwd` 与 `rawInput.command`。原实现先选 cwd，再相对化成空串，遮住了命令。
+- `ToolCallEntry.target()` 对 COMMAND 优先取脱敏 input，命令不再走路径相对化或反斜杠替换；后续只带 cwd/status 的更新仍保留原 command。
+- 新增解析与增量合并回归；完整测试 170 项、0 失败、4 跳过。离屏探针 `target/smoke/CommandTargetProbe.java` 验证参数 Label 可见且宽 452px，截图 `target/smoke/command-target.png`。
+- 真实历史回放已核对；新 prompt 验证被 OpenCode 免费额度限制阻断。尚未实现 Run/Ran 随执行状态变化的名称，不能把它记作已完成。修改未提交、未推送。
+
 - **交接日期：** 2026-11-12（上一版 2026-11-11）
 - **当前阶段：** **阶段 A（界面全量落地）已完成**；**阶段 B 进行中**——第 1 项「会话服务接线」2026-11-09 落地，
   第 2 项「权限往返」2026-11-10 接线（AcpClient 权限处理器 → 行内审批块 → 协议应答），
