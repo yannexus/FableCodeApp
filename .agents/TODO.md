@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-12 · 日志原生详情与 Agent 状态短语
+
+- [x] 失败日志消息带 `detail=<原生错误>`（prompt / load / unexpected / start），Logs 抽屉与文件一致可见。
+- [x] `LogModelMapper` 展示前脱敏，新增 `rowsRedactSensitiveValues` 防内存日志明文。
+- [x] 状态改为按全部工具同步：`Running command` / `Editing file` / `Reading file`，未知工具 `Running <name>`；文案不再出现 `Running Run`。
+- [x] 流式文本、单工具完成、审批等待、取消期间不再错误改写状态短语；原型 `running` / `jump` 同步。
+- [ ] 真实 Agent 连续工具（命令 → 编辑 → 读取）的状态切换与取消真窗口走查。
+
 ## 2026-11-12 · Agent 请求失败：原生详情与可重试
 
 - [x] `Event.Failed` 带 `detail`：协议错误拼 `code=<n> <原生 message>`，启动 / 传输失败取 cause；UI 脱敏 + 限长 2000 后写入错误块技术详情。
