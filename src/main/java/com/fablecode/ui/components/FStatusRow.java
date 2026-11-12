@@ -341,6 +341,19 @@ public class FStatusRow extends VBox {
   }
 
   /**
+   * 在行尾追加一个节点（例如 subagent 运行中的 loader）。
+   *
+   * @param node 节点，可为 null
+   * @return this
+   */
+  public FStatusRow trailing(Node node) {
+    if (node != null) {
+      line.getChildren().add(node);
+    }
+    return this;
+  }
+
+  /**
    * 注册展开状态回调。
    *
    * @param listener 回调

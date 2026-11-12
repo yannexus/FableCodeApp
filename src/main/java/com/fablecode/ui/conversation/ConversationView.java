@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import javafx.animation.RotateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -20,6 +21,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * 会话正文：可滚动的消息列 + 空态（原型 {@code .chat-scroll} / {@code .thread} / {@code .empty}）。
@@ -584,6 +586,9 @@ public final class ConversationView extends StackPane {
       FStatusRow row = FStatusRow.of(tool.displayName())
           .argument(tool.target())
           .compact();
+      if (tool.state() == ToolState.RUNNING && isSubagent(tool)) {
+        row.trailing(subagentLoader());
+      }
       boolean expanded = expandedToolRows.getOrDefault(key, false);
       row.onExpanded(value -> expandedToolRows.put(key, value));
       if (!tool.detailLines().isEmpty()) {
@@ -594,6 +599,35 @@ public final class ConversationView extends StackPane {
       rows.getChildren().add(row);
     }
     return rows;
+  }
+
+  /**
+   * subagent 是否仍在运行。
+   *
+   * @param tool 工具活动
+   * @return true 表示 subagent
+   */
+  private static boolean isSubagent(ToolActivity tool) {
+    return tool.displayName().toLowerCase(java.util.Locale.ROOT).contains("subagent");
+  }
+
+  /**
+   * subagent 运行中的 loader：小号 Lucide loader + 旋转动画，行被移除时停表。
+   *
+   * @return 图标节点
+   */
+  private static Node subagentLoader() {
+    Node icon = LucideIcon.create(LucideIcon.Glyph.LOADER, 12, "fx-tool-loader");
+    RotateTransition spin = new RotateTransition(Duration.millis(900), icon);
+    spin.setByAngle(360);
+    spin.setCycleCount(RotateTransition.INDEFINITE);
+    spin.play();
+    icon.parentProperty().addListener((obs, oldParent, newParent) -> {
+      if (newParent == null) {
+        spin.stop();
+      }
+    });
+    return icon;
   }
 
   /**

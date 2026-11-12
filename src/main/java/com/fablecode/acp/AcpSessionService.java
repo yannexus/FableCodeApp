@@ -1011,7 +1011,7 @@ public final class AcpSessionService implements AutoCloseable {
             return "";
         }
         for (String key : List.of("command", "cmd", "path", "filePath", "file_path",
-                "pattern", "query", "url")) {
+                "pattern", "query", "url", "description", "prompt")) {
             String value = text(rawInput, key);
             if (!value.isBlank()) {
                 return clip(value, 300);
@@ -1034,7 +1034,7 @@ public final class AcpSessionService implements AutoCloseable {
             return clip(rawInput.asText(""), 400);
         }
         for (String key : List.of("command", "cmd", "path", "filePath", "file_path",
-                "pattern", "query", "url", "description")) {
+                "pattern", "query", "url", "description", "prompt")) {
             String value = text(rawInput, key);
             if (!value.isBlank()) {
                 return clip(value, 400);

@@ -179,7 +179,9 @@ public final class PreviewFixtures {
                         "[INFO] BUILD SUCCESS",
                         "[INFO] Total time:  12.381 s")),
                 edit("src/main/java/com/fablecode/ui/ChatPanel.java", ToolState.QUEUED,
-                    I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED, "—", List.of())), true));
+                    I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED, "—", List.of()),
+                new ToolActivity("subagent", "", "Review workspace services", ToolKind.OTHER,
+                    ToolState.RUNNING, null, "", List.of())), true));
   }
 
   /**

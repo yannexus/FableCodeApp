@@ -66,6 +66,34 @@ class ToolCallEntryTest {
     }
 
     /**
+     * 命令没有 location 时，目标回退到 rawInput 摘要，不显示空白的 Run。
+     */
+    @Test
+    void commandTargetFallsBackToInput() {
+        ToolCallEntry entry = new ToolCallEntry("call_cmd", ROOT);
+        entry.merge(state("", "Run", "", "execute", "in_progress",
+                "", "pnpm test", "", List.of()), START);
+
+        ToolActivity activity = entry.toActivity();
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND), activity.displayName());
+        assertEquals("pnpm test", activity.target());
+    }
+
+    /**
+     * subagent 的标题与显示名相同，目标不应重复显示标题，而应取具体输入。
+     */
+    @Test
+    void subagentTargetUsesSpecificInput() {
+        ToolCallEntry entry = new ToolCallEntry("call_sub", ROOT);
+        entry.merge(state("subagent", "subagent", "subagent", "other", "in_progress",
+                "", "Review workspace services", "", List.of()), START);
+
+        ToolActivity activity = entry.toActivity();
+        assertEquals("subagent", activity.displayName());
+        assertEquals("Review workspace services", activity.target());
+    }
+
+    /**
      * 取消是中性终态，不带失败语义，右侧文案走 Cancelled。
      */
     @Test

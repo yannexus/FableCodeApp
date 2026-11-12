@@ -173,7 +173,7 @@
     -fx-border-width: 1 0 1 0;
 }
 
-.fx-tool-row-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+.fx-tool-loader { -fx-stroke: -fx-fablex-text-placeholder; }
 
 .fx-tool-row .f-status-line {
     -fx-padding: 0 2;

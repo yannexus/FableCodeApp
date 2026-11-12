@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.acp.AcpSessionService;
+import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.LogRedactor;
 import com.fablecode.ui.conversation.ToolActivity;
@@ -176,8 +177,28 @@ final class ToolCallEntry {
      * @return 目标
      */
     private String target() {
-        String value = location.isBlank() ? title : location;
+        String value = location;
+        if (value.isBlank() && !input.isBlank()) {
+            value = input;
+        }
+        String shown = shownName();
+        if (value.isBlank() && !title.isBlank() && !title.equals(shown)) {
+            value = title;
+        }
+        if (value.isBlank() && !name.isBlank() && !name.equals(shown)) {
+            value = name;
+        }
         return relativize(value);
+    }
+
+    /**
+     * 与 {@link ToolActivity#displayName()} 一致的展示名，用于避免标题与目标重复。
+     *
+     * @return 展示名
+     */
+    private String shownName() {
+        String value = displayName();
+        return value.isBlank() ? I18n.get(kind.defaultNameKey()) : value;
     }
 
     /**
