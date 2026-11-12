@@ -201,6 +201,9 @@ public final class Workbench extends StackPane {
   /** Logs 是否自动跟随底部。 */
   private boolean logFollowing = true;
 
+  /** 正在程序化滚底：此期间的 vvalue 变化不是用户上滚，不关闭 Follow。 */
+  private boolean logAutoScroll;
+
   /** 清空 Logs 后使已排队的旧 UI 回调失效。 */
   private long logEpoch;
 
@@ -2293,7 +2296,7 @@ public final class Workbench extends StackPane {
     export.tooltip(I18n.get(I18nKeys.UI_LOG_EXPORT));
     export.setDisable(true);
 
-    HBox tools = new HBox(6, level, channel, follow, spacer, count, clear, open, export);
+    HBox tools = new HBox(6, level, channel, spacer, count, follow, clear, open, export);
     tools.getStyleClass().add("fx-log-tools");
     tools.setAlignment(Pos.CENTER_LEFT);
     pane.getChildren().add(tools);
@@ -2306,7 +2309,8 @@ public final class Workbench extends StackPane {
     FScrollPane scroll = FScrollPane.of(rows).fitToWidth(true).verticalOnly();
     // 只处理用户上滚：程序化滚到底或内容未超过视口时不关闭 Follow。
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> {
-      if (!logFollowing || value.doubleValue() >= 0.98 || logContentFits(scroll)) {
+      if (logAutoScroll || !logFollowing || value.doubleValue() >= 0.98
+          || logContentFits(scroll)) {
         return;
       }
       setLogFollowing(false);
@@ -2318,6 +2322,7 @@ public final class Workbench extends StackPane {
     logCount = count;
     logFollowButton = follow;
     // Follow 默认开启：先直接置底，再在布局完成后补一次，避免首次打开停在顶部。
+    logAutoScroll = true;
     scroll.setVvalue(1.0);
     scrollToLogsEnd();
     return pane;
@@ -2365,11 +2370,13 @@ public final class Workbench extends StackPane {
 
   /** 将 Logs 视图跟随到末尾。 */
   private void scrollToLogsEnd() {
-    // 追加行后需要等一次布局，vvalue 才会对应新的内容高度；否则会停在旧底部。
+    // 追加行后需要等一次布局，vvalue 才会对应新的内容高度；期间产生的 vvalue 变化不算用户上滚。
+    logAutoScroll = true;
     Platform.runLater(() -> {
       if (logFollowing && logScroll != null) {
         logScroll.setVvalue(1.0);
       }
+      Platform.runLater(() -> logAutoScroll = false);
     });
   }
 
