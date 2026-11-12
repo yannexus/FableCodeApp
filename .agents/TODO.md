@@ -18,6 +18,7 @@
 - [x] 工具行只保留标题 + 参数，移除 svg 图标、状态与耗时；JavaFX 与原型同步。
 - [x] 工具段重建时按序号 + 标题 + 参数恢复用户展开的详情，新增工具行不再自动收起。
 - [x] `updateToolSegment` 重建后触发跟底，工具行增加 / 正文增长时继续沉底。
+- [x] 工具参数回退到 rawInput（command / description / prompt），subagent 不重复标题、Run 不空白；subagent 运行中行尾显示 loader。
 - [ ] 真实工具连续更新与手动展开状态的真窗口走查。
 
 ## 2026-11-12 · 会话区自动跟底

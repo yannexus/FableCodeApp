@@ -115,7 +115,8 @@
 
 - 工具行只显示标题 + 参数，移除图标、状态点 / 状态文字与耗时；`FStatusRow.compact()` 收起这些列，原型同步删除 `.ti` / `.state` / `.dur`。
 - 工具段重建时按「序号 + 标题 + 参数」恢复用户展开的详情；`updateToolSegment` 触发跟底，工具行增加或正文增长时不再停在旧位置。
-- 验证：`standard` 离屏图确认工具行形态；完整测试 166 项、0 失败、4 跳过。
+- 参数回退：location → rawInput 摘要（含 description / prompt）→ 非重复标题 / name，subagent 不再重复标题，Run 不再空白；subagent 运行中行尾显示 12px loader。
+- 验证：`running` 离屏图确认 `subagent Review workspace services` + loader、`Run mvn ...`；完整测试 168 项、0 失败、4 跳过。
 
 ## 2026-11-12 · 会话区自动跟底修复
 
