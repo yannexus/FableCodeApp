@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
+import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
@@ -10,6 +11,7 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
@@ -243,6 +245,19 @@ public final class PreviewFixtures {
                         "[ERROR] com.fablecode:missing-module:jar:0.1.0 was not found",
                         "[ERROR] -> [Help 1]"))), false),
         notice);
+  }
+
+  /**
+   * 系统提示三档：info / warn / error（原型 {@code #notes}）。
+   *
+   * @return 条目
+   */
+  public static List<ConversationItem> notes() {
+    return List.of(
+        SystemNote.info(I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCHED, CURRENT_BRANCH),
+        SystemNote.warning(I18nKeys.UI_STATUS_LOGS_UNWRITABLE),
+        SystemNote.error(I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCH_FAILED, "release/0.1",
+            I18n.get(I18nKeys.UI_GIT_SWITCH_CHANGED)));
   }
 
   /**

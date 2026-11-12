@@ -4,6 +4,7 @@ param(
 
 $validScenarios = @(
     "standard", "long", "running", "empty", "failed",
+    "notes", "branch-error",
     "settings-agents", "settings-logging", "settings-git", "settings-about",
     "settings-readonly", "settings-dirty", "settings-empty",
     "settings-check-ok", "settings-check-fail"

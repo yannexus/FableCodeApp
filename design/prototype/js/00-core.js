@@ -58,7 +58,7 @@
     git:        { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: true,  drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow' },
     'git-clean':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'clean' },
     'git-norepo': { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'norepo' },
-    'branch-error': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null,      settings: false, permission: false, session: 'Refactor cancel flow', branchError: 'Could not switch to branch release/0.1: The repository changed.' },
+    'branch-error': { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null,      settings: false, permission: false, session: 'Refactor cancel flow', branchError: 'Could not switch to branch release/0.1: The repository changed. Refresh and select the branch again.' },
     tabs:       { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow',
                   files: [
                     'src/main/java/com/fablecode/acp/AcpClient.java',

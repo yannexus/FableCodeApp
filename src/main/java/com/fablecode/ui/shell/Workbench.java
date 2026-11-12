@@ -1717,6 +1717,7 @@ public final class Workbench extends StackPane {
       workspaceView.expandAll();
       workspaceView.setBranches(PreviewFixtures.branches());
       workspaceView.setSnapshot(spec.git());
+      workspaceView.showBranchError(spec.branchError());
       leftPanel.setContent(workspaceView);
     }
     if (spec.leftEmptySessions()) {
@@ -2413,7 +2414,8 @@ public final class Workbench extends StackPane {
                            boolean leftEmptySessions, boolean right, String drawer,
                            boolean settings, String settingsPane, String agentsState,
                            SessionPane.PermissionMode permission, WorkbenchModel.GitSnapshot git,
-                           List<String> files, String activeFile, String statusText, int jump) {
+                           List<String> files, String activeFile, String statusText, int jump,
+                           String branchError) {
 
     /**
      * 解析场景名。
@@ -2434,6 +2436,7 @@ public final class Workbench extends StackPane {
       String activeFile = null;
       String status = I18n.get(I18nKeys.STATUS_READY);
       int jump = 0;
+      String branchError = "";
 
       List<com.fablecode.ui.conversation.ConversationItem> items =
           PreviewFixtures.standard();
@@ -2501,6 +2504,7 @@ public final class Workbench extends StackPane {
           drawer = DRAWER_LOGS;
           status = I18n.get(I18nKeys.UI_SESSION_FAILED);
         }
+        case "notes" -> items = PreviewFixtures.notes();
         case "git" -> {
           right = true;
           drawer = DRAWER_LOGS;
@@ -2513,6 +2517,9 @@ public final class Workbench extends StackPane {
           right = true;
           git = PreviewFixtures.gitNoRepo();
         }
+        case "branch-error" -> branchError = I18n.get(
+            I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCH_FAILED, "release/0.1",
+            I18n.get(I18nKeys.UI_GIT_SWITCH_CHANGED));
         case "tabs" -> {
           files = List.of(
               "src/main/java/com/fablecode/acp/AcpClient.java",
@@ -2521,6 +2528,10 @@ public final class Workbench extends StackPane {
           activeFile = "src/main/java/com/fablecode/acp/AcpClient.java";
         }
         case "settings" -> {
+          settings = true;
+        }
+        case "settings-agents" -> {
+          // preview-ui.ps1 用 settings-agents 指 Agents 分区；与原型场景名保持一致。
           settings = true;
         }
         case "settings-logging" -> {
@@ -2566,7 +2577,7 @@ public final class Workbench extends StackPane {
       }
       return new SceneSpec(title, items, state, left, emptyWorkspace, emptySessions, right,
           drawer, settings, settingsPane, agentsState, permission, git, files, activeFile, status,
-          jump);
+          jump, branchError);
     }
   }
 }
