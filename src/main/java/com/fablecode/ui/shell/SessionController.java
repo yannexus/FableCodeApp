@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.acp.AcpSessionService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.LogRedactor;
 import com.fablecode.ui.conversation.ApprovalDecision;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalOptionKind;
@@ -46,6 +47,9 @@ final class SessionController {
 
     /** 消息身份行的时间格式，与预览数据一致。 */
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+
+    /** 错误块技术详情上限：保留原生错误主体，避免异常栈撑爆布局。 */
+    private static final int FAILURE_DETAIL_MAX = 2_000;
 
     /** 当前会话页。 */
     private final SessionPane pane;
@@ -328,7 +332,7 @@ final class SessionController {
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
             case AcpSessionService.Event.Completed completed -> finish();
             case AcpSessionService.Event.Cancelled cancelled -> finish();
-            case AcpSessionService.Event.Failed failed -> fail(failed.messageKey());
+            case AcpSessionService.Event.Failed failed -> fail(failed.messageKey(), failed.detail());
         }
     }
 
@@ -564,8 +568,9 @@ final class SessionController {
      * 失败：定稿已有正文、追加错误块，并保持输入器可用以便重试。
      *
      * @param messageKey 摘要文案 key
+     * @param detail     Agent / 传输层返回的原始错误信息，可为空
      */
-    private void fail(String messageKey) {
+    private void fail(String messageKey, String detail) {
         sending = false;
         restoring = false;
         if (activeApproval != null) {
@@ -578,10 +583,14 @@ final class SessionController {
         }
         closeToolSegment();
         emitActivity(pane.agentName(), "");
-        // 错误块带一个安全动作（查看日志）；失败态不锁死输入，用户可直接改文本重试。
-        // SessionState.FAILED 会把输入框 disable，留给「连接断开」这类不可恢复场景。
+        // 原生错误只作为技术详情展示，先脱敏并限长；失败态仍可编辑输入器直接重试。
+        String safeDetail = detail == null ? "" : LogRedactor.redact(detail).trim();
+        if (safeDetail.length() > FAILURE_DETAIL_MAX) {
+            safeDetail = safeDetail.substring(0, FAILURE_DETAIL_MAX);
+        }
         items.add(ErrorNotice.of(ErrorSeverity.ERROR, messageKey,
                         I18nKeys.UI_ERROR_SESSION_FAILED_IMPACT)
+                .withTechnicalDetail(safeDetail)
                 .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS)));
         pane.setItems(items);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.FAILED, "");

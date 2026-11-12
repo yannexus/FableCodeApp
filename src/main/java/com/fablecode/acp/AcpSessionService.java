@@ -111,8 +111,22 @@ public final class AcpSessionService implements AutoCloseable {
         record Cancelled() implements Event {
         }
 
-        /** 启动或请求失败；标题文案 key。 */
-        record Failed(String messageKey) implements Event {
+        /**
+         * 启动或请求失败；标题文案 key + 原始错误详情（由 UI 负责脱敏与限长，可为空）。
+         *
+         * @param messageKey 摘要文案 key
+         * @param detail     Agent / 传输层返回的原始错误信息
+         */
+        record Failed(String messageKey, String detail) implements Event {
+
+            /**
+             * 无原生详情的失败。
+             *
+             * @param messageKey 摘要文案 key
+             */
+            Failed(String messageKey) {
+                this(messageKey, "");
+            }
         }
     }
 
@@ -517,18 +531,18 @@ public final class AcpSessionService implements AutoCloseable {
             // 启动失败是可预期的业务降级（无 Agent / 命令不存在），记 WARN 不打整条异常栈
             AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
                     e.messageKey, String.valueOf(e.getCause()));
-            emit(new Event.Failed(e.messageKey));
+            emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
             AppLog.error(LogChannel.ACP, "session_service_prompt_failed sessionId={0}", e,
                     sessionId);
             // 取消后 Agent 可能回错误响应；此时终态已经由 cancel() 给出，不再补一个 Failed
             if (!cancelled.get()) {
-                emit(new Event.Failed(I18nKeys.ACP_ERROR_PROMPT));
+                emit(new Event.Failed(I18nKeys.ACP_ERROR_PROMPT, failureDetail(e)));
             }
         } catch (RuntimeException e) {
             AppLog.error(LogChannel.ACP, "session_service_unexpected", e);
             if (!cancelled.get()) {
-                emit(new Event.Failed(I18nKeys.UI_ERROR_PROMPT));
+                emit(new Event.Failed(I18nKeys.UI_ERROR_PROMPT, failureDetail(e)));
             }
         }
     }
@@ -580,13 +594,13 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (StartFailure e) {
             AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
                     e.messageKey, String.valueOf(e.getCause()));
-            emit(new Event.Failed(e.messageKey));
+            emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
             AppLog.error(LogChannel.ACP, "session_service_load_failed sessionId={0}", e, targetId);
-            emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD));
+            emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD, failureDetail(e)));
         } catch (RuntimeException e) {
             AppLog.error(LogChannel.ACP, "session_service_load_unexpected", e);
-            emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD));
+            emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD, failureDetail(e)));
         }
     }
 
@@ -1176,6 +1190,26 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (RuntimeException e) {
             AppLog.warn(LogChannel.PROCESS, "session_service_cleanup_failed");
         }
+    }
+
+    /**
+     * 提取可展示给用户的原始错误信息：协议错误带 code，其它异常回退到 message / 类型名。
+     *
+     * @param error 异常，可为 null
+     * @return 原始错误文本，无信息时为空串
+     */
+    private static String failureDetail(Throwable error) {
+        if (error == null) {
+            return "";
+        }
+        String message = error.getMessage();
+        if (error instanceof AcpRequestException acp && acp.code() != -1) {
+            return "code=" + acp.code() + (message == null || message.isBlank() ? "" : " " + message);
+        }
+        if (message != null && !message.isBlank()) {
+            return message;
+        }
+        return error.getClass().getSimpleName();
     }
 
     /**

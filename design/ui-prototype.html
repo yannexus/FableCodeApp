@@ -606,8 +606,8 @@
                   <div class="error-block" role="alert">
                     <span class="e-ic"><svg class="ic"><use href="#i-alert-circle"/></svg></span>
                     <div class="e-main">
-                      <div class="e-title">Agent process exited</div>
-                      <div class="e-impact">OpenCode stopped with exit code 1 while running <code>mvn -q -DskipTests compile</code>. The message and your draft are kept; nothing outside the workspace was changed.</div>
+                      <div class="e-title">Prompt request failed.</div>
+                      <div class="e-impact">Messages above are kept. Check the Agent configuration and logs, then edit the message and retry.</div>
                       <div class="e-detail" id="errorDetail" hidden>code=1 · prompt=7 · channel=agent-stderr
   [ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies
   [ERROR] com.fablecode:missing-module:jar:0.1.0 was not found</div>
@@ -616,8 +616,6 @@
                         <span class="spacer"></span>
                         <button class="btn" data-copy><span>Copy</span></button>
                         <button class="btn" id="errorDetailsToggle">Show details</button>
-                        <button class="btn">Reconnect</button>
-                        <button class="btn btn-primary">Retry request</button>
                       </div>
                     </div>
                   </div>

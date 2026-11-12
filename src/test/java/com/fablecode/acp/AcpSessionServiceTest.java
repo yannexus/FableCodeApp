@@ -135,13 +135,42 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 提示词被 Agent 拒绝时，Failed 事件带上原生错误码与消息，供错误块展示。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void promptErrorCarriesNativeDetail() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\","
+                + "\"type\":\"select\",\"options\":[{\"value\":\"gpt-4o\"}],"
+                + "\"currentValue\":\"gpt-4o\"}]}");
+        JsonNode prompt = request("session/prompt");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + prompt.path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"model not found\"}}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of("gpt-4o"), "gpt-4o"), take());
+        AcpSessionService.Event event = take();
+        assertTrue(event instanceof AcpSessionService.Event.Failed);
+        AcpSessionService.Event.Failed failed = (AcpSessionService.Event.Failed) event;
+        assertEquals(I18nKeys.ACP_ERROR_PROMPT, failed.messageKey());
+        assertTrue(failed.detail().contains("code=-32000"), failed.detail());
+        assertTrue(failed.detail().contains("model not found"), failed.detail());
+    }
+
+    /**
      * 取消只产生一个终态：不额外发 Completed。
      *
      * @throws Exception 读写失败
      */
     @Test
-    void cancelEmitsSingleTerminalEvent() throws Exception {
-        startConnection();
+    void cancelEmitsSingleTerminalEvent() throws Exception {        startConnection();
         newService();
 
         service.send("hello");

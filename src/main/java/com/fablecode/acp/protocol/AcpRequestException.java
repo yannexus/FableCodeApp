@@ -3,7 +3,8 @@ package com.fablecode.acp.protocol;
 /**
  * ACP 请求失败时抛出。
  *
- * <p>包含 JSON-RPC 错误码与原始错误消息；异常消息用于日志定位，不直接展示给用户。</p>
+ * <p>包含 JSON-RPC 错误码与原始错误消息；异常消息用于日志定位，并作为失败事件的技术详情，
+ * 经脱敏与限长后在错误块中展示（不直接拼进标题）。</p>
  */
 public class AcpRequestException extends RuntimeException {
 

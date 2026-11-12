@@ -351,7 +351,8 @@ public final class SessionPane extends VBox {
     input.textProperty().addListener((obs, oldValue, value) -> updateComposer());
     send.setOnAction(event -> {
       String text = input.getText();
-      if (text == null || text.isBlank() || state != SessionState.IDLE) {
+      if (text == null || text.isBlank()
+          || (state != SessionState.IDLE && state != SessionState.FAILED)) {
         return;
       }
       onSend.accept(text);
@@ -360,7 +361,8 @@ public final class SessionPane extends VBox {
     stop.setOnAction(event -> onStop.run());
     input.setOnKeyPressed(event -> {
       if (event.getCode() == javafx.scene.input.KeyCode.ENTER
-          && !event.isShiftDown() && state == SessionState.IDLE) {
+          && !event.isShiftDown()
+          && (state == SessionState.IDLE || state == SessionState.FAILED)) {
         send.fire();
         event.consume();
       }
@@ -481,15 +483,17 @@ public final class SessionPane extends VBox {
     boolean idle = state == SessionState.IDLE;
     boolean running = state == SessionState.RUNNING || state == SessionState.WAITING;
     boolean failed = state == SessionState.FAILED;
+    // 失败是「本轮请求失败」，不是连接报废：输入器保持可编辑，直接改文案重试。
+    boolean editable = idle || failed;
 
-    send.setVisible(idle);
-    send.setManaged(idle);
-    send.setDisable(!idle || input.getText() == null || input.getText().isBlank());
+    send.setVisible(editable);
+    send.setManaged(editable);
+    send.setDisable(!editable || input.getText() == null || input.getText().isBlank());
     stop.setVisible(running);
     stop.setManaged(running);
 
-    input.setDisable(failed);
-    input.setEditable(!failed);
+    input.setDisable(!editable);
+    input.setEditable(editable);
     agentChip.setDisable(running);
     permissionChip.setDisable(running);
     modelChip.setDisable(running);
@@ -536,12 +540,11 @@ public final class SessionPane extends VBox {
     permissionChip.getStyleClass().add(permissionMode.styleClass);
 
     input.setPromptText(switch (state) {
-      case IDLE -> agentName.isBlank()
+      case IDLE, FAILED -> agentName.isBlank()
           ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
           : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
       case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
       case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
-      case FAILED -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
     });
   }
 

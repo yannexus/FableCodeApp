@@ -51,10 +51,11 @@
     currentMode = mode;
     const running = mode === 'running';
     const waiting = mode === 'waiting';
-    const dead = mode === 'error';
-    sendBtn.hidden = running || waiting || dead;
+    const failed = mode === 'error';
+    // 请求失败不是连接报废：保留输入器与 Send，直接改文案重试。
+    sendBtn.hidden = running || waiting;
     stopBtn.hidden = !(running || waiting);
-    composerInput.disabled = dead;
+    composerInput.disabled = running || waiting;
     // 会话级 Agent 只能在空闲时改：进程已经起来了，中途换 Agent 等于换会话（§6.3）。
     // 收起必须走组件，不能自己写 hidden = true —— 否则 aria-expanded / .is-active /
     // 当前指针 / 跟随监听都留在「展开」态，键盘还会操作到隐藏的面板。
@@ -64,20 +65,18 @@
     modelChip.disabled = running || waiting;
     modelChip.title = modelChip.disabled ? 'Stop the task to change model' : 'Model for this session';
     if (modelChip.disabled) Popover.hide(modelPop);
-    composerHint.textContent = dead
-      ? 'Session closed · reconnect to continue'
+    composerHint.textContent = failed
+      ? 'Request failed · edit the message and retry'
       : waiting
         ? 'Waiting for your approval'
         : running
           ? 'Task running · Stop to cancel'
           : 'Enter to send · Shift+Enter for newline';
-    composerInput.placeholder = dead
-      ? 'Session closed'
-      : waiting
-        ? 'You can draft your next message…'
-        : running
-          ? 'Edit your next message…'
-          : 'Message OpenCode…';
+    composerInput.placeholder = waiting
+      ? 'You can draft your next message…'
+      : running
+        ? 'Edit your next message…'
+        : 'Message OpenCode…';
     if (running || waiting) {
       stopBtn.disabled = false;
       stopBtn.innerHTML = '<svg class="ic"><use href="#i-square"></use></svg>Stop';

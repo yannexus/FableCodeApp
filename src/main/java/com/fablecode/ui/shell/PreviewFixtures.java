@@ -226,14 +226,12 @@ public final class PreviewFixtures {
    */
   public static List<ConversationItem> failed() {
     ErrorNotice notice = new ErrorNotice(ErrorSeverity.ERROR,
-        I18nKeys.UI_ERROR_CONNECTION_LOST, new Object[0],
-        I18nKeys.UI_ERROR_CONNECTION_LOST_IMPACT,
+        I18nKeys.ACP_ERROR_PROMPT, new Object[0],
+        I18nKeys.UI_ERROR_SESSION_FAILED_IMPACT,
         "code=1 · prompt=7 · channel=agent-stderr\n"
             + "[ERROR] Failed to execute goal on project fablecode: Could not resolve dependencies\n"
             + "[ERROR] com.fablecode:missing-module:jar:0.1.0 was not found",
-        List.of(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS),
-            ErrorAction.reconnect(I18nKeys.UI_ERROR_RECONNECT),
-            ErrorAction.retry(I18nKeys.UI_ERROR_RETRY)));
+        List.of(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS)));
     return List.of(
         ChatMessage.user("Add the cancel guard, then compile to make sure it still builds.", "10:24"),
         ChatMessage.agent("I'll compile first so we know the baseline before touching the cancel path.",
