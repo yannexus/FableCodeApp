@@ -111,6 +111,12 @@
 - 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
 - 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
 
+## 2026-11-12 · Logs Follow 与错误块简化
+
+- Follow 只由用户上滚关闭：内容未超出视口或程序化滚动不再改动 `logFollowing`，关闭时同步熄灭图标；追加日志在下一帧布局后滚底，打开 Logs 页签也补一次滚底。
+- 错误块改为「摘要 → 原生错误正文 → 动作行」，删除技术详情折叠区、Show details / Copy 与通用影响句；`ErrorNotice` 通过 `impactKey + impactArgs` 直接承载脱敏原生错误，原型与 JavaFX 同步。
+- 验证：完整测试 166 项、0 失败、4 跳过；`check-i18n.ps1` 通过；`failed` 离屏图与原型图确认简化后的错误块与最新日志跟随。
+
 ## 2026-11-12 · 日志原生详情与状态短语
 
 - 失败日志消息本身带 `detail=<原生错误>`：prompt / load / unexpected / start 四条路径统一走 `failureDetail`，落盘与 Logs 抽屉均可见；`LogModelMapper` 展示前补 `LogRedactor`，内存日志不再明文。
