@@ -146,9 +146,9 @@
 
 ## 2026-11-12 · 原型同步与按钮焦点移除
 
-- 原型补齐此前只落在 JavaFX 的视觉：`branch-error` 场景与分支条失败摘要、非 Git 仓库隐藏分支条、分支浮层键盘导航（↑/↓、Enter/Space、Esc、搜索框 ↓ 进入列表）、Logs 的 Follow 图标按钮（开启强调色、上滚自动关闭）与 `<n> lines` 计数、AgentActivity 七态状态文案（`running` / `jump` 场景显示 `Running Edit`，JavaFX 预览同步置 `RUNNING_TOOL`）。
+- 原型补齐此前只落在 JavaFX 的视觉：`branch-error` 场景与分支条失败摘要、非 Git 仓库隐藏分支条、分支浮层键盘导航（↑/↓、Enter/Space、Esc、搜索框 ↓ 进入列表）、Logs 的 Follow 图标按钮（开启强调色、仅再次点击关闭）与 `<n> lines` 计数、AgentActivity 七态状态文案（`running` / `jump` 场景显示 `Running Edit`，JavaFX 预览同步置 `RUNNING_TOOL`）。
 - 按钮类组件取消焦点效果：JavaFX 删除 `.f-button:focused`、`.f-icon-button:focused`、`.f-button-bare:focused/:focus-visible` 的描边，并把按钮级 `-fx-focus-color` 置透明；原型 `button:focus(-visible)` 统一 `outline:none`。输入框、可聚焦行、浮层条目的焦点提示保留。
-- 验证：五个改动 JS `node --check` 通过；Edge headless 出 `running` / `branch-error` / `git-norepo` / `failed` 四张 1440×900 图；完整测试 164 项、0 失败、4 跳过；`check-i18n.ps1` 通过。未做真实键盘 Tab / 浅色主题走查。
+- 验证：五个改动 JS `node --check` 通过；Edge headless 出 `running` / `branch-error` / `git-norepo` / `failed` 四张 1440×900 图；完整测试 168 项、0 失败、4 跳过；`check-i18n.ps1` 通过。未做真实键盘 Tab / 浅色主题走查。
 
 ## 2026-11-12 · 系统提示 error 档与验收入口
 
