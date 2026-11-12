@@ -22,7 +22,7 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（`mvn -o test` 163 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（`mvn -o test` 164 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
@@ -110,6 +110,12 @@
 - 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
 - 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
 
+## 2026-11-12 · 系统提示 error 档与验收入口
+
+- `FSystemNote` 补齐 info / warn / error 三档，`SystemNote` 的 ErrorSeverity.ERROR 映射危险色与 × 标记；分支切换风险 / 失败已接入真实会话提示。
+- 修正 `scripts/preview-ui.ps1` 的场景参数解析，新增 `settings-check-ok` / `settings-check-fail` 可直接启动预览。
+- i18n、原型 JS、diff 与完整测试均通过；本轮增加日志监听器实时推送、Logs Follow / Clear、AgentActivity 状态；测试 164 项、0 失败、4 跳过。
+
 ## 2026-11-12 · 历史会话选中色覆盖 hover 修复
 
 - 补齐最后加载的 `interactions.css` 选中优先规则：`.fx-session-row-active:hover` / pressed / 组合态统一 accent-soft，解决双击期间 hover 色闪现或覆盖选中色。
@@ -122,6 +128,13 @@
 - `requestBranchSwitch` / `performBranchSwitch` 读取 `git.allowSwitchDuringAgentTask`：默认仍阻止任务运行中切换，开启后确认框承担风险提示。
 - 原型新增 `settings-git` 场景与 `05-settings.js` 脏标记 / 保存 / 取消交互；i18n 中英两份同步。
 - 验证：完整测试 163 项、0 失败、4 跳过；`settings-git` 1440×900 离屏截图；JS 语法检查通过。未人工在真窗口修改偏好、未覆盖自动刷新关闭后的长时观察。
+
+## 2026-11-12 · D-020 Check command 结果行
+
+- `SettingsPane` 工具栏下方新增 `agentCheckResult`（图标 + 文案，默认 hidden/unmanaged），`checkSelectedCommand` 不再弹窗：命中显示绿色对勾 + `Found at <path>`，未命中显示危险色警示 + `<command> was not found on PATH.`，空命令提示先输入。
+- 切换表格选中行立即收起结果，避免对应当前 Agent 的上一轮探测；`settings.css` 新增 `.fx-check-result-*` 四组颜色规则。
+- 原型补 `settings-check-ok` / `settings-check-fail` 两个场景（`00-core.js` / `05-settings.js` / 场景按钮），`check_empty` key 中英同步。
+- 验证：完整测试 163 项、0 失败、4 跳过；两场景 1440×900 离屏截图；临时 `CheckResultProbe` 10 项通过（结果行显示 / 收起 / 换选中行收起）。未做真实鼠标点击与浅色主题走查。
 
 ## 1. 当前状态
 
@@ -353,7 +366,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-017 | `SettingsPane` Agents 页脚横线 | `.settings-foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}`（`08-settings.css:86`） | `buildAgents()` 补 `VBox.setMargin(agentsFoot, Insets(16,0,0,0))`；不能用 `-fx-padding` 顶替 | 2026-11-09 排查：JavaFX 无 `-fx-margin`，`page` 的 `-fx-spacing:0` 让横线紧贴 5 按钮行 | 横线下移 16px，落在按钮行与 Cancel/Save 之间 | 用户截图指出 | 已收敛 |
 | D-018 | `SettingsPane` Logging / About 页脚 | 同一条 `.settings-foot` 共享规则（`ui-prototype.html:880` / `:928`） | `buildLogging()` / `buildAbout()` 各补 16px `VBox.setMargin` | 同 D-017，三页同根因；About 是独立 footer，不能写进 `foot()` | 两页横线位置与原型一致 | 无需确认 | 已收敛 |
 | D-019 | `SettingsPane` 只读横幅 | `.readonly-banner{margin-top:10px}`（`08-settings.css:26`） | `buildAgents()` 补 `VBox.setMargin(readonlyBanner, Insets(10,0,0,0))` | 同上，仅 `settings-readonly` 态可见 | 横幅与配置行不再贴住 | 无需确认 | 已收敛 |
-| D-020 | `SettingsPane` Check command 结果行 | `.check-result`（`ui-prototype.html:787`、`08-settings.css:106-109`）带 `.ok/.fail` 态 | 未实现 | 属功能缺失而非样式偏移；需原型先补结果态场景，再补节点 / 样式 / i18n / 行为接线 | 常态 `[hidden]` 不占布局，静态截图不可见；点 Check command 后无结果展示 | 待确认 | 打开 |
+| D-020 | `SettingsPane` Check command 结果行 | `.check-result`（`ui-prototype.html:787`、`08-settings.css:106-109`）带 `.ok/.fail` 态 | `SettingsPane.agentCheckResult` + `showAgentCheckResult/hideAgentCheckResult`；原型补 `settings-check-ok/fail` 场景，JavaFX 加 `.fx-check-result-*` 样式与 `check_empty` key | 属功能缺失而非样式偏移；结果改为工具栏下方内联行，不再弹窗，切换选中行收起 | 常态隐藏不占布局；点 Check command 后就地显示绿色 / 危险色结果 | 无需确认 | 已收敛 |
 | D-021 | 会话输入器 `.composer` | `textarea{background:transparent;padding:11px 12px 2px;font:14px/1.5}` + `.composer:focus-within{border-color:rgba(123,127,246,.55)}`（`04-conversation.css:112-122`） | `.f-text-area-borderless` 覆盖自身 `-fx-control-inner-background` 与内部三层 `.scroll-pane/.viewport/.content` 为透明；内边距改 `11 12 2 12`、字号 14px；`SessionPane` 监听输入框焦点手工置 `:focus-within` | 2026-11-09：`.f-text-area .content` 的 sunken 底色规则特异性高于 borderless 变体，输入区露出 `#121317`，比外壳 `#1C1D22` 暗一档 | 输入框整块回到 surface、聚焦时外框染主色；24 场景差异只落输入器区域 | 用户指出 | 已收敛 |
 | D-022 | 会话权限档位浮层 | `.perm-pop .pop-item` 两行版式（图标 + `.pi-t` 标题 + `.pi-d` 说明）与选中勾（`04-conversation.css:147-165`） | `PopoverItem.description(...)` 两行版式；`PermissionMode` 加 descKey 复用已有四个 i18n 描述 | 2026-11-09 用 `PopoverItem` 替换单行 `FMenuItem`，`Text` + `wrappingWidth` 绑确定宽度换行、高度自适应 | 四个档位标题 + 行为说明完整显示，与原型一致 | 无需确认 | 已收敛 |
 

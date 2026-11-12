@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-12 · D-020 Check command 结果行
+
+- [x] `SettingsPane` 工具栏下新增内联结果行：命中绿色对勾 + `Found at <path>`，未命中危险色 + `<command> was not found on PATH.`，空命令提示先输入；不再弹结果窗。
+- [x] 切换表格选中行收起结果；`settings.css` 新增 `.fx-check-result-text/icon` 与 ok/fail 变体；`check_empty` 中英同步。
+- [x] 原型补 `settings-check-ok` / `settings-check-fail` 场景；`00-core.js`、`05-settings.js`、场景按钮同步。
+- [x] 验证：完整测试 163 项、0 失败、4 跳过；两场景 1440×900 离屏图；`CheckResultProbe` 10 项通过。
+- [ ] 真实鼠标点击、浅色主题与高 DPI 下的结果行人工走查。
+
 ## 2026-11-12 · Git 设置分区
 
 - [x] `SettingsPane` 新增 Git 分区（Agents / Logging / Git / About）：`enabled`、`statusRefreshIntervalSec`（2–300 秒，关闭自动刷新时禁用输入）、`allowSwitchDuringAgentTask`（默认关闭）；保存失败保留未保存状态并显示页脚错误。
@@ -242,8 +250,7 @@
 - [x] 逐像素验收：横线 y 452→468、foot 带平移 `DIFF 0`、7 场景 + 960 / 125% / 150%、`mvn -o test` 69 项
 - [x] 文档：HANDOFF D-017~D-020、CHANGELOG、HARD-BUGS HB-040、.mem 当日流水与 MEMORY
 - [x] 补全 `.agents/AGENTS.md` §6：七类根因、CSS→JavaFX 等价映射表、验收矩阵、迁移工作流（`RULES.md` §9 / `.mem/MEMORY.md` 同步）
-- [ ] **Check command 结果行（D-020）**：原型 `.check-result` 有 `.ok/.fail` 态，JavaFX 完全缺失；
-  需先按 `UI_DESIGN.md §16.5` 在原型补结果态场景，再补节点 / 样式 / i18n key / 行为接线
+- [x] **Check command 结果行（D-020）**：`SettingsPane.agentCheckResult` 内联显示命中 / 未命中 / 空命令结果，切换选中行收起；`settings.css` 补 `.fx-check-result-*`；原型 `settings-check-ok/fail` 场景与 `check_empty` key 同步（2026-11-12）。
 
 ## 2026-11-08 · JavaFX 侧对齐原型（本轮）
 
@@ -436,14 +443,15 @@
   `ToolCallEntry` 增量合并；会话流「文字 → 工具段 → 文字」分段；Activity 抽屉按 ID 原地刷新，
   Output 抽屉接脱敏 stderr（上限 2000 行）
 - [ ] 状态栏 `Logs` 按钮行为与日志降级提示
+- [x] Logs 抽屉实时追加 ring buffer 日志；支持 Follow / Clear（2026-11-12）
+- [x] Agent 细粒度状态：Connecting / Thinking / Running tool / Waiting approval / Cancelling / Ready / Failed（2026-11-12）
 
 ## M3 · 审批与活动（UI 已完成，逻辑待接）
 
 - [x] 行内权限审批块 + 审批结果行（`ApprovalView`；真实 `ApprovalRequest.options()`）
 - [x] 活动列表（抽屉 Activity 页签，按工具 ID 原地更新）
-- [x] 错误/通知展示组件：`FErrorBlock`（标题 + 影响 + 可选详情 + 动作区；已接进 `ConversationView` 的标题/影响两段）、  
-  `FSystemNote`（info / warn 两档，已接）
-- [ ] `FSystemNote` 补 error 档并把三档语义接到真实事件
+- [x] 错误/通知展示组件：`FErrorBlock`（标题 + 影响 + 可选详情 + 动作区；已接进 `ConversationView` 的标题/影响两段）、
+  `FSystemNote`（info / warn / error 三档，分支切换成功 / 风险 / 失败事件已接）
 - [x] 权限批准/拒绝往返、取消处理、审计日志（`AcpSessionService` + `SessionController`，2026-11-10）
 
 ## M4 · 持久化、Git 面板与 Agent 配置 GUI（UI 骨架优先）
