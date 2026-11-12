@@ -158,7 +158,7 @@
     }
   }
 
-  /* Follow 是图标按钮：开启时滚到末尾，用户上滚离开底部自动关闭（对应 Java 侧 vvalue < 0.98）。 */
+  /* Follow 是手动开关：开启时滚到末尾，只有再次点击才关闭（对应 Java 侧手动 Follow）。 */
   function setLogFollow(on) {
     const follow = $('#logFollow');
     follow.classList.toggle('on', on);
@@ -172,12 +172,6 @@
       const pane = $('#paneLogs');
       pane.scrollTop = pane.scrollHeight;
     }
-  });
-
-  $('#paneLogs').addEventListener('scroll', () => {
-    const pane = $('#paneLogs');
-    const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= 2;
-    if (!atBottom) setLogFollow(false);
   });
 
   ['#logLevel', '#logChannel'].forEach(sel =>
