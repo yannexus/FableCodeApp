@@ -113,8 +113,8 @@
 
 ## 2026-11-12 · Logs Follow 与错误块简化
 
-- Follow 只由用户上滚关闭：内容未超出视口或程序化滚动不再改动 `logFollowing`，关闭时同步熄灭图标；追加日志在下一帧布局后滚底，打开 Logs 页签也补一次滚底。
-- `logAutoScroll` 守卫覆盖 Send 触发日志追加的程序化滚底；Follow 图标移到工具条右侧（计数之后、Clear 之前）。
+- Follow 改为纯手动开关：不再由 `vvalue` 自动关闭，只有再次点击才取消；开启时追加日志在布局后滚底，打开 Logs 页签也补一次滚底。
+- Follow 图标位于工具条右侧（计数之后、Clear 之前）；原型同步为手动开关。
 - 错误块改为「摘要 → 原生错误正文 → 动作行」，删除技术详情折叠区、Show details / Copy 与通用影响句；`ErrorNotice` 通过 `impactKey + impactArgs` 直接承载脱敏原生错误，原型与 JavaFX 同步。
 - 验证：完整测试 166 项、0 失败、4 跳过；`check-i18n.ps1` 通过；`failed` 离屏图与原型图确认简化后的错误块与最新日志跟随。
 

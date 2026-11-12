@@ -15,8 +15,8 @@
 
 ## 2026-11-12 · Logs Follow 与错误块简化
 
-- [x] Follow 只在用户上滚且内容超出视口时关闭，并同步熄灭图标；程序化滚底与初始布局不再误关。
-- [x] `logAutoScroll` 守卫覆盖 Send 触发日志追加；Follow 图标移到工具条右侧（计数之后、Clear 之前）。
+- [x] Follow 改为纯手动开关：不再由滚动自动关闭，只有再次点击才取消；开启时始终跟随最新日志。
+- [x] Follow 图标移到工具条右侧（计数之后、Clear 之前）；追加日志 / Send / 切页签均不取消选中。
 - [x] 追加日志等下一帧布局后滚底，打开 Logs 页签时补一次滚底。
 - [x] 错误块改为摘要 → 原生错误正文 → 动作行；删除技术详情折叠区、Show details / Copy 与「Messages above are kept…」通用影响句，原型与 JavaFX 同步。
 - [ ] 真实 Agent 错误响应下滚动跟随（连续日志）与错误块真窗口走查。
@@ -40,7 +40,7 @@
 ## 2026-11-12 · 原型同步与按钮焦点移除
 
 - [x] 原型补分支条失败摘要与 `branch-error` 场景；非 Git 仓库时同步隐藏分支条；分支浮层补 ↑/↓、Enter/Space、Esc 与搜索框 ↓ 进入列表的键盘操作。
-- [x] 原型 Logs 的 Follow 改为图标按钮（开启强调色、用户上滚自动关闭），计数改为 `<n> lines`；状态栏 / 会话头接 AgentActivity 七态文案，`running` / `jump` 场景显示 `Running Edit`。
+- [x] 原型 Logs 的 Follow 改为手动图标按钮（开启强调色、不自动取消），计数改为 `<n> lines`；状态栏 / 会话头接 AgentActivity 七态文案，`running` / `jump` 场景显示 `Running Edit`。
 - [x] JavaFX 与原型移除所有按钮类组件的焦点效果：`.f-button` / `.f-icon-button` / BARE 的 focused 描边删除并置透明焦点色；原型 `button:focus(-visible)` 统一 `outline:none`，输入框与可聚焦行保留。
 - [x] 验证：完整测试 164 项、0 失败、4 跳过；`check-i18n.ps1` 与五个 JS 的 `node --check` 通过；Edge headless 出 `running` / `branch-error` / `git-norepo` / `failed` 四场景图。
 - [x] JavaFX `SceneSpec` 补 `notes` 与 `branch-error` 预览场景，`PreviewFixtures.notes()` 复用真实 i18n key；`preview-ui.ps1` 场景白名单同步，`settings-agents` 别名落地。
