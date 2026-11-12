@@ -115,7 +115,8 @@
 
 - 失败日志消息本身带 `detail=<原生错误>`：prompt / load / unexpected / start 四条路径统一走 `failureDetail`，落盘与 Logs 抽屉均可见；`LogModelMapper` 展示前补 `LogRedactor`，内存日志不再明文。
 - Agent 状态按工具真实状态同步：有 RUNNING 工具显示 `Running command` / `Editing file` / `Reading file`，否则 `Thinking...`；流式文本与单个工具完成不会降级，等待审批 / 取消期间保持原短语。
-- 验证：完整测试 166 项（新增 `rowsRedactSensitiveValues`）、0 失败、4 跳过；`check-i18n.ps1`、JS `node --check` 通过；`running` 离屏图确认 `Running command · mvn ...`。
+- 日志行固定时间 / 级别 / 通道列，消息列自动换行、行高随内容增长；时间不再被压成省略号，首次打开滚到最新一条。原型 `.log-line` 与长错误示例同步。
+- 验证：完整测试 166 项（新增 `rowsRedactSensitiveValues`）、0 失败、4 跳过；`check-i18n.ps1`、JS `node --check` 通过；`running` 离屏图确认 `Running command · mvn ...`，`failed` 日志图确认长行折行且时间完整。
 
 ## 2026-11-12 · Agent 请求失败：原生详情与可重试
 

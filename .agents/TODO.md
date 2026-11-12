@@ -19,6 +19,7 @@
 - [x] `LogModelMapper` 展示前脱敏，新增 `rowsRedactSensitiveValues` 防内存日志明文。
 - [x] 状态改为按全部工具同步：`Running command` / `Editing file` / `Reading file`，未知工具 `Running <name>`；文案不再出现 `Running Run`。
 - [x] 流式文本、单工具完成、审批等待、取消期间不再错误改写状态短语；原型 `running` / `jump` 同步。
+- [x] 日志行时间 / 级别 / 通道固定列，消息列自动换行；时间不再被压成省略号，首次打开滚到最新一条，原型 `.log-line` 同步。
 - [ ] 真实 Agent 连续工具（命令 → 编辑 → 读取）的状态切换与取消真窗口走查。
 
 ## 2026-11-12 · Agent 请求失败：原生详情与可重试
