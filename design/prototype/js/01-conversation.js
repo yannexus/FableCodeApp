@@ -92,7 +92,7 @@
 
   function agentActivityText() {
     if (agentActivity === 'running_tool') {
-      return 'Running ' + (activeTool || 'tool');
+      return activeTool || 'Running tool';
     }
     const labels = {
       ready: 'Ready',

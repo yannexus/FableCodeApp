@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.logging.LogEvent;
 import com.fablecode.logging.LogLevel;
+import com.fablecode.logging.LogRedactor;
 
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -42,7 +43,8 @@ final class LogModelMapper {
                     TIME.format(event.timestamp()),
                     level(event.level()),
                     "[" + event.channel().name().toLowerCase(Locale.ROOT).replace('_', '-') + "]",
-                    event.message()));
+                    // 环形缓冲保存的是原文，展示前按落盘同一套规则脱敏。
+                    LogRedactor.redact(event.message())));
         }
         return rows;
     }

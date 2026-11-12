@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -43,6 +44,18 @@ class LogModelMapperTest {
         assertEquals("second", rows.get(0).message());
         assertEquals("WARN", rows.get(0).level());
         assertEquals("third", rows.get(1).message());
+    }
+
+    /**
+     * 内存环形缓冲保存原文，抽屉展示前必须与落盘一样脱敏。
+     */
+    @Test
+    void rowsRedactSensitiveValues() {
+        List<WorkbenchModel.LogEntry> rows = LogModelMapper.rows(List.of(
+                event(LogLevel.ERROR, LogChannel.ACP,
+                        "session_service_prompt_failed detail=token=abcdef123456")), 1);
+        assertFalse(rows.get(0).message().contains("abcdef123456"));
+        assertTrue(rows.get(0).message().contains("****"));
     }
 
     /**

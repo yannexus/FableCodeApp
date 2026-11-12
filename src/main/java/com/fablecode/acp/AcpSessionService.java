@@ -533,14 +533,15 @@ public final class AcpSessionService implements AutoCloseable {
                     e.messageKey, String.valueOf(e.getCause()));
             emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
-            AppLog.error(LogChannel.ACP, "session_service_prompt_failed sessionId={0}", e,
-                    sessionId);
+            AppLog.error(LogChannel.ACP, "session_service_prompt_failed sessionId={0} detail={1}",
+                    e, sessionId, failureDetail(e));
             // 取消后 Agent 可能回错误响应；此时终态已经由 cancel() 给出，不再补一个 Failed
             if (!cancelled.get()) {
                 emit(new Event.Failed(I18nKeys.ACP_ERROR_PROMPT, failureDetail(e)));
             }
         } catch (RuntimeException e) {
-            AppLog.error(LogChannel.ACP, "session_service_unexpected", e);
+            AppLog.error(LogChannel.ACP, "session_service_unexpected sessionId={0} detail={1}",
+                    e, sessionId, failureDetail(e));
             if (!cancelled.get()) {
                 emit(new Event.Failed(I18nKeys.UI_ERROR_PROMPT, failureDetail(e)));
             }
@@ -596,10 +597,13 @@ public final class AcpSessionService implements AutoCloseable {
                     e.messageKey, String.valueOf(e.getCause()));
             emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
-            AppLog.error(LogChannel.ACP, "session_service_load_failed sessionId={0}", e, targetId);
+            AppLog.error(LogChannel.ACP, "session_service_load_failed sessionId={0} detail={1}",
+                    e, targetId, failureDetail(e));
             emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD, failureDetail(e)));
         } catch (RuntimeException e) {
-            AppLog.error(LogChannel.ACP, "session_service_load_unexpected", e);
+            AppLog.error(LogChannel.ACP,
+                    "session_service_load_unexpected sessionId={0} detail={1}",
+                    e, targetId, failureDetail(e));
             emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD, failureDetail(e)));
         }
     }

@@ -195,8 +195,8 @@ public final class SessionPane extends VBox {
   /** Agent 细粒度活动（Thinking / tool / approval）。 */
   private AgentActivity agentActivity = AgentActivity.READY;
 
-  /** 当前工具展示名。 */
-  private String activeTool = "";
+  /** 运行中工具的状态短语（如 Running command / Editing file）。 */
+  private String activityPhrase = "";
 
   /** 待审批的工具名（状态栏用）。 */
   private String pendingTool = "";
@@ -558,8 +558,9 @@ public final class SessionPane extends VBox {
       case READY -> I18n.get(I18nKeys.UI_AGENT_STATUS_READY);
       case CONNECTING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CONNECTING);
       case THINKING -> I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING);
-      case RUNNING_TOOL -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL,
-          activeTool.isBlank() ? I18n.get(I18nKeys.UI_SESSION_WORKING) : activeTool);
+      case RUNNING_TOOL -> activityPhrase.isBlank()
+          ? I18n.get(I18nKeys.UI_SESSION_BUSY)
+          : activityPhrase;
       case WAITING_APPROVAL -> I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL);
       case CANCELLING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CANCELLING);
       case FAILED -> I18n.get(I18nKeys.UI_SESSION_FAILED);
@@ -741,7 +742,7 @@ public final class SessionPane extends VBox {
     state = value == null ? SessionState.IDLE : value;
     if (state == SessionState.IDLE) {
       agentActivity = AgentActivity.READY;
-      activeTool = "";
+      activityPhrase = "";
     } else if (state == SessionState.RUNNING) {
       if (agentActivity == AgentActivity.READY || agentActivity == AgentActivity.FAILED) {
         agentActivity = AgentActivity.THINKING;
@@ -759,11 +760,11 @@ public final class SessionPane extends VBox {
    * 设置 Agent 细粒度活动。
    *
    * @param activity 活动阶段
-   * @param toolName 工具名，可为空
+   * @param phrase   运行中工具的状态短语，可为空
    */
-  public void setAgentActivity(AgentActivity activity, String toolName) {
+  public void setAgentActivity(AgentActivity activity, String phrase) {
     agentActivity = activity == null ? AgentActivity.READY : activity;
-    activeTool = toolName == null ? "" : toolName;
+    activityPhrase = phrase == null ? "" : phrase;
     updateComposer();
     onStateChanged.run();
   }

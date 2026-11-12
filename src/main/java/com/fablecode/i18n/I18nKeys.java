@@ -191,6 +191,12 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_THINKING = "ui.agent.status.thinking";
     /** Agent 正在运行工具。 */
     public static final String UI_AGENT_STATUS_RUNNING_TOOL = "ui.agent.status.running_tool";
+    /** Agent 正在执行命令。 */
+    public static final String UI_AGENT_STATUS_RUNNING_COMMAND = "ui.agent.status.running_command";
+    /** Agent 正在编辑文件。 */
+    public static final String UI_AGENT_STATUS_EDITING = "ui.agent.status.editing";
+    /** Agent 正在读取文件。 */
+    public static final String UI_AGENT_STATUS_READING = "ui.agent.status.reading";
     /** Agent 等待审批。 */
     public static final String UI_AGENT_STATUS_WAITING_APPROVAL = "ui.agent.status.waiting_approval";
     /** Agent 正在取消。 */

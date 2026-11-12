@@ -16,6 +16,7 @@ import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
 import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
 import javafx.application.Platform;
 
@@ -71,6 +72,9 @@ final class SessionController {
 
     /** 页签关闭后忽略已排入 JavaFX 队列的服务事件。 */
     private boolean closed;
+
+    /** 已请求取消，等待协议终态；期间保持 Cancelling 文案。 */
+    private boolean cancelling;
 
     /** 当前待处理的审批块；同一时刻只会有一条。 */
     private ApprovalRequest activeApproval;
@@ -266,6 +270,7 @@ final class SessionController {
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
         sending = true;
+        cancelling = false;
         lastPrompt = text;
         toolCalls.clear();
         toolSegmentOpen = false;
@@ -291,6 +296,7 @@ final class SessionController {
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
         // 立刻放开输入器；终态事件 Cancelled 随后到达并结束流式消息
+        cancelling = true;
         pane.setAgentActivity(WorkbenchModel.AgentActivity.CANCELLING, "");
         // 保持 RUNNING 直到 Cancelled 事件到达，让标题栏显示 CANCELLING。
         service.cancel();
@@ -316,7 +322,7 @@ final class SessionController {
             case AcpSessionService.Event.Models models ->
                     pane.setModelOptions(models.models(), models.current());
             case AcpSessionService.Event.TextChunk chunk -> {
-                pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+                syncActivity();
                 // 工具段之后的正文另起一条消息，保持「文字 → 工具 → 文字」的真实顺序
                 closeToolSegment();
                 pane.conversation().appendStreamingChunk(chunk.text());
@@ -379,11 +385,45 @@ final class SessionController {
             toolSegmentIndex = items.size();
         }
         pane.updateTools(snapshot());
+        syncActivity();
         ToolActivity activity = entry.toActivity();
-        pane.setAgentActivity(activity.state() == ToolState.RUNNING
-                ? WorkbenchModel.AgentActivity.RUNNING_TOOL : WorkbenchModel.AgentActivity.THINKING,
-                activity.displayName());
         onToolActivity.accept(new ToolActivityUpdate(entry.toolCallId(), entry.time(), activity));
+    }
+
+    /**
+     * 根据当前所有工具的真实状态刷新 Agent 活动：有运行中的工具就显示对应状态短语，
+     * 否则本轮仍在进行时显示 Thinking。流式文本与单个工具完成事件都不会把状态错误地降级。
+     */
+    private void syncActivity() {
+        if (cancelling || activeApproval != null) {
+            return;
+        }
+        for (ToolCallEntry entry : toolCalls.values()) {
+            ToolActivity activity = entry.toActivity();
+            if (activity.state() == ToolState.RUNNING) {
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
+                        toolStatusText(activity));
+                return;
+            }
+        }
+        if (sending) {
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+        }
+    }
+
+    /**
+     * 运行中工具的完整状态短语：命令 / 编辑 / 读取用动词短语，未知工具保留原始名称。
+     *
+     * @param activity 工具活动
+     * @return 状态短语
+     */
+    private static String toolStatusText(ToolActivity activity) {
+        return switch (activity.kind()) {
+            case EDIT -> I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING);
+            case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
+            case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
+            default -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL, activity.displayName());
+        };
     }
 
     /**
@@ -493,7 +533,7 @@ final class SessionController {
         pane.resolveApproval(request, result);
         activeApproval = null;
         if (sending) {
-            pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+            syncActivity();
             pane.setState(WorkbenchModel.SessionState.RUNNING);
         } else {
             pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
@@ -556,6 +596,7 @@ final class SessionController {
             items.add(ChatMessage.agent(markdown, ""));
         }
         closeToolSegment();
+        cancelling = false;
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
@@ -573,6 +614,7 @@ final class SessionController {
     private void fail(String messageKey, String detail) {
         sending = false;
         restoring = false;
+        cancelling = false;
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
