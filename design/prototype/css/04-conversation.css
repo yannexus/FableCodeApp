@@ -220,16 +220,16 @@ body.is-resizing-drawer,body.is-resizing-drawer *{cursor:row-resize!important;us
 .act-line .arg{font-family:var(--mono);font-size:11.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .act-line .dur{font-family:var(--mono);font-size:11px;color:var(--text-3)}
 
-.log-line{display:grid;grid-template-columns:82px 44px 68px 1fr;gap:8px;padding:2px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.55;white-space:nowrap}
+.log-line{display:grid;grid-template-columns:82px 44px 68px 1fr;gap:8px;padding:3px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.55;align-items:start}
 .log-line:hover{background:var(--raised)}
-.log-line .lt{color:#5d6370}
-.log-line .lv{font-weight:600}
+.log-line .lt{color:#5d6370;white-space:nowrap}
+.log-line .lv{font-weight:600;white-space:nowrap}
 .lv.info{color:#8aa4e8}
 .lv.debug{color:#9b93d8}
 .lv.warn{color:var(--warning-text)}
 .lv.error{color:var(--danger-text)}
-.log-line .ch{color:#7c8496}
-.log-line .msg{color:#b9bec9;overflow:hidden;text-overflow:ellipsis}
+.log-line .ch{color:#7c8496;white-space:nowrap}
+.log-line .msg{color:#b9bec9;white-space:normal;overflow-wrap:anywhere}
 pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line-height:1.5;color:#b9bec9;white-space:pre;overflow:auto}
 .pane-note{padding:7px 12px;border-bottom:1px solid var(--border);font-size:11.5px;color:var(--text-3)}
 .log-tools{display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:1}

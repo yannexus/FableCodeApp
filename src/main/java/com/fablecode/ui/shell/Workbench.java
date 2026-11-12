@@ -2298,6 +2298,8 @@ public final class Workbench extends StackPane {
     FScrollPane scroll = FScrollPane.of(rows).fitToWidth(true).verticalOnly();
     scroll.vvalueProperty().addListener((obs, oldValue, value) ->
         logFollowing = value.doubleValue() >= 0.98);
+    // Follow 默认开启：首次打开就落到最新一条，而不是停在顶部旧日志。
+    scroll.setVvalue(1.0);
     VBox.setVgrow(scroll, Priority.ALWAYS);
     pane.getChildren().add(scroll);
     if (preview.isBlank()) {
@@ -2361,19 +2363,25 @@ public final class Workbench extends StackPane {
   private Node logRow(LogEntry entry) {
     Label time = new Label(entry.time());
     time.getStyleClass().add("fx-log-time");
+    // 时间 / 级别 / 通道是固定列，不参与压缩；消息再长也只让消息换行。
+    time.setMinWidth(Region.USE_PREF_SIZE);
     Label level = new Label(entry.level());
     level.getStyleClass().addAll("fx-log-level", "fx-log-level-"
         + entry.level().toLowerCase(java.util.Locale.ROOT));
+    level.setMinWidth(Region.USE_PREF_SIZE);
     Label channel = new Label(entry.channel());
     channel.getStyleClass().add("fx-log-channel");
+    channel.setMinWidth(Region.USE_PREF_SIZE);
     Label message = new Label(entry.message());
     message.getStyleClass().add("fx-log-msg");
+    message.setWrapText(true);
     HBox.setHgrow(message, Priority.ALWAYS);
     message.setMaxWidth(Double.MAX_VALUE);
 
     HBox row = new HBox(8, time, level, channel, message);
     row.getStyleClass().add("fx-log-line");
-    row.setAlignment(Pos.CENTER_LEFT);
+    // 多行日志从顶部对齐，时间与首行文字保持同一基线。
+    row.setAlignment(Pos.TOP_LEFT);
     return row;
   }
 

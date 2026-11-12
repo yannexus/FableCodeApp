@@ -426,7 +426,11 @@ public final class PreviewFixtures {
         new LogEntry("10:24:19.331", "WARN", "[git]", "status refresh skipped: repository busy"),
         new LogEntry("10:24:20.114", "ERROR", "[agent-stderr]", "process exited with code 1"),
         new LogEntry("10:24:20.118", "INFO", "[app]", "prompt id=7 finished status=error"),
-        new LogEntry("10:24:21.004", "INFO", "[audit]", "acp.cancel promptId=7 decision=sent"));
+        new LogEntry("10:24:21.004", "INFO", "[audit]", "acp.cancel promptId=7 decision=sent"),
+        new LogEntry("14:18:49.486", "ERROR", "[acp]",
+            "session_service_prompt_failed sessionId=ses_e319abfa8ffef3nbVPWZ3mIGNf "
+                + "detail=code=-32003 Internal error: Free usage limit reached. "
+                + "Connect a provider or subscribe to OpenCode to continue."));
   }
 
   /**

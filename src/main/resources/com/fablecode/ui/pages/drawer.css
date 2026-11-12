@@ -86,11 +86,11 @@
 
 /* 日志行（原型 .log-line） */
 .fx-log-line {
-    -fx-padding: 0 12 0 12;
+    -fx-padding: 3 12 3 12;
     -fx-spacing: 8;
     -fx-min-height: 22;
-    -fx-pref-height: 22;
-    -fx-alignment: center-left;
+    /* 不设 pref-height：消息换行后行高随内容增长，时间列保持单行不被压缩。 */
+    -fx-alignment: top-left;
 }
 
 .fx-log-time {
