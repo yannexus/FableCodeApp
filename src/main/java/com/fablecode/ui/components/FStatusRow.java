@@ -1,6 +1,7 @@
 package com.fablecode.ui.components;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -103,6 +104,10 @@ public class FStatusRow extends VBox {
 
   /** 是否已展开。 */
   private boolean expanded;
+
+  /** 展开状态变化回调（用于重建行时恢复用户展开的详情）。 */
+  private Consumer<Boolean> onExpanded = value -> {
+  };
 
   /** 整行（点击展开）。 */
   private final HBox line;
@@ -326,6 +331,28 @@ public class FStatusRow extends VBox {
   }
 
   /**
+   * 精简为「展开箭头 + 名称 + 参数」：隐藏图标、状态点、状态文字与耗时。
+   *
+   * @return this
+   */
+  public FStatusRow compact() {
+    line.getChildren().removeAll(iconSlot, dot, state, duration);
+    return this;
+  }
+
+  /**
+   * 注册展开状态回调。
+   *
+   * @param listener 回调
+   * @return this
+   */
+  public FStatusRow onExpanded(Consumer<Boolean> listener) {
+    onExpanded = listener == null ? value -> {
+    } : listener;
+    return this;
+  }
+
+  /**
    * 是否可展开。
    *
    * @return true 表示可展开
@@ -370,11 +397,15 @@ public class FStatusRow extends VBox {
     if (!expandable && value) {
       return;
     }
+    boolean changed = expanded != value;
     expanded = value;
     pseudoClassStateChanged(EXPANDED, value);
     detail.setVisible(value);
     detail.setManaged(value);
     arrow.setRotate(value ? 90 : 0);
+    if (changed) {
+      onExpanded.accept(value);
+    }
     twist.pseudoClassStateChanged(EXPANDED, value);
   }
 

@@ -9,7 +9,9 @@ import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.components.FStatusRow;
 import com.fablecode.ui.components.FSystemNote;
 import com.fablecode.ui.icon.LucideIcon;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -83,6 +85,9 @@ public final class ConversationView extends StackPane {
 
   /** 已排队一次布局完成后的滚底，连续 chunk 不重复排队。 */
   private boolean scrollPending;
+
+  /** 当前工具段里用户手动展开的行：键 = 序号 + 名称 + 目标，重建行时恢复。 */
+  private final Map<String, Boolean> expandedToolRows = new LinkedHashMap<>();
 
   /** 判定「已到底」的容差（vvalue 是 0..1 的比例）。 */
   private static final double BOTTOM_EPSILON = 0.001;
@@ -448,14 +453,17 @@ public final class ConversationView extends StackPane {
    */
   public void updateToolSegment(List<ToolActivity> tools) {
     List<ToolActivity> rows = tools == null ? List.of() : List.copyOf(tools);
-    if (toolSegmentView == null) {
+    boolean created = toolSegmentView == null;
+    if (created) {
+      expandedToolRows.clear();
       leaveEmptyState();
       toolSegmentView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), "");
       thread.getChildren().add(toolSegmentView);
-      contentArrived(true);
     }
     toolSegmentView.body().clear();
     toolSegmentView.body().addNode(toolRows(rows));
+    // 工具行增加/变高同样要跟底；首条工具段算一条未读。
+    contentArrived(created);
   }
 
   /**
@@ -472,6 +480,7 @@ public final class ConversationView extends StackPane {
     streamingView = null;
     toolSegmentView = null;
     streamingText.setLength(0);
+    expandedToolRows.clear();
   }
 
   /**
@@ -569,56 +578,22 @@ public final class ConversationView extends StackPane {
     VBox rows = new VBox();
     rows.getStyleClass().add("fx-tool-rows");
     VBox.setMargin(rows, new javafx.geometry.Insets(12, 0, 2, 0));
-    for (ToolActivity tool : tools) {
+    for (int index = 0; index < tools.size(); index++) {
+      ToolActivity tool = tools.get(index);
+      String key = index + "::" + tool.displayName() + "::" + tool.target();
       FStatusRow row = FStatusRow.of(tool.displayName())
           .argument(tool.target())
-          .status(statusOf(tool.state()), statusText(tool))
-          .duration(tool.duration())
-          .icon(LucideIcon.create(iconOf(tool.kind()), 15, "fx-tool-row-icon"));
+          .compact();
+      boolean expanded = expandedToolRows.getOrDefault(key, false);
+      row.onExpanded(value -> expandedToolRows.put(key, value));
       if (!tool.detailLines().isEmpty()) {
         row.detail(String.join("\n", tool.detailLines()));
+        row.setExpanded(expanded);
       }
       row.getStyleClass().add("fx-tool-row");
       rows.getChildren().add(row);
     }
     return rows;
-  }
-
-  /**
-   * 状态文字：优先模型给出的 key，否则用状态默认文案。
-   */
-  private static String statusText(ToolActivity tool) {
-    String key = tool.statusKey();
-    if (key != null && !key.isBlank()) {
-      return I18n.get(key);
-    }
-    return I18n.get(tool.state().defaultStatusKey());
-  }
-
-  /**
-   * 模型状态到视觉状态。
-   */
-  private static FStatusRow.Status statusOf(ToolState state) {
-    return switch (state) {
-      case QUEUED -> FStatusRow.Status.IDLE;
-      case RUNNING -> FStatusRow.Status.RUN;
-      case WAITING_APPROVAL -> FStatusRow.Status.WAIT;
-      case COMPLETED -> FStatusRow.Status.OK;
-      case FAILED -> FStatusRow.Status.FAIL;
-      case CANCELLED -> FStatusRow.Status.IDLE;
-    };
-  }
-
-  /**
-   * 工具类型到图标。
-   */
-  private static LucideIcon.Glyph iconOf(ToolKind kind) {
-    return switch (kind) {
-      case EDIT -> LucideIcon.Glyph.PENCIL;
-      case COMMAND -> LucideIcon.Glyph.TERMINAL;
-      case READ -> LucideIcon.Glyph.FILE;
-      case OTHER -> LucideIcon.Glyph.CODE;
-    };
   }
 
   /**
