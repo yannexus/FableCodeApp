@@ -15,7 +15,7 @@
     // 记住当前分区，页签切走再回来仍停在原处。
     const settingsTab = tabs.find(tab => tab.id === 'settings');
     if (settingsTab) settingsTab.pane = name;
-    const label = { agents: 'Agents', logging: 'Logging', about: 'About' }[name] || 'Agents';
+    const label = { agents: 'Agents', logging: 'Logging', git: 'Git', about: 'About' }[name] || 'Agents';
     sbText.textContent = 'Settings \u00b7 ' + label;
   }
 
@@ -56,6 +56,34 @@
   loggingPane.querySelector('[data-save]').addEventListener('click', () => {
     loggingPane.querySelector('[data-unsaved]').hidden = true;
     loggingPane.querySelector('[data-save]').disabled = true;
+  });
+
+  /* Git settings: same dirty-only contract as Logging (§9.3); in the app Save applies immediately. */
+  const gitPane = settingsPanes.find(pane => pane.dataset.pane === 'git');
+  const markGitDirty = () => {
+    const flag = gitPane.querySelector('[data-unsaved]');
+    const save = gitPane.querySelector('[data-save]');
+    if (flag) {
+      flag.hidden = false;
+    }
+    if (save) {
+      save.disabled = false;
+    }
+  };
+  gitPane.querySelectorAll('.switch').forEach(sw => sw.addEventListener('click', () => {
+    const on = !sw.classList.contains('on');
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+    markGitDirty();
+  }));
+  gitPane.querySelectorAll('.input').forEach(input => input.addEventListener('input', markGitDirty));
+  gitPane.querySelector('[data-cancel]').addEventListener('click', () => {
+    gitPane.querySelector('[data-unsaved]').hidden = true;
+    gitPane.querySelector('[data-save]').disabled = true;
+  });
+  gitPane.querySelector('[data-save]').addEventListener('click', () => {
+    gitPane.querySelector('[data-unsaved]').hidden = true;
+    gitPane.querySelector('[data-save]').disabled = true;
   });
 
   function openSettings(pane) {

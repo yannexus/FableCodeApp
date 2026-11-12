@@ -37,8 +37,8 @@ public class FDrawer extends VBox {
   /** 抽屉最小高度（原型 §3.2）。 */
   private static final double DRAWER_MIN_HEIGHT = 140;
 
-  /** 抽屉最大高度（原型 §3.2；实际上限还会被中央区 35% 与消息区高度压缩）。 */
-  private static final double DRAWER_MAX_HEIGHT = 320;
+  /** 抽屉组件硬上限；实际运行上限由 Workbench 的中央区顶部 10px 安全距离决定。 */
+  private static final double DRAWER_MAX_HEIGHT = 1000;
 
   /** 头部高度（原型 {@code .drawer-head} 32）。 */
   private static final double HEAD_HEIGHT = 32;

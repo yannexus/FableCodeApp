@@ -610,9 +610,11 @@ public class FFileTree extends VBox {
       if (!item.directory) {
         renderedRows.forEach(node -> node.pseudoClassStateChanged(SELECTED, node == row));
         if (event.getClickCount() == 2) onOpen.accept(item.path);
-      } else if (!item.children.isEmpty()) {
+      } else if (event.getClickCount() == 2 && !item.children.isEmpty()) {
+        // 文件夹单击只选中；双击才展开 / 收起，避免误触改变树结构。
         item.expanded = !item.expanded;
         refresh();
+        focusItem(item);
       }
     });
     // 键盘导航（原型 v2.9 的树操作）：行可获得焦点，焦点即当前行

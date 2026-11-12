@@ -278,7 +278,10 @@ final class SessionController {
             case AcpSessionService.Event.Started started -> {
                 pane.setAgentName(started.agentName());
                 pane.setSessionId(service.currentSessionId());
-                emitActivity(started.agentName(), lastPrompt);
+                // 历史回放启动 ACP 只是恢复连接，不是新的会话活动，不更新索引时间。
+                if (!restoring) {
+                    emitActivity(started.agentName(), lastPrompt);
+                }
             }
             case AcpSessionService.Event.Models models ->
                     pane.setModelOptions(models.models(), models.current());
@@ -290,9 +293,9 @@ final class SessionController {
             case AcpSessionService.Event.ToolUpdated tool -> onToolUpdated(tool.state());
             case AcpSessionService.Event.UserMessageChunk user -> onUserMessage(user.text());
             case AcpSessionService.Event.HistoryLoaded loaded -> {
-                restoring = false;
                 pane.setSessionId(loaded.sessionId());
                 finish();
+                restoring = false;
             }
             case AcpSessionService.Event.AgentStderr stderr -> onStderr.accept(stderr.line());
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
@@ -502,6 +505,7 @@ final class SessionController {
      * 正常 / 取消结束：把流式正文定稿为一条普通助手消息。
      */
     private void finish() {
+        boolean wasRestoring = restoring;
         sending = false;
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
@@ -514,7 +518,9 @@ final class SessionController {
         closeToolSegment();
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
         pane.setState(WorkbenchModel.SessionState.IDLE);
-        emitActivity(pane.agentName(), "");
+        if (!wasRestoring) {
+            emitActivity(pane.agentName(), "");
+        }
     }
 
     /**

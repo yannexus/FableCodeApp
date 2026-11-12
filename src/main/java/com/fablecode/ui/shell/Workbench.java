@@ -254,6 +254,9 @@ public final class Workbench extends StackPane {
   /** 最近一次读到的会话记录（点击恢复时需要 cwd / Agent）。 */
   private final Map<String, SessionRecord> sessionRecords = new LinkedHashMap<>();
 
+  /** 左栏当前显示顺序；普通刷新不因时间文本变化而重排，只有最新活动才置顶。 */
+  private final List<String> sessionOrder = new ArrayList<>();
+
   /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
   private Instant agentConfigMtime;
 
@@ -261,9 +264,8 @@ public final class Workbench extends StackPane {
   private final com.fablecode.workspace.WorkspaceRefreshGate workspaceRefreshGate =
       new com.fablecode.workspace.WorkspaceRefreshGate();
 
-  /** 生产路径五秒刷新一次；预览不启动，关闭时停止。 */
-  private final javafx.animation.Timeline workspaceRefreshTimer = new javafx.animation.Timeline(
-      new javafx.animation.KeyFrame(javafx.util.Duration.seconds(5), event -> refreshWorkspace(false)));
+  /** Git / 工作区自动刷新定时器；间隔由 settings.git.statusRefreshIntervalSec 决定。 */
+  private final javafx.animation.Timeline workspaceRefreshTimer = new javafx.animation.Timeline();
 
   /** 关闭后不再排队刷新。 */
   private boolean closed;
@@ -340,7 +342,7 @@ public final class Workbench extends StackPane {
     });
     leftPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
     rightPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
-    // 窗口变矮时把抽屉夹回上限（抽屉的 min 会跟着拖动值走，不夹会顶掉消息区）
+    // 窗口变矮时把抽屉夹回上限（上缘距中央区顶部至少 10px，且不压穿会话宿主）。
     centerBox.heightProperty().addListener((obs, oldValue, value) -> {
       if (value.doubleValue() > 0 && !drawer.isCollapsed()) {
         double limit = maxDrawerHeight();
@@ -478,9 +480,13 @@ public final class Workbench extends StackPane {
     handle.setFocusTraversable(true);
 
     StackPane wrap = new StackPane(paneHost, handle);
-    // 内容区必须能被压缩：否则 VBox 空间不够时会去压抽屉（压到 minHeight 140），
-    // 表现为「抽屉高度拖不动、一拖就贴到底」
+    // 保留会话头 / 输入器的最小布局空间；抽屉不能通过压缩 paneHost 让内容溢出并遮住页签栏。
     wrap.setMinHeight(0);
+    wrap.setMaxHeight(Double.MAX_VALUE);
+    wrap.setClip(new javafx.scene.shape.Rectangle());
+    javafx.scene.shape.Rectangle clip = (javafx.scene.shape.Rectangle) wrap.getClip();
+    clip.widthProperty().bind(wrap.widthProperty());
+    clip.heightProperty().bind(wrap.heightProperty());
     StackPane.setAlignment(handle, Pos.BOTTOM_CENTER);
     // 抽屉折叠时命中带一起隐藏：此时抽屉由状态栏打开，没有可拖的上缘
     handle.visibleProperty().bind(drawer.visibleProperty());
@@ -521,7 +527,7 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 抽屉的动态上限：<=320、<=中央区高度 35%、并给消息区留 200（原型 §3.2）。
+   * 抽屉的动态上限：不超过中央区高度，并让抽屉上缘与中央区顶部保持 10px 距离。
    *
    * @return 上限
    */
@@ -530,7 +536,11 @@ public final class Workbench extends StackPane {
     if (centerHeight <= 0) {
       return 320;
     }
-    return Math.min(320, Math.min(centerHeight * 0.35, centerHeight - 320));
+    // 抽屉上缘最多到中央区顶部下方 10px；仍保留消息区最小高度与组件硬上限。
+    // paneHost 属于 tabbar 下方的独立区域；抽屉只允许占用其剩余空间，不能改变 tabbar 的布局位置。
+    // 为 session-head / 消息区保留 200px，抽屉上缘距离 paneHost 顶部至少 10px。
+    double available = centerHeight - (tabBar == null ? 36 : tabBar.getHeight()) - 200 - 10;
+    return Math.max(140, available <= 0 ? 320 : available);
   }
 
   /**
@@ -812,7 +822,11 @@ public final class Workbench extends StackPane {
         pane.setAgentReloader(this::reloadAgentConfig);
         pane.setLogging(SettingsRuntime.current().logging());
         pane.setLoggingSaver(this::saveLoggingSettings);
+        pane.setGitSaver(this::saveGitSettings);
       }
+      // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
+      // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
+      pane.setGit(SettingsRuntime.current().git());
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
@@ -954,7 +968,10 @@ public final class Workbench extends StackPane {
     workspaceView.setOnOpen(this::openFileTab);
     workspaceView.setOnBranchSelected(this::requestBranchSwitch);
     sessionsView.setOnSelect(session -> {
-      // 回放 / 发送期间重复点击不能先把正文换成空态，再被 restore 的 busy 检查拒绝。
+      // 单击只选择，不改变当前会话页签或触发历史回放。
+    });
+    sessionsView.setOnOpen(session -> {
+      // 回放 / 发送期间双击不能先把正文换成空态，再被 restore 的 busy 检查拒绝。
       if (sessionController != null && sessionController.isBusy()) {
         tabBar.select("session");
         return;
@@ -1329,7 +1346,7 @@ public final class Workbench extends StackPane {
     rightPanel.setPanelWidth(layout.rightWidth());
     leftPanel.setCollapsed(layout.leftCollapsed());
     rightPanel.setCollapsed(layout.rightCollapsed());
-    drawer.setDrawerHeight(layout.drawerHeight(), 320);
+    drawer.setDrawerHeight(layout.drawerHeight(), maxDrawerHeight());
 
     String tab = layout.drawerTab();
     if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
@@ -1476,9 +1493,14 @@ public final class Workbench extends StackPane {
     if (target.equals(current)) {
       return;
     }
-    boolean running = sessionController != null && sessionController.isBusy();
+    boolean agentBusy = sessionController != null && sessionController.isBusy();
+    boolean allowDuringTask = SettingsRuntime.current().git().allowSwitchDuringAgentTask();
+    // 偏好允许时不再把「任务运行中」当作阻止条件；默认仍阻止。
+    boolean running = agentBusy && !allowDuringTask;
     if (running) {
       AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
+    } else if (agentBusy) {
+      AppLog.info(LogChannel.GIT, "branch_switch_allowed reason=agent_busy to={0}", target);
     }
     boolean dirty = !workspace.git().clean();
     int changes = workspace.git().changes().size();
@@ -1574,7 +1596,9 @@ public final class Workbench extends StackPane {
       return;
     }
     // Stop 后 UI 先回 IDLE，控制器在协议终态到达前仍忙，必须检查控制器真状态。
-    if (sessionController != null && sessionController.isBusy()) {
+    // 例外：设置页显式允许 Agent 任务中切换时，确认框已经承担风险提示。
+    if (sessionController != null && sessionController.isBusy()
+        && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
       AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
       workspaceView.showBranchError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
       return;
@@ -1740,8 +1764,19 @@ public final class Workbench extends StackPane {
     updateTitleBar("session");
     refreshSessionList();
     refreshWorkspace();
+    configureWorkspaceRefreshTimer();
+  }
+
+  /** 按用户偏好启动或停用自动刷新；手动刷新始终可用。 */
+  private void configureWorkspaceRefreshTimer() {
+    workspaceRefreshTimer.stop();
+    workspaceRefreshTimer.getKeyFrames().setAll(new javafx.animation.KeyFrame(
+        javafx.util.Duration.seconds(SettingsRuntime.current().git().statusRefreshIntervalSec()),
+        event -> refreshWorkspace(false)));
     workspaceRefreshTimer.setCycleCount(javafx.animation.Animation.INDEFINITE);
-    workspaceRefreshTimer.play();
+    if (SettingsRuntime.current().git().enabled() && !closed) {
+      workspaceRefreshTimer.play();
+    }
   }
 
   /**
@@ -1792,7 +1827,7 @@ public final class Workbench extends StackPane {
     }
     sessionIndex.record(activity.sessionId(), SessionRecord.titleOf(activity.prompt()),
         activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
-    refreshSessionList();
+    refreshSessionList(activity.sessionId());
   }
 
   /**
@@ -1801,13 +1836,30 @@ public final class Workbench extends StackPane {
    * <p>预览路径不碰索引：24 个评审场景的列表仍用 fixture。</p>
    */
   private void refreshSessionList() {
+    refreshSessionList(null);
+  }
+
+  /** 刷新列表；只有 promoteId 非空时才改变已有显示顺序。 */
+  private void refreshSessionList(String promoteId) {
     if (sessionIndex == null || !preview.isBlank()) {
       return;
     }
     Instant now = Instant.now();
+    List<SessionRecord> records = sessionIndex.load();
+    Map<String, SessionRecord> loaded = new LinkedHashMap<>();
+    for (SessionRecord record : records) loaded.put(record.id(), record);
+    if (sessionOrder.isEmpty()) sessionOrder.addAll(loaded.keySet());
+    sessionOrder.removeIf(id -> !loaded.containsKey(id));
+    for (String id : loaded.keySet()) if (!sessionOrder.contains(id)) sessionOrder.add(id);
+    if (promoteId != null && loaded.containsKey(promoteId)) {
+      sessionOrder.remove(promoteId);
+      sessionOrder.add(0, promoteId);
+    }
     List<Session> sessions = new ArrayList<>();
     sessionRecords.clear();
-    for (SessionRecord record : sessionIndex.load()) {
+    for (String id : sessionOrder) {
+      SessionRecord record = loaded.get(id);
+      if (record == null) continue;
       sessionRecords.put(record.id(), record);
       sessions.add(new Session(record.id(),
           record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
@@ -1854,6 +1906,20 @@ public final class Workbench extends StackPane {
    */
   private boolean saveLoggingSettings(AppSettings.Logging logging) {
     return SettingsRuntime.save(SettingsRuntime.current().withLogging(logging));
+  }
+
+  /**
+   * 保存 Git 偏好：落盘后立即按新间隔 / 开关重建刷新定时器；分支切换策略下一次请求即生效。
+   *
+   * @param git 新偏好
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveGitSettings(AppSettings.Git git) {
+    if (!SettingsRuntime.remember(SettingsRuntime.current().withGit(git))) {
+      return false;
+    }
+    configureWorkspaceRefreshTimer();
+    return true;
   }
 
   /**
@@ -1904,6 +1970,7 @@ public final class Workbench extends StackPane {
   /** 定时与手动刷新共用后台执行器；异常也必须释放门禁。 */
   private void refreshWorkspace(boolean manual) {
     if (closed || !preview.isBlank() || projectRoot == null || branchSwitching) return;
+    if (!manual && !SettingsRuntime.current().git().enabled()) return;
     workspaceRefreshGate.switchRoot(projectRoot);
     var ticket = workspaceRefreshGate.request(manual);
     if (ticket == null) return;
@@ -2339,6 +2406,10 @@ public final class Workbench extends StackPane {
         case "settings-logging" -> {
           settings = true;
           settingsPane = SettingsPane.PANE_LOGGING;
+        }
+        case "settings-git" -> {
+          settings = true;
+          settingsPane = SettingsPane.PANE_GIT;
         }
         case "settings-about" -> {
           settings = true;

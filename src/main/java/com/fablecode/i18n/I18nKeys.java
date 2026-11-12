@@ -557,6 +557,9 @@ public final class I18nKeys {
     /** 设置页：Logging 分区名。 */
     public static final String UI_SETTINGS_NAV_LOGGING = "ui.settings.nav_logging";
 
+    /** 设置页：Git 分区名。 */
+    public static final String UI_SETTINGS_NAV_GIT = "ui.settings.nav_git";
+
     /** 设置页：About 分区名。 */
     public static final String UI_SETTINGS_NAV_ABOUT = "ui.settings.nav_about";
 
@@ -736,6 +739,45 @@ public final class I18nKeys {
 
     /** Logging 页：底部说明。 */
     public static final String UI_SETTINGS_LOGGING_FOOT_NOTE = "ui.settings.logging.foot_note";
+
+    /** Git 页：标题。 */
+    public static final String UI_SETTINGS_GIT_TITLE = "ui.settings.git.title";
+
+    /** Git 页：描述。 */
+    public static final String UI_SETTINGS_GIT_DESC = "ui.settings.git.desc";
+
+    /** Git 页：状态刷新分组标题。 */
+    public static final String UI_SETTINGS_GIT_SECTION_REFRESH = "ui.settings.git.section_refresh";
+
+    /** Git 页：自动刷新开关标题。 */
+    public static final String UI_SETTINGS_GIT_ENABLED = "ui.settings.git.enabled";
+
+    /** Git 页：自动刷新开关说明。 */
+    public static final String UI_SETTINGS_GIT_ENABLED_DESC = "ui.settings.git.enabled_desc";
+
+    /** Git 页：刷新间隔行标题。 */
+    public static final String UI_SETTINGS_GIT_INTERVAL = "ui.settings.git.interval";
+
+    /** Git 页：刷新间隔行说明。 */
+    public static final String UI_SETTINGS_GIT_INTERVAL_DESC = "ui.settings.git.interval_desc";
+
+    /** Git 页：分支切换分组标题。 */
+    public static final String UI_SETTINGS_GIT_SECTION_SWITCH = "ui.settings.git.section_switch";
+
+    /** Git 页：Agent 任务中允许切换分支开关标题。 */
+    public static final String UI_SETTINGS_GIT_ALLOW_SWITCH = "ui.settings.git.allow_switch";
+
+    /** Git 页：Agent 任务中允许切换分支开关说明。 */
+    public static final String UI_SETTINGS_GIT_ALLOW_SWITCH_DESC = "ui.settings.git.allow_switch_desc";
+
+    /** Git 页：刷新间隔单位（秒）。 */
+    public static final String UI_SETTINGS_GIT_SECONDS = "ui.settings.git.seconds";
+
+    /** Git 页：底部说明。 */
+    public static final String UI_SETTINGS_GIT_FOOT_NOTE = "ui.settings.git.foot_note";
+
+    /** Git 页：保存失败提示。 */
+    public static final String UI_SETTINGS_GIT_SAVE_FAILED = "ui.settings.git.save_failed";
 
     /** About 页：标题。 */
     public static final String UI_SETTINGS_ABOUT_TITLE = "ui.settings.about.title";

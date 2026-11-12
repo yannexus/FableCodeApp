@@ -122,6 +122,7 @@
     <button class="scene-btn" data-scene="tabs">Tabs · files + session</button>
     <button class="scene-btn" data-scene="settings">Settings · agents</button>
     <button class="scene-btn" data-scene="settings-logging">Settings · logging</button>
+    <button class="scene-btn" data-scene="settings-git">Settings · git</button>
     <button class="scene-btn" data-scene="settings-about">Settings · about</button>
     <button class="scene-btn" data-scene="settings-readonly">Settings · read-only</button>
     <button class="scene-btn" data-scene="settings-dirty">Settings · unsaved</button>
@@ -738,6 +739,7 @@
           <div class="nav-title">Settings</div>
           <div class="nav-item on" data-pane="agents">Agents</div>
           <div class="nav-item" data-pane="logging">Logging</div>
+          <div class="nav-item" data-pane="git">Git</div>
           <div class="nav-item" data-pane="about">About</div>
         </nav>
         <div class="settings-body">
@@ -920,6 +922,56 @@
               <span class="unsaved" data-unsaved hidden>Unsaved changes</span>
               <span class="spacer"></span>
               <span class="legal">Protocol and content logging take effect after restart.</span>
+              <button class="btn" data-cancel>Cancel</button>
+              <button class="btn btn-primary" data-save disabled>Save changes</button>
+            </div>
+          </div>
+
+          <!-- ---------- Settings: Git ---------- -->
+          <div class="settings-inner" data-pane="git" hidden>
+            <h1>Git</h1>
+            <p class="desc">Control how the workspace and Git status refresh in the background. Changes apply immediately.</p>
+
+            <div class="settings-section">
+              <div class="sec-title">Status refresh</div>
+              <div class="set-row first">
+                <div class="set-label">
+                  <div class="t">Automatic refresh</div>
+                  <div class="d">Scan the workspace and Git status in the background. Manual refresh is always available.</div>
+                </div>
+                <div class="set-control">
+                  <button class="switch on" aria-pressed="true" aria-label="Automatic refresh"></button>
+                </div>
+              </div>
+              <div class="set-row last">
+                <div class="set-label">
+                  <div class="t">Refresh interval</div>
+                  <div class="d">Seconds between scans. Allowed range: 2&ndash;300.</div>
+                </div>
+                <div class="set-control">
+                  <input class="input compact mono" value="5" aria-label="Refresh interval">
+                  <span class="unit">sec</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-section">
+              <div class="sec-title">Branch switching</div>
+              <div class="set-row first last">
+                <div class="set-label">
+                  <div class="t">Allow branch switch during agent tasks</div>
+                  <div class="d">Off by default. Switching branches while the agent is running can invalidate its working copy.</div>
+                </div>
+                <div class="set-control">
+                  <button class="switch" aria-pressed="false" aria-label="Allow branch switch during agent tasks"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-foot">
+              <span class="unsaved" data-unsaved hidden>Unsaved changes</span>
+              <span class="spacer"></span>
+              <span class="legal">Git and workspace refresh changes apply immediately.</span>
               <button class="btn" data-cancel>Cancel</button>
               <button class="btn btn-primary" data-save disabled>Save changes</button>
             </div>

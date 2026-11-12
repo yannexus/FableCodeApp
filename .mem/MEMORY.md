@@ -235,3 +235,9 @@
 - HB-042：换行正文的 ScrollPane 要声明水平内容偏向并按传入宽度测高，否则窗口首显按单行高度裁掉尾行；
   只覆盖 computePrefHeight 而不声明 getContentBias 不够。
 - 验证：154 项（0 失败 / 4 跳过），临时仓库 7 项，生产入口离屏 15 项、真窗口 16 项，三档缩放。
+
+## 2026-11-12 · Git 设置与分支切换偏好
+
+- 设置页 Git 分区：自动刷新开关、刷新间隔（2–300 秒）、Agent 任务中允许切换分支（默认关闭）。Workbench.saveGitSettings 用 `remember` 落盘后重建刷新定时器，手动 Refresh 始终可用。
+- 分支切换是否阻止只看 `git.allowSwitchDuringAgentTask`：默认仍阻止运行中切换；开启后走确认框，不自动 stash / commit。
+- 原型场景新增 `settings-git`；设置页四个分区共用 `foot(kind)`，页脚说明按分区取 key。

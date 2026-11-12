@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,6 +35,8 @@ class SettingsStoreTest {
         assertEquals("INFO", settings.logging().level());
         assertTrue(settings.ui().layout().rightCollapsed());
         assertEquals("", settings.ui().workspace());
+        assertTrue(settings.git().enabled());
+        assertEquals(5, settings.git().statusRefreshIntervalSec());
     }
 
     /**
@@ -47,6 +50,7 @@ class SettingsStoreTest {
                 .withLayout(new AppSettings.Layout(300, 320, 240, "output", "sessions", true, false))
                 .withLogging(logging("DEBUG"))
                 .withActiveAgent("opencode")
+                .withGit(new AppSettings.Git(false, 1, true))
                 .withWorkspace("D:/work/demo")
                 .withRecentWorkspaces(List.of("D:/work/demo", "D:/work/other"));
 
@@ -62,6 +66,17 @@ class SettingsStoreTest {
         assertEquals("opencode", loaded.activeAgent());
         assertEquals("D:/work/demo", loaded.ui().workspace());
         assertEquals(List.of("D:/work/demo", "D:/work/other"), loaded.ui().recentWorkspaces());
+        assertFalse(loaded.git().enabled());
+        assertEquals(2, loaded.git().statusRefreshIntervalSec());
+        assertTrue(loaded.git().allowSwitchDuringAgentTask());
+    }
+
+    /** Git 刷新偏好限制最小间隔，避免高频启动 git 进程。 */
+    @Test
+    void gitRefreshIntervalIsClamped() {
+        AppSettings.Git git = new AppSettings.Git(true, 999, false);
+        assertEquals(300, git.statusRefreshIntervalSec());
+        assertEquals(2, new AppSettings.Git(true, 1, false).statusRefreshIntervalSec());
     }
 
     /**

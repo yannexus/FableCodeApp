@@ -30,10 +30,10 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
- * 设置页签（原型 {@code .settings-view}）：左侧分区导航 + 右侧 Agents / Logging / About。
+ * 设置页签（原型 {@code .settings-view}）：左侧分区导航 + 右侧 Agents / Logging / Git / About。
  *
  * <p>
- * 三种分区共用同一套「标题 + 说明 + 配置行 + 设置行 + 页脚」排版。Agents 的只读、脏、校验、
+ * 四种分区共用同一套「标题 + 说明 + 配置行 + 设置行 + 页脚」排版。Agents 的只读、脏、校验、
  * 空列表四个状态都在这里落地；校验态会用 {@link FxDialog} 作为模态子窗口弹出。
  * </p>
  */
@@ -45,6 +45,9 @@ public final class SettingsPane extends HBox {
   /** Logging 分区 id。 */
   public static final String PANE_LOGGING = "logging";
 
+  /** Git 分区 id。 */
+  public static final String PANE_GIT = "git";
+
   /** About 分区 id。 */
   public static final String PANE_ABOUT = "about";
 
@@ -54,11 +57,14 @@ public final class SettingsPane extends HBox {
   /** 内容滚动。 */
   private final FScrollPane scroll = new FScrollPane();
 
-  /** 三个分区页。 */
+  /** 四个分区页。 */
   private final VBox agentsPage;
 
   /** 日志分区页。 */
   private final VBox loggingPage;
+
+  /** Git 分区页。 */
+  private final VBox gitPage;
 
   /** 关于分区页。 */
   private final VBox aboutPage;
@@ -116,6 +122,33 @@ public final class SettingsPane extends HBox {
 
   /** 回填控件时抑制脏标记。 */
   private boolean loggingSilent;
+
+  /** Git 页：自动刷新开关。 */
+  private FSwitch gitEnabled;
+
+  /** Git 页：刷新间隔（秒）。 */
+  private FTextField gitInterval;
+
+  /** Git 页：Agent 任务中允许切换分支开关。 */
+  private FSwitch gitAllowSwitch;
+
+  /** Git 页：未保存提示。 */
+  private Label gitUnsaved;
+
+  /** Git 页：保存失败提示。 */
+  private Label gitError;
+
+  /** Git 页：保存按钮。 */
+  private FButton gitSave;
+
+  /** Git 页当前值。 */
+  private AppSettings.Git gitValue = AppSettings.Git.defaults();
+
+  /** Git 保存回调；返回 false 表示落盘失败。 */
+  private java.util.function.Predicate<AppSettings.Git> gitSaver;
+
+  /** 回填 Git 控件时抑制脏标记。 */
+  private boolean gitSilent;
 
   /** 配置来源徽标。 */
   private final FBadge sourceBadge = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER),
@@ -202,13 +235,15 @@ public final class SettingsPane extends HBox {
     nav.addSection(I18n.get(I18nKeys.UI_SETTINGS_NAV_TITLE));
     nav.addItem(PANE_AGENTS, I18n.get(I18nKeys.UI_SETTINGS_NAV_AGENTS));
     nav.addItem(PANE_LOGGING, I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING));
+    nav.addItem(PANE_GIT, I18n.get(I18nKeys.UI_SETTINGS_NAV_GIT));
     nav.addItem(PANE_ABOUT, I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT));
 
     agentsPage = buildAgents(config, configPath);
     loggingPage = buildLogging(logPath);
+    gitPage = buildGit();
     aboutPage = buildAbout(configPath, logPath);
 
-    VBox content = new VBox(agentsPage, loggingPage, aboutPage);
+    VBox content = new VBox(agentsPage, loggingPage, gitPage, aboutPage);
     content.getStyleClass().add("fx-settings-body");
     VBox wrap = new VBox(content);
     wrap.getStyleClass().add("fx-settings-content-wrap");
@@ -308,7 +343,7 @@ public final class SettingsPane extends HBox {
     // 原型 .settings-foot{margin-top:16px}：JavaFX 没有 -fx-margin，
     // 用 VBox 布局约束把整个节点（含 border-top 横线）下移 16px；
     // 改成 -fx-padding 只会拉大「线 → 内容」，横线本身不会动。
-    HBox agentsFoot = foot(true);
+    HBox agentsFoot = foot(PANE_AGENTS);
     VBox.setMargin(agentsFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(agentsFoot);
     return page;
@@ -629,9 +664,50 @@ public final class SettingsPane extends HBox {
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
 
-    HBox loggingFoot = foot(false);
+    HBox loggingFoot = foot(PANE_LOGGING);
     VBox.setMargin(loggingFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(loggingFoot);
+    return page;
+  }
+
+  /**
+   * Git 分区：自动刷新开关 / 间隔 / Agent 任务中是否允许切换分支。
+   */
+  private VBox buildGit() {
+    VBox page = new VBox();
+    page.getStyleClass().add("fx-settings-inner");
+    page.setPrefWidth(840);
+    page.setMaxWidth(840);
+
+    page.getChildren().add(heading(I18n.get(I18nKeys.UI_SETTINGS_GIT_TITLE),
+        I18n.get(I18nKeys.UI_SETTINGS_GIT_DESC)));
+
+    VBox refresh = section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_REFRESH));
+    gitEnabled = new FSwitch();
+    gitInterval = new FTextField(Integer.toString(AppSettings.Git.DEFAULT_REFRESH_SECONDS)).mono();
+    gitInterval.setMaxWidth(64);
+    HBox interval = new HBox(6, gitInterval, unit(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECONDS)));
+    interval.setAlignment(Pos.CENTER_LEFT);
+    // 自动刷新关闭时间隔没有意义，直接禁用，避免误以为仍在定时扫描。
+    gitInterval.disableProperty().bind(gitEnabled.selectedProperty().not());
+    refresh.getChildren().addAll(
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED),
+            I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED_DESC), gitEnabled, true, false),
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL),
+            I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL_DESC), interval, false, true));
+    page.getChildren().add(refresh);
+
+    VBox switching = section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_SWITCH));
+    gitAllowSwitch = new FSwitch();
+    switching.getChildren().add(setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ALLOW_SWITCH),
+        I18n.get(I18nKeys.UI_SETTINGS_GIT_ALLOW_SWITCH_DESC), gitAllowSwitch, true, true));
+    page.getChildren().add(switching);
+
+    wireGitDirty();
+
+    HBox gitFoot = foot(PANE_GIT);
+    VBox.setMargin(gitFoot, new javafx.geometry.Insets(16, 0, 0, 0));
+    page.getChildren().add(gitFoot);
     return page;
   }
 
@@ -680,8 +756,12 @@ public final class SettingsPane extends HBox {
 
   /**
    * 页脚：未保存提示 + 说明 + 取消 / 保存。
+   *
+   * @param kind 分区 id（{@link #PANE_AGENTS} / {@link #PANE_LOGGING} / {@link #PANE_GIT}）
    */
-  private HBox foot(boolean agents) {
+  private HBox foot(String kind) {
+    boolean agents = PANE_AGENTS.equals(kind);
+    boolean git = PANE_GIT.equals(kind);
     Label unsavedLabel = new Label(I18n.get(I18nKeys.UI_SETTINGS_UNSAVED));
     unsavedLabel.getStyleClass().add("fx-settings-unsaved");
     unsavedLabel.setVisible(false);
@@ -695,7 +775,12 @@ public final class SettingsPane extends HBox {
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    Label legal = new Label(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_FOOT_NOTE));
+    String footNote = switch (kind) {
+      case PANE_GIT -> I18nKeys.UI_SETTINGS_GIT_FOOT_NOTE;
+      case PANE_LOGGING -> I18nKeys.UI_SETTINGS_LOGGING_FOOT_NOTE;
+      default -> I18nKeys.UI_SETTINGS_AGENTS_FOOT_NOTE;
+    };
+    Label legal = new Label(I18n.get(footNote));
     legal.getStyleClass().add("fx-settings-legal");
 
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).size(FButton.Size.NORMAL);
@@ -706,6 +791,8 @@ public final class SettingsPane extends HBox {
     cancel.setOnAction(event -> {
       if (agents) {
         revertDraft();
+      } else if (git) {
+        resetGitControls();
       } else {
         resetLoggingControls();
       }
@@ -716,6 +803,11 @@ public final class SettingsPane extends HBox {
       errorLabel = error;
       saveAgents = save;
       save.setOnAction(event -> saveAgents());
+    } else if (git) {
+      gitUnsaved = unsavedLabel;
+      gitError = error;
+      gitSave = save;
+      save.setOnAction(event -> saveGit());
     } else {
       loggingUnsaved = unsavedLabel;
       loggingSave = save;
@@ -923,6 +1015,113 @@ public final class SettingsPane extends HBox {
    */
   public void setLoggingSaver(java.util.function.Predicate<AppSettings.Logging> handler) {
     loggingSaver = handler;
+  }
+
+  /**
+   * 回填 Git 偏好（设置页创建时调用，切换分区不覆盖未保存草稿）。
+   *
+   * @param value 偏好
+   */
+  public void setGit(AppSettings.Git value) {
+    gitValue = value == null ? AppSettings.Git.defaults() : value;
+    resetGitControls();
+  }
+
+  /**
+   * 设置 Git 保存回调；返回 {@code false} 表示落盘失败（保留未保存状态）。
+   *
+   * @param handler 回调
+   */
+  public void setGitSaver(java.util.function.Predicate<AppSettings.Git> handler) {
+    gitSaver = handler;
+  }
+
+  /**
+   * Git 控件变化 → 脏标记（回填期间抑制）。
+   */
+  private void wireGitDirty() {
+    gitEnabled.selectedProperty().addListener((obs, oldValue, value) -> markGitDirty());
+    gitInterval.textProperty().addListener((obs, oldValue, value) -> markGitDirty());
+    gitAllowSwitch.selectedProperty().addListener((obs, oldValue, value) -> markGitDirty());
+  }
+
+  /**
+   * 显示未保存状态并放开 Save。
+   */
+  private void markGitDirty() {
+    if (gitSilent || gitUnsaved == null) {
+      return;
+    }
+    clearGitError();
+    gitUnsaved.setVisible(true);
+    gitUnsaved.setManaged(true);
+    gitSave.setDisable(false);
+  }
+
+  /**
+   * 清掉未保存状态。
+   */
+  private void hideGitDirty() {
+    if (gitUnsaved == null) {
+      return;
+    }
+    gitUnsaved.setVisible(false);
+    gitUnsaved.setManaged(false);
+    gitSave.setDisable(true);
+  }
+
+  /**
+   * 把 {@link #gitValue} 回填到控件（已是保存后的规范化值）。
+   */
+  private void resetGitControls() {
+    if (gitEnabled == null) {
+      return;
+    }
+    gitSilent = true;
+    try {
+      gitEnabled.setSelected(gitValue.enabled());
+      gitInterval.setText(Integer.toString(gitValue.statusRefreshIntervalSec()));
+      gitAllowSwitch.setSelected(gitValue.allowSwitchDuringAgentTask());
+    } finally {
+      gitSilent = false;
+    }
+    clearGitError();
+    hideGitDirty();
+  }
+
+  /**
+   * 收集控件值并保存；间隔越界由模型层夹到 2–300 秒，保存后回填夹取结果。
+   */
+  private void saveGit() {
+    AppSettings.Git next = new AppSettings.Git(gitEnabled.isSelected(),
+        parseInt(gitInterval, gitValue.statusRefreshIntervalSec()),
+        gitAllowSwitch.isSelected());
+    if (gitSaver != null && !gitSaver.test(next)) {
+      if (gitError != null) {
+        gitError.setText(I18n.get(I18nKeys.UI_SETTINGS_GIT_SAVE_FAILED));
+        gitError.setVisible(true);
+        gitError.setManaged(true);
+      }
+      if (gitUnsaved != null) {
+        gitUnsaved.setVisible(false);
+        gitUnsaved.setManaged(false);
+      }
+      return;
+    }
+    gitValue = next;
+    resetGitControls();
+  }
+
+  /**
+   * 清掉 Git 页脚错误。
+   */
+  private void clearGitError() {
+    if (gitError == null) {
+      return;
+    }
+    gitError.setText("");
+    gitError.setVisible(false);
+    gitError.setManaged(false);
   }
 
   /** 日志级别分段顺序（与界面文案一致）。 */
@@ -1149,12 +1348,16 @@ public final class SettingsPane extends HBox {
     pane = name;
     boolean agents = PANE_AGENTS.equals(name);
     boolean logging = PANE_LOGGING.equals(name);
+    boolean git = PANE_GIT.equals(name);
+    boolean about = !agents && !logging && !git;
     agentsPage.setVisible(agents);
     agentsPage.setManaged(agents);
     loggingPage.setVisible(logging);
     loggingPage.setManaged(logging);
-    aboutPage.setVisible(!agents && !logging);
-    aboutPage.setManaged(!agents && !logging);
+    gitPage.setVisible(git);
+    gitPage.setManaged(git);
+    aboutPage.setVisible(about);
+    aboutPage.setManaged(about);
     syncingNav = true;
     try {
       nav.select(name);
@@ -1289,6 +1492,7 @@ public final class SettingsPane extends HBox {
   public String paneLabel() {
     return switch (pane) {
       case PANE_LOGGING -> I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING);
+      case PANE_GIT -> I18n.get(I18nKeys.UI_SETTINGS_NAV_GIT);
       case PANE_ABOUT -> I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT);
       default -> I18n.get(I18nKeys.UI_SETTINGS_NAV_AGENTS);
     };

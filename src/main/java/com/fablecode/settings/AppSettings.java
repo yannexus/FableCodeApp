@@ -21,8 +21,9 @@ import java.util.Locale;
  * @param activeAgent 上次使用的 Agent id；空串表示用配置里的默认 Agent
  * @param ui          界面偏好
  * @param logging     日志偏好
+ * @param git         Git 状态刷新偏好
  */
-public record AppSettings(int version, String activeAgent, Ui ui, Logging logging) {
+public record AppSettings(int version, String activeAgent, Ui ui, Logging logging, Git git) {
 
     /** 当前结构版本。 */
     public static final int CURRENT_VERSION = 1;
@@ -35,6 +36,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         activeAgent = activeAgent == null ? "" : activeAgent;
         ui = ui == null ? Ui.defaults() : ui;
         logging = logging == null ? Logging.defaults() : logging;
+        git = git == null ? Git.defaults() : git;
     }
 
     /**
@@ -43,7 +45,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 默认值
      */
     public static AppSettings defaults() {
-        return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults());
+        return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults(), Git.defaults());
     }
 
     /**
@@ -53,7 +55,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withWindow(Window value) {
-        return new AppSettings(version, activeAgent, ui.withWindow(value), logging);
+        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git);
     }
 
     /**
@@ -63,7 +65,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLayout(Layout value) {
-        return new AppSettings(version, activeAgent, ui.withLayout(value), logging);
+        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git);
     }
 
     /**
@@ -73,7 +75,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withWorkspace(String value) {
-        return new AppSettings(version, activeAgent, ui.withWorkspace(value), logging);
+        return new AppSettings(version, activeAgent, ui.withWorkspace(value), logging, git);
     }
 
     /**
@@ -83,7 +85,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withRecentWorkspaces(List<String> value) {
-        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging);
+        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git);
     }
 
     /**
@@ -93,7 +95,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLogging(Logging value) {
-        return new AppSettings(version, activeAgent, ui, value);
+        return new AppSettings(version, activeAgent, ui, value, git);
     }
 
     /**
@@ -103,7 +105,30 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withActiveAgent(String value) {
-        return new AppSettings(version, value, ui, logging);
+        return new AppSettings(version, value, ui, logging, git);
+    }
+
+    /** 替换 Git 刷新偏好。 */
+    public AppSettings withGit(Git value) {
+        return new AppSettings(version, activeAgent, ui, logging, value);
+    }
+
+    /** Git 状态刷新偏好。 */
+    public record Git(boolean enabled, int statusRefreshIntervalSec,
+                      boolean allowSwitchDuringAgentTask) {
+        /** 默认刷新间隔。 */
+        public static final int DEFAULT_REFRESH_SECONDS = 5;
+
+        /** 规范化 Git 偏好。 */
+        public Git {
+            statusRefreshIntervalSec = Math.max(2, Math.min(300, statusRefreshIntervalSec <= 0
+                    ? DEFAULT_REFRESH_SECONDS : statusRefreshIntervalSec));
+        }
+
+        /** 默认 Git 偏好。 */
+        public static Git defaults() {
+            return new Git(true, DEFAULT_REFRESH_SECONDS, false);
+        }
     }
 
     /**

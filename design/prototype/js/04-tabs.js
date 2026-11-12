@@ -885,17 +885,22 @@ final class GitPanel extends JPanel {
       else if (row.dataset.file) openFileTab(row.dataset.file);
     }
 
+    function selectOnly(row) {
+      if (!row) return;
+      focusRow(row);
+      rows.forEach(item => item.classList.toggle('on', item === row));
+    }
+
     tree.addEventListener('click', e => {
       const row = e.target.closest('.row');
       if (row && tree.contains(row)) {
-        focusRow(row);
-        if (isFolder(row)) activate(row);
+        selectOnly(row);
       }
     });
 
     tree.addEventListener('dblclick', e => {
       const row = e.target.closest('.row');
-      if (row && tree.contains(row) && row.dataset.file) activate(row);
+      if (row && tree.contains(row)) activate(row);
     });
 
     tree.addEventListener('keydown', e => {
@@ -943,9 +948,12 @@ final class GitPanel extends JPanel {
     syncVisibility();
   })();
 
-  /* Agent sessions：点击会话即开会话页签 */
+  /* Agent sessions：单击选择，双击才打开会话页签 */
   $$('.session').forEach(item => {
-    item.addEventListener('click', () => openSessionTab(item.dataset.sessionKey));
+    item.addEventListener('click', () => {
+      $$('.session').forEach(row => row.classList.toggle('on', row === item));
+    });
+    item.addEventListener('dblclick', () => openSessionTab(item.dataset.sessionKey));
   });
 
   $('#emptyOpenFile').addEventListener('click', () => openFileTab('src/main/java/com/fablecode/acp/AcpClient.java'));

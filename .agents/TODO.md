@@ -13,6 +13,39 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-12 · Git 设置分区
+
+- [x] `SettingsPane` 新增 Git 分区（Agents / Logging / Git / About）：`enabled`、`statusRefreshIntervalSec`（2–300 秒，关闭自动刷新时禁用输入）、`allowSwitchDuringAgentTask`（默认关闭）；保存失败保留未保存状态并显示页脚错误。
+- [x] `Workbench.saveGitSettings` 落盘后立即重建刷新定时器；`requestBranchSwitch` / `performBranchSwitch` 按偏好决定 Agent 任务运行中是否允许切换分支。
+- [x] 原型 `design/ui-prototype.html` 新增 `settings-git` 场景与导航项；`05-settings.js` 补齐脏标记 / 保存 / 取消；`00-core.js` 场景表与 `scripts/preview-ui.ps1` 同步。
+- [x] i18n 中英两份与 `I18nKeys` 同步；`docs/UI_DESIGN.md` §9、`docs/HANDOFF.md`、`.mem/DOC-REVISIONS.md` 更新。
+- [x] 验证：完整测试 163 项、0 失败、4 跳过；`settings-git` 1440×900 离屏截图；JS 语法检查通过。
+- [ ] 真窗口修改偏好后的即时生效、关闭自动刷新长时观察、Agent 运行中切换分支的人工专项验收。
+
+## 2026-11-12 · 历史会话选中色覆盖 hover 修复
+
+- [x] `interactions.css` 在最后加载层显式覆盖 `.fx-session-row-active:hover`、pressed 及组合态；JavaFX 伪类不参与特异性，选中项在双击 / 鼠标悬停期间始终保持 accent-soft。
+- [x] 完整测试 163 项、0 失败、4 跳过；`git diff --check` 通过。
+
+## 2026-11-12 · 历史会话选中态与顺序修复
+
+- [x] `SessionsPanelView.setSessions` 重建行后无条件恢复 `activeId`，选中项不再被 hover 覆盖；已删除的选中项才清空。
+- [x] `SessionController` 区分历史回放与真实活动：restore 的 Started / HistoryLoaded 不更新会话索引时间，不触发置顶；真实新一轮活动仍正常置顶。
+- [x] 完整测试 163 项、0 失败、4 跳过；`git diff --check` 通过。未人工双击历史会话专项走查。
+
+## 2026-11-12 · 会话 / 文件树双击与抽屉布局
+
+- [x] 历史会话单击只选中，双击打开；列表普通刷新保持已有顺序，仅最新会话活动置顶；原型同步。
+- [x] 文件夹单击只选中，双击展开 / 收起；文件单击只选中、双击或 Enter / Space 打开；原型树交互同步。
+- [x] 抽屉只在 `paneHost` 内增高，给 `session-head` / 消息区保留空间，tabbar 固定不被上移遮挡；上缘保持 10px 安全距离。
+- [x] 验证：完整测试 162 项、0 失败、4 跳过；JS / diff 检查通过。未人工双击和拖动抽屉专项走查。
+
+## 2026-11-12 · 历史会话与 Activity 抽屉交互
+
+- [x] 历史会话列表移除 `FRows` pressed 底色，与文件树统一为 hover / selected；`interactions.css` 与原型同步覆盖 pressed 组合态。
+- [x] Activity 抽屉高度上限改为中央区顶部下方 10px，不再使用中央区 35% 上限；组件硬上限提高到 1000，窗口高度变化仍动态夹取。
+- [x] 验证：完整测试 162 项、0 失败、4 跳过；JS / diff 检查通过。未新增截图，尚未人工拖动抽屉到顶部走查。
+
 ## 2026-11-11 · 历史恢复残留空态
 
 - [x] `ConversationView.leaveEmptyState`：增量用户 / Agent / 工具 / 审批入口先移除空态；`SessionPane.showEmpty` 同步 emptyThread。
@@ -432,7 +465,8 @@
 - [x] Git 自动刷新：`Workbench` 五秒 Timeline + `WorkspaceRefreshGate`，定时跳过在途扫描、手动合并一次补刷，目录版本 / close 过滤旧结果；共享快照只更新变化区域。
 - [x] 树状态保留：`WorkspacePanelView.setFiles` + `FFileTree.captureViewState/restoreViewState`，不变不重建，变更保留展开 / 选择 / 滚动，切目录先清空。
 - [x] 验证：`WorkspaceRefreshGateTest` 4 项；完整 162 项、0 失败、4 跳过；生产入口离屏 / 真窗口定时刷新探针各 6 项。
-- [ ] Git 刷新间隔 / enabled 配置尚未接偏好模型（当前固定 5 秒）；人工大仓库性能及滚动位置专项走查。
+- [x] Git 刷新偏好接入 `AppSettings.Git`：`enabled` 控制定时器，`statusRefreshIntervalSec` 限制 2–300 秒并即时配置定时器；手动刷新仍可用。单测覆盖默认 / 落盘 / 限制。
+- [ ] 人工大仓库性能、滚动位置及 Git 偏好修改后的真窗口走查。
 - [ ] 设置页 Agent 配置读写（增删改 / 启用禁用 / 设默认 / 外部修改检测 / 只读降级）
 
 ## M5 · 分支快捷切换（UI 骨架优先）

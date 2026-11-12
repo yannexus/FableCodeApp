@@ -19,6 +19,30 @@
     -fx-background-color: -fx-fablex-sunken;
 }
 
+/* 文件树与历史会话列表只保留 hover / selected，不显示 pressed 底色。 */
+.f-tree-row:pressed,
+.fx-session-row:pressed {
+    -fx-background-color: transparent;
+}
+
+.f-tree-row:hover:pressed {
+    -fx-background-color: -fx-fablex-fill-lighter;
+}
+
+.fx-session-row:hover:pressed {
+    -fx-background-color: -fx-fablex-fill;
+}
+
+.f-tree-row:selected:hover,
+.f-tree-row:selected:pressed,
+.f-tree-row:selected:hover:pressed,
+.fx-session-row-active:hover,
+.fx-session-row-active:pressed,
+.fx-session-row-active:hover:pressed {
+    /* JavaFX 伪类不参与特异性，必须在 hover 之后显式覆盖，选中项始终保持选中色。 */
+    -fx-background-color: -fx-fablex-accent-soft;
+}
+
 /* ---------- 页面级按钮（悬停写在各自的 pages/*.css，按下必须补在这里） ---------- */
 
 /* 输入器芯片（Agent / 模型 / 权限）：常态透明、悬停 fill、按下 sunken */

@@ -1,6 +1,6 @@
 # FableCode 交接报告
 
-- **交接日期：** 2026-11-11（上一版 2026-11-10）
+- **交接日期：** 2026-11-12（上一版 2026-11-11）
 - **当前阶段：** **阶段 A（界面全量落地）已完成**；**阶段 B 进行中**——第 1 项「会话服务接线」2026-11-09 落地，
   第 2 项「权限往返」2026-11-10 接线（AcpClient 权限处理器 → 行内审批块 → 协议应答），
   第 3 项「真实数据源」2026-11-10 落地（Agent 配置 / 工作区 / Git / 文件 / 日志走真实来源），
@@ -22,7 +22,7 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（`mvn -o test` 154 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（`mvn -o test` 163 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。
@@ -84,6 +84,44 @@
 - `ConversationView` 追踪 showingEmpty，所有增量正文入口统一 leaveEmptyState，覆盖用户 / Agent / 工具 / 审批；`SessionPane.showEmpty` 同步 emptyThread。
 - `Workbench` 列表点击在改页面前检查 busy，避免连续点击先 showEmpty、随后 restore 被拒绝而留下占位。
 - 完整 162 项、0 失败、4 跳过；临时 EmptyRestoreProbe 两入口共 12 项通过。未跑真实 Agent 恢复及人工连续点击 / 新截图，本轮未提交推送。
+
+## 2026-11-12 · 历史会话与 Activity 抽屉交互
+
+- 历史会话行移除 `FRows` pressed 底色，和文件树统一为 hover / selected；JavaFX / 原型规则均已同步。
+- Activity 抽屉高度上限改为中央区顶部下方 10px，不再受 35% 限制；组件硬上限 1000，动态高度夹取与窗口变化保留。
+- 完整测试 162 项、0 失败、4 跳过；未新增截图，未人工拖动抽屉专项走查。
+
+## 2026-11-12 · 会话 / 文件树双击与抽屉布局
+
+- 历史会话列表改为单击选择、双击打开；`sessionOrder` 保持普通索引刷新顺序，只有 `onSessionActivity` 传入活动 id 时置顶。
+- 文件树文件夹改为单击选择、双击展开 / 收起；文件仍单击选择、双击或 Enter / Space 打开；原型同步。
+- 抽屉高度上限按 `centerBox - tabbar - 200 - 10` 计算，只占 paneHost 下方空间，tabbar 不随拖动上移，session-head 不被覆盖。
+- 完整测试 162 项、0 失败、4 跳过；JS / diff 检查通过。未人工双击及拖动抽屉专项走查。
+
+## 2026-11-12 · Git 自动刷新配置化
+
+- `AppSettings` 新增 `Git` 偏好（兼容旧 settings.json 缺失字段）：`enabled` 与 `statusRefreshIntervalSec`，间隔限制 2–300 秒，默认 5 秒。
+- `Workbench` 自动刷新按偏好启动 / 停止并使用实际间隔；`enabled=false` 只停自动刷新，工具栏手动 Refresh 保留。
+- 单测覆盖默认、落盘、间隔夹取；完整测试 163 项、0 失败、4 跳过。未覆盖设置 UI 编辑控件（当前没有 Git 设置分区）及真窗口修改偏好。
+
+## 2026-11-12 · 历史会话选中态与顺序修复
+
+- 修复列表重建后 active class 丢失：`SessionsPanelView.setSessions` 现在始终按 `activeId` 恢复选中态，当前 id 被删除时才清空。
+- 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
+- 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
+
+## 2026-11-12 · 历史会话选中色覆盖 hover 修复
+
+- 补齐最后加载的 `interactions.css` 选中优先规则：`.fx-session-row-active:hover` / pressed / 组合态统一 accent-soft，解决双击期间 hover 色闪现或覆盖选中色。
+- 完整测试 163 项、0 失败、4 跳过；未人工鼠标双击走查。
+
+## 2026-11-12 · Git 设置分区
+
+- `SettingsPane` 新增 `PANE_GIT`（Agents / Logging / Git / About）：Automatic refresh、Refresh interval（2–300 秒，关闭自动刷新时输入框禁用）、Allow branch switch during agent tasks（默认关闭）。
+- `Workbench.saveGitSettings` 用 `SettingsRuntime.remember(...withGit(...))` 落盘后立即重建刷新定时器；`enabled=false` 只停自动刷新，手动 Refresh 保留。
+- `requestBranchSwitch` / `performBranchSwitch` 读取 `git.allowSwitchDuringAgentTask`：默认仍阻止任务运行中切换，开启后确认框承担风险提示。
+- 原型新增 `settings-git` 场景与 `05-settings.js` 脏标记 / 保存 / 取消交互；i18n 中英两份同步。
+- 验证：完整测试 163 项、0 失败、4 跳过；`settings-git` 1440×900 离屏截图；JS 语法检查通过。未人工在真窗口修改偏好、未覆盖自动刷新关闭后的长时观察。
 
 ## 1. 当前状态
 

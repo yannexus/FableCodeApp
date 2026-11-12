@@ -2,7 +2,6 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FRows;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
@@ -23,6 +22,10 @@ public final class SessionsPanelView extends VBox {
 
   /** 列表容器。 */
   private final VBox list = new VBox();
+
+  /** 双击打开回调；列表单击只更新选中态。 */
+  private Consumer<Session> onOpen = session -> {
+  };
 
   /** 选中回调。 */
   private Consumer<Session> onSelect = session -> {
@@ -55,8 +58,11 @@ public final class SessionsPanelView extends VBox {
     }
     if (activeId == null && !sessions.isEmpty()) {
       activeId = sessions.get(0).id();
-      refreshSelection();
+    } else if (activeId != null && sessions.stream().noneMatch(session -> activeId.equals(session.id()))) {
+      activeId = null;
     }
+    // setSessions 会重建节点，必须把已有 activeId 重新映射到新行。
+    refreshSelection();
   }
 
   /**
@@ -82,12 +88,13 @@ public final class SessionsPanelView extends VBox {
     VBox row = new VBox(2, title, meta);
     row.getStyleClass().add("fx-session-row");
     row.setUserData(session.id());
-    // 会话行可点：补按下态（原型 .session:active）
-    FRows.install(row);
+    // 会话历史行与文件树一致：单击只保留 hover / 选中背景，不显示 pressed 底色。
     row.setOnMouseClicked(event -> {
+      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
       activeId = session.id();
       refreshSelection();
       onSelect.accept(session);
+      if (event.getClickCount() == 2) onOpen.accept(session);
     });
     return row;
   }
@@ -127,6 +134,17 @@ public final class SessionsPanelView extends VBox {
    * 选择回调。
    *
    * @param callback 回调
+   */
+  /** 注册双击打开回调。 */
+  public void setOnOpen(Consumer<Session> callback) {
+    onOpen = callback == null ? session -> {
+    } : callback;
+  }
+
+  /**
+   * 注册单击选择回调。
+   *
+   * @param callback 选择回调
    */
   public void setOnSelect(Consumer<Session> callback) {
     onSelect = callback == null ? session -> {
