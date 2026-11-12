@@ -11,6 +11,7 @@ import com.fablecode.ui.components.FSystemNote;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.layout.Priority;
@@ -79,6 +80,9 @@ public final class ConversationView extends StackPane {
 
   /** 程序化滚动期间忽略 vvalue 监听，避免把「滚到底」误判成用户上滚。 */
   private boolean programmaticScroll;
+
+  /** 已排队一次布局完成后的滚底，连续 chunk 不重复排队。 */
+  private boolean scrollPending;
 
   /** 判定「已到底」的容差（vvalue 是 0..1 的比例）。 */
   private static final double BOTTOM_EPSILON = 0.001;
@@ -180,17 +184,46 @@ public final class ConversationView extends StackPane {
   }
 
   /**
-   * 程序化滚到底部。
+   * 程序化滚到底部：等本轮布局完成后再置底，避免内容变高时停在旧底部。
    */
   private void scrollToBottom() {
-    programmaticScroll = true;
-    try {
-      scroll.setVvalue(1.0);
-    } catch (RuntimeException ignored) {
-      // 内容尚未布局时 setVvalue 不应中断调用方
-    } finally {
-      programmaticScroll = false;
+    following = true;
+    unread = 0;
+    if (scrollPending) {
+      return;
     }
+    scrollPending = true;
+    Platform.runLater(() -> {
+      scrollPending = false;
+      scroll.applyCss();
+      scroll.layout();
+      programmaticScroll = true;
+      try {
+        scroll.setVvalue(1.0);
+      } catch (RuntimeException ignored) {
+        // 内容尚未布局时 setVvalue 不应中断调用方
+      } finally {
+        programmaticScroll = false;
+      }
+      // 布局期间可能短暂触发 vvalue 监听，这里恢复跟底意图。
+      following = true;
+      unread = 0;
+      updateJump();
+      // 换行 / 图片等二次布局可能再次改变 max，补一帧再置底。
+      Platform.runLater(() -> {
+        if (!following) {
+          return;
+        }
+        programmaticScroll = true;
+        try {
+          scroll.setVvalue(1.0);
+        } catch (RuntimeException ignored) {
+          // 窗口关闭等场景忽略。
+        } finally {
+          programmaticScroll = false;
+        }
+      });
+    });
   }
 
   /**
@@ -332,8 +365,8 @@ public final class ConversationView extends StackPane {
     }
     following = true;
     unread = 0;
-    scroll.setVvalue(0);
     updateJump();
+    scrollToBottom();
   }
 
   /**
