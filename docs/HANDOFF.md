@@ -111,6 +111,12 @@
 - 修复双击历史会话置顶：`SessionController` 在 `restoring` 期间不为 Started / HistoryLoaded / finish 上报活动；恢复不会更新时间或改变列表顺序，真实 prompt 活动仍置顶。
 - 完整测试 163 项、0 失败、4 跳过；未人工双击专项走查，未提交推送。
 
+## 2026-11-12 · Agent 请求失败：原生详情与可重试
+
+- `AcpSessionService.Event.Failed` 增加 `detail`：协议错误带 `code=<n>` 与原生 message，启动 / 传输失败取 cause 消息；`SessionController` 脱敏并限长 2000 字后写入错误块技术详情，摘要仍走 i18n。
+- `SessionState.FAILED` 下输入器恢复可编辑，Send 与 Enter 均可重发；提示改为 `Request failed · edit the message and retry`，红色状态点与错误块保留。原型 `failed` 场景同步为 `Prompt request failed` + Open logs。
+- 验证：新增 `promptErrorCarriesNativeDetail`；完整测试 165 项、0 失败、4 跳过；`check-i18n.ps1` 与 JS `node --check` 通过。未用真实 Agent 制造错误响应走查。
+
 ## 2026-11-12 · 原型同步与按钮焦点移除
 
 - 原型补齐此前只落在 JavaFX 的视觉：`branch-error` 场景与分支条失败摘要、非 Git 仓库隐藏分支条、分支浮层键盘导航（↑/↓、Enter/Space、Esc、搜索框 ↓ 进入列表）、Logs 的 Follow 图标按钮（开启强调色、上滚自动关闭）与 `<n> lines` 计数、AgentActivity 七态状态文案（`running` / `jump` 场景显示 `Running Edit`，JavaFX 预览同步置 `RUNNING_TOOL`）。
