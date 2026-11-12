@@ -3,10 +3,12 @@ param(
 )
 
 $validScenarios = @(
-    "standard", "long", "running", "empty", "failed",
-    "notes", "branch-error",
-    "settings-agents", "settings-logging", "settings-git", "settings-about",
-    "settings-readonly", "settings-dirty", "settings-empty",
+    "standard", "long", "running", "jump", "empty", "failed",
+    "no-project", "no-sessions", "notes", "branch-error",
+    "permission", "permission-custom", "permission-none", "perm-open", "perm-plan",
+    "git", "git-clean", "git-norepo", "tabs", "drawer",
+    "settings", "settings-agents", "settings-logging", "settings-git", "settings-about",
+    "settings-readonly", "settings-dirty", "settings-invalid", "settings-empty",
     "settings-check-ok", "settings-check-fail"
 )
 if ($Scenario -notin $validScenarios) {
