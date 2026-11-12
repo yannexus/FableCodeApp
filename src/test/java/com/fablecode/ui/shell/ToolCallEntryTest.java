@@ -80,6 +80,22 @@ class ToolCallEntryTest {
     }
 
     /**
+     * 真实 shell 的 location 是项目根目录，目标必须取 command；完成更新不能再用 cwd 覆盖它。
+     */
+    @Test
+    void commandSurvivesWorkingDirectoryLocationAndCompletion() {
+        ToolCallEntry entry = new ToolCallEntry("functions.shell:0", ROOT);
+        String command = "Get-Content .agents\\\\TODO.md";
+        entry.merge(state("functions.shell:0", command, "shell", "execute", "pending",
+                ROOT.toString(), command, "", List.of()), START);
+        assertEquals(command, entry.toActivity().target());
+        entry.merge(state("functions.shell:0", "", "", "", "completed",
+                ROOT.toString(), "", "done", List.of()), START.plusSeconds(1));
+        assertEquals(command, entry.toActivity().target());
+        assertEquals(ToolState.COMPLETED, entry.toActivity().state());
+    }
+
+    /**
      * subagent 的标题与显示名相同，目标不应重复显示标题，而应取具体输入。
      */
     @Test

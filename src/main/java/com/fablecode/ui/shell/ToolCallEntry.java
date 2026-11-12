@@ -177,6 +177,10 @@ final class ToolCallEntry {
      * @return 目标
      */
     private String target() {
+        // execute 的 locations 往往是 cwd，而不是命令；不能把 cwd 相对化为空后遮住 command。
+        if (kind == ToolKind.COMMAND && !input.isBlank()) {
+            return LogRedactor.redact(input);
+        }
         String value = location;
         if (value.isBlank() && !input.isBlank()) {
             value = input;

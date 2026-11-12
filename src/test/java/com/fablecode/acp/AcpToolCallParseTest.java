@@ -60,6 +60,23 @@ class AcpToolCallParseTest {
     }
 
     /**
+     * 真实 OpenCode shell 同时返回 cwd location 和 command，输入不能被 cwd 遮掉。
+     *
+     * @throws Exception JSON 解析失败
+     */
+    @Test
+    void shellKeepsCommandAlongsideWorkingDirectory() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call","toolCallId":"functions.shell:0","name":"shell",
+                 "title":"Get-Content README.md","kind":"execute","status":"pending",
+                 "locations":[{"path":"D:/work/fablecode"}],
+                 "rawInput":{"command":"Get-Content README.md","cwd":"D:/work/fablecode"}}
+                """));
+        assertEquals("D:/work/fablecode", state.location());
+        assertEquals("Get-Content README.md", state.input());
+    }
+
+    /**
      * 缺 toolCallId 的更新不会生成可合并快照（上层据此丢弃）。
      *
      * @throws Exception JSON 解析失败
