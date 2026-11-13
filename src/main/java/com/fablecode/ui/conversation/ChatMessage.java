@@ -15,7 +15,7 @@ import java.util.List;
  * @param time     时间展示值（如 {@code 10:24}），空串表示不显示
  * @param markdown 正文 Markdown 原文
  * @param tools    本条消息内的工具活动（顺序即执行顺序）
- * @param streaming 是否仍在流式输出（显示尾部光标，不闪烁）
+ * @param streaming 是否仍在流式输出（请求活动由会话末尾临时状态行独立呈现）
  */
 public record ChatMessage(MessageRole role, String author, String time, String markdown,
                           List<ToolActivity> tools, boolean streaming) implements ConversationItem {

@@ -412,7 +412,7 @@ final class SessionController {
     }
 
     /**
-     * 运行中工具的完整状态短语：命令 / 编辑 / 读取用动词短语，未知工具保留原始名称。
+     * 运行中工具的状态短语：只引用固定分类标签，不拼入 Agent 任务标题。
      *
      * @param activity 工具活动
      * @return 状态短语

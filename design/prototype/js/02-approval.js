@@ -90,7 +90,7 @@
       icon.classList.remove('spin');
       icon.querySelector('use').setAttribute('href', '#i-x');
       $('#runStateText').textContent = d.run;
-      $('#runCaret').hidden = true;
+
       const act = $('#actRunDur');
       if (act) act.textContent = d.run;
       const actStatus = $('#actRunStatus');

@@ -4,7 +4,6 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
-import com.fablecode.ui.components.FIconButton;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.FilePreview;

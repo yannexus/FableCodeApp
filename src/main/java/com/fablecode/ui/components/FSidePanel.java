@@ -25,7 +25,7 @@ import javafx.scene.layout.VBox;
  * <pre>{@code
  * FSidePanel panel = new FSidePanel(FSidePanel.Side.LEFT);
  * panel.setTitle("文件");
- * panel.tools().getChildren().add(FIconButton.of("lucide-more"));
+ * panel.tools().getChildren().add(FButton.iconOnly("lucide-more"));
  * panel.setContent(new FFileTree());
  * }</pre>
  */
@@ -194,7 +194,7 @@ public class FSidePanel extends VBox {
   }
 
   /**
-   * 头部右侧工具按钮组（调用方自己加 {@code FIconButton}）。
+   * 头部右侧工具按钮组（调用方自己加 {@code FButton.iconOnly}）。
    *
    * @return 工具组
    */

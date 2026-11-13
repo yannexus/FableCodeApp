@@ -65,7 +65,7 @@ public class FErrorBlock extends HBox {
     impact.setManaged(impact.isVisible());
 
     actions.getStyleClass().add("f-error-actions");
-    actions.setAlignment(Pos.CENTER_LEFT);
+    actions.setAlignment(Pos.CENTER_RIGHT);
     actions.setVisible(false);
     actions.setManaged(false);
 

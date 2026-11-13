@@ -4,7 +4,6 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
-import com.fablecode.ui.components.FIconButton;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
@@ -118,9 +117,9 @@ public final class ApprovalView extends VBox {
         ? I18n.get(I18nKeys.UI_APPROVAL_TARGET_UNSPECIFIED) : request.target());
     target.getStyleClass().add("fx-approval-mono");
     target.setWrapText(true);
-    FIconButton copy = new FIconButton(
+    FButton copy = FButton.iconOnly(
         LucideIcon.create(LucideIcon.Glyph.COPY, 13, "fx-approval-copy-icon"),
-        FIconButton.Size.TOOL);
+        FButton.IconSize.TOOL);
     copy.getStyleClass().add("fx-approval-copy");
     copy.tooltip(I18n.get(I18nKeys.UI_APPROVAL_COPY_TARGET));
     HBox targetValue = new HBox(4, target, copy);

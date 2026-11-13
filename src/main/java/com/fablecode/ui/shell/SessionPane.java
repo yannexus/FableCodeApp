@@ -3,7 +3,6 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
-import com.fablecode.ui.components.FIconButton;
 import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FTextArea;
 import com.fablecode.ui.conversation.ApprovalOption;
@@ -527,6 +526,9 @@ public final class SessionPane extends VBox {
     metaLabel.setText(hasAgent
         ? agentName + " \u00b7 " + stateText()
         : stateText());
+    boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
+    conversation.setActivity(active ? stateText() : "",
+        agentActivity != AgentActivity.WAITING_APPROVAL);
     String modelLabel = modelName == null || modelName.isBlank()
         ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
     modelChip.setGraphic(chipContent(modelLabel, null));

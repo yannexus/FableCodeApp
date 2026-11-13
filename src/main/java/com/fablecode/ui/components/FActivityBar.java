@@ -38,7 +38,7 @@ public class FActivityBar extends VBox {
   /** 栏宽（原型 {@code .activity} 48）。 */
   private static final double BAR_WIDTH = 48;
 
-  /** 按钮项占位宽（与栏同宽 48，指示条才贴得到栏边缘；按钮本身 36 由 FIconButton 定）。 */
+  /** 按钮项占位宽（与栏同宽 48，指示条才贴得到栏边缘；按钮本身 36 由 FButton.IconSize.ACTIVITY 定）。 */
   private static final double ITEM_WIDTH = 48;
 
   /** 按钮项高（原型 {@code .act-btn} 36）。 */
@@ -138,7 +138,7 @@ public class FActivityBar extends VBox {
    * @return 内部按钮，调用方可继续挂事件
    * @throws IllegalArgumentException id 重复
    */
-  public FIconButton addItem(String id, Node icon, String tooltip) {
+  public FButton addItem(String id, Node icon, String tooltip) {
     return add(id, icon, tooltip, false);
   }
 
@@ -151,7 +151,7 @@ public class FActivityBar extends VBox {
    * @return 内部按钮
    * @throws IllegalArgumentException id 重复
    */
-  public FIconButton addBottomItem(String id, Node icon, String tooltip) {
+  public FButton addBottomItem(String id, Node icon, String tooltip) {
     return add(id, icon, tooltip, true);
   }
 
@@ -164,7 +164,7 @@ public class FActivityBar extends VBox {
    * @param atBottom 是否放底部组
    * @return 按钮
    */
-  private FIconButton add(String id, Node icon, String tooltip, boolean atBottom) {
+  private FButton add(String id, Node icon, String tooltip, boolean atBottom) {
     Objects.requireNonNull(id, "id");
     if (items.containsKey(id)) {
       throw new IllegalArgumentException("活动栏 id 重复：" + id);
@@ -172,7 +172,7 @@ public class FActivityBar extends VBox {
 
     // 按钮 36×36 居中在 48 的项里（原型 .act-btn 在 .activity 里 align-items:center，两侧各留 6）。
     // 不要放宽 max 宽：StackPane 会把子节点撑到可用宽度，激活底色就会从 36×36 变成整条 48。
-    FIconButton button = new FIconButton(icon, FIconButton.Size.ACTIVITY);
+    FButton button = FButton.iconOnly(icon, FButton.IconSize.ACTIVITY);
     button.tooltip(tooltip);
 
     // 选中指示条不建节点：原型是 .act-btn.active::before（2×18、圆角 1、贴栏边缘），
@@ -266,7 +266,7 @@ public class FActivityBar extends VBox {
    * @param id 分区 id
    * @return 按钮；不存在时 null
    */
-  public FIconButton item(String id) {
+  public FButton item(String id) {
     Item item = items.get(id);
     return item == null ? null : item.button;
   }
@@ -299,6 +299,6 @@ public class FActivityBar extends VBox {
    * @param button 图标按钮
    * @param node   项容器
    */
-  private record Item(String id, FIconButton button, StackPane node) {
+  private record Item(String id, FButton button, StackPane node) {
   }
 }

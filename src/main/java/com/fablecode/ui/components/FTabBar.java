@@ -1,5 +1,7 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -972,7 +974,7 @@ public final class FTabBar extends Region {
     private final Label label = new Label();
 
     /** 关闭按钮。 */
-    private final FIconButton close;
+    private final FButton close;
 
     /** 状态点呼吸动画。 */
     private final FadeTransition pulse;
@@ -1029,8 +1031,9 @@ public final class FTabBar extends Region {
       label.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
       HBox.setHgrow(label, Priority.ALWAYS);
 
-      close = new FIconButton(closeIconFactory.get(), FIconButton.Size.COMPACT);
+      close = FButton.iconOnly(closeIconFactory.get(), FButton.IconSize.COMPACT);
       close.getStyleClass().add("f-tab-close");
+      close.tooltip(I18n.get(I18nKeys.UI_TAB_CLOSE));
       close.setFocusTraversable(false);
       close.setOpacity(0);
       close.setMouseTransparent(true);
@@ -1099,7 +1102,7 @@ public final class FTabBar extends Region {
      * @param icon 图标
      */
     private void setCloseIcon(Node icon) {
-      close.setIcon(icon);
+      close.icon(icon);
     }
 
     /**

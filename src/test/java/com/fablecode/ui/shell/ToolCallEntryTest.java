@@ -105,7 +105,8 @@ class ToolCallEntryTest {
                 "", "Review workspace services", "", List.of()), START);
 
         ToolActivity activity = entry.toActivity();
-        assertEquals("subagent", activity.displayName());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_SUBAGENT), activity.displayName());
+        assertEquals(ToolKind.SUBAGENT, activity.kind());
         assertEquals("Review workspace services", activity.target());
     }
 
@@ -125,16 +126,51 @@ class ToolCallEntryTest {
     }
 
     /**
-     * 未知分类用标题当显示名，避免出现协议程序名。
+     * 未知分类使用固定 Tool 标签，自由标题仅作参数回退，不追加 title 详情。
      */
     @Test
-    void otherKindUsesTitleAsName() {
+    void otherKindUsesFixedLabel() {
         ToolCallEntry entry = new ToolCallEntry("call_4", ROOT);
         entry.merge(state("", "Fetch docs", "fetch", "fetch", "pending", "", "", "", List.of()), START);
 
         ToolActivity activity = entry.toActivity();
         assertEquals(ToolKind.OTHER, activity.kind());
-        assertEquals("Fetch docs", activity.displayName());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_OTHER), activity.displayName());
+        assertEquals("Fetch docs", activity.target());
+        assertFalse(activity.hasDetail());
+    }
+
+    /**
+     * 自由任务标题不覆盖固定搜索标签；后续 title 更新也不污染运行状态使用的名称。
+     */
+    @Test
+    void auditTitleDoesNotBecomeToolLabel() {
+        ToolCallEntry entry = new ToolCallEntry("call_search", ROOT);
+        String title = "架构边界与代码卫生审计: grep";
+        entry.merge(state("call_search", title, "grep", "other", "in_progress",
+                "src/main/java", "pattern", "", List.of()), START);
+        assertEquals(ToolKind.SEARCH, entry.toActivity().kind());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_SEARCH), entry.toActivity().displayName());
+        assertFalse(entry.toActivity().detailLines().stream().anyMatch(line -> line.startsWith("title  ")));
+        entry.merge(state("call_search", "另一项审计: grep", "", "", "in_progress",
+                "", "", "", List.of()), START.plusSeconds(1));
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_SEARCH), entry.toActivity().displayName());
+    }
+
+    /** 协议 search 分类和后补 name 都使用固定类别，不依赖 title。 */
+    @Test
+    void searchKindAndLateNameAreMappedWithoutGuessingTitle() {
+        ToolCallEntry entry = new ToolCallEntry("search", ROOT);
+        entry.merge(state("search", "架构边界: grep", "", "search", "pending",
+                "", "query", "", List.of()), START);
+        assertEquals(ToolKind.SEARCH, entry.toActivity().kind());
+        ToolCallEntry late = new ToolCallEntry("late", ROOT);
+        late.merge(state("late", "架构边界: grep", "", "other", "pending",
+                "", "query", "", List.of()), START);
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_OTHER), late.toActivity().displayName());
+        late.merge(state("late", "", "grep", "", "in_progress",
+                "", "", "", List.of()), START);
+        assertEquals(ToolKind.SEARCH, late.toActivity().kind());
     }
 
     /**
@@ -152,6 +188,18 @@ class ToolCallEntryTest {
         assertFalse(detail.contains("abcdef123456789"));
         assertFalse(detail.contains("sk-1234567890abcdef"));
         assertTrue(detail.contains("****"));
+    }
+
+    /** 多行命令完整留在详情，不能为了摘要单行而改坏原始输入。 */
+    @Test
+    void multilineInputIsPreservedInDetailsWithoutTitleMetadata() {
+        String command = "$a = Get-Content README.md\r\nWrite-Output $a\n\tgit status";
+        ToolCallEntry entry = new ToolCallEntry("multi", ROOT);
+        entry.merge(state("multi", "Run script", "shell", "execute", "in_progress",
+                ROOT.toString(), command, "output", List.of()), START);
+        assertEquals(command, entry.toActivity().target());
+        assertEquals("input  " + command, entry.toActivity().detailLines().getFirst());
+        assertFalse(entry.toActivity().detailLines().stream().anyMatch(line -> line.startsWith("title  ")));
     }
 
     /**

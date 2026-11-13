@@ -8,6 +8,7 @@
     Object.keys(threads).forEach(k => { threads[k].hidden = (k !== name); });
     $('#chatScroll').scrollTop = 0;
     setJumpState(false, 0);
+    renderConversationActivity();
   }
 
   /* ---------- Jump to latest（§6.4 流式追底） ----------
@@ -129,13 +130,58 @@
     renderStatus();
   }
 
+  /* 临时状态行：不属于历史消息；切换线程时迁移，同一活动只显示一次。 */
+  function renderConversationActivity() {
+    document.querySelectorAll('.conversation-activity').forEach(el => el.remove());
+    const thread = Object.values(threads).find(el => !el.hidden);
+    if (!thread || !['connecting', 'thinking', 'running_tool', 'waiting_approval', 'cancelling'].includes(agentActivity)) return;
+    const follow = chatAtBottom();
+    const row = document.createElement('div');
+    row.className = 'conversation-activity';
+    row.setAttribute('role', 'status');
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('class', 'ic' + (agentActivity === 'waiting_approval' ? '' : ' spin'));
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-loader');
+    icon.append(use);
+    const text = document.createElement('span');
+    text.textContent = agentActivityText();
+    row.append(icon, text);
+    thread.append(row);
+    if (follow) requestAnimationFrame(() => { $('#chatScroll').scrollTop = $('#chatScroll').scrollHeight; });
+  }
+
+  /* 分类计数在运行开始就显示；重复更新不增加调用数，新行才累加。 */
+  function toolGroupCounts(group) {
+    const counts = {};
+    group.querySelectorAll('.tool-row .tname').forEach(el => {
+      const kind = el.textContent.trim();
+      counts[kind] = (counts[kind] || 0) + 1;
+    });
+    const parts = [];
+    for (const [kind, verb, noun] of [
+      ['Run', 'Ran', 'command'], ['Edit', 'edited', 'file'], ['Read', 'read', 'file'],
+      ['Search', 'searched', 'time'], ['Subagent', 'used', 'subagent'], ['Tool', 'used', 'tool']
+    ]) {
+      const n = counts[kind] || 0;
+      if (n) parts.push(`${verb} ${n} ${noun}${n === 1 ? '' : 's'}`);
+    }
+    return parts.join(', ');
+  }
+
   function renderStatus() {
     const running = currentMode === 'running';
     const waiting = currentMode === 'waiting';
     const dead = currentMode === 'error';
     const label = agentActivityText();
+    document.querySelectorAll('.tool-group').forEach(group => {
+      const active = !group.closest('.thread').hidden && ['running', 'waiting'].includes(currentMode);
+      const counts = toolGroupCounts(group);
+      group.querySelector('summary').textContent = active ? `${counts} · ${label}` : counts;
+    });
     headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
     headState.textContent = label;
+    renderConversationActivity();
     tbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
     $('#tbState').textContent = label;
     sbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
@@ -157,7 +203,7 @@
     icon.classList.toggle('spin', !waiting);
     icon.querySelector('use').setAttribute('href', waiting ? '#i-clock' : '#i-loader');
     $('#runStateText').textContent = waiting ? 'Waiting for approval' : 'Running';
-    $('#runCaret').hidden = waiting;
+
     const act = $('#actRunDur');
     if (act) act.textContent = waiting ? 'Waiting' : 'Running';
     const actStatus = $('#actRunStatus');

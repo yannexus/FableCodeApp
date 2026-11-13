@@ -18,7 +18,7 @@ import javafx.scene.layout.Region;
  * <pre>{@code
  * FToolbar bar = new FToolbar();
  * bar.addLeft(searchField, FDivider.vertical());
- * bar.addRight(FIconButton.of("lucide-refresh"), FButton.of("Run", FButton.Variant.PRIMARY));
+ * bar.addRight(FButton.iconOnly("lucide-refresh"), FButton.of("Run", FButton.Variant.PRIMARY));
  * }</pre>
  */
 public class FToolbar extends HBox {

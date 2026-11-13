@@ -189,16 +189,18 @@
     -fx-background-color: -fx-fablex-accent-text;
 }
 
-/* ==================== 图标按钮（FIconButton） ==================== */
+/* ==================== FButton 纯图标内容模式 ==================== */
 
 /*
- * 纯图标按钮：三档 18 / 28 / 36，只换底色与图标颜色，不画边框（焦点环除外）。
+ * FButton.iconOnly：三档 18 / 28 / 36，保持原方形工具按钮视觉，不画焦点框。
  * 图标颜色由 .f-icon-shape / .f-icon-shape-outline 控制；固定色图标（品牌色）不匹配。
  */
-.f-icon-button {
+.f-button-icon-only {
     -fx-background-color: transparent;
     -fx-background-radius: 6;
     -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
     -fx-padding: 0;
     -fx-cursor: hand;
     /* 按钮类组件不绘制焦点框（用户 2026-11-12 决策）：连同 Modena 焦点色一起透明。 */
@@ -207,53 +209,53 @@
 }
 
 /* 小档（页签关闭）：圆角小一档 */
-.f-icon-button-compact {
+.f-button-icon-only-compact {
     -fx-background-radius: 4;
     -fx-border-radius: 4;
 }
 
 /* 常态：次要文字色，比面板标题弱一档 */
-.f-icon-button .f-icon-shape {
+.f-button-icon-only .f-icon-shape {
     -fx-fill: -fx-fablex-text-secondary;
 }
 
-.f-icon-button .f-icon-shape-outline {
+.f-button-icon-only .f-icon-shape-outline {
     -fx-stroke: -fx-fablex-text-secondary;
 }
 
 /* 悬停：浮起一档底色，图标升到主文字色 */
-.f-icon-button:hover {
+.f-button-icon-only:hover {
     -fx-background-color: -fx-fablex-fill;
 }
 
-.f-icon-button:hover .f-icon-shape {
+.f-button-icon-only:hover .f-icon-shape {
     -fx-fill: -fx-fablex-text-primary;
 }
 
-.f-icon-button:hover .f-icon-shape-outline {
+.f-button-icon-only:hover .f-icon-shape-outline {
     -fx-stroke: -fx-fablex-text-primary;
 }
 
 /* 按下：控件按下底（比悬停实） */
-.f-icon-button:pressed {
+.f-button-icon-only:pressed {
     -fx-background-color: -fx-fablex-surface-pressed;
 }
 
 /* 激活：活动栏当前分区 / 页签当前项；常驻态，不能和 :pressed 混用 */
-.f-icon-button:active {
+.f-button-icon-only:active {
     -fx-background-color: -fx-fablex-accent-soft;
 }
 
-.f-icon-button:active .f-icon-shape {
+.f-button-icon-only:active .f-icon-shape {
     -fx-fill: -fx-fablex-text-primary;
 }
 
-.f-icon-button:active .f-icon-shape-outline {
+.f-button-icon-only:active .f-icon-shape-outline {
     -fx-stroke: -fx-fablex-text-primary;
 }
 
 /* 禁用：整体降到 40%，不单独换图标色 */
-.f-icon-button:disabled {
+.f-button-icon-only:disabled {
     -fx-opacity: 0.4;
 }
 
@@ -1552,6 +1554,31 @@
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;
     -fx-padding: 8 10 8 10;
+}
+
+/* 工具组总行：内联折叠按钮，背景只作轻量交互反馈，无卡片边框。 */
+.f-tool-summary {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-padding: 3 2;
+    -fx-min-height: 24;
+    -fx-pref-height: -1;
+    -fx-max-height: -1;
+    -fx-font-size: 12.5px;
+}
+
+/* 覆盖 bare 按钮的交互态，维持轻量反馈。 */
+.f-tool-summary:hover,
+.f-tool-summary:pressed {
+    -fx-background-color: -fx-fablex-fill;
+    -fx-border-color: transparent;
+    -fx-text-fill: -fx-fablex-text-primary;
+}
+
+/* 汇总行遵循按钮无 focus 边框的规则，键盘仍可操作。 */
+.f-tool-summary:focused {
+    -fx-border-color: transparent;
 }
 
 /* ---------- FKeyValueList ---------- */

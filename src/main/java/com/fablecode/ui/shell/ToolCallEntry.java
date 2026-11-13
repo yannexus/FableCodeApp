@@ -72,6 +72,9 @@ final class ToolCallEntry {
     /** 图标档位。 */
     private ToolKind kind = ToolKind.OTHER;
 
+    /** 保留协议分类，后续仅补 name 时也能重新映射。 */
+    private String protocolKind = "";
+
     /** 执行状态。 */
     private ToolState state = ToolState.QUEUED;
 
@@ -127,8 +130,9 @@ final class ToolCallEntry {
             contentLines = update.contentLines();
         }
         if (!update.kind().isBlank()) {
-            kind = kindOf(update.kind());
+            protocolKind = update.kind();
         }
+        kind = kindOf(protocolKind, name);
         if (!update.status().isBlank()) {
             applyStatus(update.status(), now);
         }
@@ -155,19 +159,11 @@ final class ToolCallEntry {
     }
 
     /**
-     * 工具显示名：已知分类用默认文案，其他工具用标题。
+     * 工具显示名统一使用分类的 i18n 标签；Agent 标题只能作为描述。
      *
      * @return 显示名
      */
     private String displayName() {
-        if (kind == ToolKind.OTHER) {
-            if (!title.isBlank()) {
-                return title;
-            }
-            if (!name.isBlank()) {
-                return name;
-            }
-        }
         return "";
     }
 
@@ -319,11 +315,24 @@ final class ToolCallEntry {
      * @param value 协议 kind
      * @return 图标档位
      */
-    private static ToolKind kindOf(String value) {
-        return switch (value) {
+    private static ToolKind kindOf(String value, String toolName) {
+        ToolKind category = switch (value) {
             case "read" -> ToolKind.READ;
             case "edit", "delete", "move" -> ToolKind.EDIT;
             case "execute" -> ToolKind.COMMAND;
+            case "search" -> ToolKind.SEARCH;
+            default -> ToolKind.OTHER;
+        };
+        if (category != ToolKind.OTHER) {
+            return category;
+        }
+        // 仅匹配明确协议名称，不从自由文本 title 或其后缀猜测类别。
+        return switch (toolName.toLowerCase(Locale.ROOT)) {
+            case "grep", "glob", "search", "ripgrep" -> ToolKind.SEARCH;
+            case "task", "agent", "subagent" -> ToolKind.SUBAGENT;
+            case "read", "read_file" -> ToolKind.READ;
+            case "edit", "write", "edit_file", "write_file", "apply_patch" -> ToolKind.EDIT;
+            case "shell", "bash", "run_command" -> ToolKind.COMMAND;
             default -> ToolKind.OTHER;
         };
     }

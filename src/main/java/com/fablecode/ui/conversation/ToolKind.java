@@ -17,6 +17,12 @@ public enum ToolKind {
     /** 文件读取。 */
     READ("ui.chat.tool.read"),
 
+    /** 文件/内容搜索。 */
+    SEARCH("ui.chat.tool.search"),
+
+    /** 子代理任务。 */
+    SUBAGENT("ui.chat.tool.subagent"),
+
     /** 其他工具（未知类型按此显示，不推断安全性）。 */
     OTHER("ui.chat.tool.other");
 

@@ -147,6 +147,8 @@ public class FStatusRow extends VBox {
     name.setMinWidth(Region.USE_PREF_SIZE);
 
     argument.getStyleClass().add("f-status-row-argument");
+    argument.setWrapText(false);
+    argument.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
     argument.setMinWidth(0);
     argument.setMaxWidth(Double.MAX_VALUE);
     HBox.setHgrow(argument, Priority.ALWAYS);
@@ -223,8 +225,11 @@ public class FStatusRow extends VBox {
    * @return this
    */
   public FStatusRow argument(String text) {
-    argument.setText(text == null ? "" : text);
-    boolean visible = text != null && !text.isBlank();
+    // Label 即使 wrapText=false 仍会渲染显式换行；仅摘要折行，原始详情不改。
+    String value = text == null ? "" : text;
+    argument.setText(value.replaceAll("(?:\\R|\\t)+", " "));
+    argument.setTooltip(value.isBlank() ? null : new javafx.scene.control.Tooltip(value));
+    boolean visible = !value.isBlank();
     argument.setVisible(visible);
     argument.setManaged(visible);
     return this;

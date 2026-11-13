@@ -167,6 +167,29 @@
 .fx-send-icon,
 .fx-stop-icon { -fx-stroke: -fx-fablex-color-white; }
 
+/* 请求级临时状态：沿用正文列，无卡片、无边框。 */
+.fx-conversation-activity {
+    -fx-min-height: 20;
+}
+
+/* 活动短语使用次级文字，不用高饱和强调色抢正文。 */
+.fx-conversation-activity-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+}
+
+/* 与文字同色的小号 Lucide loader。 */
+.fx-conversation-activity-icon { -fx-stroke: -fx-fablex-text-secondary; }
+
+/* 汇总行箭头沿用次级文本色。 */
+.fx-tool-summary-icon { -fx-stroke: -fx-fablex-text-secondary; }
+
+/* 工具组内部紧凑，外部仍使用消息流间隔。 */
+.fx-tool-group { -fx-spacing: 8; }
+
+/* 详情的外间距由 VBox margin 提供，内部只保留左右缩进。 */
+.fx-tool-row .f-status-detail { -fx-padding: 0 12 0 24; }
+
 /* ---------- 工具活动行 ---------- */
 .fx-tool-rows {
     -fx-border-color: -fx-fablex-border transparent -fx-fablex-border transparent;

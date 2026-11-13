@@ -18,7 +18,6 @@ import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
-import com.fablecode.ui.components.FIconButton;
 import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.components.FSidePanel;
@@ -196,7 +195,7 @@ public final class Workbench extends StackPane {
   private Label logCount;
 
   /** Logs 的 Follow 图标按钮；上滚自动关闭时同步取消高亮。 */
-  private FIconButton logFollowButton;
+  private FButton logFollowButton;
 
   /** Logs 是否自动跟随底部；Follow 是手动开关，不随滚动自动关闭。 */
   private boolean logFollowing = true;
@@ -610,14 +609,14 @@ public final class Workbench extends StackPane {
    * 页签栏右侧工具：更多 + 新建会话。
    */
   private void initTabTools() {
-    FIconButton more = new FIconButton(
+    FButton more = FButton.iconOnly(
         LucideIcon.create(LucideIcon.Glyph.MORE, 16, "fx-tab-tool-icon"));
     more.tooltip(I18n.get(I18nKeys.UI_TAB_MORE));
     // 绑到按钮：展开方向、位置、再点收起全由 FPopover 负责，内容展开前重建
     tabMenuPopover.attach(more, com.fablecode.ui.components.FPopover.Placement.BELOW)
         .onBeforeShow(this::rebuildTabMenu);
 
-    FIconButton create = new FIconButton(
+    FButton create = FButton.iconOnly(
         LucideIcon.create(LucideIcon.Glyph.PLUS, 16, "fx-tab-tool-icon"));
     create.tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
     create.setOnAction(event -> openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
@@ -1040,7 +1039,7 @@ public final class Workbench extends StackPane {
 
     rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
     rightPanel.setContent(gitPanel);
-    FIconButton refresh = new FIconButton(
+    FButton refresh = FButton.iconOnly(
         LucideIcon.create(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
     refresh.tooltip(I18n.get(I18nKeys.UI_GIT_REFRESH));
     refresh.setOnAction(event -> refreshWorkspace());
@@ -1074,11 +1073,11 @@ public final class Workbench extends StackPane {
    */
   private void setPanelTools(String firstTooltip, String secondTooltip) {
     leftPanel.tools().getChildren().clear();
-    FIconButton add = new FIconButton(lucide(LucideIcon.Glyph.PLUS, 16, "fx-tool-icon"));
+    FButton add = FButton.iconOnly(lucide(LucideIcon.Glyph.PLUS, 16, "fx-tool-icon"));
     add.tooltip(firstTooltip);
     leftPanel.tools().getChildren().add(add);
     if (secondTooltip != null) {
-      FIconButton refresh = new FIconButton(lucide(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
+      FButton refresh = FButton.iconOnly(lucide(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
       refresh.tooltip(secondTooltip);
       refresh.setOnAction(event -> refreshWorkspace());
       leftPanel.tools().getChildren().add(refresh);
@@ -1113,9 +1112,9 @@ public final class Workbench extends StackPane {
     drawer.addTab(DRAWER_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
         lucide(LucideIcon.Glyph.SCROLL, DRAWER_ICON, "fx-drawer-tab-icon"));
 
-    FIconButton collapse = new FIconButton(
+    FButton collapse = FButton.iconOnly(
         lucide(LucideIcon.Glyph.CHEVRON_DOWN, DRAWER_ICON, "fx-activity-icon"),
-        FIconButton.Size.TOOL);
+        FButton.IconSize.TOOL);
     collapse.tooltip(I18n.get(I18nKeys.UI_DRAWER_COLLAPSE));
     collapse.setOnAction(event -> drawer.setCollapsed(true));
     drawer.tools().getChildren().add(collapse);
@@ -2256,8 +2255,8 @@ public final class Workbench extends StackPane {
     FButton channel = FButton.of(I18n.get(I18nKeys.UI_LOG_CHANNEL_ALL), FButton.Variant.DEFAULT)
         .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-log-filter-icon"))
         .size(FButton.Size.MINI);
-    FIconButton follow = new FIconButton(
-        lucide(LucideIcon.Glyph.ARROW_DOWN, 14, "fx-log-follow-icon"), FIconButton.Size.COMPACT);
+    FButton follow = FButton.iconOnly(
+        lucide(LucideIcon.Glyph.ARROW_DOWN, 14, "fx-log-follow-icon"), FButton.IconSize.COMPACT);
     follow.getStyleClass().add("fx-log-follow-button");
     follow.tooltip(I18n.get(I18nKeys.UI_LOG_FOLLOW));
     follow.setAccessibleText(I18n.get(I18nKeys.UI_LOG_FOLLOW));
@@ -2272,8 +2271,8 @@ public final class Workbench extends StackPane {
     HBox.setHgrow(spacer, Priority.ALWAYS);
     Label count = new Label(I18n.get(I18nKeys.UI_LOG_BUFFER, logs.size()));
     count.getStyleClass().add("fx-log-count");
-    FIconButton clear = new FIconButton(
-        lucide(LucideIcon.Glyph.TRASH, 14, "fx-log-tool-icon"), FIconButton.Size.COMPACT);
+    FButton clear = FButton.iconOnly(
+        lucide(LucideIcon.Glyph.TRASH, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
     clear.tooltip(I18n.get(I18nKeys.UI_LOG_CLEAR));
     clear.setOnAction(event -> {
       logEpoch++;
@@ -2285,11 +2284,11 @@ public final class Workbench extends StackPane {
         logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, 0));
       }
     });
-    FIconButton open = new FIconButton(
-        lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-log-tool-icon"), FIconButton.Size.COMPACT);
+    FButton open = FButton.iconOnly(
+        lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
     open.tooltip(I18n.get(I18nKeys.UI_LOG_OPEN_DIR));
-    FIconButton export = new FIconButton(
-        lucide(LucideIcon.Glyph.EXTERNAL, 14, "fx-log-tool-icon"), FIconButton.Size.COMPACT);
+    FButton export = FButton.iconOnly(
+        lucide(LucideIcon.Glyph.EXTERNAL, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
     export.tooltip(I18n.get(I18nKeys.UI_LOG_EXPORT));
     export.setDisable(true);
 

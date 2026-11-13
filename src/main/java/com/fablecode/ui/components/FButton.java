@@ -1,5 +1,9 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.ui.icon.FIconRegistry;
+import java.util.Objects;
+import javafx.css.PseudoClass;
+import javafx.scene.control.Tooltip;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
@@ -7,7 +11,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
 
 /**
- * 文字按钮（可带前置图标）：四变体 × 三档高度。
+ * 统一按钮：文字、图标+文字、纯图标三种内容模式。
  *
  * <p>
  * 变体决定「主次」：{@link Variant#PRIMARY} 主操作、{@link Variant#DEFAULT} 次操作、
@@ -129,6 +133,42 @@ public class FButton extends Button {
     }
   }
 
+  /** 纯图标尺寸档：保留工具栏/页签/活动栏既有几何。 */
+  public enum IconSize {
+    /** 18×18，推荐图标 12：页签关闭、行内操作。 */
+    COMPACT(18, 12, "compact"),
+    /** 28×28，推荐图标 16：工具栏和面板头。 */
+    TOOL(28, 16, "tool"),
+    /** 36×36，推荐图标 20：活动栏。 */
+    ACTIVITY(36, 20, "activity");
+
+    /** 按钮边长。 */
+    private final double boxSize;
+    /** 推荐图标边长。 */
+    private final double iconSize;
+    /** 样式后缀。 */
+    private final String suffix;
+
+    /** 绑定尺寸与样式。 */
+    IconSize(double boxSize, double iconSize, String suffix) {
+      this.boxSize = boxSize;
+      this.iconSize = iconSize;
+      this.suffix = suffix;
+    }
+
+    /** 按钮边长。 */
+    public double boxSize() { return boxSize; }
+    /** 推荐图标边长。 */
+    public double iconSize() { return iconSize; }
+  }
+
+  /** 常驻激活态，与瞬时 pressed 分离。 */
+  private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
+  /** 纯图标模式尺寸；null 表示文字模式。 */
+  private IconSize iconSize;
+  /** 当前激活态。 */
+  private boolean active;
+
   /** 当前变体。 */
   private Variant variant = Variant.DEFAULT;
 
@@ -187,6 +227,68 @@ public class FButton extends Button {
     return new FButton(text);
   }
 
+  /** 纯图标工厂，默认工具栏尺寸。 */
+  public static FButton iconOnly(Node icon) {
+    return iconOnly(icon, IconSize.TOOL);
+  }
+
+  /** 纯图标工厂：无文字间隔，保留方形尺寸和独立工具按钮外观。 */
+  public static FButton iconOnly(Node icon, IconSize size) {
+    Objects.requireNonNull(icon, "icon");
+    Objects.requireNonNull(size, "size");
+    FButton button = new FButton();
+    button.iconSize = size;
+    // 两种内容模式互斥挂类，避免普通按钮的边框、padding、高度影响图标模式。
+    button.getStyleClass().removeAll("f-button", button.variant.styleClass());
+    button.applySize();
+    button.getStyleClass().addAll("f-button-icon-only", "f-button-icon-only-" + size.suffix);
+    button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+    button.setMnemonicParsing(false);
+    button.setMinSize(size.boxSize, size.boxSize);
+    button.setPrefSize(size.boxSize, size.boxSize);
+    button.setMaxSize(size.boxSize, size.boxSize);
+    button.icon(icon);
+    return button;
+  }
+
+  /** 用注册图标创建工具栏按钮。 */
+  public static FButton iconOnly(String iconId) {
+    return iconOnly(iconId, IconSize.TOOL);
+  }
+
+  /** 用注册图标及对应推荐边长创建纯图标按钮。 */
+  public static FButton iconOnly(String iconId, IconSize size) {
+    Objects.requireNonNull(size, "size");
+    return iconOnly(FIconRegistry.of(iconId, size.iconSize), size);
+  }
+
+  /** 纯图标尺寸；文字模式返回 null，不混用文字高度档。 */
+  public IconSize iconSize() { return iconSize; }
+
+  /** 当前激活态。 */
+  public boolean isActive() { return active; }
+
+  /** 设置常驻激活态，供活动栏和 Follow 使用。 */
+  public void setActive(boolean value) {
+    active = value;
+    pseudoClassStateChanged(ACTIVE, value);
+  }
+
+  /** 链式激活态。 */
+  public FButton active(boolean value) {
+    setActive(value);
+    return this;
+  }
+
+  /** tooltip 同时提供纯图标按钮的可访问名称；文字按钮保留既有名称。 */
+  public FButton tooltip(String text) {
+    setTooltip(text == null || text.isBlank() ? null : new Tooltip(text));
+    if (iconSize != null) {
+      setAccessibleText(text == null ? "" : text);
+    }
+    return this;
+  }
+
   /**
    * 换变体。
    *
@@ -198,7 +300,9 @@ public class FButton extends Button {
       getStyleClass().remove(variant.styleClass());
     }
     variant = value == null ? Variant.DEFAULT : value;
-    getStyleClass().add(variant.styleClass());
+    if (iconSize == null) {
+      getStyleClass().add(variant.styleClass());
+    }
     applyVariant();
     return this;
   }
@@ -249,6 +353,10 @@ public class FButton extends Button {
    * @return this（链式）
    */
   public FButton icon(Node icon) {
+    if (iconSize != null) {
+      setGraphic(Objects.requireNonNull(icon, "icon"));
+      return this;
+    }
     iconSlot.setGraphic(icon);
     iconSlot.setVisible(icon != null);
     iconSlot.setManaged(icon != null);
@@ -278,6 +386,8 @@ public class FButton extends Button {
     for (Size candidate : Size.values()) {
       getStyleClass().removeAll(candidate.styleClass(), candidate.typeClass());
     }
-    getStyleClass().addAll(size.styleClass(), size.typeClass());
+    if (iconSize == null) {
+      getStyleClass().addAll(size.styleClass(), size.typeClass());
+    }
   }
 }

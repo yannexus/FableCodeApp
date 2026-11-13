@@ -65,6 +65,13 @@
 .msg.user .msg-body code{background:var(--surface)}
 
 /* ---------- Tool activity row (compact, expandable) ---------- */
+/* 默认一行，展开后显示连续工具；汇总从第一条调用起分类计数。 */
+.tool-group{color:var(--text-2);font-size:12.5px}
+.tool-summary{cursor:pointer;padding:3px 2px;min-height:24px;line-height:18px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool-summary:hover{background:var(--fill);color:var(--text)}
+/* 汇总行不显示 focus 描边，原生 summary 键盘操作仍保留。 */
+.tool-summary:focus,.tool-summary:focus-visible{outline:none}
+.tool-group>.tool-rows{margin-top:8px}
 .tool-rows{display:flex;flex-direction:column;margin:12px 0 2px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
 .tool-row{border-bottom:1px solid var(--border)}
 .tool-row:last-child{border-bottom:none}
@@ -80,7 +87,7 @@
 }
 .tool-line .spacer{flex:1}
 .tool-line .tl{width:13px;height:13px;flex:none;color:var(--text-3)}
-.tool-detail{padding:2px 24px 10px;font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);overflow:auto}
+.tool-detail{margin:8px 0 10px;padding:0 24px;font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);overflow:auto}
 .tool-detail .k{color:var(--text-3)}
 .tool-detail pre{margin:6px 0 0;padding:8px 10px;background:var(--sunken);border:1px solid var(--border);border-radius:var(--r);overflow:auto;white-space:pre}
 
@@ -107,8 +114,10 @@
 .sys-note.error{color:var(--danger-text)}
 .sys-note.error svg{color:var(--danger-text)}
 
-/* ---------- Streaming caret (no blinking) ---------- */
-.caret{display:inline-block;width:2px;height:14px;background:var(--accent);vertical-align:-2px;margin-left:3px;border-radius:1px}
+/* 会话末尾临时活动行：不冒充 Agent 正文，不显示竖线光标。 */
+.conversation-activity{display:flex;align-items:center;gap:8px;min-height:20px;color:var(--text-2);font-size:12px}
+.conversation-activity .ic{width:13px;height:13px;flex:none}
+@media(prefers-reduced-motion:reduce){.conversation-activity .spin{animation:none}}
 
 /* ---------- Empty state ---------- */
 .empty{

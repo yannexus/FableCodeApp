@@ -415,6 +415,35 @@ public final class I18nKeys {
     public static final String UI_CHAT_TOOL_READ = "ui.chat.tool.read";
     /** 工具名：其他。 */
     public static final String UI_CHAT_TOOL_OTHER = "ui.chat.tool.other";
+    /** 汇总中的命令调用数。 */
+    public static final String UI_TOOLS_SUMMARY_COMMAND = "ui.tools.summary.command";
+    /** 汇总中的编辑调用数。 */
+    public static final String UI_TOOLS_SUMMARY_EDIT = "ui.tools.summary.edit";
+    /** 汇总中的读取调用数。 */
+    public static final String UI_TOOLS_SUMMARY_READ = "ui.tools.summary.read";
+    /** 汇总中的搜索调用数。 */
+    public static final String UI_TOOLS_SUMMARY_SEARCH = "ui.tools.summary.search";
+    /** 汇总中的子代理调用数。 */
+    public static final String UI_TOOLS_SUMMARY_SUBAGENT = "ui.tools.summary.subagent";
+    /** 汇总中的其它调用数。 */
+    public static final String UI_TOOLS_SUMMARY_OTHER = "ui.tools.summary.other";
+    /** 汇总中的失败数。 */
+    public static final String UI_TOOLS_SUMMARY_FAILED = "ui.tools.summary.failed";
+    /** 汇总中的取消数。 */
+    public static final String UI_TOOLS_SUMMARY_CANCELLED = "ui.tools.summary.cancelled";
+    /** 计数与当前操作的连接格式。 */
+    public static final String UI_TOOLS_SUMMARY_ACTIVE = "ui.tools.summary.active";
+    /** 分类计数分隔符。 */
+    public static final String UI_TOOLS_SUMMARY_SEPARATOR = "ui.tools.summary.separator";
+    /** 展开工具组的无障碍提示。 */
+    public static final String UI_TOOLS_EXPAND = "ui.tools.expand";
+    /** 收起工具组的无障碍提示。 */
+    public static final String UI_TOOLS_COLLAPSE = "ui.tools.collapse";
+
+    /** 搜索工具固定标签。 */
+    public static final String UI_CHAT_TOOL_SEARCH = "ui.chat.tool.search";
+    /** 子代理工具固定标签。 */
+    public static final String UI_CHAT_TOOL_SUBAGENT = "ui.chat.tool.subagent";
 
     /** 工具状态：命令退出码 0（预览 fixture 用，逻辑填充阶段随 fixture 删除）。 */
     public static final String UI_CHAT_TOOL_STATUS_EXIT_ZERO = "ui.chat.tool_status.exit_zero";
