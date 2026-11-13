@@ -13,6 +13,12 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-13 · 恢复会话与长请求超时
+
+- [x] 历史恢复期间输入器显示禁用 Send、隐藏 Stop，Enter 与点击均不能发送；`HistoryLoaded` / `fail` 清除状态（`SessionPane.setRestoring`、`SessionController.restore/finish/fail`）。
+- [x] `session/prompt` 去掉固定 180s 截止，新增 `AcpTimeouts.NO_TIMEOUT` 与零超时请求测试；连接关闭 / 取消仍是唯一终止路径（`AcpRequestManager`、`AcpClient.prompt`、`AcpConnectionTest`）。
+- [ ] 用真实超过 3 分钟的 Agent 回合复验不再出现假 Failed，并核对 Stop 取消后下一轮不被旧请求堵塞。
+
 ## 2026-11-13 · 按钮组件统一
 
 - [x] `FButton.iconOnly` 承接纯图标模式、18/28/36 方形档、active、tooltip；删除 `FIconButton.java`，活动栏/页签/工具栏/审批/Logs 全部迁移。

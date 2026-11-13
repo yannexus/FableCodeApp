@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## 恢复会话输入器与 session/prompt 超时（2026-11-13）
+
+- 历史会话恢复期间不再显示 Stop：`SessionPane` 新增 `setRestoring`，`updateComposer` 保留 Send 位但禁用、隐藏 Stop，Enter / 点击都不能发送；提示与占位改为 Restoring session / Loading conversation。`HistoryLoaded` 与 `fail` 负责清除标记，回放结束恢复可发送。
+- 根因排查（真实日志 `data/logs/acp-2026-11-13.log`）：`session/prompt` 固定 180s 截止后本地 future 失败，但 Agent 回合继续发送 `session/update`；UI 进入 Failed 后仍渲染后续正文，且响应到达时已无待处理请求，Completed 永远不会补发。详见 `docs/HARD-BUGS.md` HB-043。
+- 修复：`session/prompt` 改为无截止时间（`AcpTimeouts.NO_TIMEOUT`，`AcpRequestManager` 对 `<=0` 不注册超时）；终止依赖显式取消或连接 / 子进程关闭。其它短请求超时不变。
+- 新增 `zeroTimeoutKeepsRequestPendingUntilResponse` 与恢复输入器回归；完整测试 191 项、0 失败、4 跳过，`git diff --check` 通过。`target/smoke/RestoreComposerProbe.java` 深浅主题离屏图 `target/shots/restore-composer*.png` 验证 Send 可见禁用、Stop 隐藏。
+- 未用真实慢回合（>3 分钟）重新验证无超时行为；未做真实鼠标 / 高 DPI 人工走查。改动未提交、未推送。
+
 ## 统一按钮组件（2026-11-13）
 
 - 删除 `ui/components/FIconButton.java`，所有生产调用迁到 `FButton.iconOnly(Node/String, IconSize)`：活动栏、页签关闭、工具栏、审批复制、Logs 操作。清理两处无用 import 及组件示例；源码/资源中无旧类或旧样式引用。
@@ -67,7 +75,7 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（`mvn -o test` 164 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（`mvn -o test` 191 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。

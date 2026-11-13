@@ -1495,3 +1495,29 @@ B-009 / B-010 / B-012 / B-013 十条没有收进来**，原因是它们针对的
 
 **验证**：视口和内容均为 98px，总高 258px；探针断言正文完全处于视口内。生产入口离屏 15 项、真窗口 16 项通过，
 100% / 125% / 150% 布局与截图；设置编辑弹窗回归；完整测试 154 项（0 失败 / 4 跳过）。
+
+## HB-043 session/prompt 固定 180s 截止误判：界面 Failed，Agent 回合仍在继续
+
+**类型**：ACP 协议时序 / 长请求超时语义。
+
+**现象**：偶尔出现 `session/prompt timed out after 180000 ms` 错误块，但会话继续流式输出、工具继续执行；
+标题栏 / 状态栏已变 Failed，Send 按钮从 Stop 恢复为可发送，于是用户可以在旧回合未结束时再发一条。
+
+**排查过程**：先怀疑 UI 在失败后没有停止接收 `session/update`，核对日志发现时间线为：08:38:25
+发出 `session/prompt`（id=7），08:41:25.889 请求 future 超时并插入错误块，08:41:26–08:41:28
+仍收到多条 `session/update`，随后工具段静默约 108 秒，08:43:16 起继续收到更新。说明 Agent 从未停止，
+只是回合时长超过了客户端固定截止时间；超时只是让本地 future 失败，协议层没有取消能力。
+响应最终也没有匹配到待处理请求（`pending` 已被移除），因此不会再有 Completed 事件把 UI 拉回 IDLE。
+
+**根因**：`session/prompt` 是时长由 Agent / 模型 / 工具执行决定的流式请求，却被当成普通 RPC 套了
+`AcpTimeouts.PROMPT_MS = 180_000` 的绝对截止时间。超时不会终止回合，只会让客户端单方面进入终态；
+之后到达的 `session/update` 仍按正常事件渲染，形成「Failed 状态 + 正常运行内容」的分裂。
+
+**解法**：`session/prompt` 不再设固定超时（`AcpTimeouts.NO_TIMEOUT = 0`，`AcpRequestManager` 对
+`<= 0` 不注册 `orTimeout`）。终止条件改为显式取消（`session/cancel`）或连接关闭——子进程 stdout EOF /
+`AcpConnection.close()` 会把所有待处理请求统一失败，不会无限等待。其它短请求（initialize / session/new /
+session/load）仍保留各自超时。
+
+**验证**：`AcpConnectionTest.zeroTimeoutKeepsRequestPendingUntilResponse` 断言零超时请求 150ms 后仍未完成，
+收到响应后正常匹配；完整测试 191 项、0 失败、4 跳过。真实慢回合未重新触发（需要模型侧长任务），
+但历史日志中的失败时间线已完整复现根因。未提交、未推送。

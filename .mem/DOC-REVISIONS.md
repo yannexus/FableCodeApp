@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-13：§6.4 状态表把「连接中」扩展到历史会话回放：回放期间保留 Send 位但禁用、不显示 Stop，回放结束恢复发送（用户反馈恢复会话时 Send 误变 Stop）。
+
 - 2026-11-13：按用户确认，将纯图标按钮归入 FButton.iconOnly，移除独立 FIconButton；明确方形尺寸/active/无障碍能力与文字高度档分离，外观基线不变。
 
 - 2026-11-13：按用户新反馈，§6.2 汇总无 focus 描边，汇总与工具参数均单行省略；显式换行只在摘要折叠，detail 保留原文，不自动展示 title 元数据。
@@ -234,6 +236,9 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-13 · §6.3 长请求超时语义**：`session/prompt` 不再设固定截止时间（原 180s）；其时长由模型推理与工具执行决定，
+  固定超时只让本地 future 失败、不会终止 Agent 回合，会造成 Failed 状态与会话继续产出并存。改为显式 `session/cancel`
+  或连接关闭 / 子进程 EOF 失败待处理请求；其它普通请求仍保留各自超时。
 - **2026-11-11 · §6.3 补 `session/load`**：明确恢复历史会话的前置能力（`agentCapabilities.loadSession`）、
   `cwd` 必须与会话创建时一致、回放事件类型（`user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`）
   以及响应后用同一 `sessionId` 续聊；记录 OpenCode 2.2 的 ACP 会话 id 来自 `session_v2` 表。
