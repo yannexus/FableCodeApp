@@ -81,6 +81,13 @@
     -fx-padding: 0 24 0 0;
 }
 
+/* 超过渲染上限时的说明行：与代码同字号，用次级色区分。 */
+.fx-code-truncated {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-padding: 8 24 0 12;
+}
+
 /*
  * 语法高亮：颜色来自 typography 之外的独立调色板 token（原型 .tok-*，D-009）。
  * 字体族在 typography.css 统一登记，这里只写字号与前景色。

@@ -33,8 +33,8 @@ import javafx.stage.Window;
  * </p>
  *
  * <p>
- * <b>模块</b>：最小化 / 最大化按钮隐藏，只留关闭（对话框没有最小化的意义）；窗口可调整大小，
- * 正文超出时在窗口内滚动；打开时把宿主（工作台覆盖层）压暗，关闭后恢复。
+ * <b>模块</b>：最小化 / 最大化按钮隐藏，只留关闭（对话框没有最小化的意义）；默认固定尺寸，
+ * 需要拉伸的表单显式 {@link #resizable(boolean)}；正文超出时在窗口内滚动；打开时把宿主（工作台覆盖层）压暗，关闭后恢复。
  * </p>
  *
  * <p>
@@ -62,7 +62,7 @@ public final class FxDialog {
     /** 警示：警示色。 */
     WARN("warn", "!"),
     /** 危险：危险色。 */
-    DANGER("danger", "\u00d7");
+    DANGER("danger", "×");
 
     /** 样式类后缀。 */
     private final String suffix;
@@ -194,6 +194,9 @@ public final class FxDialog {
   /** 是否使用调用方图标。 */
   private boolean customIcon;
 
+  /** 是否允许用户拖拽边缘调整窗口大小；默认固定，避免确认框被拉成畸形。 */
+  private boolean resizable;
+
   /**
    * 构造。
    *
@@ -203,6 +206,8 @@ public final class FxDialog {
   private FxDialog(String titleText, String subtitleText) {
     stage = new Stage();
     stage.initModality(Modality.WINDOW_MODAL);
+    // 默认固定尺寸：确认类对话框拉伸只会破坏排版；需要拉伸的表单显式 resizable(true)。
+    stage.setResizable(false);
     // EXTENDED 必须在 show 之前设：设晚了系统标题栏会一直留着（与 FxWindow 的约定一致）
     stage.initStyle(StageStyle.EXTENDED);
     window = FxWindow.attach(stage);
@@ -341,6 +346,30 @@ public final class FxDialog {
   public FxDialog size(Size value) {
     size = value == null ? Size.MEDIUM : value;
     return this;
+  }
+
+  /**
+   * 设置是否允许拖拽窗口边缘调整大小。
+   *
+   * <p>默认 {@code false}：确认框 / 提示框拉伸只会破坏排版。表单类对话框可以显式打开，
+   * 正文仍会在窗口内滚动。</p>
+   *
+   * @param value true 表示可缩放
+   * @return this
+   */
+  public FxDialog resizable(boolean value) {
+    resizable = value;
+    stage.setResizable(value);
+    return this;
+  }
+
+  /**
+   * 是否允许缩放。
+   *
+   * @return true 表示可缩放
+   */
+  public boolean isResizable() {
+    return resizable;
   }
 
   /**
@@ -491,9 +520,12 @@ public final class FxDialog {
     stage.setWidth(Math.min(size.width + WINDOW_INSET_X,
         screen.getWidth() - SCREEN_PADDING * 2));
     stage.setHeight(height + WINDOW_INSET_Y);
-    stage.setMinWidth(stage.getWidth());
-    stage.setMinHeight(Math.min(MIN_HEIGHT, stage.getHeight()));
-    stage.setResizable(true);
+    if (resizable) {
+      // 下限防止把表单压到不可用；固定尺寸的对话框不需要（也不应允许）改大小。
+      stage.setMinWidth(stage.getWidth());
+      stage.setMinHeight(Math.min(MIN_HEIGHT, stage.getHeight()));
+    }
+    stage.setResizable(resizable);
 
     // 位置必须在 show 之前算好：show 之后再 setX/setY，窗口会先出现在系统默认位置再跳一下
     placeOnOwner();

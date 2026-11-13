@@ -48,6 +48,9 @@ public final class FilePane extends VBox {
   /** 当前预览。 */
   private FilePreview preview;
 
+  /** 当前工作区根；复制路径时要给出绝对路径，而不是仓库内相对路径。 */
+  private java.nio.file.Path root;
+
   /**
    * 构造。
    */
@@ -75,6 +78,7 @@ public final class FilePane extends VBox {
         .icon(LucideIcon.create(LucideIcon.Glyph.COPY, 13, "fx-file-copy-icon"))
         .size(FButton.Size.MINI);
     copy.getStyleClass().add("fx-file-copy");
+    copy.setOnAction(event -> com.fablecode.ui.components.FileActions.copy(absolutePath()));
 
     HBox row = new HBox(6, icon, crumbPath, modified, spacer, meta, copy);
     row.getStyleClass().add("fx-file-crumb");
@@ -105,6 +109,26 @@ public final class FilePane extends VBox {
   }
 
   /**
+   * 绑定工作区根目录；没有根时复制相对路径。
+   *
+   * @param root 工作区根
+   */
+  public void setRoot(java.nio.file.Path root) {
+    this.root = root;
+  }
+
+  /** 当前预览的绝对路径（Copy path 用）；无预览时为空串。 */
+  private String absolutePath() {
+    if (preview == null) {
+      return "";
+    }
+    if (root == null) {
+      return preview.path();
+    }
+    return root.resolve(preview.path()).toAbsolutePath().normalize().toString();
+  }
+
+  /**
    * 装载文件预览。
    *
    * @param value 预览
@@ -132,13 +156,17 @@ public final class FilePane extends VBox {
     renderCode(value.content(), value.language());
   }
 
+  /** 单次最多渲染的行数：每行 4~5 个节点，超过后构建成本会直接压在 FX 线程上。 */
+  private static final int MAX_RENDERED_LINES = 3_000;
+
   /**
    * 渲染代码行。
    */
   private void renderCode(String content, String language) {
     code.getChildren().clear();
     String[] lines = content.replace("\r\n", "\n").split("\n", -1);
-    for (int index = 0; index < lines.length; index++) {
+    int rendered = Math.min(lines.length, MAX_RENDERED_LINES);
+    for (int index = 0; index < rendered; index++) {
       Label number = new Label(String.valueOf(index + 1));
       number.getStyleClass().add("fx-code-line-number");
       number.setMinWidth(56);
@@ -153,6 +181,29 @@ public final class FilePane extends VBox {
       row.getStyleClass().add("fx-code-line");
       code.getChildren().add(row);
     }
+    if (lines.length > rendered) {
+      Label note = new Label(I18n.get(I18nKeys.UI_FILE_LINES_TRUNCATED,
+          rendered, lines.length));
+      note.getStyleClass().add("fx-code-truncated");
+      code.getChildren().add(note);
+    }
+  }
+
+  /** 已渲染的代码行数（回归用）。 */
+  int renderedLineCount() {
+    int count = 0;
+    for (Node child : code.getChildren()) {
+      if (child.getStyleClass().contains("fx-code-line")) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** 是否显示行数截断说明（回归用）。 */
+  boolean showsTruncationNote() {
+    return code.getChildren().stream()
+        .anyMatch(child -> child.getStyleClass().contains("fx-code-truncated"));
   }
 
   /**

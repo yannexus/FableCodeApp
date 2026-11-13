@@ -290,6 +290,14 @@ public final class AcpClient implements AutoCloseable {
         return count;
     }
 
+    /** 强制中止挂起请求并终止进程，不等待管道写入或进程退出。后续仍需 close 回收资源。 */
+    public void abort() {
+        connection.close();
+        if (processManager != null) {
+            processManager.terminateNow();
+        }
+    }
+
     /**
      * 关闭连接与子进程；待处理权限请求统一回复 cancelled。
      */

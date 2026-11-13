@@ -2,6 +2,8 @@ package com.fablecode.settings;
 
 import com.fablecode.logging.LogSystem;
 import com.fablecode.runtime.AppPaths;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 偏好的进程级入口：启动加载 + 日志子系统套用 + 保存。
@@ -9,6 +11,17 @@ import com.fablecode.runtime.AppPaths;
  * <p>UI 只认这个类；{@link SettingsStore} 只负责文件读写，不碰日志子系统。</p>
  */
 public final class SettingsRuntime {
+
+    /**
+     * 日志热切换线程：关闭旧 writer 会 join 数秒，不能占 JavaFX 应用线程。
+     *
+     * <p>单线程保证多次保存按提交顺序套用，不会出现旧配置后落地。</p>
+     */
+    private static final ExecutorService LOG_APPLIER = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "fablecode-logging-apply");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /** 当前偏好。 */
     private static volatile AppSettings current = AppSettings.defaults();
@@ -64,6 +77,25 @@ public final class SettingsRuntime {
         }
         current = next;
         LogSystem.initialize(next.logging().toLogConfig(AppPaths.logsDirectory()));
+        return true;
+    }
+
+    /**
+     * 保存偏好并把日志热切换排到后台线程。
+     *
+     * <p>落盘是同步的（小文件、需要立即返回结果）；日志重启会关闭旧 writer 并 join，
+     * 必须异步，否则设置页保存会冻结界面数秒。</p>
+     *
+     * @param next 新偏好
+     * @return {@code false} 表示落盘失败（内存值不变，日志不切换）
+     */
+    public static synchronized boolean saveAsync(AppSettings next) {
+        if (next == null || !store().save(next)) {
+            return false;
+        }
+        current = next;
+        LOG_APPLIER.execute(() ->
+                LogSystem.initialize(next.logging().toLogConfig(AppPaths.logsDirectory())));
         return true;
     }
 

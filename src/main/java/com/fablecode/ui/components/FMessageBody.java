@@ -8,13 +8,12 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
 /**
- * 消息正文：段落 / 加粗 / 列表 / 小标题 / 行内代码五种块，外加流式光标。
+ * 消息正文：段落 / 加粗 / 列表 / 小标题 / 行内代码五种块。
  *
  * <p>
  * **不是 Markdown 渲染器**：块级结构（标题、列表、围栏代码）由调用方拆好再逐块调这里的方法，
@@ -42,9 +41,6 @@ public class FMessageBody extends VBox {
 
   /** 无序列表项标记（原型 {@code ul > li} 的圆点）。 */
   private static final String BULLET = "•";
-
-  /** 流式光标（2×14，主色，不闪烁；与原型 .caret 一致）。 */
-  private final Region caret = new Region();
 
   /**
    * 行内片段：普通文本 / 加粗 / 行内代码。
@@ -96,12 +92,6 @@ public class FMessageBody extends VBox {
   public FMessageBody() {
     getStyleClass().add("f-message-body");
     setSpacing(0);
-    caret.getStyleClass().add("f-message-caret");
-    caret.setMinSize(2, 14);
-    caret.setPrefSize(2, 14);
-    caret.setMaxSize(2, 14);
-    caret.setVisible(false);
-    caret.setManaged(false);
   }
 
   /**
@@ -220,29 +210,6 @@ public class FMessageBody extends VBox {
    */
   public FMessageBody clear() {
     getChildren().clear();
-    caret.setVisible(false);
-    caret.setManaged(false);
-    return this;
-  }
-
-  /**
-   * 流式输出中的光标：显示在正文末尾。
-   *
-   * @param value true 表示正在流式输出
-   * @return this
-   */
-  public FMessageBody streaming(boolean value) {
-    if (value) {
-      if (!getChildren().contains(caret)) {
-        getChildren().add(caret);
-      }
-      caret.setVisible(true);
-      caret.setManaged(true);
-    } else {
-      caret.setVisible(false);
-      caret.setManaged(false);
-      getChildren().remove(caret);
-    }
     return this;
   }
 

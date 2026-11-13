@@ -54,19 +54,11 @@
      *   -soft   小面积浅底 12%：图标块、胶囊、选中行
      *   -faint  大面积浅底 6%：提示块、只读横幅
      *   -border 提示块描边 32%
-     * 危险控件另有 45% 描边（`-fx-fablex-danger-control-border`），不要与提示块描边混用。
+     * 危险实心按钮直接用 `-fx-fablex-color-danger` 作填充，不再单独维护描边阶梯。
      */
     -fx-fablex-danger-soft: rgba(228, 106, 106, 0.12);
     -fx-fablex-danger-faint: rgba(228, 106, 106, 0.06);
     -fx-fablex-danger-border: rgba(228, 106, 106, 0.32);
-    /*
-     * 危险控件阶梯（原型 .btn-stop / .btn-confirm-danger 的 45/65/80% 描边 + 18% 按下底）：
-     * 与提示块的 32% 描边分开命名，否则「改提示块描边」会顺手改重危险按钮。
-     */
-    -fx-fablex-danger-control-border: rgba(228, 106, 106, 0.45);
-    -fx-fablex-danger-control-border-hover: rgba(228, 106, 106, 0.65);
-    -fx-fablex-danger-control-border-pressed: rgba(228, 106, 106, 0.80);
-    -fx-fablex-danger-soft-strong: rgba(228, 106, 106, 0.18);
     -fx-fablex-warning-soft: rgba(217, 169, 78, 0.12);
     -fx-fablex-warning-faint: rgba(217, 169, 78, 0.06);
     /*

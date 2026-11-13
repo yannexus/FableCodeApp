@@ -5,7 +5,7 @@
  * 颜色只引用 token（-fx-fablex-*），字体与字号见 typography.css。
  */
 
-/* ---------- 底部抽屉内容（原型 .drawer-body / .act-line / .drawer-empty） ---------- */
+/* ---------- 底部抽屉内容（原型 .drawer-body / .drawer-empty） ---------- */
 .fx-drawer-pane {
     -fx-padding: 0;
     -fx-spacing: 0;
@@ -21,54 +21,6 @@
 .fx-drawer-tab-icon {
     -fx-fill: transparent;
     -fx-stroke: -fx-fablex-text-secondary;
-}
-
-/* 活动行：78 时间 / 16 状态 / 工具 / 参数 / 耗时，行高 28（原型 .act-line） */
-.fx-act-line {
-    -fx-padding: 0 12 0 12;
-    -fx-spacing: 8;
-    -fx-min-height: 28;
-    -fx-pref-height: 28;
-    -fx-alignment: center-left;
-}
-
-.fx-act-line:hover {
-    -fx-background-color: -fx-fablex-fill;
-}
-
-.fx-act-time {
-    -fx-min-width: 78;
-    -fx-pref-width: 78;
-    -fx-font-size: 11px;
-    -fx-text-fill: -fx-fablex-text-placeholder;
-}
-
-.fx-act-tool {
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablex-text-regular;
-}
-
-.fx-act-arg {
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablex-text-secondary;
-}
-
-.fx-act-dur {
-    -fx-font-size: 11px;
-    -fx-text-fill: -fx-fablex-text-placeholder;
-}
-
-/* 活动状态色：用主题里已有的三个语义文字色（-fx-fablex-text-*），不自己造 token */
-.fx-act-ok {
-    -fx-stroke: -fx-fablex-text-success;
-}
-
-.fx-act-fail {
-    -fx-stroke: -fx-fablex-text-danger;
-}
-
-.fx-act-run {
-    -fx-stroke: -fx-fablex-text-warning;
 }
 
 /* 输出页签：说明 + 等宽正文（原型 .pane-note / pre.output） */

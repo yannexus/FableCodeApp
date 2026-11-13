@@ -470,17 +470,16 @@
     -fx-border-color: -fx-fablex-color-primary-hover;
 }
 
-/* 破坏性操作：透明底 + 危险色描边与文字（原型 .btn-stop：常态 45% 描边） */
+/* 破坏性操作：与 PRIMARY 同结构，实心危险色底 + 白字，只换颜色 */
 .f-button-danger {
-    -fx-background-color: transparent;
-    -fx-border-color: -fx-fablex-danger-control-border;
-    -fx-text-fill: -fx-fablex-text-danger;
+    -fx-background-color: -fx-fablex-color-danger;
+    -fx-border-color: -fx-fablex-color-danger;
+    -fx-text-fill: -fx-fablex-color-white;
 }
 
 .f-button-danger:hover {
-    /* 原型 hover 底色 10%，与 12% 的 soft 档同视觉档位，直接复用 soft（差值 2pp） */
-    -fx-background-color: -fx-fablex-danger-soft;
-    -fx-border-color: -fx-fablex-danger-control-border-hover;
+    -fx-background-color: -fx-fablex-color-danger-hover;
+    -fx-border-color: -fx-fablex-color-danger-hover;
 }
 
 /* 按下：比 hover 再深一档（旧值 control-pressed == fill，深色主题里根本看不出变化） */
@@ -496,9 +495,10 @@
 }
 
 .f-button-danger:pressed {
-    /* 原型 .btn-stop:active：18% 红底 + 80% 描边，文字仍是 danger-text（不要翻白） */
-    -fx-background-color: -fx-fablex-danger-soft-strong;
-    -fx-border-color: -fx-fablex-danger-control-border-pressed;
+    /* 实心按钮按下继续压深，文字保持白色；不能回落到通用 pressed 灰底 */
+    -fx-background-color: -fx-fablex-color-danger-pressed;
+    -fx-border-color: -fx-fablex-color-danger-pressed;
+    -fx-text-fill: -fx-fablex-color-white;
     -fx-text-fill: -fx-fablex-text-danger;
 }
 
@@ -839,10 +839,6 @@
  */
 
 /* 标签在上：标签行、控件、消息行之间的间距由代码设 5，这里只定字号与颜色 */
-.f-field {
-    -fx-spacing: 5;
-}
-
 .f-field-label {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;
@@ -1086,7 +1082,6 @@
     -fx-pref-height: 24;
     -fx-max-height: 24;
     -fx-padding: 0 8 0 12;
-    -fx-spacing: 12;
     -fx-alignment: center-left;
     -fx-background-color: -fx-fablex-border, -fx-fablex-control-background;
     -fx-background-insets: 0, 1 0 0 0;
@@ -1129,12 +1124,9 @@
 
 /* ---------- FTabStrip（32 高静态下划线标签） ---------- */
 
+/* 间距 / 高度归 Java（FTabStrip），CSS 只保留对齐。 */
 .f-tab-strip {
-    -fx-spacing: 1;
     -fx-alignment: center-left;
-    -fx-min-height: 32;
-    -fx-pref-height: 32;
-    -fx-max-height: 32;
 }
 
 /* 标签：无底、无外框，只保留底部 1px 线；Modena 的 button 底纹全部归零 */
@@ -1215,7 +1207,6 @@
 .f-nav-list {
     -fx-background-color: -fx-fablex-control-background;
     -fx-padding: 16 8 16 8;
-    -fx-spacing: 2;
     -fx-border-color: transparent -fx-fablex-border transparent transparent;
     -fx-border-width: 0 1 0 0;
 }
@@ -1279,20 +1270,9 @@
 
 /* ---------- FToolbar（不画背景） ---------- */
 
+/* 间距归 Java（Density 档）；CSS 只负责绘制，不能把 COMPACT 覆盖回 8px。 */
 .f-toolbar {
     -fx-background-color: transparent;
-    -fx-alignment: center-left;
-    -fx-spacing: 8;
-}
-
-.f-toolbar-left,
-.f-toolbar-right {
-    -fx-alignment: center-left;
-    -fx-spacing: 8;
-}
-
-.f-toolbar-right {
-    -fx-alignment: center-right;
 }
 
 /* ---------- FFooterBar（底部操作条） ---------- */
@@ -1328,10 +1308,6 @@
  */
 
 /* ---------- FMessage / FMessageBody ---------- */
-
-.f-message {
-    -fx-spacing: 8;
-}
 
 .f-message-head {
     -fx-spacing: 8;
@@ -1408,11 +1384,6 @@
 .f-message-bullet-mark {
     -fx-text-fill: -fx-fablex-text-secondary;
     -fx-font-size: 14px;
-}
-
-.f-message-caret {
-    -fx-background-color: -fx-fablex-color-primary;
-    -fx-background-radius: 1;
 }
 
 /* ---------- FCodeBlock ---------- */

@@ -114,7 +114,6 @@ class ConversationActivityTest {
       view.appendStreamingChunk(" world");
       assertEquals(3, thread.getChildren().size());
       assertTrue(thread.getChildren().getLast().getStyleClass().contains("fx-conversation-activity"));
-      assertTrue(view.lookupAll(".f-message-caret").isEmpty());
       assertEquals("Hello world", view.endStreaming());
       view.setActivity("", false);
       assertEquals(2, thread.getChildren().size());
@@ -297,7 +296,7 @@ class ConversationActivityTest {
           ToolState.COMPLETED, "", "", List.of())));
       root.applyCss();
       root.layout();
-      assertTrue(summary.getText().contains("Ran 1 command"));
+      assertTrue(summary.getText().contains("ran 1 command"));
       assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
       assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
 
@@ -411,7 +410,7 @@ class ConversationActivityTest {
       root.layout();
       assertSame(group, view.lookup(".fx-tool-group"));
       assertTrue(group.isExpanded());
-      assertTrue(summary.getText().contains("Ran 1 command, read 1 file"));
+      assertTrue(summary.getText().contains("ran 1 command, read 1 file"));
       row = (com.fablecode.ui.components.FStatusRow) group.lookup(".fx-tool-row");
       assertTrue(row.isExpanded());
       // 展开后的总行箭头必须比分项更大（交换两种路径，不只放大空白图标槽）。

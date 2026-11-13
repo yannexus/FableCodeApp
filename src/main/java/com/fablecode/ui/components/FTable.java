@@ -537,7 +537,7 @@ public class FTable<T> extends VBox {
       label.setTextOverrun(OverrunStyle.ELLIPSIS);
       if (text != null && !text.isBlank()) {
         // 原生 tooltip：列宽拖窄后仍能看到完整值（原型给截断单元格加 title）
-        Tooltip.install(label, new Tooltip(text));
+        FTooltip.install(label, FTooltip.of(text));
       }
       content = label;
     } else {

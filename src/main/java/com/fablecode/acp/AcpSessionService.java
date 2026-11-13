@@ -22,6 +22,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -139,6 +141,23 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 客户端审批策略。
+     *
+     * <p>档位只决定“哪些协议权限请求可以不打扰用户”，不会替 Agent 生成新的权限语义：
+     * 自动放行/拒绝时仍从请求自带的选项里挑 {@code allow_*} / {@code reject_*}。</p>
+     */
+    public enum PermissionPolicy {
+        /** 全部询问。 */
+        ASK,
+        /** 文件写入自动放行，执行命令仍询问。 */
+        EDITS,
+        /** 全部自动放行。 */
+        ALL,
+        /** 只读工具放行，写入与执行自动拒绝。 */
+        PLAN
+    }
+
+    /**
      * 一个协议权限选项（UI 无关）。
      *
      * @param optionId 协议选项 ID，应答时原样回传
@@ -242,11 +261,49 @@ public final class AcpSessionService implements AutoCloseable {
     /** 当前 ACP 会话 ID。 */
     private String sessionId;
 
+    /** 强制断开后必须先恢复原会话，不能直接向新进程发送旧 id。 */
+    private boolean sessionNeedsRestore;
+
     /** 当前客户端的初始化结果（能力判定用）；随 client 一起清空。 */
     private AcpInitializeResult initializeResult;
 
-    /** 本轮是否已取消：取消后不再发 Completed，避免终态重复。 */
-    private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    /** 取消兜底只负责唤醒 worker，不在此线程等待 RPC 或进程回收。 */
+    private final ScheduledExecutorService cancellationTimer = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "fablecode-session-cancel-timer");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** 取消通知的专用长生命周期写线程；不占 prompt worker，也不让短命线程成为管道写端。 */
+    private final ExecutorService cancellationIo = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "fablecode-session-cancel-io");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** 当前正在收尾的请求；即使已发布 Cancelled，也要等 worker 真正退出。 */
+    private Round activeRound;
+
+    /** 取消收尾期间到达的下一条 prompt；仍由同一 worker 串行启动。 */
+    private String pendingPrompt;
+
+    /** 当前 worker 请求，用于在发事件时过滤已经取消/关闭的回合。 */
+    private final ThreadLocal<Round> workerRound = new ThreadLocal<>();
+
+    /** 客户端世代；旧连接通知不能进入新会话。 */
+    private long clientEpoch;
+
+    /** 一轮请求的取消及终态状态，字段由 lock 保护。 */
+    private static final class Round {
+        /** 是否请求取消。 */
+        private boolean cancelling;
+        /** 是否已经发布终态。 */
+        private boolean terminal;
+        /** worker 是否已经从 prompt / 启动阶段返回。 */
+        private boolean workerDone;
+        /** 是否已经执行过强制中止。 */
+        private boolean abortIssued;
+    }
 
     /** 用户选定的 Agent id；空串表示使用配置里的默认 Agent。 */
     private volatile String preferredAgentId = "";
@@ -269,6 +326,9 @@ public final class AcpSessionService implements AutoCloseable {
     /** 应用内权限请求 ID 序号。 */
     private final AtomicLong permissionSeq = new AtomicLong();
 
+    /** 客户端审批策略；只从协议给出的选项里挑选，不伪造 Agent 不支持的语义。 */
+    private volatile PermissionPolicy permissionPolicy = PermissionPolicy.EDITS;
+
     /** 待应答的权限请求：应用内 ID → 等待者。 */
     private final ConcurrentHashMap<String, CompletableFuture<AcpPermissionDecision>>
             permissionWaiters = new ConcurrentHashMap<>();
@@ -283,9 +343,14 @@ public final class AcpSessionService implements AutoCloseable {
      * @param sink 事件出口
      */
     public AcpSessionService(Consumer<Event> sink) {
+        this(sink, AppPaths.projectRoot());
+    }
+
+    /** 生产构造：工作目录属于当前工作区，不能隐式取进程启动目录。 */
+    public AcpSessionService(Consumer<Event> sink, Path cwd) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
-                AppPaths.projectRoot(), AcpClient::launch, true);
+                cwd.toAbsolutePath().normalize(), AcpClient::launch, true);
     }
 
     /**
@@ -319,16 +384,6 @@ public final class AcpSessionService implements AutoCloseable {
         this.checkCommand = checkCommand;
     }
 
-    /**
-     * 发送一条用户提示词。
-     *
-     * <p>
-     * 每次调用都会重置取消标记；启动、握手、建会话、提示词都在 worker 上串行完成。
-     * 终态一定是 {@link Event.Completed} / {@link Event.Cancelled} / {@link Event.Failed} 之一。
-     * </p>
-     *
-     * @param text 用户文本
-     */
     /**
      * 后台预加载选定 Agent 的模型，不发送用户提示词；切换与启动都在串行线程执行。
      * 快速连续选择只发布最后一次结果，失败保留空列表并记录诊断，不插入聊天错误块。
@@ -370,41 +425,153 @@ public final class AcpSessionService implements AutoCloseable {
         });
     }
 
+    /**
+     * 发送一条用户提示词。
+     *
+     * <p>启动、握手、建会话、提示词都在 worker 上串行完成；每轮终态最多发布一次。</p>
+     *
+     * @param text 用户文本
+     */
     public void send(String text) {
         if (text == null || text.isBlank() || closed.get()) {
             return;
         }
-        cancelled.set(false);
-        worker.execute(() -> runPrompt(text));
+        Round round;
+        synchronized (lock) {
+            if (closed.get()) return;
+            if (activeRound != null) {
+                // Stop 已经反馈给 UI，但底层 prompt 仍可能阻塞；先排队，禁止连接级并发。
+                if (activeRound.cancelling && pendingPrompt == null) pendingPrompt = text;
+                return;
+            }
+            round = new Round();
+            activeRound = round;
+        }
+        worker.execute(() -> runPrompt(text, round));
     }
 
-    /**
-     * 取消当前轮次：发 {@code session/cancel} 通知并立刻给出终态事件。
-     *
-     * <p>
-     * {@code prompt()} 仍会等到 Agent 回响应才返回；这里不发 Completed，避免 UI 收到两个终态。
-     * </p>
-     */
+    /** 取消当前轮次：后台通知 Agent，宽限期内不收尾则中止连接，绝不阻塞调用线程。 */
     public void cancel() {
         AcpClient current;
         String id;
+        Round round;
         synchronized (lock) {
+            round = activeRound;
+            if (round == null || round.terminal || round.cancelling || closed.get()) return;
+            round.cancelling = true;
+            // 取消后的通知由 activeRound.cancelling 过滤；不要递增客户端世代，
+            // 这样 Agent 在宽限期内正常收尾后仍可复用同一连接。
             current = client;
             id = sessionId;
+            // 在锁内只登记定时任务，任务本身不能做阻塞 I/O。
+            cancellationTimer.schedule(() -> forceCancel(round), AcpTimeouts.CANCEL_GRACE_MS,
+                    TimeUnit.MILLISECONDS);
         }
-        // 先唤醒权限线程，再让协议层把待处理请求统一回 cancelled
+        publishCancelled(round);
         cancelPendingPermissions();
-        if (current == null || id == null) {
-            return;
+        if (current != null && id != null) {
+            cancellationIo.execute(() -> {
+                try {
+                    current.cancel(id);
+                } catch (RuntimeException e) {
+                    AppLog.warn(LogChannel.ACP, "session_service_cancel_failed sessionId={0}", id);
+                }
+            });
         }
-        cancelled.set(true);
-        AppLog.info(LogChannel.ACP, "session_service_cancel sessionId={0}", id);
-        try {
-            current.cancel(id);
-        } catch (RuntimeException e) {
-            AppLog.warn(LogChannel.ACP, "session_service_cancel_failed sessionId={0}", id);
+    }
+
+    /** 为历史恢复登记一个串行回合。 */
+    private Round beginRound() {
+        synchronized (lock) {
+            if (closed.get() || activeRound != null) return null;
+            activeRound = new Round();
+            return activeRound;
         }
-        emit(new Event.Cancelled());
+    }
+
+    /** 是否允许当前 worker 继续发请求。 */
+    private boolean canContinue(Round round) {
+        synchronized (lock) {
+            return !closed.get() && activeRound == round && !round.cancelling && !round.terminal;
+        }
+    }
+
+    /** 只发一个终态；取消优先于同轮正常响应，旧轮不能结束新轮。 */
+    private void finishRound(Round round, Event terminal) {
+        Event event;
+        synchronized (lock) {
+            if (closed.get() || activeRound != round || round.terminal) return;
+            round.terminal = true;
+            // 取消回合要等 workerDone 才释放；正常回合可在终态事件交给 UI 前释放，
+            // 否则用户在 Completed/Failed 后立即发送会被错误丢弃。
+            if (!round.cancelling) activeRound = null;
+            event = terminal;
+        }
+        sink.accept(event);
+    }
+
+    /** 取消立即反馈一次；旧 worker 的资源回收由宽限定时器与 finally 分开处理。 */
+    private void publishCancelled(Round round) {
+        synchronized (lock) {
+            if (closed.get() || round.terminal) return;
+            round.terminal = true;
+        }
+        sink.accept(new Event.Cancelled());
+    }
+
+    /** 取消宽限期到期：仅中止仍未返回的旧 worker，避免误杀后续新回合。 */
+    private void forceCancel(Round round) {
+        AcpClient stale;
+        synchronized (lock) {
+            if (closed.get() || round.workerDone || round.abortIssued) return;
+            round.abortIssued = true;
+            stale = client;
+            if (stale == null) return;
+            client = null;
+            initializeResult = null;
+            sessionNeedsRestore = sessionId != null;
+            clientEpoch++;
+        }
+        retire(stale);
+    }
+
+    /** worker 返回后取消其超时中止资格，并启动已经排队的下一轮。 */
+    private void markWorkerDone(Round round) {
+        String next;
+        AcpClient cancelledClient = null;
+        synchronized (lock) {
+            round.workerDone = true;
+            if (activeRound != round) return;
+            // ACP 没有 prompt id，取消回合结束后无法区分迟到 session/update。
+            // 隔离旧连接，下一轮用 session/load 恢复，避免旧通知进入新回合。
+            if (round.cancelling && round.abortIssued && client != null) {
+                cancelledClient = client;
+                client = null;
+                initializeResult = null;
+                sessionNeedsRestore = sessionId != null;
+                clientEpoch++;
+            }
+            activeRound = null;
+            next = pendingPrompt;
+            pendingPrompt = null;
+            if (next != null && !closed.get()) {
+                Round nextRound = new Round();
+                activeRound = nextRound;
+                try {
+                    worker.execute(() -> runPrompt(next, nextRound));
+                } catch (RuntimeException e) {
+                    activeRound = null;
+                    AppLog.warn(LogChannel.ACP, "session_service_pending_prompt_rejected");
+                }
+            }
+        }
+        if (cancelledClient != null) retire(cancelledClient);
+    }
+
+    /** 立即失败挂起 future/终止进程，慢速 close 由独立虚拟线程回收。 */
+    private static void retire(AcpClient stale) {
+        stale.abort();
+        Thread.startVirtualThread(() -> closeQuietly(stale));
     }
 
     /**
@@ -423,20 +590,21 @@ public final class AcpSessionService implements AutoCloseable {
             return false;
         }
         String next = agentId == null ? "" : agentId;
+        AcpClient stale;
         synchronized (lock) {
-            if (next.equals(preferredAgentId)) {
-                return true;
-            }
+            if (next.equals(preferredAgentId)) return true;
+            if (activeRound != null) return false;
             preferredAgentId = next;
-            if (client != null) {
-                client.close();
-                client = null;
-                sessionId = null;
-                initializeResult = null;
-                AppLog.info(LogChannel.ACP, "session_service_agent_switch agentId={0}", next);
-            }
-            return true;
+            stale = client;
+            client = null;
+            sessionId = null;
+            initializeResult = null;
+            preparedSessionUnannounced = false;
+            clientEpoch++;
         }
+        if (stale != null) retire(stale);
+        AppLog.info(LogChannel.ACP, "session_service_agent_switch agentId={0}", next);
+        return true;
     }
 
     /**
@@ -498,6 +666,8 @@ public final class AcpSessionService implements AutoCloseable {
             return;
         }
         cancelPendingPermissions();
+        cancellationTimer.shutdownNow();
+        cancellationIo.shutdownNow();
         worker.shutdownNow();
         AcpClient current;
         synchronized (lock) {
@@ -505,10 +675,11 @@ public final class AcpSessionService implements AutoCloseable {
             client = null;
             sessionId = null;
             initializeResult = null;
+            activeRound = null;
+            pendingPrompt = null;
+            clientEpoch++;
         }
-        if (current != null) {
-            current.close();
-        }
+        if (current != null) retire(current);
     }
 
     /**
@@ -516,10 +687,13 @@ public final class AcpSessionService implements AutoCloseable {
      *
      * @param text 用户文本
      */
-    private void runPrompt(String text) {
+    private void runPrompt(String text, Round round) {
+        workerRound.set(round);
         long startedAt = System.currentTimeMillis();
         try {
+            if (!canContinue(round)) return;
             ensureStarted();
+            if (!canContinue(round)) return;
             if (preparedSessionUnannounced) {
                 preparedSessionUnannounced = false;
                 AgentProfile agent = configSupplier.get().findAgent(preferredAgentId)
@@ -532,28 +706,34 @@ public final class AcpSessionService implements AutoCloseable {
             AppLog.info(LogChannel.ACP,
                     "session_service_prompt_end sessionId={0} stopReason={1} elapsedMs={2}",
                     sessionId, result.stopReason(), elapsed);
-            if (!cancelled.get()) {
-                emit(new Event.Completed(result.stopReason()));
-            }
+            finishRound(round, new Event.Completed(result.stopReason()));
         } catch (StartFailure e) {
             // 启动失败是可预期的业务降级（无 Agent / 命令不存在），记 WARN 不打整条异常栈
             AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
                     e.messageKey, String.valueOf(e.getCause()));
-            emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
+            finishRound(round, new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
             AppLog.error(LogChannel.ACP, "session_service_prompt_failed sessionId={0} detail={1}",
                     e, sessionId, failureDetail(e));
-            // 取消后 Agent 可能回错误响应；此时终态已经由 cancel() 给出，不再补一个 Failed
-            if (!cancelled.get()) {
-                emit(new Event.Failed(I18nKeys.ACP_ERROR_PROMPT, failureDetail(e)));
-            }
+            finishRound(round, new Event.Failed(I18nKeys.ACP_ERROR_PROMPT, failureDetail(e)));
         } catch (RuntimeException e) {
             AppLog.error(LogChannel.ACP, "session_service_unexpected sessionId={0} detail={1}",
                     e, sessionId, failureDetail(e));
-            if (!cancelled.get()) {
-                emit(new Event.Failed(I18nKeys.UI_ERROR_PROMPT, failureDetail(e)));
-            }
+            finishRound(round, new Event.Failed(I18nKeys.UI_ERROR_PROMPT, failureDetail(e)));
+        } finally {
+            // 在启动阶段取消也必须收尾，即使尚无 sessionId 可以通知。
+            finishCancelled(round);
+            markWorkerDone(round);
+            workerRound.remove();
         }
+    }
+
+    /** 仅在用户已经取消时兜底收尾，不把意外返回伪装成完成。 */
+    private void finishCancelled(Round round) {
+        synchronized (lock) {
+            if (!round.cancelling) return;
+        }
+        finishRound(round, new Event.Cancelled());
     }
 
     /**
@@ -569,8 +749,18 @@ public final class AcpSessionService implements AutoCloseable {
             return;
         }
         preparationVersion.incrementAndGet();
-        cancelled.set(false);
-        worker.execute(() -> runRestore(sessionId));
+        Round round = beginRound();
+        if (round == null) return;
+        worker.execute(() -> {
+            workerRound.set(round);
+            try {
+                if (canContinue(round)) runRestore(sessionId);
+            } finally {
+                finishCancelled(round);
+                markWorkerDone(round);
+                workerRound.remove();
+            }
+        });
     }
 
     /**
@@ -627,48 +817,77 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** 预加载不产生会话活动事件，避免空会话进入历史索引。 */
     private void ensureClient(boolean publishStarted) throws StartFailure {
+        long epoch;
         synchronized (lock) {
-            if (client != null) {
-                return;
+            if (client != null) return;
+            checkLifecycle();
+            epoch = ++clientEpoch;
+        }
+        AcpConfig config;
+        try {
+            config = configSupplier.get();
+        } catch (RuntimeException e) {
+            throw new StartFailure(I18nKeys.UI_ERROR_START, e);
+        }
+        AgentProfile agent = config.findAgent(preferredAgentId).filter(AgentProfile::isEnabled)
+                .or(() -> config.selectAgent()).orElse(null);
+        if (agent == null) throw new StartFailure(I18nKeys.UI_ERROR_NO_AGENT, null);
+        if (checkCommand && PlatformCommandResolver.findExecutable(agent.command()).isEmpty()) {
+            throw new StartFailure(I18nKeys.UI_ERROR_START, null);
+        }
+        AcpClient launched;
+        try {
+            launched = clientFactory.create(agent, cwd, update -> onUpdate(epoch, update),
+                    this::awaitPermission, line -> onStderr(epoch, line));
+        } catch (IOException e) {
+            throw new StartFailure(I18nKeys.ACP_ERROR_PROCESS_START, e);
+        }
+        // 握手之前发布半成品连接，让取消/关闭能立即失败挂起请求；不持锁等 RPC。
+        synchronized (lock) {
+            if (closed.get() || epoch != clientEpoch) {
+                retire(launched);
+                throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, null);
             }
-            AcpConfig config;
-            try {
-                config = configSupplier.get();
-            } catch (RuntimeException e) {
-                throw new StartFailure(I18nKeys.UI_ERROR_START, e);
-            }
-            AgentProfile agent = config.findAgent(preferredAgentId)
-                    .filter(AgentProfile::isEnabled)
-                    .or(() -> config.selectAgent())
-                    .orElse(null);
-            if (agent == null) {
-                throw new StartFailure(I18nKeys.UI_ERROR_NO_AGENT, null);
-            }
-            if (checkCommand && PlatformCommandResolver.findExecutable(agent.command()).isEmpty()) {
-                throw new StartFailure(I18nKeys.UI_ERROR_START, null);
-            }
-
-            AcpClient launched;
-            try {
-                launched = clientFactory.create(agent, cwd, this::onUpdate, this::awaitPermission,
-                        this::onStderr);
-            } catch (IOException e) {
-                throw new StartFailure(I18nKeys.ACP_ERROR_PROCESS_START, e);
-            }
-
-            AcpInitializeResult init;
-            try {
-                AppLog.info(LogChannel.ACP, "session_service_initialize_start agent={0}", agent.id());
-                init = launched.initialize();
-            } catch (AcpRequestException e) {
-                closeQuietly(launched);
-                throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, e);
-            }
-            initializeResult = init;
             client = launched;
-            AppLog.info(LogChannel.ACP, "session_service_ready agent={0} loadSession={1}",
-                    agent.id(), init.supportsLoadSession());
+        }
+        try {
+            AppLog.info(LogChannel.ACP, "session_service_initialize_start agent={0}", agent.id());
+            AcpInitializeResult init = launched.initialize();
+            synchronized (lock) {
+                checkLifecycle();
+                if (client != launched || epoch != clientEpoch) {
+                    throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, null);
+                }
+                initializeResult = init;
+            }
             if (publishStarted) emit(new Event.Started(agent.displayName()));
+        } catch (StartFailure e) {
+            discardClient(launched, true);
+            throw e;
+        } catch (AcpRequestException e) {
+            discardClient(launched, true);
+            throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, e);
+        }
+    }
+
+    /** 丢弃失效客户端；保留已有 sessionId，下一轮必须走 session/load。 */
+    private void discardClient(AcpClient stale, boolean preserveSession) {
+        synchronized (lock) {
+            if (client == stale) {
+                client = null;
+                initializeResult = null;
+                if (preserveSession) sessionNeedsRestore = sessionId != null;
+                clientEpoch++;
+            }
+        }
+        retire(stale);
+    }
+
+    /** 状态锁内的快速检查，阻止取消后继续启动/建会话。 */
+    private void checkLifecycle() throws StartFailure {
+        Round round = workerRound.get();
+        if (closed.get() || (round != null && (activeRound != round || round.cancelling))) {
+            throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, null);
         }
     }
 
@@ -684,25 +903,35 @@ public final class AcpSessionService implements AutoCloseable {
     /** 预加载时不直接发布模型，交由请求版本校验后发布。 */
     private void ensureStarted(boolean publishModels) throws StartFailure {
         ensureClient(publishModels);
+        AcpClient current;
+        String restoreId;
         synchronized (lock) {
-            if (sessionId != null) {
-                return;
+            checkLifecycle();
+            if (sessionId != null && !sessionNeedsRestore) return;
+            current = client;
+            restoreId = sessionNeedsRestore ? sessionId : null;
+            if (restoreId != null && (initializeResult == null || !initializeResult.supportsLoadSession())) {
+                throw new StartFailure(I18nKeys.ACP_ERROR_LOAD_UNSUPPORTED, null);
             }
-            AcpSession acpSession;
-            try {
-                AppLog.info(LogChannel.ACP, "session_service_session_new_start cwd={0}", cwd);
-                acpSession = client.newSession(cwd);
-                sessionId = acpSession.sessionId();
-            } catch (AcpRequestException e) {
-                closeQuietly(client);
-                client = null;
-                initializeResult = null;
-                throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, e);
+        }
+        try {
+            AcpSession session = restoreId == null ? current.newSession(cwd) : current.loadSession(restoreId, cwd);
+            synchronized (lock) {
+                checkLifecycle();
+                if (client != current) throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, null);
+                sessionId = session.sessionId();
+                sessionNeedsRestore = false;
+                modelOptions = parseModelOptions(session.configOptions());
+                modelConfigId = modelConfigId(session.configOptions());
             }
-            AppLog.info(LogChannel.ACP, "session_service_session_ready sessionId={0}", sessionId);
-            modelOptions = parseModelOptions(acpSession.configOptions());
-            modelConfigId = modelConfigId(acpSession.configOptions());
             if (publishModels) emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+        } catch (StartFailure e) {
+            discardClient(current, restoreId != null);
+            throw e;
+        } catch (AcpRequestException e) {
+            discardClient(current, restoreId != null);
+            throw new StartFailure(restoreId == null ? I18nKeys.ACP_ERROR_SESSION_CREATE
+                    : I18nKeys.ACP_ERROR_SESSION_LOAD, e);
         }
     }
 
@@ -773,6 +1002,60 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 设置客户端审批策略；只影响是否自动应答，不改变协议选项本身。
+     *
+     * @param policy 策略；{@code null} 视为全部询问
+     */
+    public void setPermissionPolicy(PermissionPolicy policy) {
+        permissionPolicy = policy == null ? PermissionPolicy.ASK : policy;
+    }
+
+    /**
+     * 按当前策略尝试自动决策。
+     *
+     * @param request 协议权限请求
+     * @return 决策；{@code null} 表示仍需展示给用户
+     */
+    private AcpPermissionDecision autoDecision(AcpPermissionRequest request) {
+        PermissionPolicy policy = permissionPolicy;
+        if (policy == PermissionPolicy.ASK) {
+            return null;
+        }
+        String kind = toolKind(request.toolCall());
+        boolean write = switch (kind) {
+            case "edit", "delete", "move", "write", "create", "patch" -> true;
+            default -> false;
+        };
+        boolean execute = switch (kind) {
+            case "execute", "shell", "bash", "run", "command" -> true;
+            default -> false;
+        };
+        return switch (policy) {
+            case ASK -> null;
+            case ALL -> pickOption(request, "allow_always", "allow_once");
+            case EDITS -> write ? pickOption(request, "allow_always", "allow_once") : null;
+            case PLAN -> write || execute ? pickOption(request, "reject_always", "reject_once") : null;
+        };
+    }
+
+    /** 读取协议 toolCall 的 kind；缺失时返回空串，不按标题猜测安全性。 */
+    private static String toolKind(JsonNode toolCall) {
+        return toolCall == null || !toolCall.isObject()
+                ? "" : toolCall.path("kind").asText("").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** 按协议 kind 顺序挑第一个存在的选项；没有匹配项时不自动决策。 */
+    private static AcpPermissionDecision pickOption(AcpPermissionRequest request, String... kinds) {
+        for (String kind : kinds) {
+            var option = request.firstOption(kind);
+            if (option.isPresent()) {
+                return AcpPermissionDecision.select(option.get().optionId());
+            }
+        }
+        return null;
+    }
+
+    /**
      * 权限处理器：把协议请求转成 UI 事件并阻塞等待用户决定。
      *
      * <p>
@@ -785,6 +1068,12 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 用户决定；等待被中断或关闭时返回 {@code cancelled}
      */
     private AcpPermissionDecision awaitPermission(AcpPermissionRequest request) {
+        AcpPermissionDecision auto = autoDecision(request);
+        if (auto != null) {
+            AppLog.info(LogChannel.ACP, "permission_policy_auto toolCallId={0} option={1}",
+                    request.toolCallId(), auto.isCancelled() ? "cancelled" : auto.optionId());
+            return auto;
+        }
         String requestId = "perm-" + permissionSeq.incrementAndGet();
         CompletableFuture<AcpPermissionDecision> waiter = new CompletableFuture<>();
         permissionWaiters.put(requestId, waiter);
@@ -971,7 +1260,10 @@ public final class AcpSessionService implements AutoCloseable {
      *
      * @param line 原始行
      */
-    private void onStderr(String line) {
+    private void onStderr(long epoch, String line) {
+        synchronized (lock) {
+            if (closed.get() || epoch != clientEpoch) return;
+        }
         AppLog.infoRaw(LogChannel.AGENT_STDERR, line);
         emit(new Event.AgentStderr(clip(LogRedactor.redact(line), 1_000)));
     }
@@ -1195,7 +1487,24 @@ public final class AcpSessionService implements AutoCloseable {
      * @param event 事件
      */
     private void emit(Event event) {
+        Round round = workerRound.get();
+        if (round != null && (event instanceof Event.Failed || event instanceof Event.HistoryLoaded)) {
+            finishRound(round, event);
+            return;
+        }
+        synchronized (lock) {
+            if (closed.get() || (round != null && (activeRound != round || round.cancelling))) return;
+        }
         sink.accept(event);
+    }
+
+    /** 过滤旧连接以及取消后的通知；世代校验在状态锁内完成，事件回调在锁外执行。 */
+    private void onUpdate(long epoch, AcpSessionUpdate update) {
+        synchronized (lock) {
+            if (closed.get() || epoch != clientEpoch
+                    || (activeRound != null && activeRound.cancelling)) return;
+        }
+        onUpdate(update);
     }
 
     /**

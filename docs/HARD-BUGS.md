@@ -65,6 +65,7 @@
 | HB-029 | `:focused` 当成了「鼠标焦点」：点一下按钮就多出一圈焦点边框 | 样式与主题 |
 | HB-030 | 状态栏按钮看着没居中：border 又吃掉 1px，20 居中到 23 里变成「上 3 下 1」 | 布局与几何 |
 | HB-031 | 展开右栏时左栏/页签跟着跳：中央区 pref 被撑大，HBox 按比例抢所有子项 | 布局与几何 |
+| HB-045 | 取消后重发污染旧回合：零超时 prompt 占用串行 worker | ACP 协议时序 |
 
 ---
 
@@ -1521,6 +1522,20 @@ session/load）仍保留各自超时。
 **验证**：`AcpConnectionTest.zeroTimeoutKeepsRequestPendingUntilResponse` 断言零超时请求 150ms 后仍未完成，
 收到响应后正常匹配；完整测试 191 项、0 失败、4 跳过。真实慢回合未重新触发（需要模型侧长任务），
 但历史日志中的失败时间线已完整复现根因。未提交、未推送。
+
+## HB-045 取消后重发污染旧回合：零超时 prompt 占用串行 worker
+
+**类型**：ACP 请求生命周期 / 取消并发 / 进程回收。
+
+**现象**：`session/prompt` 改为零超时后，Agent 活着但不响应会永久占用 worker；旧实现用全局取消标志，取消后立即重发时，旧回合迟到的 `Completed(cancelled)` 可能结束新回合。
+
+**排查过程**：先尝试把取消标志在下一轮重置，内存 ACP 探针随即复现：第一轮取消后第二轮尚未返回，却收到第一轮的 `Completed(cancelled)`。随后尝试在 UI 端延迟发送，但无法解决服务内部的握手持锁、旧连接通知和 worker `join()` 问题。
+
+**根因**：取消状态按服务而非请求保存；`CompletableFuture.join()` 本身不可中断；连接级通知没有回合世代；关闭和握手还可能在状态锁内等待。取消协议通知不保证 Agent 一定响应。
+
+**解法**：引入请求级 `Round`、客户端 epoch 和单次终态保护。Stop 立即发布一次 `Cancelled`；2 秒宽限期内等待 Agent 收尾，超时调用 `AcpClient.abort()`，关闭请求表并强制终止进程。旧 worker 未退出期间新 prompt 最多排队一条，worker 完成后再串行启动；若连接已中止，保留 sessionId 并使用 `session/load` 恢复。启动与 session/new/load 的 RPC 移出状态锁，取消通知使用专用 I/O executor。
+
+**验证**：`AcpSessionServiceTest.cancelThenResendKeepsRoundEventsScoped` 已验证取消即时反馈、旧 prompt 收尾后才发第二轮、旧回合不产生第二个终态；全量 **196 项、0 失败、0 错误、4 跳过**。仍需真实 Agent 忽略 `session/cancel` 的进程级验证；权限 handler 永久阻塞另记为后续风险。
 
 ## HB-044 会话内容增长后停止沉底：皮肤修正 vvalue 被误当作用户上滚
 

@@ -25,8 +25,6 @@ import com.fablecode.ui.components.FStatusBar;
 import com.fablecode.ui.components.FTabBar;
 import com.fablecode.ui.components.FTabItem;
 import com.fablecode.ui.components.FTextField;
-import com.fablecode.ui.conversation.ToolActivity;
-import com.fablecode.ui.conversation.ToolState;
 import com.fablecode.ui.dialog.FxDialog;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
@@ -84,9 +82,6 @@ public final class Workbench extends StackPane {
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
 
-  /** 抽屉页签 id：活动。 */
-  private static final String DRAWER_ACTIVITY = "activity";
-
   /** 抽屉页签 id：输出。 */
   private static final String DRAWER_OUTPUT = "output";
 
@@ -127,9 +122,13 @@ public final class Workbench extends StackPane {
    */
   private final StackPane overlay = new StackPane();
 
-  /** 页签管理浮层（复用实例，见 {@link #rebuildTabMenu()}）。 */
+  /** 页签管理浮层（复用实例，见 {@link #rebuildTabMenu()}）；与右键菜单互斥。 */
   private final com.fablecode.ui.components.FPopover tabMenuPopover =
-      new com.fablecode.ui.components.FPopover();
+      new com.fablecode.ui.components.FPopover().group("tab-menu");
+
+  /** 页签右键菜单：复用 FPopover，不引入原生 ContextMenu 的第二套外观。 */
+  private final com.fablecode.ui.components.FPopover tabContextPopover =
+      new com.fablecode.ui.components.FPopover().group("tab-menu");
 
   /** 左侧活动栏。 */
   private final FActivityBar leftBar = new FActivityBar(FActivityBar.Side.LEFT);
@@ -164,23 +163,11 @@ public final class Workbench extends StackPane {
   /** 抽屉页签 id → 内容。 */
   private final Map<String, Node> drawerPanes = new LinkedHashMap<>();
 
-  /** 生产抽屉：活动行容器（行按 toolCallId 就地替换）。 */
-  private final VBox activityRows = new VBox();
-
-  /** 生产抽屉：活动行节点缓存，键为 toolCallId。 */
-  private final Map<String, Node> activityRowNodes = new LinkedHashMap<>();
-
   /** 生产抽屉：Agent stderr 行容器。 */
   private final VBox outputLines = new VBox();
 
   /** 生产抽屉：stderr 行环形队列（只保留最近 2000 行）。 */
   private final Deque<Node> outputQueue = new ArrayDeque<>();
-
-  /** 生产抽屉：活动空态标签（有行时隐藏）。 */
-  private Label activityEmpty;
-
-  /** 生产抽屉：活动滚动容器。 */
-  private FScrollPane activityScroll;
 
   /** 生产抽屉：输出滚动容器。 */
   private FScrollPane outputScroll;
@@ -203,8 +190,7 @@ public final class Workbench extends StackPane {
   /** 清空 Logs 后使已排队的旧 UI 回调失效。 */
   private long logEpoch;
 
-  /** Activity / Output 是否自动跟随底部。 */
-  private boolean activityFollowing = true;
+  /** Output 是否自动跟随底部。 */
   private boolean outputFollowing = true;
 
   /** 生产抽屉：日志监听器已注册。 */
@@ -215,6 +201,11 @@ public final class Workbench extends StackPane {
 
   /** stderr 保留行数上限。 */
   private static final int OUTPUT_MAX_LINES = 2_000;
+
+  /** 日志固定列宽度：所有行同一列宽，消息起点才对得齐。 */
+  private static final double LOG_TIME_WIDTH = 58;
+  private static final double LOG_LEVEL_WIDTH = 44;
+  private static final double LOG_CHANNEL_WIDTH = 96;
 
   /** 最近工作区最多展示 / 保存的数量。 */
   private static final int MAX_RECENT_WORKSPACES = 5;
@@ -257,6 +248,16 @@ public final class Workbench extends StackPane {
     return thread;
   });
 
+  /** 文件预览读取：磁盘 IO 走虚拟线程，JavaFX 节点仍只在应用线程创建。 */
+  private final ExecutorService fileReadExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
+  /** 会话索引串行读写：同一份 JSON 不能同时被 FX 线程和后台任务修改。 */
+  private final ExecutorService persistenceExecutor = Executors.newSingleThreadExecutor(runnable -> {
+    Thread thread = new Thread(runnable, "fablecode-session-index");
+    thread.setDaemon(true);
+    return thread;
+  });
+
   /** 当前项目根目录；预览场景为 null。 */
   private Path projectRoot;
 
@@ -284,6 +285,9 @@ public final class Workbench extends StackPane {
   /** 左栏当前显示顺序；普通刷新不因时间文本变化而重排，只有最新活动才置顶。 */
   private final List<String> sessionOrder = new ArrayList<>();
 
+  /** 会话列表刷新请求序号；后台读盘返回时只应用最新一次。 */
+  private long sessionListRequest;
+
   /** 载入 {@code acp.json} 时的 mtime；保存时作为冲突检测的期望值（{@code null} 表示文件不存在）。 */
   private Instant agentConfigMtime;
 
@@ -301,7 +305,7 @@ public final class Workbench extends StackPane {
   private SettingsPane settingsPane;
 
   /** 抽屉当前页签。 */
-  private String activeDrawer = DRAWER_ACTIVITY;
+  private String activeDrawer = DRAWER_OUTPUT;
 
   /** 标题栏会话名。 */
   private final Label titleSession = new Label();
@@ -322,7 +326,7 @@ public final class Workbench extends StackPane {
   private boolean syncingBar;
 
   /** 状态栏按钮。 */
-  private FButton statusActivity;
+  private FButton statusDrawer;
   private FButton statusGit;
 
   /**
@@ -587,6 +591,8 @@ public final class Workbench extends StackPane {
       if (removed == settingsPane) settingsPane = null;
       if (removed == sessionPane) {
         if (sessionController != null) sessionController.close();
+        // 浮层在场景上挂了常驻过滤器，销毁页面前必须解除，否则 Scene 会留住整棵会话树。
+        sessionPane.dispose();
         sessionController = null;
         sessionPane = null;
       }
@@ -619,11 +625,34 @@ public final class Workbench extends StackPane {
     FButton create = FButton.iconOnly(
         LucideIcon.create(LucideIcon.Glyph.PLUS, 16, "fx-tab-tool-icon"));
     create.tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
-    create.setOnAction(event -> openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
-        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
-        currentAgentName()));
+    create.setOnAction(event -> newSession());
 
     tabBar.tools().getChildren().addAll(more, create);
+    tabBar.setOnTabMenuRequested(this::showTabContextMenu);
+  }
+
+  /**
+   * 页签右键菜单：关闭当前 / 关闭其它 / 全部关闭 / 新建会话。
+   *
+   * <p>用 {@link com.fablecode.ui.components.FPopover} 而不是 JavaFX {@code ContextMenu}：
+   * 原生菜单是系统外观，与主题 token、键盘导航和「同组互斥」都不一致。</p>
+   *
+   * @param item  被右击的页签
+   * @param event 右键事件（提供屏幕坐标与锚点）
+   */
+  private void showTabContextMenu(FTabItem item, javafx.scene.input.ContextMenuEvent event) {
+    tabContextPopover.clear();
+    tabContextPopover.addTitle(item.title());
+    tabContextPopover.addItem(I18n.get(I18nKeys.UI_COMMON_CLOSE), null,
+        () -> tabBar.removeTab(item.id()));
+    tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_OTHERS), null,
+        () -> closeOthers(item.id()));
+    tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_ALL), null, tabBar::closeAll);
+    tabContextPopover.addSeparator();
+    tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_NEW_SESSION), null, this::newSession);
+    javafx.scene.Node anchor = event.getSource() instanceof javafx.scene.Node node
+        ? node : tabBar;
+    tabContextPopover.showAt(anchor, event.getScreenX(), event.getScreenY());
   }
 
   /**
@@ -684,6 +713,17 @@ public final class Workbench extends StackPane {
     updateStatus();
   }
 
+  /** 真正新建上下文；运行中只聚焦，不能把旧回合的视图改为空态。 */
+  private void newSession() {
+    if (sessionController != null && sessionController.isBusy()) {
+      tabBar.select("session");
+      return;
+    }
+    if (tabBar.item("session") != null && !tabBar.removeTab("session")) return;
+    openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
+        List.of(), SessionState.IDLE, currentAgentName());
+  }
+
   /**
    * 打开（或复用）会话页签。
    */
@@ -720,7 +760,6 @@ public final class Workbench extends StackPane {
         sessionController.setOnSessionActivity(this::onSessionActivity);
         // Activity / Output 抽屉接真实数据；换会话页时清空旧行
         bindProductionDrawers();
-        sessionController.setOnToolActivity(this::onToolActivity);
         sessionController.setOnStderr(this::onAgentStderr);
       }
       panes.put(id, pane);
@@ -755,11 +794,61 @@ public final class Workbench extends StackPane {
       tabBar.select(id);
       return;
     }
-    WorkbenchModel.FilePreview file = previewFile(path);
+    if (!preview.isBlank()) {
+      showFileTab(path, PreviewFixtures.filePreview(path));
+      return;
+    }
+    if (workspace == null || projectRoot == null) {
+      return;
+    }
+    // 磁盘读取不能占 FX；节点创建仍回到应用线程，且只接受仍属于当前工作区根的结果。
+    boolean modified = workspace.modified(path);
+    Path root = projectRoot;
+    fileReadExecutor.execute(() -> {
+      Optional<FileContent> content = workspaceService.readFile(root, path, modified);
+      if (content.isEmpty()) {
+        return;
+      }
+      WorkbenchModel.FilePreview file = toPreview(content.get());
+      Platform.runLater(() -> {
+        if (root.equals(projectRoot)) {
+          showFileTab(path, file);
+        }
+      });
+    });
+  }
+
+  /**
+   * 把已读入的文件内容转成预览模型。
+   *
+   * @param file 文件内容
+   * @return 预览
+   */
+  private static WorkbenchModel.FilePreview toPreview(FileContent file) {
+    String text = file.binary() ? I18n.get(I18nKeys.UI_FILE_BINARY) : file.content();
+    if (file.truncated()) {
+      text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
+    }
+    return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified());
+  }
+
+  /**
+   * 在应用线程创建只读代码页签。
+   *
+   * @param path 相对路径
+   * @param file 预览；{@code null} 时忽略
+   */
+  private void showFileTab(String path, WorkbenchModel.FilePreview file) {
     if (file == null) {
       return;
     }
+    String id = "file:" + path;
+    if (tabBar.item(id) != null) {
+      tabBar.select(id);
+      return;
+    }
     FilePane pane = new FilePane();
+    pane.setRoot(projectRoot);
     pane.setFile(file);
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
@@ -770,32 +859,6 @@ public final class Workbench extends StackPane {
       item.status(FTabItem.Status.MOD);
     }
     tabBar.addTab(item, true);
-  }
-
-  /**
-   * 取文件预览：预览场景读 fixture，生产路径读真实工作区。
-   *
-   * @param path 相对路径
-   * @return 预览；文件不存在 / 路径非法时返回 null
-   */
-  private WorkbenchModel.FilePreview previewFile(String path) {
-    if (!preview.isBlank()) {
-      return PreviewFixtures.filePreview(path);
-    }
-    if (workspace == null || projectRoot == null) {
-      return null;
-    }
-    boolean modified = workspace.modified(path);
-    Optional<FileContent> content = workspaceService.readFile(projectRoot, path, modified);
-    if (content.isEmpty()) {
-      return null;
-    }
-    FileContent file = content.get();
-    String text = file.binary() ? I18n.get(I18nKeys.UI_FILE_BINARY) : file.content();
-    if (file.truncated()) {
-      text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
-    }
-    return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified());
   }
 
   /**
@@ -894,9 +957,7 @@ public final class Workbench extends StackPane {
 
     FButton newSession = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_NEW_SESSION))
         .icon(LucideIcon.create(LucideIcon.Glyph.PLUS, 15, "fx-button-icon-shape"));
-    newSession.setOnAction(event -> openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
-        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
-        currentAgentName()));
+    newSession.setOnAction(event -> newSession());
     String openTarget = emptyPaneFile();
     FButton openFile = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_OPEN_FILE,
             fileNameOf(openTarget)))
@@ -1102,11 +1163,9 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 抽屉：三个页签 + 折叠按钮。
+   * 抽屉：输出 + 日志两个页签。
    */
   private void initDrawer() {
-    drawer.addTab(DRAWER_ACTIVITY, I18n.get(I18nKeys.DRAWER_ACTIVITY),
-        lucide(LucideIcon.Glyph.CLOCK, DRAWER_ICON, "fx-drawer-tab-icon"));
     drawer.addTab(DRAWER_OUTPUT, I18n.get(I18nKeys.DRAWER_OUTPUT),
         lucide(LucideIcon.Glyph.TERMINAL, DRAWER_ICON, "fx-drawer-tab-icon"));
     drawer.addTab(DRAWER_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
@@ -1119,7 +1178,6 @@ public final class Workbench extends StackPane {
     collapse.setOnAction(event -> drawer.setCollapsed(true));
     drawer.tools().getChildren().add(collapse);
 
-    drawerPanes.put(DRAWER_ACTIVITY, drawerEmpty(I18n.get(I18nKeys.UI_ACTIVITY_EMPTY)));
     drawerPanes.put(DRAWER_OUTPUT, drawerEmpty(I18n.get(I18nKeys.UI_OUTPUT_EMPTY)));
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
         ? buildLogsPane(realLogs()) : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
@@ -1130,8 +1188,8 @@ public final class Workbench extends StackPane {
         scrollToLogsEnd();
       }
     });
-    drawer.tabStrip().select(DRAWER_ACTIVITY);
-    drawer.setContent(drawerPanes.get(DRAWER_ACTIVITY));
+    drawer.tabStrip().select(DRAWER_OUTPUT);
+    drawer.setContent(drawerPanes.get(DRAWER_OUTPUT));
     drawer.setCollapsed(true);
   }
 
@@ -1154,18 +1212,18 @@ public final class Workbench extends StackPane {
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
 
     // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重），状态栏不再放第二个
-    statusActivity = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_ACTIVITY),
+    statusDrawer = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_DRAWER),
         () -> setDrawerOpen(drawer.isCollapsed()));
     statusGit = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
         () -> rightPanel.setCollapsed(!rightPanel.isCollapsed()));
 
     drawer.collapsedProperty().addListener((obs, oldValue, collapsed) ->
-        setOn(statusActivity, !collapsed));
+        setOn(statusDrawer, !collapsed));
     rightPanel.collapsedProperty().addListener((obs, oldValue, collapsed) ->
         setOn(statusGit, !collapsed));
-    setOn(statusActivity, !drawer.isCollapsed());
+    setOn(statusDrawer, !drawer.isCollapsed());
     setOn(statusGit, !rightPanel.isCollapsed());
-    statusBar.addRight(statusActivity, statusGit);
+    statusBar.addRight(statusDrawer, statusGit);
   }
 
   /**
@@ -1331,17 +1389,14 @@ public final class Workbench extends StackPane {
       return;
     }
     if (sessionPane != null) {
-      switch (sessionPane.state()) {
-        case IDLE -> statusBar.setStatus(FStatusBar.Status.READY, sessionPane.isEmpty()
-            ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES)
-            : detail(I18n.get(I18nKeys.STATUS_READY), workspaceView.branchName()));
-        case RUNNING -> statusBar.setStatus(FStatusBar.Status.READY,
-            detail(sessionPane.activityText(), sessionPane.runningSummary()));
-        case WAITING -> statusBar.setStatus(FStatusBar.Status.READY,
-            detail(I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL), sessionPane.pendingTool()));
-        case FAILED -> statusBar.setStatus(FStatusBar.Status.ERROR,
-            I18n.get(I18nKeys.UI_SESSION_FAILED));
-      }
+      // 状态栏只保留工作区信息：Agent 状态与活动文案由会话页签 / 活动行表达，不再重复。
+      boolean failed = sessionPane.state() == SessionState.FAILED;
+      String text = failed
+          ? I18n.get(I18nKeys.UI_SESSION_FAILED)
+          : sessionPane.isEmpty()
+              ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES)
+              : detail(I18n.get(I18nKeys.STATUS_READY), workspaceView.branchName());
+      statusBar.setStatus(failed ? FStatusBar.Status.ERROR : FStatusBar.Status.READY, text);
     }
   }
 
@@ -1366,8 +1421,13 @@ public final class Workbench extends StackPane {
     if (sessionController != null) {
       sessionController.close();
     }
+    if (sessionPane != null) {
+      sessionPane.dispose();
+    }
     if (branchDialog != null) { branchDialog.hide(); }
     workspaceExecutor.shutdownNow();
+    fileReadExecutor.shutdownNow();
+    persistenceExecutor.shutdownNow();
   }
 
   /**
@@ -1869,9 +1929,12 @@ public final class Workbench extends StackPane {
     if (sessionIndex == null || activity == null || activity.sessionId().isBlank()) {
       return;
     }
-    sessionIndex.record(activity.sessionId(), SessionRecord.titleOf(activity.prompt()),
-        activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
-    refreshSessionList(activity.sessionId());
+    // 索引的 load+save 是磁盘 IO：放到串行后台线程，完成后只把列表刷新切回 FX。
+    persistenceExecutor.execute(() -> {
+      sessionIndex.record(activity.sessionId(), SessionRecord.titleOf(activity.prompt()),
+          activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
+      Platform.runLater(() -> refreshSessionList(activity.sessionId()));
+    });
   }
 
   /**
@@ -1888,8 +1951,21 @@ public final class Workbench extends StackPane {
     if (sessionIndex == null || !preview.isBlank()) {
       return;
     }
+    // 读盘放到串行后台线程；连续刷新只应用最后一次结果，避免旧结果覆盖新顺序。
+    long request = ++sessionListRequest;
+    persistenceExecutor.execute(() -> {
+      List<SessionRecord> records = sessionIndex.load();
+      Platform.runLater(() -> {
+        if (!closed && request == sessionListRequest) {
+          applySessionRecords(records, promoteId);
+        }
+      });
+    });
+  }
+
+  /** 在 FX 线程把索引记录合并进左栏列表。 */
+  private void applySessionRecords(List<SessionRecord> records, String promoteId) {
     Instant now = Instant.now();
-    List<SessionRecord> records = sessionIndex.load();
     Map<String, SessionRecord> loaded = new LinkedHashMap<>();
     for (SessionRecord record : records) loaded.put(record.id(), record);
     if (sessionOrder.isEmpty()) sessionOrder.addAll(loaded.keySet());
@@ -1909,13 +1985,27 @@ public final class Workbench extends StackPane {
           record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
           record.agent(),
           SessionTimeFormat.relative(now, record.updatedAt()),
-          SessionState.IDLE));
+          stateOf(record.id())));
     }
     AppLog.info(LogChannel.APP, "session_list_refreshed records={0}", sessions.size());
     sessionsView.setSessions(sessions);
     if (PANEL_SESSIONS.equals(leftPanel.getUserData())) {
       leftPanel.setContent(sessions.isEmpty() ? SessionsPanelView.emptyState() : sessionsView);
     }
+  }
+
+  /**
+   * 会话列表里的运行态：只有当前打开的会话才可能有非 IDLE 状态。
+   *
+   * @param id 会话 id
+   * @return 状态；其它会话为 IDLE
+   */
+  private SessionState stateOf(String id) {
+    if (sessionPane == null || id == null || !id.equals(sessionPane.sessionId())) {
+      return SessionState.IDLE;
+    }
+    SessionState state = sessionPane.state();
+    return state == null ? SessionState.IDLE : state;
   }
 
   /**
@@ -1949,7 +2039,8 @@ public final class Workbench extends StackPane {
    * @return {@code false} 表示写盘失败
    */
   private boolean saveLoggingSettings(AppSettings.Logging logging) {
-    return SettingsRuntime.save(SettingsRuntime.current().withLogging(logging));
+    // 落盘同步返回结果；日志重启（关闭旧 writer 并 join）在后台线程执行。
+    return SettingsRuntime.saveAsync(SettingsRuntime.current().withLogging(logging));
   }
 
   /**
@@ -2021,7 +2112,7 @@ public final class Workbench extends StackPane {
     workspaceExecutor.submit(() -> {
       WorkspaceSnapshot result = null;
       try {
-        result = workspaceService.scan(ticket.root());
+        result = workspaceService.scan(ticket.root(), () -> !workspaceRefreshGate.accepts(ticket));
       } catch (RuntimeException e) {
         AppLog.warn(LogChannel.GIT, "workspace_refresh_failed type={0}", e.getClass().getSimpleName());
       }
@@ -2081,16 +2172,6 @@ public final class Workbench extends StackPane {
    * 填抽屉内容（只在预览场景调用）。
    */
   private void fillDrawer() {
-    VBox activity = new VBox();
-    activity.getStyleClass().add("fx-drawer-pane");
-    activity.getChildren().addAll(
-        activityRow("10:24:03", "ok", "Read", "src/main/java/com/fablecode/ui/ChatPanel.java", "0.4s"),
-        activityRow("10:24:05", "ok", "Edit", "src/main/java/com/fablecode/acp/AcpClient.java", "1.1s"),
-        activityRow("10:24:06", "ok", "Edit", "src/main/java/com/fablecode/ui/ChatPanel.java", "1.8s"),
-        activityRow("10:24:08", "ok", "Run", "mvn -q -DskipTests compile", "12.4s"),
-        activityRow("10:24:21", "fail", "Run", "mvn -q -DskipTests compile", "0.9s"));
-    drawerPanes.put(DRAWER_ACTIVITY, activity);
-
     Label note = new Label(I18n.get(I18nKeys.UI_DRAWER_OUTPUT_NOTE));
     note.getStyleClass().add("fx-drawer-note");
     note.setWrapText(true);
@@ -2105,21 +2186,10 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 生产路径的 Activity / Output 抽屉：首次建节点，之后每次换会话清空旧行。
+   * 生产路径的 Output 抽屉：首次建节点，之后每次换会话清空旧行。
    */
   private void bindProductionDrawers() {
-    if (activityScroll == null) {
-      activityRows.getStyleClass().add("fx-drawer-pane");
-      activityEmpty = new Label(I18n.get(I18nKeys.UI_ACTIVITY_EMPTY));
-      activityEmpty.getStyleClass().add("fx-drawer-empty");
-      activityEmpty.setWrapText(true);
-      VBox activityContent = new VBox(activityEmpty, activityRows);
-      activityContent.getStyleClass().add("fx-drawer-pane");
-      activityScroll = FScrollPane.of(activityContent).fitToWidth(true).verticalOnly();
-      activityScroll.vvalueProperty().addListener((obs, oldValue, value) ->
-          activityFollowing = value.doubleValue() >= 0.98);
-
-
+    if (outputScroll == null) {
       outputLines.getStyleClass().add("fx-drawer-pane");
       Label note = new Label(I18n.get(I18nKeys.UI_DRAWER_OUTPUT_NOTE));
       note.getStyleClass().add("fx-drawer-note");
@@ -2130,42 +2200,12 @@ public final class Workbench extends StackPane {
       outputScroll.vvalueProperty().addListener((obs, oldValue, value) ->
           outputFollowing = value.doubleValue() >= 0.98);
     }
-    activityRows.getChildren().clear();
-    activityRowNodes.clear();
-    activityEmpty.setVisible(true);
-    activityEmpty.setManaged(true);
     outputLines.getChildren().clear();
     outputQueue.clear();
-    activityFollowing = true;
     outputFollowing = true;
-    drawerPanes.put(DRAWER_ACTIVITY, activityScroll);
     drawerPanes.put(DRAWER_OUTPUT, outputScroll);
-    if (DRAWER_ACTIVITY.equals(activeDrawer) || DRAWER_OUTPUT.equals(activeDrawer)) {
+    if (DRAWER_OUTPUT.equals(activeDrawer)) {
       drawer.setContent(drawerPanes.get(activeDrawer));
-    }
-  }
-
-  /**
-   * 工具活动刷新：同一 toolCallId 就地替换行，保持时间顺序。
-   *
-   * @param update 工具活动
-   */
-  private void onToolActivity(SessionController.ToolActivityUpdate update) {
-    if (update == null || activityScroll == null) {
-      return;
-    }
-    Node row = activityRow(update.activity(), update.time());
-    Node previous = activityRowNodes.put(update.toolCallId(), row);
-    int index = previous == null ? -1 : activityRows.getChildren().indexOf(previous);
-    if (index >= 0) {
-      activityRows.getChildren().set(index, row);
-    } else {
-      activityRows.getChildren().add(row);
-    }
-    activityEmpty.setVisible(false);
-    activityEmpty.setManaged(false);
-    if (activityFollowing) {
-      activityScroll.setVvalue(1.0);
     }
   }
 
@@ -2187,57 +2227,8 @@ public final class Workbench extends StackPane {
       outputLines.getChildren().remove(outputQueue.removeFirst());
     }
     if (outputFollowing) {
-      outputScroll.setVvalue(1.0);
+      scrollToTail(outputScroll, () -> outputFollowing);
     }
-  }
-
-  /**
-   * 一条真实工具活动行（原型 {@code .act-line}）。
-   *
-   * @param activity 工具活动
-   * @param time     开始时间
-   * @return 节点
-   */
-  private Node activityRow(ToolActivity activity, String time) {
-    Label timeLabel = new Label(time);
-    timeLabel.getStyleClass().add("fx-act-time");
-    Node icon = switch (activity.state()) {
-      case COMPLETED -> lucide(LucideIcon.Glyph.CHECK_CIRCLE, 13, "fx-act-ok");
-      case FAILED -> lucide(LucideIcon.Glyph.ALERT_CIRCLE, 13, "fx-act-fail");
-      case RUNNING -> lucide(LucideIcon.Glyph.LOADER, 13, "fx-act-run");
-      case CANCELLED -> lucide(LucideIcon.Glyph.X, 13, null);
-      default -> lucide(LucideIcon.Glyph.CLOCK, 13, null);
-    };
-    Label toolLabel = new Label(activity.displayName());
-    toolLabel.getStyleClass().add("fx-act-tool");
-    Label argLabel = new Label(activity.target());
-    argLabel.getStyleClass().add("fx-act-arg");
-    HBox.setHgrow(argLabel, Priority.ALWAYS);
-    argLabel.setMaxWidth(Double.MAX_VALUE);
-    Label durationLabel = new Label(activityRightText(activity));
-    durationLabel.getStyleClass().add("fx-act-dur");
-
-    HBox row = new HBox(timeLabel, icon, toolLabel, argLabel, durationLabel);
-    row.getStyleClass().add("fx-act-line");
-    row.setAlignment(Pos.CENTER_LEFT);
-    return row;
-  }
-
-  /**
-   * 活动行右侧文案：已结束优先耗时，未结束用状态文案（原型 Cancelled / Running）。
-   *
-   * @param activity 工具活动
-   * @return 展示值
-   */
-  private static String activityRightText(ToolActivity activity) {
-    if (activity.state() == ToolState.COMPLETED || activity.state() == ToolState.FAILED) {
-      if (!activity.duration().isBlank()) {
-        return activity.duration();
-      }
-    }
-    String key = activity.statusKey();
-    return I18n.get(key == null || key.isBlank()
-        ? activity.state().defaultStatusKey() : key);
   }
 
   /**
@@ -2358,16 +2349,26 @@ public final class Workbench extends StackPane {
   /** 将 Logs 视图跟随到末尾。 */
   private void scrollToLogsEnd() {
     // 追加行后需要等布局完成，vvalue 才会对应新的内容高度；连续两帧兜住换行导致的高度变化。
+    scrollToTail(logScroll, () -> logFollowing);
+  }
+
+  /**
+   * 抽屉跟底：先让本帧布局完成，再补一帧，覆盖长行换行导致的内容高度变化。
+   *
+   * @param scroll    滚动容器
+   * @param following 仍然跟随时返回 true；用户已上滚时放弃
+   */
+  private static void scrollToTail(FScrollPane scroll, java.util.function.BooleanSupplier following) {
     Platform.runLater(() -> {
-      if (!logFollowing || logScroll == null) {
+      if (scroll == null || !following.getAsBoolean()) {
         return;
       }
-      logScroll.applyCss();
-      logScroll.layout();
-      logScroll.setVvalue(1.0);
+      scroll.applyCss();
+      scroll.layout();
+      scroll.setVvalue(1.0);
       Platform.runLater(() -> {
-        if (logFollowing && logScroll != null) {
-          logScroll.setVvalue(1.0);
+        if (following.getAsBoolean()) {
+          scroll.setVvalue(1.0);
         }
       });
     });
@@ -2391,15 +2392,18 @@ public final class Workbench extends StackPane {
   private Node logRow(LogEntry entry) {
     Label time = new Label(entry.time());
     time.getStyleClass().add("fx-log-time");
-    // 时间 / 级别 / 通道是固定列，不参与压缩；消息再长也只让消息换行。
-    time.setMinWidth(Region.USE_PREF_SIZE);
+    // 时间 / 级别 / 通道是固定列：统一宽度，后续消息起点才不会逐行漂移。
+    time.setMinWidth(LOG_TIME_WIDTH);
+    time.setPrefWidth(LOG_TIME_WIDTH);
     Label level = new Label(entry.level());
     level.getStyleClass().addAll("fx-log-level", "fx-log-level-"
         + entry.level().toLowerCase(java.util.Locale.ROOT));
-    level.setMinWidth(Region.USE_PREF_SIZE);
+    level.setMinWidth(LOG_LEVEL_WIDTH);
+    level.setPrefWidth(LOG_LEVEL_WIDTH);
     Label channel = new Label(entry.channel());
     channel.getStyleClass().add("fx-log-channel");
-    channel.setMinWidth(Region.USE_PREF_SIZE);
+    channel.setMinWidth(LOG_CHANNEL_WIDTH);
+    channel.setPrefWidth(LOG_CHANNEL_WIDTH);
     Label message = new Label(entry.message());
     message.getStyleClass().add("fx-log-msg");
     message.setWrapText(true);
@@ -2410,29 +2414,6 @@ public final class Workbench extends StackPane {
     row.getStyleClass().add("fx-log-line");
     // 多行日志从顶部对齐，时间与首行文字保持同一基线。
     row.setAlignment(Pos.TOP_LEFT);
-    return row;
-  }
-
-  /**
-   * 抽屉活动行。
-   */
-  private Node activityRow(String time, String state, String tool, String arg, String duration) {
-    Label timeLabel = new Label(time);
-    timeLabel.getStyleClass().add("fx-act-time");
-    Node icon = lucide("fail".equals(state) ? LucideIcon.Glyph.ALERT_CIRCLE
-        : LucideIcon.Glyph.CHECK_CIRCLE, 13, "fail".equals(state) ? "fx-act-fail" : "fx-act-ok");
-    Label toolLabel = new Label(tool);
-    toolLabel.getStyleClass().add("fx-act-tool");
-    Label argLabel = new Label(arg);
-    argLabel.getStyleClass().add("fx-act-arg");
-    HBox.setHgrow(argLabel, Priority.ALWAYS);
-    argLabel.setMaxWidth(Double.MAX_VALUE);
-    Label durationLabel = new Label(duration);
-    durationLabel.getStyleClass().add("fx-act-dur");
-
-    HBox row = new HBox(timeLabel, icon, toolLabel, argLabel, durationLabel);
-    row.getStyleClass().add("fx-act-line");
-    row.setAlignment(Pos.CENTER_LEFT);
     return row;
   }
 
@@ -2505,32 +2486,32 @@ public final class Workbench extends StackPane {
         case "running" -> {
           items = PreviewFixtures.running();
           state = SessionState.RUNNING;
-          drawer = DRAWER_ACTIVITY;
+          drawer = DRAWER_OUTPUT;
           status = I18n.get(I18nKeys.UI_SESSION_BUSY);
         }
         case "jump" -> {
           items = PreviewFixtures.running();
           state = SessionState.RUNNING;
-          drawer = DRAWER_ACTIVITY;
+          drawer = DRAWER_OUTPUT;
           status = I18n.get(I18nKeys.UI_SESSION_BUSY);
           jump = 2;
         }
         case "permission" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("standard"));
           state = SessionState.WAITING;
-          drawer = DRAWER_ACTIVITY;
+          drawer = DRAWER_OUTPUT;
           status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
         case "permission-custom" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("custom"));
           state = SessionState.WAITING;
-          drawer = DRAWER_ACTIVITY;
+          drawer = DRAWER_OUTPUT;
           status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
         case "permission-none" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("none"));
           state = SessionState.WAITING;
-          drawer = DRAWER_ACTIVITY;
+          drawer = DRAWER_OUTPUT;
           status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
         case "perm-open" -> permission = SessionPane.PermissionMode.ALL;
@@ -2607,7 +2588,7 @@ public final class Workbench extends StackPane {
           settings = true;
           agentsState = "check-fail";
         }
-        case "drawer" -> drawer = DRAWER_ACTIVITY;
+        case "drawer" -> drawer = DRAWER_OUTPUT;
         default -> {
           // standard 及其它未知值都落在标准会话
         }

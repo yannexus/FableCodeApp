@@ -282,7 +282,7 @@ public class FButton extends Button {
 
   /** tooltip 同时提供纯图标按钮的可访问名称；文字按钮保留既有名称。 */
   public FButton tooltip(String text) {
-    setTooltip(text == null || text.isBlank() ? null : new Tooltip(text));
+    setTooltip(text == null || text.isBlank() ? null : FTooltip.of(text));
     if (iconSize != null) {
       setAccessibleText(text == null ? "" : text);
     }

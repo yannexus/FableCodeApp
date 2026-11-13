@@ -43,7 +43,7 @@ public final class GitService {
      */
     public GitStatus readStatus(Path directory) {
         CommandResult result = readCommand(directory,
-                "git", "status", "--porcelain=v1", "--branch");
+                "git", "-c", "core.quotePath=false", "status", "--porcelain=v1", "--branch");
         return result.error() == null ? parseStatus(result.output().strip())
                 : new GitStatus("", true, List.of(), result.error());
     }

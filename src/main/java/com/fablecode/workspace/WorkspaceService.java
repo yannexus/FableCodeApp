@@ -89,6 +89,20 @@ public final class WorkspaceService {
      * @return 快照；目录不存在时返回带错误的空快照
      */
     public WorkspaceSnapshot scan(Path root) {
+        return scan(root, () -> false);
+    }
+
+    /**
+     * 扫描项目目录，并支持协作取消。
+     *
+     * <p>目录遍历不设节点上限（只限文件数与深度），慢盘 / 大量空目录时可能跑很久；
+     * 工作区已切换或关闭时通过 {@code cancelled} 立即终止遍历，避免下一次刷新排在旧任务后面。</p>
+     *
+     * @param root      项目根目录
+     * @param cancelled 取消判定；返回 true 时停止遍历
+     * @return 快照；目录不存在时返回带错误的空快照
+     */
+    public WorkspaceSnapshot scan(Path root, java.util.function.BooleanSupplier cancelled) {
         if (root == null) {
             return new WorkspaceSnapshot(null, List.of(), List.of(),
                     new GitStatus("", true, List.of(), "no directory"), "no directory");
@@ -108,6 +122,9 @@ public final class WorkspaceService {
                         @Override
                         public FileVisitResult preVisitDirectory(Path dir,
                                                                  BasicFileAttributes attrs) {
+                            if (cancelled.getAsBoolean()) {
+                                return FileVisitResult.TERMINATE;
+                            }
                             if (!dir.equals(normalized) && ignored(dir)) {
                                 return FileVisitResult.SKIP_SUBTREE;
                             }
@@ -116,6 +133,9 @@ public final class WorkspaceService {
 
                         @Override
                         public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                            if (cancelled.getAsBoolean()) {
+                                return FileVisitResult.TERMINATE;
+                            }
                             if (files.size() >= MAX_FILES) {
                                 return FileVisitResult.TERMINATE;
                             }
@@ -141,7 +161,9 @@ public final class WorkspaceService {
         }
 
         files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
-        List<String> branches = status.available() ? gitService.listBranches(normalized) : List.of();
+        // 已被取消时不再执行额外的 git 调用，让下一次刷新尽快开始。
+        List<String> branches = status.available() && !cancelled.getAsBoolean()
+                ? gitService.listBranches(normalized) : List.of();
         return new WorkspaceSnapshot(normalized, files, branches, status, null);
     }
 
@@ -314,15 +336,7 @@ public final class WorkspaceService {
      * @return 相对路径
      */
     private static String pathOf(String raw) {
-        String path = raw == null ? "" : raw.trim();
-        int arrow = path.indexOf(" -> ");
-        if (arrow >= 0) {
-            path = path.substring(arrow + 4).trim();
-        }
-        if (path.length() >= 2 && path.startsWith("\"") && path.endsWith("\"")) {
-            path = path.substring(1, path.length() - 1);
-        }
-        return path.replace('\\', '/');
+        return com.fablecode.git.GitPaths.parse(raw);
     }
 
     /**

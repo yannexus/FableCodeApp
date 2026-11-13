@@ -9,6 +9,7 @@ import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FField;
 import com.fablecode.ui.components.FKeyValueList;
+import com.fablecode.ui.dialog.FMessageBox;
 import com.fablecode.ui.dialog.FxDialog;
 import com.fablecode.ui.components.FNavList;
 import com.fablecode.ui.components.FRadioDot;
@@ -567,21 +568,16 @@ public final class SettingsPane extends HBox {
       showError(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SELECT_FIRST));
       return;
     }
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_TITLE),
-        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_BODY, profile.displayName()))
-        .size(FxDialog.Size.MEDIUM)
-        .tone(FxDialog.Tone.DANGER);
-    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
-    cancel.setOnAction(event -> dialog.hide());
-    FButton remove = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE),
-        FButton.Variant.DANGER);
-    remove.setOnAction(event -> {
-      dialog.hide();
-      removeProfile(profile.id());
-    });
-    dialog.addAction(cancel);
-    dialog.addAction(remove);
-    dialog.show(hostStack());
+    FMessageBox.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_TITLE),
+            I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE_BODY, profile.displayName()))
+        .tone(FxDialog.Tone.DANGER)
+        .confirmText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE))
+        .confirmVariant(FButton.Variant.DANGER)
+        .show(hostStack(), result -> {
+          if (result == FMessageBox.Result.CONFIRMED) {
+            removeProfile(profile.id());
+          }
+        });
   }
 
   /**
@@ -705,9 +701,12 @@ public final class SettingsPane extends HBox {
     wireLoggingDirty();
 
     FBadge muted = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER), FBadge.Variant.USER);
-    Node logConfig = configRow(LucideIcon.Glyph.FOLDER, logPath, muted,
-        mini(I18n.get(I18nKeys.UI_COMMON_COPY_PATH)),
-        mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN)));
+    FButton copyLog = mini(I18n.get(I18nKeys.UI_COMMON_COPY_PATH));
+    copyLog.setOnAction(event -> com.fablecode.ui.components.FileActions.copy(logPath));
+    FButton openLog = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN));
+    openLog.setOnAction(event -> com.fablecode.ui.components.FileActions.reveal(logPath));
+    openLog.setDisable(!com.fablecode.ui.components.FileActions.canReveal());
+    Node logConfig = configRow(LucideIcon.Glyph.FOLDER, logPath, muted, copyLog, openLog);
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
 
@@ -715,6 +714,17 @@ public final class SettingsPane extends HBox {
     VBox.setMargin(loggingFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(loggingFoot);
     return page;
+  }
+
+  /**
+   * 应用版本：优先读 jar 清单，开发 / 测试运行无清单时回退 0.1.0。
+   *
+   * @return 版本号
+   */
+  private static String applicationVersion() {
+    String version = SettingsPane.class.getPackage() == null
+        ? null : SettingsPane.class.getPackage().getImplementationVersion();
+    return version == null || version.isBlank() ? "0.1.0" : version;
   }
 
   /**
@@ -770,9 +780,13 @@ public final class SettingsPane extends HBox {
         I18n.get(I18nKeys.UI_SETTINGS_ABOUT_DESC)));
 
     FKeyValueList facts = new FKeyValueList();
-    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_VERSION), "0.1.0");
-    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_RUNTIME), "Java 25.0.1 \u00b7 Eclipse Adoptium");
-    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_PLATFORM), "Windows 11 \u00b7 x86_64");
+    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_VERSION), applicationVersion());
+    // 运行环境从 JVM / 系统读取：硬编码版本与平台在不同机器上会显示错误信息。
+    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_RUNTIME),
+        "Java " + System.getProperty("java.version", "") + " \u00b7 "
+            + System.getProperty("java.vendor", ""));
+    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_PLATFORM),
+        System.getProperty("os.name", "") + " \u00b7 " + System.getProperty("os.arch", ""));
     facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_CONFIG), configPath, true);
     facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LOGS), logPath, true);
     HBox language = new HBox(8,

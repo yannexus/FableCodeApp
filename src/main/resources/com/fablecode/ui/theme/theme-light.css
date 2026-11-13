@@ -60,6 +60,9 @@
     -fx-fablex-surface-pressed: #D9DDE4;
     /* 主按钮按下：在 hover 档上再压一档 */
     -fx-fablex-color-primary-pressed: #174A7E;
+    /* 危险实心按钮：浅色主题同样压深，方向与主按钮一致 */
+    -fx-fablex-color-danger-hover: #D45555;
+    -fx-fablex-color-danger-pressed: #BA4646;
 
     /* ============ 四、边框层级 ============ */
     /* 常规边框 */

@@ -1,5 +1,52 @@
 # FableCode 交接报告
 
+## DANGER 实心按钮与页签右键菜单（2026-11-13）
+
+- `DANGER` 变体从「透明底 + 危险描边」改为与 `PRIMARY` 同结构的实心按钮：危险色填充 + 白字，hover / pressed 用新增的
+  `-fx-fablex-color-danger-hover` / `-pressed`（深色提亮、浅色压深）。删除不再使用的 `danger-control-*` / `danger-soft-strong` token；
+  原型 `.btn-stop` / `.btn-confirm-danger` 同步为实心。
+- 页签右键菜单落地：复用 `FPopover`（不引入原生 `ContextMenu`），菜单为 Close / Close others / Close all / New session；
+  与栏尾 `⋯` 的页签管理浮层同组互斥（`group("tab-menu")`），锚点取右击的页签节点、按屏幕坐标定位。
+- 验证：完整测试 **213 项 / 0 失败 / 0 错误 / 4 跳过 / 41 个测试类**；i18n、`git diff --check`、原型 JS 语法检查通过。
+  未做真窗口目视（实心红的观感、右键菜单定位）走查。
+
+## 抽屉去掉 Activity、状态文案统一与状态栏收口（2026-11-13）
+
+- 抽屉删除 Activity 页签与工具活动列表：`Workbench` 移除活动行容器 / 缓存 / 滚动跟随与 `onToolActivity` 接线，`SessionController` 删除 `ToolActivityUpdate` 回调；抽屉只保留 Output / Logs，默认 Output。状态栏按钮改名 `Drawer`（新 key `ui.status.drawer`），预览场景的 `activity` 抽屉映射到 Output，原型同步删除 `#paneActivity`、`act-line` 样式与场景引用。
+- 状态文案统一：`SessionPane.stateText()` 的 THINKING 改为 `Working...`，会话页签 / 标题 / 底部活动行共用同一份文案；`ConversationView` 不再单独判 THINKING。
+- 状态栏不再显示 Agent 状态与活动：会话页签只保留工作区 / 分支信息（失败仍显示 ERROR 点与失败文案），等待审批与工具进度改由会话页签与活动行表达。
+- 清理：删除 `fx-act-*`（页面 + typography）、`ui.activity.title/empty`、`ui.status.activity` 等死资源。
+- 验证：完整测试 **213 项 / 0 失败 / 0 错误 / 4 跳过 / 41 个测试类**，i18n、`git diff --check`、原型 JS 语法检查通过；人工观感与真窗口未走查。
+
+## 对话框缩放开关与消息框组件（2026-11-13）
+
+- `FxDialog` 新增 `resizable(boolean)`（配 `isResizable()`），**默认不可缩放**：确认框 / 提示框拖拽只会破坏排版。
+  需要拉伸的表单显式开启；此时才设置最小宽高，固定尺寸时不再设下限。
+- 新增 `com.fablecode.ui.dialog.FMessageBox`：标题 + 正文 + 取消 / 确认两键，结果收敛为
+  `CONFIRMED` / `CANCELLED`；标题栏关闭、Esc、程序化 `hide()` 都回落为取消，回调只跑一次。
+- 设置页删除 Agent 配置的确认框改用 `FMessageBox`（DANGER + 红色 Delete 按钮），删除各页手写按钮与关闭回调的写法。
+- 新增 `ui.common.ok` 文案；`docs/UI_DESIGN.md` §9.2.1 改为「默认固定尺寸 + 消息框统一走 FMessageBox」。
+- 验证：完整测试 **213 项 / 0 失败 / 0 错误 / 4 跳过 / 41 个测试类**（新增 `FxDialogTest`），i18n 与 `git diff --check` 通过。
+
+## 全盘审查剩余项修复（2026-11-13）
+
+- 文件预览：磁盘读取移到虚拟线程，结果按工作区根校验；单页最多渲染 3000 行并显示截断说明，双击大文件不再一次性建几十万节点。
+- 工具段归属：同一回合的 `toolCallId` 保留段归属，正文之后迟到的状态/结果回写原工具段，不再新建重复组；已关闭段通过 `ConversationView.updateToolMessage` 就地刷新。
+- 持久化：会话索引的 record/load 走串行后台线程并只应用最新一次结果；日志热切换移到 `SettingsRuntime.saveAsync` 的后台线程，落盘结果仍同步返回。
+- 工作区扫描：`WorkspaceService.scan(root, cancelled)` 在目录遍历与分支查询前检查票据有效性，切换工作区后旧扫描立即让位。
+- 输入器：`updateComposer` 拆成「可用性」与「展示」两段，展示按状态签名去重，按键不再重建三个芯片；会话列表合并当前打开会话的运行态；About 从 JVM / 系统属性读取版本与平台。
+- 组件治理：删除 `FToolbar` / `FField` / `FMessage` / `FStatusBar` / `FNavList` / `FTabStrip` 的同值 CSS 尺寸声明；`FFieldRow` / `FFooterBar` 决定不迁移（契约不同），理由记入 `.mem/DOC-REVISIONS.md`。
+- 验证：完整测试 **211 项 / 0 失败 / 0 错误 / 4 跳过 / 40 个测试类**；i18n 与 `git diff --check` 通过。仍未做真实 Agent 忽略 cancel、真实并行工具、真实高 DPI 与人工走查。
+
+## 全盘审查 P1/P2 修复（2026-11-13）
+
+- 会话正确性：工作区 cwd 显式传入 `AcpSessionService`；`newSession()` 运行中只聚焦、空闲时真正重建控制器；取消采用请求级 `Round` + 2s 宽限 + 进程强制终止；握手/建会话 RPC 移出状态锁；`retire()` 改为异步回收，关页签不再等进程退出。
+- 权限档位从纯视觉变为真实审批策略（ASK / EDITS / ALL / PLAN），自动放行和拒绝都只使用 Agent 提供的 `allow_*` / `reject_*` 选项，不伪造成新语义。
+- 高频路径：`SessionController` 事件改为串行缓冲后一次排空，相邻正文/思考增量合并；`ToolGroupView` 收起不建行、展开补建、只重建变化的行。
+- 其余：`FPopover.dispose()` 解除场景过滤器（页签关闭时调用）；抽屉跟底统一走布局后双帧；Git porcelain 路径统一由 `GitPaths` 按 UTF-8 解码并加 `core.quotePath=false`；Copy path / Open 接到 `FileActions`；日志固定列宽；FToolbar 尺寸回归 Java；Tooltip 统一 `FTooltip`；设置导航 hover 不再压过 pressed。
+- 验证：完整测试 **207 项 / 0 失败 / 0 错误 / 4 跳过**，i18n、`git diff --check`、原型 JS 语法通过。B12 / B14 / B16 / B19 与 C03–C06 仍需独立改造，详见 `docs/AUDIT-FULL-2026-11-13.md` §9。
+- 未提交、未推送；未做真实 Agent 忽略 cancel、真实并行工具、真实高 DPI 与人工交互走查。
+
 ## 底部 Working、Agent 时间与布局跟底修复（2026-11-13）
 
 - 底部 THINKING 阶段单独显示 `Working...`，会话头与工具汇总行仍用 Thinking；HTML 原型同步。

@@ -51,6 +51,18 @@ class WorkspaceServiceTest {
     }
 
     /**
+     * 取消后不再收集文件：旧工作区扫描要能尽快让位给新请求。
+     */
+    @Test
+    void cancelledScanStopsCollectingFiles() throws IOException {
+        Files.writeString(tempDir.resolve("README.md"), "# demo");
+        Files.writeString(tempDir.resolve("Main.java"), "class Main {}");
+
+        WorkspaceSnapshot snapshot = new WorkspaceService().scan(tempDir, () -> true);
+        assertTrue(snapshot.files().isEmpty());
+    }
+
+    /**
      * 读取文件返回正文、语言与变更标记。
      */
     @Test

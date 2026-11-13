@@ -52,11 +52,11 @@
   --b-bg-a:#5b5fd6;      --b-fg-a:#fff; --b-bd-a:#5b5fd6;
 }
 
-/* ---------- 停止（composer）与危险确认（弹窗）：透明底 + 危险描边 ---------- */
+/* ---------- 停止（composer）与危险确认（弹窗）：实心危险色，与 primary 同结构 ---------- */
 .btn.btn-stop,.btn.btn-confirm-danger{
-  --b-bg:transparent;                       --b-fg:var(--danger-text); --b-bd:rgb(var(--danger-rgb) / .45);
-  --b-bg-h:rgb(var(--danger-rgb) / .1);     --b-fg-h:var(--danger-text); --b-bd-h:rgb(var(--danger-rgb) / .65);
-  --b-bg-a:rgb(var(--danger-rgb) / .18);    --b-fg-a:var(--danger-text); --b-bd-a:rgb(var(--danger-rgb) / .8);
+  --b-bg:var(--danger);                     --b-fg:#fff; --b-bd:var(--danger);
+  --b-bg-h:#ee8585;                         --b-fg-h:#fff; --b-bd-h:#ee8585;
+  --b-bg-a:#c95656;                         --b-fg-a:#fff; --b-bd-a:#c95656;
 }
 
 /* ---------- 发送 ---------- */

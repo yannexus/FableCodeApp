@@ -13,6 +13,39 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-13 · DANGER 实心与页签右键菜单
+
+- [x] `DANGER` 改为实心危险色（`base.css`、`tokens.css`、`theme-dark/light.css`、原型 09-buttons）。
+- [x] 页签右键菜单复用 `FPopover`，Close / Close others / Close all / New session（`Workbench.showTabContextMenu`）。
+- [ ] 真窗口核对实心 Danger 在深浅主题的观感，以及右键菜单在边缘页签上的定位。
+
+## 2026-11-13 · 抽屉与状态收口
+
+- [x] 删除抽屉 Activity 页签与工具活动列表，抽屉只留 Output / Logs，入口改名 Drawer（`Workbench`、`SessionController`、原型）。
+- [x] 会话页签 / 标题 / 活动行统一使用 Working；状态栏不再显示 Agent 状态与活动（`SessionPane.stateText`、`Workbench.updateStatus`）。
+- [ ] 真窗口走查抽屉切换、状态栏文案与运行中页签状态。
+
+## 2026-11-13 · 对话框缩放与消息框
+
+- [x] `FxDialog.resizable(boolean)`，默认不可缩放（`FxDialog`、`FxDialogTest`）。
+- [x] 新增 `FMessageBox` 消息框组件，设置页删除 ACP 配置确认框迁移（`ui/dialog/FMessageBox`、`SettingsPane.deleteAgent`）。
+- [ ] 人工走查删除确认框的 DANGER 观感与 Esc / 关闭键回落取消。
+
+## 2026-11-13 · 全盘审查 P1/P2 修复
+
+- [x] 会话正确性：cwd 显式传入、New session 真正重建、请求级取消与强制终止、锁外握手、异步回收、权限档位接真实审批策略、分支提示增量插入（`AcpSessionService`、`SessionController`、`Workbench`、`SessionPane`）。
+- [x] 高频路径：事件串行缓冲 + 相邻增量合并（`SessionController.coalesceNext`）；工具组收起不建行、展开补建、只重建变化行（`ToolGroupView`）。
+- [x] 生命周期与一致性：`FPopover.dispose` / `SessionPane.dispose`、`Workbench.scrollToTail`、`GitPaths` 统一路径解析、`FileActions` 接 Copy path/Open、日志固定列宽、FToolbar 尺寸归 Java、Tooltip 统一 FTooltip、设置导航 hover 不压 pressed、FStatusRow 键盘展开。
+- [x] 207 项测试 / 0 失败 / 4 跳过；i18n、diff、原型 JS 检查通过。
+- [x] B12 文件预览改为后台读取 + 3000 行渲染上限（`Workbench.openFileTab`、`FilePane`、`FilePaneTest`）。
+- [x] B14 工具段归属与跨正文回写（`SessionController.ToolSegment`、`ConversationView.updateToolMessage`、`ConversationToolSegmentTest`）。
+- [x] B16 会话索引 / 日志热切换移出 FX（`Workbench.persistenceExecutor`、`SettingsRuntime.saveAsync`）。
+- [x] B19 工作区扫描支持协作取消（`WorkspaceService.scan(root, cancelled)`、`WorkspaceRefreshGate` 票据校验）。
+- [x] J04/J05 输入器展示去重、会话列表运行态与 About 真实值。
+- [x] C04 尺寸单一来源；C03/C05 决策为保留现状（见 `.mem/DOC-REVISIONS.md`）。
+- [ ] 文件预览真正虚拟化（滚动时按需建行），替代 3000 行硬上限。
+- [ ] 真实 Agent 忽略 cancel、真实并行工具、真实高 DPI 与人工交互走查。
+
 ## 2026-11-13 · Working、回答时间与自动跟底
 
 - [x] 底部活动行 THINKING 阶段显示 Working；Agent 正文首字时间贯穿流式和定稿重建，历史缺时间不伪造。

@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FStatusRow;
+import com.fablecode.ui.components.FTooltip;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +61,18 @@ public final class ToolGroupView extends VBox {
   /** 当前组内子项展开状态按首次出现的序号保存，目标/标题变化不重置。 */
   private final Map<Integer, Boolean> expandedRows = new LinkedHashMap<>();
 
+  /** 已创建的子行，按序号与 {@link #renderedTools} 对齐，用于只重建变化的行。 */
+  private final java.util.List<FStatusRow> rowViews = new java.util.ArrayList<>();
+
+  /** 每个已创建行当前的展示模型；与 {@link #rowViews} 一一对应。 */
+  private final java.util.List<ToolActivity> renderedTools = new java.util.ArrayList<>();
+
+  /** 最近一次快照；收起时不建行，展开时再按它补建。 */
+  private java.util.List<ToolActivity> lastTools = java.util.List.of();
+
+  /** 收起期间快照已变化，展开时需要重建子行。 */
+  private boolean rowsDirty;
+
   /** 总组是否展开，增量更新不修改它。 */
   private boolean expanded;
 
@@ -93,32 +106,80 @@ public final class ToolGroupView extends VBox {
   /**
    * 更新快照：保留总组展开状态，子行按调用次序保留。
    *
+   * <p>总组收起时只更新汇总与统计，不创建子行；展开后按最新快照补建，
+   * 后续只替换内容变化的行，未变化的行保留节点与展开状态。</p>
+   *
    * @param tools 当前组工具（顺序稳定）
    */
   public void update(List<ToolActivity> tools) {
-    List<ToolActivity> snapshot = tools == null ? List.of() : tools;
-    statsText = ToolSummary.text(snapshot);
-    toolsActive = snapshot.stream().anyMatch(tool ->
+    lastTools = tools == null ? List.of() : List.copyOf(tools);
+    statsText = ToolSummary.text(lastTools);
+    toolsActive = lastTools.stream().anyMatch(tool ->
         tool.state() == ToolState.RUNNING || tool.state() == ToolState.QUEUED);
     refreshSummary();
-    rows.getChildren().clear();
-    for (int index = 0; index < snapshot.size(); index++) {
-      ToolActivity tool = snapshot.get(index);
-      int rowIndex = index;
-      FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target()).compact();
-      row.getStyleClass().add("fx-tool-row");
-      if (tool.kind() == ToolKind.SUBAGENT && tool.state() == ToolState.RUNNING) {
-        row.trailing(subagentLoader());
-      }
-      if (!tool.detailLines().isEmpty()) {
-        row.detail(String.join("\n", tool.detailLines()));
-        // detail 自身边框与上方工具行之间必须有真实外间距。
-        VBox.setMargin(row.detailContainer(), new Insets(8, 0, 10, 0));
-        row.setExpanded(expandedRows.getOrDefault(index, false));
-      }
-      row.onExpanded(value -> expandedRows.put(rowIndex, value));
-      rows.getChildren().add(row);
+    rowsDirty = true;
+    if (expanded) {
+      rebuildRows();
     }
+  }
+
+  /** 按最新快照增量刷新子行：未变化的行不动，新增行追加，多余行移除。 */
+  private void rebuildRows() {
+    rowsDirty = false;
+    for (int index = 0; index < lastTools.size(); index++) {
+      ToolActivity tool = lastTools.get(index);
+      if (index < rowViews.size() && sameRow(renderedTools.get(index), tool)) {
+        continue;
+      }
+      FStatusRow row = buildRow(tool, index);
+      if (index < rowViews.size()) {
+        rowViews.set(index, row);
+        renderedTools.set(index, tool);
+        rows.getChildren().set(index, row);
+      } else {
+        rowViews.add(row);
+        renderedTools.add(tool);
+        rows.getChildren().add(row);
+      }
+    }
+    while (rowViews.size() > lastTools.size()) {
+      int last = rowViews.size() - 1;
+      rowViews.remove(last);
+      renderedTools.remove(last);
+      rows.getChildren().remove(last);
+    }
+  }
+
+  /**
+   * 创建一行；仅在内容确实变化时调用。
+   *
+   * @param tool  工具活动
+   * @param index 序号（用于恢复子项展开状态）
+   * @return 行
+   */
+  private FStatusRow buildRow(ToolActivity tool, int index) {
+    FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target()).compact();
+    row.getStyleClass().add("fx-tool-row");
+    if (tool.kind() == ToolKind.SUBAGENT && tool.state() == ToolState.RUNNING) {
+      row.trailing(subagentLoader());
+    }
+    if (!tool.detailLines().isEmpty()) {
+      row.detail(String.join("\n", tool.detailLines()));
+      // detail 自身边框与上方工具行之间必须有真实外间距。
+      VBox.setMargin(row.detailContainer(), new Insets(8, 0, 10, 0));
+      row.setExpanded(expandedRows.getOrDefault(index, false));
+    }
+    row.onExpanded(value -> expandedRows.put(index, value));
+    return row;
+  }
+
+  /** 两行展示内容是否完全一致；一致就不重建节点，保住滚动与选区。 */
+  private static boolean sameRow(ToolActivity previous, ToolActivity current) {
+    return previous.displayName().equals(current.displayName())
+        && previous.target().equals(current.target())
+        && previous.kind() == current.kind()
+        && previous.state() == current.state()
+        && previous.detailLines().equals(current.detailLines());
   }
 
   /**
@@ -169,7 +230,7 @@ public final class ToolGroupView extends VBox {
         : statsText;
     summary.setText(text);
     summary.setAccessibleText(text);
-    summary.setTooltip(new Tooltip(showThinking ? thinkingFull : statsText));
+    summary.setTooltip(FTooltip.of(showThinking ? thinkingFull : statsText));
     chevron.setVisible(!showThinking);
     chevron.setManaged(!showThinking);
     sparkles.setVisible(showThinking);
@@ -231,10 +292,23 @@ public final class ToolGroupView extends VBox {
     chevron.setRotate(value ? 90 : 0);
     summary.setAccessibleHelp(com.fablecode.i18n.I18n.get(value
         ? com.fablecode.i18n.I18nKeys.UI_TOOLS_COLLAPSE : com.fablecode.i18n.I18nKeys.UI_TOOLS_EXPAND));
+    if (value && rowsDirty) {
+      rebuildRows();
+    }
   }
 
   /** 是否展开（用于验收及调用方恢复状态）。 */
   public boolean isExpanded() {
     return expanded;
+  }
+
+  /** 已创建的子行数；收起时为 0（回归用）。 */
+  int rowCount() {
+    return rowViews.size();
+  }
+
+  /** 指定序号的子行（回归用）。 */
+  javafx.scene.Node rowAt(int index) {
+    return rowViews.get(index);
   }
 }

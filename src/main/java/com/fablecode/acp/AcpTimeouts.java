@@ -28,6 +28,9 @@ public final class AcpTimeouts {
     /** {@code session/load} 超时（历史回放可能包含大量消息与工具块）。 */
     public static final long SESSION_LOAD_MS = 120_000L;
 
+    /** 用户取消后等待 Agent 协议收尾的宽限期；不是正常 prompt 截止时间。 */
+    public static final long CANCEL_GRACE_MS = 2_000L;
+
     /** 关闭子进程时等待正常退出的秒数。 */
     public static final long CLOSE_GRACE_SECONDS = 5L;
 

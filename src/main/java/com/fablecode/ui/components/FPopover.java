@@ -535,6 +535,31 @@ public class FPopover extends StackPane {
   }
 
   /**
+   * 永久释放：解除场景过滤器、触发按钮与分组登记。
+   *
+   * <p>收起只停跟随，场景过滤器仍常驻以完成「再次点击关闭」；宿主销毁时必须调用本方法，
+   * 否则 Scene → handler → popover → trigger → 宿主 的强引用链会留住整棵会话树。</p>
+   */
+  public void dispose() {
+    hide();
+    if (pressScene != null) {
+      pressScene.removeEventFilter(MouseEvent.MOUSE_PRESSED, outsidePress);
+      pressScene.removeEventFilter(KeyEvent.KEY_PRESSED, sceneKeys);
+      pressScene = null;
+    }
+    if (trigger != null) {
+      trigger.removeEventHandler(ActionEvent.ACTION, triggerAction);
+      trigger = null;
+    }
+    group(null);
+    activeAnchor = null;
+    toggleAnchor = null;
+    togglePending = false;
+    activeItem = null;
+    beforeShow = null;
+  }
+
+  /**
    * 从父容器上摘掉自己。
    */
   private void detach() {

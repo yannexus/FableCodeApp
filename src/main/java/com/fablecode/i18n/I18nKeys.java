@@ -64,16 +64,12 @@ public final class I18nKeys {
     /** 发送。 */
     public static final String COMPOSER_SEND = "composer.send";
 
-    /** 抽屉页签：活动（复用已有的 {@code ui.activity.title}）。 */
-    public static final String DRAWER_ACTIVITY = "ui.activity.title";
     /** 抽屉页签：输出。 */
     public static final String DRAWER_OUTPUT = "ui.drawer.output";
     /** 抽屉页签：日志。 */
     public static final String DRAWER_LOGS = "ui.drawer.logs";
     /** 抽屉折叠按钮（复用已有 key）。 */
     public static final String DRAWER_COLLAPSE = "ui.drawer.collapse";
-    /** 抽屉空态：活动（复用已有 key）。 */
-    public static final String DRAWER_ACTIVITY_EMPTY = "ui.activity.empty";
     /** 抽屉空态：输出。 */
     public static final String DRAWER_OUTPUT_EMPTY = "ui.drawer.output_empty";
     /** 抽屉空态：日志。 */
@@ -275,10 +271,6 @@ public final class I18nKeys {
     public static final String UI_PERMISSION_ALLOW_ALWAYS = "ui.permission.allow_always";
     /** 日志标签页。 */
     public static final String UI_LOG_TITLE = "ui.log.title";
-    /** 活动标签页。 */
-    public static final String UI_ACTIVITY_TITLE = "ui.activity.title";
-    /** 活动空状态。 */
-    public static final String UI_ACTIVITY_EMPTY = "ui.activity.empty";
     /** 日志空状态。 */
     public static final String UI_LOG_EMPTY = "ui.log.empty";
     /** 状态栏初始文本。 */
@@ -350,8 +342,8 @@ public final class I18nKeys {
     public static final String UI_GIT_NOTE = "ui.git.note";
     /** 状态栏：日志面板按钮。 */
     public static final String UI_STATUS_LOGS = "ui.status.logs";
-    /** 状态栏：活动面板按钮。 */
-    public static final String UI_STATUS_ACTIVITY = "ui.status.activity";
+    /** 状态栏：开合底部抽屉。 */
+    public static final String UI_STATUS_DRAWER = "ui.status.drawer";
     /** 状态栏：Git 面板按钮。 */
     public static final String UI_STATUS_GIT = "ui.status.git";
     /** 状态栏：该面板尚未提供。 */
@@ -441,6 +433,8 @@ public final class I18nKeys {
     public static final String UI_TOOLS_SUMMARY_THINKING = "ui.tools.summary.thinking";
     /** 分类计数分隔符。 */
     public static final String UI_TOOLS_SUMMARY_SEPARATOR = "ui.tools.summary.separator";
+    /** 汇总中的状态后缀分隔符。 */
+    public static final String UI_TOOLS_SUMMARY_STATUS_SEPARATOR = "ui.tools.summary.status_separator";
     /** 展开工具组的无障碍提示。 */
     public static final String UI_TOOLS_EXPAND = "ui.tools.expand";
     /** 收起工具组的无障碍提示。 */
@@ -887,6 +881,9 @@ public final class I18nKeys {
     /** 通用：取消。 */
     public static final String UI_COMMON_CANCEL = "ui.common.cancel";
 
+    /** 通用确认按钮。 */
+    public static final String UI_COMMON_OK = "ui.common.ok";
+
     /** Agent 编辑弹窗：标题。 */
     public static final String UI_AGENT_EDIT_TITLE = "ui.agent_edit.title";
 
@@ -1041,6 +1038,9 @@ public final class I18nKeys {
     public static final String UI_FILE_BINARY = "ui.file.binary";
     /** 文件页签：内容截断说明。 */
     public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
+
+    /** 预览行数超过渲染上限。 */
+    public static final String UI_FILE_LINES_TRUNCATED = "ui.file.lines_truncated";
 
     // ---- 会话头部 ----
     /** 会话详情浮层标题。 */

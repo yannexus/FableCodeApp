@@ -190,6 +190,13 @@ public final class SessionPane extends VBox {
   private Consumer<ErrorActionKind> onErrorAction = kind -> {
   };
 
+  /** 权限档位变化回调（由应用层接到真实审批策略）。 */
+  private Consumer<PermissionMode> onPermissionModeChanged = mode -> {
+  };
+
+  /** 上次已渲染的输入器展示签名；只有它变化才重建芯片。 */
+  private String composerSignature = "";
+
   /** 待审批状态属性（状态栏 / 页签点用）。 */
   private final BooleanProperty approvalPending = new SimpleBooleanProperty(this, "approvalPending");
 
@@ -488,6 +495,12 @@ public final class SessionPane extends VBox {
    * 按状态刷新输入器。
    */
   private void updateComposer() {
+    updateComposerAvailability();
+    updateComposerPresentation();
+  }
+
+  /** 只改「能不能发 / 能不能停」：每次按键都要跑，不重建任何芯片内容。 */
+  private void updateComposerAvailability() {
     boolean idle = state == SessionState.IDLE;
     boolean running = state == SessionState.RUNNING || state == SessionState.WAITING;
     boolean failed = state == SessionState.FAILED;
@@ -507,6 +520,16 @@ public final class SessionPane extends VBox {
     agentChip.setDisable(running);
     permissionChip.setDisable(running);
     modelChip.setDisable(running);
+  }
+
+  /** 状态 / Agent / 模型 / 权限 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
+  private void updateComposerPresentation() {
+    String signature = state + "|" + restoring + "|" + agentName + "|" + modelName + "|"
+        + permissionMode + "|" + agentActivity;
+    if (signature.equals(composerSignature)) {
+      return;
+    }
+    composerSignature = signature;
 
     String hintText = restoring
         ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
@@ -540,10 +563,8 @@ public final class SessionPane extends VBox {
         ? agentName + " \u00b7 " + stateText()
         : stateText());
     boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
-    // 底部使用通用 Working，与工具汇总行的模型 Thinking 区分；其它阶段仍显示具体动作。
-    String activityText = agentActivity == AgentActivity.THINKING
-        ? I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING) : stateText();
-    conversation.setActivity(active ? activityText : "",
+    // 底部活动行与页签共用同一份状态文案，避免 Working / Thinking 两套措辞。
+    conversation.setActivity(active ? stateText() : "",
         agentActivity != AgentActivity.WAITING_APPROVAL);
     String modelLabel = modelName == null || modelName.isBlank()
         ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
@@ -577,7 +598,8 @@ public final class SessionPane extends VBox {
     return switch (agentActivity) {
       case READY -> I18n.get(I18nKeys.UI_AGENT_STATUS_READY);
       case CONNECTING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CONNECTING);
-      case THINKING -> I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING);
+      // 与底部活动行共用 Working：会话页签 / 标题 / 活动行不能再各叫一个名字。
+      case THINKING -> I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING);
       case RUNNING_TOOL -> activityPhrase.isBlank()
           ? I18n.get(I18nKeys.UI_SESSION_BUSY)
           : activityPhrase;
@@ -687,6 +709,15 @@ public final class SessionPane extends VBox {
   public void setSessionId(String id) {
     sessionId = id == null ? "" : id;
     rebuildDetails();
+  }
+
+  /**
+   * 当前 ACP 会话 id（会话列表合并运行态时用）。
+   *
+   * @return 会话 id；未建立时为空串
+   */
+  public String sessionId() {
+    return sessionId;
   }
 
   /**
@@ -848,6 +879,17 @@ public final class SessionPane extends VBox {
   public void setPermissionMode(PermissionMode mode) {
     permissionMode = mode == null ? PermissionMode.EDITS : mode;
     updateComposer();
+    onPermissionModeChanged.accept(permissionMode);
+  }
+
+  /**
+   * 订阅权限档位变化；调用方负责把它落到真实审批策略上。
+   *
+   * @param callback 回调；{@code null} 表示取消订阅
+   */
+  public void setOnPermissionModeChanged(Consumer<PermissionMode> callback) {
+    onPermissionModeChanged = callback == null ? mode -> {
+    } : callback;
   }
 
   /**
@@ -857,6 +899,16 @@ public final class SessionPane extends VBox {
    */
   public PermissionMode permissionMode() {
     return permissionMode;
+  }
+
+  /**
+   * 永久销毁会话页：解除浮层的场景过滤器与触发绑定，避免场景强引用整棵会话树。
+   */
+  public void dispose() {
+    modelPopover.dispose();
+    detailsPopover.dispose();
+    agentPopover.dispose();
+    permissionPopover.dispose();
   }
 
   /**

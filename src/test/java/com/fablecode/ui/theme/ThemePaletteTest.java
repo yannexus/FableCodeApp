@@ -86,8 +86,10 @@ class ThemePaletteTest {
         assertToken(tokens, "danger-soft", "rgba(228,106,106,0.12)");
         assertToken(tokens, "danger-faint", "rgba(228,106,106,0.06)");
         assertToken(tokens, "danger-border", "rgba(228,106,106,0.32)");
-        // 危险控件描边与提示块描边分开（原型 .btn-stop 的 45%）
-        assertToken(tokens, "danger-control-border", "rgba(228,106,106,0.45)");
+        // 危险实心按钮：与主按钮同样的实心结构，只换色
+        assertToken(tokens, "color-danger", "#E46A6A");
+        assertToken(tokens, "color-danger-hover", "#EE8585");
+        assertToken(tokens, "color-danger-pressed", "#C95656");
 
         // 语法高亮是独立调色板，不引用语义色（原型 .tok-*）
         assertToken(tokens, "syntax-keyword", "#C6A0FF");
@@ -105,7 +107,6 @@ class ThemePaletteTest {
         assertToken(tokens, "color-primary", "#7B7FF6");
         assertToken(tokens, "color-success", "#4CC38A");
         assertToken(tokens, "color-warning", "#D9A94E");
-        assertToken(tokens, "color-danger", "#E46A6A");
         assertToken(tokens, "accent-soft", "rgba(123,127,246,0.14)");
         assertToken(tokens, "accent-text", "#B9BCFF");
     }

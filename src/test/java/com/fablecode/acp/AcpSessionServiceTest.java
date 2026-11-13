@@ -221,6 +221,38 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 取消后立即重发必须排在旧 prompt 真正收尾之后，旧回合不能产生第二个终态。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void cancelThenResendKeepsRoundEventsScoped() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("first");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode firstPrompt = request("session/prompt");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        service.cancel();
+        assertEquals(new AcpSessionService.Event.Cancelled(), take());
+        request("session/cancel");
+        service.send("second");
+        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "第二轮应等待旧 prompt 收尾");
+
+        respond(firstPrompt, "{\"stopReason\":\"cancelled\"}");
+        JsonNode secondPrompt = request("session/prompt");
+        respond(secondPrompt, "{\"stopReason\":\"end_turn\"}");
+
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "旧回合不得污染第二轮终态");
+    }
+
+    /**
      * configOptions 数组形状：取 model 项的 option.value 与 currentValue，
      * 缺 value 时回退 name。
      */
@@ -382,6 +414,64 @@ class AcpSessionServiceTest {
                 permissionResponse.path("result").path("outcome").path("outcome").asText());
         assertEquals("allow-once",
                 permissionResponse.path("result").path("outcome").path("optionId").asText());
+
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 权限档位落到真实审批：ALL 不打扰用户，直接从协议选项里选 allow。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void permissionPolicyAllAutoApproves() throws Exception {
+        startConnection();
+        newService();
+        service.setPermissionPolicy(AcpSessionService.PermissionPolicy.ALL);
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+
+        notifyPermission(43, "call_3", "execute");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        JsonNode response = MAPPER.readTree(agentReader.readLine());
+        assertEquals("allow-once",
+                response.path("result").path("outcome").path("optionId").asText());
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "自动放行不应再弹审批");
+
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * PLAN 档位自动拒绝写入，且拒绝仍使用 Agent 提供的 reject 选项。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void permissionPolicyPlanRejectsWrites() throws Exception {
+        startConnection();
+        newService();
+        service.setPermissionPolicy(AcpSessionService.PermissionPolicy.PLAN);
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+
+        notifyPermission(44, "call_4", "edit");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        JsonNode response = MAPPER.readTree(agentReader.readLine());
+        assertEquals("reject-once",
+                response.path("result").path("outcome").path("optionId").asText());
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "自动拒绝不应再弹审批");
 
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
@@ -587,11 +677,15 @@ class AcpSessionServiceTest {
      * @throws IOException 写入失败
      */
     private void notifyPermission(long id, String toolCallId) throws IOException {
+        notifyPermission(id, toolCallId, "execute");
+    }
+
+    private void notifyPermission(long id, String toolCallId, String kind) throws IOException {
         writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + id
                 + ",\"method\":\"session/request_permission\",\"params\":{"
                 + "\"sessionId\":\"s1\",\"toolCall\":{"
                 + "\"toolCallId\":\"" + toolCallId + "\","
-                + "\"title\":\"Run command\",\"kind\":\"execute\","
+                + "\"title\":\"Run command\",\"kind\":\"" + kind + "\","
                 + "\"locations\":[{\"path\":\"C:\\\\work\\\\fablecode\"}],"
                 + "\"rawInput\":{\"command\":\"mvn -q -DskipTests compile\"}},"
                 + "\"options\":["

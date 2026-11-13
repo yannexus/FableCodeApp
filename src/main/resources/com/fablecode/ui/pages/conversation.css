@@ -172,9 +172,8 @@
     -fx-min-height: 20;
 }
 
-/* 活动短语使用次级文字，不用高饱和强调色抢正文。 */
+/* 活动短语使用次级文字；字号由 typography.css 的 f-type-label 提供。 */
 .fx-conversation-activity-text {
-    -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;
 }
 

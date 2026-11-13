@@ -112,6 +112,10 @@ public final class ConversationView extends StackPane {
   /** 当前连续工具组（独立汇总行，不额外显示 Agent 角色标题）。 */
   private ToolGroupView toolSegmentView;
 
+  /** 已定稿工具段消息 → 节点；跨正文的迟到更新要回写原段。 */
+  private final java.util.Map<ChatMessage, ToolGroupView> toolGroups =
+      new java.util.IdentityHashMap<>();
+
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
 
@@ -146,8 +150,11 @@ public final class ConversationView extends StackPane {
     thread.setAlignment(Pos.TOP_LEFT);
     activityRow.getStyleClass().add("fx-conversation-activity");
     activityRow.setAlignment(Pos.CENTER_LEFT);
-    activityLabel.getStyleClass().add("fx-conversation-activity-text");
-    activityLabel.setWrapText(true);
+    activityLabel.getStyleClass().addAll("f-type-label", "fx-conversation-activity-text");
+    activityLabel.setWrapText(false);
+    activityLabel.setEllipsisString("…");
+    HBox.setHgrow(activityLabel, Priority.ALWAYS);
+    activityLabel.setMaxWidth(Double.MAX_VALUE);
     activityRow.getChildren().addAll(activityIcon, activityLabel);
     activityRow.setVisible(false);
     activityRow.setManaged(false);
@@ -392,6 +399,7 @@ public final class ConversationView extends StackPane {
    */
   public void showEmpty(Node empty) {
     resetStreaming();
+    toolGroups.clear();
     // 空态终止旧请求的临时展示，不能让摘下的 loader 在后台继续运行或重建时复活。
     activityAnimated = false;
     activityLabel.setText("");
@@ -478,6 +486,7 @@ public final class ConversationView extends StackPane {
   public void setItems(List<ConversationItem> items) {
     showingEmpty = false;
     resetStreaming();
+    toolGroups.clear();
     // 有消息时按内容高度滚动，不再拉满视口
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
@@ -570,7 +579,6 @@ public final class ConversationView extends StackPane {
   public String endStreaming() {
     String text = streamingText.toString();
     if (streamingView != null) {
-      streamingView.body().streaming(false);
     }
     streamingView = null;
     streamingText.setLength(0);
@@ -620,6 +628,26 @@ public final class ConversationView extends StackPane {
       toolSegmentView.clearThinking();
     }
     toolSegmentView = null;
+  }
+
+  /**
+   * 就地刷新一条已定稿工具段。
+   *
+   * <p>正文插到工具段之后时，同一工具的迟到状态不能另起一组，必须回到原段更新；
+   * 只有找不到原节点时才返回 {@code false}，由调用方决定是否忽略。</p>
+   *
+   * @param previous 原消息
+   * @param updated  更新后的消息
+   * @return true 表示找到节点并已刷新
+   */
+  public boolean updateToolMessage(ChatMessage previous, ChatMessage updated) {
+    ToolGroupView group = previous == null ? null : toolGroups.remove(previous);
+    if (group == null || updated == null) {
+      return false;
+    }
+    group.update(updated.tools());
+    toolGroups.put(updated, group);
+    return true;
   }
 
   /**
@@ -706,6 +734,7 @@ public final class ConversationView extends StackPane {
     if (message.role() == MessageRole.AGENT && message.markdown().isBlank() && !message.tools().isEmpty()) {
       ToolGroupView group = new ToolGroupView();
       group.update(message.tools());
+      toolGroups.put(message, group);
       return group;
     }
     String author = message.author().isBlank() ? defaultAuthor(message) : message.author();
@@ -717,6 +746,7 @@ public final class ConversationView extends StackPane {
     if (!message.tools().isEmpty()) {
       ToolGroupView group = new ToolGroupView();
       group.update(message.tools());
+      toolGroups.put(message, group);
       view.body().addNode(group);
     }
     // 请求状态由末尾临时活动行负责，不再绘制正文光标。

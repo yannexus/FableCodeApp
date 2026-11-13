@@ -100,7 +100,7 @@
     const labels = {
       ready: 'Ready',
       connecting: 'Connecting...',
-      thinking: 'Thinking...',
+      thinking: 'Working...',
       waiting_approval: 'Waiting for approval',
       cancelling: 'Cancelling...',
       failed: 'Failed'
@@ -157,7 +157,7 @@
       activityRowEl.append(icon, document.createElement('span'));
     }
     activityRowEl.querySelector('svg').classList.toggle('spin', agentActivity !== 'waiting_approval');
-    activityRowEl.querySelector('span').textContent = agentActivity === 'thinking' ? 'Working...' : agentActivityText();
+    activityRowEl.querySelector('span').textContent = agentActivityText();
     if (activityRowEl.parentElement !== thread || thread.lastElementChild !== activityRowEl) {
       thread.append(activityRowEl);
     }
@@ -179,7 +179,7 @@
     });
     const parts = [];
     for (const [kind, verb, noun] of [
-      ['Run', 'Ran', 'command'], ['Edit', 'edited', 'file'], ['Read', 'read', 'file'],
+      ['Run', 'ran', 'command'], ['Edit', 'edited', 'file'], ['Read', 'read', 'file'],
       ['Search', 'searched', 'time'], ['Subagent', 'used', 'subagent'], ['Tool', 'used', 'tool']
     ]) {
       const n = counts[kind] || 0;

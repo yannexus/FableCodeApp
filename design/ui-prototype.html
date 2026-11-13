@@ -1027,22 +1027,12 @@
       <section class="drawer collapsed" id="drawer">
         <div class="drawer-resizer" id="drawerResizer" role="separator" aria-orientation="horizontal" aria-label="Resize drawer" aria-controls="drawer" tabindex="0"></div>
         <div class="drawer-head">
-          <button class="btn btn-dtab on" data-tab="activity"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
-          <button class="btn btn-dtab" data-tab="output"><svg class="ic"><use href="#i-terminal"/></svg>Output</button>
+          <button class="btn btn-dtab on" data-tab="output"><svg class="ic"><use href="#i-terminal"/></svg>Output</button>
           <button class="btn btn-dtab" data-tab="logs"><svg class="ic"><use href="#i-scroll"/></svg>Logs</button>
           <span class="spacer"></span>
           <button class="btn btn-tool" id="drawerCollapse" title="Collapse" aria-label="Collapse"><svg class="ic"><use href="#i-chevron-down"/></svg></button>
         </div>
-        <div class="drawer-body" id="paneActivity">
-          <div class="act-line"><span class="t">10:24:03</span><span class="s ok"><svg class="ic"><use href="#i-check-circle"/></svg></span><span class="tool">Read</span><span class="arg">src/main/java/com/fablecode/ui/ChatPanel.java</span><span class="dur">0.4s</span></div>
-          <div class="act-line"><span class="t">10:24:05</span><span class="s ok"><svg class="ic"><use href="#i-check-circle"/></svg></span><span class="tool">Edit</span><span class="arg">src/main/java/com/fablecode/acp/AcpClient.java</span><span class="dur">1.1s</span></div>
-          <div class="act-line"><span class="t">10:24:06</span><span class="s ok"><svg class="ic"><use href="#i-check-circle"/></svg></span><span class="tool">Edit</span><span class="arg">src/main/java/com/fablecode/ui/ChatPanel.java</span><span class="dur">1.8s</span></div>
-          <div class="act-line"><span class="t">10:24:08</span><span class="s ok"><svg class="ic"><use href="#i-check-circle"/></svg></span><span class="tool">Run</span><span class="arg">mvn -q -DskipTests compile</span><span class="dur">12.4s</span></div>
-          <div class="act-line"><span class="t">10:24:21</span><span class="s fail"><svg class="ic"><use href="#i-alert-circle"/></svg></span><span class="tool">Run</span><span class="arg">mvn -q -DskipTests compile</span><span class="dur">0.9s</span></div>
-          <div class="act-line"><span class="t">10:24:22</span><span class="s run" id="actRunStatus"><svg class="ic spin" id="actRunIcon"><use href="#i-loader"/></svg></span><span class="tool">Edit</span><span class="arg">src/main/java/com/fablecode/acp/AcpClient.java</span><span class="dur" id="actRunDur">Running</span></div>
-          <div class="act-line"><span class="t">10:24:23</span><span class="s"><svg class="ic"><use href="#i-x"/></svg></span><span class="tool">Edit</span><span class="arg">src/main/java/com/fablecode/ui/ChatPanel.java</span><span class="dur">Cancelled</span></div>
-        </div>
-        <div class="drawer-body" id="paneOutput" hidden>
+        <div class="drawer-body" id="paneOutput">
           <div class="pane-note">Third-party agent output (stderr, redacted). ACP protocol traffic is not shown here.</div>
 <pre class="output">[opencode] warn  MCP server "filesystem" did not respond within 5000ms
 [opencode] info  retrying model request (1/3)
@@ -1137,7 +1127,7 @@
     <div class="st"><span class="dot busy" id="sbDot"></span><span class="txt" id="sbText">Working · Running mvn -q -DskipTests compile</span></div>
     <button class="btn btn-log warn" id="logWarn" title="Open logs" hidden><svg class="ic"><use href="#i-alert"/></svg><span>Logs are read-only · kept in memory</span></button>
     <div class="spacer"></div>
-    <button class="btn btn-status" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Activity</button>
+    <button class="btn btn-status" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Drawer</button>
     <button class="btn btn-status" id="sbGit"><svg class="ic"><use href="#i-git"/></svg>Git</button>
   </footer>
 

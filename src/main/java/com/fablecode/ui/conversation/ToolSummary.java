@@ -34,27 +34,28 @@ public final class ToolSummary {
       };
       parts.add(I18n.get(key, count));
     }
-    String counts = parts.isEmpty() ? I18n.get(I18nKeys.UI_CHAT_TOOL_OTHER)
-        : String.join(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_SEPARATOR), parts);
+    if (parts.isEmpty()) {
+      parts.add(I18n.get(I18nKeys.UI_CHAT_TOOL_OTHER));
+    }
     long failed = tools.stream().filter(tool -> tool.state() == ToolState.FAILED).count();
     long cancelled = tools.stream().filter(tool -> tool.state() == ToolState.CANCELLED).count();
-    if (failed > 0) {
-      counts = I18n.get(I18nKeys.UI_TOOLS_SUMMARY_ACTIVE, counts,
-          I18n.get(I18nKeys.UI_TOOLS_SUMMARY_FAILED, failed));
-    }
-    if (cancelled > 0) {
-      counts = I18n.get(I18nKeys.UI_TOOLS_SUMMARY_ACTIVE, counts,
-          I18n.get(I18nKeys.UI_TOOLS_SUMMARY_CANCELLED, cancelled));
-    }
     ToolActivity active = tools.stream().filter(tool -> tool.state() == ToolState.RUNNING)
         .findFirst().orElse(null);
-    if (active != null) {
-      counts = I18n.get(I18nKeys.UI_TOOLS_SUMMARY_ACTIVE, counts, activityText(active));
-    } else if (tools.stream().anyMatch(tool -> tool.state() == ToolState.QUEUED)) {
-      counts = I18n.get(I18nKeys.UI_TOOLS_SUMMARY_ACTIVE, counts,
-          I18n.get(I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED));
+    String counts = String.join(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_SEPARATOR), parts);
+    List<String> suffixes = new ArrayList<>();
+    if (failed > 0) {
+      suffixes.add(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_FAILED, failed));
     }
-    return counts;
+    if (cancelled > 0) {
+      suffixes.add(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_CANCELLED, cancelled));
+    }
+    if (active != null) {
+      suffixes.add(activityText(active));
+    } else if (tools.stream().anyMatch(tool -> tool.state() == ToolState.QUEUED)) {
+      suffixes.add(I18n.get(I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED));
+    }
+    return suffixes.isEmpty() ? counts
+        : I18n.get(I18nKeys.UI_TOOLS_SUMMARY_ACTIVE, counts, String.join(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_STATUS_SEPARATOR), suffixes));
   }
 
   /** 当前操作只使用固定工具标签，不使用自由任务标题。 */

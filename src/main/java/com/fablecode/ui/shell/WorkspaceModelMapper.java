@@ -116,14 +116,6 @@ final class WorkspaceModelMapper {
      * @return 相对路径
      */
     private static String pathOf(String raw) {
-        String path = raw == null ? "" : raw.trim();
-        int arrow = path.indexOf(" -> ");
-        if (arrow >= 0) {
-            path = path.substring(arrow + 4).trim();
-        }
-        if (path.length() >= 2 && path.startsWith("\"") && path.endsWith("\"")) {
-            path = path.substring(1, path.length() - 1);
-        }
-        return path.replace('\\', '/');
+        return com.fablecode.git.GitPaths.parse(raw);
     }
 }

@@ -2,6 +2,7 @@ package com.fablecode.ui.components;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.theme.FxThemeColors;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -552,7 +553,7 @@ public final class FTabBar extends Region {
     ghost.setMouseTransparent(true);
     ghost.setPickOnBounds(false);
     Color shadow = FxThemeColors.color(getScene(), "-fx-fablex-drag-shadow",
-        Color.rgb(0, 0, 0, 0.35));
+        Color.TRANSPARENT);
     ghost.setEffect(new DropShadow(BlurType.GAUSSIAN, shadow, 12, 0.2, 0, 4));
     dragGhost = ghost;
     getChildren().add(ghost);
@@ -1170,7 +1171,7 @@ public final class FTabBar extends Region {
       }
       String text = item.tooltip();
       if (text != null && !text.isBlank()) {
-        tooltip = new Tooltip(text);
+        tooltip = FTooltip.of(text);
         Tooltip.install(this, tooltip);
       }
     }

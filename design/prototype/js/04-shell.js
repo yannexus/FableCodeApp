@@ -12,7 +12,6 @@
 
   function switchTab(k) {
     $$('.btn-dtab').forEach(t => t.classList.toggle('on', t.dataset.tab === k));
-    $('#paneActivity').hidden = k !== 'activity';
     $('#paneOutput').hidden = k !== 'output';
     $('#paneLogs').hidden = k !== 'logs';
   }
@@ -110,7 +109,7 @@
   $$('.btn-dtab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
   $('#drawerCollapse').addEventListener('click', () => setDrawer(null));
   $('#sbDrawer').addEventListener('click', () => {
-    if (drawer.classList.contains('collapsed')) setDrawer('activity');
+    if (drawer.classList.contains('collapsed')) setDrawer('output');
     else setDrawer(null);
   });
   /* 状态栏 Logs 入口已按 v2.7 删除；日志降级提示仍是可聚焦控件，点击落到 Logs 页签。 */

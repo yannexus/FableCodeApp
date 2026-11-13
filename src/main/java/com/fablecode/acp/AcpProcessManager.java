@@ -103,6 +103,12 @@ public final class AcpProcessManager implements AutoCloseable {
         return process.isAlive();
     }
 
+    /** 取消超时兜底：只发终止信号，不在调用线程等待进程退出。 */
+    public void terminateNow() {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+    }
+
     /**
      * 关闭子进程：先关闭 stdin 等其自行退出，超时后 destroy，再超时强制终止。
      */

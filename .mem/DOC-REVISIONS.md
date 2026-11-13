@@ -26,6 +26,13 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-13 · 组件标准与状态职责**：设置页的 `setRow` / `foot` 继续使用页面实现，不迁移到
+  `FFieldRow` / `FFooterBar`——两者的契约不同（前者是「标签列 + 控件列 + 消息行」，设置页是带分隔线的
+  行列表，且现有 CSS 决定首末行边框）。结论：`FFieldRow` / `FFooterBar` / `FColumnRow` / `FGroupHeader`
+  保留为备用组件，不在本轮删除，也不为「复用率」硬套。状态绘制职责维持：基础组件负责 hover / pressed /
+  selected，页面只加语义变体 class；设置导航的重复 `:hover` 已删除，保留「无左侧指示条」的 `:on` 变体。
+- **2026-11-13 · 结构尺寸单一来源**：`FToolbar` / `FField` / `FMessage` / `FStatusBar` / `FNavList` /
+  `FTabStrip` 的间距与高度以 Java 为唯一来源，删除 CSS 中同值声明；跨组件共享的仍走 token。
 - **2026-11-12 · §6.2 工具行精简**：消息内工具行只保留标题 + 参数，不显示图标、状态点 / 状态文字与耗时；展开详情在行重建时保留，工具行增加或正文增长时跟底；参数缺失回退到 rawInput 摘要，subagent 运行中显示行尾 loader。
 
 - **2026-11-12 · §10.1 错误块三段式**：错误块改为摘要 → 原生错误正文 → 动作行；原生错误脱敏限长后直接展示，删除折叠技术详情、Show details / Copy 与「Messages above are kept…」通用影响句。§10 Logs 明确 Follow 是工具条右侧的手动开关，只有再次点击才取消，滚动 / 追加 / 切页签都不自动关闭。

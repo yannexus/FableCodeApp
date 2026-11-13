@@ -69,6 +69,9 @@
     -fx-fablex-surface-pressed: #121317;
     /* 主按钮按下：原型 .btn-primary:active / .send-btn:active 的 #5b5fd6 */
     -fx-fablex-color-primary-pressed: #5B5FD6;
+    /* 危险实心按钮：与主按钮同一结构，只换色；hover 提亮、pressed 压深 */
+    -fx-fablex-color-danger-hover: #EE8585;
+    -fx-fablex-color-danger-pressed: #C95656;
 
     /* ============ 四、边框层级（原型只有两档：#2a2c33 与 #3a3d47） ============ */
     /* 常规边框 = --border */

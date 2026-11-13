@@ -14,9 +14,9 @@ class ToolSummaryTest {
   /** 队列、运行、结束时计数一致，活动后缀随状态变化。 */
   @Test
   void countsAppearBeforeCompletion() {
-    assertEquals("Ran 1 command · Queued", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.QUEUED))));
-    assertEquals("Ran 1 command · Running command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
-    assertEquals("Ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.COMPLETED))));
+    assertEquals("ran 1 command · Queued", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.QUEUED))));
+    assertEquals("ran 1 command · Running command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
+    assertEquals("ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.COMPLETED))));
   }
 
   /** 分类实时累加，尚未出现的分类不显示；完成前就有完整分类计数。 */
@@ -25,14 +25,14 @@ class ToolSummaryTest {
     List<ToolActivity> tools = List.of(tool(ToolKind.READ, ToolState.COMPLETED),
         tool(ToolKind.COMMAND, ToolState.COMPLETED), tool(ToolKind.READ, ToolState.COMPLETED),
         tool(ToolKind.EDIT, ToolState.RUNNING));
-    assertEquals("Ran 1 command, edited 1 file, read 2 files · Editing file", ToolSummary.text(tools));
+    assertEquals("ran 1 command, edited 1 file, read 2 files · Editing file", ToolSummary.text(tools));
     assertFalse(ToolSummary.text(tools).contains("searched"));
   }
 
   /** 失败和取消不伪装成成功，计数说明保留。 */
   @Test
   void failuresAndCancellationAreExplicit() {
-    assertEquals("Ran 2 commands · 1 failed · 1 cancelled", ToolSummary.text(List.of(
+    assertEquals("ran 2 commands · 1 failed · 1 cancelled", ToolSummary.text(List.of(
         tool(ToolKind.COMMAND, ToolState.FAILED), tool(ToolKind.COMMAND, ToolState.CANCELLED))));
   }
 

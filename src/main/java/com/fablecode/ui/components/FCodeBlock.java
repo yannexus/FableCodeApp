@@ -62,9 +62,6 @@ public class FCodeBlock extends VBox {
     language.setManaged(language.isVisible());
 
     copy.getStyleClass().add("f-code-copy");
-    copy.setMinHeight(22);
-    copy.setPrefHeight(22);
-    copy.setMaxHeight(22);
     copy.setOnAction(event -> copyToClipboard());
 
     reset.setOnFinished(event -> copy.setText(I18n.get(I18nKeys.ACTION_COPY)));

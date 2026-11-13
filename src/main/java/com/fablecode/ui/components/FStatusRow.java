@@ -103,6 +103,9 @@ public class FStatusRow extends VBox {
   /** 是否可展开。 */
   private boolean expandable;
 
+  /** 是否已经装过按下态处理器（可展开状态可能后置设置）。 */
+  private boolean pressInstalled;
+
   /** 是否已展开。 */
   private boolean expanded;
 
@@ -165,14 +168,21 @@ public class FStatusRow extends VBox {
     line.setPrefHeight(LINE_HEIGHT);
     line.setMaxHeight(LINE_HEIGHT);
     line.setOnMouseClicked(event -> {
-      if (expandable) {
+      // 只有主键切换详情；右键留给上下文菜单，不改变展开状态。
+      if (expandable && event.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
         setExpanded(!expanded);
       }
     });
-    // 只有可展开的行才是「可点击行」；纯展示行不装按下态
-    if (expandable) {
-      FRows.install(line);
-    }
+    line.setOnKeyPressed(event -> {
+      if (!expandable) {
+        return;
+      }
+      if (event.getCode() == javafx.scene.input.KeyCode.ENTER
+          || event.getCode() == javafx.scene.input.KeyCode.SPACE) {
+        setExpanded(!expanded);
+        event.consume();
+      }
+    });
 
     detail.getStyleClass().add("f-status-detail");
     detail.setVisible(false);
@@ -389,6 +399,12 @@ public class FStatusRow extends VBox {
     }
     twist.setVisible(value);
     twist.setManaged(value);
+    line.setFocusTraversable(value);
+    // 构造时 expandable 恒为 false，按下态必须在这里补装，否则永远不会生效。
+    if (value && !pressInstalled) {
+      FRows.install(line);
+      pressInstalled = true;
+    }
     if (!value) {
       setExpanded(false);
     }

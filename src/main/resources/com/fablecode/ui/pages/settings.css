@@ -27,6 +27,8 @@
     -fx-padding: 0 10 8 10;
 }
 
+/* 静态色由页面负责；hover / pressed 交给基础 .f-nav-item，
+   页面不再复制一份 .f-nav-item:hover（那份特异性更高，会压过组件 pressed）。 */
 .fx-settings-nav .f-nav-item {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
@@ -34,11 +36,7 @@
     -fx-font-size: 13px;
 }
 
-.fx-settings-nav .f-nav-item:hover {
-    -fx-background-color: -fx-fablex-fill;
-    -fx-text-fill: -fx-fablex-text-primary;
-}
-
+/* 原型设置页的选中态没有左侧 2px 指示条（那是活动栏的样式），保留页面变体。 */
 .fx-settings-nav .f-nav-item:on {
     -fx-background-color: -fx-fablex-accent-soft;
     -fx-text-fill: -fx-fablex-text-primary;
