@@ -162,9 +162,8 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 .tab-dot.run,.tab-dot.wait{background:var(--warning);animation:tabpulse 1.6s ease-in-out infinite}
 .tab-dot.err{background:var(--danger)}
 @keyframes tabpulse{50%{opacity:.35}}
-.tabbar-tools{flex:none;display:flex;align-items:center;gap:2px;padding:0 6px;border-left:1px solid var(--border)}
 
-/* ---------- 页签管理菜单（右键 / 更多按钮） ----------
+/* ---------- 页签右键菜单 ----------
    尺寸与条目在这里，z-index 见 06-popovers.css（该元素同时带 .popover，
    06 在本文件之后加载，写在这里会被 .popover{z-index:40} 覆盖） */
 .tab-menu{width:248px;padding:5px}
@@ -173,11 +172,6 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 .tm-item:hover,
 .tm-item.is-active{background:var(--raised);color:var(--text)}
 .tm-item svg{width:14px;height:14px;flex:none;color:var(--text-3)}
-.tm-item.on{background:var(--accent-soft);color:var(--text)}
-.tm-item .tm-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tm-item .tm-check{color:var(--accent)}
-.tm-sub{padding:4px 8px;font-size:10.5px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}
-.tm-list{max-height:220px;overflow:auto}
 
 /* ---------- 页签承载的内容区 ---------- */
 .panes{flex:1;min-height:0;min-width:0;display:flex;background:var(--canvas)}

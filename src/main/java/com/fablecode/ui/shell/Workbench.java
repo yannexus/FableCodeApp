@@ -106,6 +106,9 @@ public final class Workbench extends StackPane {
   /** 会话空态图标边长。 */
   private static final double EMPTY_ICON = 28;
 
+  /** 预览场景的示例项目名（与原型 .btn-project 的 pname 一致，仅开发期 fixture 使用）。 */
+  private static final String PREVIEW_PROJECT_NAME = "fablecode";
+
   /** 页签图标边长。 */
   private static final double TAB_ICON = 14;
 
@@ -121,10 +124,6 @@ public final class Workbench extends StackPane {
    * </p>
    */
   private final StackPane overlay = new StackPane();
-
-  /** 页签管理浮层（复用实例，见 {@link #rebuildTabMenu()}）；与右键菜单互斥。 */
-  private final com.fablecode.ui.components.FPopover tabMenuPopover =
-      new com.fablecode.ui.components.FPopover().group("tab-menu");
 
   /** 页签右键菜单：复用 FPopover，不引入原生 ContextMenu 的第二套外观。 */
   private final com.fablecode.ui.components.FPopover tabContextPopover =
@@ -316,14 +315,17 @@ public final class Workbench extends StackPane {
   /** 标题栏状态点。 */
   private final Region titleDot = new Region();
 
-  /** 标题栏项目名。 */
-  private final Label projectName = new Label("fablecode");
+  /** 标题栏项目名：未打开工作区时显示空态标题，不再用应用名冒充项目名。 */
+  private final Label projectName = new Label(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE));
 
   /** 预览场景名。 */
   private String preview = "";
 
   /** 程序化同步活动栏选中态时，抑制回调（避免「select → toggle → 收起」）。 */
   private boolean syncingBar;
+
+  /** 程序化同步右侧活动栏选中态时，抑制回调（避免收起面板时又触发 toggle）。 */
+  private boolean syncingRightBar;
 
   /** 状态栏按钮。 */
   private FButton statusDrawer;
@@ -581,7 +583,8 @@ public final class Workbench extends StackPane {
    * 中央区：页签栏 → 内容宿主 → 抽屉。
    */
   private VBox buildCenter() {
-    initTabTools();
+    // 页签栏不再放常驻工具按钮；右键页签仍是唯一的页签管理入口。
+    tabBar.setOnTabMenuRequested(this::showTabContextMenu);
     paneHost.getStyleClass().add("fx-panes");
     VBox.setVgrow(paneHost, Priority.ALWAYS);
 
@@ -612,26 +615,6 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 页签栏右侧工具：更多 + 新建会话。
-   */
-  private void initTabTools() {
-    FButton more = FButton.iconOnly(
-        LucideIcon.create(LucideIcon.Glyph.MORE, 16, "fx-tab-tool-icon"));
-    more.tooltip(I18n.get(I18nKeys.UI_TAB_MORE));
-    // 绑到按钮：展开方向、位置、再点收起全由 FPopover 负责，内容展开前重建
-    tabMenuPopover.attach(more, com.fablecode.ui.components.FPopover.Placement.BELOW)
-        .onBeforeShow(this::rebuildTabMenu);
-
-    FButton create = FButton.iconOnly(
-        LucideIcon.create(LucideIcon.Glyph.PLUS, 16, "fx-tab-tool-icon"));
-    create.tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
-    create.setOnAction(event -> newSession());
-
-    tabBar.tools().getChildren().addAll(more, create);
-    tabBar.setOnTabMenuRequested(this::showTabContextMenu);
-  }
-
-  /**
    * 页签右键菜单：关闭当前 / 关闭其它 / 全部关闭 / 新建会话。
    *
    * <p>用 {@link com.fablecode.ui.components.FPopover} 而不是 JavaFX {@code ContextMenu}：
@@ -653,22 +636,6 @@ public final class Workbench extends StackPane {
     javafx.scene.Node anchor = event.getSource() instanceof javafx.scene.Node node
         ? node : tabBar;
     tabContextPopover.showAt(anchor, event.getScreenX(), event.getScreenY());
-  }
-
-  /**
-   * 重建页签管理浮层的内容（{@link #tabMenuPopover} 展开前调用）。
-   */
-  private void rebuildTabMenu() {
-    com.fablecode.ui.components.FPopover popover = tabMenuPopover;
-    popover.clear();
-    popover.addTitle(I18n.get(I18nKeys.UI_TAB_LIST));
-    for (FTabItem item : tabBar.tabs()) {
-      popover.addItem(item.title(), null, () -> tabBar.select(item.id()));
-    }
-    popover.addSeparator();
-    popover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_OTHERS), null,
-        () -> closeOthers(tabBar.selectedId()));
-    popover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_ALL), null, tabBar::closeAll);
   }
 
   /**
@@ -764,7 +731,7 @@ public final class Workbench extends StackPane {
           bindProductionDrawers();
           sessionController.setOnStderr(this::onAgentStderr);
         }
-        // 没有工作区就不创建 ACP 会话：输入器禁用并提示先打开文件夹。
+        // 没有工作区就不创建 ACP 会话：只禁用发送并提示先打开文件夹，输入区保持常规外观。
         pane.setWorkspaceReady(projectRoot != null);
       }
       panes.put(id, pane);
@@ -778,7 +745,7 @@ public final class Workbench extends StackPane {
     }
     pane.setState(state);
     if (items.isEmpty()) {
-      // 没有工作区时不画「开始对话」：输入器已禁用，正文必须说清下一步是打开文件夹。
+      // 没有工作区时不画「开始对话」：发送已禁用，正文必须说清下一步是打开文件夹。
       boolean noWorkspace = preview.isBlank() && projectRoot == null;
       pane.showEmpty(noWorkspace
           ? emptyState(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
@@ -1030,7 +997,32 @@ public final class Workbench extends StackPane {
 
     rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, ACTIVITY_ICON, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_GIT));
-    rightBar.setOnSelected(id -> rightPanel.setCollapsed(!rightPanel.isCollapsed()));
+    rightBar.setOnSelected(id -> {
+      // 程序化清空选中时不应再切换面板；用户点击才 toggle。
+      if (syncingRightBar || id == null) {
+        return;
+      }
+      rightPanel.setCollapsed(!rightPanel.isCollapsed());
+    });
+    // 右侧图标是「面板开关」而不是「当前页签」：面板收起时必须同步清空高亮，
+    // 否则会出现截图中「没有面板打开但 Git 仍选中」的假状态。
+    rightPanel.collapsedProperty().addListener((obs, oldValue, collapsed) -> syncRightBarSelection());
+    // 左侧同理：恢复布局时面板可能被直接收起，选中态不能残留。
+    leftPanel.collapsedProperty().addListener((obs, oldValue, collapsed) ->
+        setBarSelection(collapsed ? null : (String) leftPanel.getUserData()));
+    syncRightBarSelection();
+  }
+
+  /**
+   * 右侧活动栏选中态跟随 Git 面板开合（程序化设置，不触发 toggle）。
+   */
+  private void syncRightBarSelection() {
+    syncingRightBar = true;
+    try {
+      rightBar.select(rightPanel.isCollapsed() ? null : PANEL_GIT);
+    } finally {
+      syncingRightBar = false;
+    }
   }
 
   /**
@@ -1129,7 +1121,7 @@ public final class Workbench extends StackPane {
     if (PANEL_SESSIONS.equals(id)) {
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
       leftPanel.setContent(sessionsView.count() == 0 ? SessionsPanelView.emptyState() : sessionsView);
-      setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_SESSION), null);
+      setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_SESSION), this::newSession, null);
       return;
     }
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
@@ -1137,16 +1129,25 @@ public final class Workbench extends StackPane {
         ? panelEmpty(LucideIcon.Glyph.FOLDER, I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
             I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY))
         : workspaceView);
-    setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_FILE), I18n.get(I18nKeys.UI_PANEL_REFRESH));
+    setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_FILE), null,
+        I18n.get(I18nKeys.UI_PANEL_REFRESH));
   }
 
   /**
    * 面板头工具按钮。
+   *
+   * @param firstTooltip  第一个按钮的提示
+   * @param firstAction   第一个按钮的动作（null＝占位，暂未实现）
+   * @param secondTooltip 第二个按钮的提示（null＝不显示刷新）
    */
-  private void setPanelTools(String firstTooltip, String secondTooltip) {
+  private void setPanelTools(String firstTooltip, Runnable firstAction, String secondTooltip) {
     leftPanel.tools().getChildren().clear();
     FButton add = FButton.iconOnly(lucide(LucideIcon.Glyph.PLUS, 16, "fx-tool-icon"));
     add.tooltip(firstTooltip);
+    // 页签栏右侧的「新建会话」已移除，会话面板标题行的 + 是常驻入口。
+    if (firstAction != null) {
+      add.setOnAction(event -> firstAction.run());
+    }
     leftPanel.tools().getChildren().add(add);
     if (secondTooltip != null) {
       FButton refresh = FButton.iconOnly(lucide(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
@@ -1795,6 +1796,8 @@ public final class Workbench extends StackPane {
       return;
     }
 
+    // 预览场景始终模拟「已打开示例项目」，项目名与原型 .btn-project 保持一致。
+    projectName.setText(PREVIEW_PROJECT_NAME);
     SceneSpec spec = SceneSpec.of(preview);
     showLeftPanel(spec.left());
     if (spec.leftEmptyWorkspace()) {
@@ -1874,9 +1877,10 @@ public final class Workbench extends StackPane {
     projectRoot = resolveStartupWorkspace();
     if (projectRoot != null && Files.isDirectory(projectRoot)) {
       Path name = projectRoot.getFileName();
-      if (name != null) {
-        projectName.setText(name.toString());
-      }
+      projectName.setText(name == null ? projectRoot.toString() : name.toString());
+    } else {
+      // 便携版首次启动允许没有工作区：标题栏必须说清「还没有项目」，不能继续显示 fablecode。
+      projectName.setText(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE));
     }
     loadAgentCatalog();
     sessionIndex = new SessionIndex(new ObjectMapper(), AppPaths.sessionIndexFile());

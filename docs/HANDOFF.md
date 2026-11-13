@@ -1,10 +1,24 @@
 # FableCode 交接报告
 
+## 页签工具收口与活动栏选中态（2026-11-13）
+
+- 页签栏右侧的 `⋯` / `+` 常驻按钮与页签管理浮层已删除：`Workbench` 移除 `initTabTools` / `tabMenuPopover` / `rebuildTabMenu`，
+  新建会话改由 Agent sessions 面板标题行 `+` 触发（`setPanelTools` 的 `firstAction`），右键页签动作菜单保留。
+  `I18nKeys.UI_TAB_MORE` / `UI_TAB_LIST` 与两份 bundle 条目同步删除。
+- `FActivityBar.add` 不再自动选中第一项；`Workbench.initActivityBars` 监听左右面板 `collapsedProperty`，收起清空、展开恢复。
+  右侧 Git 面板默认收起时图标不再高亮；`syncingRightBar` 防止 `select(null)` 反向触发 toggle。
+- 原型同步：删除 `tabbar-tools` / `#tabMore` / `#tabNewSession` 与更多菜单的打开页签列表；右键菜单改为
+  Close / Close others / Close all / New agent session，清理 `.tabbar-tools` / `.tm-label` / `.tm-check` / `.tm-sub` / `.tm-list` 等死样式。
+- 新增 `WorkbenchActivityBarTest`（2 项）：Git 图标随面板开合、会话面板 `+` 重建会话页签。
+- 验证：全量 **216 项 / 43 个测试类 / 0 失败 / 0 错误 / 4 跳过**；离屏 `target/smoke/tabbar-no-tools.png`、
+  `tabbar-git-open.png`、`tabbar-no-workspace.png` 目视通过。未做真窗口点击、高 DPI 与 exe 重打包验证；未提交、未推送。
+
 ## 便携版打包与首轮验收（2026-11-13）
 
 - 便携版启动不再把安装目录当工作区：新增 `AppPaths.isPackaged()`（识别 `jpackage.app-version` / `app-path`），
-  无 `-Dfablecode.project` 且无保存工作区时 `projectRoot = null`；文件树显示 `No folder open`，会话空态同步改为打开文件夹提示。
-- 无工作区时不创建 `SessionController`（避免 ACP 用安装目录做 cwd）；`SessionPane.setWorkspaceReady(false)` 禁用输入器并提示，
+  无 `-Dfablecode.project` 且无保存工作区时 `projectRoot = null`；标题栏项目按钮与文件树显示 `No folder open`，会话空态同步改为打开文件夹提示。
+- 无工作区时不创建 `SessionController`（避免 ACP 用安装目录做 cwd）；`SessionPane.setWorkspaceReady(false)` 只禁用发送并提示，
+  输入区保持常规外观与可编辑状态（borderless TextArea 的禁用底色会和 composer 外壳形成断层），
   选择文件夹后由 `switchWorkspace` 重建会话并恢复发送。历史会话双击时即使当前无工作区也会按其 cwd 切换。
 - 新增 `SessionComposerWorkspaceTest`；`resolveStartupWorkspace` 的空工作区分支由离屏图（`target/portable-empty2.png`）验证。
 - 新增 `scripts/package-portable.ps1`：`mvn package` → 复制 runtime 依赖到 `target/package` → `jlink` 裁剪 → `jpackage --type app-image --runtime-image`，产物 `dist/FableCode`（**61.5 MB**，内嵌 JDK 25.0.4.1 / 10 个模块）；脚本校验 JDK 25 与产物 `runtime/release`，`-Clean` 带重试清理旧 `dist` 与 runtime，`-FullRuntime` 可退回完整运行时排障。
@@ -25,7 +39,7 @@
   `-fx-fablex-color-danger-hover` / `-pressed`（深色提亮、浅色压深）。删除不再使用的 `danger-control-*` / `danger-soft-strong` token；
   原型 `.btn-stop` / `.btn-confirm-danger` 同步为实心。
 - 页签右键菜单落地：复用 `FPopover`（不引入原生 `ContextMenu`），菜单为 Close / Close others / Close all / New session；
-  与栏尾 `⋯` 的页签管理浮层同组互斥（`group("tab-menu")`），锚点取右击的页签节点、按屏幕坐标定位。
+  锚点取右击的页签节点、按屏幕坐标定位。页签栏右侧的 `⋯` 与 `+` 常驻按钮已移除，新建会话改由 Agent sessions 面板标题行 `+` 承担。
 - 验证：完整测试 **213 项 / 0 失败 / 0 错误 / 4 跳过 / 41 个测试类**；i18n、`git diff --check`、原型 JS 语法检查通过。
   未做真窗口目视（实心红的观感、右键菜单定位）走查。
 
@@ -156,7 +170,7 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（`mvn -o test` 195 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（2026-11-13 全量复核：`mvn -o test` **216 项 / 43 个测试类 / 0 失败 / 0 错误 / 4 项跳过**，跳过项为无 `opencode` CLI 时的 ACP 实时用例）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。

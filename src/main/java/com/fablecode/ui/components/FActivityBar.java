@@ -22,6 +22,7 @@ import javafx.scene.layout.VBox;
  * 只负责「按钮怎么排、当前哪个分区被选中」，不认分区语义（会话 / 文件 / 设置都由调用方给 id）。
  * 选中项外侧的 2px 主色指示条由样式表按停靠侧用背景层画（原型 {@code .act-btn.active::before}），
  * 按钮本身不知道停靠侧，所以这里只负责把侧别挂成 {@code f-activity-bar-left/right} 样式类。
+ * 添加按钮不会自动选中任何一项；初始选中态必须由调用方通过 {@link #select(String)} 声明。
  * </p>
  *
  * <pre>{@code
@@ -207,9 +208,8 @@ public class FActivityBar extends VBox {
       topGroup.getChildren().add(node);
     }
 
-    if (selectedId.get() == null) {
-      select(id);
-    }
+    // 不在添加时自动选中：活动栏只反映调用方声明的真实状态。
+    // 例如右侧 Git 面板默认收起，图标就不该因为「它是第一项」而亮起。
     return button;
   }
 

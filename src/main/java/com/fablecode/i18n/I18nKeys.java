@@ -1004,8 +1004,6 @@ public final class I18nKeys {
     public static final String UI_CHAT_PERMISSION_PLAN_DESC = "ui.chat.permission_plan_desc";
 
     // ---- 页签管理 ----
-    /** 页签栏：更多操作。 */
-    public static final String UI_TAB_MORE = "ui.tab.more";
     /** 页签栏：新建会话。 */
     public static final String UI_TAB_NEW_SESSION = "ui.tab.new_session";
     /** 页签菜单：关闭。 */
@@ -1014,8 +1012,6 @@ public final class I18nKeys {
     public static final String UI_TAB_CLOSE_OTHERS = "ui.tab.close_others";
     /** 页签菜单：全部关闭。 */
     public static final String UI_TAB_CLOSE_ALL = "ui.tab.close_all";
-    /** 页签菜单：打开的页签。 */
-    public static final String UI_TAB_LIST = "ui.tab.list";
 
     // ---- 无页签空态 ----
     /** 空页签区标题。 */

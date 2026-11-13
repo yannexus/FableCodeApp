@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-13 · 页签工具收口与活动栏选中态
+
+- [x] 删除页签栏右侧 `⋯` / `+` 常驻按钮、页签管理浮层与相关 i18n key；右键页签动作菜单保留（`Workbench.buildCenter`、`showTabContextMenu`、`I18nKeys`）。
+- [x] 新建会话入口移到 Agent sessions 面板标题行 `+`（`Workbench.setPanelTools`）。
+- [x] `FActivityBar.add` 不再自动选中第一项；左右面板收起 / 展开时同步清空 / 恢复选中，右侧 Git 默认收起不再亮（`FActivityBar`、`Workbench.initActivityBars`）。
+- [x] 原型同步：删除 `tabbar-tools` / `tabMore` / `tabNewSession`，右键菜单补 New agent session，清理死样式（`design/ui-prototype.html`、`design/prototype/js/04-tabs.js`、`design/prototype/css/03-shell.css`）。
+- [x] 新增 `WorkbenchActivityBarTest`；全量 **216 项 / 43 个测试类 / 0 失败 / 4 跳过**。
+- [ ] 真窗口走查页签右键菜单、左侧 `+` 新建会话、Git 图标开合与状态栏 Git 按钮的联动。
+- [ ] 重新执行 `scripts/package-portable.ps1` 后确认 `dist/FableCode` exe 中的页签栏与 Git 图标。
+
 ## 2026-11-13 · DANGER 实心与页签右键菜单
 
 - [x] `DANGER` 改为实心危险色（`base.css`、`tokens.css`、`theme-dark/light.css`、原型 09-buttons）。
@@ -633,7 +643,7 @@
 - [x] 发布说明：`docs/RELEASE-0.1.0.md`（含首轮验收记录与已知限制）
 - [x] 首轮验收：含空格路径启动、无外部 JDK、离屏出图、关窗后子进程退出、data 落在映像根
 - [x] jlink 裁剪运行时：10 个模块，整包从 134.7 MB 降到 61.5 MB，裁剪后回归通过
-- [x] 便携版首次启动保持空工作区（不把安装目录当工作区），输入器禁用并提示打开文件夹
+- [x] 便携版首次启动保持空工作区（不把安装目录当工作区），只禁用发送并提示打开文件夹
 - [ ] 手工验证：便携版选文件夹后能正常扫描、发送与恢复历史会话
 - [ ] 全新未安装 JDK 的 Windows 虚拟机复验
 - [ ] 应用图标与代码签名（JavaFX 模块化部署另行评估）

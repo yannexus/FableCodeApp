@@ -368,7 +368,8 @@ public final class SessionPane extends VBox {
     input.textProperty().addListener((obs, oldValue, value) -> updateComposer());
     send.setOnAction(event -> {
       String text = input.getText();
-      if (restoring || text == null || text.isBlank()
+      // 没有工作区就没有 ACP 会话；输入框虽可编辑，但发送必须在这里也拦一道。
+      if (!workspaceReady || restoring || text == null || text.isBlank()
           || (state != SessionState.IDLE && state != SessionState.FAILED)) {
         return;
       }
@@ -379,6 +380,7 @@ public final class SessionPane extends VBox {
     input.setOnKeyPressed(event -> {
       if (event.getCode() == javafx.scene.input.KeyCode.ENTER
           && !event.isShiftDown()
+          && workspaceReady
           && !restoring
           && (state == SessionState.IDLE || state == SessionState.FAILED)) {
         send.fire();
@@ -519,15 +521,16 @@ public final class SessionPane extends VBox {
     stop.setVisible(running && !restoring);
     stop.setManaged(running && !restoring);
 
-    input.setDisable(!workspaceReady);
-    input.setEditable(workspaceReady);
+    // 输入区始终保留常规外观与可编辑状态：borderless TextArea 一旦 :disabled，
+    // 内层 scroll-pane / content 会露出凹陷底色，和 composer 外壳之间出现一道断层。
+    // 没有工作区时只禁用 Send（canSend 为 false），让按钮表达「现在不能发」。
     agentChip.setDisable(running || !workspaceReady);
     permissionChip.setDisable(running || !workspaceReady);
     modelChip.setDisable(running || !workspaceReady);
   }
 
   /**
-   * 设置工作区是否已就绪；未就绪时输入器禁用并提示先打开文件夹。
+   * 设置工作区是否已就绪；未就绪时只禁用发送，输入区保持常规外观并提示先打开文件夹。
    *
    * @param value true 表示已有工作区
    */

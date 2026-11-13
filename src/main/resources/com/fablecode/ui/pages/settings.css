@@ -115,11 +115,16 @@
 .fx-agent-empty-title {
     -fx-text-fill: -fx-fablex-text-secondary;
     -fx-font-size: 13px;
+    /* 原型 .agent-empty 是 text-align:center */
+    -fx-alignment: center;
+    -fx-text-alignment: center;
 }
 
 .fx-agent-empty-body {
     -fx-text-fill: -fx-fablex-text-placeholder;
     -fx-font-size: 12px;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
 }
 
 .fx-settings-toolbar {

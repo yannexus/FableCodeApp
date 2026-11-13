@@ -52,11 +52,17 @@
 .fx-empty-title {
     -fx-text-fill: -fx-fablex-text-primary;
     -fx-font-size: 18px;
+    /* 原型 .empty / .empty-pane 是 text-align:center，Label 要显式设置才会逐行居中 */
+    -fx-alignment: center;
+    -fx-text-alignment: center;
 }
 
 .fx-empty-body {
     -fx-text-fill: -fx-fablex-text-placeholder;
     -fx-font-size: 13px;
+    /* 正文限宽 420 后可能折行；Label 默认逐行左对齐，必须和原型一样居中 */
+    -fx-alignment: center;
+    -fx-text-alignment: center;
 }
 
 /* 面板空态：图标 24 + 标题 13 + 说明 12，整体居中，正文限宽 196（原型 .panel-empty） */
@@ -74,11 +80,17 @@
 .fx-panel-empty-title {
     -fx-text-fill: -fx-fablex-text-secondary;
     -fx-font-size: 13px;
+    /* 原型 .panel-empty 继承 text-align:center */
+    -fx-alignment: center;
+    -fx-text-alignment: center;
 }
 
 .fx-panel-empty-body {
     -fx-text-fill: -fx-fablex-text-placeholder;
     -fx-font-size: 12px;
+    /* 左栏正文限宽 196，折行后同样要逐行居中 */
+    -fx-alignment: center;
+    -fx-text-alignment: center;
 }
 
 /* 输入器（原型 .composer / .composer-wrap） */

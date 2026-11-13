@@ -56,7 +56,7 @@ FableCode/
 | 生产模式无 CLI 启动 | 通过：界面正常，模型芯片显示 `No model`，不崩溃 |
 | 窗口关闭后进程退出 | 通过（`FableCode` 与本次启动的 `opencode` 子进程均为 0） |
 | 数据写入位置 | `<映像根>/data/`，日志写入成功（settings.json 已生成） |
-| 首次启动（无保存工作区） | 工作区与文件树为空（`No folder open`），输入器禁用并提示先打开文件夹，状态栏 `No project open`；不会把安装目录当工作区 |
+| 首次启动（无保存工作区） | 工作区与文件树为空（`No folder open`），只禁用发送并提示先打开文件夹，状态栏 `No project open`；不会把安装目录当工作区 |
 | jlink 裁剪 | 通过：运行时 10 个模块，整包 **61.5 MB**（未裁剪时 134.7 MB） |
 | 裁剪后正常回合（含 ACP 子进程） | 通过：agent 初始化、`session_list_refreshed`、关窗后子进程退出 |
 

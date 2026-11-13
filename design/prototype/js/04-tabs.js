@@ -668,28 +668,19 @@ final class GitPanel extends JPanel {
     $$('#sessionsView .session[data-dynamic]').forEach(row => row.remove());
   }
 
-  /* ---------- 页签管理菜单（右键 / 更多按钮共用）---------- */
+  /* ---------- 页签右键菜单 ---------- */
   function renderTabMenu(tab) {
-    const list = tabs.map(t => {
-      const on = t.id === activeTabId;
-      return '<div class="tm-item' + (on ? ' on' : '') + '" data-goto="' + escAttr(t.id) + '">' +
-        '<svg class="ic"><use href="' + tabIcon(t.kind) + '"/></svg>' +
-        '<span class="tm-label">' + escText(t.title) + '</span>' +
-        (on ? '<svg class="ic tm-check"><use href="#i-check"/></svg>' : '') +
-        '</div>';
-    }).join('');
     tabMenu.innerHTML =
       '<div class="tm-head">' + escText(tab.title) + '</div>' +
       '<div class="tm-item" data-tab-action="close"><svg class="ic"><use href="#i-x"/></svg><span>Close</span></div>' +
       '<div class="tm-item" data-tab-action="others"><svg class="ic"><use href="#i-panel-left"/></svg><span>Close others</span></div>' +
       '<div class="tm-item" data-tab-action="all"><svg class="ic"><use href="#i-trash"/></svg><span>Close all</span></div>' +
       '<div class="pop-sep"></div>' +
-      '<div class="tm-sub">Open tabs</div>' +
-      '<div class="tm-list">' + list + '</div>';
+      '<div class="tm-item" data-tab-action="new"><svg class="ic"><use href="#i-plus"/></svg><span>New agent session</span></div>';
   }
 
   /* 右键菜单：按屏幕坐标展开（对应 Java 侧 FPopover.showAt / openAt）。
-     更多按钮走下面的 attach，用触发按钮做锚点，两者共用同一个面板。 */
+     页签栏不再放常驻工具按钮，右键是唯一的页签管理入口。 */
   function openTabMenu(tabId, x, y) {
     const tab = tabs.find(t => t.id === tabId) || tabs.find(t => t.id === activeTabId);
     if (!tab) { closeTabMenu(); return; }
@@ -806,28 +797,14 @@ final class GitPanel extends JPanel {
 
   tabMenu.addEventListener('click', e => {
     const action = e.target.closest('[data-tab-action]');
-    if (action) {
-      const id = activeTabId;
-      closeTabMenu();
-      if (action.dataset.tabAction === 'close') closeTab(id);
-      else if (action.dataset.tabAction === 'others') closeOtherTabs(id);
-      else closeAllTabs();
-      return;
-    }
-    const goto = e.target.closest('[data-goto]');
-    if (goto) {
-      activateTab(goto.dataset.goto);
-      closeTabMenu();
-    }
+    if (!action) return;
+    const id = activeTabId;
+    closeTabMenu();
+    if (action.dataset.tabAction === 'close') closeTab(id);
+    else if (action.dataset.tabAction === 'others') closeOtherTabs(id);
+    else if (action.dataset.tabAction === 'all') closeAllTabs();
+    else newSessionTab();
   });
-
-  /* 页签「更多」按钮：内容每次展开前重建，位置 / 开关 / 键盘由 Popover 统一负责。 */
-  Popover.attach($('#tabMore'), tabMenu, {
-    placement: Popover.BELOW,
-    beforeShow: () => renderTabMenu(tabs.find(t => t.id === activeTabId) || tabs[0])
-  });
-
-  $('#tabNewSession').addEventListener('click', newSessionTab);
 
   /* 文件树：目录展开/折叠、文件开页签，以及最低限度的树键盘操作（§5.2）。
      行在 DOM 里是扁平的，用 data-depth 表示层级；折叠只把后代行 hidden，
@@ -958,6 +935,6 @@ final class GitPanel extends JPanel {
 
   $('#emptyOpenFile').addEventListener('click', () => openFileTab('src/main/java/com/fablecode/acp/AcpClient.java'));
 
-  /* 新建会话只有一个入口函数：Agent sessions 面板的「+」、面板底部 New session、
-     无页签空态按钮都带 data-new-session，行为与页签栏的「+」完全一致。 */
+  /* 新建会话只有一个入口函数：Agent sessions 面板标题行「+」与
+     无页签空态按钮都带 data-new-session；页签右键菜单也走同一函数。 */
   $$('[data-new-session]').forEach(btn => btn.addEventListener('click', newSessionTab));

@@ -5,8 +5,11 @@ import com.fablecode.i18n.I18nKeys;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -16,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 空工作区时输入器必须禁用并说明原因，不能允许在没有 cwd 的情况下发送。
+ * 空工作区时只禁用发送并说明原因，不能允许在没有 cwd 的情况下发送；
+ * 输入区保持常规外观与可编辑状态，避免 borderless TextArea 的禁用底色和 composer 外壳出现断层。
  */
 class SessionComposerWorkspaceTest {
 
@@ -42,9 +46,20 @@ class SessionComposerWorkspaceTest {
         task.get(15, TimeUnit.SECONDS);
     }
 
-    /** 没有工作区时提示先打开文件夹；选定后恢复常规提示。 */
+    /** 按文案找输入器里的发送按钮。 */
+    private static Button findSend(SessionPane pane) {
+        String label = I18n.get(I18nKeys.UI_CHAT_SEND);
+        for (Node node : pane.lookupAll(".f-button")) {
+            if (node instanceof Button button && label.equals(button.getText())) {
+                return button;
+            }
+        }
+        throw new AssertionError("找不到发送按钮");
+    }
+
+    /** 没有工作区时提示先打开文件夹、只禁用 Send；选定后恢复常规提示并允许发送。 */
     @Test
-    void workspaceReadyTogglesComposerHint() throws Exception {
+    void workspaceReadyTogglesComposerState() throws Exception {
         fx(() -> {
             SessionPane pane = new SessionPane("Test");
             StackPane root = new StackPane(pane);
@@ -57,9 +72,18 @@ class SessionComposerWorkspaceTest {
             Label hint = (Label) pane.lookup(".fx-composer-hint");
             assertEquals(I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY), hint.getText());
 
+            // 输入框不能套禁用样式，否则内层凹陷底色会和 composer 外壳形成断层。
+            TextArea input = (TextArea) pane.lookup(".f-text-area");
+            assertFalse(input.isDisabled(), "空工作区时输入框不能禁用");
+            assertTrue(input.isEditable(), "空工作区仍应允许编辑草稿");
+            // 输入草稿后 Send 仍必须禁用：没有工作区就没有 ACP 会话和 cwd。
+            input.setText("draft");
+            assertTrue(findSend(pane).isDisabled(), "空工作区时 Send 必须禁用");
+
             pane.setWorkspaceReady(true);
             assertTrue(pane.isWorkspaceReady());
             assertFalse(I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY).equals(hint.getText()));
+            assertFalse(findSend(pane).isDisabled(), "有工作区且草稿非空时 Send 应可用");
         });
     }
 }

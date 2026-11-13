@@ -103,6 +103,7 @@
 | 有限宽度下自动换行与窗口测高 | 滚动容器声明 `getContentBias()=HORIZONTAL`，按传入宽度计算正文 `prefHeight(width)`；仅覆盖测高但不声明偏向仍可能收到 `-1` | 首显按单行高度量窗口，末行被视口裁掉并出现无必要的滚动条 | HB-042 |
 | `display:flex; gap` | HBox / VBox + `-fx-spacing`（**只在一处声明**） | Java 构造器与 CSS 双声明，实际值靠优先级决定 | D-017 附带 |
 | `align-items:center` | `setAlignment(Pos.CENTER_LEFT / CENTER)` | 行内高低不齐 | — |
+| `text-align:center`（空态 / 说明块） | Label `setTextAlignment(TextAlignment.CENTER)` + `setAlignment(Pos.CENTER)`（CSS：`-fx-text-alignment` + `-fx-alignment`） | 只居中整块时，限宽折行的第二行仍左对齐；窗口变窄才暴露 | 2026-11-13 首屏（左栏 / 会话 / 无页签 / 设置空态） |
 | `overflow:hidden` + `border-radius` | 末行 `background-radius` 收圆角或 `setClip`；表格外框靠容器 | 选中行底色把外框圆角盖成直角 | HB-035 |
 | `overflow-x:auto` + `min-width:max-content` | `FScrollPane(fitToWidth=false)` + 行 `minWidth=USE_PREF_SIZE` | 长文件名被省略、分组标题悬停底色不满宽 | D-014 / D-015 |
 | `white-space:nowrap; text-overflow:ellipsis` | Label `minWidth=0` + `maxWidth=MAX` + 省略 + tooltip | 文字撑破单元格 / 截断无提示 | D-004 |
@@ -156,6 +157,7 @@
 
 - 组件变体必须显式覆盖基类的 `border` / `background` / `text-fill` 三类属性，不能只覆盖「看起来相关」的。
 - 组件给节点挂样式类时必须有兜底：类没被定义时也要有可用的默认外观（图标尤其容易「静默消失」）。
+- 活动栏 / 开关型图标**不因「它是第一项」自动选中**；选中态必须跟随真实面板开合，面板收起时同步清空（`FActivityBar`、`Workbench`）。
 
 **验收**
 

@@ -672,7 +672,7 @@ HTTP 服务（`transport=http`，无子进程）：
 - `ui.locale` 第 1 版仅接受 `en-US`；非法值回退到 `en-US` 并记录一条 `WARN` 到 `APP` 通道。第 1 版不提供语言切换 UI，配置项为后续扩展预留。
 - `ui.window` / `ui.layout` 只由生产入口读写：预览（`-Dfablecode.preview`）与离屏截图（`-Dfablecode.shot`）不读不写，保证场景图可复现。退出时保存窗口几何与面板 / 抽屉布局；数值越界按 §3.2 的 min / max 回退。
 - `ui.workspace` 是上次打开的工作区绝对路径。启动优先级：`-Dfablecode.project` > `ui.workspace`（目录存在时）> 开发环境的进程当前目录；
-  **便携版（jpackage 映像）没有 CWD 回退**：无保存工作区时保持空工作区（文件树显示 `No folder open`、输入器禁用并提示先打开文件夹、状态栏 `No project open`），
+  **便携版（jpackage 映像）没有 CWD 回退**：无保存工作区时保持空工作区（标题栏项目按钮与文件树显示 `No folder open`、只禁用发送并提示先打开文件夹、状态栏 `No project open`），
   绝不把安装目录当成工作区。标题栏项目按钮打开 `.project-pop`，`Open folder…` 通过系统目录选择器切换；切换后关闭旧页签、用新 cwd 重开会话并重扫文件树 / Git。
 - `ui.recentWorkspaces` 是最近工作区列表（最新在前，最多 5 个，去重）。菜单总是先列当前工作区（勾选），再补最近项；不存在的目录不展示。切换时把旧目录一并压入列表，不提供单独的「清空最近」动作。
 - `logging` 在启动时套用到日志子系统；在设置页保存后级别与 UI 缓冲即时生效，轮转 / 保留策略下次启动生效。`acpProtocolLevel` 的 `OFF` 在 `LogConfig` 里没有对应档位，按 `ERROR` 处理（只留错误）。

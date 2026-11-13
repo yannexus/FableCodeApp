@@ -14,7 +14,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
-- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型 25 个场景均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 进行中**：第 1 项会话服务接线（2026-11-09）、第 2 项权限往返（2026-11-10）、第 3 项真实数据源与第 4 项设置页读写 / 会话索引（2026-11-10）、流式追底与 Jump to latest（2026-11-11）均已落地；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**仍缺**：历史会话正文恢复（D-016，缺 ACP `session/load`）。
+- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型场景（`small` / `project` 除外）均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 已基本落地**：会话服务接线（2026-11-09）、权限往返（2026-11-10）、真实数据源与设置页读写 / 会话索引（2026-11-10）、历史会话恢复（2026-11-11）、流式追底与 Jump to latest（2026-11-11）、Git 自动刷新与分支切换（2026-11-11）均已接通；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**剩余项**：文件预览虚拟化、会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查（见 `.agents/TODO.md`）。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -43,7 +43,7 @@
 - git：系统 `git`，以 `git --version` 为准。
 - OpenCode CLI：需支持 `acp` 子命令（`opencode acp --help` 可验证）。**2026-10-26 已实测 `opencode acp` 可用**；版本号以本机 `opencode --version` 为准。
 - UI 组件源码就在本仓库 `src/main/java/com/fablecode/ui/components`（2026-11-02 迁移 JavaFX 后重写）；用某个组件前直接读它的源码，不要凭记忆或外部文档。
-- 本仓库已是 git 仓库：当前分支 **`feat/javafx-fx-kernel`**（JavaFX 迁移分支），远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
+- 本仓库已是 git 仓库：当前分支 **`master`**（2026-11-13 用 `git branch -a` 与 `git ls-remote --heads origin` 核对：本地与远端都只有 `master`，此前记录的 `feat/javafx-fx-kernel`、`v0.1.0` 已不存在），远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
 - **远端凭据纪律**：Gitee 访问令牌**只用于一次性推送**（走 `-c credential.helper=` + 带凭据的临时 URL，不写入 `.git/config`、不进 Windows 凭据管理器）。**任何情况下不得把令牌写进仓库文件、记忆或提交信息。**
 
 ## 已验证的 JavaFX 事实（27.0.1，2026-11-02）
@@ -114,7 +114,7 @@
 | 2026-10-25 | 项目长期记忆写入仓库根 `.mem/`（本文件 + 逐日流水） |
 | 2026-10-25 | 项目版本号 `1.0-SNAPSHOT` → `0.1.0` |
 | 2026-10-25 | Gitee 仓库 **`qsyan/FableCode` 私有**，默认分支 **`master`**；半成品阶段先私有 |
-| 2026-10-26 | 本地与远端主分支切换为 **`v0.1.0`**；本地/远端 `master` 已删除，Gitee 默认分支为 `v0.1.0` |
+| 2026-10-26 | 本地与远端主分支切换为 **`v0.1.0`**；本地/远端 `master` 已删除，Gitee 默认分支为 `v0.1.0`（2026-11-13 核对：该状态已不成立，远端仅剩 `master`） |
 | 2026-11-08 | `docs/DESIGN.md` / `docs/UI_DESIGN.md` **去掉版本号与修订记录**，正文直接改；修订历史迁到 `.mem/DOC-REVISIONS.md` |
 
 ## 架构硬边界（违反即错）
@@ -142,7 +142,7 @@
 8. 全项目 UI/布局/配色风格完全一致。
 9. 数据库结构变更同步结构代码与初始化 SQL（当前项目暂未涉及）。
 
-## 现状与待办（2026-11-02 按文件核对）
+## 历史快照与待办（2026-11-02 按文件核对；后续进展以 `.agents/TODO.md` 为准）
 
 > **完整快照与顺序见 `.agents/TODO.md`**，这里只记口径。上一版本节把 Swing 期的进度当成 FX 期已完成，
 > 已作废（11 个类在 FX 代码里不存在，见 TODO 的「进度核对记录」）。
@@ -151,10 +151,11 @@
   JavaFX 外壳（`FxWindow` + `ui/shell/Workbench`：标题栏 / 双活动栏 / 左右面板 / 页签栏 / 状态栏）；
   面板空态；会话正文 `ConversationView` + Markdown（`MarkdownRenderer`）；主题 token + `ThemePaletteTest`；
   图标 `LucideIcon`；预览 fixture（`ui/shell/PreviewFixtures`）与场景图导出。
-- **未完成 · 阶段 B 后续**：工具调用行仍未接真实 `session/update`；真机 OpenCode 权限往返待验收（需模型密钥）；
-  历史会话正文恢复（D-016，缺 ACP `session/load`）。真实数据源、设置页读写、会话索引、流式追底均已落地。
-- **测试**：`mvn -o test` → **124 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）。
-  UI 侧没有 JavaFX 渲染测试，验收靠场景图导出 + 像素量取；行为探针（如 `JumpProbe`）临时放 `target/smoke`，不入库。
+- **2026-11-02 时未完成 · 阶段 B 后续**：工具调用行尚未接真实 `session/update`；真机 OpenCode 权限往返待验收（需模型密钥）；
+  历史会话正文恢复（D-016，缺 ACP `session/load`）。**上述三项已于 2026-11-11 前后落地**，当前剩余项见 `.agents/TODO.md`。
+- **测试（2026-11-02 快照）**：`mvn -o test` → **124 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）；
+  **2026-11-13 全量复核为 216 项 / 43 个测试类 / 0 失败 / 4 跳过**。
+  UI 侧已有少量 JavaFX 行为测试（composer、活动栏 / 页签入口）；视觉验收仍靠场景图导出 + 像素量取，行为探针（如 `JumpProbe`）临时放 `target/smoke`，不入库。
 
 ## 历史：Swing 期 M2 事实（已作废，仅存档）
 
@@ -195,7 +196,7 @@
 - **抽屉**：生产路径在 `SessionController` 创建时绑定 Activity / Output（`Workbench.bindProductionDrawers`）；Activity 行按 `toolCallId` 原地替换，Output 环形队列上限 2000 行。
 - **偏好文件**：`data/settings.json` 由 `SettingsStore` 读写（损坏/缺失回退默认，原子写 + `.bak`），`SettingsRuntime.initialize()` 在启动时套用日志配置；`SettingsRuntime.save()` 落盘后重启日志子系统，级别与 UI 缓冲即时生效，轮转参数下次启动生效。
 - **预览守卫**：`fablecode.preview` 与 `fablecode.shot` 路径不读不写 settings.json；窗口几何与面板/抽屉布局只由生产入口保存（`FxApp.saveWindowState` + `Workbench.layoutSnapshot`）。
-- **工作区**：`ui.workspace` 记上次目录、`ui.recentWorkspaces` 记最近 5 个（最新在前、去重）；启动优先级 `-Dfablecode.project` > 偏好 > 当前目录。标题栏 `.fx-title-project` 接 `FPopover`（`Open folder…` + `Recent` 分组，当前项勾选），切换会关全部页签、用新 cwd 重开会话并重扫工作区。
+- **工作区**：`ui.workspace` 记上次目录、`ui.recentWorkspaces` 记最近 5 个（最新在前、去重）；启动优先级 `-Dfablecode.project` > 偏好 > 当前目录。标题栏 `.fx-title-project` 接 `FPopover`（`Open folder…` + `Recent` 分组，当前项勾选），切换会关全部页签、用新 cwd 重开会话并重扫工作区。无保存工作区（便携版首次启动）时项目按钮显示 `No folder open`；composer 输入区保持常规外观（只禁用 Send，三个芯片仍禁用），避免 borderless TextArea 的禁用底色出现断层。
 - **历史恢复**：`session/load` 需 `agentCapabilities.loadSession` 且 `cwd` 与创建时一致；Agent 在响应前用 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`，响应后同一 `sessionId` 续聊。OpenCode 2.2 的 ACP id 来自 `session_v2`，旧 `session` 表 id 会 `session not found`。
 
 ## 已知风险与坑
@@ -224,6 +225,8 @@
   切 Agent 清旧列表、版本过滤过期结果。空会话不上报索引活动；选模型通过 `session/set_config_option` 写回。
 - 文件树选择不代表打开：单击 / 方向键选中，双击 / Enter / Space 通过独立 `setOnOpen` 打开。
 - 页签关闭必须清对应缓存与控制器，活动栏重复点击仍是动作；关闭后同文件 / 设置可重开。
+- 页签栏不设常驻 `⋯` / `+` 工具按钮：新建会话的常驻入口是 Agent sessions 面板标题行 `+`，页签管理只走右键动作菜单（Close / Close others / Close all / New session）。
+- 活动栏选中态只跟面板开合走：`FActivityBar.addItem` 不再自动选中第一项；`Workbench` 监听左右面板 `collapsedProperty` 同步选中 / 清空，右侧 Git 默认收起时不亮。
 
 ## 2026-11-11 · M5 分支切换
 

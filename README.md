@@ -4,7 +4,7 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具活动行 / 输入器 / 行内权限审批与结果行）、底部抽屉（Activity / Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地，24 个原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 进行中**：会话服务接线（11-09）、权限往返与真实数据源（11-10，Agent 配置 / 工作区 / Git / 文件 / 日志）已落地；会话索引、设置页读写持久化、流式追底与 Jump to latest 仍待接。详细进度见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地；除 `small` / `project` 外，全部原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。剩余项（文件预览虚拟化、会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查）见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 特性
 
