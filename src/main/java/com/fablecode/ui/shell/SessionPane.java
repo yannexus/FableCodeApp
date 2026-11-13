@@ -152,6 +152,9 @@ public final class SessionPane extends VBox {
    */
   private boolean restoring;
 
+  /** 是否已经选定工作区；便携版首次启动为空工作区，此时不能发送。 */
+  private boolean workspaceReady = true;
+
   /** 状态变化回调（状态栏用）。 */
   private Runnable onStateChanged = () -> {
   };
@@ -506,7 +509,8 @@ public final class SessionPane extends VBox {
     boolean failed = state == SessionState.FAILED;
     // 运行/审批期间允许编辑下一条草稿，只限制发送，不给输入区套禁用样式。
     // 历史回放是「连接中」而不是「运行中」：保留发送位但禁用，不显示 Stop。
-    boolean canSend = !restoring && (idle || failed);
+    // 没有工作区时不创建 ACP 会话，发送必须禁掉，避免 Agent 用错 cwd。
+    boolean canSend = workspaceReady && !restoring && (idle || failed);
     boolean showSend = !running || restoring;
 
     send.setVisible(showSend);
@@ -515,30 +519,54 @@ public final class SessionPane extends VBox {
     stop.setVisible(running && !restoring);
     stop.setManaged(running && !restoring);
 
-    input.setDisable(false);
-    input.setEditable(true);
-    agentChip.setDisable(running);
-    permissionChip.setDisable(running);
-    modelChip.setDisable(running);
+    input.setDisable(!workspaceReady);
+    input.setEditable(workspaceReady);
+    agentChip.setDisable(running || !workspaceReady);
+    permissionChip.setDisable(running || !workspaceReady);
+    modelChip.setDisable(running || !workspaceReady);
+  }
+
+  /**
+   * 设置工作区是否已就绪；未就绪时输入器禁用并提示先打开文件夹。
+   *
+   * @param value true 表示已有工作区
+   */
+  public void setWorkspaceReady(boolean value) {
+    if (workspaceReady == value) {
+      return;
+    }
+    workspaceReady = value;
+    updateComposer();
+  }
+
+  /**
+   * 工作区是否已就绪。
+   *
+   * @return true 表示可以开始对话
+   */
+  public boolean isWorkspaceReady() {
+    return workspaceReady;
   }
 
   /** 状态 / Agent / 模型 / 权限 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
   private void updateComposerPresentation() {
-    String signature = state + "|" + restoring + "|" + agentName + "|" + modelName + "|"
-        + permissionMode + "|" + agentActivity;
+    String signature = state + "|" + restoring + "|" + workspaceReady + "|" + agentName + "|"
+        + modelName + "|" + permissionMode + "|" + agentActivity;
     if (signature.equals(composerSignature)) {
       return;
     }
     composerSignature = signature;
 
-    String hintText = restoring
-        ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
-        : switch (state) {
-          case IDLE -> I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
-          case RUNNING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_RUNNING);
-          case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
-          case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
-        };
+    String hintText = !workspaceReady
+        ? I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)
+        : restoring
+            ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
+            : switch (state) {
+              case IDLE -> I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
+              case RUNNING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_RUNNING);
+              case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
+              case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
+            };
     hint.setText(hintText);
 
     statusDot.getStyleClass().removeAll("fx-session-dot-ready", "fx-session-dot-busy",
@@ -578,15 +606,17 @@ public final class SessionPane extends VBox {
     permissionChip.getStyleClass().removeAll("fx-perm-guarded", "fx-perm-open");
     permissionChip.getStyleClass().add(permissionMode.styleClass);
 
-    input.setPromptText(restoring
-        ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RESTORING)
-        : switch (state) {
-          case IDLE, FAILED -> agentName.isBlank()
-              ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
-              : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
-          case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
-          case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
-        });
+    input.setPromptText(!workspaceReady
+        ? I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)
+        : restoring
+            ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RESTORING)
+            : switch (state) {
+              case IDLE, FAILED -> agentName.isBlank()
+                  ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
+                  : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
+              case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
+              case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
+            });
   }
 
   /**

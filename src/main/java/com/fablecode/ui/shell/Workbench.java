@@ -755,12 +755,17 @@ public final class Workbench extends StackPane {
         if (sessionController != null) {
           sessionController.close();
         }
-        sessionController = new SessionController(pane, projectRoot);
-        // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
-        sessionController.setOnSessionActivity(this::onSessionActivity);
-        // Activity / Output 抽屉接真实数据；换会话页时清空旧行
-        bindProductionDrawers();
-        sessionController.setOnStderr(this::onAgentStderr);
+        sessionController = null;
+        if (projectRoot != null) {
+          sessionController = new SessionController(pane, projectRoot);
+          // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
+          sessionController.setOnSessionActivity(this::onSessionActivity);
+          // Output 抽屉接真实数据；换会话页时清空旧行
+          bindProductionDrawers();
+          sessionController.setOnStderr(this::onAgentStderr);
+        }
+        // 没有工作区就不创建 ACP 会话：输入器禁用并提示先打开文件夹。
+        pane.setWorkspaceReady(projectRoot != null);
       }
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, title,
@@ -773,9 +778,14 @@ public final class Workbench extends StackPane {
     }
     pane.setState(state);
     if (items.isEmpty()) {
-      pane.showEmpty(emptyState(emptyTitle, agentName == null || agentName.isBlank()
-          ? I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY_NO_AGENT)
-          : I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, agentName)));
+      // 没有工作区时不画「开始对话」：输入器已禁用，正文必须说清下一步是打开文件夹。
+      boolean noWorkspace = preview.isBlank() && projectRoot == null;
+      pane.showEmpty(noWorkspace
+          ? emptyState(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
+              I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY))
+          : emptyState(emptyTitle, agentName == null || agentName.isBlank()
+              ? I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY_NO_AGENT)
+              : I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, agentName)));
     } else {
       pane.setItems(items);
     }
@@ -1068,8 +1078,9 @@ public final class Workbench extends StackPane {
         return;
       }
       SessionRecord record = sessionRecords.get(session.id());
-      // 历史会话的 cwd 可能不是当前工作区：先切工作区，服务才能用同一 cwd 恢复
-      if (preview.isBlank() && record != null && projectRoot != null
+      // 历史会话的 cwd 可能不是当前工作区：先切工作区，服务才能用同一 cwd 恢复。
+      // 便携版首次启动没有工作区时，也从历史记录里取回 cwd。
+      if (preview.isBlank() && record != null
           && record.cwd() != null && !record.cwd().isBlank()) {
         try {
           Path cwd = Path.of(record.cwd()).toAbsolutePath().normalize();
@@ -1389,6 +1400,11 @@ public final class Workbench extends StackPane {
       return;
     }
     if (sessionPane != null) {
+      if (projectRoot == null) {
+        // 便携版首次启动：没有工作区，状态栏不编造 Ready / 分支信息。
+        statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
+        return;
+      }
       // 状态栏只保留工作区信息：Agent 状态与活动文案由会话页签 / 活动行表达，不再重复。
       boolean failed = sessionPane.state() == SessionState.FAILED;
       String text = failed
@@ -1483,6 +1499,11 @@ public final class Workbench extends StackPane {
       } catch (RuntimeException e) {
         // 非法路径按未保存处理
       }
+    }
+    // 便携版首次启动没有保存过工作区：保持空工作区，让用户显式选择。
+    // 进程目录是安装目录（含 runtime），把它当工作区会显示一堆运行时文件。
+    if (AppPaths.isPackaged()) {
+      return null;
     }
     return AppPaths.projectRoot();
   }
@@ -1851,7 +1872,7 @@ public final class Workbench extends StackPane {
    */
   private void initProduction() {
     projectRoot = resolveStartupWorkspace();
-    if (Files.isDirectory(projectRoot)) {
+    if (projectRoot != null && Files.isDirectory(projectRoot)) {
       Path name = projectRoot.getFileName();
       if (name != null) {
         projectName.setText(name.toString());

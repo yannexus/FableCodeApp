@@ -1,5 +1,18 @@
 # FableCode 交接报告
 
+## 便携版打包与首轮验收（2026-11-13）
+
+- 便携版启动不再把安装目录当工作区：新增 `AppPaths.isPackaged()`（识别 `jpackage.app-version` / `app-path`），
+  无 `-Dfablecode.project` 且无保存工作区时 `projectRoot = null`；文件树显示 `No folder open`，会话空态同步改为打开文件夹提示。
+- 无工作区时不创建 `SessionController`（避免 ACP 用安装目录做 cwd）；`SessionPane.setWorkspaceReady(false)` 禁用输入器并提示，
+  选择文件夹后由 `switchWorkspace` 重建会话并恢复发送。历史会话双击时即使当前无工作区也会按其 cwd 切换。
+- 新增 `SessionComposerWorkspaceTest`；`resolveStartupWorkspace` 的空工作区分支由离屏图（`target/portable-empty2.png`）验证。
+- 新增 `scripts/package-portable.ps1`：`mvn package` → 复制 runtime 依赖到 `target/package` → `jlink` 裁剪 → `jpackage --type app-image --runtime-image`，产物 `dist/FableCode`（**61.5 MB**，内嵌 JDK 25.0.4.1 / 10 个模块）；脚本校验 JDK 25 与产物 `runtime/release`，`-Clean` 带重试清理旧 `dist` 与 runtime，`-FullRuntime` 可退回完整运行时排障。
+- 启动配置写入 `-Dfablecode.home=$ROOTDIR`：`acp/` 与 `data/` 固定在便携目录内，不写注册表、不依赖启动工作目录；`--enable-native-access=ALL-UNNAMED` 按非模块化 classpath 写法。
+- 发布说明 `docs/RELEASE-0.1.0.md`；`docs/DESIGN.md` §11 的示例命令替换为实际脚本与参数说明。
+- 验收（2026-11-13）：复制到含空格路径启动、清空 `JAVA_HOME`/PATH 后启动、离屏出图、无 CLI 生产模式、关闭窗口后本进程与本次 `opencode` 子进程退出、`data/` 落在映像根 —— 全部通过；日志 `java=25.0.4.1` 与产物 `JAVA_VERSION="25.0.4.1"` 一致。
+- 未覆盖：全新无 JDK 虚拟机、只读目录降级、`acp/` 首次创建的手工走查；无签名与图标。JavaFX 仍为 classpath 分发。
+
 ## Git 面板同步标签配色（2026-11-13）
 
 - 右栏 `git-top` 里的 `0↓ 61↑` 同步标签此前没有样式类，落到 JavaFX `Label` 默认深色文字，与原型 `.git-top .sync`（等宽 11px、`--text-3`）不一致。

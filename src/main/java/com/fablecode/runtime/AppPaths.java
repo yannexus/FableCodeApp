@@ -48,6 +48,19 @@ public final class AppPaths {
     }
 
     /**
+     * 是否运行在 jpackage 产出的应用映像中。
+     *
+     * <p>便携版启动时进程目录是安装目录，绝不能把它当成工作区；开发运行仍允许回退到当前目录。
+     * jpackage 会在启动配置里写入 {@code jpackage.app-version} / {@code jpackage.app-path}。</p>
+     *
+     * @return true 表示便携/安装包运行
+     */
+    public static boolean isPackaged() {
+        return !System.getProperty("jpackage.app-version", "").isBlank()
+                || !System.getProperty("jpackage.app-path", "").isBlank();
+    }
+
+    /**
      * 项目工作目录：{@code -Dfablecode.project=<dir>} 优先，否则进程当前目录。
      *
      * @return 绝对路径（可能不存在）

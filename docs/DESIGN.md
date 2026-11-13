@@ -671,7 +671,9 @@ HTTP 服务（`transport=http`，无子进程）：
 - `activeAgent` 引用 `acp/acp.json` 中的 `agents[].id`；引用无效时回退 `defaultAgent`。
 - `ui.locale` 第 1 版仅接受 `en-US`；非法值回退到 `en-US` 并记录一条 `WARN` 到 `APP` 通道。第 1 版不提供语言切换 UI，配置项为后续扩展预留。
 - `ui.window` / `ui.layout` 只由生产入口读写：预览（`-Dfablecode.preview`）与离屏截图（`-Dfablecode.shot`）不读不写，保证场景图可复现。退出时保存窗口几何与面板 / 抽屉布局；数值越界按 §3.2 的 min / max 回退。
-- `ui.workspace` 是上次打开的工作区绝对路径。启动优先级：`-Dfablecode.project` > `ui.workspace`（目录存在时）> 进程当前目录。标题栏项目按钮打开 `.project-pop`，`Open folder…` 通过系统目录选择器切换；切换后关闭旧页签、用新 cwd 重开会话并重扫文件树 / Git。
+- `ui.workspace` 是上次打开的工作区绝对路径。启动优先级：`-Dfablecode.project` > `ui.workspace`（目录存在时）> 开发环境的进程当前目录；
+  **便携版（jpackage 映像）没有 CWD 回退**：无保存工作区时保持空工作区（文件树显示 `No folder open`、输入器禁用并提示先打开文件夹、状态栏 `No project open`），
+  绝不把安装目录当成工作区。标题栏项目按钮打开 `.project-pop`，`Open folder…` 通过系统目录选择器切换；切换后关闭旧页签、用新 cwd 重开会话并重扫文件树 / Git。
 - `ui.recentWorkspaces` 是最近工作区列表（最新在前，最多 5 个，去重）。菜单总是先列当前工作区（勾选），再补最近项；不存在的目录不展示。切换时把旧目录一并压入列表，不提供单独的「清空最近」动作。
 - `logging` 在启动时套用到日志子系统；在设置页保存后级别与 UI 缓冲即时生效，轮转 / 保留策略下次启动生效。`acpProtocolLevel` 的 `OFF` 在 `LogConfig` 里没有对应档位，按 `ERROR` 处理（只留错误）。
 - 当前 Git / 文件树自动刷新固定每 5 秒一次（`git.statusRefreshIntervalSec` 尚未接入偏好模型，不宣称可配置）。
@@ -868,24 +870,28 @@ FableUI 和 FableCode 可以保持非模块化。`jlink` 不能直接把普通 J
 
 ### 推荐路线
 
-第一轮先使用 `jpackage --type app-image` 验证打包；如果需要进一步控制体积，再手动使用 `jlink`。
+第一轮先用 `jpackage --type app-image` 验证打包；体积优化已接入 `jlink`（便携包 134.7 → 61.5 MB）。
 
-示例命令需根据实际产物修改：
+实际命令固定在 `scripts/package-portable.ps1`（编译 → 复制运行时依赖 → jlink 裁剪 → jpackage）：
 
 ```powershell
-mvn clean package
-
-jpackage `
-  --type app-image `
-  --name FableCode `
-  --app-version 0.1.0 `
-  --input target/package `
-  --main-jar FableCode.jar `
-  --main-class com.fablecode.App `
-  --dest dist
+.\scripts\package-portable.ps1 -Clean
 ```
 
-如果手动创建运行时，应先通过依赖分析和测试确定所需模块，再使用 `jlink --output target/runtime` 创建运行时，最后将其通过 `jpackage --runtime-image target/runtime` 指定给打包器。Swing 通常需要 `java.desktop`，HTTP 客户端需要 `java.net.http`，JDBC 需要 `java.sql`；使用 `java.util.logging` 时需要 `java.logging`；`ResourceBundle` 位于 `java.base`，无需额外模块。最终模块集合以实际依赖为准。
+关键参数：
+
+- `--main-class com.fablecode.App`、`--input target/package`（应用 jar 与依赖同目录，JavaFX 走 classpath）。
+- `jlink --add-modules java.base,java.desktop,java.logging,java.prefs,java.sql,java.xml,jdk.jfr,jdk.unsupported --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output target/runtime`。
+  模块清单来自 `jdeps` 结果加运行时必需项；`jpackage` 对非模块化应用默认会塞入整个 JDK，必须用 `--runtime-image` 才会裁剪。
+- `--runtime-image target/runtime`；排查模块缺失可用 `-FullRuntime` 跳过 jlink。
+- `--java-options "-Dfile.encoding=UTF-8"`。
+- `--java-options "-Dfablecode.home=$ROOTDIR"`：把 `acp/` 与 `data/` 固定在便携目录内，不依赖启动时的工作目录。
+- `--java-options "--enable-native-access=ALL-UNNAMED"`（非模块化 classpath 运行时的正确写法；写成 `javafx.graphics` 会报未知模块）。
+- 构建与 jpackage 必须使用同一个 JDK 25；脚本启动前校验 `java -version` 含 25，并校验产物 `runtime/release`。
+
+打包结果与验收记录见 `docs/RELEASE-0.1.0.md`。
+
+如果手动调整运行时模块集合：先改脚本里的 `$Modules`，用 `jdeps --print-module-deps` 复核，再跑一次离屏启动与真实回合；JavaFX 以 classpath 分发，不需要列入 jlink 模块。最终模块集合以实际依赖为准。
 
 ### 便携发布验收
 
