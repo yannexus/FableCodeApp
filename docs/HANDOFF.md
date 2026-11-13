@@ -1,5 +1,11 @@
 # FableCode 交接报告
 
+## Git 面板同步标签配色（2026-11-13）
+
+- 右栏 `git-top` 里的 `0↓ 61↑` 同步标签此前没有样式类，落到 JavaFX `Label` 默认深色文字，与原型 `.git-top .sync`（等宽 11px、`--text-3`）不一致。
+- 新增 `.fx-git-sync`（`panels.css`：`-fx-text-fill: -fx-fablex-text-placeholder`、11px）并加入 `typography.css` 的等宽族清单。
+- 验证：完整测试 **213 项 / 0 失败 / 0 错误 / 4 跳过**；i18n 与 `git diff --check` 通过。未做真窗口取色比对。
+
 ## DANGER 实心按钮与页签右键菜单（2026-11-13）
 
 - `DANGER` 变体从「透明底 + 危险描边」改为与 `PRIMARY` 同结构的实心按钮：危险色填充 + 白字，hover / pressed 用新增的

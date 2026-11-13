@@ -59,6 +59,8 @@ public final class GitPanelView extends VBox {
     topName.setId("gitTopName");
     topName.getStyleClass().add("fx-git-top-name");
     HBox.setHgrow(topName, Priority.ALWAYS);
+    // 原型 .git-top .sync：等宽 11px、text-3；不挂样式类会落到 Label 默认深色
+    sync.getStyleClass().add("fx-git-sync");
     HBox top = new HBox(7,
         LucideIcon.create(LucideIcon.Glyph.GIT, 15, "fx-git-top-icon"),
         topName,

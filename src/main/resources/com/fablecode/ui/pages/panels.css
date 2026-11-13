@@ -52,6 +52,11 @@
     -fx-font-size: 12px;
 }
 
+.fx-git-sync {
+    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-font-size: 11px;
+}
+
 .fx-git-state {
     -fx-padding: 8 12;
     -fx-spacing: 3;
