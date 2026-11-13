@@ -135,6 +135,35 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 推理增量单独成事件，供工具组总行在思考 / 工具统计之间切换。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void streamsThoughtChunks() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\","
+                + "\"type\":\"select\",\"options\":[{\"value\":\"gpt-4o\"}],"
+                + "\"currentValue\":\"gpt-4o\"}]}");
+        JsonNode prompt = request("session/prompt");
+
+        notifyThought("Check the failing test");
+        notifyThought(" first.");
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of("gpt-4o"), "gpt-4o"), take());
+        assertEquals(new AcpSessionService.Event.ThoughtChunk("Check the failing test"), take());
+        assertEquals(new AcpSessionService.Event.ThoughtChunk(" first."), take());
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
      * 提示词被 Agent 拒绝时，Failed 事件带上原生错误码与消息，供错误块展示。
      *
      * @throws Exception 读写失败
@@ -523,6 +552,18 @@ class AcpSessionServiceTest {
     private void notifyChunk(String text) throws IOException {
         writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
                 + "\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\","
+                + "\"content\":{\"type\":\"text\",\"text\":\"" + text + "\"}}}}");
+    }
+
+    /**
+     * 推一段 agent_thought_chunk 通知。
+     *
+     * @param text 思考片段
+     * @throws IOException 写入失败
+     */
+    private void notifyThought(String text) throws IOException {
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
+                + "\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"agent_thought_chunk\","
                 + "\"content\":{\"type\":\"text\",\"text\":\"" + text + "\"}}}}");
     }
 

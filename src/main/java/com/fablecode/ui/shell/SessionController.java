@@ -52,6 +52,9 @@ final class SessionController {
     /** 错误块技术详情上限：保留原生错误主体，避免异常栈撑爆布局。 */
     private static final int FAILURE_DETAIL_MAX = 2_000;
 
+    /** 推理缓冲上限：只保留最近一段，避免长思考反复截取全文。 */
+    private static final int THOUGHT_BUFFER_MAX = 4_000;
+
     /** 当前会话页。 */
     private final SessionPane pane;
 
@@ -90,6 +93,14 @@ final class SessionController {
 
     /** 工具段在 items 中的插入位置（-1 表示未打开）；审批块可能插在工具段之后。 */
     private int toolSegmentIndex = -1;
+
+    /**
+     * 当前推理段累积文本；只用于工具组总行的临时思考态，不写入消息历史。
+     */
+    private final StringBuilder thought = new StringBuilder();
+
+    /** 当前 Agent 正文段的首字时间；历史回放未提供时间时留空，不伪造。 */
+    private String responseTime = "";
 
     /** 工具活动回调（Activity 抽屉）；默认什么都不做。 */
     private Consumer<ToolActivityUpdate> onToolActivity = update -> {
@@ -240,6 +251,8 @@ final class SessionController {
         }
         restoring = true;
         lastPrompt = "";
+        thought.setLength(0);
+        responseTime = "";
         activeApproval = null;
         toolCalls.clear();
         toolSegmentOpen = false;
@@ -274,6 +287,8 @@ final class SessionController {
         sending = true;
         cancelling = false;
         lastPrompt = text;
+        thought.setLength(0);
+        responseTime = "";
         toolCalls.clear();
         toolSegmentOpen = false;
         toolSegmentIndex = -1;
@@ -281,6 +296,8 @@ final class SessionController {
         // 第一次发送要把空态换成消息列表；之后整表重建，保持 items 为唯一真源
         pane.setItems(items);
         pane.conversation().beginStreaming();
+        // 主动发送是明确的「回到最新」意图；后续仍允许用户上滚暂停跟底。
+        pane.conversation().scrollToLatest();
         pane.setState(WorkbenchModel.SessionState.RUNNING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
         service.send(text);
@@ -299,6 +316,7 @@ final class SessionController {
         }
         // 立刻放开输入器；终态事件 Cancelled 随后到达并结束流式消息
         cancelling = true;
+        clearThought();
         pane.setAgentActivity(WorkbenchModel.AgentActivity.CANCELLING, "");
         // 保持 RUNNING 直到 Cancelled 事件到达，让标题栏显示 CANCELLING。
         service.cancel();
@@ -325,9 +343,23 @@ final class SessionController {
                     pane.setModelOptions(models.models(), models.current());
             case AcpSessionService.Event.TextChunk chunk -> {
                 syncActivity();
+                clearThought();
                 // 工具段之后的正文另起一条消息，保持「文字 → 工具 → 文字」的真实顺序
                 closeToolSegment();
-                pane.conversation().appendStreamingChunk(chunk.text());
+                if (!restoring && responseTime.isEmpty()) {
+                    responseTime = now();
+                }
+                pane.conversation().appendStreamingChunk(chunk.text(), responseTime);
+            }
+            case AcpSessionService.Event.ThoughtChunk chunk -> {
+                // 历史回放不重放思考；首个工具调用前也没有总行可显示。
+                if (!restoring && toolSegmentOpen) {
+                    thought.append(chunk.text());
+                    if (thought.length() > THOUGHT_BUFFER_MAX) {
+                        thought.delete(0, thought.length() - THOUGHT_BUFFER_MAX);
+                    }
+                    pane.setToolThinking(thought.toString());
+                }
             }
             case AcpSessionService.Event.ToolUpdated tool -> onToolUpdated(tool.state());
             case AcpSessionService.Event.UserMessageChunk user -> onUserMessage(user.text());
@@ -377,6 +409,7 @@ final class SessionController {
      * @param state 已解析快照
      */
     private void onToolUpdated(AcpSessionService.ToolCallState state) {
+        clearThought();
         ToolCallEntry entry = toolCalls.computeIfAbsent(state.toolCallId(),
                 id -> new ToolCallEntry(id, projectRoot));
         entry.merge(state, Instant.now());
@@ -411,6 +444,17 @@ final class SessionController {
         if (sending) {
             pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
         }
+    }
+
+    /**
+     * 清空当前推理段并让工具组总行回到工具统计。
+     *
+     * <p>思考只存在于本轮工具段内：正文开始、工具事件、审批、取消与终态都要清掉，
+     * 避免旧推理停留在总行。</p>
+     */
+    private void clearThought() {
+        thought.setLength(0);
+        pane.setToolThinking("");
     }
 
     /**
@@ -472,6 +516,7 @@ final class SessionController {
      * @param event 权限事件
      */
     private void requestPermission(AcpSessionService.Event.PermissionRequested event) {
+        clearThought();
         finalizeStreaming();
         List<ApprovalOption> options = new ArrayList<>();
         for (AcpSessionService.PermissionOption option : event.options()) {
@@ -549,8 +594,9 @@ final class SessionController {
     private void finalizeStreaming() {
         String markdown = pane.conversation().endStreaming();
         if (!markdown.isBlank()) {
-            items.add(ChatMessage.agent(markdown, ""));
+            items.add(ChatMessage.agent(markdown, responseTime));
         }
+        responseTime = "";
     }
 
     /**
@@ -589,6 +635,7 @@ final class SessionController {
     private void finish() {
         boolean wasRestoring = restoring;
         sending = false;
+        clearThought();
         if (wasRestoring) {
             pane.setRestoring(false);
         }
@@ -596,10 +643,7 @@ final class SessionController {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
-        String markdown = pane.conversation().endStreaming();
-        if (!markdown.isBlank()) {
-            items.add(ChatMessage.agent(markdown, ""));
-        }
+        finalizeStreaming();
         closeToolSegment();
         cancelling = false;
         // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
@@ -620,15 +664,13 @@ final class SessionController {
         sending = false;
         restoring = false;
         cancelling = false;
+        clearThought();
         pane.setRestoring(false);
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
-        String markdown = pane.conversation().endStreaming();
-        if (!markdown.isBlank()) {
-            items.add(ChatMessage.agent(markdown, ""));
-        }
+        finalizeStreaming();
         closeToolSegment();
         emitActivity(pane.agentName(), "");
         // 原生错误直接作为错误块正文，先脱敏并限长；失败态仍可编辑输入器直接重试。

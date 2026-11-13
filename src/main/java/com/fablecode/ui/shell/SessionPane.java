@@ -540,7 +540,10 @@ public final class SessionPane extends VBox {
         ? agentName + " \u00b7 " + stateText()
         : stateText());
     boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
-    conversation.setActivity(active ? stateText() : "",
+    // 底部使用通用 Working，与工具汇总行的模型 Thinking 区分；其它阶段仍显示具体动作。
+    String activityText = agentActivity == AgentActivity.THINKING
+        ? I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING) : stateText();
+    conversation.setActivity(active ? activityText : "",
         agentActivity != AgentActivity.WAITING_APPROVAL);
     String modelLabel = modelName == null || modelName.isBlank()
         ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
@@ -971,6 +974,15 @@ public final class SessionPane extends VBox {
       }
     }
     runningSummary = running.isBlank() ? queued : running;
+  }
+
+  /**
+   * 更新当前工具段的临时思考文本；没有工具段时无效果。
+   *
+   * @param text 推理全文；空串表示退出思考态
+   */
+  public void setToolThinking(String text) {
+    conversation.setToolThinking(text);
   }
 
   /**

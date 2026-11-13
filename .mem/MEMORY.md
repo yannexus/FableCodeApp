@@ -90,7 +90,7 @@
 - **`initialize` 字段**：ACP v1 官方字段为 `protocolVersion` / `clientCapabilities` / `clientInfo`（早期设计文档写成 `capabilities` / `info`，已在 `DESIGN.md` §6.3 修正）。OpenCode 2.x 实测接受该字段组合。
 - **`session/new`**：必须带绝对路径 `params.cwd` 与 `mcpServers`（可为空数组）；返回 `sessionId` 与 `configOptions`（模型 / 推理强度 / 模式）。
 - **`session/prompt`**：`prompt` 必须是内容块数组，例如 `[{"type":"text","text":"..."}]`；结果返回 `stopReason`。**它没有客户端截止时间**：回合时长由模型与工具决定，固定超时只会让本地 future 失败而不会终止 Agent，必须靠 `session/cancel` 或连接关闭结束（2026-11-13 实测日志，HB-043）。
-- **`session/update`**：通知形态 `params.sessionId` + `params.update.sessionUpdate`；文本增量在 `update.content.text`。
+- **`session/update`**：通知形态 `params.sessionId` + `params.update.sessionUpdate`；文本增量在 `update.content.text`。OpenCode 会把 `session.reasoning.delta` 映射为 `agent_thought_chunk`，`content.text` 是推理增量；历史回放同样会发，UI 只在实时回合使用、恢复时忽略（2026-11-13）。
 - **OpenCode 可用性**：`opencode acp`（无额外参数）可启动；未登录时也可用内置免费模型；`session/new` 默认模型由 CLI 决定。免费模型上游可能 503 并重试。
 - **Windows 启动**：npm 安装的 `opencode` 实际入口是 `opencode.cmd`，ProcessBuilder 需经 `cmd.exe /d /c`；已由 `PlatformCommandResolver` 处理并通过实测。
 - **实测用例**：`OpenCodeAcpLiveTest`（默认握手 + 建会话；`FABLECODE_LIVE_PROMPT=true` 时跑完整提示词往返）。

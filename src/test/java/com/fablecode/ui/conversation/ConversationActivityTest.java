@@ -136,7 +136,8 @@ class ConversationActivityTest {
         pane.setAgentActivity(state, I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND));
         assertEquals(1, pane.lookupAll(".fx-conversation-activity").size());
         Label label = (Label) pane.lookup(".fx-conversation-activity-text");
-        assertEquals(pane.activityText(), label.getText());
+        assertEquals(state == AgentActivity.THINKING
+            ? I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING) : pane.activityText(), label.getText());
         assertTrue(label.isVisible());
         assertEquals(state != AgentActivity.WAITING_APPROVAL, pane.conversation().isActivityAnimating());
       }
@@ -277,6 +278,47 @@ class ConversationActivityTest {
       assertFalse(stopButton.isVisible());
       sendButton.fire();
       assertEquals(List.of("draft"), sent);
+    });
+  }
+
+  /** 工具组总行在思考态与工具统计之间切换，图标用 sparkles / 箭头区分。 */
+  @Test
+  void toolSummaryAlternatesThinkingAndStats() throws Exception {
+    fx(() -> {
+      ToolGroupView group = new ToolGroupView();
+      StackPane root = new StackPane(group);
+      Scene scene = new Scene(root, 900, 300);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+      }
+      var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
+      group.update(List.of(new ToolActivity("", "", "mvn test", ToolKind.COMMAND,
+          ToolState.COMPLETED, "", "", List.of())));
+      root.applyCss();
+      root.layout();
+      assertTrue(summary.getText().contains("Ran 1 command"));
+      assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
+      assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
+
+      group.setThinking("I should inspect the failing test first.\nThen update the guard.");
+      assertTrue(group.isThinking());
+      assertTrue(summary.getText().startsWith("Thinking · "));
+      assertTrue(summary.getText().contains("Then update the guard."));
+      assertFalse(summary.getText().contains("\n"));
+      assertFalse(group.lookup(".fx-tool-summary-chevron").isVisible());
+      assertTrue(group.lookup(".fx-tool-summary-sparkles").isVisible());
+
+      group.update(List.of(new ToolActivity("", "", "mvn test", ToolKind.COMMAND,
+          ToolState.RUNNING, "", "", List.of())));
+      assertTrue(summary.getText().contains("Running command"));
+      assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
+      assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
+
+      group.clearThinking();
+      assertFalse(group.isThinking());
+      assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
+      assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
     });
   }
 
@@ -541,6 +583,76 @@ class ConversationActivityTest {
       ConversationView view = ref.get();
       var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
       assertEquals(0.35, scroll.getVvalue(), 0.001);
+      assertTrue(view.lookup(".fx-jump-latest").isVisible());
+    });
+  }
+
+  /** Agent 首字时间在流式过程中不变，定稿后的历史重建保留同一个时间。 */
+  @Test
+  void assistantTimeSurvivesStreamingAndRebuild() throws Exception {
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 900, 500);
+      view.appendStreamingChunk("Hello", "09:42");
+      root.applyCss();
+      root.layout();
+      Label time = (Label) view.lookup(".f-message-time");
+      assertEquals("09:42", time.getText());
+      assertTrue(time.isVisible());
+      view.appendStreamingChunk(" world", "09:43");
+      assertEquals("09:42", time.getText());
+      String markdown = view.endStreaming();
+      view.setItems(List.of(ChatMessage.agent(markdown, "09:42")));
+      assertEquals("09:42", ((Label) view.lookup(".f-message-time")).getText());
+      view.setItems(List.of(ChatMessage.agent("Restored without timestamp", "")));
+      assertFalse(view.lookup(".f-message-time").isVisible());
+    });
+  }
+
+  /** 发送后首次溢出、Markdown 延后布局及输入器改变视口高度均保持沉底，上滚仍可暂停。 */
+  @Test
+  void followingSurvivesDelayedLayoutAndViewportResize() throws Exception {
+    var ref = new java.util.concurrent.atomic.AtomicReference<ConversationView>();
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 700, 280);
+      view.setItems(List.of(ChatMessage.user("Send", "09:42")));
+      view.beginStreaming();
+      view.scrollToLatest();
+      view.appendStreamingChunk("Long response\n\n".repeat(70), "09:42");
+      root.applyCss();
+      root.layout();
+      ref.set(view);
+    });
+    fx(() -> { });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      assertEquals(1, scroll.getVvalue(), 0.001);
+      view.appendStreamingChunk("\n\n```java\n" + "int n = 1;\n".repeat(60) + "```", "09:43");
+      // 模拟草稿自动长高令会话视口缩小，再次换行/布局。
+      view.getScene().getRoot().resize(420, 180);
+      view.getScene().getRoot().layout();
+    });
+    fx(() -> { });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      assertEquals(1, scroll.getVvalue(), 0.001);
+      scroll.setVvalue(0.2);
+      view.appendStreamingChunk("\n\nMore text".repeat(20));
+      view.getScene().getRoot().layout();
+    });
+    fx(() -> { });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      assertTrue(scroll.getVvalue() < 0.9);
       assertTrue(view.lookup(".fx-jump-latest").isVisible());
     });
   }

@@ -22,6 +22,7 @@
     tab.mode = s.mode;
     activateTab(tab.id);
     // 细粒度 Agent 阶段（Running Edit / Thinking / Cancelling）：页签状态只给生命周期。
+    activeThought = s.thought || '';
     if (s.activity) setAgentActivity(s.activity, s.tool);
 
     showLeft(s.left || 'ws');

@@ -189,6 +189,8 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_CONNECTING = "ui.agent.status.connecting";
     /** Agent 正在思考。 */
     public static final String UI_AGENT_STATUS_THINKING = "ui.agent.status.thinking";
+    /** 会话底部通用工作提示，不与工具组思考文本混用。 */
+    public static final String UI_CHAT_ACTIVITY_WORKING = "ui.chat.activity.working";
     /** Agent 正在运行工具。 */
     public static final String UI_AGENT_STATUS_RUNNING_TOOL = "ui.agent.status.running_tool";
     /** Agent 正在执行命令。 */
@@ -435,6 +437,8 @@ public final class I18nKeys {
     public static final String UI_TOOLS_SUMMARY_CANCELLED = "ui.tools.summary.cancelled";
     /** 计数与当前操作的连接格式。 */
     public static final String UI_TOOLS_SUMMARY_ACTIVE = "ui.tools.summary.active";
+    /** 工具组总行在思考态下的格式（参数是推理文本尾部）。 */
+    public static final String UI_TOOLS_SUMMARY_THINKING = "ui.tools.summary.thinking";
     /** 分类计数分隔符。 */
     public static final String UI_TOOLS_SUMMARY_SEPARATOR = "ui.tools.summary.separator";
     /** 展开工具组的无障碍提示。 */

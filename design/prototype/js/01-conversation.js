@@ -91,6 +91,7 @@
      状态栏与标题栏共用同一套文案，避免三处各写一份。 */
   let agentActivity = 'ready';
   let activeTool = '';
+  let activeThought = '';
 
   function agentActivityText() {
     if (agentActivity === 'running_tool') {
@@ -156,7 +157,7 @@
       activityRowEl.append(icon, document.createElement('span'));
     }
     activityRowEl.querySelector('svg').classList.toggle('spin', agentActivity !== 'waiting_approval');
-    activityRowEl.querySelector('span').textContent = agentActivityText();
+    activityRowEl.querySelector('span').textContent = agentActivity === 'thinking' ? 'Working...' : agentActivityText();
     if (activityRowEl.parentElement !== thread || thread.lastElementChild !== activityRowEl) {
       thread.append(activityRowEl);
     }
@@ -195,7 +196,14 @@
     document.querySelectorAll('.tool-group').forEach(group => {
       const active = !group.closest('.thread').hidden && ['running', 'waiting'].includes(currentMode);
       const counts = toolGroupCounts(group);
-      group.querySelector('summary').textContent = active ? `${counts} · ${label}` : counts;
+      const summary = group.querySelector('summary');
+      // 思考时总行临时换成推理文本；工具执行 / 等待审批优先显示统计。
+      const thinking = active && agentActivity === 'thinking' && !!activeThought;
+      summary.classList.toggle('is-thinking', thinking);
+      summary.textContent = thinking
+        ? `Thinking · ${activeThought}`
+        : active ? `${counts} · ${label}` : counts;
+      summary.title = thinking ? activeThought : summary.textContent;
     });
     headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
     headState.textContent = label;

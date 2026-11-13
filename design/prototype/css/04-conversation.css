@@ -72,6 +72,9 @@
 /* 总行使用 4×8 路径，分项保留 13px Lucide；实际箭头尺寸体现主次层级。 */
 .tool-summary::before{content:'';display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-3px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M5 3 L9 7 L5 11' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") center/contain no-repeat}
 .tool-group[open]>.tool-summary::before{transform:rotate(90deg)}
+/* 思考态：箭头换成 sparkles，展开时也不旋转。 */
+.tool-summary.is-thinking::before{transform:none;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z'/%3E%3Cpath d='M5 3v4'/%3E%3Cpath d='M19 17v4'/%3E%3Cpath d='M3 5h4'/%3E%3Cpath d='M17 19h4'/%3E%3C/svg%3E") center/contain no-repeat}
+.tool-group[open]>.tool-summary.is-thinking::before{transform:none}
 .tool-summary:hover{background:var(--fill);color:var(--text)}
 /* 汇总行不显示 focus 描边，原生 summary 键盘操作仍保留。 */
 .tool-summary:focus,.tool-summary:focus-visible{outline:none}

@@ -1,5 +1,7 @@
 package com.fablecode.ui.conversation;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FStatusRow;
 import com.fablecode.ui.icon.LucideIcon;
@@ -13,10 +15,17 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /** 默认收起的连续工具组：汇总计数实时更新，总组和子行的展开状态各自保留。 */
 public final class ToolGroupView extends VBox {
+  /** 总行思考文本最多展示的尾部字符数；超长时标签仍单行省略。 */
+  private static final int THINKING_TAIL_MAX = 120;
+
+  /** 思考 tooltip 全文上限，避免异常长的推理撑爆浮层。 */
+  private static final int THINKING_FULL_MAX = 4_000;
+
   /** 可键盘操作的汇总按钮。 */
   private final FButton summary = FButton.of("", FButton.Variant.BARE);
 
@@ -25,6 +34,28 @@ public final class ToolGroupView extends VBox {
 
   /** 展开箭头，不使用文本字符模拟图标。 */
   private final javafx.scene.shape.SVGPath chevron = new javafx.scene.shape.SVGPath();
+
+  /** 思考态图标（Lucide sparkles），与箭头共用 14px 槽位。 */
+  private final Node sparkles = LucideIcon.create(LucideIcon.Glyph.SPARKLES, 14,
+      "fx-tool-summary-icon");
+
+  /** 图标槽：同一位置切换箭头 / sparkles，不改变行高。 */
+  private final StackPane iconSlot = new StackPane();
+
+  /** 当前工具统计文本。 */
+  private String statsText = "";
+
+  /** 是否有运行中 / 排队中的工具；有工具时统计优先于思考。 */
+  private boolean toolsActive;
+
+  /** 当前是否处于思考态。 */
+  private boolean thinking;
+
+  /** 思考全文（tooltip 用）。 */
+  private String thinkingFull = "";
+
+  /** 思考尾部（总行展示用）。 */
+  private String thinkingDisplay = "";
 
   /** 当前组内子项展开状态按首次出现的序号保存，目标/标题变化不重置。 */
   private final Map<Integer, Boolean> expandedRows = new LinkedHashMap<>();
@@ -40,12 +71,15 @@ public final class ToolGroupView extends VBox {
     chevron.setContent("M0 0 L4 4 L0 8");
     chevron.setFill(javafx.scene.paint.Color.TRANSPARENT);
     chevron.setStrokeWidth(1.2);
-    chevron.getStyleClass().add("fx-tool-summary-icon");
-    javafx.scene.layout.StackPane arrowSlot = new javafx.scene.layout.StackPane(chevron);
-    arrowSlot.setMinSize(14, 14);
-    arrowSlot.setPrefSize(14, 14);
-    arrowSlot.setMaxSize(14, 14);
-    summary.setGraphic(arrowSlot);
+    chevron.getStyleClass().addAll("fx-tool-summary-icon", "fx-tool-summary-chevron");
+    sparkles.getStyleClass().add("fx-tool-summary-sparkles");
+    sparkles.setVisible(false);
+    sparkles.setManaged(false);
+    iconSlot.setMinSize(14, 14);
+    iconSlot.setPrefSize(14, 14);
+    iconSlot.setMaxSize(14, 14);
+    iconSlot.getChildren().addAll(chevron, sparkles);
+    summary.setGraphic(iconSlot);
     summary.setWrapText(false);
     summary.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
     summary.setAlignment(Pos.CENTER_LEFT);
@@ -62,13 +96,14 @@ public final class ToolGroupView extends VBox {
    * @param tools 当前组工具（顺序稳定）
    */
   public void update(List<ToolActivity> tools) {
-    String text = ToolSummary.text(tools);
-    summary.setText(text);
-    summary.setAccessibleText(text);
-    summary.setTooltip(new Tooltip(text));
+    List<ToolActivity> snapshot = tools == null ? List.of() : tools;
+    statsText = ToolSummary.text(snapshot);
+    toolsActive = snapshot.stream().anyMatch(tool ->
+        tool.state() == ToolState.RUNNING || tool.state() == ToolState.QUEUED);
+    refreshSummary();
     rows.getChildren().clear();
-    for (int index = 0; index < tools.size(); index++) {
-      ToolActivity tool = tools.get(index);
+    for (int index = 0; index < snapshot.size(); index++) {
+      ToolActivity tool = snapshot.get(index);
       int rowIndex = index;
       FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target()).compact();
       row.getStyleClass().add("fx-tool-row");
@@ -84,6 +119,83 @@ public final class ToolGroupView extends VBox {
       row.onExpanded(value -> expandedRows.put(rowIndex, value));
       rows.getChildren().add(row);
     }
+  }
+
+  /**
+   * 进入思考态：总行显示推理文本尾部，箭头切换为 sparkles。
+   *
+   * <p>工具运行 / 排队时仍优先显示工具统计；思考文本只影响“没有工具在跑”的间隙。</p>
+   *
+   * @param text 当前推理全文；空串表示退出思考态
+   */
+  public void setThinking(String text) {
+    String value = normalize(text);
+    if (value.isBlank()) {
+      clearThinking();
+      return;
+    }
+    thinkingFull = value.length() > THINKING_FULL_MAX
+        ? value.substring(value.length() - THINKING_FULL_MAX) : value;
+    thinkingDisplay = tail(value, THINKING_TAIL_MAX);
+    thinking = true;
+    refreshSummary();
+  }
+
+  /** 退出思考态，总行回到工具统计，图标恢复为箭头。 */
+  public void clearThinking() {
+    if (!thinking && thinkingFull.isBlank() && thinkingDisplay.isBlank()) {
+      return;
+    }
+    thinking = false;
+    thinkingFull = "";
+    thinkingDisplay = "";
+    refreshSummary();
+  }
+
+  /**
+   * 是否处于思考态（验收与回归用）。
+   *
+   * @return true 表示总行正在展示推理文本
+   */
+  public boolean isThinking() {
+    return thinking;
+  }
+
+  /** 按“工具运行优先、其次思考、最后统计”的规则刷新总行。 */
+  private void refreshSummary() {
+    boolean showThinking = thinking && !thinkingDisplay.isBlank() && !toolsActive;
+    String text = showThinking
+        ? I18n.get(I18nKeys.UI_TOOLS_SUMMARY_THINKING, thinkingDisplay)
+        : statsText;
+    summary.setText(text);
+    summary.setAccessibleText(text);
+    summary.setTooltip(new Tooltip(showThinking ? thinkingFull : statsText));
+    chevron.setVisible(!showThinking);
+    chevron.setManaged(!showThinking);
+    sparkles.setVisible(showThinking);
+    sparkles.setManaged(showThinking);
+  }
+
+  /** 把换行 / 制表符折成单行，避免总行被显式换行撑高。 */
+  private static String normalize(String text) {
+    return text == null ? "" : text.replaceAll("\\s+", " ").trim();
+  }
+
+  /** 取尾部字符，前面用省略号提示已截断；避免从代理对或单词中间切开。 */
+  private static String tail(String text, int max) {
+    if (text.length() <= max) {
+      return text;
+    }
+    int start = text.length() - max;
+    if (start > 0 && start < text.length() && Character.isLowSurrogate(text.charAt(start))) {
+      start++;
+    }
+    // 截断点落在单词中间时跳到下一个空格，避免出现「…ancel path」这种残词。
+    int nextSpace = text.indexOf(' ', start);
+    if (nextSpace >= 0 && nextSpace - start <= 20) {
+      start = nextSpace + 1;
+    }
+    return "\u2026" + text.substring(start);
   }
 
   /** 子代理加载动效仅在总组展开且节点挂载时运行；移除子行时自动停表。 */

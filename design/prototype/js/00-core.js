@@ -54,6 +54,7 @@
     'perm-open':         { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: false, permission: false, session: 'Refactor cancel flow', permMode: 'all' },
     'perm-plan':         { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: false, permission: false, session: 'Refactor cancel flow', permMode: 'plan' },
     failed:     { size: '1440 × 900 target', thread: 'failed',   mode: 'error',   right: false, drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow', failed: true },
+    thinking:   { size: '1440 × 900 target', thread: 'standard', mode: 'running', right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', activity: 'thinking', thought: 'The failing case is in the cancel path; checking the guard before editing.' },
     notes:      { size: '1440 × 900 target', thread: 'notes',    mode: 'idle',    right: false, drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow' },
     git:        { size: '1440 × 900 target', thread: 'standard', mode: 'idle',    right: true,  drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow' },
     'git-clean':  { size: '1440 × 900 target', thread: 'standard', mode: 'idle',  right: true,  drawer: null,       settings: false, permission: false, session: 'Refactor cancel flow', gitState: 'clean' },

@@ -1,5 +1,20 @@
 # FableCode 交接报告
 
+## 底部 Working、Agent 时间与布局跟底修复（2026-11-13）
+
+- 底部 THINKING 阶段单独显示 `Working...`，会话头与工具汇总行仍用 Thinking；HTML 原型同步。
+- Agent 正文首个分片记录 HH:mm，后续分片、定稿及 items 重建沿用该时间；历史回放无原始时间则留空，不伪造。
+- 修复内容 resize 时 ScrollPaneSkin 自动调整 vvalue 被误判成用户上滚：内容 resize 与滚动容器布局期间保护跟底意图，内容高度变化继续排队沉底；主动发送恢复跟底，用户主动上滚仍暂停。详见 HB-044。
+- 全量测试 195 项、0 失败、4 跳过，补充延后 Markdown 布局 / 视口缩小与回答时间回归；真实 Agent 连续回合尚未人工复验。未提交、未推送。
+
+## 工具组总行交替显示思考与工具统计（2026-11-13）
+
+- 接通 ACP `agent_thought_chunk`：`AcpSessionService.Event.ThoughtChunk`，OpenCode 的 `session.reasoning.delta` / 历史 reasoning 均映射到该通知；此前 `onUpdate` 直接丢弃。
+- `ToolGroupView` 总行增加双内容状态：没有运行 / 排队工具时显示 `Thinking · <推理尾部>`，有工具时优先显示分类统计；思考态图标由 4×8 箭头切换为 14px Lucide sparkles，结束后恢复箭头。文本折成单行、保留尾部、完整推理进 tooltip，不改变行高与展开状态。
+- `SessionController` 在发送 / 工具事件 / 正文开始 / 审批 / 取消 / 终态清理推理；历史恢复期间忽略思考增量，不回放旧推理。底部活动行按用户要求保持显示。
+- 验证：完整测试 193 项、0 失败、4 跳过；`ToolThinkingProbe` 深浅主题截图 `target/shots/tool-thinking-*.png` 断言 sparkles / 箭头切换与工具运行优先。原型新增 `thinking` 场景，UI_DESIGN §6.2 同步。
+- 未用真实 OpenCode 慢推理回合人工验收；未做真实鼠标 / 高 DPI 走查。改动未提交、未推送。
+
 ## 恢复会话输入器与 session/prompt 超时（2026-11-13）
 
 - 历史会话恢复期间不再显示 Stop：`SessionPane` 新增 `setRestoring`，`updateComposer` 保留 Send 位但禁用、隐藏 Stop，Enter / 点击都不能发送；提示与占位改为 Restoring session / Loading conversation。`HistoryLoaded` 与 `fail` 负责清除标记，回放结束恢复可发送。
@@ -75,7 +90,7 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（`mvn -o test` 191 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（`mvn -o test` 195 项，0 失败，4 项按环境跳过）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。

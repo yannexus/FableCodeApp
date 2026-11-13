@@ -42,7 +42,19 @@ public final class ConversationView extends StackPane {
    * 消息列宿主：ScrollPane 会把内容放在左上角，原型 `.thread{margin:0 auto}` 的水平居中
    * 在 JavaFX 里要靠外面这层 StackPane 才能成立（否则消息列贴着左缘，和输入器不同轴）。
    */
-  private final StackPane holder = new StackPane(thread);
+  private final StackPane holder = new StackPane(thread) {
+    /** ScrollPane 皮肤监听内容 bounds 并同步修正 vvalue，须在通知发生前标为布局变化。 */
+    @Override
+    public void resize(double width, double height) {
+      boolean previous = programmaticScroll;
+      programmaticScroll = true;
+      try {
+        super.resize(width, height);
+      } finally {
+        programmaticScroll = previous;
+      }
+    }
+  };
 
   /** 请求级临时状态，不计入历史或未读消息。 */
   private final Label activityLabel = new Label();
@@ -61,7 +73,22 @@ public final class ConversationView extends StackPane {
   private boolean activityAnimated;
 
   /** 滚动容器。 */
-  private final FScrollPane scroll = new FScrollPane();
+  private final FScrollPane scroll = new FScrollPane() {
+    /** 内容重排会由皮肤修正 vvalue；它不是用户上滚，不能因此丢失跟底意图。 */
+    @Override
+    protected void layoutChildren() {
+      boolean previous = programmaticScroll;
+      programmaticScroll = true;
+      try {
+        super.layoutChildren();
+        if (following) {
+          setVvalue(getVmax());
+        }
+      } finally {
+        programmaticScroll = previous;
+      }
+    }
+  };
 
   /** 错误动作回调（接抽屉 / 重连等）。 */
   private Consumer<ErrorActionKind> onErrorAction = kind -> {
@@ -149,6 +176,12 @@ public final class ConversationView extends StackPane {
     StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 0, 12, 0));
 
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
+    // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。
+    holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
+      if (following && oldValue.getHeight() != value.getHeight()) {
+        scrollToBottom();
+      }
+    });
     scroll.viewportBoundsProperty().addListener((obs, oldValue, value) -> {
       if (!overflowing()) {
         setFollowing(true);
@@ -509,13 +542,18 @@ public final class ConversationView extends StackPane {
    * @param chunk 文本片段
    */
   public void appendStreamingChunk(String chunk) {
+    appendStreamingChunk(chunk, "");
+  }
+
+  /** 追加正文，首个分片使用调用方提供的消息时间；历史无时间时保持空白。 */
+  public void appendStreamingChunk(String chunk, String time) {
     if (chunk == null || chunk.isEmpty()) {
       return;
     }
     boolean created = streamingView == null;
     if (created) {
       leaveEmptyState();
-      streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), "");
+      streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), time);
       appendThread(streamingView);
     }
     streamingText.append(chunk);
@@ -561,9 +599,26 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 当前工具段的临时思考态；没有活跃工具段时忽略。
+   *
+   * <p>思考文本只影响总行，不创建消息、不写历史。工具段结束时由
+   * {@link #endToolSegment()} 清除。</p>
+   *
+   * @param text 推理全文；空串表示退出思考态
+   */
+  public void setToolThinking(String text) {
+    if (toolSegmentView != null) {
+      toolSegmentView.setThinking(text);
+    }
+  }
+
+  /**
    * 工具段收尾：后续正文另起一条消息。
    */
   public void endToolSegment() {
+    if (toolSegmentView != null) {
+      toolSegmentView.clearThinking();
+    }
     toolSegmentView = null;
   }
 

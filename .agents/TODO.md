@@ -13,6 +13,19 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-13 · Working、回答时间与自动跟底
+
+- [x] 底部活动行 THINKING 阶段显示 Working；Agent 正文首字时间贯穿流式和定稿重建，历史缺时间不伪造。
+- [x] 修复 ScrollPaneSkin 内容 resize 的 vvalue 修正误关跟底；主动发送恢复沉底，用户上滚仍暂停；195 项测试通过（4 跳过）。
+- [ ] 真实 Agent 连续输出 / 工具 / 多行草稿输入时人工复验跟底和回答时间。
+
+
+## 2026-11-13 · 工具组总行思考 / 统计交替
+
+- [x] 接通 `agent_thought_chunk` → `ThoughtChunk`；`ToolGroupView` 总行在无运行工具时显示推理尾部，有工具时显示统计，图标在 Lucide sparkles 与 4×8 箭头之间切换（`AcpSessionService`、`ToolGroupView`、`SessionController`）。
+- [x] 正文 / 工具 / 审批 / 取消 / 终态清理思考；历史恢复不回放；底部活动行保持显示。
+- [ ] 用真实 OpenCode 思考模型跑一轮含多段推理与工具交替的回合，核对 sparkles 切换频率、长推理可读性与性能。
+
 ## 2026-11-13 · 恢复会话与长请求超时
 
 - [x] 历史恢复期间输入器显示禁用 Send、隐藏 Stop，Enter 与点击均不能发送；`HistoryLoaded` / `fail` 清除状态（`SessionPane.setRestoring`、`SessionController.restore/finish/fail`）。

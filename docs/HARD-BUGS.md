@@ -1521,3 +1521,24 @@ session/load）仍保留各自超时。
 **验证**：`AcpConnectionTest.zeroTimeoutKeepsRequestPendingUntilResponse` 断言零超时请求 150ms 后仍未完成，
 收到响应后正常匹配；完整测试 191 项、0 失败、4 跳过。真实慢回合未重新触发（需要模型侧长任务），
 但历史日志中的失败时间线已完整复现根因。未提交、未推送。
+
+## HB-044 会话内容增长后停止沉底：皮肤修正 vvalue 被误当作用户上滚
+
+**类型**：JavaFX ScrollPane 皮肤 / 内容布局 / 跟底意图。
+
+**现象**：发送后最初沉底，Agent 长正文、Markdown 重排或输入器长高后滚动条停在底部上方，后续输出不再跟随。
+
+**排查过程**：新增延后 Markdown 布局与视口缩小回归，复现 vvalue 从 1 降至 0.9690821256038648。
+第一版仅保护滚动容器 layoutChildren 并在内容高度变化时排队滚底，仍失败。临时堆栈定位到
+ScrollPaneSkin$6.layoutChildren → 内容 resize → bounds 监听 → ScrollBar.setValue → updatePosY → onScroll；
+内容子树布局不在外层 ScrollPane.layoutChildren 调用栈内。
+
+**根因**：onScroll 将所有非显式程序滚动的 vvalue 变化都当作用户行为；皮肤为保留内容像素位置而同步修正
+滚动比例，误把 following 设为 false，排队滚底回调随后按防抢位置规则退出。固定补两帧也无法覆盖全部布局。
+
+**解法**：ConversationView 内容 holder.resize 在 bounds 通知前进入程序化保护；滚动容器布局时也保护
+vvalue 并在跟底状态下置底，内容高度变化继续调度布局后沉底。主动发送恢复跟底；用户直接上滚仍通过
+vvalue 监听暂停，旧回调继续检查 following，不能借修复重新抢占阅读位置。
+
+**验证**：新增首次长回答溢出、Markdown 代码块延后布局、视口缩小、上滚后继续追加的离屏回归；
+已有两帧回调间上滚及未读保留回归继续通过。全量 195 项、0 失败、4 跳过；真实 Agent 连续回合尚未人工复验。

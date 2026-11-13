@@ -72,6 +72,14 @@ public final class AcpSessionService implements AutoCloseable {
         record TextChunk(String text) implements Event {
         }
 
+        /**
+         * 流式推理片段（ACP {@code agent_thought_chunk}）。
+         *
+         * <p>只用于工具组总行的临时思考态，不写入消息历史、不落日志；历史回放时由 UI 忽略。</p>
+         */
+        record ThoughtChunk(String text) implements Event {
+        }
+
         /** 历史回放中的用户消息（{@code session/load}）。 */
         record UserMessageChunk(String text) implements Event {
         }
@@ -933,6 +941,13 @@ public final class AcpSessionService implements AutoCloseable {
             String text = update.update().path("content").path("text").asText("");
             if (!text.isEmpty()) {
                 emit(new Event.TextChunk(text));
+            }
+            return;
+        }
+        if ("agent_thought_chunk".equals(update.kind())) {
+            String text = update.update().path("content").path("text").asText("");
+            if (!text.isEmpty()) {
+                emit(new Event.ThoughtChunk(text));
             }
             return;
         }
