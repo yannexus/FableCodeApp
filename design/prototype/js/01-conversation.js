@@ -44,8 +44,7 @@
   });
 
   function updateSendState() {
-    if (currentMode === 'running' || currentMode === 'waiting') return;
-    sendBtn.disabled = !composerInput.value.trim();
+    sendBtn.disabled = currentMode === 'running' || currentMode === 'waiting' || !composerInput.value.trim();
   }
 
   function setComposer(mode) {
@@ -56,7 +55,9 @@
     // 请求失败不是连接报废：保留输入器与 Send，直接改文案重试。
     sendBtn.hidden = running || waiting;
     stopBtn.hidden = !(running || waiting);
-    composerInput.disabled = running || waiting;
+    // 任务期间可以写下一条草稿；发送入口单独锁住，输入区不灰显。
+    composerInput.disabled = false;
+    composerInput.readOnly = false;
     // 会话级 Agent 只能在空闲时改：进程已经起来了，中途换 Agent 等于换会话（§6.3）。
     // 收起必须走组件，不能自己写 hidden = true —— 否则 aria-expanded / .is-active /
     // 当前指针 / 跟随监听都留在「展开」态，键盘还会操作到隐藏的面板。
@@ -130,25 +131,42 @@
     renderStatus();
   }
 
-  /* 临时状态行：不属于历史消息；切换线程时迁移，同一活动只显示一次。 */
+  /* 临时状态行缓存：同线程更新只换文字，不重置 loader 动画；切换线程才迁移。 */
+  let activityRowEl = null;
+  let activityScrollEpoch = 0;
   function renderConversationActivity() {
-    document.querySelectorAll('.conversation-activity').forEach(el => el.remove());
+    const epoch = ++activityScrollEpoch;
     const thread = Object.values(threads).find(el => !el.hidden);
-    if (!thread || !['connecting', 'thinking', 'running_tool', 'waiting_approval', 'cancelling'].includes(agentActivity)) return;
+    if (!thread || !['connecting', 'thinking', 'running_tool', 'waiting_approval', 'cancelling'].includes(agentActivity)) {
+      activityRowEl?.remove();
+      return;
+    }
+    const scroll = $('#chatScroll');
+    const top = scroll.scrollTop;
     const follow = chatAtBottom();
-    const row = document.createElement('div');
-    row.className = 'conversation-activity';
-    row.setAttribute('role', 'status');
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('class', 'ic' + (agentActivity === 'waiting_approval' ? '' : ' spin'));
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', '#i-loader');
-    icon.append(use);
-    const text = document.createElement('span');
-    text.textContent = agentActivityText();
-    row.append(icon, text);
-    thread.append(row);
-    if (follow) requestAnimationFrame(() => { $('#chatScroll').scrollTop = $('#chatScroll').scrollHeight; });
+    if (!activityRowEl) {
+      activityRowEl = document.createElement('div');
+      activityRowEl.className = 'conversation-activity';
+      activityRowEl.setAttribute('role', 'status');
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('class', 'ic');
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '#i-loader');
+      icon.append(use);
+      activityRowEl.append(icon, document.createElement('span'));
+    }
+    activityRowEl.querySelector('svg').classList.toggle('spin', agentActivity !== 'waiting_approval');
+    activityRowEl.querySelector('span').textContent = agentActivityText();
+    if (activityRowEl.parentElement !== thread || thread.lastElementChild !== activityRowEl) {
+      thread.append(activityRowEl);
+    }
+    if (follow) requestAnimationFrame(() => {
+      // 状态变化或用户上滚后，排队的旧滚底回调作废。
+      if (epoch === activityScrollEpoch && activityRowEl.parentElement === thread
+          && !thread.hidden && Math.abs(scroll.scrollTop - top) < 1) {
+        scroll.scrollTop = scroll.scrollHeight;
+      }
+    });
   }
 
   /* 分类计数在运行开始就显示；重复更新不增加调用数，新行才累加。 */

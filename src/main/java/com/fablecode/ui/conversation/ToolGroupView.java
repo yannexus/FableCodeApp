@@ -6,6 +6,7 @@ import com.fablecode.ui.icon.LucideIcon;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javafx.animation.Interpolator;
 import javafx.animation.RotateTransition;
 import javafx.util.Duration;
 import javafx.geometry.Insets;
@@ -23,8 +24,7 @@ public final class ToolGroupView extends VBox {
   private final VBox rows = new VBox();
 
   /** 展开箭头，不使用文本字符模拟图标。 */
-  private final Node chevron = LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 13,
-      "fx-tool-summary-icon");
+  private final javafx.scene.shape.SVGPath chevron = new javafx.scene.shape.SVGPath();
 
   /** 当前组内子项展开状态按首次出现的序号保存，目标/标题变化不重置。 */
   private final Map<Integer, Boolean> expandedRows = new LinkedHashMap<>();
@@ -36,7 +36,16 @@ public final class ToolGroupView extends VBox {
   public ToolGroupView() {
     getStyleClass().add("fx-tool-group");
     summary.getStyleClass().addAll("fx-tool-summary", "f-tool-summary");
-    summary.setGraphic(chevron);
+    // 总行使用原分项的 4×8 实际路径；分项改用较小的 13px Lucide chevron。
+    chevron.setContent("M0 0 L4 4 L0 8");
+    chevron.setFill(javafx.scene.paint.Color.TRANSPARENT);
+    chevron.setStrokeWidth(1.2);
+    chevron.getStyleClass().add("fx-tool-summary-icon");
+    javafx.scene.layout.StackPane arrowSlot = new javafx.scene.layout.StackPane(chevron);
+    arrowSlot.setMinSize(14, 14);
+    arrowSlot.setPrefSize(14, 14);
+    arrowSlot.setMaxSize(14, 14);
+    summary.setGraphic(arrowSlot);
     summary.setWrapText(false);
     summary.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
     summary.setAlignment(Pos.CENTER_LEFT);
@@ -83,6 +92,7 @@ public final class ToolGroupView extends VBox {
     RotateTransition spin = new RotateTransition(Duration.millis(900), icon);
     spin.setByAngle(360);
     spin.setCycleCount(RotateTransition.INDEFINITE);
+    spin.setInterpolator(Interpolator.LINEAR);
     Runnable update = () -> {
       if (rows.isVisible() && icon.getScene() != null) {
         spin.play();

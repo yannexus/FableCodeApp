@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * ACP 请求 ID 生成与响应匹配。
  *
- * <p>每个请求注册一个有超时的 future；收到响应后按键移除并完成。连接关闭时统一失败，
- * 避免调用方无限等待。</p>
+ * <p>每个请求注册一个 future；收到响应后按键移除并完成。超时可按请求指定，长请求（如
+ * {@code session/prompt}）可以不设截止时间。连接关闭时统一失败，避免调用方无限等待。</p>
  */
 public final class AcpRequestManager {
 
@@ -28,14 +28,16 @@ public final class AcpRequestManager {
      *
      * @param method    方法名
      * @param params    参数
-     * @param timeoutMs 超时毫秒数
+     * @param timeoutMs 超时毫秒数；{@code <= 0} 表示不设截止时间（靠取消或连接关闭结束）
      * @return 请求与待完成 future
      */
     public PendingRequest newRequest(String method, Object params, long timeoutMs) {
         long id = nextId.getAndIncrement();
         AcpRequest request = AcpRequest.of(id, method, params);
-        CompletableFuture<AcpResponse> future = new CompletableFuture<AcpResponse>()
-                .orTimeout(timeoutMs, TimeUnit.MILLISECONDS);
+        CompletableFuture<AcpResponse> future = new CompletableFuture<>();
+        if (timeoutMs > 0L) {
+            future.orTimeout(timeoutMs, TimeUnit.MILLISECONDS);
+        }
         pending.put(id, future);
         future.whenComplete((response, error) -> pending.remove(id));
         return new PendingRequest(request, future);

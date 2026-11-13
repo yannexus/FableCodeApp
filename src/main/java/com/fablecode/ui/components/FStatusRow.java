@@ -1,5 +1,6 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.ui.icon.LucideIcon;
 import java.util.Objects;
 import java.util.function.Consumer;
 import javafx.css.PseudoClass;
@@ -11,7 +12,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.shape.SVGPath;
 
 /**
  * 工具 / 任务状态行：状态点 + 名称 + 参数 + 右侧状态与耗时，可展开技术详情。
@@ -85,7 +85,8 @@ public class FStatusRow extends VBox {
   private final Label duration = new Label();
 
   /** 展开箭头（可展开时显示）。 */
-  private final SVGPath arrow = new SVGPath();
+  private final Node arrow = LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 13,
+      "f-status-row-arrow");
 
   /** 箭头容器（显隐 + 展开伪类）。 */
   private final StackPane twist = new StackPane(arrow);
@@ -125,10 +126,6 @@ public class FStatusRow extends VBox {
     dot.setPrefSize(6, 6);
     dot.setMaxSize(6, 6);
 
-    arrow.setContent("M0 0 L4 4 L0 8");
-    arrow.getStyleClass().add("f-status-row-arrow");
-    arrow.setFill(javafx.scene.paint.Color.TRANSPARENT);
-    arrow.setStrokeWidth(1.2);
     arrow.setMouseTransparent(true);
     twist.getStyleClass().add("f-status-row-twist");
     twist.setMinSize(14, 14);

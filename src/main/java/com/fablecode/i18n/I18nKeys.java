@@ -362,6 +362,8 @@ public final class I18nKeys {
     public static final String UI_CHAT_COMPOSER_RUNNING = "ui.chat.composer_running";
     /** 输入器：等待审批提示。 */
     public static final String UI_CHAT_COMPOSER_WAITING = "ui.chat.composer_waiting";
+    /** 输入器：历史回放中提示（发送暂不可用）。 */
+    public static final String UI_CHAT_COMPOSER_RESTORING = "ui.chat.composer_restoring";
     /** 输入器：取消中提示。 */
     public static final String UI_CHAT_COMPOSER_STOPPING = "ui.chat.composer_stopping";
     /** 输入器：连接失败提示。 */
@@ -458,6 +460,8 @@ public final class I18nKeys {
     public static final String UI_CHAT_PLACEHOLDER_RUNNING = "ui.chat.placeholder_running";
     /** 输入器占位：等待审批。 */
     public static final String UI_CHAT_PLACEHOLDER_WAITING = "ui.chat.placeholder_waiting";
+    /** 输入器占位：历史回放中。 */
+    public static final String UI_CHAT_PLACEHOLDER_RESTORING = "ui.chat.placeholder_restoring";
     /** 输入器可访问名称（与占位文案分开，避免占位消失后失去名称）。 */
     public static final String UI_CHAT_INPUT_LABEL = "ui.chat.input_label";
 

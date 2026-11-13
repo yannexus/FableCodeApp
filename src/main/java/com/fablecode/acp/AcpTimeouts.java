@@ -16,8 +16,14 @@ public final class AcpTimeouts {
     /** {@code session/new} 超时（Agent 可能连接 MCP 服务器）。 */
     public static final long SESSION_NEW_MS = 60_000L;
 
-    /** {@code session/prompt} 超时（模型推理与工具执行可能较慢）。 */
-    public static final long PROMPT_MS = 180_000L;
+    /**
+     * 不设超时：用于 {@code session/prompt} 这类时长完全由 Agent 决定的长请求。
+     *
+     * <p>固定截止时间会在正常的慢推理 / 长工具执行时误判失败，而超时并不会终止 Agent 回合，
+     * 于是界面进入 Failed、会话却继续产出。改用显式取消（{@code session/cancel}）或连接关闭
+     * （子进程退出会失败所有待处理请求）作为终止条件。</p>
+     */
+    public static final long NO_TIMEOUT = 0L;
 
     /** {@code session/load} 超时（历史回放可能包含大量消息与工具块）。 */
     public static final long SESSION_LOAD_MS = 120_000L;

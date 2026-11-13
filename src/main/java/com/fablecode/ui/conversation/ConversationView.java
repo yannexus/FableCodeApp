@@ -10,6 +10,8 @@ import com.fablecode.ui.components.FSystemNote;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.animation.Animation;
+import javafx.animation.Interpolator;
 import javafx.animation.RotateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -124,6 +126,10 @@ public final class ConversationView extends StackPane {
     activityRow.setManaged(false);
     activitySpin.setByAngle(360);
     activitySpin.setCycleCount(RotateTransition.INDEFINITE);
+    activitySpin.setInterpolator(Interpolator.LINEAR);
+    // 活动行本身也会被空态/历史重建摘下，不能只监听外层视图。
+    activityRow.parentProperty().addListener((obs, oldParent, newParent) -> updateActivityAnimation());
+    activityRow.sceneProperty().addListener((obs, oldScene, newScene) -> updateActivityAnimation());
     sceneProperty().addListener((obs, oldScene, newScene) -> updateActivityAnimation());
     visibleProperty().addListener((obs, oldValue, newValue) -> updateActivityAnimation());
 
@@ -158,6 +164,7 @@ public final class ConversationView extends StackPane {
    */
   public void setActivity(String text, boolean animated) {
     String value = text == null ? "" : text;
+    // 只有文案变化触发跟底；单独切换动画开关不算新内容。
     boolean changed = !value.equals(activityLabel.getText());
     activityLabel.setText(value);
     activityRow.setAccessibleText(value);
@@ -180,11 +187,17 @@ public final class ConversationView extends StackPane {
 
   /** 根据可见性停表，避免已关闭会话的动画继续运行。 */
   private void updateActivityAnimation() {
-    if (activityAnimated && activityRow.isVisible() && getScene() != null && isVisible()) {
+    if (activityAnimated && activityRow.isVisible() && activityRow.getParent() == thread
+        && activityRow.getScene() != null && isVisible()) {
       activitySpin.play();
     } else {
       activitySpin.stop();
     }
+  }
+
+  /** 当前活动动画是否运行（只读，供同包生命周期回归验证）。 */
+  boolean isActivityAnimating() {
+    return activitySpin.getStatus() == Animation.Status.RUNNING;
   }
 
   /** 追加真实消息，临时活动行始终在最末尾。 */
@@ -268,18 +281,21 @@ public final class ConversationView extends StackPane {
     scrollPending = true;
     Platform.runLater(() -> {
       scrollPending = false;
-      scroll.applyCss();
-      scroll.layout();
+      // 排队期间用户可能已经上滚；旧回调不得重建跟底意图。
+      if (!following) {
+        return;
+      }
       programmaticScroll = true;
       try {
+        // 布局本身也可能调整 vvalue，纳入程序化滚动保护范围。
+        scroll.applyCss();
+        scroll.layout();
         scroll.setVvalue(1.0);
       } catch (RuntimeException ignored) {
         // 内容尚未布局时 setVvalue 不应中断调用方
       } finally {
         programmaticScroll = false;
       }
-      // 布局期间可能短暂触发 vvalue 监听，这里恢复跟底意图。
-      following = true;
       unread = 0;
       updateJump();
       // 换行 / 图片等二次布局可能再次改变 max，补一帧再置底。
@@ -343,6 +359,14 @@ public final class ConversationView extends StackPane {
    */
   public void showEmpty(Node empty) {
     resetStreaming();
+    // 空态终止旧请求的临时展示，不能让摘下的 loader 在后台继续运行或重建时复活。
+    activityAnimated = false;
+    activityLabel.setText("");
+    activityRow.setAccessibleText("");
+    activityRow.setVisible(false);
+    activityRow.setManaged(false);
+    activitySpin.stop();
+    approvalNode = null;
     showingEmpty = true;
     // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，
     // 只塞进 thread 会贴在顶部（滚动态内容高度 = 内容 pref）。

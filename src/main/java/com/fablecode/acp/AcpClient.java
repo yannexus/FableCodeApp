@@ -253,7 +253,7 @@ public final class AcpClient implements AutoCloseable {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("sessionId", sessionId);
         params.put("prompt", List.of(Map.of("type", "text", "text", text)));
-        JsonNode result = awaitResult("session/prompt", params, AcpTimeouts.PROMPT_MS);
+        JsonNode result = awaitResult("session/prompt", params, AcpTimeouts.NO_TIMEOUT);
         return new AcpPromptResult(result.path("stopReason").asText(""), result);
     }
 

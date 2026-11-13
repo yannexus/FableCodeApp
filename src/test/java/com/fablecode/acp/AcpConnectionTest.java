@@ -112,6 +112,26 @@ class AcpConnectionTest {
     }
 
     /**
+     * 不设超时的请求（session/prompt）只能由响应、取消或连接关闭结束。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void zeroTimeoutKeepsRequestPendingUntilResponse() throws Exception {
+        start();
+        CompletableFuture<AcpResponse> future = connection.request("session/prompt", Map.of(), 0L);
+        JsonNode request = MAPPER.readTree(readLine());
+
+        Thread.sleep(150L);
+        assertTrue(!future.isDone(), "zero-timeout request must not expire on its own");
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request.path("id").asLong()
+                + ",\"result\":{\"stopReason\":\"end_turn\"}}");
+        AcpResponse response = future.get(2, TimeUnit.SECONDS);
+        assertEquals("end_turn", response.result().path("stopReason").asText());
+    }
+
+    /**
      * 默认请求处理器回传 METHOD_NOT_FOUND。
      *
      * @throws Exception 读写失败

@@ -144,6 +144,14 @@ public final class SessionPane extends VBox {
   /** 当前状态。 */
   private SessionState state = SessionState.IDLE;
 
+  /**
+   * 是否正在回放历史会话。
+   *
+   * <p>回放期间数据仍在陆续到达，不能当作「运行中的任务」：显示可用的发送位但禁用，
+   * 不提供 Stop（此时点击 Stop 也不会生效）。</p>
+   */
+  private boolean restoring;
+
   /** 状态变化回调（状态栏用）。 */
   private Runnable onStateChanged = () -> {
   };
@@ -350,7 +358,7 @@ public final class SessionPane extends VBox {
     input.textProperty().addListener((obs, oldValue, value) -> updateComposer());
     send.setOnAction(event -> {
       String text = input.getText();
-      if (text == null || text.isBlank()
+      if (restoring || text == null || text.isBlank()
           || (state != SessionState.IDLE && state != SessionState.FAILED)) {
         return;
       }
@@ -361,6 +369,7 @@ public final class SessionPane extends VBox {
     input.setOnKeyPressed(event -> {
       if (event.getCode() == javafx.scene.input.KeyCode.ENTER
           && !event.isShiftDown()
+          && !restoring
           && (state == SessionState.IDLE || state == SessionState.FAILED)) {
         send.fire();
         event.consume();
@@ -482,27 +491,31 @@ public final class SessionPane extends VBox {
     boolean idle = state == SessionState.IDLE;
     boolean running = state == SessionState.RUNNING || state == SessionState.WAITING;
     boolean failed = state == SessionState.FAILED;
-    // 失败是「本轮请求失败」，不是连接报废：输入器保持可编辑，直接改文案重试。
-    boolean editable = idle || failed;
+    // 运行/审批期间允许编辑下一条草稿，只限制发送，不给输入区套禁用样式。
+    // 历史回放是「连接中」而不是「运行中」：保留发送位但禁用，不显示 Stop。
+    boolean canSend = !restoring && (idle || failed);
+    boolean showSend = !running || restoring;
 
-    send.setVisible(editable);
-    send.setManaged(editable);
-    send.setDisable(!editable || input.getText() == null || input.getText().isBlank());
-    stop.setVisible(running);
-    stop.setManaged(running);
+    send.setVisible(showSend);
+    send.setManaged(showSend);
+    send.setDisable(!canSend || input.getText() == null || input.getText().isBlank());
+    stop.setVisible(running && !restoring);
+    stop.setManaged(running && !restoring);
 
-    input.setDisable(!editable);
-    input.setEditable(editable);
+    input.setDisable(false);
+    input.setEditable(true);
     agentChip.setDisable(running);
     permissionChip.setDisable(running);
     modelChip.setDisable(running);
 
-    String hintText = switch (state) {
-      case IDLE -> I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
-      case RUNNING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_RUNNING);
-      case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
-      case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
-    };
+    String hintText = restoring
+        ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
+        : switch (state) {
+          case IDLE -> I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
+          case RUNNING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_RUNNING);
+          case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
+          case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
+        };
     hint.setText(hintText);
 
     statusDot.getStyleClass().removeAll("fx-session-dot-ready", "fx-session-dot-busy",
@@ -541,13 +554,15 @@ public final class SessionPane extends VBox {
     permissionChip.getStyleClass().removeAll("fx-perm-guarded", "fx-perm-open");
     permissionChip.getStyleClass().add(permissionMode.styleClass);
 
-    input.setPromptText(switch (state) {
-      case IDLE, FAILED -> agentName.isBlank()
-          ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
-          : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
-      case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
-      case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
-    });
+    input.setPromptText(restoring
+        ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RESTORING)
+        : switch (state) {
+          case IDLE, FAILED -> agentName.isBlank()
+              ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
+              : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
+          case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
+          case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
+        });
   }
 
   /**
@@ -733,6 +748,28 @@ public final class SessionPane extends VBox {
    */
   public String metaText() {
     return agentName.isBlank() ? stateText() : agentName + " \u00b7 " + stateText();
+  }
+
+  /**
+   * 设置历史回放状态。
+   *
+   * @param value true 表示正在回放；此时发送位保留但禁用，Stop 隐藏
+   */
+  public void setRestoring(boolean value) {
+    if (restoring == value) {
+      return;
+    }
+    restoring = value;
+    updateComposer();
+  }
+
+  /**
+   * 是否正在回放历史。
+   *
+   * @return true 表示回放中
+   */
+  public boolean isRestoring() {
+    return restoring;
   }
 
   /**

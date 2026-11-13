@@ -247,6 +247,8 @@ final class SessionController {
         items.clear();
         pane.setItems(items);
         pane.setSessionId(sessionId);
+        // 历史回放是连接过程，不是可停止的任务：发送位保留但禁用，等 HistoryLoaded 再恢复。
+        pane.setRestoring(true);
         pane.setState(WorkbenchModel.SessionState.RUNNING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
         if (agentId != null && !agentId.isBlank()) {
@@ -587,6 +589,9 @@ final class SessionController {
     private void finish() {
         boolean wasRestoring = restoring;
         sending = false;
+        if (wasRestoring) {
+            pane.setRestoring(false);
+        }
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
@@ -615,6 +620,7 @@ final class SessionController {
         sending = false;
         restoring = false;
         cancelling = false;
+        pane.setRestoring(false);
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));

@@ -67,7 +67,11 @@
 /* ---------- Tool activity row (compact, expandable) ---------- */
 /* 默认一行，展开后显示连续工具；汇总从第一条调用起分类计数。 */
 .tool-group{color:var(--text-2);font-size:12.5px}
-.tool-summary{cursor:pointer;padding:3px 2px;min-height:24px;line-height:18px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool-summary{display:block;list-style:none;cursor:pointer;padding:3px 2px;min-height:24px;line-height:18px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tool-summary::-webkit-details-marker{display:none}
+/* 总行使用 4×8 路径，分项保留 13px Lucide；实际箭头尺寸体现主次层级。 */
+.tool-summary::before{content:'';display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-3px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M5 3 L9 7 L5 11' fill='none' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") center/contain no-repeat}
+.tool-group[open]>.tool-summary::before{transform:rotate(90deg)}
 .tool-summary:hover{background:var(--fill);color:var(--text)}
 /* 汇总行不显示 focus 描边，原生 summary 键盘操作仍保留。 */
 .tool-summary:focus,.tool-summary:focus-visible{outline:none}

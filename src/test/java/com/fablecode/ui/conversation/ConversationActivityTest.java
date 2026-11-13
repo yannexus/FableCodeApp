@@ -138,12 +138,200 @@ class ConversationActivityTest {
         Label label = (Label) pane.lookup(".fx-conversation-activity-text");
         assertEquals(pane.activityText(), label.getText());
         assertTrue(label.isVisible());
+        assertEquals(state != AgentActivity.WAITING_APPROVAL, pane.conversation().isActivityAnimating());
       }
       pane.setState(SessionState.IDLE);
+      assertFalse(pane.conversation().isActivityAnimating());
       assertNull(pane.lookup(".fx-conversation-activity"));
       pane.setState(SessionState.RUNNING);
       pane.setState(SessionState.FAILED);
+      assertFalse(pane.conversation().isActivityAnimating());
       assertNull(pane.lookup(".fx-conversation-activity"));
+    });
+  }
+
+  /** 空态清理旧活动，摘下/隐藏/移出场景时立即停表，再挂载时按真实状态恢复。 */
+  @Test
+  void activityAnimationStopsWhenDetachedOrReplacedByEmptyState() throws Exception {
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 900, 500);
+      root.applyCss();
+      root.layout();
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      assertTrue(view.isActivityAnimating());
+      VBox thread = (VBox) view.lookup(".fx-thread");
+      javafx.scene.Node row = view.lookup(".fx-conversation-activity");
+      thread.getChildren().remove(row);
+      assertFalse(view.isActivityAnimating());
+      thread.getChildren().add(row);
+      assertTrue(view.isActivityAnimating());
+      view.setVisible(false);
+      assertFalse(view.isActivityAnimating());
+      view.setVisible(true);
+      assertTrue(view.isActivityAnimating());
+      root.getChildren().remove(view);
+      assertFalse(view.isActivityAnimating());
+      root.getChildren().add(view);
+      assertTrue(view.isActivityAnimating());
+      view.showEmpty(new VBox());
+      assertFalse(view.isActivityAnimating());
+      assertFalse(row.isVisible());
+      assertFalse(row.isManaged());
+      assertNull(row.getParent());
+      view.setItems(List.of(ChatMessage.user("next", "")));
+      assertNull(view.lookup(".fx-conversation-activity"));
+      assertFalse(view.isActivityAnimating());
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      assertSame(row, view.lookup(".fx-conversation-activity"));
+      assertTrue(view.isActivityAnimating());
+      view.setActivity("", false);
+      assertFalse(view.isActivityAnimating());
+    });
+  }
+
+  /** 审批请求、原位结果替换、后续正文均在同一活动行之前，不重复或丢弃活动。 */
+  @Test
+  void approvalAndResultRemainBeforeReusedActivityRow() throws Exception {
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 900, 600);
+      root.applyCss();
+      root.layout();
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      javafx.scene.Node row = view.lookup(".fx-conversation-activity");
+      VBox thread = (VBox) view.lookup(".fx-thread");
+      view.appendStreamingChunk("Before approval");
+      view.endStreaming();
+      ApprovalRequest request = new ApprovalRequest("r1", "run_command", "C:/work", "mvn compile",
+          List.of(new ApprovalOption("allow", "Allow once", ApprovalOptionKind.ALLOW_ONCE)), 0);
+      view.appendItem(request);
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL), false);
+      assertEquals(3, thread.getChildren().size());
+      assertSame(row, thread.getChildren().getLast());
+      assertTrue(thread.getChildren().get(1).getStyleClass().contains("fx-approval"));
+      assertTrue(view.hasApproval());
+      assertFalse(view.isActivityAnimating());
+      view.resolveApproval(request, ApprovalResult.of("run_command", "C:/work", ApprovalDecision.ALLOWED_ONCE));
+      assertEquals(3, thread.getChildren().size());
+      assertTrue(thread.getChildren().get(1).getStyleClass().contains("fx-approval-result"));
+      assertFalse(view.hasApproval());
+      assertSame(row, thread.getChildren().getLast());
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      view.appendStreamingChunk("After approval");
+      assertEquals(4, thread.getChildren().size());
+      assertSame(row, thread.getChildren().getLast());
+      assertTrue(thread.getChildren().get(2).getStyleClass().contains("f-message"));
+      assertEquals(1, thread.getChildren().stream().filter(node -> node == row).count());
+      assertTrue(view.isActivityAnimating());
+      view.setActivity("", false);
+      assertEquals(3, thread.getChildren().size());
+      assertFalse(view.isActivityAnimating());
+    });
+  }
+
+  /** 恢复历史会话：发送位保留但禁用，不显示 Stop；回放结束后恢复可发送。 */
+  @Test
+  void restoringComposerShowsDisabledSendInsteadOfStop() throws Exception {
+    fx(() -> {
+      SessionPane pane = new SessionPane("");
+      StackPane root = new StackPane(pane);
+      Scene scene = new Scene(root, 1000, 700);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+      }
+      List<String> sent = new java.util.ArrayList<>();
+      pane.setOnSend(sent::add);
+      pane.input().setText("draft");
+      var sendButton = pane.lookupAll(".f-button").stream()
+          .map(node -> (javafx.scene.control.Button) node)
+          .filter(button -> I18n.get(I18nKeys.UI_CHAT_SEND).equals(button.getText()))
+          .findFirst().orElseThrow();
+      var stopButton = pane.lookupAll(".f-button").stream()
+          .map(node -> (javafx.scene.control.Button) node)
+          .filter(button -> I18n.get(I18nKeys.UI_CHAT_STOP).equals(button.getText()))
+          .findFirst().orElseThrow();
+
+      pane.setRestoring(true);
+      pane.setState(SessionState.RUNNING);
+      root.applyCss();
+      root.layout();
+      assertTrue(sendButton.isVisible());
+      assertTrue(sendButton.isDisabled());
+      assertFalse(stopButton.isVisible());
+      sendButton.fire();
+      pane.input().getOnKeyPressed().handle(new javafx.scene.input.KeyEvent(
+          javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
+          false, false, false, false));
+      assertTrue(sent.isEmpty());
+
+      pane.setRestoring(false);
+      pane.setState(SessionState.IDLE);
+      root.applyCss();
+      root.layout();
+      assertTrue(sendButton.isVisible());
+      assertFalse(sendButton.isDisabled());
+      assertFalse(stopButton.isVisible());
+      sendButton.fire();
+      assertEquals(List.of("draft"), sent);
+    });
+  }
+
+  /** 运行/审批期间输入区不禁用，可保留草稿；按钮和键盘都不能重复发送。 */
+  @Test
+  void busyComposerKeepsDraftEditableButCannotSend() throws Exception {
+    fx(() -> {
+      SessionPane pane = new SessionPane("");
+      StackPane root = new StackPane(pane);
+      Scene scene = new Scene(root, 1000, 700);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+      }
+      java.util.List<String> sent = new java.util.ArrayList<>();
+      pane.setOnSend(sent::add);
+      pane.input().setText("next draft");
+      var sendButton = pane.lookupAll(".f-button").stream()
+          .map(node -> (javafx.scene.control.Button) node)
+          .filter(button -> I18n.get(I18nKeys.UI_CHAT_SEND).equals(button.getText()))
+          .findFirst().orElseThrow();
+      var stopButton = pane.lookupAll(".f-button").stream()
+          .map(node -> (javafx.scene.control.Button) node)
+          .filter(button -> I18n.get(I18nKeys.UI_CHAT_STOP).equals(button.getText()))
+          .findFirst().orElseThrow();
+      for (SessionState state : List.of(SessionState.RUNNING, SessionState.WAITING)) {
+        pane.setState(state);
+        root.applyCss();
+        root.layout();
+        assertFalse(pane.input().isDisabled());
+        assertTrue(pane.input().isEditable());
+        assertEquals(1, pane.input().getOpacity(), 0.001);
+        pane.input().appendText(" more");
+        assertTrue(sendButton.isDisabled());
+        assertFalse(sendButton.isVisible());
+        assertTrue(stopButton.isVisible());
+        sendButton.fire();
+        pane.input().getOnKeyPressed().handle(new javafx.scene.input.KeyEvent(
+            javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
+            false, false, false, false));
+        assertTrue(sent.isEmpty());
+      }
+      String draft = pane.input().getText();
+      pane.setState(SessionState.IDLE);
+      assertEquals(draft, pane.input().getText());
+      assertFalse(sendButton.isDisabled());
+      assertTrue(sendButton.isVisible());
+      sendButton.fire();
+      assertEquals(List.of(draft), sent);
+      assertTrue(pane.input().getText().isEmpty());
+      pane.setState(SessionState.FAILED);
+      pane.input().setText("retry");
+      assertTrue(pane.input().isEditable());
+      assertFalse(sendButton.isDisabled());
+      pane.conversation().setActivity("", false);
     });
   }
 
@@ -184,6 +372,13 @@ class ConversationActivityTest {
       assertTrue(summary.getText().contains("Ran 1 command, read 1 file"));
       row = (com.fablecode.ui.components.FStatusRow) group.lookup(".fx-tool-row");
       assertTrue(row.isExpanded());
+      // 展开后的总行箭头必须比分项更大（交换两种路径，不只放大空白图标槽）。
+      javafx.scene.Node groupArrow = group.lookup(".fx-tool-summary-icon");
+      javafx.scene.Node itemArrow = row.lookup(".f-status-row-arrow");
+      var groupBounds = groupArrow.localToScene(groupArrow.getBoundsInLocal());
+      var itemBounds = itemArrow.localToScene(itemArrow.getBoundsInLocal());
+      assertTrue(groupBounds.getWidth() > itemBounds.getWidth());
+      assertTrue(groupBounds.getHeight() > itemBounds.getHeight());
       double lineBottom = row.line().localToScene(row.line().getBoundsInLocal()).getMaxY();
       double detailTop = row.detailContainer().localToScene(row.detailContainer().getBoundsInLocal()).getMinY();
       assertEquals(8, detailTop - lineBottom, 0.1);
@@ -300,6 +495,52 @@ class ConversationActivityTest {
       view.applyCss();
       view.layout();
       assertEquals(before, scroll.getVvalue(), 0.001);
+      assertTrue(view.lookup(".fx-jump-latest").isVisible());
+    });
+  }
+
+  /** 两次排队滚底期间的上滚均使旧回调作废，不抢位置、不清除新未读。 */
+  @Test
+  void queuedScrollDoesNotOverrideNewUserScroll() throws Exception {
+    java.util.concurrent.atomic.AtomicReference<ConversationView> ref =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 900, 260);
+      view.setItems(java.util.stream.IntStream.range(0, 50)
+          .mapToObj(i -> (ConversationItem) ChatMessage.agent("History " + i, ""))
+          .toList());
+      root.applyCss();
+      root.layout();
+      ref.set(view);
+    });
+    fx(() -> { });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      view.scrollToLatest();
+      // 在第一帧回调之前上滚并接收一条新消息。
+      scroll.setVvalue(0.25);
+      view.appendItem(ChatMessage.agent("Unread", ""));
+    });
+    fx(() -> {
+      ConversationView view = ref.get();
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      assertEquals(0.25, scroll.getVvalue(), 0.001);
+      var jump = (javafx.scene.control.Button) view.lookup(".fx-jump-latest");
+      assertTrue(jump.isVisible());
+      assertEquals(I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, 1), jump.getText());
+      view.scrollToLatest();
+      // 此回调排在第一帧后、补帧前，模拟两帧之间上滚。
+      Platform.runLater(() -> scroll.setVvalue(0.35));
+    });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      assertEquals(0.35, scroll.getVvalue(), 0.001);
       assertTrue(view.lookup(".fx-jump-latest").isVisible());
     });
   }
