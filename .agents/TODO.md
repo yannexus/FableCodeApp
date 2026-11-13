@@ -13,6 +13,37 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-13 · 按钮组件统一
+
+- [x] `FButton.iconOnly` 承接纯图标模式、18/28/36 方形档、active、tooltip；删除 `FIconButton.java`，活动栏/页签/工具栏/审批/Logs 全部迁移。
+- [x] 文字与图标模式样式/尺寸隔离，页签关闭补可访问名称；185 项测试无失败，深浅主题状态图、真鼠标/Space/活动栏选择通过。
+- [ ] 人工逐一核对完整按钮入口及真实显示器 DPI；本轮未做像素级 before/after。
+
+## 2026-11-13 · 工具摘要单行
+
+- [x] `FStatusRow.argument()` 折叠显式换行/tab，仅摘要单行省略，detail 保留原始多行；`ToolGroupView` 总行单行。
+- [x] 移除总行 focus 边框及 `ToolCallEntry.details` 自动 title 元数据行；HTML 同步。184 项测试无失败、深浅主题重拍和真鼠标/键盘探针通过。
+
+## 2026-11-13 · 工具组汇总
+
+- [x] `ToolGroupView` 连续工具默认收起、总行支持鼠标/键盘展开；`ToolSummary` 从首次调用起实时分类计数，并附当前操作，不等最后显示。
+- [x] `ConversationView` 历史和流式工具路径共用组控件，纯工具组无额外 Agent 标题；增量保留总组/子项展开。
+- [x] detail 外间距上 8/下 10；原型同步；182 项测试无失败，深浅主题缩放离屏、真实鼠标与 Space 探针通过。
+- [ ] 真实 Agent 工具/正文/审批混合事件端到端人工验收。
+
+## 2026-11-13 · 固定工具标签与错误动作
+
+- [x] `FErrorBlock` 底部动作右对齐，HTML `.e-foot` 同步。
+- [x] `ToolCallEntry` 用固定类别标签，禁止 title 进入工具标签及 Running 状态；title 保留脱敏详情。`ToolKind` 增加 Search/Subagent，子代理 loader 按类别判断。
+- [x] 审计标题/后补 name/动作布局回归，177 项测试无失败；深浅主题缩放离屏及自动真窗布局探针通过。
+- [ ] 真实 Agent 搜索/子代理连续事件人工检查。
+
+## 2026-11-12 · 会话流活动状态
+
+- [x] `ConversationView.setActivity` + `SessionPane.updateComposer` 在消息流末尾显示同源活动短语，替代竖线光标；首字前无空 Agent 消息；完成/失败移除，不落历史。
+- [x] HTML 原型同步；`ConversationActivityTest` 覆盖排序、阶段变化、流式与上滚不抢位置；深浅主题缩放离屏图、自动真窗生命周期探针通过。
+- [ ] 真实 Agent 连续工具/审批/取消事件人工验收，真实高 DPI 显示器检查。
+
 ## 2026-11-12 · 工具行精简与展开保持
 
 - [x] `ToolCallEntry.target()` 修复 COMMAND 被 cwd 遮盖后相对化为空；真实 OpenCode 历史回放核对字段，解析/合并回归与离屏参数 Label 验证通过（170 项测试）。

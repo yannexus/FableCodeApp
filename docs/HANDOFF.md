@@ -1,5 +1,42 @@
 # FableCode 交接报告
 
+## 统一按钮组件（2026-11-13）
+
+- 删除 `ui/components/FIconButton.java`，所有生产调用迁到 `FButton.iconOnly(Node/String, IconSize)`：活动栏、页签关闭、工具栏、审批复制、Logs 操作。清理两处无用 import 及组件示例；源码/资源中无旧类或旧样式引用。
+- `FButton` 保留文字及图文模式，新增纯图标 18/28/36 三档、图标替换、active 常驻态、tooltip 链式接口；纯图标 tooltip 同步可访问名称，页签关闭补资源化 tooltip。文字尺寸/变体类与纯图标样式互斥，避免覆盖既有几何。
+- CSS 改名为 `f-button-icon-only`，保留原交互色、圆角和禁用透明度，不显示 focus 框。HTML 原型外观无变更，无需调整其 DOM；UI_DESIGN 已同步统一组件约束。
+- 全量 185 项、0 失败、4 跳过；i18n、diff 检查通过。`UnifiedButtonProbe` 深浅主题三档 snapshot 图及 normal/hover/pressed/active/focused/disabled 检查；Robot 鼠标/Space 切换 active、活动栏选择通过。running/permission/drawer 工作台离屏图在 `target/smoke/icon-merge-*.png`。
+- `mvn clean` 因旧 smoke 临时 Git 对象无法删除失败；随后 `mvn -o test dependency:build-classpath` 完整重编译通过。初次 before 图被 clean 清理，未做像素级 before/after 对比。未人工逐一验证所有按钮、真实显示器 DPI。保留既有未提交工作及用户新增审计文档，未提交/未推送。
+
+## 汇总无焦点描边、参数单行与移除 title 元数据（2026-11-13）
+
+- 按用户反馈撤掉 `.f-tool-summary:focused` 强调色边框；保留鼠标、Enter/Space 操作。汇总亦限定单行，长文本 tooltip。
+- `FStatusRow.argument()` 显式把换行/制表符折成空格，设置单行省略和原始参数 tooltip；Label 的 wrapText=false 本身不消除显式换行，这是此前多行溢出固定行高的原因。detail 原始输入仍保留多行，不改协议数据。
+- `ToolCallEntry.details()` 移除上一轮人为添加的 title 元数据行；保留 input/结果/输出。标题仍可作为缺参数时的摘要回退，不再每个详情重复展示。
+- 184 项测试、0 失败、4 跳过；回归覆盖 CRLF/LF/tab、detail 原文、focused+hover 边框透明。深浅主题三档 snapshot 图重拍，参数 Label 高 14px、工具行 34px、detail 上间距 8px；真鼠标/Space 探针通过。未验证真实 Agent 连续输出与真实 DPI 显示器。未提交/未推送。
+
+## 连续工具组折叠与实时分类计数（2026-11-13）
+
+- `ToolGroupView` 默认收起连续工具调用，不再为纯工具段额外显示 Agent 标题；点击/Enter/Space 展开，再逐行查看详情。正文/审批之间仍保持各组事件顺序。
+- `ToolSummary` 从第一个 queued/running 调用开始显示分类计数（Ran/edited/read/searched/used），每次快照实时刷新，不等结束；运行时附当前操作，失败/取消另计。计数是调用次数，包含未结束调用，并非唯一文件数。增量更新不重置总组及子行展开，子行目标变化也保持展开。
+- 工具详情外间距上 8px、下 10px；JavaFX VBox margin 与原型 margin 同步。总组支持窄屏换行、无障碍描述与键盘焦点。
+- 全量 182 项、0 失败、4 跳过；新增摘要 4 项/工具组 1 项回归。`target/smoke/ToolGroupProbe.java` 深浅主题五态 snapshot 100/125/150% 截图 `group-*.png`，实测详情上间距 8px，Robot 真鼠标展开与 Space 收起通过。Edge 原型 running DOM 已显示分类计数 + 当前状态。
+- 未做真实 Agent 连续工具/审批端到端人工验收、真实显示器三档 DPI 验证；缩放图是 snapshot scale。保留前轮修改，均未提交、未推送。
+
+## 错误动作右对齐与固定工具标签（2026-11-13）
+
+- `FErrorBlock.actions` 改为 CENTER_RIGHT，HTML `.error-block .e-foot` 同步右对齐；正文不移动。
+- `ToolCallEntry` 不再使用自由 title/name 作标签，固定 Edit/Run/Read/Search/Subagent/Tool；协议 kind 优先，未知类别仅匹配明确 name，绝不从 title 猜测。后补 name 可重新映射；原 title 脱敏后放详情，参数回退仍可使用描述。状态短语复用固定标签，subagent loader 按类别判断。
+- 新增 SEARCH/SUBAGENT 枚举及 i18n；`ToolCallEntryTest` 覆盖审计标题与后补 name，JavaFX 回归验证右对齐。全量 177 项、0 失败、4 跳过，i18n、diff 检查通过。
+- `target/smoke/ToolLabelErrorProbe.java` 验证 Search / Running Search、按钮与动作容器右边界均为 861px；深浅主题 snapshot 100/125/150% 截图 `target/smoke/tool-label-error-*.png`，自动真窗布局通过。未获取本次截图的原始 ACP 报文，未做真实 Agent 连续搜索人工验收或真实高 DPI 验证。修改未提交、未推送。
+
+## 会话流临时活动行（2026-11-12）
+
+- `SessionPane.updateComposer()` 将现有 AgentActivity 文案同步到 `ConversationView.setActivity()`；会话末尾显示小号 Lucide loader + 状态文字，取代正文竖线光标。顶部与状态栏保留；等待审批不旋转，Ready/Failed 移除。
+- 首个流式 chunk 才创建助手消息，避免空 Agent；正文、工具、审批插在活动行前，临时状态不写历史，不计未读，不强拉上滚用户。HTML 原型与 UI_DESIGN §6.4 同步。
+- 验证：全量 174 项、0 失败、4 跳过；新增 `ConversationActivityTest` 4 项覆盖首字前/流式/排序/状态收尾/上滚。深浅主题四态离屏截图各 100/125/150%（snapshot scale），`target/smoke/activity-*.png`；真窗口自动生命周期探针通过。Edge headless running 场景确认只有一条活动行。
+- 未覆盖：真实 Agent 连续事件、人工逐项交互与真实高 DPI 显示器；真窗探针不等于人工验收。修改未提交、未推送。
+
 ## Run 参数空白修复（2026-11-12）
 
 - 真实 OpenCode `session/load` 回放证实 shell 同时返回 `locations.path=cwd` 与 `rawInput.command`。原实现先选 cwd，再相对化成空串，遮住了命令。
