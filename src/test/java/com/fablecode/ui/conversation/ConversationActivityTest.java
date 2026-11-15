@@ -302,7 +302,9 @@ class ConversationActivityTest {
 
       group.setThinking("I should inspect the failing test first.\nThen update the guard.");
       assertTrue(group.isThinking());
-      assertTrue(summary.getText().startsWith("Thinking · "));
+      assertFalse(summary.getText().contains("Thinking"));
+      assertFalse(summary.getText().startsWith("\u2026"));
+      assertTrue(summary.getText().startsWith("I should inspect the failing test first."));
       assertTrue(summary.getText().contains("Then update the guard."));
       assertFalse(summary.getText().contains("\n"));
       assertFalse(group.lookup(".fx-tool-summary-chevron").isVisible());

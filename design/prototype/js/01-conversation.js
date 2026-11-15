@@ -200,8 +200,12 @@
       // 思考时总行临时换成推理文本；工具执行 / 等待审批优先显示统计。
       const thinking = active && agentActivity === 'thinking' && !!activeThought;
       summary.classList.toggle('is-thinking', thinking);
+      // 运行中的工具行扫光；思考 / 排队 / 等待审批 / 连接 / 取消中呼吸（与 Java 侧一致）。
+      summary.classList.toggle('is-running', active && agentActivity === 'running_tool');
+      summary.classList.toggle('is-waiting', active && (
+        thinking || ['connecting', 'waiting_approval', 'cancelling'].includes(agentActivity)));
       summary.textContent = thinking
-        ? `Thinking · ${activeThought}`
+        ? activeThought
         : active ? `${counts} · ${label}` : counts;
       summary.title = thinking ? activeThought : summary.textContent;
     });

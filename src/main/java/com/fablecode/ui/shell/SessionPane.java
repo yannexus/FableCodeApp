@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FPopover;
+import com.fablecode.ui.components.FPulse;
 import com.fablecode.ui.components.FTextArea;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
@@ -87,6 +88,12 @@ public final class SessionPane extends VBox {
 
   /** 状态点。 */
   private final Region statusDot = new Region();
+
+  /** 会话头「状态点 + 文案」成组，等待类状态整组呼吸。 */
+  private final HBox statusGroup = new HBox(7);
+
+  /** 会话头呼吸：连接 / 思考 / 等待审批 / 取消中。 */
+  private final FPulse statusPulse = new FPulse(statusGroup);
 
   /** Agent · 状态。 */
   private final Label metaLabel = new Label();
@@ -278,10 +285,14 @@ public final class SessionPane extends VBox {
 
     metaLabel.getStyleClass().add("fx-session-meta");
 
+    // 状态点与状态文案成组：等待类状态整组呼吸，右侧按钮不跟着闪。
+    statusGroup.setAlignment(Pos.CENTER_LEFT);
+    statusGroup.getChildren().addAll(statusDot, metaLabel);
+
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    HBox meta = new HBox(7, statusDot, metaLabel, spacer, approvalJump, detailsButton);
+    HBox meta = new HBox(7, statusGroup, spacer, approvalJump, detailsButton);
     meta.getStyleClass().add("fx-session-head");
     meta.setAlignment(Pos.CENTER_LEFT);
 
@@ -603,6 +614,11 @@ public final class SessionPane extends VBox {
     metaLabel.setText(hasAgent
         ? agentName + " \u00b7 " + stateText()
         : stateText());
+    // 会话级等待：连接 / 思考 / 等待审批 / 取消中让状态组呼吸；工具运行交给行内扫光。
+    statusPulse.setActive(agentActivity == AgentActivity.CONNECTING
+        || agentActivity == AgentActivity.THINKING
+        || agentActivity == AgentActivity.WAITING_APPROVAL
+        || agentActivity == AgentActivity.CANCELLING);
     boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
     // 底部活动行与页签共用同一份状态文案，避免 Working / Thinking 两套措辞。
     conversation.setActivity(active ? stateText() : "",
@@ -912,6 +928,15 @@ public final class SessionPane extends VBox {
   /** 当前 Agent 活动阶段。 */
   public AgentActivity agentActivity() {
     return agentActivity;
+  }
+
+  /**
+   * 会话头状态是否在呼吸（验收用）。
+   *
+   * @return true 表示正在播放
+   */
+  public boolean isStatusPulsing() {
+    return statusPulse.isRunning();
   }
 
   /** 状态栏使用的 Agent 活动文案。 */

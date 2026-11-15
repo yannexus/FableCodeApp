@@ -106,6 +106,7 @@
      */
     -fx-fablex-fill-lighter: rgba(255, 255, 255, 0.03);
 
+
     /* ============ 六、滚动条（原型 ::-webkit-scrollbar-thumb #34373f / hover #454956） ============ */
     -fx-fablex-scroll-thumb: #34373F;
     -fx-fablex-scroll-thumb-hover: #454956;

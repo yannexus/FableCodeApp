@@ -1,5 +1,33 @@
 # FableCode 交接报告
 
+## 工具活动动效：文字流光、等待呼吸、思考去文案（2026-11-15）
+
+- 新增 `FTextShimmer`（`components`）：给 {@code Labeled} 的 {@code textFill} 每帧换一个移动的
+  `LinearGradient`（1.0s 一轮），高光**只改明暗**——亮文字到纯白、暗文字到纯黑，非高光段压暗 / 提亮 40%，
+  保证小字号下也看得出落差；渐变跨度按**文字宽度**计算（控件被 HGrow 拉满时不会把光带扫到空白上）。
+  只改文字本身，不加覆盖层、不触发布局；激活时记录原填充色，停止 / 隐藏 / 摘场景即还原并停表。
+- 新增 `FPulse`：目标节点透明度 1 ↔ 0.55、1.1s、自动往返；按场景 / 可见性启停，停止时恢复不透明。
+- `ToolGroupView`：有 `RUNNING` 工具时总行文字流光；思考、`QUEUED`、`WAITING_APPROVAL` 时整行呼吸；
+  完成 / 失败静止（运行优先于等待）。分项行同一规则：`FStatusRow.shimmer/pulse` 作用于名称与参数两个
+  文本节点，行结构不变。
+- `SessionPane`：会话头的状态点与短语包成 `statusGroup`，`CONNECTING` / `THINKING` /
+  `WAITING_APPROVAL` / `CANCELLING` 时整组呼吸；`RUNNING_TOOL` 交给分项流光，`READY` / `FAILED` 静止。
+- 思考态文案：总行只显示推理文本尾部，**不再加 `Thinking · ` 前缀，也不在开头补 `…`**；
+  删除 `ui.tools.summary.thinking` 与 `I18nKeys.UI_TOOLS_SUMMARY_THINKING`。`tail()` 仍按单词边界截断。
+- 原型同步：`04-conversation.css` 用 `background-clip:text` 做文字渐变（图标保持固定色），
+  `toolPulse` 周期改 1.1s，保留 `prefers-reduced-motion` 降级；`01-conversation.js` 去前缀并切换
+  `is-running` / `is-waiting`。`FShimmerPane` 与 `--shimmer` token 已移除。
+- **分项文字发黑的修复**：行刚建好时还没跑样式，`getTextFill()` 返回 Label 默认黑，若此时记下基色，
+  整行会被染成黑色（深色主题下几乎不可见）。改为**第一帧才记录**基色：遇到默认黑先跳过并主动补一次
+  `applyCss()`，等样式落地后再记录；新增 `FTextShimmerTest` 断言基色不是默认黑。
+- 新增 `ToolGroupMotionTest`（运行流光、排队 / 等待 / 思考呼吸、完成失败静止、摘场景即停）与
+  `SessionPaneStatusPulseTest`（连接 / 思考 / 等待 / 取消呼吸，运行工具与空闲不呼吸）；
+  `ConversationActivityTest` 改为断言无 `Thinking` 字样与省略号。
+- 验证：全量 **238 项 / 53 个测试类 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1`、`git diff --check`、
+  `node --check 01-conversation.js` 通过；离屏复核 `target/smoke/text-shimmer-gray.png`（明暗流光、无彩色）、
+  `target/smoke/shimmer-subagent.png`（分项文字正常可读，不再发黑）。
+- 未做真窗口与 125% / 150% 高 DPI 验收，未重新打包 exe；本轮修改未提交、未推送。
+
 ## 浮层行宽溢出与 Git 未跟踪目录（2026-11-15）
 
 - 日志级别 / 通道过滤浮层的悬停底色左右留白不对称：`PopoverItem` 的最小行宽是 170，而 `FPopover` 卡片宽 180

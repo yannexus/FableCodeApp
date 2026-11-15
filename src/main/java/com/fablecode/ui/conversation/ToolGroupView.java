@@ -1,9 +1,9 @@
 package com.fablecode.ui.conversation;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FPulse;
 import com.fablecode.ui.components.FStatusRow;
+import com.fablecode.ui.components.FTextShimmer;
 import com.fablecode.ui.components.FTooltip;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.LinkedHashMap;
@@ -29,6 +29,12 @@ public final class ToolGroupView extends VBox {
 
   /** 可键盘操作的汇总按钮。 */
   private final FButton summary = FButton.of("", FButton.Variant.BARE);
+
+  /** 总行文字流光：运行中让文字渐变色扫过。 */
+  private final FTextShimmer summaryShimmer;
+
+  /** 总行呼吸：思考 / 排队 / 等待审批时使用。 */
+  private final FPulse summaryPulse;
 
   /** 子工具列表，收起时不参与布局。 */
   private final VBox rows = new VBox();
@@ -99,6 +105,8 @@ public final class ToolGroupView extends VBox {
     summary.setMaxWidth(Double.MAX_VALUE);
     summary.setOnAction(event -> setExpanded(!expanded));
     rows.getStyleClass().add("fx-tool-rows");
+    summaryShimmer = new FTextShimmer(summary);
+    summaryPulse = new FPulse(summary);
     getChildren().addAll(summary, rows);
     setExpanded(false);
   }
@@ -160,6 +168,9 @@ public final class ToolGroupView extends VBox {
   private FStatusRow buildRow(ToolActivity tool, int index) {
     FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target()).compact();
     row.getStyleClass().add("fx-tool-row");
+    // 运行中扫光，排队 / 等待审批呼吸；完成与失败保持静止。
+    row.shimmer(tool.state() == ToolState.RUNNING);
+    row.pulse(tool.state() == ToolState.QUEUED || tool.state() == ToolState.WAITING_APPROVAL);
     if (tool.kind() == ToolKind.SUBAGENT && tool.state() == ToolState.RUNNING) {
       row.trailing(subagentLoader());
     }
@@ -222,12 +233,29 @@ public final class ToolGroupView extends VBox {
     return thinking;
   }
 
+  /**
+   * 总行扫光是否在跑（验收用）。
+   *
+   * @return true 表示正在播放
+   */
+  public boolean isShimmering() {
+    return summaryShimmer.isRunning();
+  }
+
+  /**
+   * 总行呼吸是否在跑（验收用）。
+   *
+   * @return true 表示正在播放
+   */
+  public boolean isPulsing() {
+    return summaryPulse.isRunning();
+  }
+
   /** 按“工具运行优先、其次思考、最后统计”的规则刷新总行。 */
   private void refreshSummary() {
     boolean showThinking = thinking && !thinkingDisplay.isBlank() && !toolsActive;
-    String text = showThinking
-        ? I18n.get(I18nKeys.UI_TOOLS_SUMMARY_THINKING, thinkingDisplay)
-        : statsText;
+    // 思考态只显示推理尾部原文：不再加 `Thinking · ` 前缀，也不再补开头的省略号。
+    String text = showThinking ? thinkingDisplay : statsText;
     summary.setText(text);
     summary.setAccessibleText(text);
     summary.setTooltip(FTooltip.of(showThinking ? thinkingFull : statsText));
@@ -235,6 +263,13 @@ public final class ToolGroupView extends VBox {
     chevron.setManaged(!showThinking);
     sparkles.setVisible(showThinking);
     sparkles.setManaged(showThinking);
+
+    // 运行中扫光；思考 / 排队 / 等待审批呼吸；完成与失败保持静止。
+    boolean running = lastTools.stream().anyMatch(tool -> tool.state() == ToolState.RUNNING);
+    boolean waiting = lastTools.stream().anyMatch(tool ->
+        tool.state() == ToolState.QUEUED || tool.state() == ToolState.WAITING_APPROVAL);
+    summaryShimmer.setActive(running);
+    summaryPulse.setActive(!running && (showThinking || waiting));
   }
 
   /** 把换行 / 制表符折成单行，避免总行被显式换行撑高。 */
@@ -242,7 +277,7 @@ public final class ToolGroupView extends VBox {
     return text == null ? "" : text.replaceAll("\\s+", " ").trim();
   }
 
-  /** 取尾部字符，前面用省略号提示已截断；避免从代理对或单词中间切开。 */
+  /** 取尾部字符；不在开头补省略号（思考态要求前后都不出现 “…”）。 */
   private static String tail(String text, int max) {
     if (text.length() <= max) {
       return text;
@@ -251,12 +286,12 @@ public final class ToolGroupView extends VBox {
     if (start > 0 && start < text.length() && Character.isLowSurrogate(text.charAt(start))) {
       start++;
     }
-    // 截断点落在单词中间时跳到下一个空格，避免出现「…ancel path」这种残词。
+    // 截断点落在单词中间时跳到下一个空格，避免出现「ancel path」这种残词。
     int nextSpace = text.indexOf(' ', start);
     if (nextSpace >= 0 && nextSpace - start <= 20) {
       start = nextSpace + 1;
     }
-    return "\u2026" + text.substring(start);
+    return text.substring(start);
   }
 
   /** 子代理加载动效仅在总组展开且节点挂载时运行；移除子行时自动停表。 */

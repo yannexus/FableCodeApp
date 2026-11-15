@@ -429,8 +429,6 @@ public final class I18nKeys {
     public static final String UI_TOOLS_SUMMARY_CANCELLED = "ui.tools.summary.cancelled";
     /** 计数与当前操作的连接格式。 */
     public static final String UI_TOOLS_SUMMARY_ACTIVE = "ui.tools.summary.active";
-    /** 工具组总行在思考态下的格式（参数是推理文本尾部）。 */
-    public static final String UI_TOOLS_SUMMARY_THINKING = "ui.tools.summary.thinking";
     /** 分类计数分隔符。 */
     public static final String UI_TOOLS_SUMMARY_SEPARATOR = "ui.tools.summary.separator";
     /** 汇总中的状态后缀分隔符。 */

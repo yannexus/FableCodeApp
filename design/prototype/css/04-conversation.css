@@ -75,6 +75,24 @@
 /* 思考态：箭头换成 sparkles，展开时也不旋转。 */
 .tool-summary.is-thinking::before{transform:none;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z'/%3E%3Cpath d='M5 3v4'/%3E%3Cpath d='M19 17v4'/%3E%3Cpath d='M3 5h4'/%3E%3Cpath d='M17 19h4'/%3E%3C/svg%3E") center/contain no-repeat}
 .tool-group[open]>.tool-summary.is-thinking::before{transform:none}
+/* 运行中的总行：文字渐变流光（对应 Java 侧 FTextShimmer），图标保留固定色。 */
+.tool-summary.is-running{
+  background:linear-gradient(90deg,var(--text-2) 0%,#fff 50%,var(--text-2) 100%);
+  background-size:200% 100%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  animation:toolShimmer 1s linear infinite;
+}
+.tool-summary.is-running::before{background:var(--text-2)}
+@keyframes toolShimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+/* 思考 / 排队 / 等待审批：整行呼吸（对应 Java 侧 FPulse）。 */
+.tool-summary.is-waiting{animation:toolPulse 1.1s ease-in-out infinite alternate}
+@keyframes toolPulse{from{opacity:1}to{opacity:.55}}
+@media(prefers-reduced-motion:reduce){
+  .tool-summary.is-running,
+  .tool-summary.is-waiting{animation:none}
+}
 .tool-summary:hover{background:var(--fill);color:var(--text)}
 /* 汇总行不显示 focus 描边，原生 summary 键盘操作仍保留。 */
 .tool-summary:focus,.tool-summary:focus-visible{outline:none}

@@ -13,6 +13,17 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-15 · 工具活动动效
+
+- [x] 运行中的总行与分项做文字明暗流光（`FTextShimmer`：每帧移动的 `LinearGradient`，高光只改明暗，亮字向白 / 暗字向黑）。
+- [x] 思考 / 排队 / 等待审批做成整行呼吸，周期 1.1s（`FPulse`）；会话头 `CONNECTING` / `CANCELLING` 一同呼吸（`SessionPane.statusGroup`）。
+- [x] 思考态总行只显示推理尾部，去掉 `Thinking` 前缀与前后省略号；删除 `ui.tools.summary.thinking`。
+- [x] 原型同步文字渐变（`background-clip:text`）、1.1s 呼吸与 `prefers-reduced-motion`；移除 `FShimmerPane` 覆盖层实现。
+- [x] 修复分项文字发黑：基色改为第一帧记录，默认黑先跳过并补 `applyCss()`（`FTextShimmer`、`FTextShimmerTest`）。
+- [x] 新增 `ToolGroupMotionTest` / `SessionPaneStatusPulseTest`；全量 **238 项 / 53 个测试类 / 0 失败 / 4 跳过**。
+- [ ] 真窗口走查扫光速度与 1.1s 呼吸节奏，以及 125% / 150% 高 DPI 下的文字渐变。
+- [ ] 重新执行 `scripts/package-portable.ps1` 后确认 `dist/FableCode` exe 中的动效。
+
 ## 2026-11-15 · 浮层行宽与 Git 未跟踪目录
 
 - [x] 日志级别 / 通道浮层的行最小宽度 170 → 150，行宽回到卡片内容区 168，悬停底色左右留白对称（`PopoverItem`、`FPopoverActiveItemTest`）。

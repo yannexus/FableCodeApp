@@ -116,6 +116,12 @@ public class FStatusRow extends VBox {
   /** 整行（点击展开）。 */
   private final HBox line;
 
+  /** 行文字流光：运行中让名称与参数渐变色扫过。 */
+  private final FTextShimmer textShimmer;
+
+  /** 行呼吸：排队 / 等待审批时使用。 */
+  private final FPulse pulse;
+
   /**
    * 构造。
    *
@@ -188,6 +194,8 @@ public class FStatusRow extends VBox {
     detail.setVisible(false);
     detail.setManaged(false);
 
+    textShimmer = new FTextShimmer(name, argument);
+    pulse = new FPulse(line);
     getChildren().addAll(line, detail);
   }
 
@@ -447,6 +455,46 @@ public class FStatusRow extends VBox {
    */
   public HBox line() {
     return line;
+  }
+
+  /**
+   * 开关行内文字流光（运行中的任务）。
+   *
+   * @param value true 表示该行正在执行
+   * @return this
+   */
+  public FStatusRow shimmer(boolean value) {
+    textShimmer.setActive(value);
+    return this;
+  }
+
+  /**
+   * 开关呼吸脉冲（排队 / 等待审批）。
+   *
+   * @param value true 表示该行在等待
+   * @return this
+   */
+  public FStatusRow pulse(boolean value) {
+    pulse.setActive(value);
+    return this;
+  }
+
+  /**
+   * 文字流光是否在跑（验收用）。
+   *
+   * @return true 表示正在播放
+   */
+  public boolean isShimmering() {
+    return textShimmer.isRunning();
+  }
+
+  /**
+   * 呼吸是否在跑（验收用）。
+   *
+   * @return true 表示正在播放
+   */
+  public boolean isPulsing() {
+    return pulse.isRunning();
   }
 
   /**
