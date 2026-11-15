@@ -42,4 +42,11 @@ class GitPathsTest {
         assertEquals("a/b.txt", GitPaths.parse("\"a\\\\b.txt\""));
         assertEquals("quote\"name", GitPaths.parse("\"quote\\\"name\""));
     }
+
+    /** 未跟踪目录可能带尾斜杠：去掉后才能切出文件名与父目录。 */
+    @Test
+    void stripsTrailingSlashOfDirectoryEntry() {
+        assertEquals("src/ui/components", GitPaths.parse("src/ui/components/"));
+        assertEquals("/", GitPaths.parse("/"));
+    }
 }

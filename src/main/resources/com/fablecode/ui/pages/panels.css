@@ -57,9 +57,16 @@
     -fx-font-size: 11px;
 }
 
+/*
+ * 非仓库 / 干净工作区提示（原型 .git-state）：虚线卡片、居中两行文字。
+ */
 .fx-git-state {
-    -fx-padding: 8 12;
+    -fx-padding: 14;
     -fx-spacing: 3;
+    -fx-border-color: -fx-fablex-border-strong;
+    -fx-border-style: dashed;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
 }
 
 .fx-git-state-title {
@@ -125,14 +132,21 @@
 .fx-git-status-u { -fx-text-fill: -fx-fablex-accent-text; }
 
 .fx-git-file-name {
-    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-text-fill: -fx-fablex-text-primary;
     -fx-font-size: 12.5px;
 }
+
+/*
+ * 文件名按行状态着色（原型 .git-file[data-git=…] .fn），与文件树 .f-tree-row-git-* 同色。
+ */
+.fx-git-file-m .fx-git-file-name { -fx-text-fill: -fx-fablex-text-warning; }
+.fx-git-file-a .fx-git-file-name { -fx-text-fill: -fx-fablex-text-success; }
+.fx-git-file-d .fx-git-file-name { -fx-text-fill: -fx-fablex-text-placeholder; }
+.fx-git-file-u .fx-git-file-name { -fx-text-fill: -fx-fablex-accent-text; }
 
 .fx-git-file-dir {
     -fx-text-fill: -fx-fablex-text-placeholder;
     -fx-font-size: 11px;
-    -fx-alignment: center-right;
 }
 
 .fx-git-note {

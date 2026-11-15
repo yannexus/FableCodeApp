@@ -51,6 +51,24 @@ class GitReadStatusTest {
         assertTrue(new GitService().listBranches(root).isEmpty());
     }
 
+    /** 未跟踪目录必须逐文件列出：默认输出会把它压成一行 `?? dir/`，面板只能显示目录名。 */
+    @Test @Timeout(30)
+    void listsFilesInsideUntrackedDirectory() throws Exception {
+        git("init", "-b", "main");
+        Files.createDirectories(root.resolve("components"));
+        Files.writeString(root.resolve("components/A.java"), "a");
+        Files.writeString(root.resolve("components/B.java"), "b");
+
+        GitStatus status = new GitService().readStatus(root);
+        assertNull(status.error());
+        var paths = status.changes().stream()
+                .map(line -> GitPaths.parse(line.substring(2)))
+                .toList();
+        assertEquals(2, paths.size(), "未跟踪目录应展开成两个文件：" + status.changes());
+        assertTrue(paths.contains("components/A.java"), paths.toString());
+        assertTrue(paths.contains("components/B.java"), paths.toString());
+    }
+
     /** 夹具命令输出很小；独立限定运行时间。 */
     private String git(String... args) throws Exception {
         var command = new java.util.ArrayList<String>();

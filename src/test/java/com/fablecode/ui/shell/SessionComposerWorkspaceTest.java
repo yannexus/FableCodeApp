@@ -10,12 +10,14 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -82,8 +84,12 @@ class SessionComposerWorkspaceTest {
 
             pane.setWorkspaceReady(true);
             assertTrue(pane.isWorkspaceReady());
-            assertFalse(I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY).equals(hint.getText()));
-            assertFalse(findSend(pane).isDisabled(), "有工作区且草稿非空时 Send 应可用");
+            assertEquals("", hint.getText(), "空闲态不再在操作栏展示快捷键提示");
+            Button send = findSend(pane);
+            Tooltip tooltip = send.getTooltip();
+            assertNotNull(tooltip, "Send 应承载快捷键说明");
+            assertEquals(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE), tooltip.getText());
+            assertFalse(send.isDisabled(), "有工作区且草稿非空时 Send 应可用");
         });
     }
 }

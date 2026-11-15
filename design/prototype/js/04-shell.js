@@ -135,10 +135,11 @@
   const logEmpty = $('#logEmpty');
   const logCount = $('#logCount');
   const logRows = () => $$('.log-line', logList);
+  const logFilters = { level: '', channel: '' };
 
   function refreshLogs() {
-    const level = $('#logLevel').value;
-    const channel = $('#logChannel').value;
+    const level = logFilters.level;
+    const channel = logFilters.channel;
     const rows = logRows();
     let shown = 0;
     rows.forEach(row => {
@@ -173,8 +174,28 @@
     }
   });
 
-  ['#logLevel', '#logChannel'].forEach(sel =>
-    $(sel).addEventListener('change', refreshLogs));
+  function setLogFilter(kind, value, label) {
+    logFilters[kind] = value;
+    const trigger = kind === 'level' ? $('#logLevelBtn') : $('#logChannelBtn');
+    trigger.querySelector('.filter-label').textContent = label;
+    const pop = kind === 'level' ? $('#logLevelPop') : $('#logChannelPop');
+    pop.querySelectorAll('.pop-item').forEach(item =>
+      item.classList.toggle('on', item.dataset.value === value));
+    refreshLogs();
+  }
+
+  function bindLogFilter(kind, triggerId, popId) {
+    const trigger = $(triggerId);
+    const pop = $(popId);
+    Popover.attach(trigger, pop, { placement: Popover.BELOW, group: 'log-filters' });
+    pop.querySelectorAll('.pop-item').forEach(item => item.addEventListener('click', () => {
+      setLogFilter(kind, item.dataset.value, item.querySelector('span').textContent);
+      Popover.hide(pop);
+    }));
+  }
+
+  bindLogFilter('level', '#logLevelBtn', '#logLevelPop');
+  bindLogFilter('channel', '#logChannelBtn', '#logChannelPop');
   $('#logClear').addEventListener('click', () => {
     logRows().forEach(row => row.remove());
     refreshLogs();

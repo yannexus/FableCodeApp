@@ -20,6 +20,7 @@ import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
@@ -181,6 +182,10 @@ public final class SessionPane extends VBox {
   /** 创建时间展示值（不翻译）。 */
   private String sessionCreated = "";
 
+  /** 会话 id 变化回调（左栏会话列表同步选中态）。 */
+  private Consumer<String> onSessionIdChanged = id -> {
+  };
+
   /** 发送回调。 */
   private Consumer<String> onSend = text -> {
   };
@@ -295,6 +300,8 @@ public final class SessionPane extends VBox {
     input.setAccessibleText(I18n.get(I18nKeys.UI_CHAT_INPUT_LABEL));
 
     hint.getStyleClass().add("fx-composer-hint");
+    // 快捷键说明从操作栏移到 Send：空闲时操作栏不再和输入区抢宽度。
+    send.tooltip(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE));
 
     agentChip.size(FButton.Size.MINI);
     permissionChip.size(FButton.Size.MINI);
@@ -322,10 +329,13 @@ public final class SessionPane extends VBox {
     bar.getStyleClass().add("fx-composer-bar");
     bar.setAlignment(Pos.CENTER_LEFT);
 
-    // 操作栏放不下时整条省掉快捷键提示（UI_DESIGN §3 降级规则：空间不足先丢辅助信息），
-    // 半截的「Enter to send · Shift+Enter for new…」比不显示更难读。
+    // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
+    // 操作栏放不下时整条省掉辅助信息（UI_DESIGN §3 降级规则），
+    // 半截的「Task running · Stop to can…」比不显示更难读。
     // 960 操作栏 558、1440 是 840；600 这一档留出了 Claude Code 这类更宽芯片的余量。
-    hint.visibleProperty().bind(bar.widthProperty().greaterThan(600));
+    hint.visibleProperty().bind(Bindings.createBooleanBinding(
+        () -> !hint.getText().isBlank() && bar.getWidth() > 600,
+        hint.textProperty(), bar.widthProperty()));
     hint.managedProperty().bind(hint.visibleProperty());
 
     VBox composer = new VBox(input, bar);
@@ -565,7 +575,7 @@ public final class SessionPane extends VBox {
         : restoring
             ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
             : switch (state) {
-              case IDLE -> I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
+              case IDLE -> "";
               case RUNNING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_RUNNING);
               case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
               case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
@@ -728,7 +738,7 @@ public final class SessionPane extends VBox {
    * @param created 创建时间展示值（不翻译）
    */
   public void setSessionDetails(String id, String cwd, String created) {
-    sessionId = id == null ? "" : id;
+    applySessionId(id);
     sessionCwd = cwd == null ? "" : cwd;
     sessionCreated = created == null ? "" : created;
     rebuildDetails();
@@ -740,7 +750,7 @@ public final class SessionPane extends VBox {
    * @param id 会话 id
    */
   public void setSessionId(String id) {
-    sessionId = id == null ? "" : id;
+    applySessionId(id);
     rebuildDetails();
   }
 
@@ -751,6 +761,30 @@ public final class SessionPane extends VBox {
    */
   public String sessionId() {
     return sessionId;
+  }
+
+  /**
+   * 会话 id 变化回调：历史回放 / 新建会话拿到真实 id 后，左栏列表据此同步选中态。
+   *
+   * @param callback 回调；null 表示清空
+   */
+  public void setOnSessionIdChanged(Consumer<String> callback) {
+    onSessionIdChanged = callback == null ? id -> {
+    } : callback;
+  }
+
+  /**
+   * 只在一个会话 id 真正变化时通知外部，避免重复重建列表。
+   *
+   * @param id 会话 id
+   */
+  private void applySessionId(String id) {
+    String next = id == null ? "" : id;
+    if (next.equals(sessionId)) {
+      return;
+    }
+    sessionId = next;
+    onSessionIdChanged.accept(next);
   }
 
   /**

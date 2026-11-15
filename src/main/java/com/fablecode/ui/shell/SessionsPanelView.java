@@ -56,9 +56,9 @@ public final class SessionsPanelView extends VBox {
     for (Session session : sessions) {
       list.getChildren().add(row(session));
     }
-    if (activeId == null && !sessions.isEmpty()) {
-      activeId = sessions.get(0).id();
-    } else if (activeId != null && sessions.stream().noneMatch(session -> activeId.equals(session.id()))) {
+    // 列表本身不替用户选第一行：没有打开的会话时，列表必须保持无选中态。
+    // 当前会话由 Workbench 在页签激活 / 会话 id 回填时显式 select。
+    if (activeId != null && sessions.stream().noneMatch(session -> activeId.equals(session.id()))) {
       activeId = null;
     }
     // setSessions 会重建节点，必须把已有 activeId 重新映射到新行。

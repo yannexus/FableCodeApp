@@ -13,6 +13,44 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-15 · 浮层行宽与 Git 未跟踪目录
+
+- [x] 日志级别 / 通道浮层的行最小宽度 170 → 150，行宽回到卡片内容区 168，悬停底色左右留白对称（`PopoverItem`、`FPopoverActiveItemTest`）。
+- [x] `git status` 增加 `--untracked-files=all`，未跟踪目录逐文件列出；`GitPaths.parse` 去掉尾斜杠（`GitService.readStatus`、`GitPaths`）。
+- [x] 新增 `GitReadStatusTest.listsFilesInsideUntrackedDirectory` 与 `GitPathsTest` 尾斜杠用例；全量 **231 项 / 50 个测试类 / 0 失败 / 0 错误 / 4 跳过**。
+- [ ] 真窗口走查日志过滤浮层在 100% / 125% / 150% 下的留白，以及包含未跟踪目录的仓库在 Git 面板 / 文件树的标记。
+- [ ] 重新执行 `scripts/package-portable.ps1` 后确认 `dist/FableCode` exe 中的两项修补。
+
+## 2026-11-15 · 页签栏空态、Git 状态配色与面板细节
+
+- [x] 没有页签时整条页签栏隐藏且不占位；重新打开页签后恢复（`FTabBar.emptyProperty`、`Workbench.buildCenter`、`WorkbenchTabBarVisibilityTest`）。
+- [x] 文件树用文件名颜色表示 Git 状态，删除 `M/A/U` 字母徽标（`FFileTree.buildRow`、`theme/base.css`）。
+- [x] Git 面板文件名按状态着色，目录紧跟文件名（`GitPanelView.fileRow`、`pages/panels.css`）。
+- [x] Git 分组箭头可折叠并随状态旋转 -90°（`GitPanelView.addGroup`）。
+- [x] 非仓库时隐藏分支摘要与只读说明，只显示虚线状态卡片（`GitPanelView.setSnapshot`、`gitState`、`pages/panels.css`）。
+- [x] 浮层菜单展开不再预选第一行，键盘导航才出现高亮（`FPopover.show`、`FPopoverActiveItemTest`）。
+- [x] 新增 `WorkbenchTabBarVisibilityTest` / `WorkbenchGitChromeTest` / `FPopoverActiveItemTest`；全量 **228 项 / 50 个测试类 / 0 失败 / 0 错误 / 4 跳过**。
+- [ ] 真窗口走查：关闭全部页签后空态贴顶、Git 分组折叠、非仓库卡片，以及 125% / 150% 高 DPI。
+- [ ] 重新执行 `scripts/package-portable.ps1` 后确认 `dist/FableCode` exe 中的五项修补。
+
+## 2026-11-15 · 四项 UI 修补：Logs 通道、Send 提示、会话选中、过滤菜单
+
+- [x] Logs 通道列按自身文字宽度占位，取消固定通道列与消息起点对齐；时间 / 级别仍固定（`Workbench.logRow`、`pages/drawer.css`、原型 `04-conversation.css`）。
+- [x] 输入器空闲快捷键说明移到 Send tooltip，操作栏只保留状态提示（`SessionPane`、`SessionComposerWorkspaceTest`）。
+- [x] 会话列表不再自动选中第一行；选中态跟随会话页签和真实 session id，关闭页签 / 无 id 时清空（`SessionsPanelView`、`SessionPane.setOnSessionIdChanged`、`Workbench`）。
+- [x] Logs 级别 / 通道过滤接 `FPopover` 菜单，选择后过滤并同步计数；无匹配显示过滤空态（`Workbench.buildLogsPane`、`WorkbenchLogFilterTest`、原型 `04-shell.js`）。
+- [x] 新增 `WorkbenchSessionSelectionTest`、`WorkbenchLogFilterTest`；全量 **223 项 / 47 个测试类 / 0 失败 / 0 错误 / 4 跳过**。
+- [ ] 真窗口走查四项交互（含 Send tooltip、过滤菜单勾选 / 空态、关闭会话页签后的列表选中），以及 125% / 150% 高 DPI。
+- [ ] 重新执行 `scripts/package-portable.ps1` 后确认 `dist/FableCode` exe 中的四项修补。
+
+## 2026-11-15 · 空目录工作区与日志时间列
+
+- [x] 空目录按已打开工作区处理：保留分支条 / 文件树 `No files`，状态栏不再 `No project open`（`Workbench.hasOpenWorkspace`、`Workbench.applyWorkspace`）。
+- [x] 日志时间列 58 → 82，完整显示 `HH:mm:ss.SSS`（`Workbench.LOG_TIME_WIDTH`）。
+- [x] 新增 `WorkbenchWorkspaceStateTest` / `WorkbenchLogLayoutTest`；全量 **218 项 / 45 个测试类 / 0 失败 / 0 错误 / 4 跳过**。
+- [ ] 真窗口走查空目录切换、空目录下新建文件后的刷新，以及 125% / 150% 高 DPI 的日志时间列。
+- [ ] 重新执行 `scripts/package-portable.ps1` 后确认 `dist/FableCode` exe 中的空目录与 Logs 时间列。
+
 ## 2026-11-13 · 页签工具收口与活动栏选中态
 
 - [x] 删除页签栏右侧 `⋯` / `+` 常驻按钮、页签管理浮层与相关 i18n key；右键页签动作菜单保留（`Workbench.buildCenter`、`showTabContextMenu`、`I18nKeys`）。

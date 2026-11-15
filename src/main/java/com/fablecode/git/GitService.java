@@ -43,7 +43,10 @@ public final class GitService {
      */
     public GitStatus readStatus(Path directory) {
         CommandResult result = readCommand(directory,
-                "git", "-c", "core.quotePath=false", "status", "--porcelain=v1", "--branch");
+                "git", "-c", "core.quotePath=false", "status", "--porcelain=v1", "--branch",
+                // 未跟踪目录必须逐文件列出：默认把整个新目录压成一行（路径带尾斜杠），
+                // 面板会显示目录名、拿不到文件名，文件树也标不到具体文件。
+                "--untracked-files=all");
         return result.error() == null ? parseStatus(result.output().strip())
                 : new GitStatus("", true, List.of(), result.error());
     }

@@ -516,6 +516,9 @@ public final class I18nKeys {
     /** 导出未实现时的说明。 */
     public static final String UI_LOG_EXPORT_UNAVAILABLE = "ui.logs.export_unavailable";
 
+    /** 过滤条件没有匹配行。 */
+    public static final String UI_LOG_FILTER_EMPTY = "ui.logs.filter_empty";
+
     /** 审批块：标题。 */
     public static final String UI_APPROVAL_TITLE = "ui.approval.title";
 

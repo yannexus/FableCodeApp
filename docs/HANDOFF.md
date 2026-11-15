@@ -1,5 +1,78 @@
 # FableCode 交接报告
 
+## 浮层行宽溢出与 Git 未跟踪目录（2026-11-15）
+
+- 日志级别 / 通道过滤浮层的悬停底色左右留白不对称：`PopoverItem` 的最小行宽是 170，而 `FPopover` 卡片宽 180
+  扣掉 1px 边框 ×2 与 5px 内边距 ×2 后只有 168 可用，行比内容区宽 2px、向右撑出，右侧留白被吃掉。
+  `PopoverItem.MIN_WIDTH` 降到 150，行宽回到 168，两侧留白各 5px。其它浮层（分支 360 / 页签菜单 248）
+  内容宽足够，所以只有这个 180 的窄浮层暴露问题。`FPopoverActiveItemTest` 增加「行宽不得超过内容区」断言。
+- Git 面板出现只有目录名、没有文件名的行（如 `components`）：`git status` 默认 `--untracked-files=normal`
+  会把整个未跟踪目录压成一行 `?? dir/`，`fileName()` 取到最后一段为空、目录名落进 `.dir` 位置；文件树也因此
+  标不到具体文件。`GitService.readStatus` 加 `--untracked-files=all` 逐文件列出，`GitPaths.parse` 兜底去掉
+  尾斜杠。新增 `GitReadStatusTest.listsFilesInsideUntrackedDirectory` 与 `GitPathsTest` 的尾斜杠用例。
+- 验证：全量 **231 项 / 50 个测试类 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1`、`git diff --check` 通过；
+  离屏复核 `target/smoke/log-channel-crop.png`（行宽与留白对称）。未做真窗口与 125% / 150% 高 DPI 验收；
+  本轮修改未提交、未推送。
+
+## 页签栏空态、Git 状态配色与面板细节（2026-11-15）
+
+- 没有页签时整条页签栏隐藏：`FTabBar` 新增 `emptyProperty()`，`addTab` / `removeTabInternal` / `syncItemsFromChildren`
+  统一刷新；`Workbench.buildCenter` 把 `visible` / `managed` 绑到 `emptyProperty().not()`。关掉最后一个页签后
+  `No open tabs` 空态直接贴到中央区顶部，不再留 36px 空栏，也不再出现右端 `⋯` / `+` 残留工具区。
+- 文件树不再显示 `M/A/U` 字母：`FFileTree.Mark` 只保留样式后缀，`buildRow` 给行加 `f-tree-row-git-*`，
+  `theme/base.css` 按原型 `--git-status-*` 给 `.f-tree-name` 着色（M=warning、A=success、U=accent、D=中性灰）。
+  规则排在 `.f-tree-row:selected .f-tree-name` 之后且同特异度，选中 / 悬停时状态色不丢失。
+- Git 面板：文件名改为 `--text` 基色并按行状态着色（`.fx-git-file-{m,a,d,u}`）；文件名不再 `HGrow`，
+  目录紧跟文件名（间距 8），行尾加空白 `Region` 吸收剩余宽度，取消两端对齐；分组标题点击后文件区隐藏、
+  箭头旋转 -90°，并置 `:collapsed` 供测试识别。
+- 非仓库状态对齐原型 §8.1：`GitPanelView` 在 `NO_REPO` 时隐藏 `fx-git-top` 与 `fx-git-note`，只保留
+  居中虚线卡片（`Not a Git repository` + 说明）；`.fx-git-state` 补 `--border-strong` 虚线边框、圆角与居中排版。
+- `FPopover.show()` 不再调用 `activateFirst()`：原型只有键盘导航才出现 `.is-active`，菜单展开时第一项不得
+  自带底色；上下键 / Home / End 仍从“无当前行”开始定位，行为不变。
+- 新增 `WorkbenchTabBarVisibilityTest`、`WorkbenchGitChromeTest`、`FPopoverActiveItemTest`；离屏复核
+  `target/smoke/git-panel-colors.png`、`git-norepo-state.png`、`no-tabs.png`。
+- 验证：Surefire 报告 **228 项 / 50 个测试类 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1`、`git diff --check` 通过。
+  当前环境 Maven 仍在写完全部报告后以 Surefire fork 启动错误退出（报告本身无失败），与上一轮同类；
+  未做真窗口、125% / 150% 高 DPI 与重新打包 exe 验收。本轮修改未提交、未推送。
+
+## 四项 UI 修补：Logs 通道间距、Send 提示、会话选中与过滤菜单（2026-11-15）
+
+- Logs 通道列不再当固定列：`Workbench.logRow` 删除 `LOG_CHANNEL_WIDTH` 与通道 min/pref 宽度，通道按自身文字宽度占位；
+  通道与消息只保留 HBox 的 8px 间距，消息起点自然错开。时间（82px）/ 级别（44px）仍固定；原型 `.log-line`
+  同步从 grid 改为 flex，避免 CSS Grid 的 `auto` 列仍按全体行拉齐。
+- 输入器空闲提示 `Enter to send · Shift+Enter for newline` 移到 Send 的 `FTooltip`，操作栏不再渲染空闲 hint；
+  运行 / 恢复 / 失败等状态提示保留，宽度不足 600 时仍整条省略。
+- 会话列表去掉 `SessionsPanelView.setSessions()` 自动选中第一行；`SessionPane` 新增 `setOnSessionIdChanged`，
+  `Workbench` 在会话页签激活、真实 id 回填、列表刷新、页签关闭时同步 `sessionsView.select(...)`。没有会话页签时清空选中；
+  预览 fixture 的详情 id 与列表 id 不同，预览路径显式选中第一行模拟当前会话。
+- Logs 级别 / 通道过滤从占位按钮改为真实 `FPopover` 菜单：`Workbench.rebuildLogLevelMenu` / `rebuildLogChannelMenu`
+  在展开前重建选项与勾选态，选择后过滤已有行并同步计数；无匹配显示 `No log entries match the current filter.`，
+  Clear 后显示无日志空态。原型同步为按钮 + `.popover`（不再用原生 `select`），并补 `logLevelPop` / `logChannelPop`。
+- 新增 `WorkbenchSessionSelectionTest`（列表不自动选中、关闭页签清空、id 回调）与 `WorkbenchLogFilterTest`
+  （选择 `agent-stderr` 后只剩 1 行）；`WorkbenchLogLayoutTest` 增加通道自然宽度 / 消息起点错开断言；
+  `SessionComposerWorkspaceTest` 增加空闲 hint 为空、Send tooltip 文本断言。
+- 验证：Surefire 报告 **223 项 / 47 个测试类 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1`、`git diff --check`、
+  `node --check design/prototype/js/04-shell.js` 通过。离屏 `target/smoke/log-channel-natural.png`、
+  `target/smoke/composer-tooltip.png` 目视通过。
+- 当前环境 Maven 仍在写出完整报告后以 Surefire fork 启动错误退出（报告本身无失败），与上一轮同类；未做真窗口、
+  125% / 150% 高 DPI 与重新打包 exe 验收。本轮修改未提交、未推送。
+
+## 空目录工作区与日志时间列（2026-11-15）
+
+- 用户反馈打开空文件夹仍显示 `No folder open`。根因是 `Workbench.showLeftPanel` 用文件树 roots 是否为空、
+  `applyWorkspace` 用 `snapshot.files().isEmpty()` 判断工作区；空目录被误判为未打开。
+- 修复：`Workbench.hasOpenWorkspace(Path, boolean)` 以真实根目录存在（`Files.isDirectory`）或预览 fixture 树非空为准，
+  `showLeftPanel` 改用它。`applyWorkspace` 把扫描失败与空目录分开：`!snapshot.available()` 仍回落空态；
+  `files.isEmpty()` 保留 `workspaceView`（分支条 + 树内 `No files`），状态栏走 `updateStatus()`，
+  不再强制 `No project open`。
+- 日志时间列 `LOG_TIME_WIDTH` 58 → 82（与原型一致）：`HH:mm:ss.SSS` 共 12 个等宽字符，11px 下约需 73px；
+  58px 会把时间显示成 `15:00…`。
+- 新增 `WorkbenchWorkspaceStateTest`（空目录 / 无目录 / 预览 fixture）与 `WorkbenchLogLayoutTest`
+  （逐行断言时间 Label 实际宽度 ≥ 首选宽度）。
+- 验证：全量 **218 项 / 45 个测试类 / 0 失败 / 0 错误 / 4 跳过**；离屏
+  `target/smoke/empty-folder-workspace.png`、`target/smoke/log-time-full.png` 目视通过。
+  未做真窗口、高 DPI 与 exe 重打包验收；本轮修改未提交、未推送。
+
 ## 页签工具收口与活动栏选中态（2026-11-13）
 
 - 页签栏右侧的 `⋯` / `+` 常驻按钮与页签管理浮层已删除：`Workbench` 移除 `initTabTools` / `tabMenuPopover` / `rebuildTabMenu`，

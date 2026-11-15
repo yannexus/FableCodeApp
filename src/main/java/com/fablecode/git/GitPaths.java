@@ -32,7 +32,12 @@ public final class GitPaths {
         }
         path = renamedTarget(path);
         path = unquote(path);
-        return path.replace('\\', '/');
+        path = path.replace('\\', '/');
+        // 未跟踪目录在 porcelain 里可能带尾斜杠；去掉它，文件名 / 父目录才能正确切分。
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        return path;
     }
 
     /** 重命名行取箭头后的新路径；引号内的 {@code -> } 属于文件名，不能截断。 */

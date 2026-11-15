@@ -218,20 +218,27 @@ body.is-resizing-drawer,body.is-resizing-drawer *{cursor:row-resize!important;us
 
 .drawer-empty{padding:16px 12px;font-size:12px;color:var(--text-3)}
 
-.log-line{display:grid;grid-template-columns:82px 44px 68px 1fr;gap:8px;padding:3px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.55;align-items:start}
+/* 时间 / 级别固定，通道按自身文字宽度占位；消息起点不强行对齐，通道与消息之间只保留 8px。 */
+.log-line{display:flex;gap:8px;padding:3px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.55;align-items:flex-start}
 .log-line:hover{background:var(--raised)}
-.log-line .lt{color:#5d6370;white-space:nowrap}
-.log-line .lv{font-weight:600;white-space:nowrap}
+.log-line .lt{flex:none;width:82px;color:#5d6370;white-space:nowrap}
+.log-line .lv{flex:none;width:44px;font-weight:600;white-space:nowrap}
 .lv.info{color:#8aa4e8}
 .lv.debug{color:#9b93d8}
 .lv.warn{color:var(--warning-text)}
 .lv.error{color:var(--danger-text)}
-.log-line .ch{color:#7c8496;white-space:nowrap}
-.log-line .msg{color:#b9bec9;white-space:normal;overflow-wrap:anywhere}
+.log-line .ch{flex:none;color:#7c8496;white-space:nowrap}
+.log-line .msg{flex:1;min-width:0;color:#b9bec9;white-space:normal;overflow-wrap:anywhere}
 pre.output{margin:0;padding:8px 12px;font-family:var(--mono);font-size:12px;line-height:1.5;color:#b9bec9;white-space:pre;overflow:auto}
 .pane-note{padding:7px 12px;border-bottom:1px solid var(--border);font-size:11.5px;color:var(--text-3)}
 .log-tools{display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:1}
-.filter{height:22px;padding:0 4px;border:1px solid var(--border);border-radius:4px;background:var(--sunken);color:var(--text-2);font-size:11px;outline:none}
+/* 日志过滤器 = 触发器按钮 + FPopover 菜单（对应 Java 侧 FButton + FPopover）。 */
+.btn.btn-filter{height:22px;padding:0 6px;border:1px solid var(--border);border-radius:4px;background:var(--sunken);color:var(--text-2);font-size:11px;gap:4px;outline:none}
+.btn.btn-filter:hover{background:var(--raised);color:var(--text)}
+.btn.btn-filter .ic{width:10px;height:10px;color:var(--text-3)}
+.log-filter-pop{min-width:180px;padding:5px}
+.log-filter-pop .pop-item .check{visibility:hidden}
+.log-filter-pop .pop-item.on .check{visibility:visible}
 /* Follow 图标按钮：开启时图标转强调色（对应 Java 侧 :active 伪类）。 */
 .btn.btn-tool.log-follow.on{color:var(--accent-text)}
 .btn.btn-tool.log-follow.on svg{color:var(--accent-text)}

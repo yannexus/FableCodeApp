@@ -518,7 +518,7 @@ public class FPopover extends StackPane {
         place();
       }
     });
-    activateFirst();
+    // 展开时不预选第一行：原型只有键盘导航才出现 .is-active，鼠标未悬停时菜单应保持干净。
   }
 
   /**
@@ -743,19 +743,6 @@ public class FPopover extends StackPane {
    */
   public VBox card() {
     return card;
-  }
-
-  /**
-   * 把第一枚可用菜单行设为当前行。
-   *
-   * <p>
-   * <b>不要</b>在这里 {@code requestFocus()}：浮层拿到焦点后，点击会被判给浮层、触发按钮收不到，
-   * 表现就是「再点一次关不掉」。高亮用 {@code :active-item} 伪类，键盘导航挂在锚点场景上。
-   * </p>
-   */
-  private void activateFirst() {
-    List<PopoverItem> enabled = enabledItems();
-    setActiveItem(enabled.isEmpty() ? null : enabled.get(0));
   }
 
   /**

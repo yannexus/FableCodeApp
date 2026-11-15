@@ -182,13 +182,15 @@ FilePane 的 Copy path 无 setOnAction；Logging 的 Copy path/Open 由 mini 工
 
 建议：扫描阶段分离并协作取消；版本失效及时停止目录遍历；只读扫描可在有界池中跑最新请求，写操作仍按仓库串行，不能无条件并发 switch 与 scan。
 
-### B20｜P2｜日志列没有共享宽度约束，与“通道整列对齐”的规范不符【代码确认】
+### B20｜P2｜日志列宽策略与规范不符【已收敛】
 
 位置：`Workbench.java:2390-2414`；`pages/drawer.css:94-115`。
 
 每条独立 HBox 的时间/级别/通道只 setMinWidth(USE_PREF_SIZE)，没有按全体可见行统一列宽。INFO/WARN/ERROR、app/acp/agent-stderr 长度不一，后续消息起点逐行漂移。
 
 建议：共享列宽模型（只在可见数据变化时算）、GridPane 或虚拟化列布局；避免每条日志布局重新全表测量。
+
+2026-11-15 复查：按用户反馈取消「通道整列对齐」——通道列改为按自身文字宽度占位，消息起点自然错开；时间 / 级别仍固定，因此不再需要共享列宽模型。
 
 ## 4. CSS 与组件治理
 
@@ -352,7 +354,7 @@ C01/C02/C07 先修可测的 API/交互问题，再 C03-C06/J01-J05。保留视�
 | B17 Git 路径重复且不解码转义 | **已修复** | 新增 `GitPaths.parse`（UTF-8 字节解码、重命名、引号）；`git status` 增加 `-c core.quotePath=false`；`GitPathsTest` 5 项 |
 | B18 Copy path / Open 未绑定 | **已修复** | 新增 `FileActions`（剪贴板 / 系统文件管理器）；文件页复制绝对路径，设置页 Logs 两键接动作，平台不支持时禁用 |
 | B19 工作区扫描不可取消 | **已修复** | `WorkspaceService.scan(root, cancelled)` 在目录遍历与 git 分支查询前检查取消；`Workbench` 用票据有效性作为取消条件；`WorkspaceServiceTest.cancelledScanStopsCollectingFiles` |
-| B20 日志列宽不齐 | **已修复** | 时间 / 级别 / 通道改为固定列宽（58 / 44 / 96），消息列独占伸缩 |
+| B20 日志列宽不齐 | **已修复** | 时间 / 级别固定（82 / 44），通道按自身文字宽度占位、消息列独占伸缩；2026-11-15 按用户反馈取消通道整列对齐，时间列完整显示 `HH:mm:ss.SSS` |
 | C01 FToolbar 密度被 CSS 覆盖 | **已修复** | 删除 `.f-toolbar*` 的 `-fx-spacing` / `-fx-alignment`，结构尺寸归 Java |
 | C02 FTooltip 未进生产 | **已修复** | `FButton` / `FTabBar` / `FTable` / `ToolGroupView` 统一改用 `FTooltip` |
 | C03 组件与页面平行实现 | **已决策** | `FFieldRow` / `FFooterBar` 不迁移（布局契约不同），保留为备用组件；理由与权衡见 `.mem/DOC-REVISIONS.md` |

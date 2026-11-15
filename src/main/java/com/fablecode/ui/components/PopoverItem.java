@@ -37,8 +37,13 @@ public class PopoverItem extends Button {
   /** 单行行高（原型 {@code .pop-item} 30）。 */
   private static final double SINGLE_HEIGHT = 30;
 
-  /** 最小行宽（浮层自动宽度时给快捷键 / 勾选留贴右空间）。 */
-  private static final double MIN_WIDTH = 170;
+  /**
+   * 最小行宽（浮层自动宽度时给快捷键 / 勾选留贴右空间）。
+   *
+   * <p>必须小于最窄浮层的可用内容宽：卡片 180 − 左右边框 2 − 左右内边距 10 = 168，
+   * 行最小宽度若取 170 会比内容区宽 2px，撑出卡片右侧，表现为悬停底色左右留白不对称。</p>
+   */
+  private static final double MIN_WIDTH = 150;
 
   /** 左右内边距合计（与 base.css 的 0 8 对应）。 */
   private static final double HORIZONTAL_PADDING = 16;

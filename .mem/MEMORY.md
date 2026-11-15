@@ -154,8 +154,8 @@
 - **2026-11-02 时未完成 · 阶段 B 后续**：工具调用行尚未接真实 `session/update`；真机 OpenCode 权限往返待验收（需模型密钥）；
   历史会话正文恢复（D-016，缺 ACP `session/load`）。**上述三项已于 2026-11-11 前后落地**，当前剩余项见 `.agents/TODO.md`。
 - **测试（2026-11-02 快照）**：`mvn -o test` → **124 项通过、4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）；
-  **2026-11-13 全量复核为 216 项 / 43 个测试类 / 0 失败 / 4 跳过**。
-  UI 侧已有少量 JavaFX 行为测试（composer、活动栏 / 页签入口）；视觉验收仍靠场景图导出 + 像素量取，行为探针（如 `JumpProbe`）临时放 `target/smoke`，不入库。
+  **2026-11-15 全量复核为 223 项 / 47 个测试类 / 0 失败 / 4 跳过**。
+  UI 侧已有少量 JavaFX 行为测试（composer、活动栏 / 页签入口、空目录判定、日志时间 / 通道宽度、日志过滤、会话选中）；视觉验收仍靠场景图导出 + 像素量取，行为探针（如 `JumpProbe`）临时放 `target/smoke`，不入库。
 
 ## 历史：Swing 期 M2 事实（已作废，仅存档）
 
@@ -244,3 +244,43 @@
 - 设置页 Git 分区：自动刷新开关、刷新间隔（2–300 秒）、Agent 任务中允许切换分支（默认关闭）。Workbench.saveGitSettings 用 `remember` 落盘后重建刷新定时器，手动 Refresh 始终可用。
 - 分支切换是否阻止只看 `git.allowSwitchDuringAgentTask`：默认仍阻止运行中切换；开启后走确认框，不自动 stash / commit。
 - 原型场景新增 `settings-git`；设置页四个分区共用 `foot(kind)`，页脚说明按分区取 key。
+
+## 2026-11-15 · 空目录与日志列宽
+
+- 工作区打开判定看**根目录是否存在**（`Workbench.hasOpenWorkspace`），不能看文件树 roots / 文件列表是否为空：
+  空目录也是有效工作区，保留分支条与文件树，树内显示 `No files`，状态栏走正常 Ready / 分支信息，
+  不回退 `No folder open` / `No project open`。只有根目录不存在或扫描失败才回落空态。
+- 抽屉日志时间列固定 82px（与原型同值），完整显示 `HH:mm:ss.SSS`；11px 等宽下 12 个字符约需 73px，
+  58px 会把时间压成 `15:00…`。新增 `WorkbenchLogLayoutTest` 用实际宽度对比首选宽度防止回归。
+
+## 2026-11-15 · Logs 通道、Send 提示、会话选中、过滤菜单
+
+- Logs 通道列**不固定宽度、不按全体行拉齐**：通道标签按自身文字宽度占位，消息起点自然错开，通道与消息只留 8px 间距；
+  时间 / 级别仍固定（82 / 44）。原型同步把 `.log-line` 从 CSS Grid 改为 flex，否则 Grid 的 `auto` 列仍会按最长通道拉齐。
+- 输入器空闲提示 `Enter to send · Shift+Enter for newline` 只放在 Send 的 `FTooltip`；操作栏不再显示空闲 hint，
+  运行 / 恢复 / 失败状态说明保留，窄宽（<600）时省略的是状态说明。
+- 会话列表**不自动选第一行**；选中态只跟随当前打开的会话页签与真实 session id。`SessionPane.setOnSessionIdChanged`
+  在 id 回填时通知 `Workbench`，会话页签激活 / 列表刷新 / 页签关闭时统一同步；没有会话页签时清空。预览 fixture 的
+  详情 id 与列表 id 不同，预览路径显式选中第一行。
+- Logs 级别 / 通道过滤使用真实 `FPopover` 菜单（原型按钮 + `.popover`，不再用原生 `select`）；展开前重建选项与勾选态，
+  选择后过滤已有行并同步计数，无匹配显示过滤空态，Clear 后显示无日志空态。
+
+## 2026-11-15 · 页签栏空态、Git 状态配色与浮层高亮
+
+- **没有页签时页签栏整条隐藏**（`FTabBar.emptyProperty` + `Workbench` 绑 `visible`/`managed`）：36px 空栏会让
+  `No open tabs` 空态离顶 36px，用户明确要求去掉；回来入口仍是左栏标题行 `+`、空态主行动与文件树。
+- **Git 状态在文件树里只用颜色，不再用字母徽标**：`FFileTree.Mark` 只保留样式后缀，行加 `f-tree-row-git-*`，
+  `theme/base.css` 给 `.f-tree-name` 着色；规则必须排在 `.f-tree-row:selected .f-tree-name` 之后且同特异度，
+  否则选中行的状态色会被主色压掉。Git 面板文件名同色，目录紧跟文件名（不能用 `HGrow` 把目录推到行尾）。
+- **非仓库的 Git 面板只保留虚线状态卡片**：原型 §8.1 在 `norepo` 时隐藏 `.git-top` 与 `.git-note`，
+  Java 侧必须同步隐藏，否则会出现「顶部写着 Not a Git repository、下面又一张卡片」的双份提示。
+- **浮层菜单不预选第一行**：原型 `.is-active` 只由键盘导航设置；`FPopover.show()` 里调 `activateFirst()`
+  会让 Open folder 一展开就带底色。键盘上下 / Home / End 在无当前行时仍能正确落到第一行。
+
+## 2026-11-15 · 窄浮层行宽与未跟踪目录
+
+- **浮层菜单行的最小宽度必须小于卡片可用内容宽**：`FPopover` 卡片 180 = 1px 边框 ×2 + 5px 内边距 ×2 + **168 内容**。
+  行最小宽取 170 时会向右溢出 2px，悬停底色右侧留白被吃掉，表现为「左右不对称」——只有 180 的窄浮层会踩到，
+  360 的分支浮层和 248 的页签菜单看不出来。改行宽前先算 卡片宽 − 边框 − 内边距。
+- **Git 状态要用 `--untracked-files=all`**：默认 `normal` 会把整个未跟踪目录压成一行 `?? dir/`，面板只能显示目录名、
+  拿不到文件名（`fileName()` 为空、目录名落到 `.dir`），文件树也标不到具体文件。`GitPaths.parse` 仍要兜底去掉尾斜杠。

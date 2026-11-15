@@ -48,28 +48,26 @@ public class FFileTree extends VBox {
 
   /**
    * 变更标记。
+   *
+   * <p>只用于给文件名着色（原型 {@code .tree .row[data-git=…] .nm}），不再渲染字母。</p>
    */
   public enum Mark {
     /** 无标记。 */
-    NONE(null, ""),
-    /** 修改：警示色 M。 */
-    MODIFIED("modified", "M"),
-    /** 新增：成功色 A。 */
-    ADDED("added", "A"),
-    /** 删除：危险色 D。 */
-    DELETED("deleted", "D"),
-    /** 未跟踪：次要色 U。 */
-    UNTRACKED("untracked", "U");
+    NONE(null),
+    /** 修改。 */
+    MODIFIED("modified"),
+    /** 新增。 */
+    ADDED("added"),
+    /** 删除。 */
+    DELETED("deleted"),
+    /** 未跟踪。 */
+    UNTRACKED("untracked");
 
     /** 样式类后缀。 */
     private final String suffix;
 
-    /** 显示字母。 */
-    private final String label;
-
-    Mark(String suffix, String label) {
+    Mark(String suffix) {
       this.suffix = suffix;
-      this.label = label;
     }
   }
 
@@ -598,9 +596,8 @@ public class FFileTree extends VBox {
     row.getChildren().add(name);
 
     if (item.mark != Mark.NONE) {
-      Label mark = new Label(item.mark.label);
-      mark.getStyleClass().addAll("f-tree-mark", "f-tree-mark-" + item.mark.suffix);
-      row.getChildren().add(mark);
+      // 与原型一致：不给行加状态字母，只把文件名染色，行宽不会因为标记变化。
+      row.getStyleClass().add("f-tree-row-git-" + item.mark.suffix);
     }
 
     row.setOnMouseClicked(event -> {

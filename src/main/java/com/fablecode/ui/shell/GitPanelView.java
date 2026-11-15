@@ -8,6 +8,7 @@ import com.fablecode.ui.shell.WorkbenchModel.GitChange;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.GitState;
 import java.util.List;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -21,6 +22,9 @@ import javafx.scene.layout.VBox;
  */
 public final class GitPanelView extends VBox {
 
+  /** 分组收起伪类（供样式与测试识别）。 */
+  private static final PseudoClass COLLAPSED = PseudoClass.getPseudoClass("collapsed");
+
   /** 同步计数（git-top 右侧）。 */
   private final Label sync = new Label();
 
@@ -29,6 +33,12 @@ public final class GitPanelView extends VBox {
 
   /** 变更区。 */
   private final VBox body = new VBox();
+
+  /** 顶部分支摘要（非仓库时隐藏）。 */
+  private final Node top = buildTop();
+
+  /** 底部只读说明（非仓库时隐藏）。 */
+  private final Node note = buildNote();
 
   /**
    * 变更区滚动容器：横向也允许滚动（原型 v2.9 的 `.git-scroll`）。
@@ -49,7 +59,7 @@ public final class GitPanelView extends VBox {
     // 内容比视口窄时行仍撑满视口（分组标题的悬停底色要满宽）
     body.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
         () -> bodyScroll.getViewportBounds().getWidth(), bodyScroll.viewportBoundsProperty()));
-    getChildren().addAll(buildTop(), bodyScroll, buildNote());
+    getChildren().addAll(top, bodyScroll, note);
   }
 
   /**
@@ -93,7 +103,13 @@ public final class GitPanelView extends VBox {
     sync.setText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
 
     body.getChildren().clear();
-    if (value.state() == GitState.NO_REPO) {
+    // 原型 §8.1：非仓库只留居中的状态卡片，分支摘要与只读说明都不出现。
+    boolean noRepo = value.state() == GitState.NO_REPO;
+    top.setVisible(!noRepo);
+    top.setManaged(!noRepo);
+    note.setVisible(!noRepo);
+    note.setManaged(!noRepo);
+    if (noRepo) {
       body.getChildren().add(gitState(I18n.get(I18nKeys.GIT_NO_REPO),
           I18n.get(I18nKeys.UI_GIT_NOREPO_BODY)));
       return;
@@ -114,11 +130,18 @@ public final class GitPanelView extends VBox {
   private Node gitState(String title, String text) {
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-git-state-title");
+    titleLabel.setMaxWidth(Double.MAX_VALUE);
+    titleLabel.setAlignment(Pos.CENTER);
     Label bodyLabel = new Label(text);
     bodyLabel.getStyleClass().add("fx-git-state-body");
     bodyLabel.setWrapText(true);
+    bodyLabel.setMaxWidth(Double.MAX_VALUE);
+    bodyLabel.setAlignment(Pos.CENTER);
     VBox box = new VBox(3, titleLabel, bodyLabel);
     box.getStyleClass().add("fx-git-state");
+    box.setAlignment(Pos.CENTER);
+    box.setMaxWidth(Double.MAX_VALUE);
+    VBox.setMargin(box, new javafx.geometry.Insets(12));
     return box;
   }
 
@@ -135,9 +158,8 @@ public final class GitPanelView extends VBox {
     count.getStyleClass().add("fx-git-group-count");
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
-    HBox head = new HBox(6,
-        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-git-group-chevron"),
-        titleLabel, count, spacer);
+    Node chevron = LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-git-group-chevron");
+    HBox head = new HBox(6, chevron, titleLabel, count, spacer);
     head.getStyleClass().add("fx-git-group-head");
     head.setAlignment(Pos.CENTER_LEFT);
 
@@ -146,12 +168,14 @@ public final class GitPanelView extends VBox {
       files.getChildren().add(fileRow(change, kind));
     }
     files.getStyleClass().add("fx-git-group-files");
-    // 分组标题可折叠：补按下态
+    // 分组标题可折叠：箭头跟着开合旋转，收起时指向右（原型 .tw 的 -90°）。
     FRows.install(head);
     head.setOnMouseClicked(event -> {
       boolean visible = !files.isVisible();
       files.setVisible(visible);
       files.setManaged(visible);
+      chevron.setRotate(visible ? 0 : -90);
+      head.pseudoClassStateChanged(COLLAPSED, !visible);
     });
 
     VBox group = new VBox(head, files);
@@ -163,21 +187,22 @@ public final class GitPanelView extends VBox {
    * 一个变更文件行（原型 {@code .git-file}）。
    */
   private Node fileRow(GitChange change, String kind) {
+    String statusKey = change.status().toLowerCase(java.util.Locale.ROOT);
     Label status = new Label(change.status());
-    status.getStyleClass().addAll("fx-git-status", "fx-git-status-" + change.status().toLowerCase(
-        java.util.Locale.ROOT));
+    status.getStyleClass().addAll("fx-git-status", "fx-git-status-" + statusKey);
     Label name = new Label(change.fileName());
     name.getStyleClass().add("fx-git-file-name");
     // 横向滚动模式下不省略：宽度取自身内容，行因此可以撑出视口
     name.setMinWidth(Region.USE_PREF_SIZE);
-    name.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(name, Priority.ALWAYS);
     Label dir = new Label(change.directory());
     dir.getStyleClass().add("fx-git-file-dir");
     dir.setMinWidth(Region.USE_PREF_SIZE);
 
-    HBox row = new HBox(8, status, name, dir);
-    row.getStyleClass().add("fx-git-file");
+    // 文件名紧跟目录（原型 .fn + .dir 相邻），末尾留白由 spacer 吸收，不再把目录推到右侧。
+    Region spacer = new Region();
+    HBox.setHgrow(spacer, Priority.ALWAYS);
+    HBox row = new HBox(8, status, name, dir, spacer);
+    row.getStyleClass().addAll("fx-git-file", "fx-git-file-" + statusKey);
     row.setAlignment(Pos.CENTER_LEFT);
     row.setUserData(change.path());
     return row;

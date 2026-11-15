@@ -25,6 +25,7 @@ import com.fablecode.ui.components.FStatusBar;
 import com.fablecode.ui.components.FTabBar;
 import com.fablecode.ui.components.FTabItem;
 import com.fablecode.ui.components.FTextField;
+import com.fablecode.ui.components.PopoverItem;
 import com.fablecode.ui.dialog.FxDialog;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
@@ -183,6 +184,21 @@ public final class Workbench extends StackPane {
   /** Logs 的 Follow 图标按钮；上滚自动关闭时同步取消高亮。 */
   private FButton logFollowButton;
 
+  /** Logs 级别过滤触发器（空串表示全部）。 */
+  private FButton logLevelButton;
+
+  /** Logs 通道过滤触发器（空串表示全部）。 */
+  private FButton logChannelButton;
+
+  /** Logs 过滤无匹配时的提示行。 */
+  private Label logEmpty;
+
+  /** Logs 当前级别过滤值（空串表示全部）。 */
+  private String logLevelFilter = "";
+
+  /** Logs 当前通道过滤值（空串表示全部）。 */
+  private String logChannelFilter = "";
+
   /** Logs 是否自动跟随底部；Follow 是手动开关，不随滚动自动关闭。 */
   private boolean logFollowing = true;
 
@@ -201,10 +217,10 @@ public final class Workbench extends StackPane {
   /** stderr 保留行数上限。 */
   private static final int OUTPUT_MAX_LINES = 2_000;
 
-  /** 日志固定列宽度：所有行同一列宽，消息起点才对得齐。 */
-  private static final double LOG_TIME_WIDTH = 58;
+  /** 日志时间 / 级别固定列；通道按内容宽度，消息起点不强行对齐。 */
+  // HH:mm:ss.SSS 共 12 个等宽字符，11px 下需要约 73px；原型给 82px，留足字体回退余量。
+  private static final double LOG_TIME_WIDTH = 82;
   private static final double LOG_LEVEL_WIDTH = 44;
-  private static final double LOG_CHANNEL_WIDTH = 96;
 
   /** 最近工作区最多展示 / 保存的数量。 */
   private static final int MAX_RECENT_WORKSPACES = 5;
@@ -585,6 +601,9 @@ public final class Workbench extends StackPane {
   private VBox buildCenter() {
     // 页签栏不再放常驻工具按钮；右键页签仍是唯一的页签管理入口。
     tabBar.setOnTabMenuRequested(this::showTabContextMenu);
+    // 没有页签时整条页签栏不出现：空态页直接贴到中央区顶部，不留 36px 空栏。
+    tabBar.visibleProperty().bind(tabBar.emptyProperty().not());
+    tabBar.managedProperty().bind(tabBar.visibleProperty());
     paneHost.getStyleClass().add("fx-panes");
     VBox.setVgrow(paneHost, Priority.ALWAYS);
 
@@ -598,6 +617,8 @@ public final class Workbench extends StackPane {
         sessionPane.dispose();
         sessionController = null;
         sessionPane = null;
+        // 会话页签关闭后没有「当前会话」，列表不能残留上一行的选中态。
+        sessionsView.select(null);
       }
       if (item.id().startsWith("file:")) workspaceView.select(null);
       if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
@@ -660,6 +681,8 @@ public final class Workbench extends StackPane {
       setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
     }
     if (id == null) {
+      // 没有页签就没有打开的会话，左栏列表必须保持无选中。
+      sessionsView.select(null);
       paneHost.getChildren().setAll(emptyPane());
       updateTitleBar(null);
       updateStatus();
@@ -675,6 +698,13 @@ public final class Workbench extends StackPane {
     }
     if (pane instanceof SessionPane session) {
       sessionPane = session;
+    }
+    // 会话页签激活时选当前会话；其它页签激活但会话页签仍存在时保留列表选中，
+    // 只有「没有任何会话页签」才清空，避免列表出现无主的选中行。
+    if ("session".equals(id)) {
+      sessionsView.select(openSessionId());
+    } else if (tabBar.item("session") == null) {
+      sessionsView.select(null);
     }
     updateTitleBar(id);
     updateStatus();
@@ -709,6 +739,9 @@ public final class Workbench extends StackPane {
       }, request -> {
       });
       pane.setOnStateChanged(this::updateStatus);
+      // 新建 / 历史回放拿到会话 id 后，列表选中态跟着当前会话走；清空 id 时同步取消选中。
+      pane.setOnSessionIdChanged(sessionId ->
+          sessionsView.select(sessionId == null || sessionId.isBlank() ? null : sessionId));
       sessionPane = pane;
       if (preview.isBlank()) {
         // 关闭全部页签后再「新建会话」会走这里重新造 SessionPane：必须把真实
@@ -758,6 +791,15 @@ public final class Workbench extends StackPane {
     }
     tabBar.select(id);
     return pane;
+  }
+
+  /** 当前会话页签对应的真实会话 id；没有会话页签 / 尚未建会话时返回 null。 */
+  private String openSessionId() {
+    if (sessionPane == null || tabBar.item("session") == null) {
+      return null;
+    }
+    String id = sessionPane.sessionId();
+    return id == null || id.isBlank() ? null : id;
   }
 
   /**
@@ -1125,12 +1167,39 @@ public final class Workbench extends StackPane {
       return;
     }
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
-    leftPanel.setContent(workspaceView.tree().roots().isEmpty()
-        ? panelEmpty(LucideIcon.Glyph.FOLDER, I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
-            I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY))
-        : workspaceView);
+    // 打开的空文件夹仍然是已打开工作区：只有「没有根目录且预览也没有 fixture 文件」才显示 No folder open。
+    leftPanel.setContent(hasOpenWorkspace()
+        ? workspaceView
+        : panelEmpty(LucideIcon.Glyph.FOLDER, I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
+            I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
     setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_FILE), null,
         I18n.get(I18nKeys.UI_PANEL_REFRESH));
+  }
+
+  /**
+   * 是否已经打开工作区。
+   *
+   * <p>不能用文件树是否为空判断：空文件夹也会得到空树，但它有真实根目录，仍然是打开状态。
+   * 预览场景没有 projectRoot，但会注入 fixture 文件，因此树非空也算打开。扫描失败时不能把
+   * 旧树或空树当成有效结果，仍回到空态。</p>
+   *
+   * @return true 表示工作区已打开
+   */
+  private boolean hasOpenWorkspace() {
+    return hasOpenWorkspace(projectRoot, !workspaceView.tree().roots().isEmpty(),
+        workspace == null || workspace.available());
+  }
+
+  /**
+   * 工作区打开判定（可单测）。
+   *
+   * @param root          真实工作区根目录；null 表示没有打开目录
+   * @param hasTreeRoots  预览 fixture 是否已注入文件
+   * @param scanAvailable 最近一次扫描是否成功；尚无快照时传 true
+   * @return true 表示工作区已打开
+   */
+  static boolean hasOpenWorkspace(Path root, boolean hasTreeRoots, boolean scanAvailable) {
+    return scanAvailable && ((root != null && Files.isDirectory(root)) || hasTreeRoots);
   }
 
   /**
@@ -1831,6 +1900,8 @@ public final class Workbench extends StackPane {
     sessionPane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
     String[] details = PreviewFixtures.sessionDetails();
     sessionPane.setSessionDetails(details[0], details[1], details[2]);
+    // 预览 fixture 的详情 id 与列表 id 是两套数据；显式选中第一行，模拟「当前会话已打开」。
+    sessionsView.select(PreviewFixtures.sessions().get(0).id());
     if (spec.jump() > 0) {
       sessionPane.conversation().previewJump(spec.jump());
     }
@@ -2013,7 +2084,9 @@ public final class Workbench extends StackPane {
           stateOf(record.id())));
     }
     AppLog.info(LogChannel.APP, "session_list_refreshed records={0}", sessions.size());
+    // 列表重建后重新落选中态：当前会话页签有真实 id 才选中，否则保持无选中。
     sessionsView.setSessions(sessions);
+    sessionsView.select(openSessionId());
     if (PANEL_SESSIONS.equals(leftPanel.getUserData())) {
       leftPanel.setContent(sessions.isEmpty() ? SessionsPanelView.emptyState() : sessionsView);
     }
@@ -2168,7 +2241,7 @@ public final class Workbench extends StackPane {
       gitPanel.setSnapshot(git);
       workspaceView.setSnapshot(git);
     }
-    if (!snapshot.available() || snapshot.files().isEmpty()) {
+    if (!snapshot.available()) {
       workspaceView.setFiles(List.of());
       workspaceView.setBranches(List.of());
       workspaceView.setSnapshot(git);
@@ -2179,6 +2252,8 @@ public final class Workbench extends StackPane {
       statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
       return;
     }
+    // 空文件夹是有效工作区：files 为空也继续走下面的通用回填，
+    // 保留分支条与文件树（树自身显示 No files），不退回 No folder open。
     if (previous == null || !previous.files().equals(snapshot.files())) {
       workspaceView.setFiles(WorkspaceModelMapper.files(snapshot.files()));
     }
@@ -2265,12 +2340,14 @@ public final class Workbench extends StackPane {
     VBox pane = new VBox();
     pane.getStyleClass().addAll("fx-drawer-pane", "fx-log-pane");
 
-    FButton level = FButton.of(I18n.get(I18nKeys.UI_LOG_LEVEL_ALL), FButton.Variant.DEFAULT)
-        .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-log-filter-icon"))
-        .size(FButton.Size.MINI);
-    FButton channel = FButton.of(I18n.get(I18nKeys.UI_LOG_CHANNEL_ALL), FButton.Variant.DEFAULT)
-        .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-log-filter-icon"))
-        .size(FButton.Size.MINI);
+    FButton level = logFilterButton(I18n.get(I18nKeys.UI_LOG_LEVEL_ALL), "fx-log-level-filter");
+    FPopover levelPopover = new FPopover().group("log-filters");
+    levelPopover.onBeforeShow(() -> rebuildLogLevelMenu(levelPopover));
+    levelPopover.attach(level, FPopover.Placement.BELOW);
+    FButton channel = logFilterButton(I18n.get(I18nKeys.UI_LOG_CHANNEL_ALL), "fx-log-channel-filter");
+    FPopover channelPopover = new FPopover().group("log-filters");
+    channelPopover.onBeforeShow(() -> rebuildLogChannelMenu(channelPopover));
+    channelPopover.attach(channel, FPopover.Placement.BELOW);
     FButton follow = FButton.iconOnly(
         lucide(LucideIcon.Glyph.ARROW_DOWN, 14, "fx-log-follow-icon"), FButton.IconSize.COMPACT);
     follow.getStyleClass().add("fx-log-follow-button");
@@ -2296,9 +2373,7 @@ public final class Workbench extends StackPane {
         logRows.getChildren().clear();
       }
       LogSystem.clearBuffer();
-      if (logCount != null) {
-        logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, 0));
-      }
+      applyLogFilter();
     });
     FButton open = FButton.iconOnly(
         lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
@@ -2311,7 +2386,12 @@ public final class Workbench extends StackPane {
     HBox tools = new HBox(6, level, channel, spacer, count, follow, clear, open, export);
     tools.getStyleClass().add("fx-log-tools");
     tools.setAlignment(Pos.CENTER_LEFT);
-    pane.getChildren().add(tools);
+
+    Label empty = new Label();
+    empty.getStyleClass().add("fx-drawer-empty");
+    empty.setVisible(false);
+    empty.setManaged(false);
+    pane.getChildren().addAll(tools, empty);
 
     VBox rows = new VBox();
     rows.getStyleClass().add("fx-log-rows");
@@ -2325,10 +2405,137 @@ public final class Workbench extends StackPane {
     logScroll = scroll;
     logCount = count;
     logFollowButton = follow;
+    logLevelButton = level;
+    logChannelButton = channel;
+    logEmpty = empty;
+    applyLogFilter();
     // Follow 默认开启：先直接置底，再在布局完成后补一次，避免首次打开停在顶部。
     scroll.setVvalue(1.0);
     scrollToLogsEnd();
     return pane;
+  }
+
+  /**
+   * 日志过滤器触发器：文字 + 右侧 chevron，点开 FPopover。
+   */
+  private FButton logFilterButton(String text, String styleClass) {
+    FButton button = FButton.of(text, FButton.Variant.DEFAULT)
+        .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-log-filter-icon"))
+        .size(FButton.Size.MINI);
+    button.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
+    button.getStyleClass().addAll("fx-log-filter", styleClass);
+    return button;
+  }
+
+  /** 展开前重建级别选项，保证勾选态与当前过滤值一致。 */
+  private void rebuildLogLevelMenu(FPopover popover) {
+    popover.clear();
+    popover.width(Math.max(180, logLevelButton == null ? 0 : logLevelButton.getWidth()));
+    addLogFilterItem(popover, I18n.get(I18nKeys.UI_LOG_LEVEL_ALL), "", logLevelFilter,
+        this::setLogLevelFilter);
+    for (String level : List.of("INFO", "WARN", "ERROR", "DEBUG")) {
+      addLogFilterItem(popover, level, level, logLevelFilter, this::setLogLevelFilter);
+    }
+  }
+
+  /** 展开前重建通道选项；基础通道来自 LogChannel，预览 fixture 的额外通道按行补充。 */
+  private void rebuildLogChannelMenu(FPopover popover) {
+    popover.clear();
+    popover.width(Math.max(180, logChannelButton == null ? 0 : logChannelButton.getWidth()));
+    addLogFilterItem(popover, I18n.get(I18nKeys.UI_LOG_CHANNEL_ALL), "", logChannelFilter,
+        this::setLogChannelFilter);
+    for (String channel : logChannels()) {
+      addLogFilterItem(popover, logChannelLabel(channel), channel, logChannelFilter,
+          this::setLogChannelFilter);
+    }
+  }
+
+  /** 添加一条带勾选态的过滤项。 */
+  private void addLogFilterItem(FPopover popover, String label, String value, String selected,
+                                java.util.function.Consumer<String> apply) {
+    PopoverItem item = new PopoverItem(label);
+    item.checked(value.equals(selected));
+    item.setOnAction(event -> apply.accept(value));
+    popover.addItem(item);
+  }
+
+  /** 设置级别过滤并刷新列表。 */
+  private void setLogLevelFilter(String value) {
+    logLevelFilter = value == null ? "" : value;
+    if (logLevelButton != null) {
+      logLevelButton.setText(logLevelFilter.isBlank()
+          ? I18n.get(I18nKeys.UI_LOG_LEVEL_ALL) : logLevelFilter);
+    }
+    applyLogFilter();
+  }
+
+  /** 设置通道过滤并刷新列表。 */
+  private void setLogChannelFilter(String value) {
+    logChannelFilter = value == null ? "" : value;
+    if (logChannelButton != null) {
+      logChannelButton.setText(logChannelFilter.isBlank()
+          ? I18n.get(I18nKeys.UI_LOG_CHANNEL_ALL) : logChannelLabel(logChannelFilter));
+    }
+    applyLogFilter();
+  }
+
+  /** 日志通道显示值：去掉行内的方括号，和原型 select 的选项一致。 */
+  private static String logChannelLabel(String channel) {
+    if (channel != null && channel.length() >= 2
+        && channel.charAt(0) == '[' && channel.charAt(channel.length() - 1) == ']') {
+      return channel.substring(1, channel.length() - 1);
+    }
+    return channel == null ? "" : channel;
+  }
+
+  /** 可选通道：LogChannel 全量 + 当前行里出现的额外通道（预览 fixture 的 activity / audit）。 */
+  private List<String> logChannels() {
+    java.util.TreeSet<String> channels = new java.util.TreeSet<>();
+    for (LogChannel channel : LogChannel.values()) {
+      channels.add("[" + channel.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + "]");
+    }
+    if (logRows != null) {
+      for (Node node : logRows.getChildren()) {
+        if (node.getUserData() instanceof LogEntry entry && entry.channel() != null
+            && !entry.channel().isBlank()) {
+          channels.add(entry.channel());
+        }
+      }
+    }
+    return new ArrayList<>(channels);
+  }
+
+  /** 按当前级别 / 通道过滤行；计数和无匹配提示同步更新。 */
+  private void applyLogFilter() {
+    if (logRows == null) {
+      return;
+    }
+    int visible = 0;
+    for (Node node : logRows.getChildren()) {
+      boolean match = true;
+      if (node.getUserData() instanceof LogEntry entry) {
+        match = (logLevelFilter.isBlank() || logLevelFilter.equals(entry.level()))
+            && (logChannelFilter.isBlank() || logChannelFilter.equals(entry.channel()));
+      }
+      node.setVisible(match);
+      node.setManaged(match);
+      if (match) {
+        visible++;
+      }
+    }
+    if (logCount != null) {
+      logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, visible));
+    }
+    if (logEmpty != null) {
+      boolean empty = visible == 0;
+      logEmpty.setText(I18n.get(logRows.getChildren().isEmpty()
+          ? I18nKeys.UI_LOG_EMPTY : I18nKeys.UI_LOG_FILTER_EMPTY));
+      logEmpty.setVisible(empty);
+      logEmpty.setManaged(empty);
+    }
+    if (logFollowing && visible > 0) {
+      scrollToLogsEnd();
+    }
   }
 
   /**
@@ -2362,12 +2569,7 @@ public final class Workbench extends StackPane {
       while (logRows.getChildren().size() > 200) {
         logRows.getChildren().remove(0);
       }
-      if (logCount != null) {
-        logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, logRows.getChildren().size()));
-      }
-      if (logFollowing) {
-        scrollToLogsEnd();
-      }
+      applyLogFilter();
     });
   }
 
@@ -2425,18 +2627,22 @@ public final class Workbench extends StackPane {
         + entry.level().toLowerCase(java.util.Locale.ROOT));
     level.setMinWidth(LOG_LEVEL_WIDTH);
     level.setPrefWidth(LOG_LEVEL_WIDTH);
+    // 通道按自身文字宽度占位：不再用固定列把每条消息推到同一条竖线上。
+    // 通道标签与消息之间保持 HBox 的 8px 固定间距即可。
     Label channel = new Label(entry.channel());
     channel.getStyleClass().add("fx-log-channel");
-    channel.setMinWidth(LOG_CHANNEL_WIDTH);
-    channel.setPrefWidth(LOG_CHANNEL_WIDTH);
+    // 只拒绝低于自身文字宽度的压缩，不设固定列宽；消息列负责吸收剩余宽度。
+    channel.setMinWidth(Region.USE_PREF_SIZE);
     Label message = new Label(entry.message());
     message.getStyleClass().add("fx-log-msg");
     message.setWrapText(true);
+    message.setMinWidth(0);
     HBox.setHgrow(message, Priority.ALWAYS);
     message.setMaxWidth(Double.MAX_VALUE);
 
     HBox row = new HBox(8, time, level, channel, message);
     row.getStyleClass().add("fx-log-line");
+    row.setUserData(entry);
     // 多行日志从顶部对齐，时间与首行文字保持同一基线。
     row.setAlignment(Pos.TOP_LEFT);
     return row;

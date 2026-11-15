@@ -1903,25 +1903,25 @@
     -fx-text-fill: -fx-fablex-text-primary;
 }
 
-.f-tree-mark {
-    -fx-font-size: 11px;
-    -fx-font-weight: bold;
-}
-
-.f-tree-mark-modified {
+/*
+ * Git 状态只改文件名颜色（原型 .tree .row[data-git=…] .nm），不显示字母。
+ * 选择器与上面的 :selected 规则同等特异度且排在后面，选中 / 悬停时状态色仍然可见。
+ * 删除态只在右侧 Git 面板展示，这里沿用面板的中性色。
+ */
+.f-tree-row-git-modified .f-tree-name {
     -fx-text-fill: -fx-fablex-text-warning;
 }
 
-.f-tree-mark-added {
+.f-tree-row-git-added .f-tree-name {
     -fx-text-fill: -fx-fablex-text-success;
 }
 
-.f-tree-mark-deleted {
-    -fx-text-fill: -fx-fablex-text-danger;
+.f-tree-row-git-deleted .f-tree-name {
+    -fx-text-fill: -fx-fablex-text-placeholder;
 }
 
-.f-tree-mark-untracked {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+.f-tree-row-git-untracked .f-tree-name {
+    -fx-text-fill: -fx-fablex-accent-text;
 }
 
 .f-tree-empty {

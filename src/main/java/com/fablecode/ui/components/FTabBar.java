@@ -14,6 +14,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import javafx.animation.FadeTransition;
 import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.value.ChangeListener;
@@ -126,6 +128,10 @@ public final class FTabBar extends Region {
   /** 当前选中的 id（无页签时为 null）。 */
   private final ReadOnlyObjectWrapper<String> selectedId =
       new ReadOnlyObjectWrapper<>(this, "selectedId");
+
+  /** 是否没有页签：宿主据此隐藏整条页签栏（原型无页签时不留 36px 空栏）。 */
+  private final ReadOnlyBooleanWrapper empty =
+      new ReadOnlyBooleanWrapper(this, "empty", true);
 
   /** 关闭前询问（返回 false 可阻止关闭，用于未保存文件确认）。 */
   private Function<FTabItem, Boolean> closeRequested = item -> true;
@@ -246,6 +252,22 @@ public final class FTabBar extends Region {
   }
 
   /**
+   * 是否没有页签（随打开 / 关闭实时变化）。
+   *
+   * @return 空态属性
+   */
+  public ReadOnlyBooleanProperty emptyProperty() {
+    return empty.getReadOnlyProperty();
+  }
+
+  /**
+   * 同步空态属性。
+   */
+  private void refreshEmpty() {
+    empty.set(items.isEmpty());
+  }
+
+  /**
    * 打开页签并激活；同 id 已存在时复用并激活，不新增。
    *
    * @param item 页签
@@ -275,6 +297,7 @@ public final class FTabBar extends Region {
     }
     items.add(item);
     itemsById.put(item.id(), item);
+    refreshEmpty();
     TabView view = new TabView(item);
     views.put(item.id(), view);
     strip.getChildren().add(view);
@@ -517,6 +540,7 @@ public final class FTabBar extends Region {
       view.dispose();
     }
     items.remove(item);
+    refreshEmpty();
 
     if (items.isEmpty()) {
       selectedId.set(null);
@@ -791,6 +815,7 @@ public final class FTabBar extends Region {
     }
     items.clear();
     items.addAll(ordered);
+    refreshEmpty();
   }
 
   /**

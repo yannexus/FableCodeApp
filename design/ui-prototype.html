@@ -1033,12 +1033,31 @@
         </div>
         <div class="drawer-body" id="paneLogs" hidden>
           <div class="log-tools">
-            <select class="filter" id="logLevel" aria-label="Filter by level">
-              <option value="">All levels</option><option value="info">Info</option><option value="warn">Warn</option><option value="error">Error</option><option value="debug">Debug</option>
-            </select>
-            <select class="filter" id="logChannel" aria-label="Filter by channel">
-              <option value="">All channels</option><option value="app">app</option><option value="acp">acp</option><option value="activity">activity</option><option value="process">process</option><option value="git">git</option><option value="agent-stderr">agent-stderr</option><option value="audit">audit</option>
-            </select>
+            <button class="btn btn-filter" id="logLevelBtn" aria-haspopup="true" aria-label="Filter by level">
+              <span class="filter-label">All levels</span>
+              <svg class="ic"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div class="popover log-filter-pop" id="logLevelPop" hidden>
+              <div class="pop-item on" data-value=""><span>All levels</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="info"><span>Info</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="warn"><span>Warn</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="error"><span>Error</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="debug"><span>Debug</span><svg class="ic check"><use href="#i-check"/></svg></div>
+            </div>
+            <button class="btn btn-filter" id="logChannelBtn" aria-haspopup="true" aria-label="Filter by channel">
+              <span class="filter-label">All channels</span>
+              <svg class="ic"><use href="#i-chevron-down"/></svg>
+            </button>
+            <div class="popover log-filter-pop" id="logChannelPop" hidden>
+              <div class="pop-item on" data-value=""><span>All channels</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="app"><span>app</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="acp"><span>acp</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="activity"><span>activity</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="process"><span>process</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="git"><span>git</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="agent-stderr"><span>agent-stderr</span><svg class="ic check"><use href="#i-check"/></svg></div>
+              <div class="pop-item" data-value="audit"><span>audit</span><svg class="ic check"><use href="#i-check"/></svg></div>
+            </div>
             <span class="spacer"></span>
             <span class="buf" id="logCount">8 lines</span>
             <button class="btn btn-tool log-follow on" id="logFollow" title="Follow" aria-label="Follow" aria-pressed="true"><svg class="ic"><use href="#i-arrow-down"/></svg></button>
