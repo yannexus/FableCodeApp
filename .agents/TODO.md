@@ -13,6 +13,12 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-16 · 工具行目标为工作区根时显示根名
+
+- [x] `ToolCallEntry.relativize` 相对化后判空，回退 `rootName()`（`FableCode/`），修复目录读取行上空白。
+- [x] 回归：`ToolCallEntryTest.directoryReadAtProjectRootShowsRootName`。
+- [ ] 真窗口确认根目录读取、根目录搜索两类调用的行文案。
+
 ## 2026-11-16 · 命令分项同时显示任务与命令
 
 - [x] `ToolCallEntry` 拆分任务与命令：`commandTask()` / `commandText()` / `commandHint()`，输出型标题按无描述处理（`looksLikeOutput`）。

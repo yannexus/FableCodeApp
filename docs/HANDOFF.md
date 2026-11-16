@@ -1,5 +1,18 @@
 # FableCode 交接报告
 
+## 读取工作区根目录时行上空白（2026-11-16）
+
+- 现象：`Read` 行只有标签，没有路径；详情里却是 `D:\IdeaProjects\FableCode` 与目录列表。
+- 根因：该次调用的 `locations[0].path` 就是工作区根。`ToolCallEntry.relativize()` 对根自身返回空串
+  （`projectRoot.relativize(root)` = `""`），而回退链（input → title → name）在相对化**之前**就判断完了，
+  此时值非空，不会触发兜底，于是目标为空。
+- 修复：相对化结果为空时改用根目录名 + `/`（`rootName()`，如 `FableCode/`）；拿不到根名时退回 `/`。
+  同一坑（目录列举、在根搜索、编辑根目录）一并解决。
+- 回归：`ToolCallEntryTest.directoryReadAtProjectRootShowsRootName`（目标 = 根目录名，详情仍保留绝对路径）。
+  全量 **249 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
+- 真机验证：同一构造下 `target=[FableCode/]`，普通文件仍是 `README.md`。
+- 未做真窗口走查；改动未提交、未推送。
+
 ## 命令类工具行同时显示任务与命令（2026-11-16）
 
 - 背景：ACP 的 `tool_call` 只有 `title`，没有统一的 description；不同 Agent 把 `title` 填成任务描述、

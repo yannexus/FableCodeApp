@@ -312,6 +312,9 @@
   说明 Agent 把输出/错误塞进了 title，必须当作「没有描述」而不是显示出来（`ToolCallEntry.looksLikeOutput`）。
   有任务时命令原文进 `ToolActivity.command`，由 `FStatusRow.hint()` 以 `·` + 等宽弱色挂在行尾；
   行上已是命令时次级文本必须为空，不能把同一条命令显示两遍。命令同时保留在 detail 首行（无 `input` 前缀）。
+- **目标路径是工作区根时显示根名**：`projectRoot.relativize(root)` 返回空串，必须在**相对化之后**判空并回退
+  `rootName()`（如 `FableCode/`）。只靠相对化前的 input → title → name 兜底不够——那时值非空，不会触发回退，
+  行上会只剩 `Read` / `Edit` 标签（2026-11-16 目录读取踩过）。见 `ToolCallEntry.relativize`。
 - **用户气泡正文要垂直居中**：`.f-message-user .f-message-body` 用 `-fx-spacing:10`，
   `.f-message-user .f-message-paragraph` 设 `-fx-padding:0`。段落自带下边距会让单行消息上 10 / 下 20，
   看起来贴上沿；段间距必须交给容器 spacing。
