@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-16：§4.2.1 新增硬规则——`.f-field:disabled .f-field-label` 这类「祖先伪类 + 后代」选择器命中子树后，JavaFX 会漏掉其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill`（深色主题输入文字变黑、底框正常）；`:disabled` 会向下传播，伪类写到标签自己身上即可。该类写法此后只允许用于纯装饰节点。
+
 - 2026-11-15：§5.2 明确打开空目录不是 `No folder open`：根目录存在就保留分支条 / 文件树（树内 `No files`），状态栏不回退 `No project open`；§10 日志时间列固定 82px，完整显示 `HH:mm:ss.SSS`，避免 58px 时出现 `15:00…`。
 
 - 2026-11-13：§6.2 工具组总行新增思考态：实时回合收到 `agent_thought_chunk` 且没有运行/排队工具时显示 `Thinking · 推理尾部`，图标切 Lucide sparkles；工具执行、等待审批、正文、取消或终态恢复统计与箭头。推理不写历史、不落日志，恢复会话不回放。

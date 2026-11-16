@@ -66,6 +66,7 @@
 | HB-030 | 状态栏按钮看着没居中：border 又吃掉 1px，20 居中到 23 里变成「上 3 下 1」 | 布局与几何 |
 | HB-031 | 展开右栏时左栏/页签跟着跳：中央区 pref 被撑大，HBox 按比例抢所有子项 | 布局与几何 |
 | HB-045 | 取消后重发污染旧回合：零超时 prompt 占用串行 worker | ACP 协议时序 |
+| HB-046 | 祖先伪类 + 后代选择器命中子树，同一字段里的输入文字变黑 | 样式与主题 |
 
 ---
 
@@ -1557,3 +1558,46 @@ vvalue 监听暂停，旧回调继续检查 following，不能借修复重新抢
 
 **验证**：新增首次长回答溢出、Markdown 代码块延后布局、视口缩小、上滚后继续追加的离屏回归；
 已有两帧回调间上滚及未读保留回归继续通过。全量 195 项、0 失败、4 跳过；真实 Agent 连续回合尚未人工复验。
+
+## HB-046 祖先伪类 + 后代选择器命中子树，同一字段里的输入文字变黑
+
+**类型**：样式与主题（JavaFX CSS 引擎 / 皮肤级 CssMetaData）。
+
+**现象**：深色主题下 Add / Edit agent 弹窗的表单里，输入框的值（`OpenCode` / `opencode` / `acp`）
+是纯黑 `#000000`，暗底上几乎读不出来；同一字段的标签、输入框底色、描边、内边距、字号全部正常。
+主窗口里的同类输入框只是空值，看不出问题。
+
+**排查过程**（走过的弯路全部保留）：
+
+1. 先怀疑弹窗是独立 Scene、样式表没继承到：确认 `FxWindow.attach` 已挂 token → typography → base → theme-dark
+   四张表，弹窗里 Label 的颜色也正确，排除。
+2. 再按「JavaFX 输入框文字由 `-fx-text-inner-color` 绘制」补 `-fx-text-inner-color`、追加
+   `.f-text-field .text { -fx-fill }`、给 `.f-dialog .f-text-field` 再写一遍 `-fx-text-fill`——
+   孤立 `FTextField` 的回归测试全绿，弹窗截图依旧黑字。
+3. 又怀疑离屏出图时子窗口根节点没 `applyCss` / 样式表 URL 解析不一致，在 `FxApp.writeDialogShots`
+   里补 `applyCss` + 打印 `.text` 节点：打印出 `text=[OpenCode] fill=0x000000ff parent=<>`，
+   说明皮肤文本节点确实拿到了默认黑，但补救措施无效。
+4. 转机来自把「标签 + 输入框」放进同一个探针：**只要输入框套在 `FField` 里就黑，孤立的同款控件不黑**。
+   随后写 CSS 探针，按顶层规则块二分 `base.css`：前 137 块正常，加上第 138 块立刻变黑；第 138 块正是
+   `.f-field:disabled .f-field-label, ... { -fx-text-fill: -fx-fablex-text-disabled; }`。
+   再把规则体清空、换成 `-fx-opacity`、换成只匹配字段自己的 `.f-field:disabled .text-field`——
+   仍然变黑；而把 `:disabled` 去掉、或把祖先换成不存在的类，则恢复正常。**结论：问题在选择器形状，不在声明内容。**
+5. 顺带证实：`-fx-text-fill` / `-fx-prompt-text-fill` 落到皮肤级 `StyleableProperty` 上全部失效
+   （prompt 取到 Modena 默认 `#808080`，inline `setStyle("-fx-text-fill: red")` 也不生效），
+   而同一规则块里的 background / border / padding / font-size 正常。
+
+**根因**：JavaFX CSS 引擎在「祖先带伪类的后代选择器」命中同一棵子树时，会漏掉该子树里
+`TextInputControl` **皮肤级** `CssMetaData` 的应用；控件自身属性（Region / Control 上的）照常生效。
+于是出现「框是对的、字是黑的」。触发条件是选择器形状 + 祖先类名命中，**不需要伪类真的成立**
+（探针里没有任何节点被禁用，规则一条声明都没匹配上，仍然触发）。
+
+**解法**：把伪类挂到节点自己身上——`.f-field-label:disabled` / `.f-field-message:disabled`
+（`:disabled` 会向下传播到每个后代，与「挂在容器上」语义等价）。`base.css` 就地写了注释说明禁止再写回去，
+`.agents/AGENTS.md` §6.2 补了对应行，`UI_DESIGN.md` §4.2.1 补了硬规则。
+
+**验证**：新增 `FFieldTextColorTest`——按真实字段结构（`FField` + 标签 + `FTextField` / `FTextArea`）
+断言文字色，正常态 `#E6E7EA`、整块禁用时 `#71757F`；旧 CSS 下该测试确实失败
+（`expected: <0x71757fff> but was: <0x000000ff>`），不是空测试。全量 **253 项 / 0 失败 / 0 错误 / 4 跳过**；
+`check-i18n.ps1` 通过；离屏 `settings-invalid` 弹窗与修复前逐像素对比，只有三处输入值区域变化（624 px），
+`default` / `settings` / `settings-agents` / `settings-dirty` / `settings-readonly` 五组截图完全一致。
+未做真窗口与高 DPI 人工走查。

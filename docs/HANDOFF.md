@@ -644,6 +644,9 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
    取值必须能在原型 CSS 里找到出处（HB-021 就是整包搬旧主题的反例）。
 8. **窗口是 EXTENDED**：`stage.setWidth/Height` 是含边框尺寸，场景比窗口小一圈；标题栏用 JavaFX `HeaderBar`，不自绘。
 9. **没有 i18n 框架**：全部文案走 `I18n` / `I18nKeys`（英文资源），组件里不许出现中文字面量。
+10. **「祖先伪类 + 后代」选择器不要落在表单控件上**：`.f-field:disabled .f-field-label` 命中子树时，
+    JavaFX 会漏掉其中 `TextInputControl` 的皮肤级属性（`-fx-text-fill` / `-fx-prompt-text-fill`），
+    深色主题下输入文字变黑、底框却正常；`:disabled` 会向下传播，伪类写到标签自己身上即可（HB-046）。
 
 ## 5. 已拍板决策
 

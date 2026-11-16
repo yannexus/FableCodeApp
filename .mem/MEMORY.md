@@ -56,6 +56,9 @@
 - **伪类不计入 CSS 特异性**：`:pressed` 与 `:hover` 同级，按下规则必须写在悬停之后（HB-007）。
 - **`-fx-padding` 不接受 looked-up 值**，其它尺寸属性接受（HB-020）。
 - **子节点绘制在父节点 background 与 border 之上**：不透明子节点会盖掉父级 1px 线（HB-026）。
+- **「祖先伪类 + 后代」选择器会吃掉皮肤级属性**：`.f-field:disabled .f-field-label` 命中子树时，
+  其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill` 全部失效（深色主题输入文字变黑，
+  底框 / padding 正常），且不需要伪类真的成立。`:disabled` 会向下传播，伪类写到标签自己身上（HB-046）。
 - **颜色只有一个来源**：`src/main/resources/com/fablecode/ui/theme/tokens.css` 定值、`theme-dark.css` 只覆盖明暗差异、
   `base.css` 只引用 token（0 个色值字面量）。token 前缀 `-fx-fablex-*`；取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处。
   组件里出现 `new Color(...)` 或色值字面量即缺陷，`ThemePaletteTest` 会拦住（HB-021 是整包搬旧主题的反例）。

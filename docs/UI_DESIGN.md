@@ -343,6 +343,11 @@ JavaFX 侧 `-fx-fablex-background-overlay` 本就等于 `-fx-fablex-title-backgr
   实测会让侧栏与会话头文字整片重绘。需要统一根字号时先走 §16.6 的原型流程。
 - **按钮尺寸档**：`FButton.Size` 只负责挂类——高度在 `base.css` 的 `.f-button-normal/compact/mini/tiny`，
   字号在 `typography.css` 的 `.f-type-*`；**禁止任何行内样式**（行内样式会盖掉 CSS，HB-027）。
+- **禁用态不写「祖先伪类 + 后代」选择器**：`.f-field:disabled .f-field-label` 这类写法只要命中子树，
+  JavaFX 就会漏掉其中 `TextInputControl` 的皮肤级属性（`-fx-text-fill` / `-fx-prompt-text-fill`），
+  表现为深色主题下输入文字变黑、而底框与内边距完全正常。`:disabled` 会向下传播到每个后代，
+  把伪类直接写在标签自己身上（`.f-field-label:disabled`）语义等价且不触发（HB-046）。
+  `祖先:hover/:on/:pressed 后代` 只允许用于纯装饰节点（图标、分隔线），不要落在表单控件上。
 
 ### 4.3 常用控件
 
