@@ -409,8 +409,6 @@ public final class I18nKeys {
     public static final String UI_CHAT_TOOL_COMMAND = "ui.chat.tool.command";
     /** 工具名：命令分项的完成态标签（Ran + 任务描述）。 */
     public static final String UI_CHAT_TOOL_COMMAND_RAN = "ui.chat.tool.command_ran";
-    /** 命令分项没有任务描述时的通用目标短语（避免再次显示命令行）。 */
-    public static final String UI_CHAT_TOOL_COMMAND_TARGET = "ui.chat.tool.command_target";
     /** 工具名：读取。 */
     public static final String UI_CHAT_TOOL_READ = "ui.chat.tool.read";
     /** 工具名：其他。 */

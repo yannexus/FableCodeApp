@@ -190,17 +190,19 @@ final class ToolCallEntry {
     /**
      * 目标展示值。
      *
-     * <p>命令类工具只显示「Agent 正在做什么」（描述 → 标题 → 命令回退），
-     * 命令原文留在展开后的 detail 里；其它工具仍是位置/参数优先。</p>
+     * <p>命令类工具优先显示 Agent 的描述/标题，都没有时回退到命令原文；
+     * 命令原文同时保留在展开后的 detail 里。其它工具仍是位置/参数优先。</p>
      *
      * @return 目标
      */
     private String target() {
         if (kind == ToolKind.COMMAND) {
             String summary = description.isBlank() ? commandTitle() : description;
-            // 没有描述时给通用短语，绝不把命令行搬到行上（命令只在展开后的 detail 里）。
-            return summary.isBlank() ? I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET)
-                    : LogRedactor.redact(summary);
+            if (summary.isBlank()) {
+                // 没有描述时回退命令原文：行上要能看出 Agent 正在跑什么。
+                summary = input.isBlank() ? title : input;
+            }
+            return LogRedactor.redact(summary);
         }
         String value = location;
         if (value.isBlank() && !input.isBlank()) {
@@ -218,7 +220,7 @@ final class ToolCallEntry {
 
     /**
      * 命令类工具的标题转描述：去掉「Run / Running / Executing」前缀；
-     * 标题就是命令原文、或只剩「command」这类空描述时返回空串。
+     * 标题就是命令原文、或只剩「command」这类空描述时返回空串，交给命令原文回退。
      *
      * @return 描述短语
      */

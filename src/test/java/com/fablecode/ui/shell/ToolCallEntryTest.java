@@ -67,34 +67,34 @@ class ToolCallEntryTest {
     }
 
     /**
-     * 没有描述、标题也只是命令原文时，目标用通用短语，绝不回退到命令行。
+     * 没有描述、标题也只是命令原文时，目标回退到命令原文。
      */
     @Test
-    void commandTargetFallsBackToGenericPhrase() {
+    void commandTargetFallsBackToCommand() {
         ToolCallEntry entry = new ToolCallEntry("call_cmd", ROOT);
         entry.merge(state("", "Run", "", "execute", "in_progress",
                 "", "pnpm test", "", List.of()), START);
 
         ToolActivity activity = entry.toActivity();
         assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_RAN), activity.displayName());
-        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), activity.target());
+        assertEquals("pnpm test", activity.target(), "无描述时 Ran 后显示命令原文");
         assertTrue(activity.detailLines().contains("pnpm test"));
     }
 
     /**
-     * 真实 shell 的 location 是项目根目录，标题就是命令：行上不显示命令，命令进 detail。
+     * 真实 shell 的 location 是项目根目录，标题就是命令：行上显示命令，完成后也不能丢。
      */
     @Test
-    void commandStaysOutOfRowWhenTitleIsTheCommand() {
+    void commandStaysInRowWhenTitleIsTheCommand() {
         ToolCallEntry entry = new ToolCallEntry("functions.shell:0", ROOT);
         String command = "Get-Content .agents\\\\TODO.md";
         entry.merge(state("functions.shell:0", command, "shell", "execute", "pending",
                 ROOT.toString(), command, "", List.of()), START);
-        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), entry.toActivity().target());
+        assertEquals(command, entry.toActivity().target());
         assertEquals(command, entry.toActivity().detailLines().getFirst());
         entry.merge(state("functions.shell:0", "", "", "", "completed",
                 ROOT.toString(), "", "done", List.of()), START.plusSeconds(1));
-        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), entry.toActivity().target());
+        assertEquals(command, entry.toActivity().target());
         assertEquals(ToolState.COMPLETED, entry.toActivity().state());
     }
 
@@ -205,7 +205,7 @@ class ToolCallEntryTest {
         assertFalse(entry.toActivity().detailLines().stream().anyMatch(line -> line.startsWith("title  ")));
     }
 
-    /** 命令分项显示「Ran + 正在做什么」，具体命令只留在详情。 */
+    /** 命令分项显示「Ran + 正在做什么」；没有描述时回退命令原文，详情仍保留命令。 */
     @Test
     void commandRowShowsRanAndAgentDescription() {
         ToolCallEntry entry = new ToolCallEntry("ran", ROOT);
@@ -219,9 +219,9 @@ class ToolCallEntryTest {
         assertEquals("npm run build 2>&1", activity.detailLines().getFirst());
     }
 
-    /** 有描述用描述；没有描述时标题去动词后仍可用则用标题，否则用通用短语。 */
+    /** 有描述用描述；没有描述时标题去动词后仍可用则用标题，否则回退命令原文。 */
     @Test
-    void commandRowFallsBackFromDescriptionToTitleThenGeneric() {
+    void commandRowFallsBackFromDescriptionToTitleThenCommand() {
         ToolCallEntry titled = new ToolCallEntry("title", ROOT);
         titled.merge(state("title", "Run the full test suite", "shell", "execute", "completed",
                 ROOT.toString(), "mvn test", "", List.of()), START);
@@ -232,7 +232,7 @@ class ToolCallEntryTest {
         bare.merge(state("bare", "Run command", "shell", "execute", "completed",
                 ROOT.toString(), "mvn test", "", List.of()), START);
         assertEquals("Ran", bare.toActivity().displayName());
-        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), bare.toActivity().target());
+        assertEquals("mvn test", bare.toActivity().target());
     }
 
     /**
