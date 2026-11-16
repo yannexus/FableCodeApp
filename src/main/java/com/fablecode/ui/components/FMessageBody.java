@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -38,6 +39,9 @@ public class FMessageBody extends VBox {
 
   /** 行内标记：**加粗** 或 `代码`（仅字符串入口使用）。 */
   private static final Pattern INLINE = Pattern.compile("(\\*\\*.+?\\*\\*|`[^`]+`)");
+
+  /** 代码块与后续正文块之间的外部留白（原型代码块的 12px 间距刻度）。 */
+  private static final double CODE_BLOCK_FOLLOWING_GAP = 12;
 
   /** 无序列表项标记（原型 {@code ul > li} 的圆点）。 */
   private static final String BULLET = "•";
@@ -114,7 +118,7 @@ public class FMessageBody extends VBox {
     TextFlow flow = new TextFlow();
     flow.getStyleClass().add("f-message-paragraph");
     appendInline(flow, inlines);
-    getChildren().add(flow);
+    appendBlock(flow);
     return this;
   }
 
@@ -132,7 +136,7 @@ public class FMessageBody extends VBox {
   public FMessageBody heading(String text) {
     Label heading = new Label(text == null ? "" : text);
     heading.getStyleClass().add("f-message-heading");
-    getChildren().add(heading);
+    appendBlock(heading);
     return this;
   }
 
@@ -186,21 +190,35 @@ public class FMessageBody extends VBox {
     HBox.setHgrow(flow, Priority.ALWAYS);
     HBox row = new HBox(8, dot, flow);
     row.getStyleClass().add("f-message-bullet");
-    getChildren().add(row);
+    appendBlock(row);
     return this;
   }
 
   /**
-   * 插入任意节点（代码块 / 状态行 / 表格等），节点自带间距。
+   * 插入任意节点（代码块 / 状态行 / 表格等）。代码块后若继续追加块，自动保留原型要求的外部间距。
    *
    * @param node 节点
    * @return this
    */
   public FMessageBody addNode(Node node) {
     if (node != null) {
-      getChildren().add(node);
+      appendBlock(node);
     }
     return this;
+  }
+
+  /**
+   * 追加一个正文块，并在代码块与后续块之间建立外部间距。
+   *
+   * @param node 要追加的块
+   */
+  private void appendBlock(Node node) {
+    Node previous = getChildren().isEmpty() ? null : getChildren().getLast();
+    if (previous instanceof FCodeBlock) {
+      // 外部间距挂在前一个代码块上：代码块位于消息末尾时不凭空增加底部留白。
+      VBox.setMargin(previous, new Insets(0, 0, CODE_BLOCK_FOLLOWING_GAP, 0));
+    }
+    getChildren().add(node);
   }
 
   /**

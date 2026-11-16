@@ -1,5 +1,14 @@
 # FableCode 交接报告
 
+## 代码块与后续正文的外部间距（2026-11-16）
+
+- 现象：Markdown 围栏代码块的下缘与代码块外紧接的下一行文字/工具块贴得过近；代码块内部行距和代码内容未作调整。
+- 根因：`FMessageBody` 的块级子节点没有统一外部间距，段落的 10px 留白只属于段落自身；`FCodeBlock` 后追加段落、标题、列表或工具组时没有下间距。
+- 修复：`FMessageBody.appendBlock` 统一处理所有块级追加；当新增块紧跟代码块时，通过 `VBox.setMargin(previous, new Insets(0, 0, 12, 0))` 增加原型 12px 间距。代码块位于消息末尾时不增加空白，因此不改变消息底部节奏。
+- 横向检查：文件预览、日志/Output、工具详情使用各自的滚动和 detail 间距，不共享 `FMessageBody`，未作无关调整。
+- 回归：`ConversationActivityTest.codeBlockSeparatesFollowingMessageBlock`；全量 **250 项 / 0 失败 / 4 跳过**。
+- 离屏：`target/shots/code-following-text.png`（standard，代码块后接工具块）。未做真窗口与高 DPI 人工走查；改动未提交、未推送。
+
 ## 读取工作区根目录时行上空白（2026-11-16）
 
 - 现象：`Read` 行只有标签，没有路径；详情里却是 `D:\IdeaProjects\FableCode` 与目录列表。

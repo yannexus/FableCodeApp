@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-16 · 代码块与后续正文的外部间距
+
+- [x] `FMessageBody.appendBlock` 在代码块后追加正文、标题、列表或工具块时设置 12px 外部下间距；末尾代码块不增加空白。
+- [x] 增加 `ConversationActivityTest.codeBlockSeparatesFollowingMessageBlock`，验证实际布局间距为 12px，并覆盖末尾代码块不留额外空白。
+- [x] 横向核对文件预览、日志/Output、工具详情，未发现同一 `FMessageBody` 间距根因，不修改其他视图。
+- [x] 全量测试 **250 项 / 0 失败 / 4 跳过**；离屏截图 `target/shots/code-following-text.png`。
+- [ ] 真窗口与 125% / 150% 高 DPI 人工走查。
+
 ## 2026-11-16 · 工具行目标为工作区根时显示根名
 
 - [x] `ToolCallEntry.relativize` 相对化后判空，回退 `rootName()`（`FableCode/`），修复目录读取行上空白。

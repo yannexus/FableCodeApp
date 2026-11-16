@@ -706,4 +706,37 @@ class ConversationActivityTest {
           "单行正文应占满气泡可用高度，不能顶在上沿");
     });
   }
+
+  /** 代码块后有正文时保留外部留白，代码块位于消息末尾时不追加空白。 */
+  @Test
+  void codeBlockSeparatesFollowingMessageBlock() throws Exception {
+    fx(() -> {
+      com.fablecode.ui.components.FMessageBody body =
+          new com.fablecode.ui.components.FMessageBody();
+      com.fablecode.ui.components.FCodeBlock code =
+          com.fablecode.ui.components.FCodeBlock.of("text", "line one\nline two");
+      body.addNode(code);
+      body.paragraph("代码块外的下一行文字");
+
+      StackPane root = new StackPane(body);
+      Scene scene = new Scene(root, 720, 240);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css")) {
+        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+      }
+      root.applyCss();
+      root.layout();
+
+      javafx.scene.Node paragraph = body.lookup(".f-message-paragraph");
+      double gap = paragraph.getLayoutY() - (code.getLayoutY() + code.getHeight());
+      assertEquals(12, gap, 0.5, "代码块与后续正文之间必须有 12px 外部留白");
+
+      com.fablecode.ui.components.FMessageBody tailBody =
+          new com.fablecode.ui.components.FMessageBody();
+      com.fablecode.ui.components.FCodeBlock tailCode =
+          com.fablecode.ui.components.FCodeBlock.of("text", "tail");
+      tailBody.addNode(tailCode);
+      assertNull(VBox.getMargin(tailCode), "末尾代码块不应凭空增加底部留白");
+    });
+  }
 }
