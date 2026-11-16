@@ -13,21 +13,21 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
-## 2026-11-16 · 命令分项通用目标、detail 去标签、用户气泡居中
+## 2026-11-16 · 命令分项回退命令、detail 去标签、用户气泡居中
 
-- [x] 命令分项 `Ran` 后不再回退命令原文：description → title（去 `Run` 前缀）→ 通用短语 `a shell command`（`ToolCallEntry.target`、`ui.chat.tool.command_target`）。
+- [x] 命令分项 `Ran` 后恢复命令显示：description → title（去 `Run` 前缀）→ 命令原文（`ToolCallEntry.target`）。中途试过通用短语 `a shell command`，因 ACP 普遍没有 description 导致整列同文案，同日回退。
 - [x] 展开 detail 的首行去掉 `input` / `argument` 标签，直接显示命令或参数原文（`ToolCallEntry.details`）。
 - [x] 用户气泡单行正文上下居中：`-fx-spacing:10` + 段落 `-fx-padding:0`，让最后一段不再多留下边距（`theme/base.css`）。
 - [x] 回归与离屏验证：`ToolCallEntryTest`、`ConversationActivityTest.userBubbleCentersSingleLineText`；截图 `target/shots/bubble-ran-{dark,light}.png`。全量 **242 项 / 53 个类 / 0 失败 / 4 跳过**。
-- [x] 原型同步：`ui-prototype.html` 工具行改为 `Ran Compile the module...`，detail 首行去 `input` 标签。
-- [ ] 真窗口确认 ACP 无 description 时行上通用短语与详情命令的观感。
+- [x] 原型同步：`ui-prototype.html` 工具行改回 `Ran mvn -q -DskipTests compile`，detail 首行去 `input` 标签。
+- [ ] 真窗口确认 `Ran` 行命令截断与 tooltip、详情命令的观感。
 
 ## 2026-11-16 · 多会话页签与命令行「Ran」描述
 
 - [x] New session 改为追加会话页签，不再关闭已打开的会话页签（`Workbench.sessionTabs`、`nextSessionTabId`、`openSessionTab`）。
 - [x] 每个会话页签独立 `SessionController`；激活页签同步标题栏 / 状态栏 / 控制器，关闭只释放本页；列表打开同一会话只聚焦（`sessionTabBySession`）。
 - [x] 列表运行态扫描全部已打开页签；Output 抽屉只在首个会话页签时创建，后续会话共用输出（`Workbench.stateOf`、`wireSessionPane`）。
-- [x] 命令分项改为 `Ran` + Agent 任务描述；命令原文只留在 detail（`ToolCallState.description`、`ToolCallEntry.commandTitle`、`ui.chat.tool.command_ran`）。
+- [x] 命令分项改为 `Ran` + Agent 任务描述；命令原文同时保留在 detail（`ToolCallState.description`、`ToolCallEntry.commandTitle`、`ui.chat.tool.command_ran`）。
 - [x] 回归与离屏验证：`WorkbenchActivityBarTest`、`ToolCallEntryTest`、`AcpToolCallParseTest`；截图 `target/shots/multi-session-tabs.png`、`tool-ran-row.png`。
 - [ ] 真窗口验证多个会话页签并行运行、关闭当前页签后的列表选中回退，以及高 DPI 下的页签宽度。
 - [ ] 便携版重打包后确认多会话页签与 `Ran` 行。

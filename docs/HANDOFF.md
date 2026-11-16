@@ -1,23 +1,23 @@
 # FableCode 交接报告
 
-## 命令分项通用目标、detail 去标签、用户气泡居中（2026-11-16）
+## 命令分项回退命令、detail 去标签、用户气泡居中（2026-11-16）
 
-- **`Ran` 后不再出现命令原文**：真实 ACP 的 COMMAND 调用常常只有 `title` = 命令原文、没有
-  `rawInput.description`，原「description → title → 命令」回退最终仍把命令搬上行。现改为
-  description → `commandTitle()`（去 `Run` / `Running` / `Executing` 前缀）→ 通用短语
-  `ui.chat.tool.command_target`（`a shell command`）。`commandTitle()` 遇到标题与命令原文相同时返回空串，
-  只剩 `command` / `shell command` 这类空词也按无描述处理。命令原文只留在展开后的 detail。
+- **`Ran` 后的目标值**：真实 ACP 的 COMMAND 调用几乎都没有 `rawInput.description`（回放 34 条 tool_call、
+  0 条带 description），`title` 通常就是命令原文。中途试过最后一级回退通用短语 `a shell command`，
+  结果整列都是同一句话；用户当天要求恢复命令显示。最终定稿：description → `commandTitle()`
+  （去 `Run` / `Running` / `Executing` 前缀，标题等于命令原文或只剩 `command` / `shell command` 时返回空串）
+  → 命令原文（`input`，缺失用 `title`）。`ui.chat.tool.command_target` 与两份语言文件条目已删除。
 - **detail 首行去标签**：`ToolCallEntry.details()` 不再拼 `input  ` 前缀，展开后第一行就是命令或参数原文；
   `title` 元数据行仍不追加。
 - **用户气泡正文居中**：`.f-message-user .f-message-body` 增加 `-fx-spacing:10`，
   `.f-message-user .f-message-paragraph` 设 `-fx-padding:0`。此前每段自带下边距，单行消息上 10 / 下 20，
   视觉贴顶；现在上下 10/10 对称，多段间距由容器 spacing 负责（`theme/base.css`）。
-- 原型同步：`ui-prototype.html` 工具行改 `Ran Compile the module to check the guard`，detail 首行删掉
+- 原型同步：`ui-prototype.html` 工具行恢复 `Ran mvn -q -DskipTests compile`，detail 首行删掉
   `<span class="k">input</span>`。
-- 回归：`ToolCallEntryTest`（通用短语回退、标题即命令、detail 无前缀）、
+- 回归：`ToolCallEntryTest`（命令回退、标题即命令、描述优先、detail 无前缀）、
   `ConversationActivityTest.userBubbleCentersSingleLineText`（内边距上下相等 + 气泡高 ≈ 2×padding + 文本高）。
   全量 **242 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
-- 离屏 `target/shots/bubble-ran-{dark,light}.png`（`BubbleProbe`）：行上 `Ran a shell command` /
+- 离屏 `target/shots/bubble-ran-{dark,light}.png`（`BubbleProbe`）：行上 `Ran git status ...` /
   `Ran Compile the module...`，展开 detail 首行为原命令且无 `input` 标签；气泡内文字上下留白相等。
 - 未做真窗口与高 DPI 走查；改动未提交、未推送。
 
@@ -34,10 +34,10 @@
   后续会话共用同一份 stderr 输出。
 - **命令分项改为 `Ran` + 任务描述**：`ToolCallState` 新增 `description`（`rawInput.description` /
   `intent` / `summary`）；`ToolCallEntry` 对 `COMMAND` 使用 `ui.chat.tool.command_ran=Ran` 标签，
-  目标列优先 description → title（去 `Run` / `Running` / `Executing` 前缀）→ 通用短语（2026-11-16 后续修正，
-  不再回退命令原文）；命令原文只留在展开后的 detail。`Run` 标签仍用于运行态短语与会话头状态，不受影响。
+  目标列优先 description → title（去 `Run` / `Running` / `Executing` 前缀）→ 命令原文；命令原文同时保留在
+  展开后的 detail。`Run` 标签仍用于运行态短语与会话头状态，不受影响。
 - 回归：`WorkbenchActivityBarTest` 改为断言「新建后旧页签仍在 + 新页签被选中」；
-  `ToolCallEntryTest` 新增 `commandRowShowsRanAndAgentDescription`、`commandRowFallsBackFromDescriptionToTitleThenGeneric`；
+  `ToolCallEntryTest` 新增 `commandRowShowsRanAndAgentDescription`、`commandRowFallsBackFromDescriptionToTitleThenCommand`；
   `AcpToolCallParseTest` 断言 `description` 解析。全量 **241 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
 - 离屏：`target/shots/multi-session-tabs.png`（两个 New session 页签并存）、
   `target/shots/tool-ran-row.png`（`Ran Build frontend to verify no errors`）。
