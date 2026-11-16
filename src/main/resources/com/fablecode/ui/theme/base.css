@@ -880,15 +880,21 @@
     -fx-text-fill: -fx-fablex-text-secondary;
 }
 
-/* 禁用：标签、说明、消息一起变灰（控件自身的禁用态由各控件 CSS 负责） */
-.f-field:disabled .f-field-label,
-.f-field-row:disabled .f-field-label,
-.f-field-row:disabled .f-field-row-description {
+/*
+ * 禁用：标签、说明、消息一起变灰（控件自身的禁用态由各控件 CSS 负责）。
+ *
+ * 注意这里写成「伪类挂在节点自己身上」而不是 `.f-field:disabled .f-field-label`：
+ * JavaFX 的 CSS 引擎在「祖先带伪类的后代选择器」命中同一棵子树时会漏掉 TextInputControl
+ * 皮肤级属性的应用，表现为同一字段里的 FTextField 输入文字回落成默认黑色（-fx-text-fill /
+ * -fx-prompt-text-fill 全部失效，而 background / padding 正常）。`:disabled` 会向下传播到
+ * 每个后代，所以挂在标签自己身上与挂在容器上等价，但不触发该缺陷。
+ */
+.f-field-label:disabled,
+.f-field-row-description:disabled {
     -fx-text-fill: -fx-fablex-text-disabled;
 }
 
-.f-field:disabled .f-field-message,
-.f-field-row:disabled .f-field-message {
+.f-field-message:disabled {
     -fx-text-fill: -fx-fablex-text-disabled;
 }
 
