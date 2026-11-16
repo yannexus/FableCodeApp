@@ -17,18 +17,15 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Agent 配置的读写入口：内置模板、指定文件加载、原子保存。
+ * Agent 配置的读写入口：指定文件加载、原子保存。
  *
  * <p>
- * 读：文件缺失或非法时回退内置默认，启动路径**不创建目录、不写文件**。
+ * 读：文件缺失或非法时只记 WARN 日志并返回空配置，启动路径**不抛异常、不创建目录、不写文件**。
  * 写（{@link #save}）：校验 → mtime 冲突检测 → 写临时文件并原子替换 → 覆盖前留 {@code acp.json.bak}。
  * 冲突不覆盖，抛 {@link AcpConfigConflictException} 让调用方决定 Overwrite / Reload / Cancel（UI_DESIGN §9.3）。
  * </p>
  */
 public final class AcpConfigRepository {
-
-    /** 内置默认模板的 classpath 路径。 */
-    private static final String BUILTIN_RESOURCE = "/acp.default.json";
 
     /** id 允许的形态（DESIGN.md §9.1）。 */
     private static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,63}$");
@@ -59,42 +56,33 @@ public final class AcpConfigRepository {
     }
 
     /**
-     * 加载 classpath 内置默认模板。
+     * 空配置（程序不再内置任何默认 Agent）。
      *
-     * @return 内置配置
+     * @return 版本 1、无默认 Agent、空 Agent 列表的配置
      */
     public AcpConfig loadBuiltin() {
-        try (InputStream input = AcpConfigRepository.class.getResourceAsStream(BUILTIN_RESOURCE)) {
-            if (input == null) {
-                throw new AcpConfigException("missing builtin resource " + BUILTIN_RESOURCE, null);
-            }
-            AcpConfig config = objectMapper.readValue(input, AcpConfig.class);
-            AppLog.info(LogChannel.APP, "acp_config_loaded source=builtin agents={0} default={1}",
-                    config.agents().size(), config.defaultAgent());
-            return config;
-        } catch (IOException e) {
-            throw new AcpConfigException("failed to read builtin resource " + BUILTIN_RESOURCE, e);
-        }
+        return new AcpConfig(1, "", List.of());
     }
 
     /**
-     * 从应用根目录加载配置：{@code <appRoot>/acp/acp.json}；缺失或非法时回退内置默认。
+     * 从应用根目录加载配置：{@code <appRoot>/acp/acp.json}；缺失或非法时返回空配置。
      *
      * @param appRoot 应用根目录
-     * @return 用户配置或内置默认
+     * @return 用户配置或空配置
      */
     public AcpConfig loadFromAppRoot(Path appRoot) {
         return load(appRoot.resolve("acp").resolve("acp.json"));
     }
 
     /**
-     * 从指定文件加载配置；文件不存在时回退内置默认。
+     * 从指定文件加载配置；文件缺失、读取失败或 JSON 非法时只记 WARN 并返回空配置，不抛异常、不写盘。
      *
      * @param configFile {@code acp.json} 路径
-     * @return 用户配置或内置默认
+     * @return 用户配置或空配置
      */
     public AcpConfig load(Path configFile) {
         if (configFile == null || !Files.isRegularFile(configFile)) {
+            AppLog.warn(LogChannel.APP, "acp_config_missing path={0} agents=0", configFile);
             return loadBuiltin();
         }
         try (InputStream input = Files.newInputStream(configFile)) {
@@ -103,7 +91,7 @@ public final class AcpConfigRepository {
                     configFile, config.agents().size(), config.defaultAgent());
             return config;
         } catch (IOException e) {
-            AppLog.warn(LogChannel.APP, "acp_config_invalid path={0} fallback=builtin", configFile);
+            AppLog.warn(LogChannel.APP, "acp_config_invalid path={0} agents=0", configFile);
             return loadBuiltin();
         }
     }

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -15,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 内置 Agent 配置加载测试。
+ * Agent 配置加载与保存测试。
  */
 class AcpConfigRepositoryTest {
 
@@ -24,35 +25,29 @@ class AcpConfigRepositoryTest {
     Path tempDir;
 
     /**
-     * 内置模板必须包含可启动的 OpenCode 条目。
+     * 程序不再内置默认 Agent：内置配置即空配置。
      */
     @Test
-    void loadsBuiltinOpenCodeProfile() {
+    void builtinConfigIsEmpty() {
         AcpConfigRepository repository = new AcpConfigRepository(new ObjectMapper());
-        AcpConfig config = repository.loadBuiltin();
+        AcpConfig config = assertDoesNotThrow(repository::loadBuiltin);
 
         assertEquals(1, config.version());
-        assertEquals("opencode", config.defaultAgent());
-
-        AgentProfile agent = config.selectAgent().orElseThrow();
-        assertEquals("opencode", agent.id());
-        assertEquals("OpenCode", agent.displayName());
-        assertEquals("opencode", agent.command());
-        assertEquals(java.util.List.of("acp"), agent.args());
-        assertTrue(agent.isEnabled());
-        assertTrue(agent.env().isEmpty());
-        assertFalse(agent.displayName().isBlank());
+        assertEquals("", config.defaultAgent());
+        assertTrue(config.agents().isEmpty());
+        assertTrue(config.selectAgent().isEmpty());
     }
 
     /**
-     * 用户配置文件缺失时回退内置默认。
+     * 用户配置文件缺失时返回空配置，不抛异常。
      */
     @Test
-    void fallsBackToBuiltinWhenUserFileMissing() {
+    void missingUserFileReturnsEmptyConfig() {
         AcpConfigRepository repository = new AcpConfigRepository(new ObjectMapper());
-        AcpConfig config = repository.loadFromAppRoot(tempDir);
+        AcpConfig config = assertDoesNotThrow(() -> repository.loadFromAppRoot(tempDir));
 
-        assertEquals("opencode", config.selectAgent().orElseThrow().id());
+        assertTrue(config.agents().isEmpty());
+        assertTrue(config.selectAgent().isEmpty());
     }
 
     /**
@@ -92,20 +87,21 @@ class AcpConfigRepositoryTest {
     }
 
     /**
-     * 用户配置 JSON 非法时回退内置默认。
+     * 用户配置 JSON 非法时返回空配置，不抛异常。
      *
      * @throws IOException 写入失败
      */
     @Test
-    void fallsBackToBuiltinWhenUserConfigIsInvalid() throws IOException {
+    void invalidUserConfigReturnsEmptyConfig() throws IOException {
         Path acpDirectory = tempDir.resolve("acp");
         Files.createDirectories(acpDirectory);
         Files.writeString(acpDirectory.resolve("acp.json"), "{ not valid json");
 
         AcpConfigRepository repository = new AcpConfigRepository(new ObjectMapper());
-        AcpConfig config = repository.loadFromAppRoot(tempDir);
+        AcpConfig config = assertDoesNotThrow(() -> repository.loadFromAppRoot(tempDir));
 
-        assertEquals("opencode", config.selectAgent().orElseThrow().id());
+        assertTrue(config.agents().isEmpty());
+        assertTrue(config.selectAgent().isEmpty());
     }
 
     /**

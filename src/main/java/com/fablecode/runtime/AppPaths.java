@@ -1,12 +1,16 @@
 package com.fablecode.runtime;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
  * 应用路径定位。
  *
- * <p>便携版根目录由启动脚本通过 {@code -Dfablecode.home=<dir>} 指定；开发环境回退到当前
- * 工作目录。配置位于 {@code acp/}，数据位于 {@code data/}。</p>
+ * <p>默认根目录为 {@code user.home/.fablecode}，配置、日志、会话索引都从该根目录读取。
+ * 启动脚本 / 便携版可通过 {@code -Dfablecode.home=<dir>} 显式覆盖（优先级最高）。
+ * 配置位于 {@code acp/}，数据位于 {@code data/}。</p>
  */
 public final class AppPaths {
 
@@ -44,13 +48,31 @@ public final class AppPaths {
      * @return 绝对路径
      */
     public static Path appRoot() {
-        return resolve(System.getProperty(HOME_PROPERTY), Path.of("").toAbsolutePath());
+        return resolve(System.getProperty(HOME_PROPERTY),
+                Path.of(System.getProperty("user.home"), ".fablecode"));
+    }
+
+    /**
+     * 确保应用根目录及其子目录存在（首次运行时只建空目录，不写任何配置）。
+     *
+     * <p>幂等：目录已存在时不做任何改动。{@code -Dfablecode.home} 覆盖同样生效。</p>
+     */
+    public static void ensureAppRoot() {
+        Path root = appRoot();
+        try {
+            Files.createDirectories(root);
+            Files.createDirectories(root.resolve(ACP_DIRECTORY));
+            Files.createDirectories(root.resolve(DATA_DIRECTORY));
+            Files.createDirectories(root.resolve(DATA_DIRECTORY).resolve(LOGS_DIRECTORY));
+        } catch (IOException e) {
+            throw new UncheckedIOException("failed to create app root " + root, e);
+        }
     }
 
     /**
      * 是否运行在 jpackage 产出的应用映像中。
      *
-     * <p>便携版启动时进程目录是安装目录，绝不能把它当成工作区；开发运行仍允许回退到当前目录。
+     * <p>便携版启动时进程目录是安装目录，绝不能把它当成工作区；开发运行时应用根目录回退到 user.home/.fablecode，工作目录才回退到当前目录。
      * jpackage 会在启动配置里写入 {@code jpackage.app-version} / {@code jpackage.app-path}。</p>
      *
      * @return true 表示便携/安装包运行

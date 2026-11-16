@@ -33,7 +33,7 @@ import java.util.Optional;
 /**
  * 不依赖 GUI 的命令行 ACP 原型。
  *
- * <p>用于 M1 验收与故障诊断：从 {@code <appRoot>/acp/acp.json} 或内置模板加载 Agent，
+ * <p>用于 M1 验收与故障诊断：从 {@code <appRoot>/acp/acp.json} 加载 Agent（缺失时为空），
  * 启动 ACP 子进程，发送一条提示词并打印流式更新。权限请求在控制台按编号选择，默认拒绝，
  * 绝不自动允许工具执行。</p>
  */
@@ -131,6 +131,7 @@ public final class FableCodeCli {
             return EXIT_OK;
         }
 
+        AppPaths.ensureAppRoot();
         LogSystem.initialize(LogConfig.defaults(AppPaths.logsDirectory()));
         try {
             AppLog.info(LogChannel.APP, "cli_started cwd={0} appRoot={1}",

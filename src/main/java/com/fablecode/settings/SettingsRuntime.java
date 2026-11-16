@@ -37,6 +37,7 @@ public final class SettingsRuntime {
      * 启动初始化：读偏好并按 {@code logging} 分区启动日志子系统。
      */
     public static synchronized void initialize() {
+        AppPaths.ensureAppRoot();
         store = new SettingsStore(AppPaths.settingsFile());
         current = store.load();
         LogSystem.initialize(current.logging().toLogConfig(AppPaths.logsDirectory()));

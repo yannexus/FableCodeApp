@@ -2094,7 +2094,7 @@ public final class Workbench extends StackPane {
   /**
    * 生产入口：接真实数据源，不加载任何 fixture。
    *
-   * <p>Agent 来自 {@code acp/acp.json}（缺失或非法时回退内置模板），工作区与 Git 来自
+   * <p>Agent 来自 {@code <appRoot>/acp/acp.json}（缺失或非法时为空），工作区与 Git 来自
    * {@link AppPaths#projectRoot()}，模型列表等 ACP {@code session/new} 的 configOptions 回填，
    * 日志来自内存环形缓冲。目录扫描与 git 命令走后台线程，结果回到 JavaFX 线程后一次性回填
    * （DESIGN.md §12）。</p>
@@ -2138,14 +2138,14 @@ public final class Workbench extends StackPane {
    * 从真实配置构造 Settings 表格与输入器 Agent 选择器共用的列表。
    *
    * <p>映射规则在 {@link AgentCatalog}：transport 固定 stdio、Endpoint 由 command + args 拼出。
-   * 这里只负责「读文件 + 失败兜底 + 记住 mtime」（保存时用它做冲突检测）。</p>
+   * 这里只负责「读文件 + 异常兜底 + 记住 mtime」（保存时用它做冲突检测）。</p>
    */
   private void loadAgentCatalog() {
     AcpConfig config;
     try {
       config = acpConfigRepository().loadFromAppRoot(AppPaths.appRoot());
     } catch (RuntimeException e) {
-      // 内置模板也读不到时不能让界面起不来：列表为空，空态走 no-agent 文案
+      // 读取异常时不能让界面起不来：列表为空，空态走 no-agent 文案
       config = new AcpConfig(1, "", List.of());
     }
     applyAgentConfig(config, AcpConfigRepository.lastModified(AppPaths.acpConfigFile()));

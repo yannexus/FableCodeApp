@@ -339,7 +339,7 @@ public final class AcpSessionService implements AutoCloseable {
     private final boolean checkCommand;
 
     /**
-     * 生产构造：配置从 {@code <appRoot>/acp/acp.json}（缺失回退内置）加载，
+     * 生产构造：配置从 {@code <appRoot>/acp/acp.json}（缺失时为空）加载，
      * 工作目录取进程当前目录。
      *
      * @param sink 事件出口

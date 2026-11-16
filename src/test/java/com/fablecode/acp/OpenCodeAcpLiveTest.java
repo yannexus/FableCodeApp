@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CompletableFuture;
@@ -398,12 +399,12 @@ class OpenCodeAcpLiveTest {
     }
 
     /**
-     * 读取内置默认 Agent。
+     * 实测用的 OpenCode Agent 定义（测试夹具，不再依赖已删除的内置配置）。
      *
      * @return 默认 Agent 配置
      */
     private static AgentProfile defaultAgent() {
-        AcpConfig config = new AcpConfigRepository(new ObjectMapper()).loadBuiltin();
-        return config.selectAgent().orElseThrow();
+        return new AgentProfile("opencode", "OpenCode", "opencode",
+                List.of("acp"), true, Map.of());
     }
 }
