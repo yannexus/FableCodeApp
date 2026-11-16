@@ -306,12 +306,12 @@
   `session`、后续 `session:2`…；`newSession()` 只追加页签，不再 `removeTab` 旧页签。每个页签独立
   `SessionController`，`activateTab` 同步 `sessionPane` / `sessionController`。`sessionTabBySession`
   保证同一会话只开一个页签（列表重复打开 = 聚焦）。关闭页签只释放本页；`close()` 要遍历全部控制器。
-- **命令行分项显示 `Ran` + 描述，无描述回退命令**：COMMAND 行的标签是 `Ran`（`ui.chat.tool.command_ran`），参数取
-  `rawInput.description` → tool title（去 `Run` / `Running` / `Executing` 前缀）→ **命令原文**。
-  曾经试过最后一级回退通用短语 `a shell command`，但 ACP 的 title 经常就是命令、几乎不带 description，
-  整列同文案反而丢信息，用户当天要求回退（2026-11-16）。标题与命令相同按无描述处理，直接显示命令。
-  命令原文同时保留在展开 detail 的首行，且不加 `input` / `argument` 前缀。`ToolCallState.description`
-  由 `describeToolCall` 解析。
+- **命令行分项：任务与命令分两段**：COMMAND 行标签是 `Ran`（`ui.chat.tool.command_ran`），
+  行上优先显示任务：`rawInput.description` → tool title（去 `Run` / `Running` / `Executing` 前缀）→ 命令原文。
+  title 等于命令、或以 `Stdout:` / `stderr:` / `Output:` / `Exit code` / ` ``` ` 开头、或含换行时，
+  说明 Agent 把输出/错误塞进了 title，必须当作「没有描述」而不是显示出来（`ToolCallEntry.looksLikeOutput`）。
+  有任务时命令原文进 `ToolActivity.command`，由 `FStatusRow.hint()` 以 `·` + 等宽弱色挂在行尾；
+  行上已是命令时次级文本必须为空，不能把同一条命令显示两遍。命令同时保留在 detail 首行（无 `input` 前缀）。
 - **用户气泡正文要垂直居中**：`.f-message-user .f-message-body` 用 `-fx-spacing:10`，
   `.f-message-user .f-message-paragraph` 设 `-fx-padding:0`。段落自带下边距会让单行消息上 10 / 下 20，
   看起来贴上沿；段间距必须交给容器 spacing。

@@ -1,5 +1,27 @@
 # FableCode 交接报告
 
+## 命令类工具行同时显示任务与命令（2026-11-16）
+
+- 背景：ACP 的 `tool_call` 只有 `title`，没有统一的 description；不同 Agent 把 `title` 填成任务描述、
+  命令原文或命令输出三种东西（opencode 的 title 就是命令，回放 34 条无一条 description），
+  所以行上「有时是任务、有时是命令」。
+- `ToolCallEntry` 把两段拆开：
+  - `commandTask()`：`rawInput.description` → `commandTitle()`（去 `Run` / `Running` / `Executing` 前缀）。
+    标题等于命令原文，或以 `Stdout:` / `stderr:` / `Output:` / `Result:` / `Exit code` / `Exited with code` /
+    ` ``` ` 开头，或含换行，一律视为「不是任务」返回空串（`looksLikeOutput`）。
+  - `commandText()`：`rawInput` 的命令优先，缺失时用 title（title 本身可能就是命令）。
+  - 行上目标：有任务用任务，否则用命令；有任务时命令进 `ToolActivity.command`。
+- `ToolActivity` 增加 `command` 组件（保留 8 参构造，旧调用不变）；`ToolGroupView` 用
+  `FStatusRow.hint()` 把命令挂在行尾，`sameRow` 一并比较，避免命令变化时漏刷新。
+- `FStatusRow`：参数与次级文本放进同一个 `f-status-row-body`（居中、hgrow 给 body），
+  中间 `·` 分隔点，命令等宽 11.5px、placeholder 色、超长省略并带 tooltip；无命令时整组隐藏，不影响其它行。
+- 原型同步：`.ttask`（任务）+ `.targ.tcmd`（命令，`::before` 打点）。
+- 回归：`ToolCallEntryTest` 新增 `commandRowKeepsTaskAndCommand`、`outputLikeTitleFallsBackToCommand`、
+  `commandHintIsEmptyWhenRowShowsTheCommand`；`ToolGroupViewTest.rowShowsCommandHintBesideTask`。
+  全量 **248 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
+- 离屏 `target/shots/bubble-ran-{dark,light}.png`：`Ran Compile the module to check the guard · mvn -q ...`。
+- 未做真窗口与高 DPI 走查；改动未提交、未推送。
+
 ## 文件预览虚拟化（2026-11-16）
 
 - 审查结论：文件预览此前是「最多渲染 3000 行 + 截断说明」（`FilePane.MAX_RENDERED_LINES`），

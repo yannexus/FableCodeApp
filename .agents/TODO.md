@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-16 · 命令分项同时显示任务与命令
+
+- [x] `ToolCallEntry` 拆分任务与命令：`commandTask()` / `commandText()` / `commandHint()`，输出型标题按无描述处理（`looksLikeOutput`）。
+- [x] `ToolActivity` 增加 `command`；`ToolGroupView` 用 `FStatusRow.hint()` 把命令挂在行尾，`sameRow` 一并比较。
+- [x] `FStatusRow` 参数与命令同盒居中，`·` 分隔，命令等宽 11.5px 弱色、超长省略并带 tooltip。
+- [x] 回归：`ToolCallEntryTest` 3 项 + `ToolGroupViewTest.rowShowsCommandHintBesideTask`；全量 **248 项 / 0 失败 / 4 跳过**。
+- [x] 离屏：`target/shots/bubble-ran-{dark,light}.png`；原型 `.ttask` / `.targ.tcmd` 同步。
+- [ ] 真窗口 + 高 DPI 走查：长任务 + 长命令并存时的省略比例与 tooltip。
+
 ## 2026-11-16 · 文件预览虚拟化
 
 - [x] 行视图虚拟化：固定行高 19.4，按 `vvalue` 只建视口 ± 4 行，滚动时增删（`ui/shell/CodeLinesView.java`、`FilePane`）。
