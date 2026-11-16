@@ -99,6 +99,19 @@ class ToolCallEntryTest {
     }
 
     /**
+     * 读取工作区根目录：相对化结果是空串，行上要显示根目录名而不是空白。
+     */
+    @Test
+    void directoryReadAtProjectRootShowsRootName() {
+        ToolCallEntry entry = new ToolCallEntry("call_dir", ROOT);
+        entry.merge(state("call_dir", "", "", "read", "completed",
+                ROOT.toString(), ROOT.toString(), "", List.of()), START);
+
+        assertEquals(ROOT.getFileName() + "/", entry.toActivity().target());
+        assertEquals(ROOT.toString(), entry.toActivity().detailLines().getFirst());
+    }
+
+    /**
      * 有任务描述时行上显示任务，命令作为次级文本挂在行尾。
      */
     @Test

@@ -336,11 +336,25 @@ final class ToolCallEntry {
             Path path = Path.of(value);
             if (path.isAbsolute() && path.startsWith(projectRoot)) {
                 value = projectRoot.relativize(path).toString();
+                if (value.isBlank()) {
+                    // 目标就是工作区根：相对路径是空串，用根目录名表示，避免行上空白。
+                    value = rootName();
+                }
             }
         } catch (RuntimeException e) {
             // 命令、URL 等不是合法路径，按原文展示
         }
         return value.replace('\\', '/');
+    }
+
+    /**
+     * 工作区根目录的展示名（如 {@code FableCode/}）。
+     *
+     * @return 根目录名；拿不到名字时退回路径分隔符
+     */
+    private String rootName() {
+        Path name = projectRoot.getFileName();
+        return name == null ? "/" : name + "/";
     }
 
     /**
