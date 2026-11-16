@@ -125,7 +125,7 @@
 - **UI 层**：不许解析 JSON-RPC、不许执行 git 命令、不许直接读写 `acp/acp.json`、不许硬编码任何用户可见字符串（含 tooltip / `AccessibleName` / 空状态 / 错误摘要）。
 - **文案**：第 1 版仅 en-US，全部经 `I18n.get(key, args...)`；缺 key 显示 key 本身并记 `WARN`，禁止空白或 `!key!`。Agent 文本、代码、路径、分支名、协议字段与错误码**一律不翻译**。日志固定英文，且只记 key + 参数，不记译后文本。
 - **i18n key 命名**：`模块.场景.含义`，全小写下划线分词；常量集中声明在 `I18nKeys`，不在 UI 里手写字符串 key。
-- **`acp/acp.json`**：启动只读、不建目录、不写文件；GUI 首次保存才按需创建 `acp/` 目录与文件；原子写入（临时文件 + rename）+ 保留一份 `.bak`；保存前比对 mtime 检测外部修改（冲突默认「取消」）；只读目录降级为只读模式；只读写 `acp.json` 与 `.bak`，不扫描目录。
+- **`acp/acp.json`**：启动只读、不写文件；首次运行只创建应用根目录及 `acp/`、`data/`、`data/logs/` 空目录（`AppPaths.ensureAppRoot()`），GUI 首次保存才写 `acp.json`；程序不再内置任何 Agent（`acp.default.json` 已删除），缺失/非法时列表为空、只记 WARN、不报错、不写盘；原子写入（临时文件 + rename）+ 保留一份 `.bak`；保存前比对 mtime 检测外部修改（冲突默认「取消」）；只读目录降级为只读模式；只读写 `acp.json` 与 `.bak`，不扫描目录。
 - **校验双保险**：GUI 就地校验 ≠ 服务层校验，保存前必须再过 `AcpConfigValidator`。
 - **日志**：UI/ACP 读线程/Git 线程零磁盘 IO，统一进有界队列（默认 8192）由单 writer 线程落盘；写入前脱敏（Key/Token/Bearer/env 值），脱敏作用于「写文件」与「导出诊断包」两条路径；6 通道 `APP` / `ACP` / `AGENT_STDERR` / `PROCESS` / `GIT` / `ERROR` 分文件；审计类（权限、取消、强杀、分支切换、配置保存）不随级别配置丢失。
 - **Git**：固定参数调用、禁止拼接用户输入、必须设超时、不在 UI 线程执行；分支切换前检查「未提交更改 → 确认」与「Agent 任务运行中 → 阻止」；无 git 时分支条整条隐藏。`GitService` 为唯一状态源，左右两侧共享，不各自轮询。
@@ -182,8 +182,9 @@
 - **权限协议**：Agent 请求 `session/request_permission`，params 含 `sessionId`、`toolCall`、`options[]`；响应 `{"outcome":{"outcome":"selected","optionId":"..."}}` 或 `{"outcome":{"outcome":"cancelled"}}`。`AcpClient` 在独立权限线程调用 `AcpPermissionHandler`，不阻塞协议读线程。
 - **安全默认**：未提供 handler 时使用 `AcpPermissionHandler.denyAll()`，优先选 `reject_once`，无拒绝选项则 `cancelled`；绝不自动允许。
 - **取消语义**：`session/cancel` 是通知；取消时把该会话待处理权限请求统一回复 `cancelled`，真实 OpenCode 返回 `stopReason=cancelled`。
-- **配置来源**：`AppPaths.appRoot()` 优先 `-Dfablecode.home`，开发环境回退工作目录；`<appRoot>/acp/acp.json` 启动只读，缺失/非法回退 classpath `acp.default.json`。
-- **CLI**：`FableCodeCli` 在 `runtime` 包；`scripts/run-cli.ps1` 生成依赖 classpath 并把日志写到 `target/cli-home/data/logs/`。权限请求按编号选择，回车默认拒绝。
+- **应用根目录（稳定）**：默认 `~/.fablecode`（`user.home` + `.fablecode`），`AppPaths.appRoot()` 优先 `-Dfablecode.home`（优先级最高，脚本隔离与便携版 `=$ROOTDIR` 依赖），不再回退当前工作目录；配置、日志（`data/logs`）、`settings.json`、`sessions.json`、`acp/acp.json` 都在该根目录；首次运行只建 `~/.fablecode/{acp,data,data/logs}` 空目录。仓库内 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+- **配置来源**：`<appRoot>/acp/acp.json` 启动只读；程序不再内置任何 Agent 配置（`acp.default.json` 已删除），缺失/非法时 Agent 列表为空、只记 WARN（`acp_config_missing` / `acp_config_invalid`）、不报错、不写盘，Agent 由用户在设置页手动添加。
+- **CLI**：`FableCodeCli` 在 `runtime` 包；`scripts/run-cli.ps1` 通过 `-Dfablecode.home=target\cli-home` 覆盖默认根目录，把日志写到 `target/cli-home/data/logs/`（不带该参数时默认 `~/.fablecode`）。权限请求按编号选择，回车默认拒绝。
 - **实时测试技巧**：OpenCode 默认策略可能自动放行工具；需在临时项目写 `opencode.json`：
   ```json
   {"permission":{"bash":{"*":"ask"}}}
@@ -197,9 +198,9 @@
 - **顺序**：会话流按「文字段 → 工具段 → 后续文字」拆成独立消息节点，工具段不带流式光标；工具段在 `items` 的插入位置必须记下（审批块可能插在它后面），否则失败重建会颠倒顺序。
 - **stderr 消费**：`AcpProcessManager` 传入自定义 consumer 时，`AcpStderrPump` **不再**自动写 `AGENT_STDERR` 日志；服务侧 consumer 必须自己 `AppLog.infoRaw` 再发 `Event.AgentStderr`。
 - **抽屉**：生产路径在 `SessionController` 创建时绑定 Activity / Output（`Workbench.bindProductionDrawers`）；Activity 行按 `toolCallId` 原地替换，Output 环形队列上限 2000 行。
-- **偏好文件**：`data/settings.json` 由 `SettingsStore` 读写（损坏/缺失回退默认，原子写 + `.bak`），`SettingsRuntime.initialize()` 在启动时套用日志配置；`SettingsRuntime.save()` 落盘后重启日志子系统，级别与 UI 缓冲即时生效，轮转参数下次启动生效。
+- **偏好文件**：`data/settings.json`（默认根目录 `~/.fablecode/data/`，可被 `-Dfablecode.home` 覆盖）由 `SettingsStore` 读写（损坏/缺失回退默认，原子写 + `.bak`），`SettingsRuntime.initialize()` 调用 `AppPaths.ensureAppRoot()` 后在启动时套用日志配置；`SettingsRuntime.save()` 落盘后重启日志子系统，级别与 UI 缓冲即时生效，轮转参数下次启动生效。
 - **预览守卫**：`fablecode.preview` 与 `fablecode.shot` 路径不读不写 settings.json；窗口几何与面板/抽屉布局只由生产入口保存（`FxApp.saveWindowState` + `Workbench.layoutSnapshot`）。
-- **工作区**：`ui.workspace` 记上次目录、`ui.recentWorkspaces` 记最近 5 个（最新在前、去重）；启动优先级 `-Dfablecode.project` > 偏好 > 当前目录。标题栏 `.fx-title-project` 接 `FPopover`（`Open folder…` + `Recent` 分组，当前项勾选），切换会关全部页签、用新 cwd 重开会话并重扫工作区。无保存工作区（便携版首次启动）时项目按钮显示 `No folder open`；composer 输入区保持常规外观（只禁用 Send，三个芯片仍禁用），避免 borderless TextArea 的禁用底色出现断层。
+- **工作区**：`ui.workspace` 记上次目录、`ui.recentWorkspaces` 记最近 5 个（最新在前、去重）；启动优先级 `-Dfablecode.project` > 偏好 > 当前目录（此处指工作区/项目根；应用根目录默认 `~/.fablecode`，与当前目录无关）。标题栏 `.fx-title-project` 接 `FPopover`（`Open folder…` + `Recent` 分组，当前项勾选），切换会关全部页签、用新 cwd 重开会话并重扫工作区。无保存工作区（便携版首次启动）时项目按钮显示 `No folder open`；composer 输入区保持常规外观（只禁用 Send，三个芯片仍禁用），避免 borderless TextArea 的禁用底色出现断层。
 - **历史恢复**：`session/load` 需 `agentCapabilities.loadSession` 且 `cwd` 与创建时一致；Agent 在响应前用 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`，响应后同一 `sessionId` 续聊。OpenCode 2.2 的 ACP id 来自 `session_v2`，旧 `session` 表 id 会 `session not found`。
 
 ## 已知风险与坑

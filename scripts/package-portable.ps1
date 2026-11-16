@@ -2,8 +2,9 @@
   打包 Windows 便携版（jlink 裁剪运行时 + jpackage app-image）。
 
   产物：dist\FableCode\FableCode.exe + runtime\ + app\
-  - 运行时不依赖外部 JDK；应用根目录由 -Dfablecode.home=$ROOTDIR 固定为映像根，
-    因此 acp\ 与 data\ 都落在便携目录内。
+  - 运行时不依赖外部 JDK；启动时通过 -Dfablecode.home=$ROOTDIR 覆盖默认根目录 ~/.fablecode
+    （user.home + .fablecode，优先级最高），因此 acp\ 与 data\ 都落在便携目录内；
+    该覆盖只对便携映像生效，不带它时数据默认落在 ~/.fablecode。
   - jpackage 对非模块化应用（--input + --main-jar）默认塞入**整个 JDK 运行时**（约 137 MB）。
     这里先用 jlink 生成只含所需 JDK 模块的运行时，再通过 --runtime-image 交给 jpackage，
     便携包从约 135 MB 降到约 62 MB。JavaFX 仍走 classpath，不参与 jlink 模块裁剪。

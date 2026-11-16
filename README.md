@@ -24,9 +24,11 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 
 1. 安装并配置 OpenCode（`opencode` 需在 `PATH` 中）。
 2. 启动 FableCode，在项目树选择本地项目工作目录。
-3. 在设置页确认或新增 Agent 配置（默认内置 OpenCode 模板）。
+3. 在设置页手动添加 Agent 配置（程序不再内置任何 Agent，首次运行列表为空）。
 4. 新建会话，发送消息；必要时在对话流内处理权限审批。
 
+> **数据与配置位置**：默认根目录为 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖（优先级最高，脚本隔离与便携版依赖）。程序不再内置任何 Agent 配置：`acp.json` 缺失或非法时 Agent 列表为空、只记一条 WARN 日志，不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。仓库内的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+>
 > 环境与运行命令见下方「开发期运行」；构建用 `mvn -o package`。
 
 ### 开发期运行
@@ -37,7 +39,7 @@ JavaFX 主窗口可直接运行：
 .\scripts\run-ui.ps1
 ```
 
-窗口会打开当前目录作为工作区；日志写入 `target/ui-home/data/logs/`，不污染源码目录。
+窗口会打开当前目录作为工作区；脚本通过 `-Dfablecode.home=target\ui-home` 覆盖默认根目录，配置与日志写入 `target/ui-home/`（`acp/`、`data/`、`data/logs/`），不污染源码目录。不带该参数时默认根目录为 `~/.fablecode`。
 
 要看界面评审场景（模拟数据，仅开发期；生产启动不传该参数即为真实空会话）：
 
@@ -52,13 +54,15 @@ JavaFX 主窗口可直接运行：
 java -Dfablecode.preview=standard -Dfablecode.shot=target/smoke/ui-standard.png -cp ... com.fablecode.App
 ```
 
+离屏出图默认读取 `~/.fablecode`；需要隔离时可加 `-Dfablecode.home=<dir>` 覆盖（优先级最高，`preview-ui.ps1` 即用 `target\ui-home` 隔离）。
+
 M1 的 ACP 命令行原型仍保留：
 
 ```powershell
 .\scripts\run-cli.ps1 -Prompt "Reply with exactly the single word PONG. Do not use any tools."
 ```
 
-脚本会编译项目、生成依赖 classpath，并在 `target/cli-home/` 下初始化日志。Agent 权限请求默认拒绝，需在控制台按编号明确选择。
+脚本会编译项目、生成依赖 classpath，并通过 `-Dfablecode.home=target\cli-home` 覆盖默认根目录，在 `target/cli-home/` 下初始化 `acp/`、`data/`、`data/logs/`；不带该参数时默认根目录为 `~/.fablecode`。Agent 权限请求默认拒绝，需在控制台按编号明确选择。
 
 ## 文档导航
 

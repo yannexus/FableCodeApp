@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-16 · 配置与日志默认落到 ~/.fablecode、移除内置 Agent 模板
+
+- [x] `runtime/AppPaths`：默认根目录 `user.home/.fablecode`，`-Dfablecode.home` 可覆盖且优先级最高（脚本隔离 / 便携版依赖）；新增 `ensureAppRoot()` 首次运行只建 `acp/`、`data/`、`data/logs/` 空目录，`SettingsRuntime.initialize()` / `FableCodeCli` 启动时调用。
+- [x] `agent/AcpConfigRepository`：删除 `src/main/resources/acp.default.json`，`loadBuiltin()` 返回空配置；`acp.json` 缺失/非法只记 WARN、不抛异常、不写盘；GUI 异常兜底同步改空配置。
+- [x] 数据迁移 21→21 文件一致，补入遗漏的 `settings.json.bak`（复制到 `<user.home>/.fablecode/data/`，哈希一致，仓库原文件保留）；仓库 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+- [x] 文档同步（README / DESIGN / HANDOFF / UI_DESIGN / RELEASE / .mem / 四个脚本注释），`check-i18n.ps1` 通过；代码提交 `3249ce0`，仅本地、未 push；`mvn -o -q test` 256 项 / 0 失败 / 0 错误 / 4 跳过。
+- [ ] 真窗口与高 DPI 人工走查（本轮未做，沿用遗留）。
+
 ## 2026-11-16 · 代码块与后续正文的外部间距
 
 - [x] `FMessageBody.appendBlock` 在代码块后追加正文、标题、列表或工具块时设置 12px 外部下间距；末尾代码块不增加空白。
@@ -412,7 +420,7 @@
 - [x] `ui/shell/WorkspaceModelMapper` / `LogModelMapper`：服务结果 → 文件树 / 分支 / Git 快照 / 日志行
 - [x] `Workbench.initProduction()` / `refreshWorkspace()` / `applyWorkspace()`：后台线程扫描 + `Platform.runLater`
   回填，`workspaceToken` 丢弃过期结果，`close()` 关掉后台线程
-- [x] Settings Agents 表、输入器 Agent 选择器改读 `acp/acp.json`（回退内置模板），删掉组件里的硬编码
+- [x] Settings Agents 表、输入器 Agent 选择器改读 `~/.fablecode/acp/acp.json`（可被 `-Dfablecode.home` 覆盖；缺失/非法时为空，不再回退内置模板），删掉组件里的硬编码
   Agent / 模型默认值；标题栏项目名、只读横幅路径、状态栏分支改真实值
 - [x] 文件页签读真实文件、Logs 抽屉读 `LogSystem.ringBuffer()`；`AppPaths.projectRoot()` 支持
   `-Dfablecode.project` 覆盖，会话服务与工作区共用同一项目根
@@ -611,7 +619,7 @@
 3. [x] **文件树 / Git / 分支**接真实数据源（2026-11-10 已落地：`WorkspaceService`、`GitService`、后台扫描）；
    会话列表 / 会话索引同日落地（`SessionIndex`；2026-11-11 起支持 `session/load` 恢复续聊）。
 4. [x] **设置页读写**（2026-11-10）：`acp/acp.json` 原子写入 + `.bak` + mtime 冲突检测 + 只读降级。
-5. [x] **持久化**（2026-11-11）：`data/settings.json` 存窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好；
+5. [x] **持久化**（2026-11-11）：`data/settings.json`（默认根目录 `~/.fablecode/data/`，可被 `-Dfablecode.home` 覆盖）存窗口几何 / 面板抽屉布局 / 上次工作区 / 日志偏好；
    `SettingsRuntime` 启动套用日志，设置页 Logging 保存后级别与缓冲即时生效；
    标题栏项目菜单 `Open folder…` 可切换工作区（关闭旧页签、用新 cwd 重开会话）。
    菜单同时列出最近 5 个工作区（原型 `project` 场景）。
@@ -748,7 +756,7 @@
 
 - [x] JDK 25 的 app-image：`scripts/package-portable.ps1` → `dist/FableCode`（内嵌 25.0.4.1，jlink 裁剪后 61.5 MB）
 - [x] 发布说明：`docs/RELEASE-0.1.0.md`（含首轮验收记录与已知限制）
-- [x] 首轮验收：含空格路径启动、无外部 JDK、离屏出图、关窗后子进程退出、data 落在映像根
+- [x] 首轮验收：含空格路径启动、无外部 JDK、离屏出图、关窗后子进程退出、data 落在映像根（`-Dfablecode.home=$ROOTDIR` 覆盖默认 `~/.fablecode`，优先级最高）
 - [x] jlink 裁剪运行时：10 个模块，整包从 134.7 MB 降到 61.5 MB，裁剪后回归通过
 - [x] 便携版首次启动保持空工作区（不把安装目录当工作区），只禁用发送并提示打开文件夹
 - [ ] 手工验证：便携版选文件夹后能正常扫描、发送与恢复历史会话

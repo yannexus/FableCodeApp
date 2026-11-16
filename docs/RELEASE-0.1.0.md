@@ -11,8 +11,8 @@ FableCode/
 ├─ FableCode.exe        启动器
 ├─ app/                 应用 jar、依赖与 FableCode.cfg
 ├─ runtime/             jlink 裁剪后的 JDK 25 运行时（release: JAVA_VERSION="25.0.4.1"）
-├─ acp/                 首次保存 Agent 配置时创建
-└─ data/                首次启动后创建：settings.json / sessions.json / logs/
+├─ acp/                 首次运行时创建的空目录（Agent 由用户在设置页添加后保存才写 acp.json）
+└─ data/                首次运行后创建：settings.json / sessions.json / logs/
 ```
 
 运行时模块（jlink `--add-modules` 的实际闭包）：
@@ -32,17 +32,19 @@ FableCode/
 ```
 
 脚本要求 `JAVA_HOME`（或 `D:\jdk-25`）指向 JDK 25，编译与 jpackage 使用同一 JDK；
-`-Dfablecode.home=$ROOTDIR` 已写入启动配置，配置与数据固定在便携目录内，不写注册表、不依赖用户目录。
+`-Dfablecode.home=$ROOTDIR` 已写入启动配置，覆盖默认根目录 `~/.fablecode`（优先级最高），配置与数据固定在便携目录内，不写注册表、不依赖用户目录；脚本隔离与便携版均依赖此覆盖参数。
+
+> 该 `-Dfablecode.home=$ROOTDIR` 覆盖只对便携映像生效。非便携运行（直接用 `run-ui.ps1` / `run-cli.ps1` / 不带参数的 `java`）的默认根目录是 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，程序不再内置任何 Agent 配置，`acp.json` 缺失或非法时列表为空、只记 WARN、不写盘。仓库内的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
 
 ## 使用
 
 1. 解压整个 `FableCode` 目录到任意位置（支持含空格的路径）。
 2. 双击 `FableCode.exe`。窗口关闭即退出；关闭时 ACP 子进程与日志写入一并收尾。
-3. 首轮对话需要本机已安装并可在 PATH 中找到 ACP CLI（当前默认 `opencode`）；
+3. 首轮对话需要本机已安装并可在 PATH 中找到 ACP CLI（如 `opencode`）；程序不再内置 Agent，首次启动需在设置页手动添加，`acp.json` 缺失或非法时列表为空、只记 WARN。
    Git 可选，未安装时分支条隐藏、其余功能正常。
 4. 首次启动为空工作区：点标题栏左侧项目按钮选择文件夹后才开始扫描与对话；
-   选择过的工作区会写入 `data/settings.json`，下次启动自动恢复。
-5. 迁移 / 卸载：直接复制或删除整个目录。
+   选择过的工作区会写入 `data/settings.json`（便携版位于映像根 `data/`，默认运行时位于 `~/.fablecode/data/`），下次启动自动恢复。
+5. 迁移 / 卸载（便携版）：数据随 `-Dfablecode.home=$ROOTDIR` 留在映像目录，直接复制或删除整个 `FableCode` 目录即可；默认运行时数据在 `~/.fablecode`，迁移需单独复制该目录、卸载时删除它。仓库内的 `acp/`、`data/` 只是迁移来源备份，不是运行时数据目录。
 
 ## 本次验收（2026-11-13）
 
@@ -55,7 +57,7 @@ FableCode/
 | 离屏渲染（`-Dfablecode.shot`）主界面 | 通过，英文文案完整，无 `!key!` 或空白按钮 |
 | 生产模式无 CLI 启动 | 通过：界面正常，模型芯片显示 `No model`，不崩溃 |
 | 窗口关闭后进程退出 | 通过（`FableCode` 与本次启动的 `opencode` 子进程均为 0） |
-| 数据写入位置 | `<映像根>/data/`，日志写入成功（settings.json 已生成） |
+| 数据写入位置 | 便携版 `<映像根>/data/`（`-Dfablecode.home=$ROOTDIR` 覆盖默认 `~/.fablecode`），日志写入成功（settings.json 已生成） |
 | 首次启动（无保存工作区） | 工作区与文件树为空（`No folder open`），只禁用发送并提示先打开文件夹，状态栏 `No project open`；不会把安装目录当工作区 |
 | jlink 裁剪 | 通过：运行时 10 个模块，整包 **61.5 MB**（未裁剪时 134.7 MB） |
 | 裁剪后正常回合（含 ACP 子进程） | 通过：agent 初始化、`session_list_refreshed`、关窗后子进程退出 |

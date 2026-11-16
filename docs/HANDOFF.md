@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## 配置与日志默认落到 ~/.fablecode、移除内置 Agent 模板（2026-11-16）
+
+- 行为：应用根目录默认 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖且优先级最高，脚本隔离与便携版（`=$ROOTDIR`，数据仍在映像目录）依赖此参数。
+- `src/main/resources/acp.default.json` 已删除，程序不再内置任何 Agent 配置；`acp.json` 缺失或非法时 Agent 列表为空、只记 WARN、不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。
+- 仓库内现存的 `acp/`、`data/` 只是迁移来源备份（gitignored），程序不再读取。迁移核对 21→21 文件一致，并补入上一轮遗漏的 `settings.json.bak`（复制到 `user.home/.fablecode/data/`，SHA256 一致，仓库原文件保留）。
+- 代码提交 `3249ce0`（`feat(config)`），仅本地、未 push；本轮只同步文档，不改 Java / 测试代码。
+- 验证：`mvn -o -q test` 256 项 / 0 失败 / 0 错误 / 4 跳过；干净 HOME 离屏出图通过；缺 `acp.json` 时 WARN + 空列表；`check-i18n.ps1` 通过。未做真窗口与高 DPI 人工走查。
+
 ## 代码块与后续正文的外部间距（2026-11-16）
 
 - 现象：Markdown 围栏代码块的下缘与代码块外紧接的下一行文字/工具块贴得过近；代码块内部行距和代码内容未作调整。
@@ -242,7 +250,7 @@
   选择文件夹后由 `switchWorkspace` 重建会话并恢复发送。历史会话双击时即使当前无工作区也会按其 cwd 切换。
 - 新增 `SessionComposerWorkspaceTest`；`resolveStartupWorkspace` 的空工作区分支由离屏图（`target/portable-empty2.png`）验证。
 - 新增 `scripts/package-portable.ps1`：`mvn package` → 复制 runtime 依赖到 `target/package` → `jlink` 裁剪 → `jpackage --type app-image --runtime-image`，产物 `dist/FableCode`（**61.5 MB**，内嵌 JDK 25.0.4.1 / 10 个模块）；脚本校验 JDK 25 与产物 `runtime/release`，`-Clean` 带重试清理旧 `dist` 与 runtime，`-FullRuntime` 可退回完整运行时排障。
-- 启动配置写入 `-Dfablecode.home=$ROOTDIR`：`acp/` 与 `data/` 固定在便携目录内，不写注册表、不依赖启动工作目录；`--enable-native-access=ALL-UNNAMED` 按非模块化 classpath 写法。
+- 启动配置写入 `-Dfablecode.home=$ROOTDIR`：覆盖默认根目录 `~/.fablecode`（优先级最高），`acp/` 与 `data/` 固定在便携目录内，不写注册表、不依赖启动工作目录；非便携运行时默认根目录为 `~/.fablecode`，仓库内 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取；`--enable-native-access=ALL-UNNAMED` 按非模块化 classpath 写法。
 - 发布说明 `docs/RELEASE-0.1.0.md`；`docs/DESIGN.md` §11 的示例命令替换为实际脚本与参数说明。
 - 验收（2026-11-13）：复制到含空格路径启动、清空 `JAVA_HOME`/PATH 后启动、离屏出图、无 CLI 生产模式、关闭窗口后本进程与本次 `opencode` 子进程退出、`data/` 落在映像根 —— 全部通过；日志 `java=25.0.4.1` 与产物 `JAVA_VERSION="25.0.4.1"` 一致。
 - 未覆盖：全新无 JDK 虚拟机、只读目录降级、`acp/` 首次创建的手工走查；无签名与图标。JavaFX 仍为 classpath 分发。
@@ -576,7 +584,7 @@
   切换后关闭旧页签并用新 cwd 重开会话；菜单列出最近 5 个工作区（当前项勾选）。 |
 | 真实数据源（阶段 B 第 3 项） | `workspace/WorkspaceService` + `ui/shell/WorkspaceModelMapper` / `LogModelMapper`；
   生产按 `AppPaths.projectRoot()` 后台扫描目录与 git，回填文件树 / 分支条 / Git 面板 / 状态栏；
-  Agent 来自 `acp/acp.json`（回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`；
+  Agent 来自 `~/.fablecode/acp/acp.json`（缺失/非法时为空、仅记 WARN，不再回退内置模板），模型来自 ACP `configOptions`，日志来自 `LogSystem.ringBuffer()`；
   会话列表读 `data/sessions.json`（见下一行） |
 | 会话索引 | `session/SessionIndex` 读写 `data/sessions.json`（只存 id / 标题 / Agent / cwd / 时间，不存正文）；
   写入时机是 `AcpSessionService` 的 `Started` 与每轮收尾；上限 200 条、损坏回退空表；
@@ -600,6 +608,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 
 **验收工具**：
 - **离屏渲染（唯一允许的预览方式）**：`java -Dfablecode.preview=<scene> -Dfablecode.shot=target/smoke/x.png ... com.fablecode.App`
+  （可加 `-Dfablecode.home=<dir>` 覆盖默认根目录 `~/.fablecode`，优先级最高；`preview-ui.ps1` 用 `target\ui-home` 隔离）
   —— shot 模式**不显示窗口**，直接 `applyCss → layout → snapshot` 后退出（`FxApp.renderOffscreen`）；
   默认 1424×892，可加 `-Dfablecode.shot.size=960x640`；高 DPI 用 `-Dfablecode.shot.scale=1.25`（或 `1.5`）
   按缩放后的像素出图（布局仍是 CSS 像素，变的是栅格密度）。
@@ -665,7 +674,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 完整清单见 `.mem/MEMORY.md` 与 `docs/DESIGN.md` §2.1 / §12。最容易踩的五条：
 
 1. **UI 层四不许**：不许解析 JSON-RPC、不许执行 git、不许直接读写 `acp/acp.json`、不许硬编码任何用户可见字符串。
-2. **`acp/acp.json` 写入纪律**：启动只读；首次保存才创建；原子写入 + 一份 `.bak`；保存前比 mtime 检测外部修改；不扫描目录。
+2. **`acp/acp.json` 写入纪律**：启动只读、不写文件；首次运行只创建 `acp/`、`data/`、`data/logs/` 空目录（`ensureAppRoot()`），首次保存才写 `acp.json`；原子写入 + 一份 `.bak`；保存前比 mtime 检测外部修改；不扫描目录。缺失/非法时列表为空、只记 WARN。
 3. **日志不阻塞、不泄密**：UI / ACP 读线程零磁盘 IO，统一进有界队列由单 writer 落盘；写入前脱敏；只记 message key 与参数。
 4. **Git 受控**：固定参数、禁拼接用户输入、必须超时、不在 UI 线程跑；切分支前检查未提交更改与运行中的任务。
 5. **不许虚报进度**：进度表里的 `[x]` 必须能指出实现文件。2026-11-02 就是因为沿用了 Swing 期的勾选，

@@ -1,3 +1,7 @@
+# 离屏预览 FableCode UI 场景（唯一允许的预览方式，不显示窗口）。
+# 用法：.\scripts\preview-ui.ps1 -Scenario standard
+# -Dfablecode.home 是可选参数：覆盖默认应用根目录 ~/.fablecode（user.home + .fablecode，优先级最高）。
+# 这里指向 target\ui-home 只为预览隔离；不带它时数据都落在 ~/.fablecode。
 param(
     [string]$Scenario = "standard"
 )

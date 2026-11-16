@@ -10,6 +10,7 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-16：§9.2 来源标记去掉 `Builtin`——程序不再内置任何 Agent 配置（`src/main/resources/acp.default.json` 已删除），`acp.json` 缺失/非法时列表为空、只记 WARN、不写盘；首次运行只建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加；§16.5 离屏命令补 `-Dfablecode.home` 可选覆盖（默认 `~/.fablecode`，优先级最高）。本次同步：`docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/RELEASE-0.1.0.md`、`README.md`、`.mem/MEMORY.md`、`.agents/TODO.md` 与四个脚本注释；代码提交 `3249ce0`，只改文档、未 push。
 - 2026-11-16：§4.2.1 新增硬规则——`.f-field:disabled .f-field-label` 这类「祖先伪类 + 后代」选择器命中子树后，JavaFX 会漏掉其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill`（深色主题输入文字变黑、底框正常）；`:disabled` 会向下传播，伪类写到标签自己身上即可。该类写法此后只允许用于纯装饰节点。
 
 - 2026-11-15：§5.2 明确打开空目录不是 `No folder open`：根目录存在就保留分支条 / 文件树（树内 `No files`），状态栏不回退 `No project open`；§10 日志时间列固定 82px，完整显示 `HH:mm:ss.SSS`，避免 58px 时出现 `15:00…`。

@@ -515,7 +515,7 @@ New session 只追加页签、不关闭旧页签。
 
 ### 9.2 Agent 列表与编辑
 
-顶部显示配置路径、User file/Builtin 来源、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
+顶部显示配置路径、来源（User file / 空配置；程序不再内置任何 Agent、`acp.json` 缺失或非法时列表为空只记 WARN）、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。配置路径默认在 `~/.fablecode/acp/acp.json`，可被 `-Dfablecode.home` 覆盖（优先级最高；便携版 `=$ROOTDIR`）。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
 
 **表格结构**：外层 `.agent-table-wrap` 负责 1px `--border-strong` 外框与圆角裁剪；
 `<table>` 用 `table-layout:fixed` + `<colgroup>` 作为列宽唯一真源。表头与每个单元格都有
@@ -929,8 +929,11 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
    java -Dfablecode.preview=standard|long|git|drawer \
         -Dfablecode.shot=target/smoke/x.png \
         [-Dfablecode.shot.size=960x640] \
+        [-Dfablecode.home=<dir>] \
         ... com.fablecode.App
    ```
+
+   可加 `-Dfablecode.home=<dir>` 覆盖默认根目录 `~/.fablecode`（优先级最高）；`preview-ui.ps1` 用 `target\ui-home` 隔离，不读写用户目录。
 
    这条路**不显示窗口**：`FxApp` 在 shot 模式下跳过 `Stage.show()`，直接对根节点做 `applyCss → layout → snapshot` 后退出。所以它不抢焦点、不在别人桌面上闪窗、不依赖显卡/显示器，拿到的是确定的 CSS 像素（默认 1424×892 = 1440×900 窗口减去 EXTENDED 隐形边框），坐标能直接和原型量出的数值对。
 
