@@ -1,0 +1,215 @@
+package com.fablecode.ui.shell;
+
+import com.fablecode.ui.components.FScrollPane;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+
+/**
+ * 代码行的虚拟化容器：只保留视口附近的行节点，滚动时复用并重建窗口内的行。
+ *
+ * <p>行高固定（{@link #ROW_HEIGHT}），因此总高度和可见区间都由行号直接算出，
+ * 不需要测量每一行。内容宽度跟随视口（{@code fitToWidth=true}）；单行不换行，
+ * 超出视口的部分由 {@link javafx.scene.control.ScrollPane} 的视口裁掉。</p>
+ */
+final class CodeLinesView extends Region {
+
+  /** 行高（含行内留白）；这是行高的唯一来源，CSS 不再重复定义 {@code min-height}。 */
+  static final double ROW_HEIGHT = 19.4;
+
+  /** 视口上下各多渲染几行，快速滚动时不露白。 */
+  private static final int OVERSCAN = 4;
+
+  /** 行号列的最小宽度（4 位数刚好放下）。 */
+  private static final double MIN_GUTTER = 56;
+
+  /** 高亮 token：注释 / 字符串 / 关键字 / 数字。 */
+  private static final Pattern TOKEN = Pattern.compile(
+      "(//.*$)|(\"(?:\\\\.|[^\"\\\\])*\")|('(?:\\\\.|[^'\\\\])*')|"
+          + "(\\b(?:package|import|public|private|protected|static|final|class|interface|record|"
+          + "enum|extends|implements|new|return|if|else|for|while|switch|case|try|catch|"
+          + "throw|throws|void|boolean|int|long|double|float|char|byte|short|null|true|false|"
+          + "this|super)\\b)|(\\b\\d+(?:\\.\\d+)?\\b)");
+
+  /** 外侧滚动容器；视口高度与滚动位置都从它读取。 */
+  private final FScrollPane scroll;
+
+  /** 已建好的行，按行号索引。 */
+  private final TreeMap<Integer, HBox> rows = new TreeMap<>();
+
+  /** 全部行（未渲染的也在内）。 */
+  private String[] lines = new String[0];
+
+  /** 行号列宽：按总行数的位数算，5 位以上不能挤成省略号。 */
+  private double gutter = MIN_GUTTER;
+
+  /**
+   * 构造。
+   *
+   * @param scroll 承载本视图的滚动容器
+   */
+  CodeLinesView(FScrollPane scroll) {
+    this.scroll = scroll;
+    getStyleClass().add("fx-code-lines");
+    // 滚动位置变化时只要重新摆一次窗口内的行，不重建全部内容。
+    scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
+    scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
+  }
+
+  /**
+   * 装载内容。
+   *
+   * @param content 文件文本
+   */
+  void setContent(String content) {
+    String normalized = content.replace("\r\n", "\n");
+    // 末尾换行表示最后一行结束，不额外造一个空行。
+    if (normalized.endsWith("\n")) {
+      normalized = normalized.substring(0, normalized.length() - 1);
+    }
+    lines = normalized.split("\n", -1);
+    gutter = Math.max(MIN_GUTTER, 28 + 7.0 * String.valueOf(lines.length).length() + 2);
+    clearRows();
+    requestLayout();
+    scroll.requestLayout();
+  }
+
+  /** 已渲染的行数（回归用）。 */
+  int renderedLineCount() {
+    return rows.size();
+  }
+
+  /** 第一个已渲染行的行号（从 1 开始，回归用）。 */
+  int firstRenderedLine() {
+    return rows.isEmpty() ? 0 : rows.firstKey() + 1;
+  }
+
+  /** 最后一个已渲染行的行号（从 1 开始，回归用）。 */
+  int lastRenderedLine() {
+    return rows.isEmpty() ? 0 : rows.lastKey() + 1;
+  }
+
+  /** 总行数（回归用）。 */
+  int totalLineCount() {
+    return lines.length;
+  }
+
+  @Override
+  protected double computePrefHeight(double width) {
+    Insets insets = getInsets();
+    return insets.getTop() + insets.getBottom() + lines.length * ROW_HEIGHT;
+  }
+
+  @Override
+  protected void layoutChildren() {
+    Insets insets = getInsets();
+    double viewportHeight = scroll.getViewportBounds().getHeight();
+    double totalHeight = insets.getTop() + insets.getBottom() + lines.length * ROW_HEIGHT;
+    double offset = scroll.getVvalue() * Math.max(0, totalHeight - viewportHeight);
+
+    int first = Math.max(0,
+        (int) Math.floor((offset - insets.getTop()) / ROW_HEIGHT) - OVERSCAN);
+    first = Math.min(first, lines.length);
+    int last = Math.min(lines.length,
+        (int) Math.ceil((offset + viewportHeight - insets.getTop()) / ROW_HEIGHT) + OVERSCAN);
+    last = Math.max(first, last);
+
+    // 移出窗口的行直接丢掉节点，窗口外不保留任何行。
+    Iterator<Map.Entry<Integer, HBox>> iterator = rows.entrySet().iterator();
+    while (iterator.hasNext()) {
+      Map.Entry<Integer, HBox> entry = iterator.next();
+      if (entry.getKey() < first || entry.getKey() >= last) {
+        getChildren().remove(entry.getValue());
+        iterator.remove();
+      }
+    }
+
+    double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
+    double y = insets.getTop() + first * ROW_HEIGHT;
+    for (int index = first; index < last; index++, y += ROW_HEIGHT) {
+      HBox row = rows.get(index);
+      if (row == null) {
+        row = buildRow(index);
+        rows.put(index, row);
+        getChildren().add(row);
+      }
+      row.resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+    }
+  }
+
+  /** 丢弃全部行节点。 */
+  private void clearRows() {
+    getChildren().removeAll(rows.values());
+    rows.clear();
+  }
+
+  /** 建一行：行号 + 着色文本；高度固定，宽度交给布局阶段。 */
+  private HBox buildRow(int index) {
+    Label number = new Label(String.valueOf(index + 1));
+    number.getStyleClass().add("fx-code-line-number");
+    number.setMinWidth(gutter);
+    number.setPrefWidth(gutter);
+    number.setAlignment(Pos.TOP_RIGHT);
+
+    TextFlow text = highlight(lines[index]);
+    text.getStyleClass().add("fx-code-line-text");
+    // 单行不换行：最小宽度取自身理想宽度，宽度不足时裁切而不是折行。
+    text.setMinWidth(Region.USE_PREF_SIZE);
+    HBox.setHgrow(text, Priority.ALWAYS);
+
+    HBox row = new HBox(number, text);
+    row.getStyleClass().add("fx-code-line");
+    row.setMinHeight(ROW_HEIGHT);
+    row.setPrefHeight(ROW_HEIGHT);
+    row.setMaxHeight(ROW_HEIGHT);
+    return row;
+  }
+
+  /** 逐行着色。 */
+  private TextFlow highlight(String line) {
+    TextFlow flow = new TextFlow();
+    if (line.isEmpty()) {
+      flow.getChildren().add(styled(" ", "fx-code-plain"));
+      return flow;
+    }
+    Matcher matcher = TOKEN.matcher(line);
+    int index = 0;
+    while (matcher.find()) {
+      if (matcher.start() > index) {
+        flow.getChildren().add(styled(line.substring(index, matcher.start()), "fx-code-plain"));
+      }
+      String token = matcher.group();
+      String style;
+      if (matcher.group(1) != null || matcher.group(2) != null || matcher.group(3) != null) {
+        style = matcher.group(1) != null ? "fx-code-comment" : "fx-code-string";
+      } else if (matcher.group(4) != null) {
+        style = "fx-code-keyword";
+      } else {
+        style = "fx-code-number";
+      }
+      flow.getChildren().add(styled(token, style));
+      index = matcher.end();
+    }
+    if (index < line.length()) {
+      flow.getChildren().add(styled(line.substring(index), "fx-code-plain"));
+    }
+    return flow;
+  }
+
+  /** 一段着色文本。 */
+  private static Text styled(String text, String styleClass) {
+    Text node = new Text(text);
+    node.getStyleClass().add(styleClass);
+    return node;
+  }
+}

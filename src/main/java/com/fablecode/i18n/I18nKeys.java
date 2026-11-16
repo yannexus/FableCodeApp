@@ -1038,9 +1038,6 @@ public final class I18nKeys {
     /** 文件页签：内容截断说明。 */
     public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
 
-    /** 预览行数超过渲染上限。 */
-    public static final String UI_FILE_LINES_TRUNCATED = "ui.file.lines_truncated";
-
     // ---- 会话头部 ----
     /** 会话详情浮层标题。 */
     public static final String UI_SESSION_DETAILS_TITLE = "ui.session.details_title";
