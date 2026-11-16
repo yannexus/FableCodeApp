@@ -99,6 +99,48 @@ class ToolCallEntryTest {
     }
 
     /**
+     * 有任务描述时行上显示任务，命令作为次级文本挂在行尾。
+     */
+    @Test
+    void commandRowKeepsTaskAndCommand() {
+        ToolCallEntry entry = new ToolCallEntry("both", ROOT);
+        entry.merge(state("both", "Run command", "删除截断文案与多余空行", "shell", "execute",
+                "completed", ROOT.toString(), "python - <<'EOF' ...", "", List.of()), START);
+
+        ToolActivity activity = entry.toActivity();
+        assertEquals("删除截断文案与多余空行", activity.target(), "行上显示任务描述");
+        assertEquals("python - <<'EOF' ...", activity.command(), "命令作为次级文本保留");
+        assertEquals("python - <<'EOF' ...", activity.detailLines().getFirst());
+    }
+
+    /**
+     * 标题其实是命令输出时不能当任务，行上回退命令原文、不再挂次级文本。
+     */
+    @Test
+    void outputLikeTitleFallsBackToCommand() {
+        ToolCallEntry entry = new ToolCallEntry("out", ROOT);
+        entry.merge(state("out", "Stdout: BUILD SUCCESS", "shell", "execute", "completed",
+                ROOT.toString(), "mvn -q compile", "", List.of()), START);
+
+        ToolActivity activity = entry.toActivity();
+        assertEquals("mvn -q compile", activity.target());
+        assertEquals("", activity.command(), "行上已经是命令，不再重复显示");
+    }
+
+    /**
+     * 行上就是命令时，次级文本必须为空，避免同一命令显示两遍。
+     */
+    @Test
+    void commandHintIsEmptyWhenRowShowsTheCommand() {
+        ToolCallEntry entry = new ToolCallEntry("one", ROOT);
+        entry.merge(state("one", "git status --short", "shell", "execute", "completed",
+                ROOT.toString(), "git status --short", "", List.of()), START);
+
+        assertEquals("git status --short", entry.toActivity().target());
+        assertEquals("", entry.toActivity().command());
+    }
+
+    /**
      * subagent 的标题与显示名相同，目标不应重复显示标题，而应取具体输入。
      */
     @Test

@@ -1488,6 +1488,18 @@
     -fx-text-fill: -fx-fablex-text-secondary;
 }
 
+/* 任务描述与命令原文之间的分隔点。 */
+.f-status-row-separator {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
+/* 行尾次级文本：命令原文，比任务描述再弱一档，长命令省略。 */
+.f-status-row-hint {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fablex-text-placeholder;
+}
+
 .f-status-row-state {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fablex-text-secondary;

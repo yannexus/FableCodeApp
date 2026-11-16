@@ -104,8 +104,8 @@ public final class PreviewFixtures {
             + "```\n", "10:24", List.of(
                 edit("src/main/java/com/fablecode/acp/AcpClient.java", ToolState.COMPLETED,
                     I18nKeys.UI_CHAT_TOOL_STATUS_COMPLETED, "1.1s", List.of()),
-                command("mvn -q -DskipTests compile", ToolState.COMPLETED,
-                    I18nKeys.UI_CHAT_TOOL_STATUS_EXIT_ZERO, "12.4s",
+                command("Compile the module to check the guard", "mvn -q -DskipTests compile",
+                    ToolState.COMPLETED, I18nKeys.UI_CHAT_TOOL_STATUS_EXIT_ZERO, "12.4s",
                     List.of("cwd  C://work//fablecode",
                         "[INFO] Compiling 47 source files with javac [debug release 25]",
                         "[INFO] BUILD SUCCESS",
@@ -499,6 +499,15 @@ public final class PreviewFixtures {
                                       String duration, List<String> detail) {
     return new ToolActivity("", I18nKeys.UI_CHAT_TOOL_COMMAND, command, ToolKind.COMMAND, state,
         statusKey, duration, detail);
+  }
+
+  /**
+   * 带任务描述的命令行：行上显示任务，命令挂行尾。
+   */
+  private static ToolActivity command(String task, String command, ToolState state, String statusKey,
+                                      String duration, List<String> detail) {
+    return new ToolActivity("", I18nKeys.UI_CHAT_TOOL_COMMAND, task, ToolKind.COMMAND, state,
+        statusKey, duration, detail, command);
   }
 
   /** 原型 AcpClient.java 预览正文。 */

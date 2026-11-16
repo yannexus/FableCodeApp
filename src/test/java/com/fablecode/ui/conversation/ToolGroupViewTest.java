@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.scene.control.Label;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 工具组子行更新：收起不建行，展开后只重建变化的行。
@@ -65,6 +67,22 @@ class ToolGroupViewTest {
       view.update(List.of(tool("A", "a", ToolState.RUNNING), tool("B", "b2", ToolState.COMPLETED)));
       assertSame(first, view.rowAt(0), "只重建变化的行");
       assertNotSame(second, view.rowAt(1));
+    });
+  }
+
+  /** 任务与命令同时存在时：行上是任务，行尾是次级命令文本。 */
+  @Test
+  void rowShowsCommandHintBesideTask() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      view.update(List.of(new ToolActivity("", "ui.chat.tool.command_ran", "Compile the project",
+          ToolKind.COMMAND, ToolState.COMPLETED, null, "1.2s", List.of("mvn compile"),
+          "mvn compile")));
+      view.setExpanded(true);
+
+      Label hint = (Label) view.rowAt(0).lookup(".f-status-row-hint");
+      assertEquals("mvn compile", hint.getText());
+      assertTrue(hint.isVisible(), "有命令时次级文本要显示");
     });
   }
 }

@@ -111,6 +111,11 @@
   min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-family:var(--mono);font-size:12px;color:var(--text-3);
 }
+.tool-line .ttask{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12px;color:var(--text-2);flex:0 1 auto;
+}
+.tool-line .tcmd::before{content:"· ";opacity:.7}
 .tool-line .spacer{flex:1}
 .tool-line .tl{width:13px;height:13px;flex:none;color:var(--text-3)}
 .tool-detail{margin:8px 0 10px;padding:0 24px;font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--text-2);overflow:auto}

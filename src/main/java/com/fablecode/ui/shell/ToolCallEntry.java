@@ -39,6 +39,10 @@ final class ToolCallEntry {
     /** 详情里输出摘要的最大展示长度。 */
     private static final int OUTPUT_MAX = 2_000;
 
+    /** 标题里常见的命令输出 / 错误前缀；这类标题不能当任务描述。 */
+    private static final List<String> OUTPUT_PREFIXES = List.of(
+            "stdout:", "stderr:", "output:", "result:", "exit code", "exited with code", "```");
+
     /** 命令类标题里只重复动作词的常见前缀；去掉后才是「正在做什么」。 */
     private static final List<String> COMMAND_TITLE_VERBS = List.of(
             "running:", "running ", "run:", "run ", "executing:", "executing ",
@@ -156,7 +160,7 @@ final class ToolCallEntry {
      */
     ToolActivity toActivity() {
         return new ToolActivity(displayName(), nameKey(), target(), kind, state,
-                statusKey, duration(), details());
+                statusKey, duration(), details(), commandHint());
     }
 
     /**
@@ -190,19 +194,15 @@ final class ToolCallEntry {
     /**
      * 目标展示值。
      *
-     * <p>命令类工具优先显示 Agent 的描述/标题，都没有时回退到命令原文；
-     * 命令原文同时保留在展开后的 detail 里。其它工具仍是位置/参数优先。</p>
+     * <p>命令类工具优先显示 Agent 的任务描述，没有描述（或标题其实是输出文本）时回退命令原文；
+     * 有描述时命令原文另作次级文本挂在行尾，并同时保留在展开后的 detail 里。</p>
      *
      * @return 目标
      */
     private String target() {
         if (kind == ToolKind.COMMAND) {
-            String summary = description.isBlank() ? commandTitle() : description;
-            if (summary.isBlank()) {
-                // 没有描述时回退命令原文：行上要能看出 Agent 正在跑什么。
-                summary = input.isBlank() ? title : input;
-            }
-            return LogRedactor.redact(summary);
+            String task = commandTask();
+            return LogRedactor.redact(task.isBlank() ? commandText() : task);
         }
         String value = location;
         if (value.isBlank() && !input.isBlank()) {
@@ -216,6 +216,67 @@ final class ToolCallEntry {
             value = name;
         }
         return relativize(value);
+    }
+
+    /**
+     * 命令类工具的任务描述：description 优先，其次从 title 去掉动作词后得到的短语。
+     *
+     * <p>标题经常被 Agent 填成命令本身或命令输出（{@code Stdout: ...}、{@code ```Command rejected...}），
+     * 这类值不能当任务描述，一律返回空串交给命令回退。</p>
+     *
+     * @return 任务描述；没有时为空串
+     */
+    private String commandTask() {
+        String summary = description.isBlank() ? commandTitle() : description;
+        return summary.isBlank() || looksLikeOutput(summary) ? "" : summary;
+    }
+
+    /**
+     * 命令原文：优先 rawInput 里的命令，缺失时用标题（标题本身可能就是命令）。
+     *
+     * @return 命令文本；没有时为空串
+     */
+    private String commandText() {
+        if (!input.isBlank()) {
+            return input;
+        }
+        return title.isBlank() || looksLikeOutput(title) ? "" : title;
+    }
+
+    /**
+     * 行尾次级文本：只有行上已经显示任务描述时才需要再挂一遍命令。
+     *
+     * @return 命令文本；行上已是命令时为空串
+     */
+    private String commandHint() {
+        if (kind != ToolKind.COMMAND) {
+            return "";
+        }
+        String task = commandTask();
+        if (task.isBlank()) {
+            return "";
+        }
+        String command = commandText();
+        return command.equals(task) ? "" : LogRedactor.redact(command);
+    }
+
+    /**
+     * 标题/描述是否其实是命令输出或错误文本，而不是任务描述。
+     *
+     * @param value 候选文本
+     * @return true 表示应丢弃
+     */
+    private static boolean looksLikeOutput(String value) {
+        String lower = value.strip().toLowerCase(Locale.ROOT);
+        if (lower.contains("\n")) {
+            return true;
+        }
+        for (String prefix : OUTPUT_PREFIXES) {
+            if (lower.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

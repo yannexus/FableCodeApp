@@ -78,6 +78,12 @@ public class FStatusRow extends VBox {
   /** 参数。 */
   private final Label argument = new Label();
 
+  /** 行尾次级文本（命令原文等），默认隐藏。 */
+  private final Label hint = new Label();
+
+  /** 参数与次级文本之间的分隔点，默认隐藏。 */
+  private final Label separator = new Label("·");
+
   /** 状态文字。 */
   private final Label state = new Label();
 
@@ -157,7 +163,26 @@ public class FStatusRow extends VBox {
     argument.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
     argument.setMinWidth(0);
     argument.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(argument, Priority.ALWAYS);
+
+    hint.getStyleClass().add("f-status-row-hint");
+    hint.setWrapText(false);
+    hint.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+    hint.setMinWidth(0);
+    hint.setMaxWidth(Double.MAX_VALUE);
+    hint.setVisible(false);
+    hint.setManaged(false);
+    hint.setMaxWidth(480);
+
+    separator.getStyleClass().add("f-status-row-separator");
+    separator.setVisible(false);
+    separator.setManaged(false);
+
+    // 参数与次级文本放同一个盒子里：多余宽度留在盒子末尾，不会把两段文字顶开。
+    HBox body = new HBox(6, argument, separator, hint);
+    body.getStyleClass().add("f-status-row-body");
+    body.setAlignment(Pos.CENTER_LEFT);
+    body.setMinWidth(0);
+    HBox.setHgrow(body, Priority.ALWAYS);
 
     state.getStyleClass().add("f-status-row-state");
     duration.getStyleClass().add("f-status-row-duration");
@@ -167,7 +192,7 @@ public class FStatusRow extends VBox {
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    line = new HBox(8, twist, iconSlot, name, argument, spacer, dot, state, duration);
+    line = new HBox(8, twist, iconSlot, name, body, spacer, dot, state, duration);
     line.getStyleClass().add("f-status-line");
     line.setAlignment(Pos.CENTER_LEFT);
     line.setMinHeight(LINE_HEIGHT);
@@ -247,6 +272,24 @@ public class FStatusRow extends VBox {
     boolean visible = !value.isBlank();
     argument.setVisible(visible);
     argument.setManaged(visible);
+    return this;
+  }
+
+  /**
+   * 设置行尾次级文本（命令原文）；空串表示不显示。
+   *
+   * @param text 次级文本
+   * @return this
+   */
+  public FStatusRow hint(String text) {
+    String value = text == null ? "" : text;
+    hint.setText(value.replaceAll("(?:\\R|\\t)+", " "));
+    hint.setTooltip(value.isBlank() ? null : new javafx.scene.control.Tooltip(value));
+    boolean visible = !value.isBlank();
+    hint.setVisible(visible);
+    hint.setManaged(visible);
+    separator.setVisible(visible);
+    separator.setManaged(visible);
     return this;
   }
 

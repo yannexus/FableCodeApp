@@ -166,7 +166,8 @@ public final class ToolGroupView extends VBox {
    * @return 行
    */
   private FStatusRow buildRow(ToolActivity tool, int index) {
-    FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target()).compact();
+    FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target())
+        .hint(tool.command()).compact();
     row.getStyleClass().add("fx-tool-row");
     // 运行中扫光，排队 / 等待审批呼吸；完成与失败保持静止。
     row.shimmer(tool.state() == ToolState.RUNNING);
@@ -188,6 +189,7 @@ public final class ToolGroupView extends VBox {
   private static boolean sameRow(ToolActivity previous, ToolActivity current) {
     return previous.displayName().equals(current.displayName())
         && previous.target().equals(current.target())
+        && previous.command().equals(current.command())
         && previous.kind() == current.kind()
         && previous.state() == current.state()
         && previous.detailLines().equals(current.detailLines());

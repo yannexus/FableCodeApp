@@ -19,10 +19,11 @@ import java.util.List;
  * @param statusKey 状态文案 message key；为 null 时用 {@link ToolState#defaultStatusKey()}
  * @param duration   耗时展示值（如 {@code 1.1s}），可为空串表示不显示
  * @param detailLines 展开后的详情行（已脱敏、已截断的原始输入/结果摘要）
+ * @param command    行尾的次级命令文本（有任务描述时才显示），可为空串
  */
 public record ToolActivity(String name, String nameKey, String target, ToolKind kind,
                            ToolState state, String statusKey, String duration,
-                           List<String> detailLines) {
+                           List<String> detailLines, String command) {
 
     /**
      * 规范化可选集合字段，避免视图层出现 null 分支。
@@ -31,6 +32,25 @@ public record ToolActivity(String name, String nameKey, String target, ToolKind 
         target = target == null ? "" : target;
         duration = duration == null ? "" : duration;
         detailLines = detailLines == null ? List.of() : List.copyOf(detailLines);
+        command = command == null ? "" : command;
+    }
+
+    /**
+     * 没有次级命令文本时的便捷构造。
+     *
+     * @param name        工具显示名
+     * @param nameKey     默认工具名 key
+     * @param target      目标展示值
+     * @param kind        图标档位
+     * @param state       状态
+     * @param statusKey   状态文案 key
+     * @param duration    耗时展示值
+     * @param detailLines 详情行
+     */
+    public ToolActivity(String name, String nameKey, String target, ToolKind kind,
+                        ToolState state, String statusKey, String duration,
+                        List<String> detailLines) {
+        this(name, nameKey, target, kind, state, statusKey, duration, detailLines, "");
     }
 
     /**
