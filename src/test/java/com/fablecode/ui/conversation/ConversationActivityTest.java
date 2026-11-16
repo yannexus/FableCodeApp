@@ -680,4 +680,30 @@ class ConversationActivityTest {
       assertEquals(1, thread.getChildren().size());
     });
   }
+
+  /** 用户气泡单行正文必须上下居中：内边距对称，段落不再额外带下边距。 */
+  @Test
+  void userBubbleCentersSingleLineText() throws Exception {
+    fx(() -> {
+      com.fablecode.ui.components.FMessage message =
+          com.fablecode.ui.components.FMessage.user("You", "10:05");
+      message.paragraph("审查一遍项目");
+      StackPane root = new StackPane(message);
+      Scene scene = new Scene(root, 720, 240);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css")) {
+        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+      }
+      root.applyCss();
+      root.layout();
+
+      com.fablecode.ui.components.FMessageBody body = message.body();
+      assertEquals(body.getInsets().getTop(), body.getInsets().getBottom(), 0.01,
+          "气泡上下内边距必须一致");
+      double textHeight = message.lookup(".f-message-paragraph").getLayoutBounds().getHeight();
+      double bubbleHeight = body.getHeight();
+      assertEquals(body.getInsets().getTop() * 2 + textHeight, bubbleHeight, 1.5,
+          "单行正文应占满气泡可用高度，不能顶在上沿");
+    });
+  }
 }

@@ -7,18 +7,16 @@ import javafx.scene.Node;
 import javafx.util.Duration;
 
 /**
- * 呼吸脉冲：目标节点透明度在 1 与 0.55 之间往返。
+ * 呼吸脉冲：目标节点透明度在 1 与 {@link FMotion#MIN_OPACITY} 之间往返。
  *
  * <p>给「思考中 / 排队 / 等待审批 / 连接中 / 取消中」这类没有实际产出的状态用；
- * 节点离开场景或被隐藏时自动停表并恢复不透明。</p>
+ * 节点离开场景或被隐藏时自动停表并恢复不透明。最暗值与文字流光共用
+ * {@link FMotion#SHIFT}，两种动效同屏时明暗落差一致。</p>
  */
 public final class FPulse {
 
   /** 一次呼吸周期。 */
   private static final Duration PERIOD = Duration.millis(1100);
-
-  /** 呼吸到的最暗透明度。 */
-  private static final double MIN_OPACITY = 0.55;
 
   /** 被呼吸的节点。 */
   private final Node target;
@@ -38,7 +36,7 @@ public final class FPulse {
     this.target = target;
     fade = new FadeTransition(PERIOD, target);
     fade.setFromValue(1.0);
-    fade.setToValue(MIN_OPACITY);
+    fade.setToValue(FMotion.MIN_OPACITY);
     fade.setAutoReverse(true);
     fade.setCycleCount(Animation.INDEFINITE);
     fade.setInterpolator(Interpolator.EASE_BOTH);

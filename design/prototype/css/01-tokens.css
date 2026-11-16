@@ -16,6 +16,12 @@
   --text-2:#a2a6b0;
   --text-3:#71757f;
 
+  /* 动效明暗（§6.3）：流光高光 / 底带与呼吸最暗值共用 30% 幅度，
+     对应 Java 侧 FMotion.SHIFT；两处最暗点观感一致。 */
+  --motion-peak:#bec1c8;
+  --motion-dim:#71747b;
+  --motion-opacity:.7;
+
   --accent:#7b7ff6;
   --accent-soft:rgba(123,127,246,.14);
   --accent-text:#b9bcff;

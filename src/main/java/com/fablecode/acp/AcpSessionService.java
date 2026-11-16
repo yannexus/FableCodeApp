@@ -184,6 +184,7 @@ public final class AcpSessionService implements AutoCloseable {
      *
      * @param toolCallId   工具调用 ID（会话内唯一）
      * @param title        人类可读标题
+     * @param description  Agent 给出的任务描述（如「Build frontend to verify」），可为空
      * @param name         工具程序名（如 {@code read_file}）
      * @param kind         协议分类（read / edit / execute / ...）
      * @param status       pending / in_progress / completed / failed / cancelled
@@ -192,9 +193,9 @@ public final class AcpSessionService implements AutoCloseable {
      * @param output       原始输出摘要
      * @param contentLines 内容块摘要（文本 / diff / terminal）
      */
-    public record ToolCallState(String toolCallId, String title, String name, String kind,
-                                String status, String location, String input, String output,
-                                List<String> contentLines) {
+    public record ToolCallState(String toolCallId, String title, String description, String name,
+                                String kind, String status, String location, String input,
+                                String output, List<String> contentLines) {
 
         /**
          * 规范化字段，避免上层出现 null 分支。
@@ -202,6 +203,7 @@ public final class AcpSessionService implements AutoCloseable {
         public ToolCallState {
             toolCallId = toolCallId == null ? "" : toolCallId;
             title = title == null ? "" : title;
+            description = description == null ? "" : description;
             name = name == null ? "" : name;
             kind = kind == null ? "" : kind;
             status = status == null ? "" : status;
@@ -1278,7 +1280,7 @@ public final class AcpSessionService implements AutoCloseable {
      */
     static ToolCallState describeToolCall(JsonNode update) {
         if (update == null || !update.isObject()) {
-            return new ToolCallState("", "", "", "", "", "", "", "", List.of());
+            return new ToolCallState("", "", "", "", "", "", "", "", "", List.of());
         }
         String location = "";
         JsonNode locations = update.get("locations");
@@ -1292,6 +1294,7 @@ public final class AcpSessionService implements AutoCloseable {
         return new ToolCallState(
                 text(update, "toolCallId"),
                 text(update, "title"),
+                inputDescription(rawInput),
                 text(update, "name"),
                 text(update, "kind"),
                 text(update, "status"),
@@ -1299,6 +1302,25 @@ public final class AcpSessionService implements AutoCloseable {
                 summarizeInput(rawInput),
                 summarizeOutput(update.get("rawOutput")),
                 contentLines(update.get("content")));
+    }
+
+    /**
+     * 从原始输入里取任务描述（Agent 说明「正在做什么」），不取命令本身。
+     *
+     * @param rawInput 原始输入
+     * @return 描述；没有时为空串
+     */
+    private static String inputDescription(JsonNode rawInput) {
+        if (rawInput == null || !rawInput.isObject()) {
+            return "";
+        }
+        for (String key : List.of("description", "intent", "summary")) {
+            String value = text(rawInput, key).trim();
+            if (!value.isBlank()) {
+                return clip(value, 300);
+            }
+        }
+        return "";
     }
 
     /**

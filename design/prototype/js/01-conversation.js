@@ -179,7 +179,7 @@
     });
     const parts = [];
     for (const [kind, verb, noun] of [
-      ['Run', 'ran', 'command'], ['Edit', 'edited', 'file'], ['Read', 'read', 'file'],
+      ['Ran', 'ran', 'command'], ['Edit', 'edited', 'file'], ['Read', 'read', 'file'],
       ['Search', 'searched', 'time'], ['Subagent', 'used', 'subagent'], ['Tool', 'used', 'tool']
     ]) {
       const n = counts[kind] || 0;

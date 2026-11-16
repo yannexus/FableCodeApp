@@ -234,11 +234,33 @@ public final class Workbench extends StackPane {
   /** Git 面板。 */
   private final GitPanelView gitPanel = new GitPanelView();
 
-  /** 当前会话页（没有会话页签时为 null）。 */
+  /** 当前会话页（最近激活的会话页签；没有会话页签时为 null）。 */
   private SessionPane sessionPane;
 
   /** 生产路径的会话服务接线；预览场景为 null（AGENTS.md §6.3 第 8 条：fixture 不接生产路径）。 */
   private SessionController sessionController;
+
+  /** 首个会话页签 id；后续会话页签为 {@code session:2}、{@code session:3}… */
+  private static final String SESSION_TAB = "session";
+
+  /** 已打开的会话页签（id → 页 + 控制器）；预览场景控制器为 null。 */
+  private final Map<String, SessionTab> sessionTabs = new LinkedHashMap<>();
+
+  /** 真实会话 id → 页签 id；从列表再次打开同一会话时只聚焦，不新建页签。 */
+  private final Map<String, String> sessionTabBySession = new LinkedHashMap<>();
+
+  /** 已分配的页签后缀序号；关闭后重开不复用旧 id。 */
+  private int sessionTabSeq;
+
+  /**
+   * 一个已打开的会话页签。
+   *
+   * @param id         页签 id
+   * @param pane       会话页
+   * @param controller 生产路径的控制器；预览场景为 null
+   */
+  private record SessionTab(String id, SessionPane pane, SessionController controller) {
+  }
 
   /** 分支确认框去重；执行期间阻止新任务和目录切换。 */
   private boolean branchSwitchPending;
@@ -611,14 +633,28 @@ public final class Workbench extends StackPane {
     tabBar.setOnTabCloseRequested(item -> {
       Node removed = panes.remove(item.id());
       if (removed == settingsPane) settingsPane = null;
-      if (removed == sessionPane) {
-        if (sessionController != null) sessionController.close();
+      SessionTab session = sessionTabs.remove(item.id());
+      if (session != null) {
+        if (session.controller() != null) {
+          session.controller().close();
+        }
         // 浮层在场景上挂了常驻过滤器，销毁页面前必须解除，否则 Scene 会留住整棵会话树。
-        sessionPane.dispose();
-        sessionController = null;
-        sessionPane = null;
-        // 会话页签关闭后没有「当前会话」，列表不能残留上一行的选中态。
-        sessionsView.select(null);
+        session.pane().dispose();
+        String sessionId = session.pane().sessionId();
+        if (sessionId != null && !sessionId.isBlank()) {
+          sessionTabBySession.remove(sessionId);
+        }
+        if (sessionPane == session.pane()) {
+          // 关掉当前会话后，左栏仍应指向一个真实存在的会话；若接下来激活的是文件页，
+          // 选中态就停在最近打开的那个会话页签上，而不是悬空。
+          SessionTab fallback = lastSessionTab();
+          sessionPane = fallback == null ? null : fallback.pane();
+          sessionController = fallback == null ? null : fallback.controller();
+        }
+        if (sessionTabs.isEmpty()) {
+          // 没有会话页签就没有「当前会话」，列表不能残留上一行的选中态。
+          sessionsView.select(null);
+        }
       }
       if (item.id().startsWith("file:")) workspaceView.select(null);
       if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
@@ -696,77 +732,72 @@ public final class Workbench extends StackPane {
     if (pane instanceof SettingsPane settings) {
       settingsPane = settings;
     }
-    if (pane instanceof SessionPane session) {
-      sessionPane = session;
+    SessionTab session = sessionTabs.get(id);
+    if (session != null) {
+      // 多会话页签：激活谁，标题栏 / 状态栏 / 分支切换 / 抽屉就用谁的控制器。
+      sessionPane = session.pane();
+      sessionController = session.controller();
     }
     // 会话页签激活时选当前会话；其它页签激活但会话页签仍存在时保留列表选中，
     // 只有「没有任何会话页签」才清空，避免列表出现无主的选中行。
-    if ("session".equals(id)) {
+    if (session != null) {
       sessionsView.select(openSessionId());
-    } else if (tabBar.item("session") == null) {
+    } else if (sessionTabs.isEmpty()) {
       sessionsView.select(null);
     }
     updateTitleBar(id);
     updateStatus();
   }
 
-  /** 真正新建上下文；运行中只聚焦，不能把旧回合的视图改为空态。 */
+  /** 真正新建上下文：新开一个会话页签，已打开的会话页签保持不动。 */
   private void newSession() {
-    if (sessionController != null && sessionController.isBusy()) {
-      tabBar.select("session");
-      return;
-    }
-    if (tabBar.item("session") != null && !tabBar.removeTab("session")) return;
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
         List.of(), SessionState.IDLE, currentAgentName());
   }
 
   /**
-   * 打开（或复用）会话页签。
+   * 分配会话页签 id：首个沿用 {@code session}，后续为 {@code session:2}、{@code session:3}…
+   *
+   * @return 未被占用的页签 id
    */
-  private SessionPane openSessionTab(String title, String emptyTitle, List<com.fablecode.ui.conversation.ConversationItem> items,
-                                     SessionState state, String agentName) {
-    String id = "session";
-    SessionPane pane = sessionPane;
-    if (pane == null || tabBar.item(id) == null) {
+  private String nextSessionTabId() {
+    if (!sessionTabs.containsKey(SESSION_TAB)) {
+      return SESSION_TAB;
+    }
+    do {
+      sessionTabSeq++;
+    } while (sessionTabs.containsKey(SESSION_TAB + ":" + sessionTabSeq));
+    return SESSION_TAB + ":" + sessionTabSeq;
+  }
+
+  /**
+   * 打开一个新会话页签。
+   */
+  private SessionPane openSessionTab(String title, String emptyTitle,
+      List<com.fablecode.ui.conversation.ConversationItem> items, SessionState state, String agentName) {
+    return openSessionTab(nextSessionTabId(), title, emptyTitle, items, state, agentName);
+  }
+
+  /**
+   * 打开（或复用）指定 id 的会话页签。
+   *
+   * @param id         页签 id
+   * @param title      页签标题
+   * @param emptyTitle 空态标题
+   * @param items      历史条目
+   * @param state      会话状态
+   * @param agentName  Agent 显示名
+   * @return 会话页
+   */
+  private SessionPane openSessionTab(String id, String title, String emptyTitle,
+      List<com.fablecode.ui.conversation.ConversationItem> items, SessionState state, String agentName) {
+    SessionTab existing = sessionTabs.get(id);
+    SessionPane pane = existing == null ? null : existing.pane();
+    if (pane == null) {
       pane = new SessionPane(title);
-      pane.setOnErrorAction(kind -> {
-        if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
-          openDrawer(DRAWER_LOGS);
-        }
-      });
-      pane.setOnApproval((request, option) -> {
-      }, request -> {
-      });
-      pane.setOnStateChanged(this::updateStatus);
-      // 新建 / 历史回放拿到会话 id 后，列表选中态跟着当前会话走；清空 id 时同步取消选中。
-      pane.setOnSessionIdChanged(sessionId ->
-          sessionsView.select(sessionId == null || sessionId.isBlank() ? null : sessionId));
-      sessionPane = pane;
-      if (preview.isBlank()) {
-        // 关闭全部页签后再「新建会话」会走这里重新造 SessionPane：必须把真实
-        // Agent 目录、当前 Agent 名、工作目录重新注入，否则三个芯片只剩权限档位，
-        // 会话控制器也还绑在旧 pane 上（Send / Stop / 审批全部失效）。
-        pane.setAgents(configuredAgents);
-        pane.setAgentName(currentAgentName());
-        if (projectRoot != null) {
-          pane.setSessionDetails("", projectRoot.toString(), "");
-        }
-        if (sessionController != null) {
-          sessionController.close();
-        }
-        sessionController = null;
-        if (projectRoot != null) {
-          sessionController = new SessionController(pane, projectRoot);
-          // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
-          sessionController.setOnSessionActivity(this::onSessionActivity);
-          // Output 抽屉接真实数据；换会话页时清空旧行
-          bindProductionDrawers();
-          sessionController.setOnStderr(this::onAgentStderr);
-        }
-        // 没有工作区就不创建 ACP 会话：只禁用发送并提示先打开文件夹，输入区保持常规外观。
-        pane.setWorkspaceReady(projectRoot != null);
-      }
+      SessionTab tab = wireSessionPane(id, pane);
+      // 先登记再选中：选中触发的 activateTab 要能查到这一页对应的控制器。
+      sessionTabs.put(id, tab);
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, title,
           LucideIcon.create(LucideIcon.Glyph.MESSAGE, TAB_ICON, "fx-tab-icon")), true);
@@ -793,13 +824,121 @@ public final class Workbench extends StackPane {
     return pane;
   }
 
-  /** 当前会话页签对应的真实会话 id；没有会话页签 / 尚未建会话时返回 null。 */
+  /**
+   * 给新会话页接上回调、Agent 目录与控制器。
+   *
+   * <p>每个页签一个 {@link SessionController}（各自懒启动 Agent 子进程），不再像单页签时代
+   * 那样在新建时关掉旧控制器——旧页签的回合必须继续跑。</p>
+   *
+   * @param tabId 页签 id
+   * @param pane  新会话页
+   * @return 页签登记信息
+   */
+  private SessionTab wireSessionPane(String tabId, SessionPane pane) {
+    pane.setOnErrorAction(kind -> {
+      if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
+        openDrawer(DRAWER_LOGS);
+      }
+    });
+    pane.setOnApproval((request, option) -> {
+    }, request -> {
+    });
+    pane.setOnStateChanged(this::updateStatus);
+    // 新建 / 历史回放拿到会话 id 后，列表选中态跟着当前会话走；清空 id 时同步取消选中。
+    pane.setOnSessionIdChanged(sessionId -> {
+      sessionTabBySession.values().removeIf(tabId::equals);
+      if (sessionId != null && !sessionId.isBlank()) {
+        sessionTabBySession.put(sessionId, tabId);
+      }
+      if (pane == sessionPane) {
+        sessionsView.select(sessionId == null || sessionId.isBlank() ? null : sessionId);
+      }
+    });
+    SessionController controller = null;
+    if (preview.isBlank()) {
+      // 真实 Agent 目录、当前 Agent 名、工作目录必须注入，否则三个芯片只剩权限档位，
+      // 控制器也会拿不到 Send / Stop / 审批所需的上下文。
+      pane.setAgents(configuredAgents);
+      pane.setAgentName(currentAgentName());
+      if (projectRoot != null) {
+        pane.setSessionDetails("", projectRoot.toString(), "");
+      }
+      if (projectRoot != null) {
+        controller = new SessionController(pane, projectRoot);
+        // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
+        controller.setOnSessionActivity(this::onSessionActivity);
+        // Output 抽屉接真实数据；首个会话负责建抽屉，后续会话共用同一份输出，不清空旧行。
+        if (outputScroll == null) {
+          bindProductionDrawers();
+        }
+        controller.setOnStderr(this::onAgentStderr);
+      }
+      // 没有工作区就不创建 ACP 会话：只禁用发送并提示先打开文件夹，输入区保持常规外观。
+      pane.setWorkspaceReady(projectRoot != null);
+    } else {
+      // 预览路径不接生产数据，但新开的页签也要有芯片，否则评审场景里是一片空输入器。
+      pane.setAgents(PreviewFixtures.agentPicker());
+      pane.setAgentName("OpenCode");
+      pane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
+      String[] details = PreviewFixtures.sessionDetails();
+      pane.setSessionDetails(details[0], details[1], details[2]);
+    }
+    return new SessionTab(tabId, pane, controller);
+  }
+
+  /**
+   * 最后一个打开的会话页签（关闭当前页时的回退）。
+   *
+   * @return 页签；没有会话页签时为 null
+   */
+  private SessionTab lastSessionTab() {
+    SessionTab last = null;
+    for (SessionTab tab : sessionTabs.values()) {
+      last = tab;
+    }
+    return last;
+  }
+
+  /**
+   * 当前会话页签对应的真实会话 id；没有会话页签 / 尚未建会话时返回 null。
+   *
+   * @return 会话 id
+   */
   private String openSessionId() {
-    if (sessionPane == null || tabBar.item("session") == null) {
+    if (sessionPane == null || activeSessionTabId() == null) {
       return null;
     }
     String id = sessionPane.sessionId();
     return id == null || id.isBlank() ? null : id;
+  }
+
+  /**
+   * 当前激活的会话页签 id。
+   *
+   * @return 页签 id；当前页不是会话页时为 null
+   */
+  private String activeSessionTabId() {
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == sessionPane) {
+        return tab.id();
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 会话页对应的控制器（预览场景为 null）。
+   *
+   * @param pane 会话页
+   * @return 控制器
+   */
+  private SessionController controllerOf(SessionPane pane) {
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == pane) {
+        return tab.controller();
+      }
+    }
+    return null;
   }
 
   /**
@@ -1106,9 +1245,18 @@ public final class Workbench extends StackPane {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });
     sessionsView.setOnOpen(session -> {
+      // 同一会话只保留一个页签：已打开时直接聚焦，不新建、也不打断正在跑的回合。
+      String opened = sessionTabBySession.get(session.id());
+      if (opened != null && tabBar.item(opened) != null) {
+        tabBar.select(opened);
+        return;
+      }
       // 回放 / 发送期间双击不能先把正文换成空态，再被 restore 的 busy 检查拒绝。
       if (sessionController != null && sessionController.isBusy()) {
-        tabBar.select("session");
+        String active = activeSessionTabId();
+        if (active != null) {
+          tabBar.select(active);
+        }
         return;
       }
       SessionRecord record = sessionRecords.get(session.id());
@@ -1126,16 +1274,11 @@ public final class Workbench extends StackPane {
               record.id(), e.getClass().getSimpleName());
         }
       }
-      if (sessionPane != null) {
-        sessionPane.setSessionTitle(session.title());
-        if (tabBar.item("session") != null) {
-          tabBar.item("session").title(session.title());
-        }
-      }
-      openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
+      SessionPane pane = openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
           List.of(), session.state(), session.agent());
-      if (preview.isBlank() && record != null && sessionController != null) {
-        sessionController.restore(record.id(), agentIdOf(record.agent()));
+      SessionController controller = controllerOf(pane);
+      if (preview.isBlank() && record != null && controller != null) {
+        controller.restore(record.id(), agentIdOf(record.agent()));
       }
     });
 
@@ -1435,10 +1578,12 @@ public final class Workbench extends StackPane {
       titleDot.getStyleClass().add("fx-title-dot-ready");
       return;
     }
-    if (sessionPane != null) {
-      titleSession.setText(sessionPane.sessionTitle());
-      titleAgent.setText(sessionPane.metaText());
-      titleDot.getStyleClass().add(switch (sessionPane.state()) {
+    SessionTab session = sessionTabs.get(id);
+    if (session != null) {
+      SessionPane pane = session.pane();
+      titleSession.setText(pane.sessionTitle());
+      titleAgent.setText(pane.metaText());
+      titleDot.getStyleClass().add(switch (pane.state()) {
         case IDLE -> "fx-title-dot-ready";
         case RUNNING, WAITING -> "fx-title-dot-busy";
         case FAILED -> "fx-title-dot-error";
@@ -1469,17 +1614,19 @@ public final class Workbench extends StackPane {
           settingsPane == null ? I18n.get(I18nKeys.UI_SETTINGS_NAV_AGENTS) : settingsPane.paneLabel()));
       return;
     }
-    if (sessionPane != null) {
+    SessionTab session = sessionTabs.get(id);
+    if (session != null) {
+      SessionPane pane = session.pane();
       if (projectRoot == null) {
         // 便携版首次启动：没有工作区，状态栏不编造 Ready / 分支信息。
         statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
         return;
       }
       // 状态栏只保留工作区信息：Agent 状态与活动文案由会话页签 / 活动行表达，不再重复。
-      boolean failed = sessionPane.state() == SessionState.FAILED;
+      boolean failed = pane.state() == SessionState.FAILED;
       String text = failed
           ? I18n.get(I18nKeys.UI_SESSION_FAILED)
-          : sessionPane.isEmpty()
+          : pane.isEmpty()
               ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES)
               : detail(I18n.get(I18nKeys.STATUS_READY), workspaceView.branchName());
       statusBar.setStatus(failed ? FStatusBar.Status.ERROR : FStatusBar.Status.READY, text);
@@ -1504,12 +1651,17 @@ public final class Workbench extends StackPane {
     }
     workspaceRefreshTimer.stop();
     workspaceRefreshGate.close();
-    if (sessionController != null) {
-      sessionController.close();
+    // 多会话页签：每个页签一个控制器，退出时全部释放，不能只关当前页。
+    for (SessionTab tab : List.copyOf(sessionTabs.values())) {
+      if (tab.controller() != null) {
+        tab.controller().close();
+      }
+      tab.pane().dispose();
     }
-    if (sessionPane != null) {
-      sessionPane.dispose();
-    }
+    sessionTabs.clear();
+    sessionTabBySession.clear();
+    sessionController = null;
+    sessionPane = null;
     if (branchDialog != null) { branchDialog.hide(); }
     workspaceExecutor.shutdownNow();
     fileReadExecutor.shutdownNow();
@@ -1628,7 +1780,10 @@ public final class Workbench extends StackPane {
     // 工作区变了：旧会话 cwd、文件树、Git 快照都失效，关掉全部页签后重新开会话
     tabBar.closeAll();
     panes.clear();
+    sessionTabs.clear();
+    sessionTabBySession.clear();
     sessionPane = null;
+    sessionController = null;
     settingsPane = null;
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
         List.of(), SessionState.IDLE, currentAgentName());
@@ -1961,7 +2116,7 @@ public final class Workbench extends StackPane {
         I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
         currentAgentName());
     showLeftPanel(PANEL_WORKSPACE);
-    updateTitleBar("session");
+    updateTitleBar(tabBar.selectedId());
     refreshSessionList();
     refreshWorkspace();
     configureWorkspaceRefreshTimer();
@@ -2099,11 +2254,13 @@ public final class Workbench extends StackPane {
    * @return 状态；其它会话为 IDLE
    */
   private SessionState stateOf(String id) {
-    if (sessionPane == null || id == null || !id.equals(sessionPane.sessionId())) {
-      return SessionState.IDLE;
+    for (SessionTab tab : sessionTabs.values()) {
+      if (id != null && id.equals(tab.pane().sessionId())) {
+        SessionState state = tab.pane().state();
+        return state == null ? SessionState.IDLE : state;
+      }
     }
-    SessionState state = sessionPane.state();
-    return state == null ? SessionState.IDLE : state;
+    return SessionState.IDLE;
   }
 
   /**

@@ -21,9 +21,10 @@ import javafx.util.Duration;
 /**
  * 文字渐变流光：同一文字色的明暗带沿文字横向扫过。
  *
- * <p>不引入第二种颜色：高光由原文字色向白（深色底）或向黑（浅色底）偏移得到，
- * 观感是“亮 → 暗 → 亮”的流光。每帧把进度换算成一个移动的 {@link LinearGradient}
- * 写进 {@code textFill}；只在节点处于场景中且可见时播放，停止时还原原始填充色。</p>
+ * <p>不引入第二种颜色：高光由原文字色向白（深色底）或向黑（浅色底）偏移
+ * {@link FMotion#SHIFT} 得到，两侧底带反向偏移同一幅度，观感是“亮 → 暗 → 亮”的流光。
+ * 每帧把进度换算成一个移动的 {@link LinearGradient} 写进 {@code textFill}；只在节点
+ * 处于场景中且可见时播放，停止时还原原始填充色。</p>
  *
  * <p>为什么不用 CSS 覆盖：{@code -fx-text-fill} 会在每次样式重算时把代码设的值冲掉，
  * 而动画每帧重设一次，因此这里允许 CSS 与动画交替，视觉上只可能在悬停那一帧闪回底色。</p>
@@ -32,12 +33,6 @@ public final class FTextShimmer {
 
   /** 一次流光周期。 */
   private static final Duration PERIOD = Duration.millis(1000);
-
-  /** 高光带的明暗偏移：亮文字压到纯白、暗文字压到纯黑。 */
-  private static final double PEAK_SHIFT = 1.0;
-
-  /** 非高光段压暗 / 提亮更多，让流光有足够落差。 */
-  private static final double TROUGH_SHIFT = 0.4;
 
   /** 被流光的文字节点。 */
   private final List<Labeled> targets;
@@ -55,7 +50,6 @@ public final class FTextShimmer {
   private final java.util.Set<Labeled> cssNudged =
       java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
-  /** 本次激活使用的高光色（激活时解析一次，避免每帧读主题）。 */
   /** 是否处于活动状态（还需场景与可见性满足才会播放）。 */
   private boolean active;
 
@@ -200,16 +194,16 @@ public final class FTextShimmer {
   }
 
   /** 高光只改明暗：亮文字向白偏，暗文字向黑偏，不引入第二种色相。 */
-  private static Color peakOf(Color base) {
+  static Color peakOf(Color base) {
     return base.getBrightness() > 0.5
-        ? base.interpolate(Color.WHITE, PEAK_SHIFT)
-        : base.interpolate(Color.BLACK, PEAK_SHIFT);
+        ? base.interpolate(Color.WHITE, FMotion.SHIFT)
+        : base.interpolate(Color.BLACK, FMotion.SHIFT);
   }
 
-  /** 高光两侧的底带：亮文字略压暗、暗文字略提亮，让明暗落差看得出来。 */
-  private static Color dimOf(Color base) {
+  /** 高光两侧的底带：与高光同一幅度反向偏移，平均亮度接近基色。 */
+  static Color dimOf(Color base) {
     return base.getBrightness() > 0.5
-        ? base.interpolate(Color.BLACK, TROUGH_SHIFT)
-        : base.interpolate(Color.WHITE, TROUGH_SHIFT);
+        ? base.interpolate(Color.BLACK, FMotion.SHIFT)
+        : base.interpolate(Color.WHITE, FMotion.SHIFT);
   }
 }

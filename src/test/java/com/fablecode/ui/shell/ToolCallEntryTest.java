@@ -60,38 +60,41 @@ class ToolCallEntryTest {
         assertEquals(ToolState.COMPLETED, activity.state());
         assertEquals(ToolKind.COMMAND, activity.kind());
         assertEquals("2.5s", activity.duration());
-        assertEquals("mvn -q -DskipTests compile", activity.target());
+        assertEquals("build", activity.target(), "命令分项显示任务描述，而不是命令行");
         assertTrue(activity.detailLines().stream().anyMatch(line -> line.contains("BUILD SUCCESS")));
-        assertTrue(activity.detailLines().stream().anyMatch(line -> line.startsWith("input  ")));
+        assertEquals("mvn -q -DskipTests compile", activity.detailLines().getFirst(),
+            "命令原文只在 detail，且不带 input 前缀");
     }
 
     /**
-     * 命令没有 location 时，目标回退到 rawInput 摘要，不显示空白的 Run。
+     * 没有描述、标题也只是命令原文时，目标用通用短语，绝不回退到命令行。
      */
     @Test
-    void commandTargetFallsBackToInput() {
+    void commandTargetFallsBackToGenericPhrase() {
         ToolCallEntry entry = new ToolCallEntry("call_cmd", ROOT);
         entry.merge(state("", "Run", "", "execute", "in_progress",
                 "", "pnpm test", "", List.of()), START);
 
         ToolActivity activity = entry.toActivity();
-        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND), activity.displayName());
-        assertEquals("pnpm test", activity.target());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_RAN), activity.displayName());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), activity.target());
+        assertTrue(activity.detailLines().contains("pnpm test"));
     }
 
     /**
-     * 真实 shell 的 location 是项目根目录，目标必须取 command；完成更新不能再用 cwd 覆盖它。
+     * 真实 shell 的 location 是项目根目录，标题就是命令：行上不显示命令，命令进 detail。
      */
     @Test
-    void commandSurvivesWorkingDirectoryLocationAndCompletion() {
+    void commandStaysOutOfRowWhenTitleIsTheCommand() {
         ToolCallEntry entry = new ToolCallEntry("functions.shell:0", ROOT);
         String command = "Get-Content .agents\\\\TODO.md";
         entry.merge(state("functions.shell:0", command, "shell", "execute", "pending",
                 ROOT.toString(), command, "", List.of()), START);
-        assertEquals(command, entry.toActivity().target());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), entry.toActivity().target());
+        assertEquals(command, entry.toActivity().detailLines().getFirst());
         entry.merge(state("functions.shell:0", "", "", "", "completed",
                 ROOT.toString(), "", "done", List.of()), START.plusSeconds(1));
-        assertEquals(command, entry.toActivity().target());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), entry.toActivity().target());
         assertEquals(ToolState.COMPLETED, entry.toActivity().state());
     }
 
@@ -195,11 +198,41 @@ class ToolCallEntryTest {
     void multilineInputIsPreservedInDetailsWithoutTitleMetadata() {
         String command = "$a = Get-Content README.md\r\nWrite-Output $a\n\tgit status";
         ToolCallEntry entry = new ToolCallEntry("multi", ROOT);
-        entry.merge(state("multi", "Run script", "shell", "execute", "in_progress",
+        entry.merge(state("multi", "Inspect repository status", "shell", "execute", "in_progress",
                 ROOT.toString(), command, "output", List.of()), START);
-        assertEquals(command, entry.toActivity().target());
-        assertEquals("input  " + command, entry.toActivity().detailLines().getFirst());
+        assertEquals("Inspect repository status", entry.toActivity().target());
+        assertEquals(command, entry.toActivity().detailLines().getFirst());
         assertFalse(entry.toActivity().detailLines().stream().anyMatch(line -> line.startsWith("title  ")));
+    }
+
+    /** 命令分项显示「Ran + 正在做什么」，具体命令只留在详情。 */
+    @Test
+    void commandRowShowsRanAndAgentDescription() {
+        ToolCallEntry entry = new ToolCallEntry("ran", ROOT);
+        entry.merge(state("ran", "Run command", "Build frontend to verify no errors",
+                "shell", "execute", "completed", ROOT.toString(), "npm run build 2>&1",
+                "", List.of()), START);
+
+        ToolActivity activity = entry.toActivity();
+        assertEquals("Ran", activity.displayName());
+        assertEquals("Build frontend to verify no errors", activity.target());
+        assertEquals("npm run build 2>&1", activity.detailLines().getFirst());
+    }
+
+    /** 有描述用描述；没有描述时标题去动词后仍可用则用标题，否则用通用短语。 */
+    @Test
+    void commandRowFallsBackFromDescriptionToTitleThenGeneric() {
+        ToolCallEntry titled = new ToolCallEntry("title", ROOT);
+        titled.merge(state("title", "Run the full test suite", "shell", "execute", "completed",
+                ROOT.toString(), "mvn test", "", List.of()), START);
+        assertEquals("Ran", titled.toActivity().displayName());
+        assertEquals("the full test suite", titled.toActivity().target());
+
+        ToolCallEntry bare = new ToolCallEntry("bare", ROOT);
+        bare.merge(state("bare", "Run command", "shell", "execute", "completed",
+                ROOT.toString(), "mvn test", "", List.of()), START);
+        assertEquals("Ran", bare.toActivity().displayName());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET), bare.toActivity().target());
     }
 
     /**
@@ -209,7 +242,17 @@ class ToolCallEntryTest {
                                                          String kind, String status, String location,
                                                          String input, String output,
                                                          List<String> content) {
-        return new AcpSessionService.ToolCallState(id, title, name, kind, status, location,
-                input, output, content);
+        return state(id, title, "", name, kind, status, location, input, output, content);
+    }
+
+    /**
+     * 构造一份带任务描述的解析快照。
+     */
+    private static AcpSessionService.ToolCallState state(String id, String title, String description,
+                                                         String name, String kind, String status,
+                                                         String location, String input,
+                                                         String output, List<String> content) {
+        return new AcpSessionService.ToolCallState(id, title, description, name, kind, status,
+                location, input, output, content);
     }
 }

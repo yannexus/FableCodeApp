@@ -39,6 +39,11 @@ final class ToolCallEntry {
     /** 详情里输出摘要的最大展示长度。 */
     private static final int OUTPUT_MAX = 2_000;
 
+    /** 命令类标题里只重复动作词的常见前缀；去掉后才是「正在做什么」。 */
+    private static final List<String> COMMAND_TITLE_VERBS = List.of(
+            "running:", "running ", "run:", "run ", "executing:", "executing ",
+            "execute:", "execute ");
+
     /** 工具调用 ID（会话内唯一）。 */
     private final String toolCallId;
 
@@ -53,6 +58,9 @@ final class ToolCallEntry {
 
     /** 人类可读标题。 */
     private String title = "";
+
+    /** Agent 给出的任务描述（「正在做什么」）；命令类行优先展示它。 */
+    private String description = "";
 
     /** 工具程序名。 */
     private String name = "";
@@ -114,6 +122,9 @@ final class ToolCallEntry {
         if (!update.title().isBlank()) {
             title = update.title();
         }
+        if (!update.description().isBlank()) {
+            description = update.description();
+        }
         if (!update.name().isBlank()) {
             name = update.name();
         }
@@ -144,8 +155,17 @@ final class ToolCallEntry {
      * @return 工具活动
      */
     ToolActivity toActivity() {
-        return new ToolActivity(displayName(), kind.defaultNameKey(), target(), kind, state,
+        return new ToolActivity(displayName(), nameKey(), target(), kind, state,
                 statusKey, duration(), details());
+    }
+
+    /**
+     * 行标签 key：命令类用「Ran」，其它沿用分类默认标签。
+     *
+     * @return message key
+     */
+    private String nameKey() {
+        return kind == ToolKind.COMMAND ? I18nKeys.UI_CHAT_TOOL_COMMAND_RAN : kind.defaultNameKey();
     }
 
     /**
@@ -168,14 +188,19 @@ final class ToolCallEntry {
     }
 
     /**
-     * 目标展示值：优先位置/命令，其次标题。
+     * 目标展示值。
+     *
+     * <p>命令类工具只显示「Agent 正在做什么」（描述 → 标题 → 命令回退），
+     * 命令原文留在展开后的 detail 里；其它工具仍是位置/参数优先。</p>
      *
      * @return 目标
      */
     private String target() {
-        // execute 的 locations 往往是 cwd，而不是命令；不能把 cwd 相对化为空后遮住 command。
-        if (kind == ToolKind.COMMAND && !input.isBlank()) {
-            return LogRedactor.redact(input);
+        if (kind == ToolKind.COMMAND) {
+            String summary = description.isBlank() ? commandTitle() : description;
+            // 没有描述时给通用短语，绝不把命令行搬到行上（命令只在展开后的 detail 里）。
+            return summary.isBlank() ? I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_TARGET)
+                    : LogRedactor.redact(summary);
         }
         String value = location;
         if (value.isBlank() && !input.isBlank()) {
@@ -189,6 +214,39 @@ final class ToolCallEntry {
             value = name;
         }
         return relativize(value);
+    }
+
+    /**
+     * 命令类工具的标题转描述：去掉「Run / Running / Executing」前缀；
+     * 标题就是命令原文、或只剩「command」这类空描述时返回空串。
+     *
+     * @return 描述短语
+     */
+    private String commandTitle() {
+        String value = title.trim();
+        if (value.isBlank() || value.equals(input.trim())) {
+            return "";
+        }
+        boolean stripped = true;
+        while (stripped) {
+            stripped = false;
+            String lower = value.toLowerCase(Locale.ROOT);
+            for (String verb : COMMAND_TITLE_VERBS) {
+                if (lower.startsWith(verb)) {
+                    value = value.substring(verb.length()).trim();
+                    stripped = true;
+                    break;
+                }
+            }
+        }
+        String lower = value.toLowerCase(Locale.ROOT);
+        if (value.isBlank() || lower.equals("run") || lower.equals("running")
+                || lower.equals("execute") || lower.equals("executing")
+                || lower.equals("command") || lower.equals("a command")
+                || lower.equals("shell command")) {
+            return "";
+        }
+        return value;
     }
 
     /**
@@ -243,7 +301,8 @@ final class ToolCallEntry {
     private List<String> details() {
         List<String> lines = new ArrayList<>();
         if (!input.isBlank()) {
-            lines.add("input  " + clip(LogRedactor.redact(input), INPUT_MAX));
+            // 不加 input / argument 之类的前缀：展开后就是命令或参数原文。
+            lines.add(clip(LogRedactor.redact(input), INPUT_MAX));
         }
         for (String line : contentLines) {
             if (!line.isBlank()) {

@@ -70,10 +70,12 @@ class AcpToolCallParseTest {
                 {"sessionUpdate":"tool_call","toolCallId":"functions.shell:0","name":"shell",
                  "title":"Get-Content README.md","kind":"execute","status":"pending",
                  "locations":[{"path":"D:/work/fablecode"}],
-                 "rawInput":{"command":"Get-Content README.md","cwd":"D:/work/fablecode"}}
+                 "rawInput":{"command":"Get-Content README.md","cwd":"D:/work/fablecode",
+                             "description":"Read the README"}}
                 """));
         assertEquals("D:/work/fablecode", state.location());
         assertEquals("Get-Content README.md", state.input());
+        assertEquals("Read the README", state.description());
     }
 
     /**

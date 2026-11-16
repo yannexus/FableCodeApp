@@ -6,6 +6,7 @@ import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FSidePanel;
 import com.fablecode.ui.components.FTabBar;
+import com.fablecode.ui.components.FTabItem;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,7 +75,7 @@ class WorkbenchActivityBarTest {
         });
     }
 
-    /** Agent sessions 面板标题行的 + 是新建会话入口，且会真正重建当前会话页签。 */
+    /** Agent sessions 面板标题行的 + 新建会话页签，且不关闭已打开的会话页签。 */
     @Test
     void sessionsPanelPlusCreatesNewSession() throws Exception {
         fx(() -> {
@@ -88,11 +90,16 @@ class WorkbenchActivityBarTest {
                 ((Tooltip) add.getTooltip()).getText(), "会话面板的 + 应提示新建会话");
             assertNotNull(add.getOnAction(), "会话面板的 + 必须挂新建动作");
 
-            // 先改掉标题，再触发按钮；newSession 会移除并重建会话页签。
             tabBar.item("session").title("Changed");
             add.fire();
-            assertEquals(I18n.get(I18nKeys.SESSIONS_NEW), tabBar.item("session").title(),
-                "点击 + 后应重建 New session 页签");
+            assertEquals("Changed", tabBar.item("session").title(),
+                "新建会话不能关掉或改写已打开的会话页签");
+            assertEquals(2, tabBar.tabs().size(), "新建会话应额外打开一个页签");
+            FTabItem created = tabBar.selectedItem();
+            assertNotNull(created, "新建后应选中新页签");
+            assertEquals(I18n.get(I18nKeys.SESSIONS_NEW), created.title(),
+                "新页签标题应为 New session");
+            assertNotEquals("session", created.id(), "新页签不能复用旧页签 id");
         });
     }
 }

@@ -1330,6 +1330,12 @@
     -fx-background-color: -fx-fablex-fill;
     -fx-background-radius: 6;
     -fx-padding: 10 12 10 12;
+    /* 段落间距交给容器 spacing：最后一段不再额外留 10px，单行消息在气泡里上下居中 */
+    -fx-spacing: 10;
+}
+
+.f-message-user .f-message-paragraph {
+    -fx-padding: 0;
 }
 
 /* 用户气泡已是 raised；行内代码下沉一档到 surface，避免同色消失 */
