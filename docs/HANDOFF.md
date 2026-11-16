@@ -1,5 +1,63 @@
 # FableCode 交接报告
 
+## 命令分项通用目标、detail 去标签、用户气泡居中（2026-11-16）
+
+- **`Ran` 后不再出现命令原文**：真实 ACP 的 COMMAND 调用常常只有 `title` = 命令原文、没有
+  `rawInput.description`，原「description → title → 命令」回退最终仍把命令搬上行。现改为
+  description → `commandTitle()`（去 `Run` / `Running` / `Executing` 前缀）→ 通用短语
+  `ui.chat.tool.command_target`（`a shell command`）。`commandTitle()` 遇到标题与命令原文相同时返回空串，
+  只剩 `command` / `shell command` 这类空词也按无描述处理。命令原文只留在展开后的 detail。
+- **detail 首行去标签**：`ToolCallEntry.details()` 不再拼 `input  ` 前缀，展开后第一行就是命令或参数原文；
+  `title` 元数据行仍不追加。
+- **用户气泡正文居中**：`.f-message-user .f-message-body` 增加 `-fx-spacing:10`，
+  `.f-message-user .f-message-paragraph` 设 `-fx-padding:0`。此前每段自带下边距，单行消息上 10 / 下 20，
+  视觉贴顶；现在上下 10/10 对称，多段间距由容器 spacing 负责（`theme/base.css`）。
+- 原型同步：`ui-prototype.html` 工具行改 `Ran Compile the module to check the guard`，detail 首行删掉
+  `<span class="k">input</span>`。
+- 回归：`ToolCallEntryTest`（通用短语回退、标题即命令、detail 无前缀）、
+  `ConversationActivityTest.userBubbleCentersSingleLineText`（内边距上下相等 + 气泡高 ≈ 2×padding + 文本高）。
+  全量 **242 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
+- 离屏 `target/shots/bubble-ran-{dark,light}.png`（`BubbleProbe`）：行上 `Ran a shell command` /
+  `Ran Compile the module...`，展开 detail 首行为原命令且无 `input` 标签；气泡内文字上下留白相等。
+- 未做真窗口与高 DPI 走查；改动未提交、未推送。
+
+## 多会话页签与命令行「Ran」描述（2026-11-16）
+
+- **New session 不再关闭已打开的会话**：`Workbench` 从单会话页签改为多会话页签。首个页签 id 仍是
+  `session`，之后依次 `session:2`、`session:3`…；`sessionTabs`（id → 页 / 控制器）保存每个页签，
+  `sessionTabBySession` 让「同一会话只有一个页签」，列表再次打开只聚焦。
+- 每个会话页签各自持有 `SessionController`（独立 ACP 子进程），新建页签不再关闭旧控制器；
+  激活页签时同步 `sessionPane` / `sessionController`，标题栏、状态栏、分支切换、抽屉都跟随当前页签。
+  关闭页签只释放该页自己的控制器与页面；关闭当前页签时列表选中回退到最后一个会话页签，
+  没有会话页签才清空。`close()` 退出时逐个关闭全部控制器。
+- 列表运行态 `stateOf` 改为扫描所有已打开会话页签；Output 抽屉只在首个会话页签时创建和清空，
+  后续会话共用同一份 stderr 输出。
+- **命令分项改为 `Ran` + 任务描述**：`ToolCallState` 新增 `description`（`rawInput.description` /
+  `intent` / `summary`）；`ToolCallEntry` 对 `COMMAND` 使用 `ui.chat.tool.command_ran=Ran` 标签，
+  目标列优先 description → title（去 `Run` / `Running` / `Executing` 前缀）→ 通用短语（2026-11-16 后续修正，
+  不再回退命令原文）；命令原文只留在展开后的 detail。`Run` 标签仍用于运行态短语与会话头状态，不受影响。
+- 回归：`WorkbenchActivityBarTest` 改为断言「新建后旧页签仍在 + 新页签被选中」；
+  `ToolCallEntryTest` 新增 `commandRowShowsRanAndAgentDescription`、`commandRowFallsBackFromDescriptionToTitleThenGeneric`；
+  `AcpToolCallParseTest` 断言 `description` 解析。全量 **241 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
+- 离屏：`target/shots/multi-session-tabs.png`（两个 New session 页签并存）、
+  `target/shots/tool-ran-row.png`（`Ran Build frontend to verify no errors`）。
+- 未做真窗口多会话并行、高 DPI 与便携版重打包验收；改动未提交、未推送。
+
+## 动效明暗统一：流光降反差、呼吸提亮（2026-11-16）
+
+- 用户反馈：文字渐变流光色差太大（高光到纯白、底带压暗 40%），呼吸最暗 0.55 又太暗；两项并排一强一弱。
+- 新增 `FMotion`（`components`，包内可见）：`SHIFT = 0.3` 为唯一明暗幅度，`MIN_OPACITY = 1 - SHIFT = 0.70`
+  由它推出，保证两种动效的最暗点一致。
+- `FTextShimmer`：删除 `PEAK_SHIFT = 1.0` / `TROUGH_SHIFT = 0.4`，高光与两侧底带各按 `FMotion.SHIFT`
+  反向偏移（深色底文字 `#A2A6B0 → #BEC1C8 / #71747B`）；`peakOf` / `dimOf` 改为包内可见供回归断言。
+- `FPulse`：最暗透明度 0.55 → 0.70；会话头 `CONNECTING` / `THINKING` / `WAITING_APPROVAL` /
+  `CANCELLING` 的整组呼吸一并变亮，工具组思考态不再明显发灰。
+- 原型同步：`01-tokens.css` 新增 `--motion-peak:#bec1c8` / `--motion-dim:#71747b` / `--motion-opacity:.7`，
+  `04-conversation.css` 流光渐变改用这两个 token，呼吸关键帧改用 `--motion-opacity`。
+- 回归：`FTextShimmerTest.toneIsUnifiedWithPulse` 锁定「同一幅度 + 峰值不再到纯白/纯黑 + `MIN_OPACITY = 1 - SHIFT`」。
+- 离屏截图 `target/shots/motion-tone-{dark,light}-{0,1,2}.png`：基色 / 高光 / 底带 / 呼吸最暗同屏对比。
+- 未做真窗口与 125% / 150% 高 DPI 人工走查；改动未提交、未推送。
+
 ## 工具活动动效：文字流光、等待呼吸、思考去文案（2026-11-15）
 
 - 新增 `FTextShimmer`（`components`）：给 {@code Labeled} 的 {@code textFill} 每帧换一个移动的
@@ -271,7 +329,7 @@
   `07-modal.css` 的窗口标题栏、`09-buttons.css` 的按下档），`settings-invalid` 用
   `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png`。
   **历史会话** 2026-11-11 起支持恢复续聊（ACP `session/load` 回放 + 同一 sessionId 继续提示）。
-- **代码状态：** 可编译、可测试（2026-11-13 全量复核：`mvn -o test` **216 项 / 43 个测试类 / 0 失败 / 0 错误 / 4 项跳过**，跳过项为无 `opencode` CLI 时的 ACP 实时用例）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
+- **代码状态：** 可编译、可测试（2026-11-16 全量复核：`mvn -o test` **239 项 / 53 个测试类 / 0 失败 / 0 错误 / 4 项跳过**，跳过项为无 `opencode` CLI 时的 ACP 实时用例）。现状与待办以 `.agents/TODO.md` 为准，本文只写交接必需的事实。
 
 > 界面规范 = `design/ui-prototype.html`（视觉基线）+ `docs/UI_DESIGN.md`（规则）；
 > 服务契约 = `docs/DESIGN.md`；疑难问题 = `docs/HARD-BUGS.md`（六段式，含踩坑过程）。

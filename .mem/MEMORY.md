@@ -290,6 +290,8 @@
 - **运行中的文字用明暗流光，等待类状态用呼吸，两者互斥**：`FTextShimmer` 每帧替换 `Labeled.textFill`
   为移动的 `LinearGradient`（高光只改明暗，亮字向白 / 暗字向黑，不引第二色相），停止时还原原色；`FPulse` 改透明度，
   周期 1.1s。两者都必须按 `scene != null && visible` 启停，否则节点被摘掉后动画还在后台跑。
+- **动效明暗幅度只有一个真源 `FMotion.SHIFT = 0.3`**：流光高光 / 底带各偏移 30%，呼吸最暗 `1 - SHIFT = 0.70`
+  由它推出。2026-11-16 用户反馈「流光色差太大、呼吸太暗」后统一，别再分别写 1.0 / 0.4 / 0.55。
 - **`setTextFill` 会被 CSS 覆盖**：每次 CSS 重算都会把代码设的填充色冲回 `-fx-text-fill`。逐帧重设的动画可以接受
   （只闪一帧），但不要依赖一次 `setTextFill` 长期生效；需要长期覆盖时用覆盖层或改 CSS 真源。
 - **取文字基色必须等样式落地**：行刚建好时 `Label.getTextFill()` 是默认黑，提前记录会做出一条黑色渐变
@@ -297,3 +299,19 @@
 - **思考态总行只放推理文本尾部**：不加 `Thinking · ` 前缀，也不在开头补 `…`（用户明确要求前后都不出现省略号）；
   状态由 sparkles + 呼吸表达。
 - 会话级 `CONNECTING` / `CANCELLING` 也算等待：会话头状态点与短语整组呼吸，`RUNNING_TOOL` 不呼吸（交给分项流光）。
+
+## 2026-11-16 · 多会话页签与工具行文案
+
+- **会话页签可以并存**：`Workbench.sessionTabs` 按页签 id 保存 `SessionTab(pane, controller)`，首个 id 为
+  `session`、后续 `session:2`…；`newSession()` 只追加页签，不再 `removeTab` 旧页签。每个页签独立
+  `SessionController`，`activateTab` 同步 `sessionPane` / `sessionController`。`sessionTabBySession`
+  保证同一会话只开一个页签（列表重复打开 = 聚焦）。关闭页签只释放本页；`close()` 要遍历全部控制器。
+- **命令行分项不显示命令原文**：COMMAND 行的标签是 `Ran`（`ui.chat.tool.command_ran`），参数取
+  `rawInput.description` → tool title（去 `Run` / `Running` / `Executing` 前缀）→ 通用短语
+  `ui.chat.tool.command_target=a shell command`。**不要回退到命令原文**：ACP 的 title 经常就是命令，
+  一旦回退等于把命令搬上行（2026-11-16 用户二次反馈后修正）。标题与命令相同按无描述处理。
+  命令原文只保留在展开 detail 的首行，且不加 `input` / `argument` 前缀。`ToolCallState.description`
+  由 `describeToolCall` 解析。
+- **用户气泡正文要垂直居中**：`.f-message-user .f-message-body` 用 `-fx-spacing:10`，
+  `.f-message-user .f-message-paragraph` 设 `-fx-padding:0`。段落自带下边距会让单行消息上 10 / 下 20，
+  看起来贴上沿；段间距必须交给容器 spacing。
