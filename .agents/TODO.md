@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-16 · 文件预览虚拟化
+
+- [x] 行视图虚拟化：固定行高 19.4，按 `vvalue` 只建视口 ± 4 行，滚动时增删（`ui/shell/CodeLinesView.java`、`FilePane`）。
+- [x] 取消 3000 行上限与截断说明（删 `MAX_RENDERED_LINES`、`ui.file.lines_truncated`、`.fx-code-truncated`）。
+- [x] 行号列宽按总行数位数计算（5 位以上不再省略成 `…`），单行不换行、超宽由视口裁切。
+- [x] 回归：`FilePaneTest` 三项（5 万行只渲染窗口、滚到底看到第 50000 行、小文件逐行）；全量 **244 项 / 0 失败 / 4 跳过**。
+- [x] 离屏：`target/shots/file-virtual-{top,bottom}.png`。
+- [ ] 真窗口 + 高 DPI 走查：超长文件滚动惯性、长行裁切与 5/6 位行号对齐。
+
 ## 2026-11-16 · 命令分项回退命令、detail 去标签、用户气泡居中
 
 - [x] 命令分项 `Ran` 后恢复命令显示：description → title（去 `Run` 前缀）→ 命令原文（`ToolCallEntry.target`）。中途试过通用短语 `a shell command`，因 ACP 普遍没有 description 导致整列同文案，同日回退。

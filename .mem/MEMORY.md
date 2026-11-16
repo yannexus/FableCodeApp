@@ -315,3 +315,7 @@
 - **用户气泡正文要垂直居中**：`.f-message-user .f-message-body` 用 `-fx-spacing:10`，
   `.f-message-user .f-message-paragraph` 设 `-fx-padding:0`。段落自带下边距会让单行消息上 10 / 下 20，
   看起来贴上沿；段间距必须交给容器 spacing。
+- **文件预览必须虚拟化**：`CodeLinesView`（`ui.shell`）按固定行高 `ROW_HEIGHT = 19.4` 只建视口 ± 4 行，
+  偏移由 `scroll.getVvalue() × (总高 − 视口高)` 算；不要退回「VBox 全量建行」或「3000 行上限 + 截断说明」。
+  行号列宽按总行数位数算（`max(56, 28 + 7×位数 + 2)`），5 位以上不能被省略成 `…`；行内 `TextFlow`
+  设 `minWidth = USE_PREF_SIZE` 保证不折行。行高只在 Java 里定义一次，CSS 不要再写 `min-height`。

@@ -346,7 +346,7 @@ C01/C02/C07 先修可测的 API/交互问题，再 C03-C06/J01-J05。保留视�
 | B09 每事件一个 FX 任务 | **已修复** | `SessionController` 串行缓冲 + 单次 `runLater` 排空，单脉冲上限 256 |
 | B10 每个 chunk 重解析全文 | **已修复（节流）** | 排空时合并相邻 `TextChunk` / `ThoughtChunk`；`SessionEventCoalescingTest` 3 项 |
 | B11 工具组整组重建 | **已修复** | 收起不建行、展开补建；只重建内容变化的行；`ToolGroupViewTest` |
-| B12 文件读取/着色在 FX | **已修复（缓解）** | 读取移到虚拟线程并按工作区根校验结果；渲染上限 3000 行 + 截断说明（`FilePane.MAX_RENDERED_LINES`、`ui.file.lines_truncated`）；`FilePaneTest`。未做真正虚拟化 |
+| B12 文件读取/着色在 FX | **已修复（虚拟化）** | 读取移到虚拟线程并按工作区根校验结果；行视图改为虚拟化渲染（`CodeLinesView`：固定行高，只建视口 ± 4 行，滚动时增删），取消 3000 行上限与截断文案；`FilePaneTest` 三项 |
 | B13 FPopover 场景过滤器泄漏 | **已修复** | `FPopover.dispose()` + `SessionPane.dispose()`；页签关闭/应用退出时调用 |
 | B14 工具跨正文迟到更新 | **已修复** | 回合内保留 `toolCalls`，按 `toolCallId` 归属到工具段；已关闭段通过 `ConversationView.updateToolMessage` 就地回写；`ConversationToolSegmentTest` |
 | B15 抽屉跟底未覆盖布局 | **已修复** | `Workbench.scrollToTail()`：布局后置底 + 次帧补一次，Activity / Output / Logs 共用 |

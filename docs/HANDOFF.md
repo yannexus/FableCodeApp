@@ -1,5 +1,22 @@
 # FableCode 交接报告
 
+## 文件预览虚拟化（2026-11-16）
+
+- 审查结论：文件预览此前是「最多渲染 3000 行 + 截断说明」（`FilePane.MAX_RENDERED_LINES`），
+  大文件看不到尾部，也没有真正的虚拟化。
+- 新增 `CodeLinesView`（`ui.shell`，`Region` 子类）替代原有一次性建行的 `VBox`：
+  - 固定行高 `ROW_HEIGHT = 19.4`，总高与可见区间直接由行号算出，不逐行测量；
+  - `layoutChildren()` 按 `ScrollPane.vvalue × (总高 − 视口高)` 求偏移，只建视口 ± 4 行；
+    离开窗口的行节点直接移除，节点数恒定在 30 余个，与文件行数无关；
+  - 行号列宽按总行数位数计算（`max(56, 28 + 7×位数 + 2)`），5 位以上不再被省略成 `…`；
+  - 单行 `TextFlow` 设 `minWidth = USE_PREF_SIZE`，不换行，超宽由视口裁切；
+  - 内容宽度改为 `fitToWidth(true)`，行底 hover 铺满视口。
+- 删掉 3000 行上限、截断说明与 `ui.file.lines_truncated` 文案；末尾换行不再多造一个空行。
+- 回归：`FilePaneTest` 改为三项——5 万行只渲染窗口内（<60 个行节点）、滚到底能看到第 50000 行且仍 <60 个节点、
+  小文件逐行渲染。全量 **244 项 / 53 个类 / 0 失败 / 0 错误 / 4 跳过**。
+- 离屏 `target/shots/file-virtual-{top,bottom}.png`（5 万行，顶部 1–29 行 / 底部 49968–50000 行）。
+- 未做真窗口、高 DPI 与超长单行（横向裁切）的人工走查；改动未提交、未推送。
+
 ## 命令分项回退命令、detail 去标签、用户气泡居中（2026-11-16）
 
 - **`Ran` 后的目标值**：真实 ACP 的 COMMAND 调用几乎都没有 `rawInput.description`（回放 34 条 tool_call、
