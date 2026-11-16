@@ -9,6 +9,14 @@
       "args": ["acp"],
       "enabled": true,
       "env": {}
+    },
+    {
+      "id": "codebuddy",
+      "displayName": "CodeBuddy",
+      "command": "codebuddy",
+      "args": ["acp"],
+      "enabled": true,
+      "env": {}
     }
   ]
 }
