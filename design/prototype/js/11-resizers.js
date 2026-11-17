@@ -35,8 +35,8 @@
   const panelOf = kind => kind === 'left' ? leftPanel : rightPanel;
   const configOf = kind => kind === 'left' ? LEFT : RIGHT;
 
-  /* 工作台宽度扣掉左右两条活动栏（各 48）。 */
-  const freeWidth = () => workbench.clientWidth - 96;
+  /* 工作台宽度扣掉左右两条活动栏（各 44，与标题栏关闭按钮同宽）。 */
+  const freeWidth = () => workbench.clientWidth - 88; // 2 × 44
 
   function maxPanel(kind) {
     const cfg = configOf(kind);

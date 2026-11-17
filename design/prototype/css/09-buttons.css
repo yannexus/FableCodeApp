@@ -92,7 +92,7 @@
 }
 .btn.btn-tool svg{width:16px;height:16px}
 
-/* ---------- 活动栏图标 32×32 ---------- */
+/* ---------- 活动栏按钮盒 32×32（图标 svg 16×16） ---------- */
 .btn.btn-act{
   --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
   --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
