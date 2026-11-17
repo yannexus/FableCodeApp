@@ -329,3 +329,22 @@
   偏移由 `scroll.getVvalue() × (总高 − 视口高)` 算；不要退回「VBox 全量建行」或「3000 行上限 + 截断说明」。
   行号列宽按总行数位数算（`max(56, 28 + 7×位数 + 2)`），5 位以上不能被省略成 `…`；行内 `TextFlow`
   设 `minWidth = USE_PREF_SIZE` 保证不折行。行高只在 Java 里定义一次，CSS 不要再写 `min-height`。
+
+## 2026-11-17 · 组件与项目解耦的边界（P0 已落地）
+
+- **框架边界是「依赖方向」，不是目录**：可抽走的框架包 = `ui` 根 + `core` / `components` / `icon` / `theme` /
+  `layout` / `dialog` / `titlebar`；`ui.shell` / `ui.conversation` 是应用页面，可以依赖 `i18n` / `acp` / `git` 等。
+  `UiFrameworkBoundaryTest`（源码扫描，不用 ArchUnit）守住两条：框架包不得 import `com.fablecode` 下非 `ui` 包；
+  框架代码不得出现 `"fablecode.*"` 系统属性字面量。新增框架包要同步进测试的 `FRAMEWORK_PACKAGES`。
+- **组件取文案只走 `FxStrings`**：组件内禁止 `I18n.get(I18nKeys.*)`。`FxStrings.Keys` 的字符串值与
+  `I18nKeys` 完全一致（`action.copy` / `ui.common.no_data` 等），`FxApp.startUi` 用 `FxStrings.set(I18n::get)`
+  注入；未注入时用内置英文默认值。新增组件文案：先加 `Keys` + `DEFAULTS`，再把同 key 加进 `messages_en.properties`。
+- **运行模式只走 `FxTestMode`**：框架不读 `fablecode.shot` 之类的应用参数；`FxApp` 解析命令行后
+  `setOffscreen(true)`。独立测试也可 `-Dfableui.test.offscreen=true`。
+- **主题只有两个入口**：`FxTheme.install(scene, theme)` / `theme.apply(scene)`，顺序固定
+  tokens → typography → base → 主题覆盖。页面 CSS 由应用在主题之后追加；组件不再自己找样式表。
+- **CSS 归属是可机检的**：`theme/base.css` 只允许 `f-*`，出现 `.fx-*` 即测试失败；页面类 / 场景尺寸
+  （图标 13/14/15/16/20/24/28）全在 `pages/*.css`。移动规则时应用级测试要装对应页面样式表，
+  不能只装主题——否则量到的尺寸会回落（2026-11-17 活动栏 20→16 踩过）。
+- **组件测试统一用 `ui/testing/FxTestHarness`**：`startFx()` / `run()` / `call()` / `scene(...)`（自动装暗色主题）。
+  不要在测试里复制 `Platform.startup` 与四条样式表路径；页面测试需要 `pages/*.css` 时自行追加。

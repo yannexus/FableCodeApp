@@ -671,6 +671,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 所有应用自带可见文案、tooltip、可访问名称经 I18nKeys + I18n.get；首期仅英文 Sentence case。按钮用具体动词，错误写清影响与下一步；不用“稍后实现”的通知冒充功能。缺 key 显示 key 并 WARN，不出现空白或 !key!。Agent 文本、路径、分支、协议字段、命令保持原文。资源不含 HTML/代码，MessageFormat 单引号双写；基础与 en bundle 同步。只给真实新增界面添加 key，不复活旧文案包。
 
+**框架组件不直接依赖 I18n**：`ui.components` 等框架包的默认文案走 `FxStrings`，key 字符串与 `I18nKeys` 一致；应用在启动时 `FxStrings.set(I18n::get)` 注入，未注入时使用内置英文默认值。新增组件文案要同时补 `FxStrings.Keys` / `DEFAULTS` 与 `messages_en.properties`。
+
 ### 11.3 键盘与焦点
 
 | 场景 | 行为 |
@@ -701,6 +703,11 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 - **样式分层（JavaFX）**：`theme/tokens.css`（值）→ `theme/typography.css`（字体与字号）→ `theme/base.css`（组件，只允许 `f-*`）
   → `theme/theme-dark|light.css`（只覆盖 token）→ `pages/*.css`（页面，只允许 `fx-*`）→ `pages/interactions.css`（按下态，最后加载）。
   页面样式只写栅格与区块排布，**不给可点击节点写底色 / 悬停 / 按下**（那是组件的事）；新增页面只加一个 `pages/` 文件。
+  `base.css` 出现 `.fx-*` 由 `CssIntegrityTest` 直接判失败；场景尺寸（图标 13/14/15/16/20/24/28 等）属于页面层，不写进框架样式。
+- **框架边界（JavaFX 组件）**：框架包 = `ui` 根 + `core` / `components` / `icon` / `theme` / `layout` / `dialog` / `titlebar`，
+  不得依赖 `i18n` / `logging` / `session` / `acp` / `git` / `settings` / `workspace`。文案经 `FxStrings` 注入，
+  运行模式经 `FxTestMode`，主题只经 `FxTheme.install/apply`；由 `UiFrameworkBoundaryTest` 机检。
+  应用页面（`ui.shell` / `ui.conversation`）不受此约束。
 - **几何真源**：参与计算、被钳制或被测试断言的数值（面板宽、抽屉高、行高、页签高）放 Java 常量并附注释；
   纯绘制的数值（内边距、圆角、1px 线）放 CSS。同一数值不得在两边各写一遍。
   **活动栏宽度（2026-11-16）是例外**：真源是 token `-fx-fablecode-activity-width`（派生自

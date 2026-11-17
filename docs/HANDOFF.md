@@ -1,5 +1,16 @@
 # FableCode 交接报告
 
+## 组件与项目解耦 P0：框架边界（2026-11-17）
+
+- 需求：用户提出「组件与项目本身解耦」，拍板先做 P0。评估结论：组件内部已接近纯 JavaFX，真正的耦合在边界——文本、运行模式、样式归属与构建单元，不在组件实现。
+- 文本：新增 `ui/core/FxStrings`（可替换 `Provider`、内置英文默认、`Keys` 常量）。`FCodeBlock` / `FFileTree` / `FSelect` / `FTabBar` / `FTable` / `FMessageBox` 共 11 处改用它；`FxApp.startUi` 里 `FxStrings.set(I18n::get)` 注入应用实现，组件不再 import `com.fablecode.i18n`。
+- 运行模式：新增 `ui/core/FxTestMode`（`fableui.test.offscreen` 属性 + `setOffscreen` / `reset`）。`FxDialog` 删除 `SHOT_MODE`，五处判断改问 `FxTestMode.isOffscreen()`；`FxApp` 把 `-Dfablecode.shot` 翻译成该开关，应用参数不再进框架。
+- 主题：`FxTheme` 新增 `apply(Scene)` / `install(Scene, FxTheme)`，顺序固定 tokens → typography → base → 主题覆盖；`FxWindow` 删除 `stylesheetsOf`，改调 `theme.apply(scene)`；页面 CSS 仍由 `FxApp` 在主题后追加。
+- 样式归属：`theme/base.css` 删除 33 条 `.fx-*` 页面规则（图标尺寸 20 条、分支块 12 条、活动栏图标 1 条），落到 `pages/shell.css` / `conversation.css` / `file.css` / `drawer.css` / `panels.css`；`CssIntegrityTest` 新增「base.css 不得出现 `.fx-*`」。
+- 守卫与基座：新增 `ui/testing/UiFrameworkBoundaryTest`（源码扫描替代 ArchUnit，框架包禁止依赖应用包与 `fablecode.*` 属性）与 `ui/testing/FxTestHarness`（启动 / 线程 / 装主题场景）；六个组件测试去掉重复的 `Platform.startup` 与样式表路径。
+- 验证：`mvn -o -q test` **267 项 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1` 通过；离屏图 `target/smoke/p0-git.png`、`target/smoke/p0-branch.png`，活动栏图标 20、分支块与日志区正常。未做真窗口与高 DPI 人工走查。
+- 下一步（P1，未做）：Maven 多模块（`fableui` + `fableui-theme` + app）、包名中性化、公开 API 收敛与 SemVer。构建仍是单模块，物理隔离尚未发生。
+
 ## 配置与日志默认落到 ~/.fablecode、移除内置 Agent 模板（2026-11-16）
 
 - 行为：应用根目录默认 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖且优先级最高，脚本隔离与便携版（`=$ROOTDIR`，数据仍在映像目录）依赖此参数。

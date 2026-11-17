@@ -13,6 +13,19 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-17 · 组件与项目解耦 P0（框架边界）
+
+- [x] 文案反转：`ui/core/FxStrings` + 六个组件 / 对话框改用 `FxStrings`，`FxApp` 注入 `I18n::get`（`src/main/java/com/fablecode/ui/core/FxStrings.java`）。
+- [x] 运行模式反转：`ui/core/FxTestMode`；`FxDialog` 删除 `SHOT_MODE`，`FxApp` 翻译 `-Dfablecode.shot`（`src/main/java/com/fablecode/ui/core/FxTestMode.java`）。
+- [x] 主题入口统一：`FxTheme.apply(Scene)` / `install(Scene, FxTheme)`，`FxWindow` 删除本地样式表清单（`src/main/java/com/fablecode/ui/theme/FxTheme.java`）。
+- [x] 样式归属：`theme/base.css` 删除 33 条 `.fx-*`，落到五个页面 CSS；`CssIntegrityTest` 增加「base.css 无 `.fx-*`」断言。
+- [x] 边界守卫：`UiFrameworkBoundaryTest` 源码扫描框架包依赖与 `fablecode.*` 属性（`src/test/java/com/fablecode/ui/testing/UiFrameworkBoundaryTest.java`）。
+- [x] 测试基座：`FxTestHarness`（启动 / 线程 / 装主题场景），六个组件测试已迁移（`src/test/java/com/fablecode/ui/testing/FxTestHarness.java`）。
+- [x] 验证：全量 **267 项 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1` 通过；离屏 `p0-git.png` / `p0-branch.png`。
+- [ ] P1：Maven 多模块拆分（`fableui` + `fableui-theme` + app），先做模块边界再谈包名中性化。
+- [ ] P1：公开 API 收敛（`package-info.java`、`@internal` 标注返回的内部节点、javadoc）与 SemVer / changelog。
+- [ ] 真窗口与 125% / 150% 高 DPI 人工走查（本轮未做，沿用遗留）。
+
 ## 2026-11-16 · 配置与日志默认落到 ~/.fablecode、移除内置 Agent 模板
 
 - [x] `runtime/AppPaths`：默认根目录 `user.home/.fablecode`，`-Dfablecode.home` 可覆盖且优先级最高（脚本隔离 / 便携版依赖）；新增 `ensureAppRoot()` 首次运行只建 `acp/`、`data/`、`data/logs/` 空目录，`SettingsRuntime.initialize()` / `FableCodeCli` 启动时调用。

@@ -101,6 +101,7 @@
 - **持久化层：** 负责应用配置、最近工作区、会话索引与 UI 状态。
 - **可观测性层：** 负责应用、ACP、子进程 stderr、Git 操作、Agent 配置保存的结构化日志、脱敏、轮转与诊断导出；不参与业务决策，不阻塞 UI 线程与协议读写线程。
 - **UI 层（JavaFX）：** 只做展示与交互，不为适配 ACP / i18n / 配置管理把业务逻辑塞进 UI；组件源码在 `ui/components`。
+- **UI 框架边界（2026-11-17）：** `ui` 根与 `core` / `components` / `icon` / `theme` / `layout` / `dialog` / `titlebar` 是可抽出的框架层，不得依赖 `i18n` / `logging` / `session` / `acp` / `git` / `settings` / `workspace`。文案经 `FxStrings` 由应用注入 `I18n`，运行模式经 `FxTestMode`，主题经 `FxTheme.install/apply`；`ui.shell` / `ui.conversation` 属于应用页面，可直接使用这些服务。边界由 `UiFrameworkBoundaryTest` 机检。
 
 ## 3. 技术选型
 
