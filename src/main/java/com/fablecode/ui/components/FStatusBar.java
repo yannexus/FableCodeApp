@@ -23,7 +23,7 @@ import javafx.scene.layout.Region;
  * <pre>{@code
  * FStatusBar bar = new FStatusBar();
  * bar.setStatus(FStatusBar.Status.BUSY, "正在分析 12 个文件…");
- * bar.addRight(FButton.of("Logs").mini());
+ * bar.addRight(FButton.of("Logs").buttonHeight(24));
  * }</pre>
  */
 public class FStatusBar extends HBox {

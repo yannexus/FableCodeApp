@@ -66,7 +66,9 @@
 - **样式分层（2026-11-08 起）**：`tokens` → `typography`（字体族与字号唯一来源）→ `base`（组件 `f-*`）→ `theme-dark/light`
   → `pages/{shell,conversation,file,panels,settings,drawer}.css`（页面 `fx-*`）→ `pages/interactions.css`（按下态，最后加载）。
   页面样式只写栅格；可点击行的状态属组件。字号只允许用 `typography.css` 的档位值；`CssIntegrityTest` 守这三条。
-  `FButton.Size` 只挂类（高度 `base`、字号 `typography`），**禁止行内样式**。
+  `FButton` 不再有尺寸档枚举：高度 / 盒边长各一个默认值（`-fx-fablecode-button-height` /
+  `-fx-fablecode-button-box-size`），调用点用 `setButtonHeight` / `setBoxSize` 或自己的 CSS 类覆盖，
+  `set` 优先于 CSS；字号仍归 `typography`。**禁止行内样式**。
 - **JavaFX 没有 `-fx-margin`**：原型 `margin-top/bottom` 的等价物是父容器布局约束
   `VBox.setMargin(node, new Insets(...))`（HBox 同理）。CSS 里写 `-fx-margin` 会被静默忽略；
   **不要用 `-fx-padding` 顶替** —— border 画在节点上边缘、padding 在 border 内侧，

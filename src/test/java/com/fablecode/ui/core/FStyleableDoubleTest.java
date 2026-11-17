@@ -85,4 +85,18 @@ class FStyleableDoubleTest {
     value.applyStyle(StyleOrigin.AUTHOR, 18);
     assertEquals(18, value.get(), 0.001);
   }
+
+  /** JavaFX 27 的行内样式走 INLINE 源，同样不得压过用户设置；reset 后可恢复。 */
+  @Test
+  void inlineStyleYieldsToUserSetAndReturnsOnReset() {
+    FStyleableDouble value = new FStyleableDouble(META, new Region(), "size", 32);
+    value.set(40);
+    value.applyStyle(StyleOrigin.INLINE, 20);
+    assertEquals(40, value.get(), 0.001);
+    assertTrue(value.isUserSet());
+
+    value.resetToStyle();
+    assertEquals(20, value.get(), 0.001);
+    assertFalse(value.isUserSet());
+  }
 }

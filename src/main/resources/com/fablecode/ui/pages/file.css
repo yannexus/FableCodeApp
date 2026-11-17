@@ -48,6 +48,8 @@
 }
 
 .fx-file-copy {
+    /* 原 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */
+    -fx-font-size: 11.5px;
     -fx-background-color: transparent;
     -fx-border-color: -fx-fablecode-border-hover;
     -fx-border-radius: 5;

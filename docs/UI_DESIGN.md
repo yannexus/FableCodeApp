@@ -343,8 +343,15 @@ JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-
   历史规则仍直接写字号（逐个改挂类收益不大），**新代码优先挂 `.f-type-*`**。
 - **根字号不覆盖**：JavaFX 的默认字体来自 `Font.getDefault()`；在 `.root` 写 `-fx-font-size` 会触发一次全站字体重建，
   实测会让侧栏与会话头文字整片重绘。需要统一根字号时先走 §16.6 的原型流程。
-- **按钮尺寸档**：`FButton.Size` 只负责挂类——高度在 `base.css` 的 `.f-button-normal/compact/mini/tiny`，
-  字号在 `typography.css` 的 `.f-type-*`；**禁止任何行内样式**（行内样式会盖掉 CSS，HB-027）。
+- **按钮尺寸只有一个默认值**：`FButton` 不再提供 `Size` / `IconSize` 之类的「档位 → 像素」枚举。
+  文字高度真源是 `-fx-fablecode-button-height`（组件默认 32），纯图标边长真源是
+  `-fx-fablecode-button-box-size`（组件默认 28）；要小一号时用 `setButtonHeight(...)` /
+  `setBoxSize(...)`，或给调用点自己的样式类写属性。`set` 优先于 CSS（`FStyleableDouble`），
+  `resetXxx()` 交还 CSS。**产品代码禁止行内样式**（行内样式仍会盖掉 CSS，HB-027）。
+- **按钮宽度跟着内容走**：文字模式没有默认宽度，由文本、图标、`graphicTextGap` 与 padding 计算；
+  纯图标模式的宽度等于 `boxSize`。需要固定宽度时用 CSS 的 `-fx-pref-width` 或
+  `setPrefWidth(...)`，需要填满父级时再给 `setMaxWidth(Double.MAX_VALUE)`。宽度是 `Region`
+  标准属性，样式表的 `-fx-pref-width` 会压过 `setPrefWidth`，**不属于** `set > CSS` 的语义通道。
 - **禁用态不写「祖先伪类 + 后代」选择器**：`.f-field:disabled .f-field-label` 这类写法只要命中子树，
   JavaFX 就会漏掉其中 `TextInputControl` 的皮肤级属性（`-fx-text-fill` / `-fx-prompt-text-fill`），
   表现为深色主题下输入文字变黑、而底框与内边距完全正常。`:disabled` 会向下传播到每个后代，
@@ -355,7 +362,7 @@ JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-
 
 - 普通按钮高 32，小型工具按钮 28；模态框主行动 32–36。只有一个明确主行动，次操作用低强调或文本按钮。
 - 按钮类名只有一个真源：`.btn` 基类 + `09-buttons.css` 里的用途子类；不要在实现里另造尺寸 / 颜色档位（§4.1）。
-- 按钮组件统一使用 `FButton`：纯图标用 `iconOnly` 工厂，不保留独立 `FIconButton` 类；文字高度档与纯图标 18/28/36 方形尺寸档分离，保留工具栏、页签关闭、活动栏的既有外观及 active 常驻态。纯图标必须提供资源化 tooltip 与可访问名称。
+- 按钮组件统一使用 `FButton`：纯图标用 `iconOnly` 工厂，不保留独立 `FIconButton` 类；文字高度与纯图标盒边长各自只有一个 Java 默认值，场景差异由 CSS（`.f-activity-item .f-button-icon-only` 32 / `.f-tab-close` 18 等）或调用点 setter 表达，保留工具栏、页签关闭、活动栏的既有外观及 active 常驻态。纯图标必须提供资源化 tooltip 与可访问名称。
 - 按钮具备 normal、hover、pressed、disabled、loading（focus 仍可到达，但不绘制焦点框，见 §4.1）；加载时保持宽度，避免布局跳动。禁用原因应可通过旁侧说明或可访问描述获知。
 - 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 `TECH_DECISIONS.md` ADR-017。
 - 树/列表行高 28；选中背景贯穿可点区域。文件状态标记与名称分开，不使用 emoji 充当图标。

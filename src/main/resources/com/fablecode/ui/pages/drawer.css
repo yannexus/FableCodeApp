@@ -82,6 +82,8 @@
 /* 日志工具条：文字过滤按钮 24 高，图标按钮 18 盒 */
 .fx-log-tools .f-button {
     -fx-fablecode-button-height: 24;
+    /* 原 Size.MINI 的字号，高度与字号都留在 CSS。 */
+    -fx-font-size: 11.5px;
 }
 
 .fx-log-tools .f-button-icon-only {

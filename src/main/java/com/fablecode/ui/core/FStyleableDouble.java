@@ -9,16 +9,16 @@ import javafx.css.Styleable;
  * 组件语义尺寸属性：<b>代码 set 优先于样式表</b>。
  *
  * <p>
- * JavaFX 默认的样式来源优先级是 {@code AUTHOR（样式表） > USER（代码设值）}。如果组件把
- * 「设计高度」直接暴露成 {@code StyleableDoubleProperty}，那么一旦 CSS 里写了值，
+ * JavaFX 默认的样式来源优先级是 {@code AUTHOR（样式表）/ INLINE（行内） > USER（代码设值）}。
+ * 如果组件把「设计高度」直接暴露成 {@code StyleableDoubleProperty}，那么一旦 CSS 里写了值，
  * 代码的 {@code setXxx(...)} 会在下一次样式应用时被静默压回——{@code FDrawer} 拖不动就是
  * 这个机制（{@code base.css} 里 {@code .f-drawer} 的注释有当时的取证）。
  * </p>
  *
  * <p>
  * 这里加一道 {@code userSet} 闸门：只要调用过 {@link #set(double)}，本实例就不再接受
- * {@link StyleOrigin#AUTHOR} 的值；{@link #resetToStyle()} 交还控制权，恢复到最近一次
- * 样式表值（没有样式表时回到构造默认值）。
+ * {@link StyleOrigin#AUTHOR} / {@link StyleOrigin#INLINE} 的值；{@link #resetToStyle()}
+ * 交还控制权，恢复到最近一次样式值（没有样式时回到构造默认值）。
  * </p>
  *
  * <p>
@@ -39,13 +39,10 @@ public class FStyleableDouble extends SimpleStyleableDoubleProperty {
   /** 是否被代码显式设过（USER 态）。 */
   private boolean userSet;
 
-  /** 最近一次样式表给的值；reset 时用它恢复。 */
-  private Number lastAuthorValue;
+  /** 最近一次样式表（或内联样式）给的值；reset 时用它恢复。 */
+  private Number lastStyleValue;
 
   /** 正在执行样式应用：此时的 {@link #set(double)} 不算用户设置。 */
-  private boolean applyingStyle;
-
-  /** 正在应用样式值：{@code StyleableDoubleProperty.applyStyle} 内部会回调 {@link #set(double)}。 */
   private boolean applyingStyle;
 
   /**
@@ -76,15 +73,21 @@ public class FStyleableDouble extends SimpleStyleableDoubleProperty {
   }
 
   /**
-   * 样式应用：记录样式表值；USER 态下忽略 AUTHOR。
+   * 样式应用：记录样式值；USER 态下忽略 AUTHOR / INLINE。
+   *
+   * <p>
+   * 父类 {@code applyStyle} 内部走的是虚调用 {@code set(...)}，不设闸门的话一次样式应用
+   * 就会把属性误标成 USER 态，之后同类覆盖全部失效。JavaFX 27 把内联样式单独记成
+   * {@link StyleOrigin#INLINE}，语义上仍属于「CSS」，同样不能压过 {@code set}。
+   * </p>
    *
    * @param origin 样式来源
    * @param value  样式值
    */
   @Override
   public void applyStyle(StyleOrigin origin, Number value) {
-    if (origin == StyleOrigin.AUTHOR) {
-      lastAuthorValue = value;
+    if (origin == StyleOrigin.AUTHOR || origin == StyleOrigin.INLINE) {
+      lastStyleValue = value;
       if (userSet) {
         return;
       }
@@ -98,14 +101,14 @@ public class FStyleableDouble extends SimpleStyleableDoubleProperty {
   }
 
   /**
-   * 交还控制权：恢复跟随样式表（没有样式表时回到构造默认值）。
+   * 交还控制权：恢复跟随样式表（没有样式时回到构造默认值）。
    */
   public void resetToStyle() {
     userSet = false;
     applyingStyle = true;
     try {
-      if (lastAuthorValue != null) {
-        super.applyStyle(StyleOrigin.AUTHOR, lastAuthorValue);
+      if (lastStyleValue != null) {
+        super.applyStyle(StyleOrigin.AUTHOR, lastStyleValue);
       } else {
         super.set(initialValue);
       }
@@ -133,11 +136,11 @@ public class FStyleableDouble extends SimpleStyleableDoubleProperty {
   }
 
   /**
-   * 最近一次样式表值（从未应用样式时为 {@code null}）。
+   * 最近一次样式值（从未应用样式时为 {@code null}）。
    *
-   * @return 样式表值
+   * @return 样式值
    */
   public Number getStyleValue() {
-    return lastAuthorValue;
+    return lastStyleValue;
   }
 }

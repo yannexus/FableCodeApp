@@ -437,11 +437,11 @@
 }
 
 /* ==================== 原子控件（B1） ==================== */
-/* 所有颜色都走 token；度量照原型（按钮 32/30/24、输入 30、开关 30×17、圆点 14、分段 26） */
+/* 所有颜色都走 token；度量照原型（按钮默认 32，小号由调用点 CSS / setter 给；输入 30、开关 30×17、圆点 14、分段 26） */
 
 /* ---------- FButton ---------- */
 .f-button {
-    /* 高度真源：组件默认 32，这里让主题/档位可以覆盖；代码 setButtonHeight 优先于它 */
+    /* 高度真源：组件默认 32，这里让主题 / 调用点类可以覆盖；代码 setButtonHeight 优先于它 */
     -fx-fablecode-button-height: 32;
     -fx-background-color: -fx-fablecode-fill;
     -fx-background-insets: 0;
@@ -464,38 +464,10 @@
 }
 
 /*
- * 档位类：只声明语义属性，由 FButton 翻译成布局约束。需要不同高度时给按钮挂这些类，
- * 或在代码里 setButtonHeight(...)。字号仍归 typography.css 的 .f-type-*。
+ * 不再有 .f-button-normal / -compact / -mini / -tiny 之类的「档位类」：
+ * 高度只有 .f-button 上的一个默认值。调用点要小一号时，直接 setButtonHeight(...)
+ * 或在它自己的父级/自身样式类里写 -fx-fablecode-button-height。
  */
-.f-button-normal {
-    -fx-fablecode-button-height: 32;
-}
-
-.f-button-compact {
-    -fx-fablecode-button-height: 30;
-}
-
-.f-button-mini {
-    -fx-fablecode-button-height: 24;
-}
-
-.f-button-tiny {
-    -fx-fablecode-button-height: 20;
-}
-
-/* 纯图标边长档：与 FButton.IconSize 一一对应，数值只在这里 */
-.f-button-icon-only-compact {
-    -fx-fablecode-button-box-size: 18;
-}
-
-.f-button-icon-only-tool {
-    -fx-fablecode-button-box-size: 28;
-}
-
-.f-button-icon-only-activity {
-    -fx-fablecode-button-box-size: 32;
-}
-
 
 .f-button:disabled {
     -fx-opacity: 0.42;
@@ -1478,6 +1450,11 @@
     -fx-text-fill: -fx-fablecode-text-placeholder;
 }
 
+/* 复制按钮原为 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */
+.f-code-copy {
+    -fx-font-size: 11.5px;
+}
+
 .f-code-text {
     -fx-font-size: 12.5px;
     -fx-text-fill: -fx-fablecode-text-regular;
@@ -1753,6 +1730,11 @@
 
 .f-error-actions {
     -fx-spacing: 8;
+}
+
+/* 错误块行动按钮原为 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */
+.f-error-actions .f-button {
+    -fx-font-size: 11.5px;
 }
 
 /* ---------- FCallout ---------- */
@@ -2327,6 +2309,12 @@
 
 .f-dialog-content {
     -fx-spacing: 10;
+}
+
+/* 编辑弹窗内容区的小按钮原为 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。
+   底部行动按钮在 .f-dialog-actions 下，不受这条影响。 */
+.f-dialog-content .f-button {
+    -fx-font-size: 11.5px;
 }
 
 .f-dialog-actions {

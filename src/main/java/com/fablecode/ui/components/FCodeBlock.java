@@ -41,7 +41,7 @@ public class FCodeBlock extends VBox {
 
   /** 复制按钮。 */
   private final FButton copy =
-      FButton.of(I18n.get(I18nKeys.ACTION_COPY), FButton.Variant.BARE).mini();
+      FButton.of(I18n.get(I18nKeys.ACTION_COPY), FButton.Variant.BARE).buttonHeight(24);
 
   /** 复制提示的复位动画。 */
   private final PauseTransition reset = new PauseTransition(COPIED_HINT);

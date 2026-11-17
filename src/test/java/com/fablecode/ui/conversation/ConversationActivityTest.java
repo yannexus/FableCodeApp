@@ -39,7 +39,7 @@ class ConversationActivityTest {
     task.get(15, TimeUnit.SECONDS);
   }
 
-  /** FButton 三种内容模式互不串尺寸和样式，纯图标保留三档方形及激活态。 */
+  /** FButton 三种内容模式互不串尺寸和样式：容器默认、CSS 覆盖、set 优先、reset 回 CSS。 */
   @Test
   void unifiedButtonKeepsIconGeometryAndSemantics() throws Exception {
     fx(() -> {
@@ -50,46 +50,64 @@ class ConversationActivityTest {
           "theme/theme-dark.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
-      for (var size : com.fablecode.ui.components.FButton.IconSize.values()) {
-        var icon = com.fablecode.ui.icon.LucideIcon.create(
-            com.fablecode.ui.icon.LucideIcon.Glyph.PLUS, 16, "");
-        var button = com.fablecode.ui.components.FButton.iconOnly(icon, size)
-            .tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
-        box.getChildren().add(button);
-        // 文字高度档与变体 API 不得污染方形模式。
-        button.size(com.fablecode.ui.components.FButton.Size.MINI)
-            .variant(com.fablecode.ui.components.FButton.Variant.PRIMARY);
-        root.applyCss();
-        root.layout();
-        double expectedBox = switch (size) {
-          case COMPACT -> 18;
-          case TOOL -> 28;
-          case ACTIVITY -> 32;
-        };
-        assertEquals(expectedBox, button.getBoxSize(), 0.01);
-        assertEquals(expectedBox, button.getWidth(), 0.01);
-        assertEquals(expectedBox, button.getHeight(), 0.01);
-        assertEquals(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY, button.getContentDisplay());
-        assertSame(icon, button.getGraphic());
-        assertFalse(button.getStyleClass().contains("f-button-primary"));
-        assertFalse(button.getStyleClass().contains("f-button-mini"));
-        assertEquals(button.getTooltip().getText(), button.getAccessibleText());
-        assertTrue(button.isFocusTraversable());
-        button.active(true);
-        assertTrue(button.isActive());
-        assertTrue(button.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("active")));
-        button.active(false);
-        assertFalse(button.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("active")));
-        var replacement = new javafx.scene.image.ImageView();
-        button.icon(replacement);
-        assertSame(replacement, button.getGraphic());
-        button.tooltip("");
-        assertNull(button.getTooltip());
-        assertEquals("", button.getAccessibleText());
-        button.setDisable(true);
-        root.applyCss();
-        assertEquals(0.4, button.getOpacity(), 0.001);
-      }
+      var icon = com.fablecode.ui.icon.LucideIcon.create(
+          com.fablecode.ui.icon.LucideIcon.Glyph.PLUS, 16, "");
+      var button = com.fablecode.ui.components.FButton.iconOnly(icon)
+          .tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
+      box.getChildren().add(button);
+      // 文字高度 API 与变体 API 不得污染方形模式。
+      button.buttonHeight(24).variant(com.fablecode.ui.components.FButton.Variant.PRIMARY);
+      root.applyCss();
+      root.layout();
+      // 默认盒 28 来自组件唯一默认值（样式表只给同一默认，验证属性确实落到布局）。
+      assertEquals(28, button.getBoxSize(), 0.01);
+      assertEquals(28, button.getWidth(), 0.01);
+      assertEquals(28, button.getHeight(), 0.01);
+      assertEquals(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY, button.getContentDisplay());
+      assertSame(icon, button.getGraphic());
+      assertFalse(button.getStyleClass().contains("f-button-primary"));
+      assertFalse(button.getStyleClass().contains("f-button"));
+      assertFalse(button.getStyleClass().contains("f-type-body"));
+      assertEquals(button.getTooltip().getText(), button.getAccessibleText());
+
+      // CSS（内联样式同样走 AUTHOR）覆盖盒边长。
+      button.setStyle("-fx-fablecode-button-box-size: 32;");
+      root.applyCss();
+      root.layout();
+      assertEquals(32, button.getBoxSize(), 0.01);
+      assertEquals(32, button.getWidth(), 0.01);
+
+      // 代码 set 优先于 CSS。
+      button.setBoxSize(18);
+      button.setStyle("-fx-fablecode-button-box-size: 40;");
+      root.applyCss();
+      root.layout();
+      assertEquals(18, button.getBoxSize(), 0.01);
+      assertEquals(18, button.getWidth(), 0.01);
+
+      // reset 交还 CSS：恢复最近一次样式表值。
+      button.resetBoxSize();
+      root.applyCss();
+      root.layout();
+      assertEquals(40, button.getBoxSize(), 0.01);
+      assertEquals(40, button.getWidth(), 0.01);
+
+      assertTrue(button.isFocusTraversable());
+      button.active(true);
+      assertTrue(button.isActive());
+      assertTrue(button.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("active")));
+      button.active(false);
+      assertFalse(button.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("active")));
+      var replacement = new javafx.scene.image.ImageView();
+      button.icon(replacement);
+      assertSame(replacement, button.getGraphic());
+      button.tooltip("");
+      assertNull(button.getTooltip());
+      assertEquals("", button.getAccessibleText());
+      button.setDisable(true);
+      root.applyCss();
+      assertEquals(0.4, button.getOpacity(), 0.001);
+
       var text = com.fablecode.ui.components.FButton.of(I18n.get(I18nKeys.UI_ERROR_OPEN_LOGS));
       text.icon(new javafx.scene.image.ImageView());
       box.getChildren().add(text);

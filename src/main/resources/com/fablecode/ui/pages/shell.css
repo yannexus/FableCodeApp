@@ -117,6 +117,11 @@
     -fx-alignment: center-left;
 }
 
+/* 发送 / 停止原为 Size.COMPACT：高度由 setButtonHeight(30) 给，字号留在 CSS。 */
+.fx-composer-bar .f-button {
+    -fx-font-size: 12.5px;
+}
+
 .fx-composer-hint {
     -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 12px;

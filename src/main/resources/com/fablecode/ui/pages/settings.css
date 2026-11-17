@@ -132,6 +132,12 @@
     -fx-padding: 12 0 0 0;
 }
 
+/* 工具栏 / 配置行的小按钮原为 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */
+.fx-settings-toolbar .f-button,
+.fx-config-row .f-button {
+    -fx-font-size: 11.5px;
+}
+
 /* Check command 结果行（原型 .check-result）：默认中性，成功绿色、失败危险色。 */
 .fx-check-result-text {
     -fx-font-size: 11.5px;

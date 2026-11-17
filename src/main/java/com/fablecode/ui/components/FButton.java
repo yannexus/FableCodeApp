@@ -25,11 +25,24 @@ import javafx.scene.layout.Region;
  * </p>
  *
  * <p>
- * <b>尺寸只有一个默认值，档位由 CSS 表达</b>：文字模式高度由
+ * <b>尺寸只有一个默认值，场景差异由 CSS 表达</b>：文字模式高度由
  * {@code -fx-fablecode-button-height}（默认 32）驱动，纯图标模式边长由
  * {@code -fx-fablecode-button-box-size}（默认 28）驱动。组件里没有
  * {@code Size} / {@code IconSize} 之类的「枚举 → 像素」对照表；需要小一号时，
  * 给按钮挂一个样式类并在 CSS 里写属性，或直接 {@code buttonHeight(24)} / {@code boxSize(18)}。
+ * </p>
+ *
+ * <p>
+ * <b>宽度没有默认值，跟着内容走</b>：文字模式宽度由文本、图标、{@code graphicTextGap} 与 padding
+ * 计算得出（JavaFX 的 {@code USE_COMPUTED_SIZE}），纯图标模式宽度等于 {@link #getBoxSize()}。
+ * 需要固定宽度时用 CSS {@code -fx-pref-width} 或 {@link javafx.scene.layout.Region#setPrefWidth(double)}；
+ * 需要填满父级时再给 {@code setMaxWidth(Double.MAX_VALUE)}。
+ * </p>
+ *
+ * <p>
+ * 宽度刻意不做成 {@link FStyleableDouble} 语义属性：它是布局结果而不是设计常量，固定宽度还会和
+ * i18n 文案长度天然冲突。注意宽度仍走 {@code Region} 标准属性，样式表的 {@code -fx-pref-width}
+ * 会压过 {@code setPrefWidth}——「set 优先于 CSS」只覆盖高度与纯图标盒边长。
  * </p>
  *
  * <p>
@@ -41,6 +54,9 @@ import javafx.scene.layout.Region;
  * FButton save = FButton.of("Save", FButton.Variant.PRIMARY);
  * FButton remove = FButton.of("Remove", FButton.Variant.DANGER).buttonHeight(24);
  * FButton more = FButton.iconOnly(FIcon.of(LucideIcon.Glyph.PLUS, "fx-tool-icon"));
+ * // 需要固定宽（例如对话框底栏）时：
+ * FButton fixed = FButton.of("OK");
+ * fixed.setPrefWidth(80);
  * }</pre>
  */
 public class FButton extends Button {
@@ -90,88 +106,7 @@ public class FButton extends Button {
     }
   }
 
-  /**
-   * 文字按钮高度档：只带样式类，不含像素值。
-   *
-   * <p>
-   * 高度真源是 {@code -fx-fablecode-button-height}；这里只负责把语义档位翻译成
-   * 「高度类 + 字号类」。换主题 / 换密度只改 CSS，不改枚举。
-   * </p>
-   */
-  public enum Size {
-    /** 32：默认。 */
-    NORMAL("f-button-normal", "f-type-body"),
-    /** 30：输入区 / 工具行里。 */
-    COMPACT("f-button-compact", "f-type-label-lg"),
-    /** 24：表格行内、字段旁。 */
-    MINI("f-button-mini", "f-type-small"),
-    /** 20：状态栏内联按钮（原型 {@code .sb-btn} 的 height:20 / font-size:11.5）。 */
-    TINY("f-button-tiny", "f-type-small");
-
-    /** 高度档样式类（base.css 写 -fx-fablecode-button-height）。 */
-    private final String styleClass;
-
-    /** 字号档样式类（typography.css）。 */
-    private final String typeClass;
-
-    Size(String styleClass, String typeClass) {
-      this.styleClass = styleClass;
-      this.typeClass = typeClass;
-    }
-
-    /**
-     * 取高度档样式类名。
-     *
-     * @return 样式类
-     */
-    public String styleClass() {
-      return styleClass;
-    }
-
-    /**
-     * 取字号档样式类名。
-     *
-     * @return 样式类
-     */
-    public String typeClass() {
-      return typeClass;
-    }
-  }
-
-  /**
-   * 纯图标按钮边长档：只带样式类，不含像素值。
-   *
-   * <p>
-   * 边长真源是 {@code -fx-fablecode-button-box-size}，由 base.css 的
-   * {@code .f-button-icon-only-*} 给出。
-   * </p>
-   */
-  public enum IconSize {
-    /** 18：页签关闭等紧凑工具。 */
-    COMPACT("f-button-icon-only-compact"),
-    /** 28：工具栏 / 面板头（默认）。 */
-    TOOL("f-button-icon-only-tool"),
-    /** 32：活动栏。 */
-    ACTIVITY("f-button-icon-only-activity");
-
-    /** 边长档样式类。 */
-    private final String styleClass;
-
-    IconSize(String styleClass) {
-      this.styleClass = styleClass;
-    }
-
-    /**
-     * 取边长档样式类名。
-     *
-     * @return 样式类
-     */
-    public String styleClass() {
-      return styleClass;
-    }
-  }
-
-  /* ==================== 唯一一份默认值 ==================== */
+  /* ==================== 唯一一份默认值（不再提供档位枚举） ==================== */
 
   /** 文字模式默认高度（原型 32）。 */
   private static final double DEFAULT_BUTTON_HEIGHT = 32;
@@ -202,9 +137,6 @@ public class FButton extends Button {
   /** 当前变体。 */
   private Variant variant = Variant.DEFAULT;
 
-  /** 当前高度档（只表达样式类）。 */
-  private Size size = Size.NORMAL;
-
   /** 前置图标槽（没有图标时为空）。 */
   private final Label iconSlot = new Label();
 
@@ -222,7 +154,7 @@ public class FButton extends Button {
    */
   public FButton(String text) {
     super(text);
-    getStyleClass().add("f-button");
+    getStyleClass().addAll("f-button", DEFAULT_TYPE_CLASS);
     setFocusTraversable(true);
     iconSlot.getStyleClass().add("f-button-icon");
     iconSlot.setMouseTransparent(true);
@@ -233,7 +165,6 @@ public class FButton extends Button {
     buttonHeight.addListener((observable, oldValue, newValue) -> applyHeight());
     boxSize.addListener((observable, oldValue, newValue) -> applyHeight());
     applyVariant();
-    applySize();
     applyHeight();
   }
 
@@ -265,29 +196,12 @@ public class FButton extends Button {
    * @return 按钮
    */
   public static FButton iconOnly(Node icon) {
-    return iconOnly(icon, IconSize.TOOL);
-  }
-
-  /**
-   * 纯图标工厂，指定边长档（边长仍由 CSS 决定）。
-   *
-   * @param icon 图标节点
-   * @param size 边长档
-   * @return 按钮
-   */
-  public static FButton iconOnly(Node icon, IconSize size) {
     Objects.requireNonNull(icon, "icon");
     FButton button = new FButton();
     button.iconOnly = true;
     // 两种内容模式互斥挂类，避免普通按钮的边框、padding、高度影响图标模式。
     button.getStyleClass().removeAll("f-button", DEFAULT_TYPE_CLASS, button.variant.styleClass());
-    for (Size candidate : Size.values()) {
-      button.getStyleClass().removeAll(candidate.styleClass(), candidate.typeClass());
-    }
     button.getStyleClass().add("f-button-icon-only");
-    if (size != null) {
-      button.getStyleClass().add(size.styleClass());
-    }
     button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
     button.setMnemonicParsing(false);
     button.applyHeight();
@@ -313,36 +227,6 @@ public class FButton extends Button {
    */
   public boolean isIconOnly() {
     return iconOnly;
-  }
-
-  /**
-   * 换高度档（只挂样式类；纯图标模式忽略）。
-   *
-   * @param value 高度档
-   * @return this
-   */
-  public FButton size(Size value) {
-    size = value == null ? Size.NORMAL : value;
-    applySize();
-    return this;
-  }
-
-  /**
-   * 取高度档。
-   *
-   * @return 高度档
-   */
-  public Size size() {
-    return size;
-  }
-
-  /**
-   * 切成 24 高的小按钮。
-   *
-   * @return this（链式）
-   */
-  public FButton mini() {
-    return size(Size.MINI);
   }
 
   /**
@@ -529,18 +413,6 @@ public class FButton extends Button {
    */
   private void applyVariant() {
     setWrapText(false);
-  }
-
-  /**
-   * 把高度档 + 字号档落到样式类；纯图标模式不挂文字档位。
-   */
-  private void applySize() {
-    for (Size candidate : Size.values()) {
-      getStyleClass().removeAll(candidate.styleClass(), candidate.typeClass());
-    }
-    if (!iconOnly) {
-      getStyleClass().addAll(size.styleClass(), size.typeClass());
-    }
   }
 
   /**

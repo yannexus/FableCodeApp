@@ -42,6 +42,7 @@
 .fx-session-details {
     -fx-background-color: transparent;
     -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-font-size: 11.5px;
     -fx-padding: 0 4;
     -fx-background-radius: 4;
     -fx-border-color: transparent;
@@ -77,6 +78,7 @@
     -fx-border-radius: 10;
     -fx-background-radius: 10;
     -fx-text-fill: -fx-fablecode-text-warning;
+    -fx-font-size: 11.5px;
     -fx-padding: 0 7;
     -fx-min-height: 18;
     -fx-pref-height: 18;
@@ -107,6 +109,8 @@
 /* ---------- 输入器 ---------- */
 .fx-chip-button {
     -fx-fablecode-button-height: 24;
+    /* 高度由属性驱动；字号属于排版，仍用阶梯值（原 Size.MINI 的 11.5）。 */
+    -fx-font-size: 11.5px;
     -fx-background-color: transparent;
     -fx-border-color: -fx-fablecode-border;
     -fx-border-radius: 5;
@@ -318,6 +322,11 @@
     -fx-background-color: -fx-fablecode-sunken;
     -fx-border-color: -fx-fablecode-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
+}
+
+/* 审批底部按钮原为 Size.COMPACT（30 高 / 12.5px 字），高度由 setButtonHeight(30) 给，字号留在 CSS。 */
+.fx-approval-foot .f-button {
+    -fx-font-size: 12.5px;
 }
 
 .fx-approval-result {
