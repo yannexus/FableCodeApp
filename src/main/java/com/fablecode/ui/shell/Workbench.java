@@ -98,8 +98,8 @@ public final class Workbench extends StackPane {
   /** 抽屉图标边长。 */
   private static final double DRAWER_ICON = 14;
 
-  /** 活动栏图标边长。 */
-  private static final double ACTIVITY_ICON = 20;
+  /** 活动栏图标边长（与 FButton.IconSize.ACTIVITY 的 16 同档）。 */
+  private static final double ACTIVITY_ICON = 16;
 
   /** 面板空态图标边长。 */
   private static final double PANEL_ICON = 24;
@@ -508,7 +508,8 @@ public final class Workbench extends StackPane {
    */
   private double maxPanelWidth(FSidePanel panel) {
     FSidePanel other = panel == leftPanel ? rightPanel : leftPanel;
-    double free = Math.max(0, root.getWidth() - 96);
+    // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fablex-activity-width；原为 2 × 48）
+    double free = Math.max(0, root.getWidth() - 88);
     double otherWidth = other.isCollapsed() ? 0 : other.panelWidth();
     double dynamic = free - otherWidth - 320;
     return Math.max(panel.side().minWidth(),

@@ -42,7 +42,8 @@
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .modal-titlebar .spacer{flex:1}
-.modal-titlebar .btn-win.close{height:40px;width:46px;border-radius:0}
+/* 子窗口关闭按钮与主窗口同宽 44、同款 18 栅格图标（继承 09-buttons.css 的 .btn-win svg），不再留 46 例外 */
+.modal-titlebar .btn-win.close{height:40px;width:44px;border-radius:0}
 .modal-body{padding:16px 18px 18px}
 /* 正文顶部只留「语义色图标 + 一句副标题」：标题已在窗口标题栏，不能重复。 */
 .modal-head{display:flex;align-items:flex-start;gap:10px;padding:0 0 10px}

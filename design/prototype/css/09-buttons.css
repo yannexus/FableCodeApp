@@ -92,15 +92,15 @@
 }
 .btn.btn-tool svg{width:16px;height:16px}
 
-/* ---------- 活动栏图标 36×36 ---------- */
+/* ---------- 活动栏图标 32×32 ---------- */
 .btn.btn-act{
   --b-bg:transparent;     --b-fg:var(--text-3); --b-bd:transparent;
   --b-bg-h:var(--raised); --b-fg-h:var(--text); --b-bd-h:transparent;
   --b-bg-a:var(--sunken); --b-fg-a:var(--text); --b-bd-a:transparent;
-  position:relative;width:36px;height:36px;padding:0;display:grid;place-items:center;
+  position:relative;width:32px;height:32px;padding:0;display:grid;place-items:center;
   border:none;border-radius:var(--r);
 }
-.btn.btn-act svg{width:20px;height:20px}
+.btn.btn-act svg{width:16px;height:16px}
 .btn.btn-act.on{
   --b-bg:var(--accent-soft); --b-fg:var(--text);
   --b-bg-h:var(--accent-soft); --b-fg-h:var(--text);

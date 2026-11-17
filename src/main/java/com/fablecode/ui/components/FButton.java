@@ -139,8 +139,8 @@ public class FButton extends Button {
     COMPACT(18, 12, "compact"),
     /** 28×28，推荐图标 16：工具栏和面板头。 */
     TOOL(28, 16, "tool"),
-    /** 36×36，推荐图标 20：活动栏。 */
-    ACTIVITY(36, 20, "activity");
+    /** 32×32，推荐图标 16：活动栏。 */
+    ACTIVITY(32, 16, "activity");
 
     /** 按钮边长。 */
     private final double boxSize;

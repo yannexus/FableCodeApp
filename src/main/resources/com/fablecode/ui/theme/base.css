@@ -79,6 +79,8 @@
 /*
  * 三枚系统按钮的共用外观：宽度固定，高度等于标题栏（整格可点）。
  * 尺寸只在这里定义 —— Java 侧不再持有 44×38 这类几何常量。
+ * 主窗口与弹窗（.f-dialog-window）共用 FTitleBarButton，因此**子窗口关闭按钮同宽 44**，
+ * 不允许再给弹窗写 46 例外；活动栏宽度也从 -fx-fablex-title-button-width 派生。
  */
 .f-title-button {
     -fx-min-width: -fx-fablex-title-button-width;
@@ -901,7 +903,7 @@
 /* ==================== B2 结构件 ==================== */
 /*
  * 结构件只回答「一块区域怎么摆」，不认业务语义。
- * 度量照 FableCode 原型：活动栏 48 / 面板头 40 / 状态栏 24 / 抽屉 200 / 标签条 32 / 导航 200。
+ * 度量照 FableCode 原型：活动栏 44 / 面板头 40 / 状态栏 24 / 抽屉 200 / 标签条 32 / 导航 200。
  * 所有颜色仍然只引用 token（RULES §3）。
  */
 
@@ -979,29 +981,35 @@
     -fx-shape: "";
 }
 
-/* ---------- FActivityBar（48 宽） ---------- */
+/* ---------- FActivityBar（44 宽） ---------- */
 
 /*
- * 活动栏 48 宽 + 6 的上下内边距（原型 .activity width:48 padding:6px 0）。
+ * 活动栏 44 宽 + 6 的上下内边距（原型 .activity width:44 padding:6px 0）。
+ * 宽度真源在 tokens.css 的 -fx-fablex-activity-width（= 关闭按钮宽度）；此处由 CSS 驱动，
+ * FActivityBar.java 的 BAR_WIDTH 必须同值（AUTHOR 样式表会覆盖 Java setter，详见该类注释）。
  *
  * 与面板相邻的 1px 线用**背景层**画，不用 border：JavaFX 的 border 属于 insets，会从内容宽度里
- * 吃掉 1px（48 → 47），36 的按钮随之落在 x=5.5 的半像素上，2px 指示条被抗锯齿摊成 3px 且左右不对称。
- * 原型是 border-box：48 里含这 1px 线，内容 47 —— 视觉等价于这里的「48 内容 + 1px 覆盖层」。
+ * 吃掉 1px（44 → 43），32 的按钮随之落在 x=5.5 的半像素上，2px 指示条被抗锯齿摊成 3px 且左右不对称。
+ * 原型是 border-box：44 里含这 1px 线，内容 43 —— 视觉等价于这里的「44 内容 + 1px 覆盖层」。
  */
 .f-activity-bar {
+    /* 宽度由 token 统一给出（与关闭按钮同宽），min / pref / max 一起锁死 */
+    -fx-min-width: -fx-fablex-activity-width;
+    -fx-pref-width: -fx-fablex-activity-width;
+    -fx-max-width: -fx-fablex-activity-width;
     /* 层序：底色在前（先画＝在底），1px 线在后（后画＝盖在上面）。JavaFX 多层背景按声明顺序绘制，
        与 CSS「第一个在最上」的直觉相反；写反了线会被不透明的底色整条盖掉（HB-023）。 */
     -fx-background-color: -fx-fablex-control-background, -fx-fablex-border;
-    -fx-background-insets: 0, 0 0 0 47;
+    -fx-background-insets: 0, 0 0 0 43;
     -fx-padding: 6 0 6 0;
 }
 
 /* 左栏：线在右缘；右栏：线在左缘（原型 .activity.left / .right 的 border-right / border-left） */
 .f-activity-bar-right {
-    -fx-background-insets: 0, 0 47 0 0;
+    -fx-background-insets: 0, 0 43 0 0;
 }
 
-/* 项容器 48×36：按钮 36 居中，两侧各留 6；容器自己的背景留给选中指示条 */
+/* 项容器 44×36：按钮 32 居中，两侧各留 6；容器自己的背景留给选中指示条 */
 .f-activity-item {
     -fx-background-color: transparent;
     -fx-background-radius: 1;
@@ -1010,18 +1018,18 @@
 /*
  * 选中指示条 = 原型 .act-btn.active::before：
  *   width:2px; top:9px; bottom:9px; border-radius:1px;
- *   left:-6px（左栏）/ right:-6px（右栏）—— 即贴在 48 栏的最外缘。
- * 这里用背景层表达：48×36 的项里挖出 2×18 的色块（左右各差 46/0 或 0/46），
+ *   left:-6px（左栏）/ right:-6px（右栏）—— 即贴在 44 栏的最外缘。
+ * 这里用背景层表达：44×36 的项里挖出 2×18 的色块（左右各差 42/0 或 0/42），
  * 尺寸、圆角、位置全部落在整数像素上，不会像半像素那样被抗锯齿摊成 3px。
  */
 .f-activity-bar-left .f-activity-item:active {
     -fx-background-color: -fx-fablex-color-primary;
-    -fx-background-insets: 9 46 9 0;
+    -fx-background-insets: 9 42 9 0;
 }
 
 .f-activity-bar-right .f-activity-item:active {
     -fx-background-color: -fx-fablex-color-primary;
-    -fx-background-insets: 9 0 9 46;
+    -fx-background-insets: 9 0 9 42;
 }
 
 /* 底部工具组上方的短分隔线：24 宽，不撑满整栏 */

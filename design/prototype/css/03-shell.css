@@ -31,8 +31,8 @@ body.is-small .app{
 /* ---------- Workbench row ---------- */
 .workbench{flex:1;min-height:0;display:flex}
 
-/* ---------- Activity bars (48) ---------- */
-.activity{width:48px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:var(--surface)}
+/* ---------- Activity bars (44，与标题栏关闭按钮同宽) ---------- */
+.activity{width:44px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;background:var(--surface)}
 .activity.left{border-right:1px solid var(--border)}
 .activity.right{border-left:1px solid var(--border)}
 .activity .grow{flex:1}

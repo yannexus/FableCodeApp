@@ -16,7 +16,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
- * 左右活动栏：48 宽，竖向图标按钮组，底部工具组用分隔线隔开。
+ * 左右活动栏：44 宽，竖向图标按钮组，底部工具组用分隔线隔开。
  *
  * <p>
  * 只负责「按钮怎么排、当前哪个分区被选中」，不认分区语义（会话 / 文件 / 设置都由调用方给 id）。
@@ -36,13 +36,18 @@ import javafx.scene.layout.VBox;
  */
 public class FActivityBar extends VBox {
 
-  /** 栏宽（原型 {@code .activity} 48）。 */
-  private static final double BAR_WIDTH = 48;
+  /*
+   * 栏宽真源在 tokens.css 的 -fx-fablex-activity-width（= 关闭按钮 44），base.css 的 .f-activity-bar
+   * 用它驱动 min/pref/max。Java 侧这两个常量必须与 token 同值，仅作无样式表时的兜底；
+   * 有样式表时 AUTHOR 规则会覆盖下面的 setPrefWidth（见构造器注释），改宽度请改 token。
+   */
+  /** 栏宽（原型 {@code .activity} 44）。 */
+  private static final double BAR_WIDTH = 44;
 
-  /** 按钮项占位宽（与栏同宽 48，指示条才贴得到栏边缘；按钮本身 36 由 FButton.IconSize.ACTIVITY 定）。 */
-  private static final double ITEM_WIDTH = 48;
+  /** 按钮项占位宽（与栏同宽 44，指示条才贴得到栏边缘；按钮本身 32 由 FButton.IconSize.ACTIVITY 定）。 */
+  private static final double ITEM_WIDTH = 44;
 
-  /** 按钮项高（原型 {@code .act-btn} 36）。 */
+  /** 按钮项高（36；按钮盒 32 由 FButton.IconSize.ACTIVITY 定）。 */
   private static final double ITEM_HEIGHT = 36;
 
   /** 底部工具组上方的分隔线宽（原型 24，不撑满整栏）。 */
@@ -111,6 +116,8 @@ public class FActivityBar extends VBox {
     this.side = Objects.requireNonNull(side, "side");
     getStyleClass().addAll("f-activity-bar", "f-activity-bar-" + side.suffix());
     setAlignment(Pos.TOP_CENTER);
+    // 宽度真源在 CSS（tokens.css → base.css 的 .f-activity-bar），AUTHOR 样式表会覆盖这里的
+    // setter；以下三行只是无样式表时的兜底，BAR_WIDTH 必须与 -fx-fablex-activity-width 同值。
     setMinWidth(BAR_WIDTH);
     setPrefWidth(BAR_WIDTH);
     setMaxWidth(BAR_WIDTH);
@@ -171,8 +178,8 @@ public class FActivityBar extends VBox {
       throw new IllegalArgumentException("活动栏 id 重复：" + id);
     }
 
-    // 按钮 36×36 居中在 48 的项里（原型 .act-btn 在 .activity 里 align-items:center，两侧各留 6）。
-    // 不要放宽 max 宽：StackPane 会把子节点撑到可用宽度，激活底色就会从 36×36 变成整条 48。
+    // 按钮 32×32 居中在 44 的项里（原型 .act-btn 在 .activity 里 align-items:center，两侧各留 6）。
+    // 不要放宽 max 宽：StackPane 会把子节点撑到可用宽度，激活底色就会从 32×32 变成整条 44。
     FButton button = FButton.iconOnly(icon, FButton.IconSize.ACTIVITY);
     button.tooltip(tooltip);
 

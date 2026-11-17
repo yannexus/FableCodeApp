@@ -2,15 +2,23 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.FxWindow;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FSidePanel;
 import com.fablecode.ui.components.FTabBar;
 import com.fablecode.ui.components.FTabItem;
+import com.fablecode.ui.dialog.FxDialog;
+import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.Region;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -100,6 +108,72 @@ class WorkbenchActivityBarTest {
             assertEquals(I18n.get(I18nKeys.SESSIONS_NEW), created.title(),
                 "新页签标题应为 New session");
             assertNotEquals("session", created.id(), "新页签不能复用旧页签 id");
+        });
+    }
+
+    /**
+     * 宽度真源统一：主窗 / 子窗关闭按钮、左右活动栏都是 44；活动栏按钮盒 32、图标 16。
+     *
+     * <p>样式表必须真实应用（AUTHOR 规则会覆盖 Java setter），所以每个场景都走 applyCss + 布局。</p>
+     */
+    @Test
+    void activityBarsAndCloseButtonsShareWidth44() throws Exception {
+        fx(() -> {
+            final double width = 44;
+
+            // 主窗口：复用生产的 FxWindow（自带 tokens / base / theme 样式表与自绘标题栏）。
+            Stage mainStage = new Stage();
+            FxWindow mainWindow = FxWindow.attach(mainStage);
+            Parent mainRoot = mainWindow.scene().getRoot();
+            mainRoot.applyCss();
+            ((Region) mainRoot).resize(1200, 800);
+            mainRoot.layout();
+            assertEquals(width, mainWindow.titleBar().closeButton().getWidth(), 0.01,
+                "主窗口关闭按钮宽应为 44");
+
+            // 活动栏：Workbench 本身没有 Scene，挂一张同款样式表的场景再量。
+            Workbench workbench = new Workbench("no-project");
+            Scene scene = new Scene(workbench, 1200, 800);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                    "theme/theme-dark.css")) {
+                scene.getStylesheets()
+                    .add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+            }
+            workbench.applyCss();
+            workbench.resize(1200, 800);
+            workbench.layout();
+            FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
+            FActivityBar right = (FActivityBar) workbench.lookup(".f-activity-bar-right");
+            assertNotNull(left, "找不到左侧活动栏");
+            assertNotNull(right, "找不到右侧活动栏");
+            assertEquals(width, left.getWidth(), 0.01, "左侧活动栏宽应为 44");
+            assertEquals(width, right.getWidth(), 0.01, "右侧活动栏宽应为 44");
+            assertEquals(mainWindow.titleBar().closeButton().getWidth(), left.getWidth(), 0.01,
+                "左活动栏应与主窗关闭按钮同宽");
+            assertEquals(mainWindow.titleBar().closeButton().getWidth(), right.getWidth(), 0.01,
+                "右活动栏应与主窗关闭按钮同宽");
+
+            // 按钮盒 32（FButton.IconSize.ACTIVITY）与图标 16（Workbench.ACTIVITY_ICON）。
+            FButton workspace = left.item("workspace");
+            assertNotNull(workspace, "找不到工作区按钮");
+            assertEquals(32, workspace.getWidth(), 0.01, "活动栏按钮盒应为 32");
+            assertEquals(32, workspace.getHeight(), 0.01, "活动栏按钮盒应为 32");
+            assertEquals(FButton.IconSize.ACTIVITY.boxSize(), workspace.getWidth(), 0.01);
+            assertEquals(16, FButton.IconSize.ACTIVITY.iconSize(), 0.01,
+                "活动栏图标档应为 16");
+            Node icon = workspace.getGraphic();
+            assertNotNull(icon, "工作区按钮应有图标");
+            assertEquals(16, icon.getLayoutBounds().getWidth(), 0.01, "活动栏图标视口应为 16");
+            assertEquals(16, icon.getLayoutBounds().getHeight(), 0.01, "活动栏图标视口应为 16");
+
+            // 子窗口：FxDialog 与主窗共用 FTitleBarButton / .f-title-button，关闭按钮同宽 44。
+            FxDialog dialog = FxDialog.of("Dialog", "subtitle");
+            Parent dialogRoot = dialog.window().scene().getRoot();
+            dialogRoot.applyCss();
+            ((Region) dialogRoot).resize(560, 400);
+            dialogRoot.layout();
+            assertEquals(width, dialog.window().titleBar().closeButton().getWidth(), 0.01,
+                "子窗口关闭按钮宽应为 44");
         });
     }
 }

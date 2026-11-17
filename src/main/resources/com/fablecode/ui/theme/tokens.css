@@ -131,4 +131,6 @@
     -fx-fablex-title-gap: 8px;
     /* 单枚系统按钮宽度（原型 .win-btn 44） */
     -fx-fablex-title-button-width: 44px;
+    /* 左右活动栏宽度：与系统按钮同宽（同一条视觉节拍）；宽度真源，base.css 的 .f-activity-bar 引用它 */
+    -fx-fablex-activity-width: -fx-fablex-title-button-width;
 }
