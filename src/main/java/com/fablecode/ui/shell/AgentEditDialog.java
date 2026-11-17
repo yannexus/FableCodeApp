@@ -75,7 +75,7 @@ final class AgentEditDialog {
     commandField.setMaxWidth(Double.MAX_VALUE);
     HBox.setHgrow(commandField, Priority.ALWAYS);
     FButton check = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK))
-        .size(FButton.Size.MINI);
+        .buttonHeight(24);
     HBox commandRow = new HBox(8, commandField, check);
     commandRow.setAlignment(Pos.CENTER_LEFT);
     FField command = FField.of(I18n.get(I18nKeys.UI_AGENT_EDIT_COMMAND), commandRow)
@@ -103,7 +103,7 @@ final class AgentEditDialog {
     if (!adding) {
       existing.env().forEach((key, value) -> envRows.getChildren().add(envRow(envRows, key, value)));
     }
-    FButton addEnv = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_ENV_ADD)).size(FButton.Size.MINI);
+    FButton addEnv = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_ENV_ADD)).buttonHeight(24);
     // 新增行插在按钮之前，按钮永远在最后一行——否则加第二条时视觉顺序会乱
     addEnv.setOnAction(event -> envRows.getChildren().add(
         envRows.getChildren().indexOf(addEnv), envRow(envRows, "", "")));
@@ -255,7 +255,7 @@ final class AgentEditDialog {
     HBox.setHgrow(valueField, Priority.ALWAYS);
     valueField.setMaxWidth(Double.MAX_VALUE);
     FButton remove = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_ENV_REMOVE))
-        .size(FButton.Size.MINI);
+        .buttonHeight(24);
     HBox row = new HBox(8, keyField, valueField, remove);
     row.setAlignment(Pos.CENTER_LEFT);
     // 「Add variable」按钮不在这行里，删行不会把它一起带走（删完只剩它也是合法状态）

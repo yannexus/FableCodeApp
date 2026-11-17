@@ -153,14 +153,12 @@ class WorkbenchActivityBarTest {
             assertEquals(mainWindow.titleBar().closeButton().getWidth(), right.getWidth(), 0.01,
                 "右活动栏应与主窗关闭按钮同宽");
 
-            // 按钮盒 32（FButton.IconSize.ACTIVITY）与图标 20（FButton.IconSize.ACTIVITY.iconSize）。
+            // 按钮盒 32（.f-activity-item .f-button-icon-only）与图标 20（活动栏图标常量）。
             FButton workspace = left.item("workspace");
             assertNotNull(workspace, "找不到工作区按钮");
             assertEquals(32, workspace.getWidth(), 0.01, "活动栏按钮盒应为 32");
             assertEquals(32, workspace.getHeight(), 0.01, "活动栏按钮盒应为 32");
-            assertEquals(FButton.IconSize.ACTIVITY.boxSize(), workspace.getWidth(), 0.01);
-            assertEquals(20, FButton.IconSize.ACTIVITY.iconSize(), 0.01,
-                "活动栏图标档应为 20");
+            assertEquals(32, workspace.getBoxSize(), 0.01, "活动栏按钮边长由 CSS 定为 32");
             Node icon = workspace.getGraphic();
             assertNotNull(icon, "工作区按钮应有图标");
             assertEquals(20, icon.getLayoutBounds().getWidth(), 0.01, "活动栏图标视口应为 20");

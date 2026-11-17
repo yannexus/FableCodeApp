@@ -18,6 +18,7 @@ import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.components.FActivityBar;
 import com.fablecode.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
+import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.components.FSidePanel;
@@ -92,23 +93,8 @@ public final class Workbench extends StackPane {
   /** 状态栏按钮选中类。 */
   private static final String ON = "on";
 
-  /** 状态栏图标边长。 */
-  private static final double STATUS_ICON = 13;
-
-  /** 抽屉图标边长。 */
-  private static final double DRAWER_ICON = 14;
-
-  /** 面板空态图标边长。 */
-  private static final double PANEL_ICON = 24;
-
-  /** 会话空态图标边长。 */
-  private static final double EMPTY_ICON = 28;
-
   /** 预览场景的示例项目名（与原型 .btn-project 的 pname 一致，仅开发期 fixture 使用）。 */
   private static final String PREVIEW_PROJECT_NAME = "fablecode";
-
-  /** 页签图标边长。 */
-  private static final double TAB_ICON = 14;
 
   /** 根布局。 */
   private final VBox root = new VBox();
@@ -798,7 +784,7 @@ public final class Workbench extends StackPane {
       sessionTabs.put(id, tab);
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, title,
-          LucideIcon.create(LucideIcon.Glyph.MESSAGE, TAB_ICON, "fx-tab-icon")), true);
+          FIcon.of(LucideIcon.Glyph.MESSAGE, "fx-tab-icon")), true);
     } else {
       pane.setSessionTitle(title);
       if (tabBar.item(id) != null) {
@@ -1009,7 +995,7 @@ public final class Workbench extends StackPane {
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
     FTabItem item = FTabItem.of(id, title,
-            LucideIcon.create(LucideIcon.Glyph.FILE_CODE, TAB_ICON, "fx-tab-icon"))
+            FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-tab-icon"))
         .tooltip(path);
     if (file.modified()) {
       item.status(FTabItem.Status.MOD);
@@ -1079,7 +1065,7 @@ public final class Workbench extends StackPane {
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
-          LucideIcon.create(LucideIcon.Glyph.SETTINGS, TAB_ICON, "fx-tab-icon")), true);
+          FIcon.of(LucideIcon.Glyph.SETTINGS, "fx-tab-icon")), true);
     }
     pane.showPane(paneId);
     pane.setAgentsState(state);
@@ -1103,7 +1089,7 @@ public final class Workbench extends StackPane {
    * 无页签空态（原型 {@code .empty-pane}）。
    */
   private Node emptyPane() {
-    Node icon = LucideIcon.create(LucideIcon.Glyph.PANEL_LEFT, EMPTY_ICON, "fx-empty-icon");
+    Node icon = FIcon.of(LucideIcon.Glyph.PANEL_LEFT, "fx-empty-icon");
     Label title = new Label(I18n.get(I18nKeys.UI_EMPTY_PANE_TITLE));
     title.getStyleClass().add("fx-empty-title");
     Label body = new Label(I18n.get(I18nKeys.UI_EMPTY_PANE_BODY));
@@ -1112,12 +1098,12 @@ public final class Workbench extends StackPane {
     body.setMaxWidth(420);
 
     FButton newSession = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_NEW_SESSION))
-        .icon(LucideIcon.create(LucideIcon.Glyph.PLUS, 15, "fx-button-icon-shape"));
+        .icon(FIcon.of(LucideIcon.Glyph.PLUS, "fx-button-icon-shape"));
     newSession.setOnAction(event -> newSession());
     String openTarget = emptyPaneFile();
     FButton openFile = FButton.of(I18n.get(I18nKeys.UI_EMPTY_PANE_OPEN_FILE,
             fileNameOf(openTarget)))
-        .icon(LucideIcon.create(LucideIcon.Glyph.FILE_CODE, 15, "fx-button-icon-shape"));
+        .icon(FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-button-icon-shape"));
     openFile.setOnAction(event -> openFileTab(openTarget));
     openFile.setVisible(!openTarget.isBlank());
     openFile.setManaged(!openTarget.isBlank());
@@ -1139,7 +1125,7 @@ public final class Workbench extends StackPane {
    * 会话空态（原型 {@code .empty}）。
    */
   private Node emptyState(String title, String body) {
-    Node icon = LucideIcon.create(LucideIcon.Glyph.MESSAGE, EMPTY_ICON, "fx-empty-icon");
+    Node icon = FIcon.of(LucideIcon.Glyph.MESSAGE, "fx-empty-icon");
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-empty-title");
     Label bodyLabel = new Label(body);
@@ -1156,12 +1142,12 @@ public final class Workbench extends StackPane {
    * 初始化活动栏。
    */
   private void initActivityBars() {
-    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
+    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
-    leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
+    leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SESSIONS));
     leftBar.addBottomItem(ITEM_SETTINGS,
-        lucide(LucideIcon.Glyph.SETTINGS, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
+        lucide(LucideIcon.Glyph.SETTINGS, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SETTINGS));
     leftBar.setOnSelected(id -> {
       if (syncingBar) {
@@ -1174,7 +1160,7 @@ public final class Workbench extends StackPane {
       toggleLeftPanel(id);
     });
 
-    rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
+    rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_GIT));
     rightBar.setOnSelected(id -> {
       // 程序化清空选中时不应再切换面板；用户点击才 toggle。
@@ -1287,7 +1273,7 @@ public final class Workbench extends StackPane {
     rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
     rightPanel.setContent(gitPanel);
     FButton refresh = FButton.iconOnly(
-        LucideIcon.create(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
+        FIcon.of(LucideIcon.Glyph.REFRESH, "fx-tool-icon"));
     refresh.tooltip(I18n.get(I18nKeys.UI_GIT_REFRESH));
     refresh.setOnAction(event -> refreshWorkspace());
     rightPanel.tools().getChildren().add(refresh);
@@ -1352,7 +1338,7 @@ public final class Workbench extends StackPane {
    */
   private void setPanelTools(String firstTooltip, Runnable firstAction, String secondTooltip) {
     leftPanel.tools().getChildren().clear();
-    FButton add = FButton.iconOnly(lucide(LucideIcon.Glyph.PLUS, 16, "fx-tool-icon"));
+    FButton add = FButton.iconOnly(lucide(LucideIcon.Glyph.PLUS, "fx-tool-icon"));
     add.tooltip(firstTooltip);
     // 页签栏右侧的「新建会话」已移除，会话面板标题行的 + 是常驻入口。
     if (firstAction != null) {
@@ -1360,7 +1346,7 @@ public final class Workbench extends StackPane {
     }
     leftPanel.tools().getChildren().add(add);
     if (secondTooltip != null) {
-      FButton refresh = FButton.iconOnly(lucide(LucideIcon.Glyph.REFRESH, 16, "fx-tool-icon"));
+      FButton refresh = FButton.iconOnly(lucide(LucideIcon.Glyph.REFRESH, "fx-tool-icon"));
       refresh.tooltip(secondTooltip);
       refresh.setOnAction(event -> refreshWorkspace());
       leftPanel.tools().getChildren().add(refresh);
@@ -1371,7 +1357,7 @@ public final class Workbench extends StackPane {
    * 面板空态（原型 {@code .panel-empty}）。
    */
   private Node panelEmpty(LucideIcon.Glyph glyph, String title, String body) {
-    Node icon = lucide(glyph, PANEL_ICON, "fx-panel-empty-icon");
+    Node icon = lucide(glyph, "fx-panel-empty-icon");
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-panel-empty-title");
     Label bodyLabel = new Label(body);
@@ -1389,13 +1375,12 @@ public final class Workbench extends StackPane {
    */
   private void initDrawer() {
     drawer.addTab(DRAWER_OUTPUT, I18n.get(I18nKeys.DRAWER_OUTPUT),
-        lucide(LucideIcon.Glyph.TERMINAL, DRAWER_ICON, "fx-drawer-tab-icon"));
+        lucide(LucideIcon.Glyph.TERMINAL, "fx-drawer-tab-icon"));
     drawer.addTab(DRAWER_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
-        lucide(LucideIcon.Glyph.SCROLL, DRAWER_ICON, "fx-drawer-tab-icon"));
+        lucide(LucideIcon.Glyph.SCROLL, "fx-drawer-tab-icon"));
 
     FButton collapse = FButton.iconOnly(
-        lucide(LucideIcon.Glyph.CHEVRON_DOWN, DRAWER_ICON, "fx-activity-icon"),
-        FButton.IconSize.TOOL);
+        lucide(LucideIcon.Glyph.CHEVRON_DOWN, "fx-activity-icon"));
     collapse.tooltip(I18n.get(I18nKeys.UI_DRAWER_COLLAPSE));
     collapse.setOnAction(event -> drawer.setCollapsed(true));
     drawer.tools().getChildren().add(collapse);
@@ -1453,8 +1438,7 @@ public final class Workbench extends StackPane {
    */
   private FButton statusButton(LucideIcon.Glyph glyph, String text, Runnable action) {
     FButton button = FButton.of(text, FButton.Variant.BARE)
-        .icon(lucide(glyph, STATUS_ICON, "fx-status-icon"))
-        .size(FButton.Size.TINY);
+        .icon(lucide(glyph, "fx-status-icon"));
     button.getStyleClass().add("fx-status-btn");
     button.setOnAction(event -> action.run());
     return button;
@@ -1513,9 +1497,9 @@ public final class Workbench extends StackPane {
    */
   public Node titleBarContent() {
     HBox project = new HBox(7,
-        lucide(LucideIcon.Glyph.FOLDER_OPEN, 16, "fx-title-project-icon"),
+        lucide(LucideIcon.Glyph.FOLDER_OPEN, "fx-title-project-icon"),
         projectName,
-        lucide(LucideIcon.Glyph.CHEVRON_DOWN, 14, "fx-title-project-chevron"));
+        lucide(LucideIcon.Glyph.CHEVRON_DOWN, "fx-title-project-chevron"));
     project.getStyleClass().add("fx-title-project");
     project.setAlignment(Pos.CENTER_LEFT);
     // 项目按钮：原型 .btn-project 打开 .project-pop（Open folder… + 当前工作区）
@@ -1864,13 +1848,13 @@ public final class Workbench extends StackPane {
         .tone(running ? FxDialog.Tone.DANGER
             : dirty ? FxDialog.Tone.WARN : FxDialog.Tone.ACCENT)
         .icon(lucide(running ? LucideIcon.Glyph.ALERT_CIRCLE : LucideIcon.Glyph.ALERT,
-            16, running ? "fx-branch-danger-icon" : "fx-branch-warning-icon"));
+            running ? "fx-branch-danger-icon" : "fx-branch-warning-icon"));
 
     HBox compare = new HBox(8,
-        lucide(LucideIcon.Glyph.GIT, 13, "fx-branch-compare-icon"),
+        lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
         branchCompareLabel(current, false),
-        lucide(LucideIcon.Glyph.CHEVRON_RIGHT, 13, "fx-branch-compare-arrow"),
-        lucide(LucideIcon.Glyph.GIT, 13, "fx-branch-compare-icon"),
+        lucide(LucideIcon.Glyph.CHEVRON_RIGHT, "fx-branch-compare-arrow"),
+        lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
         branchCompareLabel(target, true));
     compare.getStyleClass().add("fx-branch-compare");
     compare.setAlignment(Pos.CENTER_LEFT);
@@ -1881,7 +1865,7 @@ public final class Workbench extends StackPane {
       note.getStyleClass().add("fx-branch-note");
       note.setWrapText(true);
       note.setAlignment(Pos.TOP_LEFT);
-      note.setGraphic(lucide(LucideIcon.Glyph.ALERT, 14, "fx-branch-warning-icon"));
+      note.setGraphic(lucide(LucideIcon.Glyph.ALERT, "fx-branch-warning-icon"));
       dialog.addContent(note);
     }
     if (running) {
@@ -1889,7 +1873,7 @@ public final class Workbench extends StackPane {
       note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
       note.setWrapText(true);
       note.setAlignment(Pos.TOP_LEFT);
-      note.setGraphic(lucide(LucideIcon.Glyph.ALERT_CIRCLE, 14, "fx-branch-danger-icon"));
+      note.setGraphic(lucide(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
       dialog.addContent(note);
     }
 
@@ -1975,7 +1959,7 @@ public final class Workbench extends StackPane {
   private void rebuildProjectMenu() {
     projectPopover.clear();
     projectPopover.addItem(I18n.get(I18nKeys.UI_TITLEBAR_OPEN_FOLDER),
-        lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-popover-icon"), this::chooseWorkspace);
+        lucide(LucideIcon.Glyph.FOLDER_OPEN, "fx-popover-icon"), this::chooseWorkspace);
     projectPopover.addSeparator();
     projectPopover.addTitle(I18n.get(I18nKeys.UI_TITLEBAR_RECENT));
 
@@ -2000,7 +1984,7 @@ public final class Workbench extends StackPane {
       Path name = dir.getFileName();
       boolean current = projectRoot != null && dir.equals(projectRoot);
       projectPopover.addItem(name == null ? dir.toString() : name.toString(),
-              lucide(LucideIcon.Glyph.FOLDER, 14, "fx-popover-icon"), () -> switchWorkspace(dir))
+              lucide(LucideIcon.Glyph.FOLDER, "fx-popover-icon"), () -> switchWorkspace(dir))
           .checkable(true)
           .checked(current);
       if (++shown >= MAX_RECENT_WORKSPACES) {
@@ -2504,7 +2488,7 @@ public final class Workbench extends StackPane {
     channelPopover.onBeforeShow(() -> rebuildLogChannelMenu(channelPopover));
     channelPopover.attach(channel, FPopover.Placement.BELOW);
     FButton follow = FButton.iconOnly(
-        lucide(LucideIcon.Glyph.ARROW_DOWN, 14, "fx-log-follow-icon"), FButton.IconSize.COMPACT);
+        lucide(LucideIcon.Glyph.ARROW_DOWN, "fx-log-follow-icon"));
     follow.getStyleClass().add("fx-log-follow-button");
     follow.tooltip(I18n.get(I18nKeys.UI_LOG_FOLLOW));
     follow.setAccessibleText(I18n.get(I18nKeys.UI_LOG_FOLLOW));
@@ -2520,7 +2504,7 @@ public final class Workbench extends StackPane {
     Label count = new Label(I18n.get(I18nKeys.UI_LOG_BUFFER, logs.size()));
     count.getStyleClass().add("fx-log-count");
     FButton clear = FButton.iconOnly(
-        lucide(LucideIcon.Glyph.TRASH, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
+        lucide(LucideIcon.Glyph.TRASH, "fx-log-tool-icon"));
     clear.tooltip(I18n.get(I18nKeys.UI_LOG_CLEAR));
     clear.setOnAction(event -> {
       logEpoch++;
@@ -2531,10 +2515,10 @@ public final class Workbench extends StackPane {
       applyLogFilter();
     });
     FButton open = FButton.iconOnly(
-        lucide(LucideIcon.Glyph.FOLDER_OPEN, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
+        lucide(LucideIcon.Glyph.FOLDER_OPEN, "fx-log-tool-icon"));
     open.tooltip(I18n.get(I18nKeys.UI_LOG_OPEN_DIR));
     FButton export = FButton.iconOnly(
-        lucide(LucideIcon.Glyph.EXTERNAL, 14, "fx-log-tool-icon"), FButton.IconSize.COMPACT);
+        lucide(LucideIcon.Glyph.EXTERNAL, "fx-log-tool-icon"));
     export.tooltip(I18n.get(I18nKeys.UI_LOG_EXPORT));
     export.setDisable(true);
 
@@ -2575,8 +2559,7 @@ public final class Workbench extends StackPane {
    */
   private FButton logFilterButton(String text, String styleClass) {
     FButton button = FButton.of(text, FButton.Variant.DEFAULT)
-        .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-log-filter-icon"))
-        .size(FButton.Size.MINI);
+        .icon(lucide(LucideIcon.Glyph.CHEVRON_DOWN, "fx-log-filter-icon"));
     button.setContentDisplay(javafx.scene.control.ContentDisplay.RIGHT);
     button.getStyleClass().addAll("fx-log-filter", styleClass);
     return button;
@@ -2806,8 +2789,8 @@ public final class Workbench extends StackPane {
   /**
    * 造一个 Lucide 图标。
    */
-  private Node lucide(LucideIcon.Glyph glyph, double size, String style) {
-    return LucideIcon.create(glyph, size, style);
+  private FIcon lucide(LucideIcon.Glyph glyph, String style) {
+    return FIcon.of(glyph, style);
   }
 
   /**

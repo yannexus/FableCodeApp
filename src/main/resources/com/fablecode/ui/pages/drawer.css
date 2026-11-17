@@ -79,6 +79,15 @@
     -fx-alignment: center-left;
 }
 
+/* 日志工具条：文字过滤按钮 24 高，图标按钮 18 盒 */
+.fx-log-tools .f-button {
+    -fx-fablecode-button-height: 24;
+}
+
+.fx-log-tools .f-button-icon-only {
+    -fx-fablecode-button-box-size: 18;
+}
+
 .fx-log-filter-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
 .fx-log-tool-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
 .fx-log-follow-icon { -fx-stroke: -fx-fablecode-text-placeholder; }

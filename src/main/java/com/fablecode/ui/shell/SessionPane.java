@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FPopover;
 import com.fablecode.ui.components.FPulse;
 import com.fablecode.ui.components.FTextArea;
@@ -141,13 +142,13 @@ public final class SessionPane extends VBox {
 
   /** 发送按钮。 */
   private final FButton send = FButton.of(I18n.get(I18nKeys.UI_CHAT_SEND), FButton.Variant.PRIMARY)
-      .icon(LucideIcon.create(LucideIcon.Glyph.ARROW_UP, 15, "fx-send-icon"))
-      .size(FButton.Size.COMPACT);
+      .icon(FIcon.of(LucideIcon.Glyph.ARROW_UP, "fx-send-icon"))
+      .buttonHeight(30);
 
   /** 停止按钮。 */
   private final FButton stop = FButton.of(I18n.get(I18nKeys.UI_CHAT_STOP), FButton.Variant.DANGER)
-      .icon(LucideIcon.create(LucideIcon.Glyph.SQUARE, 13, "fx-stop-icon"))
-      .size(FButton.Size.COMPACT);
+      .icon(FIcon.of(LucideIcon.Glyph.SQUARE, "fx-stop-icon"))
+      .buttonHeight(30);
 
   /** 当前状态。 */
   private SessionState state = SessionState.IDLE;
@@ -250,16 +251,16 @@ public final class SessionPane extends VBox {
     titleLabel.getStyleClass().add("fx-session-title");
 
     detailsButton = FButton.of(I18n.get(I18nKeys.UI_SESSION_DETAILS), FButton.Variant.BARE)
-        .icon(LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-session-details-icon"))
-        .size(FButton.Size.MINI);
+        .icon(FIcon.of(LucideIcon.Glyph.CHEVRON_DOWN, "fx-session-details-icon"))
+        .buttonHeight(24);
     detailsButton.getStyleClass().add("fx-session-details");
     // 位置 / 开关都交给组件：这里只声明「向下展开」和「展开前重建内容」
     detailsPopover.attach(detailsButton, FPopover.Placement.BELOW)
         .onBeforeShow(this::rebuildDetails);
 
     approvalJump = FButton.of(I18n.get(I18nKeys.UI_APPROVAL_REVIEW), FButton.Variant.BARE)
-        .icon(LucideIcon.create(LucideIcon.Glyph.ALERT, 13, "fx-approval-jump-icon"))
-        .size(FButton.Size.TINY);
+        .icon(FIcon.of(LucideIcon.Glyph.ALERT, "fx-approval-jump-icon"))
+        .buttonHeight(20);
     approvalJump.getStyleClass().add("fx-approval-jump");
     approvalJump.setOnAction(event -> conversation.scrollToApproval());
 
@@ -314,11 +315,8 @@ public final class SessionPane extends VBox {
     // 快捷键说明从操作栏移到 Send：空闲时操作栏不再和输入区抢宽度。
     send.tooltip(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE));
 
-    agentChip.size(FButton.Size.MINI);
-    permissionChip.size(FButton.Size.MINI);
     agentChip.getStyleClass().addAll("fx-chip-button", "fx-agent-chip");
     permissionChip.getStyleClass().addAll("fx-chip-button", "fx-perm-chip");
-    modelChip.size(FButton.Size.MINI);
     modelChip.getStyleClass().add("fx-chip-button");
     // 原型 .btn-chip 的箭头是 SVG chevron-down，不是文本尖括号；三个芯片统一用 graphic 承载内容
     for (FButton chip : new FButton[] {agentChip, modelChip, permissionChip}) {

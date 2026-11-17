@@ -44,10 +44,10 @@ public class FActivityBar extends VBox {
   /** 栏宽（原型 {@code .activity} 44）。 */
   private static final double BAR_WIDTH = 44;
 
-  /** 按钮项占位宽（与栏同宽 44，指示条才贴得到栏边缘；按钮本身 32 由 FButton.IconSize.ACTIVITY 定）。 */
+  /** 按钮项占位宽（与栏同宽 44，指示条才贴得到栏边缘；按钮本身 32 由 -fx-fablecode-button-box-size 定）。 */
   private static final double ITEM_WIDTH = 44;
 
-  /** 按钮项高（36；按钮盒 32 由 FButton.IconSize.ACTIVITY 定）。 */
+  /** 按钮项高（36；按钮盒 32 由 -fx-fablecode-button-box-size 定）。 */
   private static final double ITEM_HEIGHT = 36;
 
   /** 底部工具组上方的分隔线宽（原型 24，不撑满整栏）。 */
@@ -180,7 +180,7 @@ public class FActivityBar extends VBox {
 
     // 按钮 32×32 居中在 44 的项里（原型 .act-btn 在 .activity 里 align-items:center，两侧各留 6）。
     // 不要放宽 max 宽：StackPane 会把子节点撑到可用宽度，激活底色就会从 32×32 变成整条 44。
-    FButton button = FButton.iconOnly(icon, FButton.IconSize.ACTIVITY);
+    FButton button = FButton.iconOnly(icon);
     button.tooltip(tooltip);
 
     // 选中指示条不建节点：原型是 .act-btn.active::before（2×18、圆角 1、贴栏边缘），

@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
@@ -118,8 +119,7 @@ public final class ApprovalView extends VBox {
     target.getStyleClass().add("fx-approval-mono");
     target.setWrapText(true);
     FButton copy = FButton.iconOnly(
-        LucideIcon.create(LucideIcon.Glyph.COPY, 13, "fx-approval-copy-icon"),
-        FButton.IconSize.TOOL);
+        FIcon.of(LucideIcon.Glyph.COPY, "fx-approval-copy-icon"));
     copy.getStyleClass().add("fx-approval-copy");
     copy.tooltip(I18n.get(I18nKeys.UI_APPROVAL_COPY_TARGET));
     HBox targetValue = new HBox(4, target, copy);
@@ -155,7 +155,7 @@ public final class ApprovalView extends VBox {
    */
   private Node foot(ApprovalRequest request) {
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_APPROVAL_CANCEL), FButton.Variant.DEFAULT)
-        .size(FButton.Size.COMPACT);
+        .buttonHeight(30);
     cancel.setOnAction(event -> onCancel.run());
 
     Region spacer = new Region();
@@ -165,7 +165,7 @@ public final class ApprovalView extends VBox {
     options.setAlignment(Pos.CENTER_RIGHT);
     for (ApprovalOption option : request.options()) {
       FButton button = FButton.of(option.label(), variantOf(option.kind()))
-          .size(FButton.Size.COMPACT);
+          .buttonHeight(30);
       button.setOnAction(event -> onDecision.accept(option));
       options.getChildren().add(button);
     }

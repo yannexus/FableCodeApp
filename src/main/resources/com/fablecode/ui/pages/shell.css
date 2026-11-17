@@ -133,12 +133,12 @@
 
 /* ---------- 状态栏内联按钮（原型 .sb-btn） ---------- */
 /*
- * 尺寸与字号不在这里写：高 20 / 字号 11.5 由 FButton.Size.TINY 给，且字号是**行内样式**，
- * CSS 的 -fx-font-size 盖不住（HB-027）。这里只管原型里 CSS 独有的那几条：
- * 图标与文字间距 5、图标 13、圆角 4 —— 其余（transparent 底 / 悬停 raised / 按下 sunken / 手型光标）
- * 都在 .f-button-bare 里。
+ * 原型 .sb-btn：高 20、字号 11.5。高度走 FButton 的语义属性，字号走排版层已声明的档位值；
+ * 其余（transparent 底 / 悬停 raised / 按下 sunken / 手型光标）都在 .f-button-bare 里。
  */
 .fx-status-btn {
+    -fx-fablecode-button-height: 20;
+    -fx-font-size: 11.5px;
     -fx-graphic-text-gap: 5;
     -fx-background-radius: 4;
     -fx-border-radius: 4;

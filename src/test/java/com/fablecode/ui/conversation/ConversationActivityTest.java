@@ -52,7 +52,7 @@ class ConversationActivityTest {
       }
       for (var size : com.fablecode.ui.components.FButton.IconSize.values()) {
         var icon = com.fablecode.ui.icon.LucideIcon.create(
-            com.fablecode.ui.icon.LucideIcon.Glyph.PLUS, size.iconSize(), "");
+            com.fablecode.ui.icon.LucideIcon.Glyph.PLUS, 16, "");
         var button = com.fablecode.ui.components.FButton.iconOnly(icon, size)
             .tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
         box.getChildren().add(button);
@@ -61,8 +61,14 @@ class ConversationActivityTest {
             .variant(com.fablecode.ui.components.FButton.Variant.PRIMARY);
         root.applyCss();
         root.layout();
-        assertEquals(size.boxSize(), button.getWidth(), 0.01);
-        assertEquals(size.boxSize(), button.getHeight(), 0.01);
+        double expectedBox = switch (size) {
+          case COMPACT -> 18;
+          case TOOL -> 28;
+          case ACTIVITY -> 32;
+        };
+        assertEquals(expectedBox, button.getBoxSize(), 0.01);
+        assertEquals(expectedBox, button.getWidth(), 0.01);
+        assertEquals(expectedBox, button.getHeight(), 0.01);
         assertEquals(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY, button.getContentDisplay());
         assertSame(icon, button.getGraphic());
         assertFalse(button.getStyleClass().contains("f-button-primary"));
@@ -91,7 +97,7 @@ class ConversationActivityTest {
       root.layout();
       assertEquals(32, text.getHeight(), 0.01);
       assertEquals(javafx.scene.control.ContentDisplay.LEFT, text.getContentDisplay());
-      assertNull(text.iconSize());
+      assertFalse(text.isIconOnly());
       assertTrue(text.getStyleClass().contains("f-button"));
     });
   }

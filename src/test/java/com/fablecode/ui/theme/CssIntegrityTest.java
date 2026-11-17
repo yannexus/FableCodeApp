@@ -81,6 +81,16 @@ class CssIntegrityTest {
   private static final Pattern TOKEN_REFERENCE =
       Pattern.compile("-fx-fablecode-[a-z0-9-]+");
 
+  /**
+   * 组件自定义属性：由组件的 {@code CssMetaData} 声明，不属于 token，不需要在 tokens.css 定义。
+   *
+   * <p>新增组件属性时同步加到这里；命名必须是 {@code -fx-fablecode-<组件>-<量>}。</p>
+   */
+  private static final Set<String> COMPONENT_PROPERTIES = Set.of(
+      "-fx-fablecode-button-height",
+      "-fx-fablecode-button-box-size",
+      "-fx-fablecode-icon-size");
+
   /** 字体族声明。 */
   private static final Pattern FONT_FAMILY = Pattern.compile("-fx-font-family\\s*:");
 
@@ -108,6 +118,9 @@ class CssIntegrityTest {
       Matcher matcher = TOKEN_REFERENCE.matcher(stripComments(read(path)));
       while (matcher.find()) {
         String token = matcher.group();
+        if (COMPONENT_PROPERTIES.contains(token)) {
+          continue;
+        }
         if (!defined.contains(token) && !missing.contains(path + " → " + token)) {
           missing.add(path + " → " + token);
         }

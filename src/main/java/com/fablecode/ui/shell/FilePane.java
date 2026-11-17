@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FBadge;
 import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FScrollPane;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.FilePreview;
@@ -61,7 +62,7 @@ public final class FilePane extends VBox {
    * 面包屑行。
    */
   private Node buildCrumb() {
-    Node icon = LucideIcon.create(LucideIcon.Glyph.FILE_CODE, 14, "fx-file-crumb-icon");
+    Node icon = FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-file-crumb-icon");
 
     crumbPath.getStyleClass().add("fx-file-crumb-path");
 
@@ -72,8 +73,8 @@ public final class FilePane extends VBox {
     meta.getStyleClass().add("fx-file-meta");
 
     FButton copy = FButton.of(I18n.get(I18nKeys.UI_FILE_COPY_PATH), FButton.Variant.DEFAULT)
-        .icon(LucideIcon.create(LucideIcon.Glyph.COPY, 13, "fx-file-copy-icon"))
-        .size(FButton.Size.MINI);
+        .icon(FIcon.of(LucideIcon.Glyph.COPY, "fx-file-copy-icon"))
+        .buttonHeight(24);
     copy.getStyleClass().add("fx-file-copy");
     copy.setOnAction(event -> com.fablecode.ui.components.FileActions.copy(absolutePath()));
 

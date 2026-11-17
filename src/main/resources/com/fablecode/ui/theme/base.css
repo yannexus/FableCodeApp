@@ -168,6 +168,38 @@
     -fx-stroke: -fx-fablecode-text-regular;
 }
 
+/* ==================== FIcon 尺寸（-fx-fablecode-icon-size） ==================== */
+
+/*
+ * FIcon 的唯一样式入口：默认 16 在 Java，这里按使用场景给值。
+ * 新增图标只加一条尺寸规则，不要再回到 Java 里传数字（原 IconSize / lucide(..., 14, ...)）。
+ */
+.fx-tool-icon              { -fx-fablecode-icon-size: 16; }
+.fx-panel-empty-icon       { -fx-fablecode-icon-size: 24; }
+.fx-drawer-tab-icon        { -fx-fablecode-icon-size: 14; }
+.fx-title-project-icon     { -fx-fablecode-icon-size: 16; }
+.fx-title-project-chevron  { -fx-fablecode-icon-size: 14; }
+.fx-popover-icon           { -fx-fablecode-icon-size: 14; }
+.fx-empty-icon             { -fx-fablecode-icon-size: 28; }
+.fx-file-copy-icon         { -fx-fablecode-icon-size: 13; }
+.fx-log-filter-icon        { -fx-fablecode-icon-size: 12; }
+.fx-log-tool-icon          { -fx-fablecode-icon-size: 14; }
+.fx-log-follow-icon        { -fx-fablecode-icon-size: 14; }
+.fx-approval-jump-icon     { -fx-fablecode-icon-size: 13; }
+.fx-approval-copy-icon     { -fx-fablecode-icon-size: 13; }
+.fx-session-details-icon   { -fx-fablecode-icon-size: 13; }
+.fx-status-icon            { -fx-fablecode-icon-size: 13; }
+.fx-send-icon              { -fx-fablecode-icon-size: 15; }
+.fx-stop-icon              { -fx-fablecode-icon-size: 13; }
+.fx-branch-compare-icon    { -fx-fablecode-icon-size: 13; }
+.fx-branch-compare-arrow   { -fx-fablecode-icon-size: 13; }
+.fx-branch-warning-icon    { -fx-fablecode-icon-size: 14; }
+.fx-branch-danger-icon     { -fx-fablecode-icon-size: 14; }
+
+/* 同一图标类在不同容器里尺寸不同：活动栏 20 / 抽屉折叠 14 */
+.f-activity-bar .fx-activity-icon { -fx-fablecode-icon-size: 20; }
+.f-drawer .fx-activity-icon       { -fx-fablecode-icon-size: 14; }
+
 /* ==================== 分隔条（FSplitter） ==================== */
 
 /*
@@ -194,10 +226,13 @@
 /* ==================== FButton 纯图标内容模式 ==================== */
 
 /*
- * FButton.iconOnly：三档 18 / 28 / 36，保持原方形工具按钮视觉，不画焦点框。
+ * FButton.iconOnly：方形工具按钮，不画焦点框。
+ * 边长由 FButton 的 -fx-fablecode-button-box-size 决定（默认 28），档位差异写在调用点的类上
+ * （例如页签关闭 .f-tab-close 18 / 活动栏 .f-activity-item .f-button-icon-only 32）。
  * 图标颜色由 .f-icon-shape / .f-icon-shape-outline 控制；固定色图标（品牌色）不匹配。
  */
 .f-button-icon-only {
+    -fx-fablecode-button-box-size: 28;
     -fx-background-color: transparent;
     -fx-background-radius: 6;
     -fx-background-insets: 0;
@@ -208,12 +243,6 @@
     /* 按钮类组件不绘制焦点框（用户 2026-11-12 决策）：连同 Modena 焦点色一起透明。 */
     -fx-focus-color: transparent;
     -fx-faint-focus-color: transparent;
-}
-
-/* 小档（页签关闭）：圆角小一档 */
-.f-button-icon-only-compact {
-    -fx-background-radius: 4;
-    -fx-border-radius: 4;
 }
 
 /* 常态：次要文字色，比面板标题弱一档 */
@@ -372,6 +401,7 @@
 
 /* 关闭按钮：18×18，平时透明，悬停 / 激活才显形（占位不变，页签宽度不跳） */
 .f-tab-close {
+    -fx-fablecode-button-box-size: 18;
     -fx-background-color: transparent;
     -fx-background-radius: 4;
 }
@@ -386,6 +416,7 @@
 }
 
 .f-tab-close-icon {
+    -fx-fablecode-icon-size: 12;
     -fx-fill: transparent;
     -fx-stroke: -fx-fablecode-text-secondary;
     -fx-stroke-width: 1.2;
@@ -410,6 +441,8 @@
 
 /* ---------- FButton ---------- */
 .f-button {
+    /* 高度真源：组件默认 32，这里让主题/档位可以覆盖；代码 setButtonHeight 优先于它 */
+    -fx-fablecode-button-height: 32;
     -fx-background-color: -fx-fablecode-fill;
     -fx-background-insets: 0;
     -fx-background-radius: 6;
@@ -431,27 +464,36 @@
 }
 
 /*
- * 尺寸档：只负责高度（原型 32 / 30 / 24 / 20）。字号在 typography.css 的 .f-type-*，
- * FButton 会把「高度档 + 字号档」两个类一起挂上；这里不写 -fx-font-size，避免第二处字号真源。
+ * 档位类：只声明语义属性，由 FButton 翻译成布局约束。需要不同高度时给按钮挂这些类，
+ * 或在代码里 setButtonHeight(...)。字号仍归 typography.css 的 .f-type-*。
  */
 .f-button-normal {
-    -fx-min-height: 32;
-    -fx-pref-height: 32;
+    -fx-fablecode-button-height: 32;
 }
 
 .f-button-compact {
-    -fx-min-height: 30;
-    -fx-pref-height: 30;
+    -fx-fablecode-button-height: 30;
 }
 
 .f-button-mini {
-    -fx-min-height: 24;
-    -fx-pref-height: 24;
+    -fx-fablecode-button-height: 24;
 }
 
 .f-button-tiny {
-    -fx-min-height: 20;
-    -fx-pref-height: 20;
+    -fx-fablecode-button-height: 20;
+}
+
+/* 纯图标边长档：与 FButton.IconSize 一一对应，数值只在这里 */
+.f-button-icon-only-compact {
+    -fx-fablecode-button-box-size: 18;
+}
+
+.f-button-icon-only-tool {
+    -fx-fablecode-button-box-size: 28;
+}
+
+.f-button-icon-only-activity {
+    -fx-fablecode-button-box-size: 32;
 }
 
 
@@ -507,7 +549,7 @@
 /*
  * 无底无边的内联工具按钮（原型 .sb-btn 状态栏按钮 / .copy-btn 代码块复制）：
  * 常态透明、悬停出 raised 底、按下 sunken 底；圆角 4、左右内边距 7（原型 padding:0 7px）。
- * 高度与字号由调用方定（状态栏 20 / 代码块复制 22），这里只管配色与形状。
+ * 高度由调用点的类或 setButtonHeight 给（状态栏 20 / 代码块复制 22），这里只管配色与形状。
  * 必须排在 .f-button:hover / :pressed 之后，否则会被通用悬停规则盖掉。
  */
 .f-button-bare {
@@ -1011,6 +1053,7 @@
 
 /* 项容器 44×36：按钮 32 居中，两侧各留 6；容器自己的背景留给选中指示条 */
 .f-activity-item {
+    /* 按钮盒 32 居中在 44 的项里（原型 .act-btn）；图标 20 见下方 FIcon 尺寸段 */
     -fx-background-color: transparent;
     -fx-background-radius: 1;
 }
@@ -1033,6 +1076,11 @@
 .f-activity-bar-right .f-activity-item:active {
     -fx-background-color: -fx-fablecode-color-primary;
     -fx-background-insets: 9 0 9 42;
+}
+
+/* 活动栏按钮盒 32：写在项容器上，FButton 只认 -fx-fablecode-button-box-size */
+.f-activity-item .f-button-icon-only {
+    -fx-fablecode-button-box-size: 32;
 }
 
 /* 底部工具组上方的短分隔线：24 宽，不撑满整栏 */

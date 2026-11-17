@@ -163,7 +163,7 @@ public final class SettingsPane extends HBox {
 
   /** 打开配置按钮。 */
   private final FButton openConfig = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN))
-      .size(FButton.Size.MINI);
+      .buttonHeight(24);
 
   /** Agent 开关（只读时统一禁用）。 */
   private final List<FSwitch> switches = new java.util.ArrayList<>();
@@ -844,9 +844,8 @@ public final class SettingsPane extends HBox {
     Label legal = new Label(I18n.get(footNote));
     legal.getStyleClass().add("fx-settings-legal");
 
-    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).size(FButton.Size.NORMAL);
-    FButton save = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_SAVE), FButton.Variant.PRIMARY)
-        .size(FButton.Size.NORMAL);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_CANCEL));
+    FButton save = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_SAVE), FButton.Variant.PRIMARY);
     save.setDisable(true);
     // 取消 = 丢弃草稿回到上次保存的内容（不写盘）
     cancel.setOnAction(event -> {
@@ -1397,7 +1396,7 @@ public final class SettingsPane extends HBox {
    * 小号工具按钮。
    */
   private static FButton mini(String text) {
-    return FButton.of(text).size(FButton.Size.MINI);
+    return FButton.of(text).buttonHeight(24);
   }
 
   /**

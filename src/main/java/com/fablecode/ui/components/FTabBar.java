@@ -978,8 +978,8 @@ public final class FTabBar extends Region {
    * @return 图标节点
    */
   private static Node defaultCloseIcon() {
-    // 几何照抄原型的 Lucide x（24 栅格），渲染到 12px；颜色由 .f-tab-close-icon 给
-    return LucideIcon.create(LucideIcon.Glyph.X, 12, "f-tab-close-icon");
+    // 几何照抄原型的 Lucide x（24 栅格），渲染尺寸与颜色由 .f-tab-close-icon 给
+    return FIcon.of(LucideIcon.Glyph.X, "f-tab-close-icon");
   }
 
   /**
@@ -1057,7 +1057,7 @@ public final class FTabBar extends Region {
       label.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
       HBox.setHgrow(label, Priority.ALWAYS);
 
-      close = FButton.iconOnly(closeIconFactory.get(), FButton.IconSize.COMPACT);
+      close = FButton.iconOnly(closeIconFactory.get());
       close.getStyleClass().add("f-tab-close");
       close.tooltip(I18n.get(I18nKeys.UI_TAB_CLOSE));
       close.setFocusTraversable(false);

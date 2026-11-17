@@ -106,6 +106,7 @@
 
 /* ---------- 输入器 ---------- */
 .fx-chip-button {
+    -fx-fablecode-button-height: 24;
     -fx-background-color: transparent;
     -fx-border-color: -fx-fablecode-border;
     -fx-border-radius: 5;
@@ -113,9 +114,6 @@
     -fx-text-fill: -fx-fablecode-text-secondary;
     -fx-padding: 0 8;
     -fx-graphic-text-gap: 5;
-    -fx-min-height: 24;
-    -fx-pref-height: 24;
-    -fx-max-height: 24;
 }
 
 .fx-chip-button:hover {
@@ -277,6 +275,7 @@
 }
 
 .fx-approval-copy {
+    -fx-fablecode-button-box-size: 28;
     -fx-background-color: transparent;
     -fx-padding: 0 2;
 }

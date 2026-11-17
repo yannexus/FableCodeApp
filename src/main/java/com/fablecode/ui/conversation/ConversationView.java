@@ -768,7 +768,7 @@ public final class ConversationView extends StackPane {
     }
     for (ErrorAction action : error.actions()) {
       FButton button = FButton.of(I18n.get(action.labelKey()), FButton.Variant.DEFAULT)
-          .size(FButton.Size.MINI);
+          .buttonHeight(24);
       button.setOnAction(event -> onErrorAction.accept(action.kind()));
       block.addAction(button);
     }
