@@ -559,7 +559,7 @@
 |---|---|
 | 入口 / 窗口壳 | `App` → `FxApp` → `ui/FxWindow`（EXTENDED + HeaderBar） |
 | 标题栏三枚系统按钮 | `ui/titlebar/FTitleBar` + `FTitleBarButton`（18 栅格 1px 方头图形，见 UI_DESIGN §11.1 例外） |
-| 工作台骨架 | `ui/shell/Workbench`：双活动栏 48 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24 |
+| 工作台骨架 | `ui/shell/Workbench`：双活动栏 44 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24（活动栏与主窗 / 子窗关闭按钮同宽 44，宽度真源 `-fx-fablex-activity-width`） |
 | 面板空态 | `Workbench.panelEmpty`（无目录 / 无会话 / 非 Git 仓库） |
 | 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块 / 审批块 / 工具活动行，限宽 840 + 滚动）；流式追底：用户上滚暂停、未读累计、Jump to latest 回底（`following` / `unread` / `programmaticScroll`） |
 | 审批块 | `ui/conversation/ApprovalView`：真实 `ApprovalRequest.options()`，未知选项按原文展示 |

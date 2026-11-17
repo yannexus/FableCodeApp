@@ -78,7 +78,9 @@
 | 默认窗口 | 1440 × 900 | 尽量不超过当前屏幕可用工作区；小屏按可用工作区启动 |
 | 支持的最小逻辑客户区 | 960 × 640 | 高 DPI 屏幕不足时最大化并收起辅助区域，不强制窗口溢出屏幕 |
 | 标题栏 / 状态栏 | 40 / 24 | 标题栏承载项目打开/切换 + 会话/Agent 简要状态 + 窗口控制；不计操作系统外框；窗口控制只出现一次，与项目切换控件保持间隔防误触 |
-| 左右活动栏 | 各 48 | 图标 20，点击区至少 32 × 32；不可被压窄；选中态＝对应侧面板当前展开，面板收起时必须同步熄灭 |
+| 左右活动栏 | 各 44（与主窗 / 子窗关闭按钮同宽） | 图标 16、按钮盒 32，点击区 ≥32 仍满足；不可被压窄；选中态＝对应侧面板当前展开，面板收起时必须同步熄灭 |
+
+**活动栏与关闭按钮同宽（2026-11-16 决策）**：主窗口与子窗口的标题栏关闭按钮统一 **44**（取消子窗口 46 例外），左右活动栏宽度也定为 **44**。宽度真源是 token `-fx-fablex-title-button-width`：tokens.css 用 `-fx-fablex-activity-width: -fx-fablex-title-button-width` 把活动栏宽度派生自同一条 token，Java 侧 `FActivityBar.BAR_WIDTH` / `ITEM_WIDTH` 与 `Workbench.maxPanelWidth` 的 `88 = 2 × 44` 都跟随它（原为 `2 × 48`），不再各写一遍。
 
 **活动栏选中态**：图标高亮只表示「这一侧的面板现在打开着」。面板被收起（点击同一图标、状态栏 Git 按钮、恢复布局、设置页占位等任何路径）时都必须同步清空；添加按钮本身不自动选中第一项，初始选中由工作台按真实面板状态声明。右侧 Git 面板默认收起，因此启动时 Git 图标不得处于选中态。
 | 左内容面板 | 默认 256，范围 220–360 | 宽度可拖动并记忆；不得为长路径无限变宽 |
@@ -652,7 +654,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 所有 UI 图标统一使用 **Lucide**，不引入其他图标库；必须来自 Lucide 官方实际资源，不手绘近似 SVG、不用 emoji 或字符代替。图标清单记录图标名、Lucide 版本/commit、来源路径与许可证（ISC），保留分发所需声明。git 相关图标（含分支条和右侧 Git 入口）使用 Lucide 的 `git-branch`。图标加载、缩放、描边颜色与主题适配统一封装，离线可用；SVG 渲染能力需核对 FableUI 真实 API 后决定，不能臆造字符串图标 API。
 
-活动栏图标目标 20，控件内 16，描边风格一致；命中区大于图形本身。左侧 folder、message-square/settings，右侧 git-branch 等名称以 Lucide 官方目录为准；没有能力的工具不预置图标。
+活动栏图标 16（按钮盒 32），描边风格一致；命中区大于图形本身。左侧 folder、message-square/settings，右侧 git-branch 等名称以 Lucide 官方目录为准；没有能力的工具不预置图标。
 
 **唯一例外：标题栏三枚系统按钮**（最小化 / 最大化-还原 / 关闭，`FTitleBarButton`）。它们是自绘标题栏的一部分，几何与 Windows 原生按钮同构：18 栅格、1px 描边、方头方角（`M4 9 H14` / `M4 4 H14 V14 H4 Z` / `M3 7 H11 V15 H3 Z M7 3 H15 V11` / `M4 4 L14 14 M14 4 L4 14`）。原型 sprite 里的 `#i-win-min / #i-win-max / #i-win-restore / #i-win-close` 与这几个路径**逐字一致**，且 `.btn-win svg` 显式写 `stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter`，不让 `.ic` 的 1.75/round 盖掉。
 
@@ -694,6 +696,9 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
   页面样式只写栅格与区块排布，**不给可点击节点写底色 / 悬停 / 按下**（那是组件的事）；新增页面只加一个 `pages/` 文件。
 - **几何真源**：参与计算、被钳制或被测试断言的数值（面板宽、抽屉高、行高、页签高）放 Java 常量并附注释；
   纯绘制的数值（内边距、圆角、1px 线）放 CSS。同一数值不得在两边各写一遍。
+  **活动栏宽度（2026-11-16）是例外**：真源是 token `-fx-fablex-activity-width`（派生自
+  `-fx-fablex-title-button-width`，= 关闭按钮宽 44），由 CSS 驱动 min/pref/max；Java 侧
+  `FActivityBar.BAR_WIDTH` / `ITEM_WIDTH` 仅作无样式表兜底，必须与 token 同值。
 
 
 ## 13. 设计评审与重构顺序
@@ -753,7 +758,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 设计元素 | FableUI 0.0.4 现状 | 结论 | 实现建议 |
 |---|---|---|---|
 | 自定义标题栏、窗口控制 | `FTitleBar`、`TitleBarContext`、`WindowController`、`TitleBarSlotPosition`；`FableUI.setup()` 后 JFrame/JDialog 自动装配；`markInteractiveContent` 区分可拖拽区 | **直接可用** | `FableUI.controllerOf(window).getTitleBar()` 取实例，用 `addAccessoryComponent(..., LEFT/CENTER)` 放项目切换与会话状态；最小化/最大化/关闭用内置按钮；标题栏高度用 `getTitleBarHeight()` 实测 |
-| 双活动栏 | 无专用活动栏；可用 `FStack` + `JToggleButton` 组合 | **组合可用** | 新建 `ActivityBar` / `ActivityIcon`（旧实现已随 UI 重构删除）：48 px 宽、20 px 图标、选中 2 px 条；选中态不能只靠颜色 |
+| 双活动栏 | 无专用活动栏；可用 `FStack` + `JToggleButton` 组合 | **组合可用** | 新建 `ActivityBar` / `ActivityIcon`（旧实现已随 UI 重构删除）：44 px 宽、16 px 图标（按钮盒 32）、选中 2 px 条；选中态不能只靠颜色 |
 | 左右面板、分割器、收起/展开 | `FSplitter` / `FSplitterPanel`（`setPanelSize` / `setMin` / `setMax` / `setResizable`）、`FStack` | **直接可用** | 新建工作台骨架时用 `FSplitterPanel` 分别记忆左右宽度；中央最小宽度由 `setMin` 保证；默认左开、右收、抽屉收 |
 | 文件树 | `FTree`（`setFileSystemRoot`、`getHoverRow`）、`FTreeCellRenderer`、图标提供器 | **直接可用** | 新建 `WorkspaceTree`（旧实现已删除）：`DefaultTreeModel` + `TreeWillExpandListener` 惰性加载；图标从 Lucide PNG 加载 |
 | Agent 会话列表 | `FStack` / `FTable` / 自定义行 + `FTag` | **组合可用** | 自定义 `SessionRow`（标题、Agent、时间、状态）；选中背景用 `FFormPainter`；运行中状态加文字，不只变色 |
@@ -798,8 +803,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | `TabStrip` / `TabButton` | `JPanel` + `JScrollPane`（无横向滚动条外观） | 会话/文件/设置混排、激活态、状态点、关闭与中键关闭、溢出滚动、右键管理菜单；`openTabs` 单一状态源 |
 | `BranchPopover` | `JPopupMenu` 自定义面板或 `JWindow` | 搜索、分支列表、当前高亮、键盘上下/Enter/Esc、焦点回归 |
 | `ProjectSwitcher` | `FDropdown` 或自定义 popup | Open folder、当前项目高亮、完整路径 tooltip |
-| `FableCodeIcons` | 资源注册表 + `FImageIcon` | Lucide SVG→多倍 PNG；尺寸 20/16；主题着色；许可登记 |
-| `ActivityBar` / `ActivityIcon` | `JPanel` + `JToggleButton` + `com.fable.layout` | 48 px 活动栏、20 px 图标、选中条、键盘方向键 |
+| `FableCodeIcons` | 资源注册表 + `FImageIcon` | Lucide SVG→多倍 PNG；尺寸 16；主题着色；许可登记 |
+| `ActivityBar` / `ActivityIcon` | `JPanel` + `JToggleButton` + `com.fable.layout` | 44 px 活动栏、16 px 图标（按钮盒 32）、选中条、键盘方向键 |
 | `FableCodeTheme` | （已废弃）`FableTheme.deriveFrom` | 原计划 `fablecode-theme.css`，**该文件已删除**；现由 `ui/theme/*.css` 承担：深色底、紫色主色、6 px 圆角、边框/填充层级 |
 
 **边界**：这些组件只接收类型化展示模型与动作接口；不解析 ACP/JSON，不执行 Git，不读写配置或日志文件。刷新、取消、关闭按幂等设计；异步结果按工作区/会话/请求版本关联（§12）。
@@ -848,7 +853,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 骨架 | 区域与顺序 | 标题栏 → 左活动栏 → 左面板 → 中央 → 右面板 → 右活动栏 → 状态栏；中央内部为 页签栏 → 页签正文（会话头 → 消息流 → 输入器，或文件预览）→ 抽屉 | 截图叠加比对 |
 | 骨架 | 默认开合 | 左 Workspace 展开；**右侧 Git 收起；底部抽屉收起**；首次打开把空间让给聊天；页签栏始终可见 | 冷启动截图 |
 | 几何 | 标题栏 / 状态栏 | 40 / 24 | 量取，容差 1 px |
-| 几何 | 左右活动栏 | 各 48 宽，图标 20，点击区 ≥32 | 量取 |
+| 几何 | 左右活动栏 | 各 44 宽（与主窗 / 子窗关闭按钮同宽），图标 16、按钮盒 32，点击区 ≥32 | 量取 |
 | 几何 | 左右内容面板 | 左 256（220–360）/ 右 288（240–400）；可拖动并记忆 | 量取 + 重启验证 |
 | 几何 | 消息列与输入器 | 最大宽 **840**，居中；消息块间距 24；正文 14 / 行高 1.5 | 量取 |
 | 几何 | 会话头 | 总高 **34**（含 1 px 分隔线）；单行状态、无标题；审批胶囊与 Details 同为 18 高 | 量取，容差 1 px |
@@ -919,7 +924,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
    浮层交互以 `prototype/js/00-core.js` 的 `Popover` 为准，弹窗形态以 `prototype/css/07-modal.css` 为准；
    `settings-invalid` 评审需同时核对 `?view=main` 与 `?view=dialog` 两张图。
 2. **抄取值（按代码，不按眼睛）**：把该场景用到的尺寸、颜色、间距、文案从 `design/prototype/css/*.css` 与 HTML 标记里**逐条抄下来**——写下具体声明（如 `.btn-act.on::before{width:2px;top:9px;bottom:9px;border-radius:1px}`），再翻译成 JavaFX 属性。**不许对着截图目测估个数**：截图自带缩放、抗锯齿与窗口隐形边框，看一眼得出的值经常差 1–2px 且无法复核。凡是实现与原型对不上，第一动作是回去读那条 CSS 原文，而不是调像素。
-   已踩过的例子：把「栏 48 + 1px border」当成「内容 48」（JavaFX 的 border 属 insets，会扣内容宽度，见 HB-022），以及把 2px 指示条做成布局子节点后左右粗细不一致。
+   已踩过的例子：把「栏 44 + 1px border」当成「内容 44」（JavaFX 的 border 属 insets，会扣内容宽度，见 HB-022），以及把 2px 指示条做成布局子节点后左右粗细不一致。
 3. **静态骨架**：先只做布局与样式，用固定假数据（明确标记为 fixture），不接服务。
 4. **截图比对**：100% / 125% / 150% 各截一张，与原型同尺寸并排看差异，逐条判断是「允许」还是「需登记」。
 
