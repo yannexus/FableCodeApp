@@ -31,7 +31,7 @@
 /* ---------- Agents 表格：外框 + 行列网格 + 可调节列宽 ----------
    wrap 负责外框 / 圆角 / 裁剪（table 元素自身的 overflow:hidden 不生效，且
    border-collapse:collapse 下 border-radius 会被忽略）；table-layout:fixed 让
-   <colgroup> 成为列宽唯一真源。列宽拖拽见 prototype/js/10-table-columns.js。 */
+   <colgroup> 成为列宽唯一真源。列宽拖拽见 prototype/js/design-10-table-columns.js。 */
 .agent-table-wrap{
   margin-top:16px;border:1px solid var(--border-strong);border-radius:var(--r);
   background:var(--surface);overflow:hidden;

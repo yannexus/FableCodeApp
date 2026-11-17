@@ -26,7 +26,7 @@ import java.util.function.Consumer;
 public final class FxLog {
 
   // 默认输出目标：标准错误。不引入 java.util.logging / slf4j，避免给库使用者强加依赖。
-  private static final Consumer<String> DEFAULT_SINK = message -> System.err.println("[FableX] " + message);
+  private static final Consumer<String> DEFAULT_SINK = message -> System.err.println("[FableCode] " + message);
 
   // 当前输出目标，可被使用方替换。
   private static volatile Consumer<String> sink = DEFAULT_SINK;

@@ -30,7 +30,7 @@
 
   /* ---------- Branch bar + popover（统一绑定） ----------
      onShow 里聚焦搜索框：HTML 是同一文档，没有 JavaFX 那种「浮层窗口抢焦点后
-     点击被系统吞掉」的问题，分支搜索仍可直接输入（见 00-core.js 差异说明）。 */
+     点击被系统吞掉」的问题，分支搜索仍可直接输入（见 design-00-core.js 差异说明）。 */
   Popover.attach($('#branchBar'), $('#branchPop'), {
     placement: Popover.BELOW,
     onShow: () => setTimeout(() => $('#branchSearch').focus(), 0)

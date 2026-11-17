@@ -112,7 +112,7 @@ class WorkbenchActivityBarTest {
     }
 
     /**
-     * 宽度真源统一：主窗 / 子窗关闭按钮、左右活动栏都是 44；活动栏按钮盒 32、图标 16。
+     * 宽度真源统一：主窗 / 子窗关闭按钮、左右活动栏都是 44；活动栏按钮盒 32、图标 20。
      *
      * <p>样式表必须真实应用（AUTHOR 规则会覆盖 Java setter），所以每个场景都走 applyCss + 布局。</p>
      */
@@ -153,18 +153,18 @@ class WorkbenchActivityBarTest {
             assertEquals(mainWindow.titleBar().closeButton().getWidth(), right.getWidth(), 0.01,
                 "右活动栏应与主窗关闭按钮同宽");
 
-            // 按钮盒 32（FButton.IconSize.ACTIVITY）与图标 16（Workbench.ACTIVITY_ICON）。
+            // 按钮盒 32（FButton.IconSize.ACTIVITY）与图标 20（FButton.IconSize.ACTIVITY.iconSize）。
             FButton workspace = left.item("workspace");
             assertNotNull(workspace, "找不到工作区按钮");
             assertEquals(32, workspace.getWidth(), 0.01, "活动栏按钮盒应为 32");
             assertEquals(32, workspace.getHeight(), 0.01, "活动栏按钮盒应为 32");
             assertEquals(FButton.IconSize.ACTIVITY.boxSize(), workspace.getWidth(), 0.01);
-            assertEquals(16, FButton.IconSize.ACTIVITY.iconSize(), 0.01,
-                "活动栏图标档应为 16");
+            assertEquals(20, FButton.IconSize.ACTIVITY.iconSize(), 0.01,
+                "活动栏图标档应为 20");
             Node icon = workspace.getGraphic();
             assertNotNull(icon, "工作区按钮应有图标");
-            assertEquals(16, icon.getLayoutBounds().getWidth(), 0.01, "活动栏图标视口应为 16");
-            assertEquals(16, icon.getLayoutBounds().getHeight(), 0.01, "活动栏图标视口应为 16");
+            assertEquals(20, icon.getLayoutBounds().getWidth(), 0.01, "活动栏图标视口应为 20");
+            assertEquals(20, icon.getLayoutBounds().getHeight(), 0.01, "活动栏图标视口应为 20");
 
             // 子窗口：FxDialog 与主窗共用 FTitleBarButton / .f-title-button，关闭按钮同宽 44。
             FxDialog dialog = FxDialog.of("Dialog", "subtitle");

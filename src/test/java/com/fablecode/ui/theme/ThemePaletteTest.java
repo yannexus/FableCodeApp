@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </p>
  *
  * <p>
- * 取值出处：`design/prototype/css/01-tokens.css` 的 `:root`（canvas / surface / raised / sunken /
+ * 取值出处：`design/prototype/css/design-01-tokens.css` 的 `:root`（canvas / surface / raised / sunken /
  * border / text / accent / 三个语义色），以及各组件文件里的字面量（`.btn-primary:active` 等）。
  * 改配色时请连这个测试一起改，并且先改原型——顺序反了就会「代码对、设计错」。
  * </p>
@@ -52,9 +52,9 @@ class ThemePaletteTest {
             "/com/fablecode/ui/pages/drawer.css",
       "/com/fablecode/ui/pages/interactions.css");
 
-    /** 从 CSS 里抓 `-fx-fablex-name: value;` 的声明。 */
+    /** 从 CSS 里抓 `-fx-fablecode-name: value;` 的声明。 */
     private static final Pattern DECLARATION =
-            Pattern.compile("(-fx-fablex-[a-z0-9-]+)\\s*:\\s*([^;]+);");
+            Pattern.compile("(-fx-fablecode-[a-z0-9-]+)\\s*:\\s*([^;]+);");
 
     /**
      * 深色主题的取值与原型一致。
@@ -183,11 +183,11 @@ class ThemePaletteTest {
      * 断言某个 token 的取值。
      *
      * @param tokens 全部 token
-     * @param name   token 名（不含 {@code -fx-fablex-} 前缀）
+     * @param name   token 名（不含 {@code -fx-fablecode-} 前缀）
      * @param expect 期望值（十六进制统一大写、rgba 去空格后比较）
      */
     private static void assertToken(Map<String, String> tokens, String name, String expect) {
-        String key = "-fx-fablex-" + name;
+        String key = "-fx-fablecode-" + name;
         String actual = tokens.get(key);
         assertTrue(actual != null, "缺少 token " + key);
         assertEquals(normalize(expect), normalize(actual), key + " 与原型取值不一致");

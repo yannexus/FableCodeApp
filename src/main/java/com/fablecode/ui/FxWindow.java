@@ -16,7 +16,7 @@ import javafx.stage.StageStyle;
  * 一个装好「自绘标题栏」的窗口：既是创建入口（{@link #attach(Stage)}），也是操作句柄。
  *
  * <p>
- * <b>它取代了什么</b>：旧实现里 {@code FableX} / {@code WindowController} / {@code WindowActions} /
+ * <b>它取代了什么</b>：旧实现里 {@code FableCode} / {@code WindowController} / {@code WindowActions} /
  * {@code WindowState} / {@code NativeWindowSupport}（2,830 行 JNA）一共约 4,900 行，干的事是
  * 「撤掉系统标题栏、接管命中测试、自己实现拖动 / 缩放 / 最大化 / Snap」。JavaFX 27 的
  * {@link StageStyle#EXTENDED} + {@code HeaderBar} 把这些全包了，所以这里只剩四件事：
@@ -36,7 +36,7 @@ import javafx.stage.StageStyle;
  *
  * <p>
  * <b>为什么没有单独的「Shell」类</b>：创建窗口从 500 行降到 10 行之后，再拆一层工厂 + 句柄只是
- * 旧 Swing 时代（{@code FableX.attach} + {@code WindowController}）的仪式感。同时这也去掉了那份
+ * 旧 Swing 时代（{@code FableCode.attach} + {@code WindowController}）的仪式感。同时这也去掉了那份
  * 「静态的 mainWindow / 静态的 theme」—— 它只能记住最后一个窗口，多窗口时换主题会静默漏掉。
  * </p>
  */

@@ -23,7 +23,7 @@ import javafx.scene.layout.VBox;
  *
  * <pre>{@code
  * FStatusRow row = FStatusRow.of("mvn test")
- *     .argument("-pl fablex")
+ *     .argument("-pl fablecode")
  *     .status(FStatusRow.Status.OK)
  *     .duration("12.4s")
  *     .detail("BUILD SUCCESS");

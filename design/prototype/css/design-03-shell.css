@@ -97,7 +97,7 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 .row.is-collapsed .tw svg{transform:rotate(-90deg)}
 .row .fi{width:16px;height:16px;flex:none;color:var(--text-3)}
 .row .nm{white-space:nowrap}
-/* 文件树文件名颜色：M / A / U 与右侧 Git 面板状态一一对应（01-tokens.css 的 --git-status-*）。
+/* 文件树文件名颜色：M / A / U 与右侧 Git 面板状态一一对应（design-01-tokens.css 的 --git-status-*）。
    删除态 D 只在右侧 Git 面板展示、文件树不显示，故此处无 deleted 规则（§5.2 / §8.1）。
    颜色只声明在 .nm 上，父级 .row 的 hover / focus-visible / .on / .is-open-tab 改的是
    继承色，压不掉 .nm 自身声明，状态色在交互态下不丢失；未改动文件不命中规则，保持默认前景色。
@@ -164,7 +164,7 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 @keyframes tabpulse{50%{opacity:.35}}
 
 /* ---------- 页签右键菜单 ----------
-   尺寸与条目在这里，z-index 见 06-popovers.css（该元素同时带 .popover，
+   尺寸与条目在这里，z-index 见 design-06-popovers.css（该元素同时带 .popover，
    06 在本文件之后加载，写在这里会被 .popover{z-index:40} 覆盖） */
 .tab-menu{width:248px;padding:5px}
 .tm-head{padding:5px 8px 6px;font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

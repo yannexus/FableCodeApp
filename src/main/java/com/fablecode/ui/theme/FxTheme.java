@@ -18,7 +18,7 @@ import java.util.Objects;
  *
  * <pre>{@code
  * FxTheme brand = FxTheme.custom("brand", "/com/myapp/brand.css", true);
- * FableX.setTheme(brand);
+ * FableCode.setTheme(brand);
  * }</pre>
  */
 public final class FxTheme {
@@ -26,7 +26,7 @@ public final class FxTheme {
   /** 主题 id（用于日志与查找）。 */
   private final String id;
 
-  /** 是否深色档（决定 DWM 沉浸式暗色边框与 `-fx-fablex-scheme` 的期望值）。 */
+  /** 是否深色档（决定 DWM 沉浸式暗色边框与 `-fx-fablecode-scheme` 的期望值）。 */
   private final boolean dark;
 
   /** 该主题要加载的 CSS 资源路径（顺序即加载顺序，后面的覆盖前面的）。 */

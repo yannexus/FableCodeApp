@@ -37,7 +37,7 @@ import javafx.scene.layout.VBox;
 public class FActivityBar extends VBox {
 
   /*
-   * 栏宽真源在 tokens.css 的 -fx-fablex-activity-width（= 关闭按钮 44），base.css 的 .f-activity-bar
+   * 栏宽真源在 tokens.css 的 -fx-fablecode-activity-width（= 关闭按钮 44），base.css 的 .f-activity-bar
    * 用它驱动 min/pref/max。Java 侧这两个常量必须与 token 同值，仅作无样式表时的兜底；
    * 有样式表时 AUTHOR 规则会覆盖下面的 setPrefWidth（见构造器注释），改宽度请改 token。
    */
@@ -117,7 +117,7 @@ public class FActivityBar extends VBox {
     getStyleClass().addAll("f-activity-bar", "f-activity-bar-" + side.suffix());
     setAlignment(Pos.TOP_CENTER);
     // 宽度真源在 CSS（tokens.css → base.css 的 .f-activity-bar），AUTHOR 样式表会覆盖这里的
-    // setter；以下三行只是无样式表时的兜底，BAR_WIDTH 必须与 -fx-fablex-activity-width 同值。
+    // setter；以下三行只是无样式表时的兜底，BAR_WIDTH 必须与 -fx-fablecode-activity-width 同值。
     setMinWidth(BAR_WIDTH);
     setPrefWidth(BAR_WIDTH);
     setMaxWidth(BAR_WIDTH);

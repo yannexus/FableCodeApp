@@ -11,7 +11,7 @@
 - **权威设计文档**：`docs/DESIGN.md`（由原 `docs/fablecode开发文档.md` 拆分而来；动工前先读对应章节）。文档与代码冲突时以文档为准并同步修正，**不确定的改动先问用户**。
 - **UI 权威顺序（2026-10-27 起）**：`docs/UI_DESIGN.md`（规则层，唯一 UI 规格）→ `design/ui-prototype.html`（基线层，实现视觉基线）→ 现有代码。冲突时先修文档、再改原型、最后改 Java；`DESIGN.md` §4/§8/§16.5 的 UI 内容只是服务契约与背景。偏差只能走 `UI_DESIGN.md` §16.4 登记（表在 `HANDOFF.md` §7.4），未登记即缺陷。
 - **UI 基准取值**：标题栏 40 / 状态栏 24 / 活动栏 44（图标 16、按钮盒 32）/ 左面板 256 / 右面板 288 / 消息列 840 / 抽屉 200 / 分支浮层 360 / 圆角 6（输入类 8）；accent `#7b7ff6`；无渐变/玻璃/发光，阴影仅浮层；仅 Lucide 图标。
-  - **活动栏宽度真源（2026-11-16）**：token `-fx-fablex-activity-width: -fx-fablex-title-button-width`，主窗 / 子窗关闭按钮与左右活动栏统一 44（子窗 46 例外取消）；`Workbench.maxPanelWidth` 用 `88 = 2 × 44`（原 `2 × 48`）扣除两侧栏宽。**键盘方向键步长 `Shift ±48`（UI_DESIGN §3.2）是分隔条步长，不是活动栏宽度，别一起改。**
+  - **活动栏宽度真源（2026-11-16）**：token `-fx-fablecode-activity-width: -fx-fablecode-title-button-width`，主窗 / 子窗关闭按钮与左右活动栏统一 44（子窗 46 例外取消）；`Workbench.maxPanelWidth` 用 `88 = 2 × 44`（原 `2 × 48`）扣除两侧栏宽。**键盘方向键步长 `Shift ±48`（UI_DESIGN §3.2）是分隔条步长，不是活动栏宽度，别一起改。**
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
@@ -61,7 +61,7 @@
   其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill` 全部失效（深色主题输入文字变黑，
   底框 / padding 正常），且不需要伪类真的成立。`:disabled` 会向下传播，伪类写到标签自己身上（HB-046）。
 - **颜色只有一个来源**：`src/main/resources/com/fablecode/ui/theme/tokens.css` 定值、`theme-dark.css` 只覆盖明暗差异、
-  `base.css` 只引用 token（0 个色值字面量）。token 前缀 `-fx-fablex-*`；取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处。
+  `base.css` 只引用 token（0 个色值字面量）。token 前缀 `-fx-fablecode-*`；取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处。
   组件里出现 `new Color(...)` 或色值字面量即缺陷，`ThemePaletteTest` 会拦住（HB-021 是整包搬旧主题的反例）。
 - **样式分层（2026-11-08 起）**：`tokens` → `typography`（字体族与字号唯一来源）→ `base`（组件 `f-*`）→ `theme-dark/light`
   → `pages/{shell,conversation,file,panels,settings,drawer}.css`（页面 `fx-*`）→ `pages/interactions.css`（按下态，最后加载）。

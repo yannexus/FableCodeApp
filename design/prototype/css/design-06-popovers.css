@@ -2,9 +2,9 @@
    6. Popovers
    ============================================================ */
 /* 场景内浮层（对应 Java 侧 FPopover 挂到窗口根 Pane）：统一 fixed，
-   位置由 00-core.js 的 Popover.place() 唯一决定 —— 卡片左缘对齐锚点、纵向 4px、
+   位置由 design-00-core.js 的 Popover.place() 唯一决定 —— 卡片左缘对齐锚点、纵向 4px、
    放不下翻面并夹进窗口。下面不再写任何 left / top / bottom。
-   [hidden] 由 01-tokens.css 的 [hidden]{display:none!important} 统一处理。
+   [hidden] 由 design-01-tokens.css 的 [hidden]{display:none!important} 统一处理。
 
    阴影说明：CSS box-shadow 不参与命中测试，直接挂在这里即可；
    JavaFX 的 DropShadow 会放大节点可命中区域（实测 +33px），必须拆到
@@ -31,7 +31,7 @@
 }
 .pop-item{padding:0 8px;font-size:13px}
 .bp-item{padding:0 9px;font-size:12.5px}
-/* :hover 与 .is-active 同色：浮层不拿焦点（见 00-core.js），键盘导航的当前行
+/* :hover 与 .is-active 同色：浮层不拿焦点（见 design-00-core.js），键盘导航的当前行
    由 .is-active 标记，对应 Java 侧 :active-item 伪类。 */
 .pop-item:hover,
 .bp-item:hover,
@@ -53,4 +53,4 @@
 .bp-empty{padding:16px 12px;text-align:center;font-size:12px;color:var(--text-3)}
 .bp-foot{border-top:1px solid var(--border);padding:6px 10px;display:flex;gap:10px;font-size:10.5px;color:var(--text-3)}
 
-/* 按下态不在这里补：10-interactions.css 统一给出，且必须最后加载才能压过 :hover */
+/* 按下态不在这里补：design-10-interactions.css 统一给出，且必须最后加载才能压过 :hover */

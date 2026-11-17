@@ -98,9 +98,6 @@ public final class Workbench extends StackPane {
   /** 抽屉图标边长。 */
   private static final double DRAWER_ICON = 14;
 
-  /** 活动栏图标边长（与 FButton.IconSize.ACTIVITY 的 16 同档）。 */
-  private static final double ACTIVITY_ICON = 16;
-
   /** 面板空态图标边长。 */
   private static final double PANEL_ICON = 24;
 
@@ -508,7 +505,7 @@ public final class Workbench extends StackPane {
    */
   private double maxPanelWidth(FSidePanel panel) {
     FSidePanel other = panel == leftPanel ? rightPanel : leftPanel;
-    // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fablex-activity-width；原为 2 × 48）
+    // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fablecode-activity-width；原为 2 × 48）
     double free = Math.max(0, root.getWidth() - 88);
     double otherWidth = other.isCollapsed() ? 0 : other.panelWidth();
     double dynamic = free - otherWidth - 320;
@@ -1159,12 +1156,12 @@ public final class Workbench extends StackPane {
    * 初始化活动栏。
    */
   private void initActivityBars() {
-    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, ACTIVITY_ICON, "fx-activity-icon"),
+    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
-    leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, ACTIVITY_ICON, "fx-activity-icon"),
+    leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SESSIONS));
     leftBar.addBottomItem(ITEM_SETTINGS,
-        lucide(LucideIcon.Glyph.SETTINGS, ACTIVITY_ICON, "fx-activity-icon"),
+        lucide(LucideIcon.Glyph.SETTINGS, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SETTINGS));
     leftBar.setOnSelected(id -> {
       if (syncingBar) {
@@ -1177,7 +1174,7 @@ public final class Workbench extends StackPane {
       toggleLeftPanel(id);
     });
 
-    rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, ACTIVITY_ICON, "fx-activity-icon"),
+    rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, FButton.IconSize.ACTIVITY.iconSize(), "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_GIT));
     rightBar.setOnSelected(id -> {
       // 程序化清空选中时不应再切换面板；用户点击才 toggle。

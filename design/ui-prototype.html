@@ -14,14 +14,14 @@
   This file is a design prototype only. It is not wired to ACP, Git, config IO or logs.
 
   Layout (2026-10-29 拆分为多文件，只做物理切分，样式与行为未改):
-    prototype/css/01..08   样式，按 UI_DESIGN 章节分区，数字前缀即层叠顺序
-      prototype/css/09-buttons.css  按钮组件层（唯一 .btn 基类 + 用途子类）
-    prototype/css/10-interactions.css  可点击行按下态，必须最后加载
-    prototype/js/00..09    脚本，按依赖顺序加载，共享同一全局词法作用域
+    prototype/css/design-01..08   样式，按 UI_DESIGN 章节分区，数字前缀即层叠顺序
+      prototype/css/design-09-buttons.css  按钮组件层（唯一 .btn 基类 + 用途子类）
+    prototype/css/design-10-interactions.css  可点击行按下态，必须最后加载
+    prototype/js/design-00..09    脚本，按依赖顺序加载，共享同一全局词法作用域
     本文件                  只剩 HTML 结构
 
   中间区自 2026-10-30 起是**页签容器**（§3.4）：会话页签、代码文件页签、设置页签
-  共用同一条页签栏与同一块内容区；页签开合与激活逻辑在 prototype/js/04-tabs.js。
+  共用同一条页签栏与同一块内容区；页签开合与激活逻辑在 prototype/js/design-04-tabs.js。
   用 <link> / <script src> 而非 ES module 与 fetch：后两者在 file:// 下会被 CORS
   拦掉，双击打开必须仍然可用。
 
@@ -31,23 +31,23 @@
   2026-11-10 同步（与 Java 侧同批改判）：
     - 弹窗是真正的 owned 模态子窗口：40px 窗口标题栏（标题 + 仅关闭按钮、可拖动、可调整大小），
       标题只出现一次；正文顶部只留语义色图标 + 副标题；遮罩只压暗内容区、不压主窗口标题栏。
-    - 浮层是「触发按钮 + 面板」一个组件、且是场景内节点（00-core.js 的 Popover），
+    - 浮层是「触发按钮 + 面板」一个组件、且是场景内节点（design-00-core.js 的 Popover），
       统一「正上方/正下方 + 左缘对齐 + 4px + 再点收起 + 点外部/Esc 关闭 + 跟随锚点」。
     - 评审两张图：Java 的 -Dfablecode.shot 会把子窗口单独出成 <scene>-dialog1.png；
       原型用 ?view=main 复现「主图带压暗但不显示子窗口」，?view=dialog（默认）显示完整弹窗。
     - 收起只走组件：调用点不得直接写 pop.hidden = true（禁用芯片 / 切换会话页签时最易漏），
       否则 aria-expanded、.is-active、当前指针与跟随监听会残留；Popover.close() 幂等归零。
 -->
-<link rel="stylesheet" href="prototype/css/01-tokens.css">
-<link rel="stylesheet" href="prototype/css/02-review-chrome.css">
-<link rel="stylesheet" href="prototype/css/03-shell.css">
-<link rel="stylesheet" href="prototype/css/04-conversation.css">
-<link rel="stylesheet" href="prototype/css/05-git-panel.css">
-<link rel="stylesheet" href="prototype/css/06-popovers.css">
-<link rel="stylesheet" href="prototype/css/07-modal.css">
-<link rel="stylesheet" href="prototype/css/08-settings.css">
-<link rel="stylesheet" href="prototype/css/09-buttons.css">
-<link rel="stylesheet" href="prototype/css/10-interactions.css">
+<link rel="stylesheet" href="prototype/css/design-01-tokens.css">
+<link rel="stylesheet" href="prototype/css/design-02-review-chrome.css">
+<link rel="stylesheet" href="prototype/css/design-03-shell.css">
+<link rel="stylesheet" href="prototype/css/design-04-conversation.css">
+<link rel="stylesheet" href="prototype/css/design-05-git-panel.css">
+<link rel="stylesheet" href="prototype/css/design-06-popovers.css">
+<link rel="stylesheet" href="prototype/css/design-07-modal.css">
+<link rel="stylesheet" href="prototype/css/design-08-settings.css">
+<link rel="stylesheet" href="prototype/css/design-09-buttons.css">
+<link rel="stylesheet" href="prototype/css/design-10-interactions.css">
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -759,7 +759,7 @@
 
             <!-- Agents 表格：wrap 负责外框 / 圆角 / 裁剪，table 负责行列网格。
                  <colgroup> 是列宽唯一真源；表头 .col-resizer 拖动时在相邻两列之间重新分配
-                 百分比，双击或 Home 复位整表。见 prototype/js/10-table-columns.js。 -->
+                 百分比，双击或 Home 复位整表。见 prototype/js/design-10-table-columns.js。 -->
             <div class="agent-table-wrap">
               <table class="agent-table" id="agentTable">
                 <colgroup>
@@ -1333,18 +1333,18 @@
 </div>
 </div>
 
-<script src="prototype/js/00-core.js"></script>
-<script src="prototype/js/01-conversation.js"></script>
-<script src="prototype/js/02-approval.js"></script>
-<script src="prototype/js/03-modals.js"></script>
-<script src="prototype/js/04-tabs.js"></script>
-<script src="prototype/js/04-shell.js"></script>
-<script src="prototype/js/05-settings.js"></script>
-<script src="prototype/js/06-agent-picker.js"></script>
-<script src="prototype/js/07-details.js"></script>
-<script src="prototype/js/08-scenes.js"></script>
-<script src="prototype/js/09-boot.js"></script>
-<script src="prototype/js/10-table-columns.js"></script>
-<script src="prototype/js/11-resizers.js"></script>
+<script src="prototype/js/design-00-core.js"></script>
+<script src="prototype/js/design-01-conversation.js"></script>
+<script src="prototype/js/design-02-approval.js"></script>
+<script src="prototype/js/design-03-modals.js"></script>
+<script src="prototype/js/design-04-tabs.js"></script>
+<script src="prototype/js/design-04-shell.js"></script>
+<script src="prototype/js/design-05-settings.js"></script>
+<script src="prototype/js/design-06-agent-picker.js"></script>
+<script src="prototype/js/design-07-details.js"></script>
+<script src="prototype/js/design-08-scenes.js"></script>
+<script src="prototype/js/design-09-boot.js"></script>
+<script src="prototype/js/design-10-table-columns.js"></script>
+<script src="prototype/js/design-11-resizers.js"></script>
 </body>
 </html>

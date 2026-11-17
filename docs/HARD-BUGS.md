@@ -115,7 +115,7 @@
 
 1. 现象上完全看不出来 —— 异常被 `catch` 住后只写了一行 DEBUG 日志，正常日志级别下不可见。
 2. 疑虑来自另一个线索：明明拦了 `WM_ERASEBKGND`，为什么拖拽缩放时还会闪一下白底？
-3. 开 `-Dfablex.native.trace=true` 后才看到异常：`FillRect` 找不到。
+3. 开 `-Dfablecode.native.trace=true` 后才看到异常：`FillRect` 找不到。
 4. 核对 DLL 归属：`FillRect` / `FrameRect` / `DrawFocusRect` 都是 **user32.dll** 的导出，
    同族的 `FillBkground`…不，`FillRect` 不是 GDI 的 `PatBlt`；它一直在 user32 里。
    而我把它声明在了 `Win32Api.Gdi32` 接口下。
@@ -164,7 +164,7 @@
 **根因**：白来自 DWM 为窗口分配的初始表面，不是应用画的。任何「应用侧延时/填充色」手段
 都追不回来，因为问题发生在应用能干预之前。
 
-**解法**：托管显示 `FableX.show(stage)` = `applyCss + layout` → 显示屏幕外 1×1 预热窗口 →
+**解法**：托管显示 `FableCode.show(stage)` = `applyCss + layout` → 显示屏幕外 1×1 预热窗口 →
 两个 `Platform.runLater` → 关预热窗口 → 真 `stage.show()`。兜底是 `attach()` 时置
 `opacity=0` + 首帧后自绘淡入（只服务绕过托管 API 的调用方）。
 
@@ -661,12 +661,12 @@ background 默认可拖）。另外「节点的背景是 transparent 还是 null
 
 **类型**：样式与主题
 
-**现象**：把标题区左侧留白写成 `-fx-padding: 0 0 0 -fx-fablex-title-inset;`（token 里定义 `12px`），
+**现象**：把标题区左侧留白写成 `-fx-padding: 0 0 0 -fx-fablecode-title-inset;`（token 里定义 `12px`），
 运行时控制台报：
 `ClassCastException: class java.lang.Double cannot be cast to class javafx.css.Size`
 ，且该条规则整条不生效（留白丢失）。
 
-**排查过程**：先确认 token 本身没问题（同文件里 `-fx-spacing: -fx-fablex-title-gap` 生效）。
+**排查过程**：先确认 token 本身没问题（同文件里 `-fx-spacing: -fx-fablecode-title-gap` 生效）。
 差别在目标属性的类型：`-fx-padding` 走 `InsetsConverter`，需要 `Size` 对象；
 looked-up 变量在解析后是 `Double`，转换直接失败。`-fx-spacing` / `-fx-min-width` / `-fx-pref-height`
 的目标类型就是 `Double`，所以同样的写法没问题。
@@ -693,7 +693,7 @@ looked-up 变量在解析后是 `Double`，转换直接失败。`-fx-spacing` / 
 **排查过程**：先怀疑 `base.css` 里写死了颜色 → `grep -c '#[0-9A-Fa-f]{6}'` 结果 **0**，规则全部走 token；
 再逐个 token 对照原型，38 个值里一个都对不上：主色是 FableUI 0.1.2 的 `#2B77C4`，
 窗口底色 `#17181A`（原型 `#17181c` 是带一点紫的灰）。翻 `tokens.css` 的文件头，
-它自己写着「数值来源：旧项目 theme.css 的 :root 块，不重新设计」——迁移那轮只把 `--x` 改名成 `-fx-fablex-x`，
+它自己写着「数值来源：旧项目 theme.css 的 :root 块，不重新设计」——迁移那轮只把 `--x` 改名成 `-fx-fablecode-x`，
 值原样带过来了。顺带在两处 Java 里发现旧色残留（`FxApp` 活动栏图标 `#A3A6AD`、
 `FTabBar` 页签关闭图标 `#8D9095`），它们都是「CSS 没挂上时的兜底默认」，所以即使 token 全对，
 这两个图标也会是旧色。
@@ -776,7 +776,7 @@ CSS 解析成功、组件照常绘制、测试不比较像素，颜色错了也�
 **现象**：把活动栏与面板之间的 1px 分割线从 `border` 改成「背景层」之后，线**彻底消失**，但 insets 算下来是对的
 （`0 0 0 47` 在一根 48 宽的栏上正好留出 1px）。同一份写法换成 border 就正常，说明不是 token、不是宽高的问题。
 
-**排查过程**：怀疑过 token 是否存在（`-fx-fablex-border` = `#2A2C33`，存在）、有没有别的规则覆盖
+**排查过程**：怀疑过 token 是否存在（`-fx-fablecode-border` = `#2A2C33`，存在）、有没有别的规则覆盖
 （`grep activity-bar` 只有这一处）、insets 数值是否被裁（48 − 47 = 1 ✓）、有没有 CSS 解析告警
 （`data/logs` 里没有）。最后去查官方语法文档才看到关键一句：
 
@@ -788,7 +788,7 @@ CSS 解析成功、组件照常绘制、测试不比较像素，颜色错了也�
 **解法**：底色在前、覆盖层在后：
 
 ```css
--fx-background-color: -fx-fablex-control-background, -fx-fablex-border;
+-fx-background-color: -fx-fablecode-control-background, -fx-fablecode-border;
 -fx-background-insets: 0, 0 0 0 47;   /* 右栏 0, 0 47 0 0 */
 ```
 
@@ -888,12 +888,12 @@ message `(23.5,101.5)` / `(23.5,101.5)`、settings `(23.5,843.5)` / `(23.5,843.5
 **排查过程**：先量线段范围 → 断点 1292 与「1424 − 3×44」完全吻合 → 锁定是按钮画的。
 再比对原型：同一行 `#2A2C33` 是 0..1439 **连续**的，说明原型里线是穿过去的。
 
-**根因**：`.f-title-button` 的常态背景是**不透明**的标题栏底色（`-fx-fablex-title-button-background` = `#1C1D22`），
+**根因**：`.f-title-button` 的常态背景是**不透明**的标题栏底色（`-fx-fablecode-title-button-background` = `#1C1D22`），
 而按钮 44×40 撑满标题栏高度。JavaFX 里子节点绘制在父节点的 background **和 border 之上**，
 于是按钮把父级那条底边压掉了。原型 `.win-btn{background:transparent}` 是透明的，线自然透得出来。
 
 **解法**：`.f-title-button` 常态背景改 `transparent`，只让 `:hover` / `:pressed` / 关闭红底去画背景。
-连带删掉因此失效的 `-fx-fablex-title-button-background` token 与 `FxThemeColors.titleButtonBackground()`
+连带删掉因此失效的 `-fx-fablecode-title-button-background` token 与 `FxThemeColors.titleButtonBackground()`
 （原型 `.win-btn` 本来就没有「常态底色」这个概念）。
 
 **验证**：场景图 `y=39` 一行的 `#2A2C33` 覆盖 **x=0..1423 共 1424 像素**（修复前只到 1291），
@@ -975,7 +975,7 @@ setStyle("-fx-font-size: " + size.fontSize() + "px;");
    + 样式类 `fx-status-btn`（`-fx-graphic-text-gap: 5`、圆角 4）。
 2. 三个按钮按原型语义接线；`.on` 由 `drawer.collapsedProperty()` / `rightPanel.collapsedProperty()`
    驱动（跟着真实可见性，而不是跟着点击动作），与原型 `setDrawer()` / `setPanelRight()` 同构。
-3. `.f-button-bare` 补 `-fx-cursor: hand`（显式，不靠继承）、按下改 `-fx-fablex-sunken`。
+3. `.f-button-bare` 补 `-fx-cursor: hand`（显式，不靠继承）、按下改 `-fx-fablecode-sunken`。
 4. 删掉原型里不存在的 `JavaFX 27` 标签；右侧按钮组间距 4 → 12（原型 `.statusbar{gap:12px}`）。
 
 **验证**（离屏 dump + 与原型同区域并排）：
@@ -1005,7 +1005,7 @@ Git       h=20.0 font=11.5 gap=5.0 cursor=HAND on=false bg=transparent text=#717
 再看基础规则：
 
 ```css
-.f-button:focused { -fx-border-color: -fx-fablex-control-focus; }
+.f-button:focused { -fx-border-color: -fx-fablecode-control-focus; }
 ```
 
 `.f-button-bare` 只覆盖了 `:hover` / `:pressed`，没管 `:focused`，于是**点击 → 焦点 → 边框**。
@@ -1019,7 +1019,7 @@ JavaFX 从 19 起也提供了 `:focus-visible`，但组件写 CSS 时习惯性�
 
 ```css
 .f-button-bare:focused { -fx-border-color: transparent; }      /* 鼠标点击：无边框 */
-.f-button-bare:focus-visible { -fx-border-color: -fx-fablex-control-focus; }  /* 键盘：仍然可见 */
+.f-button-bare:focus-visible { -fx-border-color: -fx-fablecode-control-focus; }  /* 键盘：仍然可见 */
 ```
 
 **验证**：离屏伪类模拟 —— 常态透明、`:focused` 透明、`:focus-visible` 为 `#7B7FF699`；
@@ -1055,7 +1055,7 @@ statusbar y=868.0 h=24.0 | actions y=869.0 h=23.0 | button y=871.0 h=20.0 | top=
 
 ```css
 .f-status-bar {
-    -fx-background-color: -fx-fablex-border, -fx-fablex-control-background;
+    -fx-background-color: -fx-fablecode-border, -fx-fablecode-control-background;
     -fx-background-insets: 0, 1 0 0 0;   /* 底色让出最上面 1px，线就从缝里透出来 */
 }
 ```
@@ -1115,7 +1115,7 @@ HBox 进入「收缩模式」，而收缩是在**所有** `pref > min` 的子项
 右栏 `w=288`、中央区 `1072 → 784` 且多次 `layout()` 结果不变；截图采样 `y=300` 的列边界两态**完全一致**
 （0..46 活动栏 / 47 分隔线 / 48..302 左面板 / 303 分隔线 / 304 中央区）。
 
-> **注（2026-11-16）**：活动栏现宽 44（与主窗 / 子窗关闭按钮同宽，宽度真源 `-fx-fablex-activity-width`）。上面 `x=48`、`0..46 活动栏` 是 48 px 时期的历史实测事实，原样保留，不改写当时的数值；当前几何以 UI_DESIGN §3.2 与本节下方 44 宽口径为准。
+> **注（2026-11-16）**：活动栏现宽 44（与主窗 / 子窗关闭按钮同宽，宽度真源 `-fx-fablecode-activity-width`）。上面 `x=48`、`0..46 活动栏` 是 48 px 时期的历史实测事实，原样保留，不改写当时的数值；当前几何以 UI_DESIGN §3.2 与本节下方 44 宽口径为准。
 
 **教训**：`Hgrow` 只管「变宽」，**「变窄」属于另一套规则**——容器总 pref 超标时，HBox/VBox 会向所有
 「pref > min」的子项按比例开刀。所以要表达「这一列宽度固定」，必须把 `min` 也钉住，光设 `pref` 不够；
@@ -1581,7 +1581,7 @@ vvalue 监听暂停，旧回调继续检查 following，不能借修复重新抢
    说明皮肤文本节点确实拿到了默认黑，但补救措施无效。
 4. 转机来自把「标签 + 输入框」放进同一个探针：**只要输入框套在 `FField` 里就黑，孤立的同款控件不黑**。
    随后写 CSS 探针，按顶层规则块二分 `base.css`：前 137 块正常，加上第 138 块立刻变黑；第 138 块正是
-   `.f-field:disabled .f-field-label, ... { -fx-text-fill: -fx-fablex-text-disabled; }`。
+   `.f-field:disabled .f-field-label, ... { -fx-text-fill: -fx-fablecode-text-disabled; }`。
    再把规则体清空、换成 `-fx-opacity`、换成只匹配字段自己的 `.f-field:disabled .text-field`——
    仍然变黑；而把 `:disabled` 去掉、或把祖先换成不存在的类，则恢复正常。**结论：问题在选择器形状，不在声明内容。**
 5. 顺带证实：`-fx-text-fill` / `-fx-prompt-text-fill` 落到皮肤级 `StyleableProperty` 上全部失效

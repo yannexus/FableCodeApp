@@ -2,12 +2,12 @@
  * FableCode 页面样式（file）。
  *
  * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
- * 颜色只引用 token（-fx-fablex-*），字体与字号见 typography.css。
+ * 颜色只引用 token（-fx-fablecode-*），字体与字号见 typography.css。
  */
 
 /* ---------- 文件页签 ---------- */
 .fx-file-pane {
-    -fx-background-color: -fx-fablex-window-background;
+    -fx-background-color: -fx-fablecode-window-background;
 }
 
 .fx-file-crumb {
@@ -16,12 +16,12 @@
     -fx-max-height: 32;
     -fx-padding: 0 12;
     -fx-spacing: 6;
-    -fx-border-color: transparent transparent -fx-fablex-border transparent;
+    -fx-border-color: transparent transparent -fx-fablecode-border transparent;
     -fx-border-width: 0 0 1 0;
 }
 
-.fx-file-crumb-icon { -fx-stroke: -fx-fablex-text-placeholder; }
-.fx-file-copy-icon { -fx-stroke: -fx-fablex-text-secondary; }
+.fx-file-crumb-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-file-copy-icon { -fx-stroke: -fx-fablecode-text-secondary; }
 
 .fx-file-crumb-path {
     -fx-alignment: center-left;
@@ -30,26 +30,26 @@
 
 .fx-file-crumb-part {
     -fx-font-size: 11.5px;
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
 }
 
 .fx-file-crumb-leaf {
-    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-text-fill: -fx-fablecode-text-secondary;
 }
 
 .fx-file-crumb-sep {
-    -fx-text-fill: -fx-fablex-border-hover;
+    -fx-text-fill: -fx-fablecode-border-hover;
     -fx-font-size: 12px;
 }
 
 .fx-file-meta {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 11px;
 }
 
 .fx-file-copy {
     -fx-background-color: transparent;
-    -fx-border-color: -fx-fablex-border-hover;
+    -fx-border-color: -fx-fablecode-border-hover;
     -fx-border-radius: 5;
     -fx-background-radius: 5;
 }
@@ -65,12 +65,12 @@
 
 /* 行高由 CodeLinesView.ROW_HEIGHT 统一控制（虚拟化按固定行高计算可见区间），这里不再写 min-height。 */
 .fx-code-line:hover {
-    -fx-background-color: -fx-fablex-fill-lighter;
+    -fx-background-color: -fx-fablecode-fill-lighter;
 }
 
 .fx-code-line-number {
     -fx-font-size: 12.5px;
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-padding: 0 16 0 12;
 }
 
@@ -82,9 +82,9 @@
  * 语法高亮：颜色来自 typography 之外的独立调色板 token（原型 .tok-*，D-009）。
  * 字体族在 typography.css 统一登记，这里只写字号与前景色。
  */
-.fx-code-plain   { -fx-fill: -fx-fablex-syntax-plain;   -fx-font-size: 12.5px; }
-.fx-code-comment { -fx-fill: -fx-fablex-syntax-comment; -fx-font-size: 12.5px; }
-.fx-code-string  { -fx-fill: -fx-fablex-syntax-string;  -fx-font-size: 12.5px; }
-.fx-code-keyword { -fx-fill: -fx-fablex-syntax-keyword; -fx-font-size: 12.5px; }
-.fx-code-number  { -fx-fill: -fx-fablex-syntax-number;  -fx-font-size: 12.5px; }
+.fx-code-plain   { -fx-fill: -fx-fablecode-syntax-plain;   -fx-font-size: 12.5px; }
+.fx-code-comment { -fx-fill: -fx-fablecode-syntax-comment; -fx-font-size: 12.5px; }
+.fx-code-string  { -fx-fill: -fx-fablecode-syntax-string;  -fx-font-size: 12.5px; }
+.fx-code-keyword { -fx-fill: -fx-fablecode-syntax-keyword; -fx-font-size: 12.5px; }
+.fx-code-number  { -fx-fill: -fx-fablecode-syntax-number;  -fx-font-size: 12.5px; }
 

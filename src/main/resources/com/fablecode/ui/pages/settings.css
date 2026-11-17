@@ -2,27 +2,27 @@
  * FableCode 页面样式（settings）。
  *
  * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
- * 颜色只引用 token（-fx-fablex-*），字体与字号见 typography.css。
+ * 颜色只引用 token（-fx-fablecode-*），字体与字号见 typography.css。
  */
 
 /* ---------- 设置页 ---------- */
 .fx-settings {
-    -fx-background-color: -fx-fablex-window-background;
+    -fx-background-color: -fx-fablecode-window-background;
 }
 
 .fx-settings-nav {
     -fx-min-width: 200;
     -fx-pref-width: 200;
     -fx-max-width: 200;
-    -fx-background-color: -fx-fablex-control-background;
-    -fx-border-color: transparent -fx-fablex-border transparent transparent;
+    -fx-background-color: -fx-fablecode-control-background;
+    -fx-border-color: transparent -fx-fablecode-border transparent transparent;
     -fx-border-width: 0 1 0 0;
     -fx-padding: 16 8;
     -fx-spacing: 2;
 }
 
 .fx-settings-nav .f-nav-section {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 12px;
     -fx-padding: 0 10 8 10;
 }
@@ -32,14 +32,14 @@
 .fx-settings-nav .f-nav-item {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
-    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-text-fill: -fx-fablecode-text-secondary;
     -fx-font-size: 13px;
 }
 
 /* 原型设置页的选中态没有左侧 2px 指示条（那是活动栏的样式），保留页面变体。 */
 .fx-settings-nav .f-nav-item:on {
-    -fx-background-color: -fx-fablex-accent-soft;
-    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-background-color: -fx-fablecode-accent-soft;
+    -fx-text-fill: -fx-fablecode-text-primary;
 }
 
 .fx-settings-scroll,
@@ -59,50 +59,50 @@
     -fx-max-width: 840;
     -fx-padding: 24;
     -fx-spacing: 0;
-    -fx-background-color: -fx-fablex-window-background;
+    -fx-background-color: -fx-fablecode-window-background;
 }
 
 .fx-settings-title {
-    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-text-fill: -fx-fablecode-text-primary;
     -fx-font-size: 18px;
     -fx-font-weight: 500;
 }
 
 .fx-settings-desc {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 13px;
 }
 
 .fx-config-row {
     -fx-padding: 9 10;
     -fx-spacing: 8;
-    -fx-border-color: -fx-fablex-border;
+    -fx-border-color: -fx-fablecode-border;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
-    -fx-background-color: -fx-fablex-control-background;
+    -fx-background-color: -fx-fablecode-control-background;
     -fx-alignment: center-left;
 }
 
-.fx-config-icon { -fx-stroke: -fx-fablex-text-placeholder; }
+.fx-config-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
 
 .fx-config-path {
-    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-text-fill: -fx-fablecode-text-secondary;
     -fx-font-size: 12px;
 }
 
 .fx-readonly-banner {
     -fx-padding: 8 10;
     -fx-spacing: 8;
-    -fx-border-color: -fx-fablex-warning-border;
+    -fx-border-color: -fx-fablecode-warning-border;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
-    -fx-background-color: -fx-fablex-warning-soft;
+    -fx-background-color: -fx-fablecode-warning-soft;
 }
 
-.fx-readonly-icon { -fx-stroke: -fx-fablex-text-warning; }
+.fx-readonly-icon { -fx-stroke: -fx-fablecode-text-warning; }
 
 .fx-readonly-text {
-    -fx-text-fill: -fx-fablex-text-warning;
+    -fx-text-fill: -fx-fablecode-text-warning;
     -fx-font-size: 12px;
 }
 
@@ -113,7 +113,7 @@
 }
 
 .fx-agent-empty-title {
-    -fx-text-fill: -fx-fablex-text-secondary;
+    -fx-text-fill: -fx-fablecode-text-secondary;
     -fx-font-size: 13px;
     /* 原型 .agent-empty 是 text-align:center */
     -fx-alignment: center;
@@ -121,7 +121,7 @@
 }
 
 .fx-agent-empty-body {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 12px;
     -fx-alignment: center;
     -fx-text-alignment: center;
@@ -135,27 +135,27 @@
 /* Check command 结果行（原型 .check-result）：默认中性，成功绿色、失败危险色。 */
 .fx-check-result-text {
     -fx-font-size: 11.5px;
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
 }
 
 .fx-check-result-icon {
-    -fx-stroke: -fx-fablex-text-placeholder;
+    -fx-stroke: -fx-fablecode-text-placeholder;
 }
 
 .fx-check-result-ok .fx-check-result-text {
-    -fx-text-fill: -fx-fablex-text-success;
+    -fx-text-fill: -fx-fablecode-text-success;
 }
 
 .fx-check-result-ok .fx-check-result-icon {
-    -fx-stroke: -fx-fablex-text-success;
+    -fx-stroke: -fx-fablecode-text-success;
 }
 
 .fx-check-result-fail .fx-check-result-text {
-    -fx-text-fill: -fx-fablex-text-danger;
+    -fx-text-fill: -fx-fablecode-text-danger;
 }
 
 .fx-check-result-fail .fx-check-result-icon {
-    -fx-stroke: -fx-fablex-text-danger;
+    -fx-stroke: -fx-fablecode-text-danger;
 }
 
 .fx-settings-section {
@@ -164,7 +164,7 @@
 }
 
 .fx-settings-section-title {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 11px;
     -fx-padding: 0 0 6 0;
 }
@@ -172,13 +172,13 @@
 .fx-set-row {
     -fx-padding: 11 0;
     -fx-spacing: 16;
-    -fx-border-color: transparent transparent -fx-fablex-border transparent;
+    -fx-border-color: transparent transparent -fx-fablecode-border transparent;
     -fx-border-width: 0 0 1 0;
     -fx-alignment: center-left;
 }
 
 .fx-set-row-first {
-    -fx-border-color: -fx-fablex-border transparent -fx-fablex-border transparent;
+    -fx-border-color: -fx-fablecode-border transparent -fx-fablecode-border transparent;
     -fx-border-width: 1 0 1 0;
 }
 
@@ -187,41 +187,41 @@
 }
 
 .fx-set-row-title {
-    -fx-text-fill: -fx-fablex-text-primary;
+    -fx-text-fill: -fx-fablecode-text-primary;
     -fx-font-size: 13px;
 }
 
 .fx-set-row-desc {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 12px;
 }
 
 .fx-set-row-unit {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 11.5px;
 }
 
 .fx-settings-foot {
     -fx-padding: 14 0 0 0;
     -fx-spacing: 10;
-    -fx-border-color: -fx-fablex-border transparent transparent transparent;
+    -fx-border-color: -fx-fablecode-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
     -fx-alignment: center-left;
 }
 
 .fx-settings-unsaved {
-    -fx-text-fill: -fx-fablex-text-warning;
+    -fx-text-fill: -fx-fablecode-text-warning;
     -fx-font-size: 12px;
 }
 
 /* 保存失败 / 冲突后的原因提示：危险色，与「未保存」的警示色区分开 */
 .fx-settings-error {
-    -fx-text-fill: -fx-fablex-text-danger;
+    -fx-text-fill: -fx-fablecode-text-danger;
     -fx-font-size: 12px;
 }
 
 .fx-settings-legal {
-    -fx-text-fill: -fx-fablex-text-placeholder;
+    -fx-text-fill: -fx-fablecode-text-placeholder;
     -fx-font-size: 11.5px;
 }
 

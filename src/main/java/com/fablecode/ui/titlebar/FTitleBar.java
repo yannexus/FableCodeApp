@@ -44,7 +44,7 @@ import javafx.stage.Stage;
  * <p>
  * <b>几何全部在 CSS</b>：高度、左右留白、按钮尺寸都写进 {@code base.css} 的
  * {@code .f-title-bar} / {@code .f-title-box} / {@code .f-title-button}，取自 {@code tokens.css} 的
- * {@code -fx-fablex-title-height}。Java 侧只留图标尺寸（{@link ImageView} 不吃 CSS）。
+ * {@code -fx-fablecode-title-height}。Java 侧只留图标尺寸（{@link ImageView} 不吃 CSS）。
  * </p>
  */
 public final class FTitleBar extends HeaderBar {

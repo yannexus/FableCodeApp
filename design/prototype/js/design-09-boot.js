@@ -5,7 +5,7 @@
    ============================================================ */
 
   /* ---------- Dismiss on outside click / Escape ----------
-     点外部关闭、Esc、↑↓/Home/End、再点触发按钮收起，全部由 00-core.js 的
+     点外部关闭、Esc、↑↓/Home/End、再点触发按钮收起，全部由 design-00-core.js 的
      Popover 组件统一处理（对应 Java 侧 FPopover 的场景 MOUSE_PRESSED / KEY_PRESSED 过滤器）。
      这里只补「Esc 同时关弹窗」和分支搜索框的复位。 */
   document.addEventListener('keydown', e => {

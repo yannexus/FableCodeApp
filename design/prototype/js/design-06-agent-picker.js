@@ -125,7 +125,7 @@ modelPop.addEventListener('click', e => {
 
 /* ---------- 统一绑定（对应 Java 侧 FPopover.attach） ----------
    三个芯片都从**正上方**展开、卡片左缘与芯片左缘对齐、同组互斥；
-   点一下展开、再点一下收起，位置/开关/键盘全在 00-core.js 的 Popover 里，
+   点一下展开、再点一下收起，位置/开关/键盘全在 design-00-core.js 的 Popover 里，
    调用点不再写 hidden = !hidden，也不再手算 offsetLeft。 */
 Popover.attach(agentChip, agentPop, { placement: Popover.ABOVE, group: 'composer' });
 Popover.attach(modelChip, modelPop, { placement: Popover.ABOVE, group: 'composer' });

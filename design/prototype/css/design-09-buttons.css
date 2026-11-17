@@ -20,12 +20,12 @@
    例外：.on 选中态按下保持强调底色（--accent-soft），避免选中色在按下瞬间消失。
 
    不属于本文件、也不属于 .btn 体系（独立组件 / 原型外壳）：
-     .switch                     开关组件，留在 08-settings.css
-     .segmented button           分段控件，留在 08-settings.css
-     .seg-choice button          分段控件，留在 07-modal.css
-     .scene-btn                  评审工具条，不是产品 UI，留在 02-review-chrome.css
+     .switch                     开关组件，留在 design-08-settings.css
+     .segmented button           分段控件，留在 design-08-settings.css
+     .seg-choice button          分段控件，留在 design-07-modal.css
+     .scene-btn                  评审工具条，不是产品 UI，留在 design-02-review-chrome.css
 
-   本文件位于 01..08 之后；10-interactions.css 另管可点击行状态，排在它后面。
+   本文件位于 design-01..08 之后；design-10-interactions.css 另管可点击行状态，排在它后面。
    ============================================================ */
 
 /* ---------- 基类：DEFAULT 外观也是它的默认值 ---------- */
@@ -100,7 +100,7 @@
   position:relative;width:32px;height:32px;padding:0;display:grid;place-items:center;
   border:none;border-radius:var(--r);
 }
-.btn.btn-act svg{width:16px;height:16px}
+.btn.btn-act svg{width:20px;height:20px}
 .btn.btn-act.on{
   --b-bg:var(--accent-soft); --b-fg:var(--text);
   --b-bg-h:var(--accent-soft); --b-fg-h:var(--text);

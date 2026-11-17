@@ -28,7 +28,7 @@
    「下面还有内容」。浮在会话区底部中央、输入器之上；不占布局、不遮消息。
    常态 raised 底 + 边框，与输入器同一套圆角；悬停亮一档、按下取 --sunken（§4.4）。
    位置用 absolute 相对 .chat-body，滚动内容长短不影响它。 */
-/* 双类名压过 09-buttons.css 里后加载的 .btn（几何档在基类里） */
+/* 双类名压过 design-09-buttons.css 里后加载的 .btn（几何档在基类里） */
 .btn.btn-jump-latest{
   position:absolute;left:50%;transform:translateX(-50%);
   bottom:12px;z-index:5;

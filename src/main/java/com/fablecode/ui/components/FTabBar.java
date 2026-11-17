@@ -576,7 +576,7 @@ public final class FTabBar extends Region {
     ghost.setManaged(false);
     ghost.setMouseTransparent(true);
     ghost.setPickOnBounds(false);
-    Color shadow = FxThemeColors.color(getScene(), "-fx-fablex-drag-shadow",
+    Color shadow = FxThemeColors.color(getScene(), "-fx-fablecode-drag-shadow",
         Color.TRANSPARENT);
     ghost.setEffect(new DropShadow(BlurType.GAUSSIAN, shadow, 12, 0.2, 0, 4));
     dragGhost = ghost;

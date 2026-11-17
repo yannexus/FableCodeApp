@@ -235,7 +235,7 @@ Java density COMPACT 指定 gap=4，CSS 对 toolbar/left/right 一律 spacing=8�
 
 ### C06｜P3｜局部硬编码绘制与模板分散【代码确认】
 
-- `FTabBar.java:555` 拖动阴影 `Color.rgb(0,0,0,0.35)`，而 FPopover 使用 `-fx-fablex-drag-shadow`。
+- `FTabBar.java:555` 拖动阴影 `Color.rgb(0,0,0,0.35)`，而 FPopover 使用 `-fx-fablecode-drag-shadow`。
 - 总行自定义 SVGPath 箭头与分项 Lucide 是用户明确要求的不同尺寸，**不是应该强制统一的缺陷**；但路径还在 HTML mask 再维护一份，应加几何回归。
 - typography 明确允许组件使用档位数值，所以本次**不把所有 12px 当违规**；font-family 集中测试已有效。建议新代码优先角色类，而非全站改字引入视觉回归。
 
@@ -360,7 +360,7 @@ C01/C02/C07 先修可测的 API/交互问题，再 C03-C06/J01-J05。保留视�
 | C03 组件与页面平行实现 | **已决策** | `FFieldRow` / `FFooterBar` 不迁移（布局契约不同），保留为备用组件；理由与权衡见 `.mem/DOC-REVISIONS.md` |
 | C04 尺寸双真源 | **已修复** | 删除 `FToolbar` / `FField` / `FMessage` / `FStatusBar` / `FNavList` / `FTabStrip` 的同值 CSS 声明，结构尺寸归 Java；`FCodeBlock` 的 22px 死声明删除 |
 | C05 交互样式职责 | **已决策** | 维持“组件管 hover/pressed/selected、页面只加语义变体”，设置页重复 `:hover` 已删除；不引入集中层补丁仓库 |
-| C06 局部硬编码绘制 | **已核查** | `FTabBar` 拖动阴影已走 `-fx-fablex-drag-shadow`（R-7）；总行箭头尺寸是明确的产品要求，不作合并 |
+| C06 局部硬编码绘制 | **已核查** | `FTabBar` 拖动阴影已走 `-fx-fablecode-drag-shadow`（R-7）；总行箭头尺寸是明确的产品要求，不作合并 |
 | C07 FStatusRow 按下态/键盘 | **已修复** | 按下态在 `setExpandable(true)` 时补装；仅主键切换；Enter / Space 可展开，可展开行进入焦点链 |
 | C08 设置导航 hover 压 pressed | **已修复** | 删除页面复制的 `:hover`，保留“无左侧指示条”的 `:on` 变体 |
 | J01 caret / streaming 死代码 | **已修复** | 上一轮删除 `.f-message-caret`、`streaming()` 与测试断言 |

@@ -30,7 +30,7 @@ import javafx.scene.shape.SVGPath;
  *
  * <pre>{@code
  * FFileTree tree = new FFileTree();
- * tree.addFile("src/main/java/com/fablex/App.java", FFileTree.Mark.MODIFIED);
+ * tree.addFile("src/main/java/com/fablecode/App.java", FFileTree.Mark.MODIFIED);
  * tree.addFile("docs/USAGE.md", FFileTree.Mark.ADDED);
  * tree.setOnOpen(path -> open(path)); // 双击或 Enter / Space，与选择分离
  * }</pre>

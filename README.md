@@ -44,7 +44,7 @@ JavaFX 主窗口可直接运行：
 要看界面评审场景（模拟数据，仅开发期；生产启动不传该参数即为真实空会话）：
 
 ```powershell
-.\scripts\preview-ui.ps1 -Scenario standard   # 场景名见 design/prototype/js/00-core.js
+.\scripts\preview-ui.ps1 -Scenario standard   # 场景名见 design/prototype/js/design-00-core.js
 ```
 
 场景名与原型一致（`standard` / `long` / `running` / `permission*` / `failed` / `git*` / `tabs` /

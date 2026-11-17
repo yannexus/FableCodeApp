@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * 三条纪律（与 {@code docs/UI_DESIGN.md} §4.2 / §12 对应）：
  * </p>
  * <ol>
- *   <li>引用到的 {@code -fx-fablex-*} 必须有定义（否则该属性被静默忽略）。</li>
+ *   <li>引用到的 {@code -fx-fablecode-*} 必须有定义（否则该属性被静默忽略）。</li>
  *   <li>{@code -fx-font-family} 只允许出现在 {@code typography.css}（改字体只改一处）。</li>
  *   <li>{@code -fx-font-size} 只能用 {@code typography.css} 里声明过的档位值。</li>
  * </ol>
@@ -73,13 +73,13 @@ class CssIntegrityTest {
     return List.copyOf(all);
   }
 
-  /** token 定义：`-fx-fablex-name: value;`。 */
+  /** token 定义：`-fx-fablecode-name: value;`。 */
   private static final Pattern TOKEN_DEFINITION =
-      Pattern.compile("(-fx-fablex-[a-z0-9-]+)\\s*:");
+      Pattern.compile("(-fx-fablecode-[a-z0-9-]+)\\s*:");
 
   /** token 引用（含 values 里的间接引用）。 */
   private static final Pattern TOKEN_REFERENCE =
-      Pattern.compile("-fx-fablex-[a-z0-9-]+");
+      Pattern.compile("-fx-fablecode-[a-z0-9-]+");
 
   /** 字体族声明。 */
   private static final Pattern FONT_FAMILY = Pattern.compile("-fx-font-family\\s*:");
