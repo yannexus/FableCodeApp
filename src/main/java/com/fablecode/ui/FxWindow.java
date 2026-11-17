@@ -1,10 +1,8 @@
 package com.fablecode.ui;
 
 import com.fablecode.ui.theme.FxTheme;
-import com.fablecode.ui.theme.FxThemeResources;
 import com.fablecode.ui.theme.FxThemes;
 import com.fablecode.ui.titlebar.FTitleBar;
-import java.util.List;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -197,23 +195,7 @@ public final class FxWindow {
     if (scene == null) {
       return;
     }
-    scene.getStylesheets().setAll(stylesheetsOf(theme));
-  }
-
-  /**
-   * 主题样式表顺序：token → 排版 → 组件样式 → 主题覆盖。
-   *
-   * <p>
-   * 顺序不能乱：{@code tokens.css} 定义变量，{@code typography.css} 定字体与字号档，
-   * {@code base.css} 用变量写组件样式，主题文件只覆盖变量值。
-   * </p>
-   *
-   * @param theme 主题
-   * @return 样式表 URL 列表
-   */
-  private static List<String> stylesheetsOf(FxTheme theme) {
-    return List.of(FxThemeResources.TOKENS, FxThemeResources.TYPOGRAPHY, FxThemeResources.BASE,
-        theme.stylesheets().get(0));
+    theme.apply(scene);
   }
 
   /**

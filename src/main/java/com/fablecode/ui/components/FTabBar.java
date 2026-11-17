@@ -1,7 +1,6 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.core.FxStrings;
 import com.fablecode.ui.theme.FxThemeColors;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1059,7 +1058,7 @@ public final class FTabBar extends Region {
 
       close = FButton.iconOnly(closeIconFactory.get());
       close.getStyleClass().add("f-tab-close");
-      close.tooltip(I18n.get(I18nKeys.UI_TAB_CLOSE));
+      close.tooltip(FxStrings.get(FxStrings.Keys.CLOSE));
       close.setFocusTraversable(false);
       close.setOpacity(0);
       close.setMouseTransparent(true);

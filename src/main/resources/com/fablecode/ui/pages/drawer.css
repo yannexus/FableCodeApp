@@ -112,4 +112,10 @@
 .fx-log-level-warn  { -fx-text-fill: -fx-fablecode-text-warning; }
 .fx-log-level-error { -fx-text-fill: -fx-fablecode-text-danger; }
 
+/* 抽屉页图标尺寸；活动栏类在抽屉里的 14 也归这里。 */
+.fx-log-filter-icon { -fx-fablecode-icon-size: 12; }
+.fx-log-tool-icon   { -fx-fablecode-icon-size: 14; }
+.fx-log-follow-icon { -fx-fablecode-icon-size: 14; }
+.f-drawer .fx-activity-icon { -fx-fablecode-icon-size: 14; }
+
 

@@ -1,7 +1,9 @@
 package com.fablecode.ui.theme;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import javafx.scene.Scene;
 
 /**
  * 主题描述：id、明暗档、要加载的 CSS 资源路径。
@@ -18,7 +20,7 @@ import java.util.Objects;
  *
  * <pre>{@code
  * FxTheme brand = FxTheme.custom("brand", "/com/myapp/brand.css", true);
- * FableCode.setTheme(brand);
+ * brand.apply(scene);          // 或在窗口层：window.applyTheme(brand)
  * }</pre>
  */
 public final class FxTheme {
@@ -101,6 +103,35 @@ public final class FxTheme {
    */
   public List<String> stylesheets() {
     return stylesheets;
+  }
+
+  /**
+   * 把本主题装到场景：框架样式（tokens → 排版 → 组件）+ 本主题的覆盖样式。
+   *
+   * <p>
+   * 这是组件之外的唯一主题入口。页面级样式由应用在调用本方法之后自行追加，
+   * 顺序仍然是「主题在前、页面在后」。
+   * </p>
+   *
+   * @param scene 目标场景，不能为 {@code null}
+   */
+  public void apply(Scene scene) {
+    install(scene, this);
+  }
+
+  /**
+   * 把指定主题装到场景。
+   *
+   * @param scene 目标场景，不能为 {@code null}
+   * @param theme 主题，不能为 {@code null}
+   */
+  public static void install(Scene scene, FxTheme theme) {
+    Objects.requireNonNull(scene, "scene");
+    Objects.requireNonNull(theme, "theme");
+    List<String> all = new ArrayList<>(List.of(
+        FxThemeResources.TOKENS, FxThemeResources.TYPOGRAPHY, FxThemeResources.BASE));
+    all.addAll(theme.stylesheets);
+    scene.getStylesheets().setAll(all);
   }
 
   /**

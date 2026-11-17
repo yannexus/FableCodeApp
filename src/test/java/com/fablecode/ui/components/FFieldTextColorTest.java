@@ -1,10 +1,7 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.ui.testing.FxTestHarness;
 import java.util.List;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import javafx.application.Platform;
-import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.VBox;
@@ -43,13 +40,7 @@ class FFieldTextColorTest {
   /** 初始化 JavaFX 工具包，不显示窗口。 */
   @BeforeAll
   static void startFx() throws Exception {
-    FutureTask<Void> ready = new FutureTask<>(() -> null);
-    try {
-      Platform.startup(ready);
-    } catch (IllegalStateException alreadyStarted) {
-      Platform.runLater(ready);
-    }
-    ready.get(15, TimeUnit.SECONDS);
+    FxTestHarness.startFx();
   }
 
   /** 字段结构里的单行 / 多行输入框都用主文字色绘制已输入内容。 */
@@ -70,18 +61,14 @@ class FFieldTextColorTest {
    * @param enabled true 表示正常态，false 表示整块禁用
    */
   private void renderScenario(boolean enabled) throws Exception {
-    FutureTask<Void> task = new FutureTask<>(() -> {
+    FxTestHarness.run(() -> {
       FTextField field = new FTextField("OpenCode");
       FTextArea area = new FTextArea("opencode\n--verbose");
       VBox form = new VBox(
           FField.of("Display name", field),
           FField.of("Arguments", area).hint("One argument per line."));
       form.setDisable(!enabled);
-      Scene scene = new Scene(form, 480, 240);
-      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
-      }
+      FxTestHarness.scene(form, 480, 240);
       form.applyCss();
       form.layout();
 
@@ -93,10 +80,7 @@ class FFieldTextColorTest {
       Label label = (Label) form.lookup(".f-field-label");
       assertNotNull(label, "FField 必须渲染出标签");
       assertEquals(enabled ? Color.web("#A2A6B0") : DISABLED_TEXT, label.getTextFill(), "标签文字颜色");
-      return null;
     });
-    Platform.runLater(task);
-    task.get(15, TimeUnit.SECONDS);
   }
 
   /**

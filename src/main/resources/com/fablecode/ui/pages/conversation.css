@@ -370,3 +370,10 @@
     -fx-font-size: 11.5px;
 }
 
+/* ==================== 会话页图标尺寸 ==================== */
+.fx-approval-jump-icon     { -fx-fablecode-icon-size: 13; }
+.fx-approval-copy-icon     { -fx-fablecode-icon-size: 13; }
+.fx-session-details-icon   { -fx-fablecode-icon-size: 13; }
+.fx-send-icon              { -fx-fablecode-icon-size: 15; }
+.fx-stop-icon              { -fx-fablecode-icon-size: 13; }
+

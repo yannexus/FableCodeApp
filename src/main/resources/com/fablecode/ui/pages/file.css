@@ -90,3 +90,6 @@
 .fx-code-keyword { -fx-fill: -fx-fablecode-syntax-keyword; -fx-font-size: 12.5px; }
 .fx-code-number  { -fx-fill: -fx-fablecode-syntax-number;  -fx-font-size: 12.5px; }
 
+/* 文件页图标尺寸（框架只提供 -fx-fablecode-icon-size）。 */
+.fx-file-copy-icon { -fx-fablecode-icon-size: 13; }
+

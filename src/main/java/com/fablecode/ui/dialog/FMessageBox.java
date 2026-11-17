@@ -1,8 +1,7 @@
 package com.fablecode.ui.dialog;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FButton;
+import com.fablecode.ui.core.FxStrings;
 import java.util.function.Consumer;
 import javafx.scene.layout.StackPane;
 
@@ -60,9 +59,9 @@ public final class FMessageBox {
    */
   private FMessageBox(String title, String message) {
     dialog = FxDialog.of(title, message);
-    cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel = FButton.of(FxStrings.get(FxStrings.Keys.CANCEL));
     cancel.setOnAction(event -> close(Result.CANCELLED));
-    confirm = FButton.of(I18n.get(I18nKeys.UI_COMMON_OK), FButton.Variant.PRIMARY);
+    confirm = FButton.of(FxStrings.get(FxStrings.Keys.OK), FButton.Variant.PRIMARY);
     confirm.setOnAction(event -> close(Result.CONFIRMED));
     dialog.addAction(cancel);
     dialog.addAction(confirm);

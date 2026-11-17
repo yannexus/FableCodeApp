@@ -1,7 +1,6 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.core.FxStrings;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -41,7 +40,7 @@ public class FCodeBlock extends VBox {
 
   /** 复制按钮。 */
   private final FButton copy =
-      FButton.of(I18n.get(I18nKeys.ACTION_COPY), FButton.Variant.BARE).buttonHeight(24);
+      FButton.of(FxStrings.get(FxStrings.Keys.COPY), FButton.Variant.BARE).buttonHeight(24);
 
   /** 复制提示的复位动画。 */
   private final PauseTransition reset = new PauseTransition(COPIED_HINT);
@@ -64,7 +63,7 @@ public class FCodeBlock extends VBox {
     copy.getStyleClass().add("f-code-copy");
     copy.setOnAction(event -> copyToClipboard());
 
-    reset.setOnFinished(event -> copy.setText(I18n.get(I18nKeys.ACTION_COPY)));
+    reset.setOnFinished(event -> copy.setText(FxStrings.get(FxStrings.Keys.COPY)));
 
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -106,7 +105,7 @@ public class FCodeBlock extends VBox {
    */
   public FCodeBlock code(String text) {
     code.setText(text == null ? "" : text);
-    copy.setText(I18n.get(I18nKeys.ACTION_COPY));
+    copy.setText(FxStrings.get(FxStrings.Keys.COPY));
     return this;
   }
 
@@ -158,7 +157,7 @@ public class FCodeBlock extends VBox {
     ClipboardContent content = new ClipboardContent();
     content.putString(code.getText());
     Clipboard.getSystemClipboard().setContent(content);
-    copy.setText(I18n.get(I18nKeys.ACTION_COPIED));
+    copy.setText(FxStrings.get(FxStrings.Keys.COPIED));
     reset.playFromStart();
   }
 }

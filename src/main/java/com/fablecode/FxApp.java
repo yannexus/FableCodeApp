@@ -6,6 +6,8 @@ import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.FxWindow;
+import com.fablecode.ui.core.FxStrings;
+import com.fablecode.ui.core.FxTestMode;
 import com.fablecode.ui.shell.Workbench;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -106,11 +108,14 @@ public final class FxApp extends Application {
     this.stage = stage;
     // 与命令行入口共用同一套运行时就绪动作（日志 / 未捕获异常 / 退出排空），幂等
     App.initRuntime();
+    // 组件不依赖应用的 i18n：启动时把应用实现注入框架文本入口。
+    FxStrings.set(I18n::get);
     AppSettings settings = App.settings();
     String preview = System.getProperty("fablecode.preview", "");
     String shot = System.getProperty("fablecode.shot", "");
     // 预览 / 离屏截图必须保持固定场景，不读也不写用户布局
     persistLayout = preview.isBlank() && shot.isBlank();
+    FxTestMode.setOffscreen(!shot.isBlank());
 
     FxWindow window = FxWindow.attach(stage);
     window.title(I18n.get(I18nKeys.APP_NAME));

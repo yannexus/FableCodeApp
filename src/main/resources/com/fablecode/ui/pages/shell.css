@@ -283,3 +283,17 @@
 .f-drawer-resizer:resizing {
     -fx-background-color: -fx-fablecode-color-primary;
 }
+
+/* ==================== 应用图标尺寸 ==================== */
+/* 框架只提供 -fx-fablecode-icon-size；具体场景值属于页面层，不再写进 theme/base.css。 */
+.fx-tool-icon              { -fx-fablecode-icon-size: 16; }
+.fx-panel-empty-icon       { -fx-fablecode-icon-size: 24; }
+.fx-drawer-tab-icon        { -fx-fablecode-icon-size: 14; }
+.fx-title-project-icon     { -fx-fablecode-icon-size: 16; }
+.fx-title-project-chevron  { -fx-fablecode-icon-size: 14; }
+.fx-popover-icon           { -fx-fablecode-icon-size: 14; }
+.fx-empty-icon             { -fx-fablecode-icon-size: 28; }
+.fx-status-icon            { -fx-fablecode-icon-size: 13; }
+
+/* 同一个活动栏图标类：活动栏 20 / 抽屉折叠 14（抽屉规则在 drawer.css）。 */
+.f-activity-bar .fx-activity-icon { -fx-fablecode-icon-size: 20; }

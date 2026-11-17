@@ -1,7 +1,6 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.core.FxStrings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -440,7 +439,7 @@ public class FTable<T> extends VBox {
         event.consume();
       }
     });
-    handle.setAccessibleText(I18n.get(I18nKeys.UI_COMMON_RESIZE_COLUMN));
+    handle.setAccessibleText(FxStrings.get(FxStrings.Keys.RESIZE_COLUMN));
     return handle;
   }
 
@@ -562,7 +561,7 @@ public class FTable<T> extends VBox {
     if (emptyState != null) {
       return emptyState;
     }
-    Label empty = new Label(I18n.get(I18nKeys.UI_COMMON_NO_DATA));
+    Label empty = new Label(FxStrings.get(FxStrings.Keys.NO_DATA));
     empty.getStyleClass().add("f-table-empty");
     return empty;
   }

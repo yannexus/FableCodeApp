@@ -1,8 +1,6 @@
 package com.fablecode.ui.components;
 
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import javafx.application.Platform;
+import com.fablecode.ui.testing.FxTestHarness;
 import javafx.css.PseudoClass;
 import javafx.event.Event;
 import javafx.scene.Node;
@@ -30,29 +28,13 @@ class FPopoverActiveItemTest {
     /** 初始化工具包，不显示窗口。 */
     @BeforeAll
     static void startFx() throws Exception {
-        FutureTask<Void> ready = new FutureTask<>(() -> null);
-        try {
-            Platform.startup(ready);
-        } catch (IllegalStateException alreadyStarted) {
-            Platform.runLater(ready);
-        }
-        ready.get(15, TimeUnit.SECONDS);
-    }
-
-    /** 在 JavaFX 线程执行断言。 */
-    private static void fx(Runnable action) throws Exception {
-        FutureTask<Void> task = new FutureTask<>(() -> {
-            action.run();
-            return null;
-        });
-        Platform.runLater(task);
-        task.get(15, TimeUnit.SECONDS);
+        FxTestHarness.startFx();
     }
 
     /** 展开后没有当前行；按一次下方向键才出现，且只有一行。 */
     @Test
     void showsWithoutActiveItemUntilKeyboardNavigation() throws Exception {
-        fx(() -> {
+        FxTestHarness.run(() -> {
             StackPane root = new StackPane();
             Scene scene = new Scene(root, 800, 600);
             Button trigger = new Button("anchor");
@@ -90,7 +72,7 @@ class FPopoverActiveItemTest {
     /** 最窄浮层里菜单行不能比内容区宽，否则悬停底色左右留白不对称。 */
     @Test
     void itemsNeverOverflowNarrowPopover() throws Exception {
-        fx(() -> {
+        FxTestHarness.run(() -> {
             StackPane root = new StackPane();
             new Scene(root, 800, 600);
             Button trigger = new Button("anchor");

@@ -1,8 +1,6 @@
 package com.fablecode.ui.core;
 
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import javafx.application.Platform;
+import com.fablecode.ui.testing.FxTestHarness;
 import javafx.css.CssMetaData;
 import javafx.css.StyleOrigin;
 import javafx.css.Styleable;
@@ -35,13 +33,7 @@ class FStyleableDoubleTest {
   /** 初始化工具包，不显示窗口。 */
   @BeforeAll
   static void startFx() throws Exception {
-    FutureTask<Void> ready = new FutureTask<>(() -> null);
-    try {
-      Platform.startup(ready);
-    } catch (IllegalStateException alreadyStarted) {
-      Platform.runLater(ready);
-    }
-    ready.get(15, TimeUnit.SECONDS);
+    FxTestHarness.startFx();
   }
 
   /** 默认值只在没有样式表时使用。 */

@@ -24,12 +24,13 @@ import org.junit.jupiter.api.Test;
  * </p>
  *
  * <p>
- * 三条纪律（与 {@code docs/UI_DESIGN.md} §4.2 / §12 对应）：
+ * 四条纪律（与 {@code docs/UI_DESIGN.md} §4.2 / §12 对应）：
  * </p>
  * <ol>
  *   <li>引用到的 {@code -fx-fablecode-*} 必须有定义（否则该属性被静默忽略）。</li>
  *   <li>{@code -fx-font-family} 只允许出现在 {@code typography.css}（改字体只改一处）。</li>
  *   <li>{@code -fx-font-size} 只能用 {@code typography.css} 里声明过的档位值。</li>
+ *   <li>{@code base.css} 不得出现页面类 {@code .fx-*}：框架样式不认识应用页面。</li>
  * </ol>
  */
 class CssIntegrityTest {
@@ -178,6 +179,24 @@ class CssIntegrityTest {
     assertTrue(offenders.isEmpty(),
         "字号不在 typography.css 的阶梯里（先在排版层加档位，再使用）：" + offenders
             + "；现有档位 " + scale);
+  }
+
+  /**
+   * 组件层不得出现页面类：{@code base.css} 只允许 {@code f-*}。
+   *
+   * <p>
+   * 页面类写进框架样式后，组件单独抽出时会带着一堆不存在的宿主类；这些规则的归属
+   * 是 {@code pages/*.css}（见 UI_DESIGN §12 样式分层）。
+   * </p>
+   *
+   * @throws IOException 资源读不到
+   */
+  @Test
+  void baseCssHasNoPageClasses() throws IOException {
+    Matcher pageClass = Pattern.compile("\\.fx-[a-z0-9-]+")
+        .matcher(stripComments(read(BASE)));
+    assertFalse(pageClass.find(),
+        "base.css 出现了页面类 .fx-*；页面样式应放到 pages/*.css（框架样式不认识应用页面）");
   }
 
   /**

@@ -2,6 +2,7 @@ package com.fablecode.ui.dialog;
 
 import com.fablecode.ui.FxWindow;
 import com.fablecode.ui.components.FScrollPane;
+import com.fablecode.ui.core.FxTestMode;
 import java.util.List;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -109,7 +110,7 @@ public final class FxDialog {
   private static final double WINDOW_INSET_Y = 8;
 
   /**
-   * 离屏截图模式（{@code -Dfablecode.shot}）：只排版、不出窗口。
+   * 离屏模式（{@link FxTestMode#isOffscreen()}）：只排版、不出窗口。
    *
    * <p>
    * 界面验收走离屏渲染（{@code FxApp.renderOffscreen}），主场景都不上屏；子窗口要是真弹出来，
@@ -117,9 +118,6 @@ public final class FxDialog {
    * 由 {@code FxApp} 把场景根单独渲染成第二张 PNG（{@link #headless()}）。
    * </p>
    */
-  private static final boolean SHOT_MODE =
-      !System.getProperty("fablecode.shot", "").isBlank();
-
   /** 离屏模式下等待出图的对话框（按 show 顺序）。 */
   private static final List<FxDialog> HEADLESS = new java.util.ArrayList<>();
 
@@ -454,7 +452,7 @@ public final class FxDialog {
     if (showing || scheduled) {
       return;
     }
-    if (!SHOT_MODE && host != null && host.getScene() == null) {
+    if (!FxTestMode.isOffscreen() && host != null && host.getScene() == null) {
       // 预览装配期：工作台还没挂进场景，这时既拿不到 owner，也压不暗任何东西。
       // 等一次脉冲再弹，避免退化成「没有 owner 的独立窗口」。
       // 离屏截图模式不排队：那条路径是同步出图的，排到 runLater 里就再也拍不到。
@@ -497,7 +495,7 @@ public final class FxDialog {
     }
 
     showing = true;
-    if (SHOT_MODE) {
+    if (FxTestMode.isOffscreen()) {
       // 离屏验收：不上屏、也不碰窗口尺寸（没 show 过的 EXTENDED 窗口报不出可靠宽高），
       // 直接按内容排一次版，由 FxApp 单独渲染这张窗口图。
       // 压暗照做：主图要拍出「模态打开时」的真实观感，否则两张图对不上。
@@ -548,7 +546,7 @@ public final class FxDialog {
   }
 
   /**
-   * 离屏模式待出图的对话框（{@code -Dfablecode.shot} 下由 {@code FxApp} 遍历）。
+   * 离屏模式待出图的对话框（{@link FxTestMode#isOffscreen()} 下由 {@code FxApp} 遍历）。
    *
    * @return 对话框列表
    */
@@ -572,7 +570,7 @@ public final class FxDialog {
     if (stage.isShowing()) {
       stage.close();
     }
-    if (SHOT_MODE && showing) {
+    if (FxTestMode.isOffscreen() && showing) {
       undim();
       if (onClosed != null) { onClosed.run(); }
     }

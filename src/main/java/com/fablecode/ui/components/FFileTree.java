@@ -1,7 +1,6 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.core.FxStrings;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -533,7 +532,7 @@ public class FFileTree extends VBox {
     rowByItem.clear();
     parentOf.clear();
     if (roots.isEmpty()) {
-      Label empty = new Label(I18n.get(I18nKeys.UI_COMMON_NO_FILES));
+      Label empty = new Label(FxStrings.get(FxStrings.Keys.NO_FILES));
       empty.getStyleClass().add("f-tree-empty");
       rows.getChildren().add(empty);
       return;

@@ -135,7 +135,7 @@ class WorkbenchActivityBarTest {
             Workbench workbench = new Workbench("no-project");
             Scene scene = new Scene(workbench, 1200, 800);
             for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-                    "theme/theme-dark.css")) {
+                    "theme/theme-dark.css", "pages/shell.css")) {
                 scene.getStylesheets()
                     .add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
             }

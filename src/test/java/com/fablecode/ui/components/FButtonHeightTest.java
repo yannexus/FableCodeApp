@@ -1,9 +1,6 @@
 package com.fablecode.ui.components;
 
-import java.util.List;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import javafx.application.Platform;
+import com.fablecode.ui.testing.FxTestHarness;
 import javafx.scene.Scene;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
@@ -21,33 +18,16 @@ class FButtonHeightTest {
   /** 初始化工具包，不显示窗口。 */
   @BeforeAll
   static void startFx() throws Exception {
-    FutureTask<Void> ready = new FutureTask<>(() -> null);
-    try {
-      Platform.startup(ready);
-    } catch (IllegalStateException alreadyStarted) {
-      Platform.runLater(ready);
-    }
-    ready.get(15, TimeUnit.SECONDS);
-  }
-
-  /** 在 JavaFX 线程执行断言，并将异常传回测试线程。 */
-  private static void fx(Runnable action) throws Exception {
-    FutureTask<Void> task = new FutureTask<>(() -> { action.run(); return null; });
-    Platform.runLater(task);
-    task.get(15, TimeUnit.SECONDS);
+    FxTestHarness.startFx();
   }
 
   /** 默认 32，CSS 可改，set 后不被 CSS 打回，reset 后重新跟随 CSS。 */
   @Test
   void heightFollowsDefaultThenCssThenUserSet() throws Exception {
-    fx(() -> {
+    FxTestHarness.run(() -> {
       VBox box = new VBox();
       StackPane root = new StackPane(box);
-      Scene scene = new Scene(root, 400, 300);
-      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
-      }
+      FxTestHarness.scene(root, 400, 300);
 
       FButton button = FButton.of("Save");
       box.getChildren().add(button);
@@ -83,7 +63,7 @@ class FButtonHeightTest {
   /** 文字按钮宽度由内容决定；固定宽仍走 Region 标准通道。 */
   @Test
   void textWidthFollowsContentAndStaysOverridable() throws Exception {
-    fx(() -> {
+    FxTestHarness.run(() -> {
       FButton shortButton = FButton.of("OK");
       FButton longButton = FButton.of("Open workspace settings");
       FButton fixed = FButton.of("OK");

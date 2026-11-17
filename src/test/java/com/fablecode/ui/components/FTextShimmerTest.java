@@ -1,10 +1,6 @@
 package com.fablecode.ui.components;
 
-import java.util.List;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
-import javafx.application.Platform;
-import javafx.scene.Scene;
+import com.fablecode.ui.testing.FxTestHarness;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
@@ -24,23 +20,7 @@ class FTextShimmerTest {
     /** 初始化工具包，不显示窗口。 */
     @BeforeAll
     static void startFx() throws Exception {
-        FutureTask<Void> ready = new FutureTask<>(() -> null);
-        try {
-            Platform.startup(ready);
-        } catch (IllegalStateException alreadyStarted) {
-            Platform.runLater(ready);
-        }
-        ready.get(15, TimeUnit.SECONDS);
-    }
-
-    /** 在 JavaFX 线程执行动作。 */
-    private static void fx(Runnable action) throws Exception {
-        FutureTask<Void> task = new FutureTask<>(() -> {
-            action.run();
-            return null;
-        });
-        Platform.runLater(task);
-        task.get(15, TimeUnit.SECONDS);
+        FxTestHarness.startFx();
     }
 
     /**
@@ -72,9 +52,10 @@ class FTextShimmerTest {
 
     /** 激活发生在入场景之前时，也要等到 CSS 生效后再记录基色。 */
     @Test
-    void baseColorIsCssResolvedNotDefaultBlack() throws Exception {        FTextShimmer[] holder = new FTextShimmer[1];
+    void baseColorIsCssResolvedNotDefaultBlack() throws Exception {
+        FTextShimmer[] holder = new FTextShimmer[1];
 
-        fx(() -> {
+        FxTestHarness.run(() -> {
             Label label = new Label("审 UI 与原型一致");
             label.getStyleClass().add("f-status-row-name");
 
@@ -84,12 +65,7 @@ class FTextShimmerTest {
             shimmer.setActive(true);
 
             StackPane root = new StackPane(label);
-            Scene scene = new Scene(root, 600, 200);
-            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-                "theme/theme-dark.css")) {
-                scene.getStylesheets().add(
-                    FTextShimmerTest.class.getResource("/com/fablecode/ui/" + path).toExternalForm());
-            }
+            FxTestHarness.scene(root, 600, 200);
             root.applyCss();
             root.layout();
         });
@@ -97,7 +73,7 @@ class FTextShimmerTest {
         // 等待几帧：样式落地后的第一帧才记录基色并开始染色。
         Thread.sleep(300);
 
-        fx(() -> {
+        FxTestHarness.run(() -> {
             FTextShimmer shimmer = holder[0];
             assertTrue(shimmer.isRunning(), "挂进场景后应开始播放");
             Color base = assertInstanceOf(Color.class, shimmer.basePaint(),
