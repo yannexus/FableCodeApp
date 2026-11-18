@@ -42,16 +42,6 @@ class ThemePaletteTest {
     /** 结构性样式：只允许引用 token，不允许出现色值。 */
     private static final String BASE = "/com/fablecode/ui/theme/base.css";
 
-    /** 页面级样式（fx-app.css 拆分后的六个文件）：同样只允许引用 token。 */
-    private static final List<String> PAGES = List.of(
-            "/com/fablecode/ui/pages/shell.css",
-            "/com/fablecode/ui/pages/conversation.css",
-            "/com/fablecode/ui/pages/file.css",
-            "/com/fablecode/ui/pages/panels.css",
-            "/com/fablecode/ui/pages/settings.css",
-            "/com/fablecode/ui/pages/drawer.css",
-      "/com/fablecode/ui/pages/interactions.css");
-
     /** 从 CSS 里抓 `-fx-fablecode-name: value;` 的声明。 */
     private static final Pattern DECLARATION =
             Pattern.compile("(-fx-fablecode-[a-z0-9-]+)\\s*:\\s*([^;]+);");
@@ -168,15 +158,14 @@ class ThemePaletteTest {
     }
 
     /**
-     * 需要检查色值字面量的样式表（组件层 + 页面层）。
+     * 需要检查色值字面量的样式表（框架组件层）。
+     *
+     * <p>应用侧组件样式与页面样式在 app 模块，由 `AppCssGuardTest` 守。</p>
      *
      * @return 样式表路径
      */
     private static List<String> allCss() {
-        List<String> all = new java.util.ArrayList<>();
-        all.add(BASE);
-        all.addAll(PAGES);
-        return all;
+        return List.of(BASE);
     }
 
     /**

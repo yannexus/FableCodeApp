@@ -57,7 +57,7 @@ class WorkbenchGitChromeTest {
         StackPane root = new StackPane(workbench);
         Scene scene = new Scene(root, 1440, 900);
         for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-            "theme/theme-dark.css", "pages/panels.css", "pages/shell.css")) {
+            "theme/theme-dark.css", "components/components.css", "pages/panels.css", "pages/shell.css")) {
             scene.getStylesheets().add(
                 WorkbenchGitChromeTest.class.getResource("/com/fablecode/ui/" + path).toExternalForm());
         }

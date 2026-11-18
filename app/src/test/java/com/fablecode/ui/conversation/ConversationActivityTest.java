@@ -47,7 +47,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(box);
       Scene scene = new Scene(root, 700, 500);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css")) {
+          "theme/theme-dark.css", "components/components.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       var icon = com.fablecode.ui.icon.LucideIcon.create(
@@ -264,7 +264,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(pane);
       Scene scene = new Scene(root, 1000, 700);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       List<String> sent = new java.util.ArrayList<>();
@@ -312,7 +312,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(group);
       Scene scene = new Scene(root, 900, 300);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
@@ -355,7 +355,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(pane);
       Scene scene = new Scene(root, 1000, 700);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       java.util.List<String> sent = new java.util.ArrayList<>();
@@ -410,7 +410,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(view);
       Scene scene = new Scene(root, 900, 600);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       ToolActivity read = new ToolActivity("", "", "docs/DESIGN.md", ToolKind.READ,
@@ -482,7 +482,7 @@ class ConversationActivityTest {
       root.setAlignment(javafx.geometry.Pos.TOP_LEFT);
       Scene scene = new Scene(root, 480, 300);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css", "pages/shell.css", "pages/conversation.css")) {
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       root.applyCss();
@@ -715,7 +715,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(message);
       Scene scene = new Scene(root, 720, 240);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css")) {
+          "theme/theme-dark.css", "components/components.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       root.applyCss();
@@ -745,7 +745,7 @@ class ConversationActivityTest {
       StackPane root = new StackPane(body);
       Scene scene = new Scene(root, 720, 240);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-          "theme/theme-dark.css")) {
+          "theme/theme-dark.css", "components/components.css")) {
         scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
       }
       root.applyCss();

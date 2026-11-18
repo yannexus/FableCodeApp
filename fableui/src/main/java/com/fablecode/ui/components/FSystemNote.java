@@ -12,8 +12,6 @@ import javafx.scene.layout.HBox;
  * 用在「已自动重试」「上下文已压缩」「当前为只读模式」这类不打断阅读的系统消息上。
  * 默认标记是文字 {@code i} / {@code !} / {@code ×}（框架不内置图标集），需要图标时用 {@link #icon(Node)} 换。
  * </p>
- *
- * @see FCallout 需要带底色 / 动作区的提示时用它
  */
 public class FSystemNote extends HBox {
 

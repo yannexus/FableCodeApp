@@ -53,7 +53,7 @@ import javafx.scene.layout.Region;
  * <pre>{@code
  * FButton save = FButton.of("Save", FButton.Variant.PRIMARY);
  * FButton remove = FButton.of("Remove", FButton.Variant.DANGER).buttonHeight(24);
- * FButton more = FButton.iconOnly(FIcon.of(LucideIcon.Glyph.PLUS, "fx-tool-icon"));
+ * FButton more = FButton.iconOnly(iconNode);   // 图标由调用方给，框架不内置图标集
  * // 需要固定宽（例如对话框底栏）时：
  * FButton fixed = FButton.of("OK");
  * fixed.setPrefWidth(80);
@@ -207,17 +207,6 @@ public class FButton extends Button {
     button.applyHeight();
     button.icon(icon);
     return button;
-  }
-
-  /**
-   * 用注册图标创建工具栏按钮。
-   *
-   * @param iconId 图标 id
-   * @return 按钮
-   */
-  public static FButton iconOnly(String iconId) {
-    Objects.requireNonNull(iconId, "iconId");
-    return iconOnly(FIcon.of(iconId, null));
   }
 
   /**
@@ -393,7 +382,7 @@ public class FButton extends Button {
   /**
    * 设前置图标（{@code null} 表示去掉）。
    *
-   * @param icon 图标节点（通常来自 {@link FIcon} 或 {@code FIconRegistry}）
+   * @param icon 图标节点（由调用方提供；框架不内置图标集）
    * @return this（链式）
    */
   public FButton icon(Node icon) {

@@ -1,6 +1,5 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.ui.icon.LucideIcon;
 import java.util.Objects;
 import java.util.function.Consumer;
 import javafx.css.PseudoClass;
@@ -90,9 +89,8 @@ public class FStatusRow extends VBox {
   /** 耗时。 */
   private final Label duration = new Label();
 
-  /** 展开箭头（可展开时显示）。 */
-  private final Node arrow = LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 13,
-      "f-status-row-arrow");
+  /** 展开箭头（可展开时显示）。控件自带的 chrome，不依赖应用层图标资源。 */
+  private final Node arrow = IconPaths.create(13, "f-status-row-arrow", new double[] {9, 18, 15, 12, 9, 6});
 
   /** 箭头容器（显隐 + 展开伪类）。 */
   private final StackPane twist = new StackPane(arrow);

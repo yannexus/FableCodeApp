@@ -50,12 +50,20 @@ public final class FxApp extends Application {
   private static final int MIN_WINDOW_HEIGHT = 640;
 
   /**
+   * 应用侧组件样式（会话消息 / 代码块 / 错误块 / 文件树 / 底部抽屉 / 图标资源）。
+   *
+   * <p>这些组件认识产品语义，不属于可复用框架；加载顺序在框架主题之后、页面样式之前。</p>
+   */
+  private static final String COMPONENT_STYLESHEET =
+      "/com/fablecode/ui/components/components.css";
+
+  /**
    * 页面级样式表（顺序 = 加载顺序）。
    *
    * <p>
-   * 只放 `.fx-*` 页面栅格与区块排布；组件外观在 {@code theme/base.css}，
-   * 字体字号在 {@code theme/typography.css}。新增页面时只加这里的一个文件，
-   * 不要回头往组件样式里塞页面规则。
+   * 只放 `.fx-*` 页面栅格与区块排布；组件外观在 {@code theme/base.css}（框架）与
+   * {@code components/components.css}（应用），字体字号在 {@code theme/typography.css}。
+   * 新增页面时只加这里的一个文件，不要回头往组件样式里塞页面规则。
    * </p>
    */
   private static final List<String> PAGE_STYLESHEETS = List.of(
@@ -137,6 +145,9 @@ public final class FxApp extends Application {
     // 标题栏左侧放项目 / 会话信息（原型 .project-btn + .tb-session），应用名仍保留在 Stage 标题上
     window.titleBar().setLeadingContent(workbench.titleBarContent());
     window.titleBar().setTitleText("");
+    // 应用侧组件样式在框架主题之后、页面样式之前：组件外观先定，页面只补栅格。
+    window.scene().getStylesheets()
+        .add(FxApp.class.getResource(COMPONENT_STYLESHEET).toExternalForm());
     // 页面级样式表挂在主题之后：只放布局与区块排布，组件外观仍由 theme/base.css 决定。
     // 顺序 = 页面出现顺序，同一元素上的跨文件覆盖按这个顺序生效（调整顺序前先看截图）。
     for (String page : PAGE_STYLESHEETS) {

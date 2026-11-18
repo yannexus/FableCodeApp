@@ -44,35 +44,20 @@ class CssIntegrityTest {
   /** 组件层：只允许引用 token。 */
   private static final String BASE = "/com/fablecode/ui/theme/base.css";
 
-  /** 页面层：只允许布局与区块排布。 */
-  private static final List<String> PAGES = List.of(
-      "/com/fablecode/ui/pages/shell.css",
-      "/com/fablecode/ui/pages/conversation.css",
-      "/com/fablecode/ui/pages/file.css",
-      "/com/fablecode/ui/pages/panels.css",
-      "/com/fablecode/ui/pages/settings.css",
-      "/com/fablecode/ui/pages/drawer.css",
-      "/com/fablecode/ui/pages/interactions.css");
-
   /** 深色主题。 */
   private static final String THEME_DARK = "/com/fablecode/ui/theme/theme-dark.css";
 
   /** 浅色主题。 */
   private static final String THEME_LIGHT = "/com/fablecode/ui/theme/theme-light.css";
 
-  /** 参与检查的全部样式表。 */
-  private static final List<String> ALL = buildAll();
-
   /**
-   * 组装检查清单（固定列表 + 页面文件）。
+   * 参与检查的全部样式表。
    *
-   * @return 样式表路径
+   * <p>2026-11-18 起应用侧组件样式与页面样式已拆到 app 模块（`components.css` + `pages/*.css`），
+   * 由 app 侧的 `AppCssGuardTest` 守；这里只查框架自己的四层。</p>
    */
-  private static List<String> buildAll() {
-    List<String> all = new ArrayList<>(List.of(TOKENS, TYPOGRAPHY, BASE, THEME_DARK, THEME_LIGHT));
-    all.addAll(PAGES);
-    return List.copyOf(all);
-  }
+  private static final List<String> ALL = List.of(
+      TOKENS, TYPOGRAPHY, BASE, THEME_DARK, THEME_LIGHT);
 
   /** token 定义：`-fx-fablecode-name: value;`。 */
   private static final Pattern TOKEN_DEFINITION =

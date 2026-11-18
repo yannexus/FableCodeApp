@@ -48,8 +48,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
-import com.fablecode.ui.icon.LucideIcon;
-import com.fablecode.ui.theme.FxThemeColors;
 import javafx.util.Duration;
 
 /**
@@ -974,11 +972,13 @@ public final class FTabBar extends Region {
   /**
    * 默认关闭图标（12px 视口内的叉）。
    *
+   * <p>控件自带的 chrome，不依赖应用层图标资源（框架不内置图标集）；几何照抄原型的 x。</p>
+   *
    * @return 图标节点
    */
   private static Node defaultCloseIcon() {
-    // 几何照抄原型的 Lucide x（24 栅格），渲染尺寸与颜色由 .f-tab-close-icon 给
-    return FIcon.of(LucideIcon.Glyph.X, "f-tab-close-icon");
+    return IconPaths.create(12, "f-tab-close-icon",
+        new double[] {18, 6, 6, 18}, new double[] {6, 6, 18, 18});
   }
 
   /**

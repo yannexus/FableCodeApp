@@ -85,7 +85,7 @@ class FilePaneTest {
         StackPane root = new StackPane(pane);
         Scene scene = new Scene(root, 900, 600);
         for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
-            "theme/theme-dark.css", "pages/file.css")) {
+            "theme/theme-dark.css", "components/components.css", "pages/file.css")) {
             scene.getStylesheets().add(FilePaneTest.class
                 .getResource("/com/fablecode/ui/" + path).toExternalForm());
         }
