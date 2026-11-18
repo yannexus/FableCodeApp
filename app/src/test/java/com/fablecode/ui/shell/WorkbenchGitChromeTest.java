@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -138,6 +139,9 @@ class WorkbenchGitChromeTest {
 
             Event.fireEvent(row, click(2));
             assertNotNull(root.lookup(".fx-file-pane"), "双击 Git 面板文件应打开只读页签");
+            assertTrue(statusBarText(root).contains("AcpClient.java"),
+                "打开文件后状态栏应显示相对路径");
+            assertTrue(copyPathButton(root).isVisible(), "打开文件后应显示 Copy path");
         });
     }
 
@@ -165,17 +169,53 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** 文件页签激活时，底部状态栏不再重复显示文件路径。 */
+    /** 文件页签激活时，底部状态栏显示仓库内路径与修改标记。 */
     @Test
-    void fileTabKeepsPathOutOfStatusBar() throws Exception {
+    void fileTabShowsPathInStatusBar() throws Exception {
         fx(() -> {
             Workbench workbench = new Workbench("tabs");
             StackPane root = mount(workbench);
 
             assertNotNull(root.lookup(".fx-file-pane"), "前置条件：当前激活的是文件页签");
-            assertEquals(com.fablecode.i18n.I18n.get(com.fablecode.i18n.I18nKeys.STATUS_READY),
-                statusBarText(root), "文件页签下状态栏应回到 Ready，不再拼接路径");
+            assertEquals("src/main/java/com/fablecode/acp/AcpClient.java \u00b7 Modified",
+                statusBarText(root), "文件页签下状态栏应显示仓库内路径与 Modified");
+
+            com.fableui.ui.components.FButton copy = copyPathButton(root);
+            assertNotNull(copy, "文件页签下应有 Copy path 按钮");
+            assertTrue(copy.isVisible() && copy.isManaged(), "Copy path 按钮应可见且占位");
+            assertTrue(copy.getStyleClass().contains("f-button-bare"),
+                "Copy path 应使用与 Drawer / Git 相同的无底无边按钮");
         });
+    }
+
+    /** 非文件页签不显示 Copy path。 */
+    @Test
+    void copyPathButtonHiddenOutsideFileTab() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("standard");
+            StackPane root = mount(workbench);
+
+            com.fableui.ui.components.FButton copy = copyPathButton(root);
+            assertNotNull(copy, "Copy path 按钮应存在但默认隐藏");
+            assertFalse(copy.isVisible(), "会话页签不应显示 Copy path");
+            assertFalse(copy.isManaged(), "隐藏的 Copy path 不应占位");
+        });
+    }
+
+    /** 页签标题前不再有状态圆点。 */
+    @Test
+    void tabsDoNotRenderStatusDot() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("tabs");
+            StackPane root = mount(workbench);
+
+            assertNull(root.lookup(".f-tab-dot"), "页签标题前不应再有状态点");
+        });
+    }
+
+    /** 状态栏里的 Copy path 按钮。 */
+    private static com.fableui.ui.components.FButton copyPathButton(StackPane root) {
+        return (com.fableui.ui.components.FButton) root.lookup(".fx-status-copy");
     }
 
     /** 状态栏文本。 */

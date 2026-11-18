@@ -1031,8 +1031,6 @@ public final class I18nKeys {
     public static final String UI_FILE_COPY_PATH = "ui.file.copy_path";
     /** 文件页签：已修改徽标。 */
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
-    /** 文件页签：编码信息（{0}＝语言）。 */
-    public static final String UI_FILE_META = "ui.file.meta";
     /** 文件页签：二进制文件说明。 */
     public static final String UI_FILE_BINARY = "ui.file.binary";
     /** 文件页签：内容截断说明。 */

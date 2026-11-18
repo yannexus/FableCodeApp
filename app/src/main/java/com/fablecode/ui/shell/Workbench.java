@@ -29,6 +29,7 @@ import com.fableui.ui.components.FTextField;
 import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
+import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
@@ -354,6 +355,9 @@ public final class Workbench extends StackPane {
   /** 状态栏按钮。 */
   private FButton statusDrawer;
   private FButton statusGit;
+
+  /** 状态栏 Copy path：只在文件页签激活时出现。 */
+  private FButton statusCopyPath;
 
   /**
    * 生产入口：没有会话、没有打开目录，界面如实显示空态。
@@ -1003,9 +1007,6 @@ public final class Workbench extends StackPane {
             FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-tab-icon"))
         .tooltip(path)
         .labelStyleClass(tabGitStyle(gitMarks.get(path)));
-    if (file.modified()) {
-      item.status(FTabItem.Status.MOD);
-    }
     tabBar.addTab(item, true);
   }
 
@@ -1473,6 +1474,11 @@ public final class Workbench extends StackPane {
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
 
     // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重），状态栏不再放第二个
+    statusCopyPath = statusButton(LucideIcon.Glyph.COPY,
+        I18n.get(I18nKeys.UI_FILE_COPY_PATH), this::copyActiveFilePath);
+    statusCopyPath.getStyleClass().add("fx-status-copy");
+    statusCopyPath.setVisible(false);
+    statusCopyPath.setManaged(false);
     statusDrawer = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_DRAWER),
         () -> setDrawerOpen(drawer.isCollapsed()));
     statusGit = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
@@ -1484,7 +1490,21 @@ public final class Workbench extends StackPane {
         setOn(statusGit, !collapsed));
     setOn(statusDrawer, !drawer.isCollapsed());
     setOn(statusGit, !rightPanel.isCollapsed());
-    statusBar.addRight(statusDrawer, statusGit);
+    statusBar.addRight(statusCopyPath, statusDrawer, statusGit);
+  }
+
+  /**
+   * 复制当前文件页签的绝对路径；非文件页签忽略。
+   */
+  private void copyActiveFilePath() {
+    String id = tabBar.selectedId();
+    if (id == null || !id.startsWith("file:")) {
+      return;
+    }
+    Node pane = panes.get(id);
+    if (pane instanceof FilePane file) {
+      FileActions.copy(file.absolutePath());
+    }
   }
 
   /**
@@ -1631,13 +1651,23 @@ public final class Workbench extends StackPane {
    */
   private void updateStatus() {
     String id = tabBar.selectedId();
+    boolean fileTab = id != null && id.startsWith("file:");
+    statusCopyPath.setVisible(fileTab);
+    statusCopyPath.setManaged(fileTab);
     if (id == null) {
       statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
       return;
     }
     if (id.startsWith("file:")) {
-      // 文件路径不再占用底部状态栏：文件名、路径与 Modified 已在页签 / 文件头部表达。
-      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
+      // 文件页签没有顶部头部：仓库内路径与修改标记回到状态栏，Copy path 是右侧无障碍按钮。
+      FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
+      WorkbenchModel.FilePreview file = pane == null ? null : pane.preview();
+      if (file == null) {
+        statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
+        return;
+      }
+      statusBar.setStatus(FStatusBar.Status.READY,
+          detail(file.path(), file.modified() ? I18n.get(I18nKeys.UI_FILE_MODIFIED) : ""));
       return;
     }
     if ("settings".equals(id)) {

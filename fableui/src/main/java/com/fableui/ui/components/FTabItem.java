@@ -13,56 +13,16 @@ import javafx.scene.Node;
  * 中央区页签的数据项（{@link FTabBar} 的输入）。
  *
  * <p>
- * 只有「怎么显示」需要的字段：id、标题、图标、状态点、是否可关闭、tooltip、标题额外样式类。
+ * 只有「怎么显示」需要的字段：id、标题、图标、是否可关闭、tooltip、标题额外样式类。
  * **不含业务字段**（没有 session / file / settings 之类），内容由调用方用 id 自己映射；
  * 页签栏只负责选择，不负责内容生命周期。
  * </p>
  *
  * <p>
- * 字段全部是 JavaFX 属性：运行时改标题 / 状态点，页签栏会跟着刷新，不需要重建页签。
+ * 字段全部是 JavaFX 属性：运行时改标题 / 图标，页签栏会跟着刷新，不需要重建页签。
  * </p>
  */
 public final class FTabItem {
-
-  /** 状态点（同一个位置只表达一件事，优先级由调用方决定）。 */
-  public enum Status {
-
-    /** 不显示状态点。 */
-    NONE(""),
-
-    /** 已修改（文件页签）。 */
-    MOD("mod"),
-
-    /** 运行中（会话页签）。 */
-    RUN("run"),
-
-    /** 等待审批（会话页签）。 */
-    WAIT("wait"),
-
-    /** 失败（会话页签）。 */
-    ERROR("err");
-
-    /** 样式类后缀。 */
-    private final String styleSuffix;
-
-    /**
-     * 构造。
-     *
-     * @param styleSuffix 样式类后缀
-     */
-    Status(String styleSuffix) {
-      this.styleSuffix = styleSuffix;
-    }
-
-    /**
-     * 样式类后缀。
-     *
-     * @return 后缀（{@code ""} 表示不显示）
-     */
-    public String styleSuffix() {
-      return styleSuffix;
-    }
-  }
 
   /** 唯一 id（同一 id 在一条页签栏里只允许一个页签）。 */
   private final String id;
@@ -72,10 +32,6 @@ public final class FTabItem {
 
   /** 图标（可为 null；推荐 14px）。 */
   private final ObjectProperty<Node> icon = new SimpleObjectProperty<>(this, "icon");
-
-  /** 状态点。 */
-  private final ObjectProperty<Status> status =
-      new SimpleObjectProperty<>(this, "status", Status.NONE);
 
   /** 是否可关闭。 */
   private final BooleanProperty closable = new SimpleBooleanProperty(this, "closable", true);
@@ -203,35 +159,6 @@ public final class FTabItem {
   }
 
   /**
-   * 状态点属性。
-   *
-   * @return 属性
-   */
-  public ObjectProperty<Status> statusProperty() {
-    return status;
-  }
-
-  /**
-   * 取状态点。
-   *
-   * @return 状态
-   */
-  public Status status() {
-    return status.get();
-  }
-
-  /**
-   * 设置状态点。
-   *
-   * @param value 状态
-   * @return this
-   */
-  public FTabItem status(Status value) {
-    status.set(value == null ? Status.NONE : value);
-    return this;
-  }
-
-  /**
    * 是否可关闭属性。
    *
    * @return 属性
@@ -330,6 +257,6 @@ public final class FTabItem {
 
   @Override
   public String toString() {
-    return "FTabItem{" + id + ", " + title.get() + ", " + status.get() + '}';
+    return "FTabItem{" + id + ", " + title.get() + '}';
   }
 }

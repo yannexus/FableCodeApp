@@ -1,34 +1,14 @@
 package com.fablecode.ui.shell;
 
-import com.fablecode.i18n.I18n;
-import com.fablecode.i18n.I18nKeys;
-import com.fableui.ui.components.FBadge;
-import com.fableui.ui.components.FButton;
-import com.fablecode.ui.components.FIcon;
 import com.fableui.ui.components.FScrollPane;
-import com.fableui.ui.layout.FFlex;
-import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.FilePreview;
-import javafx.scene.Node;
-import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * 只读代码文件页签（原型 {@code .file-view}）：面包屑 + 行号 + 轻语法着色，不做编辑与保存。
+ * 只读代码文件页签（原型 {@code .file-view}）：行号 + 轻语法着色，不做编辑与保存。
  */
 public final class FilePane extends VBox {
-
-  /** 面包屑路径容器。 */
-  private final FFlex crumbPath = FFlex.row().gap(4);
-
-  /** 语言 / 编码信息。 */
-  private final Label meta = new Label();
-
-  /** 修改徽标。 */
-  private final FBadge modified = FBadge.of(I18n.get(I18nKeys.UI_FILE_MODIFIED),
-      FBadge.Variant.WARN);
 
   /** 虚拟化的代码行容器：只建视口附近的行，文件再大也不全量建节点。 */
   private final CodeLinesView code;
@@ -54,43 +34,7 @@ public final class FilePane extends VBox {
     code = new CodeLinesView(codeScroll);
     codeScroll.setContent(code);
 
-    getChildren().addAll(buildCrumb(), codeScroll);
-  }
-
-  /**
-   * 面包屑行。
-   */
-  private Node buildCrumb() {
-    Node icon = FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-file-crumb-icon");
-
-    crumbPath.getStyleClass().add("fx-file-crumb-path");
-
-    Region spacer = FFlex.spacer();
-    spacer.setMinWidth(8);
-
-    meta.getStyleClass().add("fx-file-meta");
-
-    FButton copy = FButton.of(I18n.get(I18nKeys.UI_FILE_COPY_PATH), FButton.Variant.DEFAULT)
-        .icon(FIcon.of(LucideIcon.Glyph.COPY, "fx-file-copy-icon"))
-        .buttonHeight(24);
-    copy.getStyleClass().add("fx-file-copy");
-    copy.setOnAction(event -> com.fablecode.ui.components.FileActions.copy(absolutePath()));
-
-    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    row.add(icon, crumbPath, modified, spacer, meta, copy);
-    row.getStyleClass().add("fx-file-crumb");
-
-    // 960 宽时这一行只有 608px（内容需要 658），HBox 会按比例压缩所有子节点，
-    // 于是「Modified」「Java · UTF-8」「Copy path」全被省略成半截。
-    // 右侧三件是固定文案、且 Copy path 是可用控件，必须完整；宽度不足先省语言/编码（辅助信息），
-    // 再让面包屑自己省略（UI_DESIGN §3 降级规则：空间不足先丢辅助信息）。
-    crumbPath.setMinWidth(0);
-    modified.setMinWidth(Region.USE_PREF_SIZE);
-    meta.setMinWidth(Region.USE_PREF_SIZE);
-    copy.setMinWidth(Region.USE_PREF_SIZE);
-    meta.visibleProperty().bind(row.widthProperty().greaterThan(700));
-    meta.managedProperty().bind(meta.visibleProperty());
-    return row;
+    getChildren().add(codeScroll);
   }
 
   /**
@@ -102,8 +46,12 @@ public final class FilePane extends VBox {
     this.root = root;
   }
 
-  /** 当前预览的绝对路径（Copy path 用）；无预览时为空串。 */
-  private String absolutePath() {
+  /**
+   * 当前预览的绝对路径（状态栏 Copy path 用）；无预览时为空串。
+   *
+   * @return 绝对路径
+   */
+  public String absolutePath() {
     if (preview == null) {
       return "";
     }
@@ -120,24 +68,6 @@ public final class FilePane extends VBox {
    */
   public void setFile(FilePreview value) {
     preview = value;
-    crumbPath.getChildren().clear();
-    String[] parts = value.path().split("/");
-    for (int index = 0; index < parts.length; index++) {
-      Label part = new Label(parts[index]);
-      part.getStyleClass().add("fx-file-crumb-part");
-      if (index == parts.length - 1) {
-        part.getStyleClass().add("fx-file-crumb-leaf");
-      }
-      crumbPath.getChildren().add(part);
-      if (index < parts.length - 1) {
-        Label sep = new Label("\u203a");
-        sep.getStyleClass().add("fx-file-crumb-sep");
-        crumbPath.getChildren().add(sep);
-      }
-    }
-    modified.setVisible(value.modified());
-    modified.setManaged(value.modified());
-    meta.setText(I18n.get(I18nKeys.UI_FILE_META, value.language().isBlank() ? "Text" : value.language()));
     code.setContent(value.content());
   }
 

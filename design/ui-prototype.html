@@ -703,14 +703,6 @@
 
       <!-- 代码文件页签：只读预览。行号 + 轻语法着色，不做编辑与保存（§3.4） -->
       <div class="pane file-view" id="fileView" hidden>
-        <div class="file-crumb">
-          <svg class="ic"><use href="#i-file-code"/></svg>
-          <div class="crumb-path" id="fileCrumb"></div>
-          <span class="badge warn" id="fileModBadge" hidden>Modified</span>
-          <span class="spacer"></span>
-          <span class="file-meta" id="fileMeta">Java · UTF-8 · LF</span>
-          <button class="btn btn-mini" data-copy id="fileCopyPath"><span>Copy path</span></button>
-        </div>
         <div class="file-scroll" id="fileScroll">
           <div class="code-lines" id="codeLines"></div>
         </div>
@@ -1143,6 +1135,7 @@
     <div class="st"><span class="dot busy" id="sbDot"></span><span class="txt" id="sbText">Working · Running mvn -q -DskipTests compile</span></div>
     <button class="btn btn-log warn" id="logWarn" title="Open logs" hidden><svg class="ic"><use href="#i-alert"/></svg><span>Logs are read-only · kept in memory</span></button>
     <div class="spacer"></div>
+    <button class="btn btn-status" id="fileCopyPath" data-copy hidden><svg class="ic"><use href="#i-copy"/></svg><span>Copy path</span></button>
     <button class="btn btn-status" id="sbDrawer"><svg class="ic"><use href="#i-clock"/></svg>Drawer</button>
     <button class="btn btn-status" id="sbGit"><svg class="ic"><use href="#i-git"/></svg>Git</button>
   </footer>

@@ -279,8 +279,6 @@ final class GitPanel extends JPanel {
     }
   };
 
-  const LANG_LABEL = { java: 'Java', props: 'Properties', xml: 'XML', md: 'Markdown', text: 'Plain text' };
-
   /* ---------- 小工具 ---------- */
   function escText(value) {
     return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -363,18 +361,6 @@ final class GitPanel extends JPanel {
     return '#i-settings';
   }
 
-  function tabDot(tab) {
-    if (tab.kind === 'file') {
-      return tab.dirty ? '<span class="tab-dot mod" title="Modified"></span>' : '';
-    }
-    if (tab.kind === 'session') {
-      if (tab.mode === 'running') return '<span class="tab-dot run" title="Working"></span>';
-      if (tab.mode === 'waiting') return '<span class="tab-dot wait" title="Waiting for approval"></span>';
-      if (tab.mode === 'error') return '<span class="tab-dot err" title="Failed"></span>';
-    }
-    return '';
-  }
-
   function renderTabs() {
     tabStrip.innerHTML = tabs.map(tab => {
       const active = tab.id === activeTabId;
@@ -384,7 +370,6 @@ final class GitPanel extends JPanel {
         ' draggable="true"' +
         ' title="' + escAttr(tab.path || tab.title) + '">' +
         '<svg class="ic tic"><use href="' + tabIcon(tab.kind) + '"/></svg>' +
-        tabDot(tab) +
         '<span class="tlabel">' + escText(tab.title) + '</span>' +
         '<button class="btn btn-tclose" data-close="' + escAttr(tab.id) + '" draggable="false"' +
         ' title="Close tab" aria-label="Close ' + escAttr(tab.title) + '">' +
@@ -415,6 +400,7 @@ final class GitPanel extends JPanel {
   /* ---------- 顶部/底部状态与当前页签对齐 ---------- */
   function syncTopbar(tab) {
     if (tab.kind === 'session') {
+      $('#fileCopyPath').hidden = true;
       tbSession.textContent = tab.title;
       tbAgentWrap.hidden = false;
       $('#tbAgentName').textContent = tab.agent || 'OpenCode';
@@ -432,8 +418,11 @@ final class GitPanel extends JPanel {
     tbSession.textContent = tab.kind === 'file' ? basename(tab.path) : 'Settings';
     tbDot.className = 'dot';
     if (tab.kind === 'file') {
+      $('#fileCopyPath').hidden = false;
       sbDot.className = 'dot ready';
       sbText.textContent = tab.path + (tab.dirty ? ' · Modified' : '');
+    } else {
+      $('#fileCopyPath').hidden = true;
     }
   }
 
@@ -559,12 +548,6 @@ final class GitPanel extends JPanel {
         '<span class="lc">' + (highlightLine(lines[i], lang) || ' ') + '</span></div>';
     }
     $('#codeLines').innerHTML = html;
-    const parts = tab.path.split('/');
-    $('#fileCrumb').innerHTML = parts.map((part, i) =>
-      '<span class="crumb' + (i === parts.length - 1 ? ' leaf' : '') + '">' + escText(part) + '</span>'
-    ).join('<span class="crumb sep">›</span>');
-    $('#fileMeta').textContent = LANG_LABEL[lang] + ' · UTF-8 · LF';
-    $('#fileModBadge').hidden = !tab.dirty;
     $('#fileScroll').scrollTop = 0;
   }
 
@@ -624,6 +607,7 @@ final class GitPanel extends JPanel {
     tbDot.className = 'dot';
     sbDot.className = 'dot';
     sbText.textContent = 'Ready · no open tabs';
+    $('#fileCopyPath').hidden = true;
     $('#actSettings').classList.remove('on');
     renderTabs();
     syncSideIndicators();

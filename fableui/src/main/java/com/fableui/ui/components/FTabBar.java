@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import javafx.animation.FadeTransition;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
@@ -48,7 +47,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
-import javafx.util.Duration;
 
 /**
  * 中央区文档页签栏：会话 / 文件 / 设置共用一条，页签可关闭、可溢出滚动。
@@ -67,7 +65,7 @@ import javafx.util.Duration;
  *
  * <pre>{@code
  * FTabBar bar = new FTabBar();
- * bar.addTab(FTabItem.of("ses-1", "Refactor cancel flow").status(FTabItem.Status.RUN));
+ * bar.addTab(FTabItem.of("ses-1", "Refactor cancel flow"));
  * bar.selectedIdProperty().addListener((obs, old, id) -> showPane(id));
  * }</pre>
  */
@@ -992,22 +990,15 @@ public final class FTabBar extends Region {
     /** 图标槽。 */
     private final StackPane iconBox = new StackPane();
 
-    /** 状态点。 */
-    private final Region dot = new Region();
-
     /** 标题。 */
     private final Label label = new Label();
 
     /** 关闭按钮。 */
     private final FButton close;
 
-    /** 状态点呼吸动画。 */
-    private final FadeTransition pulse;
-
     /** 字段监听器（dispose 时摘掉，防止 item 反向持有视图）。 */
     private final ChangeListener<String> titleListener;
     private final ChangeListener<Node> iconListener;
-    private final ChangeListener<FTabItem.Status> statusListener;
     private final ChangeListener<Boolean> closableListener;
     private final ChangeListener<String> tooltipListener;
     private final ChangeListener<String> labelStyleListener;
@@ -1046,14 +1037,6 @@ public final class FTabBar extends Region {
       iconBox.setMaxSize(14, 14);
       iconBox.setMouseTransparent(true);
 
-      dot.getStyleClass().add("f-tab-dot");
-      dot.setMinSize(6, 6);
-      dot.setPrefSize(6, 6);
-      dot.setMaxSize(6, 6);
-      dot.setMouseTransparent(true);
-      dot.setManaged(false);
-      dot.setVisible(false);
-
       label.getStyleClass().add("f-tab-label");
       label.setMinWidth(0);
       label.setMaxWidth(Double.MAX_VALUE);
@@ -1068,26 +1051,18 @@ public final class FTabBar extends Region {
       close.setMouseTransparent(true);
       close.setOnAction(event -> FTabBar.this.removeTab(item.id()));
 
-      getChildren().addAll(iconBox, dot, label, close);
+      getChildren().addAll(iconBox, label, close);
 
       titleListener = (observable, oldValue, newValue) -> label.setText(newValue);
       iconListener = (observable, oldValue, newValue) -> updateIcon();
-      statusListener = (observable, oldValue, newValue) -> updateStatus();
       closableListener = (observable, oldValue, newValue) -> updateClosable();
       tooltipListener = (observable, oldValue, newValue) -> updateTooltip();
       labelStyleListener = (observable, oldValue, newValue) -> updateLabelStyle();
       item.titleProperty().addListener(titleListener);
       item.iconProperty().addListener(iconListener);
-      item.statusProperty().addListener(statusListener);
       item.closableProperty().addListener(closableListener);
       item.tooltipProperty().addListener(tooltipListener);
       item.labelStyleClassProperty().addListener(labelStyleListener);
-
-      pulse = new FadeTransition(Duration.millis(800), dot);
-      pulse.setFromValue(1);
-      pulse.setToValue(0.35);
-      pulse.setAutoReverse(true);
-      pulse.setCycleCount(FadeTransition.INDEFINITE);
 
       hoverProperty().addListener((observable, oldValue, newValue) -> updateCloseVisibility());
       setOnMousePressed(event -> {
@@ -1111,7 +1086,6 @@ public final class FTabBar extends Region {
 
       label.setText(item.title());
       updateIcon();
-      updateStatus();
       updateClosable();
       updateTooltip();
       updateLabelStyle();
@@ -1150,26 +1124,6 @@ public final class FTabBar extends Region {
       } else {
         iconBox.setManaged(false);
         iconBox.setVisible(false);
-      }
-    }
-
-    /**
-     * 刷新状态点。
-     */
-    private void updateStatus() {
-      dot.getStyleClass().removeAll("f-tab-dot-mod", "f-tab-dot-run", "f-tab-dot-wait", "f-tab-dot-err");
-      FTabItem.Status status = item.status();
-      boolean show = status != FTabItem.Status.NONE;
-      dot.setManaged(show);
-      dot.setVisible(show);
-      if (show) {
-        dot.getStyleClass().add("f-tab-dot-" + status.styleSuffix());
-      }
-      if (status == FTabItem.Status.RUN || status == FTabItem.Status.WAIT) {
-        pulse.playFromStart();
-      } else {
-        pulse.stop();
-        dot.setOpacity(1);
       }
     }
 
@@ -1231,10 +1185,8 @@ public final class FTabBar extends Region {
      * 解绑：停动画、摘监听、释放图标节点。
      */
     private void dispose() {
-      pulse.stop();
       item.titleProperty().removeListener(titleListener);
       item.iconProperty().removeListener(iconListener);
-      item.statusProperty().removeListener(statusListener);
       item.closableProperty().removeListener(closableListener);
       item.tooltipProperty().removeListener(tooltipListener);
       item.labelStyleClassProperty().removeListener(labelStyleListener);

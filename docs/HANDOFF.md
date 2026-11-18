@@ -1,5 +1,28 @@
 # FableCode 交接报告
 
+## 页签状态点移除（2026-11-18 第八轮）
+
+- 需求：取消页签标题前的 dot 状态点。
+- 框架：`FTabItem` 删除 `Status` 枚举与 `statusProperty` / `status()` / `status(...)`；`FTabBar.TabView` 删除 `dot` 节点、呼吸动画、状态监听与 `updateStatus()`，页签子节点改为图标 + 标题 + 关闭。
+- 样式：`fableui/src/main/resources/com/fableui/ui/theme/base.css` 删除全部 `.f-tab-dot*` 规则。
+- app：`Workbench.openFileTab` 不再给已修改文件设置 `Status.MOD`；修改状态仍由状态栏 ` · Modified` 表达。
+- 原型：`design/prototype/js/design-04-tabs.js` 删除 `tabDot()` 与渲染调用，`design-03-shell.css` 删除 `.tab-dot*` 与 `@keyframes tabpulse`。
+- 文档：`docs/UI_DESIGN.md` §3.4 状态点行改为「2026-11-18 取消」，§4.1 / §9 / §13 去掉状态点表述；`.mem/DOC-REVISIONS.md` 记录理由与权衡。
+- 验证：`WorkbenchGitChromeTest` 9 项 / 0 失败（新增 `.f-tab-dot` 不存在断言）；全量排除 `OpenCodeAcpLiveTest` 后 FableUI 60 + 应用 248 = **308 项 / 0 失败**；离屏 `target/smoke/r8-no-tab-dot.png` 确认四个页签标题前均无圆点。
+- 未做：真窗口人工走查；改动**未提交**，等用户确认。
+
+## 文件页头部移除与状态栏路径恢复（2026-11-18 第七轮）
+
+- 需求：取消文件打开后的 `file-crumb` 栏，相关信息回到状态栏；恢复此前删除的文件路径显示；`Copy path` 改成与 Drawer / Git 相同的无底无边按钮。
+- `FilePane` 删除面包屑、文件图标、`Modified` 徽标、语言 / 编码与头部 Copy path，只保留虚拟化代码滚动区；`absolutePath()` 改为 public 供状态栏复制使用，`root` 仍由 `setRoot()` 注入。
+- `Workbench.initStatusBar()` 新增 `statusCopyPath`（`FButton.Variant.BARE` + `.fx-status-btn` + `.fx-status-copy`），排在 Drawer / Git 左侧，默认 `visible=false` + `managed=false`；`updateStatus()` 在文件页签显示 `仓库内相对路径`，修改过的文件追加 ` · Modified`，非文件页签隐藏按钮。按钮动作读取当前 `FilePane.absolutePath()` 交给 `FileActions.copy()`。
+- 样式：删除 `file.css` 中全部 `.fx-file-crumb*` / `.fx-file-meta` / `.fx-file-copy*` 规则；Copy path 直接复用 `.fx-status-btn` 与 `.fx-status-icon`，高度 20、字号 11.5、图标 13，与状态栏其它按钮一致。
+- 文案：删除不再使用的 `I18nKeys.UI_FILE_META` 及两份 `messages*.properties` 中的 `ui.file.meta`。
+- 原型同步：`design/ui-prototype.html` 删除 `.file-crumb`，把 `#fileCopyPath` 移入 `footer.statusbar` 并改用 `btn-status`；`design-03-shell.css` 删除 crumb 规则；`design-04-tabs.js` 删除面包屑 / 语言渲染，文件页签显示 Copy path，会话 / 设置 / 空态隐藏。
+- 文档：`docs/UI_DESIGN.md` §2 恢复「文件页签仓库内路径与修改标记」职责，§3.4 改为无顶部头部并新增状态栏信息规则；`.mem/DOC-REVISIONS.md` 记录本次决策反转（理由 / 权衡 / 日期）。
+- 验证：`WorkbenchGitChromeTest` 8 项 / 0 失败（新增文件页签路径 + Modified、Copy path 仅文件页签可见、打开 Git 行后状态栏同步）；全量排除既有 `OpenCodeAcpLiveTest` 后 **FableUI 60 + 应用 247 = 307 项 / 0 失败**；`mvn -o -DskipTests package` **BUILD SUCCESS**；`check-i18n.ps1` 通过；离屏 `target/smoke/r7-file-status.png`（1280×820）、`r7-file-status-125.png`、`r7-file-status-150.png`、`r7-file-status-copy-hover.png`、`r7-file-status-copy-pressed.png` 确认头部消失、路径与 Modified 在状态栏、Copy path 无底无边且高 DPI 正常。
+- 未做：真窗口人工走查；`OpenCodeAcpLiveTest` 在当前沙箱仍因外部 CLI 连接关闭失败（与本轮无关）。改动**未提交**，等用户确认。
+
 ## Git 状态色 / 页签颜色 / Git 面板交互 / POM 版本收敛（2026-11-18 第六轮）
 
 - 需求（用户原话从「2.」开始，没有第 1 条）：② 左侧文件树 hover 时 Git 状态色不能被改掉；③ 底部状态栏移除文件路径；④ 右侧 Git 面板文件行不能双击打开、且要有和左侧文件树一样的 hover / 选中效果；⑤ 页签文件名颜色与 Git 状态色一致。
@@ -643,7 +666,7 @@
 | 审批块 | `ui/conversation/ApprovalView`：真实 `ApprovalRequest.options()`，未知选项按原文展示 |
 | 输入器 | `ui/shell/SessionPane`：Agent / **模型选择** / 权限档位三个同款芯片、Send / Stop、快捷键提示、状态相关占位文案 |
 | 页签 | `ui/shell/Workbench`：会话 / 文件 / 设置共用 `FTabBar`，支持关闭其它 / 关闭全部，最后一个页签关闭后进入空态 |
-| 文件页签 | `ui/shell/FilePane`：只读代码、面包屑、行号、语法着色、修改徽标、Copy path |
+| 文件页签 | `ui/shell/FilePane`：只读代码、行号、语法着色；路径 / Modified / Copy path 由状态栏承载（`Workbench.updateStatus` + `.fx-status-copy`） |
 | 设置页 | `ui/shell/SettingsPane`：Agents / Logging / About，normal / readonly / dirty / invalid / empty |
 | 左栏 | `ui/shell/WorkspacePanelView`（文件树 + 分支条）、`SessionsPanelView`（会话列表 / 空态） |
 | 右栏 | `ui/shell/GitPanelView`：分支同步计数、Staged / Unstaged / Untracked、clean / norepo、只读说明 |

@@ -40,7 +40,7 @@
 | 右内容面板 | Git 当前分支、暂存/未暂存/未跟踪文件只读分组（可悬停、选中、双击打开页签） | 暂存、提交、合并；重复分支切换入口 |
 | 右活动栏 | Git；以后按真实能力增加工具 | 不可用的终端/调试装饰占位按钮 |
 | 底部辅助抽屉 | Output、Logs | 挤占主要输入区域、直接读取磁盘日志 |
-| 状态栏 | 工作区 / 分支信息、日志降级提示、抽屉入口 | 重复显示项目名、完整路径、Agent 状态与活动文案 |
+| 状态栏 | 工作区 / 分支信息、文件页签的仓库内路径与修改标记、日志降级提示、抽屉入口 | 重复显示项目名、绝对路径、Agent 状态与活动文案 |
 | 设置 | Agent 配置、日志偏好、只读语言信息 | 模型密钥管理、CLI 的模型配置 |
 
 首期不实现 IDE 编辑器、LSP、调试器、终端模拟器、多 Agent 并行或 Git 提交能力。不要为了看起来完整而添加无法工作的入口。
@@ -138,16 +138,16 @@ padding 之外，所以滚动条位置只由容器宽度决定——不要试图
 | 打开来源 | 文件树点文件 → 打开/聚焦文件页签；Agent sessions 点会话 → 打开/聚焦会话页签；Agent sessions 面板标题行 `+` → 新建会话页签并同时进会话列表；打开设置 → 设置页签。页签栏不再放常驻新建按钮。**New session 只追加新页签，不关闭已打开的会话页签**，旧会话的回合继续跑 |
 | 唯一性 | 同一路径只有一个文件页签；同一会话只有一个会话页签。重复打开等于聚焦，不新建。不同会话可以各占一个会话页签并存，页签 id 为首个 `session`、后续 `session:2`… |
 | 激活态 | 只有一个激活页签：底色取 canvas 并盖住栏的下边框，顶部 2 px 强调条；正文区随激活页签切换隐藏/显示 |
-| 状态点 | 会话页签按运行 / 等待审批 / 失败三态显示圆点；文件页签显示「已修改」圆点。空闲会话不加点，避免整条栏都是装饰 |
-| 文件名颜色 | 文件页签的文件名按 Git 状态着色（M / A / D / U），与文件树、右侧 Git 面板同名文件同色（§4.1）；没有状态时用页签常规标题色。状态点仍保留「已修改」圆点，颜色与圆点表达同一件事的两个层面 |
+| 状态点（2026-11-18 取消） | 页签标题前不再显示任何状态圆点。会话运行 / 等待审批 / 失败由会话头与状态栏表达；文件已修改由状态栏 ` · Modified` 表达，不再在页签上重复 |
+| 文件名颜色 | 文件页签的文件名按 Git 状态着色（M / A / D / U），与文件树、右侧 Git 面板同名文件同色（§4.1）；没有状态时用页签常规标题色。修改状态只由状态栏 ` · Modified` 表达，页签不加状态点 |
 | 关闭 | 悬停或激活时出现 `×`，中键点击同效；右键页签打开动作菜单（Close / Close others / Close all / New session），复用 `FPopover`，不引入原生 `ContextMenu`，保证主题与键盘导航一致。页签栏不设 `⋯` / `+` 常驻工具按钮 |
 | 关闭语义 | 关闭是「从视图移除」：不删文件、不删会话索引。关闭会话页签会释放该页签自己的控制器（本轮 Agent 进程随之结束），之后可从列表重新打开恢复历史；多个会话页签互不影响，关一个不影响其它页签的回合 |
 | 空态 | 关掉最后一个页签后正文进入 `No open tabs` 空态，给出 New agent session / Open AcpClient.java 两个真实入口；**页签栏整条隐藏**（不占位），空态正文贴顶。回来的入口由左栏面板标题行 `+`、空态主行动与文件树提供，不需要保留一条空栏 |
 | 溢出 | 页签宽 104–220 自适应并省略标题；过多时横向滚动（滚轮映射为横向），不折行；小窗口（960）收到 88–150 |
 | 排序 | 支持拖动页签改变打开顺序：被拖页签半透明，指针越过邻页签中线即实时换位，松手写回 `openTabs` 顺序；取消拖动恢复原序。顺序只影响展示，不改变会话 / 文件身份 |
-| 正文差异 | 只有会话页签有输入器；文件页签是只读预览（面包屑 + 行号 + 轻语法着色 + Modified 徽标），不提供编辑、保存、diff |
+| 正文差异 | 只有会话页签有输入器；文件页签是只读预览（行号 + 轻语法着色），顶部不再有面包屑栏，不提供编辑、保存、diff |
 | 行渲染（2026-11-16） | 行视图虚拟化：只保留视口附近的行节点（`CodeLinesView`，固定行高 19.4），文件行数不设上限、不截断，滚动时补建进入窗口的行、丢弃离开窗口的行。行号列宽按总行数位数计算（4 位以下 56，5 位起加宽），不能省略成 `…`；单行不换行，超出视口宽度的部分由视口裁切；行高由 `CodeLinesView.ROW_HEIGHT` 单独定义，CSS 不再重复写 `min-height` |
-| 头部降级（2026-11-06） | 文件页签头部宽度不足（< 700）时先省语言/编码（`Java · UTF-8 · LF`）；`Modified` 徽标与 `Copy path` 按钮**不得被压缩**，不足的宽度由面包屑自己省略 |
+| 状态栏信息（2026-11-18） | 文件页签激活时，状态栏显示仓库内相对路径；文件已修改时追加 ` · Modified`。路径过长由状态栏文本自行省略，`Copy path` 是右侧无底无边按钮（与 Drawer / Git 同款 `.fx-status-btn`），始终完整可见；非文件页签隐藏该按钮 |
 | 状态归属 | 切换页签不重建会话：草稿、滚动位置、运行状态属于会话，不属于页签。抽屉与左右面板属于工作台，跨页签保持 |
 | 左栏联动 | 已打开的文件/会话在左栏有「已打开」标记，当前页签在左栏高亮；两侧状态互相同步，不做两份真相 |
 
@@ -175,7 +175,7 @@ padding 之外，所以滚动条位置只由容器宽度决定——不要试图
 两档（暂无大面积提示或描边需求），新增时按同一规则补角色，不得回到字面量。
 
 **状态色借用语义色，不另起第二套**：运行 / 修改 / 未保存用 warning，就绪 / 新增用 success，
-错误 / 删除 / 破坏性操作 / 权限全放行用 danger。实心点（`.dot.busy`、`.tab-dot.mod`、Git 左侧条）
+错误 / 删除 / 破坏性操作 / 权限全放行用 danger。实心点（`.dot.busy`、Git 左侧条）
 用基色，文字（`.state.run`、`.git-file .st.m`、`.lv.warn`、`.settings-foot .unsaved`）用 `-text`；
 这样同一个「黄」在点上是 #d9a94e、在字上是 #e5c07a，是角色差异而不是两套配色。
 
@@ -791,7 +791,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | Agent 配置表 | `FTable` / `FTableModel` / `FTableColumn` / `FTableCellRenderer` / `FTableCheckBoxRenderer`；条纹、行分隔、选择列、排序 | **直接可用** | `Enabled` 列用 `FSwitch` 的 `TableCellEditor`；`Default` 列用 `JRadioButton` 渲染/编辑；工具条放表外，不给每行堆按钮 |
 | 设置表单 | `JTextField` / `JTextArea` + FableUI 控件 UI、`FSwitch`、`FCheckBox`、`FComboBox`、`FControlBorder`、`FFormPainter` | **直接可用** | 字段错误用 `FControlBorder.setError`，错误文案放字段下方；焦点环用 `FFormPainter` |
 | 抽屉标签页 | `JTabbedPane` + `FTabbedPaneUI`（LAF 已注册）、`FScrollBarUI` | **页签需 DIY，正文可用** | 页签用自绘 `DrawerTabButton`：原型要把 1px 强调下划线压在栏底（负外边距叠线），`JTabbedPane` 的页签边框表达不了；内容区仍用 `FStack` + 可见性切换与 preferred size 承担高度；日志过滤用 `JComboBox` + `JCheckBox`，正文用 `JTextPane`（可复制选区 + 横向滚动） |
-| 中央页签栏（会话 / 文件 / 设置） | 无专用页签栏；`JTabbedPane` 的页签边框与「激活页盖住栏底边」表达不了；关闭按钮、状态点、横向溢出都要自绘 | **需 DIY（中）** | `TabStrip`：36 高，页签 104–220 自适应省略，激活页顶部 2 px 强调条 + canvas 底色（`paintComponent` 补 1 px 盖线）；关闭按钮悬停/激活才出现，中键关闭；溢出横向滚动并支持滚轮横向；右键页签打开 `JPopupMenu` 动作菜单，栏尾不设常驻工具按钮。正文用 `FStack` 切可见性，**不重建会话视图** |
+| 中央页签栏（会话 / 文件 / 设置） | 无专用页签栏；`JTabbedPane` 的页签边框与「激活页盖住栏底边」表达不了；关闭按钮、横向溢出都要自绘 | **需 DIY（中）** | `TabStrip`：36 高，页签 104–220 自适应省略，激活页顶部 2 px 强调条 + canvas 底色（`paintComponent` 补 1 px 盖线）；关闭按钮悬停/激活才出现，中键关闭；溢出横向滚动并支持滚轮横向；右键页签打开 `JPopupMenu` 动作菜单，栏尾不设常驻工具按钮。正文用 `FStack` 切可见性，**不重建会话视图** |
 | 状态栏 | `FFooter` + `FText` + `FButtonUI` 文本按钮 | **直接可用** | 高度 24–32；等待审批/日志降级用文字 + 图标，不只变色 |
 | 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | Swing 期写的是 `fablecode-theme.css`（`--fc-*` 变量），**该文件已随 Swing 实现删除**；现行做法是 `ui/theme/tokens.css` + `theme-dark.css` 的 `-fx-fableui-*` token，组件样式只引用 token（§4.1） |
 | 按钮、标签、徽标、提示、空态、结果、骨架 | `FButtonUI`（PRIMARY/DANGER 等、plain/text/link/borderless、size、icon、loading）、`FTag`、`FBadge`、`FAlert`、`FEmpty`、`FResult`、`FSkeleton`、`FLoading` | **直接可用** | 主行动用 `FButtonType.PRIMARY`；危险动作用 `DANGER`；图标用 `FButtonUI.setIcon`；空态用 `FEmpty.setExtra` |
@@ -826,7 +826,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | `ToolActivityRow` | `JPanel` + `JToggleButton` | 折叠摘要（工具/状态/耗时）与展开详情（原始输入/结果摘要） |
 | `InlineApprovalBlock` | `JPanel` | 活动态（风险、目标、原文、操作行、pending 计数）与结果态（Allowed/Rejected/Cancelled）；不抢焦点 |
 | `ComposerPanel` | `JPanel` / `FStack` | 自动增高、Enter/Shift/Ctrl、IME 组合、Send/Stop、草稿隔离 |
-| `TabStrip` / `TabButton` | `JPanel` + `JScrollPane`（无横向滚动条外观） | 会话/文件/设置混排、激活态、状态点、关闭与中键关闭、溢出滚动、右键管理菜单；`openTabs` 单一状态源 |
+| `TabStrip` / `TabButton` | `JPanel` + `JScrollPane`（无横向滚动条外观） | 会话/文件/设置混排、激活态、关闭与中键关闭、溢出滚动、右键管理菜单；`openTabs` 单一状态源 |
 | `BranchPopover` | `JPopupMenu` 自定义面板或 `JWindow` | 搜索、分支列表、当前高亮、键盘上下/Enter/Esc、焦点回归 |
 | `ProjectSwitcher` | `FDropdown` 或自定义 popup | Open folder、当前项目高亮、完整路径 tooltip |
 | `FableCodeIcons` | 资源注册表 + `FImageIcon` | Lucide SVG→多倍 PNG；尺寸 16；主题着色；许可登记 |

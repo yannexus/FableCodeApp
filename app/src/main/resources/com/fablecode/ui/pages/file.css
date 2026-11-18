@@ -10,51 +10,6 @@
     -fx-background-color: -fx-fableui-window-background;
 }
 
-.fx-file-crumb {
-    -fx-min-height: 32;
-    -fx-pref-height: 32;
-    -fx-max-height: 32;
-    -fx-padding: 0 12;
-    -fx-border-color: transparent transparent -fx-fableui-border transparent;
-    -fx-border-width: 0 0 1 0;
-}
-
-.fx-file-crumb-icon { -fx-stroke: -fx-fableui-text-placeholder; }
-.fx-file-copy-icon { -fx-stroke: -fx-fableui-text-secondary; }
-
-.fx-file-crumb-path {
-    -fx-alignment: center-left;
-    -fx-spacing: 4;
-}
-
-.fx-file-crumb-part {
-    -fx-font-size: 11.5px;
-    -fx-text-fill: -fx-fableui-text-placeholder;
-}
-
-.fx-file-crumb-leaf {
-    -fx-text-fill: -fx-fableui-text-secondary;
-}
-
-.fx-file-crumb-sep {
-    -fx-text-fill: -fx-fableui-border-hover;
-    -fx-font-size: 12px;
-}
-
-.fx-file-meta {
-    -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 11px;
-}
-
-.fx-file-copy {
-    /* 原 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */
-    -fx-font-size: 11.5px;
-    -fx-background-color: transparent;
-    -fx-border-color: -fx-fableui-border-hover;
-    -fx-border-radius: 5;
-    -fx-background-radius: 5;
-}
-
 .fx-file-scroll,
 .fx-file-scroll > .viewport {
     -fx-background-color: transparent;
@@ -88,7 +43,4 @@
 .fx-code-string  { -fx-fill: -fx-fableui-syntax-string;  -fx-font-size: 12.5px; }
 .fx-code-keyword { -fx-fill: -fx-fableui-syntax-keyword; -fx-font-size: 12.5px; }
 .fx-code-number  { -fx-fill: -fx-fableui-syntax-number;  -fx-font-size: 12.5px; }
-
-/* 文件页图标尺寸（框架只提供 -fx-fableui-icon-size）。 */
-.fx-file-copy-icon { -fx-fableui-icon-size: 13; }
 

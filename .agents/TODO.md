@@ -13,10 +13,29 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · 页签状态点移除（第八轮）
+
+- [x] 移除页签状态点 API：`fableui/src/main/java/com/fableui/ui/components/FTabItem.java` 删除 `Status` 枚举、`status` 属性与 `statusProperty` / `status()` / `status(...)`。
+- [x] 移除页签圆点渲染：`fableui/src/main/java/com/fableui/ui/components/FTabBar.java` 删除 `dot` 节点、呼吸动画、状态监听与 `updateStatus()`，页签只保留图标 + 标题 + 关闭。
+- [x] 清理样式与 app 调用：`fableui/src/main/resources/com/fableui/ui/theme/base.css` 删除 `.f-tab-dot*`；`Workbench.openFileTab` 不再设置 `Status.MOD`。
+- [x] 原型同步：`design/prototype/js/design-04-tabs.js` 删除 `tabDot()`，`design-03-shell.css` 删除 `.tab-dot*` 与 `@keyframes tabpulse`。
+- [x] 验证：`WorkbenchGitChromeTest` 9 项 / 0 失败；全量排除 `OpenCodeAcpLiveTest` 后 308 项 / 0 失败；离屏 `target/smoke/r8-no-tab-dot.png` 确认无圆点。
+- [ ] 后续：真窗口人工走查。
+
+## 2026-11-18 · 文件页头部移除与状态栏路径恢复（第七轮）
+
+- [x] 删除文件页顶部 `file-crumb` 栏：`app/src/main/java/com/fablecode/ui/shell/FilePane.java` 只保留 `CodeLinesView` / `FScrollPane`，移除面包屑、文件图标、Modified 徽标、语言编码与头部 Copy path；`absolutePath()` 改为 public。
+- [x] 状态栏恢复文件路径：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` 的 `updateStatus()` 文件分支显示仓库内相对路径，修改时追加 ` · Modified`。
+- [x] Copy path 改为状态栏无底无边按钮：`Workbench.initStatusBar()` 新增 `.fx-status-copy`（`FButton.Variant.BARE` + `.fx-status-btn`），仅文件页签可见，动作复制当前绝对路径。
+- [x] 清理样式与文案：`app/src/main/resources/com/fablecode/ui/pages/file.css` 删除 crumb / copy 规则；删除 `I18nKeys.UI_FILE_META` 与 `ui.file.meta`。
+- [x] 原型同步：`design/ui-prototype.html`、`design/prototype/css/design-03-shell.css`、`design/prototype/js/design-04-tabs.js` 删除文件页头部，Copy path 移入状态栏。
+- [x] 验证：`WorkbenchGitChromeTest` 8 项 / 0 失败；全量排除 `OpenCodeAcpLiveTest` 后 307 项 / 0 失败；`mvn -o -DskipTests package` 成功；`check-i18n.ps1` 通过；离屏 100% / 125% / 150% 与 Copy path hover / pressed 图正常。
+- [ ] 后续：真窗口人工走查；在有 OpenCode 环境时复验 `OpenCodeAcpLiveTest`。
+
 ## 2026-11-18 · Git 状态色 / 页签颜色 / Git 面板交互 / 状态栏路径
 
 - [x] 文件树 hover / 选中不再改掉 Git 状态色：`app/src/main/resources/com/fablecode/ui/components/components.css` 把选择器提到 `.f-tree-row.f-tree-row-git-* .f-tree-name`（JavaFX 的 `:selected` 参与特异性，原来的 2 段选择器会被 3 段的选中规则压掉）。
-- [x] 底部状态栏不再拼文件路径：`Workbench.updateStatus()` 的文件页签分支只写 `STATUS_READY`。
+- [x] 底部状态栏不再拼文件路径：`Workbench.updateStatus()` 的文件页签分支只写 `STATUS_READY`。（同日第七轮撤销，恢复路径显示）
 - [x] 右侧 Git 面板文件行可交互：`app/src/main/java/com/fablecode/ui/shell/GitPanelView.java` 单击选中、双击 / Enter 打开、方向键移焦点、快照重建后恢复选中；`panels.css` 给 hover / selected 底色；`Workbench.initPanels` 接 `setOnOpen(this::openFileTab)` 并在 `activateTab` 同步 `select(path)`。
 - [x] 文件页签标题按 Git 状态着色：`FTabItem.labelStyleClass` + `FTabBar.TabView.updateLabelStyle`，app 侧 `Workbench.gitMarks / applyGitMarks / tabGitStyle` 映射 `fx-tab-git-{m,a,d,u}`，`panels.css` 定义颜色。
 - [x] 回归测试：`app/src/test/java/com/fablecode/ui/shell/WorkbenchGitChromeTest.java` 新增 4 项（树状态色抗 hover / selected、Git 行 hover + 单击选中 + 双击打开、页签与树同色、文件页签状态栏为 Ready），目标用例 7 项 / 0 失败；全量 61 类 / 311 项 / 0 失败 / 4 跳过。
