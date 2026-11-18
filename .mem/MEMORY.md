@@ -23,7 +23,7 @@
 |---|---|
 | Java | **JDK 25（LTS）**；具体安装路径与补丁版本以本机 `java -version` 为准 |
 | Maven | **3.9+**；具体版本以本机 `mvn -v` 为准 |
-| 本项目坐标 | 聚合 `io.github.yannexus:fablecode:0.1.0`（`packaging=pom`）；子模块 `fableui-theme` / `fableui` / `app` 同版本继承父 POM（用户 2026-10-25 已改版本号；2026-11-18 拆多模块） |
+| 本项目坐标 | 聚合 `io.github.yannexus:fablecode:0.1.0`（`packaging=pom`）；子模块 `fableui` / `app` 同版本继承父 POM（用户 2026-10-25 已改版本号；2026-11-18 拆多模块，框架包名 `com.fableui.ui.*`、应用 `com.fablecode.*`） |
 | GUI | **JavaFX 27.0.1**（`javafx-controls` / `javafx-graphics` / `javafx-base`，走 module-path；字节码 `release 25`）；**无 FableUI / Swing 依赖** |
 | JSON | **Jackson**（用户 2026-10-25 拍板；Gson 已排除，不得再引入第二套；当前 `jackson-databind:2.22.4`） |
 | 日志 | JDK 内置 `java.util.logging` + 自定义异步 Handler（不引 SLF4J/Logback） |
@@ -33,7 +33,7 @@
 
 **本机 Maven 本地仓库位置不固定**：以本机 `conf/settings.xml` 的 `localRepository` 为准（不同开发机可能不同）。查依赖是否装好要去该路径，不要假设 `%USERPROFILE%\.m2`。
 
-**JavaFX 来源**：`org.openjfx:javafx-*:27.0.1`（本机 Maven 仓库路径见 `conf/settings.xml` 的 `localRepository`）。启动必须带 `--enable-native-access=javafx.graphics`（module-path）或 `--enable-native-access=ALL-UNNAMED`（classpath；`javafx.graphics` 在 classpath 方式下会报 “Unknown module”）。GUI 组件源码在**本仓库** `fableui/src/main/java/com/fablecode/ui/components`（45 个 `F*`），不要再去外部仓库找。
+**JavaFX 来源**：`org.openjfx:javafx-*:27.0.1`（本机 Maven 仓库路径见 `conf/settings.xml` 的 `localRepository`）。启动必须带 `--enable-native-access=javafx.graphics`（module-path）或 `--enable-native-access=ALL-UNNAMED`（classpath；`javafx.graphics` 在 classpath 方式下会报 “Unknown module”）。GUI 组件源码在**本仓库**（通用件 `fableui/src/main/java/com/fableui/ui/components`，应用件 `app/src/main/java/com/fablecode/ui/components`），不要再去外部仓库找。
 
 ## 本机环境基线
 
@@ -43,7 +43,7 @@
 - Maven 3.9+：以本机 `mvn -v` 为准；本地仓库路径看 `conf/settings.xml` 的 `localRepository`。
 - git：系统 `git`，以 `git --version` 为准。
 - OpenCode CLI：需支持 `acp` 子命令（`opencode acp --help` 可验证）。**2026-10-26 已实测 `opencode acp` 可用**；版本号以本机 `opencode --version` 为准。
-- UI 组件源码就在本仓库 `fableui/src/main/java/com/fablecode/ui/components`（2026-11-02 迁移 JavaFX 后重写，2026-11-18 拆到 `fableui` 模块）；用某个组件前直接读它的源码，不要凭记忆或外部文档。
+- UI 组件源码就在本仓库：通用件在 `fableui/src/main/java/com/fableui/ui/components`，应用专用件（消息 / 代码块 / 文件树 / 抽屉 / 图标）在 `app/src/main/java/com/fablecode/ui/components`（2026-11-02 迁移 JavaFX 后重写，2026-11-18 按归属拆分）；用某个组件前直接读它的源码，不要凭记忆或外部文档。
 - 本仓库已是 git 仓库：当前分支 **`master`**（2026-11-13 用 `git branch -a` 与 `git ls-remote --heads origin` 核对：本地与远端都只有 `master`，此前记录的 `feat/javafx-fx-kernel`、`v0.1.0` 已不存在），远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
 - **远端凭据纪律**：Gitee 访问令牌**只用于一次性推送**（走 `-c credential.helper=` + 带凭据的临时 URL，不写入 `.git/config`、不进 Windows 凭据管理器）。**任何情况下不得把令牌写进仓库文件、记忆或提交信息。**
 
@@ -60,7 +60,7 @@
 - **「祖先伪类 + 后代」选择器会吃掉皮肤级属性**：`.f-field:disabled .f-field-label` 命中子树时，
   其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill` 全部失效（深色主题输入文字变黑，
   底框 / padding 正常），且不需要伪类真的成立。`:disabled` 会向下传播，伪类写到标签自己身上（HB-046）。
-- **颜色只有一个来源**：`fableui-theme/src/main/resources/com/fablecode/ui/theme/tokens.css` 定值、`theme-dark.css` 只覆盖明暗差异、
+- **颜色只有一个来源**：`fableui/src/main/resources/com/fableui/ui/theme/tokens.css` 定值、`theme-dark.css` 只覆盖明暗差异、
   `base.css` 只引用 token（0 个色值字面量）。token 前缀 `-fx-fablecode-*`；取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处。
   组件里出现 `new Color(...)` 或色值字面量即缺陷，`ThemePaletteTest` 会拦住（HB-021 是整包搬旧主题的反例）。
 - **样式分层（2026-11-08 起）**：`tokens` → `typography`（字体族与字号唯一来源）→ `base`（组件 `f-*`）→ `theme-dark/light`
@@ -332,9 +332,10 @@
 
 ## 2026-11-17 · 组件与项目解耦的边界（P0 已落地）
 
-- **框架边界是「依赖方向」，不是目录**：可抽走的框架包 = `ui` 根 + `core` / `components` / `icon` / `theme` /
-  `layout` / `dialog` / `titlebar`；`ui.shell` / `ui.conversation` 是应用页面，可以依赖 `i18n` / `acp` / `git` 等。
-  `UiFrameworkBoundaryTest`（源码扫描，不用 ArchUnit）守住两条：框架包不得 import `com.fablecode` 下非 `ui` 包；
+- **框架边界是「依赖方向」，不是目录**：可抽走的框架包 = `com.fableui.ui` 根 + `core` / `components` / `theme` /
+  `layout` / `dialog` / `titlebar`（2026-11-18 起 `icon` 与消息 / 代码块 / 文件树 / 抽屉等应用件已下沉 `app`）；
+  `ui.shell` / `ui.conversation` 是应用页面，可以依赖 `i18n` / `acp` / `git` 等。
+  `UiFrameworkBoundaryTest`（源码扫描，不用 ArchUnit）守住两条：框架源码不得出现任何 `com.fablecode` 引用；
   框架代码不得出现 `"fablecode.*"` 系统属性字面量。新增框架包要同步进测试的 `FRAMEWORK_PACKAGES`。
 - **组件取文案只走 `FxStrings`**：组件内禁止 `I18n.get(I18nKeys.*)`。`FxStrings.Keys` 的字符串值与
   `I18nKeys` 完全一致（`action.copy` / `ui.common.no_data` 等），`FxApp.startUi` 用 `FxStrings.set(I18n::get)`
@@ -349,21 +350,29 @@
 - **组件测试统一用 `ui/testing/FxTestHarness`**：`startFx()` / `run()` / `call()` / `scene(...)`（自动装暗色主题）。
   不要在测试里复制 `Platform.startup` 与四条样式表路径；页面测试需要 `pages/*.css` 时自行追加。
 
-## 2026-11-18 · Maven 多模块（P1 已落地）
+## 2026-11-18 · Maven 多模块 + 包名中性化（P1 已落地）
 
-- **三个模块与依赖方向**：`fableui-theme`（纯资源：`theme/*.css` / `pages/*.css` / `icons/`，无 Java 源码）←
-  `fableui`（框架：`FxWindow` + core / components / icon / theme / layout / dialog / titlebar）←
-  `app`（应用层：入口 + ACP / Git / 会话 / 设置 / 日志 / 工作区 + `ui.shell` / `ui.conversation` + i18n 资源）。
-  方向只能是 `app` → `fableui` → `fableui-theme`；框架侧依赖应用包在 Maven 层面就编译不过（`UiFrameworkBoundaryTest` 是第二道守卫）。
+- **两个模块与依赖方向**：`fableui`（可复用框架 + 主题资源，包名 `com.fableui.ui.*`：`FxWindow` + components / core / theme / layout / dialog / titlebar + `theme/*.css`）←
+  `app`（应用层，包名 `com.fablecode.*`：入口 + ACP / Git / 会话 / 设置 / 日志 / 工作区 + `ui.shell` / `ui.conversation` + 应用专用组件 / 图标 / 页面样式 / i18n）。
+  方向只能是 `app` → `fableui`；框架源码出现任何 `com.fablecode` 引用即失败（`UiFrameworkBoundaryTest` + Maven 依赖方向双重守卫）。
+  第一轮的 `fableui-theme` 模块已于同日删除（主题 CSS 并入 `fableui`，`pages/*.css` 与 `icons/` 并入 `app`）。
 - **版本与坐标**：子模块不写 `<version>`，继承父 POM；模块间依赖写 `${project.version}`。发布 / 打包仍以父 POM 的
   `0.1.0` 为准，改版本只改父 POM 一处。
 - **构建命令**：根目录 `mvn -o clean test` / `mvn -o package` 即可（聚合构建）；只跑应用模块用 `-pl app -am`。
   同级模块在 reactor 内直接解析到 `target\classes`，**开发期不需要先 `install`**。
 - **打包**：`package-portable.ps1` 先 `install` 再对 `app` 跑 `copy-dependencies`——只 `package` 时同级模块的 jar
   不在本地仓库，`--input` 目录会缺 `fableui*.jar`。应用 jar 在 `app\target\fablecode-0.1.0.jar`，
-  便携版 `app\` 下必须有三个模块 jar（2026-11-18 实测 61.5 MB）。
-- **资源加载不受模块拆分影响**：CSS 走 `/com/fablecode/ui/...`、图标走 `/icons/...`，都是 classpath 绝对路径，
-  只要 `fableui-theme` 在 classpath 上即可；i18n 的 `i18n.messages` 基名与 `app` 的 `i18n/` 资源目录保持不变。
+  便携版 `app\` 下是两个模块 jar（2026-11-18 实测 61.5 MB）。
+- **资源加载**：框架主题 CSS 走 `/com/fableui/ui/theme/...`，应用页面 / 组件 CSS 走 `/com/fablecode/ui/...`，
+  图标走 `/icons/...`，都是 classpath 绝对路径；i18n 的 `i18n.messages` 基名与 `app` 的 `i18n/` 资源目录不变。
+- **组件归属判据**：认识产品语义（会话消息 / 代码块 / 错误重试 / 文件树 / 底部抽屉 / 图标资源）的组件留在 `app`；
+  框架只收「换一个产品也能用」的通用件，并且**不内置图标集**（只接受调用方给的 `Node`，控件 chrome 用 `IconPaths` 本地画）。
+- **CSS 分层与加载顺序**：框架 `theme/{tokens,typography,base,theme-dark,theme-light}.css` → 应用 `components/components.css`
+  → 应用 `pages/*.css`。图标默认着色（`.f-icon-shape*`）必须留在框架 `base.css`：它是默认层，放到加载更晚的应用侧会压掉
+  按钮 / 页签的状态色（2026-11-18 实测 631 像素变色）。
+- **测试守卫**：框架侧 `CssIntegrityTest` / `ThemePaletteTest` 只查框架四层；应用侧 `AppCssGuardTest` 查 `components.css` +
+  `pages/*.css`；应用测试的样式表 URL 统一走 `app/src/test/java/com/fablecode/ui/TestStylesheets.java`
+  （`theme/` 前缀 → 框架资源根，其余 → 应用资源根）。
 - **脚本 classpath**：`app\target\classes` + `app\target\<name>-classpath.txt`（`dependency:build-classpath` 的
   输出路径相对各模块 basedir，所以在 app 模块下生成）。不要再拼根目录 `target\classes`。
 

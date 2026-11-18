@@ -58,8 +58,8 @@ if ($Clean) {
 Push-Location $RepoRoot
 try {
   $env:Path = "D:\apache-maven\bin;" + $env:Path
-  # 多模块（P1）：install 让 app 的 copy-dependencies 能从本地仓库解析 fableui /
-  # fableui-theme 的 jar；只跑 package 的话同级模块只在 reactor 里，拷不出来。
+  # 多模块（P1）：install 让 app 的 copy-dependencies 能从本地仓库解析 fableui 的 jar；
+  # 只跑 package 的话同级模块只在 reactor 里，拷不出来。
   & mvn.cmd -o -q -B -DskipTests install
   if ($LASTEXITCODE -ne 0) { throw 'mvn install 失败' }
 

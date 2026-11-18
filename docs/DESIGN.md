@@ -166,27 +166,36 @@
 
 ## 5. 建议的工程目录
 
-> **物理布局（2026-11-18 起）**：构建已拆成三个 Maven 模块，依赖方向 `app` → `fableui` → `fableui-theme`。
-> 包名仍是 `com.fablecode`（中性化留给后续）。逐目录现状见 `docs/HANDOFF.md` §2；
-> 下面的类名清单是 2026-10-27 的设计建议，实现后类名与归属已有调整，以代码与 HANDOFF 为准。
+> **物理布局（2026-11-18 起）**：构建是两个 Maven 模块，依赖方向 `app` → `fableui`。
+> 框架包名已中性化为 `com.fableui.ui.*`，应用包名保持 `com.fablecode.*`；应用专用组件与图标资源在 `app`。
+> 逐目录现状见 `docs/HANDOFF.md` §2；下面的类名清单是 2026-10-27 的设计建议，
+> 实现后类名与归属已有调整，以代码与 HANDOFF 为准。
 
 ```text
 FableCode/
 ├── pom.xml                          # 聚合 POM（版本 / 依赖 / 插件集中管理）
-├── fableui-theme/                   # 纯资源：theme/*.css、pages/*.css、icons/
-├── fableui/                         # 可复用框架：ui/FxWindow + core / components / icon / theme / layout / dialog / titlebar
-└── app/                             # 应用层
+├── fableui/                         # 可复用框架 + 主题资源（com.fableui.ui.*）
+│   ├── src/main/java/com/fableui/ui/   # FxWindow + components / core / theme / layout / dialog / titlebar
+│   └── src/main/resources/com/fableui/ui/theme/   # tokens / typography / base / theme-dark / theme-light
+└── app/                             # 应用层（com.fablecode.*）
     ├── src/main/java/com/fablecode/
     │   ├── App.java / FxApp.java    # 入口
     │   ├── ui/shell/                # 工作台骨架、会话页、文件页、设置页、Git 面板、预览场景
     │   ├── ui/conversation/         # 会话流模型、Markdown、审批块、工具活动行
+    │   ├── ui/components/           # 应用专用组件：消息 / 代码块 / 错误块 / 文件树 / 抽屉 / 图标
+    │   ├── ui/icon/                 # 图标资源层（Lucide / SVG 注册表）
     │   ├── acp/（含 protocol）      # ACP 客户端与 JSON-RPC
     │   ├── agent/ workspace/ git/ session/ settings/ logging/ i18n/ runtime/ persistence/
-    └── src/main/resources/i18n/     # messages.properties / messages_en.properties
+    ├── src/main/resources/
+    │   ├── com/fablecode/ui/pages/         # 页面栅格（shell / conversation / file / panels / settings / drawer / interactions）
+    │   ├── com/fablecode/ui/components/    # 应用组件外观（components.css）
+    │   ├── icons/                          # Lucide sprite + THIRD_PARTY.md
+    │   └── i18n/                           # messages.properties / messages_en.properties
 ```
 
-- 框架包（`fableui`）只允许依赖 JavaFX 与 `fableui-theme`，不得 import `com.fablecode` 下的应用包；
+- 框架包（`fableui`）只允许依赖 JavaFX，源码里不得出现任何 `com.fablecode` 引用；
   `UiFrameworkBoundaryTest` 与 Maven 依赖方向共同守这条边界。
+- 框架不内置图标集：组件只接受调用方给的 `Node`，页签关闭叉 / 状态行箭头这类控件 chrome 由框架本地绘制。
 - 应用层仍是「UI 不碰协议 / 文件 / git」：`ui.*` 只通过服务与控制器访问 `acp` / `git` / `workspace` 等包。
 
 
@@ -1047,7 +1056,7 @@ Feather 是一套以 SVG 文件形式提供的简洁线框图标集，官方仓�
 建议将选定的 SVG 文件放入应用资源目录，并统一由 FableCode 的图标加载层读取：
 
 ```text
-fableui-theme/src/main/resources/
+app/src/main/resources/
 ├── icons/
 │   ├── message-square.svg
 │   ├── folder.svg

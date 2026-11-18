@@ -15,8 +15,7 @@ $src = Join-Path $RepoRoot 'target\smoke\FxSmoke.java'
 $out = Join-Path $RepoRoot 'target\smoke\classes'
 $classes = @(
   (Join-Path $RepoRoot 'app\target\classes'),
-  (Join-Path $RepoRoot 'fableui\target\classes'),
-  (Join-Path $RepoRoot 'fableui-theme\target\classes')
+  (Join-Path $RepoRoot 'fableui\target\classes')
 )
 $R = 'D:\apache-maven\repository'
 $jfx = @(

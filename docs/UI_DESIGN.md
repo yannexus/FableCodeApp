@@ -297,7 +297,7 @@ JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-
 
 间距使用 4、8、12、16、24、32；普通控件圆角目标 6，输入器 8，面板不使用卡片式大圆角。图标与文本间隔 8。悬浮层才允许一层克制阴影。鼠标悬停与焦点独立；焦点环约 2 逻辑像素且不能被裁切。
 
-实现约束：**颜色的唯一来源是 `fableui-theme/src/main/resources/com/fablecode/ui/theme/` 下的 token**——`tokens.css` 放与主题无关的语义色，`theme-dark.css` / `theme-light.css` 只覆盖明暗差异，`base.css` 只引用 token、不写字面量（现状：0 个色值字面量）。token 名形如 `-fx-fablecode-*`。
+实现约束：**颜色的唯一来源是 `fableui/src/main/resources/com/fableui/ui/theme/` 下的 token**——`tokens.css` 放与主题无关的语义色，`theme-dark.css` / `theme-light.css` 只覆盖明暗差异，`base.css` 只引用 token、不写字面量（现状：0 个色值字面量）。token 名形如 `-fx-fablecode-*`。
 
 **取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处**（`01-tokens.css` 的 `:root`；组件 CSS 只引用 token，
 语义色不再写字面量）。原型没有的档位（例如主按钮按下色之外的极少数状态）从同一色相压深/提亮派生，
@@ -336,7 +336,7 @@ JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-
 
 ### 4.2.1 实现落点（JavaFX）：字体与字号
 
-- **字体族只写一次**：`fableui-theme/src/main/resources/com/fablecode/ui/theme/typography.css` 是全项目唯一允许出现
+- **字体族只写一次**：`fableui/src/main/resources/com/fableui/ui/theme/typography.css` 是全项目唯一允许出现
   `-fx-font-family` 的文件，等宽字体栈在那里按选择器分组登记；组件与页面不再各自复制字体栈。
 - **字号只用阶梯里的档位**：`typography.css` 声明 `.f-type-*`（10 / 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 14 / 15 / 16 / 18），
   其他样式表只允许引用这些数值；出现阶梯外的值即缺陷，`CssIntegrityTest` 会拦住。
@@ -849,7 +849,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 |---|---|---|---|
 | `docs/UI_DESIGN.md`（本文） | **规则层** | 信息架构、视觉方向、状态语义、交互约束、验收矩阵 | 具体像素取值、单个场景的完整实例 |
 | `design/ui-prototype.html` | **基线层（可执行规格）** | token 取值、几何数值、各评审场景的完整状态实例、文案句式 | 生产逻辑、真实数据、性能 |
-| `app/src/main/java/**`、`fableui/src/main/java/**` | **实现层** | 用 JavaFX 复现基线，接入真实服务 | 另立视觉、另造尺寸、另写文案 |
+| `app/src/main/java/**`、`fableui/src/main/java/**` | **实现层** | 用 JavaFX 复现基线，接入真实服务（框架 `com.fableui.ui.*`，应用 `com.fablecode.*`） | 另立视觉、另造尺寸、另写文案 |
 
 ### 16.2 权威顺序与冲突处理
 

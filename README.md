@@ -4,17 +4,16 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地；除 `small` / `project` 外，全部原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。**P1 Maven 多模块拆分已完成（2026-11-18）**：`fableui-theme`（纯资源）/ `fableui`（可复用 UI 框架）/ `app`（应用层）。剩余项（会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查）见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地；除 `small` / `project` 外，全部原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。**P1 Maven 多模块拆分已完成（2026-11-18）**：`fableui`（可复用 UI 框架 + 主题资源，包名 `com.fableui.ui.*`）/ `app`（应用层，包名 `com.fablecode.*`），应用专用组件与图标资源已下沉 `app`。剩余项（会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查）见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 模块结构
 
 | 模块 | 内容 | 依赖 |
 |---|---|---|
-| `fableui-theme` | 纯资源：`theme/*.css`、`pages/*.css`、`icons/` | — |
-| `fableui` | 可复用 JavaFX 框架：`FxWindow` + `core` / `components` / `icon` / `theme` / `layout` / `dialog` / `titlebar` | `fableui-theme`、JavaFX |
-| `app` | 应用层：入口、ACP / Git / 会话 / 设置 / 日志 / 工作区、`ui.shell` / `ui.conversation`、i18n 资源 | `fableui`、`fableui-theme`、Jackson |
+| `fableui` | 可复用 JavaFX 框架（`com.fableui.ui.*`）：`FxWindow` + `core` / `components`（37 个通用件）/ `theme` / `layout` / `dialog` / `titlebar`，自带主题 CSS 与图标着色默认层 | JavaFX |
+| `app` | 应用层（`com.fablecode.*`）：入口、ACP / Git / 会话 / 设置 / 日志 / 工作区、`ui.shell` / `ui.conversation`、应用专用组件（消息 / 代码块 / 文件树 / 抽屉 / 图标）、页面样式与 i18n 资源 | `fableui`、Jackson |
 
-依赖方向固定为 `app` → `fableui` → `fableui-theme`；框架侧不得反向依赖应用包（`UiFrameworkBoundaryTest` 守）。构建在仓库根执行 `mvn -o package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`）。
+依赖方向固定为 `app` → `fableui`；框架源码不得出现任何 `com.fablecode` 引用（Maven 依赖方向 + `UiFrameworkBoundaryTest` 双重守卫）。构建在仓库根执行 `mvn -o package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`）。
 
 ## 特性
 

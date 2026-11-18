@@ -31,8 +31,8 @@ FableCode/
 .\scripts\package-portable.ps1 -FullRuntime  # 排查模块缺失时退回完整运行时
 ```
 
-> 2026-11-18 起工程为三模块（`fableui-theme` / `fableui` / `app`），`app/` 目录内随包分发三个模块 jar：
-> `fablecode-0.1.0.jar`、`fableui-0.1.0.jar`、`fableui-theme-0.1.0.jar`。`--main-jar` 仍是应用 jar。
+> 2026-11-18 起工程为两模块（`fableui` / `app`），`app/` 目录内随包分发两个模块 jar：
+> `fablecode-0.1.0.jar`、`fableui-0.1.0.jar`（主题 CSS 与框架同包）。`--main-jar` 仍是应用 jar。
 
 脚本要求 `JAVA_HOME`（或 `D:\jdk-25`）指向 JDK 25，编译与 jpackage 使用同一 JDK；
 `-Dfablecode.home=$ROOTDIR` 已写入启动配置，覆盖默认根目录 `~/.fablecode`（优先级最高），配置与数据固定在便携目录内，不写注册表、不依赖用户目录；脚本隔离与便携版均依赖此覆盖参数。

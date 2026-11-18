@@ -6,7 +6,7 @@
   依赖不硬编码：先用 mvn dependency:build-classpath 生成 app\target\cp.txt，再拼模块路径 ——
   硬编码版本号会随 pom 变化失效（第一次就这么踩的：jackson-annotations 版本对不上）。
   多模块（P1）后入口在 app 模块：编译只跑 -pl app -am，同级模块由 reactor 解析到
-  fableui\target\classes / fableui-theme\target\classes，不需要先 install。
+  fableui\target\classes，不需要先 install。
 
   用法：
     .\scripts\run-app.ps1

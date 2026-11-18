@@ -1,9 +1,23 @@
 # FableCode 交接报告
 
-## Maven 多模块拆分 P1（2026-11-18）
+## 组件归属收敛 + 包名中性化 + 主题模块合并（2026-11-18 第二轮）
+
+- 需求（用户三条指令）：① 应用专用组件（`FCallout` / `FCodeBlock` / `FColumnRow` / `FDrawer` / `FErrorBlock` / `FGroupHeader` / `FIcon` / `FieldMessageLine` / `FileActions` 等）不具备框架通用性，不应留在 `fableui`；② `fableui` 包名改为 `com.fableui.*`；③ 删除 `fableui-theme`，并入 `fableui`。
+- 拍板结果：`FCallout` / `FColumnRow` / `FGroupHeader` **直接删除**（当时 0 引用）；`FieldMessageLine` **不下沉**（`FField` 的包内私有助手，单独移出只能改成 public 或连 `FField` 一起移）；`FIcon` 与整个 `icon` 包（`LucideIcon` / `FIconRegistry` / `SvgParser` / `SvgNodeBuilder` / `SvgSpec` / `UnsupportedSvgException`）**整体下沉**；包根定为 `com.fableui.ui.*`；下沉组件在 app 保留 `com.fablecode.ui.components`；`pages/*.css` 留在 app；token 前缀本轮保持 `-fx-fablecode-*`。
+- 组件下沉（11 个类 → `app/src/main/java/com/fablecode/ui/components/`）：`FCodeBlock`、`FMessage`、`FMessageBody`、`FErrorBlock`、`FDrawer`、`FFileTree`、`FileActions`、`FIcon`；图标包 6 个类 → `app/src/main/java/com/fablecode/ui/icon/`，`icons/` 资源同步迁到 app。框架保留 37 个通用件（表单 / 容器 / 页签 / 表格 / 浮层 / 状态 / 动效）。
+- 框架图标去依赖：`FButton` 删除 `iconOnly(String)`（app 0 调用），`FTabBar` 默认关闭叉与 `FStatusRow` 展开箭头改用框架内 `IconPaths` 本地绘制（`fableui/.../components/IconPaths.java`）。框架从此只接受调用方给的 `Node`，不内置图标集。
+- CSS 拆分：应用组件规则从 `theme/base.css` 拆到 `app/src/main/resources/com/fablecode/ui/components/components.css`（`.f-message-*` / `.f-code-*` / `.f-error-*` / `.f-drawer*` / `.f-tree-*` / `.f-tool-summary`），`FxApp` 加载顺序为 主题 → `components.css` → `pages/*.css`。图标默认着色（`.f-icon-shape*`）**必须留在框架 `base.css`**：它是所有图标形状的兜底默认层，下沉到加载更晚的应用侧会反过来压掉按钮 / 页签的状态色（实测 631 像素变色后定位）。
+- 包名：`com.fablecode.ui.*` → `com.fableui.ui.*`（`FxWindow` 在 `com.fableui.ui`，其余为 `.components` / `.core` / `.theme` / `.layout` / `.dialog` / `.titlebar` / `.testing`）；主题资源路径 `/com/fablecode/ui/theme/` → `/com/fableui/ui/theme/`。应用侧 23 个文件改 import；下沉组件保持 `com.fablecode.ui.components.*` 不变。
+- 模块：`fableui-theme` 删除（聚合只剩 `fableui` + `app`）；`theme/*.css` 进 `fableui`，`pages/*.css` 与 `icons/` 进 `app`；便携版 `app\` 只剩 `fablecode-0.1.0.jar` + `fableui-0.1.0.jar`。
+- 守卫：`UiFrameworkBoundaryTest` 收紧为「框架源码不得出现任何 `com.fablecode` 引用」；框架侧 `CssIntegrityTest` / `ThemePaletteTest` 只查框架四层，新增 app 侧 `AppCssGuardTest` 查 `components.css` + `pages/*.css`（token / 字体族 / 字号阶梯 / 色值 / 页面类）。应用测试的样式表加载统一走 `app/src/test/java/com/fablecode/ui/TestStylesheets.java`（按 `theme/` 前缀切框架 / 应用资源根）。
+- 验证：`mvn clean test` **272 项 / 0 失败 / 0 错误 / 4 跳过**（框架 25 + 应用 247）；`check-i18n.ps1` 通过；离屏 `standard` / `git`（1280×820）与拆分前基线逐像素比对，仅页签关闭叉有 **40 像素亚像素 AA 差异**（图标改由框架本地绘制，几何 / 颜色 / 尺寸一致，平均通道差 3/255）；`package-portable.ps1 -Clean` 通过，便携版 **61.5 MB**、`app\` 两个模块 jar。
+- 提交：`c64d3e7`（组件下沉）、`0e386f4`（删 theme 模块）、`f85c5b7`（包名中性化），仅本地未推送。
+- 未做：token 前缀改名（`-fx-fablecode-*` → `-fx-fableui-*`）、公开 API 收敛（`package-info` / `@internal` / javadoc）与 SemVer、真窗口与高 DPI 人工走查。
+
+## Maven 多模块拆分 P1（2026-11-18 第一轮）
 
 - 需求：`.agents/TODO.md` P1「Maven 多模块拆分（`fableui` + `fableui-theme` + app）」。按「能不能单独抽走」切，不按页面切；包名中性化、公开 API 收敛与 SemVer 不在本轮。
-- 模块：`fableui-theme` 纯资源（`theme/*.css`、`pages/*.css`、`icons/`，无 Java 源码）；`fableui` 框架（`FxWindow` + `core` / `components` / `icon` / `theme` / `layout` / `dialog` / `titlebar`，72 个源文件）；`app` 应用层（入口、`acp` / `agent` / `git` / `i18n` / `logging` / `runtime` / `session` / `settings` / `workspace`、`ui.shell` / `ui.conversation`，120 个源文件）。
+- 模块（第一轮形态，已被同日第二轮调整：`fableui-theme` 已删除、包名改为 `com.fableui.ui`、应用专用组件与图标已下沉 app）：`fableui-theme` 纯资源；`fableui` 框架；`app` 应用层。
 - 依赖方向：`app` → `fableui` → `fableui-theme`，Maven 层面即物理隔离（框架编译期看不到应用包）。子模块版本继承父 POM，模块间引用写 `${project.version}`，不再各自写死 `0.1.0`；JavaFX / Jackson / JUnit 版本与插件版本仍由父 POM 集中管理。
 - 资源：CSS 与图标随 `fableui-theme` 进 classpath，`FxThemeResources` / `FIconRegistry` 的绝对路径未变，运行期无感知；`i18n/messages*.properties` 留在 `app`，`i18n.messages` 基名不变。
 - 脚本：`run-app` / `run-ui` / `preview-ui` / `run-cli` 改为 `-pl app -am`（reactor 把同级模块解析到 `target\classes`，不必先 `install`），classpath = `app\target\classes` + `app\target\*.txt`；`package-portable` 先 `install` 再对 app 跑 `copy-dependencies`（只 `package` 时同级 jar 拷不出来），应用 jar 位置变为 `app\target\fablecode-0.1.0.jar`；`check-i18n` 扫 `app` 与 `fableui` 两个源码根。
@@ -643,11 +657,10 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 
 | 路径 | 现状 |
 |---|---|
-| `pom.xml` | 聚合 POM `io.github.yannexus:fablecode:0.1.0`（`packaging=pom`），模块 `fableui-theme` → `fableui` → `app`；集中管理 `maven.compiler.release=25`、JavaFX **27.0.1**、`jackson-databind`、`junit-jupiter` 与插件版本。**没有 FableUI / Swing 依赖**。 |
-| `fableui-theme/` | 纯资源模块（无 Java 源码）：`theme/tokens.css`（唯一颜色来源）、`typography.css`、`theme-dark.css`、`base.css`（只引用 token）、`pages/*.css`（shell / conversation / file / panels / settings / drawer / interactions）、`icons/`（Lucide sprite + `THIRD_PARTY.md`）。 |
-| `fableui/` | 可复用 UI 框架：`ui/FxWindow`、`components`（45 个 `F*` 组件，**只用了一部分**）、`icon`、`theme`、`titlebar`、`layout`、`core`。只能依赖 `fableui-theme` + JavaFX，不得依赖 `com.fablecode` 下的应用包（`UiFrameworkBoundaryTest` 守）。 |
-| `app/` | 应用层：`com.fablecode` 入口（`App` / `FxApp`）与 `acp`（含 `protocol` / `AcpSessionService`）/ `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `session` / `settings` / `workspace` / `ui.shell` / `ui.conversation`；`i18n/messages*.properties` 也在本模块。应用 jar 输出为 `app/target/fablecode-0.1.0.jar`。 |
-| 测试 | 57 个测试类、**267 项 / 4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）；框架测试在 `fableui/src/test`（`FxTestHarness` / `UiFrameworkBoundaryTest` / `CssIntegrityTest` / 组件与主题），应用测试在 `app/src/test`（服务、映射器、页面行为）。UI 验收仍靠离屏场景图导出 + 像素量取。 |
+| `pom.xml` | 聚合 POM `io.github.yannexus:fablecode:0.1.0`（`packaging=pom`），模块 `fableui` → `app`（两模块，`fableui-theme` 已于 2026-11-18 删除）；集中管理 `maven.compiler.release=25`、JavaFX **27.0.1**、`jackson-databind`、`junit-jupiter` 与插件版本。**没有 FableUI / Swing 依赖**。 |
+| `fableui/` | 可复用 UI 框架，包名 `com.fableui.ui.*`：`FxWindow`、`components`（37 个通用 `F*`）、`theme`、`titlebar`、`layout`、`dialog`、`core`；自带主题资源 `com/fableui/ui/theme/{tokens,typography,base,theme-dark,theme-light}.css`。只能依赖 JavaFX，不得出现任何 `com.fablecode` 引用（`UiFrameworkBoundaryTest` 守）。框架不内置图标集，图标一律由调用方给 `Node`。 |
+| `app/` | 应用层，包名 `com.fablecode.*`：入口（`App` / `FxApp`）、`acp`（含 `protocol` / `AcpSessionService`）/ `agent` / `git` / `i18n` / `logging` / `persistence` / `runtime` / `session` / `settings` / `workspace`、`ui.shell` / `ui.conversation`；应用专用组件在 `com.fablecode.ui.components`（`FMessage` / `FMessageBody` / `FCodeBlock` / `FErrorBlock` / `FDrawer` / `FFileTree` / `FIcon` / `FileActions`），图标资源层在 `com.fablecode.ui.icon`；`i18n/messages*.properties`、`com/fablecode/ui/pages/*.css`、`com/fablecode/ui/components/components.css`、`icons/` 都在本模块。应用 jar 输出为 `app/target/fablecode-0.1.0.jar`。 |
+| 测试 | 59 个测试类、**272 项 / 4 项跳过**（ACP 实时用例在无 `opencode` CLI 时跳过）；框架测试在 `fableui/src/test`（`FxTestHarness` / `UiFrameworkBoundaryTest` / `CssIntegrityTest` / `ThemePaletteTest` / 组件），应用测试在 `app/src/test`（服务、映射器、页面行为、`AppCssGuardTest`）；样式表加载统一走 `TestStylesheets`。UI 验收仍靠离屏场景图导出 + 像素量取。 |
 | `scripts/` | `run-app.ps1`（启动 GUI）、`run-ui.ps1`、`run-cli.ps1`、`preview-ui.ps1`、`shot-window.ps1`、`fx-smoke.ps1`（M1 遗留骨架，需自备 `target/smoke/FxSmoke.java`）、`check-i18n.ps1`（扫 app + fableui）、`package-portable.ps1`。 |
 | 版本控制 | 分支 `master`，远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（私有）。`target/`、`.idea/` 不入库；`docs/`、`.mem/` 入库。 |
 
