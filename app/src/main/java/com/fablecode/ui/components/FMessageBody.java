@@ -1,5 +1,6 @@
 package com.fablecode.ui.components;
 
+import com.fableui.ui.layout.FFlex;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -7,8 +8,6 @@ import java.util.regex.Pattern;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -187,8 +186,9 @@ public class FMessageBody extends VBox {
     TextFlow flow = new TextFlow();
     flow.getStyleClass().add("f-message-paragraph");
     appendInline(flow, inlines);
-    HBox.setHgrow(flow, Priority.ALWAYS);
-    HBox row = new HBox(8, dot, flow);
+    FFlex.setGrow(flow, 1);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.START);
+    row.add(dot, flow);
     row.getStyleClass().add("f-message-bullet");
     appendBlock(row);
     return this;

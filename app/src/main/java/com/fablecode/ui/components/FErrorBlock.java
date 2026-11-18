@@ -1,5 +1,6 @@
 package com.fablecode.ui.components;
 
+import com.fableui.ui.layout.FFlex;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -32,7 +33,8 @@ public class FErrorBlock extends HBox {
   private final Label impact = new Label();
 
   /** 动作行。 */
-  private final HBox actions = new HBox(8);
+  private final FFlex actions = FFlex.row().gap(8)
+      .justify(FFlex.Justify.END).align(FFlex.Align.CENTER);
 
   /** 主列。 */
   private final VBox main = new VBox();
@@ -65,7 +67,6 @@ public class FErrorBlock extends HBox {
     impact.setManaged(impact.isVisible());
 
     actions.getStyleClass().add("f-error-actions");
-    actions.setAlignment(Pos.CENTER_RIGHT);
     actions.setVisible(false);
     actions.setManaged(false);
 
@@ -163,7 +164,7 @@ public class FErrorBlock extends HBox {
    *
    * @return 动作行
    */
-  public HBox actions() {
+  public FFlex actions() {
     return actions;
   }
 }

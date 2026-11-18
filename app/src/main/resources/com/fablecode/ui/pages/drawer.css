@@ -39,10 +39,8 @@
 /* 日志行（原型 .log-line） */
 .fx-log-line {
     -fx-padding: 3 12 3 12;
-    -fx-spacing: 8;
     -fx-min-height: 22;
     /* 不设 pref-height：消息换行后行高随内容增长，时间列保持单行不被压缩。 */
-    -fx-alignment: top-left;
 }
 
 .fx-log-time {
@@ -73,10 +71,8 @@
 
 .fx-log-tools {
     -fx-padding: 6 12;
-    -fx-spacing: 6;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-alignment: center-left;
 }
 
 /* 日志工具条：文字过滤按钮 24 高，图标按钮 18 盒 */

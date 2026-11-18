@@ -41,8 +41,6 @@
 
 .fx-git-top {
     -fx-padding: 0 12 8 12;
-    -fx-spacing: 7;
-    -fx-alignment: center-left;
 }
 
 .fx-git-top-icon { -fx-stroke: -fx-fableui-text-placeholder; }
@@ -87,7 +85,6 @@
     -fx-padding: 0 12;
     -fx-min-height: 28;
     -fx-pref-height: 28;
-    -fx-spacing: 6;
 }
 
 .fx-git-group-head:hover {
@@ -110,7 +107,6 @@
     -fx-padding: 0 12 0 30;
     -fx-min-height: 28;
     -fx-pref-height: 28;
-    -fx-spacing: 8;
 }
 
 /* Git 文件行只读（原型 v2.9）：不画悬停底色，也不给按下态，避免看起来像可点击 */
@@ -160,7 +156,6 @@
 /* 分支浮层（原型 .branch-pop） */
 .fx-branch-search {
     -fx-padding: 8;
-    -fx-spacing: 8;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }
@@ -176,7 +171,6 @@
     -fx-padding: 0 8;
     -fx-min-height: 30;
     -fx-pref-height: 30;
-    -fx-spacing: 8;
     -fx-background-radius: 5;
 }
 

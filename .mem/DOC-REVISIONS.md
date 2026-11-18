@@ -10,6 +10,7 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-18：§3.2 宽度分配策略改用 `FFlex.setGrow(centerBox, 1)` 表述（旧 HBox 写法保留为等价说明）；新增「布局原语」段，明确 `FFlex`（row / column、gap、grow / shrink、justify / align / alignSelf、spacer）、`FWrapRow`（断行、lineGap、行内伸缩与对齐）与 `FGrid`（固定列数、columnWeights、hgap / vgap、跨行 / 跨列、单元格对齐 / 填充），以及测量 / 分配阶段按设备像素吸附、交叉轴允许负偏移；迁移节点不再在页面 CSS 写 `-fx-spacing` / `-fx-alignment`，`-fx-alignment` 不是这些原语的 CSS 属性。理由：FableUI 定位为通用 UI 框架，FableCode 第二批迁移需要一维、换行与网格三种布局来源。
 - 2026-11-16：活动栏宽度 48→44、图标 20→16、按钮盒 36→32；新增决策「主窗与子窗关闭按钮统一 44（取消子窗 46 例外），活动栏宽度从 token `-fx-fableui-title-button-width` 经 `-fx-fableui-activity-width` 派生」，`Workbench.maxPanelWidth` 的 `88 = 2 × 44`（原 `2 × 48`）；同步更新 §3.2 / §4.1 / §11.1 / §12 / §15 / §16 几何段落。本次同步 `docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/HARD-BUGS.md`、`.mem/MEMORY.md`、`.mem/2026-11-16.md`、三份原型 CSS 与 `base.css` 注释；代码提交 `4349e35`，只改文档 / 注释、未 push。
 - 2026-11-16：§9.2 来源标记去掉 `Builtin`——程序不再内置任何 Agent 配置（`src/main/resources/acp.default.json` 已删除），`acp.json` 缺失/非法时列表为空、只记 WARN、不写盘；首次运行只建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加；§16.5 离屏命令补 `-Dfablecode.home` 可选覆盖（默认 `~/.fablecode`，优先级最高）。本次同步：`docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/RELEASE-0.1.0.md`、`README.md`、`.mem/MEMORY.md`、`.agents/TODO.md` 与四个脚本注释；代码提交 `3249ce0`，只改文档、未 push。
 - 2026-11-16：§4.2.1 新增硬规则——`.f-field:disabled .f-field-label` 这类「祖先伪类 + 后代」选择器命中子树后，JavaFX 会漏掉其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill`（深色主题输入文字变黑、底框正常）；`:disabled` 会向下传播，伪类写到标签自己身上即可。该类写法此后只允许用于纯装饰节点。
@@ -287,6 +288,11 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-18 · §4 FableUI 对接策略补当前事实**：注明 FableUI 已在本仓库落地（`fableui` 模块、
+  `com.fableui.ui.*`），下方 Swing 描述仅为早期背景；当前 JavaFX 实现的一维布局用 `FFlex`、
+  换行用 `FWrapRow`、权重网格用 `FGrid`，面板分隔用 `FSplitter`，使用前读真实源码。
+  理由：旧 README 的 `FRow` / `FCol` 等 API 已不存在，
+  避免后续 Agent 按旧名查找。
 - **2026-11-18 · §5 工程目录与包名（两模块 + `com.fableui.ui.*`）**：构建单元为 `fableui`（可复用框架 + 主题
   CSS，包名 `com.fableui.ui.*`）/ `app`（应用层，包名 `com.fablecode.*`），依赖方向 `app` → `fableui`。
   第一轮曾拆出 `fableui-theme` 纯资源模块，同日按用户指令删除：主题 CSS 并入 `fableui`，页面样式与图标并入

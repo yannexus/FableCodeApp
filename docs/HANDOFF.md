@@ -1,5 +1,27 @@
 # FableCode 交接报告
 
+## FWrapRow + FGrid + 第二批 HBox / VBox 迁移（2026-11-18 第五轮）
+
+- 需求：在 `FFlex` 之后继续做 P2 换行容器、P4 通用网格，并把 FableCode 剩余 HBox / VBox 调用点按场景迁移。
+- 新增 `FWrapRow`（`fableui/src/main/java/com/fableui/ui/layout/FWrapRow.java`）：按可用宽度断行，行内 grow / shrink、`gap` / `lineGap`、justify / align / alignSelf；行高取该行最高子节点；CSS `-fx-spacing` / `-fx-line-spacing`。不支持 `flex-basis` 百分比、`order`、百分比 margin、基线、RTL、CSS `-fx-alignment`。
+- 新增 `FGrid`（`fableui/src/main/java/com/fableui/ui/layout/FGrid.java`）：固定列数、`columnWeights`、`-fx-hgap` / `-fx-vgap`、跨行 / 跨列、行高自动、单元格 `Pos` 对齐、`fillWidth` / `fillHeight`。不支持行高权重、百分比列宽、基线、RTL。
+- 抽出包内 `FlexMath`：`FFlex` / `FWrapRow` / `FGrid` 共用夹取、权重分配与交叉轴偏移；`FFlex` 同步改为测量阶段先分配宽度再测高，换行文本的 `prefHeight(width)` 与 HBox 一致。
+- 第二批迁移：`FErrorBlock` 动作行、`FMessageBody` 列表行、`ConversationView` 活动行、`SessionsPanelView` 元信息行、`WorkspacePanelView` 分支条 / 搜索行 / 分支项、`AgentEditDialog` 命令 / 启用 / 环境变量行与 ID+名称两列表单、`SessionPane` 状态组 / 芯片 / 详情行、`Workbench` 空态动作 / 分支对比 / 日志工具条 / 日志行、`SettingsPane` 工具栏 / 检查结果 / 只读横幅 / 轮转 / 间隔 / 语言 / 页脚 / 配置行 / 预览表单、`FilePane` 面包屑路径。
+- 保留例外：`FMessage` 头部（基线对齐）、`FFileTree` 行（树键盘 / 横向滚动）、`FDrawer.tools()`（公共 API 返回 HBox）、`CodeLinesView` 行（虚拟化）；其余 VBox 为组件根或简单垂直堆叠，继续用 VBox。
+- 预览坑（HB-048）：`settings-invalid` 仍用旧的单列 VBox，ID / 名称上下堆叠，和真实 `AgentEditDialog` 的 FGrid 两列不一致；预览改为同一 FGrid 结构后恢复并排（560×417，125% 700×522）。
+- 验证：`fableui` **60 项**（FFlex 17 + FWrapRow 9 + FGrid 9 + 其它 25）、应用 **242 项**（排除 live）/ 0 失败；`standard` / `git` 1280×820 **0 diff**；`settings-invalid` 弹窗 ID / 名称两列并排，125% 正常；`check-i18n.ps1` 通过。
+- 未做：真窗口与 125% / 150% 人工交互走查；`OpenCodeAcpLiveTest` 在当前沙箱内仍因外部 CLI 连接关闭失败，需在有网络 / OpenCode 环境复验。
+
+## FableUI FFlex 弹性布局 + FableCode 迁移（2026-11-18 第四轮）
+
+- 需求：用户明确 `fableui` 要做成**通用 UI 框架**，不只服务 FableCode；先提供布局原语，再替换 FableCode 相关代码。
+- 决策：不做完整 CSS Flexbox。新增 `FFlex`（row / column + gap + grow / shrink 权重 + justify / align + CSS `-fx-spacing`），明确不支持 `flex-basis` 百分比、`order`、百分比 margin、基线对齐、换行、RTL 与 CSS `-fx-alignment`；边界写进类 javadoc，避免「像 flex 但行为不一致」。
+- 实现：`fableui/src/main/java/com/fableui/ui/layout/FFlex.java`；`spacing` 走 `FStyleableDouble`（代码 set 优先于 CSS）；测量与布局阶段都按设备像素吸附；交叉轴允许负偏移（子节点大于可用空间时与 HBox / VBox 一致）。
+- 迁移：`Workbench` 主布局与标题栏、`SessionPane` 状态头 / 输入器、`GitPanelView` 顶栏 / 分组 / 文件行、`ApprovalView` 头部 / 正文 / 底部、`SettingsPane` 设置行、`FilePane` 面包屑、`FCodeBlock` 头部、`FDrawer` 头部；迁移节点的 `-fx-spacing` / `-fx-alignment` 从页面 CSS 删除，避免 Java / CSS 双声明。
+- 关键坑（HB-047）：第一版只在 `resizeRelocate` 吸附，测量阶段用原始 pref，标题栏整体右移 1px；`crossOffset` 把负值夹成 0，`Details` 按钮（高 24、内容区 19）下移 3px。修正后 `standard` / `git` 与基线逐像素一致。
+- 验证：`mvn -o test` 排除 `OpenCodeAcpLiveTest` 后 **242 项 / 0 失败**；`FFlexTest` 17 项；离屏 `standard` / `git`（1280×820）**0 diff**；125% / 150% 出图正常；`check-i18n.ps1` 未受影响。
+- 未做：`FFlex` 换行（P2）、`FGrid`（P4）、其余 HBox / VBox 调用点全量迁移、真窗口与高 DPI 人工走查。`OpenCodeAcpLiveTest` 在当前沙箱内因外部 CLI 连接关闭失败，与本轮布局改动无关，需在有网络 / OpenCode 环境复验。
+
 ## token 命名空间中性化（2026-11-18 第三轮）
 
 - 需求：用户指出「`fableui` 里仍有大量 `*-fablecode-*` 命名的样式，不是解耦了吗」，并明确框架将命名为 **FableUI**、不得与 FableCode 耦合。上一轮拍板「token 前缀本轮保持」的决定据此撤销。

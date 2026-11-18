@@ -89,9 +89,17 @@
 
 **宽度分配策略（HB-031）**：左右面板是**固定列**（不参与中央区的弹性分配），
 但 `min / pref / max` 不再相等：左 220 / 256 / 360，右 240 / 288 / 400。中央区是**唯一弹性列**
-（`HBox.setHgrow(ALWAYS)` + `prefWidth = 0`）。因此面板开合只会改变中央区宽度，
+（`FFlex.setGrow(centerBox, 1)` + `prefWidth = 0`；旧 HBox 等价写法是 `HBox.setHgrow(ALWAYS)`）。因此面板开合只会改变中央区宽度，
 **左栏位置与页签位置保持不动**——反过来做（面板 `min=0`、中央区 pref 跟随内容）会让 HBox 在总 pref 超标时
 向所有列按比例开刀，展开右栏时左栏从 256 缩到 175、页签整体左移，看起来就是整块界面在晃。
+
+**布局原语（2026-11-18）**：通用一维排列优先用 `FFlex`（`com.fableui.ui.layout`）：row / column、
+`gap`、grow / shrink 权重、`justify` / `align`、逐子节点 `alignSelf`、`spacer()`。需要按可用宽度换行时用
+`FWrapRow`（`gap` / `lineGap`、行内 grow / shrink 与对齐）；需要二维权重列、跨行 / 跨列时用 `FGrid`
+（`columnWeights`、`-fx-hgap` / `-fx-vgap`、单元格 `Pos` 对齐 / 填充）。三者在测量与分配阶段
+就按设备像素栅格吸附；交叉轴居中 / 靠尾允许负偏移（子节点大于可用空间时与 HBox / VBox 一致）。
+迁移到这些原语的节点不再在页面 CSS 写 `-fx-spacing` / `-fx-alignment`，间距与对齐在 Java 单点声明；
+`-fx-alignment` **不是** `FFlex` / `FWrapRow` / `FGrid` 的 CSS 属性，写了会被静默忽略。
 
 **原型拖动**：左/右面板内缘各有一条命中带，**必须落在面板自己
 这一侧**，不得跨过接缝伸进中央区——跨过去会盖住会话区纵向滚动条与页签左缘，点滚动条就变成拖宽度。

@@ -526,7 +526,7 @@ class ConversationActivityTest {
       new Scene(root, 800, 180);
       root.applyCss();
       root.layout();
-      assertEquals(javafx.geometry.Pos.CENTER_RIGHT, block.actions().getAlignment());
+      assertEquals(com.fableui.ui.layout.FFlex.Justify.END, block.actions().getJustify());
       assertTrue(button.getLayoutX() > 500);
       assertEquals(block.actions().getWidth(), button.getLayoutX() + button.getWidth(), 1);
     });

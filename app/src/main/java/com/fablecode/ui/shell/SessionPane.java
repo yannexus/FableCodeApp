@@ -7,6 +7,7 @@ import com.fablecode.ui.components.FIcon;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FPulse;
 import com.fableui.ui.components.FTextArea;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
 import com.fablecode.ui.conversation.ApprovalResult;
@@ -26,11 +27,9 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
-import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -91,7 +90,7 @@ public final class SessionPane extends VBox {
   private final Region statusDot = new Region();
 
   /** 会话头「状态点 + 文案」成组，等待类状态整组呼吸。 */
-  private final HBox statusGroup = new HBox(7);
+  private final FFlex statusGroup = FFlex.row().gap(7).align(FFlex.Align.CENTER);
 
   /** 会话头呼吸：连接 / 思考 / 等待审批 / 取消中。 */
   private final FPulse statusPulse = new FPulse(statusGroup);
@@ -287,15 +286,11 @@ public final class SessionPane extends VBox {
     metaLabel.getStyleClass().add("fx-session-meta");
 
     // 状态点与状态文案成组：等待类状态整组呼吸，右侧按钮不跟着闪。
-    statusGroup.setAlignment(Pos.CENTER_LEFT);
     statusGroup.getChildren().addAll(statusDot, metaLabel);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    HBox meta = new HBox(7, statusGroup, spacer, approvalJump, detailsButton);
+    FFlex meta = FFlex.row().gap(7).align(FFlex.Align.CENTER);
+    meta.add(statusGroup, FFlex.spacer(), approvalJump, detailsButton);
     meta.getStyleClass().add("fx-session-head");
-    meta.setAlignment(Pos.CENTER_LEFT);
 
     VBox.setMargin(meta, javafx.geometry.Insets.EMPTY);
     return meta;
@@ -331,12 +326,9 @@ public final class SessionPane extends VBox {
     }
     hint.setMinWidth(0);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    HBox bar = new HBox(8, agentChip, modelChip, permissionChip, hint, spacer, send, stop);
+    FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    bar.add(agentChip, modelChip, permissionChip, hint, FFlex.spacer(), send, stop);
     bar.getStyleClass().add("fx-composer-bar");
-    bar.setAlignment(Pos.CENTER_LEFT);
 
     // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
     // 操作栏放不下时整条省掉辅助信息（UI_DESIGN §3 降级规则），
@@ -368,8 +360,7 @@ public final class SessionPane extends VBox {
    * @return 内容节点
    */
   private static Node chipContent(String text, Node leading) {
-    HBox box = new HBox(5);
-    box.setAlignment(Pos.CENTER_LEFT);
+    FFlex box = FFlex.row().gap(5).align(FFlex.Align.CENTER);
     if (leading != null) {
       box.getChildren().add(leading);
     }
@@ -508,10 +499,10 @@ public final class SessionPane extends VBox {
     Label valueLabel = new Label(value);
     valueLabel.getStyleClass().add("fx-session-details-value");
     valueLabel.setWrapText(true);
-    HBox.setHgrow(valueLabel, Priority.ALWAYS);
-    HBox row = new HBox(10, keyLabel, valueLabel);
+    FFlex.setGrow(valueLabel, 1);
+    FFlex row = FFlex.row().gap(10).align(FFlex.Align.START);
+    row.add(keyLabel, valueLabel);
     row.getStyleClass().add("fx-session-details-row");
-    row.setAlignment(Pos.TOP_LEFT);
     return row;
   }
 

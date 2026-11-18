@@ -7,6 +7,7 @@ import com.fablecode.ui.components.FFileTree;
 import com.fableui.ui.components.FRows;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FTextField;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Branch;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
@@ -16,7 +17,6 @@ import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -82,13 +82,12 @@ public final class WorkspacePanelView extends VBox {
     dirty.setVisible(false);
     dirty.setManaged(false);
 
-    HBox content = new HBox(8,
-        LucideIcon.create(LucideIcon.Glyph.GIT, 16, "fx-branch-icon"),
+    FFlex content = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    content.add(LucideIcon.create(LucideIcon.Glyph.GIT, 16, "fx-branch-icon"),
         branchName,
         dirty,
         LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 14, "fx-branch-chevron"));
-    content.setAlignment(Pos.CENTER_LEFT);
-    HBox.setHgrow(branchName, Priority.ALWAYS);
+    FFlex.setGrow(branchName, 1);
     branchBar.setGraphic(content);
 
     branchName.setMinWidth(0);
@@ -238,11 +237,10 @@ public final class WorkspacePanelView extends VBox {
     branchPopover.width(360);
     FTextField search = new FTextField();
     search.setPromptText(I18n.get(I18nKeys.UI_GIT_BRANCH_SEARCH));
-    HBox searchRow = new HBox(8,
-        LucideIcon.create(LucideIcon.Glyph.SEARCH, 14, "fx-branch-search-icon"), search);
+    FFlex searchRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    searchRow.add(LucideIcon.create(LucideIcon.Glyph.SEARCH, 14, "fx-branch-search-icon"), search);
     searchRow.getStyleClass().add("fx-branch-search");
-    searchRow.setAlignment(Pos.CENTER_LEFT);
-    HBox.setHgrow(search, Priority.ALWAYS);
+    FFlex.setGrow(search, 1);
 
     VBox list = new VBox();
     list.getStyleClass().add("fx-branch-list");
@@ -288,10 +286,10 @@ public final class WorkspacePanelView extends VBox {
         ? LucideIcon.Glyph.GIT_COMMIT : LucideIcon.Glyph.GIT;
     Label name = new Label(branch.name());
     name.getStyleClass().add("fx-branch-item-name");
-    HBox.setHgrow(name, Priority.ALWAYS);
+    FFlex.setGrow(name, 1);
 
-    HBox row = new HBox(8,
-        LucideIcon.create(glyph, 14, "fx-branch-item-icon"), name);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    row.add(LucideIcon.create(glyph, 14, "fx-branch-item-icon"), name);
     row.getStyleClass().add("fx-branch-item");
     if (branch.current()) {
       row.getStyleClass().add("fx-branch-item-current");
@@ -299,7 +297,6 @@ public final class WorkspacePanelView extends VBox {
       current.getStyleClass().add("fx-branch-current");
       row.getChildren().add(current);
     }
-    row.setAlignment(Pos.CENTER_LEFT);
     // 分支条目可点：补按下态；点非当前分支走切换确认
     FRows.install(row);
     row.setFocusTraversable(true);

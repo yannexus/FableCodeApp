@@ -14,7 +14,6 @@
     -fx-padding: 8 24 7 24;
     -fx-min-height: 34;
     -fx-pref-height: 34;
-    -fx-spacing: 7;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }
@@ -223,7 +222,6 @@
 
 .fx-approval-head {
     -fx-padding: 12 14 8 14;
-    -fx-spacing: 10;
 }
 
 .fx-approval-mark {

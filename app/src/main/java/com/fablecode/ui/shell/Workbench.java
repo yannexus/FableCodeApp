@@ -28,6 +28,7 @@ import com.fableui.ui.components.FTabItem;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.dialog.FxDialog;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
@@ -54,7 +55,6 @@ import javafx.scene.Node;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -378,8 +378,9 @@ public final class Workbench extends StackPane {
     // 原型 .panel-resizer 贴面板内缘，默认透明，只在 hover / 聚焦 / 拖动时显 1px 强调线
     StackPane leftWrap = wrapPanel(leftPanel);
     StackPane rightWrap = wrapPanel(rightPanel);
-    HBox main = new HBox(leftBar, leftWrap, centerBox, rightWrap, rightBar);
-    HBox.setHgrow(centerBox, Priority.ALWAYS);
+    FFlex main = FFlex.row().gap(0).align(FFlex.Align.START);
+    main.add(leftBar, leftWrap, centerBox, rightWrap, rightBar);
+    FFlex.setGrow(centerBox, 1);
     centerBox.setPrefWidth(0);
     VBox.setVgrow(main, Priority.ALWAYS);
     root.getChildren().addAll(main, statusBar);
@@ -1108,8 +1109,9 @@ public final class Workbench extends StackPane {
     openFile.setVisible(!openTarget.isBlank());
     openFile.setManaged(!openTarget.isBlank());
 
-    HBox actions = new HBox(8, newSession, openFile);
-    actions.setAlignment(Pos.CENTER);
+    FFlex actions = FFlex.row().gap(8)
+        .justify(FFlex.Justify.CENTER).align(FFlex.Align.CENTER);
+    actions.add(newSession, openFile);
 
     VBox box = new VBox(6, icon, title, body, actions);
     box.getStyleClass().add("fx-empty-pane-inner");
@@ -1496,12 +1498,11 @@ public final class Workbench extends StackPane {
    * @return 节点
    */
   public Node titleBarContent() {
-    HBox project = new HBox(7,
-        lucide(LucideIcon.Glyph.FOLDER_OPEN, "fx-title-project-icon"),
+    FFlex project = FFlex.row().gap(7).align(FFlex.Align.CENTER);
+    project.add(lucide(LucideIcon.Glyph.FOLDER_OPEN, "fx-title-project-icon"),
         projectName,
         lucide(LucideIcon.Glyph.CHEVRON_DOWN, "fx-title-project-chevron"));
     project.getStyleClass().add("fx-title-project");
-    project.setAlignment(Pos.CENTER_LEFT);
     // 项目按钮：原型 .btn-project 打开 .project-pop（Open folder… + 当前工作区）
     project.setFocusTraversable(true);
     project.setAccessibleRole(AccessibleRole.BUTTON);
@@ -1526,13 +1527,13 @@ public final class Workbench extends StackPane {
     titleSession.getStyleClass().add("fx-title-session");
     titleAgent.getStyleClass().add("fx-title-agent");
 
-    HBox session = new HBox(7, titleDot, titleSession, titleAgent);
+    FFlex session = FFlex.row().gap(7).align(FFlex.Align.CENTER);
+    session.add(titleDot, titleSession, titleAgent);
     session.getStyleClass().add("fx-title-session-box");
-    session.setAlignment(Pos.CENTER_LEFT);
 
-    HBox box = new HBox(8, project, sep, session);
+    FFlex box = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    box.add(project, sep, session);
     box.getStyleClass().add("fx-title-content");
-    box.setAlignment(Pos.CENTER_LEFT);
     return box;
   }
 
@@ -1850,14 +1851,13 @@ public final class Workbench extends StackPane {
         .icon(lucide(running ? LucideIcon.Glyph.ALERT_CIRCLE : LucideIcon.Glyph.ALERT,
             running ? "fx-branch-danger-icon" : "fx-branch-warning-icon"));
 
-    HBox compare = new HBox(8,
-        lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
+    FFlex compare = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    compare.add(lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
         branchCompareLabel(current, false),
         lucide(LucideIcon.Glyph.CHEVRON_RIGHT, "fx-branch-compare-arrow"),
         lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
         branchCompareLabel(target, true));
     compare.getStyleClass().add("fx-branch-compare");
-    compare.setAlignment(Pos.CENTER_LEFT);
     VBox.setMargin(compare, new javafx.geometry.Insets(2, 0, 0, 0));
     dialog.addContent(compare);
     if (dirty) {
@@ -1904,7 +1904,7 @@ public final class Workbench extends StackPane {
     label.setMinWidth(0);
     label.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS);
     label.setTooltip(new javafx.scene.control.Tooltip(branch));
-    HBox.setHgrow(label, Priority.ALWAYS);
+    FFlex.setGrow(label, 1);
     return label;
   }
 
@@ -2499,8 +2499,7 @@ public final class Workbench extends StackPane {
         scrollToLogsEnd();
       }
     });
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
+    Region spacer = FFlex.spacer();
     Label count = new Label(I18n.get(I18nKeys.UI_LOG_BUFFER, logs.size()));
     count.getStyleClass().add("fx-log-count");
     FButton clear = FButton.iconOnly(
@@ -2522,9 +2521,9 @@ public final class Workbench extends StackPane {
     export.tooltip(I18n.get(I18nKeys.UI_LOG_EXPORT));
     export.setDisable(true);
 
-    HBox tools = new HBox(6, level, channel, spacer, count, follow, clear, open, export);
+    FFlex tools = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    tools.add(level, channel, spacer, count, follow, clear, open, export);
     tools.getStyleClass().add("fx-log-tools");
-    tools.setAlignment(Pos.CENTER_LEFT);
 
     Label empty = new Label();
     empty.getStyleClass().add("fx-drawer-empty");
@@ -2775,14 +2774,13 @@ public final class Workbench extends StackPane {
     message.getStyleClass().add("fx-log-msg");
     message.setWrapText(true);
     message.setMinWidth(0);
-    HBox.setHgrow(message, Priority.ALWAYS);
+    FFlex.setGrow(message, 1);
     message.setMaxWidth(Double.MAX_VALUE);
 
-    HBox row = new HBox(8, time, level, channel, message);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.START);
+    row.add(time, level, channel, message);
     row.getStyleClass().add("fx-log-line");
     row.setUserData(entry);
-    // 多行日志从顶部对齐，时间与首行文字保持同一基线。
-    row.setAlignment(Pos.TOP_LEFT);
     return row;
   }
 

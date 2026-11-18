@@ -13,6 +13,26 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · FWrapRow + FGrid + 第二批 HBox / VBox 迁移
+
+- [x] 新增 `fableui/src/main/java/com/fableui/ui/layout/FWrapRow.java`：按可用宽度断行、行内 grow / shrink、`gap` / `lineGap`、行内 justify / align / alignSelf、行高取最高子节点；CSS `-fx-spacing` / `-fx-line-spacing`。
+- [x] 新增 `fableui/src/main/java/com/fableui/ui/layout/FGrid.java`：固定列数、`columnWeights`、`-fx-hgap` / `-fx-vgap`、跨行 / 跨列、行高自动、单元格 `Pos` 对齐与 fillWidth / fillHeight。
+- [x] 抽出包内 `FlexMath`：夹取、按权重分配、交叉轴偏移；`FFlex` / `FWrapRow` / `FGrid` 共用。
+- [x] 第二批迁移：`FErrorBlock` 动作行、`FMessageBody` 列表行、`ConversationView` 活动行、`SessionsPanelView` 元信息行、`WorkspacePanelView` 分支条 / 搜索行 / 分支项、`AgentEditDialog` 命令 / 启用 / 环境变量行与 ID+名称两列表单、`SessionPane` 状态组 / 芯片 / 详情行、`Workbench` 空态动作 / 分支对比 / 日志工具条 / 日志行、`SettingsPane` 工具栏 / 检查结果 / 只读横幅 / 轮转 / 间隔 / 语言 / 页脚 / 配置行 / 预览表单、`FilePane` 面包屑路径。
+- [x] 保留例外：`FMessage` 头部（基线对齐）、`FFileTree` 行（树键盘 / 横向滚动）、`FDrawer.tools()`（公共 API 返回 HBox）、`CodeLinesView` 行（虚拟化）；其余 VBox 为组件根或简单垂直堆叠，继续用 VBox。
+- [x] 验证：`fableui` 60 项（FFlex 17 + FWrapRow 9 + FGrid 9 + 其它 25）、应用 242 项（排除 live）/ 0 失败；`standard` / `git` 1280×820 与基线 **0 diff**；`settings-invalid` 弹窗 ID / 名称两列并排，125% 正常；`check-i18n.ps1` 通过。
+- [ ] 后续：真窗口与 125% / 150% 人工交互走查；把剩余简单 VBox 是否迁移到 FFlex.column 作为样式统一议题再评估。
+
+## 2026-11-18 · FableUI FFlex 弹性布局 + FableCode 迁移
+
+- [x] 新增 `fableui/src/main/java/com/fableui/ui/layout/FFlex.java`：row / column、gap、grow / shrink 权重、justify / align、`-fx-spacing` CSS、`spacer()`。
+- [x] 新增 `fableui/src/main/java/com/fableui/ui/layout/package-info.java`；公共 API 中文 javadoc，明确非目标（不实现完整 CSS Flexbox）。
+- [x] 新增 `fableui/src/test/java/com/fableui/ui/layout/FFlexTest.java` 17 项：pref / min、grow / shrink、max 夹取、justify / align、CSS spacing、spacer、重复布局稳定、换行文本测高、与 HBox / VBox 几何等价（含交叉轴溢出）。
+- [x] FableCode 迁移：`Workbench` 主布局与标题栏、`SessionPane` 状态头 / 输入器、`GitPanelView` 顶栏 / 分组 / 文件行、`ApprovalView` 头部 / 正文 / 底部、`SettingsPane` 设置行、`FilePane` 面包屑、`FCodeBlock` 头部、`FDrawer` 头部。
+- [x] 删除迁移节点在页面 CSS 中的 `-fx-spacing` / `-fx-alignment`，保持单一来源（Java）。
+- [x] 验证：`mvn -o test`（排除 live）**242 项 / 0 失败**；`standard` / `git` 1280×820 与基线**逐像素一致（0 diff）**；125% / 150% 出图正常。
+- [x] 后续：`FWrapRow`（P2）、`FGrid`（P4）、其余 HBox / VBox 调用点按场景迁移（见本节上方「FWrapRow + FGrid + 第二批 HBox / VBox 迁移」）。
+
 ## 2026-11-18 · token 命名空间中性化（第三轮）
 
 - [x] CSS token 前缀 `-fx-fablecode-*` → `-fx-fableui-*`（90 个 token，框架 554 处 + 应用 350 处引用）。

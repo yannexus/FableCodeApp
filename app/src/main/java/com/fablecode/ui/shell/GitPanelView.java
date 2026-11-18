@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FRows;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.GitChange;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
@@ -12,7 +13,6 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -68,15 +68,12 @@ public final class GitPanelView extends VBox {
   private Node buildTop() {
     topName.setId("gitTopName");
     topName.getStyleClass().add("fx-git-top-name");
-    HBox.setHgrow(topName, Priority.ALWAYS);
+    FFlex.setGrow(topName, 1);
     // 原型 .git-top .sync：等宽 11px、text-3；不挂样式类会落到 Label 默认深色
     sync.getStyleClass().add("fx-git-sync");
-    HBox top = new HBox(7,
-        LucideIcon.create(LucideIcon.Glyph.GIT, 15, "fx-git-top-icon"),
-        topName,
-        sync);
+    FFlex top = FFlex.row().gap(7).align(FFlex.Align.CENTER);
+    top.add(LucideIcon.create(LucideIcon.Glyph.GIT, 15, "fx-git-top-icon"), topName, sync);
     top.getStyleClass().add("fx-git-top");
-    top.setAlignment(Pos.CENTER_LEFT);
     return top;
   }
 
@@ -156,12 +153,10 @@ public final class GitPanelView extends VBox {
     titleLabel.getStyleClass().add("fx-git-group-title");
     Label count = new Label(String.valueOf(changes.size()));
     count.getStyleClass().add("fx-git-group-count");
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
     Node chevron = LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-git-group-chevron");
-    HBox head = new HBox(6, chevron, titleLabel, count, spacer);
+    FFlex head = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    head.add(chevron, titleLabel, count, FFlex.spacer());
     head.getStyleClass().add("fx-git-group-head");
-    head.setAlignment(Pos.CENTER_LEFT);
 
     VBox files = new VBox();
     for (GitChange change : changes) {
@@ -199,11 +194,9 @@ public final class GitPanelView extends VBox {
     dir.setMinWidth(Region.USE_PREF_SIZE);
 
     // 文件名紧跟目录（原型 .fn + .dir 相邻），末尾留白由 spacer 吸收，不再把目录推到右侧。
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-    HBox row = new HBox(8, status, name, dir, spacer);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    row.add(status, name, dir, FFlex.spacer());
     row.getStyleClass().addAll("fx-git-file", "fx-git-file-" + statusKey);
-    row.setAlignment(Pos.CENTER_LEFT);
     row.setUserData(change.path());
     return row;
   }

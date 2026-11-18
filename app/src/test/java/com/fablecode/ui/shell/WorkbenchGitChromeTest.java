@@ -7,11 +7,11 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Paint;
@@ -108,20 +108,20 @@ class WorkbenchGitChromeTest {
 
             Node row = root.lookup(".fx-git-file");
             assertNotNull(row, "git 场景应有变更文件行");
-            List<Node> children = new ArrayList<>(((HBox) row).getChildrenUnmodifiable());
+            List<Node> children = new ArrayList<>(((Parent) row).getChildrenUnmodifiable());
             assertTrue(children.get(1) instanceof Label, "第二个子节点应是文件名");
             assertTrue(children.get(2) instanceof Label, "第三个子节点应是目录");
             Label name = (Label) children.get(1);
             Label dir = (Label) children.get(2);
             double gap = dir.getBoundsInParent().getMinX() - name.getBoundsInParent().getMaxX();
             assertEquals(8, gap, 1.0, "目录应紧跟在文件名后面（间距 8），不能被推到行尾");
-            assertTrue(((HBox) row).getChildrenUnmodifiable().get(3) instanceof Region,
+            assertTrue(((Parent) row).getChildrenUnmodifiable().get(3) instanceof Region,
                 "行尾应有吸收剩余宽度的空白 Region");
 
             Node head = root.lookup(".fx-git-group-head");
             assertNotNull(head, "应有变更分组标题");
             Node files = (Node) head.getParent().lookup(".fx-git-group-files");
-            Node chevron = ((HBox) head).getChildrenUnmodifiable().get(0);
+            Node chevron = ((Parent) head).getChildrenUnmodifiable().get(0);
             assertTrue(files.isVisible(), "分组默认展开");
 
             Event.fireEvent(head, click());

@@ -15,7 +15,6 @@
     -fx-pref-height: 32;
     -fx-max-height: 32;
     -fx-padding: 0 12;
-    -fx-spacing: 6;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }

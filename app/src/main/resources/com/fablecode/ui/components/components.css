@@ -25,8 +25,6 @@
     -fx-pref-height: 32;
     -fx-max-height: 32;
     -fx-padding: 0 8 0 4;
-    -fx-spacing: 1;
-    -fx-alignment: center-left;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }
@@ -117,7 +115,6 @@
 
 .f-message-bullet {
     -fx-padding: 0 0 6 20;
-    -fx-spacing: 8;
 }
 
 .f-message-bullet-mark {
@@ -228,10 +225,6 @@
     -fx-font-size: 12.5px;
     -fx-text-fill: -fx-fableui-text-secondary;
     -fx-padding: 4 0 0 0;
-}
-
-.f-error-actions {
-    -fx-spacing: 8;
 }
 
 /* 错误块行动按钮原为 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */

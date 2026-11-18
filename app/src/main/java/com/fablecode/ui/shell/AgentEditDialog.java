@@ -11,6 +11,8 @@ import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.components.FSwitch;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextField;
+import com.fableui.ui.layout.FGrid;
+import com.fableui.ui.layout.FFlex;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,12 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
-import javafx.geometry.Pos;
 import javafx.scene.control.Label;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -73,11 +70,11 @@ final class AgentEditDialog {
 
     FTextField commandField = new FTextField(adding ? "" : nullToEmpty(existing.command())).mono();
     commandField.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(commandField, Priority.ALWAYS);
+    FFlex.setGrow(commandField, 1);
     FButton check = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK))
         .buttonHeight(24);
-    HBox commandRow = new HBox(8, commandField, check);
-    commandRow.setAlignment(Pos.CENTER_LEFT);
+    FFlex commandRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    commandRow.add(commandField, check);
     FField command = FField.of(I18n.get(I18nKeys.UI_AGENT_EDIT_COMMAND), commandRow)
         .required(true)
         .hint(I18n.get(I18nKeys.UI_AGENT_EDIT_COMMAND_HINT));
@@ -114,30 +111,22 @@ final class AgentEditDialog {
     Label enabledLabel = new Label(I18n.get(I18nKeys.UI_AGENT_EDIT_ENABLED));
     // 用字段标签的样式类，否则普通 Label 会拿到次要文字色，看着像禁用
     enabledLabel.getStyleClass().add("f-field-label");
-    HBox enabledRow = new HBox(8, enabledSwitch, enabledLabel);
-    enabledRow.setAlignment(Pos.CENTER_LEFT);
+    FFlex enabledRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    enabledRow.add(enabledSwitch, enabledLabel);
     FField enabled = FField.of("", enabledRow);
     enabled.labelNode().setVisible(false);
     enabled.labelNode().setManaged(false);
 
     // ID 与显示名并排：原型 .form-grid 就是两列，同时给下面的字段省高度
     // （窗口高度上限是屏幕的 86%，短表单没必要一字段一行）。
-    // 用 GridPane 的 50% 列约束而不是 HBox + HGrow：后者要靠 prefWidth 拉平，
+    // 用 FGrid 的 1:1 权重列而不是 HBox + HGrow：后者要靠 prefWidth 拉平，
     // 而 FField 里可换行的提示文字在窄 pref 下会算出一堆行高，把整行撑爆。
-    GridPane idNameRow = new GridPane();
-    idNameRow.setHgap(10);
-    ColumnConstraints half = new ColumnConstraints();
-    half.setPercentWidth(50);
-    half.setHgrow(Priority.ALWAYS);
-    ColumnConstraints half2 = new ColumnConstraints();
-    half2.setPercentWidth(50);
-    half2.setHgrow(Priority.ALWAYS);
-    idNameRow.getColumnConstraints().addAll(half, half2);
+    FGrid idNameRow = FGrid.of(2).columnWeights(1, 1).columnGap(10);
     for (FField field : List.of(id, name)) {
       field.setMaxWidth(Double.MAX_VALUE);
     }
     idNameRow.add(id, 0, 0);
-    idNameRow.add(name, 1, 0);
+    idNameRow.add(name, 0, 1);
 
     VBox content = new VBox(10, idNameRow, command, args, env, enabled);
     content.setFillWidth(true);
@@ -230,7 +219,7 @@ final class AgentEditDialog {
   private static Map<String, String> parseEnv(VBox rows) {
     Map<String, String> env = new LinkedHashMap<>();
     for (var node : rows.getChildren()) {
-      if (!(node instanceof HBox row)) {
+      if (!(node instanceof FFlex row)) {
         continue;
       }
       FTextField key = (FTextField) row.getChildren().get(0);
@@ -246,18 +235,18 @@ final class AgentEditDialog {
   /**
    * 一行环境变量：KEY / Value / Remove。
    */
-  private static HBox envRow(VBox rows, String key, String value) {
+  private static FFlex envRow(VBox rows, String key, String value) {
     FTextField keyField = new FTextField(key).mono();
     keyField.setPromptText(I18n.get(I18nKeys.UI_AGENT_EDIT_ENV_KEY));
     keyField.setPrefWidth(160);
     FTextField valueField = new FTextField(value).mono();
     valueField.setPromptText(I18n.get(I18nKeys.UI_AGENT_EDIT_ENV_VALUE));
-    HBox.setHgrow(valueField, Priority.ALWAYS);
+    FFlex.setGrow(valueField, 1);
     valueField.setMaxWidth(Double.MAX_VALUE);
     FButton remove = FButton.of(I18n.get(I18nKeys.UI_AGENT_EDIT_ENV_REMOVE))
         .buttonHeight(24);
-    HBox row = new HBox(8, keyField, valueField, remove);
-    row.setAlignment(Pos.CENTER_LEFT);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    row.add(keyField, valueField, remove);
     // 「Add variable」按钮不在这行里，删行不会把它一起带走（删完只剩它也是合法状态）
     remove.setOnAction(event -> rows.getChildren().remove(row));
     return row;

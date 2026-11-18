@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import java.util.List;
@@ -10,7 +11,6 @@ import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -82,8 +82,8 @@ public final class SessionsPanelView extends VBox {
     state.getStyleClass().addAll("fx-session-row-state", "fx-session-row-state-"
         + session.state().styleSuffix());
 
-    HBox meta = new HBox(6, agent, sep1, time, sep2, state);
-    meta.setAlignment(Pos.CENTER_LEFT);
+    FFlex meta = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    meta.add(agent, sep1, time, sep2, state);
 
     VBox row = new VBox(2, title, meta);
     row.getStyleClass().add("fx-session-row");

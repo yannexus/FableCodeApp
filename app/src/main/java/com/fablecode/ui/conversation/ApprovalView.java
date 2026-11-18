@@ -4,15 +4,12 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.function.Consumer;
-import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
@@ -87,14 +84,11 @@ public final class ApprovalView extends VBox {
     sub.setWrapText(true);
 
     VBox titles = new VBox(2, title, sub);
-    HBox.setHgrow(titles, Priority.ALWAYS);
+    FFlex.setGrow(titles, 1);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    HBox head = new HBox(10, mark, titles, spacer);
+    FFlex head = FFlex.row().gap(10).align(FFlex.Align.START);
+    head.add(mark, titles, FFlex.spacer());
     head.getStyleClass().add("fx-approval-head");
-    head.setAlignment(Pos.TOP_LEFT);
     if (request.pendingCount() > 0) {
       head.getChildren().add(FBadge.of(
           I18n.get(I18nKeys.UI_APPROVAL_PENDING_MORE, request.pendingCount()), FBadge.Variant.MUTED));
@@ -122,9 +116,9 @@ public final class ApprovalView extends VBox {
         FIcon.of(LucideIcon.Glyph.COPY, "fx-approval-copy-icon"));
     copy.getStyleClass().add("fx-approval-copy");
     copy.tooltip(I18n.get(I18nKeys.UI_APPROVAL_COPY_TARGET));
-    HBox targetValue = new HBox(4, target, copy);
-    targetValue.setAlignment(Pos.CENTER_LEFT);
-    HBox.setHgrow(target, Priority.ALWAYS);
+    FFlex targetValue = FFlex.row().gap(4).align(FFlex.Align.CENTER);
+    targetValue.add(target, copy);
+    FFlex.setGrow(target, 1);
     body.getChildren().add(kv(I18n.get(I18nKeys.UI_APPROVAL_TARGET), targetValue, true));
 
     if (!request.requestText().isBlank()) {
@@ -142,10 +136,10 @@ public final class ApprovalView extends VBox {
     Label note = new Label(I18n.get(I18nKeys.UI_APPROVAL_NOTE));
     note.getStyleClass().add("fx-approval-note-text");
     note.setWrapText(true);
-    HBox.setHgrow(note, Priority.ALWAYS);
-    HBox noteRow = new HBox(7, noteIcon, note);
+    FFlex.setGrow(note, 1);
+    FFlex noteRow = FFlex.row().gap(7).align(FFlex.Align.START);
+    noteRow.add(noteIcon, note);
     noteRow.getStyleClass().add("fx-approval-note");
-    noteRow.setAlignment(Pos.TOP_LEFT);
     body.getChildren().add(noteRow);
     return body;
   }
@@ -158,11 +152,8 @@ public final class ApprovalView extends VBox {
         .buttonHeight(30);
     cancel.setOnAction(event -> onCancel.run());
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    HBox options = new HBox(8);
-    options.setAlignment(Pos.CENTER_RIGHT);
+    FFlex options = FFlex.row().gap(8)
+        .justify(FFlex.Justify.END).align(FFlex.Align.CENTER);
     for (ApprovalOption option : request.options()) {
       FButton button = FButton.of(option.label(), variantOf(option.kind()))
           .buttonHeight(30);
@@ -170,9 +161,9 @@ public final class ApprovalView extends VBox {
       options.getChildren().add(button);
     }
 
-    HBox foot = new HBox(6, cancel, spacer, options);
+    FFlex foot = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    foot.add(cancel, FFlex.spacer(), options);
     foot.getStyleClass().add("fx-approval-foot");
-    foot.setAlignment(Pos.CENTER_LEFT);
     return foot;
   }
 
@@ -190,13 +181,13 @@ public final class ApprovalView extends VBox {
   /**
    * 一条键值行。
    */
-  private static HBox kv(String key, Node value, boolean mono) {
+  private static FFlex kv(String key, Node value, boolean mono) {
     Label keyLabel = new Label(key);
     keyLabel.getStyleClass().add("fx-approval-key");
-    HBox.setHgrow(value, Priority.ALWAYS);
-    HBox row = new HBox(10, keyLabel, value);
+    FFlex.setGrow(value, 1);
+    FFlex row = FFlex.row().gap(10).align(FFlex.Align.START);
+    row.add(keyLabel, value);
     row.getStyleClass().add("fx-approval-kv");
-    row.setAlignment(Pos.TOP_LEFT);
     if (value instanceof Label label && mono) {
       label.getStyleClass().add("fx-approval-mono");
     }
@@ -232,15 +223,12 @@ public final class ApprovalView extends VBox {
 
     VBox text = new VBox(1, title, sub);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    HBox row = new HBox(10, mark, text, spacer);
+    FFlex row = FFlex.row().gap(10).align(FFlex.Align.CENTER);
+    row.add(mark, text, FFlex.spacer());
     row.getStyleClass().add("fx-approval-result");
     if (neutral) {
       row.getStyleClass().add("fx-approval-result-neutral");
     }
-    row.setAlignment(Pos.CENTER_LEFT);
     row.setMaxWidth(Double.MAX_VALUE);
     return row;
   }

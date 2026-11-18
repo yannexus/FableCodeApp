@@ -92,7 +92,6 @@
 
 .fx-readonly-banner {
     -fx-padding: 8 10;
-    -fx-spacing: 8;
     -fx-border-color: -fx-fableui-warning-border;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
@@ -128,7 +127,6 @@
 }
 
 .fx-settings-toolbar {
-    -fx-spacing: 6;
     -fx-padding: 12 0 0 0;
 }
 
@@ -177,10 +175,8 @@
 
 .fx-set-row {
     -fx-padding: 11 0;
-    -fx-spacing: 16;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-alignment: center-left;
 }
 
 .fx-set-row-first {
@@ -209,10 +205,8 @@
 
 .fx-settings-foot {
     -fx-padding: 14 0 0 0;
-    -fx-spacing: 10;
     -fx-border-color: -fx-fableui-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
-    -fx-alignment: center-left;
 }
 
 .fx-settings-unsaved {

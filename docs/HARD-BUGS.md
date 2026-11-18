@@ -1603,3 +1603,66 @@ vvalue 监听暂停，旧回调继续检查 following，不能借修复重新抢
 `check-i18n.ps1` 通过；离屏 `settings-invalid` 弹窗与修复前逐像素对比，只有三处输入值区域变化（624 px），
 `default` / `settings` / `settings-agents` / `settings-dirty` / `settings-readonly` 五组截图完全一致。
 未做真窗口与高 DPI 人工走查。
+
+## HB-047 FFlex 替换 HBox 后标题栏右移 1px、Details 下移 3px：测量未吸附 + 负偏移被夹成 0
+
+**类型**：布局与像素栅格（JavaFX `Region` measure / layout / snap）。
+
+**现象**：新增的 `FFlex` 替换 FableCode 的 HBox 后，`standard` 场景离屏图与基线有 2242 像素差异：
+标题栏整块右移 1px；会话头右侧 `Details` 文字下移 3px（319 像素差异）。布局逻辑、样式类、
+间距值都没有改，肉眼几乎看不出来。
+
+**排查过程**：
+
+1. 先怀疑 `Pos.CENTER_LEFT` 的映射写错，把 `align(CENTER)` 改成 `justify(CENTER) + align(START)`，
+   重新出图后差异仍是 2242 像素，排除。
+2. 按区域统计 diff：标题栏 `y[0,40)` 1322 像素、`bbox=(114,12)-(394,27)`；主区右侧
+   `y[40,796)` 920 像素、`bbox=(1101,88)-(1207,770)`；状态栏 0。
+3. 对标题栏做平移相关性：`shift(-1,0)` 时差异从 1322 降到 23，确认是整体 1px 水平偏移，
+   不是颜色或字体变化。
+4. 读 `HBox` 源码：`computePrefWidth` 用 `snapSpaceX(insets)`，`computeChildPrefAreaWidth` 用
+   `snapSizeX(boundedSize(...))`，`layoutChildren` 用 `snapSpaceX(spacing)`；`FFlex` 第一版
+   测量阶段直接累加原始 `prefWidth/Height`，只在 `resizeRelocate` 时吸附。
+5. 修正测量吸附后，标题栏归零，只剩 `Details` 319 像素。把 `Details` 区域放大对比，文字
+   垂直位置差 3px；查 `FButton` 得知按钮 `min = pref = max = 24`，而会话头内容区高 19。
+6. 读 `HBox.layoutChildren`：`layoutInArea(..., alignVpos=CENTER)` 允许负偏移，把 24 高按钮
+   放在 19 高内容区里时 `y = top + (19 - 24) / 2`；`FFlex.crossOffset` 当时用
+   `Math.max(0, offset)` 把负值夹成 0，按钮因此下移 2.5px（吸附后 3px）。
+
+**根因**：两处平台等价缺失——① `HBox` 在测量阶段就按设备像素栅格吸附子节点尺寸与间距，
+`FFlex` 只在最终 `resizeRelocate` 吸附，导致总 pref 宽度差 1px；② 交叉轴居中 / 靠尾在子节点
+大于可用空间时会产生负偏移，`FFlex` 把负值夹成 0，丢掉了 HBox / VBox 的溢出对齐语义。
+
+**解法**：`FFlex` 的 `computeMin/PrefWidth/Height` 与 `layoutRow/Column` 全部改用
+`snapSizeX/Y`、`snapSpaceX/Y`；`crossOffset` 不再夹取负值，直接返回 `(available - size) / 2`
+或 `available - size`；新增三条与 HBox / VBox 的几何等价回归（含交叉轴溢出）。
+
+**验证**：`FFlexTest` 17 项通过；`standard` / `git` 1280×820 与基线 **0 diff**；125% / 150%
+离屏出图正常；`mvn -o test` 排除 `OpenCodeAcpLiveTest` 后 **242 项 / 0 失败**。
+
+## HB-048 设置预览弹窗仍用旧单列表单：FGrid 两列在截图里退化成上下堆叠
+
+**类型**：验证方法缺陷（预览 fixture 与生产组件分叉）。
+
+**现象**：`settings-invalid` 离屏弹窗里 ID 与 Display name 上下堆叠，整窗高 477；
+真实 `AgentEditDialog` 已改成 `FGrid` 两列（ID 左、名称右），两者形态不一致。
+按预览图验收会把「两列表单」误判为未实现。
+
+**排查过程**：
+
+1. 先检查 `FGrid` 本身：2×2 位置、权重列、跨列测试均通过，排除网格布局算法。
+2. 再看 `settings-invalid` 的调用链：场景走 `SettingsPane.showAgentEditInvalid(host)`，
+   该方法自己拼了一个 `VBox(idField, nameField, commandField, argsField, enabledRow)`，
+   并没有复用 `AgentEditDialog` 的 `idNameRow`。
+3. 真实弹窗的 `idNameRow` 在上一轮已改为 `FGrid.of(2).columnWeights(1,1).columnGap(10)`；
+   预览侧仍是旧的单列结构，因此出现「代码已改、预览没改」。
+
+**根因**：预览 fixture 与真实表单各自维护一份布局。项目规则要求预览与生产共用同一组件形态，
+这里为了预览直接拼了字段，导致新增的 FGrid 两列没有进入截图验收。
+
+**解法**：`SettingsPane.showAgentEditInvalid` 改用与 `AgentEditDialog` 相同的
+`FGrid.of(2).columnWeights(1,1).columnGap(10)`，ID / 名称放在同一行；`VBox` 只负责外层字段堆叠。
+
+**验证**：`settings-invalid` 弹窗从 560×477 变为 560×417，ID / Display name 并排；
+125% 缩放 700×522 同样并排；`standard` / `git` 仍与基线 **0 diff**；
+`mvn -o test` 排除 live 后 **242 项 / 0 失败**。

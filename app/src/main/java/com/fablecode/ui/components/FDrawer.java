@@ -1,6 +1,7 @@
 package com.fablecode.ui.components;
 
 import com.fableui.ui.components.FTabStrip;
+import com.fableui.ui.layout.FFlex;
 import java.util.function.Consumer;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -9,7 +10,6 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -71,12 +71,9 @@ public class FDrawer extends VBox {
     tools.getStyleClass().add("f-drawer-tools");
     tools.setAlignment(Pos.CENTER_RIGHT);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-
-    HBox head = new HBox(1, tabStrip, spacer, tools);
+    FFlex head = FFlex.row().gap(1).align(FFlex.Align.CENTER);
+    head.add(tabStrip, FFlex.spacer(), tools);
     head.getStyleClass().add("f-drawer-head");
-    head.setAlignment(Pos.CENTER_LEFT);
     head.setMinHeight(HEAD_HEIGHT);
     head.setPrefHeight(HEAD_HEIGHT);
     head.setMaxHeight(HEAD_HEIGHT);

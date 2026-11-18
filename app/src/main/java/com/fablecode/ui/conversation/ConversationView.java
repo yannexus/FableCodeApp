@@ -6,6 +6,7 @@ import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FErrorBlock;
 import com.fablecode.ui.components.FMessage;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.layout.FFlex;
 import com.fableui.ui.components.FSystemNote;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
@@ -17,7 +18,6 @@ import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -60,7 +60,7 @@ public final class ConversationView extends StackPane {
   private final Label activityLabel = new Label();
 
   /** 与正文同轴的活动行，始终排在消息之后。 */
-  private final HBox activityRow = new HBox(8);
+  private final FFlex activityRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
 
   /** 活动加载图标；等待审批时不旋转。 */
   private final Node activityIcon = LucideIcon.create(LucideIcon.Glyph.LOADER, 13,
@@ -149,11 +149,10 @@ public final class ConversationView extends StackPane {
     thread.setFillWidth(true);
     thread.setAlignment(Pos.TOP_LEFT);
     activityRow.getStyleClass().add("fx-conversation-activity");
-    activityRow.setAlignment(Pos.CENTER_LEFT);
     activityLabel.getStyleClass().addAll("f-type-label", "fx-conversation-activity-text");
     activityLabel.setWrapText(false);
     activityLabel.setEllipsisString("…");
-    HBox.setHgrow(activityLabel, Priority.ALWAYS);
+    FFlex.setGrow(activityLabel, 1);
     activityLabel.setMaxWidth(Double.MAX_VALUE);
     activityRow.getChildren().addAll(activityIcon, activityLabel);
     activityRow.setVisible(false);

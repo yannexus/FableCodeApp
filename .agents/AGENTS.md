@@ -99,10 +99,16 @@
 | 浮层底部分隔线 + 脚注 | `addSeparator()` 与脚注的 `border-top` 二选一；两者都画就多一条线。共用组件时统一宽度与线数 | 某个浮层底部双线、三个浮层宽窄不一 | 2026-11-09 |
 | 控件尾部的 chevron / 图标 | 用 `LucideIcon` 作 graphic（含尺寸与描边色），不要用文本字符 `‹` / `>` 冒充；`GRAPHIC_ONLY` 时记得补 `setAccessibleText` | 箭头方向与形状都不对、无障碍文本丢失 | 2026-11-09 |
 | `margin: 0 auto` | 外层 `StackPane` + `Pos.TOP_CENTER`（ScrollPane 内容一律靠左上） | 宽窗口下整列贴左、与输入器不同轴 | 空态第二轮 |
-| `flex: 1` | 子节点 `vgrow=ALWAYS` + `maxHeight=MAX` + 容器 `fitToHeight(true)` | 节点贴顶、不参与剩余高度 | 空态第一轮 |
+| `flex: 1` | 优先 `FFlex.setGrow(node, 1)`；旧容器等价写法是 `vgrow=ALWAYS` + `maxHeight=MAX` + 容器 `fitToHeight(true)` | 节点贴顶、不参与剩余高度 | 空态第一轮 / 2026-11-18 |
 | 有限宽度下自动换行与窗口测高 | 滚动容器声明 `getContentBias()=HORIZONTAL`，按传入宽度计算正文 `prefHeight(width)`；仅覆盖测高但不声明偏向仍可能收到 `-1` | 首显按单行高度量窗口，末行被视口裁掉并出现无必要的滚动条 | HB-042 |
-| `display:flex; gap` | HBox / VBox + `-fx-spacing`（**只在一处声明**） | Java 构造器与 CSS 双声明，实际值靠优先级决定 | D-017 附带 |
-| `align-items:center` | `setAlignment(Pos.CENTER_LEFT / CENTER)` | 行内高低不齐 | — |
+| `display:flex; gap` | `FFlex.gap(...)`（CSS `-fx-spacing` 同一通道）；旧容器用 HBox / VBox + `-fx-spacing`（**只在一处声明**） | Java 构造器与 CSS 双声明，实际值靠优先级决定 | D-017 附带 / 2026-11-18 |
+| `justify-content` | `FFlex.justify(START / CENTER / END / SPACE_BETWEEN / SPACE_AROUND / SPACE_EVENLY)`；旧 HBox 用 `setAlignment(Pos.*)` 的 hpos | 剩余空间分配错、尾部控件被推错位置 | 2026-11-18 |
+| `align-items:center` | `FFlex.align(Align.CENTER)`（逐子节点可 `setAlignSelf`）；旧容器用 `setAlignment(Pos.CENTER_LEFT / CENTER)` | 行内高低不齐 | 2026-11-18 |
+| flex 中的空白占位 | `FFlex.spacer()`（同时设置 HBox / VBox grow，便于渐进迁移） | 手写 `Region` + `setHgrow` 重复、漏设 grow | 2026-11-18 |
+| `flex-wrap: wrap` | `FWrapRow`：`gap` / `lineGap`、行内 grow / shrink、justify / align；行高取该行最高子节点 | 手写 FlowPane 无法按权重伸缩；行高算错导致下一行重叠 | 2026-11-18 |
+| `display:grid` + 权重列 | `FGrid`：固定列数 + `columnWeights`、`-fx-hgap` / `-fx-vgap`、跨行 / 跨列、单元格 `Pos` 对齐 / fill | 用 GridPane 百分比列 + 手写 grow，列宽/行高与跨行列不一致 | 2026-11-18 |
+| 简单垂直堆叠 / 组件根 | 继续用 VBox；只有需要 grow / shrink / 逐子节点对齐时才换 `FFlex.column` | 为迁移而迁移，增加 API 面积却不改变行为 | 2026-11-18 |
+| 浏览器 flex 测量 | `FFlex` 在测量 / 分配阶段就 `snapSizeX/Y`、`snapSpaceX/Y`；交叉轴负偏移不要夹成 0 | 整体 1px 偏移、按钮 / 文字下移 3px | HB-047 |
 | `text-align:center`（空态 / 说明块） | Label `setTextAlignment(TextAlignment.CENTER)` + `setAlignment(Pos.CENTER)`（CSS：`-fx-text-alignment` + `-fx-alignment`） | 只居中整块时，限宽折行的第二行仍左对齐；窗口变窄才暴露 | 2026-11-13 首屏（左栏 / 会话 / 无页签 / 设置空态） |
 | `overflow:hidden` + `border-radius` | 末行 `background-radius` 收圆角或 `setClip`；表格外框靠容器 | 选中行底色把外框圆角盖成直角 | HB-035 |
 | `overflow-x:auto` + `min-width:max-content` | `FScrollPane(fitToWidth=false)` + 行 `minWidth=USE_PREF_SIZE` | 长文件名被省略、分组标题悬停底色不满宽 | D-014 / D-015 |

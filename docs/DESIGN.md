@@ -142,6 +142,11 @@
 
 ## 4. FableUI 对接策略
 
+> 2026-11-18 注：FableUI 已在本仓库落地（`fableui` 模块，包名 `com.fableui.ui.*`），本节下方的
+> 「Swing」描述是早期对接背景，当前实现为 JavaFX；一维布局用 `FFlex`、换行用 `FWrapRow`、
+> 权重网格用 `FGrid`（均在 `com.fableui.ui.layout`），面板分隔用 `FSplitter`。使用组件前直接读
+> `fableui/src/main/java` 的真实源码，不要再按旧 README 的 API 猜。
+
 必须先确认实际开发分支及源码 API。此前公开 README 可见的组件/API 包括 `FableUI.setup(ThemeMode.DARK)`、`FStack`、`FRow`、`FCol`、`FSplitter`、`FSplitterPanel`、`FTree`、`FTable`、`FPathField`、`FFileDialogs`、`FFileChooser` 等；使用前必须再次对照目标分支源码确认签名与可用性。
 
 | 界面 | 实现策略 |

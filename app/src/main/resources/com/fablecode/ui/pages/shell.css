@@ -113,8 +113,6 @@
 
 .fx-composer-bar {
     -fx-padding: 2 8 8 12;
-    -fx-spacing: 8;
-    -fx-alignment: center-left;
 }
 
 /* 发送 / 停止原为 Size.COMPACT：高度由 setButtonHeight(30) 给，字号留在 CSS。 */
@@ -177,8 +175,6 @@
 /* ---------- 标题栏业务区（原型 .project-btn / .tb-session） ---------- */
 .fx-title-content {
     -fx-padding: 0 0 0 2;
-    -fx-spacing: 8;
-    -fx-alignment: center-left;
 }
 
 .fx-title-project {

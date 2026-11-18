@@ -3,12 +3,11 @@ package com.fablecode.ui.components;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.core.FxStrings;
+import com.fableui.ui.layout.FFlex;
 import javafx.animation.PauseTransition;
-import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -67,11 +66,9 @@ public class FCodeBlock extends VBox {
 
     reset.setOnFinished(event -> copy.setText(FxStrings.get(FxStrings.Keys.COPY)));
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
-    HBox head = new HBox(8, language, spacer, copy);
+    FFlex head = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    head.add(language, FFlex.spacer(), copy);
     head.getStyleClass().add("f-code-head");
-    head.setAlignment(Pos.CENTER_LEFT);
     head.setMinHeight(HEAD_HEIGHT);
     head.setPrefHeight(HEAD_HEIGHT);
     head.setMaxHeight(HEAD_HEIGHT);

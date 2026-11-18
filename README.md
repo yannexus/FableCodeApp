@@ -10,7 +10,7 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 
 | 模块 | 内容 | 依赖 |
 |---|---|---|
-| `fableui` | 可复用 JavaFX 框架（`com.fableui.ui.*`）：`FxWindow` + `core` / `components`（37 个通用件）/ `theme` / `layout` / `dialog` / `titlebar`，自带主题 CSS 与图标着色默认层 | JavaFX |
+| `fableui` | 可复用 JavaFX 框架（`com.fableui.ui.*`）：`FxWindow` + `core` / `components`（37 个通用件）/ `theme` / `layout`（`FFlex` / `FWrapRow` / `FGrid` + `FSplitter`）/ `dialog` / `titlebar`，自带主题 CSS 与图标着色默认层 | JavaFX |
 | `app` | 应用层（`com.fablecode.*`）：入口、ACP / Git / 会话 / 设置 / 日志 / 工作区、`ui.shell` / `ui.conversation`、应用专用组件（消息 / 代码块 / 文件树 / 抽屉 / 图标）、页面样式与 i18n 资源 | `fableui`、Jackson |
 
 依赖方向固定为 `app` → `fableui`；框架源码不得出现任何 `com.fablecode` 引用（Maven 依赖方向 + `UiFrameworkBoundaryTest` 双重守卫）。构建在仓库根执行 `mvn -o package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`）。
@@ -25,6 +25,7 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 - 统一页签栏（会话 / 文件 / 设置）与无页签空态
 - 结构化、可脱敏、可诊断导出的日志系统
 - 国际化基础设施（第 1 版仅英文 en-US）
+- 通用布局原语 `FFlex` / `FWrapRow` / `FGrid`（一维弹性、换行、权重网格）
 - Windows 10/11 x64 **免安装便携目录**发布
 
 ## 快速开始

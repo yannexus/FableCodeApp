@@ -18,6 +18,8 @@ import com.fableui.ui.components.FSegmentedControl;
 import com.fableui.ui.components.FSwitch;
 import com.fableui.ui.components.FTable;
 import com.fableui.ui.components.FTextField;
+import com.fableui.ui.layout.FGrid;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import java.util.List;
@@ -77,16 +79,16 @@ public final class SettingsPane extends HBox {
   private final VBox agentEmpty = new VBox();
 
   /** Agents 工具栏。 */
-  private final HBox agentToolbar = new HBox(6);
+  private final FFlex agentToolbar = FFlex.row().gap(6);
 
   /** Check command 结果行（图标 + 文案，默认隐藏）。 */
-  private final HBox agentCheckResult = new HBox(6);
+  private final FFlex agentCheckResult = FFlex.row().gap(6).align(FFlex.Align.CENTER);
 
   /** Check command 结果文案。 */
   private final Label agentCheckText = new Label();
 
   /** 只读横幅。 */
-  private final HBox readonlyBanner = new HBox(8);
+  private final FFlex readonlyBanner = FFlex.row().gap(8).align(FFlex.Align.CENTER);
 
   /** 未保存提示（Agents 页专用）。 */
   private Label unsaved;
@@ -293,7 +295,6 @@ public final class SettingsPane extends HBox {
         configCard);
 
     readonlyBanner.getStyleClass().add("fx-readonly-banner");
-    readonlyBanner.setAlignment(Pos.CENTER_LEFT);
     readonlyBanner.setVisible(false);
     readonlyBanner.setManaged(false);
     Label lock = new Label();
@@ -350,7 +351,6 @@ public final class SettingsPane extends HBox {
     // 原型 .check-result{margin-top:5px}：结果行紧贴工具栏下方，默认不占布局。
     agentCheckText.getStyleClass().add("fx-check-result-text");
     agentCheckResult.getStyleClass().add("fx-check-result");
-    agentCheckResult.setAlignment(Pos.CENTER_LEFT);
     agentCheckResult.setVisible(false);
     agentCheckResult.setManaged(false);
     VBox.setMargin(agentCheckResult, new javafx.geometry.Insets(5, 0, 0, 0));
@@ -361,7 +361,7 @@ public final class SettingsPane extends HBox {
     // 原型 .settings-foot{margin-top:16px}：JavaFX 没有 -fx-margin，
     // 用 VBox 布局约束把整个节点（含 border-top 横线）下移 16px；
     // 改成 -fx-padding 只会拉大「线 → 内容」，横线本身不会动。
-    HBox agentsFoot = foot(PANE_AGENTS);
+    FFlex agentsFoot = foot(PANE_AGENTS);
     VBox.setMargin(agentsFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(agentsFoot);
     return page;
@@ -389,8 +389,8 @@ public final class SettingsPane extends HBox {
               .clickable(true)
               .onSelected(() -> selectDefault(agent.id()));
           radios.put(agent.id(), radio);
-          HBox box = new HBox(radio);
-          box.setAlignment(Pos.CENTER_LEFT);
+          FFlex box = FFlex.row().align(FFlex.Align.CENTER);
+          box.add(radio);
           return box;
         });
     FTable.Column<Agent> enabled = FTable.Column.node(
@@ -400,8 +400,8 @@ public final class SettingsPane extends HBox {
           switches.add(toggle);
           // 只在用户拨动时改草稿：先 setSelected 再挂监听，装载不会误标脏
           toggle.selectedProperty().addListener((observable, was, now) -> setEnabled(agent.id(), now));
-          HBox box = new HBox(toggle);
-          box.setAlignment(Pos.CENTER_LEFT);
+          FFlex box = FFlex.row().align(FFlex.Align.CENTER);
+          box.add(toggle);
           return box;
         });
     // 列定义只能在构造时给一次：FTable 的列权重决定列宽，运行期不重建列
@@ -686,10 +686,10 @@ public final class SettingsPane extends HBox {
     loggingDays.setMaxWidth(64);
     loggingSize = new FTextField("20").mono();
     loggingSize.setMaxWidth(64);
-    HBox rotation = new HBox(6, unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), loggingDays,
+    FFlex rotation = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    rotation.add(unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), loggingDays,
         unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DAYS)), loggingSize,
         unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
-    rotation.setAlignment(Pos.CENTER_LEFT);
     next.getChildren().addAll(
         setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL_DESC), loggingPayload, true, false),
@@ -710,7 +710,7 @@ public final class SettingsPane extends HBox {
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
 
-    HBox loggingFoot = foot(PANE_LOGGING);
+    FFlex loggingFoot = foot(PANE_LOGGING);
     VBox.setMargin(loggingFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(loggingFoot);
     return page;
@@ -743,8 +743,8 @@ public final class SettingsPane extends HBox {
     gitEnabled = new FSwitch();
     gitInterval = new FTextField(Integer.toString(AppSettings.Git.DEFAULT_REFRESH_SECONDS)).mono();
     gitInterval.setMaxWidth(64);
-    HBox interval = new HBox(6, gitInterval, unit(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECONDS)));
-    interval.setAlignment(Pos.CENTER_LEFT);
+    FFlex interval = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    interval.add(gitInterval, unit(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECONDS)));
     // 自动刷新关闭时间隔没有意义，直接禁用，避免误以为仍在定时扫描。
     gitInterval.disableProperty().bind(gitEnabled.selectedProperty().not());
     refresh.getChildren().addAll(
@@ -762,7 +762,7 @@ public final class SettingsPane extends HBox {
 
     wireGitDirty();
 
-    HBox gitFoot = foot(PANE_GIT);
+    FFlex gitFoot = foot(PANE_GIT);
     VBox.setMargin(gitFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(gitFoot);
     return page;
@@ -789,10 +789,9 @@ public final class SettingsPane extends HBox {
         System.getProperty("os.name", "") + " \u00b7 " + System.getProperty("os.arch", ""));
     facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_CONFIG), configPath, true);
     facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LOGS), logPath, true);
-    HBox language = new HBox(8,
-        new Label(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE_VALUE)),
+    FFlex language = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    language.add(new Label(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE_VALUE)),
         FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_READONLY), FBadge.Variant.MUTED));
-    language.setAlignment(Pos.CENTER_LEFT);
     facts.addNode(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE), language);
     page.getChildren().add(facts);
 
@@ -807,9 +806,10 @@ public final class SettingsPane extends HBox {
 
     Label legal = new Label(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_FOOT_NOTE));
     legal.getStyleClass().add("fx-settings-legal");
-    HBox footer = new HBox(legal);
+    FFlex footer = FFlex.row().gap(10)
+        .justify(FFlex.Justify.END).align(FFlex.Align.CENTER);
+    footer.add(legal);
     footer.getStyleClass().add("fx-settings-foot");
-    footer.setAlignment(Pos.CENTER_RIGHT);
     VBox.setMargin(footer, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(footer);
     return page;
@@ -820,7 +820,7 @@ public final class SettingsPane extends HBox {
    *
    * @param kind 分区 id（{@link #PANE_AGENTS} / {@link #PANE_LOGGING} / {@link #PANE_GIT}）
    */
-  private HBox foot(String kind) {
+  private FFlex foot(String kind) {
     boolean agents = PANE_AGENTS.equals(kind);
     boolean git = PANE_GIT.equals(kind);
     Label unsavedLabel = new Label(I18n.get(I18nKeys.UI_SETTINGS_UNSAVED));
@@ -833,8 +833,7 @@ public final class SettingsPane extends HBox {
     error.setVisible(false);
     error.setManaged(false);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
+    Region spacer = FFlex.spacer();
 
     String footNote = switch (kind) {
       case PANE_GIT -> I18nKeys.UI_SETTINGS_GIT_FOOT_NOTE;
@@ -874,11 +873,9 @@ public final class SettingsPane extends HBox {
       save.setOnAction(event -> saveLogging());
     }
 
-    // spacing 由 settings.css 的 .fx-settings-foot{-fx-spacing:10} 统一给；
-    // 这里不再写 8（CSS 是 AUTHOR 真源，Java setter 会被覆盖，留着只会误导）。
-    HBox foot = new HBox(unsavedLabel, error, spacer, legal, cancel, save);
+    FFlex foot = FFlex.row().gap(10).align(FFlex.Align.CENTER);
+    foot.add(unsavedLabel, error, spacer, legal, cancel, save);
     foot.getStyleClass().add("fx-settings-foot");
-    foot.setAlignment(Pos.CENTER_LEFT);
     return foot;
   }
 
@@ -1325,17 +1322,14 @@ public final class SettingsPane extends HBox {
    * 配置行：图标 + 路径 + 徽标 + 动作。
    */
   private static Node configRow(LucideIcon.Glyph glyph, String path, Node badge, Node... actions) {
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
     Label pathLabel = new Label(path);
     pathLabel.getStyleClass().add("fx-config-path");
     pathLabel.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(pathLabel, Priority.ALWAYS);
-    HBox row = new HBox(8,
-        LucideIcon.create(glyph, 14, "fx-config-icon"), pathLabel, badge, spacer);
+    FFlex.setGrow(pathLabel, 1);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    row.add(LucideIcon.create(glyph, 14, "fx-config-icon"), pathLabel, badge, FFlex.spacer());
     row.getChildren().addAll(actions);
     row.getStyleClass().add("fx-config-row");
-    row.setAlignment(Pos.CENTER_LEFT);
     return row;
   }
 
@@ -1362,16 +1356,15 @@ public final class SettingsPane extends HBox {
     desc.getStyleClass().add("fx-set-row-desc");
     desc.setWrapText(true);
     VBox labels = new VBox(2, titleLabel, desc);
-    HBox.setHgrow(labels, Priority.ALWAYS);
+    FFlex.setGrow(labels, 1);
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
     // 960 宽时右侧控件会被按比例压缩，分段控件只剩「E… W… I… De…」。
     // 控件是固定文案的可交互元素，宽度不足由左侧可换行的说明承担（UI_DESIGN §3 降级规则）。
     if (control instanceof Region region) {
       region.setMinWidth(Region.USE_PREF_SIZE);
     }
-    HBox row = new HBox(16, labels, spacer, control);
+    FFlex row = FFlex.row().gap(16).align(FFlex.Align.CENTER);
+    row.add(labels, FFlex.spacer(), control);
     row.getStyleClass().add("fx-set-row");
     if (first) {
       row.getStyleClass().add("fx-set-row-first");
@@ -1379,7 +1372,6 @@ public final class SettingsPane extends HBox {
     if (last) {
       row.getStyleClass().add("fx-set-row-last");
     }
-    row.setAlignment(Pos.CENTER_LEFT);
     return row;
   }
 
@@ -1539,10 +1531,13 @@ public final class SettingsPane extends HBox {
 
     FSwitch enabled = new FSwitch();
     enabled.setSelected(true);
-    HBox enabledRow = new HBox(8, enabled, new Label(I18n.get(I18nKeys.UI_AGENT_EDIT_ENABLED)));
-    enabledRow.setAlignment(Pos.CENTER_LEFT);
+    FFlex enabledRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    enabledRow.add(enabled, new Label(I18n.get(I18nKeys.UI_AGENT_EDIT_ENABLED)));
 
-    VBox content = new VBox(10, idField, nameField, commandField, argsField, enabledRow);
+    FGrid idNameRow = FGrid.of(2).columnWeights(1, 1).columnGap(10);
+    idNameRow.add(idField, 0, 0);
+    idNameRow.add(nameField, 0, 1);
+    VBox content = new VBox(10, idNameRow, commandField, argsField, enabledRow);
 
     // 与真实的编辑弹窗同一个组件、同一个形态，预览图才能代表实际界面
     FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_AGENT_EDIT_TITLE),

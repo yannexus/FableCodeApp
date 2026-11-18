@@ -6,12 +6,11 @@ import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.FilePreview;
-import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -22,7 +21,7 @@ import javafx.scene.layout.VBox;
 public final class FilePane extends VBox {
 
   /** 面包屑路径容器。 */
-  private final HBox crumbPath = new HBox(4);
+  private final FFlex crumbPath = FFlex.row().gap(4);
 
   /** 语言 / 编码信息。 */
   private final Label meta = new Label();
@@ -66,8 +65,7 @@ public final class FilePane extends VBox {
 
     crumbPath.getStyleClass().add("fx-file-crumb-path");
 
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
+    Region spacer = FFlex.spacer();
     spacer.setMinWidth(8);
 
     meta.getStyleClass().add("fx-file-meta");
@@ -78,9 +76,9 @@ public final class FilePane extends VBox {
     copy.getStyleClass().add("fx-file-copy");
     copy.setOnAction(event -> com.fablecode.ui.components.FileActions.copy(absolutePath()));
 
-    HBox row = new HBox(6, icon, crumbPath, modified, spacer, meta, copy);
+    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    row.add(icon, crumbPath, modified, spacer, meta, copy);
     row.getStyleClass().add("fx-file-crumb");
-    row.setAlignment(Pos.CENTER_LEFT);
 
     // 960 宽时这一行只有 608px（内容需要 658），HBox 会按比例压缩所有子节点，
     // 于是「Modified」「Java · UTF-8」「Copy path」全被省略成半截。
