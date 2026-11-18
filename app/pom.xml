@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.yannexus</groupId>
+    <artifactId>fablecode</artifactId>
+    <version>0.1.0</version>
+  </parent>
+
+  <artifactId>app</artifactId>
+  <packaging>jar</packaging>
+
+  <name>FableCode Application</name>
+  <description>应用层：入口、ACP 客户端、Git / 会话 / 设置服务与工作台页面</description>
+
+  <build>
+    <finalName>fablecode-${project.version}</finalName>
+  </build>
+
+  <dependencies>
+    <!-- UI 框架 -->
+    <dependency>
+      <groupId>io.github.yannexus</groupId>
+      <artifactId>fableui</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- 主题资源 -->
+    <dependency>
+      <groupId>io.github.yannexus</groupId>
+      <artifactId>fableui-theme</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- JavaFX 27 -->
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-graphics</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-base</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <!-- JSON-RPC 与配置文件解析：全项目唯一 JSON 库 -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
+    <!-- 单元测试与 ACP 实测 -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>

@@ -18,7 +18,7 @@ import java.util.ResourceBundle;
  */
 public final class I18n {
 
-    /** ResourceBundle 基名（位于 {@code src/main/resources/i18n/}）。 */
+    /** ResourceBundle 基名（位于 {@code app/src/main/resources/i18n/}）。 */
     private static final String BUNDLE_NAME = "i18n.messages";
 
     /** 首期默认 locale。 */

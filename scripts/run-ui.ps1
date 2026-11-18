@@ -8,14 +8,14 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 
 Push-Location $projectRoot
 try {
-    mvn -q -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target\ui-classpath.txt"
+    mvn -q -DskipTests -pl app -am compile dependency:build-classpath "-Dmdep.outputFile=target\ui-classpath.txt" "-DincludeScope=runtime"
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }
 
-    $classpath = Get-Content "target\ui-classpath.txt" -Raw
+    $classpath = (Get-Content "app\target\ui-classpath.txt" -Raw).Trim()
     # JDK 25 对 JNA 的原生访问默认告警；显式授权未命名模块，避免控制台噪声。
-    & java "--enable-native-access=ALL-UNNAMED" "-Dfablecode.home=target\ui-home" -cp "target\classes;$classpath" com.fablecode.App
+    & java "--enable-native-access=ALL-UNNAMED" "-Dfablecode.home=target\ui-home" -cp "app\target\classes;$classpath" com.fablecode.App
     exit $LASTEXITCODE
 } finally {
     Pop-Location

@@ -1,6 +1,8 @@
 <#
   FableCode 的 JavaFX 冒烟：编译并运行一个 EXTENDED 窗口，确认「窗口壳 + 组件 + 主题」跑得起来。
-  源码放在 target/smoke 下，不入仓库。
+  源码放在 target/smoke 下，不入仓库（M1 遗留骨架，需自备 FxSmoke.java）。
+
+  多模块（P1）后 classpath 要同时带 app 与 fableui 两个模块的 target\classes。
 
   用法： .\scripts\fx-smoke.ps1
 #>
@@ -11,7 +13,11 @@ try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]:
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $RepoRoot 'target\smoke\FxSmoke.java'
 $out = Join-Path $RepoRoot 'target\smoke\classes'
-$classes = Join-Path $RepoRoot 'target\classes'
+$classes = @(
+  (Join-Path $RepoRoot 'app\target\classes'),
+  (Join-Path $RepoRoot 'fableui\target\classes'),
+  (Join-Path $RepoRoot 'fableui-theme\target\classes')
+)
 $R = 'D:\apache-maven\repository'
 $jfx = @(
   (Join-Path $R 'org\openjfx\javafx-base\27.0.1\javafx-base-27.0.1-win.jar'),

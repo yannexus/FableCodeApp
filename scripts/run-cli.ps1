@@ -16,16 +16,16 @@ if ([string]::IsNullOrWhiteSpace($WorkingDirectory)) {
 
 Push-Location $projectRoot
 try {
-    mvn -q -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target\cli-classpath.txt"
+    mvn -q -DskipTests -pl app -am compile dependency:build-classpath "-Dmdep.outputFile=target\cli-classpath.txt" "-DincludeScope=runtime"
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }
 
-    $classpath = Get-Content "target\cli-classpath.txt" -Raw
+    $classpath = (Get-Content "app\target\cli-classpath.txt" -Raw).Trim()
     $arguments = @(
         "--enable-native-access=ALL-UNNAMED",
         "-Dfablecode.home=target\cli-home",
-        "-cp", "target\classes;$classpath",
+        "-cp", "app\target\classes;$classpath",
         "com.fablecode.runtime.FableCodeCli",
         "--cwd", $WorkingDirectory,
         "--prompt", $Prompt

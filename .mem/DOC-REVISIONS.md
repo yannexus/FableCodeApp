@@ -287,6 +287,11 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-18 · §5 工程目录改为三模块**：构建单元拆为 `fableui-theme`（纯资源）/ `fableui`（框架）/
+  `app`（应用层），依赖方向 `app` → `fableui` → `fableui-theme`。§5 原「建议的工程目录」里按类名展开的
+  Swing 期清单已与实现脱节，正文换成模块树 + 包职责；类名以代码与 `docs/HANDOFF.md` §2 为准。
+  理由：组件要能单独抽走，仅靠源码扫描守卫不够，构建单元本身必须物理隔离；权衡：模块数增加、
+  打包脚本与文档路径需同步，包名中性化与公开 API 收敛留到后续。
 - **2026-11-17 · §2.1 UI 层边界**：组件层（`ui.components` 等框架包）不得直接依赖 `i18n` / 日志 / 会话 /
   ACP 等应用包；文案经 `FxStrings` 注入，主题经 `FxTheme.install/apply` 装载，运行模式经 `FxTestMode`。
   应用页面（`ui.shell` / `ui.conversation`）仍可直接用 `I18n`。边界由 `UiFrameworkBoundaryTest` 机检。

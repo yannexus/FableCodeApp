@@ -166,80 +166,29 @@
 
 ## 5. 建议的工程目录
 
+> **物理布局（2026-11-18 起）**：构建已拆成三个 Maven 模块，依赖方向 `app` → `fableui` → `fableui-theme`。
+> 包名仍是 `com.fablecode`（中性化留给后续）。逐目录现状见 `docs/HANDOFF.md` §2；
+> 下面的类名清单是 2026-10-27 的设计建议，实现后类名与归属已有调整，以代码与 HANDOFF 为准。
+
 ```text
 FableCode/
-├── pom.xml
-├── src/main/java/com/fablecode/
-│   ├── App.java                    # 入口（2026-10-27 已删除，按原型重建，FQN 不变）
-│   ├── ui/                         # 2026-10-27 已清空，按 UI_DESIGN.md §12 重建
-│   │   ├── MainWindow.java         # 工作台骨架：标题栏槽位 / 双活动栏 / 分栏 / 状态栏
-│   │   ├── ConversationView.java   # 消息栈、流式追加、滚动锚定
-│   │   ├── MessageBlock.java       # 角色 → 正文 → 工具活动 → 操作
-│   │   ├── MarkdownView.java       # 首期 Markdown 子集
-│   │   ├── CodeBlock.java          # 语言标签 / Copy / 横向滚动
-│   │   ├── ToolActivityRow.java    # 可折叠工具行
-│   │   ├── InlineApprovalBlock.java# 对话流内联审批（替代旧 ApprovalDialog）
-│   │   ├── ComposerPanel.java      # 输入器：自动增高 / Enter / IME
-│   │   ├── WorkspaceTree.java      # 文件树（FTree + 惰性加载）
-│   │   ├── BranchBar.java / BranchPopover.java
-│   │   ├── SessionList.java
-│   │   ├── GitPanel.java           # 只读 Staged / Unstaged / Untracked
-│   │   ├── SettingsPanel.java / AgentSettingsPanel.java / AgentEditDialog.java
-│   │   └── DiagnosticsPane.java    # Activity / Output / Logs
-│   ├── acp/
-│   │   ├── AcpProcessManager.java
-│   │   ├── AcpStderrPump.java
-│   │   ├── AcpConnection.java
-│   │   ├── AcpRequestManager.java
-│   │   ├── AcpClient.java
-│   │   ├── AcpSessionService.java
-│   │   ├── AcpEventDispatcher.java
-│   │   ├── AcpPermissionHandler.java
-│   │   └── protocol/
-│   │       ├── JsonRpcMessage.java
-│   │       ├── AcpRequest.java
-│   │       ├── AcpResponse.java
-│   │       └── AcpNotification.java
-│   ├── agent/
-│   │   ├── AgentProfile.java
-│   │   ├── AcpConfig.java
-│   │   ├── AcpConfigRepository.java
-│   │   ├── AcpConfigValidator.java
-│   │   └── AcpConfigStore.java
-│   ├── workspace/
-│   │   └── WorkspaceService.java
-│   ├── git/
-│   │   ├── GitService.java
-│   │   ├── GitStatus.java
-│   │   ├── GitBranch.java
-│   │   └── GitException.java
-│   ├── i18n/
-│   │   ├── I18n.java
-│   │   ├── I18nKeys.java
-│   │   ├── LocaleResolver.java
-│   │   └── MessageFormatter.java
-│   ├── persistence/
-│   │   ├── SettingsRepository.java
-│   │   └── RecentWorkspaceRepository.java
-│   ├── logging/
-│   │   ├── AppLog.java
-│   │   ├── LogChannel.java
-│   │   ├── LogConfig.java
-│   │   ├── LogEvent.java
-│   │   ├── AsyncLogWriter.java
-│   │   ├── RotatingFileHandler.java
-│   │   ├── LogRedactor.java
-│   │   ├── LogRingBuffer.java
-│   │   └── DiagnosticsExporter.java
-│   └── runtime/
-│       ├── AppPaths.java
-│       └── PlatformCommandResolver.java
-└── src/main/resources/
-    ├── icons/
-    └── i18n/
-        ├── messages.properties
-        └── messages_en.properties
+├── pom.xml                          # 聚合 POM（版本 / 依赖 / 插件集中管理）
+├── fableui-theme/                   # 纯资源：theme/*.css、pages/*.css、icons/
+├── fableui/                         # 可复用框架：ui/FxWindow + core / components / icon / theme / layout / dialog / titlebar
+└── app/                             # 应用层
+    ├── src/main/java/com/fablecode/
+    │   ├── App.java / FxApp.java    # 入口
+    │   ├── ui/shell/                # 工作台骨架、会话页、文件页、设置页、Git 面板、预览场景
+    │   ├── ui/conversation/         # 会话流模型、Markdown、审批块、工具活动行
+    │   ├── acp/（含 protocol）      # ACP 客户端与 JSON-RPC
+    │   ├── agent/ workspace/ git/ session/ settings/ logging/ i18n/ runtime/ persistence/
+    └── src/main/resources/i18n/     # messages.properties / messages_en.properties
 ```
+
+- 框架包（`fableui`）只允许依赖 JavaFX 与 `fableui-theme`，不得 import `com.fablecode` 下的应用包；
+  `UiFrameworkBoundaryTest` 与 Maven 依赖方向共同守这条边界。
+- 应用层仍是「UI 不碰协议 / 文件 / git」：`ui.*` 只通过服务与控制器访问 `acp` / `git` / `workspace` 等包。
+
 
 上述为建议新增类名，不代表 FableUI 已经包含这些类。
 
@@ -1098,7 +1047,7 @@ Feather 是一套以 SVG 文件形式提供的简洁线框图标集，官方仓�
 建议将选定的 SVG 文件放入应用资源目录，并统一由 FableCode 的图标加载层读取：
 
 ```text
-src/main/resources/
+fableui-theme/src/main/resources/
 ├── icons/
 │   ├── message-square.svg
 │   ├── folder.svg
@@ -1106,9 +1055,11 @@ src/main/resources/
 │   ├── chevron-down.svg
 │   ├── settings.svg
 │   └── scroll-text.svg
-└── i18n/
-    ├── messages.properties
-    └── messages_en.properties
+```
+```text
+app/src/main/resources/i18n/
+├── messages.properties
+└── messages_en.properties
 ```
 
 这些文件名是建议的资源命名示例，不代表文件已自动下载或已经存在。提交代码前，应从对应官方资源取得 SVG，并逐个检查图形、文件名和许可证信息。建议在图标清单中记录来源库（Feather 或 Lucide）、原始图标名及许可证。
@@ -1240,7 +1191,7 @@ Git 图标以 Feather 官方 SVG 为准：<https://feathericons.com/?query=git>�
 ### 17.3 资源文件与命名
 
 ```text
-src/main/resources/i18n/
+app/src/main/resources/i18n/
 ├── messages.properties      # 默认回退（与 en 内容一致）
 └── messages_en.properties   # 英文（en-US）
 ```

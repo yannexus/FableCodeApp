@@ -34,7 +34,7 @@ $Jdk = if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\jpackag
 }
 $Jpackage = Join-Path $Jdk 'bin\jpackage.exe'
 $Jlink = Join-Path $Jdk 'bin\jlink.exe'
-$Jar = Join-Path $RepoRoot "target\fablecode-$Version.jar"
+$Jar = Join-Path $RepoRoot "app\target\fablecode-$Version.jar"
 $InDir = Join-Path $RepoRoot 'target\package'
 $RuntimeDir = Join-Path $RepoRoot 'target\runtime'
 $Dist = Join-Path $RepoRoot 'dist'
@@ -58,10 +58,12 @@ if ($Clean) {
 Push-Location $RepoRoot
 try {
   $env:Path = "D:\apache-maven\bin;" + $env:Path
-  & mvn.cmd -o -q -B -DskipTests package
-  if ($LASTEXITCODE -ne 0) { throw 'mvn package 失败' }
+  # 多模块（P1）：install 让 app 的 copy-dependencies 能从本地仓库解析 fableui /
+  # fableui-theme 的 jar；只跑 package 的话同级模块只在 reactor 里，拷不出来。
+  & mvn.cmd -o -q -B -DskipTests install
+  if ($LASTEXITCODE -ne 0) { throw 'mvn install 失败' }
 
-  & mvn.cmd -o -q -B dependency:copy-dependencies "-DoutputDirectory=target\package" -DincludeScope=runtime
+  & mvn.cmd -o -q -B -pl app dependency:copy-dependencies "-DoutputDirectory=$InDir" -DincludeScope=runtime
   if ($LASTEXITCODE -ne 0) { throw '复制运行时依赖失败' }
 } finally { Pop-Location }
 

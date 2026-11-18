@@ -1,9 +1,14 @@
 # 离屏预览 FableCode UI 场景（唯一允许的预览方式，不显示窗口）。
 # 用法：.\scripts\preview-ui.ps1 -Scenario standard
+#       .\scripts\preview-ui.ps1 -Scenario git -Shot target\smoke\git.png [-Size 1280x820] [-Scale 1.25]
+# -Shot 走 -Dfablecode.shot 出 PNG 后退出；不带时只渲染场景（仍不显示窗口）。
 # -Dfablecode.home 是可选参数：覆盖默认应用根目录 ~/.fablecode（user.home + .fablecode，优先级最高）。
 # 这里指向 target\ui-home 只为预览隔离；不带它时数据都落在 ~/.fablecode。
 param(
-    [string]$Scenario = "standard"
+    [string]$Scenario = "standard",
+    [string]$Shot = "",
+    [string]$Size = "",
+    [string]$Scale = ""
 )
 
 $validScenarios = @(
@@ -24,13 +29,27 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 
 Push-Location $projectRoot
 try {
-    mvn -q -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target\ui-classpath.txt"
+    mvn -q -DskipTests -pl app -am compile dependency:build-classpath "-Dmdep.outputFile=target\ui-classpath.txt" "-DincludeScope=runtime"
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }
 
-    $classpath = Get-Content "target\ui-classpath.txt" -Raw
-    & java "--enable-native-access=ALL-UNNAMED" "-Dfablecode.home=target\ui-home" "-Dfablecode.preview=$Scenario" -cp "target\classes;$classpath" com.fablecode.App
+    $classpath = (Get-Content "app\target\ui-classpath.txt" -Raw).Trim()
+    if ($Shot) {
+        # 出图目录不存在时 ImageIO 只会抛 FileNotFoundException，脚本先建好。
+        $shotDir = Split-Path -Parent $Shot
+        if ($shotDir) { New-Item -ItemType Directory -Force -Path $shotDir | Out-Null }
+    }
+    $javaArgs = @(
+        "--enable-native-access=ALL-UNNAMED",
+        "-Dfablecode.home=target\ui-home",
+        "-Dfablecode.preview=$Scenario"
+    )
+    if ($Shot) { $javaArgs += "-Dfablecode.shot=$Shot" }
+    if ($Size) { $javaArgs += "-Dfablecode.shot.size=$Size" }
+    if ($Scale) { $javaArgs += "-Dfablecode.shot.scale=$Scale" }
+    $javaArgs += @("-cp", "app\target\classes;$classpath", "com.fablecode.App")
+    & java @javaArgs
     exit $LASTEXITCODE
 } finally {
     Pop-Location

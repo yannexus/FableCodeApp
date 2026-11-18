@@ -2,105 +2,107 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
- <modelVersion>4.0.0</modelVersion>
+  <modelVersion>4.0.0</modelVersion>
 
-<!-- <repositories>-->
-<!--  <repository>-->
-<!--   <id>maven-central-official</id> &lt;!&ndash; 重点：id不要叫central！ &ndash;&gt;-->
-<!--   <name>Official Maven Central</name>-->
-<!--   <url>https://repo.maven.apache.org/maven2</url>-->
-<!--   <releases>-->
-<!--    <enabled>true</enabled>-->
-<!--   </releases>-->
-<!--   <snapshots>-->
-<!--    <enabled>false</enabled>-->
-<!--   </snapshots>-->
-<!--  </repository>-->
-<!-- </repositories>-->
-
- <groupId>io.github.yannexus</groupId>
- <artifactId>fablecode</artifactId>
- <version>0.1.0</version>
-
- <properties>
-  <!-- 字节码目标：统一使用 release，避免误用高版本 JDK API -->
-  <maven.compiler.release>25</maven.compiler.release>
-  <!-- 源码、资源与报告统一 UTF-8 -->
-  <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-  <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-  <!-- 依赖版本集中管理 -->
-  <!-- JavaFX 版本：EXTENDED / HeaderBar 在 27 转正式 API，是这次换掉 JNA 窗口层的前提。
-       27.0.1 的字节码目标是 JDK 25，与本工程 release 25 一致。 -->
-  <javafx.version>27.0.1</javafx.version>
-  <jackson.version>2.22.4</jackson.version>
-  <junit.version>5.14.4</junit.version>
- </properties>
-
- <dependencies>
-  <!--
-    JavaFX 27：窗口层（EXTENDED + HeaderBar）与全部组件都跑在它上面。
-    只引 base / graphics / controls 三个模块，不引 media / web / fxml（体积与攻击面）。
-    注意：本工程刻意**不**引 JNA —— 旧 FableUI 那一套 Win32 窗口过程已经被 HeaderBar 取代。
+  <!-- <repositories>
+      官方 Maven Central（注释态，未启用）
   -->
-  <dependency>
-   <groupId>org.openjfx</groupId>
-   <artifactId>javafx-controls</artifactId>
-   <version>${javafx.version}</version>
-  </dependency>
-  <dependency>
-   <groupId>org.openjfx</groupId>
-   <artifactId>javafx-graphics</artifactId>
-   <version>${javafx.version}</version>
-  </dependency>
-  <dependency>
-   <groupId>org.openjfx</groupId>
-   <artifactId>javafx-base</artifactId>
-   <version>${javafx.version}</version>
-  </dependency>
 
-  <!-- JSON-RPC 与配置文件解析：全项目唯一 JSON 库 -->
-  <dependency>
-   <groupId>com.fasterxml.jackson.core</groupId>
-   <artifactId>jackson-databind</artifactId>
-   <version>${jackson.version}</version>
-  </dependency>
-  <!-- 单元测试与 ACP 实测 -->
-  <dependency>
-   <groupId>org.junit.jupiter</groupId>
-   <artifactId>junit-jupiter</artifactId>
-   <version>${junit.version}</version>
-   <scope>test</scope>
-  </dependency>
- </dependencies>
+  <groupId>io.github.yannexus</groupId>
+  <artifactId>fablecode</artifactId>
+  <version>0.1.0</version>
+  <packaging>pom</packaging>
 
- <build>
-  <plugins>
-   <!-- 编译插件：固定版本并显式 UTF-8 -->
-   <plugin>
-    <groupId>org.apache.maven.plugins</groupId>
-    <artifactId>maven-compiler-plugin</artifactId>
-    <version>3.16.0</version>
-    <configuration>
-     <release>${maven.compiler.release}</release>
-     <encoding>${project.build.sourceEncoding}</encoding>
-    </configuration>
-   </plugin>
-   <!-- 资源插件：properties 等资源按 UTF-8 打包 -->
-   <plugin>
-    <groupId>org.apache.maven.plugins</groupId>
-    <artifactId>maven-resources-plugin</artifactId>
-    <version>3.5.0</version>
-    <configuration>
-     <encoding>${project.build.sourceEncoding}</encoding>
-    </configuration>
-   </plugin>
-   <!-- 测试插件：JUnit 5 -->
-   <plugin>
-    <groupId>org.apache.maven.plugins</groupId>
-    <artifactId>maven-surefire-plugin</artifactId>
-    <version>3.6.0</version>
-   </plugin>
-  </plugins>
- </build>
+  <name>FableCode</name>
+  <description>基于 JavaFX 的 Windows 桌面编程 Agent 工作台（聚合构建）</description>
+
+  <!--
+    P1 多模块拆分（2026-11-18）：按「能不能单独抽走」切，不按页面切。
+      fableui-theme  纯资源：CSS / pages / icons，无 Java 源码。
+      fableui        可复用 UI 框架：components / icon / theme / layout / dialog / titlebar / core。
+      app            应用层：FxApp、ACP、Git、会话、设置、ui.shell / ui.conversation 页面。
+    依赖方向只能是 app → fableui → fableui-theme，框架侧不得反向依赖应用。
+  -->
+  <modules>
+    <module>fableui-theme</module>
+    <module>fableui</module>
+    <module>app</module>
+  </modules>
+
+  <properties>
+    <!-- 字节码目标：统一使用 release，避免误用高版本 JDK API -->
+    <maven.compiler.release>25</maven.compiler.release>
+    <!-- 源码、资源与报告统一 UTF-8 -->
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <!-- 依赖版本集中管理 -->
+    <!-- JavaFX 版本：EXTENDED / HeaderBar 在 27 转正式 API，是这次换掉 JNA 窗口层的前提。
+         27.0.1 的字节码目标是 JDK 25，与本工程 release 25 一致。 -->
+    <javafx.version>27.0.1</javafx.version>
+    <jackson.version>2.22.4</jackson.version>
+    <junit.version>5.14.4</junit.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-controls</artifactId>
+        <version>${javafx.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-graphics</artifactId>
+        <version>${javafx.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-base</artifactId>
+        <version>${javafx.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson.core</groupId>
+        <artifactId>jackson-databind</artifactId>
+        <version>${jackson.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>${junit.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <!-- 编译插件：固定版本并显式 UTF-8 -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>3.16.0</version>
+          <configuration>
+            <release>${maven.compiler.release}</release>
+            <encoding>${project.build.sourceEncoding}</encoding>
+          </configuration>
+        </plugin>
+        <!-- 资源插件：properties 等资源按 UTF-8 打包 -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-resources-plugin</artifactId>
+          <version>3.5.0</version>
+          <configuration>
+            <encoding>${project.build.sourceEncoding}</encoding>
+          </configuration>
+        </plugin>
+        <!-- 测试插件：JUnit 5 -->
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.6.0</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
 
 </project>
