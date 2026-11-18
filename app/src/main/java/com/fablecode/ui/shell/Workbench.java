@@ -15,19 +15,19 @@ import com.fablecode.session.SessionTimeFormat;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
-import com.fablecode.ui.components.FActivityBar;
-import com.fablecode.ui.components.FButton;
+import com.fableui.ui.components.FActivityBar;
+import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIcon;
-import com.fablecode.ui.components.FPopover;
-import com.fablecode.ui.components.FScrollPane;
-import com.fablecode.ui.components.FSidePanel;
-import com.fablecode.ui.components.FStatusBar;
-import com.fablecode.ui.components.FTabBar;
-import com.fablecode.ui.components.FTabItem;
-import com.fablecode.ui.components.FTextField;
-import com.fablecode.ui.components.PopoverItem;
-import com.fablecode.ui.dialog.FxDialog;
+import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FSidePanel;
+import com.fableui.ui.components.FStatusBar;
+import com.fableui.ui.components.FTabBar;
+import com.fableui.ui.components.FTabItem;
+import com.fableui.ui.components.FTextField;
+import com.fableui.ui.components.PopoverItem;
+import com.fableui.ui.dialog.FxDialog;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
@@ -110,8 +110,8 @@ public final class Workbench extends StackPane {
   private final StackPane overlay = new StackPane();
 
   /** 页签右键菜单：复用 FPopover，不引入原生 ContextMenu 的第二套外观。 */
-  private final com.fablecode.ui.components.FPopover tabContextPopover =
-      new com.fablecode.ui.components.FPopover().group("tab-menu");
+  private final com.fableui.ui.components.FPopover tabContextPopover =
+      new com.fableui.ui.components.FPopover().group("tab-menu");
 
   /** 左侧活动栏。 */
   private final FActivityBar leftBar = new FActivityBar(FActivityBar.Side.LEFT);
@@ -658,7 +658,7 @@ public final class Workbench extends StackPane {
   /**
    * 页签右键菜单：关闭当前 / 关闭其它 / 全部关闭 / 新建会话。
    *
-   * <p>用 {@link com.fablecode.ui.components.FPopover} 而不是 JavaFX {@code ContextMenu}：
+   * <p>用 {@link com.fableui.ui.components.FPopover} 而不是 JavaFX {@code ContextMenu}：
    * 原生菜单是系统外观，与主题 token、键盘导航和「同组互斥」都不一致。</p>
    *
    * @param item  被右击的页签

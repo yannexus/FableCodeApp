@@ -2,8 +2,8 @@ package com.fablecode.ui.conversation;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FBadge;
-import com.fablecode.ui.components.FButton;
+import com.fableui.ui.components.FBadge;
+import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.function.Consumer;

@@ -1,7 +1,7 @@
 package com.fablecode.ui.shell;
 
-import com.fablecode.ui.components.FTabBar;
-import com.fablecode.ui.components.FTabItem;
+import com.fableui.ui.components.FTabBar;
+import com.fableui.ui.components.FTabItem;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;

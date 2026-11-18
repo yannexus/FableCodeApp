@@ -1,6 +1,8 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.ui.core.FxStrings;
+import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.core.FxStrings;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;

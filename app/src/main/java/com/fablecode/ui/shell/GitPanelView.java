@@ -2,7 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FRows;
+import com.fableui.ui.components.FRows;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.GitChange;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
@@ -44,8 +44,8 @@ public final class GitPanelView extends VBox {
    * 变更区滚动容器：横向也允许滚动（原型 v2.9 的 `.git-scroll`）。
    * 长路径不再省略，整行可以横拖；底部只读说明留在滚动区外。
    */
-  private final com.fablecode.ui.components.FScrollPane bodyScroll =
-      new com.fablecode.ui.components.FScrollPane(body).fitToWidth(false);
+  private final com.fableui.ui.components.FScrollPane bodyScroll =
+      new com.fableui.ui.components.FScrollPane(body).fitToWidth(false);
 
   /** 当前快照。 */
   private GitSnapshot snapshot;

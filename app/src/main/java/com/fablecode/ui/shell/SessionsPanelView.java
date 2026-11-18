@@ -2,7 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FScrollPane;
+import com.fableui.ui.components.FScrollPane;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import java.util.List;

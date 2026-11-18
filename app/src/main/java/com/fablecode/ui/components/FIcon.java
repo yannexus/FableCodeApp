@@ -1,6 +1,6 @@
 package com.fablecode.ui.components;
 
-import com.fablecode.ui.core.FStyleableDouble;
+import com.fableui.ui.core.FStyleableDouble;
 import com.fablecode.ui.icon.FIconRegistry;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.ArrayList;

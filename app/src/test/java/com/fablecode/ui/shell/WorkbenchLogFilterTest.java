@@ -1,6 +1,6 @@
 package com.fablecode.ui.shell;
 
-import com.fablecode.ui.components.PopoverItem;
+import com.fableui.ui.components.PopoverItem;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;

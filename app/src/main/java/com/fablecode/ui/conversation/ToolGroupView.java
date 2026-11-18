@@ -1,10 +1,10 @@
 package com.fablecode.ui.conversation;
 
-import com.fablecode.ui.components.FButton;
-import com.fablecode.ui.components.FPulse;
-import com.fablecode.ui.components.FStatusRow;
-import com.fablecode.ui.components.FTextShimmer;
-import com.fablecode.ui.components.FTooltip;
+import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FPulse;
+import com.fableui.ui.components.FStatusRow;
+import com.fableui.ui.components.FTextShimmer;
+import com.fableui.ui.components.FTooltip;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.LinkedHashMap;
 import java.util.List;

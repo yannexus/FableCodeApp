@@ -2,10 +2,10 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FBadge;
-import com.fablecode.ui.components.FButton;
+import com.fableui.ui.components.FBadge;
+import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
-import com.fablecode.ui.components.FScrollPane;
+import com.fableui.ui.components.FScrollPane;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.FilePreview;
 import javafx.geometry.Pos;

@@ -2,13 +2,13 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.FxWindow;
-import com.fablecode.ui.components.FActivityBar;
-import com.fablecode.ui.components.FButton;
-import com.fablecode.ui.components.FSidePanel;
-import com.fablecode.ui.components.FTabBar;
-import com.fablecode.ui.components.FTabItem;
-import com.fablecode.ui.dialog.FxDialog;
+import com.fableui.ui.FxWindow;
+import com.fableui.ui.components.FActivityBar;
+import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FSidePanel;
+import com.fableui.ui.components.FTabBar;
+import com.fableui.ui.components.FTabItem;
+import com.fableui.ui.dialog.FxDialog;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -137,7 +137,7 @@ class WorkbenchActivityBarTest {
             for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
                     "theme/theme-dark.css", "components/components.css", "pages/shell.css")) {
                 scene.getStylesheets()
-                    .add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+                    .add(com.fablecode.ui.TestStylesheets.url(path));
             }
             workbench.applyCss();
             workbench.resize(1200, 800);

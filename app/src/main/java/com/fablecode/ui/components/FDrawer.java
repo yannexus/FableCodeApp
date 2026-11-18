@@ -1,5 +1,6 @@
 package com.fablecode.ui.components;
 
+import com.fableui.ui.components.FTabStrip;
 import java.util.function.Consumer;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;

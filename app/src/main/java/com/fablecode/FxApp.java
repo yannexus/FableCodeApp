@@ -5,9 +5,9 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
-import com.fablecode.ui.FxWindow;
-import com.fablecode.ui.core.FxStrings;
-import com.fablecode.ui.core.FxTestMode;
+import com.fableui.ui.FxWindow;
+import com.fableui.ui.core.FxStrings;
+import com.fableui.ui.core.FxTestMode;
 import com.fablecode.ui.shell.Workbench;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -257,7 +257,7 @@ public final class FxApp extends Application {
     String base = mainPath.toLowerCase(java.util.Locale.ROOT).endsWith(".png")
         ? mainPath.substring(0, mainPath.length() - 4) : mainPath;
     int index = 1;
-    for (com.fablecode.ui.dialog.FxDialog dialog : com.fablecode.ui.dialog.FxDialog.headless()) {
+    for (com.fableui.ui.dialog.FxDialog dialog : com.fableui.ui.dialog.FxDialog.headless()) {
       writeScenePng(dialog.sceneRoot(), base + "-dialog" + index + ".png");
       index++;
     }

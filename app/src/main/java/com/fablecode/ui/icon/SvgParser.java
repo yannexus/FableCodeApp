@@ -1,6 +1,6 @@
 package com.fablecode.ui.icon;
 
-import com.fablecode.ui.core.FxLog;
+import com.fableui.ui.core.FxLog;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;

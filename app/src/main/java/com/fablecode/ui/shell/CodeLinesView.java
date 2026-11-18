@@ -1,6 +1,6 @@
 package com.fablecode.ui.shell;
 
-import com.fablecode.ui.components.FScrollPane;
+import com.fableui.ui.components.FScrollPane;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.TreeMap;

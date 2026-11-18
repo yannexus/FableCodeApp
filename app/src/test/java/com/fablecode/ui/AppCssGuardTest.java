@@ -34,15 +34,15 @@ import org.junit.jupiter.api.Test;
 class AppCssGuardTest {
 
   /** 框架主题层（token 定义来源）。 */
-  private static final String TOKENS = "/com/fablecode/ui/theme/tokens.css";
+  private static final String TOKENS = "/com/fableui/ui/theme/tokens.css";
 
   /** 框架排版层（字体族与字号档位来源）。 */
-  private static final String TYPOGRAPHY = "/com/fablecode/ui/theme/typography.css";
+  private static final String TYPOGRAPHY = "/com/fableui/ui/theme/typography.css";
 
   /** 框架明暗覆盖（也定义 token）。 */
   private static final List<String> THEME_FILES = List.of(
-      "/com/fablecode/ui/theme/theme-dark.css",
-      "/com/fablecode/ui/theme/theme-light.css");
+      "/com/fableui/ui/theme/theme-dark.css",
+      "/com/fableui/ui/theme/theme-light.css");
 
   /** 应用侧组件样式。 */
   private static final String COMPONENTS = "/com/fablecode/ui/components/components.css";

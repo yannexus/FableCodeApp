@@ -2,11 +2,11 @@ package com.fablecode.ui.conversation;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FButton;
+import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FErrorBlock;
 import com.fablecode.ui.components.FMessage;
-import com.fablecode.ui.components.FScrollPane;
-import com.fablecode.ui.components.FSystemNote;
+import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FSystemNote;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
 import java.util.function.Consumer;

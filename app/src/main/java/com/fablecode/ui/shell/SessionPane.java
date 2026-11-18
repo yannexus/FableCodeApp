@@ -2,11 +2,11 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FButton;
+import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
-import com.fablecode.ui.components.FPopover;
-import com.fablecode.ui.components.FPulse;
-import com.fablecode.ui.components.FTextArea;
+import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.FPulse;
+import com.fableui.ui.components.FTextArea;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
 import com.fablecode.ui.conversation.ApprovalResult;

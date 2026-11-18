@@ -48,15 +48,15 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 700, 500);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       var icon = com.fablecode.ui.icon.LucideIcon.create(
           com.fablecode.ui.icon.LucideIcon.Glyph.PLUS, 16, "");
-      var button = com.fablecode.ui.components.FButton.iconOnly(icon)
+      var button = com.fableui.ui.components.FButton.iconOnly(icon)
           .tooltip(I18n.get(I18nKeys.UI_TAB_NEW_SESSION));
       box.getChildren().add(button);
       // 文字高度 API 与变体 API 不得污染方形模式。
-      button.buttonHeight(24).variant(com.fablecode.ui.components.FButton.Variant.PRIMARY);
+      button.buttonHeight(24).variant(com.fableui.ui.components.FButton.Variant.PRIMARY);
       root.applyCss();
       root.layout();
       // 默认盒 28 来自组件唯一默认值（样式表只给同一默认，验证属性确实落到布局）。
@@ -108,7 +108,7 @@ class ConversationActivityTest {
       root.applyCss();
       assertEquals(0.4, button.getOpacity(), 0.001);
 
-      var text = com.fablecode.ui.components.FButton.of(I18n.get(I18nKeys.UI_ERROR_OPEN_LOGS));
+      var text = com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_ERROR_OPEN_LOGS));
       text.icon(new javafx.scene.image.ImageView());
       box.getChildren().add(text);
       root.applyCss();
@@ -265,7 +265,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 1000, 700);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       List<String> sent = new java.util.ArrayList<>();
       pane.setOnSend(sent::add);
@@ -313,7 +313,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 900, 300);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
       group.update(List.of(new ToolActivity("", "", "mvn test", ToolKind.COMMAND,
@@ -356,7 +356,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 1000, 700);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       java.util.List<String> sent = new java.util.ArrayList<>();
       pane.setOnSend(sent::add);
@@ -411,7 +411,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 900, 600);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       ToolActivity read = new ToolActivity("", "", "docs/DESIGN.md", ToolKind.READ,
           ToolState.RUNNING, "", "", List.of("input  docs/DESIGN.md"));
@@ -425,7 +425,7 @@ class ConversationActivityTest {
       assertTrue(summary.getText().contains("read 1 file"));
       summary.fire();
       assertTrue(group.isExpanded());
-      var row = (com.fablecode.ui.components.FStatusRow) group.lookup(".fx-tool-row");
+      var row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
       row.setExpanded(true);
       ToolActivity changedRead = new ToolActivity("", "", "docs/DESIGN.md:20", ToolKind.READ,
           ToolState.COMPLETED, "", "", List.of("result  text"));
@@ -437,7 +437,7 @@ class ConversationActivityTest {
       assertSame(group, view.lookup(".fx-tool-group"));
       assertTrue(group.isExpanded());
       assertTrue(summary.getText().contains("ran 1 command, read 1 file"));
-      row = (com.fablecode.ui.components.FStatusRow) group.lookup(".fx-tool-row");
+      row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
       assertTrue(row.isExpanded());
       // 展开后的总行箭头必须比分项更大（交换两种路径，不只放大空白图标槽）。
       javafx.scene.Node groupArrow = group.lookup(".fx-tool-summary-icon");
@@ -483,7 +483,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 480, 300);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css", "pages/shell.css", "pages/conversation.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       root.applyCss();
       root.layout();
@@ -492,7 +492,7 @@ class ConversationActivityTest {
       assertEquals(script, argument.getTooltip().getText());
       assertFalse(argument.isWrapText());
       assertTrue(argument.getHeight() <= 34);
-      var row = (com.fablecode.ui.components.FStatusRow) group.lookup(".fx-tool-row");
+      var row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
       assertEquals(34, row.line().getHeight(), 0.1);
       row.setExpanded(true);
       assertEquals("input  " + script, ((Label) row.lookup(".f-status-detail-text")).getText());
@@ -517,9 +517,9 @@ class ConversationActivityTest {
   @Test
   void errorActionsAreRightAligned() throws Exception {
     fx(() -> {
-      var button = com.fablecode.ui.components.FButton.of(
+      var button = com.fableui.ui.components.FButton.of(
           I18n.get(I18nKeys.UI_ERROR_OPEN_LOGS),
-          com.fablecode.ui.components.FButton.Variant.DEFAULT);
+          com.fableui.ui.components.FButton.Variant.DEFAULT);
       var block = com.fablecode.ui.components.FErrorBlock.of(
           I18n.get(I18nKeys.UI_SESSION_FAILED), "session/prompt timed out").addAction(button);
       StackPane root = new StackPane(block);
@@ -716,7 +716,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 720, 240);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       root.applyCss();
       root.layout();
@@ -746,7 +746,7 @@ class ConversationActivityTest {
       Scene scene = new Scene(root, 720, 240);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
           "theme/theme-dark.css", "components/components.css")) {
-        scene.getStylesheets().add(getClass().getResource("/com/fablecode/ui/" + path).toExternalForm());
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       root.applyCss();
       root.layout();
