@@ -711,7 +711,7 @@ class ConversationActivityTest {
     fx(() -> {
       com.fablecode.ui.components.FMessage message =
           com.fablecode.ui.components.FMessage.user("You", "10:05");
-      message.paragraph("审查一遍项目");
+      message.paragraph("Review the project");
       StackPane root = new StackPane(message);
       Scene scene = new Scene(root, 720, 240);
       for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
@@ -723,11 +723,11 @@ class ConversationActivityTest {
 
       com.fablecode.ui.components.FMessageBody body = message.body();
       assertEquals(body.getInsets().getTop(), body.getInsets().getBottom(), 0.01,
-          "气泡上下内边距必须一致");
+          "bubble vertical padding must be consistent");
       double textHeight = message.lookup(".f-message-paragraph").getLayoutBounds().getHeight();
       double bubbleHeight = body.getHeight();
       assertEquals(body.getInsets().getTop() * 2 + textHeight, bubbleHeight, 1.5,
-          "单行正文应占满气泡可用高度，不能顶在上沿");
+          "single-line body should fill the bubble available height, not stick to the top");
     });
   }
 
@@ -740,7 +740,7 @@ class ConversationActivityTest {
       com.fablecode.ui.components.FCodeBlock code =
           com.fablecode.ui.components.FCodeBlock.of("text", "line one\nline two");
       body.addNode(code);
-      body.paragraph("代码块外的下一行文字");
+      body.paragraph("Plain text after the code block");
 
       StackPane root = new StackPane(body);
       Scene scene = new Scene(root, 720, 240);
@@ -753,14 +753,14 @@ class ConversationActivityTest {
 
       javafx.scene.Node paragraph = body.lookup(".f-message-paragraph");
       double gap = paragraph.getLayoutY() - (code.getLayoutY() + code.getHeight());
-      assertEquals(12, gap, 0.5, "代码块与后续正文之间必须有 12px 外部留白");
+      assertEquals(12, gap, 0.5, "code block and following body need 12px external spacing");
 
       com.fablecode.ui.components.FMessageBody tailBody =
           new com.fablecode.ui.components.FMessageBody();
       com.fablecode.ui.components.FCodeBlock tailCode =
           com.fablecode.ui.components.FCodeBlock.of("text", "tail");
       tailBody.addNode(tailCode);
-      assertNull(VBox.getMargin(tailCode), "末尾代码块不应凭空增加底部留白");
+      assertNull(VBox.getMargin(tailCode), "trailing code block should not add bottom spacing");
     });
   }
 }

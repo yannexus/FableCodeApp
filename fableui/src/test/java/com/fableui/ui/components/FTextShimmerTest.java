@@ -29,21 +29,21 @@ class FTextShimmerTest {
     @Test
     void toneIsUnifiedWithPulse() {
         assertTrue(FMotion.SHIFT > 0.2 && FMotion.SHIFT <= 0.35,
-            "明暗幅度应可辨但不过强：" + FMotion.SHIFT);
+            "dark / light amplitude should be perceptible but not too strong: " + FMotion.SHIFT);
         assertEquals(1 - FMotion.SHIFT, FMotion.MIN_OPACITY, 1e-9,
-            "呼吸最暗值必须由同一幅度推出");
+            "the weakest breathing value must be derived from the same amplitude");
 
         Color dark = Color.web("#A2A6B0");
         assertEquals(dark.interpolate(Color.WHITE, FMotion.SHIFT), FTextShimmer.peakOf(dark),
-            "深色底高光向白偏移同一幅度");
+            "dark background highlight shifts to white by the same amplitude");
         assertEquals(dark.interpolate(Color.BLACK, FMotion.SHIFT), FTextShimmer.dimOf(dark),
-            "深色底底带向黑偏移同一幅度");
+            "dark background shadow shifts to black by the same amplitude");
 
         Color light = Color.web("#6C6F76");
         assertEquals(light.interpolate(Color.BLACK, FMotion.SHIFT), FTextShimmer.peakOf(light),
-            "浅色底高光向黑偏移同一幅度");
+            "light background highlight shifts to black by the same amplitude");
         assertEquals(light.interpolate(Color.WHITE, FMotion.SHIFT), FTextShimmer.dimOf(light),
-            "浅色底底带向白偏移同一幅度");
+            "light background shadow shifts to white by the same amplitude");
 
         // 峰值不能回到纯白 / 纯黑：那正是之前「色差太大」的来源。
         assertNotEquals(Color.WHITE, FTextShimmer.peakOf(dark));
@@ -56,7 +56,7 @@ class FTextShimmerTest {
         FTextShimmer[] holder = new FTextShimmer[1];
 
         FxTestHarness.run(() -> {
-            Label label = new Label("审 UI 与原型一致");
+            Label label = new Label("Audit the UI against the prototype");
             label.getStyleClass().add("f-status-row-name");
 
             FTextShimmer shimmer = new FTextShimmer(label);
@@ -75,11 +75,11 @@ class FTextShimmerTest {
 
         FxTestHarness.run(() -> {
             FTextShimmer shimmer = holder[0];
-            assertTrue(shimmer.isRunning(), "挂进场景后应开始播放");
+            assertTrue(shimmer.isRunning(), "should start playing after being added to the scene");
             Color base = assertInstanceOf(Color.class, shimmer.basePaint(),
-                "应记录 CSS 解析后的文字色");
-            assertNotEquals(Color.BLACK, base, "基色不能是默认黑");
-            assertTrue(base.getBrightness() > 0.5, "深色主题的文字色应是亮色：" + base);
+                "should record the text color resolved from CSS");
+            assertNotEquals(Color.BLACK, base, "base color must not be the default black");
+            assertTrue(base.getBrightness() > 0.5, "dark theme text color should be bright: " + base);
         });
     }
 }

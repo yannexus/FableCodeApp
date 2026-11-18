@@ -73,13 +73,13 @@ class FFieldTextColorTest {
       form.layout();
 
       Color expected = enabled ? DARK_TEXT : DISABLED_TEXT;
-      assertEquals(expected, textFillOf(field), "FTextField 输入文字颜色");
-      assertEquals(expected, textFillOf(area), "FTextArea 输入文字颜色");
+      assertEquals(expected, textFillOf(field), "FTextField input text color");
+      assertEquals(expected, textFillOf(area), "FTextArea input text color");
 
       // 标签按语义色绘制：正常态用次要文字色，整块禁用时转禁用色
       Label label = (Label) form.lookup(".f-field-label");
-      assertNotNull(label, "FField 必须渲染出标签");
-      assertEquals(enabled ? Color.web("#A2A6B0") : DISABLED_TEXT, label.getTextFill(), "标签文字颜色");
+      assertNotNull(label, "FField should render a label");
+      assertEquals(enabled ? Color.web("#A2A6B0") : DISABLED_TEXT, label.getTextFill(), "label text color");
     });
   }
 
@@ -94,7 +94,7 @@ class FFieldTextColorTest {
         .filter(Text.class::isInstance)
         .map(Text.class::cast)
         .toList();
-    assertFalse(texts.isEmpty(), "控件皮肤必须存在文本节点");
+    assertFalse(texts.isEmpty(), "control skin should have text nodes");
     return (Color) texts.get(0).getFill();
   }
 }

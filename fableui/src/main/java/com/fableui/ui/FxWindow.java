@@ -86,10 +86,10 @@ public final class FxWindow {
    */
   public static FxWindow attach(Stage stage, FxTheme theme) {
     if (stage == null) {
-      throw new IllegalArgumentException("stage 不能为 null");
+      throw new IllegalArgumentException("stage must not be null");
     }
     if (theme == null) {
-      throw new IllegalArgumentException("theme 不能为 null");
+      throw new IllegalArgumentException("theme must not be null");
     }
     checkUiThread();
 
@@ -189,7 +189,7 @@ public final class FxWindow {
    */
   public void applyTheme(FxTheme theme) {
     if (theme == null) {
-      throw new IllegalArgumentException("theme 不能为 null");
+      throw new IllegalArgumentException("theme must not be null");
     }
     Scene scene = stage.getScene();
     if (scene == null) {
@@ -203,7 +203,7 @@ public final class FxWindow {
    */
   private static void checkUiThread() {
     if (!Platform.isFxApplicationThread()) {
-      throw new IllegalStateException("必须在 JavaFX Application Thread 上调用");
+      throw new IllegalStateException("must be called on the JavaFX Application Thread");
     }
   }
 }

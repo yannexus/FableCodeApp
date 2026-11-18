@@ -97,7 +97,7 @@ class CssIntegrityTest {
         defined.add(matcher.group(1));
       }
     }
-    assertFalse(defined.isEmpty(), "没有解析到任何 token，检查解析逻辑");
+    assertFalse(defined.isEmpty(), "no token parsed, check the parsing logic");
 
     List<String> missing = new ArrayList<>();
     for (String path : ALL) {
@@ -112,7 +112,7 @@ class CssIntegrityTest {
         }
       }
     }
-    assertTrue(missing.isEmpty(), "引用了未定义的 token（属性会被静默忽略）：" + missing);
+    assertTrue(missing.isEmpty(), "referenced undefined tokens (properties will be silently ignored): " + missing);
   }
 
   /**
@@ -127,11 +127,11 @@ class CssIntegrityTest {
         continue;
       }
       boolean found = FONT_FAMILY.matcher(stripComments(read(path))).find();
-      assertFalse(found, path + " 出现了 -fx-font-family；字体栈只在 typography.css 维护");
+      assertFalse(found, path + " has -fx-font-family; the font stack is maintained in typography.css");
     }
     // 排版层自己必须真的有字体栈，否则上面那条检查等于空转
     assertTrue(FONT_FAMILY.matcher(stripComments(read(TYPOGRAPHY))).find(),
-        "typography.css 里没有 -fx-font-family，等宽字体将回落到系统字体");
+        "typography.css has no -fx-font-family, the monospace font falls back to the system font");
   }
 
   /**
@@ -146,7 +146,7 @@ class CssIntegrityTest {
     while (scaleMatcher.find()) {
       scale.add(scaleMatcher.group(1));
     }
-    assertFalse(scale.isEmpty(), "typography.css 没有声明任何字号档位");
+    assertFalse(scale.isEmpty(), "typography.css declares no font size scale");
 
     List<String> offenders = new ArrayList<>();
     for (String path : ALL) {
@@ -162,8 +162,8 @@ class CssIntegrityTest {
       }
     }
     assertTrue(offenders.isEmpty(),
-        "字号不在 typography.css 的阶梯里（先在排版层加档位，再使用）：" + offenders
-            + "；现有档位 " + scale);
+        "font size is not in the typography.css scale (add a step in the typography layer first, then use it): "
+            + offenders + "; existing steps: " + scale);
   }
 
   /**
@@ -181,7 +181,7 @@ class CssIntegrityTest {
     Matcher pageClass = Pattern.compile("\\.fx-[a-z0-9-]+")
         .matcher(stripComments(read(BASE)));
     assertFalse(pageClass.find(),
-        "base.css 出现了页面类 .fx-*；页面样式应放到 pages/*.css（框架样式不认识应用页面）");
+        "base.css has page class .fx-*; page styles should go to pages/*.css (framework styles do not recognize app pages)");
   }
 
   /**
@@ -203,7 +203,7 @@ class CssIntegrityTest {
    */
   private static String read(String path) throws IOException {
     try (InputStream in = CssIntegrityTest.class.getResourceAsStream(path)) {
-      assertTrue(in != null, "找不到样式资源 " + path);
+      assertTrue(in != null, "stylesheet resource not found: " + path);
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
   }

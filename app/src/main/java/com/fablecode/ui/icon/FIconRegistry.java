@@ -66,12 +66,12 @@ public final class FIconRegistry {
    */
   public static void register(String id, InputStream svg) {
     if (svg == null) {
-      throw new IllegalArgumentException("SVG 输入流不能为 null");
+      throw new IllegalArgumentException("SVG input stream must not be null");
     }
     try (InputStream stream = svg) {
       register(id, readText(stream));
     } catch (IOException exception) {
-      throw new UnsupportedSvgException("读取 SVG 流失败：" + exception.getMessage(), exception);
+      throw new UnsupportedSvgException("failed to read SVG stream: " + exception.getMessage(), exception);
     }
   }
 
@@ -84,12 +84,12 @@ public final class FIconRegistry {
    */
   public static void register(String id, URL url) {
     if (url == null) {
-      throw new IllegalArgumentException("SVG URL 不能为 null");
+      throw new IllegalArgumentException("SVG URL must not be null");
     }
     try (InputStream stream = url.openStream()) {
       register(id, readText(stream));
     } catch (IOException exception) {
-      throw new UnsupportedSvgException("读取 SVG 失败：" + url + "（" + exception.getMessage() + "）",
+      throw new UnsupportedSvgException("failed to read SVG: " + url + " (" + exception.getMessage() + ")",
           exception);
     }
   }
@@ -104,7 +104,7 @@ public final class FIconRegistry {
    */
   public static void registerResource(String id, Class<?> anchor, String path) {
     if (anchor == null) {
-      throw new IllegalArgumentException("锚点类不能为 null");
+      throw new IllegalArgumentException("anchor class must not be null");
     }
     InputStream stream = anchor.getResourceAsStream(path);
     if (stream == null && anchor.getModule() != null) {
@@ -113,13 +113,13 @@ public final class FIconRegistry {
       try {
         stream = anchor.getModule().getResourceAsStream(path);
       } catch (IOException exception) {
-        throw new UnsupportedSvgException("读取模块资源 " + path + " 失败（" + exception.getMessage()
-            + "）", exception);
+        throw new UnsupportedSvgException("failed to read module resource " + path + ": "
+            + exception.getMessage(), exception);
       }
     }
     if (stream == null) {
-      throw new UnsupportedSvgException("找不到图标资源 " + path + "（锚点类 " + anchor.getName()
-          + "）：确认资源已打进模块，命名模块下要用 anchor 参数定位");
+      throw new UnsupportedSvgException("icon resource not found: " + path + " (anchor "
+          + anchor.getName() + "): make sure the resource is packaged, and use the anchor parameter to locate it under the module");
     }
     register(id, stream);
   }
@@ -169,8 +169,8 @@ public final class FIconRegistry {
   public static Group of(String id, double size, Color color) {
     SvgSpec spec = id == null ? null : ICONS.get(id);
     if (spec == null) {
-      throw new IllegalArgumentException("未注册的图标 id：" + id
-          + "（先调用 FIconRegistry.register / registerResource）");
+      throw new IllegalArgumentException("unregistered icon id: " + id
+          + " (call FIconRegistry.register / registerResource first)");
     }
     return SvgNodeBuilder.build(spec, size, color);
   }
@@ -189,7 +189,7 @@ public final class FIconRegistry {
    */
   private static void requireId(String id) {
     if (id == null || id.isBlank()) {
-      throw new IllegalArgumentException("图标 id 不能为空");
+      throw new IllegalArgumentException("icon id must not be blank");
     }
   }
 

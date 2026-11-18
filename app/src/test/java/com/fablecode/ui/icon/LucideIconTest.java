@@ -36,7 +36,7 @@ class LucideIconTest {
       while (matcher.find()) {
         matched++;
       }
-      assertEquals(equalsCount, matched, glyph + " 有属性没被解析：" + markup);
+      assertEquals(equalsCount, matched, glyph + " has attributes that were not parsed: " + markup);
     }
   }
 
@@ -50,9 +50,9 @@ class LucideIconTest {
     while (matcher.find()) {
       attrs.putIfAbsent(matcher.group(1), matcher.group(2));
     }
-    assertEquals("6", attrs.get("x1"), "x1 没解析出来：" + attrs);
-    assertEquals("3", attrs.get("y1"), "y1 没解析出来：" + attrs);
-    assertEquals("6", attrs.get("x2"), "x2 没解析出来：" + attrs);
-    assertEquals("15", attrs.get("y2"), "y2 没解析出来：" + attrs);
+    assertEquals("6", attrs.get("x1"), "x1 was not parsed: " + attrs);
+    assertEquals("3", attrs.get("y1"), "y1 was not parsed: " + attrs);
+    assertEquals("6", attrs.get("x2"), "x2 was not parsed: " + attrs);
+    assertEquals("15", attrs.get("y2"), "y2 was not parsed: " + attrs);
   }
 }

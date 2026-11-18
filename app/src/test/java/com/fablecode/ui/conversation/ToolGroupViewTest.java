@@ -53,7 +53,7 @@ class ToolGroupViewTest {
     fx(() -> {
       ToolGroupView view = new ToolGroupView();
       view.update(List.of(tool("A", "a", ToolState.RUNNING), tool("B", "b", ToolState.COMPLETED)));
-      assertEquals(0, view.rowCount(), "收起时不应创建子行");
+      assertEquals(0, view.rowCount(), "collapsing should not create child rows");
 
       view.setExpanded(true);
       assertEquals(2, view.rowCount());
@@ -61,11 +61,11 @@ class ToolGroupViewTest {
       var second = view.rowAt(1);
 
       view.update(List.of(tool("A", "a", ToolState.RUNNING), tool("B", "b", ToolState.COMPLETED)));
-      assertSame(first, view.rowAt(0), "内容未变化的行应复用");
-      assertSame(second, view.rowAt(1), "内容未变化的行应复用");
+      assertSame(first, view.rowAt(0), "unchanged row should be reused");
+      assertSame(second, view.rowAt(1), "unchanged row should be reused");
 
       view.update(List.of(tool("A", "a", ToolState.RUNNING), tool("B", "b2", ToolState.COMPLETED)));
-      assertSame(first, view.rowAt(0), "只重建变化的行");
+      assertSame(first, view.rowAt(0), "changed row should be rebuilt");
       assertNotSame(second, view.rowAt(1));
     });
   }
@@ -82,7 +82,7 @@ class ToolGroupViewTest {
 
       Label hint = (Label) view.rowAt(0).lookup(".f-status-row-hint");
       assertEquals("mvn compile", hint.getText());
-      assertTrue(hint.isVisible(), "有命令时次级文本要显示");
+      assertTrue(hint.isVisible(), "secondary text should be visible when a command exists");
     });
   }
 }

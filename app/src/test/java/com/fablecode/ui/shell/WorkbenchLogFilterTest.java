@@ -65,7 +65,7 @@ class WorkbenchLogFilterTest {
                     return title instanceof Label label && "agent-stderr".equals(label.getText());
                 })
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("通道菜单里应有 agent-stderr"));
+                .orElseThrow(() -> new AssertionError("agent-stderr channel should have an entry"));
             target.fire();
             root.applyCss();
             root.layout();
@@ -73,11 +73,11 @@ class WorkbenchLogFilterTest {
             var visible = workbench.lookupAll(".fx-log-line").stream()
                 .filter(Node::isVisible)
                 .toList();
-            assertEquals(1, visible.size(), "只应保留 agent-stderr 的日志行");
+            assertEquals(1, visible.size(), "only the agent-stderr log line should be kept");
             Label label = (Label) visible.get(0).lookup(".fx-log-channel");
             assertEquals("[agent-stderr]", label.getText());
             assertFalse(workbench.lookup(".fx-drawer-empty").isVisible(),
-                "有匹配行时不能显示空提示");
+                "should not show an empty hint when there are matching lines");
         });
     }
 }

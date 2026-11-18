@@ -812,7 +812,7 @@ public final class FFlex extends Pane {
   /** 权重必须是非负有限值。 */
   private static void requireFiniteNonNegative(double value, String name) {
     if (!Double.isFinite(value) || value < 0) {
-      throw new IllegalArgumentException(name + " 必须是非负有限值：" + value);
+      throw new IllegalArgumentException(name + " must be a non-negative finite value: " + value);
     }
   }
 }

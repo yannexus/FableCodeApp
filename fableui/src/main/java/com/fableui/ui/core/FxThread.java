@@ -46,7 +46,7 @@ public final class FxThread {
    */
   public static void runOnUi(Runnable action) {
     if (action == null) {
-      throw new NullPointerException("action 不能为 null");
+      throw new NullPointerException("action must not be null");
     }
     if (Platform.isFxApplicationThread()) {
       action.run();
@@ -69,7 +69,7 @@ public final class FxThread {
   public static void checkUiThread(String action) {
     if (!Platform.isFxApplicationThread()) {
       throw new IllegalStateException(
-          "必须在 JavaFX Application Thread 上执行：" + action + "（当前线程：" + Thread.currentThread().getName() + "）");
+          "must be executed on the JavaFX Application Thread: " + action + " (current thread: " + Thread.currentThread().getName() + ")");
     }
   }
 }

@@ -109,7 +109,7 @@ class AppCssGuardTest {
         defined.add(matcher.group(1));
       }
     }
-    assertFalse(defined.isEmpty(), "没有解析到任何 token，检查解析逻辑");
+    assertFalse(defined.isEmpty(), "no tokens were resolved, check the parsing logic");
 
     List<String> missing = new ArrayList<>();
     for (String path : ALL) {
@@ -121,7 +121,7 @@ class AppCssGuardTest {
         }
       }
     }
-    assertTrue(missing.isEmpty(), "引用了未定义的 token（属性会被静默忽略）：" + missing);
+    assertTrue(missing.isEmpty(), "references undefined tokens (attributes will be silently ignored): " + missing);
   }
 
   /** 应用侧样式不许写字体族。 */
@@ -129,7 +129,7 @@ class AppCssGuardTest {
   void fontFamilyOnlyInTypography() throws IOException {
     for (String path : ALL) {
       assertFalse(FONT_FAMILY.matcher(stripComments(read(path))).find(),
-          path + " 出现了 -fx-font-family；字体栈只在框架 typography.css 维护");
+          path + " uses -fx-font-family; the font stack is only maintained in the framework typography.css");
     }
   }
 
@@ -141,7 +141,7 @@ class AppCssGuardTest {
     while (scaleMatcher.find()) {
       scale.add(scaleMatcher.group(1));
     }
-    assertFalse(scale.isEmpty(), "typography.css 没有声明任何字号档位");
+    assertFalse(scale.isEmpty(), "typography.css declares no font sizes");
 
     List<String> offenders = new ArrayList<>();
     for (String path : ALL) {
@@ -154,7 +154,7 @@ class AppCssGuardTest {
       }
     }
     assertTrue(offenders.isEmpty(),
-        "字号不在 typography.css 的阶梯里：" + offenders + "；现有档位 " + scale);
+        "font size is not on the typography.css scale: " + offenders + "; existing scale " + scale);
   }
 
   /** 应用侧样式不许出现色值字面量与旧配色。 */
@@ -164,11 +164,11 @@ class AppCssGuardTest {
       String css = stripComments(read(path));
       Matcher matcher = COLOR_LITERAL.matcher(css);
       if (matcher.find()) {
-        throw new AssertionError(path + " 出现了色值字面量：" + matcher.group().trim());
+        throw new AssertionError(path + " still contains a color literal: " + matcher.group().trim());
       }
       String upper = css.toUpperCase();
       for (String color : BANNED_COLORS) {
-        assertFalse(upper.contains(color), path + " 里仍有旧 FableUI 配色 " + color);
+        assertFalse(upper.contains(color), path + " still has the old FableUI color " + color);
       }
     }
   }
@@ -179,7 +179,7 @@ class AppCssGuardTest {
     Matcher pageClass = Pattern.compile("\\.fx-[a-z0-9-]+")
         .matcher(stripComments(read(COMPONENTS)));
     assertFalse(pageClass.find(),
-        "components.css 出现了页面类 .fx-*；页面样式应放到 pages/*.css");
+        "components.css contains a page class .fx-*; page styles should go to pages/*.css");
   }
 
   /** 去掉注释，避免注释里的示例值干扰判断。 */
@@ -190,7 +190,7 @@ class AppCssGuardTest {
   /** 读 classpath 资源。 */
   private static String read(String path) throws IOException {
     try (InputStream in = AppCssGuardTest.class.getResourceAsStream(path)) {
-      assertTrue(in != null, "找不到样式资源 " + path);
+      assertTrue(in != null, "styles resource not found: " + path);
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
   }

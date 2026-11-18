@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## exe 默认读取 ~/.fablecode（2026-11-18 第九轮）
+
+- 现象：jpackage 产出的 `FableCode.exe` 把配置 / 数据写在映像根目录，而不是 `~/.fablecode`。
+- 根因：`scripts/package-portable.ps1` 无条件给 jpackage 注入 `--java-options -Dfablecode.home=$ROOTDIR`；`AppPaths.appRoot()` 本身默认就是 `user.home/.fablecode`，被该覆盖参数抢先。
+- 修正：打包脚本默认不再注入 `-Dfablecode.home`；新增 `-ImageLocalData` 开关，只有显式要求「数据随映像」时才注入 `$ROOTDIR`。
+- 文档：`README.md`、`docs/DESIGN.md` §9 / §11、`docs/UI_DESIGN.md` 设置页、`docs/RELEASE-0.1.0.md` 同步。
+- 验证：重新生成 `dist/FableCode`（61.6 MB）；`app/FableCode.cfg` 只剩 `jpackage.app-version` / `file.encoding` / `--enable-native-access`，无 `fablecode.home`；离屏启动 exe 后日志写入 `C:\Users\Administrator\.fablecode\data\logs`，`acp_config_loaded path=...\.fablecode\acp\acp.json agents=3`，映像根目录未创建 `acp/`、`data/`；退出码 0。
+- 备份：旧产物已移到 `target/dist-backup-20261118-154143/FableCode/`（含旧 `data/settings.json` 与日志）。
+- 未做：真窗口人工走查；改动**未提交**，等用户确认。
+
 ## 页签状态点移除（2026-11-18 第八轮）
 
 - 需求：取消页签标题前的 dot 状态点。
@@ -103,7 +113,7 @@
 
 ## 配置与日志默认落到 ~/.fablecode、移除内置 Agent 模板（2026-11-16）
 
-- 行为：应用根目录默认 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖且优先级最高，脚本隔离与便携版（`=$ROOTDIR`，数据仍在映像目录）依赖此参数。
+- 行为：应用根目录默认 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖且优先级最高，脚本隔离依赖此参数。便携版默认不再注入该参数，只有打包时加 `-ImageLocalData` 才用 `=$ROOTDIR` 把数据留在映像目录（2026-11-18 第九轮修正）。
 - `src/main/resources/acp.default.json` 已删除，程序不再内置任何 Agent 配置；`acp.json` 缺失或非法时 Agent 列表为空、只记 WARN、不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。
 - 仓库内现存的 `acp/`、`data/` 只是迁移来源备份（gitignored），程序不再读取。迁移核对 21→21 文件一致，并补入上一轮遗漏的 `settings.json.bak`（复制到 `user.home/.fablecode/data/`，SHA256 一致，仓库原文件保留）。
 - 代码提交 `3249ce0`（`feat(config)`），仅本地、未 push；本轮只同步文档，不改 Java / 测试代码。
@@ -351,7 +361,7 @@
   选择文件夹后由 `switchWorkspace` 重建会话并恢复发送。历史会话双击时即使当前无工作区也会按其 cwd 切换。
 - 新增 `SessionComposerWorkspaceTest`；`resolveStartupWorkspace` 的空工作区分支由离屏图（`target/portable-empty2.png`）验证。
 - 新增 `scripts/package-portable.ps1`：`mvn package` → 复制 runtime 依赖到 `target/package` → `jlink` 裁剪 → `jpackage --type app-image --runtime-image`，产物 `dist/FableCode`（**61.5 MB**，内嵌 JDK 25.0.4.1 / 10 个模块）；脚本校验 JDK 25 与产物 `runtime/release`，`-Clean` 带重试清理旧 `dist` 与 runtime，`-FullRuntime` 可退回完整运行时排障。
-- 启动配置写入 `-Dfablecode.home=$ROOTDIR`：覆盖默认根目录 `~/.fablecode`（优先级最高），`acp/` 与 `data/` 固定在便携目录内，不写注册表、不依赖启动工作目录；非便携运行时默认根目录为 `~/.fablecode`，仓库内 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取；`--enable-native-access=ALL-UNNAMED` 按非模块化 classpath 写法。
+- 启动配置写入 `-Dfablecode.home=$ROOTDIR`：覆盖默认根目录 `~/.fablecode`（优先级最高），`acp/` 与 `data/` 固定在便携目录内，不写注册表、不依赖启动工作目录；非便携运行时默认根目录为 `~/.fablecode`，仓库内 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取；`--enable-native-access=ALL-UNNAMED` 按非模块化 classpath 写法。（2026-11-18 第九轮起默认不再写入，仅 `-ImageLocalData` 打包保留此行为。）
 - 发布说明 `docs/RELEASE-0.1.0.md`；`docs/DESIGN.md` §11 的示例命令替换为实际脚本与参数说明。
 - 验收（2026-11-13）：复制到含空格路径启动、清空 `JAVA_HOME`/PATH 后启动、离屏出图、无 CLI 生产模式、关闭窗口后本进程与本次 `opencode` 子进程退出、`data/` 落在映像根 —— 全部通过；日志 `java=25.0.4.1` 与产物 `JAVA_VERSION="25.0.4.1"` 一致。
 - 未覆盖：全新无 JDK 虚拟机、只读目录降级、`acp/` 首次创建的手工走查；无签名与图标。JavaFX 仍为 classpath 分发。

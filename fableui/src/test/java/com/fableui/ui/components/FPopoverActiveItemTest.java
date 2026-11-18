@@ -50,10 +50,10 @@ class FPopoverActiveItemTest {
             root.applyCss();
             root.layout();
 
-            assertFalse(popover.items().isEmpty(), "菜单应有条目");
+            assertFalse(popover.items().isEmpty(), "menu should have entries");
             for (PopoverItem item : popover.items()) {
                 assertFalse(item.getPseudoClassStates().contains(ACTIVE),
-                    "展开时不应预选任何菜单行");
+                    "should not preselect any menu row when expanded");
             }
 
             Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN,
@@ -61,9 +61,9 @@ class FPopoverActiveItemTest {
             long active = popover.items().stream()
                 .filter(item -> item.getPseudoClassStates().contains(ACTIVE))
                 .count();
-            assertEquals(1, active, "按下方向键后应只有一行高亮");
+            assertEquals(1, active, "pressing the down key should highlight only one row");
             assertTrue(popover.items().get(0).getPseudoClassStates().contains(ACTIVE),
-                "第一次按下应高亮第一行");
+                "first press should highlight the first row");
 
             popover.dispose();
         });
@@ -90,10 +90,10 @@ class FPopoverActiveItemTest {
 
             javafx.scene.layout.Region body =
                 (javafx.scene.layout.Region) popover.card().lookup(".f-popover-body");
-            assertNotNull(body, "浮层应有内容区");
+            assertNotNull(body, "popover should have a content area");
             for (PopoverItem item : popover.items()) {
                 assertTrue(item.getWidth() <= body.getWidth() + 0.5,
-                    "菜单行宽 " + item.getWidth() + " 超出内容区 " + body.getWidth());
+                    "menu row width " + item.getWidth() + " exceeds content area " + body.getWidth());
             }
             popover.dispose();
         });

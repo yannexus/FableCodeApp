@@ -157,7 +157,7 @@ public final class FFieldRow extends GridPane {
    */
   public FFieldRow labelWidth(double width) {
     if (width < 0) {
-      throw new IllegalArgumentException("labelWidth 不能为负：" + width);
+      throw new IllegalArgumentException("labelWidth must not be negative: " + width);
     }
     labelColumn.setMinWidth(Math.min(120, width));
     labelColumn.setPrefWidth(width);

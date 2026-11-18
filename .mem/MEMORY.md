@@ -398,6 +398,7 @@
   旧文档 §8.1「不响应点击 / 悬停 / 选中」已作废（DOC-REVISIONS 有记录）。
 - **状态栏显示文件页签路径（2026-11-18 第七轮）**：文件页签激活时显示仓库内相对路径，修改时追加 ` · Modified`；Copy path 是状态栏右侧无底无边按钮（与 Drawer / Git 同款），复制绝对路径，非文件页签隐藏。第六轮「状态栏不显示文件路径」的决定已撤销：文件顶部 `file-crumb` 同轮删除，路径与 Modified 需要状态栏承载。
 - **页签不显示状态点（2026-11-18 第八轮）**：`FTabItem.Status` / `statusProperty` 已删除，`FTabBar.TabView` 只渲染图标 + 标题 + 关闭；文件修改由状态栏 ` · Modified` 表达，运行 / 等待 / 失败由会话头表达。不要再往页签加圆点。
+- **exe 默认读 `~/.fablecode`（2026-11-18 第九轮）**：`scripts/package-portable.ps1` 不再默认注入 `-Dfablecode.home=$ROOTDIR`；jpackage 产物与开发运行、CLI 一致，配置 / 数据都在 `user.home/.fablecode`。只有显式 `-ImageLocalData` 打包才把 `acp/`、`data/` 固定在映像目录。排查「exe 不读用户配置」先看 `app/FableCode.cfg` 的 `[JavaOptions]`。
 - **`preview-ui.ps1` 新增 `-Force`**：透传 `-Dfablecode.shot.force=<selector>:<pseudo>`，交互态截图不用再手拼 java 命令。
   本机 maven 偶尔在 BUILD SUCCESS 后仍返回 1（PATH 里有失效项打印「系统找不到指定的路径」），脚本的
   `$LASTEXITCODE` 守卫会因此提前退出；需要出图时直接用 `app\target\ui-classpath.txt` 跑 `java`。

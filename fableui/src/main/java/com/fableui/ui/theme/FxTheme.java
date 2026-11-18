@@ -57,9 +57,9 @@ public final class FxTheme {
    */
   public static FxTheme of(String id, boolean dark, List<String> stylesheets) {
     if (id == null || id.isBlank()) {
-      throw new IllegalArgumentException("主题 id 不能为空");
+      throw new IllegalArgumentException("theme id must not be blank");
     }
-    Objects.requireNonNull(stylesheets, "stylesheets 不能为 null");
+    Objects.requireNonNull(stylesheets, "stylesheets must not be null");
     return new FxTheme(id, dark, stylesheets);
   }
 
@@ -73,7 +73,7 @@ public final class FxTheme {
    */
   public static FxTheme custom(String id, String stylesheet, boolean dark) {
     if (stylesheet == null || stylesheet.isBlank()) {
-      throw new IllegalArgumentException("自定义主题必须提供 stylesheet");
+      throw new IllegalArgumentException("custom theme must provide a stylesheet");
     }
     return new FxTheme(id, dark, List.of(stylesheet));
   }

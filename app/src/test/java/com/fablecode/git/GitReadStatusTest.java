@@ -64,7 +64,7 @@ class GitReadStatusTest {
         var paths = status.changes().stream()
                 .map(line -> GitPaths.parse(line.substring(2)))
                 .toList();
-        assertEquals(2, paths.size(), "未跟踪目录应展开成两个文件：" + status.changes());
+        assertEquals(2, paths.size(), "untracked directory should expand into two files: " + status.changes());
         assertTrue(paths.contains("components/A.java"), paths.toString());
         assertTrue(paths.contains("components/B.java"), paths.toString());
     }

@@ -75,13 +75,13 @@ class FButtonHeightTest {
       root.layout();
 
       // auto：宽度落在计算出的 pref 宽（布局按像素向上取整），并随文案变长。
-      assertTrue(shortButton.getWidth() > shortButton.getHeight(), "文字按钮宽度应大于高度");
-      assertTrue(longButton.getWidth() > shortButton.getWidth(), "文案更长时宽度应更大");
+      assertTrue(shortButton.getWidth() > shortButton.getHeight(), "text button width should be greater than height");
+      assertTrue(longButton.getWidth() > shortButton.getWidth(), "width should be greater when the text is longer");
       assertEquals(Math.ceil(shortButton.prefWidth(-1)), shortButton.getWidth(), 0.01,
-          "未设置宽度时应落在计算出的 pref 宽（像素向上取整）");
+          "when no width is set it should fall back to the computed pref width (round up to integer pixels)");
 
       // 固定宽：Region 标准属性仍然有效（不参与 set > CSS 的语义通道）。
-      assertEquals(120, fixed.getWidth(), 0.01, "setPrefWidth 应生效");
+      assertEquals(120, fixed.getWidth(), 0.01, "setPrefWidth should take effect");
     });
   }
 
@@ -90,11 +90,11 @@ class FButtonHeightTest {
   void noSizeEnumsOrTierApiRemain() {
     for (Class<?> nested : FButton.class.getDeclaredClasses()) {
       assertFalse("Size".equals(nested.getSimpleName()) || "IconSize".equals(nested.getSimpleName()),
-          "FButton 不允许再出现尺寸档枚举：" + nested.getSimpleName());
+          "FButton should no longer have size enum entries: " + nested.getSimpleName());
     }
     assertThrows(NoSuchMethodException.class, () -> FButton.class.getMethod("mini"),
-        "mini() 已删除，改 buttonHeight(24) 或 CSS");
+        "mini() has been deleted, use buttonHeight(24) or CSS");
     assertThrows(NoSuchMethodException.class, () -> FButton.class.getMethod("size"),
-        "size() 已删除，改 buttonHeight(...) / boxSize(...) 或 CSS");
+        "size() has been deleted, use buttonHeight(...) / boxSize(...) or CSS");
   }
 }

@@ -70,7 +70,8 @@ class UiFrameworkBoundaryTest {
       }
     }
     assertTrue(violations.isEmpty(),
-        "框架包出现应用依赖（组件将无法单独抽出）：\n" + String.join("\n", violations));
+        "framework package has application dependencies (components cannot be extracted standalone):\n"
+            + String.join("\n", violations));
   }
 
   /** 框架代码不读取应用自己的系统属性。 */
@@ -85,13 +86,13 @@ class UiFrameworkBoundaryTest {
       }
     }
     assertTrue(violations.isEmpty(),
-        "框架代码不得读取应用系统属性，运行模式请走 FxTestMode：\n"
+        "framework code must not read application system properties, use FxTestMode instead:\n"
             + String.join("\n", violations));
   }
 
   /** 枚举框架包下的源文件（含 {@code ui} 根目录下的类）。 */
   private static List<Path> frameworkSources() throws IOException {
-    assertTrue(Files.isDirectory(SOURCE_ROOT), "找不到源码根：" + SOURCE_ROOT.toAbsolutePath());
+    assertTrue(Files.isDirectory(SOURCE_ROOT), "source root not found: " + SOURCE_ROOT.toAbsolutePath());
     Path uiRoot = SOURCE_ROOT.resolve("com/fableui/ui");
     List<Path> files = new ArrayList<>();
     try (Stream<Path> rootFiles = Files.list(uiRoot)) {
@@ -99,7 +100,7 @@ class UiFrameworkBoundaryTest {
     }
     for (String pkg : FRAMEWORK_PACKAGES) {
       Path dir = uiRoot.resolve(pkg);
-      assertTrue(Files.isDirectory(dir), "缺少框架包：" + dir);
+      assertTrue(Files.isDirectory(dir), "missing framework package: " + dir);
       try (Stream<Path> packageFiles = Files.walk(dir)) {
         packageFiles.filter(path -> path.toString().endsWith(".java")).forEach(files::add);
       }

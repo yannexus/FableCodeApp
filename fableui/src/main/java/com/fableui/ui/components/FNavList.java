@@ -109,7 +109,7 @@ public class FNavList extends VBox {
   public Item addItem(String id, String text, Node icon) {
     Objects.requireNonNull(id, "id");
     if (items.containsKey(id)) {
-      throw new IllegalArgumentException("导航项 id 重复：" + id);
+      throw new IllegalArgumentException("nav item id already registered: " + id);
     }
     Item item = new Item(id, text, icon, this::select);
     items.put(id, item);
@@ -129,7 +129,7 @@ public class FNavList extends VBox {
    */
   public void select(String id) {
     if (id != null && !items.containsKey(id)) {
-      throw new IllegalArgumentException("导航列表没有这个 id：" + id);
+      throw new IllegalArgumentException("nav list has no such id: " + id);
     }
     selectedId.set(id);
   }

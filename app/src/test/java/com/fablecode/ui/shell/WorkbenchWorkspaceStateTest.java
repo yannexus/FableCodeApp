@@ -20,14 +20,14 @@ class WorkbenchWorkspaceStateTest {
     @Test
     void emptyFolderCountsAsOpenWorkspace() {
         assertTrue(Workbench.hasOpenWorkspace(emptyFolder, false, true),
-            "空文件夹有真实根目录，必须视为已打开");
+            "an empty folder should be treated as an open root");
         assertFalse(Workbench.hasOpenWorkspace(null, false, true),
-            "没有根目录且没有预览文件时才显示 No folder open");
+            "no root and no preview file means No folder open");
         assertFalse(Workbench.hasOpenWorkspace(emptyFolder.resolve("missing"), false, true),
-            "目录已被删除时不能继续按已打开处理");
+            "deleted directory should not be treated as open");
         assertTrue(Workbench.hasOpenWorkspace(null, true, true),
-            "预览 fixture 已注入文件时仍按已打开处理");
+            "preview fixture injected file should still be treated as open");
         assertFalse(Workbench.hasOpenWorkspace(emptyFolder, false, false),
-            "扫描失败时不能把空树当成有效工作区");
+            "scan failure should not treat an empty tree as a valid workspace");
     }
 }

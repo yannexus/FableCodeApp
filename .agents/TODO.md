@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · exe 默认读取 ~/.fablecode（第九轮）
+
+- [x] 定位根因：`scripts/package-portable.ps1` 无条件注入 `--java-options -Dfablecode.home=$ROOTDIR`，覆盖了 `AppPaths.appRoot()` 的默认 `user.home/.fablecode`。
+- [x] 修正打包脚本：默认不写 `fablecode.home`；新增 `-ImageLocalData` 开关，仅显式要求数据随映像时才注入 `$ROOTDIR`。
+- [x] 同步文档：`README.md`、`docs/DESIGN.md`、`docs/UI_DESIGN.md`、`docs/RELEASE-0.1.0.md`、`docs/HANDOFF.md`。
+- [x] 重新打包并验证：`dist/FableCode/app/FableCode.cfg` 无 `fablecode.home`；离屏启动 exe 后日志与 `acp.json` 均来自 `~/.fablecode`，映像根目录未创建 `acp/`、`data/`；退出码 0。
+- [ ] 后续：真窗口人工走查；确认旧 `target/dist-backup-20261118-154143/FableCode/` 是否可删除。
+
 ## 2026-11-18 · 页签状态点移除（第八轮）
 
 - [x] 移除页签状态点 API：`fableui/src/main/java/com/fableui/ui/components/FTabItem.java` 删除 `Status` 枚举、`status` 属性与 `statusProperty` / `status()` / `status(...)`。

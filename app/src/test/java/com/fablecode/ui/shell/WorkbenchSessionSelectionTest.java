@@ -57,7 +57,7 @@ class WorkbenchSessionSelectionTest {
             root.layout();
 
             assertFalse(view.lookupAll(".fx-session-row-active").iterator().hasNext(),
-                "没有会话页签时列表不能自动选中第一行");
+                "session tab list should not auto-select the first row without tabs");
         });
     }
 
@@ -76,14 +76,14 @@ class WorkbenchSessionSelectionTest {
             root.applyCss();
             root.layout();
             assertTrue(workbench.lookupAll(".fx-session-row-active").iterator().hasNext(),
-                "会话页签打开时列表应有选中行");
+                "conversation tab should select a row when opened");
 
             FTabBar tabBar = (FTabBar) workbench.lookup(".f-tab-bar");
-            assertTrue(tabBar.removeTab("session"), "应能关闭会话页签");
+            assertTrue(tabBar.removeTab("session"), "should be able to close the conversation tab");
             root.applyCss();
             root.layout();
             assertFalse(workbench.lookupAll(".fx-session-row-active").iterator().hasNext(),
-                "没有会话页签后列表不能残留选中行");
+                "session tab list should not keep a stale selection after closing tabs");
         });
     }
 

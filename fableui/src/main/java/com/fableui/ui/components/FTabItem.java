@@ -60,7 +60,7 @@ public final class FTabItem {
    */
   public FTabItem(String id, String title) {
     if (id == null || id.isBlank()) {
-      throw new IllegalArgumentException("页签 id 不能为空白");
+      throw new IllegalArgumentException("tab id must not be blank");
     }
     this.id = id;
     this.title.set(Objects.requireNonNull(title, "title"));

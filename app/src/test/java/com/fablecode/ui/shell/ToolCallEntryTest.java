@@ -60,10 +60,10 @@ class ToolCallEntryTest {
         assertEquals(ToolState.COMPLETED, activity.state());
         assertEquals(ToolKind.COMMAND, activity.kind());
         assertEquals("2.5s", activity.duration());
-        assertEquals("build", activity.target(), "命令分项显示任务描述，而不是命令行");
+        assertEquals("build", activity.target(), "command segments should show the task description, not the command line");
         assertTrue(activity.detailLines().stream().anyMatch(line -> line.contains("BUILD SUCCESS")));
         assertEquals("mvn -q -DskipTests compile", activity.detailLines().getFirst(),
-            "命令原文只在 detail，且不带 input 前缀");
+            "the command text only appears in detail and is not prefixed with input");
     }
 
     /**
@@ -77,7 +77,7 @@ class ToolCallEntryTest {
 
         ToolActivity activity = entry.toActivity();
         assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_COMMAND_RAN), activity.displayName());
-        assertEquals("pnpm test", activity.target(), "无描述时 Ran 后显示命令原文");
+        assertEquals("pnpm test", activity.target(), "without a description, Ran should show the command text");
         assertTrue(activity.detailLines().contains("pnpm test"));
     }
 
@@ -121,8 +121,8 @@ class ToolCallEntryTest {
                 "completed", ROOT.toString(), "python - <<'EOF' ...", "", List.of()), START);
 
         ToolActivity activity = entry.toActivity();
-        assertEquals("删除截断文案与多余空行", activity.target(), "行上显示任务描述");
-        assertEquals("python - <<'EOF' ...", activity.command(), "命令作为次级文本保留");
+        assertEquals("删除截断文案与多余空行", activity.target(), "task description should be shown on the row");
+        assertEquals("python - <<'EOF' ...", activity.command(), "command should be kept as secondary text");
         assertEquals("python - <<'EOF' ...", activity.detailLines().getFirst());
     }
 
@@ -137,7 +137,7 @@ class ToolCallEntryTest {
 
         ToolActivity activity = entry.toActivity();
         assertEquals("mvn -q compile", activity.target());
-        assertEquals("", activity.command(), "行上已经是命令，不再重复显示");
+        assertEquals("", activity.command(), "command already shown on the row, no need to repeat");
     }
 
     /**

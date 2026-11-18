@@ -22,7 +22,7 @@ class MarkdownParserTest {
      * 纯文本解析为单个段落。
      */
     @Test
-    @DisplayName("普通段落解析为一个 Paragraph")
+    @DisplayName("Plain paragraph parses as a Paragraph")
     void parsesSingleParagraph() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("Hello world.");
         assertEquals(1, blocks.size());
@@ -35,7 +35,7 @@ class MarkdownParserTest {
      * 空输入返回空列表（不是含空段落的列表）。
      */
     @Test
-    @DisplayName("空输入返回空列表")
+    @DisplayName("Empty input returns an empty list")
     void emptyInputYieldsNoBlocks() {
         assertTrue(MarkdownParser.parse("").isEmpty());
         assertTrue(MarkdownParser.parse(null).isEmpty());
@@ -46,7 +46,7 @@ class MarkdownParserTest {
      * 三级标题被识别为 Heading，且不保留 # 前缀。
      */
     @Test
-    @DisplayName("标题去掉 # 前缀")
+    @DisplayName("Heading strips the # prefix")
     void parsesHeading() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("### Permission round-trip");
         MarkdownBlock.Heading heading = assertInstanceOf(MarkdownBlock.Heading.class, blocks.get(0));
@@ -57,7 +57,7 @@ class MarkdownParserTest {
      * 无序与有序列表项分别识别，序号保留在模型中。
      */
     @Test
-    @DisplayName("有序/无序列表项分别识别")
+    @DisplayName("Ordered and unordered list items are recognized separately")
     void parsesLists() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("""
                 - first
@@ -79,7 +79,7 @@ class MarkdownParserTest {
      * 围栏代码块保留缩进与换行，并解析语言与标题。
      */
     @Test
-    @DisplayName("围栏代码块保留缩进并解析语言/标题")
+    @DisplayName("Fenced code block keeps indentation and parses language / title")
     void parsesCodeFence() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("""
                 ```java ChatPanel.java
@@ -99,7 +99,7 @@ class MarkdownParserTest {
      * 未闭合围栏（流式增量中间态）按「到文末为止」解析，不能抛异常也不能吞掉内容。
      */
     @Test
-    @DisplayName("未闭合围栏按流式中间态处理")
+    @DisplayName("Unclosed fence handled as streaming intermediate state")
     void unclosedFenceIsTolerated() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("```java\nint a = 1;");
         MarkdownBlock.CodeFence fence = assertInstanceOf(MarkdownBlock.CodeFence.class,
@@ -111,7 +111,7 @@ class MarkdownParserTest {
      * 行内代码与加粗被拆成独立片段，标记符号不进入文本。
      */
     @Test
-    @DisplayName("行内代码与加粗拆分为独立片段")
+    @DisplayName("Inline code and bold split into independent fragments")
     void parsesInlineSpans() {
         List<MarkdownInline> inlines = MarkdownParser.inline(
                 "wire it to `session/cancel` and keep **AcpClient** safe");
@@ -127,7 +127,7 @@ class MarkdownParserTest {
      * 未闭合的行内标记按普通字符保留（流式增量期间不能吞掉后文）。
      */
     @Test
-    @DisplayName("未闭合的行内标记按普通字符保留")
+    @DisplayName("Unclosed inline marks are kept as plain text")
     void unclosedInlineMarkersAreKept() {
         List<MarkdownInline> inlines = MarkdownParser.inline("a `b and **c");
         assertEquals("a `b and **c", plainOf(inlines));
@@ -137,7 +137,7 @@ class MarkdownParserTest {
      * 不支持的语法（链接、斜体、表格）降级为可读文本，不丢内容。
      */
     @Test
-    @DisplayName("不支持的语法降级为可读文本")
+    @DisplayName("Unsupported syntax falls back to readable text")
     void unsupportedSyntaxStaysReadable() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("[link](https://example.com) *it*");
         assertEquals("[link](https://example.com) *it*", plainOf(
@@ -148,7 +148,7 @@ class MarkdownParserTest {
      * 段内软换行合并为空格，段落之间彼此独立。
      */
     @Test
-    @DisplayName("段内软换行合并、段落之间独立")
+    @DisplayName("Soft line breaks merge within a paragraph, paragraphs stay separate")
     void softWrapsJoinWithinParagraph() {
         List<MarkdownBlock> blocks = MarkdownParser.parse("line one\nline two\n\nsecond para");
         assertEquals(2, blocks.size());

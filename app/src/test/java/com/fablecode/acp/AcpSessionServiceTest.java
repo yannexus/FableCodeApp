@@ -87,10 +87,10 @@ class AcpSessionServiceTest {
         respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
         respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\",\"options\":[{\"value\":\"a\"},{\"value\":\"b\"}],\"currentValue\":\"a\"}]}");
         assertEquals(new AcpSessionService.Event.Models(List.of("a", "b"), "a"), take());
-        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "预加载不应上报 Started 或聊天终态");
+        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "preload should not emit Started or a terminal chat state");
         service.prepareAgent("");
         assertEquals(new AcpSessionService.Event.Models(List.of("a", "b"), "a"), take(),
-                "重复选择应复用空会话而不是再建会话");
+                "re-selecting should reuse the empty session instead of creating a new one");
         service.selectModel("b");
         JsonNode change = request("session/set_config_option");
         assertEquals("s1", change.path("params").path("sessionId").asText());
@@ -217,7 +217,7 @@ class AcpSessionServiceTest {
         assertEquals(new AcpSessionService.Event.Models(
                 List.of("gpt-4o", "claude-sonnet-4"), "gpt-4o"), take());
         assertEquals(new AcpSessionService.Event.Cancelled(), take());
-        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "取消后不应再发 Completed");
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "cancel should not emit Completed");
     }
 
     /**
@@ -242,14 +242,14 @@ class AcpSessionServiceTest {
         assertEquals(new AcpSessionService.Event.Cancelled(), take());
         request("session/cancel");
         service.send("second");
-        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "第二轮应等待旧 prompt 收尾");
+        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "second round should wait for the previous prompt to finish");
 
         respond(firstPrompt, "{\"stopReason\":\"cancelled\"}");
         JsonNode secondPrompt = request("session/prompt");
         respond(secondPrompt, "{\"stopReason\":\"end_turn\"}");
 
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
-        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "旧回合不得污染第二轮终态");
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "the previous round must not pollute the second round terminal state");
     }
 
     /**
@@ -442,7 +442,7 @@ class AcpSessionServiceTest {
         JsonNode response = MAPPER.readTree(agentReader.readLine());
         assertEquals("allow-once",
                 response.path("result").path("outcome").path("optionId").asText());
-        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "自动放行不应再弹审批");
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "auto-approval should not prompt again");
 
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
@@ -471,7 +471,7 @@ class AcpSessionServiceTest {
         JsonNode response = MAPPER.readTree(agentReader.readLine());
         assertEquals("reject-once",
                 response.path("result").path("outcome").path("optionId").asText());
-        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "自动拒绝不应再弹审批");
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "auto-rejection should not prompt again");
 
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
@@ -545,11 +545,11 @@ class AcpSessionServiceTest {
                 permissionResponse = line;
             }
         }
-        assertTrue(sawCancel, "应发出 session/cancel 通知");
-        assertNotNull(permissionResponse, "权限请求应收到 cancelled 应答");
+        assertTrue(sawCancel, "should emit the session/cancel notification");
+        assertNotNull(permissionResponse, "permission request should receive the cancelled response");
         assertEquals("cancelled",
                 permissionResponse.path("result").path("outcome").path("outcome").asText());
-        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "取消后不应出现第二个终态");
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "cancel should not produce another terminal state");
 
         respond(prompt, "{\"stopReason\":\"cancelled\"}");
     }
@@ -565,7 +565,7 @@ class AcpSessionServiceTest {
                 () -> new AcpConfig(1, "missing", List.of()),
                 Path.of(".").toAbsolutePath().normalize(),
                 (profile, cwd, updates, permissions, stderr) -> {
-                    throw new AssertionError("无 Agent 时不应启动客户端");
+                    throw new AssertionError("should not start client when no agent is available");
                 });
 
         service.send("hello");
@@ -615,7 +615,7 @@ class AcpSessionServiceTest {
      */
     private JsonNode request(String method) throws IOException {
         String line = agentReader.readLine();
-        assertNotNull(line, "等待 " + method + " 请求超时");
+        assertNotNull(line, "timed out waiting for " + method + " request");
         JsonNode request = MAPPER.readTree(line);
         assertEquals(method, request.path("method").asText());
         return request;
@@ -714,7 +714,7 @@ class AcpSessionServiceTest {
      */
     private AcpSessionService.Event take() throws InterruptedException {
         AcpSessionService.Event event = events.poll(5, TimeUnit.SECONDS);
-        assertNotNull(event, "等待服务事件超时");
+        assertNotNull(event, "timed out waiting for service event");
         return event;
     }
 }

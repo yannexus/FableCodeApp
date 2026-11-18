@@ -118,7 +118,7 @@ public final class FGrid extends Pane {
    */
   public FGrid(int columns) {
     if (columns <= 0) {
-      throw new IllegalArgumentException("columns 必须大于 0：" + columns);
+      throw new IllegalArgumentException("columns must be greater than 0: " + columns);
     }
     this.columns = columns;
     this.columnWeights = new double[columns];
@@ -168,12 +168,12 @@ public final class FGrid extends Pane {
   public FGrid columnWeights(double... weights) {
     Objects.requireNonNull(weights, "weights");
     if (weights.length != columns) {
-      throw new IllegalArgumentException("权重数量必须等于列数：" + columns);
+      throw new IllegalArgumentException("weight count must equal column count: " + columns);
     }
     double[] copy = new double[columns];
     for (int i = 0; i < columns; i++) {
       if (!Double.isFinite(weights[i]) || weights[i] <= 0) {
-        throw new IllegalArgumentException("列权重必须是正有限值：" + weights[i]);
+        throw new IllegalArgumentException("column weights must be positive finite values: " + weights[i]);
       }
       copy[i] = weights[i];
     }
@@ -295,16 +295,16 @@ public final class FGrid extends Pane {
   public FGrid add(Node node, int row, int column, int rowSpan, int columnSpan) {
     Objects.requireNonNull(node, "node");
     if (row < 0 || column < 0) {
-      throw new IllegalArgumentException("row / column 不能为负");
+      throw new IllegalArgumentException("row / column must not be negative");
     }
     if (rowSpan < 1 || columnSpan < 1) {
-      throw new IllegalArgumentException("rowSpan / columnSpan 必须大于 0");
+      throw new IllegalArgumentException("rowSpan / columnSpan must be greater than 0");
     }
     if (column + columnSpan > columns) {
-      throw new IllegalArgumentException("单元格超出列范围：" + column + "+" + columnSpan);
+      throw new IllegalArgumentException("cell " + column + "+" + columnSpan + " is out of column range");
     }
     if (cellByNode.containsKey(node)) {
-      throw new IllegalArgumentException("节点已在该网格中");
+      throw new IllegalArgumentException("node is already in the grid");
     }
     Cell cell = new Cell(node, row, column, rowSpan, columnSpan);
     cells.add(cell);

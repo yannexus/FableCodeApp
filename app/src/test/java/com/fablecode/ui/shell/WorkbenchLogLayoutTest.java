@@ -54,11 +54,11 @@ class WorkbenchLogLayoutTest {
             root.layout();
 
             var times = workbench.lookupAll(".fx-log-time");
-            assertFalse(times.isEmpty(), "failed 场景应包含日志时间列");
+            assertFalse(times.isEmpty(), "failed scenario should include log time column");
             for (Node node : times) {
                 Label label = (Label) node;
                 assertTrue(label.getWidth() + 0.5 >= label.prefWidth(-1),
-                    "日志时间被截断: " + label.getText()
+                    "log time was truncated: " + label.getText()
                         + " width=" + label.getWidth() + " pref=" + label.prefWidth(-1));
             }
         });
@@ -75,18 +75,18 @@ class WorkbenchLogLayoutTest {
             root.layout();
 
             var channels = workbench.lookupAll(".fx-log-channel");
-            assertFalse(channels.isEmpty(), "failed 场景应包含日志通道列");
+            assertFalse(channels.isEmpty(), "failed scenario should include log channel column");
             for (Node node : channels) {
                 Label label = (Label) node;
                 assertEquals(label.prefWidth(-1), label.getWidth(), 1.0,
-                    "通道列不应被固定宽度拉长: " + label.getText());
+                    "channel column should not be stretched to a fixed width: " + label.getText());
             }
 
             Set<Double> messageXs = new HashSet<>();
             for (Node node : workbench.lookupAll(".fx-log-msg")) {
                 messageXs.add(Math.round(node.localToScene(0, 0).getX() * 2) / 2.0);
             }
-            assertTrue(messageXs.size() > 1, "不同长度的通道名应让消息起点错开");
+            assertTrue(messageXs.size() > 1, "different channel name lengths should offset message starts");
         });
     }
 }

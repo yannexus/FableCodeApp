@@ -93,16 +93,16 @@ final class SvgParser {
    */
   static SvgSpec parse(String svgText) {
     if (svgText == null || svgText.isBlank()) {
-      throw new UnsupportedSvgException("SVG 文本为空");
+      throw new UnsupportedSvgException("SVG text must not be empty");
     }
     Document document = parseDocument(svgText);
     org.w3c.dom.Element root = document.getDocumentElement();
     if (root == null) {
-      throw new UnsupportedSvgException("SVG 没有根元素");
+      throw new UnsupportedSvgException("SVG must have a root element");
     }
     String tag = root.getTagName().toLowerCase(Locale.ROOT);
     if (!"svg".equals(tag)) {
-      throw new UnsupportedSvgException("根元素必须是 <svg>，实际是 <" + tag + ">");
+      throw new UnsupportedSvgException("root element must be <svg>, actual is <" + tag + ">");
     }
     double[] viewBox = readViewBox(root);
     checkPreserveAspectRatio(root);
@@ -115,7 +115,7 @@ final class SvgParser {
       }
     }
     if (children.isEmpty()) {
-      throw new UnsupportedSvgException("<svg> 里没有任何可绘制的元素");
+      throw new UnsupportedSvgException("<svg> contains no drawable element");
     }
     SvgSpec.Element svg = new SvgSpec.Element("svg", Map.of(), rootStyle, List.of(),
         parseOpacity(root), children);
@@ -134,7 +134,7 @@ final class SvgParser {
     try {
       return newBuilder().parse(new InputSource(new StringReader(svgText)));
     } catch (SAXException | IOException exception) {
-      throw new UnsupportedSvgException("SVG 语法错误：" + exception.getMessage(), exception);
+      throw new UnsupportedSvgException("SVG syntax error: " + exception.getMessage(), exception);
     }
   }
 
@@ -155,7 +155,7 @@ final class SvgParser {
       factory.setExpandEntityReferences(false);
       return factory.newDocumentBuilder();
     } catch (ParserConfigurationException exception) {
-      throw new UnsupportedSvgException("XML 解析器初始化失败", exception);
+      throw new UnsupportedSvgException("failed to initialize the XML parser", exception);
     }
   }
 
@@ -201,7 +201,7 @@ final class SvgParser {
     double opacity = parseOpacity(element);
     if (!"g".equals(tag)) {
       if (!elementChildren(element).isEmpty()) {
-        throw new UnsupportedSvgException("<" + tag + "> 不支持子元素（SVG 形状是叶子节点）");
+        throw new UnsupportedSvgException("<" + tag + "> does not support child elements (SVG shapes are leaf nodes)");
       }
       return new SvgSpec.Element(tag, geometryAttributes(element), style, transforms, opacity, List.of());
     }
@@ -223,15 +223,15 @@ final class SvgParser {
    */
   private static UnsupportedSvgException rejectElement(String tag) {
     String hint = switch (tag) {
-      case "use", "symbol" -> "图标 sprite 请拆成单文件逐个注册（sprite 的 <use href=\"#id\"> 需要文档级 id 解析）";
-      case "defs" -> "<defs> 里的渐变 / 图案 / 蒙版 / 内联 CSS 都不支持；图标应为单色实色，必要时改导出设置";
-      case "style" -> "内联 CSS 不支持：Figma 导出请勾「Presentation attributes」，Illustrator 另存时选「演示属性」";
-      case "text" -> "文字请先转轮廓（outline）再导出";
-      case "image" -> "位图请直接用 ImageView，SVG 只用于矢量图标";
-      case "foreignObject" -> "不支持 foreignObject（内嵌 HTML）";
-      default -> "暂不支持该元素";
+      case "use", "symbol" -> "split the sprite into single files and register each individually (sprite <use href> needs document-level id resolution)";
+      case "defs" -> "gradients / patterns / masks are not supported; export icons as solid single-color and rasterize gradients to images";
+      case "style" -> "inline CSS is not supported";
+      case "text" -> "convert text to outlines before exporting";
+      case "image" -> "use ImageView for bitmaps; SVG is only for vector icons";
+      case "foreignObject" -> "foreignObject (inline HTML) is not supported";
+      default -> "element is not supported";
     };
-    return new UnsupportedSvgException("不支持的元素 <" + tag + ">：" + hint);
+    return new UnsupportedSvgException("unsupported element <" + tag + ">: " + hint);
   }
 
   /**
@@ -258,15 +258,15 @@ final class SvgParser {
         continue;
       }
       if (UNSUPPORTED_PRESENTATION.contains(name)) {
-        throw new UnsupportedSvgException("元素 <" + tag + "> 的属性 " + name
-            + " 暂不支持（会影响外观，框架不静默跳过）：请改用等价的 fill / stroke / opacity 属性写法");
+        throw new UnsupportedSvgException("element <" + tag + "> uses unsupported attribute " + name
+            + " (it affects rendering, the framework does not silently skip); use an equivalent fill / stroke / opacity attribute instead");
       }
       if (name.indexOf(':') >= 0) {
         // 带命名空间前缀的编辑器元数据（inkscape:label / sodipodi:nodetypes …），不影响外观
         continue;
       }
-      throw new UnsupportedSvgException("元素 <" + tag + "> 上有无法识别的属性 " + name
-          + "（框架只接受 SVG 呈现属性与几何属性）");
+      throw new UnsupportedSvgException("element <" + tag + "> has unrecognized attribute " + name
+          + " (the framework only accepts SVG presentation attributes and geometry attributes)");
     }
   }
 
@@ -353,16 +353,16 @@ final class SvgParser {
     }
     if (value.contains("url(")) {
       throw new UnsupportedSvgException(where + "=\"" + value
-          + "\" 引用了渐变 / 图案 / 蒙版：图标应为单色实色，确需渐变请栅格化成图片");
+          + "\" references a gradient / pattern / mask: icons should be solid single-color, rasterize to an image if a gradient is required");
     }
     if (value.contains("var(")) {
-      throw new UnsupportedSvgException(where + "=\"" + value + "\" 用了 CSS 变量，框架不解析 CSS");
+      throw new UnsupportedSvgException(where + "=\"" + value + "\" uses a CSS variable, the framework does not parse CSS");
     }
     try {
       return SvgSpec.PaintSpec.of(Color.web(value));
     } catch (IllegalArgumentException exception) {
       throw new UnsupportedSvgException(where + "=\"" + value
-          + "\" 不是框架支持的颜色写法（支持 hex / rgb() / rgba() / hsl() / 命名色）", exception);
+          + "\" is not a supported color syntax (supported: hex / rgb() / rgba() / hsl() / named colors)", exception);
     }
   }
 
@@ -381,7 +381,7 @@ final class SvgParser {
     try {
       return Double.parseDouble(raw);
     } catch (NumberFormatException exception) {
-      throw new UnsupportedSvgException(attribute + "=\"" + raw + "\" 不是数字", exception);
+      throw new UnsupportedSvgException(attribute + "=\"" + raw + "\" is not a number", exception);
     }
   }
 
@@ -400,7 +400,7 @@ final class SvgParser {
       case "butt" -> StrokeLineCap.BUTT;
       case "round" -> StrokeLineCap.ROUND;
       case "square" -> StrokeLineCap.SQUARE;
-      default -> throw new UnsupportedSvgException("stroke-linecap=\"" + raw + "\" 无效");
+      default -> throw new UnsupportedSvgException("stroke-linecap=\"" + raw + "\" is invalid");
     };
   }
 
@@ -419,7 +419,7 @@ final class SvgParser {
       case "miter" -> StrokeLineJoin.MITER;
       case "round" -> StrokeLineJoin.ROUND;
       case "bevel" -> StrokeLineJoin.BEVEL;
-      default -> throw new UnsupportedSvgException("stroke-linejoin=\"" + raw + "\" 无效");
+      default -> throw new UnsupportedSvgException("stroke-linejoin=\"" + raw + "\" is invalid");
     };
   }
 
@@ -445,7 +445,7 @@ final class SvgParser {
       try {
         dashes.add(Double.parseDouble(piece));
       } catch (NumberFormatException exception) {
-        throw new UnsupportedSvgException("stroke-dasharray=\"" + raw + "\" 里有非数字", exception);
+        throw new UnsupportedSvgException("stroke-dasharray=\"" + raw + "\" contains non-numeric values", exception);
       }
     }
     return List.copyOf(dashes);
@@ -466,10 +466,10 @@ final class SvgParser {
     try {
       value = Double.parseDouble(raw);
     } catch (NumberFormatException exception) {
-      throw new UnsupportedSvgException("opacity=\"" + raw + "\" 不是数字", exception);
+      throw new UnsupportedSvgException("opacity=\"" + raw + "\" is not a number", exception);
     }
     if (value < 0 || value > 1) {
-      throw new UnsupportedSvgException("opacity=\"" + raw + "\" 超出 0~1");
+      throw new UnsupportedSvgException("opacity=\"" + raw + "\" is out of range");
     }
     return value;
   }
@@ -487,18 +487,18 @@ final class SvgParser {
     if (raw != null) {
       String[] parts = raw.split("[,\\s]+");
       if (parts.length != 4) {
-        throw new UnsupportedSvgException("viewBox=\"" + raw + "\" 必须正好 4 个数");
+        throw new UnsupportedSvgException("viewBox=\"" + raw + "\" must have exactly 4 numbers");
       }
       double[] values = new double[4];
       for (int index = 0; index < 4; index++) {
         try {
           values[index] = Double.parseDouble(parts[index]);
         } catch (NumberFormatException exception) {
-          throw new UnsupportedSvgException("viewBox=\"" + raw + "\" 里有非数字", exception);
+          throw new UnsupportedSvgException("viewBox=\"" + raw + "\" contains non-numeric values", exception);
         }
       }
       if (!(values[2] > 0) || !(values[3] > 0)) {
-        throw new UnsupportedSvgException("viewBox=\"" + raw + "\" 的宽 / 高必须大于 0");
+        throw new UnsupportedSvgException("viewBox=\"" + raw + "\" width / height must be greater than 0");
       }
       return values;
     }
@@ -506,7 +506,7 @@ final class SvgParser {
     double height = length(attr(root, "height"));
     // 注意：NaN 与任何数比较都是 false，必须用「不大于 0」判断，不能写 width <= 0
     if (!(width > 0) || !(height > 0)) {
-      throw new UnsupportedSvgException("缺少 viewBox（也没有可用的 width / height），无法确定图标坐标系");
+      throw new UnsupportedSvgException("missing viewBox (no usable width / height), cannot determine the icon coordinate system");
     }
     return new double[] {0, 0, width, height};
   }
@@ -540,7 +540,7 @@ final class SvgParser {
   private static void checkPreserveAspectRatio(org.w3c.dom.Element root) {
     String raw = attr(root, "preserveAspectRatio");
     if (raw != null && raw.startsWith("none")) {
-      FxLog.debug("SvgParser", "图标声明了 preserveAspectRatio=none，按等比缩放处理（不会拉伸）", null);
+      FxLog.debug("SvgParser", "icon declared preserveAspectRatio=none; scaling uniformly without stretching", null);
     }
   }
 
@@ -564,8 +564,8 @@ final class SvgParser {
       String name = op.substring(0, op.indexOf('(') < 0 ? op.length() : op.indexOf('('))
           .trim().toLowerCase(Locale.ROOT);
       if (!Set.of("translate", "scale", "rotate", "matrix").contains(name)) {
-        throw new UnsupportedSvgException("元素 <" + tag + "> 的 transform 用了不支持的 " + name
-            + "()（只支持 translate / scale / rotate / matrix）");
+        throw new UnsupportedSvgException("element <" + tag + "> transform uses unsupported " + name
+            + "() (only translate / scale / rotate / matrix are supported)");
       }
       ops.add(op);
     }

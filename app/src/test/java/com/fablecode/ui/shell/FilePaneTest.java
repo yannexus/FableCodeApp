@@ -37,10 +37,10 @@ class FilePaneTest {
     void rendersOnlyVisibleWindow() throws Exception {
         FutureTask<Void> task = new FutureTask<>(() -> {
             FilePane pane = mount(largeFile());
-            assertEquals(LARGE_FILE_LINES, pane.totalLineCount(), "所有行都要可滚动到，不截断");
-            assertEquals(1, pane.firstRenderedLine(), "首屏从第 1 行开始");
+            assertEquals(LARGE_FILE_LINES, pane.totalLineCount(), "all lines should be scrollable, no truncation");
+            assertEquals(1, pane.firstRenderedLine(), "first rendered line should be 1");
             assertTrue(pane.renderedLineCount() < 60,
-                "视口约 30 行 + overscan，实际 " + pane.renderedLineCount());
+                "viewport is about 30 lines + overscan, actual " + pane.renderedLineCount());
             return null;
         });
         Platform.runLater(task);
@@ -56,9 +56,9 @@ class FilePaneTest {
             pane.codeScroll().layout();
             pane.getParent().layout();
 
-            assertEquals(LARGE_FILE_LINES, pane.lastRenderedLine(), "滚到底部要能看到最后一行");
+            assertEquals(LARGE_FILE_LINES, pane.lastRenderedLine(), "scrolling to bottom should show the last line");
             assertTrue(pane.renderedLineCount() < 60,
-                "滚动后仍只保留窗口内的行，实际 " + pane.renderedLineCount());
+                "after scrolling only window lines should be kept, actual " + pane.renderedLineCount());
             return null;
         });
         Platform.runLater(task);

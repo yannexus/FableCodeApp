@@ -97,7 +97,7 @@ public class FTabStrip extends HBox {
   public Button addTab(String id, String text, Node icon) {
     Objects.requireNonNull(id, "id");
     if (tabs.containsKey(id)) {
-      throw new IllegalArgumentException("标签 id 重复：" + id);
+      throw new IllegalArgumentException("tab id already registered: " + id);
     }
 
     Button tab = new Button(text == null ? "" : text);
@@ -130,7 +130,7 @@ public class FTabStrip extends HBox {
    */
   public void select(String id) {
     if (id != null && !tabs.containsKey(id)) {
-      throw new IllegalArgumentException("标签条没有这个 id：" + id);
+      throw new IllegalArgumentException("tab strip has no such id: " + id);
     }
     selectedId.set(id);
   }

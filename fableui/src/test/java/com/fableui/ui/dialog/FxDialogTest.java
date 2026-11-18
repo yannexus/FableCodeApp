@@ -24,7 +24,7 @@ class FxDialogTest {
         FxTestHarness.run(() -> {
             FxDialog dialog = FxDialog.of("Title", "Message");
             assertFalse(dialog.isResizable());
-            assertFalse(dialog.stage().isResizable(), "构造后窗口也不应可缩放");
+            assertFalse(dialog.stage().isResizable(), "window should not be resizable after construction");
 
             dialog.resizable(true);
             assertTrue(dialog.isResizable());

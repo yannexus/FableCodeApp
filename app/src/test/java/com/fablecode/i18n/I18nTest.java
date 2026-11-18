@@ -70,7 +70,7 @@ class I18nTest {
         Properties english = load("messages_en.properties");
         TreeSet<String> baseKeys = new TreeSet<>(base.stringPropertyNames());
         TreeSet<String> englishKeys = new TreeSet<>(english.stringPropertyNames());
-        assertEquals(baseKeys, englishKeys, "messages_en.properties 与 messages.properties 的 key 集合不一致");
+        assertEquals(baseKeys, englishKeys, "messages_en.properties and messages.properties key sets are inconsistent");
     }
 
     /**

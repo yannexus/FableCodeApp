@@ -63,17 +63,17 @@ public final class FxThemeColors {
    */
   public static Color color(Scene scene, String token, Color fallback) {
     if (token == null || token.isBlank()) {
-      warnOnce(String.valueOf(token), "token 名为空");
+      warnOnce(String.valueOf(token), "token name must not be empty");
       return fallback;
     }
     if (scene == null) {
-      warnOnce(token, "场景为空（窗口还没建好？）");
+      warnOnce(token, "scene is empty (window not created yet)");
       return fallback;
     }
-    FxThread.checkUiThread("读取主题色 " + token);
+    FxThread.checkUiThread("reading theme color " + token);
     Color resolved = resolve(scene.getStylesheets(), token);
     if (resolved == null) {
-      warnOnce(token, "CSS 里找不到该 token");
+      warnOnce(token, "token not found in CSS");
       return fallback;
     }
     return resolved;
@@ -666,7 +666,7 @@ public final class FxThemeColors {
       Paint fill = background.getFills().get(0).getFill();
       return fill instanceof Color color ? color : null;
     } catch (Throwable throwable) {
-      FxLog.debug("FxThemeColors", "解析 token 失败：" + token, throwable);
+      FxLog.debug("FxThemeColors", "failed to parse token: " + token, throwable);
       return null;
     }
   }
@@ -683,7 +683,7 @@ public final class FxThemeColors {
       first = WARNED.add(token);
     }
     if (first) {
-      FxLog.warn("FxThemeColors", "取色失败（" + reason + "），返回 fallback：" + token, null);
+      FxLog.warn("FxThemeColors", "color lookup failed (" + reason + "), falling back to: " + token, null);
     }
   }
 }

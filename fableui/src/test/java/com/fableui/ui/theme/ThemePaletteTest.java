@@ -130,7 +130,7 @@ class ThemePaletteTest {
             // 注释里可以写「旧配色是 #2B77C4」这类说明，注释不会上色，不参与判断
             String css = stripComments(read(path)).toUpperCase();
             for (String color : banned) {
-                assertFalse(css.contains(color), path + " 里仍有旧 FableUI 配色 " + color);
+                assertFalse(css.contains(color), path + " still has the old FableUI palette " + color);
             }
         }
     }
@@ -153,7 +153,7 @@ class ThemePaletteTest {
             Matcher matcher = colorLiteral.matcher(css);
             boolean found = matcher.find();
             String evidence = found ? matcher.group().trim() : "";
-            assertFalse(found, path + " 出现了色值字面量：" + evidence);
+            assertFalse(found, path + " still contains a color literal: " + evidence);
         }
     }
 
@@ -178,8 +178,8 @@ class ThemePaletteTest {
     private static void assertToken(Map<String, String> tokens, String name, String expect) {
         String key = "-fx-fableui-" + name;
         String actual = tokens.get(key);
-        assertTrue(actual != null, "缺少 token " + key);
-        assertEquals(normalize(expect), normalize(actual), key + " 与原型取值不一致");
+        assertTrue(actual != null, "missing token " + key);
+        assertEquals(normalize(expect), normalize(actual), key + " differs from the prototype value");
     }
 
     /**
@@ -229,7 +229,7 @@ class ThemePaletteTest {
     private static String read(String path) throws IOException {
         try (InputStream in = ThemePaletteTest.class.getResourceAsStream(path)) {
             if (in == null) {
-                throw new IOException("找不到资源 " + path);
+                throw new IOException("resource not found: " + path);
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }

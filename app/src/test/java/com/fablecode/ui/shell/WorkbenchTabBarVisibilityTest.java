@@ -52,20 +52,20 @@ class WorkbenchTabBarVisibilityTest {
             root.layout();
 
             FTabBar tabBar = (FTabBar) workbench.lookup(".f-tab-bar");
-            assertNotNull(tabBar, "找不到页签栏");
-            assertTrue(tabBar.isVisible(), "standard 场景应有一个会话页签");
+            assertNotNull(tabBar, "tab strip not found");
+            assertTrue(tabBar.isVisible(), "standard scenario should have a conversation tab");
 
             tabBar.closeAll();
             root.applyCss();
             root.layout();
-            assertFalse(tabBar.isVisible(), "没有页签时页签栏不应显示");
-            assertFalse(tabBar.isManaged(), "没有页签时页签栏不应占位");
+            assertFalse(tabBar.isVisible(), "tab strip should not be visible without tabs");
+            assertFalse(tabBar.isManaged(), "tab strip should not occupy space without tabs");
 
             tabBar.addTab(FTabItem.of("probe", "Probe"));
             root.applyCss();
             root.layout();
-            assertTrue(tabBar.isVisible(), "重新打开页签后页签栏应恢复");
-            assertTrue(tabBar.isManaged(), "重新打开页签后页签栏应占位");
+            assertTrue(tabBar.isVisible(), "reopening a tab should restore the tab strip");
+            assertTrue(tabBar.isManaged(), "reopening a tab should keep the tab strip occupying space");
         });
     }
 }

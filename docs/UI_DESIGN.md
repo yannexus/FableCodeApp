@@ -536,7 +536,7 @@ New session 只追加页签、不关闭旧页签。
 
 ### 9.2 Agent 列表与编辑
 
-顶部显示配置路径、来源（User file / 空配置；程序不再内置任何 Agent、`acp.json` 缺失或非法时列表为空只记 WARN）、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。配置路径默认在 `~/.fablecode/acp/acp.json`，可被 `-Dfablecode.home` 覆盖（优先级最高；便携版 `=$ROOTDIR`）。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
+顶部显示配置路径、来源（User file / 空配置；程序不再内置任何 Agent、`acp.json` 缺失或非法时列表为空只记 WARN）、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。配置路径默认在 `~/.fablecode/acp/acp.json`，exe 与开发运行一致；`-Dfablecode.home` 可显式覆盖（优先级最高，便携版默认不覆盖）。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
 
 **表格结构**：外层 `.agent-table-wrap` 负责 1px `--border-strong` 外框与圆角裁剪；
 `<table>` 用 `table-layout:fixed` + `<colgroup>` 作为列宽唯一真源。表头与每个单元格都有

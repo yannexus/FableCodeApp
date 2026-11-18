@@ -497,34 +497,34 @@ public final class SplitterOptions {
      */
     public SplitterOptions build() {
       if (!(hitThickness > 0) || Double.isInfinite(hitThickness)) {
-        throw new IllegalArgumentException("hitThickness 必须是有穷正数，实际 " + hitThickness);
+        throw new IllegalArgumentException("hitThickness must be a positive finite number, actual " + hitThickness);
       }
       if (!(lineThickness >= 0) || lineThickness > hitThickness) {
         throw new IllegalArgumentException(
-            "lineThickness 必须在 [0, hitThickness] 内，实际 " + lineThickness);
+            "lineThickness must be within [0, hitThickness], actual " + lineThickness);
       }
       if (!(followRatio > 0) || Double.isInfinite(followRatio)) {
-        throw new IllegalArgumentException("followRatio 必须是有穷正数，实际 " + followRatio);
+        throw new IllegalArgumentException("followRatio must be a positive finite number, actual " + followRatio);
       }
       if (!(minSize >= 0)) {
-        throw new IllegalArgumentException("minSize 必须 >= 0，实际 " + minSize);
+        throw new IllegalArgumentException("minSize must be >= 0, actual " + minSize);
       }
       if (maxSize < minSize) {
         throw new IllegalArgumentException(
-            "maxSize(" + maxSize + ") 不能小于 minSize(" + minSize + ")");
+            "maxSize(" + maxSize + ") must not be less than minSize(" + minSize + ")");
       }
       if (!Double.isNaN(initialSize) && !(initialSize >= 0)) {
-        throw new IllegalArgumentException("initialSize 必须是 NaN 或 >= 0，实际 " + initialSize);
+        throw new IllegalArgumentException("initialSize must be NaN or >= 0, actual " + initialSize);
       }
       if (!(keyboardStep > 0) || !(keyboardFastStep > 0)) {
         throw new IllegalArgumentException(
-            "键盘步长必须为正：step=" + keyboardStep + ", fast=" + keyboardFastStep);
+            "keyboard step must be positive: step=" + keyboardStep + ", fast=" + keyboardFastStep);
       }
       if (!(snapStep >= 0)) {
-        throw new IllegalArgumentException("snapStep 必须 >= 0，实际 " + snapStep);
+        throw new IllegalArgumentException("snapStep must be >= 0, actual " + snapStep);
       }
       if (resetAnimationMillis < 0) {
-        throw new IllegalArgumentException("resetAnimationMillis 必须 >= 0，实际 " + resetAnimationMillis);
+        throw new IllegalArgumentException("resetAnimationMillis must be >= 0, actual " + resetAnimationMillis);
       }
       return new SplitterOptions(this);
     }

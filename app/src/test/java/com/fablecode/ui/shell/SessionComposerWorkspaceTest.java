@@ -56,7 +56,7 @@ class SessionComposerWorkspaceTest {
                 return button;
             }
         }
-        throw new AssertionError("找不到发送按钮");
+        throw new AssertionError("send button not found");
     }
 
     /** 没有工作区时提示先打开文件夹、只禁用 Send；选定后恢复常规提示并允许发送。 */
@@ -76,20 +76,20 @@ class SessionComposerWorkspaceTest {
 
             // 输入框不能套禁用样式，否则内层凹陷底色会和 composer 外壳形成断层。
             TextArea input = (TextArea) pane.lookup(".f-text-area");
-            assertFalse(input.isDisabled(), "空工作区时输入框不能禁用");
-            assertTrue(input.isEditable(), "空工作区仍应允许编辑草稿");
+            assertFalse(input.isDisabled(), "input should not be disabled in an empty workspace");
+            assertTrue(input.isEditable(), "input should still be editable in an empty workspace");
             // 输入草稿后 Send 仍必须禁用：没有工作区就没有 ACP 会话和 cwd。
             input.setText("draft");
-            assertTrue(findSend(pane).isDisabled(), "空工作区时 Send 必须禁用");
+            assertTrue(findSend(pane).isDisabled(), "Send should be disabled in an empty workspace");
 
             pane.setWorkspaceReady(true);
             assertTrue(pane.isWorkspaceReady());
-            assertEquals("", hint.getText(), "空闲态不再在操作栏展示快捷键提示");
+            assertEquals("", hint.getText(), "idle state should no longer show shortcut hints in the action bar");
             Button send = findSend(pane);
             Tooltip tooltip = send.getTooltip();
-            assertNotNull(tooltip, "Send 应承载快捷键说明");
+            assertNotNull(tooltip, "Send should host the shortcut hint");
             assertEquals(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE), tooltip.getText());
-            assertFalse(send.isDisabled(), "有工作区且草稿非空时 Send 应可用");
+            assertFalse(send.isDisabled(), "Send should be enabled when a workspace is open and a draft exists");
         });
     }
 }

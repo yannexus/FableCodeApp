@@ -23,7 +23,7 @@ class ApprovalModelTest {
      * 请求的 null 字段被规范化，负的待处理计数归零。
      */
     @Test
-    @DisplayName("请求字段规范化")
+    @DisplayName("Request fields are normalized")
     void requestNormalizesNulls() {
         ApprovalRequest request = new ApprovalRequest(null, null, null, null, null, -3);
         assertEquals("", request.requestId());
@@ -41,7 +41,7 @@ class ApprovalModelTest {
      * 选项列表不可变，调用方改不到模型内部。
      */
     @Test
-    @DisplayName("选项列表不可变")
+    @DisplayName("Options list is immutable")
     void requestCopiesOptions() {
         java.util.List<ApprovalOption> mutable = new java.util.ArrayList<>();
         mutable.add(ApprovalOption.allowOnce("allow_once", "Allow once"));
@@ -55,7 +55,7 @@ class ApprovalModelTest {
      * 选项文案保持 Agent 原文（应用不翻译也不改写）。
      */
     @Test
-    @DisplayName("选项保留协议 id 与原始文案")
+    @DisplayName("Options keep protocol id and original text")
     void optionKeepsProtocolValues() {
         ApprovalOption option = ApprovalOption.allowAlways("always_allow_tool", "Immer erlauben");
         assertEquals("always_allow_tool", option.optionId());
@@ -67,7 +67,7 @@ class ApprovalModelTest {
      * 已知语义的结果带上对应 message key，且允许态可判定。
      */
     @Test
-    @DisplayName("结果语义与文案 key")
+    @DisplayName("Result semantics and copy key")
     void decisionMapsToLabelKey() {
         assertTrue(ApprovalDecision.ALLOWED_ONCE.isAllowed());
         assertTrue(ApprovalDecision.ALWAYS_ALLOWED.isAllowed());
@@ -81,7 +81,7 @@ class ApprovalModelTest {
      * 自定义选项的结果没有 allow/reject 语义，只保留原文。
      */
     @Test
-    @DisplayName("自定义选项结果不冒充 allow/reject")
+    @DisplayName("Custom option result does not impersonate allow/reject")
     void customResultHasNoDecision() {
         ApprovalResult result = ApprovalResult.custom("run_command", "cwd", "Retry with sudo");
         assertTrue(result.isCustom());
@@ -93,7 +93,7 @@ class ApprovalModelTest {
      * 既没有语义也没有文案时退回「已取消」，避免出现无标题的结果行。
      */
     @Test
-    @DisplayName("空结果退回已取消")
+    @DisplayName("Empty result falls back to cancelled")
     void emptyResultFallsBackToCancelled() {
         ApprovalResult result = new ApprovalResult(null, null, null, null);
         assertEquals(ApprovalDecision.CANCELLED, result.decision());
@@ -104,7 +104,7 @@ class ApprovalModelTest {
      * 副标题在目标缺失时不留下多余分隔符。
      */
     @Test
-    @DisplayName("副标题拼接")
+    @DisplayName("Subtitle concatenation")
     void summaryJoinsToolAndTarget() {
         assertEquals("run_command \u00b7 C:\\work",
                 ApprovalResult.of("run_command", "C:\\work", ApprovalDecision.REJECTED)
@@ -121,7 +121,7 @@ class ApprovalModelTest {
      * 审批请求与结果都是对话条目，能被 sealed 层级覆盖（编译期约束的运行时体现）。
      */
     @Test
-    @DisplayName("审批条目属于对话流")
+    @DisplayName("Approval entry belongs to the conversation stream")
     void approvalItemsAreConversationItems() {
         List<ConversationItem> items = List.of(
                 new ApprovalRequest("r", "t", "g", "cmd", List.of(), 0),

@@ -175,7 +175,7 @@ public class FActivityBar extends VBox {
   private FButton add(String id, Node icon, String tooltip, boolean atBottom) {
     Objects.requireNonNull(id, "id");
     if (items.containsKey(id)) {
-      throw new IllegalArgumentException("活动栏 id 重复：" + id);
+      throw new IllegalArgumentException("activity bar id already registered: " + id);
     }
 
     // 按钮 32×32 居中在 44 的项里（原型 .act-btn 在 .activity 里 align-items:center，两侧各留 6）。
@@ -244,7 +244,7 @@ public class FActivityBar extends VBox {
    */
   public void select(String id) {
     if (id != null && !items.containsKey(id)) {
-      throw new IllegalArgumentException("活动栏没有这个 id：" + id);
+      throw new IllegalArgumentException("activity bar has no such id: " + id);
     }
     selectedId.set(id);
   }

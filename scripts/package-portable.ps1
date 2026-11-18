@@ -1,10 +1,10 @@
-<#
+﻿<#
   打包 Windows 便携版（jlink 裁剪运行时 + jpackage app-image）。
 
   产物：dist\FableCode\FableCode.exe + runtime\ + app\
-  - 运行时不依赖外部 JDK；启动时通过 -Dfablecode.home=$ROOTDIR 覆盖默认根目录 ~/.fablecode
-    （user.home + .fablecode，优先级最高），因此 acp\ 与 data\ 都落在便携目录内；
-    该覆盖只对便携映像生效，不带它时数据默认落在 ~/.fablecode。
+  - 运行时不依赖外部 JDK。默认不覆盖应用根目录：exe 与开发运行、CLI 一样读取
+    ~/.fablecode（user.home + .fablecode）。只有显式加 -ImageLocalData 打包时，才通过
+    -Dfablecode.home=$ROOTDIR 把 acp\ 与 data\ 固定在便携映像目录内。
   - jpackage 对非模块化应用（--input + --main-jar）默认塞入**整个 JDK 运行时**（约 137 MB）。
     这里先用 jlink 生成只含所需 JDK 模块的运行时，再通过 --runtime-image 交给 jpackage，
     便携包从约 135 MB 降到约 62 MB。JavaFX 仍走 classpath，不参与 jlink 模块裁剪。
@@ -16,12 +16,14 @@
     .\scripts\package-portable.ps1
     .\scripts\package-portable.ps1 -Version 0.1.1 -Clean
     .\scripts\package-portable.ps1 -FullRuntime   # 排查模块缺失时退回完整运行时
+    .\scripts\package-portable.ps1 -ImageLocalData  # 显式把数据放在映像目录（真正的便携数据）
 #>
 param(
   [string]$Version = '0.1.0',
   [string]$Name = 'FableCode',
   [switch]$Clean,
-  [switch]$FullRuntime
+  [switch]$FullRuntime,
+  [switch]$ImageLocalData
 )
 $ErrorActionPreference = 'Stop'
 try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
@@ -86,8 +88,15 @@ if (-not $FullRuntime) {
   $RuntimeImageArg = @('--runtime-image', $RuntimeDir)
 }
 
-# 2) jpackage：$ROOTDIR 是映像根宏，不能在 PowerShell 里展开。
-$homeOption = '-Dfablecode.home=$ROOTDIR'
+# 2) jpackage：默认不注入 fablecode.home，exe 从 ~/.fablecode 读取配置与数据。
+#    -ImageLocalData 才注入 $ROOTDIR（jpackage 映像根宏，不能在 PowerShell 里展开）。
+$JavaOptions = @(
+  '--java-options', '-Dfile.encoding=UTF-8'
+)
+if ($ImageLocalData) {
+  $JavaOptions += '--java-options', '-Dfablecode.home=$ROOTDIR'
+}
+$JavaOptions += '--java-options', '--enable-native-access=ALL-UNNAMED'
 & $Jpackage `
   --type app-image `
   --name $Name `
@@ -97,9 +106,7 @@ $homeOption = '-Dfablecode.home=$ROOTDIR'
   --main-class com.fablecode.App `
   --dest $Dist `
   @RuntimeImageArg `
-  --java-options '-Dfile.encoding=UTF-8' `
-  --java-options $homeOption `
-  --java-options '--enable-native-access=ALL-UNNAMED'
+  @JavaOptions
 if ($LASTEXITCODE -ne 0) { throw "jpackage 失败（退出码 $LASTEXITCODE）" }
 
 $Out = Join-Path $Dist $Name
@@ -112,4 +119,8 @@ Write-Host "便携版已生成：$Out" -ForegroundColor Green
 Write-Host "  运行时：$RuntimeLine"
 Write-Host "  $ModuleLine"
 Write-Host "  体积：$SizeMb MB"
-Write-Host "  数据：acp\ 与 data\ 会在首次启动/保存时创建在映像根目录"
+Write-Host $(if ($ImageLocalData) {
+  "  数据：-ImageLocalData 已启用，acp\ 与 data\ 位于映像根目录"
+} else {
+  "  数据：默认 ~/.fablecode（acp\ 与 data\ 不在映像目录）"
+})

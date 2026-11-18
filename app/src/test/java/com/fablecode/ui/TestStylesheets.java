@@ -28,7 +28,7 @@ public final class TestStylesheets {
     String base = path.startsWith("theme/") ? FRAMEWORK_ROOT : APP_ROOT;
     var resource = TestStylesheets.class.getResource(base + path);
     if (resource == null) {
-      throw new IllegalStateException("找不到样式表 " + base + path);
+      throw new IllegalStateException("stylesheet not found: " + base + path);
     }
     return resource.toExternalForm();
   }

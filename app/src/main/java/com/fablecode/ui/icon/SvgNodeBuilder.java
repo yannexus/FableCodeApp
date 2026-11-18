@@ -177,7 +177,7 @@ final class SvgNodeBuilder {
         }
         yield rect;
       }
-      default -> throw new UnsupportedSvgException("未实现的形状 <" + element.tag + ">");
+      default -> throw new UnsupportedSvgException("unimplemented shape <" + element.tag + ">");
     };
   }
 
@@ -273,7 +273,7 @@ final class SvgNodeBuilder {
       int open = op.indexOf('(');
       int close = op.lastIndexOf(')');
       if (open < 0 || close < open) {
-        throw new UnsupportedSvgException("transform=\"" + op + "\" 语法错误");
+        throw new UnsupportedSvgException("transform=\"" + op + "\" syntax error");
       }
       String name = op.substring(0, open).trim().toLowerCase(Locale.ROOT);
       double[] args = numbers(op.substring(open + 1, close), op);
@@ -291,7 +291,7 @@ final class SvgNodeBuilder {
         }
         case "matrix" -> new Affine(arg(args, 0, 1), arg(args, 1, 0), arg(args, 2, 0),
             arg(args, 3, 1), arg(args, 4, 0), arg(args, 5, 0));
-        default -> throw new UnsupportedSvgException("不支持的 transform " + name + "()");
+        default -> throw new UnsupportedSvgException("unsupported transform " + name + "()");
       });
     }
     return transforms;
@@ -315,7 +315,7 @@ final class SvgNodeBuilder {
       try {
         values[index] = Double.parseDouble(parts[index]);
       } catch (NumberFormatException exception) {
-        throw new UnsupportedSvgException("transform=\"" + op + "\" 里有非数字", exception);
+        throw new UnsupportedSvgException("transform=\"" + op + "\" contains non-numeric values", exception);
       }
     }
     return values;
@@ -343,7 +343,7 @@ final class SvgNodeBuilder {
   private static String require(SvgSpec.Element element, String name) {
     String value = element.attrs.get(name);
     if (value == null || value.isBlank()) {
-      throw new UnsupportedSvgException("<" + element.tag + "> 缺少必填属性 " + name);
+      throw new UnsupportedSvgException("<" + element.tag + "> is missing required attribute " + name);
     }
     return value;
   }
@@ -364,8 +364,8 @@ final class SvgNodeBuilder {
     try {
       return Double.parseDouble(value);
     } catch (NumberFormatException exception) {
-      throw new UnsupportedSvgException("<" + element.tag + "> 的 " + name + "=\"" + value
-          + "\" 不是数字", exception);
+      throw new UnsupportedSvgException("<" + element.tag + "> attribute " + name + "=\"" + value
+          + "\" is not a number", exception);
     }
   }
 
@@ -385,11 +385,11 @@ final class SvgNodeBuilder {
       try {
         values.add(Double.parseDouble(piece));
       } catch (NumberFormatException exception) {
-        throw new UnsupportedSvgException("<" + element.tag + "> 的 points 里有非数字", exception);
+        throw new UnsupportedSvgException("<" + element.tag + "> points contains non-numeric values", exception);
       }
     }
     if (values.size() % 2 != 0) {
-      throw new UnsupportedSvgException("<" + element.tag + "> 的 points 数量必须是偶数");
+      throw new UnsupportedSvgException("<" + element.tag + "> points length must be even");
     }
     return values;
   }

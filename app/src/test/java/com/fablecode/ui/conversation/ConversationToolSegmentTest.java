@@ -47,7 +47,7 @@ class ConversationToolSegmentTest {
 
             ChatMessage updated = original.withTools(List.of(tool(ToolState.COMPLETED)));
             assertTrue(view.updateToolMessage(original, updated));
-            assertFalse(view.updateToolMessage(original, updated), "旧消息键只应生效一次");
+            assertFalse(view.updateToolMessage(original, updated), "old message key should only take effect once");
         });
     }
 

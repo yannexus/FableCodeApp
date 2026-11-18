@@ -37,7 +37,7 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装一�
 3. 在设置页手动添加 Agent 配置（程序不再内置任何 Agent，首次运行列表为空）。
 4. 新建会话，发送消息；必要时在对话流内处理权限审批。
 
-> **数据与配置位置**：默认根目录为 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖（优先级最高，脚本隔离与便携版依赖）。程序不再内置任何 Agent 配置：`acp.json` 缺失或非法时 Agent 列表为空、只记一条 WARN 日志，不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。仓库内的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+> **数据与配置位置**：默认根目录为 `~/.fablecode`（`user.home` + `.fablecode`），开发运行、CLI 与 jpackage 产出的 exe 都使用该目录；`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中。`-Dfablecode.home` 可显式覆盖（优先级最高，脚本隔离与显式便携数据依赖）。程序不再内置任何 Agent 配置：`acp.json` 缺失或非法时 Agent 列表为空、只记一条 WARN 日志，不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。仓库内的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
 >
 > 环境与运行命令见下方「开发期运行」；构建用 `mvn -o package`。
 

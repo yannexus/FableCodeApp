@@ -75,18 +75,18 @@ class WorkbenchGitChromeTest {
             Workbench workbench = new Workbench("standard");
             StackPane root = mount(workbench);
 
-            assertTrue(root.lookupAll(".f-tree-mark").isEmpty(), "文件树不应再有状态字母");
+            assertTrue(root.lookupAll(".f-tree-mark").isEmpty(), "file tree should no longer have status letters");
             Node modified = root.lookup(".f-tree-row-git-modified");
-            assertNotNull(modified, "standard 场景应有修改过的文件");
+            assertNotNull(modified, "standard scenario should have modified files");
             Node plain = plainRow(root);
-            assertNotNull(plain, "standard 场景应有未修改的文件");
+            assertNotNull(plain, "standard scenario should have unmodified files");
 
             Label modifiedName = (Label) modified.lookup(".f-tree-name");
             Label plainName = (Label) plain.lookup(".f-tree-name");
-            assertEquals("AcpClient.java", modifiedName.getText(), "文件名不应再拼接状态字母");
+            assertEquals("AcpClient.java", modifiedName.getText(), "file name should not append status letters");
             Paint modifiedFill = modifiedName.getTextFill();
-            assertNotNull(modifiedFill, "文件名应已应用样式");
-            assertNotEquals(modifiedFill, plainName.getTextFill(), "修改过的文件名应与普通文件不同色");
+            assertNotNull(modifiedFill, "file name should apply style");
+            assertNotEquals(modifiedFill, plainName.getTextFill(), "modified file name should differ in color from plain file name");
         });
     }
 
@@ -98,19 +98,19 @@ class WorkbenchGitChromeTest {
             StackPane root = mount(workbench);
 
             Node row = root.lookup(".f-tree-row-git-modified");
-            assertNotNull(row, "standard 场景应有修改过的文件");
+            assertNotNull(row, "standard scenario should have a modified file");
             Label name = (Label) row.lookup(".f-tree-name");
             Paint status = name.getTextFill();
 
             row.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
             root.applyCss();
             root.layout();
-            assertEquals(status, name.getTextFill(), "悬停不应改变 Git 状态色");
+            assertEquals(status, name.getTextFill(), "hover should not change the git status color");
 
             row.pseudoClassStateChanged(PseudoClass.getPseudoClass("selected"), true);
             root.applyCss();
             root.layout();
-            assertEquals(status, name.getTextFill(), "选中（含选中 + 悬停）不应改变 Git 状态色");
+            assertEquals(status, name.getTextFill(), "selected (including selected + hover) should not change the git status color");
         });
     }
 
@@ -122,26 +122,26 @@ class WorkbenchGitChromeTest {
             StackPane root = mount(workbench);
 
             Node row = root.lookup(".fx-git-file");
-            assertNotNull(row, "git 场景应有变更文件行");
+            assertNotNull(row, "git scenario should have changed files");
             Region region = (Region) row;
 
             Paint rest = backgroundOf(region);
             row.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
             root.applyCss();
             root.layout();
-            assertNotEquals(rest, backgroundOf(region), "悬停应出现行底色");
+            assertNotEquals(rest, backgroundOf(region), "hover should show a row background");
 
             Event.fireEvent(row, click(1));
             assertTrue(row.getPseudoClassStates().contains(PseudoClass.getPseudoClass("selected")),
-                "单击应选中文件行");
+                "clicking should select the file row");
             assertFalse(statusBarText(root).contains("src/main"),
-                "选中文件行不应把路径写进状态栏");
+                "selecting a file row should not write the path into the status bar");
 
             Event.fireEvent(row, click(2));
-            assertNotNull(root.lookup(".fx-file-pane"), "双击 Git 面板文件应打开只读页签");
+            assertNotNull(root.lookup(".fx-file-pane"), "double-clicking a git panel file should open a read-only tab");
             assertTrue(statusBarText(root).contains("AcpClient.java"),
-                "打开文件后状态栏应显示相对路径");
-            assertTrue(copyPathButton(root).isVisible(), "打开文件后应显示 Copy path");
+                "after opening the file the status bar should show the relative path");
+            assertTrue(copyPathButton(root).isVisible(), "copy path button should be visible after opening the file");
         });
     }
 
@@ -153,7 +153,7 @@ class WorkbenchGitChromeTest {
             StackPane root = mount(workbench);
 
             Node row = root.lookup(".f-tree-row-git-modified");
-            assertNotNull(row, "tabs 场景应有修改过的文件");
+            assertNotNull(row, "tabs scenario should have modified files");
             Paint status = ((Label) row.lookup(".f-tree-name")).getTextFill();
 
             Label tab = null;
@@ -163,9 +163,9 @@ class WorkbenchGitChromeTest {
                     break;
                 }
             }
-            assertNotNull(tab, "tabs 场景应打开 AcpClient.java 页签");
-            assertTrue(tab.getStyleClass().contains("fx-tab-git-m"), "页签标题应带 Git 修改样式类");
-            assertEquals(status, tab.getTextFill(), "页签文件名应与左侧文件树的 Git 状态色一致");
+            assertNotNull(tab, "tabs scenario should open the AcpClient.java tab");
+            assertTrue(tab.getStyleClass().contains("fx-tab-git-m"), "tab title should carry the git modified style class");
+            assertEquals(status, tab.getTextFill(), "tab file name should match the git status color of the left file tree");
         });
     }
 
@@ -176,15 +176,15 @@ class WorkbenchGitChromeTest {
             Workbench workbench = new Workbench("tabs");
             StackPane root = mount(workbench);
 
-            assertNotNull(root.lookup(".fx-file-pane"), "前置条件：当前激活的是文件页签");
+            assertNotNull(root.lookup(".fx-file-pane"), "precondition: the active tab is the file tab");
             assertEquals("src/main/java/com/fablecode/acp/AcpClient.java \u00b7 Modified",
-                statusBarText(root), "文件页签下状态栏应显示仓库内路径与 Modified");
+                statusBarText(root), "status bar under the file tab should show the in-repo path and Modified");
 
             com.fableui.ui.components.FButton copy = copyPathButton(root);
-            assertNotNull(copy, "文件页签下应有 Copy path 按钮");
-            assertTrue(copy.isVisible() && copy.isManaged(), "Copy path 按钮应可见且占位");
+            assertNotNull(copy, "file tab should have a Copy path button");
+            assertTrue(copy.isVisible() && copy.isManaged(), "copy path button should be visible and occupying space");
             assertTrue(copy.getStyleClass().contains("f-button-bare"),
-                "Copy path 应使用与 Drawer / Git 相同的无底无边按钮");
+                "copy path should use the same borderless button as Drawer / Git");
         });
     }
 
@@ -196,9 +196,9 @@ class WorkbenchGitChromeTest {
             StackPane root = mount(workbench);
 
             com.fableui.ui.components.FButton copy = copyPathButton(root);
-            assertNotNull(copy, "Copy path 按钮应存在但默认隐藏");
-            assertFalse(copy.isVisible(), "会话页签不应显示 Copy path");
-            assertFalse(copy.isManaged(), "隐藏的 Copy path 不应占位");
+            assertNotNull(copy, "Copy path button should exist but hidden by default");
+            assertFalse(copy.isVisible(), "conversation tab should not show Copy path");
+            assertFalse(copy.isManaged(), "hidden copy path should not occupy space");
         });
     }
 
@@ -209,7 +209,7 @@ class WorkbenchGitChromeTest {
             Workbench workbench = new Workbench("tabs");
             StackPane root = mount(workbench);
 
-            assertNull(root.lookup(".f-tab-dot"), "页签标题前不应再有状态点");
+            assertNull(root.lookup(".f-tab-dot"), "tab title should not have a status dot before it");
         });
     }
 
@@ -221,7 +221,7 @@ class WorkbenchGitChromeTest {
     /** 状态栏文本。 */
     private static String statusBarText(StackPane root) {
         Label status = (Label) root.lookup(".f-status-text");
-        assertNotNull(status, "应有状态栏文本");
+        assertNotNull(status, "status bar should have text");
         return status.getText();
     }
 
@@ -252,31 +252,31 @@ class WorkbenchGitChromeTest {
             StackPane root = mount(workbench);
 
             Node row = root.lookup(".fx-git-file");
-            assertNotNull(row, "git 场景应有变更文件行");
+            assertNotNull(row, "git scenario should have changed files");
             List<Node> children = new ArrayList<>(((Parent) row).getChildrenUnmodifiable());
-            assertTrue(children.get(1) instanceof Label, "第二个子节点应是文件名");
-            assertTrue(children.get(2) instanceof Label, "第三个子节点应是目录");
+            assertTrue(children.get(1) instanceof Label, "second child should be the file name");
+            assertTrue(children.get(2) instanceof Label, "third child should be the directory");
             Label name = (Label) children.get(1);
             Label dir = (Label) children.get(2);
             double gap = dir.getBoundsInParent().getMinX() - name.getBoundsInParent().getMaxX();
-            assertEquals(8, gap, 1.0, "目录应紧跟在文件名后面（间距 8），不能被推到行尾");
+            assertEquals(8, gap, 1.0, "directory should follow the file name (8px spacing), not pushed to the end");
             assertTrue(((Parent) row).getChildrenUnmodifiable().get(3) instanceof Region,
-                "行尾应有吸收剩余宽度的空白 Region");
+                "row tail should have absorbing remaining width whitespace region");
 
             Node head = root.lookup(".fx-git-group-head");
-            assertNotNull(head, "应有变更分组标题");
+            assertNotNull(head, "should have a change group title");
             Node files = (Node) head.getParent().lookup(".fx-git-group-files");
             Node chevron = ((Parent) head).getChildrenUnmodifiable().get(0);
-            assertTrue(files.isVisible(), "分组默认展开");
+            assertTrue(files.isVisible(), "group should be expanded by default");
 
             Event.fireEvent(head, click());
-            assertFalse(files.isVisible(), "点击分组标题应收起文件");
-            assertFalse(files.isManaged(), "收起后不应占位");
-            assertEquals(-90, chevron.getRotate(), 0.01, "收起后箭头应指向右");
+            assertFalse(files.isVisible(), "clicking the group title should collapse the files");
+            assertFalse(files.isManaged(), "after collapsing it should not occupy space");
+            assertEquals(-90, chevron.getRotate(), 0.01, "chevron should point right after collapsing");
 
             Event.fireEvent(head, click());
-            assertTrue(files.isVisible(), "再次点击应展开文件");
-            assertEquals(0, chevron.getRotate(), 0.01, "展开后箭头应指向下");
+            assertTrue(files.isVisible(), "clicking again should expand the files");
+            assertEquals(0, chevron.getRotate(), 0.01, "chevron should point down after expanding");
         });
     }
 
@@ -300,19 +300,19 @@ class WorkbenchGitChromeTest {
 
             Node top = root.lookup(".fx-git-top");
             Node note = root.lookup(".fx-git-note");
-            assertNotNull(top, "应存在分支摘要节点");
-            assertNotNull(note, "应存在只读说明节点");
-            assertFalse(top.isVisible(), "非仓库时不应显示分支摘要");
-            assertFalse(note.isVisible(), "非仓库时不应显示只读说明");
+            assertNotNull(top, "should have a branch summary node");
+            assertNotNull(note, "should have a read-only note node");
+            assertFalse(top.isVisible(), "branch summary should not be visible in a non-repo");
+            assertFalse(note.isVisible(), "read-only note should not be visible in a non-repo");
 
             Node state = root.lookup(".fx-git-state");
-            assertNotNull(state, "非仓库时应有状态卡片");
-            assertTrue(state.isVisible(), "状态卡片应可见");
+            assertNotNull(state, "should have a status card in a non-repo");
+            assertTrue(state.isVisible(), "status card should be visible");
             Label title = (Label) state.lookup(".fx-git-state-title");
             assertEquals("Not a Git repository", title.getText());
             Label body = (Label) state.lookup(".fx-git-state-body");
             assertEquals("Source control is unavailable for this folder.", body.getText());
-            assertTrue(state.getBoundsInParent().getWidth() > 0, "状态卡片应有宽度");
+            assertTrue(state.getBoundsInParent().getWidth() > 0, "status card should have width");
         });
     }
 }

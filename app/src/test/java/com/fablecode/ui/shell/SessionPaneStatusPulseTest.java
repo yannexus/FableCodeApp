@@ -53,14 +53,14 @@ class SessionPaneStatusPulseTest {
                 AgentActivity.CONNECTING, AgentActivity.THINKING,
                 AgentActivity.WAITING_APPROVAL, AgentActivity.CANCELLING}) {
                 pane.setAgentActivity(activity, "");
-                assertTrue(pane.isStatusPulsing(), activity + " 应呼吸");
+                assertTrue(pane.isStatusPulsing(), activity + " should breathe");
             }
 
             pane.setAgentActivity(AgentActivity.RUNNING_TOOL, "Running command");
-            assertFalse(pane.isStatusPulsing(), "运行工具时状态头不呼吸（由分项扫光表达）");
+            assertFalse(pane.isStatusPulsing(), "status header should not breathe while a tool is running (expressed by per-item shimmer)");
 
             pane.setAgentActivity(AgentActivity.READY, "");
-            assertFalse(pane.isStatusPulsing(), "空闲时状态头不呼吸");
+            assertFalse(pane.isStatusPulsing(), "status header should not breathe when idle");
         });
     }
 }

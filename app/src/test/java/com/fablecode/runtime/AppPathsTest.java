@@ -99,6 +99,6 @@ class AppPathsTest {
         assertTrue(Files.isDirectory(AppPaths.appRoot().resolve(AppPaths.ACP_DIRECTORY)));
         assertTrue(Files.isDirectory(AppPaths.dataDirectory()));
         assertTrue(Files.isDirectory(AppPaths.logsDirectory()));
-        assertFalse(Files.exists(AppPaths.acpConfigFile()), "不应创建 acp.json");
+        assertFalse(Files.exists(AppPaths.acpConfigFile()), "acp.json should not be created");
     }
 }

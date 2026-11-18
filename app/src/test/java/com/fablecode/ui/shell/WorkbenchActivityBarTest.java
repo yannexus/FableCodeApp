@@ -64,22 +64,22 @@ class WorkbenchActivityBarTest {
             FActivityBar right = (FActivityBar) workbench.lookup(".f-activity-bar-right");
             FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
             FTabBar tabBar = (FTabBar) workbench.lookup(".f-tab-bar");
-            assertNotNull(right, "找不到右侧活动栏");
-            assertNotNull(left, "找不到左侧活动栏");
-            assertNotNull(tabBar, "找不到页签栏");
-            assertTrue(tabBar.tools().getChildren().isEmpty(), "页签栏不应再有常驻工具按钮");
+            assertNotNull(right, "activity bar not found");
+            assertNotNull(left, "activity bar not found");
+            assertNotNull(tabBar, "tab bar not found");
+            assertTrue(tabBar.tools().getChildren().isEmpty(), "tab bar should no longer have a persistent tools button");
 
             // 添加按钮不再自动选中第一项：右侧面板收起时不应亮 Git。
-            assertNull(right.selectedId(), "右侧面板收起时 Git 不能处于选中态");
-            assertEquals("workspace", left.selectedId(), "左侧应显示当前工作区面板");
+            assertNull(right.selectedId(), "git panel should not be selected while the right panel is collapsed");
+            assertEquals("workspace", left.selectedId(), "left should show the workspace panel");
 
             // 第一次点击：展开 Git 面板，图标选中。
             right.item("git").fire();
-            assertEquals("git", right.selectedId(), "展开 Git 面板后图标应选中");
+            assertEquals("git", right.selectedId(), "git icon should be selected after expanding the git panel");
 
             // 第二次点击：收起面板，图标必须同步熄灭。
             right.item("git").fire();
-            assertNull(right.selectedId(), "收起 Git 面板后图标应取消选中");
+            assertNull(right.selectedId(), "git icon should be deselected after collapsing the git panel");
         });
     }
 
@@ -90,24 +90,24 @@ class WorkbenchActivityBarTest {
             Workbench workbench = new Workbench("no-sessions");
             FSidePanel leftPanel = (FSidePanel) workbench.lookup(".f-side-panel-left");
             FTabBar tabBar = (FTabBar) workbench.lookup(".f-tab-bar");
-            assertNotNull(leftPanel, "找不到左侧面板");
-            assertNotNull(tabBar, "找不到页签栏");
+            assertNotNull(leftPanel, "left panel not found");
+            assertNotNull(tabBar, "tab bar not found");
 
             FButton add = (FButton) leftPanel.tools().getChildren().get(0);
             assertEquals(I18n.get(I18nKeys.UI_PANEL_NEW_SESSION),
-                ((Tooltip) add.getTooltip()).getText(), "会话面板的 + 应提示新建会话");
-            assertNotNull(add.getOnAction(), "会话面板的 + 必须挂新建动作");
+                ((Tooltip) add.getTooltip()).getText(), "conversation panel + should hint at new session");
+            assertNotNull(add.getOnAction(), "conversation panel + should attach the new session action");
 
             tabBar.item("session").title("Changed");
             add.fire();
             assertEquals("Changed", tabBar.item("session").title(),
-                "新建会话不能关掉或改写已打开的会话页签");
-            assertEquals(2, tabBar.tabs().size(), "新建会话应额外打开一个页签");
+                "creating a new session should not close or rewrite existing conversation tabs");
+            assertEquals(2, tabBar.tabs().size(), "creating a new session should open one more tab");
             FTabItem created = tabBar.selectedItem();
-            assertNotNull(created, "新建后应选中新页签");
+            assertNotNull(created, "newly created tab should be selected");
             assertEquals(I18n.get(I18nKeys.SESSIONS_NEW), created.title(),
-                "新页签标题应为 New session");
-            assertNotEquals("session", created.id(), "新页签不能复用旧页签 id");
+                "new tab title should be New session");
+            assertNotEquals("session", created.id(), "new tab should not reuse the old session tab id");
         });
     }
 
@@ -129,7 +129,7 @@ class WorkbenchActivityBarTest {
             ((Region) mainRoot).resize(1200, 800);
             mainRoot.layout();
             assertEquals(width, mainWindow.titleBar().closeButton().getWidth(), 0.01,
-                "主窗口关闭按钮宽应为 44");
+                "main window close button width should be 44");
 
             // 活动栏：Workbench 本身没有 Scene，挂一张同款样式表的场景再量。
             Workbench workbench = new Workbench("no-project");
@@ -144,25 +144,25 @@ class WorkbenchActivityBarTest {
             workbench.layout();
             FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
             FActivityBar right = (FActivityBar) workbench.lookup(".f-activity-bar-right");
-            assertNotNull(left, "找不到左侧活动栏");
-            assertNotNull(right, "找不到右侧活动栏");
-            assertEquals(width, left.getWidth(), 0.01, "左侧活动栏宽应为 44");
-            assertEquals(width, right.getWidth(), 0.01, "右侧活动栏宽应为 44");
+            assertNotNull(left, "activity bar not found");
+            assertNotNull(right, "activity bar not found");
+            assertEquals(width, left.getWidth(), 0.01, "left activity bar width should be 44");
+            assertEquals(width, right.getWidth(), 0.01, "right activity bar width should be 44");
             assertEquals(mainWindow.titleBar().closeButton().getWidth(), left.getWidth(), 0.01,
-                "左活动栏应与主窗关闭按钮同宽");
+                "left activity bar should be the same width as the main window close button");
             assertEquals(mainWindow.titleBar().closeButton().getWidth(), right.getWidth(), 0.01,
-                "右活动栏应与主窗关闭按钮同宽");
+                "right activity bar should be the same width as the main window close button");
 
             // 按钮盒 32（.f-activity-item .f-button-icon-only）与图标 20（活动栏图标常量）。
             FButton workspace = left.item("workspace");
-            assertNotNull(workspace, "找不到工作区按钮");
-            assertEquals(32, workspace.getWidth(), 0.01, "活动栏按钮盒应为 32");
-            assertEquals(32, workspace.getHeight(), 0.01, "活动栏按钮盒应为 32");
-            assertEquals(32, workspace.getBoxSize(), 0.01, "活动栏按钮边长由 CSS 定为 32");
+            assertNotNull(workspace, "workspace button not found");
+            assertEquals(32, workspace.getWidth(), 0.01, "activity bar button box should be 32");
+            assertEquals(32, workspace.getHeight(), 0.01, "activity bar button box should be 32");
+            assertEquals(32, workspace.getBoxSize(), 0.01, "activity bar button size should be 32, set by CSS");
             Node icon = workspace.getGraphic();
-            assertNotNull(icon, "工作区按钮应有图标");
-            assertEquals(20, icon.getLayoutBounds().getWidth(), 0.01, "活动栏图标视口应为 20");
-            assertEquals(20, icon.getLayoutBounds().getHeight(), 0.01, "活动栏图标视口应为 20");
+            assertNotNull(icon, "workspace button should have an icon");
+            assertEquals(20, icon.getLayoutBounds().getWidth(), 0.01, "activity bar icon viewport should be 20");
+            assertEquals(20, icon.getLayoutBounds().getHeight(), 0.01, "activity bar icon viewport should be 20");
 
             // 子窗口：FxDialog 与主窗共用 FTitleBarButton / .f-title-button，关闭按钮同宽 44。
             FxDialog dialog = FxDialog.of("Dialog", "subtitle");
@@ -171,7 +171,7 @@ class WorkbenchActivityBarTest {
             ((Region) dialogRoot).resize(560, 400);
             dialogRoot.layout();
             assertEquals(width, dialog.window().titleBar().closeButton().getWidth(), 0.01,
-                "子窗口关闭按钮宽应为 44");
+                "child window close button should be 44");
         });
     }
 }

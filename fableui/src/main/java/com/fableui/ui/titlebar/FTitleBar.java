@@ -79,7 +79,7 @@ public final class FTitleBar extends HeaderBar {
    */
   public FTitleBar(Stage stage) {
     if (stage == null) {
-      throw new IllegalArgumentException("stage 不能为 null");
+      throw new IllegalArgumentException("stage must not be null");
     }
     this.stage = stage;
     getStyleClass().add("f-title-bar");

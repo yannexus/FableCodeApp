@@ -63,11 +63,11 @@ class ToolGroupMotionTest {
             ToolGroupView group = mounted();
             group.update(List.of(tool(ToolState.RUNNING)));
 
-            assertTrue(group.isShimmering(), "运行中总行应扫光");
-            assertFalse(group.isPulsing(), "运行中总行不应呼吸");
+            assertTrue(group.isShimmering(), "running group should shimmer");
+            assertFalse(group.isPulsing(), "running group should not pulse");
             FStatusRow row = (FStatusRow) group.rowAt(0);
-            assertTrue(row.isShimmering(), "运行中的分项应扫光");
-            assertFalse(row.isPulsing(), "运行中的分项不应呼吸");
+            assertTrue(row.isShimmering(), "running sub-item should shimmer");
+            assertFalse(row.isPulsing(), "running sub-item should not pulse");
         });
     }
 
@@ -77,16 +77,16 @@ class ToolGroupMotionTest {
         fx(() -> {
             ToolGroupView group = mounted();
             group.update(List.of(tool(ToolState.QUEUED)));
-            assertFalse(group.isShimmering(), "排队不应扫光");
-            assertTrue(group.isPulsing(), "排队应呼吸");
+            assertFalse(group.isShimmering(), "queued group should not shimmer");
+            assertTrue(group.isPulsing(), "queued group should pulse");
             FStatusRow queued = (FStatusRow) group.rowAt(0);
-            assertTrue(queued.isPulsing(), "排队分项应呼吸");
-            assertFalse(queued.isShimmering(), "排队分项不应扫光");
+            assertTrue(queued.isPulsing(), "queued sub-item should pulse");
+            assertFalse(queued.isShimmering(), "queued sub-item should not shimmer");
 
             group.update(List.of(tool(ToolState.WAITING_APPROVAL)));
-            assertTrue(group.isPulsing(), "等待审批应呼吸");
+            assertTrue(group.isPulsing(), "waiting-for-approval group should pulse");
             FStatusRow waiting = (FStatusRow) group.rowAt(0);
-            assertTrue(waiting.isPulsing(), "等待审批分项应呼吸");
+            assertTrue(waiting.isPulsing(), "waiting-for-approval sub-item should pulse");
         });
     }
 
@@ -98,12 +98,12 @@ class ToolGroupMotionTest {
             group.update(List.of(tool(ToolState.COMPLETED)));
             group.setThinking("Checking the failing assertion first.");
 
-            assertTrue(group.isPulsing(), "思考中总行应呼吸");
-            assertFalse(group.isShimmering(), "思考中总行不应扫光");
+            assertTrue(group.isPulsing(), "thinking group should pulse");
+            assertFalse(group.isShimmering(), "thinking group should not shimmer");
 
             var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
-            assertFalse(summary.getText().contains("Thinking"), "不应再显示 Thinking 字样");
-            assertFalse(summary.getText().contains("\u2026"), "前后都不应出现省略号");
+            assertFalse(summary.getText().contains("Thinking"), "Thinking should not be shown");
+            assertFalse(summary.getText().contains("\u2026"), "ellipsis should not appear before or after");
             assertTrue(summary.getText().startsWith("Checking the failing assertion"));
         });
     }
@@ -114,15 +114,15 @@ class ToolGroupMotionTest {
         fx(() -> {
             ToolGroupView group = mounted();
             group.update(List.of(tool(ToolState.COMPLETED)));
-            assertFalse(group.isShimmering(), "完成后不应扫光");
-            assertFalse(group.isPulsing(), "完成后不应呼吸");
+            assertFalse(group.isShimmering(), "completed group should not shimmer");
+            assertFalse(group.isPulsing(), "completed group should not pulse");
             FStatusRow row = (FStatusRow) group.rowAt(0);
             assertFalse(row.isShimmering());
             assertFalse(row.isPulsing());
 
             group.update(List.of(tool(ToolState.FAILED)));
-            assertFalse(group.isShimmering(), "失败后不应扫光");
-            assertFalse(group.isPulsing(), "失败后不应呼吸");
+            assertFalse(group.isShimmering(), "failed group should not shimmer");
+            assertFalse(group.isPulsing(), "failed group should not pulse");
         });
     }
 
@@ -136,7 +136,7 @@ class ToolGroupMotionTest {
 
             StackPane root = (StackPane) group.getParent();
             root.getChildren().remove(group);
-            assertFalse(group.isShimmering(), "离开场景后扫光应停止");
+            assertFalse(group.isShimmering(), "shimmer should stop after leaving the scene");
         });
     }
 }

@@ -478,7 +478,7 @@ FableCode/
 └── README.txt
 ```
 
-具体目录由 `jpackage --type app-image` 生成后再核对，不要假设它必然与示例完全一致。应用根目录默认是 `~/.fablecode`（`user.home` + `.fablecode`）；上图的便携布局是 `-Dfablecode.home=$ROOTDIR` 覆盖后的结果（优先级最高），首次运行只创建 `acp/`、`data/`、`data/logs/` 空目录。若目录不可写，应给出明确错误并允许用户选择其他数据目录。日志目录随 `data` 目录定位，规则见 10.6。仓库内现存的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+具体目录由 `jpackage --type app-image` 生成后再核对，不要假设它必然与示例完全一致。应用根目录默认是 `~/.fablecode`（`user.home` + `.fablecode`），exe 与开发运行一致；只有打包时显式加 `-ImageLocalData` 才注入 `-Dfablecode.home=$ROOTDIR`，把数据固定在映像目录内。首次运行在应用根目录下只创建 `acp/`、`data/`、`data/logs/` 空目录。若目录不可写，应给出明确错误并允许用户选择其他数据目录。日志目录随 `data` 目录定位，规则见 10.6。仓库内现存的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
 
 ### 9.1 `acp/acp.json`（Agent 启动配置）
 
@@ -849,7 +849,7 @@ FableUI 和 FableCode 可以保持非模块化。`jlink` 不能直接把普通 J
   模块清单来自 `jdeps` 结果加运行时必需项；`jpackage` 对非模块化应用默认会塞入整个 JDK，必须用 `--runtime-image` 才会裁剪。
 - `--runtime-image target/runtime`；排查模块缺失可用 `-FullRuntime` 跳过 jlink。
 - `--java-options "-Dfile.encoding=UTF-8"`。
-- `--java-options "-Dfablecode.home=$ROOTDIR"`：覆盖默认根目录 `~/.fablecode`（优先级最高），把 `acp/` 与 `data/` 固定在便携映像目录内，不依赖启动时的工作目录；脚本隔离与便携版均依赖此参数。
+- 默认不注入 `-Dfablecode.home`：exe 与开发运行一样读取 `~/.fablecode`。只有打包时显式加 `-ImageLocalData` 才注入 `--java-options "-Dfablecode.home=$ROOTDIR"`，把 `acp/` 与 `data/` 固定在映像目录内。
 - `--java-options "--enable-native-access=ALL-UNNAMED"`（非模块化 classpath 运行时的正确写法；写成 `javafx.graphics` 会报未知模块）。
 - 构建与 jpackage 必须使用同一个 JDK 25；脚本启动前校验 `java -version` 含 25，并校验产物 `runtime/release`。
 
