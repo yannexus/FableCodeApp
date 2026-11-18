@@ -13,6 +13,13 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · ACP v2 权限列表与 sticky 决策（第十二轮）
+
+- [ ] 实现 ACP v2 权限 RPC：`session/list_permissions` / `session/clear_permission`（消费端 `AcpClient` 侧）。
+- [ ] 权限列表对齐 agent：审批 UI / 自动决策的选项来源收敛到 agent 实际 `session/request_permission` 的 options，客户端硬编码策略（ASK / EDITS / ALL / PLAN）降级为决策层。
+- [ ] 验证：目标用例 + 全量测试（排除 `OpenCodeAcpLiveTest`）；`check-i18n.ps1` 通过。
+- [ ] 后续：真窗口人工走查；在有 OpenCode 环境时复验 `OpenCodeAcpLiveTest`。
+
 ## 2026-11-18 · Fetch 工具分类（第十一轮）
 
 - [x] 枚举与映射：`app/src/main/java/com/fablecode/ui/conversation/ToolKind.java` 新增 `FETCH`；`app/src/main/java/com/fablecode/ui/shell/ToolCallEntry.java` 映射协议 kind `fetch` 与明确 name `webfetch` / `fetch` / `fetch_url` / `web_fetch`。
