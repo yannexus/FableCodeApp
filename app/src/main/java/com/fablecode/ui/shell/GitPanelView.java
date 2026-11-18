@@ -8,22 +8,34 @@ import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.GitChange;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.GitState;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * 右栏源码管理（原型 {@code .git-*}）：当前分支、同步计数、只读变更分组与说明。
+ * 右栏源码管理（原型 {@code .git-*}）：当前分支、同步计数、变更分组与说明。
+ *
+ * <p>
+ * 文件行与左侧文件树同交互：悬停 / 单击选中 / 双击或 Enter 打开只读页签；面板本身不提供 stage、commit
+ * 等写操作。
+ * </p>
  */
 public final class GitPanelView extends VBox {
 
   /** 分组收起伪类（供样式与测试识别）。 */
   private static final PseudoClass COLLAPSED = PseudoClass.getPseudoClass("collapsed");
+
+  /** 文件行选中伪类（与文件树同名，样式可共用选择器）。 */
+  private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
   /** 同步计数（git-top 右侧）。 */
   private final Label sync = new Label();
@@ -49,6 +61,16 @@ public final class GitPanelView extends VBox {
 
   /** 当前快照。 */
   private GitSnapshot snapshot;
+
+  /** 当前可见文件行（按分组顺序；键盘上下与选中同步用）。 */
+  private final List<Node> fileRows = new ArrayList<>();
+
+  /** 当前选中文件路径；空串表示没有选中。 */
+  private String selectedPath = "";
+
+  /** 双击 / Enter 打开文件回调。 */
+  private Consumer<String> onOpen = path -> {
+  };
 
   /**
    * 构造。
@@ -100,6 +122,7 @@ public final class GitPanelView extends VBox {
     sync.setText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
 
     body.getChildren().clear();
+    fileRows.clear();
     // 原型 §8.1：非仓库只留居中的状态卡片，分支摘要与只读说明都不出现。
     boolean noRepo = value.state() == GitState.NO_REPO;
     top.setVisible(!noRepo);
@@ -119,6 +142,8 @@ public final class GitPanelView extends VBox {
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_STAGED), value.staged(), "staged");
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNSTAGED), value.unstaged(), "unstaged");
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNTRACKED), value.untracked(), "untracked");
+    // 刷新后按路径恢复选中；文件已被移出变更集时自然清空。
+    applySelection();
   }
 
   /**
@@ -198,7 +223,70 @@ public final class GitPanelView extends VBox {
     row.add(status, name, dir, FFlex.spacer());
     row.getStyleClass().addAll("fx-git-file", "fx-git-file-" + statusKey);
     row.setUserData(change.path());
+    row.setFocusTraversable(true);
+
+    // 与左侧文件树一致：单击选中（hover / selected 底色由 panels.css 给），双击 / Enter 打开。
+    row.setOnMouseClicked(event -> {
+      if (event.getButton() != MouseButton.PRIMARY) {
+        return;
+      }
+      row.requestFocus();
+      select(change.path());
+      if (event.getClickCount() == 2) {
+        onOpen.accept(change.path());
+      }
+    });
+    row.focusedProperty().addListener((obs, wasFocused, focused) -> {
+      if (focused) {
+        select(change.path());
+      }
+    });
+    row.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
+        select(change.path());
+        onOpen.accept(change.path());
+        event.consume();
+      } else if (event.getCode() == KeyCode.UP || event.getCode() == KeyCode.DOWN) {
+        int index = fileRows.indexOf(row);
+        int next = index + (event.getCode() == KeyCode.DOWN ? 1 : -1);
+        if (index >= 0 && next >= 0 && next < fileRows.size()) {
+          fileRows.get(next).requestFocus();
+        }
+        event.consume();
+      }
+    });
+    fileRows.add(row);
     return row;
+  }
+
+  /**
+   * 选中指定路径（找不到时清空选中）。
+   *
+   * @param path 相对路径
+   */
+  public void select(String path) {
+    selectedPath = path == null ? "" : path;
+    applySelection();
+  }
+
+  /**
+   * 把选中态同步到所有文件行。
+   */
+  private void applySelection() {
+    for (Node row : fileRows) {
+      Object path = row.getUserData();
+      row.pseudoClassStateChanged(SELECTED, path != null && path.equals(selectedPath));
+    }
+  }
+
+  /**
+   * 注册双击 / Enter 打开文件动作。
+   *
+   * @param handler 回调
+   */
+  public void setOnOpen(Consumer<String> handler) {
+    onOpen = handler == null ? path -> {
+    } : handler;
   }
 
   /**

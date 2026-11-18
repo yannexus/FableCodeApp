@@ -265,22 +265,24 @@
 
 /*
  * Git 状态只改文件名颜色（原型 .tree .row[data-git=…] .nm），不显示字母。
- * 选择器与上面的 :selected 规则同等特异度且排在后面，选中 / 悬停时状态色仍然可见。
+ * 选择器重复一层行类：JavaFX 的 :selected 会参与特异性（实测 3 段压过 2 段），
+ * 只写 .f-tree-row-git-* 会让选中行被 .f-tree-row:selected 打回主文字色。
+ * 提升到 3 段后，悬停 / 选中 / 选中悬停都保持 Git 状态色。
  * 删除态只在右侧 Git 面板展示，这里沿用面板的中性色。
  */
-.f-tree-row-git-modified .f-tree-name {
+.f-tree-row.f-tree-row-git-modified .f-tree-name {
     -fx-text-fill: -fx-fableui-text-warning;
 }
 
-.f-tree-row-git-added .f-tree-name {
+.f-tree-row.f-tree-row-git-added .f-tree-name {
     -fx-text-fill: -fx-fableui-text-success;
 }
 
-.f-tree-row-git-deleted .f-tree-name {
+.f-tree-row.f-tree-row-git-deleted .f-tree-name {
     -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
-.f-tree-row-git-untracked .f-tree-name {
+.f-tree-row.f-tree-row-git-untracked .f-tree-name {
     -fx-text-fill: -fx-fableui-accent-text;
 }
 

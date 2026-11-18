@@ -383,3 +383,21 @@
   `FxThemeColors` 的 javadoc 用 FableUI 或中性表述。历史记录（`docs/AUDIT-*`、`docs/HARD-BUGS.md`）里的旧
   token 名不回写。
 
+## 2026-11-18 · JavaFX 伪类参与特异性 + Git 面板可浏览 + 页签状态色
+
+- **JavaFX 的 `:selected` / `:hover` 计入选择器特异性**（与浏览器不同）：`.f-tree-row:selected .f-tree-name`
+  按 3 段算，会压掉 2 段的 `.f-tree-row-git-modified .f-tree-name`。2026-11-15 的记录写的是「同特异度」，
+  实际实现按 2 段写，于是选中后状态色退回主文字色（HB-049）。正确写法是把行类重复一次：
+  `.f-tree-row.f-tree-row-git-* .f-tree-name`；页签同理 `.f-tab .f-tab-label.fx-tab-git-*`。
+  **别再用「父行只改底色，压不掉子节点颜色」这句话推结论**，要用 `getTextFill()` 实测。
+- **状态色现在有四个落点**：文件树、右侧 Git 面板（字母 + 文件名）、文件页签标题。页签走框架通用属性
+  `FTabItem.labelStyleClass(String)`（挂到 `.f-tab-label`，`FTabBar.TabView` 监听 / 卸载），Git 语义留在 app：
+  `Workbench.gitMarks` + `applyGitMarks` 在预览初始化、工作区刷新、页签创建时同步 `fx-tab-git-{m,a,d,u}`。
+- **右侧 Git 面板行从「纯只读」改成「无写操作但可浏览」**：单击选中（`selected` 伪类）、双击 / Enter 打开只读页签、
+  方向键移焦点、`activateTab` 与左侧文件树同步选中；快照重建后按路径恢复选中。stage / commit 等写操作仍不提供。
+  旧文档 §8.1「不响应点击 / 悬停 / 选中」已作废（DOC-REVISIONS 有记录）。
+- **状态栏不显示文件路径**：文件页签激活时统一 `STATUS_READY`；路径 / Modified 已由页签、页面包屑与状态点表达。
+- **`preview-ui.ps1` 新增 `-Force`**：透传 `-Dfablecode.shot.force=<selector>:<pseudo>`，交互态截图不用再手拼 java 命令。
+  本机 maven 偶尔在 BUILD SUCCESS 后仍返回 1（PATH 里有失效项打印「系统找不到指定的路径」），脚本的
+  `$LASTEXITCODE` 守卫会因此提前退出；需要出图时直接用 `app\target\ui-classpath.txt` 跑 `java`。
+

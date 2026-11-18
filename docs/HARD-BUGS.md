@@ -1666,3 +1666,36 @@ vvalue 监听暂停，旧回调继续检查 following，不能借修复重新抢
 **验证**：`settings-invalid` 弹窗从 560×477 变为 560×417，ID / Display name 并排；
 125% 缩放 700×522 同样并排；`standard` / `git` 仍与基线 **0 diff**；
 `mvn -o test` 排除 live 后 **242 项 / 0 失败**。
+
+## HB-049 文件树选中后 Git 状态色丢失：JavaFX 的 `:selected` 参与选择器特异性
+
+**类型**：CSS 层叠 / 伪类特异性（同类：HB-038 AUTHOR 压过 Java setter、D-006 `:pressed` 手工置位）。
+
+**现象**：左栏文件树里已修改文件显示黄色文件名，鼠标悬停时颜色还在，但一旦该行被选中
+（打开对应页签 / 单击文件），文件名变回主文字色 `#e6e7ea`；右侧 Git 面板与页签颜色却正常。
+按原型 CSS 的经验判断「状态色只写在文件名上，父行只改背景，不会影响子节点颜色」，第一版据此
+认为不需要改，只把「父行 hover 压不掉状态色」写进了文档——结论是错的。
+
+**排查过程**：
+
+1. 对比选择器：`.f-tree-row-git-modified .f-tree-name`（2 段）与
+   `.f-tree-row:selected .f-tree-name`（3 段）。按 Web CSS 的规则伪类不计入特异性，
+   两者应是 2 段平手、后写的状态色胜出；但实测选中态仍是主文字色。
+2. 写临时 `HoverDiagTest`（JavaFX 线程内挂真实样式表，逐态 `applyCss + layout` 后读
+   `Label.getTextFill()`），打印 `rest=0xe5c07aff hover=0xe5c07aff selected=0xe6e7eaff`：
+   悬停不变、选中变成 `-fx-fableui-text-primary`，定位到选中规则确实赢在层叠上。
+3. 结论：**JavaFX 的伪类会计入选择器特异性**（`:selected` 让选择器变成 3 段），
+   与浏览器不一致；诊断测试用完即删。
+
+**根因**：状态色的 2 段选择器被选中规则的 3 段选择器按特异性压过，与书写顺序无关；
+此前文档里「父行 hover 压不掉子节点状态色」的推断没有考虑 JavaFX 的特异性差异。
+
+**解法**：状态色选择器补一层行类，提到 3 段且排在 `:selected` 之后：
+`.f-tree-row.f-tree-row-git-* .f-tree-name`（`components.css`）；页签同理写成
+`.f-tab .f-tab-label.fx-tab-git-*`（`panels.css`）。行底色仍由 `.f-tree-row:hover` /
+`:selected` 控制，两者互不干扰。
+
+**验证**：`WorkbenchGitChromeTest.treeGitStatusColorSurvivesHoverAndSelection` 断言
+hover / selected（含两者叠加）后 `getTextFill()` 与常态完全相等；
+`r6-tree-hover.png` / `r6-tree-selected.png`（1280×820，`-Dfablecode.shot.force`）里
+AcpClient.java 保持黄色、底色分别变为 hover / selected；目标用例 7 项 / 0 失败。

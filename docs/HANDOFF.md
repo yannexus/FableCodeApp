@@ -1,5 +1,17 @@
 # FableCode 交接报告
 
+## Git 状态色 / 页签颜色 / Git 面板交互 / POM 版本收敛（2026-11-18 第六轮）
+
+- 需求（用户原话从「2.」开始，没有第 1 条）：② 左侧文件树 hover 时 Git 状态色不能被改掉；③ 底部状态栏移除文件路径；④ 右侧 Git 面板文件行不能双击打开、且要有和左侧文件树一样的 hover / 选中效果；⑤ 页签文件名颜色与 Git 状态色一致。
+- ② 根因是 JavaFX 的 `:selected` **计入选择器特异性**：`.f-tree-row-git-* .f-tree-name`（2 段）被 `.f-tree-row:selected .f-tree-name`（3 段）压掉，选中后状态色退回主文字色（HB-049）。`components.css` 改为 `.f-tree-row.f-tree-row-git-* .f-tree-name`，hover / selected / 叠加都不丢色。
+- ③ `Workbench.updateStatus()` 的文件页签分支只写 `STATUS_READY`，不再拼 `path · Modified`；会话 / 设置分支不变。
+- ④ `GitPanelView` 文件行可浏览：`selected` 伪类、单击选中并聚焦、双击 / Enter / Space 打开、上下键移焦点、快照重建后按路径恢复选中；`Workbench.initPanels` 接 `gitPanel.setOnOpen(this::openFileTab)`，`activateTab` 同步 `gitPanel.select(path)`。`panels.css` 给 hover `fill-lighter`、selected `accent-soft`。面板仍不提供 stage / commit 等写操作（说明文案不变）。
+- ⑤ 框架加通用属性 `FTabItem.labelStyleClass(String)`（挂到 `.f-tab-label`，`FTabBar.TabView` 监听并在 dispose 时卸载）；app 侧 `Workbench.gitMarks / applyGitMarks / tabGitStyle` 映射 `fx-tab-git-{m,a,d,u}`，`panels.css` 用 `.f-tab .f-tab-label.fx-tab-git-*` 压过激活 / hover 标题色。「已修改」圆点保留，颜色是叠加信息。
+- POM 版本收敛（同日另一条）：根 POM 的 `dependencyManagement` 是唯一版本真源，`fableui/pom.xml` / `app/pom.xml` 删掉 JavaFX / Jackson / JUnit 的 `<version>`，保留直接依赖声明（`fableui` 单独发布时父 POM 不传递，`app` 直接 import `javafx.*`）。
+- 文档：`docs/UI_DESIGN.md` §2 / §3.4 / §4.1 / §8.1 更新；`.mem/DOC-REVISIONS.md` 记理由与特异性结论修正；`docs/HARD-BUGS.md` 新增 HB-049。
+- 验证：`WorkbenchGitChromeTest` 新增 4 项，目标用例 **7 项 / 0 失败**；全量 `fableui` 60 + 应用 251 = **311 项 / 0 失败 / 0 错误 / 4 跳过**（应用侧用 `-Dtest=com.fablecode.**.*Test -pl app -am` 重跑，Surefire 仍以既有 fork 错误 `'other' has different root` 退出，报告本身干净）；`mvn -o -DskipTests package` **BUILD SUCCESS**；离屏 `target/smoke/r6-tree-hover.png`、`r6-tree-selected.png`、`r6-git-hover.png`、`r6-git-selected.png`、`r6-tabs.png`（1280×820，用新增的 `preview-ui.ps1 -Force` 传 `-Dfablecode.shot.force`）确认树状态色不丢、Git 行 hover / selected 有底色、页签与状态栏正确。
+- 未做：真窗口 hover 与 125% / 150% 人工走查；`OpenCodeAcpLiveTest` 在当前沙箱仍因外部 CLI 连接关闭失败（与本轮无关）。改动**未提交**，等用户确认。
+
 ## FWrapRow + FGrid + 第二批 HBox / VBox 迁移（2026-11-18 第五轮）
 
 - 需求：在 `FFlex` 之后继续做 P2 换行容器、P4 通用网格，并把 FableCode 剩余 HBox / VBox 调用点按场景迁移。

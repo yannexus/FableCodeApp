@@ -1010,6 +1010,10 @@ public final class FTabBar extends Region {
     private final ChangeListener<FTabItem.Status> statusListener;
     private final ChangeListener<Boolean> closableListener;
     private final ChangeListener<String> tooltipListener;
+    private final ChangeListener<String> labelStyleListener;
+
+    /** 已挂到标题上的额外样式类（换值前先摘掉）。 */
+    private String labelStyle = "";
 
     /** 当前 tooltip。 */
     private Tooltip tooltip;
@@ -1071,11 +1075,13 @@ public final class FTabBar extends Region {
       statusListener = (observable, oldValue, newValue) -> updateStatus();
       closableListener = (observable, oldValue, newValue) -> updateClosable();
       tooltipListener = (observable, oldValue, newValue) -> updateTooltip();
+      labelStyleListener = (observable, oldValue, newValue) -> updateLabelStyle();
       item.titleProperty().addListener(titleListener);
       item.iconProperty().addListener(iconListener);
       item.statusProperty().addListener(statusListener);
       item.closableProperty().addListener(closableListener);
       item.tooltipProperty().addListener(tooltipListener);
+      item.labelStyleClassProperty().addListener(labelStyleListener);
 
       pulse = new FadeTransition(Duration.millis(800), dot);
       pulse.setFromValue(1);
@@ -1108,6 +1114,7 @@ public final class FTabBar extends Region {
       updateStatus();
       updateClosable();
       updateTooltip();
+      updateLabelStyle();
     }
 
     /**
@@ -1186,6 +1193,26 @@ public final class FTabBar extends Region {
     }
 
     /**
+     * 刷新标题额外样式类。
+     */
+    private void updateLabelStyle() {
+      String value = item.labelStyleClass();
+      if (value == null) {
+        value = "";
+      }
+      if (labelStyle.equals(value)) {
+        return;
+      }
+      if (!labelStyle.isBlank()) {
+        label.getStyleClass().remove(labelStyle);
+      }
+      labelStyle = value;
+      if (!labelStyle.isBlank()) {
+        label.getStyleClass().add(labelStyle);
+      }
+    }
+
+    /**
      * 刷新 tooltip。
      */
     private void updateTooltip() {
@@ -1210,6 +1237,7 @@ public final class FTabBar extends Region {
       item.statusProperty().removeListener(statusListener);
       item.closableProperty().removeListener(closableListener);
       item.tooltipProperty().removeListener(tooltipListener);
+      item.labelStyleClassProperty().removeListener(labelStyleListener);
       if (tooltip != null) {
         Tooltip.uninstall(this, tooltip);
         tooltip = null;

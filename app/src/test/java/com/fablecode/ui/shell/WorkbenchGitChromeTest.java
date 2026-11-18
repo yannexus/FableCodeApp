@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -88,6 +89,110 @@ class WorkbenchGitChromeTest {
         });
     }
 
+    /** 悬停 / 选中都不能把文件树的 Git 状态色压回主文字色。 */
+    @Test
+    void treeGitStatusColorSurvivesHoverAndSelection() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("standard");
+            StackPane root = mount(workbench);
+
+            Node row = root.lookup(".f-tree-row-git-modified");
+            assertNotNull(row, "standard 场景应有修改过的文件");
+            Label name = (Label) row.lookup(".f-tree-name");
+            Paint status = name.getTextFill();
+
+            row.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
+            root.applyCss();
+            root.layout();
+            assertEquals(status, name.getTextFill(), "悬停不应改变 Git 状态色");
+
+            row.pseudoClassStateChanged(PseudoClass.getPseudoClass("selected"), true);
+            root.applyCss();
+            root.layout();
+            assertEquals(status, name.getTextFill(), "选中（含选中 + 悬停）不应改变 Git 状态色");
+        });
+    }
+
+    /** Git 面板文件行与文件树同交互：悬停有底色、单击选中、双击打开页签。 */
+    @Test
+    void gitFileRowHoversSelectsAndOpensOnDoubleClick() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            StackPane root = mount(workbench);
+
+            Node row = root.lookup(".fx-git-file");
+            assertNotNull(row, "git 场景应有变更文件行");
+            Region region = (Region) row;
+
+            Paint rest = backgroundOf(region);
+            row.pseudoClassStateChanged(PseudoClass.getPseudoClass("hover"), true);
+            root.applyCss();
+            root.layout();
+            assertNotEquals(rest, backgroundOf(region), "悬停应出现行底色");
+
+            Event.fireEvent(row, click(1));
+            assertTrue(row.getPseudoClassStates().contains(PseudoClass.getPseudoClass("selected")),
+                "单击应选中文件行");
+            assertFalse(statusBarText(root).contains("src/main"),
+                "选中文件行不应把路径写进状态栏");
+
+            Event.fireEvent(row, click(2));
+            assertNotNull(root.lookup(".fx-file-pane"), "双击 Git 面板文件应打开只读页签");
+        });
+    }
+
+    /** 文件页签标题按 Git 状态着色，与左侧文件树同名文件同色。 */
+    @Test
+    void fileTabNameMatchesGitStatusColor() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("tabs");
+            StackPane root = mount(workbench);
+
+            Node row = root.lookup(".f-tree-row-git-modified");
+            assertNotNull(row, "tabs 场景应有修改过的文件");
+            Paint status = ((Label) row.lookup(".f-tree-name")).getTextFill();
+
+            Label tab = null;
+            for (Node node : root.lookupAll(".f-tab-label")) {
+                if ("AcpClient.java".equals(((Label) node).getText())) {
+                    tab = (Label) node;
+                    break;
+                }
+            }
+            assertNotNull(tab, "tabs 场景应打开 AcpClient.java 页签");
+            assertTrue(tab.getStyleClass().contains("fx-tab-git-m"), "页签标题应带 Git 修改样式类");
+            assertEquals(status, tab.getTextFill(), "页签文件名应与左侧文件树的 Git 状态色一致");
+        });
+    }
+
+    /** 文件页签激活时，底部状态栏不再重复显示文件路径。 */
+    @Test
+    void fileTabKeepsPathOutOfStatusBar() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("tabs");
+            StackPane root = mount(workbench);
+
+            assertNotNull(root.lookup(".fx-file-pane"), "前置条件：当前激活的是文件页签");
+            assertEquals(com.fablecode.i18n.I18n.get(com.fablecode.i18n.I18nKeys.STATUS_READY),
+                statusBarText(root), "文件页签下状态栏应回到 Ready，不再拼接路径");
+        });
+    }
+
+    /** 状态栏文本。 */
+    private static String statusBarText(StackPane root) {
+        Label status = (Label) root.lookup(".f-status-text");
+        assertNotNull(status, "应有状态栏文本");
+        return status.getText();
+    }
+
+    /** 行背景色；没有背景时返回 null。 */
+    private static Paint backgroundOf(Region region) {
+        if (region.getBackground() == null || region.getBackground().getFills().isEmpty()) {
+            return null;
+        }
+        return region.getBackground().getFills().get(0).getFill();
+    }
+
     /** 找一行没有 Git 状态的文件行。 */
     private static Node plainRow(StackPane root) {
         for (Node node : root.lookupAll(".f-tree-row")) {
@@ -137,7 +242,12 @@ class WorkbenchGitChromeTest {
 
     /** 往节点上打一次左键单击。 */
     private static MouseEvent click() {
-        return new MouseEvent(MouseEvent.MOUSE_CLICKED, 10, 10, 10, 10, MouseButton.PRIMARY, 1,
+        return click(1);
+    }
+
+    /** 往节点上打一次左键点击（clicks 为 2 即双击）。 */
+    private static MouseEvent click(int clicks) {
+        return new MouseEvent(MouseEvent.MOUSE_CLICKED, 10, 10, 10, 10, MouseButton.PRIMARY, clicks,
             false, false, false, false, true, false, false, true, false, false, null);
     }
 

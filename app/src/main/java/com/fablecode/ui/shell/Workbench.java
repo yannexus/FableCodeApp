@@ -217,6 +217,9 @@ public final class Workbench extends StackPane {
   /** Git 面板。 */
   private final GitPanelView gitPanel = new GitPanelView();
 
+  /** 路径 → Git 状态字母（M / A / D / U）；文件页签标题按它着色。 */
+  private final Map<String, String> gitMarks = new LinkedHashMap<>();
+
   /** 当前会话页（最近激活的会话页签；没有会话页签时为 null）。 */
   private SessionPane sessionPane;
 
@@ -696,6 +699,7 @@ public final class Workbench extends StackPane {
    */
   private void activateTab(String id) {
     workspaceView.select(id != null && id.startsWith("file:") ? id.substring(5) : null);
+    gitPanel.select(id != null && id.startsWith("file:") ? id.substring(5) : null);
     if (ITEM_SETTINGS.equals(id)) {
       setBarSelection(ITEM_SETTINGS);
     } else if (ITEM_SETTINGS.equals(leftBar.selectedId())) {
@@ -997,11 +1001,58 @@ public final class Workbench extends StackPane {
     String title = path.substring(path.lastIndexOf('/') + 1);
     FTabItem item = FTabItem.of(id, title,
             FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-tab-icon"))
-        .tooltip(path);
+        .tooltip(path)
+        .labelStyleClass(tabGitStyle(gitMarks.get(path)));
     if (file.modified()) {
       item.status(FTabItem.Status.MOD);
     }
     tabBar.addTab(item, true);
+  }
+
+  /**
+   * Git 状态字母 → 文件页签标题样式类。
+   *
+   * @param status M / A / D / U
+   * @return 样式类；无状态时为空串
+   */
+  private static String tabGitStyle(String status) {
+    if (status == null || status.isBlank()) {
+      return "";
+    }
+    return switch (status.toUpperCase(java.util.Locale.ROOT)) {
+      case "M" -> "fx-tab-git-m";
+      case "A" -> "fx-tab-git-a";
+      case "D" -> "fx-tab-git-d";
+      case "U" -> "fx-tab-git-u";
+      default -> "";
+    };
+  }
+
+  /**
+   * 记录最新 Git 状态，并把已打开文件页签的标题颜色同步过去。
+   *
+   * <p>同一路径可能同时出现在暂存与未暂存组：工作区状态优先，其次暂存，最后未跟踪。</p>
+   *
+   * @param git Git 快照
+   */
+  private void applyGitMarks(WorkbenchModel.GitSnapshot git) {
+    gitMarks.clear();
+    if (git != null) {
+      for (WorkbenchModel.GitChange change : git.untracked()) {
+        gitMarks.put(change.path(), change.status());
+      }
+      for (WorkbenchModel.GitChange change : git.staged()) {
+        gitMarks.put(change.path(), change.status());
+      }
+      for (WorkbenchModel.GitChange change : git.unstaged()) {
+        gitMarks.put(change.path(), change.status());
+      }
+    }
+    for (FTabItem item : tabBar.tabs()) {
+      if (item.id().startsWith("file:")) {
+        item.labelStyleClass(tabGitStyle(gitMarks.get(item.id().substring("file:".length()))));
+      }
+    }
   }
 
   /**
@@ -1227,6 +1278,7 @@ public final class Workbench extends StackPane {
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
     workspaceView.setOnBranchSelected(this::requestBranchSwitch);
+    gitPanel.setOnOpen(this::openFileTab);
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });
@@ -1584,12 +1636,8 @@ public final class Workbench extends StackPane {
       return;
     }
     if (id.startsWith("file:")) {
-      String path = id.substring("file:".length());
-      Node pane = panes.get(id);
-      boolean modified = pane instanceof FilePane file && file.preview() != null
-          && file.preview().modified();
-      statusBar.setStatus(FStatusBar.Status.READY,
-          path + (modified ? " \u00b7 " + I18n.get(I18nKeys.UI_FILE_MODIFIED) : ""));
+      // 文件路径不再占用底部状态栏：文件名、路径与 Modified 已在页签 / 文件头部表达。
+      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
       return;
     }
     if ("settings".equals(id)) {
@@ -2005,6 +2053,7 @@ public final class Workbench extends StackPane {
     // 预览场景始终模拟「已打开示例项目」，项目名与原型 .btn-project 保持一致。
     projectName.setText(PREVIEW_PROJECT_NAME);
     SceneSpec spec = SceneSpec.of(preview);
+    applyGitMarks(spec.git());
     showLeftPanel(spec.left());
     if (spec.leftEmptyWorkspace()) {
       leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
@@ -2376,6 +2425,7 @@ public final class Workbench extends StackPane {
     if (snapshot.equals(previous)) return;
     workspace = snapshot;
     WorkbenchModel.GitSnapshot git = WorkspaceModelMapper.snapshot(snapshot);
+    applyGitMarks(git);
     if (previous == null || !git.equals(WorkspaceModelMapper.snapshot(previous))) {
       gitPanel.setSnapshot(git);
       workspaceView.setSnapshot(git);

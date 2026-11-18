@@ -109,7 +109,16 @@
     -fx-pref-height: 28;
 }
 
-/* Git 文件行只读（原型 v2.9）：不画悬停底色，也不给按下态，避免看起来像可点击 */
+/* 文件行与左侧文件树同交互：悬停 fill、单击选中 accent-soft、双击 / Enter 打开页签。
+   只读面板仍不提供 stage / commit 等写操作。 */
+.fx-git-file:hover {
+    -fx-background-color: -fx-fableui-fill-lighter;
+}
+
+.fx-git-file:selected,
+.fx-git-file:selected:hover {
+    -fx-background-color: -fx-fableui-accent-soft;
+}
 
 .fx-git-status {
     -fx-font-size: 11px;
@@ -139,6 +148,15 @@
 .fx-git-file-a .fx-git-file-name { -fx-text-fill: -fx-fableui-text-success; }
 .fx-git-file-d .fx-git-file-name { -fx-text-fill: -fx-fableui-text-placeholder; }
 .fx-git-file-u .fx-git-file-name { -fx-text-fill: -fx-fableui-accent-text; }
+
+/*
+ * 文件页签标题与两侧面板同色：Workbench 按 Git 状态给 FTabItem 挂 f-tab-git-*，
+ * 选择器多一层 .f-tab 压过 base.css 的激活 / hover 标题色（加载顺序在本文件之后）。
+ */
+.f-tab .f-tab-label.fx-tab-git-m { -fx-text-fill: -fx-fableui-text-warning; }
+.f-tab .f-tab-label.fx-tab-git-a { -fx-text-fill: -fx-fableui-text-success; }
+.f-tab .f-tab-label.fx-tab-git-d { -fx-text-fill: -fx-fableui-text-placeholder; }
+.f-tab .f-tab-label.fx-tab-git-u { -fx-text-fill: -fx-fableui-accent-text; }
 
 .fx-git-file-dir {
     -fx-text-fill: -fx-fableui-text-placeholder;

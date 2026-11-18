@@ -13,7 +13,7 @@ import javafx.scene.Node;
  * 中央区页签的数据项（{@link FTabBar} 的输入）。
  *
  * <p>
- * 只有「怎么显示」需要的字段：id、标题、图标、状态点、是否可关闭、tooltip。
+ * 只有「怎么显示」需要的字段：id、标题、图标、状态点、是否可关闭、tooltip、标题额外样式类。
  * **不含业务字段**（没有 session / file / settings 之类），内容由调用方用 id 自己映射；
  * 页签栏只负责选择，不负责内容生命周期。
  * </p>
@@ -82,6 +82,17 @@ public final class FTabItem {
 
   /** tooltip（可为 null）。 */
   private final StringProperty tooltip = new SimpleStringProperty(this, "tooltip");
+
+  /**
+   * 标题额外样式类（可为空）。
+   *
+   * <p>
+   * 框架只负责把类挂到 {@code .f-tab-label} 上，颜色由样式表决定；调用方用它表达
+   * 「文件名按 Git 状态着色」这类业务语义，不把 Git 概念带进页签模型。
+   * </p>
+   */
+  private final StringProperty labelStyleClass =
+      new SimpleStringProperty(this, "labelStyleClass", "");
 
   /**
    * 构造。
@@ -275,6 +286,35 @@ public final class FTabItem {
    */
   public FTabItem tooltip(String value) {
     tooltip.set(value);
+    return this;
+  }
+
+  /**
+   * 标题额外样式类属性。
+   *
+   * @return 属性
+   */
+  public StringProperty labelStyleClassProperty() {
+    return labelStyleClass;
+  }
+
+  /**
+   * 标题额外样式类。
+   *
+   * @return 样式类；空串表示无
+   */
+  public String labelStyleClass() {
+    return labelStyleClass.get();
+  }
+
+  /**
+   * 设置标题额外样式类。
+   *
+   * @param value 样式类（null / 空串表示无）
+   * @return this
+   */
+  public FTabItem labelStyleClass(String value) {
+    labelStyleClass.set(value == null ? "" : value);
     return this;
   }
 

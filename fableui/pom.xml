@@ -17,27 +17,24 @@
   <description>可复用 JavaFX 组件框架（不依赖 FableCode 应用代码）</description>
 
   <dependencies>
-    <!-- JavaFX 27：窗口层（EXTENDED + HeaderBar）与全部组件都跑在它上面。 -->
+    <!-- JavaFX 27：窗口层（EXTENDED + HeaderBar）与全部组件都跑在它上面。
+         版本由根 POM 的 dependencyManagement 统一管理。 -->
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-controls</artifactId>
-      <version>${javafx.version}</version>
     </dependency>
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-graphics</artifactId>
-      <version>${javafx.version}</version>
     </dependency>
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-base</artifactId>
-      <version>${javafx.version}</version>
     </dependency>
     <!-- 单元测试：组件与主题的离屏渲染断言 -->
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
-      <version>${junit.version}</version>
       <scope>test</scope>
     </dependency>
   </dependencies>

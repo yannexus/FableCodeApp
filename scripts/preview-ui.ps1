@@ -1,14 +1,17 @@
 # 离屏预览 FableCode UI 场景（唯一允许的预览方式，不显示窗口）。
 # 用法：.\scripts\preview-ui.ps1 -Scenario standard
 #       .\scripts\preview-ui.ps1 -Scenario git -Shot target\smoke\git.png [-Size 1280x820] [-Scale 1.25]
+#       .\scripts\preview-ui.ps1 -Scenario standard -Shot target\smoke\h.png -Force ".f-tree-row-git-modified:hover"
 # -Shot 走 -Dfablecode.shot 出 PNG 后退出；不带时只渲染场景（仍不显示窗口）。
+# -Force 透传 -Dfablecode.shot.force：给匹配的节点强置伪类，用来拍 hover / selected / pressed 交互态。
 # -Dfablecode.home 是可选参数：覆盖默认应用根目录 ~/.fablecode（user.home + .fablecode，优先级最高）。
 # 这里指向 target\ui-home 只为预览隔离；不带它时数据都落在 ~/.fablecode。
 param(
     [string]$Scenario = "standard",
     [string]$Shot = "",
     [string]$Size = "",
-    [string]$Scale = ""
+    [string]$Scale = "",
+    [string]$Force = ""
 )
 
 $validScenarios = @(
@@ -48,6 +51,7 @@ try {
     if ($Shot) { $javaArgs += "-Dfablecode.shot=$Shot" }
     if ($Size) { $javaArgs += "-Dfablecode.shot.size=$Size" }
     if ($Scale) { $javaArgs += "-Dfablecode.shot.scale=$Scale" }
+    if ($Force) { $javaArgs += "-Dfablecode.shot.force=$Force" }
     $javaArgs += @("-cp", "app\target\classes;$classpath", "com.fablecode.App")
     & java @javaArgs
     exit $LASTEXITCODE

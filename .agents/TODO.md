@@ -13,6 +13,17 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · Git 状态色 / 页签颜色 / Git 面板交互 / 状态栏路径
+
+- [x] 文件树 hover / 选中不再改掉 Git 状态色：`app/src/main/resources/com/fablecode/ui/components/components.css` 把选择器提到 `.f-tree-row.f-tree-row-git-* .f-tree-name`（JavaFX 的 `:selected` 参与特异性，原来的 2 段选择器会被 3 段的选中规则压掉）。
+- [x] 底部状态栏不再拼文件路径：`Workbench.updateStatus()` 的文件页签分支只写 `STATUS_READY`。
+- [x] 右侧 Git 面板文件行可交互：`app/src/main/java/com/fablecode/ui/shell/GitPanelView.java` 单击选中、双击 / Enter 打开、方向键移焦点、快照重建后恢复选中；`panels.css` 给 hover / selected 底色；`Workbench.initPanels` 接 `setOnOpen(this::openFileTab)` 并在 `activateTab` 同步 `select(path)`。
+- [x] 文件页签标题按 Git 状态着色：`FTabItem.labelStyleClass` + `FTabBar.TabView.updateLabelStyle`，app 侧 `Workbench.gitMarks / applyGitMarks / tabGitStyle` 映射 `fx-tab-git-{m,a,d,u}`，`panels.css` 定义颜色。
+- [x] 回归测试：`app/src/test/java/com/fablecode/ui/shell/WorkbenchGitChromeTest.java` 新增 4 项（树状态色抗 hover / selected、Git 行 hover + 单击选中 + 双击打开、页签与树同色、文件页签状态栏为 Ready），目标用例 7 项 / 0 失败；全量 61 类 / 311 项 / 0 失败 / 4 跳过。
+- [x] POM 版本收敛（同日另一条）：根 POM 为版本真源，`fableui/pom.xml` / `app/pom.xml` 删掉 JavaFX / Jackson / JUnit 的 `<version>`，保留直接依赖声明。
+- [x] `scripts/preview-ui.ps1` 新增 `-Force`（透传 `-Dfablecode.shot.force`），已出 `target/smoke/r6-tree-hover.png` / `r6-tree-selected.png` / `r6-git-hover.png` / `r6-git-selected.png` / `r6-tabs.png`（1280×820）。
+- [ ] 后续：真窗口 hover 与 125% / 150% 人工走查；本机 maven 偶发在 BUILD SUCCESS 后返回 1，`preview-ui.ps1` 的退出码守卫会提前结束，需判断是否改成检查 classpath 文件 / 解析构建结果。
+
 ## 2026-11-18 · FWrapRow + FGrid + 第二批 HBox / VBox 迁移
 
 - [x] 新增 `fableui/src/main/java/com/fableui/ui/layout/FWrapRow.java`：按可用宽度断行、行内 grow / shrink、`gap` / `lineGap`、行内 justify / align / alignSelf、行高取最高子节点；CSS `-fx-spacing` / `-fx-line-spacing`。
