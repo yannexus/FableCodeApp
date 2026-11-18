@@ -18,13 +18,12 @@
 
   <!--
     P1 多模块拆分（2026-11-18）：按「能不能单独抽走」切，不按页面切。
-      fableui-theme  纯资源：CSS / pages / icons，无 Java 源码。
-      fableui        可复用 UI 框架：components / icon / theme / layout / dialog / titlebar / core。
-      app            应用层：FxApp、ACP、Git、会话、设置、ui.shell / ui.conversation 页面。
-    依赖方向只能是 app → fableui → fableui-theme，框架侧不得反向依赖应用。
+      fableui  可复用 UI 框架 + 主题资源：通用组件、core / theme / layout / dialog / titlebar、theme CSS。
+      app      应用层：入口、ACP / Git / 会话 / 设置、ui.shell / ui.conversation 页面、
+               应用专用组件（消息 / 代码块 / 文件树 / 抽屉 / 图标）与页面样式。
+    依赖方向只能是 app → fableui，框架侧不得反向依赖应用。
   -->
   <modules>
-    <module>fableui-theme</module>
     <module>fableui</module>
     <module>app</module>
   </modules>

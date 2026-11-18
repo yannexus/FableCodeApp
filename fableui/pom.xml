@@ -17,13 +17,6 @@
   <description>可复用 JavaFX 组件框架（不依赖 FableCode 应用代码）</description>
 
   <dependencies>
-    <!-- 主题资源（CSS / pages / icons）：JavaFX 样式表通过 classpath 资源加载，由框架模块统一消费。 -->
-    <dependency>
-      <groupId>io.github.yannexus</groupId>
-      <artifactId>fableui-theme</artifactId>
-      <version>${project.version}</version>
-      <scope>runtime</scope>
-    </dependency>
     <!-- JavaFX 27：窗口层（EXTENDED + HeaderBar）与全部组件都跑在它上面。 -->
     <dependency>
       <groupId>org.openjfx</groupId>

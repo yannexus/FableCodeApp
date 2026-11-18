@@ -21,16 +21,10 @@
   </build>
 
   <dependencies>
-    <!-- UI 框架 -->
+    <!-- UI 框架（含主题 CSS 资源） -->
     <dependency>
       <groupId>io.github.yannexus</groupId>
       <artifactId>fableui</artifactId>
-      <version>${project.version}</version>
-    </dependency>
-    <!-- 主题资源 -->
-    <dependency>
-      <groupId>io.github.yannexus</groupId>
-      <artifactId>fableui-theme</artifactId>
       <version>${project.version}</version>
     </dependency>
     <!-- JavaFX 27 -->
