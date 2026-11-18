@@ -13,6 +13,26 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · Fetch 工具分类（第十一轮）
+
+- [x] 枚举与映射：`app/src/main/java/com/fablecode/ui/conversation/ToolKind.java` 新增 `FETCH`；`app/src/main/java/com/fablecode/ui/shell/ToolCallEntry.java` 映射协议 kind `fetch` 与明确 name `webfetch` / `fetch` / `fetch_url` / `web_fetch`。
+- [x] 汇总与状态：`ToolSummary` 输出 `fetched N resources`；`SessionController.toolStatusText` 对 FETCH 返回 `Fetching resource`。
+- [x] 文案：`I18nKeys` 新增 `UI_CHAT_TOOL_FETCH` / `UI_TOOLS_SUMMARY_FETCH` / `UI_AGENT_STATUS_FETCHING`，两份 `messages*.properties` 同步。
+- [x] 原型同步：`design/prototype/js/design-01-conversation.js` 的 `toolGroupCounts` 增加 Fetch 计数项。
+- [x] 测试：`ToolCallEntryTest` 覆盖协议 `fetch` 与迟到 `webfetch`；`ToolSummaryTest` 覆盖 `fetched 1 resource`；`SessionToolMergeTest` 覆盖 FETCH 不参与编辑合并。
+- [x] 验证：目标 28 项 / 0 失败；全量排除 `OpenCodeAcpLiveTest` 后 316 项 / 0 失败；`mvn -o -DskipTests package` 成功；`check-i18n.ps1` 通过。
+- [ ] 后续：真实 OpenCode `webfetch` 回合回放；真窗口人工走查。
+
+## 2026-11-18 · 工具行去重与汇总文案（第十轮）
+
+- [x] 汇总后缀改为 `Running`：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 固定用 `UI_CHAT_TOOL_STATUS_RUNNING`，不再复用 `Running command` / `Editing file` / `Reading file`。
+- [x] 空容器不渲染：`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 新增 `isEmptyContainer`，`rawInput` / `rawOutput` 为 `{}` / `[]` 时参数与详情留空。
+- [x] 同文件连续编辑合并：`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 新增 `toolAliases` / `canonicalToolId` / `mergeTargetIndex`；同组同路径编辑复用一行，失败 / 取消行不吸收，跨组不合并。
+- [x] 合并行耗时重置：`app/src/main/java/com/fablecode/ui/shell/ToolCallEntry.java` 的 `reopen()` 在重新运行时重置起止时间。
+- [x] 原型同步：`design/prototype/js/design-01-conversation.js` 汇总行固定 `Running`。
+- [x] 验证：目标 51 项 / 0 失败；全量排除 `OpenCodeAcpLiveTest` 后 315 项 / 0 失败；`check-i18n.ps1` 通过；离屏 `target/smoke/r10-running.png` 正常。
+- [ ] 后续：真窗口人工走查；在有 OpenCode 环境时复验 `OpenCodeAcpLiveTest`。
+
 ## 2026-11-18 · exe 默认读取 ~/.fablecode（第九轮）
 
 - [x] 定位根因：`scripts/package-portable.ps1` 无条件注入 `--java-options -Dfablecode.home=$ROOTDIR`，覆盖了 `AppPaths.appRoot()` 的默认 `user.home/.fablecode`。

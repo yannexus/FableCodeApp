@@ -25,6 +25,7 @@ import java.time.LocalTime;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,9 @@ final class SessionController {
 
     /** 本轮已出现的工具调用；键为协议 toolCallId，顺序即首次出现顺序。 */
     private final Map<String, ToolCallEntry> toolCalls = new LinkedHashMap<>();
+
+    /** 被合并的 toolCallId → 复用的既有调用 id；同一文件连续编辑只保留一行。 */
+    private final Map<String, String> toolAliases = new HashMap<>();
 
     /** 当前是否有一条工具段消息挂在会话流末尾。 */
     private boolean toolSegmentOpen;
@@ -497,12 +501,17 @@ final class SessionController {
      *
      * @param state 已解析快照
      */
-    private void onToolUpdated(AcpSessionService.ToolCallState state) {
+    void onToolUpdated(AcpSessionService.ToolCallState state) {
         clearThought();
-        ToolCallEntry entry = toolCalls.computeIfAbsent(state.toolCallId(),
-                id -> new ToolCallEntry(id, projectRoot));
-        entry.merge(state, Instant.now());
-        ToolSegment segment = segmentOf(state.toolCallId());
+        Instant now = Instant.now();
+        String id = canonicalToolId(state, now);
+        ToolCallEntry entry = toolCalls.get(id);
+        if (entry == null) {
+            entry = new ToolCallEntry(id, projectRoot);
+            toolCalls.put(id, entry);
+        }
+        entry.merge(state, now);
+        ToolSegment segment = segmentOf(id);
         if (segment == null) {
             if (!toolSegmentOpen) {
                 // 文字段先定稿，工具行另起一条消息，避免后续正文排到工具行上方
@@ -515,7 +524,7 @@ final class SessionController {
             } else {
                 segment = toolSegments.get(toolSegments.size() - 1);
             }
-            segment.ids.add(state.toolCallId());
+            segment.ids.add(id);
         }
         if (segment.open) {
             pane.updateTools(snapshot(segment.ids));
@@ -524,6 +533,63 @@ final class SessionController {
             refreshToolSegment(segment);
         }
         syncActivity();
+    }
+
+    /**
+     * 解析本次更新应写入的调用 id。
+     *
+     * <p>同一工具组内对同一路径的连续编辑复用已有行：新 toolCallId 记成别名，后续更新
+     * 直接回写原行。跨工具组不合并，避免改写已经定稿的历史。</p>
+     *
+     * @param state 本次快照
+     * @param now   更新时间
+     * @return 既有调用 id，或本次的 toolCallId
+     */
+    private String canonicalToolId(AcpSessionService.ToolCallState state, Instant now) {
+        String id = state.toolCallId();
+        String alias = toolAliases.get(id);
+        if (alias != null) {
+            return alias;
+        }
+        // 已在渲染的调用永远写回自己；只有首次出现的 id 才寻找可合并的既有行。
+        if (toolCalls.containsKey(id) || !toolSegmentOpen) {
+            return id;
+        }
+        ToolCallEntry probe = new ToolCallEntry(id, projectRoot);
+        probe.merge(state, now);
+        ToolSegment segment = toolSegments.get(toolSegments.size() - 1);
+        int index = mergeTargetIndex(snapshot(segment.ids), probe.toActivity());
+        if (index < 0) {
+            return id;
+        }
+        String existingId = segment.ids.get(index);
+        toolAliases.put(id, existingId);
+        return existingId;
+    }
+
+    /**
+     * 在既有工具行中寻找可与本次编辑合并的行。
+     *
+     * <p>只合并同一路径的编辑；失败 / 取消的行保持独立，避免把失败吞进成功行。</p>
+     *
+     * @param existing 既有工具行（顺序与调用顺序一致）
+     * @param incoming 本次快照
+     * @return 可合并的行序号；没有时返回 -1
+     */
+    static int mergeTargetIndex(List<ToolActivity> existing, ToolActivity incoming) {
+        if (incoming.kind() != ToolKind.EDIT || incoming.target().isBlank()) {
+            return -1;
+        }
+        for (int index = 0; index < existing.size(); index++) {
+            ToolActivity candidate = existing.get(index);
+            if (candidate.kind() == ToolKind.EDIT
+                    && candidate.target().equals(incoming.target())
+                    && candidate.state() != ToolState.FAILED
+                    && candidate.state() != ToolState.CANCELLED) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /** 查找工具所属段；找不到表示这是本轮第一次出现的调用。 */
@@ -605,6 +671,7 @@ final class SessionController {
             case EDIT -> I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING);
             case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
             case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
+            case FETCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_FETCHING);
             default -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL, activity.displayName());
         };
     }

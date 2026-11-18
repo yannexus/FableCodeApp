@@ -1,5 +1,30 @@
 # FableCode 交接报告
 
+## Fetch 工具分类（2026-11-18 第十一轮）
+
+- 需求：`ToolKind` 增加 fetch，并接入实际映射、汇总与状态文案。
+- `app/src/main/java/com/fablecode/ui/conversation/ToolKind.java`：新增 `FETCH("ui.chat.tool.fetch")`，位于 `SEARCH` 与 `SUBAGENT` 之间。
+- `app/src/main/java/com/fablecode/ui/shell/ToolCallEntry.java`：`kindOf` 增加协议 kind `fetch`，以及明确 name `webfetch` / `fetch` / `fetch_url` / `web_fetch`；OpenCode 的 `webfetch` 不再落到 `Tool`。目标仍走 `locations[].path` → `rawInput.url` → title 回退，URL 原样展示。
+- `app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java`：固定顺序加入 `FETCH`（Search 之后），输出 `fetched N resources`。
+- `app/src/main/java/com/fablecode/ui/shell/SessionController.java`：`toolStatusText` 显式 `FETCH → Fetching resource`，不再走通用 `Running Tool`。
+- i18n：`I18nKeys` 新增 `UI_CHAT_TOOL_FETCH` / `UI_TOOLS_SUMMARY_FETCH` / `UI_AGENT_STATUS_FETCHING`；两份 `messages*.properties` 同步 `Fetch` / `fetched {0} ...` / `Fetching resource`。
+- 原型：`design/prototype/js/design-01-conversation.js` 的 `toolGroupCounts` 增加 `['Fetch', 'fetched', 'resource']`。
+- 测试：`ToolCallEntryTest` 新增协议 `fetch` + URL 目标、迟到 `webfetch` name 两项；`ToolSummaryTest` 断言 `fetched 1 resource`；`SessionToolMergeTest` 断言 `FETCH` 不与同路径 `EDIT` 合并。
+- 验证：目标 28 项 / 0 失败；全量排除 `OpenCodeAcpLiveTest` 后 FableUI 60 + 应用 256 = **316 项 / 0 失败**；`mvn -o -DskipTests package` 成功；`check-i18n.ps1` 通过。
+- 未做：真实 OpenCode `webfetch` 回合回放 / 真窗口人工走查；改动**未提交**，等用户确认。
+
+## 工具行去重与汇总文案（2026-11-18 第十轮）
+
+- 需求：① 汇总行 `Ran ... · Running command` 与底部活动行重复，后缀改为 `Running`；② `Edit {}` 与空 detail 来自空 `rawInput`；③ 同一文件连续编辑刷出几十行，合并为一行并保留运行扫光。
+- `app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java`：运行后缀固定 `UI_CHAT_TOOL_STATUS_RUNNING`，不再按 kind 复用 `Running command` / `Editing file` / `Reading file`；具体短语只留在会话头与底部活动行。
+- `app/src/main/java/com/fablecode/acp/AcpSessionService.java`：新增 `isEmptyContainer`，`summarizeInput` / `summarizeOutput` 对 `{}` / `[]` 返回空串，`Edit` 行不再出现 `{}` 参数与详情。
+- `app/src/main/java/com/fablecode/ui/shell/SessionController.java`：新增 `toolAliases` 与 `canonicalToolId`；当前展开工具段内按 `ToolKind.EDIT + target` 复用既有 `ToolCallEntry`，新 toolCallId 记成别名；`mergeTargetIndex` 不合并失败 / 取消行，跨工具段不合并；`onToolUpdated` 改为包内可见供回归测试驱动。
+- `app/src/main/java/com/fablecode/ui/shell/ToolCallEntry.java`：`reopen()` 在重新进入排队 / 运行且上一轮已结束时重置 `startedAt` / `endedAt`，合并行的耗时按本轮计算。
+- 原型：`design/prototype/js/design-01-conversation.js` 汇总行运行后缀固定 `Running`。
+- 测试：`ToolSummaryTest` / `ConversationActivityTest` 断言 `· Running`；`AcpToolCallParseTest` 新增空容器用例；`ToolCallEntryTest` 新增重新运行耗时用例；新增 `SessionToolMergeTest`（4 个纯逻辑 + 1 个 FX 集成，驱动 `SessionController` 三次同文件编辑后只渲染 1 行）。
+- 验证：目标用例 51 项 / 0 失败；全量排除 `OpenCodeAcpLiveTest` 后 FableUI 60 + 应用 255 = **315 项 / 0 失败**；`check-i18n.ps1` 通过；离屏 `target/smoke/r10-running.png`（1280×820）确认汇总行 `ran 1 command, edited 1 file, used 1 tool · Running`，底部仍 `Running command`。
+- 未做：真窗口人工走查；`OpenCodeAcpLiveTest` 仍需在有 OpenCode 环境复验。改动**未提交**，等用户确认。
+
 ## exe 默认读取 ~/.fablecode（2026-11-18 第九轮）
 
 - 现象：jpackage 产出的 `FableCode.exe` 把配置 / 数据写在映像根目录，而不是 `~/.fablecode`。

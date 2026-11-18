@@ -180,7 +180,8 @@
     const parts = [];
     for (const [kind, verb, noun] of [
       ['Ran', 'ran', 'command'], ['Edit', 'edited', 'file'], ['Read', 'read', 'file'],
-      ['Search', 'searched', 'time'], ['Subagent', 'used', 'subagent'], ['Tool', 'used', 'tool']
+      ['Search', 'searched', 'time'], ['Fetch', 'fetched', 'resource'],
+      ['Subagent', 'used', 'subagent'], ['Tool', 'used', 'tool']
     ]) {
       const n = counts[kind] || 0;
       if (n) parts.push(`${verb} ${n} ${noun}${n === 1 ? '' : 's'}`);
@@ -204,9 +205,11 @@
       summary.classList.toggle('is-running', active && agentActivity === 'running_tool');
       summary.classList.toggle('is-waiting', active && (
         thinking || ['connecting', 'waiting_approval', 'cancelling'].includes(agentActivity)));
+      // 汇总行只报通用 Running，具体短语留给会话头与底部活动行，避免同一屏重复。
+      const groupStatus = agentActivity === 'running_tool' ? 'Running' : label;
       summary.textContent = thinking
         ? activeThought
-        : active ? `${counts} · ${label}` : counts;
+        : active ? `${counts} · ${groupStatus}` : counts;
       summary.title = thinking ? activeThought : summary.textContent;
     });
     headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');

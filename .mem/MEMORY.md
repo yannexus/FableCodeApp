@@ -402,4 +402,16 @@
 - **`preview-ui.ps1` 新增 `-Force`**：透传 `-Dfablecode.shot.force=<selector>:<pseudo>`，交互态截图不用再手拼 java 命令。
   本机 maven 偶尔在 BUILD SUCCESS 后仍返回 1（PATH 里有失效项打印「系统找不到指定的路径」），脚本的
   `$LASTEXITCODE` 守卫会因此提前退出；需要出图时直接用 `app\target\ui-classpath.txt` 跑 `java`。
+- **汇总行只报 `Running`（2026-11-18 第十轮）**：`ToolSummary` 的运行后缀固定用 `ui.chat.tool_status.running`，
+  不再复用 `Running command` / `Editing file` / `Reading file`；具体短语只留在会话头与底部活动行，避免同屏两遍。
+- **空 `{}` / `[]` 不是参数（2026-11-18 第十轮）**：`AcpSessionService.summarizeInput` / `summarizeOutput` 用
+  `isEmptyContainer` 过滤空对象 / 空数组；否则 `Edit {}` 与 detail `{}` 会占满工具组。
+- **同文件连续编辑合并一行（2026-11-18 第十轮）**：`SessionController.canonicalToolId` 在当前展开工具段内按
+  `ToolKind.EDIT + target` 复用既有 `ToolCallEntry`，新 toolCallId 记入 `toolAliases`；失败 / 取消行不吸收后续编辑，
+  跨工具段不合并；已在渲染的 id 直接写回自己。合并行运行中沿用 `FStatusRow.shimmer`，`ToolCallEntry.reopen`
+  在重新运行时重置耗时。
+- **fetch 是独立工具分类（2026-11-18 第十一轮）**：`ToolKind.FETCH` 由协议 kind `fetch` 或明确 name
+  `webfetch` / `fetch` / `fetch_url` / `web_fetch` 映射；行标签 `Fetch`，目标优先 `locations[].path` →
+  `rawInput.url` → title，URL 原样显示；汇总 `fetched N resources`，运行状态 `Fetching resource`，
+  不并入 Read / Search，也不参与同路径编辑合并。
 

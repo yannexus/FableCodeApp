@@ -122,4 +122,21 @@ class AcpToolCallParseTest {
 
         assertEquals("src/Main.java (+1/-1)", state.output());
     }
+
+    /**
+     * 空 rawInput / rawOutput 不能被序列化成 {@code {}} / {@code []} 当参数或详情。
+     *
+     * @throws Exception JSON 解析失败
+     */
+    @Test
+    void emptyRawContainersAreNotSerialized() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call","toolCallId":"call_5","name":"edit","kind":"edit",
+                 "status":"in_progress","rawInput":{},"rawOutput":[]}
+                """));
+
+        assertTrue(state.location().isEmpty());
+        assertTrue(state.input().isEmpty());
+        assertTrue(state.output().isEmpty());
+    }
 }

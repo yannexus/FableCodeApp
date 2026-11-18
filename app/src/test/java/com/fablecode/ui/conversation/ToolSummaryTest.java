@@ -15,7 +15,7 @@ class ToolSummaryTest {
   @Test
   void countsAppearBeforeCompletion() {
     assertEquals("ran 1 command · Queued", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.QUEUED))));
-    assertEquals("ran 1 command · Running command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
+    assertEquals("ran 1 command · Running", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
     assertEquals("ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.COMPLETED))));
   }
 
@@ -25,7 +25,7 @@ class ToolSummaryTest {
     List<ToolActivity> tools = List.of(tool(ToolKind.READ, ToolState.COMPLETED),
         tool(ToolKind.COMMAND, ToolState.COMPLETED), tool(ToolKind.READ, ToolState.COMPLETED),
         tool(ToolKind.EDIT, ToolState.RUNNING));
-    assertEquals("ran 1 command, edited 1 file, read 2 files · Editing file", ToolSummary.text(tools));
+    assertEquals("ran 1 command, edited 1 file, read 2 files · Running", ToolSummary.text(tools));
     assertFalse(ToolSummary.text(tools).contains("searched"));
   }
 
@@ -36,11 +36,13 @@ class ToolSummaryTest {
         tool(ToolKind.COMMAND, ToolState.FAILED), tool(ToolKind.COMMAND, ToolState.CANCELLED))));
   }
 
-  /** Search/Subagent/Other 分类与复数格式。 */
+  /** Search/Fetch/Subagent/Other 分类与复数格式。 */
   @Test
   void otherCategoriesUseFixedLocalizedLabels() {
-    assertEquals("searched 1 time, used 1 subagent, used 2 tools", ToolSummary.text(List.of(
-        tool(ToolKind.SEARCH, ToolState.COMPLETED), tool(ToolKind.SUBAGENT, ToolState.COMPLETED),
+    assertEquals("searched 1 time, fetched 1 resource, used 1 subagent, used 2 tools",
+        ToolSummary.text(List.of(
+        tool(ToolKind.SEARCH, ToolState.COMPLETED), tool(ToolKind.FETCH, ToolState.COMPLETED),
+        tool(ToolKind.SUBAGENT, ToolState.COMPLETED),
         tool(ToolKind.OTHER, ToolState.COMPLETED), tool(ToolKind.OTHER, ToolState.COMPLETED))));
   }
 }

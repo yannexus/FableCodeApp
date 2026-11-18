@@ -20,6 +20,9 @@ public enum ToolKind {
     /** 文件/内容搜索。 */
     SEARCH("ui.chat.tool.search"),
 
+    /** 网页 / 远程资源抓取。 */
+    FETCH("ui.chat.tool.fetch"),
+
     /** 子代理任务。 */
     SUBAGENT("ui.chat.tool.subagent"),
 

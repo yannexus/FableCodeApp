@@ -184,18 +184,34 @@ class ToolCallEntryTest {
     }
 
     /**
-     * 未知分类使用固定 Tool 标签，自由标题仅作参数回退，不追加 title 详情。
+     * fetch 协议分类使用固定 Fetch 标签，行上显示抓取 URL，不再落到 Tool。
      */
     @Test
-    void otherKindUsesFixedLabel() {
-        ToolCallEntry entry = new ToolCallEntry("call_4", ROOT);
-        entry.merge(state("", "Fetch docs", "fetch", "fetch", "pending", "", "", "", List.of()), START);
+    void fetchKindUsesFixedLabelAndUrlTarget() {
+        ToolCallEntry entry = new ToolCallEntry("call_fetch", ROOT);
+        entry.merge(state("call_fetch", "Fetch docs", "webfetch", "fetch", "in_progress",
+                "https://docs.example.com/guide", "", "", List.of()), START);
 
         ToolActivity activity = entry.toActivity();
-        assertEquals(ToolKind.OTHER, activity.kind());
-        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_OTHER), activity.displayName());
-        assertEquals("Fetch docs", activity.target());
-        assertFalse(activity.hasDetail());
+        assertEquals(ToolKind.FETCH, activity.kind());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_FETCH), activity.displayName());
+        assertEquals("https://docs.example.com/guide", activity.target());
+    }
+
+    /**
+     * 协议 kind 缺失或仍是 other 时，后续明确的 webfetch name 也能归到 Fetch。
+     */
+    @Test
+    void webfetchNameMapsWithoutProtocolKind() {
+        ToolCallEntry entry = new ToolCallEntry("late_fetch", ROOT);
+        entry.merge(state("late_fetch", "Fetch docs", "", "other", "pending",
+                "https://docs.example.com/guide", "", "", List.of()), START);
+        assertEquals(ToolKind.OTHER, entry.toActivity().kind());
+
+        entry.merge(state("late_fetch", "", "webfetch", "", "in_progress",
+                "", "", "", List.of()), START.plusSeconds(1));
+        assertEquals(ToolKind.FETCH, entry.toActivity().kind());
+        assertEquals(I18n.get(I18nKeys.UI_CHAT_TOOL_FETCH), entry.toActivity().displayName());
     }
 
     /**
@@ -288,6 +304,19 @@ class ToolCallEntryTest {
                 ROOT.toString(), "mvn test", "", List.of()), START);
         assertEquals("Ran", bare.toActivity().displayName());
         assertEquals("mvn test", bare.toActivity().target());
+    }
+
+    /** 同一行合并后续编辑时，重新进入运行要清掉上一轮结束时间。 */
+    @Test
+    void reenteringRunningClearsPreviousEnd() {
+        ToolCallEntry entry = new ToolCallEntry("re", ROOT);
+        entry.merge(state("re", "Edit Main", "edit", "edit", "in_progress",
+                "src/Main.java", "", "", List.of()), START);
+        entry.merge(state("", "", "", "", "completed", "", "", "", List.of()), START.plusSeconds(1));
+        assertEquals("1.0s", entry.toActivity().duration());
+
+        entry.merge(state("", "", "", "", "in_progress", "", "", "", List.of()), START.plusSeconds(5));
+        assertEquals("", entry.toActivity().duration());
     }
 
     /**

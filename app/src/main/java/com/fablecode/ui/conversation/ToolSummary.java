@@ -19,7 +19,7 @@ public final class ToolSummary {
   public static String text(List<ToolActivity> tools) {
     List<String> parts = new ArrayList<>();
     for (ToolKind kind : List.of(ToolKind.COMMAND, ToolKind.EDIT, ToolKind.READ,
-        ToolKind.SEARCH, ToolKind.SUBAGENT, ToolKind.OTHER)) {
+        ToolKind.SEARCH, ToolKind.FETCH, ToolKind.SUBAGENT, ToolKind.OTHER)) {
       long count = tools.stream().filter(tool -> tool.kind() == kind).count();
       if (count == 0) {
         continue;
@@ -29,6 +29,7 @@ public final class ToolSummary {
         case EDIT -> I18nKeys.UI_TOOLS_SUMMARY_EDIT;
         case READ -> I18nKeys.UI_TOOLS_SUMMARY_READ;
         case SEARCH -> I18nKeys.UI_TOOLS_SUMMARY_SEARCH;
+        case FETCH -> I18nKeys.UI_TOOLS_SUMMARY_FETCH;
         case SUBAGENT -> I18nKeys.UI_TOOLS_SUMMARY_SUBAGENT;
         case OTHER -> I18nKeys.UI_TOOLS_SUMMARY_OTHER;
       };
@@ -39,8 +40,7 @@ public final class ToolSummary {
     }
     long failed = tools.stream().filter(tool -> tool.state() == ToolState.FAILED).count();
     long cancelled = tools.stream().filter(tool -> tool.state() == ToolState.CANCELLED).count();
-    ToolActivity active = tools.stream().filter(tool -> tool.state() == ToolState.RUNNING)
-        .findFirst().orElse(null);
+    boolean running = tools.stream().anyMatch(tool -> tool.state() == ToolState.RUNNING);
     String counts = String.join(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_SEPARATOR), parts);
     List<String> suffixes = new ArrayList<>();
     if (failed > 0) {
@@ -49,22 +49,12 @@ public final class ToolSummary {
     if (cancelled > 0) {
       suffixes.add(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_CANCELLED, cancelled));
     }
-    if (active != null) {
-      suffixes.add(activityText(active));
+    if (running) {
+      suffixes.add(I18n.get(I18nKeys.UI_CHAT_TOOL_STATUS_RUNNING));
     } else if (tools.stream().anyMatch(tool -> tool.state() == ToolState.QUEUED)) {
       suffixes.add(I18n.get(I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED));
     }
     return suffixes.isEmpty() ? counts
         : I18n.get(I18nKeys.UI_TOOLS_SUMMARY_ACTIVE, counts, String.join(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_STATUS_SEPARATOR), suffixes));
-  }
-
-  /** 当前操作只使用固定工具标签，不使用自由任务标题。 */
-  private static String activityText(ToolActivity tool) {
-    return switch (tool.kind()) {
-      case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
-      case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
-      case EDIT -> I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING);
-      default -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL, I18n.get(tool.kind().defaultNameKey()));
-    };
   }
 }

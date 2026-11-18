@@ -403,10 +403,12 @@ final class ToolCallEntry {
             case "pending" -> {
                 state = ToolState.QUEUED;
                 statusKey = null;
+                reopen(now);
             }
             case "in_progress" -> {
                 state = ToolState.RUNNING;
                 statusKey = null;
+                reopen(now);
             }
             case "completed" -> {
                 state = ToolState.COMPLETED;
@@ -446,6 +448,18 @@ final class ToolCallEntry {
     }
 
     /**
+     * 重新进入排队 / 运行：合并同一文件的多次编辑时，耗时从本轮重新计算。
+     *
+     * @param now 更新时间
+     */
+    private void reopen(Instant now) {
+        if (endedAt != null) {
+            startedAt = now;
+        }
+        endedAt = null;
+    }
+
+    /**
      * 协议分类 → 图标档位。
      *
      * @param value 协议 kind
@@ -457,6 +471,7 @@ final class ToolCallEntry {
             case "edit", "delete", "move" -> ToolKind.EDIT;
             case "execute" -> ToolKind.COMMAND;
             case "search" -> ToolKind.SEARCH;
+            case "fetch" -> ToolKind.FETCH;
             default -> ToolKind.OTHER;
         };
         if (category != ToolKind.OTHER) {
@@ -467,6 +482,7 @@ final class ToolCallEntry {
             case "grep", "glob", "search", "ripgrep" -> ToolKind.SEARCH;
             case "task", "agent", "subagent" -> ToolKind.SUBAGENT;
             case "read", "read_file" -> ToolKind.READ;
+            case "webfetch", "fetch", "fetch_url", "web_fetch" -> ToolKind.FETCH;
             case "edit", "write", "edit_file", "write_file", "apply_patch" -> ToolKind.EDIT;
             case "shell", "bash", "run_command" -> ToolKind.COMMAND;
             default -> ToolKind.OTHER;

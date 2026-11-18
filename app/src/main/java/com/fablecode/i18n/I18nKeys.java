@@ -195,6 +195,8 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_EDITING = "ui.agent.status.editing";
     /** Agent 正在读取文件。 */
     public static final String UI_AGENT_STATUS_READING = "ui.agent.status.reading";
+    /** Agent 正在抓取网页 / 远程资源。 */
+    public static final String UI_AGENT_STATUS_FETCHING = "ui.agent.status.fetching";
     /** Agent 等待审批。 */
     public static final String UI_AGENT_STATUS_WAITING_APPROVAL = "ui.agent.status.waiting_approval";
     /** Agent 正在取消。 */
@@ -421,6 +423,8 @@ public final class I18nKeys {
     public static final String UI_TOOLS_SUMMARY_READ = "ui.tools.summary.read";
     /** 汇总中的搜索调用数。 */
     public static final String UI_TOOLS_SUMMARY_SEARCH = "ui.tools.summary.search";
+    /** 汇总中的抓取调用数。 */
+    public static final String UI_TOOLS_SUMMARY_FETCH = "ui.tools.summary.fetch";
     /** 汇总中的子代理调用数。 */
     public static final String UI_TOOLS_SUMMARY_SUBAGENT = "ui.tools.summary.subagent";
     /** 汇总中的其它调用数。 */
@@ -442,6 +446,8 @@ public final class I18nKeys {
 
     /** 搜索工具固定标签。 */
     public static final String UI_CHAT_TOOL_SEARCH = "ui.chat.tool.search";
+    /** 抓取工具固定标签。 */
+    public static final String UI_CHAT_TOOL_FETCH = "ui.chat.tool.fetch";
     /** 子代理工具固定标签。 */
     public static final String UI_CHAT_TOOL_SUBAGENT = "ui.chat.tool.subagent";
 

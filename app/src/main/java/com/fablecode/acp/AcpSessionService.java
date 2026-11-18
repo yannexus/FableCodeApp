@@ -1369,7 +1369,7 @@ public final class AcpSessionService implements AutoCloseable {
                 return clip(value, 400);
             }
         }
-        return clip(rawInput.toString(), 400);
+        return isEmptyContainer(rawInput) ? "" : clip(rawInput.toString(), 400);
     }
 
     /**
@@ -1386,7 +1386,7 @@ public final class AcpSessionService implements AutoCloseable {
             return clip(rawOutput.asText(""), 2_000);
         }
         if (!rawOutput.isObject()) {
-            return clip(rawOutput.toString(), 800);
+            return isEmptyContainer(rawOutput) ? "" : clip(rawOutput.toString(), 800);
         }
         JsonNode metadata = rawOutput.get("metadata");
         if (metadata != null && metadata.isObject()) {
@@ -1414,7 +1414,17 @@ public final class AcpSessionService implements AutoCloseable {
         if (rawOutput.hasNonNull("error")) {
             return clip(rawOutput.path("error").asText(""), 800);
         }
-        return clip(rawOutput.toString(), 800);
+        return isEmptyContainer(rawOutput) ? "" : clip(rawOutput.toString(), 800);
+    }
+
+    /**
+     * 空对象 / 空数组没有可展示内容；序列化成 {@code {}} / {@code []} 只会污染参数与详情。
+     *
+     * @param node JSON 节点
+     * @return true 表示是空容器
+     */
+    private static boolean isEmptyContainer(JsonNode node) {
+        return node != null && node.isContainerNode() && node.size() == 0;
     }
 
     /**
