@@ -1,5 +1,5 @@
 /*
- * FableCode 配色 token —— 与主题无关的部分（明暗两套共用）
+ * FableUI 配色 token —— 与主题无关的部分（明暗两套共用）
  *
  * 数值唯一来源：`design/ui-prototype.html` 的 CSS。
  *   - 语义色集中在 `design/prototype/css/design-01-tokens.css` 的 `:root`（基色 + `-text` / `-soft` /
@@ -7,7 +7,7 @@
  *   - 非语义色（accent、语法高亮 `.tok-*`）仍按各组件取值抄，例如 `.btn-primary:active`、
  *     `.btn-win.close:hover`。
  *
- * 命名规则（迁移文档 §5）：旧 CSS 变量 `--window-background` → looked-up color `-fx-fablecode-window-background`。
+ * 命名规则（迁移文档 §5）：旧 CSS 变量 `--window-background` → looked-up color `-fx-fableui-window-background`。
  * 用法：在 `.root`（场景根）上声明，只能被后代节点查找。
  *
  * 三条纪律：
@@ -19,34 +19,34 @@
 .root {
     /* ============ 一、语义基色（原型 :root 的 --accent / --success / --warning / --danger） ============ */
     /* 主色：原型 --accent #7b7ff6（紫）。旧框架用的是 #2B77C4 蓝，本次全部替换 */
-    -fx-fablecode-color-primary: #7B7FF6;
-    -fx-fablecode-color-success: #4CC38A;
-    -fx-fablecode-color-warning: #D9A94E;
-    -fx-fablecode-color-danger: #E46A6A;
+    -fx-fableui-color-primary: #7B7FF6;
+    -fx-fableui-color-success: #4CC38A;
+    -fx-fableui-color-warning: #D9A94E;
+    -fx-fableui-color-danger: #E46A6A;
     /* 中性提示：原型没有 info 档，沿用旧值（它本身是中性灰，与色相无关） */
-    -fx-fablecode-color-info: #73767A;
-    -fx-fablecode-color-white: #FFFFFF;
-    -fx-fablecode-color-black: #000000;
+    -fx-fableui-color-info: #73767A;
+    -fx-fableui-color-white: #FFFFFF;
+    -fx-fableui-color-black: #000000;
 
     /* ============ 二、关闭按钮交互色（原型 .win-btn.close:hover / :active） ============ */
-    -fx-fablecode-close-hover: #C94A4A;
-    -fx-fablecode-close-pressed: #A83B3B;
-    -fx-fablecode-close-icon-active: #FFFFFF;
+    -fx-fableui-close-hover: #C94A4A;
+    -fx-fableui-close-pressed: #A83B3B;
+    -fx-fableui-close-icon-active: #FFFFFF;
 
     /* ============ 三、焦点色（原型 .input:focus / .composer:focus-within） ============ */
     /* 焦点边框：原型是主色 60% 叠在控件底色上，不是纯主色 */
-    -fx-fablecode-control-focus: rgba(123, 127, 246, 0.6);
+    -fx-fableui-control-focus: rgba(123, 127, 246, 0.6);
     /* 焦点光晕：同一主色的 18%（原型没有外发光，这条只给需要外环的控件用） */
-    -fx-fablecode-control-focus-ring: rgba(123, 127, 246, 0.18);
+    -fx-fableui-control-focus-ring: rgba(123, 127, 246, 0.18);
     /* 校验失败的焦点光晕（危险色 18%，与上面成对，改基色时一起改） */
-    -fx-fablecode-control-focus-ring-error: rgba(228, 106, 106, 0.18);
+    -fx-fableui-control-focus-ring-error: rgba(228, 106, 106, 0.18);
 
     /* ============ 四、文本选中与阴影 ============ */
     /* 原型 ::selection: rgba(123,127,246,.32) */
-    -fx-fablecode-text-selection-background: rgba(123, 127, 246, 0.32);
-    -fx-fablecode-text-selection-foreground: #FFFFFF;
+    -fx-fableui-text-selection-background: rgba(123, 127, 246, 0.32);
+    -fx-fableui-text-selection-foreground: #FFFFFF;
     /* 浮层投影起始色：原型浮层是 0 12px 32px rgba(0,0,0,.38) */
-    -fx-fablecode-card-shadow: rgba(0, 0, 0, 0.38);
+    -fx-fableui-card-shadow: rgba(0, 0, 0, 0.38);
 
     /*
      * 语义角色（原型 v2.6 的 `-text` / `-soft` / `-faint` / `-border`）：
@@ -54,68 +54,68 @@
      *   -soft   小面积浅底 12%：图标块、胶囊、选中行
      *   -faint  大面积浅底 6%：提示块、只读横幅
      *   -border 提示块描边 32%
-     * 危险实心按钮直接用 `-fx-fablecode-color-danger` 作填充，不再单独维护描边阶梯。
+     * 危险实心按钮直接用 `-fx-fableui-color-danger` 作填充，不再单独维护描边阶梯。
      */
-    -fx-fablecode-danger-soft: rgba(228, 106, 106, 0.12);
-    -fx-fablecode-danger-faint: rgba(228, 106, 106, 0.06);
-    -fx-fablecode-danger-border: rgba(228, 106, 106, 0.32);
-    -fx-fablecode-warning-soft: rgba(217, 169, 78, 0.12);
-    -fx-fablecode-warning-faint: rgba(217, 169, 78, 0.06);
+    -fx-fableui-danger-soft: rgba(228, 106, 106, 0.12);
+    -fx-fableui-danger-faint: rgba(228, 106, 106, 0.06);
+    -fx-fableui-danger-border: rgba(228, 106, 106, 0.32);
+    -fx-fableui-warning-soft: rgba(217, 169, 78, 0.12);
+    -fx-fableui-warning-faint: rgba(217, 169, 78, 0.06);
     /*
      * 警告色按下档（原型 .btn-jump:active 取 --warning-faint 会「越按越淡」，
      * 与「按下比悬停再深」的约定相反，这里按 danger 的 18% 档补一档）。
      */
-    -fx-fablecode-warning-soft-strong: rgba(217, 169, 78, 0.18);
-    -fx-fablecode-warning-border: rgba(217, 169, 78, 0.32);
+    -fx-fableui-warning-soft-strong: rgba(217, 169, 78, 0.18);
+    -fx-fableui-warning-border: rgba(217, 169, 78, 0.32);
 
     /*
      * 表格行悬停：白叠加 1.5%（原型 `.agent-table tbody tr:hover td`）。
-     * `-fx-fablecode-fill-lighter` 是 3%，留给侧栏树行 / 列表行，两者不要合并（HANDOFF D-005）。
+     * `-fx-fableui-fill-lighter` 是 3%，留给侧栏树行 / 列表行，两者不要合并（HANDOFF D-005）。
      */
-    -fx-fablecode-fill-row-hover: rgba(255, 255, 255, 0.015);
+    -fx-fableui-fill-row-hover: rgba(255, 255, 255, 0.015);
 
     /*
      * 语法高亮调色板：独立于语义色（原型 `.tok-*`）。
      * 语义色表达状态，语法色表达词法，两者换色节奏不同，不得互相引用（UI_DESIGN §4.1）。
      */
     /* 关键字 / 控制流：原型 .tok-k */
-    -fx-fablecode-syntax-keyword: #C6A0FF;
+    -fx-fableui-syntax-keyword: #C6A0FF;
     /* 字符串：原型 .tok-s */
-    -fx-fablecode-syntax-string: #A9D98A;
+    -fx-fableui-syntax-string: #A9D98A;
     /* 数字 / 常量：原型 .tok-n */
-    -fx-fablecode-syntax-number: #E8A07A;
+    -fx-fableui-syntax-number: #E8A07A;
     /* 注释：原型 .tok-c */
-    -fx-fablecode-syntax-comment: #707786;
+    -fx-fableui-syntax-comment: #707786;
     /* 普通代码文字：原型 .code-block pre 的前景色 */
-    -fx-fablecode-syntax-plain: #D3D6DE;
+    -fx-fableui-syntax-plain: #D3D6DE;
 
     /* 弹窗遮罩：原型 .modal-layer 的 rgba(8,9,12,.62)（带一点冷色偏，不是纯黑） */
-    -fx-fablecode-modal-mask: rgba(8, 9, 12, 0.62);
+    -fx-fableui-modal-mask: rgba(8, 9, 12, 0.62);
 
     /* 页签拖动时的悬浮影（JavaFX 的 -fx-effect 不吃 token，由代码读这个色再建 DropShadow） */
-    -fx-fablecode-drag-shadow: rgba(0, 0, 0, 0.42);
+    -fx-fableui-drag-shadow: rgba(0, 0, 0, 0.42);
 
     /* ============ 五、结构引用（指向上面或主题块里的 token，不要在节点上重复写） ============ */
     /* 内容区底色 = 窗口底色 */
-    -fx-fablecode-content-background: -fx-fablecode-window-background;
+    -fx-fableui-content-background: -fx-fableui-window-background;
     /* 标题文字 = 主文字色 */
-    -fx-fablecode-title-text: -fx-fablecode-text-primary;
+    -fx-fableui-title-text: -fx-fableui-text-primary;
     /* 系统按钮图标 = 次要文字色（原型 .win-btn 的 color:var(--text-2)） */
-    -fx-fablecode-system-button-icon: -fx-fablecode-text-secondary;
+    -fx-fableui-system-button-icon: -fx-fableui-text-secondary;
     /* 覆盖层（弹层 / 抽屉）底色 = 标题栏底色 */
-    -fx-fablecode-background-overlay: -fx-fablecode-title-background;
+    -fx-fableui-background-overlay: -fx-fableui-title-background;
 
     /* ============ 六、结构性引用（第 3 批：滚动条 / 下拉 / 骨架屏） ============ */
     /* 滚动条轨道 = 窗口底色（原型滚动条轨道是透明的，等于透出底色） */
-    -fx-fablecode-scroll-track: -fx-fablecode-window-background;
+    -fx-fableui-scroll-track: -fx-fableui-window-background;
     /* 下拉菜单项悬停底色 = 填充色第 1 档：原型 .pop-item / .bp-item 的 :hover 用 var(--raised) #23252C。
        注意不是 #2A2D35——那是 .btn:hover 的取值，v2.0 把浮层面板压到 --surface 之后，
        行悬停与按钮悬停不再同值（UI_DESIGN §4.1） */
-    -fx-fablecode-dropdown-hover-background: -fx-fablecode-fill;
+    -fx-fableui-dropdown-hover-background: -fx-fableui-fill;
     /* 下拉菜单项按下底色 = 内凹底：原型 .pop-item:active / .bp-item:active 的 var(--sunken) #121317 */
-    -fx-fablecode-dropdown-pressed-background: -fx-fablecode-sunken;
+    -fx-fableui-dropdown-pressed-background: -fx-fableui-sunken;
     /* 骨架屏底色 = 填充色第 1 档（比窗口底亮一档，才有「占位块」的形状感） */
-    -fx-fablecode-skeleton-background: -fx-fablecode-fill;
+    -fx-fableui-skeleton-background: -fx-fableui-fill;
 
     /* ============ 七、标题栏度量 ============ */
     /*
@@ -126,11 +126,11 @@
      * （要 Size，token 解析成 Double 会抛 ClassCastException），那边写了同值字面量 12px。
      */
     /* 标题栏高度；同时是三枚系统按钮的高度（原型 §3.2：标题栏 40） */
-    -fx-fablecode-title-height: 40px;
+    -fx-fableui-title-height: 40px;
     /* 标题图标的文字、业务控件与按钮之间的间距（spacing / 宽高都是 Double，支持 looked-up） */
-    -fx-fablecode-title-gap: 8px;
+    -fx-fableui-title-gap: 8px;
     /* 单枚系统按钮宽度（原型 .win-btn 44） */
-    -fx-fablecode-title-button-width: 44px;
+    -fx-fableui-title-button-width: 44px;
     /* 左右活动栏宽度：与系统按钮同宽（同一条视觉节拍）；宽度真源，base.css 的 .f-activity-bar 引用它 */
-    -fx-fablecode-activity-width: -fx-fablecode-title-button-width;
+    -fx-fableui-activity-width: -fx-fableui-title-button-width;
 }

@@ -2,12 +2,12 @@
  * FableCode 页面样式（conversation）。
  *
  * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
- * 颜色只引用 token（-fx-fablecode-*），字体与字号见 typography.css。
+ * 颜色只引用 token（-fx-fableui-*），字体与字号见 typography.css。
  */
 
 /* ---------- 会话页签 ---------- */
 .fx-session-pane {
-    -fx-background-color: -fx-fablecode-window-background;
+    -fx-background-color: -fx-fableui-window-background;
 }
 
 .fx-session-head {
@@ -15,33 +15,33 @@
     -fx-min-height: 34;
     -fx-pref-height: 34;
     -fx-spacing: 7;
-    -fx-border-color: transparent transparent -fx-fablecode-border transparent;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .fx-session-dot {
     -fx-background-radius: 50%;
-    -fx-background-color: -fx-fablecode-text-placeholder;
+    -fx-background-color: -fx-fableui-text-placeholder;
 }
 
-.fx-session-dot-ready { -fx-background-color: -fx-fablecode-color-success; }
+.fx-session-dot-ready { -fx-background-color: -fx-fableui-color-success; }
 .fx-session-dot-busy,
-.fx-session-dot-wait { -fx-background-color: -fx-fablecode-color-warning; }
-.fx-session-dot-error { -fx-background-color: -fx-fablecode-color-danger; }
+.fx-session-dot-wait { -fx-background-color: -fx-fableui-color-warning; }
+.fx-session-dot-error { -fx-background-color: -fx-fableui-color-danger; }
 
 .fx-session-title {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12px;
 }
 
 .fx-session-meta {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
 .fx-session-details {
     -fx-background-color: transparent;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11.5px;
     -fx-padding: 0 4;
     -fx-background-radius: 4;
@@ -49,35 +49,35 @@
 }
 
 .fx-session-details:hover {
-    -fx-background-color: -fx-fablecode-fill;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-background-color: -fx-fableui-fill;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
-.fx-session-details-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-session-details-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-session-details-row {
     -fx-padding: 4 2;
-    -fx-border-color: transparent transparent -fx-fablecode-border-lighter transparent;
+    -fx-border-color: transparent transparent -fx-fableui-border-lighter transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .fx-session-details-key {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11.5px;
 }
 
 .fx-session-details-value {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 11.5px;
 }
 
 /* 待审批跳转（原型 .approval-jump） */
 .fx-approval-jump {
-    -fx-background-color: -fx-fablecode-warning-soft;
-    -fx-border-color: -fx-fablecode-warning-border;
+    -fx-background-color: -fx-fableui-warning-soft;
+    -fx-border-color: -fx-fableui-warning-border;
     -fx-border-radius: 10;
     -fx-background-radius: 10;
-    -fx-text-fill: -fx-fablecode-text-warning;
+    -fx-text-fill: -fx-fableui-text-warning;
     -fx-font-size: 11.5px;
     -fx-padding: 0 7;
     -fx-min-height: 18;
@@ -86,44 +86,44 @@
 }
 
 .fx-approval-jump:hover {
-    -fx-background-color: -fx-fablecode-warning-soft;
+    -fx-background-color: -fx-fableui-warning-soft;
 }
 
-.fx-approval-jump-icon { -fx-stroke: -fx-fablecode-text-warning; }
+.fx-approval-jump-icon { -fx-stroke: -fx-fableui-text-warning; }
 
 /* 回到最新内容（原型 .btn-jump-latest）：内容区底部的悬浮胶囊，只在用户上滚时出现。
    常态底 / 悬停 / 按下全部继承 .f-button（raised → fill-light → sunken），这里只写几何。 */
 .fx-jump-latest {
-    -fx-border-color: -fx-fablecode-border-strong;
+    -fx-border-color: -fx-fableui-border-strong;
     -fx-border-radius: 14;
     -fx-background-radius: 14;
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-padding: 0 12;
     -fx-graphic-text-gap: 6;
     -fx-min-height: 28;
     -fx-pref-height: 28;
     -fx-max-height: 28;
-    -fx-effect: dropshadow(gaussian, -fx-fablecode-card-shadow, 18, 0, 0, 6);
+    -fx-effect: dropshadow(gaussian, -fx-fableui-card-shadow, 18, 0, 0, 6);
 }
 
 /* ---------- 输入器 ---------- */
 .fx-chip-button {
-    -fx-fablecode-button-height: 24;
+    -fx-fableui-button-height: 24;
     /* 高度由属性驱动；字号属于排版，仍用阶梯值（原 Size.MINI 的 11.5）。 */
     -fx-font-size: 11.5px;
     -fx-background-color: transparent;
-    -fx-border-color: -fx-fablecode-border;
+    -fx-border-color: -fx-fableui-border;
     -fx-border-radius: 5;
     -fx-background-radius: 5;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-padding: 0 8;
     -fx-graphic-text-gap: 5;
 }
 
 .fx-chip-button:hover {
-    -fx-background-color: -fx-fablecode-fill;
-    -fx-border-color: -fx-fablecode-border-hover;
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-background-color: -fx-fableui-fill;
+    -fx-border-color: -fx-fableui-border-hover;
+    -fx-text-fill: -fx-fableui-text-primary;
 }
 
 .fx-chip-button:disabled {
@@ -132,42 +132,42 @@
 
 /* 芯片内容：文字与下拉 chevron（原型 .btn-chip 的 13px svg） */
 .fx-chip-label {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 .fx-chip-button:hover .fx-chip-label {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
 }
 
 .fx-chip-chevron {
-    -fx-stroke: -fx-fablecode-text-placeholder;
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
 .fx-perm-guarded {
-    -fx-border-color: -fx-fablecode-warning-border;
+    -fx-border-color: -fx-fableui-warning-border;
 }
 
 .fx-perm-open {
-    -fx-border-color: -fx-fablecode-danger-border;
+    -fx-border-color: -fx-fableui-danger-border;
 }
 
-.fx-perm-chip-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
-.fx-perm-guarded .fx-perm-chip-icon { -fx-stroke: -fx-fablecode-text-warning; }
-.fx-perm-open .fx-perm-chip-icon { -fx-stroke: -fx-fablecode-text-danger; }
+.fx-perm-chip-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+.fx-perm-guarded .fx-perm-chip-icon { -fx-stroke: -fx-fableui-text-warning; }
+.fx-perm-open .fx-perm-chip-icon { -fx-stroke: -fx-fableui-text-danger; }
 
 .fx-perm-foot,
 .fx-model-foot {
     -fx-padding: 6 8;
     -fx-font-size: 10.5px;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
-    -fx-border-color: -fx-fablecode-border transparent transparent transparent;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-border-color: -fx-fableui-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
-.fx-popover-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-popover-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-send-icon,
-.fx-stop-icon { -fx-stroke: -fx-fablecode-color-white; }
+.fx-stop-icon { -fx-stroke: -fx-fableui-color-white; }
 
 /* 请求级临时状态：沿用正文列，无卡片、无边框。 */
 .fx-conversation-activity {
@@ -176,14 +176,14 @@
 
 /* 活动短语使用次级文字；字号由 typography.css 的 f-type-label 提供。 */
 .fx-conversation-activity-text {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 /* 与文字同色的小号 Lucide loader。 */
-.fx-conversation-activity-icon { -fx-stroke: -fx-fablecode-text-secondary; }
+.fx-conversation-activity-icon { -fx-stroke: -fx-fableui-text-secondary; }
 
 /* 汇总行箭头沿用次级文本色。 */
-.fx-tool-summary-icon { -fx-stroke: -fx-fablecode-text-secondary; }
+.fx-tool-summary-icon { -fx-stroke: -fx-fableui-text-secondary; }
 
 /* 工具组内部紧凑，外部仍使用消息流间隔。 */
 .fx-tool-group { -fx-spacing: 8; }
@@ -193,11 +193,11 @@
 
 /* ---------- 工具活动行 ---------- */
 .fx-tool-rows {
-    -fx-border-color: -fx-fablecode-border transparent -fx-fablecode-border transparent;
+    -fx-border-color: -fx-fableui-border transparent -fx-fableui-border transparent;
     -fx-border-width: 1 0 1 0;
 }
 
-.fx-tool-loader { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-tool-loader { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-tool-row .f-status-line {
     -fx-padding: 0 2;
@@ -215,8 +215,8 @@
 
 /* ---------- 行内审批（原型 §7） ---------- */
 .fx-approval {
-    -fx-background-color: -fx-fablecode-control-background;
-    -fx-border-color: -fx-fablecode-color-warning transparent transparent -fx-fablecode-color-warning;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-border-color: -fx-fableui-color-warning transparent transparent -fx-fableui-color-warning;
     -fx-border-width: 0 0 0 3;
     -fx-background-radius: 0 4 4 0;
 }
@@ -227,7 +227,7 @@
 }
 
 .fx-approval-mark {
-    -fx-background-color: -fx-fablecode-warning-soft;
+    -fx-background-color: -fx-fableui-warning-soft;
     -fx-background-radius: 4;
     -fx-min-width: 26;
     -fx-pref-width: 26;
@@ -238,16 +238,16 @@
     -fx-alignment: center;
 }
 
-.fx-approval-icon-shape { -fx-stroke: -fx-fablecode-text-warning; }
+.fx-approval-icon-shape { -fx-stroke: -fx-fableui-text-warning; }
 
 .fx-approval-title {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 14px;
     -fx-font-weight: 500;
 }
 
 .fx-approval-sub {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
@@ -261,7 +261,7 @@
 }
 
 .fx-approval-key {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
     -fx-min-width: 64;
     -fx-pref-width: 64;
@@ -269,37 +269,37 @@
 }
 
 .fx-approval-kv .label {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12.5px;
 }
 
 .fx-approval-mono {
     -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 .fx-approval-copy {
-    -fx-fablecode-button-box-size: 28;
+    -fx-fableui-button-box-size: 28;
     -fx-background-color: transparent;
     -fx-padding: 0 2;
 }
 
-.fx-approval-copy-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-approval-copy-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-approval-section {
     -fx-padding: 8 0 0 0;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11.5px;
 }
 
 .fx-approval-command {
-    -fx-background-color: -fx-fablecode-sunken;
-    -fx-border-color: -fx-fablecode-border;
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-border-color: -fx-fableui-border;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-padding: 7 10;
     -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablecode-text-regular;
+    -fx-text-fill: -fx-fableui-text-regular;
 }
 
 .fx-approval-note {
@@ -310,17 +310,17 @@
     -fx-alignment: top-left;
 }
 
-.fx-approval-note-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-approval-note-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-approval-note-text {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11.5px;
 }
 
 .fx-approval-foot {
     -fx-padding: 10 14;
-    -fx-background-color: -fx-fablecode-sunken;
-    -fx-border-color: -fx-fablecode-border transparent transparent transparent;
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-border-color: -fx-fableui-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
@@ -331,18 +331,18 @@
 
 .fx-approval-result {
     -fx-padding: 10 12;
-    -fx-background-color: -fx-fablecode-control-background;
-    -fx-border-color: transparent transparent transparent -fx-fablecode-color-success;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-border-color: transparent transparent transparent -fx-fableui-color-success;
     -fx-border-width: 0 0 0 3;
     -fx-background-radius: 0 4 4 0;
 }
 
 .fx-approval-result-neutral {
-    -fx-border-color: transparent transparent transparent -fx-fablecode-border-hover;
+    -fx-border-color: transparent transparent transparent -fx-fableui-border-hover;
 }
 
 .fx-approval-result-mark {
-    -fx-background-color: derive(-fx-fablecode-color-success, -82%);
+    -fx-background-color: derive(-fx-fableui-color-success, -82%);
     -fx-background-radius: 5;
     -fx-min-width: 22;
     -fx-pref-width: 22;
@@ -354,26 +354,26 @@
 }
 
 .fx-approval-result-mark-neutral {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
 }
 
-.fx-approval-result-icon-shape { -fx-stroke: -fx-fablecode-text-success; }
-.fx-approval-result-neutral-icon { -fx-stroke: -fx-fablecode-text-secondary; }
+.fx-approval-result-icon-shape { -fx-stroke: -fx-fableui-text-success; }
+.fx-approval-result-neutral-icon { -fx-stroke: -fx-fableui-text-secondary; }
 
 .fx-approval-result-title {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 13px;
 }
 
 .fx-approval-result-sub {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11.5px;
 }
 
 /* ==================== 会话页图标尺寸 ==================== */
-.fx-approval-jump-icon     { -fx-fablecode-icon-size: 13; }
-.fx-approval-copy-icon     { -fx-fablecode-icon-size: 13; }
-.fx-session-details-icon   { -fx-fablecode-icon-size: 13; }
-.fx-send-icon              { -fx-fablecode-icon-size: 15; }
-.fx-stop-icon              { -fx-fablecode-icon-size: 13; }
+.fx-approval-jump-icon     { -fx-fableui-icon-size: 13; }
+.fx-approval-copy-icon     { -fx-fableui-icon-size: 13; }
+.fx-session-details-icon   { -fx-fableui-icon-size: 13; }
+.fx-send-icon              { -fx-fableui-icon-size: 15; }
+.fx-stop-icon              { -fx-fableui-icon-size: 13; }
 

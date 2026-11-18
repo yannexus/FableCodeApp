@@ -15,8 +15,8 @@
      * CSS 的优先级高于 Java 的 setter（AUTHOR > USER），这里一旦写死 200，
      * 拖动改 prefHeight 会被样式表压回去 —— 表现就是「抽屉拉不动」。
      */
-    -fx-background-color: -fx-fablecode-control-background;
-    -fx-border-color: -fx-fablecode-border transparent transparent transparent;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-border-color: -fx-fableui-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
@@ -27,7 +27,7 @@
     -fx-padding: 0 8 0 4;
     -fx-spacing: 1;
     -fx-alignment: center-left;
-    -fx-border-color: transparent transparent -fx-fablecode-border transparent;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }
 
@@ -50,17 +50,17 @@
 .f-message-who {
     -fx-font-size: 13px;
     -fx-font-weight: 500;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 .f-message-time {
     -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
 /* 用户消息正文带一档 raised 底 + 圆角；助手消息直接铺在画布上 */
 .f-message-user .f-message-body {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
     -fx-background-radius: 6;
     -fx-padding: 10 12 10 12;
     /* 段落间距交给容器 spacing：最后一段不再额外留 10px，单行消息在气泡里上下居中 */
@@ -73,7 +73,7 @@
 
 /* 用户气泡已是 raised；行内代码下沉一档到 surface，避免同色消失 */
 .f-message-user .f-message-inline-code {
-    -fx-background-color: -fx-fablecode-control-background;
+    -fx-background-color: -fx-fableui-control-background;
 }
 
 .f-message-body {
@@ -86,12 +86,12 @@
 }
 
 .f-message-paragraph .f-message-text {
-    -fx-fill: -fx-fablecode-text-regular;
+    -fx-fill: -fx-fableui-text-regular;
     -fx-font-size: 14px;
 }
 
 .f-message-strong {
-    -fx-fill: -fx-fablecode-text-primary;
+    -fx-fill: -fx-fableui-text-primary;
     -fx-font-weight: bold;
     -fx-font-size: 14px;
 }
@@ -101,9 +101,9 @@
  * 用 Label 承载而不是 Text —— Text 没有背景与内边距，做不出这个胶囊。
  */
 .f-message-inline-code {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
     -fx-background-radius: 4;
-    -fx-text-fill: -fx-fablecode-accent-text;
+    -fx-text-fill: -fx-fableui-accent-text;
     -fx-font-size: 12.5px;
     -fx-padding: 1 5 1 5;
 }
@@ -111,7 +111,7 @@
 .f-message-heading {
     -fx-font-size: 14px;
     -fx-font-weight: 600;
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-padding: 6 0 8 0;
 }
 
@@ -121,29 +121,29 @@
 }
 
 .f-message-bullet-mark {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 14px;
 }
 
 /* ---------- FCodeBlock ---------- */
 
 .f-code-block {
-    -fx-background-color: -fx-fablecode-control-background;
+    -fx-background-color: -fx-fableui-control-background;
     -fx-background-radius: 6;
-    -fx-border-color: -fx-fablecode-border-light;
+    -fx-border-color: -fx-fableui-border-light;
     -fx-border-width: 1;
     -fx-border-radius: 6;
 }
 
 .f-code-head {
     -fx-padding: 0 8 0 12;
-    -fx-border-color: transparent transparent -fx-fablecode-border-lighter transparent;
+    -fx-border-color: transparent transparent -fx-fableui-border-lighter transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .f-code-language {
     -fx-font-size: 11px;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
 /* 复制按钮原为 Size.MINI：高度由 setButtonHeight(24) 给，字号留在 CSS。 */
@@ -153,12 +153,12 @@
 
 .f-code-text {
     -fx-font-size: 12.5px;
-    -fx-text-fill: -fx-fablecode-text-regular;
+    -fx-text-fill: -fx-fableui-text-regular;
     -fx-padding: 12 14 12 14;
 }
 
 .f-code-scroll {
-    -fx-background-color: -fx-fablecode-sunken;
+    -fx-background-color: -fx-fableui-sunken;
     -fx-background-radius: 0 0 5 5;
 }
 
@@ -166,7 +166,7 @@
 .f-tool-summary {
     -fx-background-color: transparent;
     -fx-border-color: transparent;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-padding: 3 2;
     -fx-min-height: 24;
     -fx-pref-height: -1;
@@ -177,9 +177,9 @@
 /* 覆盖 bare 按钮的交互态，维持轻量反馈。 */
 .f-tool-summary:hover,
 .f-tool-summary:pressed {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
     -fx-border-color: transparent;
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
 }
 
 /* 汇总行遵循按钮无 focus 边框的规则，键盘仍可操作。 */
@@ -193,40 +193,40 @@
 .f-error-block {
     -fx-padding: 12 14 12 14;
     -fx-spacing: 10;
-    -fx-background-color: -fx-fablecode-danger-faint;
+    -fx-background-color: -fx-fableui-danger-faint;
     -fx-background-radius: 0 6 6 0;
-    -fx-border-color: -fx-fablecode-danger-border -fx-fablecode-danger-border
-        -fx-fablecode-danger-border -fx-fablecode-color-danger;
+    -fx-border-color: -fx-fableui-danger-border -fx-fableui-danger-border
+        -fx-fableui-danger-border -fx-fableui-color-danger;
     -fx-border-width: 1 1 1 3;
     -fx-border-radius: 0 6 6 0;
 }
 
 .f-error-block-warn {
-    -fx-background-color: -fx-fablecode-warning-faint;
-    -fx-border-color: -fx-fablecode-warning-border -fx-fablecode-warning-border
-        -fx-fablecode-warning-border -fx-fablecode-color-warning;
+    -fx-background-color: -fx-fableui-warning-faint;
+    -fx-border-color: -fx-fableui-warning-border -fx-fableui-warning-border
+        -fx-fableui-warning-border -fx-fableui-color-warning;
 }
 
 .f-error-icon {
     -fx-font-size: 15px;
     -fx-font-weight: bold;
-    -fx-text-fill: -fx-fablecode-text-danger;
+    -fx-text-fill: -fx-fableui-text-danger;
     -fx-padding: 1 0 0 0;
 }
 
 .f-error-block-warn .f-error-icon {
-    -fx-text-fill: -fx-fablecode-text-warning;
+    -fx-text-fill: -fx-fableui-text-warning;
 }
 
 .f-error-title {
     -fx-font-size: 13px;
     -fx-font-weight: 600;
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
 }
 
 .f-error-impact {
     -fx-font-size: 12.5px;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-padding: 4 0 0 0;
 }
 
@@ -250,24 +250,24 @@
 }
 
 .f-tree-row:hover {
-    -fx-background-color: -fx-fablecode-fill-lighter;
+    -fx-background-color: -fx-fableui-fill-lighter;
 }
 
 .f-tree-row:selected {
-    -fx-background-color: -fx-fablecode-accent-soft;
+    -fx-background-color: -fx-fableui-accent-soft;
 }
 
 .f-tree-arrow {
-    -fx-stroke: -fx-fablecode-text-placeholder;
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
 .f-tree-name {
     -fx-font-size: 12.5px;
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 .f-tree-row:selected .f-tree-name {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
 }
 
 /*
@@ -276,23 +276,23 @@
  * 删除态只在右侧 Git 面板展示，这里沿用面板的中性色。
  */
 .f-tree-row-git-modified .f-tree-name {
-    -fx-text-fill: -fx-fablecode-text-warning;
+    -fx-text-fill: -fx-fableui-text-warning;
 }
 
 .f-tree-row-git-added .f-tree-name {
-    -fx-text-fill: -fx-fablecode-text-success;
+    -fx-text-fill: -fx-fableui-text-success;
 }
 
 .f-tree-row-git-deleted .f-tree-name {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
 .f-tree-row-git-untracked .f-tree-name {
-    -fx-text-fill: -fx-fablecode-accent-text;
+    -fx-text-fill: -fx-fableui-accent-text;
 }
 
 .f-tree-empty {
     -fx-padding: 12;
     -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
 }

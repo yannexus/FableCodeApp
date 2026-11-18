@@ -2,22 +2,22 @@
  * FableCode 页面样式（shell）。
  *
  * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
- * 颜色只引用 token（-fx-fablecode-*），字体与字号见 typography.css。
+ * 颜色只引用 token（-fx-fableui-*），字体与字号见 typography.css。
  */
 
 /* 活动栏图标：常态次要色，选中升到主文字色（类名与 Workbench 保持一致，别写成 f-activity-icon） */
 .fx-activity-icon {
     -fx-fill: transparent;
-    -fx-stroke: -fx-fablecode-text-secondary;
+    -fx-stroke: -fx-fableui-text-secondary;
 }
 
 /* ---------- 工作台主体（原型 .workbench / .center） ---------- */
 .fx-workbench {
-    -fx-background-color: -fx-fablecode-window-background;
+    -fx-background-color: -fx-fableui-window-background;
 }
 
 .fx-center {
-    -fx-background-color: -fx-fablecode-window-background;
+    -fx-background-color: -fx-fableui-window-background;
 }
 
 /* 消息列：限宽 840 居中（原型 .thread） */
@@ -28,7 +28,7 @@
 }
 
 .fx-conversation {
-    -fx-background-color: -fx-fablecode-window-background;
+    -fx-background-color: -fx-fableui-window-background;
 }
 
 /* 滚动容器与视口都透出画布色，否则会露出 ScrollPane 默认底 */
@@ -46,11 +46,11 @@
 
 .fx-empty-icon {
     -fx-fill: transparent;
-    -fx-stroke: -fx-fablecode-text-secondary;
+    -fx-stroke: -fx-fableui-text-secondary;
 }
 
 .fx-empty-title {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 18px;
     /* 原型 .empty / .empty-pane 是 text-align:center，Label 要显式设置才会逐行居中 */
     -fx-alignment: center;
@@ -58,7 +58,7 @@
 }
 
 .fx-empty-body {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 13px;
     /* 正文限宽 420 后可能折行；Label 默认逐行左对齐，必须和原型一样居中 */
     -fx-alignment: center;
@@ -74,11 +74,11 @@
 
 .fx-panel-empty-icon {
     -fx-fill: transparent;
-    -fx-stroke: -fx-fablecode-text-placeholder;
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
 .fx-panel-empty-title {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 13px;
     /* 原型 .panel-empty 继承 text-align:center */
     -fx-alignment: center;
@@ -86,7 +86,7 @@
 }
 
 .fx-panel-empty-body {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
     /* 左栏正文限宽 196，折行后同样要逐行居中 */
     -fx-alignment: center;
@@ -100,15 +100,15 @@
 }
 
 .fx-composer {
-    -fx-background-color: -fx-fablecode-control-background;
-    -fx-border-color: -fx-fablecode-border;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-border-color: -fx-fableui-border;
     -fx-border-radius: 8;
     -fx-background-radius: 8;
 }
 
 /* 原型 .composer:focus-within：JavaFX 没有该伪类，由 SessionPane 监听输入框焦点手工置位 */
 .fx-composer:focus-within {
-    -fx-border-color: -fx-fablecode-control-focus;
+    -fx-border-color: -fx-fableui-control-focus;
 }
 
 .fx-composer-bar {
@@ -123,7 +123,7 @@
 }
 
 .fx-composer-hint {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
@@ -131,7 +131,7 @@
 
 /* 选中的活动栏图标升到主文字色 */
 .icon-button:active .fx-activity-icon {
-    -fx-stroke: -fx-fablecode-text-primary;
+    -fx-stroke: -fx-fableui-text-primary;
 }
 
 
@@ -142,7 +142,7 @@
  * 其余（transparent 底 / 悬停 raised / 按下 sunken / 手型光标）都在 .f-button-bare 里。
  */
 .fx-status-btn {
-    -fx-fablecode-button-height: 20;
+    -fx-fableui-button-height: 20;
     -fx-font-size: 11.5px;
     -fx-graphic-text-gap: 5;
     -fx-background-radius: 4;
@@ -152,26 +152,26 @@
 /* 图标走 currentColor 语义：常态 text-3，悬停升主文字色，.on 时是强调色 */
 .fx-status-icon {
     -fx-fill: transparent;
-    -fx-stroke: -fx-fablecode-text-placeholder;
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
 .fx-status-btn:hover .fx-status-icon {
-    -fx-stroke: -fx-fablecode-text-primary;
+    -fx-stroke: -fx-fableui-text-primary;
 }
 
 /* 原型 .sb-btn.on：浅主色底 + 强调文字（比 :hover 优先级高，所以后者不会盖掉它） */
 .fx-status-btn.on {
-    -fx-background-color: -fx-fablecode-accent-soft;
-    -fx-text-fill: -fx-fablecode-accent-text;
+    -fx-background-color: -fx-fableui-accent-soft;
+    -fx-text-fill: -fx-fableui-accent-text;
 }
 
 .fx-status-btn.on .fx-status-icon {
-    -fx-stroke: -fx-fablecode-accent-text;
+    -fx-stroke: -fx-fableui-accent-text;
 }
 
 /* ============================================================
  * 2026-11-05 UI 补齐：标题栏 / 会话头 / 输入器 / 审批 / 文件 / Git / 设置
- * 数值全部取自 design/prototype/css；颜色只用 -fx-fablecode-* token。
+ * 数值全部取自 design/prototype/css；颜色只用 -fx-fableui-* token。
  * ============================================================ */
 
 /* ---------- 标题栏业务区（原型 .project-btn / .tb-session） ---------- */
@@ -189,24 +189,24 @@
 }
 
 .fx-title-project:hover {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
 }
 
 .fx-title-project-icon {
-    -fx-stroke: -fx-fablecode-text-secondary;
+    -fx-stroke: -fx-fableui-text-secondary;
 }
 
 .fx-title-project-chevron {
-    -fx-stroke: -fx-fablecode-text-placeholder;
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
 .fx-title-project .label {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 13px;
 }
 
 .fx-title-sep {
-    -fx-background-color: -fx-fablecode-border;
+    -fx-background-color: -fx-fableui-border;
     -fx-min-width: 1;
     -fx-pref-width: 1;
     -fx-max-width: 1;
@@ -217,27 +217,27 @@
 
 .fx-title-dot {
     -fx-background-radius: 50%;
-    -fx-background-color: -fx-fablecode-text-placeholder;
+    -fx-background-color: -fx-fableui-text-placeholder;
 }
 
-.fx-title-dot-ready { -fx-background-color: -fx-fablecode-color-success; }
-.fx-title-dot-busy  { -fx-background-color: -fx-fablecode-color-warning; }
-.fx-title-dot-error { -fx-background-color: -fx-fablecode-color-danger; }
+.fx-title-dot-ready { -fx-background-color: -fx-fableui-color-success; }
+.fx-title-dot-busy  { -fx-background-color: -fx-fableui-color-warning; }
+.fx-title-dot-error { -fx-background-color: -fx-fableui-color-danger; }
 
 .fx-title-session {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12px;
 }
 
 .fx-title-agent {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
 
 /* ---------- 无页签空态 ---------- */
 .fx-empty-pane {
-    -fx-background-color: -fx-fablecode-window-background;
+    -fx-background-color: -fx-fableui-window-background;
     -fx-padding: 24;
     -fx-alignment: center;
 }
@@ -281,19 +281,19 @@
 .f-drawer-resizer:hover,
 .f-drawer-resizer:focused,
 .f-drawer-resizer:resizing {
-    -fx-background-color: -fx-fablecode-color-primary;
+    -fx-background-color: -fx-fableui-color-primary;
 }
 
 /* ==================== 应用图标尺寸 ==================== */
-/* 框架只提供 -fx-fablecode-icon-size；具体场景值属于页面层，不再写进 theme/base.css。 */
-.fx-tool-icon              { -fx-fablecode-icon-size: 16; }
-.fx-panel-empty-icon       { -fx-fablecode-icon-size: 24; }
-.fx-drawer-tab-icon        { -fx-fablecode-icon-size: 14; }
-.fx-title-project-icon     { -fx-fablecode-icon-size: 16; }
-.fx-title-project-chevron  { -fx-fablecode-icon-size: 14; }
-.fx-popover-icon           { -fx-fablecode-icon-size: 14; }
-.fx-empty-icon             { -fx-fablecode-icon-size: 28; }
-.fx-status-icon            { -fx-fablecode-icon-size: 13; }
+/* 框架只提供 -fx-fableui-icon-size；具体场景值属于页面层，不再写进 theme/base.css。 */
+.fx-tool-icon              { -fx-fableui-icon-size: 16; }
+.fx-panel-empty-icon       { -fx-fableui-icon-size: 24; }
+.fx-drawer-tab-icon        { -fx-fableui-icon-size: 14; }
+.fx-title-project-icon     { -fx-fableui-icon-size: 16; }
+.fx-title-project-chevron  { -fx-fableui-icon-size: 14; }
+.fx-popover-icon           { -fx-fableui-icon-size: 14; }
+.fx-empty-icon             { -fx-fableui-icon-size: 28; }
+.fx-status-icon            { -fx-fableui-icon-size: 13; }
 
 /* 同一个活动栏图标类：活动栏 20 / 抽屉折叠 14（抽屉规则在 drawer.css）。 */
-.f-activity-bar .fx-activity-icon { -fx-fablecode-icon-size: 20; }
+.f-activity-bar .fx-activity-icon { -fx-fableui-icon-size: 20; }

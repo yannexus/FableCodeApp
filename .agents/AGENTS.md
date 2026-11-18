@@ -111,7 +111,7 @@
 | `:hover / :active / :focused` | `:hover` 自动；行不是 ButtonBase，`:pressed` 用 `FRows.install` 手工置位；伪类不计入特异性 | 按下无反馈、变体漏覆盖基类、焦点态干扰 hover | D-006 / HB-007 / HB-029 |
 | `[hidden]` / `display:none` | `setVisible(false)` **且** `setManaged(false)`（只设 visible 仍占位） | 隐藏块留空白；默认 hidden 的节点整条缺失却看不出来 | D-020 |
 | `position:sticky/fixed`、`transform`、`transition` | **无直接等价**，需分层 / 覆盖层 / 动画重新设计 | 用 translate + 近似偏移凑，后续必然错位 | HB-025 |
-| CSS 变量 / token | `-fx-fablecode-*` 只在 `tokens.css` 定值，`base.css` 只引用 | 组件里出现色值字面量 | HB-021 |
+| CSS 变量 / token | `-fx-fableui-*` 只在 `tokens.css` 定值，`base.css` 只引用 | 组件里出现色值字面量 | HB-021 |
 | `父容器:disabled .label`（禁用态后代规则） | 伪类挂到节点自身（`.f-field-label:disabled`）；`:disabled` 会向下传播到每个后代 | 命中子树后该子树里 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill` 全部失效：深色主题下输入文字变黑，底框与内边距仍正常 | HB-046 |
 
 ### 6.3 移植时最容易漏的八件事

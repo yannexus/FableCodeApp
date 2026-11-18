@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * </p>
  *
  * <ol>
- *   <li>引用到的 {@code -fx-fablecode-*} 必须有定义（否则属性被静默忽略）。</li>
+ *   <li>引用到的 {@code -fx-fableui-*} 必须有定义（否则属性被静默忽略）。</li>
  *   <li>{@code -fx-font-family} 只允许出现在框架的 {@code typography.css}。</li>
  *   <li>{@code -fx-font-size} 只能用 {@code typography.css} 声明过的档位。</li>
  *   <li>不许出现色值字面量与旧 FableUI 配色。</li>
@@ -60,19 +60,19 @@ class AppCssGuardTest {
   /** 应用侧全部样式表。 */
   private static final List<String> ALL = buildAll();
 
-  /** token 定义：`-fx-fablecode-name: value;`。 */
+  /** token 定义：`-fx-fableui-name: value;`。 */
   private static final Pattern TOKEN_DEFINITION =
-      Pattern.compile("(-fx-fablecode-[a-z0-9-]+)\\s*:");
+      Pattern.compile("(-fx-fableui-[a-z0-9-]+)\\s*:");
 
   /** token 引用。 */
   private static final Pattern TOKEN_REFERENCE =
-      Pattern.compile("-fx-fablecode-[a-z0-9-]+");
+      Pattern.compile("-fx-fableui-[a-z0-9-]+");
 
   /** 组件自定义属性（由组件 CssMetaData 声明，不需要 token 定义）。 */
   private static final Set<String> COMPONENT_PROPERTIES = Set.of(
-      "-fx-fablecode-button-height",
-      "-fx-fablecode-button-box-size",
-      "-fx-fablecode-icon-size");
+      "-fx-fableui-button-height",
+      "-fx-fableui-button-box-size",
+      "-fx-fableui-icon-size");
 
   /** 字体族声明。 */
   private static final Pattern FONT_FAMILY = Pattern.compile("-fx-font-family\\s*:");

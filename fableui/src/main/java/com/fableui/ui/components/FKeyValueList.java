@@ -20,7 +20,7 @@ import javafx.scene.layout.Region;
  * <pre>{@code
  * FKeyValueList kv = new FKeyValueList()
  *     .add("命令", "mvn -o test", true)
- *     .add("目录", "D:/work/fablecode");
+ *     .add("目录", "D:/work/project");
  * }</pre>
  */
 public class FKeyValueList extends javafx.scene.layout.VBox {

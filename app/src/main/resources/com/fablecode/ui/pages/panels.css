@@ -2,7 +2,7 @@
  * FableCode 页面样式（panels）。
  *
  * 只放页面栅格与区块排布：可点击节点的底色 / 悬停 / 按下属于组件（base.css），不要在这里写。
- * 颜色只引用 token（-fx-fablecode-*），字体与字号见 typography.css。
+ * 颜色只引用 token（-fx-fableui-*），字体与字号见 typography.css。
  */
 
 /* ---------- Git 面板 ---------- */
@@ -12,7 +12,7 @@
 
 .fx-branch-bar {
     -fx-background-color: transparent;
-    -fx-border-color: -fx-fablecode-border;
+    -fx-border-color: -fx-fableui-border;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-padding: 0 8;
@@ -23,19 +23,19 @@
 }
 
 .fx-branch-bar:hover {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
 }
 
-.fx-branch-icon { -fx-stroke: -fx-fablecode-text-secondary; }
-.fx-branch-chevron { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-branch-icon { -fx-stroke: -fx-fableui-text-secondary; }
+.fx-branch-chevron { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-branch-name {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12px;
 }
 
 .fx-branch-dirty {
-    -fx-text-fill: -fx-fablecode-text-warning;
+    -fx-text-fill: -fx-fableui-text-warning;
     -fx-font-weight: bold;
 }
 
@@ -45,15 +45,15 @@
     -fx-alignment: center-left;
 }
 
-.fx-git-top-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-git-top-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-git-top-name {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 12px;
 }
 
 .fx-git-sync {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11px;
 }
 
@@ -63,19 +63,19 @@
 .fx-git-state {
     -fx-padding: 14;
     -fx-spacing: 3;
-    -fx-border-color: -fx-fablecode-border-strong;
+    -fx-border-color: -fx-fableui-border-strong;
     -fx-border-style: dashed;
     -fx-border-width: 1;
     -fx-border-radius: 6;
 }
 
 .fx-git-state-title {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12.5px;
 }
 
 .fx-git-state-body {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
@@ -91,18 +91,18 @@
 }
 
 .fx-git-group-head:hover {
-    -fx-background-color: -fx-fablecode-fill-lighter;
+    -fx-background-color: -fx-fableui-fill-lighter;
 }
 
-.fx-git-group-chevron { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-git-group-chevron { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-git-group-title {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12px;
 }
 
 .fx-git-group-count {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11px;
 }
 
@@ -126,34 +126,34 @@
  * Git 状态字母与文件名（原型 v2.11 的 --git-status-*）：M=警示文字、A=成功文字、
  * D=占位灰（删除态在原型里是中性的，不用危险色）、U=强调文字。两侧面板共用同一组取值。
  */
-.fx-git-status-m { -fx-text-fill: -fx-fablecode-text-warning; }
-.fx-git-status-a { -fx-text-fill: -fx-fablecode-text-success; }
-.fx-git-status-d { -fx-text-fill: -fx-fablecode-text-placeholder; }
-.fx-git-status-u { -fx-text-fill: -fx-fablecode-accent-text; }
+.fx-git-status-m { -fx-text-fill: -fx-fableui-text-warning; }
+.fx-git-status-a { -fx-text-fill: -fx-fableui-text-success; }
+.fx-git-status-d { -fx-text-fill: -fx-fableui-text-placeholder; }
+.fx-git-status-u { -fx-text-fill: -fx-fableui-accent-text; }
 
 .fx-git-file-name {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 12.5px;
 }
 
 /*
  * 文件名按行状态着色（原型 .git-file[data-git=…] .fn），与文件树 .f-tree-row-git-* 同色。
  */
-.fx-git-file-m .fx-git-file-name { -fx-text-fill: -fx-fablecode-text-warning; }
-.fx-git-file-a .fx-git-file-name { -fx-text-fill: -fx-fablecode-text-success; }
-.fx-git-file-d .fx-git-file-name { -fx-text-fill: -fx-fablecode-text-placeholder; }
-.fx-git-file-u .fx-git-file-name { -fx-text-fill: -fx-fablecode-accent-text; }
+.fx-git-file-m .fx-git-file-name { -fx-text-fill: -fx-fableui-text-warning; }
+.fx-git-file-a .fx-git-file-name { -fx-text-fill: -fx-fableui-text-success; }
+.fx-git-file-d .fx-git-file-name { -fx-text-fill: -fx-fableui-text-placeholder; }
+.fx-git-file-u .fx-git-file-name { -fx-text-fill: -fx-fableui-accent-text; }
 
 .fx-git-file-dir {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11px;
 }
 
 .fx-git-note {
     -fx-padding: 8 12;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 11.5px;
-    -fx-border-color: -fx-fablecode-border transparent transparent transparent;
+    -fx-border-color: -fx-fableui-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
@@ -161,11 +161,11 @@
 .fx-branch-search {
     -fx-padding: 8;
     -fx-spacing: 8;
-    -fx-border-color: transparent transparent -fx-fablecode-border transparent;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
 }
 
-.fx-branch-search-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-branch-search-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-branch-list {
     -fx-padding: 5;
@@ -185,38 +185,38 @@
  * 按下态由 FRows 维护（见 pages/interactions.css 的 .f-row:pressed），D-006 已收敛。
  */
 .fx-branch-item:hover {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
 }
 
 
 .fx-branch-item-current {
-    -fx-background-color: -fx-fablecode-accent-soft;
+    -fx-background-color: -fx-fableui-accent-soft;
 }
 
-.fx-branch-item-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
-.fx-branch-item-current .fx-branch-item-icon { -fx-stroke: -fx-fablecode-accent-text; }
+.fx-branch-item-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+.fx-branch-item-current .fx-branch-item-icon { -fx-stroke: -fx-fableui-accent-text; }
 
 .fx-branch-item-name {
-    -fx-text-fill: -fx-fablecode-text-secondary;
+    -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12px;
 }
 
 .fx-branch-current {
-    -fx-text-fill: -fx-fablecode-accent-text;
+    -fx-text-fill: -fx-fableui-accent-text;
     -fx-font-size: 11px;
 }
 
 .fx-branch-empty {
     -fx-padding: 10 8;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
 .fx-branch-foot {
     -fx-padding: 6 8;
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 10.5px;
-    -fx-border-color: -fx-fablecode-border transparent transparent transparent;
+    -fx-border-color: -fx-fableui-border transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
@@ -244,73 +244,73 @@
 }
 
 .fx-session-row:hover {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
 }
 
 .fx-session-row-active {
-    -fx-background-color: -fx-fablecode-accent-soft;
-    -fx-border-color: -fx-fablecode-accent-soft;
+    -fx-background-color: -fx-fableui-accent-soft;
+    -fx-border-color: -fx-fableui-accent-soft;
 }
 
 .fx-session-row-title {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 13px;
 }
 
 .fx-session-row-meta,
 .fx-session-row-sep {
-    -fx-text-fill: -fx-fablecode-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
 
-.fx-session-row-state { -fx-text-fill: -fx-fablecode-text-secondary; -fx-font-size: 12px; }
-.fx-session-row-state-run { -fx-text-fill: -fx-fablecode-text-warning; }
-.fx-session-row-state-wait { -fx-text-fill: -fx-fablecode-text-warning; }
-.fx-session-row-state-error { -fx-text-fill: -fx-fablecode-text-danger; }
+.fx-session-row-state { -fx-text-fill: -fx-fableui-text-secondary; -fx-font-size: 12px; }
+.fx-session-row-state-run { -fx-text-fill: -fx-fableui-text-warning; }
+.fx-session-row-state-wait { -fx-text-fill: -fx-fableui-text-warning; }
+.fx-session-row-state-error { -fx-text-fill: -fx-fableui-text-danger; }
 
 /* 工作区文件树图标 */
-.fx-tree-folder-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
-.fx-tree-file-icon { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-tree-folder-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+.fx-tree-file-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 /* ==================== 分支确认（原在 theme/base.css，已归页面层） ==================== */
-.fx-branch-compare-icon    { -fx-fablecode-icon-size: 13; }
-.fx-branch-compare-arrow   { -fx-fablecode-icon-size: 13; }
-.fx-branch-warning-icon    { -fx-fablecode-icon-size: 14; }
-.fx-branch-danger-icon     { -fx-fablecode-icon-size: 14; }
+.fx-branch-compare-icon    { -fx-fableui-icon-size: 13; }
+.fx-branch-compare-arrow   { -fx-fableui-icon-size: 13; }
+.fx-branch-warning-icon    { -fx-fableui-icon-size: 14; }
+.fx-branch-danger-icon     { -fx-fableui-icon-size: 14; }
 
 /* 分支确认：对应原型 .compare，字体族由 typography 集中声明。 */
 .fx-branch-compare {
     -fx-padding: 10 11;
-    -fx-border-color: -fx-fablecode-border;
+    -fx-border-color: -fx-fableui-border;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
-    -fx-background-color: -fx-fablecode-sunken;
+    -fx-background-color: -fx-fableui-sunken;
     -fx-font-size: 12px;
 }
 /* 源分支保持次级色，目标分支强调但不使用危险色。 */
-.fx-branch-compare-from { -fx-text-fill: -fx-fablecode-text-secondary; }
-.fx-branch-compare-to { -fx-text-fill: -fx-fablecode-accent-text; }
+.fx-branch-compare-from { -fx-text-fill: -fx-fableui-text-secondary; }
+.fx-branch-compare-to { -fx-text-fill: -fx-fableui-accent-text; }
 /* 两端分支图标与中间箭头采用同一占位色。 */
-.fx-branch-compare-icon, .fx-branch-compare-arrow { -fx-stroke: -fx-fablecode-text-placeholder; }
+.fx-branch-compare-icon, .fx-branch-compare-arrow { -fx-stroke: -fx-fableui-text-placeholder; }
 /* 未提交与运行中提示分别使用警告与危险语义。 */
 .fx-branch-note {
     -fx-padding: 9 10;
-    -fx-border-color: -fx-fablecode-warning-border;
-    -fx-background-color: -fx-fablecode-warning-faint;
+    -fx-border-color: -fx-fableui-warning-border;
+    -fx-background-color: -fx-fableui-warning-faint;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
     -fx-font-size: 12px;
-    -fx-text-fill: -fx-fablecode-text-warning;
+    -fx-text-fill: -fx-fableui-text-warning;
 }
 .fx-branch-note-danger {
-    -fx-border-color: -fx-fablecode-danger-border;
-    -fx-background-color: -fx-fablecode-danger-faint;
-    -fx-text-fill: -fx-fablecode-text-danger;
+    -fx-border-color: -fx-fableui-danger-border;
+    -fx-background-color: -fx-fableui-danger-faint;
+    -fx-text-fill: -fx-fableui-text-danger;
 }
 /* 分支失败在条下显示摘要；键盘行焦点复用当前项的主色。 */
-.fx-branch-error { -fx-font-size: 12px; -fx-text-fill: -fx-fablecode-text-danger; -fx-padding: 6 0 2 0; }
-.fx-branch-item:focused { -fx-background-color: -fx-fablecode-accent-soft; }
+.fx-branch-error { -fx-font-size: 12px; -fx-text-fill: -fx-fableui-text-danger; -fx-padding: 6 0 2 0; }
+.fx-branch-item:focused { -fx-background-color: -fx-fableui-accent-soft; }
 
 /* 分支风险图标与所在提示块同色，不依赖默认文字标记。 */
-.fx-branch-warning-icon { -fx-stroke: -fx-fablecode-text-warning; }
-.fx-branch-danger-icon { -fx-stroke: -fx-fablecode-text-danger; }
+.fx-branch-warning-icon { -fx-stroke: -fx-fableui-text-warning; }
+.fx-branch-danger-icon { -fx-stroke: -fx-fableui-text-danger; }

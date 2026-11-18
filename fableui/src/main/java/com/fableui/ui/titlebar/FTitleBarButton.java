@@ -22,7 +22,7 @@ import javafx.scene.shape.SVGPath;
  *
  * <p>
  * <b>尺寸交给 CSS</b>：{@code .f-title-button} 里给 {@code -fx-min/pref/max-width} 与高度，
- * 高度取自 {@code -fx-fablecode-title-height}。Java 侧不再持有 44×38 这类几何常量。
+ * 高度取自 {@code -fx-fableui-title-height}。Java 侧不再持有 44×38 这类几何常量。
  * </p>
  *
  * <p>

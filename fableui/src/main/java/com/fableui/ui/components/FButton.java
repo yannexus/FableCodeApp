@@ -26,8 +26,8 @@ import javafx.scene.layout.Region;
  *
  * <p>
  * <b>尺寸只有一个默认值，场景差异由 CSS 表达</b>：文字模式高度由
- * {@code -fx-fablecode-button-height}（默认 32）驱动，纯图标模式边长由
- * {@code -fx-fablecode-button-box-size}（默认 28）驱动。组件里没有
+ * {@code -fx-fableui-button-height}（默认 32）驱动，纯图标模式边长由
+ * {@code -fx-fableui-button-box-size}（默认 28）驱动。组件里没有
  * {@code Size} / {@code IconSize} 之类的「枚举 → 像素」对照表；需要小一号时，
  * 给按钮挂一个样式类并在 CSS 里写属性，或直接 {@code buttonHeight(24)} / {@code boxSize(18)}。
  * </p>
@@ -120,11 +120,11 @@ public class FButton extends Button {
   /** 常驻激活态，与瞬时 pressed 分离。 */
   private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
 
-  /** 文字模式高度；CSS：{@code -fx-fablecode-button-height}。 */
+  /** 文字模式高度；CSS：{@code -fx-fableui-button-height}。 */
   private final StyleableDoubleProperty buttonHeight =
       new FStyleableDouble(HEIGHT_META, this, "buttonHeight", DEFAULT_BUTTON_HEIGHT);
 
-  /** 纯图标模式边长；CSS：{@code -fx-fablecode-button-box-size}。 */
+  /** 纯图标模式边长；CSS：{@code -fx-fableui-button-box-size}。 */
   private final StyleableDoubleProperty boxSize =
       new FStyleableDouble(BOX_SIZE_META, this, "boxSize", DEFAULT_BOX_SIZE);
 
@@ -422,9 +422,9 @@ public class FButton extends Button {
 
   /* ==================== CSS 元数据 ==================== */
 
-  /** {@code -fx-fablecode-button-height}。 */
+  /** {@code -fx-fableui-button-height}。 */
   private static final CssMetaData<FButton, Number> HEIGHT_META =
-      new CssMetaData<>("-fx-fablecode-button-height", SizeConverter.getInstance(),
+      new CssMetaData<>("-fx-fableui-button-height", SizeConverter.getInstance(),
           DEFAULT_BUTTON_HEIGHT) {
         @Override
         public boolean isSettable(FButton button) {
@@ -437,9 +437,9 @@ public class FButton extends Button {
         }
       };
 
-  /** {@code -fx-fablecode-button-box-size}。 */
+  /** {@code -fx-fableui-button-box-size}。 */
   private static final CssMetaData<FButton, Number> BOX_SIZE_META =
-      new CssMetaData<>("-fx-fablecode-button-box-size", SizeConverter.getInstance(),
+      new CssMetaData<>("-fx-fableui-button-box-size", SizeConverter.getInstance(),
           DEFAULT_BOX_SIZE) {
         @Override
         public boolean isSettable(FButton button) {

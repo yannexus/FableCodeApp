@@ -1,5 +1,5 @@
 /*
- * FableCode 排版层：字体族与字号阶梯。
+ * FableUI 排版层：字体族与字号阶梯。
  *
  * 加载顺序：tokens → **typography** → base → theme → pages。
  * 排版为什么单独一层：JavaFX CSS 没有自定义属性，`-fx-font-size` 不吃 looked-up 值（HB-020），

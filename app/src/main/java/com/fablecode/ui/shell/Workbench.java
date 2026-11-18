@@ -491,7 +491,7 @@ public final class Workbench extends StackPane {
    */
   private double maxPanelWidth(FSidePanel panel) {
     FSidePanel other = panel == leftPanel ? rightPanel : leftPanel;
-    // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fablecode-activity-width；原为 2 × 48）
+    // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fableui-activity-width；原为 2 × 48）
     double free = Math.max(0, root.getWidth() - 88);
     double otherWidth = other.isCollapsed() ? 0 : other.panelWidth();
     double dynamic = free - otherWidth - 320;

@@ -1,9 +1,18 @@
 # FableCode 交接报告
 
+## token 命名空间中性化（2026-11-18 第三轮）
+
+- 需求：用户指出「`fableui` 里仍有大量 `*-fablecode-*` 命名的样式，不是解耦了吗」，并明确框架将命名为 **FableUI**、不得与 FableCode 耦合。上一轮拍板「token 前缀本轮保持」的决定据此撤销。
+- 范围：CSS token 前缀 `-fx-fablecode-*` → `-fx-fableui-*`（90 个 token），内部探针类 `f-fablecode-color-probe` → `f-fableui-color-probe`；框架内不再出现任何 `fablecode` 字样（`UiFrameworkBoundaryTest` 里作为「禁止项」出现的除外）。
+- 影响面：框架 CSS 554 处引用、应用 CSS 350 处、Java 字符串字面量 61 处（`FxThemeColors` 50、`FButton` 2、`FPopover` 1、`FTabBar` 1、`FIcon` 1、测试 6）、文档 90 余处；框架内 `FableCode` 文案同步改为 `FableUI` / 中性表述（`FxLog` 兜底前缀 `[FableUI]`）。
+- 保留：`fablecode.home` / `fablecode.project` / `fablecode.preview` / `fablecode.shot*` 等**应用系统属性**与 `.fablecode` 数据目录属于产品（FableCode），不是框架命名，未改。
+- 验证：`mvn clean test` **272 项 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1` 通过；离屏 `standard` / `git` 与改名前**逐字节一致**（SHA256 相同）；框架源码 `fablecode` 字样归零。
+- 历史记录说明：`docs/AUDIT-*.md`、`docs/HARD-BUGS.md` 里保留当时的旧 token 名（属于事故 / 审查快照，不回写）。
+
 ## 组件归属收敛 + 包名中性化 + 主题模块合并（2026-11-18 第二轮）
 
 - 需求（用户三条指令）：① 应用专用组件（`FCallout` / `FCodeBlock` / `FColumnRow` / `FDrawer` / `FErrorBlock` / `FGroupHeader` / `FIcon` / `FieldMessageLine` / `FileActions` 等）不具备框架通用性，不应留在 `fableui`；② `fableui` 包名改为 `com.fableui.*`；③ 删除 `fableui-theme`，并入 `fableui`。
-- 拍板结果：`FCallout` / `FColumnRow` / `FGroupHeader` **直接删除**（当时 0 引用）；`FieldMessageLine` **不下沉**（`FField` 的包内私有助手，单独移出只能改成 public 或连 `FField` 一起移）；`FIcon` 与整个 `icon` 包（`LucideIcon` / `FIconRegistry` / `SvgParser` / `SvgNodeBuilder` / `SvgSpec` / `UnsupportedSvgException`）**整体下沉**；包根定为 `com.fableui.ui.*`；下沉组件在 app 保留 `com.fablecode.ui.components`；`pages/*.css` 留在 app；token 前缀本轮保持 `-fx-fablecode-*`。
+- 拍板结果：`FCallout` / `FColumnRow` / `FGroupHeader` **直接删除**（当时 0 引用）；`FieldMessageLine` **不下沉**（`FField` 的包内私有助手，单独移出只能改成 public 或连 `FField` 一起移）；`FIcon` 与整个 `icon` 包（`LucideIcon` / `FIconRegistry` / `SvgParser` / `SvgNodeBuilder` / `SvgSpec` / `UnsupportedSvgException`）**整体下沉**；包根定为 `com.fableui.ui.*`；下沉组件在 app 保留 `com.fablecode.ui.components`；`pages/*.css` 留在 app；token 前缀当时按拍板保持，第三轮已改名 `-fx-fableui-*`。
 - 组件下沉（11 个类 → `app/src/main/java/com/fablecode/ui/components/`）：`FCodeBlock`、`FMessage`、`FMessageBody`、`FErrorBlock`、`FDrawer`、`FFileTree`、`FileActions`、`FIcon`；图标包 6 个类 → `app/src/main/java/com/fablecode/ui/icon/`，`icons/` 资源同步迁到 app。框架保留 37 个通用件（表单 / 容器 / 页签 / 表格 / 浮层 / 状态 / 动效）。
 - 框架图标去依赖：`FButton` 删除 `iconOnly(String)`（app 0 调用），`FTabBar` 默认关闭叉与 `FStatusRow` 展开箭头改用框架内 `IconPaths` 本地绘制（`fableui/.../components/IconPaths.java`）。框架从此只接受调用方给的 `Node`，不内置图标集。
 - CSS 拆分：应用组件规则从 `theme/base.css` 拆到 `app/src/main/resources/com/fablecode/ui/components/components.css`（`.f-message-*` / `.f-code-*` / `.f-error-*` / `.f-drawer*` / `.f-tree-*` / `.f-tool-summary`），`FxApp` 加载顺序为 主题 → `components.css` → `pages/*.css`。图标默认着色（`.f-icon-shape*`）**必须留在框架 `base.css`**：它是所有图标形状的兜底默认层，下沉到加载更晚的应用侧会反过来压掉按钮 / 页签的状态色（实测 631 像素变色后定位）。
@@ -12,7 +21,7 @@
 - 守卫：`UiFrameworkBoundaryTest` 收紧为「框架源码不得出现任何 `com.fablecode` 引用」；框架侧 `CssIntegrityTest` / `ThemePaletteTest` 只查框架四层，新增 app 侧 `AppCssGuardTest` 查 `components.css` + `pages/*.css`（token / 字体族 / 字号阶梯 / 色值 / 页面类）。应用测试的样式表加载统一走 `app/src/test/java/com/fablecode/ui/TestStylesheets.java`（按 `theme/` 前缀切框架 / 应用资源根）。
 - 验证：`mvn clean test` **272 项 / 0 失败 / 0 错误 / 4 跳过**（框架 25 + 应用 247）；`check-i18n.ps1` 通过；离屏 `standard` / `git`（1280×820）与拆分前基线逐像素比对，仅页签关闭叉有 **40 像素亚像素 AA 差异**（图标改由框架本地绘制，几何 / 颜色 / 尺寸一致，平均通道差 3/255）；`package-portable.ps1 -Clean` 通过，便携版 **61.5 MB**、`app\` 两个模块 jar。
 - 提交：`c64d3e7`（组件下沉）、`0e386f4`（删 theme 模块）、`f85c5b7`（包名中性化），仅本地未推送。
-- 未做：token 前缀改名（`-fx-fablecode-*` → `-fx-fableui-*`）、公开 API 收敛（`package-info` / `@internal` / javadoc）与 SemVer、真窗口与高 DPI 人工走查。
+- 未做：公开 API 收敛（`package-info` / `@internal` / javadoc）与 SemVer、真窗口与高 DPI 人工走查。
 
 ## Maven 多模块拆分 P1（2026-11-18 第一轮）
 
@@ -293,13 +302,13 @@
 ## Git 面板同步标签配色（2026-11-13）
 
 - 右栏 `git-top` 里的 `0↓ 61↑` 同步标签此前没有样式类，落到 JavaFX `Label` 默认深色文字，与原型 `.git-top .sync`（等宽 11px、`--text-3`）不一致。
-- 新增 `.fx-git-sync`（`panels.css`：`-fx-text-fill: -fx-fablecode-text-placeholder`、11px）并加入 `typography.css` 的等宽族清单。
+- 新增 `.fx-git-sync`（`panels.css`：`-fx-text-fill: -fx-fableui-text-placeholder`、11px）并加入 `typography.css` 的等宽族清单。
 - 验证：完整测试 **213 项 / 0 失败 / 0 错误 / 4 跳过**；i18n 与 `git diff --check` 通过。未做真窗口取色比对。
 
 ## DANGER 实心按钮与页签右键菜单（2026-11-13）
 
 - `DANGER` 变体从「透明底 + 危险描边」改为与 `PRIMARY` 同结构的实心按钮：危险色填充 + 白字，hover / pressed 用新增的
-  `-fx-fablecode-color-danger-hover` / `-pressed`（深色提亮、浅色压深）。删除不再使用的 `danger-control-*` / `danger-soft-strong` token；
+  `-fx-fableui-color-danger-hover` / `-pressed`（深色提亮、浅色压深）。删除不再使用的 `danger-control-*` / `danger-soft-strong` token；
   原型 `.btn-stop` / `.btn-confirm-danger` 同步为实心。
 - 页签右键菜单落地：复用 `FPopover`（不引入原生 `ContextMenu`），菜单为 Close / Close others / Close all / New session；
   锚点取右击的页签节点、按屏幕坐标定位。页签栏右侧的 `⋯` 与 `+` 常驻按钮已移除，新建会话改由 Agent sessions 面板标题行 `+` 承担。
@@ -594,7 +603,7 @@
 |---|---|
 | 入口 / 窗口壳 | `App` → `FxApp` → `ui/FxWindow`（EXTENDED + HeaderBar） |
 | 标题栏三枚系统按钮 | `ui/titlebar/FTitleBar` + `FTitleBarButton`（18 栅格 1px 方头图形，见 UI_DESIGN §11.1 例外） |
-| 工作台骨架 | `ui/shell/Workbench`：双活动栏 44 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24（活动栏与主窗 / 子窗关闭按钮同宽 44，宽度真源 `-fx-fablecode-activity-width`） |
+| 工作台骨架 | `ui/shell/Workbench`：双活动栏 44 / 左面板 256 / 右面板 288 / 页签栏 36 / 状态栏 24（活动栏与主窗 / 子窗关闭按钮同宽 44，宽度真源 `-fx-fableui-activity-width`） |
 | 面板空态 | `Workbench.panelEmpty`（无目录 / 无会话 / 非 Git 仓库） |
 | 会话正文 | `ui/conversation/ConversationView`（消息 / 系统提示 / 错误块 / 审批块 / 工具活动行，限宽 840 + 滚动）；流式追底：用户上滚暂停、未读累计、Jump to latest 回底（`following` / `unread` / `programmaticScroll`） |
 | 审批块 | `ui/conversation/ApprovalView`：真实 `ApprovalRequest.options()`，未知选项按原文展示 |
@@ -696,7 +705,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | 2026-10-25 | 项目版本号 `0.1.0` | 与 `jpackage --app-version` 对齐 |
 | 2026-10-26 | **UI 优先、逻辑后置**（ADR-013） | 先 UI 骨架 + 状态，评审过再接真实逻辑 |
 | **2026-11-02** | **UI 迁移到 JavaFX 27，删除 Swing/FableUI 全部实现** | 组件前缀仍 `F*`，但**源码在本仓库**（`ui/components`），不要再去 `D:\IdeaProjects\FableUI` 找 |
-| 2026-11-02 | **颜色来源改为 `ui/theme/*.css` 的 `-fx-fablecode-*` token** | 取代 Swing 期的 `theme/fablecode-theme.css` + `--fc-*`；旧文件已无引用，可删 |
+| 2026-11-02 | **颜色来源改为 `ui/theme/*.css` 的 `-fx-fableui-*` token** | 取代 Swing 期的 `theme/fablecode-theme.css` + `--fc-*`；旧文件已无引用，可删 |
 | 2026-11-02 | **标题栏三枚系统按钮不换 Lucide** | 保留 18 栅格 1px 方头图形，原型 sprite 反向对齐 Java（UI_DESIGN §11.1「唯一例外」） |
 | 2026-11-02 | **UI 预览/验收必须离屏渲染**（`-Dfablecode.shot`，不显示窗口） | 抓屏只留给必须看真实窗口层的场合（UI_DESIGN §16.5 第 4 步、TODO 顶部规矩） |
 
@@ -795,15 +804,15 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 
 | 编号 | 位置（模块 / 类） | 原型 | 实现 | 原因 | 影响 | 用户确认 | 状态 |
 |---|---|---|---|---|---|---|---|
-| D-001 | `pages/settings.css` 表格外框色 | `.agent-table-wrap` 1px `--border-strong` `#3A3D47` | `FTable` 改用 `-fx-fablecode-border-strong` | 2026-11-08 表格重做（`FTable` 重写 + `SettingsPane` 迁移） | 外框与列线同色 | 无需确认 | 已收敛 |
-| D-002 | `pages/settings.css` 表头底色 | `--raised` `#23252C`（`.agent-table th`） | `.f-table-head` 用 `-fx-fablecode-fill` | 同上 | 表头比表体亮一档，层级恢复 | 无需确认 | 已收敛 |
+| D-001 | `pages/settings.css` 表格外框色 | `.agent-table-wrap` 1px `--border-strong` `#3A3D47` | `FTable` 改用 `-fx-fableui-border-strong` | 2026-11-08 表格重做（`FTable` 重写 + `SettingsPane` 迁移） | 外框与列线同色 | 无需确认 | 已收敛 |
+| D-002 | `pages/settings.css` 表头底色 | `--raised` `#23252C`（`.agent-table th`） | `.f-table-head` 用 `-fx-fableui-fill` | 同上 | 表头比表体亮一档，层级恢复 | 无需确认 | 已收敛 |
 | D-003 | `.f-table-cell-box` 列网格 | 每列右缘 1px `--border-strong` 竖线（末列无） | 每个单元格 `border-right` + 末列 `f-table-cell-last` | 同上；列宽由权重算成像素，天然对齐 | 列边界可见 | 无需确认 | 已收敛 |
 | D-004 | `SettingsPane` 列宽 | 拖拽 / 方向键 ±2%（Shift 5%）/ 双击或 Home 复位，默认 24/14/38/12/12%，最小 8% | `FTable` 实现权重列 + 把手（`f-table-resizer`），`weights()` 暴露给测试 | 相邻两列重分配、两列之和恒定；不持久化 | 用户可按内容调列宽 | 无需确认 | 已收敛 |
-| D-005 | `.f-table-row:hover` | `rgba(255,255,255,.015)` | 新增 token `-fx-fablecode-fill-row-hover` = 1.5% | 表格行与侧栏行（3%）分级 | 悬停轻重与原型一致 | 无需确认 | 已收敛 |
+| D-005 | `.f-table-row:hover` | `rgba(255,255,255,.015)` | 新增 token `-fx-fableui-fill-row-hover` = 1.5% | 表格行与侧栏行（3%）分级 | 悬停轻重与原型一致 | 无需确认 | 已收敛 |
 | D-006 | 可点击行按下态 | `:active{background:var(--sunken)}`（`10-interactions.css`） | 新增 `FRows.install(...)` 维护 `:pressed`，`pages/interactions.css` 最后加载写 `.f-row:pressed` | 行不是 ButtonBase，伪类只能手工置位 | 页签 / 树行 / 会话行 / 分支 / 分组头 / 表格行按下有深色反馈 | 无需确认 | 已收敛 |
 | D-007 | `tokens.css` 下拉悬停 / 按下 token | `.pop-item` / `.bp-item`：hover `var(--raised)`、active `var(--sunken)` | `fill` / `sunken` | v2.0 面板压到 `--surface` 后的对齐 | 与原型一致 | 无需确认 | 已收敛 |
 | D-008 | `tokens.css` 语义浅底与描边 | 基色 + `-text` / `-soft` 12% / `-faint` 6% / `-border` 32%；危险控件 45/65/80% | 新增 `warning-faint` / `danger-faint`，`border` 统一 32%，危险按钮拆到 `danger-control-border*` | v2.6 角色拆分 | 提示块浅底与描边回到原型取值 | 无需确认 | 已收敛 |
-| D-009 | `pages/file.css` 语法高亮 | `.tok-*` 独立调色板 `#a9d98a` / `#e8a07a` / `#c6a0ff` / `#707786` / `#d3d6de` | 新增 `-fx-fablecode-syntax-*` 五个 token，`.fx-code-*` 只引用它们 | v2.6 明确语法高亮不复用语义色 | 代码着色与原型一致 | 无需确认 | 已收敛 |
+| D-009 | `pages/file.css` 语法高亮 | `.tok-*` 独立调色板 `#a9d98a` / `#e8a07a` / `#c6a0ff` / `#707786` / `#d3d6de` | 新增 `-fx-fableui-syntax-*` 五个 token，`.fx-code-*` 只引用它们 | v2.6 明确语法高亮不复用语义色 | 代码着色与原型一致 | 无需确认 | 已收敛 |
 | D-010 | 左右内容面板宽度 | 左 256（220–360）/ 右 288（240–400），内缘拖动、键盘 / 双击复位 | `FSidePanel` 改为 min/pref/max 三档 + `Workbench.wrapPanel` 覆盖式 9px 命中带（不占布局）；拖动只改 pref，方向键 ±16（Shift 48）、Home / 双击复位 | 动态上限 = 可用宽 − 另一侧宽 − 320，窄窗先收右再收左 | 可调宽；默认截图零位移 | 无需确认 | 已收敛 |
 | D-011 | 辅助抽屉高度 | 200（140–320，且 ≤中央区 35%、消息区 ≥200） | `FDrawer` 改为 140 / 200 / 320 三档 + `Workbench.wrapPaneHost` 下缘命中带；上限 = min(320, 中央区 35%, 中央区−320) | 命中带留在抽屉外侧，避免压住 32px 标签条 | 可上下拉；折叠时命中带一起隐藏 | 无需确认 | 已收敛 |
 | D-012 | 状态栏 Logs 入口 | 已删除；日志从 Activity 打开抽屉后切 Logs 页签 | `initStatusBar` 不再创建 Logs 按钮 | v2.7 去重 | 状态栏少一个重复入口 | 无需确认 | 已收敛 |

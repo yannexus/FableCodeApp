@@ -10,7 +10,7 @@
 
 ## docs/UI_DESIGN.md
 
-- 2026-11-16：活动栏宽度 48→44、图标 20→16、按钮盒 36→32；新增决策「主窗与子窗关闭按钮统一 44（取消子窗 46 例外），活动栏宽度从 token `-fx-fablecode-title-button-width` 经 `-fx-fablecode-activity-width` 派生」，`Workbench.maxPanelWidth` 的 `88 = 2 × 44`（原 `2 × 48`）；同步更新 §3.2 / §4.1 / §11.1 / §12 / §15 / §16 几何段落。本次同步 `docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/HARD-BUGS.md`、`.mem/MEMORY.md`、`.mem/2026-11-16.md`、三份原型 CSS 与 `base.css` 注释；代码提交 `4349e35`，只改文档 / 注释、未 push。
+- 2026-11-16：活动栏宽度 48→44、图标 20→16、按钮盒 36→32；新增决策「主窗与子窗关闭按钮统一 44（取消子窗 46 例外），活动栏宽度从 token `-fx-fableui-title-button-width` 经 `-fx-fableui-activity-width` 派生」，`Workbench.maxPanelWidth` 的 `88 = 2 × 44`（原 `2 × 48`）；同步更新 §3.2 / §4.1 / §11.1 / §12 / §15 / §16 几何段落。本次同步 `docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/HARD-BUGS.md`、`.mem/MEMORY.md`、`.mem/2026-11-16.md`、三份原型 CSS 与 `base.css` 注释；代码提交 `4349e35`，只改文档 / 注释、未 push。
 - 2026-11-16：§9.2 来源标记去掉 `Builtin`——程序不再内置任何 Agent 配置（`src/main/resources/acp.default.json` 已删除），`acp.json` 缺失/非法时列表为空、只记 WARN、不写盘；首次运行只建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加；§16.5 离屏命令补 `-Dfablecode.home` 可选覆盖（默认 `~/.fablecode`，优先级最高）。本次同步：`docs/DESIGN.md`、`docs/HANDOFF.md`、`docs/RELEASE-0.1.0.md`、`README.md`、`.mem/MEMORY.md`、`.agents/TODO.md` 与四个脚本注释；代码提交 `3249ce0`，只改文档、未 push。
 - 2026-11-16：§4.2.1 新增硬规则——`.f-field:disabled .f-field-label` 这类「祖先伪类 + 后代」选择器命中子树后，JavaFX 会漏掉其中 `TextInputControl` 的 `-fx-text-fill` / `-fx-prompt-text-fill`（深色主题输入文字变黑、底框正常）；`:disabled` 会向下传播，伪类写到标签自己身上即可。该类写法此后只允许用于纯装饰节点。
 
@@ -157,7 +157,7 @@
   这违反了本文 §4.4 既有的「按下态集中在 interactions.css」约定，已在 `pages/interactions.css` 补齐。
   ③ 原型里 `.btn-project / .btn-branch / .btn-details` 的 `--b-bg-a` 是 `transparent`（按下把悬停底色收掉，
   看着像闪一下），不采纳，统一 `--sunken`；`.btn-jump` 的 `--warning-faint` 比悬停更淡，补了
-  `-fx-fablecode-warning-soft-strong`（18% 警告色）作为按下档。④ 「再点一次触发按钮收起」写进 `FPopover`
+  `-fx-fableui-warning-soft-strong`（18% 警告色）作为按下档。④ 「再点一次触发按钮收起」写进 `FPopover`
   的 `show/showAbove`，调用点不再各自维护开关（此前只有输入器三个芯片有，其余浮层都没有）。
 
 - **2026-11-10 · §9.2.1 弹窗形态改判：场景内面板 → 真实 owned 模态子窗口**：原文（同日早些时候写的）
@@ -249,7 +249,7 @@
   取消 hover / 按下 / 选中反馈（状态字母、文件名、目录只读）。JavaFX 侧横向滚动与树键盘未同步，
   Git 行 hover 仍保留，登记 D-014 / D-015。
   此前 2.8：用户消息正文底色从 `--surface` 提到 `--raised`，与画布拉开一档；用户气泡内的行内代码
-  改回 `--surface`，避免与气泡同色。JavaFX 同步为 `-fx-fablecode-fill` / `-fx-fablecode-control-background`。
+  改回 `--surface`，避免与气泡同色。JavaFX 同步为 `-fx-fableui-fill` / `-fx-fableui-control-background`。
   此前 2.7：左右面板与辅助抽屉接入可拖动尺寸——左面板 220–360、右面板 240–400，
   抽屉 140–320 且不超过中央区高度 35% / 消息区不低于 200；拖动、方向键、Home 或双击复位，
   原型不持久化。删除状态栏重复的 `Logs` 按钮（日志仍从 Activity 抽屉进入，降级提示可点）；
@@ -279,7 +279,7 @@
   此前 1.7：`.btn-mini` / `.btn-chip` 不再自设鼠标状态色，一律继承 `.btn` 基类；`.btn-perm` 并入 `.btn-chip`。
   此前 1.6：可点击行 hover 底色统一为 `var(--raised)`，硬编码 `#2a2d35` 只保留给按钮 hover
   （须比默认底亮一档）；选中态统一为 `.on`、`.open` 三义拆分。此前 1.5：原型按钮收敛为唯一基类 `.btn`
-  + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fablecode-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
+  + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fableui-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 
 ## docs/DESIGN.md
 
@@ -293,8 +293,9 @@
   `app`；应用专用组件（消息 / 代码块 / 错误块 / 文件树 / 抽屉 / 图标）一并下沉 `app`，框架只保留通用件且
   不内置图标集。§5 原「建议的工程目录」里按类名展开的 Swing 期清单已与实现脱节，正文换成模块树 + 包职责；
   类名以代码与 `docs/HANDOFF.md` §2 为准。理由：组件要能单独抽走，构建单元必须物理隔离，且框架不应携带
-  产品语义；权衡：包名 / 资源路径一次性大改（83 个框架文件、23 个应用文件）、文档与测试路径需同步，
-  token 前缀 `-fx-fablecode-*` 本轮按拍板保留。
+  产品语义；权衡：包名 / 资源路径一次性大改（83 个框架文件、23 个应用文件）、文档与测试路径需同步。
+  同日第三轮把设计 token 前缀 `-fx-fablecode-*` 改为 `-fx-fableui-*`（90 个 token），框架不再携带产品名；
+  `fablecode.*` 系统属性与 `.fablecode` 数据目录仍属应用（FableCode），保持不变。
 - **2026-11-17 · §2.1 UI 层边界**：组件层（`ui.components` 等框架包）不得直接依赖 `i18n` / 日志 / 会话 /
   ACP 等应用包；文案经 `FxStrings` 注入，主题经 `FxTheme.install/apply` 装载，运行模式经 `FxTestMode`。
   应用页面（`ui.shell` / `ui.conversation`）仍可直接用 `I18n`。边界由 `UiFrameworkBoundaryTest` 机检。

@@ -880,7 +880,7 @@ public class FPopover extends StackPane {
     DropShadow shadow = new DropShadow();
     shadow.setRadius(SHADOW_RADIUS);
     shadow.setOffsetY(SHADOW_OFFSET_Y);
-    shadow.setColor(FxThemeColors.color(scene, "-fx-fablecode-drag-shadow", Color.TRANSPARENT));
+    shadow.setColor(FxThemeColors.color(scene, "-fx-fableui-drag-shadow", Color.TRANSPARENT));
     shadowLayer.setEffect(shadow);
     startTracking(scene);
   }

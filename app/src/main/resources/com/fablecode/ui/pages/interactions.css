@@ -16,7 +16,7 @@
 /* ---------- 可点击行 ---------- */
 
 .f-row:pressed {
-    -fx-background-color: -fx-fablecode-sunken;
+    -fx-background-color: -fx-fableui-sunken;
 }
 
 /* 文件树与历史会话列表只保留 hover / selected，不显示 pressed 底色。 */
@@ -26,11 +26,11 @@
 }
 
 .f-tree-row:hover:pressed {
-    -fx-background-color: -fx-fablecode-fill-lighter;
+    -fx-background-color: -fx-fableui-fill-lighter;
 }
 
 .fx-session-row:hover:pressed {
-    -fx-background-color: -fx-fablecode-fill;
+    -fx-background-color: -fx-fableui-fill;
 }
 
 .f-tree-row:selected:hover,
@@ -40,29 +40,29 @@
 .fx-session-row-active:pressed,
 .fx-session-row-active:hover:pressed {
     /* JavaFX 伪类不参与特异性，必须在 hover 之后显式覆盖，选中项始终保持选中色。 */
-    -fx-background-color: -fx-fablecode-accent-soft;
+    -fx-background-color: -fx-fableui-accent-soft;
 }
 
 /* ---------- 页面级按钮（悬停写在各自的 pages/*.css，按下必须补在这里） ---------- */
 
 /* 输入器芯片（Agent / 模型 / 权限）：常态透明、悬停 fill、按下 sunken */
 .fx-chip-button:pressed {
-    -fx-background-color: -fx-fablecode-sunken;
-    -fx-border-color: -fx-fablecode-border-strong;
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-border-color: -fx-fableui-border-strong;
 }
 
 .fx-chip-button:pressed .fx-chip-label {
-    -fx-text-fill: -fx-fablecode-text-primary;
+    -fx-text-fill: -fx-fableui-text-primary;
 }
 
 /* 会话头 Details / 标题栏项目切换 / 分支条：悬停 fill，按下 sunken */
 .fx-session-details:pressed,
 .fx-title-project:pressed,
 .fx-branch-bar:pressed {
-    -fx-background-color: -fx-fablecode-sunken;
+    -fx-background-color: -fx-fableui-sunken;
 }
 
 /* 审批跳转胶囊：悬停 warning-soft，按下取加深一档的 warning-soft-strong（保留警示色相） */
 .fx-approval-jump:pressed {
-    -fx-background-color: -fx-fablecode-warning-soft-strong;
+    -fx-background-color: -fx-fableui-warning-soft-strong;
 }

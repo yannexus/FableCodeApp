@@ -42,9 +42,9 @@ class ThemePaletteTest {
     /** 结构性样式：只允许引用 token，不允许出现色值。 */
     private static final String BASE = "/com/fableui/ui/theme/base.css";
 
-    /** 从 CSS 里抓 `-fx-fablecode-name: value;` 的声明。 */
+    /** 从 CSS 里抓 `-fx-fableui-name: value;` 的声明。 */
     private static final Pattern DECLARATION =
-            Pattern.compile("(-fx-fablecode-[a-z0-9-]+)\\s*:\\s*([^;]+);");
+            Pattern.compile("(-fx-fableui-[a-z0-9-]+)\\s*:\\s*([^;]+);");
 
     /**
      * 深色主题的取值与原型一致。
@@ -172,11 +172,11 @@ class ThemePaletteTest {
      * 断言某个 token 的取值。
      *
      * @param tokens 全部 token
-     * @param name   token 名（不含 {@code -fx-fablecode-} 前缀）
+     * @param name   token 名（不含 {@code -fx-fableui-} 前缀）
      * @param expect 期望值（十六进制统一大写、rgba 去空格后比较）
      */
     private static void assertToken(Map<String, String> tokens, String name, String expect) {
-        String key = "-fx-fablecode-" + name;
+        String key = "-fx-fableui-" + name;
         String actual = tokens.get(key);
         assertTrue(actual != null, "缺少 token " + key);
         assertEquals(normalize(expect), normalize(actual), key + " 与原型取值不一致");

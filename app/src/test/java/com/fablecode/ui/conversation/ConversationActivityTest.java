@@ -71,7 +71,7 @@ class ConversationActivityTest {
       assertEquals(button.getTooltip().getText(), button.getAccessibleText());
 
       // CSS（内联样式同样走 AUTHOR）覆盖盒边长。
-      button.setStyle("-fx-fablecode-button-box-size: 32;");
+      button.setStyle("-fx-fableui-button-box-size: 32;");
       root.applyCss();
       root.layout();
       assertEquals(32, button.getBoxSize(), 0.01);
@@ -79,7 +79,7 @@ class ConversationActivityTest {
 
       // 代码 set 优先于 CSS。
       button.setBoxSize(18);
-      button.setStyle("-fx-fablecode-button-box-size: 40;");
+      button.setStyle("-fx-fableui-button-box-size: 40;");
       root.applyCss();
       root.layout();
       assertEquals(18, button.getBoxSize(), 0.01);

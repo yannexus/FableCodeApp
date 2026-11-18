@@ -14,7 +14,7 @@ import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
 /**
- * FableCode 的标题栏：直接组合 JavaFX 27 的 {@link HeaderBar}，不再自带布局算法。
+ * FableUI 的标题栏：直接组合 JavaFX 27 的 {@link HeaderBar}，不再自带布局算法。
  *
  * <p>
  * <b>与上一版的区别（重要）</b>：上一版把旧 Swing 实现的「左槽位 / 中槽位 / 右槽位」三个
@@ -44,7 +44,7 @@ import javafx.stage.Stage;
  * <p>
  * <b>几何全部在 CSS</b>：高度、左右留白、按钮尺寸都写进 {@code base.css} 的
  * {@code .f-title-bar} / {@code .f-title-box} / {@code .f-title-button}，取自 {@code tokens.css} 的
- * {@code -fx-fablecode-title-height}。Java 侧只留图标尺寸（{@link ImageView} 不吃 CSS）。
+ * {@code -fx-fableui-title-height}。Java 侧只留图标尺寸（{@link ImageView} 不吃 CSS）。
  * </p>
  */
 public final class FTitleBar extends HeaderBar {

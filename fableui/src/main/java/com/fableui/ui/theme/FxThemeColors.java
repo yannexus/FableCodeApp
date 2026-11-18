@@ -31,7 +31,7 @@ import javafx.scene.paint.Paint;
  *
  * <p>
  * <b>约束</b>：必须在 JavaFX Application Thread 上调用（要建 {@code Scene} 与跑 CSS 计算）；
- * 结果按「样式表清单 + token」缓存，主题切换时由 {@code FableCode} 调 {@link #invalidate()} 清空。
+ * 结果按「样式表清单 + token」缓存，主题切换时由调用方调 {@link #invalidate()} 清空。
  * token 不存在时不抛异常——记一次 WARN 并返回调用方给的 fallback（迁移文档 §4.4 验收项）。
  * </p>
  */
@@ -44,7 +44,7 @@ public final class FxThemeColors {
   private static final Set<String> WARNED = new HashSet<>();
 
   /** 探针节点用的 style class（无样式含义，仅避免与业务节点撞名）。 */
-  private static final String PROBE_STYLE_CLASS = "f-fablecode-color-probe";
+  private static final String PROBE_STYLE_CLASS = "f-fableui-color-probe";
 
   /**
    * 工具类不允许实例化。
@@ -56,7 +56,7 @@ public final class FxThemeColors {
    * 从场景中取语义色。
    *
    * @param scene    目标场景（取其样式表清单）
-   * @param token    token 名，形如 {@code -fx-fablecode-window-background}
+   * @param token    token 名，形如 {@code -fx-fableui-window-background}
    * @param fallback 取不到时的兜底色（不抛异常）
    * @return 颜色
    * @throws IllegalStateException 不在 JavaFX Application Thread 上调用时抛出
@@ -93,7 +93,7 @@ public final class FxThemeColors {
    *
    * <p>
    * 访问器名是**手写语义名**（不保证与 token 名一一对应），内部读 looked-up color；这样业务代码
-   * 永远不用记 {@code -fx-fablecode-xxx} 这类字符串，改 token 名也不会波及调用方。
+   * 永远不用记 {@code -fx-fableui-xxx} 这类字符串，改 token 名也不会波及调用方。
    * </p>
    *
    * @param scene 目标场景
@@ -133,37 +133,37 @@ public final class FxThemeColors {
     /**
      * 窗口底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-window-background}）
+     * @return 颜色（token {@code -fx-fableui-window-background}）
      */
     public Color windowBackground() {
-      return get("-fx-fablecode-window-background");
+      return get("-fx-fableui-window-background");
     }
 
     /**
      * 标题栏 / 覆盖层底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-title-background}）
+     * @return 颜色（token {@code -fx-fableui-title-background}）
      */
     public Color titleBackground() {
-      return get("-fx-fablecode-title-background");
+      return get("-fx-fableui-title-background");
     }
 
     /**
      * 内容区底色（= 窗口底色）。
      *
-     * @return 颜色（token {@code -fx-fablecode-content-background}）
+     * @return 颜色（token {@code -fx-fableui-content-background}）
      */
     public Color contentBackground() {
-      return get("-fx-fablecode-content-background");
+      return get("-fx-fableui-content-background");
     }
 
     /**
      * 覆盖层（弹层 / 抽屉）底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-background-overlay}）
+     * @return 颜色（token {@code -fx-fableui-background-overlay}）
      */
     public Color backgroundOverlay() {
-      return get("-fx-fablecode-background-overlay");
+      return get("-fx-fableui-background-overlay");
     }
 
     /**
@@ -174,46 +174,46 @@ public final class FxThemeColors {
      * 只靠底色深浅区分层次，不额外画边，所以数值必须按主题各给一份。
      * </p>
      *
-     * @return 颜色（token {@code -fx-fablecode-sunken}）
+     * @return 颜色（token {@code -fx-fableui-sunken}）
      */
     public Color sunken() {
-      return get("-fx-fablecode-sunken");
+      return get("-fx-fableui-sunken");
     }
 
     /**
      * 标题文字色（= 主文字色）。
      *
-     * @return 颜色（token {@code -fx-fablecode-title-text}）
+     * @return 颜色（token {@code -fx-fableui-title-text}）
      */
     public Color titleText() {
-      return get("-fx-fablecode-title-text");
+      return get("-fx-fableui-title-text");
     }
 
     /**
      * 系统按钮图标色（= 常规文字色）。
      *
-     * @return 颜色（token {@code -fx-fablecode-system-button-icon}）
+     * @return 颜色（token {@code -fx-fableui-system-button-icon}）
      */
     public Color systemButtonIcon() {
-      return get("-fx-fablecode-system-button-icon");
+      return get("-fx-fableui-system-button-icon");
     }
 
     /**
      * 系统按钮悬停底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-title-button-hover}）
+     * @return 颜色（token {@code -fx-fableui-title-button-hover}）
      */
     public Color titleButtonHover() {
-      return get("-fx-fablecode-title-button-hover");
+      return get("-fx-fableui-title-button-hover");
     }
 
     /**
      * 系统按钮按下底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-title-button-pressed}）
+     * @return 颜色（token {@code -fx-fableui-title-button-pressed}）
      */
     public Color titleButtonPressed() {
-      return get("-fx-fablecode-title-button-pressed");
+      return get("-fx-fableui-title-button-pressed");
     }
 
     // ===================== 文字层级 =====================
@@ -221,46 +221,46 @@ public final class FxThemeColors {
     /**
      * 主文字色。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-primary}）
+     * @return 颜色（token {@code -fx-fableui-text-primary}）
      */
     public Color textPrimary() {
-      return get("-fx-fablecode-text-primary");
+      return get("-fx-fableui-text-primary");
     }
 
     /**
      * 常规文字色。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-regular}）
+     * @return 颜色（token {@code -fx-fableui-text-regular}）
      */
     public Color textRegular() {
-      return get("-fx-fablecode-text-regular");
+      return get("-fx-fableui-text-regular");
     }
 
     /**
      * 次要文字色。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-secondary}）
+     * @return 颜色（token {@code -fx-fableui-text-secondary}）
      */
     public Color textSecondary() {
-      return get("-fx-fablecode-text-secondary");
+      return get("-fx-fableui-text-secondary");
     }
 
     /**
      * 占位文字色（输入框提示）。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-placeholder}）
+     * @return 颜色（token {@code -fx-fableui-text-placeholder}）
      */
     public Color textPlaceholder() {
-      return get("-fx-fablecode-text-placeholder");
+      return get("-fx-fableui-text-placeholder");
     }
 
     /**
      * 禁用文字色。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-disabled}）
+     * @return 颜色（token {@code -fx-fableui-text-disabled}）
      */
     public Color textDisabled() {
-      return get("-fx-fablecode-text-disabled");
+      return get("-fx-fableui-text-disabled");
     }
 
     /**
@@ -271,19 +271,19 @@ public final class FxThemeColors {
      * 反过来当文字用在深色底上只有 3.x:1。
      * </p>
      *
-     * @return 颜色（token {@code -fx-fablecode-text-success}）
+     * @return 颜色（token {@code -fx-fableui-text-success}）
      */
     public Color textSuccess() {
-      return get("-fx-fablecode-text-success");
+      return get("-fx-fableui-text-success");
     }
 
     /**
      * 危险文字色（字段错误 / 必填星号）。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-danger}）
+     * @return 颜色（token {@code -fx-fableui-text-danger}）
      */
     public Color textDanger() {
-      return get("-fx-fablecode-text-danger");
+      return get("-fx-fableui-text-danger");
     }
 
     // ===================== 边框 / 填充 / 控件底 =====================
@@ -291,100 +291,100 @@ public final class FxThemeColors {
     /**
      * 常规边框色。
      *
-     * @return 颜色（token {@code -fx-fablecode-border}）
+     * @return 颜色（token {@code -fx-fableui-border}）
      */
     public Color border() {
-      return get("-fx-fablecode-border");
+      return get("-fx-fableui-border");
     }
 
     /**
      * 浅边框色。
      *
-     * @return 颜色（token {@code -fx-fablecode-border-light}）
+     * @return 颜色（token {@code -fx-fableui-border-light}）
      */
     public Color borderLight() {
-      return get("-fx-fablecode-border-light");
+      return get("-fx-fableui-border-light");
     }
 
     /**
      * 更浅边框色。
      *
-     * @return 颜色（token {@code -fx-fablecode-border-lighter}）
+     * @return 颜色（token {@code -fx-fableui-border-lighter}）
      */
     public Color borderLighter() {
-      return get("-fx-fablecode-border-lighter");
+      return get("-fx-fableui-border-lighter");
     }
 
     /**
      * 悬停边框色。
      *
-     * @return 颜色（token {@code -fx-fablecode-border-hover}）
+     * @return 颜色（token {@code -fx-fableui-border-hover}）
      */
     public Color borderHover() {
-      return get("-fx-fablecode-border-hover");
+      return get("-fx-fableui-border-hover");
     }
 
     /**
      * 控件常态底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-background}）
+     * @return 颜色（token {@code -fx-fableui-control-background}）
      */
     public Color controlBackground() {
-      return get("-fx-fablecode-control-background");
+      return get("-fx-fableui-control-background");
     }
 
     /**
      * 控件按下底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-pressed-background}）
+     * @return 颜色（token {@code -fx-fableui-control-pressed-background}）
      */
     public Color controlPressedBackground() {
-      return get("-fx-fablecode-control-pressed-background");
+      return get("-fx-fableui-control-pressed-background");
     }
 
     /**
      * 控件禁用底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-disabled-background}）
+     * @return 颜色（token {@code -fx-fableui-control-disabled-background}）
      */
     public Color controlDisabledBackground() {
-      return get("-fx-fablecode-control-disabled-background");
+      return get("-fx-fableui-control-disabled-background");
     }
 
     /**
      * 控件禁用文字色。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-disabled-text}）
+     * @return 颜色（token {@code -fx-fableui-control-disabled-text}）
      */
     public Color controlDisabledText() {
-      return get("-fx-fablecode-control-disabled-text");
+      return get("-fx-fableui-control-disabled-text");
     }
 
     /**
      * 填充第 1 档（表格斑马行 / 骨架屏底）。
      *
-     * @return 颜色（token {@code -fx-fablecode-fill}）
+     * @return 颜色（token {@code -fx-fableui-fill}）
      */
     public Color fill() {
-      return get("-fx-fablecode-fill");
+      return get("-fx-fableui-fill");
     }
 
     /**
      * 填充第 2 档（表格悬停行 / 下拉悬停）。
      *
-     * @return 颜色（token {@code -fx-fablecode-fill-light}）
+     * @return 颜色（token {@code -fx-fableui-fill-light}）
      */
     public Color fillLight() {
-      return get("-fx-fablecode-fill-light");
+      return get("-fx-fableui-fill-light");
     }
 
     /**
      * 填充第 3 档（最轻的分组底色）。
      *
-     * @return 颜色（token {@code -fx-fablecode-fill-lighter}）
+     * @return 颜色（token {@code -fx-fableui-fill-lighter}）
      */
     public Color fillLighter() {
-      return get("-fx-fablecode-fill-lighter");
+      return get("-fx-fableui-fill-lighter");
     }
 
     // ===================== 语义基色与焦点 =====================
@@ -392,10 +392,10 @@ public final class FxThemeColors {
     /**
      * 主色。
      *
-     * @return 颜色（token {@code -fx-fablecode-color-primary}）
+     * @return 颜色（token {@code -fx-fableui-color-primary}）
      */
     public Color colorPrimary() {
-      return get("-fx-fablecode-color-primary");
+      return get("-fx-fableui-color-primary");
     }
 
     /**
@@ -406,10 +406,10 @@ public final class FxThemeColors {
      * 窗口底、控件底、浮层底上都成立；实色只能对准其中一种。
      * </p>
      *
-     * @return 颜色（token {@code -fx-fablecode-accent-soft}）
+     * @return 颜色（token {@code -fx-fableui-accent-soft}）
      */
     public Color accentSoft() {
-      return get("-fx-fablecode-accent-soft");
+      return get("-fx-fableui-accent-soft");
     }
 
     /**
@@ -420,82 +420,82 @@ public final class FxThemeColors {
      * 反过来当文字用时对比不足（深色主题对窗口底只有 3.84:1）。
      * </p>
      *
-     * @return 颜色（token {@code -fx-fablecode-accent-text}）
+     * @return 颜色（token {@code -fx-fableui-accent-text}）
      */
     public Color accentText() {
-      return get("-fx-fablecode-accent-text");
+      return get("-fx-fableui-accent-text");
     }
 
     /**
      * 成功色。
      *
-     * @return 颜色（token {@code -fx-fablecode-color-success}）
+     * @return 颜色（token {@code -fx-fableui-color-success}）
      */
     public Color colorSuccess() {
-      return get("-fx-fablecode-color-success");
+      return get("-fx-fableui-color-success");
     }
 
     /**
      * 警告色。
      *
-     * @return 颜色（token {@code -fx-fablecode-color-warning}）
+     * @return 颜色（token {@code -fx-fableui-color-warning}）
      */
     public Color colorWarning() {
-      return get("-fx-fablecode-color-warning");
+      return get("-fx-fableui-color-warning");
     }
 
     /**
      * 危险色。
      *
-     * @return 颜色（token {@code -fx-fablecode-color-danger}）
+     * @return 颜色（token {@code -fx-fableui-color-danger}）
      */
     public Color colorDanger() {
-      return get("-fx-fablecode-color-danger");
+      return get("-fx-fableui-color-danger");
     }
 
     /**
      * 信息色。
      *
-     * @return 颜色（token {@code -fx-fablecode-color-info}）
+     * @return 颜色（token {@code -fx-fableui-color-info}）
      */
     public Color colorInfo() {
-      return get("-fx-fablecode-color-info");
+      return get("-fx-fableui-color-info");
     }
 
     /**
      * 控件焦点边框色。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-focus}）
+     * @return 颜色（token {@code -fx-fableui-control-focus}）
      */
     public Color controlFocus() {
-      return get("-fx-fablecode-control-focus");
+      return get("-fx-fableui-control-focus");
     }
 
     /**
      * 控件焦点光晕（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-focus-ring}）
+     * @return 颜色（token {@code -fx-fableui-control-focus-ring}）
      */
     public Color controlFocusRing() {
-      return get("-fx-fablecode-control-focus-ring");
+      return get("-fx-fableui-control-focus-ring");
     }
 
     /**
      * 校验失败的焦点光晕（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-control-focus-ring-error}）
+     * @return 颜色（token {@code -fx-fableui-control-focus-ring-error}）
      */
     public Color controlFocusRingError() {
-      return get("-fx-fablecode-control-focus-ring-error");
+      return get("-fx-fableui-control-focus-ring-error");
     }
 
     /**
      * 按钮焦点环（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-button-focus-ring}）
+     * @return 颜色（token {@code -fx-fableui-button-focus-ring}）
      */
     public Color buttonFocusRing() {
-      return get("-fx-fablecode-button-focus-ring");
+      return get("-fx-fableui-button-focus-ring");
     }
 
     // ===================== 滚动条 / 下拉 / 骨架屏 / 蒙层 =====================
@@ -503,109 +503,109 @@ public final class FxThemeColors {
     /**
      * 滚动条轨道色。
      *
-     * @return 颜色（token {@code -fx-fablecode-scroll-track}）
+     * @return 颜色（token {@code -fx-fableui-scroll-track}）
      */
     public Color scrollTrack() {
-      return get("-fx-fablecode-scroll-track");
+      return get("-fx-fableui-scroll-track");
     }
 
     /**
      * 滚动条滑块色。
      *
-     * @return 颜色（token {@code -fx-fablecode-scroll-thumb}）
+     * @return 颜色（token {@code -fx-fableui-scroll-thumb}）
      */
     public Color scrollThumb() {
-      return get("-fx-fablecode-scroll-thumb");
+      return get("-fx-fableui-scroll-thumb");
     }
 
     /**
      * 滚动条滑块悬停色。
      *
-     * @return 颜色（token {@code -fx-fablecode-scroll-thumb-hover}）
+     * @return 颜色（token {@code -fx-fableui-scroll-thumb-hover}）
      */
     public Color scrollThumbHover() {
-      return get("-fx-fablecode-scroll-thumb-hover");
+      return get("-fx-fableui-scroll-thumb-hover");
     }
 
     /**
      * 下拉菜单项悬停底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-dropdown-hover-background}）
+     * @return 颜色（token {@code -fx-fableui-dropdown-hover-background}）
      */
     public Color dropdownHoverBackground() {
-      return get("-fx-fablecode-dropdown-hover-background");
+      return get("-fx-fableui-dropdown-hover-background");
     }
 
     /**
      * 下拉菜单项按下底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-dropdown-pressed-background}）
+     * @return 颜色（token {@code -fx-fableui-dropdown-pressed-background}）
      */
     public Color dropdownPressedBackground() {
-      return get("-fx-fablecode-dropdown-pressed-background");
+      return get("-fx-fableui-dropdown-pressed-background");
     }
 
     /**
      * 骨架屏底色。
      *
-     * @return 颜色（token {@code -fx-fablecode-skeleton-background}）
+     * @return 颜色（token {@code -fx-fableui-skeleton-background}）
      */
     public Color skeletonBackground() {
-      return get("-fx-fablecode-skeleton-background");
+      return get("-fx-fableui-skeleton-background");
     }
 
     /**
      * 骨架屏扫光高光（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-skeleton-sheen}）
+     * @return 颜色（token {@code -fx-fableui-skeleton-sheen}）
      */
     public Color skeletonSheen() {
-      return get("-fx-fablecode-skeleton-sheen");
+      return get("-fx-fableui-skeleton-sheen");
     }
 
     /**
      * 按钮加载遮罩（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-button-loading-mask}）
+     * @return 颜色（token {@code -fx-fableui-button-loading-mask}）
      */
     public Color buttonLoadingMask() {
-      return get("-fx-fablecode-button-loading-mask");
+      return get("-fx-fableui-button-loading-mask");
     }
 
     /**
      * 加载层遮罩（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-loading-mask}）
+     * @return 颜色（token {@code -fx-fableui-loading-mask}）
      */
     public Color loadingMask() {
-      return get("-fx-fablecode-loading-mask");
+      return get("-fx-fableui-loading-mask");
     }
 
     /**
      * 文本选中底色（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-selection-background}）
+     * @return 颜色（token {@code -fx-fableui-text-selection-background}）
      */
     public Color textSelectionBackground() {
-      return get("-fx-fablecode-text-selection-background");
+      return get("-fx-fableui-text-selection-background");
     }
 
     /**
      * 文本选中文字色。
      *
-     * @return 颜色（token {@code -fx-fablecode-text-selection-foreground}）
+     * @return 颜色（token {@code -fx-fableui-text-selection-foreground}）
      */
     public Color textSelectionForeground() {
-      return get("-fx-fablecode-text-selection-foreground");
+      return get("-fx-fableui-text-selection-foreground");
     }
 
     /**
      * 卡片外发光阴影起始色（半透明）。
      *
-     * @return 颜色（token {@code -fx-fablecode-card-shadow}）
+     * @return 颜色（token {@code -fx-fableui-card-shadow}）
      */
     public Color cardShadow() {
-      return get("-fx-fablecode-card-shadow");
+      return get("-fx-fableui-card-shadow");
     }
 
     /**

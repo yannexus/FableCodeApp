@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-18 · token 命名空间中性化（第三轮）
+
+- [x] CSS token 前缀 `-fx-fablecode-*` → `-fx-fableui-*`（90 个 token，框架 554 处 + 应用 350 处引用）。
+- [x] 内部探针样式类 `f-fablecode-color-probe` → `f-fableui-color-probe`（`fableui/src/main/java/com/fableui/ui/theme/FxThemeColors.java`）。
+- [x] Java 字符串字面量同步：`FxThemeColors` 50 处、`FButton` 2、`FPopover` 1、`FTabBar` 1、`FIcon` 1、测试 6 处（含 `FButtonHeightTest` 的 `setStyle`）。
+- [x] 框架文案去产品名：`FxLog` 兜底前缀 `[FableUI]`，`base.css` / `tokens.css` / `typography.css` / `theme-dark.css` 头注释、`FTitleBar` / `FxWindow` / `FxThemeColors` javadoc。
+- [x] 保留应用侧命名：`fablecode.home` / `fablecode.project` / `fablecode.preview` / `fablecode.shot*` 与 `.fablecode` 数据目录属于 FableCode 产品，不改。
+- [x] 验证：`mvn clean test` **272 项 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1` 通过；离屏 `standard` / `git` 与改名前 **SHA256 逐字节一致**。
+- [ ] P1 续：公开 API 收敛（`package-info.java`、`@internal` 标注返回的内部节点、javadoc）与 SemVer / changelog。
+
 ## 2026-11-18 · 组件归属收敛 + 包名中性化 + 主题模块合并（第二轮）
 
 - [x] 应用专用组件下沉 `app`：`FCodeBlock` / `FMessage` / `FMessageBody` / `FErrorBlock` / `FDrawer` / `FFileTree` / `FileActions` / `FIcon` → `app/src/main/java/com/fablecode/ui/components/`。
@@ -24,7 +34,7 @@
 - [x] 删除 `fableui-theme` 模块：`theme/*.css` 并入 `fableui`，`pages/*.css` 与 `icons/` 并入 `app`；聚合只剩 `fableui` + `app`，便携版 `app\` 两个 jar。
 - [x] 守卫拆分：`UiFrameworkBoundaryTest` 收紧为「框架不得出现任何 `com.fablecode` 引用」；新增 `app/src/test/java/com/fablecode/ui/AppCssGuardTest.java` 守应用侧 CSS，测试样式表统一走 `TestStylesheets`。
 - [x] 验证：`mvn clean test` **272 项 / 0 失败 / 0 错误 / 4 跳过**；`check-i18n.ps1` 通过；离屏 `standard` / `git` 与基线逐像素比对仅页签关闭叉 40 像素亚像素 AA 差异；`package-portable.ps1 -Clean` 通过（61.5 MB、两个模块 jar）。
-- [ ] P1 续：token 前缀中性化（`-fx-fablecode-*` → `-fx-fableui-*`，本轮按拍板未做）。
+- [x] P1 续：token 前缀中性化（`-fx-fablecode-*` → `-fx-fableui-*`，第三轮完成，见上节）。
 - [ ] P1 续：公开 API 收敛（`package-info.java`、`@internal` 标注返回的内部节点、javadoc）与 SemVer / changelog。
 
 ## 2026-11-18 · Maven 多模块拆分 P1（第一轮，形态已被上节取代）

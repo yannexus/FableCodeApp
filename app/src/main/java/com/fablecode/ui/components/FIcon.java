@@ -15,7 +15,7 @@ import javafx.scene.Node;
 import javafx.scene.layout.Region;
 
 /**
- * 统一图标节点：尺寸由 {@code -fx-fablecode-icon-size} 决定，颜色仍由形状上的样式类决定。
+ * 统一图标节点：尺寸由 {@code -fx-fableui-icon-size} 决定，颜色仍由形状上的样式类决定。
  *
  * <p>
  * 为什么需要它：{@link LucideIcon#create} 在构造时把尺寸烘进了 {@code Scale} 变换和视口
@@ -29,13 +29,13 @@ import javafx.scene.layout.Region;
  *
  * <pre>{@code
  * FIcon icon = FIcon.of(LucideIcon.Glyph.PLUS, "fx-tool-icon");
- * // CSS: .fx-tool-icon { -fx-fablecode-icon-size: 16; }
+ * // CSS: .fx-tool-icon { -fx-fableui-icon-size: 16; }
  * icon.setSize(20);        // 代码设值优先于 CSS
  * icon.resetSize();        // 交还 CSS
  * }</pre>
  *
  * <p>
- * 传入的样式类会同时挂在图标根节点（供 {@code -fx-fablecode-icon-size} 匹配）和每个形状上
+ * 传入的样式类会同时挂在图标根节点（供 {@code -fx-fableui-icon-size} 匹配）和每个形状上
  * （供既有 {@code -fx-stroke} / {@code -fx-fill} 规则匹配），因此旧样式表里的着色规则不需要改。
  * </p>
  */
@@ -209,9 +209,9 @@ public class FIcon extends Region {
 
   /* ==================== CSS 元数据 ==================== */
 
-  /** {@code -fx-fablecode-icon-size}。 */
+  /** {@code -fx-fableui-icon-size}。 */
   private static final CssMetaData<FIcon, Number> SIZE_META =
-      new CssMetaData<>("-fx-fablecode-icon-size", SizeConverter.getInstance(), DEFAULT_SIZE) {
+      new CssMetaData<>("-fx-fableui-icon-size", SizeConverter.getInstance(), DEFAULT_SIZE) {
         @Override
         public boolean isSettable(FIcon node) {
           return !node.size.isBound();

@@ -80,7 +80,7 @@
 | 标题栏 / 状态栏 | 40 / 24 | 标题栏承载项目打开/切换 + 会话/Agent 简要状态 + 窗口控制；不计操作系统外框；窗口控制只出现一次，与项目切换控件保持间隔防误触 |
 | 左右活动栏 | 各 44（与主窗 / 子窗关闭按钮同宽） | 图标 16、按钮盒 32，点击区 ≥32 仍满足；不可被压窄；选中态＝对应侧面板当前展开，面板收起时必须同步熄灭 |
 
-**活动栏与关闭按钮同宽（2026-11-16 决策）**：主窗口与子窗口的标题栏关闭按钮统一 **44**（取消子窗口 46 例外），左右活动栏宽度也定为 **44**。宽度真源是 token `-fx-fablecode-title-button-width`：tokens.css 用 `-fx-fablecode-activity-width: -fx-fablecode-title-button-width` 把活动栏宽度派生自同一条 token，Java 侧 `FActivityBar.BAR_WIDTH` / `ITEM_WIDTH` 与 `Workbench.maxPanelWidth` 的 `88 = 2 × 44` 都跟随它（原为 `2 × 48`），不再各写一遍。
+**活动栏与关闭按钮同宽（2026-11-16 决策）**：主窗口与子窗口的标题栏关闭按钮统一 **44**（取消子窗口 46 例外），左右活动栏宽度也定为 **44**。宽度真源是 token `-fx-fableui-title-button-width`：tokens.css 用 `-fx-fableui-activity-width: -fx-fableui-title-button-width` 把活动栏宽度派生自同一条 token，Java 侧 `FActivityBar.BAR_WIDTH` / `ITEM_WIDTH` 与 `Workbench.maxPanelWidth` 的 `88 = 2 × 44` 都跟随它（原为 `2 × 48`），不再各写一遍。
 
 **活动栏选中态**：图标高亮只表示「这一侧的面板现在打开着」。面板被收起（点击同一图标、状态栏 Git 按钮、恢复布局、设置页占位等任何路径）时都必须同步清空；添加按钮本身不自动选中第一项，初始选中由工作台按真实面板状态声明。右侧 Git 面板默认收起，因此启动时 Git 图标不得处于选中态。
 | 左内容面板 | 默认 256，范围 220–360 | 宽度可拖动并记忆；不得为长路径无限变宽 |
@@ -190,7 +190,7 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
 `--close-btn-hover` / `--close-btn-active` 属 §11.1 标题栏例外，与 danger 无关，不得混用。
 
 **语法高亮是独立调色板**：`.tok-*` 的绿 / 橙 / 紫 / 灰不随语义色变化，也不得引用
-`--success` / `--warning` / `--danger`。JavaFX 侧已改为 `-fx-fablecode-syntax-*` 五个 token（`pages/file.css` 只引用它们，D-009 已收敛）。
+`--success` / `--warning` / `--danger`。JavaFX 侧已改为 `-fx-fableui-syntax-*` 五个 token（`pages/file.css` 只引用它们，D-009 已收敛）。
 
 **按钮变体只有四档，别自创第五档**：`DEFAULT`（次操作：填充底 + 描边）、`PRIMARY`（主操作：主色底）、
 `DANGER`（破坏性：实心危险色底 + 白字，与 `PRIMARY` 同结构，只换色），以及 **`BARE`（工具性内联按钮：常态无底无边，悬停出底）**。
@@ -218,7 +218,7 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
 菜单项、浮层条目、权限档位、设置导航、表格行、可展开工具行、
 活动行 `.act-line`、日志行 `.log-line`、代码行 `.cl` 一律 `:active{background:var(--sunken)}`——比悬停再深一档。
 **文件树与历史会话列表例外**：文件行、目录行与历史会话行没有独立 pressed 底色，只保留 hover 与选中背景；选中优先于 hover，按住 / 释放不改变背景，移出后按是否选中恢复选中或默认背景。JavaFX 这些行不接入 `FRows.install`，原型不声明对应 `:active` 底色。
-**除文件树例外外，按下态一律比悬停再深一档（2026-11-10 更正）**：按下底色统一取 `-fx-fablecode-surface-pressed`，
+**除文件树例外外，按下态一律比悬停再深一档（2026-11-10 更正）**：按下底色统一取 `-fx-fableui-surface-pressed`，
 深色主题等于原型的 `--sunken` `#121317`。此前深色主题把它写成 `#2E313A`（比悬停 `#2A2D35` 还亮），
 按钮按下去反而「浮起来」，全站按钮的按下手感都是反的——这类「按下变亮」在静态截图里看不出来，
 只有真按才有感觉，所以必须靠规范而不是截图把关。
@@ -284,7 +284,7 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
 显式提亮到 `--text` / `--text-2`。图标同 `.pop-item svg` 保持次要色，`.on` / `.danger.on` 的强调色优先。
 按钮 hover 是唯一例外：`.btn` 常态填充即 `--raised`，必须再亮一档 `#2a2d35`（经 `--b-bg-h`）。
 原因：面板用 `--raised` 时行 hover 同色不可见；压到 `--surface` 后一个 hover 值即可全局成立。
-JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-background` `#1C1D22`，与此处一致。
+JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-background` `#1C1D22`，与此处一致。
 表格行 / 代码行的白叠加属另一类手法。
 **小按钮不另设状态色，也不另设常态底色**：`.btn-mini` 与 `.btn-chip`（Agent 选择与权限档位共用）
 只声明文字色 / 边框色与几何；`--b-bg` 不写，继承 `.btn` 的 `var(--raised)` #23252c，
@@ -297,7 +297,7 @@ JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-
 
 间距使用 4、8、12、16、24、32；普通控件圆角目标 6，输入器 8，面板不使用卡片式大圆角。图标与文本间隔 8。悬浮层才允许一层克制阴影。鼠标悬停与焦点独立；焦点环约 2 逻辑像素且不能被裁切。
 
-实现约束：**颜色的唯一来源是 `fableui/src/main/resources/com/fableui/ui/theme/` 下的 token**——`tokens.css` 放与主题无关的语义色，`theme-dark.css` / `theme-light.css` 只覆盖明暗差异，`base.css` 只引用 token、不写字面量（现状：0 个色值字面量）。token 名形如 `-fx-fablecode-*`。
+实现约束：**颜色的唯一来源是 `fableui/src/main/resources/com/fableui/ui/theme/` 下的 token**——`tokens.css` 放与主题无关的语义色，`theme-dark.css` / `theme-light.css` 只覆盖明暗差异，`base.css` 只引用 token、不写字面量（现状：0 个色值字面量）。token 名形如 `-fx-fableui-*`。
 
 **取值必须能在 `design/ui-prototype.html` 的 CSS 里找到出处**（`01-tokens.css` 的 `:root`；组件 CSS 只引用 token，
 语义色不再写字面量）。原型没有的档位（例如主按钮按下色之外的极少数状态）从同一色相压深/提亮派生，
@@ -344,8 +344,8 @@ JavaFX 侧 `-fx-fablecode-background-overlay` 本就等于 `-fx-fablecode-title-
 - **根字号不覆盖**：JavaFX 的默认字体来自 `Font.getDefault()`；在 `.root` 写 `-fx-font-size` 会触发一次全站字体重建，
   实测会让侧栏与会话头文字整片重绘。需要统一根字号时先走 §16.6 的原型流程。
 - **按钮尺寸只有一个默认值**：`FButton` 不再提供 `Size` / `IconSize` 之类的「档位 → 像素」枚举。
-  文字高度真源是 `-fx-fablecode-button-height`（组件默认 32），纯图标边长真源是
-  `-fx-fablecode-button-box-size`（组件默认 28）；要小一号时用 `setButtonHeight(...)` /
+  文字高度真源是 `-fx-fableui-button-height`（组件默认 32），纯图标边长真源是
+  `-fx-fableui-button-box-size`（组件默认 28）；要小一号时用 `setButtonHeight(...)` /
   `setBoxSize(...)`，或给调用点自己的样式类写属性。`set` 优先于 CSS（`FStyleableDouble`），
   `resetXxx()` 交还 CSS。**产品代码禁止行内样式**（行内样式仍会盖掉 CSS，HB-027）。
 - **按钮宽度跟着内容走**：文字模式没有默认宽度，由文本、图标、`graphicTextGap` 与 padding 计算；
@@ -710,8 +710,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
   应用页面（`ui.shell` / `ui.conversation`）不受此约束。
 - **几何真源**：参与计算、被钳制或被测试断言的数值（面板宽、抽屉高、行高、页签高）放 Java 常量并附注释；
   纯绘制的数值（内边距、圆角、1px 线）放 CSS。同一数值不得在两边各写一遍。
-  **活动栏宽度（2026-11-16）是例外**：真源是 token `-fx-fablecode-activity-width`（派生自
-  `-fx-fablecode-title-button-width`，= 关闭按钮宽 44），由 CSS 驱动 min/pref/max；Java 侧
+  **活动栏宽度（2026-11-16）是例外**：真源是 token `-fx-fableui-activity-width`（派生自
+  `-fx-fableui-title-button-width`，= 关闭按钮宽 44），由 CSS 驱动 min/pref/max；Java 侧
   `FActivityBar.BAR_WIDTH` / `ITEM_WIDTH` 仅作无样式表兜底，必须与 token 同值。
 
 
@@ -781,7 +781,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 抽屉标签页 | `JTabbedPane` + `FTabbedPaneUI`（LAF 已注册）、`FScrollBarUI` | **页签需 DIY，正文可用** | 页签用自绘 `DrawerTabButton`：原型要把 1px 强调下划线压在栏底（负外边距叠线），`JTabbedPane` 的页签边框表达不了；内容区仍用 `FStack` + 可见性切换与 preferred size 承担高度；日志过滤用 `JComboBox` + `JCheckBox`，正文用 `JTextPane`（可复制选区 + 横向滚动） |
 | 中央页签栏（会话 / 文件 / 设置） | 无专用页签栏；`JTabbedPane` 的页签边框与「激活页盖住栏底边」表达不了；关闭按钮、状态点、横向溢出都要自绘 | **需 DIY（中）** | `TabStrip`：36 高，页签 104–220 自适应省略，激活页顶部 2 px 强调条 + canvas 底色（`paintComponent` 补 1 px 盖线）；关闭按钮悬停/激活才出现，中键关闭；溢出横向滚动并支持滚轮横向；右键页签打开 `JPopupMenu` 动作菜单，栏尾不设常驻工具按钮。正文用 `FStack` 切可见性，**不重建会话视图** |
 | 状态栏 | `FFooter` + `FText` + `FButtonUI` 文本按钮 | **直接可用** | 高度 24–32；等待审批/日志降级用文字 + 图标，不只变色 |
-| 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | Swing 期写的是 `fablecode-theme.css`（`--fc-*` 变量），**该文件已随 Swing 实现删除**；现行做法是 `ui/theme/tokens.css` + `theme-dark.css` 的 `-fx-fablecode-*` token，组件样式只引用 token（§4.1） |
+| 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | Swing 期写的是 `fablecode-theme.css`（`--fc-*` 变量），**该文件已随 Swing 实现删除**；现行做法是 `ui/theme/tokens.css` + `theme-dark.css` 的 `-fx-fableui-*` token，组件样式只引用 token（§4.1） |
 | 按钮、标签、徽标、提示、空态、结果、骨架 | `FButtonUI`（PRIMARY/DANGER 等、plain/text/link/borderless、size、icon、loading）、`FTag`、`FBadge`、`FAlert`、`FEmpty`、`FResult`、`FSkeleton`、`FLoading` | **直接可用** | 主行动用 `FButtonType.PRIMARY`；危险动作用 `DANGER`；图标用 `FButtonUI.setIcon`；空态用 `FEmpty.setExtra` |
 | 行内权限审批块 | `FAlert` 只表达静态提示，没有「详情区滚动 + 固定操作行 + 结果行」结构 | **需 DIY（中）** | `InlineApprovalBlock`：自绘左侧 3px 强调条与右侧圆角（`Area` 组合，圆角只在右半）；详情区用 `JScrollPane` + `Scrollable` 追踪宽度的容器并封顶 240；操作行不参与滚动。结果行 `ApprovalResultRow` 复用同一轮廓。`FButtonUI` 的 PRIMARY 用于 Allow once，其余用默认类型——「始终允许」刻意不用 SUCCESS。 |
 | 简单确认框 | `FMessageBox` Builder（title / icon / messages / confirm / cancel / type） | **直接可用** | 分支切换确认可用；复杂表单不要硬塞，改用 `JDialog` + FableUI 布局 |

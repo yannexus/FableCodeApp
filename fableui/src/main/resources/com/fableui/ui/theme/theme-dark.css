@@ -1,5 +1,5 @@
 /*
- * FableCode 深色主题：只覆盖 token，不写任何结构性样式。
+ * FableUI 深色主题：只覆盖 token，不写任何结构性样式。
  *
  * **数值全部来自 `design/ui-prototype.html` 的 CSS**（原型只有深色一套，所以以它为准）：
  *   - 背景四档：`01-tokens.css` 的 --canvas / --surface / --raised / --sunken；
@@ -15,109 +15,109 @@
 
 .root {
     /* 明暗档：供条件样式引用；必须在主题块里声明，不能写进 tokens.css 的 .root */
-    -fx-fablecode-scheme: dark;
+    -fx-fableui-scheme: dark;
 
     /* ============ 一、背景四档（原型 --canvas / --surface / --sunken） ============ */
     /* 窗口 / 内容区底色 = --canvas #17181c */
-    -fx-fablecode-window-background: #17181C;
+    -fx-fableui-window-background: #17181C;
     /* 标题栏、侧栏、页签栏、状态栏、卡片 = --surface #1c1d22 */
-    -fx-fablecode-title-background: #1C1D22;
+    -fx-fableui-title-background: #1C1D22;
     /* 凹陷底色：输入框内部 / 代码块 / 预格式块 = --sunken #121317 */
-    -fx-fablecode-sunken: #121317;
+    -fx-fableui-sunken: #121317;
 
     /* ============ 二、标题栏系统按钮交互状态（原型 .win-btn:hover / :active） ============ */
     /* 悬停底色 = --raised #23252c */
-    -fx-fablecode-title-button-hover: #23252C;
+    -fx-fableui-title-button-hover: #23252C;
     /* 按下底色 = --sunken：原型 .btn-win:active 取的就是它，按下要**变暗**才读得出「按下去」 */
-    -fx-fablecode-title-button-pressed: #121317;
+    -fx-fableui-title-button-pressed: #121317;
 
     /* ============ 二·五、选中 / 激活底（原型 --accent-soft / --accent-text） ============ */
     /* 选中行 / 激活的图标按钮 / 当前分支：主色 14%（原型默认档，不要再写 18%） */
-    -fx-fablecode-accent-soft: rgba(123, 127, 246, 0.14);
+    -fx-fableui-accent-soft: rgba(123, 127, 246, 0.14);
     /* 选中项里的强调文字：原型 --accent-text #b9bcff */
-    -fx-fablecode-accent-text: #B9BCFF;
+    -fx-fableui-accent-text: #B9BCFF;
 
     /* ============ 三、文字层级（原型 --text / --text-2 / --text-3） ============ */
     /* 主文字 = --text #e6e7ea */
-    -fx-fablecode-text-primary: #E6E7EA;
+    -fx-fableui-text-primary: #E6E7EA;
     /* 常规文字 = 正文色 #d9dbe1（原型 .msg-body 用的就是这个） */
-    -fx-fablecode-text-regular: #D9DBE1;
+    -fx-fableui-text-regular: #D9DBE1;
     /* 次要文字 = --text-2 #a2a6b0 */
-    -fx-fablecode-text-secondary: #A2A6B0;
+    -fx-fableui-text-secondary: #A2A6B0;
     /* 占位文字 = --text-3 #71757f（原型输入框 placeholder 用的同一档） */
-    -fx-fablecode-text-placeholder: #71757F;
+    -fx-fableui-text-placeholder: #71757F;
     /* 禁用文字：原型没有第四档，沿用 --text-3（再压深就读不出来了） */
-    -fx-fablecode-text-disabled: #71757F;
+    -fx-fableui-text-disabled: #71757F;
     /* 成功文字：原型 .state.ok / .check-result.ok / .git-file .st.a 的 --success-text */
-    -fx-fablecode-text-success: #4CC38A;
+    -fx-fableui-text-success: #4CC38A;
     /* 危险文字：原型 .field-error / .note.danger 的 --danger-text #f0a0a0，不用 --danger（它只适合做底） */
-    -fx-fablecode-text-danger: #F0A0A0;
+    -fx-fableui-text-danger: #F0A0A0;
     /* 警示文字：原型 .badge.warn / .btn-jump 的 --warning-text #e5c07a */
-    -fx-fablecode-text-warning: #E5C07A;
+    -fx-fableui-text-warning: #E5C07A;
 
     /* ============ 七、控件细节 ============ */
     /* 主色悬停：原型 .btn-primary:hover / .send-btn:hover 的 #8b8ef8 */
-    -fx-fablecode-color-primary-hover: #8B8EF8;
+    -fx-fableui-color-primary-hover: #8B8EF8;
     /* 开关：原型 .switch 轨道 #3a3d46、圆钮 #c9cdd6 */
-    -fx-fablecode-switch-track: #3A3D46;
-    -fx-fablecode-switch-knob: #C9CDD6;
+    -fx-fableui-switch-track: #3A3D46;
+    -fx-fableui-switch-knob: #C9CDD6;
     /*
      * 按下态底色 = 原型 --sunken #121317。**必须比悬停暗**：
      * 早前写成 #2E313A（比悬停 #2a2d35 还亮），按钮按下时反而「浮起来」，
      * 全站按钮的按下手感都是错的（2026-11-10 按原型更正）。
      */
-    -fx-fablecode-surface-pressed: #121317;
+    -fx-fableui-surface-pressed: #121317;
     /* 主按钮按下：原型 .btn-primary:active / .send-btn:active 的 #5b5fd6 */
-    -fx-fablecode-color-primary-pressed: #5B5FD6;
+    -fx-fableui-color-primary-pressed: #5B5FD6;
     /* 危险实心按钮：与主按钮同一结构，只换色；hover 提亮、pressed 压深 */
-    -fx-fablecode-color-danger-hover: #EE8585;
-    -fx-fablecode-color-danger-pressed: #C95656;
+    -fx-fableui-color-danger-hover: #EE8585;
+    -fx-fableui-color-danger-pressed: #C95656;
 
     /* ============ 四、边框层级（原型只有两档：#2a2c33 与 #3a3d47） ============ */
     /* 常规边框 = --border */
-    -fx-fablecode-border: #2A2C33;
+    -fx-fableui-border: #2A2C33;
     /* 强边框 = --border-strong #3a3d47：表格外框、列线、可调宽把手 */
-    -fx-fablecode-border-strong: #3A3D47;
+    -fx-fableui-border-strong: #3A3D47;
     /* 浅边框：原型没有第三档，与常规边框同值（不要为了「有层次」自己造一个） */
-    -fx-fablecode-border-light: #2A2C33;
+    -fx-fableui-border-light: #2A2C33;
     /* 更浅边框：取 --raised，比常规边框更靠近底色，用于面板内部的分隔线 */
-    -fx-fablecode-border-lighter: #23252C;
+    -fx-fableui-border-lighter: #23252C;
     /* 悬停边框 = --border-strong #3a3d47 */
-    -fx-fablecode-border-hover: #3A3D47;
+    -fx-fableui-border-hover: #3A3D47;
 
     /* ============ 五、控件底色与填充层级 ============ */
     /* 控件 / 面板常态底色：页签栏、活动栏、侧栏、状态栏、抽屉、用户气泡都用它 = --surface */
-    -fx-fablecode-control-background: #1C1D22;
+    -fx-fableui-control-background: #1C1D22;
     /* 控件按下底色（与标题栏按钮按下同值，手感一致） */
-    -fx-fablecode-control-pressed-background: #2E313A;
+    -fx-fableui-control-pressed-background: #2E313A;
     /* 控件禁用底色：退到窗口底，禁用态一眼可辨 */
-    -fx-fablecode-control-disabled-background: #17181C;
+    -fx-fableui-control-disabled-background: #17181C;
     /* 控件禁用文字 */
-    -fx-fablecode-control-disabled-text: #71757F;
+    -fx-fableui-control-disabled-text: #71757F;
 
     /* 填充第 1 档：按钮常态 / 图标按钮悬停 / 页签悬停 = --raised #23252c */
-    -fx-fablecode-fill: #23252C;
+    -fx-fableui-fill: #23252C;
     /* 填充第 2 档：按钮悬停 / 下拉悬停 = 原型 .btn:hover 的 #2a2d35 */
-    -fx-fablecode-fill-light: #2A2D35;
+    -fx-fableui-fill-light: #2A2D35;
     /*
      * 填充第 3 档：表格行 / 列表行 / 树节点悬停。
      * 原型两种手法并存：侧栏行是 --raised，表格行是 1.5% 白叠加。这里取白叠加，
      * 因为它压在 --canvas 和 --surface 上都成立，不会把表格行画得比工具栏还重。
      */
-    -fx-fablecode-fill-lighter: rgba(255, 255, 255, 0.03);
+    -fx-fableui-fill-lighter: rgba(255, 255, 255, 0.03);
 
 
     /* ============ 六、滚动条（原型 ::-webkit-scrollbar-thumb #34373f / hover #454956） ============ */
-    -fx-fablecode-scroll-thumb: #34373F;
-    -fx-fablecode-scroll-thumb-hover: #454956;
+    -fx-fableui-scroll-thumb: #34373F;
+    -fx-fableui-scroll-thumb-hover: #454956;
 
     /* ============ 七、蒙层与光效（半透明合成色，改基色时不会自动跟随） ============ */
     /* 按钮加载遮罩：黑色 30% */
-    -fx-fablecode-button-loading-mask: rgba(0, 0, 0, 0.3);
+    -fx-fableui-button-loading-mask: rgba(0, 0, 0, 0.3);
     /* 加载层遮罩 = 窗口底色 90% */
-    -fx-fablecode-loading-mask: rgba(23, 24, 28, 0.9);
+    -fx-fableui-loading-mask: rgba(23, 24, 28, 0.9);
     /* 骨架屏扫光高光 = 填充色 67% */
-    -fx-fablecode-skeleton-sheen: rgba(35, 37, 44, 0.667);
+    -fx-fableui-skeleton-sheen: rgba(35, 37, 44, 0.667);
     /* 按钮焦点环 = 主色 47% */
-    -fx-fablecode-button-focus-ring: rgba(123, 127, 246, 0.47);
+    -fx-fableui-button-focus-ring: rgba(123, 127, 246, 0.47);
 }

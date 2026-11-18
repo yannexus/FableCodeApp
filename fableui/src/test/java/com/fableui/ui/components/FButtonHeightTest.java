@@ -37,7 +37,7 @@ class FButtonHeightTest {
       assertEquals(32, button.getHeight(), 0.01);
 
       // CSS（内联样式同样走 AUTHOR 通道）覆盖默认高度。
-      button.setStyle("-fx-fablecode-button-height: 24;");
+      button.setStyle("-fx-fableui-button-height: 24;");
       root.applyCss();
       root.layout();
       assertEquals(24, button.getButtonHeight(), 0.01);
@@ -45,7 +45,7 @@ class FButtonHeightTest {
 
       // set 优先于 CSS：之后样式表再改也不打回。
       button.setButtonHeight(40);
-      button.setStyle("-fx-fablecode-button-height: 20;");
+      button.setStyle("-fx-fableui-button-height: 20;");
       root.applyCss();
       root.layout();
       assertEquals(40, button.getButtonHeight(), 0.01);
