@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-19 · 会话详情视觉微调
+
+- [x] 标题 INFO 图标放大：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` `rebuildDetails` 的 `LucideIcon.create(..., INFO, 12, ...)` → 14（12px 有效描边 0.875px 亚像素发虚，14px 约 1.02px）；沿用同文件 `SETTINGS, 14` 浮层图标惯例。
+- [x] 详情键值间距统一：`SessionPane.detailsRow` 删 `keyLabel.setMinWidth(92)`、`FFlex.row().gap(10)` → `gap(8)`，值紧贴标签、各行间距一致；键 / 值样式类与 grow 不变。
+- [x] 原型同步：`design/prototype/css/design-07-modal.css` 加 `.session-details-pop .kv{gap:8px}` / `.session-details-pop .kv .k{width:auto}`，通用 `.kv .k{width:92px}` 保留给其它 KV 列表；其余原型文件未改。
+- [x] 验证与文档：`mvn -o -q test '-Dtest=!OpenCodeAcpLiveTest'` EXIT=0，聚合（排除 live）**348 项 / 0 失败 / 0 错误 / 0 跳过**；`check-i18n.ps1`、`git diff --check` 通过；HANDOFF / UI_DESIGN / MEMORY / DOC-REVISIONS / 当日日志已同步。浮层在 `-Dfablecode.shot` 不渲染，未新增截图。
+- [ ] 真窗口 / 人工交互走查：浮层标题图标清晰度与详情行间距。
+
 ## 2026-11-19 · 四处 UI 对齐与动效修复
 
 - [x] 详情浮层标题：`fableui/src/main/java/com/fableui/ui/components/FPopover.java` 新增 `addTitle(String,Node)` 重载；`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` `rebuildDetails` 加 INFO 图标；`fableui/src/main/resources/com/fableui/ui/theme/base.css` `.f-popover-title-row` 与 `app/src/main/resources/com/fablecode/ui/pages/conversation.css` `.fx-session-details-title-icon`；`fableui/src/test/java/com/fableui/ui/components/FPopoverActiveItemTest.java` 覆盖。

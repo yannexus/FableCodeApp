@@ -3,7 +3,7 @@
 ## 四处 UI 对齐与动效修复（2026-11-19）
 
 - 四处修复均已实现并完成全量验证，本轮只补交接文档；改动涉及 12 个文件（生产源 / CSS / 测试），分两笔本地提交、未推送。
-- ① 会话详情浮层标题：`FPopover.addTitle(String,Node)` 新增重载；`SessionPane.rebuildDetails` 用带 INFO 图标的标题行；`base.css` `.f-popover-title-row` 把标题行左缘与详情键标签对齐（此前标题 8px、行 2px，差 6px）；`conversation.css` 新增 `.fx-session-details-title-icon`，`FPopoverActiveItemTest` 覆盖。
+- ① 会话详情浮层标题：`FPopover.addTitle(String,Node)` 新增重载；`SessionPane.rebuildDetails` 用带 INFO 图标的标题行；`base.css` `.f-popover-title-row` 把标题行左缘与详情键标签对齐（此前标题 8px、行 2px，差 6px）；`conversation.css` 新增 `.fx-session-details-title-icon`，`FPopoverActiveItemTest` 覆盖。**同日后续微调**：标题 INFO 图标 12→14px（`LucideIcon.create` 把 1.75 描边烘进 24 栅格的 Scale，12px 有效描边仅 0.875px 亚像素而发虚，14px 约 1.02px）；详情行去掉固定 92px 键列、间距 10→8，值紧贴标签且间距统一；原型 `design/prototype/css/design-07-modal.css` 以 `.session-details-pop` 作用域覆盖（通用 `.kv .k{width:92px}` 保留给审批正文等其它 KV 列表）。
 - ② 工具活动行 14px 箭头槽：`FStatusRow.arrowSlot(boolean)` / `syncArrowSlot()` 为无 detail 行预留空白箭头位，使名称标签与有真实 chevron 的行左缘对齐，空白槽不画箭头（不误导成可点却无功能的箭头）；`ToolGroupView.buildRow` 链 `.arrowSlot(true)`。新增 `ToolGroupViewTest.rowsReserveArrowSlotWithoutDetail`。**踩坑（耗一轮迭代）**：`IconPaths.create` 把 `.f-status-row-arrow` 加在内层 `Path` 上，而显隐切换在外层 `Pane`；测试必须检查外层视口，不能用 `lookup(".f-status-row-arrow")` 判断显隐。
 - ③ 等待审批 loader 旋转：`SessionPane.updateComposerPresentation()` 改为传 `animated = active`，活动行可见期间（含 WAITING_APPROVAL）LOADER 持续旋转，不再冻结；`ConversationView` 字段 / javadoc 同步，`ConversationActivityTest:165` 改为 `assertTrue`。
 - ④ 工具行连续扫光：`FTextShimmer.unified(...)` 让名称标签与参数文本共享同一渐变坐标空间（偏移用 `localToScene` 计算，失败回退累计跨度），一条亮带连续扫过两者，取代两次独立扫光；`FStatusRow` 改用 `FTextShimmer.unified(name, argument)`。新增 `unifiedGradientSharesOneCoordinateSpace` 与包内钩子 `gradientStart(int)`；单目标（汇总行）扫光不变。
