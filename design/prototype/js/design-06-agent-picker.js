@@ -40,29 +40,23 @@
     if (item.dataset.agent) applyAgent(item.dataset.agent);
   });
 
-/* ---------- Permission mode picker (§7.3：会话级权限档位) ----------
-   与 Agent 选择器同一套规则：运行中 / 等待审批 / 取消中不可改（进程已起，档位属于会话）。
-   档位列表来自 Agent 声明的模式；这里用 data-mode 承载 modeId，切换只回传这个 ID，
+/* ---------- Agent mode picker (§7.3：会话级 Agent 模式) ----------
+   与 Agent 选择器同一套规则：运行中 / 等待审批 / 取消中不可改。
+   列表来自 Agent 声明的模式；这里用 data-mode 承载 modeId，切换只回传这个 ID，
    不按名称猜语义。 */
-const permChip = $('#permChip');
-const permPop = $('#permPop');
+const modeChip = $('#modeChip');
+const modePop = $('#modePop');
 
 /**
- * 应用权限档位：同步芯片文案、图标与警示色，并勾选对应条目。
+ * 模拟 Agent 确认模式后同步芯片与勾选，不推断权限或风险语义。
  *
- * @param {string} mode 档位 id（回传给 Agent 的 modeId）
+ * @param {string} mode Agent 模式 ID
  */
-function applyPermMode(mode) {
-  const item = $(`.pop-item[data-mode="${mode}"]`, permPop);
+function applyAgentMode(mode) {
+  const item = $(`.pop-item[data-mode="${mode}"]`, modePop);
   if (!item) return;
-  const kind = item.dataset.kind || 'guarded';
-  $('#permChipName').textContent = item.querySelector('.pi-t').textContent;
-  const chipIcon = permChip.querySelector('svg use');
-  const itemIcon = item.querySelector('.pi-ic use').getAttribute('href');
-  if (chipIcon) chipIcon.setAttribute('href', itemIcon);
-  const chipState = kind === 'open' ? 'is-allow-all' : 'is-guarded';
-  permChip.className = 'btn btn-chip ' + chipState;
-  $$('.pop-item', permPop).forEach(other => {
+  $('#modeChipName').textContent = item.querySelector('.pi-t').textContent;
+  $$('.pop-item', modePop).forEach(other => {
     other.classList.toggle('on', other === item);
     const existing = other.querySelector('.pi-check');
     if (other === item && !existing) {
@@ -74,21 +68,17 @@ function applyPermMode(mode) {
       existing.remove();
     }
   });
-  /* 全放行时徽章换成警示文案：用户下次看到输入器就知道现在不会弹审批。 */
-  $('#permFoot').textContent = kind === 'open'
-    ? 'Nothing will prompt in this session. Switch back before running unfamiliar commands.'
-    : 'Modes are provided by the agent. Changing the mode applies to the rest of this session.';
 }
 
-permPop.addEventListener('click', e => {
+modePop.addEventListener('click', e => {
   const item = e.target.closest('.pop-item');
   if (!item) return;
-  Popover.hide(permPop);
-  applyPermMode(item.dataset.mode);
+  Popover.hide(modePop);
+  applyAgentMode(item.dataset.mode);
 });
 
 
-/* ---------- Model picker（§6：与 Agent / 权限档位共用 .btn-chip 与 popover 形态） ----------
+/* ---------- Model picker（§6：与 Agent / 模式共用 .btn-chip 与 popover 形态） ----------
    模型列表来自 Agent 声明的 configOptions；这里用 data-model 承载 id，切换只回传 id，
    不按名称猜语义。运行中不可改，与 Agent 选择器同一约束。 */
 const modelChip = $('#modelChip');
@@ -129,4 +119,4 @@ modelPop.addEventListener('click', e => {
    调用点不再写 hidden = !hidden，也不再手算 offsetLeft。 */
 Popover.attach(agentChip, agentPop, { placement: Popover.ABOVE, group: 'composer' });
 Popover.attach(modelChip, modelPop, { placement: Popover.ABOVE, group: 'composer' });
-Popover.attach(permChip, permPop, { placement: Popover.ABOVE, group: 'composer' });
+Popover.attach(modeChip, modePop, { placement: Popover.ABOVE, group: 'composer' });

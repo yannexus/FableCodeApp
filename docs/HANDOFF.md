@@ -1,5 +1,25 @@
 # FableCode 交接报告
 
+## 模式描述换行修复与条目描述移除（2026-11-19）
+
+- 纠正需求：用户要在确认换行修复后再移除每个 item 的描述，浮层底部通用说明应保留。现已恢复 `ui.chat.mode_foot` 与 HTML 原型脚注；条目图标继续隐藏，模式条目只显示名称与选中勾。
+- 根因是 `PopoverItem` 固定扣除 48px，240px 浮层的文字列 212px 只用到 164px；改为 Button 外壳 + `FFlex.row` 内部布局 + 可换行 Label，并声明水平内容偏向，父布局先分配宽度再测高。侧边图标 / 快捷键 / 勾选按实际显示占位，正文列伸缩；未重写 Button 的动作 / 键盘 / 无障碍行为（HB-051）。
+- 验证：`mvn -o test '-Dtest=!OpenCodeAcpLiveTest'` 328 项（FableUI 62 + 应用 266）通过，日志 `target/popover-wrap-full-test.log`；新增 `PopoverItemDescriptionTest` 覆盖通用组件的宽度 / 高度 / 动态侧边内容 / 窄浮层，模式选择器回归确认条目描述已隐藏且脚注存在。i18n / diff 检查通过。
+- 离屏同批对照 `target/smoke/mode-wrap-20261119/{before,after}/` 已查看 after 的 100% / 125% / 150% Auto hover，长描述正常使用右侧空间，通用脚注已恢复。未显示真实窗口、未重新运行真实 Agent；未提交 / 未推送。
+
+## Chat 输入器模式对应 Agent（2026-11-19 第十二轮）
+
+- 用户澄清：指 Chat 输入框下面的权限列表未对应 Agent，不是逐次审批或 sticky 权限清单。原 `SessionPane.PermissionMode` 固定四档只写本地 `PermissionPolicy`，现已删除该映射，客户端默认 ASK。
+- `AcpModeState` / `SessionMode`：优先解析 configOptions 的 mode 类别，兼容未分类的明确 id=mode 与旧版 modes；配置 ID、值、名称、说明均取 Agent 原文，支持分组选项，无模式则隐藏控件且不占位。
+- `AcpClient` 保留新建 / 加载返回的 modes，增加 legacy `session/set_mode`；`AcpSessionService.selectMode` 使用实际配置 ID / 模式 ID，串行 RPC，确认后回填完整模型与模式配置，失败保留最后确认值。支持 config_option_update / current_mode_update，切换 Agent 清空旧数据。
+- 实测发现 OpenCode 的切换响应可能仍含旧模式，随后 config_option_update 才报告新值；服务层保留请求期间收到的通知，防止 worker 的旧响应覆盖通知（HB-050）。
+- `SessionPane` 只发选择意图，等待期间保留确认勾选并禁用模式 / Send；失败追加 i18n 错误提示。JavaFX 与 HTML 原型均使用 Agent mode；Build / Plan 仅用于预览 fixture。
+- 首次截图追改：统一 `modeChip` / `modePopover` / `setSessionModes` 与 `ui.chat.mode_picker` 命名，删除固定权限档位遗留样式；取消条目图标，芯片保留中性锁图标。此前误删的通用脚注已在后续换行修复中恢复。预览场景改为 `mode-build` / `mode-plan`。
+- 追改验证：`SessionModePickerTest` + `SessionComposerWorkspaceTest` 共 3 项通过，覆盖图标隐藏且不占位、原始描述、浮层无脚注、点击 / 确认 / 禁用 / 隐藏；i18n / diff 检查通过。`target/smoke/mode-cleanup-20261119/popover-hover-{1.0,1.25,1.5}.png` 已离屏核对七项长描述与 hover；示例数据仅在 `target/ModePopoverProbe.java`，未加入生产代码。
+- 验证：`mvn -o test '-Dtest=!OpenCodeAcpLiveTest'` **FableUI 60 + 应用 266 = 326 项 / 0 失败**；`OpenCodeAcpLiveTest#initializesAndCreatesSession` **1 项通过**，真实 Build → Plan → Build，不发送模型提示词；`scripts/check-i18n.ps1` / `git diff --check` 通过。
+- 证据：`target/mode-full-test.log`、`target/mode-live-test.log`、`app/target/test-logs/acp-live/session-modes.json`；离屏 `target/smoke/modes-20261119/` 含 Build、Plan hover 三档缩放、生产无 Agent 空态。未覆盖：浅色主题 / 真窗口人工交互 / 模型提示词与工具审批。本轮未提交、未推送。
+- 纠正历史：官方 ACP v2 未定义 list_permissions / clear_permission，本轮不做协议升级或 sticky 权限管理；此前误入逐次审批的额外代码已撤回。
+
 ## Fetch 工具分类（2026-11-18 第十一轮）
 
 - 需求：`ToolKind` 增加 fetch，并接入实际映射、汇总与状态文案。
@@ -919,7 +939,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 | D-019 | `SettingsPane` 只读横幅 | `.readonly-banner{margin-top:10px}`（`08-settings.css:26`） | `buildAgents()` 补 `VBox.setMargin(readonlyBanner, Insets(10,0,0,0))` | 同上，仅 `settings-readonly` 态可见 | 横幅与配置行不再贴住 | 无需确认 | 已收敛 |
 | D-020 | `SettingsPane` Check command 结果行 | `.check-result`（`ui-prototype.html:787`、`08-settings.css:106-109`）带 `.ok/.fail` 态 | `SettingsPane.agentCheckResult` + `showAgentCheckResult/hideAgentCheckResult`；原型补 `settings-check-ok/fail` 场景，JavaFX 加 `.fx-check-result-*` 样式与 `check_empty` key | 属功能缺失而非样式偏移；结果改为工具栏下方内联行，不再弹窗，切换选中行收起 | 常态隐藏不占布局；点 Check command 后就地显示绿色 / 危险色结果 | 无需确认 | 已收敛 |
 | D-021 | 会话输入器 `.composer` | `textarea{background:transparent;padding:11px 12px 2px;font:14px/1.5}` + `.composer:focus-within{border-color:rgba(123,127,246,.55)}`（`04-conversation.css:112-122`） | `.f-text-area-borderless` 覆盖自身 `-fx-control-inner-background` 与内部三层 `.scroll-pane/.viewport/.content` 为透明；内边距改 `11 12 2 12`、字号 14px；`SessionPane` 监听输入框焦点手工置 `:focus-within` | 2026-11-09：`.f-text-area .content` 的 sunken 底色规则特异性高于 borderless 变体，输入区露出 `#121317`，比外壳 `#1C1D22` 暗一档 | 输入框整块回到 surface、聚焦时外框染主色；24 场景差异只落输入器区域 | 用户指出 | 已收敛 |
-| D-022 | 会话权限档位浮层 | `.perm-pop .pop-item` 两行版式（图标 + `.pi-t` 标题 + `.pi-d` 说明）与选中勾（`04-conversation.css:147-165`） | `PopoverItem.description(...)` 两行版式；`PermissionMode` 加 descKey 复用已有四个 i18n 描述 | 2026-11-09 用 `PopoverItem` 替换单行 `FMenuItem`，`Text` + `wrappingWidth` 绑确定宽度换行、高度自适应 | 四个档位标题 + 行为说明完整显示，与原型一致 | 无需确认 | 已收敛 |
+| D-022 | 会话 Agent 模式浮层 | `.mode-pop .pop-item` 标题 + 选中勾，无条目图标 / 条目描述，保留通用脚注 | 模式名称与状态随 Agent 实际模式更新 | Button + FFlex.row；通用描述能力保留在组件层，模式列表不传描述 | 条目布局与脚注符合确认结果 | 用户已确认 | 已收敛 |
 
 > 2026-11-07 v2.9 说明：D-014 / D-015 都是「原型已支持横向滚动，JavaFX 仍压缩」的同一类差异。
 > `FFileTree` 需要把行容器的最小宽度绑到视口（或改用可撑满的 HBox）后再关 `fitToWidth`，

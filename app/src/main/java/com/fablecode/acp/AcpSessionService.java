@@ -12,6 +12,7 @@ import com.fablecode.logging.LogRedactor;
 import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
+import com.fablecode.session.SessionMode;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -67,7 +68,15 @@ public final class AcpSessionService implements AutoCloseable {
         }
 
         /** Agent 声明的可用模型；空列表表示能力未就绪（UI 隐藏芯片）。 */
-        record Models(List<String> models, String current) implements Event {
+        record Models(List<String> models, String current, List<SessionMode> modes, String currentMode) implements Event {
+            /** 未声明模式的 Agent 只回填模型。 */
+            public Models(List<String> models, String current) {
+                this(models, current, List.of(), "");
+            }
+        }
+
+        /** 模式修改失败，保留 Agent 最后确认的当前模式。 */
+        record ModeChangeFailed() implements Event {
         }
 
         /** 流式文本片段。 */
@@ -319,6 +328,9 @@ public final class AcpSessionService implements AutoCloseable {
     /** Agent 声明的模型配置项 ID，不能假定所有 Agent 都叫 model。 */
     private String modelConfigId = "model";
 
+    /** Agent 声明的模式、当前值与切换 RPC 来源，由 lock 保护。 */
+    private AcpModeState modeState = AcpModeState.empty();
+
     /** 预加载的空会话只在首次真正发送时上报活动，后续发送不重复改标题。 */
     private boolean preparedSessionUnannounced;
 
@@ -329,7 +341,7 @@ public final class AcpSessionService implements AutoCloseable {
     private final AtomicLong permissionSeq = new AtomicLong();
 
     /** 客户端审批策略；只从协议给出的选项里挑选，不伪造 Agent 不支持的语义。 */
-    private volatile PermissionPolicy permissionPolicy = PermissionPolicy.EDITS;
+    private volatile PermissionPolicy permissionPolicy = PermissionPolicy.ASK;
 
     /** 待应答的权限请求：应用内 ID → 等待者。 */
     private final ConcurrentHashMap<String, CompletableFuture<AcpPermissionDecision>>
@@ -401,7 +413,7 @@ public final class AcpSessionService implements AutoCloseable {
                 ensureStarted(false);
                 if (creating) preparedSessionUnannounced = true;
                 if (version == preparationVersion.get()) {
-                    emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+                    emit(optionsEvent());
                 }
             } catch (StartFailure | RuntimeException e) {
                 AppLog.warn(LogChannel.ACP, "session_model_preparation_failed type={0}", e.getClass().getSimpleName());
@@ -416,15 +428,87 @@ public final class AcpSessionService implements AutoCloseable {
         long version = preparationVersion.get();
         worker.execute(() -> {
             if (version != preparationVersion.get() || !modelOptions.models().contains(model)) return;
+            AcpModeState before;
+            synchronized (lock) {
+                before = modeState;
+            }
             try {
                 JsonNode options = client.setConfigOption(sessionId, modelConfigId, model);
-                modelOptions = options == null ? new ModelOptions(modelOptions.models(), model)
-                        : parseModelOptions(options);
+                synchronized (lock) {
+                    if (version != preparationVersion.get() || modeState != before) return;
+                    modelOptions = options == null ? new ModelOptions(modelOptions.models(), model)
+                            : parseModelOptions(options);
+                    if (options != null) {
+                        modeState = AcpModeState.parse(options, null);
+                        modelConfigId = modelConfigId(options);
+                    }
+                }
             } catch (RuntimeException e) {
                 AppLog.warn(LogChannel.ACP, "session_model_change_failed type={0}", e.getClass().getSimpleName());
             }
-            if (version == preparationVersion.get()) emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+            if (version == preparationVersion.get()) emit(optionsEvent());
         });
+    }
+
+    /** 切换 Agent 实际声明的模式；确认前不修改当前值，RPC 不占 UI 线程。 */
+    public void selectMode(String modeId) {
+        long version = preparationVersion.get();
+        synchronized (lock) {
+            if (closed.get() || activeRound != null) return;
+        }
+        worker.execute(() -> {
+            AcpClient current;
+            String id;
+            long epoch;
+            AcpModeState before;
+            synchronized (lock) {
+                if (closed.get() || version != preparationVersion.get()) return;
+                current = client;
+                id = sessionId;
+                epoch = clientEpoch;
+                before = modeState;
+            }
+            if (current == null || id == null || before.modes().stream().noneMatch(mode -> mode.id().equals(modeId))) {
+                emit(optionsEvent());
+                return;
+            }
+            boolean failed = false;
+            try {
+                JsonNode options = null;
+                if (before.configId().isEmpty()) {
+                    current.setMode(id, modeId);
+                } else {
+                    options = current.setConfigOption(id, before.configId(), modeId);
+                    if (options == null || !options.isArray()) {
+                        throw new IllegalStateException("session/set_config_option returned no configOptions");
+                    }
+                }
+                synchronized (lock) {
+                    if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
+                    if (modeState == before && options != null) {
+                        modeState = AcpModeState.parse(options, null);
+                        modelOptions = parseModelOptions(options);
+                        modelConfigId = modelConfigId(options);
+                    } else if (modeState == before) {
+                        modeState = before.withCurrent(modeId);
+                    }
+                }
+            } catch (RuntimeException e) {
+                failed = true;
+                AppLog.warn(LogChannel.ACP, "session_mode_change_failed type={0}", e.getClass().getSimpleName());
+            }
+            if (!closed.get() && version == preparationVersion.get()) {
+                emit(optionsEvent());
+                if (failed) emit(new Event.ModeChangeFailed());
+            }
+        });
+    }
+
+    /** 一次性回填模型与模式，避免模式改变后的依赖模型仍显示旧值。 */
+    private Event.Models optionsEvent() {
+        synchronized (lock) {
+            return new Event.Models(modelOptions.models(), modelOptions.current(), modeState.modes(), modeState.current());
+        }
     }
 
     /**
@@ -602,6 +686,8 @@ public final class AcpSessionService implements AutoCloseable {
             sessionId = null;
             initializeResult = null;
             preparedSessionUnannounced = false;
+            modeState = AcpModeState.empty();
+            modelOptions = new ModelOptions(List.of(), "");
             clientEpoch++;
         }
         if (stale != null) retire(stale);
@@ -786,10 +872,11 @@ public final class AcpSessionService implements AutoCloseable {
             AcpSession loaded = client.loadSession(targetId, cwd);
             synchronized (lock) {
                 sessionId = targetId;
+                modelOptions = parseModelOptions(loaded.configOptions());
+                modelConfigId = modelConfigId(loaded.configOptions());
+                modeState = AcpModeState.parse(loaded.configOptions(), loaded.modes());
             }
-            modelOptions = parseModelOptions(loaded.configOptions());
-            modelConfigId = modelConfigId(loaded.configOptions());
-            emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+            emit(optionsEvent());
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
             emit(new Event.HistoryLoaded(targetId));
         } catch (StartFailure e) {
@@ -925,8 +1012,9 @@ public final class AcpSessionService implements AutoCloseable {
                 sessionNeedsRestore = false;
                 modelOptions = parseModelOptions(session.configOptions());
                 modelConfigId = modelConfigId(session.configOptions());
+                modeState = AcpModeState.parse(session.configOptions(), session.modes());
             }
-            if (publishModels) emit(new Event.Models(modelOptions.models(), modelOptions.current()));
+            if (publishModels) emit(optionsEvent());
         } catch (StartFailure e) {
             discardClient(current, restoreId != null);
             throw e;
@@ -1228,6 +1316,24 @@ public final class AcpSessionService implements AutoCloseable {
      * @param update 原始会话更新
      */
     private void onUpdate(AcpSessionUpdate update) {
+        if ("config_option_update".equals(update.kind()) || "current_mode_update".equals(update.kind())) {
+            synchronized (lock) {
+                if (!update.sessionId().equals(sessionId)) return;
+                if ("config_option_update".equals(update.kind())) {
+                    JsonNode options = update.update().get("configOptions");
+                    if (options == null || !options.isArray()) return;
+                    modelOptions = parseModelOptions(options);
+                    modelConfigId = modelConfigId(options);
+                    modeState = AcpModeState.parse(options, null);
+                } else if (modeState.configId().isEmpty()) {
+                    modeState = modeState.withCurrent(update.update().path("currentModeId").asText(""));
+                } else {
+                    return;
+                }
+            }
+            emit(optionsEvent());
+            return;
+        }
         if ("agent_message_chunk".equals(update.kind())) {
             String text = update.update().path("content").path("text").asText("");
             if (!text.isEmpty()) {

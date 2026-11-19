@@ -2110,7 +2110,9 @@ public final class Workbench extends StackPane {
       sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
           I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND));
     }
-    sessionPane.setPermissionMode(spec.permission());
+    sessionPane.setSessionModes(PreviewFixtures.sessionModes(), spec.mode());
+    sessionPane.setOnModeSelected(mode ->
+        sessionPane.setSessionModes(PreviewFixtures.sessionModes(), mode));
     sessionPane.setAgents(PreviewFixtures.agentPicker());
     sessionPane.setAgentName("OpenCode");
     sessionPane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
@@ -2878,7 +2880,7 @@ public final class Workbench extends StackPane {
                            SessionState state, String left, boolean leftEmptyWorkspace,
                            boolean leftEmptySessions, boolean right, String drawer,
                            boolean settings, String settingsPane, String agentsState,
-                           SessionPane.PermissionMode permission, WorkbenchModel.GitSnapshot git,
+                           String mode, WorkbenchModel.GitSnapshot git,
                            List<String> files, String activeFile, String statusText, int jump,
                            String branchError) {
 
@@ -2895,7 +2897,7 @@ public final class Workbench extends StackPane {
       boolean settings = false;
       String settingsPane = SettingsPane.PANE_AGENTS;
       String agentsState = "normal";
-      SessionPane.PermissionMode permission = SessionPane.PermissionMode.EDITS;
+      String mode = "build";
       var git = PreviewFixtures.gitChanges();
       List<String> files = List.of();
       String activeFile = null;
@@ -2961,8 +2963,8 @@ public final class Workbench extends StackPane {
           drawer = DRAWER_OUTPUT;
           status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
-        case "perm-open" -> permission = SessionPane.PermissionMode.ALL;
-        case "perm-plan" -> permission = SessionPane.PermissionMode.PLAN;
+        case "mode-build" -> mode = "build";
+        case "mode-plan" -> mode = "plan";
         case "failed" -> {
           items = PreviewFixtures.failed();
           state = SessionState.FAILED;
@@ -3041,7 +3043,7 @@ public final class Workbench extends StackPane {
         }
       }
       return new SceneSpec(title, items, state, left, emptyWorkspace, emptySessions, right,
-          drawer, settings, settingsPane, agentsState, permission, git, files, activeFile, status,
+          drawer, settings, settingsPane, agentsState, mode, git, files, activeFile, status,
           jump, branchError);
     }
   }

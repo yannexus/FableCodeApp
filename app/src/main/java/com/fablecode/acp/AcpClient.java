@@ -211,7 +211,7 @@ public final class AcpClient implements AutoCloseable {
         if (sessionId.isBlank()) {
             throw new AcpRequestException(-1, "session/new returned no sessionId");
         }
-        return new AcpSession(sessionId, result.get("configOptions"));
+        return new AcpSession(sessionId, result.get("configOptions"), result.get("modes"));
     }
 
     /**
@@ -230,7 +230,7 @@ public final class AcpClient implements AutoCloseable {
         params.put("cwd", cwd.toAbsolutePath().normalize().toString());
         params.put("mcpServers", List.of());
         JsonNode result = awaitResult("session/load", params, AcpTimeouts.SESSION_LOAD_MS);
-        return new AcpSession(sessionId, result.get("configOptions"));
+        return new AcpSession(sessionId, result.get("configOptions"), result.get("modes"));
     }
 
     /** 设置会话配置项；返回 Agent 确认后的完整配置选项。 */
@@ -238,6 +238,12 @@ public final class AcpClient implements AutoCloseable {
         return awaitResult("session/set_config_option",
                 Map.of("sessionId", sessionId, "configId", configId, "value", value),
                 AcpTimeouts.SESSION_NEW_MS).get("configOptions");
+    }
+
+    /** 切换旧版 modes 声明中的模式；只在 Agent 未提供 configOptions 时使用。 */
+    public void setMode(String sessionId, String modeId) {
+        awaitResult("session/set_mode", Map.of("sessionId", sessionId, "modeId", modeId),
+                AcpTimeouts.REQUEST_MS);
     }
 
     /**

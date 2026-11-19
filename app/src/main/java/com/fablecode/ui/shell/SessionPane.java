@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.session.SessionMode;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
 import com.fableui.ui.components.FPopover;
@@ -45,44 +46,6 @@ import javafx.scene.layout.VBox;
  */
 public final class SessionPane extends VBox {
 
-  /**
-   * 会话级权限档位（来自 Agent 的 mode 列表，§7.3）。
-   */
-  public enum PermissionMode {
-    /** 逐次询问。 */
-    ASK(I18nKeys.UI_CHAT_PERMISSION_ASK, I18nKeys.UI_CHAT_PERMISSION_ASK_DESC,
-        "fx-perm-guarded", LucideIcon.Glyph.LOCK),
-    /** 允许文件编辑。 */
-    EDITS(I18nKeys.UI_CHAT_PERMISSION_EDITS, I18nKeys.UI_CHAT_PERMISSION_EDITS_DESC,
-        "fx-perm-guarded", LucideIcon.Glyph.PENCIL),
-    /** 全部放行。 */
-    ALL(I18nKeys.UI_CHAT_PERMISSION_ALL, I18nKeys.UI_CHAT_PERMISSION_ALL_DESC,
-        "fx-perm-open", LucideIcon.Glyph.ALERT),
-    /** 仅计划。 */
-    PLAN(I18nKeys.UI_CHAT_PERMISSION_PLAN, I18nKeys.UI_CHAT_PERMISSION_PLAN_DESC,
-        "fx-perm-guarded", LucideIcon.Glyph.SCROLL);
-
-    /** 文案 key。 */
-    private final String labelKey;
-
-    /** 行为说明文案 key（两行版式的第二行）。 */
-    private final String descKey;
-
-    /** 视觉档位样式类。 */
-    private final String styleClass;
-
-    /** 图标。 */
-    private final LucideIcon.Glyph glyph;
-
-    PermissionMode(String labelKey, String descKey, String styleClass,
-        LucideIcon.Glyph glyph) {
-      this.labelKey = labelKey;
-      this.descKey = descKey;
-      this.styleClass = styleClass;
-      this.glyph = glyph;
-    }
-  }
-
   /** 会话标题。 */
   private final Label titleLabel = new Label();
 
@@ -116,10 +79,10 @@ public final class SessionPane extends VBox {
   /** Agent 选择器。 */
   private final FButton agentChip = new FButton();
 
-  /** 权限档位选择器。 */
-  private final FButton permissionChip = new FButton();
+  /** Agent 模式选择器。 */
+  private final FButton modeChip = new FButton();
 
-  /** 模型选择器：与 Agent / 权限档位共用 .fx-chip-button，不另造组件。 */
+  /** 模型选择器：与 Agent / 模式共用 .fx-chip-button，不另造组件。 */
   private final FButton modelChip = new FButton();
 
   /** 模型选择浮层。 */
@@ -167,8 +130,14 @@ public final class SessionPane extends VBox {
   private Runnable onStateChanged = () -> {
   };
 
-  /** 当前权限档位。 */
-  private PermissionMode permissionMode = PermissionMode.EDITS;
+  /** Agent 实际声明的模式，不补本地四档。 */
+  private List<SessionMode> availableModes = List.of();
+
+  /** Agent 最后确认的当前模式 ID。 */
+  private String currentMode = "";
+
+  /** 模式切换确认前锁定选择器与发送。 */
+  private boolean modeChangePending;
 
   /** Agent 名称（不翻译）。 */
   private String agentName = "";
@@ -205,8 +174,8 @@ public final class SessionPane extends VBox {
   private Consumer<ErrorActionKind> onErrorAction = kind -> {
   };
 
-  /** 权限档位变化回调（由应用层接到真实审批策略）。 */
-  private Consumer<PermissionMode> onPermissionModeChanged = mode -> {
+  /** 模式选择回调，只传 Agent 模式 ID；由服务层执行 RPC。 */
+  private Consumer<String> onModeSelected = mode -> {
   };
 
   /** 上次已渲染的输入器展示签名；只有它变化才重建芯片。 */
@@ -236,8 +205,8 @@ public final class SessionPane extends VBox {
   /** Agent 浮层。 */
   private final FPopover agentPopover = new FPopover();
 
-  /** 权限浮层。 */
-  private final FPopover permissionPopover = new FPopover();
+  /** Agent 模式浮层。 */
+  private final FPopover modePopover = new FPopover();
 
   /**
    * 构造会话页签。
@@ -311,23 +280,23 @@ public final class SessionPane extends VBox {
     send.tooltip(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE));
 
     agentChip.getStyleClass().addAll("fx-chip-button", "fx-agent-chip");
-    permissionChip.getStyleClass().addAll("fx-chip-button", "fx-perm-chip");
+    modeChip.getStyleClass().addAll("fx-chip-button", "fx-mode-chip");
     modelChip.getStyleClass().add("fx-chip-button");
     // 原型 .btn-chip 的箭头是 SVG chevron-down，不是文本尖括号；三个芯片统一用 graphic 承载内容
-    for (FButton chip : new FButton[] {agentChip, modelChip, permissionChip}) {
+    for (FButton chip : new FButton[] {agentChip, modelChip, modeChip}) {
       chip.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
     }
 
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
     // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
     for (javafx.scene.control.Control fixed : new javafx.scene.control.Control[] {
-        agentChip, permissionChip, modelChip, send, stop}) {
+        agentChip, modeChip, modelChip, send, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
     hint.setMinWidth(0);
 
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    bar.add(agentChip, modelChip, permissionChip, hint, FFlex.spacer(), send, stop);
+    bar.add(agentChip, modelChip, modeChip, hint, FFlex.spacer(), send, stop);
     bar.getStyleClass().add("fx-composer-bar");
 
     // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
@@ -356,7 +325,7 @@ public final class SessionPane extends VBox {
    * 芯片内容：可选前置图标 + 文字 + 下拉 chevron（原型 {@code .btn-chip svg}）。
    *
    * @param text    芯片文字
-   * @param leading 前置图标（权限档位用，其余为 null）
+   * @param leading 前置图标（模式芯片用，其余为 null）
    * @return 内容节点
    */
   private static Node chipContent(String text, Node leading) {
@@ -379,7 +348,7 @@ public final class SessionPane extends VBox {
     send.setOnAction(event -> {
       String text = input.getText();
       // 没有工作区就没有 ACP 会话；输入框虽可编辑，但发送必须在这里也拦一道。
-      if (!workspaceReady || restoring || text == null || text.isBlank()
+      if (!workspaceReady || restoring || modeChangePending || text == null || text.isBlank()
           || (state != SessionState.IDLE && state != SessionState.FAILED)) {
         return;
       }
@@ -400,7 +369,7 @@ public final class SessionPane extends VBox {
   }
 
   /**
-   * Agent / 权限选择浮层。
+   * Agent / 模型 / 模式选择浮层。
    *
    * <p>
    * 三个浮层都从**芯片正上方**展开、卡片左缘与芯片左缘对齐，并且互斥展开（原型 06-agent-picker.js）。
@@ -412,7 +381,7 @@ public final class SessionPane extends VBox {
     // 同组互斥：打开一个，另外两个自动收起（不再在调用点手动 hide）
     agentPopover.group("composer").attach(agentChip, FPopover.Placement.ABOVE)
         .onBeforeShow(this::rebuildPickers);
-    permissionPopover.group("composer").attach(permissionChip, FPopover.Placement.ABOVE)
+    modePopover.group("composer").attach(modeChip, FPopover.Placement.ABOVE)
         .onBeforeShow(this::rebuildPickers);
     modelPopover.group("composer").attach(modelChip, FPopover.Placement.ABOVE)
         .onBeforeShow(this::rebuildPickers);
@@ -440,11 +409,10 @@ public final class SessionPane extends VBox {
   }
 
   /**
-   * 重建 Agent / 权限浮层内容。
+   * 重建 Agent / 模型 / 模式浮层内容。
    */
   private void rebuildPickers() {
     // 三个浮层是同一个 FPopover 组件，统一宽度 240；不设会被长脚注撑到 500px 以上。
-    // 原型 .perm-pop 的 336 是给两行描述预留的，Java 侧 D-022 未实现两行，无需加宽。
     agentPopover.clear();
     agentPopover.width(240);
     agentPopover.addTitle(I18n.get(I18nKeys.UI_COMPOSER_AGENT_TITLE));
@@ -460,21 +428,17 @@ public final class SessionPane extends VBox {
         LucideIcon.create(LucideIcon.Glyph.SETTINGS, 14, "fx-popover-icon"), () -> {
         });
 
-    permissionPopover.clear();
-    permissionPopover.width(240);
-    permissionPopover.addTitle(I18n.get(I18nKeys.UI_CHAT_PERMISSION_PICKER));
-    for (PermissionMode mode : PermissionMode.values()) {
-      permissionPopover.addItem(I18n.get(mode.labelKey),
-              LucideIcon.create(mode.glyph, 15, "fx-popover-icon"),
-              () -> setPermissionMode(mode))
-          .description(I18n.get(mode.descKey))
-          .checked(mode.equals(permissionMode));
+    modePopover.clear();
+    modePopover.width(240);
+    modePopover.addTitle(I18n.get(I18nKeys.UI_CHAT_MODE_PICKER));
+    for (SessionMode mode : availableModes) {
+      modePopover.addItem(mode.name(), null, () -> selectMode(mode.id()))
+          .checked(mode.id().equals(currentMode));
     }
-    Label foot = new Label(I18n.get(permissionMode == PermissionMode.ALL
-        ? I18nKeys.UI_CHAT_PERMISSION_FOOT_OPEN : I18nKeys.UI_CHAT_PERMISSION_FOOT));
-    foot.getStyleClass().add("fx-perm-foot");
-    foot.setWrapText(true);
-    permissionPopover.addNode(foot);
+    Label modeFoot = new Label(I18n.get(I18nKeys.UI_CHAT_MODE_FOOT));
+    modeFoot.getStyleClass().add("fx-mode-foot");
+    modeFoot.setWrapText(true);
+    modePopover.addNode(modeFoot);
 
     modelPopover.clear();
     modelPopover.width(240);
@@ -522,7 +486,7 @@ public final class SessionPane extends VBox {
     // 运行/审批期间允许编辑下一条草稿，只限制发送，不给输入区套禁用样式。
     // 历史回放是「连接中」而不是「运行中」：保留发送位但禁用，不显示 Stop。
     // 没有工作区时不创建 ACP 会话，发送必须禁掉，避免 Agent 用错 cwd。
-    boolean canSend = workspaceReady && !restoring && (idle || failed);
+    boolean canSend = workspaceReady && !restoring && !modeChangePending && (idle || failed);
     boolean showSend = !running || restoring;
 
     send.setVisible(showSend);
@@ -535,7 +499,7 @@ public final class SessionPane extends VBox {
     // 内层 scroll-pane / content 会露出凹陷底色，和 composer 外壳之间出现一道断层。
     // 没有工作区时只禁用 Send（canSend 为 false），让按钮表达「现在不能发」。
     agentChip.setDisable(running || !workspaceReady);
-    permissionChip.setDisable(running || !workspaceReady);
+    modeChip.setDisable(running || restoring || !workspaceReady || modeChangePending);
     modelChip.setDisable(running || !workspaceReady);
   }
 
@@ -561,10 +525,10 @@ public final class SessionPane extends VBox {
     return workspaceReady;
   }
 
-  /** 状态 / Agent / 模型 / 权限 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
+  /** 状态 / Agent / 模型 / 模式 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
   private void updateComposerPresentation() {
     String signature = state + "|" + restoring + "|" + workspaceReady + "|" + agentName + "|"
-        + modelName + "|" + permissionMode + "|" + agentActivity;
+        + modelName + "|" + availableModes + "|" + currentMode + "|" + modeChangePending + "|" + agentActivity;
     if (signature.equals(composerSignature)) {
       return;
     }
@@ -591,9 +555,7 @@ public final class SessionPane extends VBox {
       case FAILED -> "fx-session-dot-error";
     });
 
-    // 三个芯片是输入器的固定结构，不因数据未到而整个消失（用户会以为组件被删了）。
-    // 数据缺席时只写占位文案，不编造 Agent / 模型名：真实列表分别来自 acp.json
-    // 与 ACP session/new 的 configOptions，连接后由 setAgents / setModelOptions 覆盖。
+    // Agent / 模型使用占位文案；模式只有在 Agent 实际声明列表后才显示。
     boolean hasAgent = !agentName.isBlank();
     String agentLabel = hasAgent ? agentName : I18n.get(I18nKeys.UI_SESSION_AGENT_UNKNOWN);
     agentChip.setGraphic(chipContent(agentLabel, null));
@@ -618,11 +580,14 @@ public final class SessionPane extends VBox {
     modelChip.setAccessibleText(modelLabel);
     modelChip.setVisible(true);
     modelChip.setManaged(true);
-    permissionChip.setGraphic(chipContent(I18n.get(permissionMode.labelKey),
-        LucideIcon.create(permissionMode.glyph, 13, "fx-perm-chip-icon")));
-    permissionChip.setAccessibleText(I18n.get(permissionMode.labelKey));
-    permissionChip.getStyleClass().removeAll("fx-perm-guarded", "fx-perm-open");
-    permissionChip.getStyleClass().add(permissionMode.styleClass);
+    String modeLabel = availableModes.stream().filter(mode -> mode.id().equals(currentMode))
+        .map(SessionMode::name).findFirst().orElse(currentMode.isBlank()
+            ? I18n.get(I18nKeys.UI_CHAT_MODE_PICKER) : currentMode);
+    modeChip.setGraphic(chipContent(modeLabel,
+        LucideIcon.create(LucideIcon.Glyph.LOCK, 13, "fx-mode-chip-icon")));
+    modeChip.setAccessibleText(modeLabel);
+    modeChip.setVisible(!availableModes.isEmpty());
+    modeChip.setManaged(!availableModes.isEmpty());
 
     input.setPromptText(!workspaceReady
         ? I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)
@@ -953,33 +918,47 @@ public final class SessionPane extends VBox {
   }
 
   /**
-   * 设置权限档位。
+   * 回填 Agent 实际模式与确认值；只更新视图，不触发切换回调。
    *
-   * @param mode 档位
+   * @param modes 模式列表
+   * @param current 当前模式 ID；未知 ID 原样显示，不擅自选第一项
    */
-  public void setPermissionMode(PermissionMode mode) {
-    permissionMode = mode == null ? PermissionMode.EDITS : mode;
+  public void setSessionModes(List<SessionMode> modes, String current) {
+    availableModes = modes == null ? List.of() : List.copyOf(modes);
+    currentMode = current == null ? "" : current;
+    modeChangePending = false;
+    modePopover.hide();
+    rebuildPickers();
     updateComposer();
-    onPermissionModeChanged.accept(permissionMode);
+  }
+
+  /** 用户选择只发出意图，当前值等待 Agent 响应或通知回填。 */
+  void selectMode(String modeId) {
+    if (modeChangePending || restoring || state == SessionState.RUNNING || state == SessionState.WAITING
+        || !workspaceReady || availableModes.stream().noneMatch(mode -> mode.id().equals(modeId))
+        || modeId.equals(currentMode)) return;
+    modeChangePending = true;
+    updateComposer();
+    onModeSelected.accept(modeId);
   }
 
   /**
-   * 订阅权限档位变化；调用方负责把它落到真实审批策略上。
+   * 订阅模式选择；调用方负责写回 Agent。
    *
    * @param callback 回调；{@code null} 表示取消订阅
    */
-  public void setOnPermissionModeChanged(Consumer<PermissionMode> callback) {
-    onPermissionModeChanged = callback == null ? mode -> {
+  public void setOnModeSelected(Consumer<String> callback) {
+    onModeSelected = callback == null ? mode -> {
     } : callback;
   }
 
   /**
-   * 取权限档位。
+   * 取 Agent 已确认的当前模式 ID。
    *
-   * @return 档位
+   * @return 模式 ID
    */
-  public PermissionMode permissionMode() {
-    return permissionMode;
+  public String currentMode() {
+    return currentMode;
   }
 
   /**
@@ -989,7 +968,7 @@ public final class SessionPane extends VBox {
     modelPopover.dispose();
     detailsPopover.dispose();
     agentPopover.dispose();
-    permissionPopover.dispose();
+    modePopover.dispose();
   }
 
   /**
@@ -1208,7 +1187,7 @@ public final class SessionPane extends VBox {
   }
 
   /**
-   * 重建选择器（Agent 列表 / 档位文案随语言可能变化）。
+   * 重建选择器的本地化标题，Agent 名称与模式内容保留原文。
    */
   public void refreshPickers() {
     rebuildPickers();

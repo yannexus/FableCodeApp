@@ -113,8 +113,8 @@
     <button class="scene-btn" data-scene="permission">Inline approval</button>
     <button class="scene-btn" data-scene="permission-custom">Approval · custom option</button>
     <button class="scene-btn" data-scene="permission-none">Approval · no options</button>
-    <button class="scene-btn" data-scene="perm-open">Permission · allow all</button>
-    <button class="scene-btn" data-scene="perm-plan">Permission · plan only</button>
+    <button class="scene-btn" data-scene="mode-build">Agent mode · Build</button>
+    <button class="scene-btn" data-scene="mode-plan">Agent mode · Plan</button>
     <button class="scene-btn" data-scene="failed">Failed</button>
     <button class="scene-btn" data-scene="thinking">Tool group · thinking</button>
     <button class="scene-btn" data-scene="notes">System notes · 3 levels</button>
@@ -524,7 +524,7 @@
                   <span class="a-ic"><svg class="ic"><use href="#i-alert"/></svg></span>
                   <div>
                     <div class="a-title" id="approvalTitle">Permission required</div>
-                    <div class="a-sub">OpenCode wants to run a command in this workspace.</div>
+                    <div class="a-sub">OpenCode is requesting your permission.</div>
                   </div>
                   <span class="spacer"></span>
                   <span class="pending-chip">1 more pending</span>
@@ -540,7 +540,7 @@
                   <div class="cmd-box">mvn -q -DskipTests compile</div>
                   <div class="note">
                     <svg class="ic"><use href="#i-info"/></svg>
-                    <span id="approvalNoteText">This command runs in your workspace. <b>Allow once</b> approves only this request; <b>Always allow</b> applies to this tool for the rest of the session.</span>
+                    <span id="approvalNoteText">Review the request and choose an option provided by the agent. The agent controls the scope of any remembered decision.</span>
                   </div>
                 </div>
                 <div class="approval-foot">
@@ -654,43 +654,20 @@
                 <div class="pop-sep"></div>
                 <div class="model-foot" id="modelFoot">Models are provided by the agent. Changing the model applies to the rest of this session.</div>
               </div>
-              <button class="btn btn-chip is-guarded" id="permChip" aria-haspopup="true" title="Permission mode for this session">
+              <button class="btn btn-chip" id="modeChip" aria-haspopup="true" title="Agent mode">
                 <svg class="ic"><use href="#i-lock"/></svg>
-                <span id="permChipName">Ask every time</span>
+                <span id="modeChipName">Build</span>
                 <svg class="ic"><use href="#i-chevron-down"/></svg>
               </button>
-              <div class="popover perm-pop" id="permPop" hidden>
-                <div class="pop-title">Permission mode for this session</div>
-                <div class="pop-item" data-mode="ask" data-kind="guarded">
-                  <svg class="ic pi-ic"><use href="#i-lock"/></svg>
-                  <div class="pi-main">
-                    <div class="pi-t">Ask every time</div>
-                    <div class="pi-d">Every tool call waits for your decision in the conversation.</div>
-                  </div>
+              <div class="popover mode-pop" id="modePop" hidden>
+                <div class="pop-title">Agent mode</div>
+                <div class="pop-item on" data-mode="build">
+                  <div class="pi-t">Build</div>
                 </div>
-                <div class="pop-item on" data-mode="edits" data-kind="guarded">
-                  <svg class="ic pi-ic"><use href="#i-pencil"/></svg>
-                  <div class="pi-main">
-                    <div class="pi-t">Allow file edits</div>
-                    <div class="pi-d">Edits inside the workspace proceed; commands still ask.</div>
-                  </div>
+                <div class="pop-item" data-mode="plan">
+                  <div class="pi-t">Plan</div>
                 </div>
-                <div class="pop-item danger" data-mode="all" data-kind="open">
-                  <svg class="ic pi-ic"><use href="#i-alert"/></svg>
-                  <div class="pi-main">
-                    <div class="pi-t">Allow everything</div>
-                    <div class="pi-d">Nothing prompts until you change it back. Commands run unreviewed.</div>
-                  </div>
-                </div>
-                <div class="pop-sep"></div>
-                <div class="pop-item" data-mode="plan" data-kind="guarded">
-                  <svg class="ic pi-ic"><use href="#i-scroll"/></svg>
-                  <div class="pi-main">
-                    <div class="pi-t">Plan only</div>
-                    <div class="pi-d">Reads are allowed; edits and commands are refused.</div>
-                  </div>
-                </div>
-                <div class="perm-foot" id="permFoot">Modes are provided by the agent. Changing the mode applies to the rest of this session.</div>
+                <div class="mode-foot">Modes are provided by the agent. Changes apply after the agent confirms.</div>
               </div>
               <span class="hint" id="composerHint">Enter to send · Shift+Enter for newline</span>
               <span class="spacer"></span>

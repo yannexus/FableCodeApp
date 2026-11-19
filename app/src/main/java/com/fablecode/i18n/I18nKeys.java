@@ -987,30 +987,14 @@ public final class I18nKeys {
     /** 会话级 Agent 选择器：跳转设置页。 */
     public static final String UI_CHAT_AGENT_MANAGE = "ui.chat.agent_manage";
 
-    /** 权限档位选择器提示（§7.3）。 */
-    public static final String UI_CHAT_PERMISSION_PICKER = "ui.chat.permission_picker";
-    /** 权限档位：运行中不可切换的原因。 */
-    public static final String UI_CHAT_PERMISSION_LOCKED = "ui.chat.permission_locked";
-    /** 权限档位：受控档位说明脚注。 */
-    public static final String UI_CHAT_PERMISSION_FOOT = "ui.chat.permission_foot";
-    /** 权限档位：全放行时的警示脚注（不是鼓励文案）。 */
-    public static final String UI_CHAT_PERMISSION_FOOT_OPEN = "ui.chat.permission_foot_open";
-    /** 权限档位：逐次询问。 */
-    public static final String UI_CHAT_PERMISSION_ASK = "ui.chat.permission_ask";
-    /** 权限档位：逐次询问说明。 */
-    public static final String UI_CHAT_PERMISSION_ASK_DESC = "ui.chat.permission_ask_desc";
-    /** 权限档位：允许文件编辑。 */
-    public static final String UI_CHAT_PERMISSION_EDITS = "ui.chat.permission_edits";
-    /** 权限档位：允许文件编辑说明。 */
-    public static final String UI_CHAT_PERMISSION_EDITS_DESC = "ui.chat.permission_edits_desc";
-    /** 权限档位：全部放行。 */
-    public static final String UI_CHAT_PERMISSION_ALL = "ui.chat.permission_all";
-    /** 权限档位：全部放行说明。 */
-    public static final String UI_CHAT_PERMISSION_ALL_DESC = "ui.chat.permission_all_desc";
-    /** 权限档位：仅计划。 */
-    public static final String UI_CHAT_PERMISSION_PLAN = "ui.chat.permission_plan";
-    /** 权限档位：仅计划说明。 */
-    public static final String UI_CHAT_PERMISSION_PLAN_DESC = "ui.chat.permission_plan_desc";
+    /** Agent 模式选择器标题（§7.3）。 */
+    public static final String UI_CHAT_MODE_PICKER = "ui.chat.mode_picker";
+
+    /** Agent 模式选择器的通用底部说明。 */
+    public static final String UI_CHAT_MODE_FOOT = "ui.chat.mode_foot";
+
+    /** Agent 模式切换失败。 */
+    public static final String UI_CHAT_MODE_CHANGE_FAILED = "ui.chat.mode_change_failed";
 
     // ---- 页签管理 ----
     /** 页签栏：新建会话。 */

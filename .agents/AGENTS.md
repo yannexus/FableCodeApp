@@ -71,7 +71,7 @@
 |---|---|---|---|
 | A 规格漏读 | 只抄声明，不读注释 / 不列规则清单 / 不查 `hidden` 节点 | 命中带留白 ≥9px（写在注释里）、`.check-result` 默认 `hidden`（D-020）、`margin:0 auto` 只修了垂直没修水平（空态修两轮） | 只提「注释也是规格」，没要求把该区域**所有规则与 DOM 节点列成清单** |
 | B 平台等价缺失 | CSS 属性在 JavaFX 没有同名物，等价关系没建立 | `-fx-margin` 不存在（HB-040）、`flex:1`（空态）、`margin:0 auto`、`:active` 需手工置伪类（D-006）、`[hidden]` 要 visible+managed 双设、TextArea 内部三层底色（D-021） | 只散落记了 `flex:1` 与 `:active`，没有一张完整映射表（现补 §6.2） |
-| C 状态与优先级 | 层叠 / 伪类 / 焦点 / 来源优先级没对齐 | 基类 `:hover` 边框漏出、CSS(AUTHOR) 压过 Java setter（HB-038 / HB-027）、`:focused` 与 hover 叠加导致「时有时无」、同一属性双声明（D-017 附带） | 有「变体显式覆盖」，但没覆盖「同一属性两处声明」与「焦点态干扰」 |
+| C 状态与优先级 | 层叠 / 伪类 / 焦点 / 来源优先级没对齐 | 基类 `:hover` 边框漏出、CSS(AUTHOR) 压过 Java setter（HB-038 / HB-027）、`:focused` 与 hover 叠加导致「时有时无」、同一属性双声明（D-017 附带）、旧 RPC 响应覆盖已收到的 Agent 状态通知（HB-050） | 有「变体显式覆盖」，但没覆盖「同一属性两处声明」与「焦点态干扰」；协议驱动控件还需验证响应 / 通知先后顺序 |
 | D 布局职责错配 | 把布局引擎的活搬到 Java 手算，还把结果固化成约束 | 列宽写进 `minWidth` 正反馈（HB-035）、逐列 floor + 全量重设（HB-037 第一轮）、125% 像素吸附（HB-037 第二轮）、手算列线叠节点（HB-036） | 硬规则已覆盖，但**没要求先量 pref / width / outputScale 再改代码** |
 | E 验证方法缺陷 | 只拍静态常态 / 只看 fixture / 基线混批 / 不量数据 | `lookupAll` 布局前 0 命中（HB-033）、`.root` 字号全站重绘（HB-032）、生产入口是空壳（用户从 `App.java` 启动才发现）、`target/after` 混两批图差点误判 | 只写「出交互态图 + 三档缩放」，没写**验收入口清单、基线卫生、hidden 节点核对** |
 | F 横向扩散缺失 | 一条原型规则被多页 / 多组件复用，只修一个调用点 | `.settings-foot` 三页共享（D-017 / D-018）、`LucideIcon` 影响全站图标（HB-039）、`FRows` 覆盖 6 类行（D-006） | 没有「改一处 → 扫全部调用点」这个动作 |
@@ -95,7 +95,7 @@
 | `background: transparent`（输入控件放在带底色外壳内） | 同时覆盖节点自身 `-fx-control-inner-background` 与内部三层 `.scroll-pane` / `.viewport` / `.content`；三层规则特异性更高，漏了就露出 sunken | 输入区比外壳暗一档 | D-021 |
 | `:focus-within` | JavaFX 无此伪类，监听子节点 `focusedProperty()` 给外壳手工置同名伪类 | 聚焦时外框无反馈 | D-021 |
 | 浮层 `position:absolute` + 固定 `left` | 定位基准是最近的 positioned 祖先；多个锚点共用容器时按锚点 `offsetLeft` 动态对齐，别用固定值 | 第三个芯片的浮层停在容器最左边 | 2026-11-09 |
-| `.pop-item` 两行版式（标题 + 描述） | `PopoverItem.description(...)`：用 `Text` + `wrappingWidth` 绑**确定宽度**（绑容器 width 会循环撑宽浮层），高度交给布局自适应；固定高度会裁行、相邻档位重叠 | 描述被省略号截断 / 档位重叠 / 浮层被撑宽 | D-022（已收敛） |
+| `.pop-item` 两行版式（标题 + 描述） | `PopoverItem.description(...)`：可换行 Label 由 FFlex 分配文字列宽度，组件声明水平内容偏向，父布局先定宽再测高；不固定扣除未显示的图标 / 勾选空间 | 描述提前换行 / 裁字 / 相邻行重叠 | D-022、HB-051（已收敛） |
 | 浮层底部分隔线 + 脚注 | `addSeparator()` 与脚注的 `border-top` 二选一；两者都画就多一条线。共用组件时统一宽度与线数 | 某个浮层底部双线、三个浮层宽窄不一 | 2026-11-09 |
 | 控件尾部的 chevron / 图标 | 用 `LucideIcon` 作 graphic（含尺寸与描边色），不要用文本字符 `‹` / `>` 冒充；`GRAPHIC_ONLY` 时记得补 `setAccessibleText` | 箭头方向与形状都不对、无障碍文本丢失 | 2026-11-09 |
 | `margin: 0 auto` | 外层 `StackPane` + `Pos.TOP_CENTER`（ScrollPane 内容一律靠左上） | 宽窗口下整列贴左、与输入器不同轴 | 空态第二轮 |

@@ -1,5 +1,23 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-051 PopoverItem 描述提前换行：固定侧边扣宽与缺失水平内容偏向
+
+- **类型**：布局与几何 / 测量契约。
+- **现象**：Chat 模式浮层的描述远离右边框就换行；移除条目图标后仍如此。此前仅检查文字完整，漏查了文字列宽度；用户要求先修复换行，确认后再移除每项描述，通用底部说明应保留。
+- **排查过程**：组件测试复现 240px 浮层中文字列实际 212px，但 Text.wrappingWidth 仅 164px；180px 浮层为 152px 对 120px。替换为自动换行 Label 后宽度正确，但未声明水平内容偏向时行高仍按未换行高度测量；补齐内容偏向后窄宽与动态内容均通过。
+- **根因**：描述固定扣除 48px（假定图标 / 勾选 / 间距都存在），并设最小换行宽度 120px；这些值与实际 managed 子节点不符。Button 外壳未向父布局声明描述高度依赖宽度，不能仅替换文字节点。
+- **解法**：保留 Button 动作 / 键盘 / 无障碍语义，内部使用 FFlex.row，文字列 grow / shrink，图标 / 快捷键 / 勾选不压缩且隐藏时不占位；可换行 Label 使用分配的列宽，PopoverItem.getContentBias() 在描述显示时返回 HORIZONTAL。graphic 可用宽度扣除实际 insets，不再手写 16 / 48 / 120。恢复模式浮层通用脚注，暂不删除每项描述。
+- **验证**：PopoverItemDescriptionTest 覆盖无侧边内容、图标 / 勾选 / 快捷键动态出现与移除、180 / 240 / 336px 改宽、描述高度及行不重叠；原实现失败，修复后通过。全量排除 live 后 328 项（62 + 266）通过；三档缩放 Auto hover 图在 target/smoke/mode-wrap-20261119/after/，同批 before 图在相邻目录。未显示真实窗口。
+
+## HB-050 输入器模式切换后回跳：Agent 的旧 RPC 快照覆盖配置通知
+
+- **类型**：协议状态映射 / 异步时序。
+- **现象**：输入框底部原四档与 OpenCode 实际模式无关；接入实际模式后，Build → Plan 可切换，但恢复 Build 的 RPC 响应仍显示 Plan。
+- **排查过程**：先核对官方模式协议，替换本地 PermissionPolicy 映射；内存协议测试通过后用真实 OpenCode 建会话，不发送提示词，记录模式字段。发现新建声明 Build / Plan，切换响应与通知的 currentValue 可能不同；仅信任 RPC 响应的 live 断言失败。
+- **根因**：旧实现只改客户端策略；接入 RPC 的第一版又让 worker 无条件应用响应。reader 可能已收到 config_option_update 并发布新模式，随后 worker 才取得锁，把响应中的旧值覆盖回去。
+- **解法**：保存发请求前的模式状态引用；请求期间若通知已替换状态，就不再用响应覆盖。未收到更新时使用完整响应，后到通知继续同步。旧版 current_mode_update 同样优先于请求的乐观回填；UI 只呈现服务层确认值。
+- **验证**：`AcpSessionServiceTest.modeNotificationWinsOverStaleConfigResponse` 固定通知先到 / 旧响应后到；模式解析与 JavaFX 菜单点击 / 禁用 / 失败回填测试通过；全量 326 项通过，真实 OpenCode Build → Plan → Build 通过。模式字段证据 `app/target/test-logs/acp-live/session-modes.json`；未发送模型提示词。
+
 ## 2026-11-12 · Run 参数被 cwd 相对化清空
 
 - **类型**：协议语义映射 / 验证缺失。

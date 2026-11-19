@@ -152,8 +152,7 @@ final class SessionController {
         pane.setOnApproval(this::decide, this::cancelApproval);
         pane.setOnAgentSelected(this::selectAgent);
         pane.setOnModelSelected(service::selectModel);
-        pane.setOnPermissionModeChanged(this::applyPermissionMode);
-        applyPermissionMode(pane.permissionMode());
+        pane.setOnModeSelected(service::selectMode);
         // 有真实项目与可用 Agent 才预加载模型，不需要先发送消息。
         if (projectRoot != null && !pane.agentName().isBlank()) service.prepareAgent("");
     }
@@ -239,24 +238,9 @@ final class SessionController {
             return;
         }
         pane.setModelOptions(List.of(), "");
+        pane.setSessionModes(List.of(), "");
         pane.setSessionId("");
         service.prepareAgent(agentId);
-    }
-
-    /**
-     * 把 UI 权限档位落到真实审批策略：档位不是纯视觉状态。
-     *
-     * @param mode 档位
-     */
-    private void applyPermissionMode(SessionPane.PermissionMode mode) {
-        SessionPane.PermissionMode effective = mode == null
-                ? SessionPane.PermissionMode.EDITS : mode;
-        service.setPermissionPolicy(switch (effective) {
-            case ASK -> AcpSessionService.PermissionPolicy.ASK;
-            case EDITS -> AcpSessionService.PermissionPolicy.EDITS;
-            case ALL -> AcpSessionService.PermissionPolicy.ALL;
-            case PLAN -> AcpSessionService.PermissionPolicy.PLAN;
-        });
     }
 
     /**
@@ -432,8 +416,12 @@ final class SessionController {
                     emitActivity(started.agentName(), lastPrompt);
                 }
             }
-            case AcpSessionService.Event.Models models ->
-                    pane.setModelOptions(models.models(), models.current());
+            case AcpSessionService.Event.Models models -> {
+                pane.setModelOptions(models.models(), models.current());
+                pane.setSessionModes(models.modes(), models.currentMode());
+            }
+            case AcpSessionService.Event.ModeChangeFailed failed ->
+                    appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED));
             case AcpSessionService.Event.TextChunk chunk -> {
                 syncActivity();
                 clearThought();

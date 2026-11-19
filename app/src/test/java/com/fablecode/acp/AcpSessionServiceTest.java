@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.session.SessionMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -104,6 +105,100 @@ class AcpSessionServiceTest {
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
         assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /** 输入器模式来自 category=mode，切换使用真实配置 ID，拒绝时回填确认值。 */
+    @Test
+    void preparesAgentModesAndWritesConfigSelection() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + modeConfig("review") + "}");
+        var initial = (AcpSessionService.Event.Models) take();
+        assertEquals(List.of(new SessionMode("review", "Review", "Review before editing"),
+                new SessionMode("implement", "Implement", "Make changes")), initial.modes());
+        assertEquals("review", initial.currentMode());
+
+        service.selectMode("implement");
+        JsonNode change = request("session/set_config_option");
+        assertEquals("s1", change.at("/params/sessionId").asText());
+        assertEquals("team-mode", change.at("/params/configId").asText());
+        assertEquals("implement", change.at("/params/value").asText());
+        respond(change, "{\"configOptions\":" + modeConfig("implement") + "}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+
+        service.selectMode("review");
+        JsonNode denied = request("session/set_config_option");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + denied.path("id")
+                + ",\"error\":{\"code\":-32602,\"message\":\"Mode unavailable\"}}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+        assertEquals(new AcpSessionService.Event.ModeChangeFailed(), take());
+    }
+
+    /** 旧 Agent 的 availableModes 通过 session/set_mode 切换，并接受主动模式通知。 */
+    @Test
+    void legacyModesUseSetModeAndFollowAgentNotifications() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"modes\":{\"currentModeId\":\"plan\","
+                + "\"availableModes\":[{\"id\":\"plan\",\"name\":\"Plan\"},{\"id\":\"build\",\"name\":\"Build\"}]}}");
+        assertEquals("plan", ((AcpSessionService.Event.Models) take()).currentMode());
+        service.selectMode("build");
+        JsonNode change = request("session/set_mode");
+        assertEquals("build", change.at("/params/modeId").asText());
+        respond(change, "{}");
+        assertEquals("build", ((AcpSessionService.Event.Models) take()).currentMode());
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"plan\"}}}");
+        assertEquals("plan", ((AcpSessionService.Event.Models) take()).currentMode());
+    }
+
+    /** 完整配置通知替换模式列表；空列表清除控件，其他会话的通知不得污染当前值。 */
+    @Test
+    void configModeUpdatesReplaceDeclaredChoices() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + modeConfig("review") + "}");
+        take();
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"other\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[]}}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":" + modeConfig("implement") + "}}}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":[]}}}");
+        assertTrue(((AcpSessionService.Event.Models) take()).modes().isEmpty());
+    }
+
+    /** 模拟 Agent 的自定义模式列表，ID 不采用客户端原四档名称。 */
+    private static String modeConfig(String current) {
+        return "[{\"id\":\"team-mode\",\"name\":\"Team mode\",\"category\":\"mode\",\"type\":\"select\","
+                + "\"currentValue\":\"" + current + "\",\"options\":["
+                + "{\"value\":\"review\",\"name\":\"Review\",\"description\":\"Review before editing\"},"
+                + "{\"value\":\"implement\",\"name\":\"Implement\",\"description\":\"Make changes\"}]}]";
+    }
+
+    /** Agent 通知先到、RPC 响应仍含旧值时，旧响应不能覆盖已确认的新状态。 */
+    @Test
+    void modeNotificationWinsOverStaleConfigResponse() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + modeConfig("review") + "}");
+        take();
+        service.selectMode("implement");
+        JsonNode change = request("session/set_config_option");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":" + modeConfig("implement") + "}}}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+        respond(change, "{\"configOptions\":" + modeConfig("review") + "}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
     }
 
     /** 普通发送路径仍保持原有事件顺序。 */
@@ -340,7 +435,7 @@ class AcpSessionServiceTest {
                 + "\"sessionId\":\"sess_old\",\"update\":{\"sessionUpdate\":\"tool_call\","
                 + "\"toolCallId\":\"call_1\",\"title\":\"Read file\",\"kind\":\"read\","
                 + "\"status\":\"in_progress\",\"locations\":[{\"path\":\"/tmp/a.txt\"}]}}}");
-        respond(load, "{\"configOptions\":[]}");
+        respond(load, "{\"configOptions\":" + modeConfig("implement") + "}");
 
         List<AcpSessionService.Event> events = new ArrayList<>();
         AcpSessionService.Event event;
@@ -353,6 +448,8 @@ class AcpSessionServiceTest {
         assertTrue(events.contains(new AcpSessionService.Event.UserMessageChunk("old question")));
         assertTrue(events.contains(new AcpSessionService.Event.TextChunk("old answer")));
         assertTrue(events.stream().anyMatch(e -> e instanceof AcpSessionService.Event.ToolUpdated));
+        assertTrue(events.stream().anyMatch(e -> e instanceof AcpSessionService.Event.Models options
+                && options.currentMode().equals("implement") && options.modes().size() == 2));
         assertEquals("sess_old", service.currentSessionId());
     }
 

@@ -12,7 +12,7 @@
 .tm-item:active,
 .pop-item:active,
 .bp-item:active,
-.perm-pop .pop-item:active,
+.mode-pop .pop-item:active,
 .settings-nav .nav-item:active,
 .agent-table tbody tr:active td,
 .tool-row.expandable .tool-line:active,
@@ -20,6 +20,3 @@
 .cl:active{
   background:var(--sunken);
 }
-/* 危险选中行的选择器是 .perm-pop .pop-item.danger.on（0,4,0），高于上面的
-   .perm-pop .pop-item:active（0,3,0），需单独补：红调加深一档，同样是「比悬停再深」 */
-.perm-pop .pop-item.danger.on:active{background:rgb(var(--danger-rgb) / .16)}

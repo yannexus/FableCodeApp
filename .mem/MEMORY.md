@@ -96,11 +96,14 @@
 - **传输**：stdout 每行一个完整 JSON-RPC 2.0 对象（换行分隔），不是 `Content-Length` 分帧。
 - **`initialize` 字段**：ACP v1 官方字段为 `protocolVersion` / `clientCapabilities` / `clientInfo`（早期设计文档写成 `capabilities` / `info`，已在 `DESIGN.md` §6.3 修正）。OpenCode 2.x 实测接受该字段组合。
 - **`session/new`**：必须带绝对路径 `params.cwd` 与 `mcpServers`（可为空数组）；返回 `sessionId` 与 `configOptions`（模型 / 推理强度 / 模式）。
+- **输入器模式列表**（2026-11-19）：来自 configOptions 的 `category=mode` / `type=select`（缺类别仅兼容明确 id=mode），未提供 configOptions 时兼容 `modes.availableModes`；原固定 Ask / Edits / All / Plan 已移除。使用实际配置 ID + value 或 legacy modeId 切换，名称不翻译，无模式时隐藏；客户端审批默认 ASK，不由模式选择器改写。代码 / 资源统一 mode 命名；浮层无条目图标与条目描述，保留通用脚注、Agent 原始名称与选中勾，芯片保留中性锁图标。
+- **PopoverItem 换行**（2026-11-19，HB-051）：Button 外壳保留交互语义，内部 FFlex.row 分配侧边与可伸缩文字列，描述使用换行 Label；`getContentBias()` 在描述显示时返回 HORIZONTAL，让父布局先定宽再测高。不再固定扣除未显示的图标 / 勾选宽度，也不固定描述最小换行宽度。组件回归覆盖动态侧边内容与 180 / 240 / 336px 宽度。
+- **OpenCode 模式确认时序**（2026-11-19，HB-050）：实测提供 Build / Plan；set_config_option 响应可能仍是旧 currentValue，后续 config_option_update 才是新值。请求期间收到的配置通知不能被 worker 的旧响应覆盖。离线回归与无提示词真实 Build → Plan → Build 已通过。
 - **`session/prompt`**：`prompt` 必须是内容块数组，例如 `[{"type":"text","text":"..."}]`；结果返回 `stopReason`。**它没有客户端截止时间**：回合时长由模型与工具决定，固定超时只会让本地 future 失败而不会终止 Agent，必须靠 `session/cancel` 或连接关闭结束（2026-11-13 实测日志，HB-043）。
 - **`session/update`**：通知形态 `params.sessionId` + `params.update.sessionUpdate`；文本增量在 `update.content.text`。OpenCode 会把 `session.reasoning.delta` 映射为 `agent_thought_chunk`，`content.text` 是推理增量；历史回放同样会发，UI 只在实时回合使用、恢复时忽略（2026-11-13）。
 - **OpenCode 可用性**：`opencode acp`（无额外参数）可启动；未登录时也可用内置免费模型；`session/new` 默认模型由 CLI 决定。免费模型上游可能 503 并重试。
 - **Windows 启动**：npm 安装的 `opencode` 实际入口是 `opencode.cmd`，ProcessBuilder 需经 `cmd.exe /d /c`；已由 `PlatformCommandResolver` 处理并通过实测。
-- **实测用例**：`OpenCodeAcpLiveTest`（默认握手 + 建会话；`FABLECODE_LIVE_PROMPT=true` 时跑完整提示词往返）。
+- **实测用例**：`OpenCodeAcpLiveTest`（默认握手 + 建会话 + 模式切换 / 恢复；`FABLECODE_LIVE_PROMPT=true` 时跑完整提示词往返）。
 
 ## 日志子系统事实（M1-2，2026-10-26）
 

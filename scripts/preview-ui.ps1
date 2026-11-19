@@ -17,7 +17,7 @@ param(
 $validScenarios = @(
     "standard", "long", "running", "jump", "empty", "failed",
     "no-project", "no-sessions", "notes", "branch-error",
-    "permission", "permission-custom", "permission-none", "perm-open", "perm-plan",
+    "permission", "permission-custom", "permission-none", "mode-build", "mode-plan",
     "git", "git-clean", "git-norepo", "tabs", "drawer",
     "settings", "settings-agents", "settings-logging", "settings-git", "settings-about",
     "settings-readonly", "settings-dirty", "settings-invalid", "settings-empty",

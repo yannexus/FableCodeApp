@@ -6,7 +6,7 @@
      .btn-*      .btn 的子类，按「用途」命名；颜色与尺寸直接写在本类里，
                  不设 .btn-sm / .btn-xs / .btn-bare / .btn-danger 之类档位类
      .on   唯一选中态；.close / .warn / .copy 等修饰沿用旧名
-     .is-visible / .is-open-tab / .is-allow-all / .is-guarded  按语义拆分的状态
+     .is-visible / .is-open-tab  按语义拆分的状态
    状态色通过 --b-* 变量交给基类的 :hover/:active/:disabled 统一消费；
    子类只要给出变量值与自己的几何，不需要再写一遍状态选择器。
    小按钮类（.btn-mini / .btn-chip）只给文字色、边框色与几何，鼠标状态色一律继承基类，
@@ -246,7 +246,7 @@
 .tab:hover .btn-tclose,.tab.on .btn-tclose{opacity:1}
 .tab .btn-tclose svg{width:12px;height:12px}
 
-/* ---------- 输入器芯片（Agent 选择与权限档位共用同一组件） ---------- */
+/* ---------- 输入器芯片（Agent / 模型 / 模式选择共用同一组件） ---------- */
 /* 与 .btn-mini 同理：只给常态外观与几何，鼠标状态色继承 .btn 基类。 */
 .btn.btn-chip{
   /* 不写 --b-bg：继承 .btn 的 var(--raised)。显式写 transparent 会透出 .composer 的
@@ -256,11 +256,6 @@
   font-size:12px;font-weight:400;gap:5px;white-space:nowrap;
 }
 .btn.btn-chip svg{width:13px;height:13px;color:var(--text-3)}
-/* 档位只改常态边框变量，不写 border-color 属性，避免压过 :hover 的状态色 */
-.btn.btn-chip.is-guarded{--b-bd:var(--warning-border)}
-.btn.btn-chip.is-guarded svg{color:var(--warning-text)}
-.btn.btn-chip.is-allow-all{--b-bd:var(--danger-border)}
-.btn.btn-chip.is-allow-all svg{color:var(--danger-text)}
 
 /* ============================================================
    上下文覆盖：只能改「取值」，不能改状态机制。

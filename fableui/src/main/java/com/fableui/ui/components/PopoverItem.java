@@ -1,17 +1,16 @@
 package com.fableui.ui.components;
 
+import com.fableui.ui.layout.FFlex;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
+import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.scene.text.Text;
 
 /**
  * 浮层选项行：图标 + 标题（+ 可选描述）+ 快捷键 / 勾选。
@@ -19,8 +18,8 @@ import javafx.scene.text.Text;
  * <p>
  * 它是 {@link Button} 的子类，点击、空格 / 回车、禁用语义直接复用 JavaFX；
  * 单行时固定 30 高，调用 {@link #description(String)} 后切成两行自适应高度
- * （原型 {@code .perm-pop .pop-item} 的标题 + 行为说明版式）。
- * 三个输入器浮层（Agent / 模型 / 权限档位）与 {@link FSelect} 共用这一个组件，
+ * （原型 {@code .mode-pop .pop-item} 的标题 + 描述版式）。
+ * 三个输入器浮层（Agent / 模型 / 模式）与 {@link FSelect} 共用这一个组件，
  * 不另造菜单行类。
  * </p>
  *
@@ -45,12 +44,6 @@ public class PopoverItem extends Button {
    */
   private static final double MIN_WIDTH = 150;
 
-  /** 左右内边距合计（与 base.css 的 0 8 对应）。 */
-  private static final double HORIZONTAL_PADDING = 16;
-
-  /** 描述换行宽度要扣掉的侧边占位（图标 + 勾选 + 间距）。 */
-  private static final double DESCRIPTION_SIDE_SPACE = 48;
-
   /** 图标槽。 */
   private final StackPane iconSlot = new StackPane();
 
@@ -60,8 +53,8 @@ public class PopoverItem extends Button {
   /** 标题。 */
   private final Label title = new Label();
 
-  /** 描述（可选，两行版式时显示）；Text 的 wrappingWidth 绑定容器宽度后才会换行。 */
-  private final Text description = new Text();
+  /** 描述（可选），由文字列分配宽度并自动换行。 */
+  private final Label description = new Label();
 
   /** 快捷键。 */
   private final Label shortcut = new Label();
@@ -70,7 +63,7 @@ public class PopoverItem extends Button {
   private final Label check = new Label("\u2713");
 
   /** 内容容器。 */
-  private final HBox content = new HBox(8);
+  private final FFlex content = FFlex.row().gap(8).align(FFlex.Align.CENTER).fillCrossAxis(false);
 
   /** 是否可勾选。 */
   private boolean checkable;
@@ -111,36 +104,37 @@ public class PopoverItem extends Button {
     title.setMaxWidth(Double.MAX_VALUE);
 
     description.getStyleClass().add("f-popover-item-desc");
-    // 绑 content 的 prefWidth（确定值）而不是 textBox.width：后者会与 Text 的
-    // prefWidth 互相影响，形成循环把浮层撑宽。
-    description.wrappingWidthProperty().bind(
-        Bindings.max(120, content.prefWidthProperty().subtract(DESCRIPTION_SIDE_SPACE)));
+    description.setWrapText(true);
+    description.setMinWidth(0);
+    description.setMaxWidth(Double.MAX_VALUE);
     description.setVisible(false);
     description.setManaged(false);
 
     textBox.getStyleClass().add("f-popover-item-text");
-    // HBox 的 fillHeight 默认会把 textBox 拉到整行高；VBox 默认顶部对齐，
-    // 单行条目的标题就会贴在上沿、下方留白明显偏大。单行时让内容居中，
-    // 两行版式在 description() 里改回顶部对齐（标题 + 描述仍需自上而下排）。
+    textBox.setMinWidth(0);
     textBox.setAlignment(Pos.CENTER_LEFT);
     textBox.getChildren().addAll(title, description);
-    HBox.setHgrow(textBox, Priority.ALWAYS);
+    FFlex.setGrow(textBox, 1);
+    FFlex.setShrink(textBox, 1);
+    FFlex.setShrink(iconSlot, 0);
 
     shortcut.getStyleClass().add("f-popover-item-shortcut");
     shortcut.setVisible(false);
     shortcut.setManaged(false);
+    FFlex.setShrink(shortcut, 0);
 
     check.getStyleClass().add("f-popover-item-check");
     check.setVisible(false);
     check.setManaged(false);
+    FFlex.setShrink(check, 0);
 
     content.getStyleClass().add("f-popover-item-content");
-    content.setAlignment(Pos.CENTER_LEFT);
-    content.getChildren().addAll(iconSlot, textBox, shortcut, check);
+    content.add(iconSlot, textBox, shortcut, check);
     content.setMouseTransparent(true);
     // Button 不会自动把 graphic 拉到整行宽；绑定到按钮内容宽，快捷键 / 勾选才会贴右。
-    content.prefWidthProperty().bind(
-        Bindings.max(0, widthProperty().subtract(HORIZONTAL_PADDING)));
+    content.prefWidthProperty().bind(Bindings.createDoubleBinding(
+        () -> Math.max(0, getWidth() - snappedLeftInset() - snappedRightInset()),
+        widthProperty(), insetsProperty()));
 
     setGraphic(content);
     setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
@@ -181,7 +175,7 @@ public class PopoverItem extends Button {
   }
 
   /**
-   * 设置描述文案；非空时切成两行自适应高度（原型权限档位版式）。
+   * 设置描述文案；非空时按文字列宽度换行并自适应高度。
    *
    * @param text 描述文案；null / 空表示回到单行
    * @return this
@@ -194,8 +188,6 @@ public class PopoverItem extends Button {
     textBox.setAlignment(twoLine ? Pos.TOP_LEFT : Pos.CENTER_LEFT);
     if (twoLine) {
       getStyleClass().add("f-popover-item-two-line");
-      // Text 已按 wrappingWidth 换行，prefHeight 能算准，直接交给布局引擎自适应；
-      // 固定高度会裁掉第三行、导致相邻档位重叠。
       setMinHeight(Region.USE_PREF_SIZE);
       setPrefHeight(Region.USE_COMPUTED_SIZE);
       setMaxHeight(Double.MAX_VALUE);
@@ -266,6 +258,12 @@ public class PopoverItem extends Button {
    */
   public Label label() {
     return title;
+  }
+
+  /** 描述开启换行时，父布局须先分配宽度再测量行高。 */
+  @Override
+  public Orientation getContentBias() {
+    return description.isManaged() ? Orientation.HORIZONTAL : super.getContentBias();
   }
 
   /**

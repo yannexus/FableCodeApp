@@ -190,36 +190,27 @@
 .model-pop .pop-item.on{background:var(--accent-soft);color:var(--text)}
 .model-foot{font-size:11px;color:var(--text-3);padding:6px 8px 2px;line-height:1.45}
 
-/* ---------- Permission mode picker (§7.3：会话级权限档位) ----------
-   档位来自 Agent 在 session/new 里声明的模式，不写死；应用只负责呈现与回传 modeId。 */
-.perm-pop{width:336px;padding:5px}
-.perm-pop .pop-title{font-size:11px;color:var(--text-3);padding:6px 8px 4px}
-/* 权限档位条目统一用 .pop-item；两行版式由 .perm-pop 上下文覆盖，
+/* ---------- Agent mode picker (§7.3：会话级 Agent 模式) ----------
+   模式来自 Agent 声明，不写死；应用只负责呈现与回传 modeId。 */
+.mode-pop{width:240px;padding:5px}
+.mode-pop .pop-title{font-size:11px;color:var(--text-3);padding:6px 8px 4px}
+/* 模式条目统一用 .pop-item；两行版式由 .mode-pop 上下文覆盖，
    否则基类固定的 30px 高度会把描述行裁掉。hover / 选中态取 .pop-item 的通用规则。
    注意：.pi-* 子元素都自设 color，父级 .pop-item:hover 的 color 传不下来，
    所以标题 / 描述必须显式跟随 hover 提亮，才能与单行 .pop-item 行为一致。 */
-.perm-pop .pop-item{
+.mode-pop .pop-item{
   align-items:flex-start;height:auto;padding:7px 8px;
 }
-.perm-pop .pop-item .pi-ic{flex:none;margin-top:1px;width:14px;height:14px;color:var(--text-3)}
-.perm-pop .pop-item .pi-main{flex:1;min-width:0}
-.perm-pop .pop-item .pi-t{font-size:12.5px;color:var(--text-2)}
-.perm-pop .pop-item .pi-d{margin-top:2px;font-size:11px;line-height:1.45;color:var(--text-3)}
+.mode-pop .pop-item .pi-t{font-size:12.5px;color:var(--text-2)}
 /* 与 .pop-item:hover{color:var(--text)} 对齐：标题提亮到 --text，描述跟着亮一档；
-   图标同 .pop-item svg 保持 --text-3 / .on 的强调色不变。写在 .on 规则之前，
-   .on 与 .danger.on 的标题色特异性更高或同值，不会被覆盖。 */
-.perm-pop .pop-item:hover .pi-t,
-.perm-pop .pop-item.is-active .pi-t{color:var(--text)}
-.perm-pop .pop-item:hover .pi-d,
-.perm-pop .pop-item.is-active .pi-d{color:var(--text-2)}
-.perm-pop .pop-item.on{background:var(--accent-soft)}
-.perm-pop .pop-item.on .pi-t{color:var(--text)}
-.perm-pop .pop-item.on .pi-ic{color:var(--accent)}
-/* 全放行不是「更好的选择」：选中态用危险色描边，不鼓励 */
-.perm-pop .pop-item.danger.on{background:var(--danger-soft);box-shadow:inset 0 0 0 1px var(--danger-border)}
-.perm-pop .pop-item.danger.on .pi-t,.perm-pop .pop-item.danger.on .pi-ic{color:var(--danger-text)}
-.perm-pop .pop-item .pi-check{margin-left:auto;align-self:center;width:13px;height:13px;color:var(--accent)}
-.perm-foot{border-top:1px solid var(--border);padding:6px 8px;font-size:10.5px;line-height:1.45;color:var(--text-3)}
+   写在 .on 规则之前，选中态标题色不会被覆盖。 */
+.mode-pop .pop-item:hover .pi-t,
+.mode-pop .pop-item.is-active .pi-t{color:var(--text)}
+.mode-pop .pop-item.on{background:var(--accent-soft)}
+.mode-pop .pop-item.on .pi-t{color:var(--text)}
+.mode-pop .pop-item .pi-check{margin-left:auto;align-self:center;width:13px;height:13px;color:var(--accent)}
+/* 模式浮层通用脚注，与条目自身的描述分别呈现。 */
+.mode-foot{border-top:1px solid var(--border);padding:6px 8px;font-size:10.5px;line-height:1.45;color:var(--text-3)}
 
 /* ---------- Auxiliary drawer ---------- */
 .drawer{flex:none;height:200px;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--surface);position:relative}

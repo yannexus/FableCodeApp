@@ -142,19 +142,11 @@
     -fx-stroke: -fx-fableui-text-placeholder;
 }
 
-.fx-perm-guarded {
-    -fx-border-color: -fx-fableui-warning-border;
-}
+/* Agent 模式芯片使用统一中性图标。 */
+.fx-mode-chip-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
-.fx-perm-open {
-    -fx-border-color: -fx-fableui-danger-border;
-}
-
-.fx-perm-chip-icon { -fx-stroke: -fx-fableui-text-placeholder; }
-.fx-perm-guarded .fx-perm-chip-icon { -fx-stroke: -fx-fableui-text-warning; }
-.fx-perm-open .fx-perm-chip-icon { -fx-stroke: -fx-fableui-text-danger; }
-
-.fx-perm-foot,
+/* 模式与模型浮层共用的底部说明。 */
+.fx-mode-foot,
 .fx-model-foot {
     -fx-padding: 6 8;
     -fx-font-size: 10.5px;

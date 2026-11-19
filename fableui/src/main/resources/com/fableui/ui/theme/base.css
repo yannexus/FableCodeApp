@@ -1764,7 +1764,7 @@
     -fx-text-fill: -fx-fableui-accent-text;
 }
 
-/* 两行版式（原型 .perm-pop .pop-item：标题 + 行为说明） */
+/* 两行版式（原型 .mode-pop .pop-item：标题 + 描述） */
 .f-popover-item-two-line {
     -fx-padding: 7 8 7 8;
 }
@@ -1775,17 +1775,13 @@
 
 .f-popover-item-desc {
     -fx-font-size: 11px;
-    -fx-fill: -fx-fableui-text-placeholder;
+    -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
 .f-popover-item:hover .f-popover-item-desc,
 .f-popover-item:focused .f-popover-item-desc,
 .f-popover-item:active-item .f-popover-item-desc {
-    -fx-fill: -fx-fableui-text-secondary;
-}
-
-.f-popover-item-content {
-    -fx-alignment: center-left;
+    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 .f-popover-separator {

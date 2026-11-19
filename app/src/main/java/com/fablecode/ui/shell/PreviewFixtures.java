@@ -43,6 +43,13 @@ import java.util.Map;
  */
 public final class PreviewFixtures {
 
+  /** 预览模拟 Agent 声明的数据；生产仅使用 ACP 返回的列表。 */
+  public static List<com.fablecode.session.SessionMode> sessionModes() {
+    return List.of(
+        new com.fablecode.session.SessionMode("build", "Build", "Make changes using the agent's configured tools."),
+        new com.fablecode.session.SessionMode("plan", "Plan", "Explore and plan before making changes."));
+  }
+
   /** 原型里的当前分支（不翻译）。 */
   private static final String CURRENT_BRANCH = "feature/acp-session";
 

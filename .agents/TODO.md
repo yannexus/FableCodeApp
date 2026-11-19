@@ -13,12 +13,23 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
-## 2026-11-18 · ACP v2 权限列表与 sticky 决策（第十二轮）
+## 2026-11-19 · 先修复模式条目描述换行，再确认移除
 
-- [ ] 实现 ACP v2 权限 RPC：`session/list_permissions` / `session/clear_permission`（消费端 `AcpClient` 侧）。
-- [ ] 权限列表对齐 agent：审批 UI / 自动决策的选项来源收敛到 agent 实际 `session/request_permission` 的 options，客户端硬编码策略（ASK / EDITS / ALL / PLAN）降级为决策层。
-- [ ] 验证：目标用例 + 全量测试（排除 `OpenCodeAcpLiveTest`）；`check-i18n.ps1` 通过。
-- [ ] 后续：真窗口人工走查；在有 OpenCode 环境时复验 `OpenCodeAcpLiveTest`。
+- [x] `fableui/src/main/java/com/fableui/ui/components/PopoverItem.java` 移除固定侧边扣宽，采用 Button + FFlex.row + 换行 Label，声明水平内容偏向；`PopoverItemDescriptionTest.java` 验证无图标、可选侧边内容与 180 / 240 / 336px 宽度，完整高度及不重叠。
+- [x] `SessionPane.java`、i18n 与 HTML 原型恢复浮层通用脚注，保留每项描述与已移除的条目图标状态；全量排除 live 后 328 项通过，i18n / diff 检查通过，三档缩放离屏 hover 图在 `target/smoke/mode-wrap-20261119/after/`。
+- [x] 用户确认换行效果后移除每个 item 的描述；保留 popover 底部通用文案。模式选择回归确认列表仅含标题 / 勾选和脚注。
+
+## 2026-11-19 · Chat 输入框下方模式列表对应 Agent（第十二轮）
+
+- [x] 首次截图追改：`SessionPane.java` 及调用方统一 mode 命名，删除条目图标与旧档位样式 / i18n；原型与 `scripts/preview-ui.ps1` 改用 `mode-build` / `mode-plan`。此前误删的通用脚注已在后续换行修复中恢复；首轮定向 3 项与离屏图证据保留在 `target/smoke/mode-cleanup-20261119/`。
+- [x] 按用户澄清收口到输入器下方的选择器；取消原固定四档与 `PermissionPolicy` 映射：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java`、`SessionController.java`。默认客户端 ASK，选择真实 Agent 模式才发送 RPC。
+- [x] 模式数据与切换：`app/src/main/java/com/fablecode/acp/AcpModeState.java`、`AcpClient.java`、`AcpSessionService.java` 优先 configOptions，兼容 legacy modes；新建 / 历史加载 / 通知更新同步列表与当前值，失败回填，通知优先于旧响应。
+- [x] 原型 / 预览同步：`design/ui-prototype.html`、`design/prototype/js/design-06-agent-picker.js`、`app/src/main/java/com/fablecode/ui/shell/PreviewFixtures.java` 仅用 Build / Plan 示例，生产不注入 fixture。
+- [x] 回归：`AcpModeStateTest.java`、`AcpSessionServiceTest.java`、`SessionModePickerTest.java` 覆盖任意 ID / 名称、两种切换 RPC、通知优先、失败、历史回填、菜单点击与禁用 / 隐藏。全量排除 live 后 326 项 / 0 失败，i18n 扫描通过。
+- [x] 真实 OpenCode：`OpenCodeAcpLiveTest.initializesAndCreatesSession` 握手 + 建会话 + Build → Plan → Build 通过，不发送提示词；证据 `app/target/test-logs/acp-live/session-modes.json`。离屏 100% / 125% / 150% hover、Build 与生产空态图在 `target/smoke/modes-20261119/`。
+- [ ] 后续：真窗口人工交互走查、浅色主题；本轮未验证模型提示词 / 工具权限往返。
+
+历史的 `session/list_permissions` / `session/clear_permission` 是 Chump 扩展，官方 ACP v2 schema 未定义，撤销误记的标准协议待办。本轮不升级 ACP v2、不实现 sticky 清单。
 
 ## 2026-11-18 · Fetch 工具分类（第十一轮）
 

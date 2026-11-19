@@ -258,6 +258,15 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 恢复历史会话使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件重建消息列；响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
 - `agent_thought_chunk` 提供推理增量，仅用于实时回合中工具组总行的临时思考态；不写入消息历史、不落日志，`session/load` 回放时不展示。
 
+### 6.4 输入器的 Agent 模式
+
+- Chat 输入框下方原「权限档位」选择器展示 Agent 实际声明的会话模式，不使用固定 Ask / Edits / All / Plan 枚举，也不修改客户端审批策略。逐次审批仍按 Agent 请求展示，客户端默认 ASK。
+- 选择器统一采用 mode 命名；浮层展示 Agent 名称与选中勾，取消条目图标和条目描述，保留底部通用说明；外观见 UI_DESIGN.md §7.3。
+- `session/new` / `session/load` 提供 `configOptions` 时，优先使用 `category=mode`、`type=select` 项；缺少 category 时仅兼容明确的 `id=mode`。配置 ID 与选项 value 均取 Agent 原值，名称 / 说明保留原文；分组展开展示。不根据名称猜测权限范围、风险颜色或当前值。
+- 声明了 `configOptions` 就以它为准；未声明时兼容 `modes.availableModes` / `currentModeId`。前者通过 `session/set_config_option(sessionId, configId, value)` 切换，后者通过 `session/set_mode(sessionId, modeId)` 切换。
+- 选择后保留最后确认值并暂时禁用发送 / 模式切换；Agent 响应后回填实际值，失败保留确认值并显示错误。`config_option_update` 完整替换模型与模式配置，`current_mode_update` 同步旧版当前模式；切换 Agent 清空旧列表，不支持模式时控件隐藏且不占位。
+- 当前连接仍协商 ACP v1，本任务不升级协议版本。官方 [v2 schema](https://agentclientprotocol.com/protocol/v2/schema.md) 未定义 `session/list_permissions` / `session/clear_permission`；历史待办中的 Chump 扩展不能当作 ACP 标准或 OpenCode 能力。
+
 ## 7. OpenCode 首个适配器
 
 首期优先验证 OpenCode 的 ACP 启动方式。启动定义来自应用根目录（`~/.fablecode`，可被 `-Dfablecode.home` 覆盖）下的 `acp/acp.json`；程序不内置任何 Agent 配置，该文件缺失或非法时 `agents` 为空、只记 WARN（设置页显示空态），Agent 由用户在设置页手动添加。示例条目如下：

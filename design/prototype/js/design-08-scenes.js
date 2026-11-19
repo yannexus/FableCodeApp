@@ -36,7 +36,7 @@
 
     resetApproval();
     setRunState(false);
-    applyPermMode(s.permMode || 'edits');
+    applyAgentMode(s.agentMode || 'build');
 
     if (name === 'empty') {
       sbText.textContent = 'Ready · no messages yet';

@@ -26,6 +26,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -79,7 +80,7 @@ class OpenCodeAcpLiveTest {
     }
 
     /**
-     * 验证协议握手与会话创建。
+     * 验证协议握手、会话创建与实际模式切换；不发送提示词、不产生模型费用。
      */
     @Test
     void initializesAndCreatesSession() throws Exception {
@@ -88,7 +89,14 @@ class OpenCodeAcpLiveTest {
                 PlatformCommandResolver.findExecutable(agent.command()).isPresent(),
                 "opencode CLI not found on PATH; skipping live ACP test");
 
+        List<AcpModeState> modeUpdates = new CopyOnWriteArrayList<>();
+        LinkedBlockingQueue<AcpModeState> confirmedModes = new LinkedBlockingQueue<>();
         try (AcpClient client = AcpClient.launch(agent, PROJECT_DIR, update -> {
+            if ("config_option_update".equals(update.kind())) {
+                AcpModeState state = AcpModeState.parse(update.update().get("configOptions"), null);
+                modeUpdates.add(state);
+                confirmedModes.offer(state);
+            }
         })) {
             AcpInitializeResult initialize = client.initialize();
             assertEquals(1, initialize.protocolVersion(), "ACP protocol version");
@@ -98,6 +106,26 @@ class OpenCodeAcpLiveTest {
             AcpSession session = client.newSession(PROJECT_DIR);
             assertFalse(session.sessionId().isBlank(), "sessionId");
             assertNotNull(session.configOptions(), "configOptions");
+            AcpModeState initial = AcpModeState.parse(session.configOptions(), session.modes());
+            assertFalse(initial.modes().isEmpty(), "OpenCode should advertise its session modes");
+            String alternate = initial.modes().stream().map(mode -> mode.id())
+                    .filter(id -> !id.equals(initial.current())).findFirst().orElseThrow();
+            AcpModeState changed;
+            AcpModeState restored;
+            AcpModeState confirmed;
+            try {
+                changed = switchMode(client, session.sessionId(), initial, alternate);
+                assertEquals(alternate, changed.current(), "agent-confirmed mode");
+            } finally {
+                restored = switchMode(client, session.sessionId(), initial, initial.current());
+                confirmed = initial.current().equals(restored.current()) ? restored
+                        : awaitMode(confirmedModes, initial.current());
+            }
+            Files.createDirectories(LOG_DIR);
+            new ObjectMapper().writeValue(LOG_DIR.resolve("session-modes.json").toFile(),
+                    Map.of("initial", initial, "changed", changed, "restored", restored,
+                            "notifications", modeUpdates));
+            assertEquals(initial.current(), confirmed.current(), "restored mode notification");
         }
 
         assertTrue(LogSystem.awaitIdle(3_000L), "log writer should drain");
@@ -107,6 +135,27 @@ class OpenCodeAcpLiveTest {
         assertTrue(acpLog.contains("response_matched"), acpLog);
         String processLog = readNewestLog("process");
         assertTrue(processLog.contains("process_started"), processLog);
+    }
+
+    /** OpenCode 的 RPC 可能返回旧快照，等待后续配置通知确认实际模式。 */
+    private static AcpModeState awaitMode(LinkedBlockingQueue<AcpModeState> updates, String expected)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            AcpModeState state = updates.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            if (state == null) break;
+            if (expected.equals(state.current())) return state;
+        }
+        throw new AssertionError("Agent did not confirm mode: " + expected);
+    }
+
+    /** 按 Agent 声明的协议来源切换，不猜测模式或配置 ID。 */
+    private static AcpModeState switchMode(AcpClient client, String sessionId, AcpModeState state, String mode) {
+        if (state.configId().isEmpty()) {
+            client.setMode(sessionId, mode);
+            return state.withCurrent(mode);
+        }
+        return AcpModeState.parse(client.setConfigOption(sessionId, state.configId(), mode), null);
     }
 
     /**

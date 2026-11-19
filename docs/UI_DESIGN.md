@@ -224,10 +224,9 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
 
 **选中态只有 `.on` 一个类名**（2026-11-06 统一）：页签、会话、文件行、列表项、表格行、活动栏、状态栏、
 导航、开关、分段控件、浮层条目一律用它；`.active` / `.current` / `.sel` 已废弃。`.open` 一词三义已拆开：
-`.is-visible`（弹窗显示）、`.is-open-tab`（该会话 / 文件已在页签打开）、`.is-allow-all`（权限全放行），
-权限受限档位为 `.is-guarded`。
+`.is-visible`（弹窗显示）、`.is-open-tab`（该会话 / 文件已在页签打开）；模式芯片不附加权限档位修饰类。
 **可点击行的按下态集中在 `10-interactions.css`**（必须最后加载才压得过各组件的 `:hover`）：会话、页签、
-菜单项、浮层条目、权限档位、设置导航、表格行、可展开工具行、
+菜单项、浮层条目、设置导航、表格行、可展开工具行、
 活动行 `.act-line`、日志行 `.log-line`、代码行 `.cl` 一律 `:active{background:var(--sunken)}`——比悬停再深一档。
 **文件树与历史会话列表例外**：文件行、目录行与历史会话行没有独立 pressed 底色，只保留 hover 与选中背景；选中优先于 hover，按住 / 释放不改变背景，移出后按是否选中恢复选中或默认背景。JavaFX 这些行不接入 `FRows.install`，原型不声明对应 `:active` 底色。
 **除文件树例外外，按下态一律比悬停再深一档（2026-11-10 更正）**：按下底色统一取 `-fx-fableui-surface-pressed`，
@@ -282,28 +281,25 @@ M / A / D / U 四种状态都给出实例行（含同一文件同现两组、未
 
 **Git 改动文件行 `.git-file` 是只读展示，不参与可点击行**：无 hover、无 `:active`、无选中态，
 状态字母 / 文件名 / 目录只用于阅读；分组标题的折叠仍可点击。
-两条例外：`.perm-pop .pop-item.danger.on` 的选中态特异性（0,4,0）高于通用 `:active`（0,3,0），
-需单独补 `rgb(var(--danger-rgb) / .16)`（红调加深，不能变回灰底，否则「全放行」的风险色在按下瞬间消失）；
-`.segmented button` 的悬停规则要排除 `.on`，选中段悬停时保持强调底色。
+例外：`.segmented button` 的悬停规则要排除 `.on`，选中段悬停时保持强调底色。
 改名只动类名、不动取值，7 个评审场景截图与改名前后逐字节一致。
 
 **面板底色与行悬停底色统一**：所有承载可点击行的浮层 / 弹窗面板
-（`.popover` / `.branch-pop` / `.tab-menu` / `.agent-pop` / `.perm-pop` / `.modal` / `.modal-actions`）
+（`.popover` / `.branch-pop` / `.tab-menu` / `.agent-pop` / `.mode-pop` / `.modal` / `.modal-actions`）
 底色统一为 `--surface` `#1c1d22`；所有可点击行（`.pop-item` / `.bp-item` / `.tm-item` /
-`.seg-choice button`，含 `.perm-pop` 内的两行档位条目）的 `:hover` 底色统一为 `var(--raised)` `#23252c`，正好亮一档。
-**悬停文字色必须同步提亮**：`.pop-item:hover` 把 `color` 从 `--text-2` 提到 `--text`；两行档位条目的
-标题 / 描述由 `.pi-t` / `.pi-d` 自设颜色，父级 `color` 传不下来，须由 `.perm-pop .pop-item:hover .pi-t/.pi-d`
-显式提亮到 `--text` / `--text-2`。图标同 `.pop-item svg` 保持次要色，`.on` / `.danger.on` 的强调色优先。
+`.seg-choice button`，含 `.mode-pop` 内的两行模式条目）的 `:hover` 底色统一为 `var(--raised)` `#23252c`，正好亮一档。
+**悬停文字色必须同步提亮**：`.pop-item:hover` 把 `color` 从 `--text-2` 提到 `--text`；两行模式条目的
+标题 / 描述由 `.pi-t` / `.pi-d` 自设颜色，父级 `color` 传不下来，须由 `.mode-pop .pop-item:hover .pi-t/.pi-d`
+显式提亮到 `--text` / `--text-2`。其他浮层的图标同 `.pop-item svg` 保持次要色，`.on` 的强调色优先。
 按钮 hover 是唯一例外：`.btn` 常态填充即 `--raised`，必须再亮一档 `#2a2d35`（经 `--b-bg-h`）。
 原因：面板用 `--raised` 时行 hover 同色不可见；压到 `--surface` 后一个 hover 值即可全局成立。
 JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-background` `#1C1D22`，与此处一致。
 表格行 / 代码行的白叠加属另一类手法。
-**小按钮不另设状态色，也不另设常态底色**：`.btn-mini` 与 `.btn-chip`（Agent 选择与权限档位共用）
+**小按钮不另设状态色，也不另设常态底色**：`.btn-mini` 与 `.btn-chip`（Agent / 模型 / 模式选择共用）
 只声明文字色 / 边框色与几何；`--b-bg` 不写，继承 `.btn` 的 `var(--raised)` #23252c，
 `:hover` / `:active` / `[disabled]` 也全部继承 `.btn` 基类；不得再写 `:hover` 规则或覆盖
 `--b-*-h` / `--b-*-a`。原因：显式写 `transparent` 会透出面板底色并保留一圈描边，看起来仍像有底，
 且 hover 时从透明突然跳到 `#2a2d35` 实心底，视觉不连续。
-档位修饰（`.is-guarded` / `.is-allow-all`）只改 `--b-bd` 变量，不写 `border-color` 属性。
 
 **按钮类组件不绘制焦点框**（2026-11-12 用户决策）：`FButton`（文字、图标+文字及纯图标模式，含 `BARE`、主操作、危险操作及所有 `.btn` 原型变体）在鼠标点击与键盘 Tab 下都不加描边、光晕或 outline。输入框、可聚焦行、浮层条目等非按钮控件仍保留各自的焦点提示，避免用键盘时丢失位置。
 
@@ -497,17 +493,18 @@ New session 只追加页签、不关闭旧页签。
 - 决定后审批块就地收起为结果行（Allowed once / Always allowed / Rejected / Cancelled），保留在会话中供回溯；不弹成功 toast，不把结果伪装成 Agent 消息。
 - 审计由服务层记录；UI 不记录完整命令、敏感参数或用户内容。
 
-### 7.3 会话级权限档位
+### 7.3 会话级 Agent 模式
 
-审批是**逐次**的门禁；档位是**会话范围**的默认策略。两者并存：档位决定「要不要问」，审批块决定「这次允不允许」。
+输入框下方的选择器必须与 Agent 实际模式对应；逐次审批是独立的请求流程。
 
-- 位置：输入器操作栏，紧挨在会话级 Agent 选择器**右侧**。芯片形如 `🔒 Allow file edits ⌄`，图标与文字同时表达档位，不只靠颜色。
-- 档位列表**由 Agent 声明**（ACP 的 `session/new` 返回模式，或 HTTP 适配器的等价配置），应用只呈现与回传 `modeId`，**不写死档位名**，也不按名称猜语义。首期原型示例四档：`Ask every time` / `Allow file edits` / `Allow everything` / `Plan only`。
-- 每一项给出一句后果说明（会/不会弹审批、能做什么）。**`Allow everything` 用危险语义**：选中态是危险色描边与警示图标，不是成功绿；选中后芯片与面板底部都换成警示文案（`Nothing will prompt in this session`），提醒用户当前不再逐次确认。
-- 运行中 / 等待审批 / 取消中**不可改档位**（进程已起，中途改规则等于悄悄放宽后续请求）；芯片禁用并提示先 Stop。与 Agent 选择器同一约束。
-- 与 Agent 选择器共用输入器同一角落的浮层锚点，因此两者**互斥展开**：打开一个必须收起另一个，不允许叠在一起。
-- 切换档位只影响**后续**请求，不追溯已发出的审批；不弹成功 toast（与 §9.3 一致）。切换后状态栏不新增常驻项。
-- 能力不支持时该控件**不出现**（Agent 未声明任何模式），由空态或设置页引导，不画一个点不动的下拉。
+- 位置：输入器操作栏，Agent / 模型选择器之后。标题为 `Agent mode`，芯片显示 Agent 确认的名称，统一中性锁图标；未知当前 ID 原样显示，不擅自选第一项。
+- 列表来源为 `configOptions` 的 mode 类别（优先）或旧版 `modes.availableModes`，名称 / 描述不翻译，不写死四档。预览仅用 Build / Plan 示例，不向生产注入 fixture。
+- 浮层条目展示 Agent 原始名称与选中勾，不显示条目图标或条目描述；保留浮层底部通用说明。代码、资源与预览场景统一使用 mode 命名。
+- 描述按布局分配的文字列宽度换行，仅显示中的图标 / 快捷键 / 勾选及实际间距占用横向空间；不得固定扣除不存在的侧边占位。行高随描述自适应，窄浮层、动态改宽与选中切换均不得裁字或重叠。
+- `PopoverItem` 保留 Button 的动作 / 键盘 / 无障碍语义，内部以 `FFlex.row` 分配图标、可伸缩文字列、快捷键与勾选；通用描述能力按组件契约保留，模式浮层不传入条目描述。
+- 点击回传实际 configId + value 或 modeId，等待 Agent 确认后更新勾选。等待期间禁用模式与发送，失败保留确认值并提示错误；Agent 主动更新时同步列表、当前值及依赖模型。
+- 运行中 / 等待审批 / 取消中 / 历史回放中不可切换；与 Agent / 模型浮层互斥。切换 Agent 立即清空旧模式。
+- 未声明模式时控件隐藏且不占位。不按模式名称猜测审批范围或危险色，不承诺所有工具免审批，不修改客户端自动审批策略，不新增状态栏常驻项或成功 toast。
 
 ## 8. Git 与分支切换
 
