@@ -395,7 +395,8 @@ public final class SessionPane extends VBox {
    */
   private void rebuildDetails() {
     detailsPopover.clear();
-    detailsPopover.addTitle(I18n.get(I18nKeys.UI_SESSION_DETAILS_TITLE));
+    detailsPopover.addTitle(I18n.get(I18nKeys.UI_SESSION_DETAILS_TITLE),
+        LucideIcon.create(LucideIcon.Glyph.INFO, 12, "fx-session-details-title-icon"));
     if (!sessionId.isBlank()) {
       detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_ID), sessionId));
     }
@@ -572,8 +573,8 @@ public final class SessionPane extends VBox {
         || agentActivity == AgentActivity.CANCELLING);
     boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
     // 底部活动行与页签共用同一份状态文案，避免 Working / Thinking 两套措辞。
-    conversation.setActivity(active ? stateText() : "",
-        agentActivity != AgentActivity.WAITING_APPROVAL);
+    // 活动行可见就旋转；READY / FAILED 时 active 为 false 且文案为空，活动行收起、动画自然停。
+    conversation.setActivity(active ? stateText() : "", active);
     String modelLabel = modelName == null || modelName.isBlank()
         ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
     modelChip.setGraphic(chipContent(modelLabel, null));

@@ -70,7 +70,7 @@ public final class ConversationView extends StackPane {
    */
   private final StackPane activityOverlay = new StackPane(activityRow);
 
-  /** 活动加载图标；等待审批时不旋转。 */
+  /** 活动加载图标；活动行可见时旋转。 */
   private final Node activityIcon = LucideIcon.create(LucideIcon.Glyph.LOADER, 13,
       "fx-conversation-activity-icon");
 
@@ -241,7 +241,7 @@ public final class ConversationView extends StackPane {
    * 设置请求级活动短语；空串收起，不写入消息历史。
    *
    * @param text 已通过 i18n 渲染的短语
-   * @param animated 是否旋转（审批等待时为 false）
+   * @param animated 是否旋转（活动行可见时为 true）
    */
   public void setActivity(String text, boolean animated) {
     String value = text == null ? "" : text;

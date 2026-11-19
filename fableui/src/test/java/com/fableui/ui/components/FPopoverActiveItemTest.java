@@ -6,8 +6,10 @@ import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -96,6 +99,31 @@ class FPopoverActiveItemTest {
                     "menu row width " + item.getWidth() + " exceeds content area " + body.getWidth());
             }
             popover.dispose();
+        });
+    }
+
+    /** 带前置图标的标题渲染成「图标在左、文字在右」的标题行。 */
+    @Test
+    void titleWithIconBuildsAlignedRow() throws Exception {
+        FxTestHarness.run(() -> {
+            StackPane root = new StackPane();
+            new Scene(root, 800, 600);
+
+            FPopover popover = new FPopover();
+            Label icon = new Label("i");
+            popover.addTitle("Details", icon);
+
+            Node last = popover.body().getChildren().getLast();
+            assertTrue(last instanceof HBox, "title should be wrapped in a row");
+            HBox row = (HBox) last;
+            assertTrue(row.getStyleClass().contains("f-popover-title-row"),
+                "row should carry the title-row style class");
+            assertEquals(2, row.getChildren().size(), "row should hold icon and label");
+            assertSame(icon, row.getChildren().get(0), "icon should be the exact first child");
+            Node title = row.getChildren().get(1);
+            assertTrue(title instanceof Label, "second child should be a label");
+            assertTrue(title.getStyleClass().contains("f-popover-title"),
+                "second child should carry the title style class");
         });
     }
 }

@@ -162,7 +162,7 @@ class ConversationActivityTest {
         assertEquals(state == AgentActivity.WORKING
             ? I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING) : pane.activityText(), label.getText());
         assertTrue(label.isVisible());
-        assertEquals(state != AgentActivity.WAITING_APPROVAL, pane.conversation().isActivityAnimating());
+        assertTrue(pane.conversation().isActivityAnimating());
       }
       pane.setState(SessionState.IDLE);
       assertFalse(pane.conversation().isActivityAnimating());

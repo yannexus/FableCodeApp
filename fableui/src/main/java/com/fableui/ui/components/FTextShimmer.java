@@ -11,6 +11,7 @@ import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.geometry.Point2D;
 import javafx.scene.control.Labeled;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.LinearGradient;
@@ -37,6 +38,9 @@ public final class FTextShimmer {
   /** 被流光的文字节点。 */
   private final List<Labeled> targets;
 
+  /** 是否让多个目标共用一条连续光带（默认 false：每个目标各扫各的）。 */
+  private final boolean unified;
+
   /** 流光进度 0..1。 */
   private final DoubleProperty progress = new SimpleDoubleProperty();
 
@@ -59,6 +63,27 @@ public final class FTextShimmer {
    * @param targets 需要流光的文字节点
    */
   public FTextShimmer(Labeled... targets) {
+    this(false, targets);
+  }
+
+  /**
+   * 统一流光：多个目标共用一条连续光带，名称与参数之间不会出现两道独立的扫光。
+   *
+   * @param targets 共享同一光带的文字节点
+   * @return 统一流光实例
+   */
+  public static FTextShimmer unified(Labeled... targets) {
+    return new FTextShimmer(true, targets);
+  }
+
+  /**
+   * 内部构造入口：保留公开构造器的单目标默认行为。
+   *
+   * @param unified 是否多目标共享光带
+   * @param targets 需要流光的文字节点
+   */
+  private FTextShimmer(boolean unified, Labeled... targets) {
+    this.unified = unified;
     this.targets = new ArrayList<>(List.of(targets));
     timeline = new Timeline(
         new KeyFrame(Duration.ZERO, new KeyValue(progress, 0, Interpolator.LINEAR)),
@@ -141,6 +166,41 @@ public final class FTextShimmer {
    */
   private void apply() {
     double from = -1 + 2 * progress.get();
+    if (unified && targets.size() > 1) {
+      // 统一坐标系：同一行里两个标签的 localToScene(0,0) 差值就是文字原点的间距（含 HBox 间距）。
+      // 一条光带位于 from*total，落到第 i 个目标本地就是 from*total - offset_i，视觉上连续扫过。
+      double firstX = targets.get(0).getScene() != null
+          ? targets.get(0).localToScene(Point2D.ZERO).getX() : 0;
+      int size = targets.size();
+      double[] offsets = new double[size];
+      double cumulativeFallback = 0;
+      double total = 1;
+      for (int i = 0; i < size; i++) {
+        Labeled target = targets.get(i);
+        double span = spanOf(target);
+        // 早期帧尚未入场景时才用累计宽度兜底，避免整段光带都挤在 0。
+        double x = target.getScene() != null
+            ? target.localToScene(Point2D.ZERO).getX() : cumulativeFallback;
+        double offset = x - firstX;
+        offsets[i] = offset;
+        total = Math.max(total, offset + span);
+        cumulativeFallback += span + 8;
+      }
+      for (int i = 0; i < size; i++) {
+        Labeled target = targets.get(i);
+        Color base = baseOf(target);
+        if (base == null) {
+          continue;
+        }
+        double offset = offsets[i];
+        target.setTextFill(new LinearGradient(from * total - offset, 0,
+            (from + 1) * total - offset, 0, false, javafx.scene.paint.CycleMethod.NO_CYCLE,
+            new Stop(0, dimOf(base)), new Stop(0.4, dimOf(base)),
+            new Stop(0.46, peakOf(base)), new Stop(0.54, peakOf(base)),
+            new Stop(0.6, dimOf(base)), new Stop(1, dimOf(base))));
+      }
+      return;
+    }
     for (Labeled target : targets) {
       Color base = baseOf(target);
       if (base == null) {
@@ -155,6 +215,17 @@ public final class FTextShimmer {
           new Stop(0.46, peakOf(base)), new Stop(0.54, peakOf(base)),
           new Stop(0.6, dimOf(base)), new Stop(1, dimOf(base))));
     }
+  }
+
+  /**
+   * 测试钩子：目标当前渐变的起点（统一模式下反映各目标在同一坐标系的偏移）。
+   *
+   * @param index 目标序号
+   * @return 渐变起点；尚未被染色时为 NaN
+   */
+  double gradientStart(int index) {
+    Paint fill = targets.get(index).getTextFill();
+    return fill instanceof LinearGradient gradient ? gradient.getStartX() : Double.NaN;
   }
 
   /** 文字实际占用的横向跨度：取内容宽度与实际宽度的较小值。 */

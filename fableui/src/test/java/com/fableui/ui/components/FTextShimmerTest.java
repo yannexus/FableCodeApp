@@ -1,9 +1,12 @@
 package com.fableui.ui.components;
 
 import com.fableui.ui.testing.FxTestHarness;
+import javafx.geometry.Point2D;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
+import javafx.scene.paint.LinearGradient;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -80,6 +83,53 @@ class FTextShimmerTest {
                 "should record the text color resolved from CSS");
             assertNotEquals(Color.BLACK, base, "base color must not be the default black");
             assertTrue(base.getBrightness() > 0.5, "dark theme text color should be bright: " + base);
+        });
+    }
+
+    /** 统一流光：名称与参数共用一条光带，两个渐变起点之差等于它们的场景横坐标差。 */
+    @Test
+    void unifiedGradientSharesOneCoordinateSpace() throws Exception {
+        FTextShimmer[] holder = new FTextShimmer[1];
+        Label[] labels = new Label[2];
+
+        FxTestHarness.run(() -> {
+            Label name = new Label("Ran");
+            name.getStyleClass().add("f-status-row-name");
+            Label argument = new Label("mvn -pl app test");
+            argument.getStyleClass().add("f-status-row-argument");
+            labels[0] = name;
+            labels[1] = argument;
+
+            HBox root = new HBox(8, name, argument);
+            FTextShimmer shimmer = FTextShimmer.unified(name, argument);
+            holder[0] = shimmer;
+            // 与 FStatusRow 一致：先激活，再入场景（样式随后落地）。
+            shimmer.setActive(true);
+
+            FxTestHarness.scene(root, 600, 200);
+            root.applyCss();
+            root.layout();
+        });
+
+        // 等 CSS 解析出基色并跑过几帧渐变。
+        Thread.sleep(300);
+
+        FxTestHarness.run(() -> {
+            FTextShimmer shimmer = holder[0];
+            assertTrue(shimmer.isRunning(), "unified shimmer should be running after CSS settles");
+            Label name = labels[0];
+            Label argument = labels[1];
+            assertInstanceOf(LinearGradient.class, name.getTextFill(),
+                "name should carry a moving gradient");
+            assertInstanceOf(LinearGradient.class, argument.getTextFill(),
+                "argument should carry a moving gradient");
+            // 同一次 run 内读取，避免帧间进度漂移。
+            double startName = shimmer.gradientStart(0);
+            double startArgument = shimmer.gradientStart(1);
+            double offset = argument.localToScene(Point2D.ZERO).getX()
+                - name.localToScene(Point2D.ZERO).getX();
+            assertEquals(offset, startName - startArgument, 1.0,
+                "gradient start difference should equal the x offset between the two labels");
         });
     }
 }

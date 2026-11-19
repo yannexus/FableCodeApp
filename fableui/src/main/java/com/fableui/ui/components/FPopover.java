@@ -11,6 +11,7 @@ import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -19,6 +20,7 @@ import javafx.scene.effect.DropShadow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -207,6 +209,27 @@ public class FPopover extends StackPane {
     title.getStyleClass().add("f-popover-title");
     body.getChildren().add(title);
     return this;
+  }
+
+  /**
+   * 加带前置图标的标题行：图标与文字左对齐成组，图标在前、标题在后。
+   *
+   * @param text 标题
+   * @param icon 前置图标（可为 null）
+   * @return this
+   */
+  public FPopover addTitle(String text, Node icon) {
+    HBox row = new HBox();
+    row.getStyleClass().add("f-popover-title-row");
+    row.setAlignment(Pos.CENTER_LEFT);
+    row.setSpacing(6);
+    if (icon != null) {
+      row.getChildren().add(icon);
+    }
+    Label title = new Label(text == null ? "" : text);
+    title.getStyleClass().add("f-popover-title");
+    row.getChildren().add(title);
+    return addNode(row);
   }
 
   /**

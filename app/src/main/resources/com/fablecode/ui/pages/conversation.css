@@ -53,6 +53,7 @@
 }
 
 .fx-session-details-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+.fx-session-details-title-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-session-details-row {
     -fx-padding: 4 2;

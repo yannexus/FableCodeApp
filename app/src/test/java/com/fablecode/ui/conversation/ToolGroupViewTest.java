@@ -1,10 +1,15 @@
 package com.fablecode.ui.conversation;
 
+import com.fableui.ui.components.FStatusRow;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,6 +88,39 @@ class ToolGroupViewTest {
       Label hint = (Label) view.rowAt(0).lookup(".f-status-row-hint");
       assertEquals("mvn compile", hint.getText());
       assertTrue(hint.isVisible(), "secondary text should be visible when a command exists");
+    });
+  }
+
+  /** 无详情的行也预留 14px 空白箭头槽：名称标签与有详情的行对齐，且不显示不可用箭头。 */
+  @Test
+  void rowsReserveArrowSlotWithoutDetail() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      ToolActivity plain = new ToolActivity("Ran", "", "mvn test", ToolKind.COMMAND,
+          ToolState.RUNNING, "", "", List.of());
+      ToolActivity detailed = new ToolActivity("Read", "", "C:/repo/DESIGN.md", ToolKind.READ,
+          ToolState.COMPLETED, "", "", List.of("read ok"));
+      view.update(List.of(plain, detailed));
+      view.setExpanded(true);
+
+      FStatusRow plainRow = (FStatusRow) view.rowAt(0);
+      FStatusRow detailRow = (FStatusRow) view.rowAt(1);
+
+      VBox root = new VBox(plainRow, detailRow);
+      new Scene(root, 600, 200);
+      root.applyCss();
+      root.layout();
+
+      Node twist = plainRow.lookup(".f-status-row-twist");
+      assertTrue(twist.isManaged(), "no-detail row should keep the arrow slot managed");
+      assertTrue(twist.isVisible(), "no-detail row should keep the arrow slot visible");
+      Node arrowViewport = ((StackPane) twist).getChildren().get(0);
+      assertTrue(!arrowViewport.isVisible(), "no-detail row must not show a non-functional chevron");
+
+      Label plainName = (Label) plainRow.lookup(".f-status-row-name");
+      Label detailName = (Label) detailRow.lookup(".f-status-row-name");
+      assertEquals(detailName.localToScene(0, 0).getX(), plainName.localToScene(0, 0).getX(), 1.0,
+          "name labels should start at the same x with or without detail");
     });
   }
 }

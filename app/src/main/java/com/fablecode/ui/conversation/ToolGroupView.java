@@ -167,7 +167,7 @@ public final class ToolGroupView extends VBox {
    */
   private FStatusRow buildRow(ToolActivity tool, int index) {
     FStatusRow row = FStatusRow.of(tool.displayName()).argument(tool.target())
-        .hint(tool.command()).compact();
+        .hint(tool.command()).compact().arrowSlot(true);
     row.getStyleClass().add("fx-tool-row");
     // 运行中扫光，排队 / 等待审批呼吸；完成与失败保持静止。
     row.shimmer(tool.state() == ToolState.RUNNING);

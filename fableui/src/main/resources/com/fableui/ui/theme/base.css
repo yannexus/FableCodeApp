@@ -1706,6 +1706,15 @@
     -fx-padding: 4 8 6 8;
 }
 
+/* 带前置图标的标题行：左内边距与详情键值行对齐，图标与文字之间留 6px。 */
+.f-popover-title-row {
+    -fx-padding: 4 2 6 2;
+    -fx-alignment: center-left;
+    -fx-spacing: 6;
+}
+
+.f-popover-title-row .f-popover-title { -fx-padding: 0; }
+
 .f-popover-item {
     -fx-background-color: transparent;
     -fx-background-insets: 0;

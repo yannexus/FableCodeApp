@@ -107,6 +107,9 @@ public class FStatusRow extends VBox {
   /** 是否可展开。 */
   private boolean expandable;
 
+  /** 是否预留箭头槽位：没有详情的行也保留 14px 空白槽，使名称标签对齐。 */
+  private boolean arrowSlotReserved;
+
   /** 是否已经装过按下态处理器（可展开状态可能后置设置）。 */
   private boolean pressInstalled;
 
@@ -217,7 +220,7 @@ public class FStatusRow extends VBox {
     detail.setVisible(false);
     detail.setManaged(false);
 
-    textShimmer = new FTextShimmer(name, argument);
+    textShimmer = FTextShimmer.unified(name, argument);
     pulse = new FPulse(line);
     getChildren().addAll(line, detail);
   }
@@ -402,6 +405,20 @@ public class FStatusRow extends VBox {
   }
 
   /**
+   * 是否预留箭头槽位：没有详情的行也保留等宽空白槽，让名称标签与可展开行对齐。
+   *
+   * <p>只保留槽位、不显示箭头：没有详情的行点击也不会展开，给一个不可用的箭头会误导用户。</p>
+   *
+   * @param reserve true 表示预留 14px 空白槽
+   * @return this
+   */
+  public FStatusRow arrowSlot(boolean reserve) {
+    arrowSlotReserved = reserve;
+    syncArrowSlot();
+    return this;
+  }
+
+  /**
    * 在行尾追加一个节点（例如 subagent 运行中的 loader）。
    *
    * @param node 节点，可为 null
@@ -435,6 +452,14 @@ public class FStatusRow extends VBox {
     return expandable;
   }
 
+  /** 同步箭头槽的显隐：可展开或显式预留时占位，只有可展开才画出箭头。 */
+  private void syncArrowSlot() {
+    boolean showSlot = expandable || arrowSlotReserved;
+    twist.setVisible(showSlot);
+    twist.setManaged(showSlot);
+    arrow.setVisible(expandable);
+  }
+
   /**
    * 设置可否展开（没有详情时通常为 false）。
    *
@@ -446,8 +471,7 @@ public class FStatusRow extends VBox {
     if (value) {
       line.getStyleClass().add("f-status-line-expandable");
     }
-    twist.setVisible(value);
-    twist.setManaged(value);
+    syncArrowSlot();
     line.setFocusTraversable(value);
     // 构造时 expandable 恒为 false，按下态必须在这里补装，否则永远不会生效。
     if (value && !pressInstalled) {
