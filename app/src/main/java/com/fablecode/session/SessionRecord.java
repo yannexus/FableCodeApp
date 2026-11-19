@@ -7,7 +7,7 @@ import java.time.Instant;
  *
  * <p>
  * 只存「列表要显示什么」，不存对话内容：标题、Agent、工作目录与时间戳。
- * 对话正文仍归 Agent 侧管理，FableCode 不做第二份副本（也就不会和 Agent 的上下文分叉）。
+ * 对话正文由 {@link SessionTranscriptStore} 单独保存，恢复时优先读取本地快照。
  * </p>
  *
  * @param id        ACP 会话 ID（{@code session/new} 返回的那个）

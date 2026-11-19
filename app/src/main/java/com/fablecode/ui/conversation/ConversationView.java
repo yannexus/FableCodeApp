@@ -119,6 +119,15 @@ public final class ConversationView extends StackPane {
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
 
+  /** 历史回放批处理：只累积模型，不逐事件创建节点或滚底。 */
+  private boolean historyReplayBatch;
+
+  /** 渐进渲染代次；列表 / 空态被替换时让还在排队的批次失效。 */
+  private int renderGeneration;
+
+  /** 渐进渲染期间禁止滚底与内容高度触发的全量布局。 */
+  private boolean progressiveRender;
+
   /** 跳到底部按钮（用户上滚且内容溢出时显示）。 */
   private final FButton jumpLatest = FButton.of(
           I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST), FButton.Variant.DEFAULT)
@@ -138,6 +147,9 @@ public final class ConversationView extends StackPane {
 
   /** 判定「已到底」的容差（vvalue 是 0..1 的比例）。 */
   private static final double BOTTOM_EPSILON = 0.001;
+
+  /** 单个脉冲最多渲染的历史条目数；配合 8ms 时间预算，避免长会话恢复时掉帧。 */
+  private static final int HISTORY_BATCH_ITEMS = 4;
 
   /**
    * 建一个空会话视图。
@@ -184,7 +196,7 @@ public final class ConversationView extends StackPane {
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
     // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
-      if (following && oldValue.getHeight() != value.getHeight()) {
+      if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
         scrollToBottom();
       }
     });
@@ -312,6 +324,11 @@ public final class ConversationView extends StackPane {
    * 程序化滚到底部：等本轮布局完成后再置底，避免内容变高时停在旧底部。
    */
   private void scrollToBottom() {
+    // 分批渲染历史时每批都会改变内容高度；此时布局整棵树会把 FX 线程拖住，
+    // 统一等全部条目挂完后再滚一次底。
+    if (progressiveRender) {
+      return;
+    }
     following = true;
     unread = 0;
     if (scrollPending) {
@@ -397,6 +414,9 @@ public final class ConversationView extends StackPane {
    * @param empty 空态节点
    */
   public void showEmpty(Node empty) {
+    renderGeneration++;
+    historyReplayBatch = false;
+    progressiveRender = false;
     resetStreaming();
     toolGroups.clear();
     // 空态终止旧请求的临时展示，不能让摘下的 loader 在后台继续运行或重建时复活。
@@ -446,6 +466,9 @@ public final class ConversationView extends StackPane {
    * @param item 条目
    */
   public void appendItem(ConversationItem item) {
+    if (historyReplayBatch) {
+      return;
+    }
     Node node = render(item);
     if (node == null) {
       return;
@@ -465,6 +488,9 @@ public final class ConversationView extends StackPane {
    * @param result  结果
    */
   public void resolveApproval(ApprovalRequest request, ApprovalResult result) {
+    if (historyReplayBatch) {
+      return;
+    }
     leaveEmptyState();
     Node node = render(result);
     int index = approvalNode == null ? -1 : thread.getChildren().indexOf(approvalNode);
@@ -483,6 +509,9 @@ public final class ConversationView extends StackPane {
    * @param items 条目
    */
   public void setItems(List<ConversationItem> items) {
+    renderGeneration++;
+    historyReplayBatch = false;
+    progressiveRender = false;
     showingEmpty = false;
     resetStreaming();
     toolGroups.clear();
@@ -511,11 +540,102 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 分批渲染历史列表：每个 JavaFX 脉冲最多渲染固定条数或 8ms，
+   * 避免长会话收尾时一次性建完整棵消息树把 FX 线程锁住。
+   *
+   * <p>渲染期间保持历史回放批处理，外部追加事件不会插队；全部条目挂上后
+   * 才解除批处理并回调 {@code onDone}。列表被 {@link #setItems(List)} /
+   * {@link #showEmpty(Node)} / {@link #setContent(Node...)} 替换时，未完成的批次自动作废。</p>
+   *
+   * @param items  条目
+   * @param onDone 全部渲染完成后的回调，可为 null
+   */
+  public void setItemsProgressive(List<ConversationItem> items, Runnable onDone) {
+    List<ConversationItem> source = items == null ? List.of() : List.copyOf(items);
+    historyReplayBatch = true;
+    progressiveRender = true;
+    showingEmpty = false;
+    resetStreaming();
+    toolGroups.clear();
+    scroll.setFitToHeight(false);
+    thread.setAlignment(Pos.TOP_LEFT);
+    thread.setMaxHeight(Region.USE_PREF_SIZE);
+    thread.getChildren().clear();
+    approvalNode = null;
+    // 恢复期间 ACP 可能仍在连接：把活动行先挂上，后续批次用 appendThread 插在它前面，
+    // 这样渲染历史时连接图标仍持续旋转，不会看起来像卡死。
+    if (activityRow.isManaged()) {
+      thread.getChildren().add(activityRow);
+    }
+    following = true;
+    unread = 0;
+    updateJump();
+    int generation = ++renderGeneration;
+    // 先让当前脉冲完成（连接图标拿到一帧），下一脉冲再开始建节点。
+    Platform.runLater(() -> renderBatch(source, 0, generation, onDone));
+  }
+
+  /**
+   * 渲染一批条目；未完成时排到下一个 FX 脉冲。
+   *
+   * @param items      条目
+   * @param start      起始下标
+   * @param generation 渲染代次
+   * @param onDone     完成回调
+   */
+  private void renderBatch(List<ConversationItem> items, int start, int generation,
+                           Runnable onDone) {
+    if (generation != renderGeneration) {
+      return;
+    }
+    int index = start;
+    int rendered = 0;
+    long deadline = System.nanoTime() + 8_000_000L;
+    while (index < items.size()) {
+      ConversationItem item = items.get(index);
+      Node node = render(item);
+      if (node != null) {
+        appendThread(node);
+        if (item instanceof ApprovalRequest) {
+          approvalNode = node;
+        }
+      }
+      index++;
+      rendered++;
+      // 每渲染一条就检查时间预算：单条 Markdown 很重时也立即让出脉冲，
+      // 连接图标 / 状态呼吸不会被连续渲染卡住。
+      if (rendered >= HISTORY_BATCH_ITEMS || System.nanoTime() >= deadline) {
+        break;
+      }
+    }
+    if (index < items.size()) {
+      int next = index;
+      Platform.runLater(() -> renderBatch(items, next, generation, onDone));
+      return;
+    }
+    historyReplayBatch = false;
+    progressiveRender = false;
+    if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
+      thread.getChildren().add(activityRow);
+    }
+    following = true;
+    unread = 0;
+    updateJump();
+    scrollToBottom();
+    if (onDone != null) {
+      onDone.run();
+    }
+  }
+
+  /**
    * 直接替换消息列内容（调用方自带空态 / 自定义节点）。
    *
    * @param nodes 节点
    */
   public void setContent(Node... nodes) {
+    renderGeneration++;
+    historyReplayBatch = false;
+    progressiveRender = false;
     showingEmpty = false;
     resetStreaming();
     approvalNode = null;
@@ -558,6 +678,10 @@ public final class ConversationView extends StackPane {
     if (chunk == null || chunk.isEmpty()) {
       return;
     }
+    if (historyReplayBatch) {
+      streamingText.append(chunk);
+      return;
+    }
     boolean created = streamingView == null;
     if (created) {
       leaveEmptyState();
@@ -593,6 +717,9 @@ public final class ConversationView extends StackPane {
    * @param tools 工具活动（非空）
    */
   public void updateToolSegment(List<ToolActivity> tools) {
+    if (historyReplayBatch) {
+      return;
+    }
     List<ToolActivity> rows = tools == null ? List.of() : List.copyOf(tools);
     boolean created = toolSegmentView == null;
     if (created) {
@@ -614,6 +741,9 @@ public final class ConversationView extends StackPane {
    * @param text 推理全文；空串表示退出思考态
    */
   public void setToolThinking(String text) {
+    if (historyReplayBatch) {
+      return;
+    }
     if (toolSegmentView != null) {
       toolSegmentView.setThinking(text);
     }
@@ -623,6 +753,10 @@ public final class ConversationView extends StackPane {
    * 工具段收尾：后续正文另起一条消息。
    */
   public void endToolSegment() {
+    if (historyReplayBatch) {
+      toolSegmentView = null;
+      return;
+    }
     if (toolSegmentView != null) {
       toolSegmentView.clearThinking();
     }
@@ -640,6 +774,9 @@ public final class ConversationView extends StackPane {
    * @return true 表示找到节点并已刷新
    */
   public boolean updateToolMessage(ChatMessage previous, ChatMessage updated) {
+    if (historyReplayBatch) {
+      return false;
+    }
     ToolGroupView group = previous == null ? null : toolGroups.remove(previous);
     if (group == null || updated == null) {
       return false;
@@ -656,6 +793,19 @@ public final class ConversationView extends StackPane {
     streamingView = null;
     toolSegmentView = null;
     streamingText.setLength(0);
+  }
+
+  /**
+   * 开始历史回放批处理。
+   *
+   * <p>回放期间只保留流式正文与工具模型，不创建消息节点、不刷新工具行、不排队滚底；
+   * {@link #setItems(List)} 会在 {@code HistoryLoaded} 时一次性按最终模型重建列表。</p>
+   */
+  public void beginHistoryReplay() {
+    renderGeneration++;
+    historyReplayBatch = true;
+    progressiveRender = false;
+    resetStreaming();
   }
 
   /**

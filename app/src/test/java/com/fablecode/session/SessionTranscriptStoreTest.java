@@ -1,0 +1,114 @@
+package com.fablecode.session;
+
+import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.conversation.ApprovalDecision;
+import com.fablecode.ui.conversation.ApprovalRequest;
+import com.fablecode.ui.conversation.ApprovalResult;
+import com.fablecode.ui.conversation.ChatMessage;
+import com.fablecode.ui.conversation.ConversationItem;
+import com.fablecode.ui.conversation.ErrorAction;
+import com.fablecode.ui.conversation.ErrorNotice;
+import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.MessageRole;
+import com.fablecode.ui.conversation.SystemNote;
+import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolKind;
+import com.fablecode.ui.conversation.ToolState;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 本地会话快照：完整往返、时间保留、缺失与损坏文件降级。
+ */
+class SessionTranscriptStoreTest {
+
+    /** 临时快照目录。 */
+    @TempDir
+    Path directory;
+
+    /** 消息、工具、系统提示、错误块与审批结果都能还原。 */
+    @Test
+    void roundTripsConversationItems() {
+        SessionTranscriptStore store = store();
+        List<ConversationItem> items = List.of(
+                ChatMessage.user("hello", "09:42"),
+                ChatMessage.agent("done", "09:43", List.of(new ToolActivity(
+                        "Edit", "", "src/Main.java", ToolKind.EDIT, ToolState.COMPLETED,
+                        null, "1.1s", List.of("line"))), false),
+                SystemNote.warning(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED),
+                ErrorNotice.of(ErrorSeverity.ERROR, I18nKeys.UI_ERROR_PROMPT,
+                        I18nKeys.UI_ERROR_NATIVE_DETAIL)
+                    .withImpactArgs("boom")
+                    .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS)),
+                ApprovalResult.of("shell", "git status", ApprovalDecision.ALLOWED_ONCE),
+                ApprovalResult.custom("shell", "rm", "custom"));
+
+        store.save("ses_test", items);
+        assertTrue(store.exists("ses_test"));
+
+        List<ConversationItem> loaded = store.load("ses_test");
+        assertEquals(items.size(), loaded.size());
+        ChatMessage user = (ChatMessage) loaded.get(0);
+        assertEquals(MessageRole.USER, user.role());
+        assertEquals("09:42", user.time());
+        ChatMessage agent = (ChatMessage) loaded.get(1);
+        assertEquals("09:43", agent.time());
+        assertEquals(1, agent.tools().size());
+        assertEquals("1.1s", agent.tools().get(0).duration());
+        assertEquals(ErrorSeverity.WARNING, ((SystemNote) loaded.get(2)).severity());
+        ErrorNotice error = (ErrorNotice) loaded.get(3);
+        assertEquals(I18nKeys.UI_ERROR_PROMPT, error.titleKey());
+        assertEquals("boom", error.impactArgs()[0]);
+        assertEquals(1, error.actions().size());
+        assertEquals(ApprovalDecision.ALLOWED_ONCE,
+                ((ApprovalResult) loaded.get(4)).decision());
+        assertTrue(((ApprovalResult) loaded.get(5)).isCustom());
+    }
+
+    /** 待审批请求重启后按已取消保留，避免恢复出无法应答的按钮。 */
+    @Test
+    void convertsPendingApprovalToCancelledResult() {
+        SessionTranscriptStore store = store();
+        store.save("ses_approval", List.of(new ApprovalRequest(
+                "req", "shell", "git status", "git status", List.of(), 0)));
+
+        ConversationItem restored = store.load("ses_approval").get(0);
+        ApprovalResult result = (ApprovalResult) restored;
+        assertEquals(ApprovalDecision.CANCELLED, result.decision());
+        assertEquals("shell", result.toolName());
+    }
+
+    /** 缺失文件与非法会话 ID 都返回空表。 */
+    @Test
+    void returnsEmptyForMissingOrBlankSession() {
+        SessionTranscriptStore store = store();
+        assertFalse(store.exists("ses_missing"));
+        assertEquals(List.of(), store.load("ses_missing"));
+        assertEquals(List.of(), store.load("  "));
+        store.save("  ", List.of(ChatMessage.user("x", "")));
+        assertFalse(store.exists("  "));
+    }
+
+    /** 损坏文件不向界面抛异常。 */
+    @Test
+    void ignoresCorruptFile() throws Exception {
+        SessionTranscriptStore store = store();
+        store.save("ses_corrupt", List.of(ChatMessage.user("x", "10:00")));
+        Files.writeString(store.fileFor("ses_corrupt"), "{not json");
+
+        assertEquals(List.of(), store.load("ses_corrupt"));
+    }
+
+    /** 创建指向临时目录的存储。 */
+    private SessionTranscriptStore store() {
+        return new SessionTranscriptStore(new ObjectMapper(), directory);
+    }
+}

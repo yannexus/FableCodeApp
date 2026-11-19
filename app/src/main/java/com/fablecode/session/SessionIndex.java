@@ -18,8 +18,8 @@ import java.util.List;
  * 会话索引：{@code data/sessions.json} 的读写。
  *
  * <p>
- * 只记「列表要显示什么」（{@link SessionRecord}），不存对话正文——正文归 Agent 侧，
- * FableCode 再存一份就会和 Agent 的上下文分叉。
+ * 只记「列表要显示什么」（{@link SessionRecord}），不存对话正文——正文由独立的
+ * {@link SessionTranscriptStore} 保存为本地快照，索引本身保持小而稳定。
  * </p>
  *
  * <p>

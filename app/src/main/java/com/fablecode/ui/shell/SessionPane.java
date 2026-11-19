@@ -978,12 +978,33 @@ public final class SessionPane extends VBox {
    */
   public void setItems(List<ConversationItem> items) {
     conversation.setItems(items);
-    emptyThread = items.isEmpty();
+    applyItemSummary(items);
+  }
+
+  /**
+   * 分批装载历史条目：视图先很快出现首屏，后续批次在后续脉冲补齐。
+   *
+   * @param items  条目
+   * @param onDone 全部渲染完成后的回调，可为 null
+   */
+  public void setItemsProgressive(List<ConversationItem> items, Runnable onDone) {
+    conversation.setItemsProgressive(items, onDone);
+    applyItemSummary(items);
+  }
+
+  /**
+   * 根据条目刷新空态、运行中工具与待审批摘要。
+   *
+   * @param items 条目
+   */
+  private void applyItemSummary(List<ConversationItem> items) {
+    List<ConversationItem> source = items == null ? List.of() : items;
+    emptyThread = source.isEmpty();
     runningSummary = "";
     pendingTool = "";
     String running = "";
     String queued = "";
-    for (ConversationItem item : items) {
+    for (ConversationItem item : source) {
       if (item instanceof ApprovalRequest request) {
         pendingTool = request.toolName();
       } else if (item instanceof ChatMessage message) {
@@ -999,7 +1020,7 @@ public final class SessionPane extends VBox {
       }
     }
     runningSummary = running.isBlank() ? queued : running;
-    boolean pending = items.stream().anyMatch(ApprovalRequest.class::isInstance);
+    boolean pending = source.stream().anyMatch(ApprovalRequest.class::isInstance);
     approvalPending.set(pending);
     approvalJump.setVisible(pending);
     approvalJump.setManaged(pending);

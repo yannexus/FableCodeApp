@@ -4,6 +4,8 @@ import com.fablecode.acp.AcpSessionService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.LogRedactor;
+import com.fablecode.runtime.AppPaths;
+import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.ui.conversation.ApprovalDecision;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalOptionKind;
@@ -18,6 +20,7 @@ import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import javafx.application.Platform;
 
 import java.nio.file.Path;
@@ -31,6 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -68,6 +73,15 @@ final class SessionController {
     /** 会话服务（懒启动 Agent 子进程）。 */
     private final AcpSessionService service;
 
+    /** 本地会话正文快照；恢复时优先读取，避免长会话每次依赖 Agent 回放。 */
+    private final SessionTranscriptStore transcriptStore;
+
+    /** 快照串行写入线程：磁盘 IO 不占 JavaFX 应用线程。 */
+    private final ExecutorService transcriptWriter;
+
+    /** 快照串行读取线程：长会话 JSON 解析不占 JavaFX 应用线程。 */
+    private final ExecutorService transcriptLoader;
+
     /** 已完成的会话条目；下次整表重建时用它保持内容一致。 */
     private final List<ConversationItem> items = new ArrayList<>();
 
@@ -76,6 +90,21 @@ final class SessionController {
 
     /** 是否正在恢复历史会话（回放期间禁止发送 / 停止）。 */
     private boolean restoring;
+
+    /** 本次恢复是否已经展示了本地历史；ACP 回放只恢复连接，不再构建显示模型。 */
+    private boolean localHistoryRestored;
+
+    /** 本地历史是否已经全部分批渲染完成。 */
+    private boolean localHistoryRendered;
+
+    /** ACP 是否已经完成 session/load（连接可继续发送）。 */
+    private boolean restoreAcpReady;
+
+    /** 本地恢复渲染期间到达、需要等渲染完成后追加的条目。 */
+    private final List<ConversationItem> deferredRestoreItems = new ArrayList<>();
+
+    /** 当前会话 id，用于本地快照命名；新会话在 Started 后回填。 */
+    private String transcriptSessionId = "";
 
     /** 页签关闭后忽略已排入 JavaFX 队列的服务事件。 */
     private boolean closed;
@@ -110,6 +139,9 @@ final class SessionController {
     /** 本轮所有工具段；跨正文后迟到的更新按 toolCallId 回写原段。 */
     private final List<ToolSegment> toolSegments = new ArrayList<>();
 
+    /** toolCallId → 所属工具段；避免每次工具更新都线性扫描全部段。 */
+    private final Map<String, ToolSegment> toolSegmentByCall = new HashMap<>();
+
     /** 一段工具行：包含的 toolCallId 与已定稿消息。 */
     private static final class ToolSegment {
         /** 本段工具，按首次出现顺序。 */
@@ -143,8 +175,31 @@ final class SessionController {
      * @param projectRoot 项目根目录，可为 null
      */
     SessionController(SessionPane pane, Path projectRoot) {
+        this(pane, projectRoot, new SessionTranscriptStore(new ObjectMapper(),
+                AppPaths.sessionTranscriptsDirectory()));
+    }
+
+    /**
+     * 绑定到会话页，并注入本地快照存储（测试可传临时目录）。
+     *
+     * @param pane            会话页
+     * @param projectRoot     项目根目录，可为 null
+     * @param transcriptStore 本地快照存储，可为 null（仅禁用持久化）
+     */
+    SessionController(SessionPane pane, Path projectRoot, SessionTranscriptStore transcriptStore) {
         this.pane = pane;
         this.projectRoot = projectRoot;
+        this.transcriptStore = transcriptStore;
+        this.transcriptWriter = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "fablecode-session-transcript");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.transcriptLoader = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "fablecode-session-snapshot");
+            thread.setDaemon(true);
+            return thread;
+        });
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot);
         pane.setOnSend(this::send);
@@ -204,6 +259,7 @@ final class SessionController {
         closeToolSegment();
         items.add(note);
         pane.addItem(note);
+        saveTranscript();
     }
 
     /**
@@ -249,11 +305,20 @@ final class SessionController {
     void close() {
         closed = true;
         pendingEvents.clear();
+        saveTranscript();
+        transcriptWriter.shutdown();
+        transcriptLoader.shutdownNow();
         service.close();
     }
 
     /**
-     * 恢复历史会话：清空当前视图，由服务回放历史事件后重建。
+     * 恢复历史会话：优先展示本地快照，同时由服务在后台恢复 ACP 连接。
+     *
+     * <p>
+     * 本地有快照时不再把 ACP 回放构建成界面模型：回放仍会消耗上千条事件，
+     * 长会话正是卡顿来源；连接完成后用户可直接继续发送。只有没有本地快照的旧会话
+     * 才沿用 ACP 回放路径，并在渲染完成后补写本地快照。
+     * </p>
      *
      * @param sessionId 会话 ID
      * @param agentId   Agent 配置 id；空串表示用默认 Agent
@@ -263,25 +328,83 @@ final class SessionController {
             return;
         }
         restoring = true;
+        localHistoryRestored = false;
+        localHistoryRendered = false;
+        restoreAcpReady = false;
+        deferredRestoreItems.clear();
+        transcriptSessionId = sessionId.trim();
         lastPrompt = "";
-        thought.setLength(0);
-        responseTime = "";
         activeApproval = null;
-        toolCalls.clear();
-        toolSegments.clear();
-        toolSegmentOpen = false;
-        toolSegmentIndex = -1;
+        resetToolModel();
         items.clear();
-        pane.setItems(items);
         pane.setSessionId(sessionId);
         // 历史回放是连接过程，不是可停止的任务：发送位保留但禁用，等 HistoryLoaded 再恢复。
         pane.setRestoring(true);
         pane.setState(WorkbenchModel.SessionState.RUNNING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
+        // 先进入回放批处理：ACP 回放事件不会建节点；命中本地快照后再整体替换成快照模型。
+        pane.setItems(items);
+        pane.conversation().beginHistoryReplay();
         if (agentId != null && !agentId.isBlank()) {
             service.selectAgent(agentId);
         }
         service.restore(sessionId);
+        loadLocalSnapshot(transcriptSessionId);
+    }
+
+    /**
+     * 后台读取本地快照；命中后回到 FX 线程替换回放模型。
+     *
+     * <p>长会话快照可达数百 KB，JSON 解析放在专用线程，避免打开会话的瞬间阻塞界面。</p>
+     *
+     * @param sessionId 会话 ID
+     */
+    private void loadLocalSnapshot(String sessionId) {
+        if (transcriptStore == null || transcriptLoader.isShutdown()
+                || sessionId == null || sessionId.isBlank()
+                || !transcriptStore.exists(sessionId)) {
+            return;
+        }
+        transcriptLoader.execute(() -> {
+            List<ConversationItem> local = transcriptStore.load(sessionId);
+            if (local.isEmpty()) {
+                return;
+            }
+            Platform.runLater(() -> applyLocalSnapshot(sessionId, local));
+        });
+    }
+
+    /**
+     * 本地快照就绪：替换 ACP 回放模型并分批渲染。
+     *
+     * @param sessionId 会话 ID
+     * @param local     快照条目
+     */
+    private void applyLocalSnapshot(String sessionId, List<ConversationItem> local) {
+        if (closed || !restoring || !sessionId.equals(transcriptSessionId)) {
+            return;
+        }
+        localHistoryRestored = true;
+        items.clear();
+        items.addAll(local);
+        // 快照已经给出完整历史，后续回放增量与界面无关，直接丢弃。
+        pendingEvents.removeIf(SessionController::isDiscardedReplay);
+        resetToolModel();
+        pane.setItemsProgressive(items, this::finishLocalHistoryRender);
+    }
+
+    /**
+     * 清空本轮工具合并状态；切换到本地快照或新回合时调用。
+     */
+    private void resetToolModel() {
+        toolCalls.clear();
+        toolAliases.clear();
+        toolSegments.clear();
+        toolSegmentByCall.clear();
+        toolSegmentOpen = false;
+        toolSegmentIndex = -1;
+        thought.setLength(0);
+        responseTime = "";
     }
 
     /**
@@ -301,20 +424,17 @@ final class SessionController {
         sending = true;
         cancelling = false;
         lastPrompt = text;
-        thought.setLength(0);
-        responseTime = "";
-        toolCalls.clear();
-        toolSegments.clear();
-        toolSegmentOpen = false;
-        toolSegmentIndex = -1;
-        items.add(ChatMessage.user(text, now()));
-        // 第一次发送要把空态换成消息列表；之后整表重建，保持 items 为唯一真源
-        pane.setItems(items);
+        resetToolModel();
+        ChatMessage userMessage = ChatMessage.user(text, now());
+        items.add(userMessage);
         pane.conversation().beginStreaming();
+        // 只追加当前消息，避免长会话每次发送都重建整棵历史树。
+        pane.addItem(userMessage);
         // 主动发送是明确的「回到最新」意图；后续仍允许用户上滚暂停跟底。
         pane.conversation().scrollToLatest();
         pane.setState(WorkbenchModel.SessionState.RUNNING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+        saveTranscript();
         service.send(text);
     }
 
@@ -344,21 +464,41 @@ final class SessionController {
      */
     private void enqueueEvent(AcpSessionService.Event event) {
         if (closed) return;
+        // 本地快照已经先于 ACP 展示历史；回放报文不需要进入 FX 队列再逐条丢弃。
+        if (restoring && localHistoryRestored && isDiscardedReplay(event)) return;
         pendingEvents.add(event);
         if (drainScheduled.compareAndSet(false, true)) {
             Platform.runLater(this::drainEvents);
         }
     }
 
+    /**
+     * 本地历史已展示时，ACP 回放中与界面无关的增量事件。
+     *
+     * @param event 服务事件
+     * @return true 表示可以直接丢弃
+     */
+    private static boolean isDiscardedReplay(AcpSessionService.Event event) {
+        return event instanceof AcpSessionService.Event.TextChunk
+                || event instanceof AcpSessionService.Event.ThoughtChunk
+                || event instanceof AcpSessionService.Event.ToolUpdated
+                || event instanceof AcpSessionService.Event.UserMessageChunk;
+    }
+
     /** 在 FX 线程排空缓冲；相邻文本/思考块合并，避免每个 chunk 重建一次正文。 */
     private void drainEvents() {
         drainScheduled.set(false);
-        // 单脉冲最多处理这么多事件，避免持续洪峰把 FX 线程锁在循环里。
+        // 单脉冲按时间预算排空：长会话回放一次可涌进上千条事件，
+        // 按条数截断仍可能让一帧耗时数百毫秒，连接图标就会明显停顿。
         int budget = 256;
+        long deadline = System.nanoTime() + 6_000_000L;
         while (!closed && budget-- > 0) {
             AcpSessionService.Event event = coalesceNext(pendingEvents);
             if (event == null) return;
             onEvent(event);
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
         }
         if (closed) {
             pendingEvents.clear();
@@ -409,7 +549,12 @@ final class SessionController {
         switch (event) {
             case AcpSessionService.Event.Started started -> {
                 pane.setAgentName(started.agentName());
-                pane.setSessionId(service.currentSessionId());
+                String startedId = service.currentSessionId();
+                pane.setSessionId(startedId);
+                if (startedId != null && !startedId.isBlank()) {
+                    transcriptSessionId = startedId;
+                    saveTranscript();
+                }
                 // 历史回放启动 ACP 只是恢复连接，不是新的会话活动，不更新索引时间。
                 if (!restoring) {
                     pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
@@ -423,6 +568,9 @@ final class SessionController {
             case AcpSessionService.Event.ModeChangeFailed failed ->
                     appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED));
             case AcpSessionService.Event.TextChunk chunk -> {
+                if (restoring && localHistoryRestored) {
+                    return;
+                }
                 syncActivity();
                 clearThought();
                 // 工具段之后的正文另起一条消息，保持「文字 → 工具 → 文字」的真实顺序
@@ -446,8 +594,13 @@ final class SessionController {
             case AcpSessionService.Event.UserMessageChunk user -> onUserMessage(user.text());
             case AcpSessionService.Event.HistoryLoaded loaded -> {
                 pane.setSessionId(loaded.sessionId());
+                transcriptSessionId = loaded.sessionId();
+                if (localHistoryRestored) {
+                    restoreAcpReady = true;
+                    maybeFinishLocalRestore();
+                    return;
+                }
                 finish();
-                restoring = false;
             }
             case AcpSessionService.Event.AgentStderr stderr -> onStderr.accept(stderr.line());
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
@@ -477,11 +630,16 @@ final class SessionController {
      * @param text 用户消息原文
      */
     private void onUserMessage(String text) {
+        if (restoring && localHistoryRestored) {
+            return;
+        }
         finalizeStreaming();
         closeToolSegment();
         ChatMessage message = ChatMessage.user(text, "");
         items.add(message);
-        pane.addItem(message);
+        if (!restoring) {
+            pane.addItem(message);
+        }
     }
 
     /**
@@ -490,6 +648,9 @@ final class SessionController {
      * @param state 已解析快照
      */
     void onToolUpdated(AcpSessionService.ToolCallState state) {
+        if (restoring && localHistoryRestored) {
+            return;
+        }
         clearThought();
         Instant now = Instant.now();
         String id = canonicalToolId(state, now);
@@ -513,9 +674,12 @@ final class SessionController {
                 segment = toolSegments.get(toolSegments.size() - 1);
             }
             segment.ids.add(id);
+            toolSegmentByCall.put(id, segment);
         }
         if (segment.open) {
-            pane.updateTools(snapshot(segment.ids));
+            if (!restoring) {
+                pane.updateTools(snapshot(segment.ids));
+            }
         } else {
             // 正文已经插到该段之后：就地回写原段，不新建重复工具组。
             refreshToolSegment(segment);
@@ -540,7 +704,8 @@ final class SessionController {
             return alias;
         }
         // 已在渲染的调用永远写回自己；只有首次出现的 id 才寻找可合并的既有行。
-        if (toolCalls.containsKey(id) || !toolSegmentOpen) {
+        if (toolCalls.containsKey(id) || !toolSegmentOpen
+                || !ToolCallEntry.isEditKind(state.kind(), state.name())) {
             return id;
         }
         ToolCallEntry probe = new ToolCallEntry(id, projectRoot);
@@ -582,12 +747,7 @@ final class SessionController {
 
     /** 查找工具所属段；找不到表示这是本轮第一次出现的调用。 */
     private ToolSegment segmentOf(String toolCallId) {
-        for (ToolSegment segment : toolSegments) {
-            if (segment.ids.contains(toolCallId)) {
-                return segment;
-            }
-        }
-        return null;
+        return toolSegmentByCall.get(toolCallId);
     }
 
     /** 把已关闭工具段的最新快照写回 items 与对应节点。 */
@@ -621,6 +781,9 @@ final class SessionController {
      * 否则本轮仍在进行时显示 Thinking。流式文本与单个工具完成事件都不会把状态错误地降级。
      */
     private void syncActivity() {
+        if (restoring) {
+            return;
+        }
         if (cancelling || activeApproval != null) {
             return;
         }
@@ -645,7 +808,9 @@ final class SessionController {
      */
     private void clearThought() {
         thought.setLength(0);
-        pane.setToolThinking("");
+        if (!restoring) {
+            pane.setToolThinking("");
+        }
     }
 
     /**
@@ -728,6 +893,7 @@ final class SessionController {
         pane.addItem(request);
         pane.setState(WorkbenchModel.SessionState.WAITING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_APPROVAL, request.toolName());
+        saveTranscript();
     }
 
     /**
@@ -784,6 +950,7 @@ final class SessionController {
             pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
             pane.setState(WorkbenchModel.SessionState.IDLE);
         }
+        saveTranscript();
     }
 
     /**
@@ -834,9 +1001,6 @@ final class SessionController {
         boolean wasRestoring = restoring;
         sending = false;
         clearThought();
-        if (wasRestoring) {
-            pane.setRestoring(false);
-        }
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
@@ -844,12 +1008,72 @@ final class SessionController {
         finalizeStreaming();
         closeToolSegment();
         cancelling = false;
-        // 不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染
+        if (wasRestoring) {
+            if (localHistoryRestored) {
+                restoreAcpReady = true;
+                maybeFinishLocalRestore();
+                return;
+            }
+            // 先落定回放模型再渲染：即使首屏渲染很慢或进程被终止，下次也能直接读本地快照。
+            saveTranscript();
+            // 回放期间节点更新被批处理抑制；收尾分批建树，渲染完成后再恢复输入与 Ready。
+            pane.setItemsProgressive(items, () -> {
+                finishRestoreView();
+                saveTranscript();
+            });
+            return;
+        }
+        // 实时回合不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染。
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
-        if (!wasRestoring) {
-            emitActivity(pane.agentName(), "");
+        emitActivity(pane.agentName(), "");
+        saveTranscript();
+    }
+
+    /**
+     * 历史列表渐进渲染完成：退出恢复态并恢复输入器。
+     */
+    private void finishRestoreView() {
+        if (closed) {
+            return;
         }
+        localHistoryRestored = false;
+        localHistoryRendered = true;
+        restoring = false;
+        pane.setRestoring(false);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+        pane.setState(WorkbenchModel.SessionState.IDLE);
+    }
+
+    /**
+     * 本地历史首屏渲染完成：追加渲染期间到达的提示，并在 ACP 也已就绪时结束恢复态。
+     */
+    private void finishLocalHistoryRender() {
+        if (closed) {
+            return;
+        }
+        localHistoryRendered = true;
+        for (ConversationItem item : deferredRestoreItems) {
+            pane.addItem(item);
+        }
+        deferredRestoreItems.clear();
+        maybeFinishLocalRestore();
+    }
+
+    /**
+     * 本地历史与 ACP 连接都就绪后，才恢复输入器与 Ready 状态。
+     */
+    private void maybeFinishLocalRestore() {
+        if (closed || !restoring || !localHistoryRestored
+                || !localHistoryRendered || !restoreAcpReady) {
+            return;
+        }
+        localHistoryRestored = false;
+        restoring = false;
+        pane.setRestoring(false);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+        pane.setState(WorkbenchModel.SessionState.IDLE);
+        saveTranscript();
     }
 
     /**
@@ -859,8 +1083,10 @@ final class SessionController {
      * @param detail     Agent / 传输层返回的原始错误信息，可为空
      */
     private void fail(String messageKey, String detail) {
+        boolean hadLocalHistory = restoring && localHistoryRestored;
         sending = false;
         restoring = false;
+        localHistoryRestored = false;
         cancelling = false;
         clearThought();
         pane.setRestoring(false);
@@ -881,9 +1107,36 @@ final class SessionController {
             .withImpactArgs(safeDetail)
             .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS));
         items.add(notice);
-        pane.setItems(items);
+        if (hadLocalHistory) {
+            // 本地历史已经占住消息列：只追加失败块，不能整表重建把用户正在看的内容再渲染一遍。
+            if (localHistoryRendered) {
+                pane.addItem(notice);
+            } else {
+                deferredRestoreItems.add(notice);
+            }
+        } else {
+            pane.setItems(items);
+        }
         pane.setAgentActivity(WorkbenchModel.AgentActivity.FAILED, "");
         pane.setState(WorkbenchModel.SessionState.FAILED);
+        saveTranscript();
+    }
+
+    /**
+     * 提交一份当前条目的本地快照。
+     *
+     * <p>在 JavaFX 线程复制不可变条目列表，实际 JSON 写入由单线程执行器串行完成；
+     * 会话 ID 尚未拿到（首次启动前）或尚未产生正文时跳过。</p>
+     */
+    private void saveTranscript() {
+        if (transcriptStore == null || transcriptWriter.isShutdown()
+                || transcriptSessionId == null || transcriptSessionId.isBlank()
+                || items.isEmpty()) {
+            return;
+        }
+        List<ConversationItem> snapshot = List.copyOf(items);
+        String sessionId = transcriptSessionId;
+        transcriptWriter.execute(() -> transcriptStore.save(sessionId, snapshot));
     }
 
     /**

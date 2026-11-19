@@ -35,6 +35,9 @@ public final class AppPaths {
     /** 会话索引文件名。 */
     public static final String SESSION_INDEX_FILE = "sessions.json";
 
+    /** 本地会话正文目录名（位于 {@code data/} 下）。 */
+    public static final String SESSION_TRANSCRIPTS_DIRECTORY = "sessions";
+
     /** 用户偏好文件名。 */
     public static final String SETTINGS_FILE = "settings.json";
 
@@ -64,6 +67,7 @@ public final class AppPaths {
             Files.createDirectories(root.resolve(ACP_DIRECTORY));
             Files.createDirectories(root.resolve(DATA_DIRECTORY));
             Files.createDirectories(root.resolve(DATA_DIRECTORY).resolve(LOGS_DIRECTORY));
+            Files.createDirectories(sessionTranscriptsDirectory());
         } catch (IOException e) {
             throw new UncheckedIOException("failed to create app root " + root, e);
         }
@@ -116,6 +120,15 @@ public final class AppPaths {
      */
     public static Path sessionIndexFile() {
         return dataDirectory().resolve(SESSION_INDEX_FILE);
+    }
+
+    /**
+     * 本地会话正文目录 {@code <appRoot>/data/sessions}。
+     *
+     * @return 会话正文目录（可能不存在）
+     */
+    public static Path sessionTranscriptsDirectory() {
+        return dataDirectory().resolve(SESSION_TRANSCRIPTS_DIRECTORY);
     }
 
     /**

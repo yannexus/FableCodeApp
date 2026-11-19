@@ -13,6 +13,17 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-19 · 长历史会话恢复卡顿优化
+
+- [x] 回放批处理：`ConversationView.beginHistoryReplay()` 期间只累积正文 / 工具快照；`SessionController` 跳过逐事件节点、工具行、滚底与活动状态刷新。
+- [x] 渐进渲染：`HistoryLoaded` 后按 8ms 预算分批挂节点，批次之间不主动 `applyCss + layout`，全部完成后一次性滚底；连接活动行在渲染期间保持旋转。
+- [x] 本地优先：新增 `SessionTranscriptStore`，快照写入 `data/sessions/<sha256>.json`，恢复时先展示本地历史，ACP `session/load` 只恢复连接；无快照时回放后补写。
+- [x] 第二轮停顿定位：FX 单脉冲按 256 条排空事件实测 336 ms；改为 6ms 时间预算；快照 JSON 解析移出 FX 线程；本地命中后回放事件在入队处丢弃。
+- [x] 工具合并降本：`ToolActivity` 按调用缓存、`toolCallId → 工具段` 建索引、非编辑工具跳过同路径合并探测；`WorkbenchRestoreProbe` ACP 路径最大停顿 485 → 202 ms。
+- [x] 历史时间：本地快照保存用户消息与 Agent 首分片已有的 `HH:mm`，恢复后继续显示；ACP 回放无 time/date 时仍留空，不伪造。
+- [x] 证据与回归：`HistoryRestoreBenchProbe` 3541 ms → 378 ms；新增 `SessionTranscriptStoreTest`；定向 32 项通过。
+- [ ] 真窗口人工走查：长会话恢复后的滚动、页签切换与工具段展开。
+
 ## 2026-11-19 · 先修复模式条目描述换行，再确认移除
 
 - [x] `fableui/src/main/java/com/fableui/ui/components/PopoverItem.java` 移除固定侧边扣宽，采用 Button + FFlex.row + 换行 Label，声明水平内容偏向；`PopoverItemDescriptionTest.java` 验证无图标、可选侧边内容与 180 / 240 / 336px 宽度，完整高度及不重叠。
@@ -521,7 +532,7 @@
 ## 2026-11-10 · 会话索引（生产会话列表接真实历史）
 
 - [x] `session/SessionIndex`：`data/sessions.json` 只存 id / 标题 / Agent / cwd / createdAt / updatedAt，
-  **不存对话正文**（正文归 Agent 侧，再存一份会和 Agent 上下文分叉）；同目录 `.tmp` + `ATOMIC_MOVE`；
+  **不存对话正文**（正文由 `SessionTranscriptStore` 写入 `data/sessions/`）；同目录 `.tmp` + `ATOMIC_MOVE`；
   缺失或损坏回退空表并记日志；上限 200 条、按最近活动倒序
 - [x] `session/SessionRecord`：标题取提示词首个非空行、截断 80 字；`touched` 只换标题 / Agent / 时间，
   `createdAt` 不动

@@ -101,6 +101,10 @@
 - **OpenCode 模式确认时序**（2026-11-19，HB-050）：实测提供 Build / Plan；set_config_option 响应可能仍是旧 currentValue，后续 config_option_update 才是新值。请求期间收到的配置通知不能被 worker 的旧响应覆盖。离线回归与无提示词真实 Build → Plan → Build 已通过。
 - **`session/prompt`**：`prompt` 必须是内容块数组，例如 `[{"type":"text","text":"..."}]`；结果返回 `stopReason`。**它没有客户端截止时间**：回合时长由模型与工具决定，固定超时只会让本地 future 失败而不会终止 Agent，必须靠 `session/cancel` 或连接关闭结束（2026-11-13 实测日志，HB-043）。
 - **`session/update`**：通知形态 `params.sessionId` + `params.update.sessionUpdate`；文本增量在 `update.content.text`。OpenCode 会把 `session.reasoning.delta` 映射为 `agent_thought_chunk`，`content.text` 是推理增量；历史回放同样会发，UI 只在实时回合使用、恢复时忽略（2026-11-13）。
+- **`session/load` 回放包**（2026-11-19 实测 `ses_e1261b31…`）：1457 个 update（用户分片 12 / Agent 分片 114 / 思考分片 171 / `tool_call` 578 / `tool_call_update` 578）；文本与思考分片带 `messageId`（思考带 `:reasoning:0` 后缀），工具带 `toolCallId`，所有 update **没有 time / date 字段**。恢复会话的时间只能由客户端本地记录或 Agent 私有存储提供，不能从回放直接取，也不能用回放时刻冒充。
+- **历史回放性能**（2026-11-19）：回放期间只累积消息模型与工具快照；`HistoryLoaded` 后按 8ms 预算分批挂节点（每批最多 4 条），批次之间不主动 `applyCss + layout`，完成后再统一滚底。禁止在回放事件里逐条建节点、刷新工具行或滚底，也禁止在渐进渲染的每个批次重复整树布局。
+- **回放事件排空**（2026-11-19）：FX 线程按 6ms 时间预算排空事件队列，不按固定 256 条整批处理——实测 256 条工具回放事件单帧 336ms，是后半段卡死的主因。工具合并状态用 `toolCallId → 工具段` 直查，`ToolActivity` 按调用缓存、合并后才失效；非编辑工具不参与同路径合并探测。
+- **会话本地快照**（2026-11-19）：`SessionTranscriptStore` 按会话 ID 的 SHA-256 写入 `data/sessions/<hash>.json`，原子替换；恢复优先读本地并后台 `session/load` 恢复连接，无快照才回放。快照 JSON 解析在专用后台线程完成，命中后回放事件在入队处直接丢弃。快照保存消息已有 `HH:mm`，本地恢复可继续显示；ACP 回放无时间字段时仍留空。
 - **OpenCode 可用性**：`opencode acp`（无额外参数）可启动；未登录时也可用内置免费模型；`session/new` 默认模型由 CLI 决定。免费模型上游可能 503 并重试。
 - **Windows 启动**：npm 安装的 `opencode` 实际入口是 `opencode.cmd`，ProcessBuilder 需经 `cmd.exe /d /c`；已由 `PlatformCommandResolver` 处理并通过实测。
 - **实测用例**：`OpenCodeAcpLiveTest`（默认握手 + 建会话 + 模式切换 / 恢复；`FABLECODE_LIVE_PROMPT=true` 时跑完整提示词往返）。
@@ -189,7 +193,7 @@
 - **权限协议**：Agent 请求 `session/request_permission`，params 含 `sessionId`、`toolCall`、`options[]`；响应 `{"outcome":{"outcome":"selected","optionId":"..."}}` 或 `{"outcome":{"outcome":"cancelled"}}`。`AcpClient` 在独立权限线程调用 `AcpPermissionHandler`，不阻塞协议读线程。
 - **安全默认**：未提供 handler 时使用 `AcpPermissionHandler.denyAll()`，优先选 `reject_once`，无拒绝选项则 `cancelled`；绝不自动允许。
 - **取消语义**：`session/cancel` 是通知；取消时把该会话待处理权限请求统一回复 `cancelled`，真实 OpenCode 返回 `stopReason=cancelled`。
-- **应用根目录（稳定）**：默认 `~/.fablecode`（`user.home` + `.fablecode`），`AppPaths.appRoot()` 优先 `-Dfablecode.home`（优先级最高，脚本隔离与便携版 `=$ROOTDIR` 依赖），不再回退当前工作目录；配置、日志（`data/logs`）、`settings.json`、`sessions.json`、`acp/acp.json` 都在该根目录；首次运行只建 `~/.fablecode/{acp,data,data/logs}` 空目录。仓库内 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+- **应用根目录（稳定）**：默认 `~/.fablecode`（`user.home` + `.fablecode`），`AppPaths.appRoot()` 优先 `-Dfablecode.home`（优先级最高，脚本隔离与便携版 `=$ROOTDIR` 依赖），不再回退当前工作目录；配置、日志（`data/logs`）、`settings.json`、`sessions.json`、`data/sessions/`、`acp/acp.json` 都在该根目录；首次运行只建 `~/.fablecode/{acp,data,data/logs,data/sessions}` 空目录。仓库内 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
 - **配置来源**：`<appRoot>/acp/acp.json` 启动只读；程序不再内置任何 Agent 配置（`acp.default.json` 已删除），缺失/非法时 Agent 列表为空、只记 WARN（`acp_config_missing` / `acp_config_invalid`）、不报错、不写盘，Agent 由用户在设置页手动添加。
 - **CLI**：`FableCodeCli` 在 `runtime` 包；`scripts/run-cli.ps1` 通过 `-Dfablecode.home=target\cli-home` 覆盖默认根目录，把日志写到 `target/cli-home/data/logs/`（不带该参数时默认 `~/.fablecode`）。权限请求按编号选择，回车默认拒绝。
 - **实时测试技巧**：OpenCode 默认策略可能自动放行工具；需在临时项目写 `opencode.json`：

@@ -1,0 +1,460 @@
+package com.fablecode.session;
+
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
+import com.fablecode.ui.conversation.ApprovalDecision;
+import com.fablecode.ui.conversation.ApprovalOption;
+import com.fablecode.ui.conversation.ApprovalOptionKind;
+import com.fablecode.ui.conversation.ApprovalRequest;
+import com.fablecode.ui.conversation.ApprovalResult;
+import com.fablecode.ui.conversation.ChatMessage;
+import com.fablecode.ui.conversation.ConversationItem;
+import com.fablecode.ui.conversation.ErrorAction;
+import com.fablecode.ui.conversation.ErrorActionKind;
+import com.fablecode.ui.conversation.ErrorNotice;
+import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.MessageRole;
+import com.fablecode.ui.conversation.SystemNote;
+import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolKind;
+import com.fablecode.ui.conversation.ToolState;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+
+/**
+ * 本地会话正文存储：{@code data/sessions/<sha256>.json} 的读写。
+ *
+ * <p>
+ * 每个 ACP 会话保存一份完整快照，而不是逐事件追加。快照只在回合结束、发送、
+ * 失败或审批状态变化时写入，避免高频工具更新产生大量磁盘操作。恢复时先读本地快照，
+ * 让长会话无需等待 Agent 重放即可显示；ACP 仍会在后台恢复连接，供后续继续对话。
+ * </p>
+ *
+ * <p>
+ * 文件名使用会话 ID 的 SHA-256，文件内保留原始 ID，避免路径注入。写入采用同目录临时文件
+ * 加原子替换：读到损坏文件时返回空表并记日志，不阻塞界面。
+ * </p>
+ */
+public final class SessionTranscriptStore {
+
+    /** 快照格式版本；字段变化时递增，旧版本按损坏数据忽略。 */
+    private static final int FORMAT_VERSION = 1;
+
+    /** JSON 序列化器。 */
+    private final ObjectMapper objectMapper;
+
+    /** 快照目录。 */
+    private final Path directory;
+
+    /**
+     * 创建本地会话正文存储。
+     *
+     * @param objectMapper JSON 序列化器
+     * @param directory    快照目录
+     */
+    public SessionTranscriptStore(ObjectMapper objectMapper, Path directory) {
+        this.objectMapper = objectMapper;
+        this.directory = directory;
+    }
+
+    /**
+     * 快照目录。
+     *
+     * @return 目录
+     */
+    public Path directory() {
+        return directory;
+    }
+
+    /**
+     * 指定会话是否存在本地快照。
+     *
+     * @param sessionId 会话 ID
+     * @return true 表示存在可读取的文件
+     */
+    public boolean exists(String sessionId) {
+        Path file = fileFor(sessionId);
+        return file != null && Files.isRegularFile(file);
+    }
+
+    /**
+     * 读取指定会话的完整历史。
+     *
+     * @param sessionId 会话 ID
+     * @return 条目列表；文件缺失、损坏或版本不匹配时为空表
+     */
+    public List<ConversationItem> load(String sessionId) {
+        Path file = fileFor(sessionId);
+        if (file == null || !Files.isRegularFile(file)) {
+            return List.of();
+        }
+        try {
+            StoredTranscript stored = objectMapper.readValue(file.toFile(), StoredTranscript.class);
+            if (stored == null || stored.version != FORMAT_VERSION
+                    || !sessionId.trim().equals(stored.sessionId)) {
+                AppLog.warn(LogChannel.APP, "session_transcript_version_mismatch path={0}",
+                        file);
+                return List.of();
+            }
+            List<ConversationItem> items = new ArrayList<>();
+            if (stored.items != null) {
+                for (StoredItem item : stored.items) {
+                    ConversationItem restored = item == null ? null : item.toItem();
+                    if (restored != null) {
+                        items.add(restored);
+                    }
+                }
+            }
+            return List.copyOf(items);
+        } catch (IOException | RuntimeException e) {
+            AppLog.warn(LogChannel.APP, "session_transcript_unreadable path={0} error={1}",
+                    file, e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * 原子写入一份完整快照。
+     *
+     * @param sessionId 会话 ID
+     * @param items     条目；空列表或空白会话 ID 时直接返回
+     */
+    public void save(String sessionId, List<ConversationItem> items) {
+        Path target = fileFor(sessionId);
+        if (target == null || items == null || items.isEmpty()) {
+            return;
+        }
+        List<StoredItem> payload = new ArrayList<>(items.size());
+        for (ConversationItem item : items) {
+            StoredItem stored = StoredItem.of(item);
+            if (stored != null) {
+                payload.add(stored);
+            }
+        }
+        if (payload.isEmpty()) {
+            return;
+        }
+        StoredTranscript transcript = new StoredTranscript(FORMAT_VERSION, sessionId.trim(),
+                Instant.now().toString(), payload);
+        try {
+            Files.createDirectories(target.getParent());
+            Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), transcript);
+            try {
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "session_transcript_write_failed path={0} error={1}",
+                    target, e.getMessage());
+        }
+    }
+
+    /**
+     * 计算会话快照路径。
+     *
+     * @param sessionId 会话 ID
+     * @return 文件路径；空白 ID 返回 {@code null}
+     */
+    Path fileFor(String sessionId) {
+        if (directory == null || sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
+        return directory.resolve(hash(sessionId.trim()) + ".json");
+    }
+
+    /**
+     * 会话 ID 的 SHA-256 十六进制摘要。
+     *
+     * @param value 会话 ID
+     * @return 摘要
+     */
+    private static String hash(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    /**
+     * 落盘格式：顶层快照。
+     *
+     * @param version   格式版本
+     * @param sessionId 原始会话 ID
+     * @param savedAt   保存时间
+     * @param items     条目
+     */
+    private record StoredTranscript(int version, String sessionId, String savedAt,
+                                    List<StoredItem> items) {
+    }
+
+    /**
+     * 落盘格式：一条会话条目。
+     *
+     * <p>用单一记录承载五种条目，读取时按 {@code type} 还原；未知类型返回 {@code null}，
+     * 让旧版本新增的条目不会拖垮整份历史。</p>
+     */
+    private record StoredItem(
+            String type,
+            String role,
+            String author,
+            String time,
+            String markdown,
+            List<StoredTool> tools,
+            boolean streaming,
+            String severity,
+            String messageKey,
+            Object[] messageArgs,
+            String titleKey,
+            Object[] titleArgs,
+            String impactKey,
+            Object[] impactArgs,
+            List<StoredAction> actions,
+            String requestId,
+            String toolName,
+            String target,
+            String requestText,
+            List<StoredOption> options,
+            int pendingCount,
+            String decision,
+            String label) {
+
+        /**
+         * 条目 → 落盘形态。
+         *
+         * @param item 条目
+         * @return 落盘形态；未知条目返回 {@code null}
+         */
+        static StoredItem of(ConversationItem item) {
+            if (item instanceof ChatMessage message) {
+                List<StoredTool> tools = new ArrayList<>();
+                for (ToolActivity tool : message.tools()) {
+                    tools.add(StoredTool.of(tool));
+                }
+                return new StoredItem("message", message.role().name(), message.author(),
+                        message.time(), message.markdown(), tools, message.streaming(),
+                        null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, 0, null, null);
+            }
+            if (item instanceof SystemNote note) {
+                return new StoredItem("note", null, null, null, null, null, false,
+                        note.severity().name(), note.messageKey(), note.arguments(),
+                        null, null, null, null, null,
+                        null, null, null, null, null, 0, null, null);
+            }
+            if (item instanceof ErrorNotice error) {
+                List<StoredAction> actions = new ArrayList<>();
+                for (ErrorAction action : error.actions()) {
+                    actions.add(new StoredAction(action.kind().name(), action.labelKey()));
+                }
+                return new StoredItem("error", null, null, null, null, null, false,
+                        error.severity().name(), null, null,
+                        error.titleKey(), error.titleArgs(), error.impactKey(),
+                        error.impactArgs(), actions,
+                        null, null, null, null, null, 0, null, null);
+            }
+            if (item instanceof ApprovalRequest request) {
+                List<StoredOption> options = new ArrayList<>();
+                for (ApprovalOption option : request.options()) {
+                    options.add(new StoredOption(option.optionId(), option.label(),
+                            option.kind().name()));
+                }
+                return new StoredItem("approval", null, null, null, null, null, false,
+                        null, null, null, null, null, null, null, null,
+                        request.requestId(), request.toolName(), request.target(),
+                        request.requestText(), options, request.pendingCount(), null, null);
+            }
+            if (item instanceof ApprovalResult result) {
+                return new StoredItem("approval_result", null, null, null, null, null, false,
+                        null, null, null, null, null, null, null, null,
+                        null, result.toolName(), result.target(), null, null, 0,
+                        result.decision() == null ? null : result.decision().name(),
+                        result.label());
+            }
+            return null;
+        }
+
+        /**
+         * 落盘形态 → 条目。
+         *
+         * @return 条目；未知类型或字段损坏时返回 {@code null}
+         */
+        ConversationItem toItem() {
+            return switch (type == null ? "" : type) {
+                case "message" -> new ChatMessage(role(role), author, time, markdown,
+                        toolItems(), streaming);
+                case "note" -> new SystemNote(severity(severity), messageKey, messageArgs);
+                case "error" -> new ErrorNotice(severity(severity), titleKey, titleArgs,
+                        impactKey, impactArgs, errorActions());
+                // 待审批请求在重启后已无法应答：按「已取消」保留一行事实，而不是伪装成可操作块。
+                case "approval" -> new ApprovalResult(toolName, target,
+                        ApprovalDecision.CANCELLED, "");
+                case "approval_result" -> new ApprovalResult(toolName, target,
+                        decision(decision), label);
+                default -> null;
+            };
+        }
+
+        /** 读取消息角色；未知值按 Agent 处理。 */
+        private static MessageRole role(String value) {
+            try {
+                return value == null ? MessageRole.AGENT : MessageRole.valueOf(value);
+            } catch (IllegalArgumentException e) {
+                return MessageRole.AGENT;
+            }
+        }
+
+        /** 读取严重级别；未知值按信息级处理。 */
+        private static ErrorSeverity severity(String value) {
+            try {
+                return value == null ? ErrorSeverity.INFO : ErrorSeverity.valueOf(value);
+            } catch (IllegalArgumentException e) {
+                return ErrorSeverity.INFO;
+            }
+        }
+
+        /** 读取审批结果；自定义结果保留 null。 */
+        private static ApprovalDecision decision(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return ApprovalDecision.valueOf(value);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+
+        /** 读取工具活动。 */
+        private List<ToolActivity> toolItems() {
+            if (tools == null || tools.isEmpty()) {
+                return List.of();
+            }
+            List<ToolActivity> values = new ArrayList<>(tools.size());
+            for (StoredTool tool : tools) {
+                if (tool != null) {
+                    values.add(tool.toTool());
+                }
+            }
+            return List.copyOf(values);
+        }
+
+        /** 读取错误动作。 */
+        private List<ErrorAction> errorActions() {
+            if (actions == null || actions.isEmpty()) {
+                return List.of();
+            }
+            List<ErrorAction> values = new ArrayList<>(actions.size());
+            for (StoredAction action : actions) {
+                if (action != null) {
+                    values.add(action.toAction());
+                }
+            }
+            return List.copyOf(values);
+        }
+    }
+
+    /**
+     * 落盘格式：一条工具活动。
+     */
+    private record StoredTool(
+            String name,
+            String nameKey,
+            String target,
+            String kind,
+            String state,
+            String statusKey,
+            String duration,
+            List<String> detailLines,
+            String command) {
+
+        /** 工具活动 → 落盘形态。 */
+        static StoredTool of(ToolActivity tool) {
+            return new StoredTool(tool.name(), tool.nameKey(), tool.target(),
+                    tool.kind().name(), tool.state().name(), tool.statusKey(), tool.duration(),
+                    tool.detailLines(), tool.command());
+        }
+
+        /** 落盘形态 → 工具活动；未知枚举按中性值处理。 */
+        ToolActivity toTool() {
+            return new ToolActivity(name, nameKey, target, kind(kind), state(state), statusKey,
+                    duration, detailLines, command);
+        }
+
+        /** 读取工具类型。 */
+        private static ToolKind kind(String value) {
+            try {
+                return value == null ? ToolKind.OTHER : ToolKind.valueOf(value);
+            } catch (IllegalArgumentException e) {
+                return ToolKind.OTHER;
+            }
+        }
+
+        /** 读取工具状态。 */
+        private static ToolState state(String value) {
+            try {
+                return value == null ? ToolState.COMPLETED : ToolState.valueOf(value);
+            } catch (IllegalArgumentException e) {
+                return ToolState.COMPLETED;
+            }
+        }
+    }
+
+    /**
+     * 落盘格式：错误块动作。
+     *
+     * @param kind     动作类型
+     * @param labelKey 文案 key
+     */
+    private record StoredAction(String kind, String labelKey) {
+
+        /** 动作 → 落盘形态。 */
+        ErrorAction toAction() {
+            ErrorActionKind value;
+            try {
+                value = kind == null ? ErrorActionKind.RETRY : ErrorActionKind.valueOf(kind);
+            } catch (IllegalArgumentException e) {
+                value = ErrorActionKind.RETRY;
+            }
+            return new ErrorAction(value, labelKey);
+        }
+    }
+
+    /**
+     * 落盘格式：审批选项。
+     *
+     * @param optionId 协议选项 ID
+     * @param label    原始文案
+     * @param kind     语义档位
+     */
+    private record StoredOption(String optionId, String label, String kind) {
+
+        /** 落盘形态 → 选项。 */
+        ApprovalOption toOption() {
+            ApprovalOptionKind value;
+            try {
+                value = kind == null ? ApprovalOptionKind.OTHER
+                        : ApprovalOptionKind.valueOf(kind);
+            } catch (IllegalArgumentException e) {
+                value = ApprovalOptionKind.OTHER;
+            }
+            return new ApprovalOption(optionId, label, value);
+        }
+    }
+}

@@ -114,7 +114,7 @@
 | HTTP/网络 | 首期 ACP 使用子进程 stdin/stdout，不需要自行请求模型 API |
 | JSON | 选择 Jackson 或 Gson 之一；避免重复引入 JSON 库 |
 | 并发 | `ExecutorService`、线程安全队列；UI 更新切回 JavaFX 应用线程（`Platform.runLater`），后台线程不碰节点 |
-| 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；会话历史优先调用 Agent 协议能力 |
+| 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；`sessions.json` 保存会话索引；`data/sessions/` 保存本地对话快照，恢复时优先读取，ACP `session/load` 负责恢复连接与续聊上下文 |
 | Git | 调用本机 `git` 可执行文件，解析稳定输出格式；不引入 JGit，避免额外依赖与打包复杂度 |
 | 日志 | 首选 JDK 内置 `java.util.logging` + 自定义异步 Handler；零第三方依赖，`jlink` 只需 `java.logging`。不混用第二套日志门面 |
 | 构建 | Maven，`maven.compiler.release=25` 与 JDK 25 工具链一致 |
@@ -209,7 +209,7 @@ FableCode/
 - `BranchSwitcher` 为左侧工作区面板顶部的分支快捷切换条，与右侧 `GitPanel` 共用 `GitService` 状态，不各自读取仓库。
 - `AcpConfig` 对应 `acp/acp.json` 的内存模型；`AcpConfigRepository` 对外提供加载、查询、保存、重新加载，持有当前内存配置（来源只可能是 user 文件；无内置模板，缺失/非法时为空配置）；`AcpConfigValidator` 负责字段校验与归一化；`AcpConfigStore` 负责路径定位、原子写入、备份与 mtime 记录，只做 IO。
 - `AgentSettingsPanel` 为设置页 Agent 列表与操作；`AgentEditDialog` 为添加/编辑表单。
-- 应用根目录默认是 `~/.fablecode`（`user.home` + `.fablecode`），`-Dfablecode.home` 可显式覆盖且优先级最高；`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都位于该根目录下。程序不再内置任何 Agent 配置（`src/main/resources/acp.default.json` 已删除）：`acp.json` 缺失或非法时 Agent 列表为空、只记 WARN、不报错、不写盘；首次运行由 `AppPaths.ensureAppRoot()` 只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。仓库内现存的 `acp/`、`data/` 只是迁移来源备份（gitignored），程序不再读取。
+- 应用根目录默认是 `~/.fablecode`（`user.home` + `.fablecode`），`-Dfablecode.home` 可显式覆盖且优先级最高；`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/sessions/`、`data/logs/` 都位于该根目录下。程序不再内置任何 Agent 配置（`src/main/resources/acp.default.json` 已删除）：`acp.json` 缺失或非法时 Agent 列表为空、只记 WARN、不报错、不写盘；首次运行由 `AppPaths.ensureAppRoot()` 只创建 `~/.fablecode/{acp,data,data/logs,data/sessions}` 空目录，Agent 由用户在设置页手动添加。仓库内现存的 `acp/`、`data/` 只是迁移来源备份（gitignored），程序不再读取。
 - `acp/` 目录下除 `acp.json` 与 `.bak` 外的文件第 1 版不读取。
 - `I18n` 为应用层文案门面；`I18nKeys` 集中声明 key 常量，避免字符串散落；`LocaleResolver` 负责解析并校验 locale，第 1 版固定回退 `en-US`。
 - 第 1 版 `messages.properties` 与 `messages_en.properties` 内容一致；后续新增语言时只需追加 `messages_xx.properties` 与对应 locale，不改业务代码。
@@ -255,7 +255,9 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 上述关键节点均需写入日志（见第 10 章），便于事后定位协议问题。
 - 协议字段、错误码、Agent 返回文本一律不翻译；FableCode 展示时按原文或经应用层映射后展示（见 17.4）。
 - `initialize` 请求需携带 `protocolVersion`、`clientCapabilities` 和 `clientInfo`（ACP v1 官方字段名；早期文档写作 `capabilities`/`info`，以官方 schema 与实测为准）；消息按行分隔，每行一个完整 JSON-RPC 对象；`session/new` 的 `params.cwd` 必须为绝对路径；`session/prompt` 的 `prompt` 字段必须是内容块数组，而非纯文本字符串。
-- 恢复历史会话使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件重建消息列；响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
+- 恢复历史会话优先读本地快照：`data/sessions/<sha256>.json` 保存用户 / Agent 正文、工具活动、系统提示、错误块与审批结果，写入采用同目录临时文件 + 原子替换；快照缺失或损坏时回退到 ACP 回放。快照的 JSON 解析放在专用后台线程，命中后回到 FX 线程分批渲染历史，同时后台调用 `session/load` 恢复连接；回放事件只用于同步连接状态，不再参与构建显示模型（2026-11-19）。
+- 无本地快照时使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件累积消息模型；回放期间不逐事件创建节点、刷新工具行或排队滚底，`HistoryLoaded` 时按最终模型分批重建消息列并补写本地快照（2026-11-19）。响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
+- 回放事件在 FX 线程按 6ms 时间预算排空（不再按固定条数整批处理），单帧内处理不完的留到下一脉冲；工具合并状态按 `toolCallId` 直查所属工具段，展示模型按工具调用缓存，合并后才失效，避免长会话回放时反复做脱敏与路径归一化（2026-11-19）。
 - `agent_thought_chunk` 提供推理增量，仅用于实时回合中工具组总行的临时思考态；不写入消息历史、不落日志，`session/load` 回放时不展示。
 
 ### 6.4 输入器的 Agent 模式
@@ -477,6 +479,7 @@ FableCode/
 ├── data/
 │   ├── settings.json             # 用户偏好（activeAgent、ui、git、logging）
 │   ├── recent-workspaces.json
+│   ├── sessions/                 # 本地对话快照（<sha256>.json）
 │   └── logs/
 │       ├── app-2026-10-25.log
 │       ├── acp-2026-10-25.log
@@ -487,11 +490,11 @@ FableCode/
 └── README.txt
 ```
 
-具体目录由 `jpackage --type app-image` 生成后再核对，不要假设它必然与示例完全一致。应用根目录默认是 `~/.fablecode`（`user.home` + `.fablecode`），exe 与开发运行一致；只有打包时显式加 `-ImageLocalData` 才注入 `-Dfablecode.home=$ROOTDIR`，把数据固定在映像目录内。首次运行在应用根目录下只创建 `acp/`、`data/`、`data/logs/` 空目录。若目录不可写，应给出明确错误并允许用户选择其他数据目录。日志目录随 `data` 目录定位，规则见 10.6。仓库内现存的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+具体目录由 `jpackage --type app-image` 生成后再核对，不要假设它必然与示例完全一致。应用根目录默认是 `~/.fablecode`（`user.home` + `.fablecode`），exe 与开发运行一致；只有打包时显式加 `-ImageLocalData` 才注入 `-Dfablecode.home=$ROOTDIR`，把数据固定在映像目录内。首次运行在应用根目录下只创建 `acp/`、`data/`、`data/logs/`、`data/sessions/` 空目录。若目录不可写，应给出明确错误并允许用户选择其他数据目录。日志目录随 `data` 目录定位，规则见 10.6。仓库内现存的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
 
 ### 9.1 `acp/acp.json`（Agent 启动配置）
 
-位置：应用根目录下的 `acp/` 子目录，即 `<应用根目录>/acp/acp.json`；应用根目录默认 `~/.fablecode`，可被 `-Dfablecode.home` 覆盖。**GUI 可读写，手动编辑兼容；程序不再内置任何 Agent 配置，`acp.json` 缺失或非法时列表为空、只记 WARN、不报错、不写盘；首次运行只创建 `acp/`、`data/`、`data/logs/` 空目录，GUI 首次保存时才写 `acp.json`。**
+位置：应用根目录下的 `acp/` 子目录，即 `<应用根目录>/acp/acp.json`；应用根目录默认 `~/.fablecode`，可被 `-Dfablecode.home` 覆盖。**GUI 可读写，手动编辑兼容；程序不再内置任何 Agent 配置，`acp.json` 缺失或非法时列表为空、只记 WARN、不报错、不写盘；首次运行只创建 `acp/`、`data/`、`data/logs/`、`data/sessions/` 空目录，GUI 首次保存时才写 `acp.json`。**
 
 Agent 条目是**按 `transport` 判别的联合体**，不是「命令三元组」：本机 CLI 与远程 HTTP 服务各有自己的字段集（决策见 [TECH_DECISIONS.md](TECH_DECISIONS.md) ADR-018）。`version` 为 `2` 时写出完整字段；读取 `version=1`（只有 `command`/`args`/`env`）时按 `transport=stdio`、`protocol=acp` 推断，旧文件无需改动即可继续使用。
 
@@ -907,7 +910,7 @@ FableUI 和 FableCode 可以保持非模块化。`jlink` 不能直接把普通 J
 - **`acp/acp.json` 由 GUI 保存时采用原子写入（临时文件 + rename），并保留 `.bak` 备份；写入失败不得破坏原文件。**
 - **保存前必须比较 mtime 检测外部修改；存在冲突时默认不覆盖。**
 - **保存前必须经 `AcpConfigValidator` 校验；GUI 校验不能替代服务层校验。**
-- **首次运行只创建应用根目录及 `acp/`、`data/`、`data/logs/` 空目录，不写任何配置文件；`acp.json` 缺失或非法时只记 WARN、列表为空、不写盘；GUI 首次保存时才写 `acp.json`。**
+- **首次运行只创建应用根目录及 `acp/`、`data/`、`data/logs/`、`data/sessions/` 空目录，不写任何配置文件；`acp.json` 缺失或非法时只记 WARN、列表为空、不写盘；GUI 首次保存时才写 `acp.json`。**
 - **`acp/acp.json` 中的 `command` 与 `args` 必须原样作为进程启动参数，禁止拼接用户输入；`command` 为相对名时通过系统 PATH 解析，为绝对路径时校验存在性。**
 - **`env` 不得用于存放密钥；GUI 中对该字段给出提示，设置页与发布说明同步说明。**
 - **只读目录下 GUI 进入只读模式，不得因保存失败反复报错或阻断启动。**
@@ -977,7 +980,7 @@ FableUI 和 FableCode 可以保持非模块化。`jlink` 不能直接把普通 J
 - `defaultAgent` 引用不存在的 id 时回退第一个 enabled 条目。
 - `settings.json` 的 `activeAgent` 引用不存在的 id 时正确回退。
 - 应用运行期间不修改 `acp/acp.json`；退出后文件内容与修改前一致（无 GUI 保存时）。
-- 首次运行只创建应用根目录及 `acp/`、`data/`、`data/logs/` 空目录，不写任何配置文件；目录不存在或为空时启动正常。
+- 首次运行只创建应用根目录及 `acp/`、`data/`、`data/logs/`、`data/sessions/` 空目录，不写任何配置文件；目录不存在或为空时启动正常。
 - 应用根目录或 `acp/` 目录只读时启动正常，设置页「打开配置文件」降级为复制路径或展示期望路径。
 - `acp/` 目录下放入无关文件时不被加载，也不影响启动。
 - 点击「重新加载 Agent 配置」后，新建会话使用新配置，运行中会话不受影响。

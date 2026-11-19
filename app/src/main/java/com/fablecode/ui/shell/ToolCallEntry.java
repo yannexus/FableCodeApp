@@ -93,6 +93,9 @@ final class ToolCallEntry {
     /** 状态文案 key；null 表示用状态默认文案。 */
     private String statusKey;
 
+    /** 最近一次合并后的展示模型；合并后失效，避免每次快照重复脱敏与路径归一化。 */
+    private ToolActivity activity;
+
     /**
      * 创建一条工具活动。
      *
@@ -120,6 +123,7 @@ final class ToolCallEntry {
      * @param now    本次更新时间
      */
     void merge(AcpSessionService.ToolCallState update, Instant now) {
+        activity = null;
         if (startedAt == null) {
             startedAt = now;
         }
@@ -159,8 +163,22 @@ final class ToolCallEntry {
      * @return 工具活动
      */
     ToolActivity toActivity() {
-        return new ToolActivity(displayName(), nameKey(), target(), kind, state,
-                statusKey, duration(), details(), commandHint());
+        if (activity == null) {
+            activity = new ToolActivity(displayName(), nameKey(), target(), kind, state,
+                    statusKey, duration(), details(), commandHint());
+        }
+        return activity;
+    }
+
+    /**
+     * 协议分类是否会被合并成「编辑」行；只有编辑行才参与同路径合并探测。
+     *
+     * @param protocolKind 协议 kind
+     * @param toolName     工具程序名
+     * @return true 表示编辑类工具
+     */
+    static boolean isEditKind(String protocolKind, String toolName) {
+        return kindOf(protocolKind, toolName) == ToolKind.EDIT;
     }
 
     /**

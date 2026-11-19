@@ -1,5 +1,16 @@
 # FableCode 交接报告
 
+## 长历史会话恢复卡顿优化（2026-11-19）
+
+- 现象：从会话列表恢复长会话（`ses_e1261b316ffeGh2XZ3O21Unh1Q`，实测 1457 个回放更新）时界面卡顿，偶发卡死。
+- 根因有三层：`session/load` 回放期间每个文本 / 工具更新都立即进 JavaFX；收尾一次性创建整棵消息树；渐进渲染时每个批次都主动 `applyCss + layout`，历史越长单批布局越贵，后半段再次锁住 FX 线程。
+- 修复：回放期间只累积消息模型与工具快照；`HistoryLoaded` 后按 8ms 时间预算分批挂节点，批次之间只排下一个 FX 脉冲、不强制布局，全部完成后才滚底并恢复输入器。
+- 第二轮补充：快照 JSON 解析移到专用后台线程；本地历史命中后回放入队在源线程直接丢弃；FX 排空事件改为 6ms 时间预算；工具展示模型按调用缓存、`toolCallId → 工具段` 建索引、非编辑工具跳过同路径合并探测。
+- 本地优先：新增 `SessionTranscriptStore`，会话正文快照写入 `data/sessions/<sha256>.json`（同目录临时文件 + 原子替换）。恢复时先分批展示本地历史，ACP `session/load` 只负责恢复连接；没有快照的旧会话才走 ACP 回放，并在定稿后补写本地快照。
+- 时间：快照保存用户消息与 Agent 正文首分片已有的 `HH:mm`，恢复后继续显示；ACP 回放报文没有 time / date 字段，旧会话仅靠回放时仍留空，不用回放时刻伪造。
+- 基准与回归：`HistoryRestoreBenchProbe` 同批事件 3541 ms → 378 ms；`WorkbenchRestoreProbe` 真实 233 条消息的 ACP 回放路径单帧最大停顿 485 ms → 202 ms，本地快照路径恢复期间单帧约 80–200 ms；定向 `SessionTranscriptStoreTest`、`ConversationHistoryReplayTest`、`ConversationActivityTest`、`SessionToolMergeTest`、`SessionEventCoalescingTest` 共 32 项通过，排除 live 的全量回归 272 项通过。
+- 未覆盖：真窗口长会话人工走查；`OpenCodeAcpLiveTest` 在沙箱内仍因 OpenCode 日志 `EPERM` 失败（与本轮改动无关）。本轮未提交、未推送。
+
 ## 模式描述换行修复与条目描述移除（2026-11-19）
 
 - 纠正需求：用户要在确认换行修复后再移除每个 item 的描述，浮层底部通用说明应保留。现已恢复 `ui.chat.mode_foot` 与 HTML 原型脚注；条目图标继续隐藏，模式条目只显示名称与选中勾。
@@ -158,8 +169,8 @@
 
 ## 配置与日志默认落到 ~/.fablecode、移除内置 Agent 模板（2026-11-16）
 
-- 行为：应用根目录默认 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖且优先级最高，脚本隔离依赖此参数。便携版默认不再注入该参数，只有打包时加 `-ImageLocalData` 才用 `=$ROOTDIR` 把数据留在映像目录（2026-11-18 第九轮修正）。
-- `src/main/resources/acp.default.json` 已删除，程序不再内置任何 Agent 配置；`acp.json` 缺失或非法时 Agent 列表为空、只记 WARN、不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。
+- 行为：应用根目录默认 `~/.fablecode`（`user.home` + `.fablecode`），`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/sessions/`、`data/logs/` 都在其中；`-Dfablecode.home` 可显式覆盖且优先级最高，脚本隔离依赖此参数。便携版默认不再注入该参数，只有打包时加 `-ImageLocalData` 才用 `=$ROOTDIR` 把数据留在映像目录（2026-11-18 第九轮修正）。
+- `src/main/resources/acp.default.json` 已删除，程序不再内置任何 Agent 配置；`acp.json` 缺失或非法时 Agent 列表为空、只记 WARN、不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs,data/sessions}` 空目录，Agent 由用户在设置页手动添加。
 - 仓库内现存的 `acp/`、`data/` 只是迁移来源备份（gitignored），程序不再读取。迁移核对 21→21 文件一致，并补入上一轮遗漏的 `settings.json.bak`（复制到 `user.home/.fablecode/data/`，SHA256 一致，仓库原文件保留）。
 - 代码提交 `3249ce0`（`feat(config)`），仅本地、未 push；本轮只同步文档，不改 Java / 测试代码。
 - 验证：`mvn -o -q test` 256 项 / 0 失败 / 0 错误 / 4 跳过；干净 HOME 离屏出图通过；缺 `acp.json` 时 WARN + 空列表；`check-i18n.ps1` 通过。未做真窗口与高 DPI 人工走查。
@@ -744,7 +755,8 @@
   会话列表读 `data/sessions.json`（见下一行） |
 | 会话索引 | `session/SessionIndex` 读写 `data/sessions.json`（只存 id / 标题 / Agent / cwd / 时间，不存正文）；
   写入时机是 `AcpSessionService` 的 `Started` 与每轮收尾；上限 200 条、损坏回退空表；
-  时间为相对格式（`SessionTimeFormat`）。点击历史行经 `session/load` 恢复正文并续聊；cwd 不同会先切工作区（D-016 已收敛） |
+  时间为相对格式（`SessionTimeFormat`）。点击历史行优先读 `data/sessions/` 的本地快照并后台 `session/load` 恢复连接；
+  快照缺失时才走 ACP 回放；cwd 不同会先切工作区（D-016 已收敛） |
 | 设置页读写（阶段 B 第 4 项） | `AcpConfigRepository.save(file, config, expectedModifiedAt)`：校验 → mtime 冲突检测 →
   同目录 `.tmp` + `ATOMIC_MOVE` → 覆盖前写 `.bak`；`SettingsPane` 用 `AgentSaver` 回调，
   冲突弹 Overwrite / Reload / Cancel，目录不可写走只读态；映射在 `ui/shell/AgentCatalog`
@@ -826,7 +838,7 @@ UI 侧 —— 阶段 A 已完成，剩下的是评审反馈微调；
 完整清单见 `.mem/MEMORY.md` 与 `docs/DESIGN.md` §2.1 / §12。最容易踩的五条：
 
 1. **UI 层四不许**：不许解析 JSON-RPC、不许执行 git、不许直接读写 `acp/acp.json`、不许硬编码任何用户可见字符串。
-2. **`acp/acp.json` 写入纪律**：启动只读、不写文件；首次运行只创建 `acp/`、`data/`、`data/logs/` 空目录（`ensureAppRoot()`），首次保存才写 `acp.json`；原子写入 + 一份 `.bak`；保存前比 mtime 检测外部修改；不扫描目录。缺失/非法时列表为空、只记 WARN。
+2. **`acp/acp.json` 写入纪律**：启动只读、不写文件；首次运行只创建 `acp/`、`data/`、`data/logs/`、`data/sessions/` 空目录（`ensureAppRoot()`），首次保存才写 `acp.json`；原子写入 + 一份 `.bak`；保存前比 mtime 检测外部修改；不扫描目录。缺失/非法时列表为空、只记 WARN。
 3. **日志不阻塞、不泄密**：UI / ACP 读线程零磁盘 IO，统一进有界队列由单 writer 落盘；写入前脱敏；只记 message key 与参数。
 4. **Git 受控**：固定参数、禁拼接用户输入、必须超时、不在 UI 线程跑；切分支前检查未提交更改与运行中的任务。
 5. **不许虚报进度**：进度表里的 `[x]` 必须能指出实现文件。2026-11-02 就是因为沿用了 Swing 期的勾选，
