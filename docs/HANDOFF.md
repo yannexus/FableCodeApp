@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 四处 UI 对齐与动效修复（2026-11-19）
+
+- 四处修复均已实现并完成全量验证，本轮只补交接文档；改动涉及 12 个文件（生产源 / CSS / 测试），分两笔本地提交、未推送。
+- ① 会话详情浮层标题：`FPopover.addTitle(String,Node)` 新增重载；`SessionPane.rebuildDetails` 用带 INFO 图标的标题行；`base.css` `.f-popover-title-row` 把标题行左缘与详情键标签对齐（此前标题 8px、行 2px，差 6px）；`conversation.css` 新增 `.fx-session-details-title-icon`，`FPopoverActiveItemTest` 覆盖。
+- ② 工具活动行 14px 箭头槽：`FStatusRow.arrowSlot(boolean)` / `syncArrowSlot()` 为无 detail 行预留空白箭头位，使名称标签与有真实 chevron 的行左缘对齐，空白槽不画箭头（不误导成可点却无功能的箭头）；`ToolGroupView.buildRow` 链 `.arrowSlot(true)`。新增 `ToolGroupViewTest.rowsReserveArrowSlotWithoutDetail`。**踩坑（耗一轮迭代）**：`IconPaths.create` 把 `.f-status-row-arrow` 加在内层 `Path` 上，而显隐切换在外层 `Pane`；测试必须检查外层视口，不能用 `lookup(".f-status-row-arrow")` 判断显隐。
+- ③ 等待审批 loader 旋转：`SessionPane.updateComposerPresentation()` 改为传 `animated = active`，活动行可见期间（含 WAITING_APPROVAL）LOADER 持续旋转，不再冻结；`ConversationView` 字段 / javadoc 同步，`ConversationActivityTest:165` 改为 `assertTrue`。
+- ④ 工具行连续扫光：`FTextShimmer.unified(...)` 让名称标签与参数文本共享同一渐变坐标空间（偏移用 `localToScene` 计算，失败回退累计跨度），一条亮带连续扫过两者，取代两次独立扫光；`FStatusRow` 改用 `FTextShimmer.unified(name, argument)`。新增 `unifiedGradientSharesOneCoordinateSpace` 与包内钩子 `gradientStart(int)`；单目标（汇总行）扫光不变。
+- 验证：`mvn -o -q test '-Dtest=!OpenCodeAcpLiveTest'` → EXIT=0；排除 `OpenCodeAcpLiveTest` 后两模块聚合 surefire **Tests=348 Failures=0 Errors=0 Skipped=0**（基线 345/0）；`scripts/check-i18n.ps1` → `i18n static scan passed`，EXIT=0；`scripts/preview-ui.ps1` 离屏截图 `running-100.png`（1424x892）、`running-125.png`（1780x1115）、`running-150.png`（2136x1338）、`permission-100.png`（1424x892），均 EXIT=0；`git diff --check` 干净。
+- 未覆盖：真窗口 / 人工交互走查、真实高 DPI 显示器、浅色主题校准。
+
 ## JDK 25 AOT 缓存接入便携版（2026-11-19）
 
 - 需求：缩短 jpackage 产物 exe 的启动时间；用户拍板直接做 AOT（Project Leyden），先不做 AppCDS 试水。
@@ -568,7 +578,7 @@
 
 ## 会话流临时活动行（2026-11-12）
 
-- `SessionPane.updateComposer()` 将现有 AgentActivity 文案同步到 `ConversationView.setActivity()`；会话末尾显示小号 Lucide loader + 状态文字，取代正文竖线光标。顶部与状态栏保留；等待审批不旋转，Ready/Failed 移除。
+- `SessionPane.updateComposer()` 将现有 AgentActivity 文案同步到 `ConversationView.setActivity()`；会话末尾显示小号 Lucide loader + 状态文字，取代正文竖线光标。顶部与状态栏保留；等待审批现已改为旋转（2026-11-19 修订，见本文件顶部同日交接），Ready/Failed 移除。
 - 首个流式 chunk 才创建助手消息，避免空 Agent；正文、工具、审批插在活动行前，临时状态不写历史，不计未读，不强拉上滚用户。HTML 原型与 UI_DESIGN §6.4 同步。
 - 验证：全量 174 项、0 失败、4 跳过；新增 `ConversationActivityTest` 4 项覆盖首字前/流式/排序/状态收尾/上滚。深浅主题四态离屏截图各 100/125/150%（snapshot scale），`target/smoke/activity-*.png`；真窗口自动生命周期探针通过。Edge headless running 场景确认只有一条活动行。
 - 未覆盖：真实 Agent 连续事件、人工逐项交互与真实高 DPI 显示器；真窗探针不等于人工验收。修改未提交、未推送。

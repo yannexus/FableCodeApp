@@ -13,6 +13,17 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-19 · 四处 UI 对齐与动效修复
+
+- [x] 详情浮层标题：`fableui/src/main/java/com/fableui/ui/components/FPopover.java` 新增 `addTitle(String,Node)` 重载；`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` `rebuildDetails` 加 INFO 图标；`fableui/src/main/resources/com/fableui/ui/theme/base.css` `.f-popover-title-row` 与 `app/src/main/resources/com/fablecode/ui/pages/conversation.css` `.fx-session-details-title-icon`；`fableui/src/test/java/com/fableui/ui/components/FPopoverActiveItemTest.java` 覆盖。
+- [x] 工具行箭头槽：`fableui/src/main/java/com/fableui/ui/components/FStatusRow.java` 新增 `arrowSlot(boolean)` / `syncArrowSlot()` 预留 14px 空槽，空槽不画 chevron；`app/src/main/java/com/fablecode/ui/conversation/ToolGroupView.java` `buildRow` 链 `.arrowSlot(true)`；`app/src/test/java/com/fablecode/ui/conversation/ToolGroupViewTest.java` 新增 `rowsReserveArrowSlotWithoutDetail`。注意 `IconPaths.create` 把 `.f-status-row-arrow` 加在内层 `Path`、显隐在外层 `Pane`，断言查外层视口。
+- [x] 等待审批 loader 旋转：`SessionPane.java` `updateComposerPresentation()` 传 `animated = active`；`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java` 注释同步；`app/src/test/java/com/fablecode/ui/conversation/ConversationActivityTest.java:165` 改 `assertTrue`。
+- [x] 工具行连续扫光：`fableui/src/main/java/com/fableui/ui/components/FTextShimmer.java` 新增 `unified(...)` 与包内钩子 `gradientStart(int)`，`FStatusRow.java` 改用 `unified(name, argument)`；`fableui/src/test/java/com/fableui/ui/components/FTextShimmerTest.java` 新增 `unifiedGradientSharesOneCoordinateSpace`；单目标（汇总行）不变。
+- [x] 验证与文档：`mvn -o -q test '-Dtest=!OpenCodeAcpLiveTest'` EXIT=0，排除 live 后 **348 项 / 0 失败 / 0 错误 / 0 跳过**；`check-i18n.ps1`、`preview-ui.ps1` 四张离屏截图、`git diff --check` 均通过；HANDOFF / UI_DESIGN / AUDIT 补记 / MEMORY / DOC-REVISIONS / 当日日志已同步。
+- [ ] 真窗口 / 人工交互走查：活动行旋转、浮层标题对齐、箭头槽观感、扫光连续性。
+- [ ] 真实高 DPI 显示器验证（离屏截图是 snapshot scale）。
+- [ ] 浅色主题校准（本轮仅暗色离屏证据）。
+
 ## 2026-11-19 · 恢复收尾轮：活动行浮层 + ACP 通知日志聚合
 
 - [x] 活动行浮层：`ConversationView.java` 新增 `activityOverlay`（底部居中、限宽 840），冻结期 `setActivity` / `detachThread` / `attachThread` 让 Connecting 行落在视口底部、动画启停认浮层父节点；`conversation.css` 加 `.fx-conversation-activity-overlay`。

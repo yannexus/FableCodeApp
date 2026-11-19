@@ -425,3 +425,10 @@
   `rawInput.url` → title，URL 原样显示；汇总 `fetched N resources`，运行状态 `Fetching resource`，
   不并入 Read / Search，也不参与同路径编辑合并。
 
+## 2026-11-19 · 四处 UI 对齐与动效修复（当前状态）
+
+- 四处修复已落地：① 详情浮层标题加 INFO 图标并把标题行左缘与详情键标签对齐（`FPopover.addTitle(String,Node)` / `SessionPane.rebuildDetails` / `.f-popover-title-row`）；② 无 detail 的工具行用 `FStatusRow.arrowSlot(boolean)` / `syncArrowSlot()` 预留 14px 空白箭头槽保证名称对齐，空白槽不画 chevron；③ `SessionPane.updateComposerPresentation()` 传 `animated = active`，等待审批 loader 也旋转；④ `FTextShimmer.unified(name, argument)` 让名称与参数共享渐变坐标空间，一条亮带连续扫过。
+- **坑（测试写法）**：`IconPaths.create` 把 `.f-status-row-arrow` 加在内层 `Path`，显隐切换在外层 `Pane`；断言要看外层视口，不能 `lookup(".f-status-row-arrow")`。
+- 验证基线更新：排除 `OpenCodeAcpLiveTest` 后两模块聚合 **348 项 / 0 失败 / 0 错误 / 0 跳过**（原 345/0）；`check-i18n.ps1` 通过；四张离屏截图 EXIT=0；`git diff --check` 干净。未覆盖：真窗口 / 人工交互、真实高 DPI、浅色主题校准。
+- 提交状态：代码 + 文档两笔**本地提交**，完成后 `origin/master..master` = 4，**未 push**（推送须用户单独确认）。
+
