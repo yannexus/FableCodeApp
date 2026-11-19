@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -101,5 +102,44 @@ class ConversationHistoryReplayTest {
                 () -> reference.get().lookupAll(".f-message").size());
         Platform.runLater(count);
         assertEquals(40, count.get(15, TimeUnit.SECONDS));
+    }
+
+    /**
+     * 渐进渲染期间消息列摘离宿主，完成后一次性挂回并直接停在底部，不产生滚动过程。
+     */
+    @Test
+    void progressiveRenderAttachesOnceAtBottom() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        AtomicReference<Boolean> frozenDuringRender = new AtomicReference<>(false);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        Platform.runLater(() -> {
+            ConversationView view = new ConversationView();
+            new Scene(new StackPane(view), 700, 420);
+            view.setItems(List.of());
+            reference.set(view);
+            List<ConversationItem> items = new ArrayList<>();
+            for (int index = 0; index < 60; index++) {
+                items.add(ChatMessage.agent("message " + index, ""));
+            }
+            view.setItemsProgressive(items, done::countDown);
+            frozenDuringRender.set(view.isThreadFrozen());
+            started.countDown();
+        });
+
+        assertTrue(started.await(15, TimeUnit.SECONDS));
+        assertTrue(frozenDuringRender.get(), "消息列应在批次渲染期间退出布局与显示");
+        assertTrue(done.await(15, TimeUnit.SECONDS), "渐进渲染应在超时前完成");
+
+        FutureTask<Double> bottomTask = new FutureTask<>(
+                () -> ((ScrollPane) reference.get().lookup(".fx-conversation-scroll")).getVvalue());
+        Platform.runLater(bottomTask);
+        assertEquals(1.0, bottomTask.get(15, TimeUnit.SECONDS), 0.001, "首帧应直接停在底部");
+
+        FutureTask<String> count = new FutureTask<>(
+                () -> reference.get().lookupAll(".f-message").size() + "/"
+                        + !reference.get().isThreadFrozen());
+        Platform.runLater(count);
+        assertEquals("60/true", count.get(15, TimeUnit.SECONDS), "60 条消息全部挂回并恢复布局");
     }
 }

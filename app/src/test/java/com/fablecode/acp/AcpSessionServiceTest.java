@@ -472,6 +472,83 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 恢复仍在进行时发送的提示词先排队，session/load 完成后按顺序执行，不静默丢弃。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void sendDuringRestoreQueuesUntilHistoryLoaded() throws Exception {
+        startConnection();
+        newService();
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        JsonNode load = request("session/load");
+
+        service.send("queued prompt");
+
+        respond(load, "{\"configOptions\":[]}");
+
+        JsonNode prompt = request("session/prompt");
+        assertEquals("queued prompt",
+                prompt.path("params").path("prompt").get(0).path("text").asText());
+
+        List<AcpSessionService.Event> seen = new ArrayList<>();
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            seen.add(event);
+        } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
+        assertTrue(seen.stream().anyMatch(e -> e instanceof AcpSessionService.Event.Started),
+                seen.toString());
+
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 恢复失败时撤销排队提示词并保留目标会话：下一次发送重新 session/load，而不是静默新建会话。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void restoreFailureDropsQueuedPromptAndRetriesLoad() throws Exception {
+        startConnection();
+        newService();
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        JsonNode load = request("session/load");
+
+        service.send("queued prompt");
+        respondError(load, -32002, "session not found");
+
+        AcpSessionService.Event failed;
+        do {
+            failed = take();
+        } while (!(failed instanceof AcpSessionService.Event.Failed));
+        assertEquals(I18nKeys.ACP_ERROR_SESSION_LOAD,
+                ((AcpSessionService.Event.Failed) failed).messageKey());
+        assertEquals("sess_old", service.currentSessionId());
+
+        service.send("retry prompt");
+        JsonNode retryLoad = request("session/load");
+        assertEquals("sess_old", retryLoad.path("params").path("sessionId").asText());
+        respond(retryLoad, "{\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+        assertEquals("retry prompt",
+                prompt.path("params").path("prompt").get(0).path("text").asText());
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+
+        AcpSessionService.Event event;
+        do {
+            event = take();
+        } while (!(event instanceof AcpSessionService.Event.Completed));
+    }
+
+    /**
      * 权限往返：Agent 请求审批 → UI 选择 allow_once → 协议收到 selected 应答，本轮继续。
      *
      * @throws Exception 读写失败
@@ -728,6 +805,19 @@ class AcpSessionServiceTest {
     private void respond(JsonNode request, String resultJson) throws IOException {
         writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request.path("id").asLong()
                 + ",\"result\":" + resultJson + "}");
+    }
+
+    /**
+     * 回一条错误响应。
+     *
+     * @param request 请求
+     * @param code    错误码
+     * @param message 错误消息
+     * @throws IOException 写入失败
+     */
+    private void respondError(JsonNode request, int code, String message) throws IOException {
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request.path("id").asLong()
+                + ",\"error\":{\"code\":" + code + ",\"message\":\"" + message + "\"}}");
     }
 
     /**
