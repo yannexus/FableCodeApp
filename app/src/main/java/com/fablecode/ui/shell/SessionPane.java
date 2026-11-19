@@ -1216,9 +1216,33 @@ public final class SessionPane extends VBox {
   }
 
   /**
-   * 让输入框获得焦点。
+   * 让输入框获得焦点；页签不在场景中、或焦点已被其它区域占用时忽略。
+   *
+   * <p>恢复完成时用空焦点接收初始焦点，避免场景把焦点交给历史消息里第一个可聚焦节点，
+   * 导致滚动容器把它滚进视口。用户已经在别处操作时（例如左栏会话列表）不抢焦点。</p>
    */
   public void focusInput() {
-    input.requestFocus();
+    if (getScene() == null) {
+      return;
+    }
+    javafx.scene.Node owner = getScene().getFocusOwner();
+    if (owner == null || isInside(owner)) {
+      input.requestFocus();
+    }
+  }
+
+  /**
+   * 焦点节点是否属于当前会话页。
+   *
+   * @param node 焦点节点
+   * @return true 表示在当前页内
+   */
+  private boolean isInside(javafx.scene.Node node) {
+    for (javafx.scene.Node current = node; current != null; current = current.getParent()) {
+      if (current == this) {
+        return true;
+      }
+    }
+    return false;
   }
 }

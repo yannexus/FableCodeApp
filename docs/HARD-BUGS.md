@@ -1,5 +1,23 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-053 恢复末尾再次卡死：抽屉日志 / stderr 逐条刷新（回放事件洪泛）
+
+- **类型**：性能 / 事件洪泛（同类：HB-052 恢复渲染、HB-033 布局前 lookup）。
+- **现象**：本地快照渲染很快、聊天内容已经可见之后，界面又卡住数秒，点不动其它按钮；时好时坏，与会话长度相关。上一轮已移除收尾的整表重建，用户复测仍能重现。
+- **排查过程**：恢复期间 `session/load` 在后台回放，`AcpConnection` 对每条通知都写一条 `notification_received method=session/update` 日志。`LogSystem` 的监听器在日志线程上同步回调 `Workbench.onLogEvent`；旧实现为每条日志排一个 `Platform.runLater`，在 FX 线程建一行节点、裁到 200 行，再跑一次 `applyLogFilter()`（遍历 200 行、两次 `setVisible/setManaged`）和 `scrollToLogsEnd()`（两次布局）。实测会话 1457 条回放更新，即约 1500 次完整过滤 + 布局，全部落在"聊天已可见"之后——而 Logs 抽屉默认是收起的。同一路径上还有第二个洪泛源：Agent stderr 每来一行就 `Workbench.onAgentStderr` 建一个 Label，并 `scrollToTail` 对整个 Output 抽屉跑 `applyCss + layout`；抽屉收起时节点仍然照建，行数越多单次布局越贵。
+- **根因**：抽屉 UI 与产生速率没有解耦：两个页签在收起时都仍逐条刷新，可见时也没有节流。节点创建与过滤 / 布局成本随回放条数线性放大，正好压在恢复收尾之后，表现成"先好后卡、时好时坏"。
+- **解法**：`Workbench` 增加 `logUiVisible` / `outputUiVisible` 两个闸门（`logUiVisible` 由 FX 线程写、日志线程只读）。Logs 抽屉收起或不在该页签时 `onLogEvent` 直接返回，日志只进环形缓冲；打开时 `refreshLogRows()` 按环形缓冲整表重建一次（预览场景仍用 fixture，不重建）。抽屉可见时按 100ms 节流合并，队列只保留最新 200 条，一批日志只做一次过滤与滚动。Output 抽屉收起或未建节点时 stderr 只进 `pendingOutputLines`（上限 2000 行），打开时一次补齐并只滚动一次。`collapsedProperty` 与页签切换统一走 `syncDrawerUi()`。
+- **验证**：新增 `WorkbenchLogStreamTest` 两条（抽屉收起时投递日志不排队、stderr 只进缓冲不建节点）；`WorkbenchLogFilterTest` / `WorkbenchLogLayoutTest` 确认打开抽屉仍按环形缓冲重建、预览 fixture 不被清空；全量排除 live 后 340 项（62 + 278）/ 0 失败；i18n 与 diff whitespace 检查通过。未显示真实窗口，真机复测仍待用户。
+
+## HB-052 长历史恢复"滚动跳来跳去 + 后半段卡死"：批次布局二次方成本、焦点回滚与收尾重复重建
+
+- **类型**：渲染 / 生命周期时序 / 焦点与滚动（同类：HB-033 布局前 lookup 0 命中、首批恢复卡顿）。
+- **现象**：从会话列表恢复长会话时，①滚动条随历史渲染来回移动；②聊天内容已全部可见后界面仍卡住不动，像是 `session/load` 协商阶段卡死；③恢复完成后莫名进入 Working，Send 不可用。前两轮改为草稿优先 / 本地快照后，用户复测仍能稳定重现。
+- **排查过程**：恢复链路分两段——本地快照渲染（`setItemsProgressive`）与后台 `session/load`。第一段逐批 `applyCss + layout` 整棵已挂消息树，成本随已挂节点数线性增长，整体接近二次方；第二段 `HistoryLoaded` 才结束恢复态，`finish()` 又对同一份模型做一次全量重建，正好落在"内容已可见"之后。探针 `target/smoke/ProgressiveRenderProbe.java` 量到单帧最大停顿：全量重建 687 / 417 ms。第二轮复测又发现两个独立问题：①`vvalueProperty` 监听器 + 异常栈证明恢复收尾后 `Scene.focusInitial` 把焦点交给消息列里第一个可聚焦节点，`ScrollPaneSkin.scrollBoundsIntoView` 随即把视口滚到顶部，`onScroll` 因此把 `following` 置 false；②服务端 `Started`（握手完成）晚于本地历史渲染返回，而旧的 `Started` 分支只看 `restoring`，于是把已结束恢复的会话设为 Thinking（"Working…"），并写了一条空提示词的会话活动。
+- **根因**：①逐批追加并布局，同时每批修正 vvalue，产生可见滚动过程；②恢复 UI 的解除条件绑在 ACP `session/load`，且 `finish()` 在本地快照路径也会整表重建；③恢复回合的 `HistoryLoaded` 走 `finishRound` 提前清空 `activeRound`，恢复期间排队的提示词永远不会启动；④消息列重建后焦点节点被移除，`focusInitial` + `scrollBoundsIntoView` 把视口滚回顶部；⑤`Started` 只表示连接成功，不能等同于提示词回合开始。
+- **解法**：`setItemsProgressive` 期间消息列 `managed=false + visible=false`（仍留在场景里，CSS 随脉冲分摊），活动行暂作宿主浮层；批次改由 `AnimationTimer` 每帧只处理一批并带行数预算（工具多的消息按实际行数计），全部挂好后一次性恢复布局并 `stickToBottomNow()`。`SessionController` 本地快照渲染完成即结束恢复态（不等 ACP），`HistoryLoaded` 只收尾连接、不再重建；恢复期间发送按 `Round.restore` 排队，`finishRound` 不提前释放恢复回合，由 `markWorkerDone` 启动。收尾时 `pane.focusInput()` 把焦点交给输入框，阻止 `focusInitial` 选中历史节点；`Started` 仅在 `sending` 为 true 时切 Thinking 并记录活动。
+- **验证**：探针 233 条消息单帧最大停顿 417 → 约 110 ms（总渲染约 1.1 s），1500 条 1990 → 约 92 ms（总约 6.4 s），含 578 个工具行的混合场景约 111 ms；最终 `vvalue=1.0`，焦点交给输入框后不再回滚。新增 `ConversationHistoryReplayTest.progressiveRenderAttachesOnceAtBottom`、`SessionRestoreStateTest.lateStartedDoesNotEnterWorkingState`，`AcpSessionServiceTest` 新增恢复期间排队发送 / 恢复失败撤销排队两条。全量排除 live 后 338 项（62 + 276）/ 0 失败；i18n 与 diff whitespace 检查通过。未显示真实窗口，长会话真机走查仍待用户复测。
+
 ## HB-051 PopoverItem 描述提前换行：固定侧边扣宽与缺失水平内容偏向
 
 - **类型**：布局与几何 / 测量契约。

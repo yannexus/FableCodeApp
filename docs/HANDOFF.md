@@ -1,5 +1,26 @@
 # FableCode 交接报告
 
+## 恢复末尾再次卡死：抽屉日志 / stderr 洪泛（2026-11-19 第三轮）
+
+- 用户复测：双击恢复后聊天记录很快可见，随后又卡住；时好时坏，和会话规模相关。
+- 定位一：`session/load` 后台回放期间，每条 `session/update` 通知都会写一条 ACP 日志（`AcpConnection` 的 `notification_received`）。日志监听器在日志线程同步回调 `Workbench.onLogEvent`，旧实现为每条日志排一个 `Platform.runLater`，在 FX 线程建行、裁到 200 行、全量过滤并两次布局滚动。实测会话有 1457 条回放更新，即约 1500 次完整过滤 + 布局，全部发生在内容已可见之后——而 Logs 抽屉其实默认收起。
+- 定位二：Agent stderr 每来一行，`Workbench.onAgentStderr` 就建一个 Label 并对整个 Output 抽屉跑 `applyCss + layout`（`scrollToTail`），收起时同样照建，行数越多单次布局越贵。
+- 修复：抽屉两个页签都按「是否可见」闸门——Logs 隐藏时日志只进环形缓冲，打开时按缓冲整表重建；可见时 100ms 节流合并、只留最新 200 条、一批只做一次过滤与滚动。Output 隐藏或未建节点时 stderr 只进缓冲（上限 2000 行），打开时一次补齐、只滚动一次。`collapsedProperty` 与页签切换统一走 `syncDrawerUi()`；预览 fixture 不参与重建。
+- 验证：新增 `WorkbenchLogStreamTest` 两条；全量排除 live 后 340 项（FableUI 62 + 应用 278）/ 0 失败；`scripts/check-i18n.ps1` 与 `git diff --check` 通过；HB-053 已记录。
+- 未覆盖：真实窗口长会话人工走查（沙箱无本地会话快照与 OpenCode 环境）。本轮未提交、未推送。
+
+## 恢复会话滚动与后半段卡死（2026-11-19 第二轮）
+
+- 用户复测三点：恢复时滚动条来回移动；本地历史已全部可见后仍卡住（阻塞 FX 线程）；恢复完成后无故进入 Working、Send 不可用。
+- 渲染侧：`setItemsProgressive` 期间消息列 `managed=false + visible=false`（仍留在场景中），批次改由 `AnimationTimer` 每帧只处理一批，并加行数预算（工具多的消息按实际行数计），全部条目挂完后一次性恢复布局并 `stickToBottomNow()` 直接停在底部。
+- 收尾侧：本地快照渲染完成即结束恢复态（`restoring=false`），不再等 `session/load`；`HistoryLoaded` 在本地历史路径只收尾连接，不再走 `finish()` 的整表重建。
+- 焦点侧：消息列重建后焦点节点被移除，`Scene.focusInitial` 会选中历史里第一个可聚焦节点并让 ScrollPane 把它滚进视口（表现为恢复末尾跳到顶部、丢失跟底）。恢复收尾改为 `pane.focusInput()` 把焦点交给输入框。
+- 状态侧：`Started` 只表示握手成功；旧代码在 `restoring=false` 时直接切 Thinking，握手晚于本地渲染时就会一直显示 Working。现在仅当 `sending` 为 true 时才切 Thinking 并记录会话活动。
+- 服务侧：恢复回合新增 `Round.restore`；恢复期间用户发送改为排队，`HistoryLoaded` 不再提前清空 `activeRound`，由 `markWorkerDone` 统一启动排队提示词；恢复失败撤销排队并保留目标会话；渲染期间失败只追加错误块，不覆盖本地历史与 FAILED 状态。
+- 证据：离屏 `target/smoke/ProgressiveRenderProbe.java`：233 条消息单帧最大停顿 417 → 约 110 ms（总约 1.1 s），1500 条 1990 → 约 92 ms（总约 6.4 s），含 578 个工具行的混合场景约 111 ms；最终 `vvalue=1.0`，焦点交给输入框后不再回滚。
+- 验证：`mvn -o test '-Dtest=!OpenCodeAcpLiveTest'` 338 项（FableUI 62 + 应用 276）/ 0 失败；`scripts/check-i18n.ps1` 与 `git diff --check` 通过；HB-052 已记录。
+- 未覆盖：真实窗口长会话人工走查（沙箱无本地会话快照与 OpenCode 环境）；1500 条以上超长会话渲染约 6 秒，进一步优化需要虚拟列表。
+
 ## 长历史会话恢复卡顿优化（2026-11-19）
 
 - 现象：从会话列表恢复长会话（`ses_e1261b316ffeGh2XZ3O21Unh1Q`，实测 1457 个回放更新）时界面卡顿，偶发卡死。

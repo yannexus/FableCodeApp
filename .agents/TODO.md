@@ -13,6 +13,25 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-19 · 恢复末尾再次卡死：抽屉日志 / stderr 洪泛（第三轮）
+
+- [x] 日志闸门：`Workbench.java` 增加 `logUiVisible`（FX 线程写、日志线程只读）；Logs 抽屉收起或不在该页签时实时日志只进环形缓冲，不再逐条排 `Platform.runLater`。
+- [x] 打开时重建：`Workbench.refreshLogRows()` 在打开 Logs 时按环形缓冲整表重建一次；预览 fixture 不参与重建。
+- [x] 可见时节流：抽屉可见时 100ms 合并一次，队列只留最新 200 条，一批日志只做一次过滤与滚动。
+- [x] stderr 闸门：`Workbench.onAgentStderr` 在 Output 抽屉收起或未建节点时只进 `pendingOutputLines`（上限 2000 行），打开时一次补齐并只滚动一次；`syncDrawerUi()` 统一处理两个页签的可见性切换。
+- [x] 回归：`WorkbenchLogStreamTest` 两条 + 既有 `WorkbenchLogFilterTest` / `WorkbenchLogLayoutTest`；全量排除 live 后 340 项 / 0 失败。
+- [ ] 真窗口人工走查：长会话恢复的滚动、恢复期输入排队、恢复失败提示、Working/Ready 状态、恢复末尾是否仍有停顿（沙箱无本地快照 / OpenCode 环境）。
+
+## 2026-11-19 · 恢复会话滚动与后半段卡死（第二轮）
+
+- [x] 渲染冻结：`ConversationView.java` 渐进渲染期间 `managed=false + visible=false`；批次由 `AnimationTimer` 每帧一批（8ms + 24 行预算），完成后一次恢复并 `stickToBottomNow()` 停在底部。
+- [x] 收尾解耦：`SessionController.java` 本地快照渲染完成即结束恢复态；`HistoryLoaded` 在本地历史路径不再 `finish()` 重建，消除内容可见后的卡死。
+- [x] 焦点回滚：恢复收尾调用 `SessionPane.focusInput()`，阻止 `Scene.focusInitial` 把焦点交给历史节点、ScrollPane 随后滚到顶部（恢复末尾"跳来跳去"的真正来源）。
+- [x] Working 误报：`SessionController.onEvent(Started)` 仅在 `sending` 为 true 时切 Thinking 并记录活动，握手晚于本地渲染时保持 Ready。
+- [x] 恢复期发送排队：`AcpSessionService.java` 新增 `Round.restore`，`finishRound` 不提前释放恢复回合，`markWorkerDone` 启动排队提示词；失败撤销排队并保留目标会话。
+- [x] 回归与证据：`ConversationHistoryReplayTest` / `SessionRestoreStateTest` / `AcpSessionServiceTest` 新增用例；探针 233 条最大停顿 417 → 约 110 ms，1500 条 1990 → 约 92 ms，含 578 个工具行约 111 ms；全量排除 live 后 338 项 / 0 失败。
+- 真窗口走查已并入上方第三轮条目。
+
 ## 2026-11-19 · 长历史会话恢复卡顿优化
 
 - [x] 回放批处理：`ConversationView.beginHistoryReplay()` 期间只累积正文 / 工具快照；`SessionController` 跳过逐事件节点、工具行、滚底与活动状态刷新。

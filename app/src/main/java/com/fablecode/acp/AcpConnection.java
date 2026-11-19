@@ -63,6 +63,9 @@ public final class AcpConnection implements AutoCloseable {
     private volatile Consumer<AcpNotification> notificationHandler = notification -> {
     };
 
+    /** 通知日志聚合器：同一方法的连续通知合并输出，避免回放刷屏。 */
+    private final NotificationLogAggregator notificationLog = new NotificationLogAggregator();
+
     /** Agent 请求处理器；默认回复方法不支持。 */
     private volatile AcpIncomingRequestHandler requestHandler =
             (request, connection) -> connection.respondError(
@@ -255,6 +258,7 @@ public final class AcpConnection implements AutoCloseable {
                 AppLog.error(LogChannel.ACP, "read_loop_io_error", e);
             }
         } finally {
+            flushNotificationLog();
             requestManager.failAll(new AcpRequestException("ACP connection closed", null));
             if (!closing.get()) {
                 AppLog.warn(LogChannel.ACP, "stdout_eof pending={0}", requestManager.pendingCount());
@@ -303,8 +307,21 @@ public final class AcpConnection implements AutoCloseable {
      * @param params 参数
      */
     private void handleNotification(String method, JsonNode params) {
-        AppLog.info(LogChannel.ACP, "notification_received method={0}", method);
+        String line = notificationLog.record(method, System.nanoTime());
+        if (line != null) {
+            AppLog.infoRaw(LogChannel.ACP, line);
+        }
         notificationHandler.accept(new AcpNotification(JsonRpcMessage.JSON_RPC_VERSION, method, params));
+    }
+
+    /**
+     * 结算通知日志窗口：读取线程在处理请求 / 响应或退出前调用。
+     */
+    private void flushNotificationLog() {
+        String line = notificationLog.flush();
+        if (line != null) {
+            AppLog.infoRaw(LogChannel.ACP, line);
+        }
     }
 
     /**
@@ -315,6 +332,8 @@ public final class AcpConnection implements AutoCloseable {
      * @param params 参数
      */
     private void handleIncomingRequest(JsonNode id, String method, JsonNode params) {
+        // 请求插在通知流中间：先结算已聚合的通知，保证日志顺序。
+        flushNotificationLog();
         AppLog.info(LogChannel.ACP, "incoming_request id={0} method={1}", id, method);
         try {
             requestHandler.handle(new AcpIncomingRequest(id, method, params), this);
@@ -330,6 +349,8 @@ public final class AcpConnection implements AutoCloseable {
      * @param node 响应节点
      */
     private void handleResponse(JsonNode node) {
+        // 响应意味着通知流告一段落：先输出最后一段聚合结果。
+        flushNotificationLog();
         long id = node.get("id").asLong();
         JsonNode result = node.get("result");
         JsonNode errorNode = node.get("error");

@@ -12,9 +12,11 @@ import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
 import java.util.function.Consumer;
 import javafx.animation.Animation;
+import javafx.animation.AnimationTimer;
 import javafx.animation.Interpolator;
 import javafx.animation.RotateTransition;
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -61,6 +63,12 @@ public final class ConversationView extends StackPane {
 
   /** 与正文同轴的活动行，始终排在消息之后。 */
   private final FFlex activityRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+
+  /**
+   * 渐进渲染期间活动行的宿主浮层：消息列冻结时把它压在视口底部，
+   * 宽度与消息列一致（840）并保留同样的左右内边距，看起来仍与正文同轴。
+   */
+  private final StackPane activityOverlay = new StackPane(activityRow);
 
   /** 活动加载图标；等待审批时不旋转。 */
   private final Node activityIcon = LucideIcon.create(LucideIcon.Glyph.LOADER, 13,
@@ -128,6 +136,21 @@ public final class ConversationView extends StackPane {
   /** 渐进渲染期间禁止滚底与内容高度触发的全量布局。 */
   private boolean progressiveRender;
 
+  /** 渐进渲染期间消息列暂时退出布局与显示：追加节点不触发整棵历史布局，也不产生滚动过程。 */
+  private boolean threadDetached;
+
+  /** 渐进渲染条目与游标：由动画脉冲逐批推进。 */
+  private List<ConversationItem> progressiveItems = List.of();
+
+  /** 下一批起始下标。 */
+  private int progressiveIndex;
+
+  /** 全部渲染完成后的回调。 */
+  private Runnable progressiveDone;
+
+  /** 逐帧推进渐进渲染的驱动器。 */
+  private AnimationTimer progressiveDriver;
+
   /** 跳到底部按钮（用户上滚且内容溢出时显示）。 */
   private final FButton jumpLatest = FButton.of(
           I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST), FButton.Variant.DEFAULT)
@@ -149,7 +172,10 @@ public final class ConversationView extends StackPane {
   private static final double BOTTOM_EPSILON = 0.001;
 
   /** 单个脉冲最多渲染的历史条目数；配合 8ms 时间预算，避免长会话恢复时掉帧。 */
-  private static final int HISTORY_BATCH_ITEMS = 4;
+  private static final int HISTORY_BATCH_ITEMS = 8;
+
+  /** 单个脉冲最多创建的行数（消息 + 工具行）；工具多的消息按实际行数计，避免一帧算完整段。 */
+  private static final int HISTORY_BATCH_ROWS = 24;
 
   /**
    * 建一个空会话视图。
@@ -169,6 +195,10 @@ public final class ConversationView extends StackPane {
     activityRow.getChildren().addAll(activityIcon, activityLabel);
     activityRow.setVisible(false);
     activityRow.setManaged(false);
+    // 冻结期间活动行挂在宿主浮层：与消息列同宽同内边距，仍落在正文左缘。
+    activityOverlay.getStyleClass().add("fx-conversation-activity-overlay");
+    activityOverlay.setAlignment(Pos.CENTER_LEFT);
+    activityOverlay.setPickOnBounds(false);
     activitySpin.setByAngle(360);
     activitySpin.setCycleCount(RotateTransition.INDEFINITE);
     activitySpin.setInterpolator(Interpolator.LINEAR);
@@ -222,13 +252,25 @@ public final class ConversationView extends StackPane {
     activityRow.setVisible(!value.isBlank());
     activityRow.setManaged(!value.isBlank());
     activityAnimated = animated;
+    // 恢复一开始就冻结消息列（historyReplayBatch），活动行不能再挂到尚未重建的消息列顶部，
+    // 否则 Connecting 会出现在会话区左上角；统一走视口底部浮层。
+    boolean frozen = threadDetached || historyReplayBatch;
     if (!value.isBlank()) {
-      leaveEmptyState();
-      if (!thread.getChildren().contains(activityRow)) {
-        thread.getChildren().add(activityRow);
+      if (frozen) {
+        // 渐进渲染期间消息列冻结：活动行留在视口浮层，不能走 leaveEmptyState（会解冻布局）。
+        if (activityRow.getParent() != activityOverlay) {
+          activityOverlay.getChildren().setAll(activityRow);
+        }
+        showActivityOverlay();
+      } else {
+        leaveEmptyState();
+        if (!thread.getChildren().contains(activityRow)) {
+          thread.getChildren().add(activityRow);
+        }
       }
     } else {
       thread.getChildren().remove(activityRow);
+      getChildren().remove(activityOverlay);
     }
     updateActivityAnimation();
     if (changed && following) {
@@ -238,7 +280,10 @@ public final class ConversationView extends StackPane {
 
   /** 根据可见性停表，避免已关闭会话的动画继续运行。 */
   private void updateActivityAnimation() {
-    if (activityAnimated && activityRow.isVisible() && activityRow.getParent() == thread
+    // 冻结期间活动行的父节点是宿主浮层，不是消息列；两种挂载都算已显示。
+    boolean mounted = activityRow.getParent() == thread
+        || activityRow.getParent() == activityOverlay;
+    if (activityAnimated && activityRow.isVisible() && mounted
         && activityRow.getScene() != null && isVisible()) {
       activitySpin.play();
     } else {
@@ -255,6 +300,59 @@ public final class ConversationView extends StackPane {
   private void appendThread(Node node) {
     int index = thread.getChildren().indexOf(activityRow);
     thread.getChildren().add(index < 0 ? thread.getChildren().size() : index, node);
+  }
+
+  /**
+   * 渐进渲染期间冻结消息列：节点仍挂在场景里，让每批新增节点随普通 CSS 脉冲
+   * 分摊计算；同时退出布局与显示，滚动条与视口在批次之间保持不动。
+   *
+   * <p>不整棵摘离场景，是因为样式继承来自真实窗口；活动行暂时作为宿主浮层保留，
+   * 避免渲染期间看起来像卡死。</p>
+   */
+  private void detachThread() {
+    if (threadDetached) {
+      return;
+    }
+    thread.getChildren().remove(activityRow);
+    thread.setManaged(false);
+    thread.setVisible(false);
+    if (activityRow.isManaged()) {
+      activityOverlay.getChildren().setAll(activityRow);
+      showActivityOverlay();
+    }
+    threadDetached = true;
+  }
+
+  /**
+   * 冻结期间把活动行压在视口底部：不进入滚动内容，因此不会产生滚动条或滚动过程。
+   */
+  private void showActivityOverlay() {
+    if (getChildren().contains(activityOverlay)) {
+      return;
+    }
+    getChildren().add(activityOverlay);
+    StackPane.setAlignment(activityOverlay, Pos.BOTTOM_CENTER);
+    StackPane.setMargin(activityOverlay, new Insets(0, 0, 16, 0));
+  }
+
+  /** 恢复消息列：回到宿主并重新参与布局；活动行先退出宿主浮层。 */
+  private void attachThread() {
+    getChildren().remove(activityOverlay);
+    // 活动行若还挂在浮层里，必须放回消息列末尾，否则解冻后它留在已摘下的浮层中不再显示。
+    if (activityRow.isManaged() && activityRow.getParent() == activityOverlay) {
+      thread.getChildren().add(activityRow);
+    }
+    if (thread.getParent() != holder) {
+      holder.getChildren().setAll(thread);
+    }
+    thread.setManaged(true);
+    thread.setVisible(true);
+    threadDetached = false;
+  }
+
+  /** 渐进渲染期间是否已冻结消息列（同包生命周期回归验证用）。 */
+  boolean isThreadFrozen() {
+    return threadDetached;
   }
 
   /**
@@ -318,6 +416,25 @@ public final class ConversationView extends StackPane {
       unread++;
       updateJump();
     }
+  }
+
+  /**
+   * 同步定位到底部：消息列恢复布局时直接布局并置底，首帧就显示最新内容，
+   * 不出现先闪顶部再滚到底的过程。
+   */
+  private void stickToBottomNow() {
+    programmaticScroll = true;
+    try {
+      scroll.applyCss();
+      scroll.layout();
+      scroll.setVvalue(scroll.getVmax());
+    } catch (RuntimeException ignored) {
+      // 内容尚未布局时 setVvalue 不应中断调用方
+    } finally {
+      programmaticScroll = false;
+    }
+    unread = 0;
+    updateJump();
   }
 
   /**
@@ -414,6 +531,7 @@ public final class ConversationView extends StackPane {
    * @param empty 空态节点
    */
   public void showEmpty(Node empty) {
+    cancelProgressive();
     renderGeneration++;
     historyReplayBatch = false;
     progressiveRender = false;
@@ -433,6 +551,7 @@ public final class ConversationView extends StackPane {
     thread.setAlignment(Pos.CENTER);
     // 让消息列自身也能被拉满：StackPane 只有在子节点 maxHeight 允许时才会把它撑到宿主高度
     thread.setMaxHeight(Double.MAX_VALUE);
+    attachThread();
     thread.getChildren().setAll(empty);
     VBox.setVgrow(empty, Priority.ALWAYS);
     if (empty instanceof Region region) {
@@ -450,6 +569,7 @@ public final class ConversationView extends StackPane {
 
   /** 增量正文入口统一退出空态，避免回放 / 工具 / 流式路径遗漏清理。 */
   private void leaveEmptyState() {
+    attachThread();
     if (showingEmpty) {
       thread.getChildren().clear();
       approvalNode = null;
@@ -458,6 +578,14 @@ public final class ConversationView extends StackPane {
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
     thread.setMaxHeight(Region.USE_PREF_SIZE);
+    ensureActivityRow();
+  }
+
+  /** 活动行离开宿主浮层后放回消息列末尾，避免恢复 / 回放期间加载指示消失。 */
+  private void ensureActivityRow() {
+    if (activityRow.isManaged() && activityRow.getParent() == null) {
+      thread.getChildren().add(activityRow);
+    }
   }
 
   /**
@@ -509,6 +637,7 @@ public final class ConversationView extends StackPane {
    * @param items 条目
    */
   public void setItems(List<ConversationItem> items) {
+    cancelProgressive();
     renderGeneration++;
     historyReplayBatch = false;
     progressiveRender = false;
@@ -521,6 +650,7 @@ public final class ConversationView extends StackPane {
     thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
     approvalNode = null;
+    attachThread();
     for (ConversationItem item : items) {
       Node node = render(item);
       if (node != null) {
@@ -530,7 +660,7 @@ public final class ConversationView extends StackPane {
         }
       }
     }
-    if (activityRow.isManaged()) {
+    if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
       thread.getChildren().add(activityRow);
     }
     following = true;
@@ -552,6 +682,7 @@ public final class ConversationView extends StackPane {
    */
   public void setItemsProgressive(List<ConversationItem> items, Runnable onDone) {
     List<ConversationItem> source = items == null ? List.of() : List.copyOf(items);
+    cancelProgressive();
     historyReplayBatch = true;
     progressiveRender = true;
     showingEmpty = false;
@@ -562,37 +693,49 @@ public final class ConversationView extends StackPane {
     thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
     approvalNode = null;
-    // 恢复期间 ACP 可能仍在连接：把活动行先挂上，后续批次用 appendThread 插在它前面，
-    // 这样渲染历史时连接图标仍持续旋转，不会看起来像卡死。
-    if (activityRow.isManaged()) {
-      thread.getChildren().add(activityRow);
-    }
+    // 消息列暂时冻结（不可见、不参与布局）：批次只建节点并让 CSS 随脉冲分摊，
+    // 滚动条不随内容增长移动；活动行作为宿主浮层继续显示恢复进度。
+    detachThread();
     following = true;
     unread = 0;
     updateJump();
     int generation = ++renderGeneration;
-    // 先让当前脉冲完成（连接图标拿到一帧），下一脉冲再开始建节点。
-    Platform.runLater(() -> renderBatch(source, 0, generation, onDone));
+    // 由动画脉冲驱动：每帧只处理一批，新增节点的 CSS 由该帧的样式阶段计算，
+    // 批次之间不会合并成一次长停顿（逐条 applyCss 反而会把整棵树算很多遍）。
+    progressiveItems = source;
+    progressiveIndex = 0;
+    progressiveDone = onDone;
+    stopProgressiveDriver();
+    progressiveDriver = new AnimationTimer() {
+      @Override
+      public void handle(long now) {
+        stepProgressive(generation);
+      }
+    };
+    progressiveDriver.start();
   }
 
   /**
-   * 渲染一批条目；未完成时排到下一个 FX 脉冲。
+   * 渲染一批条目；未完成时等待下一个动画脉冲。
    *
-   * @param items      条目
-   * @param start      起始下标
    * @param generation 渲染代次
-   * @param onDone     完成回调
    */
-  private void renderBatch(List<ConversationItem> items, int start, int generation,
-                           Runnable onDone) {
+  private void stepProgressive(int generation) {
     if (generation != renderGeneration) {
+      stopProgressiveDriver();
       return;
     }
-    int index = start;
-    int rendered = 0;
     long deadline = System.nanoTime() + 8_000_000L;
-    while (index < items.size()) {
-      ConversationItem item = items.get(index);
+    int rendered = 0;
+    int rows = 0;
+    while (progressiveIndex < progressiveItems.size()) {
+      ConversationItem item = progressiveItems.get(progressiveIndex);
+      int weight = rowsOf(item);
+      // 工具多的消息按实际行数占用本帧预算，避免一帧里创建几十行工具后
+      // 下一帧 CSS 一次性算完，形成恢复中段的长时间停顿。
+      if (rendered > 0 && rows + weight > HISTORY_BATCH_ROWS) {
+        break;
+      }
       Node node = render(item);
       if (node != null) {
         appendThread(node);
@@ -600,17 +743,45 @@ public final class ConversationView extends StackPane {
           approvalNode = node;
         }
       }
-      index++;
+      progressiveIndex++;
       rendered++;
+      rows += weight;
       // 每渲染一条就检查时间预算：单条 Markdown 很重时也立即让出脉冲，
       // 连接图标 / 状态呼吸不会被连续渲染卡住。
       if (rendered >= HISTORY_BATCH_ITEMS || System.nanoTime() >= deadline) {
         break;
       }
     }
-    if (index < items.size()) {
-      int next = index;
-      Platform.runLater(() -> renderBatch(items, next, generation, onDone));
+    if (progressiveIndex < progressiveItems.size()) {
+      return;
+    }
+    stopProgressiveDriver();
+    finishProgressive(generation);
+  }
+
+  /** 停止渐进渲染驱动；列表被替换或渲染完成时调用。 */
+  private void stopProgressiveDriver() {
+    if (progressiveDriver != null) {
+      progressiveDriver.stop();
+      progressiveDriver = null;
+    }
+  }
+
+  /** 取消未完成的渐进渲染，释放条目与回调引用。 */
+  private void cancelProgressive() {
+    stopProgressiveDriver();
+    progressiveItems = List.of();
+    progressiveIndex = 0;
+    progressiveDone = null;
+  }
+
+  /**
+   * 收尾渐进渲染：解除批处理、恢复消息列并把视口一次性定位到底部。
+   *
+   * @param generation 渲染代次
+   */
+  private void finishProgressive(int generation) {
+    if (generation != renderGeneration) {
       return;
     }
     historyReplayBatch = false;
@@ -620,11 +791,27 @@ public final class ConversationView extends StackPane {
     }
     following = true;
     unread = 0;
-    updateJump();
-    scrollToBottom();
-    if (onDone != null) {
-      onDone.run();
+    // 一次性恢复布局并同步置底，首帧就停在底部：不出现从顶部滚到底部的过程。
+    attachThread();
+    stickToBottomNow();
+    Runnable done = progressiveDone;
+    progressiveDone = null;
+    if (done != null) {
+      done.run();
     }
+  }
+
+  /**
+   * 条目占用的展示行数：消息本体 + 工具行；其它条目按一行计。
+   *
+   * @param item 条目
+   * @return 行数权重
+   */
+  private static int rowsOf(ConversationItem item) {
+    if (item instanceof ChatMessage message) {
+      return 1 + message.tools().size();
+    }
+    return 1;
   }
 
   /**
@@ -633,14 +820,16 @@ public final class ConversationView extends StackPane {
    * @param nodes 节点
    */
   public void setContent(Node... nodes) {
+    cancelProgressive();
     renderGeneration++;
     historyReplayBatch = false;
     progressiveRender = false;
     showingEmpty = false;
     resetStreaming();
     approvalNode = null;
+    attachThread();
     thread.getChildren().setAll(nodes);
-    if (activityRow.isManaged()) {
+    if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
       thread.getChildren().add(activityRow);
     }
     following = true;
@@ -802,9 +991,12 @@ public final class ConversationView extends StackPane {
    * {@link #setItems(List)} 会在 {@code HistoryLoaded} 时一次性按最终模型重建列表。</p>
    */
   public void beginHistoryReplay() {
+    cancelProgressive();
     renderGeneration++;
     historyReplayBatch = true;
     progressiveRender = false;
+    attachThread();
+    ensureActivityRow();
     resetStreaming();
   }
 

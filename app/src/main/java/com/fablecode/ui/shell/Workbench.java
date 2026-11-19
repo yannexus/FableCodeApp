@@ -8,6 +8,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
+import com.fablecode.logging.LogEvent;
 import com.fablecode.logging.LogSystem;
 import com.fablecode.session.SessionIndex;
 import com.fablecode.session.SessionRecord;
@@ -48,8 +49,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -197,6 +200,37 @@ public final class Workbench extends StackPane {
 
   /** 稳定的日志监听器引用，便于注销。 */
   private final com.fablecode.logging.LogListener logListener = this::onLogEvent;
+
+  /** 日志抽屉最多保留的行数。 */
+  private static final int LOG_UI_ROWS = 200;
+
+  /** 实时日志待处理队列上限；超出时只丢弃实时刷新，不影响环形缓冲与落盘。 */
+  private static final int LOG_UI_QUEUE_MAX = 4096;
+
+  /** 日志 UI 刷新最小间隔：恢复会话回放时把上千条日志合并成每 100ms 一次。 */
+  private static final long LOG_UI_INTERVAL_NANOS = 100_000_000L;
+
+  /** 日志实时增量队列（有界，满了丢弃最早的实时刷新，环形缓冲仍保留全文）；FX 线程按批合并。 */
+  private final Queue<LogEvent> pendingLogEvents =
+      new java.util.concurrent.ArrayBlockingQueue<>(LOG_UI_QUEUE_MAX);
+
+  /** 是否已经排了一次日志合并任务，避免每条日志各排一个 FX 任务。 */
+  private final AtomicBoolean logDrainScheduled = new AtomicBoolean();
+
+  /** 日志抽屉是否可见；仅 FX 线程写，日志线程只读，抽屉关闭时实时日志不进 UI。 */
+  private volatile boolean logUiVisible;
+
+  /** Output 抽屉是否可见；抽屉收起时 stderr 只进缓冲，不建节点也不布局。 */
+  private boolean outputUiVisible;
+
+  /** Output 抽屉收起期间缓冲的 stderr 行；打开时一次补齐。 */
+  private final Deque<String> pendingOutputLines = new ArrayDeque<>();
+
+  /** 上次把实时日志刷进抽屉的时间（纳秒）。 */
+  private long lastLogUiNanos;
+
+  /** 是否已排队一次节流窗口结束后的刷新。 */
+  private boolean logDrainDelayed;
 
   /** stderr 保留行数上限。 */
   private static final int OUTPUT_MAX_LINES = 2_000;
@@ -1446,10 +1480,13 @@ public final class Workbench extends StackPane {
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
       drawer.setContent(drawerPanes.get(id));
+      syncDrawerUi();
       if (DRAWER_LOGS.equals(id) && logFollowing) {
         scrollToLogsEnd();
       }
     });
+    // 抽屉收起后两个页签都不再实时刷新：恢复回放的日志 / stderr 只进缓冲。
+    drawer.collapsedProperty().addListener((obs, oldValue, value) -> syncDrawerUi());
     drawer.tabStrip().select(DRAWER_OUTPUT);
     drawer.setContent(drawerPanes.get(DRAWER_OUTPUT));
     drawer.setCollapsed(true);
@@ -2523,6 +2560,7 @@ public final class Workbench extends StackPane {
     }
     outputLines.getChildren().clear();
     outputQueue.clear();
+    pendingOutputLines.clear();
     outputFollowing = true;
     drawerPanes.put(DRAWER_OUTPUT, outputScroll);
     if (DRAWER_OUTPUT.equals(activeDrawer)) {
@@ -2531,14 +2569,36 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * Agent stderr 一行：追加到 Output 抽屉，超出上限丢最早的行。
+   * Agent stderr 一行：Output 抽屉可见时追加，隐藏时只进缓冲。
+   *
+   * <p>恢复会话时 Agent 可能在 stderr 上连续输出；抽屉收起时每行都建 Label 并
+   * 对整个 Output 抽屉跑一次 {@code applyCss + layout}，会成倍放大成卡顿。</p>
    *
    * @param line 已脱敏文本
    */
   private void onAgentStderr(String line) {
-    if (line == null || line.isBlank() || outputScroll == null) {
+    if (line == null || line.isBlank()) {
       return;
     }
+    if (!outputUiVisible || outputScroll == null) {
+      pendingOutputLines.addLast(line);
+      while (pendingOutputLines.size() > OUTPUT_MAX_LINES) {
+        pendingOutputLines.removeFirst();
+      }
+      return;
+    }
+    appendOutputLine(line);
+    if (outputFollowing) {
+      scrollToTail(outputScroll, () -> outputFollowing);
+    }
+  }
+
+  /**
+   * 追加一行 stderr 节点，超出上限丢最早的行。
+   *
+   * @param line 已脱敏文本
+   */
+  private void appendOutputLine(String line) {
     Label label = new Label(line);
     label.getStyleClass().add("fx-drawer-output");
     label.setWrapText(true);
@@ -2546,6 +2606,18 @@ public final class Workbench extends StackPane {
     outputQueue.addLast(label);
     while (outputQueue.size() > OUTPUT_MAX_LINES) {
       outputLines.getChildren().remove(outputQueue.removeFirst());
+    }
+  }
+
+  /**
+   * 把抽屉收起期间缓冲的 stderr 行一次补齐。
+   */
+  private void flushOutputLines() {
+    if (outputScroll == null || pendingOutputLines.isEmpty()) {
+      return;
+    }
+    while (!pendingOutputLines.isEmpty()) {
+      appendOutputLine(pendingOutputLines.removeFirst());
     }
     if (outputFollowing) {
       scrollToTail(outputScroll, () -> outputFollowing);
@@ -2769,27 +2841,187 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 收到一条实时日志。
+   * 收到一条实时日志：只在 Logs 抽屉可见时入队，由 FX 线程按批合并。
+   *
+   * <p>恢复会话时 `session/load` 会回放上千条 `session/update`，每条都会产生一行日志。
+   * 抽屉关着时不需要实时刷新：环形缓冲仍保留全文，打开 Logs 时整表重建；
+   * 抽屉开着时按 100ms 节流合并，避免每条日志各做一次过滤与滚动。</p>
    */
-  private void onLogEvent(com.fablecode.logging.LogEvent event) {
-    if (event == null || closed) {
+  private void onLogEvent(LogEvent event) {
+    if (event == null || closed || !logUiVisible) {
       return;
     }
+    pendingLogEvents.offer(event);
+    // 节流窗口内已有一次延迟刷新，它会一次带走队列里所有事件。
+    if (logDrainDelayed) {
+      return;
+    }
+    if (logDrainScheduled.compareAndSet(false, true)) {
+      Platform.runLater(this::drainLogEvents);
+    }
+  }
+
+  /**
+   * 在 FX 线程按批消费日志增量：一批日志只做一次过滤与滚动。
+   */
+  private void drainLogEvents() {
+    logDrainScheduled.set(false);
+    if (closed || !logUiVisible || logRows == null) {
+      pendingLogEvents.clear();
+      return;
+    }
+    long now = System.nanoTime();
+    if (now - lastLogUiNanos < LOG_UI_INTERVAL_NANOS) {
+      scheduleLogDrainLater();
+      return;
+    }
+    lastLogUiNanos = now;
     long epoch = logEpoch;
-    Platform.runLater(() -> {
-      if (closed || logRows == null || epoch != logEpoch) {
-        return;
-      }
-      LogEntry entry = LogModelMapper.rows(List.of(event), 1).stream().findFirst().orElse(null);
-      if (entry == null) {
-        return;
-      }
+    // 只保留最新的若干条：更早的实时刷新没有展示价值。
+    while (pendingLogEvents.size() > LOG_UI_ROWS) {
+      pendingLogEvents.poll();
+    }
+    List<LogEvent> batch = new ArrayList<>(LOG_UI_ROWS);
+    for (LogEvent event = pendingLogEvents.poll(); event != null;
+         event = pendingLogEvents.poll()) {
+      batch.add(event);
+    }
+    if (epoch != logEpoch) {
+      // 抽屉已清空 / 重新绑定：旧批次直接丢弃。
+      return;
+    }
+    for (LogEntry entry : LogModelMapper.rows(batch, LOG_UI_ROWS)) {
       logRows.getChildren().add(logRow(entry));
-      while (logRows.getChildren().size() > 200) {
-        logRows.getChildren().remove(0);
-      }
-      applyLogFilter();
+    }
+    while (logRows.getChildren().size() > LOG_UI_ROWS) {
+      logRows.getChildren().remove(0);
+    }
+    applyLogFilter();
+    if (!pendingLogEvents.isEmpty()) {
+      scheduleLogDrainLater();
+    }
+  }
+
+  /**
+   * 节流窗口结束后再刷新一次；窗口内到达的日志合并到同一次刷新。
+   */
+  private void scheduleLogDrainLater() {
+    if (logDrainDelayed) {
+      return;
+    }
+    logDrainDelayed = true;
+    javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(
+        javafx.util.Duration.millis(100));
+    pause.setOnFinished(event -> {
+      logDrainDelayed = false;
+      drainLogEvents();
     });
+    pause.play();
+  }
+
+  /**
+   * 同步两个抽屉页签的可见性：隐藏时缓冲增量，显示时整表重建 / 补齐。
+   */
+  private void syncDrawerUi() {
+    boolean open = !drawer.isCollapsed();
+    syncLogUiVisible(open && DRAWER_LOGS.equals(activeDrawer));
+    syncOutputUiVisible(open && DRAWER_OUTPUT.equals(activeDrawer));
+  }
+
+  /**
+   * 同步「Logs 抽屉是否可见」：可见时按环形缓冲整表重建，隐藏时丢弃实时增量。
+   *
+   * <p>抽屉内容按页签懒挂载，隐藏期间保持 200 行节点会让恢复回放的每条日志都触发
+   * 一次过滤与滚动；打开时重建一次即可，代价与恢复规模无关。</p>
+   *
+   * @param visible 是否可见
+   */
+  private void syncLogUiVisible(boolean visible) {
+    if (visible == logUiVisible) {
+      return;
+    }
+    logUiVisible = visible;
+    if (visible) {
+      refreshLogRows();
+    } else {
+      pendingLogEvents.clear();
+    }
+  }
+
+  /**
+   * 同步「Output 抽屉是否可见」：由隐藏转可见时一次补齐缓冲的 stderr 行。
+   *
+   * @param visible 是否可见
+   */
+  private void syncOutputUiVisible(boolean visible) {
+    if (visible == outputUiVisible) {
+      return;
+    }
+    outputUiVisible = visible;
+    if (visible) {
+      flushOutputLines();
+    }
+  }
+
+  /**
+   * 按环形缓冲重建日志行（打开 Logs 抽屉时调用）。
+   *
+   * <p>预览场景用固定 fixture，不接实时日志，重建会清空评审数据。</p>
+   */
+  private void refreshLogRows() {
+    if (logRows == null || !preview.isBlank()) {
+      return;
+    }
+    logRows.getChildren().clear();
+    for (LogEntry entry : realLogs()) {
+      logRows.getChildren().add(logRow(entry));
+    }
+    applyLogFilter();
+  }
+
+  /**
+   * 回归测试入口：模拟日志线程投递一条实时日志。
+   *
+   * @param event 日志事件
+   */
+  void acceptLogEvent(LogEvent event) {
+    onLogEvent(event);
+  }
+
+  /**
+   * 回归测试：Logs 抽屉当前是否接收实时日志。
+   *
+   * @return true 表示会实时刷新
+   */
+  boolean logUiLive() {
+    return logUiVisible;
+  }
+
+  /**
+   * 回归测试：已排队但尚未刷进抽屉的实时日志条数。
+   *
+   * @return 条数
+   */
+  int pendingLogEventCount() {
+    return pendingLogEvents.size();
+  }
+
+  /**
+   * 回归测试入口：模拟 Agent stderr 一行。
+   *
+   * @param line 已脱敏文本
+   */
+  void acceptStderr(String line) {
+    onAgentStderr(line);
+  }
+
+  /**
+   * 回归测试：Output 抽屉收起期间缓冲的 stderr 行数。
+   *
+   * @return 行数
+   */
+  int pendingOutputLineCount() {
+    return pendingOutputLines.size();
   }
 
   /** 将 Logs 视图跟随到末尾。 */

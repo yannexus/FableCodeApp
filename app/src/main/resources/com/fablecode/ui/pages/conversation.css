@@ -165,6 +165,12 @@
     -fx-min-height: 20;
 }
 
+/* 渐进渲染期间活动行的宿主浮层：与 .fx-thread 同宽同左右内边距，保持与正文同轴。 */
+.fx-conversation-activity-overlay {
+    -fx-max-width: 840;
+    -fx-padding: 0 24 0 24;
+}
+
 /* 活动短语使用次级文字；字号由 typography.css 的 f-type-label 提供。 */
 .fx-conversation-activity-text {
     -fx-text-fill: -fx-fableui-text-secondary;

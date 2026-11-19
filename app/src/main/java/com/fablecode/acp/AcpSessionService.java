@@ -306,6 +306,8 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** 一轮请求的取消及终态状态，字段由 lock 保护。 */
     private static final class Round {
+        /** 是否为历史恢复回合：恢复期间用户发送需要排队，而不是静默丢弃。 */
+        private final boolean restore;
         /** 是否请求取消。 */
         private boolean cancelling;
         /** 是否已经发布终态。 */
@@ -314,6 +316,15 @@ public final class AcpSessionService implements AutoCloseable {
         private boolean workerDone;
         /** 是否已经执行过强制中止。 */
         private boolean abortIssued;
+
+        /**
+         * 创建回合。
+         *
+         * @param restore 是否为历史恢复回合
+         */
+        Round(boolean restore) {
+            this.restore = restore;
+        }
     }
 
     /** 用户选定的 Agent id；空串表示使用配置里的默认 Agent。 */
@@ -526,11 +537,14 @@ public final class AcpSessionService implements AutoCloseable {
         synchronized (lock) {
             if (closed.get()) return;
             if (activeRound != null) {
-                // Stop 已经反馈给 UI，但底层 prompt 仍可能阻塞；先排队，禁止连接级并发。
-                if (activeRound.cancelling && pendingPrompt == null) pendingPrompt = text;
+                // 恢复回合仍在后台跑（本地历史已可见、界面已可输入）：先排队，
+                // 等恢复收尾后按顺序发送；其它回合仍沿用取消宽限期的原有排队规则。
+                if ((activeRound.restore || activeRound.cancelling) && pendingPrompt == null) {
+                    pendingPrompt = text;
+                }
                 return;
             }
-            round = new Round();
+            round = new Round(false);
             activeRound = round;
         }
         worker.execute(() -> runPrompt(text, round));
@@ -545,6 +559,8 @@ public final class AcpSessionService implements AutoCloseable {
             round = activeRound;
             if (round == null || round.terminal || round.cancelling || closed.get()) return;
             round.cancelling = true;
+            // 恢复回合里的排队提示词属于尚未真正发出的新请求：停止时一并撤销。
+            if (round.restore) pendingPrompt = null;
             // 取消后的通知由 activeRound.cancelling 过滤；不要递增客户端世代，
             // 这样 Agent 在宽限期内正常收尾后仍可复用同一连接。
             current = client;
@@ -570,7 +586,7 @@ public final class AcpSessionService implements AutoCloseable {
     private Round beginRound() {
         synchronized (lock) {
             if (closed.get() || activeRound != null) return null;
-            activeRound = new Round();
+            activeRound = new Round(true);
             return activeRound;
         }
     }
@@ -590,7 +606,9 @@ public final class AcpSessionService implements AutoCloseable {
             round.terminal = true;
             // 取消回合要等 workerDone 才释放；正常回合可在终态事件交给 UI 前释放，
             // 否则用户在 Completed/Failed 后立即发送会被错误丢弃。
-            if (!round.cancelling) activeRound = null;
+            // 恢复回合的 HistoryLoaded 后面还跟着恢复期间的排队提示词，必须由
+            // markWorkerDone 统一释放并启动，不能在发事件时抢先清空 activeRound。
+            if (!round.cancelling && !round.restore) activeRound = null;
             event = terminal;
         }
         sink.accept(event);
@@ -641,7 +659,7 @@ public final class AcpSessionService implements AutoCloseable {
             next = pendingPrompt;
             pendingPrompt = null;
             if (next != null && !closed.get()) {
-                Round nextRound = new Round();
+                Round nextRound = new Round(false);
                 activeRound = nextRound;
                 try {
                     worker.execute(() -> runPrompt(next, nextRound));
@@ -865,6 +883,7 @@ public final class AcpSessionService implements AutoCloseable {
                 init = initializeResult;
             }
             if (init == null || !init.supportsLoadSession()) {
+                markRestoreFailed(targetId);
                 emit(new Event.Failed(I18nKeys.ACP_ERROR_LOAD_UNSUPPORTED));
                 return;
             }
@@ -872,6 +891,7 @@ public final class AcpSessionService implements AutoCloseable {
             AcpSession loaded = client.loadSession(targetId, cwd);
             synchronized (lock) {
                 sessionId = targetId;
+                sessionNeedsRestore = false;
                 modelOptions = parseModelOptions(loaded.configOptions());
                 modelConfigId = modelConfigId(loaded.configOptions());
                 modeState = AcpModeState.parse(loaded.configOptions(), loaded.modes());
@@ -882,16 +902,35 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (StartFailure e) {
             AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
                     e.messageKey, String.valueOf(e.getCause()));
+            markRestoreFailed(targetId);
             emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
             AppLog.error(LogChannel.ACP, "session_service_load_failed sessionId={0} detail={1}",
                     e, targetId, failureDetail(e));
+            markRestoreFailed(targetId);
             emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD, failureDetail(e)));
         } catch (RuntimeException e) {
             AppLog.error(LogChannel.ACP,
                     "session_service_load_unexpected sessionId={0} detail={1}",
                     e, targetId, failureDetail(e));
+            markRestoreFailed(targetId);
             emit(new Event.Failed(I18nKeys.ACP_ERROR_SESSION_LOAD, failureDetail(e)));
+        }
+    }
+
+    /**
+     * 恢复失败收尾：保留目标会话 id，下一次发送会再次尝试 {@code session/load}，
+     * 避免静默新建空上下文；恢复期间排队的提示词一并撤销，等用户看过错误块再决定重试。
+     *
+     * @param targetId 恢复目标会话 id
+     */
+    private void markRestoreFailed(String targetId) {
+        synchronized (lock) {
+            if (sessionId == null) {
+                sessionId = targetId;
+            }
+            sessionNeedsRestore = true;
+            pendingPrompt = null;
         }
     }
 

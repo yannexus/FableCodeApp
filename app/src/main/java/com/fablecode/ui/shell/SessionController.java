@@ -97,9 +97,6 @@ final class SessionController {
     /** 本地历史是否已经全部分批渲染完成。 */
     private boolean localHistoryRendered;
 
-    /** ACP 是否已经完成 session/load（连接可继续发送）。 */
-    private boolean restoreAcpReady;
-
     /** 本地恢复渲染期间到达、需要等渲染完成后追加的条目。 */
     private final List<ConversationItem> deferredRestoreItems = new ArrayList<>();
 
@@ -330,7 +327,6 @@ final class SessionController {
         restoring = true;
         localHistoryRestored = false;
         localHistoryRendered = false;
-        restoreAcpReady = false;
         deferredRestoreItems.clear();
         transcriptSessionId = sessionId.trim();
         lastPrompt = "";
@@ -340,11 +336,12 @@ final class SessionController {
         pane.setSessionId(sessionId);
         // 历史回放是连接过程，不是可停止的任务：发送位保留但禁用，等 HistoryLoaded 再恢复。
         pane.setRestoring(true);
-        pane.setState(WorkbenchModel.SessionState.RUNNING);
-        pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
-        // 先进入回放批处理：ACP 回放事件不会建节点；命中本地快照后再整体替换成快照模型。
+        // 先进入回放批处理，再切换状态：活动行从一开始就走视口底部浮层，
+        // 不会在消息列重建前挂到顶部（恢复瞬间 Connecting 位置错乱）。
         pane.setItems(items);
         pane.conversation().beginHistoryReplay();
+        pane.setState(WorkbenchModel.SessionState.RUNNING);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
         if (agentId != null && !agentId.isBlank()) {
             service.selectAgent(agentId);
         }
@@ -465,7 +462,7 @@ final class SessionController {
     private void enqueueEvent(AcpSessionService.Event event) {
         if (closed) return;
         // 本地快照已经先于 ACP 展示历史；回放报文不需要进入 FX 队列再逐条丢弃。
-        if (restoring && localHistoryRestored && isDiscardedReplay(event)) return;
+        if (localHistoryRestored && isDiscardedReplay(event)) return;
         pendingEvents.add(event);
         if (drainScheduled.compareAndSet(false, true)) {
             Platform.runLater(this::drainEvents);
@@ -542,9 +539,11 @@ final class SessionController {
     /**
      * 服务事件（已在 JavaFX 应用线程上）。
      *
+     * <p>包内可见，供恢复状态回归测试直接投递事件。</p>
+     *
      * @param event 事件
      */
-    private void onEvent(AcpSessionService.Event event) {
+    void onEvent(AcpSessionService.Event event) {
         if (closed) return;
         switch (event) {
             case AcpSessionService.Event.Started started -> {
@@ -555,8 +554,9 @@ final class SessionController {
                     transcriptSessionId = startedId;
                     saveTranscript();
                 }
-                // 历史回放启动 ACP 只是恢复连接，不是新的会话活动，不更新索引时间。
-                if (!restoring) {
+                // Started 只表示连接成功：握手可能晚于本地历史渲染完成。
+                // 没有在途提示词时不能切到 Thinking，否则恢复历史后会一直显示 Working。
+                if (sending && !restoring) {
                     pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
                     emitActivity(started.agentName(), lastPrompt);
                 }
@@ -568,7 +568,7 @@ final class SessionController {
             case AcpSessionService.Event.ModeChangeFailed failed ->
                     appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED));
             case AcpSessionService.Event.TextChunk chunk -> {
-                if (restoring && localHistoryRestored) {
+                if (localHistoryRestored) {
                     return;
                 }
                 syncActivity();
@@ -595,8 +595,10 @@ final class SessionController {
             case AcpSessionService.Event.HistoryLoaded loaded -> {
                 pane.setSessionId(loaded.sessionId());
                 transcriptSessionId = loaded.sessionId();
-                if (localHistoryRestored) {
-                    restoreAcpReady = true;
+                // 本地历史可见时恢复态已在渲染完成时结束；这里只收尾 ACP 侧，
+                // 不能走 finish()——用户可能已经在恢复期间排队发送。
+                if (localHistoryRestored || localHistoryRendered) {
+                    localHistoryRestored = false;
                     maybeFinishLocalRestore();
                     return;
                 }
@@ -630,7 +632,7 @@ final class SessionController {
      * @param text 用户消息原文
      */
     private void onUserMessage(String text) {
-        if (restoring && localHistoryRestored) {
+        if (localHistoryRestored) {
             return;
         }
         finalizeStreaming();
@@ -648,7 +650,7 @@ final class SessionController {
      * @param state 已解析快照
      */
     void onToolUpdated(AcpSessionService.ToolCallState state) {
-        if (restoring && localHistoryRestored) {
+        if (localHistoryRestored) {
             return;
         }
         clearThought();
@@ -1010,7 +1012,8 @@ final class SessionController {
         cancelling = false;
         if (wasRestoring) {
             if (localHistoryRestored) {
-                restoreAcpReady = true;
+                // 恢复回合已收到终态：不再有回放报文，后续真实回合的增量必须正常渲染。
+                localHistoryRestored = false;
                 maybeFinishLocalRestore();
                 return;
             }
@@ -1024,6 +1027,9 @@ final class SessionController {
             return;
         }
         // 实时回合不整表重建：流式节点已经在正确位置，重建只会多一次 Markdown 渲染。
+        // 恢复回合被取消时不会再收到 HistoryLoaded：清掉本地回放标记，
+        // 避免后续真实回合的增量事件被当作回放丢弃。
+        localHistoryRestored = false;
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
@@ -1043,10 +1049,14 @@ final class SessionController {
         pane.setRestoring(false);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
+        pane.focusInput();
     }
 
     /**
-     * 本地历史首屏渲染完成：追加渲染期间到达的提示，并在 ACP 也已就绪时结束恢复态。
+     * 本地历史首屏渲染完成：追加渲染期间到达的提示，并立即结束恢复态。
+     *
+     * <p>ACP {@code session/load} 可能仍在后台回放；恢复期间的发送由服务层排队，
+     * 不再让界面停在 Connecting 上无法操作。</p>
      */
     private void finishLocalHistoryRender() {
         if (closed) {
@@ -1057,22 +1067,38 @@ final class SessionController {
             pane.addItem(item);
         }
         deferredRestoreItems.clear();
-        maybeFinishLocalRestore();
+        // 渲染期间若已经收到失败，恢复态已由 fail() 收尾，不能再覆盖成 Idle。
+        if (restoring) {
+            finishLocalRestoreUi();
+        }
     }
 
     /**
-     * 本地历史与 ACP 连接都就绪后，才恢复输入器与 Ready 状态。
+     * 本地历史与 ACP 连接都就绪后收尾；本地历史先渲染完成时由
+     * {@link #finishLocalHistoryRender()} 提前结束。
      */
     private void maybeFinishLocalRestore() {
-        if (closed || !restoring || !localHistoryRestored
-                || !localHistoryRendered || !restoreAcpReady) {
+        if (closed || !restoring || !localHistoryRestored || !localHistoryRendered) {
             return;
         }
-        localHistoryRestored = false;
+        finishLocalRestoreUi();
+    }
+
+    /**
+     * 结束本地恢复态：开放输入器并回到 Idle，不等 ACP 回放结束。
+     */
+    private void finishLocalRestoreUi() {
+        if (closed || !restoring) {
+            return;
+        }
         restoring = false;
         pane.setRestoring(false);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
+        // 重建历史时旧焦点节点被移除，场景会把初始焦点交给第一个可聚焦消息节点，
+        // ScrollPane 随即把它滚进视口（表现为恢复末尾跳到顶部并丢失跟底）。
+        // 这里把焦点交给输入框，恢复完成即可直接输入。
+        pane.focusInput();
         saveTranscript();
     }
 
@@ -1083,7 +1109,7 @@ final class SessionController {
      * @param detail     Agent / 传输层返回的原始错误信息，可为空
      */
     private void fail(String messageKey, String detail) {
-        boolean hadLocalHistory = restoring && localHistoryRestored;
+        boolean hadLocalHistory = localHistoryRendered || (restoring && localHistoryRestored);
         sending = false;
         restoring = false;
         localHistoryRestored = false;
