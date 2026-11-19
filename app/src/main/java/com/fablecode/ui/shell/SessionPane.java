@@ -396,7 +396,7 @@ public final class SessionPane extends VBox {
   private void rebuildDetails() {
     detailsPopover.clear();
     detailsPopover.addTitle(I18n.get(I18nKeys.UI_SESSION_DETAILS_TITLE),
-        LucideIcon.create(LucideIcon.Glyph.INFO, 12, "fx-session-details-title-icon"));
+        LucideIcon.create(LucideIcon.Glyph.INFO, 14, "fx-session-details-title-icon"));
     if (!sessionId.isBlank()) {
       detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_ID), sessionId));
     }
@@ -460,12 +460,11 @@ public final class SessionPane extends VBox {
   private static Node detailsRow(String key, String value) {
     Label keyLabel = new Label(key);
     keyLabel.getStyleClass().add("fx-session-details-key");
-    keyLabel.setMinWidth(92);
     Label valueLabel = new Label(value);
     valueLabel.getStyleClass().add("fx-session-details-value");
     valueLabel.setWrapText(true);
     FFlex.setGrow(valueLabel, 1);
-    FFlex row = FFlex.row().gap(10).align(FFlex.Align.START);
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.START);
     row.add(keyLabel, valueLabel);
     row.getStyleClass().add("fx-session-details-row");
     return row;
