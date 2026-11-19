@@ -1,5 +1,14 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-054 恢复瞬间 Connecting 行错位 / 停转 + ACP 通知日志刷屏
+
+- **类型**：渲染时序 / 状态展示 + 事件洪泛（同类：HB-052 恢复渲染、HB-053 抽屉洪泛）。
+- **现象**：会话恢复卡顿修好后用户复测两点：① 恢复瞬间会话区 "Connecting…" 出现在消息列左上角而非消息流末尾，前面的 loader 圆圈不转；② 截图里 ACP 通道刷出上千条完全相同的 `notification_received method=session/update` 日志。
+- **排查过程**：活动行的父节点与动画启停判断只认消息列 `thread`；而 `SessionController.restore` 旧顺序先 `setState(RUNNING)` 把活动行挂到尚未重建的消息列（此时还是空态左上角），随后 `beginHistoryReplay()` 冻结消息列（`managed/visible=false`）时活动行被摘下，动画因父节点不匹配而停转。通知侧：`session/load` 回放期间每条 `session/update` 都经 `AcpConnection` 写一条 INFO 日志（HB-053 已从消费端做了抽屉闸门，但源头仍逐条产生）。
+- **根因**：① 恢复时状态切换早于消息列重建，活动行挂错宿主；② 活动行的冻结分支没有独立宿主，动画启停绑死 `thread` 父节点；③ 通知日志按条产生，没有按方法聚合，回放洪泛时刷满日志抽屉与磁盘。
+- **解法**：`ConversationView` 新增 `activityOverlay` 视口底部浮层（`.fx-conversation-activity-overlay`，限宽 840 / 左右 padding 24，`Pos.BOTTOM_CENTER` + 底 margin 16），冻结条件统一为 `threadDetached || historyReplayBatch`，`setActivity` / `detachThread` / `attachThread` / `showActivityOverlay` 与动画启停都认浮层父节点，活动行不进滚动内容（不产生滚动条）。`SessionController.restore` 改为先 `setItems` + `beginHistoryReplay()` 再 `setState` / `setAgentActivity(CONNECTING)`。通知侧新增 `NotificationLogAggregator`（按方法 1 秒窗口聚合，单条保留原格式、多条输出 `count=N window_ms=M`，方法切换 / 响应到达 / 连接结束立即结算），`AcpConnection` 读线程 `handleNotification` 调 `record`、`handleResponse` 与 `readLoop` finally 调 `flush`，单线程无锁。
+- **验证**：新增 `NotificationLogAggregatorTest` 5 项（重复折叠 / 单条原格式 / 窗口边界 / 方法切换结算 / 空闲新窗口）；全量排除 live 后 345 项 / 0 失败，相关类 `NotificationLogAggregatorTest` / `ConversationActivityTest` / `ConversationHistoryReplayTest` / `SessionRestoreStateTest` / `AcpConnectionTest` 全绿。代码与测试已在 `59baec2` / `45bea2a` 提交。未做真窗口里 Connecting 位置 / 旋转的人工走查，通知日志量下降未做定量对比。
+
 ## HB-053 恢复末尾再次卡死：抽屉日志 / stderr 逐条刷新（回放事件洪泛）
 
 - **类型**：性能 / 事件洪泛（同类：HB-052 恢复渲染、HB-033 布局前 lookup）。

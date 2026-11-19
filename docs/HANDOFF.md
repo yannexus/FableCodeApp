@@ -9,6 +9,14 @@
 - 未覆盖：真窗口冷启动人工计时；AOT 对本地历史恢复 / 权限往返路径的类覆盖尚未单独量化；浅色主题与高 DPI 未覆盖。
 - 代价：映像增大约 45 MB；每次改 jar 必须重打包，否则缓存过期（已有启动断言兜底）。
 
+## 恢复瞬间活动行错位 / 圆圈停转 + ACP 通知日志刷屏（2026-11-19 收尾轮）
+
+- 用户复测（前几轮卡顿已解决后）：① 双击恢复瞬间会话区 "Connecting…" 加载状态位置不对（出现在左上角而非消息流末尾），前面的圆圈不转；② 截图显示 ACP 刷出大量完全相同的 `notification_received method=session/update` 日志。
+- 问题一（活动行）：`SessionController.restore` 旧顺序先 `setState(RUNNING)` 把活动行挂到尚未重建的消息列顶部（左上角）；渐进渲染冻结消息列时活动行的父节点 / 动画启停判断只认 `thread`，被摘下后停转。`ConversationView` 新增 `activityOverlay` 视口底部浮层（`Pos.BOTTOM_CENTER` + 底margin 16、CSS `.fx-conversation-activity-overlay` 限宽 840 / 左右内边距 24），冻结条件改为 `threadDetached || historyReplayBatch`，活动行走浮层不进滚动内容；`detachThread` / `attachThread` / `showActivityOverlay` 与动画启停同步改认浮层父节点。`restore` 调整为先 `setItems` + `beginHistoryReplay()` 再 `setState` / `setAgentActivity(CONNECTING)`，从第一帧就落在底部浮层。
+- 问题二（通知日志）：新增 `com.fablecode.acp.NotificationLogAggregator`，按方法以 1 秒窗口聚合——同窗口重复通知只输出一行 `count=N window_ms=M`（单条沿用原 `notification_received method=` 格式），方法切换 / 请求响应到达 / 连接结束立即结算剩余窗口。`AcpConnection` 读线程 `handleNotification` 用 `record`、`handleResponse` 与 `readLoop` finally 用 `flush`，不做同步。
+- 验证：新增 `NotificationLogAggregatorTest` 5 项（重复折叠 / 单条原格式 / 窗口边界 / 方法切换结算 / 空闲新窗口）；全量排除 live 后 **345 项 / 0 失败**（5 个相关类全绿：NotificationLogAggregatorTest 5、ConversationActivityTest 18、ConversationHistoryReplayTest 3、SessionRestoreStateTest 1、AcpConnectionTest 6）；HB-054 已记录。
+- 未覆盖：真窗口里 Connecting 位置与圆圈旋转的人工走查；通知聚合的日志量下降未做定量对比（仅逻辑回归）。代码实现与测试已在 `59baec2`（代码）/ `45bea2a`（测试）提交，本轮仅补交接文档。
+
 ## 恢复末尾再次卡死：抽屉日志 / stderr 洪泛（2026-11-19 第三轮）
 
 - 用户复测：双击恢复后聊天记录很快可见，随后又卡住；时好时坏，和会话规模相关。

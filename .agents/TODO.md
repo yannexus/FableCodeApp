@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-19 · 恢复收尾轮：活动行浮层 + ACP 通知日志聚合
+
+- [x] 活动行浮层：`ConversationView.java` 新增 `activityOverlay`（底部居中、限宽 840），冻结期 `setActivity` / `detachThread` / `attachThread` 让 Connecting 行落在视口底部、动画启停认浮层父节点；`conversation.css` 加 `.fx-conversation-activity-overlay`。
+- [x] restore 顺序：`SessionController.java` 先 `setItems` + `beginHistoryReplay()` 再切状态，恢复首帧不把 Connecting 挂到未重建的消息列顶部。
+- [x] 通知聚合：新增 `NotificationLogAggregator.java`（按方法 1 秒窗口聚合 count），`AcpConnection.java` 读线程 `record` + `flush`（响应 / 退出结算）。
+- [x] 回归：`NotificationLogAggregatorTest` 5 项 + 全量排除 live 后 345 项 / 0 失败；代码与测试在 `59baec2` / `45bea2a`，本轮补文档 + HB-054。
+- [ ] 真窗口人工走查：恢复瞬间 Connecting 位置 / 圆圈旋转；日志量下降定量对比。
+
 ## 2026-11-19 · JDK 25 AOT 缓存接入便携版
 
 - [x] 打包脚本：`scripts/package-portable.ps1` 末尾用本轮 runtime + cfg classpath 离屏训练生成 `FableCode.aot`（45.3 MB），并把 AOT 选项写进 `FableCode.cfg`；`-NoAot` 可关，缓存每次打包重生成。
