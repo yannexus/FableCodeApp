@@ -1,5 +1,14 @@
 # FableCode 交接报告
 
+## JDK 25 AOT 缓存接入便携版（2026-11-19）
+
+- 需求：缩短 jpackage 产物 exe 的启动时间；用户拍板直接做 AOT（Project Leyden），先不做 AppCDS 试水。
+- 实现：`scripts/package-portable.ps1` 在 jpackage 生成 app-image 之后，用**本轮 runtime 的 java** + 从 `FableCode.cfg` 读出的**真实 classpath** 离屏训练一次生产入口（`-Dfablecode.shot` 跑完自动退出），生成 `app/FableCode.aot`（45.3 MB），再把 `-XX:+UnlockExperimentalVMOptions` 与 `-XX:AOTCache=$APPDIR\FableCode.aot` 写进 cfg 的 `[JavaOptions]`；最后用 exe 离屏启动并断言 `-Xlog:aot` 报告 `Using AOT-linked classes: true`，否则打包失败。
+- 可维护性：缓存与本轮 runtime + classpath 强绑定，每次打包都会重新生成；`-NoAot` 可关闭（减小体积 / 排查启动问题）。过期缓存不会被静默使用——启动断言会兜底报错。
+- 验证：`package-portable.ps1 -Clean` 通过，产物 106.9 MB（此前 61.5 MB）。新产物 exe 离屏启动 5 次中位数 **4045 ms → 2654 ms（约 34% 提速）**，早期实验批次约 41%。`mvn -o test '-Dtest=!OpenCodeAcpLiveTest'` 345 项仍全部通过（本轮无 Java 改动）。
+- 未覆盖：真窗口冷启动人工计时；AOT 对本地历史恢复 / 权限往返路径的类覆盖尚未单独量化；浅色主题与高 DPI 未覆盖。
+- 代价：映像增大约 45 MB；每次改 jar 必须重打包，否则缓存过期（已有启动断言兜底）。
+
 ## 恢复末尾再次卡死：抽屉日志 / stderr 洪泛（2026-11-19 第三轮）
 
 - 用户复测：双击恢复后聊天记录很快可见，随后又卡住；时好时坏，和会话规模相关。

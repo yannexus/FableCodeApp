@@ -13,6 +13,13 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-19 · JDK 25 AOT 缓存接入便携版
+
+- [x] 打包脚本：`scripts/package-portable.ps1` 末尾用本轮 runtime + cfg classpath 离屏训练生成 `FableCode.aot`（45.3 MB），并把 AOT 选项写进 `FableCode.cfg`；`-NoAot` 可关，缓存每次打包重生成。
+- [x] 兜底断言：打包时用 exe 离屏启动，`-Xlog:aot` 必须报告 `Using AOT-linked classes: true`，否则打包失败。
+- [x] 验证：`-Clean` 重打包成功，产物 106.9 MB；启动中位数 4045 → 2654 ms（约 34%）；测试 345 项通过；HANDOFF / 当日记忆已同步。
+- [ ] 后续：真窗口冷启动人工计时；恢复 / 权限往返路径的 AOT 类覆盖量化。
+
 ## 2026-11-19 · 恢复末尾再次卡死：抽屉日志 / stderr 洪泛（第三轮）
 
 - [x] 日志闸门：`Workbench.java` 增加 `logUiVisible`（FX 线程写、日志线程只读）；Logs 抽屉收起或不在该页签时实时日志只进环形缓冲，不再逐条排 `Platform.runLater`。

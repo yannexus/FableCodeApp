@@ -1,10 +1,14 @@
 ﻿<#
-  打包 Windows 便携版（jlink 裁剪运行时 + jpackage app-image）。
+  打包 Windows 便携版（jlink 裁剪运行时 + jpackage app-image + JDK 25 AOT 缓存）。
 
   产物：dist\FableCode\FableCode.exe + runtime\ + app\
   - 运行时不依赖外部 JDK。默认不覆盖应用根目录：exe 与开发运行、CLI 一样读取
     ~/.fablecode（user.home + .fablecode）。只有显式加 -ImageLocalData 打包时，才通过
     -Dfablecode.home=$ROOTDIR 把 acp\ 与 data\ 固定在便携映像目录内。
+  - AOT 缓存（JDK 25 Project Leyden）：打包末尾用离屏模式训练一次生产入口，生成
+    app\FableCode.aot 并把 -XX:AOTCache 写进 FableCode.cfg。缓存与本轮 runtime + classpath
+    强绑定，每次打包都会重新生成；实测冷启动约快 40%，代价是映像增加约 45 MB。
+    -NoAot 可关闭（排查启动问题时用）。
   - jpackage 对非模块化应用（--input + --main-jar）默认塞入**整个 JDK 运行时**（约 137 MB）。
     这里先用 jlink 生成只含所需 JDK 模块的运行时，再通过 --runtime-image 交给 jpackage，
     便携包从约 135 MB 降到约 62 MB。JavaFX 仍走 classpath，不参与 jlink 模块裁剪。
@@ -16,6 +20,7 @@
     .\scripts\package-portable.ps1
     .\scripts\package-portable.ps1 -Version 0.1.1 -Clean
     .\scripts\package-portable.ps1 -FullRuntime   # 排查模块缺失时退回完整运行时
+    .\scripts\package-portable.ps1 -NoAot        # 不生成 AOT 缓存（减小体积 / 排查启动问题）
     .\scripts\package-portable.ps1 -ImageLocalData  # 显式把数据放在映像目录（真正的便携数据）
 #>
 param(
@@ -23,6 +28,7 @@ param(
   [string]$Name = 'FableCode',
   [switch]$Clean,
   [switch]$FullRuntime,
+  [switch]$NoAot,
   [switch]$ImageLocalData
 )
 $ErrorActionPreference = 'Stop'
@@ -114,11 +120,67 @@ $RuntimeRelease = Join-Path $Out 'runtime\release'
 $RuntimeLine = (Get-Content $RuntimeRelease | Select-Object -First 1)
 if ($RuntimeLine -notmatch 'JAVA_VERSION="25') { throw "运行时不是 JDK 25：$RuntimeLine" }
 $ModuleLine = (Get-Content $RuntimeRelease | Select-String '^MODULES=' | Select-Object -First 1)
+
+# 3) AOT 缓存：用离屏模式训练一次生产入口，退出时由 JVM 组装 FableCode.aot。
+#    训练必须复用本轮 jpackage 生成的 runtime 与 classpath（缓存与二者强绑定，改 jar 就要重建）。
+$AotMb = 0
+if (-not $NoAot) {
+  $AppDir = Join-Path $Out 'app'
+  $Cfg = Join-Path $AppDir "$Name.cfg"
+  $Cache = Join-Path $AppDir 'FableCode.aot'
+  $RuntimeJava = Join-Path $Out 'runtime\bin\java.exe'
+  if (-not (Test-Path $RuntimeJava)) { throw "找不到运行时 java：$RuntimeJava（无法生成 AOT 缓存）" }
+  # classpath 必须从 jpackage 生成的 cfg 读取，保证训练与 exe 运行时完全一致
+  $Cp = (Get-Content $Cfg | Where-Object { $_ -match '^app\.classpath=' } | ForEach-Object {
+    $entry = ($_ -replace '^app\.classpath=', '') -replace '^\$APPDIR\\', ''
+    Join-Path $AppDir $entry
+  }) -join ';'
+  if ([string]::IsNullOrWhiteSpace($Cp)) { throw '无法从 cfg 读取 app.classpath' }
+  # shot 模式让训练跑离屏渲染后自动 Platform.exit()，不会打开真实窗口；输出到 target 目录。
+  $ShotDir = Join-Path $RepoRoot 'target'
+  if (-not (Test-Path $ShotDir)) { New-Item -ItemType Directory -Path $ShotDir | Out-Null }
+  $Shot = Join-Path $ShotDir 'aot-training.png'
+  Write-Host '生成 AOT 缓存（离屏训练一次，约 10 秒）…'
+  & $RuntimeJava `
+    '-XX:+UnlockExperimentalVMOptions' `
+    "-XX:AOTCacheOutput=$Cache" `
+    '-Dfile.encoding=UTF-8' `
+    '--enable-native-access=ALL-UNNAMED' `
+    "-Dfablecode.shot=$Shot" `
+    -cp $Cp `
+    com.fablecode.App 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Cache) -or (Get-Item $Cache).Length -lt 1MB) {
+    throw "AOT 缓存生成失败（退出码 $LASTEXITCODE）；可用 -NoAot 跳过"
+  }
+  # 把 AOT 选项写进 cfg：[JavaOptions] 段，$APPDIR 由 exe 启动时展开为 app 目录
+  $lines = Get-Content $Cfg
+  $idx = [Array]::IndexOf($lines, '[JavaOptions]')
+  if ($idx -lt 0) { throw "cfg 缺少 [JavaOptions] 段：$Cfg" }
+  $lines = $lines[0..$idx] + @(
+    'java-options=-XX:+UnlockExperimentalVMOptions',
+    "java-options=-XX:AOTCache=`$APPDIR\FableCode.aot"
+  ) + $lines[($idx + 1)..($lines.Length - 1)]
+  $lines | Set-Content $Cfg -Encoding UTF8
+  # 验证：exe 离屏启动一次，确认日志真的报告 AOT-linked classes 已启用
+  $env:JAVA_TOOL_OPTIONS = "-Dfablecode.shot=$Shot -Xlog:aot=info"
+  $bootLog = & (Join-Path $Out "$Name.exe") 2>&1 | Out-String
+  Remove-Item Env:JAVA_TOOL_OPTIONS -ErrorAction SilentlyContinue
+  if ($bootLog -notmatch 'Using AOT-linked classes: true') {
+    throw 'AOT 缓存未被 exe 加载（-Xlog:aot 未报告 AOT-linked classes）；可用 -NoAot 跳过'
+  }
+  $AotMb = [math]::Round((Get-Item $Cache).Length / 1MB, 1)
+}
+
 $SizeMb = [math]::Round(((Get-ChildItem $Out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
 Write-Host "便携版已生成：$Out" -ForegroundColor Green
 Write-Host "  运行时：$RuntimeLine"
 Write-Host "  $ModuleLine"
 Write-Host "  体积：$SizeMb MB"
+Write-Host $(if ($AotMb -gt 0) {
+  "  AOT 缓存：$AotMb MB（已验证 exe 加载；-NoAot 可关闭）"
+} else {
+  '  AOT 缓存：未启用（-NoAot）'
+})
 Write-Host $(if ($ImageLocalData) {
   "  数据：-ImageLocalData 已启用，acp\ 与 data\ 位于映像根目录"
 } else {

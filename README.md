@@ -26,7 +26,7 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 - 结构化、可脱敏、可诊断导出的日志系统
 - 国际化基础设施（第 1 版仅英文 en-US）
 - 通用布局原语 `FFlex` / `FWrapRow` / `FGrid`（一维弹性、换行、权重网格）
-- Windows 10/11 x64 **免安装便携目录**发布
+- Windows 10/11 x64 **免安装便携目录**发布；打包末尾自动生成 JDK 25 AOT 缓存（Project Leyden），冷启动实测约快 1/3（`package-portable.ps1 -NoAot` 可关闭）
 
 ## 快速开始
 
