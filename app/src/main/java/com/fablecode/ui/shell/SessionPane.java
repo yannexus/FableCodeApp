@@ -567,7 +567,7 @@ public final class SessionPane extends VBox {
         : stateText());
     // 会话级等待：连接 / 思考 / 等待审批 / 取消中让状态组呼吸；工具运行交给行内扫光。
     statusPulse.setActive(agentActivity == AgentActivity.CONNECTING
-        || agentActivity == AgentActivity.THINKING
+        || agentActivity == AgentActivity.WORKING
         || agentActivity == AgentActivity.WAITING_APPROVAL
         || agentActivity == AgentActivity.CANCELLING);
     boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
@@ -612,7 +612,7 @@ public final class SessionPane extends VBox {
       case READY -> I18n.get(I18nKeys.UI_AGENT_STATUS_READY);
       case CONNECTING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CONNECTING);
       // 与底部活动行共用 Working：会话页签 / 标题 / 活动行不能再各叫一个名字。
-      case THINKING -> I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING);
+      case WORKING -> I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING);
       case RUNNING_TOOL -> activityPhrase.isBlank()
           ? I18n.get(I18nKeys.UI_SESSION_BUSY)
           : activityPhrase;
@@ -855,7 +855,7 @@ public final class SessionPane extends VBox {
       activityPhrase = "";
     } else if (state == SessionState.RUNNING) {
       if (agentActivity == AgentActivity.READY || agentActivity == AgentActivity.FAILED) {
-        agentActivity = AgentActivity.THINKING;
+        agentActivity = AgentActivity.WORKING;
       }
     } else if (state == SessionState.WAITING) {
       agentActivity = AgentActivity.WAITING_APPROVAL;

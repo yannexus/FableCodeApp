@@ -50,7 +50,7 @@ class SessionPaneStatusPulseTest {
             root.layout();
 
             for (AgentActivity activity : new AgentActivity[] {
-                AgentActivity.CONNECTING, AgentActivity.THINKING,
+                AgentActivity.CONNECTING, AgentActivity.WORKING,
                 AgentActivity.WAITING_APPROVAL, AgentActivity.CANCELLING}) {
                 pane.setAgentActivity(activity, "");
                 assertTrue(pane.isStatusPulsing(), activity + " should breathe");

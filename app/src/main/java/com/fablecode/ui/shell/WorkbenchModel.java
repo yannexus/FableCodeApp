@@ -72,7 +72,7 @@ public final class WorkbenchModel {
     /** 正在连接。 */
     CONNECTING,
     /** Agent 正在生成或思考。 */
-    THINKING,
+    WORKING,
     /** 正在执行工具。 */
     RUNNING_TOOL,
     /** 等待用户审批。 */

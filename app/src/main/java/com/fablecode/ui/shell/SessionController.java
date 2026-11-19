@@ -430,7 +430,7 @@ final class SessionController {
         // 主动发送是明确的「回到最新」意图；后续仍允许用户上滚暂停跟底。
         pane.conversation().scrollToLatest();
         pane.setState(WorkbenchModel.SessionState.RUNNING);
-        pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
         saveTranscript();
         service.send(text);
     }
@@ -557,7 +557,7 @@ final class SessionController {
                 // Started 只表示连接成功：握手可能晚于本地历史渲染完成。
                 // 没有在途提示词时不能切到 Thinking，否则恢复历史后会一直显示 Working。
                 if (sending && !restoring) {
-                    pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+                    pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
                     emitActivity(started.agentName(), lastPrompt);
                 }
             }
@@ -798,7 +798,7 @@ final class SessionController {
             }
         }
         if (sending) {
-            pane.setAgentActivity(WorkbenchModel.AgentActivity.THINKING, "");
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
         }
     }
 
