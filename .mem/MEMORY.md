@@ -317,6 +317,15 @@
 - **思考态总行只放推理文本尾部**：不加 `Thinking · ` 前缀，也不在开头补 `…`（用户明确要求前后都不出现省略号）；
   状态由 sparkles + 呼吸表达。
 - 会话级 `CONNECTING` / `CANCELLING` 也算等待：会话头状态点与短语整组呼吸，`RUNNING_TOOL` 不呼吸（交给分项流光）。
+- **统一流光 = 统一坐标 + 统一基色（2026-11-20 修正）**：`FTextShimmer.unified(...)` 光有共享坐标空间还不够——
+  每个目标各自取 CSS 文字色的话，`text-primary`（名称）与 `text-secondary`（参数）明暗基准不同，仍是两条光带。
+  现在 unified 模式锁定一个 `unifiedBase`（第一个可见目标的文字色）并让所有目标共用同一组 Stop；跨度只算到
+  最后一个**可见**目标（默认隐藏的 `hint` 不能拉长光带），不可见目标不染色，`layoutX` 变化立即重算。
+  工具行 `FStatusRow` 的三个标签（name / argument / hint）同属一条光带。
+- **别用「当前页忙」代表「全局忙」（2026-11-20）**：多会话页签下每个 `SessionController` 各管一页，
+  `isBusy()` 只约束本页。会话列表打开回调里唯一合法的拦截是「当前页正在恢复**同一个**会话」
+  （`Workbench.sameSession`）。换工作区也不许关页签：`switchWorkspace` 走 `SessionController.rebind(Path)` →
+  `AcpSessionService.rebind(Path)`（`cwd` 改 `volatile`）只换目录，不动连接与 worker，否则会杀掉在跑的回合。
 
 ## 2026-11-16 · 多会话页签与工具行文案
 

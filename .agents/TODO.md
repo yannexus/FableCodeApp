@@ -13,6 +13,20 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-20 · 会话列表并行打开 + 流光统一
+
+- [x] 打开会话不再被「其它页签在跑」挡住：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` 新增 `sameSession(...)`，`sessionsView.setOnOpen` 只拦「当前页正在恢复 / 发送同一个会话」。
+- [x] 切工作区不再杀掉在跑的回合：`Workbench.switchWorkspace` 去掉 `tabBar.closeAll()`，改为逐个 `SessionController.rebind(next)`；`sessionTabs` 为空时才补开空会话。
+- [x] 换工作区只换目录：`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 新增 `rebind(Path)` / `sessionId()`；`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 的 `cwd` 改 `volatile` 并加 `rebind(Path)`，不动连接与 worker。
+- [x] 流光统一基色：`fableui/src/main/java/com/fableui/ui/components/FTextShimmer.java` 新增 `unifiedBase` + `unifiedStops(...)`，unified 模式所有目标共用同一组 Stop；跨度只算到最后一个可见目标，隐藏目标不染色；`layoutX` 变化立即重算。
+- [x] 名称 / 参数 / 命令原文同一条光带：`fableui/src/main/java/com/fableui/ui/components/FStatusRow.java` 改 `FTextShimmer.unified(name, argument, hint)`。
+- [x] 回归：`fableui/src/test/java/com/fableui/ui/components/FTextShimmerTest.java`（补 Stop / 跨度 / 高光断言 + `hiddenTargetDoesNotStretchUnifiedBand`）、新增 `app/src/test/java/com/fablecode/ui/shell/WorkbenchWorkspaceSwitchTest.java`。
+- [x] 验证与文档：`mvn -o -q test '-Dtest=!OpenCodeAcpLiveTest'` 聚合 **350 项 / 0 失败 / 0 错误 / 0 跳过**；`check-i18n.ps1` EXIT=0；`preview-ui.ps1 -Scenario running/standard` 离屏出图已目视确认；HANDOFF / MEMORY / DOC-REVISIONS / 当日日志已同步。
+- [x] 启动脚本兼容：`scripts/*.ps1` 统一补 UTF-8 BOM（PowerShell 5.1 按 GBK 解析中文报 `Unexpected token`）；`run-app` / `run-ui` / `preview-ui` 排除本地仓库旧 `fableui` jar，改挂 `fableui\target\classes`。
+- [ ] 真窗口人工走查：一边跑 Agent 一边双击打开另一个会话，确认当前回合不中断、页签可并行。
+- [ ] 真窗口人工走查：切换工作区时正在跑的回合是否真的跑完（本次只保证不解绑控制器，未在真实 Agent 上验证）。
+- [ ] 浅色主题下工具行光带观感（统一基色来自 name 的 `text-primary`，浅色主题下比原先按各自基色更亮一档）。
+
 ## 2026-11-19 · 会话详情视觉微调
 
 - [x] 标题 INFO 图标放大：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` `rebuildDetails` 的 `LucideIcon.create(..., INFO, 12, ...)` → 14（12px 有效描边 0.875px 亚像素发虚，14px 约 1.02px）；沿用同文件 `SETTINGS, 14` 浮层图标惯例。

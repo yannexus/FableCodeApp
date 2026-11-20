@@ -1,5 +1,30 @@
 # FableCode 交接报告
 
+## 会话列表并行打开 + 流光统一（2026-11-20）
+
+- 用户提出两点并先要分析：① Agent working 时无法从会话列表打开另一个会话；② 工具行扫光的「前面标签」与「后面内容」仍各扫各的。分析确认后同轮落地修复。
+
+- ① 会话列表无法切换（两处独立根因）
+  - **静默拦截**：`Workbench.initPanels()` 的 `sessionsView.setOnOpen` 命中 `sessionController.isBusy()`（= `sending || restoring`）时直接 `tabBar.select(active); return;`，无提示无日志。它查的是**当前激活页签**的控制器，所以别的页签在跑并不阻塞；被拦的是「当前页在跑时打开任意会话」。
+  - **破坏性路径**：目标会话 `record.cwd` 与 `projectRoot` 不同时先调 `switchWorkspace(cwd)`，旧实现无条件 `tabBar.closeAll()` → `onTabCloseRequested` → `controller.close()`（`closed = true` + `service.close()`），把所有正在跑的回合一起杀掉，且 `switchWorkspace` 没有 busy 守卫。
+  - 修复：新增 `Workbench.sameSession(controller, sessionId)`，拦截收窄为「当前页正在恢复 / 发送**同一个**会话」；`switchWorkspace` 保留页签，改为逐个 `SessionController.rebind(next)` 只换后续会话 cwd，`sessionTabs` 为空时才补开空会话。
+  - 配套：`SessionController.rebind(Path)` + `sessionId()`；`AcpSessionService.cwd` 由 `final` 改 `volatile` 并新增 `rebind(Path)`——只换目录，不动连接与串行 worker，在跑的回合按旧目录收尾。`close()` 注释改为「只有页签真的关掉才调」。
+
+- ② 扫光不统一
+  - 根因：11-19 的 `FTextShimmer.unified(...)` 只统一了渐变**坐标系**，`baseOf()` 仍按目标各自取基色；`.f-status-row-name` 用 `-fx-fableui-text-primary`、`.f-status-row-argument` 用 `-fx-fableui-text-secondary`，`dimOf/peakOf` 各按自己 base 推导，明暗基准不同 → 仍是两条光带。行尾 `hint`（命令原文）根本不在光带内。
+  - 修复：unified 模式新增 `unifiedBase`（取第一个可见目标已解析文字色并锁定），所有目标共用 `unifiedStops(peak, dim)`；跨度 `band` 只算到最后一个**可见**目标（默认隐藏的 `hint` 不拉长光带），不可见目标不染色；`restoreOriginals()` 同时清空 `unifiedBase`；unified 模式监听 `layoutX` 立即重算，布局变化不再滞后一帧。`FStatusRow` 改为 `FTextShimmer.unified(name, argument, hint)`。
+  - 探针实测（900×120 离屏）：三个 Label 的 Stop 完全一致（`0x707070` 底带 / `0x242424` 高光），跨度 393 / 393 / 393，起点差 −118 / −110 与 `localToScene` 偏移吻合 → 一条连续光带。
+
+- 验证：全量 `mvn -o -q test '-Dtest=!OpenCodeAcpLiveTest'` 聚合 **Tests=350 Failures=0 Errors=0 Skipped=0**（基线 348）；`check-i18n.ps1` EXIT=0；`preview-ui.ps1 -Scenario running/standard -Shot …` 均 EXIT=0 并已目视确认。
+- 新增回归：`FTextShimmerTest.unifiedGradientSharesOneCoordinateSpace` 补断言「两目标 Stop 相同 / 跨度相同 / 高光 = `peakOf(unifiedBasePaint())`」（旧实现按各自 base 算，原测试测不出）；新增 `hiddenTargetDoesNotStretchUnifiedBand`、`WorkbenchWorkspaceSwitchTest.switchingWorkspaceKeepsSessionTabs`。
+- 未覆盖：真窗口人工走查（并行打开多会话手感、切工作区时在跑回合是否真的不中断）、浅色主题光带观感、真实高 DPI。
+
+## 启动脚本兼容修复（2026-11-20）
+
+- 现象：Windows PowerShell 5.1 直接运行 `scripts/run-app.ps1` 报 `Unexpected token '鍚姩'`；脚本按 GBK 解析 UTF-8 中文，首个中文字符串即语法错误。
+- 修复：`scripts/` 下 8 个 `.ps1` 统一补 UTF-8 BOM，使 5.1 与 7.x 都按 UTF-8 读取；`run-app.ps1` / `run-ui.ps1` / `preview-ui.ps1` 的 classpath 排除本地仓库里的旧 `fableui` jar，改挂 reactor 的 `fableui\target\classes`（`run-app.ps1` 另校验目录存在），避免组件签名变更后 `NoSuchMethodError`。
+- 验证：PowerShell 5.1 解析 8 个脚本通过；`run-app.ps1 -NoBuild` 正常拉起进程；`preview-ui.ps1 -Scenario standard -Shot …` EXIT=0 出图；`mvn compile` EXIT=0。
+
 ## 四处 UI 对齐与动效修复（2026-11-19）
 
 - 四处修复均已实现并完成全量验证，本轮只补交接文档；改动涉及 12 个文件（生产源 / CSS / 测试），分两笔本地提交、未推送。

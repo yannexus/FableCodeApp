@@ -1,5 +1,23 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-056 统一流光仍是两条光带：坐标系统一了，基色没统一
+
+- **类型**：视觉 / 动效推导（同类：HB-049 选择器特异性、HB-046 伪类命中子树）。
+- **现象**：工具活动行运行中扫光时，「前面标签」（`Ran` / `Edit`）与「后面内容」（参数、路径）各亮各的，交界处明暗对不上，看起来是两道独立扫光；11-19 已做过 `FTextShimmer.unified(...)` 改造，用户复测仍不统一。
+- **排查过程**：`unified` 分支只统一了渐变**坐标空间**（`localToScene` 起点差 → `offset`），每个目标仍各自调 `baseOf(target)` 取自己 CSS 解析出的文字色再算 `dimOf/peakOf`。查 CSS：`.f-status-row-name` 是 `-fx-fableui-text-primary`（暗主题 `#E6E7EA`），`.f-status-row-argument` 是 `-fx-fableui-text-secondary`（`#A2A6B0`），`.f-status-row-hint` 更低一档。两种基色的 `getBrightness()` 都在 0.5 以上，各自向黑 / 向白偏移 30%，于是同一位置上的两个目标永远差一档亮度。另查出行尾 `hint`（命令原文）压根没进 `unified(...)` 的参数列表。原测试 `unifiedGradientSharesOneCoordinateSpace` 只断言「渐变起点差 = 场景横坐标差」，即便基色不同也会通过——测试绿、视觉错。
+- **根因**：①基色按目标独立采集，明暗基准不同；②跨度 `total` 用 `Math.max` 吃掉了**隐藏**目标（默认 `hint` `visible=false`）的宽度，光带被拉长；③`hint` 未纳入统一光带。
+- **解法**：`FTextShimmer` 新增 `unifiedBase`（取第一个可见目标已解析的文字色，锁定后不再变）与 `unifiedStops(peak, dim)`；unified 分支所有目标共用同一组 Stop，起止由统一的 `band` 与各自 `offset` 决定；`band` 只累计到最后一个**可见**目标，不可见目标既不计跨度也不染色；`restoreOriginals()` 一并清空 `unifiedBase`；unified 模式额外监听 `layoutX`，布局变化立即重算（原实现要等下一帧进度回调）。`FStatusRow` 改为 `FTextShimmer.unified(name, argument, hint)`。
+- **验证**：`FTextShimmerTest` 追加「两目标 Stop 完全相同 / 跨度相同 / 高光 = `peakOf(unifiedBasePaint())`」与新增 `hiddenTargetDoesNotStretchUnifiedBand`；离屏探针（900×120，`FStatusRow.of("Running command").argument(...).hint(...)`，手动 pump 40 帧）实测三个 Label 的 Stop 全为 `0x707070` / `0x242424`，跨度均 393，起点差 −118 / −110 与 `localToScene` 偏移吻合。全量排除 live 后 350 项 / 0 失败。未在浅色主题与真实高 DPI 下人工走查；浅色主题下统一基色取 `text-primary`，参数文字会比原先按 `text-secondary` 推导更亮一档，需人工确认可接受。
+
+## HB-055 会话列表打不开另一个会话：越权的 busy 守卫 + 切工作区关掉全部页签
+
+- **类型**：交互门禁 / 生命周期（同类：HB-052 恢复时序、HB-043 页签关闭）。
+- **现象**：Agent 正在 working（或恢复历史中）时，双击左侧会话列表的任意一行都没有反应；若那一行属于另一个工作区，还会顺带把当前正在跑的回合弄没。
+- **排查过程**：`Workbench.initPanels()` 的 `sessionsView.setOnOpen` 第一道门是 `sessionController.isBusy()`（`sending || restoring`），命中就 `tabBar.select(active); return;`——静默返回，无提示、无日志。`sessionController` 是**当前激活页签**的控制器，所以「别的页签在跑」并不阻塞，被拦的是「当前页在跑时打开任何会话」，与用户「多会话应当并行」的预期直接冲突。第二道门更隐蔽：目标记录 `record.cwd` 与当前 `projectRoot` 不同时先调 `switchWorkspace(cwd)`，而旧实现固定走 `tabBar.closeAll()` → 每个页签触发 `onTabCloseRequested` → `controller.close()`（`closed = true`、`service.close()`），所有在跑的回合与历史一并销毁；`switchWorkspace` 自身没有 busy 守卫。
+- **根因**：①门禁条件过宽，把「当前页忙」当成「全局忙」；②`switchWorkspace` 用「关页签再开新页签」实现换目录，副作用是终止所有会话控制器。
+- **解法**：新增 `Workbench.sameSession(controller, sessionId)`，`onOpen` 只在「当前页正忙 **且** 目标就是同一会话」时拦住（重复 restore 本来也会被 `SessionController.restore` 的 `sending || restoring` 静默忽略）；`switchWorkspace` 去掉 `closeAll()`，改为逐个 `SessionController.rebind(next)`——新增 `SessionController.rebind(Path)` 转调 `AcpSessionService.rebind(Path)`，后者把 `cwd`（由 `final` 改 `volatile`）换成新目录，不动连接、不动串行 worker，在跑的回合按旧目录收尾；只有 `sessionTabs` 为空时才补开一个空会话，`SessionController.close()` 的 javadoc 明确「只有页签真的关掉才调」。
+- **验证**：新增 `WorkbenchWorkspaceSwitchTest.switchingWorkspaceKeepsSessionTabs`（切工作区后 `session` 页签仍在且保持选中，旧实现会被 `closeAll()` 关掉）；全量排除 live 后 350 项 / 0 失败。未在真实 Agent 上验证「切工作区时正在跑的回合真正跑完」，也未做双会话并行的人工走查。测试踩坑：`@TempDir` 回收时被工作区监听 / 后台线程占用会 `FileSystemException`，改为手工建目录 + `workbench.close()` 后再删。
+
 ## HB-054 恢复瞬间 Connecting 行错位 / 停转 + ACP 通知日志刷屏
 
 - **类型**：渲染时序 / 状态展示 + 事件洪泛（同类：HB-052 恢复渲染、HB-053 抽屉洪泛）。
