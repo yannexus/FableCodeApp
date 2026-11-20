@@ -1,4 +1,4 @@
-<#
+﻿<#
   FableCode 的 JavaFX 冒烟：编译并运行一个 EXTENDED 窗口，确认「窗口壳 + 组件 + 主题」跑得起来。
   源码放在 target/smoke 下，不入仓库（M1 遗留骨架，需自备 FxSmoke.java）。
 

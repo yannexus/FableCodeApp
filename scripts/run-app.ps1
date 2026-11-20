@@ -1,4 +1,4 @@
-<#
+﻿<#
   启动 FableCode。
 
   默认走 JavaFX 入口（com.fablecode.App → FxApp）；加 -Swing 走迁移期的旧 Swing 界面。
@@ -19,6 +19,7 @@ try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]:
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $classes = Join-Path $RepoRoot 'app\target\classes'
+$uiClasses = Join-Path $RepoRoot 'fableui\target\classes'
 $cpFile = Join-Path $RepoRoot 'app\target\cp.txt'
 
 if (-not $NoBuild) {
@@ -30,6 +31,7 @@ if (-not $NoBuild) {
   } finally { Pop-Location }
 }
 if (-not (Test-Path $classes)) { throw "缺编译产物：$classes" }
+if (-not (Test-Path $uiClasses)) { throw "缺编译产物：$uiClasses" }
 
 # 生成/复用依赖清单（输出路径相对各模块 basedir，故落在 app\target 下）
 Push-Location $RepoRoot
@@ -42,10 +44,14 @@ if (-not (Test-Path $cpFile)) { throw "缺 $cpFile" }
 
 $deps = (Get-Content $cpFile -Raw).Trim() -split ';' | Where-Object { $_ }
 $jfxJars = $deps | Where-Object { $_ -like '*\org\openjfx\*' }
-$otherJars = $deps | Where-Object { $_ -notlike '*\org\openjfx\*' }
+# dependency:build-classpath 会把未 install 的同级模块解析成本地仓库里的旧 jar；
+# 开发期必须让 fableui 走 reactor 的 target\classes，否则组件签名一改就 NoSuchMethodError。
+$otherJars = $deps | Where-Object {
+  $_ -notlike '*\org\openjfx\*' -and $_ -notlike '*\fableui\*'
+}
 
 $modulePath = ($jfxJars -join ';')
-$classPath = (@($classes) + $otherJars) -join ';'
+$classPath = (@($classes, $uiClasses) + $otherJars) -join ';'
 Write-Host ("模块 {0} 个 / classpath {1} 项" -f $jfxJars.Count, $otherJars.Count) -ForegroundColor DarkGray
 
 $javaArgs = @(

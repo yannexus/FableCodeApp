@@ -1,4 +1,4 @@
-# 离屏预览 FableCode UI 场景（唯一允许的预览方式，不显示窗口）。
+﻿# 离屏预览 FableCode UI 场景（唯一允许的预览方式，不显示窗口）。
 # 用法：.\scripts\preview-ui.ps1 -Scenario standard
 #       .\scripts\preview-ui.ps1 -Scenario git -Shot target\smoke\git.png [-Size 1280x820] [-Scale 1.25]
 #       .\scripts\preview-ui.ps1 -Scenario standard -Shot target\smoke\h.png -Force ".f-tree-row-git-modified:hover"
@@ -29,6 +29,7 @@ if ($Scenario -notin $validScenarios) {
 
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$uiClasses = Join-Path $projectRoot "fableui\target\classes"
 
 Push-Location $projectRoot
 try {
@@ -37,7 +38,9 @@ try {
         exit $LASTEXITCODE
     }
 
-    $classpath = (Get-Content "app\target\ui-classpath.txt" -Raw).Trim()
+    # 未 install 的同级模块会解析成本地仓库里的旧 jar，开发期必须用 reactor 的 target\classes。
+    $classpath = ((Get-Content "app\target\ui-classpath.txt" -Raw).Trim() -split ';' |
+        Where-Object { $_ -and $_ -notlike '*\fableui\*' }) -join ';'
     if ($Shot) {
         # 出图目录不存在时 ImageIO 只会抛 FileNotFoundException，脚本先建好。
         $shotDir = Split-Path -Parent $Shot
@@ -52,7 +55,7 @@ try {
     if ($Size) { $javaArgs += "-Dfablecode.shot.size=$Size" }
     if ($Scale) { $javaArgs += "-Dfablecode.shot.scale=$Scale" }
     if ($Force) { $javaArgs += "-Dfablecode.shot.force=$Force" }
-    $javaArgs += @("-cp", "app\target\classes;$classpath", "com.fablecode.App")
+    $javaArgs += @("-cp", "app\target\classes;$uiClasses;$classpath", "com.fablecode.App")
     & java @javaArgs
     exit $LASTEXITCODE
 } finally {

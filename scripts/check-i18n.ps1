@@ -1,4 +1,4 @@
-# 静态扫描 Java 源码中可能硬编码的用户可见文案。
+﻿# 静态扫描 Java 源码中可能硬编码的用户可见文案。
 # 仅检查常见 Swing/FableUI 文本入口；命中项需改用 I18nKeys + I18n.get(...)。
 # 多模块（P1）后扫描 app 与 fableui 两个模块的源码根。
 $ErrorActionPreference = "Stop"
