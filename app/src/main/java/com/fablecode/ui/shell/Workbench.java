@@ -969,6 +969,23 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 控制器当前是否正盯着指定会话（恢复或发送中）。
+   *
+   * <p>用于判断「打开列表里的这一行」是否等于对当前页重复发起同一会话的恢复：
+   * 只有这种重复才需要拦住，别的会话可以另开页签并行。</p>
+   *
+   * @param controller 控制器
+   * @param sessionId  列表行的会话 id
+   * @return true 表示同一会话且正忙
+   */
+  private static boolean sameSession(SessionController controller, String sessionId) {
+    if (controller == null || sessionId == null || sessionId.isBlank()) {
+      return false;
+    }
+    return sessionId.equals(controller.sessionId());
+  }
+
+  /**
    * 打开只读代码页签。
    *
    * @param path 相对路径
@@ -1324,8 +1341,11 @@ public final class Workbench extends StackPane {
         tabBar.select(opened);
         return;
       }
-      // 回放 / 发送期间双击不能先把正文换成空态，再被 restore 的 busy 检查拒绝。
-      if (sessionController != null && sessionController.isBusy()) {
+      // 每个页签各自一个控制器：别的页签在跑不影响这里开新会话。
+      // 只拦「当前页正在恢复同一会话」——那种情况下再 restore 一次会被 SessionController 静默忽略，
+      // 用户看到的就是点了没反应。
+      if (sessionController != null && sessionController.isBusy()
+          && sameSession(sessionController, session.id())) {
         String active = activeSessionTabId();
         if (active != null) {
           tabBar.select(active);
@@ -1334,7 +1354,7 @@ public final class Workbench extends StackPane {
       }
       SessionRecord record = sessionRecords.get(session.id());
       // 历史会话的 cwd 可能不是当前工作区：先切工作区，服务才能用同一 cwd 恢复。
-      // 便携版首次启动没有工作区时，也从历史记录里取回 cwd。
+      // 工作区切换不再关闭页签，正在跑的回合与历史展示都保留。
       if (preview.isBlank() && record != null
           && record.cwd() != null && !record.cwd().isBlank()) {
         try {
@@ -1856,7 +1876,10 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 切换工作区：更新标题 / 文件树 / Git，关闭旧页签并开一个绑定新 cwd 的会话。
+   * 切换工作区：更新标题 / 文件树 / Git，并把会话页签整体迁到新 cwd。
+   *
+   * <p>页签与控制器都保留：正在跑的回合按旧目录跑完，历史展示不被清空；
+   * 只把服务后续使用的 cwd 换成新目录。工作区下没有任何会话页签时才补开一个空会话。</p>
    *
    * @param target 新目录
    */
@@ -1875,16 +1898,20 @@ public final class Workbench extends StackPane {
     workspaceView.setFiles(List.of());
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
-    // 工作区变了：旧会话 cwd、文件树、Git 快照都失效，关掉全部页签后重新开会话
-    tabBar.closeAll();
-    panes.clear();
-    sessionTabs.clear();
-    sessionTabBySession.clear();
-    sessionPane = null;
-    sessionController = null;
-    settingsPane = null;
-    openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-        List.of(), SessionState.IDLE, currentAgentName());
+    // 工作区变了：后续会话都要用新 cwd，但这里的页签不关——
+    // 关页签会走页签关闭回调进而 close() 控制器，把正在跑的回合直接杀掉。
+    for (SessionTab session : sessionTabs.values()) {
+      if (session.controller() != null) {
+        session.controller().rebind(next);
+      } else if (session.pane() != null) {
+        // 预览 / 没有控制器的页签也要把 cwd 显示换成新目录。
+        session.pane().setSessionCwd(next.toString());
+      }
+    }
+    if (sessionTabs.isEmpty()) {
+      openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
+          List.of(), SessionState.IDLE, currentAgentName());
+    }
     refreshWorkspace();
     updateTitleBar(tabBar.selectedId());
     updateStatus();

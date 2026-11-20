@@ -297,7 +297,10 @@ final class SessionController {
     }
 
     /**
-     * 关闭服务（应用退出时调用）。
+     * 关闭服务并释放资源。
+     *
+     * <p>只有页签真的被关掉时才终止控制器；切工作区只是给已有页签换服务，
+     * 由 {@link #rebind(Path)} 处理，不能借关闭路径把正在跑的回合杀掉。</p>
      */
     void close() {
         closed = true;
@@ -306,6 +309,33 @@ final class SessionController {
         transcriptWriter.shutdown();
         transcriptLoader.shutdownNow();
         service.close();
+    }
+
+    /**
+     * 换工作区：把后续会话的 cwd 换成新目录，不打断已建立的连接。
+     *
+     * <p>不走 {@link #close()} 也不重建控制器：页签、正在跑的回合、历史展示都保持原样，
+     * 只有下一次新建 / 恢复会话时才按新 cwd 拉起 Agent 子进程。</p>
+     *
+     * @param cwd 新工作目录
+     */
+    void rebind(Path cwd) {
+        if (cwd == null) {
+            return;
+        }
+        Path next = cwd.toAbsolutePath().normalize();
+        service.rebind(next);
+        pane.setSessionCwd(next.toString());
+    }
+
+    /**
+     * 当前会话 id（与页面标题栏里的会话 id 同源）。
+     *
+     * @return 会话 id；尚未建立会话时为空串
+     */
+    String sessionId() {
+        String id = pane.sessionId();
+        return id == null ? "" : id;
     }
 
     /**

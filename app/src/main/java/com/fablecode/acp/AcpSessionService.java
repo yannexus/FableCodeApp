@@ -250,8 +250,8 @@ public final class AcpSessionService implements AutoCloseable {
     /** 配置来源；测试可注入。 */
     private final Supplier<AcpConfig> configSupplier;
 
-    /** 会话工作目录（ACP 要求绝对路径）。 */
-    private final Path cwd;
+    /** 会话工作目录（ACP 要求绝对路径）；换工作区时由 {@link #rebind(Path)} 更新。 */
+    private volatile Path cwd;
 
     /** 客户端工厂；测试可注入。 */
     private final ClientFactory clientFactory;
@@ -431,6 +431,20 @@ public final class AcpSessionService implements AutoCloseable {
                 if (version == preparationVersion.get()) emit(new Event.Models(List.of(), ""));
             }
         });
+    }
+
+    /**
+     * 换工作区：只更新后续新建 / 恢复会话使用的目录。
+     *
+     * <p>不动已建立的连接与串行 worker，正在跑的回合按旧目录继续收尾。</p>
+     *
+     * @param next 新工作目录（绝对路径）
+     */
+    public void rebind(Path next) {
+        if (next == null || closed.get()) {
+            return;
+        }
+        cwd = next.toAbsolutePath().normalize();
     }
 
     /** 将模型选择写回 ACP，会话串行处理，失败回填原值而不是只改 UI。 */

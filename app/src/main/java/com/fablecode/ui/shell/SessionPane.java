@@ -715,6 +715,16 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 只更新详情浮层里的工作目录，保留会话 id 与创建时间。
+   *
+   * @param cwd 工作目录（不翻译）
+   */
+  public void setSessionCwd(String cwd) {
+    sessionCwd = cwd == null ? "" : cwd;
+    rebuildDetails();
+  }
+
+  /**
    * 更新详情里的会话 id（服务层建会话后回填）。
    *
    * @param id 会话 id
