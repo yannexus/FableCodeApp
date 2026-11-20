@@ -35,11 +35,17 @@ public final class FTextShimmer {
   /** 一次流光周期。 */
   private static final Duration PERIOD = Duration.millis(1000);
 
+  /** 统一模式在未入场景时估算目标间距用的兜底间隔（与 {@code f-status-row-body} 的 6px 间距一致）。 */
+  private static final double UNIFIED_GAP = 6;
+
   /** 被流光的文字节点。 */
   private final List<Labeled> targets;
 
   /** 是否让多个目标共用一条连续光带（默认 false：每个目标各扫各的）。 */
   private final boolean unified;
+
+  /** 统一模式的光带基色：只取一次，所有目标共用同一条明暗基准。 */
+  private Color unifiedBase;
 
   /** 流光进度 0..1。 */
   private final DoubleProperty progress = new SimpleDoubleProperty();
@@ -93,6 +99,11 @@ public final class FTextShimmer {
     for (Labeled target : this.targets) {
       target.sceneProperty().addListener((obs, oldScene, newScene) -> sync());
       target.visibleProperty().addListener((obs, oldValue, newValue) -> sync());
+      // 统一模式的光带跨度由两个目标的场景坐标差决定：布局一变（参数变长、窗口缩放）
+      // 必须立刻按新坐标重算，否则下一帧到来前光带会错位。
+      if (unified) {
+        target.layoutXProperty().addListener((obs, oldValue, newValue) -> apply());
+      }
     }
   }
 
@@ -156,6 +167,7 @@ public final class FTextShimmer {
       entry.getKey().setTextFill(entry.getValue());
     }
     originals.clear();
+    unifiedBase = null;
   }
 
   /**
@@ -163,18 +175,22 @@ public final class FTextShimmer {
    *
    * <p>基色在**第一帧**才记录：行刚建好时还没跑样式，{@code getTextFill()} 是 Label 的默认黑，
    * 提前记录会把整行文字染黑。遇到默认黑就先跳过这一帧，等 CSS 生效后再记录并开始流光。</p>
+   *
+   * <p>统一模式下所有目标共用同一个基色（取可见目标里第一个可用的），明暗基准一致，
+   * 名称与参数才是同一条光带；非统一模式仍按各自基色扫光。</p>
    */
   private void apply() {
     double from = -1 + 2 * progress.get();
     if (unified && targets.size() > 1) {
-      // 统一坐标系：同一行里两个标签的 localToScene(0,0) 差值就是文字原点的间距（含 HBox 间距）。
-      // 一条光带位于 from*total，落到第 i 个目标本地就是 from*total - offset_i，视觉上连续扫过。
+      // 统一坐标系：同一行里各目标的 localToScene(0,0) 差值就是文字原点的间距（含 HBox 间距）。
+      // 一条光带位于 from*band，落到第 i 个目标本地就是 from*band - offset_i，视觉上连续扫过。
+      // 跨度算到最后一个**可见**目标为止：末尾隐藏的 hint 不参与布局，不能把光带拉长。
       double firstX = targets.get(0).getScene() != null
           ? targets.get(0).localToScene(Point2D.ZERO).getX() : 0;
       int size = targets.size();
       double[] offsets = new double[size];
+      double band = 0;
       double cumulativeFallback = 0;
-      double total = 1;
       for (int i = 0; i < size; i++) {
         Labeled target = targets.get(i);
         double span = spanOf(target);
@@ -183,21 +199,26 @@ public final class FTextShimmer {
             ? target.localToScene(Point2D.ZERO).getX() : cumulativeFallback;
         double offset = x - firstX;
         offsets[i] = offset;
-        total = Math.max(total, offset + span);
-        cumulativeFallback += span + 8;
+        if (target.isVisible()) {
+          band = Math.max(band, offset + span);
+        }
+        cumulativeFallback += span + UNIFIED_GAP;
       }
+      Color base = unifiedBase();
+      if (base == null) {
+        return;
+      }
+      Color peak = peakOf(base);
+      Color dim = dimOf(base);
       for (int i = 0; i < size; i++) {
         Labeled target = targets.get(i);
-        Color base = baseOf(target);
-        if (base == null) {
+        if (!target.isVisible()) {
           continue;
         }
         double offset = offsets[i];
-        target.setTextFill(new LinearGradient(from * total - offset, 0,
-            (from + 1) * total - offset, 0, false, javafx.scene.paint.CycleMethod.NO_CYCLE,
-            new Stop(0, dimOf(base)), new Stop(0.4, dimOf(base)),
-            new Stop(0.46, peakOf(base)), new Stop(0.54, peakOf(base)),
-            new Stop(0.6, dimOf(base)), new Stop(1, dimOf(base))));
+        target.setTextFill(new LinearGradient(from * band - offset, 0,
+            (from + 1) * band - offset, 0, false, javafx.scene.paint.CycleMethod.NO_CYCLE,
+            unifiedStops(peak, dim)));
       }
       return;
     }
@@ -218,6 +239,43 @@ public final class FTextShimmer {
   }
 
   /**
+   * 统一光带的明暗渐变：一条光带里高光位置固定，各目标按同一套 Stop 着色。
+   *
+   * @param peak 高光色
+   * @param dim  底带色
+   * @return 渐变 Stop 列表
+   */
+  private static List<Stop> unifiedStops(Color peak, Color dim) {
+    return List.of(new Stop(0, dim), new Stop(0.4, dim),
+        new Stop(0.46, peak), new Stop(0.54, peak),
+        new Stop(0.6, dim), new Stop(1, dim));
+  }
+
+  /**
+   * 统一模式的基色：取第一个可见目标已解析出的文字色，之后不再变。
+   *
+   * <p>不能让各目标用自己的文字色：名称是主文字色、参数是次级色，两者明暗基准不同，
+   * 即使共享一条渐变坐标，看起来仍是两道独立的扫光。基色一次锁定也保证中途换主题时，
+   * 同一条光带内的两个目标不会一先一后跳色。</p>
+   *
+   * @return 基色；样式尚未就绪时为 null
+   */
+  private Color unifiedBase() {
+    if (unifiedBase != null) {
+      return unifiedBase;
+    }
+    for (Labeled target : targets) {
+      Color base = baseOf(target);
+      // 跳过样式还没落地（默认黑）的目标，等可见目标的颜色就绪再锁定。
+      if (base != null && target.isVisible()) {
+        unifiedBase = base;
+        return unifiedBase;
+      }
+    }
+    return null;
+  }
+
+  /**
    * 测试钩子：目标当前渐变的起点（统一模式下反映各目标在同一坐标系的偏移）。
    *
    * @param index 目标序号
@@ -226,6 +284,15 @@ public final class FTextShimmer {
   double gradientStart(int index) {
     Paint fill = targets.get(index).getTextFill();
     return fill instanceof LinearGradient gradient ? gradient.getStartX() : Double.NaN;
+  }
+
+  /**
+   * 测试钩子：统一模式锁定的光带基色。
+   *
+   * @return 基色；尚未锁定或非统一模式时为 null
+   */
+  Color unifiedBasePaint() {
+    return unifiedBase;
   }
 
   /** 文字实际占用的横向跨度：取内容宽度与实际宽度的较小值。 */

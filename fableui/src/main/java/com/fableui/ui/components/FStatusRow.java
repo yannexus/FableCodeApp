@@ -220,7 +220,9 @@ public class FStatusRow extends VBox {
     detail.setVisible(false);
     detail.setManaged(false);
 
-    textShimmer = FTextShimmer.unified(name, argument);
+    // 名称、参数、行尾命令原文共用一条光带：三者是同一行在跑，不能各扫各的。
+    // 命令文本默认隐藏，不可见的目标不参与染色与跨度计算。
+    textShimmer = FTextShimmer.unified(name, argument, hint);
     pulse = new FPulse(line);
     getChildren().addAll(line, detail);
   }

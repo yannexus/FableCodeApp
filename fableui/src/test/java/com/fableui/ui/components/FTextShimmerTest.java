@@ -86,7 +86,12 @@ class FTextShimmerTest {
         });
     }
 
-    /** 统一流光：名称与参数共用一条光带，两个渐变起点之差等于它们的场景横坐标差。 */
+    /**
+     * 统一流光：名称与参数共用一条光带，两个渐变起点之差等于它们的场景横坐标差。
+     *
+     * <p>光带必须共用同一组 Stop 颜色：名称是主文字色、参数是次级色，如果各自按自己的
+     * 文字色算明暗，即使坐标对齐也会看成两道独立的扫光。</p>
+     */
     @Test
     void unifiedGradientSharesOneCoordinateSpace() throws Exception {
         FTextShimmer[] holder = new FTextShimmer[1];
@@ -119,10 +124,10 @@ class FTextShimmerTest {
             assertTrue(shimmer.isRunning(), "unified shimmer should be running after CSS settles");
             Label name = labels[0];
             Label argument = labels[1];
-            assertInstanceOf(LinearGradient.class, name.getTextFill(),
+            LinearGradient nameFill = assertInstanceOf(LinearGradient.class, name.getTextFill(),
                 "name should carry a moving gradient");
-            assertInstanceOf(LinearGradient.class, argument.getTextFill(),
-                "argument should carry a moving gradient");
+            LinearGradient argumentFill = assertInstanceOf(LinearGradient.class,
+                argument.getTextFill(), "argument should carry a moving gradient");
             // 同一次 run 内读取，避免帧间进度漂移。
             double startName = shimmer.gradientStart(0);
             double startArgument = shimmer.gradientStart(1);
@@ -130,6 +135,76 @@ class FTextShimmerTest {
                 - name.localToScene(Point2D.ZERO).getX();
             assertEquals(offset, startName - startArgument, 1.0,
                 "gradient start difference should equal the x offset between the two labels");
+            assertEquals(nameFill.getStops(), argumentFill.getStops(),
+                "both labels must share one set of stops, otherwise the band splits in two");
+            assertEquals(nameFill.getEndX() - nameFill.getStartX(),
+                argumentFill.getEndX() - argumentFill.getStartX(), 0.001,
+                "one band means one span for every target");
+            assertEquals(peakOfLocked(shimmer), nameFill.getStops().get(2).getColor(),
+                "the band highlight must be derived from the single shared base color");
+        });
+    }
+
+    /** 统一基色推出的高光：把测试与产品的明暗推导绑在一起，避免测试里重算一套。 */
+    private static Color peakOfLocked(FTextShimmer shimmer) {
+        return FTextShimmer.peakOf(shimmer.unifiedBasePaint());
+    }
+
+    /**
+     * 隐藏的目标不参与统一光带：行尾命令文本没显示时不能把光带拉长，
+     * 也不能让「谁可见」影响名称与参数共用同一条光带。
+     */
+    @Test
+    void hiddenTargetDoesNotStretchUnifiedBand() throws Exception {
+        FTextShimmer[] holder = new FTextShimmer[1];
+        Label[] labels = new Label[3];
+
+        FxTestHarness.run(() -> {
+            Label name = new Label("Ran");
+            name.getStyleClass().add("f-status-row-name");
+            Label argument = new Label("mvn -pl app test");
+            argument.getStyleClass().add("f-status-row-argument");
+            Label hint = new Label("mvn -pl app test -DskipTests");
+            hint.getStyleClass().add("f-status-row-hint");
+            hint.setVisible(false);
+            hint.setManaged(false);
+            labels[0] = name;
+            labels[1] = argument;
+            labels[2] = hint;
+
+            HBox root = new HBox(6, name, argument, hint);
+            FTextShimmer shimmer = FTextShimmer.unified(name, argument, hint);
+            holder[0] = shimmer;
+            shimmer.setActive(true);
+
+            FxTestHarness.scene(root, 600, 200);
+            root.applyCss();
+            root.layout();
+        });
+
+        Thread.sleep(300);
+
+        FxTestHarness.run(() -> {
+            FTextShimmer shimmer = holder[0];
+            Label name = labels[0];
+            Label argument = labels[1];
+            Label hint = labels[2];
+            LinearGradient nameFill = assertInstanceOf(LinearGradient.class, name.getTextFill());
+            LinearGradient argumentFill = assertInstanceOf(LinearGradient.class,
+                argument.getTextFill());
+            assertEquals(nameFill.getStops(), argumentFill.getStops(),
+                "visible targets still share one stop set");
+            // 隐藏的目标不参与染色：它的文字色仍是 CSS 解析出的实色。
+            assertInstanceOf(Color.class, hint.getTextFill(),
+                "a hidden target must not be tinted by the band");
+            // 光带跨度只到最后一个可见目标：参数宽度远小于隐藏的 hint 宽度。
+            double band = nameFill.getEndX() - nameFill.getStartX();
+            double visibleSpan = argument.localToScene(Point2D.ZERO).getX()
+                - name.localToScene(Point2D.ZERO).getX() + argument.getWidth();
+            assertTrue(band < visibleSpan + hint.getWidth(),
+                "band must stop at the last visible target: band=" + band
+                    + " visible=" + visibleSpan + " hidden=" + hint.getWidth());
+            assertTrue(shimmer.unifiedBasePaint() != null, "unified base should be locked");
         });
     }
 }
