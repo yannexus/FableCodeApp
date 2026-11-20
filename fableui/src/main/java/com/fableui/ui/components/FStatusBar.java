@@ -1,7 +1,9 @@
 package com.fableui.ui.components;
 
 import java.util.Objects;
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.StringProperty;
 import javafx.geometry.Pos;
@@ -77,6 +79,10 @@ public class FStatusBar extends HBox {
   private final ObjectProperty<Status> status =
       new SimpleObjectProperty<>(this, "status", Status.IDLE);
 
+  /** 状态点是否显示：只表达文字的调用方可以关掉圆点。 */
+  private final BooleanProperty dotVisible =
+      new SimpleBooleanProperty(this, "dotVisible", true);
+
   /**
    * 构造。
    */
@@ -92,6 +98,8 @@ public class FStatusBar extends HBox {
     dot.setMinSize(DOT_SIZE, DOT_SIZE);
     dot.setPrefSize(DOT_SIZE, DOT_SIZE);
     dot.setMaxSize(DOT_SIZE, DOT_SIZE);
+    dot.visibleProperty().bind(dotVisible);
+    dot.managedProperty().bind(dotVisible);
 
     text.getStyleClass().add("f-status-text");
     text.setMinWidth(0);
@@ -150,6 +158,35 @@ public class FStatusBar extends HBox {
    */
   public ObjectProperty<Status> statusProperty() {
     return status;
+  }
+
+  /**
+   * 设置状态点是否可见。
+   *
+   * <p>状态栏只承载工作区 / 分支这类纯文字信息时关掉圆点，避免读者把颜色误读成 Agent 状态。</p>
+   *
+   * @param value true 表示显示状态点
+   */
+  public void setDotVisible(boolean value) {
+    dotVisible.set(value);
+  }
+
+  /**
+   * 状态点是否可见。
+   *
+   * @return true 表示显示状态点
+   */
+  public boolean isDotVisible() {
+    return dotVisible.get();
+  }
+
+  /**
+   * 状态点可见性属性。
+   *
+   * @return 属性
+   */
+  public BooleanProperty dotVisibleProperty() {
+    return dotVisible;
   }
 
   /**

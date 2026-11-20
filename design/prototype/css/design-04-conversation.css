@@ -147,8 +147,15 @@
 
 /* 会话末尾临时活动行：不冒充 Agent 正文，不显示竖线光标。 */
 .conversation-activity{display:flex;align-items:center;gap:8px;min-height:20px;color:var(--text-2);font-size:12px}
-.conversation-activity .ic{width:13px;height:13px;flex:none}
-@media(prefers-reduced-motion:reduce){.conversation-activity .spin{animation:none}}
+.conversation-activity.is-running span{
+  background:linear-gradient(90deg,var(--motion-dim) 0%,var(--motion-peak) 50%,var(--motion-dim) 100%);
+  background-size:200% 100%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  animation:toolShimmer 1s linear infinite;
+}
+@media(prefers-reduced-motion:reduce){.conversation-activity.is-running span{animation:none}}
 
 /* ---------- Empty state ---------- */
 .empty{

@@ -158,6 +158,8 @@ class ConversationActivityTest {
           AgentActivity.RUNNING_TOOL, AgentActivity.WAITING_APPROVAL, AgentActivity.CANCELLING)) {
         pane.setAgentActivity(state, I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND));
         assertEquals(1, pane.lookupAll(".fx-conversation-activity").size());
+        assertTrue(pane.lookupAll(".fx-conversation-activity-icon").isEmpty(),
+            "activity row should rely on text shimmer instead of a rotating icon");
         Label label = (Label) pane.lookup(".fx-conversation-activity-text");
         assertEquals(state == AgentActivity.WORKING
             ? I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING) : pane.activityText(), label.getText());

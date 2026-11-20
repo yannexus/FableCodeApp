@@ -28,10 +28,8 @@
   const composerHint = $('#composerHint');
   const composerInput = $('#composerInput');
   const headDot = $('#headDot');
-  const headState = $('#headState');
   const tbDot = $('#tbDot');
   const tbSession = $('#tbSession');
-  const sbDot = $('#sbDot');
   const sbText = $('#sbText');
   const sceneSize = $('#sceneSize');
 

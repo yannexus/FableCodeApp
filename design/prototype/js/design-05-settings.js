@@ -95,7 +95,6 @@
     $('#actWs').classList.remove('on');
     $('#actSessions').classList.remove('on');
     $('#actSettings').classList.add('on');
-    sbDot.className = 'dot ready';
     showSettingsPane(pane || 'agents');
   }
 

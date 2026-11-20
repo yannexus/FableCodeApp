@@ -8,13 +8,11 @@ import com.fablecode.ui.components.FMessage;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.layout.FFlex;
 import com.fableui.ui.components.FSystemNote;
+import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
 import java.util.function.Consumer;
-import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
-import javafx.animation.Interpolator;
-import javafx.animation.RotateTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -24,7 +22,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.util.Duration;
 
 /**
  * 会话正文：可滚动的消息列 + 空态（原型 {@code .chat-scroll} / {@code .thread} / {@code .empty}）。
@@ -62,7 +59,7 @@ public final class ConversationView extends StackPane {
   private final Label activityLabel = new Label();
 
   /** 与正文同轴的活动行，始终排在消息之后。 */
-  private final FFlex activityRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+  private final FFlex activityRow = FFlex.row().align(FFlex.Align.CENTER);
 
   /**
    * 渐进渲染期间活动行的宿主浮层：消息列冻结时把它压在视口底部，
@@ -70,12 +67,8 @@ public final class ConversationView extends StackPane {
    */
   private final StackPane activityOverlay = new StackPane(activityRow);
 
-  /** 活动加载图标；活动行可见时旋转。 */
-  private final Node activityIcon = LucideIcon.create(LucideIcon.Glyph.LOADER, 13,
-      "fx-conversation-activity-icon");
-
-  /** 只在活动行可见且挂载到场景时运行动画。 */
-  private final RotateTransition activitySpin = new RotateTransition(Duration.millis(900), activityIcon);
+  /** 活动文案流光：与工具行同一种扫光，不再用旋转图标表示「在跑」。 */
+  private final FTextShimmer activityShimmer = new FTextShimmer(activityLabel);
 
   /** 当前活动是否需要动效。 */
   private boolean activityAnimated;
@@ -192,16 +185,13 @@ public final class ConversationView extends StackPane {
     activityLabel.setEllipsisString("…");
     FFlex.setGrow(activityLabel, 1);
     activityLabel.setMaxWidth(Double.MAX_VALUE);
-    activityRow.getChildren().addAll(activityIcon, activityLabel);
+    activityRow.getChildren().add(activityLabel);
     activityRow.setVisible(false);
     activityRow.setManaged(false);
     // 冻结期间活动行挂在宿主浮层：与消息列同宽同内边距，仍落在正文左缘。
     activityOverlay.getStyleClass().add("fx-conversation-activity-overlay");
     activityOverlay.setAlignment(Pos.CENTER_LEFT);
     activityOverlay.setPickOnBounds(false);
-    activitySpin.setByAngle(360);
-    activitySpin.setCycleCount(RotateTransition.INDEFINITE);
-    activitySpin.setInterpolator(Interpolator.LINEAR);
     // 活动行本身也会被空态/历史重建摘下，不能只监听外层视图。
     activityRow.parentProperty().addListener((obs, oldParent, newParent) -> updateActivityAnimation());
     activityRow.sceneProperty().addListener((obs, oldScene, newScene) -> updateActivityAnimation());
@@ -283,17 +273,13 @@ public final class ConversationView extends StackPane {
     // 冻结期间活动行的父节点是宿主浮层，不是消息列；两种挂载都算已显示。
     boolean mounted = activityRow.getParent() == thread
         || activityRow.getParent() == activityOverlay;
-    if (activityAnimated && activityRow.isVisible() && mounted
-        && activityRow.getScene() != null && isVisible()) {
-      activitySpin.play();
-    } else {
-      activitySpin.stop();
-    }
+    activityShimmer.setActive(activityAnimated && activityRow.isVisible() && mounted
+        && activityRow.getScene() != null && isVisible());
   }
 
-  /** 当前活动动画是否运行（只读，供同包生命周期回归验证）。 */
+  /** 当前活动扫光是否运行（只读，供同包生命周期回归验证）。 */
   boolean isActivityAnimating() {
-    return activitySpin.getStatus() == Animation.Status.RUNNING;
+    return activityShimmer.isRunning();
   }
 
   /** 追加真实消息，临时活动行始终在最末尾。 */
@@ -537,13 +523,13 @@ public final class ConversationView extends StackPane {
     progressiveRender = false;
     resetStreaming();
     toolGroups.clear();
-    // 空态终止旧请求的临时展示，不能让摘下的 loader 在后台继续运行或重建时复活。
+    // 空态终止旧请求的临时展示，不能让摘下的扫光在后台继续运行或重建时复活。
     activityAnimated = false;
     activityLabel.setText("");
     activityRow.setAccessibleText("");
     activityRow.setVisible(false);
     activityRow.setManaged(false);
-    activitySpin.stop();
+    activityShimmer.setActive(false);
     approvalNode = null;
     showingEmpty = true;
     // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，

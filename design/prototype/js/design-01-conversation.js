@@ -149,14 +149,10 @@
       activityRowEl = document.createElement('div');
       activityRowEl.className = 'conversation-activity';
       activityRowEl.setAttribute('role', 'status');
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      icon.setAttribute('class', 'ic');
-      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      use.setAttribute('href', '#i-loader');
-      icon.append(use);
-      activityRowEl.append(icon, document.createElement('span'));
+      activityRowEl.append(document.createElement('span'));
     }
-    activityRowEl.querySelector('svg').classList.toggle('spin', agentActivity !== 'waiting_approval');
+    // 活动短语用文字扫光表达「在跑」，不再放旋转图标。
+    activityRowEl.classList.add('is-running');
     activityRowEl.querySelector('span').textContent = agentActivityText();
     if (activityRowEl.parentElement !== thread || thread.lastElementChild !== activityRowEl) {
       thread.append(activityRowEl);
@@ -213,18 +209,11 @@
       summary.title = thinking ? activeThought : summary.textContent;
     });
     headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
-    headState.textContent = label;
     renderConversationActivity();
     tbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
     $('#tbState').textContent = label;
-    sbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
-    sbText.textContent = dead
-      ? 'Failed · Agent process exited (exit 1)'
-      : waiting
-        ? 'Waiting for approval · run_command'
-        : running
-          ? label + ' · Running mvn -q -DskipTests compile'
-          : 'Ready · feature/acp-session';
+    // 状态栏只承载工作区信息：Agent 状态由会话头圆点、页签与底部活动行表达。
+    sbText.textContent = 'feature/acp-session';
     $('#jumpApproval').hidden = !waiting;
   }
 

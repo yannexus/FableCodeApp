@@ -419,7 +419,6 @@ final class GitPanel extends JPanel {
     tbDot.className = 'dot';
     if (tab.kind === 'file') {
       $('#fileCopyPath').hidden = false;
-      sbDot.className = 'dot ready';
       sbText.textContent = tab.path + (tab.dirty ? ' · Modified' : '');
     } else {
       $('#fileCopyPath').hidden = true;
@@ -605,8 +604,7 @@ final class GitPanel extends JPanel {
     tbSession.textContent = 'No open tabs';
     tbAgentWrap.hidden = true;
     tbDot.className = 'dot';
-    sbDot.className = 'dot';
-    sbText.textContent = 'Ready · no open tabs';
+    sbText.textContent = '';
     $('#fileCopyPath').hidden = true;
     $('#actSettings').classList.remove('on');
     renderTabs();

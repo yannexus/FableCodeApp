@@ -1528,6 +1528,8 @@ public final class Workbench extends StackPane {
    * 状态栏。
    */
   private void initStatusBar() {
+    // 状态栏只承载工作区 / 分支信息：Agent 状态与活动文案由会话头、页签和底部活动行表达。
+    statusBar.setDotVisible(false);
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
 
     // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重），状态栏不再放第二个
@@ -1712,7 +1714,7 @@ public final class Workbench extends StackPane {
     statusCopyPath.setVisible(fileTab);
     statusCopyPath.setManaged(fileTab);
     if (id == null) {
-      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
+      statusBar.setStatus(FStatusBar.Status.READY, "");
       return;
     }
     if (id.startsWith("file:")) {
@@ -1720,7 +1722,7 @@ public final class Workbench extends StackPane {
       FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
       WorkbenchModel.FilePreview file = pane == null ? null : pane.preview();
       if (file == null) {
-        statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
+        statusBar.setStatus(FStatusBar.Status.READY, "");
         return;
       }
       statusBar.setStatus(FStatusBar.Status.READY,
@@ -1741,13 +1743,11 @@ public final class Workbench extends StackPane {
         return;
       }
       // 状态栏只保留工作区信息：Agent 状态与活动文案由会话页签 / 活动行表达，不再重复。
-      boolean failed = pane.state() == SessionState.FAILED;
-      String text = failed
-          ? I18n.get(I18nKeys.UI_SESSION_FAILED)
-          : pane.isEmpty()
-              ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES)
-              : detail(I18n.get(I18nKeys.STATUS_READY), workspaceView.branchName());
-      statusBar.setStatus(failed ? FStatusBar.Status.ERROR : FStatusBar.Status.READY, text);
+      String branch = workspaceView.branchName();
+      if (branch == null || branch.isBlank()) {
+        branch = pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : "";
+      }
+      statusBar.setStatus(FStatusBar.Status.READY, branch);
     }
   }
 
@@ -2212,8 +2212,6 @@ public final class Workbench extends StackPane {
       tabBar.select("session");
     }
 
-    statusBar.setStatus(spec.state() == SessionState.FAILED
-        ? FStatusBar.Status.ERROR : FStatusBar.Status.READY, spec.statusText());
     updateTitleBar(tabBar.selectedId());
     updateStatus();
   }
@@ -3140,7 +3138,7 @@ public final class Workbench extends StackPane {
                            boolean leftEmptySessions, boolean right, String drawer,
                            boolean settings, String settingsPane, String agentsState,
                            String mode, WorkbenchModel.GitSnapshot git,
-                           List<String> files, String activeFile, String statusText, int jump,
+                           List<String> files, String activeFile, int jump,
                            String branchError) {
 
     /**
@@ -3160,7 +3158,6 @@ public final class Workbench extends StackPane {
       var git = PreviewFixtures.gitChanges();
       List<String> files = List.of();
       String activeFile = null;
-      String status = I18n.get(I18nKeys.STATUS_READY);
       int jump = 0;
       String branchError = "";
 
@@ -3172,20 +3169,17 @@ public final class Workbench extends StackPane {
         case "empty" -> {
           title = I18n.get(I18nKeys.SESSIONS_NEW);
           items = PreviewFixtures.empty();
-          status = I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES);
         }
         case "no-project" -> {
           title = I18n.get(I18nKeys.SESSIONS_NEW);
           items = PreviewFixtures.empty();
           emptyWorkspace = true;
-          status = I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES);
         }
         case "no-sessions" -> {
           title = I18n.get(I18nKeys.SESSIONS_NEW);
           items = PreviewFixtures.empty();
           left = PANEL_SESSIONS;
           emptySessions = true;
-          status = I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES);
         }
         case "long" -> {
           title = "Permission round-trip";
@@ -3195,32 +3189,27 @@ public final class Workbench extends StackPane {
           items = PreviewFixtures.running();
           state = SessionState.RUNNING;
           drawer = DRAWER_OUTPUT;
-          status = I18n.get(I18nKeys.UI_SESSION_BUSY);
         }
         case "jump" -> {
           items = PreviewFixtures.running();
           state = SessionState.RUNNING;
           drawer = DRAWER_OUTPUT;
-          status = I18n.get(I18nKeys.UI_SESSION_BUSY);
           jump = 2;
         }
         case "permission" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("standard"));
           state = SessionState.WAITING;
           drawer = DRAWER_OUTPUT;
-          status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
         case "permission-custom" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("custom"));
           state = SessionState.WAITING;
           drawer = DRAWER_OUTPUT;
-          status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
         case "permission-none" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("none"));
           state = SessionState.WAITING;
           drawer = DRAWER_OUTPUT;
-          status = I18n.get(I18nKeys.UI_SESSION_WAITING_APPROVAL);
         }
         case "mode-build" -> mode = "build";
         case "mode-plan" -> mode = "plan";
@@ -3228,7 +3217,6 @@ public final class Workbench extends StackPane {
           items = PreviewFixtures.failed();
           state = SessionState.FAILED;
           drawer = DRAWER_LOGS;
-          status = I18n.get(I18nKeys.UI_SESSION_FAILED);
         }
         case "notes" -> items = PreviewFixtures.notes();
         case "git" -> {
@@ -3302,7 +3290,7 @@ public final class Workbench extends StackPane {
         }
       }
       return new SceneSpec(title, items, state, left, emptyWorkspace, emptySessions, right,
-          drawer, settings, settingsPane, agentsState, mode, git, files, activeFile, status,
+          drawer, settings, settingsPane, agentsState, mode, git, files, activeFile,
           jump, branchError);
     }
   }

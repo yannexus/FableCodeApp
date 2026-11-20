@@ -39,7 +39,7 @@
     applyAgentMode(s.agentMode || 'build');
 
     if (name === 'empty') {
-      sbText.textContent = 'Ready · no messages yet';
+      sbText.textContent = 'No messages yet';
     }
 
     if (s.settings) {
