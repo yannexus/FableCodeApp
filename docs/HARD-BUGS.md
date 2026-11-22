@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-057 短菜单也出现滚动条：ScrollPane 预量高度不传宽度，换行内容被按单行算
+
+- **类型**：布局测量 / 滚动容器（同类：HB-042 ScrollPane 未声明水平内容偏向、HB-051 PopoverItem 描述提前换行）。
+- **现象**：权限 / 模式浮层只有 `Build`、`Plan` 两条选项，却出现垂直滚动条；长模型列表在高度上限内滚动是预期的，短菜单不应滚动。
+- **排查过程**：第一版把原因归为「卡片高度被强制成量测值 + 布局取整少 1px」，加了 0.5px 容差后仍能复现。打印实测值才看清：`content=105.0`、`viewport=75.0`、`body.prefHeight(-1)=75.0`——差 30px 正好是一行，不是取整。继续查：`FPopover` 用 `card.prefHeight(width)` 间接量高度，卡片里是 `ScrollPane`；`ScrollPane` 计算自身 pref 高度时向内容要 pref 高度**不传宽度**，模式脚注 `wrapText` 在无宽度约束下按单行 75px 计算，实际布局宽度下折成两行 105px。随后卡片被压到这个偏小的量测值，视口真实少 30px，`AS_NEEDED` 就正确显示了滚动条。
+- **根因**：带换行内容的滚动容器不能用「无宽度 pref」间接量高度；`ScrollPane.prefHeight` 不会替内容补宽度。量测值与真实布局宽度脱节后，视口与内容高度不再相等。
+- **解法**：`FPopover` 不再用 `card.prefHeight` 估高度，改为按真实内容宽度直接量 `body.prefHeight(内容宽)` 与 `header.prefHeight(内容宽)`，把边框 / 内边距 / 固定标题计入 chrome；显式设置滚动层的 `min / pref / max` 高度。短内容额外留 1px 余量，只有内容真正超过「窗口高度 60%」上限时才进入滚动。`showAt(...)` 共用同一套尺寸计算。
+- **验证**：新增 `FPopoverOverflowTest.shortMenusDoNotShowScrollBars`（两条选项 + 自动换行脚注，断言内容高度 ≤ 视口高度）；`mode-picker` 离屏预览 `target/smoke/mode-picker.png` 确认无滚动条；`model-long-list` 仍按预期滚动并定位到已选模型；`fableui` 70 项 / 0 失败、`app` 290 项 / 0 失败。未做真窗口滚轮与高 DPI 走查。
+- **教训**：`ScrollPane` 的 pref 高度不等于内容高度；带 `wrapText` 的内容必须在**目标宽度**下量。出现「只差一行 / 30px」时先量 `content` 与 `viewport` 两个值，别先怀疑取整。
+
 ## HB-056 统一流光仍是两条光带：坐标系统一了，基色没统一
 
 - **类型**：视觉 / 动效推导（同类：HB-049 选择器特异性、HB-046 伪类命中子树）。

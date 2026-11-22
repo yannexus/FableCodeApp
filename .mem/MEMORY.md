@@ -434,10 +434,18 @@
   `rawInput.url` → title，URL 原样显示；汇总 `fetched N resources`，运行状态 `Fetching resource`，
   不并入 Read / Search，也不参与同路径编辑合并。
 
-## 2026-11-19 · 四处 UI 对齐与动效修复（当前状态）
+## 2026-11-19 · 四处 UI 对齐与动效修复
 
 - 四处修复已落地：① 详情浮层标题加 INFO 图标并把标题行左缘与详情键标签对齐（`FPopover.addTitle(String,Node)` / `SessionPane.rebuildDetails` / `.f-popover-title-row`）；② 无 detail 的工具行用 `FStatusRow.arrowSlot(boolean)` / `syncArrowSlot()` 预留 14px 空白箭头槽保证名称对齐，空白槽不画 chevron；③ `SessionPane.updateComposerPresentation()` 传 `animated = active`，等待审批 loader 也旋转；④ `FTextShimmer.unified(name, argument)` 让名称与参数共享渐变坐标空间，一条亮带连续扫过。
 - **坑（测试写法）**：`IconPaths.create` 把 `.f-status-row-arrow` 加在内层 `Path`，显隐切换在外层 `Pane`；断言要看外层视口，不能 `lookup(".f-status-row-arrow")`。
 - 验证基线更新：排除 `OpenCodeAcpLiveTest` 后两模块聚合 **348 项 / 0 失败 / 0 错误 / 0 跳过**（原 345/0）；`check-i18n.ps1` 通过；四张离屏截图 EXIT=0；`git diff --check` 干净。未覆盖：真窗口 / 人工交互、真实高 DPI、浅色主题校准。
 - 提交状态：代码 + 文档两笔**本地提交**，完成后 `origin/master..master` = 6，**未 push**（推送须用户单独确认）。
+
+## 2026-11-22 · 上下文计量、输入器加载与浮层滚动（当前状态）
+
+- **上下文计量（2026-11-22）**：ACP `session/update` 的 `usage_update` 带 `used` / `size`（可选 `cost`）。`AcpSessionService` 转成 `Event.Usage`，`SessionController` 回填 `SessionPane.setContextUsage`；Send 左侧 14px 环 + `48.2k / 200k`，≥80% 切 warning，tooltip 给百分比。`size <= 0` 视为未上报：**整块隐藏，不显示 `Context…` 占位**（用户明确不想要无意义占位）；换 Agent / 新建会话清空。数字格式 <1k 原值、<100k 一位小数、≥100k 取整、≥1M 用 `M`。
+- **输入器加载行（2026-11-22）**：`SessionPane.setComposerLoading(true)` 收起 Agent / 模型 / 权限芯片与上下文计量，只显示一行 `Loading <Agent> · agent, model and permissions…`，扫光复用 `FTextShimmer`；`Event.Models` 或失败结束，加载期间 Send 禁用。初始预加载与切换 Agent 开启。
+- **浮层高度与滚动（2026-11-22）**：`FPopover` 卡片高度上限 = **窗口高度 60%** 与首选方向可用空间的较小值；超出进入内部 `FScrollPane`（仅纵向）。首个 `addTitle` 进 header 固定，列表中间的标题仍留在滚动区；靠近右缘改为右缘对齐锚点；展开滚到勾选行，键盘 ↑↓/Home/End 自动可见；`showAt` 同受上限约束。
+- **坑（2026-11-22，HB-057）**：`ScrollPane` 算 pref 高度时向内容要高度**不传宽度**，`wrapText` 的模式脚注按单行 75px 量、实际两行 105px，短菜单也出滚动条。修法：按真实内容宽度直接量 `body.prefHeight(width)` / `header.prefHeight(width)`，显式设置滚动层 `min/pref/max`，短内容留 1px 余量。看到「只差一行 / 30px」先量 `content` 与 `viewport`，别先怀疑取整。
+- 基线：`fableui` **70 项 / 0 失败**，`app` **290 项 / 0 失败 / 0 错误 / 0 跳过**；i18n 与 diff whitespace 通过。未覆盖：真窗口滚轮 / 键盘 / 三档缩放、浅色主题、真实 `usage_update` 时机与超长模型列表交互；分支浮层搜索与列表同处滚动区，长列表会滚出。
 

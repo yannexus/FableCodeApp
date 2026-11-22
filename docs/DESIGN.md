@@ -259,6 +259,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 无本地快照时使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件累积消息模型；回放期间不逐事件创建节点、刷新工具行或排队滚底，`HistoryLoaded` 时按最终模型分批重建消息列并补写本地快照（2026-11-19）。响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
 - 回放事件在 FX 线程按 6ms 时间预算排空（不再按固定条数整批处理），单帧内处理不完的留到下一脉冲；工具合并状态按 `toolCallId` 直查所属工具段，展示模型按工具调用缓存，合并后才失效，避免长会话回放时反复做脱敏与路径归一化（2026-11-19）。
 - `agent_thought_chunk` 提供推理增量，仅用于实时回合中工具组总行的临时思考态；不写入消息历史、不落日志，`session/load` 回放时不展示。
+- `session/update` 的 `usage_update` 提供上下文占用 `used` 与窗口 `size`（可选 `cost`）。客户端按 `used / size` 展示输入器上下文计量；`size <= 0` 视为 Agent 未上报，隐藏计量；换 Agent / 新建会话清空旧值。`cost` 首期不展示、不落日志（2026-11-22）。
 
 ### 6.4 输入器的 Agent 模式
 

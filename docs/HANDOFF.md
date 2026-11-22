@@ -1,5 +1,22 @@
 # FableCode 交接报告
 
+## 上下文计量 / 输入器加载态 / 浮层滚动（2026-11-22）
+
+- 用户连续四轮反馈并已全部落地：① Settings/About 的 Language 行颜色与 Read-only 徽标；② 会话头 Agent 状态离左缘太远；③ 输入器缺少上下文用量，四个组件加载时没有统一反馈；④ 模型浮层高出屏幕、短菜单却出现滚动条。
+
+- ① 设置 About：Language 值改用 `FKeyValueList.add(...)`（`f-key-value-value` → `text-secondary`），与 Version / Runtime 等行一致；删除 `Read-only` 徽标与 `UI_SETTINGS_ABOUT_READONLY` / `ui.settings.about.readonly`。会话头 `.fx-session-head` 左内边距由 24 改为 8（原型 `design-04` / `design-08` 同步）。
+
+- ② 上下文计量：`AcpSessionService` 解析 ACP `usage_update`（`used` / `size`，忽略 `cost`）并发布 `Event.Usage`；`SessionController` 回填 `SessionPane.setContextUsage(...)`。Send 左侧显示 14px 进度环 + `48.2k / 200k`，占用 ≥80% 切 warning；tooltip / 无障碍文案给百分比。Agent 未上报时整块隐藏（不显示 `Context…` 占位），换 Agent 清空旧值。
+
+- ③ 输入器加载态：`SessionPane.setComposerLoading(true)` 时 Agent / 模型 / 权限芯片与上下文计量整体收起，改为一行 `Loading <Agent> · agent, model and permissions…`（`FTextShimmer` 复用活动行扫光），Send 禁用；`Event.Models` 回填后结束，失败立即恢复芯片。`SessionController` 在初始预加载与切换 Agent 时开启。新增预览 `composer-loading`。
+
+- ④ 浮层高度与滚动：`FPopover` 卡片高度上限为窗口高度 60%，首选方向装不下时翻到空间更大的一侧；超出部分进入内部 `FScrollPane`（仅纵向）。首个标题固定在 header，不随列表滚动；靠近右缘时改为右缘对齐锚点。展开时滚到当前勾选行，键盘 ↑↓ / Home / End 把高亮行滚进视口；`showAt(...)` 右键菜单同样受上限约束。新增预览 `model-long-list`（40 个模型）与 `mode-picker`（短菜单无滚动条）。
+
+- ⑤ 短菜单误滚动（本轮返工修复）：`ScrollPane` 计算 pref 高度时不向内容传宽度，带 `wrapText` 的模式说明按单行 75px 测量、实际两行 105px，视口少 30px → 两条选项也出现滚动条。修复为按内容真实宽度量 `body.prefHeight(width)` 并显式设置滚动层 `min / pref / max`；短内容留 1px 余量，长内容才滚动。回归 `FPopoverOverflowTest.shortMenusDoNotShowScrollBars` 覆盖，证据见 HB-057。
+
+- 验证（最后一次性验证，本轮收尾未重跑）：`fableui` 70 项 / 0 失败；`app` 290 项 / 0 失败 / 0 错误 / 0 跳过；`check-i18n.ps1`、`git diff --check` 通过。离屏证据：`target/smoke/context-no-pending-crop.png`、`composer-loading.png`、`model-long-list-3.png`、`mode-picker.png`、`about-after.png`、`session-head-after.png`。
+- 未覆盖：真实窗口人工走查（滚动 / 键盘 / 不同 DPI）、100 / 125 / 150 三档、浅色主题、真实 OpenCode 的 `usage_update` 时机与长模型列表交互；分支浮层的搜索框目前与列表同处滚动区，长列表时搜索会随列表滚出（UI_DESIGN §8.2 已按实际行为修订）。
+
 ## 会话列表并行打开 + 流光统一（2026-11-20）
 
 - 用户提出两点并先要分析：① Agent working 时无法从会话列表打开另一个会话；② 工具行扫光的「前面标签」与「后面内容」仍各扫各的。分析确认后同轮落地修复。

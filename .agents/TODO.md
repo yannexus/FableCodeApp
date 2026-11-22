@@ -13,6 +13,22 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-22 · 上下文计量 / 输入器加载态 / 浮层滚动
+
+- [x] 设置 About 的 Language 行：`app/src/main/java/com/fablecode/ui/shell/SettingsPane.java` 改用 `FKeyValueList.add(...)`，值走 `f-key-value-value` / `text-secondary`；删除 `Read-only` 徽标与 `I18nKeys.UI_SETTINGS_ABOUT_READONLY` / 两份 properties 中的 `ui.settings.about.readonly`。
+- [x] 会话头左留白：`app/src/main/resources/com/fablecode/ui/pages/conversation.css` `.fx-session-head` 左内边距 24→8；原型 `design/prototype/css/design-04-conversation.css` / `design-08-settings.css` 同步。
+- [x] 上下文计量：`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 解析 `usage_update` 并发布 `Event.Usage`；`SessionController` 回填 `SessionPane.setContextUsage(...)`；Send 左侧 14px 进度环 + `used / size`，≥80% warning，未上报隐藏，换 Agent 清空。
+- [x] 输入器加载态：`SessionPane.setComposerLoading(boolean)` + `.fx-composer-loading` 一行文字，复用 `FTextShimmer`；Agent / 模型 / 权限 / 上下文整体收起，Send 禁用，`Event.Models` 或失败结束；`SessionController` 初始预加载 / 切换 Agent 开启。
+- [x] 浮层高度与滚动：`fableui/src/main/java/com/fableui/ui/components/FPopover.java` 高度上限窗口 60%、内部 `FScrollPane`、首个标题固定 header、翻转 / 右缘对齐、勾选行与键盘高亮自动可见；`showAt(...)` 同样受限。
+- [x] 短菜单误滚动：按内容真实宽度量 `body.prefHeight(width)` 并显式设置滚动层尺寸，短内容留 1px 余量；回归 `fableui/src/test/java/com/fableui/ui/components/FPopoverOverflowTest.java` 新增 `shortMenusDoNotShowScrollBars`（HB-057）。
+- [x] 预览场景：`model-long-list`（40 个模型 + 自动定位）与 `mode-picker`（短菜单无滚动条），`scripts/preview-ui.ps1` 对需要等一帧的场景传 `-Dfablecode.shot.wait`。
+- [x] 文档：HANDOFF / UI_DESIGN / DESIGN / HARD-BUGS HB-057 / MEMORY / DOC-REVISIONS / 当日日志 / 本清单已同步。
+- [x] 验证（最后一次性，收尾轮未重跑）：`fableui` 70 项 / 0 失败；`app` 290 项 / 0 失败 / 0 错误 / 0 跳过；`check-i18n.ps1`、`git diff --check` 通过；离屏图 `context-no-pending-crop.png` / `composer-loading.png` / `model-long-list-3.png` / `mode-picker.png`。
+- [ ] 真窗口人工走查：模型 / 模式浮层的滚轮、键盘导航、滚动条显隐，以及光标在浮层外时的关闭行为。
+- [ ] 100% / 125% / 150% 三档缩放下的浮层高度与滚动条。
+- [ ] 浅色主题校准（本轮仅暗色离屏证据）。
+- [ ] 真实 OpenCode 的 `usage_update` 时机（是否首回合结束才发）与超长模型列表的实际交互。
+
 ## 2026-11-20 · 会话列表并行打开 + 流光统一
 
 - [x] 打开会话不再被「其它页签在跑」挡住：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` 新增 `sameSession(...)`，`sessionsView.setOnOpen` 只拦「当前页正在恢复 / 发送同一个会话」。
