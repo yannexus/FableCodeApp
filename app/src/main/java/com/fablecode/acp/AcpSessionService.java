@@ -75,6 +75,22 @@ public final class AcpSessionService implements AutoCloseable {
             }
         }
 
+        /**
+         * 上下文用量（ACP {@code usage_update}）：当前占用 / 上下文窗口总量。
+         *
+         * <p>{@code size <= 0} 表示 Agent 没有报窗口大小，上层不展示计量。</p>
+         */
+        record Usage(int used, int size) implements Event {
+
+            /**
+             * 规范化字段，避免负数进入环进度计算。
+             */
+            public Usage {
+                used = Math.max(0, used);
+                size = Math.max(0, size);
+            }
+        }
+
         /** 模式修改失败，保留 Agent 最后确认的当前模式。 */
         record ModeChangeFailed() implements Event {
         }
@@ -1385,6 +1401,14 @@ public final class AcpSessionService implements AutoCloseable {
                 }
             }
             emit(optionsEvent());
+            return;
+        }
+        if ("usage_update".equals(update.kind())) {
+            // used / size 是当前上下文占用与窗口总量；cost 不属于本轮展示范围。
+            int size = update.update().path("size").asInt(0);
+            if (size > 0) {
+                emit(new Event.Usage(update.update().path("used").asInt(0), size));
+            }
             return;
         }
         if ("agent_message_chunk".equals(update.kind())) {

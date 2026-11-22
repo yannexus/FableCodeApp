@@ -113,7 +113,8 @@ class FPopoverActiveItemTest {
             Label icon = new Label("i");
             popover.addTitle("Details", icon);
 
-            Node last = popover.body().getChildren().getLast();
+            Node last = ((javafx.scene.layout.VBox) popover.card().lookup(".f-popover-header"))
+                .getChildren().getLast();
             assertTrue(last instanceof HBox, "title should be wrapped in a row");
             HBox row = (HBox) last;
             assertTrue(row.getStyleClass().contains("f-popover-title-row"),

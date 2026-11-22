@@ -789,10 +789,10 @@ public final class SettingsPane extends HBox {
         System.getProperty("os.name", "") + " \u00b7 " + System.getProperty("os.arch", ""));
     facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_CONFIG), configPath, true);
     facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LOGS), logPath, true);
-    FFlex language = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    language.add(new Label(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE_VALUE)),
-        FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_READONLY), FBadge.Variant.MUTED));
-    facts.addNode(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE), language);
+    // 语言值走与其它行相同的 f-key-value-value（text-secondary），不再单独挂 Label
+    // 导致颜色回落到默认文字色；Read-only 徽标已取消。
+    facts.add(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE),
+        I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE_VALUE));
     page.getChildren().add(facts);
 
     VBox licenses = section(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LICENSES));

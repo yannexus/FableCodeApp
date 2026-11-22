@@ -7,6 +7,7 @@ import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FTextArea;
+import com.fableui.ui.components.FTextShimmer;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
@@ -21,6 +22,7 @@ import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.AgentActivity;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
@@ -30,10 +32,16 @@ import javafx.css.PseudoClass;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Arc;
+import javafx.scene.shape.ArcType;
+import javafx.scene.shape.StrokeLineCap;
 
 /**
  * 会话页签：状态头 + 会话正文 + 输入器（原型 {@code .session-head} / {@code .chat-view} / {@code .composer}）。
@@ -44,6 +52,15 @@ import javafx.scene.layout.VBox;
  * </p>
  */
 public final class SessionPane extends VBox {
+
+  /** 上下文告警阈值：占用达到 80% 时环与数字改用 warning 色。 */
+  private static final double CONTEXT_WARN_RATIO = 0.8;
+
+  /** 上下文进度环直径；与 11px 文字同高。 */
+  private static final double CONTEXT_RING_SIZE = 14;
+
+  /** warning 伪类：上下文占用达到告警阈值。 */
+  private static final PseudoClass CONTEXT_WARN = PseudoClass.getPseudoClass("warn");
 
   /** 会话标题。 */
   private final Label titleLabel = new Label();
@@ -201,6 +218,38 @@ public final class SessionPane extends VBox {
   /** Agent 模式浮层。 */
   private final FPopover modePopover = new FPopover();
 
+  /** 输入器元数据加载中：Agent / 模型 / 权限 / 上下文未就绪时用一行流光文字替代芯片。 */
+  private boolean composerLoading;
+
+  /** 加载行（复用 Agent 活动扫光）。 */
+  private final Label composerLoadingLabel = new Label();
+
+  /** 加载行流光。 */
+  private final FTextShimmer composerLoadingShimmer = new FTextShimmer(composerLoadingLabel);
+
+  /** 上下文已用 token；-1 表示 Agent 尚未上报。 */
+  private int contextUsed = -1;
+
+  /** 上下文窗口 token；<=0 表示未知。 */
+  private int contextSize = -1;
+
+  /** 上下文计量：进度环 + 已用 / 总量。 */
+  private final FFlex contextMeter = FFlex.row().gap(5).align(FFlex.Align.CENTER);
+
+  /** 上下文文字。 */
+  private final Label contextLabel = new Label();
+
+  /** 上下文进度环底轨。 */
+  private final Arc contextTrack = new Arc(CONTEXT_RING_SIZE / 2, CONTEXT_RING_SIZE / 2,
+      CONTEXT_RING_SIZE / 2 - 1.5, CONTEXT_RING_SIZE / 2 - 1.5, 90, -360);
+
+  /** 上下文进度环高亮弧。 */
+  private final Arc contextValue = new Arc(CONTEXT_RING_SIZE / 2, CONTEXT_RING_SIZE / 2,
+      CONTEXT_RING_SIZE / 2 - 1.5, CONTEXT_RING_SIZE / 2 - 1.5, 90, 0);
+
+  /** 上下文 tooltip。 */
+  private final Tooltip contextTooltip = new Tooltip();
+
   /**
    * 构造会话页签。
    *
@@ -271,7 +320,8 @@ public final class SessionPane extends VBox {
 
     agentChip.getStyleClass().addAll("fx-chip-button", "fx-agent-chip");
     modeChip.getStyleClass().addAll("fx-chip-button", "fx-mode-chip");
-    modelChip.getStyleClass().add("fx-chip-button");
+    modelChip.getStyleClass().addAll("fx-chip-button", "fx-model-chip");
+    composerLoadingLabel.getStyleClass().add("fx-composer-loading");
     // 原型 .btn-chip 的箭头是 SVG chevron-down，不是文本尖括号；三个芯片统一用 graphic 承载内容
     for (FButton chip : new FButton[] {agentChip, modelChip, modeChip}) {
       chip.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
@@ -286,7 +336,8 @@ public final class SessionPane extends VBox {
     hint.setMinWidth(0);
 
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    bar.add(agentChip, modelChip, modeChip, hint, FFlex.spacer(), send, stop);
+    bar.add(composerLoadingLabel, agentChip, modelChip, modeChip, hint, FFlex.spacer(),
+        buildContextMeter(), send, stop);
     bar.getStyleClass().add("fx-composer-bar");
 
     // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
@@ -328,6 +379,64 @@ public final class SessionPane extends VBox {
     box.getChildren().addAll(label,
         LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-chip-chevron"));
     return box;
+  }
+
+  /**
+   * 上下文计量：14px 进度环 + 「已用 / 总量」。数据来自 ACP {@code usage_update}。
+   *
+   * <p>环与文字都只用中性色；占用到 80% 时挂 {@code :warn} 伪类改为 warning 色，
+   * 不额外引入一套配色。</p>
+   *
+   * @return 计量节点
+   */
+  private Node buildContextMeter() {
+    for (Arc arc : new Arc[] {contextTrack, contextValue}) {
+      arc.setType(ArcType.OPEN);
+      arc.setFill(Color.TRANSPARENT);
+      arc.setStrokeLineCap(StrokeLineCap.ROUND);
+    }
+    contextTrack.getStyleClass().add("fx-context-ring-track");
+    contextValue.getStyleClass().add("fx-context-ring-value");
+    // 首帧还没有用量：先不画高亮弧，避免 0 长度圆头画笔留下一个点。
+    contextValue.setVisible(false);
+    Pane ring = new Pane(contextTrack, contextValue);
+    ring.getStyleClass().add("fx-context-ring");
+    ring.setMinSize(CONTEXT_RING_SIZE, CONTEXT_RING_SIZE);
+    ring.setPrefSize(CONTEXT_RING_SIZE, CONTEXT_RING_SIZE);
+    ring.setMaxSize(CONTEXT_RING_SIZE, CONTEXT_RING_SIZE);
+
+    contextLabel.getStyleClass().add("fx-context-label");
+    contextMeter.getStyleClass().add("fx-context-meter");
+    contextMeter.add(ring, contextLabel);
+    // 计量是固定文案，不能被操作栏按比例压成半截。
+    contextMeter.setMinWidth(Region.USE_PREF_SIZE);
+    Tooltip.install(contextMeter, contextTooltip);
+    return contextMeter;
+  }
+
+  /**
+   * 把 token 数压成一眼能读的短写法：{@code 950}、{@code 9.5k}、{@code 48.2k}、{@code 170k}、{@code 1M}。
+   *
+   * @param value token 数
+   * @return 展示文本
+   */
+  static String formatTokens(int value) {
+    if (value < 1_000) {
+      return Integer.toString(value);
+    }
+    if (value >= 1_000_000) {
+      return oneDecimal(value / 1_000_000.0) + "M";
+    }
+    if (value >= 100_000) {
+      return Math.round(value / 1_000.0) + "k";
+    }
+    return oneDecimal(value / 1_000.0) + "k";
+  }
+
+  /** 保留一位小数；整数时省掉 {@code .0}。 */
+  private static String oneDecimal(double value) {
+    String text = String.format(Locale.ROOT, "%.1f", value);
+    return text.endsWith(".0") ? text.substring(0, text.length() - 2) : text;
   }
 
   /**
@@ -476,7 +585,9 @@ public final class SessionPane extends VBox {
     // 运行/审批期间允许编辑下一条草稿，只限制发送，不给输入区套禁用样式。
     // 历史回放是「连接中」而不是「运行中」：保留发送位但禁用，不显示 Stop。
     // 没有工作区时不创建 ACP 会话，发送必须禁掉，避免 Agent 用错 cwd。
-    boolean canSend = workspaceReady && !restoring && !modeChangePending && (idle || failed);
+    // Agent / 模型 / 权限还在加载时也不能发：模式未确认就发送会落到默认档位。
+    boolean canSend = workspaceReady && !restoring && !composerLoading && !modeChangePending
+        && (idle || failed);
     boolean showSend = !running || restoring;
 
     send.setVisible(showSend);
@@ -515,10 +626,59 @@ public final class SessionPane extends VBox {
     return workspaceReady;
   }
 
+  /**
+   * 输入器元数据加载态。
+   *
+   * <p>加载期间 Agent / 模型 / 权限芯片与上下文计量一起收起，换成一行带流光的说明文字；
+   * 全部回填后由调用方置回 false。</p>
+   *
+   * @param value true 表示正在加载
+   */
+  public void setComposerLoading(boolean value) {
+    if (composerLoading == value) {
+      return;
+    }
+    composerLoading = value;
+    updateComposer();
+  }
+
+  /**
+   * 是否仍在加载输入器元数据。
+   *
+   * @return true 表示加载行可见
+   */
+  public boolean isComposerLoading() {
+    return composerLoading;
+  }
+
+  /**
+   * 回填上下文用量（ACP {@code usage_update}）。
+   *
+   * @param used 当前占用 token
+   * @param size 上下文窗口 token；小于等于 0 视为未上报
+   */
+  public void setContextUsage(int used, int size) {
+    if (size <= 0) {
+      clearContextUsage();
+      return;
+    }
+    contextUsed = Math.max(0, used);
+    contextSize = size;
+    updateComposer();
+  }
+
+  /** 清空上下文用量：换 Agent / 新建会话时旧窗口与旧占用都不再成立。 */
+  public void clearContextUsage() {
+    contextUsed = -1;
+    contextSize = -1;
+    updateComposer();
+  }
+
   /** 状态 / Agent / 模型 / 模式 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
   private void updateComposerPresentation() {
     String signature = state + "|" + restoring + "|" + workspaceReady + "|" + agentName + "|"
-        + modelName + "|" + availableModes + "|" + currentMode + "|" + modeChangePending + "|" + agentActivity;
+        + modelName + "|" + availableModes + "|" + currentMode + "|" + modeChangePending + "|" + agentActivity
+        + "|" + composerLoading + "|" + contextUsed + "|" + contextSize;
     if (signature.equals(composerSignature)) {
       return;
     }
@@ -536,6 +696,13 @@ public final class SessionPane extends VBox {
             };
     hint.setText(hintText);
 
+    // 加载期间整行只剩一行流光文字：四个组件（Agent / 模型 / 权限 / 上下文）都还没有可信值。
+    boolean showLoading = composerLoading && workspaceReady;
+    composerLoadingLabel.setText(showLoading ? composerLoadingText() : "");
+    composerLoadingLabel.setVisible(showLoading);
+    composerLoadingLabel.setManaged(showLoading);
+    composerLoadingShimmer.setActive(showLoading);
+
     statusDot.getStyleClass().removeAll("fx-session-dot-ready", "fx-session-dot-busy",
         "fx-session-dot-wait", "fx-session-dot-error");
     statusDot.getStyleClass().add(switch (state) {
@@ -552,11 +719,12 @@ public final class SessionPane extends VBox {
     metaLabel.setManaged(hasAgent);
 
     // Agent / 模型使用占位文案；模式只有在 Agent 实际声明列表后才显示。
+    // 加载期间三个芯片整体隐藏，由加载行独占左侧。
     String agentLabel = hasAgent ? agentName : I18n.get(I18nKeys.UI_SESSION_AGENT_UNKNOWN);
     agentChip.setGraphic(chipContent(agentLabel, null));
     agentChip.setAccessibleText(agentLabel);
-    agentChip.setVisible(true);
-    agentChip.setManaged(true);
+    agentChip.setVisible(!showLoading);
+    agentChip.setManaged(!showLoading);
     boolean active = agentActivity != AgentActivity.READY && agentActivity != AgentActivity.FAILED;
     // 底部活动行与页签共用同一份状态文案，避免 Working / Thinking 两套措辞。
     // READY / FAILED 时 active 为 false 且文案为空，活动行收起、扫光自然停。
@@ -565,16 +733,16 @@ public final class SessionPane extends VBox {
         ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
     modelChip.setGraphic(chipContent(modelLabel, null));
     modelChip.setAccessibleText(modelLabel);
-    modelChip.setVisible(true);
-    modelChip.setManaged(true);
+    modelChip.setVisible(!showLoading);
+    modelChip.setManaged(!showLoading);
     String modeLabel = availableModes.stream().filter(mode -> mode.id().equals(currentMode))
         .map(SessionMode::name).findFirst().orElse(currentMode.isBlank()
             ? I18n.get(I18nKeys.UI_CHAT_MODE_PICKER) : currentMode);
     modeChip.setGraphic(chipContent(modeLabel,
         LucideIcon.create(LucideIcon.Glyph.LOCK, 13, "fx-mode-chip-icon")));
     modeChip.setAccessibleText(modeLabel);
-    modeChip.setVisible(!availableModes.isEmpty());
-    modeChip.setManaged(!availableModes.isEmpty());
+    modeChip.setVisible(!showLoading && !availableModes.isEmpty());
+    modeChip.setManaged(!showLoading && !availableModes.isEmpty());
 
     input.setPromptText(!workspaceReady
         ? I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)
@@ -587,6 +755,44 @@ public final class SessionPane extends VBox {
               case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
               case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
             });
+
+    updateContextPresentation(showLoading);
+  }
+
+  /** 加载行文案：说明 Agent / 模型 / 权限 / 上下文正在取。 */
+  private String composerLoadingText() {
+    return agentName.isBlank()
+        ? I18n.get(I18nKeys.UI_COMPOSER_LOADING)
+        : I18n.get(I18nKeys.UI_COMPOSER_LOADING_AGENT, agentName);
+  }
+
+  /**
+   * 上下文计量只在 Agent 上报过用量后出现：{@code usage_update} 通常在回合结束才发，
+   * 提前挂一个 {@code Context…} 占位会让新会话看起来永远在加载，所以未知时整块隐藏。
+   *
+   * @param hidden 整行加载中，上下文一并隐藏
+   */
+  private void updateContextPresentation(boolean hidden) {
+    boolean known = contextSize > 0 && contextUsed >= 0;
+    boolean show = !hidden && workspaceReady && known;
+    contextMeter.setVisible(show);
+    contextMeter.setManaged(show);
+    if (!show) {
+      return;
+    }
+
+    String usedText = formatTokens(contextUsed);
+    String sizeText = formatTokens(contextSize);
+    int percent = (int) Math.round(contextUsed * 100.0 / contextSize);
+    double ratio = Math.min(1, contextUsed / (double) contextSize);
+    contextLabel.setText(usedText + " / " + sizeText);
+    // 0 长度 + round cap 会画出一个点；占用量为 0 时只留底轨。
+    contextValue.setLength(-360 * ratio);
+    contextValue.setVisible(ratio > 0);
+    boolean warn = contextUsed >= contextSize * CONTEXT_WARN_RATIO;
+    contextMeter.pseudoClassStateChanged(CONTEXT_WARN, warn);
+    contextTooltip.setText(I18n.get(I18nKeys.UI_COMPOSER_CONTEXT_TOOLTIP, usedText, sizeText, percent));
+    contextMeter.setAccessibleText(contextTooltip.getText());
   }
 
   /**

@@ -16,6 +16,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -73,6 +74,12 @@ public class FPopover extends StackPane {
   /** 浮层与锚点的间距。 */
   private static final double SHOW_GAP = 4;
 
+  /** 浮层最多占窗口高度的比例：长列表在浮层内部滚动，不再顶出屏幕。 */
+  private static final double MAX_HEIGHT_RATIO = 0.6;
+
+  /** 与窗口边缘的最小距离（翻转 / 夹取时预留）。 */
+  private static final double EDGE_MARGIN = 8;
+
   /** 最小宽度（保证快捷键 / 勾选有贴右空间）。 */
   private static final double MIN_WIDTH = 180;
 
@@ -110,6 +117,12 @@ public class FPopover extends StackPane {
 
   /** 内容列。 */
   private final VBox body = new VBox();
+
+  /** 固定在顶部的标题区：不随列表滚动。 */
+  private final VBox header = new VBox();
+
+  /** 内容滚动层：超过窗口高度上限时只在浮层内部滚动。 */
+  private final FScrollPane bodyScroll = new FScrollPane(body);
 
   /** 外部按下探测：要能从场景上摘下，必须存成字段（{@code this::x} 每次都是新对象）。 */
   private final EventHandler<MouseEvent> outsidePress = this::trackOutsidePress;
@@ -190,7 +203,18 @@ public class FPopover extends StackPane {
     card.setMinWidth(MIN_WIDTH);
     card.setMaxHeight(Region.USE_PREF_SIZE);
     body.getStyleClass().add("f-popover-body");
-    card.getChildren().add(body);
+    header.getStyleClass().add("f-popover-header");
+    header.setFillWidth(true);
+    bodyScroll.getStyleClass().add("f-popover-scroll");
+    bodyScroll.setFitToWidth(true);
+    bodyScroll.setFitToHeight(false);
+    bodyScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+    bodyScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+    bodyScroll.setFocusTraversable(false);
+    bodyScroll.setMinHeight(0);
+    bodyScroll.setMaxHeight(Region.USE_PREF_SIZE);
+    card.getChildren().addAll(header, bodyScroll);
+    updateHeaderVisibility();
     shadowLayer.getStyleClass().add("f-popover-shadow");
     shadowLayer.setMouseTransparent(true);
     getChildren().addAll(shadowLayer, card);
@@ -207,8 +231,7 @@ public class FPopover extends StackPane {
   public FPopover addTitle(String text) {
     Label title = new Label(text == null ? "" : text);
     title.getStyleClass().add("f-popover-title");
-    body.getChildren().add(title);
-    return this;
+    return addHeaderNode(title);
   }
 
   /**
@@ -229,7 +252,31 @@ public class FPopover extends StackPane {
     Label title = new Label(text == null ? "" : text);
     title.getStyleClass().add("f-popover-title");
     row.getChildren().add(title);
-    return addNode(row);
+    return addHeaderNode(row);
+  }
+
+  /**
+   * 标题固定在卡片顶部。首个标题进 header；出现在列表中间的标题（如「Recent」）
+   * 仍留在可滚动 body 里，保持原有顺序。
+   *
+   * @param node 标题节点
+   * @return this
+   */
+  private FPopover addHeaderNode(Node node) {
+    if (body.getChildren().isEmpty()) {
+      header.getChildren().add(node);
+      updateHeaderVisibility();
+    } else {
+      body.getChildren().add(node);
+    }
+    return this;
+  }
+
+  /** 标题区为空时整块隐藏，避免占一行高度。 */
+  private void updateHeaderVisibility() {
+    boolean visible = !header.getChildren().isEmpty();
+    header.setVisible(visible);
+    header.setManaged(visible);
   }
 
   /**
@@ -326,6 +373,8 @@ public class FPopover extends StackPane {
    */
   public FPopover content(Node node) {
     body.getChildren().clear();
+    header.getChildren().clear();
+    updateHeaderVisibility();
     return addNode(node);
   }
 
@@ -336,6 +385,8 @@ public class FPopover extends StackPane {
    */
   public FPopover clear() {
     body.getChildren().clear();
+    header.getChildren().clear();
+    updateHeaderVisibility();
     return this;
   }
 
@@ -539,6 +590,7 @@ public class FPopover extends StackPane {
         autosize();
         layout();
         place();
+        scrollToChecked();
       }
     });
     // 展开时不预选第一行：原型只有键盘导航才出现 .is-active，鼠标未悬停时菜单应保持干净。
@@ -655,6 +707,9 @@ public class FPopover extends StackPane {
 
   /**
    * 按锚点位置与展开方向摆放自己，并夹进承载层范围。
+   *
+   * <p>卡片高度先按内容量测，再压到「窗口高度 60%」与当前方向可用空间的较小值；
+   * 超出的列表交给内部滚动层。首选方向放不下时翻到空间更大的一侧。</p>
    */
   private void place() {
     if (!(getParent() instanceof Pane layer) || activeAnchor == null) {
@@ -663,32 +718,145 @@ public class FPopover extends StackPane {
     Bounds inLayer = layer.sceneToLocal(
         activeAnchor.localToScene(activeAnchor.getBoundsInLocal()));
     double width = getWidth() > 0 ? getWidth() : Math.max(MIN_WIDTH, card.prefWidth(-1));
-    double height = getHeight() > 0 ? getHeight() : card.prefHeight(width);
-    double x = inLayer.getMinX();
-    double y = activePlacement == Placement.ABOVE
-        ? inLayer.getMinY() - SHOW_GAP - height
-        : inLayer.getMaxY() + SHOW_GAP;
     double layerWidth = layer.getWidth();
     double layerHeight = layer.getHeight();
-    // 首选方向放不下就翻到另一侧
-    if (activePlacement == Placement.ABOVE && y < 0) {
-      y = inLayer.getMaxY() + SHOW_GAP;
-    } else if (activePlacement == Placement.BELOW && y + height > layerHeight) {
-      y = inLayer.getMinY() - SHOW_GAP - height;
+    if (layerWidth <= 0 || layerHeight <= 0) {
+      return;
     }
-    if (x + width > layerWidth) {
-      x = Math.max(0, layerWidth - width);
+
+    double aboveSpace = Math.max(0, inLayer.getMinY() - SHOW_GAP - EDGE_MARGIN);
+    double belowSpace = Math.max(0, layerHeight - inLayer.getMaxY() - SHOW_GAP - EDGE_MARGIN);
+    double natural = naturalHeight(width);
+    boolean above = activePlacement == Placement.ABOVE;
+    // 首选方向装不下时翻到空间更大的一侧；两侧都装不下也选更大的一侧再夹高度。
+    if (above && natural > aboveSpace && belowSpace > aboveSpace) {
+      above = false;
+    } else if (!above && natural > belowSpace && aboveSpace > belowSpace) {
+      above = true;
     }
-    if (x < 0) {
-      x = 0;
+    double available = above ? aboveSpace : belowSpace;
+    double cap = layerHeight * MAX_HEIGHT_RATIO;
+    if (available > 0) {
+      cap = Math.min(cap, available);
     }
-    if (y + height > layerHeight) {
-      y = Math.max(0, layerHeight - height);
+    applySize(width, natural, cap);
+
+    double height = getHeight() > 0 ? getHeight() : card.getHeight();
+    double x = inLayer.getMinX();
+    if (x + width + EDGE_MARGIN > layerWidth) {
+      // 靠近右缘时改为右缘对齐锚点：硬夹到窗口边会让浮层和芯片脱节。
+      x = inLayer.getMaxX() - width;
     }
-    if (y < 0) {
-      y = 0;
-    }
+    x = clamp(x, EDGE_MARGIN, layerWidth - width - EDGE_MARGIN);
+    double y = above
+        ? inLayer.getMinY() - SHOW_GAP - height
+        : inLayer.getMaxY() + SHOW_GAP;
+    y = clamp(y, EDGE_MARGIN, layerHeight - height - EDGE_MARGIN);
     relocate(x, y);
+  }
+
+  /**
+   * 量测内容自然高度。
+   *
+   * <p>不能直接量 {@code card.prefHeight}：卡片里是 {@link ScrollPane}，它向内容要 pref 高度时
+   * 不传宽度，带换行的说明文字会被按单行计算，短菜单也会因此多出一条滚动条。这里直接按
+   * 实际内容宽度量 header 与 body。</p>
+   *
+   * @param width 卡片宽度
+   * @return 未夹取前的卡片高度
+   */
+  private double naturalHeight(double width) {
+    double innerWidth = contentWidth(width);
+    double bodyHeight = body.prefHeight(Math.max(0,
+        innerWidth - bodyScroll.snappedLeftInset() - bodyScroll.snappedRightInset()));
+    return chromeHeight(innerWidth) + bodyHeight;
+  }
+
+  /** 卡片除 body 之外的高度：边框 / 内边距 / 固定标题 / 滚动容器内边距。 */
+  private double chromeHeight(double contentWidth) {
+    double headerHeight = header.isManaged() ? header.prefHeight(contentWidth) : 0;
+    return card.snappedTopInset() + card.snappedBottomInset()
+        + bodyScroll.snappedTopInset() + bodyScroll.snappedBottomInset()
+        + headerHeight;
+  }
+
+  /** 卡片内容区宽度（去掉边框与内边距）。 */
+  private double contentWidth(double width) {
+    return Math.max(0, width - card.snappedLeftInset() - card.snappedRightInset());
+  }
+
+  /**
+   * 按上限设置卡片高度；超出部分由 {@link #bodyScroll} 承担。
+   *
+   * @param width   卡片宽度
+   * @param natural 内容自然高度
+   * @param cap     高度上限
+   */
+  private void applySize(double width, double natural, double cap) {
+    double innerWidth = contentWidth(width);
+    double chrome = chromeHeight(innerWidth);
+    boolean overflow = natural > cap + 0.5;
+    double bodyHeight;
+    if (overflow) {
+      bodyHeight = Math.max(0, cap - chrome);
+    } else {
+      // 短内容显式给 1px 余量：避免布局取整让视口比正文少 1px，从而误判需要滚动条。
+      bodyHeight = Math.max(0, natural - chrome) + 1;
+    }
+    bodyScroll.setMinHeight(bodyHeight);
+    bodyScroll.setPrefHeight(bodyHeight);
+    bodyScroll.setMaxHeight(bodyHeight);
+    // 卡片回到按内容自适应：高度由 header + 滚动层显式尺寸决定。
+    card.setMinHeight(Region.USE_COMPUTED_SIZE);
+    card.setPrefHeight(Region.USE_COMPUTED_SIZE);
+    card.setMaxHeight(Region.USE_PREF_SIZE);
+    // FPopover 是 StackPane：卡片尺寸确定后重新布局，才能拿到最终高度与滚动视口。
+    autosize();
+    layout();
+  }
+
+  /** 数值夹取；上限小于下限时返回下限（窗口过窄的极端情况）。 */
+  private static double clamp(double value, double min, double max) {
+    return max < min ? min : Math.max(min, Math.min(value, max));
+  }
+
+  /**
+   * 展开后把当前勾选行滚进视口；没有勾选行时保持顶部。
+   */
+  private void scrollToChecked() {
+    PopoverItem checked = null;
+    for (PopoverItem item : items()) {
+      if (item.isChecked()) {
+        checked = item;
+        break;
+      }
+    }
+    if (checked != null) {
+      ensureVisible(checked);
+    }
+  }
+
+  /**
+   * 让指定行出现在滚动视口内（键盘导航与展开定位共用）。
+   *
+   * @param item 目标行
+   */
+  private void ensureVisible(PopoverItem item) {
+    Bounds viewport = bodyScroll.getViewportBounds();
+    double viewHeight = viewport.getHeight();
+    double contentHeight = body.getBoundsInLocal().getHeight();
+    if (viewHeight <= 0 || contentHeight <= viewHeight) {
+      return;
+    }
+    Bounds bounds = item.getBoundsInParent();
+    double span = contentHeight - viewHeight;
+    double top = bodyScroll.getVvalue() * span;
+    double bottom = top + viewHeight;
+    if (bounds.getMinY() < top) {
+      bodyScroll.setVvalue(bounds.getMinY() / span);
+    } else if (bounds.getMaxY() > bottom) {
+      bodyScroll.setVvalue((bounds.getMaxY() - viewHeight) / span);
+    }
   }
 
   /**
@@ -755,8 +923,14 @@ public class FPopover extends StackPane {
     setVisible(true);
     applyCss();
     autosize();
+    double width = getWidth() > 0 ? getWidth() : Math.max(MIN_WIDTH, card.prefWidth(-1));
+    double natural = naturalHeight(width);
+    applySize(width, natural, layer.getHeight() * MAX_HEIGHT_RATIO);
     Point2D point = layer.screenToLocal(screenX, screenY);
-    relocate(point.getX(), point.getY());
+    double height = getHeight() > 0 ? getHeight() : card.getHeight();
+    double x = clamp(point.getX(), EDGE_MARGIN, layer.getWidth() - width - EDGE_MARGIN);
+    double y = clamp(point.getY(), EDGE_MARGIN, layer.getHeight() - height - EDGE_MARGIN);
+    relocate(x, y);
   }
 
   /**
@@ -793,6 +967,9 @@ public class FPopover extends StackPane {
       item.pseudoClassStateChanged(ACTIVE, item == target);
     }
     activeItem = target;
+    if (target != null) {
+      ensureVisible(target);
+    }
   }
 
   /**

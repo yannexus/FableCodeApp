@@ -175,6 +175,26 @@ class AcpSessionServiceTest {
         assertTrue(((AcpSessionService.Event.Models) take()).modes().isEmpty());
     }
 
+    /** {@code usage_update} 透传为上下文用量事件；窗口未知时不下发。 */
+    @Test
+    void reportsContextUsageFromUsageUpdate() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":53000,\"size\":200000,"
+                + "\"cost\":{\"amount\":0.045,\"currency\":\"USD\"}}}}");
+        assertEquals(new AcpSessionService.Event.Usage(53_000, 200_000), take());
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"usage_update\",\"used\":120,\"size\":0}}}");
+        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "unknown window size should be ignored");
+    }
+
     /** 模拟 Agent 的自定义模式列表，ID 不采用客户端原四档名称。 */
     private static String modeConfig(String current) {
         return "[{\"id\":\"team-mode\",\"name\":\"Team mode\",\"category\":\"mode\",\"type\":\"select\","

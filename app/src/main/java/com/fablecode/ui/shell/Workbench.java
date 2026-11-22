@@ -907,6 +907,7 @@ public final class Workbench extends StackPane {
       pane.setAgents(PreviewFixtures.agentPicker());
       pane.setAgentName("OpenCode");
       pane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
+      pane.setContextUsage(PreviewFixtures.contextUsed(), PreviewFixtures.contextSize());
       String[] details = PreviewFixtures.sessionDetails();
       pane.setSessionDetails(details[0], details[1], details[2]);
     }
@@ -2180,8 +2181,34 @@ public final class Workbench extends StackPane {
     sessionPane.setAgents(PreviewFixtures.agentPicker());
     sessionPane.setAgentName("OpenCode");
     sessionPane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
+    sessionPane.setContextUsage(PreviewFixtures.contextUsed(), PreviewFixtures.contextSize());
     String[] details = PreviewFixtures.sessionDetails();
     sessionPane.setSessionDetails(details[0], details[1], details[2]);
+    // 加载态单独一个预览场景：验证四个组件被一行流光文字替代。
+    if ("composer-loading".equals(preview)) {
+      sessionPane.setComposerLoading(true);
+    }
+    // 长模型列表：验证浮层高度上限、内部滚动与选中项自动定位。
+    // 浮层需要在根节点完成布局后展开，所以延后一帧（截图场景配 -Dfablecode.shot.wait）。
+    if ("model-long-list".equals(preview)) {
+      List<String> models = PreviewFixtures.longModelOptions();
+      sessionPane.setModelOptions(models, models.get(models.size() - 1));
+      javafx.application.Platform.runLater(() -> {
+        javafx.scene.Node chip = sessionPane.lookup(".fx-model-chip");
+        if (chip instanceof javafx.scene.control.Button button) {
+          button.fire();
+        }
+      });
+    }
+    // 短菜单：验证只有两条模式 + 说明时不会出现多余滚动条。
+    if ("mode-picker".equals(preview)) {
+      javafx.application.Platform.runLater(() -> {
+        javafx.scene.Node chip = sessionPane.lookup(".fx-mode-chip");
+        if (chip instanceof javafx.scene.control.Button button) {
+          button.fire();
+        }
+      });
+    }
     // 预览 fixture 的详情 id 与列表 id 是两套数据；显式选中第一行，模拟「当前会话已打开」。
     sessionsView.select(PreviewFixtures.sessions().get(0).id());
     if (spec.jump() > 0) {

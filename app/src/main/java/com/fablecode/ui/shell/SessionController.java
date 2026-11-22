@@ -206,7 +206,11 @@ final class SessionController {
         pane.setOnModelSelected(service::selectModel);
         pane.setOnModeSelected(service::selectMode);
         // 有真实项目与可用 Agent 才预加载模型，不需要先发送消息。
-        if (projectRoot != null && !pane.agentName().isBlank()) service.prepareAgent("");
+        // 预加载期间输入器用一行流光文字替代四个芯片，直到 Models 回填完成。
+        if (projectRoot != null && !pane.agentName().isBlank()) {
+            pane.setComposerLoading(true);
+            service.prepareAgent("");
+        }
     }
 
     /**
@@ -293,6 +297,9 @@ final class SessionController {
         pane.setModelOptions(List.of(), "");
         pane.setSessionModes(List.of(), "");
         pane.setSessionId("");
+        // 换 Agent 等于清空上下文：旧用量与旧模型窗口都不再成立。
+        pane.clearContextUsage();
+        pane.setComposerLoading(true);
         service.prepareAgent(agentId);
     }
 
@@ -594,7 +601,10 @@ final class SessionController {
             case AcpSessionService.Event.Models models -> {
                 pane.setModelOptions(models.models(), models.current());
                 pane.setSessionModes(models.modes(), models.currentMode());
+                // Agent / 模型 / 权限三项都到齐，整行流光收起到芯片。
+                pane.setComposerLoading(false);
             }
+            case AcpSessionService.Event.Usage usage -> pane.setContextUsage(usage.used(), usage.size());
             case AcpSessionService.Event.ModeChangeFailed failed ->
                     appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED));
             case AcpSessionService.Event.TextChunk chunk -> {
@@ -1175,6 +1185,8 @@ final class SessionController {
         }
         pane.setAgentActivity(WorkbenchModel.AgentActivity.FAILED, "");
         pane.setState(WorkbenchModel.SessionState.FAILED);
+        // 失败后不能再停在流光加载行：芯片与上下文占位要让用户看到重试入口。
+        pane.setComposerLoading(false);
         saveTranscript();
     }
 

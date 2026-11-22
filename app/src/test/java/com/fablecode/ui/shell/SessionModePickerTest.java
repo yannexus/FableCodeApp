@@ -69,7 +69,12 @@ class SessionModePickerTest {
                 assertFalse(item.lookup(".f-popover-item-icon").isManaged());
             }
             javafx.scene.Parent menu = items.getFirst().getParent();
-            assertEquals(4, menu.getChildrenUnmodifiable().size());
+            // 标题固定在顶部 header，可滚动 body 里只剩两条模式 + 底部说明。
+            assertEquals(3, menu.getChildrenUnmodifiable().size());
+            javafx.scene.Parent header =
+                    (javafx.scene.Parent) pane.getScene().getRoot().lookup(".f-popover-header");
+            assertEquals(I18n.get(I18nKeys.UI_CHAT_MODE_PICKER),
+                    ((javafx.scene.control.Label) header.lookup(".f-popover-title")).getText());
             assertEquals(I18n.get(I18nKeys.UI_CHAT_MODE_FOOT),
                     ((javafx.scene.control.Label) menu.lookup(".fx-mode-foot")).getText());
             for (PopoverItem item : items) {

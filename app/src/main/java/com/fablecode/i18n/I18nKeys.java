@@ -858,9 +858,6 @@ public final class I18nKeys {
     /** About 页：语言取值（首期固定 en-US，仅展示）。 */
     public static final String UI_SETTINGS_ABOUT_LANGUAGE_VALUE = "ui.settings.about.language_value";
 
-    /** About 页：只读徽标。 */
-    public static final String UI_SETTINGS_ABOUT_READONLY = "ui.settings.about.readonly";
-
     /** About 页：第三方许可分区标题。 */
     public static final String UI_SETTINGS_ABOUT_LICENSES = "ui.settings.about.licenses";
 
@@ -1061,6 +1058,13 @@ public final class I18nKeys {
     public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
     /** 输入器：失败提示。 */
     public static final String UI_COMPOSER_HINT_ERROR = "ui.composer.hint_error";
+
+    /** 输入器：Agent / 模型 / 权限加载行（无 Agent 名时）。 */
+    public static final String UI_COMPOSER_LOADING = "ui.composer.loading";
+    /** 输入器：Agent / 模型 / 权限加载行（带 Agent 名）。 */
+    public static final String UI_COMPOSER_LOADING_AGENT = "ui.composer.loading_agent";
+    /** 输入器：上下文计量 tooltip / 无障碍文案。 */
+    public static final String UI_COMPOSER_CONTEXT_TOOLTIP = "ui.composer.context_tooltip";
 
     // ---- Git 面板补充 ----
     /** Git：搜索本地分支。 */

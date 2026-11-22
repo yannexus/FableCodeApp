@@ -11,7 +11,8 @@
 }
 
 .fx-session-head {
-    -fx-padding: 8 24 7 24;
+    /* 左侧只留 8：会话头是 chrome 条，贴近窗口左缘，与页签内容左缘大致对齐 */
+    -fx-padding: 8 24 7 8;
     -fx-min-height: 34;
     -fx-pref-height: 34;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
@@ -145,6 +146,44 @@
 
 /* Agent 模式芯片使用统一中性图标。 */
 .fx-mode-chip-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+
+/* 输入器元数据加载行：一行描述文字，扫光由 FTextShimmer 写到 textFill。 */
+.fx-composer-loading {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-padding: 0 2;
+}
+
+/* 上下文计量：14px 进度环 + 已用 / 总量，紧挨 Send 左侧。 */
+.fx-context-meter {
+    -fx-padding: 0 2 0 0;
+}
+
+.fx-context-label {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-context-ring-track {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-border-strong;
+    -fx-stroke-width: 1.5;
+}
+
+.fx-context-ring-value {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+    -fx-stroke-width: 1.5;
+}
+
+/* 占用到 80% 才换成 warning：正常用量不需要第二套强调色。 */
+.fx-context-meter:warn .fx-context-ring-value {
+    -fx-stroke: -fx-fableui-text-warning;
+}
+
+.fx-context-meter:warn .fx-context-label {
+    -fx-text-fill: -fx-fableui-text-warning;
+}
 
 /* 模式与模型浮层共用的底部说明。 */
 .fx-mode-foot,

@@ -15,7 +15,8 @@ param(
 )
 
 $validScenarios = @(
-    "standard", "long", "running", "jump", "empty", "failed",
+    "standard", "long", "running", "jump", "empty", "failed", "composer-loading", "model-long-list",
+    "mode-picker",
     "no-project", "no-sessions", "notes", "branch-error",
     "permission", "permission-custom", "permission-none", "mode-build", "mode-plan",
     "git", "git-clean", "git-norepo", "tabs", "drawer",
@@ -51,7 +52,11 @@ try {
         "-Dfablecode.home=target\ui-home",
         "-Dfablecode.preview=$Scenario"
     )
-    if ($Shot) { $javaArgs += "-Dfablecode.shot=$Shot" }
+    if ($Shot) {
+        $javaArgs += "-Dfablecode.shot=$Shot"
+        # 长列表 / 展开浮层的预览需要等一帧，再由 shot.wait 出图。
+        if ($Scenario -in @("model-long-list", "mode-picker")) { $javaArgs += "-Dfablecode.shot.wait=400" }
+    }
     if ($Size) { $javaArgs += "-Dfablecode.shot.size=$Size" }
     if ($Scale) { $javaArgs += "-Dfablecode.shot.scale=$Scale" }
     if ($Force) { $javaArgs += "-Dfablecode.shot.force=$Force" }

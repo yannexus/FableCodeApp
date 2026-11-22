@@ -8,7 +8,7 @@
 .chat-body{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 /* 头部只剩一行状态：34 = 18 内容 + 8/7 内边距 + 1 分隔线，比页签栏矮一档 */
 .session-head{
-  position:relative;flex:none;padding:8px 24px 7px;border-bottom:1px solid var(--border);
+  position:relative;flex:none;padding:8px 24px 7px 8px;border-bottom:1px solid var(--border);
 }
 .session-details-pop{width:360px;padding:8px 12px}
 .session-head .meta{
@@ -183,6 +183,12 @@
 .composer-bar{display:flex;align-items:center;gap:8px;padding:2px 8px 8px 12px;position:relative}
 .composer-bar .hint{font-size:12px;color:var(--text-3);white-space:nowrap}
 .composer-bar .spacer{flex:1}
+
+/* 上下文计量：14px 进度环 + 已用 / 总量，紧贴 Send 左侧（数据来自 ACP usage_update）。 */
+.context-meter{display:flex;align-items:center;gap:5px;flex:none;font-size:11px;color:var(--text-2)}
+.ctx-ring{width:14px;height:14px;flex:none}
+.ctx-track{fill:none;stroke:var(--border-strong);stroke-width:1.5}
+.ctx-value{fill:none;stroke:var(--text-2);stroke-width:1.5;stroke-linecap:round}
 
 /* ---------- Composer agent picker (§6.3) ---------- */
 .agent-pop{width:240px;padding:5px}

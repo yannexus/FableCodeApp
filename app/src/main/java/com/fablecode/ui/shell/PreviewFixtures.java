@@ -75,6 +75,25 @@ public final class PreviewFixtures {
     return MODEL_OPTIONS;
   }
 
+  /** 原型上下文占用（token）。 */
+  public static int contextUsed() {
+    return 48_200;
+  }
+
+  /** 原型上下文窗口（token）。 */
+  public static int contextSize() {
+    return 200_000;
+  }
+
+  /** 长模型列表预览：验证浮层高度上限、内部滚动与选中项定位。 */
+  public static List<String> longModelOptions() {
+    java.util.ArrayList<String> models = new java.util.ArrayList<>();
+    for (int i = 0; i < 40; i++) {
+      models.add(i % 2 == 0 ? "magpie/qoder-cn/model-" + i : "magpie/auto/model-" + i);
+    }
+    return List.copyOf(models);
+  }
+
   /**
    * 工具类禁止实例化。
    */
