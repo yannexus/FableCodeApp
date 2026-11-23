@@ -61,6 +61,16 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-23 · 图片预览窗口可缩放（FxDialog 完善）**：`FxDialog.resizable(true)` 现自动让标题栏显示最大化 / 还原按钮（`FTitleBar` 的 `maximizeButton` 可见性联动），固定尺寸对话框始终不显示；新增 `FxDialog.modal(boolean)`（默认 true，modal 下不显示最小化，非 modal 才恢复）。配套 `FxDialogTest` 新增两项回归（`resizableTogglesMaximizeButtonVisibility`、`modalTogglesMinimizeVisibility`）。理由：预览窗口要可缩放就必须有最大化入口；modal / resizable 两条开关由窗口层统一表达。权衡：modal 只影响 titlebar 最小化可见性与 stage modality，confirm 类对话框仍默认固定尺寸。
+- **2026-11-23 · §6.4 图片预览窗口可缩放**：§6.4 浮层一节补充「图片预览是 owned 模态子窗口
+  （`FxDialog.Size.WIDE`）」与「缩放责任归窗口层」：用户要缩放的是对话框本身（`FxDialog.resizable` +
+  `minSize` + `contentFill`），图片内容只按可用区域等比适应、不放大超过 100%。理由：用户反馈「预览
+  图片支持缩放」最初理解错了对象（图片本身滚轮缩放），澄清后是窗口缩放；权衡：不保留图片层级
+  滚轮缩放，避免两套缩放语义。
+- **2026-11-23 · §6.2 图片附件缩略图尺寸收紧**：输入器待发送条的 `FImageThumb` 显示宽高收紧
+  至 `96×64`（历史用户消息里的 `160×100` 保持），删除角标高 18 → 14、图标 13 → 10、padding 清零、
+  距缩略图边缘 2；删除按钮 BARE 变体与状态栏 Git 按钮同款。理由：缩略图与「删除」角标在输入器
+  里显得过大；权衡：历史消息保持原尺寸、不影响阅读。
 - **2026-11-17 · §11.2 / §12 框架边界**：§11.2 明确组件默认文案走 `FxStrings`（宿主注入 `I18n`），
   组件不再直接依赖 `I18nKeys`；§12 样式分层补上可执行边界——`base.css` 只允许 `f-*`、页面类 `.fx-*`
   全部归 `pages/*.css`，主题统一由 `FxTheme.install/apply` 装载，运行模式统一由 `FxTestMode` 表达。

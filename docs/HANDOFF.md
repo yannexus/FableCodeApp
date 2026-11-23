@@ -1,5 +1,23 @@
 # FableCode 交接报告
 
+## 图片附件尺寸收紧 + 预览窗口可缩放（2026-11-23）
+
+- 用户反馈：① 输入器图片缩略图太大、关闭按钮太大；② 图片预览窗口要支持缩放。
+- 修复：输入器待发送条缩略图收紧 `120×80` → `96×64`（历史消息里的 `160×100` 保持不变）；删除角标收紧
+  高 18 → 14、图标 13 → 10、padding 清零、距缩略图边缘 2，BARE 变体与状态栏 Git 按钮一致。
+  预览：新增 `FImagePreview`（`app/src/main/java/com/fablecode/ui/components/`），预览弹窗
+  `FxDialog.Size.WIDE` + `resizable(true)`（`minSize(360, 260)` + `contentFill(true)`）。
+  `FImagePreview` 按可用区域等比适应且**不放大超过 100%**；缩放全部由窗口层承担（拖拽边缘 / 不放大）。
+  - 文件名信息：从正文头部副标题（`attachment.name()`）移出，改挂到 title bar 中部
+    （`FTitleBar.setCenterContent(Pane)`）；`FxDialog` 副标题传 `null`（不显示文件名行）。
+  删除按钮加 2px 边距，避免紧贴边框。
+- 验收：截图 `target/smoke/composer-images.png`、`image-preview.png`、`image-preview-dialog1.png`；
+  单图不放大、缩略图尺寸断言 `96×64` / 删除角标存在、预览弹窗可缩放 + 内容撑满（`FImagePreviewTest`）
+  均通过；`mvn -o test` 相关用例通过；`check-i18n.ps1`、`git diff --check` 待跑。
+- 未覆盖：真窗口人工拖拽缩放、真实粘贴截图、高 DPI。
+- 配套完善：`FxDialog` 新增 `modal(boolean)`（默认 true，modal 下不显示最小化）；`resizable(true)` 现自动显示标题栏最大化 / 还原按钮（`FTitleBar` 可见性联动），固定尺寸对话框不显示。新增 `FxDialogTest` 两项回归（`resizableTogglesMaximizeButtonVisibility`、`modalTogglesMinimizeVisibility`）。
+- 本轮补充：`FImageThumb.showPreview` 把文件名从 dialog 副标题移到 title bar 中部（`FTitleBar.setCenterContent`），正文不再显示文件名行；截图 `target/smoke/image-preview-dialog1.png` 随之重出。
+
 ## macOS 试用 fat 包（2026-11-23）
 
 - 需求：用 Maven 打一个可运行 fat jar，发给朋友在 Mac 上试用。

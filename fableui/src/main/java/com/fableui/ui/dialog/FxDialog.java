@@ -195,15 +195,39 @@ public final class FxDialog {
   /** 是否允许用户拖拽边缘调整窗口大小；默认固定，避免确认框被拉成畸形。 */
   private boolean resizable;
 
+  /** 可缩放时的最小窗口宽（{@code <= 0} 表示用首显宽度）。 */
+  private double minWidth;
+
+  /** 可缩放时的最小窗口高（{@code <= 0} 表示用 {@link #MIN_HEIGHT}）。 */
+  private double minHeight;
+
+  /** 正文是否撑满窗口高度（默认按内容高度排版，超出滚动）。 */
+  private boolean contentFill;
+
+  /** 是否 modal 打开（默认 true；modal 时标题栏不显示最小化）。 */
+  private boolean modal = true;
+
   /**
-   * 构造。
+   * 构造（modal，对话框默认）。
    *
    * @param titleText    标题（同时写窗口标题与标题栏）
    * @param subtitleText 副标题（可为 null）
    */
   private FxDialog(String titleText, String subtitleText) {
+    this(titleText, subtitleText, true);
+  }
+
+  /**
+   * 构造（按 modal 决定 modality；{@code false} 表示非 modal）。
+   *
+   * @param titleText    标题（同时写窗口标题与标题栏）
+   * @param subtitleText 副标题（可为 null）
+   * @param modal        是否 modal
+   */
+  private FxDialog(String titleText, String subtitleText, boolean modal) {
     stage = new Stage();
-    stage.initModality(Modality.WINDOW_MODAL);
+    stage.initModality(modal ? Modality.WINDOW_MODAL : Modality.NONE);
+    this.modal = modal;
     // 默认固定尺寸：确认类对话框拉伸只会破坏排版；需要拉伸的表单显式 resizable(true)。
     stage.setResizable(false);
     // EXTENDED 必须在 show 之前设：设晚了系统标题栏会一直留着（与 FxWindow 的约定一致）
@@ -212,9 +236,9 @@ public final class FxDialog {
     shell = (BorderPane) window.scene().getRoot();
     shell.getStyleClass().add("f-dialog-window");
     window.title(titleText == null ? "" : titleText);
-    // 对话框只留关闭：没有最小化的意义，最大化交给「可调整大小」自己解决
-    window.titleBar().setMinimizeVisible(false);
-    window.titleBar().setMaximizeVisible(false);
+    // 对话框默认 modal + 固定尺寸：没有最小化与最大化的意义；modal / resizable 开关由后续显式调用切换（默认 true / false）。
+    window.titleBar().setMinimizeVisible(!modal);
+    window.titleBar().setMaximizeVisible(resizable);
 
     iconSlot.getStyleClass().addAll("f-dialog-icon", "f-dialog-icon-accent");
     iconSlot.setMinSize(28, 28);
@@ -349,8 +373,10 @@ public final class FxDialog {
   /**
    * 设置是否允许拖拽窗口边缘调整大小。
    *
-   * <p>默认 {@code false}：确认框 / 提示框拉伸只会破坏排版。表单类对话框可以显式打开，
-   * 正文仍会在窗口内滚动。</p>
+   * <p>默认 {@code false}：确认框 / 提示框拉伸只会破坏排版。表单类对话框可以显式打开，正文仍会在窗口内滚动。</p>
+   *
+   * <p>打开后标题栏显示最大化 / 还原按钮（{@code FxWindow} 的 {@code StageStyle#EXTENDED} 内自绘标题栏
+   * 接管 {@code HEADER_MAXIMIZE}）；固定尺寸的对话框始终不显示。</p>
    *
    * @param value true 表示可缩放
    * @return this
@@ -358,6 +384,68 @@ public final class FxDialog {
   public FxDialog resizable(boolean value) {
     resizable = value;
     stage.setResizable(value);
+    // 可缩放才有最大化；固定尺寸的对话框不显示。
+    window.titleBar().setMaximizeVisible(value);
+    return this;
+  }
+
+  /**
+   * 设置是否以 modal（阻断交互）打开。
+   *
+   * <p>默认 {@code true}。modal 窗口不显示最小化按钮（最小化 / 恢复是系统任务栏语义，对话框内没有）；
+   * 非 modal（{@code Modality.NONE}）才恢复最小化可见。</p>
+   *
+   * @param value true 表示 modal；false 表示非 modal
+   * @return this
+   */
+  public FxDialog modal(boolean value) {
+    modal = value;
+    // Stage 的 modality 由 initModality 初始化，这里跟随开关重设（show 之前可调）。
+    stage.initModality(value ? Modality.WINDOW_MODAL : Modality.NONE);
+    // modal 下最小化无意义；非 modal 才让用户看到最小化。
+    window.titleBar().setMinimizeVisible(!modal);
+    return this;
+  }
+
+  /**
+   * 是否以 modal 打开。
+   *
+   * @return true 表示 modal
+   */
+  public boolean isModal() {
+    return modal;
+  }
+
+  /**
+   * 设置可缩放时的最小窗口尺寸。
+   *
+   * <p>默认下限是首显宽度 / {@link #MIN_HEIGHT}，只允许往大拉；预览类内容需要往小拉时显式给更小的值。</p>
+   *
+   * @param width  最小宽（{@code <= 0} 表示用首显宽度）
+   * @param height 最小高（{@code <= 0} 表示用默认下限）
+   * @return this
+   */
+  public FxDialog minSize(double width, double height) {
+    minWidth = width;
+    minHeight = height;
+    return this;
+  }
+
+  /**
+   * 正文是否撑满窗口高度。
+   *
+   * <p>默认 {@code false}：正文按内容高度排版，超出在窗口内滚动。图片预览这类「内容跟着窗口缩放」的
+   * 正文需要撑满，否则拉大窗口只会多出空白。</p>
+   *
+   * @param value true 表示撑满
+   * @return this
+   */
+  public FxDialog contentFill(boolean value) {
+    contentFill = value;
+    scroll.setFitToHeight(value);
+    for (Node node : content.getChildren()) {
+      VBox.setVgrow(node, value ? Priority.ALWAYS : null);
+    }
     return this;
   }
 
@@ -378,6 +466,9 @@ public final class FxDialog {
    */
   public FxDialog setContent(Node node) {
     content.getChildren().setAll(node == null ? new Node[0] : new Node[] {node});
+    if (contentFill && node != null) {
+      VBox.setVgrow(node, Priority.ALWAYS);
+    }
     return this;
   }
 
@@ -390,6 +481,9 @@ public final class FxDialog {
   public FxDialog addContent(Node node) {
     if (node != null) {
       content.getChildren().add(node);
+      if (contentFill) {
+        VBox.setVgrow(node, Priority.ALWAYS);
+      }
     }
     return this;
   }
@@ -520,8 +614,9 @@ public final class FxDialog {
     stage.setHeight(height + WINDOW_INSET_Y);
     if (resizable) {
       // 下限防止把表单压到不可用；固定尺寸的对话框不需要（也不应允许）改大小。
-      stage.setMinWidth(stage.getWidth());
-      stage.setMinHeight(Math.min(MIN_HEIGHT, stage.getHeight()));
+      // 预览类内容可以显式给更小的下限，让窗口也能往小拉。
+      stage.setMinWidth(minWidth > 0 ? minWidth : stage.getWidth());
+      stage.setMinHeight(Math.min(minHeight > 0 ? minHeight : MIN_HEIGHT, stage.getHeight()));
     }
     stage.setResizable(resizable);
 

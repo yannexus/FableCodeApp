@@ -20,7 +20,8 @@
 - [x] 发送：文本为空但有图片仍可发送；`AcpClient.prompt()` 构造 text + image ContentBlock，`data` 为 base64。
 - [x] 展示 / 持久化：待发送缩略图可删除；已发送图片在用户消息正文之前；图片写 `data/attachments/`（内容摘要命名），会话快照只存引用，日志不记 base64。
 - [x] 验证：`ClipboardImagesTest`、`AcpPromptImageTest`、`SessionPaneImagePasteTest`、`SessionTranscriptStoreAttachmentTest`；全量测试见当日 `.mem`。
-- [x] 用户复测三项修正：剪贴板读取优先 AWT `imageFlavor`（截图工具 DIB 最可靠），JavaFX `Clipboard.getImage()` 作 fallback，避免缩略图发黑；缩略图删除按钮改 BARE 变体（同状态栏 Git 按钮，无边无底）；双击缩略图（待发送与历史消息）打开只读大图预览。缩略图尺寸 96×64 → 120×80。
+- [x] 用户复测三项修正：剪贴板读取优先 AWT `imageFlavor`（截图工具 DIB 最可靠），JavaFX `Clipboard.getImage()` 作 fallback，避免缩略图发黑；缩略图删除按钮改 BARE 变体（同状态栏 Git 按钮，无边无底）；双击缩略图（待发送与历史消息）打开只读大图预览。缩略图尺寸 120×80 → **96×64**（输入器），历史消息的 160×100 保持不变。
+- [x] 预览窗口可缩放：预览弹窗 `FxDialog.Size.WIDE` 改 `resizable(true)` + `contentFill(true)`，`FImagePreview` 按可用区域等比适应不放大超 100%；缩放由窗口层承担。
 - [ ] 真窗口人工走查：真实截图粘贴、多图 / 超大图、无图片能力 Agent 的提示观感。
 - [ ] 后续可选：添加图片按钮（文件选择器）、拖拽文件到输入框。
 

@@ -58,7 +58,12 @@ class SessionPaneImagePasteTest {
             // 双击缩略图应打开预览（离屏模式下 FxDialog 只登记不弹窗），不能抛异常。
             var thumbs = pane.lookupAll(".fx-image-thumb");
             assertEquals(1, thumbs.size());
-            thumbs.iterator().next().fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED,
+            var thumb = thumbs.iterator().next();
+            // 输入器缩略图收小到 96×64（历史消息里的 160×100 不受影响）。
+            assertEquals(96, thumb.prefWidth(-1), 1e-6);
+            assertEquals(64, thumb.prefHeight(-1), 1e-6);
+            assertEquals(1, pane.lookupAll(".fx-image-thumb-remove").size());
+            thumb.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED,
                     0, 0, 0, 0, MouseButton.PRIMARY, 2,
                     false, false, false, false,
                     true, false, false, true, false, false, null));

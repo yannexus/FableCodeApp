@@ -528,12 +528,26 @@ public final class SessionPane extends VBox {
     }
   }
 
+  /**
+   * 预览专用：直接放入待发送图片，验证缩略图尺寸与删除角标。
+   *
+   * @param images 图片列表
+   */
+  void previewPendingImages(List<ImageAttachment> images) {
+    if (images == null || images.isEmpty()) {
+      return;
+    }
+    pendingImages.addAll(images);
+    refreshImageStrip();
+    updateComposer();
+  }
+
   /** 重建待发送图片缩略图条。 */
   private void refreshImageStrip() {
     imageStrip.getChildren().clear();
     for (int index = 0; index < pendingImages.size(); index++) {
       ImageAttachment image = pendingImages.get(index);
-      imageStrip.getChildren().add(new FImageThumb(image, 120, 80,
+      imageStrip.getChildren().add(new FImageThumb(image, 96, 64,
           () -> {
             pendingImages.remove(image);
             refreshImageStrip();

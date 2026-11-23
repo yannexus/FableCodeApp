@@ -20,6 +20,7 @@ import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIcon;
+import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FSidePanel;
@@ -2209,6 +2210,17 @@ public final class Workbench extends StackPane {
           button.fire();
         }
       });
+    }
+    // 输入器图片条：验证 96×64 缩略图与 14px 删除角标。
+    if ("composer-images".equals(preview)) {
+      sessionPane.previewPendingImages(java.util.List.of(
+          PreviewFixtures.previewImage(), PreviewFixtures.previewImage()));
+    }
+    // 图片预览：验证适应窗口、缩放工具条与拖拽平移的静态外观。
+    if ("image-preview".equals(preview)) {
+      javafx.application.Platform.runLater(() -> FImageThumb.showPreview(
+          PreviewFixtures.previewImage(),
+          sessionPane.getScene() == null ? null : sessionPane.getScene().getWindow()));
     }
     // 预览 fixture 的详情 id 与列表 id 是两套数据；显式选中第一行，模拟「当前会话已打开」。
     sessionsView.select(PreviewFixtures.sessions().get(0).id());

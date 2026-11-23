@@ -449,6 +449,13 @@
 - **坑（2026-11-22，HB-057）**：`ScrollPane` 算 pref 高度时向内容要高度**不传宽度**，`wrapText` 的模式脚注按单行 75px 量、实际两行 105px，短菜单也出滚动条。修法：按真实内容宽度直接量 `body.prefHeight(width)` / `header.prefHeight(width)`，显式设置滚动层 `min/pref/max`，短内容留 1px 余量。看到「只差一行 / 30px」先量 `content` 与 `viewport`，别先怀疑取整。
 - 基线：`fableui` **70 项 / 0 失败**，`app` **290 项 / 0 失败 / 0 错误 / 0 跳过**；i18n 与 diff whitespace 通过。未覆盖：真窗口滚轮 / 键盘 / 三档缩放、浅色主题、真实 `usage_update` 时机与超长模型列表交互；分支浮层搜索与列表同处滚动区，长列表会滚出。
 
+## 2026-11-23 · 图片附件 UI 收紧与预览窗口可缩放（当前状态）
+
+- **输入器缩略图**：待发送条 `FImageThumb` 展示尺寸收紧为 `96×64`（历史用户消息里的 `160×100` 保持）；删除角标收紧高 14 / 图标 10 / padding 0 / 距缩略图边缘 2（BARE 变体同状态栏 Git 按钮）。
+- **图片预览**：用户澄清「缩放」指**对话框本身**（窗口层），不是图片内容的滚轮缩放。实现为 `FxDialog.Size.WIDE` + `resizable(true)`（`minSize(360,260)` + `contentFill(true)`）+ 新 `FImagePreview`（按可用区域等比适应、不放大超过 100%）。
+- **变更点**：`FxDialog` 新增 `minSize(double,double)` / `contentFill(boolean)`；删除了预览内的滚轮 / 按钮 / 双击切换缩放，对应的 i18n key（`ui.image.zoom_*`）与 `LucideIcon.MAXIMIZE` 字形一并删除。
+- **验收**：app 相关用例（`FImagePreviewTest`、`SessionPaneImagePasteTest`）通过；离屏截图 `target/smoke/composer-images.png`、`image-preview.png`、`image-preview-dialog1.png`。真窗口人工拖拽缩放未覆盖。
+
 ## 2026-11-23 · macOS 试用 fat 包（试用形态）
 
 - **构建入口**：`app/pom.xml` 的 `fat-jar` profile + 根 POM `pluginManagement` 的 `maven-shade-plugin` 3.6.0。单 jar 合并 app / fableui / JavaFX / Jackson，主类 `com.fablecode.App`，合并 `META-INF/services`，排除 `module-info.class` 与签名文件。`-Dfat.jar.name` 控产物名，`-Djavafx.platform` 选原生库。

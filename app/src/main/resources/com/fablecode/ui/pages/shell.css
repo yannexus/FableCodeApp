@@ -146,9 +146,22 @@
     -fx-text-alignment: center;
 }
 
-/* BARE 变体已经无边无底；这里只把状态栏按钮的 20px 高度收到缩略角标尺寸。 */
+/* BARE 变体已经无边无底；这里只把状态栏按钮的 20px 高度收到缩略角标尺寸。
+ * 空文字 + GRAPHIC_ONLY，padding 清零后按钮就是 14×14 的角标；图标单独缩到 10。 */
 .fx-image-thumb-remove {
-    -fx-fableui-button-height: 18;
+    -fx-fableui-button-height: 14;
+    -fx-padding: 0;
+}
+
+.fx-image-thumb-remove .fx-status-icon {
+    -fx-fableui-icon-size: 10;
+}
+
+/* ---------- 图片预览（FImagePreview） ---------- */
+/* 预览窗口可缩放，图片按可用区域等比适应；这里只负责底色。 */
+.fx-image-preview {
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-background-radius: 6;
 }
 
 

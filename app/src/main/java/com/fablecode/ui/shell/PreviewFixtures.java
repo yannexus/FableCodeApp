@@ -2,6 +2,8 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
+import com.fablecode.attachment.ClipboardImages;
+import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.conversation.ApprovalOption;
@@ -27,6 +29,13 @@ import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 
 import java.util.List;
 import java.util.Map;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.WritableImage;
+import javafx.scene.paint.Color;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
+import javafx.scene.paint.Stop;
 
 /**
  * 预览用的界面 fixture。
@@ -83,6 +92,37 @@ public final class PreviewFixtures {
   /** 原型上下文窗口（token）。 */
   public static int contextSize() {
     return 200_000;
+  }
+
+  /**
+   * 图片预览场景的样例图：渐变底 + 网格 + 同心圆，放大 / 缩小时细节可辨认。
+   *
+   * @return 图片附件；编码失败时为 null
+   */
+  public static ImageAttachment previewImage() {
+    Canvas canvas = new Canvas(960, 600);
+    GraphicsContext graphics = canvas.getGraphicsContext2D();
+    graphics.setFill(new LinearGradient(0, 0, 1, 1, true, CycleMethod.NO_CYCLE,
+        new Stop(0, Color.web("#2B2F3A")), new Stop(1, Color.web("#4A3F6B"))));
+    graphics.fillRect(0, 0, 960, 600);
+    graphics.setStroke(Color.web("#7B7FF6", 0.45));
+    graphics.setLineWidth(1);
+    for (int x = 0; x <= 960; x += 48) {
+      graphics.strokeLine(x, 0, x, 600);
+    }
+    for (int y = 0; y <= 600; y += 48) {
+      graphics.strokeLine(0, y, 960, y);
+    }
+    graphics.setStroke(Color.web("#E6E7EA"));
+    graphics.setLineWidth(6);
+    for (int radius = 60; radius <= 240; radius += 60) {
+      graphics.strokeOval(480 - radius, 300 - radius, radius * 2.0, radius * 2.0);
+    }
+    graphics.setFill(Color.web("#7B7FF6"));
+    graphics.fillOval(456, 276, 48, 48);
+    WritableImage image = canvas.snapshot(null, null);
+    ClipboardImages.Result result = ClipboardImages.fromFx(image);
+    return result.ok() ? result.image() : null;
   }
 
   /** 长模型列表预览：验证浮层高度上限、内部滚动与选中项定位。 */

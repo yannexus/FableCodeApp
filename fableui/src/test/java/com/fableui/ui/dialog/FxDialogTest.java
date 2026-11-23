@@ -45,4 +45,33 @@ class FxDialogTest {
             assertTrue(box.isResizable());
         });
     }
+
+    /** 可缩放的对话框才显示最大化按钮；固定尺寸的不显示。 */
+    @Test
+    void resizableTogglesMaximizeButtonVisibility() throws Exception {
+        FxTestHarness.run(() -> {
+            FxDialog dialog = FxDialog.of("Title", "Message");
+            assertFalse(dialog.window().titleBar().maximizeButton().isVisible());
+            dialog.resizable(true);
+            assertTrue(dialog.window().titleBar().maximizeButton().isVisible());
+            dialog.resizable(false);
+            assertFalse(dialog.window().titleBar().maximizeButton().isVisible());
+        });
+    }
+
+    /** modal 对话框不显示最小化；非 modal 才显示。 */
+    @Test
+    void modalTogglesMinimizeVisibility() throws Exception {
+        FxTestHarness.run(() -> {
+            FxDialog dialog = FxDialog.of("Title", "Message");
+            assertTrue(dialog.isModal());
+            assertFalse(dialog.window().titleBar().minimizeButton().isVisible());
+            dialog.modal(false);
+            assertFalse(dialog.isModal());
+            assertTrue(dialog.window().titleBar().minimizeButton().isVisible());
+            dialog.modal(true);
+            assertTrue(dialog.isModal());
+            assertFalse(dialog.window().titleBar().minimizeButton().isVisible());
+        });
+    }
 }

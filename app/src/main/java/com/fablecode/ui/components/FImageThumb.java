@@ -6,14 +6,17 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.dialog.FxDialog;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Window;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -79,6 +82,8 @@ public final class FImageThumb extends StackPane {
             removeButton.setAccessibleText(I18n.get(I18nKeys.UI_IMAGE_REMOVE));
             removeButton.setOnAction(event -> onRemove.run());
             StackPane.setAlignment(removeButton, Pos.TOP_RIGHT);
+            // 角标离缩略图边缘留 2px，避免紧贴边框显得过大。
+            StackPane.setMargin(removeButton, new Insets(2));
             getChildren().add(removeButton);
         }
 
@@ -103,14 +108,40 @@ public final class FImageThumb extends StackPane {
 
     /** 打开只读大图预览（模态，继承宿主样式）。 */
     private void preview() {
-        ImageView view = new ImageView(new javafx.scene.image.Image(
-                new ByteArrayInputStream(attachment.bytes())));
-        view.setPreserveRatio(true);
-        view.setFitWidth(600);
-        view.setFitHeight(600);
-        FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_IMAGE_PREVIEW_TITLE),
-                attachment.name()).size(FxDialog.Size.WIDE).setContent(view);
-        javafx.stage.Window owner = getScene() == null ? null : getScene().getWindow();
+        Window owner = getScene() == null ? null : getScene().getWindow();
+        showPreview(attachment, owner);
+    }
+
+    /**
+     * 打开图片预览窗口（可缩放）。
+     *
+     * <p>抽成静态方法是为了让预览场景（离屏截图 / 验收）复用同一套窗口与缩放组件，
+     * 不在别处另拼一个只有静态图片的弹窗。</p>
+     *
+     * @param attachment 图片附件
+     * @param owner      宿主窗口，可为 null
+     */
+    public static void showPreview(ImageAttachment attachment, Window owner) {
+        if (attachment == null || !attachment.isAvailable()) {
+            return;
+        }
+        Image image;
+        try (InputStream input = new ByteArrayInputStream(attachment.bytes())) {
+            image = new Image(input);
+        } catch (Exception e) {
+            return;
+        }
+        FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_IMAGE_PREVIEW_TITLE), null)
+            .size(FxDialog.Size.WIDE)
+            .resizable(true)
+            .minSize(360, 260)
+            .contentFill(true)
+            .setContent(new FImagePreview(image));
+        // 文件名只进标题栏中部，正文不再显示文件名副标题。center content 用裸 Label（Pane 包一层后
+        // HeaderBar 不按 CENTER 居中，裸 Label 才会被正确置中）。
+        Label fileName = new Label(attachment.name());
+        fileName.getStyleClass().add("f-title-text");
+        dialog.window().titleBar().setCenterContent(fileName);
         dialog.show(owner);
     }
 }

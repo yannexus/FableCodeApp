@@ -258,6 +258,15 @@ public final class FTitleBar extends HeaderBar {
   }
 
   /**
+   * 取最小化按钮（验证与主题核对用）。
+   *
+   * @return 最小化按钮
+   */
+  public FTitleBarButton minimizeButton() {
+    return minimizeButton;
+  }
+
+  /**
    * 取最大化按钮（验证与主题核对用）。
    *
    * @return 最大化按钮
