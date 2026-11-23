@@ -1,5 +1,19 @@
 # FableCode 交接报告
 
+## macOS 试用 fat 包（2026-11-23）
+
+- 需求：用 Maven 打一个可运行 fat jar，发给朋友在 Mac 上试用。
+- 构建：根 POM 集中管理 `maven-shade-plugin` 3.6.0；`app/pom.xml` 新增 `fat-jar` profile（单 jar 合并 app / fableui / JavaFX / Jackson，`Main-Class=com.fablecode.App`，排除 `module-info.class` 与签名文件，合并 `META-INF/services`）。命令：`mvn -Pfat-jar -Djavafx.platform=mac-aarch64 -Dfat.jar.name=fablecode-0.1.0-mac-arm64 -DskipTests package`，Intel 用 `-Djavafx.platform=mac`。
+- 产物：`app/target/fablecode-0.1.0-mac-arm64.jar` / `-mac-x64.jar`（各约 12.3 MB，内含 `libglass.dylib`、`libprism_mtl.dylib` 等 8 个原生库）；`dist/FableCode-mac-0.1.0/` 内含两份 jar、`README-mac.md`、按 `uname -m` 选 jar 的 `start-mac.command`、`acp.example.json`，并已压成 `dist/FableCode-mac-0.1.0.zip`（22.3 MB，gitignored）。
+- 验证：同 profile 用 `-Djavafx.platform=win` 打出的 Windows fat 包真实启动 10 秒未退出，settings 正常加载；mac 包只做结构核对（主类、8 个 `.dylib`、无 `.dll` / `module-info`），**未在 Mac 真机运行**。
+- 限制：fat 包不含 JDK，目标机需 JDK 25；未签名 / 未公证，首次启动需右键打开或 `xattr -dr com.apple.quarantine`；OpenCode CLI 仍需自行安装并在设置页添加 Agent（或复制 `acp.example.json` 到 `~/.fablecode/acp/`）。
+- 构建备注：OpenJFX 的 Intel Mac 分类 jar 在 aliyun 镜像缺失，打包时用临时 settings 直连 Maven Central（`-gs` + `-s` 同时覆盖全局镜像）；arm64 分类 jar 可走原镜像。
+
+## 文档校正：文件预览虚拟化状态（2026-11-23）
+
+- 文件预览虚拟化实际已在 2026-11-16 落地（`app/src/main/java/com/fablecode/ui/shell/CodeLinesView.java` + `FilePane.java`），但 `.mem/MEMORY.md` 的阶段 B「剩余项」与 `.agents/TODO.md` 的 2026-11-13 段落仍标为未完成，本轮只改文档：删掉 MEMORY 的滞后表述，TODO 条目改为 `[x]` 并指向实现文件。
+- 未改代码、未跑测试。虚拟化范围仍限于行节点（整份文件一次性读入内存，行节点滚动时重建而非复用）；真窗口滚动惯性、高 DPI、超长单行裁切的人工走查仍未做。
+
 ## 上下文计量 / 输入器加载态 / 浮层滚动（2026-11-22）
 
 - 用户连续四轮反馈并已全部落地：① Settings/About 的 Language 行颜色与 Read-only 徽标；② 会话头 Agent 状态离左缘太远；③ 输入器缺少上下文用量，四个组件加载时没有统一反馈；④ 模型浮层高出屏幕、短菜单却出现滚动条。

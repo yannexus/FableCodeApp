@@ -13,7 +13,7 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 | `fableui` | 可复用 JavaFX 框架（`com.fableui.ui.*`）：`FxWindow` + `core` / `components`（37 个通用件）/ `theme` / `layout`（`FFlex` / `FWrapRow` / `FGrid` + `FSplitter`）/ `dialog` / `titlebar`，自带主题 CSS 与图标着色默认层 | JavaFX |
 | `app` | 应用层（`com.fablecode.*`）：入口、ACP / Git / 会话 / 设置 / 日志 / 工作区、`ui.shell` / `ui.conversation`、应用专用组件（消息 / 代码块 / 文件树 / 抽屉 / 图标）、页面样式与 i18n 资源 | `fableui`、Jackson |
 
-依赖方向固定为 `app` → `fableui`；框架源码不得出现任何 `com.fablecode` 引用（Maven 依赖方向 + `UiFrameworkBoundaryTest` 双重守卫）。构建在仓库根执行 `mvn -o package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`）。
+依赖方向固定为 `app` → `fableui`；框架源码不得出现任何 `com.fablecode` 引用（Maven 依赖方向 + `UiFrameworkBoundaryTest` 双重守卫）。构建在仓库根执行 `mvn -o package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`）。需要单文件可运行的 fat 包时用 `mvn -Pfat-jar -Djavafx.platform=<平台> package`（平台为 `win` / `mac-aarch64` / `mac` / `linux`，见 `app/pom.xml` 的 `fat-jar` profile；macOS 版还需目标机安装 JDK 25）。
 
 ## 特性
 

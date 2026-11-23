@@ -16,9 +16,77 @@
   <name>FableCode Application</name>
   <description>应用层：入口、ACP 客户端、Git / 会话 / 设置服务与工作台页面</description>
 
+  <properties>
+    <!-- fat 包文件名：按目标平台覆盖，例如 -Dfat.jar.name=fablecode-0.1.0-mac-arm64 -->
+    <fat.jar.name>fablecode-${project.version}</fat.jar.name>
+  </properties>
+
   <build>
     <finalName>fablecode-${project.version}</finalName>
   </build>
+
+  <profiles>
+    <!--
+      可运行 fat 包（单 jar，含 JavaFX 原生库）。
+      用法：mvn -Pfat-jar -pl app -am package
+        跨平台打包时用 -Djavafx.platform=<平台> 指定 JavaFX 原生库：
+          mac-aarch64  Apple Silicon Mac
+          mac          Intel Mac
+          win          Windows x64
+          linux        Linux x64
+      产物：app/target/${fat.jar.name}.jar，直接 java -jar 启动。
+      注意：不要把多个平台的原生库打进同一个 jar，文件名会互相覆盖。
+    -->
+    <profile>
+      <id>fat-jar</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-shade-plugin</artifactId>
+            <executions>
+              <execution>
+                <phase>package</phase>
+                <goals>
+                  <goal>shade</goal>
+                </goals>
+                <configuration>
+                  <createDependencyReducedPom>false</createDependencyReducedPom>
+                  <!-- 同名 jar 直接覆盖，便于脚本重复打包 -->
+                  <finalName>${fat.jar.name}</finalName>
+                  <transformers>
+                    <!-- 合并 META-INF/services，JavaFX / Jackson 的 SPI 才不会丢 -->
+                    <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                    <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                      <mainClass>com.fablecode.App</mainClass>
+                      <manifestEntries>
+                        <Implementation-Title>FableCode</Implementation-Title>
+                        <Implementation-Version>${project.version}</Implementation-Version>
+                      </manifestEntries>
+                    </transformer>
+                  </transformers>
+                  <filters>
+                    <filter>
+                      <artifact>*:*</artifact>
+                      <excludes>
+                        <!-- 模块化描述在 classpath 模式下无用，且多个 jar 会冲突 -->
+                        <exclude>module-info.class</exclude>
+                        <exclude>META-INF/versions/*/module-info.class</exclude>
+                        <!-- 签名文件：重打包后校验必然失败 -->
+                        <exclude>META-INF/*.SF</exclude>
+                        <exclude>META-INF/*.DSA</exclude>
+                        <exclude>META-INF/*.RSA</exclude>
+                      </excludes>
+                    </filter>
+                  </filters>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 
   <dependencies>
     <!-- UI 框架（含主题 CSS 资源） -->

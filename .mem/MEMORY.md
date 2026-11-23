@@ -16,7 +16,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
-- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型场景（`small` / `project` 除外）均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 已基本落地**：会话服务接线（2026-11-09）、权限往返（2026-11-10）、真实数据源与设置页读写 / 会话索引（2026-11-10）、历史会话恢复（2026-11-11）、流式追底与 Jump to latest（2026-11-11）、Git 自动刷新与分支切换（2026-11-11）均已接通；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**剩余项**：文件预览虚拟化、会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查（见 `.agents/TODO.md`）。
+- **阶段 A（界面全量落地）已完成（2026-11-06）**：原型场景（`small` / `project` 除外）均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 已基本落地**：会话服务接线（2026-11-09）、权限往返（2026-11-10）、真实数据源与设置页读写 / 会话索引（2026-11-10）、历史会话恢复（2026-11-11）、流式追底与 Jump to latest（2026-11-11）、Git 自动刷新与分支切换（2026-11-11）均已接通；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**剩余项**：会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查（见 `.agents/TODO.md`）。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -448,4 +448,12 @@
 - **浮层高度与滚动（2026-11-22）**：`FPopover` 卡片高度上限 = **窗口高度 60%** 与首选方向可用空间的较小值；超出进入内部 `FScrollPane`（仅纵向）。首个 `addTitle` 进 header 固定，列表中间的标题仍留在滚动区；靠近右缘改为右缘对齐锚点；展开滚到勾选行，键盘 ↑↓/Home/End 自动可见；`showAt` 同受上限约束。
 - **坑（2026-11-22，HB-057）**：`ScrollPane` 算 pref 高度时向内容要高度**不传宽度**，`wrapText` 的模式脚注按单行 75px 量、实际两行 105px，短菜单也出滚动条。修法：按真实内容宽度直接量 `body.prefHeight(width)` / `header.prefHeight(width)`，显式设置滚动层 `min/pref/max`，短内容留 1px 余量。看到「只差一行 / 30px」先量 `content` 与 `viewport`，别先怀疑取整。
 - 基线：`fableui` **70 项 / 0 失败**，`app` **290 项 / 0 失败 / 0 错误 / 0 跳过**；i18n 与 diff whitespace 通过。未覆盖：真窗口滚轮 / 键盘 / 三档缩放、浅色主题、真实 `usage_update` 时机与超长模型列表交互；分支浮层搜索与列表同处滚动区，长列表会滚出。
+
+## 2026-11-23 · macOS 试用 fat 包（试用形态）
+
+- **构建入口**：`app/pom.xml` 的 `fat-jar` profile + 根 POM `pluginManagement` 的 `maven-shade-plugin` 3.6.0。单 jar 合并 app / fableui / JavaFX / Jackson，主类 `com.fablecode.App`，合并 `META-INF/services`，排除 `module-info.class` 与签名文件。`-Dfat.jar.name` 控产物名，`-Djavafx.platform` 选原生库。
+- **命令**：`mvn -Pfat-jar -pl app -am -Djavafx.platform=mac-aarch64 -Dfat.jar.name=fablecode-0.1.0-mac-arm64 -DskipTests package`；Intel Mac 把平台换成 `mac`。
+- **产物**：mac arm64 / x64 各约 12.3 MB，含 8 个 `.dylib`；`dist/FableCode-mac-0.1.0.zip` 另附说明、启动脚本（`uname -m` 选 jar）与 `acp.example.json`。`dist/` 被 gitignore。
+- **验证**：同 profile 的 Windows fat 包真实启动 10 秒正常；mac 包只核对结构，未真机运行。目标机仍需 JDK 25；未签名 / 未公证；OpenCode 仍需单独安装。
+- **坑**：aliyun 镜像缺 OpenJFX 的 Intel Mac 分类 jar，需用无镜像 settings 直连 Central（`-gs` + `-s` 同时覆盖全局 settings；只传 `-s` 不够）。
 

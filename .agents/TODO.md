@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-23 · macOS 试用 fat 包
+
+- [x] 根 `pom.xml` 的 `pluginManagement` 增加 `maven-shade-plugin` 3.6.0；`app/pom.xml` 新增 `fat-jar` profile：`ServicesResourceTransformer` + `ManifestResourceTransformer`（`com.fablecode.App`），过滤 `module-info.class` / 签名文件，`-Dfat.jar.name` 控制产物名，`-Djavafx.platform` 选择原生库。
+- [x] 交叉打包：`fablecode-0.1.0-mac-arm64.jar` / `fablecode-0.1.0-mac-x64.jar`（各约 12.3 MB，内含 JavaFX `.dylib`）；`dist/FableCode-mac-0.1.0/` 附 `README-mac.md`、`start-mac.command`、`acp.example.json`，压缩为 `dist/FableCode-mac-0.1.0.zip`。
+- [x] 同配置 Windows fat 包真实启动验证通过（10 秒仍运行，`~/.fablecode` settings 正常；有 classpath JavaFX / native-access 警告但不影响启动）。
+- [ ] Mac 真机走查：启动、EXTENDED 标题栏与红绿灯按钮、字体 / 中文回退、高 DPI；需目标机 JDK 25。
+- [ ] 可选：在 Mac 上补 jpackage 安装器或内嵌精简 JRE，去掉「先装 JDK 25」的门槛。
+
 ## 2026-11-22 · 上下文计量 / 输入器加载态 / 浮层滚动
 
 - [x] 设置 About 的 Language 行：`app/src/main/java/com/fablecode/ui/shell/SettingsPane.java` 改用 `FKeyValueList.add(...)`，值走 `f-key-value-value` / `text-secondary`；删除 `Read-only` 徽标与 `I18nKeys.UI_SETTINGS_ABOUT_READONLY` / 两份 properties 中的 `ui.settings.about.readonly`。
@@ -405,7 +413,7 @@
 - [x] B19 工作区扫描支持协作取消（`WorkspaceService.scan(root, cancelled)`、`WorkspaceRefreshGate` 票据校验）。
 - [x] J04/J05 输入器展示去重、会话列表运行态与 About 真实值。
 - [x] C04 尺寸单一来源；C03/C05 决策为保留现状（见 `.mem/DOC-REVISIONS.md`）。
-- [ ] 文件预览真正虚拟化（滚动时按需建行），替代 3000 行硬上限。
+- [x] 文件预览真正虚拟化（滚动时按需建行），替代 3000 行硬上限：2026-11-16 由 `app/src/main/java/com/fablecode/ui/shell/CodeLinesView.java` + `FilePane.java` 完成（固定行高 19.4，只建视口 ± 4 行），`FilePaneTest` 三项覆盖。
 - [ ] 真实 Agent 忽略 cancel、真实并行工具、真实高 DPI 与人工交互走查。
 
 ## 2026-11-13 · Working、回答时间与自动跟底
