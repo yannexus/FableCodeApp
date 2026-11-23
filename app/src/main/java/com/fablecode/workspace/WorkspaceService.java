@@ -18,36 +18,23 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * 工作区服务：扫描项目目录、读取文件、汇总 Git 状态。
  *
  * <p>
- * UI 不直接访问文件系统或执行 git；这里统一做路径校验、目录剪枝与体积上限，
+ * UI 不直接访问文件系统或执行 git；这里统一做路径校验与读取体积上限，
  * 返回 {@link WorkspaceSnapshot} / {@link FileContent} 这样的应用层结果。
  * 扫描是纯内存计算，调用方负责放到后台线程（DESIGN.md §12）。
  * </p>
  */
 public final class WorkspaceService {
 
-    /** 单次扫描最多返回的文件数，防止大仓库拖垮界面。 */
-    static final int MAX_FILES = 2000;
-
-    /** 目录遍历最大深度。 */
-    private static final int MAX_DEPTH = 12;
-
     /** 单个文件读取上限（字节）；超出部分截断。 */
     static final int MAX_FILE_BYTES = 512 * 1024;
 
     /** 判断二进制时检查的字节数。 */
     private static final int BINARY_SNIFF_BYTES = 8000;
-
-    /** 不进入的目录（构建产物、依赖缓存与 IDE 元数据）。 */
-    private static final Set<String> IGNORED_DIRECTORIES = Set.of(
-            ".git", ".hg", ".svn", ".idea", ".vscode", ".gradle", ".mvn", "target", "build",
-            "out", "bin", "obj", "node_modules", "dist", "coverage", ".venv", "venv",
-            "__pycache__", ".cache");
 
     /** Git 服务。 */
     private final GitService gitService;
@@ -95,8 +82,9 @@ public final class WorkspaceService {
     /**
      * 扫描项目目录，并支持协作取消。
      *
-     * <p>目录遍历不设节点上限（只限文件数与深度），慢盘 / 大量空目录时可能跑很久；
-     * 工作区已切换或关闭时通过 {@code cancelled} 立即终止遍历，避免下一次刷新排在旧任务后面。</p>
+     * <p>目录遍历不设文件数 / 深度上限，磁盘上有什么就返回什么；慢盘或超大
+     * {@code node_modules} 可能跑很久，但调用方在后台线程执行，工作区切换或关闭时
+     * 通过 {@code cancelled} 立即终止遍历，避免下一次刷新排在旧任务后面。</p>
      *
      * @param root      项目根目录
      * @param cancelled 取消判定；返回 true 时停止遍历
@@ -104,29 +92,36 @@ public final class WorkspaceService {
      */
     public WorkspaceSnapshot scan(Path root, java.util.function.BooleanSupplier cancelled) {
         if (root == null) {
-            return new WorkspaceSnapshot(null, List.of(), List.of(),
+            return new WorkspaceSnapshot(null, List.of(), List.of(), List.of(),
                     new GitStatus("", true, List.of(), "no directory"), "no directory");
         }
         Path normalized = root.toAbsolutePath().normalize();
         if (!Files.isDirectory(normalized)) {
-            return new WorkspaceSnapshot(normalized, List.of(), List.of(),
+            return new WorkspaceSnapshot(normalized, List.of(), List.of(), List.of(),
                     new GitStatus("", true, List.of(), "not a directory"), "not a directory");
         }
 
         GitStatus status = gitService.readStatus(normalized);
         Map<String, String> marks = marks(status);
         List<WorkspaceFile> files = new ArrayList<>();
+        // 目录单独收集：空目录没有任何文件，只靠文件路径反推目录会让树和资源管理器对不上。
+        List<String> folders = new ArrayList<>();
         try {
-            Files.walkFileTree(normalized, EnumSet.noneOf(java.nio.file.FileVisitOption.class),
-                    MAX_DEPTH, new SimpleFileVisitor<>() {
+            // 跟随符号链接 / 快捷方式目录；循环由 FileTreeWalker 以 FileSystemLoopException
+            // 交给 visitFileFailed 处理，不会死循环。
+            Files.walkFileTree(normalized, EnumSet.of(java.nio.file.FileVisitOption.FOLLOW_LINKS),
+                    Integer.MAX_VALUE, new SimpleFileVisitor<>() {
                         @Override
                         public FileVisitResult preVisitDirectory(Path dir,
                                                                  BasicFileAttributes attrs) {
                             if (cancelled.getAsBoolean()) {
                                 return FileVisitResult.TERMINATE;
                             }
-                            if (!dir.equals(normalized) && ignored(dir)) {
-                                return FileVisitResult.SKIP_SUBTREE;
+                            if (!dir.equals(normalized)) {
+                                String relative = relative(normalized, dir);
+                                if (!relative.isBlank()) {
+                                    folders.add(relative);
+                                }
                             }
                             return FileVisitResult.CONTINUE;
                         }
@@ -134,9 +129,6 @@ public final class WorkspaceService {
                         @Override
                         public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                             if (cancelled.getAsBoolean()) {
-                                return FileVisitResult.TERMINATE;
-                            }
-                            if (files.size() >= MAX_FILES) {
                                 return FileVisitResult.TERMINATE;
                             }
                             if (!attrs.isRegularFile()) {
@@ -156,15 +148,16 @@ public final class WorkspaceService {
                         }
                     });
         } catch (IOException e) {
-            return new WorkspaceSnapshot(normalized, List.of(), List.of(), status,
+            return new WorkspaceSnapshot(normalized, List.of(), List.of(), List.of(), status,
                     String.valueOf(e.getMessage()));
         }
 
         files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
+        folders.sort(String.CASE_INSENSITIVE_ORDER);
         // 已被取消时不再执行额外的 git 调用，让下一次刷新尽快开始。
         List<String> branches = status.available() && !cancelled.getAsBoolean()
                 ? gitService.listBranches(normalized) : List.of();
-        return new WorkspaceSnapshot(normalized, files, branches, status, null);
+        return new WorkspaceSnapshot(normalized, files, folders, branches, status, null);
     }
 
     /**
@@ -202,17 +195,6 @@ public final class WorkspaceService {
         } catch (IOException e) {
             return Optional.empty();
         }
-    }
-
-    /**
-     * 目录是否应跳过。
-     *
-     * @param dir 目录
-     * @return 跳过为 {@code true}
-     */
-    private static boolean ignored(Path dir) {
-        Path name = dir.getFileName();
-        return name != null && IGNORED_DIRECTORIES.contains(name.toString());
     }
 
     /**
@@ -337,23 +319,5 @@ public final class WorkspaceService {
      */
     private static String pathOf(String raw) {
         return com.fablecode.git.GitPaths.parse(raw);
-    }
-
-    /**
-     * 文件是否在忽略目录下（供外部路径校验用）。
-     *
-     * @param relativePath 相对路径
-     * @return 在忽略目录下为 {@code true}
-     */
-    static boolean ignoredPath(String relativePath) {
-        if (relativePath == null || relativePath.isBlank()) {
-            return true;
-        }
-        for (String segment : relativePath.replace('\\', '/').split("/")) {
-            if (IGNORED_DIRECTORIES.contains(segment)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

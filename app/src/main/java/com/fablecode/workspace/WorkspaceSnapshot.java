@@ -14,18 +14,20 @@ import java.util.List;
  *
  * @param root     项目根目录（绝对路径）
  * @param files    文件列表（相对路径 + 变更标记）
+ * @param folders  目录列表（相对路径）；没有文件的空目录也在这里，避免文件树漏掉它们
  * @param branches 本地分支名
  * @param git      Git 状态
  * @param error    扫描失败原因；成功时为 {@code null}
  */
-public record WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<String> branches,
-                                GitStatus git, String error) {
+public record WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<String> folders,
+                                List<String> branches, GitStatus git, String error) {
 
     /**
      * 规范化集合，避免 UI 出现 null 分支。
      */
     public WorkspaceSnapshot {
         files = files == null ? List.of() : List.copyOf(files);
+        folders = folders == null ? List.of() : List.copyOf(folders);
         branches = branches == null ? List.of() : List.copyOf(branches);
         git = git == null ? new GitStatus("", true, List.of(), null) : git;
     }

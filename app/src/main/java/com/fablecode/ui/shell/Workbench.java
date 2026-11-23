@@ -37,6 +37,7 @@ import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fablecode.workspace.FileContent;
+import com.fablecode.workspace.WorkspaceFile;
 import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
 import java.io.File;
@@ -2564,8 +2565,12 @@ public final class Workbench extends StackPane {
     }
     // 空文件夹是有效工作区：files 为空也继续走下面的通用回填，
     // 保留分支条与文件树（树自身显示 No files），不退回 No folder open。
-    if (previous == null || !previous.files().equals(snapshot.files())) {
-      workspaceView.setFiles(WorkspaceModelMapper.files(snapshot.files()));
+    if (previous == null || !previous.folders().equals(snapshot.folders())
+        || !samePaths(previous.files(), snapshot.files())) {
+      workspaceView.setWorkspace(WorkspaceModelMapper.files(snapshot.files()), snapshot.folders());
+    } else if (!previous.files().equals(snapshot.files())) {
+      // 只有 Git 标记变化：就地染色，别为 M/A/D/U 重建上万个树节点。
+      workspaceView.setMarks(WorkspaceModelMapper.files(snapshot.files()));
     }
     if (previous == null || !previous.branches().equals(snapshot.branches())
         || !previous.branch().equals(snapshot.branch())) {
@@ -2576,6 +2581,21 @@ public final class Workbench extends StackPane {
     }
     // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
     updateStatus();
+  }
+
+  /**
+   * 两个快照的文件路径序列是否完全一致（忽略 Git 标记）。
+   */
+  private static boolean samePaths(List<WorkspaceFile> left, List<WorkspaceFile> right) {
+    if (left.size() != right.size()) {
+      return false;
+    }
+    for (int index = 0; index < left.size(); index++) {
+      if (!left.get(index).path().equals(right.get(index).path())) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

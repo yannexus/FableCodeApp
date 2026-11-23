@@ -223,6 +223,12 @@ public class FFileTree extends VBox {
   /** 根节点。 */
   private final List<Item> roots = new ArrayList<>();
 
+  /** 路径 → 节点索引：批量添加成千上万个文件时避免逐层线性查找。 */
+  private final java.util.Map<String, Item> byPath = new java.util.HashMap<>();
+
+  /** 行图标工厂：只在可见行真正渲染时创建图标，避免为整棵大树预建节点。 */
+  private java.util.function.Function<Item, Node> iconFactory;
+
   /** 当前选中项。 */
   private Item selected;
 
@@ -271,6 +277,43 @@ public class FFileTree extends VBox {
   }
 
   /**
+   * 批量修改期间抑制逐条刷新，结束后统一刷一次。
+   *
+   * <p>准备整棵工作区树时先 {@code clear} 再上万次 {@code addFile}，逐条刷新会重复
+   * 重建可见行；包一层 batch 后只在最后渲染一次。</p>
+   *
+   * @param work 批量操作
+   * @return this
+   */
+  public FFileTree batch(Runnable work) {
+    batching = true;
+    try {
+      if (work != null) {
+        work.run();
+      }
+    } finally {
+      batching = false;
+    }
+    refresh();
+    return this;
+  }
+
+  /**
+   * 行图标工厂。
+   *
+   * <p>工作区有成千上万个文件时，为每个节点预建图标会白占内存；工厂只在行真正
+   * 渲染时调用。返回 null 表示该行不显示图标。</p>
+   *
+   * @param factory 图标工厂，可为 null
+   * @return this
+   */
+  public FFileTree setIconFactory(java.util.function.Function<Item, Node> factory) {
+    iconFactory = factory;
+    refresh();
+    return this;
+  }
+
+  /**
    * 添加文件（自动补齐目录，默认无标记）。
    *
    * @param path 相对路径（/ 或 \ 分隔）
@@ -302,10 +345,11 @@ public class FFileTree extends VBox {
       }
       currentPath.append(segments[index]);
       boolean last = index == segments.length - 1;
-      Item item = find(siblings, segments[index]);
+      Item item = byPath.get(currentPath.toString());
       if (item == null) {
         item = new Item(segments[index], currentPath.toString(), !last);
         siblings.add(item);
+        byPath.put(item.path, item);
       }
       if (last) {
         item.directory = false;
@@ -361,10 +405,11 @@ public class FFileTree extends VBox {
         currentPath.append('/');
       }
       currentPath.append(segment);
-      Item item = find(siblings, segment);
+      Item item = byPath.get(currentPath.toString());
       if (item == null) {
         item = new Item(segment, currentPath.toString(), true);
         siblings.add(item);
+        byPath.put(item.path, item);
       }
       item.directory = true;
       item.expanded = true;
@@ -373,6 +418,72 @@ public class FFileTree extends VBox {
     }
     refresh();
     return current;
+  }
+
+  /**
+   * 批量添加目录：期间不逐条刷新，结束后统一刷一次。
+   *
+   * @param paths 相对目录路径
+   * @return this
+   */
+  public FFileTree addFolders(List<String> paths) {
+    if (paths == null || paths.isEmpty()) {
+      return this;
+    }
+    batching = true;
+    try {
+      for (String path : paths) {
+        addFolder(path);
+      }
+    } finally {
+      batching = false;
+    }
+    refresh();
+    return this;
+  }
+
+  /**
+   * 只更新文件标记，不重建目录结构。
+   *
+   * <p>Git 状态每 5 秒刷新一次；只变 M / A / D / U 时重建整棵树上万节点会白卡界面。</p>
+   *
+   * @param marks 相对路径 → 标记
+   * @return this
+   */
+  public FFileTree applyMarks(java.util.Map<String, Mark> marks) {
+    for (Item item : byPath.values()) {
+      if (!item.directory) {
+        item.mark = marks == null ? Mark.NONE : marks.getOrDefault(item.path, Mark.NONE);
+      }
+    }
+    refresh();
+    return this;
+  }
+
+  /**
+   * 同层按「目录在前、名称不区分大小写」排序，与资源管理器一致。
+   *
+   * @return this
+   */
+  public FFileTree sort() {
+    sortItems(roots);
+    refresh();
+    return this;
+  }
+
+  /** 递归排序一层目录。 */
+  private static void sortItems(List<Item> items) {
+    items.sort((left, right) -> {
+      if (left.directory != right.directory) {
+        return left.directory ? -1 : 1;
+      }
+      return String.CASE_INSENSITIVE_ORDER.compare(left.name, right.name);
+    });
+    for (Item item : items) {
+      if (item.directory) {
+        sortItems(item.children);
+      }
+    }
   }
 
   /** 文件列表刷新前保存的目录展开、选择、滚动状态。 */
@@ -416,6 +527,7 @@ public class FFileTree extends VBox {
    */
   public FFileTree clear() {
     roots.clear();
+    byPath.clear();
     selected = null;
     selectedPath.set("");
     refresh();
@@ -578,8 +690,12 @@ public class FFileTree extends VBox {
     }
     row.getChildren().add(twist);
 
-    if (item.icon != null) {
-      StackPane icon = new StackPane(item.icon);
+    Node rowIcon = item.icon;
+    if (rowIcon == null && iconFactory != null) {
+      rowIcon = iconFactory.apply(item);
+    }
+    if (rowIcon != null) {
+      StackPane icon = new StackPane(rowIcon);
       icon.getStyleClass().add("f-tree-icon");
       icon.setMinSize(16, 16);
       icon.setPrefSize(16, 16);
@@ -770,6 +886,10 @@ public class FFileTree extends VBox {
    * @return 节点（找不到返回 null）
    */
   private Item find(String path) {
+    Item indexed = byPath.get(path);
+    if (indexed != null) {
+      return indexed;
+    }
     for (Item root : roots) {
       Item found = findIn(root, path);
       if (found != null) {
@@ -794,22 +914,6 @@ public class FFileTree extends VBox {
       Item found = findIn(child, path);
       if (found != null) {
         return found;
-      }
-    }
-    return null;
-  }
-
-  /**
-   * 同层按名称查找。
-   *
-   * @param siblings 同层节点
-   * @param name     名称
-   * @return 节点（找不到返回 null）
-   */
-  private static Item find(List<Item> siblings, String name) {
-    for (Item item : siblings) {
-      if (item.name.equals(name)) {
-        return item;
       }
     }
     return null;

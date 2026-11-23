@@ -28,13 +28,14 @@ class WorkspaceServiceTest {
     Path tempDir;
 
     /**
-     * 扫描返回真实文件，跳过构建产物与版本库元数据。
+     * 扫描返回磁盘上的全部文件：构建产物、版本库元数据与空目录都要显示。
      */
     @Test
-    void scanReturnsRealFilesAndSkipsIgnoredDirectories() throws IOException {
+    void scanReturnsAllFilesIncludingIgnoredDirectories() throws IOException {
         Files.createDirectories(tempDir.resolve("src/main/java"));
         Files.createDirectories(tempDir.resolve("target/classes"));
         Files.createDirectories(tempDir.resolve(".git"));
+        Files.createDirectories(tempDir.resolve("empty-folder"));
         Files.writeString(tempDir.resolve("README.md"), "# demo");
         Files.writeString(tempDir.resolve("src/main/java/Main.java"), "class Main {}");
         Files.writeString(tempDir.resolve("target/classes/Main.class"), "ignored");
@@ -44,10 +45,40 @@ class WorkspaceServiceTest {
         List<String> paths = snapshot.files().stream().map(WorkspaceFile::path).toList();
         assertTrue(paths.contains("README.md"));
         assertTrue(paths.contains("src/main/java/Main.java"));
-        assertFalse(paths.contains("target/classes/Main.class"));
-        assertFalse(paths.contains(".git/config"));
+        // 不按目录名剪枝：.git / target 里的文件与普通文件一样返回。
+        assertTrue(paths.contains("target/classes/Main.class"));
+        assertTrue(paths.contains(".git/config"));
+        // 空目录没有文件，也必须出现在目录列表里，否则文件树会比资源管理器少一层。
+        assertTrue(snapshot.folders().contains("empty-folder"));
+        assertTrue(snapshot.folders().contains("src/main"));
+        assertTrue(snapshot.folders().contains("target"));
+        assertTrue(snapshot.folders().contains(".git"));
         assertEquals(tempDir.toAbsolutePath().normalize(), snapshot.root());
         assertTrue(snapshot.available());
+    }
+
+    /**
+     * 不限制文件数与目录深度：磁盘上有什么就返回什么。
+     */
+    @Test
+    void scanHasNoFileCountOrDepthLimit() throws IOException {
+        Path deep = tempDir;
+        StringBuilder relative = new StringBuilder();
+        for (int level = 0; level < 16; level++) {
+            deep = deep.resolve("d" + level);
+            relative.append(relative.length() == 0 ? "" : "/").append("d").append(level);
+        }
+        Files.createDirectories(deep);
+        Files.writeString(deep.resolve("deep.txt"), "deep");
+        Files.createDirectories(tempDir.resolve("many"));
+        for (int index = 0; index < 2050; index++) {
+            Files.writeString(tempDir.resolve("many").resolve("f" + index + ".txt"), "");
+        }
+
+        WorkspaceSnapshot snapshot = new WorkspaceService().scan(tempDir);
+        List<String> paths = snapshot.files().stream().map(WorkspaceFile::path).toList();
+        assertTrue(paths.contains(relative + "/deep.txt"), "deep files must not be dropped");
+        assertEquals(2051, paths.size(), "file count must not be capped");
     }
 
     /**
@@ -141,16 +172,5 @@ class WorkspaceServiceTest {
         assertEquals("M", marks.get("docs/renamed.txt"));
         assertEquals("M", marks.get("src/with space.java"));
         assertEquals(6, marks.size());
-    }
-
-    /**
-     * 忽略目录判断覆盖任意层级。
-     */
-    @Test
-    void ignoredPathCoversNestedSegments() {
-        assertTrue(WorkspaceService.ignoredPath("target/classes/Main.class"));
-        assertTrue(WorkspaceService.ignoredPath("module/.git/config"));
-        assertTrue(WorkspaceService.ignoredPath(""));
-        assertFalse(WorkspaceService.ignoredPath("src/main/java/Main.java"));
     }
 }

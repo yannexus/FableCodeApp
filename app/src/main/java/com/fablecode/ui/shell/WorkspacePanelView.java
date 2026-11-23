@@ -61,6 +61,8 @@ public final class WorkspacePanelView extends VBox {
     getStyleClass().add("fx-workspace-view");
     tree.getStyleClass().add("fx-workspace-tree");
     VBox.setVgrow(tree, Priority.ALWAYS);
+    // 图标按可见行懒创建：全量扫描后可能有上万个节点，不能为整棵树预建图标。
+    tree.setIconFactory(WorkspacePanelView::iconFor);
     getChildren().addAll(buildBranchBar(), tree);
 
     tree.setOnOpen(path -> onOpen.accept(path));
@@ -107,27 +109,62 @@ public final class WorkspacePanelView extends VBox {
    * @param files {path, mark} 列表；mark 为 M / A / D / U 或空
    */
   public void setFiles(List<String[]> files) {
+    setWorkspace(files, List.of());
+  }
+
+  /**
+   * 装载整个工作区：文件 + 目录。
+   *
+   * <p>目录必须单独给：空目录没有任何文件，只靠文件路径反推会让树比资源管理器少一层。
+   * 刷新时保留展开、选择与滚动位置。</p>
+   *
+   * @param files   {path, mark} 列表；mark 为 M / A / D / U 或空
+   * @param folders 相对目录路径
+   */
+  public void setWorkspace(List<String[]> files, List<String> folders) {
     FFileTree.ViewState state = tree.captureViewState();
-    tree.clear();
-    List<String> paths = new ArrayList<>(files.size());
-    List<FFileTree.Mark> marks = new ArrayList<>(files.size());
-    for (String[] file : files) {
-      if (file == null || file.length == 0 || file[0] == null || file[0].isBlank()) {
-        continue;
+    List<String> paths = new ArrayList<>(files == null ? 0 : files.size());
+    List<FFileTree.Mark> marks = new ArrayList<>(files == null ? 0 : files.size());
+    if (files != null) {
+      for (String[] file : files) {
+        if (file == null || file.length == 0 || file[0] == null || file[0].isBlank()) {
+          continue;
+        }
+        paths.add(file[0]);
+        marks.add(markOf(file.length > 1 ? file[1] : ""));
       }
-      paths.add(file[0]);
-      marks.add(markOf(file.length > 1 ? file[1] : ""));
     }
-    tree.addFiles(paths, marks);
-    for (FFileTree.Item root : tree.roots()) {
-      applyIcons(root);
-    }
-    expandTopLevel();
+    // 全量工作区可能上万条：清空、加文件、加目录、排序、展开全部包进一次刷新。
+    tree.batch(() -> {
+      tree.clear();
+      tree.addFiles(paths, marks);
+      tree.addFolders(folders);
+      tree.sort();
+      expandTopLevel();
+    });
     tree.restoreViewState(state);
   }
 
   /**
-   * 补充空目录（真实扫描只返回文件，预览需要 docs / scripts 这类空目录）。
+   * 只更新文件标记：目录结构没变时避免重建整棵树。
+   *
+   * @param files {path, mark} 列表
+   */
+  public void setMarks(List<String[]> files) {
+    java.util.Map<String, FFileTree.Mark> marks = new java.util.HashMap<>();
+    if (files != null) {
+      for (String[] file : files) {
+        if (file == null || file.length == 0 || file[0] == null || file[0].isBlank()) {
+          continue;
+        }
+        marks.put(file[0], markOf(file.length > 1 ? file[1] : ""));
+      }
+    }
+    tree.applyMarks(marks);
+  }
+
+  /**
+   * 补充空目录（真实扫描已返回目录；预览场景单独补充）。
    *
    * @param folders 相对目录路径
    */
@@ -135,14 +172,12 @@ public final class WorkspacePanelView extends VBox {
     if (folders == null || folders.isEmpty()) {
       return;
     }
-    for (String folder : folders) {
-      tree.addFolder(folder);
-    }
-    for (FFileTree.Item root : tree.roots()) {
-      applyIcons(root);
-    }
-    expandTopLevel();
-    tree.refresh();
+    FFileTree.ViewState state = tree.captureViewState();
+    tree.batch(() -> {
+      tree.addFolders(folders);
+      tree.sort();
+    });
+    tree.restoreViewState(state);
   }
 
   /**
@@ -174,19 +209,15 @@ public final class WorkspacePanelView extends VBox {
   }
 
   /**
-   * 给目录 / 文件挂原型里的 Lucide 图标。
+   * 目录 / 文件图标（按行懒创建）。
    */
-  private static void applyIcons(FFileTree.Item item) {
+  private static Node iconFor(FFileTree.Item item) {
     if (item.isDirectory()) {
-      item.icon(LucideIcon.create(LucideIcon.Glyph.FOLDER, 16, "fx-tree-folder-icon"));
-      for (FFileTree.Item child : item.children()) {
-        applyIcons(child);
-      }
-    } else {
-      boolean code = item.name().endsWith(".java") || item.name().endsWith(".properties");
-      item.icon(LucideIcon.create(code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE, 16,
-          "fx-tree-file-icon"));
+      return LucideIcon.create(LucideIcon.Glyph.FOLDER, 16, "fx-tree-folder-icon");
     }
+    boolean code = item.name().endsWith(".java") || item.name().endsWith(".properties");
+    return LucideIcon.create(code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE, 16,
+        "fx-tree-file-icon");
   }
 
   /**

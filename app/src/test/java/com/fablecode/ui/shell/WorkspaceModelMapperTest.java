@@ -99,6 +99,6 @@ class WorkspaceModelMapperTest {
      * @return 快照
      */
     private static WorkspaceSnapshot snapshot(GitStatus status) {
-        return new WorkspaceSnapshot(Path.of("."), List.of(), List.of(), status, null);
+        return new WorkspaceSnapshot(Path.of("."), List.of(), List.of(), List.of(), status, null);
     }
 }
