@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
 import com.fablecode.attachment.ClipboardImages;
+import com.fablecode.attachment.FileAttachment;
 import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -29,6 +30,7 @@ import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 
 import java.util.List;
 import java.util.Map;
+import java.nio.file.Path;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.WritableImage;
@@ -123,6 +125,19 @@ public final class PreviewFixtures {
     WritableImage image = canvas.snapshot(null, null);
     ClipboardImages.Result result = ClipboardImages.fromFx(image);
     return result.ok() ? result.image() : null;
+  }
+
+  /**
+   * 文件附件预览场景的样例：工作区内三个真实文件，只取元数据，不读内容。
+   *
+   * @return 文件引用列表
+   */
+  public static List<FileAttachment> previewFiles() {
+    Path root = Path.of("").toAbsolutePath().normalize();
+    return List.of(
+        FileAttachment.of(root.resolve("pom.xml"), root),
+        FileAttachment.of(root.resolve("README.md"), root),
+        FileAttachment.of(root.resolve("app").resolve("pom.xml"), root));
   }
 
   /** 长模型列表预览：验证浮层高度上限、内部滚动与选中项定位。 */

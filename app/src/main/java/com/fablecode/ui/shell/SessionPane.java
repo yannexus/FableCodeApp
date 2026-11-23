@@ -2,12 +2,15 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.attachment.ClipboardImages;
 import com.fablecode.attachment.ComposerPayload;
+import com.fablecode.attachment.FileAttachment;
+import com.fablecode.attachment.FileAttachments;
 import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
+import com.fablecode.ui.components.FFileChip;
 import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FTextArea;
@@ -25,6 +28,11 @@ import com.fablecode.ui.conversation.ToolState;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.AgentActivity;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
@@ -35,12 +43,16 @@ import javafx.collections.ObservableList;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -51,6 +63,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Arc;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.StrokeLineCap;
+import javafx.stage.FileChooser;
 
 /**
  * 会话页签：状态头 + 会话正文 + 输入器（原型 {@code .session-head} / {@code .chat-view} / {@code .composer}）。
@@ -98,14 +111,31 @@ public final class SessionPane extends VBox {
   /** 已粘贴、尚未发送的图片（顺序即发送顺序）。 */
   private final ObservableList<ImageAttachment> pendingImages = FXCollections.observableArrayList();
 
-  /** 待发送图片缩略图条。 */
-  private final FlowPane imageStrip = new FlowPane();
+  /** 已附着、尚未发送的文件引用（顺序即发送顺序）。 */
+  private final ObservableList<FileAttachment> pendingFiles = FXCollections.observableArrayList();
+
+  /** 待发送附件条：图片缩略图在前，文件 chip 在后。 */
+  private final FlowPane attachmentStrip = new FlowPane();
+
+  /** 附件按钮：打开文件选择器。 */
+  private final FButton attach = FButton.iconOnly(
+      FIcon.of(LucideIcon.Glyph.PAPERCLIP, "fx-composer-attach-icon"));
+
+  /** 拖拽文件进入输入器时的覆盖层。 */
+  private final StackPane dropOverlay = new StackPane();
+
+  /** 拖拽覆盖层提示文字。 */
+  private final Label dropHint = new Label(I18n.get(I18nKeys.UI_FILE_DROP_HINT));
 
   /** 当前 Agent 是否声明支持图片提示词（ACP 默认 false）。 */
   private boolean imageAttachmentsSupported;
 
   /** 图片接收失败回调（参数是 i18n key）。 */
   private Consumer<String> onImageError = key -> {
+  };
+
+  /** 文件接收失败回调（i18n key + 格式化参数）。 */
+  private BiConsumer<String, Object[]> onAttachmentError = (key, args) -> {
   };
 
   /** Agent 选择器。 */
@@ -352,14 +382,14 @@ public final class SessionPane extends VBox {
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
     // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
     for (javafx.scene.control.Control fixed : new javafx.scene.control.Control[] {
-        agentChip, modeChip, modelChip, send, stop}) {
+        agentChip, modeChip, modelChip, attach, send, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
     hint.setMinWidth(0);
 
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
     bar.add(composerLoadingLabel, agentChip, modelChip, modeChip, hint, FFlex.spacer(),
-        buildContextMeter(), send, stop);
+        attach, buildContextMeter(), send, stop);
     bar.getStyleClass().add("fx-composer-bar");
 
     // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
@@ -371,11 +401,22 @@ public final class SessionPane extends VBox {
         hint.textProperty(), bar.widthProperty()));
     hint.managedProperty().bind(hint.visibleProperty());
 
-    imageStrip.getStyleClass().add("fx-composer-images");
-    imageStrip.visibleProperty().bind(Bindings.size(pendingImages).greaterThan(0));
-    imageStrip.managedProperty().bind(imageStrip.visibleProperty());
+    attach.getStyleClass().add("fx-composer-attach");
+    attach.setOnAction(event -> chooseFiles());
+    dropHint.getStyleClass().add("fx-composer-drop-hint");
+    dropOverlay.getStyleClass().add("fx-composer-drop");
+    dropOverlay.getChildren().add(dropHint);
+    dropOverlay.setMouseTransparent(true);
+    dropOverlay.setVisible(false);
 
-    VBox composer = new VBox(imageStrip, input, bar);
+    attachmentStrip.getStyleClass().add("fx-composer-attachments");
+    // 图片或文件任一存在就显示附件条；两者都清空时整条收起，不占输入器高度。
+    attachmentStrip.visibleProperty().bind(Bindings.createBooleanBinding(
+        () -> !pendingImages.isEmpty() || !pendingFiles.isEmpty(),
+        pendingImages, pendingFiles));
+    attachmentStrip.managedProperty().bind(attachmentStrip.visibleProperty());
+
+    VBox composer = new VBox(attachmentStrip, input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
     // 原型 .composer:focus-within 把外框染成半透明主色；JavaFX 无此伪类，手工按输入框焦点置位
@@ -383,9 +424,56 @@ public final class SessionPane extends VBox {
     input.focusedProperty().addListener((obs, wasFocused, focused) ->
         composer.pseudoClassStateChanged(focusWithin, focused));
 
-    StackPane wrap = new StackPane(composer);
+    StackPane wrap = new StackPane(composer, dropOverlay);
     wrap.getStyleClass().add("fx-composer-wrap");
+    configureDropTarget(wrap);
     return wrap;
+  }
+
+  /**
+   * 把输入器变成文件拖拽目标。
+   *
+   * <p>用事件过滤器而不是 handler：{@code TextArea} 会先消费文本拖拽事件，只有在捕获阶段
+   * 才能稳定拦住 {@code hasFiles()}。覆盖层由 {@code DRAG_OVER} 持续显示，离开输入器
+   * （按场景坐标判断，避免移动到子节点时误关）或松手后隐藏。</p>
+   *
+   * @param wrap 输入器外层容器
+   */
+  private void configureDropTarget(StackPane wrap) {
+    wrap.addEventFilter(DragEvent.DRAG_OVER, event -> {
+      if (!event.getDragboard().hasFiles()) {
+        return;
+      }
+      dropOverlay.setVisible(true);
+      event.acceptTransferModes(TransferMode.COPY);
+      event.consume();
+    });
+    wrap.addEventFilter(DragEvent.DRAG_EXITED, event -> {
+      if (wrap.getScene() == null) {
+        dropOverlay.setVisible(false);
+        return;
+      }
+      Bounds bounds = wrap.localToScene(wrap.getBoundsInLocal());
+      if (!bounds.contains(event.getSceneX(), event.getSceneY())) {
+        dropOverlay.setVisible(false);
+      }
+    });
+    wrap.addEventFilter(DragEvent.DRAG_DROPPED, event -> {
+      dropOverlay.setVisible(false);
+      Dragboard board = event.getDragboard();
+      if (!board.hasFiles()) {
+        return;
+      }
+      List<Path> paths = new ArrayList<>();
+      for (File file : board.getFiles()) {
+        if (file != null) {
+          paths.add(file.toPath());
+        }
+      }
+      addPaths(paths);
+      event.setDropCompleted(true);
+      event.consume();
+    });
   }
 
   /**
@@ -477,20 +565,41 @@ public final class SessionPane extends VBox {
       String text = input.getText();
       // 没有工作区就没有 ACP 会话；输入框虽可编辑，但发送必须在这里也拦一道。
       if (!workspaceReady || restoring || modeChangePending
-          || ((text == null || text.isBlank()) && pendingImages.isEmpty())
+          || ((text == null || text.isBlank())
+              && pendingImages.isEmpty() && pendingFiles.isEmpty())
           || (state != SessionState.IDLE && state != SessionState.FAILED)) {
         return;
       }
-      onSend.accept(new ComposerPayload(text, List.copyOf(pendingImages)));
+      // 文件可能在附着后被删除：发送前剔除并提示，避免把死链接交给 Agent。
+      List<FileAttachment> missing = new ArrayList<>();
+      for (FileAttachment file : pendingFiles) {
+        if (!file.isAvailable()) {
+          missing.add(file);
+        }
+      }
+      if (!missing.isEmpty()) {
+        pendingFiles.removeAll(missing);
+        refreshAttachmentStrip();
+        onAttachmentError.accept(I18nKeys.UI_FILE_MISSING_NOTE,
+            new Object[] {missing.size()});
+      }
+      if ((text == null || text.isBlank())
+          && pendingImages.isEmpty() && pendingFiles.isEmpty()) {
+        updateComposer();
+        return;
+      }
+      onSend.accept(new ComposerPayload(text, List.copyOf(pendingImages),
+          List.copyOf(pendingFiles)));
       input.clear();
       pendingImages.clear();
-      refreshImageStrip();
+      pendingFiles.clear();
+      refreshAttachmentStrip();
       updateComposer();
     });
     stop.setOnAction(event -> onStop.run());
   }
 
-  /** Ctrl/Cmd+V：剪贴板有图片时优先收图，纯文本保持默认粘贴。 */
+  /** Ctrl/Cmd+V：剪贴板位图优先，其次文件列表，纯文本保持默认粘贴。 */
   private void onComposerPasteKey(KeyEvent event) {
     if (event.getCode() != KeyCode.V || !(event.isControlDown() || event.isMetaDown())
         || event.isAltDown()) {
@@ -502,18 +611,24 @@ public final class SessionPane extends VBox {
       event.consume();
       return;
     }
-    if (!result.ok()) {
+    if (result.ok()) {
+      if (!imageAttachmentsSupported) {
+        onImageError.accept(I18nKeys.UI_IMAGE_UNSUPPORTED);
+      } else if (pendingImages.size() >= ImageAttachment.MAX_IMAGES) {
+        onImageError.accept(I18nKeys.UI_IMAGE_TOO_MANY);
+      } else {
+        pendingImages.add(result.image());
+        refreshAttachmentStrip();
+      }
+      event.consume();
       return;
     }
-    if (!imageAttachmentsSupported) {
-      onImageError.accept(I18nKeys.UI_IMAGE_UNSUPPORTED);
-    } else if (pendingImages.size() >= ImageAttachment.MAX_IMAGES) {
-      onImageError.accept(I18nKeys.UI_IMAGE_TOO_MANY);
-    } else {
-      pendingImages.add(result.image());
-      refreshImageStrip();
+    // 没有位图时再读文件列表：从资源管理器复制文件后可以直接粘贴成 chip。
+    List<Path> files = FileAttachments.readClipboard();
+    if (!files.isEmpty()) {
+      addPaths(files);
+      event.consume();
     }
-    event.consume();
   }
 
   /** Enter 发送（保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟）。 */
@@ -538,19 +653,170 @@ public final class SessionPane extends VBox {
       return;
     }
     pendingImages.addAll(images);
-    refreshImageStrip();
+    refreshAttachmentStrip();
     updateComposer();
   }
 
-  /** 重建待发送图片缩略图条。 */
-  private void refreshImageStrip() {
-    imageStrip.getChildren().clear();
-    for (int index = 0; index < pendingImages.size(); index++) {
-      ImageAttachment image = pendingImages.get(index);
-      imageStrip.getChildren().add(new FImageThumb(image, 96, 64,
+  /**
+   * 预览专用：直接放入待发送文件，验证 chip 尺寸与删除角标。
+   *
+   * @param files 文件引用列表
+   */
+  void previewPendingFiles(List<FileAttachment> files) {
+    if (files == null || files.isEmpty()) {
+      return;
+    }
+    pendingFiles.addAll(files);
+    refreshAttachmentStrip();
+    updateComposer();
+  }
+
+  /**
+   * 预览专用：显示拖拽覆盖层，验证虚线框与提示文案。
+   *
+   * @param visible true 表示显示
+   */
+  void previewDropOverlay(boolean visible) {
+    dropOverlay.setVisible(visible);
+  }
+
+  /**
+   * 把一批路径加入附件：图片文件先走现有图片链路，其余作为文件引用。
+   *
+   * <p>这是按钮、拖拽、剪贴板三个入口的唯一汇合点，负责目录拒绝、重复去重与数量上限；
+   * 图片/文件各自的错误通过 {@code onImageError} / {@code onAttachmentError} 回传给会话流。</p>
+   *
+   * @param paths 候选路径
+   */
+  private void addPaths(List<Path> paths) {
+    if (paths == null || paths.isEmpty()) {
+      return;
+    }
+    List<Path> imagePaths = new ArrayList<>();
+    List<Path> filePaths = new ArrayList<>();
+    List<String> folders = new ArrayList<>();
+    List<String> unreadable = new ArrayList<>();
+
+    // 先按类型分流；目录单独记下，避免误报成「不可读」。
+    for (Path path : paths) {
+      if (path == null) {
+        continue;
+      }
+      Path absolute;
+      try {
+        absolute = path.toAbsolutePath().normalize();
+      } catch (InvalidPathException | SecurityException e) {
+        continue;
+      }
+      if (!Files.exists(absolute)) {
+        unreadable.add(fileName(absolute));
+      } else if (Files.isDirectory(absolute)) {
+        folders.add(fileName(absolute));
+      } else if (Files.isRegularFile(absolute) && ClipboardImages.isImageFile(absolute)) {
+        imagePaths.add(absolute);
+      } else {
+        filePaths.add(absolute);
+      }
+    }
+
+    for (Path imagePath : imagePaths) {
+      if (!imageAttachmentsSupported) {
+        // Agent 不支持图片时降级为文件引用，不丢弃用户选中的文件。
+        filePaths.add(imagePath);
+        continue;
+      }
+      if (pendingImages.size() >= ImageAttachment.MAX_IMAGES) {
+        onImageError.accept(I18nKeys.UI_IMAGE_TOO_MANY);
+        continue;
+      }
+      ClipboardImages.Result result = ClipboardImages.fromPath(imagePath);
+      if (!result.ok()) {
+        if (result.errorKey() != null) {
+          onImageError.accept(result.errorKey());
+        }
+        continue;
+      }
+      pendingImages.add(result.image());
+    }
+
+    FileAttachments.Result collected = FileAttachments.collect(filePaths, workspaceRoot(),
+        new ArrayList<>(pendingFiles), FileAttachment.MAX_FILES);
+    int overflow = collected.overflow();
+    pendingFiles.addAll(collected.accepted());
+    unreadable.addAll(collected.unreadable());
+
+    if (!folders.isEmpty()) {
+      onAttachmentError.accept(I18nKeys.UI_FILE_FOLDER,
+          new Object[] {String.join(", ", folders)});
+    }
+    if (!unreadable.isEmpty()) {
+      onAttachmentError.accept(I18nKeys.UI_FILE_UNREADABLE,
+          new Object[] {String.join(", ", unreadable)});
+    }
+    if (overflow > 0) {
+      onAttachmentError.accept(I18nKeys.UI_FILE_TOO_MANY,
+          new Object[] {FileAttachment.MAX_FILES});
+    }
+    refreshAttachmentStrip();
+    updateComposer();
+  }
+
+  /** 打开系统文件选择器，多选并加入附件。 */
+  private void chooseFiles() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle(I18n.get(I18nKeys.UI_FILE_ATTACH_TITLE));
+    Path root = workspaceRoot();
+    if (root != null && Files.isDirectory(root)) {
+      chooser.setInitialDirectory(root.toFile());
+    }
+    List<File> chosen = chooser.showOpenMultipleDialog(getScene() == null
+        ? null : getScene().getWindow());
+    if (chosen == null || chosen.isEmpty()) {
+      return;
+    }
+    List<Path> paths = new ArrayList<>();
+    for (File file : chosen) {
+      if (file != null) {
+        paths.add(file.toPath());
+      }
+    }
+    addPaths(paths);
+  }
+
+  /** 当前工作区根目录；未设置时返回 null。 */
+  private Path workspaceRoot() {
+    if (sessionCwd == null || sessionCwd.isBlank()) {
+      return null;
+    }
+    try {
+      return Path.of(sessionCwd);
+    } catch (InvalidPathException e) {
+      return null;
+    }
+  }
+
+  /** 取文件名；根路径没有文件名时回退完整路径。 */
+  private static String fileName(Path path) {
+    Path name = path.getFileName();
+    return name == null ? path.toString() : name.toString();
+  }
+
+  /** 重建待发送附件条：图片缩略图在前，文件 chip 在后。 */
+  private void refreshAttachmentStrip() {
+    attachmentStrip.getChildren().clear();
+    for (ImageAttachment image : pendingImages) {
+      attachmentStrip.getChildren().add(new FImageThumb(image, 96, 64,
           () -> {
             pendingImages.remove(image);
-            refreshImageStrip();
+            refreshAttachmentStrip();
+            updateComposer();
+          }));
+    }
+    for (FileAttachment file : pendingFiles) {
+      attachmentStrip.getChildren().add(new FFileChip(file, true,
+          () -> {
+            pendingFiles.remove(file);
+            refreshAttachmentStrip();
             updateComposer();
           }));
     }
@@ -682,7 +948,7 @@ public final class SessionPane extends VBox {
     send.setVisible(showSend);
     send.setManaged(showSend);
     boolean hasContent = (input.getText() != null && !input.getText().isBlank())
-        || !pendingImages.isEmpty();
+        || !pendingImages.isEmpty() || !pendingFiles.isEmpty();
     send.setDisable(!canSend || !hasContent);
     stop.setVisible(running && !restoring);
     stop.setManaged(running && !restoring);
@@ -1477,6 +1743,16 @@ public final class SessionPane extends VBox {
    */
   public void setOnImageError(Consumer<String> callback) {
     onImageError = callback == null ? key -> {
+    } : callback;
+  }
+
+  /**
+   * 文件接收失败回调（i18n key + 格式化参数，由应用层放到会话流）。
+   *
+   * @param callback 回调
+   */
+  public void setOnAttachmentError(BiConsumer<String, Object[]> callback) {
+    onAttachmentError = callback == null ? (key, args) -> {
     } : callback;
   }
 

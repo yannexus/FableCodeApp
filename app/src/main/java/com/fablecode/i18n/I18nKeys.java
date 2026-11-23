@@ -470,10 +470,16 @@ public final class I18nKeys {
     public static final String UI_CHAT_INPUT_LABEL = "ui.chat.input_label";
     /** 只有图片、没有文字时的会话标题 / 活动摘要。 */
     public static final String UI_CHAT_IMAGE_ONLY = "ui.chat.image_only";
+    /** 只有文件、没有文字时的会话标题 / 活动摘要。 */
+    public static final String UI_CHAT_FILES_ONLY = "ui.chat.files_only";
+    /** 只有一个文件时的会话标题 / 活动摘要（避免 1 files）。 */
+    public static final String UI_CHAT_FILE_ONLY_ONE = "ui.chat.files_only_one";
     /** 剪贴板图片入队后的展示名。 */
     public static final String UI_IMAGE_CLIPBOARD_NAME = "ui.image.clipboard_name";
     /** 当前 Agent 不支持图片提示。 */
     public static final String UI_IMAGE_UNSUPPORTED = "ui.image.unsupported";
+    /** 图片文件读取失败提示。 */
+    public static final String UI_IMAGE_READ_FAILED = "ui.image.read_failed";
     /** 图片过大提示。 */
     public static final String UI_IMAGE_TOO_LARGE = "ui.image.too_large";
     /** 图片数量超限提示。 */
@@ -484,6 +490,29 @@ public final class I18nKeys {
     public static final String UI_IMAGE_REMOVE = "ui.image.remove";
     /** 双击缩略图打开的图片预览标题。 */
     public static final String UI_IMAGE_PREVIEW_TITLE = "ui.image.preview_title";
+
+    /** 输入器附件按钮的 tooltip / 无障碍名称。 */
+    public static final String UI_FILE_ATTACH = "ui.file.attach";
+    /** 文件选择对话框标题。 */
+    public static final String UI_FILE_ATTACH_TITLE = "ui.file.attach_title";
+    /** 文件 chip 删除按钮的无障碍名称（参数是文件名）。 */
+    public static final String UI_FILE_REMOVE = "ui.file.remove";
+    /** 文件数量超限提示（参数是上限）。 */
+    public static final String UI_FILE_TOO_MANY = "ui.file.too_many";
+    /** 目录不能附着（参数是目录名列表）。 */
+    public static final String UI_FILE_FOLDER = "ui.file.folder";
+    /** 文件丢失或不可读（参数是文件名列表）。 */
+    public static final String UI_FILE_UNREADABLE = "ui.file.unreadable";
+    /** 文件丢失后的占位。 */
+    public static final String UI_FILE_UNAVAILABLE = "ui.file.unavailable";
+    /** 工作区外文件的 tooltip 前缀。 */
+    public static final String UI_FILE_OUTSIDE_WORKSPACE = "ui.file.outside_workspace";
+    /** 拖拽悬停时覆盖层的提示。 */
+    public static final String UI_FILE_DROP_HINT = "ui.file.drop_hint";
+    /** 文件 chip tooltip 的「只发引用」说明。 */
+    public static final String UI_FILE_REFERENCE = "ui.file.reference";
+    /** 发送时文件已消失的提示（参数是数量）。 */
+    public static final String UI_FILE_MISSING_NOTE = "ui.file.missing_note";
 
     /** 空态：短标题。 */
     public static final String UI_CHAT_EMPTY_TITLE = "ui.chat.empty_title";

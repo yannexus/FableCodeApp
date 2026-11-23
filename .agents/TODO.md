@@ -13,6 +13,20 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-23 · 输入器文件附件
+
+- [x] 文件模型与校验：`app/src/main/java/com/fablecode/attachment/FileAttachment.java`（`MAX_FILES=8`、工作区相对路径、丢失占位、`file:` URI）、`FileAttachments.java`（目录拒绝、规范化路径去重、数量上限、剪贴板文件列表）；`ClipboardImages.isImageFile/fromPath` 让图片文件复用现有图片链路。
+- [x] 输入器入口：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` 回形针按钮（`FileChooser` 多选）、拖拽覆盖层（`fx-composer-drop`）、`Ctrl/Cmd+V` 文件列表粘贴；统一附件条 `fx-composer-attachments`，图片在前、文件 chip 在后。
+- [x] 文件 chip：`app/src/main/java/com/fablecode/ui/components/FFileChip.java`（高 26、13px `FILE` 图标、文件名最大 160 + tooltip、大小、14px BARE 删除角标）；历史消息复用同一组件且不显示删除角标。
+- [x] ACP：`AcpClient.prompt()` 新增 files 重载，发送顺序 `text` → `image` → `resource_link`；`AcpSessionService` 透传；`resource_link` 属 baseline，不做能力门控。Agent 不支持 image 时图片文件降级为文件引用。
+- [x] 载荷与展示：`ComposerPayload` 扩展 files；`ChatMessage` 增加 files（保留旧构造）；`ConversationView` 在正文前依次渲染图片与文件；空文本但有文件可发送，`files_only` 作为会话标题。
+- [x] 持久化：`SessionTranscriptStore` 增加 `StoredFile`（路径 + 名称 + MIME + 大小 + 展示路径 + insideWorkspace），恢复时只校验存在性，不复制内容。
+- [x] i18n / CSS / 图标：`I18nKeys` + 中英资源新增 `ui.file.*` / `ui.chat.files_only` / `ui.image.read_failed`；`shell.css` 增加附件条、chip、拖拽覆盖层与附件按钮样式；`LucideIcon` 新增 `PAPERCLIP`。
+- [x] 规格同步：`docs/UI_DESIGN.md` §6.1 / §6.3、`docs/DESIGN.md` §6.3。
+- [x] 测试：`FileAttachmentTest`、`FileAttachmentsTest`、`ComposerPayloadFileTest`、`AcpPromptFileTest`、`SessionPaneFileAttachmentTest`、`SessionTranscriptStoreAttachmentTest`。
+- [x] 验证：全量排除 `OpenCodeAcpLiveTest` 后 318 项 / 0 失败；`check-i18n.ps1`、`node --check` 通过；离屏场景 `composer-files` / `composer-drop`。
+- [ ] 真窗口人工走查：按钮 / 拖拽 / 剪贴板三个入口、超大文件、工作区外文件、删除后发送、100 / 125 / 150 与浅色主题。
+
 ## 2026-11-23 · 工具汇总与底部短语
 
 - [x] 总行去掉运行后缀：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 运行中只输出分类计数；排队且无运行工具时保留 `Queued`，失败 / 取消计数不变。
@@ -39,7 +53,7 @@
 - [x] 用户复测三项修正：剪贴板读取优先 AWT `imageFlavor`（截图工具 DIB 最可靠），JavaFX `Clipboard.getImage()` 作 fallback，避免缩略图发黑；缩略图删除按钮改 BARE 变体（同状态栏 Git 按钮，无边无底）；双击缩略图（待发送与历史消息）打开只读大图预览。缩略图尺寸 120×80 → **96×64**（输入器），历史消息的 160×100 保持不变。
 - [x] 预览窗口可缩放：预览弹窗 `FxDialog.Size.WIDE` 改 `resizable(true)` + `contentFill(true)`，`FImagePreview` 按可用区域等比适应不放大超 100%；缩放由窗口层承担。
 - [ ] 真窗口人工走查：真实截图粘贴、多图 / 超大图、无图片能力 Agent 的提示观感。
-- [ ] 后续可选：添加图片按钮（文件选择器）、拖拽文件到输入框。
+- [ ] 后续可选：ACP `resource` / `embeddedContext` 内嵌文件内容（当前只发 `resource_link`）。
 
 ## 2026-11-23 · macOS 试用 fat 包
 

@@ -44,7 +44,10 @@
   });
 
   function updateSendState() {
-    sendBtn.disabled = currentMode === 'running' || currentMode === 'waiting' || !composerInput.value.trim();
+    const attachments = $('#composerAttachments');
+    const hasAttachments = !!attachments && !attachments.hidden;
+    sendBtn.disabled = currentMode === 'running' || currentMode === 'waiting'
+      || (!composerInput.value.trim() && !hasAttachments);
   }
 
   function setComposer(mode) {
@@ -248,8 +251,52 @@
     if (sendBtn.disabled) return;
     composerInput.value = '';
     composerInput.style.height = 'auto';
+    const attachments = $('#composerAttachments');
+    if (attachments) {
+      attachments.querySelectorAll('.file-chip').forEach(chip => chip.remove());
+      attachments.hidden = true;
+    }
     updateSendState();
   });
+
+  /* 附件：按钮展开示意 chip，删除到空时整条收起；拖拽只切换覆盖层。 */
+  const composerAttachments = $('#composerAttachments');
+  const composerDrop = $('#composerDrop');
+  const attachBtn = $('#attachBtn');
+  if (attachBtn) {
+    attachBtn.addEventListener('click', () => {
+      if (!composerAttachments) return;
+      composerAttachments.hidden = !composerAttachments.hidden;
+      updateSendState();
+    });
+  }
+  if (composerAttachments) {
+    composerAttachments.addEventListener('click', event => {
+      const remove = event.target.closest('.file-remove');
+      if (!remove) return;
+      remove.closest('.file-chip').remove();
+      composerAttachments.hidden = composerAttachments.querySelector('.file-chip') == null;
+      updateSendState();
+    });
+  }
+  const composer = $('.composer');
+  if (composer && composerDrop) {
+    composer.addEventListener('dragover', event => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      composerDrop.hidden = false;
+    });
+    composer.addEventListener('dragleave', event => {
+      if (!composer.contains(event.relatedTarget)) composerDrop.hidden = true;
+    });
+    composer.addEventListener('drop', event => {
+      event.preventDefault();
+      composerDrop.hidden = true;
+      if (!composerAttachments) return;
+      composerAttachments.hidden = false;
+      updateSendState();
+    });
+  }
 
   stopBtn.addEventListener('click', () => {
     if (stopBtn.disabled) return;

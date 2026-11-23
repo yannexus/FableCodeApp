@@ -157,7 +157,9 @@ public final class LucideIcon {
     /** 信息（审批说明）。 */
     INFO("<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/>"),
     /** 向上箭头（收起）。 */
-    CHEVRON_UP("<path d=\"m18 15-6-6-6 6\"/>");
+    CHEVRON_UP("<path d=\"m18 15-6-6-6 6\"/>"),
+    /** 回形针（输入器附件按钮）。 */
+    PAPERCLIP("<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>");
 
     /** 原型 sprite 里的 shape markup。 */
     private final String markup;

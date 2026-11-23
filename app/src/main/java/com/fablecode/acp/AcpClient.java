@@ -7,6 +7,8 @@ import com.fablecode.acp.protocol.AcpNotification;
 import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.acp.protocol.AcpResponse;
 import com.fablecode.agent.AgentProfile;
+import com.fablecode.attachment.FileAttachment;
+import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 
@@ -254,30 +256,44 @@ public final class AcpClient implements AutoCloseable {
      * @return 停止原因
      */
     public AcpPromptResult prompt(String sessionId, String text) {
-        return prompt(sessionId, text, List.of());
+        return prompt(sessionId, text, List.of(), List.of());
     }
 
     /**
-     * 发送文本 + 图片提示词并等待本轮完成。
-     *
-     * <p>ACP v1 的 {@code prompt} 是 ContentBlock 数组：文本块在前，图片块在后；
-     * 文本为空时只发图片块。图片要求 Agent 声明 {@code promptCapabilities.image}，
-     * 由上层能力门控保证，这里不再重复判断。</p>
+     * 发送文本 + 图片提示词并等待本轮完成（兼容旧调用）。
      *
      * @param sessionId 会话 ID
      * @param text      用户文本（可为空串）
      * @param images    图片附件
      * @return 停止原因
      */
-    public AcpPromptResult prompt(String sessionId, String text,
-                                  List<com.fablecode.attachment.ImageAttachment> images) {
+    public AcpPromptResult prompt(String sessionId, String text, List<ImageAttachment> images) {
+        return prompt(sessionId, text, images, List.of());
+    }
+
+    /**
+     * 发送文本 + 图片 + 文件引用提示词并等待本轮完成。
+     *
+     * <p>ACP v1 的 {@code prompt} 是 ContentBlock 数组：文本块在前，图片块随后，
+     * 文件以 {@code resource_link} 块附在最后。文件只传 URI 与元数据，不读内容、
+     * 不 base64；{@code resource_link} 属于协议 baseline，不需要能力门控。
+     * 图片仍要求 Agent 声明 {@code promptCapabilities.image}，由上层保证。</p>
+     *
+     * @param sessionId 会话 ID
+     * @param text      用户文本（可为空串）
+     * @param images    图片附件
+     * @param files     文件引用
+     * @return 停止原因
+     */
+    public AcpPromptResult prompt(String sessionId, String text, List<ImageAttachment> images,
+                                  List<FileAttachment> files) {
         Objects.requireNonNull(sessionId, "sessionId");
         List<Object> blocks = new ArrayList<>();
         if (text != null && !text.isBlank()) {
             blocks.add(Map.of("type", "text", "text", text));
         }
         if (images != null) {
-            for (com.fablecode.attachment.ImageAttachment image : images) {
+            for (ImageAttachment image : images) {
                 if (image == null || !image.isAvailable()) {
                     continue;
                 }
@@ -285,6 +301,27 @@ public final class AcpClient implements AutoCloseable {
                 block.put("type", "image");
                 block.put("mimeType", image.mimeType());
                 block.put("data", java.util.Base64.getEncoder().encodeToString(image.bytes()));
+                blocks.add(block);
+            }
+        }
+        if (files != null) {
+            for (FileAttachment file : files) {
+                if (file == null || file.path() == null) {
+                    continue;
+                }
+                Map<String, Object> block = new LinkedHashMap<>();
+                block.put("type", "resource_link");
+                block.put("uri", file.uri());
+                block.put("name", file.name());
+                if (!file.mimeType().isBlank()) {
+                    block.put("mimeType", file.mimeType());
+                }
+                if (file.size() > 0) {
+                    block.put("size", file.size());
+                }
+                if (!file.displayPath().isBlank()) {
+                    block.put("title", file.displayPath());
+                }
                 blocks.add(block);
             }
         }

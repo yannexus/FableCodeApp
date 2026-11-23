@@ -2216,6 +2216,14 @@ public final class Workbench extends StackPane {
       sessionPane.previewPendingImages(java.util.List.of(
           PreviewFixtures.previewImage(), PreviewFixtures.previewImage()));
     }
+    // 输入器文件条：验证 26 高 chip、文件名省略与删除角标。
+    if ("composer-files".equals(preview)) {
+      sessionPane.previewPendingFiles(PreviewFixtures.previewFiles());
+    }
+    // 拖拽覆盖层：验证主色底、虚线框与提示文案。
+    if ("composer-drop".equals(preview)) {
+      sessionPane.previewDropOverlay(true);
+    }
     // 图片预览：验证适应窗口、缩放工具条与拖拽平移的静态外观。
     if ("image-preview".equals(preview)) {
       javafx.application.Platform.runLater(() -> FImageThumb.showPreview(

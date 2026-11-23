@@ -172,9 +172,32 @@
 .composer-wrap{flex:none;padding:8px 24px 16px;background:var(--canvas)}
 .composer{
   max-width:840px;margin:0 auto;border:1px solid var(--border);border-radius:var(--r-input);
-  background:var(--surface);
+  background:var(--surface);position:relative;
 }
 .composer:focus-within{border-color:rgba(123,127,246,.55)}
+/* 待发送附件（§6.3）：图片缩略图在前、文件 chip 在后 */
+.composer-attachments{display:flex;flex-wrap:wrap;gap:8px;padding:8px 8px 2px 12px}
+.composer-attachments[hidden]{display:none}
+.file-chip{display:flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 8px;
+  border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
+.file-chip .ic{width:13px;height:13px;color:var(--text-2);flex:none}
+.file-chip .file-name{font-size:12px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-chip .file-size{font-size:11px;color:var(--text-3);white-space:nowrap}
+.file-remove{display:flex;align-items:center;justify-content:center;width:14px;height:14px;
+  padding:0;border:0;background:transparent;color:var(--text-3);cursor:pointer}
+.file-remove:hover{color:var(--text)}
+.file-remove .ic{width:10px;height:10px}
+/* 附件按钮：输入器底栏回形针 */
+.btn-attach{display:flex;align-items:center;justify-content:center;width:26px;height:26px;
+  padding:0;border:0;background:transparent;color:var(--text-2);cursor:pointer}
+.btn-attach:hover{color:var(--text)}
+.btn-attach .ic{width:15px;height:15px}
+/* 拖拽文件覆盖层：主色 18% 底 + 虚线焦点框，不改布局 */
+.composer-drop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  border:1.5px dashed rgba(123,127,246,.6);border-radius:var(--r-input);
+  background:rgba(123,127,246,.18);color:var(--accent);font-size:12.5px;font-weight:600;
+  pointer-events:none}
+.composer-drop[hidden]{display:none}
 .composer textarea{
   display:block;width:100%;min-height:52px;max-height:200px;resize:none;outline:none;border:none;
   background:transparent;color:var(--text);padding:11px 12px 2px;font:14px/1.5 var(--sans);

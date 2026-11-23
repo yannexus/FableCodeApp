@@ -125,11 +125,82 @@
     -fx-font-size: 12px;
 }
 
-/* 剪贴板图片待发送条：缩略图 + 删除按钮 */
-.fx-composer-images {
+/* 待发送附件条：图片缩略图在前，文件 chip 在后 */
+.fx-composer-attachments {
     -fx-padding: 8 8 2 12;
     -fx-hgap: 8;
     -fx-vgap: 8;
+}
+
+/* 附件按钮：输入器底栏左侧的回形针 */
+.fx-composer-attach {
+    -fx-fableui-button-height: 26;
+    -fx-padding: 0 4;
+}
+
+.fx-composer-attach-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+    -fx-fableui-icon-size: 15;
+}
+
+.fx-composer-attach:hover .fx-composer-attach-icon {
+    -fx-stroke: -fx-fableui-text-primary;
+}
+
+/* 文件 chip：图标 + 文件名 + 大小 + 删除角标 */
+.fx-file-chip {
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-border-color: -fx-fableui-border;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+    -fx-padding: 0 6 0 8;
+}
+
+.fx-file-chip-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+    -fx-fableui-icon-size: 13;
+}
+
+.fx-file-chip-name {
+    -fx-text-fill: -fx-fableui-text-primary;
+    -fx-font-size: 12px;
+}
+
+/* 大小与丢失提示共用 11px 的次级文字；丢失时降到占位色。 */
+.fx-file-chip-size {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 11px;
+}
+
+.fx-file-chip-missing {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-file-chip-remove {
+    -fx-fableui-button-height: 14;
+    -fx-padding: 0;
+}
+
+.fx-file-chip-remove .fx-status-icon {
+    -fx-fableui-icon-size: 10;
+}
+
+/* 拖拽文件覆盖层：整块输入器上叠主色 18% + 虚线焦点框，不改布局。 */
+.fx-composer-drop {
+    -fx-background-color: -fx-fableui-control-focus-ring;
+    -fx-border-color: -fx-fableui-control-focus;
+    -fx-border-style: segments(6, 4);
+    -fx-border-width: 1.5;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+
+.fx-composer-drop-hint {
+    -fx-text-fill: -fx-fableui-accent-text;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
 }
 
 .fx-image-thumb {

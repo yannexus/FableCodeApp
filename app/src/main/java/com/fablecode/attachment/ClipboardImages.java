@@ -14,6 +14,10 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * 系统剪贴板图片读取与规范化。
@@ -23,6 +27,13 @@ import java.io.IOException;
  * {@link Clipboard#getImage()}。纯文本粘贴仍走输入框默认行为。</p>
  */
 public final class ClipboardImages {
+
+    /** 可通过按钮 / 拖拽加入图片链路的扩展名。 */
+    private static final Set<String> IMAGE_EXTENSIONS =
+            Set.of("png", "jpg", "jpeg", "webp", "gif", "bmp");
+
+    /** 从磁盘读图前的体积闸门，避免把超大文件整张读进内存。 */
+    private static final long MAX_SOURCE_BYTES = 40L * 1024 * 1024;
 
     /** 工具结果：图片或 i18n 错误 key。 */
     public record Result(ImageAttachment image, String errorKey) {
@@ -85,6 +96,49 @@ public final class ClipboardImages {
             return Result.none();
         }
         return fromFx(clipboard.getImage());
+    }
+
+    /**
+     * 路径是否看起来是图片文件（只按扩展名判断，不读内容）。
+     *
+     * @param path 文件路径
+     * @return 图片扩展名为 {@code true}
+     */
+    public static boolean isImageFile(Path path) {
+        if (path == null) {
+            return false;
+        }
+        Path fileName = path.getFileName();
+        if (fileName == null) {
+            return false;
+        }
+        String name = fileName.toString().toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        return dot >= 0 && IMAGE_EXTENSIONS.contains(name.substring(dot + 1));
+    }
+
+    /**
+     * 读取磁盘上的图片文件：与剪贴板图片共用同一套缩放、PNG/JPEG 编码与体积上限。
+     *
+     * @param path 图片路径
+     * @return 读取结果
+     */
+    public static Result fromPath(Path path) {
+        if (path == null) {
+            return Result.error(I18nKeys.UI_IMAGE_READ_FAILED);
+        }
+        try {
+            if (Files.size(path) > MAX_SOURCE_BYTES) {
+                return Result.error(I18nKeys.UI_IMAGE_TOO_LARGE);
+            }
+            BufferedImage source = ImageIO.read(path.toFile());
+            if (source == null) {
+                return Result.error(I18nKeys.UI_IMAGE_READ_FAILED);
+            }
+            return fromBuffered(source);
+        } catch (IOException | RuntimeException e) {
+            return Result.error(I18nKeys.UI_IMAGE_READ_FAILED);
+        }
     }
 
     /**

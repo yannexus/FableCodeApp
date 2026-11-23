@@ -212,6 +212,7 @@ final class SessionController {
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot);
         pane.setOnSend(this::send);
         pane.setOnImageError(key -> appendSystemNote(SystemNote.error(key)));
+        pane.setOnAttachmentError((key, args) -> appendSystemNote(SystemNote.error(key, args)));
         pane.setOnStop(this::stop);
         pane.setOnApproval(this::decide, this::cancelApproval);
         pane.setOnAgentSelected(this::selectAgent);
@@ -471,10 +472,20 @@ final class SessionController {
         String text = payload.text();
         sending = true;
         cancelling = false;
-        // 只有图片时给会话记录一个可展示的标题，不把图片内容写进日志。
-        lastPrompt = text.isBlank() ? I18n.get(I18nKeys.UI_CHAT_IMAGE_ONLY) : text;
+        // 只有图片 / 文件时给会话记录一个可展示的标题，不把附件内容写进日志。
+        if (text.isBlank()) {
+          if (payload.files().isEmpty()) {
+            lastPrompt = I18n.get(I18nKeys.UI_CHAT_IMAGE_ONLY);
+          } else if (payload.files().size() == 1) {
+            lastPrompt = I18n.get(I18nKeys.UI_CHAT_FILE_ONLY_ONE);
+          } else {
+            lastPrompt = I18n.get(I18nKeys.UI_CHAT_FILES_ONLY, payload.files().size());
+          }
+        } else {
+          lastPrompt = text;
+        }
         resetToolModel();
-        ChatMessage userMessage = ChatMessage.user(text, now(), payload.images());
+        ChatMessage userMessage = ChatMessage.user(text, now(), payload.images(), payload.files());
         items.add(userMessage);
         pane.conversation().beginStreaming();
         // 只追加当前消息，避免长会话每次发送都重建整棵历史树。

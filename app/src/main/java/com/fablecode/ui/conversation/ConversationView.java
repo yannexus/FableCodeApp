@@ -1098,7 +1098,13 @@ public final class ConversationView extends StackPane {
         : FMessage.assistant(author, message.time());
     // 段落 / 标题 / 列表 / 围栏代码块走 Markdown 渲染（原型 #standard 的正文就含列表与代码块）
     MarkdownRenderer.render(view.body(), message.markdown());
-    // 图片在文字之前：倒序插入保证多张图的顺序与发送顺序一致。
+    // 附件在文字之前，且图片在文件之前：倒序插入保证组内顺序与发送顺序一致。
+    for (int index = message.files().size() - 1; index >= 0; index--) {
+      javafx.scene.Node chip = new com.fablecode.ui.components.FFileChip(
+          message.files().get(index), false, null);
+      javafx.scene.layout.VBox.setMargin(chip, new Insets(0, 0, 6, 0));
+      view.body().addNodeFirst(chip);
+    }
     for (int index = message.attachments().size() - 1; index >= 0; index--) {
       javafx.scene.Node thumb = new com.fablecode.ui.components.FImageThumb(
           message.attachments().get(index), 160, 100, null);

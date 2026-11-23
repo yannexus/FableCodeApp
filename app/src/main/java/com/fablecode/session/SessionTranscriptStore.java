@@ -1,6 +1,7 @@
 package com.fablecode.session;
 
 import com.fablecode.attachment.AttachmentStore;
+import com.fablecode.attachment.FileAttachment;
 import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
@@ -239,6 +240,36 @@ public final class SessionTranscriptStore {
         }
     }
 
+    /** 落盘格式：用户消息的文件引用（只存路径与元数据，不复制内容）。 */
+    private record StoredFile(String path, String name, String mimeType, long size,
+                              String displayPath, boolean insideWorkspace) {
+
+        /** 文件引用 → 落盘形态。 */
+        static StoredFile of(FileAttachment file) {
+            return new StoredFile(file.path() == null ? null : file.path().toString(),
+                    file.name(), file.mimeType(), file.size(), file.displayPath(),
+                    file.insideWorkspace());
+        }
+
+        /**
+         * 还原成文件引用；路径不可解析时返回 {@code null}。
+         *
+         * <p>只还原元数据，存在性等到展示时由 {@link FileAttachment#isAvailable()} 判断，
+         * 文件被删除后仍显示 {@code File unavailable}，而不是整条消息消失。</p>
+         */
+        FileAttachment toAttachment() {
+            if (path == null || path.isBlank()) {
+                return null;
+            }
+            try {
+                return new FileAttachment(Path.of(path), name, mimeType, size, displayPath,
+                        insideWorkspace);
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+    }
+
     /**
      * 落盘格式：一条会话条目。
      *
@@ -269,7 +300,8 @@ public final class SessionTranscriptStore {
             int pendingCount,
             String decision,
             String label,
-            List<StoredImage> images) {
+            List<StoredImage> images,
+            List<StoredFile> files) {
 
         /**
          * 条目 → 落盘形态。
@@ -295,16 +327,22 @@ public final class SessionTranscriptStore {
                                 image.id(), e.getMessage());
                     }
                 }
+                List<StoredFile> files = new ArrayList<>();
+                for (FileAttachment file : message.files()) {
+                    if (file != null) {
+                        files.add(StoredFile.of(file));
+                    }
+                }
                 return new StoredItem("message", message.role().name(), message.author(),
                         message.time(), message.markdown(), tools, message.streaming(),
                         null, null, null, null, null, null, null, null,
-                        null, null, null, null, null, 0, null, null, images);
+                        null, null, null, null, null, 0, null, null, images, files);
             }
             if (item instanceof SystemNote note) {
                 return new StoredItem("note", null, null, null, null, null, false,
                         note.severity().name(), note.messageKey(), note.arguments(),
                         null, null, null, null, null,
-                        null, null, null, null, null, 0, null, null, null);
+                        null, null, null, null, null, 0, null, null, null, null);
             }
             if (item instanceof ErrorNotice error) {
                 List<StoredAction> actions = new ArrayList<>();
@@ -315,7 +353,7 @@ public final class SessionTranscriptStore {
                         error.severity().name(), null, null,
                         error.titleKey(), error.titleArgs(), error.impactKey(),
                         error.impactArgs(), actions,
-                        null, null, null, null, null, 0, null, null, null);
+                        null, null, null, null, null, 0, null, null, null, null);
             }
             if (item instanceof ApprovalRequest request) {
                 List<StoredOption> options = new ArrayList<>();
@@ -326,14 +364,14 @@ public final class SessionTranscriptStore {
                 return new StoredItem("approval", null, null, null, null, null, false,
                         null, null, null, null, null, null, null, null,
                         request.requestId(), request.toolName(), request.target(),
-                        request.requestText(), options, request.pendingCount(), null, null, null);
+                        request.requestText(), options, request.pendingCount(), null, null, null, null);
             }
             if (item instanceof ApprovalResult result) {
                 return new StoredItem("approval_result", null, null, null, null, null, false,
                         null, null, null, null, null, null, null, null,
                         null, result.toolName(), result.target(), null, null, 0,
                         result.decision() == null ? null : result.decision().name(),
-                        result.label(), null);
+                        result.label(), null, null);
             }
             return null;
         }
@@ -355,8 +393,17 @@ public final class SessionTranscriptStore {
                             }
                         }
                     }
+                    List<FileAttachment> restoredFiles = new ArrayList<>();
+                    if (files != null) {
+                        for (StoredFile file : files) {
+                            FileAttachment attachment = file == null ? null : file.toAttachment();
+                            if (attachment != null) {
+                                restoredFiles.add(attachment);
+                            }
+                        }
+                    }
                     yield new ChatMessage(role(role), author, time, markdown,
-                            toolItems(), streaming, loaded);
+                            toolItems(), streaming, loaded, restoredFiles);
                 }
                 case "note" -> new SystemNote(severity(severity), messageKey, messageArgs);
                 case "error" -> new ErrorNotice(severity(severity), titleKey, titleArgs,

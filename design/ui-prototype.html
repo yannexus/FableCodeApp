@@ -76,6 +76,7 @@
   <symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
   <symbol id="i-file-code" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 18 3-3-3-3"/><path d="m15 12-3 3 3 3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
@@ -626,6 +627,15 @@
 
         <div class="composer-wrap">
           <div class="composer">
+            <!-- 待发送附件（§6.3）：图片缩略图在前、文件 chip 在后；默认隐藏，加入附件后显示。 -->
+            <div class="composer-attachments" id="composerAttachments" hidden>
+              <div class="file-chip">
+                <svg class="ic"><use href="#i-file"/></svg>
+                <span class="file-name" title="docs/session-prompt.md">docs/session-prompt.md</span>
+                <span class="file-size">1.2 KB</span>
+                <button class="file-remove" aria-label="Remove docs/session-prompt.md"><svg class="ic"><use href="#i-x"/></svg></button>
+              </div>
+            </div>
             <textarea id="composerInput" rows="2" placeholder="Message OpenCode…" aria-label="Message input" spellcheck="false"></textarea>
             <div class="composer-bar">
               <button class="btn btn-chip" id="agentChip" aria-haspopup="true" title="Agent for this session">
@@ -669,6 +679,7 @@
               </div>
               <span class="hint" id="composerHint">Enter to send · Shift+Enter for newline</span>
               <span class="spacer"></span>
+              <button class="btn btn-attach" id="attachBtn" aria-label="Attach files" title="Attach files"><svg class="ic"><use href="#i-paperclip"/></svg></button>
               <div class="context-meter" title="48.2k / 200k tokens · 24% used">
                 <svg class="ctx-ring" viewBox="0 0 14 14" aria-hidden="true">
                   <circle class="ctx-track" cx="7" cy="7" r="5"/>
@@ -679,6 +690,7 @@
               <button class="btn btn-send" id="sendBtn"><svg class="ic"><use href="#i-arrow-up"/></svg>Send</button>
               <button class="btn btn-stop" id="stopBtn" hidden><svg class="ic"><use href="#i-square"/></svg>Stop</button>
             </div>
+            <div class="composer-drop" id="composerDrop" hidden>Drop files to attach</div>
           </div>
         </div>
       </div>

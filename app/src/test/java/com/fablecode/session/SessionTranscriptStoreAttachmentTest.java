@@ -2,12 +2,14 @@ package com.fablecode.session;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.attachment.AttachmentStore;
+import com.fablecode.attachment.FileAttachment;
 import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.conversation.ConversationItem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -61,5 +63,32 @@ class SessionTranscriptStoreAttachmentTest {
         assertTrue(json.contains("\"images\""));
         assertTrue(json.contains(image.id()));
         assertTrue(!json.contains("CQcH"), "base64 payload must not land in the transcript");
+    }
+
+    /** 文件引用只存路径与元数据；文件删除后仍能还原成 File unavailable。 */
+    @Test
+    void roundTripsFileAttachmentMetadata() throws Exception {
+        AttachmentStore store = new AttachmentStore(tempDir.resolve("attachments"));
+        SessionTranscriptStore transcripts = new SessionTranscriptStore(
+                new ObjectMapper(), tempDir.resolve("sessions"), store);
+        Path file = Files.writeString(tempDir.resolve("notes.txt"), "hello");
+        FileAttachment attachment = FileAttachment.of(file, tempDir);
+        ChatMessage message = ChatMessage.user("", "10:24", List.of(), List.of(attachment));
+
+        transcripts.save("s-3", List.of(message));
+        List<ConversationItem> loaded = transcripts.load("s-3");
+
+        assertEquals(1, loaded.size());
+        ChatMessage restored = (ChatMessage) loaded.get(0);
+        assertEquals(1, restored.files().size());
+        assertEquals("notes.txt", restored.files().get(0).name());
+        assertEquals("notes.txt", restored.files().get(0).displayPath());
+        assertTrue(restored.files().get(0).isAvailable());
+
+        Files.delete(file);
+        ChatMessage afterDelete = (ChatMessage) transcripts.load("s-3").get(0);
+        assertEquals(1, afterDelete.files().size());
+        assertTrue(!afterDelete.files().get(0).isAvailable(),
+                "deleted files keep their metadata but report unavailable");
     }
 }

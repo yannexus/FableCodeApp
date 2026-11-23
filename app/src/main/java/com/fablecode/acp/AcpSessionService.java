@@ -842,7 +842,7 @@ public final class AcpSessionService implements AutoCloseable {
     /**
      * 在 worker 上跑完一轮提示词。
      *
-     * @param payload 用户载荷（文本 + 图片）
+     * @param payload 用户载荷（文本 + 图片 + 文件引用）
      */
     private void runPrompt(ComposerPayload payload, Round round) {
         workerRound.set(round);
@@ -858,7 +858,8 @@ public final class AcpSessionService implements AutoCloseable {
                 if (agent != null) emit(new Event.Started(agent.displayName()));
             }
             AppLog.info(LogChannel.ACP, "session_service_prompt_start sessionId={0}", sessionId);
-            AcpPromptResult result = client.prompt(sessionId, payload.text(), payload.images());
+            AcpPromptResult result = client.prompt(sessionId, payload.text(), payload.images(),
+                    payload.files());
             long elapsed = System.currentTimeMillis() - startedAt;
             AppLog.info(LogChannel.ACP,
                     "session_service_prompt_end sessionId={0} stopReason={1} elapsedMs={2}",

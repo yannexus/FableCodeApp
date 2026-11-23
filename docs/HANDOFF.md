@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 输入器文件附件（2026-11-23）
+
+- 需求：输入框支持添加文件；范围确认为回形针按钮 + 拖拽 + 剪贴板文件粘贴，文件只发 ACP `resource_link` 引用，所有普通文件都收（图片走现有图片链路、目录拒绝），单条最多 8 个；Agent 不支持图片时图片文件降级为文件引用。
+- 协议：`resource_link` 属 ACP baseline，不做能力门控；发送顺序固定 `text` → `image` → `resource_link`。文件块只带 `uri` / `name` / 可选 `mimeType` / `size` / 工作区相对路径 `title`，不复制、不内嵌内容。
+- 实现：`app/src/main/java/com/fablecode/attachment/FileAttachment.java` + `FileAttachments.java`（目录拒绝、规范化路径去重、上限 8、剪贴板文件列表），`ClipboardImages` 增加 `isImageFile` / `fromPath` 复用图片缩放编码。`SessionPane` 统一附件条（图片在前、文件 chip 在后）、回形针按钮、拖拽覆盖层与文件粘贴；`FFileChip` 高 26、文件名最大 160、14px BARE 删除角标。`ComposerPayload` / `ChatMessage` 扩展 files，`ConversationView` 在正文前渲染附件；`SessionTranscriptStore` 只存路径与元数据，恢复时按存在性显示 `File unavailable`。
+- 发送前再次校验文件存在性并剔除已消失项；空文本但有文件可发送，会话标题显示 `1 file` / `N files`。
+- 规格 / 原型：`docs/UI_DESIGN.md` §6.1 / §6.3、`docs/DESIGN.md` §6.3；`design/ui-prototype.html`、`design-04-conversation.css`、`design-01-conversation.js` 同步附件按钮、chip 与拖拽覆盖层。
+- 验证：新增 6 组测试；全量排除 `OpenCodeAcpLiveTest` 后 **318 项 / 0 失败 / 0 错误 / 0 跳过**；`check-i18n.ps1`、`node --check` 通过；离屏 `target/smoke/composer-files-20261123/files-100/125/150.png` 与 `drop-100/125/150.png`。
+- 未覆盖：真窗口人工走查三个入口、超大文件、工作区外文件、删除后发送、浅色主题与真实高 DPI；改动尚未提交，等待用户确认。
+
 ## 工具汇总去 `Running` + 底部短语收敛（2026-11-23）
 
 - 用户反馈：Agent 活动总行在运行中显示 `ran 1 command, edited 1 file, used 1 tool · Running`，与底部活动行重复；底部 `Running command` 读起来像「正在运行的命令」，要改成 `Running...`。
