@@ -42,6 +42,13 @@
 - [x] 删除标题栏「Agent · 状态」字样：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` `updateTitleBar` 会话项不再渲染 `pane.metaText()`（置空）；`SessionPane.metaText()` 随之移除。标题栏保留 dot 状态点 + session title，不再展示 `Agent · Ready` 类文案。
 - [x] 规格同步：`docs/UI_DESIGN.md` 标题栏相关条目。
 
+## 2026-11-23 · 底部思考文案改为 Thinking...
+
+- [x] 思考阶段底部活动行文案：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` `stateText()` 的 `WORKING` 分支改用 `I18nKeys.UI_AGENT_STATUS_THINKING`（`Thinking...`），不再用 `Working...`；底部活动行与 Agent 活动同源（`setAgentActivity` → `stateText` → `conversation.setActivity`），不存在第二份文案。
+- [x] 清理失效 key：删除 `I18nKeys.UI_CHAT_ACTIVITY_WORKING` 与两份 properties 的 `ui.chat.activity.working`；`ConversationActivityTest` / `SessionChromeStatusTest` 断言改用 thinking key。
+- [x] 原型 / 规格同步：`design/prototype/js/design-01-conversation.js` 的 `thinking` 标签改为 `Thinking...`；`docs/UI_DESIGN.md` 底部活动行条目同步。
+- [x] 验证：`ConversationActivityTest` 18 项、`SessionChromeStatusTest` 2 项通过；`check-i18n.ps1`、`node --check` 通过；新增离屏场景 `activity-thinking`（`Workbench.SceneSpec` + `scripts/preview-ui.ps1`），截图 `target/smoke/thinking-20261123/thinking-100/125/150.png` 确认底部为 `Thinking...`。
+
 ## 2026-11-23 · 工具汇总与底部短语
 
 - [x] 总行去掉运行后缀：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 运行中只输出分类计数；排队且无运行工具时保留 `Queued`，失败 / 取消计数不变。

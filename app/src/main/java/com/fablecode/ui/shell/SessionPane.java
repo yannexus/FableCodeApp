@@ -1163,8 +1163,8 @@ public final class SessionPane extends VBox {
     return switch (agentActivity) {
       case READY -> I18n.get(I18nKeys.UI_AGENT_STATUS_READY);
       case CONNECTING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CONNECTING);
-      // 与底部活动行共用 Working：会话页签 / 标题 / 活动行不能再各叫一个名字。
-      case WORKING -> I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING);
+      // 思考阶段：底部活动行文案改用 Thinking，与工具组的思考文本区分。
+      case WORKING -> I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING);
       case RUNNING_TOOL -> activityPhrase.isBlank()
           ? I18n.get(I18nKeys.UI_SESSION_BUSY)
           : activityPhrase;

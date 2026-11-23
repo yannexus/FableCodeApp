@@ -162,7 +162,7 @@ class ConversationActivityTest {
             "activity row should rely on text shimmer instead of a rotating icon");
         Label label = (Label) pane.lookup(".fx-conversation-activity-text");
         assertEquals(state == AgentActivity.WORKING
-            ? I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING) : pane.activityText(), label.getText());
+            ? I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING) : pane.activityText(), label.getText());
         assertTrue(label.isVisible());
         assertTrue(pane.conversation().isActivityAnimating());
       }

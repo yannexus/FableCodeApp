@@ -17,6 +17,7 @@ param(
 $validScenarios = @(
     "standard", "long", "running", "jump", "empty", "failed", "composer-loading", "model-long-list",
     "mode-picker", "image-preview", "composer-images", "composer-files", "composer-drop",
+    "activity-thinking",
     "no-project", "no-sessions", "notes", "branch-error",
     "permission", "permission-custom", "permission-none", "mode-build", "mode-plan",
     "git", "git-clean", "git-norepo", "tabs", "drawer",

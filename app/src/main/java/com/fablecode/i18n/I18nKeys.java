@@ -185,8 +185,6 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_CONNECTING = "ui.agent.status.connecting";
     /** Agent 正在思考。 */
     public static final String UI_AGENT_STATUS_THINKING = "ui.agent.status.thinking";
-    /** 会话底部通用工作提示，不与工具组思考文本混用。 */
-    public static final String UI_CHAT_ACTIVITY_WORKING = "ui.chat.activity.working";
     /** Agent 正在运行工具。 */
     public static final String UI_AGENT_STATUS_RUNNING_TOOL = "ui.agent.status.running_tool";
     /** Agent 正在执行命令。 */

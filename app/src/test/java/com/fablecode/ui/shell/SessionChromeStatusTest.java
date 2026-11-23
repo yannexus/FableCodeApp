@@ -67,7 +67,7 @@ class SessionChromeStatusTest {
                 pane.setAgentActivity(activity, "");
                 assertEquals("ProbeAgent", meta.getText(),
                     activity + " should not append a status phrase to the agent name");
-                assertFalse(meta.getText().contains(I18n.get(I18nKeys.UI_CHAT_ACTIVITY_WORKING)));
+                assertFalse(meta.getText().contains(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING)));
                 assertTrue(dot.isVisible(), "status dot stays visible across activities");
             }
 

@@ -2178,6 +2178,10 @@ public final class Workbench extends StackPane {
       sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
           I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND));
     }
+    // 思考态预览：底部活动行显示 Thinking...，与工具汇总行的思考文本区分。
+    if ("activity-thinking".equals(preview)) {
+      sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
+    }
     sessionPane.setSessionModes(PreviewFixtures.sessionModes(), spec.mode());
     sessionPane.setOnModeSelected(mode ->
         sessionPane.setSessionModes(PreviewFixtures.sessionModes(), mode));
@@ -3254,6 +3258,11 @@ public final class Workbench extends StackPane {
           items = PreviewFixtures.longThread();
         }
         case "running" -> {
+          items = PreviewFixtures.running();
+          state = SessionState.RUNNING;
+          drawer = DRAWER_OUTPUT;
+        }
+        case "activity-thinking" -> {
           items = PreviewFixtures.running();
           state = SessionState.RUNNING;
           drawer = DRAWER_OUTPUT;
