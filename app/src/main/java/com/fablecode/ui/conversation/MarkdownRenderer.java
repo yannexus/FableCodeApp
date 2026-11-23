@@ -44,13 +44,68 @@ final class MarkdownRenderer {
    */
   static void render(FMessageBody body, String markdown) {
     for (MarkdownBlock block : MarkdownParser.parse(markdown)) {
-      switch (block) {
-        case MarkdownBlock.Paragraph paragraph -> body.paragraph(inlines(paragraph.inlines()));
-        case MarkdownBlock.Heading heading -> body.heading(inlines(heading.inlines()));
-        case MarkdownBlock.ListItem item -> body.listItem(
-            item.ordered() ? item.index() + "." : "•", inlines(item.inlines()));
-        case MarkdownBlock.CodeFence fence -> body.addNode(FCodeBlock.of(fence.language(), fence.code()));
+      append(body, block);
+    }
+  }
+
+  /**
+   * 增量渲染：已稳定的块不重建，只重建最后一个未闭合块与之后新增的块。
+   *
+   * <p>流式输出时每个分片都会让解析结果变长，但只有最后一块还在变化。整表
+   * {@code clear()} + 重建不仅成本随正文线性增长，还会让正文高度瞬间塌陷再撑开，
+   * 触发 ScrollPane 把跟底位置归零。这里保留前缀块节点，只替换尾部。</p>
+   *
+   * @param body     目标正文
+   * @param markdown Markdown 原文
+   * @param rendered 上一次渲染的块列表（空表示需要整表重建）
+   * @return 本次渲染的块列表，供下一次增量渲染使用
+   */
+  static List<MarkdownBlock> renderIncremental(FMessageBody body, String markdown,
+      List<MarkdownBlock> rendered) {
+    List<MarkdownBlock> blocks = MarkdownParser.parse(markdown);
+    int keep = rendered == null ? 0 : rendered.size();
+    // 前缀块（除最后一块外）必须完全一致，否则说明结构被回溯改写，退回整表重建。
+    boolean reusable = keep > 0 && keep <= blocks.size()
+        && blocks.subList(0, keep - 1).equals(rendered.subList(0, keep - 1));
+    if (!reusable) {
+      body.clear();
+      for (MarkdownBlock block : blocks) {
+        append(body, block);
       }
+      return blocks;
+    }
+    // 块数不变时优先就地更新最后一块（流式最常见：段落越来越长 / 代码块越来越长）。
+    if (keep == blocks.size() && keep > 0) {
+      MarkdownBlock tail = blocks.get(keep - 1);
+      if (tail instanceof MarkdownBlock.Paragraph paragraph
+          && body.updateLastParagraph(inlines(paragraph.inlines()))) {
+        return blocks;
+      }
+      if (tail instanceof MarkdownBlock.CodeFence fence
+          && body.updateLastCodeBlock(fence.language(), fence.code())) {
+        return blocks;
+      }
+    }
+    body.removeLastBlock();
+    for (int index = keep - 1; index < blocks.size(); index++) {
+      append(body, blocks.get(index));
+    }
+    return blocks;
+  }
+
+  /**
+   * 追加单个块节点。
+   *
+   * @param body  目标正文
+   * @param block 块
+   */
+  private static void append(FMessageBody body, MarkdownBlock block) {
+    switch (block) {
+      case MarkdownBlock.Paragraph paragraph -> body.paragraph(inlines(paragraph.inlines()));
+      case MarkdownBlock.Heading heading -> body.heading(inlines(heading.inlines()));
+      case MarkdownBlock.ListItem item -> body.listItem(
+          item.ordered() ? item.index() + "." : "•", inlines(item.inlines()));
+      case MarkdownBlock.CodeFence fence -> body.addNode(FCodeBlock.of(fence.language(), fence.code()));
     }
   }
 

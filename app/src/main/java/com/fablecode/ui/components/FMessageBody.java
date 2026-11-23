@@ -232,6 +232,72 @@ public class FMessageBody extends VBox {
   }
 
   /**
+   * 摘掉最后一个块（流式增量渲染时只重建尾部）。
+   *
+   * @return this
+   */
+  public FMessageBody removeLastBlock() {
+    if (!getChildren().isEmpty()) {
+      getChildren().removeLast();
+    }
+    return this;
+  }
+
+  /**
+   * 就地更新最后一段正文（流式尾部）。
+   *
+   * <p>段落节点未变、只是文字增长时只改 {@link Text} 内容，不重建 TextFlow：
+   * 高频流式下这是最热的路径。节点类型不符或行内结构变化时返回 {@code false}，
+   * 由调用方退回重建。</p>
+   *
+   * @param inlines 新的行内片段
+   * @return true 表示已就地更新
+   */
+  public boolean updateLastParagraph(List<Inline> inlines) {
+    if (getChildren().isEmpty()) {
+      return false;
+    }
+    Node last = getChildren().getLast();
+    if (!(last instanceof TextFlow flow) || !flow.getStyleClass().contains("f-message-paragraph")) {
+      return false;
+    }
+    List<Inline> next = inlines == null ? List.of() : inlines;
+    if (flow.getChildren().size() == 1 && flow.getChildren().getFirst() instanceof Text text
+        && next.size() == 1 && !next.getFirst().code()) {
+      Inline inline = next.getFirst();
+      text.setText(inline.text());
+      text.getStyleClass().removeAll("f-message-strong", "f-message-text");
+      text.getStyleClass().add(inline.bold() ? "f-message-strong" : "f-message-text");
+      return true;
+    }
+    if (flow.getChildren().isEmpty() && next.isEmpty()) {
+      return true;
+    }
+    // 行内结构变化（加粗 / 行内代码开关）：只重建这一段的片段，段落节点保留。
+    flow.getChildren().clear();
+    appendInline(flow, next);
+    return true;
+  }
+
+  /**
+   * 就地更新最后一个代码块（流式尾部）。
+   *
+   * @param language 语言标签
+   * @param code     代码原文
+   * @return true 表示已就地更新
+   */
+  public boolean updateLastCodeBlock(String language, String code) {
+    if (getChildren().isEmpty()) {
+      return false;
+    }
+    if (getChildren().getLast() instanceof FCodeBlock block) {
+      block.code(language, code);
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * 把行内片段按顺序塞进 TextFlow。
    *
    * @param flow    目标 TextFlow

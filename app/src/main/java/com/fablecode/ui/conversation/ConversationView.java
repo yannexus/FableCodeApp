@@ -10,6 +10,7 @@ import com.fableui.ui.layout.FFlex;
 import com.fableui.ui.components.FSystemNote;
 import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
+import com.fablecode.ui.conversation.markdown.MarkdownBlock;
 import java.util.List;
 import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
@@ -120,6 +121,9 @@ public final class ConversationView extends StackPane {
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
 
+  /** 流式消息已渲染的块快照，供增量渲染保留稳定前缀。 */
+  private List<MarkdownBlock> streamingBlocks = List.of();
+
   /** 历史回放批处理：只累积模型，不逐事件创建节点或滚底。 */
   private boolean historyReplayBatch;
 
@@ -158,8 +162,14 @@ public final class ConversationView extends StackPane {
   /** 程序化滚动期间忽略 vvalue 监听，避免把「滚到底」误判成用户上滚。 */
   private boolean programmaticScroll;
 
-  /** 已排队一次布局完成后的滚底，连续 chunk 不重复排队。 */
-  private boolean scrollPending;
+  /** 本帧需要置底；由 post-layout 回调消费。 */
+  private boolean stickRequested;
+
+  /** 无窗口场景的 runLater 兜底是否已排队。 */
+  private boolean stickFallbackScheduled;
+
+  /** 布局结束后的置底回调（Scene 持有同一实例，便于移除）。 */
+  private final Runnable postLayoutStick = this::applyStick;
 
   /** 判定「已到底」的容差（vvalue 是 0..1 的比例）。 */
   private static final double BOTTOM_EPSILON = 0.001;
@@ -196,6 +206,15 @@ public final class ConversationView extends StackPane {
     activityRow.parentProperty().addListener((obs, oldParent, newParent) -> updateActivityAnimation());
     activityRow.sceneProperty().addListener((obs, oldScene, newScene) -> updateActivityAnimation());
     sceneProperty().addListener((obs, oldScene, newScene) -> updateActivityAnimation());
+    // 滚动置底放在本帧布局结束之后：拿到最终内容高度，又不需要自己重跑 CSS / 布局。
+    sceneProperty().addListener((obs, oldScene, newScene) -> {
+      if (oldScene != null) {
+        oldScene.removePostLayoutPulseListener(postLayoutStick);
+      }
+      if (newScene != null) {
+        newScene.addPostLayoutPulseListener(postLayoutStick);
+      }
+    });
     visibleProperty().addListener((obs, oldValue, newValue) -> updateActivityAnimation());
 
     holder.setAlignment(Pos.TOP_CENTER);
@@ -341,6 +360,11 @@ public final class ConversationView extends StackPane {
     return threadDetached;
   }
 
+  /** 当前是否处于自动跟底（同包滚动回归验证用）。 */
+  boolean isFollowingBottom() {
+    return following;
+  }
+
   /**
    * 用户滚动后重新判断是否继续跟底。
    */
@@ -366,9 +390,12 @@ public final class ConversationView extends StackPane {
    * @return 需要滚动时为 true
    */
   private boolean overflowing() {
+    double viewport = scroll.getViewportBounds().getHeight();
     double content = scroll.getContent() == null
         ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
-    return content > scroll.getViewportBounds().getHeight() + 1;
+    // 视口还没布局（高度 0）时不能算溢出：否则会提前写 vvalue，
+    // 让内部滚动条在真正溢出时把位置归零。
+    return viewport > 0 && content > viewport + 1;
   }
 
   /**
@@ -424,54 +451,53 @@ public final class ConversationView extends StackPane {
   }
 
   /**
-   * 程序化滚到底部：等本轮布局完成后再置底，避免内容变高时停在旧底部。
+   * 程序化滚到底部：只登记「本帧需要置底」，真正的 vvalue 写入放在布局之后，
+   * 不强制 applyCss / layout。
    */
   private void scrollToBottom() {
-    // 分批渲染历史时每批都会改变内容高度；此时布局整棵树会把 FX 线程拖住，
-    // 统一等全部条目挂完后再滚一次底。
+    // 分批渲染历史时每批都会改变内容高度；统一等全部条目挂完后再滚一次底。
     if (progressiveRender) {
       return;
     }
     following = true;
     unread = 0;
-    if (scrollPending) {
+    stickRequested = true;
+    updateJump();
+    if (getScene() != null && getScene().getWindow() != null) {
+      // 生产路径由 post-layout 回调在本帧布局结束后置底。
       return;
     }
-    scrollPending = true;
-    Platform.runLater(() -> {
-      scrollPending = false;
-      // 排队期间用户可能已经上滚；旧回调不得重建跟底意图。
-      if (!following) {
-        return;
-      }
-      programmaticScroll = true;
-      try {
-        // 布局本身也可能调整 vvalue，纳入程序化滚动保护范围。
-        scroll.applyCss();
-        scroll.layout();
-        scroll.setVvalue(1.0);
-      } catch (RuntimeException ignored) {
-        // 内容尚未布局时 setVvalue 不应中断调用方
-      } finally {
-        programmaticScroll = false;
-      }
-      unread = 0;
-      updateJump();
-      // 换行 / 图片等二次布局可能再次改变 max，补一帧再置底。
+    // 离屏 / 无窗口场景（测试）没有脉冲：补一次 runLater 兜底。
+    if (!stickFallbackScheduled) {
+      stickFallbackScheduled = true;
       Platform.runLater(() -> {
-        if (!following) {
-          return;
-        }
-        programmaticScroll = true;
-        try {
-          scroll.setVvalue(1.0);
-        } catch (RuntimeException ignored) {
-          // 窗口关闭等场景忽略。
-        } finally {
-          programmaticScroll = false;
-        }
+        stickFallbackScheduled = false;
+        applyStick();
       });
-    });
+    }
+  }
+
+  /**
+   * 在本帧布局完成后置底（Scene post-layout 回调）。
+   */
+  private void applyStick() {
+    if (!stickRequested) {
+      return;
+    }
+    stickRequested = false;
+    if (!following || progressiveRender) {
+      return;
+    }
+    programmaticScroll = true;
+    try {
+      scroll.setVvalue(scroll.getVmax());
+    } catch (RuntimeException ignored) {
+      // 内容尚未布局或窗口关闭时忽略。
+    } finally {
+      programmaticScroll = false;
+    }
+    unread = 0;
+    updateJump();
   }
 
   /**
@@ -864,8 +890,9 @@ public final class ConversationView extends StackPane {
       appendThread(streamingView);
     }
     streamingText.append(chunk);
-    streamingView.body().clear();
-    MarkdownRenderer.render(streamingView.body(), streamingText.toString());
+    // 只重建最后一块：整表重建会让正文高度塌陷再撑开，既慢又会打断跟底。
+    streamingBlocks = MarkdownRenderer.renderIncremental(
+        streamingView.body(), streamingText.toString(), streamingBlocks);
     contentArrived(created);
   }
 
@@ -968,6 +995,7 @@ public final class ConversationView extends StackPane {
     streamingView = null;
     toolSegmentView = null;
     streamingText.setLength(0);
+    streamingBlocks = List.of();
   }
 
   /**

@@ -1,0 +1,182 @@
+package com.fablecode.ui.conversation;
+
+import com.fablecode.ui.components.FCodeBlock;
+import com.fablecode.ui.components.FMessageBody;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+/**
+ * 流式增量渲染：每个分片只重建尾部，最终结果必须与一次性完整渲染一致。
+ */
+class StreamingIncrementalRenderTest {
+
+    /** 初始化工具包，不显示窗口。 */
+    @BeforeAll
+    static void startFx() throws Exception {
+        FutureTask<Void> ready = new FutureTask<>(() -> null);
+        try {
+            Platform.startup(ready);
+        } catch (IllegalStateException alreadyStarted) {
+            Platform.runLater(ready);
+        }
+        ready.get(15, TimeUnit.SECONDS);
+    }
+
+    /** 在 JavaFX 线程执行并返回结果。 */
+    private static <T> T fx(java.util.function.Supplier<T> action) throws Exception {
+        FutureTask<T> task = new FutureTask<>(action::get);
+        Platform.runLater(task);
+        return task.get(15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * 段落 / 列表 / 代码围栏分片到达后，增量结果与整表渲染逐块一致。
+     */
+    @Test
+    void incrementalStreamingMatchesFullRender() throws Exception {
+        String markdown = """
+                第一段正文，带 **加粗** 与 `inline` 片段。
+
+                第二段继续增长，直到这里结束。
+
+                - 列表项一
+                - 列表项二
+
+                ```java
+                int a = 1;
+                int b = 2;
+                ```
+
+                收尾段落。
+                """;
+        List<String> chunks = split(markdown, 7);
+
+        String streamed = fx(() -> {
+            ConversationView view = new ConversationView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 900, 640);
+            view.setItems(List.of());
+            view.beginStreaming();
+            for (String chunk : chunks) {
+                view.appendStreamingChunk(chunk, "10:00");
+            }
+            root.applyCss();
+            root.layout();
+            FMessageBody body = firstBody(view);
+            assertNotNull(body, "streaming message should exist");
+            return describe(body);
+        });
+
+        String expected = fx(() -> {
+            FMessageBody body = new FMessageBody();
+            MarkdownRenderer.render(body, markdown);
+            return describe(body);
+        });
+
+        assertEquals(expected, streamed);
+    }
+
+    /**
+     * 段落先出现、后续分片把它变成代码围栏：结构回溯时必须整表重建，不能残留旧块。
+     */
+    @Test
+    void structureChangeFallsBackToFullRebuild() throws Exception {
+        String markdown = "正文\n```java\nint a = 1;\n```";
+        List<String> chunks = split(markdown, 3);
+
+        String streamed = fx(() -> {
+            ConversationView view = new ConversationView();
+            new Scene(new StackPane(view), 900, 640);
+            view.setItems(List.of());
+            view.beginStreaming();
+            for (String chunk : chunks) {
+                view.appendStreamingChunk(chunk, "");
+            }
+            // 无窗口测试不会自动跑脉冲：先应用 CSS / 布局，滚动容器才会挂上内容。
+            view.applyCss();
+            view.layout();
+            FMessageBody body = firstBody(view);
+            assertNotNull(body);
+            return describe(body);
+        });
+
+        String expected = fx(() -> {
+            FMessageBody body = new FMessageBody();
+            MarkdownRenderer.render(body, markdown);
+            return describe(body);
+        });
+
+        assertEquals(expected, streamed);
+    }
+
+    /** 在场景图里按类型找第一个消息体；无窗口时 CSS 查询不一定能找到节点。 */
+    private static FMessageBody firstBody(Node root) {
+        if (root instanceof FMessageBody body) {
+            return body;
+        }
+        if (root instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                FMessageBody found = firstBody(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 把全文按固定长度切成分片（不按语义边界切，覆盖跨分片标记）。 */
+    private static List<String> split(String text, int size) {
+        List<String> chunks = new ArrayList<>();
+        for (int index = 0; index < text.length(); index += size) {
+            chunks.add(text.substring(index, Math.min(text.length(), index + size)));
+        }
+        return chunks;
+    }
+
+    /** 逐块导出可比较的文本描述。 */
+    private static String describe(FMessageBody body) {
+        StringBuilder out = new StringBuilder();
+        for (Node child : body.getChildren()) {
+            out.append(describeNode(child)).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** 单个块的文本描述：段落拼行内片段，代码块取原文。 */
+    private static String describeNode(Node node) {
+        if (node instanceof TextFlow flow) {
+            StringBuilder out = new StringBuilder("p:");
+            for (Node inline : flow.getChildren()) {
+                if (inline instanceof Text text) {
+                    out.append(text.getText());
+                } else if (inline instanceof Label label) {
+                    out.append('`').append(label.getText()).append('`');
+                }
+            }
+            return out.toString();
+        }
+        if (node instanceof FCodeBlock block) {
+            return "code:" + block.code();
+        }
+        if (node instanceof Label label) {
+            return "label:" + label.getText();
+        }
+        return node.getClass().getSimpleName();
+    }
+}

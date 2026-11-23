@@ -678,7 +678,7 @@ public final class SessionPane extends VBox {
   private void updateComposerPresentation() {
     String signature = state + "|" + restoring + "|" + workspaceReady + "|" + agentName + "|"
         + modelName + "|" + availableModes + "|" + currentMode + "|" + modeChangePending + "|" + agentActivity
-        + "|" + composerLoading + "|" + contextUsed + "|" + contextSize;
+        + "|" + activityPhrase + "|" + composerLoading + "|" + contextUsed + "|" + contextSize;
     if (signature.equals(composerSignature)) {
       return;
     }
@@ -1076,8 +1076,14 @@ public final class SessionPane extends VBox {
    * @param phrase   运行中工具的状态短语，可为空
    */
   public void setAgentActivity(AgentActivity activity, String phrase) {
-    agentActivity = activity == null ? AgentActivity.READY : activity;
-    activityPhrase = phrase == null ? "" : phrase;
+    AgentActivity next = activity == null ? AgentActivity.READY : activity;
+    String nextPhrase = phrase == null ? "" : phrase;
+    // 流式正文每批都会同步活动态：值没变就不重排输入器、不刷状态栏。
+    if (next == agentActivity && nextPhrase.equals(activityPhrase)) {
+      return;
+    }
+    agentActivity = next;
+    activityPhrase = nextPhrase;
     updateComposer();
     onStateChanged.run();
   }

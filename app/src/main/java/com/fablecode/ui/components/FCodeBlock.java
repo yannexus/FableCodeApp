@@ -109,6 +109,21 @@ public class FCodeBlock extends VBox {
   }
 
   /**
+   * 同时换语言与代码（流式尾部更新，不重建代码块节点）。
+   *
+   * @param languageText 新语言标签
+   * @param text         新代码
+   * @return this
+   */
+  public FCodeBlock code(String languageText, String text) {
+    language.setText(languageText == null ? "" : languageText);
+    boolean showLanguage = languageText != null && !languageText.isBlank();
+    language.setVisible(showLanguage);
+    language.setManaged(showLanguage);
+    return code(text);
+  }
+
+  /**
    * 当前代码。
    *
    * @return 代码

@@ -21,6 +21,7 @@ import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 
 import java.nio.file.Path;
@@ -109,8 +110,17 @@ final class SessionController {
     /** 串行事件缓冲：后台线程只入队，FX 每脉冲批量消费一次。 */
     private final Queue<AcpSessionService.Event> pendingEvents = new ConcurrentLinkedQueue<>();
 
-    /** 是否已经排了一个排空任务，避免每个事件都投递 runLater。 */
-    private final AtomicBoolean drainScheduled = new AtomicBoolean(false);
+    /** 是否已经安排启动帧驱动，避免每个事件都投递 runLater。 */
+    private final AtomicBoolean frameScheduled = new AtomicBoolean(false);
+
+    /** 帧驱动：每脉冲最多排空一批事件，避免同一帧内反复重建正文。 */
+    private AnimationTimer frameDriver;
+
+    /** 帧驱动是否正在运行（只在 FX 线程读写）。 */
+    private boolean frameDriverRunning;
+
+    /** 已应用的正文批次数（回归用：同帧相邻分片应合并为 1）。 */
+    private int textBatches;
 
     /** 已请求取消，等待协议终态；期间保持 Cancelling 文案。 */
     private boolean cancelling;
@@ -312,6 +322,7 @@ final class SessionController {
     void close() {
         closed = true;
         pendingEvents.clear();
+        stopFrameDriver();
         saveTranscript();
         transcriptWriter.shutdown();
         transcriptLoader.shutdownNow();
@@ -496,14 +507,92 @@ final class SessionController {
      *
      * @param event 事件
      */
-    private void enqueueEvent(AcpSessionService.Event event) {
+    void enqueueEvent(AcpSessionService.Event event) {
         if (closed) return;
         // 本地快照已经先于 ACP 展示历史；回放报文不需要进入 FX 队列再逐条丢弃。
         if (localHistoryRestored && isDiscardedReplay(event)) return;
         pendingEvents.add(event);
-        if (drainScheduled.compareAndSet(false, true)) {
-            Platform.runLater(this::drainEvents);
+        scheduleFrame();
+    }
+
+    /** 安排一次帧驱动启动；驱动启动后每脉冲只消费一批事件。 */
+    private void scheduleFrame() {
+        if (frameScheduled.compareAndSet(false, true)) {
+            Platform.runLater(this::startFrameDriver);
         }
+    }
+
+    /** 在 FX 线程启动帧驱动；驱动运行期间不再为每个事件投递 runLater。 */
+    private void startFrameDriver() {
+        if (closed) {
+            frameScheduled.set(false);
+            return;
+        }
+        if (frameDriver == null) {
+            frameDriver = new AnimationTimer() {
+                @Override
+                public void handle(long now) {
+                    drainFrame();
+                }
+            };
+        }
+        if (!frameDriverRunning) {
+            frameDriver.start();
+            frameDriverRunning = true;
+        }
+    }
+
+    /**
+     * 排空当前脉冲的一批事件。
+     *
+     * <p>与旧实现不同：本帧未排空的事件留到下一个脉冲继续，不再用
+     * {@code Platform.runLater} 自己续跑。这样同一帧内不会连续执行多个批次，
+     * 每批的全量 Markdown 重建与滚动布局都有机会被脉冲分开。</p>
+     *
+     * @return 本帧处理的事件数（回归用）
+     */
+    int drainFrame() {
+        int processed = 0;
+        int budget = 256;
+        long deadline = System.nanoTime() + 6_000_000L;
+        while (!closed && budget-- > 0) {
+            AcpSessionService.Event event = coalesceNext(pendingEvents);
+            if (event == null) {
+                break;
+            }
+            onEvent(event);
+            processed++;
+            if (System.nanoTime() >= deadline) {
+                break;
+            }
+        }
+        if (closed) {
+            pendingEvents.clear();
+            stopFrameDriver();
+            return processed;
+        }
+        if (pendingEvents.isEmpty() && !sending && !restoring) {
+            stopFrameDriver();
+            // 清掉标记后可能刚好有新事件入队，补一次调度，避免丢唤醒。
+            if (!pendingEvents.isEmpty()) {
+                scheduleFrame();
+            }
+        }
+        return processed;
+    }
+
+    /** 停止帧驱动并释放调度标记。 */
+    private void stopFrameDriver() {
+        if (frameDriver != null && frameDriverRunning) {
+            frameDriver.stop();
+            frameDriverRunning = false;
+        }
+        frameScheduled.set(false);
+    }
+
+    /** 已应用的正文批次数（回归用）。 */
+    int textBatches() {
+        return textBatches;
     }
 
     /**
@@ -517,30 +606,6 @@ final class SessionController {
                 || event instanceof AcpSessionService.Event.ThoughtChunk
                 || event instanceof AcpSessionService.Event.ToolUpdated
                 || event instanceof AcpSessionService.Event.UserMessageChunk;
-    }
-
-    /** 在 FX 线程排空缓冲；相邻文本/思考块合并，避免每个 chunk 重建一次正文。 */
-    private void drainEvents() {
-        drainScheduled.set(false);
-        // 单脉冲按时间预算排空：长会话回放一次可涌进上千条事件，
-        // 按条数截断仍可能让一帧耗时数百毫秒，连接图标就会明显停顿。
-        int budget = 256;
-        long deadline = System.nanoTime() + 6_000_000L;
-        while (!closed && budget-- > 0) {
-            AcpSessionService.Event event = coalesceNext(pendingEvents);
-            if (event == null) return;
-            onEvent(event);
-            if (System.nanoTime() >= deadline) {
-                break;
-            }
-        }
-        if (closed) {
-            pendingEvents.clear();
-            return;
-        }
-        if (!pendingEvents.isEmpty() && drainScheduled.compareAndSet(false, true)) {
-            Platform.runLater(this::drainEvents);
-        }
     }
 
     /**
@@ -611,8 +676,11 @@ final class SessionController {
                 if (localHistoryRestored) {
                     return;
                 }
-                syncActivity();
-                clearThought();
+                if (!restoring) {
+                    syncActivity();
+                    clearThought();
+                    textBatches++;
+                }
                 // 工具段之后的正文另起一条消息，保持「文字 → 工具 → 文字」的真实顺序
                 closeToolSegment();
                 if (!restoring && responseTime.isEmpty()) {
