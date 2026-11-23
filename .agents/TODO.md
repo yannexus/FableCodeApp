@@ -49,6 +49,18 @@
 - [x] 原型 / 规格同步：`design/prototype/js/design-01-conversation.js` 的 `thinking` 标签改为 `Thinking...`；`docs/UI_DESIGN.md` 底部活动行条目同步。
 - [x] 验证：`ConversationActivityTest` 18 项、`SessionChromeStatusTest` 2 项通过；`check-i18n.ps1`、`node --check` 通过；新增离屏场景 `activity-thinking`（`Workbench.SceneSpec` + `scripts/preview-ui.ps1`），截图 `target/smoke/thinking-20261123/thinking-100/125/150.png` 确认底部为 `Thinking...`。
 
+## 2026-11-23 · 底部状态细分（方案 1）
+
+- [x] 流式阶段细分：`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 新增 `StreamPhase`（NONE / THOUGHT / TEXT）与 `workingPhrase(...)`；发送时 `Waiting...`、推理段 `Thinking...`、正文段 `Responding...`，按段切换而非逐 chunk，避免抖动；`resetToolModel()` 重置阶段。
+- [x] `SessionPane.stateText()` 的 `WORKING` 分支改为尊重传入短语，无短语才回落 `Thinking...`（零枚举改动）。
+- [x] 工具类别补全：`toolStatusText` 增加 `SEARCH → Searching...`、`SUBAGENT → Running subagent...`；新增 i18n `ui.agent.status.waiting / responding / searching / subagent`（中英两份）。
+- [x] 死 key 清理：删除 `I18nKeys.UI_SESSION_WORKING` 与两份 properties 的 `ui.session.working`。
+- [x] 测试：新增 `app/src/test/java/com/fablecode/ui/shell/SessionActivityPhaseTest.java`（阶段映射 / WORKING 短语渲染 / 8 类工具短语）；`ConversationActivityTest` 断言改为「行文案恒等于状态文案」。
+- [x] 原型 / 规格：`design/prototype/js/design-01-conversation.js` 补 waiting / responding 标签；`docs/UI_DESIGN.md` 活动行条目改写为按流式阶段细分。
+- [x] 验证：`SessionActivityPhaseTest` 3 项、`ConversationActivityTest` 18 项、`SessionChromeStatusTest` / `SessionToolMergeTest` / `ToolSummaryTest` / `ToolCallEntryTest` / `SessionRestoreStateTest` 全通过；`check-i18n.ps1`、`node --check` 通过；离屏 `target/smoke/activity-phases-20261123/waiting-100.png`、`responding-100.png`。
+- [x] 死 key 批量清理：删除 `I18nKeys` 中 109 个无引用常量（98 + 边界精确匹配后追加 11）及中英两份 properties 对应行；常量 491 → 382，properties key 两侧各 380 且完全一致；复扫死 key = 0、孤儿 key = 0、常量指向缺失 key = 0。扫描脚本用边界匹配，避免 `ui.chat.copy` 被 `ui.chat.copied` 之类前缀掩护而漏判。
+- [ ] 真窗口走查：真实回合里 Waiting → Thinking → Responding → 工具短语的切换节奏与防抖效果。
+
 ## 2026-11-23 · 工具汇总与底部短语
 
 - [x] 总行去掉运行后缀：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 运行中只输出分类计数；排队且无运行工具时保留 `Queued`，失败 / 取消计数不变。

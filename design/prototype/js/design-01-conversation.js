@@ -103,7 +103,9 @@
     const labels = {
       ready: 'Ready',
       connecting: 'Connecting...',
+      waiting: 'Waiting...',
       thinking: 'Thinking...',
+      responding: 'Responding...',
       waiting_approval: 'Waiting for approval',
       cancelling: 'Cancelling...',
       failed: 'Failed'

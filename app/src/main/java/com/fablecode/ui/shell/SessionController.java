@@ -168,6 +168,42 @@ final class SessionController {
     /** 当前 Agent 正文段的首字时间；历史回放未提供时间时留空，不伪造。 */
     private String responseTime = "";
 
+    /** 本轮流式阶段：无运行工具时据此区分等待 / 思考 / 输出回答。 */
+    enum StreamPhase {
+        /** 尚未收到任何输出。 */
+        NONE,
+        /** 最近一段是推理。 */
+        THOUGHT,
+        /** 最近一段是正文回答。 */
+        TEXT
+    }
+
+    /** 当前流式阶段；按段切换而非逐 chunk 切换，避免底部文案抖动。 */
+    private StreamPhase streamPhase = StreamPhase.NONE;
+
+    /**
+     * 无运行工具时的底部短语：按流式阶段区分等待 / 思考 / 输出回答。
+     *
+     * @param phase 当前流式阶段
+     * @return 已本地化的短语
+     */
+    static String workingPhrase(StreamPhase phase) {
+        return switch (phase) {
+            case TEXT -> I18n.get(I18nKeys.UI_AGENT_STATUS_RESPONDING);
+            case THOUGHT -> I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING);
+            case NONE -> I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING);
+        };
+    }
+
+    /**
+     * 当前回合的底部短语。
+     *
+     * @return 已本地化的短语
+     */
+    private String workingPhrase() {
+        return workingPhrase(streamPhase);
+    }
+
     /** Agent stderr 回调（Output 抽屉）；默认什么都不做。 */
     private Consumer<String> onStderr = line -> {
     };
@@ -453,6 +489,7 @@ final class SessionController {
         toolSegmentIndex = -1;
         thought.setLength(0);
         responseTime = "";
+        streamPhase = StreamPhase.NONE;
     }
 
     /**
@@ -493,7 +530,7 @@ final class SessionController {
         // 主动发送是明确的「回到最新」意图；后续仍允许用户上滚暂停跟底。
         pane.conversation().scrollToLatest();
         pane.setState(WorkbenchModel.SessionState.RUNNING);
-        pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, workingPhrase());
         saveTranscript();
         service.send(payload);
     }
@@ -675,7 +712,7 @@ final class SessionController {
                 // Started 只表示连接成功：握手可能晚于本地历史渲染完成。
                 // 没有在途提示词时不能切到 Thinking，否则恢复历史后会一直显示 Working。
                 if (sending && !restoring) {
-                    pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
+                    pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, workingPhrase());
                     emitActivity(started.agentName(), lastPrompt);
                 }
             }
@@ -694,6 +731,7 @@ final class SessionController {
                     return;
                 }
                 if (!restoring) {
+                    streamPhase = StreamPhase.TEXT;
                     syncActivity();
                     clearThought();
                     textBatches++;
@@ -706,13 +744,20 @@ final class SessionController {
                 pane.conversation().appendStreamingChunk(chunk.text(), responseTime);
             }
             case AcpSessionService.Event.ThoughtChunk chunk -> {
-                // 历史回放不重放思考；首个工具调用前也没有总行可显示。
-                if (!restoring && toolSegmentOpen) {
-                    thought.append(chunk.text());
-                    if (thought.length() > THOUGHT_BUFFER_MAX) {
-                        thought.delete(0, thought.length() - THOUGHT_BUFFER_MAX);
+                if (!restoring) {
+                    // 底部状态按段切换：进入推理段才更新一次，避免逐 chunk 抖动。
+                    if (streamPhase != StreamPhase.THOUGHT) {
+                        streamPhase = StreamPhase.THOUGHT;
+                        syncActivity();
                     }
-                    pane.setToolThinking(thought.toString());
+                    // 历史回放不重放思考；首个工具调用前也没有总行可显示。
+                    if (toolSegmentOpen) {
+                        thought.append(chunk.text());
+                        if (thought.length() > THOUGHT_BUFFER_MAX) {
+                            thought.delete(0, thought.length() - THOUGHT_BUFFER_MAX);
+                        }
+                        pane.setToolThinking(thought.toString());
+                    }
                 }
             }
             case AcpSessionService.Event.ToolUpdated tool -> onToolUpdated(tool.state());
@@ -923,7 +968,7 @@ final class SessionController {
             }
         }
         if (sending) {
-            pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, workingPhrase());
         }
     }
 
@@ -953,6 +998,8 @@ final class SessionController {
             case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
             case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
             case FETCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_FETCHING);
+            case SEARCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_SEARCHING);
+            case SUBAGENT -> I18n.get(I18nKeys.UI_AGENT_STATUS_SUBAGENT);
             default -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL, activity.displayName());
         };
     }

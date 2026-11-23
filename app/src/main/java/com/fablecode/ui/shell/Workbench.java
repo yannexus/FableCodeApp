@@ -2182,6 +2182,15 @@ public final class Workbench extends StackPane {
     if ("activity-thinking".equals(preview)) {
       sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
     }
+    // 等待首个响应 / 正在输出回答：验证底部按流式阶段细分，不再整轮停在 Thinking。
+    if ("activity-waiting".equals(preview)) {
+      sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING,
+          I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING));
+    }
+    if ("activity-responding".equals(preview)) {
+      sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING,
+          I18n.get(I18nKeys.UI_AGENT_STATUS_RESPONDING));
+    }
     sessionPane.setSessionModes(PreviewFixtures.sessionModes(), spec.mode());
     sessionPane.setOnModeSelected(mode ->
         sessionPane.setSessionModes(PreviewFixtures.sessionModes(), mode));
@@ -3263,6 +3272,11 @@ public final class Workbench extends StackPane {
           drawer = DRAWER_OUTPUT;
         }
         case "activity-thinking" -> {
+          items = PreviewFixtures.running();
+          state = SessionState.RUNNING;
+          drawer = DRAWER_OUTPUT;
+        }
+        case "activity-waiting", "activity-responding" -> {
           items = PreviewFixtures.running();
           state = SessionState.RUNNING;
           drawer = DRAWER_OUTPUT;
