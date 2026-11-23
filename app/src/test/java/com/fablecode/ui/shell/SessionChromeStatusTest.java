@@ -71,7 +71,8 @@ class SessionChromeStatusTest {
                 assertTrue(dot.isVisible(), "status dot stays visible across activities");
             }
 
-            pane.setAgentActivity(AgentActivity.RUNNING_TOOL, "Running command");
+            pane.setAgentActivity(AgentActivity.RUNNING_TOOL,
+                I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND));
             assertEquals("ProbeAgent", meta.getText(),
                 "tool activity is expressed by the per-item shimmer, not the session head");
         });

@@ -15,8 +15,11 @@ class ToolSummaryTest {
   @Test
   void countsAppearBeforeCompletion() {
     assertEquals("ran 1 command · Queued", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.QUEUED))));
-    assertEquals("ran 1 command · Running", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
+    assertEquals("ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
     assertEquals("ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.COMPLETED))));
+    // 同组已有运行工具时不补 `Queued`：运行扫光优先，避免状态堆叠。
+    assertEquals("ran 2 commands", ToolSummary.text(List.of(
+        tool(ToolKind.COMMAND, ToolState.RUNNING), tool(ToolKind.COMMAND, ToolState.QUEUED))));
   }
 
   /** 分类实时累加，尚未出现的分类不显示；完成前就有完整分类计数。 */
@@ -25,7 +28,7 @@ class ToolSummaryTest {
     List<ToolActivity> tools = List.of(tool(ToolKind.READ, ToolState.COMPLETED),
         tool(ToolKind.COMMAND, ToolState.COMPLETED), tool(ToolKind.READ, ToolState.COMPLETED),
         tool(ToolKind.EDIT, ToolState.RUNNING));
-    assertEquals("ran 1 command, edited 1 file, read 2 files · Running", ToolSummary.text(tools));
+    assertEquals("ran 1 command, edited 1 file, read 2 files", ToolSummary.text(tools));
     assertFalse(ToolSummary.text(tools).contains("searched"));
   }
 

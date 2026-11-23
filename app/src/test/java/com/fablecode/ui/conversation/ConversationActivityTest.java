@@ -338,7 +338,7 @@ class ConversationActivityTest {
 
       group.update(List.of(new ToolActivity("", "", "mvn test", ToolKind.COMMAND,
           ToolState.RUNNING, "", "", List.of())));
-      assertEquals("ran 1 command · Running", summary.getText());
+      assertEquals("ran 1 command", summary.getText());
       assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
       assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
 

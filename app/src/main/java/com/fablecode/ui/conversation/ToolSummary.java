@@ -11,7 +11,7 @@ public final class ToolSummary {
   private ToolSummary() { }
 
   /**
-   * 实时分类计数 + 当前操作；计数包括排队、运行、终态调用。
+   * 实时分类计数；运行状态交给底部活动行与总行扫光，不在计数后重复。
    *
    * @param tools 当前工具组快照
    * @return 已本地化的摘要
@@ -49,9 +49,9 @@ public final class ToolSummary {
     if (cancelled > 0) {
       suffixes.add(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_CANCELLED, cancelled));
     }
-    if (running) {
-      suffixes.add(I18n.get(I18nKeys.UI_CHAT_TOOL_STATUS_RUNNING));
-    } else if (tools.stream().anyMatch(tool -> tool.state() == ToolState.QUEUED)) {
+    // 运行中不再追加 `Running`：底部活动行与总行扫光已经表达运行，重复反而抢注意力。
+    // 排队仍保留短语（扫光不出现），但同组已有运行工具时以运行为准，不再补 `Queued`。
+    if (!running && tools.stream().anyMatch(tool -> tool.state() == ToolState.QUEUED)) {
       suffixes.add(I18n.get(I18nKeys.UI_CHAT_TOOL_STATUS_QUEUED));
     }
     return suffixes.isEmpty() ? counts

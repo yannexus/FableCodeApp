@@ -1,5 +1,22 @@
 # FableCode 交接报告
 
+## 工具汇总去 `Running` + 底部短语收敛（2026-11-23）
+
+- 用户反馈：Agent 活动总行在运行中显示 `ran 1 command, edited 1 file, used 1 tool · Running`，与底部活动行重复；底部 `Running command` 读起来像「正在运行的命令」，要改成 `Running...`。
+- 改动：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 不再追加运行后缀，只保留分类计数与失败 / 取消计数；排队且同组没有运行工具时仍附 `Queued`。`ui.agent.status.running_command` 在 `messages_en.properties` / `messages.properties` 中改为 `Running...`，底部活动行与标题栏共用同一短语（编辑 / 读取仍为 `Editing file` / `Reading file`）。
+- 原型同步：`design/prototype/js/design-00-core.js` 的 `running` / `jump` 场景 `tool` 改为 `Running...`；`design-01-conversation.js` 的汇总行在 `running_tool` 时只输出计数。规格 `docs/UI_DESIGN.md` §6.1 / §6.2 / §6.3 同步。
+- 测试：`ToolSummaryTest`（运行 / 完成同为纯计数，运行 + 排队不补 `Queued`）、`ConversationActivityTest` 运行态总行断言更新；`SessionChromeStatusTest` 改用 i18n key。
+- 验证：全量排除 `OpenCodeAcpLiveTest` 后 **304 项 / 0 失败 / 0 错误 / 0 跳过，BUILD SUCCESS**；`check-i18n.ps1` 通过；`node --check` 两份原型 JS 通过；离屏 `target/smoke/summary-status-20261123/running-100/125/150.png` 确认总行无 `.Running`、底部与标题栏为 `Running...`。
+- 未覆盖：真窗口人工扫光 / 悬停走查、浅色主题、真实高 DPI。
+
+## 静止工具行被流光染色（2026-11-23）
+
+- 用户反馈：Agent 活动分项里的命令标签颜色奇怪——悬停时名称变成更亮的「着重色」，后面参数 / 命令原文不跟着变，移开鼠标也不恢复。
+- 根因（HB-058）：HB-056 为「布局变化立刻重算光带」在 `FTextShimmer` unified 模式挂了 `layoutX` 监听，监听无条件调 `apply()`；已完成 / 排队的工具行虽然 `shimmer(false)`，但布局照常发生，于是被写入某一帧渐变。名称落在光带暗端（比 `text-primary` 暗一档），悬停触发样式重算还原三个目标，视觉上只有名称变亮。停止路径另有缺陷：unified 只记录共享基色来源的那一个目标，`restoreOriginals()` 只还原它，其余目标卡在最后一帧渐变。
+- 修复：`layoutX` 监听仅在 `timeline` RUNNING 时重画；unified 分支对所有可见目标 `baseOf(...)` 记录各自 CSS 文字色，停止时逐目标还原（共享基色仍只用于光带 Stop）。
+- 验证：`FTextShimmerTest` 新增 `inactiveUnifiedShimmerNeverTintsOnLayout` / `stoppingShimmerRestoresEveryTarget`；全量排除 `OpenCodeAcpLiveTest` 后 304 项 / 0 失败 / 0 错误 / 0 跳过；离屏图 `target/smoke/shimmer-fix-20261123/probe-groups-100/125/150.png`（展开的完成 / 运行工具组）、`after-running-100.png`。
+- 未覆盖：真窗口悬停 / 完成态人工走查、浅色主题、真实高 DPI。
+
 ## 图片附件尺寸收紧 + 预览窗口可缩放（2026-11-23）
 
 - 用户反馈：① 输入器图片缩略图太大、关闭按钮太大；② 图片预览窗口要支持缩放。

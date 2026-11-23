@@ -13,6 +13,22 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-23 · 工具汇总与底部短语
+
+- [x] 总行去掉运行后缀：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 运行中只输出分类计数；排队且无运行工具时保留 `Queued`，失败 / 取消计数不变。
+- [x] 底部短语收敛：`ui.agent.status.running_command` 改为 `Running...`（`app/src/main/resources/i18n/messages_en.properties` / `messages.properties`），标题栏与底部活动行共用。
+- [x] 原型 / 规格同步：`design/prototype/js/design-00-core.js`、`design-01-conversation.js`、`docs/UI_DESIGN.md` §6.1 / §6.2 / §6.3。
+- [x] 测试：`ToolSummaryTest` / `ConversationActivityTest` 更新运行态断言；`SessionChromeStatusTest` 改用 i18n key。
+- [x] 验证：全量排除 `OpenCodeAcpLiveTest` 后 304 项 / 0 失败 / 0 错误 / 0 跳过；`check-i18n.ps1`、`node --check` 通过；离屏 `target/smoke/summary-status-20261123/running-100/125/150.png`。
+- [ ] 真窗口人工走查（100 / 125 / 150）、浅色主题。
+
+## 2026-11-23 · 静止工具行被流光染色
+
+- [x] 根因与修复：`fableui/src/main/java/com/fableui/ui/components/FTextShimmer.java` —— `layoutX` 监听仅在 `timeline` RUNNING 时重画，未激活的完成 / 排队行不再被写入某一帧渐变；unified 分支在锁基色前对每个可见目标记录各自 CSS 文字色，`restoreOriginals()` 逐目标还原（HB-058）。
+- [x] 回归：`fableui/src/test/java/com/fableui/ui/components/FTextShimmerTest.java` 新增 `inactiveUnifiedShimmerNeverTintsOnLayout` / `stoppingShimmerRestoresEveryTarget`（该类 6 项通过）。
+- [x] 验证：全量排除 `OpenCodeAcpLiveTest` 后 304 项 / 0 失败 / 0 错误 / 0 跳过；离屏图 `target/smoke/shimmer-fix-20261123/probe-groups-100/125/150.png` 与 `after-running-100.png`。
+- [ ] 真窗口人工悬停 / 完成态走查（100 / 125 / 150 三档）与浅色主题。
+
 ## 2026-11-23 · 输入器剪贴板图片附件
 
 - [x] ACP 能力探测：`AcpInitializeResult.supportsImagePrompt()` 读 `promptCapabilities.image`；服务在 Started / Models 时把能力同步到 `SessionPane`，不支持时忽略粘贴并给 i18n 提示（不新增事件，避免打乱现有事件序列）。实测本机 opencode v2.3.2 返回 `image=true`。

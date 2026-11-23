@@ -225,7 +225,7 @@ public final class SessionPane extends VBox {
   /** Agent 细粒度活动（Thinking / tool / approval）。 */
   private AgentActivity agentActivity = AgentActivity.READY;
 
-  /** 运行中工具的状态短语（如 Running command / Editing file）。 */
+  /** 运行中工具的状态短语（如 Running... / Editing file）。 */
   private String activityPhrase = "";
 
   /** 待审批的工具名（状态栏用）。 */

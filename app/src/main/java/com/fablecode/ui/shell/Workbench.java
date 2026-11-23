@@ -2172,7 +2172,7 @@ public final class Workbench extends StackPane {
 
     openSessionTab(spec.sessionTitle(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
         spec.items(), spec.state(), "OpenCode");
-    // 预览 running 场景固定展示运行中的命令工具，与原型 `Running command` 对齐。
+    // 预览 running 场景固定展示运行中的命令工具，与原型 `Running...` 对齐。
     if (spec.state() == SessionState.RUNNING) {
       sessionPane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
           I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND));

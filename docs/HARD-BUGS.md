@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-058 静止的工具行被流光染色：布局监听绕过 active，停止时又只还原一个目标
+
+- **类型**：视觉 / 动效状态（同类：HB-056 统一流光基色、HB-049 选择器特异性、HB-046 伪类命中子树）。
+- **现象**：已完成 / 排队的工具活动行（`Ran grep …`）颜色发灰，名称不像主文字色；鼠标悬停时名称突然变成更亮的「着重色」，后面的参数与命令原文没有跟着变，移开鼠标也不恢复。
+- **排查过程**：用临时探针在同一套样式表下打印三个 Label 的 `textFill`。**未激活过流光**的完成行，`fresh` 已经是 `linear-gradient(from -680px 0 to 0 0, 0xA1A2A4 …, 0xEEEEF0 …)`；强制 `:hover` 并触发一次 `applyCss` 后变回 `0xE6E7EA`（name）/ `0xA2A6B0`（argument）/ `0x71757F`（hint）。说明静止行在布局阶段就被写入了某一帧的渐变：名称落在光带暗端（比主文字色暗一档），悬停的样式重算把三个目标一起还原，视觉上只有名称「亮了」。继续追踪 `FTextShimmer`：HB-056 为「布局变化立刻重算光带」在 unified 模式给每个目标挂了 `layoutXProperty` 监听，监听里无条件调 `apply()`；`apply()` 不检查 `active`，只要记录到基色就写 `textFill`。工具行创建时是 `shimmer(false)`，但布局必然发生。第二个独立缺陷在停止路径：unified 只把共享基色来源的那个目标存进 `originals`（`unifiedBase()` 取到第一个就返回），`restoreOriginals()` 只还原这一个，其余目标永久停在最后一帧渐变上；探针 `stopped` 一项里 name 已回到纯色、argument / hint 仍是 gradient。
+- **根因**：① 动效的布局监听把「重算坐标」当成了「重新染色」，没有用 `timeline` 运行状态做闸门；② 共享光带基色（一个颜色）被误当成每个目标的还原值（应为各目标自己的 CSS 文字色）。
+- **解法**：`FTextShimmer` 的 `layoutX` 监听只在 `timeline.getStatus() == RUNNING` 时调 `apply()`；`apply()` 的 unified 分支在取 `unifiedBase()` 前先对每个**可见**目标 `baseOf(...)`，逐个记录各自 CSS 文字色（共享基色只用于 `unifiedStops` 的 Stop），`restoreOriginals()` 因此能逐目标还原。
+- **验证**：`FTextShimmerTest` 新增两项——`inactiveUnifiedShimmerNeverTintsOnLayout`（未激活 + 二次布局后三个目标仍是 `Color`，name / argument 颜色不同；再置 `:hover` 并 `applyCss`，断言两者颜色不变，证明悬停只改底色）、`stoppingShimmerRestoresEveryTarget`（运行后 `setActive(false)`，两个目标各自回到原 CSS 色；旧实现 argument 仍是 gradient）；该类 6 项 / 0 失败。全量排除 `OpenCodeAcpLiveTest` 后 **304 项 / 0 失败 / 0 错误 / 0 跳过**。离屏图：展开工具组 `target/smoke/shimmer-fix-20261123/probe-groups-100/125/150.png`（完成行名称主文字色、参数次级、命令原文占位色）与标准场景 `after-running-100.png`；未做真窗口悬停复测，浅色主题未重拍。
+- **教训**：以「状态」为单位的动效要在**所有**入口检查状态，布局 / 尺寸回调这类非动画入口最容易漏；「共享一个光带颜色」不等于「共享一个还原值」，`restore` 必须按目标记录。HB-056 解决了视觉一致性，却把染色入口从「动画帧」扩到了「布局」，回归正是从这里进来的。
+
 ## HB-057 短菜单也出现滚动条：ScrollPane 预量高度不传宽度，换行内容被按单行算
 
 - **类型**：布局测量 / 滚动容器（同类：HB-042 ScrollPane 未声明水平内容偏向、HB-051 PopoverItem 描述提前换行）。

@@ -421,8 +421,9 @@
 - **`preview-ui.ps1` 新增 `-Force`**：透传 `-Dfablecode.shot.force=<selector>:<pseudo>`，交互态截图不用再手拼 java 命令。
   本机 maven 偶尔在 BUILD SUCCESS 后仍返回 1（PATH 里有失效项打印「系统找不到指定的路径」），脚本的
   `$LASTEXITCODE` 守卫会因此提前退出；需要出图时直接用 `app\target\ui-classpath.txt` 跑 `java`。
-- **汇总行只报 `Running`（2026-11-18 第十轮）**：`ToolSummary` 的运行后缀固定用 `ui.chat.tool_status.running`，
-  不再复用 `Running command` / `Editing file` / `Reading file`；具体短语只留在会话头与底部活动行，避免同屏两遍。
+- **汇总行不再报 `Running`（2026-11-23 修订）**：`ToolSummary` 只输出分类计数，运行中不追加状态短语
+  （总行扫光与底部活动行已经表达运行）；排队且没有运行工具时仍附 `Queued`。2026-11-18 第十轮的
+  「固定 `Running`」已撤销；命令工具的底部活动短语同时由 `Running command` 收敛为 `Running...`。
 - **空 `{}` / `[]` 不是参数（2026-11-18 第十轮）**：`AcpSessionService.summarizeInput` / `summarizeOutput` 用
   `isEmptyContainer` 过滤空对象 / 空数组；否则 `Edit {}` 与 detail `{}` 会占满工具组。
 - **同文件连续编辑合并一行（2026-11-18 第十轮）**：`SessionController.canonicalToolId` 在当前展开工具段内按
@@ -463,4 +464,9 @@
 - **产物**：mac arm64 / x64 各约 12.3 MB，含 8 个 `.dylib`；`dist/FableCode-mac-0.1.0.zip` 另附说明、启动脚本（`uname -m` 选 jar）与 `acp.example.json`。`dist/` 被 gitignore。
 - **验证**：同 profile 的 Windows fat 包真实启动 10 秒正常；mac 包只核对结构，未真机运行。目标机仍需 JDK 25；未签名 / 未公证；OpenCode 仍需单独安装。
 - **坑**：aliyun 镜像缺 OpenJFX 的 Intel Mac 分类 jar，需用无镜像 settings 直连 Central（`-gs` + `-s` 同时覆盖全局 settings；只传 `-s` 不够）。
+
+## 2026-11-23 · 工具行为什么会「静止也在扫光」（已修复）
+
+- `FTextShimmer` 的染色只能发生在 `timeline` RUNNING 时；`layoutX` / 场景 / 可见性这类回调只负责 `sync()` 或坐标重算，不能无条件 `apply()`，否则完成 / 排队的静止工具行会被写入某一帧渐变（名称压在暗端，悬停重算才短暂「变亮」）。
+- unified 模式的 `unifiedBase` 只是**光带颜色**，不是还原值；`originals` 必须按可见目标逐个记录，`restoreOriginals()` 才会把名称 / 参数 / 命令原文各自还原成自己的 CSS 色。详见 HB-058。
 

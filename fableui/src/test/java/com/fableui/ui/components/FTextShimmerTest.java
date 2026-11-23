@@ -145,6 +145,107 @@ class FTextShimmerTest {
         });
     }
 
+    /**
+     * 静止行不染色：统一流光的布局监听只负责重算光带坐标，
+     * 未激活时不能在 textFill 上留下某一帧的渐变。
+     *
+     * <p>回归场景：完成 / 排队的工具行没有流光，但布局依然发生。旧实现会在 layoutX
+     * 变化时无条件调用 {@code apply()}，于是名称被压在渐变的暗端，悬停触发一次
+     * 样式重算才短暂「变亮」。</p>
+     */
+    @Test
+    void inactiveUnifiedShimmerNeverTintsOnLayout() throws Exception {
+        FxTestHarness.run(() -> {
+            Label name = new Label("Ran");
+            name.getStyleClass().add("f-status-row-name");
+            Label argument = new Label("grep -n \"# \" docs/HARD-BUGS.md");
+            argument.getStyleClass().add("f-status-row-argument");
+
+            HBox root = new HBox(6, name, argument);
+            // 只建流光、不激活：完成的行就是这个状态。
+            FTextShimmer.unified(name, argument);
+            FxTestHarness.scene(root, 600, 120);
+            root.applyCss();
+            root.layout();
+
+            assertInstanceOf(Color.class, name.getTextFill(),
+                "a finished row must keep its CSS text color");
+            assertInstanceOf(Color.class, argument.getTextFill(),
+                "argument must not be painted by an inactive shimmer");
+
+            // 参数变长会再次布局、再次触发 layoutX 监听：仍然不能染色。
+            argument.setText("grep -n \"# \" docs/HARD-BUGS.md | tail -30");
+            root.layout();
+            assertInstanceOf(Color.class, name.getTextFill(),
+                "re-layout must not paint an inactive shimmer");
+            assertInstanceOf(Color.class, argument.getTextFill(),
+                "re-layout must not paint an inactive shimmer");
+            assertNotEquals(name.getTextFill(), argument.getTextFill(),
+                "name and argument must keep their own CSS colors");
+
+            // 悬停只会改变行的底色（.f-status-line-expandable:hover → background），
+            // 触发样式重算后文字仍是同一纯色；旧实现会在这里把名称“修”成更亮的主文字色。
+            javafx.scene.paint.Paint nameBefore = name.getTextFill();
+            javafx.scene.paint.Paint argumentBefore = argument.getTextFill();
+            root.getStyleClass().add("f-status-line-expandable");
+            root.pseudoClassStateChanged(
+                javafx.css.PseudoClass.getPseudoClass("hover"), true);
+            root.applyCss();
+            assertInstanceOf(Color.class, name.getTextFill(),
+                "hover must not repaint an inactive shimmer");
+            assertEquals(nameBefore, name.getTextFill(),
+                "hover must not change the name color");
+            assertEquals(argumentBefore, argument.getTextFill(),
+                "hover must not change the argument color");
+        });
+    }
+
+    /**
+     * 停止流光时每个目标都回到自己的 CSS 文字色：共享基色只是一个光带颜色，
+     * 不能拿来当所有目标的还原值。
+     */
+    @Test
+    void stoppingShimmerRestoresEveryTarget() throws Exception {
+        Label[] labels = new Label[2];
+        javafx.scene.paint.Paint[] base = new javafx.scene.paint.Paint[2];
+        FTextShimmer[] holder = new FTextShimmer[1];
+
+        FxTestHarness.run(() -> {
+            Label name = new Label("Ran");
+            name.getStyleClass().add("f-status-row-name");
+            Label argument = new Label("mvn -pl app test");
+            argument.getStyleClass().add("f-status-row-argument");
+            labels[0] = name;
+            labels[1] = argument;
+
+            HBox root = new HBox(6, name, argument);
+            FxTestHarness.scene(root, 600, 120);
+            root.applyCss();
+            root.layout();
+            base[0] = name.getTextFill();
+            base[1] = argument.getTextFill();
+
+            FTextShimmer shimmer = FTextShimmer.unified(name, argument);
+            holder[0] = shimmer;
+            shimmer.setActive(true);
+        });
+
+        // 等光带真正跑起来。
+        Thread.sleep(300);
+
+        FxTestHarness.run(() -> {
+            assertInstanceOf(LinearGradient.class, labels[0].getTextFill(),
+                "running shimmer should tint the name");
+            assertInstanceOf(LinearGradient.class, labels[1].getTextFill(),
+                "running shimmer should tint the argument");
+            holder[0].setActive(false);
+            assertEquals(base[0], labels[0].getTextFill(),
+                "name must return to its own CSS color");
+            assertEquals(base[1], labels[1].getTextFill(),
+                "argument must not stay on the last gradient frame");
+        });
+    }
+
     /** 统一基色推出的高光：把测试与产品的明暗推导绑在一起，避免测试里重算一套。 */
     private static Color peakOfLocked(FTextShimmer shimmer) {
         return FTextShimmer.peakOf(shimmer.unifiedBasePaint());

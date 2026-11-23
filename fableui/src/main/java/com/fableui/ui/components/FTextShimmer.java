@@ -101,8 +101,14 @@ public final class FTextShimmer {
       target.visibleProperty().addListener((obs, oldValue, newValue) -> sync());
       // 统一模式的光带跨度由两个目标的场景坐标差决定：布局一变（参数变长、窗口缩放）
       // 必须立刻按新坐标重算，否则下一帧到来前光带会错位。
+      // 但静止行也会经历布局：流光没跑时绝不能染色，否则完成的行会永久停在
+      // 某一帧的渐变截图上（名称被压在暗端，悬停触发一次样式重算才“变亮”）。
       if (unified) {
-        target.layoutXProperty().addListener((obs, oldValue, newValue) -> apply());
+        target.layoutXProperty().addListener((obs, oldValue, newValue) -> {
+          if (timeline.getStatus() == Animation.Status.RUNNING) {
+            apply();
+          }
+        });
       }
     }
   }
@@ -203,6 +209,13 @@ public final class FTextShimmer {
           band = Math.max(band, offset + span);
         }
         cumulativeFallback += span + UNIFIED_GAP;
+      }
+      // 逐个记录可见目标自己的原始文字色：共享光带只有一个基色，但**还原**必须按目标各回各的
+      // CSS 色。只记共享基色的那个目标，其余目标停止后会永久卡在最后一帧的渐变上。
+      for (Labeled target : targets) {
+        if (target.isVisible()) {
+          baseOf(target);
+        }
       }
       Color base = unifiedBase();
       if (base == null) {
