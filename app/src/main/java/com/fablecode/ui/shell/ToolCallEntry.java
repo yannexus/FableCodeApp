@@ -501,7 +501,8 @@ final class ToolCallEntry {
             case "task", "agent", "subagent" -> ToolKind.SUBAGENT;
             case "read", "read_file" -> ToolKind.READ;
             case "webfetch", "fetch", "fetch_url", "web_fetch" -> ToolKind.FETCH;
-            case "edit", "write", "edit_file", "write_file", "apply_patch" -> ToolKind.EDIT;
+            case "edit", "edit_file", "apply_patch" -> ToolKind.EDIT;
+            case "write", "write_file" -> ToolKind.WRITE;
             case "shell", "bash", "run_command" -> ToolKind.COMMAND;
             default -> ToolKind.OTHER;
         };

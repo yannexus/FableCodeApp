@@ -59,8 +59,6 @@ class SessionRestoreStateTest {
                 controller.onEvent(new AcpSessionService.Event.Started("Test Agent"));
 
                 assertEquals(WorkbenchModel.SessionState.IDLE, pane.state());
-                assertEquals("Test Agent \u00b7 " + I18n.get(I18nKeys.UI_AGENT_STATUS_READY),
-                        pane.metaText());
             } finally {
                 controller.close();
             }

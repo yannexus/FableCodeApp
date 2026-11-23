@@ -1699,7 +1699,8 @@ public final class Workbench extends StackPane {
     if (session != null) {
       SessionPane pane = session.pane();
       titleSession.setText(pane.sessionTitle());
-      titleAgent.setText(pane.metaText());
+      // 状态字样删除：标题栏只保留 dot 状态点与 session title。
+      titleAgent.setText("");
       titleDot.getStyleClass().add(switch (pane.state()) {
         case IDLE -> "fx-title-dot-ready";
         case RUNNING, WAITING -> "fx-title-dot-busy";

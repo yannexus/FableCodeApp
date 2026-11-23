@@ -8,8 +8,11 @@ package com.fablecode.ui.conversation;
  */
 public enum ToolKind {
 
-    /** 文件编辑/写入。 */
+    /** 文件编辑。 */
     EDIT("ui.chat.tool.edit"),
+
+    /** 新建文件（写入 / 创建）。 */
+    WRITE("ui.chat.tool.write"),
 
     /** 命令执行。 */
     COMMAND("ui.chat.tool.command"),

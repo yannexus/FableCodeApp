@@ -27,6 +27,21 @@
 - [x] 验证：全量排除 `OpenCodeAcpLiveTest` 后 318 项 / 0 失败；`check-i18n.ps1`、`node --check` 通过；离屏场景 `composer-files` / `composer-drop`。
 - [ ] 真窗口人工走查：按钮 / 拖拽 / 剪贴板三个入口、超大文件、工作区外文件、删除后发送、100 / 125 / 150 与浅色主题。
 
+## 2026-11-23 · 输入器运行状态文案删除
+
+- [x] 删除输入框运行状态文案：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` 中 `updateComposerPresentation` 的 `case RUNNING` 输出清空（`ui.chat.composer_running` = `Task running · Stop to cancel` 不再进入操作栏）；运行中改由底部活动行与 Stop 按钮表达。规格 `docs/UI_DESIGN.md` §6.3 同步。
+
+## 2026-11-23 · 运行中工具状态短语与 WRITE
+
+- [x] 运行中工具状态短语收敛：`app/src/main/java/com/fablecode/ui/shell/SessionController.java` `toolStatusText` 输出 `Editing...` / `Writing...` / `Running...` / `Reading...` / `Fetching...`（`ui.agent.status.*`）；`ui.agent.status.running_tool` 由 `Running {0}` 改为 `Running...`。
+- [x] 新增新建文件状态 `WRITE`：`app/src/main/java/com/fablecode/ui/conversation/ToolKind.java` 新增 `WRITE("ui.chat.tool.write")`，`ToolCallEntry.kindOf` 把 write / write_file 映射到 WRITE；新增 `ui.agent.status.writing` / `ui.chat.tool.write` / `ui.tools.summary.write`（`wrote N files`）。
+- [x] 规格同步：`docs/UI_DESIGN.md` §6.1 / §6.3 状态短语清单。
+
+## 2026-11-23 · 标题栏状态字样删除
+
+- [x] 删除标题栏「Agent · 状态」字样：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` `updateTitleBar` 会话项不再渲染 `pane.metaText()`（置空）；`SessionPane.metaText()` 随之移除。标题栏保留 dot 状态点 + session title，不再展示 `Agent · Ready` 类文案。
+- [x] 规格同步：`docs/UI_DESIGN.md` 标题栏相关条目。
+
 ## 2026-11-23 · 工具汇总与底部短语
 
 - [x] 总行去掉运行后缀：`app/src/main/java/com/fablecode/ui/conversation/ToolSummary.java` 运行中只输出分类计数；排队且无运行工具时保留 `Queued`，失败 / 取消计数不变。

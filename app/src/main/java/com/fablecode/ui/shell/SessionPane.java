@@ -1047,7 +1047,9 @@ public final class SessionPane extends VBox {
             ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
             : switch (state) {
               case IDLE -> "";
-              case RUNNING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_RUNNING);
+              // 「Task running · Stop to cancel」状态说明已从输入器操作栏删除：
+              // 运行中改由底部活动行与 Stop 按钮表达，操作栏不再为 Running 展示状态文案。
+              case RUNNING -> "";
               case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
               case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
             };
@@ -1370,15 +1372,6 @@ public final class SessionPane extends VBox {
    */
   public String modelName() {
     return modelName;
-  }
-
-  /**
-   * 标题栏用的「Agent · 状态」文本。
-   *
-   * @return 文本
-   */
-  public String metaText() {
-    return agentName.isBlank() ? stateText() : agentName + " \u00b7 " + stateText();
   }
 
   /**

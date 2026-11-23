@@ -18,7 +18,7 @@ public final class ToolSummary {
    */
   public static String text(List<ToolActivity> tools) {
     List<String> parts = new ArrayList<>();
-    for (ToolKind kind : List.of(ToolKind.COMMAND, ToolKind.EDIT, ToolKind.READ,
+    for (ToolKind kind : List.of(ToolKind.COMMAND, ToolKind.EDIT, ToolKind.WRITE, ToolKind.READ,
         ToolKind.SEARCH, ToolKind.FETCH, ToolKind.SUBAGENT, ToolKind.OTHER)) {
       long count = tools.stream().filter(tool -> tool.kind() == kind).count();
       if (count == 0) {
@@ -27,6 +27,7 @@ public final class ToolSummary {
       String key = switch (kind) {
         case COMMAND -> I18nKeys.UI_TOOLS_SUMMARY_COMMAND;
         case EDIT -> I18nKeys.UI_TOOLS_SUMMARY_EDIT;
+        case WRITE -> I18nKeys.UI_TOOLS_SUMMARY_WRITE;
         case READ -> I18nKeys.UI_TOOLS_SUMMARY_READ;
         case SEARCH -> I18nKeys.UI_TOOLS_SUMMARY_SEARCH;
         case FETCH -> I18nKeys.UI_TOOLS_SUMMARY_FETCH;

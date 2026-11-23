@@ -949,6 +949,7 @@ final class SessionController {
     private static String toolStatusText(ToolActivity activity) {
         return switch (activity.kind()) {
             case EDIT -> I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING);
+            case WRITE -> I18n.get(I18nKeys.UI_AGENT_STATUS_WRITING);
             case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
             case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
             case FETCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_FETCHING);
