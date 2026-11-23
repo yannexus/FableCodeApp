@@ -254,11 +254,43 @@ public final class AcpClient implements AutoCloseable {
      * @return 停止原因
      */
     public AcpPromptResult prompt(String sessionId, String text) {
+        return prompt(sessionId, text, List.of());
+    }
+
+    /**
+     * 发送文本 + 图片提示词并等待本轮完成。
+     *
+     * <p>ACP v1 的 {@code prompt} 是 ContentBlock 数组：文本块在前，图片块在后；
+     * 文本为空时只发图片块。图片要求 Agent 声明 {@code promptCapabilities.image}，
+     * 由上层能力门控保证，这里不再重复判断。</p>
+     *
+     * @param sessionId 会话 ID
+     * @param text      用户文本（可为空串）
+     * @param images    图片附件
+     * @return 停止原因
+     */
+    public AcpPromptResult prompt(String sessionId, String text,
+                                  List<com.fablecode.attachment.ImageAttachment> images) {
         Objects.requireNonNull(sessionId, "sessionId");
-        Objects.requireNonNull(text, "text");
+        List<Object> blocks = new ArrayList<>();
+        if (text != null && !text.isBlank()) {
+            blocks.add(Map.of("type", "text", "text", text));
+        }
+        if (images != null) {
+            for (com.fablecode.attachment.ImageAttachment image : images) {
+                if (image == null || !image.isAvailable()) {
+                    continue;
+                }
+                Map<String, Object> block = new LinkedHashMap<>();
+                block.put("type", "image");
+                block.put("mimeType", image.mimeType());
+                block.put("data", java.util.Base64.getEncoder().encodeToString(image.bytes()));
+                blocks.add(block);
+            }
+        }
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("sessionId", sessionId);
-        params.put("prompt", List.of(Map.of("type", "text", "text", text)));
+        params.put("prompt", blocks);
         JsonNode result = awaitResult("session/prompt", params, AcpTimeouts.NO_TIMEOUT);
         return new AcpPromptResult(result.path("stopReason").asText(""), result);
     }

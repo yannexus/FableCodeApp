@@ -1,0 +1,65 @@
+package com.fablecode.session;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fablecode.attachment.AttachmentStore;
+import com.fablecode.attachment.ImageAttachment;
+import com.fablecode.ui.conversation.ChatMessage;
+import com.fablecode.ui.conversation.ConversationItem;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** 图片附件随会话快照持久化，且不在 JSON 里嵌 base64。 */
+class SessionTranscriptStoreAttachmentTest {
+
+    @TempDir
+    Path tempDir;
+
+    /** 保存后重新加载：字节与展示名一致。 */
+    @Test
+    void roundTripsImageAttachment() throws Exception {
+        AttachmentStore store = new AttachmentStore(tempDir.resolve("attachments"));
+        SessionTranscriptStore transcripts = new SessionTranscriptStore(
+                new ObjectMapper(), tempDir.resolve("sessions"), store);
+        byte[] png = new byte[] {1, 2, 3, 4, 5};
+        ImageAttachment image = new ImageAttachment(null, "image/png", png, 3, 3, "shot.png");
+        ChatMessage message = ChatMessage.user("look", "10:24", List.of(image));
+
+        transcripts.save("s-1", List.of(message));
+        List<ConversationItem> loaded = transcripts.load("s-1");
+
+        assertEquals(1, loaded.size());
+        assertTrue(loaded.get(0) instanceof ChatMessage);
+        ChatMessage restored = (ChatMessage) loaded.get(0);
+        assertEquals(1, restored.attachments().size());
+        ImageAttachment copy = restored.attachments().get(0);
+        assertArrayEquals(png, copy.bytes());
+        assertEquals("shot.png", copy.name());
+        assertEquals(image.id(), copy.id());
+    }
+
+    /** 快照里只存摘要与元数据，不存 base64。 */
+    @Test
+    void transcriptStoresReferenceNotBase64() throws Exception {
+        AttachmentStore store = new AttachmentStore(tempDir.resolve("attachments"));
+        SessionTranscriptStore transcripts = new SessionTranscriptStore(
+                new ObjectMapper(), tempDir.resolve("sessions"), store);
+        ImageAttachment image = new ImageAttachment(null, "image/png",
+                new byte[] {9, 8, 7}, 1, 1, "x.png");
+        transcripts.save("s-2", List.of(ChatMessage.user("", "10:24", List.of(image))));
+
+        String json = java.nio.file.Files.readString(
+                tempDir.resolve("sessions").resolve(
+                        com.fablecode.attachment.ImageAttachment.sha256("s-2".getBytes(
+                                java.nio.charset.StandardCharsets.UTF_8)) + ".json"));
+        assertTrue(json.contains("\"images\""));
+        assertTrue(json.contains(image.id()));
+        assertTrue(!json.contains("CQcH"), "base64 payload must not land in the transcript");
+    }
+}

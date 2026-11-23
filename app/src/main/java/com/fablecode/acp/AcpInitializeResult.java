@@ -27,4 +27,16 @@ public record AcpInitializeResult(
         return agentCapabilities != null
                 && agentCapabilities.path("loadSession").asBoolean(false);
     }
+
+    /**
+     * Agent 是否在 {@code session/prompt} 中接受 {@code image} 内容块。
+     *
+     * <p>ACP v1 默认 {@code false}，未声明时不能发送图片。</p>
+     *
+     * @return 支持图片为 {@code true}
+     */
+    public boolean supportsImagePrompt() {
+        return agentCapabilities != null
+                && agentCapabilities.path("promptCapabilities").path("image").asBoolean(false);
+    }
 }

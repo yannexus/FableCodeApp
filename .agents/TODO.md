@@ -13,6 +13,17 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-23 · 输入器剪贴板图片附件
+
+- [x] ACP 能力探测：`AcpInitializeResult.supportsImagePrompt()` 读 `promptCapabilities.image`；服务在 Started / Models 时把能力同步到 `SessionPane`，不支持时忽略粘贴并给 i18n 提示（不新增事件，避免打乱现有事件序列）。实测本机 opencode v2.3.2 返回 `image=true`。
+- [x] 剪贴板：`Ctrl/Cmd+V` 有图片则拦截，图片优先、不粘同剪贴板文本；缩放长边 ≤2048，PNG 优先、超 2MB 退 JPEG，单条 ≤4 张（不引入 `javafx-swing`）。
+- [x] 发送：文本为空但有图片仍可发送；`AcpClient.prompt()` 构造 text + image ContentBlock，`data` 为 base64。
+- [x] 展示 / 持久化：待发送缩略图可删除；已发送图片在用户消息正文之前；图片写 `data/attachments/`（内容摘要命名），会话快照只存引用，日志不记 base64。
+- [x] 验证：`ClipboardImagesTest`、`AcpPromptImageTest`、`SessionPaneImagePasteTest`、`SessionTranscriptStoreAttachmentTest`；全量测试见当日 `.mem`。
+- [x] 用户复测三项修正：剪贴板读取优先 AWT `imageFlavor`（截图工具 DIB 最可靠），JavaFX `Clipboard.getImage()` 作 fallback，避免缩略图发黑；缩略图删除按钮改 BARE 变体（同状态栏 Git 按钮，无边无底）；双击缩略图（待发送与历史消息）打开只读大图预览。缩略图尺寸 96×64 → 120×80。
+- [ ] 真窗口人工走查：真实截图粘贴、多图 / 超大图、无图片能力 Agent 的提示观感。
+- [ ] 后续可选：添加图片按钮（文件选择器）、拖拽文件到输入框。
+
 ## 2026-11-23 · macOS 试用 fat 包
 
 - [x] 根 `pom.xml` 的 `pluginManagement` 增加 `maven-shade-plugin` 3.6.0；`app/pom.xml` 新增 `fat-jar` profile：`ServicesResourceTransformer` + `ManifestResourceTransformer`（`com.fablecode.App`），过滤 `module-info.class` / 签名文件，`-Dfat.jar.name` 控制产物名，`-Djavafx.platform` 选择原生库。

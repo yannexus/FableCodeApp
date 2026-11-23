@@ -468,6 +468,22 @@ public final class I18nKeys {
     public static final String UI_CHAT_PLACEHOLDER_RESTORING = "ui.chat.placeholder_restoring";
     /** 输入器可访问名称（与占位文案分开，避免占位消失后失去名称）。 */
     public static final String UI_CHAT_INPUT_LABEL = "ui.chat.input_label";
+    /** 只有图片、没有文字时的会话标题 / 活动摘要。 */
+    public static final String UI_CHAT_IMAGE_ONLY = "ui.chat.image_only";
+    /** 剪贴板图片入队后的展示名。 */
+    public static final String UI_IMAGE_CLIPBOARD_NAME = "ui.image.clipboard_name";
+    /** 当前 Agent 不支持图片提示。 */
+    public static final String UI_IMAGE_UNSUPPORTED = "ui.image.unsupported";
+    /** 图片过大提示。 */
+    public static final String UI_IMAGE_TOO_LARGE = "ui.image.too_large";
+    /** 图片数量超限提示。 */
+    public static final String UI_IMAGE_TOO_MANY = "ui.image.too_many";
+    /** 历史里图片文件丢失时的占位。 */
+    public static final String UI_IMAGE_UNAVAILABLE = "ui.image.unavailable";
+    /** 缩略图删除按钮的无障碍名称。 */
+    public static final String UI_IMAGE_REMOVE = "ui.image.remove";
+    /** 双击缩略图打开的图片预览标题。 */
+    public static final String UI_IMAGE_PREVIEW_TITLE = "ui.image.preview_title";
 
     /** 空态：短标题。 */
     public static final String UI_CHAT_EMPTY_TITLE = "ui.chat.empty_title";

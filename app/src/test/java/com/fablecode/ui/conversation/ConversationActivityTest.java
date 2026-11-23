@@ -270,7 +270,7 @@ class ConversationActivityTest {
         scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       List<String> sent = new java.util.ArrayList<>();
-      pane.setOnSend(sent::add);
+      pane.setOnSend(payload -> sent.add(payload.text()));
       pane.input().setText("draft");
       var sendButton = pane.lookupAll(".f-button").stream()
           .map(node -> (javafx.scene.control.Button) node)
@@ -361,7 +361,7 @@ class ConversationActivityTest {
         scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
       }
       java.util.List<String> sent = new java.util.ArrayList<>();
-      pane.setOnSend(sent::add);
+      pane.setOnSend(payload -> sent.add(payload.text()));
       pane.input().setText("next draft");
       var sendButton = pane.lookupAll(".f-button").stream()
           .map(node -> (javafx.scene.control.Button) node)

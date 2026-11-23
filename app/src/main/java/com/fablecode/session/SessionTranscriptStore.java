@@ -1,5 +1,7 @@
 package com.fablecode.session;
 
+import com.fablecode.attachment.AttachmentStore;
+import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.ui.conversation.ApprovalDecision;
@@ -58,15 +60,32 @@ public final class SessionTranscriptStore {
     /** 快照目录。 */
     private final Path directory;
 
+    /** 图片附件存储。 */
+    private final AttachmentStore attachments;
+
     /**
-     * 创建本地会话正文存储。
+     * 创建本地会话正文存储（附件写到默认应用目录）。
      *
      * @param objectMapper JSON 序列化器
      * @param directory    快照目录
      */
     public SessionTranscriptStore(ObjectMapper objectMapper, Path directory) {
+        this(objectMapper, directory, new AttachmentStore(
+                com.fablecode.runtime.AppPaths.attachmentsDirectory()));
+    }
+
+    /**
+     * 创建本地会话正文存储（测试可注入临时附件目录）。
+     *
+     * @param objectMapper JSON 序列化器
+     * @param directory    快照目录
+     * @param attachments  图片附件存储
+     */
+    public SessionTranscriptStore(ObjectMapper objectMapper, Path directory,
+                                  AttachmentStore attachments) {
         this.objectMapper = objectMapper;
         this.directory = directory;
+        this.attachments = attachments;
     }
 
     /**
@@ -111,7 +130,7 @@ public final class SessionTranscriptStore {
             List<ConversationItem> items = new ArrayList<>();
             if (stored.items != null) {
                 for (StoredItem item : stored.items) {
-                    ConversationItem restored = item == null ? null : item.toItem();
+                    ConversationItem restored = item == null ? null : item.toItem(attachments);
                     if (restored != null) {
                         items.add(restored);
                     }
@@ -138,7 +157,7 @@ public final class SessionTranscriptStore {
         }
         List<StoredItem> payload = new ArrayList<>(items.size());
         for (ConversationItem item : items) {
-            StoredItem stored = StoredItem.of(item);
+            StoredItem stored = StoredItem.of(item, attachments);
             if (stored != null) {
                 payload.add(stored);
             }
@@ -204,6 +223,22 @@ public final class SessionTranscriptStore {
                                     List<StoredItem> items) {
     }
 
+    /** 落盘格式：用户消息的图片附件引用（字节在 data/attachments）。 */
+    private record StoredImage(String sha256, String mimeType, int width, int height,
+                               String name) {
+
+        /** 把附件存储的引用转成快照字段。 */
+        static StoredImage of(AttachmentStore.StoredImage stored) {
+            return new StoredImage(stored.sha256(), stored.mimeType(), stored.width(),
+                    stored.height(), stored.name());
+        }
+
+        /** 还原成附件存储可读取的引用。 */
+        AttachmentStore.StoredImage toStore() {
+            return new AttachmentStore.StoredImage(sha256, mimeType, width, height, name);
+        }
+    }
+
     /**
      * 落盘格式：一条会话条目。
      *
@@ -233,7 +268,8 @@ public final class SessionTranscriptStore {
             List<StoredOption> options,
             int pendingCount,
             String decision,
-            String label) {
+            String label,
+            List<StoredImage> images) {
 
         /**
          * 条目 → 落盘形态。
@@ -241,22 +277,34 @@ public final class SessionTranscriptStore {
          * @param item 条目
          * @return 落盘形态；未知条目返回 {@code null}
          */
-        static StoredItem of(ConversationItem item) {
+        static StoredItem of(ConversationItem item, AttachmentStore attachments) {
             if (item instanceof ChatMessage message) {
                 List<StoredTool> tools = new ArrayList<>();
                 for (ToolActivity tool : message.tools()) {
                     tools.add(StoredTool.of(tool));
                 }
+                List<StoredImage> images = new ArrayList<>();
+                for (ImageAttachment image : message.attachments()) {
+                    if (!image.isAvailable()) {
+                        continue;
+                    }
+                    try {
+                        images.add(StoredImage.of(attachments.save(image)));
+                    } catch (IOException e) {
+                        AppLog.warn(LogChannel.APP, "attachment_write_failed id={0} error={1}",
+                                image.id(), e.getMessage());
+                    }
+                }
                 return new StoredItem("message", message.role().name(), message.author(),
                         message.time(), message.markdown(), tools, message.streaming(),
                         null, null, null, null, null, null, null, null,
-                        null, null, null, null, null, 0, null, null);
+                        null, null, null, null, null, 0, null, null, images);
             }
             if (item instanceof SystemNote note) {
                 return new StoredItem("note", null, null, null, null, null, false,
                         note.severity().name(), note.messageKey(), note.arguments(),
                         null, null, null, null, null,
-                        null, null, null, null, null, 0, null, null);
+                        null, null, null, null, null, 0, null, null, null);
             }
             if (item instanceof ErrorNotice error) {
                 List<StoredAction> actions = new ArrayList<>();
@@ -267,7 +315,7 @@ public final class SessionTranscriptStore {
                         error.severity().name(), null, null,
                         error.titleKey(), error.titleArgs(), error.impactKey(),
                         error.impactArgs(), actions,
-                        null, null, null, null, null, 0, null, null);
+                        null, null, null, null, null, 0, null, null, null);
             }
             if (item instanceof ApprovalRequest request) {
                 List<StoredOption> options = new ArrayList<>();
@@ -278,14 +326,14 @@ public final class SessionTranscriptStore {
                 return new StoredItem("approval", null, null, null, null, null, false,
                         null, null, null, null, null, null, null, null,
                         request.requestId(), request.toolName(), request.target(),
-                        request.requestText(), options, request.pendingCount(), null, null);
+                        request.requestText(), options, request.pendingCount(), null, null, null);
             }
             if (item instanceof ApprovalResult result) {
                 return new StoredItem("approval_result", null, null, null, null, null, false,
                         null, null, null, null, null, null, null, null,
                         null, result.toolName(), result.target(), null, null, 0,
                         result.decision() == null ? null : result.decision().name(),
-                        result.label());
+                        result.label(), null);
             }
             return null;
         }
@@ -295,10 +343,21 @@ public final class SessionTranscriptStore {
          *
          * @return 条目；未知类型或字段损坏时返回 {@code null}
          */
-        ConversationItem toItem() {
+        ConversationItem toItem(AttachmentStore attachments) {
             return switch (type == null ? "" : type) {
-                case "message" -> new ChatMessage(role(role), author, time, markdown,
-                        toolItems(), streaming);
+                case "message" -> {
+                    List<ImageAttachment> loaded = new ArrayList<>();
+                    if (images != null) {
+                        for (StoredImage image : images) {
+                            ImageAttachment attachment = attachments.load(image.toStore());
+                            if (attachment != null) {
+                                loaded.add(attachment);
+                            }
+                        }
+                    }
+                    yield new ChatMessage(role(role), author, time, markdown,
+                            toolItems(), streaming, loaded);
+                }
                 case "note" -> new SystemNote(severity(severity), messageKey, messageArgs);
                 case "error" -> new ErrorNotice(severity(severity), titleKey, titleArgs,
                         impactKey, impactArgs, errorActions());

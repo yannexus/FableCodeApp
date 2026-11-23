@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AcpConfigRepository;
 import com.fablecode.agent.AgentProfile;
+import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
@@ -111,7 +112,7 @@ public final class AcpSessionService implements AutoCloseable {
         record UserMessageChunk(String text) implements Event {
         }
 
-        /** 历史会话恢复完成；此后 {@link #send(String)} 会续在原会话上。 */
+        /** 历史会话恢复完成；此后 {@link #send(ComposerPayload)} 会续在原会话上。 */
         record HistoryLoaded(String sessionId) implements Event {
         }
 
@@ -311,8 +312,8 @@ public final class AcpSessionService implements AutoCloseable {
     /** 当前正在收尾的请求；即使已发布 Cancelled，也要等 worker 真正退出。 */
     private Round activeRound;
 
-    /** 取消收尾期间到达的下一条 prompt；仍由同一 worker 串行启动。 */
-    private String pendingPrompt;
+    /** 取消收尾期间到达的下一条 prompt（含图片）；仍由同一 worker 串行启动。 */
+    private ComposerPayload pendingPrompt;
 
     /** 当前 worker 请求，用于在发事件时过滤已经取消/关闭的回合。 */
     private final ThreadLocal<Round> workerRound = new ThreadLocal<>();
@@ -553,14 +554,23 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * 发送一条用户提示词。
-     *
-     * <p>启动、握手、建会话、提示词都在 worker 上串行完成；每轮终态最多发布一次。</p>
+     * 发送一条纯文本提示词（兼容旧调用）。
      *
      * @param text 用户文本
      */
     public void send(String text) {
-        if (text == null || text.isBlank() || closed.get()) {
+        send(ComposerPayload.text(text));
+    }
+
+    /**
+     * 发送一条用户提示词（文本 + 可选图片）。
+     *
+     * <p>启动、握手、建会话、提示词都在 worker 上串行完成；每轮终态最多发布一次。</p>
+     *
+     * @param payload 用户载荷
+     */
+    public void send(ComposerPayload payload) {
+        if (payload == null || payload.isEmpty() || closed.get()) {
             return;
         }
         Round round;
@@ -570,14 +580,14 @@ public final class AcpSessionService implements AutoCloseable {
                 // 恢复回合仍在后台跑（本地历史已可见、界面已可输入）：先排队，
                 // 等恢复收尾后按顺序发送；其它回合仍沿用取消宽限期的原有排队规则。
                 if ((activeRound.restore || activeRound.cancelling) && pendingPrompt == null) {
-                    pendingPrompt = text;
+                    pendingPrompt = payload;
                 }
                 return;
             }
             round = new Round(false);
             activeRound = round;
         }
-        worker.execute(() -> runPrompt(text, round));
+        worker.execute(() -> runPrompt(payload, round));
     }
 
     /** 取消当前轮次：后台通知 Agent，宽限期内不收尾则中止连接，绝不阻塞调用线程。 */
@@ -671,7 +681,7 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** worker 返回后取消其超时中止资格，并启动已经排队的下一轮。 */
     private void markWorkerDone(Round round) {
-        String next;
+        ComposerPayload next;
         AcpClient cancelledClient = null;
         synchronized (lock) {
             round.workerDone = true;
@@ -755,6 +765,17 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 当前 Agent 是否声明支持图片提示词（ACP 握手结果）。
+     *
+     * @return 支持为 {@code true}；未握手时为 {@code false}
+     */
+    public boolean supportsImagePrompt() {
+        synchronized (lock) {
+            return initializeResult != null && initializeResult.supportsImagePrompt();
+        }
+    }
+
+    /**
      * 回应用户的审批决定。
      *
      * @param requestId 事件里的应用内请求 ID
@@ -821,9 +842,9 @@ public final class AcpSessionService implements AutoCloseable {
     /**
      * 在 worker 上跑完一轮提示词。
      *
-     * @param text 用户文本
+     * @param payload 用户载荷（文本 + 图片）
      */
-    private void runPrompt(String text, Round round) {
+    private void runPrompt(ComposerPayload payload, Round round) {
         workerRound.set(round);
         long startedAt = System.currentTimeMillis();
         try {
@@ -837,7 +858,7 @@ public final class AcpSessionService implements AutoCloseable {
                 if (agent != null) emit(new Event.Started(agent.displayName()));
             }
             AppLog.info(LogChannel.ACP, "session_service_prompt_start sessionId={0}", sessionId);
-            AcpPromptResult result = client.prompt(sessionId, text);
+            AcpPromptResult result = client.prompt(sessionId, payload.text(), payload.images());
             long elapsed = System.currentTimeMillis() - startedAt;
             AppLog.info(LogChannel.ACP,
                     "session_service_prompt_end sessionId={0} stopReason={1} elapsedMs={2}",

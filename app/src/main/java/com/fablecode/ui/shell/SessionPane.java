@@ -1,10 +1,14 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.attachment.ClipboardImages;
+import com.fablecode.attachment.ComposerPayload;
+import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
+import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextShimmer;
@@ -26,6 +30,8 @@ import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
@@ -33,6 +39,9 @@ import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -85,6 +94,19 @@ public final class SessionPane extends VBox {
 
   /** 输入提示。 */
   private final Label hint = new Label();
+
+  /** 已粘贴、尚未发送的图片（顺序即发送顺序）。 */
+  private final ObservableList<ImageAttachment> pendingImages = FXCollections.observableArrayList();
+
+  /** 待发送图片缩略图条。 */
+  private final FlowPane imageStrip = new FlowPane();
+
+  /** 当前 Agent 是否声明支持图片提示词（ACP 默认 false）。 */
+  private boolean imageAttachmentsSupported;
+
+  /** 图片接收失败回调（参数是 i18n key）。 */
+  private Consumer<String> onImageError = key -> {
+  };
 
   /** Agent 选择器。 */
   private final FButton agentChip = new FButton();
@@ -173,7 +195,7 @@ public final class SessionPane extends VBox {
   };
 
   /** 发送回调。 */
-  private Consumer<String> onSend = text -> {
+  private Consumer<ComposerPayload> onSend = payload -> {
   };
 
   /** 停止回调。 */
@@ -349,7 +371,11 @@ public final class SessionPane extends VBox {
         hint.textProperty(), bar.widthProperty()));
     hint.managedProperty().bind(hint.visibleProperty());
 
-    VBox composer = new VBox(input, bar);
+    imageStrip.getStyleClass().add("fx-composer-images");
+    imageStrip.visibleProperty().bind(Bindings.size(pendingImages).greaterThan(0));
+    imageStrip.managedProperty().bind(imageStrip.visibleProperty());
+
+    VBox composer = new VBox(imageStrip, input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
     // 原型 .composer:focus-within 把外框染成半透明主色；JavaFX 无此伪类，手工按输入框焦点置位
@@ -444,27 +470,76 @@ public final class SessionPane extends VBox {
    */
   private void configureComposer() {
     input.textProperty().addListener((obs, oldValue, value) -> updateComposer());
+    // 图片优先：剪贴板有图片时拦截 Ctrl/Cmd+V，不把同一剪贴板里的文本粘进输入框。
+    input.addEventFilter(KeyEvent.KEY_PRESSED, this::onComposerPasteKey);
+    input.setOnKeyPressed(this::onComposerEnterKey);
     send.setOnAction(event -> {
       String text = input.getText();
       // 没有工作区就没有 ACP 会话；输入框虽可编辑，但发送必须在这里也拦一道。
-      if (!workspaceReady || restoring || modeChangePending || text == null || text.isBlank()
+      if (!workspaceReady || restoring || modeChangePending
+          || ((text == null || text.isBlank()) && pendingImages.isEmpty())
           || (state != SessionState.IDLE && state != SessionState.FAILED)) {
         return;
       }
-      onSend.accept(text);
+      onSend.accept(new ComposerPayload(text, List.copyOf(pendingImages)));
       input.clear();
+      pendingImages.clear();
+      refreshImageStrip();
+      updateComposer();
     });
     stop.setOnAction(event -> onStop.run());
-    input.setOnKeyPressed(event -> {
-      if (event.getCode() == javafx.scene.input.KeyCode.ENTER
-          && !event.isShiftDown()
-          && workspaceReady
-          && !restoring
-          && (state == SessionState.IDLE || state == SessionState.FAILED)) {
-        send.fire();
-        event.consume();
-      }
-    });
+  }
+
+  /** Ctrl/Cmd+V：剪贴板有图片时优先收图，纯文本保持默认粘贴。 */
+  private void onComposerPasteKey(KeyEvent event) {
+    if (event.getCode() != KeyCode.V || !(event.isControlDown() || event.isMetaDown())
+        || event.isAltDown()) {
+      return;
+    }
+    ClipboardImages.Result result = ClipboardImages.read();
+    if (result.errorKey() != null) {
+      onImageError.accept(result.errorKey());
+      event.consume();
+      return;
+    }
+    if (!result.ok()) {
+      return;
+    }
+    if (!imageAttachmentsSupported) {
+      onImageError.accept(I18nKeys.UI_IMAGE_UNSUPPORTED);
+    } else if (pendingImages.size() >= ImageAttachment.MAX_IMAGES) {
+      onImageError.accept(I18nKeys.UI_IMAGE_TOO_MANY);
+    } else {
+      pendingImages.add(result.image());
+      refreshImageStrip();
+    }
+    event.consume();
+  }
+
+  /** Enter 发送（保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟）。 */
+  private void onComposerEnterKey(KeyEvent event) {
+    if (event.getCode() == KeyCode.ENTER
+        && !event.isShiftDown()
+        && workspaceReady
+        && !restoring
+        && (state == SessionState.IDLE || state == SessionState.FAILED)) {
+      send.fire();
+      event.consume();
+    }
+  }
+
+  /** 重建待发送图片缩略图条。 */
+  private void refreshImageStrip() {
+    imageStrip.getChildren().clear();
+    for (int index = 0; index < pendingImages.size(); index++) {
+      ImageAttachment image = pendingImages.get(index);
+      imageStrip.getChildren().add(new FImageThumb(image, 120, 80,
+          () -> {
+            pendingImages.remove(image);
+            refreshImageStrip();
+            updateComposer();
+          }));
+    }
   }
 
   /**
@@ -592,7 +667,9 @@ public final class SessionPane extends VBox {
 
     send.setVisible(showSend);
     send.setManaged(showSend);
-    send.setDisable(!canSend || input.getText() == null || input.getText().isBlank());
+    boolean hasContent = (input.getText() != null && !input.getText().isBlank())
+        || !pendingImages.isEmpty();
+    send.setDisable(!canSend || !hasContent);
     stop.setVisible(running && !restoring);
     stop.setManaged(running && !restoring);
 
@@ -1361,8 +1438,31 @@ public final class SessionPane extends VBox {
    *
    * @param callback 回调
    */
-  public void setOnSend(Consumer<String> callback) {
-    onSend = callback == null ? text -> {
+  public void setOnSend(Consumer<ComposerPayload> callback) {
+    onSend = callback == null ? payload -> {
+    } : callback;
+  }
+
+  /**
+   * 当前 Agent 是否支持图片提示词（来自 ACP 握手能力）。
+   *
+   * @param supported 支持为 {@code true}
+   */
+  public void setImageAttachmentsSupported(boolean supported) {
+    if (imageAttachmentsSupported == supported) {
+      return;
+    }
+    imageAttachmentsSupported = supported;
+    updateComposer();
+  }
+
+  /**
+   * 图片接收失败回调（参数是 i18n key，由应用层放到会话流）。
+   *
+   * @param callback 回调
+   */
+  public void setOnImageError(Consumer<String> callback) {
+    onImageError = callback == null ? key -> {
     } : callback;
   }
 

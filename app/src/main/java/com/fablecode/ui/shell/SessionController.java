@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.acp.AcpSessionService;
+import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.LogRedactor;
@@ -210,6 +211,7 @@ final class SessionController {
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot);
         pane.setOnSend(this::send);
+        pane.setOnImageError(key -> appendSystemNote(SystemNote.error(key)));
         pane.setOnStop(this::stop);
         pane.setOnApproval(this::decide, this::cancelApproval);
         pane.setOnAgentSelected(this::selectAgent);
@@ -453,12 +455,12 @@ final class SessionController {
     }
 
     /**
-     * 用户发送一条提示词。
+     * 用户发送一条提示词（文本 + 可选图片）。
      *
-     * @param text 输入文本
+     * @param payload 输入载荷
      */
-    private void send(String text) {
-        if (sending || restoring || text == null || text.isBlank()) {
+    private void send(ComposerPayload payload) {
+        if (sending || restoring || payload == null || payload.isEmpty()) {
             return;
         }
         // 上一轮若留下未处理的审批块，先按取消收尾，保证一个提示词只有一条审批
@@ -466,11 +468,13 @@ final class SessionController {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
         }
+        String text = payload.text();
         sending = true;
         cancelling = false;
-        lastPrompt = text;
+        // 只有图片时给会话记录一个可展示的标题，不把图片内容写进日志。
+        lastPrompt = text.isBlank() ? I18n.get(I18nKeys.UI_CHAT_IMAGE_ONLY) : text;
         resetToolModel();
-        ChatMessage userMessage = ChatMessage.user(text, now());
+        ChatMessage userMessage = ChatMessage.user(text, now(), payload.images());
         items.add(userMessage);
         pane.conversation().beginStreaming();
         // 只追加当前消息，避免长会话每次发送都重建整棵历史树。
@@ -480,7 +484,7 @@ final class SessionController {
         pane.setState(WorkbenchModel.SessionState.RUNNING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
         saveTranscript();
-        service.send(text);
+        service.send(payload);
     }
 
     /**
@@ -649,6 +653,7 @@ final class SessionController {
         if (closed) return;
         switch (event) {
             case AcpSessionService.Event.Started started -> {
+                pane.setImageAttachmentsSupported(service.supportsImagePrompt());
                 pane.setAgentName(started.agentName());
                 String startedId = service.currentSessionId();
                 pane.setSessionId(startedId);
@@ -664,6 +669,7 @@ final class SessionController {
                 }
             }
             case AcpSessionService.Event.Models models -> {
+                pane.setImageAttachmentsSupported(service.supportsImagePrompt());
                 pane.setModelOptions(models.models(), models.current());
                 pane.setSessionModes(models.modes(), models.currentMode());
                 // Agent / 模型 / 权限三项都到齐，整行流光收起到芯片。

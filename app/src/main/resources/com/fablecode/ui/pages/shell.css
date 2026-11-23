@@ -125,6 +125,32 @@
     -fx-font-size: 12px;
 }
 
+/* 剪贴板图片待发送条：缩略图 + 删除按钮 */
+.fx-composer-images {
+    -fx-padding: 8 8 2 12;
+    -fx-hgap: 8;
+    -fx-vgap: 8;
+}
+
+.fx-image-thumb {
+    -fx-border-color: -fx-fableui-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-alignment: center;
+}
+
+.fx-image-thumb-missing {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 11px;
+    -fx-text-alignment: center;
+}
+
+/* BARE 变体已经无边无底；这里只把状态栏按钮的 20px 高度收到缩略角标尺寸。 */
+.fx-image-thumb-remove {
+    -fx-fableui-button-height: 18;
+}
+
 
 
 /* 选中的活动栏图标升到主文字色 */

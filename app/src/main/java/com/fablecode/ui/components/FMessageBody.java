@@ -208,6 +208,19 @@ public class FMessageBody extends VBox {
   }
 
   /**
+   * 在正文最前面插入一个块（已发送图片的缩略图放在文字之前）。
+   *
+   * @param node 节点
+   * @return this
+   */
+  public FMessageBody addNodeFirst(Node node) {
+    if (node != null) {
+      getChildren().add(0, node);
+    }
+    return this;
+  }
+
+  /**
    * 追加一个正文块，并在代码块与后续块之间建立外部间距。
    *
    * @param node 要追加的块

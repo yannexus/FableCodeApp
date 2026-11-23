@@ -114,7 +114,7 @@
 | HTTP/网络 | 首期 ACP 使用子进程 stdin/stdout，不需要自行请求模型 API |
 | JSON | 选择 Jackson 或 Gson 之一；避免重复引入 JSON 库 |
 | 并发 | `ExecutorService`、线程安全队列；UI 更新切回 JavaFX 应用线程（`Platform.runLater`），后台线程不碰节点 |
-| 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；`sessions.json` 保存会话索引；`data/sessions/` 保存本地对话快照，恢复时优先读取，ACP `session/load` 负责恢复连接与续聊上下文 |
+| 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；`sessions.json` 保存会话索引；`data/sessions/` 保存本地对话快照，恢复时优先读取，ACP `session/load` 负责恢复连接与续聊上下文；`data/attachments/` 按内容摘要保存图片附件，快照只存引用，不嵌 base64 |
 | Git | 调用本机 `git` 可执行文件，解析稳定输出格式；不引入 JGit，避免额外依赖与打包复杂度 |
 | 日志 | 首选 JDK 内置 `java.util.logging` + 自定义异步 Handler；零第三方依赖，`jlink` 只需 `java.logging`。不混用第二套日志门面 |
 | 构建 | Maven，`maven.compiler.release=25` 与 JDK 25 工具链一致 |
@@ -255,7 +255,8 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 上述关键节点均需写入日志（见第 10 章），便于事后定位协议问题。
 - 协议字段、错误码、Agent 返回文本一律不翻译；FableCode 展示时按原文或经应用层映射后展示（见 17.4）。
 - `initialize` 请求需携带 `protocolVersion`、`clientCapabilities` 和 `clientInfo`（ACP v1 官方字段名；早期文档写作 `capabilities`/`info`，以官方 schema 与实测为准）；消息按行分隔，每行一个完整 JSON-RPC 对象；`session/new` 的 `params.cwd` 必须为绝对路径；`session/prompt` 的 `prompt` 字段必须是内容块数组，而非纯文本字符串。
-- 恢复历史会话优先读本地快照：`data/sessions/<sha256>.json` 保存用户 / Agent 正文、工具活动、系统提示、错误块与审批结果，写入采用同目录临时文件 + 原子替换；快照缺失或损坏时回退到 ACP 回放。快照的 JSON 解析放在专用后台线程，命中后回到 FX 线程分批渲染历史，同时后台调用 `session/load` 恢复连接；回放事件只用于同步连接状态，不再参与构建显示模型（2026-11-19）。
+- 恢复历史会话优先读本地快照：`data/sessions/<sha256>.json` 保存用户 / Agent 正文、图片附件引用、工具活动、系统提示、错误块与审批结果，写入采用同目录临时文件 + 原子替换；快照缺失或损坏时回退到 ACP 回放。快照的 JSON 解析放在专用后台线程，命中后回到 FX 线程分批渲染历史，同时后台调用 `session/load` 恢复连接；回放事件只用于同步连接状态，不再参与构建显示模型（2026-11-19）。
+- 剪贴板图片（2026-11-23）：输入器 `Ctrl/Cmd+V` 检测系统剪贴板位图，图片优先（同时存在的文本不粘贴）；读取优先走 AWT `imageFlavor`（截图工具的 DIB / 位图最可靠），失败再退 JavaFX `Clipboard.getImage()`，避免缩略图发黑。缩放至长边 ≤2048、PNG 优先 / 超 2MB 退 JPEG，单条 ≤4 张。发送时按 ACP v1 构造 `image` ContentBlock，要求 `initialize` 的 `promptCapabilities.image=true`，否则忽略并提示；图片字节只写 `data/attachments/`，日志不记 base64。
 - 无本地快照时使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件累积消息模型；回放期间不逐事件创建节点、刷新工具行或排队滚底，`HistoryLoaded` 时按最终模型分批重建消息列并补写本地快照（2026-11-19）。响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
 - 回放事件在 FX 线程按 6ms 时间预算排空（不再按固定条数整批处理），单帧内处理不完的留到下一脉冲；工具合并状态按 `toolCallId` 直查所属工具段，展示模型按工具调用缓存，合并后才失效，避免长会话回放时反复做脱敏与路径归一化（2026-11-19）。
 - `agent_thought_chunk` 提供推理增量，仅用于实时回合中工具组总行的临时思考态；不写入消息历史、不落日志，`session/load` 回放时不展示。
