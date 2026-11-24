@@ -35,6 +35,7 @@
     refreshLogs();
 
     resetApproval();
+    resetQuestion();
     setRunState(false);
     applyAgentMode(s.agentMode || 'build');
 
@@ -58,6 +59,16 @@
       showApproval();
       setTimeout(() => {
         const el = $('#approvalActive');
+        if (el && !el.hidden) el.scrollIntoView({ block: 'nearest' });
+      }, 0);
+    }
+
+    if (s.question) {
+      setRunState(true);
+      setAgentActivity('waiting_question');
+      showQuestion();
+      setTimeout(() => {
+        const el = $('#questionActive');
         if (el && !el.hidden) el.scrollIntoView({ block: 'nearest' });
       }, 0);
     }

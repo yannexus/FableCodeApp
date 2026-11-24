@@ -12,6 +12,7 @@ import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.conversation.markdown.MarkdownBlock;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
@@ -105,8 +106,20 @@ public final class ConversationView extends StackPane {
   private Consumer<ApprovalRequest> onApprovalCancel = request -> {
   };
 
+  /** 提问提交答案回调。 */
+  private java.util.function.BiConsumer<QuestionRequest, Map<String, Object>> onQuestionAnswer =
+      (request, content) -> {
+      };
+
+  /** 提问取消回调。 */
+  private Consumer<QuestionRequest> onQuestionCancel = request -> {
+  };
+
   /** 当前审批块节点（滚动定位用）。 */
   private Node approvalNode;
+
+  /** 当前提问块节点（滚动定位用）。 */
+  private Node questionNode;
 
   /** 当前流式助手消息节点（只重渲染它的正文，不重建整棵会话树）。 */
   private FMessage streamingView;
@@ -618,7 +631,32 @@ public final class ConversationView extends StackPane {
     if (item instanceof ApprovalRequest) {
       approvalNode = node;
     }
+    if (item instanceof QuestionRequest) {
+      questionNode = node;
+    }
     contentArrived(true);
+  }
+
+  /**
+   * 把待回答的提问就地替换成结果行（原型 {@code .approval-result} 同构）。
+   *
+   * @param request 待处理的提问
+   * @param result  结果
+   */
+  public void resolveQuestion(QuestionRequest request, QuestionResult result) {
+    if (historyReplayBatch) {
+      return;
+    }
+    leaveEmptyState();
+    Node node = render(result);
+    int index = questionNode == null ? -1 : thread.getChildren().indexOf(questionNode);
+    if (index >= 0) {
+      thread.getChildren().set(index, node);
+    } else {
+      appendThread(node);
+    }
+    questionNode = null;
+    contentArrived(false);
   }
 
   /**
@@ -662,6 +700,7 @@ public final class ConversationView extends StackPane {
     thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
     approvalNode = null;
+    questionNode = null;
     attachThread();
     for (ConversationItem item : items) {
       Node node = render(item);
@@ -669,6 +708,9 @@ public final class ConversationView extends StackPane {
         thread.getChildren().add(node);
         if (item instanceof ApprovalRequest) {
           approvalNode = node;
+        }
+        if (item instanceof QuestionRequest) {
+          questionNode = node;
         }
       }
     }
@@ -705,6 +747,7 @@ public final class ConversationView extends StackPane {
     thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
     approvalNode = null;
+    questionNode = null;
     // 消息列暂时冻结（不可见、不参与布局）：批次只建节点并让 CSS 随脉冲分摊，
     // 滚动条不随内容增长移动；活动行作为宿主浮层继续显示恢复进度。
     detachThread();
@@ -753,6 +796,9 @@ public final class ConversationView extends StackPane {
         appendThread(node);
         if (item instanceof ApprovalRequest) {
           approvalNode = node;
+        }
+        if (item instanceof QuestionRequest) {
+          questionNode = node;
         }
       }
       progressiveIndex++;
@@ -1040,12 +1086,52 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 设置提问提交答案回调。
+   *
+   * @param answer 回调
+   */
+  public void setOnQuestionAnswer(java.util.function.BiConsumer<QuestionRequest, Map<String, Object>> answer) {
+    onQuestionAnswer = answer == null ? (request, content) -> {
+    } : answer;
+  }
+
+  /**
+   * 设置提问取消回调。
+   *
+   * @param cancel 回调
+   */
+  public void setOnQuestionCancel(Consumer<QuestionRequest> cancel) {
+    onQuestionCancel = cancel == null ? request -> {
+    } : cancel;
+  }
+
+  /**
    * 是否存在待处理审批。
    *
    * @return true 表示有
    */
   public boolean hasApproval() {
     return approvalNode != null;
+  }
+
+  /**
+   * 是否存在待处理提问。
+   *
+   * @return true 表示有
+   */
+  public boolean hasQuestion() {
+    return questionNode != null;
+  }
+
+  /**
+   * 滚动到行内提问块。
+   */
+  public void scrollToQuestion() {
+    if (questionNode == null) {
+      return;
+    }
+    // 提问块固定在会话流末尾：滚到底即可完整露出，不需要按像素算 y。
+    scrollToLatest();
   }
 
   /**
@@ -1076,7 +1162,22 @@ public final class ConversationView extends StackPane {
       case ErrorNotice error -> renderError(error);
       case ApprovalRequest request -> renderApproval(request);
       case ApprovalResult result -> ApprovalView.result(result);
+      case QuestionRequest question -> renderQuestion(question);
+      case QuestionResult result -> QuestionView.result(result);
     };
+  }
+
+  /**
+   * 渲染行内提问块。
+   *
+   * @param request 提问
+   * @return 节点
+   */
+  private Node renderQuestion(QuestionRequest request) {
+    QuestionView view = new QuestionView(request)
+        .onAnswer((pending, content) -> onQuestionAnswer.accept(pending, content))
+        .onCancel(pending -> onQuestionCancel.accept(pending));
+    return view;
   }
 
   /**

@@ -107,6 +107,7 @@
       thinking: 'Thinking...',
       responding: 'Responding...',
       waiting_approval: 'Waiting for approval',
+      waiting_question: 'Waiting for your answer',
       cancelling: 'Cancelling...',
       failed: 'Failed'
     };
@@ -143,7 +144,7 @@
   function renderConversationActivity() {
     const epoch = ++activityScrollEpoch;
     const thread = Object.values(threads).find(el => !el.hidden);
-    if (!thread || !['connecting', 'thinking', 'running_tool', 'waiting_approval', 'cancelling'].includes(agentActivity)) {
+    if (!thread || !['connecting', 'thinking', 'running_tool', 'waiting_approval', 'waiting_question', 'cancelling'].includes(agentActivity)) {
       activityRowEl?.remove();
       return;
     }
@@ -205,7 +206,7 @@
       // 运行中的工具行扫光；思考 / 排队 / 等待审批 / 连接 / 取消中呼吸（与 Java 侧一致）。
       summary.classList.toggle('is-running', active && agentActivity === 'running_tool');
       summary.classList.toggle('is-waiting', active && (
-        thinking || ['connecting', 'waiting_approval', 'cancelling'].includes(agentActivity)));
+        thinking || ['connecting', 'waiting_approval', 'waiting_question', 'cancelling'].includes(agentActivity)));
       // 汇总行只报分类计数；运行态由扫光与底部活动行表达，不再追加 `Running`。
       const groupStatus = agentActivity === 'running_tool' ? '' : label;
       summary.textContent = thinking

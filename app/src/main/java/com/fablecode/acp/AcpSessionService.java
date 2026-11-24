@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -131,6 +132,19 @@ public final class AcpSessionService implements AutoCloseable {
                                    int pendingCount) implements Event {
         }
 
+        /**
+         * 待回答的提问（ACP {@code elicitation/create}，OpenCode {@code question} 工具）。
+         *
+         * @param requestId    应用内请求 ID（应答时回传，不展示）
+         * @param toolName     触发提问的工具名（Agent 原文，不翻译）
+         * @param question      提问文案（Agent 提供，不翻译）
+         * @param fields        提问字段（选项 / 自定义标记 / 类型）
+         * @param pendingCount 除本条之外仍在排队的提问数
+         */
+        record QuestionAsked(String requestId, String toolName, String question,
+                              List<QuestionField> fields, int pendingCount) implements Event {
+        }
+
         /** 本轮正常结束。 */
         record Completed(String stopReason) implements Event {
         }
@@ -241,6 +255,62 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 提问字段（UI 无关的展示语义 + 类型）。
+     *
+     * @param key     字段键（应答 content 的 key，自定义答案用 {@code key + "_custom"}）
+     * @param title   字段标题
+     * @param description 字段说明
+     * @param type    字段类型：{@code string} / {@code multiselect}
+     * @param options 可选答案；无选项时表示自由文本
+     * @param required 是否必填
+     * @param custom  是否允许自定义答案
+     * @param minItems 多选字段最少选中数量；0 表示未约束
+     */
+    public record QuestionField(String key, String title, String description, String type,
+                                List<QuestionOption> options, boolean required, boolean custom,
+                                int minItems) {
+
+        /**
+         * 规范化字段，避免上层出现 null 分支。
+         */
+        public QuestionField {
+            key = key == null ? "" : key;
+            title = title == null ? "" : title;
+            description = description == null ? "" : description;
+            type = type == null ? "string" : type;
+            options = options == null ? List.of() : List.copyOf(options);
+        }
+    }
+
+    /**
+     * 提问字段中的一个可选答案。
+     *
+     * @param value 选项值（应答时原样回传）
+     * @param label 选项展示文案（Agent 提供，不翻译）
+     */
+    public record QuestionOption(String value, String label) {
+
+        /**
+         * 规范化字段，避免上层出现 null 分支。
+         */
+        public QuestionOption {
+            value = value == null ? "" : value;
+            label = label == null ? "" : label;
+        }
+    }
+
+    /**
+     * 等待中的提问。
+     *
+     * @param requestId 应用内提问请求 ID
+     * @param sessionId 会话 ID
+     * @param future    等待结果
+     */
+    private record QuestionWaiter(String requestId, String sessionId,
+                                  CompletableFuture<AcpQuestionAnswer> future) {
+    }
+
+    /**
      * 创建 ACP 客户端的钩子：生产走 {@link AcpClient#launch}，测试可注入带内存连接的客户端。
      */
     @FunctionalInterface
@@ -249,16 +319,18 @@ public final class AcpSessionService implements AutoCloseable {
         /**
          * 创建客户端。
          *
-         * @param profile    Agent 启动定义
+         * @param profile     Agent 启动定义
          * @param cwd        工作目录
          * @param updates    会话更新监听器
          * @param permissions 权限决策处理器
+         * @param questions  提问决策处理器
          * @param stderr     stderr 每行消费者
          * @return 客户端
          * @throws IOException 子进程启动失败
          */
         AcpClient create(AgentProfile profile, Path cwd, Consumer<AcpSessionUpdate> updates,
-                         AcpPermissionHandler permissions, Consumer<String> stderr) throws IOException;
+                         AcpPermissionHandler permissions, AcpQuestionHandler questions,
+                         Consumer<String> stderr) throws IOException;
     }
 
     /** 事件出口；可能在 worker 或协议读线程上被调用，由调用方切回 UI 线程。 */
@@ -374,6 +446,15 @@ public final class AcpSessionService implements AutoCloseable {
     /** 待应答的权限请求：应用内 ID → 等待者。 */
     private final ConcurrentHashMap<String, CompletableFuture<AcpPermissionDecision>>
             permissionWaiters = new ConcurrentHashMap<>();
+
+    /** 待应答的提问：应用内 ID → 等待者。 */
+    private final ConcurrentHashMap<String, QuestionWaiter> questionWaiters = new ConcurrentHashMap<>();
+
+    /** 应用内提问请求 ID 序号。 */
+    private final AtomicLong questionSeq = new AtomicLong();
+
+    /** 会话内最近一次工具调用名；用于把提问挂到触发它的工具上下文。 */
+    private final Map<String, String> lastToolNameBySession = new ConcurrentHashMap<>();
 
     /** 是否校验 Agent 命令可执行；注入客户端工厂（测试）时跳过。 */
     private final boolean checkCommand;
@@ -611,6 +692,7 @@ public final class AcpSessionService implements AutoCloseable {
         }
         publishCancelled(round);
         cancelPendingPermissions();
+        cancelPendingQuestions();
         if (current != null && id != null) {
             cancellationIo.execute(() -> {
                 try {
@@ -815,6 +897,16 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 批量唤醒所有等待中的提问（取消 / 关闭时用）。
+     */
+    private void cancelPendingQuestions() {
+        for (QuestionWaiter waiter : List.copyOf(questionWaiters.values())) {
+            waiter.future().complete(AcpQuestionAnswer.cancelled());
+        }
+        questionWaiters.clear();
+    }
+
+    /**
      * 关闭服务：停止 worker、关闭连接与子进程。
      */
     @Override
@@ -823,6 +915,7 @@ public final class AcpSessionService implements AutoCloseable {
             return;
         }
         cancelPendingPermissions();
+        cancelPendingQuestions();
         cancellationTimer.shutdownNow();
         cancellationIo.shutdownNow();
         worker.shutdownNow();
@@ -1018,7 +1111,7 @@ public final class AcpSessionService implements AutoCloseable {
         AcpClient launched;
         try {
             launched = clientFactory.create(agent, cwd, update -> onUpdate(epoch, update),
-                    this::awaitPermission, line -> onStderr(epoch, line));
+                    this::awaitPermission, this::awaitQuestion, line -> onStderr(epoch, line));
         } catch (IOException e) {
             throw new StartFailure(I18nKeys.ACP_ERROR_PROCESS_START, e);
         }
@@ -1295,6 +1388,164 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 提问处理器：把协议提问转成 UI 事件并阻塞等待用户作答。
+     *
+     * <p>
+     * 由 {@link AcpClient} 的提问线程调用，不能碰 JavaFX 节点；事件经 {@link #sink} 交给
+     * {@code SessionController} 切回 UI 线程。取消 / 关闭会通过 {@link #cancelPendingQuestions()}
+     * 唤醒这里，避免单线程提问执行器被永久占住。
+     * </p>
+     *
+     * @param request 协议提问请求
+     * @return 用户回答；等待被中断或关闭时返回 {@code cancelled}
+     */
+    private AcpQuestionAnswer awaitQuestion(AcpElicitationRequest request) {
+        String requestId = "q-" + questionSeq.incrementAndGet();
+        CompletableFuture<AcpQuestionAnswer> waiter = new CompletableFuture<>();
+        questionWaiters.put(requestId, new QuestionWaiter(requestId, request.sessionId(), waiter));
+
+        String toolName = lastToolNameBySession.getOrDefault(request.sessionId(), "");
+        List<QuestionField> fields = parseQuestionFields(request.requestedSchema());
+        int pending = Math.max(0, pendingQuestionCountOf(request.sessionId()) - 1);
+        AppLog.info(LogChannel.ACP, "question_prompt requestId={0} elicitationId={1} fields={2}",
+                requestId, request.elicitationId(), fields.size());
+        try {
+            emit(new Event.QuestionAsked(requestId, toolName, request.message(), fields, pending));
+        } catch (RuntimeException e) {
+            // 事件出口异常时不能让提问线程永久等待
+            questionWaiters.remove(requestId);
+            AppLog.warn(LogChannel.ACP, "question_emit_failed requestId={0}", requestId);
+            return AcpQuestionAnswer.cancelled();
+        }
+        try {
+            return waiter.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return AcpQuestionAnswer.cancelled();
+        } catch (java.util.concurrent.ExecutionException e) {
+            AppLog.warn(LogChannel.ACP, "question_wait_failed requestId={0}", requestId);
+            return AcpQuestionAnswer.cancelled();
+        } finally {
+            questionWaiters.remove(requestId);
+        }
+    }
+
+    /**
+     * 用户作答一个待处理的提问。
+     *
+     * @param requestId 应用内提问请求 ID
+     * @param content   字段答案内容（字段键 → 答案）；取消由 {@link #cancelQuestion} 处理
+     * @return true 表示找到了等待中的提问并完成它
+     */
+    public boolean answerQuestion(String requestId, Map<String, Object> content) {
+        QuestionWaiter waiter = questionWaiters.remove(requestId);
+        if (waiter == null) {
+            return false;
+        }
+        AppLog.info(LogChannel.ACP, "question_user_answer requestId={0}", requestId);
+        waiter.future().complete(AcpQuestionAnswer.accepted(content));
+        return true;
+    }
+
+    /**
+     * 取消一个待处理的提问。
+     *
+     * @param requestId 应用内提问请求 ID
+     * @return true 表示找到了等待中的提问并取消它
+     */
+    public boolean cancelQuestion(String requestId) {
+        QuestionWaiter waiter = questionWaiters.remove(requestId);
+        if (waiter == null) {
+            return false;
+        }
+        AppLog.info(LogChannel.ACP, "question_user_cancel requestId={0}", requestId);
+        waiter.future().complete(AcpQuestionAnswer.cancelled());
+        return true;
+    }
+
+    /**
+     * 统计某会话内排队 / 进行中的提问数量。
+     *
+     * @param sessionId 会话 ID
+     * @return 数量
+     */
+    private int pendingQuestionCountOf(String sessionId) {
+        int count = 0;
+        for (QuestionWaiter waiter : questionWaiters.values()) {
+            if (sessionId.equals(waiter.sessionId())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 把提问表单 schema 解析成 UI 字段列表。
+     *
+     * <p>OpenCode 会在自定义答案字段上追加 {@code <key>_custom} 形态的属性；这里整体跳过该类派生字段，
+     * 由所属字段承载「自定义答案」。</p>
+     *
+     * @param schema 表单 schema（JSON Schema 对象形态）
+     * @return 字段列表；schema 缺失时返回空列表
+     */
+    static List<QuestionField> parseQuestionFields(JsonNode schema) {
+        List<QuestionField> fields = new ArrayList<>();
+        if (schema == null || !schema.isObject()) {
+            return fields;
+        }
+        JsonNode properties = schema.get("properties");
+        if (properties == null || !properties.isObject()) {
+            return fields;
+        }
+        java.util.Iterator<Map.Entry<String, JsonNode>> iterator = properties.properties().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, JsonNode> entry = iterator.next();
+            String key = entry.getKey();
+            JsonNode property = entry.getValue();
+            if (key.endsWith("_custom")) {
+                // 自定义答案派生字段：归入其所属字段，不单独展示。
+                continue;
+            }
+            String type = property.path("type").asText("string");
+            boolean multi = "array".equals(type);
+            List<QuestionOption> options = new ArrayList<>();
+            if (multi) {
+                JsonNode items = property.get("items");
+                JsonNode anyOf = items == null ? null : items.get("anyOf");
+                if (anyOf != null && anyOf.isArray()) {
+                    for (JsonNode option : anyOf) {
+                        if (option == null || !option.isObject()) {
+                            continue;
+                        }
+                        options.add(new QuestionOption(option.path("const").asText(""), option.path("title").asText("")));
+                    }
+                }
+            } else {
+                JsonNode oneOf = property.get("oneOf");
+                if (oneOf != null && oneOf.isArray()) {
+                    for (JsonNode option : oneOf) {
+                        if (option == null || !option.isObject()) {
+                            continue;
+                        }
+                        options.add(new QuestionOption(option.path("const").asText(""), option.path("title").asText("")));
+                    }
+                }
+            }
+            boolean custom = properties.has(key + "_custom");
+            fields.add(new QuestionField(
+                    key,
+                    property.path("title").asText(key),
+                    property.path("description").asText(""),
+                    multi ? "multiselect" : type,
+                    List.copyOf(options),
+                    property.path("required").asBoolean(false),
+                    custom,
+                    property.path("minItems").asInt(0)));
+        }
+        return fields;
+    }
+
+    /**
      * 把协议 {@code toolCall} 映射成审批块要展示的三段文本。
      *
      * <p>
@@ -1457,6 +1708,7 @@ public final class AcpSessionService implements AutoCloseable {
         if ("tool_call".equals(update.kind()) || "tool_call_update".equals(update.kind())) {
             ToolCallState state = describeToolCall(update.update());
             if (!state.toolCallId().isBlank()) {
+                lastToolNameBySession.put(update.sessionId(), state.name());
                 emit(new Event.ToolUpdated(state));
             }
         }

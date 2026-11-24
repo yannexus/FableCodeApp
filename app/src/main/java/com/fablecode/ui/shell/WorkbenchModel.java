@@ -30,6 +30,8 @@ public final class WorkbenchModel {
     RUNNING(I18nKeys.UI_SESSION_BUSY, "run"),
     /** 等待审批。 */
     WAITING(I18nKeys.UI_SESSION_WAITING_APPROVAL, "wait"),
+    /** 等待提问作答。 */
+    WAITING_QUESTION(I18nKeys.UI_SESSION_WAITING_QUESTION, "wait"),
     /** 失败。 */
     FAILED(I18nKeys.UI_SESSION_FAILED, "error");
 
@@ -77,6 +79,8 @@ public final class WorkbenchModel {
     RUNNING_TOOL,
     /** 等待用户审批。 */
     WAITING_APPROVAL,
+    /** 等待用户回答提问。 */
+    WAITING_QUESTION,
     /** 正在取消。 */
     CANCELLING,
     /** 本轮失败。 */

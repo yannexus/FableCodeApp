@@ -1703,7 +1703,7 @@ public final class Workbench extends StackPane {
       titleAgent.setText("");
       titleDot.getStyleClass().add(switch (pane.state()) {
         case IDLE -> "fx-title-dot-ready";
-        case RUNNING, WAITING -> "fx-title-dot-busy";
+        case RUNNING, WAITING, WAITING_QUESTION -> "fx-title-dot-busy";
         case FAILED -> "fx-title-dot-error";
       });
     }
@@ -3300,6 +3300,11 @@ public final class Workbench extends StackPane {
         case "permission-none" -> {
           items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("none"));
           state = SessionState.WAITING;
+          drawer = DRAWER_OUTPUT;
+        }
+        case "question" -> {
+          items = PreviewFixtures.question();
+          state = SessionState.WAITING_QUESTION;
           drawer = DRAWER_OUTPUT;
         }
         case "mode-build" -> mode = "build";

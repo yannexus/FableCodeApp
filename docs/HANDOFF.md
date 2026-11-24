@@ -1,5 +1,14 @@
 # FableCode 交接报告
 
+## session 中 question 工具（ACP elicitation，2026-11-24）
+
+- 需求：OpenCode 的 `question` 工具在 FableCode 会话里完全没有呈现——Agent 在 `initialize` 阶段没有看到客户端的 `elicitation.form` 能力，发起 `elicitation/create` 后收到 METHOD_NOT_FOUND，最终按「无法展示」取消提问。本次把「Agent 向用户提问」作为独立于权限审批的往返接入会话流。
+- 协议：`AcpClient.initialize()` 在 `clientCapabilities` 里声明 `elicitation:{form:true}`；新增处理 Agent→客户端 JSON-RPC request `elicitation/create`（`mode=form` / `sessionId` / `message` / `requestedSchema` / 可选 `toolCallId`）。回答回传 `{"action":"accept","content":{...}}`；取消 / 会话取消 / 关闭回传非 accept 动作（Agent 据此取消 ask）。请求进入独立 `fablecode-acp-question` 线程，不占协议读线程。
+- 服务层：`AcpSessionService` 新增 `Event.QuestionAsked`，把表单 schema 解析为 UI 字段（选项 / 自定义 `_custom` 派生键 / 多选 `minItems`），阻塞等待 `answerQuestion(requestId, content)` / `cancelQuestion(requestId)`；取消与关闭批量唤醒等待者；记录最后一次工具名用于提问块的工具上下文。
+- UI：`ConversationItem` 扩展 `QuestionRequest` / `QuestionResult`，行内问题块与收起结果行复用 `fx-approval-*` 视觉（`QuestionView`，新增 `QUESTION` 图标）。字段选项按钮支持单选 / 多选，自定义答案框对应 `_custom` 键；必填未作答时 Answer 禁用。`WorkbenchModel` 新增 `WAITING_QUESTION` 生命周期 / 活动阶段，输入器、页签与状态文案区分「等审批」与「等回答」；会话头提供 Review question 跳转。`SessionTranscriptStore` 保存提问结果，重启后未决提问按「已取消」保留一行事实。
+- 规格 / 原型：`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7；原型 `design/ui-prototype.html` 增加 Inline question 场景，`design-00/01/02/08` 脚本与 `design-07-modal.css` 同步。
+- 验证：新增 `AcpQuestionFlowTest`（能力声明、回答回传、取消回传、参数校验、schema 解析）；`AcpSessionServiceTest` 客户端工厂改六参；`workbench` 新增离屏预览场景 `question`（`PreviewFixtures.question()` + `scripts/preview-ui.ps1`）；定向测试 `AcpQuestionFlowTest,I18nTest,AcpPermissionFlowTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest` 通过，`mvn compile`、`check-i18n.ps1`、`node --check`、`git diff --check` 通过；离屏截图 `target/smoke/question-20261124/question-100/125/150.png`（1424/1780/2136 宽）与审批回归图 `permission-100.png`。未跑全量 / 真窗人工走查 / 浅色主题，未提交，等待用户确认。
+
 ## 输入器文件附件（2026-11-23）
 
 - 需求：输入框支持添加文件；范围确认为回形针按钮 + 拖拽 + 剪贴板文件粘贴，文件只发 ACP `resource_link` 引用，所有普通文件都收（图片走现有图片链路、目录拒绝），单条最多 8 个；Agent 不支持图片时图片文件降级为文件引用。

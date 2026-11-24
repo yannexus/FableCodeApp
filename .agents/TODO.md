@@ -13,6 +13,17 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-24 · session 中 question 工具（ACP elicitation）
+
+- [x] ACP：`app/src/main/java/com/fablecode/acp/AcpElicitationRequest.java`、`AcpQuestionAnswer.java`、`AcpQuestionHandler.java`；`AcpClient` 声明 `elicitation.form=true`，处理 `elicitation/create` 并回传 accept / decline，取消与关闭唤醒等待者；测试 `app/src/test/java/com/fablecode/acp/AcpQuestionFlowTest.java`。
+- [x] 服务：`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 新增 `Event.QuestionAsked`、`answerQuestion` / `cancelQuestion`、schema→字段解析（选项 / 自定义 / minItems）、提问等待线程与批量取消。
+- [x] 模型 / UI：`app/src/main/java/com/fablecode/ui/conversation/` 新增 `QuestionField/QuestionOption/QuestionRequest/QuestionResult/QuestionView`（复用 `fx-approval-*` 样式），`ConversationItem` / `ConversationView` / `SessionPane` / `SessionController` 接入作答 / 取消 / 跳转；`WorkbenchModel` 新增 `WAITING_QUESTION` 生命周期与活动阶段；`LucideIcon` 新增 `QUESTION`。
+- [x] 持久化：`app/src/main/java/com/fablecode/session/SessionTranscriptStore.java` 保存提问结果，重启后未决提问按已取消行保留。
+- [x] i18n：`I18nKeys` 与 `messages*.properties` 新增 `ui.question.*` / `ui.agent.status.waiting_question` / `ui.session.waiting_question` / `ui.chat.composer_question`。
+- [x] 规格 / 原型：`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7.4；`design/ui-prototype.html` 新增 Inline question 场景，`design-00/01/02/08` 脚本与 `design-07-modal.css` 同步。
+- [x] 验证：`mvn compile` 与定向测试（question / i18n / permission / session service / transcript / conversation / approval）通过；`check-i18n.ps1` / `node --check` / `git diff --check` 通过；`workbench` 新增 `question` 离屏预览场景，截图 `target/smoke/question-20261124/`。
+- [ ] 真窗口人工走查：选项点击 / 自定义答案 / 取消 / 重启历史；浅色主题；全量测试。本轮改动未提交 / 未推送。
+
 ## 2026-11-23 · 输入器文件附件
 
 - [x] 文件模型与校验：`app/src/main/java/com/fablecode/attachment/FileAttachment.java`（`MAX_FILES=8`、工作区相对路径、丢失占位、`file:` URI）、`FileAttachments.java`（目录拒绝、规范化路径去重、数量上限、剪贴板文件列表）；`ClipboardImages.isImageFile/fromPath` 让图片文件复用现有图片链路。

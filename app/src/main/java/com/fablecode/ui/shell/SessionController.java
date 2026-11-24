@@ -17,6 +17,10 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.QuestionField;
+import com.fablecode.ui.conversation.QuestionOption;
+import com.fablecode.ui.conversation.QuestionRequest;
+import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
@@ -128,6 +132,9 @@ final class SessionController {
 
     /** 当前待处理的审批块；同一时刻只会有一条。 */
     private ApprovalRequest activeApproval;
+
+    /** 当前待处理的提问块；同一时刻只会有一条（Agent 提问串行出现）。 */
+    private QuestionRequest activeQuestion;
 
     /** 本轮提示词原文；会话开始回调用它生成列表标题。 */
     private String lastPrompt = "";
@@ -251,6 +258,7 @@ final class SessionController {
         pane.setOnAttachmentError((key, args) -> appendSystemNote(SystemNote.error(key, args)));
         pane.setOnStop(this::stop);
         pane.setOnApproval(this::decide, this::cancelApproval);
+        pane.setOnQuestion(this::answerQuestion, this::cancelQuestion);
         pane.setOnAgentSelected(this::selectAgent);
         pane.setOnModelSelected(service::selectModel);
         pane.setOnModeSelected(service::selectMode);
@@ -418,6 +426,7 @@ final class SessionController {
         transcriptSessionId = sessionId.trim();
         lastPrompt = "";
         activeApproval = null;
+        activeQuestion = null;
         resetToolModel();
         items.clear();
         pane.setSessionId(sessionId);
@@ -501,10 +510,14 @@ final class SessionController {
         if (sending || restoring || payload == null || payload.isEmpty()) {
             return;
         }
-        // 上一轮若留下未处理的审批块，先按取消收尾，保证一个提示词只有一条审批
+        // 上一轮若留下未处理的审批 / 提问块，先按取消收尾，保证一个提示词只有一条待处理块
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        if (activeQuestion != null) {
+            resolveQuestion(activeQuestion,
+                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
         }
         String text = payload.text();
         sending = true;
@@ -545,6 +558,10 @@ final class SessionController {
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        if (activeQuestion != null) {
+            resolveQuestion(activeQuestion,
+                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
         }
         // 保持忙态直到协议收尾或取消宽限期到期，不能先允许新回合覆盖旧状态。
         cancelling = true;
@@ -776,6 +793,7 @@ final class SessionController {
             }
             case AcpSessionService.Event.AgentStderr stderr -> onStderr.accept(stderr.line());
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
+            case AcpSessionService.Event.QuestionAsked question -> requestQuestion(question);
             case AcpSessionService.Event.Completed completed -> finish();
             case AcpSessionService.Event.Cancelled cancelled -> finish();
             case AcpSessionService.Event.Failed failed -> fail(failed.messageKey(), failed.detail());
@@ -956,7 +974,7 @@ final class SessionController {
         if (restoring) {
             return;
         }
-        if (cancelling || activeApproval != null) {
+        if (cancelling || activeApproval != null || activeQuestion != null) {
             return;
         }
         for (ToolCallEntry entry : toolCalls.values()) {
@@ -1129,6 +1147,88 @@ final class SessionController {
     }
 
     /**
+     * 提问到达：定稿当前流式正文，把提问块追加到会话末尾并切到等待作答态。
+     *
+     * <p>与权限审批同理，不能重建整表；只把 Agent 的字段 schema 转成视图可作答的字段。
+     * 提问文案与选项都是 Agent 原文，不翻译。</p>
+     *
+     * @param event 提问事件
+     */
+    private void requestQuestion(AcpSessionService.Event.QuestionAsked event) {
+        clearThought();
+        finalizeStreaming();
+        List<QuestionField> fields = new ArrayList<>();
+        for (AcpSessionService.QuestionField source : event.fields()) {
+            List<QuestionOption> options = new ArrayList<>();
+            for (AcpSessionService.QuestionOption option : source.options()) {
+                options.add(new QuestionOption(option.value(), option.label()));
+            }
+            fields.add(new QuestionField(source.key(), source.title(), source.description(),
+                    source.type(), options, source.required(), source.custom(), source.minItems()));
+        }
+        QuestionRequest request = new QuestionRequest(event.requestId(), event.toolName(),
+                event.question(), fields, event.pendingCount());
+        activeQuestion = request;
+        items.add(request);
+        pane.addItem(request);
+        pane.setState(WorkbenchModel.SessionState.WAITING_QUESTION);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_QUESTION, request.toolName());
+        saveTranscript();
+    }
+
+    /**
+     * 用户提交提问答案：先收起问题块，再把答案回传给 Agent。
+     *
+     * @param request 提问
+     * @param content 字段答案内容（字段键 → 答案，含 {@code _custom} 键）
+     */
+    private void answerQuestion(QuestionRequest request, Map<String, Object> content) {
+        if (activeQuestion == null || !activeQuestion.requestId().equals(request.requestId())) {
+            return;
+        }
+        resolveQuestion(request, new QuestionResult(request.toolName(), request.question(), true));
+        service.answerQuestion(request.requestId(), content);
+    }
+
+    /**
+     * 用户取消提问：收起问题块并通知 Agent 取消，不自动作答。
+     *
+     * @param request 提问
+     */
+    private void cancelQuestion(QuestionRequest request) {
+        if (activeQuestion == null || !activeQuestion.requestId().equals(request.requestId())) {
+            return;
+        }
+        resolveQuestion(request, new QuestionResult(request.toolName(), request.question(), false));
+        service.cancelQuestion(request.requestId());
+    }
+
+    /**
+     * 把提问块换成结果行并更新状态。
+     *
+     * @param request 提问
+     * @param result  结果
+     */
+    private void resolveQuestion(QuestionRequest request, QuestionResult result) {
+        int index = items.indexOf(request);
+        if (index >= 0) {
+            items.set(index, result);
+        } else {
+            items.add(result);
+        }
+        pane.resolveQuestion(request, result);
+        activeQuestion = null;
+        if (sending) {
+            syncActivity();
+            pane.setState(WorkbenchModel.SessionState.RUNNING);
+        } else {
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+            pane.setState(WorkbenchModel.SessionState.IDLE);
+        }
+        saveTranscript();
+    }
+
+    /**
      * 结束正在流式的消息（若有），把可见正文写入 items，避免追加审批后丢内容。
      */
     private void finalizeStreaming() {
@@ -1179,6 +1279,10 @@ final class SessionController {
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        if (activeQuestion != null) {
+            resolveQuestion(activeQuestion,
+                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
         }
         finalizeStreaming();
         closeToolSegment();
@@ -1292,6 +1396,10 @@ final class SessionController {
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        if (activeQuestion != null) {
+            resolveQuestion(activeQuestion,
+                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
         }
         finalizeStreaming();
         closeToolSegment();

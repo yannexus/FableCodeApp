@@ -49,6 +49,7 @@
     permission: { size: '1440 × 900 target', thread: 'running',  mode: 'waiting', right: false, drawer: 'output', settings: false, permission: true,  session: 'Refactor cancel flow', approval: 'standard' },
     'permission-custom': { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'output', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'custom' },
     'permission-none':   { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'output', settings: false, permission: true, session: 'Refactor cancel flow', approval: 'none' },
+    question:   { size: '1440 × 900 target', thread: 'running', mode: 'waiting', right: false, drawer: 'output', settings: false, permission: false, question: true, session: 'Refactor cancel flow' },
     'mode-build':        { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: false, permission: false, session: 'Refactor cancel flow', agentMode: 'build' },
     'mode-plan':         { size: '1440 × 900 target', thread: 'standard', mode: 'idle', right: false, drawer: null, settings: false, permission: false, session: 'Refactor cancel flow', agentMode: 'plan' },
     failed:     { size: '1440 × 900 target', thread: 'failed',   mode: 'error',   right: false, drawer: 'logs',     settings: false, permission: false, session: 'Refactor cancel flow', failed: true },

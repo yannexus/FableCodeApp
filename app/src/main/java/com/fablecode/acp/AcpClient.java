@@ -50,6 +50,9 @@ public final class AcpClient implements AutoCloseable {
     /** 权限请求方法名。 */
     private static final String METHOD_REQUEST_PERMISSION = "session/request_permission";
 
+    /** 提问请求方法名（OpenCode 的 question 工具走表单 elicitation）。 */
+    private static final String METHOD_ELICITATION_CREATE = "elicitation/create";
+
     /** 子进程管理器；测试用连接时为 null。 */
     private final AcpProcessManager processManager;
 
@@ -65,9 +68,19 @@ public final class AcpClient implements AutoCloseable {
     /** 权限决策线程：避免阻塞协议读线程。 */
     private final ExecutorService permissionExecutor;
 
+    /** 提问决策线程：避免阻塞协议读线程。 */
+    private final ExecutorService questionExecutor;
+
     /** 待处理权限请求：JSON-RPC id → 请求上下文。 */
     private final ConcurrentHashMap<JsonNode, PendingPermission> pendingPermissions =
             new ConcurrentHashMap<>();
+
+    /** 待处理提问：JSON-RPC id → 请求上下文。 */
+    private final ConcurrentHashMap<JsonNode, PendingElicitation> pendingElicitations =
+            new ConcurrentHashMap<>();
+
+    /** 提问决策处理器；默认全部自动取消。 */
+    private final AcpQuestionHandler questionHandler;
 
     /** 关闭幂等标记。 */
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -84,6 +97,23 @@ public final class AcpClient implements AutoCloseable {
               AcpConnection connection,
               Consumer<AcpSessionUpdate> updateListener,
               AcpPermissionHandler permissionHandler) {
+        this(processManager, connection, updateListener, permissionHandler, AcpQuestionHandler.cancelledAll());
+    }
+
+    /**
+     * 创建客户端。
+     *
+     * @param processManager    子进程管理器；测试用连接时为 null
+     * @param connection        ACP 连接
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     * @param questionHandler   提问决策处理器；可为 {@code null} 表示自动取消
+     */
+    AcpClient(AcpProcessManager processManager,
+              AcpConnection connection,
+              Consumer<AcpSessionUpdate> updateListener,
+              AcpPermissionHandler permissionHandler,
+              AcpQuestionHandler questionHandler) {
         this.processManager = processManager;
         this.connection = Objects.requireNonNull(connection, "connection");
         this.updateListener = updateListener == null ? update -> {
@@ -91,8 +121,16 @@ public final class AcpClient implements AutoCloseable {
         this.permissionHandler = permissionHandler == null
                 ? AcpPermissionHandler.denyAll()
                 : permissionHandler;
+        this.questionHandler = questionHandler == null
+                ? AcpQuestionHandler.cancelledAll()
+                : questionHandler;
         this.permissionExecutor = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "fablecode-acp-permission");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.questionExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "fablecode-acp-question");
             thread.setDaemon(true);
             return thread;
         });
@@ -127,7 +165,25 @@ public final class AcpClient implements AutoCloseable {
     public static AcpClient launch(AgentProfile profile, Path workingDirectory,
                                    Consumer<AcpSessionUpdate> updateListener,
                                    AcpPermissionHandler permissionHandler) throws IOException {
-        return launch(profile, workingDirectory, updateListener, permissionHandler, null);
+        return launch(profile, workingDirectory, updateListener, permissionHandler, AcpQuestionHandler.cancelledAll());
+    }
+
+    /**
+     * 启动 Agent 子进程并建立 ACP 连接。
+     *
+     * @param profile           Agent 启动定义
+     * @param workingDirectory  子进程工作目录
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     * @param questionHandler   提问决策处理器
+     * @return ACP 客户端
+     * @throws IOException 子进程启动失败
+     */
+    public static AcpClient launch(AgentProfile profile, Path workingDirectory,
+                                   Consumer<AcpSessionUpdate> updateListener,
+                                   AcpPermissionHandler permissionHandler,
+                                   AcpQuestionHandler questionHandler) throws IOException {
+        return launch(profile, workingDirectory, updateListener, permissionHandler, questionHandler, null);
     }
 
     /**
@@ -148,6 +204,30 @@ public final class AcpClient implements AutoCloseable {
                                    Consumer<AcpSessionUpdate> updateListener,
                                    AcpPermissionHandler permissionHandler,
                                    Consumer<String> stderrConsumer) throws IOException {
+        return launch(profile, workingDirectory, updateListener, permissionHandler,
+                AcpQuestionHandler.cancelledAll(), stderrConsumer);
+    }
+
+    /**
+     * 启动 Agent 子进程并建立 ACP 连接，同时接管 stderr。
+     *
+     * <p>stderr 消费者为 {@code null} 时仍按原行为只写 {@code agent-stderr} 日志；
+     * 传入消费者后由调用方决定「记日志 + 上屏」，避免同一行被两处消费。</p>
+     *
+     * @param profile           Agent 启动定义
+     * @param workingDirectory  子进程工作目录
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     * @param questionHandler   提问决策处理器
+     * @param stderrConsumer     stderr 每行消费者；可为 null
+     * @return ACP 客户端
+     * @throws IOException 子进程启动失败
+     */
+    public static AcpClient launch(AgentProfile profile, Path workingDirectory,
+                                   Consumer<AcpSessionUpdate> updateListener,
+                                   AcpPermissionHandler permissionHandler,
+                                   AcpQuestionHandler questionHandler,
+                                   Consumer<String> stderrConsumer) throws IOException {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(workingDirectory, "workingDirectory");
         AcpLaunchSpec spec = new AcpLaunchSpec(
@@ -155,7 +235,7 @@ public final class AcpClient implements AutoCloseable {
         AcpProcessManager processManager = AcpProcessManager.start(spec, stderrConsumer);
         AcpConnection connection = new AcpConnection(
                 processManager.stdin(), processManager.stdout(), new ObjectMapper(), AcpTimeouts.REQUEST_MS);
-        AcpClient client = new AcpClient(processManager, connection, updateListener, permissionHandler);
+        AcpClient client = new AcpClient(processManager, connection, updateListener, permissionHandler, questionHandler);
         connection.start();
         return client;
     }
@@ -171,6 +251,10 @@ public final class AcpClient implements AutoCloseable {
                 "readTextFile", false,
                 "writeTextFile", false));
         clientCapabilities.put("terminal", false);
+        // 表单提问（OpenCode question 工具）需要客户端声明 elicitation.form 能力。
+        Map<String, Object> elicitationCapability = new LinkedHashMap<>();
+        elicitationCapability.put("form", true);
+        clientCapabilities.put("elicitation", elicitationCapability);
 
         Map<String, Object> clientInfo = new LinkedHashMap<>();
         clientInfo.put("name", CLIENT_NAME);
@@ -347,6 +431,29 @@ public final class AcpClient implements AutoCloseable {
                 respondPermission(pending, AcpPermissionDecision.cancelled());
             }
         }
+        for (Map.Entry<JsonNode, PendingElicitation> entry : pendingElicitations.entrySet()) {
+            PendingElicitation pending = entry.getValue();
+            if (sessionId.equals(pending.request().sessionId())
+                    && pendingElicitations.remove(entry.getKey()) != null) {
+                respondElicitation(pending, AcpQuestionAnswer.cancelled());
+            }
+        }
+    }
+
+    /**
+     * 指定会话内仍在排队的提问数量。
+     *
+     * @param sessionId 会话 ID
+     * @return 数量
+     */
+    public int pendingQuestionCount(String sessionId) {
+        int count = 0;
+        for (PendingElicitation pending : pendingElicitations.values()) {
+            if (sessionId.equals(pending.request().sessionId())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -387,7 +494,14 @@ public final class AcpClient implements AutoCloseable {
                 respondPermission(pending, AcpPermissionDecision.cancelled());
             }
         }
+        for (Map.Entry<JsonNode, PendingElicitation> entry : pendingElicitations.entrySet()) {
+            PendingElicitation pending = entry.getValue();
+            if (pendingElicitations.remove(entry.getKey()) != null) {
+                respondElicitation(pending, AcpQuestionAnswer.cancelled());
+            }
+        }
         permissionExecutor.shutdownNow();
+        questionExecutor.shutdownNow();
         try {
             connection.close();
         } finally {
@@ -404,10 +518,24 @@ public final class AcpClient implements AutoCloseable {
      * @param connection 当前连接
      */
     private void onIncomingRequest(AcpIncomingRequest request, AcpConnection connection) {
-        if (!METHOD_REQUEST_PERMISSION.equals(request.method())) {
-            connection.respondError(request.id(), AcpErrorCodes.METHOD_NOT_FOUND, "Method not supported");
+        if (METHOD_REQUEST_PERMISSION.equals(request.method())) {
+            handlePermission(request, connection);
             return;
         }
+        if (METHOD_ELICITATION_CREATE.equals(request.method())) {
+            handleElicitation(request, connection);
+            return;
+        }
+        connection.respondError(request.id(), AcpErrorCodes.METHOD_NOT_FOUND, "Method not supported");
+    }
+
+    /**
+     * 处理 Agent 发来的权限请求，并等待决策后回传。
+     *
+     * @param request    请求
+     * @param connection 当前连接，用于回传结果或错误
+     */
+    private void handlePermission(AcpIncomingRequest request, AcpConnection connection) {
         AcpPermissionRequest permissionRequest;
         try {
             permissionRequest = parsePermissionRequest(request.params());
@@ -422,6 +550,91 @@ public final class AcpClient implements AutoCloseable {
                 "permission_request sessionId={0} toolCallId={1} options={2}",
                 permissionRequest.sessionId(), permissionRequest.toolCallId(), permissionRequest.options().size());
         permissionExecutor.execute(() -> resolvePermission(pending));
+    }
+
+    /**
+     * 处理 Agent 发来的提问（表单 elicitation）。
+     *
+     * <p>参数校验失败时回传 {@code INVALID_PARAMS}；校验通过后进入提问决策线程，
+     * 等待 UI 通过 {@link AcpQuestionHandler} 作答，再回传 {@code action} 结果。</p>
+     *
+     * @param request    请求
+     * @param connection 当前连接，用于回传结果或错误
+     */
+    private void handleElicitation(AcpIncomingRequest request, AcpConnection connection) {
+        JsonNode params = request.params();
+        if (params == null || !params.isObject()) {
+            connection.respondError(request.id(), AcpErrorCodes.INVALID_PARAMS, "Invalid elicitation request");
+            return;
+        }
+        String sessionId = params.path("sessionId").asText("");
+        if (sessionId.isBlank()) {
+            connection.respondError(request.id(), AcpErrorCodes.INVALID_PARAMS, "Invalid elicitation request");
+            return;
+        }
+        PendingElicitation pending = new PendingElicitation(
+                request,
+                new AcpElicitationRequest(
+                        sessionId,
+                        params.path("elicitationId").asText(""),
+                        params.path("toolCallId") == null ? "" : params.path("toolCallId").asText(""),
+                        params.path("message").asText(""),
+                        params.get("requestedSchema"),
+                        params));
+        pendingElicitations.put(request.id(), pending);
+        AppLog.info(LogChannel.ACP, "elicitation_create sessionId={0} elicitationId={1} toolCallId={2}",
+                sessionId, pending.request().elicitationId(), pending.request().toolCallId());
+        questionExecutor.execute(() -> resolveElicitation(pending));
+    }
+
+    /**
+     * 在提问决策线程上执行决策并回传。
+     *
+     * @param pending 待处理提问
+     */
+    private void resolveElicitation(PendingElicitation pending) {
+        AcpElicitationRequest request = pending.request();
+        AcpQuestionAnswer answer;
+        try {
+            answer = questionHandler.decide(request);
+        } catch (RuntimeException e) {
+            AppLog.error(LogChannel.ACP, "question_handler_failed sessionId={0} elicitationId={1}",
+                    e, request.sessionId(), request.elicitationId());
+            answer = AcpQuestionAnswer.cancelled();
+        }
+        if (pendingElicitations.remove(pending.incoming().id()) == null) {
+            return;
+        }
+        respondElicitation(pending, answer);
+    }
+
+    /**
+     * 回传提问回答。
+     *
+     * @param pending 待处理提问
+     * @param answer  决策结果；取消时为 {@code accepted=false}
+     */
+    private void respondElicitation(PendingElicitation pending, AcpQuestionAnswer answer) {
+        if (answer == null || !answer.isAccepted()) {
+            // 取消 / 拒绝时 Agent 据此取消提问，避免等待。
+            Map<String, Object> outcome = new java.util.LinkedHashMap<>();
+            outcome.put("action", "decline");
+            connection.respondResult(pending.incoming().id(), outcome);
+            AppLog.info(LogChannel.ACP,
+                    "question_answer sessionId={0} elicitationId={1} accepted={2}",
+                    pending.request().sessionId(), pending.request().elicitationId(),
+                    answer != null && answer.isAccepted());
+            return;
+        }
+        Map<String, Object> content = new java.util.LinkedHashMap<>();
+        content.putAll(answer.content() == null ? java.util.Map.<String, Object>of() : answer.content());
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("action", "accept");
+        result.put("content", content);
+        connection.respondResult(pending.incoming().id(), result);
+        AppLog.info(LogChannel.ACP,
+                "question_answer sessionId={0} elicitationId={1} accepted={2}",
+                pending.request().sessionId(), pending.request().elicitationId(), true);
     }
 
     /**
@@ -552,5 +765,14 @@ public final class AcpClient implements AutoCloseable {
      * @param request  解析后的权限请求
      */
     private record PendingPermission(AcpIncomingRequest incoming, AcpPermissionRequest request) {
+    }
+
+    /**
+     * 待处理提问。
+     *
+     * @param incoming 原始 JSON-RPC 请求
+     * @param request  解析后的提问请求
+     */
+    private record PendingElicitation(AcpIncomingRequest incoming, AcpElicitationRequest request) {
     }
 }

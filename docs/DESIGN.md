@@ -39,7 +39,7 @@
 4. 发送用户消息，接收并实时显示会话更新。
 5. 显示 Agent 文本、工具执行状态、错误与完成状态。
 6. 支持用户取消当前任务；具体取消行为按目标 Agent 的 ACP 能力实现。
-7. 对 Agent 发起的权限请求显示审批界面，并将用户决定回传。
+7. 对 Agent 发起的权限请求显示审批界面，并将用户决定回传；对 Agent 发起的表单提问（question 工具）显示行内问题块并回传字段答案。
 8. 保存应用配置与本地会话索引。
 9. 记录可配置的结构化日志，支持敏感信息脱敏、轮转保留与诊断导出。
 10. 在工作区面板顶部查看并快速切换 Git 分支。
@@ -95,7 +95,7 @@
 - **UI 层：** 只负责展示和用户交互，不直接解析 JSON-RPC，不直接执行 git 命令，不直接读写 `acp/acp.json`，不硬编码用户可见字符串。
 - **Agent 配置层：** 负责从 `acp/acp.json` 加载 Agent 启动定义，校验字段；文件缺失或非法时只记 WARN 并返回空配置（不内置任何 Agent、不写盘）；对外暴露查询与「保存」接口，保存采用原子写入并维护备份。UI 只调用该层，不直接读写文件。
 - **I18n 层：** 负责文案资源加载、占位符格式化、locale 解析与回退；不参与业务决策，不翻译 Agent 返回内容与协议字段。
-- **ACP 层：** 负责协议消息、请求响应、通知、会话与权限流程。
+- **ACP 层：** 负责协议消息、请求响应、通知、会话与权限 / 提问流程。
 - **进程层：** 负责启动 CLI、标准输入输出、标准错误、退出码和资源回收。
 - **Git 层：** 负责仓库探测、分支列表与当前分支状态；只读操作为主，分支切换为受控写操作。
 - **持久化层：** 负责应用配置、最近工作区、会话索引与 UI 状态。
@@ -380,6 +380,8 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 - 等待审批期间，在会话头、页签与底部活动行显示等待状态，状态栏不重复；审批块不得抢占输入焦点或强制改变滚动位置。
 - 每次权限请求与用户决定都必须写入审计日志（见 10.7）。
 - 权限审批块中 FableCode 自带的按钮、说明与提示走 i18n；Agent 提供的请求内容与命令原文不翻译。
+
+**提问（question 工具 / ACP elicitation）：** 与权限审批是不同的往返——Agent 不是请求执行权限，而是向用户收集字段答案。客户端在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form=true`；Agent 随后以 JSON-RPC request `elicitation/create`（`mode=form`、`sessionId`、`message`、`requestedSchema`，可选 `toolCallId`）提问。服务层把 schema 的 `properties` 转成 UI 无关字段（单选 `oneOf[].const/title`、多选 `items.anyOf` 与 `minItems`、自定义答案派生键 `<key>_custom`），以 `Event.QuestionAsked` 事件交给 UI，并阻塞等待 `answerQuestion` / `cancelQuestion`。提交时回传 `{"action":"accept","content":{...}}`，取消时回传非 accept 动作让 Agent 取消 ask；会话取消、服务关闭、回合终止都要唤醒等待者，不能让提问线程永久阻塞。提问字段文案是 Agent 原文，不翻译；应用自带的标题、按钮与提示走 i18n。请求级活动用 `WAITING_QUESTION`（与 `WAITING_APPROVAL` 分列），会话列表、页签与底部活动行统一文案。
 
 ### 8.4 分支快捷切换
 

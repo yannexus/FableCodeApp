@@ -17,6 +17,8 @@ import com.fablecode.ui.conversation.ErrorActionKind;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
 import com.fablecode.ui.conversation.MessageRole;
+import com.fablecode.ui.conversation.QuestionRequest;
+import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
@@ -273,7 +275,7 @@ public final class SessionTranscriptStore {
     /**
      * 落盘格式：一条会话条目。
      *
-     * <p>用单一记录承载五种条目，读取时按 {@code type} 还原；未知类型返回 {@code null}，
+     * <p>用单一记录承载七种条目，读取时按 {@code type} 还原；未知类型返回 {@code null}，
      * 让旧版本新增的条目不会拖垮整份历史。</p>
      */
     private record StoredItem(
@@ -301,7 +303,9 @@ public final class SessionTranscriptStore {
             String decision,
             String label,
             List<StoredImage> images,
-            List<StoredFile> files) {
+            List<StoredFile> files,
+            String question,
+            boolean questionAnswered) {
 
         /**
          * 条目 → 落盘形态。
@@ -336,13 +340,13 @@ public final class SessionTranscriptStore {
                 return new StoredItem("message", message.role().name(), message.author(),
                         message.time(), message.markdown(), tools, message.streaming(),
                         null, null, null, null, null, null, null, null,
-                        null, null, null, null, null, 0, null, null, images, files);
+                        null, null, null, null, null, 0, null, null, images, files, null, false);
             }
             if (item instanceof SystemNote note) {
                 return new StoredItem("note", null, null, null, null, null, false,
                         note.severity().name(), note.messageKey(), note.arguments(),
                         null, null, null, null, null,
-                        null, null, null, null, null, 0, null, null, null, null);
+                        null, null, null, null, null, 0, null, null, null, null, null, false);
             }
             if (item instanceof ErrorNotice error) {
                 List<StoredAction> actions = new ArrayList<>();
@@ -353,7 +357,7 @@ public final class SessionTranscriptStore {
                         error.severity().name(), null, null,
                         error.titleKey(), error.titleArgs(), error.impactKey(),
                         error.impactArgs(), actions,
-                        null, null, null, null, null, 0, null, null, null, null);
+                        null, null, null, null, null, 0, null, null, null, null, null, false);
             }
             if (item instanceof ApprovalRequest request) {
                 List<StoredOption> options = new ArrayList<>();
@@ -364,14 +368,28 @@ public final class SessionTranscriptStore {
                 return new StoredItem("approval", null, null, null, null, null, false,
                         null, null, null, null, null, null, null, null,
                         request.requestId(), request.toolName(), request.target(),
-                        request.requestText(), options, request.pendingCount(), null, null, null, null);
+                        request.requestText(), options, request.pendingCount(), null, null, null, null, null, false);
             }
             if (item instanceof ApprovalResult result) {
                 return new StoredItem("approval_result", null, null, null, null, null, false,
                         null, null, null, null, null, null, null, null,
                         null, result.toolName(), result.target(), null, null, 0,
                         result.decision() == null ? null : result.decision().name(),
-                        result.label(), null, null);
+                        result.label(), null, null, null, false);
+            }
+            // 提问块在重启后无法继续作答：与审批一致，按「已取消」保留一行事实。
+            if (item instanceof QuestionRequest question) {
+                return new StoredItem("question", null, null, null, null, null, false,
+                        null, null, null, null, null, null, null, null,
+                        question.requestId(), question.toolName(), null, null, null,
+                        question.pendingCount(), null, null, null, null,
+                        question.question(), false);
+            }
+            if (item instanceof QuestionResult result) {
+                return new StoredItem("question_result", null, null, null, null, null, false,
+                        null, null, null, null, null, null, null, null,
+                        null, result.toolName(), null, null, null, 0, null, null, null, null,
+                        result.question(), result.answered());
             }
             return null;
         }
@@ -413,6 +431,8 @@ public final class SessionTranscriptStore {
                         ApprovalDecision.CANCELLED, "");
                 case "approval_result" -> new ApprovalResult(toolName, target,
                         decision(decision), label);
+                case "question", "question_result" -> new QuestionResult(toolName, question,
+                        questionAnswered);
                 default -> null;
             };
         }

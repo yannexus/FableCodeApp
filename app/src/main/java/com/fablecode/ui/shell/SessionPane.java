@@ -23,6 +23,8 @@ import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ConversationView;
 import com.fablecode.ui.conversation.ErrorActionKind;
+import com.fablecode.ui.conversation.QuestionRequest;
+import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolState;
 import com.fablecode.ui.icon.LucideIcon;
@@ -35,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javafx.beans.binding.Bindings;
@@ -98,6 +101,9 @@ public final class SessionPane extends VBox {
 
   /** 待审批跳转。 */
   private final FButton approvalJump;
+
+  /** 待提问跳转。 */
+  private final FButton questionJump;
 
   /** 会话正文。 */
   private final ConversationView conversation = new ConversationView();
@@ -246,6 +252,9 @@ public final class SessionPane extends VBox {
   /** 待审批状态属性（状态栏 / 页签点用）。 */
   private final BooleanProperty approvalPending = new SimpleBooleanProperty(this, "approvalPending");
 
+  /** 是否存在待处理的提问（审批 / 提问任一存在时该会话处于等待作答）。 */
+  private boolean questionPending;
+
   /** 会话流是否为空（用于状态栏「no messages yet」）。 */
   private boolean emptyThread = true;
 
@@ -326,6 +335,12 @@ public final class SessionPane extends VBox {
     approvalJump.getStyleClass().add("fx-approval-jump");
     approvalJump.setOnAction(event -> conversation.scrollToApproval());
 
+    questionJump = FButton.of(I18n.get(I18nKeys.UI_QUESTION_REVIEW), FButton.Variant.BARE)
+        .icon(FIcon.of(LucideIcon.Glyph.QUESTION, "fx-approval-jump-icon"))
+        .buttonHeight(20);
+    questionJump.getStyleClass().add("fx-approval-jump");
+    questionJump.setOnAction(event -> conversation.scrollToQuestion());
+
     VBox.setVgrow(conversation, Priority.ALWAYS);
     conversation.setOnErrorAction(kind -> onErrorAction.accept(kind));
 
@@ -349,7 +364,7 @@ public final class SessionPane extends VBox {
     // 会话头保留状态点与 Agent 名；状态短语交给底部活动行，不再在这里重复。
     metaLabel.getStyleClass().add("fx-session-meta");
     FFlex meta = FFlex.row().gap(7).align(FFlex.Align.CENTER);
-    meta.add(statusDot, metaLabel, FFlex.spacer(), approvalJump, detailsButton);
+    meta.add(statusDot, metaLabel, FFlex.spacer(), approvalJump, questionJump, detailsButton);
     meta.getStyleClass().add("fx-session-head");
 
     VBox.setMargin(meta, javafx.geometry.Insets.EMPTY);
@@ -935,7 +950,8 @@ public final class SessionPane extends VBox {
   /** 只改「能不能发 / 能不能停」：每次按键都要跑，不重建任何芯片内容。 */
   private void updateComposerAvailability() {
     boolean idle = state == SessionState.IDLE;
-    boolean running = state == SessionState.RUNNING || state == SessionState.WAITING;
+    boolean running = state == SessionState.RUNNING || state == SessionState.WAITING
+        || state == SessionState.WAITING_QUESTION;
     boolean failed = state == SessionState.FAILED;
     // 运行/审批期间允许编辑下一条草稿，只限制发送，不给输入区套禁用样式。
     // 历史回放是「连接中」而不是「运行中」：保留发送位但禁用，不显示 Stop。
@@ -1050,7 +1066,9 @@ public final class SessionPane extends VBox {
               // 「Task running · Stop to cancel」状态说明已从输入器操作栏删除：
               // 运行中改由底部活动行与 Stop 按钮表达，操作栏不再为 Running 展示状态文案。
               case RUNNING -> "";
-              case WAITING -> I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
+              case WAITING, WAITING_QUESTION -> agentActivity == AgentActivity.WAITING_QUESTION
+                  ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_QUESTION)
+                  : I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
               case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
             };
     hint.setText(hintText);
@@ -1067,7 +1085,7 @@ public final class SessionPane extends VBox {
     statusDot.getStyleClass().add(switch (state) {
       case IDLE -> "fx-session-dot-ready";
       case RUNNING -> "fx-session-dot-busy";
-      case WAITING -> "fx-session-dot-wait";
+      case WAITING, WAITING_QUESTION -> "fx-session-dot-wait";
       case FAILED -> "fx-session-dot-error";
     });
 
@@ -1112,7 +1130,7 @@ public final class SessionPane extends VBox {
                   ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
                   : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
               case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
-              case WAITING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
+              case WAITING, WAITING_QUESTION -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
             });
 
     updateContextPresentation(showLoading);
@@ -1171,6 +1189,7 @@ public final class SessionPane extends VBox {
           ? I18n.get(I18nKeys.UI_SESSION_BUSY)
           : activityPhrase;
       case WAITING_APPROVAL -> I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL);
+      case WAITING_QUESTION -> I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING_QUESTION);
       case CANCELLING -> I18n.get(I18nKeys.UI_AGENT_STATUS_CANCELLING);
       case FAILED -> I18n.get(I18nKeys.UI_SESSION_FAILED);
     };
@@ -1414,6 +1433,8 @@ public final class SessionPane extends VBox {
       }
     } else if (state == SessionState.WAITING) {
       agentActivity = AgentActivity.WAITING_APPROVAL;
+    } else if (state == SessionState.WAITING_QUESTION) {
+      agentActivity = AgentActivity.WAITING_QUESTION;
     } else if (state == SessionState.FAILED) {
       agentActivity = AgentActivity.FAILED;
     }
@@ -1487,6 +1508,7 @@ public final class SessionPane extends VBox {
   /** 用户选择只发出意图，当前值等待 Agent 响应或通知回填。 */
   void selectMode(String modeId) {
     if (modeChangePending || restoring || state == SessionState.RUNNING || state == SessionState.WAITING
+        || state == SessionState.WAITING_QUESTION
         || !workspaceReady || availableModes.stream().noneMatch(mode -> mode.id().equals(modeId))
         || modeId.equals(currentMode)) return;
     modeChangePending = true;
@@ -1579,6 +1601,13 @@ public final class SessionPane extends VBox {
     if (pending) {
       conversation.scrollToApproval();
     }
+    boolean question = source.stream().anyMatch(QuestionRequest.class::isInstance);
+    questionPending = question;
+    questionJump.setVisible(question);
+    questionJump.setManaged(question);
+    if (question) {
+      conversation.scrollToQuestion();
+    }
   }
 
   /**
@@ -1623,6 +1652,13 @@ public final class SessionPane extends VBox {
       approvalJump.setManaged(true);
       conversation.scrollToApproval();
     }
+    if (item instanceof QuestionRequest request) {
+      pendingTool = request.toolName();
+      questionPending = true;
+      questionJump.setVisible(true);
+      questionJump.setManaged(true);
+      conversation.scrollToQuestion();
+    }
   }
 
   /**
@@ -1637,6 +1673,20 @@ public final class SessionPane extends VBox {
     approvalPending.set(false);
     approvalJump.setVisible(false);
     approvalJump.setManaged(false);
+  }
+
+  /**
+   * 把提问块就地替换成结果行。
+   *
+   * @param request 待处理的提问
+   * @param result  结果
+   */
+  public void resolveQuestion(QuestionRequest request, QuestionResult result) {
+    conversation.resolveQuestion(request, result);
+    pendingTool = "";
+    questionPending = false;
+    questionJump.setVisible(false);
+    questionJump.setManaged(false);
   }
 
   /**
@@ -1688,6 +1738,9 @@ public final class SessionPane extends VBox {
     approvalPending.set(false);
     approvalJump.setVisible(false);
     approvalJump.setManaged(false);
+    questionPending = false;
+    questionJump.setVisible(false);
+    questionJump.setManaged(false);
   }
 
   /**
@@ -1781,6 +1834,18 @@ public final class SessionPane extends VBox {
   public void setOnApproval(BiConsumer<ApprovalRequest, ApprovalOption> decision,
                             Consumer<ApprovalRequest> cancel) {
     conversation.setOnApproval(decision, cancel);
+  }
+
+  /**
+   * 提问回调。
+   *
+   * @param answer 提交答案
+   * @param cancel 取消
+   */
+  public void setOnQuestion(BiConsumer<QuestionRequest, Map<String, Object>> answer,
+                            Consumer<QuestionRequest> cancel) {
+    conversation.setOnQuestionAnswer(answer);
+    conversation.setOnQuestionCancel(cancel);
   }
 
   /**

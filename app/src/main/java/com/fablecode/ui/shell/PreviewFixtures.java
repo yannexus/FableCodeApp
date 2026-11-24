@@ -14,6 +14,9 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
+import com.fablecode.ui.conversation.QuestionField;
+import com.fablecode.ui.conversation.QuestionOption;
+import com.fablecode.ui.conversation.QuestionRequest;
 import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
@@ -275,6 +278,21 @@ public final class PreviewFixtures {
     List<ConversationItem> items = new java.util.ArrayList<>(running());
     items.add(new ApprovalRequest("req-7", "run_command", "C:\\work\\fablecode",
         "mvn -q -DskipTests compile", options, 1));
+    return List.copyOf(items);
+  }
+
+  /**
+   * 等待提问作答：消息 + 行内问题块（原型 {@code #question}）。
+   *
+   * @return 条目
+   */
+  public static List<ConversationItem> question() {
+    List<ConversationItem> items = new java.util.ArrayList<>(running());
+    List<QuestionField> fields = List.of(
+        new QuestionField("command", "Command", "Pick the build command to run", "string",
+            List.of(new QuestionOption("compile", "mvn -q compile"),
+                    new QuestionOption("test", "mvn -q test")), true, true, 0));
+    items.add(new QuestionRequest("q-1", "task", "Which build command should I run?", fields, 1));
     return List.copyOf(items);
   }
 

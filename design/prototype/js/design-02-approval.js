@@ -129,3 +129,40 @@
     const el = $('#approvalActive');
     if (el && !el.hidden) el.scrollIntoView({ block: 'center' });
   });
+
+  /* ---------- Inline question（question 工具 / ACP elicitation） ---------- */
+  function resetQuestion() {
+    $('#questionActive').hidden = true;
+    $('#questionResult').hidden = true;
+  }
+
+  function showQuestion() {
+    $('#questionActive').hidden = false;
+    $('#questionResult').hidden = true;
+  }
+
+  function resolveQuestion(decision) {
+    const answered = decision === 'answer';
+    $('#questionActive').hidden = true;
+    const res = $('#questionResult');
+    res.hidden = false;
+    res.classList.toggle('neutral', !answered);
+    $('#questionResultTitle').textContent = answered ? 'Answered' : 'Cancelled';
+    const icon = $('#questionResultIcon');
+    icon.classList.toggle('neutral', !answered);
+    icon.querySelector('use').setAttribute('href', answered ? '#i-check-circle' : '#i-x');
+    setRunState(false);
+    setStatus(answered ? 'running' : 'idle');
+    setComposer(answered ? 'running' : 'idle');
+  }
+
+  $('#questionActive').addEventListener('click', e => {
+    const option = e.target.closest('[data-qoption]');
+    if (option) {
+      $$('#questionActive [data-qoption]').forEach(b => b.classList.remove('btn-primary'));
+      option.classList.add('btn-primary');
+      return;
+    }
+    const button = e.target.closest('[data-qdecision]');
+    if (button) resolveQuestion(button.dataset.qdecision);
+  });

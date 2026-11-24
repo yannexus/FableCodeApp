@@ -362,6 +362,30 @@
     -fx-font-size: 12.5px;
 }
 
+/* ---------- 行内提问块（question 工具 / ACP elicitation）：复用审批族卡片 ---------- */
+.fx-approval-question-text {
+    -fx-text-fill: -fx-fableui-text-primary;
+    -fx-font-size: 13px;
+    -fx-padding: 0 0 6 0;
+}
+
+.fx-approval-field {
+    -fx-padding: 4 0;
+}
+
+.fx-approval-field-title {
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-font-size: 12.5px;
+}
+
+.fx-approval-field-options {
+    -fx-padding: 2 0 0 0;
+}
+
+.fx-approval-field-custom {
+    -fx-max-width: 320;
+}
+
 .fx-approval-result {
     -fx-padding: 10 12;
     -fx-background-color: -fx-fableui-control-background;

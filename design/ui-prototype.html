@@ -112,6 +112,7 @@
     <button class="scene-btn" data-scene="running">Running</button>
     <button class="scene-btn" data-scene="jump">Session · scrolled up</button>
     <button class="scene-btn" data-scene="permission">Inline approval</button>
+    <button class="scene-btn" data-scene="question">Inline question</button>
     <button class="scene-btn" data-scene="permission-custom">Approval · custom option</button>
     <button class="scene-btn" data-scene="permission-none">Approval · no options</button>
     <button class="scene-btn" data-scene="mode-build">Agent mode · Build</button>
@@ -547,6 +548,42 @@
                   <span class="spacer"></span>
                   <!-- 选项由协议返回的 options 渲染（§7.2：保留 optionId，未知选项按原始名称显示） -->
                   <div class="approval-options" id="approvalOptions" role="group" aria-label="Permission options"></div>
+                </div>
+              </div>
+
+              <!-- Inline question (OpenCode question tool / ACP elicitation/create) -->
+              <div class="approval" id="questionActive" role="region" aria-labelledby="questionTitle" hidden>
+                <div class="approval-head">
+                  <span class="a-ic"><svg class="ic"><use href="#i-info"/></svg></span>
+                  <div>
+                    <div class="a-title" id="questionTitle">Question</div>
+                    <div class="a-sub">The agent is waiting for your answer before continuing.</div>
+                  </div>
+                  <span class="spacer"></span>
+                  <span class="pending-chip">1 more pending</span>
+                </div>
+                <div class="approval-body">
+                  <div class="question-text">Which build command should I run?</div>
+                  <div class="question-field">
+                    <div class="question-field-title">Command</div>
+                    <div class="question-field-options">
+                      <button class="btn" data-qoption="mvn -q compile">mvn -q compile</button>
+                      <button class="btn" data-qoption="mvn -q test">mvn -q test</button>
+                    </div>
+                    <input class="input" data-qcustom placeholder="Type your own answer" aria-label="Custom answer">
+                  </div>
+                </div>
+                <div class="approval-foot">
+                  <button class="btn" data-qdecision="cancel">Cancel question</button>
+                  <span class="spacer"></span>
+                  <button class="btn btn-primary" data-qdecision="answer">Answer</button>
+                </div>
+              </div>
+              <div class="approval-result" id="questionResult" hidden>
+                <span class="a-res-ic" id="questionResultIcon"><svg class="ic"><use href="#i-check-circle"/></svg></span>
+                <div class="a-res-text">
+                  <div class="a-res-title" id="questionResultTitle">Answered</div>
+                  <div class="a-res-sub" id="questionResultSub">task · question</div>
                 </div>
               </div>
 

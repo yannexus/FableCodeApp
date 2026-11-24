@@ -169,6 +169,8 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_WRITING = "ui.agent.status.writing";
     /** Agent 等待审批。 */
     public static final String UI_AGENT_STATUS_WAITING_APPROVAL = "ui.agent.status.waiting_approval";
+    /** Agent 等待提问作答。 */
+    public static final String UI_AGENT_STATUS_WAITING_QUESTION = "ui.agent.status.waiting_question";
     /** Agent 正在取消。 */
     public static final String UI_AGENT_STATUS_CANCELLING = "ui.agent.status.cancelling";
     /** 输入框占位提示。 */
@@ -224,6 +226,8 @@ public final class I18nKeys {
     public static final String UI_CHAT_COMPOSER_RUNNING = "ui.chat.composer_running";
     /** 输入器：等待审批提示。 */
     public static final String UI_CHAT_COMPOSER_WAITING = "ui.chat.composer_waiting";
+    /** 输入器：等待提问作答提示。 */
+    public static final String UI_CHAT_COMPOSER_QUESTION = "ui.chat.composer_question";
     /** 输入器：历史回放中提示（发送暂不可用）。 */
     public static final String UI_CHAT_COMPOSER_RESTORING = "ui.chat.composer_restoring";
     /** 输入器：取消中提示。 */
@@ -235,6 +239,8 @@ public final class I18nKeys {
 
     /** 会话状态：等待权限。 */
     public static final String UI_SESSION_WAITING_APPROVAL = "ui.session.waiting_approval";
+    /** 会话状态：等待提问作答。 */
+    public static final String UI_SESSION_WAITING_QUESTION = "ui.session.waiting_question";
     /** 会话状态：取消中。 */
     public static final String UI_SESSION_CANCELLING = "ui.session.cancelling";
     /** 会话状态：失败。 */
@@ -466,6 +472,37 @@ public final class I18nKeys {
 
     /** 会话头：回到待处理请求。 */
     public static final String UI_APPROVAL_REVIEW = "ui.approval.review";
+
+
+    /** 行内提问块：标题。 */
+    public static final String UI_QUESTION_TITLE = "ui.question.title";
+
+    /** 行内提问块：副标题（带 Agent 名称兜底）。 */
+    public static final String UI_QUESTION_SUBTITLE = "ui.question.subtitle";
+
+    /** 行内提问块：Agent 名称未知时的兜底称呼。 */
+    public static final String UI_QUESTION_AGENT_FALLBACK = "ui.question.agent_fallback";
+
+    /** 行内提问块：额外待处理计数。 */
+    public static final String UI_QUESTION_PENDING_MORE = "ui.question.pending_more";
+
+    /** 行内提问块：取消提问。 */
+    public static final String UI_QUESTION_CANCEL = "ui.question.cancel";
+
+    /** 行内提问块：提交答案。 */
+    public static final String UI_QUESTION_ANSWER = "ui.question.answer";
+
+    /** 行内提问块：回到待处理请求（会话头跳转按钮）。 */
+    public static final String UI_QUESTION_REVIEW = "ui.question.review";
+
+    /** 提问结果行：用户已作答。 */
+    public static final String UI_QUESTION_ANSWERED = "ui.question.answered";
+
+    /** 提问结果行：用户取消。 */
+    public static final String UI_QUESTION_CANCELLED = "ui.question.cancelled";
+
+    /** 提问字段：自定义答案占位。 */
+    public static final String UI_QUESTION_CUSTOM = "ui.question.custom";
 
 
 

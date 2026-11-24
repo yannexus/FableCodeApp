@@ -758,7 +758,7 @@ class AcpSessionServiceTest {
         service = new AcpSessionService(events::add,
                 () -> new AcpConfig(1, "missing", List.of()),
                 Path.of(".").toAbsolutePath().normalize(),
-                (profile, cwd, updates, permissions, stderr) -> {
+                (profile, cwd, updates, permissions, questions, stderr) -> {
                     throw new AssertionError("should not start client when no agent is available");
                 });
 
@@ -792,9 +792,9 @@ class AcpSessionServiceTest {
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
                 Path.of(".").toAbsolutePath().normalize(),
-                (profile, cwd, updates, permissions, stderr) -> {
+                (profile, cwd, updates, permissions, questions, stderr) -> {
                     // 包内构造：测试用连接没有子进程管理器
-                    AcpClient client = new AcpClient(null, connection, updates, permissions);
+                    AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
                     connection.start();
                     return client;
                 });

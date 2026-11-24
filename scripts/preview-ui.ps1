@@ -19,7 +19,7 @@ $validScenarios = @(
     "mode-picker", "image-preview", "composer-images", "composer-files", "composer-drop",
     "activity-thinking", "activity-waiting", "activity-responding",
     "no-project", "no-sessions", "notes", "branch-error",
-    "permission", "permission-custom", "permission-none", "mode-build", "mode-plan",
+    "permission", "permission-custom", "permission-none", "question", "mode-build", "mode-plan",
     "git", "git-clean", "git-norepo", "tabs", "drawer",
     "settings", "settings-agents", "settings-logging", "settings-git", "settings-about",
     "settings-readonly", "settings-dirty", "settings-invalid", "settings-empty",
