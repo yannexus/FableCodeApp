@@ -182,7 +182,9 @@ class AcpQuestionFlowTest {
 
         assertEquals("initialize", request.path("method").asText());
         JsonNode elicitation = request.path("params").path("clientCapabilities").path("elicitation");
-        assertTrue(elicitation.path("form").asBoolean(false), request.toString());
+        // ACP SDK 1.6.0：form 是 ElicitationFormCapabilities 对象，{} 表示支持表单提问；
+        // 布尔 true 会被 Agent 端 zod 反序列化成 undefined，等同于未声明。
+        assertTrue(elicitation.path("form").isObject(), request.toString());
         assertTrue(init.isDone() || !init.isCompletedExceptionally());
 
         writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request.path("id").asLong()

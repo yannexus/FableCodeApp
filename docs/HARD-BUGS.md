@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-061 表单提问能力声明成 `elicitation.form=true`：SDK 要求对象 `{}`，布尔被吞成未声明
+
+- **类型**：协议能力协商 / ACP SDK 类型形状（同类：HB-059 同一轮 question 工具缺陷）。
+- **现象**：FableCode 已在 `initialize` 声明 `elicitation.form=true`，但真实 OpenCode v2.3.2 对 `question` 工具的每次调用都立刻返回 `The question couldn't be shown to the user in this client...`，ACP 日志里零 `incoming_request`，`QuestionView` 完全没有机会显示。
+- **排查过程**：先在应用日志里确认 `initialize` 确实发出 `clientCapabilities={elicitation={form=true}}`；再核对 OpenCode v2.3.2 的 `packages/cli/src/acp/elicitation.ts`：`requestedSchema()` 在第一条 `if (!capabilities.formElicitation) return undefined` 处放弃，随后 `cancelUnshown()` 回传上面那句 message（message 只在 `form.metadata.kind==="question"` 时附加，反证表单来源正确）。逐条排除其余条件（kind、凭据正则、`representable`）后，把 `@agentclientprotocol/sdk@1.6.0` 的 `zClientCapabilities` 单独跑了一遍：`{"elicitation":{"form":true}}` 解析成 `{"elicitation":{}}`，`{"elicitation":{"form":{}}}` 才解析成 `{"elicitation":{"form":{}}}`。查 schema 原文：`ElicitationCapabilities.form` 的类型是 `ElicitationFormCapabilities` **对象**，注释明写「Supplying `{}` explicitly advertises form support」；生成的 zod 是 `defaultOnError(zElicitationFormCapabilities.nullish(), () => undefined)`，布尔 `true` 解析失败被 catch 成 `undefined`，OpenCode 的 `formElicitation = elicitation?.form !== undefined && !== null` 自然为 false。
+- **根因**：把 OpenCode 文档里简写的 `elicitation.form` 当成了布尔开关，而 ACP SDK 1.6.0 的 `ClientCapabilities.elicitation.form` 是对象类型，声明支持要传空对象 `{}`。布尔 `true` 在 Agent 端被反序列化为 `undefined`，等价于没声明，于是 `requestedSchema()` 直接放弃表单，`elicitation/create` 从未发出。HB-059 里「客户端声明 `elicitation.form=true`」的记录本身就是错的，且当时只跑离屏 fixture，真实 Agent 从未触发，缺陷被掩盖。
+- **解法**：`AcpClient.initialize()` 改为 `clientCapabilities.elicitation.form = Map.of()`（空对象）；`AcpQuestionFlowTest.advertisesFormElicitationCapability` 从 `asBoolean` 改成 `isObject()`；同步修正 DESIGN / UI_DESIGN / MEMORY / HANDOFF / TODO / DOC-REVISIONS 中「`elicitation.form=true`」的表述。
+- **验证**：`AcpQuestionFlowTest` 7 项 + `AcpSessionServiceTest` 26 项通过；用 SDK 1.6.0 的 `zClientCapabilities.parse()` 实测两种输入，确认 `{}` → `formElicitation=true`、`true` → `false`。重新打包重启后真机端到端通过：触发 question → `incoming_request method=elicitation/create` → `question_prompt requestId=q-1 fields=1` → 用户点选 → `question_answer accepted=true` → OpenCode 收到答案继续回合（`acp-2026-11-24.log` 17:33:44 / 17:35:11）。`FABLECODE_LIVE_QUESTION` 自动测试仍受本地代理 `127.0.0.1:3425` 不可用影响未完成，但手工触发已证明链路可用。
+- **教训**：能力协商字段的**类型形状**必须按 SDK 的 schema/类型定义核对，不能照文档简写猜；`defaultOnError` 会把类型错误静默吞成「未声明」，这种协商失败在客户端日志里完全看不出来，只能用对端真实报文或 SDK 解析器验证。协议测试断言要检查**对端实际解析结果**，不能只断言自己发出去的字段值。
+
 ## HB-060 自由文本提问的答案写到 `<key>_custom`：无选项字段根本没有派生键
 
 - **类型**：协议 → UI 映射 / 表单提交键（同类：HB-059 同一轮的行内提问块缺陷）。

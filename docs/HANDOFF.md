@@ -23,7 +23,7 @@
 ## session 中 question 工具（ACP elicitation，2026-11-24）
 
 - 需求：OpenCode 的 `question` 工具在 FableCode 会话里完全没有呈现——Agent 在 `initialize` 阶段没有看到客户端的 `elicitation.form` 能力，发起 `elicitation/create` 后收到 METHOD_NOT_FOUND，最终按「无法展示」取消提问。本次把「Agent 向用户提问」作为独立于权限审批的往返接入会话流。
-- 协议：`AcpClient.initialize()` 在 `clientCapabilities` 里声明 `elicitation:{form:true}`；新增处理 Agent→客户端 JSON-RPC request `elicitation/create`（`mode=form` / `sessionId` / `message` / `requestedSchema` / 可选 `toolCallId`）。回答回传 `{"action":"accept","content":{...}}`；取消 / 会话取消 / 关闭回传非 accept 动作（Agent 据此取消 ask）。请求进入独立 `fablecode-acp-question` 线程，不占协议读线程。
+- 协议：`AcpClient.initialize()` 在 `clientCapabilities` 里声明 `elicitation:{form:{}}`（空对象，HB-061；布尔 true 会被 ACP SDK 1.6.0 反序列化成未声明）；新增处理 Agent→客户端 JSON-RPC request `elicitation/create`（`mode=form` / `sessionId` / `message` / `requestedSchema` / 可选 `toolCallId`）。回答回传 `{"action":"accept","content":{...}}`；取消 / 会话取消 / 关闭回传非 accept 动作（Agent 据此取消 ask）。请求进入独立 `fablecode-acp-question` 线程，不占协议读线程。
 - 服务层：`AcpSessionService` 新增 `Event.QuestionAsked`，把表单 schema 解析为 UI 字段（选项 / 自定义 `_custom` 派生键 / 多选 `minItems`），阻塞等待 `answerQuestion(requestId, content)` / `cancelQuestion(requestId)`；取消与关闭批量唤醒等待者；记录最后一次工具名用于提问块的工具上下文。
 - UI：`ConversationItem` 扩展 `QuestionRequest` / `QuestionResult`，行内问题块与收起结果行复用 `fx-approval-*` 视觉（`QuestionView`，新增 `QUESTION` 图标）。字段选项按钮支持单选 / 多选，自定义答案框对应 `_custom` 键；必填未作答时 Answer 禁用。`WorkbenchModel` 新增 `WAITING_QUESTION` 生命周期 / 活动阶段，输入器、页签与状态文案区分「等审批」与「等回答」；会话头提供 Review question 跳转。`SessionTranscriptStore` 保存提问结果，重启后未决提问按「已取消」保留一行事实。
 - 规格 / 原型：`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7；原型 `design/ui-prototype.html` 增加 Inline question 场景，`design-00/01/02/08` 脚本与 `design-07-modal.css` 同步。

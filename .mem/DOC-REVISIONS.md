@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-24（HB-061 · 表单提问能力声明形状）：§7.4 的「`elicitation.form=true`」改为「`elicitation.form={}`」。理由：ACP SDK 1.6.0 的 `ElicitationCapabilities.form` 是 `ElicitationFormCapabilities` 对象，规范写明空对象 `{}` 表示支持；布尔 `true` 会被 `defaultOnError` 吞成 `undefined`，OpenCode 因此判定客户端不支持表单提问并取消 question。权衡：文档改用真实 SDK schema 的表述，不再沿用 Agent 文档里的布尔简写。
+
 - 2026-11-24（思考强度 Effort）：§6.3 新增独立 `Effort` 芯片（模型之后、模式之前）与五项加载态；新增 §7.3.1：列表来自 `category=thought_level`，名称 / 值 / 说明保留 Agent 原文，未声明时隐藏且不占位，确认前禁用芯片与 Send，失败保留确认值，按 Agent + 模型记住并只在新建会话 / 模型切换后补写。理由：模型思考强度是用户可见的当前模型能力，不实现会让用户无法选择档位；权衡：不写死 Low / High / Max，不以本地偏好覆盖 `session/load` 的历史会话值。
 
 - 2026-11-24（行内提问块 · 补记）：§7.4 新增 question 工具 / ACP elicitation 的界面规格：复用审批块视觉，字段按协议选项渲染，自定义答案以 `<key>_custom` 回传，必填未作答时 Answer 禁用，`WAITING_QUESTION` 与等待审批分列，重启后未决提问按已取消保留。理由：OpenCode 的 `question` 工具此前没有客户端能力声明，Agent 直接取消；本轮把它接成独立于权限审批的往返。权衡：字段文案全部保留 Agent 原文，应用只负责标题 / 按钮 / 提示；首期只承诺字符串与多选字段。
@@ -331,6 +333,8 @@
   + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fableui-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 
 ## docs/DESIGN.md
+
+- 2026-11-24（HB-061 · 表单提问能力声明形状）：§8.3 的「`elicitation.form=true`」改为「`elicitation.form={}`」。理由：ACP SDK 1.6.0 的 `ClientCapabilities.elicitation.form` 是对象类型，空对象表示支持；布尔 `true` 被反序列化成 `undefined`，导致 `requestedSchema()` 直接放弃表单、Agent 从未发出 `elicitation/create`。权衡：只改能力声明形状，协议往返与 UI 不变；真机端到端需在重新打包后复验。
 
 - 2026-11-24（思考强度 Effort）：§6.4 的 `config_option_update` 说明补上思考强度；新增 §6.5：思考强度取 `category=thought_level`（兼容 `id=effort`），值 / 名称保持 Agent 原文，`default` 是普通档位，切换走 `session/set_config_option` 并等待确认，按 Agent + 模型记忆到 `settings.json`，只在 `session/new` 与模型切换后补写，`session/load` 以 Agent 为准，补写失败不阻断会话创建。理由：OpenCode 会按当前模型声明 effort，且实测不会跨模型或新会话记忆用户选择；客户端需要自己保存偏好。权衡：不硬编码档位枚举，不把本地偏好写回历史会话。
 

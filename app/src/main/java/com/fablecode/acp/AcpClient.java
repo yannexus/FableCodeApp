@@ -252,8 +252,11 @@ public final class AcpClient implements AutoCloseable {
                 "writeTextFile", false));
         clientCapabilities.put("terminal", false);
         // 表单提问（OpenCode question 工具）需要客户端声明 elicitation.form 能力。
+        // ACP SDK 1.6.0 的 ElicitationCapabilities.form 是 ElicitationFormCapabilities 对象，
+        // 规范写明「Supplying `{}` explicitly advertises form support」。传布尔 true 会被
+        // zod 的 defaultOnError 吞成 undefined，Agent 因此认为客户端不支持表单提问。
         Map<String, Object> elicitationCapability = new LinkedHashMap<>();
-        elicitationCapability.put("form", true);
+        elicitationCapability.put("form", Map.of());
         clientCapabilities.put("elicitation", elicitationCapability);
 
         Map<String, Object> clientInfo = new LinkedHashMap<>();

@@ -27,7 +27,7 @@
 
 ## 2026-11-24 · session 中 question 工具（ACP elicitation）
 
-- [x] ACP：`app/src/main/java/com/fablecode/acp/AcpElicitationRequest.java`、`AcpQuestionAnswer.java`、`AcpQuestionHandler.java`；`AcpClient` 声明 `elicitation.form=true`，处理 `elicitation/create` 并回传 accept / decline，取消与关闭唤醒等待者；测试 `app/src/test/java/com/fablecode/acp/AcpQuestionFlowTest.java`。
+- [x] ACP：`app/src/main/java/com/fablecode/acp/AcpElicitationRequest.java`、`AcpQuestionAnswer.java`、`AcpQuestionHandler.java`；`AcpClient` 声明 `elicitation.form={}`（空对象，HB-061；布尔 true 会被 SDK 吞成未声明），处理 `elicitation/create` 并回传 accept / decline，取消与关闭唤醒等待者；测试 `app/src/test/java/com/fablecode/acp/AcpQuestionFlowTest.java`。
 - [x] 服务：`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 新增 `Event.QuestionAsked`、`answerQuestion` / `cancelQuestion`、schema→字段解析（选项 / 自定义 / minItems）、提问等待线程与批量取消。
 - [x] 模型 / UI：`app/src/main/java/com/fablecode/ui/conversation/` 新增 `QuestionField/QuestionOption/QuestionRequest/QuestionResult/QuestionView`（复用 `fx-approval-*` 样式），`ConversationItem` / `ConversationView` / `SessionPane` / `SessionController` 接入作答 / 取消 / 跳转；`WorkbenchModel` 新增 `WAITING_QUESTION` 生命周期与活动阶段；`LucideIcon` 新增 `QUESTION`。
 - [x] 持久化：`app/src/main/java/com/fablecode/session/SessionTranscriptStore.java` 保存提问结果，重启后未决提问按已取消行保留。
@@ -41,7 +41,9 @@
 - [x] 回归测试：新增 `app/src/test/java/com/fablecode/ui/conversation/QuestionViewTest.java` 7 项；`AcpQuestionFlowTest` 增至 7 项（根级 required + 旧布尔形态）；定向 `AcpQuestionFlowTest,QuestionViewTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest,I18nTest` 全通过。
 - [x] 文档补齐：`.mem/DOC-REVISIONS.md` 补 UI_DESIGN / DESIGN 两条 2026-11-24；`docs/HARD-BUGS.md` 新增 HB-059 / HB-060；`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7.4、`docs/HANDOFF.md`、`.mem/MEMORY.md`、`.mem/2026-11-24.md` 同步。
 - [x] 全量测试：`mvn -o test`（fableui + app）340 项通过 / 4 项跳过（`OpenCodeAcpLiveTest` 需真实 Agent 环境）；`question` 场景离屏回归截图 `target/smoke/question-fix-20261124/question-100/125/150.png`。
-- [ ] 真窗口人工走查：选项点击 / 自定义答案（含与选项同时提交）/ 取消 / 重启历史；真实 OpenCode 端到端触发 question；浅色主题。本轮改动未提交 / 未推送。
+- [x] 返工 ⑤ 能力声明形状（HB-061）：`AcpClient.initialize()` 的 `elicitation.form` 由布尔 `true` 改为空对象 `{}`；`AcpQuestionFlowTest.advertisesFormElicitationCapability` 改断言 `isObject()`。用 `@agentclientprotocol/sdk@1.6.0` 的 `zClientCapabilities.parse()` 实测：`true → {}`（未声明）、`{} → {"form":{}}`（已声明）。`AcpQuestionFlowTest` 7 项 + `AcpSessionServiceTest` 26 项通过。
+- [ ] 真窗口人工走查：选项点击（已验：MySQL 点选 → accepted=true）；自定义答案（含与选项同时提交）/ 取消 / 重启历史 / 浅色主题待验。本轮改动未提交 / 未推送。
+- [x] 重新打包重启后真机复验 question UI（HB-061）：触发 question 后 ACP 日志出现 `incoming_request method=elicitation/create` → `question_prompt fields=1` → 用户点选 → `question_answer accepted=true`，OpenCode 收到答案继续回合。`FABLECODE_LIVE_QUESTION=true` 自动测试仍受本地代理 `127.0.0.1:3425` 不可用影响未跑完，但手工触发已证明链路可用。
 
 ## 2026-11-23 · 输入器文件附件
 

@@ -18,7 +18,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -40,7 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * OpenCode ACP v1 实测。
  *
  * <p>默认仅验证 {@code initialize} 与 {@code session/new}（不产生模型费用）；需要完整
- * 提示词往返时设置环境变量 {@code FABLECODE_LIVE_PROMPT=true}。未安装 {@code opencode}
+ * 提示词往返时设置环境变量 {@code FABLECODE_LIVE_PROMPT=true}；question 工具真机端到端
+ * （elicitation → 应答 → 收尾）时设置 {@code FABLECODE_LIVE_QUESTION=true}。未安装 {@code opencode}
  * 的开发机自动跳过，避免不同开发环境互相阻塞。</p>
  */
 @Tag("live")
@@ -55,6 +59,11 @@ class OpenCodeAcpLiveTest {
     /** 不需要工具的简单提示词，便于验证消息往返。 */
     private static final String PROMPT =
             "Reply with exactly the single word PONG. Do not use any tools.";
+
+    /** 触发 question 工具的提示词：让 Agent 先发起结构化提问，等待答案后停止。 */
+    private static final String QUESTION_PROMPT =
+            "Use the question tool to ask me one question: which database should we use for the new service, "
+                    + "PostgreSQL or MySQL? Wait for my answer and then stop.";
 
     /** 每个测试独立的临时目录。 */
     @TempDir
@@ -346,6 +355,70 @@ class OpenCodeAcpLiveTest {
 
         assertTrue(LogSystem.awaitIdle(3_000L), "log writer should drain");
         assertTrue(readNewestLog("acp").contains("method=session/prompt"), "prompt should be logged");
+    }
+
+    /**
+     * 端到端验收：真实 OpenCode Agent 通过 question 工具发起 elicitation 提问，客户端
+     * 脚本化应答后让 Agent 收尾（需显式开启）。验证 {@code elicitation/create} → 客户端决策 →
+     * accept 回传 → Agent 继续 → {@code session/prompt} 收尾的完整真机链路。
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "FABLECODE_LIVE_QUESTION", matches = "true")
+    void questionRoundTrip() throws Exception {
+        AgentProfile agent = defaultAgent();
+        Assumptions.assumeTrue(
+                PlatformCommandResolver.findExecutable(agent.command()).isPresent(),
+                "opencode CLI not found on PATH; skipping live ACP question test");
+
+        Path questionDir = tempDir.resolve("question-project");
+        Files.createDirectories(questionDir);
+
+        CountDownLatch questionSeen = new CountDownLatch(1);
+        AtomicReference<AcpElicitationRequest> seenQuestion = new AtomicReference<>();
+        AcpQuestionHandler questionHandler = request -> {
+            seenQuestion.set(request);
+            questionSeen.countDown();
+            List<AcpSessionService.QuestionField> fields =
+                    AcpSessionService.parseQuestionFields(request.requestedSchema());
+            if (fields.isEmpty()) {
+                return AcpQuestionAnswer.cancelled();
+            }
+            AcpSessionService.QuestionField field = fields.get(0);
+            Map<String, Object> content = new LinkedHashMap<>();
+            if (!field.options().isEmpty()) {
+                String value = field.options().get(0).value();
+                content.put(field.key(),
+                        "multiselect".equalsIgnoreCase(field.type()) ? List.of(value) : value);
+            } else {
+                content.put(field.key(), "auto_answered");
+            }
+            return AcpQuestionAnswer.accepted(content);
+        };
+
+        try (AcpClient client = AcpClient.launch(agent, questionDir, update -> {
+        }, AcpPermissionHandler.denyAll(), questionHandler)) {
+            client.initialize();
+            AcpSession session = client.newSession(questionDir);
+            AcpPromptResult result = client.prompt(session.sessionId(), QUESTION_PROMPT);
+            assertNotNull(result.stopReason(), "stopReason");
+            assertFalse(result.stopReason().isBlank(), "stopReason");
+        }
+
+        assertTrue(questionSeen.await(90, TimeUnit.SECONDS),
+                "agent should send elicitation/create through the question tool");
+        AcpElicitationRequest question = seenQuestion.get();
+        assertNotNull(question, "elicitation request should be captured");
+        List<AcpSessionService.QuestionField> fields = AcpSessionService.parseQuestionFields(question.requestedSchema());
+        assertFalse(fields.isEmpty(), "question schema should carry at least one field");
+        assertFalse(question.toolCallId().isBlank(), "question should be triggered by a tool call");
+
+        assertTrue(LogSystem.awaitIdle(3_000L), "log writer should drain");
+        String acpLog = readNewestLog("acp");
+        assertTrue(acpLog.contains("method=initialize"), acpLog);
+        assertTrue(acpLog.contains("method=session/prompt"), acpLog);
+        assertTrue(acpLog.contains("response_matched"), acpLog);
+        assertTrue(acpLog.contains("method=elicitation/create"), acpLog);
+        assertTrue(acpLog.contains("question_answer"), acpLog);
     }
 
     /**
