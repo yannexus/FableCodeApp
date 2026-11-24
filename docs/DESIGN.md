@@ -269,8 +269,16 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 选择器统一采用 mode 命名；浮层展示 Agent 名称与选中勾，取消条目图标和条目描述，保留底部通用说明；外观见 UI_DESIGN.md §7.3。
 - `session/new` / `session/load` 提供 `configOptions` 时，优先使用 `category=mode`、`type=select` 项；缺少 category 时仅兼容明确的 `id=mode`。配置 ID 与选项 value 均取 Agent 原值，名称 / 说明保留原文；分组展开展示。不根据名称猜测权限范围、风险颜色或当前值。
 - 声明了 `configOptions` 就以它为准；未声明时兼容 `modes.availableModes` / `currentModeId`。前者通过 `session/set_config_option(sessionId, configId, value)` 切换，后者通过 `session/set_mode(sessionId, modeId)` 切换。
-- 选择后保留最后确认值并暂时禁用发送 / 模式切换；Agent 响应后回填实际值，失败保留确认值并显示错误。`config_option_update` 完整替换模型与模式配置，`current_mode_update` 同步旧版当前模式；切换 Agent 清空旧列表，不支持模式时控件隐藏且不占位。
+- 选择后保留最后确认值并暂时禁用发送 / 模式切换；Agent 响应后回填实际值，失败保留确认值并显示错误。`config_option_update` 完整替换模型、思考强度与模式配置，`current_mode_update` 同步旧版当前模式；切换 Agent 清空旧列表，不支持模式时控件隐藏且不占位。
 - 当前连接仍协商 ACP v1，本任务不升级协议版本。官方 [v2 schema](https://agentclientprotocol.com/protocol/v2/schema.md) 未定义 `session/list_permissions` / `session/clear_permission`；历史待办中的 Chump 扩展不能当作 ACP 标准或 OpenCode 能力。
+
+### 6.5 输入器的思考强度（Effort）
+
+- 思考强度来自 `configOptions` 中 `category=thought_level`、`type=select` 的项；只有缺少 category 时才兼容真实 OpenCode 的 `id=effort`。客户端不硬编码 Low / High / Max 枚举，也不按名称推断档位；Agent 未声明时整枚控件隐藏、不占位。
+- 配置 ID、选项 value、名称与说明均取 Agent 原文；分组展开展示，空值与重复值忽略。`default` 是 Agent 提供的普通档位，不表示「清空」；当前值不在声明列表中时原样显示，不擅自回退到第一项。
+- 切换通过 `session/set_config_option(sessionId, configId, value)`，只接受当前声明列表中的值。选择后保留 Agent 最后确认值并暂时禁用发送与思考强度芯片；响应返回的 `configOptions` 完整替换模型 / 思考强度 / 模式三组状态，失败保留确认值并显示错误。
+- 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。仅在 `session/new` 与模型切换后自动补写；`session/load` 始终以 Agent 返回的 `currentValue` 为准，不用本地偏好覆盖历史会话。
+- 补写失败只记 WARN，不得阻断会话创建或模型切换；模型切换后 Agent 可能替换或移除思考强度声明，UI 完全以新返回值为准。切换 Agent 清空旧档位与记忆键。外观见 UI_DESIGN.md §7.3.1。
 
 ## 7. OpenCode 首个适配器
 
@@ -381,7 +389,7 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 - 每次权限请求与用户决定都必须写入审计日志（见 10.7）。
 - 权限审批块中 FableCode 自带的按钮、说明与提示走 i18n；Agent 提供的请求内容与命令原文不翻译。
 
-**提问（question 工具 / ACP elicitation）：** 与权限审批是不同的往返——Agent 不是请求执行权限，而是向用户收集字段答案。客户端在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form=true`；Agent 随后以 JSON-RPC request `elicitation/create`（`mode=form`、`sessionId`、`message`、`requestedSchema`，可选 `toolCallId`）提问。服务层把 schema 的 `properties` 转成 UI 无关字段（单选 `oneOf[].const/title`、多选 `items.anyOf` 与 `minItems`、自定义答案派生键 `<key>_custom`），以 `Event.QuestionAsked` 事件交给 UI，并阻塞等待 `answerQuestion` / `cancelQuestion`。提交时回传 `{"action":"accept","content":{...}}`，取消时回传非 accept 动作让 Agent 取消 ask；会话取消、服务关闭、回合终止都要唤醒等待者，不能让提问线程永久阻塞。提问字段文案是 Agent 原文，不翻译；应用自带的标题、按钮与提示走 i18n。请求级活动用 `WAITING_QUESTION`（与 `WAITING_APPROVAL` 分列），会话列表、页签与底部活动行统一文案。
+**提问（question 工具 / ACP elicitation）：** 与权限审批是不同的往返——Agent 不是请求执行权限，而是向用户收集字段答案。客户端在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form=true`；Agent 随后以 JSON-RPC request `elicitation/create`（`mode=form`、`sessionId`、`message`、`requestedSchema`，可选 `toolCallId`）提问。服务层把 schema 的 `properties` 转成 UI 无关字段（单选 `oneOf[].const/title/description`、多选 `items.anyOf` 与 `minItems`、自定义答案派生键 `<key>_custom`），以 `Event.QuestionAsked` 事件交给 UI，并阻塞等待 `answerQuestion` / `cancelQuestion`。**`required` 是 JSON Schema 根节点的数组（`required: [key, ...]`），不是字段上的布尔值**；解析时两者都兼容，但根节点为准。提交时回传 `{"action":"accept","content":{...}}`，取消时回传非 accept 动作让 Agent 取消 ask；会话取消、服务关闭、回合终止都要唤醒等待者，不能让提问线程永久阻塞。自定义答案以 `<key>_custom` 与字段答案**同时**回传：OpenCode 对单选会用自定义文本覆盖选项、对多选把自定义文本追加到数组，只发一个会静默丢答案。无选项的自由文本字段**没有** `_custom` 派生键，答案必须直接写到字段键 `key`；只有「有选项 + 允许自定义」的字段才使用 `<key>_custom`。首期 UI 支持 `string` 与多选（`array`）字段；`number` / `integer` / `boolean` 暂按自由文本展示并原样回传字符串，不作为标准能力承诺。提问字段文案是 Agent 原文，不翻译；应用自带的标题、按钮与提示走 i18n。请求级活动用 `WAITING_QUESTION`（与 `WAITING_APPROVAL` 分列），会话列表、页签与底部活动行统一文案。
 
 ### 8.4 分支快捷切换
 

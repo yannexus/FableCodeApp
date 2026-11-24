@@ -113,10 +113,47 @@ modelPop.addEventListener('click', e => {
   if (item.dataset.model) applyModel(item.dataset.model);
 });
 
+/* ---------- Effort picker（§7.3.1：由 Agent 为当前模型声明） ----------
+   档位值保持 Agent 原文（low / high / max / default）；这里用 data-effort 承载 value，
+   切换只回传该值。模型切换后列表可能整体消失，真实实现必须以 Agent 返回为准。 */
+const effortChip = $('#effortChip');
+const effortPop = $('#effortPop');
+
+/**
+ * 应用思考强度选择：同步芯片文案并勾选对应条目。
+ *
+ * @param {string} value 档位值
+ */
+function applyEffort(value) {
+  const item = $(`.pop-item[data-effort="${value}"]`, effortPop);
+  if (!item) return;
+  $('#effortChipName').textContent = item.querySelector('span').textContent;
+  $$('.pop-item', effortPop).forEach(other => {
+    other.classList.toggle('on', other === item);
+    const existing = other.querySelector('.check');
+    if (other === item && !existing) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ic check');
+      svg.innerHTML = '<use href="#i-check"></use>';
+      other.appendChild(svg);
+    } else if (other !== item && existing) {
+      existing.remove();
+    }
+  });
+}
+
+effortPop.addEventListener('click', e => {
+  const item = e.target.closest('.pop-item');
+  if (!item) return;
+  Popover.hide(effortPop);
+  if (item.dataset.effort) applyEffort(item.dataset.effort);
+});
+
 /* ---------- 统一绑定（对应 Java 侧 FPopover.attach） ----------
-   三个芯片都从**正上方**展开、卡片左缘与芯片左缘对齐、同组互斥；
+   四个芯片都从**正上方**展开、卡片左缘与芯片左缘对齐、同组互斥；
    点一下展开、再点一下收起，位置/开关/键盘全在 design-00-core.js 的 Popover 里，
    调用点不再写 hidden = !hidden，也不再手算 offsetLeft。 */
 Popover.attach(agentChip, agentPop, { placement: Popover.ABOVE, group: 'composer' });
 Popover.attach(modelChip, modelPop, { placement: Popover.ABOVE, group: 'composer' });
+Popover.attach(effortChip, effortPop, { placement: Popover.ABOVE, group: 'composer' });
 Popover.attach(modeChip, modePop, { placement: Popover.ABOVE, group: 'composer' });

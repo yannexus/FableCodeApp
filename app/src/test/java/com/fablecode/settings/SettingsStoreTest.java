@@ -71,6 +71,40 @@ class SettingsStoreTest {
         assertTrue(loaded.git().allowSwitchDuringAgentTask());
     }
 
+    /**
+     * 思考强度记忆随 settings.json 往返，并按 Agent + 模型替换旧值。
+     */
+    @Test
+    void effortMemoryRoundTripsAndReplacesSameKey() {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        AppSettings settings = AppSettings.defaults()
+                .withEffort("opencode", "gpt-4o", "low")
+                .withEffort("opencode", "claude-sonnet-4", "max")
+                .withEffort("opencode", "gpt-4o", "high");
+
+        assertTrue(store.save(settings));
+        AppSettings loaded = store.load();
+
+        assertEquals("high", loaded.effortFor("opencode", "gpt-4o"));
+        assertEquals("max", loaded.effortFor("opencode", "claude-sonnet-4"));
+        assertEquals("", loaded.effortFor("opencode", "qwen-coder"));
+        assertEquals("", loaded.effortFor("other", "gpt-4o"));
+        assertEquals(2, loaded.efforts().size());
+    }
+
+    /** 记忆条数超过上限时丢弃最旧条目，避免 settings.json 无限增长。 */
+    @Test
+    void effortMemoryIsCapped() {
+        AppSettings settings = AppSettings.defaults();
+        for (int i = 0; i <= AppSettings.MAX_EFFORTS; i++) {
+            settings = settings.withEffort("opencode", "model-" + i, "high");
+        }
+
+        assertEquals(AppSettings.MAX_EFFORTS, settings.efforts().size());
+        assertEquals("", settings.effortFor("opencode", "model-0"));
+        assertEquals("high", settings.effortFor("opencode", "model-" + AppSettings.MAX_EFFORTS));
+    }
+
     /** Git 刷新偏好限制最小间隔，避免高频启动 git 进程。 */
     @Test
     void gitRefreshIntervalIsClamped() {

@@ -909,6 +909,7 @@ public final class Workbench extends StackPane {
       pane.setAgents(PreviewFixtures.agentPicker());
       pane.setAgentName("OpenCode");
       pane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
+      pane.setThoughtLevels(PreviewFixtures.thoughtLevels(), PreviewFixtures.currentThoughtLevel());
       pane.setContextUsage(PreviewFixtures.contextUsed(), PreviewFixtures.contextSize());
       String[] details = PreviewFixtures.sessionDetails();
       pane.setSessionDetails(details[0], details[1], details[2]);
@@ -2194,13 +2195,16 @@ public final class Workbench extends StackPane {
     sessionPane.setSessionModes(PreviewFixtures.sessionModes(), spec.mode());
     sessionPane.setOnModeSelected(mode ->
         sessionPane.setSessionModes(PreviewFixtures.sessionModes(), mode));
+    sessionPane.setOnThoughtLevelSelected(value ->
+        sessionPane.setThoughtLevels(PreviewFixtures.thoughtLevels(), value));
     sessionPane.setAgents(PreviewFixtures.agentPicker());
     sessionPane.setAgentName("OpenCode");
     sessionPane.setModelOptions(PreviewFixtures.modelOptions(), PreviewFixtures.currentModel());
+    sessionPane.setThoughtLevels(PreviewFixtures.thoughtLevels(), PreviewFixtures.currentThoughtLevel());
     sessionPane.setContextUsage(PreviewFixtures.contextUsed(), PreviewFixtures.contextSize());
     String[] details = PreviewFixtures.sessionDetails();
     sessionPane.setSessionDetails(details[0], details[1], details[2]);
-    // 加载态单独一个预览场景：验证四个组件被一行流光文字替代。
+    // 加载态单独一个预览场景：验证各组件被一行流光文字替代。
     if ("composer-loading".equals(preview)) {
       sessionPane.setComposerLoading(true);
     }
@@ -2220,6 +2224,15 @@ public final class Workbench extends StackPane {
     if ("mode-picker".equals(preview)) {
       javafx.application.Platform.runLater(() -> {
         javafx.scene.Node chip = sessionPane.lookup(".fx-mode-chip");
+        if (chip instanceof javafx.scene.control.Button button) {
+          button.fire();
+        }
+      });
+    }
+    // 思考强度浮层：验证档位顺序、选中勾与底部说明。
+    if ("effort-picker".equals(preview)) {
+      javafx.application.Platform.runLater(() -> {
+        javafx.scene.Node chip = sessionPane.lookup(".fx-effort-chip");
         if (chip instanceof javafx.scene.control.Button button) {
           button.fire();
         }

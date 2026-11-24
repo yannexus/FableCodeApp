@@ -22,11 +22,16 @@ import java.util.Locale;
  * @param ui          界面偏好
  * @param logging     日志偏好
  * @param git         Git 状态刷新偏好
+ * @param efforts     思考强度记忆（Agent + 模型 → 上次确认档位）
  */
-public record AppSettings(int version, String activeAgent, Ui ui, Logging logging, Git git) {
+public record AppSettings(int version, String activeAgent, Ui ui, Logging logging, Git git,
+                          List<Effort> efforts) {
 
     /** 当前结构版本。 */
     public static final int CURRENT_VERSION = 1;
+
+    /** 思考强度记忆上限；超出时丢弃最旧条目。 */
+    public static final int MAX_EFFORTS = 64;
 
     /**
      * 规范化字段，避免上层判空。
@@ -37,6 +42,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         ui = ui == null ? Ui.defaults() : ui;
         logging = logging == null ? Logging.defaults() : logging;
         git = git == null ? Git.defaults() : git;
+        efforts = normalizeEfforts(efforts);
     }
 
     /**
@@ -45,7 +51,8 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 默认值
      */
     public static AppSettings defaults() {
-        return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults(), Git.defaults());
+        return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults(), Git.defaults(),
+                List.of());
     }
 
     /**
@@ -55,7 +62,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withWindow(Window value) {
-        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git);
+        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git, efforts);
     }
 
     /**
@@ -65,7 +72,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLayout(Layout value) {
-        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git);
+        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git, efforts);
     }
 
     /**
@@ -75,7 +82,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withWorkspace(String value) {
-        return new AppSettings(version, activeAgent, ui.withWorkspace(value), logging, git);
+        return new AppSettings(version, activeAgent, ui.withWorkspace(value), logging, git, efforts);
     }
 
     /**
@@ -85,7 +92,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withRecentWorkspaces(List<String> value) {
-        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git);
+        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git, efforts);
     }
 
     /**
@@ -95,7 +102,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLogging(Logging value) {
-        return new AppSettings(version, activeAgent, ui, value, git);
+        return new AppSettings(version, activeAgent, ui, value, git, efforts);
     }
 
     /**
@@ -105,12 +112,91 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withActiveAgent(String value) {
-        return new AppSettings(version, value, ui, logging, git);
+        return new AppSettings(version, value, ui, logging, git, efforts);
     }
 
     /** 替换 Git 刷新偏好。 */
     public AppSettings withGit(Git value) {
-        return new AppSettings(version, activeAgent, ui, logging, value);
+        return new AppSettings(version, activeAgent, ui, logging, value, efforts);
+    }
+
+    /**
+     * 记录某个模型上次确认的思考强度；同一 Agent + 模型只保留最新一条。
+     *
+     * @param agent Agent 配置 id
+     * @param model 模型 id
+     * @param value 档位值
+     * @return 新偏好；参数为空时返回自身
+     */
+    public AppSettings withEffort(String agent, String model, String value) {
+        if (agent == null || agent.isBlank() || model == null || model.isBlank()
+                || value == null || value.isBlank()) {
+            return this;
+        }
+        List<Effort> next = new ArrayList<>();
+        for (Effort effort : efforts) {
+            if (!effort.agent().equals(agent) || !effort.model().equals(model)) {
+                next.add(effort);
+            }
+        }
+        next.add(new Effort(agent, model, value));
+        return new AppSettings(version, activeAgent, ui, logging, git, next);
+    }
+
+    /**
+     * 读取某个模型上次确认的思考强度。
+     *
+     * @param agent Agent 配置 id
+     * @param model 模型 id
+     * @return 档位值；没有记忆时为空串
+     */
+    public String effortFor(String agent, String model) {
+        if (agent == null || model == null) {
+            return "";
+        }
+        for (Effort effort : efforts) {
+            if (effort.agent().equals(agent) && effort.model().equals(model)) {
+                return effort.value();
+            }
+        }
+        return "";
+    }
+
+    /** 去空、去重（同键保留最后一条）并截到 {@link #MAX_EFFORTS}。 */
+    private static List<Effort> normalizeEfforts(List<Effort> value) {
+        if (value == null || value.isEmpty()) {
+            return List.of();
+        }
+        List<Effort> unique = new ArrayList<>();
+        for (Effort effort : value) {
+            if (effort == null || effort.agent().isBlank() || effort.model().isBlank()
+                    || effort.value().isBlank()) {
+                continue;
+            }
+            unique.removeIf(existing -> existing.agent().equals(effort.agent())
+                    && existing.model().equals(effort.model()));
+            unique.add(effort);
+        }
+        if (unique.size() > MAX_EFFORTS) {
+            return List.copyOf(unique.subList(unique.size() - MAX_EFFORTS, unique.size()));
+        }
+        return List.copyOf(unique);
+    }
+
+    /**
+     * 思考强度记忆条目。
+     *
+     * @param agent Agent 配置 id
+     * @param model 模型 id
+     * @param value 用户上次确认的档位值
+     */
+    public record Effort(String agent, String model, String value) {
+        /** 规范化字段，空值由 {@link #normalizeEfforts} 过滤。 */
+        public Effort {
+            agent = agent == null ? "" : agent;
+            model = model == null ? "" : model;
+            value = value == null ? "" : value;
+        }
     }
 
     /** Git 状态刷新偏好。 */

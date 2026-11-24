@@ -14,13 +14,16 @@ import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
 import com.fablecode.session.SessionMode;
+import com.fablecode.session.SessionThoughtLevel;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -69,11 +72,21 @@ public final class AcpSessionService implements AutoCloseable {
         record Started(String agentName) implements Event {
         }
 
-        /** Agent 声明的可用模型；空列表表示能力未就绪（UI 隐藏芯片）。 */
-        record Models(List<String> models, String current, List<SessionMode> modes, String currentMode) implements Event {
-            /** 未声明模式的 Agent 只回填模型。 */
+        /**
+         * Agent 声明的可用模型、思考强度与模式；空列表表示对应能力未就绪。
+         *
+         * <p>四类信息一起回填，避免模型切换后思考强度与模式短暂显示旧值。</p>
+         */
+        record Models(List<String> models, String current, List<SessionThoughtLevel> thoughtLevels,
+                      String currentThoughtLevel, List<SessionMode> modes, String currentMode) implements Event {
+            /** 未声明思考强度与模式的 Agent 只回填模型。 */
             public Models(List<String> models, String current) {
-                this(models, current, List.of(), "");
+                this(models, current, List.of(), "", List.of(), "");
+            }
+
+            /** 未声明思考强度的旧调用。 */
+            public Models(List<String> models, String current, List<SessionMode> modes, String currentMode) {
+                this(models, current, List.of(), "", modes, currentMode);
             }
         }
 
@@ -95,6 +108,10 @@ public final class AcpSessionService implements AutoCloseable {
 
         /** 模式修改失败，保留 Agent 最后确认的当前模式。 */
         record ModeChangeFailed() implements Event {
+        }
+
+        /** 思考强度切换失败；UI 保留 Agent 最后确认值并提示。 */
+        record EffortChangeFailed() implements Event {
         }
 
         /** 流式文本片段。 */
@@ -285,10 +302,11 @@ public final class AcpSessionService implements AutoCloseable {
     /**
      * 提问字段中的一个可选答案。
      *
-     * @param value 选项值（应答时原样回传）
-     * @param label 选项展示文案（Agent 提供，不翻译）
+     * @param value       选项值（应答时原样回传）
+     * @param label       选项展示文案（Agent 提供，不翻译）
+     * @param description 选项说明（Agent 提供，不翻译；可为空）
      */
-    public record QuestionOption(String value, String label) {
+    public record QuestionOption(String value, String label, String description) {
 
         /**
          * 规范化字段，避免上层出现 null 分支。
@@ -296,6 +314,17 @@ public final class AcpSessionService implements AutoCloseable {
         public QuestionOption {
             value = value == null ? "" : value;
             label = label == null ? "" : label;
+            description = description == null ? "" : description;
+        }
+
+        /**
+         * 兼容无说明的调用点。
+         *
+         * @param value 选项值
+         * @param label 选项展示文案
+         */
+        public QuestionOption(String value, String label) {
+            this(value, label, "");
         }
     }
 
@@ -431,6 +460,15 @@ public final class AcpSessionService implements AutoCloseable {
     /** Agent 声明的模式、当前值与切换 RPC 来源，由 lock 保护。 */
     private AcpModeState modeState = AcpModeState.empty();
 
+    /** Agent 声明的思考强度、当前值与配置项 ID，由 lock 保护。 */
+    private AcpThoughtLevelState thoughtLevelState = AcpThoughtLevelState.empty();
+
+    /** 当前已启动客户端对应的 Agent 配置 id，用作思考强度记忆的键。 */
+    private volatile String resolvedAgentId = "";
+
+    /** 思考强度跨会话记忆；测试默认不记忆。 */
+    private final EffortMemory effortMemory;
+
     /** 预加载的空会话只在首次真正发送时上报活动，后续发送不重复改标题。 */
     private boolean preparedSessionUnannounced;
 
@@ -471,9 +509,21 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** 生产构造：工作目录属于当前工作区，不能隐式取进程启动目录。 */
     public AcpSessionService(Consumer<Event> sink, Path cwd) {
+        this(sink, cwd, EffortMemory.NONE);
+    }
+
+    /**
+     * 生产构造：带思考强度记忆。
+     *
+     * @param sink         事件出口
+     * @param cwd          工作目录
+     * @param effortMemory 跨会话记忆
+     */
+    public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
-                cwd.toAbsolutePath().normalize(), AcpClient::launch, true);
+                cwd.toAbsolutePath().normalize(), AcpClient::launch, true,
+                effortMemory == null ? EffortMemory.NONE : effortMemory);
     }
 
     /**
@@ -486,7 +536,21 @@ public final class AcpSessionService implements AutoCloseable {
      */
     AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
                       ClientFactory clientFactory) {
-        this(sink, configSupplier, cwd, clientFactory, false);
+        this(sink, configSupplier, cwd, clientFactory, false, EffortMemory.NONE);
+    }
+
+    /**
+     * 测试构造：带思考强度记忆。
+     *
+     * @param sink           事件出口
+     * @param configSupplier 配置来源
+     * @param cwd            工作目录
+     * @param clientFactory  客户端工厂
+     * @param effortMemory   跨会话记忆
+     */
+    AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
+                      ClientFactory clientFactory, EffortMemory effortMemory) {
+        this(sink, configSupplier, cwd, clientFactory, false, effortMemory);
     }
 
     /**
@@ -497,14 +561,16 @@ public final class AcpSessionService implements AutoCloseable {
      * @param cwd            工作目录
      * @param clientFactory  客户端工厂
      * @param checkCommand   是否校验命令可执行
+     * @param effortMemory   思考强度记忆
      */
     private AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
-                              ClientFactory clientFactory, boolean checkCommand) {
+                              ClientFactory clientFactory, boolean checkCommand, EffortMemory effortMemory) {
         this.sink = Objects.requireNonNull(sink, "sink");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
         this.cwd = Objects.requireNonNull(cwd, "cwd");
         this.clientFactory = Objects.requireNonNull(clientFactory, "clientFactory");
         this.checkCommand = checkCommand;
+        this.effortMemory = effortMemory == null ? EffortMemory.NONE : effortMemory;
     }
 
     /**
@@ -556,14 +622,19 @@ public final class AcpSessionService implements AutoCloseable {
                 before = modeState;
             }
             try {
-                JsonNode options = client.setConfigOption(sessionId, modelConfigId, model);
+                String targetSession;
+                synchronized (lock) {
+                    targetSession = sessionId;
+                }
+                JsonNode options = client.setConfigOption(targetSession, modelConfigId, model);
+                // 模型切换会重建思考强度选项；用上次记忆补写，Agent 未声明的模型保持不变。
+                options = applyRememberedEffort(client, targetSession, options);
                 synchronized (lock) {
                     if (version != preparationVersion.get() || modeState != before) return;
-                    modelOptions = options == null ? new ModelOptions(modelOptions.models(), model)
-                            : parseModelOptions(options);
-                    if (options != null) {
-                        modeState = AcpModeState.parse(options, null);
-                        modelConfigId = modelConfigId(options);
+                    if (options == null) {
+                        modelOptions = new ModelOptions(modelOptions.models(), model);
+                    } else {
+                        applyConfigOptions(options, null);
                     }
                 }
             } catch (RuntimeException e) {
@@ -609,9 +680,7 @@ public final class AcpSessionService implements AutoCloseable {
                 synchronized (lock) {
                     if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
                     if (modeState == before && options != null) {
-                        modeState = AcpModeState.parse(options, null);
-                        modelOptions = parseModelOptions(options);
-                        modelConfigId = modelConfigId(options);
+                        applyConfigOptions(options, null);
                     } else if (modeState == before) {
                         modeState = before.withCurrent(modeId);
                     }
@@ -627,11 +696,127 @@ public final class AcpSessionService implements AutoCloseable {
         });
     }
 
-    /** 一次性回填模型与模式，避免模式改变后的依赖模型仍显示旧值。 */
+    /**
+     * 切换 Agent 声明的思考强度；确认前不修改当前值。
+     *
+     * <p>
+     * 只接受当前声明列表中的值，成功后将本次选择记入「Agent + 模型」记忆。
+     * 失败保留 Agent 最后确认值并发出 {@link Event.EffortChangeFailed}。
+     * </p>
+     *
+     * @param value Agent 提供的档位值
+     */
+    public void selectThoughtLevel(String value) {
+        long version = preparationVersion.get();
+        synchronized (lock) {
+            if (closed.get() || activeRound != null) return;
+        }
+        worker.execute(() -> {
+            AcpClient current;
+            String id;
+            long epoch;
+            AcpThoughtLevelState before;
+            String agentId;
+            String model;
+            synchronized (lock) {
+                if (closed.get() || version != preparationVersion.get()) return;
+                current = client;
+                id = sessionId;
+                epoch = clientEpoch;
+                before = thoughtLevelState;
+                agentId = resolvedAgentId;
+                model = modelOptions.current();
+            }
+            boolean valid = current != null && id != null && !before.configId().isEmpty()
+                    && before.levels().stream().anyMatch(level -> level.value().equals(value));
+            if (!valid) {
+                emit(optionsEvent());
+                return;
+            }
+            boolean failed = false;
+            boolean remember = false;
+            try {
+                JsonNode options = current.setConfigOption(id, before.configId(), value);
+                if (options == null || !options.isArray()) {
+                    throw new IllegalStateException("session/set_config_option returned no configOptions");
+                }
+                synchronized (lock) {
+                    if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
+                    if (thoughtLevelState == before) {
+                        applyConfigOptions(options, null);
+                        remember = true;
+                    } else if (value.equals(thoughtLevelState.current())) {
+                        remember = true;
+                    }
+                }
+            } catch (RuntimeException e) {
+                failed = true;
+                AppLog.warn(LogChannel.ACP, "session_effort_change_failed type={0}", e.getClass().getSimpleName());
+            }
+            if (remember) effortMemory.remember(agentId, model, value);
+            if (!closed.get() && version == preparationVersion.get()) {
+                emit(optionsEvent());
+                if (failed) emit(new Event.EffortChangeFailed());
+            }
+        });
+    }
+
+    /** 一次性回填模型、思考强度与模式，避免依赖项短暂显示旧值。 */
     private Event.Models optionsEvent() {
         synchronized (lock) {
-            return new Event.Models(modelOptions.models(), modelOptions.current(), modeState.modes(), modeState.current());
+            return new Event.Models(modelOptions.models(), modelOptions.current(),
+                    thoughtLevelState.levels(), thoughtLevelState.current(),
+                    modeState.modes(), modeState.current());
         }
+    }
+
+    /**
+     * 用一份完整 configOptions 原子替换模型 / 思考强度 / 模式状态。
+     *
+     * @param options    原始配置选项
+     * @param legacyModes 旧版模式声明；没有时为 null
+     */
+    private void applyConfigOptions(JsonNode options, JsonNode legacyModes) {
+        modelOptions = parseModelOptions(options);
+        modelConfigId = modelConfigId(options);
+        thoughtLevelState = AcpThoughtLevelState.parse(options);
+        modeState = AcpModeState.parse(options, legacyModes);
+    }
+
+    /**
+     * 新会话或模型切换后补写上次确认的思考强度。
+     *
+     * <p>
+     * 只在 Agent 仍声明该档位且与当前值不同时发一次 RPC；失败只记 WARN，
+     * 不影响会话创建或模型切换本身。{@code session/load} 不调用本方法。
+     * </p>
+     *
+     * @param target          协议客户端
+     * @param targetSessionId 会话 id
+     * @param options         当前 configOptions
+     * @return 更新后的 configOptions；未写回或失败时返回入参
+     */
+    private JsonNode applyRememberedEffort(AcpClient target, String targetSessionId, JsonNode options) {
+        if (target == null || targetSessionId == null || options == null || !options.isArray()) return options;
+        AcpThoughtLevelState effort = AcpThoughtLevelState.parse(options);
+        if (effort.configId().isEmpty() || effort.levels().isEmpty()) return options;
+        String model = parseModelOptions(options).current();
+        String remembered = effortMemory.find(resolvedAgentId, model);
+        if (remembered.isBlank() || remembered.equals(effort.current())
+                || effort.levels().stream().noneMatch(level -> level.value().equals(remembered))) {
+            return options;
+        }
+        try {
+            JsonNode updated = target.setConfigOption(targetSessionId, effort.configId(), remembered);
+            if (updated != null && updated.isArray()) {
+                AppLog.info(LogChannel.ACP, "session_effort_restored model={0} value={1}", model, remembered);
+                return updated;
+            }
+        } catch (RuntimeException e) {
+            AppLog.warn(LogChannel.ACP, "session_effort_restore_failed type={0}",
+                    e.getClass().getSimpleName());
+        }
+        return options;
     }
 
     /**
@@ -827,6 +1012,8 @@ public final class AcpSessionService implements AutoCloseable {
             initializeResult = null;
             preparedSessionUnannounced = false;
             modeState = AcpModeState.empty();
+            thoughtLevelState = AcpThoughtLevelState.empty();
+            resolvedAgentId = "";
             modelOptions = new ModelOptions(List.of(), "");
             clientEpoch++;
         }
@@ -1037,9 +1224,7 @@ public final class AcpSessionService implements AutoCloseable {
             synchronized (lock) {
                 sessionId = targetId;
                 sessionNeedsRestore = false;
-                modelOptions = parseModelOptions(loaded.configOptions());
-                modelConfigId = modelConfigId(loaded.configOptions());
-                modeState = AcpModeState.parse(loaded.configOptions(), loaded.modes());
+                applyConfigOptions(loaded.configOptions(), loaded.modes());
             }
             emit(optionsEvent());
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
@@ -1122,6 +1307,7 @@ public final class AcpSessionService implements AutoCloseable {
                 throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, null);
             }
             client = launched;
+            resolvedAgentId = agent.id();
         }
         try {
             AppLog.info(LogChannel.ACP, "session_service_initialize_start agent={0}", agent.id());
@@ -1189,14 +1375,16 @@ public final class AcpSessionService implements AutoCloseable {
         }
         try {
             AcpSession session = restoreId == null ? current.newSession(cwd) : current.loadSession(restoreId, cwd);
+            // 只在新建会话时补写上次档位；恢复历史以 Agent 保存的会话状态为准。
+            JsonNode options = restoreId == null
+                    ? applyRememberedEffort(current, session.sessionId(), session.configOptions())
+                    : session.configOptions();
             synchronized (lock) {
                 checkLifecycle();
                 if (client != current) throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, null);
                 sessionId = session.sessionId();
                 sessionNeedsRestore = false;
-                modelOptions = parseModelOptions(session.configOptions());
-                modelConfigId = modelConfigId(session.configOptions());
-                modeState = AcpModeState.parse(session.configOptions(), session.modes());
+                applyConfigOptions(options, session.modes());
             }
             if (publishModels) emit(optionsEvent());
         } catch (StartFailure e) {
@@ -1406,7 +1594,12 @@ public final class AcpSessionService implements AutoCloseable {
 
         String toolName = lastToolNameBySession.getOrDefault(request.sessionId(), "");
         List<QuestionField> fields = parseQuestionFields(request.requestedSchema());
-        int pending = Math.max(0, pendingQuestionCountOf(request.sessionId()) - 1);
+        // 提问执行器是单线程，额外排队的请求仍留在 AcpClient 的 pendingElicitations 里；
+        // questionWaiters 只包含当前这一条，不能用来表示「还有多少条」。
+        AcpClient activeClient = client;
+        int pending = activeClient == null
+                ? Math.max(0, pendingQuestionCountOf(request.sessionId()) - 1)
+                : Math.max(0, activeClient.pendingQuestionCount(request.sessionId()) - 1);
         AppLog.info(LogChannel.ACP, "question_prompt requestId={0} elicitationId={1} fields={2}",
                 requestId, request.elicitationId(), fields.size());
         try {
@@ -1497,6 +1690,17 @@ public final class AcpSessionService implements AutoCloseable {
         if (properties == null || !properties.isObject()) {
             return fields;
         }
+        // JSON Schema 的必填列表在 schema 根节点（required: [key, ...]），不在单个属性上。
+        // 兼容早期 / 第三方 Agent 把 required 写成字段布尔值的形态，两种都认。
+        Set<String> requiredKeys = new HashSet<>();
+        JsonNode requiredNode = schema.get("required");
+        if (requiredNode != null && requiredNode.isArray()) {
+            for (JsonNode key : requiredNode) {
+                if (key != null && key.isTextual()) {
+                    requiredKeys.add(key.asText());
+                }
+            }
+        }
         java.util.Iterator<Map.Entry<String, JsonNode>> iterator = properties.properties().iterator();
         while (iterator.hasNext()) {
             Map.Entry<String, JsonNode> entry = iterator.next();
@@ -1517,7 +1721,8 @@ public final class AcpSessionService implements AutoCloseable {
                         if (option == null || !option.isObject()) {
                             continue;
                         }
-                        options.add(new QuestionOption(option.path("const").asText(""), option.path("title").asText("")));
+                        options.add(new QuestionOption(option.path("const").asText(""),
+                                option.path("title").asText(""), option.path("description").asText("")));
                     }
                 }
             } else {
@@ -1527,18 +1732,21 @@ public final class AcpSessionService implements AutoCloseable {
                         if (option == null || !option.isObject()) {
                             continue;
                         }
-                        options.add(new QuestionOption(option.path("const").asText(""), option.path("title").asText("")));
+                        options.add(new QuestionOption(option.path("const").asText(""),
+                                option.path("title").asText(""), option.path("description").asText("")));
                     }
                 }
             }
             boolean custom = properties.has(key + "_custom");
+            // required 以根节点数组为准；字段上的布尔值仅作为兼容旧形态的后备。
+            boolean required = requiredKeys.contains(key) || property.path("required").asBoolean(false);
             fields.add(new QuestionField(
                     key,
                     property.path("title").asText(key),
                     property.path("description").asText(""),
                     multi ? "multiselect" : type,
                     List.copyOf(options),
-                    property.path("required").asBoolean(false),
+                    required,
                     custom,
                     property.path("minItems").asInt(0)));
         }
@@ -1664,9 +1872,7 @@ public final class AcpSessionService implements AutoCloseable {
                 if ("config_option_update".equals(update.kind())) {
                     JsonNode options = update.update().get("configOptions");
                     if (options == null || !options.isArray()) return;
-                    modelOptions = parseModelOptions(options);
-                    modelConfigId = modelConfigId(options);
-                    modeState = AcpModeState.parse(options, null);
+                    applyConfigOptions(options, null);
                 } else if (modeState.configId().isEmpty()) {
                     modeState = modeState.withCurrent(update.update().path("currentModeId").asText(""));
                 } else {

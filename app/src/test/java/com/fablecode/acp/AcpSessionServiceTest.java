@@ -6,6 +6,7 @@ import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
+import com.fablecode.session.SessionThoughtLevel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -201,6 +202,100 @@ class AcpSessionServiceTest {
                 + "\"currentValue\":\"" + current + "\",\"options\":["
                 + "{\"value\":\"review\",\"name\":\"Review\",\"description\":\"Review before editing\"},"
                 + "{\"value\":\"implement\",\"name\":\"Implement\",\"description\":\"Make changes\"}]}]";
+    }
+
+    /** Agent 声明的思考强度按 thought_level 解析，切换使用真实配置 ID 并记住确认值。 */
+    @Test
+    void parsesThoughtLevelsAndWritesSelection() throws Exception {
+        startConnection();
+        Map<String, String> memory = new java.util.HashMap<>();
+        newService(new EffortMemory() {
+            @Override
+            public String find(String agentId, String model) {
+                return memory.getOrDefault(agentId + "|" + model, "");
+            }
+
+            @Override
+            public void remember(String agentId, String model, String value) {
+                memory.put(agentId + "|" + model, value);
+            }
+        });
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + effortConfig("a", "low") + "}");
+        var initial = (AcpSessionService.Event.Models) take();
+        assertEquals(List.of(new SessionThoughtLevel("low", "Low", ""),
+                new SessionThoughtLevel("high", "High", ""),
+                new SessionThoughtLevel("max", "Max", ""),
+                new SessionThoughtLevel("default", "Default", "")), initial.thoughtLevels());
+        assertEquals("low", initial.currentThoughtLevel());
+
+        service.selectThoughtLevel("max");
+        JsonNode change = request("session/set_config_option");
+        assertEquals("s1", change.at("/params/sessionId").asText());
+        assertEquals("effort", change.at("/params/configId").asText());
+        assertEquals("max", change.at("/params/value").asText());
+        respond(change, "{\"configOptions\":" + effortConfig("a", "max") + "}");
+        assertEquals("max", ((AcpSessionService.Event.Models) take()).currentThoughtLevel());
+        assertEquals("max", memory.get("test|a"));
+
+        service.selectThoughtLevel("high");
+        JsonNode denied = request("session/set_config_option");
+        respondError(denied, -32602, "Effort unavailable");
+        assertEquals("max", ((AcpSessionService.Event.Models) take()).currentThoughtLevel());
+        assertEquals(new AcpSessionService.Event.EffortChangeFailed(), take());
+        assertEquals("max", memory.get("test|a"), "failed change must keep the last confirmed value");
+    }
+
+    /** 新会话与模型切换后按「Agent + 模型」补写上次确认的档位。 */
+    @Test
+    void restoresRememberedThoughtLevelForNewSessionAndModel() throws Exception {
+        startConnection();
+        Map<String, String> memory = new java.util.HashMap<>();
+        memory.put("test|a", "max");
+        memory.put("test|b", "high");
+        newService(new EffortMemory() {
+            @Override
+            public String find(String agentId, String model) {
+                return memory.getOrDefault(agentId + "|" + model, "");
+            }
+
+            @Override
+            public void remember(String agentId, String model, String value) {
+                memory.put(agentId + "|" + model, value);
+            }
+        });
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + effortConfig("a", "low") + "}");
+        JsonNode restore = request("session/set_config_option");
+        assertEquals("max", restore.at("/params/value").asText());
+        assertEquals("effort", restore.at("/params/configId").asText());
+        respond(restore, "{\"configOptions\":" + effortConfig("a", "max") + "}");
+        assertEquals("max", ((AcpSessionService.Event.Models) take()).currentThoughtLevel());
+
+        service.selectModel("b");
+        JsonNode changeModel = request("session/set_config_option");
+        assertEquals("model", changeModel.at("/params/configId").asText());
+        assertEquals("b", changeModel.at("/params/value").asText());
+        respond(changeModel, "{\"configOptions\":" + effortConfig("b", "low") + "}");
+        JsonNode restoreB = request("session/set_config_option");
+        assertEquals("effort", restoreB.at("/params/configId").asText());
+        assertEquals("high", restoreB.at("/params/value").asText());
+        respond(restoreB, "{\"configOptions\":" + effortConfig("b", "high") + "}");
+        var switched = (AcpSessionService.Event.Models) take();
+        assertEquals("b", switched.current());
+        assertEquals("high", switched.currentThoughtLevel());
+    }
+
+    /** 模拟 Agent 为模型声明的思考强度；值是 Agent 原值，不补本地枚举。 */
+    private static String effortConfig(String model, String current) {
+        return "[{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"" + model + "\",\"options\":["
+                + "{\"value\":\"a\"},{\"value\":\"b\"}]},"
+                + "{\"id\":\"effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\","
+                + "\"currentValue\":\"" + current + "\",\"options\":["
+                + "{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"high\",\"name\":\"High\"},"
+                + "{\"value\":\"max\",\"name\":\"Max\"},{\"value\":\"default\",\"name\":\"Default\"}]}]";
     }
 
     /** Agent 通知先到、RPC 响应仍含旧值时，旧响应不能覆盖已确认的新状态。 */
@@ -788,6 +883,15 @@ class AcpSessionServiceTest {
      * 创建被测服务，客户端工厂注入内存连接。
      */
     private void newService() {
+        newService(EffortMemory.NONE);
+    }
+
+    /**
+     * 创建带思考强度记忆的被测服务。
+     *
+     * @param effortMemory 记忆来源
+     */
+    private void newService(EffortMemory effortMemory) {
         AcpConfig config = new AcpConfig(1, "test", List.of(
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
@@ -797,7 +901,7 @@ class AcpSessionServiceTest {
                     AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
                     connection.start();
                     return client;
-                });
+                }, effortMemory);
     }
 
     /**

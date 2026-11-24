@@ -57,6 +57,9 @@ public final class QuestionView extends VBox {
   private CancelHandler cancelHandler = (request) -> {
   };
 
+  /** 提交按钮；字段状态变化时同步启用 / 禁用。 */
+  private FButton answerButton;
+
   /**
    * 构造提问块。
    *
@@ -71,6 +74,7 @@ public final class QuestionView extends VBox {
       fieldUis.add(new FieldUi(field));
     }
     getChildren().addAll(head(), body(), foot());
+    refreshAnswer();
   }
 
   /**
@@ -163,6 +167,13 @@ public final class QuestionView extends VBox {
     title.getStyleClass().add("fx-approval-field-title");
     row.getChildren().add(title);
 
+    if (!ui.field.description().isBlank()) {
+      Label description = new Label(ui.field.description());
+      description.getStyleClass().add("fx-approval-field-description");
+      description.setWrapText(true);
+      row.getChildren().add(description);
+    }
+
     if (!ui.options.isEmpty()) {
       FFlex options = FFlex.row().gap(8).align(FFlex.Align.CENTER);
       options.getStyleClass().add("fx-approval-field-options");
@@ -176,7 +187,10 @@ public final class QuestionView extends VBox {
       custom.getStyleClass().add("f-text-field");
       custom.getStyleClass().add("fx-approval-field-custom");
       custom.setPromptText(I18n.get(I18nKeys.UI_QUESTION_CUSTOM));
-      custom.textProperty().addListener((obs, oldValue, newValue) -> ui.setCustom(newValue));
+      custom.textProperty().addListener((obs, oldValue, newValue) -> {
+        ui.setCustom(newValue);
+        refreshAnswer();
+      });
       row.getChildren().add(custom);
     }
     return row;
@@ -192,29 +206,39 @@ public final class QuestionView extends VBox {
         .buttonHeight(30);
     cancel.setOnAction(event -> cancelHandler.cancel(request));
 
-    FButton answer = FButton.of(I18n.get(I18nKeys.UI_QUESTION_ANSWER), FButton.Variant.PRIMARY)
+    answerButton = FButton.of(I18n.get(I18nKeys.UI_QUESTION_ANSWER), FButton.Variant.PRIMARY)
         .buttonHeight(30);
-    answer.setDisable(!isComplete());
-    answer.setOnAction(event -> answerHandler.answer(request, collectAnswer()));
-    answer.setAccessibleText(I18n.get(I18nKeys.UI_QUESTION_ANSWER));
+    answerButton.setOnAction(event -> answerHandler.answer(request, collectAnswer()));
+    answerButton.setAccessibleText(I18n.get(I18nKeys.UI_QUESTION_ANSWER));
 
     FFlex footRow = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    footRow.add(cancel, FFlex.spacer(), answer);
+    footRow.add(cancel, FFlex.spacer(), answerButton);
     footRow.getStyleClass().add("fx-approval-foot");
     return footRow;
   }
 
   /**
-   * 是否所有必填字段都已作答。
+   * 必填 / 多选数量变化后立即刷新提交按钮；只在构造时算一次会让必填题永远不可提交。
+   */
+  private void refreshAnswer() {
+    if (answerButton != null) {
+      answerButton.setDisable(!isComplete());
+    }
+  }
+
+  /**
+   * 是否所有字段都满足提交条件。
+   *
+   * <p>
+   * 必填字段未作答、多选未达到 {@code minItems} 都不可提交；可选字段完全空着不阻止提交。
+   * 已经作答但违反多选数量约束时也要阻止，否则会发出 Agent 一定拒绝的 content。
+   * </p>
    *
    * @return true 表示可提交
    */
   private boolean isComplete() {
     for (FieldUi ui : fieldUis) {
-      if (answered(ui)) {
-        continue;
-      }
-      if (ui.field.required()) {
+      if (!answered(ui)) {
         return false;
       }
     }
@@ -224,20 +248,39 @@ public final class QuestionView extends VBox {
   /**
    * 判断单个字段是否已作答（选中选项 / 自定义文本都算）。
    *
+   * <p>
+   * 必填单选 / 自由文本必须给出答案；多选按 {@code minItems} 计算最少数量，
+   * 自定义答案在多选里按一个额外候选项计数（ACP 会把 {@code <key>_custom} 追加到数组）。
+   * </p>
+   *
    * @param ui 字段视图
-   * @return true 表示已作答
+   * @return true 表示满足提交条件
    */
   private boolean answered(FieldUi ui) {
-    if (ui.hasCustomAnswer()) {
+    if (ui.multi) {
+      int selected = ui.selectedValues.size() + (ui.hasText() ? 1 : 0);
+      if (selected == 0) {
+        return !ui.field.required();
+      }
+      return selected >= Math.max(1, ui.field.minItems());
+    }
+    if (ui.hasText()) {
       return true;
     }
-    int count = ui.multi ? ui.selectedValues.size() : (ui.selectedValue == null ? 0 : 1);
-    int needed = ui.field.neededSelections();
-    return needed <= 0 || count >= needed;
+    if (!ui.field.required()) {
+      return true;
+    }
+    return ui.selectedValue != null && !ui.selectedValue.isBlank();
   }
 
   /**
-   * 收集字段答案内容：选中项直接以字段键回传，自定义文本以 {@code <key>_custom} 回传。
+   * 收集字段答案内容。
+   *
+   * <p>
+   * 有选项的字段：选中项以字段键回传，自定义文本以 {@code <key>_custom} 回传；两者必须同时写入，
+   * ACP / OpenCode 对单选会用自定义文本覆盖选项，对多选会把自定义文本追加到数组。
+   * 无选项的自由文本字段没有派生键，答案直接写到字段键，不能写成 {@code <key>_custom}。
+   * </p>
    *
    * @return 答案内容映射
    */
@@ -245,17 +288,27 @@ public final class QuestionView extends VBox {
     Map<String, Object> content = new LinkedHashMap<>();
     for (FieldUi ui : fieldUis) {
       String key = ui.field.key();
+      boolean derivedCustom = ui.usesDerivedCustomKey();
       if (ui.multi) {
-        Set<String> values = ui.selectedValues;
+        List<String> values = new ArrayList<>(ui.selectedValues);
+        if (!derivedCustom && ui.hasText()) {
+          values.add(ui.customText);
+        }
         if (!values.isEmpty()) {
-          content.put(key, new ArrayList<>(values));
-        } else if (ui.hasCustomAnswer()) {
+          content.put(key, values);
+        }
+        if (derivedCustom && ui.hasText()) {
           content.put(key + "_custom", ui.customText);
         }
-      } else if (ui.selectedValue != null && !ui.selectedValue.isBlank()) {
-        content.put(key, ui.selectedValue);
-      } else if (ui.hasCustomAnswer()) {
-        content.put(key + "_custom", ui.customText);
+      } else {
+        if (ui.selectedValue != null && !ui.selectedValue.isBlank()) {
+          content.put(key, ui.selectedValue);
+        } else if (!derivedCustom && ui.hasText()) {
+          content.put(key, ui.customText);
+        }
+        if (derivedCustom && ui.hasText()) {
+          content.put(key + "_custom", ui.customText);
+        }
       }
     }
     return content;
@@ -304,7 +357,7 @@ public final class QuestionView extends VBox {
   /**
    * 一个字段的可作答状态：选项按钮 + 自定义文本框。
    */
-  private static final class FieldUi {
+  private final class FieldUi {
     /** 字段定义。 */
     private final QuestionField field;
 
@@ -339,6 +392,9 @@ public final class QuestionView extends VBox {
         for (QuestionOption option : options) {
           FButton button = FButton.of(option.label(), FButton.Variant.DEFAULT)
               .buttonHeight(30);
+          if (!option.description().isBlank()) {
+            button.tooltip(option.description());
+          }
           String value = option.value();
           button.setOnAction(event -> {
             if (multi) {
@@ -351,6 +407,7 @@ public final class QuestionView extends VBox {
               selectedValue = value;
             }
             refresh();
+            refreshAnswer();
           });
           optionButtons.add(button);
         }
@@ -358,11 +415,27 @@ public final class QuestionView extends VBox {
     }
 
     /**
-     * 是否有自定义答案文本。
+     * 是否向 OpenCode 的派生自定义键 `<key>_custom` 写答案。
+     *
+     * <p>
+     * OpenCode 只在 {@code e.custom} 为真时生成派生键，且只在
+     * {@code qs(e) = type=="multiselect" || options!==undefined} 时合并它。
+     * 因此普通字符串自由文本（没有 options）必须写 {@code key} 本身，
+     * 多选或带选项的字段才写 {@code <key>_custom}。
+     * </p>
+     *
+     * @return true 表示使用派生键
+     */
+    boolean usesDerivedCustomKey() {
+      return field.custom() && (multi || !options.isEmpty());
+    }
+
+    /**
+     * 是否输入了文本（自由文本字段的答案或选项字段的自定义答案）。
      *
      * @return true 表示有文本
      */
-    boolean hasCustomAnswer() {
+    boolean hasText() {
       return field.allowsCustomAnswer() && customText != null && !customText.isBlank();
     }
 

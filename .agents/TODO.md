@@ -13,6 +13,18 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-24 · 思考强度选择（Effort）
+
+- [x] 数据模型：`app/src/main/java/com/fablecode/session/SessionThoughtLevel.java`；`app/src/main/java/com/fablecode/acp/AcpThoughtLevelState.java`（`category=thought_level` 优先，缺 category 时兼容 `id=effort`，分组展开、值与名称保留 Agent 原文）。
+- [x] 服务：`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 新增 `thoughtLevelState`、`selectThoughtLevel`、`Event.EffortChangeFailed`；`Event.Models` 扩展思考强度字段并保留旧构造；`applyConfigOptions` 统一替换模型 / 思考强度 / 模式。
+- [x] 记忆：`app/src/main/java/com/fablecode/acp/EffortMemory.java` 接口；`AppSettings.efforts` + `withEffort` / `effortFor` / 上限 64；`SessionController.SettingsEffortMemory` 写入 `settings.json`；只在 `session/new` 与模型切换后补写，`session/load` 以 Agent 为准，失败只记 WARN。
+- [x] UI：`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` 新增 `fx-effort-chip` / `fx-effort-pop`、`setThoughtLevels`、`selectThoughtLevel`、确认前禁用芯片与 Send、Agent 切换清空；顺序 `Agent · Model · Effort · Mode · Context · Send`。
+- [x] i18n：`I18nKeys` + `messages.properties` / `messages_en.properties` 新增 `ui.composer.effort_title` / `ui.composer.effort_foot` / `ui.chat.effort_change_failed`。
+- [x] 规格 / 原型：`docs/DESIGN.md` §6.5、`docs/UI_DESIGN.md` §6.3 / §7.3.1、`.mem/DOC-REVISIONS.md`；`design/ui-prototype.html`、`design-06-agent-picker.js`、`design-01-conversation.js`、`design-04-conversation.css` 同步。
+- [x] 预览：`app/src/main/java/com/fablecode/ui/shell/PreviewFixtures.java` 新增 `thoughtLevels()` / `currentThoughtLevel()`；`Workbench.java` 新增 `effort-picker` 场景。
+- [x] 定向测试：`AcpSessionServiceTest` 26 项、`SessionEffortPickerTest` 2 项、`SettingsStoreTest` 13 项、`I18nTest` 5 项全部通过；`check-i18n.ps1` 与 `node --check` 通过；离屏 `target/smoke/effort-20261124/effort-100/125/150.png`。
+- [ ] 真窗口人工走查：模型切换后的档位替换 / 移除、新会话补写、失败回退；浅色主题。改动未提交 / 未推送。
+
 ## 2026-11-24 · session 中 question 工具（ACP elicitation）
 
 - [x] ACP：`app/src/main/java/com/fablecode/acp/AcpElicitationRequest.java`、`AcpQuestionAnswer.java`、`AcpQuestionHandler.java`；`AcpClient` 声明 `elicitation.form=true`，处理 `elicitation/create` 并回传 accept / decline，取消与关闭唤醒等待者；测试 `app/src/test/java/com/fablecode/acp/AcpQuestionFlowTest.java`。
@@ -22,7 +34,14 @@
 - [x] i18n：`I18nKeys` 与 `messages*.properties` 新增 `ui.question.*` / `ui.agent.status.waiting_question` / `ui.session.waiting_question` / `ui.chat.composer_question`。
 - [x] 规格 / 原型：`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7.4；`design/ui-prototype.html` 新增 Inline question 场景，`design-00/01/02/08` 脚本与 `design-07-modal.css` 同步。
 - [x] 验证：`mvn compile` 与定向测试（question / i18n / permission / session service / transcript / conversation / approval）通过；`check-i18n.ps1` / `node --check` / `git diff --check` 通过；`workbench` 新增 `question` 离屏预览场景，截图 `target/smoke/question-20261124/`。
-- [ ] 真窗口人工走查：选项点击 / 自定义答案 / 取消 / 重启历史；浅色主题；全量测试。本轮改动未提交 / 未推送。
+- [x] 返工 ① 必填解析：`app/src/main/java/com/fablecode/acp/AcpSessionService.java` `parseQuestionFields` 改读 schema 根级 `required` 数组（兼容字段布尔旧形态）；真实 OpenCode `opencode.exe` 的 `requestedSchema` 构造代码确认 `required` 在根节点。
+- [x] 返工 ② Answer 解禁：`app/src/main/java/com/fablecode/ui/conversation/QuestionView.java` 持有 `answerButton`，选项切换 / 自定义输入实时 `refreshAnswer()`；多选按「已选 + 自定义算一项」对照 `max(1,minItems)`。
+- [x] 返工 ③ 自定义答案：`QuestionView.collectAnswer()` 同时回传 `key` 与 `key_custom`；`QuestionOption` 增加 `description`，字段说明正文、选项说明 tooltip；排队数改由 `AcpClient.pendingQuestionCount` 统计。
+- [x] 返工 ④ 自由文本键：无选项字段没有 `_custom` 派生键（`opencode.exe` 的 `qs(e)=multiselect || options!==undefined` 只在有选项时生成派生键），`QuestionView.collectAnswer()` 现在把自由文本写到字段键本身，多选自由文本按单元素数组回传。
+- [x] 回归测试：新增 `app/src/test/java/com/fablecode/ui/conversation/QuestionViewTest.java` 7 项；`AcpQuestionFlowTest` 增至 7 项（根级 required + 旧布尔形态）；定向 `AcpQuestionFlowTest,QuestionViewTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest,I18nTest` 全通过。
+- [x] 文档补齐：`.mem/DOC-REVISIONS.md` 补 UI_DESIGN / DESIGN 两条 2026-11-24；`docs/HARD-BUGS.md` 新增 HB-059 / HB-060；`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7.4、`docs/HANDOFF.md`、`.mem/MEMORY.md`、`.mem/2026-11-24.md` 同步。
+- [x] 全量测试：`mvn -o test`（fableui + app）340 项通过 / 4 项跳过（`OpenCodeAcpLiveTest` 需真实 Agent 环境）；`question` 场景离屏回归截图 `target/smoke/question-fix-20261124/question-100/125/150.png`。
+- [ ] 真窗口人工走查：选项点击 / 自定义答案（含与选项同时提交）/ 取消 / 重启历史；真实 OpenCode 端到端触发 question；浅色主题。本轮改动未提交 / 未推送。
 
 ## 2026-11-23 · 输入器文件附件
 

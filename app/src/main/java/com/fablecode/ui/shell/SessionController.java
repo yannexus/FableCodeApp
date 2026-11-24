@@ -1,12 +1,14 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.acp.AcpSessionService;
+import com.fablecode.acp.EffortMemory;
 import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.LogRedactor;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.session.SessionTranscriptStore;
+import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.conversation.ApprovalDecision;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalOptionKind;
@@ -252,7 +254,8 @@ final class SessionController {
             return thread;
         });
         this.service = new AcpSessionService(this::enqueueEvent,
-                projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot);
+                projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
+                new SettingsEffortMemory());
         pane.setOnSend(this::send);
         pane.setOnImageError(key -> appendSystemNote(SystemNote.error(key)));
         pane.setOnAttachmentError((key, args) -> appendSystemNote(SystemNote.error(key, args)));
@@ -262,8 +265,9 @@ final class SessionController {
         pane.setOnAgentSelected(this::selectAgent);
         pane.setOnModelSelected(service::selectModel);
         pane.setOnModeSelected(service::selectMode);
+        pane.setOnThoughtLevelSelected(service::selectThoughtLevel);
         // 有真实项目与可用 Agent 才预加载模型，不需要先发送消息。
-        // 预加载期间输入器用一行流光文字替代四个芯片，直到 Models 回填完成。
+        // 预加载期间输入器用一行流光文字替代各芯片，直到 Models 回填完成。
         if (projectRoot != null && !pane.agentName().isBlank()) {
             pane.setComposerLoading(true);
             service.prepareAgent("");
@@ -352,6 +356,7 @@ final class SessionController {
             return;
         }
         pane.setModelOptions(List.of(), "");
+        pane.setThoughtLevels(List.of(), "");
         pane.setSessionModes(List.of(), "");
         pane.setSessionId("");
         // 换 Agent 等于清空上下文：旧用量与旧模型窗口都不再成立。
@@ -736,6 +741,7 @@ final class SessionController {
             case AcpSessionService.Event.Models models -> {
                 pane.setImageAttachmentsSupported(service.supportsImagePrompt());
                 pane.setModelOptions(models.models(), models.current());
+                pane.setThoughtLevels(models.thoughtLevels(), models.currentThoughtLevel());
                 pane.setSessionModes(models.modes(), models.currentMode());
                 // Agent / 模型 / 权限三项都到齐，整行流光收起到芯片。
                 pane.setComposerLoading(false);
@@ -743,6 +749,8 @@ final class SessionController {
             case AcpSessionService.Event.Usage usage -> pane.setContextUsage(usage.used(), usage.size());
             case AcpSessionService.Event.ModeChangeFailed failed ->
                     appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED));
+            case AcpSessionService.Event.EffortChangeFailed failed ->
+                    appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_EFFORT_CHANGE_FAILED));
             case AcpSessionService.Event.TextChunk chunk -> {
                 if (localHistoryRestored) {
                     return;
@@ -1161,7 +1169,7 @@ final class SessionController {
         for (AcpSessionService.QuestionField source : event.fields()) {
             List<QuestionOption> options = new ArrayList<>();
             for (AcpSessionService.QuestionOption option : source.options()) {
-                options.add(new QuestionOption(option.value(), option.label()));
+                options.add(new QuestionOption(option.value(), option.label(), option.description()));
             }
             fields.add(new QuestionField(source.key(), source.title(), source.description(),
                     source.type(), options, source.required(), source.custom(), source.minItems()));
@@ -1186,8 +1194,9 @@ final class SessionController {
         if (activeQuestion == null || !activeQuestion.requestId().equals(request.requestId())) {
             return;
         }
-        resolveQuestion(request, new QuestionResult(request.toolName(), request.question(), true));
-        service.answerQuestion(request.requestId(), content);
+        // 服务层可能因为取消 / 关闭已经移除了等待者；此时不能把界面显示成「已作答」。
+        boolean accepted = service.answerQuestion(request.requestId(), content);
+        resolveQuestion(request, new QuestionResult(request.toolName(), request.question(), accepted));
     }
 
     /**
@@ -1455,5 +1464,22 @@ final class SessionController {
      */
     private static String now() {
         return LocalTime.now().format(TIME_FORMAT);
+    }
+
+    /**
+     * 用 {@code settings.json} 记住每个 Agent + 模型上次确认的思考强度。
+     *
+     * <p>落盘失败不阻断切换；服务层只把记忆当作新建会话的偏好。</p>
+     */
+    private static final class SettingsEffortMemory implements EffortMemory {
+        @Override
+        public String find(String agentId, String model) {
+            return SettingsRuntime.current().effortFor(agentId, model);
+        }
+
+        @Override
+        public void remember(String agentId, String model, String value) {
+            SettingsRuntime.remember(SettingsRuntime.current().withEffort(agentId, model, value));
+        }
     }
 }

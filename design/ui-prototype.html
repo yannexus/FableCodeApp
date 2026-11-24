@@ -566,6 +566,7 @@
                   <div class="question-text">Which build command should I run?</div>
                   <div class="question-field">
                     <div class="question-field-title">Command</div>
+                    <div class="question-field-description">Pick the command used for the build step.</div>
                     <div class="question-field-options">
                       <button class="btn" data-qoption="mvn -q compile">mvn -q compile</button>
                       <button class="btn" data-qoption="mvn -q test">mvn -q test</button>
@@ -698,6 +699,19 @@
                 <div class="pop-item" data-model="qwen-coder"><span>qwen-coder</span></div>
                 <div class="pop-sep"></div>
                 <div class="model-foot" id="modelFoot">Models are provided by the agent. Changing the model applies to the rest of this session.</div>
+              </div>
+              <button class="btn btn-chip" id="effortChip" aria-haspopup="true" title="Effort">
+                <span id="effortChipName">High</span>
+                <svg class="ic"><use href="#i-chevron-down"/></svg>
+              </button>
+              <div class="popover effort-pop" id="effortPop" hidden>
+                <div class="pop-title">Effort</div>
+                <div class="pop-item" data-effort="low"><span>Low</span></div>
+                <div class="pop-item on" data-effort="high"><span>High</span><svg class="ic check"><use href="#i-check"/></svg></div>
+                <div class="pop-item" data-effort="max"><span>Max</span></div>
+                <div class="pop-item" data-effort="default"><span>Default</span></div>
+                <div class="pop-sep"></div>
+                <div class="effort-foot" id="effortFoot">Effort levels are provided by the agent for the current model. Your choice is remembered per model and applies after the agent confirms.</div>
               </div>
               <button class="btn btn-chip" id="modeChip" aria-haspopup="true" title="Agent mode">
                 <svg class="ic"><use href="#i-lock"/></svg>

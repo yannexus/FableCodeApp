@@ -40,16 +40,4 @@ public record QuestionField(String key, String title, String description, String
     public boolean allowsCustomAnswer() {
         return custom || options.isEmpty();
     }
-
-    /**
-     * 多选字段所需的最少选中数量：必填时至少要选一项，否则按约束值。
-     *
-     * @return 所需数量；未约束时为 0
-     */
-    public int neededSelections() {
-        if (!required) {
-            return 0;
-        }
-        return Math.max(1, minItems);
-    }
 }

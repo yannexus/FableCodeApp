@@ -16,7 +16,7 @@
 - **交接报告**：`docs/HANDOFF.md`（2026-10-25 建，随阶段推进就地更新）。只写现状 / 决策 / 下一步 / 风险，不复制设计细节，避免与开发文档漂移。
 - 交付形态：Windows 10/11 x64 免安装便携目录（`jpackage --type app-image`，不依赖外部 JDK）。首期语言仅英文 en-US。
 - 通信协议：Agent Client Protocol（ACP v1），JSON-RPC 2.0 over 子进程 stdin/stdout；stderr 必须独立泵出，不混入协议流。
-- **OpenCode question 工具（2026-11-24）**：走 ACP `elicitation/create`（不是 `session/request_permission`）；客户端必须在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form=true`，Agent 才会发表单提问。回答 `{"action":"accept","content":{...}}`，自定义答案键 `<字段键>_custom`；取消回非 accept 动作。实现见 `.mem/2026-11-24.md`。
+- **OpenCode question 工具（2026-11-24）**：走 ACP `elicitation/create`（不是 `session/request_permission`）；客户端必须在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form=true`，Agent 才会发表单提问。`requestedSchema` 是标准 JSON Schema：**`required` 在根节点且为数组**（`required: [key,…]`），不是字段布尔；多选为 `type:array` + `items.anyOf[].const/title` + `minItems`；有选项时自定义答案派生键 `<字段键>_custom` 与字段答案必须同时回传（OpenCode 单选用 custom 覆盖、多选把 custom 追加到数组），**无选项自由文本直接写字段键**。回答 `{"action":"accept","content":{...}}`，取消回非 accept 动作。实现见 `.mem/2026-11-24.md`，坑见 `docs/HARD-BUGS.md` HB-059 / HB-060。
 - **阶段 A（界面全量落地）已完成（2026-11-06）**：原型场景（`small` / `project` 除外）均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 已基本落地**：会话服务接线（2026-11-09）、权限往返（2026-11-10）、真实数据源与设置页读写 / 会话索引（2026-11-10）、历史会话恢复（2026-11-11）、流式追底与 Jump to latest（2026-11-11）、Git 自动刷新与分支切换（2026-11-11）均已接通；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**剩余项**：会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查（见 `.agents/TODO.md`）。
 
 ## 技术栈与 Maven 坐标（已实测）
@@ -98,6 +98,7 @@
 - **`initialize` 字段**：ACP v1 官方字段为 `protocolVersion` / `clientCapabilities` / `clientInfo`（早期设计文档写成 `capabilities` / `info`，已在 `DESIGN.md` §6.3 修正）。OpenCode 2.x 实测接受该字段组合。
 - **`session/new`**：必须带绝对路径 `params.cwd` 与 `mcpServers`（可为空数组）；返回 `sessionId` 与 `configOptions`（模型 / 推理强度 / 模式）。
 - **输入器模式列表**（2026-11-19）：来自 configOptions 的 `category=mode` / `type=select`（缺类别仅兼容明确 id=mode），未提供 configOptions 时兼容 `modes.availableModes`；原固定 Ask / Edits / All / Plan 已移除。使用实际配置 ID + value 或 legacy modeId 切换，名称不翻译，无模式时隐藏；客户端审批默认 ASK，不由模式选择器改写。代码 / 资源统一 mode 命名；浮层无条目图标与条目描述，保留通用脚注、Agent 原始名称与选中勾，芯片保留中性锁图标。
+- **输入器思考强度（2026-11-24）**：来自 configOptions 的 `category=thought_level` / `type=select`（缺类别仅兼容 `id=effort`），值 / 名称 / 说明保留 Agent 原文，`default` 是普通档位不是清空；未声明时芯片隐藏且不占位。切换走 `session/set_config_option`，确认前不改当前值。**OpenCode 2.3.2 不会跨模型切换或新会话记住档位**（实测 A→B→A 与新会话都回 `default`），偏好必须由客户端按 Agent + 模型写入 `settings.json`，并且只在 `session/new` 与模型切换后补写；`session/load` 以 Agent 返回值为准。补写失败只记 WARN，不阻断会话创建。
 - **PopoverItem 换行**（2026-11-19，HB-051）：Button 外壳保留交互语义，内部 FFlex.row 分配侧边与可伸缩文字列，描述使用换行 Label；`getContentBias()` 在描述显示时返回 HORIZONTAL，让父布局先定宽再测高。不再固定扣除未显示的图标 / 勾选宽度，也不固定描述最小换行宽度。组件回归覆盖动态侧边内容与 180 / 240 / 336px 宽度。
 - **OpenCode 模式确认时序**（2026-11-19，HB-050）：实测提供 Build / Plan；set_config_option 响应可能仍是旧 currentValue，后续 config_option_update 才是新值。请求期间收到的配置通知不能被 worker 的旧响应覆盖。离线回归与无提示词真实 Build → Plan → Build 已通过。
 - **`session/prompt`**：`prompt` 必须是内容块数组，例如 `[{"type":"text","text":"..."}]`；结果返回 `stopReason`。**它没有客户端截止时间**：回合时长由模型与工具决定，固定超时只会让本地 future 失败而不会终止 Agent，必须靠 `session/cancel` 或连接关闭结束（2026-11-13 实测日志，HB-043）。

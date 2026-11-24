@@ -8,11 +8,13 @@ import com.fablecode.attachment.ImageAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
+import com.fablecode.session.SessionThoughtLevel;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FFileChip;
 import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextShimmer;
 import com.fableui.ui.layout.FFlex;
@@ -155,6 +157,29 @@ public final class SessionPane extends VBox {
 
   /** 模型选择浮层。 */
   private final FPopover modelPopover = new FPopover();
+
+  /** 思考强度选择器；Agent 未声明 thought_level 时整枚隐藏。 */
+  private final FButton effortChip = new FButton();
+
+  /** 思考强度浮层。 */
+  private final FPopover effortPopover = new FPopover();
+
+  /** Agent 为当前模型声明的思考强度；空列表表示该模型不支持。 */
+  private List<SessionThoughtLevel> availableThoughtLevels = List.of();
+
+  /** Agent 最后确认的思考强度值。 */
+  private String currentThoughtLevel = "";
+
+  /** 思考强度确认前锁定芯片与发送。 */
+  private boolean effortChangePending;
+
+  /** 用户选择思考强度动作；值保持 Agent 原文。 */
+  private Consumer<String> onThoughtLevelSelected = value -> {};
+
+  /** 注册思考强度切换回调。 */
+  public void setOnThoughtLevelSelected(Consumer<String> handler) {
+    onThoughtLevelSelected = handler == null ? value -> {} : handler;
+  }
 
   /** 当前模型 id（不翻译，来自 Agent 声明）；未连接时为空串，芯片隐藏。 */
   private String modelName = "";
@@ -388,22 +413,23 @@ public final class SessionPane extends VBox {
     agentChip.getStyleClass().addAll("fx-chip-button", "fx-agent-chip");
     modeChip.getStyleClass().addAll("fx-chip-button", "fx-mode-chip");
     modelChip.getStyleClass().addAll("fx-chip-button", "fx-model-chip");
+    effortChip.getStyleClass().addAll("fx-chip-button", "fx-effort-chip");
     composerLoadingLabel.getStyleClass().add("fx-composer-loading");
-    // 原型 .btn-chip 的箭头是 SVG chevron-down，不是文本尖括号；三个芯片统一用 graphic 承载内容
-    for (FButton chip : new FButton[] {agentChip, modelChip, modeChip}) {
+    // 原型 .btn-chip 的箭头是 SVG chevron-down，不是文本尖括号；芯片统一用 graphic 承载内容
+    for (FButton chip : new FButton[] {agentChip, modelChip, effortChip, modeChip}) {
       chip.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
     }
 
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
     // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
     for (javafx.scene.control.Control fixed : new javafx.scene.control.Control[] {
-        agentChip, modeChip, modelChip, attach, send, stop}) {
+        agentChip, modeChip, modelChip, effortChip, attach, send, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
     hint.setMinWidth(0);
 
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    bar.add(composerLoadingLabel, agentChip, modelChip, modeChip, hint, FFlex.spacer(),
+    bar.add(composerLoadingLabel, agentChip, modelChip, effortChip, modeChip, hint, FFlex.spacer(),
         attach, buildContextMeter(), send, stop);
     bar.getStyleClass().add("fx-composer-bar");
 
@@ -854,6 +880,8 @@ public final class SessionPane extends VBox {
         .onBeforeShow(this::rebuildPickers);
     modelPopover.group("composer").attach(modelChip, FPopover.Placement.ABOVE)
         .onBeforeShow(this::rebuildPickers);
+    effortPopover.group("composer").attach(effortChip, FPopover.Placement.ABOVE)
+        .onBeforeShow(this::rebuildPickers);
 
     rebuildDetails();
     rebuildPickers();
@@ -921,6 +949,21 @@ public final class SessionPane extends VBox {
     modelFoot.getStyleClass().add("fx-model-foot");
     modelFoot.setWrapText(true);
     modelPopover.addNode(modelFoot);
+
+    effortPopover.clear();
+    effortPopover.width(240);
+    effortPopover.addTitle(I18n.get(I18nKeys.UI_COMPOSER_EFFORT_TITLE));
+    for (SessionThoughtLevel level : availableThoughtLevels) {
+      PopoverItem item = effortPopover.addItem(level.name(), null, () -> selectThoughtLevel(level.value()))
+          .checked(level.value().equals(currentThoughtLevel));
+      if (!level.description().isBlank()) {
+        item.description(level.description());
+      }
+    }
+    Label effortFoot = new Label(I18n.get(I18nKeys.UI_COMPOSER_EFFORT_FOOT));
+    effortFoot.getStyleClass().add("fx-effort-foot");
+    effortFoot.setWrapText(true);
+    effortPopover.addNode(effortFoot);
   }
 
   /**
@@ -958,7 +1001,7 @@ public final class SessionPane extends VBox {
     // 没有工作区时不创建 ACP 会话，发送必须禁掉，避免 Agent 用错 cwd。
     // Agent / 模型 / 权限还在加载时也不能发：模式未确认就发送会落到默认档位。
     boolean canSend = workspaceReady && !restoring && !composerLoading && !modeChangePending
-        && (idle || failed);
+        && !effortChangePending && (idle || failed);
     boolean showSend = !running || restoring;
 
     send.setVisible(showSend);
@@ -975,6 +1018,7 @@ public final class SessionPane extends VBox {
     agentChip.setDisable(running || !workspaceReady);
     modeChip.setDisable(running || restoring || !workspaceReady || modeChangePending);
     modelChip.setDisable(running || !workspaceReady);
+    effortChip.setDisable(running || restoring || !workspaceReady || effortChangePending);
   }
 
   /**
@@ -1050,7 +1094,8 @@ public final class SessionPane extends VBox {
   /** 状态 / Agent / 模型 / 模式 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
   private void updateComposerPresentation() {
     String signature = state + "|" + restoring + "|" + workspaceReady + "|" + agentName + "|"
-        + modelName + "|" + availableModes + "|" + currentMode + "|" + modeChangePending + "|" + agentActivity
+        + modelName + "|" + availableThoughtLevels + "|" + currentThoughtLevel + "|" + effortChangePending
+        + "|" + availableModes + "|" + currentMode + "|" + modeChangePending + "|" + agentActivity
         + "|" + activityPhrase + "|" + composerLoading + "|" + contextUsed + "|" + contextSize;
     if (signature.equals(composerSignature)) {
       return;
@@ -1073,7 +1118,7 @@ public final class SessionPane extends VBox {
             };
     hint.setText(hintText);
 
-    // 加载期间整行只剩一行流光文字：四个组件（Agent / 模型 / 权限 / 上下文）都还没有可信值。
+    // 加载期间整行只剩一行流光文字：Agent / 模型 / 思考强度 / 权限 / 上下文都还没有可信值。
     boolean showLoading = composerLoading && workspaceReady;
     composerLoadingLabel.setText(showLoading ? composerLoadingText() : "");
     composerLoadingLabel.setVisible(showLoading);
@@ -1095,8 +1140,8 @@ public final class SessionPane extends VBox {
     metaLabel.setVisible(hasAgent);
     metaLabel.setManaged(hasAgent);
 
-    // Agent / 模型使用占位文案；模式只有在 Agent 实际声明列表后才显示。
-    // 加载期间三个芯片整体隐藏，由加载行独占左侧。
+    // Agent / 模型使用占位文案；思考强度与模式只在 Agent 实际声明后显示。
+    // 加载期间各芯片整体隐藏，由加载行独占左侧。
     String agentLabel = hasAgent ? agentName : I18n.get(I18nKeys.UI_SESSION_AGENT_UNKNOWN);
     agentChip.setGraphic(chipContent(agentLabel, null));
     agentChip.setAccessibleText(agentLabel);
@@ -1112,6 +1157,14 @@ public final class SessionPane extends VBox {
     modelChip.setAccessibleText(modelLabel);
     modelChip.setVisible(!showLoading);
     modelChip.setManaged(!showLoading);
+    String effortLabel = availableThoughtLevels.stream()
+        .filter(level -> level.value().equals(currentThoughtLevel)).map(SessionThoughtLevel::name)
+        .findFirst().orElse(currentThoughtLevel);
+    effortChip.setGraphic(chipContent(effortLabel, null));
+    effortChip.setAccessibleText(effortLabel);
+    boolean showEffort = !showLoading && !availableThoughtLevels.isEmpty();
+    effortChip.setVisible(showEffort);
+    effortChip.setManaged(showEffort);
     String modeLabel = availableModes.stream().filter(mode -> mode.id().equals(currentMode))
         .map(SessionMode::name).findFirst().orElse(currentMode.isBlank()
             ? I18n.get(I18nKeys.UI_CHAT_MODE_PICKER) : currentMode);
@@ -1517,6 +1570,37 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 回填 Agent 为当前模型声明的思考强度与确认值。
+   *
+   * <p>
+   * 空列表表示当前模型不支持，芯片隐藏且不占位；切换模型后完全以 Agent 返回为准，
+   * 不保留上一模型的档位。
+   * </p>
+   *
+   * @param levels  可选档位
+   * @param current 当前值；未知值原样显示
+   */
+  public void setThoughtLevels(List<SessionThoughtLevel> levels, String current) {
+    availableThoughtLevels = levels == null ? List.of() : List.copyOf(levels);
+    currentThoughtLevel = current == null ? "" : current;
+    effortChangePending = false;
+    effortPopover.hide();
+    rebuildPickers();
+    updateComposer();
+  }
+
+  /** 用户选择只发出意图，当前值等待 Agent 确认后回填。 */
+  void selectThoughtLevel(String value) {
+    if (effortChangePending || restoring || state == SessionState.RUNNING || state == SessionState.WAITING
+        || state == SessionState.WAITING_QUESTION || !workspaceReady
+        || availableThoughtLevels.stream().noneMatch(level -> level.value().equals(value))
+        || value.equals(currentThoughtLevel)) return;
+    effortChangePending = true;
+    updateComposer();
+    onThoughtLevelSelected.accept(value);
+  }
+
+  /**
    * 订阅模式选择；调用方负责写回 Agent。
    *
    * @param callback 回调；{@code null} 表示取消订阅
@@ -1536,6 +1620,15 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 取 Agent 已确认的当前思考强度值。
+   *
+   * @return 档位值；未声明时为空串
+   */
+  public String currentThoughtLevel() {
+    return currentThoughtLevel;
+  }
+
+  /**
    * 永久销毁会话页：解除浮层的场景过滤器与触发绑定，避免场景强引用整棵会话树。
    */
   public void dispose() {
@@ -1543,6 +1636,7 @@ public final class SessionPane extends VBox {
     detailsPopover.dispose();
     agentPopover.dispose();
     modePopover.dispose();
+    effortPopover.dispose();
   }
 
   /**

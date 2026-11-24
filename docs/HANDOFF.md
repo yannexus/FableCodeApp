@@ -1,5 +1,25 @@
 # FableCode 交接报告
 
+## 思考强度选择（Effort，2026-11-24）
+
+- 需求：模型思考强度此前没有实现。OpenCode 在 `session/new` 的 `configOptions` 中按当前模型声明 `category=thought_level` 的 select（真实值 `low` / `high` / `max` / `default`，外加 `id=effort`），客户端需要展示并允许切换。探针还确认：OpenCode **不会**在模型切换或新会话时记住用户档位，切回旧模型会回到 `default`，所以偏好必须由客户端保存。
+- 数据 / 服务：`SessionThoughtLevel` + `AcpThoughtLevelState` 解析 `thought_level`（缺 category 时兼容 `id=effort`），分组展开、值与名称保留 Agent 原文；`Event.Models` 扩展为 `(models, current, thoughtLevels, currentThoughtLevel, modes, currentMode)`，保留旧 2 参 / 4 参构造。`selectThoughtLevel(value)` 只接受声明值，走 `session/set_config_option`，确认前不改当前值；失败发 `Event.EffortChangeFailed` 并保留最后确认值。`AcpSessionService` 把 `session/new`、`session/load`、模型切换、`config_option_update` 的配置解析收敛到 `applyConfigOptions`，避免三组状态各自更新。
+- 记忆：新增 `EffortMemory`（按 Agent 配置 id + 模型），生产实现落在 `SessionController.SettingsEffortMemory`，写入 `AppSettings.efforts`（`settings.json`，上限 64，同键只留最新）。只在 `session/new` 与模型切换后补写；`session/load` 以 Agent 返回值为准；补写失败只记 WARN，不阻断会话创建。
+- UI：`SessionPane` 新增独立 `fx-effort-chip` / `fx-effort-pop`，顺序 `Agent · Model · Effort · Mode · Context · Send`；未声明时 `visible=false + managed=false`，未知当前值原样显示；确认前禁用芯片与 Send，失败恢复可操作并插入系统错误行。切换 Agent 清空旧档位。i18n 新增 `ui.composer.effort_title` / `ui.composer.effort_foot` / `ui.chat.effort_change_failed`，两份资源同步。
+- 规格 / 原型：`docs/DESIGN.md` §6.5 + §6.4 的配置替换说明；`docs/UI_DESIGN.md` §6.3（芯片顺序、加载态）与 §7.3.1；`.mem/DOC-REVISIONS.md` 两条。原型 `design/ui-prototype.html` 增加 Effort 芯片 / 浮层，`design-06-agent-picker.js`、`design-01-conversation.js`、`design-04-conversation.css` 同步；预览新增 `effort-picker` 场景与 `PreviewFixtures.thoughtLevels()`。
+- 验证：定向 `AcpSessionServiceTest`（26 项，含解析 / 切换 / 失败 / 新会话与模型切换补写）、`SessionEffortPickerTest`（2 项）、`SettingsStoreTest`（13 项，含记忆往返与上限）、`I18nTest`（5 项）全部通过；`check-i18n.ps1`、`node --check` 通过；`effort-picker` 离屏截图 `target/smoke/effort-20261124/effort-100/125/150.png` 确认芯片顺序、浮层标题 / 勾选 / 脚注与三档缩放。未跑全量测试，未做真窗口人工走查与浅色主题。改动未提交、未推送，等待用户确认。
+
+## question 工具返工（2026-11-24）
+
+- 背景：上一轮 `question` 工具只做了协议往返和离屏 fixture，协议测试把 schema 写成「每字段 `required: true`」，与 OpenCode 真实报文不符；`acp-2026-11-24.log` 中没有任何 `elicitation/create`，说明没有真正端到端触发过。代码复核发现三个实际缺陷。
+- ① 必填解析：JSON Schema 的 `required` 在根节点且为数组（OpenCode `opencode.exe` 构造 `requestedSchema` 时写 `required: f.filter(E=>E.required).map(E=>E.key)`），旧代码读 `property.path("required").asBoolean(false)`，永远 false，导致必填 / `minItems` 全部失效。`AcpSessionService.parseQuestionFields` 改为先读根级数组，字段布尔值仅作兼容后备。
+- ② Answer 解禁：`QuestionView` 的 `answer.setDisable(!isComplete())` 只在构造时执行一次，选中选项 / 输入自定义文本后不会重算。现在持有 `answerButton`，选项切换、自定义文本变化都调用 `refreshAnswer()`；多选按「已选数量 + 自定义算一项」对照 `max(1,minItems)`。
+- ③ 自定义答案：`collectAnswer()` 旧逻辑是「有选项就丢掉自定义 / 有自定义就丢掉选项」，与 OpenCode 的合并语义相反（单选 custom 覆盖选项，多选 custom 追加到数组）。现在同时写入 `key` 与 `key_custom`。
+- ④ 自由文本键：无选项的自由文本字段没有 `_custom` 派生键，旧 `collectAnswer()` 却把文本写到 `<key>_custom`，Agent 拿不到 `key`。现在无选项字段写 `key`，只有「有选项 + 允许自定义」才写 `<key>_custom`；多选自由文本按单元素数组回传。
+- 附带：`QuestionOption` 增加 `description`，字段说明渲染为正文、选项说明挂 tooltip；提问排队数改由 `AcpClient.pendingQuestionCount` 统计；`SessionController.answerQuestion` 检查服务层返回值，已取消时显示 `Cancelled` 而不是 `Answered`。
+- 验证：新增 `QuestionViewTest` 7 项（必填单选 / 必填自由文本 / 自由文本回传到字段键 / 选项 + 自定义同时回传 / 多选自定义追加 / 多选 minItems / 可选多选 minItems）；`AcpQuestionFlowTest` 增至 7 项，改用根级 `required` 并覆盖旧布尔形态；定向测试 `AcpQuestionFlowTest,QuestionViewTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest,I18nTest` 全部通过。全量 `mvn -o test`（fableui + app）340 项通过 / 4 项跳过（`OpenCodeAcpLiveTest` 需真实 Agent 环境）。`question` 场景离屏回归截图 `target/smoke/question-fix-20261124/question-100/125/150.png`（1424 / 1780 / 2136 宽）。未做真实 OpenCode question 端到端触发、真窗口人工走查与浅色主题。
+- 文档补齐：`.mem/DOC-REVISIONS.md` 补 UI_DESIGN §7.4 与 DESIGN §8.3 的 2026-11-24 两条（首版 + 返工）；`docs/HARD-BUGS.md` 新增 HB-059；`docs/DESIGN.md` / `docs/UI_DESIGN.md` / `.mem/MEMORY.md` / `.mem/2026-11-24.md` / `.agents/TODO.md` 同步。
+
 ## session 中 question 工具（ACP elicitation，2026-11-24）
 
 - 需求：OpenCode 的 `question` 工具在 FableCode 会话里完全没有呈现——Agent 在 `initialize` 阶段没有看到客户端的 `elicitation.form` 能力，发起 `elicitation/create` 后收到 METHOD_NOT_FOUND，最终按「无法展示」取消提问。本次把「Agent 向用户提问」作为独立于权限审批的往返接入会话流。
@@ -7,7 +27,7 @@
 - 服务层：`AcpSessionService` 新增 `Event.QuestionAsked`，把表单 schema 解析为 UI 字段（选项 / 自定义 `_custom` 派生键 / 多选 `minItems`），阻塞等待 `answerQuestion(requestId, content)` / `cancelQuestion(requestId)`；取消与关闭批量唤醒等待者；记录最后一次工具名用于提问块的工具上下文。
 - UI：`ConversationItem` 扩展 `QuestionRequest` / `QuestionResult`，行内问题块与收起结果行复用 `fx-approval-*` 视觉（`QuestionView`，新增 `QUESTION` 图标）。字段选项按钮支持单选 / 多选，自定义答案框对应 `_custom` 键；必填未作答时 Answer 禁用。`WorkbenchModel` 新增 `WAITING_QUESTION` 生命周期 / 活动阶段，输入器、页签与状态文案区分「等审批」与「等回答」；会话头提供 Review question 跳转。`SessionTranscriptStore` 保存提问结果，重启后未决提问按「已取消」保留一行事实。
 - 规格 / 原型：`docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §7；原型 `design/ui-prototype.html` 增加 Inline question 场景，`design-00/01/02/08` 脚本与 `design-07-modal.css` 同步。
-- 验证：新增 `AcpQuestionFlowTest`（能力声明、回答回传、取消回传、参数校验、schema 解析）；`AcpSessionServiceTest` 客户端工厂改六参；`workbench` 新增离屏预览场景 `question`（`PreviewFixtures.question()` + `scripts/preview-ui.ps1`）；定向测试 `AcpQuestionFlowTest,I18nTest,AcpPermissionFlowTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest` 通过，`mvn compile`、`check-i18n.ps1`、`node --check`、`git diff --check` 通过；离屏截图 `target/smoke/question-20261124/question-100/125/150.png`（1424/1780/2136 宽）与审批回归图 `permission-100.png`。未跑全量 / 真窗人工走查 / 浅色主题，未提交，等待用户确认。
+- 验证：新增 `AcpQuestionFlowTest`（能力声明、回答回传、取消回传、参数校验、schema 解析）；`AcpSessionServiceTest` 客户端工厂改六参；`workbench` 新增离屏预览场景 `question`（`PreviewFixtures.question()` + `scripts/preview-ui.ps1`）；定向测试 `AcpQuestionFlowTest,I18nTest,AcpPermissionFlowTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest` 通过，`mvn compile`、`check-i18n.ps1`、`node --check`、`git diff --check` 通过；离屏截图 `target/smoke/question-20261124/question-100/125/150.png`（1424/1780/2136 宽）与审批回归图 `permission-100.png`。未跑全量 / 真窗人工走查 / 浅色主题，未提交，等待用户确认。**上节的 required / Answer / 自定义答案缺陷与返工见本文顶部「question 工具返工」。**
 
 ## 输入器文件附件（2026-11-23）
 

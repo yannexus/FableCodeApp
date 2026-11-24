@@ -10,6 +10,12 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-24（思考强度 Effort）：§6.3 新增独立 `Effort` 芯片（模型之后、模式之前）与五项加载态；新增 §7.3.1：列表来自 `category=thought_level`，名称 / 值 / 说明保留 Agent 原文，未声明时隐藏且不占位，确认前禁用芯片与 Send，失败保留确认值，按 Agent + 模型记住并只在新建会话 / 模型切换后补写。理由：模型思考强度是用户可见的当前模型能力，不实现会让用户无法选择档位；权衡：不写死 Low / High / Max，不以本地偏好覆盖 `session/load` 的历史会话值。
+
+- 2026-11-24（行内提问块 · 补记）：§7.4 新增 question 工具 / ACP elicitation 的界面规格：复用审批块视觉，字段按协议选项渲染，自定义答案以 `<key>_custom` 回传，必填未作答时 Answer 禁用，`WAITING_QUESTION` 与等待审批分列，重启后未决提问按已取消保留。理由：OpenCode 的 `question` 工具此前没有客户端能力声明，Agent 直接取消；本轮把它接成独立于权限审批的往返。权衡：字段文案全部保留 Agent 原文，应用只负责标题 / 按钮 / 提示；首期只承诺字符串与多选字段。
+
+- 2026-11-24（行内提问块返工 · 补记）：§7.4 修正为「必填来自 schema 根级 `required` 数组；Answer 随每次选项 / 自定义输入实时重算；有选项时自定义答案与字段答案同时回传；无选项自由文本的答案写字段键本身（不得写成 `<key>_custom`）；字段说明正文展示、选项说明挂 tooltip」。理由：首版把 `required` 当字段布尔、Answer 只在构造时算一次，且自定义答案与选项二选一、自由文本还把答案写到派生键；真实 OpenCode 从未触发过提问，测试夹具又写错了 schema 形状。权衡：兼容字段布尔旧形态；`number` / `integer` / `boolean` 仍按自由文本处理，不作为标准能力承诺。
+
 - 2026-11-23（输入器文件附件）：§6.1 明确用户消息的图片缩略图与文件 chip 位于正文之前（图片在前）；§6.3 把「首期不支持拖拽文件到输入框」改为「附件与剪贴板图片」：回形针按钮 + 拖拽 + 剪贴板文件列表，图片走现有链路，其余文件只发 `resource_link`；单条 4 张图片 + 8 个文件，目录拒绝、重复去重，文件 chip 高 26 / 文件名 160 / 14px BARE 删除角标，拖拽覆盖层主色 18% + 虚线框；Agent 不支持图片时图片文件降级为文件引用。理由：用户确认扩展到普通文件；权衡：不复制 / 不内嵌内容，Agent 自行读取，避免大文件与协议性能问题。
 
 - 2026-11-23（工具汇总与底部短语收敛）：§6.2 汇总行运行中不再在计数后追加 `Running`（总行扫光与底部活动行已经表达运行），排队且无运行工具时保留 `Queued`；底部活动行的命令短语 `Running command` 改为 `Running...`，标题栏共用同一短语。理由：用户反馈 `ran 1 command, edited 1 file · Running` 与底部 `Running command` 重复，且 `Running command` 读起来像「正在运行的命令」。权衡：标题栏与活动行仍共用一个短语，保持同一状态只有一处叫法；编辑 / 读取仍保留具体短语。
@@ -325,6 +331,12 @@
   + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fableui-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 
 ## docs/DESIGN.md
+
+- 2026-11-24（思考强度 Effort）：§6.4 的 `config_option_update` 说明补上思考强度；新增 §6.5：思考强度取 `category=thought_level`（兼容 `id=effort`），值 / 名称保持 Agent 原文，`default` 是普通档位，切换走 `session/set_config_option` 并等待确认，按 Agent + 模型记忆到 `settings.json`，只在 `session/new` 与模型切换后补写，`session/load` 以 Agent 为准，补写失败不阻断会话创建。理由：OpenCode 会按当前模型声明 effort，且实测不会跨模型或新会话记忆用户选择；客户端需要自己保存偏好。权衡：不硬编码档位枚举，不把本地偏好写回历史会话。
+
+- 2026-11-24（question 工具 / ACP elicitation · 补记）：§8.3 新增「提问」段：客户端声明 `elicitation.form=true`，Agent 以 `elicitation/create` 发 `requestedSchema`；服务层转字段并阻塞等待 `answerQuestion` / `cancelQuestion`；提交 `accept + content`，取消回非 accept；`WAITING_QUESTION` 与 `WAITING_APPROVAL` 分列。理由：OpenCode 的 question 工具走表单 elicitation，不是权限审批，必须单独建模。权衡：首期只支持字符串与多选；提问线程独立于协议读线程，取消 / 关闭必须批量唤醒。
+
+- 2026-11-24（question 工具返工 · 补记）：§8.3 明确 `required` 是 JSON Schema **根节点数组**（兼容字段布尔旧形态）、有选项时 `<key>_custom` 与字段答案同时回传、无选项自由文本直接写字段键、OpenCode 对单选 / 多选的合并语义（覆盖 / 追加），并登记 `number` / `integer` / `boolean` 暂按文本处理的边界。理由：首版按字段布尔解析 required，导致必填与 minItems 全部失效；自由文本答案还被写到不存在的 `<key>_custom`；真实 Agent 的 schema 形状来自 `opencode.exe` 的 `requestedSchema` 构造代码，而非测试夹具。权衡：不引入类型化控件，避免在首期扩大表单组件范围。
 
 - 2026-11-23（输入器文件附件）：§6.3 把持久化说明从「图片附件引用」改为「图片附件引用 + 文件引用元数据」；新增「文件引用」条：回形针 / 拖拽 / 剪贴板文件列表统一做路径级校验（目录拒绝、去重、≤8），发送顺序 `text` → `image` → `resource_link`，文件只带 URI / 名称 / 可选 MIME / 大小 / title，`resource_link` 不做能力门控，Agent 不支持图片时图片文件降级为文件引用。理由：ACP baseline 已支持 `resource_link`，无需复制内容即可让 Agent 读取工作区文件；权衡：不内嵌内容，路径在工作区外时依赖 Agent 的本机读取权限，快照只存元数据，文件删除后仅显示不可用。
 

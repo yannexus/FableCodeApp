@@ -1,5 +1,25 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-060 自由文本提问的答案写到 `<key>_custom`：无选项字段根本没有派生键
+
+- **类型**：协议 → UI 映射 / 表单提交键（同类：HB-059 同一轮的行内提问块缺陷）。
+- **现象**：无选项的自由文本提问（例如让用户填一个名字）能输入、也显示 `Answered`，但 Agent 收不到答案；会话记录里只有 `name_custom`，没有 `name`。
+- **排查过程**：HB-059 修完后逐个字段核对 `collectAnswer()`，发现自由文本字段走的是「自定义答案」分支。对照本机 `opencode.exe`（v2.3.2）的 `requestedSchema` 生成代码：`qs(e)` 为 `e.type==="multiselect" || e.options!==undefined`，只有 `qs(e)` 为真且 `e.custom` 时才生成 `ea()` 派生字段 `<key>_custom`；`{type:"string"}` 且没有 `options` 的普通字段只有 `key` 本身。现有测试只断言「输入后 Answer 解禁」，没有断言提交内容，因此漏过。
+- **根因**：`FieldUi` 用同一个「有自定义文本」状态同时表示两种语义——选项字段的自定义答案（键 `<key>_custom`）与无选项字段的自由文本（键 `key`），`collectAnswer()` 一律写 `_custom`。
+- **解法**：`collectAnswer()` 只在「有选项 + 有文本」时写 `<key>_custom`；无选项自由文本写 `key`；多选自由文本按单元素数组写 `key`。`answered()` 的文本计数逻辑不变。`hasCustomAnswer()` 更名 `hasText()`，避免再次混淆语义。
+- **验证**：`QuestionViewTest` 增至 7 项，新增「自由文本回传到字段键（且不含 `_custom`）」「多选自定义答案追加」「可选多选仍校验 minItems」；`AcpQuestionFlowTest` 7 项；定向与全量 `mvn -o test`（340 项通过 / 4 项跳过）均通过。
+- **教训**：UI 测试不能只断言控件状态（禁用 / 解禁），必须断言**提交出去的 JSON 键与值**；同一个布尔状态承载两种协议语义时，命名要能区分「自由文本」与「派生自定义键」。
+
+## HB-059 行内提问块无法正确作答：根级 required 被按字段布尔解析 + Answer 只在构造时解禁
+
+- **类型**：协议 → UI 映射 / 表单校验（同类：HB-050 旧响应覆盖通知、HB-046 伪类命中子树）。
+- **现象**：`question` 工具的行内提问块能显示，但必填字段空着也能提交；多选 `minItems` 不生效。把 required 修正后又会暴露第二个问题：必填单选题选中选项后 Answer 仍然禁用，题目永远提交不了。另有自定义答案与已选选项二选一、会被静默丢弃。
+- **排查过程**：本轮测试全绿，但真实 OpenCode 从未触发过 `elicitation/create`（`acp-2026-11-24.log` 无记录），只拍了离屏 fixture。直接读本机 `opencode.exe`（v2.3.2）里生成 `requestedSchema` 的代码才看到真实形状：`return {type:"object", properties:…, required: f.filter(E=>E.required).map(E=>E.key)}`——`required` 在**根节点**，是数组；`minItems` 由 `e.required ? Math.max(e.minItems??0,1) : e.minItems` 生成。FableCode 解析的是 `property.path("required").asBoolean(false)`，所以永远 false。现有 `AcpQuestionFlowTest` 的 schema 也写成每字段 `required:true`，把错误形状固化进了测试。Answer 侧用临时离屏探针复现：必填单选题初始 disabled，点击选项后 `answer.isDisabled()` 仍为 true——`answer.setDisable(!isComplete())` 只在 `foot()` 构造时执行一次，`FieldUi.refresh()` 只改选项样式。
+- **根因**：①把 JSON Schema 的根级 `required` 数组当成了字段布尔；②表单控件的可用状态没有订阅字段变化，校验只做了一次；③自定义答案的收集逻辑写成 `if 选项非空 … else if 自定义非空`，而 ACP / OpenCode 的语义是两者同时回传、由 Agent 合并（单选 custom 覆盖，多选 custom 追加）。
+- **解法**：`AcpSessionService.parseQuestionFields` 先读根节点 `required` 数组建集合，字段布尔值仅作兼容后备；`QuestionView` 持有 `answerButton`，每次选项切换 / 自定义输入都调 `refreshAnswer()` 重算；`answered()` 对多选按「已选数量 + 自定义算一项」对照 `max(1,minItems)`，单选取自定义或选中值；`collectAnswer()` 同时写入 `key` 与 `key_custom`（自由文本键的后续修正见 HB-060）。顺带把字段说明渲染为正文、选项说明挂 tooltip，`QuestionOption` 增加 `description`；提问排队数改由 `AcpClient.pendingQuestionCount` 统计。
+- **验证**：新增 `QuestionViewTest` 7 项（必填单选 / 必填自由文本 / 自由文本回传到字段键 / 选项 + 自定义同时回传 / 多选自定义追加 / 多选 minItems / 可选多选 minItems）；`AcpQuestionFlowTest` 增至 7 项，改用根级 `required` 并覆盖旧布尔形态；相关定向测试 `AcpQuestionFlowTest,QuestionViewTest,AcpSessionServiceTest,SessionTranscriptStoreTest,ConversationActivityTest,ApprovalModelTest,I18nTest` 全部通过；全量 `mvn -o test` 340 项通过 / 4 项跳过。未做真实 OpenCode 的 question 端到端触发，也未做真窗口 / 浅色主题走查。
+- **教训**：协议测试要拿**真实 Agent 的原始报文**当夹具，不能照着实现反推 schema；「构造时算一次」的校验在任何可交互表单里都是 bug；多来源答案（选项 + 自定义）要先确认下游的合并语义，再决定是覆盖还是追加。
+
 ## HB-058 静止的工具行被流光染色：布局监听绕过 active，停止时又只还原一个目标
 
 - **类型**：视觉 / 动效状态（同类：HB-056 统一流光基色、HB-049 选择器特异性、HB-046 伪类命中子树）。

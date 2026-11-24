@@ -185,9 +185,10 @@
     -fx-text-fill: -fx-fableui-text-warning;
 }
 
-/* 模式与模型浮层共用的底部说明。 */
+/* 模式、模型与思考强度浮层共用的底部说明。 */
 .fx-mode-foot,
-.fx-model-foot {
+.fx-model-foot,
+.fx-effort-foot {
     -fx-padding: 6 8;
     -fx-font-size: 10.5px;
     -fx-text-fill: -fx-fableui-text-placeholder;
@@ -376,6 +377,11 @@
 .fx-approval-field-title {
     -fx-text-fill: -fx-fableui-text-secondary;
     -fx-font-size: 12.5px;
+}
+
+.fx-approval-field-description {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 12px;
 }
 
 .fx-approval-field-options {

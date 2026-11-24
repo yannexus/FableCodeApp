@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -191,20 +192,23 @@ class AcpQuestionFlowTest {
     }
 
     /**
-     * schema → UI 字段：选项、自定义标记、多选约束都要保留。
+     * schema → UI 字段：根级 required、选项、自定义标记、多选约束与说明都要保留。
      */
     @Test
     void parsesRequestedSchema() throws Exception {
-        JsonNode schema = MAPPER.createObjectNode()
-                .set("properties", MAPPER.readTree("""
-                        {
-                          "choice": {"type":"string","title":"Pick one","required":true,
-                            "oneOf":[{"const":"a","title":"A"},{"const":"b","title":"B"}]},
-                          "choice_custom": {"type":"string","title":"Pick one (other)"},
-                          "tags": {"type":"array","title":"Pick tags","required":true,"minItems":2,
-                            "items":{"anyOf":[{"const":"x","title":"X"},{"const":"y","title":"Y"}]}}
-                        }
-                        """));
+        com.fasterxml.jackson.databind.node.ObjectNode schema = MAPPER.createObjectNode();
+        schema.putArray("required").add("choice").add("tags");
+        schema.set("properties", MAPPER.readTree("""
+                {
+                  "choice": {"type":"string","title":"Pick one","description":"Choose exactly one",
+                    "oneOf":[{"const":"a","title":"A","description":"Option A"},
+                             {"const":"b","title":"B","description":"Option B"}]},
+                  "choice_custom": {"type":"string","title":"Pick one (other)"},
+                  "tags": {"type":"array","title":"Pick tags","minItems":2,
+                    "items":{"anyOf":[{"const":"x","title":"X","description":"Tag X"},
+                                      {"const":"y","title":"Y"}]}}
+                }
+                """));
 
         List<AcpSessionService.QuestionField> fields = AcpSessionService.parseQuestionFields(schema);
 
@@ -212,11 +216,35 @@ class AcpQuestionFlowTest {
         assertEquals("choice", fields.get(0).key());
         assertTrue(fields.get(0).custom());
         assertTrue(fields.get(0).required());
+        assertEquals("Choose exactly one", fields.get(0).description());
         assertEquals(2, fields.get(0).options().size());
+        assertEquals("Option A", fields.get(0).options().get(0).description());
         assertEquals("tags", fields.get(1).key());
         assertEquals("multiselect", fields.get(1).type());
+        assertTrue(fields.get(1).required());
         assertEquals(2, fields.get(1).minItems());
         assertEquals(2, fields.get(1).options().size());
+        assertEquals("Tag X", fields.get(1).options().get(0).description());
+    }
+
+    /**
+     * 兼容字段级 required 布尔值（早期实现 / 第三方 Agent 的非标准形态）。
+     */
+    @Test
+    void parsesLegacyPerPropertyRequired() throws Exception {
+        JsonNode schema = MAPPER.createObjectNode()
+                .set("properties", MAPPER.readTree("""
+                        {
+                          "choice": {"type":"string","title":"Pick one","required":true,
+                            "oneOf":[{"const":"a","title":"A"}]},
+                          "note": {"type":"string","title":"Note"}
+                        }
+                        """));
+
+        List<AcpSessionService.QuestionField> fields = AcpSessionService.parseQuestionFields(schema);
+
+        assertTrue(fields.get(0).required());
+        assertFalse(fields.get(1).required());
     }
 
     /**

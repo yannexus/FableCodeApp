@@ -89,6 +89,28 @@ public final class PreviewFixtures {
     return MODEL_OPTIONS;
   }
 
+  /**
+   * 原型思考强度选项（不翻译）。
+   *
+   * @return 档位列表
+   */
+  public static List<com.fablecode.session.SessionThoughtLevel> thoughtLevels() {
+    return List.of(
+        new com.fablecode.session.SessionThoughtLevel("low", "Low", ""),
+        new com.fablecode.session.SessionThoughtLevel("high", "High", ""),
+        new com.fablecode.session.SessionThoughtLevel("max", "Max", ""),
+        new com.fablecode.session.SessionThoughtLevel("default", "Default", ""));
+  }
+
+  /**
+   * 原型当前思考强度。
+   *
+   * @return 档位值
+   */
+  public static String currentThoughtLevel() {
+    return "high";
+  }
+
   /** 原型上下文占用（token）。 */
   public static int contextUsed() {
     return 48_200;
@@ -290,8 +312,9 @@ public final class PreviewFixtures {
     List<ConversationItem> items = new java.util.ArrayList<>(running());
     List<QuestionField> fields = List.of(
         new QuestionField("command", "Command", "Pick the build command to run", "string",
-            List.of(new QuestionOption("compile", "mvn -q compile"),
-                    new QuestionOption("test", "mvn -q test")), true, true, 0));
+            List.of(new QuestionOption("compile", "mvn -q compile", "Compile without tests"),
+                    new QuestionOption("test", "mvn -q test", "Compile and run the test suite")),
+            true, true, 0));
     items.add(new QuestionRequest("q-1", "task", "Which build command should I run?", fields, 1));
     return List.copyOf(items);
   }

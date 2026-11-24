@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
+import com.fablecode.session.SessionThoughtLevel;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -23,11 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 输入器上下文计量与四组件加载态：
+ * 输入器上下文计量与各组件加载态：
  *
  * <ul>
  *   <li>上下文显示在 Send 左侧，已知用量是「已用 / 窗口」，未知时先流光等待、回合结束后落到 — / —；</li>
- *   <li>Agent / 模型 / 权限 / 上下文加载期间整行换成一行流光文字，芯片与计量一起收起，Send 禁用。</li>
+ *   <li>Agent / 模型 / 思考强度 / 权限 / 上下文加载期间整行换成一行流光文字，芯片与计量一起收起，Send 禁用。</li>
  * </ul>
  */
 class SessionComposerContextTest {
@@ -75,13 +76,14 @@ class SessionComposerContextTest {
         });
     }
 
-    /** 加载期间四个组件被一行流光文字替代，Send 即使有草稿也禁用；加载结束后恢复。 */
+    /** 加载期间各组件被一行流光文字替代，Send 即使有草稿也禁用；加载结束后恢复。 */
     @Test
     void loadingRowReplacesChipsAndDisablesSend() throws Exception {
         fx(() -> {
             SessionPane pane = pane();
             pane.setAgentName("OpenCode");
             pane.setModelOptions(List.of("gpt-4o"), "gpt-4o");
+            pane.setThoughtLevels(List.of(new SessionThoughtLevel("high", "High", "")), "high");
             pane.setSessionModes(List.of(new SessionMode("build", "Build", "")), "build");
             pane.setContextUsage(48_200, 200_000);
             TextArea input = (TextArea) pane.lookup(".f-text-area");
@@ -97,6 +99,7 @@ class SessionComposerContextTest {
             assertEquals(I18n.get(I18nKeys.UI_COMPOSER_LOADING_AGENT, "OpenCode"), loading.getText());
             assertFalse(pane.lookup(".fx-agent-chip").isVisible());
             assertFalse(pane.lookup(".fx-model-chip").isVisible());
+            assertFalse(pane.lookup(".fx-effort-chip").isVisible());
             assertFalse(pane.lookup(".fx-mode-chip").isVisible());
             assertFalse(pane.lookup(".fx-context-meter").isVisible());
             assertTrue(send.isDisabled(), "sending waits until metadata finishes loading");
@@ -106,6 +109,7 @@ class SessionComposerContextTest {
             assertFalse(loading.isManaged());
             assertTrue(pane.lookup(".fx-agent-chip").isVisible());
             assertTrue(pane.lookup(".fx-model-chip").isVisible());
+            assertTrue(pane.lookup(".fx-effort-chip").isVisible());
             assertTrue(pane.lookup(".fx-mode-chip").isVisible());
             assertTrue(pane.lookup(".fx-context-meter").isVisible());
             assertFalse(send.isDisabled());

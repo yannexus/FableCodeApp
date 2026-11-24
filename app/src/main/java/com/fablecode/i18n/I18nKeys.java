@@ -885,6 +885,9 @@ public final class I18nKeys {
     /** Agent 模式切换失败。 */
     public static final String UI_CHAT_MODE_CHANGE_FAILED = "ui.chat.mode_change_failed";
 
+    /** 思考强度切换失败。 */
+    public static final String UI_CHAT_EFFORT_CHANGE_FAILED = "ui.chat.effort_change_failed";
+
     // ---- 页签管理 ----
     /** 页签栏：新建会话。 */
     public static final String UI_TAB_NEW_SESSION = "ui.tab.new_session";
@@ -940,6 +943,10 @@ public final class I18nKeys {
     public static final String UI_COMPOSER_MODEL_FOOT = "ui.composer.model_foot";
     /** 输入器：尚未拿到模型列表时芯片上的占位文案（不编造模型名）。 */
     public static final String UI_COMPOSER_MODEL_UNKNOWN = "ui.composer.model_unknown";
+    /** 输入器：思考强度选择器标题。 */
+    public static final String UI_COMPOSER_EFFORT_TITLE = "ui.composer.effort_title";
+    /** 输入器：思考强度选择器脚注。 */
+    public static final String UI_COMPOSER_EFFORT_FOOT = "ui.composer.effort_foot";
     /** 输入器：空闲提示。 */
     public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
     /** 输入器：失败提示。 */

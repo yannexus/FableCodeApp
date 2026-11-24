@@ -70,6 +70,9 @@
     modelChip.disabled = running || waiting;
     modelChip.title = modelChip.disabled ? 'Stop the task to change model' : 'Model for this session';
     if (modelChip.disabled) Popover.hide(modelPop);
+    effortChip.disabled = running || waiting;
+    effortChip.title = effortChip.disabled ? 'Stop the task to change effort' : 'Effort';
+    if (effortChip.disabled) Popover.hide(effortPop);
     composerHint.textContent = failed
       ? 'Request failed · edit the message and retry'
       : waiting
