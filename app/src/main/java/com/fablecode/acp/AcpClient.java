@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletionException;
@@ -231,13 +232,34 @@ public final class AcpClient implements AutoCloseable {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(workingDirectory, "workingDirectory");
         AcpLaunchSpec spec = new AcpLaunchSpec(
-                profile.command(), profile.args(), workingDirectory, profile.env());
+                profile.command(), profile.args(), workingDirectory, environmentFor(profile));
         AcpProcessManager processManager = AcpProcessManager.start(spec, stderrConsumer);
         AcpConnection connection = new AcpConnection(
                 processManager.stdin(), processManager.stdout(), new ObjectMapper(), AcpTimeouts.REQUEST_MS);
         AcpClient client = new AcpClient(processManager, connection, updateListener, permissionHandler, questionHandler);
         connection.start();
         return client;
+    }
+
+    /**
+     * 组装 Agent 子进程环境变量：保留用户配置，并按 Agent 补上厂商必需的行为开关。
+     *
+     * <p>CodeBuddy 默认把交互工具延迟加载并包成 {@code DeferExecuteTool}，导致权限请求里的
+     * {@code rawItem.name} 不是 {@code AskUserQuestion}；其 {@code handleResolveInterruption}
+     * 只按该名字决定是否 {@code doneAsk(answers)}，答案会被静默丢弃。这里默认关闭 defer，
+     * 让提问工具以本名直接调用。用户可在 profile.env 里显式设回其它值。</p>
+     *
+     * @param profile Agent 启动定义
+     * @return 交给子进程的环境变量（不写入日志）
+     */
+    static Map<String, String> environmentFor(AgentProfile profile) {
+        Map<String, String> env = new LinkedHashMap<>(
+                profile.env() == null ? Map.of() : profile.env());
+        String command = profile.command() == null ? "" : profile.command().toLowerCase(Locale.ROOT);
+        if (command.contains("codebuddy")) {
+            env.putIfAbsent("CODEBUDDY_DEFER_TOOL_LOADING", "false");
+        }
+        return Map.copyOf(env);
     }
 
     /**
@@ -660,8 +682,9 @@ public final class AcpClient implements AutoCloseable {
         if (pendingPermissions.remove(pending.incoming().id()) == null) {
             return;
         }
-        respondPermission(pending, decision);
-        // CodeBuddy AskUserQuestion：权限决策先回，答案再走扩展方法；顺序颠倒会走 skip 分支。
+        // CodeBuddy AskUserQuestion：必须先发 resolveInterruption（带 answers），再回权限。
+        // CodeBuddy 在 resolveInterruption 里完成 doneAsk + approval；若先回 permission，
+        // 它会立刻清空 interruption，随后到达的 answers 就会因「No active interruption」被丢弃。
         AcpPermissionDecision.CodeBuddyFollowUp followUp = decision.followUp();
         if (followUp != null && !followUp.toolCallId().isBlank()) {
             try {
@@ -673,6 +696,7 @@ public final class AcpClient implements AutoCloseable {
                         e, pending.request().sessionId(), followUp.toolCallId());
             }
         }
+        respondPermission(pending, decision);
     }
 
     /**

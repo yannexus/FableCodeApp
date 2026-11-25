@@ -8,7 +8,9 @@ import java.io.InputStreamReader;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.FutureTask;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ class CodeBuddyQuestionFlowTest {
     private PipedInputStream clientToAgent;
     private AcpConnection connection;
     private AcpClient client;
+    private ExecutorService readerExecutor;
 
     @AfterEach
     void tearDown() throws IOException {
@@ -35,6 +38,7 @@ class CodeBuddyQuestionFlowTest {
         if (connection != null) connection.close();
         if (agentToClient != null) agentToClient.close();
         if (clientToAgent != null) clientToAgent.close();
+        if (readerExecutor != null) readerExecutor.shutdownNow();
     }
 
     /** 用户作答：先回权限 allow，再发 resolveInterruption(allow, answers)。 */
@@ -47,15 +51,8 @@ class CodeBuddyQuestionFlowTest {
         });
 
         writeLine(permissionRequest(30, "sess_cb", "chatcmpl-tool-q1"));
-        // 客户端先回权限响应（读取方向：client → agent）。
-        JsonNode permissionResponse = MAPPER.readTree(readLine(reader));
-        assertEquals(30L, permissionResponse.path("id").asLong());
-        assertEquals("selected",
-                permissionResponse.path("result").path("outcome").path("outcome").asText());
-        assertEquals("allow",
-                permissionResponse.path("result").path("outcome").path("optionId").asText());
-
-        // 随后客户端发 resolveInterruption 请求。
+        // CodeBuddy 在 resolveInterruption 里同时完成 doneAsk + approval，
+        // 因此必须先发扩展请求，再回权限；否则 interruption 被清空、答案丢失。
         JsonNode interruption = MAPPER.readTree(readLine(reader));
         assertEquals("_codebuddy.ai/resolveInterruption", interruption.path("method").asText());
         JsonNode params = interruption.path("params");
@@ -66,6 +63,14 @@ class CodeBuddyQuestionFlowTest {
         // Agent 回应该请求（agent → client 方向），让 awaitResult 完成。
         writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + interruption.path("id").asLong()
                 + ",\"result\":{}}");
+
+        // 随后才回权限响应（读取方向：client → agent）。
+        JsonNode permissionResponse = MAPPER.readTree(readLine(reader));
+        assertEquals(30L, permissionResponse.path("id").asLong());
+        assertEquals("selected",
+                permissionResponse.path("result").path("outcome").path("outcome").asText());
+        assertEquals("allow",
+                permissionResponse.path("result").path("outcome").path("optionId").asText());
     }
 
     /** 用户取消：权限回 reject，resolveInterruption 发 deny 且不带 answers。 */
@@ -75,17 +80,17 @@ class CodeBuddyQuestionFlowTest {
                 AcpPermissionDecision.codeBuddyQuestion("reject", request.toolCallId(), "deny", null));
 
         writeLine(permissionRequest(31, "sess_cb", "chatcmpl-tool-q2"));
-        JsonNode permissionResponse = MAPPER.readTree(readLine(reader));
-        assertEquals(31L, permissionResponse.path("id").asLong());
-        assertEquals("reject",
-                permissionResponse.path("result").path("outcome").path("optionId").asText());
-
         JsonNode interruption = MAPPER.readTree(readLine(reader));
         assertEquals("_codebuddy.ai/resolveInterruption", interruption.path("method").asText());
         assertEquals("deny", interruption.path("params").path("decision").asText());
         assertTrue(interruption.path("params").path("answers").isMissingNode());
         writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + interruption.path("id").asLong()
                 + ",\"result\":{}}");
+
+        JsonNode permissionResponse = MAPPER.readTree(readLine(reader));
+        assertEquals(31L, permissionResponse.path("id").asLong());
+        assertEquals("reject",
+                permissionResponse.path("result").path("outcome").path("optionId").asText());
     }
 
     private BufferedReader start(AcpPermissionHandler handler) throws IOException {
@@ -97,6 +102,11 @@ class CodeBuddyQuestionFlowTest {
         client = new AcpClient(null, connection, update -> {
         }, handler, AcpQuestionHandler.cancelledAll());
         connection.start();
+        readerExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "test-agent-reader-cb");
+            thread.setDaemon(true);
+            return thread;
+        });
         return new BufferedReader(new InputStreamReader(clientToAgent, StandardCharsets.UTF_8));
     }
 
@@ -106,12 +116,9 @@ class CodeBuddyQuestionFlowTest {
         agentToClient.flush();
     }
 
-    private static String readLine(BufferedReader reader) throws Exception {
-        FutureTask<String> task = new FutureTask<>(reader::readLine);
-        Thread thread = new Thread(task, "test-agent-reader-cb");
-        thread.setDaemon(true);
-        thread.start();
-        return task.get(2, TimeUnit.SECONDS);
+    private String readLine(BufferedReader reader) throws Exception {
+        Future<String> task = readerExecutor.submit(reader::readLine);
+        return task.get(5, TimeUnit.SECONDS);
     }
 
     private static String permissionRequest(long id, String sessionId, String toolCallId) {

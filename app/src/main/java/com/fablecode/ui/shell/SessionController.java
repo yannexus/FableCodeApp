@@ -141,6 +141,12 @@ final class SessionController {
     /** 本轮提示词原文；会话开始回调用它生成列表标题。 */
     private String lastPrompt = "";
 
+    /**
+     * 恢复会话时索引记录里的 Agent 显示名。恢复期间页签可能还没拿到 Started（客户端已预加载），
+     * 此时芯片 / 列表行 / 索引都不能退回默认 Agent；直到用户主动改 Agent 或发新提示词才解除固定。
+     */
+    private String restoredAgentName = "";
+
     /** 本轮已出现的工具调用；键为协议 toolCallId，顺序即首次出现顺序。 */
     private final Map<String, ToolCallEntry> toolCalls = new LinkedHashMap<>();
 
@@ -355,6 +361,8 @@ final class SessionController {
         if (isBusy()) {
             return;
         }
+        // 用户主动换 Agent：解除恢复记录的固定，后续 Started 以真实启动的 Agent 为准。
+        restoredAgentName = "";
         pane.setModelOptions(List.of(), "");
         pane.setThoughtLevels(List.of(), "");
         pane.setSessionModes(List.of(), "");
@@ -419,12 +427,14 @@ final class SessionController {
      *
      * @param sessionId 会话 ID
      * @param agentId   Agent 配置 id；空串表示用默认 Agent
+     * @param agentName 会话记录里的 Agent 显示名；恢复期间以它为准，避免退回默认 Agent
      */
-    void restore(String sessionId, String agentId) {
+    void restore(String sessionId, String agentId, String agentName) {
         if (sending || restoring || sessionId == null || sessionId.isBlank()) {
             return;
         }
         restoring = true;
+        restoredAgentName = agentName == null ? "" : agentName.trim();
         localHistoryRestored = false;
         localHistoryRendered = false;
         deferredRestoreItems.clear();
@@ -435,6 +445,11 @@ final class SessionController {
         resetToolModel();
         items.clear();
         pane.setSessionId(sessionId);
+        // 先把芯片切到记录里的 Agent，再进 RUNNING：左下角列表的就地同步 / 失败时的索引回写
+        // 都读页签当前值，晚一步就会把默认 Agent 当成会话 Agent 写回去。
+        if (!restoredAgentName.isBlank()) {
+            pane.setAgentName(restoredAgentName);
+        }
         // 历史回放是连接过程，不是可停止的任务：发送位保留但禁用，等 HistoryLoaded 再恢复。
         pane.setRestoring(true);
         // 先进入回放批处理，再切换状态：活动行从一开始就走视口底部浮层，
@@ -526,6 +541,8 @@ final class SessionController {
         }
         String text = payload.text();
         sending = true;
+        // 新一轮提示词开始：会话 Agent 可以在这一轮被用户改掉，恢复记录不再锁定芯片。
+        restoredAgentName = "";
         cancelling = false;
         // 只有图片 / 文件时给会话记录一个可展示的标题，不把附件内容写进日志。
         if (text.isBlank()) {
@@ -539,6 +556,10 @@ final class SessionController {
         } else {
           lastPrompt = text;
         }
+        // 新一轮开始就写活动时间：后续回合不会发 Started（客户端已连接），只等结束时写会让
+        // 列表在整个回合里停在旧位置。空提示词只刷新时间、保留「首条提示词」生成的标题；
+        // 首次新会话 id 尚未拿到，emitActivity 会安全跳过，由 Started / 收尾补写。
+        emitActivity(pane.agentName(), "");
         resetToolModel();
         ChatMessage userMessage = ChatMessage.user(text, now(), payload.images(), payload.files());
         items.add(userMessage);
@@ -724,7 +745,12 @@ final class SessionController {
         switch (event) {
             case AcpSessionService.Event.Started started -> {
                 pane.setImageAttachmentsSupported(service.supportsImagePrompt());
-                pane.setAgentName(started.agentName());
+                // 恢复会话以记录里的 Agent 为准：客户端可能已预加载，Started 带的是默认 Agent，
+                // 让它覆盖芯片会把列表行与 sessions.json 一起改成 codex。用户主动改 Agent / 发新
+                // 提示词时清空 restoredAgentName，之后的 Started 照常更新。
+                if (restoredAgentName.isBlank()) {
+                    pane.setAgentName(started.agentName());
+                }
                 String startedId = service.currentSessionId();
                 pane.setSessionId(startedId);
                 if (startedId != null && !startedId.isBlank()) {
@@ -1395,6 +1421,7 @@ final class SessionController {
      * @param detail     Agent / 传输层返回的原始错误信息，可为空
      */
     private void fail(String messageKey, String detail) {
+        boolean wasRestoring = restoring;
         boolean hadLocalHistory = localHistoryRendered || (restoring && localHistoryRestored);
         sending = false;
         restoring = false;
@@ -1412,7 +1439,10 @@ final class SessionController {
         }
         finalizeStreaming();
         closeToolSegment();
-        emitActivity(pane.agentName(), "");
+        // 恢复失败不算新一轮活动：不写索引、不置顶（与历史回放一致）；真实回合失败仍上报。
+        if (!wasRestoring) {
+            emitActivity(pane.agentName(), "");
+        }
         // 原生错误直接作为错误块正文，先脱敏并限长；失败态仍可编辑输入器直接重试。
         String safeDetail = detail == null ? "" : LogRedactor.redact(detail).trim();
         if (safeDetail.length() > FAILURE_DETAIL_MAX) {

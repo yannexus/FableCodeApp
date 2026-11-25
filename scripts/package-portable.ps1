@@ -1,14 +1,13 @@
 ﻿<#
-  打包 Windows 便携版（jlink 裁剪运行时 + jpackage app-image + JDK 25 AOT 缓存）。
+  打包 Windows 便携版（jlink 裁剪运行时 + jpackage app-image）。
 
   产物：dist\FableCode\FableCode.exe + runtime\ + app\
   - 运行时不依赖外部 JDK。默认不覆盖应用根目录：exe 与开发运行、CLI 一样读取
     ~/.fablecode（user.home + .fablecode）。只有显式加 -ImageLocalData 打包时，才通过
     -Dfablecode.home=$ROOTDIR 把 acp\ 与 data\ 固定在便携映像目录内。
-  - AOT 缓存（JDK 25 Project Leyden）：打包末尾用离屏模式训练一次生产入口，生成
-    app\FableCode.aot 并把 -XX:AOTCache 写进 FableCode.cfg。缓存与本轮 runtime + classpath
-    强绑定，每次打包都会重新生成；实测冷启动约快 40%，代价是映像增加约 45 MB。
-    -NoAot 可关闭（排查启动问题时用）。
+  - AOT 缓存（JDK 25 Project Leyden）：暂不需要，脚本中的 AOT 段已整段注释保留备查；
+    当前打包不生成 app\FableCode.aot，也不往 FableCode.cfg 写 -XX:AOTCache。
+    需要恢复时去掉脚本里 AOT 段首尾的块注释标记即可。
   - JVM 堆固定 -Xms128m / -Xmx768m（经 jpackage --java-options 注入，写进 FableCode.cfg）。
   - jpackage 对非模块化应用（--input + --main-jar）默认塞入**整个 JDK 运行时**（约 137 MB）。
     这里先用 jlink 生成只含所需 JDK 模块的运行时，再通过 --runtime-image 交给 jpackage，
@@ -21,8 +20,10 @@
     .\scripts\package-portable.ps1
     .\scripts\package-portable.ps1 -Version 0.1.1 -Clean
     .\scripts\package-portable.ps1 -FullRuntime   # 排查模块缺失时退回完整运行时
-    .\scripts\package-portable.ps1 -NoAot        # 不生成 AOT 缓存（减小体积 / 排查启动问题）
+    .\scripts\package-portable.ps1 -NoAot        # 兼容旧调用；AOT 已整段注释，此开关当前无效果
     .\scripts\package-portable.ps1 -ImageLocalData  # 显式把数据放在映像目录（真正的便携数据）
+
+   注：每次运行都会先删除旧 dist 并打印各阶段进度；-Clean 额外清理 target 下的中间产物。
 #>
 param(
   [string]$Version = '0.1.0',
@@ -33,6 +34,7 @@ param(
   [switch]$ImageLocalData
 )
 $ErrorActionPreference = 'Stop'
+function Show-PackStep { param([string]$Message) Write-Host "[打包] $Message" -ForegroundColor Cyan }
 try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -53,25 +55,29 @@ if (-not (Test-Path $Jpackage)) { throw "找不到 jpackage：$Jpackage（设置
 $JdkVersion = (& (Join-Path $Jdk 'bin\java.exe') -version 2>&1 | Select-Object -First 1)
 if ($JdkVersion -notmatch '25') { throw "打包 JDK 必须是 25，当前：$JdkVersion" }
 
+# 每次打包前都删除旧 dist：app-image 不能覆盖已存在目录，残留文件也会污染本轮产物。
+Show-PackStep '清理旧 dist 目录'
+for ($attempt = 0; $attempt -lt 3 -and (Test-Path $Dist); $attempt++) {
+  Remove-Item $Dist -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path $Dist) { Start-Sleep -Milliseconds 700 }
+}
+if (Test-Path $Dist) { throw "无法清理旧的 dist 目录：$Dist（可能有进程占用）" }
 if ($Clean) {
+  Show-PackStep '清理中间产物（target\package、target\runtime）'
   Remove-Item (Join-Path $RepoRoot 'target\package') -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item $RuntimeDir -Recurse -Force -ErrorAction SilentlyContinue
-  # Windows 偶尔会短暂占用刚退出的映像文件；重试几次再判定失败，避免「目录已存在」。
-  for ($attempt = 0; $attempt -lt 3 -and (Test-Path $Dist); $attempt++) {
-    Remove-Item $Dist -Recurse -Force -ErrorAction SilentlyContinue
-    if (Test-Path $Dist) { Start-Sleep -Milliseconds 700 }
-  }
-  if (Test-Path $Dist) { throw "无法清理旧的 dist 目录：$Dist（可能有进程占用）" }
 }
 
 Push-Location $RepoRoot
 try {
+  Show-PackStep '编译并安装模块（mvn install，-DskipTests）'
   $env:Path = "D:\apache-maven\bin;" + $env:Path
   # 多模块（P1）：install 让 app 的 copy-dependencies 能从本地仓库解析 fableui 的 jar；
   # 只跑 package 的话同级模块只在 reactor 里，拷不出来。
   & mvn.cmd -o -q -B -DskipTests install
   if ($LASTEXITCODE -ne 0) { throw 'mvn install 失败' }
 
+  Show-PackStep '复制运行时依赖'
   & mvn.cmd -o -q -B -pl app dependency:copy-dependencies "-DoutputDirectory=$InDir" -DincludeScope=runtime
   if ($LASTEXITCODE -ne 0) { throw '复制运行时依赖失败' }
 } finally { Pop-Location }
@@ -81,8 +87,10 @@ Copy-Item $Jar $InDir -Force
 
 # 1) jlink：只保留应用实际用到的 JDK 模块；JavaFX 仍由 classpath 提供。
 $RuntimeImageArg = @()
+if ($FullRuntime) { Show-PackStep '使用完整 JDK 运行时（-FullRuntime）' }
 if (-not $FullRuntime) {
   if (-not (Test-Path $Jlink)) { throw "找不到 jlink：$Jlink" }
+  Show-PackStep 'jlink 裁剪 JDK 运行时'
   Remove-Item $RuntimeDir -Recurse -Force -ErrorAction SilentlyContinue
   & $Jlink `
     --add-modules $Modules `
@@ -107,6 +115,7 @@ $JavaOptions += '--java-options', '--enable-native-access=ALL-UNNAMED'
 # 固定堆大小：小起步、可控上限，避免无界堆在长会话里吃掉过多内存。
 $JavaOptions += '--java-options', '-Xms128m'
 $JavaOptions += '--java-options', '-Xmx768m'
+Show-PackStep 'jpackage 生成 app-image'
 & $Jpackage `
   --type app-image `
   --name $Name `
@@ -125,6 +134,8 @@ $RuntimeLine = (Get-Content $RuntimeRelease | Select-Object -First 1)
 if ($RuntimeLine -notmatch 'JAVA_VERSION="25') { throw "运行时不是 JDK 25：$RuntimeLine" }
 $ModuleLine = (Get-Content $RuntimeRelease | Select-String '^MODULES=' | Select-Object -First 1)
 
+# 3) AOT 缓存：暂不需要，整段注释保留备查（需要恢复时去掉下面的 <# ... #> 即可）。
+<#
 # 3) AOT 缓存：用离屏模式训练一次生产入口，退出时由 JVM 组装 FableCode.aot。
 #    训练必须复用本轮 jpackage 生成的 runtime 与 classpath（缓存与二者强绑定，改 jar 就要重建）。
 $AotMb = 0
@@ -174,17 +185,14 @@ if (-not $NoAot) {
   }
   $AotMb = [math]::Round((Get-Item $Cache).Length / 1MB, 1)
 }
+#>
 
 $SizeMb = [math]::Round(((Get-ChildItem $Out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
 Write-Host "便携版已生成：$Out" -ForegroundColor Green
 Write-Host "  运行时：$RuntimeLine"
 Write-Host "  $ModuleLine"
 Write-Host "  体积：$SizeMb MB"
-Write-Host $(if ($AotMb -gt 0) {
-  "  AOT 缓存：$AotMb MB（已验证 exe 加载；-NoAot 可关闭）"
-} else {
-  '  AOT 缓存：未启用（-NoAot）'
-})
+Write-Host '  AOT 缓存：未启用（脚本中已注释，暂不需要）'
 Write-Host $(if ($ImageLocalData) {
   "  数据：-ImageLocalData 已启用，acp\ 与 data\ 位于映像根目录"
 } else {

@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-25（会话列表排序）：§6.3 把「普通索引刷新保持当前顺序，只有新一轮会话活动才按最新活动置顶」改为「列表始终按 `updatedAt` 倒序实时重排，新一轮开始时即写时间并置顶」。理由：旧实现把 `sessionOrder` 在首次加载后冻结、随后只做单条 promote，后续回合只在结束时上报、就地同步又不重排，用户实测「对话后次序不动」；时间已经更新却留在旧位置。权衡：每次活动触发一次索引写与列表重建（已有机制，不新增逐帧 IO）；历史回放 / 失败恢复仍不写索引、不置顶，避免把只读回放当成新活动。
+
 - 2026-11-24（HB-061 · 表单提问能力声明形状）：§7.4 的「`elicitation.form=true`」改为「`elicitation.form={}`」。理由：ACP SDK 1.6.0 的 `ElicitationCapabilities.form` 是 `ElicitationFormCapabilities` 对象，规范写明空对象 `{}` 表示支持；布尔 `true` 会被 `defaultOnError` 吞成 `undefined`，OpenCode 因此判定客户端不支持表单提问并取消 question。权衡：文档改用真实 SDK schema 的表述，不再沿用 Agent 文档里的布尔简写。
 
 - 2026-11-24（思考强度 Effort）：§6.3 新增独立 `Effort` 芯片（模型之后、模式之前）与五项加载态；新增 §7.3.1：列表来自 `category=thought_level`，名称 / 值 / 说明保留 Agent 原文，未声明时隐藏且不占位，确认前禁用芯片与 Send，失败保留确认值，按 Agent + 模型记住并只在新建会话 / 模型切换后补写。理由：模型思考强度是用户可见的当前模型能力，不实现会让用户无法选择档位；权衡：不写死 Low / High / Max，不以本地偏好覆盖 `session/load` 的历史会话值。

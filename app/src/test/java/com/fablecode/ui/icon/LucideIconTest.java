@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 图标 markup 的解析守卫。
@@ -54,5 +56,20 @@ class LucideIconTest {
     assertEquals("3", attrs.get("y1"), "y1 was not parsed: " + attrs);
     assertEquals("6", attrs.get("x2"), "x2 was not parsed: " + attrs);
     assertEquals("15", attrs.get("y2"), "y2 was not parsed: " + attrs);
+  }
+
+  /**
+   * 提问块头部的图标必须是完整的 Lucide {@code circle-help} 问号：弧线从左上钩到右上，
+   * 再折回左下的竖笔，下方带句点。旧 markup 把 {@code M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3}
+   * 误拆成「左上角一个点 + 一条大弧」，渲染出来像一枚带螺纹的硬币而不是问号，
+   * 用户实测反馈「？图标明显是错的」；这里钉住正确形状防回归。
+   */
+  @Test
+  void questionGlyphIsCircleHelp() {
+    String markup = LucideIcon.Glyph.QUESTION.markup();
+    assertTrue(markup.contains("<circle cx=\"12\" cy=\"12\" r=\"10\"/>"), markup);
+    assertTrue(markup.contains("<path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/>"), markup);
+    assertTrue(markup.contains("<path d=\"M12 17h.01\"/>"), markup);
+    assertFalse(markup.contains("a5 5 0"), "旧的大弧线仍在: " + markup);
   }
 }

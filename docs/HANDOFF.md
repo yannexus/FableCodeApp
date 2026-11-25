@@ -1,9 +1,30 @@
 # FableCode 交接报告
 
+## 用户实测返工：会话列表按最新时间实时排序 + 打包 AOT 停用（2026-11-25，HB-065）
+
+- 需求：① 注释掉打包脚本里的 AOT 部分（暂不需要）；② 会话列表应按最新对话时间实时调整次序，现状有次序不动的情况。
+- 打包：`scripts/package-portable.ps1` 的 AOT 生成段（训练 / 写 cfg / exe 验证）整段用块注释停用，头部说明与末尾输出同步改为「未启用（脚本中已注释）」；`-NoAot` 保留仅为兼容旧调用。PowerShell 语法检查通过；用户此前对该脚本的其它改动（旧 dist 清理、阶段进度输出）保持不动。
+- 排序（HB-065）：`Workbench.applySessionRecords` 不再冻结首次加载顺序，改为 `orderSessionIds(records, promoteId)` 从 `updatedAt` 倒序重建（promote 仅作同时间戳兜底）；`onSessionActivity` 把 `SessionIndex.record` 返回的记录先写进 `sessionRecords`，就地同步立刻拿到最新值；`SessionController.send` 在回合开始时即 `emitActivity`（后续回合无 Started，只在结束写会长时间不动），`fail()` 对恢复失败不写索引 / 不置顶。设计决策已先在 `docs/UI_DESIGN.md` §6.3 修订，并在 `.mem/DOC-REVISIONS.md` 留档。
+- 验证：新增 `WorkbenchSessionOrderTest` 3 项；定向 `WorkbenchSessionOrderTest,WorkbenchSessionSyncTest,WorkbenchSessionSelectionTest,SessionRestoreStateTest,SessionIndexTest` 22 项通过。真机长会话回合中即时置顶、打包实跑待用户确认。改动未提交 / 未推送。
+
+## 用户实测返工：恢复会话时 Agent 被重置为 codex（2026-11-25，HB-064）
+
+- 现象：从会话列表双击恢复历史会话，列表行的 Agent 在恢复过程中被改成默认 `codex`，原 Agent 要等到下一次真实回合写索引后才回来。
+- 根因：`49d5ec1` 的就地同步链 `Workbench.flushSessionRowSync` 取 `pane.agentName()` 作为行 Agent；恢复期芯片还是 `currentAgentName()`（默认 Agent），且客户端已预加载时 `Started` 不发，同步就把 codex 写进行。同一瞬态值还能经 `fail()` → `emitActivity` 写进 `sessions.json`。
+- 修复：`Workbench.flushSessionRowSync` 标题 / agent 都取索引记录（只从页签取实时状态）；`SessionController.restore` 增加第三个参数「记录里的 Agent 显示名」，进入 RUNNING 前切好芯片并记入 `restoredAgentName`，恢复期 `Started` 不覆盖它，用户主动换 Agent / 发新提示词后解除固定。`Workbench` 调用点同步传入 `record.agent()`。
+- 验证：`SessionRestoreStateTest.restoreKeepsRecordedAgentAgainstDefaultStarted` + 定向 `LucideIconTest,QuestionViewTest,SessionRestoreStateTest,WorkbenchSessionSyncTest` 通过。真机恢复多 Agent 会话待用户重启确认。改动未提交 / 未推送。
+
+## 用户实测返工：QuestionView 问号图标（2026-11-25）
+
+- 现象：用户截图反馈 question 块头部的「？」图标明显不对——渲染成一枚带螺纹的硬币，而不是问号。
+- 根因：`LucideIcon.Glyph.QUESTION` 在 a234db8 引入时手抄错了 Lucide `circle-help` 的路径：把 `M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3` 误拆成「左上角一个点 `M9.09 10h.01` + 一条大弧 `M9 10a5 5 0 0 1 5 5c0 1.38 1.19 2.54 3 3`」。`fx-approval-icon-shape` 给金色描边，形状错误就格外显眼。
+- 修复：`app/src/main/java/com/fablecode/ui/icon/LucideIcon.java` 改回标准 Lucide `circle-help` 三段 markup；`app/src/test/java/com/fablecode/ui/icon/LucideIconTest.java` 新增 `questionGlyphIsCircleHelp` 钉住路径防回归。
+- 验证：定向 `LucideIconTest,QuestionViewTest` 通过；离屏 `target/smoke/question-icon-20261125/question-100.png`（1280×820）确认问号形状正常。未跑全量、未做真窗人工走查 / 浅色主题。改动未提交 / 未推送。
+
 ## QuestionView radio 化 + 多 Agent 提问适配（2026-11-25）
 
 - 需求：用户反馈 question 选项不是期望的 radio 样式；并要求原生支持 CodeBuddy `AskUserQuestion`，不依赖 `CODEBUDDY_ENABLE_ASK_USER_FOR_STRUCTURED_INPUT` + `AskUserForStructuredInput` 配置路径。
-- 数据 / 服务：新增 `QuestionCodec` 策略接口 + `OpenCodeQuestionCodec`（迁入原 `parseQuestionFields`）+ `CodeBuddyQuestionCodec`（解析 `toolCall.rawInput.questions[]`，`q_N` 字段键、答案映射回问题原文）；`QuestionCodec.forPayload` 按形状探测。CodeBuddy 的提问借 `session/request_permission` 到达，`awaitPermission` 先经 `awaitCodeBuddyQuestion` 识别（依据 `_meta["codebuddy.ai/toolName"]=="AskUserQuestion"` 或 `rawInput.questions` 形状），转 `Event.QuestionAsked` 走 `QuestionView`。答案不能靠 permission 的 optionId 回传（只认 allow/reject 等），故 `AcpPermissionDecision` 携带 `CodeBuddyFollowUp`：先回权限 allow/reject 解阻塞，再由 `AcpClient.resolvePermission` 发扩展方法 `_codebuddy.ai/resolveInterruption`（含 answers）；取消发 deny 且不带 answers。识别失败回退常规审批块。
+- 数据 / 服务：新增 `QuestionCodec` 策略接口 + `OpenCodeQuestionCodec`（迁入原 `parseQuestionFields`）+ `CodeBuddyQuestionCodec`（解析 `toolCall.rawInput.questions[]`，`q_N` 字段键、答案映射回问题原文）；`QuestionCodec.forPayload` 按形状探测。CodeBuddy 的提问借 `session/request_permission` 到达，`awaitPermission` 先经 `awaitCodeBuddyQuestion` 识别（依据 `_meta["codebuddy.ai/toolName"]=="AskUserQuestion"` 或 `rawInput.questions` 形状），转 `Event.QuestionAsked` 走 `QuestionView`。答案不能靠 permission 的 optionId 回传（只认 allow/reject 等），故 `AcpPermissionDecision` 携带 `CodeBuddyFollowUp`：由 `AcpClient.resolvePermission` **先**发扩展方法 `_codebuddy.ai/resolveInterruption`（含 answers），**再**回权限 allow/reject（HB-062：顺序颠倒会让 CodeBuddy 先清空 interruption、丢弃答案）；取消发 deny 且不带 answers。识别兼容 Code Mode 包装（`rawInput.toolName` + `rawInput.params.questions`）。识别失败回退常规审批块。HB-063：`AcpClient.environmentFor()` 启动 CodeBuddy 时默认注入 `CODEBUDDY_DEFER_TOOL_LOADING=false`（用户 profile.env 可覆盖），避免 `AskUserQuestion` 被 `DeferExecuteTool` 包装后 answers 被丢弃；新增 `AcpLaunchEnvironmentTest` 3 项。
 - UI：选项由 `FButton` 主色按钮改为 `FRadioDot` + 文案的整行可点（单选互斥、多选多亮），保留 minItems / 自定义答案 / 实时解禁；CSS 新增 `fx-question-*`。规格 / 原型（UI_DESIGN §8、DESIGN §8.3、HTML 原型 + design-02/07）同步。
 - 验证：`mvn -o -pl app -am test-compile` 编译通过；`mvn -o -pl app -am "-Dtest=!OpenCodeAcpLiveTest" test` **353 项 / 0 失败 / 0 错误**（含新增 `QuestionCodecTest`、`CodeBuddyQuestionFlowTest` 与 `QuestionViewTest` radio 断言）；`check-i18n.ps1`、全部 prototype JS 的 `node --check`、`git diff --check` 通过；离屏 `target/smoke/question-radio-20261125/question-100.png` 确认选项已改为 radio 圆点。真机 CodeBuddy `AskUserQuestion` + `_codebuddy.ai/resolveInterruption` 往返待用户重启后验证。改动未提交 / 未推送。
 

@@ -1,5 +1,45 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-065 会话列表顺序被首次加载冻结，后续对话「次序不动」
+
+- **类型**：UI 状态缓存冻结真源 / 数据顺序与写入时机错位（2026-11-12 的顺序决策在 49d5ec1 就地同步后暴露）。
+- **现象**：用户在同一会话继续对话后，会话列表行内容会更新，但顺序长时间不动；只有偶尔才置顶。
+- **排查过程**：`Workbench.applySessionRecords` 的 `sessionOrder` 只在首次加载时用 `loaded.keySet()` 初始化，之后仅 `removeIf` 删除、`append` 新 id、以及单条 `promoteId → 0`；从不按 `SessionRecord.updatedAt` 重排，尽管 `SessionIndex.load()` 已按时间倒序返回。后续回合因 `AcpSessionService.ensureClient()` 复用已连接客户端而不发 `Started`，只在回合结束时 `finish()` 上报一次活动；回合期间 49d5ec1 的 `flushSessionRowSync` 只就地改行、不重排，且读的是只在全量刷新时才更新的 `sessionRecords` 缓存。于是时间已写进 `sessions.json`，UI 顺序却停在旧位置。
+- **根因**：显示顺序保存在冻结的 `sessionOrder` 里，而不是每次从记录数据推导；活动上报又集中在回合结束，长时间回合里看不到变化。
+- **解法**：① `Workbench.applySessionRecords` 改为用新的 `orderSessionIds(records, promoteId)` 从 `updatedAt` 倒序重建顺序，`promoteId` 只作同时间戳兜底；② `onSessionActivity` 把 `SessionIndex.record` 返回的记录先写进 `sessionRecords`，就地同步立刻拿到最新标题 / Agent / 时间（HB-064 的「真源取记录」不变）；③ `SessionController.send` 在设置 `lastPrompt` 后立即 `emitActivity`，让后续回合在开始时就写时间并置顶（新会话 id 未拿到时安全跳过）；④ `fail()` 捕获 `wasRestoring`，恢复失败不写索引 / 不置顶，保持历史回放语义。
+- **验证**：新增 `WorkbenchSessionOrderTest` 3 项（乱序输入按时间排 / 旧会话再次对话移到最前 / 同时间戳 promote 且无效 id 忽略）；定向 `WorkbenchSessionOrderTest,WorkbenchSessionSyncTest,WorkbenchSessionSelectionTest,SessionRestoreStateTest,SessionIndexTest` 22 项通过。真机「长会话回合中即时置顶」待用户重启确认。
+- **教训**：任何「缓存顺序」都必须能从真源重建；协议驱动的视图（页签 / 芯片）只能读，不能反向决定列表顺序或索引内容。活动上报时机决定了用户感知的「实时性」，只在回合结束写会让长回合看起来没反应。
+
+## HB-064 从列表恢复会话把 session 行的 Agent 改成默认 codex
+
+- **类型**：UI 就地同步读错真源 / 恢复期瞬态状态外泄（commit `49d5ec1` 引入）。
+- **现象**：用户从左侧会话列表双击打开历史会话，恢复过程中该行的 Agent 被改成默认 `codex`；原来的 Agent 只在下一次真实回合写索引后才回来。
+- **排查过程**：`49d5ec1` 新增就地同步链：`SessionPane.setOnSessionMetaChanged` → `Workbench.queueSessionRowSync` → `flushSessionRowSync` → `SessionsPanelView.update`。同步链在 `Workbench.java:2426` 取 `pane.agentName()`，但 `wireSessionPane` 在开页签时先把芯片设成 `currentAgentName()`（默认 codex），恢复期间 `AcpSessionService.ensureClient()` 在客户端已预加载时直接 return、不发 `Started`，于是芯片一直停在 codex；`SessionController.restore` 进入 RUNNING 触发同步，把 codex 写进行。同一瞬态值还会经 `fail()` → `emitActivity` → `SessionIndex.record` → `SessionRecord.touched` 落进 `sessions.json`，刷新列表后错误固化。
+- **根因**：列表行与索引的真源应是 `SessionRecord.agent()`，不是页签的瞬态 `agentName()`；页签在恢复 / 预加载期间尚未同步到会话的真实 Agent，就地同步把它当成真值写回。
+- **解法**：① `flushSessionRowSync` 标题与 agent 都取 `sessionRecords` 里的记录，只从页签取实时状态；真正的 Agent 切换仍由 `Started` 回写索引、再由 `refreshSessionList` 用记录刷新，不会丢。② `SessionController.restore` 增加第三个参数（记录里的 Agent 显示名），进入 RUNNING 前先把芯片切到它并记入 `restoredAgentName`；`Started` 在该字段非空时不覆盖芯片，用户主动换 Agent / 发新提示词时清空，恢复默认行为。
+- **验证**：`SessionRestoreStateTest.restoreKeepsRecordedAgentAgainstDefaultStarted` 钉住“恢复期默认 Started 不改芯片”；定向 `LucideIconTest,QuestionViewTest,SessionRestoreStateTest,WorkbenchSessionSyncTest` 通过。真机恢复多 Agent 会话待用户重启确认（列表行、芯片、sessions.json 三处都保留原 Agent）。
+- **教训**：就地同步只能从「产生的真源」取值；页签是协议驱动的瞬态视图，恢复 / 预加载 / 配置重载时会短暂停在默认值，任何反向写列表或持久化的路径都必须以索引记录为准。
+
+## HB-063 CodeBuddy 延迟加载把 `AskUserQuestion` 包成 `DeferExecuteTool`，answers 仍被丢弃
+
+- **类型**：厂商工具注册 / 交互工具包装（HB-062 之后的第二层根因）。
+- **现象**：HB-062 的顺序修复生效后，真机日志出现 `activeInterruption=yes`，但 `handleResolveInterruption: approving toolName=DeferExecuteTool`，没有 `forwarding Ask answers keys=`，`doneAsk` 未触发；工具 7ms 执行完，模型当作已处理继续，答案仍丢失。
+- **排查过程**：CodeBuddy 日志显示 `handleToolApproval: toolName=DeferExecuteTool, effectiveToolName=AskUserQuestion`。读 `codebuddy-headless.js` 的 `handleResolveInterruption`：`if ("AskUserQuestion" === em && ed) { doneAsk(eu, ef) }`，其中 `em = eA.rawItem.name`。因为交互工具被延迟加载（`DeferExecuteTool` 包装），`em` 是 `DeferExecuteTool`，条件不成立，answers 被静默丢弃；`interruptionService.approve` 只解除了权限阻塞。`isGlobalDeferLoadingEnabled()` 优先读 `process.env.CODEBUDDY_DEFER_TOOL_LOADING`，其次读 settings `deferToolLoading`，默认 true。
+- **根因**：客户端无法改变 CodeBuddy 对 answers 的路由（它只认 `rawItem.name`，不看 `effectiveToolName`），但 FableCode 负责启动 Agent、控制环境变量。只要 defer 开着，无论先发后发 answers 都送不进去。
+- **解法**：`AcpClient.environmentFor(profile)` 在启动 CodeBuddy 时默认注入 `CODEBUDDY_DEFER_TOOL_LOADING=false`（用户 profile.env 可显式覆盖），让 `AskUserQuestion` 以本名直接调用，使 `em === "AskUserQuestion"`、`doneAsk(answers)` 生效。保留 HB-062 的「先 resolveInterruption 再 permission」顺序。
+- **验证**：新增 `AcpLaunchEnvironmentTest` 3 项（默认注入 / 用户值优先 / 其它 Agent 不受影响）+ `CodeBuddyQuestionFlowTest` 2 项 + 全量 356 项通过。真机待重启后确认日志出现 `approving toolName=AskUserQuestion` 与 `forwarding Ask answers keys=`。
+- **教训**：工具链路问题要同时看「外层包装名」和「effective tool name」；客户端能控制的只有启动配置与调用顺序，厂商侧按名字硬路由的缺陷只能通过关闭包装绕过，必要时向厂商提 issue。
+
+## HB-062 CodeBuddy `AskUserQuestion`：先回 permission 再发 answers，答案被丢弃
+
+- **类型**：多 Agent 协议时序 / 厂商扩展方法（同类：HB-061 同一轮 question 工具缺陷）。
+- **现象**：CodeBuddy 会话里 question UI 正常呈现、用户点选后 FableCode 日志显示 `request_sent _codebuddy.ai/resolveInterruption` + `response_matched success=true`，但 Agent 最终没有收到答案，仍按「提问跳过」继续。
+- **排查过程**：先确认 UI 识别问题（见同日记录：`DeferExecuteTool` 包装下真名在 `rawInput.toolName`、questions 在 `rawInput.params.questions`），修好后 UI 正常。再看 CodeBuddy 自身日志 `~/.codebuddy/logs/2026-11-25/FableCode__*.log`：权限 allow 在 10:18:54.932 到达并 `[dequeue] ... clearing interruptionSubject`，我们的 resolveInterruption 在 10:18:54.943 才到达，于是 `[ACP Agent] handleResolveInterruption: session found, activeInterruption=no` → `No active interruption to resolve`，answers 被丢弃。读 `codebuddy-headless.js` 的 `handleResolveInterruption` 源码确认：它在命中活动 interruption 后自己调用 `askService.doneAsk(answers)` 再 `interruptionService.approve(...)`，即**扩展方法本身承担了批准权限的职责**。
+- **根因**：按静态分析写了「先回 permission allow 解阻塞，再发 resolveInterruption」，实测顺序正好相反——permission 先回会让 CodeBuddy 立即清空 interruption，随后到达的 answers 失去承载对象。JSON-RPC 层的 `success=true` 只是「方法调用无错」，不代表答案被消费（`resolved:false` 藏在 result 体里）。
+- **解法**：`AcpClient.resolvePermission()` 改为**先**发 `resolveInterruption`（带 answers），**再** `respondPermission`；`CodeBuddyQuestionFlowTest` 两条用例断言顺序同步反转；测试管道改为每个测试一个固定 reader 线程，避免 `PipedInputStream` 的「Read end dead」。
+- **验证**：`CodeBuddyQuestionFlowTest` 2 项 + 全量 353 项通过（排除 live）；真机 CodeBuddy 会话期望在 10:xx 后出现 `[ACP Agent] handleResolveInterruption: forwarding Ask answers keys=...` 与 `doneAsk`，Agent 据此继续。
+- **教训**：厂商私有 extMethod 的「返回成功」不等于语义生效，必须读对端日志/result 体确认；静态推断的调用顺序要用对端源码 + 真实日志双重验证，尤其是「谁负责清状态」这类时序。
+
 ## HB-061 表单提问能力声明成 `elicitation.form=true`：SDK 要求对象 `{}`，布尔被吞成未声明
 
 - **类型**：协议能力协商 / ACP SDK 类型形状（同类：HB-059 同一轮 question 工具缺陷）。

@@ -46,6 +46,8 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -1385,7 +1387,7 @@ public final class Workbench extends StackPane {
           List.of(), session.state(), session.agent());
       SessionController controller = controllerOf(pane);
       if (preview.isBlank() && record != null && controller != null) {
-        controller.restore(record.id(), agentIdOf(record.agent()));
+        controller.restore(record.id(), agentIdOf(record.agent()), record.agent());
       }
     });
 
@@ -2342,9 +2344,13 @@ public final class Workbench extends StackPane {
     String title = SessionRecord.titleOf(activity.prompt());
     // 索引的 load+save 是磁盘 IO：放到串行后台线程，完成后只把 UI 更新切回 FX。
     persistenceExecutor.execute(() -> {
-      sessionIndex.record(activity.sessionId(), title,
+      SessionRecord updated = sessionIndex.record(activity.sessionId(), title,
           activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
       Platform.runLater(() -> {
+        // 先更新内存缓存：150ms 就地同步不必等磁盘刷新就能拿到最新标题 / Agent / 时间。
+        if (updated != null) {
+          sessionRecords.put(updated.id(), updated);
+        }
         refreshSessionList(activity.sessionId());
         syncSessionTabTitle(activity.sessionId(), title);
       });
@@ -2401,10 +2407,13 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 节流到期：按待同步 id 从当前页签取实时值，逐行就地更新列表。
+   * 节流到期：按待同步 id 从索引记录取标题 / agent，从当前页签取实时状态，逐行就地更新列表。
    *
-   * <p>页签已关或 id 映射已删除（切换 agent 清空 id）的行跳过；标题沿用索引记录，
-   * agent 用页签当前值，状态由 {@link #stateOf(String)} 统一取，时间重新格式化。</p>
+   * <p>页签已关或 id 映射已删除（切换 agent 清空 id）的行跳过；标题与 agent 都取索引记录，
+   * 状态由 {@link #stateOf(String)} 统一取，时间重新格式化。agent 不能取页签当前值：
+   * 恢复 / 预加载期间页签显示的还是默认 Agent，会借这条就地同步把列表行改错（用户实测
+   * 「恢复会话后 agent 被重置为 codex」）；真正的 agent 切换会由 Started 回写索引，
+   * 再由 {@link #refreshSessionList(String)} 用记录值刷新，不会丢失。</p>
    */
   private void flushSessionRowSync() {
     if (closed || sessionIndex == null) {
@@ -2418,12 +2427,11 @@ public final class Workbench extends StackPane {
       if (tab == null) {
         continue;
       }
-      SessionPane pane = tab.pane();
       SessionRecord record = sessionRecords.get(sessionId);
       if (record == null) {
         continue;
       }
-      String agent = pane.agentName();
+      String agent = record.agent();
       String title = record.title().isBlank()
           ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title();
       sessionsView.update(sessionId, new Session(sessionId, title, agent,
@@ -2458,18 +2466,41 @@ public final class Workbench extends StackPane {
     });
   }
 
+  /**
+   * 列表显示顺序：按最近活动时间倒序，同一时间戳（或写入竞争）时把本次活动会话置顶。
+   *
+   * <p>索引本身已按 {@code updatedAt} 倒序返回；这里再排一次兜住外部写入与测试夹具，并保持
+   * 「顺序由数据决定」，不再沿用首次加载后冻结、只靠单条 promote 挪动的 {@code sessionOrder}。</p>
+   *
+   * @param records   索引记录
+   * @param promoteId 本次活动会话 id；null / 空白表示没有额外要置顶的会话
+   * @return 会话 id 顺序
+   */
+  static List<String> orderSessionIds(Collection<SessionRecord> records, String promoteId) {
+    Map<String, SessionRecord> byId = new LinkedHashMap<>();
+    for (SessionRecord record : records) {
+      byId.put(record.id(), record);
+    }
+    List<SessionRecord> byRecent = new ArrayList<>(byId.values());
+    byRecent.sort(Comparator.comparing(SessionRecord::updatedAt).reversed());
+    List<String> ids = new ArrayList<>();
+    for (SessionRecord record : byRecent) {
+      ids.add(record.id());
+    }
+    if (promoteId != null && byId.containsKey(promoteId)) {
+      ids.remove(promoteId);
+      ids.add(0, promoteId);
+    }
+    return ids;
+  }
+
   /** 在 FX 线程把索引记录合并进左栏列表。 */
   private void applySessionRecords(List<SessionRecord> records, String promoteId) {
     Instant now = Instant.now();
     Map<String, SessionRecord> loaded = new LinkedHashMap<>();
     for (SessionRecord record : records) loaded.put(record.id(), record);
-    if (sessionOrder.isEmpty()) sessionOrder.addAll(loaded.keySet());
-    sessionOrder.removeIf(id -> !loaded.containsKey(id));
-    for (String id : loaded.keySet()) if (!sessionOrder.contains(id)) sessionOrder.add(id);
-    if (promoteId != null && loaded.containsKey(promoteId)) {
-      sessionOrder.remove(promoteId);
-      sessionOrder.add(0, promoteId);
-    }
+    sessionOrder.clear();
+    sessionOrder.addAll(orderSessionIds(loaded.values(), promoteId));
     List<Session> sessions = new ArrayList<>();
     sessionRecords.clear();
     for (String id : sessionOrder) {

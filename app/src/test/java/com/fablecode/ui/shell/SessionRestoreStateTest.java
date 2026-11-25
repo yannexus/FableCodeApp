@@ -64,4 +64,27 @@ class SessionRestoreStateTest {
             }
         });
     }
+
+    /**
+     * 从列表恢复会话时，Agent 以记录为准：客户端可能已预加载，Started 带的是默认 Agent，
+     * 不能让它把芯片（以及列表行 / 会话索引）改回 codex。
+     */
+    @Test
+    void restoreKeepsRecordedAgentAgainstDefaultStarted() throws Exception {
+        fx(() -> {
+            SessionPane pane = new SessionPane("Test");
+            SessionController controller = new SessionController(pane, ROOT);
+            try {
+                controller.restore("ses_old", "", "OpenCode");
+                assertEquals("OpenCode", pane.agentName(),
+                        "restored pane should show the recorded agent before Started arrives");
+
+                controller.onEvent(new AcpSessionService.Event.Started("codex"));
+                assertEquals("OpenCode", pane.agentName(),
+                        "default Started must not overwrite the restored session agent");
+            } finally {
+                controller.close();
+            }
+        });
+    }
 }

@@ -156,9 +156,9 @@ public final class LucideIcon {
         + "1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>"),
     /** 信息（审批说明）。 */
     INFO("<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/>"),
-    /** 提问（提问块 / question 工具）。 */
-    QUESTION("<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 10h.01\"/>"
-        + "<path d=\"M9 10a5 5 0 0 1 5 5c0 1.38 1.19 2.54 3 3\"/><path d=\"M12 17h.01\"/>"),
+    /** 提问（提问块 / question 工具，Lucide {@code circle-help}）。 */
+    QUESTION("<circle cx=\"12\" cy=\"12\" r=\"10\"/>"
+        + "<path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><path d=\"M12 17h.01\"/>"),
     /** 向上箭头（收起）。 */
     CHEVRON_UP("<path d=\"m18 15-6-6-6 6\"/>"),
     /** 回形针（输入器附件按钮）。 */

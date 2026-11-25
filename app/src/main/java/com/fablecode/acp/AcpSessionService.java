@@ -1526,17 +1526,37 @@ public final class AcpSessionService implements AutoCloseable {
      */
     private AcpPermissionDecision awaitCodeBuddyQuestion(AcpPermissionRequest request) {
         JsonNode toolCall = request.toolCall();
-        if (toolCall == null || !toolCall.isObject()) {
+        JsonNode raw = request.raw();
+        // 报文形状在不同 CodeBuddy 版本里可能不同：工具名可能在 toolCall._meta、toolCall.toolName
+        // 或请求顶层；questions 可能在 rawInput / input / params（还可能是 JSON 字符串）。
+        // 这里逐层探测，任一处命中即识别为提问；正常权限请求不含 questions 数组，不会误伤。
+        String toolName = firstText(
+                toolCall == null ? null : toolCall.path("_meta").path("codebuddy.ai/toolName"),
+                toolCall == null ? null : toolCall.path("toolName"),
+                toolCall == null ? null : toolCall.path("name"),
+                // CodeBuddy Code Mode：外层是 DeferExecuteTool，真工具名在 rawInput.toolName。
+                toolCall == null ? null : toolCall.path("rawInput").path("toolName"),
+                raw == null ? null : raw.path("toolName"),
+                raw == null ? null : raw.path("_meta").path("codebuddy.ai/toolName"));
+        JsonNode rawInput = firstQuestionPayload(
+                toolCall == null ? null : toolCall.path("rawInput"),
+                toolCall == null ? null : toolCall.path("input"),
+                toolCall == null ? null : toolCall.path("params"),
+                raw == null ? null : raw.path("rawInput"),
+                raw == null ? null : raw.path("input"),
+                raw == null ? null : raw.path("params"),
+                raw);
+        boolean named = toolName.toLowerCase(java.util.Locale.ROOT).contains("askuserquestion");
+        boolean shaped = rawInput != null && rawInput.path("questions").size() > 0;
+        if ((!named && !shaped) || rawInput == null) {
             return null;
         }
-        // 可靠识别：_meta 里的厂商工具名；同时兼容只有 rawInput.questions 的报文。
-        String toolName = toolCall.path("_meta").path("codebuddy.ai/toolName").asText("");
-        JsonNode rawInput = toolCall.path("rawInput");
-        boolean named = "AskUserQuestion".equals(toolName);
-        boolean shaped = QuestionCodec.CODEBUDDY.supports(rawInput)
-                && rawInput.path("questions").size() > 0;
-        if (!named && !shaped) {
-            return null;
+        String toolCallId = request.toolCallId();
+        if (toolCallId.isBlank() && toolCall != null) {
+            toolCallId = toolCall.path("id").asText("");
+        }
+        if (toolCallId.isBlank() && raw != null) {
+            toolCallId = raw.path("toolCallId").asText("");
         }
 
         String requestId = "q-" + questionSeq.incrementAndGet();
@@ -1551,7 +1571,7 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (RuntimeException e) {
             questionWaiters.remove(requestId);
             AppLog.warn(LogChannel.ACP, "question_emit_failed requestId={0}", requestId);
-            return AcpPermissionDecision.codeBuddyQuestion("reject", request.toolCallId(), "deny", null);
+            return AcpPermissionDecision.codeBuddyQuestion("reject", toolCallId, "deny", null);
         }
 
         AcpQuestionAnswer answer;
@@ -1570,10 +1590,69 @@ public final class AcpSessionService implements AutoCloseable {
             java.util.Map<String, Object> answers =
                     ((CodeBuddyQuestionCodec) QuestionCodec.CODEBUDDY).toAnswers(rawInput, answer.content());
             AppLog.info(LogChannel.ACP, "question_user_answer requestId={0} tool=AskUserQuestion", requestId);
-            return AcpPermissionDecision.codeBuddyQuestion("allow", request.toolCallId(), "allow", answers);
+            return AcpPermissionDecision.codeBuddyQuestion("allow", toolCallId, "allow", answers);
         }
         AppLog.info(LogChannel.ACP, "question_user_cancel requestId={0} tool=AskUserQuestion", requestId);
-        return AcpPermissionDecision.codeBuddyQuestion("reject", request.toolCallId(), "deny", null);
+        return AcpPermissionDecision.codeBuddyQuestion("reject", toolCallId, "deny", null);
+    }
+
+    /** 返回第一个非空文本节点。 */
+    private static String firstText(JsonNode... nodes) {
+        for (JsonNode node : nodes) {
+            if (node != null && node.isTextual() && !node.asText("").isBlank()) {
+                return node.asText("");
+            }
+        }
+        return "";
+    }
+
+    /** 把文本节点当 JSON 再解析一次；已是对象则原样返回。 */
+    private static JsonNode asObject(JsonNode node) {
+        if (node == null) {
+            return null;
+        }
+        if (node.isObject()) {
+            return node;
+        }
+        if (node.isTextual()) {
+            try {
+                return new ObjectMapper().readTree(node.asText(""));
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /** 返回第一个含 questions 数组的 payload（支持 JSON 字符串 / Code Mode 的 params 包装）。 */
+    private static JsonNode firstQuestionPayload(JsonNode... nodes) {
+        for (JsonNode node : nodes) {
+            JsonNode payload = unwrapQuestions(node);
+            if (payload != null) {
+                return payload;
+            }
+        }
+        return null;
+    }
+
+    /** 解开一层 params / input 包装，直到找到 questions 数组。 */
+    private static JsonNode unwrapQuestions(JsonNode node) {
+        JsonNode object = asObject(node);
+        if (object == null) {
+            return null;
+        }
+        if (object.path("questions").isArray()) {
+            return object;
+        }
+        JsonNode params = asObject(object.path("params"));
+        if (params != null && params.path("questions").isArray()) {
+            return params;
+        }
+        JsonNode input = asObject(object.path("input"));
+        if (input != null && input.path("questions").isArray()) {
+            return input;
+        }
+        return null;
     }
 
     /**
