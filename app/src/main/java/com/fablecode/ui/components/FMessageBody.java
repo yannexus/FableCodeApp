@@ -6,9 +6,17 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javafx.geometry.Insets;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.text.HitInfo;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
@@ -44,6 +52,15 @@ public class FMessageBody extends VBox {
 
   /** 无序列表项标记（原型 {@code ul > li} 的圆点）。 */
   private static final String BULLET = "•";
+
+  /** 鼠标框选高亮色（半透明，叠在正文之上仍能读清文字）。 */
+  private static final Color SELECTION_FILL = Color.rgb(96, 132, 255, 0.32);
+
+  /** 选择起点；null 表示当前没有选择。 */
+  private SelectionPoint anchor;
+
+  /** 选择终点。 */
+  private SelectionPoint focus;
 
   /**
    * 行内片段：普通文本 / 加粗 / 行内代码。
@@ -89,12 +106,21 @@ public class FMessageBody extends VBox {
     }
   }
 
+  /** 选择位置：可选择的 TextFlow 序号 + 段内字符偏移。 */
+  private record SelectionPoint(int flow, int offset) {
+  }
+
   /**
    * 构造。
    */
   public FMessageBody() {
     getStyleClass().add("f-message-body");
     setSpacing(0);
+    // 正文是只读文本，但要能接收键盘 Copy 与鼠标框选。
+    setFocusTraversable(true);
+    setOnMousePressed(this::onMousePressed);
+    setOnMouseDragged(this::onMouseDragged);
+    setOnKeyPressed(this::onKeyPressed);
   }
 
   /**
@@ -125,7 +151,7 @@ public class FMessageBody extends VBox {
    * 加小标题（h3）。
    *
    * <p>
-   * 标题用 {@link Label} 承载以便由 CSS 统一给字号与颜色，因此这里只取纯文本：
+   * 标题用单段 {@link TextFlow} 承载以便由 CSS 统一给字号与颜色，因此这里只取纯文本：
    * 标题里出现加粗/行内代码时按原文输出，不做行内样式（原型里标题也没有行内样式）。
    * </p>
    *
@@ -133,7 +159,9 @@ public class FMessageBody extends VBox {
    * @return this
    */
   public FMessageBody heading(String text) {
-    Label heading = new Label(text == null ? "" : text);
+    Text label = new Text(text == null ? "" : text);
+    label.getStyleClass().add("f-message-heading-text");
+    TextFlow heading = new TextFlow(label);
     heading.getStyleClass().add("f-message-heading");
     appendBlock(heading);
     return this;
@@ -241,6 +269,7 @@ public class FMessageBody extends VBox {
    */
   public FMessageBody clear() {
     getChildren().clear();
+    clearSelection();
     return this;
   }
 
@@ -252,6 +281,7 @@ public class FMessageBody extends VBox {
   public FMessageBody removeLastBlock() {
     if (!getChildren().isEmpty()) {
       getChildren().removeLast();
+      clearSelection();
     }
     return this;
   }
@@ -287,6 +317,7 @@ public class FMessageBody extends VBox {
       return true;
     }
     // 行内结构变化（加粗 / 行内代码开关）：只重建这一段的片段，段落节点保留。
+    clearSelection();
     flow.getChildren().clear();
     appendInline(flow, next);
     return true;
@@ -322,9 +353,8 @@ public class FMessageBody extends VBox {
     }
     for (Inline inline : inlines) {
       if (inline.code()) {
-        // 行内代码用 Label：原型的 code 有 background / border-radius / padding（浅底胶囊），
-        // Text 只能给颜色，做不出底色；TextFlow 允许嵌非 Text 节点，正好当行内块用。
-        Label chip = new Label(inline.text());
+        // 行内代码也是 Text：紫色文字但不再画底色胶囊，同时整段正文可以被框选复制。
+        Text chip = new Text(inline.text());
         chip.getStyleClass().add("f-message-inline-code");
         flow.getChildren().add(chip);
         continue;
@@ -379,5 +409,216 @@ public class FMessageBody extends VBox {
       out.append(inline.text());
     }
     return out.toString();
+  }
+
+  /** 按下左键：在命中的正文字符上落锚点。 */
+  private void onMousePressed(MouseEvent event) {
+    if (event.getButton() != MouseButton.PRIMARY) {
+      return;
+    }
+    SelectionPoint point = hit(event);
+    if (point == null) {
+      return;
+    }
+    clearSelection();
+    anchor = point;
+    focus = point;
+    requestFocus();
+    renderSelection();
+  }
+
+  /** 拖动：更新终点，跨段落时也高亮中间整段。 */
+  private void onMouseDragged(MouseEvent event) {
+    if (anchor == null) {
+      return;
+    }
+    SelectionPoint point = hit(event);
+    if (point == null) {
+      return;
+    }
+    focus = point;
+    renderSelection();
+  }
+
+  /** Ctrl/Cmd+C：把选中的正文写进剪贴板。 */
+  private void onKeyPressed(KeyEvent event) {
+    if (event.getCode() != KeyCode.C || !(event.isControlDown() || event.isMetaDown())) {
+      return;
+    }
+    if (anchor == null) {
+      return;
+    }
+    copySelection();
+    event.consume();
+  }
+
+  /**
+   * 把鼠标位置映射到「第几段 + 段内字符偏移」；不在可选正文上返回 null。
+   */
+  private SelectionPoint hit(MouseEvent event) {
+    List<TextFlow> flows = selectableFlows();
+    for (int index = 0; index < flows.size(); index++) {
+      TextFlow flow = flows.get(index);
+      Point2D local = flow.sceneToLocal(event.getSceneX(), event.getSceneY());
+      if (local.getX() < 0 || local.getY() < 0
+          || local.getX() > flow.getWidth() || local.getY() > flow.getHeight()) {
+        continue;
+      }
+      int offset = 0;
+      for (Node child : flow.getChildren()) {
+        if (!(child instanceof Text text)) {
+          continue;
+        }
+        Point2D point = text.sceneToLocal(event.getSceneX(), event.getSceneY());
+        var bounds = text.getLayoutBounds();
+        if (point.getX() >= -1 && point.getX() <= bounds.getWidth() + 1
+            && point.getY() >= -1 && point.getY() <= bounds.getHeight() + 1) {
+          HitInfo info = text.hitTest(point);
+          return new SelectionPoint(index, offset + info.getInsertionIndex());
+        }
+        offset += text.getText().length();
+      }
+      // 点在段落内但没落在任何 Text 上（例如行尾空白）：吸附到段尾。
+      return new SelectionPoint(index, textLength(flow));
+    }
+    return null;
+  }
+
+  /** 当前消息里的全部可选正文段，按文档顺序。 */
+  private List<TextFlow> selectableFlows() {
+    List<TextFlow> flows = new ArrayList<>();
+    collectFlows(this, flows);
+    return flows;
+  }
+
+  /** 递归收集段落 / 标题的 TextFlow；列表项嵌在行容器里，所以不能只看直接子节点。 */
+  private static void collectFlows(Node node, List<TextFlow> out) {
+    if (node instanceof TextFlow flow
+        && (flow.getStyleClass().contains("f-message-paragraph")
+            || flow.getStyleClass().contains("f-message-heading"))) {
+      out.add(flow);
+      return;
+    }
+    if (node instanceof Parent parent) {
+      for (Node child : parent.getChildrenUnmodifiable()) {
+        collectFlows(child, out);
+      }
+    }
+  }
+
+  /** 按锚点与终点给每段正文写选中范围。 */
+  private void renderSelection() {
+    List<TextFlow> flows = selectableFlows();
+    if (anchor == null || focus == null) {
+      clearSelection();
+      return;
+    }
+    int fromFlow = Math.min(anchor.flow(), focus.flow());
+    int toFlow = Math.max(anchor.flow(), focus.flow());
+    for (int index = 0; index < flows.size(); index++) {
+      TextFlow flow = flows.get(index);
+      if (index < fromFlow || index > toFlow) {
+        applySelection(flow, -1, -1);
+        continue;
+      }
+      int length = textLength(flow);
+      if (anchor.flow() == focus.flow()) {
+        applySelection(flow, Math.min(anchor.offset(), focus.offset()),
+            Math.max(anchor.offset(), focus.offset()));
+      } else if (index == anchor.flow()) {
+        applySelection(flow, anchor.offset(), length);
+      } else if (index == focus.flow()) {
+        applySelection(flow, 0, focus.offset());
+      } else {
+        applySelection(flow, 0, length);
+      }
+    }
+  }
+
+  /** 把一段的字符区间映射到它的 Text 子节点上；区间无效则清空高亮。 */
+  private static void applySelection(TextFlow flow, int start, int end) {
+    int offset = 0;
+    for (Node child : flow.getChildren()) {
+      if (!(child instanceof Text text)) {
+        continue;
+      }
+      int length = text.getText().length();
+      int from = Math.max(start - offset, 0);
+      int to = Math.min(end - offset, length);
+      if (end > start && to > from) {
+        text.setSelectionStart(from);
+        text.setSelectionEnd(to);
+        text.setSelectionFill(SELECTION_FILL);
+      } else {
+        text.setSelectionStart(-1);
+        text.setSelectionEnd(-1);
+        text.setSelectionFill(null);
+      }
+      offset += length;
+    }
+  }
+
+  /** 复制选区：段内取精确区间，跨段时中间整段照抄，段与段之间补一个换行。 */
+  private void copySelection() {
+    List<TextFlow> flows = selectableFlows();
+    int fromFlow = Math.min(anchor.flow(), focus.flow());
+    int toFlow = Math.max(anchor.flow(), focus.flow());
+    StringBuilder out = new StringBuilder();
+    for (int index = fromFlow; index <= toFlow; index++) {
+      TextFlow flow = flows.get(index);
+      String text = flowText(flow);
+      int start;
+      int end;
+      if (anchor.flow() == focus.flow()) {
+        start = Math.min(anchor.offset(), focus.offset());
+        end = Math.max(anchor.offset(), focus.offset());
+      } else if (index == anchor.flow()) {
+        start = anchor.offset();
+        end = text.length();
+      } else if (index == focus.flow()) {
+        start = 0;
+        end = focus.offset();
+      } else {
+        start = 0;
+        end = text.length();
+      }
+      String part = text.substring(Math.max(0, Math.min(start, text.length())),
+          Math.max(0, Math.min(end, text.length())));
+      if (part.isEmpty()) {
+        continue;
+      }
+      if (out.length() > 0) {
+        out.append('\n');
+      }
+      out.append(part);
+    }
+    if (out.length() > 0) {
+      FileActions.copy(out.toString());
+    }
+  }
+
+  /** 清掉本消息的高亮与选择状态。 */
+  private void clearSelection() {
+    anchor = null;
+    focus = null;
+    for (TextFlow flow : selectableFlows()) {
+      applySelection(flow, -1, -1);
+    }
+  }
+
+  /** 一段正文的纯文本（所有 Text 子节点顺序拼接）。 */
+  private static String flowText(TextFlow flow) {
+    StringBuilder out = new StringBuilder();
+    for (Node child : flow.getChildren()) {
+      if (child instanceof Text text) {
+        out.append(text.getText());
+      }
+    }
+    return out.toString();
+  }
+
+  /** 一段正文的字符数。 */
+  private static int textLength(TextFlow flow) {
+    return flowText(flow).length();
   }
 }

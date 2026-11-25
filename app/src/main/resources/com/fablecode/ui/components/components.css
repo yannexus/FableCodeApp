@@ -69,11 +69,6 @@
     -fx-padding: 0;
 }
 
-/* 用户气泡已是 raised；行内代码下沉一档到 surface，避免同色消失 */
-.f-message-user .f-message-inline-code {
-    -fx-background-color: -fx-fableui-control-background;
-}
-
 .f-message-body {
     -fx-spacing: 0;
 }
@@ -95,22 +90,22 @@
 }
 
 /*
- * 行内代码（原型 .msg-body code：background 浅底 + 4 圆角 + 1/5 内边距 + #c9cbff 文字）。
- * 用 Label 承载而不是 Text —— Text 没有背景与内边距，做不出这个胶囊。
+ * 行内代码：只保留强调色与等宽字体，不画底色胶囊——紫色文字下的色块会打断正文的连续阅读。
+ * 用 Text 承载，整段正文才能被鼠标框选并复制。
  */
 .f-message-inline-code {
-    -fx-background-color: -fx-fableui-fill;
-    -fx-background-radius: 4;
-    -fx-text-fill: -fx-fableui-accent-text;
+    -fx-fill: -fx-fableui-accent-text;
     -fx-font-size: 12.5px;
-    -fx-padding: 1 5 1 5;
 }
 
 .f-message-heading {
+    -fx-padding: 6 0 8 0;
+}
+
+.f-message-heading .f-message-heading-text {
+    -fx-fill: -fx-fableui-text-primary;
     -fx-font-size: 14px;
     -fx-font-weight: 600;
-    -fx-text-fill: -fx-fableui-text-primary;
-    -fx-padding: 6 0 8 0;
 }
 
 .f-message-bullet {

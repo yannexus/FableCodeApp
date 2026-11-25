@@ -192,7 +192,7 @@ public final class I18nKeys {
     /** 无可用 Agent。 */
     public static final String UI_ERROR_NO_AGENT = "ui.error.no_agent";
 
-    /** 面板头：打开工作区目录。 */
+    /** 面板头：在文件管理器中打开工作区目录。 */
     public static final String UI_PANEL_OPEN_WORKSPACE = "ui.panel.open_workspace";
     /** 面板头：全部展开文件树。 */
     public static final String UI_PANEL_EXPAND_ALL = "ui.panel.expand_all";

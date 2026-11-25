@@ -251,6 +251,9 @@ public final class Workbench extends StackPane {
   /** 工作区文件树。 */
   private final WorkspacePanelView workspaceView = new WorkspacePanelView();
 
+  /** 工作区面板头：在文件管理器中打开目录。 */
+  private FButton openWorkspaceButton;
+
   /** 工作区面板头：折叠 / 展开全部按钮；图标与提示随文件树状态变化。 */
   private FButton treeFoldButton;
 
@@ -1416,6 +1419,7 @@ public final class Workbench extends StackPane {
     leftPanel.setUserData(id);
     setBarSelection(id);
     if (PANEL_SESSIONS.equals(id)) {
+      openWorkspaceButton = null;
       treeFoldButton = null;
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
       leftPanel.setContent(sessionsView.count() == 0 ? SessionsPanelView.emptyState() : sessionsView);
@@ -1431,18 +1435,20 @@ public final class Workbench extends StackPane {
         : panelEmpty(LucideIcon.Glyph.FOLDER, I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
             I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
     leftPanel.tools().getChildren().clear();
-    leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.FOLDER_OPEN,
-        I18n.get(I18nKeys.UI_PANEL_OPEN_WORKSPACE), this::chooseWorkspace));
+    // 与标题栏的项目切换区分：这里用外链图标，含义是「到系统文件管理器里打开当前目录」。
+    openWorkspaceButton = panelTool(LucideIcon.Glyph.EXTERNAL,
+        I18n.get(I18nKeys.UI_PANEL_OPEN_WORKSPACE), this::revealWorkspace);
+    leftPanel.tools().getChildren().add(openWorkspaceButton);
     treeFoldButton = panelTool(LucideIcon.Glyph.EXPAND_ALL,
         I18n.get(I18nKeys.UI_PANEL_EXPAND_ALL), null);
     treeFoldButton.setOnAction(event -> {
       workspaceView.toggleExpandAll();
-      syncTreeFoldButton();
+      syncWorkspaceTools();
     });
     leftPanel.tools().getChildren().add(treeFoldButton);
     leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.REFRESH,
         I18n.get(I18nKeys.UI_PANEL_REFRESH), this::refreshWorkspace));
-    syncTreeFoldButton();
+    syncWorkspaceTools();
   }
 
   /**
@@ -1489,9 +1495,22 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 同步「折叠 / 展开全部」按钮的图标、提示与可用状态。
+   * 在文件管理器中打开当前工作区目录；没有工作区时静默忽略。
    */
-  private void syncTreeFoldButton() {
+  private void revealWorkspace() {
+    if (projectRoot != null && Files.isDirectory(projectRoot)) {
+      FileActions.reveal(projectRoot);
+    }
+  }
+
+  /**
+   * 同步工作区面板头按钮：打开目录的可用性，折叠 / 展开全部的图标、提示与可用性。
+   */
+  private void syncWorkspaceTools() {
+    boolean hasRoot = projectRoot != null && Files.isDirectory(projectRoot);
+    if (openWorkspaceButton != null) {
+      openWorkspaceButton.setDisable(!hasRoot);
+    }
     if (treeFoldButton == null) {
       return;
     }
@@ -1892,7 +1911,7 @@ public final class Workbench extends StackPane {
     workspaceRefreshGate.switchRoot(next);
     workspace = null;
     workspaceView.setFiles(List.of());
-    syncTreeFoldButton();
+    syncWorkspaceTools();
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
     // 工作区变了：后续会话都要用新 cwd，但这里的页签不关——
@@ -2156,7 +2175,7 @@ public final class Workbench extends StackPane {
       workspaceView.setSnapshot(spec.git());
       workspaceView.showBranchError(spec.branchError());
       leftPanel.setContent(workspaceView);
-      syncTreeFoldButton();
+      syncWorkspaceTools();
     }
     if (spec.leftEmptySessions()) {
       leftPanel.setContent(SessionsPanelView.emptyState());
@@ -2707,7 +2726,7 @@ public final class Workbench extends StackPane {
       workspaceView.setFiles(List.of());
       workspaceView.setBranches(List.of());
       workspaceView.setSnapshot(git);
-      syncTreeFoldButton();
+      syncWorkspaceTools();
       if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
         leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
             I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
@@ -2731,7 +2750,7 @@ public final class Workbench extends StackPane {
     if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
       leftPanel.setContent(workspaceView);
     }
-    syncTreeFoldButton();
+    syncWorkspaceTools();
     // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
     updateStatus();
   }
