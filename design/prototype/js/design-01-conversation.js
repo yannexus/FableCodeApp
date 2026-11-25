@@ -219,8 +219,6 @@
     });
     headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
     renderConversationActivity();
-    tbDot.className = 'dot' + (dead ? ' error' : running || waiting ? ' busy' : ' ready');
-    $('#tbState').textContent = label;
     // 状态栏只承载工作区信息：Agent 状态由会话头圆点、页签与底部活动行表达。
     sbText.textContent = 'feature/acp-session';
     $('#jumpApproval').hidden = !waiting;

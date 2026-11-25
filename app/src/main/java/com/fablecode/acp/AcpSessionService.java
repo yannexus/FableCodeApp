@@ -19,11 +19,9 @@ import com.fablecode.session.SessionThoughtLevel;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -1518,6 +1516,67 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 识别并处理 CodeBuddy {@code AskUserQuestion}：它借 {@code session/request_permission} 提问，
+     * 但答案必须走 {@code resolveInterruption}，所以按提问链路走 UI 的 {@code QuestionView}。
+     *
+     * <p>返回 {@code null} 表示不是该工具，调用方继续常规权限流程。</p>
+     *
+     * @param request 权限请求
+     * @return 答复决策；非 AskUserQuestion 时为 {@code null}
+     */
+    private AcpPermissionDecision awaitCodeBuddyQuestion(AcpPermissionRequest request) {
+        JsonNode toolCall = request.toolCall();
+        if (toolCall == null || !toolCall.isObject()) {
+            return null;
+        }
+        // 可靠识别：_meta 里的厂商工具名；同时兼容只有 rawInput.questions 的报文。
+        String toolName = toolCall.path("_meta").path("codebuddy.ai/toolName").asText("");
+        JsonNode rawInput = toolCall.path("rawInput");
+        boolean named = "AskUserQuestion".equals(toolName);
+        boolean shaped = QuestionCodec.CODEBUDDY.supports(rawInput)
+                && rawInput.path("questions").size() > 0;
+        if (!named && !shaped) {
+            return null;
+        }
+
+        String requestId = "q-" + questionSeq.incrementAndGet();
+        CompletableFuture<AcpQuestionAnswer> waiter = new CompletableFuture<>();
+        questionWaiters.put(requestId, new QuestionWaiter(requestId, request.sessionId(), waiter));
+        List<QuestionField> fields = QuestionCodec.CODEBUDDY.parseFields(rawInput);
+        String question = QuestionCodec.CODEBUDDY.parseQuestion(rawInput);
+        AppLog.info(LogChannel.ACP, "question_prompt requestId={0} tool=AskUserQuestion fields={1}",
+                requestId, fields.size());
+        try {
+            emit(new Event.QuestionAsked(requestId, "AskUserQuestion", question, fields, 0));
+        } catch (RuntimeException e) {
+            questionWaiters.remove(requestId);
+            AppLog.warn(LogChannel.ACP, "question_emit_failed requestId={0}", requestId);
+            return AcpPermissionDecision.codeBuddyQuestion("reject", request.toolCallId(), "deny", null);
+        }
+
+        AcpQuestionAnswer answer;
+        try {
+            answer = waiter.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            answer = AcpQuestionAnswer.cancelled();
+        } catch (java.util.concurrent.ExecutionException e) {
+            answer = AcpQuestionAnswer.cancelled();
+        } finally {
+            questionWaiters.remove(requestId);
+        }
+
+        if (answer.isAccepted()) {
+            java.util.Map<String, Object> answers =
+                    ((CodeBuddyQuestionCodec) QuestionCodec.CODEBUDDY).toAnswers(rawInput, answer.content());
+            AppLog.info(LogChannel.ACP, "question_user_answer requestId={0} tool=AskUserQuestion", requestId);
+            return AcpPermissionDecision.codeBuddyQuestion("allow", request.toolCallId(), "allow", answers);
+        }
+        AppLog.info(LogChannel.ACP, "question_user_cancel requestId={0} tool=AskUserQuestion", requestId);
+        return AcpPermissionDecision.codeBuddyQuestion("reject", request.toolCallId(), "deny", null);
+    }
+
+    /**
      * 权限处理器：把协议请求转成 UI 事件并阻塞等待用户决定。
      *
      * <p>
@@ -1530,6 +1589,12 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 用户决定；等待被中断或关闭时返回 {@code cancelled}
      */
     private AcpPermissionDecision awaitPermission(AcpPermissionRequest request) {
+        // CodeBuddy AskUserQuestion 走 request_permission，但本质是提问：先识别并转 QuestionAsked。
+        // 必须放在 autoDecision 之前——自动放行策略不能吞掉用户的提问。
+        AcpPermissionDecision codeBuddyQuestion = awaitCodeBuddyQuestion(request);
+        if (codeBuddyQuestion != null) {
+            return codeBuddyQuestion;
+        }
         AcpPermissionDecision auto = autoDecision(request);
         if (auto != null) {
             AppLog.info(LogChannel.ACP, "permission_policy_auto toolCallId={0} option={1}",
@@ -1682,75 +1747,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 字段列表；schema 缺失时返回空列表
      */
     static List<QuestionField> parseQuestionFields(JsonNode schema) {
-        List<QuestionField> fields = new ArrayList<>();
-        if (schema == null || !schema.isObject()) {
-            return fields;
-        }
-        JsonNode properties = schema.get("properties");
-        if (properties == null || !properties.isObject()) {
-            return fields;
-        }
-        // JSON Schema 的必填列表在 schema 根节点（required: [key, ...]），不在单个属性上。
-        // 兼容早期 / 第三方 Agent 把 required 写成字段布尔值的形态，两种都认。
-        Set<String> requiredKeys = new HashSet<>();
-        JsonNode requiredNode = schema.get("required");
-        if (requiredNode != null && requiredNode.isArray()) {
-            for (JsonNode key : requiredNode) {
-                if (key != null && key.isTextual()) {
-                    requiredKeys.add(key.asText());
-                }
-            }
-        }
-        java.util.Iterator<Map.Entry<String, JsonNode>> iterator = properties.properties().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<String, JsonNode> entry = iterator.next();
-            String key = entry.getKey();
-            JsonNode property = entry.getValue();
-            if (key.endsWith("_custom")) {
-                // 自定义答案派生字段：归入其所属字段，不单独展示。
-                continue;
-            }
-            String type = property.path("type").asText("string");
-            boolean multi = "array".equals(type);
-            List<QuestionOption> options = new ArrayList<>();
-            if (multi) {
-                JsonNode items = property.get("items");
-                JsonNode anyOf = items == null ? null : items.get("anyOf");
-                if (anyOf != null && anyOf.isArray()) {
-                    for (JsonNode option : anyOf) {
-                        if (option == null || !option.isObject()) {
-                            continue;
-                        }
-                        options.add(new QuestionOption(option.path("const").asText(""),
-                                option.path("title").asText(""), option.path("description").asText("")));
-                    }
-                }
-            } else {
-                JsonNode oneOf = property.get("oneOf");
-                if (oneOf != null && oneOf.isArray()) {
-                    for (JsonNode option : oneOf) {
-                        if (option == null || !option.isObject()) {
-                            continue;
-                        }
-                        options.add(new QuestionOption(option.path("const").asText(""),
-                                option.path("title").asText(""), option.path("description").asText("")));
-                    }
-                }
-            }
-            boolean custom = properties.has(key + "_custom");
-            // required 以根节点数组为准；字段上的布尔值仅作为兼容旧形态的后备。
-            boolean required = requiredKeys.contains(key) || property.path("required").asBoolean(false);
-            fields.add(new QuestionField(
-                    key,
-                    property.path("title").asText(key),
-                    property.path("description").asText(""),
-                    multi ? "multiselect" : type,
-                    List.copyOf(options),
-                    required,
-                    custom,
-                    property.path("minItems").asInt(0)));
-        }
-        return fields;
+        return QuestionCodec.OPENCODE.parseFields(schema);
     }
 
     /**

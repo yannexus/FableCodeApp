@@ -909,6 +909,8 @@ public final class I18nKeys {
     public static final String UI_EMPTY_PANE_OPEN_FILE = "ui.empty_pane.open_file";
 
     // ---- 文件页签 ----
+    /** 会话列表右键菜单：复制会话快照文件路径。 */
+    public static final String UI_SESSION_COPY_SNAPSHOT_PATH = "ui.session.copy_snapshot_path";
     /** 文件页签：复制路径。 */
     public static final String UI_FILE_COPY_PATH = "ui.file.copy_path";
     /** 文件页签：已修改徽标。 */

@@ -11,6 +11,8 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,21 @@ class QuestionViewTest {
     return null;
   }
 
+  /** 按文案找选项行（radio 圆点 + 文案）并触发点击。 */
+  private static void clickOption(Parent root, String label) {
+    for (Node node : root.lookupAll(".fx-question-option")) {
+      for (Node child : node.lookupAll(".fx-question-option-label")) {
+        if (child instanceof javafx.scene.control.Label text && label.equals(text.getText())) {
+          node.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+              MouseButton.PRIMARY, 1, false, false, false, false,
+              true, false, false, true, false, false, null));
+          return;
+        }
+      }
+    }
+    throw new AssertionError("option not found: " + label);
+  }
+
   /** 找自定义答案输入框。 */
   private static FTextField customField(Parent root) {
     for (Node node : root.lookupAll(".fx-approval-field-custom")) {
@@ -92,8 +109,39 @@ class QuestionViewTest {
       assertNotNull(answer);
       assertTrue(answer.isDisabled(), "unanswered required field must disable Answer");
 
-      button(view, "A").fire();
+      clickOption(view, "A");
       assertFalse(answer.isDisabled(), "after selecting an option Answer must enable");
+    });
+  }
+
+  /** 选项渲染成 radio 圆点行：点击切换 :on、单选互斥。 */
+  @Test
+  void optionsRenderAsRadioDotsWithSingleSelection() throws Exception {
+    fx(() -> {
+      QuestionRequest request = new QuestionRequest("q-radio", "question", "Pick", List.of(
+          new QuestionField("choice", "Pick one", "", "string",
+              List.of(new QuestionOption("a", "A"), new QuestionOption("b", "B")),
+              true, false, 0)), 0);
+      QuestionView view = new QuestionView(request);
+      mount(view);
+
+      List<Node> rows = List.copyOf(view.lookupAll(".fx-question-option"));
+      assertEquals(2, rows.size(), "each option should be a radio row");
+      assertEquals(2, view.lookupAll(".f-radio-dot").size(), "each option should host a radio dot");
+      javafx.css.PseudoClass on = javafx.css.PseudoClass.getPseudoClass("on");
+
+      Node dotA = rows.get(0).lookup(".f-radio-dot");
+      Node dotB = rows.get(1).lookup(".f-radio-dot");
+      assertFalse(dotA.getPseudoClassStates().contains(on));
+      assertFalse(dotB.getPseudoClassStates().contains(on));
+
+      clickOption(view, "A");
+      assertTrue(dotA.getPseudoClassStates().contains(on), "selected option lights up");
+      assertFalse(dotB.getPseudoClassStates().contains(on));
+
+      clickOption(view, "B");
+      assertTrue(dotB.getPseudoClassStates().contains(on), "single selection moves to B");
+      assertFalse(dotA.getPseudoClassStates().contains(on), "A must be unselected (mutual exclusion)");
     });
   }
 
@@ -129,7 +177,7 @@ class QuestionViewTest {
           .onAnswer((pending, content) -> submitted.set(content));
       mount(view);
 
-      button(view, "A").fire();
+      clickOption(view, "A");
       customField(view).setText("Other");
       button(view, "Answer").fire();
 
@@ -172,7 +220,7 @@ class QuestionViewTest {
           .onAnswer((pending, content) -> submitted.set(content));
       mount(view);
 
-      button(view, "X").fire();
+      clickOption(view, "X");
       customField(view).setText("other tag");
       button(view, "Answer").fire();
 
@@ -197,10 +245,10 @@ class QuestionViewTest {
       FButton answer = button(view, "Answer");
       assertTrue(answer.isDisabled(), "no selection must disable Answer");
 
-      button(view, "X").fire();
+      clickOption(view, "X");
       assertTrue(answer.isDisabled(), "one of two required selections must stay disabled");
 
-      button(view, "Y").fire();
+      clickOption(view, "Y");
       assertFalse(answer.isDisabled(), "meeting minItems must enable Answer");
     });
   }
@@ -219,10 +267,10 @@ class QuestionViewTest {
       FButton answer = button(view, "Answer");
       assertFalse(answer.isDisabled(), "empty optional field must allow submit");
 
-      button(view, "X").fire();
+      clickOption(view, "X");
       assertTrue(answer.isDisabled(), "partial selection below minItems must disable Answer");
 
-      button(view, "Y").fire();
+      clickOption(view, "Y");
       assertFalse(answer.isDisabled(), "meeting minItems must enable Answer");
     });
   }

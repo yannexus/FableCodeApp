@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FRadioDot;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.VBox;
 
 /**
@@ -27,7 +29,8 @@ import javafx.scene.layout.VBox;
  *
  * <p>
  * 只呈现协议实际给出的字段：{@link QuestionField#options()} 为空时渲染自由文本框，
- * 有选项时渲染选项按钮；{@link QuestionField#custom()} 为 true 时额外渲染自定义答案框。
+ * 有选项时渲染带 radio 圆点的选项行（单选互斥、多选可多个点亮）；
+ * {@link QuestionField#custom()} 为 true 时额外渲染自定义答案框。
  * 视图不替 Agent 补出必填项之外的选项，必填未作答时提交按钮保持不可用。
  * </p>
  */
@@ -174,11 +177,11 @@ public final class QuestionView extends VBox {
       row.getChildren().add(description);
     }
 
-    if (!ui.options.isEmpty()) {
-      FFlex options = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-      options.getStyleClass().add("fx-approval-field-options");
-      for (FButton button : ui.optionButtons) {
-        options.getChildren().add(button);
+    if (!ui.optionRows.isEmpty()) {
+      FFlex options = FFlex.column().gap(3).align(FFlex.Align.START);
+      options.getStyleClass().add("fx-question-options");
+      for (FFlex optionRow : ui.optionRows) {
+        options.getChildren().add(optionRow);
       }
       row.getChildren().add(options);
     }
@@ -364,8 +367,11 @@ public final class QuestionView extends VBox {
     /** 字段可选答案；无选项时表示自由文本。 */
     private final List<QuestionOption> options;
 
-    /** 选项按钮；无选项时为空（自由文本）。 */
-    private final List<FButton> optionButtons = new ArrayList<>();
+    /** 选项行（radio 圆点 + 文案）；无选项时为空（自由文本）。 */
+    private final List<FFlex> optionRows = new ArrayList<>();
+
+    /** 各选项行的 radio 圆点，与 {@link #optionRows} 同序，供刷新选中态。 */
+    private final List<FRadioDot> optionDots = new ArrayList<>();
 
     /** 是否多选。 */
     private final boolean multi;
@@ -390,26 +396,34 @@ public final class QuestionView extends VBox {
       this.multi = "multiselect".equalsIgnoreCase(field.type());
       if (!options.isEmpty()) {
         for (QuestionOption option : options) {
-          FButton button = FButton.of(option.label(), FButton.Variant.DEFAULT)
-              .buttonHeight(30);
-          if (!option.description().isBlank()) {
-            button.tooltip(option.description());
-          }
           String value = option.value();
-          button.setOnAction(event -> {
-            if (multi) {
-              if (selectedValues.contains(value)) {
-                selectedValues.remove(value);
-              } else {
-                selectedValues.add(value);
-              }
-            } else {
-              selectedValue = value;
-            }
-            refresh();
-            refreshAnswer();
+          FRadioDot dot = FRadioDot.of(false).clickable(false);
+
+          Label text = new Label(option.label());
+          text.getStyleClass().add("fx-question-option-label");
+          if (!option.description().isBlank()) {
+            text.setTooltip(new Tooltip(option.description()));
+          }
+
+          FFlex row = FFlex.row().gap(9).align(FFlex.Align.CENTER);
+          row.getStyleClass().add("fx-question-option");
+          row.add(dot, text);
+          // 整行可点：FRadioDot 本身置为不可点（仅指示），由行统一处理选中/取消。
+          row.setOnMouseClicked(event -> {
+            select(value);
+            event.consume();
           });
-          optionButtons.add(button);
+          row.setFocusTraversable(true);
+          row.setOnKeyPressed(event -> {
+            if (event.getCode() == javafx.scene.input.KeyCode.SPACE
+                || event.getCode() == javafx.scene.input.KeyCode.ENTER) {
+              select(value);
+              event.consume();
+            }
+          });
+
+          optionRows.add(row);
+          optionDots.add(dot);
         }
       }
     }
@@ -449,15 +463,34 @@ public final class QuestionView extends VBox {
     }
 
     /**
-     * 刷新单个字段的选项按钮选中态。
+     * 选中 / 取消一个选项：单选互斥、多选可多个点亮。
+     *
+     * @param value 选项值
+     */
+    void select(String value) {
+      if (multi) {
+        if (selectedValues.contains(value)) {
+          selectedValues.remove(value);
+        } else {
+          selectedValues.add(value);
+        }
+      } else {
+        selectedValue = value;
+      }
+      refresh();
+      refreshAnswer();
+    }
+
+    /**
+     * 刷新单个字段各选项行的 radio 圆点选中态。
      */
     void refresh() {
-      for (int index = 0; index < optionButtons.size(); index++) {
-        FButton button = optionButtons.get(index);
+      for (int index = 0; index < optionDots.size(); index++) {
+        FRadioDot dot = optionDots.get(index);
         QuestionOption option = options.get(index);
         boolean selected = multi ? selectedValues.contains(option.value())
             : selectedValue != null && selectedValue.equals(option.value());
-        button.variant(selected ? FButton.Variant.PRIMARY : FButton.Variant.DEFAULT);
+        dot.setSelected(selected);
       }
     }
   }

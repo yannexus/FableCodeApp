@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-25 · QuestionView radio 化 + 多 Agent 提问适配
+
+- [x] UI：`app/src/main/java/com/fablecode/ui/conversation/QuestionView.java` 选项由 `FButton` 改为 `FRadioDot` + 文案整行可点（单选互斥、多选多亮，保留 minItems / 自定义答案 / 实时解禁）；`app/src/main/resources/com/fablecode/ui/pages/conversation.css` 新增 `fx-question-*`；`app/src/test/java/com/fablecode/ui/conversation/QuestionViewTest.java` 补 radio 结构与互斥断言。
+- [x] 抽象：`app/src/main/java/com/fablecode/acp/QuestionCodec.java`、`OpenCodeQuestionCodec.java`、`CodeBuddyQuestionCodec.java`（按报文形状探测 `QuestionCodec.forPayload`）；`app/src/test/java/com/fablecode/acp/QuestionCodecTest.java`。
+- [x] CodeBuddy 原生支持：`app/src/main/java/com/fablecode/acp/AcpClient.java` 新增 `resolveInterruption`；`app/src/main/java/com/fablecode/acp/AcpPermissionDecision.java` 携带 `CodeBuddyFollowUp`；`app/src/main/java/com/fablecode/acp/AcpSessionService.java` 识别 `_meta["codebuddy.ai/toolName"]=="AskUserQuestion"` 转 `Event.QuestionAsked`，权限层先 allow/reject 解阻塞再补发 `_codebuddy.ai/resolveInterruption`（含 answers，取消 deny 不带 answers）；`app/src/test/java/com/fablecode/acp/CodeBuddyQuestionFlowTest.java`。
+- [x] 规格 / 原型：`docs/UI_DESIGN.md` §7.4 / §8、`docs/DESIGN.md` §8.3、`docs/HANDOFF.md`、`design/ui-prototype.html`、`design-02-approval.js`、`design-07-modal.css` 同步 radio 与多 Agent 说明。
+- [x] 验证：`mvn -o -pl app -am test-compile` 通过；`mvn -o -pl app -am "-Dtest=!OpenCodeAcpLiveTest" test` 353 项 / 0 失败；`check-i18n.ps1`、全部 prototype JS 的 `node --check`、`git diff --check` 通过；离屏 `target/smoke/question-radio-20261125/question-100.png` 确认 radio 圆点。
+- [ ] 真机验证：重新打包重启后，OpenCode 触发 question 看 radio 并可作答（回归）；CodeBuddy 会话触发 `AskUserQuestion`，看 question UI 而非审批块、作答后 ACP 日志出现 `_codebuddy.ai/resolveInterruption` 且 Agent 收到答案继续；取消路径同理。改动未提交 / 未推送。
+
 ## 2026-11-24 · 思考强度选择（Effort）
 
 - [x] 数据模型：`app/src/main/java/com/fablecode/session/SessionThoughtLevel.java`；`app/src/main/java/com/fablecode/acp/AcpThoughtLevelState.java`（`category=thought_level` 优先，缺 category 时兼容 `id=effort`，分组展开、值与名称保留 Agent 原文）。

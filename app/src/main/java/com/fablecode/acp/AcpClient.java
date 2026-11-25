@@ -661,6 +661,18 @@ public final class AcpClient implements AutoCloseable {
             return;
         }
         respondPermission(pending, decision);
+        // CodeBuddy AskUserQuestion：权限决策先回，答案再走扩展方法；顺序颠倒会走 skip 分支。
+        AcpPermissionDecision.CodeBuddyFollowUp followUp = decision.followUp();
+        if (followUp != null && !followUp.toolCallId().isBlank()) {
+            try {
+                resolveInterruption(pending.request().sessionId(), followUp.toolCallId(),
+                        followUp.decision(), followUp.answers());
+            } catch (RuntimeException e) {
+                AppLog.error(LogChannel.ACP,
+                        "codebuddy_resolve_interruption_failed sessionId={0} toolCallId={1}",
+                        e, pending.request().sessionId(), followUp.toolCallId());
+            }
+        }
     }
 
     /**
@@ -709,6 +721,30 @@ public final class AcpClient implements AutoCloseable {
             }
         }
         return new AcpPermissionRequest(sessionId, params.get("toolCall"), options, params);
+    }
+
+    /**
+     * 回传 CodeBuddy {@code AskUserQuestion} 的答案（厂商扩展方法）。
+     *
+     * <p>该工具的提问走 {@code session/request_permission}，但答案**不能**靠 permission 的
+     * optionId 回传（只认 allow / reject / allowAll，其余按 deny 处理）。必须另发本扩展方法，
+     * 并把 permission 先回 {@code allow} 解阻塞。无 {@code answers} 时 {@code decision} 才生效。</p>
+     *
+     * @param sessionId  会话 id
+     * @param toolCallId 工具调用 id（来自 interruptionRequest / permission 的 toolCall）
+     * @param decision   {@code allow} / {@code deny} / {@code allowAll}
+     * @param answers    问题原文 → 答案（单选文案 / 多选文案数组）；取消时传 null
+     */
+    public void resolveInterruption(String sessionId, String toolCallId, String decision,
+        Map<String, Object> answers) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("sessionId", sessionId);
+        params.put("toolCallId", toolCallId);
+        params.put("decision", decision);
+        if (answers != null) {
+            params.put("answers", answers);
+        }
+        awaitResult("_codebuddy.ai/resolveInterruption", params, AcpTimeouts.REQUEST_MS);
     }
 
     /**

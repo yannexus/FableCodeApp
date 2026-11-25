@@ -200,6 +200,17 @@ public final class SessionTranscriptStore {
     }
 
     /**
+     * 会话快照文件的绝对路径，供「复制会话文件路径」使用；不检查文件是否存在、不做 IO。
+     *
+     * @param sessionId 会话 ID
+     * @return 绝对路径；空白 ID 返回 {@code null}
+     */
+    public Path snapshotPath(String sessionId) {
+        Path file = fileFor(sessionId);
+        return file == null ? null : file.toAbsolutePath().normalize();
+    }
+
+    /**
      * 会话 ID 的 SHA-256 十六进制摘要。
      *
      * @param value 会话 ID

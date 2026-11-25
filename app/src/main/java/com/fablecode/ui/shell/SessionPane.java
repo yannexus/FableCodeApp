@@ -223,6 +223,10 @@ public final class SessionPane extends VBox {
   private Runnable onStateChanged = () -> {
   };
 
+  /** 会话元数据变化回调（左栏列表就地同步 agent / 状态用）。 */
+  private Runnable onSessionMetaChanged = () -> {
+  };
+
   /** Agent 实际声明的模式，不补本地四档。 */
   private List<SessionMode> availableModes = List.of();
 
@@ -319,11 +323,8 @@ public final class SessionPane extends VBox {
   /** 上下文窗口 token；<=0 表示未知。 */
   private int contextSize = -1;
 
-  /** 上下文计量：进度环 + 已用 / 总量。 */
+  /** 上下文计量：进度环（数字只在 tooltip / 无障碍文案里）。 */
   private final FFlex contextMeter = FFlex.row().gap(5).align(FFlex.Align.CENTER);
-
-  /** 上下文文字。 */
-  private final Label contextLabel = new Label();
 
   /** 上下文进度环底轨。 */
   private final Arc contextTrack = new Arc(CONTEXT_RING_SIZE / 2, CONTEXT_RING_SIZE / 2,
@@ -560,10 +561,9 @@ public final class SessionPane extends VBox {
     ring.setPrefSize(CONTEXT_RING_SIZE, CONTEXT_RING_SIZE);
     ring.setMaxSize(CONTEXT_RING_SIZE, CONTEXT_RING_SIZE);
 
-    contextLabel.getStyleClass().add("fx-context-label");
     contextMeter.getStyleClass().add("fx-context-meter");
-    contextMeter.add(ring, contextLabel);
-    // 计量是固定文案，不能被操作栏按比例压成半截。
+    contextMeter.add(ring);
+    // 计量是固定尺寸的圆环，不能被操作栏按比例压成半截。
     contextMeter.setMinWidth(Region.USE_PREF_SIZE);
     Tooltip.install(contextMeter, contextTooltip);
     return contextMeter;
@@ -1215,7 +1215,6 @@ public final class SessionPane extends VBox {
     String sizeText = formatTokens(contextSize);
     int percent = (int) Math.round(contextUsed * 100.0 / contextSize);
     double ratio = Math.min(1, contextUsed / (double) contextSize);
-    contextLabel.setText(usedText + " / " + sizeText);
     // 0 长度 + round cap 会画出一个点；占用量为 0 时只留底轨。
     contextValue.setLength(-360 * ratio);
     contextValue.setVisible(ratio > 0);
@@ -1272,9 +1271,14 @@ public final class SessionPane extends VBox {
    * @param name 名称（不翻译）
    */
   public void setAgentName(String name) {
-    agentName = name == null ? "" : name;
+    String next = name == null ? "" : name;
+    boolean changed = !next.equals(agentName);
+    agentName = next;
     rebuildDetails();
     updateComposer();
+    if (changed) {
+      onSessionMetaChanged.run();
+    }
   }
 
   /**
@@ -1313,6 +1317,7 @@ public final class SessionPane extends VBox {
     agentPopover.hide();
     rebuildPickers();
     updateComposer();
+    onSessionMetaChanged.run();
     onAgentSelected.accept(agent.id());
   }
 
@@ -1476,7 +1481,9 @@ public final class SessionPane extends VBox {
    * @param value 状态
    */
   public void setState(SessionState value) {
-    state = value == null ? SessionState.IDLE : value;
+    SessionState next = value == null ? SessionState.IDLE : value;
+    boolean changed = next != state;
+    state = next;
     if (state == SessionState.IDLE) {
       agentActivity = AgentActivity.READY;
       activityPhrase = "";
@@ -1493,6 +1500,9 @@ public final class SessionPane extends VBox {
     }
     updateComposer();
     onStateChanged.run();
+    if (changed) {
+      onSessionMetaChanged.run();
+    }
   }
 
   /**
@@ -1531,6 +1541,19 @@ public final class SessionPane extends VBox {
    */
   public void setOnStateChanged(Runnable callback) {
     onStateChanged = callback == null ? () -> {
+    } : callback;
+  }
+
+  /**
+   * 注册会话元数据变化回调（左栏列表就地同步用）。
+   *
+   * <p>{@link #setState}（仅状态真变）、{@link #setAgentName}（值真变）、
+   * {@link #selectAgent} 末尾触发，供 Workbench 把 agent / 状态同步到会话列表行。</p>
+   *
+   * @param callback 回调；null 表示清空
+   */
+  public void setOnSessionMetaChanged(Runnable callback) {
+    onSessionMetaChanged = callback == null ? () -> {
     } : callback;
   }
 

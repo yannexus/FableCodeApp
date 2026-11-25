@@ -311,35 +311,6 @@
     -fx-font-size: 13px;
 }
 
-.fx-title-sep {
-    -fx-background-color: -fx-fableui-border;
-    -fx-min-width: 1;
-    -fx-pref-width: 1;
-    -fx-max-width: 1;
-    -fx-min-height: 16;
-    -fx-pref-height: 16;
-    -fx-max-height: 16;
-}
-
-.fx-title-dot {
-    -fx-background-radius: 50%;
-    -fx-background-color: -fx-fableui-text-placeholder;
-}
-
-.fx-title-dot-ready { -fx-background-color: -fx-fableui-color-success; }
-.fx-title-dot-busy  { -fx-background-color: -fx-fableui-color-warning; }
-.fx-title-dot-error { -fx-background-color: -fx-fableui-color-danger; }
-
-.fx-title-session {
-    -fx-text-fill: -fx-fableui-text-secondary;
-    -fx-font-size: 12px;
-}
-
-.fx-title-agent {
-    -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 12px;
-}
-
 
 /* ---------- 无页签空态 ---------- */
 .fx-empty-pane {

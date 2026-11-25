@@ -9,6 +9,7 @@
     app\FableCode.aot 并把 -XX:AOTCache 写进 FableCode.cfg。缓存与本轮 runtime + classpath
     强绑定，每次打包都会重新生成；实测冷启动约快 40%，代价是映像增加约 45 MB。
     -NoAot 可关闭（排查启动问题时用）。
+  - JVM 堆固定 -Xms128m / -Xmx768m（经 jpackage --java-options 注入，写进 FableCode.cfg）。
   - jpackage 对非模块化应用（--input + --main-jar）默认塞入**整个 JDK 运行时**（约 137 MB）。
     这里先用 jlink 生成只含所需 JDK 模块的运行时，再通过 --runtime-image 交给 jpackage，
     便携包从约 135 MB 降到约 62 MB。JavaFX 仍走 classpath，不参与 jlink 模块裁剪。
@@ -103,6 +104,9 @@ if ($ImageLocalData) {
   $JavaOptions += '--java-options', '-Dfablecode.home=$ROOTDIR'
 }
 $JavaOptions += '--java-options', '--enable-native-access=ALL-UNNAMED'
+# 固定堆大小：小起步、可控上限，避免无界堆在长会话里吃掉过多内存。
+$JavaOptions += '--java-options', '-Xms128m'
+$JavaOptions += '--java-options', '-Xmx768m'
 & $Jpackage `
   --type app-image `
   --name $Name `

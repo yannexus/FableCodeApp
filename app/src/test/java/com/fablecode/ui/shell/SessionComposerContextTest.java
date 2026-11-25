@@ -21,13 +21,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 输入器上下文计量与各组件加载态：
  *
  * <ul>
- *   <li>上下文显示在 Send 左侧，已知用量是「已用 / 窗口」，未知时先流光等待、回合结束后落到 — / —；</li>
+ *   <li>上下文显示在 Send 左侧，只画进度环、不占文字宽度，精确用量放在 tooltip，未知时先流光等待；</li>
  *   <li>Agent / 模型 / 思考强度 / 权限 / 上下文加载期间整行换成一行流光文字，芯片与计量一起收起，Send 禁用。</li>
  * </ul>
  */
@@ -48,25 +49,28 @@ class SessionComposerContextTest {
         ready.get(15, TimeUnit.SECONDS);
     }
 
-    /** 未上报用量时不占位；已知后显示环与数字；接近上限切 warning。 */
+    /** 未上报用量时不占位；已知后只显示圆环、数字进 tooltip；接近上限切 warning。 */
     @Test
     void contextMeterShowsUsageAndWarnsNearLimit() throws Exception {
         fx(() -> {
             SessionPane pane = pane();
-            Label context = (Label) pane.lookup(".fx-context-label");
-            assertNotNull(context, "composer should host a context meter");
             Node meter = pane.lookup(".fx-context-meter");
+            assertNotNull(meter, "composer should host a context meter");
+            assertNull(pane.lookup(".fx-context-label"), "the usage label is gone; keep only the ring");
             assertFalse(meter.isVisible(), "no usage yet: the meter stays out of the way");
             assertFalse(meter.isManaged());
+            assertNotNull(pane.lookup(".fx-context-ring"), "the ring node stays");
 
             pane.setContextUsage(48_200, 200_000);
             assertTrue(meter.isVisible());
             assertTrue(meter.isManaged());
-            assertEquals("48.2k / 200k", context.getText());
+            assertEquals(I18n.get(I18nKeys.UI_COMPOSER_CONTEXT_TOOLTIP, "48.2k", "200k", 24),
+                meter.getAccessibleText());
             assertFalse(meter.getPseudoClassStates().contains(WARN));
 
             pane.setContextUsage(170_000, 200_000);
-            assertEquals("170k / 200k", context.getText());
+            assertEquals(I18n.get(I18nKeys.UI_COMPOSER_CONTEXT_TOOLTIP, "170k", "200k", 85),
+                meter.getAccessibleText());
             assertTrue(meter.getPseudoClassStates().contains(WARN),
                 "usage above 80% should switch the ring to warning");
 

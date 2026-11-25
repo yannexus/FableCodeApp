@@ -11,7 +11,6 @@
   function applyAgent(name) {
     $('#agentChipName').textContent = name;
     $('#headAgent').textContent = name;
-    $('#tbAgentName').textContent = name;
     $('#detailsAgent').textContent = name + ' 1.4.2';
     $$('#agentPop .pop-item[data-agent]').forEach(item => {
       const on = item.dataset.agent === name;

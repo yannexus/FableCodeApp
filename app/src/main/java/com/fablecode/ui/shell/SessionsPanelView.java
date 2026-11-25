@@ -2,11 +2,14 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -23,6 +26,9 @@ public final class SessionsPanelView extends VBox {
   /** 列表容器。 */
   private final VBox list = new VBox();
 
+  /** 会话 id → 行节点，供就地更新（不重建整表、不动顺序与选中态）。 */
+  private final Map<String, SessionRow> rows = new LinkedHashMap<>();
+
   /** 双击打开回调；列表单击只更新选中态。 */
   private Consumer<Session> onOpen = session -> {
   };
@@ -33,6 +39,13 @@ public final class SessionsPanelView extends VBox {
 
   /** 当前选中 id。 */
   private String activeId;
+
+  /** 行右键菜单：复用 FPopover，与页签右键菜单同一套外观。 */
+  private final FPopover contextMenu = new FPopover().group("session-menu");
+
+  /** 复制会话快照路径回调。 */
+  private Consumer<Session> onCopySessionPath = session -> {
+  };
 
   /**
    * 构造。
@@ -53,8 +66,11 @@ public final class SessionsPanelView extends VBox {
    */
   public void setSessions(List<Session> sessions) {
     list.getChildren().clear();
+    rows.clear();
     for (Session session : sessions) {
-      list.getChildren().add(row(session));
+      SessionRow row = new SessionRow(session);
+      rows.put(session.id(), row);
+      list.getChildren().add(row);
     }
     // 列表本身不替用户选第一行：没有打开的会话时，列表必须保持无选中态。
     // 当前会话由 Workbench 在页签激活 / 会话 id 回填时显式 select。
@@ -66,37 +82,113 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
-   * 一行会话。
+   * 就地更新一行（agent / 状态 / 时间 / 标题），不改顺序、不改选中态。
+   *
+   * <p>供会话实时状态同步使用：状态高频变化，不能每次都走磁盘 IO 全量重建列表。
+   * id 不在当前列表（页签已关 / 尚未写入索引）时 no-op。</p>
+   *
+   * @param id   会话 id
+   * @param next 最新会话数据
    */
-  private Node row(Session session) {
-    Label title = new Label(session.title());
-    title.getStyleClass().add("fx-session-row-title");
+  public void update(String id, Session next) {
+    SessionRow row = id == null ? null : rows.get(id);
+    if (row != null) {
+      row.update(next);
+    }
+  }
 
-    Label agent = new Label(session.agent());
-    agent.getStyleClass().add("fx-session-row-meta");
-    Label sep1 = separator();
-    Label time = new Label(session.time());
-    time.getStyleClass().add("fx-session-row-meta");
-    Label sep2 = separator();
-    Label state = new Label(I18n.get(session.state().labelKey()));
-    state.getStyleClass().addAll("fx-session-row-state", "fx-session-row-state-"
-        + session.state().styleSuffix());
+  /**
+   * 弹出会话行右键菜单。
+   *
+   * @param session 被右击的会话
+   * @param anchor  锚点行节点（提供场景与承载层）
+   * @param screenX 屏幕 x
+   * @param screenY 屏幕 y
+   */
+  private void showContextMenu(Session session, Node anchor, double screenX, double screenY) {
+    contextMenu.clear();
+    contextMenu.addTitle(session.title());
+    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_COPY_SNAPSHOT_PATH),
+        LucideIcon.create(LucideIcon.Glyph.COPY, 14, "fx-session-menu-icon"),
+        () -> onCopySessionPath.accept(session));
+    contextMenu.showAt(anchor, screenX, screenY);
+  }
 
-    FFlex meta = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    meta.add(agent, sep1, time, sep2, state);
+  /**
+   * 注册「复制会话快照路径」回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnCopySessionPath(Consumer<Session> callback) {
+    onCopySessionPath = callback == null ? session -> {
+    } : callback;
+  }
 
-    VBox row = new VBox(2, title, meta);
-    row.getStyleClass().add("fx-session-row");
-    row.setUserData(session.id());
-    // 会话历史行与文件树一致：单击只保留 hover / 选中背景，不显示 pressed 底色。
-    row.setOnMouseClicked(event -> {
-      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
-      activeId = session.id();
-      refreshSelection();
-      onSelect.accept(session);
-      if (event.getClickCount() == 2) onOpen.accept(session);
-    });
-    return row;
+  /** 一行会话，持有子 Label 以便就地刷新。 */
+  private final class SessionRow extends VBox {
+
+    /** 标题。 */
+    private final Label title = new Label();
+
+    /** Agent 名。 */
+    private final Label agent = new Label();
+
+    /** 相对时间。 */
+    private final Label time = new Label();
+
+    /** 运行状态。 */
+    private final Label state = new Label();
+
+    /**
+     * 构造一行。
+     *
+     * @param session 会话
+     */
+    SessionRow(Session session) {
+      super(2);
+      title.getStyleClass().add("fx-session-row-title");
+      agent.getStyleClass().add("fx-session-row-meta");
+      time.getStyleClass().add("fx-session-row-meta");
+      state.getStyleClass().add("fx-session-row-state");
+
+      FFlex meta = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+      meta.add(agent, separator(), time, separator(), state);
+
+      getChildren().addAll(title, meta);
+      getStyleClass().add("fx-session-row");
+      update(session);
+      // 会话历史行与文件树一致：单击只保留 hover / 选中背景，不显示 pressed 底色。
+      setOnMouseClicked(event -> {
+        if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
+        activeId = session.id();
+        refreshSelection();
+        onSelect.accept(session);
+        if (event.getClickCount() == 2) onOpen.accept(session);
+      });
+      // 右键：先选中该行，再弹出动作菜单。
+      setOnContextMenuRequested(event -> {
+        activeId = session.id();
+        refreshSelection();
+        showContextMenu(session, this, event.getScreenX(), event.getScreenY());
+        event.consume();
+      });
+    }
+
+    /**
+     * 就地刷新四个字段与状态样式类。
+     *
+     * @param session 最新会话数据
+     */
+    void update(Session session) {
+      title.setText(session.title());
+      agent.setText(session.agent());
+      time.setText(session.time());
+      state.setText(I18n.get(session.state().labelKey()));
+      state.getStyleClass().removeAll("fx-session-row-state-idle", "fx-session-row-state-run",
+          "fx-session-row-state-wait", "fx-session-row-state-error");
+      state.getStyleClass().add("fx-session-row-state-" + session.state().styleSuffix());
+      setUserData(session.id());
+    }
   }
 
   /**

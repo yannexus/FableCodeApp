@@ -1,5 +1,12 @@
 # FableCode 交接报告
 
+## QuestionView radio 化 + 多 Agent 提问适配（2026-11-25）
+
+- 需求：用户反馈 question 选项不是期望的 radio 样式；并要求原生支持 CodeBuddy `AskUserQuestion`，不依赖 `CODEBUDDY_ENABLE_ASK_USER_FOR_STRUCTURED_INPUT` + `AskUserForStructuredInput` 配置路径。
+- 数据 / 服务：新增 `QuestionCodec` 策略接口 + `OpenCodeQuestionCodec`（迁入原 `parseQuestionFields`）+ `CodeBuddyQuestionCodec`（解析 `toolCall.rawInput.questions[]`，`q_N` 字段键、答案映射回问题原文）；`QuestionCodec.forPayload` 按形状探测。CodeBuddy 的提问借 `session/request_permission` 到达，`awaitPermission` 先经 `awaitCodeBuddyQuestion` 识别（依据 `_meta["codebuddy.ai/toolName"]=="AskUserQuestion"` 或 `rawInput.questions` 形状），转 `Event.QuestionAsked` 走 `QuestionView`。答案不能靠 permission 的 optionId 回传（只认 allow/reject 等），故 `AcpPermissionDecision` 携带 `CodeBuddyFollowUp`：先回权限 allow/reject 解阻塞，再由 `AcpClient.resolvePermission` 发扩展方法 `_codebuddy.ai/resolveInterruption`（含 answers）；取消发 deny 且不带 answers。识别失败回退常规审批块。
+- UI：选项由 `FButton` 主色按钮改为 `FRadioDot` + 文案的整行可点（单选互斥、多选多亮），保留 minItems / 自定义答案 / 实时解禁；CSS 新增 `fx-question-*`。规格 / 原型（UI_DESIGN §8、DESIGN §8.3、HTML 原型 + design-02/07）同步。
+- 验证：`mvn -o -pl app -am test-compile` 编译通过；`mvn -o -pl app -am "-Dtest=!OpenCodeAcpLiveTest" test` **353 项 / 0 失败 / 0 错误**（含新增 `QuestionCodecTest`、`CodeBuddyQuestionFlowTest` 与 `QuestionViewTest` radio 断言）；`check-i18n.ps1`、全部 prototype JS 的 `node --check`、`git diff --check` 通过；离屏 `target/smoke/question-radio-20261125/question-100.png` 确认选项已改为 radio 圆点。真机 CodeBuddy `AskUserQuestion` + `_codebuddy.ai/resolveInterruption` 往返待用户重启后验证。改动未提交 / 未推送。
+
 ## 思考强度选择（Effort，2026-11-24）
 
 - 需求：模型思考强度此前没有实现。OpenCode 在 `session/new` 的 `configOptions` 中按当前模型声明 `category=thought_level` 的 select（真实值 `low` / `high` / `max` / `default`，外加 `id=effort`），客户端需要展示并允许切换。探针还确认：OpenCode **不会**在模型切换或新会话时记住用户档位，切回旧模型会回到 `default`，所以偏好必须由客户端保存。

@@ -16,7 +16,6 @@
   const paneHost = $('#panes');
   const fileView = $('#fileView');
   const emptyPane = $('#paneEmpty');
-  const tbAgentWrap = $('.tb-session .s-agent');
 
   let tabs = [];            // 打开顺序，数组末尾在右侧
   let activeTabId = null;
@@ -401,22 +400,8 @@ final class GitPanel extends JPanel {
   function syncTopbar(tab) {
     if (tab.kind === 'session') {
       $('#fileCopyPath').hidden = true;
-      tbSession.textContent = tab.title;
-      tbAgentWrap.hidden = false;
-      $('#tbAgentName').textContent = tab.agent || 'OpenCode';
-      $('#tbState').textContent = tab.mode === 'error'
-        ? 'Failed'
-        : tab.mode === 'waiting'
-          ? 'Waiting'
-          : tab.mode === 'running' ? 'Working' : 'Ready';
-      tbDot.className = 'dot' + (tab.mode === 'error'
-        ? ' error'
-        : tab.mode === 'running' || tab.mode === 'waiting' ? ' busy' : ' ready');
       return;
     }
-    tbAgentWrap.hidden = true;
-    tbSession.textContent = tab.kind === 'file' ? basename(tab.path) : 'Settings';
-    tbDot.className = 'dot';
     if (tab.kind === 'file') {
       $('#fileCopyPath').hidden = false;
       sbText.textContent = tab.path + (tab.dirty ? ' · Modified' : '');
@@ -601,9 +586,6 @@ final class GitPanel extends JPanel {
     fileView.hidden = true;
     settingsView.hidden = true;
     emptyPane.hidden = false;
-    tbSession.textContent = 'No open tabs';
-    tbAgentWrap.hidden = true;
-    tbDot.className = 'dot';
     sbText.textContent = '';
     $('#fileCopyPath').hidden = true;
     $('#actSettings').classList.remove('on');

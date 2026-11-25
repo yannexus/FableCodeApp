@@ -157,12 +157,6 @@
       <div class="pop-item"><svg class="ic"><use href="#i-folder"/></svg><span class="pname">fable-ui</span></div>
       <div class="pop-item"><svg class="ic"><use href="#i-folder"/></svg><span class="pname">my-blog</span></div>
     </div>
-    <div class="tb-sep"></div>
-    <div class="tb-session">
-      <span class="dot busy" id="tbDot"></span>
-      <span class="s-name" id="tbSession">Refactor cancel flow</span>
-      <span class="s-agent"><span id="tbAgentName">OpenCode</span> · <span id="tbState">Working</span></span>
-    </div>
     <div class="spacer"></div>
     <div class="win-controls">
       <button class="btn btn-win" title="Minimize" aria-label="Minimize"><svg class="ic"><use href="#i-win-min"/></svg></button>
@@ -568,8 +562,8 @@
                     <div class="question-field-title">Command</div>
                     <div class="question-field-description">Pick the command used for the build step.</div>
                     <div class="question-field-options">
-                      <button class="btn" data-qoption="mvn -q compile">mvn -q compile</button>
-                      <button class="btn" data-qoption="mvn -q test">mvn -q test</button>
+                      <button class="q-option" data-qoption="mvn -q compile"><span class="radio-dot"></span>mvn -q compile</button>
+                      <button class="q-option" data-qoption="mvn -q test"><span class="radio-dot"></span>mvn -q test</button>
                     </div>
                     <input class="input" data-qcustom placeholder="Type your own answer" aria-label="Custom answer">
                   </div>
@@ -736,7 +730,6 @@
                   <circle class="ctx-track" cx="7" cy="7" r="5"/>
                   <circle class="ctx-value" cx="7" cy="7" r="5" stroke-dasharray="7.54 31.42" transform="rotate(-90 7 7)"/>
                 </svg>
-                <span>48.2k / 200k</span>
               </div>
               <button class="btn btn-send" id="sendBtn"><svg class="ic"><use href="#i-arrow-up"/></svg>Send</button>
               <button class="btn btn-stop" id="stopBtn" hidden><svg class="ic"><use href="#i-square"/></svg>Stop</button>

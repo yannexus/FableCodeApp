@@ -13,6 +13,7 @@ import com.fablecode.logging.LogSystem;
 import com.fablecode.session.SessionIndex;
 import com.fablecode.session.SessionRecord;
 import com.fablecode.session.SessionTimeFormat;
+import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
@@ -275,6 +276,13 @@ public final class Workbench extends StackPane {
   /** 已分配的页签后缀序号；关闭后重开不复用旧 id。 */
   private int sessionTabSeq;
 
+  /** 待就地同步到左栏列表的会话 id（状态 / agent 高频变化，节流后合批）。 */
+  private final java.util.Set<String> pendingSessionRowSync = new java.util.HashSet<>();
+
+  /** 列表就地同步的节流定时器（FX 线程）。 */
+  private final javafx.animation.PauseTransition sessionRowSyncDelay =
+      new javafx.animation.PauseTransition(javafx.util.Duration.millis(150));
+
   /**
    * 一个已打开的会话页签。
    *
@@ -366,15 +374,6 @@ public final class Workbench extends StackPane {
 
   /** 抽屉当前页签。 */
   private String activeDrawer = DRAWER_OUTPUT;
-
-  /** 标题栏会话名。 */
-  private final Label titleSession = new Label();
-
-  /** 标题栏会话状态。 */
-  private final Label titleAgent = new Label();
-
-  /** 标题栏状态点。 */
-  private final Region titleDot = new Region();
 
   /** 标题栏项目名：未打开工作区时显示空态标题，不再用应用名冒充项目名。 */
   private final Label projectName = new Label(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE));
@@ -749,7 +748,6 @@ public final class Workbench extends StackPane {
       // 没有页签就没有打开的会话，左栏列表必须保持无选中。
       sessionsView.select(null);
       paneHost.getChildren().setAll(emptyPane());
-      updateTitleBar(null);
       updateStatus();
       return;
     }
@@ -774,7 +772,6 @@ public final class Workbench extends StackPane {
     } else if (sessionTabs.isEmpty()) {
       sessionsView.select(null);
     }
-    updateTitleBar(id);
     updateStatus();
   }
 
@@ -873,6 +870,8 @@ public final class Workbench extends StackPane {
     }, request -> {
     });
     pane.setOnStateChanged(this::updateStatus);
+    // 状态 / agent 变化时把最新值就地同步到左栏列表行（节流、不重建整表、不磁盘 IO）。
+    pane.setOnSessionMetaChanged(() -> queueSessionRowSync(pane));
     // 新建 / 历史回放拿到会话 id 后，列表选中态跟着当前会话走；清空 id 时同步取消选中。
     pane.setOnSessionIdChanged(sessionId -> {
       sessionTabBySession.values().removeIf(tabId::equals);
@@ -1338,6 +1337,17 @@ public final class Workbench extends StackPane {
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });
+    sessionsView.setOnCopySessionPath(session -> {
+      if (session == null || session.id() == null || session.id().isBlank() || !preview.isBlank()) {
+        return;
+      }
+      SessionTranscriptStore store = new SessionTranscriptStore(new ObjectMapper(),
+          AppPaths.sessionTranscriptsDirectory());
+      Path path = store.snapshotPath(session.id());
+      if (path != null) {
+        FileActions.copy(path.toString());
+      }
+    });
     sessionsView.setOnOpen(session -> {
       // 同一会话只保留一个页签：已打开时直接聚焦，不新建、也不打断正在跑的回合。
       String opened = sessionTabBySession.get(session.id());
@@ -1628,7 +1638,10 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 标题栏内容（项目按钮 + 分隔线 + 会话状态）。
+   * 标题栏内容（仅项目按钮）。
+   *
+   * <p>会话名称与状态点已删除：标题栏只保留项目切换入口，会话状态由页签、会话头与活动行表达；
+   * 中间留空保持 {@code FTitleBar} 可拖动（HB-018）。</p>
    *
    * @return 节点
    */
@@ -1651,63 +1664,10 @@ public final class Workbench extends StackPane {
     });
     projectPopover.attach(project, FPopover.Placement.BELOW).onBeforeShow(this::rebuildProjectMenu);
 
-    Region sep = new Region();
-    sep.getStyleClass().add("fx-title-sep");
-
-    titleDot.getStyleClass().add("fx-title-dot");
-    titleDot.setMinSize(6, 6);
-    titleDot.setPrefSize(6, 6);
-    titleDot.setMaxSize(6, 6);
-
-    titleSession.getStyleClass().add("fx-title-session");
-    titleAgent.getStyleClass().add("fx-title-agent");
-
-    FFlex session = FFlex.row().gap(7).align(FFlex.Align.CENTER);
-    session.add(titleDot, titleSession, titleAgent);
-    session.getStyleClass().add("fx-title-session-box");
-
     FFlex box = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    box.add(project, sep, session);
+    box.add(project);
     box.getStyleClass().add("fx-title-content");
     return box;
-  }
-
-  /**
-   * 更新标题栏会话信息。
-   */
-  private void updateTitleBar(String id) {
-    titleDot.getStyleClass().removeAll("fx-title-dot-ready", "fx-title-dot-busy",
-        "fx-title-dot-wait", "fx-title-dot-error");
-    if (id == null) {
-      titleSession.setText(I18n.get(I18nKeys.UI_EMPTY_PANE_TITLE));
-      titleAgent.setText("");
-      return;
-    }
-    if (id.startsWith("file:")) {
-      String path = id.substring("file:".length());
-      titleSession.setText(path.substring(path.lastIndexOf('/') + 1));
-      titleAgent.setText("");
-      titleDot.getStyleClass().add("fx-title-dot-ready");
-      return;
-    }
-    if ("settings".equals(id)) {
-      titleSession.setText(I18n.get(I18nKeys.ACTIVITY_SETTINGS));
-      titleAgent.setText("");
-      titleDot.getStyleClass().add("fx-title-dot-ready");
-      return;
-    }
-    SessionTab session = sessionTabs.get(id);
-    if (session != null) {
-      SessionPane pane = session.pane();
-      titleSession.setText(pane.sessionTitle());
-      // 状态字样删除：标题栏只保留 dot 状态点与 session title。
-      titleAgent.setText("");
-      titleDot.getStyleClass().add(switch (pane.state()) {
-        case IDLE -> "fx-title-dot-ready";
-        case RUNNING, WAITING, WAITING_QUESTION -> "fx-title-dot-busy";
-        case FAILED -> "fx-title-dot-error";
-      });
-    }
   }
 
   /**
@@ -1774,6 +1734,8 @@ public final class Workbench extends StackPane {
     }
     workspaceRefreshTimer.stop();
     workspaceRefreshGate.close();
+    sessionRowSyncDelay.stop();
+    pendingSessionRowSync.clear();
     // 多会话页签：每个页签一个控制器，退出时全部释放，不能只关当前页。
     for (SessionTab tab : List.copyOf(sessionTabs.values())) {
       if (tab.controller() != null) {
@@ -1918,7 +1880,6 @@ public final class Workbench extends StackPane {
           List.of(), SessionState.IDLE, currentAgentName());
     }
     refreshWorkspace();
-    updateTitleBar(tabBar.selectedId());
     updateStatus();
 
     List<String> recent = new ArrayList<>();
@@ -2287,7 +2248,6 @@ public final class Workbench extends StackPane {
       tabBar.select("session");
     }
 
-    updateTitleBar(tabBar.selectedId());
     updateStatus();
   }
 
@@ -2316,7 +2276,6 @@ public final class Workbench extends StackPane {
         I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
         currentAgentName());
     showLeftPanel(PANEL_WORKSPACE);
-    updateTitleBar(tabBar.selectedId());
     refreshSessionList();
     refreshWorkspace();
     configureWorkspaceRefreshTimer();
@@ -2380,12 +2339,97 @@ public final class Workbench extends StackPane {
     if (sessionIndex == null || activity == null || activity.sessionId().isBlank()) {
       return;
     }
-    // 索引的 load+save 是磁盘 IO：放到串行后台线程，完成后只把列表刷新切回 FX。
+    String title = SessionRecord.titleOf(activity.prompt());
+    // 索引的 load+save 是磁盘 IO：放到串行后台线程，完成后只把 UI 更新切回 FX。
     persistenceExecutor.execute(() -> {
-      sessionIndex.record(activity.sessionId(), SessionRecord.titleOf(activity.prompt()),
+      sessionIndex.record(activity.sessionId(), title,
           activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
-      Platform.runLater(() -> refreshSessionList(activity.sessionId()));
+      Platform.runLater(() -> {
+        refreshSessionList(activity.sessionId());
+        syncSessionTabTitle(activity.sessionId(), title);
+      });
     });
+  }
+
+  /**
+   * 把会话活动带回的标题回写到 tab 与会话页（左列表由 {@link #refreshSessionList(String)} 负责）。
+   *
+   * <p>只有 Started 带提示词时才有标题；每轮收尾 / 失败的 activity 提示词为空，空标题不覆盖
+   * 已有名称，与 {@link SessionRecord#touched(String, String, java.time.Instant)} 的语义一致。
+   * 会话 id → 页签的映射在 {@code setOnSessionIdChanged} 回调里建立，Started 先回填 id 再
+   * 上报 activity，因此此处能查到对应页签。</p>
+   *
+   * @param sessionId 会话 id
+   * @param title     活动标题；空串表示保留原值
+   */
+  void syncSessionTabTitle(String sessionId, String title) {
+    if (sessionId == null || sessionId.isBlank() || title == null || title.isBlank()) {
+      return;
+    }
+    String tabId = sessionTabBySession.get(sessionId);
+    if (tabId == null) {
+      return;
+    }
+    SessionTab tab = sessionTabs.get(tabId);
+    if (tab == null) {
+      return;
+    }
+    tab.pane().setSessionTitle(title);
+    FTabItem item = tabBar.item(tabId);
+    if (item != null) {
+      item.title(title);
+    }
+  }
+
+  /**
+   * 把某个会话页的实时 agent / 状态入队，节流后就地同步到左栏列表行。
+   *
+   * @param pane 会话页
+   */
+  private void queueSessionRowSync(SessionPane pane) {
+    // 预览场景列表是 fixture，不接生产会话索引，跳过以免污染评审场景。
+    if (!preview.isBlank() || closed) {
+      return;
+    }
+    String sessionId = pane.sessionId();
+    if (sessionId == null || sessionId.isBlank()) {
+      return;
+    }
+    pendingSessionRowSync.add(sessionId);
+    sessionRowSyncDelay.setOnFinished(event -> flushSessionRowSync());
+    sessionRowSyncDelay.playFromStart();
+  }
+
+  /**
+   * 节流到期：按待同步 id 从当前页签取实时值，逐行就地更新列表。
+   *
+   * <p>页签已关或 id 映射已删除（切换 agent 清空 id）的行跳过；标题沿用索引记录，
+   * agent 用页签当前值，状态由 {@link #stateOf(String)} 统一取，时间重新格式化。</p>
+   */
+  private void flushSessionRowSync() {
+    if (closed || sessionIndex == null) {
+      pendingSessionRowSync.clear();
+      return;
+    }
+    Instant now = Instant.now();
+    for (String sessionId : List.copyOf(pendingSessionRowSync)) {
+      String tabId = sessionTabBySession.get(sessionId);
+      SessionTab tab = tabId == null ? null : sessionTabs.get(tabId);
+      if (tab == null) {
+        continue;
+      }
+      SessionPane pane = tab.pane();
+      SessionRecord record = sessionRecords.get(sessionId);
+      if (record == null) {
+        continue;
+      }
+      String agent = pane.agentName();
+      String title = record.title().isBlank()
+          ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title();
+      sessionsView.update(sessionId, new Session(sessionId, title, agent,
+          SessionTimeFormat.relative(now, record.updatedAt()), stateOf(sessionId)));
+    }
+    pendingSessionRowSync.clear();
   }
 
   /**

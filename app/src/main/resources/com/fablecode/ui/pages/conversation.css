@@ -154,14 +154,9 @@
     -fx-padding: 0 2;
 }
 
-/* 上下文计量：14px 进度环 + 已用 / 总量，紧挨 Send 左侧。 */
+/* 上下文计量：紧挨 Send 左侧的 14px 进度环，精确用量只在 tooltip。 */
 .fx-context-meter {
     -fx-padding: 0 2 0 0;
-}
-
-.fx-context-label {
-    -fx-font-size: 11px;
-    -fx-text-fill: -fx-fableui-text-secondary;
 }
 
 .fx-context-ring-track {
@@ -179,10 +174,6 @@
 /* 占用到 80% 才换成 warning：正常用量不需要第二套强调色。 */
 .fx-context-meter:warn .fx-context-ring-value {
     -fx-stroke: -fx-fableui-text-warning;
-}
-
-.fx-context-meter:warn .fx-context-label {
-    -fx-text-fill: -fx-fableui-text-warning;
 }
 
 /* 模式、模型与思考强度浮层共用的底部说明。 */
@@ -387,6 +378,32 @@
 .fx-approval-field-options {
     -fx-padding: 2 0 0 0;
 }
+
+/* 提问选项：radio 圆点 + 文案的整行，单选互斥 / 多选可多亮。 */
+.fx-question-options {
+    -fx-padding: 3 0 0 0;
+}
+
+.fx-question-option {
+    -fx-padding: 4 8;
+    -fx-background-radius: 4;
+    -fx-cursor: hand;
+}
+
+.fx-question-option:hover {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-question-option:focused {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-question-option-label {
+    -fx-text-fill: -fx-fableui-text-primary;
+    -fx-font-size: 12.5px;
+}
+
+/* radio 圆点直接复用 fableui 的 f-radio-dot 基础样式（:on 显示主色实心点）。 */
 
 .fx-approval-field-custom {
     -fx-max-width: 320;

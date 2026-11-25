@@ -159,8 +159,9 @@
   $('#questionActive').addEventListener('click', e => {
     const option = e.target.closest('[data-qoption]');
     if (option) {
-      $$('#questionActive [data-qoption]').forEach(b => b.classList.remove('btn-primary'));
-      option.classList.add('btn-primary');
+      // 单选：radio 圆点互斥点亮（多选场景可按需改为 toggle）。
+      $$('#questionActive [data-qoption]').forEach(b => b.querySelector('.radio-dot')?.classList.remove('on'));
+      option.querySelector('.radio-dot')?.classList.add('on');
       return;
     }
     const button = e.target.closest('[data-qdecision]');
