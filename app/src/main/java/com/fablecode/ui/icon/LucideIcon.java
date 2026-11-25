@@ -161,6 +161,14 @@ public final class LucideIcon {
         + "<path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><path d=\"M12 17h.01\"/>"),
     /** 向上箭头（收起）。 */
     CHEVRON_UP("<path d=\"m18 15-6-6-6 6\"/>"),
+    /** 全部收起（Lucide {@code fold-vertical}）。 */
+    COLLAPSE_ALL("<path d=\"M12 22v-6\"/><path d=\"M12 8V2\"/><path d=\"M4 12H2\"/>"
+        + "<path d=\"M10 12H8\"/><path d=\"M16 12h-2\"/><path d=\"M22 12h-2\"/>"
+        + "<path d=\"m15 19-3-3-3 3\"/><path d=\"m15 5-3 3-3-3\"/>"),
+    /** 全部展开（Lucide {@code unfold-vertical}）。 */
+    EXPAND_ALL("<path d=\"M12 22v-6\"/><path d=\"M12 8V2\"/><path d=\"M4 12H2\"/>"
+        + "<path d=\"M10 12H8\"/><path d=\"M16 12h-2\"/><path d=\"M22 12h-2\"/>"
+        + "<path d=\"m15 19-3 3-3-3\"/><path d=\"m15 5-3-3-3 3\"/>"),
     /** 回形针（输入器附件按钮）。 */
     PAPERCLIP("<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>");
 

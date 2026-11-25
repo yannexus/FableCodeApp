@@ -577,6 +577,38 @@ public class FFileTree extends VBox {
   }
 
   /**
+   * 是否所有有子节点的目录都已展开。
+   *
+   * <p>空目录没有可展开的内容，保持收起状态也算已展开，避免空文件夹把「全部展开」误判成未展开。</p>
+   *
+   * @return true 表示没有仍处于收起状态且有子节点的目录
+   */
+  public boolean allExpanded() {
+    for (Item root : roots) {
+      if (!allExpanded(root)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 递归判断单个节点及其子节点是否全部展开。 */
+  private static boolean allExpanded(Item item) {
+    if (!item.directory) {
+      return true;
+    }
+    if (!item.children.isEmpty() && !item.expanded) {
+      return false;
+    }
+    for (Item child : item.children) {
+      if (!allExpanded(child)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * 选中指定路径。
    *
    * @param path 路径

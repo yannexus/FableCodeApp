@@ -83,6 +83,37 @@ class WorkbenchActivityBarTest {
         });
     }
 
+    /** 工作区面板标题行：打开目录、折叠 / 展开全部、刷新。 */
+    @Test
+    void workspacePanelToolsOpenFolderAndToggleTree() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            FSidePanel leftPanel = (FSidePanel) workbench.lookup(".f-side-panel-left");
+            assertNotNull(leftPanel, "left panel not found");
+            assertEquals("workspace", leftPanel.getUserData(), "workspace panel should be open");
+
+            List<Node> tools = leftPanel.tools().getChildren();
+            assertEquals(3, tools.size(),
+                "workspace header should expose open folder, expand/collapse, refresh");
+
+            FButton open = (FButton) tools.get(0);
+            assertEquals(I18n.get(I18nKeys.UI_PANEL_OPEN_WORKSPACE),
+                ((Tooltip) open.getTooltip()).getText(),
+                "workspace + should be the open folder entry");
+            assertNotNull(open.getOnAction(), "open folder button should be wired");
+
+            FButton fold = (FButton) tools.get(1);
+            assertEquals(I18n.get(I18nKeys.UI_PANEL_EXPAND_ALL),
+                ((Tooltip) fold.getTooltip()).getText(),
+                "fold button should offer expanding all first");
+            assertTrue(fold.isDisable(), "fold button should be disabled without a file tree");
+
+            assertEquals(I18n.get(I18nKeys.UI_PANEL_REFRESH),
+                ((Tooltip) ((FButton) tools.get(2)).getTooltip()).getText(),
+                "last workspace tool should still be refresh");
+        });
+    }
+
     /** Agent sessions 面板标题行的 + 新建会话页签，且不关闭已打开的会话页签。 */
     @Test
     void sessionsPanelPlusCreatesNewSession() throws Exception {

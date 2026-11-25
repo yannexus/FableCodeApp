@@ -192,8 +192,12 @@ public final class I18nKeys {
     /** 无可用 Agent。 */
     public static final String UI_ERROR_NO_AGENT = "ui.error.no_agent";
 
-    /** 面板头：新建文件。 */
-    public static final String UI_PANEL_NEW_FILE = "ui.panel.new_file";
+    /** 面板头：打开工作区目录。 */
+    public static final String UI_PANEL_OPEN_WORKSPACE = "ui.panel.open_workspace";
+    /** 面板头：全部展开文件树。 */
+    public static final String UI_PANEL_EXPAND_ALL = "ui.panel.expand_all";
+    /** 面板头：全部收起文件树。 */
+    public static final String UI_PANEL_COLLAPSE_ALL = "ui.panel.collapse_all";
     /** 面板头：刷新。 */
     public static final String UI_PANEL_REFRESH = "ui.panel.refresh";
     /** 面板头：新建会话。 */

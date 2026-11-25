@@ -251,6 +251,9 @@ public final class Workbench extends StackPane {
   /** 工作区文件树。 */
   private final WorkspacePanelView workspaceView = new WorkspacePanelView();
 
+  /** 工作区面板头：折叠 / 展开全部按钮；图标与提示随文件树状态变化。 */
+  private FButton treeFoldButton;
+
   /** 会话列表。 */
   private final SessionsPanelView sessionsView = new SessionsPanelView();
 
@@ -1413,9 +1416,12 @@ public final class Workbench extends StackPane {
     leftPanel.setUserData(id);
     setBarSelection(id);
     if (PANEL_SESSIONS.equals(id)) {
+      treeFoldButton = null;
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
       leftPanel.setContent(sessionsView.count() == 0 ? SessionsPanelView.emptyState() : sessionsView);
-      setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_SESSION), this::newSession, null);
+      leftPanel.tools().getChildren().clear();
+      leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.PLUS,
+          I18n.get(I18nKeys.UI_PANEL_NEW_SESSION), this::newSession));
       return;
     }
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
@@ -1424,8 +1430,19 @@ public final class Workbench extends StackPane {
         ? workspaceView
         : panelEmpty(LucideIcon.Glyph.FOLDER, I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE),
             I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
-    setPanelTools(I18n.get(I18nKeys.UI_PANEL_NEW_FILE), null,
-        I18n.get(I18nKeys.UI_PANEL_REFRESH));
+    leftPanel.tools().getChildren().clear();
+    leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.FOLDER_OPEN,
+        I18n.get(I18nKeys.UI_PANEL_OPEN_WORKSPACE), this::chooseWorkspace));
+    treeFoldButton = panelTool(LucideIcon.Glyph.EXPAND_ALL,
+        I18n.get(I18nKeys.UI_PANEL_EXPAND_ALL), null);
+    treeFoldButton.setOnAction(event -> {
+      workspaceView.toggleExpandAll();
+      syncTreeFoldButton();
+    });
+    leftPanel.tools().getChildren().add(treeFoldButton);
+    leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.REFRESH,
+        I18n.get(I18nKeys.UI_PANEL_REFRESH), this::refreshWorkspace));
+    syncTreeFoldButton();
   }
 
   /**
@@ -1457,25 +1474,35 @@ public final class Workbench extends StackPane {
   /**
    * 面板头工具按钮。
    *
-   * @param firstTooltip  第一个按钮的提示
-   * @param firstAction   第一个按钮的动作（null＝占位，暂未实现）
-   * @param secondTooltip 第二个按钮的提示（null＝不显示刷新）
+   * @param glyph   图标
+   * @param tooltip 提示文字
+   * @param action  点击动作（null＝暂不绑定）
+   * @return 按钮
    */
-  private void setPanelTools(String firstTooltip, Runnable firstAction, String secondTooltip) {
-    leftPanel.tools().getChildren().clear();
-    FButton add = FButton.iconOnly(lucide(LucideIcon.Glyph.PLUS, "fx-tool-icon"));
-    add.tooltip(firstTooltip);
-    // 页签栏右侧的「新建会话」已移除，会话面板标题行的 + 是常驻入口。
-    if (firstAction != null) {
-      add.setOnAction(event -> firstAction.run());
+  private FButton panelTool(LucideIcon.Glyph glyph, String tooltip, Runnable action) {
+    FButton button = FButton.iconOnly(lucide(glyph, "fx-tool-icon"));
+    button.tooltip(tooltip);
+    if (action != null) {
+      button.setOnAction(event -> action.run());
     }
-    leftPanel.tools().getChildren().add(add);
-    if (secondTooltip != null) {
-      FButton refresh = FButton.iconOnly(lucide(LucideIcon.Glyph.REFRESH, "fx-tool-icon"));
-      refresh.tooltip(secondTooltip);
-      refresh.setOnAction(event -> refreshWorkspace());
-      leftPanel.tools().getChildren().add(refresh);
+    return button;
+  }
+
+  /**
+   * 同步「折叠 / 展开全部」按钮的图标、提示与可用状态。
+   */
+  private void syncTreeFoldButton() {
+    if (treeFoldButton == null) {
+      return;
     }
+    boolean hasTree = !workspaceView.tree().roots().isEmpty();
+    boolean expanded = hasTree && workspaceView.allExpanded();
+    treeFoldButton.setGraphic(lucide(
+        expanded ? LucideIcon.Glyph.COLLAPSE_ALL : LucideIcon.Glyph.EXPAND_ALL,
+        "fx-tool-icon"));
+    treeFoldButton.tooltip(I18n.get(
+        expanded ? I18nKeys.UI_PANEL_COLLAPSE_ALL : I18nKeys.UI_PANEL_EXPAND_ALL));
+    treeFoldButton.setDisable(!hasTree);
   }
 
   /**
@@ -1865,6 +1892,7 @@ public final class Workbench extends StackPane {
     workspaceRefreshGate.switchRoot(next);
     workspace = null;
     workspaceView.setFiles(List.of());
+    syncTreeFoldButton();
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
     // 工作区变了：后续会话都要用新 cwd，但这里的页签不关——
@@ -2128,6 +2156,7 @@ public final class Workbench extends StackPane {
       workspaceView.setSnapshot(spec.git());
       workspaceView.showBranchError(spec.branchError());
       leftPanel.setContent(workspaceView);
+      syncTreeFoldButton();
     }
     if (spec.leftEmptySessions()) {
       leftPanel.setContent(SessionsPanelView.emptyState());
@@ -2678,6 +2707,7 @@ public final class Workbench extends StackPane {
       workspaceView.setFiles(List.of());
       workspaceView.setBranches(List.of());
       workspaceView.setSnapshot(git);
+      syncTreeFoldButton();
       if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
         leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
             I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
@@ -2701,6 +2731,7 @@ public final class Workbench extends StackPane {
     if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
       leftPanel.setContent(workspaceView);
     }
+    syncTreeFoldButton();
     // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
     updateStatus();
   }

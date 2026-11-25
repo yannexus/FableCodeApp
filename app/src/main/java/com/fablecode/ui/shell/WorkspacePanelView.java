@@ -228,6 +228,30 @@ public final class WorkspacePanelView extends VBox {
   }
 
   /**
+   * 文件树是否所有目录都已展开。
+   *
+   * @return true 表示没有仍收起的目录
+   */
+  public boolean allExpanded() {
+    return tree.allExpanded();
+  }
+
+  /**
+   * 折叠 / 展开全部：已全部展开则收起，否则展开。
+   *
+   * @return true 表示操作后为全部展开
+   */
+  public boolean toggleExpandAll() {
+    boolean expand = !tree.allExpanded();
+    if (expand) {
+      tree.expandAll();
+    } else {
+      tree.collapseAll();
+    }
+    return expand;
+  }
+
+  /**
    * 绑定分支列表。
    *
    * @param values 分支
