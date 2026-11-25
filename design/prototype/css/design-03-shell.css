@@ -107,8 +107,8 @@ body.is-resizing-panel,body.is-resizing-panel *{cursor:col-resize!important;user
 .session .s-title{font-size:13px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:14px}
 .session .s-meta{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12px;color:var(--text-3)}
 .session .s-meta .sep{color:var(--border-strong)}
-.session .s-state{color:var(--text-2)}
-.session .s-state.run{color:var(--warning-text)}
+.session .s-state{color:var(--text-3)}
+.session .s-state.run{color:var(--success-text)}
 /* ---------- Status bar (24) ---------- */
 .statusbar{
   height:24px;flex:none;display:flex;align-items:center;gap:12px;padding:0 8px 0 12px;

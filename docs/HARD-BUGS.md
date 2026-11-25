@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-066 协议回合先结束，子代理仍在跑时会话却显示 Ready
+
+- **类型**：状态机把「协议回合结束」当成「所有工作结束」/ 活跃工具判定过窄。
+- **现象**：子代理 `task` 还没完成，会话已显示 Ready / Idle（列表状态文字与会话头状态点变灰），用户以为任务结束。
+- **排查过程**：`AcpSessionService.runPrompt` 在 `client.prompt` 返回后即发 `Completed`；`SessionController.finish()` 无条件 `setAgentActivity(READY)` + `setState(IDLE)`，完全不查 `toolCalls`。`syncActivity()` 只认 `ToolState.RUNNING`，忽略 `QUEUED` / `WAITING_APPROVAL`（子代理常以这两种状态长期驻留），且从不把会话状态提回 RUNNING。迟到的 `in_progress` 更新最多让底部短语回来，`pane.state()` 仍是 IDLE，会话列表继续显示就绪。
+- **根因**：结束条件只看协议回合，不看工具真实状态；`ToolState.isActive()` 已存在却没被使用。
+- **解法**：`SessionController` 新增 `pendingTerminal` / `stoppedAfterTerminal`；`hasActiveTool()` 用 `ToolState.isActive()` 扫描全部调用；`finish()` 若仍有活跃工具且非用户取消则保持 Running 并等最后终态；`onToolUpdated` 对迟到的活跃更新重新进入「等收尾」、终态到达后 `settlePendingTerminal()` 落 Ready；`syncActivity()` 把活跃工具（含 QUEUED）映射到 RUNNING_TOOL 并先把状态切到 RUNNING；审批 / 提问解除、发送 / 切 Agent / 切工作区均按 `pendingTerminal` 拦截；显式 Stop 立即落 Ready 并屏蔽迟到更新。
+- **验证**：新增 `SessionSubagentStatusTest` 2 项（回合结束但子代理在跑→保持 Running / 迟到 pending 更新→提回 Running，终态→Idle）；定向 `SessionSubagentStatusTest,SessionActivityPhaseTest,SessionToolMergeTest,SessionRestoreStateTest,ConversationActivityTest,WorkbenchSessionSyncTest` 通过。真机 OpenCode 子代理场景待用户确认。
+- **教训**：协议终态 ≠ 工作终态；凡有嵌套 / 子任务的工具，UI 结束判定必须来自工具真实状态，且「活跃」要包含排队与等待态，不能只看 `RUNNING`。
+
 ## HB-065 会话列表顺序被首次加载冻结，后续对话「次序不动」
 
 - **类型**：UI 状态缓存冻结真源 / 数据顺序与写入时机错位（2026-11-12 的顺序决策在 49d5ec1 就地同步后暴露）。

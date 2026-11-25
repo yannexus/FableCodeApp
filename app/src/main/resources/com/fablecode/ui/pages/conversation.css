@@ -24,8 +24,9 @@
     -fx-background-color: -fx-fableui-text-placeholder;
 }
 
-.fx-session-dot-ready { -fx-background-color: -fx-fableui-color-success; }
-.fx-session-dot-busy,
+/* 运行中 = 绿色（进行中的正向状态），Ready = 灰色（无活动）；等待 / 失败沿用告警 / 危险色。 */
+.fx-session-dot-ready { -fx-background-color: -fx-fableui-text-placeholder; }
+.fx-session-dot-busy { -fx-background-color: -fx-fableui-color-success; }
 .fx-session-dot-wait { -fx-background-color: -fx-fableui-color-warning; }
 .fx-session-dot-error { -fx-background-color: -fx-fableui-color-danger; }
 
@@ -38,6 +39,8 @@
     -fx-text-fill: -fx-fableui-text-placeholder;
     -fx-font-size: 12px;
 }
+
+.fx-session-meta-running { -fx-text-fill: -fx-fableui-color-success; }
 
 .fx-session-details {
     -fx-background-color: transparent;

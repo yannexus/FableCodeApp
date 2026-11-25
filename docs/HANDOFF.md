@@ -1,5 +1,12 @@
 # FableCode 交接报告
 
+## 用户实测返工：状态配色 + 子代理未结束保持 Running（2026-11-25，HB-066）
+
+- 需求：① session 列表与会话头的 Agent 状态颜色（文字 + 状态点）改为运行中绿色、Ready 灰色；② 子代理任务未完成前，会话状态不应结束，保持 Running。
+- 配色：`conversation.css` 的 `.fx-session-dot-busy` 改绿、`-ready` 改灰，`panels.css` 的 `.fx-session-row-state-run` 改绿并显式给 `-idle` 灰；会话头 Agent 名在运行中随状态着色（`fx-session-meta-running`）；原型 CSS / JS 同步（`.dot.wait` 保留黄色，避免等待态被误染绿）。设计决策先改 `docs/UI_DESIGN.md` §4 状态色与 §6.4，并在 `.mem/DOC-REVISIONS.md` 留档。
+- 子代理（HB-066）：`SessionController` 用 `ToolState.isActive()` 扫描所有工具；`finish()` 在仍有活跃工具（含 QUEUED / WAITING_APPROVAL）且非用户取消时保持 Running，等最后终态再落 Ready；迟到工具更新重新进入等收尾状态；显式 Stop 立即落 Ready 且屏蔽迟到更新。涉及 `syncActivity()` / `onToolUpdated()` / `finish()` / `resolveApproval()` / `resolveQuestion()` / `isBusy()` / `send()` / `stop()`。
+- 验证：`SessionSubagentStatusTest` 2 项 + `WorkbenchSessionSyncTest` 新增配色断言；定向 30 项通过；离屏 `target/smoke/status-colors-20261125/running.png` 与 `ready.png` 确认会话头绿 / 灰。真机子代理场景待用户确认。改动未提交 / 未推送。
+
 ## 用户实测返工：会话列表按最新时间实时排序 + 打包 AOT 停用（2026-11-25，HB-065）
 
 - 需求：① 注释掉打包脚本里的 AOT 部分（暂不需要）；② 会话列表应按最新对话时间实时调整次序，现状有次序不动的情况。

@@ -217,7 +217,7 @@
         : active && groupStatus ? `${counts} · ${groupStatus}` : counts;
       summary.title = thinking ? activeThought : summary.textContent;
     });
-    headDot.className = 'dot' + (dead ? ' error' : running || waiting ? '' : ' ready');
+    headDot.className = 'dot' + (dead ? ' error' : waiting ? ' wait' : running ? '' : ' ready');
     renderConversationActivity();
     // 状态栏只承载工作区信息：Agent 状态由会话头圆点、页签与底部活动行表达。
     sbText.textContent = 'feature/acp-session';

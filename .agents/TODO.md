@@ -13,14 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
-## 2026-11-25 · 用户实测返工：问号图标 + 恢复会话 agent 重置 + 列表排序 + AOT 停用
+## 2026-11-25 · 用户实测返工：问号图标 + 恢复会话 agent 重置 + 列表排序 + AOT 停用 + 状态配色 / 子代理
 
 - [x] 问号图标：`app/src/main/java/com/fablecode/ui/icon/LucideIcon.java` 的 `QUESTION` 改回标准 Lucide `circle-help`（旧 markup 手抄错，渲染像硬币）；`app/src/test/java/com/fablecode/ui/icon/LucideIconTest.java` 新增 `questionGlyphIsCircleHelp`；离屏 `target/smoke/question-icon-20261125/question-100.png` 确认。
 - [x] 恢复会话 agent 重置（HB-064）：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` 的 `flushSessionRowSync` 改为取索引记录的标题 / agent（只从页签取实时状态）；`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 的 `restore` 增加记录 Agent 显示名参数，恢复期芯片 / 索引不被默认 Started 覆盖，用户换 Agent / 新提示词时解除；`app/src/test/java/com/fablecode/ui/shell/SessionRestoreStateTest.java` 新增回归断言。
 - [x] 会话列表按最新时间实时排序（HB-065）：`app/src/main/java/com/fablecode/ui/shell/Workbench.java` 新增 `orderSessionIds`（按 `updatedAt` 倒序，promote 仅同时间戳兜底），`applySessionRecords` 不再冻结顺序，`onSessionActivity` 把写入返回的记录先写进缓存；`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 在 `send` 开始时即上报活动，`fail()` 对恢复失败不写索引 / 不置顶；`app/src/test/java/com/fablecode/ui/shell/WorkbenchSessionOrderTest.java` 新增 3 项。设计决策先改 `docs/UI_DESIGN.md` §6.3 并在 `.mem/DOC-REVISIONS.md` 留档。
 - [x] 打包 AOT 停用：`scripts/package-portable.ps1` AOT 段整段块注释保留备查，说明 / 输出同步更新；`PowerShell Parser::ParseFile` 语法检查通过；保留用户对该脚本的其它改动。
-- [x] 定向验证：`LucideIconTest,QuestionViewTest,SessionRestoreStateTest,WorkbenchSessionSyncTest` 与 `WorkbenchSessionOrderTest,WorkbenchSessionSyncTest,WorkbenchSessionSelectionTest,SessionRestoreStateTest,SessionIndexTest` 均通过；文档 `docs/HANDOFF.md`、`docs/HARD-BUGS.md`（HB-064/065）、`.mem/2026-11-25.md` 同步。
-- [ ] 真机验证：重启后恢复多 Agent 会话，确认列表行 / 芯片 / `sessions.json` 三处都保留原 Agent；长会话回合开始即置顶；question 问号在真窗口与浅色主题下正常；打包实跑（无 AOT）待确认。改动未提交 / 未推送。
+- [x] 状态配色：`app/src/main/resources/com/fablecode/ui/pages/conversation.css` / `panels.css` 改运行中绿、Ready 灰；`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` 给 Agent 名加运行中着色；原型 `design-03-shell.css` / `design-04-conversation.css` / `design-01-conversation.js` 同步；`WorkbenchSessionSyncTest` 新增计算色断言，离屏 `target/smoke/status-colors-20261125/{running,ready}.png` 确认。
+- [x] 子代理未结束保持 Running（HB-066）：`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 用 `ToolState.isActive()` 判定活跃工具，回合终态仍有活跃工具则保持 Running，最后终态再落 Ready；迟到更新提回运行，显式 Stop 立即落 Ready；`app/src/test/java/com/fablecode/ui/shell/SessionSubagentStatusTest.java` 新增 2 项。设计决策先改 `docs/UI_DESIGN.md` §4/§6.4 + `.mem/DOC-REVISIONS.md`。
+- [x] 定向验证：上述各轮定向测试均通过（最新一轮 30 项）；文档 `docs/HANDOFF.md`、`docs/HARD-BUGS.md`（HB-064/065/066）、`.mem/2026-11-25.md` 同步。前四轮已提交 `5e45215`；本轮（配色 + 子代理）未提交 / 未推送。
+- [ ] 真机验证：重启后恢复多 Agent 会话，确认列表行 / 芯片 / `sessions.json` 三处都保留原 Agent；长会话回合开始即置顶；子代理运行中状态保持绿色；question 问号在真窗口与浅色主题下正常；打包实跑（无 AOT）待确认。
 
 ## 2026-11-25 · QuestionView radio 化 + 多 Agent 提问适配
 

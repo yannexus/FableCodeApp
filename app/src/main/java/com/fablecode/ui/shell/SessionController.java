@@ -96,6 +96,12 @@ final class SessionController {
     /** 是否有一轮提示词在进行中。 */
     private boolean sending;
 
+    /** 协议回合已结束，但子代理等工具仍未收尾：会话保持运行中，等最后一个工具终态。 */
+    private boolean pendingTerminal;
+
+    /** 用户主动 Stop 过：迟到的子代理更新不再把状态提回运行中。 */
+    private boolean stoppedAfterTerminal;
+
     /** 是否正在恢复历史会话（回放期间禁止发送 / 停止）。 */
     private boolean restoring;
 
@@ -293,7 +299,7 @@ final class SessionController {
 
     /** 协议回合未收尾或历史仍在回放时，不允许改变仓库。 */
     boolean isBusy() {
-        return sending || restoring;
+        return sending || restoring || pendingTerminal;
     }
 
     /**
@@ -434,6 +440,8 @@ final class SessionController {
             return;
         }
         restoring = true;
+        stoppedAfterTerminal = false;
+        pendingTerminal = false;
         restoredAgentName = agentName == null ? "" : agentName.trim();
         localHistoryRestored = false;
         localHistoryRendered = false;
@@ -527,7 +535,7 @@ final class SessionController {
      * @param payload 输入载荷
      */
     private void send(ComposerPayload payload) {
-        if (sending || restoring || payload == null || payload.isEmpty()) {
+        if (sending || restoring || pendingTerminal || payload == null || payload.isEmpty()) {
             return;
         }
         // 上一轮若留下未处理的审批 / 提问块，先按取消收尾，保证一个提示词只有一条待处理块
@@ -541,6 +549,8 @@ final class SessionController {
         }
         String text = payload.text();
         sending = true;
+        stoppedAfterTerminal = false;
+        pendingTerminal = false;
         // 新一轮提示词开始：会话 Agent 可以在这一轮被用户改掉，恢复记录不再锁定芯片。
         restoredAgentName = "";
         cancelling = false;
@@ -578,7 +588,18 @@ final class SessionController {
      * 用户点 Stop。
      */
     private void stop() {
-        if (!sending || restoring) {
+        if (restoring) {
+            return;
+        }
+        stoppedAfterTerminal = true;
+        if (!sending) {
+            // 回合已结束只是在等离子代理收尾：本地落 Ready，Stop 不能是死按钮。
+            if (pendingTerminal) {
+                pendingTerminal = false;
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+                pane.setState(WorkbenchModel.SessionState.IDLE);
+                saveTranscript();
+            }
             return;
         }
         if (activeApproval != null) {
@@ -908,7 +929,13 @@ final class SessionController {
             // 正文已经插到该段之后：就地回写原段，不新建重复工具组。
             refreshToolSegment(segment);
         }
+        if (!sending && !restoring && !cancelling && !stoppedAfterTerminal
+                && entry.toActivity().state().isActive()) {
+            // 回合已结束但子代理仍在跑（含迟到的 in_progress / pending 更新）：保持运行中。
+            pendingTerminal = true;
+        }
         syncActivity();
+        settlePendingTerminal();
     }
 
     /**
@@ -1000,8 +1027,15 @@ final class SessionController {
         return -1;
     }
 
+    /** 是否还有未结束的工具调用（子代理常以 QUEUED / RUNNING 长期驻留）。 */
+    boolean hasActiveTool() {
+        return toolCalls.values().stream()
+                .map(ToolCallEntry::toActivity)
+                .anyMatch(activity -> activity.state().isActive());
+    }
+
     /**
-     * 根据当前所有工具的真实状态刷新 Agent 活动：有运行中的工具就显示对应状态短语，
+     * 根据当前所有工具的真实状态刷新 Agent 活动：有活跃工具就显示对应短语并保持 Running，
      * 否则本轮仍在进行时显示 Thinking。流式文本与单个工具完成事件都不会把状态错误地降级。
      */
     private void syncActivity() {
@@ -1011,17 +1045,40 @@ final class SessionController {
         if (cancelling || activeApproval != null || activeQuestion != null) {
             return;
         }
-        for (ToolCallEntry entry : toolCalls.values()) {
-            ToolActivity activity = entry.toActivity();
-            if (activity.state() == ToolState.RUNNING) {
-                pane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
-                        toolStatusText(activity));
-                return;
+        // 协议回合结束后，只有「仍在等工具收尾」才把状态提回运行中；
+        // 否则历史事件里的旧工具不该让已结束的会话一直显示 Running。
+        boolean keepRunning = (sending || pendingTerminal) && !stoppedAfterTerminal;
+        if (keepRunning) {
+            for (ToolCallEntry entry : toolCalls.values()) {
+                ToolActivity activity = entry.toActivity();
+                if (activity.state().isActive()) {
+                    // 先切状态再设短语：setState(RUNNING) 会把 READY 强制改成 WORKING。
+                    if (pane.state() != WorkbenchModel.SessionState.RUNNING) {
+                        pane.setState(WorkbenchModel.SessionState.RUNNING);
+                    }
+                    pane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
+                            toolStatusText(activity));
+                    return;
+                }
             }
         }
         if (sending) {
             pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, workingPhrase());
         }
+    }
+
+    /**
+     * 最后一个活跃工具结束后才真正落到 Ready / Idle，并补一次会话活动。
+     */
+    private void settlePendingTerminal() {
+        if (!pendingTerminal || hasActiveTool()) {
+            return;
+        }
+        pendingTerminal = false;
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+        pane.setState(WorkbenchModel.SessionState.IDLE);
+        emitActivity(pane.agentName(), "");
+        saveTranscript();
     }
 
     /**
@@ -1170,7 +1227,7 @@ final class SessionController {
         }
         pane.resolveApproval(request, result);
         activeApproval = null;
-        if (sending) {
+        if (sending || pendingTerminal || hasActiveTool()) {
             syncActivity();
             pane.setState(WorkbenchModel.SessionState.RUNNING);
         } else {
@@ -1253,7 +1310,7 @@ final class SessionController {
         }
         pane.resolveQuestion(request, result);
         activeQuestion = null;
-        if (sending) {
+        if (sending || pendingTerminal || hasActiveTool()) {
             syncActivity();
             pane.setState(WorkbenchModel.SessionState.RUNNING);
         } else {
@@ -1309,6 +1366,7 @@ final class SessionController {
      */
     private void finish() {
         boolean wasRestoring = restoring;
+        boolean wasCancelling = cancelling;
         sending = false;
         clearThought();
         if (activeApproval != null) {
@@ -1342,6 +1400,14 @@ final class SessionController {
         // 恢复回合被取消时不会再收到 HistoryLoaded：清掉本地回放标记，
         // 避免后续真实回合的增量事件被当作回放丢弃。
         localHistoryRestored = false;
+        if (!wasCancelling && !stoppedAfterTerminal && hasActiveTool()) {
+            // 协议回合已结束但子代理等工具仍在跑：保持 Running，等最后一个工具终态再落 Ready。
+            pendingTerminal = true;
+            syncActivity();
+            saveTranscript();
+            return;
+        }
+        pendingTerminal = false;
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");

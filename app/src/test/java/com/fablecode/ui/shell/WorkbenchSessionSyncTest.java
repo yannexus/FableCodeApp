@@ -11,6 +11,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -92,6 +93,40 @@ class WorkbenchSessionSyncTest {
             // 不存在的 id：no-op，不抛异常也不改行。
             view.update("missing", new Session("missing", "X", "X", "X", SessionState.FAILED));
         });
+    }
+
+    /** 会话列表状态文字：运行中绿色、Ready 灰色（与会话头状态点同一语义）。 */
+    @Test
+    void sessionRowStateColorsUseGreenForRunningAndGrayForReady() throws Exception {
+        fx(() -> {
+            SessionsPanelView view = new SessionsPanelView();
+            StackPane root = new StackPane(view);
+            Scene scene = new Scene(root, 320, 480);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                    "theme/theme-dark.css", "components/components.css", "pages/panels.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            view.setSessions(List.of(
+                    new Session("run", "Running", "OpenCode", "Now", SessionState.RUNNING),
+                    new Session("idle", "Ready", "OpenCode", "Now", SessionState.IDLE)));
+            root.applyCss();
+            root.layout();
+
+            Label run = (Label) row(view, "run").lookup(".fx-session-row-state");
+            Label idle = (Label) row(view, "idle").lookup(".fx-session-row-state");
+            assertEquals(Color.web("#4CC38A"), run.getTextFill(), "running state should be success green");
+            assertEquals(Color.web("#71757F"), idle.getTextFill(), "ready state should be neutral gray");
+        });
+    }
+
+    /** 按会话 id 找行节点。 */
+    private static Node row(SessionsPanelView view, String id) {
+        for (Node node : view.lookupAll(".fx-session-row")) {
+            if (id.equals(node.getUserData())) {
+                return node;
+            }
+        }
+        throw new AssertionError("session row not found: " + id);
     }
 
     /** 状态真变才触发 meta 回调；setAgentName 真变才触发。 */
