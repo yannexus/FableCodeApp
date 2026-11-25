@@ -40,7 +40,6 @@
     -fx-font-size: 12px;
 }
 
-.fx-session-meta-running { -fx-text-fill: -fx-fableui-color-success; }
 
 .fx-session-details {
     -fx-background-color: transparent;

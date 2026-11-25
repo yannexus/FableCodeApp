@@ -5,6 +5,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,9 @@ public final class GitService {
 
     /** 分支切换超时秒数（checkout 可能触发文件写入）。 */
     private static final long SWITCH_TIMEOUT_SECONDS = 20L;
+
+    /** fetch / pull / merge 超时秒数：远端可能很慢，但不能无限挂在后台线程上。 */
+    private static final long SYNC_TIMEOUT_SECONDS = 60L;
 
     /** 上游计数段，如 {@code [ahead 1, behind 2]}。 */
     private static final Pattern TRACKING = Pattern.compile("\\[([^\\]]*)]");
@@ -154,6 +158,92 @@ public final class GitService {
 
     /** 分支切换结果：第三方输出与应用文案 key 分开传递。 */
     public record SwitchResult(boolean ok, String message, String messageKey) {
+    }
+
+    /**
+     * 手动 fetch：只更新远端引用，不改工作区。
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SyncResult fetch(Path directory) {
+        return sync(directory, "fetch", "git", "fetch", "--prune");
+    }
+
+    /**
+     * 手动 pull：抓取并合并上游，保留 Git 自身的冲突保护。
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SyncResult pull(Path directory) {
+        return sync(directory, "pull", "git", "pull", "--no-edit");
+    }
+
+    /**
+     * 手动 merge：把当前分支的上游合并进来；没有上游时由 Git 明确报错。
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SyncResult merge(Path directory) {
+        return sync(directory, "merge", "git", "merge", "--no-edit", "@{upstream}");
+    }
+
+    /** 带计时与日志的同步命令入口。 */
+    private SyncResult sync(Path directory, String operation, String... command) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "git_sync_request op={0}", operation);
+        SyncResult result = directory != null && Files.isDirectory(directory)
+            ? runSyncCommand(directory, command)
+            : new SyncResult(false, "not a directory");
+        AppLog.info(LogChannel.GIT, "git_sync_result op={0} ok={1} elapsedMs={2} message={3}",
+            operation, result.ok(), (System.nanoTime() - started) / 1_000_000, result.message());
+        return result;
+    }
+
+    /** 执行 fetch / pull / merge：边跑边排空输出，超时强杀进程。 */
+    private static SyncResult runSyncCommand(Path directory, String... command) {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(directory.toFile());
+        builder.redirectErrorStream(true);
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException e) {
+            return new SyncResult(false, String.valueOf(e.getMessage()));
+        }
+        StringBuffer output = new StringBuffer();
+        Thread reader = Thread.ofVirtual().start(() -> {
+            try (var stream = process.inputReader(StandardCharsets.UTF_8)) {
+                char[] buffer = new char[2048];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    int remaining = Math.max(0, 16_384 - output.length());
+                    output.append(buffer, 0, Math.min(count, remaining));
+                }
+            } catch (IOException ignored) {
+                // 超时或取消时进程销毁会关闭流；结果由调用线程报告。
+            }
+        });
+        try {
+            if (!process.waitFor(SYNC_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                reader.join(1000);
+                return new SyncResult(false, "git command timed out");
+            }
+            reader.join(1000);
+            String message = output.toString().strip();
+            return new SyncResult(process.exitValue() == 0, message);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            return new SyncResult(false, "git command interrupted");
+        }
+    }
+
+    /** Git 同步结果：ok 与 Git 原文输出；失败文案由 UI 按操作类型翻译。 */
+    public record SyncResult(boolean ok, String message) {
     }
 
     /**

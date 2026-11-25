@@ -1,5 +1,9 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
+import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FSidePanel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -11,6 +15,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
@@ -313,6 +318,26 @@ class WorkbenchGitChromeTest {
             Label body = (Label) state.lookup(".fx-git-state-body");
             assertEquals("Source control is unavailable for this folder.", body.getText());
             assertTrue(state.getBoundsInParent().getWidth() > 0, "status card should have width");
+        });
+    }
+
+    /** Git 面板标题行提供 fetch / pull / merge / refresh 四个手动入口。 */
+    @Test
+    void gitPanelOffersManualSyncTools() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            assertNotNull(right, "right panel not found");
+
+            List<Node> tools = right.tools().getChildren();
+            assertEquals(4, tools.size(), "git header should expose fetch, pull, merge, refresh");
+            String[] keys = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL,
+                I18nKeys.UI_GIT_MERGE, I18nKeys.UI_GIT_REFRESH};
+            for (int index = 0; index < keys.length; index++) {
+                FButton button = (FButton) tools.get(index);
+                assertEquals(I18n.get(keys[index]), ((Tooltip) button.getTooltip()).getText());
+                assertNotNull(button.getOnAction(), "git sync tool should be wired");
+            }
         });
     }
 }

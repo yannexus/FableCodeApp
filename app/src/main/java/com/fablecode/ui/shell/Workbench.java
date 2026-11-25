@@ -310,6 +310,9 @@ public final class Workbench extends StackPane {
   /** 是否正在后台切换分支。 */
   private boolean branchSwitching;
 
+  /** 是否正在执行 fetch / pull / merge，防止并发写同一个工作区。 */
+  private boolean gitSyncRunning;
+
 
   /** 标题栏项目按钮的浮层（Open folder… + 当前工作区）。 */
   private final FPopover projectPopover = new FPopover();
@@ -1403,11 +1406,15 @@ public final class Workbench extends StackPane {
 
     rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
     rightPanel.setContent(gitPanel);
-    FButton refresh = FButton.iconOnly(
-        FIcon.of(LucideIcon.Glyph.REFRESH, "fx-tool-icon"));
-    refresh.tooltip(I18n.get(I18nKeys.UI_GIT_REFRESH));
-    refresh.setOnAction(event -> refreshWorkspace());
-    rightPanel.tools().getChildren().add(refresh);
+    rightPanel.tools().getChildren().addAll(
+        panelTool(LucideIcon.Glyph.DOWNLOAD, I18n.get(I18nKeys.UI_GIT_FETCH),
+            () -> performGitSync("fetch")),
+        panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_PULL),
+            () -> performGitSync("pull")),
+        panelTool(LucideIcon.Glyph.GIT_MERGE, I18n.get(I18nKeys.UI_GIT_MERGE),
+            () -> performGitSync("merge")),
+        panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
+            this::refreshWorkspace));
     rightPanel.setCollapsed(true);
   }
 
@@ -2108,6 +2115,58 @@ public final class Workbench extends StackPane {
         refreshWorkspace();
       });
     });
+  }
+
+  /**
+   * 后台执行手动 Git 同步（fetch / pull / merge），完成后重扫工作区。
+   *
+   * @param operation fetch / pull / merge
+   */
+  private void performGitSync(String operation) {
+    Path root = projectRoot;
+    if (!preview.isBlank() || root == null || !Files.isDirectory(root) || gitSyncRunning) {
+      showGitSyncDialog(operation, I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    gitSyncRunning = true;
+    setDisable(true);
+    String label = operation;
+    workspaceExecutor.execute(() -> {
+      var result = switch (label) {
+        case "fetch" -> workspaceService.fetch(root);
+        case "pull" -> workspaceService.pull(root);
+        default -> workspaceService.merge(root);
+      };
+      Platform.runLater(() -> {
+        gitSyncRunning = false;
+        setDisable(false);
+        if (result.ok()) {
+          AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", label,
+              com.fablecode.logging.LogRedactor.redact(result.message()));
+        } else {
+          String detail = com.fablecode.logging.LogRedactor.redact(result.message());
+          showGitSyncDialog(label, I18n.get(I18nKeys.UI_GIT_SYNC_FAILED, label,
+              detail.isBlank() ? "git" : detail.substring(0, Math.min(500, detail.length()))));
+        }
+        refreshWorkspace();
+      });
+    });
+  }
+
+  /** Git 同步失败提示；成功只靠刷新后的文件树 / 同步计数体现，不打断用户。 */
+  private void showGitSyncDialog(String operation, String message) {
+    String title = I18n.get(switch (operation) {
+      case "fetch" -> I18nKeys.UI_GIT_FETCH;
+      case "pull" -> I18nKeys.UI_GIT_PULL;
+      default -> I18nKeys.UI_GIT_MERGE;
+    });
+    FxDialog dialog = FxDialog.of(title, message)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+    FButton ok = FButton.of(I18n.get(I18nKeys.UI_COMMON_OK));
+    ok.setOnAction(event -> dialog.hide());
+    dialog.addAction(ok);
+    dialog.show(overlay);
   }
 
   /**

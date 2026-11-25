@@ -70,6 +70,36 @@ public final class WorkspaceService {
     }
 
     /**
+     * 手动 fetch 远端引用。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult fetch(Path root) {
+        return gitService.fetch(root);
+    }
+
+    /**
+     * 手动 pull（fetch + 合并上游）。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult pull(Path root) {
+        return gitService.pull(root);
+    }
+
+    /**
+     * 手动把上游合并到当前分支。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult merge(Path root) {
+        return gitService.merge(root);
+    }
+
+    /**
      * 扫描项目目录。
      *
      * @param root 项目根目录

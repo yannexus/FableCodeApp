@@ -1006,6 +1006,22 @@ public final class I18nKeys {
     public static final String UI_GIT_NOREPO_BODY = "ui.git.norepo_body";
     /** Git：刷新。 */
     public static final String UI_GIT_REFRESH = "ui.git.refresh";
+    /** Git：手动 fetch。 */
+    public static final String UI_GIT_FETCH = "ui.git.fetch";
+    /** Git：手动 pull。 */
+    public static final String UI_GIT_PULL = "ui.git.pull";
+    /** Git：手动 merge（合并上游）。 */
+    public static final String UI_GIT_MERGE = "ui.git.merge";
+    /** Git：fetch 完成。 */
+    public static final String UI_GIT_FETCH_OK = "ui.git.fetch.ok";
+    /** Git：pull 完成。 */
+    public static final String UI_GIT_PULL_OK = "ui.git.pull.ok";
+    /** Git：merge 完成。 */
+    public static final String UI_GIT_MERGE_OK = "ui.git.merge.ok";
+    /** Git：fetch / pull / merge 失败（参数：Git 原文）。 */
+    public static final String UI_GIT_SYNC_FAILED = "ui.git.sync.failed";
+    /** Git：没有工作区，无法执行同步。 */
+    public static final String UI_GIT_SYNC_NO_REPO = "ui.git.sync.no_repo";
     /** Git：只读说明。 */
     public static final String UI_GIT_READONLY_NOTE = "ui.git.readonly_note";
 

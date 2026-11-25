@@ -1139,11 +1139,8 @@ public final class SessionPane extends VBox {
     metaLabel.setText(agentName);
     metaLabel.setVisible(hasAgent);
     metaLabel.setManaged(hasAgent);
-    // Agent 名与状态点同色：运行中绿色、Ready 灰色（等待 / 失败仍由状态点单独表达）。
+    // Agent 名保持默认灰色：运行状态只由左侧圆点表达，不给名字染色。
     metaLabel.getStyleClass().remove("fx-session-meta-running");
-    if (state == SessionState.RUNNING) {
-      metaLabel.getStyleClass().add("fx-session-meta-running");
-    }
 
     // Agent / 模型使用占位文案；思考强度与模式只在 Agent 实际声明后显示。
     // 加载期间各芯片整体隐藏，由加载行独占左侧。
