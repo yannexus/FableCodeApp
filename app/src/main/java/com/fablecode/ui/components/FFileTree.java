@@ -4,7 +4,14 @@ import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.core.FxStrings;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.css.PseudoClass;
@@ -23,9 +30,9 @@ import javafx.scene.shape.SVGPath;
  * 文件树：目录 / 文件、展开收起、M / A / D / U 变更标记、单选路径。
  *
  * <p>
- * 按路径增量构建：{@link #addFile(String, Mark)} 会自动补齐中间目录，不需要手工建树。
- * 行固定 28 高、每层缩进 14；目录箭头由组件画，文件 / 目录图标由调用方通过
- * {@link Item#icon(Node)} 给（框架不内置图标集）。选择只暴露路径，不打开文件。
+ * 路径索引一次建好、节点按需生成：{@link #setWorkspace(List, List, List, List, String)}
+ * 只物化顶层条目，深层目录在第一次展开时才创建 {@link Item}；未展开目录不占节点内存。
+ * {@link #addFile(String, Mark)} 仍按路径增量构建，适合小规模手工装树。
  * </p>
  *
  * <pre>{@code
@@ -73,20 +80,26 @@ public class FFileTree extends VBox {
 
   /**
    * 树节点。
+   *
+   * <p>只有名称、父节点和标记是常驻数据：完整路径按父链懒拼并缓存一次；
+   * 子节点列表在目录第一次展开时才分配（{@code null} 表示尚未物化）。</p>
    */
   public static final class Item {
+
+    /** 所属树（用于展开计数与懒物化），手工构造时为 null。 */
+    private final FFileTree owner;
 
     /** 名称（单段）。 */
     private final String name;
 
-    /** 相对路径（用 / 分隔）。 */
-    private final String path;
+    /** 父目录（根节点为 null）。 */
+    private final Item parent;
 
     /** 是否目录。 */
     private boolean directory;
 
     /** 是否展开。 */
-    private boolean expanded = true;
+    private boolean expanded;
 
     /** 变更标记。 */
     private Mark mark = Mark.NONE;
@@ -94,19 +107,24 @@ public class FFileTree extends VBox {
     /** 调用方图标。 */
     private Node icon;
 
-    /** 子节点。 */
-    private final List<Item> children = new ArrayList<>();
+    /** 子节点；{@code null} 表示尚未物化。 */
+    private List<Item> children;
+
+    /** 完整路径缓存（父链懒拼）。 */
+    private String pathCache;
 
     /**
      * 构造。
      *
+     * @param owner     所属树
      * @param name      名称
-     * @param path      相对路径
+     * @param parent    父节点
      * @param directory 是否目录
      */
-    private Item(String name, String path, boolean directory) {
+    private Item(FFileTree owner, String name, Item parent, boolean directory) {
+      this.owner = owner;
       this.name = name;
-      this.path = path;
+      this.parent = parent;
       this.directory = directory;
     }
 
@@ -120,12 +138,15 @@ public class FFileTree extends VBox {
     }
 
     /**
-     * 相对路径。
+     * 相对路径（父链懒拼，首次访问后缓存）。
      *
      * @return 路径
      */
     public String path() {
-      return path;
+      if (pathCache == null) {
+        pathCache = parent == null ? name : parent.path() + "/" + name;
+      }
+      return pathCache;
     }
 
     /**
@@ -147,13 +168,17 @@ public class FFileTree extends VBox {
     }
 
     /**
-     * 设置展开态（不会自动刷新，批量改完调 {@link FFileTree#refresh()}）。
+     * 设置展开态（经由所属树走统一入口，保证展开计数不漂移）。
      *
      * @param value true 表示展开
      * @return this
      */
     public Item expanded(boolean value) {
-      expanded = value;
+      if (owner != null) {
+        owner.setExpandedState(this, value);
+      } else {
+        expanded = value;
+      }
       return this;
     }
 
@@ -189,12 +214,12 @@ public class FFileTree extends VBox {
     }
 
     /**
-     * 子节点（只读视图）。
+     * 子节点（只读视图；未物化时为空）。
      *
      * @return 子节点
      */
     public List<Item> children() {
-      return Collections.unmodifiableList(children);
+      return children == null ? List.of() : Collections.unmodifiableList(children);
     }
 
     /**
@@ -205,9 +230,101 @@ public class FFileTree extends VBox {
      */
     public Item add(Item child) {
       if (child != null) {
+        if (children == null) {
+          children = new ArrayList<>();
+        }
         children.add(child);
       }
       return this;
+    }
+
+    /** 目录是否存在可展开的子项（未物化的目录查待物化索引）。 */
+    private boolean hasChildren() {
+      if (!directory) {
+        return false;
+      }
+      if (children != null) {
+        return !children.isEmpty();
+      }
+      if (owner == null) {
+        return false;
+      }
+      PendingDir pending = owner.pendingDirs.get(path());
+      if (pending == null) {
+        return false;
+      }
+      // 浅扫描还没读过这个目录：先当作有子项，保留箭头与展开入口
+      return !pending.loaded || !pending.children.isEmpty();
+    }
+  }
+
+  /** 待物化目录：已排序的直接子项。 */
+  private static final class PendingDir {
+
+    /** 直接子项。 */
+    private final List<Child> children = new ArrayList<>();
+
+    /** 是否来自完整索引；false 表示只有名字、子项要按需扫描。 */
+    private boolean loaded = true;
+  }
+
+  /**
+   * 目录直接子项（按需扫描结果）。
+   *
+   * @param name      名称（单段）
+   * @param directory 是否目录
+   */
+  public record DirEntry(String name, boolean directory) {}
+
+  /** 待物化子项。 */
+  private static final class Child {
+
+    /** 名称。 */
+    private final String name;
+
+    /** 是否目录。 */
+    private final boolean directory;
+
+    /**
+     * 构造。
+     *
+     * @param name      名称
+     * @param directory 是否目录
+     */
+    private Child(String name, boolean directory) {
+      this.name = name;
+      this.directory = directory;
+    }
+  }
+
+  /** 可见行（行节点 + 对应节点）。 */
+  private static final class RowView {
+
+    /** 行节点。 */
+    private final HBox root;
+
+    /** 展开箭头。 */
+    private final SVGPath arrow;
+
+    /** 对应节点。 */
+    private final Item item;
+
+    /** 深度。 */
+    private final int depth;
+
+    /**
+     * 构造。
+     *
+     * @param root  行节点
+     * @param arrow 箭头
+     * @param item  节点
+     * @param depth 深度
+     */
+    private RowView(HBox root, SVGPath arrow, Item item, int depth) {
+      this.root = root;
+      this.arrow = arrow;
+      this.item = item;
+      this.depth = depth;
     }
   }
 
@@ -216,17 +333,43 @@ public class FFileTree extends VBox {
 
   /**
    * 滚动容器：横向也允许滚动（原型 v2.9 的 `.tree{overflow-x:auto}` + 行 `min-width:max-content`）。
-   * 长文件名不再省略成 `AcpConnectionJ…`，而是整行可以横拖。
    */
   private final FScrollPane scroll = FScrollPane.of(rows).fitToWidth(false);
 
-  /** 根节点。 */
+  /** 根节点（已物化）。 */
   private final List<Item> roots = new ArrayList<>();
 
-  /** 路径 → 节点索引：批量添加成千上万个文件时避免逐层线性查找。 */
-  private final java.util.Map<String, Item> byPath = new java.util.HashMap<>();
+  /** 已物化节点索引（路径 → 节点）；未展开目录不在其中。 */
+  private final Map<String, Item> byPath = new HashMap<>();
 
-  /** 行图标工厂：只在可见行真正渲染时创建图标，避免为整棵大树预建节点。 */
+  /** 尚未物化的目录：路径 → 直接子项（建索引后即固定，展开时移除）。 */
+  private final Map<String, PendingDir> pendingDirs = new HashMap<>();
+
+  /** 变更标记（只存有标记的路径；未物化文件展开时再取）。 */
+  private final Map<String, Mark> marksByPath = new HashMap<>();
+
+  /** 已展开且有子项的目录；用集合代替全树遍历做 allCollapsed / 状态持久化。 */
+  private final Set<Item> expandedSet = new HashSet<>();
+
+  /** 已加载过子项的目录（周期刷新时只重扫这些目录，不回到全量遍历）。 */
+  private final Set<Item> loadedDirs = new HashSet<>();
+
+  /** 正在后台扫描的目录路径。 */
+  private final Set<String> loadingDirs = new HashSet<>();
+
+  /** 尚未处理完的展开路径（父目录还没加载到时先记账）。 */
+  private final Set<String> deferredExpanded = new HashSet<>();
+
+  /** 尚未定位到的选中路径（深层文件等目录加载后再选）。 */
+  private String deferredSelection = "";
+
+  /** 按需目录加载器：输入目录相对路径，返回直接子项。 */
+  private java.util.function.Function<String, List<DirEntry>> directoryLoader;
+
+  /** 执行目录加载器的后台线程池。 */
+  private Executor directoryExecutor;
+
+  /** 行图标工厂：只在可见行真正渲染时创建图标。 */
   private java.util.function.Function<Item, Node> iconFactory;
 
   /** 当前选中项。 */
@@ -235,38 +378,35 @@ public class FFileTree extends VBox {
   /** 文件激活回调，与路径选择变化分离，允许重复打开同一文件。 */
   private java.util.function.Consumer<String> onOpen = path -> {};
 
+  /** 选中路径。 */
+  private final ReadOnlyStringWrapper selectedPath = new ReadOnlyStringWrapper("");
+
+  /** 当前可见行。 */
+  private final List<RowView> rowViews = new ArrayList<>();
+
+  /** 当前可见项（与行一一对应，键盘导航用）。 */
+  private final List<Item> visibleItems = new ArrayList<>();
+
+  /** 可见项 → 行节点。 */
+  private final Map<Item, HBox> rowByItem = new HashMap<>();
+
+  /** 扁平化可见项 / 深度缓冲（刷新时复用，避免每次分配）。 */
+  private final List<Item> flatItems = new ArrayList<>();
+  private final List<Integer> flatDepths = new ArrayList<>();
+
+  /** 批量修改的嵌套深度：大于 0 时抑制刷新。 */
+  private int batchDepth;
+
+  /** 空态标签是否正在显示。 */
+  private boolean emptyLabelShown;
+
+  /** 展开 / 折叠 / 选中变化后的回调（用于持久化视图状态），可为 null。 */
+  private Runnable onStateChanged;
+
   /** 注册双击或 Enter / Space 打开文件动作。 */
   public void setOnOpen(java.util.function.Consumer<String> handler) {
     onOpen = handler == null ? path -> {} : handler;
   }
-
-  /** 选中路径。 */
-  private final ReadOnlyStringWrapper selectedPath = new ReadOnlyStringWrapper("");
-
-  /** 当前可见行（不含空态）。 */
-  private final List<HBox> renderedRows = new ArrayList<>();
-
-  /** 当前可见项（与 {@link #renderedRows} 一一对应，键盘导航用）。 */
-  private final List<Item> visibleItems = new ArrayList<>();
-
-  /** 可见项 → 行节点（键盘导航要按项找行）。 */
-  private final java.util.Map<Item, HBox> rowByItem = new java.util.HashMap<>();
-
-  /** 可见项 → 父目录（左方向键回到父级）。 */
-  private final java.util.Map<Item, Item> parentOf = new java.util.HashMap<>();
-
-  /**
-   * 批量修改的嵌套深度：大于 0 时抑制刷新。
-   *
-   * <p>用计数而不是布尔。{@code addFiles} / {@code addFolders} 会嵌在
-   * {@link #batch(Runnable)} 里调用，布尔标志被内层 {@code finally} 提前清零后，
-   * 外层批量中途就会重建整棵树；真实仓库上中间态包含上千个展开目录，会连续渲染
-   * 上万行，启动时足以卡住 FX 线程数秒。</p>
-   */
-  private int batchDepth;
-
-  /** 展开 / 折叠 / 选中变化后的回调（用于持久化视图状态），可为 null。 */
-  private Runnable onStateChanged;
 
   /**
    * 注册视图状态变化回调：目录展开收起或选中项变化时触发。
@@ -308,12 +448,10 @@ public class FFileTree extends VBox {
    * @return 路径列表（按 / 分隔）
    */
   public List<String> expandedPaths() {
-    java.util.List<String> paths = new java.util.ArrayList<>();
-    captureViewState().expanded().forEach((path, expanded) -> {
-      if (expanded) {
-        paths.add(path);
-      }
-    });
+    List<String> paths = new ArrayList<>(expandedSet.size());
+    for (Item item : expandedSet) {
+      paths.add(item.path());
+    }
     return paths;
   }
 
@@ -338,9 +476,6 @@ public class FFileTree extends VBox {
   /**
    * 批量修改期间抑制逐条刷新，结束后统一刷一次（可嵌套）。
    *
-   * <p>准备整棵工作区树时先 {@code clear} 再上万次 {@code addFile}，逐条刷新会重复
-   * 重建可见行；包一层 batch 后只在最外层结束时渲染一次。</p>
-   *
    * @param work 批量操作
    * @return this
    */
@@ -362,8 +497,7 @@ public class FFileTree extends VBox {
   /**
    * 行图标工厂。
    *
-   * <p>工作区有成千上万个文件时，为每个节点预建图标会白占内存；工厂只在行真正
-   * 渲染时调用。返回 null 表示该行不显示图标。</p>
+   * <p>只在行真正渲染时调用；返回 null 表示该行不显示图标。</p>
    *
    * @param factory 图标工厂，可为 null
    * @return this
@@ -371,6 +505,145 @@ public class FFileTree extends VBox {
   public FFileTree setIconFactory(java.util.function.Function<Item, Node> factory) {
     iconFactory = factory;
     refresh();
+    return this;
+  }
+
+  /**
+   * 目录按需加载：浅扫描只给顶层，展开未加载目录时把扫描任务丢到后台线程。
+   *
+   * @param loader   目录相对路径 → 直接子项；null 表示关闭按需加载
+   * @param executor 执行扫描的线程池
+   * @return this
+   */
+  public FFileTree setDirectoryLoader(java.util.function.Function<String, List<DirEntry>> loader,
+                                      Executor executor) {
+    directoryLoader = loader;
+    directoryExecutor = executor;
+    return this;
+  }
+
+  /**
+   * 已加载子项的目录路径（周期刷新只重扫这些目录）。
+   *
+   * @return 路径列表
+   */
+  public List<String> loadedDirectoryPaths() {
+    List<String> paths = new ArrayList<>(loadedDirs.size());
+    for (Item item : loadedDirs) {
+      paths.add(item.path());
+    }
+    return paths;
+  }
+
+  /**
+   * 用最新扫描结果替换某个已加载目录的子项；保留同名节点的图标 / 展开态。
+   *
+   * @param path    目录相对路径
+   * @param entries 直接子项（null 视为空）
+   * @return this
+   */
+  public FFileTree setChildren(String path, List<DirEntry> entries) {
+    Item dir = byPath.get(normalize(path));
+    if (dir == null || !dir.directory) {
+      return this;
+    }
+    pendingDirs.remove(dir.path());
+    Map<String, Item> oldByName = new HashMap<>();
+    if (dir.children != null) {
+      for (Item child : dir.children) {
+        oldByName.put(child.name, child);
+      }
+    }
+    List<Item> fresh = new ArrayList<>(entries == null ? 0 : entries.size());
+    Set<Item> reused = new HashSet<>();
+    if (entries != null) {
+      for (DirEntry entry : entries) {
+        Item existing = oldByName.get(entry.name());
+        if (existing != null && existing.directory == entry.directory()) {
+          fresh.add(existing);
+          reused.add(existing);
+        } else {
+          Item created = new Item(this, entry.name(), dir, entry.directory());
+          if (!entry.directory()) {
+            created.mark = marksByPath.getOrDefault(created.path(), Mark.NONE);
+          }
+          byPath.put(created.path(), created);
+          fresh.add(created);
+        }
+      }
+    }
+    if (dir.children != null) {
+      for (Item child : dir.children) {
+        if (!reused.contains(child)) {
+          removeSubtree(child);
+        }
+      }
+    }
+    dir.children = fresh;
+    loadedDirs.add(dir);
+    if (dir.expanded && !fresh.isEmpty()) {
+      expandedSet.add(dir);
+    } else {
+      expandedSet.remove(dir);
+    }
+    resolveDeferred();
+    refresh();
+    return this;
+  }
+
+  /**
+   * 装载整个工作区：只物化顶层，深层按展开需要生成节点。
+   *
+   * @param files    文件路径
+   * @param marks    与 files 对应的标记（长度不足按无标记）
+   * @param folders  目录路径（含空目录）
+   * @param expanded 需要展开的目录；null 表示全部折叠
+   * @param selected 要选中的文件；null 表示清空选择
+   * @return this
+   */
+  public FFileTree setWorkspace(List<String> files, List<Mark> marks, List<String> folders,
+                                List<String> expanded, String selected) {
+    return setWorkspace(files, marks, folders, expanded, selected, false);
+  }
+
+  /**
+   * 装载整个工作区：{@code lazyDirectories} 为真时目录子项交给 {@link #setDirectoryLoader}。
+   *
+   * @param files            文件路径（浅扫描时只有顶层）
+   * @param marks            与 files 对应的标记（长度不足按无标记）
+   * @param folders          目录路径（浅扫描时只有顶层）
+   * @param expanded         需要展开的目录；null 表示全部折叠
+   * @param selected         要选中的文件；null 表示清空选择
+   * @param lazyDirectories  是否按需加载目录子项
+   * @return this
+   */
+  public FFileTree setWorkspace(List<String> files, List<Mark> marks, List<String> folders,
+                                List<String> expanded, String selected,
+                                boolean lazyDirectories) {
+    batch(() -> {
+      clearData();
+      indexWorkspace(files, marks, folders);
+      if (lazyDirectories) {
+        for (PendingDir pending : pendingDirs.values()) {
+          pending.loaded = false;
+        }
+      }
+      materializeRoots();
+      if (expanded != null) {
+        for (String path : expanded) {
+          Item item = ensurePath(normalize(path));
+          if (item != null && item.directory) {
+            setExpandedState(item, true);
+          } else {
+            deferredExpanded.add(normalize(path));
+          }
+        }
+      }
+      selectItem(null);
+    });
+    if (selected != null && !selected.isBlank()) {
+      select(selected);
+    }
     return this;
   }
 
@@ -396,27 +669,29 @@ public class FFileTree extends VBox {
     if (normalized.isEmpty()) {
       return null;
     }
+    // 懒索引混用时先物化，手工装树规模有限，保持旧语义
+    if (!pendingDirs.isEmpty()) {
+      materializeAll();
+    }
     String[] segments = normalized.split("/");
     List<Item> siblings = roots;
-    StringBuilder currentPath = new StringBuilder();
     Item current = null;
     for (int index = 0; index < segments.length; index++) {
-      if (currentPath.length() > 0) {
-        currentPath.append('/');
-      }
-      currentPath.append(segments[index]);
       boolean last = index == segments.length - 1;
-      Item item = byPath.get(currentPath.toString());
+      Item item = childByName(siblings, segments[index]);
       if (item == null) {
-        item = new Item(segments[index], currentPath.toString(), !last);
+        item = new Item(this, segments[index], current, !last);
         siblings.add(item);
-        byPath.put(item.path, item);
+        byPath.put(item.path(), item);
       }
       if (last) {
         item.directory = false;
         item.mark = mark == null ? Mark.NONE : mark;
       }
       current = item;
+      if (!last && item.children == null) {
+        item.children = new ArrayList<>();
+      }
       siblings = item.children;
     }
     refresh();
@@ -426,10 +701,8 @@ public class FFileTree extends VBox {
   /**
    * 批量添加文件：期间不逐条刷新，结束后统一刷一次。
    *
-   * <p>真实项目可能有上千个文件，逐条 {@code refresh()} 会重复构建整棵树。</p>
-   *
-   * @param paths  相对路径
-   * @param marks  与 {@code paths} 对应的标记；长度不足时按无标记处理
+   * @param paths 相对路径
+   * @param marks 与 paths 对应的标记；长度不足时按无标记处理
    * @return this
    */
   public FFileTree addFiles(List<String> paths, List<Mark> marks) {
@@ -452,24 +725,24 @@ public class FFileTree extends VBox {
     if (normalized.isEmpty()) {
       return null;
     }
+    if (!pendingDirs.isEmpty()) {
+      materializeAll();
+    }
     String[] segments = normalized.split("/");
     List<Item> siblings = roots;
-    StringBuilder currentPath = new StringBuilder();
     Item current = null;
     for (String segment : segments) {
-      if (currentPath.length() > 0) {
-        currentPath.append('/');
-      }
-      currentPath.append(segment);
-      Item item = byPath.get(currentPath.toString());
+      Item item = childByName(siblings, segment);
       if (item == null) {
-        item = new Item(segment, currentPath.toString(), true);
+        item = new Item(this, segment, current, true);
         siblings.add(item);
-        byPath.put(item.path, item);
+        byPath.put(item.path(), item);
       }
       item.directory = true;
-      item.expanded = true;
       current = item;
+      if (item.children == null) {
+        item.children = new ArrayList<>();
+      }
       siblings = item.children;
     }
     refresh();
@@ -494,17 +767,23 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 只更新文件标记，不重建目录结构。
-   *
-   * <p>Git 状态每 5 秒刷新一次；只变 M / A / D / U 时重建整棵树上万节点会白卡界面。</p>
+   * 只更新文件标记：不改目录结构，可见行原地换样式。
    *
    * @param marks 相对路径 → 标记
    * @return this
    */
-  public FFileTree applyMarks(java.util.Map<String, Mark> marks) {
+  public FFileTree applyMarks(Map<String, Mark> marks) {
+    marksByPath.clear();
+    if (marks != null) {
+      marks.forEach((path, mark) -> {
+        if (path != null && mark != null && mark != Mark.NONE) {
+          marksByPath.put(normalize(path), mark);
+        }
+      });
+    }
     for (Item item : byPath.values()) {
       if (!item.directory) {
-        item.mark = marks == null ? Mark.NONE : marks.getOrDefault(item.path, Mark.NONE);
+        item.mark = marksByPath.getOrDefault(item.path(), Mark.NONE);
       }
     }
     refresh();
@@ -518,53 +797,53 @@ public class FFileTree extends VBox {
    */
   public FFileTree sort() {
     sortItems(roots);
+    sortPending();
     refresh();
     return this;
   }
 
-  /** 递归排序一层目录。 */
+  /** 递归排序已物化层。 */
   private static void sortItems(List<Item> items) {
-    items.sort((left, right) -> {
-      if (left.directory != right.directory) {
-        return left.directory ? -1 : 1;
-      }
-      return String.CASE_INSENSITIVE_ORDER.compare(left.name, right.name);
-    });
+    items.sort(FFileTree::compareItems);
     for (Item item : items) {
-      if (item.directory) {
+      if (item.directory && item.children != null) {
         sortItems(item.children);
       }
     }
+  }
+
+  /** 目录优先、名称不区分大小写。 */
+  private static int compareItems(Item left, Item right) {
+    if (left.directory != right.directory) {
+      return left.directory ? -1 : 1;
+    }
+    return String.CASE_INSENSITIVE_ORDER.compare(left.name, right.name);
   }
 
   /** 文件列表刷新前保存的目录展开、选择、滚动状态。 */
   public record ViewState(java.util.Map<String, Boolean> expanded, String selectedPath,
                           double horizontal, double vertical) {}
 
-  /** 记录当前视图状态，按路径而非旧节点身份保存。 */
+  /** 记录当前视图状态：只遍历展开集合（未物化目录必然收起）。 */
   public ViewState captureViewState() {
-    java.util.Map<String, Boolean> expanded = new java.util.HashMap<>();
-    captureExpanded(roots, expanded);
-    return new ViewState(java.util.Map.copyOf(expanded), selectedPath(), scroll.getHvalue(), scroll.getVvalue());
-  }
-
-  /** 收集目录状态，包含不可见的后代目录。 */
-  private static void captureExpanded(List<Item> items, java.util.Map<String, Boolean> values) {
-    for (Item item : items) {
-      if (item.directory) {
-        values.put(item.path, item.expanded);
-        captureExpanded(item.children, values);
-      }
+    Map<String, Boolean> expanded = new HashMap<>(expandedSet.size());
+    for (Item item : expandedSet) {
+      expanded.put(item.path(), true);
     }
+    return new ViewState(Map.copyOf(expanded), selectedPath(), scroll.getHvalue(), scroll.getVvalue());
   }
 
-  /** 恢复已有目录状态，新目录使用默认值；已删除的选择清空。 */
+  /** 恢复已有目录状态；已删除的选择清空。 */
   public void restoreViewState(ViewState state) {
     state.expanded().forEach((path, expanded) -> {
-      Item item = find(normalize(path));
-      if (item != null && item.directory) item.expanded = expanded;
+      Item item = ensurePath(normalize(path));
+      if (item != null && item.directory) {
+        setExpandedState(item, expanded);
+      } else if (item == null && expanded) {
+        deferredExpanded.add(normalize(path));
+      }
     });
-    Item item = find(normalize(state.selectedPath()));
+    Item item = ensurePath(normalize(state.selectedPath()));
     selectItem(item);
     refresh();
     scrollTo(state.horizontal(), state.vertical());
@@ -576,12 +855,24 @@ public class FFileTree extends VBox {
    * @return this
    */
   public FFileTree clear() {
-    roots.clear();
-    byPath.clear();
-    selected = null;
-    selectedPath.set("");
+    clearData();
     refresh();
     return this;
+  }
+
+  /** 清空所有结构数据（不刷新）。 */
+  private void clearData() {
+    roots.clear();
+    byPath.clear();
+    pendingDirs.clear();
+    marksByPath.clear();
+    expandedSet.clear();
+    loadedDirs.clear();
+    loadingDirs.clear();
+    deferredExpanded.clear();
+    deferredSelection = "";
+    selected = null;
+    selectedPath.set("");
   }
 
   /**
@@ -592,9 +883,9 @@ public class FFileTree extends VBox {
    * @return this
    */
   public FFileTree expanded(String path, boolean value) {
-    Item item = find(normalize(path));
-    if (item != null) {
-      item.expanded = value;
+    Item item = ensurePath(normalize(path));
+    if (item != null && item.directory) {
+      setExpandedState(item, value);
       refresh();
       fireStateChanged();
     }
@@ -602,13 +893,16 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 全部展开。
+   * 全部展开（预览场景用；懒索引会被整体物化）。
    *
    * @return this
    */
   public FFileTree expandAll() {
     for (Item root : roots) {
-      setExpandedRecursive(root, true);
+      materializeRecursive(root);
+    }
+    for (Item root : roots) {
+      expandRecursive(root);
     }
     refresh();
     fireStateChanged();
@@ -621,8 +915,9 @@ public class FFileTree extends VBox {
    * @return this
    */
   public FFileTree collapseAll() {
-    for (Item root : roots) {
-      setExpandedRecursive(root, false);
+    List<Item> snapshot = new ArrayList<>(expandedSet);
+    for (Item item : snapshot) {
+      setExpandedState(item, false);
     }
     refresh();
     fireStateChanged();
@@ -635,38 +930,18 @@ public class FFileTree extends VBox {
    * @return true 表示没有仍处于展开状态且带子节点的目录
    */
   public boolean allCollapsed() {
-    for (Item root : roots) {
-      if (!allCollapsed(root)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /** 递归判断单个节点及其子节点是否全部收起。 */
-  private static boolean allCollapsed(Item item) {
-    if (!item.directory) {
-      return true;
-    }
-    if (!item.children.isEmpty() && item.expanded) {
-      return false;
-    }
-    for (Item child : item.children) {
-      if (!allCollapsed(child)) {
-        return false;
-      }
-    }
-    return true;
+    return expandedSet.isEmpty();
   }
 
   /**
-   * 是否所有有子节点的目录都已展开。
-   *
-   * <p>空目录没有可展开的内容，保持收起状态也算已展开，避免空文件夹把「全部展开」误判成未展开。</p>
+   * 是否所有有子节点的目录都已展开（懒索引会先整体物化）。
    *
    * @return true 表示没有仍处于收起状态且有子节点的目录
    */
   public boolean allExpanded() {
+    for (Item root : roots) {
+      materializeRecursive(root);
+    }
     for (Item root : roots) {
       if (!allExpanded(root)) {
         return false;
@@ -680,12 +955,15 @@ public class FFileTree extends VBox {
     if (!item.directory) {
       return true;
     }
-    if (!item.children.isEmpty() && !item.expanded) {
+    boolean hasChildren = item.children != null && !item.children.isEmpty();
+    if (hasChildren && !item.expanded) {
       return false;
     }
-    for (Item child : item.children) {
-      if (!allExpanded(child)) {
-        return false;
+    if (item.children != null) {
+      for (Item child : item.children) {
+        if (!allExpanded(child)) {
+          return false;
+        }
       }
     }
     return true;
@@ -703,11 +981,14 @@ public class FFileTree extends VBox {
       refresh();
       return this;
     }
-    Item item = find(normalize(path));
+    Item item = ensurePath(normalize(path));
     if (item != null && !item.directory) {
       selectItem(item);
       refresh();
       fireStateChanged();
+    } else if (item == null && directoryLoader != null) {
+      // 深层文件所在的目录可能还在后台扫描，先记账，加载完成后补选
+      deferredSelection = normalize(path);
     }
     return this;
   }
@@ -745,39 +1026,109 @@ public class FFileTree extends VBox {
    * @return 行数
    */
   public int visibleRowCount() {
-    return renderedRows.size();
+    return rowViews.size();
   }
 
   /**
-   * 重建所有可见行。
+   * 刷新可见行：与上一次的可见序列做前后缀 diff，只重建中间变化段。
    */
   public void refresh() {
     if (batchDepth > 0) {
       return;
     }
-    rows.getChildren().clear();
-    renderedRows.clear();
+    if (roots.isEmpty()) {
+      showEmptyState();
+      return;
+    }
+    if (emptyLabelShown) {
+      rows.getChildren().clear();
+      emptyLabelShown = false;
+    }
+
+    flatItems.clear();
+    flatDepths.clear();
+    for (Item root : roots) {
+      collectVisible(root, 0);
+    }
+
+    int oldSize = rowViews.size();
+    int newSize = flatItems.size();
+    int limit = Math.min(oldSize, newSize);
+    int prefix = 0;
+    while (prefix < limit
+        && rowViews.get(prefix).item == flatItems.get(prefix)
+        && rowViews.get(prefix).depth == flatDepths.get(prefix)) {
+      prefix++;
+    }
+    int suffix = 0;
+    while (suffix < limit - prefix
+        && rowViews.get(oldSize - 1 - suffix).item == flatItems.get(newSize - 1 - suffix)
+        && rowViews.get(oldSize - 1 - suffix).depth == flatDepths.get(newSize - 1 - suffix)) {
+      suffix++;
+    }
+
+    // 中间段整体替换：公共前后缀的行保持节点身份，不重新挂监听器
+    rows.getChildren().subList(prefix, oldSize - suffix).clear();
+    rowViews.subList(prefix, oldSize - suffix).clear();
+    for (int index = prefix; index < newSize - suffix; index++) {
+      RowView view = createRow(flatItems.get(index), flatDepths.get(index));
+      rows.getChildren().add(index, view.root);
+      rowViews.add(index, view);
+    }
+
+    // 公共行只更新状态（标记 / 箭头 / 选中），不重建
+    for (int index = 0; index < prefix; index++) {
+      updateRow(rowViews.get(index));
+    }
+    for (int index = newSize - suffix; index < newSize; index++) {
+      updateRow(rowViews.get(index));
+    }
+
     visibleItems.clear();
     rowByItem.clear();
-    parentOf.clear();
-    if (roots.isEmpty()) {
+    for (RowView view : rowViews) {
+      visibleItems.add(view.item);
+      rowByItem.put(view.item, view.root);
+    }
+    applySelection();
+  }
+
+  /** 空态：一行提示。 */
+  private void showEmptyState() {
+    if (!emptyLabelShown) {
+      rows.getChildren().clear();
       Label empty = new Label(FxStrings.get(FxStrings.Keys.NO_FILES));
       empty.getStyleClass().add("f-tree-empty");
       rows.getChildren().add(empty);
-      return;
+      emptyLabelShown = true;
     }
-    for (Item root : roots) {
-      render(root, 0);
+    rowViews.clear();
+    visibleItems.clear();
+    rowByItem.clear();
+  }
+
+  /** 扁平化可见序列；展开目录在这里保证已物化。 */
+  private void collectVisible(Item item, int depth) {
+    flatItems.add(item);
+    flatDepths.add(depth);
+    if (item.directory && item.expanded) {
+      materialize(item);
+      if (item.children != null) {
+        for (Item child : item.children) {
+          collectVisible(child, depth + 1);
+        }
+      }
     }
   }
 
   /**
-   * 递归渲染。
+   * 建一行：目录箭头、图标、名称、鼠标 / 键盘交互。
    *
    * @param item  节点
    * @param depth 深度
+   * @return 行视图
    */
-  private void render(Item item, int depth) {
+  private RowView createRow(Item item, int depth) {
     HBox row = new HBox(6);
     row.getStyleClass().add("f-tree-row");
     row.setAlignment(Pos.CENTER_LEFT);
@@ -794,16 +1145,13 @@ public class FFileTree extends VBox {
     twist.setMinSize(13, 13);
     twist.setPrefSize(13, 13);
     twist.setMaxSize(13, 13);
-    if (item.directory && !item.children.isEmpty()) {
-      SVGPath arrow = new SVGPath();
-      arrow.setContent("M0 0 L4 4 L0 8");
-      arrow.getStyleClass().add("f-tree-arrow");
-      arrow.setFill(javafx.scene.paint.Color.TRANSPARENT);
-      arrow.setStrokeWidth(1.2);
-      arrow.setRotate(item.expanded ? 90 : 0);
-      arrow.setMouseTransparent(true);
-      twist.getChildren().add(arrow);
-    }
+    SVGPath arrow = new SVGPath();
+    arrow.setContent("M0 0 L4 4 L0 8");
+    arrow.getStyleClass().add("f-tree-arrow");
+    arrow.setFill(javafx.scene.paint.Color.TRANSPARENT);
+    arrow.setStrokeWidth(1.2);
+    arrow.setMouseTransparent(true);
+    twist.getChildren().add(arrow);
     row.getChildren().add(twist);
 
     Node rowIcon = item.icon;
@@ -827,21 +1175,23 @@ public class FFileTree extends VBox {
     HBox.setHgrow(name, Priority.ALWAYS);
     row.getChildren().add(name);
 
-    if (item.mark != Mark.NONE) {
-      // 与原型一致：不给行加状态字母，只把文件名染色，行宽不会因为标记变化。
-      row.getStyleClass().add("f-tree-row-git-" + item.mark.suffix);
-    }
+    RowView view = new RowView(row, arrow, item, depth);
+    updateRow(view);
 
     row.setOnMouseClicked(event -> {
-      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
+      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+        return;
+      }
       row.requestFocus();
       selectItem(item);
+      applySelection();
       if (!item.directory) {
-        renderedRows.forEach(node -> node.pseudoClassStateChanged(SELECTED, node == row));
-        if (event.getClickCount() == 2) onOpen.accept(item.path);
-      } else if (event.getClickCount() == 2 && !item.children.isEmpty()) {
+        if (event.getClickCount() == 2) {
+          onOpen.accept(item.path());
+        }
+      } else if (event.getClickCount() == 2 && item.hasChildren()) {
         // 文件夹单击只选中；双击才展开 / 收起，避免误触改变树结构。
-        item.expanded = !item.expanded;
+        setExpandedState(item, !item.expanded);
         refresh();
         focusItem(item);
       }
@@ -852,6 +1202,7 @@ public class FFileTree extends VBox {
     row.focusedProperty().addListener((obs, wasFocused, focused) -> {
       if (focused) {
         selectItem(item);
+        applySelection();
       }
     });
     row.setOnKeyPressed(event -> {
@@ -859,27 +1210,229 @@ public class FFileTree extends VBox {
         event.consume();
       }
     });
+    return view;
+  }
 
-    renderedRows.add(row);
-    visibleItems.add(item);
-    rowByItem.put(item, row);
-    rows.getChildren().add(row);
+  /** 更新一行的可变状态（标记 / 箭头 / 选中）。 */
+  private void updateRow(RowView view) {
+    Item item = view.item;
+    view.root.pseudoClassStateChanged(SELECTED, item == selected);
+    boolean expandable = item.directory && item.hasChildren();
+    view.arrow.setVisible(expandable);
+    view.arrow.setRotate(item.expanded && expandable ? 90 : 0);
+    view.root.getStyleClass().removeIf(style -> style.startsWith("f-tree-row-git-"));
+    if (item.mark != Mark.NONE) {
+      // 与原型一致：不给行加状态字母，只把文件名染色，行宽不会因为标记变化。
+      view.root.getStyleClass().add("f-tree-row-git-" + item.mark.suffix);
+    }
+  }
 
-    if (item.directory && item.expanded) {
+  /**
+   * 物化一个目录的直接子项；未物化或非目录直接返回。
+   *
+   * @param item 目录节点
+   */
+  private void materialize(Item item) {
+    if (item == null || !item.directory || item.children != null) {
+      return;
+    }
+    PendingDir pending = pendingDirs.get(item.path());
+    if (pending != null && !pending.loaded && directoryLoader != null
+        && directoryExecutor != null) {
+      requestChildren(item);
+      return;
+    }
+    pendingDirs.remove(item.path());
+    List<Item> children = new ArrayList<>(pending == null ? 0 : pending.children.size());
+    if (pending != null) {
+      for (Child child : pending.children) {
+        Item created = new Item(this, child.name, item, child.directory);
+        if (!child.directory) {
+          created.mark = marksByPath.getOrDefault(created.path(), Mark.NONE);
+        }
+        children.add(created);
+        byPath.put(created.path(), created);
+      }
+    }
+    item.children = children;
+    loadedDirs.add(item);
+  }
+
+  /** 确保目录子项已就绪：完整索引同步物化，浅扫描丢后台。 */
+  private void ensureChildren(Item item) {
+    if (item.children != null) {
+      return;
+    }
+    PendingDir pending = pendingDirs.get(item.path());
+    if (pending != null && pending.loaded) {
+      materialize(item);
+      return;
+    }
+    if (directoryLoader == null || directoryExecutor == null) {
+      pendingDirs.remove(item.path());
+      item.children = new ArrayList<>();
+      loadedDirs.add(item);
+      return;
+    }
+    requestChildren(item);
+  }
+
+  /** 后台扫描一个目录，回 FX 线程装行。 */
+  private void requestChildren(Item item) {
+    String path = item.path();
+    if (!loadingDirs.add(path)) {
+      return;
+    }
+    directoryExecutor.execute(() -> {
+      List<DirEntry> entries;
+      try {
+        entries = directoryLoader.apply(path);
+      } catch (RuntimeException failure) {
+        entries = List.of();
+      }
+      if (entries == null) {
+        entries = List.of();
+      }
+      final List<DirEntry> result = entries;
+      Platform.runLater(() -> installChildren(item, result));
+    });
+  }
+
+  /** 装载后台扫描结果；目录已被移出树时丢弃结果。 */
+  private void installChildren(Item item, List<DirEntry> entries) {
+    loadingDirs.remove(item.path());
+    if (!isAttached(item)) {
+      return;
+    }
+    if (item.children == null) {
+      List<Item> created = new ArrayList<>(entries.size());
+      for (DirEntry entry : entries) {
+        Item child = new Item(this, entry.name(), item, entry.directory());
+        if (!entry.directory()) {
+          child.mark = marksByPath.getOrDefault(child.path(), Mark.NONE);
+        }
+        byPath.put(child.path(), child);
+        created.add(child);
+      }
+      item.children = created;
+      loadedDirs.add(item);
+    }
+    pendingDirs.remove(item.path());
+    if (item.expanded && item.hasChildren()) {
+      expandedSet.add(item);
+    } else {
+      expandedSet.remove(item);
+    }
+    resolveDeferred();
+    refresh();
+    fireStateChanged();
+  }
+
+  /** 节点是否还挂在当前树上（异步结果回来时工作区可能已经切走）。 */
+  private boolean isAttached(Item item) {
+    if (item.parent == null) {
+      return roots.contains(item);
+    }
+    return item.parent.children != null && item.parent.children.contains(item);
+  }
+
+  /** 移除子树在索引 / 展开集合里的残留。 */
+  private void removeSubtree(Item item) {
+    byPath.remove(item.path());
+    expandedSet.remove(item);
+    loadedDirs.remove(item);
+    if (item.children != null) {
       for (Item child : item.children) {
-        parentOf.put(child, item);
-        render(child, depth + 1);
+        removeSubtree(child);
+      }
+    }
+  }
+
+  /** 目录加载完成后重试此前失败的展开 / 选中路径。 */
+  private void resolveDeferred() {
+    for (Iterator<String> iterator = deferredExpanded.iterator(); iterator.hasNext(); ) {
+      String path = iterator.next();
+      Item item = ensurePath(path);
+      if (item != null && item.directory) {
+        iterator.remove();
+        setExpandedState(item, true);
+      }
+    }
+    if (!deferredSelection.isEmpty()) {
+      Item item = ensurePath(deferredSelection);
+      if (item != null && !item.directory) {
+        deferredSelection = "";
+        selectItem(item);
+      }
+    }
+  }
+
+  /** 物化整棵树（手工 addFile 混用、expandAll、allExpanded 时）。 */
+  private void materializeAll() {
+    for (Item root : roots) {
+      materializeRecursive(root);
+    }
+  }
+
+  /** 递归物化。 */
+  private void materializeRecursive(Item item) {
+    materialize(item);
+    if (item.children != null) {
+      for (Item child : item.children) {
+        materializeRecursive(child);
+      }
+    }
+  }
+
+  /** 递归展开已物化层。 */
+  private void expandRecursive(Item item) {
+    if (item.directory) {
+      materialize(item);
+      if (item.hasChildren()) {
+        setExpandedState(item, true);
+      }
+      if (item.children != null) {
+        for (Item child : item.children) {
+          expandRecursive(child);
+        }
       }
     }
   }
 
   /**
+   * 展开状态唯一入口：先物化，再维护展开集合（allCollapsed 因此 O(1)）。
+   *
+   * @param item  目录
+   * @param value 展开态
+   */
+  private void setExpandedState(Item item, boolean value) {
+    if (item == null || !item.directory || item.expanded == value) {
+      return;
+    }
+    if (value) {
+      ensureChildren(item);
+    }
+    item.expanded = value;
+    if (value && item.hasChildren()) {
+      expandedSet.add(item);
+    } else {
+      expandedSet.remove(item);
+    }
+  }
+
+  /** 按名称找直接子项。 */
+  private static Item childByName(List<Item> items, String name) {
+    for (Item item : items) {
+      if (item.name.equals(name)) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /**
    * 树键盘操作（原型 v2.9）：↑↓ 逐行、→ 展开或进入首个子级、← 折叠或回父级、
    * Home / End 首尾、Enter / Space 打开文件或切换目录。
-   *
-   * @param item 当前项
-   * @param code 按键
-   * @return 是否处理了该按键
    */
   private boolean handleKey(Item item, javafx.scene.input.KeyCode code) {
     int index = visibleItems.indexOf(item);
@@ -892,34 +1445,32 @@ public class FFileTree extends VBox {
       case HOME -> focusAt(0);
       case END -> focusAt(visibleItems.size() - 1);
       case RIGHT -> {
-        if (item.directory && !item.children.isEmpty()) {
+        if (item.directory && item.hasChildren()) {
           if (!item.expanded) {
-            item.expanded = true;
+            setExpandedState(item, true);
             refresh();
             focusItem(item);
-          } else {
-            focusItem(item.children.get(0));
+          } else if (!item.children().isEmpty()) {
+            focusItem(item.children().get(0));
           }
         }
       }
       case LEFT -> {
-        if (item.directory && item.expanded && !item.children.isEmpty()) {
-          item.expanded = false;
+        if (item.directory && item.expanded) {
+          setExpandedState(item, false);
           refresh();
           focusItem(item);
-        } else {
-          Item parent = parentOf.get(item);
-          if (parent != null) {
-            focusItem(parent);
-          }
+        } else if (item.parent != null) {
+          focusItem(item.parent);
         }
       }
       case ENTER, SPACE -> {
         if (!item.directory) {
           selectItem(item);
-          onOpen.accept(item.path);
-        } else if (!item.children.isEmpty()) {
-          item.expanded = !item.expanded;
+          applySelection();
+          onOpen.accept(item.path());
+        } else if (item.hasChildren()) {
+          setExpandedState(item, !item.expanded);
           refresh();
           focusItem(item);
         }
@@ -932,28 +1483,21 @@ public class FFileTree extends VBox {
     return true;
   }
 
-  /**
-   * 聚焦第 n 个可见项。
-   *
-   * @param index 下标
-   */
+  /** 聚焦第 n 个可见项。 */
   private void focusAt(int index) {
     if (index >= 0 && index < visibleItems.size()) {
       focusItem(visibleItems.get(index));
     }
   }
 
-  /**
-   * 把焦点移到指定项并滚动到可见区域。
-   *
-   * @param item 节点
-   */
+  /** 把焦点移到指定项并滚动到可见区域。 */
   private void focusItem(Item item) {
     HBox row = rowByItem.get(item);
     if (row == null) {
       return;
     }
     selectItem(item);
+    applySelection();
     row.requestFocus();
     double rowTop = row.getBoundsInParent().getMinY();
     double rowBottom = rowTop + row.getHeight();
@@ -978,63 +1522,136 @@ public class FFileTree extends VBox {
    */
   private void selectItem(Item item) {
     selected = item;
-    selectedPath.set(item == null ? "" : item.path);
-    rowByItem.forEach((value, row) -> row.pseudoClassStateChanged(SELECTED, value == item));
+    selectedPath.set(item == null ? "" : item.path());
+    applySelection();
   }
 
-  /**
-   * 递归设置展开态。
-   *
-   * @param item  节点
-   * @param value 展开态
-   */
-  private static void setExpandedRecursive(Item item, boolean value) {
-    if (item.directory) {
-      item.expanded = value;
-      for (Item child : item.children) {
-        setExpandedRecursive(child, value);
-      }
+  /** 把选中伪类同步到所有行。 */
+  private void applySelection() {
+    for (RowView view : rowViews) {
+      view.root.pseudoClassStateChanged(SELECTED, view.item == selected);
     }
   }
 
-  /**
-   * 按完整路径查找。
-   *
-   * @param path 路径
-   * @return 节点（找不到返回 null）
-   */
-  private Item find(String path) {
-    Item indexed = byPath.get(path);
-    if (indexed != null) {
-      return indexed;
+  /** 按段查找并物化路径上的目录；返回目标节点（不展开）。 */
+  private Item ensurePath(String path) {
+    if (path == null || path.isEmpty()) {
+      return null;
     }
-    for (Item root : roots) {
-      Item found = findIn(root, path);
-      if (found != null) {
-        return found;
+    String[] segments = path.split("/");
+    List<Item> siblings = roots;
+    Item current = null;
+    for (int index = 0; index < segments.length; index++) {
+      Item found = childByName(siblings, segments[index]);
+      if (found == null) {
+        return null;
+      }
+      current = found;
+      if (index < segments.length - 1) {
+        if (!current.directory) {
+          return null;
+        }
+        materialize(current);
+        if (current.children == null) {
+          return null;
+        }
+        siblings = current.children;
       }
     }
-    return null;
+    return current;
   }
 
-  /**
-   * 递归查找。
-   *
-   * @param item 节点
-   * @param path 路径
-   * @return 节点（找不到返回 null）
-   */
-  private static Item findIn(Item item, String path) {
-    if (item.path.equals(path)) {
-      return item;
-    }
-    for (Item child : item.children) {
-      Item found = findIn(child, path);
-      if (found != null) {
-        return found;
+  /** 索引工作区路径（不生成节点）。 */
+  private void indexWorkspace(List<String> files, List<Mark> marks, List<String> folders) {
+    Set<String> seenDirs = new HashSet<>();
+    Set<String> seenFiles = new HashSet<>();
+    if (folders != null) {
+      for (String folder : folders) {
+        String normalized = normalize(folder);
+        if (!normalized.isEmpty()) {
+          indexDirectory(normalized, seenDirs);
+        }
       }
     }
-    return null;
+    if (files != null) {
+      for (int index = 0; index < files.size(); index++) {
+        String normalized = normalize(files.get(index));
+        if (normalized.isEmpty() || !seenFiles.add(normalized)) {
+          continue;
+        }
+        indexFile(normalized, seenDirs);
+        if (marks != null && index < marks.size()) {
+          Mark mark = marks.get(index);
+          if (mark != null && mark != Mark.NONE) {
+            marksByPath.put(normalized, mark);
+          }
+        }
+      }
+    }
+    sortPending();
+  }
+
+  /** 目录路径的每一段登记到父目录。 */
+  private void indexDirectory(String path, Set<String> seenDirs) {
+    String[] segments = path.split("/");
+    String parent = "";
+    for (String name : segments) {
+      String dirPath = parent.isEmpty() ? name : parent + "/" + name;
+      if (seenDirs.add(dirPath)) {
+        pendingDir(parent).children.add(new Child(name, true));
+      }
+      parent = dirPath;
+      pendingDir(parent);
+    }
+  }
+
+  /** 文件路径登记：中间段按目录登记，最后一段按文件登记。 */
+  private void indexFile(String path, Set<String> seenDirs) {
+    String[] segments = path.split("/");
+    String parent = "";
+    for (int index = 0; index < segments.length - 1; index++) {
+      String name = segments[index];
+      String dirPath = parent.isEmpty() ? name : parent + "/" + name;
+      if (seenDirs.add(dirPath)) {
+        pendingDir(parent).children.add(new Child(name, true));
+      }
+      parent = dirPath;
+      pendingDir(parent);
+    }
+    pendingDir(parent).children.add(new Child(segments[segments.length - 1], false));
+  }
+
+  /** 取（必要时建）待物化目录。 */
+  private PendingDir pendingDir(String path) {
+    return pendingDirs.computeIfAbsent(path, key -> new PendingDir());
+  }
+
+  /** 待物化子项排序：目录在前、名称不区分大小写。 */
+  private void sortPending() {
+    for (PendingDir pending : pendingDirs.values()) {
+      pending.children.sort((left, right) -> {
+        if (left.directory != right.directory) {
+          return left.directory ? -1 : 1;
+        }
+        return String.CASE_INSENSITIVE_ORDER.compare(left.name, right.name);
+      });
+    }
+  }
+
+  /** 物化顶层条目。 */
+  private void materializeRoots() {
+    PendingDir pending = pendingDirs.remove("");
+    if (pending == null) {
+      return;
+    }
+    for (Child child : pending.children) {
+      Item item = new Item(this, child.name, null, child.directory);
+      if (!child.directory) {
+        item.mark = marksByPath.getOrDefault(item.path(), Mark.NONE);
+      }
+      roots.add(item);
+      byPath.put(item.path(), item);
+    }
   }
 
   /**

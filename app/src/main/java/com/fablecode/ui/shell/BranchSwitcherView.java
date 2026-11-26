@@ -73,10 +73,10 @@ public final class BranchSwitcherView extends StackPane {
     dirty.setManaged(false);
 
     FFlex content = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    content.add(LucideIcon.create(LucideIcon.Glyph.GIT, 14, "fx-branch-icon"),
+    content.add(LucideIcon.create(LucideIcon.Glyph.GIT, 16, "fx-branch-icon"),
         branchName,
         dirty,
-        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 12, "fx-branch-chevron"));
+        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 16, "fx-branch-chevron"));
     FFlex.setGrow(branchName, 1);
     branchBar.setGraphic(content);
     // 标题栏 HBox 会把宿主拉满整条高度：用 StackPane 让按钮真正垂直居中（VBox 只会从顶部排）

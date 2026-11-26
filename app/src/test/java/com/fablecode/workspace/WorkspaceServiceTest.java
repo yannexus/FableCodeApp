@@ -173,4 +173,37 @@ class WorkspaceServiceTest {
         assertEquals("M", marks.get("src/with space.java"));
         assertEquals(6, marks.size());
     }
+
+    /**
+     * 浅扫描只返回顶层条目：深层文件交给展开时的按需扫描。
+     */
+    @Test
+    void scanShallowReturnsOnlyTopLevelEntries() throws IOException {
+        Files.createDirectories(tempDir.resolve("src/main/java"));
+        Files.writeString(tempDir.resolve("README.md"), "# demo");
+        Files.writeString(tempDir.resolve("src/main/java/Main.java"), "class Main {}");
+
+        WorkspaceSnapshot snapshot = new WorkspaceService().scanShallow(tempDir);
+        assertTrue(snapshot.available());
+        assertEquals(1, snapshot.files().size(), "顶层只有一个文件");
+        assertEquals("README.md", snapshot.files().get(0).path());
+        assertEquals(List.of("src"), snapshot.folders(), "深层目录不在浅快照里");
+    }
+
+    /**
+     * 按需列目录只给直接子项，并区分文件与目录。
+     */
+    @Test
+    void listDirectoryReturnsDirectChildren() throws IOException {
+        Files.createDirectories(tempDir.resolve("src/main"));
+        Files.createDirectories(tempDir.resolve("src/empty"));
+        Files.writeString(tempDir.resolve("src/A.java"), "class A {}");
+
+        WorkspaceService.DirectoryListing listing =
+            new WorkspaceService().listDirectory(tempDir, "src");
+        assertTrue(listing.folders().contains("main"));
+        assertTrue(listing.folders().contains("empty"));
+        assertEquals(List.of("A.java"), listing.files().stream().map(WorkspaceFile::path).toList());
+        assertTrue(new WorkspaceService().listDirectory(tempDir, "missing").files().isEmpty());
+    }
 }

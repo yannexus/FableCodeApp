@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FFileTree;
 import com.fableui.ui.FxWindow;
 import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -111,6 +113,87 @@ class WorkbenchActivityBarTest {
             assertEquals(I18n.get(I18nKeys.UI_PANEL_REFRESH),
                 ((Tooltip) ((FButton) tools.get(2)).getTooltip()).getText(),
                 "last workspace tool should still be refresh");
+        });
+    }
+
+    /**
+     * 折叠全部按钮必须跟随真实树状态：全折叠时禁用，只要有目录展开就立刻可用。
+     *
+     * <p>回归场景：用户手动展开目录后按钮仍停在禁用态，因为当时只接了写盘回调，
+     * 没有刷新工具栏。</p>
+     */
+    @Test
+    void collapseButtonTracksTreeExpansion() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("empty");
+            FSidePanel leftPanel = (FSidePanel) workbench.lookup(".f-side-panel-left");
+            assertNotNull(leftPanel, "left panel not found");
+            FButton fold = (FButton) leftPanel.tools().getChildren().get(1);
+            FFileTree tree = (FFileTree) workbench.lookup(".f-file-tree");
+            assertNotNull(tree, "file tree not found");
+            // 预览默认全展开：按钮一开始就应该可用。
+            assertFalse(fold.isDisable(), "expanded tree should enable collapse-all");
+
+            fold.fire();
+            assertTrue(tree.allCollapsed(), "collapse-all should fold every directory");
+            assertTrue(fold.isDisable(), "collapse button must disable when nothing is expanded");
+
+            FFileTree.Item dir = tree.roots().stream()
+                .filter(FFileTree.Item::isDirectory)
+                .filter(item -> !item.children().isEmpty())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("preview tree has no expandable directory"));
+            tree.expanded(dir.path(), true);
+            assertFalse(fold.isDisable(), "expanding a directory must re-enable collapse button");
+        });
+    }
+
+    /**
+     * 标题栏左projec / 分支两枚胶囊必须是同一套尺寸与字色：28 高、13px、主文字色。
+     *
+     * <p>回归场景：项目胶囊被 HBox 拉满整条标题栏高度，分支胶囊却锁 28 高；
+     * 两者字号 13 / 12、颜色 primary / secondary，看起来一大一小。</p>
+     */
+    @Test
+    void titleBarChipsShareHeightAndType() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("empty");
+            // 标题栏业务区不在 Workbench 自己的场景里：单独挂进一个 44 高的条里量。
+            javafx.scene.layout.StackPane bar = new javafx.scene.layout.StackPane(
+                workbench.titleBarContent());
+            bar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            bar.setPrefHeight(44);
+            Scene scene = new Scene(bar, 600, 44);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css",
+                    "theme/base.css", "theme/theme-dark.css", "components/components.css",
+                    "pages/shell.css", "pages/panels.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            bar.applyCss();
+            bar.resize(600, 44);
+            bar.layout();
+
+            Region project = (Region) bar.lookup(".fx-title-project");
+            Region branch = (Region) bar.lookup(".fx-title-branch");
+            assertNotNull(project, "project chip not found");
+            assertNotNull(branch, "branch chip not found");
+            assertEquals(28, project.getHeight(), 0.5, "project chip height");
+            assertEquals(28, branch.getHeight(), 0.5, "branch chip height");
+            assertEquals(project.getHeight(), branch.getHeight(), 0.5,
+                "both title chips must use the same height");
+
+            javafx.scene.control.Label projectLabel =
+                (javafx.scene.control.Label) project.lookup(".label");
+            javafx.scene.control.Label branchLabel =
+                (javafx.scene.control.Label) branch.lookup(".fx-branch-name");
+            assertNotNull(projectLabel, "project label not found");
+            assertNotNull(branchLabel, "branch label not found");
+            assertEquals(projectLabel.getFont().getSize(), branchLabel.getFont().getSize(), 0.01,
+                "both chips must use the same font size");
+            assertEquals(13, branchLabel.getFont().getSize(), 0.01,
+                "branch name should match the project name at 13px");
+            assertEquals(projectLabel.getTextFill(), branchLabel.getTextFill(),
+                "both chips must use the same text color");
         });
     }
 

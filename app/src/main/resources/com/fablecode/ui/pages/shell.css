@@ -291,6 +291,7 @@
     -fx-padding: 0 8 0 6;
     -fx-min-height: 28;
     -fx-pref-height: 28;
+    -fx-max-height: 28;
     -fx-background-radius: 4;
 }
 

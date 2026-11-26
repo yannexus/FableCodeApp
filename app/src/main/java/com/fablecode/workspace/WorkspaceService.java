@@ -5,6 +5,7 @@ import com.fablecode.git.GitStatus;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -209,6 +210,115 @@ public final class WorkspaceService {
         List<String> branches = status.available() && !cancelled.getAsBoolean()
                 ? gitService.listBranches(normalized) : List.of();
         return new WorkspaceSnapshot(normalized, files, folders, branches, status, null);
+    }
+
+    /**
+     * 浅扫描：只列顶层条目 + Git 状态/分支。
+     *
+     * <p>文件树展开某个目录时再通过 {@link #listDirectory(Path, String)} 单独扫描，
+     * 首屏不再为整个仓库建节点，也不用一次遍历上万目录。</p>
+     *
+     * @param root 项目根目录
+     * @return 顶层快照；目录不存在时返回带错误的空快照
+     */
+    public WorkspaceSnapshot scanShallow(Path root) {
+        return scanShallow(root, () -> false);
+    }
+
+    /**
+     * 浅扫描，支持协作取消。
+     *
+     * @param root      项目根目录
+     * @param cancelled 取消判定
+     * @return 顶层快照
+     */
+    public WorkspaceSnapshot scanShallow(Path root, java.util.function.BooleanSupplier cancelled) {
+        if (root == null) {
+            return new WorkspaceSnapshot(null, List.of(), List.of(), List.of(),
+                    new GitStatus("", true, List.of(), "no directory"), "no directory");
+        }
+        Path normalized = root.toAbsolutePath().normalize();
+        if (!Files.isDirectory(normalized)) {
+            return new WorkspaceSnapshot(normalized, List.of(), List.of(), List.of(),
+                    new GitStatus("", true, List.of(), "not a directory"), "not a directory");
+        }
+
+        GitStatus status = gitService.readStatus(normalized);
+        Map<String, String> marks = marks(status);
+        List<WorkspaceFile> files = new ArrayList<>();
+        List<String> folders = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(normalized)) {
+            for (Path entry : stream) {
+                if (cancelled.getAsBoolean()) {
+                    break;
+                }
+                String name = entry.getFileName().toString();
+                if (Files.isDirectory(entry)) {
+                    folders.add(name);
+                } else if (Files.isRegularFile(entry)) {
+                    files.add(new WorkspaceFile(name, marks.getOrDefault(name, "")));
+                }
+            }
+        } catch (IOException e) {
+            return new WorkspaceSnapshot(normalized, List.of(), List.of(), List.of(), status,
+                    String.valueOf(e.getMessage()));
+        }
+
+        files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
+        folders.sort(String.CASE_INSENSITIVE_ORDER);
+        List<String> branches = status.available() && !cancelled.getAsBoolean()
+                ? gitService.listBranches(normalized) : List.of();
+        return new WorkspaceSnapshot(normalized, files, folders, branches, status, null);
+    }
+
+    /**
+     * 只列一个目录的直接子项（展开目录时用）。
+     *
+     * @param root        项目根目录
+     * @param relativeDir 相对目录路径；空串表示根
+     * @return 直接子项；目录不可读时为空
+     */
+    public DirectoryListing listDirectory(Path root, String relativeDir) {
+        if (root == null) {
+            return DirectoryListing.empty();
+        }
+        Path base = root.toAbsolutePath().normalize();
+        String relative = relativeDir == null ? "" : relativeDir.replace('\\', '/');
+        Path dir = relative.isBlank() ? base : base.resolve(relative).normalize();
+        if (!dir.startsWith(base) || !Files.isDirectory(dir)) {
+            return DirectoryListing.empty();
+        }
+        List<WorkspaceFile> files = new ArrayList<>();
+        List<String> folders = new ArrayList<>();
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
+            for (Path entry : stream) {
+                String name = entry.getFileName().toString();
+                if (Files.isDirectory(entry)) {
+                    folders.add(name);
+                } else if (Files.isRegularFile(entry)) {
+                    files.add(new WorkspaceFile(name, ""));
+                }
+            }
+        } catch (IOException e) {
+            return DirectoryListing.empty();
+        }
+        files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
+        folders.sort(String.CASE_INSENSITIVE_ORDER);
+        return new DirectoryListing(files, folders);
+    }
+
+    /**
+     * 单个目录的直接子项。
+     *
+     * @param files   文件
+     * @param folders 目录
+     */
+    public record DirectoryListing(List<WorkspaceFile> files, List<String> folders) {
+
+        /** 空结果。 */
+        public static DirectoryListing empty() {
+            return new DirectoryListing(List.of(), List.of());
+        }
     }
 
     /**

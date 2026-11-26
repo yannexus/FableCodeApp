@@ -20,6 +20,7 @@ import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fablecode.settings.SettingsRuntime;
 import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
+import com.fablecode.ui.components.FFileTree;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FImageThumb;
@@ -53,6 +54,7 @@ import java.time.Instant;import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -1060,7 +1062,7 @@ public final class Workbench extends StackPane {
       return;
     }
     // 磁盘读取不能占 FX；节点创建仍回到应用线程，且只接受仍属于当前工作区根的结果。
-    boolean modified = workspace.modified(path);
+    boolean modified = !gitMarks.getOrDefault(path.replace('\\', '/'), "").isBlank();
     Path root = projectRoot;
     fileReadExecutor.execute(() -> {
       Optional<FileContent> content = workspaceService.readFile(root, path, modified);
@@ -1391,7 +1393,9 @@ public final class Workbench extends StackPane {
    */
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
-    workspaceView.tree().setOnStateChanged(this::scheduleTreeStateSave);
+    workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);
+    // 浅扫描只给顶层；展开目录时由后台线程补扫该目录的直接子项。
+    workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);
     branchSwitcher.setOnBranchSelected(this::requestBranchSwitch);
     gitPanel.setOnOpen(this::openFileTab);
     sessionsView.setOnSelect(session -> {
@@ -1752,7 +1756,7 @@ public final class Workbench extends StackPane {
    * @return 节点
    */
   public Node titleBarContent() {
-    FFlex project = FFlex.row().gap(7).align(FFlex.Align.CENTER);
+    FFlex project = FFlex.row().gap(6).align(FFlex.Align.CENTER);
     project.add(lucide(LucideIcon.Glyph.FOLDER_OPEN, "fx-title-project-icon"),
         projectName,
         lucide(LucideIcon.Glyph.CHEVRON_DOWN, "fx-title-project-chevron"));
@@ -2902,18 +2906,33 @@ public final class Workbench extends StackPane {
     if (workspace == null) {
       workspaceView.setLoading(true);
     }
+    // 只在 FX 线程取一次：已展开过的目录需要跟着刷新，未展开的目录不必扫。
+    final List<String> loadedDirs = new ArrayList<>(workspaceView.tree().loadedDirectoryPaths());
     workspaceExecutor.submit(() -> {
       WorkspaceSnapshot result = null;
+      Map<String, List<FFileTree.DirEntry>> children = new HashMap<>();
       try {
-        result = workspaceService.scan(ticket.root(), () -> !workspaceRefreshGate.accepts(ticket));
+        result = workspaceService.scanShallow(ticket.root(),
+            () -> !workspaceRefreshGate.accepts(ticket));
+        if (result != null) {
+          Path root = ticket.root();
+          for (String dir : loadedDirs) {
+            if (!workspaceRefreshGate.accepts(ticket)) {
+              break;
+            }
+            children.put(dir, entriesOf(workspaceService.listDirectory(root, dir)));
+          }
+        }
       } catch (RuntimeException e) {
         AppLog.warn(LogChannel.GIT, "workspace_refresh_failed type={0}", e.getClass().getSimpleName());
       }
       final WorkspaceSnapshot snapshot = result;
+      final Map<String, List<FFileTree.DirEntry>> loadedChildren = children;
       Platform.runLater(() -> {
         try {
           if (snapshot != null && workspaceRefreshGate.accepts(ticket) && !branchSwitching) {
             applyWorkspace(snapshot);
+            applyLoadedChildren(loadedChildren);
           }
         } finally {
           if (snapshot == null) {
@@ -2960,10 +2979,9 @@ public final class Workbench extends StackPane {
     if (firstFill || !previous.folders().equals(snapshot.folders())
         || !samePaths(previous.files(), snapshot.files())) {
       applyTreeContent(snapshot, firstFill);
-    } else if (!previous.files().equals(snapshot.files())) {
-      // 只有 Git 标记变化：就地染色，别为 M/A/D/U 重建上万个树节点。
-      workspaceView.setMarks(WorkspaceModelMapper.files(snapshot.files()));
     }
+    // Git 标记只影响文件名颜色：就地换样式，不重建节点；未展开目录的标记等展开时再取。
+    workspaceView.setMarks(treeMarkEntries());
     if (firstFill) {
       restoreOpenFileTabs();
     }
@@ -2988,7 +3006,7 @@ public final class Workbench extends StackPane {
   private void applyTreeContent(WorkspaceSnapshot snapshot, boolean firstFill) {
     List<String[]> files = WorkspaceModelMapper.files(snapshot.files());
     if (!firstFill) {
-      workspaceView.setWorkspace(files, snapshot.folders());
+      workspaceView.setWorkspace(files, snapshot.folders(), null, null, true);
       return;
     }
     WorkspaceTreeStateStore.State state = projectRoot == null || treeStateStore == null
@@ -2998,7 +3016,8 @@ public final class Workbench extends StackPane {
     pendingRestoreActive = state.activeFile();
     restoringTreeState = true;
     try {
-      workspaceView.setWorkspace(files, snapshot.folders(), state.expanded(), state.selected());
+      workspaceView.setWorkspace(files, snapshot.folders(), state.expanded(), state.selected(),
+          true);
     } finally {
       restoringTreeState = false;
     }
@@ -3012,19 +3031,74 @@ public final class Workbench extends StackPane {
       pendingRestoreActive = "";
       return;
     }
-    List<String> existing = new ArrayList<>(workspace.files().size());
-    for (WorkspaceFile file : workspace.files()) {
-      existing.add(file.path());
-    }
+    List<String> existing = new ArrayList<>(paths.size());
     for (String path : paths) {
-      if (path != null && existing.contains(path)) {
+      if (path != null && !path.isBlank() && existsInWorkspace(path)) {
+        existing.add(path);
         openFileTab(path);
       }
     }
-    // 记住的激活页签若已不在快照里就放弃，避免停在错误页上。
-    if (!existing.contains(pendingRestoreActive)) {
+    // 记住的激活页签若已不在磁盘上就放弃，避免停在错误页上。
+    if (!existsInWorkspace(pendingRestoreActive)) {
       pendingRestoreActive = "";
     }
+  }
+
+  /** 路径是否仍在当前工作区磁盘上（浅扫描不持有深层文件清单）。 */
+  private boolean existsInWorkspace(String relativePath) {
+    if (projectRoot == null || relativePath == null || relativePath.isBlank()) {
+      return false;
+    }
+    Path base = projectRoot.toAbsolutePath().normalize();
+    Path file = base.resolve(relativePath.replace('\\', '/')).normalize();
+    return file.startsWith(base) && Files.isRegularFile(file);
+  }
+
+  /** 已加载目录的新扫描结果回填（新增 / 删除 / 重命名文件）。 */
+  private void applyLoadedChildren(Map<String, List<FFileTree.DirEntry>> children) {
+    if (children.isEmpty()) {
+      return;
+    }
+    for (Map.Entry<String, List<FFileTree.DirEntry>> entry : children.entrySet()) {
+      workspaceView.tree().setChildren(entry.getKey(), entry.getValue());
+    }
+    syncWorkspaceTools();
+  }
+
+  /** 后台线程用：把一个目录的直接子项转成树条目。 */
+  private List<FFileTree.DirEntry> loadDirectoryEntries(String relativeDir) {
+    if (projectRoot == null) {
+      return List.of();
+    }
+    return entriesOf(workspaceService.listDirectory(projectRoot, relativeDir));
+  }
+
+  /** 扫描结果 → 树条目（目录在前，文件取单段名称）。 */
+  private static List<FFileTree.DirEntry> entriesOf(WorkspaceService.DirectoryListing listing) {
+    List<FFileTree.DirEntry> entries = new ArrayList<>(
+        listing.folders().size() + listing.files().size());
+    for (String folder : listing.folders()) {
+      entries.add(new FFileTree.DirEntry(folder, true));
+    }
+    for (WorkspaceFile file : listing.files()) {
+      entries.add(new FFileTree.DirEntry(file.path(), false));
+    }
+    return entries;
+  }
+
+  /** Git 标记 → 树标记参数（只含有标记的路径，通常几十条）。 */
+  private List<String[]> treeMarkEntries() {
+    List<String[]> entries = new ArrayList<>(gitMarks.size());
+    for (Map.Entry<String, String> entry : gitMarks.entrySet()) {
+      entries.add(new String[] {entry.getKey(), entry.getValue()});
+    }
+    return entries;
+  }
+
+  /** 用户展开 / 收起目录：先刷新工具栏可用态，再延后写盘。 */
+  private void onTreeStateChanged() {
+    syncWorkspaceTools();
+    scheduleTreeStateSave();
   }
 
   /** 树状态变化后延后写盘：连续展开 / 折叠只写最后一次。 */

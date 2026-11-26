@@ -1,5 +1,6 @@
 # FableCode 项目长期记忆
 - 动效真源（2026-11-26）：扫光 = `FTextShimmer`（2× 文字宽软渐变，1.2 s，NO_CYCLE，无接缝）；呼吸 = `FPulse`（1.1 s ↔ 0.70）；分支按钮在标题栏用 StackPane 居中、无边框。
+- 标题栏两枚胶囊同规格（2026-11-26）：项目 / 分支都锁 28 高，13px 主文字色，图标与箭头 16，内边距 0 8 0 6，间距 6，无边框、hover 才给 fill；「折叠全部」跟随树状态实时启停。
 - 文件树默认折叠 + 按工作区记忆（2026-11-26）：状态存 `data/workspace.json`，工具栏只留「折叠全部」；分支切换按钮移到标题栏项目名之后（高 28）。
 
 > 维护约定：本文件只保存稳定的跨会话事实与已拍板决策，就地更新并保持精简；逐日操作流水写入同目录的 `YYYY-MM-DD.md`。超过 30 天的流水按主题蒸馏进本文件后删除。
@@ -478,3 +479,9 @@
 - `FTextShimmer` 的染色只能发生在 `timeline` RUNNING 时；`layoutX` / 场景 / 可见性这类回调只负责 `sync()` 或坐标重算，不能无条件 `apply()`，否则完成 / 排队的静止工具行会被写入某一帧渐变（名称压在暗端，悬停重算才短暂「变亮」）。
 - unified 模式的 `unifiedBase` 只是**光带颜色**，不是还原值；`originals` 必须按可见目标逐个记录，`restoreOriginals()` 才会把名称 / 参数 / 命令原文各自还原成自己的 CSS 色。详见 HB-058。
 
+
+## 文件树五项性能改造（2026-11-26）
+- `FFileTree`：顶层物化 + `pendingDirs` 按需建 `Item`；Item 懒 path / 懒 children；可见行前后缀 diff 增量刷新；`expandedSet` 替代全树遍历。
+- `WorkspaceService.scanShallow` + `listDirectory`：首屏只扫顶层，展开目录由 `workspaceExecutor` 后台补扫；周期刷新只重扫已加载目录。
+- `WorkspacePanelView`：3 种行图标共享 2x `WritableImage`（主题样式表变化时重建）。
+- 新测试：`FFileTreeLazyTest`、`WorkspacePanelIconTest`、`WorkspaceServiceTest` 浅扫描 / 目录列举用例。

@@ -6,11 +6,21 @@ import com.fablecode.ui.components.FFileTree;
 import com.fablecode.ui.components.FShimmerLine;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.transform.Scale;
 
 /**
  * 左栏工作区文件树：只读浏览，双击文件打开页签。
@@ -31,13 +41,19 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onOpen = path -> {
   };
 
+  /** 行图标位图缓存：文件树只有 3 种 glyph，同一主题下所有行共享 3 张 Image。 */
+  private final Map<String, Image> iconImages = new HashMap<>();
+
+  /** 缓存对应的样式表签名（主题切换后整体失效）。 */
+  private int iconStyleHash;
+
   /** 构造。 */
   public WorkspacePanelView() {
     getStyleClass().add("fx-workspace-view");
     tree.getStyleClass().add("fx-workspace-tree");
     VBox.setVgrow(tree, Priority.ALWAYS);
-    // 图标按可见行懒创建：全量扫描后可能有上万个节点，不能为整棵树预建图标。
-    tree.setIconFactory(WorkspacePanelView::iconFor);
+    // 图标按可见行懒创建，并共享位图：上千行不再各自持有 SVG 图元节点。
+    tree.setIconFactory(this::iconFor);
     loading.setVisible(false);
     loading.setManaged(false);
     getChildren().addAll(loading, tree);
@@ -102,6 +118,21 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setWorkspace(List<String[]> files, List<String> folders,
                            List<String> expandedFolders, String selectedFile) {
+    setWorkspace(files, folders, expandedFolders, selectedFile, false);
+  }
+
+  /**
+   * 装载整个工作区；{@code lazyDirectories} 为真时只装顶层，展开目录再异步扫描。
+   *
+   * @param files           {path, mark} 列表
+   * @param folders         相对目录路径
+   * @param expandedFolders 需要展开的目录；{@code null} 表示沿用当前视图状态
+   * @param selectedFile    要选中的文件路径；{@code null} 表示沿用当前选择
+   * @param lazyDirectories 是否按需加载目录子项
+   */
+  public void setWorkspace(List<String[]> files, List<String> folders,
+                           List<String> expandedFolders, String selectedFile,
+                           boolean lazyDirectories) {
     FFileTree.ViewState state = tree.captureViewState();
     List<String> paths = new ArrayList<>(files == null ? 0 : files.size());
     List<FFileTree.Mark> marks = new ArrayList<>(files == null ? 0 : files.size());
@@ -117,19 +148,9 @@ public final class WorkspacePanelView extends VBox {
     List<String> expanded = expandedFolders != null
         ? expandedFolders
         : expandedPaths(state);
-    // 全量工作区可能上万条：清空、加文件、加目录、排序、恢复展开包进一次刷新。
-    tree.batch(() -> {
-      tree.clear();
-      tree.addFiles(paths, marks);
-      tree.addFolders(folders);
-      tree.sort();
-      // addFolder 会把每个目录标成展开：先全部收起，再按记忆恢复，默认即全折叠。
-      tree.collapseAll();
-      for (String path : expanded) {
-        tree.expanded(path, true);
-      }
-    });
-    tree.select(selectedFile != null ? selectedFile : state.selectedPath());
+    String selected = selectedFile != null ? selectedFile : state.selectedPath();
+    // 索引一次建好、只物化顶层：上万条路径不再逐条建节点，只保留展开目录的子树。
+    tree.setWorkspace(paths, marks, folders, expanded, selected, lazyDirectories);
     if (expandedFolders == null) {
       // 就地刷新保持滚动位置；首装载（调用方给了明确状态）不需要恢复旧滚动。
       tree.scrollTo(state.horizontal(), state.vertical());
@@ -148,7 +169,10 @@ public final class WorkspacePanelView extends VBox {
         if (file == null || file.length == 0 || file[0] == null || file[0].isBlank()) {
           continue;
         }
-        marks.put(file[0], markOf(file.length > 1 ? file[1] : ""));
+        FFileTree.Mark mark = markOf(file.length > 1 ? file[1] : "");
+        if (mark != FFileTree.Mark.NONE) {
+          marks.put(file[0], mark);
+        }
       }
     }
     tree.applyMarks(marks);
@@ -199,15 +223,72 @@ public final class WorkspacePanelView extends VBox {
   }
 
   /**
-   * 目录 / 文件图标（按行懒创建）。
+   * 目录 / 文件图标：优先复用共享位图，场景未就绪时退回矢量节点。
    */
-  private static Node iconFor(FFileTree.Item item) {
+  private Node iconFor(FFileTree.Item item) {
+    LucideIcon.Glyph glyph;
+    String kind;
+    String styleClass;
     if (item.isDirectory()) {
-      return LucideIcon.create(LucideIcon.Glyph.FOLDER, 16, "fx-tree-folder-icon");
+      glyph = LucideIcon.Glyph.FOLDER;
+      kind = "folder";
+      styleClass = "fx-tree-folder-icon";
+    } else {
+      boolean code = item.name().endsWith(".java") || item.name().endsWith(".properties");
+      glyph = code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE;
+      kind = code ? "code" : "file";
+      styleClass = "fx-tree-file-icon";
     }
-    boolean code = item.name().endsWith(".java") || item.name().endsWith(".properties");
-    return LucideIcon.create(code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE, 16,
-        "fx-tree-file-icon");
+    Image image = iconImage(kind, glyph, styleClass);
+    if (image == null) {
+      return LucideIcon.create(glyph, 16, styleClass);
+    }
+    ImageView view = new ImageView(image);
+    view.setFitWidth(16);
+    view.setFitHeight(16);
+    view.setSmooth(true);
+    view.setMouseTransparent(true);
+    return view;
+  }
+
+  /** 取（必要时渲染一次）共享位图；必须在 FX 线程且已挂场景。 */
+  private Image iconImage(String kind, LucideIcon.Glyph glyph, String styleClass) {
+    Scene scene = getScene();
+    if (scene == null) {
+      return null;
+    }
+    int hash = scene.getStylesheets().hashCode();
+    if (hash != iconStyleHash) {
+      iconImages.clear();
+      iconStyleHash = hash;
+    }
+    Image cached = iconImages.get(kind);
+    if (cached != null) {
+      return cached;
+    }
+    Node icon = LucideIcon.create(glyph, 16, styleClass);
+    StackPane host = new StackPane(icon);
+    host.setMinSize(16, 16);
+    host.setPrefSize(16, 16);
+    host.setMaxSize(16, 16);
+    host.setMouseTransparent(true);
+    getChildren().add(host);
+    try {
+      host.applyCss();
+      host.layout();
+      // 2x 采样，HiDPI 下位图不糊；ImageView 再缩回 16
+      SnapshotParameters parameters = new SnapshotParameters();
+      parameters.setFill(Color.TRANSPARENT);
+      parameters.setTransform(new Scale(2, 2));
+      WritableImage snapshot = host.snapshot(parameters, null);
+      if (snapshot == null) {
+        return null;
+      }
+      iconImages.put(kind, snapshot);
+      return snapshot;
+    } finally {
+      getChildren().remove(host);
+    }
   }
 
   /**
