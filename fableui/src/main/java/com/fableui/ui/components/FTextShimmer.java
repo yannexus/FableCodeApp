@@ -33,7 +33,7 @@ import javafx.util.Duration;
 public final class FTextShimmer {
 
   /** 一次流光周期。 */
-  private static final Duration PERIOD = Duration.millis(1000);
+  private static final Duration PERIOD = Duration.millis(1200);
 
   /** 统一模式在未入场景时估算目标间距用的兜底间隔（与 {@code f-status-row-body} 的 6px 间距一致）。 */
   private static final double UNIFIED_GAP = 6;
@@ -186,7 +186,7 @@ public final class FTextShimmer {
    * 名称与参数才是同一条光带；非统一模式仍按各自基色扫光。</p>
    */
   private void apply() {
-    double from = -1 + 2 * progress.get();
+    double from = -1.5 + 2 * progress.get();
     if (unified && targets.size() > 1) {
       // 统一坐标系：同一行里各目标的 localToScene(0,0) 差值就是文字原点的间距（含 HBox 间距）。
       // 一条光带位于 from*band，落到第 i 个目标本地就是 from*band - offset_i，视觉上连续扫过。
@@ -229,9 +229,9 @@ public final class FTextShimmer {
           continue;
         }
         double offset = offsets[i];
-        target.setTextFill(new LinearGradient(from * band - offset, 0,
-            (from + 1) * band - offset, 0, false, javafx.scene.paint.CycleMethod.NO_CYCLE,
-            unifiedStops(peak, dim)));
+        double start = from * band - offset;
+        target.setTextFill(new LinearGradient(start, 0, start + band * 2, 0, false,
+            javafx.scene.paint.CycleMethod.NO_CYCLE, unifiedStops(peak, dim)));
       }
       return;
     }
@@ -243,11 +243,9 @@ public final class FTextShimmer {
       // 用文字宽度（而不是控件宽度）作为渐变跨度：控件被 HGrow 拉满时，按控件宽度算会让
       // 光带大部分时间扫在空白上，文字只看到缓慢的整体明暗，流光不明显。
       double span = spanOf(target);
-      target.setTextFill(new LinearGradient(from * span, 0, (from + 1) * span, 0, false,
-          javafx.scene.paint.CycleMethod.NO_CYCLE,
-          new Stop(0, dimOf(base)), new Stop(0.4, dimOf(base)),
-          new Stop(0.46, peakOf(base)), new Stop(0.54, peakOf(base)),
-          new Stop(0.6, dimOf(base)), new Stop(1, dimOf(base))));
+      double start = from * span;
+      target.setTextFill(new LinearGradient(start, 0, start + span * 2, 0, false,
+          javafx.scene.paint.CycleMethod.NO_CYCLE, unifiedStops(peakOf(base), dimOf(base))));
     }
   }
 
@@ -259,9 +257,11 @@ public final class FTextShimmer {
    * @return 渐变 Stop 列表
    */
   private static List<Stop> unifiedStops(Color peak, Color dim) {
-    return List.of(new Stop(0, dim), new Stop(0.4, dim),
-        new Stop(0.46, peak), new Stop(0.54, peak),
-        new Stop(0.6, dim), new Stop(1, dim));
+    // 2x 文字宽的一条软渐变：两端压暗、中间一段高光，没有平台也没有接缝。
+    // 高光中心从文字左侧外移到右侧外（progress 0..1 走 2 个文字宽），
+    // 完整扫过整行，首尾都收在文字之外。
+    return List.of(new Stop(0, dim), new Stop(0.34, dim),
+        new Stop(0.5, peak), new Stop(0.66, dim), new Stop(1, dim));
   }
 
   /**

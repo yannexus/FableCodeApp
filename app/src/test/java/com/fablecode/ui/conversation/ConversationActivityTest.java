@@ -495,7 +495,7 @@ class ConversationActivityTest {
       assertFalse(argument.isWrapText());
       assertTrue(argument.getHeight() <= 34);
       var row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
-      assertEquals(34, row.line().getHeight(), 0.1);
+      assertEquals(30, row.line().getHeight(), 0.1);
       row.setExpanded(true);
       assertEquals("input  " + script, ((Label) row.lookup(".f-status-detail-text")).getText());
       var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");

@@ -17,7 +17,7 @@
 1. **分支按钮没垂直居中**：宿主原来是 `VBox`（子节点只会从顶部排），在标题栏 HBox 拉满高度后按钮停在顶部。`BranchSwitcherView` 改为 `StackPane` + `setAlignment(CENTER)`，按钮在 28 高盒内真正居中。
 2. **分支按钮有边框**：之前 `.fx-title-branch` 样式块根本没写进 `panels.css`（只有 `.fx-branch-bar` 的边框在生效）。补齐 `.fx-title-branch`：`background/border` 全透明、`border-width: 0`、圆角 4，仅 hover / pressed 给 fill，与工作区工具按钮一致。
 3. **文件树 Loading 没有扫光**：原 `FShimmerLine` 的扫光条是 `unmanaged` 的 `Region`，不参与 StackPane 布局，宽高始终 0，所以只看到文字。现在整块改为「一行文字 + `FTextShimmer`」——与工具活动行 / 输入器同一套文字渐变流光；占位可见时才激活。
-4. **扫光 / 呼吸与原型差异**：原型 `toolShimmer` 是 `linear-gradient(dim, peak, dim)` + `background-size:200%` 的宽带扫光（1 s），Java 侧 `FTextShimmer` 却是 46%–54% 的细亮线。先改成 2× 文字宽的 `REPEAT` 宽带，实测比窄带更卡（每帧重建循环渐变贴图），已回退为原来的窄亮带（46%–54%、`NO_CYCLE`、1 s）；文件树占位仍复用同一套。明暗幅度仍是 `FMotion.SHIFT` 30%（与原型 `--motion-opacity:.7` 一致），呼吸 `FPulse` 本身已是 1.1 s ↔ 0.70，无需改。
+4. **扫光 / 呼吸与原型差异**：原型 `toolShimmer` 是 `linear-gradient(dim, peak, dim)` + `background-size:200%` 的宽带扫光（1 s），Java 侧 `FTextShimmer` 却是 46%–54% 的细亮线。探针实测 12 行流光（含旧的 2× `REPEAT` 写法）帧间隔 p95 16.6 ms、最长 17 ms，没有掉帧——“卡”是视觉顿挫而不是帧率。最终定为 2× 文字宽软渐变（Stop 0/0.34/0.5/0.66/1）、`NO_CYCLE`、1.2 s：高光中心从文字左侧外走到右侧外，没有平台也没有接缝；文件树占位复用同一套。明暗幅度仍是 `FMotion.SHIFT` 30%（与原型 `--motion-opacity:.7` 一致），呼吸 `FPulse` 本身已是 1.1 s ↔ 0.70，无需改。
 5. **Agent 活动分项上下横线 / 行距**：`.fx-tool-rows` 的上下边框与每行 `.f-status-row` 的底边线全部清掉（后者用同节点选择器 `.fx-tool-row` 覆盖 base.css），行高从 34 收到 30。
 
 验证：`Workspace* / Workbench* / FFileTree*` 与 `FTextShimmerTest` 全绿。

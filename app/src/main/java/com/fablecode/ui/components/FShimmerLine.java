@@ -9,7 +9,7 @@ import javafx.scene.layout.StackPane;
  * 一行加载占位：文字走 {@link FTextShimmer} 的流光，和工具活动行 / 输入器元数据行同一套动效。
  *
  * <p>不再用一块移动的白色扫光条：原型里的扫光是「文字渐变高光」，宽带 2× 文字宽、
- * 1 s 一轮，明暗幅度由 {@code FMotion} 统一。占位只负责一行文案与高度，动画由
+ * 1.2 s 一轮，明暗幅度由 {@code FMotion} 统一。占位只负责一行文案与高度，动画由
  * {@code FTextShimmer} 在入场景、可见时自己启停。</p>
  */
 public final class FShimmerLine extends StackPane {
