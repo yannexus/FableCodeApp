@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-26 · 选区高亮垂直居中（HB-069）
+
+- [x] 定位：`fableui/src/main/java/com/fableui/ui/components/FTextSelection.java` 的高亮直接照抄 `TextFlow.getRangeShape` 的整行行盒；行内代码的 Consolas 12.5 下降更深，把 14px 正文行盒从 17.78px 撑到 19.92px，字形仍是 28..41、蓝底变成 26..45（上 2 / 下 4），文字看着偏上；纯文本行上下各 2px，正常。
+- [x] 修复：同文件新增字体参考行高缓存（`FONT_LINE_HEIGHTS` / `fontLineHeight` / `bandFont`），绘制时 `clampBand` 按正文字体的单行高度把直线高亮矩形从左上角截平；曲线 / 弧线原样保留，内容布局与文字样式不变。
+- [x] 回归：`app/src/test/java/com/fablecode/ui/components/FTextSelectionTest.java` 新增 `inlineCodeKeepsHighlightCenteredOnBodyText`，断言高亮高度等于正文字体单行高度（17.78，修复前 19.92）；离屏 `target/smoke/selection-align.png` 放大确认整行选中时上下各约 2px。
+- [x] 文档：先改 `docs/DESIGN.md` §8.2、`docs/UI_DESIGN.md` §6.2，`.mem/DOC-REVISIONS.md` 留档，`docs/HARD-BUGS.md` 新增 HB-069。
+- [x] 定向验证：`FTextSelectionTest` 及会话 / i18n / CSS 相关定向测试全部通过。
+- [ ] 真机验证：用户原截图场景（agent 回复里的 markdown 列表 + 行内代码）在真实窗口与 100 / 125 / 150% 缩放下复看；相邻行一行含代码、一行不含时高亮约 2px 间隙是否可接受。
+
 ## 2026-11-26 · 会话内容文本选中（框选 / 复制 / 右键菜单）收尾
 
 - [x] 选区核心：`fableui/src/main/java/com/fableui/ui/components/FTextSelection.java` 收集整个消息列里已布局的 `Text` / `Label`，按全局字符偏移命中，跨消息 / 段落 / 代码块 / 工具行 / 系统提示 / 审批 / 提问 / 错误块连续选择；高亮用 `Path` 图层插到每个文本宿主 `Pane` 首子节点（不参与布局、画在文字下方），颜色取 `-fx-fableui-text-selection-background`；`TextFlow` 子文本用 `getRangeShape(flowStart+from, flowStart+to, false)` 逐段取形；`Ctrl/Cmd+C`、右键 `Copy` / `Add to chat input`、`Esc` 取消；拖动阈值 3px，拖后抑制一次点击；装饰节点标 `f-selection-ignore` 不参与选区与复制。

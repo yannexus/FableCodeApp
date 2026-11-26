@@ -304,6 +304,42 @@ class FTextSelectionTest {
         });
     }
 
+    /** 行内代码撑高行盒时，高亮仍按正文行高居中，不在文字下方多出一截。 */
+    @Test
+    void inlineCodeKeepsHighlightCenteredOnBodyText() throws Exception {
+        fx(() -> {
+            VBox root = new VBox(10);
+            FMessage message = FMessage.assistant("Claude", "10:24")
+                .bullet("`9b7ed7a` 完成会话内容文本选中修复");
+            root.getChildren().add(message);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 640, 200);
+            root.applyCss();
+            root.layout();
+            assertTrue(scene.getRoot() == root);
+
+            TextFlow flow = (TextFlow) root.lookup(".f-message-paragraph");
+            Text code = (Text) flow.getChildren().getFirst();
+            Text body = (Text) flow.getChildren().getLast();
+            double textWidth = code.getLayoutBounds().getWidth() + body.getLayoutBounds().getWidth();
+            Point2D start = flow.localToScene(1, 8);
+            Point2D end = flow.localToScene(textWidth - 2, 8);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+
+            assertTrue(selection.selectedText().contains(code.getText()));
+            assertTrue(selection.selectedText().contains(body.getText()));
+            List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
+            assertEquals(1, layers.size());
+            Text probe = new Text("Xg");
+            probe.setFont(body.getFont());
+            double bodyLineHeight = probe.getLayoutBounds().getHeight();
+            assertEquals(bodyLineHeight, layers.getFirst().getBoundsInParent().getHeight(), 0.5,
+                "highlight must use the body line height, not the deeper inline-code line box");
+        });
+    }
+
     /** 测试夹具。 */
     private record Fixture(VBox root, Scene scene, FTextSelection selection,
                            FMessage message, FCodeBlock code, FSystemNote note) {

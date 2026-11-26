@@ -4,6 +4,7 @@ import com.fableui.ui.core.FxStrings;
 import com.fableui.ui.theme.FxThemeColors;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,7 @@ import javafx.scene.shape.Path;
 import javafx.scene.shape.PathElement;
 import javafx.scene.shape.QuadCurveTo;
 import javafx.scene.shape.VLineTo;
+import javafx.scene.text.Font;
 import javafx.scene.text.HitInfo;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -91,6 +93,15 @@ public final class FTextSelection {
 
   /** 选区高亮 token。 */
   private static final String SELECTION_TOKEN = "-fx-fableui-text-selection-background";
+
+  /**
+   * 每种字体单独排一行时的行高。
+   *
+   * <p>TextFlow 的行盒取这一行所有 span 的最大上升 + 最大下降：行内代码的等宽字体下降更深，
+   * 会把整行撑高。高亮照抄这样的行盒，文字在蓝底里就会「上紧下松」。绘制时把高亮按正文主
+   * 字体的行高截断，就能让文字重新落在蓝底中间。</p>
+   */
+  private static final Map<Font, Double> FONT_LINE_HEIGHTS = new HashMap<>();
 
   /** 选区根节点（会话消息列）。 */
   private final Node root;
@@ -560,7 +571,7 @@ public final class FTextSelection {
       return;
     }
     if (node instanceof Text text) {
-      out.add(new Run(text, text, null, 0, text));
+      out.add(new Run(text, text, null, 0, text, fontLineHeight(text.getFont())));
       return;
     }
     if (node instanceof ScrollPane scroll) {
@@ -591,10 +602,12 @@ public final class FTextSelection {
    * @param out  收集结果
    */
   private void collectFlow(TextFlow flow, List<Run> out) {
+    // 行内代码等小字号 span 会把行盒撑高（下降更深），高亮按正文主字体截一段即可居中。
+    double bandHeight = fontLineHeight(bandFont(flow));
     int offset = 0;
     for (Node child : flow.getChildrenUnmodifiable()) {
       if (child instanceof Text text) {
-        out.add(new Run(text, text, flow, offset, flow));
+        out.add(new Run(text, text, flow, offset, flow, bandHeight));
         offset += text.getText() == null ? 0 : text.getText().length();
         continue;
       }
@@ -612,6 +625,36 @@ public final class FTextSelection {
     }
   }
 
+  /** 一段正文里字号最大的字体：通常是正文字体，行内代码比它小。 */
+  private static Font bandFont(TextFlow flow) {
+    Font largest = null;
+    for (Node child : flow.getChildrenUnmodifiable()) {
+      if (child instanceof Text text) {
+        Font font = text.getFont();
+        if (font != null && (largest == null || font.getSize() > largest.getSize())) {
+          largest = font;
+        }
+      }
+    }
+    return largest;
+  }
+
+  /** 单个字体独占一行时的行高；用它把被行内代码撑高的行盒截回正文高度。 */
+  private static double fontLineHeight(Font font) {
+    if (font == null) {
+      return 0;
+    }
+    Double cached = FONT_LINE_HEIGHTS.get(font);
+    if (cached != null) {
+      return cached;
+    }
+    Text probe = new Text("Xg");
+    probe.setFont(font);
+    double height = probe.getLayoutBounds().getHeight();
+    FONT_LINE_HEIGHTS.put(font, height);
+    return height;
+  }
+
   /** 把 Label 内部的 {@code LabeledText} 当作可选文本；皮肤还没建好时返回 null。 */
   private static Run labelRun(Label label) {
     if (label.getText() == null || label.getText().isEmpty()) {
@@ -619,7 +662,7 @@ public final class FTextSelection {
     }
     Node textNode = label.lookup(".text");
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
-      return new Run(label, text, null, 0, text);
+      return new Run(label, text, null, 0, text, fontLineHeight(text.getFont()));
     }
     return null;
   }
@@ -827,12 +870,88 @@ public final class FTextSelection {
       return;
     }
     layer.setFill(selectionColor());
-    for (PathElement element : elements) {
+    for (PathElement element : clampBand(elements, run.bandHeight)) {
       PathElement mapped = map(element, run.shapeNode, host);
       if (mapped != null) {
         layer.getElements().add(mapped);
       }
     }
+  }
+
+  /**
+   * 把逐行矩形截到正文主字体的行高。
+   *
+   * <p>TextFlow 的行盒取整行所有 span 的最大下降，行内代码的等宽字体下降更深时会把行盒撑高；
+   * 蓝底照抄行盒就会在文字下方多出一截，短行看着像没垂直居中。这里只截直线矩形，曲线形状
+   * 原样保留。</p>
+   */
+  private static PathElement[] clampBand(PathElement[] elements, double bandHeight) {
+    if (bandHeight <= 0 || elements.length == 0) {
+      return elements;
+    }
+    List<PathElement> out = new ArrayList<>(elements.length);
+    List<PathElement> subpath = new ArrayList<>();
+    for (PathElement element : elements) {
+      if (element instanceof MoveTo && !subpath.isEmpty()) {
+        appendClamped(out, subpath, bandHeight);
+        subpath.clear();
+      }
+      subpath.add(element);
+      if (element instanceof ClosePath) {
+        appendClamped(out, subpath, bandHeight);
+        subpath.clear();
+      }
+    }
+    if (!subpath.isEmpty()) {
+      appendClamped(out, subpath, bandHeight);
+    }
+    return out.toArray(new PathElement[0]);
+  }
+
+  /** 一行高亮：超出主字体行高时按左上角截平，否则原样写出。 */
+  private static void appendClamped(List<PathElement> out, List<PathElement> subpath,
+      double bandHeight) {
+    Bounds bounds = subpathBounds(subpath);
+    if (bounds == null || bounds.getHeight() <= bandHeight + 0.5) {
+      out.addAll(subpath);
+      return;
+    }
+    out.add(new MoveTo(bounds.getMinX(), bounds.getMinY()));
+    out.add(new LineTo(bounds.getMaxX(), bounds.getMinY()));
+    out.add(new LineTo(bounds.getMaxX(), bounds.getMinY() + bandHeight));
+    out.add(new LineTo(bounds.getMinX(), bounds.getMinY() + bandHeight));
+    out.add(new ClosePath());
+  }
+
+  /** 直线子路径的包围盒；含曲线 / 弧线时返回 null，交给原路径处理。 */
+  private static Bounds subpathBounds(List<PathElement> subpath) {
+    double minX = Double.MAX_VALUE;
+    double minY = Double.MAX_VALUE;
+    double maxX = -Double.MAX_VALUE;
+    double maxY = -Double.MAX_VALUE;
+    for (PathElement element : subpath) {
+      if (element instanceof MoveTo move) {
+        minX = Math.min(minX, move.getX());
+        maxX = Math.max(maxX, move.getX());
+        minY = Math.min(minY, move.getY());
+        maxY = Math.max(maxY, move.getY());
+      } else if (element instanceof LineTo line) {
+        minX = Math.min(minX, line.getX());
+        maxX = Math.max(maxX, line.getX());
+        minY = Math.min(minY, line.getY());
+        maxY = Math.max(maxY, line.getY());
+      } else if (element instanceof HLineTo line) {
+        minX = Math.min(minX, line.getX());
+        maxX = Math.max(maxX, line.getX());
+      } else if (element instanceof VLineTo line) {
+        minY = Math.min(minY, line.getY());
+        maxY = Math.max(maxY, line.getY());
+      } else if (!(element instanceof ClosePath)) {
+        return null;
+      }
+    }
+    return maxX > minX && maxY > minY
+        ? new BoundingBox(minX, minY, maxX - minX, maxY - minY) : null;
   }
 
   /** 把一个路径段从文本坐标系换算到宿主坐标系。 */
@@ -1039,6 +1158,9 @@ public final class FTextSelection {
     /** 求范围形状的坐标系节点：TextFlow 或文本自身。 */
     private final Node shapeNode;
 
+    /** 高亮带的高度：正文主字体的行高，用来截掉行内代码撑出的额外下降。 */
+    private final double bandHeight;
+
     /** 在选区文本流里的起始偏移。 */
     private int start;
 
@@ -1058,14 +1180,17 @@ public final class FTextSelection {
      * @param textNode  绘制文本的节点
      * @param flow      所在 TextFlow（不在正文段里时为 null）
      * @param flowStart 在 TextFlow 排版文本里的起始偏移
-     * @param shapeNode 范围形状的坐标系节点
+     * @param shapeNode  范围形状的坐标系节点
+     * @param bandHeight 高亮带高度（正文主字体的行高）
      */
-    Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode) {
+    Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode,
+        double bandHeight) {
       this.node = node;
       this.textNode = textNode;
       this.flow = flow;
       this.flowStart = flowStart;
       this.shapeNode = shapeNode;
+      this.bandHeight = bandHeight;
       this.flowKey = flow == null ? node : flow;
     }
 
