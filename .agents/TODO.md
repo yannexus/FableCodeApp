@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-26 · 列表圆点与正文同基线（HB-070）
+
+- [x] 定位：`app/src/main/java/com/fablecode/ui/components/FMessageBody.java` 的 `listItem` 用 `Label` 承载 `•`；探针量得 `Label` 里 `•` 行高 19 / 基线 15，正文 17.78 / 14.21875，相差约 0.78px；单独 `Text("•")` 也触发符号字体回退，但放进 `TextFlow` 后 span 与正文同度量。
+- [x] 修复：标记改为独立 `TextFlow` 承载 `Text`（保留 8px gap 与 20px 左缩进），标记与 `TextFlow` 都挂 `f-selection-ignore` 不进选区 / 复制；`app/src/main/resources/com/fablecode/ui/components/components.css` 的 `.f-message-bullet-mark` 用 `-fx-fill`（`Text` 不认 `-fx-text-fill`）。
+- [x] 回归：新增 `app/src/test/java/com/fablecode/ui/components/FMessageBodyListTest.java`（基线 / 顶部对齐、圆点不进选区）；离屏 `target/smoke/bullet-align.png` 圆点像素 33..36、文字 28..41，中心同为 34.5。
+- [x] 文档：先改 `docs/UI_DESIGN.md` §6.2，`.mem/DOC-REVISIONS.md` 留档，`docs/HARD-BUGS.md` 新增 HB-070。
+- [x] 定向验证：`FMessageBodyListTest`、`FTextSelectionTest` 及会话 / i18n / CSS 相关定向测试全部通过。
+- [ ] 真机验证：用户截图场景在真实窗口与 100 / 125 / 150% 缩放下复看圆点与文字的基线；有序列表序号 `1.` 与多行列表项一并核对。
+
 ## 2026-11-26 · 选区高亮垂直居中（HB-069）
 
 - [x] 定位：`fableui/src/main/java/com/fableui/ui/components/FTextSelection.java` 的高亮直接照抄 `TextFlow.getRangeShape` 的整行行盒；行内代码的 Consolas 12.5 下降更深，把 14px 正文行盒从 17.78px 撑到 19.92px，字形仍是 28..41、蓝底变成 26..45（上 2 / 下 4），文字看着偏上；纯文本行上下各 2px，正常。

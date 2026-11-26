@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 列表圆点与正文同基线（2026-11-26，HB-070）
+
+- 现象：用户截图里列表项前的 `•` 看起来没和后面的文字在同一基线上。
+- 定位：`Label` 里的 `•` 行高 19 / 基线 15，正文 span 行高 17.78 / 基线 14.21875；单独 `Text("•")` 用 System 14 也触发符号字体回退得到 19 / 15，而 `Text("·")` / `Text("X")` 是 17.78 / 14.21875；把 `•` 放进 `TextFlow` 后 span 与正文同度量。两者都从行顶布局，基线差约 0.78px。
+- 结论：`FMessageBody.listItem` 用独立 `Label` 承载标记，绕过了文本布局的统一基线对齐；浏览器列表 marker 不会出现这种错位。
+- 修复：标记改为独立 `TextFlow` 里的 `Text`（保留 8px gap / 20px 左缩进），标记 `Text` 与 `TextFlow` 都挂 `f-selection-ignore`；`components.css` 的 `.f-message-bullet-mark` 改 `-fx-fill`（纯 `Text` 不认 `-fx-text-fill`，否则圆点不可见）。
+- 验证：新增 `FMessageBodyListTest`（基线 / 顶部对齐、圆点不进选区）；离屏 `target/smoke/bullet-align.png` 圆点像素 33..36、文字 28..41，中心同为 34.5；定向 12 类测试全部通过。
+- 文档：先改 `docs/UI_DESIGN.md` §6.2，`.mem/DOC-REVISIONS.md` 留档，`docs/HARD-BUGS.md` 新增 HB-070。
+- 待真机确认：用户截图场景在真实窗口与 100 / 125 / 150% 缩放下的圆点基线；有序列表序号与多行列表项。
+
 ## 选区高亮垂直居中（2026-11-26，HB-069）
 
 - 现象：用户反馈少量文字的列表项选中后，文字贴着蓝底上缘、下方留白明显，看着没有垂直居中；长段落 / 纯文本行正常。

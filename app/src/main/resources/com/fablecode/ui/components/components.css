@@ -113,7 +113,8 @@
 }
 
 .f-message-bullet-mark {
-    -fx-text-fill: -fx-fableui-text-secondary;
+    /* 圆点是 TextFlow 里的 Text（与正文共用基线），Text 用 -fx-fill 而不是 -fx-text-fill。 */
+    -fx-fill: -fx-fableui-text-secondary;
     -fx-font-size: 14px;
 }
 

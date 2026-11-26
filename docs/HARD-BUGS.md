@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-070 列表圆点与正文不在同一基线上（Label 触发符号字体回退）
+
+- **类型**：字体回退导致基线 / 行盒不一致 + CSS 属性用错对象。
+- **现象**：会话列表项前的 `•` 看起来和后面的文字不在同一基线上，位置偏高 / 偏低一档。
+- **排查过程**：离屏探针量得 `Label` 里的 `•` 行高 19、基线 15，正文 `TextFlow` 里的 span 行高 17.78、基线 14.21875；两者都从行顶开始布局，基线实际相差约 0.78px，圆点字形像素 34..37、文字 28..41（圆点中心比文字中心低约 1px）。单独量字形：`Text("•")` 用 System 14 得到 19 / 15，`Text("·")` 与 `Text("X")` 得到 17.78 / 14.21875，说明 `•` 触发了符号字体回退；但把 `•` 放进 `TextFlow` 后，该 span 的行高 / 基线变成 17.78 / 14.21875，与正文一致。
+- **根因**：`FMessageBody.listItem` 用 `Label` 承载圆点，`Label` 的 `LabeledText` 对 `•` 用了回退字体；浏览器里的列表 marker 由正文文本布局统一对齐基线，Label 方案没有这个保证。
+- **解法**：`FMessageBody.listItem` 改为每个标记单独一个 `TextFlow` 承载 `Text`（保留原 8px gap 与左缩进 20），标记 `Text` 与 `TextFlow` 都挂 `f-selection-ignore`，不参与选区 / 复制；`components.css` 的 `.f-message-bullet-mark` 改写 `-fx-fill`（`Text` 不认 `Label` 的 `-fx-text-fill`），否则圆点会变成不可见的默认色。
+- **验证**：新增 `FMessageBodyListTest`（基线与顶部对齐断言、圆点不进选区）；离屏 `target/smoke/bullet-align.png` 放大后圆点像素 33..36、文字 28..41，中心同为 34.5；定向 12 类测试全部通过。
+- **教训**：符号 / emoji 字形可能被 JavaFX 回退到另一套字体，行盒和基线与正文不同；需要同基线时让文本布局统一排版（放进 `TextFlow`），不要用独立 `Label`。另外 `Label` 的 `-fx-text-fill` 对纯 `Text` 无效，必须写 `-fx-fill`。
+
 ## HB-069 短行选中后文字在蓝底里偏上（行内代码撑高 TextFlow 行盒）
 
 - **类型**：文本布局行盒与高亮几何不同步（字体下降差异）。

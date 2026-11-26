@@ -7,7 +7,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
-import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -183,16 +182,22 @@ public class FMessageBody extends VBox {
    * @return this
    */
   public FMessageBody listItem(String mark, List<Inline> inlines) {
-    Label dot = new Label(mark == null ? BULLET : mark);
-    dot.getStyleClass().add("f-message-bullet-mark");
-    // 列表圆点是排版标记（浏览器复制列表也不带它），不进入会话选区。
-    dot.getStyleClass().add(com.fableui.ui.components.FTextSelection.IGNORE_CLASS);
+    // 圆点单独放在一个 TextFlow 里：TextFlow 会按正文字体给它排版，基线才和正文一致。
+    // 用 Label 承载 "•" 时 JavaFX 会落到符号字体的回退字形（行高 19 / 基线 15），
+    // 与正文（行高 17.78 / 基线 14.22）错开，看起来没和文字在同一基线上。
+    TextFlow markFlow = new TextFlow();
+    Text markText = new Text(mark == null ? BULLET : mark);
+    markText.getStyleClass().addAll("f-message-bullet-mark",
+        com.fableui.ui.components.FTextSelection.IGNORE_CLASS);
+    markFlow.getChildren().add(markText);
+    // 列表圆点是排版标记（浏览器复制列表也不带它），整段不进入会话选区。
+    markFlow.getStyleClass().add(com.fableui.ui.components.FTextSelection.IGNORE_CLASS);
     TextFlow flow = new TextFlow();
     flow.getStyleClass().add("f-message-paragraph");
     appendInline(flow, inlines);
     FFlex.setGrow(flow, 1);
     FFlex row = FFlex.row().gap(8).align(FFlex.Align.START);
-    row.add(dot, flow);
+    row.add(markFlow, flow);
     row.getStyleClass().add("f-message-bullet");
     appendBlock(row);
     return this;
