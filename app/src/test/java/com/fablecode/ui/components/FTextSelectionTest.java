@@ -141,8 +141,10 @@ class FTextSelectionTest {
 
             List<Node> layers = fixture.root().lookupAll(".f-text-selection-layer").stream().toList();
             assertFalse(layers.isEmpty(), "a highlight canvas should be mounted");
-            assertTrue(layers.stream().anyMatch(node -> node instanceof javafx.scene.canvas.Canvas c
-                && c.getWidth() > 0), "highlight canvas should be sized");
+            assertTrue(layers.stream().anyMatch(node -> node instanceof javafx.scene.shape.Path path
+                && path.getBoundsInParent().getWidth() > 0
+                && path.getBoundsInParent().getHeight() > 0),
+                "highlight layer should have a drawn area");
 
             Text text = firstParagraph(fixture.message());
             assertEquals(-1, text.getSelectionStart(),

@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-26 · 会话内容文本选中（框选 / 复制 / 右键菜单）收尾
+
+- [x] 选区核心：`fableui/src/main/java/com/fableui/ui/components/FTextSelection.java` 收集整个消息列里已布局的 `Text` / `Label`，按全局字符偏移命中，跨消息 / 段落 / 代码块 / 工具行 / 系统提示 / 审批 / 提问 / 错误块连续选择；高亮用 `Path` 图层插到每个文本宿主 `Pane` 首子节点（不参与布局、画在文字下方），颜色取 `-fx-fableui-text-selection-background`；`TextFlow` 子文本用 `getRangeShape(flowStart+from, flowStart+to, false)` 逐段取形；`Ctrl/Cmd+C`、右键 `Copy` / `Add to chat input`、`Esc` 取消；拖动阈值 3px，拖后抑制一次点击；装饰节点标 `f-selection-ignore` 不参与选区与复制。
+- [x] 接线：`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java` 在消息列安装唯一选区并在流式 / 工具 / 审批 / 提问更新时 `refresh()`、重建时 `clear()`；`app/src/main/java/com/fablecode/ui/shell/SessionPane.java` 的 `appendSelectionToComposer` 承接「添加到输入框」（已有内容空一行分隔）；`app/src/main/java/com/fablecode/ui/components/FCodeBlock.java` 与 `fableui/src/main/java/com/fableui/ui/components/FStatusRow.java` 各包一层 `StackPane` 宿主，避免滚动容器底色盖住高亮层。
+- [x] 测试：`app/src/test/java/com/fablecode/ui/components/FTextSelectionTest.java` 8 项（跨块复制 / 装饰排除 / 拖后点击抑制 / 单击保留 / 按钮不清选区 / 右键菜单 / 会话视图共享与重建清空 / Esc / 文字色不变）；高亮图层断言改为 `Path` 且尺寸 > 0，与实现一致。
+- [x] 清理临时探针：删除 `SelectionProbeTest` / `PathRenderProbeTest` / `PulseSelectionProbeTest`，不在测试集保留一次性截图探针。
+- [x] 换行回归：离屏 `target/smoke/selection-final.png` 确认长用户气泡折成三行、助手回复一行都连续有蓝底，文字颜色 / 字号 / 字重不变。
+- [x] 定向验证：`FTextSelectionTest`、`ConversationActivityTest`、`ConversationToolSegmentTest`、`ConversationHistoryReplayTest`、`StreamingIncrementalRenderTest`、`I18nTest`、`CssIntegrityTest`、`AppCssGuardTest`、`QuestionViewTest`、`ToolGroupViewTest`、`SessionPaneFileAttachmentTest` 通过。
+- [ ] 真机验证：真实窗口里跨多条消息拖动、滚轮滚动中的选区、`Ctrl/Cmd+C` 到系统剪贴板、右键菜单两项、`Esc`、浅色主题与 100 / 125 / 150% 缩放；`Add to chat input` 与输入框既有内容的空行分隔。
+
 ## 2026-11-26 · 会话快照实时写入 + 应用内通知 / 桌面提醒
 
 - [x] 快照实时性：`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java` 新增 `streamingMarkdown()`；`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 新增 `snapshotItems()`（进行中的正文 / 未收尾工具段入快照）、`saveTranscriptThrottled()`（约 1 秒节流 + 尾段补写）、待写快照合并（`pendingTranscript` / `transcriptWriteScheduled`）与 `flushTranscript()`（退出最多等 2 秒）；`app/src/test/java/com/fablecode/ui/shell/SessionSnapshotTest.java` 2 项回归。

@@ -1,5 +1,14 @@
 # FableCode 交接报告
 
+## 会话内容文本选中（框选 / 复制 / 右键菜单）收尾（2026-11-26）
+
+- 需求：会话内容要能跨消息、跨段落、代码块、工具行、系统提示、审批 / 提问 / 错误块连续框选；高亮为蓝底画在文字下方且不改字色；`Ctrl/Cmd+C`、右键 `Copy` / `Add to chat input`、`Esc` 取消；作者名 / 时间、代码语言与 Copy、徽标、状态耗时、活动行、列表圆点等装饰不参与选区与复制。
+- 实现：`fableui/.../components/FTextSelection.java` 在消息列根节点收集已布局 `Text` / `Label`，维护全局字符偏移，按字符命中生成选区；高亮 `Path` 插入每个文本宿主 `Pane` 的首子节点（`setManaged(false)`，画在文字下方），颜色取 `-fx-fableui-text-selection-background`（兜底 `rgb(123,127,246,0.32)`）；`TextFlow` 内子文本用 `getRangeShape(flowStart+from, flowStart+to, false)` 取形，避免跨行错位；装饰节点统一标 `f-selection-ignore`。拖动超过 3px 才进入选区，拖后抑制一次点击，单击保留工具行展开 / 选项选择；流式更新只 `refresh()` 高亮，重建 / 切换会话 `clear()`。
+- 接线：`ConversationView` 安装唯一选区并在流式 / 工具 / 审批 / 提问更新时刷新；`SessionPane.appendSelectionToComposer` 承接「添加到输入框」（已有内容空一行分隔）；`FCodeBlock` 与 `FStatusRow` 的详情正文各包一层 `StackPane`，避免滚动容器底色盖住高亮层。
+- 文档：先改 `docs/DESIGN.md` §8.2、`docs/UI_DESIGN.md` §6.2，并在 `.mem/DOC-REVISIONS.md` 留档。
+- 验证：`FTextSelectionTest` 8 项全部通过（含跨块复制、装饰排除、拖后点击抑制、右键菜单、会话视图共享与重建清空）；相关定向 `ConversationActivityTest`、`ConversationToolSegmentTest`、`ConversationHistoryReplayTest`、`StreamingIncrementalRenderTest`、`I18nTest`、`CssIntegrityTest`、`AppCssGuardTest`、`QuestionViewTest`、`ToolGroupViewTest`、`SessionPaneFileAttachmentTest` 通过；删除一次性探针测试；离屏 `target/smoke/selection-final.png` 确认长气泡三行与助手一行都连续有蓝底、字色不变。
+- 待真机确认：真实窗口跨多条消息拖动、滚动中选区、系统剪贴板复制、右键菜单两项、`Esc`、浅色主题与 100 / 125 / 150% 缩放。
+
 ## 会话快照实时写入 + 应用内通知 / 桌面提醒（2026-11-26）
 
 - 需求：① 流式内容不能只在回合结束落盘，强杀 / 崩溃后不能丢掉整轮正文；② 新增右下角应用内通知，并在窗口最小化 / 失焦时同步弹桌面通知。
