@@ -60,6 +60,37 @@ class GitSyncTest {
         assertFalse(service.fetch(root).ok());
         assertFalse(service.pull(root).ok());
         assertFalse(service.merge(root).ok());
+        assertFalse(service.commit(root, "msg").ok());
+        assertFalse(service.push(root).ok());
+    }
+
+    /** Commit 自动暂存全部改动并提交，工作区随之干净。 */
+    @Test
+    void commitStagesAndCommitsAllChanges() throws Exception {
+        Files.writeString(local.resolve("new.txt"), "new\n");
+        GitService.SyncResult result = service.commit(local, "add new file");
+        assertTrue(result.ok(), result.message());
+        assertEquals("add new file", git(local, "log", "-1", "--pretty=%s").strip());
+        assertEquals("", git(local, "status", "--porcelain"));
+    }
+
+    /** 空白提交信息直接拒绝，不产生任何提交。 */
+    @Test
+    void commitRejectsBlankMessage() throws Exception {
+        Files.writeString(local.resolve("new.txt"), "new\n");
+        assertFalse(service.commit(local, "  ").ok());
+        // 空信息在暂存前就被拒绝：文件保持未跟踪，没有任何副作用。
+        assertEquals("?? new.txt", git(local, "status", "--porcelain").strip());
+    }
+
+    /** Push 把本地提交推到上游，裸仓库可见。 */
+    @Test
+    void pushPublishesLocalCommitToUpstream() throws Exception {
+        Files.writeString(local.resolve("pushed.txt"), "pushed\n");
+        assertTrue(service.commit(local, "pushed").ok());
+        var pushed = service.push(local);
+        assertTrue(pushed.ok(), pushed.message());
+        assertEquals("pushed", git(remote, "log", "-1", "--pretty=%s", "main").strip());
     }
 
     /** fetch 只更新引用；随后 pull 把远端提交带进工作区。 */

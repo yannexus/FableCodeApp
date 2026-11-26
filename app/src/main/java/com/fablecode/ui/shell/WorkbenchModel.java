@@ -26,6 +26,8 @@ public final class WorkbenchModel {
   public enum SessionState {
     /** 空闲。 */
     IDLE(I18nKeys.UI_SESSION_IDLE, "idle"),
+    /** 连接中（含历史会话回放）：列表显示 Connecting，与真正运行中的 Running 区分。 */
+    CONNECTING(I18nKeys.UI_SESSION_CONNECTING, "wait"),
     /** 运行中。 */
     RUNNING(I18nKeys.UI_SESSION_BUSY, "run"),
     /** 等待审批。 */

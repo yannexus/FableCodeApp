@@ -95,6 +95,26 @@ class WorkbenchSessionSyncTest {
         });
     }
 
+    /** 恢复中的列表行显示 Connecting（等待色），不是 Running。 */
+    @Test
+    void connectingRowUsesConnectingLabelAndWaitStyle() throws Exception {
+        fx(() -> {
+            SessionsPanelView view = new SessionsPanelView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 320, 480);
+            view.setSessions(List.of(new Session("s1", "Restoring", "OpenCode", "Now",
+                    SessionState.CONNECTING)));
+            root.applyCss();
+            root.layout();
+
+            Node state = view.lookup(".fx-session-row-state");
+            assertEquals(com.fablecode.i18n.I18n.get(com.fablecode.i18n.I18nKeys.UI_SESSION_CONNECTING),
+                    ((Label) state).getText());
+            assertTrue(state.getStyleClass().contains("fx-session-row-state-wait"));
+            assertFalse(state.getStyleClass().contains("fx-session-row-state-run"));
+        });
+    }
+
     /** 会话列表状态文字：运行中绿色、Ready 灰色（与会话头状态点同一语义）。 */
     @Test
     void sessionRowStateColorsUseGreenForRunningAndGrayForReady() throws Exception {

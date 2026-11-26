@@ -310,7 +310,7 @@ public final class Workbench extends StackPane {
   /** 是否正在后台切换分支。 */
   private boolean branchSwitching;
 
-  /** 是否正在执行 fetch / pull / merge，防止并发写同一个工作区。 */
+  /** 是否正在执行 fetch / pull / merge / commit / push，防止并发写同一个工作区。 */
   private boolean gitSyncRunning;
 
 
@@ -1406,13 +1406,18 @@ public final class Workbench extends StackPane {
 
     rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
     rightPanel.setContent(gitPanel);
+    gitPanel.setOnCommit(message -> performGitOperation("commit", message));
     rightPanel.tools().getChildren().addAll(
-        panelTool(LucideIcon.Glyph.DOWNLOAD, I18n.get(I18nKeys.UI_GIT_FETCH),
-            () -> performGitSync("fetch")),
-        panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_PULL),
-            () -> performGitSync("pull")),
+        panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
+            () -> performGitOperation("fetch", "")),
+        panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
+            () -> performGitOperation("pull", "")),
         panelTool(LucideIcon.Glyph.GIT_MERGE, I18n.get(I18nKeys.UI_GIT_MERGE),
-            () -> performGitSync("merge")),
+            () -> performGitOperation("merge", "")),
+        panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
+            () -> performGitOperation("commit", gitPanel.commitMessage())),
+        panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
+            () -> performGitOperation("push", "")),
         panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
             this::refreshWorkspace));
     rightPanel.setCollapsed(true);
@@ -2118,55 +2123,68 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 后台执行手动 Git 同步（fetch / pull / merge），完成后重扫工作区。
+   * 后台执行手动 Git 操作（fetch / pull / merge / commit / push），完成后重扫工作区。
    *
-   * @param operation fetch / pull / merge
+   * <p>执行期间只挡重复触发，不禁用整个工作台、不加遮罩；失败在 Git 面板内就地显示，
+   * 不弹窗、不铺 dim。commit 的提交信息来自面板内联输入框。</p>
+   *
+   * @param operation fetch / pull / merge / commit / push
+   * @param message   commit 信息；其它操作传空串
    */
-  private void performGitSync(String operation) {
+  private void performGitOperation(String operation, String message) {
     Path root = projectRoot;
-    if (!preview.isBlank() || root == null || !Files.isDirectory(root) || gitSyncRunning) {
-      showGitSyncDialog(operation, I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+    if (gitSyncRunning) {
+      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (!preview.isBlank() || root == null || !Files.isDirectory(root)) {
+      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    String text = message == null ? "" : message.strip();
+    if ("commit".equals(operation) && text.isBlank()) {
+      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
       return;
     }
     gitSyncRunning = true;
-    setDisable(true);
-    String label = operation;
+    gitPanel.setBusy(true);
+    gitPanel.showSyncError("");
     workspaceExecutor.execute(() -> {
-      var result = switch (label) {
+      var result = switch (operation) {
         case "fetch" -> workspaceService.fetch(root);
         case "pull" -> workspaceService.pull(root);
+        case "commit" -> workspaceService.commit(root, text);
+        case "push" -> workspaceService.push(root);
         default -> workspaceService.merge(root);
       };
       Platform.runLater(() -> {
         gitSyncRunning = false;
-        setDisable(false);
+        gitPanel.setBusy(false);
         if (result.ok()) {
-          AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", label,
+          if ("commit".equals(operation)) {
+            gitPanel.clearCommitMessage();
+          }
+          AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", operation,
               com.fablecode.logging.LogRedactor.redact(result.message()));
         } else {
           String detail = com.fablecode.logging.LogRedactor.redact(result.message());
-          showGitSyncDialog(label, I18n.get(I18nKeys.UI_GIT_SYNC_FAILED, label,
-              detail.isBlank() ? "git" : detail.substring(0, Math.min(500, detail.length()))));
+          gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_FAILED, gitOperationLabel(operation),
+              detail.isBlank() ? "git" : detail.substring(0, Math.min(300, detail.length()))));
         }
         refreshWorkspace();
       });
     });
   }
 
-  /** Git 同步失败提示；成功只靠刷新后的文件树 / 同步计数体现，不打断用户。 */
-  private void showGitSyncDialog(String operation, String message) {
-    String title = I18n.get(switch (operation) {
+  /** Git 操作的展示名（用于就地错误文案）。 */
+  private static String gitOperationLabel(String operation) {
+    return I18n.get(switch (operation) {
       case "fetch" -> I18nKeys.UI_GIT_FETCH;
       case "pull" -> I18nKeys.UI_GIT_PULL;
+      case "commit" -> I18nKeys.UI_GIT_COMMIT;
+      case "push" -> I18nKeys.UI_GIT_PUSH;
       default -> I18nKeys.UI_GIT_MERGE;
     });
-    FxDialog dialog = FxDialog.of(title, message)
-        .tone(FxDialog.Tone.DANGER)
-        .icon(lucide(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
-    FButton ok = FButton.of(I18n.get(I18nKeys.UI_COMMON_OK));
-    ok.setOnAction(event -> dialog.hide());
-    dialog.addAction(ok);
-    dialog.show(overlay);
   }
 
   /**
@@ -2639,7 +2657,14 @@ public final class Workbench extends StackPane {
     for (SessionTab tab : sessionTabs.values()) {
       if (id != null && id.equals(tab.pane().sessionId())) {
         SessionState state = tab.pane().state();
-        return state == null ? SessionState.IDLE : state;
+        if (state == null) {
+          return SessionState.IDLE;
+        }
+        // 防御：回放期间若其它路径把页签置成 RUNNING，列表仍按「连接中」展示。
+        if (tab.pane().isRestoring() && state == SessionState.RUNNING) {
+          return SessionState.CONNECTING;
+        }
+        return state;
       }
     }
     return SessionState.IDLE;

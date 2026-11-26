@@ -321,7 +321,7 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** Git 面板标题行提供 fetch / pull / merge / refresh 四个手动入口。 */
+    /** Git 面板标题行提供 fetch / pull / merge / commit / push / refresh 六个手动入口。 */
     @Test
     void gitPanelOffersManualSyncTools() throws Exception {
         fx(() -> {
@@ -330,14 +330,38 @@ class WorkbenchGitChromeTest {
             assertNotNull(right, "right panel not found");
 
             List<Node> tools = right.tools().getChildren();
-            assertEquals(4, tools.size(), "git header should expose fetch, pull, merge, refresh");
+            assertEquals(6, tools.size());
             String[] keys = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL,
-                I18nKeys.UI_GIT_MERGE, I18nKeys.UI_GIT_REFRESH};
+                I18nKeys.UI_GIT_MERGE, I18nKeys.UI_GIT_COMMIT,
+                I18nKeys.UI_GIT_PUSH, I18nKeys.UI_GIT_REFRESH};
             for (int index = 0; index < keys.length; index++) {
                 FButton button = (FButton) tools.get(index);
                 assertEquals(I18n.get(keys[index]), ((Tooltip) button.getTooltip()).getText());
                 assertNotNull(button.getOnAction(), "git sync tool should be wired");
             }
+        });
+    }
+
+    /** 触发 Git 操作只在面板内报错，不弹窗、不铺遮罩、不禁用整个工作台。 */
+    @Test
+    void gitOperationShowsInlineErrorWithoutMask() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            StackPane root = new StackPane(workbench);
+            new Scene(root, 900, 640);
+            root.applyCss();
+            root.layout();
+
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            ((FButton) right.tools().getChildren().get(0)).fire();
+
+            assertFalse(workbench.isDisabled(), "git operations must not disable the whole workbench");
+            assertFalse(workbench.lookupAll(".f-dialog-dim").iterator().hasNext(),
+                    "git operations must not dim the UI");
+            Node error = workbench.lookup(".fx-git-error");
+            assertNotNull(error, "git panel should have an inline error row");
+            assertTrue(error.isVisible(), "git failure should show inline, not as a dialog");
+            workbench.close();
         });
     }
 }

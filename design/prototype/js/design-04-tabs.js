@@ -238,7 +238,7 @@ A desktop client for ACP agents. No telemetry, no network calls of its own.
 - Workspace tree, agent sessions and source control live in the side panels.
 - The center area is tabbed: sessions and files share one tab strip.
 - Permission requests are answered inline, in the conversation.
-- Git is read-only in this version; staging and commits are not available.`
+- Git supports fetch / pull / merge / commit / push; per-file staging is not available.`
     },
 
     'src/main/java/com/fablecode/ui/FableCodeFrame.java': {

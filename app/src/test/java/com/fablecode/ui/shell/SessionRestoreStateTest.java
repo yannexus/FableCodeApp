@@ -66,6 +66,32 @@ class SessionRestoreStateTest {
     }
 
     /**
+     * 恢复期间列表状态是 Connecting；已预加载客户端的 Started 不带 sessionId，
+     * 不能清空恢复时回填的 id，否则页签映射丢失、最终 IDLE 的就地同步到不了列表行。
+     */
+    @Test
+    void restoreKeepsConnectingAndSessionIdThroughBlankStarted() throws Exception {
+        fx(() -> {
+            SessionPane pane = new SessionPane("Test");
+            SessionController controller = new SessionController(pane, ROOT);
+            try {
+                new Scene(new StackPane(pane), 900, 640);
+                controller.restore("ses_old", "", "OpenCode");
+                assertEquals(WorkbenchModel.SessionState.CONNECTING, pane.state());
+                assertEquals(WorkbenchModel.AgentActivity.CONNECTING, pane.agentActivity());
+                assertEquals("ses_old", pane.sessionId());
+
+                controller.onEvent(new AcpSessionService.Event.Started("codex"));
+                assertEquals("ses_old", pane.sessionId(),
+                        "blank Started must not clear the restored session id");
+                assertEquals("OpenCode", pane.agentName());
+            } finally {
+                controller.close();
+            }
+        });
+    }
+
+    /**
      * 从列表恢复会话时，Agent 以记录为准：客户端可能已预加载，Started 带的是默认 Agent，
      * 不能让它把芯片（以及列表行 / 会话索引）改回 codex。
      */

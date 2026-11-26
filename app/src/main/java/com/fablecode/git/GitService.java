@@ -190,6 +190,52 @@ public final class GitService {
         return sync(directory, "merge", "git", "merge", "--no-edit", "@{upstream}");
     }
 
+    /**
+     * 手动 commit：先自动暂存全部改动，再以给定信息提交。
+     *
+     * <p>面板不提供逐文件 stage，所以这里显式 {@code git add -A} 后提交全部改动。
+     * 提交信息逐字作为独立 argv 传入，不经 shell，拒空白与换行控制符。</p>
+     *
+     * @param directory 工作目录
+     * @param message   提交信息
+     * @return 结果
+     */
+    public synchronized SyncResult commit(Path directory, String message) {
+        if (message == null || message.isBlank()) {
+            return new SyncResult(false, "empty commit message");
+        }
+        String text = message.strip();
+        if (text.chars().anyMatch(ch -> ch < 0x20 || ch == 0x7f)) {
+            return new SyncResult(false, "invalid commit message");
+        }
+        SyncResult staged = sync(directory, "commit", "git", "add", "-A");
+        if (!staged.ok()) {
+            return staged;
+        }
+        return sync(directory, "commit", "git", "commit", "-m", text);
+    }
+
+    /**
+     * 手动 push：推送当前分支的上游；没有上游时由 Git 明确报错。
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SyncResult push(Path directory) {
+        // git push 的首个位置参数被当作仓库名，@\{upstream\} 不能直接当参数；
+        // 先解析成 <remote>/<branch>（rev-parse 输出形如 origin/main）再显式推送。
+        SyncResult upstream = sync(directory, "push", "git", "rev-parse", "--abbrev-ref",
+            "--symbolic-full-name", "@{upstream}");
+        if (!upstream.ok()) {
+            return upstream;
+        }
+        String[] parts = upstream.message().strip().split("/", 2);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            return new SyncResult(false, "unexpected upstream: " + upstream.message().strip());
+        }
+        return sync(directory, "push", "git", "push", parts[0], parts[1]);
+    }
+
     /** 带计时与日志的同步命令入口。 */
     private SyncResult sync(Path directory, String operation, String... command) {
         long started = System.nanoTime();
@@ -207,6 +253,8 @@ public final class GitService {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(directory.toFile());
         builder.redirectErrorStream(true);
+        // 凭据由本机 git / ssh 配置负责：禁止交互式密码提示挂住后台线程（MEMORY.md 凭据纪律）。
+        builder.environment().put("GIT_TERMINAL_PROMPT", "0");
         Process process;
         try {
             process = builder.start();

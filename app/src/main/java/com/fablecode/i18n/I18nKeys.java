@@ -141,6 +141,8 @@ public final class I18nKeys {
     public static final String UI_SESSION_EMPTY = "ui.session.empty";
     /** 会话就绪。 */
     public static final String UI_SESSION_IDLE = "ui.session.idle";
+    /** 会话连接中（含历史会话回放）。 */
+    public static final String UI_SESSION_CONNECTING = "ui.session.connecting";
     /** 会话运行中。 */
     public static final String UI_SESSION_BUSY = "ui.session.busy";
     /** Agent 正在连接。 */
@@ -1012,6 +1014,14 @@ public final class I18nKeys {
     public static final String UI_GIT_PULL = "ui.git.pull";
     /** Git：手动 merge（合并上游）。 */
     public static final String UI_GIT_MERGE = "ui.git.merge";
+    /** Git：手动 commit（自动暂存全部改动）。 */
+    public static final String UI_GIT_COMMIT = "ui.git.commit";
+    /** Git：手动 push（推送当前分支上游）。 */
+    public static final String UI_GIT_PUSH = "ui.git.push";
+    /** Git：提交信息输入框占位。 */
+    public static final String UI_GIT_COMMIT_MESSAGE = "ui.git.commit_message";
+    /** Git：提交信息为空。 */
+    public static final String UI_GIT_COMMIT_NO_MESSAGE = "ui.git.commit.no_message";
     /** Git：fetch 完成。 */
     public static final String UI_GIT_FETCH_OK = "ui.git.fetch.ok";
     /** Git：pull 完成。 */
@@ -1022,7 +1032,9 @@ public final class I18nKeys {
     public static final String UI_GIT_SYNC_FAILED = "ui.git.sync.failed";
     /** Git：没有工作区，无法执行同步。 */
     public static final String UI_GIT_SYNC_NO_REPO = "ui.git.sync.no_repo";
-    /** Git：只读说明。 */
+    /** Git：已有操作在跑，拒绝重复触发。 */
+    public static final String UI_GIT_SYNC_BUSY = "ui.git.sync.busy";
+    /** Git：面板底部说明。 */
     public static final String UI_GIT_READONLY_NOTE = "ui.git.readonly_note";
 
     // ---- 设置页补充 ----

@@ -100,6 +100,27 @@ public final class WorkspaceService {
     }
 
     /**
+     * 手动提交：自动暂存全部改动后提交（面板不提供逐文件 stage）。
+     *
+     * @param root    项目根目录
+     * @param message 提交信息
+     * @return 结果
+     */
+    public GitService.SyncResult commit(Path root, String message) {
+        return gitService.commit(root, message);
+    }
+
+    /**
+     * 手动推送到当前分支上游。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult push(Path root) {
+        return gitService.push(root);
+    }
+
+    /**
      * 扫描项目目录。
      *
      * @param root 项目根目录

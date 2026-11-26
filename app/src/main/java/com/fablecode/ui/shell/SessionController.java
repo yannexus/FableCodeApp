@@ -464,7 +464,7 @@ final class SessionController {
         // 不会在消息列重建前挂到顶部（恢复瞬间 Connecting 位置错乱）。
         pane.setItems(items);
         pane.conversation().beginHistoryReplay();
-        pane.setState(WorkbenchModel.SessionState.RUNNING);
+        pane.setState(WorkbenchModel.SessionState.CONNECTING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
         if (agentId != null && !agentId.isBlank()) {
             service.selectAgent(agentId);
@@ -773,10 +773,14 @@ final class SessionController {
                     pane.setAgentName(started.agentName());
                 }
                 String startedId = service.currentSessionId();
-                pane.setSessionId(startedId);
                 if (startedId != null && !startedId.isBlank()) {
+                    pane.setSessionId(startedId);
                     transcriptSessionId = startedId;
                     saveTranscript();
+                } else if (!restoring) {
+                    // 恢复时客户端可能已预加载，Started 不带 sessionId：不能清空 restore()
+                    // 已回填的 id，否则页签映射被摘掉、最终 IDLE 的就地同步丢失，列表卡在旧状态。
+                    pane.setSessionId("");
                 }
                 // Started 只表示连接成功：握手可能晚于本地历史渲染完成。
                 // 没有在途提示词时不能切到 Thinking，否则恢复历史后会一直显示 Working。

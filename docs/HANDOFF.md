@@ -1,9 +1,32 @@
 # FableCode 交接报告
 
+## 用户实测返工：Git commit / push + 无遮罩（2026-11-25，HB-068）
+
+- 需求：Git 面板补齐 Commit / Push；fetch / pull / merge / commit / push 期间不要遮罩层。
+- 服务：`GitService.commit` 显式 `git add -A` 再 `git commit -m`（面板无逐文件 stage），信息非空且不含控制符；`GitService.push` 先 `rev-parse @{upstream}` 解析成 `<remote>/<branch>` 再推送（`git push @{upstream}` 实测会被当成仓库名而失败）；所有同步命令设 `GIT_TERMINAL_PROMPT=0` 防止凭据提示挂起。`WorkspaceService` 增加同名委托。
+- UI：Git 面板底部新增内联「Commit message」输入框 + Commit 按钮，错误就地显示在 `fx-git-error` 行；工具栏 6 个入口（fetch / pull / merge / commit / push / refresh），commit 图标 `GIT_COMMIT`、push 新增 `ARROW_UP_TO_LINE`。去掉 `setDisable(true/false)` 与失败模态框 + dim，只保留 `gitSyncRunning` 去重闸门；提交成功后清空输入框。
+- 文档：决策先改 `docs/DESIGN.md` §1.2、`docs/UI_DESIGN.md` §8.1/§16、`.mem/DOC-REVISIONS.md`，并同步只读说明（properties / 原型 / PreviewFixtures）。
+- 验证：`GitSyncTest` 新增 commit / 空信息拒绝 / push 三项；`WorkbenchGitChromeTest` 更新为 6 入口并断言无遮罩、无整窗禁用；定向 36 项 + `check-i18n.ps1` + `node --check` 通过；离屏 `target/smoke/git-commit-push-20261125/git.png` 确认面板布局。真机提交 / 推送待用户确认。改动未提交 / 未推送。
+
+## 用户实测返工：恢复会话列表状态 Connecting + 结束后归位（2026-11-25，HB-067）
+
+- 现象：从列表恢复会话时列表行显示 `Running`，恢复完成后没有 Agent 在运行却仍停在 `Running`。
+- 根因：恢复路径把「连接中」映射为 `RUNNING`；且 `ensureClient` 的 `Started` 早于 `session/load` 回填 id，空 id 清空了 pane id、摘掉页签映射，最终 `IDLE` 的就地同步被丢弃。
+- 修复：`WorkbenchModel.SessionState` 新增 `CONNECTING`（`ui.session.connecting=Connecting`，等待黄），`SessionPane` 的 composer / 状态点 / 占位 / 芯片门禁同步；`SessionController.restore` 改用 `CONNECTING`，`Workbench.stateOf` 防御性映射；`onEvent(Started)` 仅在 id 非空时改 pane id，恢复期不再清空。设计决策先改 `docs/UI_DESIGN.md` §6.4 并在 `.mem/DOC-REVISIONS.md` 留档。
+- 验证：`SessionRestoreStateTest`、`WorkbenchSessionSyncTest` 各新增 1 项；定向 34 项 + `check-i18n.ps1` 通过。真机恢复待用户确认。改动未提交 / 未推送。
+
+## 当前 HEAD：工作区 / 正文 / Git 同步 + Agent 名配色回退（2026-11-25）
+
+- 当前 HEAD 为 `7fc70d9`（工作区干净），在 `3582a93` 之后还有三笔提交：
+  - `99ee52c`：工作区面板支持打开目录、文件树全部折叠 / 展开（`FFileTree`、`WorkspacePanelView`、`Workbench`）。
+  - `1f9e991`：工作区目录在资源管理器打开；消息正文去底色并支持框选复制（`FMessageBody`、`components.css`、i18n）。
+  - `7fc70d9`：Agent 名保持默认灰，撤回 `3582a93` 的运行中着色，运行态只由状态点表达；新增手动 Git fetch / pull / merge（`GitService`、`Workbench`、i18n、`GitSyncTest`）。
+- 文档同步（本轮，仅改文档）：`docs/UI_DESIGN.md` §4/§6.4、本文件、`.mem/DOC-REVISIONS.md`、`.mem/2026-11-25.md`、`.agents/TODO.md` 中「Agent 名运行中着色」的表述改为「保持默认灰、状态只由圆点表达」；`README.md` 的「打包自动生成 AOT 缓存」改为「脚本中已注释、暂不启用」。代码行为未改动。
+
 ## 用户实测返工：状态配色 + 子代理未结束保持 Running（2026-11-25，HB-066）
 
 - 需求：① session 列表与会话头的 Agent 状态颜色（文字 + 状态点）改为运行中绿色、Ready 灰色；② 子代理任务未完成前，会话状态不应结束，保持 Running。
-- 配色：`conversation.css` 的 `.fx-session-dot-busy` 改绿、`-ready` 改灰，`panels.css` 的 `.fx-session-row-state-run` 改绿并显式给 `-idle` 灰；会话头 Agent 名在运行中随状态着色（`fx-session-meta-running`）；原型 CSS / JS 同步（`.dot.wait` 保留黄色，避免等待态被误染绿）。设计决策先改 `docs/UI_DESIGN.md` §4 状态色与 §6.4，并在 `.mem/DOC-REVISIONS.md` 留档。
+- 配色：`conversation.css` 的 `.fx-session-dot-busy` 改绿、`-ready` 改灰，`panels.css` 的 `.fx-session-row-state-run` 改绿并显式给 `-idle` 灰；会话头 Agent 名保持默认灰（运行态只由状态点表达；中途尝试过的运行中着色已由 `7fc70d9` 撤回）；原型 CSS / JS 同步（`.dot.wait` 保留黄色，避免等待态被误染绿）。设计决策先改 `docs/UI_DESIGN.md` §4 状态色与 §6.4，并在 `.mem/DOC-REVISIONS.md` 留档。
 - 子代理（HB-066）：`SessionController` 用 `ToolState.isActive()` 扫描所有工具；`finish()` 在仍有活跃工具（含 QUEUED / WAITING_APPROVAL）且非用户取消时保持 Running，等最后终态再落 Ready；迟到工具更新重新进入等收尾状态；显式 Stop 立即落 Ready 且屏蔽迟到更新。涉及 `syncActivity()` / `onToolUpdated()` / `finish()` / `resolveApproval()` / `resolveQuestion()` / `isBusy()` / `send()` / `stop()`。
 - 验证：`SessionSubagentStatusTest` 2 项 + `WorkbenchSessionSyncTest` 新增配色断言；定向 30 项通过；离屏 `target/smoke/status-colors-20261125/running.png` 与 `ready.png` 确认会话头绿 / 灰。真机子代理场景待用户确认。改动未提交 / 未推送。
 

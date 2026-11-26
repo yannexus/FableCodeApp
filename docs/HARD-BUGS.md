@@ -1,5 +1,25 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-068 Git 操作期间整窗被禁用 / 失败弹窗铺 dim，用户感觉有遮罩
+
+- **类型**：全局 `setDisable` 副作用 + 模态弹窗遮罩。
+- **现象**：fetch / pull / merge 执行时整个工作台灰掉、不可交互，失败时又弹带 dim 的对话框。
+- **排查过程**：`Workbench.performGitSync` 在操作开始 `setDisable(true)`、结束 `setDisable(false)`；`Workbench extends StackPane`，JavaFX 的 `disabled` 会向整棵子树传播，标题栏、两个面板、页签、状态栏一起失效。失败提示 `showGitSyncDialog` 用 `dialog.show(overlay)`，`FxDialog` 给 overlay 加 `f-dialog-dim`。
+- **根因**：把「防止重复触发」实现成了「禁用整个界面」，把「失败提示」实现成了带遮罩的模态框。
+- **解法**：改为只挡重复触发的 `gitSyncRunning` 标志；Git 面板内联提交信息输入框与错误行，失败就地显示（`gitPanel.showSyncError`），执行期只禁用 Commit 按钮；去掉 `setDisable` 与 `FxDialog.show(overlay)` 路径。
+- **验证**：`WorkbenchGitChromeTest.gitOperationShowsInlineErrorWithoutMask` 断言工作台未禁用、无 `.f-dialog-dim` 节点、错误行可见；定向 36 项通过。真机交互待用户确认。
+- **教训**：去重闸门不要绑定整窗 `disable`；JavaFX 的 disabled 是子树传播，面板级 busy 只能用局部控件表达。错误提示优先就地行内，不为单次操作铺模态遮罩。
+
+## HB-067 恢复会话时列表显示 Running，且恢复完成后仍卡在 Running
+
+- **类型**：状态模型缺位（无 Connecting）+ Started 清空会话 id 导致就地同步断链。
+- **现象**：从列表双击恢复历史会话，列表行立即显示 `Running`；回放结束后即使没有 Agent 在运行，行仍然停在 `Running`。
+- **排查过程**：`SessionController.restore` 用 `setState(RUNNING)` 表示「恢复连接中」，`Workbench.stateOf()` 原样返回 pane 状态，列表自然写 Running；细粒度的 `AgentActivity.CONNECTING` 只作用于会话头 / 底部活动行，列表看不到。结束时 `finishRestoreView` / `finishLocalRestoreUi` 确实把 pane 置成 IDLE 并触发 `onSessionMetaChanged`，但链路上 `AcpSessionService.runRestore` 的 `ensureClient()` 在 `session/load` 回填 `sessionId` **之前**就发 `Started`，`SessionController.onEvent(Started)` 用空 id 调 `pane.setSessionId("")`，`onSessionIdChanged` 随即摘掉 `sessionTabBySession` 映射；`queueSessionRowSync` 要求 pane id 非空、`flushSessionRowSync` 要求映射存在，最终 IDLE 的同步被丢弃，行停在恢复开始时写下的状态。
+- **根因**：把「连接中」错误地映射成「运行中」；且恢复期瞬态的空 Started 会破坏列表同步依赖的 id → 页签映射。
+- **解法**：① `WorkbenchModel.SessionState` 新增 `CONNECTING`（文案 `ui.session.connecting=Connecting`，复用等待态黄色样式），`SessionPane` 的 composer / 状态点 / 占位 / 芯片门禁同步处理；② `SessionController.restore` 改用 `CONNECTING`，`Workbench.stateOf` 对「回放中但状态 RUNNING」防御性映射为 CONNECTING；③ `onEvent(Started)` 仅在 id 非空时改 pane id，恢复期空 id 不清空，保持页签映射与最终 IDLE 同步链路。
+- **验证**：`SessionRestoreStateTest.restoreKeepsConnectingAndSessionIdThroughBlankStarted` + `WorkbenchSessionSyncTest.connectingRowUsesConnectingLabelAndWaitStyle`；定向 34 项、`check-i18n.ps1` 通过。真机恢复待用户确认。
+- **教训**：协议握手事件可能早于会话 id 回填，恢复路径不能把「还没拿到 id」当成「清空 id」；列表状态必须与会话头状态使用同一套语义枚举，不能让细粒度活动状态只存在于视图层。
+
 ## HB-066 协议回合先结束，子代理仍在跑时会话却显示 Ready
 
 - **类型**：状态机把「协议回合结束」当成「所有工作结束」/ 活跃工具判定过窄。

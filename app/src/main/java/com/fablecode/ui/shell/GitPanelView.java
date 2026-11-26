@@ -37,6 +37,15 @@ public final class GitPanelView extends VBox {
   /** 文件行选中伪类（与文件树同名，样式可共用选择器）。 */
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
+  /** 提交信息输入框。 */
+  private final com.fableui.ui.components.FTextField commitMessage =
+      new com.fableui.ui.components.FTextField();
+
+  /** 提交按钮（操作中只禁用它，不禁用整个工作台）。 */
+  private final com.fableui.ui.components.FButton commitButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_COMMIT),
+          com.fableui.ui.components.FButton.Variant.DEFAULT);
+
   /** 同步计数（git-top 右侧）。 */
   private final Label sync = new Label();
 
@@ -49,8 +58,18 @@ public final class GitPanelView extends VBox {
   /** 顶部分支摘要（非仓库时隐藏）。 */
   private final Node top = buildTop();
 
-  /** 底部只读说明（非仓库时隐藏）。 */
+  /** 底部说明（非仓库时隐藏）。 */
   private final Node note = buildNote();
+
+  /** 提交信息 + Commit 按钮（面板内联，不用弹窗 / 遮罩）。 */
+  private final Node commitRow = buildCommitRow();
+
+  /** Git 操作失败就地提示（取代模态弹窗 + 遮罩）。 */
+  private final Label error = new Label();
+
+  /** 提交回调。 */
+  private Consumer<String> onCommit = message -> {
+  };
 
   /**
    * 变更区滚动容器：横向也允许滚动（原型 v2.9 的 `.git-scroll`）。
@@ -77,11 +96,36 @@ public final class GitPanelView extends VBox {
    */
   public GitPanelView() {
     getStyleClass().add("fx-git-panel");
+    error.getStyleClass().add("fx-git-error");
+    error.setWrapText(true);
+    error.setVisible(false);
+    error.setManaged(false);
     VBox.setVgrow(bodyScroll, Priority.ALWAYS);
     // 内容比视口窄时行仍撑满视口（分组标题的悬停底色要满宽）
     body.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
         () -> bodyScroll.getViewportBounds().getWidth(), bodyScroll.viewportBoundsProperty()));
-    getChildren().addAll(top, bodyScroll, note);
+    getChildren().addAll(top, bodyScroll, commitRow, error, note);
+  }
+
+  /**
+   * 提交信息输入行：输入框占满可用宽度，Commit 按钮固定宽度；不弹窗、不加遮罩。
+   */
+  private Node buildCommitRow() {
+    commitMessage.getStyleClass().add("f-text-field");
+    commitMessage.setPromptText(I18n.get(I18nKeys.UI_GIT_COMMIT_MESSAGE));
+    commitButton.setOnAction(event -> {
+      String text = commitMessage.getText();
+      if (text == null || text.isBlank()) {
+        showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
+        return;
+      }
+      onCommit.accept(text);
+    });
+    FFlex.setGrow(commitMessage, 1);
+    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    row.add(commitMessage, commitButton);
+    row.getStyleClass().add("fx-git-commit-row");
+    return row;
   }
 
   /**
@@ -129,7 +173,10 @@ public final class GitPanelView extends VBox {
     top.setManaged(!noRepo);
     note.setVisible(!noRepo);
     note.setManaged(!noRepo);
+    commitRow.setVisible(!noRepo);
+    commitRow.setManaged(!noRepo);
     if (noRepo) {
+      showSyncError("");
       body.getChildren().add(gitState(I18n.get(I18nKeys.GIT_NO_REPO),
           I18n.get(I18nKeys.UI_GIT_NOREPO_BODY)));
       return;
@@ -287,6 +334,43 @@ public final class GitPanelView extends VBox {
   public void setOnOpen(Consumer<String> handler) {
     onOpen = handler == null ? path -> {
     } : handler;
+  }
+
+  /**
+   * 注册提交回调（在 FX 线程触发，参数为输入框中的提交信息）。
+   *
+   * @param handler 回调
+   */
+  public void setOnCommit(Consumer<String> handler) {
+    onCommit = handler == null ? message -> {
+    } : handler;
+  }
+
+  /** 当前提交信息。 */
+  public String commitMessage() {
+    return commitMessage.getText() == null ? "" : commitMessage.getText();
+  }
+
+  /** 提交成功后清空输入框。 */
+  public void clearCommitMessage() {
+    commitMessage.clear();
+  }
+
+  /** Git 操作期间只禁用提交按钮，不禁用整个工作台（无遮罩）。 */
+  public void setBusy(boolean busy) {
+    commitButton.setDisable(busy);
+  }
+
+  /**
+   * 就地显示 Git 操作错误；空文案收起提示行，不弹窗、不加 dim。
+   *
+   * @param message 已翻译的错误文案
+   */
+  public void showSyncError(String message) {
+    error.setText(message == null ? "" : message);
+    boolean visible = !error.getText().isBlank();
+    error.setVisible(visible);
+    error.setManaged(visible);
   }
 
   /**

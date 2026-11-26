@@ -993,8 +993,8 @@ public final class SessionPane extends VBox {
   /** 只改「能不能发 / 能不能停」：每次按键都要跑，不重建任何芯片内容。 */
   private void updateComposerAvailability() {
     boolean idle = state == SessionState.IDLE;
-    boolean running = state == SessionState.RUNNING || state == SessionState.WAITING
-        || state == SessionState.WAITING_QUESTION;
+    boolean running = state == SessionState.RUNNING || state == SessionState.CONNECTING
+        || state == SessionState.WAITING || state == SessionState.WAITING_QUESTION;
     boolean failed = state == SessionState.FAILED;
     // 运行/审批期间允许编辑下一条草稿，只限制发送，不给输入区套禁用样式。
     // 历史回放是「连接中」而不是「运行中」：保留发送位但禁用，不显示 Stop。
@@ -1110,7 +1110,7 @@ public final class SessionPane extends VBox {
               case IDLE -> "";
               // 「Task running · Stop to cancel」状态说明已从输入器操作栏删除：
               // 运行中改由底部活动行与 Stop 按钮表达，操作栏不再为 Running 展示状态文案。
-              case RUNNING -> "";
+              case RUNNING, CONNECTING -> "";
               case WAITING, WAITING_QUESTION -> agentActivity == AgentActivity.WAITING_QUESTION
                   ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_QUESTION)
                   : I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
@@ -1129,6 +1129,7 @@ public final class SessionPane extends VBox {
         "fx-session-dot-wait", "fx-session-dot-error");
     statusDot.getStyleClass().add(switch (state) {
       case IDLE -> "fx-session-dot-ready";
+      case CONNECTING -> "fx-session-dot-wait";
       case RUNNING -> "fx-session-dot-busy";
       case WAITING, WAITING_QUESTION -> "fx-session-dot-wait";
       case FAILED -> "fx-session-dot-error";
@@ -1140,7 +1141,6 @@ public final class SessionPane extends VBox {
     metaLabel.setVisible(hasAgent);
     metaLabel.setManaged(hasAgent);
     // Agent 名保持默认灰色：运行状态只由左侧圆点表达，不给名字染色。
-    metaLabel.getStyleClass().remove("fx-session-meta-running");
 
     // Agent / 模型使用占位文案；思考强度与模式只在 Agent 实际声明后显示。
     // 加载期间各芯片整体隐藏，由加载行独占左侧。
@@ -1184,7 +1184,7 @@ public final class SessionPane extends VBox {
               case IDLE, FAILED -> agentName.isBlank()
                   ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
                   : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
-              case RUNNING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
+              case RUNNING, CONNECTING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
               case WAITING, WAITING_QUESTION -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
             });
 
@@ -1489,6 +1489,8 @@ public final class SessionPane extends VBox {
     if (state == SessionState.IDLE) {
       agentActivity = AgentActivity.READY;
       activityPhrase = "";
+    } else if (state == SessionState.CONNECTING) {
+      agentActivity = AgentActivity.CONNECTING;
     } else if (state == SessionState.RUNNING) {
       if (agentActivity == AgentActivity.READY || agentActivity == AgentActivity.FAILED) {
         agentActivity = AgentActivity.WORKING;
@@ -1585,7 +1587,8 @@ public final class SessionPane extends VBox {
 
   /** 用户选择只发出意图，当前值等待 Agent 响应或通知回填。 */
   void selectMode(String modeId) {
-    if (modeChangePending || restoring || state == SessionState.RUNNING || state == SessionState.WAITING
+    if (modeChangePending || restoring || state == SessionState.RUNNING
+        || state == SessionState.CONNECTING || state == SessionState.WAITING
         || state == SessionState.WAITING_QUESTION
         || !workspaceReady || availableModes.stream().noneMatch(mode -> mode.id().equals(modeId))
         || modeId.equals(currentMode)) return;
@@ -1616,7 +1619,8 @@ public final class SessionPane extends VBox {
 
   /** 用户选择只发出意图，当前值等待 Agent 确认后回填。 */
   void selectThoughtLevel(String value) {
-    if (effortChangePending || restoring || state == SessionState.RUNNING || state == SessionState.WAITING
+    if (effortChangePending || restoring || state == SessionState.RUNNING
+        || state == SessionState.CONNECTING || state == SessionState.WAITING
         || state == SessionState.WAITING_QUESTION || !workspaceReady
         || availableThoughtLevels.stream().noneMatch(level -> level.value().equals(value))
         || value.equals(currentThoughtLevel)) return;
