@@ -302,10 +302,9 @@ class FTextShimmerTest {
             double band = nameFill.getEndX() - nameFill.getStartX();
             double visibleSpan = argument.localToScene(Point2D.ZERO).getX()
                 - name.localToScene(Point2D.ZERO).getX() + argument.getWidth();
-            // 原型带宽 = 2× 可见文字跨度：隐藏目标不能把它再拉长。
-            assertEquals(visibleSpan * 2, band, 2.0,
-                "band should be twice the visible span: band=" + band
-                    + " visible=" + visibleSpan);
+            assertTrue(band < visibleSpan + hint.getWidth(),
+                "band must stop at the last visible target: band=" + band
+                    + " visible=" + visibleSpan + " hidden=" + hint.getWidth());
             assertTrue(shimmer.unifiedBasePaint() != null, "unified base should be locked");
         });
     }

@@ -186,9 +186,10 @@ public final class FTextShimmer {
    * 名称与参数才是同一条光带；非统一模式仍按各自基色扫光。</p>
    */
   private void apply() {
+    double from = -1 + 2 * progress.get();
     if (unified && targets.size() > 1) {
       // 统一坐标系：同一行里各目标的 localToScene(0,0) 差值就是文字原点的间距（含 HBox 间距）。
-      // 光带两端一起平移，落到第 i 个目标本地就是 start - offset_i，视觉上连续扫过。
+      // 一条光带位于 from*band，落到第 i 个目标本地就是 from*band - offset_i，视觉上连续扫过。
       // 跨度算到最后一个**可见**目标为止：末尾隐藏的 hint 不参与布局，不能把光带拉长。
       double firstX = targets.get(0).getScene() != null
           ? targets.get(0).localToScene(Point2D.ZERO).getX() : 0;
@@ -228,10 +229,9 @@ public final class FTextShimmer {
           continue;
         }
         double offset = offsets[i];
-        // 统一光带也按原型的 2× 带宽铺：整段文字看到同一条宽渐变，不是一根细线。
-        double start = -band * progress.get() - offset;
-        target.setTextFill(new LinearGradient(start, 0, start + band * 2, 0, false,
-            javafx.scene.paint.CycleMethod.REPEAT, bandStops(peak, dim)));
+        target.setTextFill(new LinearGradient(from * band - offset, 0,
+            (from + 1) * band - offset, 0, false, javafx.scene.paint.CycleMethod.NO_CYCLE,
+            unifiedStops(peak, dim)));
       }
       return;
     }
@@ -243,10 +243,11 @@ public final class FTextShimmer {
       // 用文字宽度（而不是控件宽度）作为渐变跨度：控件被 HGrow 拉满时，按控件宽度算会让
       // 光带大部分时间扫在空白上，文字只看到缓慢的整体明暗，流光不明显。
       double span = spanOf(target);
-      // 与原型一致：渐变带宽 = 2× 文字宽，亮带整条扫过；REPEAT 让首尾接上，不留空档。
-      double start = -span * progress.get();
-      target.setTextFill(new LinearGradient(start, 0, start + span * 2, 0, false,
-          javafx.scene.paint.CycleMethod.REPEAT, bandStops(peakOf(base), dimOf(base))));
+      target.setTextFill(new LinearGradient(from * span, 0, (from + 1) * span, 0, false,
+          javafx.scene.paint.CycleMethod.NO_CYCLE,
+          new Stop(0, dimOf(base)), new Stop(0.4, dimOf(base)),
+          new Stop(0.46, peakOf(base)), new Stop(0.54, peakOf(base)),
+          new Stop(0.6, dimOf(base)), new Stop(1, dimOf(base))));
     }
   }
 
@@ -257,10 +258,10 @@ public final class FTextShimmer {
    * @param dim  底带色
    * @return 渐变 Stop 列表
    */
-  private static List<Stop> bandStops(Color peak, Color dim) {
-    // 原型 toolShimmer 的 dim → peak → dim；峰值保持一段平台，扫过时文字亮得均匀。
-    return List.of(new Stop(0, dim), new Stop(0.5, peak),
-        new Stop(0.5, peak), new Stop(1, dim));
+  private static List<Stop> unifiedStops(Color peak, Color dim) {
+    return List.of(new Stop(0, dim), new Stop(0.4, dim),
+        new Stop(0.46, peak), new Stop(0.54, peak),
+        new Stop(0.6, dim), new Stop(1, dim));
   }
 
   /**
