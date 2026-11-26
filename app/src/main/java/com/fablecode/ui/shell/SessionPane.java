@@ -369,6 +369,8 @@ public final class SessionPane extends VBox {
 
     VBox.setVgrow(conversation, Priority.ALWAYS);
     conversation.setOnErrorAction(kind -> onErrorAction.accept(kind));
+    // 会话选区右键菜单的「添加到输入框」：纯文本追加，已有内容时空一行分隔。
+    conversation.setOnAddToChat(this::appendSelectionToComposer);
 
     getChildren().addAll(buildHeader(), conversation, buildComposer());
 
@@ -592,6 +594,26 @@ public final class SessionPane extends VBox {
   private static String oneDecimal(double value) {
     String text = String.format(Locale.ROOT, "%.1f", value);
     return text.endsWith(".0") ? text.substring(0, text.length() - 2) : text;
+  }
+
+  /**
+   * 把会话选区追加到输入框。
+   *
+   * <p>输入框已有内容时补一个空行，光标落到末尾并让输入框拿回焦点，用户可以继续编辑 / 发送。</p>
+   *
+   * @param text 选中的纯文本
+   */
+  private void appendSelectionToComposer(String text) {
+    String selected = text == null ? "" : text;
+    if (selected.isBlank()) {
+      return;
+    }
+    String current = input.getText();
+    boolean empty = current == null || current.isEmpty();
+    String separator = empty || current.endsWith("\n") ? "" : "\n\n";
+    input.appendText(separator + selected);
+    input.positionCaret(input.getLength());
+    input.requestFocus();
   }
 
   /**

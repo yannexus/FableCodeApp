@@ -55,6 +55,7 @@ public class FErrorBlock extends HBox {
     setFillHeight(false);
 
     icon.getStyleClass().add("f-error-icon");
+    icon.getStyleClass().add(com.fableui.ui.components.FTextSelection.IGNORE_CLASS);
 
     title.setText(titleText == null ? "" : titleText);
     title.getStyleClass().add("f-error-title");

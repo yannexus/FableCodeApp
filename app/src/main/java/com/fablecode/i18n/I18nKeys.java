@@ -53,6 +53,10 @@ public final class I18nKeys {
     public static final String CONVERSATION_JUMP_LATEST = "conversation.jump_latest";
     /** 会话流：回到最新内容（带未读条数，参数：条数）。 */
     public static final String CONVERSATION_JUMP_LATEST_COUNT = "conversation.jump_latest.count";
+    /** 会话选区：复制。 */
+    public static final String CONVERSATION_SELECTION_COPY = "conversation.selection.copy";
+    /** 会话选区：添加到输入框。 */
+    public static final String CONVERSATION_SELECTION_ADD_TO_CHAT = "conversation.selection.add_to_chat";
 
     /** 抽屉页签：输出。 */
     public static final String DRAWER_OUTPUT = "ui.drawer.output";

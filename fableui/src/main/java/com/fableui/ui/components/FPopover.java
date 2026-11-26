@@ -927,6 +927,10 @@ public class FPopover extends StackPane {
     double natural = naturalHeight(width);
     applySize(width, natural, layer.getHeight() * MAX_HEIGHT_RATIO);
     Point2D point = layer.screenToLocal(screenX, screenY);
+    if (point == null) {
+      // 无窗口场景（离屏测试）拿不到屏幕坐标：保持浮层不可见，调用方仍可检查内容。
+      return;
+    }
     double height = getHeight() > 0 ? getHeight() : card.getHeight();
     double x = clamp(point.getX(), EDGE_MARGIN, layer.getWidth() - width - EDGE_MARGIN);
     double y = clamp(point.getY(), EDGE_MARGIN, layer.getHeight() - height - EDGE_MARGIN);

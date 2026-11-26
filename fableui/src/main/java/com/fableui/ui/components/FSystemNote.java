@@ -63,6 +63,7 @@ public class FSystemNote extends HBox {
     setSpacing(7);
 
     mark.getStyleClass().add("f-system-note-mark");
+    mark.getStyleClass().add(FTextSelection.IGNORE_CLASS);
 
     text.setText(message == null ? "" : message);
     text.getStyleClass().add("f-system-note-text");

@@ -1,5 +1,6 @@
 package com.fablecode.ui.components;
 
+import com.fableui.ui.components.FTextSelection;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -81,6 +82,8 @@ public class FMessage extends VBox {
 
     HBox head = new HBox(8, who, this.time);
     head.getStyleClass().add("f-message-head");
+    // 作者名与时间是身份装饰，不参与会话选区。
+    head.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     head.setAlignment(Pos.BASELINE_LEFT);
 
     getChildren().addAll(head, body);

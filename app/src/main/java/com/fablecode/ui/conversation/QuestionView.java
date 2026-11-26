@@ -6,6 +6,7 @@ import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FRadioDot;
 import com.fableui.ui.components.FTextField;
+import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.ArrayList;
@@ -128,6 +129,8 @@ public final class QuestionView extends VBox {
     FFlex headRow = FFlex.row().gap(10).align(FFlex.Align.START);
     headRow.add(mark, titles, FFlex.spacer());
     headRow.getStyleClass().add("fx-approval-head");
+    // 图标、标题、副标题与待处理计数都是块级界面文案，不进入会话选区。
+    headRow.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     if (request.pendingCount() > 0) {
       headRow.getChildren().add(FBadge.of(
           I18n.get(I18nKeys.UI_QUESTION_PENDING_MORE, request.pendingCount()), FBadge.Variant.MUTED));
@@ -331,6 +334,7 @@ public final class QuestionView extends VBox {
         : LucideIcon.Glyph.X, 14,
         answered ? "fx-approval-result-icon-shape" : "fx-approval-result-neutral-icon"));
     mark.getStyleClass().add("fx-approval-result-mark");
+    mark.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     if (!answered) {
       mark.getStyleClass().add("fx-approval-result-mark-neutral");
     }

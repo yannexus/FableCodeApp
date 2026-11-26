@@ -6,6 +6,7 @@ import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FErrorBlock;
 import com.fablecode.ui.components.FMessage;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.layout.FFlex;
 import com.fableui.ui.components.FSystemNote;
 import com.fableui.ui.components.FTextShimmer;
@@ -115,6 +116,13 @@ public final class ConversationView extends StackPane {
   private Consumer<QuestionRequest> onQuestionCancel = request -> {
   };
 
+  /** 把选区追加到会话输入框的回调。 */
+  private Consumer<String> onAddToChat = text -> {
+  };
+
+  /** 整个消息列共用的一套文本选区。 */
+  private final FTextSelection selection;
+
   /** 当前审批块节点（滚动定位用）。 */
   private Node approvalNode;
 
@@ -202,7 +210,13 @@ public final class ConversationView extends StackPane {
     thread.getStyleClass().add("fx-thread");
     thread.setFillWidth(true);
     thread.setAlignment(Pos.TOP_LEFT);
+    selection = FTextSelection.install(thread)
+        .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY))
+        .addToChatLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_ADD_TO_CHAT))
+        .onAddToChat(text -> onAddToChat.accept(text));
     activityRow.getStyleClass().add("fx-conversation-activity");
+    // 活动行是请求级临时状态，不属于可复制的会话内容。
+    activityRow.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     activityLabel.getStyleClass().addAll("f-type-label", "fx-conversation-activity-text");
     activityLabel.setWrapText(false);
     activityLabel.setEllipsisString("…");
@@ -578,6 +592,7 @@ public final class ConversationView extends StackPane {
     thread.setMaxHeight(Double.MAX_VALUE);
     attachThread();
     thread.getChildren().setAll(empty);
+    selection.clear();
     VBox.setVgrow(empty, Priority.ALWAYS);
     if (empty instanceof Region region) {
       region.setMaxHeight(Double.MAX_VALUE);
@@ -597,6 +612,7 @@ public final class ConversationView extends StackPane {
     attachThread();
     if (showingEmpty) {
       thread.getChildren().clear();
+      selection.clear();
       approvalNode = null;
       showingEmpty = false;
     }
@@ -634,6 +650,7 @@ public final class ConversationView extends StackPane {
     if (item instanceof QuestionRequest) {
       questionNode = node;
     }
+    selection.refresh();
     contentArrived(true);
   }
 
@@ -656,6 +673,7 @@ public final class ConversationView extends StackPane {
       appendThread(node);
     }
     questionNode = null;
+    selection.refresh();
     contentArrived(false);
   }
 
@@ -678,6 +696,7 @@ public final class ConversationView extends StackPane {
       appendThread(node);
     }
     approvalNode = null;
+    selection.refresh();
     contentArrived(false);
   }
 
@@ -699,6 +718,7 @@ public final class ConversationView extends StackPane {
     thread.setAlignment(Pos.TOP_LEFT);
     thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
+    selection.clear();
     approvalNode = null;
     questionNode = null;
     attachThread();
@@ -887,6 +907,7 @@ public final class ConversationView extends StackPane {
     approvalNode = null;
     attachThread();
     thread.getChildren().setAll(nodes);
+    selection.clear();
     if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
       thread.getChildren().add(activityRow);
     }
@@ -939,6 +960,8 @@ public final class ConversationView extends StackPane {
     // 只重建最后一块：整表重建会让正文高度塌陷再撑开，既慢又会打断跟底。
     streamingBlocks = MarkdownRenderer.renderIncremental(
         streamingView.body(), streamingText.toString(), streamingBlocks);
+    // 流式增长只刷新高亮，不清选区、不抢焦点。
+    selection.refresh();
     contentArrived(created);
   }
 
@@ -988,6 +1011,7 @@ public final class ConversationView extends StackPane {
       appendThread(toolSegmentView);
     }
     toolSegmentView.update(rows);
+    selection.refresh();
     // 工具行增加/变高同样要跟底；首条工具段算一条未读。
     contentArrived(created);
   }
@@ -1043,6 +1067,7 @@ public final class ConversationView extends StackPane {
     }
     group.update(updated.tools());
     toolGroups.put(updated, group);
+    selection.refresh();
     return true;
   }
 
@@ -1070,6 +1095,7 @@ public final class ConversationView extends StackPane {
     attachThread();
     ensureActivityRow();
     resetStreaming();
+    selection.clear();
   }
 
   /**
@@ -1115,6 +1141,25 @@ public final class ConversationView extends StackPane {
   public void setOnQuestionCancel(Consumer<QuestionRequest> cancel) {
     onQuestionCancel = cancel == null ? request -> {
     } : cancel;
+  }
+
+  /**
+   * 设置「把选区添加到输入框」回调。
+   *
+   * @param callback 回调（参数是选中的纯文本）
+   */
+  public void setOnAddToChat(Consumer<String> callback) {
+    onAddToChat = callback == null ? text -> {
+    } : callback;
+  }
+
+  /**
+   * 会话文本选区（测试 / 高级用法）。
+   *
+   * @return 选区控制器
+   */
+  public FTextSelection textSelection() {
+    return selection;
   }
 
   /**

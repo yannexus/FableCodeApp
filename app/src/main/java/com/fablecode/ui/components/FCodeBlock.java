@@ -2,14 +2,17 @@ package com.fablecode.ui.components;
 
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.core.FxStrings;
 import com.fableui.ui.layout.FFlex;
 import javafx.animation.PauseTransition;
+import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
@@ -18,7 +21,7 @@ import javafx.util.Duration;
  *
  * <p>
  * 不做语法高亮（原型里的 {@code tok-*} 不上，见迁移文档 §12.5）；只保证代码不被折行、可横向滚动、
- * 复制后按钮短暂显示「已复制」。正文是只读 Label，选中与复制交给右上角按钮。
+ * 复制后按钮短暂显示「已复制」。正文既可用右上角按钮整块复制，也可并入会话的鼠标框选。
  * </p>
  *
  * <pre>{@code
@@ -69,6 +72,8 @@ public class FCodeBlock extends VBox {
     FFlex head = FFlex.row().gap(8).align(FFlex.Align.CENTER);
     head.add(language, FFlex.spacer(), copy);
     head.getStyleClass().add("f-code-head");
+    // 语言标签与 Copy 是代码块的界面装饰，不进入会话选区。
+    head.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     head.setMinHeight(HEAD_HEIGHT);
     head.setPrefHeight(HEAD_HEIGHT);
     head.setMaxHeight(HEAD_HEIGHT);
@@ -78,7 +83,14 @@ public class FCodeBlock extends VBox {
     code.setWrapText(false);
     code.setMaxWidth(Region.USE_PREF_SIZE);
 
-    FScrollPane scroll = FScrollPane.of(code).horizontalOnly().fitToWidth(false);
+    // 正文包一层 StackPane：会话选区的高亮画布要塞在文字下面，
+    // 而 .f-code-scroll 自带底色，画在滚动容器的 viewport 里会被底色盖住。
+    StackPane codeHost = new StackPane(code);
+    codeHost.getStyleClass().add("f-code-content");
+    codeHost.setAlignment(Pos.TOP_LEFT);
+    codeHost.setMaxWidth(Region.USE_PREF_SIZE);
+
+    FScrollPane scroll = FScrollPane.of(codeHost).horizontalOnly().fitToWidth(false);
     scroll.getStyleClass().add("f-code-scroll");
     VBox.setVgrow(scroll, Priority.ALWAYS);
 

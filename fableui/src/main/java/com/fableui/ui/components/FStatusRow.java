@@ -186,9 +186,13 @@ public class FStatusRow extends VBox {
     HBox.setHgrow(body, Priority.ALWAYS);
 
     state.getStyleClass().add("f-status-row-state");
+    state.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     duration.getStyleClass().add("f-status-row-duration");
+    duration.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     duration.setVisible(false);
     duration.setManaged(false);
+
+    separator.getStyleClass().add(FTextSelection.IGNORE_CLASS);
 
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -391,7 +395,13 @@ public class FStatusRow extends VBox {
     label.getStyleClass().add("f-status-detail-text");
     label.setWrapText(false);
     label.setMaxWidth(Region.USE_PREF_SIZE);
-    FScrollPane scroll = FScrollPane.of(label).horizontalOnly().fitToWidth(false);
+    // 包一层 StackPane：会话选区的高亮画布要贴在文字下方，
+    // 滚动容器自带的凹陷底色不能盖住它。
+    StackPane host = new StackPane(label);
+    host.getStyleClass().add("f-status-detail-content");
+    host.setAlignment(Pos.TOP_LEFT);
+    host.setMaxWidth(Region.USE_PREF_SIZE);
+    FScrollPane scroll = FScrollPane.of(host).horizontalOnly().fitToWidth(false);
     scroll.setMaxHeight(140);
     return detail(scroll);
   }

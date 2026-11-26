@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.icon.LucideIcon;
@@ -89,6 +90,8 @@ public final class ApprovalView extends VBox {
     FFlex head = FFlex.row().gap(10).align(FFlex.Align.START);
     head.add(mark, titles, FFlex.spacer());
     head.getStyleClass().add("fx-approval-head");
+    // 图标、标题、副标题与待处理计数都是块级界面文案，不进入会话选区。
+    head.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     if (request.pendingCount() > 0) {
       head.getChildren().add(FBadge.of(
           I18n.get(I18nKeys.UI_APPROVAL_PENDING_MORE, request.pendingCount()), FBadge.Variant.MUTED));
@@ -124,6 +127,7 @@ public final class ApprovalView extends VBox {
     if (!request.requestText().isBlank()) {
       Label section = new Label(I18n.get(I18nKeys.UI_APPROVAL_REQUEST));
       section.getStyleClass().add("fx-approval-section");
+      section.getStyleClass().add(FTextSelection.IGNORE_CLASS);
       Label command = new Label(request.requestText());
       command.getStyleClass().add("fx-approval-command");
       command.setWrapText(true);
@@ -140,6 +144,7 @@ public final class ApprovalView extends VBox {
     FFlex noteRow = FFlex.row().gap(7).align(FFlex.Align.START);
     noteRow.add(noteIcon, note);
     noteRow.getStyleClass().add("fx-approval-note");
+    noteRow.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     body.getChildren().add(noteRow);
     return body;
   }
@@ -184,6 +189,7 @@ public final class ApprovalView extends VBox {
   private static FFlex kv(String key, Node value, boolean mono) {
     Label keyLabel = new Label(key);
     keyLabel.getStyleClass().add("fx-approval-key");
+    keyLabel.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     FFlex.setGrow(value, 1);
     FFlex row = FFlex.row().gap(10).align(FFlex.Align.START);
     row.add(keyLabel, value);
@@ -205,6 +211,7 @@ public final class ApprovalView extends VBox {
     mark.setGraphic(LucideIcon.create(glyph, 14,
         neutral ? "fx-approval-result-neutral-icon" : "fx-approval-result-icon-shape"));
     mark.getStyleClass().add("fx-approval-result-mark");
+    mark.getStyleClass().add(FTextSelection.IGNORE_CLASS);
     if (neutral) {
       mark.getStyleClass().add("fx-approval-result-mark-neutral");
     }
