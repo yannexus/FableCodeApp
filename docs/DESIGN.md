@@ -161,6 +161,7 @@
 | 设置页面 | 新增 Agent 配置界面与日志配置分区；Agent 配置使用表格 + 编辑弹窗 |
 | Agent 配置管理 | 新增 `AgentSettingsPanel` 与 `AgentEditDialog`；优先复用 FableUI 表格/表单控件，不足时用 Swing 组合 |
 | 日志查看 | 新增应用层日志面板，读取内存环形缓冲，不直接读文件 |
+| 通知 | 框架新增 `FNotice` / `FNoticeCenter`（`com.fableui.ui.components`）：右下角堆叠、语义档位、自动消失；应用层只做事件到文案的映射，并在窗口最小化 / 失焦时把同一条通知交给桌面气泡 |
 | 文案加载 | 新增应用层 `I18n` 门面，组件创建后通过 key 设置文本；若 FableUI 已有 i18n 机制，先核对再用，不重复造轮子 |
 | 字体与布局 | 使用逻辑字体与可伸缩布局；不硬编码像素宽度到恰好容纳某段英文 |
 | 终端输出 | 首期展示 ACP 提供的活动和结果；不将 ACP 标准输出原始协议内容直接展示给用户 |
@@ -256,6 +257,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 协议字段、错误码、Agent 返回文本一律不翻译；FableCode 展示时按原文或经应用层映射后展示（见 17.4）。
 - `initialize` 请求需携带 `protocolVersion`、`clientCapabilities` 和 `clientInfo`（ACP v1 官方字段名；早期文档写作 `capabilities`/`info`，以官方 schema 与实测为准）；消息按行分隔，每行一个完整 JSON-RPC 对象；`session/new` 的 `params.cwd` 必须为绝对路径；`session/prompt` 的 `prompt` 字段必须是内容块数组，而非纯文本字符串。
 - 恢复历史会话优先读本地快照：`data/sessions/<sha256>.json` 保存用户 / Agent 正文、图片附件引用、文件引用元数据、工具活动、系统提示、错误块与审批结果，写入采用同目录临时文件 + 原子替换；快照缺失或损坏时回退到 ACP 回放。快照的 JSON 解析放在专用后台线程，命中后回到 FX 线程分批渲染历史，同时后台调用 `session/load` 恢复连接；回放事件只用于同步连接状态，不再参与构建显示模型（2026-11-19）。
+- 快照实时性（2026-11-26）：流式正文与未收尾的工具段在流式期间按约 1 秒节流写入同一份快照，不再只在发送 / 回合结束 / 审批变化等离散节点落盘。快照格式不变，仍为整份替换；写线程把排队请求合并为「只写最新一份」，避免长会话序列化堆积。退出时同步 flush（有界等待约 2 秒）后再关闭写线程。进行中的正文按普通（非流式）助手消息落盘，恢复后不显示流式光标；进程被强杀时最多丢失最后约 1 秒增量，而不是整轮内容。
 - 剪贴板图片（2026-11-23）：输入器 `Ctrl/Cmd+V` 检测系统剪贴板位图，图片优先（同时存在的文本不粘贴）；读取优先走 AWT `imageFlavor`（截图工具的 DIB / 位图最可靠），失败再退 JavaFX `Clipboard.getImage()`，避免缩略图发黑。缩放至长边 ≤2048、PNG 优先 / 超 2MB 退 JPEG，单条 ≤4 张。发送时按 ACP v1 构造 `image` ContentBlock，要求 `initialize` 的 `promptCapabilities.image=true`，否则忽略并提示；图片字节只写 `data/attachments/`，日志不记 base64。
 - 文件引用（2026-11-23）：输入器回形针按钮、拖拽与剪贴板文件列表统一进入 `FileAttachments.collect`，只做路径级校验（目录拒绝、规范化路径去重、单条 ≤8 个），不读取内容。发送顺序固定 `text` → `image` → `resource_link`；文件块只带 `uri`（`Path.toUri()`）、`name`、可选 `mimeType` / `size` 与工作区相对路径 `title`，属于 ACP baseline，不做能力门控。Agent 未声明 `promptCapabilities.image` 时，图片文件降级为 `resource_link`。会话快照只存文件路径与元数据，恢复时按存在性显示 `File unavailable`，发送前剔除已消失的文件。
 - 无本地快照时使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件累积消息模型；回放期间不逐事件创建节点、刷新工具行或排队滚底，`HistoryLoaded` 时按最终模型分批重建消息列并补写本地快照（2026-11-19）。响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
@@ -478,6 +480,14 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 - 命令不可执行：「检查命令」返回失败原因，仅提示，不阻止保存。
 
 **i18n：** 界面文案全部走 `I18nKeys`，新增 key 见 17.3 命名规则，例如 `settings.agent_config.title`、`settings.agent_config.add`、`settings.agent_config.readonly`、`settings.agent_config.external_changed`。
+
+### 8.7 通知与桌面提醒
+
+- 应用内通知由框架 `FNoticeCenter` 统一承载，固定出现在主窗口右下角，堆叠、可手动关闭、按语义档位自动消失；不覆盖输入器、不抢焦点、不使用模态。
+- 首批自动接入：回合完成、等待审批、等待提问、回合失败、Git 操作成功 / 失败。审批与提问仍同时在对话流内就地呈现，通知只做「需要用户注意」的提醒，不替代原块。
+- 桌面提醒使用 JDK AWT `SystemTray` + `TrayIcon.displayMessage`，不引入新依赖；只在主窗口最小化或失焦时触发，避免用户正看着应用时重复打扰。系统不支持托盘或通知被系统关闭时静默降级，应用内通知仍照常显示。
+- 文案全部走 `I18nKeys`；桌面气泡标题与正文复用同一份本地化结果。错误通知不自动消失。
+- 框架组件不依赖 `com.fablecode`：`FNotice` / `FNoticeCenter` 只接收已本地化的字符串与语义档位，桌面能力由宿主通过回调注入。
 
 ## 9. 配置与便携数据
 

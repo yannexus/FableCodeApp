@@ -22,6 +22,8 @@ import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FImageThumb;
+import com.fableui.ui.components.FNotice;
+import com.fableui.ui.components.FNoticeCenter;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FSidePanel;
@@ -34,6 +36,7 @@ import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
+import com.fablecode.ui.notify.DesktopNotifier;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
@@ -59,6 +62,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.AccessibleRole;
@@ -117,6 +121,12 @@ public final class Workbench extends StackPane {
    * </p>
    */
   private final StackPane overlay = new StackPane();
+
+  /** 右下角应用内通知；空白区域不参与命中。 */
+  private final FNoticeCenter noticeCenter = new FNoticeCenter();
+
+  /** 桌面托盘提醒：只在主窗口最小化 / 失焦时由通知中心调用。 */
+  private final DesktopNotifier desktopNotifier = new DesktopNotifier();
 
   /** 页签右键菜单：复用 FPopover，不引入原生 ContextMenu 的第二套外观。 */
   private final com.fableui.ui.components.FPopover tabContextPopover =
@@ -439,6 +449,12 @@ public final class Workbench extends StackPane {
     root.getChildren().addAll(main, statusBar);
 
     getChildren().addAll(root, overlay);
+
+    // 应用内通知：固定在右下角，距右 16 / 距底 32（避开状态栏）；层本身不参与命中。
+    noticeCenter.setDesktopSink(desktopNotifier);
+    StackPane.setAlignment(noticeCenter, Pos.BOTTOM_RIGHT);
+    StackPane.setMargin(noticeCenter, new Insets(0, 16, 32, 0));
+    getChildren().add(noticeCenter);
 
     // 窗口变窄 / 展开关闭任一侧后，把已有宽度夹回动态上限
     // 只在窗口宽度有效时夹取：场景首次布局会先报 0 / 很小的宽度，
@@ -906,6 +922,7 @@ public final class Workbench extends StackPane {
         controller = new SessionController(pane, projectRoot);
         // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
         controller.setOnSessionActivity(this::onSessionActivity);
+        controller.setOnNotice(this::onSessionNotice);
         // Output 抽屉接真实数据；首个会话负责建抽屉，后续会话共用同一份输出，不清空旧行。
         if (outputScroll == null) {
           bindProductionDrawers();
@@ -1807,6 +1824,8 @@ public final class Workbench extends StackPane {
     sessionTabBySession.clear();
     sessionController = null;
     sessionPane = null;
+    noticeCenter.dispose();
+    desktopNotifier.dispose();
     if (branchDialog != null) { branchDialog.hide(); }
     workspaceExecutor.shutdownNow();
     fileReadExecutor.shutdownNow();
@@ -2166,10 +2185,16 @@ public final class Workbench extends StackPane {
           }
           AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", operation,
               com.fablecode.logging.LogRedactor.redact(result.message()));
+          noticeCenter.show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              gitSuccessText(operation));
         } else {
           String detail = com.fablecode.logging.LogRedactor.redact(result.message());
-          gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_FAILED, gitOperationLabel(operation),
-              detail.isBlank() ? "git" : detail.substring(0, Math.min(300, detail.length()))));
+          String reason = detail.isBlank() ? "git"
+              : detail.substring(0, Math.min(300, detail.length()));
+          String summary = I18n.get(I18nKeys.UI_GIT_SYNC_FAILED,
+              gitOperationLabel(operation), reason);
+          gitPanel.showSyncError(summary);
+          noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
         }
         refreshWorkspace();
       });
@@ -2184,6 +2209,17 @@ public final class Workbench extends StackPane {
       case "commit" -> I18nKeys.UI_GIT_COMMIT;
       case "push" -> I18nKeys.UI_GIT_PUSH;
       default -> I18nKeys.UI_GIT_MERGE;
+    });
+  }
+
+  /** Git 操作成功文案（通知正文）。 */
+  private static String gitSuccessText(String operation) {
+    return I18n.get(switch (operation) {
+      case "fetch" -> I18nKeys.UI_GIT_FETCH_OK;
+      case "pull" -> I18nKeys.UI_GIT_PULL_OK;
+      case "commit" -> I18nKeys.UI_GIT_COMMIT_OK;
+      case "push" -> I18nKeys.UI_GIT_PUSH_OK;
+      default -> I18nKeys.UI_GIT_MERGE_OK;
     });
   }
 
@@ -2238,6 +2274,8 @@ public final class Workbench extends StackPane {
 
     // 预览场景始终模拟「已打开示例项目」，项目名与原型 .btn-project 保持一致。
     projectName.setText(PREVIEW_PROJECT_NAME);
+    // 预览不接系统托盘：离屏截图 / 演示场景不应在操作系统里留下气泡。
+    noticeCenter.setDesktopSink(null);
     SceneSpec spec = SceneSpec.of(preview);
     applyGitMarks(spec.git());
     showLeftPanel(spec.left());
@@ -2338,6 +2376,25 @@ public final class Workbench extends StackPane {
     // 拖拽覆盖层：验证主色底、虚线框与提示文案。
     if ("composer-drop".equals(preview)) {
       sessionPane.previewDropOverlay(true);
+    }
+    // 通知：验证右下角堆叠、语义标记与关闭按钮；预览里不自动消失。
+    if ("notices".equals(preview)) {
+      javafx.application.Platform.runLater(() -> {
+        noticeCenter.show(FNotice.Level.SUCCESS,
+            I18n.get(I18nKeys.UI_NOTICE_TURN_COMPLETED_TITLE),
+            I18n.get(I18nKeys.UI_NOTICE_TURN_COMPLETED_BODY,
+                I18n.get(I18nKeys.CONVERSATION_AGENT)), javafx.util.Duration.ZERO);
+        noticeCenter.show(FNotice.Level.WARNING,
+            I18n.get(I18nKeys.UI_NOTICE_WAITING_APPROVAL_TITLE),
+            I18n.get(I18nKeys.UI_NOTICE_WAITING_APPROVAL_BODY, "write_file"),
+            javafx.util.Duration.ZERO);
+        // 失败正文是 Agent 原文，可能很长：验证正文三行截断与 tooltip。
+        noticeCenter.show(FNotice.Level.ERROR,
+            I18n.get(I18nKeys.UI_NOTICE_FAILED_TITLE),
+            "Unexpected end of JSON input while loading session 9f3c2a: the agent "
+                + "process exited before completing the response (code 1).",
+            javafx.util.Duration.ZERO);
+      });
     }
     // 图片预览：验证适应窗口、缩放工具条与拖拽平移的静态外观。
     if ("image-preview".equals(preview)) {
@@ -2480,6 +2537,37 @@ public final class Workbench extends StackPane {
         syncSessionTabTitle(activity.sessionId(), title);
       });
     });
+  }
+
+  /**
+   * 会话通知：映射成右下角应用内通知；窗口不可见时由通知中心同步发桌面气泡。
+   *
+   * <p>审批与提问仍在对话流内保留原块，这里只是「需要你注意」的提醒，不替代原块。</p>
+   *
+   * @param notice 会话事件
+   */
+  private void onSessionNotice(SessionController.Notice notice) {
+    if (notice == null) {
+      return;
+    }
+    switch (notice.kind()) {
+      case TURN_COMPLETED -> noticeCenter.show(FNotice.Level.SUCCESS,
+          I18n.get(I18nKeys.UI_NOTICE_TURN_COMPLETED_TITLE),
+          I18n.get(I18nKeys.UI_NOTICE_TURN_COMPLETED_BODY, agentLabel(notice.detail())));
+      case WAITING_APPROVAL -> noticeCenter.show(FNotice.Level.WARNING,
+          I18n.get(I18nKeys.UI_NOTICE_WAITING_APPROVAL_TITLE),
+          I18n.get(I18nKeys.UI_NOTICE_WAITING_APPROVAL_BODY, notice.detail()));
+      case WAITING_QUESTION -> noticeCenter.show(FNotice.Level.WARNING,
+          I18n.get(I18nKeys.UI_NOTICE_WAITING_QUESTION_TITLE),
+          I18n.get(I18nKeys.UI_NOTICE_WAITING_QUESTION_BODY, notice.detail()));
+      case FAILED -> noticeCenter.show(FNotice.Level.ERROR,
+          I18n.get(I18nKeys.UI_NOTICE_FAILED_TITLE), notice.detail());
+    }
+  }
+
+  /** 正文里的 Agent 名；空名回落到通用称呼，避免出现「 finished the turn.」。 */
+  private static String agentLabel(String value) {
+    return value == null || value.isBlank() ? I18n.get(I18nKeys.CONVERSATION_AGENT) : value;
   }
 
   /**

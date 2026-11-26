@@ -943,6 +943,18 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 当前流式正文（只读快照，不结束流式段）。
+   *
+   * <p>会话持久化在流式期间定时落盘时需要读取已输出但尚未定稿的正文；
+   * 不能调用 {@link #endStreaming()}，否则会清空视图缓存、打断后续 chunk。</p>
+   *
+   * @return 已累积的 Markdown 原文；没有流式正文时为空串
+   */
+  public String streamingMarkdown() {
+    return streamingText.toString();
+  }
+
+  /**
    * 结束流式输出，返回本轮完整正文；请求活动行由会话状态独立管理。
    *
    * @return 累积的 Markdown 原文

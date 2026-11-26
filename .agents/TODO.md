@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-26 · 会话快照实时写入 + 应用内通知 / 桌面提醒
+
+- [x] 快照实时性：`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java` 新增 `streamingMarkdown()`；`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 新增 `snapshotItems()`（进行中的正文 / 未收尾工具段入快照）、`saveTranscriptThrottled()`（约 1 秒节流 + 尾段补写）、待写快照合并（`pendingTranscript` / `transcriptWriteScheduled`）与 `flushTranscript()`（退出最多等 2 秒）；`app/src/test/java/com/fablecode/ui/shell/SessionSnapshotTest.java` 2 项回归。
+- [x] 框架通知：`fableui/src/main/java/com/fableui/ui/components/FNotice.java`、`FNoticeCenter.java`（语义档位、堆叠上限 4、自动消失、错误常驻、悬停暂停、`DesktopSink` 按窗口可见性触发）；`fableui/src/main/resources/com/fableui/ui/theme/base.css` 新增 `.f-notice-*`（只用 token）；`fableui/src/test/java/com/fableui/ui/components/FNoticeCenterTest.java` 3 项。
+- [x] 应用接线：`app/src/main/java/com/fablecode/ui/notify/DesktopNotifier.java`（AWT `SystemTray` / `TrayIcon`，懒安装、守护线程、静默降级）；`app/src/main/java/com/fablecode/ui/shell/Workbench.java` 右下角通知层、`onSessionNotice`、Git 成功 / 失败通知、`close()` 释放；`SessionController` 的 `NoticeKind` + `setOnNotice` 接入回合完成 / 等待审批 / 等待提问 / 失败。
+- [x] i18n：`app/src/main/java/com/fablecode/i18n/I18nKeys.java`、`app/src/main/resources/i18n/messages.properties`、`messages_en.properties` 新增 `ui.notice.*` 与 `ui.git.commit.ok` / `ui.git.push.ok`。
+- [x] 文档 / 预览：`docs/DESIGN.md` §4/§6.3/§8.7、`docs/UI_DESIGN.md` §10.4、`.mem/DOC-REVISIONS.md`；`Workbench` 新增 `notices` 预览场景，`scripts/preview-ui.ps1` 加入场景与等待参数；离屏 `target/smoke/notices-20261126/notices-clamp.png`、`notices-clamp-125.png`、`notices-clamp-hover.png`。
+- [x] 定向验证：编译通过；`FNoticeCenterTest`、`CssIntegrityTest`、`I18nTest`、`SessionTranscriptStoreTest`、`WorkbenchGitChromeTest`、`SessionSnapshotTest` 通过。
+- [ ] 真机验证：最小化 / 失焦时托盘气泡、系统关闭通知时的降级、错误通知常驻、浅色主题、强杀进程后的恢复内容；改动未提交 / 未推送。
+
 ## 2026-11-25 · 用户实测返工：问号图标 + 恢复会话 agent 重置 + 列表排序 + AOT 停用 + 状态配色 / 子代理 + 恢复状态 Connecting + Git commit/push
 
 - [x] 问号图标：`app/src/main/java/com/fablecode/ui/icon/LucideIcon.java` 的 `QUESTION` 改回标准 Lucide `circle-help`（旧 markup 手抄错，渲染像硬币）；`app/src/test/java/com/fablecode/ui/icon/LucideIconTest.java` 新增 `questionGlyphIsCircleHelp`；离屏 `target/smoke/question-icon-20261125/question-100.png` 确认。

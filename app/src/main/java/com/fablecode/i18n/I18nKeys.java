@@ -1028,6 +1028,10 @@ public final class I18nKeys {
     public static final String UI_GIT_PULL_OK = "ui.git.pull.ok";
     /** Git：merge 完成。 */
     public static final String UI_GIT_MERGE_OK = "ui.git.merge.ok";
+    /** Git：commit 完成。 */
+    public static final String UI_GIT_COMMIT_OK = "ui.git.commit.ok";
+    /** Git：push 完成。 */
+    public static final String UI_GIT_PUSH_OK = "ui.git.push.ok";
     /** Git：fetch / pull / merge 失败（参数：Git 原文）。 */
     public static final String UI_GIT_SYNC_FAILED = "ui.git.sync.failed";
     /** Git：没有工作区，无法执行同步。 */
@@ -1036,6 +1040,24 @@ public final class I18nKeys {
     public static final String UI_GIT_SYNC_BUSY = "ui.git.sync.busy";
     /** Git：面板底部说明。 */
     public static final String UI_GIT_READONLY_NOTE = "ui.git.readonly_note";
+
+    // ---- 应用内通知 ----
+    /** 通知：回合完成标题。 */
+    public static final String UI_NOTICE_TURN_COMPLETED_TITLE = "ui.notice.turn_completed.title";
+    /** 通知：回合完成正文（{0}＝Agent 名）。 */
+    public static final String UI_NOTICE_TURN_COMPLETED_BODY = "ui.notice.turn_completed.body";
+    /** 通知：等待审批标题。 */
+    public static final String UI_NOTICE_WAITING_APPROVAL_TITLE = "ui.notice.waiting_approval.title";
+    /** 通知：等待审批正文（{0}＝工具名）。 */
+    public static final String UI_NOTICE_WAITING_APPROVAL_BODY = "ui.notice.waiting_approval.body";
+    /** 通知：等待提问标题。 */
+    public static final String UI_NOTICE_WAITING_QUESTION_TITLE = "ui.notice.waiting_question.title";
+    /** 通知：等待提问正文（{0}＝工具名）。 */
+    public static final String UI_NOTICE_WAITING_QUESTION_BODY = "ui.notice.waiting_question.body";
+    /** 通知：回合失败标题。 */
+    public static final String UI_NOTICE_FAILED_TITLE = "ui.notice.failed.title";
+    /** 通知：Git 操作标题。 */
+    public static final String UI_NOTICE_GIT_TITLE = "ui.notice.git.title";
 
     // ---- 设置页补充 ----
     /** 设置：用户配置徽标。 */

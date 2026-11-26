@@ -1,5 +1,16 @@
 # FableCode 交接报告
 
+## 会话快照实时写入 + 应用内通知 / 桌面提醒（2026-11-26）
+
+- 需求：① 流式内容不能只在回合结束落盘，强杀 / 崩溃后不能丢掉整轮正文；② 新增右下角应用内通知，并在窗口最小化 / 失焦时同步弹桌面通知。
+- 快照（`SessionController` / `ConversationView`）：`ConversationView.streamingMarkdown()` 提供不打断流式的正文快照；`SessionController` 新增 `snapshotItems()`，把进行中的流式正文按普通助手消息（无流式光标）或未收尾工具段（插回 `toolSegmentIndex`）并入快照。流式 chunk / 工具更新走 `saveTranscriptThrottled()`：距上次满 1 秒立即写，否则在最后一次分片后 1 秒补写；写线程用 `pendingTranscript` + `transcriptWriteScheduled` 合并为「只写最新一份」；`close()` 先停定时器，再 `flushTranscript()` 用空任务屏障最多等 2 秒，超时只记 WARN。快照 JSON 格式未变。
+- 框架（`fableui`）：新增 `FNotice`（340 宽、语义标记 i / ✓ / ! / ×、可选 `icon(Node)`、关闭回调、正文最多 3 行、超出按词边界追加 `…`，tooltip / 无障碍文本保留全文）与 `FNoticeCenter`（右下角堆叠、最多 4 条、info / success 4 秒、warning 6 秒、error 常驻、悬停暂停、淡入淡出、`DesktopSink` 只在窗口缺席 / 未显示 / 最小化 / 失焦时调用）。只接收已本地化字符串，不依赖 `com.fablecode`。`base.css` 新增 `.f-notice-*`，全部引用 token。
+- 应用：`com.fablecode.ui.notify.DesktopNotifier` 用 JDK AWT `SystemTray` + `TrayIcon.displayMessage`，图标代码生成，懒安装 + 守护线程 + 不可用时静默降级；`Workbench` 在根 StackPane 上叠右下角通知层（右 16 / 底 32），`close()` 释放通知与托盘。`SessionController` 新增 `NoticeKind`（回合完成 / 等待审批 / 等待提问 / 失败）与 `setOnNotice`，`Workbench.onSessionNotice` 映射文案；Git fetch / pull / merge / commit / push 的成功 / 失败也发通知。
+- i18n：新增 `ui.notice.*` 与补上 `ui.git.commit.ok` / `ui.git.push.ok`，两份 bundle 同步；无硬编码文案。
+- 文档 / 预览：决策先改 `docs/DESIGN.md` §4/§6.3/§8.7、`docs/UI_DESIGN.md` §10.4，并在 `.mem/DOC-REVISIONS.md` 留档；`scripts/preview-ui.ps1` 新增 `notices` 场景（预览不接系统托盘）。
+- 验证：`mvn -pl fableui,app -am -DskipTests compile` 通过；定向 `FNoticeCenterTest`（4 项，含长正文三行截断）、`CssIntegrityTest`、`I18nTest`、`SessionTranscriptStoreTest`、`WorkbenchGitChromeTest`、新增 `SessionSnapshotTest`（2 项：流式正文 / 开着的工具段进入快照）全部通过；`check-i18n.ps1` 通过；离屏 `target/smoke/notices-20261126/notices-clamp.png`、`notices-clamp-125.png` 与 `notices-clamp-hover.png` 确认右下角堆叠、三行截断、语义标记与关闭按钮。未提交 / 未推送。
+- 待真机确认：窗口最小化 / 失焦时系统托盘气泡是否出现且不重复、错误通知不自动消失、浅色主题下的通知配色、强杀进程后恢复内容；系统关闭托盘通知时只保留应用内通知。
+
 ## 用户实测返工：Git commit / push + 无遮罩（2026-11-25，HB-068）
 
 - 需求：Git 面板补齐 Commit / Push；fetch / pull / merge / commit / push 期间不要遮罩层。

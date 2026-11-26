@@ -19,6 +19,8 @@
 - **OpenCode question 工具（2026-11-24）**：走 ACP `elicitation/create`（不是 `session/request_permission`）；客户端必须在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form={}`（**空对象**，见 HB-061；布尔 `true` 会被 ACP SDK 1.6.0 反序列化成未声明），Agent 才会发表单提问。`requestedSchema` 是标准 JSON Schema：**`required` 在根节点且为数组**（`required: [key,…]`），不是字段布尔；多选为 `type:array` + `items.anyOf[].const/title` + `minItems`；有选项时自定义答案派生键 `<字段键>_custom` 与字段答案必须同时回传（OpenCode 单选用 custom 覆盖、多选把 custom 追加到数组），**无选项自由文本直接写字段键**。回答 `{"action":"accept","content":{...}}`，取消回非 accept 动作。实现见 `.mem/2026-11-24.md`，坑见 `docs/HARD-BUGS.md` HB-059 / HB-060。
 - **阶段 A（界面全量落地）已完成（2026-11-06）**：原型场景（`small` / `project` 除外）均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 已基本落地**：会话服务接线（2026-11-09）、权限往返（2026-11-10）、真实数据源与设置页读写 / 会话索引（2026-11-10）、历史会话恢复（2026-11-11）、流式追底与 Jump to latest（2026-11-11）、Git 自动刷新与分支切换（2026-11-11）均已接通；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**剩余项**：会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查（见 `.agents/TODO.md`）。
 
+- **会话快照实时性 + 通知（2026-11-26）**：流式期间约 1 秒节流写入进行中的正文与未收尾工具段，写线程只取最新一份，退出有界 flush（2 秒）后再关闭；快照格式仍是整份替换，进行中的正文按普通助手消息落盘（恢复后无流式光标）。应用内通知由框架 `FNoticeCenter` 承载（右下角、最多 4 条、info / success 4 秒、warning 6 秒、error 常驻）；桌面提醒只在窗口最小化 / 失焦时用 JDK AWT `SystemTray` 气泡，系统不可用时静默降级。框架不依赖 `com.fablecode`，文案由宿主本地化后传入。
+
 ## 技术栈与 Maven 坐标（已实测）
 
 | 项 | 值 |

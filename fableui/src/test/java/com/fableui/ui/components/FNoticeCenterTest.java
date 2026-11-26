@@ -1,0 +1,118 @@
+package com.fableui.ui.components;
+
+import com.fableui.ui.testing.FxTestHarness;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javafx.scene.layout.StackPane;
+import javafx.util.Duration;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 通知中心：堆叠上限、手动关闭、桌面出口与错误常驻。
+ */
+class FNoticeCenterTest {
+
+    /** 初始化工具包，不显示窗口。 */
+    @BeforeAll
+    static void startFx() throws Exception {
+        FxTestHarness.startFx();
+    }
+
+    /**
+     * 显示 / 关闭一条通知；窗口缺席时把同一条内容交给桌面出口。
+     */
+    @Test
+    void showDismissAndForwardToDesktop() throws Exception {
+        AtomicReference<String> delivered = new AtomicReference<>();
+        AtomicReference<FNotice> shown = new AtomicReference<>();
+        AtomicReference<FNoticeCenter> center = new AtomicReference<>();
+
+        FxTestHarness.run(() -> {
+            FNoticeCenter noticeCenter = new FNoticeCenter();
+            center.set(noticeCenter);
+            noticeCenter.setDesktopSink((level, title, message) ->
+                    delivered.set(level + "|" + title + "|" + message));
+
+            StackPane root = new StackPane(noticeCenter);
+            FxTestHarness.scene(root, 800, 600);
+
+            FNotice notice = noticeCenter.show(FNotice.Level.SUCCESS, "Done", "Build finished");
+            shown.set(notice);
+
+            assertEquals(1, noticeCenter.visibleCount());
+            assertEquals("Done", notice.title());
+            assertEquals("Build finished", notice.text());
+            assertEquals(FNotice.Level.SUCCESS, notice.level());
+            assertTrue(notice.getStyleClass().contains("f-notice-success"));
+            // 场景没有窗口（测试不显示 Stage）：视为窗口不可见，应当转桌面提醒。
+            assertEquals("SUCCESS|Done|Build finished", delivered.get());
+        });
+
+        FxTestHarness.run(() -> {
+            center.get().dismiss(shown.get());
+            assertEquals(0, center.get().visibleCount(), "关闭后计数立即归零，动画只影响残留节点");
+        });
+    }
+
+    /**
+     * 同屏最多 4 条：超出时先移除最旧一条，计数不会无限增长。
+     */
+    @Test
+    void stackIsCappedAtFour() throws Exception {
+        AtomicInteger desktopCount = new AtomicInteger();
+        FxTestHarness.run(() -> {
+            FNoticeCenter noticeCenter = new FNoticeCenter();
+            noticeCenter.setDesktopSink((level, title, message) -> desktopCount.incrementAndGet());
+            FxTestHarness.scene(new StackPane(noticeCenter), 800, 600);
+
+            for (int i = 0; i < 5; i++) {
+                noticeCenter.show(FNotice.Level.INFO, "n" + i, "body");
+            }
+
+            assertEquals(4, noticeCenter.visibleCount());
+            assertEquals(5, desktopCount.get(), "桌面出口按实际事件计数，不受堆叠上限影响");
+        });
+    }
+
+    /**
+     * 错误不自动消失；warning 比 info 停留更久。
+     */
+    @Test
+    void durationsFollowLevel() {
+        assertEquals(Duration.ZERO, FNoticeCenter.defaultDuration(FNotice.Level.ERROR));
+        assertTrue(FNoticeCenter.defaultDuration(FNotice.Level.WARNING)
+                .greaterThan(FNoticeCenter.defaultDuration(FNotice.Level.INFO)));
+        assertEquals(FNoticeCenter.defaultDuration(FNotice.Level.INFO),
+                FNoticeCenter.defaultDuration(FNotice.Level.SUCCESS));
+    }
+
+    /**
+     * 长正文按三行截断并补省略号；tooltip 与无障碍文本仍保留全文。
+     */
+    @Test
+    void longMessageIsEllipsizedAndTooltipKeepsFullText() throws Exception {
+        String full = "Unexpected end of JSON input while loading session 9f3c2a: the agent "
+                + "process exited before completing the response (code 1).";
+        FxTestHarness.run(() -> {
+            FNoticeCenter noticeCenter = new FNoticeCenter();
+            StackPane root = new StackPane(noticeCenter);
+            FxTestHarness.scene(root, 800, 600);
+            FNotice notice = noticeCenter.show(FNotice.Level.ERROR, "Turn failed", full);
+
+            root.applyCss();
+            root.layout();
+
+            assertEquals(full, notice.text(), "text() 返回完整原文，不受展示截断影响");
+            javafx.scene.control.Label label =
+                    (javafx.scene.control.Label) notice.lookup(".f-notice-text");
+            assertTrue(label.getText().endsWith("\u2026"), "超出三行必须以省略号收尾");
+            assertTrue(label.getText().length() < full.length());
+            assertEquals(full, label.getTooltip().getText(), "tooltip 保留完整正文");
+            assertTrue(notice.getAccessibleText().contains(full), "无障碍文本保留完整正文");
+        });
+    }
+}

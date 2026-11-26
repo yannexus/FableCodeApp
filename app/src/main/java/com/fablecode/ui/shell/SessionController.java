@@ -5,6 +5,8 @@ import com.fablecode.acp.EffortMemory;
 import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogRedactor;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.session.SessionTranscriptStore;
@@ -29,7 +31,9 @@ import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.util.Duration;
 
 import java.nio.file.Path;
 import java.time.LocalTime;
@@ -42,9 +46,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -72,6 +80,12 @@ final class SessionController {
     /** 推理缓冲上限：只保留最近一段，避免长思考反复截取全文。 */
     private static final int THOUGHT_BUFFER_MAX = 4_000;
 
+    /** 流式期间快照节流间隔：约 1 秒写一次，崩溃时最多丢最后一段增量。 */
+    private static final long TRANSCRIPT_SAVE_INTERVAL_NANOS = 1_000_000_000L;
+
+    /** 关闭时等待快照落盘的上限；超时只记日志，不能阻塞退出。 */
+    private static final long TRANSCRIPT_FLUSH_TIMEOUT_MS = 2_000;
+
     /** 当前会话页。 */
     private final SessionPane pane;
 
@@ -89,6 +103,18 @@ final class SessionController {
 
     /** 快照串行读取线程：长会话 JSON 解析不占 JavaFX 应用线程。 */
     private final ExecutorService transcriptLoader;
+
+    /** 待写入快照：写线程只取最新一份，避免长会话序列化堆积。 */
+    private final AtomicReference<TranscriptSnapshot> pendingTranscript = new AtomicReference<>();
+
+    /** 是否已有一个写任务在队列里（保证同一时刻只排一个）。 */
+    private final AtomicBoolean transcriptWriteScheduled = new AtomicBoolean(false);
+
+    /** 流式尾段补写定时器：节流窗口内的分片在最后一次之后 1 秒补写。 */
+    private final PauseTransition transcriptSaveDelay = new PauseTransition(Duration.seconds(1));
+
+    /** 上次快照时间（{@link System#nanoTime()}）。 */
+    private long lastTranscriptSaveNanos;
 
     /** 已完成的会话条目；下次整表重建时用它保持内容一致。 */
     private final List<ConversationItem> items = new ArrayList<>();
@@ -233,6 +259,10 @@ final class SessionController {
     private Consumer<SessionActivity> onActivity = activity -> {
     };
 
+    /** 通知回调（应用内通知 + 桌面提醒）；默认什么都不做。 */
+    private Consumer<Notice> onNotice = notice -> {
+    };
+
     /**
      * 绑定到会话页。
      *
@@ -265,6 +295,7 @@ final class SessionController {
             thread.setDaemon(true);
             return thread;
         });
+        this.transcriptSaveDelay.setOnFinished(event -> saveTranscript());
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
                 new SettingsEffortMemory());
@@ -295,6 +326,27 @@ final class SessionController {
      * @param at        活动时间
      */
     record SessionActivity(String sessionId, String agentName, String prompt, Instant at) {
+    }
+
+    /** 需要提醒用户的会话事件；文案由应用层映射，控制器只给类型与细节。 */
+    enum NoticeKind {
+        /** 回合正常完成（含子代理收尾）。 */
+        TURN_COMPLETED,
+        /** 等待用户审批。 */
+        WAITING_APPROVAL,
+        /** 等待用户回答提问。 */
+        WAITING_QUESTION,
+        /** 回合或恢复失败。 */
+        FAILED
+    }
+
+    /**
+     * 一条通知。
+     *
+     * @param kind   事件类型
+     * @param detail 细节（工具名 / 已本地化的失败摘要）；可为空串
+     */
+    record Notice(NoticeKind kind, String detail) {
     }
 
     /** 协议回合未收尾或历史仍在回放时，不允许改变仓库。 */
@@ -349,6 +401,16 @@ final class SessionController {
     }
 
     /**
+     * 注册通知回调。
+     *
+     * @param handler 回调
+     */
+    void setOnNotice(Consumer<Notice> handler) {
+        onNotice = handler == null ? notice -> {
+        } : handler;
+    }
+
+    /**
      * 注册 Agent stderr 回调（Output 抽屉）。
      *
      * @param handler 回调
@@ -389,7 +451,8 @@ final class SessionController {
         closed = true;
         pendingEvents.clear();
         stopFrameDriver();
-        saveTranscript();
+        transcriptSaveDelay.stop();
+        flushTranscript();
         transcriptWriter.shutdown();
         transcriptLoader.shutdownNow();
         service.close();
@@ -818,6 +881,9 @@ final class SessionController {
                     responseTime = now();
                 }
                 pane.conversation().appendStreamingChunk(chunk.text(), responseTime);
+                if (!restoring) {
+                    saveTranscriptThrottled();
+                }
             }
             case AcpSessionService.Event.ThoughtChunk chunk -> {
                 if (!restoring) {
@@ -871,6 +937,19 @@ final class SessionController {
             return;
         }
         onActivity.accept(new SessionActivity(sessionId, agentName, prompt, Instant.now()));
+    }
+
+    /**
+     * 上报一条通知；页签已关闭时丢弃。
+     *
+     * @param kind   事件类型
+     * @param detail 细节；可为空
+     */
+    private void emitNotice(NoticeKind kind, String detail) {
+        if (closed || kind == null) {
+            return;
+        }
+        onNotice.accept(new Notice(kind, detail == null ? "" : detail.trim()));
     }
 
     /**
@@ -940,6 +1019,9 @@ final class SessionController {
         }
         syncActivity();
         settlePendingTerminal();
+        if (!restoring) {
+            saveTranscriptThrottled();
+        }
     }
 
     /**
@@ -1083,6 +1165,7 @@ final class SessionController {
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
         saveTranscript();
+        emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
     }
 
     /**
@@ -1182,6 +1265,7 @@ final class SessionController {
         pane.setState(WorkbenchModel.SessionState.WAITING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_APPROVAL, request.toolName());
         saveTranscript();
+        emitNotice(NoticeKind.WAITING_APPROVAL, request.toolName());
     }
 
     /**
@@ -1269,6 +1353,7 @@ final class SessionController {
         pane.setState(WorkbenchModel.SessionState.WAITING_QUESTION);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_QUESTION, request.toolName());
         saveTranscript();
+        emitNotice(NoticeKind.WAITING_QUESTION, request.toolName());
     }
 
     /**
@@ -1416,6 +1501,9 @@ final class SessionController {
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
         saveTranscript();
+        if (!wasCancelling && !stoppedAfterTerminal) {
+            emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
+        }
     }
 
     /**
@@ -1538,23 +1626,125 @@ final class SessionController {
         // 失败后不能再停在流光加载行：芯片与上下文占位要让用户看到重试入口。
         pane.setComposerLoading(false);
         saveTranscript();
+        emitNotice(NoticeKind.FAILED, messageKey == null ? "" : I18n.get(messageKey));
     }
 
     /**
      * 提交一份当前条目的本地快照。
      *
      * <p>在 JavaFX 线程复制不可变条目列表，实际 JSON 写入由单线程执行器串行完成；
-     * 会话 ID 尚未拿到（首次启动前）或尚未产生正文时跳过。</p>
+     * 写线程只保留最新一份，避免长会话在流式期间堆积序列化任务。会话 ID 尚未拿到
+     * （首次启动前）或尚未产生正文时跳过。</p>
      */
     private void saveTranscript() {
         if (transcriptStore == null || transcriptWriter.isShutdown()
-                || transcriptSessionId == null || transcriptSessionId.isBlank()
-                || items.isEmpty()) {
+                || transcriptSessionId == null || transcriptSessionId.isBlank()) {
             return;
         }
-        List<ConversationItem> snapshot = List.copyOf(items);
-        String sessionId = transcriptSessionId;
-        transcriptWriter.execute(() -> transcriptStore.save(sessionId, snapshot));
+        List<ConversationItem> snapshot = snapshotItems();
+        if (snapshot.isEmpty()) {
+            return;
+        }
+        lastTranscriptSaveNanos = System.nanoTime();
+        transcriptSaveDelay.stop();
+        pendingTranscript.set(new TranscriptSnapshot(transcriptSessionId, snapshot));
+        scheduleTranscriptWrite();
+    }
+
+    /**
+     * 流式期间节流落盘：距上次快照满 1 秒立即写；否则在最后一次分片后补写一次，
+     * 保证流式停止时尾段正文不会只留在内存里。
+     */
+    private void saveTranscriptThrottled() {
+        long now = System.nanoTime();
+        if (now - lastTranscriptSaveNanos >= TRANSCRIPT_SAVE_INTERVAL_NANOS) {
+            saveTranscript();
+        } else {
+            transcriptSaveDelay.playFromStart();
+        }
+    }
+
+    /**
+     * 当前快照：已定稿条目 + 进行中的流式正文 / 未收尾工具段。
+     *
+     * <p>包内可见，供快照回归测试直接检查。进行中的正文按普通助手消息落盘，
+     * 恢复后不显示流式光标；工具段插回它在条目里的原始位置。</p>
+     *
+     * @return 不可变快照
+     */
+    List<ConversationItem> snapshotItems() {
+        List<ConversationItem> snapshot = new ArrayList<>(items);
+        if (toolSegmentOpen) {
+            ToolSegment segment = toolSegments.isEmpty()
+                    ? null : toolSegments.get(toolSegments.size() - 1);
+            if (segment != null && !segment.ids.isEmpty()) {
+                int index = Math.min(Math.max(toolSegmentIndex, 0), snapshot.size());
+                snapshot.add(index, ChatMessage.agent("", "", snapshot(segment.ids), false));
+            }
+            return List.copyOf(snapshot);
+        }
+        String markdown = pane.conversation().streamingMarkdown();
+        if (!markdown.isBlank()) {
+            snapshot.add(ChatMessage.agent(markdown, responseTime));
+        }
+        return List.copyOf(snapshot);
+    }
+
+    /** 排一个写任务；已有任务在跑时只更新待写快照。 */
+    private void scheduleTranscriptWrite() {
+        if (transcriptWriter.isShutdown()) {
+            return;
+        }
+        if (transcriptWriteScheduled.compareAndSet(false, true)) {
+            transcriptWriter.execute(this::drainTranscriptWrites);
+        }
+    }
+
+    /** 串行写线程：反复取最新快照，直到没有新的待写内容。 */
+    private void drainTranscriptWrites() {
+        try {
+            TranscriptSnapshot next;
+            while ((next = pendingTranscript.getAndSet(null)) != null) {
+                transcriptStore.save(next.sessionId(), next.items());
+            }
+        } finally {
+            transcriptWriteScheduled.set(false);
+            // 与 saveTranscript 的竞态：设置 false 前刚到的快照可能没排上任务。
+            if (pendingTranscript.get() != null) {
+                scheduleTranscriptWrite();
+            }
+        }
+    }
+
+    /**
+     * 退出前同步落盘：先提交当前快照，再用空任务作为屏障等待写线程排空。
+     * 超时只记日志，不阻塞退出。
+     */
+    private void flushTranscript() {
+        if (transcriptStore == null || transcriptWriter.isShutdown()) {
+            return;
+        }
+        saveTranscript();
+        if (transcriptWriter.isShutdown()) {
+            return;
+        }
+        try {
+            transcriptWriter.submit(() -> {
+            }).get(TRANSCRIPT_FLUSH_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (TimeoutException | ExecutionException e) {
+            AppLog.warn(LogChannel.APP, "session_transcript_flush_failed error={0}", e.getMessage());
+        }
+    }
+
+    /**
+     * 待写快照。
+     *
+     * @param sessionId 会话 ID
+     * @param items     条目
+     */
+    private record TranscriptSnapshot(String sessionId, List<ConversationItem> items) {
     }
 
     /**
