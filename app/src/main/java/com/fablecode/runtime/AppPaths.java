@@ -44,6 +44,9 @@ public final class AppPaths {
     /** 用户偏好文件名。 */
     public static final String SETTINGS_FILE = "settings.json";
 
+    /** 文件树视图状态文件名（按工作区记住展开目录、选中文件与打开的页签）。 */
+    public static final String WORKSPACE_FILE = "workspace.json";
+
     /** 工具类禁止实例化。 */
     private AppPaths() {
     }
@@ -151,6 +154,15 @@ public final class AppPaths {
      */
     public static Path settingsFile() {
         return dataDirectory().resolve(SETTINGS_FILE);
+    }
+
+    /**
+     * 文件树视图状态文件 {@code <appRoot>/data/workspace.json}。
+     *
+     * @return 状态文件路径（可能不存在）
+     */
+    public static Path workspaceStateFile() {
+        return dataDirectory().resolve(WORKSPACE_FILE);
     }
 
     /**

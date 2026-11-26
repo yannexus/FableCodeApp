@@ -7,15 +7,19 @@ import javafx.application.Platform;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 文件树折叠 / 展开全部：默认只展开顶层，按钮第一次应展开全部，再点收起全部。
+ * 文件树折叠语义：默认全折叠，展开状态只由调用方传入或沿用当前视图，
+ * 不再有「一键展开全部」的入口。
  */
 class WorkspacePanelViewTest {
 
-    /** 初始化工具包，不显示窗口。 */
+    /**
+     * 初始化工具包，不显示窗口。
+     */
     @BeforeAll
     static void startFx() throws Exception {
         FutureTask<Void> ready = new FutureTask<>(() -> null);
@@ -27,7 +31,9 @@ class WorkspacePanelViewTest {
         ready.get(15, TimeUnit.SECONDS);
     }
 
-    /** 在 JavaFX 线程执行断言。 */
+    /**
+     * 在 JavaFX 线程执行断言。
+     */
     private static void fx(Runnable action) throws Exception {
         FutureTask<Void> task = new FutureTask<>(() -> {
             action.run();
@@ -37,9 +43,31 @@ class WorkspacePanelViewTest {
         task.get(15, TimeUnit.SECONDS);
     }
 
-    /** 默认只展开顶层目录；toggle 在「展开全部 / 收起全部」之间切换。 */
+    /**
+     * 加载占位：打开时隐藏树、只显示扫光文字；关闭后树回来。
+     */
     @Test
-    void toggleExpandAllSwitchesBetweenExpandedAndCollapsed() throws Exception {
+    void loadingPlaceholderReplacesTree() throws Exception {
+        fx(() -> {
+            WorkspacePanelView view = new WorkspacePanelView();
+            assertFalse(view.isLoading(), "默认不显示加载占位");
+
+            view.setLoading(true);
+            assertTrue(view.isLoading(), "setLoading(true) 应显示占位");
+            assertFalse(view.tree().isVisible(), "加载中应隐藏文件树");
+            assertFalse(view.tree().isManaged(), "加载中文件树不占布局");
+
+            view.setLoading(false);
+            assertFalse(view.isLoading(), "setLoading(false) 应收起占位");
+            assertTrue(view.tree().isVisible(), "加载结束后树应恢复可见");
+        });
+    }
+
+    /**
+     * 首次装载不给展开状态时全折叠：只渲染顶层目录。
+     */
+    @Test
+    void firstLoadKeepsEveryDirectoryCollapsed() throws Exception {
         fx(() -> {
             WorkspacePanelView view = new WorkspacePanelView();
             view.setWorkspace(List.of(
@@ -47,14 +75,31 @@ class WorkspacePanelViewTest {
                 new String[] {"src/main/B.java", ""},
                 new String[] {"docs/README.md", ""}), List.of("empty"));
 
-            assertFalse(view.allExpanded(),
-                "top-level expansion should leave nested directories collapsed");
+            assertTrue(view.tree().allCollapsed(), "首次装载应全部折叠");
+            assertEquals(3, view.tree().visibleRowCount(), "只应渲染顶层目录");
+        });
+    }
 
-            assertTrue(view.toggleExpandAll(), "first toggle should expand every directory");
-            assertTrue(view.allExpanded(), "all directories should be expanded after the first toggle");
+    /**
+     * 传入展开状态时只展开记住的目录；collapsedAll 一次收起。
+     */
+    @Test
+    void restoresGivenExpandedFoldersAndCollapsesAll() throws Exception {
+        fx(() -> {
+            WorkspacePanelView view = new WorkspacePanelView();
+            view.setWorkspace(List.of(
+                new String[] {"src/main/A.java", ""},
+                new String[] {"src/main/B.java", ""},
+                new String[] {"docs/README.md", ""}), List.of("empty"),
+                List.of("src", "src/main"), "src/main/A.java");
 
-            assertFalse(view.toggleExpandAll(), "second toggle should collapse every directory");
-            assertFalse(view.allExpanded(), "no directory should stay expanded after collapsing all");
+            assertFalse(view.tree().allCollapsed(), "传入的目录应处于展开状态");
+            assertEquals(6, view.tree().visibleRowCount(), "src 与 src/main 展开后应多出三行");
+            assertEquals("src/main/A.java", view.tree().selectedPath(), "选中文件应恢复");
+
+            view.collapseAll();
+            assertTrue(view.tree().allCollapsed(), "折叠全部后不应有展开目录");
+            assertEquals(3, view.tree().visibleRowCount(), "折叠后只应渲染顶层目录");
         });
     }
 }

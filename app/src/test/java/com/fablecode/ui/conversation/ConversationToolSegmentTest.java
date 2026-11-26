@@ -51,6 +51,22 @@ class ConversationToolSegmentTest {
         });
     }
 
+    /** 实时工具段收尾后仍能接收迟到更新：视图必须先登记这条消息对应的节点。 */
+    @Test
+    void realtimeToolSegmentAcceptsLateUpdate() throws Exception {
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            view.updateToolSegment(List.of(tool(ToolState.RUNNING)));
+            ChatMessage settled = ChatMessage.agent("", "", List.of(tool(ToolState.RUNNING)), false);
+            view.bindToolSegment(settled);
+            view.endToolSegment();
+
+            ChatMessage updated = settled.withTools(List.of(tool(ToolState.COMPLETED)));
+            assertTrue(view.updateToolMessage(settled, updated),
+                    "late update after endToolSegment must reach the live node");
+        });
+    }
+
     /** 没有对应节点时返回 false，让调用方忽略而不是重建整表。 */
     @Test
     void reportsMissingSegment() throws Exception {

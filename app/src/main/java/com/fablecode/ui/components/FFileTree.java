@@ -255,8 +255,67 @@ public class FFileTree extends VBox {
   /** 可见项 → 父目录（左方向键回到父级）。 */
   private final java.util.Map<Item, Item> parentOf = new java.util.HashMap<>();
 
-  /** 批量添加时抑制逐条刷新。 */
-  private boolean batching;
+  /**
+   * 批量修改的嵌套深度：大于 0 时抑制刷新。
+   *
+   * <p>用计数而不是布尔。{@code addFiles} / {@code addFolders} 会嵌在
+   * {@link #batch(Runnable)} 里调用，布尔标志被内层 {@code finally} 提前清零后，
+   * 外层批量中途就会重建整棵树；真实仓库上中间态包含上千个展开目录，会连续渲染
+   * 上万行，启动时足以卡住 FX 线程数秒。</p>
+   */
+  private int batchDepth;
+
+  /** 展开 / 折叠 / 选中变化后的回调（用于持久化视图状态），可为 null。 */
+  private Runnable onStateChanged;
+
+  /**
+   * 注册视图状态变化回调：目录展开收起或选中项变化时触发。
+   *
+   * <p>只在用户操作（点击、键盘、公开方法）后触发，批量装载与 {@link #refresh()} 不触发，
+   * 避免 Git 每几秒的染色刷新把状态写盘。</p>
+   *
+   * @param callback 回调，null 表示不监听
+   * @return this
+   */
+  public FFileTree setOnStateChanged(Runnable callback) {
+    onStateChanged = callback;
+    return this;
+  }
+
+  /** 触发状态变化回调（批量装载期间不触发，避免恢复记忆时反向写盘）。 */
+  private void fireStateChanged() {
+    if (onStateChanged != null && batchDepth == 0) {
+      onStateChanged.run();
+    }
+  }
+
+  /**
+   * 恢复滚动位置（不重建行）。
+   *
+   * @param horizontal 横向比例 0–1
+   * @param vertical   纵向比例 0–1
+   * @return this
+   */
+  public FFileTree scrollTo(double horizontal, double vertical) {
+    scroll.setHvalue(horizontal);
+    scroll.setVvalue(vertical);
+    return this;
+  }
+
+  /**
+   * 当前处于展开状态的目录路径。
+   *
+   * @return 路径列表（按 / 分隔）
+   */
+  public List<String> expandedPaths() {
+    java.util.List<String> paths = new java.util.ArrayList<>();
+    captureViewState().expanded().forEach((path, expanded) -> {
+      if (expanded) {
+        paths.add(path);
+      }
+    });
+    return paths;
+  }
 
   /**
    * 构造。
@@ -277,24 +336,26 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 批量修改期间抑制逐条刷新，结束后统一刷一次。
+   * 批量修改期间抑制逐条刷新，结束后统一刷一次（可嵌套）。
    *
    * <p>准备整棵工作区树时先 {@code clear} 再上万次 {@code addFile}，逐条刷新会重复
-   * 重建可见行；包一层 batch 后只在最后渲染一次。</p>
+   * 重建可见行；包一层 batch 后只在最外层结束时渲染一次。</p>
    *
    * @param work 批量操作
    * @return this
    */
   public FFileTree batch(Runnable work) {
-    batching = true;
+    batchDepth++;
     try {
       if (work != null) {
         work.run();
       }
     } finally {
-      batching = false;
+      batchDepth--;
     }
-    refresh();
+    if (batchDepth == 0) {
+      refresh();
+    }
     return this;
   }
 
@@ -372,17 +433,12 @@ public class FFileTree extends VBox {
    * @return this
    */
   public FFileTree addFiles(List<String> paths, List<Mark> marks) {
-    batching = true;
-    try {
+    return batch(() -> {
       for (int index = 0; index < paths.size(); index++) {
         Mark mark = marks != null && index < marks.size() ? marks.get(index) : Mark.NONE;
         addFile(paths.get(index), mark);
       }
-    } finally {
-      batching = false;
-    }
-    refresh();
-    return this;
+    });
   }
 
   /**
@@ -430,16 +486,11 @@ public class FFileTree extends VBox {
     if (paths == null || paths.isEmpty()) {
       return this;
     }
-    batching = true;
-    try {
+    return batch(() -> {
       for (String path : paths) {
         addFolder(path);
       }
-    } finally {
-      batching = false;
-    }
-    refresh();
-    return this;
+    });
   }
 
   /**
@@ -516,8 +567,7 @@ public class FFileTree extends VBox {
     Item item = find(normalize(state.selectedPath()));
     selectItem(item);
     refresh();
-    scroll.setHvalue(state.horizontal());
-    scroll.setVvalue(state.vertical());
+    scrollTo(state.horizontal(), state.vertical());
   }
 
   /**
@@ -546,6 +596,7 @@ public class FFileTree extends VBox {
     if (item != null) {
       item.expanded = value;
       refresh();
+      fireStateChanged();
     }
     return this;
   }
@@ -560,6 +611,7 @@ public class FFileTree extends VBox {
       setExpandedRecursive(root, true);
     }
     refresh();
+    fireStateChanged();
     return this;
   }
 
@@ -573,7 +625,38 @@ public class FFileTree extends VBox {
       setExpandedRecursive(root, false);
     }
     refresh();
+    fireStateChanged();
     return this;
+  }
+
+  /**
+   * 是否所有有子节点的目录都已收起。
+   *
+   * @return true 表示没有仍处于展开状态且带子节点的目录
+   */
+  public boolean allCollapsed() {
+    for (Item root : roots) {
+      if (!allCollapsed(root)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 递归判断单个节点及其子节点是否全部收起。 */
+  private static boolean allCollapsed(Item item) {
+    if (!item.directory) {
+      return true;
+    }
+    if (!item.children.isEmpty() && item.expanded) {
+      return false;
+    }
+    for (Item child : item.children) {
+      if (!allCollapsed(child)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -624,6 +707,7 @@ public class FFileTree extends VBox {
     if (item != null && !item.directory) {
       selectItem(item);
       refresh();
+      fireStateChanged();
     }
     return this;
   }
@@ -668,7 +752,7 @@ public class FFileTree extends VBox {
    * 重建所有可见行。
    */
   public void refresh() {
-    if (batching) {
+    if (batchDepth > 0) {
       return;
     }
     rows.getChildren().clear();
@@ -761,6 +845,7 @@ public class FFileTree extends VBox {
         refresh();
         focusItem(item);
       }
+      fireStateChanged();
     });
     // 键盘导航（原型 v2.9 的树操作）：行可获得焦点，焦点即当前行
     row.setFocusTraversable(true);
@@ -843,6 +928,7 @@ public class FFileTree extends VBox {
         return false;
       }
     }
+    fireStateChanged();
     return true;
   }
 

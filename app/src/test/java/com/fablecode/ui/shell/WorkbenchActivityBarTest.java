@@ -103,10 +103,10 @@ class WorkbenchActivityBarTest {
             assertNotNull(open.getOnAction(), "open folder button should be wired");
 
             FButton fold = (FButton) tools.get(1);
-            assertEquals(I18n.get(I18nKeys.UI_PANEL_EXPAND_ALL),
+            assertEquals(I18n.get(I18nKeys.UI_PANEL_COLLAPSE_ALL),
                 ((Tooltip) fold.getTooltip()).getText(),
-                "fold button should offer expanding all first");
-            assertTrue(fold.isDisable(), "fold button should be disabled without a file tree");
+                "唯一的树工具按钮应只提供折叠全部");
+            assertTrue(fold.isDisable(), "折叠按钮在没有文件树时应禁用");
 
             assertEquals(I18n.get(I18nKeys.UI_PANEL_REFRESH),
                 ((Tooltip) ((FButton) tools.get(2)).getTooltip()).getText(),

@@ -584,6 +584,7 @@ public final class ConversationView extends StackPane {
     activityRow.setManaged(false);
     activityShimmer.setActive(false);
     approvalNode = null;
+    questionNode = null;
     showingEmpty = true;
     // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，
     // 只塞进 thread 会贴在顶部（滚动态内容高度 = 内容 pref）。
@@ -614,6 +615,7 @@ public final class ConversationView extends StackPane {
       thread.getChildren().clear();
       selection.clear();
       approvalNode = null;
+      questionNode = null;
       showingEmpty = false;
     }
     scroll.setFitToHeight(false);
@@ -904,7 +906,10 @@ public final class ConversationView extends StackPane {
     progressiveRender = false;
     showingEmpty = false;
     resetStreaming();
+    // 节点全部换掉：旧的工具段映射与请求节点指针都要一起失效。
+    toolGroups.clear();
     approvalNode = null;
+    questionNode = null;
     attachThread();
     thread.getChildren().setAll(nodes);
     selection.clear();
@@ -984,10 +989,11 @@ public final class ConversationView extends StackPane {
    */
   public String endStreaming() {
     String text = streamingText.toString();
-    if (streamingView != null) {
-    }
     streamingView = null;
     streamingText.setLength(0);
+    // 块表属于这条消息，必须与正文一起清：否则下一条流式消息的首块会拿上一条的块形状
+    // 做增量更新（现在只是被空 body 的兜底分支救下，属于隐式依赖）。
+    streamingBlocks = List.of();
     return text;
   }
 
@@ -1045,6 +1051,22 @@ public final class ConversationView extends StackPane {
       toolSegmentView.clearThinking();
     }
     toolSegmentView = null;
+  }
+
+  /**
+   * 把已收尾的实时工具段登记到消息上。
+   *
+   * <p>实时段由 {@link #updateToolSegment(List)} 直接建节点，不经过 {@code renderMessage}，
+   * 因此不在 {@code toolGroups} 里；不补这条映射，正文之后的迟到更新（子代理 / 长命令）会
+   * 更新模型却回不到屏幕上那个节点，行内状态与流光就永远停在旧值。</p>
+   *
+   * @param message 已定稿的工具段消息
+   */
+  public void bindToolSegment(ChatMessage message) {
+    if (historyReplayBatch || message == null || toolSegmentView == null) {
+      return;
+    }
+    toolGroups.put(message, toolSegmentView);
   }
 
   /**

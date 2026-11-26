@@ -119,8 +119,8 @@ final class SessionController {
     /** 已完成的会话条目；下次整表重建时用它保持内容一致。 */
     private final List<ConversationItem> items = new ArrayList<>();
 
-    /** 是否有一轮提示词在进行中。 */
-    private boolean sending;
+    /** 是否有一轮提示词在进行中（{@code volatile}：服务回调线程读它判断回放丢弃）。 */
+    private volatile boolean sending;
 
     /** 协议回合已结束，但子代理等工具仍未收尾：会话保持运行中，等最后一个工具终态。 */
     private boolean pendingTerminal;
@@ -131,8 +131,14 @@ final class SessionController {
     /** 是否正在恢复历史会话（回放期间禁止发送 / 停止）。 */
     private boolean restoring;
 
-    /** 本次恢复是否已经展示了本地历史；ACP 回放只恢复连接，不再构建显示模型。 */
-    private boolean localHistoryRestored;
+    /**
+     * 本次恢复是否已经展示了本地历史；ACP 回放只恢复连接，不再构建显示模型。
+     *
+     * <p>{@code volatile}：{@link #enqueueEvent} 在服务回调线程（非 FX 线程）用它决定是否丢弃
+     * 回放增量。它只在 FX 线程写，写入永远发生在允许新一轮发送之前，而每条事件的读取都发生在
+     * 该事件产生之后——因此读到 {@code false} 时一定不存在被误丢的实时事件，只需要保证可见性。</p>
+     */
+    private volatile boolean localHistoryRestored;
 
     /** 本地历史是否已经全部分批渲染完成。 */
     private boolean localHistoryRendered;
@@ -143,8 +149,8 @@ final class SessionController {
     /** 当前会话 id，用于本地快照命名；新会话在 Started 后回填。 */
     private String transcriptSessionId = "";
 
-    /** 页签关闭后忽略已排入 JavaFX 队列的服务事件。 */
-    private boolean closed;
+    /** 页签关闭后忽略已排入 JavaFX 队列的服务事件（{@code volatile}：服务回调线程也会读它）。 */
+    private volatile boolean closed;
 
     /** 串行事件缓冲：后台线程只入队，FX 每脉冲批量消费一次。 */
     private final Queue<AcpSessionService.Event> pendingEvents = new ConcurrentLinkedQueue<>();
@@ -689,7 +695,10 @@ final class SessionController {
     void enqueueEvent(AcpSessionService.Event event) {
         if (closed) return;
         // 本地快照已经先于 ACP 展示历史；回放报文不需要进入 FX 队列再逐条丢弃。
-        if (localHistoryRestored && isDiscardedReplay(event)) return;
+        // 两个判据都只在 FX 线程写、这里在服务回调线程读，故声明为 volatile。取值的时序可证：
+        // 实时回合的事件一定产生于 sending=true 之后，而每次读取都发生在事件产生之后，
+        // 所以「sending 为假且已展示本地历史」只可能对应回放增量，不会误丢实时输出。
+        if (localHistoryRestored && !sending && isDiscardedReplay(event)) return;
         pendingEvents.add(event);
         scheduleFrame();
     }
@@ -1227,13 +1236,18 @@ final class SessionController {
         toolSegmentOpen = false;
         ToolSegment segment = toolSegments.get(toolSegments.size() - 1);
         segment.open = false;
-        pane.endToolSegment();
         if (!segment.ids.isEmpty()) {
             ChatMessage message = ChatMessage.agent("", "", snapshot(segment.ids), false);
             segment.message = message;
+            // 实时工具段由视图直接建成节点、不走整表渲染，所以视图侧没有这条消息的映射；
+            // 必须在收尾时补登记，正文之后的迟到更新（子代理 / 长命令）才能回写原段。
+            pane.conversation().bindToolSegment(message);
+        }
+        pane.endToolSegment();
+        if (segment.message != null) {
             // 审批块可能在这期间已经追加到末尾，工具段要插回它原本的位置
             int index = Math.min(Math.max(toolSegmentIndex, 0), items.size());
-            items.add(index, message);
+            items.add(index, segment.message);
         }
         toolSegmentIndex = -1;
     }
@@ -1315,7 +1329,11 @@ final class SessionController {
         }
         pane.resolveApproval(request, result);
         activeApproval = null;
-        if (sending || pendingTerminal || hasActiveTool()) {
+        // 提问块还在等用户：它才是当前真正的等待态，不能被审批收尾抹成 Running / Idle。
+        if (activeQuestion != null) {
+            pane.setState(WorkbenchModel.SessionState.WAITING_QUESTION);
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_QUESTION, activeQuestion.toolName());
+        } else if (sending || pendingTerminal || hasActiveTool()) {
             syncActivity();
             pane.setState(WorkbenchModel.SessionState.RUNNING);
         } else {
@@ -1399,7 +1417,11 @@ final class SessionController {
         }
         pane.resolveQuestion(request, result);
         activeQuestion = null;
-        if (sending || pendingTerminal || hasActiveTool()) {
+        // 审批块还在等用户：保留它的等待态，不落 Running / Idle。
+        if (activeApproval != null) {
+            pane.setState(WorkbenchModel.SessionState.WAITING);
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.WAITING_APPROVAL, activeApproval.toolName());
+        } else if (sending || pendingTerminal || hasActiveTool()) {
             syncActivity();
             pane.setState(WorkbenchModel.SessionState.RUNNING);
         } else {

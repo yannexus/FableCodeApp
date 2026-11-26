@@ -39,6 +39,32 @@
     -fx-font-weight: bold;
 }
 
+/* 标题栏分支切换：无边框（与工作区工具按钮一致），高度对齐项目按钮 28，仅悬停 / 按下给 fill */
+.fx-title-branch-wrap {
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.fx-title-branch {
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+    -fx-max-height: 28;
+    -fx-max-width: 200;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 4;
+    -fx-padding: 0 6;
+}
+
+.fx-title-branch:hover {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-title-branch:pressed {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
 .fx-git-top {
     -fx-padding: 0 12 8 12;
 }
@@ -295,6 +321,19 @@
 .fx-session-row-state-wait { -fx-text-fill: -fx-fableui-text-warning; }
 .fx-session-row-state-error { -fx-text-fill: -fx-fableui-text-danger; }
 
+/* 文件树加载占位：一行文字走 FTextShimmer，与工具行 / 输入器同一套流光 */
+.fx-shimmer-line {
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-padding: 0 12;
+}
+
+.fx-shimmer-label {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 12px;
+}
+
+/* 扫光由 FTextShimmer 画在文字填充上，这里不再有独立的扫光条 */
 /* 工作区文件树图标 */
 .fx-tree-folder-icon { -fx-stroke: -fx-fableui-text-placeholder; }
 .fx-tree-file-icon { -fx-stroke: -fx-fableui-text-placeholder; }

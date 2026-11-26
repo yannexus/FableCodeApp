@@ -53,7 +53,9 @@ public final class MarkdownParser {
         }
         String[] lines = markdown.split("\r?\n", -1);
         List<String> paragraph = new ArrayList<>();
-        int orderedCounter = 0;
+        // 「上一块是可续写的列表项」：只由紧邻的列表项行置真，空行 / 标题 / 围栏都置假。
+        // 不能拿有序序号当判据——无序列表项的缩进续行同样要并进上一项，否则会被拆成独立段落。
+        boolean listContinuation = false;
         int index = 0;
         while (index < lines.length) {
             String line = lines[index];
@@ -62,12 +64,12 @@ public final class MarkdownParser {
             if (trimmed.startsWith(FENCE)) {
                 flushParagraph(blocks, paragraph);
                 index = readFence(lines, index, blocks);
-                orderedCounter = 0;
+                listContinuation = false;
                 continue;
             }
             if (trimmed.isEmpty()) {
                 flushParagraph(blocks, paragraph);
-                orderedCounter = 0;
+                listContinuation = false;
                 index++;
                 continue;
             }
@@ -76,7 +78,7 @@ public final class MarkdownParser {
                 flushParagraph(blocks, paragraph);
                 String content = trimmed.substring(headingLevel).strip();
                 blocks.add(new MarkdownBlock.Heading(inline(content)));
-                orderedCounter = 0;
+                listContinuation = false;
                 index++;
                 continue;
             }
@@ -84,7 +86,7 @@ public final class MarkdownParser {
             if (bullet != null) {
                 flushParagraph(blocks, paragraph);
                 blocks.add(new MarkdownBlock.ListItem(false, 0, inline(bullet)));
-                orderedCounter = 0;
+                listContinuation = true;
                 index++;
                 continue;
             }
@@ -93,16 +95,16 @@ public final class MarkdownParser {
                 flushParagraph(blocks, paragraph);
                 String content = orderedContent(line);
                 blocks.add(new MarkdownBlock.ListItem(true, orderedNumber, inline(content)));
-                orderedCounter = orderedNumber;
+                listContinuation = true;
                 index++;
                 continue;
             }
-            // 续行：紧跟在列表项之后的缩进文本并入上一项，避免长列表项被拆成段落。
+            // 续行：紧跟在列表项之后的文本并入上一项（含缩进续行），避免长列表项被拆成段落。
             if (!paragraph.isEmpty() || blocks.isEmpty()) {
                 paragraph.add(trimmed);
             } else {
                 MarkdownBlock last = blocks.get(blocks.size() - 1);
-                if (last instanceof MarkdownBlock.ListItem item && orderedCounter > 0) {
+                if (last instanceof MarkdownBlock.ListItem item && listContinuation) {
                     blocks.set(blocks.size() - 1, new MarkdownBlock.ListItem(item.ordered(),
                             item.index(), concat(item.inlines(), inline(trimmed))));
                 } else {
@@ -187,15 +189,19 @@ public final class MarkdownParser {
         }
         StringBuilder code = new StringBuilder();
         int index = start + 1;
+        // 用「是否已是第一行」判断换行，不能看 code 长度：首行为空行时长度仍为 0，
+        // 会把开头的空行吞掉（Agent 输出的脚本 / diff 常以空行开头）。
+        boolean firstLine = true;
         while (index < lines.length) {
             if (lines[index].strip().startsWith(FENCE)) {
                 index++;
                 break;
             }
-            if (code.length() > 0) {
+            if (!firstLine) {
                 code.append('\n');
             }
             code.append(lines[index]);
+            firstLine = false;
             index++;
         }
         blocks.add(new MarkdownBlock.CodeFence(language, title, code.toString()));

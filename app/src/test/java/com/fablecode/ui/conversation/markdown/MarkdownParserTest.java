@@ -157,6 +157,44 @@ class MarkdownParserTest {
     }
 
     /**
+     * 无序列表项的缩进续行并入上一项：不能因为「序号为 0」被拆成独立段落。
+     */
+    @Test
+    @DisplayName("Unordered list continuation lines join the previous item")
+    void unorderedListContinuationJoinsItem() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("- item one\n  continued line");
+        assertEquals(1, blocks.size());
+        MarkdownBlock.ListItem item = assertInstanceOf(MarkdownBlock.ListItem.class, blocks.get(0));
+        assertEquals("item one continued line", plainOf(item.inlines()));
+    }
+
+    /**
+     * 空行结束列表续写：其后的文本另起段落，不能粘进上一项。
+     */
+    @Test
+    @DisplayName("A blank line ends list continuation")
+    void blankLineEndsListContinuation() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("- item one\n\nafter list");
+        assertEquals(2, blocks.size());
+        MarkdownBlock.ListItem item = assertInstanceOf(MarkdownBlock.ListItem.class, blocks.get(0));
+        assertEquals("item one", plainOf(item.inlines()));
+        assertEquals("after list",
+                plainOf(assertInstanceOf(MarkdownBlock.Paragraph.class, blocks.get(1)).inlines()));
+    }
+
+    /**
+     * 围栏代码块的首行为空行时原样保留：脚本 / diff 常以空行开头，不能被吞掉。
+     */
+    @Test
+    @DisplayName("Fenced code block keeps its leading blank line")
+    void fencedBlockKeepsLeadingBlankLine() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("```\n\nx\n```");
+        MarkdownBlock.CodeFence fence = assertInstanceOf(MarkdownBlock.CodeFence.class,
+                blocks.get(0));
+        assertEquals("\nx", fence.code());
+    }
+
+    /**
      * 拼接片段为纯文本，便于断言。
      *
      * @param inlines 片段

@@ -16,6 +16,7 @@ import com.fablecode.session.SessionTimeFormat;
 import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
+import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fablecode.settings.SettingsRuntime;
 import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
@@ -390,6 +391,26 @@ public final class Workbench extends StackPane {
   /** 关闭后不再排队刷新。 */
   private boolean closed;
 
+  /** 标题栏分支切换器（项目名之后，取代左侧面板的分支条）。 */
+  private final BranchSwitcherView branchSwitcher = new BranchSwitcherView();
+
+  /** 文件树视图状态存储（data/workspace.json）；没有工作区时不读不写。 */
+  private WorkspaceTreeStateStore treeStateStore;
+
+  /** 应用记忆的展开 / 选中状态期间抑制写盘。 */
+  private boolean restoringTreeState;
+
+  /** 待恢复的文件页签（按保存顺序）与需要激活的路径。 */
+  private List<String> pendingRestoreFiles = List.of();
+  private String pendingRestoreActive = "";
+
+  /** 当前打开的文件页签路径（按页签顺序）。 */
+  private final List<String> openFilePaths = new ArrayList<>();
+
+  /** 树状态写盘节流：连续展开 / 选中只写最后一次。 */
+  private final javafx.animation.PauseTransition treeStateSaveDelay =
+      new javafx.animation.PauseTransition(javafx.util.Duration.millis(500));
+
   /** 设置页。 */
   private SettingsPane settingsPane;
 
@@ -710,7 +731,11 @@ public final class Workbench extends StackPane {
           sessionsView.select(null);
         }
       }
-      if (item.id().startsWith("file:")) workspaceView.select(null);
+      if (item.id().startsWith("file:")) {
+        workspaceView.select(null);
+        openFilePaths.remove(item.id().substring("file:".length()));
+        scheduleTreeStateSave();
+      }
       if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
         setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
       }
@@ -1090,6 +1115,12 @@ public final class Workbench extends StackPane {
         .tooltip(path)
         .labelStyleClass(tabGitStyle(gitMarks.get(path)));
     tabBar.addTab(item, true);
+    openFilePaths.add(path);
+    if (!pendingRestoreActive.isBlank() && pendingRestoreActive.equals(path)) {
+      tabBar.select(id);
+      pendingRestoreActive = "";
+    }
+    scheduleTreeStateSave();
   }
 
   /**
@@ -1360,7 +1391,8 @@ public final class Workbench extends StackPane {
    */
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
-    workspaceView.setOnBranchSelected(this::requestBranchSwitch);
+    workspaceView.tree().setOnStateChanged(this::scheduleTreeStateSave);
+    branchSwitcher.setOnBranchSelected(this::requestBranchSwitch);
     gitPanel.setOnOpen(this::openFileTab);
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
@@ -1468,10 +1500,10 @@ public final class Workbench extends StackPane {
     openWorkspaceButton = panelTool(LucideIcon.Glyph.EXTERNAL,
         I18n.get(I18nKeys.UI_PANEL_OPEN_WORKSPACE), this::revealWorkspace);
     leftPanel.tools().getChildren().add(openWorkspaceButton);
-    treeFoldButton = panelTool(LucideIcon.Glyph.EXPAND_ALL,
-        I18n.get(I18nKeys.UI_PANEL_EXPAND_ALL), null);
+    treeFoldButton = panelTool(LucideIcon.Glyph.COLLAPSE_ALL,
+        I18n.get(I18nKeys.UI_PANEL_COLLAPSE_ALL), null);
     treeFoldButton.setOnAction(event -> {
-      workspaceView.toggleExpandAll();
+      workspaceView.collapseAll();
       syncWorkspaceTools();
     });
     leftPanel.tools().getChildren().add(treeFoldButton);
@@ -1544,13 +1576,10 @@ public final class Workbench extends StackPane {
       return;
     }
     boolean hasTree = !workspaceView.tree().roots().isEmpty();
-    boolean expanded = hasTree && workspaceView.allExpanded();
-    treeFoldButton.setGraphic(lucide(
-        expanded ? LucideIcon.Glyph.COLLAPSE_ALL : LucideIcon.Glyph.EXPAND_ALL,
-        "fx-tool-icon"));
-    treeFoldButton.tooltip(I18n.get(
-        expanded ? I18nKeys.UI_PANEL_COLLAPSE_ALL : I18nKeys.UI_PANEL_EXPAND_ALL));
-    treeFoldButton.setDisable(!hasTree);
+    // 只剩「折叠全部」：默认全折叠，一键展开会在大仓库上一次建出上万行。
+    treeFoldButton.setGraphic(lucide(LucideIcon.Glyph.COLLAPSE_ALL, "fx-tool-icon"));
+    treeFoldButton.tooltip(I18n.get(I18nKeys.UI_PANEL_COLLAPSE_ALL));
+    treeFoldButton.setDisable(!hasTree || workspaceView.tree().allCollapsed());
   }
 
   /**
@@ -1741,8 +1770,8 @@ public final class Workbench extends StackPane {
     });
     projectPopover.attach(project, FPopover.Placement.BELOW).onBeforeShow(this::rebuildProjectMenu);
 
-    FFlex box = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    box.add(project);
+    FFlex box = FFlex.row().gap(12).align(FFlex.Align.CENTER);
+    box.add(project, branchSwitcher);
     box.getStyleClass().add("fx-title-content");
     return box;
   }
@@ -1785,7 +1814,7 @@ public final class Workbench extends StackPane {
         return;
       }
       // 状态栏只保留工作区信息：Agent 状态与活动文案由会话页签 / 活动行表达，不再重复。
-      String branch = workspaceView.branchName();
+      String branch = branchSwitcher.branchName();
       if (branch == null || branch.isBlank()) {
         branch = pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : "";
       }
@@ -1810,6 +1839,8 @@ public final class Workbench extends StackPane {
       logListenerBound = false;
     }
     workspaceRefreshTimer.stop();
+    treeStateSaveDelay.stop();
+    flushTreeState();
     workspaceRefreshGate.close();
     sessionRowSyncDelay.stop();
     pendingSessionRowSync.clear();
@@ -1938,6 +1969,11 @@ public final class Workbench extends StackPane {
       return;
     }
     Path previous = projectRoot;
+    // 切走前先把旧工作区的树状态写盘；新工作区首次回填时再按它自己的记忆恢复。
+    flushTreeState();
+    pendingRestoreFiles = List.of();
+    pendingRestoreActive = "";
+    openFilePaths.clear();
     projectRoot = next;
     workspaceRefreshGate.switchRoot(next);
     workspace = null;
@@ -2111,11 +2147,11 @@ public final class Workbench extends StackPane {
     if (sessionController != null && sessionController.isBusy()
         && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
       AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
-      workspaceView.showBranchError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
+      branchSwitcher.showError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
       return;
     }
     branchSwitching = true;
-    workspaceView.showBranchError("");
+    branchSwitcher.showError("");
     setDisable(true);
     workspaceExecutor.execute(() -> {
       var result = workspaceService.switchBranch(root, target, current, dirtyConfirmed);
@@ -2132,7 +2168,7 @@ public final class Workbench extends StackPane {
           }
           String summary = I18n.get(result.messageKey());
           String detail = com.fablecode.logging.LogRedactor.redact(result.message());
-          workspaceView.showBranchError(summary + (detail.isBlank() ? "" : "\n"
+          branchSwitcher.showError(summary + (detail.isBlank() ? "" : "\n"
               + detail.substring(0, Math.min(500, detail.length()))));
         }
         // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
@@ -2286,9 +2322,9 @@ public final class Workbench extends StackPane {
       workspaceView.setFiles(PreviewFixtures.workspaceFiles());
       workspaceView.setFolders(PreviewFixtures.workspaceFolders());
       workspaceView.expandAll();
-      workspaceView.setBranches(PreviewFixtures.branches());
-      workspaceView.setSnapshot(spec.git());
-      workspaceView.showBranchError(spec.branchError());
+      branchSwitcher.setBranches(PreviewFixtures.branches());
+      branchSwitcher.setSnapshot(spec.git());
+      branchSwitcher.showError(spec.branchError());
       leftPanel.setContent(workspaceView);
       syncWorkspaceTools();
     }
@@ -2454,6 +2490,9 @@ public final class Workbench extends StackPane {
     }
     loadAgentCatalog();
     sessionIndex = new SessionIndex(new ObjectMapper(), AppPaths.sessionIndexFile());
+    treeStateStore = new WorkspaceTreeStateStore(new ObjectMapper(),
+        AppPaths.workspaceStateFile());
+    treeStateSaveDelay.setOnFinished(event -> saveTreeState());
 
     // openSessionTab 的新建分支会注入真实 Agent 目录并挂载 SessionController
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
@@ -2859,6 +2898,10 @@ public final class Workbench extends StackPane {
     workspaceRefreshGate.switchRoot(projectRoot);
     var ticket = workspaceRefreshGate.request(manual);
     if (ticket == null) return;
+    // 首次装载还没有任何快照：先显示一行扫光占位，避免扫描期间左栏整块空白
+    if (workspace == null) {
+      workspaceView.setLoading(true);
+    }
     workspaceExecutor.submit(() -> {
       WorkspaceSnapshot result = null;
       try {
@@ -2873,6 +2916,10 @@ public final class Workbench extends StackPane {
             applyWorkspace(snapshot);
           }
         } finally {
+          if (snapshot == null) {
+            // 扫描失败时收起占位，不能让 Loading 卡在左栏
+            workspaceView.setLoading(false);
+          }
           if (workspaceRefreshGate.complete()) refreshWorkspace();
         }
       });
@@ -2885,6 +2932,7 @@ public final class Workbench extends StackPane {
    * @param snapshot 工作区快照
    */
   private void applyWorkspace(WorkspaceSnapshot snapshot) {
+    workspaceView.setLoading(false);
     WorkspaceSnapshot previous = workspace;
     if (snapshot.equals(previous)) return;
     workspace = snapshot;
@@ -2892,12 +2940,12 @@ public final class Workbench extends StackPane {
     applyGitMarks(git);
     if (previous == null || !git.equals(WorkspaceModelMapper.snapshot(previous))) {
       gitPanel.setSnapshot(git);
-      workspaceView.setSnapshot(git);
+      branchSwitcher.setSnapshot(git);
     }
     if (!snapshot.available()) {
       workspaceView.setFiles(List.of());
-      workspaceView.setBranches(List.of());
-      workspaceView.setSnapshot(git);
+      branchSwitcher.setBranches(List.of());
+      branchSwitcher.setSnapshot(git);
       syncWorkspaceTools();
       if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
         leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
@@ -2908,16 +2956,20 @@ public final class Workbench extends StackPane {
     }
     // 空文件夹是有效工作区：files 为空也继续走下面的通用回填，
     // 保留分支条与文件树（树自身显示 No files），不退回 No folder open。
-    if (previous == null || !previous.folders().equals(snapshot.folders())
+    boolean firstFill = previous == null;
+    if (firstFill || !previous.folders().equals(snapshot.folders())
         || !samePaths(previous.files(), snapshot.files())) {
-      workspaceView.setWorkspace(WorkspaceModelMapper.files(snapshot.files()), snapshot.folders());
+      applyTreeContent(snapshot, firstFill);
     } else if (!previous.files().equals(snapshot.files())) {
       // 只有 Git 标记变化：就地染色，别为 M/A/D/U 重建上万个树节点。
       workspaceView.setMarks(WorkspaceModelMapper.files(snapshot.files()));
     }
+    if (firstFill) {
+      restoreOpenFileTabs();
+    }
     if (previous == null || !previous.branches().equals(snapshot.branches())
         || !previous.branch().equals(snapshot.branch())) {
-      workspaceView.setBranches(WorkspaceModelMapper.branches(snapshot.branches(), snapshot.branch()));
+      branchSwitcher.setBranches(WorkspaceModelMapper.branches(snapshot.branches(), snapshot.branch()));
     }
     if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
       leftPanel.setContent(workspaceView);
@@ -2925,6 +2977,87 @@ public final class Workbench extends StackPane {
     syncWorkspaceTools();
     // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
     updateStatus();
+  }
+
+  /**
+   * 回填文件树：首次装载应用记忆的展开 / 选中，后续刷新沿用当前视图状态。
+   *
+   * @param snapshot  工作区快照
+   * @param firstFill 是否首次回填
+   */
+  private void applyTreeContent(WorkspaceSnapshot snapshot, boolean firstFill) {
+    List<String[]> files = WorkspaceModelMapper.files(snapshot.files());
+    if (!firstFill) {
+      workspaceView.setWorkspace(files, snapshot.folders());
+      return;
+    }
+    WorkspaceTreeStateStore.State state = projectRoot == null || treeStateStore == null
+        ? WorkspaceTreeStateStore.State.empty()
+        : treeStateStore.load(projectRoot.toString());
+    pendingRestoreFiles = state.openFiles();
+    pendingRestoreActive = state.activeFile();
+    restoringTreeState = true;
+    try {
+      workspaceView.setWorkspace(files, snapshot.folders(), state.expanded(), state.selected());
+    } finally {
+      restoringTreeState = false;
+    }
+  }
+
+  /** 重开上次打开的文件页签：只恢复仍存在于当前快照里的路径。 */
+  private void restoreOpenFileTabs() {
+    List<String> paths = pendingRestoreFiles;
+    pendingRestoreFiles = List.of();
+    if (paths.isEmpty() || workspace == null) {
+      pendingRestoreActive = "";
+      return;
+    }
+    List<String> existing = new ArrayList<>(workspace.files().size());
+    for (WorkspaceFile file : workspace.files()) {
+      existing.add(file.path());
+    }
+    for (String path : paths) {
+      if (path != null && existing.contains(path)) {
+        openFileTab(path);
+      }
+    }
+    // 记住的激活页签若已不在快照里就放弃，避免停在错误页上。
+    if (!existing.contains(pendingRestoreActive)) {
+      pendingRestoreActive = "";
+    }
+  }
+
+  /** 树状态变化后延后写盘：连续展开 / 折叠只写最后一次。 */
+  private void scheduleTreeStateSave() {
+    if (restoringTreeState || !preview.isBlank() || treeStateStore == null
+        || projectRoot == null) {
+      return;
+    }
+    treeStateSaveDelay.playFromStart();
+  }
+
+  /** 立即写盘：展开目录、选中文件、打开的页签与激活页签。 */
+  private void saveTreeState() {
+    if (!preview.isBlank() || treeStateStore == null || projectRoot == null) {
+      return;
+    }
+    treeStateSaveDelay.stop();
+    String active = "";
+    String id = tabBar.selectedId();
+    if (id != null && id.startsWith("file:")) {
+      active = id.substring("file:".length());
+    }
+    treeStateStore.save(projectRoot.toString(), new WorkspaceTreeStateStore.State(
+        workspaceView.tree().expandedPaths(),
+        workspaceView.tree().selectedPath(),
+        List.copyOf(openFilePaths),
+        active));
+  }
+
+  /** 退出 / 切换工作区前同步写一次，节流窗口内的改动不能丢。 */
+  private void flushTreeState() {
+    treeStateSaveDelay.stop();
+    saveTreeState();
   }
 
   /**

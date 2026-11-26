@@ -220,15 +220,22 @@
 .fx-tool-row .f-status-detail { -fx-padding: 0 12 0 24; }
 
 /* ---------- 工具活动行 ---------- */
+/* 不再用上下横线分组：行与行只靠留白区分，行高从 34 收到 30。 */
 .fx-tool-rows {
-    -fx-border-color: -fx-fableui-border transparent -fx-fableui-border transparent;
-    -fx-border-width: 1 0 1 0;
+    -fx-border-width: 0;
+}
+
+/* 行节点本身就是 .f-status-row：用同节点选择器清掉 base.css 的逐行底边线 */
+.fx-tool-row {
+    -fx-border-width: 0;
 }
 
 .fx-tool-loader { -fx-stroke: -fx-fableui-text-placeholder; }
 
 .fx-tool-row .f-status-line {
     -fx-padding: 0 2;
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
 }
 
 .fx-tool-row .f-status-row-name {

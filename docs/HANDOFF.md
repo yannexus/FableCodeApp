@@ -1,5 +1,54 @@
 # FableCode 交接报告
 
+## 启动瞬间 chat 区流光卡顿：文件树嵌套批量放开了刷新（2026-11-26，HB-075）
+
+- 需求：用户反馈启动瞬间 chat 区「加载 agent / model / 权限 / effort」那行流光卡顿，怀疑文件树加载阻塞 FX 线程，问是否要改成异步加载。
+- 勘察：`WorkspaceService.scan` 本来就在单线程 `workspaceExecutor` 后台跑（本机仓库 6287 文件 / 572 目录约 0.6s），回 FX 线程的只有 `applyWorkspace` → `WorkspacePanelView.setWorkspace`；`FFileTree` 也只渲染展开节点、顶层展开后行数有界（169 行）。
+- 定位：离屏探针同一数据量 `setWorkspace` = **1967ms**，与 169 行的可见工作量完全不匹配 → 顺读发现 `batching` 是布尔开关，`addFiles` / `addFolders` 内层 `finally` 无条件清零，把外层 `batch(...)` 的保护拆掉；中途 `sort()` / `expandTopLevel()` 每次 `refresh()` 都真的渲染，而 `addFolder` 把每个目录标成展开，中间态是「上千目录全展开」。
+- 修复：`FFileTree` 的 `batching` → `batchDepth` 计数（`batch()` 进出 ±1、回 0 才 `refresh()`，`refresh()` 判 `batchDepth > 0`），`addFiles()` / `addFolders()` 复用 `batch(...)`；`setWorkspace` 全程零渲染，结束时只建一次可见行。
+- 验证：新增 `FFileTreeBatchTest`（嵌套批量内 `visibleRowCount()` 恒为 0、结束后一次渲染）；定向 `FFileTreeBatchTest,WorkspacePanelViewTest,WorkspaceModelMapperTest` 7 项通过；同数据复测 `setWorkspace` **1967ms → 139ms**（余下首轮 `applyCss` / `layout` 属首帧样式与布局成本）。
+- 结论：不需要把文件树改成「异步加载」——扫描早已异步，问题在 FX 侧被重复触发的中间态渲染。剩余 139ms 里的模型构建可再挪后台，但可见行有界、收益有限，先不动。
+- 文档：`docs/HARD-BUGS.md` 新增 HB-075；`docs/HANDOFF.md`、`.agents/TODO.md`、`.mem/MEMORY.md`、`.mem/2026-11-26.md` 同步。未提交 / 未推送。
+- 待真机确认：冷启动（含首帧样式 / 布局）流光是否还有可感知停顿。
+## 2026-11-26 · 标题栏分支返工 + 扫光统一 + 活动行去边框
+
+用户实测四条视觉问题，均已修：
+
+1. **分支按钮没垂直居中**：宿主原来是 `VBox`（子节点只会从顶部排），在标题栏 HBox 拉满高度后按钮停在顶部。`BranchSwitcherView` 改为 `StackPane` + `setAlignment(CENTER)`，按钮在 28 高盒内真正居中。
+2. **分支按钮有边框**：之前 `.fx-title-branch` 样式块根本没写进 `panels.css`（只有 `.fx-branch-bar` 的边框在生效）。补齐 `.fx-title-branch`：`background/border` 全透明、`border-width: 0`、圆角 4，仅 hover / pressed 给 fill，与工作区工具按钮一致。
+3. **文件树 Loading 没有扫光**：原 `FShimmerLine` 的扫光条是 `unmanaged` 的 `Region`，不参与 StackPane 布局，宽高始终 0，所以只看到文字。现在整块改为「一行文字 + `FTextShimmer`」——与工具活动行 / 输入器同一套文字渐变流光；占位可见时才激活。
+4. **扫光 / 呼吸与原型差异**：原型 `toolShimmer` 是 `linear-gradient(dim, peak, dim)` + `background-size:200%` 的宽带扫光（1 s），Java 侧 `FTextShimmer` 却是 46%–54% 的细亮线。改为 2× 文字宽的 dim→peak→dim、`CycleMethod.REPEAT`、1 s 一轮；统一模式同样按 2× 带宽铺。明暗幅度仍是 `FMotion.SHIFT` 30%（与原型 `--motion-opacity:.7` 一致），呼吸 `FPulse` 本身已是 1.1 s ↔ 0.70，无需改。
+5. **Agent 活动分项上下横线 / 行距**：`.fx-tool-rows` 的上下边框与每行 `.f-status-row` 的底边线全部清掉（后者用同节点选择器 `.fx-tool-row` 覆盖 base.css），行高从 34 收到 30。
+
+验证：`Workspace* / Workbench* / FFileTree*` 与 `FTextShimmerTest` 全绿。
+
+## 2026-11-26 · 文件树默认折叠 / 记忆 + 标题栏分支切换（四条指令）
+
+用户一次给出四条要求，均已落地（未提交）：
+
+1. **FX 线程审计**：FX Application Thread 就是 UI 主线程。启动期仍跑在 FX 上的有：`Workbench` 构造（约 520 ms：控件装配、ACP 目录读取、`SessionIndex` 载入 67 条、`openSessionTab`）、首帧 `applyCss + layout`（约 380 ms，窗口显示前）、`applyWorkspace → WorkspacePanelView.setWorkspace`。目录扫描与 `git status` **本来就在** `workspaceExecutor` 后台线程（约 0.6 s），不需要再改异步；启动流光卡顿的真因是 `FFileTree` 批处理计数失效导致中间态重复渲染（HB-075，1967 → 139 ms）。
+2. **删除一键展开**：面板工具栏只剩「折叠全部」（`LucideIcon.Glyph.COLLAPSE_ALL`），树已全折叠时按钮禁用；`UI_PANEL_EXPAND_ALL` key 与两条 bundle 文案一并删除（`WorkspacePanelView.toggleExpandAll()` 已不存在，预览用 `expandAll()` 保留）。
+3. **默认全折叠 + 记忆**：打开项目时树全折叠；展开目录、选中文件、打开的文件页签与激活页签按工作区存 `data/workspace.json`（`WorkspaceTreeStateStore`，最多 10 个工作区，原子写、损坏降级空表），下次启动恢复。恢复只重开仍存在于快照里的文件页签，不恢复会话页签；状态变化 500 ms 节流写盘，切工作区 / 退出前同步 flush。
+4. **分支切换挪到标题栏**：新增 `BranchSwitcherView`（`fx-title-branch`，高 28），放在 `titleBarContent()` 的项目按钮之后；左侧 `WorkspacePanelView` 只剩文件树。非仓库时按钮隐藏不占位；失败摘要改按钮 tooltip + danger 态 + 浮层底部警告行（标题栏放不下多行）。
+
+验证：`mvn -o -q -pl app -am -Dtest=WorkspacePanelViewTest,WorkbenchActivityBarTest,FFileTreeBatchTest,WorkspaceRefreshGateTest,WorkbenchWorkspaceSwitchTest,WorkbenchWorkspaceStateTest,WorkspaceTreeStateStoreTest -Dsurefire.failIfNoSpecifiedTests=false test` 全通过（13 + 3 项）。
+
+5. **加载占位**：首次扫描还没有快照时，左栏用一行 `Loading…` 扫光（`FShimmerLine`，约 1.2 s 循环）代替空白树，`applyWorkspace` 或扫描失败收尾时收起；状态文件同时改名 `data/workspace.json`。
+
+待办：真机冷启动确认恢复与标题栏观感（125% / 150% 缩放）。
+
+## 会话视图渲染审查与修复（2026-11-26，HB-071 / HB-072 / HB-073）
+
+- 需求：用户要求审查会话视图（session view）渲染是否还有 bug，看过结论后直接「直接修」。
+- 审查方法：一次性 JUnit 探针在 JavaFX 线程按真实调用顺序驱动视图（不靠读码猜测），复现三条后删除探针，git 保持 clean。
+- 命中：① P1 实时工具段收尾后收不到迟到更新（探针 `PROBE3 updateToolMessage=false`），行内停在 Running、流光不停；② P2a 无序列表项的缩进续行被拆成独立段落；③ P2b 围栏代码块首行为空行时被吞。
+- 修复：`ConversationView` 新增 `bindToolSegment(ChatMessage)` 把实时段节点登记进 `toolGroups`；`SessionController.closeToolSegment()` 重排为「构造消息 → bind → `endToolSegment()` → 插回 `items`」；`MarkdownParser` 用 `boolean listContinuation` 取代 `orderedCounter`、`readFence()` 用 `boolean firstLine` 取代长度判据。
+- 顺带清理（同一类视图状态复位缺口）：`endStreaming()` 删空 `if` 并清 `streamingBlocks`；`showEmpty()` / `leaveEmptyState()` 补 `questionNode = null`；`setContent()` 补 `toolGroups.clear()` + `questionNode = null`；`resolveApproval` / `resolveQuestion` 在另一类请求仍在等用户时保留其等待态。
+- 并发修正（HB-074）：`enqueueEvent` 在 ACP 回调线程读 FX 线程写的标记，把 `localHistoryRestored` / `sending` / `closed` 改 `volatile`，丢弃条件收窄为「已展示本地历史 + 无在途提示词」，既消除可见性缺陷，又不会误丢实时首段；长回放不逐条入队的优化保留。
+- 验证：`MarkdownParserTest`（13 项，含 3 条新增）、`ConversationToolSegmentTest`（3 项，含 1 条新增）与 `ConversationHistoryReplayTest`、`ConversationActivityTest`、`ToolGroupMotionTest`、`SessionChromeStatusTest`（共 28 项）全部通过；本机 mvn 偶发 exit 1 但 surefire 报告 0 失败（已知行为）。
+- 文档：`docs/HARD-BUGS.md` 新增 HB-071 / HB-072 / HB-073；`docs/HANDOFF.md`、`.mem/MEMORY.md`、`.mem/2026-11-26.md`、`.agents/TODO.md` 同步。未提交 / 未推送。
+- 待真机确认：子代理在正文之后收尾时行内状态与流光是否随即停；含多行列表项、以空行开头代码块的真实消息渲染。
+
 ## 列表圆点与正文同基线（2026-11-26，HB-070）
 
 - 现象：用户截图里列表项前的 `•` 看起来没和后面的文字在同一基线上。

@@ -13,6 +13,56 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-26 · 标题栏分支返工 + 扫光统一 + 活动行去边框
+
+用户实测四条视觉问题，均已修：
+
+1. **分支按钮没垂直居中**：宿主原来是 `VBox`（子节点只会从顶部排），在标题栏 HBox 拉满高度后按钮停在顶部。`BranchSwitcherView` 改为 `StackPane` + `setAlignment(CENTER)`，按钮在 28 高盒内真正居中。
+2. **分支按钮有边框**：之前 `.fx-title-branch` 样式块根本没写进 `panels.css`（只有 `.fx-branch-bar` 的边框在生效）。补齐 `.fx-title-branch`：`background/border` 全透明、`border-width: 0`、圆角 4，仅 hover / pressed 给 fill，与工作区工具按钮一致。
+3. **文件树 Loading 没有扫光**：原 `FShimmerLine` 的扫光条是 `unmanaged` 的 `Region`，不参与 StackPane 布局，宽高始终 0，所以只看到文字。现在整块改为「一行文字 + `FTextShimmer`」——与工具活动行 / 输入器同一套文字渐变流光；占位可见时才激活。
+4. **扫光 / 呼吸与原型差异**：原型 `toolShimmer` 是 `linear-gradient(dim, peak, dim)` + `background-size:200%` 的宽带扫光（1 s），Java 侧 `FTextShimmer` 却是 46%–54% 的细亮线。改为 2× 文字宽的 dim→peak→dim、`CycleMethod.REPEAT`、1 s 一轮；统一模式同样按 2× 带宽铺。明暗幅度仍是 `FMotion.SHIFT` 30%（与原型 `--motion-opacity:.7` 一致），呼吸 `FPulse` 本身已是 1.1 s ↔ 0.70，无需改。
+5. **Agent 活动分项上下横线 / 行距**：`.fx-tool-rows` 的上下边框与每行 `.f-status-row` 的底边线全部清掉（后者用同节点选择器 `.fx-tool-row` 覆盖 base.css），行高从 34 收到 30。
+
+验证：`Workspace* / Workbench* / FFileTree*` 与 `FTextShimmerTest` 全绿。
+
+## 2026-11-26 · 文件树默认折叠 / 记忆 + 标题栏分支切换（四条指令）
+
+用户一次给出四条要求，均已落地（未提交）：
+
+1. **FX 线程审计**：FX Application Thread 就是 UI 主线程。启动期仍跑在 FX 上的有：`Workbench` 构造（约 520 ms：控件装配、ACP 目录读取、`SessionIndex` 载入 67 条、`openSessionTab`）、首帧 `applyCss + layout`（约 380 ms，窗口显示前）、`applyWorkspace → WorkspacePanelView.setWorkspace`。目录扫描与 `git status` **本来就在** `workspaceExecutor` 后台线程（约 0.6 s），不需要再改异步；启动流光卡顿的真因是 `FFileTree` 批处理计数失效导致中间态重复渲染（HB-075，1967 → 139 ms）。
+2. **删除一键展开**：面板工具栏只剩「折叠全部」（`LucideIcon.Glyph.COLLAPSE_ALL`），树已全折叠时按钮禁用；`UI_PANEL_EXPAND_ALL` key 与两条 bundle 文案一并删除（`WorkspacePanelView.toggleExpandAll()` 已不存在，预览用 `expandAll()` 保留）。
+3. **默认全折叠 + 记忆**：打开项目时树全折叠；展开目录、选中文件、打开的文件页签与激活页签按工作区存 `data/workspace.json`（`WorkspaceTreeStateStore`，最多 10 个工作区，原子写、损坏降级空表），下次启动恢复。恢复只重开仍存在于快照里的文件页签，不恢复会话页签；状态变化 500 ms 节流写盘，切工作区 / 退出前同步 flush。
+4. **分支切换挪到标题栏**：新增 `BranchSwitcherView`（`fx-title-branch`，高 28），放在 `titleBarContent()` 的项目按钮之后；左侧 `WorkspacePanelView` 只剩文件树。非仓库时按钮隐藏不占位；失败摘要改按钮 tooltip + danger 态 + 浮层底部警告行（标题栏放不下多行）。
+
+验证：`mvn -o -q -pl app -am -Dtest=WorkspacePanelViewTest,WorkbenchActivityBarTest,FFileTreeBatchTest,WorkspaceRefreshGateTest,WorkbenchWorkspaceSwitchTest,WorkbenchWorkspaceStateTest,WorkspaceTreeStateStoreTest -Dsurefire.failIfNoSpecifiedTests=false test` 全通过（13 + 3 项）。
+
+5. **加载占位**：首次扫描还没有快照时，左栏用一行 `Loading…` 扫光（`FShimmerLine`，约 1.2 s 循环）代替空白树，`applyWorkspace` 或扫描失败收尾时收起；状态文件同时改名 `data/workspace.json`。
+
+待办：真机冷启动确认恢复与标题栏观感（125% / 150% 缩放）。
+
+## 2026-11-26 · 启动时 chat 区流光卡顿（文件树嵌套批量，HB-075）
+
+- [x] 定位：`WorkspaceService.scan` 已在后台 `workspaceExecutor` 执行（6287 文件 / 572 目录约 0.6s），回 FX 线程的只有 `applyWorkspace` → `WorkspacePanelView.setWorkspace`；离屏探针量得 `setWorkspace` = 1967ms，而最终可见行仅 169。
+- [x] 修复：`app/src/main/java/com/fablecode/ui/components/FFileTree.java` 的 `batching` 布尔改为 `batchDepth` 计数（`batch()` 进出 ±1、回 0 才 `refresh()`），`addFiles()` / `addFolders()` 复用 `batch(...)`，不再内层清零。
+- [x] 回归：新增 `app/src/test/java/com/fablecode/ui/components/FFileTreeBatchTest.java`（嵌套批量内不渲染、结束后一次渲染）。
+- [x] 定向验证：`FFileTreeBatchTest,WorkspacePanelViewTest,WorkspaceModelMapperTest` 7 项通过；同数据复测 `setWorkspace` 1967ms → 139ms。
+- [x] 文档：`docs/HARD-BUGS.md` 新增 HB-075；`docs/HANDOFF.md`、`.mem/MEMORY.md`、`.mem/2026-11-26.md` 同步。
+- [ ] 真机验证：冷启动看 chat 区流光是否还有可感知停顿（探针只量得到 FX 侧耗时，覆盖不了真实窗口的首次样式 / 布局）。
+- [ ] 待定：是否把文件树模型构建移到后台线程（现构建 + 一次渲染约 139ms 仍在 FX）；可见行有界，收益有限，先不动。
+
+## 2026-11-26 · 会话视图渲染审查与修复（HB-071 / HB-072 / HB-073）
+
+- [x] 审查：一次性 JUnit 探针复现三条（实时工具段迟到更新 `updateToolMessage=false`、无序列表续行被拆段、围栏首行空行被吞），探针已删除，git clean。
+- [x] 修复（实时工具段）：`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java` 新增 `bindToolSegment(ChatMessage)` 登记实时段节点；`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 的 `closeToolSegment()` 先绑定再 `endToolSegment()`，最后插回 `items`。
+- [x] 修复（视图状态复位）：`ConversationView.endStreaming()` 删空 `if` 并清 `streamingBlocks`；`showEmpty()` / `leaveEmptyState()` 补 `questionNode = null`；`setContent()` 补 `toolGroups.clear()` + `questionNode = null`。
+- [x] 修复（等待态保持）：`SessionController.resolveApproval` / `resolveQuestion` 在另一类请求仍等待时保留 `WAITING_QUESTION` / `WAITING`，不再无条件落 RUNNING / IDLE。
+- [x] 修复（Markdown 解析）：`app/src/main/java/com/fablecode/ui/conversation/markdown/MarkdownParser.java` 用 `boolean listContinuation` 取代 `orderedCounter`；`readFence()` 用 `boolean firstLine` 取代 `code.length() > 0`。
+- [x] 回归：`app/src/test/java/com/fablecode/ui/conversation/markdown/MarkdownParserTest.java` 新增 3 项（无序续行并入、空行打断续行、围栏首行空行保留）；`app/src/test/java/com/fablecode/ui/conversation/ConversationToolSegmentTest.java` 新增 `realtimeToolSegmentAcceptsLateUpdate`。
+- [x] 定向验证：`MarkdownParserTest,ConversationToolSegmentTest` 16 项、`ConversationHistoryReplayTest,ConversationActivityTest,ToolGroupMotionTest,SessionChromeStatusTest` 28 项全部通过。
+- [x] 文档：`docs/HARD-BUGS.md` 新增 HB-071 / HB-072 / HB-073；`docs/HANDOFF.md`、`.mem/MEMORY.md`、`.mem/2026-11-26.md` 同步。
+- [x] 并发修正：`app/src/main/java/com/fablecode/ui/shell/SessionController.java` 的 `localHistoryRestored` / `sending` / `closed` 改 `volatile`，`enqueueEvent` 丢弃条件收窄为 `localHistoryRestored && !sending && isDiscardedReplay(event)`，并在注释里固化时序前提（HB-074）。
+- [ ] 真机验证：子代理在正文之后收尾时行内状态与流光是否随即停；多行列表项与以空行开头代码块的真实消息渲染。
+
 ## 2026-11-26 · 列表圆点与正文同基线（HB-070）
 
 - [x] 定位：`app/src/main/java/com/fablecode/ui/components/FMessageBody.java` 的 `listItem` 用 `Label` 承载 `•`；探针量得 `Label` 里 `•` 行高 19 / 基线 15，正文 17.78 / 14.21875，相差约 0.78px；单独 `Text("•")` 也触发符号字体回退，但放进 `TextFlow` 后 span 与正文同度量。

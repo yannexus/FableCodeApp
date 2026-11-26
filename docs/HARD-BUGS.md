@@ -1,5 +1,55 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-075 嵌套批量把刷新抑制提前放开，启动时 FX 线程连渲上万行
+
+- **类型**：批量刷新抑制用布尔标志（不支持嵌套）+ 中间态恰好是「全部目录展开」。
+- **现象**：应用启动瞬间，chat 区「加载 agent / model / 权限 / effort」那一行流光明显卡顿、甚至停住一两秒；用户直觉是文件树加载把 FX 线程占了。
+- **排查过程**：分两段打点。① `WorkspaceService.scan` 本来就在单线程 `workspaceExecutor` 后台执行（本机 `D:\IdeaProjects\FableCode`：6287 文件 / 572 目录，约 0.6s），回 FX 线程的只有 `applyWorkspace` → `WorkspacePanelView.setWorkspace`；② 离屏探针在同一数据上量 `setWorkspace` = **1967ms**，而 `visibleRowCount()` 最终只有 169 行——说明耗时不在「渲染可见行」，在「中途反复渲染被展开的整棵树」。顺读 `FFileTree`：`batch()` 把 `batching` 置 true，但 `addFiles()` / `addFolders()` 内部也各自 `batching = true; … finally batching = false;`，内层 finally 一执行，外层 `batch` 的保护就被拆掉；外层后续的 `sort()` / `expandTopLevel()`（`collapseAll()` 之后再逐个展开）每一次 `refresh()` 都真的渲染，而 `addFolder` 把每个目录都标成 `expanded = true`，此时中间态是「上千个目录全展开」。
+- **根因**：抑制刷新是一个布尔开关而非嵌套计数。同一层 API 既提供给单次调用（`addFiles` 自带批处理），也被外层批量复用，内层 `finally` 无条件清零，导致外层批量中途放行刷新，而放行时刻的树正是最贵的形态。
+- **解法**：`FFileTree` 把 `batching` 换成 `batchDepth` 计数：`batch()` 进入 +1、`finally` −1，只有回到 0 才 `refresh()`；`refresh()` 判据改 `batchDepth > 0`；`addFiles()` / `addFolders()` 改为复用 `batch(...)`，不再自己开关标志。于是 `setWorkspace` 的「清空 → 加文件 → 加目录 → 排序 → 只展开顶层」全程零渲染，结束时只建一次可见行。
+- **验证**：新增 `FFileTreeBatchTest.nestedBatchRendersOnlyOnce`：外层 batch 里 `addFiles` / `addFolders` / `sort` / `collapseAll` 之后 `visibleRowCount()` 必须仍为 0，结束后一次渲染出最终树（200 文件 / 20 目录的样例）。定向 `FFileTreeBatchTest,WorkspacePanelViewTest,WorkspaceModelMapperTest` 7 项通过。同一探针同数据复测：`setWorkspace` **1967ms → 139ms**（文件树模型构建 + 末次渲染；另测得首轮 `applyCss` 266ms、`layout` 89ms 属首帧样式 / 布局成本，探针场景无样式表，仅供参考）。启动链路其余 FX 开销（`Workbench` 构造约 520ms、首帧 `applyCss + layout` 约 380ms）都发生在窗口显示前，不构成可见的流光停顿。
+- **教训**：抑制类开关（批量、静音、事务、重入保护）一律用计数或栈支持嵌套，不要用布尔——内层 API 的 `finally` 会把外层保护拆掉，而失败时刻正是最贵的那一帧。性能问题必须打点：先量「最终可见工作量」和「耗时」是否匹配，不匹配就去找中途重复；本例最终 169 行却花了 2 秒，一眼就能看出是重复渲染而不是行数太多。
+
+## HB-074 恢复时丢弃回放增量的判据跨线程读 FX 私有标记
+
+- **类型**：跨线程共享可变状态缺可见性保证（非 `volatile` 布尔）+ 判据时序不严谨。
+- **现象**：常规操作下不可见；理论后果两种：① 服务回调线程长期读到陈旧的 `true`，恢复结束后新回合的首批正文分片被当成回放丢掉（消息缺开头）；② 读到陈旧 `false`，回放增量继续入队，再被 FX 侧丢一次（只浪费队列）。
+- **排查过程**：`SessionController.enqueueEvent` 运行在 ACP 回调线程，读 `localHistoryRestored`（只在 FX 线程写）与 `closed`（同样只在 FX 线程写，且都不是 `volatile`）决定是否丢弃回放增量；`isDiscardedReplay` 覆盖 TextChunk / ThoughtChunk / ToolUpdated / UserMessageChunk。读代码同时确认：写侧（`applyLocalSnapshot` / `HistoryLoaded` / `finish` / `fail`）全部在 FX 线程，但没有任何发布手段保证回调线程能看到。
+- **根因**：把「界面已经展示了本地快照」这个 FX 线程状态直接当生产侧过滤条件，既没有可见性保证，也没有把「什么时候读才安全」写清楚。
+- **解法**：`localHistoryRestored` / `sending` / `closed` 三个跨线程字段改 `volatile`；丢弃条件改为 `localHistoryRestored && !sending && isDiscardedReplay(event)`，并在注释里写明时序依据——实时回合的事件一定产生于 `sending = true` 之后，而过滤在每个事件产生之后才读标记，所以「已展示本地历史 + 无在途提示词」只可能是回放增量。这样长回放仍不逐条入队（保留原性能优化），又不会误丢实时输出。
+- **验证**：`SessionActivityPhaseTest`(3) / `SessionChromeStatusTest`(2) / `SessionFrameDrainTest`(1) / `SessionRestoreStateTest`(3) / `SessionSnapshotTest`(2) / `SessionSubagentStatusTest`(2) / `SessionToolMergeTest`(5) 共 18 项通过；并发可见性无法在单测里稳定复现，未新增专门测试，改用注释固化时序前提。
+- **教训**：跨线程共享的「UI 状态」必须显式声明可见性；凡是靠布尔标记过滤跨线程事件，都要能说清「读取发生在事件产生之后、写入发生在合法来源出现之前」，说不清就收窄判据（如再加 `!sending`）把不可证的时间窗关掉。
+
+## HB-071 实时工具段收尾后，迟到更新回不到屏幕（行内一直停在 Running）
+
+- **类型**：展示模型与视图节点缺登记（实时节点走了旁路渲染，没进 `toolGroups` 映射）。
+- **现象**：一个工具行（尤其是子代理 / 长命令）在正文之后才到达终态；底部状态已经落 Ready，行内却还是 Running、流光不停，直到下一次整表重建（切会话 / 重开页签）才恢复。
+- **排查过程**：一次性 JUnit 探针在 JavaFX 线程按真实顺序驱动 `updateToolSegment(RUNNING)` → `endToolSegment()` → `updateToolMessage(settled, COMPLETED)`，输出 `PROBE3 updateToolMessage=false`。顺读代码确认：`ConversationView.toolGroups` 只在 `renderMessage()` 里登记（历史 / 整表重建路径）；实时段由 `updateToolSegment()` 直接 `appendThread(new ToolGroupView())`，从不登记；`SessionController.closeToolSegment()` 事后才创建 `ChatMessage`，也没有任何绑定动作。于是 `refreshToolSegment()` 调 `updateToolMessage()` 时按 `null` 节点返回 `false`，更新被静默丢弃（只改了 `items` 里的模型）。
+- **根因**：同一类工具行有两条渲染路径（整表渲染 / 实时增量），只有前者建立了「消息 → 节点」映射；收尾时没有把实时节点补登记，迟到更新便无处可写。返回 `false` 的设计本意是「没有节点就忽略、不重建整表」，正好把这个缺口吞成静默失败。
+- **解法**：① `ConversationView` 新增 `bindToolSegment(ChatMessage)`，把当前实时段节点登记到 `toolGroups`（回放批处理 / 无段时安全跳过）；② `SessionController.closeToolSegment()` 重排为「构造消息 → `bindToolSegment` → `endToolSegment()` → 按 `toolSegmentIndex` 插回 `items`」，保证绑定的是收尾前那个节点；③ 顺带修四处同源的视图状态复位缺口：`endStreaming()` 清掉 `streamingBlocks`（删掉空 `if`，块表必须随正文一起清）、`showEmpty()` / `leaveEmptyState()` / `setContent()` 补 `questionNode = null`、`setContent()` 补 `toolGroups.clear()`，避免旧指针指向已摘下的节点；④ `resolveApproval` / `resolveQuestion` 收尾时若另一类请求仍在等用户，保留其等待态（`WAITING_QUESTION` / `WAITING`），不再无条件写 RUNNING / IDLE。
+- **验证**：`ConversationToolSegmentTest.realtimeToolSegmentAcceptsLateUpdate` 断言「实时段 → bind → endToolSegment 之后 `updateToolMessage` 返回 true」；定向 `MarkdownParserTest,ConversationToolSegmentTest`（16 项）与 `ConversationHistoryReplayTest,ConversationActivityTest,ToolGroupMotionTest,SessionChromeStatusTest`（28 项）全通过。真机子代理收尾待用户确认。
+- **教训**：只要同一类内容有「整表渲染」和「实时增量」两条路径，就必须在收尾处把两种路径的模型与节点对齐；`update*` 返回 `false` 这类「找不到就忽略」的约定要配一条回归测试，否则缺口永远静默。缓存指针（节点 / 块表 / 映射）在空态与整表替换时都要显式清，不能指望后续路径兜底。
+
+## HB-072 无序列表项的缩进续行被拆成独立段落
+
+- **类型**：解析判据用错维度（拿有序序号当「可续写」判据）。
+- **现象**：Agent 输出的多行列表项（缩进续行）在会话里变成「列表项 + 紧随其后的普通段落」，缩进被 `strip()` 吃掉，看起来像列表被打断。
+- **排查过程**：探针 `MarkdownParser.parse("- item one\n  continued line")` 得到 `[ListItem("item one"), Paragraph("continued line")]`；读代码发现续行合并条件写的是 `orderedCounter > 0`——只有有序列表才会把 `orderedCounter` 置真，无序列表项永远是 0，于是续行落进段落缓冲。
+- **根因**：把「上一块是可续写的列表项」这件事编码成了一个只对有序列表成立的数值状态，漏掉了无序列表。
+- **解法**：`parse()` 用 `boolean listContinuation` 取代 `orderedCounter`：围栏 / 空行 / 标题都置 false，无序与有序列表项行都置 true；续行条件改为 `last instanceof MarkdownBlock.ListItem item && listContinuation`。空行仍然打断续写，段落后文本不会被粘进上一项。
+- **验证**：`MarkdownParserTest.unorderedListContinuationJoinsItem`（并入上一项）与 `blankLineEndsListContinuation`（空行后的文本另起段落）锁定两个方向；`MarkdownParserTest` 13 项全通过。
+- **教训**：状态变量要按「语义」命名和取值（能不能续写），不要借用另一个维度的数值（第几个有序项）顺便表达；语义化的判据更难写错，也更容易被测试表达。
+
+## HB-073 围栏代码块首行为空行时被吞掉
+
+- **类型**：用长度代替位置做「首行」判据。
+- **现象**：以空行开头的代码块（脚本、diff、YAML 常见）渲染后首行空行消失，代码整体上移一行。
+- **排查过程**：探针 `MarkdownParser.parse("```\n\nx\n```")` 得到 `code = "x"`，期望 `"\nx"`；`readFence()` 用 `code.length() > 0` 判断「不是首行才补换行」，首行为空行时 `append` 之后长度仍是 0，第二行就不会补 `\n`。
+- **根因**：把「已经写过一行」编码成「缓冲区非空」，空行让长度判据失效。
+- **解法**：`readFence()` 改用 `boolean firstLine` 显式记录位置，`if (!firstLine) code.append('\n')` 后再 `firstLine = false`；首行为空行也原样保留。
+- **验证**：`MarkdownParserTest.fencedBlockKeepsLeadingBlankLine` 断言 `code() == "\nx"`；同文件 13 项全通过。
+- **教训**：判断「第几行 / 是否首项」只能用位置计数，不能用累积内容的长度——空行、空元素都会让长度判据失真。
+
 ## HB-070 列表圆点与正文不在同一基线上（Label 触发符号字体回退）
 
 - **类型**：字体回退导致基线 / 行盒不一致 + CSS 属性用错对象。
