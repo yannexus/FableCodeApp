@@ -338,6 +338,8 @@ public final class I18nKeys {
     public static final String UI_CHAT_PLACEHOLDER_WAITING = "ui.chat.placeholder_waiting";
     /** 输入器占位：历史回放中。 */
     public static final String UI_CHAT_PLACEHOLDER_RESTORING = "ui.chat.placeholder_restoring";
+    /** 输入器占位：历史会话的 Agent 已被删除 / 禁用，要求手选。 */
+    public static final String UI_CHAT_PLACEHOLDER_AGENT_UNAVAILABLE = "ui.chat.placeholder_agent_unavailable";
     /** 输入器可访问名称（与占位文案分开，避免占位消失后失去名称）。 */
     public static final String UI_CHAT_INPUT_LABEL = "ui.chat.input_label";
     /** 只有图片、没有文字时的会话标题 / 活动摘要。 */
@@ -973,6 +975,8 @@ public final class I18nKeys {
     public static final String UI_SESSION_CREATED = "ui.session.created";
     /** 会话头部：未连接 Agent 时的芯片/名称占位。 */
     public static final String UI_SESSION_AGENT_UNKNOWN = "ui.session.agent_unknown";
+    /** 会话头部 / 列表：历史会话的 Agent 已被删除或禁用。 */
+    public static final String UI_SESSION_AGENT_UNAVAILABLE = "ui.session.agent_unavailable";
 
     // ---- 输入器补充 ----
     /** 输入器：Agent 选择器标题。 */

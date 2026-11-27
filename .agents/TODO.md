@@ -13,6 +13,26 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-27 · 提问块去噪 / 等待文案省略号 / Git 完整路径 / 结果行居中
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §7.1 / §7.4 改为「提问正文只逐字段渲染、结果行垂直居中且空副标题不占行」；§8.1 改为「文件名 + 完整目录路径」；`design/ui-prototype.html` 的 `.git-file .dir` 同步完整路径；`.mem/DOC-REVISIONS.md` 两条留档。
+- [x] 提问块：`QuestionView.body()` 删除整体 `request.question()` 文案，只渲染字段（Agent 的 elicitation message 常为 `Questions` 之类冗余标签）。
+- [x] 结果行居中：`QuestionView.result()` / `ApprovalView.result()` 副标题为空时不创建 Label（空 Label 仍有行高）；结果行 `FFlex` 加 `fillCrossAxis(false)`，让标题按自身高度垂直居中（默认交叉轴拉伸会填满子节点、抵消 `align(CENTER)`）。
+- [x] 等待文案：`ui.agent.status.waiting_question` / `ui.session.waiting_question` / `ui.chat.composer_question` 两份 bundle 统一改为 `Waiting for your answer…`。
+- [x] Git 路径：`WorkbenchModel.GitChange.directory()` 返回相对仓库根的完整父目录（原为最后一级目录）；`GitPanelView` 行挂完整路径 tooltip。
+- [x] 回归：`QuestionViewTest` 新增 2 项（提问文案不渲染、空副标题时标题垂直居中）；新增 `GitChangeTest`（完整路径、根目录文件空串）；`ConversationActivityTest` / `WorkspaceModelMapperTest` / `WorkbenchGitChromeTest` / `I18nTest` / `SessionChromeStatusTest` / `SessionActivityPhaseTest` 通过。
+- [ ] 真机走查：真实 question 工具（elicitation / CodeBuddy）看提问块与结果行；审批结果行单行 / 双行两种；Git 面板长路径横向滚动与 tooltip；100 / 125 / 150% 缩放与浅色主题。
+
+## 2026-11-27 · 历史会话 Agent 不可用 + Shell runner 纳入 Save
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.3 新增「历史会话的 Agent 已被删除 / 禁用」、§9.2 改 Command runner 为草稿语义；`docs/DESIGN.md` §6.3 / §9.2 同步；`.mem/DOC-REVISIONS.md` 两份文档各留一条（理由 / 权衡 / 日期）。
+- [x] 恢复：`Workbench.agentIdOf()` 只认仍启用的 Agent；历史打开时记录名非空但解析不到 id → `SessionController.restoreUnavailable()`（不建 `session/load`，只展示本地快照，无快照直接落 IDLE；`agentSelectionRequired` 丢弃构造期预加载事件并拦住 `send` / `enqueue`）。
+- [x] 展示与解除：`SessionPane.markAgentUnavailable()` / `clearAgentUnavailable()`——芯片 / Details 显示 `Agent unavailable`，占位 `Select an agent to continue…`，Send / Queue 禁用；`setAgents` 不再自动填第一个 Agent，用户手选后解除。左栏列表由 `Workbench.sessionAgentLabel()` 同样映射，不改索引原值。
+- [x] runner：`SettingsPane.stageCommandRunner()`（Browse / Clear）只改草稿；`Save changes` 在 Agent 保存成功后 `persistCommandRunner()` 落盘，失败分区报错并保留未保存；`Cancel` 回滚到 `savedCommandRunner`；未保存状态按 Agent 草稿 + runner 值重算。
+- [x] i18n：新增 `ui.session.agent_unavailable`、`ui.chat.placeholder_agent_unavailable`（`I18nKeys` + 两份 `messages*.properties`）。
+- [x] 测试：新增 `SessionPaneAgentUnavailableTest`（2 项）、`SettingsPaneCommandRunnerTest`（2 项）；连同键位 13 项、会话 / 工作台 / i18n 回归 51 项全部通过。
+- [ ] 真机走查：删除 / 禁用 Agent 后打开该历史会话（有快照 / 无快照两种）→ 芯片与列表显示 `Agent unavailable`、Send 禁用；手选新 Agent 后恢复正常发送；设置页 Browse / Clear → Save / Cancel 与落盘失败提示；100 / 125 / 150% 缩放与浅色主题。
+
 ## 2026-11-27 · 启动即空态 + 预加载恢复 + 删除 Agent 清芯片
 
 - [x] 设计先行：`docs/DESIGN.md` §6.3「会话连接与预加载」、`docs/UI_DESIGN.md` §3.4 空态行 / §6.3 加载态触发；`.mem/DOC-REVISIONS.md` 两份文档各留一条（并标注被取代的上一版条目）。
@@ -36,7 +56,7 @@
 - [x] 拆壳：`app/.../runtime/PlatformCommandResolver.java` 命中 Windows `.cmd` / `.bat` 时解析 npm shim 的 exe 目标（展开 `%~dp0` / `%dp0%`、校验存在），直接执行 exe；拆不出回退 `cmd.exe /d /c`。
 - [x] runner：`AppSettings` 增顶层 `commandRunner`（`withCommandRunner` + 各 `withX` 透传）；`AcpLaunchSpec` 增 `commandRunner`；`AcpProcessManager.start` 传给解析器；`AcpClient.launch` 增带 runner 重载；`AcpSessionService` 增带 `Supplier<String>` 生产构造；`SessionController` 注入 `SettingsRuntime.current().commandRunner()`。
 - [x] 解释器分派：按文件名推断类型（pwsh / powershell → `-NoProfile -File` + 同名 `.ps1` 壳；cmd 类 → `/d /c`；POSIX shell → 同名无扩展名 sh 壳）；批处理只有 `cmd.exe` 能解释，无对应壳时回退 `cmd.exe`。
-- [x] 设置页：`SettingsPane` Agents 页新增「Command runner」分区（只读路径框 + `Browse...` 文件选择框 + `Clear`），选中即落盘、失败就地报错；`Workbench.saveCommandRunner` 走 `SettingsRuntime.remember`。
+- [x] 设置页：`SettingsPane` Agents 页新增「Command runner」分区（只读路径框 + `Browse...` 文件选择框 + `Clear`），~~选中即落盘、失败就地报错~~（已由同日「历史会话 Agent 不可用 + Shell runner 纳入 Save」改为草稿 + Save changes 语义）；`Workbench.saveCommandRunner` 走 `SettingsRuntime.remember`。
 - [x] i18n：`I18nKeys` 新增 9 个 `ui.settings.agents.runner*` 键，两份 `messages*.properties` 同步。
 - [x] 回归：`PlatformCommandResolverTest` 由 1 项增至 8 项；`SettingsStoreTest` 增 1 项往返断言；定向 37 项（resolver / settings / i18n / css）通过。
 - [x] 真机探针：本机 npm 版 opencode 的解析结果由 `cmd.exe /d /c opencode.cmd acp` 变为 `opencode.exe acp`，cmd.exe 中间进程消失。

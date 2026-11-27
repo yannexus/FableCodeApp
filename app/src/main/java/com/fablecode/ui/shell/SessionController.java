@@ -147,6 +147,9 @@ final class SessionController {
     /** 是否正在恢复历史会话（回放期间禁止发送 / 停止）。 */
     private boolean restoring;
 
+    /** 历史会话记录的 Agent 已被删除 / 禁用：恢复只展示本地快照，发送需先手选 Agent。 */
+    private boolean agentSelectionRequired;
+
     /**
      * 本次恢复是否已经展示了本地历史；ACP 回放只恢复连接，不再构建显示模型。
      *
@@ -470,6 +473,9 @@ final class SessionController {
         if (isBusy()) {
             return;
         }
+        // 用户已手选一个当前启用的 Agent：解除「Agent unavailable」闸门并允许重新预加载。
+        agentSelectionRequired = false;
+        pane.clearAgentUnavailable();
         // 用户主动换 Agent：解除恢复记录的固定，后续 Started 以真实启动的 Agent 为准。
         restoredAgentName = "";
         pane.setModelOptions(List.of(), "");
@@ -585,6 +591,53 @@ final class SessionController {
     }
 
     /**
+     * 恢复历史会话，但记录里的 Agent 已被删除 / 禁用：只展示本地快照，不建立 ACP 连接。
+     *
+     * <p>ACP 会话与 Agent 绑定，换 Agent 无法复用旧上下文；因此这里不调 {@code session/load}，
+     * 而是把页签落到空闲态并要求用户先手选一个当前启用的 Agent。没有本地快照时直接收尾，
+     * 不让界面停在 Connecting。</p>
+     *
+     * @param sessionId 会话 ID
+     */
+    void restoreUnavailable(String sessionId) {
+        if (sending || restoring || sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        agentSelectionRequired = true;
+        restoring = true;
+        stoppedAfterTerminal = false;
+        pendingTerminal = false;
+        // 恢复历史 = 新的会话上下文：旧队列不再适用。
+        clearQueue();
+        restoredAgentName = "";
+        localHistoryRestored = false;
+        localHistoryRendered = false;
+        deferredRestoreItems.clear();
+        transcriptSessionId = sessionId.trim();
+        lastPrompt = "";
+        activeApproval = null;
+        activeQuestion = null;
+        resetToolModel();
+        items.clear();
+        pane.setSessionId(sessionId);
+        pane.markAgentUnavailable();
+        // 构造期预加载的默认 Agent 芯片全部作废；Events 也会在 onEvent 入口被丢弃。
+        pane.clearAgentConfig();
+        pane.setComposerLoading(false);
+        pane.setRestoring(true);
+        pane.setItems(items);
+        pane.conversation().beginHistoryReplay();
+        pane.setState(WorkbenchModel.SessionState.CONNECTING);
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
+        if (transcriptStore == null || !transcriptStore.exists(transcriptSessionId)) {
+            // 没有本地快照可展示：直接落空闲态，芯片保持 Agent unavailable，等用户手选。
+            finishRestoreView();
+            return;
+        }
+        loadLocalSnapshot(transcriptSessionId);
+    }
+
+    /**
      * 后台读取本地快照；命中后回到 FX 线程替换回放模型。
      *
      * <p>长会话快照可达数百 KB，JSON 解析放在专用线程，避免打开会话的瞬间阻塞界面。</p>
@@ -649,7 +702,7 @@ final class SessionController {
      * @param payload 输入载荷
      */
     private void send(ComposerPayload payload) {
-        if (payload == null || payload.isEmpty()) {
+        if (agentSelectionRequired || payload == null || payload.isEmpty()) {
             return;
         }
         if (sending || restoring || pendingTerminal) {
@@ -668,7 +721,7 @@ final class SessionController {
      * @return true 表示已接收；队列已满 / 恢复中 / 空载荷返回 false
      */
     private boolean enqueue(ComposerPayload payload) {
-        if (payload == null || payload.isEmpty() || restoring || queue.isFull()) {
+        if (agentSelectionRequired || payload == null || payload.isEmpty() || restoring || queue.isFull()) {
             return false;
         }
         // 边界：界面已经落回空闲 / 失败时点 Queue 等同于立即发送，不把消息留在队列里。
@@ -1117,6 +1170,9 @@ final class SessionController {
      */
     void onEvent(AcpSessionService.Event event) {
         if (closed) return;
+        // 历史会话的 Agent 已被删除时，构造期预加载的默认 Agent 事件（Started / Models / Failed）
+        // 不代表用户选择，不能让它们覆盖「Agent unavailable」或清掉已回填的会话 id。
+        if (agentSelectionRequired) return;
         switch (event) {
             case AcpSessionService.Event.Started started -> {
                 pane.setImageAttachmentsSupported(service.supportsImagePrompt());

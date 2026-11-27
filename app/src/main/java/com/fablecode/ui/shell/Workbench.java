@@ -1490,11 +1490,20 @@ public final class Workbench extends StackPane {
               record.id(), e.getClass().getSimpleName());
         }
       }
+      String recordedAgent = record == null ? session.agent() : record.agent();
+      String agentId = agentIdOf(recordedAgent);
+      boolean agentUnavailable = record != null
+          && recordedAgent != null && !recordedAgent.isBlank() && agentId.isBlank();
       SessionPane pane = openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-          List.of(), stateOf(session.id()), session.agent());
+          List.of(), stateOf(session.id()), agentUnavailable ? "" : recordedAgent);
       SessionController controller = controllerOf(pane);
       if (preview.isBlank() && record != null && controller != null) {
-        controller.restore(record.id(), agentIdOf(record.agent()), record.agent());
+        if (agentUnavailable) {
+          // 记录里的 Agent 已被删除 / 禁用：只展示本地快照并要求用户手选，不用默认 Agent 顶替。
+          controller.restoreUnavailable(record.id());
+        } else {
+          controller.restore(record.id(), agentId, recordedAgent);
+        }
       }
     });
 
@@ -2097,11 +2106,31 @@ public final class Workbench extends StackPane {
       return "";
     }
     for (Agent agent : configuredAgents) {
-      if (agent.name().equalsIgnoreCase(displayName)) {
+      // 只有仍存在且启用的 Agent 才算「可用」：历史记录里的 Agent 被删除或禁用后
+      // 不能再静默拿默认 Agent 顶替，恢复时要显式要求用户手选。
+      if (agent.enabled() && agent.name().equalsIgnoreCase(displayName)) {
         return agent.id();
       }
     }
     return "";
+  }
+
+  /**
+   * 会话列表行 / 历史恢复时展示的 Agent 文案。
+   *
+   * <p>记录里的 Agent 已被删除或禁用时返回统一的 {@code Agent unavailable}，
+   * 不再把已不存在的名字留在列表里造成歧义。</p>
+   *
+   * @param recordedName 会话记录里的 Agent 显示名
+   * @return 展示文案；记录本身为空时返回空串
+   */
+  private String sessionAgentLabel(String recordedName) {
+    if (recordedName == null || recordedName.isBlank()) {
+      return "";
+    }
+    return agentIdOf(recordedName).isBlank()
+        ? I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE)
+        : recordedName;
   }
 
   /**
@@ -2838,7 +2867,7 @@ public final class Workbench extends StackPane {
       if (record == null) {
         continue;
       }
-      String agent = record.agent();
+      String agent = sessionAgentLabel(record.agent());
       String title = record.title().isBlank()
           ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title();
       sessionsView.update(sessionId, new Session(sessionId, title, agent,
@@ -2916,7 +2945,7 @@ public final class Workbench extends StackPane {
       sessionRecords.put(record.id(), record);
       sessions.add(new Session(record.id(),
           record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
-          record.agent(),
+          sessionAgentLabel(record.agent()),
           SessionTimeFormat.relative(now, record.updatedAt()),
           stateOf(record.id())));
     }

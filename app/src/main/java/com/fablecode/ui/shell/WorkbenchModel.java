@@ -129,18 +129,13 @@ public final class WorkbenchModel {
     }
 
     /**
-     * 次级目录（父目录的最后一段，原型 {@code .git-file .dir}）。
+     * 完整父目录路径（原型 {@code .git-file .dir}），保留全部包层级。
      *
-     * @return 目录名；没有目录时为空串
+     * @return 相对仓库根的父目录路径；文件位于根目录时为空串
      */
     public String directory() {
       int slash = path.lastIndexOf('/');
-      if (slash < 0) {
-        return "";
-      }
-      String parent = path.substring(0, slash);
-      int previous = parent.lastIndexOf('/');
-      return previous < 0 ? parent : parent.substring(previous + 1);
+      return slash < 0 ? "" : path.substring(0, slash);
     }
   }
 

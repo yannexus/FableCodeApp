@@ -1,5 +1,23 @@
 # FableCode 交接报告
 
+## 提问块去噪 + 等待文案省略号 + Git 完整路径 + 结果行居中（2026-11-27）
+
+- 需求：① 行内提问块不再显示多余的 `Questions` 标签；② 底部活动行 `Waiting for your answer` 补省略号；③ Git 面板文件行显示完整目录路径；④ 审批 / 提问结果行文字垂直居中。
+- 提问块：`QuestionView.body()` 删除整体 `request.question()`，只逐字段渲染（Agent 的 elicitation message 常与字段标题重复）。
+- 结果行：副标题为空时不创建空 Label；结果行 `FFlex` 加 `fillCrossAxis(false)`（默认交叉轴拉伸会填满子节点、抵消 `align(CENTER)`），单行标题按自身高度居中。`QuestionView.result()` 与 `ApprovalView.result()` 同步。
+- 等待文案：三个 `Waiting for your answer` key（活动行 / 会话列表 / 输入器）两份 bundle 统一加 `…`。
+- Git 路径：`GitChange.directory()` 返回相对仓库根的完整父目录；`GitPanelView` 行挂完整路径 tooltip；原型 `.git-file .dir` 同步。
+- 验证：`QuestionViewTest` 新增 2 项、新增 `GitChangeTest` 2 项；`ConversationActivityTest` / `WorkspaceModelMapperTest` / `WorkbenchGitChromeTest` / `I18nTest` / `SessionChromeStatusTest` / `SessionActivityPhaseTest` 全部通过。
+- 未覆盖：真机走查（真实 question 工具、审批结果单行 / 双行、Git 长路径横向滚动与 tooltip）；浅色主题与三档缩放未验。未提交 / 未推送。
+
+## 历史会话 Agent 不可用 + Shell runner 纳入 Save（2026-11-27）
+
+- 需求：① 历史 session 使用的 Agent 被删除 / 禁用后，恢复时仍显示旧 Agent 名造成歧义；② 设置页 Shell runner 选中即落盘，不点 Save changes，与同页其它设置不一致。用户确认：显示 `Agent unavailable` 并要求手选；runner 改为跟 Save changes 一致。
+- Agent 不可用：`Workbench.agentIdOf()` 只认仍启用的 Agent；恢复时解析不到 id 则调 `SessionController.restoreUnavailable()`——不建 `session/load`，只走本地快照展示（无快照直接落 IDLE），`agentSelectionRequired` 丢弃构造期预加载事件并拦住发送。`SessionPane` 新增 `markAgentUnavailable()` / `clearAgentUnavailable()`：芯片 / Details 显示 `Agent unavailable`，输入框占位 `Select an agent to continue…`，Send / Queue 禁用；用户手选当前 Agent 后恢复。左栏列表由 `sessionAgentLabel()` 同样映射为 `Agent unavailable`。
+- runner：`SettingsPane.stageCommandRunner()` 只改草稿并点亮 unsaved；`Save changes` 在 Agent 配置保存成功后 `persistCommandRunner()` 落盘，失败显示分区错误并保留可重试；`Cancel` 回滚到 `savedCommandRunner`。未保存状态按 Agent 草稿 + runner 实际值重算。
+- 验证：新增 `SessionPaneAgentUnavailableTest` 2 项、`SettingsPaneCommandRunnerTest` 2 项；连同键位测试 13 项及会话 / 工作台 / i18n 回归 51 项全部通过。
+- 未覆盖：真机走查（删除 Agent 后恢复、无本地快照、手选新 Agent；设置页 Browse / Clear / Save / Cancel 与失败提示）；浅色主题与三档缩放未验。未提交 / 未推送。
+
 ## 启动即空态 + 预加载恢复 + 删除 Agent 清芯片（2026-11-27）
 
 - 背景：上一轮「空会话页懒连接」把模型 / 思考强度 / 权限列表一并搞没了（输入器只剩 Agent 芯片），用户不接受；同时发现删除 Agent 后旧 Agent 的模型 / 权限 / 思考强度仍挂在输入器上。

@@ -225,12 +225,16 @@ public final class ApprovalView extends VBox {
     String subText = result.target().isBlank()
         ? result.toolName()
         : result.toolName() + " \u00b7 " + result.target();
-    Label sub = new Label(subText);
-    sub.getStyleClass().add("fx-approval-result-sub");
+    VBox text = new VBox(1, title);
+    // 副标题为空时不占行：空 Label 仍有行高，会把单行标题顶到行上半部。
+    if (!subText.isBlank()) {
+      Label sub = new Label(subText);
+      sub.getStyleClass().add("fx-approval-result-sub");
+      text.getChildren().add(sub);
+    }
 
-    VBox text = new VBox(1, title, sub);
-
-    FFlex row = FFlex.row().gap(10).align(FFlex.Align.CENTER);
+    // 关闭交叉轴拉伸，否则文字容器被填满高度、align(CENTER) 失效，标题会贴在行上半部。
+    FFlex row = FFlex.row().gap(10).align(FFlex.Align.CENTER).fillCrossAxis(false);
     row.add(mark, text, FFlex.spacer());
     row.getStyleClass().add("fx-approval-result");
     if (neutral) {

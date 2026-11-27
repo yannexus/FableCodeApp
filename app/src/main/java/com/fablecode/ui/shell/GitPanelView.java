@@ -15,6 +15,7 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Priority;
@@ -325,6 +326,8 @@ public final class GitPanelView extends VBox {
     row.getStyleClass().addAll("fx-git-file", "fx-git-file-" + statusKey);
     row.setUserData(change.path());
     row.setFocusTraversable(true);
+    // 目录已展示完整父路径；超长时仍可用 tooltip 查看仓库内完整路径。
+    Tooltip.install(row, new Tooltip(change.path()));
 
     // 与左侧文件树一致：单击选中（hover / selected 底色由 panels.css 给），双击 / Enter 打开。
     row.setOnMouseClicked(event -> {

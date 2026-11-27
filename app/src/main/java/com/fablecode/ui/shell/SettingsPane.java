@@ -169,6 +169,9 @@ public final class SettingsPane extends HBox {
   /** 命令行解释器保存回调；返回 false 表示落盘失败。 */
   private java.util.function.Predicate<String> commandRunnerSaver;
 
+  /** 最近一次成功保存的 Shell runner；Cancel 与未保存判断都以它为准。 */
+  private String savedCommandRunner = "";
+
   /** 配置来源徽标。 */
   private final FBadge sourceBadge = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER),
       FBadge.Variant.USER);
@@ -397,7 +400,7 @@ public final class SettingsPane extends HBox {
     FButton browse = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_BROWSE));
     browse.setOnAction(event -> chooseCommandRunner());
     FButton clear = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_CLEAR));
-    clear.setOnAction(event -> applyCommandRunner(""));
+    clear.setOnAction(event -> stageCommandRunner(""));
 
     FFlex control = FFlex.row().gap(6).align(FFlex.Align.CENTER);
     control.add(commandRunnerField, browse, clear);
@@ -438,29 +441,22 @@ public final class SettingsPane extends HBox {
     if (chosen == null) {
       return;
     }
-    applyCommandRunner(chosen.getAbsolutePath());
+    stageCommandRunner(chosen.getAbsolutePath());
   }
 
   /**
-   * 保存命令行解释器路径；失败时在分区里就地报错。
+   * 暂存命令行解释器路径；真正落盘由页脚 {@code Save changes} 统一完成。
    *
    * @param value 解释器路径；空串表示用平台默认
    */
-  private void applyCommandRunner(String value) {
+  void stageCommandRunner(String value) {
     String next = value == null ? "" : value.trim();
-    if (commandRunnerSaver != null && !commandRunnerSaver.test(next)) {
-      if (commandRunnerError != null) {
-        commandRunnerError.setText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_SAVE_FAILED));
-        commandRunnerError.setVisible(true);
-        commandRunnerError.setManaged(true);
-      }
-      return;
+    if (commandRunnerField != null) {
+      commandRunnerField.setText(next);
     }
-    if (commandRunnerError != null) {
-      commandRunnerError.setVisible(false);
-      commandRunnerError.setManaged(false);
-    }
-    setCommandRunner(next);
+    hideRunnerError();
+    // 与 Agent 草稿共用同一套未保存提示；改回已保存值时不会误点亮 Save。
+    markDirty();
   }
 
   /**
@@ -473,8 +469,75 @@ public final class SettingsPane extends HBox {
       return;
     }
     String next = value == null ? "" : value.trim();
+    savedCommandRunner = next;
     commandRunnerField.setText(next);
     commandRunnerField.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_DEFAULT));
+    hideRunnerError();
+  }
+
+  /**
+   * 当前编辑中的命令行解释器路径。
+   *
+   * @return 路径；空串表示平台默认
+   */
+  String runnerValue() {
+    if (commandRunnerField == null || commandRunnerField.getText() == null) {
+      return "";
+    }
+    return commandRunnerField.getText().trim();
+  }
+
+  /**
+   * 当前是否有未保存改动（Agent 草稿或 Shell runner）。
+   *
+   * @return true 表示页脚 Save 可用
+   */
+  boolean hasUnsavedChanges() {
+    return saveAgents != null && !saveAgents.isDisable();
+  }
+
+  /**
+   * 把草稿里的 Shell runner 落盘。
+   *
+   * @return false 表示写盘失败（分区下方已就地报错）
+   */
+  private boolean persistCommandRunner() {
+    String runner = runnerValue();
+    if (runner.equals(savedCommandRunner)) {
+      return true;
+    }
+    if (commandRunnerSaver == null) {
+      savedCommandRunner = runner;
+      hideRunnerError();
+      return true;
+    }
+    if (!commandRunnerSaver.test(runner)) {
+      showRunnerError();
+      return false;
+    }
+    savedCommandRunner = runner;
+    hideRunnerError();
+    return true;
+  }
+
+  /** 在 Shell runner 分区下方显示保存失败。 */
+  private void showRunnerError() {
+    if (commandRunnerError == null) {
+      return;
+    }
+    commandRunnerError.setText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_SAVE_FAILED));
+    commandRunnerError.setVisible(true);
+    commandRunnerError.setManaged(true);
+  }
+
+  /** 收起 Shell runner 分区的错误行。 */
+  private void hideRunnerError() {
+    if (commandRunnerError == null) {
+      return;
+    }
+    commandRunnerError.setText("");
+    commandRunnerError.setVisible(false);
+    commandRunnerError.setManaged(false);
   }
 
   /**
@@ -1003,10 +1066,12 @@ public final class SettingsPane extends HBox {
    *
    * <p>预览场景没有 saver：只清未保存状态，不写盘。</p>
    */
-  private void saveAgents() {
+  void saveAgents() {
     if (saver == null) {
       // 预览场景不落盘：把草稿当作已保存，只清状态
       saved = draft;
+      savedCommandRunner = runnerValue();
+      hideRunnerError();
       hideDirty();
       return;
     }
@@ -1023,6 +1088,11 @@ public final class SettingsPane extends HBox {
     switch (outcome) {
       case SAVED -> {
         saved = draft;
+        if (!persistCommandRunner()) {
+          // Agent 配置已保存，但 runner 写盘失败：保留未保存提示，让用户可以直接重试。
+          updateDirtyState();
+          return;
+        }
         clearError();
         setAgentsState("normal");
       }
@@ -1081,8 +1151,12 @@ public final class SettingsPane extends HBox {
   /**
    * 丢弃草稿：回到上次保存的内容。
    */
-  private void revertDraft() {
+  void revertDraft() {
     applyConfig(saved);
+    if (commandRunnerField != null) {
+      commandRunnerField.setText(savedCommandRunner);
+    }
+    hideRunnerError();
     hideDirty();
   }
 
@@ -1094,9 +1168,24 @@ public final class SettingsPane extends HBox {
       return;
     }
     clearError();
-    unsaved.setVisible(true);
-    unsaved.setManaged(true);
-    saveAgents.setDisable(false);
+    updateDirtyState();
+  }
+
+  /**
+   * 按草稿与已保存值重算未保存状态。
+   *
+   * <p>Agents 草稿与 Shell runner 共用这一份状态：改回已保存值时不误点亮 Save，
+   * 任一改动都会在页脚显示 unsaved 并放开 Save。</p>
+   */
+  private void updateDirtyState() {
+    if ("readonly".equals(agentsState)) {
+      return;
+    }
+    boolean forced = "dirty".equals(agentsState) || "invalid".equals(agentsState);
+    boolean dirty = forced || !draft.equals(saved) || !runnerValue().equals(savedCommandRunner);
+    unsaved.setVisible(dirty);
+    unsaved.setManaged(dirty);
+    saveAgents.setDisable(!dirty);
   }
 
   /**
@@ -1569,7 +1658,8 @@ public final class SettingsPane extends HBox {
     boolean readOnly = "readonly".equals(agentsState);
     // 「empty」是预览场景显式指定的空态；生产路径上删到最后一个 Agent 也要切空态
     boolean empty = "empty".equals(agentsState) || draft.agents().isEmpty();
-    boolean dirty = "dirty".equals(agentsState) || "invalid".equals(agentsState);
+    boolean dirty = "dirty".equals(agentsState) || "invalid".equals(agentsState)
+        || !draft.equals(saved) || !runnerValue().equals(savedCommandRunner);
     boolean checkOk = "check-ok".equals(agentsState);
     boolean checkFail = "check-fail".equals(agentsState);
 

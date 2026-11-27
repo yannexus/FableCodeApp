@@ -139,7 +139,10 @@ public final class QuestionView extends VBox {
   }
 
   /**
-   * 正文：提问文案 + 字段列表。
+   * 正文：只逐字段渲染。
+   *
+   * <p>不再单独展示整条提问文案：Agent 的 elicitation message 常与字段标题重复
+   * （例如只写 `Questions`），块标题已经表明这是一次提问，重复展示只会增加噪音。</p>
    *
    * @return 正文节点
    */
@@ -147,12 +150,6 @@ public final class QuestionView extends VBox {
     VBox body = new VBox();
     body.getStyleClass().add("fx-approval-body");
 
-    if (!request.question().isBlank()) {
-      Label question = new Label(request.question());
-      question.getStyleClass().add("fx-approval-question-text");
-      question.setWrapText(true);
-      body.getChildren().add(question);
-    }
     for (FieldUi ui : fieldUis) {
       body.getChildren().add(fieldRow(ui));
     }
@@ -346,12 +343,16 @@ public final class QuestionView extends VBox {
     title.getStyleClass().add("fx-approval-result-title");
 
     String subText = result.toolName();
-    Label sub = new Label(subText);
-    sub.getStyleClass().add("fx-approval-result-sub");
+    VBox text = new VBox(1, title);
+    // 副标题为空时不占行：空 Label 仍有行高，会把单行标题顶到行上半部。
+    if (!subText.isBlank()) {
+      Label sub = new Label(subText);
+      sub.getStyleClass().add("fx-approval-result-sub");
+      text.getChildren().add(sub);
+    }
 
-    VBox text = new VBox(1, title, sub);
-
-    FFlex row = FFlex.row().gap(10).align(FFlex.Align.CENTER);
+    // 关闭交叉轴拉伸，否则文字容器被填满高度、align(CENTER) 失效，标题会贴在行上半部。
+    FFlex row = FFlex.row().gap(10).align(FFlex.Align.CENTER).fillCrossAxis(false);
     row.add(mark, text, FFlex.spacer());
     row.getStyleClass().add("fx-approval-result");
     if (!answered) {

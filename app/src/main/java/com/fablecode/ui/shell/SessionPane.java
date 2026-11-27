@@ -321,6 +321,9 @@ public final class SessionPane extends VBox {
   /** Agent 名称（不翻译）。 */
   private String agentName = "";
 
+  /** 历史会话记录的 Agent 已被删除 / 禁用：芯片显示不可用，发送保持禁用直到用户手选。 */
+  private boolean agentUnavailable;
+
   /** 可选 Agent（来自 acp/acp.json；预览由 fixture 注入）。 */
   private List<WorkbenchModel.Agent> agents = List.of();
 
@@ -1231,7 +1234,8 @@ public final class SessionPane extends VBox {
     if (!sessionId.isBlank()) {
       detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_ID), sessionId));
     }
-    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_AGENT), agentName));
+    detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_AGENT),
+        agentUnavailable ? I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE) : agentName));
     if (!sessionCwd.isBlank()) {
       detailsPopover.addNode(detailsRow(I18n.get(I18nKeys.UI_SESSION_CWD), sessionCwd));
     }
@@ -1335,7 +1339,7 @@ public final class SessionPane extends VBox {
     // 没有工作区时不创建 ACP 会话，发送必须禁掉，避免 Agent 用错 cwd。
     // Agent / 模型 / 权限还在加载时也不能发：模式未确认就发送会落到默认档位。
     boolean canSend = workspaceReady && !restoring && !composerLoading && !modeChangePending
-        && !effortChangePending && (idle || failed);
+        && !effortChangePending && !agentUnavailable && (idle || failed);
     boolean showSend = !running || restoring;
     // 运行 / 等待中：始终并排显示 Queue（普通）+ Stop（危险）；空闲仍只有 Send。
     // 没有草稿时 Queue 保持原位但禁用，避免按钮随输入内容闪现 / 消失。
@@ -1344,7 +1348,7 @@ public final class SessionPane extends VBox {
         || !pendingImages.isEmpty() || !pendingFiles.isEmpty();
     boolean showQueue = running && !restoring;
     boolean canQueue = workspaceReady && !restoring && !composerLoading && !modeChangePending
-        && !effortChangePending && !queueFull && hasContent;
+        && !effortChangePending && !agentUnavailable && !queueFull && hasContent;
 
     send.setVisible(showSend);
     send.setManaged(showSend);
@@ -1482,15 +1486,17 @@ public final class SessionPane extends VBox {
     });
 
     // 会话头只显示 Agent 名：Working / Ready 等状态短语已移到会话底部活动行。
-    boolean hasAgent = !agentName.isBlank();
-    metaLabel.setText(agentName);
+    boolean hasAgent = agentUnavailable || !agentName.isBlank();
+    String agentLabel = agentUnavailable
+        ? I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE)
+        : (hasAgent ? agentName : I18n.get(I18nKeys.UI_SESSION_AGENT_UNKNOWN));
+    metaLabel.setText(agentLabel);
     metaLabel.setVisible(hasAgent);
     metaLabel.setManaged(hasAgent);
     // Agent 名保持默认灰色：运行状态只由左侧圆点表达，不给名字染色。
 
     // Agent / 模型使用占位文案；思考强度与模式只在 Agent 实际声明后显示。
     // 加载期间各芯片整体隐藏，由加载行独占左侧。
-    String agentLabel = hasAgent ? agentName : I18n.get(I18nKeys.UI_SESSION_AGENT_UNKNOWN);
     agentChip.setGraphic(chipContent(agentLabel, null));
     agentChip.setAccessibleText(agentLabel);
     agentChip.setVisible(!showLoading);
@@ -1524,15 +1530,17 @@ public final class SessionPane extends VBox {
 
     input.setPromptText(!workspaceReady
         ? I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)
-        : restoring
-            ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RESTORING)
-            : switch (state) {
-              case IDLE, FAILED -> agentName.isBlank()
-                  ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
-                  : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
-              case RUNNING, CONNECTING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
-              case WAITING, WAITING_QUESTION -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
-            });
+        : agentUnavailable
+            ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT_UNAVAILABLE)
+            : restoring
+                ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RESTORING)
+                : switch (state) {
+                  case IDLE, FAILED -> agentName.isBlank()
+                      ? I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER)
+                      : I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName);
+                  case RUNNING, CONNECTING -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_RUNNING);
+                  case WAITING, WAITING_QUESTION -> I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_WAITING);
+                });
 
     updateContextPresentation(showLoading);
   }
@@ -1622,11 +1630,42 @@ public final class SessionPane extends VBox {
     String next = name == null ? "" : name;
     boolean changed = !next.equals(agentName);
     agentName = next;
+    if (!next.isBlank()) {
+      // 程序化写入真实 Agent（恢复、删除后回落、预加载）即视为可继续使用。
+      agentUnavailable = false;
+    }
     rebuildDetails();
     updateComposer();
     if (changed) {
       onSessionMetaChanged.run();
     }
+  }
+
+  /**
+   * 标记当前会话记录的 Agent 已被删除 / 禁用。
+   *
+   * <p>清空旧 Agent 名与配置芯片，芯片显示 {@code Agent unavailable}；发送保持禁用，
+   * 直到用户从 Agent 选择器里手选一个当前启用的 Agent。</p>
+   */
+  public void markAgentUnavailable() {
+    agentUnavailable = true;
+    agentName = "";
+    rebuildDetails();
+    rebuildPickers();
+    updateComposer();
+  }
+
+  /**
+   * 解除「Agent 不可用」状态；用户选中新 Agent 后调用。
+   */
+  public void clearAgentUnavailable() {
+    if (!agentUnavailable) {
+      return;
+    }
+    agentUnavailable = false;
+    rebuildDetails();
+    rebuildPickers();
+    updateComposer();
   }
 
   /**
@@ -1645,7 +1684,7 @@ public final class SessionPane extends VBox {
    */
   public void setAgents(List<WorkbenchModel.Agent> values) {
     agents = values == null ? List.of() : List.copyOf(values);
-    if (agentName.isBlank()) {
+    if (agentName.isBlank() && !agentUnavailable) {
       agents.stream()
           .filter(WorkbenchModel.Agent::enabled)
           .findFirst()
@@ -1675,8 +1714,10 @@ public final class SessionPane extends VBox {
    * @param agent Agent
    */
   private void selectAgent(WorkbenchModel.Agent agent) {
+    agentUnavailable = false;
     agentName = agent.name();
     agentPopover.hide();
+    rebuildDetails();
     rebuildPickers();
     updateComposer();
     onSessionMetaChanged.run();

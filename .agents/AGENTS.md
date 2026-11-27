@@ -104,7 +104,7 @@
 | 有限宽度下自动换行与窗口测高 | 滚动容器声明 `getContentBias()=HORIZONTAL`，按传入宽度计算正文 `prefHeight(width)`；仅覆盖测高但不声明偏向仍可能收到 `-1` | 首显按单行高度量窗口，末行被视口裁掉并出现无必要的滚动条 | HB-042 |
 | `display:flex; gap` | `FFlex.gap(...)`（CSS `-fx-spacing` 同一通道）；旧容器用 HBox / VBox + `-fx-spacing`（**只在一处声明**） | Java 构造器与 CSS 双声明，实际值靠优先级决定 | D-017 附带 / 2026-11-18 |
 | `justify-content` | `FFlex.justify(START / CENTER / END / SPACE_BETWEEN / SPACE_AROUND / SPACE_EVENLY)`；旧 HBox 用 `setAlignment(Pos.*)` 的 hpos | 剩余空间分配错、尾部控件被推错位置 | 2026-11-18 |
-| `align-items:center` | `FFlex.align(Align.CENTER)`（逐子节点可 `setAlignSelf`）；旧容器用 `setAlignment(Pos.CENTER_LEFT / CENTER)` | 行内高低不齐 | 2026-11-18 |
+| `align-items:center` | `FFlex.align(Align.CENTER)`（逐子节点可 `setAlignSelf`），但 `FFlex` 默认 `fillCrossAxis=true`（等价 `fillHeight`），子节点被拉伸填满时对齐不生效，需 `.fillCrossAxis(false)`；旧容器用 `setAlignment(Pos.CENTER_LEFT / CENTER)` | 行内高低不齐；文字贴行上半部（结果行单行标题踩过） | 2026-11-18 / 2026-11-27 |
 | flex 中的空白占位 | `FFlex.spacer()`（同时设置 HBox / VBox grow，便于渐进迁移） | 手写 `Region` + `setHgrow` 重复、漏设 grow | 2026-11-18 |
 | `flex-wrap: wrap` | `FWrapRow`：`gap` / `lineGap`、行内 grow / shrink、justify / align；行高取该行最高子节点 | 手写 FlowPane 无法按权重伸缩；行高算错导致下一行重叠 | 2026-11-18 |
 | `display:grid` + 权重列 | `FGrid`：固定列数 + `columnWeights`、`-fx-hgap` / `-fx-vgap`、跨行 / 跨列、单元格 `Pos` 对齐 / fill | 用 GridPane 百分比列 + 手写 grow，列宽/行高与跨行列不一致 | 2026-11-18 |

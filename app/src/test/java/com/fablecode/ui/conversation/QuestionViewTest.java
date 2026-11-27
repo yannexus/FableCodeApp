@@ -253,6 +253,47 @@ class QuestionViewTest {
     });
   }
 
+  /** 不再重复展示 Agent 的整条提问文案（例如 elicitation message 为 `Questions`）。 */
+  @Test
+  void overallQuestionMessageIsNotRendered() throws Exception {
+    fx(() -> {
+      QuestionRequest request = new QuestionRequest("q-msg", "question", "Questions", List.of(
+          new QuestionField("choice", "Pick one", "", "string",
+              List.of(new QuestionOption("a", "A")), true, false, 0)), 0);
+      QuestionView view = new QuestionView(request);
+      mount(view);
+
+      assertTrue(view.lookupAll(".fx-approval-question-text").isEmpty(),
+          "the whole elicitation message must not be rendered above the fields");
+      assertEquals("Pick one", ((javafx.scene.control.Label) view
+          .lookup(".fx-approval-field-title")).getText(), "field titles still render");
+    });
+  }
+
+  /** 结果行没有副标题时，标题必须仍在行内垂直居中。 */
+  @Test
+  void resultRowCentersTitleWhenSubtitleIsBlank() throws Exception {
+    fx(() -> {
+      Node row = QuestionView.result(new QuestionResult("", "", true));
+      // 真实会话里结果行由 VBox 按首选高度排布；用 StackPane 会被拉满高度。
+      Scene scene = new Scene(new javafx.scene.layout.VBox(row), 700, 200);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      scene.getRoot().applyCss();
+      scene.getRoot().layout();
+
+      assertTrue(row.lookupAll(".fx-approval-result-sub").isEmpty(),
+          "blank subtitle must not occupy a line");
+      Node title = row.lookup(".fx-approval-result-title");
+      double rowCenter = row.localToScene(row.getLayoutBounds()).getCenterY();
+      double titleCenter = title.localToScene(title.getLayoutBounds()).getCenterY();
+      assertTrue(Math.abs(rowCenter - titleCenter) <= 1.5,
+          "title center " + titleCenter + " must align with row center " + rowCenter);
+    });
+  }
+
   /** 可选多选一旦作答，也要满足 minItems，不能把半截答案发给 Agent。 */
   @Test
   void optionalMultiselectStillEnforcesMinItems() throws Exception {

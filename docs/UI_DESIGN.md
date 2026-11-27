@@ -444,6 +444,7 @@ New session 只追加页签、不关闭旧页签。
 
 - 空白不能发送；粘贴长文本保持可编辑。提交被应用层接受前不清空；接受后把文本保留为该轮用户消息并清空当前草稿。后续请求失败提供 Restore to input，不覆盖用户已输入的下一条草稿（先确认或另存），不自动重发。
 - Enter 发送，Shift+Enter 换行，Ctrl+Enter 也发送；中文等输入法组合输入期间 Enter 不得发送。**键位映射改为 JSON 配置（2026-11-27）**：默认键位来自内置默认 JSON（classpath 资源 `/key_set.json`），用户可覆盖 / 新增写入 `<appRoot>/data/key_set.json`；结构为 `{"version":1,"bindings":[{"id":"<action>","key":{"code":"<KEY>","modifiers":["SHIFT"]}}]}`，动作集合 `chat.send` / `chat.newline` / `chat.paste` / `chat.cancel_selection` / `chat.copy_selection`（选区取消 / 复制同用一份配置）。文件缺失 / version 不符 / 条目非法时整文件回退到内置默认（WARN 日志），不抛异常、不阻断启动；未被覆盖时 Send tooltip 走 `ui.composer.hint_idle`（`Enter to send · Shift+Enter for newline`），被覆盖时按生效绑定拼 `send.keyLabel() + " to send · " + newline.keyLabel() + " for newline"`（如 `Ctrl+Enter to send · Shift+Enter for newline`）。
+- **历史会话的 Agent 已被删除 / 禁用（2026-11-27）**：恢复时不得继续显示旧 Agent 名，也不得静默用默认 Agent 建立 `session/load`。输入器 Agent 芯片显示 `Agent unavailable`，输入框占位提示 `Select an agent to continue…`，Send / Queue 禁用；会话列表该行同样显示 `Agent unavailable`，不再显示已删除的名字。本地快照仍先展示，避免整页空白；即使没有本地快照也直接落空闲态，不进入无限 `Connecting`。用户从芯片选择当前启用 Agent 后才解除禁用；由于 ACP 会话与 Agent 绑定，选择新 Agent 会开始新会话（旧上下文不可复用）。
 - 未就绪、连接中、运行中、取消中不可重复发送；运行中及等待审批时允许编辑下一条草稿，输入框保持启用、可编辑与正常外观，不套禁用灰显（避免与底部操作栏产生断层）。**运行 / 等待审批 / 等待提问时支持消息排队（2026-11-26，2026-11-27 修订）**：操作栏在运行态**始终**并排显示 `Queue`（普通样式）与 `Stop`（危险样式），草稿为空时 `Queue` 保持原位但禁用，不随输入内容闪现 / 消失；Enter 入队、Shift+Enter 换行；队列条在附件条上方，每条一行（箭头 + 单行文本 + 附件数 + 立即发送 ⚡ + 删除 ×），**最多同时显示 3 行，更多在条内滚动**，**点整行把内容放回输入框继续编辑**；行尾 ⚡ 立即打断当前回合并发送该条（先取消当前回合，等协议终态后马上开始这一条，其余队列保留原顺序），标题行给 `Send queue`（暂停后才出现）/ `Clear queue`；上限 10 条，满时 Queue 禁用并给 tooltip。当前回合正常结束后自动按顺序发送队首；Stop 与失败会暂停队列（保留内容，`Send queue` 恢复），用户手动发送一条普通消息成功后自动恢复；队列只在内存中，随会话关闭 / 切工作区清空，不写进消息流与会话快照。队列条目不再提供 tooltip（2026-11-27）。
 - 主操作位置稳定：可发送时 Send（主色），运行中 Queue（普通）+ Stop（危险），取消中显示 Stopping 且不可连点。不要同时放两个相同强调的 Send/Stop 大按钮。
 - 操作栏左侧显示**会话级 Agent 选择**（当前 Agent 名 + 下拉箭头）。展开后列出**已启用**的 Agent 与 `Manage agents…`（跳设置 Agents 页）；芯片用 `attach(..., Placement.ABOVE)` 绑定，再次点击自动收起（见 §4.4 的组件约定）；运行中 / 等待审批 / 取消中不可展开——进程已经起来了，中途换 Agent 等于换会话；切换后标题栏、会话头与 `Details` 里的 Agent 同步更新，草稿保留。**芯片是固定结构，不因数据未到而隐藏**（2026-11-10 修订）：没有已启用 Agent 时显示 `No agent` 占位，由浮层的 `Manage agents…` 引导去配置，不编造 Agent 名。
@@ -505,7 +506,7 @@ New session 只追加页签、不关闭旧页签。
 - Cancel 与 Reject 是不同语义：Cancel 映射 cancelled，Reject 映射协议 reject option；两者都要在同一操作行显式呈现。Esc 不作为全局审批快捷键。
 - 无有效选项时仅允许取消，不虚构批准或拒绝。Agent 提供文本不翻译，应用自带说明走 i18n。
 - 一次只展开一个请求，额外请求有计数/待处理状态，不嵌套模态框。取消任务、会话失效或退出时收起过期审批，并确保每个请求最多回复一次。
-- 决定后审批块就地收起为结果行（Allowed once / Always allowed / Rejected / Cancelled），保留在会话中供回溯；不弹成功 toast，不把结果伪装成 Agent 消息。
+- 决定后审批块就地收起为结果行（Allowed once / Always allowed / Rejected / Cancelled），保留在会话中供回溯；不弹成功 toast，不把结果伪装成 Agent 消息。结果行内标题与副标题在垂直方向居中；副标题为空时整行不渲染，不留下空行把标题顶高（2026-11-27）。
 - 审计由服务层记录；UI 不记录完整命令、敏感参数或用户内容。
 
 ### 7.3 会话级 Agent 模式
@@ -536,7 +537,7 @@ New session 只追加页签、不关闭旧页签。
 
 Agent 提问不是权限审批：它要求用户为若干字段作答，Agent 才会继续。客户端在初始化时声明 `elicitation.form={}`（空对象，见 HB-061）；提问由 `elicitation/create` 到达，与审批一样插在触发它的工具活动之后，不覆盖会话、不弹模态框。**多 Agent 差异由 `QuestionCodec` 策略收敛**：OpenCode 走 `elicitation/create` 表单；CodeBuddy `AskUserQuestion` 走 `session/request_permission`，问题本体在 `toolCall.rawInput.questions[]`，UI 同样渲染成提问块（而非审批块），答案经扩展方法 `_codebuddy.ai/resolveInterruption` 回传，权限层只回 `allow` / `reject` 解阻塞。
 
-- 结构与尺寸沿用 §7.1 的审批块（同一 `.fx-approval-*` 视觉族）：标题 `Question` + 副标题 + 待处理计数，正文先展示 Agent 原文提问，再逐字段渲染。字段标题下方的说明与选项说明均来自 Agent 原文，字段说明正文展示，选项说明作为选项行 tooltip，不翻译。
+- 结构与尺寸沿用 §7.1 的审批块（同一 `.fx-approval-*` 视觉族）：标题 `Question` + 副标题 + 待处理计数，正文只逐字段渲染，**不再单独展示整条提问文案**（2026-11-27）：Agent 的 elicitation message 常与字段标题重复（例如只写 `Questions`），块标题已经说明了这是一次提问，重复展示只会增加噪音。字段标题及其下方的说明、选项说明仍来自 Agent 原文，字段说明正文展示，选项说明作为选项行 tooltip，不翻译。
 - 字段只有协议实际给出的选项：**选项渲染为整行可点的 radio 圆点 + 文案**（复用 `f-radio-dot`，选中态为 `:on` 主色实心点）；单选互斥，多选可多个点亮、按 `minItems` 判定是否可提交；有选项且允许自定义时额外渲染单行输入框，答案以 `<key>_custom` 与字段答案**同时**回传（不得二选一）。无选项字段直接是自由文本框，**答案写到字段键本身**，不能写成 `<key>_custom`。必填列表来自 schema 根级 `required` 数组，兼容字段布尔值旧形态。
 - Answer 的可用状态必须随每次选项切换 / 自定义文本输入**实时重算**，不能只在构造时算一次；必填未作答或未满足 `minItems` 时保持禁用；自定义答案在多选里按一个额外候选项计数。用户不得被自动作答。Cancel question 与 Answer 都在底部操作行，Esc 不作为全局提交键。
 - 首期标准字段为字符串与多选；`number` / `integer` / `boolean` 暂按自由文本展示，不作为标准能力承诺。
@@ -548,8 +549,7 @@ Agent 提问不是权限审批：它要求用户为若干字段作答，Agent �
 
 ### 8.1 只读 Git 面板
 
-顶部为当前分支和 Refresh，下面是 Staged、Unstaged、Untracked 分组及数量；空分组可折叠。**右栏不设标题行**（2026-11-27）：面板头部只留工具按钮组（Fetch / Pull / Merge / Commit / Push / Refresh），不显示 `Source control` 文字——右栏由活动栏的 Git 图标唯一标识，重复一次面板名没有信息量；左栏的 `Workspace` / `Agent sessions` 标题保留（它们各自还有第二个面板，标题用于区分）。分组标题整行可点击，折叠时文件区隐藏且箭头旋转 -90°（展开为向下），与文件树目录箭头同一语义。同一文件可同时出现在暂存与未暂存组，不错误去重。每行显示状态字母/图标、文件名与次级目录；目录**紧跟文件名**（间距 8），不把目录推到行尾做两端对齐，行尾剩余宽度由空白占位吸收；长路径 tooltip
-完整。首期不提供逐文件 stage、stash 等操作；工具栏提供受控的 Fetch / Pull / Merge / Commit / Push 与面板内提交信息输入框：**Commit 自动 `git add -A` 后提交全部改动，Push 推送当前分支上游**，执行期间不禁用整个工作台、不加遮罩层，失败在面板内就地显示。**工具栏按钮在任一 Git 操作执行期间全部禁用**（2026-11-27）：同一仓库上并发跑 fetch / pull / merge / commit / push 会互相踩踏，必须让用户看到「这个工具正在忙」而不是点了才弹一句 busy 提示；禁用只作用于 Git 工具按钮本身（面板内的 Commit 按钮同步禁用），工作台其余部分保持可用。面板底部是**可折叠的提交区**：标题行 = chevron + `Commit`（与分组标题同一套可点击行为），默认展开，收起后只留标题行、把高度让给变更列表；提交按钮与提交信息输入框同高 **30**，并排贴底，按钮宽度按文字自适应；**面板拖窄时只压缩输入框，按钮保持首选宽度、`Commit` 文字不被截断**。改动文件行**不提供写操作，但可浏览**：悬停给 `fill-lighter` 底色、单击选中（`accent-soft`，与文件树同一套伪类与选择器）、双击或 Enter 打开只读文件页签，上下方向键在行间移动焦点；打开页签后左侧文件树与 Git 面板同步选中同一路径。分组标题的折叠仍是面板自己的可点击行为。长文件名与目录不压缩省略，超出面板宽度时面板出横向滚动条。每行**状态字母与文件名**的颜色：M / A / U 与文件树同名文件一一对应（§4.1 / §5.2），两侧共用 `--git-status-*` 变量；**D 删除态只在 Git 面板展示，文件树不显示**。状态字母词汇表为 M / A / D / U 四类：M 已修改 `--git-status-modified` #e5c07a、A 新增 `--git-status-added` #4cc38a、U 未跟踪 `--git-status-untracked` → `--accent-text` #b9bcff（独立色，与 A 的绿明显区分）、D 删除 `--git-status-deleted` → `--text-3` 中性灰 #71757f（灰色系，R/G/B 接近，不再是红 #f0a0a0）。四种状态在 Staged / Unstaged / Untracked 各分组均有实例行（原型是参考模版，刻意陈列，不模拟真实仓库）。右侧 `.git-file` 行用固定长度 `line-height:18px` + `display:flex; align-items:center` 统一 `.st` / `.fn` / `.dir` 的行盒——不能用无单位 `1.5`，它会被 `.st`(11px) / `.fn`(12.5px) 各自字号重算成 16.5 / 18.75px 导致文字中心错位；徽标 `flex:0 0 auto`、`gap:8px` 不压缩不重叠，全部状态行垂直居中。`min-width:max-content` 横向滚动不变。
+顶部为当前分支和 Refresh，下面是 Staged、Unstaged、Untracked 分组及数量；空分组可折叠。**右栏不设标题行**（2026-11-27）：面板头部只留工具按钮组（Fetch / Pull / Merge / Commit / Push / Refresh），不显示 `Source control` 文字——右栏由活动栏的 Git 图标唯一标识，重复一次面板名没有信息量；左栏的 `Workspace` / `Agent sessions` 标题保留（它们各自还有第二个面板，标题用于区分）。分组标题整行可点击，折叠时文件区隐藏且箭头旋转 -90°（展开为向下），与文件树目录箭头同一语义。同一文件可同时出现在暂存与未暂存组，不错误去重。每行显示状态字母/图标、文件名与**完整目录路径**（相对仓库根的完整父目录，保留全部包层级，例如 `app/src/main/java/com/fablecode/ui/shell`，2026-11-27 由「次级目录」改为完整路径）；目录**紧跟文件名**（间距 8），不把目录推到行尾做两端对齐，行尾剩余宽度由空白占位吸收；长路径由横向滚动与完整路径 tooltip 承载。首期不提供逐文件 stage、stash 等操作；工具栏提供受控的 Fetch / Pull / Merge / Commit / Push 与面板内提交信息输入框：**Commit 自动 `git add -A` 后提交全部改动，Push 推送当前分支上游**，执行期间不禁用整个工作台、不加遮罩层，失败在面板内就地显示。**工具栏按钮在任一 Git 操作执行期间全部禁用**（2026-11-27）：同一仓库上并发跑 fetch / pull / merge / commit / push 会互相踩踏，必须让用户看到「这个工具正在忙」而不是点了才弹一句 busy 提示；禁用只作用于 Git 工具按钮本身（面板内的 Commit 按钮同步禁用），工作台其余部分保持可用。面板底部是**可折叠的提交区**：标题行 = chevron + `Commit`（与分组标题同一套可点击行为），默认展开，收起后只留标题行、把高度让给变更列表；提交按钮与提交信息输入框同高 **30**，并排贴底，按钮宽度按文字自适应；**面板拖窄时只压缩输入框，按钮保持首选宽度、`Commit` 文字不被截断**。改动文件行**不提供写操作，但可浏览**：悬停给 `fill-lighter` 底色、单击选中（`accent-soft`，与文件树同一套伪类与选择器）、双击或 Enter 打开只读文件页签，上下方向键在行间移动焦点；打开页签后左侧文件树与 Git 面板同步选中同一路径。分组标题的折叠仍是面板自己的可点击行为。长文件名与目录不压缩省略，超出面板宽度时面板出横向滚动条。每行**状态字母与文件名**的颜色：M / A / U 与文件树同名文件一一对应（§4.1 / §5.2），两侧共用 `--git-status-*` 变量；**D 删除态只在 Git 面板展示，文件树不显示**。状态字母词汇表为 M / A / D / U 四类：M 已修改 `--git-status-modified` #e5c07a、A 新增 `--git-status-added` #4cc38a、U 未跟踪 `--git-status-untracked` → `--accent-text` #b9bcff（独立色，与 A 的绿明显区分）、D 删除 `--git-status-deleted` → `--text-3` 中性灰 #71757f（灰色系，R/G/B 接近，不再是红 #f0a0a0）。四种状态在 Staged / Unstaged / Untracked 各分组均有实例行（原型是参考模版，刻意陈列，不模拟真实仓库）。右侧 `.git-file` 行用固定长度 `line-height:18px` + `display:flex; align-items:center` 统一 `.st` / `.fn` / `.dir` 的行盒——不能用无单位 `1.5`，它会被 `.st`(11px) / `.fn`(12.5px) 各自字号重算成 16.5 / 18.75px 导致文字中心错位；徽标 `flex:0 0 auto`、`gap:8px` 不压缩不重叠，全部状态行垂直居中。`min-width:max-content` 横向滚动不变。
 
 加载保留上次快照并标记刷新中；错误保留快照并标记过期。非仓库、git 缺失、超时、干净工作区分别呈现。**未跟踪目录必须逐文件列出**（`git status` 带 `--untracked-files=all`）：默认输出会把整个新目录压成一行 `?? dir/`，面板只能显示目录名、没有文件名，文件树也标不到具体文件。**非仓库时**隐藏顶部分支摘要与提交区，只留居中的虚线状态卡片（`Not a Git repository` + 一句说明，原型 `#gitNoRepo`）；干净工作区同样用虚线卡片，但保留分支摘要与提交区。底部不再显示 `Commit includes all changes...` 只读说明。Refresh 去重，旧工作区的结果不得覆盖新工作区。标题栏分支按钮与 Git 面板共享服务快照，不各自轮询。
 
@@ -616,8 +616,9 @@ args（每行一个）/ env（键值行 + `Add variable`）/ enabled；id + disp
 
 **Command runner 分区（2026-11-27）**：Agents 页在表格 / 工具栏之后追加一个分区，标题 `Command runner`，
 行标题 `Shell runner`，右侧控件是**只读路径框 + `Browse...` + `Clear` 两枚小按钮**（小按钮沿用工具栏 24 高样式）。
-路径框只展示当前值（空时占位 `Platform default`），**不可直接编辑**——唯一的写入口是文件选择框，
-选中即落盘，不设 Save / 未保存态（与本机全局偏好一致，不与 `acp.json` 的草稿语义混在一起）。
+路径框只展示当前值（空时占位 `Platform default`），**不可直接编辑**——唯一的写入口是文件选择框。
+`Browse...` / `Clear` 只改本页草稿并点亮未保存提示，**不立即落盘**；点页脚 `Save changes` 时与 Agents 草稿一起保存，
+`Cancel` 回滚到上次保存值（2026-11-27 按用户要求改为与其它设置一致，取代此前「选中即落盘」）。
 说明文案点明「只在 Agent 命令是脚本、且脚本里拆不出真实 exe 时才用得上；留空用平台默认（Windows 为 cmd.exe）」。
 `Browse...` 打开系统文件选择器（过滤 `*.exe / *.cmd / *.bat / *.com`），`Clear` 写回空串。
 落盘失败在该分区下方就地显示一行错误，不弹窗、不静默丢弃。
