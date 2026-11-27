@@ -1,5 +1,22 @@
 # FableCode 交接报告
 
+## 文件树跳过系统隐藏条目（2026-11-27）
+
+- 当前状态：文件树不再展示系统隐藏条目。Windows 上 `.git`（带 `hidden` 属性）不再出现；Unix / macOS 上点号前缀条目同样过滤。`target`、`node_modules` 等非隐藏目录仍按原设计展示，不引入固定忽略名单。
+- 实现：`WorkspaceService` 新增 `isHidden(Path)`（`Files.isHidden`，读取失败按可见处理）；`scan` 对隐藏目录 `SKIP_SUBTREE`、隐藏文件跳过，根目录本身不过滤；`scanShallow` / `listDirectory` 逐条过滤，`listDirectory` 对隐藏目录本身返回空。
+- 验证：`WorkspaceServiceTest` 10 项通过（完整 / 浅 / 按需扫描都过滤隐藏条目，`target` 仍返回）。文档 `docs/DESIGN.md` §9.2、`docs/UI_DESIGN.md` §6.1、`.mem/DOC-REVISIONS.md`、`.mem/2026-11-27.md`、`.agents/TODO.md` 已同步。
+- 下一步：真机确认真实仓库的 `.git` 消失、`target` / `node_modules` 保留、手动隐藏的普通文件 / 目录也被过滤。
+- 状态：未提交 / 未推送。
+
+## 文件树浅扫描回归修复：深层目录不再被当成空目录（2026-11-27，HB-076）
+
+- 当前状态：昨天文件树「浅扫描 + 目录按需加载」优化引入的回归已修复。顶层目录展开正常，二级 / 三级目录重新有展开箭头，记忆中的深层展开路径会在目录逐层扫描完成后恢复；周期刷新重建整棵树后也不会再丢深层内容。
+- 根因：浅扫描下 `pendingDirs` 只有顶层索引，`FFileTree.materialize()` 把 `pending == null` 当成「空目录」直接写空 `children`，随后后台 `installChildren()` 因 `children != null` 丢弃扫描结果；`Item.hasChildren()` 在无索引时返回 false，二级目录连展开入口都没有。
+- 实现：`materialize()` 在配置了目录加载器且目录未加载时改走 `requestChildren()`；`hasChildren()` 对「尚未扫描但有加载器」的目录返回 true。深层恢复继续复用 `deferredExpanded` / `resolveDeferred()` 逐层推进。
+- 验证：`FFileTreeLazyTest` 由 2 项增至 5 项（深层展开恢复 / 二级目录可展开 / 刷新重建后深层行不丢）；连同 `FFileTreeBatchTest`、`WorkspacePanelViewTest`、`WorkspaceModelMapperTest`、`WorkspaceServiceTest` 共 24 项通过。文档 `docs/HARD-BUGS.md` 新增 HB-076，`.mem/2026-11-27.md`、`.agents/TODO.md` 已同步。
+- 下一步：真机验证大仓库（`target` 等）逐层展开、Git 状态变化触发的周期刷新后深层展开态、三档缩放；后续可把 `applyLoadedChildren()` 的回填顺序按路径深度排序，减少父目录晚到导致的重复扫描。
+- 状态：本轮文件树修复未提交 / 未推送；上一轮选区键位改动已提交为 `b89946b`，尚未推送（`master` ahead 1）。
+
 ## 选区键位纳入 key_set.json（2026-11-27，chat 键位第二刀）
 
 - 当前状态：会话正文选区的「取消选区 / 复制」已与输入器共用同一份 `key_set.json`，动作 id 为 `chat.cancel_selection`（默认 Esc）与 `chat.copy_selection`（默认 Ctrl/Cmd+C）。内置默认在 classpath 资源 `/key_set.json`，用户覆盖在 `<appRoot>/data/key_set.json`。

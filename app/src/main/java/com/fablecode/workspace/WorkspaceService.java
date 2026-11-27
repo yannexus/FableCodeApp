@@ -134,9 +134,10 @@ public final class WorkspaceService {
     /**
      * 扫描项目目录，并支持协作取消。
      *
-     * <p>目录遍历不设文件数 / 深度上限，磁盘上有什么就返回什么；慢盘或超大
-     * {@code node_modules} 可能跑很久，但调用方在后台线程执行，工作区切换或关闭时
-     * 通过 {@code cancelled} 立即终止遍历，避免下一次刷新排在旧任务后面。</p>
+     * <p>目录遍历不设文件数 / 深度上限，除系统隐藏条目（Windows {@code hidden} 属性 /
+     * Unix 点号前缀）外磁盘上有什么就返回什么；慢盘或超大 {@code node_modules} 可能跑很久，
+     * 但调用方在后台线程执行，工作区切换或关闭时通过 {@code cancelled} 立即终止遍历，
+     * 避免下一次刷新排在旧任务后面。</p>
      *
      * @param root      项目根目录
      * @param cancelled 取消判定；返回 true 时停止遍历
@@ -170,6 +171,10 @@ public final class WorkspaceService {
                                 return FileVisitResult.TERMINATE;
                             }
                             if (!dir.equals(normalized)) {
+                                // 系统隐藏目录连同子树一起跳过；根目录本身不过滤。
+                                if (isHidden(dir)) {
+                                    return FileVisitResult.SKIP_SUBTREE;
+                                }
                                 String relative = relative(normalized, dir);
                                 if (!relative.isBlank()) {
                                     folders.add(relative);
@@ -183,7 +188,7 @@ public final class WorkspaceService {
                             if (cancelled.getAsBoolean()) {
                                 return FileVisitResult.TERMINATE;
                             }
-                            if (!attrs.isRegularFile()) {
+                            if (!attrs.isRegularFile() || isHidden(file)) {
                                 return FileVisitResult.CONTINUE;
                             }
                             String relative = relative(normalized, file);
@@ -216,7 +221,8 @@ public final class WorkspaceService {
      * 浅扫描：只列顶层条目 + Git 状态/分支。
      *
      * <p>文件树展开某个目录时再通过 {@link #listDirectory(Path, String)} 单独扫描，
-     * 首屏不再为整个仓库建节点，也不用一次遍历上万目录。</p>
+     * 首屏不再为整个仓库建节点，也不用一次遍历上万目录。系统隐藏条目
+     * （Windows {@code hidden} 属性 / Unix 点号前缀）不返回。</p>
      *
      * @param root 项目根目录
      * @return 顶层快照；目录不存在时返回带错误的空快照
@@ -252,6 +258,9 @@ public final class WorkspaceService {
                 if (cancelled.getAsBoolean()) {
                     break;
                 }
+                if (isHidden(entry)) {
+                    continue;
+                }
                 String name = entry.getFileName().toString();
                 if (Files.isDirectory(entry)) {
                     folders.add(name);
@@ -285,13 +294,17 @@ public final class WorkspaceService {
         Path base = root.toAbsolutePath().normalize();
         String relative = relativeDir == null ? "" : relativeDir.replace('\\', '/');
         Path dir = relative.isBlank() ? base : base.resolve(relative).normalize();
-        if (!dir.startsWith(base) || !Files.isDirectory(dir)) {
+        if (!dir.startsWith(base) || !Files.isDirectory(dir)
+            || (!dir.equals(base) && isHidden(dir))) {
             return DirectoryListing.empty();
         }
         List<WorkspaceFile> files = new ArrayList<>();
         List<String> folders = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
             for (Path entry : stream) {
+                if (isHidden(entry)) {
+                    continue;
+                }
                 String name = entry.getFileName().toString();
                 if (Files.isDirectory(entry)) {
                     folders.add(name);
@@ -355,6 +368,22 @@ public final class WorkspaceService {
                     content, modified, binary, truncated));
         } catch (IOException e) {
             return Optional.empty();
+        }
+    }
+
+    /**
+     * 是否系统隐藏条目：Windows 看 {@code hidden} 属性，Unix 看点号前缀。
+     *
+     * <p>读不到属性时按可见处理，宁可多显示也不要静默吞掉文件。</p>
+     *
+     * @param path 文件或目录
+     * @return true 表示隐藏
+     */
+    private static boolean isHidden(Path path) {
+        try {
+            return Files.isHidden(path);
+        } catch (IOException e) {
+            return false;
         }
     }
 

@@ -13,6 +13,22 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-27 · 文件树跳过系统隐藏条目
+
+- [x] 设计先行：`docs/DESIGN.md` §9.2 扫描策略改为「跳过系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀），其余不按名称 / 深度剪枝」；`docs/UI_DESIGN.md` §6.1 同步；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 实现：`app/.../workspace/WorkspaceService.java` 的 `scan` / `scanShallow` / `listDirectory` 统一用 `Files.isHidden` 过滤；隐藏目录在完整遍历中 `SKIP_SUBTREE`，根目录本身不过滤，`target` / `node_modules` 等非隐藏目录仍展示。
+- [x] 回归：`WorkspaceServiceTest` 10 项通过（隐藏目录 / 隐藏文件不进 `scan` / `scanShallow` / `listDirectory`，`target` 仍返回，隐藏目录本身不可列举）。
+- [ ] 真机验证：真实仓库确认 `.git` 不再出现、`target` / `node_modules` 仍在；Windows 上被手动设为隐藏的普通文件 / 目录也被过滤；切换工作区与周期刷新正常。
+
+## 2026-11-27 · 文件树浅扫描回归修复（HB-076）
+
+- [x] 复现：`FFileTreeLazyTest` 新增两条探针——深层展开路径恢复后缺 `App.class`、二级目录展开后子项不出现。
+- [x] 根因：`FFileTree.materialize()` 把浅扫描下 `pendingDirs` 没有条目的深层目录当成空目录，建空 `children` 后后台扫描结果被 `installChildren()` 丢弃；`Item.hasChildren()` 在无索引时返回 false，二级目录失去展开入口。
+- [x] 修复：`app/.../ui/components/FFileTree.java` 中 `materialize()` 对「有加载器且未加载」的目录改走 `requestChildren()`；`hasChildren()` 对未扫描目录保留可展开判断。
+- [x] 回归：`FFileTreeLazyTest` 5 项（含刷新重建后深层行不丢）；`FFileTreeBatchTest` / `WorkspacePanelViewTest` / `WorkspaceModelMapperTest` / `WorkspaceServiceTest` 合计 24 项通过。
+- [ ] 真机验证：真实仓库展开 `target` 等大目录、二级 / 三级目录逐层展开、周期刷新（Git 状态变化触发重建）后深层展开态是否保留；100 / 125 / 150% 缩放。
+- [ ] 后续：`applyLoadedChildren()` 用 `HashMap` 迭代顺序回填深层目录时，父目录若晚于子目录会先丢弃子目录结果（展开态会由 deferred 重载兜底，但可改成按路径深度排序，减少一次重复扫描）。
+
 ## 2026-11-27 · 选区键位纳入 key_set.json（chat 键位第二刀）
 
 - [x] 设计先行：`docs/DESIGN.md` §9.3 动作列表补 `chat.cancel_selection` / `chat.copy_selection`，明确 `FTextSelection.KeyMatcher` 按动作 id 询问绑定、框架不依赖 `com.fablecode`；`docs/UI_DESIGN.md` §6.3 / §11.3 同步；`.mem/DOC-REVISIONS.md` 留档。

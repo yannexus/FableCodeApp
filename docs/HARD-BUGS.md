@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-076 浅扫描把未索引目录当成空目录，深层目录内容永久丢失
+
+- **类型**：懒加载状态判定把「尚未扫描」与「扫描后为空」混为一谈；展开入口又按索引是否存在判断，两个缺口互相放大。
+- **现象**：文件树能展开顶层目录（如 `target`），也能看到它的直接子目录，但二级目录（`package` / `runtime` / `classes` 等）没有展开箭头、双击无反应；重启后从记忆恢复的深层展开目录只剩目录名，内容一直不出现。内存占用确实比优化前低，所以问题不是「没扫描」，而是扫描结果被丢掉。
+- **排查过程**：先看浅扫描链路：`WorkspaceService.scanShallow()` 只返回顶层，深层目录交给 `FFileTree.setDirectoryLoader()` 按展开补扫。用 `FFileTreeLazyTest` 加两条探针：① `setWorkspace(..., expanded=["target","target/classes"], lazy=true)` 后只渲染出 3 行（缺 `App.class`）；② 顶层加载完成后调用 `expanded("target/classes", true)` 仍只有 2 行。顺读 `FFileTree.materialize()`：浅扫描下深层目录在 `pendingDirs` 里没有条目（只有顶层有），代码 `pending == null` 时直接落到「建一个空 `children` 列表并标记已加载」；随后 `installChildren()` 看到 `item.children != null` 就把后台扫描结果整份丢弃。`ensurePath()` 恢复深层展开路径时又用 `materialize()` 逐段物化，于是父目录先被写成空目录，路径永远解析不到。另一个独立缺口：`Item.hasChildren()` 在 `pendingDirs` 没有条目时直接返回 `false`，二级目录因此没有箭头，双击 / Enter 的展开分支也进不去。
+- **根因**：懒加载把「没有索引」当成了「空目录」。`materialize()` 的同步物化只适用于完整索引（`pendingDirs` 里有条目且已加载）；浅扫描下没有索引恰恰意味着「需要异步扫描」，不是「没有子项」。`hasChildren()` 同样把「索引不存在」当成「没有子项」，导致展开入口消失。
+- **解法**：① `materialize()` 在 `directoryLoader` / `directoryExecutor` 已配置且 `pending == null || !pending.loaded` 时调用 `requestChildren(item)` 后直接返回，绝不伪造空 `children`；只有完整索引或没有加载器时才同步物化。② `Item.hasChildren()` 在 `pending == null` 且树配置了 `directoryLoader` 时返回 `true`，保留箭头与展开入口；扫描结果为空后 `installChildren()` 写入空列表，箭头自然消失。深层展开路径继续走原有 `deferredExpanded` + `resolveDeferred()`，每加载一层就重试下一层。
+- **验证**：`FFileTreeLazyTest` 由 2 项增至 5 项：`restoresDeepExpandedPathsThroughLoader`（深层展开路径逐层恢复，4 行）、`secondLevelDirectoryStaysExpandable`（二级目录可继续展开）、`rebuildKeepsDeepExpandedRows`（周期刷新重建后仍恢复 3 行）；连同 `FFileTreeBatchTest` / `WorkspacePanelViewTest` / `WorkspaceModelMapperTest` / `WorkspaceServiceTest` 共 24 项通过。
+- **教训**：懒加载里「未加载」必须是一个独立状态，不能和「加载后为空」共用 `children != null` 或 `pending == null` 这种二值判断；异步结果回来时要先确认目标节点仍处于「未加载」才写入，否则结果会被静默丢弃。同理，可展开性（箭头 / 键盘入口）应由「是否可能还有子项」决定，而不是「索引里有没有」。
+
 ## HB-075 嵌套批量把刷新抑制提前放开，启动时 FX 线程连渲上万行
 
 - **类型**：批量刷新抑制用布尔标志（不支持嵌套）+ 中间态恰好是「全部目录展开」。

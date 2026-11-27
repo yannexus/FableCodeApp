@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-27（文件树跳过系统隐藏条目）：§6.1 把「隐藏 / 忽略策略待定」改为明确策略——跳过系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀，如 `.git`），不按目录名剪枝，`target`、`node_modules` 等非隐藏目录仍展示。理由：用户反馈 `.git` 被加载进文件树；Windows 的「隐藏」只是资源管理器展示属性，扫描不主动查 `Files.isHidden` 就会读到。权衡：只按系统隐藏属性过滤，不引入固定忽略名单，避免把用户真正想看的构建目录藏掉；空目录与深层结构规则不变。
+
 - 2026-11-27（选区键位纳入 key_set.json）：§6.3 动作集合补 `chat.cancel_selection` / `chat.copy_selection`；§11.3 新增「会话正文选区」行，明确 Esc 取消选区、Ctrl/Cmd+C 复制共用内置 / 用户 `key_set.json`，菜单打开时取消键先收菜单。理由：用户要求快捷键不再写死，chat 第一刀只迁了 send / newline / paste，取消与复制仍写死在 `FTextSelection` 里，需补齐。权衡：在 fableui 侧定义 `FTextSelection.KeyMatcher` 回调按动作 id 询问绑定，避免框架依赖 `com.fablecode`；未注入时框架保留与内置 JSON 一致的默认行为，保证独立使用与既有测试不破；Ctrl 仍兼表 macOS Cmd。
 
 - 2026-11-27（chat 键位映射改为 JSON 配置）：§6.3 明确键位不再写死在 Java 里——默认来自内置 classpath 资源 `/key_set.json`，用户覆盖写入 `<appRoot>/data/key_set.json`（version 1，`bindings[].id` + `key.code` + `key.modifiers`；动作首期 `chat.send` / `chat.newline` / `chat.paste`）。文件缺失 / version 不符 / 非法条目整体回退内置默认并 WARN，不阻断启动；Send tooltip 在用户覆盖时按生效绑定的 `keyLabel` 拼文案，否则走 `ui.composer.hint_idle`。§11.3 输入器行同步引用 §6.3。理由：用户要求快捷键不再在代码里写死，改为 JSON 配置；内置默认也走 JSON，用户文件统一放 `data/key_set.json`，并把 chat 作为第一刀。权衡：只切 send / newline / paste 三个动作，Esc 取消选区、Ctrl+L 聚焦等后续切片不改；Ctrl 同时表达 macOS Cmd，未覆盖时 tooltip 文案不变，避免既有截图与测试失效。
@@ -369,6 +371,8 @@
   + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fableui-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 
 ## docs/DESIGN.md
+
+- 2026-11-27（文件树跳过系统隐藏条目）：§9.2 工作区扫描策略由「不按目录名或深度剪枝，磁盘上有什么就展示什么」改为「跳过系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀），其余不按名称或深度剪枝」；`.git` 不再展示，`target` / `node_modules` 仍展示。理由：用户明确要求不加载系统隐藏文件 / 文件夹。权衡：不引入固定忽略名单，避免把非隐藏的构建目录误藏；根目录本身即使隐藏也照常扫描其子项，避免用户主动打开隐藏工作区时树为空。
 
 - 2026-11-27（选区键位纳入 key_set.json）：§9.3 动作 id 列表补 `chat.cancel_selection` / `chat.copy_selection`，并明确 `FTextSelection` 通过 `KeyMatcher` 按 id 询问绑定、不依赖应用层；框架默认行为与内置 JSON 一致。理由：把 chat 剩下的两个写死键位（Esc 取消选区、Ctrl/Cmd+C 复制）纳入同一份配置，保持「键位不写死在代码里」。权衡：fableui 只认动作 id 字符串，键码 / 修饰要求由应用层 `KeyBindings::matches` 提供；菜单先收起再清选区的两段式行为保留。
 

@@ -489,3 +489,5 @@
 - `WorkspaceService.scanShallow` + `listDirectory`：首屏只扫顶层，展开目录由 `workspaceExecutor` 后台补扫；周期刷新只重扫已加载目录。
 - `WorkspacePanelView`：3 种行图标共享 2x `WritableImage`（主题样式表变化时重建）。
 - 新测试：`FFileTreeLazyTest`、`WorkspacePanelIconTest`、`WorkspaceServiceTest` 浅扫描 / 目录列举用例。
+- **隐藏条目策略（2026-11-27）**：文件树跳过系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀，如 `.git`），但不按目录名剪枝——`target` / `node_modules` 等非隐藏目录仍展示。扫描入口统一走 `WorkspaceService.isHidden`（`Files.isHidden`，失败按可见），完整遍历对隐藏目录 `SKIP_SUBTREE`。
+- **懒加载状态坑（2026-11-27，HB-076）**：「尚未扫描」不是「空目录」。`materialize()` 在 `pendingDirs` 没有条目且配置了目录加载器时必须走 `requestChildren()`，不能写空 `children`，否则后台结果会被 `installChildren()` 丢弃；`hasChildren()` 也要对未扫描目录保留可展开判断，否则二级目录连箭头都没有。深层展开恢复靠 `deferredExpanded` / `resolveDeferred()` 逐层推进。

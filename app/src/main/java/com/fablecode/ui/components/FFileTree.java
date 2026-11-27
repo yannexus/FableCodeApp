@@ -238,8 +238,8 @@ public class FFileTree extends VBox {
       return this;
     }
 
-    /** 目录是否存在可展开的子项（未物化的目录查待物化索引）。 */
-    private boolean hasChildren() {
+    /** 目录是否存在可展开的子项（未物化的目录查待物化索引；包内可见便于回归测试）。 */
+    boolean hasChildren() {
       if (!directory) {
         return false;
       }
@@ -251,7 +251,9 @@ public class FFileTree extends VBox {
       }
       PendingDir pending = owner.pendingDirs.get(path());
       if (pending == null) {
-        return false;
+        // 浅扫描只有顶层索引：更深目录还没扫描过，先当作有子项，
+        // 保留箭头与展开入口；真正为空时加载完成后箭头自然消失。
+        return owner.directoryLoader != null;
       }
       // 浅扫描还没读过这个目录：先当作有子项，保留箭头与展开入口
       return !pending.loaded || !pending.children.isEmpty();
@@ -1237,8 +1239,10 @@ public class FFileTree extends VBox {
       return;
     }
     PendingDir pending = pendingDirs.get(item.path());
-    if (pending != null && !pending.loaded && directoryLoader != null
-        && directoryExecutor != null) {
+    boolean lazy = directoryLoader != null && directoryExecutor != null;
+    if (lazy && (pending == null || !pending.loaded)) {
+      // 浅扫描只有顶层索引，深层目录没有 PendingDir；这里必须交给后台扫描，
+      // 不能当成空目录直接物化，否则展开路径恢复 / 二级目录展开会永久丢子项。
       requestChildren(item);
       return;
     }

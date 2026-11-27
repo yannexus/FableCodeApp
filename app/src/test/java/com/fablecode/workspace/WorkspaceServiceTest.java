@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -27,32 +28,45 @@ class WorkspaceServiceTest {
     @TempDir
     Path tempDir;
 
+    /** 把条目设为系统隐藏：Windows 写 DOS hidden 属性；Unix / macOS 用点号名称即可。 */
+    private static void hide(Path path) throws IOException {
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            Files.setAttribute(path, "dos:hidden", true);
+        }
+    }
+
     /**
-     * 扫描返回磁盘上的全部文件：构建产物、版本库元数据与空目录都要显示。
+     * 扫描跳过系统隐藏条目，但构建产物与非隐藏空目录仍要显示。
      */
     @Test
-    void scanReturnsAllFilesIncludingIgnoredDirectories() throws IOException {
+    void scanSkipsSystemHiddenEntriesButKeepsBuildDirectories() throws IOException {
         Files.createDirectories(tempDir.resolve("src/main/java"));
         Files.createDirectories(tempDir.resolve("target/classes"));
-        Files.createDirectories(tempDir.resolve(".git"));
+        Path git = tempDir.resolve(".git");
+        Files.createDirectories(git);
+        hide(git);
         Files.createDirectories(tempDir.resolve("empty-folder"));
         Files.writeString(tempDir.resolve("README.md"), "# demo");
         Files.writeString(tempDir.resolve("src/main/java/Main.java"), "class Main {}");
         Files.writeString(tempDir.resolve("target/classes/Main.class"), "ignored");
         Files.writeString(tempDir.resolve(".git/config"), "ignored");
+        Path env = tempDir.resolve(".env");
+        Files.writeString(env, "SECRET=1");
+        hide(env);
 
         WorkspaceSnapshot snapshot = new WorkspaceService().scan(tempDir);
         List<String> paths = snapshot.files().stream().map(WorkspaceFile::path).toList();
         assertTrue(paths.contains("README.md"));
         assertTrue(paths.contains("src/main/java/Main.java"));
-        // 不按目录名剪枝：.git / target 里的文件与普通文件一样返回。
+        // 只跳过系统隐藏条目，不按目录名剪枝：target 里的文件仍要返回。
         assertTrue(paths.contains("target/classes/Main.class"));
-        assertTrue(paths.contains(".git/config"));
+        assertFalse(paths.contains(".git/config"));
+        assertFalse(paths.contains(".env"));
         // 空目录没有文件，也必须出现在目录列表里，否则文件树会比资源管理器少一层。
         assertTrue(snapshot.folders().contains("empty-folder"));
         assertTrue(snapshot.folders().contains("src/main"));
         assertTrue(snapshot.folders().contains("target"));
-        assertTrue(snapshot.folders().contains(".git"));
+        assertFalse(snapshot.folders().contains(".git"));
         assertEquals(tempDir.toAbsolutePath().normalize(), snapshot.root());
         assertTrue(snapshot.available());
     }
@@ -180,14 +194,20 @@ class WorkspaceServiceTest {
     @Test
     void scanShallowReturnsOnlyTopLevelEntries() throws IOException {
         Files.createDirectories(tempDir.resolve("src/main/java"));
+        Path git = tempDir.resolve(".git");
+        Files.createDirectories(git);
+        hide(git);
+        Path env = tempDir.resolve(".env");
+        Files.writeString(env, "SECRET=1");
+        hide(env);
         Files.writeString(tempDir.resolve("README.md"), "# demo");
         Files.writeString(tempDir.resolve("src/main/java/Main.java"), "class Main {}");
 
         WorkspaceSnapshot snapshot = new WorkspaceService().scanShallow(tempDir);
         assertTrue(snapshot.available());
-        assertEquals(1, snapshot.files().size(), "顶层只有一个文件");
+        assertEquals(1, snapshot.files().size(), "顶层只有一个非隐藏文件");
         assertEquals("README.md", snapshot.files().get(0).path());
-        assertEquals(List.of("src"), snapshot.folders(), "深层目录不在浅快照里");
+        assertEquals(List.of("src"), snapshot.folders(), "深层目录与隐藏目录都不在浅快照里");
     }
 
     /**
@@ -197,13 +217,21 @@ class WorkspaceServiceTest {
     void listDirectoryReturnsDirectChildren() throws IOException {
         Files.createDirectories(tempDir.resolve("src/main"));
         Files.createDirectories(tempDir.resolve("src/empty"));
+        Path hiddenDir = tempDir.resolve("src/.hidden");
+        Files.createDirectories(hiddenDir);
+        hide(hiddenDir);
+        Path hiddenFile = tempDir.resolve("src/.secret");
+        Files.writeString(hiddenFile, "secret");
+        hide(hiddenFile);
         Files.writeString(tempDir.resolve("src/A.java"), "class A {}");
 
         WorkspaceService.DirectoryListing listing =
             new WorkspaceService().listDirectory(tempDir, "src");
         assertTrue(listing.folders().contains("main"));
         assertTrue(listing.folders().contains("empty"));
+        assertFalse(listing.folders().contains(".hidden"));
         assertEquals(List.of("A.java"), listing.files().stream().map(WorkspaceFile::path).toList());
         assertTrue(new WorkspaceService().listDirectory(tempDir, "missing").files().isEmpty());
+        assertTrue(new WorkspaceService().listDirectory(tempDir, "src/.hidden").files().isEmpty());
     }
 }
