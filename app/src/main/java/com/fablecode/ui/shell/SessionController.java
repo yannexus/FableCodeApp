@@ -320,7 +320,8 @@ final class SessionController {
         this.transcriptSaveDelay.setOnFinished(event -> saveTranscript());
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
-                new SettingsEffortMemory());
+                new SettingsEffortMemory(),
+                () -> SettingsRuntime.current().commandRunner());
         this.promptSender = service::send;
         pane.setOnSend(this::send);
         pane.setOnQueue(this::enqueue);
@@ -340,6 +341,8 @@ final class SessionController {
         pane.setOnThoughtLevelSelected(service::selectThoughtLevel);
         // 有真实项目与可用 Agent 才预加载模型，不需要先发送消息。
         // 预加载期间输入器用一行流光文字替代各芯片，直到 Models 回填完成。
+        // 2026-11-27：预加载恢复。启动不再自动开空页签（见 Workbench 启动分支），
+        // 所以这里的预加载只发生在「用户真的要用的会话页签」上，不会再出现闲置页签白占进程。
         if (projectRoot != null && !pane.agentName().isBlank()) {
             pane.setComposerLoading(true);
             service.prepareAgent("");
@@ -381,6 +384,15 @@ final class SessionController {
     /** 协议回合未收尾或历史仍在回放时，不允许改变仓库。 */
     boolean isBusy() {
         return sending || restoring || pendingTerminal;
+    }
+
+    /**
+     * 当前会话使用的 Agent 配置 id（未建连时是用户选定的 id）。
+     *
+     * @return Agent 配置 id；尚未选择时为空串
+     */
+    String agentId() {
+        return service.currentAgentId();
     }
 
     /**
@@ -454,7 +466,7 @@ final class SessionController {
      *
      * @param agentId 配置 id
      */
-    private void selectAgent(String agentId) {
+    void selectAgent(String agentId) {
         if (isBusy()) {
             return;
         }

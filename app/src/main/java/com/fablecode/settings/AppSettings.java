@@ -23,9 +23,10 @@ import java.util.Locale;
  * @param logging     日志偏好
  * @param git         Git 状态刷新偏好
  * @param efforts     思考强度记忆（Agent + 模型 → 上次确认档位）
+ * @param commandRunner 命令行解释器路径；空串表示用平台默认（Windows 为 cmd.exe）
  */
 public record AppSettings(int version, String activeAgent, Ui ui, Logging logging, Git git,
-                          List<Effort> efforts) {
+                          List<Effort> efforts, String commandRunner) {
 
     /** 当前结构版本。 */
     public static final int CURRENT_VERSION = 1;
@@ -43,6 +44,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         logging = logging == null ? Logging.defaults() : logging;
         git = git == null ? Git.defaults() : git;
         efforts = normalizeEfforts(efforts);
+        commandRunner = commandRunner == null ? "" : commandRunner.trim();
     }
 
     /**
@@ -52,7 +54,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      */
     public static AppSettings defaults() {
         return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults(), Git.defaults(),
-                List.of());
+                List.of(), "");
     }
 
     /**
@@ -62,7 +64,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withWindow(Window value) {
-        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git, efforts);
+        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git, efforts, commandRunner);
     }
 
     /**
@@ -72,7 +74,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLayout(Layout value) {
-        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git, efforts);
+        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git, efforts, commandRunner);
     }
 
     /**
@@ -82,7 +84,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withRecentWorkspaces(List<String> value) {
-        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git, efforts);
+        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git, efforts, commandRunner);
     }
 
     /**
@@ -92,7 +94,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLogging(Logging value) {
-        return new AppSettings(version, activeAgent, ui, value, git, efforts);
+        return new AppSettings(version, activeAgent, ui, value, git, efforts, commandRunner);
     }
 
     /**
@@ -102,12 +104,23 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withActiveAgent(String value) {
-        return new AppSettings(version, value, ui, logging, git, efforts);
+        return new AppSettings(version, value, ui, logging, git, efforts, commandRunner);
     }
 
     /** 替换 Git 刷新偏好。 */
     public AppSettings withGit(Git value) {
-        return new AppSettings(version, activeAgent, ui, logging, value, efforts);
+        return new AppSettings(version, activeAgent, ui, logging, value, efforts, commandRunner);
+    }
+
+    /**
+     * 替换命令行解释器路径。
+     *
+     * @param value 解释器可执行文件路径；空串表示用平台默认
+     * @return 新偏好
+     */
+    public AppSettings withCommandRunner(String value) {
+        return new AppSettings(version, activeAgent, ui, logging, git, efforts,
+                value == null ? "" : value.trim());
     }
 
     /**
@@ -130,7 +143,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             }
         }
         next.add(new Effort(agent, model, value));
-        return new AppSettings(version, activeAgent, ui, logging, git, next);
+        return new AppSettings(version, activeAgent, ui, logging, git, next, commandRunner);
     }
 
     /**

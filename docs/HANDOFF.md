@@ -1,5 +1,34 @@
 # FableCode 交接报告
 
+## 启动即空态 + 预加载恢复 + 删除 Agent 清芯片（2026-11-27）
+
+- 背景：上一轮「空会话页懒连接」把模型 / 思考强度 / 权限列表一并搞没了（输入器只剩 Agent 芯片），用户不接受；同时发现删除 Agent 后旧 Agent 的模型 / 权限 / 思考强度仍挂在输入器上。
+- 结论（用户拍板）：**恢复页签预加载 + 启动不自动开空页签**——真正该消灭的是「启动即有一个闲置空页签白占进程」，不是预加载本身。
+- 启动：`Workbench` 启动分支删除 `openSessionTab(...)`，改调 `activateTab(null)` → 中央区渲染 `emptyPane()`（`No open tabs` 空态 + `New session` / `Open <file>` 两个真实入口），页签栏整条隐藏。用户点空态主行动、左栏 `+` 或从列表双击打开会话时才建页签。
+- 预加载：`SessionController` 构造器的 `prepareAgent("")` 恢复（有工作区 + Agent 名非空才触发），任何真实页签一出现就带完整芯片；恢复历史会话仍在 `restore` 路径内懒启动且**不发 `Started`**（保留上一轮的 HB-067 变体修复）。
+- 删除 Agent 清芯片：`Workbench.applyAgentConfig` 改为逐个页签核对——控制器当前 Agent id（新增 `SessionController.agentId()` → `AcpSessionService.currentAgentId()`）已不在启用列表时，`pane.setAgentName(新默认)`；未在回合中 → `controller.selectAgent(新默认 id)`（内部清芯片 + 置加载态 + 重新预加载 + 退役旧子进程）；回合进行中 → 只 `pane.clearAgentConfig()`（新增，清模型 / 思考强度 / 模式 / 上下文，不打断在跑的 turn）。不再无条件把所有页签的 Agent 名重置成全局默认。
+- 验证：定向 **225 项全部通过**（Workbench* / Session* / AcpSessionService / resolver / settings / i18n / css / Markdown / Conversation* / ToolGroup / ToolSummary）；新增 `WorkbenchStartupEmptyTest`（启动无页签 + 空态可见 + 新建后出现）、`SessionPaneAgentConfigTest`（`clearAgentConfig` 后旧模型名回落占位、思考强度 / 模式 / 上下文隐藏）；`WorkbenchWorkspaceSwitchTest` 两处改为显式 `newSession()`（启动不再自动开页签）。
+- 未覆盖：真机走查（启动空态观感、新建会话后芯片回填、真实删除 Agent 后输入器是否干净）未做；浅色主题与三档缩放未验。未提交 / 未推送。
+
+## 空会话页懒连接 + i18n 历史遗留清理（2026-11-27）
+
+- 需求：① `check-i18n.ps1` 仍报的硬编码要修掉；② 启动时的空「New session」页签不要 eager 拉起 Agent 子进程（闲置页签不该占一个常驻 opencode.exe）。
+- i18n：`Workbench` 的 `composer-queue` 预览夹具文案（`7f3b24f` 引入）改走新键 `ui.preview.composer_queue_text`（`I18nKeys.UI_PREVIEW_COMPOSER_QUEUE_TEXT`，两份 bundle 同步，加 `# ---- Preview scenes ----` 分组）；`check-i18n.ps1` 恢复通过。
+- 懒连接：`SessionController` 构造器删除 `prepareAgent("")` 预加载块（原「有真实工作区与启用 Agent 就后台握手建空会话取模型」）——启动自动开的「New session」页签与手动新建的空页签都不再构造期握手。连接按需建立：首次发送（`runPrompt → ensureStarted`）、切换 Agent（`prepareAgent`，保留）、恢复历史会话（`restore → session/load`）。首个回合结束前模型 / 思考强度 / 模式芯片暂缺（只显示 Agent 芯片 + Send），首个 `Models` 事件到达后回填。
+- 连带修复：恢复路径原先靠「预加载抢先建连」才没发 `Started`；懒启动后 `Started` 会带空 sessionId 在本地快照先渲染完（`restoring` 已归 false）时到达，把页签会话 id 清掉（HB-067 变体，且大概率发生）。`AcpSessionService.runRestore` 改 `ensureClient(false)`——恢复不发 `Started`，连接身份由 `HistoryLoaded` 承担、模型能力由 `Models` 承担；服务层测试断言同步更新。
+- 附带收益：从列表打开历史会话不再先建一个「丢弃的空会话」再 `session/load`（原预加载会先 `session/new` 一次）。
+- 验证：`check-i18n.ps1` 通过；定向 **105 项全部通过**（AcpSessionServiceTest 26 / SessionRestoreStateTest 3 / 会话相关 UI 测试 41 / resolver 8 / settings 15 / i18n 5 / css 9 / fableui CssIntegrity 4）。`restoreReplaysHistory` / `restoreWithoutCapabilityFails` / `sendDuringRestoreQueuesUntilHistoryLoaded` 三处断言按新契约更新（恢复不再发 Started）。
+- 未覆盖：真机走查（启动后进程树里只有打开的会话才有 opencode.exe；空页签发首条消息后芯片回填；双击历史会话恢复正常）未做；浅色主题与三档缩放未验。未提交 / 未推送。
+
+## Agent 启动拆壳 + 命令行解释器设置（2026-11-27）
+
+- 需求：用户发现启动会话时 Agent 侧多出 `cmd.exe`（Windows 自带旧 cmd）中间进程，希望不再有 cmd，并增加一个设置指定命令行工具（如 PowerShell 7），不设置则用平台默认命令行。
+- 实现（拆壳）：`PlatformCommandResolver.resolve` 命中 Windows `.cmd` / `.bat` 批处理壳时先拆壳——npm 的 cmd shim 末尾一行调用真正的 exe，展开 `%~dp0` / `%dp0%` 后校验文件存在，**直接执行该 exe**，不再经过 `cmd.exe`。拆不出 exe（壳里跑 `node script.js` 之类）才回退原 `cmd.exe /d /c` 包装。
+- 实现（runner）：新增 `settings.json` 顶层 `commandRunner`（本机命令行解释器路径，空 = 平台默认）。解释器类型按文件名推断：PowerShell（`pwsh` / `powershell`）→ 批处理改用同名 `.ps1` 壳并以 `-NoProfile -File` 执行；cmd 类 → `/d /c`；POSIX shell（`bash` / `zsh` …）→ 同名无扩展名 sh 壳。**批处理只有 `cmd.exe` 能解释**，找不到对应壳时回退 `cmd.exe`。设置页 Agents 分区新增「Command runner」分区：只读路径框 + `Browse...`（文件选择框，过滤 `*.exe / *.cmd / *.bat / *.com`）+ `Clear`，选中即落盘、失败就地报错，无未保存态。
+- 接线：`AcpLaunchSpec` 承载 `commandRunner` → `AcpProcessManager.start` 传给 `PlatformCommandResolver.resolve`；`AcpClient.launch` 新增带 runner 的重载；`AcpSessionService` 新增带 `Supplier<String>` 的生产构造，`SessionController` 注入 `SettingsRuntime.current().commandRunner()`（读取时机为每次新建 Agent 子进程，已在跑的回合不受影响）。
+- 验证：`PlatformCommandResolverTest` 8 项（拆壳成功 / 拆不出回退 / 绝对 exe 直通 / pwsh / cmd / POSIX runner / POSIX 无 sh 壳回退 / 原有 cmd 包装不变）+ `SettingsStoreTest` 15 项 + `I18nTest` 5 项 + `CssIntegrityTest` 4 项 + `AppCssGuardTest` 5 项 = 37 项通过。**真机探针**：本机 `opencode`（npm 装在 `D:\nodejs\node_global`，壳 `opencode.cmd` 转发到 `node_modules\@opencode\cli\bin\opencode.exe`）解析结果由 `cmd.exe /d /c opencode.cmd acp` 变为 `opencode.exe acp`，**cmd.exe 中间进程消失**。
+- 未覆盖：真机设置页走查未做（文件选择框、Clear、落盘失败提示三态）；浅色主题与 100 / 125 / 150% 缩放未验；非 Windows 平台行为未验（当前维持直接执行、不套 shell）；`check-i18n.ps1` 仍报一处**历史遗留**硬编码（`Workbench.java` 的 `composer-queue` 预览夹具文案，由 `7f3b24f` 引入），与本次改动无关，未修。未提交 / 未推送。
+
 ## Git 面板去掉标题 + 操作期间禁用工具（2026-11-27）
 
 - 需求：右栏 Git 面板取消 `Source control` 标题；Git 面板头部的小工具，在其自身命令 / 任务正进行时应处于不可用状态。

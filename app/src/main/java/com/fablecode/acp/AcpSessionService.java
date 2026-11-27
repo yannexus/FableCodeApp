@@ -518,9 +518,29 @@ public final class AcpSessionService implements AutoCloseable {
      * @param effortMemory 跨会话记忆
      */
     public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory) {
+        this(sink, cwd, effortMemory, () -> "");
+    }
+
+    /**
+     * 生产构造：带思考强度记忆与命令行解释器。
+     *
+     * <p>解释器只在 Agent 命令是脚本、且拆不出真实 exe 时才用到；正常情况
+     * （可执行文件 / 批处理壳转发到 exe）直接起 exe，不经过任何 shell。</p>
+     *
+     * @param sink           事件出口
+     * @param cwd            工作目录
+     * @param effortMemory   跨会话记忆
+     * @param commandRunner  命令行解释器来源；返回空串表示用平台默认
+     */
+    public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory,
+                             Supplier<String> commandRunner) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
-                cwd.toAbsolutePath().normalize(), AcpClient::launch, true,
+                cwd.toAbsolutePath().normalize(),
+                (profile, workingDirectory, updates, permissions, questions, stderr) ->
+                        AcpClient.launch(profile, workingDirectory, updates, permissions, questions,
+                                stderr, commandRunner == null ? "" : commandRunner.get()),
+                true,
                 effortMemory == null ? EffortMemory.NONE : effortMemory);
     }
 
@@ -1032,6 +1052,19 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 当前会话使用的 Agent 配置 id。
+     *
+     * <p>已建连时取实际解析到的 id，未建连时取用户选定的 id。配置变更（删除 / 禁用 Agent）
+     * 后调用方据此判断当前会话的 Agent 是否还存在。</p>
+     *
+     * @return Agent 配置 id；从未选择过时为空串
+     */
+    public String currentAgentId() {
+        String resolved = resolvedAgentId;
+        return resolved == null || resolved.isBlank() ? preferredAgentId : resolved;
+    }
+
+    /**
      * 当前 Agent 是否声明支持图片提示词（ACP 握手结果）。
      *
      * @return 支持为 {@code true}；未握手时为 {@code false}
@@ -1207,7 +1240,10 @@ public final class AcpSessionService implements AutoCloseable {
     private void runRestore(String targetId) {
         try {
             preparedSessionUnannounced = false;
-            ensureClient();
+            // 恢复期间不发 Started（2026-11-27 起客户端在恢复路径内懒启动）：Started 到达时
+            // sessionId 还是空，若本地快照已先渲染完（restoring 已归 false），控制器会把页签
+            // 的会话 id 清掉。恢复的连接身份由 HistoryLoaded 承担，模型能力由 Models 承担。
+            ensureClient(false);
             AcpInitializeResult init;
             synchronized (lock) {
                 init = initializeResult;

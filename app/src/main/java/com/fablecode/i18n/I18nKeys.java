@@ -601,6 +601,36 @@ public final class I18nKeys {
     /** Agents 页：命令检查时命令为空。 */
     public static final String UI_SETTINGS_AGENTS_CHECK_EMPTY = "ui.settings.agents.check_empty";
 
+    /** Agents 页：命令行解释器分区标题。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_SECTION = "ui.settings.agents.runner_section";
+
+    /** Agents 页：命令行解释器行标题。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER = "ui.settings.agents.runner";
+
+    /** Agents 页：命令行解释器行说明。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_DESC = "ui.settings.agents.runner_desc";
+
+    /** Agents 页：命令行解释器浏览按钮。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_BROWSE = "ui.settings.agents.runner_browse";
+
+    /** Agents 页：命令行解释器清除按钮。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_CLEAR = "ui.settings.agents.runner_clear";
+
+    /** Agents 页：命令行解释器为空时的占位说明。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_DEFAULT = "ui.settings.agents.runner_default";
+
+    /** Agents 页：命令行解释器文件选择框标题。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_CHOOSE = "ui.settings.agents.runner_choose";
+
+    /** Agents 页：命令行解释器文件选择框过滤名。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_FILTER = "ui.settings.agents.runner_filter";
+
+    /** Agents 页：命令行解释器保存失败。 */
+    public static final String UI_SETTINGS_AGENTS_RUNNER_SAVE_FAILED = "ui.settings.agents.runner_save_failed";
+
+    /** 预览场景 composer-queue：输入框里的示例提示词。 */
+    public static final String UI_PREVIEW_COMPOSER_QUEUE_TEXT = "ui.preview.composer_queue_text";
+
     /** Agents 页：删除确认弹窗标题。 */
     public static final String UI_SETTINGS_AGENTS_DELETE_TITLE = "ui.settings.agents.delete_title";
 

@@ -264,6 +264,8 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 回放事件在 FX 线程按 6ms 时间预算排空（不再按固定条数整批处理），单帧内处理不完的留到下一脉冲；工具合并状态按 `toolCallId` 直查所属工具段，展示模型按工具调用缓存，合并后才失效，避免长会话回放时反复做脱敏与路径归一化（2026-11-19）。
 - `agent_thought_chunk` 提供推理增量，仅用于实时回合中工具组总行的临时思考态；不写入消息历史、不落日志，`session/load` 回放时不展示。
 - `session/update` 的 `usage_update` 提供上下文占用 `used` 与窗口 `size`（可选 `cost`）。客户端按 `used / size` 展示输入器上下文计量；`size <= 0` 视为 Agent 未上报，隐藏计量；换 Agent / 新建会话清空旧值。`cost` 首期不展示、不落日志（2026-11-22）。
+- Agent 子进程启动解析（2026-11-27）：命令先在 `PATH` 上解析成具体文件。Windows 下命中 `.cmd` / `.bat` 批处理壳时**先拆壳**：npm 生成的 cmd shim 只是转发器（末尾一行调用真正的 exe），把 `%~dp0` / `%dp0%` 展开后校验文件真实存在，直接执行该 exe——省掉一个 `cmd.exe` 中间进程，也不强制用户使用系统自带的旧 cmd。拆不出 exe（壳里跑的是 `node script.js` 之类）才需要解释器：此时用 `settings.json` 的 `commandRunner`（见 §9.2），未配置则回退平台默认（Windows 为 `cmd.exe`）。其它平台不套 shell，直接执行目标文件。参数始终以数组传递，不拼成命令行字符串。
+- 会话连接与预加载（2026-11-27）：**启动不自动创建会话页签**——没有页签时中央区走「No open tabs」空态（`New session` 主行动），用户点空态 / 左栏 `+` / 从列表打开会话时才建页签。每个会话页签独享一个 `AcpSessionService`，页签在构造期预加载（`prepareAgent`）握手取模型 / 思考强度 / 模式，因此**任何真实页签一出现就带完整芯片**；预加载期间输入器以一行流光文字替代芯片。恢复历史会话时客户端在 `restore` 路径内懒启动，且**不发 `Started`**（此时 sessionId 还为空，本地快照先渲染完会把页签的会话 id 清掉），连接身份由 `HistoryLoaded` 承担、模型能力由 `Models` 承担。Agent 配置变更（删除 / 禁用当前 Agent）后，页签清空旧 Agent 的模型 / 思考强度 / 模式 / 上下文芯片，未在回合中时按新的当前 Agent 重新预加载。
 
 ### 6.4 输入器的 Agent 模式
 
@@ -634,6 +636,7 @@ HTTP 服务（`transport=http`，无子进程）：
 {
   "version": 1,
   "activeAgent": "opencode",
+  "commandRunner": "",
   "ui": {
     "theme": "dark",
     "locale": "en-US",
@@ -675,6 +678,7 @@ HTTP 服务（`transport=http`，无子进程）：
 ```
 
 - `activeAgent` 引用 `acp/acp.json` 中的 `agents[].id`；引用无效时回退 `defaultAgent`。
+- `commandRunner` 是本机命令行解释器路径（空串 = 平台默认）。只在 Agent 命令是脚本、且拆不出真实 exe 时才用到：配成 PowerShell（`pwsh` / `powershell`）时批处理改用同名 `.ps1` 壳并以 `-NoProfile -File` 执行；配成 cmd 类解释器用 `/d /c`；配成 POSIX shell（`bash` / `zsh` …）用同名无扩展名 sh 壳。**批处理只有 `cmd.exe` 能解释**，找不到对应壳时回退 `cmd.exe`。设置在设置页 Agents 分区（见 [UI_DESIGN.md §9.2](UI_DESIGN.md)），只影响之后新建的 Agent 子进程，已在跑的回合不受影响。
 - `ui.locale` 第 1 版仅接受 `en-US`；非法值回退到 `en-US` 并记录一条 `WARN` 到 `APP` 通道。第 1 版不提供语言切换 UI，配置项为后续扩展预留。
 - `ui.window` / `ui.layout` 只由生产入口读写：预览（`-Dfablecode.preview`）与离屏截图（`-Dfablecode.shot`）不读不写，保证场景图可复现。退出时保存窗口几何与面板 / 抽屉布局；数值越界按 §3.2 的 min / max 回退。
 - 上次打开的工作区不再写 `settings.json`，改存 `data/workspace.json` 的第一个条目（与文件树视图状态同文件，按最近使用排序）。

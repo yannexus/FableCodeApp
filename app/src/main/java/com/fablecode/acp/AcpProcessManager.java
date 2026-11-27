@@ -55,7 +55,8 @@ public final class AcpProcessManager implements AutoCloseable {
         Path workingDirectory = spec.workingDirectory() == null
                 ? Path.of("").toAbsolutePath()
                 : spec.workingDirectory().toAbsolutePath().normalize();
-        List<String> command = PlatformCommandResolver.resolve(spec.command(), spec.args());
+        List<String> command = PlatformCommandResolver.resolve(spec.command(), spec.args(),
+                spec.commandRunner());
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(workingDirectory.toFile());
         builder.environment().putAll(spec.environment());

@@ -229,10 +229,37 @@ public final class AcpClient implements AutoCloseable {
                                    AcpPermissionHandler permissionHandler,
                                    AcpQuestionHandler questionHandler,
                                    Consumer<String> stderrConsumer) throws IOException {
+        return launch(profile, workingDirectory, updateListener, permissionHandler, questionHandler,
+                stderrConsumer, "");
+    }
+
+    /**
+     * 启动 Agent 子进程并建立 ACP 连接，同时接管 stderr。
+     *
+     * <p>stderr 消费者为 {@code null} 时仍按原行为只写 {@code agent-stderr} 日志；
+     * 传入消费者后由调用方决定「记日志 + 上屏」，避免同一行被两处消费。</p>
+     *
+     * @param profile           Agent 启动定义
+     * @param workingDirectory  子进程工作目录
+     * @param updateListener    会话更新监听器
+     * @param permissionHandler 权限决策处理器
+     * @param questionHandler   提问决策处理器
+     * @param stderrConsumer     stderr 每行消费者；可为 null
+     * @param commandRunner      命令行解释器路径；空串表示用平台默认（Windows 为 cmd.exe）
+     * @return ACP 客户端
+     * @throws IOException 子进程启动失败
+     */
+    public static AcpClient launch(AgentProfile profile, Path workingDirectory,
+                                   Consumer<AcpSessionUpdate> updateListener,
+                                   AcpPermissionHandler permissionHandler,
+                                   AcpQuestionHandler questionHandler,
+                                   Consumer<String> stderrConsumer,
+                                   String commandRunner) throws IOException {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(workingDirectory, "workingDirectory");
         AcpLaunchSpec spec = new AcpLaunchSpec(
-                profile.command(), profile.args(), workingDirectory, environmentFor(profile));
+                profile.command(), profile.args(), workingDirectory, environmentFor(profile),
+                commandRunner);
         AcpProcessManager processManager = AcpProcessManager.start(spec, stderrConsumer);
         AcpConnection connection = new AcpConnection(
                 processManager.stdin(), processManager.stdout(), new ObjectMapper(), AcpTimeouts.REQUEST_MS);

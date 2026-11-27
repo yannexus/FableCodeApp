@@ -852,7 +852,7 @@ public final class Workbench extends StackPane {
   }
 
   /** 真正新建上下文：新开一个会话页签，已打开的会话页签保持不动。 */
-  private void newSession() {
+  void newSession() {
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
         List.of(), SessionState.IDLE, currentAgentName());
   }
@@ -1264,10 +1264,12 @@ public final class Workbench extends StackPane {
         pane.setLogging(SettingsRuntime.current().logging());
         pane.setLoggingSaver(this::saveLoggingSettings);
         pane.setGitSaver(this::saveGitSettings);
+        pane.setCommandRunnerSaver(this::saveCommandRunner);
       }
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
       // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
       pane.setGit(SettingsRuntime.current().git());
+      pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
@@ -2510,7 +2512,7 @@ public final class Workbench extends StackPane {
     // 聊天队列：运行中输入框上方显示队列条，暂停态出现 Send queue。
     if ("composer-queue".equals(preview)) {
       sessionPane.setState(SessionState.RUNNING);
-      sessionPane.input().setText("Summarize the failing test and propose a fix");
+      sessionPane.input().setText(I18n.get(I18nKeys.UI_PREVIEW_COMPOSER_QUEUE_TEXT));
       sessionPane.previewQueuedPrompts(java.util.List.of(
           new SessionPane.QueuedPrompt(1, "Add the README notes for the queue behavior", 0, 0),
           new SessionPane.QueuedPrompt(2, "Run mvn -pl app -am test after the fix", 1, 2),
@@ -2603,10 +2605,10 @@ public final class Workbench extends StackPane {
     loadAgentCatalog();
     sessionIndex = new SessionIndex(new ObjectMapper(), AppPaths.sessionIndexFile());
 
-    // openSessionTab 的新建分支会注入真实 Agent 目录并挂载 SessionController
-    openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
-        I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE), List.of(), SessionState.IDLE,
-        currentAgentName());
+    // 启动不自动开空会话页签（2026-11-27）：空页签会常驻一个 Agent 子进程，而用户往往
+    // 只是想直接打开某个历史会话。中央区走「No open tabs」空态（`emptyPane`，带 New session
+    // 主行动）；点空态 / 左栏 + / 从列表双击打开时才创建会话页签并建连接。
+    activateTab(null);
     showLeftPanel(PANEL_WORKSPACE);
     refreshSessionList();
     refreshWorkspace();
@@ -2654,12 +2656,56 @@ public final class Workbench extends StackPane {
     agentConfigMtime = modifiedAt;
     configuredAgents = agentCatalog.rows();
     defaultAgentId = agentCatalog.defaultAgentId();
+    String fallbackAgentId = fallbackAgentId();
+    String fallbackName = currentAgentName();
     for (Node node : panes.values()) {
       if (node instanceof SessionPane pane) {
         pane.setAgents(configuredAgents);
-        pane.setAgentName(currentAgentName());
+        SessionController controller = controllerOf(pane);
+        String currentId = controller == null ? "" : controller.agentId();
+        if (currentId.isBlank() || !isAgentUsable(currentId)) {
+          // 当前 Agent 已被删除 / 禁用：旧 Agent 的模型 / 思考强度 / 模式 / 上下文芯片不再成立，
+          // 必须清掉并按新的当前 Agent 重新预加载，否则输入器会一直挂着已删除 Agent 的列表。
+          // 未建连（currentId 为空）的页签交给它自己的构造预加载，不在这里重复触发。
+          if (!currentId.isBlank()) {
+            pane.setAgentName(fallbackName);
+            if (controller == null || controller.isBusy()) {
+              // 回合进行中不动连接（不能打断在跑的 turn），先清芯片避免继续误导。
+              pane.clearAgentConfig();
+            } else if (fallbackAgentId.isBlank()) {
+              pane.clearAgentConfig();
+            } else {
+              // selectAgent 会清芯片 + 置加载态 + 按新 Agent 重新预加载（并退役旧子进程）。
+              controller.selectAgent(fallbackAgentId);
+            }
+          }
+        }
       }
     }
+  }
+
+  /**
+   * 当前可用的默认 Agent 配置 id（默认项被删除 / 禁用时回退第一个启用项）。
+   *
+   * @return Agent 配置 id；没有可用 Agent 时为空串
+   */
+  private String fallbackAgentId() {
+    return configuredAgents.stream()
+        .filter(agent -> agent.enabled() && agent.id().equals(defaultAgentId))
+        .findFirst()
+        .or(() -> configuredAgents.stream().filter(Agent::enabled).findFirst())
+        .map(Agent::id)
+        .orElse("");
+  }
+
+  /**
+   * 判断某个 Agent 配置是否仍存在且启用。
+   *
+   * @param agentId 配置 id
+   * @return 可用为 {@code true}
+   */
+  private boolean isAgentUsable(String agentId) {
+    return configuredAgents.stream().anyMatch(agent -> agent.enabled() && agent.id().equals(agentId));
   }
 
   /**
@@ -2953,6 +2999,16 @@ public final class Workbench extends StackPane {
     }
     configureWorkspaceRefreshTimer();
     return true;
+  }
+
+  /**
+   * 保存命令行解释器：只影响之后新建的 Agent 子进程，已在跑的回合不受影响。
+   *
+   * @param runner 解释器可执行文件路径；空串表示用平台默认
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveCommandRunner(String runner) {
+    return SettingsRuntime.remember(SettingsRuntime.current().withCommandRunner(runner));
   }
 
   /**

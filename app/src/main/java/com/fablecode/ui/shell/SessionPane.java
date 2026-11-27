@@ -1656,6 +1656,20 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 清空 Agent 相关的会话配置芯片（模型 / 思考强度 / 模式 / 上下文）。
+   *
+   * <p>Agent 被删除或禁用后，旧 Agent 声明的这些列表不再成立，必须先清掉，
+   * 否则输入器会继续显示已经不存在的模型 / 权限档位。</p>
+   */
+  public void clearAgentConfig() {
+    setModelOptions(List.of(), "");
+    setThoughtLevels(List.of(), "");
+    setSessionModes(List.of(), "");
+    clearContextUsage();
+    setImageAttachmentsSupported(false);
+  }
+
+  /**
    * 选中 Agent：更新展示名并交给控制器切换到下一个会话。
    *
    * @param agent Agent

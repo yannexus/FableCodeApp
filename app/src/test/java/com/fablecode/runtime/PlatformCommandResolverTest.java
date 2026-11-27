@@ -46,6 +46,213 @@ class PlatformCommandResolverTest {
     }
 
     /**
+     * npm 的 cmd shim 只是转发器：应拆出它真正执行的 exe 直接起，不再经过 cmd.exe。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void unwrapsNpmBatchShimToItsExecutable() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-unwrap-");
+        Path executable = directory.resolve("real-agent.exe");
+        Files.writeString(executable, "MZ");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\n"
+                + "EXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n"
+                + "\"%~dp0\\real-agent.exe\"   %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(shim.toString(), List.of("acp"));
+
+            assertEquals(2, resolved.size(), "应直接起 exe：<exe> acp");
+            assertEquals(executable.toAbsolutePath().toString(), resolved.get(0));
+            assertEquals("acp", resolved.get(1));
+        } finally {
+            deleteAll(directory, executable, shim);
+        }
+    }
+
+    /**
+     * 壳里没有 exe 目标时（跑的是 node script.js）不能瞎拆，仍走解释器包装。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void keepsShellWrapWhenBatchHasNoExecutableTarget() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-noexe-");
+        Path script = directory.resolve("agent.cmd");
+        Files.writeString(script, "@echo off\r\nnode server.js %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(script.toString(), List.of("acp"));
+
+            assertEquals(5, resolved.size(), "cmd.exe /d /c <script> acp");
+            assertTrue(resolved.get(0).toLowerCase(Locale.ROOT).endsWith("cmd.exe"),
+                    "拆不出 exe 时仍应由 cmd.exe 解释");
+            assertEquals(script.toString(), resolved.get(3));
+        } finally {
+            deleteAll(directory, script);
+        }
+    }
+
+    /**
+     * 绝对路径指向 exe 时直接执行，不套任何 shell。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void runsAbsoluteExecutablePathDirectly() throws IOException {
+        Path directory = Files.createTempDirectory("fablecode-direct-");
+        Path executable = directory.resolve("agent.exe");
+        Files.writeString(executable, "MZ");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(
+                    executable.toString(), List.of("acp"), "C:/tools/pwsh.exe");
+
+            assertEquals(2, resolved.size(), "<exe> acp");
+            assertEquals(executable.toAbsolutePath().toString(), resolved.get(0));
+            assertEquals("acp", resolved.get(1));
+        } finally {
+            deleteAll(directory, executable);
+        }
+    }
+
+    /**
+     * 配了 PowerShell runner 时，批处理改用同名 .ps1 壳，走 {@code pwsh -NoProfile -File}。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void usesConfiguredPowerShellRunnerForPs1Sibling() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-pwsh-");
+        Path runner = directory.resolve("pwsh.exe");
+        Files.writeString(runner, "MZ");
+        Path ps1 = directory.resolve("agent.ps1");
+        Files.writeString(ps1, "& \"$basedir/real.exe\" $args\r\n");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@echo off\r\nnode server.js %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(
+                    shim.toString(), List.of("acp"), runner.toString());
+
+            assertEquals(5, resolved.size(), "<pwsh> -NoProfile -File <ps1> acp");
+            assertEquals(runner.toString(), resolved.get(0));
+            assertEquals("-NoProfile", resolved.get(1));
+            assertEquals("-File", resolved.get(2));
+            assertEquals(ps1.toString(), resolved.get(3));
+            assertEquals("acp", resolved.get(4));
+        } finally {
+            deleteAll(directory, runner, ps1, shim);
+        }
+    }
+
+    /**
+     * 配了 cmd 类 runner 时用它解释批处理（参数模板与平台默认一致）。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void usesConfiguredCmdRunnerForBatch() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-cmdrunner-");
+        Path runner = directory.resolve("mycmd.exe");
+        Files.writeString(runner, "MZ");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@echo off\r\nnode server.js %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(
+                    shim.toString(), List.of("acp"), runner.toString());
+
+            assertEquals(5, resolved.size(), "<runner> /d /c <script> acp");
+            assertEquals(runner.toString(), resolved.get(0));
+            assertEquals("/d", resolved.get(1));
+            assertEquals("/c", resolved.get(2));
+            assertEquals(shim.toString(), resolved.get(3));
+            assertEquals("acp", resolved.get(4));
+        } finally {
+            deleteAll(directory, runner, shim);
+        }
+    }
+
+    /**
+     * 配了 POSIX shell runner 时改用同名的无扩展名 sh 壳。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void usesConfiguredPosixRunnerWithShSibling() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-bash-");
+        Path runner = directory.resolve("bash.exe");
+        Files.writeString(runner, "MZ");
+        Path sh = directory.resolve("agent");
+        Files.writeString(sh, "#!/bin/sh\nexec real-agent \"$@\"\n");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@echo off\r\nnode server.js %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(
+                    shim.toString(), List.of("acp"), runner.toString());
+
+            assertEquals(3, resolved.size(), "<bash> <sh> acp");
+            assertEquals(runner.toString(), resolved.get(0));
+            assertEquals(sh.toString(), resolved.get(1));
+            assertEquals("acp", resolved.get(2));
+        } finally {
+            deleteAll(directory, runner, sh, shim);
+        }
+    }
+
+    /**
+     * 配了 POSIX shell 但没有对应 sh 壳时，批处理只有 cmd.exe 能解释，回退平台默认。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void fallsBackToCmdWhenPosixRunnerHasNoShSibling() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-nosh-");
+        Path runner = directory.resolve("bash.exe");
+        Files.writeString(runner, "MZ");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@echo off\r\nnode server.js %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(
+                    shim.toString(), List.of("acp"), runner.toString());
+
+            assertEquals(5, resolved.size(), "cmd.exe /d /c <script> acp");
+            assertTrue(resolved.get(0).toLowerCase(Locale.ROOT).endsWith("cmd.exe"),
+                    "批处理只有 cmd.exe 能解释");
+            assertEquals(shim.toString(), resolved.get(3));
+        } finally {
+            deleteAll(directory, runner, shim);
+        }
+    }
+
+    /**
+     * 删除临时文件；失败不掩盖断言结果。
+     */
+    private static void deleteAll(Path directory, Path... files) {
+        for (Path file : files) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                // 临时文件清理失败不影响测试结论。
+            }
+        }
+        try {
+            Files.deleteIfExists(directory);
+        } catch (IOException e) {
+            // 临时目录清理失败不影响测试结论。
+        }
+    }
+
+    /**
      * 当前平台是否为 Windows。
      *
      * @return Windows 为 {@code true}

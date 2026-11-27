@@ -31,6 +31,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 
 /**
  * 设置页签（原型 {@code .settings-view}）：左侧分区导航 + 右侧 Agents / Logging / Git / About。
@@ -158,6 +159,15 @@ public final class SettingsPane extends HBox {
 
   /** 回填 Git 控件时抑制脏标记。 */
   private boolean gitSilent;
+
+  /** Agents 页：命令行解释器路径（只读展示，由文件选择框写入）。 */
+  private FTextField commandRunnerField;
+
+  /** Agents 页：解释器保存失败提示。 */
+  private Label commandRunnerError;
+
+  /** 命令行解释器保存回调；返回 false 表示落盘失败。 */
+  private java.util.function.Predicate<String> commandRunnerSaver;
 
   /** 配置来源徽标。 */
   private final FBadge sourceBadge = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER),
@@ -361,10 +371,119 @@ public final class SettingsPane extends HBox {
     // 原型 .settings-foot{margin-top:16px}：JavaFX 没有 -fx-margin，
     // 用 VBox 布局约束把整个节点（含 border-top 横线）下移 16px；
     // 改成 -fx-padding 只会拉大「线 → 内容」，横线本身不会动。
+    buildCommandRunnerSection(page);
+
     FFlex agentsFoot = foot(PANE_AGENTS);
     VBox.setMargin(agentsFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(agentsFoot);
     return page;
+  }
+
+  /**
+   * 命令行解释器分区：路径只读展示，靠文件选择框写入。
+   *
+   * <p>解释器只在 Agent 命令是脚本、且脚本里拆不出真实 exe 时才用得上
+   * （见 {@code PlatformCommandResolver}）；可执行文件与 npm 批处理壳都直接起 exe，
+   * 不经过任何 shell。</p>
+   */
+  private void buildCommandRunnerSection(VBox page) {
+    VBox section = section(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_SECTION));
+
+    commandRunnerField = new FTextField("").mono();
+    commandRunnerField.setEditable(false);
+    commandRunnerField.setPrefWidth(300);
+    commandRunnerField.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_DEFAULT));
+
+    FButton browse = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_BROWSE));
+    browse.setOnAction(event -> chooseCommandRunner());
+    FButton clear = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_CLEAR));
+    clear.setOnAction(event -> applyCommandRunner(""));
+
+    FFlex control = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    control.add(commandRunnerField, browse, clear);
+
+    section.getChildren().add(setRow(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER),
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_DESC), control, true, true));
+
+    commandRunnerError = new Label();
+    commandRunnerError.getStyleClass().add("fx-set-row-desc");
+    commandRunnerError.setVisible(false);
+    commandRunnerError.setManaged(false);
+    section.getChildren().add(commandRunnerError);
+
+    page.getChildren().add(section);
+  }
+
+  /**
+   * 打开系统文件选择框挑选命令行解释器。
+   */
+  private void chooseCommandRunner() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_CHOOSE));
+    chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+        I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_FILTER),
+        "*.exe", "*.cmd", "*.bat", "*.com"));
+    String current = commandRunnerField == null ? "" : commandRunnerField.getText();
+    if (!current.isBlank()) {
+      try {
+        java.nio.file.Path parent = java.nio.file.Path.of(current).getParent();
+        if (parent != null && java.nio.file.Files.isDirectory(parent)) {
+          chooser.setInitialDirectory(parent.toFile());
+        }
+      } catch (RuntimeException e) {
+        // 路径不可用时用系统默认目录，不影响选择。
+      }
+    }
+    java.io.File chosen = chooser.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+    if (chosen == null) {
+      return;
+    }
+    applyCommandRunner(chosen.getAbsolutePath());
+  }
+
+  /**
+   * 保存命令行解释器路径；失败时在分区里就地报错。
+   *
+   * @param value 解释器路径；空串表示用平台默认
+   */
+  private void applyCommandRunner(String value) {
+    String next = value == null ? "" : value.trim();
+    if (commandRunnerSaver != null && !commandRunnerSaver.test(next)) {
+      if (commandRunnerError != null) {
+        commandRunnerError.setText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_SAVE_FAILED));
+        commandRunnerError.setVisible(true);
+        commandRunnerError.setManaged(true);
+      }
+      return;
+    }
+    if (commandRunnerError != null) {
+      commandRunnerError.setVisible(false);
+      commandRunnerError.setManaged(false);
+    }
+    setCommandRunner(next);
+  }
+
+  /**
+   * 回填命令行解释器路径。
+   *
+   * @param value 解释器路径；空串表示用平台默认
+   */
+  public void setCommandRunner(String value) {
+    if (commandRunnerField == null) {
+      return;
+    }
+    String next = value == null ? "" : value.trim();
+    commandRunnerField.setText(next);
+    commandRunnerField.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_DEFAULT));
+  }
+
+  /**
+   * 设置命令行解释器保存回调。
+   *
+   * @param handler 回调；返回 false 表示落盘失败
+   */
+  public void setCommandRunnerSaver(java.util.function.Predicate<String> handler) {
+    commandRunnerSaver = handler;
   }
 
   /**

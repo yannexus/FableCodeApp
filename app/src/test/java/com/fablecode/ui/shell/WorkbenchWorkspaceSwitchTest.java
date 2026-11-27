@@ -122,6 +122,11 @@ class WorkbenchWorkspaceSwitchTest {
                 root.layout();
 
                 assertNull(workbench.workspaceRoot(), "首次启动应没有工作区");
+                // 启动不再自动开空页签（2026-11-27）：显式新建一个会话页，覆盖
+                // 「无工作区建出的页签在选目录后补建控制器」这条路径。
+                workbench.newSession();
+                root.applyCss();
+                root.layout();
                 SessionPane pane = (SessionPane) workbench.lookup(".fx-session-pane");
                 assertNotNull(pane, "session pane not found");
                 assertFalse(pane.isWorkspaceReady(), "没有工作区时发送应禁用");
@@ -192,6 +197,9 @@ class WorkbenchWorkspaceSwitchTest {
 
                 assertEquals(workspaceA.toAbsolutePath().normalize(), workbench.workspaceRoot(),
                     "the test should start in workspace A");
+
+                // 启动不再自动开空页签（2026-11-27）：显式新建一个会话页再切工作区。
+                workbench.newSession();
 
                 workbench.switchWorkspace(workspaceB);
 

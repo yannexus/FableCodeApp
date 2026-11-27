@@ -13,6 +13,37 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-27 · 启动即空态 + 预加载恢复 + 删除 Agent 清芯片
+
+- [x] 设计先行：`docs/DESIGN.md` §6.3「会话连接与预加载」、`docs/UI_DESIGN.md` §3.4 空态行 / §6.3 加载态触发；`.mem/DOC-REVISIONS.md` 两份文档各留一条（并标注被取代的上一版条目）。
+- [x] 启动：`Workbench` 启动分支删除自动 `openSessionTab(...)`，改 `activateTab(null)` → `emptyPane()`（`No open tabs` + `New session` / `Open <file>`）；页签栏空态隐藏。
+- [x] 预加载恢复：`SessionController` 构造器恢复 `prepareAgent("")`（有工作区 + Agent 名非空才触发）；恢复历史会话仍 `ensureClient(false)`、不发 Started。
+- [x] 删除 Agent 清芯片：`Workbench.applyAgentConfig` 按页签核对当前 Agent（新增 `SessionController.agentId()` + `AcpSessionService.currentAgentId()`）；Agent 已删除 / 禁用 → `pane.setAgentName(新默认)`，未在回合中则 `controller.selectAgent(新默认 id)` 重新预加载，回合中只 `pane.clearAgentConfig()`（新增）。
+- [x] 测试：新增 `WorkbenchStartupEmptyTest`、`SessionPaneAgentConfigTest`；`WorkbenchWorkspaceSwitchTest` 两处改为显式 `newSession()`；定向 225 项全部通过。
+- [ ] 真机走查：启动空态观感（图标 / 文案 / New session 入口）；点 New session 后 Loading 流光 → 芯片回填；真实删除当前 Agent 后输入器芯片是否立刻清空、之后再发送是否用新 Agent 建会话；100 / 125 / 150% 缩放与浅色主题。
+
+## 2026-11-27 · 空会话页懒连接 + i18n 历史遗留清理
+
+- [x] i18n：`Workbench.java` 的 `composer-queue` 预览夹具硬编码文案改走新键 `ui.preview.composer_queue_text`（`I18nKeys` + 两份 `messages*.properties`，`# ---- Preview scenes ----` 分组）；`check-i18n.ps1` 恢复通过。
+- [x] 懒连接：`SessionController` 构造器删除 `prepareAgent("")` 预加载块——空会话页（启动自动开 / 手动新建）不再构造期握手拉起 Agent 子进程；连接按需建立（首次发送 / 切换 Agent / 恢复历史会话）。
+- [x] 连带修复：`AcpSessionService.runRestore` 改 `ensureClient(false)`——恢复路径内懒启动客户端不发 `Started`（避免带空 sessionId 在快照先渲染完时清掉页签会话 id，HB-067 变体）；连接身份由 `HistoryLoaded` 承担。
+- [x] 测试更新：`AcpSessionServiceTest` 三处断言按新契约更新（`restoreReplaysHistory` / `restoreWithoutCapabilityFails` / `sendDuringRestoreQueuesUntilHistoryLoaded`：恢复不再发 Started）；定向 105 项全部通过；`check-i18n.ps1` 通过。
+- [ ] 真机走查：启动后进程树里只有打开的会话才有 opencode.exe；空页签发首条消息后模型 / 思考强度 / 模式芯片回填；双击历史会话恢复正常且列表行状态不回退；100 / 125 / 150% 缩放与浅色主题。
+
+## 2026-11-27 · Agent 启动拆壳 + 命令行解释器设置
+
+- [x] 设计先行：`docs/DESIGN.md` §6.3 增加「Agent 子进程启动解析」条目、§9.2 增加 `settings.json.commandRunner`；`docs/UI_DESIGN.md` §9.2 增加设置页「Command runner」分区规格；`.mem/DOC-REVISIONS.md` 两份文档各留一条（理由 / 权衡 / 日期）。
+- [x] 拆壳：`app/.../runtime/PlatformCommandResolver.java` 命中 Windows `.cmd` / `.bat` 时解析 npm shim 的 exe 目标（展开 `%~dp0` / `%dp0%`、校验存在），直接执行 exe；拆不出回退 `cmd.exe /d /c`。
+- [x] runner：`AppSettings` 增顶层 `commandRunner`（`withCommandRunner` + 各 `withX` 透传）；`AcpLaunchSpec` 增 `commandRunner`；`AcpProcessManager.start` 传给解析器；`AcpClient.launch` 增带 runner 重载；`AcpSessionService` 增带 `Supplier<String>` 生产构造；`SessionController` 注入 `SettingsRuntime.current().commandRunner()`。
+- [x] 解释器分派：按文件名推断类型（pwsh / powershell → `-NoProfile -File` + 同名 `.ps1` 壳；cmd 类 → `/d /c`；POSIX shell → 同名无扩展名 sh 壳）；批处理只有 `cmd.exe` 能解释，无对应壳时回退 `cmd.exe`。
+- [x] 设置页：`SettingsPane` Agents 页新增「Command runner」分区（只读路径框 + `Browse...` 文件选择框 + `Clear`），选中即落盘、失败就地报错；`Workbench.saveCommandRunner` 走 `SettingsRuntime.remember`。
+- [x] i18n：`I18nKeys` 新增 9 个 `ui.settings.agents.runner*` 键，两份 `messages*.properties` 同步。
+- [x] 回归：`PlatformCommandResolverTest` 由 1 项增至 8 项；`SettingsStoreTest` 增 1 项往返断言；定向 37 项（resolver / settings / i18n / css）通过。
+- [x] 真机探针：本机 npm 版 opencode 的解析结果由 `cmd.exe /d /c opencode.cmd acp` 变为 `opencode.exe acp`，cmd.exe 中间进程消失。
+- [ ] 真机走查：设置页选 `pwsh.exe` → 保存 → 重启后新建会话，确认进程树里没有 cmd.exe；`Clear` 后回退平台默认；落盘失败提示。
+- [x] 后续：`check-i18n.ps1` 报的历史遗留硬编码（`Workbench.java` 的 `composer-queue` 预览夹具文案，由 `7f3b24f` 引入）已修——改走 `ui.preview.composer_queue_text`，见「空会话页懒连接 + i18n 历史遗留清理」一节。
+- [ ] 后续：runner 目前只作用于 Agent 子进程启动；若要覆盖其它 shell 场景（如 Git 自定义命令）需另开条目。
+
 ## 2026-11-27 · Git 面板去掉标题 + 操作期间禁用工具
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §8.1 明确「右栏不设标题行，头部只留工具按钮组」与「任一 Git 操作执行期间全部工具按钮禁用」；§16.3 走查表同步；`.mem/DOC-REVISIONS.md` 留档。

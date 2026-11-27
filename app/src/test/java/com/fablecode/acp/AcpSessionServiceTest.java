@@ -559,7 +559,10 @@ class AcpSessionServiceTest {
             events.add(event);
         } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
 
-        assertEquals(new AcpSessionService.Event.Started("Test Agent"), events.get(0));
+        // 恢复路径内懒启动客户端时不发 Started（2026-11-27）：连接身份由 HistoryLoaded 承担，
+        // 避免 Started 带空 sessionId 在快照先渲染完时清掉页签的会话 id。
+        assertTrue(events.stream().noneMatch(e -> e instanceof AcpSessionService.Event.Started),
+                "restore must not emit Started");
         assertTrue(events.contains(new AcpSessionService.Event.UserMessageChunk("old question")));
         assertTrue(events.contains(new AcpSessionService.Event.TextChunk("old answer")));
         assertTrue(events.stream().anyMatch(e -> e instanceof AcpSessionService.Event.ToolUpdated));
@@ -582,7 +585,7 @@ class AcpSessionServiceTest {
         respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
                 + "\"agentCapabilities\":{}}");
 
-        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        // 恢复路径懒启动客户端不发 Started（2026-11-27）：直接失败并报 load_unsupported。
         assertEquals(new AcpSessionService.Event.Failed(I18nKeys.ACP_ERROR_LOAD_UNSUPPORTED), take());
     }
 
@@ -615,8 +618,8 @@ class AcpSessionServiceTest {
             event = take();
             seen.add(event);
         } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
-        assertTrue(seen.stream().anyMatch(e -> e instanceof AcpSessionService.Event.Started),
-                seen.toString());
+        assertTrue(seen.stream().noneMatch(e -> e instanceof AcpSessionService.Event.Started),
+                "restore must not emit Started: " + seen);
 
         respond(prompt, "{\"stopReason\":\"end_turn\"}");
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());

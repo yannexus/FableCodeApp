@@ -71,6 +71,22 @@ class SettingsStoreTest {
     }
 
     /**
+     * 命令行解释器路径随 settings.json 往返；旧文件缺该字段时回退空串（平台默认）。
+     */
+    @Test
+    void commandRunnerRoundTripsAndDefaultsToPlatformDefault() {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        assertTrue(store.save(AppSettings.defaults().withCommandRunner("C:/tools/pwsh.exe")));
+
+        AppSettings loaded = store.load();
+        assertEquals("C:/tools/pwsh.exe", loaded.commandRunner());
+
+        // 旧文件没有该字段：按空串处理，等价于用平台默认解释器。
+        assertEquals("", AppSettings.defaults().commandRunner());
+        assertEquals("", AppSettings.defaults().withCommandRunner("  ").commandRunner());
+    }
+
+    /**
      * 工作区路径不再写进 settings.json；旧文件里的 ui.workspace 按未知字段忽略。
      *
      * @throws Exception IO
