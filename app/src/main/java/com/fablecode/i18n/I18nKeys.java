@@ -40,8 +40,6 @@ public final class I18nKeys {
     /** 会话空态说明。 */
     public static final String SESSIONS_EMPTY_BODY = "sessions.empty.body";
 
-    /** 右面板标题：源码管理。 */
-    public static final String GIT_TITLE = "git.title";
     /** 源码管理空态。 */
     public static final String GIT_NO_REPO = "git.no_repo";
 

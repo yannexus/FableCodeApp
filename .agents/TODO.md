@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-27 · Git 面板去掉标题 + 操作期间禁用工具
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §8.1 明确「右栏不设标题行，头部只留工具按钮组」与「任一 Git 操作执行期间全部工具按钮禁用」；§16.3 走查表同步；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 实现：`app/.../ui/shell/Workbench.java` 删除 `rightPanel.setTitle(...)`，六个 Git 工具按钮提为字段（`gitFetchTool` / `gitPullTool` / `gitMergeTool` / `gitCommitTool` / `gitPushTool` / `gitRefreshTool`），新增 `setGitToolsDisabled(boolean)`，`performGitOperation` 在提交后台任务前禁用、完成回调里恢复；`I18nKeys.GIT_TITLE` 与两份 `messages*.properties` 的 `git.title` 一并删除。
+- [x] 回归：`WorkbenchGitChromeTest` 16 项通过（新增「右栏无标题但工具组仍在」「Git 操作进行中全部工具禁用、结束后恢复」）；`mvn -o -pl app -am test` 全量 0 失败 / 0 错误。
+- [ ] 真机走查：真实仓库点 Fetch / Pull / Merge / Commit / Push，禁用态与恢复态的视觉、右栏头部是否只剩按钮组、面板在 240px 窄宽度下的工具按钮排布。
+- [ ] 后续：面板内的 Commit 按钮由 `GitPanelView.setBusy` 单独管，与头部工具按钮的禁用态是两套；若要统一成一套，需把 `setBusy` 收敛到工具组禁用逻辑里。
+
 ## 2026-11-27 · 会话列表状态实时推导（HB-077）
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §6.4 增加「列表行状态由当前会话页实时推导，双击不得沿用行缓存，关页签立即 Ready」；`.mem/DOC-REVISIONS.md` 留档。

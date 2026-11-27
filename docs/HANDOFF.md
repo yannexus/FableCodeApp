@@ -1,5 +1,12 @@
 # FableCode 交接报告
 
+## Git 面板去掉标题 + 操作期间禁用工具（2026-11-27）
+
+- 需求：右栏 Git 面板取消 `Source control` 标题；Git 面板头部的小工具，在其自身命令 / 任务正进行时应处于不可用状态。
+- 实现：`Workbench.initActivityBars` 不再 `rightPanel.setTitle(...)`，头部只留工具按钮组；六个 Git 工具按钮（Fetch / Pull / Merge / Commit / Push / Refresh）提为字段，新增 `setGitToolsDisabled(boolean)`。`performGitOperation` 在 `gitSyncRunning = true` 之后、提交后台任务之前同步禁用全部工具按钮，后台回调（成功与失败都走）里恢复。`I18nKeys.GIT_TITLE` 与两份 `messages*.properties` 的 `git.title` 一并删除（无其它引用）。
+- 验证：`WorkbenchGitChromeTest` 16 项通过，含新增两条——「右栏标题为空但工具组仍有 6 个按钮」「Git 操作进行中 6 个按钮全部禁用、结束后全部恢复」；`mvn -o -pl app -am test` 全量 0 失败 / 0 错误。
+- 未覆盖：真机走查未做（真实仓库点各工具看禁用态、窄面板下按钮排布）；面板内 Commit 按钮仍由 `GitPanelView.setBusy` 单独管，与头部工具是两套禁用逻辑。未提交 / 未推送。
+
 ## 会话列表状态实时推导（2026-11-27，HB-077）
 
 - 现象：从会话列表双击打开历史会话，主区域已回放完成并 Ready，左栏该行偶尔仍停在 Connecting；不是每次复现。

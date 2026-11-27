@@ -4,6 +4,8 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FSidePanel;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -405,6 +407,89 @@ class WorkbenchGitChromeTest {
                 "Commit button height should match the commit message field");
             workbench.close();
         });
+    }
+
+    /** 右栏不设标题行：面板头部只有工具按钮组，不再显示 Source control 文字。 */
+    @Test
+    void gitPanelHasNoTitleLabel() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            mount(workbench);
+
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            assertNotNull(right, "right panel not found");
+            assertEquals("", right.title(), "right panel must not carry a title label");
+            Node title = right.lookup(".f-side-panel-title");
+            assertNotNull(title, "the panel header still has a title node");
+            assertEquals("", ((Label) title).getText(), "right panel title text must be empty");
+            // 工具按钮组仍在头部：标题去掉不等于去掉整条头部。
+            assertEquals(6, right.tools().getChildren().size(), "git tools should stay in the header");
+            workbench.close();
+        });
+    }
+
+    /** Git 操作进行中：全部工具按钮禁用，操作结束后恢复。 */
+    @Test
+    void gitToolsDisableWhileOperationRuns() throws Exception {
+        Path repo = Files.createTempDirectory("fablecode-git-tools");
+        Path appHome = Files.createTempDirectory("fablecode-git-tools-home");
+        System.clearProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY);
+        System.setProperty("jpackage.app-version", "test");
+        System.setProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY,
+            appHome.toAbsolutePath().toString());
+        try {
+            Workbench[] opened = new Workbench[1];
+            List<Node>[] toolsRef = new List[1];
+            fx(() -> {
+                Workbench workbench = new Workbench("");
+                opened[0] = workbench;
+                mount(workbench);
+                // 切到真实工作区：Git 操作在预览路径下会早退，不会进入执行阶段。
+                workbench.switchWorkspace(repo);
+
+                FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+                assertNotNull(right, "right panel not found");
+                List<Node> tools = right.tools().getChildren();
+                assertEquals(6, tools.size());
+                for (Node tool : tools) {
+                    assertFalse(((FButton) tool).isDisabled(), "tools should start enabled");
+                }
+
+                // Fetch 触发后台 git 进程：禁用在提交后台任务前同步完成。
+                ((FButton) tools.get(0)).fire();
+                for (Node tool : tools) {
+                    assertTrue(((FButton) tool).isDisabled(),
+                        "every git tool must be disabled while an operation runs");
+                }
+                toolsRef[0] = tools;
+            });
+
+            // 等操作结束（失败也要回到可用态），再断言恢复。
+            // 等待放在 FX 调用之外：FX 线程内阻塞会挡住后台回调的 runLater。
+            List<Node> tools = toolsRef[0];
+            long deadline = System.currentTimeMillis() + 20_000L;
+            boolean restored = false;
+            while (System.currentTimeMillis() < deadline) {
+                boolean[] stillDisabled = {true};
+                fx(() -> stillDisabled[0] = ((FButton) tools.get(0)).isDisabled());
+                if (!stillDisabled[0]) {
+                    restored = true;
+                    break;
+                }
+                Thread.sleep(50L);
+            }
+            assertTrue(restored, "git tools must be re-enabled after the operation finishes");
+            fx(() -> {
+                for (Node tool : tools) {
+                    assertFalse(((FButton) tool).isDisabled(),
+                        "git tools must be re-enabled after the operation finishes");
+                }
+                opened[0].close();
+            });
+        } finally {
+            System.clearProperty("jpackage.app-version");
+            System.clearProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY);
+        }
     }
 
     /** 提交区可折叠：默认展开，点标题行收起 / 展开，箭头同步旋转。 */

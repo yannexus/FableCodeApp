@@ -277,6 +277,24 @@ public final class Workbench extends StackPane {
   /** Git 面板。 */
   private final GitPanelView gitPanel = new GitPanelView();
 
+  /** 右栏 Git 工具：拉取远端引用。 */
+  private FButton gitFetchTool;
+
+  /** 右栏 Git 工具：拉取并合并上游。 */
+  private FButton gitPullTool;
+
+  /** 右栏 Git 工具：合并上游。 */
+  private FButton gitMergeTool;
+
+  /** 右栏 Git 工具：提交（`git add -A` 后提交全部改动）。 */
+  private FButton gitCommitTool;
+
+  /** 右栏 Git 工具：推送到当前分支上游。 */
+  private FButton gitPushTool;
+
+  /** 右栏 Git 工具：重新扫描工作区。 */
+  private FButton gitRefreshTool;
+
   /** 路径 → Git 状态字母（M / A / D / U）；文件页签标题按它着色。 */
   private final Map<String, String> gitMarks = new LinkedHashMap<>();
 
@@ -1482,22 +1500,24 @@ public final class Workbench extends StackPane {
     leftPanel.setContent(workspaceView);
     leftPanel.setUserData(PANEL_WORKSPACE);
 
-    rightPanel.setTitle(I18n.get(I18nKeys.GIT_TITLE));
+    // 右栏不设标题行：面板由活动栏的 Git 图标唯一标识，重复面板名没有信息量。
+    // 头部只保留工具按钮组（Fetch / Pull / Merge / Commit / Push / Refresh）。
     rightPanel.setContent(gitPanel);
     gitPanel.setOnCommit(message -> performGitOperation("commit", message));
-    rightPanel.tools().getChildren().addAll(
-        panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
-            () -> performGitOperation("fetch", "")),
-        panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
-            () -> performGitOperation("pull", "")),
-        panelTool(LucideIcon.Glyph.GIT_MERGE, I18n.get(I18nKeys.UI_GIT_MERGE),
-            () -> performGitOperation("merge", "")),
-        panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
-            () -> performGitOperation("commit", gitPanel.commitMessage())),
-        panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
-            () -> performGitOperation("push", "")),
-        panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
-            this::refreshWorkspace));
+    gitFetchTool = panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
+        () -> performGitOperation("fetch", ""));
+    gitPullTool = panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
+        () -> performGitOperation("pull", ""));
+    gitMergeTool = panelTool(LucideIcon.Glyph.GIT_MERGE, I18n.get(I18nKeys.UI_GIT_MERGE),
+        () -> performGitOperation("merge", ""));
+    gitCommitTool = panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
+        () -> performGitOperation("commit", gitPanel.commitMessage()));
+    gitPushTool = panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
+        () -> performGitOperation("push", ""));
+    gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
+        this::refreshWorkspace);
+    rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool, gitMergeTool,
+        gitCommitTool, gitPushTool, gitRefreshTool);
     rightPanel.setCollapsed(true);
   }
 
@@ -2260,6 +2280,9 @@ public final class Workbench extends StackPane {
     }
     gitSyncRunning = true;
     gitPanel.setBusy(true);
+    // Git 操作进行中禁用全部工具按钮：同一仓库并发跑多个写操作会互相踩踏，
+    // 让用户看到按钮不可用，而不是点了才得到一句 busy 提示。
+    setGitToolsDisabled(true);
     gitPanel.showSyncError("");
     workspaceExecutor.execute(() -> {
       var result = switch (operation) {
@@ -2272,6 +2295,7 @@ public final class Workbench extends StackPane {
       Platform.runLater(() -> {
         gitSyncRunning = false;
         gitPanel.setBusy(false);
+        setGitToolsDisabled(false);
         if (result.ok()) {
           if ("commit".equals(operation)) {
             gitPanel.clearCommitMessage();
@@ -2292,6 +2316,23 @@ public final class Workbench extends StackPane {
         refreshWorkspace();
       });
     });
+  }
+
+  /**
+   * Git 工具按钮的可用性：任一 Git 操作执行期间全部禁用。
+   *
+   * <p>只禁用右栏 Git 工具按钮本身（面板内的 Commit 按钮由 {@code GitPanelView.setBusy}
+   * 单独管），工作台其余部分保持可用——不禁用整个工作台、不加遮罩。</p>
+   *
+   * @param disabled true 表示禁用全部 Git 工具按钮
+   */
+  private void setGitToolsDisabled(boolean disabled) {
+    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitMergeTool, gitCommitTool,
+        gitPushTool, gitRefreshTool)) {
+      if (tool != null) {
+        tool.setDisable(disabled);
+      }
+    }
   }
 
   /** Git 操作的展示名（用于就地错误文案）。 */

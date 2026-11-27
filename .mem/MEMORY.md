@@ -1,5 +1,6 @@
 - **首次无工作区选目录后会话不可用（2026-11-26，已修复）**：无工作区时创建的会话页没有 `SessionController`，切目录只 rebind 已有 controller，导致页签永久 `No folder open`。修法是抽 `attachSessionController()`，切工作区时给无 controller 的空页签补建并置 workspaceReady；同时把上次工作区从 `settings.json` 迁到 `data/workspace.json` 第一项，启动逐条跳过失效目录。
 # FableCode 项目长期记忆
+- **Git 面板无标题 + 工具忙时禁用（2026-11-27）**：右栏 Git 面板不设标题行（`Source control` 字样与 `git.title` key 已删），头部只留工具按钮组；六个 Git 工具按钮（Fetch / Pull / Merge / Commit / Push / Refresh）是 `Workbench` 字段，任一 Git 操作执行期间由 `setGitToolsDisabled(true)` 全部禁用、完成后恢复——并发写操作会互相踩踏，必须让用户看到不可用而不是点了才弹 busy 提示。禁用只作用于 Git 工具按钮本身，不禁用整个工作台、不加遮罩。
 - **会话列表状态实时推导（2026-11-27，HB-077）**：列表行状态必须由当前会话页 `stateOf` 立即推导，不能依赖 150ms 节流 + 索引记录 + session id 映射这条脆弱链；`SessionRow` 单击 / 双击 / 右键读最新 `current` 快照，`updateState` 同步快照。双击打开前校正行并用 `stateOf` 初始化新页签；关页签立即回落 Ready。
 - **会话结束不抖动（2026-11-27，方案 A）**：底部活动行在 IDLE / FAILED 时只隐藏文字、停止扫光，`managed` 恒为 true，20px 槽位继续参与 `VBox` 布局；结束不摘节点、不触发跟底，消息列高度与滚动位置不变。只有空态 / 历史重建才整体让位，重建后由 `attachThread` / `setItems` / `setContent` 补回末尾。
 - **Jump to latest（2026-11-27）**：28×28 纯图标按钮，停在滚动条一侧、离开消息列文字区域；「已到底」按像素余量 ≤2px 判定，不用固定 vvalue 比例，位置到底会自动恢复跟底并收起按钮；未读文字只进 tooltip / 无障碍名。Git 面板不再显示只读说明；无工作区时输入器只在占位符提示一次。
