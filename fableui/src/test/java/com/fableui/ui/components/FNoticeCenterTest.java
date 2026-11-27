@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 通知中心：堆叠上限、手动关闭、桌面出口与错误常驻。
+ * 通知中心：堆叠上限、手动关闭、桌面出口与自动消失时长。
  */
 class FNoticeCenterTest {
 
@@ -79,11 +79,13 @@ class FNoticeCenterTest {
     }
 
     /**
-     * 错误不自动消失；warning 比 info 停留更久。
+     * 错误也会自动消失，且停留最久；warning 比 info 更久。
      */
     @Test
     void durationsFollowLevel() {
-        assertEquals(Duration.ZERO, FNoticeCenter.defaultDuration(FNotice.Level.ERROR));
+        Duration error = FNoticeCenter.defaultDuration(FNotice.Level.ERROR);
+        assertTrue(error.greaterThan(Duration.ZERO), "错误通知不能常驻");
+        assertTrue(error.greaterThan(FNoticeCenter.defaultDuration(FNotice.Level.WARNING)));
         assertTrue(FNoticeCenter.defaultDuration(FNotice.Level.WARNING)
                 .greaterThan(FNoticeCenter.defaultDuration(FNotice.Level.INFO)));
         assertEquals(FNoticeCenter.defaultDuration(FNotice.Level.INFO),

@@ -47,6 +47,9 @@ public final class FNoticeCenter extends StackPane {
   /** 警告通知停留时间。 */
   private static final Duration WARNING_DURATION = Duration.seconds(6);
 
+  /** 错误通知停留时间：比警告更长，但同样自动关闭，避免常驻挡住内容。 */
+  private static final Duration ERROR_DURATION = Duration.seconds(8);
+
   /** 出现动画时长。 */
   private static final Duration ENTER_DURATION = Duration.millis(180);
 
@@ -190,14 +193,14 @@ public final class FNoticeCenter extends StackPane {
   }
 
   /**
-   * 某级别的默认停留时间：错误不自动消失。
+   * 某级别的默认停留时间：错误停留最久，但同样自动消失。
    *
    * @param level 语义级别
    * @return 停留时间
    */
   public static Duration defaultDuration(FNotice.Level level) {
     return switch (level == null ? FNotice.Level.INFO : level) {
-      case ERROR -> Duration.ZERO;
+      case ERROR -> ERROR_DURATION;
       case WARNING -> WARNING_DURATION;
       case INFO, SUCCESS -> INFO_DURATION;
     };

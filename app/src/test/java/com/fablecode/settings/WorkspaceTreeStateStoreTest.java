@@ -44,6 +44,28 @@ class WorkspaceTreeStateStoreTest {
     }
 
     /**
+     * 第一个条目就是上次打开的工作区；remember 只改变顺序，不覆盖已保存的树状态。
+     *
+     * @throws Exception IO
+     */
+    @Test
+    void currentWorkspaceFollowsMostRecentUse() throws Exception {
+        Path file = temp.resolve("workspace.json");
+        WorkspaceTreeStateStore store = new WorkspaceTreeStateStore(new ObjectMapper(), file);
+        store.save("D:/work/one", new WorkspaceTreeStateStore.State(
+            List.of("src"), "src/A.java", List.of("src/A.java"), "src/A.java"));
+        store.save("D:/work/two", WorkspaceTreeStateStore.State.empty());
+        assertEquals("D:/work/two", store.currentWorkspace(), "最新写入的工作区应在最前");
+
+        store.remember("D:/work/one");
+        assertEquals("D:/work/one", store.currentWorkspace(), "remember 应把工作区置顶");
+        assertEquals(List.of("src"), store.load("D:/work/one").expanded(),
+            "remember 不能清掉已有展开状态");
+        assertEquals(List.of("src/A.java"), store.load("D:/work/one").openFiles(),
+            "remember 不能清掉已保存的页签");
+    }
+
+    /**
      * 超过上限时按最近写入裁剪。
      *
      * @throws Exception IO

@@ -13,18 +13,18 @@
 
   /* ---------- Jump to latest（§6.4 流式追底） ----------
      用户上滚后自动跟底暂停：新内容只累计未读，不抢滚动位置。
-     这个胶囊浮在会话区底部中央；可见性与未读数只有这里一套状态。 */
+     这个纯图标按钮浮在会话区右下角、靠近滚动条；可见性与未读数只有这里一套状态。 */
   const jumpLatest = $('#jumpLatest');
-  const jumpLatestText = $('#jumpLatestText');
   let jumpUnread = 0;
 
   function setJumpState(visible, count) {
     jumpUnread = Math.max(0, count | 0);
     jumpLatest.hidden = !visible;
-    jumpLatestText.textContent = jumpUnread > 0
+    const label = jumpUnread > 0
       ? `Jump to latest · ${jumpUnread} new`
       : 'Jump to latest';
-    jumpLatest.setAttribute('aria-label', jumpLatestText.textContent);
+    jumpLatest.setAttribute('aria-label', label);
+    jumpLatest.title = label;
   }
 
   function chatAtBottom() {

@@ -42,6 +42,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongConsumer;
 import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -49,14 +51,18 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Pane;
@@ -88,6 +94,12 @@ public final class SessionPane extends VBox {
 
   /** warning 伪类：上下文占用达到告警阈值。 */
   private static final PseudoClass CONTEXT_WARN = PseudoClass.getPseudoClass("warn");
+
+  /** 队列条单行高度；最多同时显示 3 行，更多在条内滚动。 */
+  private static final double QUEUE_ROW_HEIGHT = 28;
+
+  /** 队列条可见行数上限。 */
+  private static final int QUEUE_VISIBLE_ROWS = 3;
 
   /** 会话标题。 */
   private final Label titleLabel = new Label();
@@ -200,10 +212,76 @@ public final class SessionPane extends VBox {
       .icon(FIcon.of(LucideIcon.Glyph.ARROW_UP, "fx-send-icon"))
       .buttonHeight(30);
 
+  /** 运行中把草稿加入待发送队列（普通样式，与危险样式的 Stop 并排）。 */
+  private final FButton queueButton = FButton.of(I18n.get(I18nKeys.UI_COMPOSER_QUEUE),
+          FButton.Variant.DEFAULT)
+      .icon(FIcon.of(LucideIcon.Glyph.ARROW_UP, "fx-queue-icon"))
+      .buttonHeight(30);
+
   /** 停止按钮。 */
   private final FButton stop = FButton.of(I18n.get(I18nKeys.UI_CHAT_STOP), FButton.Variant.DANGER)
       .icon(FIcon.of(LucideIcon.Glyph.SQUARE, "fx-stop-icon"))
       .buttonHeight(30);
+
+  /**
+   * 队列条的一条展示快照。
+   *
+   * @param id     队列内唯一 id（删除 / 取回编辑都用它，不依赖文本）
+   * @param text   单行摘要
+   * @param images 图片附件数
+   * @param files  文件引用数
+   */
+  public record QueuedPrompt(long id, String text, int images, int files) {
+  }
+
+  /** 队列条容器：输入框上方、待发送附件条之上。 */
+  private final VBox queuePanel = new VBox(4);
+
+  /** 队列标题行：Queued N + Send queue / Clear。 */
+  private final FFlex queueHeader = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+
+  /** 队列标题文字。 */
+  private final Label queueTitle = new Label();
+
+  /** 暂停后恢复队列。 */
+  private final FButton queueResume = FButton.of(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_SEND),
+      FButton.Variant.BARE).buttonHeight(22);
+
+  /** 清空队列。 */
+  private final FButton queueClear = FButton.of(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_CLEAR),
+      FButton.Variant.BARE).buttonHeight(22);
+
+  /** 队列条目容器。 */
+  private final VBox queueRows = new VBox(2);
+
+  /** 队列条目滚动区：超过 3 条时内部滚动，不占输入框高度预算。 */
+  private final ScrollPane queueScroll = new ScrollPane(queueRows);
+
+  /** 队列是否已满：Queue 按钮禁用并给 tooltip。 */
+  private boolean queueFull;
+
+  /** 入队回调：返回 true 表示控制器接收了载荷，输入器才清空草稿。 */
+  private Function<ComposerPayload, Boolean> onQueue = payload -> false;
+
+  /** 从队列删除一条。 */
+  private LongConsumer onQueueRemove = id -> {
+  };
+
+  /** 点队列条目取回输入框继续编辑。 */
+  private LongConsumer onQueueEdit = id -> {
+  };
+
+  /** 立即打断当前回合并发送该条队列消息。 */
+  private LongConsumer onQueueForce = id -> {
+  };
+
+  /** 清空队列。 */
+  private Runnable onQueueClear = () -> {
+  };
+
+  /** 暂停后恢复队列。 */
+  private Runnable onQueueResume = () -> {
+  };
 
   /** 当前状态。 */
   private SessionState state = SessionState.IDLE;
@@ -426,14 +504,14 @@ public final class SessionPane extends VBox {
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
     // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
     for (javafx.scene.control.Control fixed : new javafx.scene.control.Control[] {
-        agentChip, modeChip, modelChip, effortChip, attach, send, stop}) {
+        agentChip, modeChip, modelChip, effortChip, attach, send, queueButton, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
     hint.setMinWidth(0);
 
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
     bar.add(composerLoadingLabel, agentChip, modelChip, effortChip, modeChip, hint, FFlex.spacer(),
-        attach, buildContextMeter(), send, stop);
+        attach, buildContextMeter(), queueButton, send, stop);
     bar.getStyleClass().add("fx-composer-bar");
 
     // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
@@ -447,11 +525,18 @@ public final class SessionPane extends VBox {
 
     attach.getStyleClass().add("fx-composer-attach");
     attach.setOnAction(event -> chooseFiles());
+    send.getStyleClass().add("fx-composer-send");
+    stop.getStyleClass().add("fx-composer-stop");
+    queueButton.getStyleClass().add("fx-composer-queue-button");
+    queueButton.setAccessibleText(I18n.get(I18nKeys.UI_COMPOSER_QUEUE));
+    queueButton.tooltip(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_HINT));
     dropHint.getStyleClass().add("fx-composer-drop-hint");
     dropOverlay.getStyleClass().add("fx-composer-drop");
     dropOverlay.getChildren().add(dropHint);
     dropOverlay.setMouseTransparent(true);
     dropOverlay.setVisible(false);
+
+    buildQueuePanel();
 
     attachmentStrip.getStyleClass().add("fx-composer-attachments");
     // 图片或文件任一存在就显示附件条；两者都清空时整条收起，不占输入器高度。
@@ -460,7 +545,7 @@ public final class SessionPane extends VBox {
         pendingImages, pendingFiles));
     attachmentStrip.managedProperty().bind(attachmentStrip.visibleProperty());
 
-    VBox composer = new VBox(attachmentStrip, input, bar);
+    VBox composer = new VBox(queuePanel, attachmentStrip, input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
     // 原型 .composer:focus-within 把外框染成半透明主色；JavaFX 无此伪类，手工按输入框焦点置位
@@ -472,6 +557,141 @@ public final class SessionPane extends VBox {
     wrap.getStyleClass().add("fx-composer-wrap");
     configureDropTarget(wrap);
     return wrap;
+  }
+
+  /**
+   * 队列条：标题行 + 最多 3 行可见的条目列表。
+   *
+   * <p>挂在输入框上方、附件条之上；没有排队消息时整条收起，不占输入器高度。</p>
+   */
+  private void buildQueuePanel() {
+    queuePanel.getStyleClass().add("fx-composer-queue");
+    queuePanel.setVisible(false);
+    queuePanel.setManaged(false);
+
+    queueTitle.getStyleClass().add("fx-composer-queue-title");
+    for (FButton action : new FButton[] {queueResume, queueClear}) {
+      action.getStyleClass().add("fx-composer-queue-action");
+    }
+    queueResume.setOnAction(event -> onQueueResume.run());
+    queueClear.setOnAction(event -> onQueueClear.run());
+
+    queueHeader.getStyleClass().add("fx-composer-queue-header");
+    queueHeader.add(queueTitle, FFlex.spacer(), queueResume, queueClear);
+
+    queueRows.getStyleClass().add("fx-composer-queue-rows");
+    queueRows.setSpacing(0);
+    queueScroll.getStyleClass().add("fx-composer-queue-scroll");
+    queueScroll.setFitToWidth(true);
+    queueScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+    queueScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+    queueScroll.setPrefViewportHeight(QUEUE_ROW_HEIGHT);
+    queueScroll.setMinHeight(QUEUE_ROW_HEIGHT);
+    queueScroll.setPrefHeight(QUEUE_ROW_HEIGHT);
+    queueScroll.setMaxHeight(QUEUE_ROW_HEIGHT * QUEUE_VISIBLE_ROWS);
+
+    queuePanel.getChildren().addAll(queueHeader, queueScroll);
+  }
+
+  /**
+   * 重建队列条。
+   *
+   * @param prompts 按入队顺序的展示快照
+   * @param paused  Stop / 失败后暂停，显示 Send queue
+   * @param full    队列已满，Queue 按钮禁用
+   */
+  public void setQueuedPrompts(List<QueuedPrompt> prompts, boolean paused, boolean full) {
+    List<QueuedPrompt> entries = prompts == null ? List.of() : List.copyOf(prompts);
+    queueFull = full;
+    queueRows.getChildren().clear();
+    for (QueuedPrompt prompt : entries) {
+      queueRows.getChildren().add(buildQueueRow(prompt));
+    }
+    boolean visible = !entries.isEmpty();
+    queuePanel.setVisible(visible);
+    queuePanel.setManaged(visible);
+    // 直接按可见行数给滚动区定高：绑定在首次为空时会被算成一行，之后不再重算。
+    double viewportHeight = Math.max(QUEUE_ROW_HEIGHT,
+        Math.min(QUEUE_VISIBLE_ROWS, entries.size()) * QUEUE_ROW_HEIGHT);
+    queueScroll.setPrefViewportHeight(viewportHeight);
+    queueScroll.setMinHeight(viewportHeight);
+    queueScroll.setPrefHeight(viewportHeight);
+    queueScroll.setMaxHeight(QUEUE_ROW_HEIGHT * QUEUE_VISIBLE_ROWS);
+    queueTitle.setText(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_TITLE, entries.size()));
+    queueResume.setVisible(paused);
+    queueResume.setManaged(paused);
+    queueButton.tooltip(I18n.get(full
+        ? I18nKeys.UI_COMPOSER_QUEUE_FULL : I18nKeys.UI_COMPOSER_QUEUE_HINT));
+    updateComposerAvailability();
+  }
+
+  /**
+   * 一条排队消息：箭头 + 单行摘要 + 附件数 + 删除；点整行取回输入框编辑。
+   *
+   * @param prompt 展示快照
+   * @return 行节点
+   */
+  private Node buildQueueRow(QueuedPrompt prompt) {
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    row.getStyleClass().add("fx-composer-queue-row");
+    row.setMinHeight(QUEUE_ROW_HEIGHT);
+    row.setPrefHeight(QUEUE_ROW_HEIGHT);
+    row.setMaxHeight(QUEUE_ROW_HEIGHT);
+    row.setCursor(Cursor.HAND);
+    row.setAccessibleText(prompt.text());
+
+    Label text = new Label(prompt.text());
+    text.getStyleClass().add("fx-composer-queue-text");
+    text.setMinWidth(0);
+    FFlex.setGrow(text, 1);
+
+    int attachments = prompt.images() + prompt.files();
+    Label meta = null;
+    if (attachments > 0) {
+      meta = new Label(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_ATTACHMENTS, attachments));
+      meta.getStyleClass().add("fx-composer-queue-meta");
+      meta.setMinWidth(Region.USE_PREF_SIZE);
+    }
+
+    FButton force = FButton.iconOnly(
+        FIcon.of(LucideIcon.Glyph.ZAP, "fx-composer-queue-force-icon")).boxSize(18);
+    force.getStyleClass().add("fx-composer-queue-force");
+    String forceText = I18n.get(I18nKeys.UI_COMPOSER_QUEUE_FORCE);
+    force.setAccessibleText(forceText);
+    force.tooltip(forceText);
+    force.setOnAction(event -> {
+      onQueueForce.accept(prompt.id());
+      event.consume();
+    });
+    force.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> event.consume());
+
+    FButton remove = FButton.iconOnly(
+        FIcon.of(LucideIcon.Glyph.X, "fx-composer-queue-remove-icon")).boxSize(18);
+    remove.getStyleClass().add("fx-composer-queue-remove");
+    String removeText = I18n.get(I18nKeys.UI_COMPOSER_QUEUE_REMOVE);
+    remove.setAccessibleText(removeText);
+    remove.tooltip(removeText);
+    remove.setOnAction(event -> {
+      onQueueRemove.accept(prompt.id());
+      event.consume();
+    });
+    // 删除按钮在行内：吞掉点击，避免冒泡到整行的「取回编辑」。
+    remove.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> event.consume());
+
+    row.getChildren().add(FIcon.of(LucideIcon.Glyph.ARROW_UP, "fx-composer-queue-icon"));
+    row.getChildren().add(text);
+    if (meta != null) {
+      row.getChildren().add(meta);
+    }
+    row.getChildren().add(force);
+    row.getChildren().add(remove);
+    row.setOnMouseClicked(event -> {
+      if (event.getButton() == MouseButton.PRIMARY) {
+        onQueueEdit.accept(prompt.id());
+        event.consume();
+      }
+    });
+    return row;
   }
 
   /**
@@ -617,6 +837,30 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 把一条排队载荷取回输入框继续编辑：文本追加（已有草稿时空一行分隔），附件一并放回。
+   *
+   * @param payload 队列里的发送载荷
+   */
+  void restoreToComposer(ComposerPayload payload) {
+    if (payload == null) {
+      return;
+    }
+    String text = payload.text() == null ? "" : payload.text();
+    if (!text.isEmpty()) {
+      String current = input.getText();
+      boolean empty = current == null || current.isEmpty();
+      String separator = empty || current.endsWith("\n") ? "" : "\n\n";
+      input.appendText(separator + text);
+      input.positionCaret(input.getLength());
+    }
+    pendingImages.addAll(payload.images());
+    pendingFiles.addAll(payload.files());
+    refreshAttachmentStrip();
+    updateComposer();
+    input.requestFocus();
+  }
+
+  /**
    * 输入与发送 / 停止联动。
    */
   private void configureComposer() {
@@ -624,42 +868,66 @@ public final class SessionPane extends VBox {
     // 图片优先：剪贴板有图片时拦截 Ctrl/Cmd+V，不把同一剪贴板里的文本粘进输入框。
     input.addEventFilter(KeyEvent.KEY_PRESSED, this::onComposerPasteKey);
     input.setOnKeyPressed(this::onComposerEnterKey);
-    send.setOnAction(event -> {
-      String text = input.getText();
-      // 没有工作区就没有 ACP 会话；输入框虽可编辑，但发送必须在这里也拦一道。
-      if (!workspaceReady || restoring || modeChangePending
-          || ((text == null || text.isBlank())
-              && pendingImages.isEmpty() && pendingFiles.isEmpty())
-          || (state != SessionState.IDLE && state != SessionState.FAILED)) {
-        return;
-      }
-      // 文件可能在附着后被删除：发送前剔除并提示，避免把死链接交给 Agent。
-      List<FileAttachment> missing = new ArrayList<>();
-      for (FileAttachment file : pendingFiles) {
-        if (!file.isAvailable()) {
-          missing.add(file);
-        }
-      }
-      if (!missing.isEmpty()) {
-        pendingFiles.removeAll(missing);
-        refreshAttachmentStrip();
-        onAttachmentError.accept(I18nKeys.UI_FILE_MISSING_NOTE,
-            new Object[] {missing.size()});
-      }
-      if ((text == null || text.isBlank())
-          && pendingImages.isEmpty() && pendingFiles.isEmpty()) {
-        updateComposer();
-        return;
-      }
-      onSend.accept(new ComposerPayload(text, List.copyOf(pendingImages),
-          List.copyOf(pendingFiles)));
-      input.clear();
-      pendingImages.clear();
-      pendingFiles.clear();
-      refreshAttachmentStrip();
-      updateComposer();
-    });
+    send.setOnAction(event -> submit(false));
+    queueButton.setOnAction(event -> submit(true));
     stop.setOnAction(event -> onStop.run());
+  }
+
+  /**
+   * 提交当前草稿：空闲发送，运行 / 等待中入队。
+   *
+   * @param queueing true 表示排队而非立即发送
+   * @return true 表示已交给应用层并清空草稿
+   */
+  private boolean submit(boolean queueing) {
+    String text = input.getText();
+    // 没有工作区就没有 ACP 会话；输入框虽可编辑，但提交必须在这里也拦一道。
+    if (!workspaceReady || restoring || modeChangePending || effortChangePending) {
+      return false;
+    }
+    boolean running = state == SessionState.RUNNING || state == SessionState.CONNECTING
+        || state == SessionState.WAITING || state == SessionState.WAITING_QUESTION;
+    if (queueing && (!running || queueFull)) {
+      return false;
+    }
+    if (!queueing && state != SessionState.IDLE && state != SessionState.FAILED) {
+      return false;
+    }
+    // 文件可能在附着后被删除：发送前剔除并提示，避免把死链接交给 Agent。
+    List<FileAttachment> missing = new ArrayList<>();
+    for (FileAttachment file : pendingFiles) {
+      if (!file.isAvailable()) {
+        missing.add(file);
+      }
+    }
+    if (!missing.isEmpty()) {
+      pendingFiles.removeAll(missing);
+      refreshAttachmentStrip();
+      onAttachmentError.accept(I18nKeys.UI_FILE_MISSING_NOTE,
+          new Object[] {missing.size()});
+    }
+    if ((text == null || text.isBlank())
+        && pendingImages.isEmpty() && pendingFiles.isEmpty()) {
+      updateComposer();
+      return false;
+    }
+    ComposerPayload payload = new ComposerPayload(text, List.copyOf(pendingImages),
+        List.copyOf(pendingFiles));
+    boolean accepted = queueing
+        ? Boolean.TRUE.equals(onQueue.apply(payload)) : true;
+    if (!queueing) {
+      onSend.accept(payload);
+    }
+    if (!accepted) {
+      updateComposer();
+      return false;
+    }
+    input.clear();
+    pendingImages.clear();
+    pendingFiles.clear();
+    refreshAttachmentStrip();
+    updateComposer();
+    return true;
   }
 
   /** Ctrl/Cmd+V：剪贴板位图优先，其次文件列表，纯文本保持默认粘贴。 */
@@ -694,14 +962,17 @@ public final class SessionPane extends VBox {
     }
   }
 
-  /** Enter 发送（保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟）。 */
+  /** Enter 发送（空闲）/ 入队（运行中）；保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟。 */
   private void onComposerEnterKey(KeyEvent event) {
     if (event.getCode() == KeyCode.ENTER
         && !event.isShiftDown()
         && workspaceReady
-        && !restoring
-        && (state == SessionState.IDLE || state == SessionState.FAILED)) {
-      send.fire();
+        && !restoring) {
+      if (state == SessionState.IDLE || state == SessionState.FAILED) {
+        send.fire();
+      } else {
+        queueButton.fire();
+      }
       event.consume();
     }
   }
@@ -732,6 +1003,16 @@ public final class SessionPane extends VBox {
     pendingFiles.addAll(files);
     refreshAttachmentStrip();
     updateComposer();
+  }
+
+  /**
+   * 预览专用：直接放入队列条目，验证队列条与暂停恢复按钮。
+   *
+   * @param prompts 队列展示快照
+   * @param paused  是否显示 Send queue
+   */
+  void previewQueuedPrompts(List<QueuedPrompt> prompts, boolean paused) {
+    setQueuedPrompts(prompts, paused, false);
   }
 
   /**
@@ -1025,12 +1306,23 @@ public final class SessionPane extends VBox {
     boolean canSend = workspaceReady && !restoring && !composerLoading && !modeChangePending
         && !effortChangePending && (idle || failed);
     boolean showSend = !running || restoring;
+    // 运行 / 等待中：始终并排显示 Queue（普通）+ Stop（危险）；空闲仍只有 Send。
+    // 没有草稿时 Queue 保持原位但禁用，避免按钮随输入内容闪现 / 消失。
+    // 上限 / 加载 / 切换确认期间 Queue 也禁用，但同样不挪位。
+    boolean hasContent = (input.getText() != null && !input.getText().isBlank())
+        || !pendingImages.isEmpty() || !pendingFiles.isEmpty();
+    boolean showQueue = running && !restoring;
+    boolean canQueue = workspaceReady && !restoring && !composerLoading && !modeChangePending
+        && !effortChangePending && !queueFull && hasContent;
 
     send.setVisible(showSend);
     send.setManaged(showSend);
-    boolean hasContent = (input.getText() != null && !input.getText().isBlank())
-        || !pendingImages.isEmpty() || !pendingFiles.isEmpty();
     send.setDisable(!canSend || !hasContent);
+    queueButton.setVisible(showQueue);
+    queueButton.setManaged(showQueue);
+    queueButton.setDisable(!canQueue);
+    queueButton.setAccessibleText(I18n.get(queueFull
+        ? I18nKeys.UI_COMPOSER_QUEUE_FULL : I18nKeys.UI_COMPOSER_QUEUE));
     stop.setVisible(running && !restoring);
     stop.setManaged(running && !restoring);
 
@@ -1124,8 +1416,9 @@ public final class SessionPane extends VBox {
     }
     composerSignature = signature;
 
+    // 没有工作区时不再在操作栏重复提示：输入框占位符已经写了同一句话。
     String hintText = !workspaceReady
-        ? I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)
+        ? ""
         : restoring
             ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
             : switch (state) {
@@ -1913,6 +2206,65 @@ public final class SessionPane extends VBox {
    */
   public void setOnSend(Consumer<ComposerPayload> callback) {
     onSend = callback == null ? payload -> {
+    } : callback;
+  }
+
+  /**
+   * 入队回调：返回 true 表示控制器接收了载荷，输入器才清空草稿。
+   *
+   * @param callback 回调
+   */
+  public void setOnQueue(Function<ComposerPayload, Boolean> callback) {
+    onQueue = callback == null ? payload -> false : callback;
+  }
+
+  /**
+   * 从队列删除一条。
+   *
+   * @param callback 参数是队列条目 id
+   */
+  public void setOnQueueRemove(LongConsumer callback) {
+    onQueueRemove = callback == null ? id -> {
+    } : callback;
+  }
+
+  /**
+   * 点队列条目取回输入框继续编辑。
+   *
+   * @param callback 参数是队列条目 id
+   */
+  public void setOnQueueEdit(LongConsumer callback) {
+    onQueueEdit = callback == null ? id -> {
+    } : callback;
+  }
+
+  /**
+   * 立即发送一条排队消息：取消当前回合，等协议收尾后马上开始这一条。
+   *
+   * @param callback 参数是队列条目 id
+   */
+  public void setOnQueueForce(LongConsumer callback) {
+    onQueueForce = callback == null ? id -> {
+    } : callback;
+  }
+
+  /**
+   * 清空队列。
+   *
+   * @param callback 回调
+   */
+  public void setOnQueueClear(Runnable callback) {
+    onQueueClear = callback == null ? () -> {
+    } : callback;
+  }
+
+  /**
+   * 暂停后恢复队列。
+   *
+   * @param callback 回调
+   */
+  public void setOnQueueResume(Runnable callback) {
+    onQueueResume = callback == null ? () -> {
     } : callback;
   }
 

@@ -184,12 +184,9 @@ public final class FxApp extends Application {
     double width = maximized ? current.width() : stage.getWidth();
     double height = maximized ? current.height() : stage.getHeight();
     AppSettings.Window geometry = new AppSettings.Window(width, height, maximized);
-    String workspace = System.getProperty(AppPaths.PROJECT_PROPERTY, "").isBlank()
-        && workbench.workspaceRoot() != null ? workbench.workspaceRoot().toString() : null;
-    SettingsRuntime.store().update(settings -> {
-      AppSettings next = settings.withWindow(geometry).withLayout(workbench.layoutSnapshot());
-      return workspace == null ? next : next.withWorkspace(workspace);
-    });
+    // 工作区路径单独记在 data/workspace.json，settings.json 只保留窗口 / 布局。
+    SettingsRuntime.store().update(settings -> settings.withWindow(geometry)
+        .withLayout(workbench.layoutSnapshot()));
   }
 
   /**

@@ -27,20 +27,19 @@
 
 /* ---------- Jump to latest（§6.4 流式追底） ----------
    用户上滚后自动跟底暂停（不抢阅读位置），新内容只累计未读，这个胶囊提示
-   「下面还有内容」。浮在会话区底部中央、输入器之上；不占布局、不遮消息。
+   「下面还有内容」。浮在消息列右下角、与正文右缘对齐，不占布局、不遮消息。
    常态 raised 底 + 边框，与输入器同一套圆角；悬停亮一档、按下取 --sunken（§4.4）。
-   位置用 absolute 相对 .chat-body，滚动内容长短不影响它。 */
+   位置用 absolute 相对 .chat-body，滚动内容长短不影响它；右侧按 840 限宽列计算，
+   窄窗口回落到 24px。 */
 /* 双类名压过 design-09-buttons.css 里后加载的 .btn（几何档在基类里） */
 .btn.btn-jump-latest{
-  position:absolute;left:50%;transform:translateX(-50%);
+  position:absolute;right:16px;
   bottom:12px;z-index:5;
-  height:28px;padding:0 12px;gap:6px;
+  width:28px;height:28px;padding:0;gap:0;
   border-radius:14px;
   box-shadow:0 6px 18px rgba(0,0,0,.36);
 }
 .btn-jump-latest .ic{width:13px;height:13px}
-/* 未读数用等宽数字，1→10 时胶囊宽度不跳 */
-.btn-jump-latest #jumpLatestText{font-variant-numeric:tabular-nums}
 
 /* ---------- Messages (no cards) ---------- */
 .msg{display:flex;flex-direction:column;gap:8px}

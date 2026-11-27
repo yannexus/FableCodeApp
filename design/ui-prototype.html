@@ -648,12 +648,11 @@
           </div>
 
           <!-- Jump to latest（§6.4）：用户上滚后自动跟底暂停，新内容只累计未读，
-               这个胶囊浮在会话区底部中央，点一下回到最新并恢复跟底。
+               纯图标按钮浮在右下角、靠近滚动条；未读数只进 aria-label / tooltip。
                位置相对 .chat-body（position:relative），不随滚动内容移动。
                默认 [hidden]；HTML 只负责结构，显隐与未读数在 01-conversation.js。 -->
           <button class="btn btn-jump-latest" id="jumpLatest" hidden aria-label="Jump to latest">
             <svg class="ic"><use href="#i-arrow-down"/></svg>
-            <span id="jumpLatestText">Jump to latest</span>
           </button>
         </div>
 
@@ -1156,8 +1155,6 @@
           <div class="git-file" data-git="untracked" title="notes/scratch.md"><span class="st u">U</span><span class="fn">scratch.md</span><span class="dir">notes</span></div>
         </div>
       </div>
-
-      <div class="git-note">Commit includes all changes. Per-file staging is not available.</div>
     </aside>
 
     <!-- ================= Right activity bar (48) ================= -->

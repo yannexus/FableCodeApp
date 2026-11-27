@@ -72,7 +72,8 @@ class SessionComposerWorkspaceTest {
             pane.setWorkspaceReady(false);
             assertFalse(pane.isWorkspaceReady());
             Label hint = (Label) pane.lookup(".fx-composer-hint");
-            assertEquals(I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY), hint.getText());
+            assertEquals("", hint.getText(),
+                "no-workspace hint should not repeat the input placeholder");
 
             // 输入框不能套禁用样式，否则内层凹陷底色会和 composer 外壳形成断层。
             TextArea input = (TextArea) pane.lookup(".f-text-area");

@@ -1,4 +1,7 @@
+- **首次无工作区选目录后会话不可用（2026-11-26，已修复）**：无工作区时创建的会话页没有 `SessionController`，切目录只 rebind 已有 controller，导致页签永久 `No folder open`。修法是抽 `attachSessionController()`，切工作区时给无 controller 的空页签补建并置 workspaceReady；同时把上次工作区从 `settings.json` 迁到 `data/workspace.json` 第一项，启动逐条跳过失效目录。
 # FableCode 项目长期记忆
+- **Jump to latest（2026-11-27）**：28×28 纯图标按钮，停在滚动条一侧、离开消息列文字区域；「已到底」按像素余量 ≤2px 判定，不用固定 vvalue 比例，位置到底会自动恢复跟底并收起按钮；未读文字只进 tooltip / 无障碍名。Git 面板不再显示只读说明；无工作区时输入器只在占位符提示一次。
+- **输入器消息队列（2026-11-26，2026-11-27 补）**：运行 / 等待审批 / 等待提问时可把下一条放进 `SessionController.ComposerQueue`（内存上限 10，先进先出）；正常回合结束自动发队首，Stop / 失败暂停并保留，点 `Send queue` 或手动发一条成功后恢复；点队列条目取回输入框编辑（用户拍板），队列不写消息流 / 快照，切工作区与关会话清空。2026-11-27：运行态 Queue 始终可见，无草稿时禁用；队列行尾 ⚡ 立即发送 = 先取消当前回合，`forcedPayload` 在协议终态回调里优先启动该条，其余队列保留原顺序。队列消息与工具汇总 / 分项行不再挂 tooltip。
 - 动效真源（2026-11-26）：扫光 = `FTextShimmer`（2× 文字宽软渐变，1.2 s，NO_CYCLE，无接缝）；呼吸 = `FPulse`（1.1 s ↔ 0.70）；分支按钮在标题栏用 StackPane 居中、无边框。
 - 标题栏两枚胶囊同规格（2026-11-26）：项目 / 分支都锁 28 高，13px 主文字色，图标与箭头 16，内边距 0 8 0 6，间距 6，无边框、hover 才给 fill；「折叠全部」跟随树状态实时启停。
 - 文件树默认折叠 + 按工作区记忆（2026-11-26）：状态存 `data/workspace.json`，工具栏只留「折叠全部」；分支切换按钮移到标题栏项目名之后（高 28）。
@@ -22,7 +25,7 @@
 - **OpenCode question 工具（2026-11-24）**：走 ACP `elicitation/create`（不是 `session/request_permission`）；客户端必须在 `initialize` 的 `clientCapabilities` 声明 `elicitation.form={}`（**空对象**，见 HB-061；布尔 `true` 会被 ACP SDK 1.6.0 反序列化成未声明），Agent 才会发表单提问。`requestedSchema` 是标准 JSON Schema：**`required` 在根节点且为数组**（`required: [key,…]`），不是字段布尔；多选为 `type:array` + `items.anyOf[].const/title` + `minItems`；有选项时自定义答案派生键 `<字段键>_custom` 与字段答案必须同时回传（OpenCode 单选用 custom 覆盖、多选把 custom 追加到数组），**无选项自由文本直接写字段键**。回答 `{"action":"accept","content":{...}}`，取消回非 accept 动作。实现见 `.mem/2026-11-24.md`，坑见 `docs/HARD-BUGS.md` HB-059 / HB-060。
 - **阶段 A（界面全量落地）已完成（2026-11-06）**：原型场景（`small` / `project` 除外）均可在 `-Dfablecode.preview=<scene>` 下离屏复现。**阶段 B 已基本落地**：会话服务接线（2026-11-09）、权限往返（2026-11-10）、真实数据源与设置页读写 / 会话索引（2026-11-10）、历史会话恢复（2026-11-11）、流式追底与 Jump to latest（2026-11-11）、Git 自动刷新与分支切换（2026-11-11）均已接通；生产入口可发送 / 流式 / 取消 / 审批，工作区与 Git 走真实数据。**剩余项**：会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查（见 `.agents/TODO.md`）。
 
-- **会话快照实时性 + 通知（2026-11-26）**：流式期间约 1 秒节流写入进行中的正文与未收尾工具段，写线程只取最新一份，退出有界 flush（2 秒）后再关闭；快照格式仍是整份替换，进行中的正文按普通助手消息落盘（恢复后无流式光标）。应用内通知由框架 `FNoticeCenter` 承载（右下角、最多 4 条、info / success 4 秒、warning 6 秒、error 常驻）；桌面提醒只在窗口最小化 / 失焦时用 JDK AWT `SystemTray` 气泡，系统不可用时静默降级。框架不依赖 `com.fablecode`，文案由宿主本地化后传入。
+- **会话快照实时性 + 通知（2026-11-26，2026-11-27 补）**：流式期间约 1 秒节流写入进行中的正文与未收尾工具段，写线程只取最新一份，退出有界 flush（2 秒）后再关闭；快照格式仍是整份替换，进行中的正文按普通助手消息落盘（恢复后无流式光标）。应用内通知由框架 `FNoticeCenter` 承载（右下角、最多 4 条、info / success 4 秒、warning 6 秒、error 8 秒；错误从 2026-11-27 起也自动消失）；桌面提醒只在窗口最小化 / 失焦时用 JDK AWT `SystemTray` 气泡，系统不可用时静默降级。框架不依赖 `com.fablecode`，文案由宿主本地化后传入。
 - **会话视图双路径渲染（2026-11-26）**：工具行有整表（`renderMessage`）与实时（`updateToolSegment`）两条渲染入口；实时段收尾必须由 `SessionController.closeToolSegment()` 调 `ConversationView.bindToolSegment(消息)` 补登记到 `toolGroups`，否则迟到终态被 `updateToolMessage → false` 静默丢弃，行内一直停在 Running 直到整表重建。回放增量丢弃判据跨线程读 FX 标记，用 `volatile` + `!sending` 收窄判据（HB-074）。坑见 HB-071 / HB-072 / HB-073 / HB-074。
 - **文件树批量装载（2026-11-26）**：`FFileTree` 的刷新抑制用嵌套计数 `batchDepth`（不是布尔）；`addFiles` / `addFolders` 必须复用 `batch(...)`，否则内层 `finally` 会放开外层批量，而中间态是「目录全展开」，一次要渲染上万行——启动时能把 FX 线程卡住约 2 秒（HB-075）。`WorkspacePanelView.setWorkspace` 固定「清空 → 加文件 → 加目录 → 排序 → 只展开顶层」，全程零渲染、结束时只刷一次。
 
@@ -299,8 +302,9 @@
 - **Git 状态在文件树里只用颜色，不再用字母徽标**：`FFileTree.Mark` 只保留样式后缀，行加 `f-tree-row-git-*`，
   `theme/base.css` 给 `.f-tree-name` 着色；规则必须排在 `.f-tree-row:selected .f-tree-name` 之后且同特异度，
   否则选中行的状态色会被主色压掉。Git 面板文件名同色，目录紧跟文件名（不能用 `HGrow` 把目录推到行尾）。
-- **非仓库的 Git 面板只保留虚线状态卡片**：原型 §8.1 在 `norepo` 时隐藏 `.git-top` 与 `.git-note`，
+- **非仓库的 Git 面板只保留虚线状态卡片**：原型 §8.1 在 `norepo` 时隐藏 `.git-top` 与提交区，
   Java 侧必须同步隐藏，否则会出现「顶部写着 Not a Git repository、下面又一张卡片」的双份提示。
+  Git 面板底部不再有只读说明（2026-11-27 删除 `fx-git-note`）。
 - **浮层菜单不预选第一行**：原型 `.is-active` 只由键盘导航设置；`FPopover.show()` 里调 `activateFirst()`
   会让 Open folder 一展开就带底色。键盘上下 / Home / End 在无当前行时仍能正确落到第一行。
 

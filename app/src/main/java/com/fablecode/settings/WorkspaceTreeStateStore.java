@@ -15,8 +15,10 @@ import java.util.List;
 /**
  * 文件树视图状态：按工作区记住展开的目录、选中文件、打开的文件页签与激活页签。
  *
- * <p>写在 {@code data/workspace-tree.json}，最多保留 {@value #MAX_ENTRIES} 个工作区（最近写入的在前）。
- * 读失败一律降级为空表——状态文件损坏不该让界面起不来；写用 {@code .tmp} 原子替换。</p>
+ * <p>写在 {@code data/workspace.json}，最多保留 {@value #MAX_ENTRIES} 个工作区（最近写入的在前）。</p>
+ * <p>第一个条目同时代表“上次打开的工作区”，启动时优先恢复它；不再把工作区路径写进
+ * {@code settings.json}。读失败一律降级为空表——状态文件损坏不该让界面起不来；写用
+ * {@code .tmp} 原子替换。</p>
  */
 public final class WorkspaceTreeStateStore {
 
@@ -77,6 +79,69 @@ public final class WorkspaceTreeStateStore {
             }
             return List.copyOf(unique);
         }
+    }
+
+    /**
+     * 上次打开的工作区（第一个条目）。
+     *
+     * @return 绝对路径；没有记录或文件损坏时为空串
+     */
+    public String currentWorkspace() {
+        for (Stored entry : loadAll()) {
+            if (entry.workspace != null && !entry.workspace.isBlank()) {
+                return entry.workspace;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * 全部记住的工作区（按最近使用排序）。
+     *
+     * <p>启动恢复时逐个检查目录是否仍然存在：第一条失效（例如移动硬盘未接入 / 临时目录已删）
+     * 不应让整个工作区恢复失败。</p>
+     *
+     * @return 路径列表；文件缺失或损坏时为空表
+     */
+    public List<String> rememberedWorkspaces() {
+        List<String> paths = new ArrayList<>();
+        for (Stored entry : loadAll()) {
+            if (entry.workspace != null && !entry.workspace.isBlank()) {
+                paths.add(entry.workspace);
+            }
+        }
+        return List.copyOf(paths);
+    }
+
+    /**
+     * 把工作区记为“当前”（置顶），保留它原有的展开 / 页签状态。
+     *
+     * <p>与 {@link #save(String, State)} 分开：切换目录时只需要更新最近使用顺序，
+     * 不能用空状态覆盖另一个工作区已经保存的树视图。</p>
+     *
+     * @param workspace 工作区绝对路径
+     */
+    public void remember(String workspace) {
+        if (workspace == null || workspace.isBlank()) {
+            return;
+        }
+        List<Stored> entries = new ArrayList<>(loadAll());
+        Stored existing = null;
+        for (var iterator = entries.iterator(); iterator.hasNext();) {
+            Stored entry = iterator.next();
+            if (workspace.equals(entry.workspace)) {
+                existing = entry;
+                iterator.remove();
+                break;
+            }
+        }
+        Stored stored = existing == null ? new Stored() : existing;
+        stored.workspace = workspace;
+        entries.add(0, stored);
+        if (entries.size() > MAX_ENTRIES) {
+            entries = new ArrayList<>(entries.subList(0, MAX_ENTRIES));
+        }
+        write(entries);
     }
 
     /**

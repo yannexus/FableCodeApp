@@ -1,5 +1,7 @@
 package com.fablecode.ui.shell;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fableui.ui.components.FTabBar;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,7 +18,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 切工作区只换 cwd，不关页签。
@@ -37,6 +42,9 @@ class WorkbenchWorkspaceSwitchTest {
 
     /** 测试里创建的工作台，退出时关闭它的后台线程。 */
     private Workbench opened;
+
+    /** 隔离出来的应用根目录（settings / workspace.json / 会话索引）。 */
+    private Path appHome;
 
     /** 初始化工具包，不显示窗口。 */
     @BeforeAll
@@ -69,6 +77,7 @@ class WorkbenchWorkspaceSwitchTest {
         }
         delete(workspaceA);
         delete(workspaceB);
+        delete(appHome);
     }
 
     /** 删除临时目录；仍被占用时留给系统回收，不影响断言。 */
@@ -89,13 +98,89 @@ class WorkbenchWorkspaceSwitchTest {
         }
     }
 
+    /**
+     * 无工作区启动后再选目录：空会话页必须补建控制器并解除 No folder open。
+     *
+     * @throws Exception FX / IO
+     */
+    @Test
+    void openingWorkspaceAfterNoProjectEnablesSession() throws Exception {
+        workspaceA = Files.createTempDirectory("fablecode-ws-first");
+        appHome = Files.createTempDirectory("fablecode-home-first");
+        System.clearProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY);
+        // 模拟便携版首次启动：没有保存过工作区时保持空工作区。
+        System.setProperty("jpackage.app-version", "test");
+        System.setProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY,
+            appHome.toAbsolutePath().toString());
+        try {
+            fx(() -> {
+                Workbench workbench = new Workbench("");
+                opened = workbench;
+                StackPane root = new StackPane(workbench);
+                new Scene(root, 1440, 900);
+                root.applyCss();
+                root.layout();
+
+                assertNull(workbench.workspaceRoot(), "首次启动应没有工作区");
+                SessionPane pane = (SessionPane) workbench.lookup(".fx-session-pane");
+                assertNotNull(pane, "session pane not found");
+                assertFalse(pane.isWorkspaceReady(), "没有工作区时发送应禁用");
+
+                workbench.switchWorkspace(workspaceA);
+
+                assertEquals(workspaceA.toAbsolutePath().normalize(), workbench.workspaceRoot());
+                assertTrue(pane.isWorkspaceReady(), "选中目录后会话页应变为就绪");
+                assertTrue(workbench.activeSessionHasController(),
+                    "选中目录后必须为无控制器的空页签补建会话控制器");
+            });
+        } finally {
+            System.clearProperty("jpackage.app-version");
+            System.clearProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY);
+        }
+    }
+
+    /**
+     * 启动时从 workspace.json 的第一个条目恢复上次打开的工作区。
+     *
+     * @throws Exception IO
+     */
+    @Test
+    void startupRestoresWorkspaceFromWorkspaceJson() throws Exception {
+        workspaceA = Files.createTempDirectory("fablecode-ws-saved");
+        appHome = Files.createTempDirectory("fablecode-home-saved");
+        System.clearProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY);
+        System.setProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY,
+            appHome.toAbsolutePath().toString());
+        WorkspaceTreeStateStore store = new WorkspaceTreeStateStore(new ObjectMapper(),
+            com.fablecode.runtime.AppPaths.workspaceStateFile());
+        // 最新一条先放一个已删除的临时目录：启动应跳过它，继续使用下一个有效工作区。
+        store.save(workspaceA.toAbsolutePath().normalize().toString(),
+            WorkspaceTreeStateStore.State.empty());
+        Path stale = appHome.resolve("deleted-workspace");
+        store.save(stale.toString(), WorkspaceTreeStateStore.State.empty());
+        try {
+            fx(() -> {
+                Workbench workbench = new Workbench("");
+                opened = workbench;
+                assertEquals(workspaceA.toAbsolutePath().normalize(), workbench.workspaceRoot(),
+                    "启动工作区应来自 workspace.json");
+            });
+        } finally {
+            System.clearProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY);
+        }
+    }
+
     /** 打开的工作区变了，会话页签必须继续存在，且仍保持选中。 */
     @Test
     void switchingWorkspaceKeepsSessionTabs() throws Exception {
         workspaceA = Files.createTempDirectory("fablecode-ws-a");
         workspaceB = Files.createTempDirectory("fablecode-ws-b");
+        appHome = Files.createTempDirectory("fablecode-home-switch");
         System.setProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY,
             workspaceA.toAbsolutePath().toString());
+        // 切工作区会写 workspace.json：测试必须用临时 app home，不能污染真实偏好。
+        System.setProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY,
+            appHome.toAbsolutePath().toString());
         try {
             fx(() -> {
                 Workbench workbench = new Workbench("");
@@ -121,6 +206,7 @@ class WorkbenchWorkspaceSwitchTest {
             });
         } finally {
             System.clearProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY);
+            System.clearProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY);
         }
     }
 }

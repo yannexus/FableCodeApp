@@ -942,22 +942,9 @@ public final class Workbench extends StackPane {
       // 控制器也会拿不到 Send / Stop / 审批所需的上下文。
       pane.setAgents(configuredAgents);
       pane.setAgentName(currentAgentName());
-      if (projectRoot != null) {
-        pane.setSessionDetails("", projectRoot.toString(), "");
-      }
-      if (projectRoot != null) {
-        controller = new SessionController(pane, projectRoot);
-        // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
-        controller.setOnSessionActivity(this::onSessionActivity);
-        controller.setOnNotice(this::onSessionNotice);
-        // Output 抽屉接真实数据；首个会话负责建抽屉，后续会话共用同一份输出，不清空旧行。
-        if (outputScroll == null) {
-          bindProductionDrawers();
-        }
-        controller.setOnStderr(this::onAgentStderr);
-      }
+      controller = attachSessionController(pane);
       // 没有工作区就不创建 ACP 会话：只禁用发送并提示先打开文件夹，输入区保持常规外观。
-      pane.setWorkspaceReady(projectRoot != null);
+      pane.setWorkspaceReady(controller != null);
     } else {
       // 预览路径不接生产数据，但新开的页签也要有芯片，否则评审场景里是一片空输入器。
       pane.setAgents(PreviewFixtures.agentPicker());
@@ -969,6 +956,34 @@ public final class Workbench extends StackPane {
       pane.setSessionDetails(details[0], details[1], details[2]);
     }
     return new SessionTab(tabId, pane, controller);
+  }
+
+  /**
+   * 给会话页挂上生产控制器（工作目录必须已经就绪）。
+   *
+   * <p>首次启动没有工作区时页签先以「未就绪」状态存在；用户选中目录后由
+   * {@link #switchWorkspace(Path)} 补建控制器，否则页签会永久停在 No folder open。</p>
+   *
+   * @param pane 会话页
+   * @return 控制器；没有工作区时返回 {@code null}
+   */
+  private SessionController attachSessionController(SessionPane pane) {
+    if (pane == null || projectRoot == null) {
+      return null;
+    }
+    pane.setSessionCwd(projectRoot.toString());
+    pane.setSessionDetails("", projectRoot.toString(), "");
+    SessionController controller = new SessionController(pane, projectRoot);
+    // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
+    controller.setOnSessionActivity(this::onSessionActivity);
+    controller.setOnNotice(this::onSessionNotice);
+    // Output 抽屉接真实数据；首个会话负责建抽屉，后续会话共用同一份输出，不清空旧行。
+    if (outputScroll == null) {
+      bindProductionDrawers();
+    }
+    controller.setOnStderr(this::onAgentStderr);
+    pane.setWorkspaceReady(true);
+    return controller;
   }
 
   /**
@@ -1902,7 +1917,7 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 启动工作区：`-Dfablecode.project` 优先，其次上次保存的目录，最后进程目录。
+   * 启动工作区：`-Dfablecode.project` 优先，其次 workspace.json 里上次打开的目录，最后进程目录。
    *
    * @return 绝对路径
    */
@@ -1910,15 +1925,18 @@ public final class Workbench extends StackPane {
     if (!System.getProperty(AppPaths.PROJECT_PROPERTY, "").isBlank()) {
       return AppPaths.projectRoot();
     }
-    String saved = SettingsRuntime.current().ui().workspace();
-    if (!saved.isBlank()) {
-      try {
-        Path path = Path.of(saved).toAbsolutePath().normalize();
-        if (Files.isDirectory(path)) {
-          return path;
+    // 逐条检查最近工作区：第一条可能已被删除（临时目录、拔掉的移动硬盘），
+    // 跳过失效项继续找，而不是直接回退到进程目录。
+    if (treeStateStore != null) {
+      for (String saved : treeStateStore.rememberedWorkspaces()) {
+        try {
+          Path path = Path.of(saved).toAbsolutePath().normalize();
+          if (Files.isDirectory(path)) {
+            return path;
+          }
+        } catch (RuntimeException e) {
+          // 非法路径按未保存处理
         }
-      } catch (RuntimeException e) {
-        // 非法路径按未保存处理
       }
     }
     // 便携版首次启动没有保存过工作区：保持空工作区，让用户显式选择。
@@ -1983,17 +2001,41 @@ public final class Workbench extends StackPane {
     workspace = null;
     workspaceView.setFiles(List.of());
     syncWorkspaceTools();
+    // 之前可能是「No folder open」空态：切换后立刻挂回文件树（扫描期间显示 Loading），
+    // 不让旧空态一直留到后台扫描结束。
+    if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
+      leftPanel.setContent(workspaceView);
+    }
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
     // 工作区变了：后续会话都要用新 cwd，但这里的页签不关——
     // 关页签会走页签关闭回调进而 close() 控制器，把正在跑的回合直接杀掉。
-    for (SessionTab session : sessionTabs.values()) {
+    for (Map.Entry<String, SessionTab> entry : sessionTabs.entrySet()) {
+      SessionTab session = entry.getValue();
       if (session.controller() != null) {
         session.controller().rebind(next);
       } else if (session.pane() != null) {
-        // 预览 / 没有控制器的页签也要把 cwd 显示换成新目录。
-        session.pane().setSessionCwd(next.toString());
+        // 首次启动时没有工作区，页签只有界面、没有控制器；选中目录后必须补建，
+        // 否则发送永久禁用、正文也一直停在 No folder open。
+        SessionController controller = attachSessionController(session.pane());
+        if (controller != null) {
+          sessionTabs.put(entry.getKey(),
+              new SessionTab(entry.getKey(), session.pane(), controller));
+          if (session.pane() == sessionPane) {
+            sessionController = controller;
+          }
+          if (session.pane().isEmpty()) {
+            session.pane().showEmpty(emptyState(I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
+                currentAgentName().isBlank()
+                    ? I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY_NO_AGENT)
+                    : I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, currentAgentName())));
+          }
+        }
       }
+    }
+    // 新目录记为「上次打开的工作区」；保留它自己已有的展开 / 页签状态，不用空状态覆盖。
+    if (treeStateStore != null) {
+      treeStateStore.remember(next.toString());
     }
     if (sessionTabs.isEmpty()) {
       openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
@@ -2009,7 +2051,6 @@ public final class Workbench extends StackPane {
     }
     recent.addAll(SettingsRuntime.current().ui().recentWorkspaces());
     SettingsRuntime.remember(SettingsRuntime.current()
-        .withWorkspace(next.toString())
         .withRecentWorkspaces(recent));
   }
 
@@ -2202,6 +2243,8 @@ public final class Workbench extends StackPane {
     }
     String text = message == null ? "" : message.strip();
     if ("commit".equals(operation) && text.isBlank()) {
+      // 提交区可能被收起：先展开输入框，再就地提示。
+      gitPanel.revealCommitArea();
       gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
       return;
     }
@@ -2413,6 +2456,16 @@ public final class Workbench extends StackPane {
     if ("composer-files".equals(preview)) {
       sessionPane.previewPendingFiles(PreviewFixtures.previewFiles());
     }
+    // 聊天队列：运行中输入框上方显示队列条，暂停态出现 Send queue。
+    if ("composer-queue".equals(preview)) {
+      sessionPane.setState(SessionState.RUNNING);
+      sessionPane.input().setText("Summarize the failing test and propose a fix");
+      sessionPane.previewQueuedPrompts(java.util.List.of(
+          new SessionPane.QueuedPrompt(1, "Add the README notes for the queue behavior", 0, 0),
+          new SessionPane.QueuedPrompt(2, "Run mvn -pl app -am test after the fix", 1, 2),
+          new SessionPane.QueuedPrompt(3, "Then update docs/UI_DESIGN.md §6.3", 0, 1)),
+          true);
+    }
     // 拖拽覆盖层：验证主色底、虚线框与提示文案。
     if ("composer-drop".equals(preview)) {
       sessionPane.previewDropOverlay(true);
@@ -2484,6 +2537,10 @@ public final class Workbench extends StackPane {
    * （DESIGN.md §12）。</p>
    */
   private void initProduction() {
+    // 先建状态存储：启动工作区要从 workspace.json 的第一个条目读取。
+    treeStateStore = new WorkspaceTreeStateStore(new ObjectMapper(),
+        AppPaths.workspaceStateFile());
+    treeStateSaveDelay.setOnFinished(event -> saveTreeState());
     projectRoot = resolveStartupWorkspace();
     if (projectRoot != null && Files.isDirectory(projectRoot)) {
       Path name = projectRoot.getFileName();
@@ -2494,9 +2551,6 @@ public final class Workbench extends StackPane {
     }
     loadAgentCatalog();
     sessionIndex = new SessionIndex(new ObjectMapper(), AppPaths.sessionIndexFile());
-    treeStateStore = new WorkspaceTreeStateStore(new ObjectMapper(),
-        AppPaths.workspaceStateFile());
-    treeStateSaveDelay.setOnFinished(event -> saveTreeState());
 
     // openSessionTab 的新建分支会注入真实 Agent 目录并挂载 SessionController
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW),
@@ -3639,6 +3693,15 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 回归测试：当前会话页是否已挂上生产控制器。
+   *
+   * @return true 表示发送 / 恢复所需的服务已就绪
+   */
+  boolean activeSessionHasController() {
+    return sessionController != null;
+  }
+
+  /**
    * 回归测试：Output 抽屉收起期间缓冲的 stderr 行数。
    *
    * @return 行数
@@ -3799,7 +3862,7 @@ public final class Workbench extends StackPane {
           drawer = DRAWER_OUTPUT;
         }
         case "jump" -> {
-          items = PreviewFixtures.running();
+          items = PreviewFixtures.longThread();
           state = SessionState.RUNNING;
           drawer = DRAWER_OUTPUT;
           jump = 2;

@@ -296,7 +296,7 @@ class WorkbenchGitChromeTest {
             false, false, false, false, true, false, false, true, false, false, null);
     }
 
-    /** 非仓库时隐藏分支摘要与只读说明，只显示居中的状态卡片。 */
+    /** 非仓库时隐藏分支摘要，只显示居中的状态卡片。 */
     @Test
     void noRepoShowsOnlyStateCard() throws Exception {
         fx(() -> {
@@ -304,11 +304,9 @@ class WorkbenchGitChromeTest {
             StackPane root = mount(workbench);
 
             Node top = root.lookup(".fx-git-top");
-            Node note = root.lookup(".fx-git-note");
             assertNotNull(top, "should have a branch summary node");
-            assertNotNull(note, "should have a read-only note node");
             assertFalse(top.isVisible(), "branch summary should not be visible in a non-repo");
-            assertFalse(note.isVisible(), "read-only note should not be visible in a non-repo");
+            assertNull(root.lookup(".fx-git-note"), "read-only note should not be built");
 
             Node state = root.lookup(".fx-git-state");
             assertNotNull(state, "should have a status card in a non-repo");
@@ -361,6 +359,80 @@ class WorkbenchGitChromeTest {
             Node error = workbench.lookup(".fx-git-error");
             assertNotNull(error, "git panel should have an inline error row");
             assertTrue(error.isVisible(), "git failure should show inline, not as a dialog");
+            workbench.close();
+        });
+    }
+
+    /** 面板拖到最窄时 Commit 按钮不被压缩，优先压缩输入框。 */
+    @Test
+    void commitButtonKeepsPreferredWidthWhenPanelNarrows() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            StackPane root = mount(workbench);
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            assertNotNull(right, "right panel not found");
+            right.setCollapsed(false);
+            right.setPanelWidth(240);
+            root.applyCss();
+            root.layout();
+
+            Region field = (Region) root.lookup(".fx-git-commit-row .f-text-field");
+            Region button = (Region) root.lookup(".fx-git-commit-row .f-button");
+            assertNotNull(field, "commit area should have a message field");
+            assertNotNull(button, "commit area should have a Commit button");
+            double preferred = button.prefWidth(-1);
+            assertTrue(preferred > 0, "Commit button should have a preferred width");
+            assertTrue(button.getWidth() + 0.5 >= preferred,
+                "Commit button must keep its preferred width when the panel narrows");
+            assertTrue(field.getWidth() > 0, "commit message field should still take the remaining width");
+            workbench.close();
+        });
+    }
+
+    /** 提交区：Commit 按钮与提交信息输入框同高（30），不再比输入框高出 2px。 */
+    @Test
+    void commitButtonMatchesCommitMessageHeight() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            StackPane root = mount(workbench);
+
+            Region field = (Region) root.lookup(".fx-git-commit-row .f-text-field");
+            Region button = (Region) root.lookup(".fx-git-commit-row .f-button");
+            assertNotNull(field, "commit area should have a message field");
+            assertNotNull(button, "commit area should have a Commit button");
+            assertTrue(field.getHeight() > 0, "commit message field should be laid out");
+            assertEquals(field.getHeight(), button.getHeight(), 0.5,
+                "Commit button height should match the commit message field");
+            workbench.close();
+        });
+    }
+
+    /** 提交区可折叠：默认展开，点标题行收起 / 展开，箭头同步旋转。 */
+    @Test
+    void commitAreaCollapsesFromItsHeader() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            StackPane root = mount(workbench);
+
+            Node head = root.lookup(".fx-git-commit-head");
+            Node row = root.lookup(".fx-git-commit-row");
+            assertNotNull(head, "commit area should have a header row");
+            assertNotNull(row, "commit area should have an input row");
+            Node chevron = ((Parent) head).getChildrenUnmodifiable().get(0);
+
+            assertTrue(row.isVisible() && row.isManaged(), "commit area should be expanded by default");
+            assertEquals(0, chevron.getRotate(), 0.01, "chevron should point down while expanded");
+
+            Event.fireEvent(head, click());
+            assertFalse(row.isVisible(), "clicking the header should collapse the commit area");
+            assertFalse(row.isManaged(), "collapsed commit row should not occupy space");
+            assertEquals(-90, chevron.getRotate(), 0.01, "chevron should point right when collapsed");
+            assertTrue(head.getPseudoClassStates().contains(PseudoClass.getPseudoClass("collapsed")),
+                "collapsed state should be exposed as a pseudo-class");
+
+            Event.fireEvent(head, click());
+            assertTrue(row.isVisible() && row.isManaged(), "clicking again should expand the commit area");
+            assertEquals(0, chevron.getRotate(), 0.01, "chevron should point down after expanding");
             workbench.close();
         });
     }

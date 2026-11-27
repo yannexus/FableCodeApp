@@ -973,6 +973,25 @@ public final class I18nKeys {
     /** 输入器：上下文计量 tooltip / 无障碍文案。 */
     public static final String UI_COMPOSER_CONTEXT_TOOLTIP = "ui.composer.context_tooltip";
 
+    /** 输入器：运行中把草稿加入待发送队列。 */
+    public static final String UI_COMPOSER_QUEUE = "ui.composer.queue";
+    /** 输入器：队列条标题（带条数）。 */
+    public static final String UI_COMPOSER_QUEUE_TITLE = "ui.composer.queue.title";
+    /** 输入器：暂停后手动恢复队列。 */
+    public static final String UI_COMPOSER_QUEUE_SEND = "ui.composer.queue.send";
+    /** 输入器：清空队列。 */
+    public static final String UI_COMPOSER_QUEUE_CLEAR = "ui.composer.queue.clear";
+    /** 输入器：从队列删除一条。 */
+    public static final String UI_COMPOSER_QUEUE_REMOVE = "ui.composer.queue.remove";
+    /** 输入器：立即打断当前回合并发送该条队列消息。 */
+    public static final String UI_COMPOSER_QUEUE_FORCE = "ui.composer.queue.force";
+    /** 输入器：队列已满提示。 */
+    public static final String UI_COMPOSER_QUEUE_FULL = "ui.composer.queue.full";
+    /** 输入器：队列条目附带的附件数量。 */
+    public static final String UI_COMPOSER_QUEUE_ATTACHMENTS = "ui.composer.queue.attachments";
+    /** 输入器：Queue 按钮的快捷键提示。 */
+    public static final String UI_COMPOSER_QUEUE_HINT = "ui.composer.queue.hint";
+
     // ---- Git 面板补充 ----
     /** Git：搜索本地分支。 */
     public static final String UI_GIT_BRANCH_SEARCH = "ui.git.branch_search";
@@ -1044,8 +1063,6 @@ public final class I18nKeys {
     public static final String UI_GIT_SYNC_NO_REPO = "ui.git.sync.no_repo";
     /** Git：已有操作在跑，拒绝重复触发。 */
     public static final String UI_GIT_SYNC_BUSY = "ui.git.sync.busy";
-    /** Git：面板底部说明。 */
-    public static final String UI_GIT_READONLY_NOTE = "ui.git.readonly_note";
 
     // ---- 应用内通知 ----
     /** 通知：回合完成标题。 */

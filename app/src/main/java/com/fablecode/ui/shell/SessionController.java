@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.acp.AcpSessionService;
 import com.fablecode.acp.EffortMemory;
 import com.fablecode.attachment.ComposerPayload;
+import com.fablecode.attachment.FileAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
@@ -94,6 +95,21 @@ final class SessionController {
 
     /** 会话服务（懒启动 Agent 子进程）。 */
     private final AcpSessionService service;
+
+    /** 待发送消息队列：只在内存中，随会话生命周期销毁。 */
+    private final ComposerQueue queue = new ComposerQueue();
+
+    /** 队列暂停：Stop / 失败后保留队首，等用户点 Send queue 或手动发一条新消息恢复。 */
+    private boolean queuePaused;
+
+    /**
+     * 队列「立即发送」待启动的载荷：先取消当前回合，等协议终态到达后再开始，
+     * 避免在 ACP 仍在收尾时覆盖旧回合。为空表示没有强制插队请求。
+     */
+    private ComposerPayload forcedPayload;
+
+    /** 实际发送新一轮的入口；测试可注入以避免拉起真实 Agent 子进程。 */
+    private Consumer<ComposerPayload> promptSender;
 
     /** 本地会话正文快照；恢复时优先读取，避免长会话每次依赖 Agent 回放。 */
     private final SessionTranscriptStore transcriptStore;
@@ -305,7 +321,14 @@ final class SessionController {
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
                 new SettingsEffortMemory());
+        this.promptSender = service::send;
         pane.setOnSend(this::send);
+        pane.setOnQueue(this::enqueue);
+        pane.setOnQueueRemove(this::removeQueued);
+        pane.setOnQueueEdit(this::editQueued);
+        pane.setOnQueueForce(this::forceQueued);
+        pane.setOnQueueClear(this::clearQueue);
+        pane.setOnQueueResume(this::resumeQueue);
         pane.setOnImageError(key -> appendSystemNote(SystemNote.error(key)));
         pane.setOnAttachmentError((key, args) -> appendSystemNote(SystemNote.error(key, args)));
         pane.setOnStop(this::stop);
@@ -456,6 +479,9 @@ final class SessionController {
     void close() {
         closed = true;
         pendingEvents.clear();
+        queue.clear();
+        queuePaused = false;
+        forcedPayload = null;
         stopFrameDriver();
         transcriptSaveDelay.stop();
         flushTranscript();
@@ -479,6 +505,8 @@ final class SessionController {
         Path next = cwd.toAbsolutePath().normalize();
         service.rebind(next);
         pane.setSessionCwd(next.toString());
+        // 队列随工作区切换清空：旧目录的附件引用 / 上下文不再适用。
+        clearQueue();
     }
 
     /**
@@ -511,6 +539,8 @@ final class SessionController {
         restoring = true;
         stoppedAfterTerminal = false;
         pendingTerminal = false;
+        // 恢复历史 = 新的会话上下文：旧队列不再适用。
+        clearQueue();
         restoredAgentName = agentName == null ? "" : agentName.trim();
         localHistoryRestored = false;
         localHistoryRendered = false;
@@ -601,12 +631,54 @@ final class SessionController {
     /**
      * 用户发送一条提示词（文本 + 可选图片）。
      *
+     * <p>空闲时立即发送；运行 / 等待审批 / 等待提问时进入队列（输入器忙时会走
+     * {@link #enqueue}）。手动发送成功会解除队列暂停。</p>
+     *
      * @param payload 输入载荷
      */
     private void send(ComposerPayload payload) {
-        if (sending || restoring || pendingTerminal || payload == null || payload.isEmpty()) {
+        if (payload == null || payload.isEmpty()) {
             return;
         }
+        if (sending || restoring || pendingTerminal) {
+            enqueue(payload);
+            return;
+        }
+        queuePaused = false;
+        startTurn(payload);
+        publishQueue();
+    }
+
+    /**
+     * 把载荷加入待发送队列。
+     *
+     * @param payload 输入载荷
+     * @return true 表示已接收；队列已满 / 恢复中 / 空载荷返回 false
+     */
+    private boolean enqueue(ComposerPayload payload) {
+        if (payload == null || payload.isEmpty() || restoring || queue.isFull()) {
+            return false;
+        }
+        // 边界：界面已经落回空闲 / 失败时点 Queue 等同于立即发送，不把消息留在队列里。
+        if (!sending && !pendingTerminal) {
+            queuePaused = false;
+            startTurn(payload);
+            publishQueue();
+            return true;
+        }
+        if (queue.add(payload) == null) {
+            return false;
+        }
+        publishQueue();
+        return true;
+    }
+
+    /**
+     * 真正开始一轮提示词。调用前必须已确认不忙。
+     *
+     * @param payload 输入载荷
+     */
+    private void startTurn(ComposerPayload payload) {
         // 上一轮若留下未处理的审批 / 提问块，先按取消收尾，保证一个提示词只有一条待处理块
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
@@ -650,16 +722,214 @@ final class SessionController {
         pane.setState(WorkbenchModel.SessionState.RUNNING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, workingPhrase());
         saveTranscript();
-        service.send(payload);
+        promptSender.accept(payload);
+    }
+
+    /**
+     * 从队列删除一条。
+     *
+     * @param id 队列条目 id
+     */
+    void removeQueued(long id) {
+        if (!queue.remove(id)) {
+            return;
+        }
+        if (queue.isEmpty()) {
+            queuePaused = false;
+        }
+        publishQueue();
+    }
+
+    /**
+     * 点队列条目：取出该条并放回输入框继续编辑。
+     *
+     * @param id 队列条目 id
+     */
+    void editQueued(long id) {
+        ComposerQueue.Entry target = queue.snapshot().stream()
+                .filter(entry -> entry.id() == id)
+                .findFirst()
+                .orElse(null);
+        if (target == null) {
+            return;
+        }
+        queue.remove(id);
+        if (queue.isEmpty()) {
+            queuePaused = false;
+        }
+        publishQueue();
+        pane.restoreToComposer(target.payload());
+    }
+
+    /**
+     * 立即发送一条排队消息：取消当前回合，等协议终态后马上开始这一条。
+     *
+     * <p>没有正在跑的回合时等同于直接发送；子代理尚未收尾（{@code pendingTerminal}）
+     * 时协议回合已经结束，可以直接开新回合。取消期间队列其余内容保持不变。</p>
+     *
+     * @param id 队列条目 id
+     */
+    void forceQueued(long id) {
+        ComposerQueue.Entry target = queue.snapshot().stream()
+                .filter(entry -> entry.id() == id)
+                .findFirst()
+                .orElse(null);
+        // 已经有插队消息在等当前回合收尾时忽略新的插队请求：该条仍留在队列里，
+        // 否则后一次会覆盖 forcedPayload，前一条既不在队列也不会被发送。
+        if (target == null || restoring || forcedPayload != null) {
+            return;
+        }
+        ComposerPayload payload = target.payload();
+        // 同一条消息不能既留在队列里又立即发出。
+        queue.remove(id);
+        queuePaused = false;
+        publishQueue();
+        if (!sending) {
+            pendingTerminal = false;
+            startTurn(payload);
+            return;
+        }
+        // 正在跑：先取消当前回合，终态回调里再启动这一条。
+        forcedPayload = payload;
+        cancelForForcedSend();
+    }
+
+    /** 不带 Stop 暂停语义地取消当前回合，保留队列供插队消息之后继续。 */
+    private void cancelForForcedSend() {
+        if (activeApproval != null) {
+            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
+                    activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        if (activeQuestion != null) {
+            resolveQuestion(activeQuestion,
+                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+        }
+        cancelling = true;
+        clearThought();
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.CANCELLING, "");
+        service.cancel();
+    }
+
+    /** 协议终态后优先启动强制插队的消息；没有插队时回落到普通队首。 */
+    private void continueQueueAfterTerminal() {
+        ComposerPayload forced = forcedPayload;
+        forcedPayload = null;
+        if (forced != null) {
+            queuePaused = false;
+            startTurn(forced);
+            return;
+        }
+        drainQueue();
+    }
+
+    /** 清空队列并解除暂停。 */
+    void clearQueue() {
+        queue.clear();
+        queuePaused = false;
+        forcedPayload = null;
+        publishQueue();
+    }
+
+    /** 用户点 Send queue：解除暂停并立即尝试发送队首。 */
+    void resumeQueue() {
+        queuePaused = false;
+        publishQueue();
+        drainQueue();
+    }
+
+    /**
+     * 当前回合正常结束后自动发送队首。
+     *
+     * <p>暂停 / 恢复中 / 仍在忙时什么都不做。发送前再次检查附件是否存在，失效时把该条
+     * 留在队首并暂停，避免把死链接自动交给 Agent。</p>
+     */
+    private void drainQueue() {
+        if (closed || restoring || queuePaused || queue.isEmpty()
+                || sending || pendingTerminal) {
+            publishQueue();
+            return;
+        }
+        ComposerQueue.Entry head = queue.snapshot().get(0);
+        ComposerPayload payload = head.payload();
+        List<FileAttachment> missing = new ArrayList<>();
+        for (FileAttachment file : payload.files()) {
+            if (!file.isAvailable()) {
+                missing.add(file);
+            }
+        }
+        if (!missing.isEmpty()) {
+            queuePaused = true;
+            publishQueue();
+            appendSystemNote(SystemNote.error(I18nKeys.UI_FILE_MISSING_NOTE, missing.size()));
+            return;
+        }
+        queue.pollFirst();
+        publishQueue();
+        startTurn(payload);
+    }
+
+    /** 暂停队列（Stop / 失败）：只在有排队消息时改状态，保留内容等用户恢复。 */
+    private void pauseQueue() {
+        if (queue.isEmpty()) {
+            return;
+        }
+        queuePaused = true;
+        publishQueue();
+    }
+
+    /** 把队列快照推给输入器；文案在这里格式化，视图只负责排布。 */
+    private void publishQueue() {
+        if (closed) {
+            return;
+        }
+        List<SessionPane.QueuedPrompt> prompts = new ArrayList<>();
+        for (ComposerQueue.Entry entry : queue.snapshot()) {
+            ComposerPayload payload = entry.payload();
+            prompts.add(new SessionPane.QueuedPrompt(entry.id(), queuedText(payload),
+                    payload.images().size(), payload.files().size()));
+        }
+        pane.setQueuedPrompts(prompts, queuePaused, queue.isFull());
+    }
+
+    /** 队列条目单行摘要：正文取首行并压平换行；纯附件复用已有的占位文案。 */
+    private static String queuedText(ComposerPayload payload) {
+        String text = payload.text() == null ? "" : payload.text().strip();
+        if (!text.isEmpty()) {
+            return text.replaceAll("\\R+", " ");
+        }
+        if (!payload.files().isEmpty()) {
+            return payload.files().size() == 1
+                    ? I18n.get(I18nKeys.UI_CHAT_FILE_ONLY_ONE)
+                    : I18n.get(I18nKeys.UI_CHAT_FILES_ONLY, payload.files().size());
+        }
+        return I18n.get(I18nKeys.UI_CHAT_IMAGE_ONLY);
+    }
+
+    /** 包内可见：队列快照，供回归测试断言顺序 / 上限 / 附件保留。 */
+    List<ComposerQueue.Entry> queuedEntries() {
+        return queue.snapshot();
+    }
+
+    /**
+     * 包内可见：替换真实发送入口，测试无需拉起 Agent 子进程。
+     *
+     * @param sender 发送回调；null 表示恢复默认服务
+     */
+    void setPromptSender(Consumer<ComposerPayload> sender) {
+        promptSender = sender == null ? service::send : sender;
     }
 
     /**
      * 用户点 Stop。
      */
-    private void stop() {
+    void stop() {
         if (restoring) {
             return;
         }
+        // 用户主动停止：队列保留但不自动续发，等显式 Send queue 或手动发一条新消息。
+        pauseQueue();
+        // Stop 表示连待启动的插队消息也一起放弃，避免取消后仍自动发出。
+        forcedPayload = null;
         stoppedAfterTerminal = true;
         if (!sending) {
             // 回合已结束只是在等离子代理收尾：本地落 Ready，Stop 不能是死按钮。
@@ -1175,6 +1445,7 @@ final class SessionController {
         emitActivity(pane.agentName(), "");
         saveTranscript();
         emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
+        continueQueueAfterTerminal();
     }
 
     /**
@@ -1526,6 +1797,7 @@ final class SessionController {
         if (!wasCancelling && !stoppedAfterTerminal) {
             emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
         }
+        continueQueueAfterTerminal();
     }
 
     /**
@@ -1604,6 +1876,9 @@ final class SessionController {
         boolean wasRestoring = restoring;
         boolean hadLocalHistory = localHistoryRendered || (restoring && localHistoryRestored);
         sending = false;
+        // 失败即终态：即使协议回合此前因未收尾工具停在 pendingTerminal，也不能再把输入当忙态，
+        // 否则用户重试会被错误地塞进暂停队列。
+        pendingTerminal = false;
         restoring = false;
         localHistoryRestored = false;
         cancelling = false;
@@ -1649,6 +1924,12 @@ final class SessionController {
         pane.setComposerLoading(false);
         saveTranscript();
         emitNotice(NoticeKind.FAILED, messageKey == null ? "" : I18n.get(messageKey));
+        // 强制插队因取消触发了失败：仍然把用户明确要发的那条接上；否则按失败暂停队列。
+        if (forcedPayload != null) {
+            continueQueueAfterTerminal();
+        } else {
+            pauseQueue();
+        }
     }
 
     /**

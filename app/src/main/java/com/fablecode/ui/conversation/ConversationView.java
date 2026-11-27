@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FErrorBlock;
+import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FMessage;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
@@ -169,16 +170,18 @@ public final class ConversationView extends StackPane {
   /** 逐帧推进渐进渲染的驱动器。 */
   private AnimationTimer progressiveDriver;
 
-  /** 跳到底部按钮（用户上滚且内容溢出时显示）。 */
-  private final FButton jumpLatest = FButton.of(
-          I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST), FButton.Variant.DEFAULT)
-      .icon(LucideIcon.create(LucideIcon.Glyph.ARROW_DOWN, 13, "fx-jump-latest-icon"));
+  /** 跳到底部按钮（纯图标，用户上滚且内容溢出时显示）。 */
+  private final FButton jumpLatest = FButton.iconOnly(
+      FIcon.of(LucideIcon.Glyph.ARROW_DOWN, "fx-jump-latest-icon").size(13));
 
   /** 是否跟随新内容滚到底部。 */
   private boolean following = true;
 
   /** 停止跟随后到达的新条目数（流式消息按一条计）。 */
   private int unread;
+
+  /** 当前 Jump to latest 的 tooltip / 无障碍名称，避免滚动时反复重建 Tooltip。 */
+  private String jumpLabel = "";
 
   /** 程序化滚动期间忽略 vvalue 监听，避免把「滚到底」误判成用户上滚。 */
   private boolean programmaticScroll;
@@ -192,8 +195,8 @@ public final class ConversationView extends StackPane {
   /** 布局结束后的置底回调（Scene 持有同一实例，便于移除）。 */
   private final Runnable postLayoutStick = this::applyStick;
 
-  /** 判定「已到底」的容差（vvalue 是 0..1 的比例）。 */
-  private static final double BOTTOM_EPSILON = 0.001;
+  /** 判定「已到底」的像素容差：滚动条贴底与 vvalue 的亚像素误差不应让按钮误出现。 */
+  private static final double BOTTOM_TOLERANCE_PX = 2;
 
   /** 单个脉冲最多渲染的历史条目数；配合 8ms 时间预算，避免长会话恢复时掉帧。 */
   private static final int HISTORY_BATCH_ITEMS = 8;
@@ -256,8 +259,9 @@ public final class ConversationView extends StackPane {
 
     getChildren().addAll(scroll, jumpLatest);
     StackPane.setAlignment(scroll, Pos.CENTER);
-    StackPane.setAlignment(jumpLatest, Pos.BOTTOM_CENTER);
-    StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 0, 12, 0));
+    // 图标按钮停在滚动条一侧，避开消息列文字区域。
+    StackPane.setAlignment(jumpLatest, Pos.BOTTOM_RIGHT);
+    StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 16, 12, 0));
 
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
     // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。
@@ -408,7 +412,15 @@ public final class ConversationView extends StackPane {
    * @return true 表示在底部
    */
   private boolean atBottom() {
-    return !overflowing() || scroll.getVvalue() >= 1 - BOTTOM_EPSILON;
+    if (!overflowing()) {
+      return true;
+    }
+    double viewport = scroll.getViewportBounds().getHeight();
+    double content = scroll.getContent().getBoundsInLocal().getHeight();
+    double scrollable = Math.max(1, content - viewport);
+    // 按像素距离而不是 vvalue 比例判断：长会话里 0.001 可能对应十几像素，
+    // 滚动条已经贴底却仍被判成「离底」，按钮就会误出现。
+    return (1 - scroll.getVvalue()) * scrollable <= BOTTOM_TOLERANCE_PX;
   }
 
   /**
@@ -541,14 +553,23 @@ public final class ConversationView extends StackPane {
    * 刷新「Jump to latest」按钮的可见性与未读数。
    */
   private void updateJump() {
-    boolean visible = !following && overflowing();
+    // 位置已经到底但标记仍为 false（布局 / 程序化滚动修正过 vvalue，监听被抑制）：
+    // 直接恢复跟底，避免滚动条贴底按钮却一直挂着。
+    if (!following && atBottom()) {
+      following = true;
+      unread = 0;
+    }
+    boolean visible = !following && overflowing() && !atBottom();
     jumpLatest.setVisible(visible);
     jumpLatest.setManaged(visible);
     String text = unread > 0
         ? I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, unread)
         : I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST);
-    jumpLatest.setText(text);
-    jumpLatest.setAccessibleText(text);
+    // 纯图标：文字只作为 tooltip / 无障碍名称，不再占用按钮宽度。
+    if (!text.equals(jumpLabel)) {
+      jumpLabel = text;
+      jumpLatest.tooltip(text);
+    }
   }
 
   /**
@@ -562,6 +583,17 @@ public final class ConversationView extends StackPane {
     updateJump();
     jumpLatest.setVisible(true);
     jumpLatest.setManaged(true);
+    // 等消息列完成首次布局后滚到中段，按真实滚动路径显示按钮（长会话才会溢出）。
+    Platform.runLater(() -> {
+      following = false;
+      this.unread = Math.max(1, unread);
+      try {
+        scroll.setVvalue(0.35);
+      } catch (RuntimeException ignored) {
+        // 预览窗口已关闭时忽略。
+      }
+      updateJump();
+    });
   }
 
   /**

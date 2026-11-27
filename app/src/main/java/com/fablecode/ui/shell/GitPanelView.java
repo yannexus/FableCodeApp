@@ -58,11 +58,20 @@ public final class GitPanelView extends VBox {
   /** 顶部分支摘要（非仓库时隐藏）。 */
   private final Node top = buildTop();
 
-  /** 底部说明（非仓库时隐藏）。 */
-  private final Node note = buildNote();
-
   /** 提交信息 + Commit 按钮（面板内联，不用弹窗 / 遮罩）。 */
   private final Node commitRow = buildCommitRow();
+
+  /** 提交区标题行（点击折叠 / 展开）。 */
+  private FFlex commitHead;
+
+  /** 提交区折叠箭头；收起时指向右。 */
+  private Node commitChevron;
+
+  /** 提交区是否已折叠（只留标题行）。 */
+  private boolean commitCollapsed;
+
+  /** 提交区（可折叠）：标题行 + 提交信息输入行。 */
+  private final Node commitSection = buildCommitSection();
 
   /** Git 操作失败就地提示（取代模态弹窗 + 遮罩）。 */
   private final Label error = new Label();
@@ -104,7 +113,59 @@ public final class GitPanelView extends VBox {
     // 内容比视口窄时行仍撑满视口（分组标题的悬停底色要满宽）
     body.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
         () -> bodyScroll.getViewportBounds().getWidth(), bodyScroll.viewportBoundsProperty()));
-    getChildren().addAll(top, bodyScroll, commitRow, error, note);
+    getChildren().addAll(top, bodyScroll, commitSection, error);
+  }
+
+  /**
+   * 提交区：可折叠的标题行 + 提交信息输入行。
+   *
+   * <p>标题行与变更分组标题同一套交互：点击折叠 / 展开，箭头收起时指向右。默认展开；
+   * 收起后只留标题行，把高度让给变更列表。</p>
+   */
+  private Node buildCommitSection() {
+    Label title = new Label(I18n.get(I18nKeys.UI_GIT_COMMIT));
+    title.getStyleClass().add("fx-git-commit-title");
+    commitChevron = LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-git-commit-chevron");
+    commitHead = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    commitHead.add(commitChevron, title, FFlex.spacer());
+    commitHead.getStyleClass().add("fx-git-commit-head");
+    FRows.install(commitHead);
+    commitHead.setOnMouseClicked(event -> setCommitCollapsed(!commitCollapsed));
+    VBox section = new VBox(commitHead, commitRow);
+    section.getStyleClass().add("fx-git-commit");
+    return section;
+  }
+
+  /**
+   * 折叠 / 展开提交区。
+   *
+   * @param collapsed true 表示只留标题行
+   */
+  public void setCommitCollapsed(boolean collapsed) {
+    commitCollapsed = collapsed;
+    commitRow.setVisible(!collapsed);
+    commitRow.setManaged(!collapsed);
+    if (commitChevron != null) {
+      commitChevron.setRotate(collapsed ? -90 : 0);
+    }
+    if (commitHead != null) {
+      commitHead.pseudoClassStateChanged(COLLAPSED, collapsed);
+    }
+  }
+
+  /**
+   * 提交区是否已折叠（回归测试用）。
+   *
+   * @return true 表示只显示标题行
+   */
+  public boolean commitAreaCollapsed() {
+    return commitCollapsed;
+  }
+
+  /** 展开提交区并把焦点交给提交信息输入框（空提交信息时提示与输入框一起可见）。 */
+  public void revealCommitArea() {
+    setCommitCollapsed(false);
+    commitMessage.requestFocus();
   }
 
   /**
@@ -116,12 +177,18 @@ public final class GitPanelView extends VBox {
     commitButton.setOnAction(event -> {
       String text = commitMessage.getText();
       if (text == null || text.isBlank()) {
+        // 提交区可能被收起：先把输入框露出来，再就地提示。
+        revealCommitArea();
         showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
         return;
       }
       onCommit.accept(text);
     });
     FFlex.setGrow(commitMessage, 1);
+    // 面板拖窄时只压缩输入框：Commit 按钮保持首选宽度，文字不被截断。
+    FFlex.setShrink(commitMessage, 1);
+    FFlex.setShrink(commitButton, 0);
+    commitButton.setMinWidth(Region.USE_PREF_SIZE);
     FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
     row.add(commitMessage, commitButton);
     row.getStyleClass().add("fx-git-commit-row");
@@ -144,17 +211,6 @@ public final class GitPanelView extends VBox {
   }
 
   /**
-   * 底部只读说明（原型 {@code .git-note}）。
-   */
-  private Node buildNote() {
-    Label note = new Label(I18n.get(I18nKeys.UI_GIT_READONLY_NOTE));
-    note.getStyleClass().add("fx-git-note");
-    note.setWrapText(true);
-    return note;
-  }
-
-
-  /**
    * 设置快照。
    *
    * @param value 快照
@@ -167,14 +223,12 @@ public final class GitPanelView extends VBox {
 
     body.getChildren().clear();
     fileRows.clear();
-    // 原型 §8.1：非仓库只留居中的状态卡片，分支摘要与只读说明都不出现。
+    // 原型 §8.1：非仓库只留居中的状态卡片，分支摘要与提交区都不出现。
     boolean noRepo = value.state() == GitState.NO_REPO;
     top.setVisible(!noRepo);
     top.setManaged(!noRepo);
-    note.setVisible(!noRepo);
-    note.setManaged(!noRepo);
-    commitRow.setVisible(!noRepo);
-    commitRow.setManaged(!noRepo);
+    commitSection.setVisible(!noRepo);
+    commitSection.setManaged(!noRepo);
     if (noRepo) {
       showSyncError("");
       body.getChildren().add(gitState(I18n.get(I18nKeys.GIT_NO_REPO),

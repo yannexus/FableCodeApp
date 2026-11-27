@@ -266,7 +266,7 @@ public class FStatusRow extends VBox {
   }
 
   /**
-   * 设置参数。
+   * 设置参数（单行省略，不挂 tooltip）。
    *
    * @param text 参数（等宽显示）
    * @return this
@@ -275,7 +275,6 @@ public class FStatusRow extends VBox {
     // Label 即使 wrapText=false 仍会渲染显式换行；仅摘要折行，原始详情不改。
     String value = text == null ? "" : text;
     argument.setText(value.replaceAll("(?:\\R|\\t)+", " "));
-    argument.setTooltip(value.isBlank() ? null : new javafx.scene.control.Tooltip(value));
     boolean visible = !value.isBlank();
     argument.setVisible(visible);
     argument.setManaged(visible);
@@ -283,7 +282,7 @@ public class FStatusRow extends VBox {
   }
 
   /**
-   * 设置行尾次级文本（命令原文）；空串表示不显示。
+   * 设置行尾次级文本（命令原文，单行省略，不挂 tooltip）；空串表示不显示。
    *
    * @param text 次级文本
    * @return this
@@ -291,7 +290,6 @@ public class FStatusRow extends VBox {
   public FStatusRow hint(String text) {
     String value = text == null ? "" : text;
     hint.setText(value.replaceAll("(?:\\R|\\t)+", " "));
-    hint.setTooltip(value.isBlank() ? null : new javafx.scene.control.Tooltip(value));
     boolean visible = !value.isBlank();
     hint.setVisible(visible);
     hint.setManaged(visible);

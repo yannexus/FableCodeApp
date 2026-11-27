@@ -34,4 +34,3 @@
 .git-file[data-git="untracked"] .fn{color:var(--git-status-untracked)}
 .git-state{margin:12px;padding:14px;border:1px dashed var(--border-strong);border-radius:var(--r);text-align:center;font-size:12px;line-height:1.6;color:var(--text-3)}
 .git-state .t{font-size:12.5px;color:var(--text-2);margin-bottom:2px}
-.git-note{padding:10px 12px;border-top:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--text-3);flex:none}

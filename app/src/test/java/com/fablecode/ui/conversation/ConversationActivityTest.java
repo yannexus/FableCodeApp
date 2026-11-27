@@ -491,7 +491,7 @@ class ConversationActivityTest {
       root.layout();
       Label argument = (Label) group.lookup(".f-status-row-argument");
       assertEquals("$a = Get-Content README.md Write-Output $a git status", argument.getText());
-      assertEquals(script, argument.getTooltip().getText());
+      assertNull(argument.getTooltip(), "tool row arguments no longer expose tooltips");
       assertFalse(argument.isWrapText());
       assertTrue(argument.getHeight() <= 34);
       var row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
@@ -500,6 +500,7 @@ class ConversationActivityTest {
       assertEquals("input  " + script, ((Label) row.lookup(".f-status-detail-text")).getText());
       var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
       assertTrue(summary.isFocusTraversable());
+      assertNull(summary.getTooltip(), "summary row no longer exposes a tooltip");
       assertFalse(summary.isWrapText());
       for (boolean hover : List.of(false, true)) {
         summary.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("hover"), hover);
@@ -568,6 +569,96 @@ class ConversationActivityTest {
     });
   }
 
+  /** 滚动条已经贴底（只剩亚像素缝隙）时不误显示 Jump to latest。 */
+  @Test
+  void jumpHiddenWhenScrollbarIsEffectivelyAtBottom() throws Exception {
+    java.util.concurrent.atomic.AtomicReference<ConversationView> ref =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 900, 260);
+      view.setItems(java.util.stream.IntStream.range(0, 50)
+          .mapToObj(i -> (ConversationItem) ChatMessage.agent("History " + i, ""))
+          .toList());
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      root.applyCss();
+      root.layout();
+      ref.set(view);
+    });
+    // 滚底有两次排队布局，先排空它们再模拟滚动。
+    fx(() -> { });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      javafx.scene.control.ScrollPane scroll =
+          (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      scroll.setVvalue(0.25);
+      assertTrue(view.lookup(".fx-jump-latest").isVisible());
+
+      double scrollable = scroll.getContent().getBoundsInLocal().getHeight()
+          - scroll.getViewportBounds().getHeight();
+      // 长会话里 1/1000 的 vvalue 能对应二三十像素；这里只留 0.5px，
+      // 视觉上滚动条已经贴底，按钮必须保持隐藏。
+      assertTrue(scrollable > 1000, "fixture should overflow enough for a ratio gap");
+      scroll.setVvalue(1 - 0.5 / scrollable);
+      view.applyCss();
+      view.layout();
+      assertFalse(view.lookup(".fx-jump-latest").isVisible());
+      assertTrue(view.isFollowingBottom());
+    });
+  }
+
+  /** Jump to latest 是纯图标，停在滚动条一侧、完全离开消息列文字区域。 */
+  @Test
+  void jumpLatestSitsNearScrollbarAsIconOnly() throws Exception {
+    java.util.concurrent.atomic.AtomicReference<ConversationView> ref =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      Scene scene = new Scene(root, 900, 260);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css",
+          "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      view.setItems(java.util.stream.IntStream.range(0, 50)
+          .mapToObj(i -> (ConversationItem) ChatMessage.agent("History " + i, ""))
+          .toList());
+      root.applyCss();
+      root.layout();
+      ref.set(view);
+    });
+    fx(() -> { });
+    fx(() -> { });
+    fx(() -> {
+      ConversationView view = ref.get();
+      javafx.scene.control.ScrollPane scroll =
+          (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      scroll.setVvalue(0.25);
+      view.applyCss();
+      view.layout();
+      javafx.scene.Node jump = view.lookup(".fx-jump-latest");
+      javafx.scene.Node thread = view.lookup(".fx-thread");
+      assertTrue(jump.isVisible());
+      assertTrue(((com.fableui.ui.components.FButton) jump).isIconOnly(),
+          "jump button should be icon-only");
+      javafx.geometry.Bounds threadInView =
+          view.sceneToLocal(thread.localToScene(thread.getBoundsInLocal()));
+      double contentRight = threadInView.getMaxX() - 24;
+      double rightEdge = jump.getLayoutX() + jump.getLayoutBounds().getWidth();
+      assertEquals(28, jump.getLayoutBounds().getWidth(), 0.5,
+          "icon-only button should keep a square 28px box");
+      assertTrue(rightEdge > contentRight,
+          "button should sit outside the message column");
+      assertTrue(view.getWidth() - rightEdge <= 20,
+          "button should hug the scrollbar on the right edge");
+      assertEquals(I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST), jump.getAccessibleText(),
+          "text moves to the tooltip / accessible name");
+    });
+  }
+
   /** 两次排队滚底期间的上滚均使旧回调作废，不抢位置、不清除新未读。 */
   @Test
   void queuedScrollDoesNotOverrideNewUserScroll() throws Exception {
@@ -600,7 +691,7 @@ class ConversationActivityTest {
       assertEquals(0.25, scroll.getVvalue(), 0.001);
       var jump = (javafx.scene.control.Button) view.lookup(".fx-jump-latest");
       assertTrue(jump.isVisible());
-      assertEquals(I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, 1), jump.getText());
+      assertEquals(I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, 1), jump.getAccessibleText());
       view.scrollToLatest();
       // 此回调排在第一帧后、补帧前，模拟两帧之间上滚。
       Platform.runLater(() -> scroll.setVvalue(0.35));

@@ -1,5 +1,7 @@
 package com.fablecode.settings;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.logging.LogConfig;
 import com.fablecode.logging.LogLevel;
 import org.junit.jupiter.api.Test;
@@ -34,7 +36,6 @@ class SettingsStoreTest {
         assertEquals(1440, settings.ui().window().width());
         assertEquals("INFO", settings.logging().level());
         assertTrue(settings.ui().layout().rightCollapsed());
-        assertEquals("", settings.ui().workspace());
         assertTrue(settings.git().enabled());
         assertEquals(5, settings.git().statusRefreshIntervalSec());
     }
@@ -51,7 +52,6 @@ class SettingsStoreTest {
                 .withLogging(logging("DEBUG"))
                 .withActiveAgent("opencode")
                 .withGit(new AppSettings.Git(false, 1, true))
-                .withWorkspace("D:/work/demo")
                 .withRecentWorkspaces(List.of("D:/work/demo", "D:/work/other"));
 
         assertTrue(store.save(settings));
@@ -64,11 +64,30 @@ class SettingsStoreTest {
         assertEquals("output", loaded.ui().layout().drawerTab());
         assertEquals("DEBUG", loaded.logging().level());
         assertEquals("opencode", loaded.activeAgent());
-        assertEquals("D:/work/demo", loaded.ui().workspace());
         assertEquals(List.of("D:/work/demo", "D:/work/other"), loaded.ui().recentWorkspaces());
         assertFalse(loaded.git().enabled());
         assertEquals(2, loaded.git().statusRefreshIntervalSec());
         assertTrue(loaded.git().allowSwitchDuringAgentTask());
+    }
+
+    /**
+     * 工作区路径不再写进 settings.json；旧文件里的 ui.workspace 按未知字段忽略。
+     *
+     * @throws Exception IO
+     */
+    @Test
+    void workspaceIsNotPersistedInSettings() throws Exception {
+        Path file = dir.resolve("settings.json");
+        SettingsStore store = new SettingsStore(file);
+        Files.writeString(file, "{\"version\":1,\"ui\":{\"workspace\":\"D:/legacy/demo\"}}");
+
+        AppSettings loaded = store.load();
+        assertEquals(List.of(), loaded.ui().recentWorkspaces(), "旧 workspace 字段不应影响新结构");
+        assertTrue(store.save(AppSettings.defaults()), "默认偏好应可写盘");
+
+        JsonNode json = new ObjectMapper().readTree(file.toFile());
+        assertFalse(json.path("ui").has("workspace"),
+            "settings.json 的 ui 节点不应再出现 workspace");
     }
 
     /**

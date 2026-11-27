@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,6 +89,7 @@ class ToolGroupViewTest {
       Label hint = (Label) view.rowAt(0).lookup(".f-status-row-hint");
       assertEquals("mvn compile", hint.getText());
       assertTrue(hint.isVisible(), "secondary text should be visible when a command exists");
+      assertNull(hint.getTooltip(), "tool rows no longer expose tooltips");
     });
   }
 

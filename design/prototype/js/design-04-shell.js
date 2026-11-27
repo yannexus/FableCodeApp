@@ -124,9 +124,7 @@
     $('#gitNoRepo').hidden = !norepo;
     $$('#rightPanel .git-group').forEach(g => { g.hidden = clean || norepo; });
     const top = $('#rightPanel .git-top');
-    const note = $('#rightPanel .git-note');
     if (top) top.hidden = norepo;
-    if (note) note.hidden = norepo;
     updateBranchChrome();
   }
 

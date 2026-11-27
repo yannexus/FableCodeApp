@@ -4,7 +4,6 @@ import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPulse;
 import com.fableui.ui.components.FStatusRow;
 import com.fableui.ui.components.FTextShimmer;
-import com.fableui.ui.components.FTooltip;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,7 +14,6 @@ import javafx.util.Duration;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -23,9 +21,6 @@ import javafx.scene.layout.VBox;
 public final class ToolGroupView extends VBox {
   /** 总行思考文本最多展示的尾部字符数；超长时标签仍单行省略。 */
   private static final int THINKING_TAIL_MAX = 120;
-
-  /** 思考 tooltip 全文上限，避免异常长的推理撑爆浮层。 */
-  private static final int THINKING_FULL_MAX = 4_000;
 
   /** 可键盘操作的汇总按钮。 */
   private final FButton summary = FButton.of("", FButton.Variant.BARE);
@@ -57,9 +52,6 @@ public final class ToolGroupView extends VBox {
 
   /** 当前是否处于思考态。 */
   private boolean thinking;
-
-  /** 思考全文（tooltip 用）。 */
-  private String thinkingFull = "";
 
   /** 思考尾部（总行展示用）。 */
   private String thinkingDisplay = "";
@@ -208,8 +200,6 @@ public final class ToolGroupView extends VBox {
       clearThinking();
       return;
     }
-    thinkingFull = value.length() > THINKING_FULL_MAX
-        ? value.substring(value.length() - THINKING_FULL_MAX) : value;
     thinkingDisplay = tail(value, THINKING_TAIL_MAX);
     thinking = true;
     refreshSummary();
@@ -217,11 +207,10 @@ public final class ToolGroupView extends VBox {
 
   /** 退出思考态，总行回到工具统计，图标恢复为箭头。 */
   public void clearThinking() {
-    if (!thinking && thinkingFull.isBlank() && thinkingDisplay.isBlank()) {
+    if (!thinking && thinkingDisplay.isBlank()) {
       return;
     }
     thinking = false;
-    thinkingFull = "";
     thinkingDisplay = "";
     refreshSummary();
   }
@@ -260,7 +249,6 @@ public final class ToolGroupView extends VBox {
     String text = showThinking ? thinkingDisplay : statsText;
     summary.setText(text);
     summary.setAccessibleText(text);
-    summary.setTooltip(FTooltip.of(showThinking ? thinkingFull : statsText));
     chevron.setVisible(!showThinking);
     chevron.setManaged(!showThinking);
     sparkles.setVisible(showThinking);
