@@ -716,9 +716,10 @@ HTTP 服务（`transport=http`，无子进程）：
 ```
 
 - `version` 为格式版本，当前 `1`；缺失时按 `1` 处理，不符时整文件回退内置默认并记 WARN。
-- `bindings[].id` 为动作 id（首期 `chat.send` / `chat.newline` / `chat.paste`），未知 id 与非法 `key.code`（非 `KeyCode` 枚举名）条目跳过并 WARN，其余条目仍生效；`modifiers` 接受 `SHIFT` / `CTRL` / `META`（`CTRL` 同时表达 macOS `Cmd`）/ `ALT`，未知修饰忽略。
+- `bindings[].id` 为动作 id（`chat.send` / `chat.newline` / `chat.paste` / `chat.cancel_selection` / `chat.copy_selection`），未知 id 与非法 `key.code`（非 `KeyCode` 枚举名）条目跳过并 WARN，其余条目仍生效；`modifiers` 接受 `SHIFT` / `CTRL` / `META`（`CTRL` 同时表达 macOS `Cmd`）/ `ALT`，未知修饰忽略。
 - 解析失败 / JSON 非法均记 WARN 并回退内置默认，不抛异常、不阻断启动；加载结果只在打开会话页时注入一次（`KeyBindings.load()`），运行中改文件需重开会话页才生效。
 - 空文本发送 / 入队、换行插入与自定义粘贴（位图 / 文件 chip）的键位判定统一走 `KeyBindings.forAction(action).matches(code, shift, ctrl, alt)`；Send tooltip 在用户覆盖时用绑定 label 生成，否则走 `ui.composer.hint_idle`。
+- 会话正文选区的取消与复制也走同一份配置：`fableui` 的 `FTextSelection` 定义 `KeyMatcher` 回调，按动作 id 询问当前绑定（`chat.cancel_selection` / `chat.copy_selection`），不依赖 `com.fablecode`；框架未注入时沿用与内置 JSON 一致的默认行为，应用层由 `KeyBindings::matches` 注入。`Ctrl` 同时接受 `Cmd`；右键菜单打开时取消键先收菜单，再按一次才清选区（菜单自身也处理 Esc）。
 
 ## 10. 日志子系统
 

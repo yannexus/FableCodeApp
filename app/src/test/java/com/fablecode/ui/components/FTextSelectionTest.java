@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -287,6 +288,46 @@ class FTextSelectionTest {
             fixture.root().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
                 KeyCode.ESCAPE, false, false, false, false));
             assertFalse(fixture.selection().hasSelection(), "Esc must cancel the selection");
+        });
+    }
+
+    /** 键位按动作 id 注入：改绑后默认 Esc / Ctrl+C 不再生效，新绑定生效。 */
+    @Test
+    void keyMatcherOverridesDefaultShortcuts() throws Exception {
+        fx(() -> {
+            Fixture fixture = fixture(new AtomicReference<>());
+            AtomicReference<String> copied = new AtomicReference<>();
+            fixture.selection()
+                .onCopy(copied::set)
+                .keyMatcher((action, code, shift, ctrl, alt) -> {
+                    if (FTextSelection.ACTION_CANCEL_SELECTION.equals(action)) {
+                        return code == KeyCode.F1 && !shift && !ctrl && !alt;
+                    }
+                    if (FTextSelection.ACTION_COPY_SELECTION.equals(action)) {
+                        return code == KeyCode.Y && !shift && ctrl && !alt;
+                    }
+                    return false;
+                });
+            selectWholeThread(fixture);
+            assertTrue(fixture.selection().hasSelection());
+
+            fixture.root().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                false, false, false, false));
+            assertTrue(fixture.selection().hasSelection(), "unbound Esc must not clear the selection");
+            fixture.root().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.C,
+                false, true, false, false));
+            assertNull(copied.get(), "unbound Ctrl+C must not copy");
+
+            fixture.root().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F1,
+                false, false, false, false));
+            assertFalse(fixture.selection().hasSelection(), "bound cancel key must clear the selection");
+
+            selectWholeThread(fixture);
+            copied.set(null);
+            fixture.root().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.Y,
+                false, true, false, false));
+            assertNotNull(copied.get(), "bound copy key must copy");
+            assertTrue(copied.get().contains("first alpha"), copied.get());
         });
     }
 

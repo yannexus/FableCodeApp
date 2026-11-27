@@ -18,5 +18,17 @@
       "code" : "V",
       "modifiers" : [ "CTRL" ]
     }
+  }, {
+    "id" : "chat.cancel_selection",
+    "key" : {
+      "code" : "ESCAPE",
+      "modifiers" : [ ]
+    }
+  }, {
+    "id" : "chat.copy_selection",
+    "key" : {
+      "code" : "C",
+      "modifiers" : [ "CTRL" ]
+    }
   } ]
 }

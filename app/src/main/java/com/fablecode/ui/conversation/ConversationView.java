@@ -205,6 +205,15 @@ public final class ConversationView extends StackPane {
   private static final int HISTORY_BATCH_ROWS = 24;
 
   /**
+   * 设置会话选区的键位匹配回调（由应用层按 key_set.json 注入）。
+   *
+   * @param matcher 键位匹配回调；null 恢复框架默认
+   */
+  public void setKeyMatcher(FTextSelection.KeyMatcher matcher) {
+    selection.keyMatcher(matcher);
+  }
+
+  /**
    * 建一个空会话视图。
    */
   public ConversationView() {

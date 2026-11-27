@@ -69,8 +69,9 @@ import javafx.scene.text.TextFlow;
  *
  * <p>
  * 交互：按下不立即选择，拖动超过 3px 才进入选区，因此工具行展开、提问选项单击等原有行为仍可用；
- * 拖动结束后的那一次点击被抑制。{@code Ctrl/Cmd+C} 复制，{@code Esc} 取消；右键点在选区内时弹出
- * 含「复制 / 添加到输入框」的 {@link FPopover}。
+ * 拖动结束后的那一次点击被抑制。默认 {@code Ctrl/Cmd+C} 复制、{@code Esc} 取消，键位可由应用层的
+ * {@code key_set.json} 覆盖（框架只按动作 id 询问绑定）；右键点在选区内时弹出含「复制 / 添加到输入框」
+ * 的 {@link FPopover}。
  * </p>
  *
  * <pre>{@code
@@ -84,6 +85,18 @@ public final class FTextSelection {
 
   /** 标记在节点上：该节点及其子树不参与选区与复制。 */
   public static final String IGNORE_CLASS = "f-selection-ignore";
+
+  /** 取消选区动作 id（与 key_set.json 共用）。 */
+  public static final String ACTION_CANCEL_SELECTION = "chat.cancel_selection";
+
+  /** 复制选区动作 id（与 key_set.json 共用）。 */
+  public static final String ACTION_COPY_SELECTION = "chat.copy_selection";
+
+  /** 键位匹配回调：框架只按动作 id 询问，键码与修饰要求由应用层提供。 */
+  @FunctionalInterface
+  public interface KeyMatcher {
+    boolean matches(String action, KeyCode code, boolean shift, boolean ctrl, boolean alt);
+  }
 
   /** 拖动超过这个距离才进入选区，避免单击被当成拖选。 */
   private static final double DRAG_THRESHOLD = 3;
@@ -127,6 +140,9 @@ public final class FTextSelection {
 
   /** 复制回调；默认写系统剪贴板。 */
   private Consumer<String> onCopy = FTextSelection::copyToClipboard;
+
+  /** 键位匹配；未注入时用与内置 key_set.json 一致的默认行为。 */
+  private KeyMatcher keyMatcher = this::defaultKeyMatches;
 
   /** 选区起点（全局字符偏移）。 */
   private int anchor = -1;
@@ -244,6 +260,17 @@ public final class FTextSelection {
    */
   public FTextSelection onCopy(Consumer<String> callback) {
     onCopy = callback == null ? FTextSelection::copyToClipboard : callback;
+    return this;
+  }
+
+  /**
+   * 设置键位匹配回调；为 null 时恢复框架默认行为。
+   *
+   * @param matcher 键位匹配回调
+   * @return this
+   */
+  public FTextSelection keyMatcher(KeyMatcher matcher) {
+    keyMatcher = matcher == null ? this::defaultKeyMatches : matcher;
     return this;
   }
 
@@ -416,10 +443,14 @@ public final class FTextSelection {
     }
   }
 
-  /** 键盘：Ctrl/Cmd+C 复制，Esc 取消。 */
+  /** 键盘：按动作绑定复制 / 取消选区（默认 Ctrl/Cmd+C 复制、Esc 取消）。 */
   private void onKeyPressed(KeyEvent event) {
-    if (event.getCode() == KeyCode.ESCAPE) {
-      // 菜单打开时 Esc 先收菜单，再按一次才取消选区。
+    KeyCode code = event.getCode();
+    boolean ctrl = event.isControlDown() || event.isMetaDown();
+    boolean shift = event.isShiftDown();
+    boolean alt = event.isAltDown();
+    if (keyMatcher.matches(ACTION_CANCEL_SELECTION, code, shift, ctrl, alt)) {
+      // 菜单打开时取消键先收菜单，再按一次才取消选区。
       if (menu.isShowing()) {
         menu.hide();
         event.consume();
@@ -431,14 +462,24 @@ public final class FTextSelection {
       }
       return;
     }
-    if (event.getCode() != KeyCode.C || !(event.isControlDown() || event.isMetaDown())) {
-      return;
+    if (keyMatcher.matches(ACTION_COPY_SELECTION, code, shift, ctrl, alt)) {
+      if (!hasSelection() || textInputHasOwnSelection()) {
+        return;
+      }
+      copySelection();
+      event.consume();
     }
-    if (!hasSelection() || textInputHasOwnSelection()) {
-      return;
+  }
+
+  /** 未注入配置时的默认键位：与内置 key_set.json 一致。 */
+  private boolean defaultKeyMatches(String action, KeyCode code, boolean shift, boolean ctrl, boolean alt) {
+    if (ACTION_CANCEL_SELECTION.equals(action)) {
+      return code == KeyCode.ESCAPE && !shift && !ctrl && !alt;
     }
-    copySelection();
-    event.consume();
+    if (ACTION_COPY_SELECTION.equals(action)) {
+      return code == KeyCode.C && !shift && ctrl && !alt;
+    }
+    return false;
   }
 
   /** 右键：点在选区内时弹出「复制 / 添加到输入框」。 */

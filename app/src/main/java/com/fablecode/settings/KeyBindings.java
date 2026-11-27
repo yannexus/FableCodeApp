@@ -149,6 +149,16 @@ public final class KeyBindings {
         return byAction.get(action);
     }
 
+    /**
+     * 按动作 id 判定组合键是否命中；未知 id / 未配置返回 false。
+     *
+     * <p>供不依赖 {@code com.fablecode} 的框架组件（如 {@code FTextSelection}）通过回调使用。</p>
+     */
+    public boolean matches(String actionId, KeyCode code, boolean shift, boolean ctrl, boolean alt) {
+        KeyBinding binding = byAction.get(KeyBinding.Action.fromId(actionId));
+        return binding != null && binding.matches(code, shift, ctrl, alt);
+    }
+
     /** 指定动作是否来自用户覆盖。 */
     public boolean isOverridden(KeyBinding.Action action) {
         return overridden.contains(action);

@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## 选区键位纳入 key_set.json（2026-11-27，chat 键位第二刀）
+
+- 当前状态：会话正文选区的「取消选区 / 复制」已与输入器共用同一份 `key_set.json`，动作 id 为 `chat.cancel_selection`（默认 Esc）与 `chat.copy_selection`（默认 Ctrl/Cmd+C）。内置默认在 classpath 资源 `/key_set.json`，用户覆盖在 `<appRoot>/data/key_set.json`。
+- 实现：`fableui` 的 `FTextSelection` 只按动作 id 通过 `KeyMatcher` 回调询问绑定（`KeyBindings::matches` 注入），不依赖 `com.fablecode`；未注入时框架默认行为与内置 JSON 一致。`SessionPane.setKeyBindings` 在注入输入器绑定的同时把 matcher 传给 `ConversationView`。
+- 验证：定向 `KeyBindingsTest`（7）+ `FTextSelectionTest`（10）+ `SessionPaneKeyBindingsTest`（2）共 19 项通过；编译通过。文档 `docs/DESIGN.md` §9.3、`docs/UI_DESIGN.md` §6.3 / §11.3、`.mem/DOC-REVISIONS.md`、`.agents/TODO.md`、`.mem/2026-11-27.md` 已同步。
+- 下一步：真机改 `data/key_set.json` 验证取消 / 复制随配置生效（含右键菜单两段式取消、三档缩放与浅色主题）；其它面板（文件树 / Git / 分支切换 / 标题栏）的 Enter / Space / 方向键仍写死，按用户后续指令切片迁移。
+- 未提交 / 未推送。
+
 ## 启动瞬间 chat 区流光卡顿：文件树嵌套批量放开了刷新（2026-11-26，HB-075）
 
 - 需求：用户反馈启动瞬间 chat 区「加载 agent / model / 权限 / effort」那行流光卡顿，怀疑文件树加载阻塞 FX 线程，问是否要改成异步加载。

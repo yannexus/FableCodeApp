@@ -52,6 +52,53 @@ class KeyBindingsTest {
         assertEquals(KeyBinding.Action.CHAT_PASTE, paste.action());
         assertEquals(KeyCode.V, paste.key());
         assertTrue(paste.ctrl());
+
+        KeyBinding cancel = defaults.forAction(KeyBinding.Action.CHAT_CANCEL_SELECTION);
+        KeyBinding copy = defaults.forAction(KeyBinding.Action.CHAT_COPY_SELECTION);
+        assertEquals(KeyCode.ESCAPE, cancel.key());
+        assertFalse(cancel.shift());
+        assertFalse(cancel.ctrl());
+        assertEquals(KeyCode.C, copy.key());
+        assertTrue(copy.ctrl());
+    }
+
+    /**
+     * 选区动作 id 与 fableui 框架常量一致，避免两份配置漂移。
+     */
+    @Test
+    void selectionActionIdsMatchFrameworkConstants() {
+        assertEquals(com.fableui.ui.components.FTextSelection.ACTION_CANCEL_SELECTION,
+            KeyBinding.Action.CHAT_CANCEL_SELECTION.id());
+        assertEquals(com.fableui.ui.components.FTextSelection.ACTION_COPY_SELECTION,
+            KeyBinding.Action.CHAT_COPY_SELECTION.id());
+    }
+
+    /**
+     * 按动作 id 匹配：默认 Esc 取消 / Ctrl+C 复制，用户覆盖后旧组合不再命中。
+     */
+    @Test
+    void matchesByActionIdFollowsBindings() throws Exception {
+        String cancel = com.fableui.ui.components.FTextSelection.ACTION_CANCEL_SELECTION;
+        String copy = com.fableui.ui.components.FTextSelection.ACTION_COPY_SELECTION;
+        KeyBindings defaults = KeyBindings.defaults();
+        assertTrue(defaults.matches(cancel, KeyCode.ESCAPE, false, false, false));
+        assertTrue(defaults.matches(copy, KeyCode.C, false, true, false));
+        assertFalse(defaults.matches(copy, KeyCode.C, false, false, false));
+
+        Path file = writeKeybindings("""
+            {
+              "version": 1,
+              "bindings": [
+                { "id": "chat.cancel_selection", "key": { "code": "F1", "modifiers": [] } },
+                { "id": "chat.copy_selection", "key": { "code": "Y", "modifiers": ["CTRL"] } }
+              ]
+            }
+            """);
+        KeyBindings loaded = KeyBindings.load(file);
+        assertFalse(loaded.matches(cancel, KeyCode.ESCAPE, false, false, false));
+        assertTrue(loaded.matches(cancel, KeyCode.F1, false, false, false));
+        assertFalse(loaded.matches(copy, KeyCode.C, false, true, false));
+        assertTrue(loaded.matches(copy, KeyCode.Y, false, true, false));
     }
 
     /**

@@ -2237,6 +2237,7 @@ public final class SessionPane extends VBox {
    */
   public void setKeyBindings(KeyBindings bindings) {
     keyBindings = bindings == null ? KeyBindings.defaults() : bindings;
+    conversation.setKeyMatcher(keyBindings::matches);
     send.tooltip(composerIdleHint());
   }
 

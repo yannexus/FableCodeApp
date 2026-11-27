@@ -443,7 +443,7 @@ New session 只追加页签、不关闭旧页签。
 输入器与消息列同宽，初始约 88–112 高，随内容增长，最多占中央区域高度的 30%，之后内部滚动。正文输入区与操作栏整合为一个轻边框组件，不额外叠加卡片。占位文案只用于空态，不替代可访问名称。**未打开工作区时只在输入框占位符里说明一次**（`Open a folder to browse its files and switch branches.`），操作栏不再重复同一句提示（状态说明留空），避免同一行意思出现两遍。
 
 - 空白不能发送；粘贴长文本保持可编辑。提交被应用层接受前不清空；接受后把文本保留为该轮用户消息并清空当前草稿。后续请求失败提供 Restore to input，不覆盖用户已输入的下一条草稿（先确认或另存），不自动重发。
-- Enter 发送，Shift+Enter 换行，Ctrl+Enter 也发送；中文等输入法组合输入期间 Enter 不得发送。**键位映射改为 JSON 配置（2026-11-27）**：默认键位来自内置默认 JSON（classpath 资源 `/key_set.json`），用户可覆盖 / 新增写入 `<appRoot>/data/key_set.json`；结构为 `{"version":1,"bindings":[{"id":"<action>","key":{"code":"<KEY>","modifiers":["SHIFT"]}}]}`，动作集合首期 `chat.send` / `chat.newline` / `chat.paste`。文件缺失 / version 不符 / 条目非法时整文件回退到内置默认（WARN 日志），不抛异常、不阻断启动；未被覆盖时 Send tooltip 走 `ui.composer.hint_idle`（`Enter to send · Shift+Enter for newline`），被覆盖时按生效绑定拼 `send.keyLabel() + " to send · " + newline.keyLabel() + " for newline"`（如 `Ctrl+Enter to send · Shift+Enter for newline`）。
+- Enter 发送，Shift+Enter 换行，Ctrl+Enter 也发送；中文等输入法组合输入期间 Enter 不得发送。**键位映射改为 JSON 配置（2026-11-27）**：默认键位来自内置默认 JSON（classpath 资源 `/key_set.json`），用户可覆盖 / 新增写入 `<appRoot>/data/key_set.json`；结构为 `{"version":1,"bindings":[{"id":"<action>","key":{"code":"<KEY>","modifiers":["SHIFT"]}}]}`，动作集合 `chat.send` / `chat.newline` / `chat.paste` / `chat.cancel_selection` / `chat.copy_selection`（选区取消 / 复制同用一份配置）。文件缺失 / version 不符 / 条目非法时整文件回退到内置默认（WARN 日志），不抛异常、不阻断启动；未被覆盖时 Send tooltip 走 `ui.composer.hint_idle`（`Enter to send · Shift+Enter for newline`），被覆盖时按生效绑定拼 `send.keyLabel() + " to send · " + newline.keyLabel() + " for newline"`（如 `Ctrl+Enter to send · Shift+Enter for newline`）。
 - 未就绪、连接中、运行中、取消中不可重复发送；运行中及等待审批时允许编辑下一条草稿，输入框保持启用、可编辑与正常外观，不套禁用灰显（避免与底部操作栏产生断层）。**运行 / 等待审批 / 等待提问时支持消息排队（2026-11-26，2026-11-27 修订）**：操作栏在运行态**始终**并排显示 `Queue`（普通样式）与 `Stop`（危险样式），草稿为空时 `Queue` 保持原位但禁用，不随输入内容闪现 / 消失；Enter 入队、Shift+Enter 换行；队列条在附件条上方，每条一行（箭头 + 单行文本 + 附件数 + 立即发送 ⚡ + 删除 ×），**最多同时显示 3 行，更多在条内滚动**，**点整行把内容放回输入框继续编辑**；行尾 ⚡ 立即打断当前回合并发送该条（先取消当前回合，等协议终态后马上开始这一条，其余队列保留原顺序），标题行给 `Send queue`（暂停后才出现）/ `Clear queue`；上限 10 条，满时 Queue 禁用并给 tooltip。当前回合正常结束后自动按顺序发送队首；Stop 与失败会暂停队列（保留内容，`Send queue` 恢复），用户手动发送一条普通消息成功后自动恢复；队列只在内存中，随会话关闭 / 切工作区清空，不写进消息流与会话快照。队列条目不再提供 tooltip（2026-11-27）。
 - 主操作位置稳定：可发送时 Send（主色），运行中 Queue（普通）+ Stop（危险），取消中显示 Stopping 且不可连点。不要同时放两个相同强调的 Send/Stop 大按钮。
 - 操作栏左侧显示**会话级 Agent 选择**（当前 Agent 名 + 下拉箭头）。展开后列出**已启用**的 Agent 与 `Manage agents…`（跳设置 Agents 页）；芯片用 `attach(..., Placement.ABOVE)` 绑定，再次点击自动收起（见 §4.4 的组件约定）；运行中 / 等待审批 / 取消中不可展开——进程已经起来了，中途换 Agent 等于换会话；切换后标题栏、会话头与 `Details` 里的 Agent 同步更新，草稿保留。**芯片是固定结构，不因数据未到而隐藏**（2026-11-10 修订）：没有已启用 Agent 时显示 `No agent` 占位，由浮层的 `Manage agents…` 引导去配置，不编造 Agent 名。
@@ -736,6 +736,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 活动栏/标签 | 键盘可进入，方向键切项，Enter/Space 激活，按钮项不绘制焦点框 |
 | 项目/分支浮层 | 打开聚焦搜索，方向键选项，Escape 关闭并还原焦点 |
 | 输入器 | Enter/Ctrl+Enter 发送，Shift+Enter 换行，输入法组合例外；键位默认与用户覆盖均由内置 / 用户 keybindings JSON 承载（内置 `/key_set.json`，用户 `<appRoot>/data/key_set.json`，见 §6.3） |
+| 会话正文选区 | 默认 Esc 取消选区、Ctrl/Cmd+C 复制；两者与输入器同用 `key_set.json`（`chat.cancel_selection` / `chat.copy_selection`，见 §6.3）。右键菜单打开时取消键先收菜单，再按一次才清选区；文本输入控件自身有选区时不抢其复制 |
 | 阻断式模态框（分支切换、未保存更改、Agent 编辑） | 焦点局限窗口内，Escape 安全取消，不默认批准 |
 | 行内权限审批 | 不自动抢焦点；Tab 先到 Cancel/Reject；Enter 只激活已聚焦按钮；Esc 不全局取消 |
 | 辅助抽屉 | 开合不抢输入焦点；从按钮打开后可键盘进入 |

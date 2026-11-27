@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-27 · 选区键位纳入 key_set.json（chat 键位第二刀）
+
+- [x] 设计先行：`docs/DESIGN.md` §9.3 动作列表补 `chat.cancel_selection` / `chat.copy_selection`，明确 `FTextSelection.KeyMatcher` 按动作 id 询问绑定、框架不依赖 `com.fablecode`；`docs/UI_DESIGN.md` §6.3 / §11.3 同步；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 框架：`fableui/.../FTextSelection.java` 新增动作 id 常量与 `KeyMatcher` 回调，`onKeyPressed` 改按绑定判定取消 / 复制；未注入时默认行为与内置 JSON 一致（Esc / Ctrl+C，严格修饰要求）。
+- [x] 应用：`KeyBinding.Action` 补两个动作，`/key_set.json` 内置两条默认；`KeyBindings.matches(actionId, ...)` 供回调使用；`ConversationView.setKeyMatcher` + `SessionPane.setKeyBindings` 把配置注入选区。
+- [x] 回归：`KeyBindingsTest` 7 项（含 id 与框架常量一致、按 id 匹配及覆盖）、`FTextSelectionTest` 10 项（含改绑后 Esc / Ctrl+C 失效、新绑定生效）、`SessionPaneKeyBindingsTest` 2 项，全部通过；编译通过。
+- [ ] 真机验证：用户 `data/key_set.json` 改绑后，会话选区的取消 / 复制是否随配置生效；右键菜单打开时的两段式取消；浅色主题与 100 / 125 / 150% 缩放。
+- [ ] 后续切片：其它面板的 Enter / Space / 方向键（文件树 / Git / 分支切换 / 标题栏）仍写死在代码里，未纳入 key_set.json。
+
 ## 2026-11-26 · 标题栏分支返工 + 扫光统一 + 活动行去边框
 
 用户实测四条视觉问题，均已修：

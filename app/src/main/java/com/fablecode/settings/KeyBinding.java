@@ -19,7 +19,11 @@ public final class KeyBinding {
         /** 换行。 */
         CHAT_NEWLINE("chat.newline"),
         /** 自定义粘贴：位图 / 文件 / 文本。 */
-        CHAT_PASTE("chat.paste");
+        CHAT_PASTE("chat.paste"),
+        /** 取消会话正文选区。 */
+        CHAT_CANCEL_SELECTION("chat.cancel_selection"),
+        /** 复制会话正文选区。 */
+        CHAT_COPY_SELECTION("chat.copy_selection");
 
         private final String id;
 
@@ -40,6 +44,8 @@ public final class KeyBinding {
                 case "chat.send" -> CHAT_SEND;
                 case "chat.newline" -> CHAT_NEWLINE;
                 case "chat.paste" -> CHAT_PASTE;
+                case "chat.cancel_selection" -> CHAT_CANCEL_SELECTION;
+                case "chat.copy_selection" -> CHAT_COPY_SELECTION;
                 default -> null;
             };
         }

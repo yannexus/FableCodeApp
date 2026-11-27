@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-27（选区键位纳入 key_set.json）：§6.3 动作集合补 `chat.cancel_selection` / `chat.copy_selection`；§11.3 新增「会话正文选区」行，明确 Esc 取消选区、Ctrl/Cmd+C 复制共用内置 / 用户 `key_set.json`，菜单打开时取消键先收菜单。理由：用户要求快捷键不再写死，chat 第一刀只迁了 send / newline / paste，取消与复制仍写死在 `FTextSelection` 里，需补齐。权衡：在 fableui 侧定义 `FTextSelection.KeyMatcher` 回调按动作 id 询问绑定，避免框架依赖 `com.fablecode`；未注入时框架保留与内置 JSON 一致的默认行为，保证独立使用与既有测试不破；Ctrl 仍兼表 macOS Cmd。
+
 - 2026-11-27（chat 键位映射改为 JSON 配置）：§6.3 明确键位不再写死在 Java 里——默认来自内置 classpath 资源 `/key_set.json`，用户覆盖写入 `<appRoot>/data/key_set.json`（version 1，`bindings[].id` + `key.code` + `key.modifiers`；动作首期 `chat.send` / `chat.newline` / `chat.paste`）。文件缺失 / version 不符 / 非法条目整体回退内置默认并 WARN，不阻断启动；Send tooltip 在用户覆盖时按生效绑定的 `keyLabel` 拼文案，否则走 `ui.composer.hint_idle`。§11.3 输入器行同步引用 §6.3。理由：用户要求快捷键不再在代码里写死，改为 JSON 配置；内置默认也走 JSON，用户文件统一放 `data/key_set.json`，并把 chat 作为第一刀。权衡：只切 send / newline / paste 三个动作，Esc 取消选区、Ctrl+L 聚焦等后续切片不改；Ctrl 同时表达 macOS Cmd，未覆盖时 tooltip 文案不变，避免既有截图与测试失效。
 
 - 2026-11-27（通知自动关闭 / Queue 常驻 + 立即发送 / 取消工具 tooltip）：§10.4 把 error 从「常驻」改为 8 秒自动消失（info / success 4 秒、warning 6 秒顺序不变）。§6.3 运行态 Queue 始终与 Stop 并排，草稿为空时仅禁用、不隐藏；队列行尾新增 ⚡ 立即发送，点击取消当前回合并在协议终态后优先发送该条，其余队列保持原顺序；队列条目不再挂 tooltip。§6.1 汇总行与分项工具行也不再提供 tooltip，仅保留单行省略。§6.4 状态矩阵同步。理由：用户反馈失败通知一直挂着挡内容、空草稿时 Queue 消失导致按钮跳动，并要求能插队立即发送；同时明确取消 Agent 活动总行 / 分项与队列消息的 tooltip。权衡：错误仍比警告多停 2 秒保证可读；立即发送必须等 ACP 终态后才开新回合，避免覆盖仍在校验/收尾的旧回合；取消期间队列不暂停，保证插队消息之后还能继续。
@@ -367,6 +369,8 @@
   + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fableui-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 
 ## docs/DESIGN.md
+
+- 2026-11-27（选区键位纳入 key_set.json）：§9.3 动作 id 列表补 `chat.cancel_selection` / `chat.copy_selection`，并明确 `FTextSelection` 通过 `KeyMatcher` 按 id 询问绑定、不依赖应用层；框架默认行为与内置 JSON 一致。理由：把 chat 剩下的两个写死键位（Esc 取消选区、Ctrl/Cmd+C 复制）纳入同一份配置，保持「键位不写死在代码里」。权衡：fableui 只认动作 id 字符串，键码 / 修饰要求由应用层 `KeyBindings::matches` 提供；菜单先收起再清选区的两段式行为保留。
 
 - 2026-11-27（chat 键位映射 JSON）：§3 持久化表与 §9 便携数据目录树补 `data/key_set.json`（version 1，缺失 / 非法回退内置默认）；新增 §9.3 说明结构（`version` + `bindings[].id/key.code/key.modifiers`）、内置默认来自 classpath `/key_set.json`、合法修饰 `SHIFT/CTRL/META/ALT`（`CTRL` 兼表 macOS `Cmd`）、非法条目跳过并 WARN、只在打开会话页时加载一次；§15 第 18 条补键位文件版本演进策略。理由：用户要求快捷键映射走 JSON 配置，内置默认也来自 JSON，用户文件放 `data/key_set.json`；不写盘、不阻断启动，避免配置损坏导致应用不可用。权衡：键位判定统一收进 `KeyBindings.forAction(action).matches(...)`，SessionPane 只消费绑定结果；第一轮只覆盖 chat 的 send / newline / paste。
 
