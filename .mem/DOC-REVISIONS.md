@@ -10,6 +10,8 @@
 
 ## docs/UI_DESIGN.md
 
+- 2026-11-27（chat 键位映射改为 JSON 配置）：§6.3 明确键位不再写死在 Java 里——默认来自内置 classpath 资源 `/key_set.json`，用户覆盖写入 `<appRoot>/data/key_set.json`（version 1，`bindings[].id` + `key.code` + `key.modifiers`；动作首期 `chat.send` / `chat.newline` / `chat.paste`）。文件缺失 / version 不符 / 非法条目整体回退内置默认并 WARN，不阻断启动；Send tooltip 在用户覆盖时按生效绑定的 `keyLabel` 拼文案，否则走 `ui.composer.hint_idle`。§11.3 输入器行同步引用 §6.3。理由：用户要求快捷键不再在代码里写死，改为 JSON 配置；内置默认也走 JSON，用户文件统一放 `data/key_set.json`，并把 chat 作为第一刀。权衡：只切 send / newline / paste 三个动作，Esc 取消选区、Ctrl+L 聚焦等后续切片不改；Ctrl 同时表达 macOS Cmd，未覆盖时 tooltip 文案不变，避免既有截图与测试失效。
+
 - 2026-11-27（通知自动关闭 / Queue 常驻 + 立即发送 / 取消工具 tooltip）：§10.4 把 error 从「常驻」改为 8 秒自动消失（info / success 4 秒、warning 6 秒顺序不变）。§6.3 运行态 Queue 始终与 Stop 并排，草稿为空时仅禁用、不隐藏；队列行尾新增 ⚡ 立即发送，点击取消当前回合并在协议终态后优先发送该条，其余队列保持原顺序；队列条目不再挂 tooltip。§6.1 汇总行与分项工具行也不再提供 tooltip，仅保留单行省略。§6.4 状态矩阵同步。理由：用户反馈失败通知一直挂着挡内容、空草稿时 Queue 消失导致按钮跳动，并要求能插队立即发送；同时明确取消 Agent 活动总行 / 分项与队列消息的 tooltip。权衡：错误仍比警告多停 2 秒保证可读；立即发送必须等 ACP 终态后才开新回合，避免覆盖仍在校验/收尾的旧回合；取消期间队列不暂停，保证插队消息之后还能继续。
 
 - 2026-11-27（Jump to latest 贴底误判 / 纯图标靠滚动条 + 移除 Git 只读说明 / 无工作区重复提示）：§6.1 明确「已到底」按像素距离判定（≤2px），长会话不得用固定 vvalue 比例；按钮改为 28×28 纯图标、停在滚动条一侧并完全离开消息列文字区域（右 16 / 下 12），文字只进 tooltip / 无障碍名称；位置到底但标记未跟底时自动恢复跟底并收起。§6.3 无工作区时只在输入框占位符提示一次，操作栏不再重复。§8.1 删除 Git 面板底部 `Commit includes all changes. Per-file staging is not available.` 只读说明，非仓库只隐藏分支摘要与提交区。理由：用户反馈滚动条明明在底部按钮仍出现、按钮要继续右移靠滚动条并去掉文字，以及无工作区时输入器底部与占位符重复。权衡：像素容差取 2px，避免亚像素布局误差；图标按钮不再携带未读数字，未读数只保留在 tooltip / aria-label。
@@ -365,6 +367,8 @@
   + 按用途命名的子类（§4.1 / §4.3），不设尺寸与颜色档位类；视觉取值零变化，7 个评审场景截图逐字节一致；`.switch` 与分段控件保留为独立组件。此前 1.4：技术栈改为 **JavaFX 27.0.1**（Swing/FableUI 已删除），主题 token 改为 `-fx-fableui-*`；抽屉折叠态按原型定为**完全隐藏**；阶段 A 的 24 个原型场景已全部落地。此前 1.3：新增 §16；1.2：权限审批改为**对话流内联审批块**。
 
 ## docs/DESIGN.md
+
+- 2026-11-27（chat 键位映射 JSON）：§3 持久化表与 §9 便携数据目录树补 `data/key_set.json`（version 1，缺失 / 非法回退内置默认）；新增 §9.3 说明结构（`version` + `bindings[].id/key.code/key.modifiers`）、内置默认来自 classpath `/key_set.json`、合法修饰 `SHIFT/CTRL/META/ALT`（`CTRL` 兼表 macOS `Cmd`）、非法条目跳过并 WARN、只在打开会话页时加载一次；§15 第 18 条补键位文件版本演进策略。理由：用户要求快捷键映射走 JSON 配置，内置默认也来自 JSON，用户文件放 `data/key_set.json`；不写盘、不阻断启动，避免配置损坏导致应用不可用。权衡：键位判定统一收进 `KeyBindings.forAction(action).matches(...)`，SessionPane 只消费绑定结果；第一轮只覆盖 chat 的 send / newline / paste。
 
 - 2026-11-26（分支切换按钮迁到标题栏）：§8.1 第 7 条与 §8.4 的位置描述由「左侧工作区面板顶部」改为「标题栏项目名之后，高 28」；失败摘要改为按钮 danger 态 + tooltip + 浮层底部警告行；非仓库时按钮隐藏不占位；§8.1 第 12 条、§13 布局职责同步措辞。理由与权衡同 UI_DESIGN 同日条目：标题栏放不下多行错误，错误改走 tooltip 与浮层；分支条不再影响左栏宽度。
 

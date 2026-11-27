@@ -16,6 +16,7 @@ import com.fablecode.session.SessionTimeFormat;
 import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
+import com.fablecode.settings.KeyBindings;
 import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fablecode.settings.SettingsRuntime;
 import com.fableui.ui.components.FActivityBar;
@@ -875,6 +876,7 @@ public final class Workbench extends StackPane {
     SessionPane pane = existing == null ? null : existing.pane();
     if (pane == null) {
       pane = new SessionPane(title);
+      pane.setKeyBindings(KeyBindings.load());
       SessionTab tab = wireSessionPane(id, pane);
       // 先登记再选中：选中触发的 activateTab 要能查到这一页对应的控制器。
       sessionTabs.put(id, tab);

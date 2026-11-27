@@ -47,6 +47,9 @@ public final class AppPaths {
     /** 文件树视图状态文件名（按工作区记住展开目录、选中文件与打开的页签）。 */
     public static final String WORKSPACE_FILE = "workspace.json";
 
+    /** 用户键位绑定文件名（位于 data/ 下，快捷键映射 JSON）。 */
+    public static final String KEY_SET_FILE = "key_set.json";
+
     /** 工具类禁止实例化。 */
     private AppPaths() {
     }
@@ -163,6 +166,15 @@ public final class AppPaths {
      */
     public static Path workspaceStateFile() {
         return dataDirectory().resolve(WORKSPACE_FILE);
+    }
+
+    /**
+     * 用户键位绑定文件 {@code <appRoot>/data/key_set.json}。
+     *
+     * @return 键位绑定文件路径（可能不存在）
+     */
+    public static Path keySetFile() {
+        return dataDirectory().resolve(KEY_SET_FILE);
     }
 
     /**

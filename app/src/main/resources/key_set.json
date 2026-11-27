@@ -1,0 +1,22 @@
+{
+  "version" : 1,
+  "bindings" : [ {
+    "id" : "chat.send",
+    "key" : {
+      "code" : "ENTER",
+      "modifiers" : [ ]
+    }
+  }, {
+    "id" : "chat.newline",
+    "key" : {
+      "code" : "ENTER",
+      "modifiers" : [ "SHIFT" ]
+    }
+  }, {
+    "id" : "chat.paste",
+    "key" : {
+      "code" : "V",
+      "modifiers" : [ "CTRL" ]
+    }
+  } ]
+}

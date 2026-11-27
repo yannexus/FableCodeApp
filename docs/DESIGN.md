@@ -114,7 +114,7 @@
 | HTTP/网络 | 首期 ACP 使用子进程 stdin/stdout，不需要自行请求模型 API |
 | JSON | 选择 Jackson 或 Gson 之一；避免重复引入 JSON 库 |
 | 并发 | `ExecutorService`、线程安全队列；UI 更新切回 JavaFX 应用线程（`Platform.runLater`），后台线程不碰节点 |
-| 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；`sessions.json` 保存会话索引；`data/sessions/` 保存本地对话快照，恢复时优先读取，ACP `session/load` 负责恢复连接与续聊上下文；`data/attachments/` 按内容摘要保存图片附件，快照只存引用，不嵌 base64 |
+| 持久化 | `acp/acp.json`（应用根目录下 `acp/`）保存 Agent 启动配置，GUI 可读写、手动编辑兼容，原子写入 + `.bak` 备份；`settings.json`（`data/`）保存用户偏好与 `activeAgent`；`data/key_set.json`（version 1）保存用户键位映射（缺失 / 非法回退内置默认），内置默认来源于 classpath 资源 `/key_set.json`；`sessions.json` 保存会话索引；`data/sessions/` 保存本地对话快照，恢复时优先读取，ACP `session/load` 负责恢复连接与续聊上下文；`data/attachments/` 按内容摘要保存图片附件，快照只存引用，不嵌 base64 |
 | Git | 调用本机 `git` 可执行文件，解析稳定输出格式；不引入 JGit，避免额外依赖与打包复杂度 |
 | 日志 | 首选 JDK 内置 `java.util.logging` + 自定义异步 Handler；零第三方依赖，`jlink` 只需 `java.logging`。不混用第二套日志门面 |
 | 构建 | Maven，`maven.compiler.release=25` 与 JDK 25 工具链一致 |
@@ -507,6 +507,7 @@ FableCode/
 ├── runtime/
 ├── data/
 │   ├── settings.json             # 用户偏好（activeAgent、ui、git、logging）
+│   ├── key_set.json               # 用户键位映射（version 1；缺失 / 非法回退内置默认）
 │   ├── recent-workspaces.json
 │   ├── sessions/                 # 本地对话快照（<sha256>.json）
 │   └── logs/
@@ -689,6 +690,35 @@ HTTP 服务（`transport=http`，无子进程）：
    扫描同时返回目录列表，空目录（没有任何文件）也进文件树；不按目录名或深度剪枝，磁盘上有的文件（含 `.git`、`target`、`node_modules`）全部展示。
 - 用户偏好与程序文件分离，便于更新程序时保留数据。
 - 密钥不应保存在 `settings.json`、`acp/acp.json` 或普通日志中；模型密钥优先交由 CLI 自身配置管理。
+
+### 9.3 `data/key_set.json`（用户键位映射）
+
+位置：`<应用根目录>/data/key_set.json`（应用根目录默认 `~/.fablecode`，可被 `-Dfablecode.home` 覆盖）。**键位不再硬编码在 Java 里**：内置默认来自 classpath 资源 `/key_set.json`，用户文件只保存覆盖项，缺失时全部走内置默认，不写盘。结构：
+
+```json
+{
+  "version": 1,
+  "bindings": [
+    {
+      "id": "chat.send",
+      "key": { "code": "ENTER", "modifiers": ["CTRL"] }
+    },
+    {
+      "id": "chat.newline",
+      "key": { "code": "ENTER", "modifiers": ["SHIFT"] }
+    },
+    {
+      "id": "chat.paste",
+      "key": { "code": "V", "modifiers": ["CTRL"] }
+    }
+  ]
+}
+```
+
+- `version` 为格式版本，当前 `1`；缺失时按 `1` 处理，不符时整文件回退内置默认并记 WARN。
+- `bindings[].id` 为动作 id（首期 `chat.send` / `chat.newline` / `chat.paste`），未知 id 与非法 `key.code`（非 `KeyCode` 枚举名）条目跳过并 WARN，其余条目仍生效；`modifiers` 接受 `SHIFT` / `CTRL` / `META`（`CTRL` 同时表达 macOS `Cmd`）/ `ALT`，未知修饰忽略。
+- 解析失败 / JSON 非法均记 WARN 并回退内置默认，不抛异常、不阻断启动；加载结果只在打开会话页时注入一次（`KeyBindings.load()`），运行中改文件需重开会话页才生效。
+- 空文本发送 / 入队、换行插入与自定义粘贴（位图 / 文件 chip）的键位判定统一走 `KeyBindings.forAction(action).matches(code, shift, ctrl, alt)`；Send tooltip 在用户覆盖时用绑定 label 生成，否则走 `ui.composer.hint_idle`。
 
 ## 10. 日志子系统
 
@@ -1083,7 +1113,7 @@ FableUI 和 FableCode 可以保持非模块化。`jlink` 不能直接把普通 J
 15. **`MessageFormat` 单引号转义规则**是否已在团队内对齐，避免文案中出现 `It''s` 与 `'{'` 的误用。
 16. **`jpackage` 产物中 `acp/` 目录的期望位置**：是否需要在打包后手动复制 `acp/` 到 app-image 根目录，或通过 `jpackage --app-content` 注入；需实测确认。
 17. **应用根目录与 `acp/` 目录是否可写**：便携场景可能位于只读介质；GUI 只读模式需有降级方案。
-18. **`acp.json` 与 `settings.json` 的版本演进策略**：字段增删时如何兼容旧文件，是否需要 `version` 字段做迁移。
+18. **`acp.json` 与 `settings.json` 的版本演进策略**：字段增删时如何兼容旧文件，是否需要 `version` 字段做迁移；**`data/key_set.json` 的版本演进策略**：键位映射文件带 `version`，当前 `1`，version 不符或非法条目整体回退到内置默认并 WARN，不阻断启动。
 19. **`acp/` 目录未来是否承载其他 ACP 附属文件**（如 Agent 补充配置、schema、模板）；若有规划，第 1 版加载逻辑需明确「只读写 `acp.json` 与 `.bak`、不扫描目录」的边界。
 20. **`jpackage` 产物中 `acp/` 的初始内容**：发布包是否预置 `acp/acp.json`，还是完全依赖首次保存创建；需在打包脚本中明确。
 21. **FableUI 是否已有可复用的表格与表单控件**，用于 Agent 列表与编辑弹窗；若不足，评估用 Swing 组合实现的成本。

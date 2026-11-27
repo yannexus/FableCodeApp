@@ -9,6 +9,8 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
 import com.fablecode.session.SessionThoughtLevel;
+import com.fablecode.settings.KeyBinding;
+import com.fablecode.settings.KeyBindings;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FFileChip;
@@ -59,7 +61,6 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
-import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -127,6 +128,9 @@ public final class SessionPane extends VBox {
 
   /** 输入提示。 */
   private final Label hint = new Label();
+
+  /** 键位绑定：内置默认 JSON + 用户 key_set.json 覆盖。 */
+  private KeyBindings keyBindings = KeyBindings.defaults();
 
   /** 已粘贴、尚未发送的图片（顺序即发送顺序）。 */
   private final ObservableList<ImageAttachment> pendingImages = FXCollections.observableArrayList();
@@ -489,7 +493,7 @@ public final class SessionPane extends VBox {
 
     hint.getStyleClass().add("fx-composer-hint");
     // 快捷键说明从操作栏移到 Send：空闲时操作栏不再和输入区抢宽度。
-    send.tooltip(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE));
+    send.tooltip(composerIdleHint());
 
     agentChip.getStyleClass().addAll("fx-chip-button", "fx-agent-chip");
     modeChip.getStyleClass().addAll("fx-chip-button", "fx-mode-chip");
@@ -930,10 +934,11 @@ public final class SessionPane extends VBox {
     return true;
   }
 
-  /** Ctrl/Cmd+V：剪贴板位图优先，其次文件列表，纯文本保持默认粘贴。 */
+  /** 按键位绑定拦截粘贴：Ctrl / Cmd + V 走自定义粘贴（位图 / 文件 / 文本），未命中时交回默认。 */
   private void onComposerPasteKey(KeyEvent event) {
-    if (event.getCode() != KeyCode.V || !(event.isControlDown() || event.isMetaDown())
-        || event.isAltDown()) {
+    KeyBinding pasteBinding = keyBindings.forAction(KeyBinding.Action.CHAT_PASTE);
+    if (pasteBinding == null || !pasteBinding.matches(event.getCode(), event.isShiftDown(),
+        event.isControlDown() || event.isMetaDown(), event.isAltDown())) {
       return;
     }
     ClipboardImages.Result result = ClipboardImages.read();
@@ -962,19 +967,45 @@ public final class SessionPane extends VBox {
     }
   }
 
-  /** Enter 发送（空闲）/ 入队（运行中）；保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟。 */
+  /** Enter 发送（空闲）/ 入队（运行中）；Shift+Enter 按换行绑定；保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟。 */
   private void onComposerEnterKey(KeyEvent event) {
-    if (event.getCode() == KeyCode.ENTER
-        && !event.isShiftDown()
-        && workspaceReady
-        && !restoring) {
-      if (state == SessionState.IDLE || state == SessionState.FAILED) {
-        send.fire();
-      } else {
-        queueButton.fire();
+    KeyBinding sendBinding = keyBindings.forAction(KeyBinding.Action.CHAT_SEND);
+    if (sendBinding != null && sendBinding.matches(event.getCode(), event.isShiftDown(),
+        event.isControlDown() || event.isMetaDown(), event.isAltDown())) {
+      if (workspaceReady && !restoring) {
+        if (state == SessionState.IDLE || state == SessionState.FAILED) {
+          send.fire();
+        } else {
+          queueButton.fire();
+        }
+        event.consume();
+        return;
       }
+    }
+    KeyBinding newlineBinding = keyBindings.forAction(KeyBinding.Action.CHAT_NEWLINE);
+    if (newlineBinding != null && newlineBinding.matches(event.getCode(), event.isShiftDown(),
+        event.isControlDown() || event.isMetaDown(), event.isAltDown())) {
+      // 换行由绑定驱动：把换行符插到光标位置（默认 Shift+Enter 行为）。
+      String current = input.getText();
+      int caret = (int) input.getCaretPosition();
+      input.setText(current.substring(0, caret) + "\n" + current.substring(caret));
       event.consume();
     }
+  }
+
+  /**
+   * Send 按钮 idle 提示文案：默认走 {@code ui.composer.hint_idle}，键位被用户覆盖时按绑定生成。
+   *
+   * @return 输入器快捷键说明
+   */
+  private String composerIdleHint() {
+    if (!keyBindings.isOverridden(KeyBinding.Action.CHAT_SEND)
+        && !keyBindings.isOverridden(KeyBinding.Action.CHAT_NEWLINE)) {
+      return I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE);
+    }
+    KeyBinding send = keyBindings.forAction(KeyBinding.Action.CHAT_SEND);
+    KeyBinding newline = keyBindings.forAction(KeyBinding.Action.CHAT_NEWLINE);
+    return send.keyLabel() + " to send · " + newline.keyLabel() + " for newline";
   }
 
   /**
@@ -2197,6 +2228,16 @@ public final class SessionPane extends VBox {
    */
   public FTextArea input() {
     return input;
+  }
+
+  /**
+   * 设置键位绑定集合；为 null 时回落到内置默认。
+   *
+   * @param bindings 键位绑定
+   */
+  public void setKeyBindings(KeyBindings bindings) {
+    keyBindings = bindings == null ? KeyBindings.defaults() : bindings;
+    send.tooltip(composerIdleHint());
   }
 
   /**
