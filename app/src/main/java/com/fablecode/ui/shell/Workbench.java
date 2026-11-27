@@ -713,14 +713,17 @@ public final class Workbench extends StackPane {
       if (removed == settingsPane) settingsPane = null;
       SessionTab session = sessionTabs.remove(item.id());
       if (session != null) {
+        // 先留 id：关闭控制器 / 销毁页面后再取可能被清空，列表行就不知道该回落哪一行。
+        String sessionId = session.pane().sessionId();
         if (session.controller() != null) {
           session.controller().close();
         }
         // 浮层在场景上挂了常驻过滤器，销毁页面前必须解除，否则 Scene 会留住整棵会话树。
         session.pane().dispose();
-        String sessionId = session.pane().sessionId();
         if (sessionId != null && !sessionId.isBlank()) {
           sessionTabBySession.remove(sessionId);
+          // 页签关了就没有任何实时活动；列表行立即回落 Ready，不能等下一次索引刷新或节流同步。
+          sessionsView.updateState(sessionId, stateOf(sessionId));
         }
         if (sessionPane == session.pane()) {
           // 关掉当前会话后，左栏仍应指向一个真实存在的会话；若接下来激活的是文件页，
@@ -1430,6 +1433,11 @@ public final class Workbench extends StackPane {
       }
     });
     sessionsView.setOnOpen(session -> {
+      // 双击本身就是一次校对：行节点里可能缓存着上一次恢复期的 Connecting，
+      // 先按当前页签真源落状态；没有页签则立即回落 Ready，不能被旧快照带进新页签。
+      if (preview.isBlank()) {
+        sessionsView.updateState(session.id(), stateOf(session.id()));
+      }
       // 同一会话只保留一个页签：已打开时直接聚焦，不新建、也不打断正在跑的回合。
       String opened = sessionTabBySession.get(session.id());
       if (opened != null && tabBar.item(opened) != null) {
@@ -1463,7 +1471,7 @@ public final class Workbench extends StackPane {
         }
       }
       SessionPane pane = openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-          List.of(), session.state(), session.agent());
+          List.of(), stateOf(session.id()), session.agent());
       SessionController controller = controllerOf(pane);
       if (preview.isBlank() && record != null && controller != null) {
         controller.restore(record.id(), agentIdOf(record.agent()), record.agent());
@@ -2714,6 +2722,9 @@ public final class Workbench extends StackPane {
       return;
     }
     pendingSessionRowSync.add(sessionId);
+    // 状态是页签的实时投影，先就地落一次：不等 150ms 节流，也不依赖索引记录 / 页签映射仍在。
+    // 这样会话刚结束、页签刚关闭或 Started 空 id 摘掉映射时，列表行不会停在旧的 Connecting / Running。
+    sessionsView.updateState(sessionId, stateOf(sessionId));
     sessionRowSyncDelay.setOnFinished(event -> flushSessionRowSync());
     sessionRowSyncDelay.playFromStart();
   }
@@ -2721,11 +2732,11 @@ public final class Workbench extends StackPane {
   /**
    * 节流到期：按待同步 id 从索引记录取标题 / agent，从当前页签取实时状态，逐行就地更新列表。
    *
-   * <p>页签已关或 id 映射已删除（切换 agent 清空 id）的行跳过；标题与 agent 都取索引记录，
-   * 状态由 {@link #stateOf(String)} 统一取，时间重新格式化。agent 不能取页签当前值：
-   * 恢复 / 预加载期间页签显示的还是默认 Agent，会借这条就地同步把列表行改错（用户实测
-   * 「恢复会话后 agent 被重置为 codex」）；真正的 agent 切换会由 Started 回写索引，
-   * 再由 {@link #refreshSessionList(String)} 用记录值刷新，不会丢失。</p>
+   * <p>状态先独立落行：即使索引记录或 session id → 页签映射暂时缺失，也只能保留旧标题 / agent /
+   * 时间，不能让旧状态留在行上。标题与 agent 都取索引记录，状态由 {@link #stateOf(String)}
+   * 统一取，时间重新格式化。agent 不能取页签当前值：恢复 / 预加载期间页签显示的还是默认 Agent，
+   * 会借这条就地同步把列表行改错（用户实测「恢复会话后 agent 被重置为 codex」）；真正的 agent
+   * 切换会由 Started 回写索引，再由 {@link #refreshSessionList(String)} 用记录值刷新，不会丢失。</p>
    */
   private void flushSessionRowSync() {
     if (closed || sessionIndex == null) {
@@ -2734,11 +2745,8 @@ public final class Workbench extends StackPane {
     }
     Instant now = Instant.now();
     for (String sessionId : List.copyOf(pendingSessionRowSync)) {
-      String tabId = sessionTabBySession.get(sessionId);
-      SessionTab tab = tabId == null ? null : sessionTabs.get(tabId);
-      if (tab == null) {
-        continue;
-      }
+      SessionState state = stateOf(sessionId);
+      sessionsView.updateState(sessionId, state);
       SessionRecord record = sessionRecords.get(sessionId);
       if (record == null) {
         continue;
@@ -2747,7 +2755,7 @@ public final class Workbench extends StackPane {
       String title = record.title().isBlank()
           ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title();
       sessionsView.update(sessionId, new Session(sessionId, title, agent,
-          SessionTimeFormat.relative(now, record.updatedAt()), stateOf(sessionId)));
+          SessionTimeFormat.relative(now, record.updatedAt()), state));
     }
     pendingSessionRowSync.clear();
   }

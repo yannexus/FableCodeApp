@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-077 双击打开后主区域已 Ready，会话列表偶尔仍停在 Connecting
+
+- **类型**：列表状态是「缓存快照 + 延迟尽力同步」，而不是当前会话页的实时投影；任一同步环节缺失都会留下旧状态。
+- **现象**：从会话列表双击打开历史会话，主区域已经回放完成并回到 Ready，左栏该行偶尔仍显示 Connecting；不是每次复现，关掉页签重开或切面板后才恢复。
+- **排查过程**：顺读三条链路发现三个独立的陈旧状态来源。① `SessionsPanelView.SessionRow` 在构造时捕获 `Session`，`update()` 只改标签，不改行节点持有的快照；双击回调继续把旧快照交给 `openSessionTab`，若旧快照是恢复期的 Connecting，就会把 Connecting 重新灌进新页签。② `queueSessionRowSync()` 只把 id 入队并等 150ms，`flushSessionRowSync()` 又要求 `sessionTabBySession` 映射存在且 `sessionRecords` 有记录，否则直接跳过并清空 pending；映射一旦被空 id / 关页签摘掉，或索引缓存暂时没有该条，最终 Idle 就再也落不到行上。`SessionPane.setRestoring()` 变化本身也不触发 meta，只有后续 `setState` 真变才补一次。③ 页签关闭只删映射，不刷新列表行，关闭时正在 Connecting / Running 的行会原样留着。
+- **根因**：列表行状态被当成「由节流同步维护的副本」，而不是「从当前打开的会话页实时推导」；状态、索引记录、session id 映射三者被绑在同一条延迟链路里，任何一项缺失都会让旧的 Connecting 成为最终值。
+- **解法**：① `SessionRow` 增加 `current` 快照，单击 / 双击 / 右键都读最新值；`updateState()` 同步改 `current` 的状态。② `SessionsPanelView.updateState(id, state)` 只改状态文字与颜色，不依赖标题 / Agent / 时间。③ `Workbench.queueSessionRowSync()` 在入队的同时立即按 `stateOf(id)` 落行；`flushSessionRowSync()` 先独立落状态，再按索引记录补标题 / Agent / 时间，记录或映射缺失不再阻断状态。④ `SessionPane.setRestoring()` 真变时触发 meta 回调。⑤ 双击打开时先按 `stateOf()` 校正行状态，新页签也用 `stateOf()` 而不是行快照初始化；关闭页签时先取 session id，移除页签后立即把该行状态回落为 `stateOf()`（无页签即 Ready）。
+- **验证**：`WorkbenchSessionSyncTest` 7 项（新增 `sessionRowDoubleClickUsesLatestStateAfterInPlaceUpdate`、`updateState` 只改状态、`setRestoring` 触发 meta）、`SessionRestoreStateTest` 3 项、`ConversationActivityTest` 21 项、`SessionActivityPhaseTest` 3 项，共 34 项通过。偶发时序无法在单测里强制复现，回归覆盖的是三条陈旧来源的确定性入口。
+- **教训**：列表状态不要把「实时状态」和「索引元数据」放进同一条延迟同步链；状态应始终能从当前页签同步推导并立即落行，索引只负责标题 / Agent / 时间。行节点缓存不可变快照时，任何会改变行为的字段都必须随就地更新一起替换。
+
 ## HB-076 浅扫描把未索引目录当成空目录，深层目录内容永久丢失
 
 - **类型**：懒加载状态判定把「尚未扫描」与「扫描后为空」混为一谈；展开入口又按索引是否存在判断，两个缺口互相放大。

@@ -1,5 +1,7 @@
 - **首次无工作区选目录后会话不可用（2026-11-26，已修复）**：无工作区时创建的会话页没有 `SessionController`，切目录只 rebind 已有 controller，导致页签永久 `No folder open`。修法是抽 `attachSessionController()`，切工作区时给无 controller 的空页签补建并置 workspaceReady；同时把上次工作区从 `settings.json` 迁到 `data/workspace.json` 第一项，启动逐条跳过失效目录。
 # FableCode 项目长期记忆
+- **会话列表状态实时推导（2026-11-27，HB-077）**：列表行状态必须由当前会话页 `stateOf` 立即推导，不能依赖 150ms 节流 + 索引记录 + session id 映射这条脆弱链；`SessionRow` 单击 / 双击 / 右键读最新 `current` 快照，`updateState` 同步快照。双击打开前校正行并用 `stateOf` 初始化新页签；关页签立即回落 Ready。
+- **会话结束不抖动（2026-11-27，方案 A）**：底部活动行在 IDLE / FAILED 时只隐藏文字、停止扫光，`managed` 恒为 true，20px 槽位继续参与 `VBox` 布局；结束不摘节点、不触发跟底，消息列高度与滚动位置不变。只有空态 / 历史重建才整体让位，重建后由 `attachThread` / `setItems` / `setContent` 补回末尾。
 - **Jump to latest（2026-11-27）**：28×28 纯图标按钮，停在滚动条一侧、离开消息列文字区域；「已到底」按像素余量 ≤2px 判定，不用固定 vvalue 比例，位置到底会自动恢复跟底并收起按钮；未读文字只进 tooltip / 无障碍名。Git 面板不再显示只读说明；无工作区时输入器只在占位符提示一次。
 - **输入器消息队列（2026-11-26，2026-11-27 补）**：运行 / 等待审批 / 等待提问时可把下一条放进 `SessionController.ComposerQueue`（内存上限 10，先进先出）；正常回合结束自动发队首，Stop / 失败暂停并保留，点 `Send queue` 或手动发一条成功后恢复；点队列条目取回输入框编辑（用户拍板），队列不写消息流 / 快照，切工作区与关会话清空。2026-11-27：运行态 Queue 始终可见，无草稿时禁用；队列行尾 ⚡ 立即发送 = 先取消当前回合，`forcedPayload` 在协议终态回调里优先启动该条，其余队列保留原顺序。队列消息与工具汇总 / 分项行不再挂 tooltip。
 - 动效真源（2026-11-26）：扫光 = `FTextShimmer`（2× 文字宽软渐变，1.2 s，NO_CYCLE，无接缝）；呼吸 = `FPulse`（1.1 s ↔ 0.70）；分支按钮在标题栏用 StackPane 居中、无边框。

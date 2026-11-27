@@ -7,6 +7,7 @@ import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
+import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,6 +99,22 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
+   * 只就地更新一行的状态，不动标题 / Agent / 时间与顺序。
+   *
+   * <p>列表状态是当前会话页的实时视图，不依赖会话索引缓存或 session id → 页签映射：
+   * 即使两者暂时缺失，也不能把旧的 Running / Connecting 留在行上。</p>
+   *
+   * @param id    会话 id
+   * @param next  最新状态；null 按 Ready 处理
+   */
+  public void updateState(String id, SessionState next) {
+    SessionRow row = id == null ? null : rows.get(id);
+    if (row != null) {
+      row.updateState(next == null ? SessionState.IDLE : next);
+    }
+  }
+
+  /**
    * 弹出会话行右键菜单。
    *
    * @param session 被右击的会话
@@ -139,6 +156,9 @@ public final class SessionsPanelView extends VBox {
     /** 运行状态。 */
     private final Label state = new Label();
 
+    /** 该行最新的完整快照；单击 / 双击 / 右键必须读它，不能读构造时捕获的旧对象。 */
+    private Session current;
+
     /**
      * 构造一行。
      *
@@ -160,16 +180,18 @@ public final class SessionsPanelView extends VBox {
       // 会话历史行与文件树一致：单击只保留 hover / 选中背景，不显示 pressed 底色。
       setOnMouseClicked(event -> {
         if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
-        activeId = session.id();
+        Session latest = current;
+        activeId = latest.id();
         refreshSelection();
-        onSelect.accept(session);
-        if (event.getClickCount() == 2) onOpen.accept(session);
+        onSelect.accept(latest);
+        if (event.getClickCount() == 2) onOpen.accept(latest);
       });
       // 右键：先选中该行，再弹出动作菜单。
       setOnContextMenuRequested(event -> {
-        activeId = session.id();
+        Session latest = current;
+        activeId = latest.id();
         refreshSelection();
-        showContextMenu(session, this, event.getScreenX(), event.getScreenY());
+        showContextMenu(latest, this, event.getScreenX(), event.getScreenY());
         event.consume();
       });
     }
@@ -180,14 +202,24 @@ public final class SessionsPanelView extends VBox {
      * @param session 最新会话数据
      */
     void update(Session session) {
+      current = session;
       title.setText(session.title());
       agent.setText(session.agent());
       time.setText(session.time());
-      state.setText(I18n.get(session.state().labelKey()));
+      updateState(session.state());
+      setUserData(session.id());
+    }
+
+    /** 只换状态文字与颜色；同步完整快照，保证双击 / 右键拿到最新状态。 */
+    void updateState(SessionState next) {
+      SessionState nextState = next == null ? SessionState.IDLE : next;
+      if (current != null && current.state() != nextState) {
+        current = new Session(current.id(), current.title(), current.agent(), current.time(), nextState);
+      }
+      state.setText(I18n.get(nextState.labelKey()));
       state.getStyleClass().removeAll("fx-session-row-state-idle", "fx-session-row-state-run",
           "fx-session-row-state-wait", "fx-session-row-state-error");
-      state.getStyleClass().add("fx-session-row-state-" + session.state().styleSuffix());
-      setUserData(session.id());
+      state.getStyleClass().add("fx-session-row-state-" + nextState.styleSuffix());
     }
   }
 

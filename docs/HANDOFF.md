@@ -1,5 +1,20 @@
 # FableCode 交接报告
 
+## 会话列表状态实时推导（2026-11-27，HB-077）
+
+- 现象：从会话列表双击打开历史会话，主区域已回放完成并 Ready，左栏该行偶尔仍停在 Connecting；不是每次复现。
+- 修复：`SessionRow` 增加最新 `current` 快照，单击 / 双击 / 右键都读它；`SessionsPanelView.updateState` 只改状态并同步快照。`Workbench.queueSessionRowSync` 入队时立即按 `stateOf` 落行，`flushSessionRowSync` 先独立落状态再补索引元数据，不再因记录或映射缺失跳过。`SessionPane.setRestoring` 真变触发 meta；双击打开前先校正行状态、新页签用 `stateOf` 初始化；关闭页签立即把该行回落 Ready。详见 `docs/HARD-BUGS.md` HB-077。
+- 验证：`WorkbenchSessionSyncTest` 7、`SessionRestoreStateTest` 3、`ConversationActivityTest` 21、`SessionActivityPhaseTest` 3，共 34 项通过。
+- 未覆盖：偶发时序无法单测强制复现；真机连续「打开 / 关闭 / 双击」压测未做，未截图。未提交 / 未推送。
+
+## 会话结束活动行保留固定槽位（2026-11-27，方案 A）
+
+- 当前状态：会话进入 IDLE / FAILED 时，底部活动行只隐藏文字并停止扫光，节点不再从消息列摘除；20px 槽位继续参与 `VBox` 布局，消息列高度和贴底滚动位置在结束时保持不变，消除「会话结束整个内容区抖一下」。
+- 实现：`ConversationView.setActivity` 将活动行恒为 `managed=true`，空文案时只 `visible=false` 并从浮层搬回消息列；隐藏不再触发 `contentArrived` / 跟底。`showEmpty` 摘行但保持 managed；`attachThread` / `leaveEmptyState` / `setItems` / `setContent` 负责把空槽位补回末尾，历史回放冻结结束后也不会少一行。
+- 验证：`ConversationActivityTest` 21 项、`SessionActivityPhaseTest` 3 项通过；新增回归断言「隐藏前后 `.fx-thread` 高度一致、滚动 vvalue 不变」，并改写原先「隐藏后节点消失 / 子节点数减少」的断言。文档 `docs/DESIGN.md` §8.3、`docs/UI_DESIGN.md` §6.1、`.mem/DOC-REVISIONS.md`、`.mem/2026-11-27.md`、`.agents/TODO.md`、`.mem/MEMORY.md` 已同步。
+- 下一步：真窗口人工走查长会话贴底结束、已离开底部时结束、历史回放结束三种场景；本轮未抓图 / 未截图。
+- 状态：未提交 / 未推送。
+
 ## 文件树跳过系统隐藏条目（2026-11-27）
 
 - 当前状态：文件树不再展示系统隐藏条目。Windows 上 `.git`（带 `hidden` 属性）不再出现；Unix / macOS 上点号前缀条目同样过滤。`target`、`node_modules` 等非隐藏目录仍按原设计展示，不引入固定忽略名单。

@@ -236,7 +236,8 @@ public final class ConversationView extends StackPane {
     activityLabel.setMaxWidth(Double.MAX_VALUE);
     activityRow.getChildren().add(activityLabel);
     activityRow.setVisible(false);
-    activityRow.setManaged(false);
+    // 默认就参与布局：首次挂进消息列即建立固定槽位，避免运行结束后才回缩。
+    activityRow.setManaged(true);
     // 冻结期间活动行挂在宿主浮层：与消息列同宽同内边距，仍落在正文左缘。
     activityOverlay.getStyleClass().add("fx-conversation-activity-overlay");
     activityOverlay.setAlignment(Pos.CENTER_LEFT);
@@ -298,8 +299,10 @@ public final class ConversationView extends StackPane {
     boolean changed = !value.equals(activityLabel.getText());
     activityLabel.setText(value);
     activityRow.setAccessibleText(value);
-    activityRow.setVisible(!value.isBlank());
-    activityRow.setManaged(!value.isBlank());
+    boolean visible = !value.isBlank();
+    activityRow.setVisible(visible);
+    // 活动行始终参与布局，结束只隐藏文字：槽位保留 20px，消息列高度不随会话结束回缩。
+    activityRow.setManaged(true);
     activityAnimated = animated;
     // 恢复一开始就冻结消息列（historyReplayBatch），活动行不能再挂到尚未重建的消息列顶部，
     // 否则 Connecting 会出现在会话区左上角；统一走视口底部浮层。
@@ -318,11 +321,16 @@ public final class ConversationView extends StackPane {
         }
       }
     } else {
-      thread.getChildren().remove(activityRow);
+      // 结束只收内容、不摘槽位：先把活动行从浮层搬回消息列，再隐藏浮层。
+      if (activityRow.getParent() == activityOverlay) {
+        activityOverlay.getChildren().remove(activityRow);
+      }
       getChildren().remove(activityOverlay);
+      ensureActivityRow();
     }
     updateActivityAnimation();
-    if (changed && following) {
+    // 隐藏不产生新内容，不得触发跟底：否则贴底会话会因一次多余滚动再次位移。
+    if (changed && visible && following) {
       contentArrived(false);
     }
   }
@@ -361,9 +369,13 @@ public final class ConversationView extends StackPane {
     thread.getChildren().remove(activityRow);
     thread.setManaged(false);
     thread.setVisible(false);
-    if (activityRow.isManaged()) {
+    // 仅运行中的活动行需要浮层；结束后的空槽位留在消息列，回放结束再补回末尾。
+    if (activityRow.isManaged() && activityRow.isVisible()) {
       activityOverlay.getChildren().setAll(activityRow);
       showActivityOverlay();
+    } else {
+      activityOverlay.getChildren().remove(activityRow);
+      getChildren().remove(activityOverlay);
     }
     threadDetached = true;
   }
@@ -384,8 +396,8 @@ public final class ConversationView extends StackPane {
   private void attachThread() {
     getChildren().remove(activityOverlay);
     // 活动行若还挂在浮层里，必须放回消息列末尾，否则解冻后它留在已摘下的浮层中不再显示。
-    if (activityRow.isManaged() && activityRow.getParent() == activityOverlay) {
-      thread.getChildren().add(activityRow);
+    if (activityRow.getParent() == activityOverlay) {
+      activityOverlay.getChildren().remove(activityRow);
     }
     if (thread.getParent() != holder) {
       holder.getChildren().setAll(thread);
@@ -393,6 +405,8 @@ public final class ConversationView extends StackPane {
     thread.setManaged(true);
     thread.setVisible(true);
     threadDetached = false;
+    // 隐藏但 managed 的活动行也要回到消息列：结束后的会话同样保留固定槽位。
+    ensureActivityRow();
   }
 
   /** 渐进渲染期间是否已冻结消息列（同包生命周期回归验证用）。 */
@@ -622,7 +636,8 @@ public final class ConversationView extends StackPane {
     activityLabel.setText("");
     activityRow.setAccessibleText("");
     activityRow.setVisible(false);
-    activityRow.setManaged(false);
+    // 空态整体占据消息列，活动行不参与布局；但保持 managed，退出空态可直接补回槽位。
+    activityRow.setManaged(true);
     activityShimmer.setActive(false);
     approvalNode = null;
     questionNode = null;
@@ -667,7 +682,10 @@ public final class ConversationView extends StackPane {
 
   /** 活动行离开宿主浮层后放回消息列末尾，避免恢复 / 回放期间加载指示消失。 */
   private void ensureActivityRow() {
-    if (activityRow.isManaged() && activityRow.getParent() == null) {
+    // 空会话不补隐藏槽位：没有消息时槽位只会制造一段无意义的顶部留白；
+    // 运行中的活动行仍可显示，已有消息的历史 / 结束会话则保留槽位。
+    if (!showingEmpty && activityRow.isManaged() && activityRow.getParent() == null
+        && (!thread.getChildren().isEmpty() || activityRow.isVisible())) {
       thread.getChildren().add(activityRow);
     }
   }
@@ -777,7 +795,9 @@ public final class ConversationView extends StackPane {
         }
       }
     }
-    if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
+    // 活动行必须压在所有条目之后；attachThread 可能先补回槽位，这里统一重排到末尾。
+    if (activityRow.isManaged() && (!thread.getChildren().isEmpty() || activityRow.isVisible())) {
+      thread.getChildren().remove(activityRow);
       thread.getChildren().add(activityRow);
     }
     following = true;
@@ -907,9 +927,6 @@ public final class ConversationView extends StackPane {
     }
     historyReplayBatch = false;
     progressiveRender = false;
-    if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
-      thread.getChildren().add(activityRow);
-    }
     following = true;
     unread = 0;
     // 一次性恢复布局并同步置底，首帧就停在底部：不出现从顶部滚到底部的过程。
@@ -954,7 +971,9 @@ public final class ConversationView extends StackPane {
     attachThread();
     thread.getChildren().setAll(nodes);
     selection.clear();
-    if (activityRow.isManaged() && !thread.getChildren().contains(activityRow)) {
+    // 活动行必须压在所有内容之后；空槽位同样保留，避免切换内容时高度回缩。
+    if (activityRow.isManaged() && (!thread.getChildren().isEmpty() || activityRow.isVisible())) {
+      thread.getChildren().remove(activityRow);
       thread.getChildren().add(activityRow);
     }
     following = true;

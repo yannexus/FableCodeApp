@@ -1812,6 +1812,9 @@ public final class SessionPane extends VBox {
     }
     restoring = value;
     updateComposer();
+    // 列表状态在 RUNNING + restoring 时按 Connecting 展示；恢复标记变化本身也必须同步，
+    // 不能等下一次 setState（某些本地快照路径会先清 restoring，再落 Idle）。
+    onSessionMetaChanged.run();
   }
 
   /**

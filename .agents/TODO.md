@@ -13,6 +13,22 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-27 · 会话列表状态实时推导（HB-077）
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.4 增加「列表行状态由当前会话页实时推导，双击不得沿用行缓存，关页签立即 Ready」；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 实现：`SessionsPanelView.SessionRow` 保存最新快照并同步 `updateState`；`Workbench` 入队即按 `stateOf` 落状态、flush 不再依赖记录 / 映射；`SessionPane.setRestoring` 触发 meta；双击前校正行、新页签用 `stateOf` 初始化；关页签立即回落。
+- [x] 回归：`WorkbenchSessionSyncTest` 7 项（新增双击使用最新状态、只改状态、restoring 触发 meta）、`SessionRestoreStateTest` 3、`ConversationActivityTest` 21、`SessionActivityPhaseTest` 3，共 34 项通过。
+- [ ] 真机压测：连续「列表双击打开 → 完成 → 关闭 → 再双击」、恢复中途关闭页签、已离开会话面板再回来；偶发问题需多轮观察。
+- [ ] 若仍复现：在 `session_list_refreshed` 旁补一条行状态打点（id / pane state / restoring / row state），确认是同步未达还是页签 state 本身未归位。
+
+## 2026-11-27 · 会话结束活动行保留固定槽位（方案 A）
+
+- [x] 设计先行：`docs/DESIGN.md` §8.3 增加「底部活动行固定占 20px 行高，READY / FAILED 只隐藏文本、停止扫光，不摘节点」；`docs/UI_DESIGN.md` §6.1 把「完成、取消确认、失败后移除」改为「隐藏但保留槽位」；`.mem/DOC-REVISIONS.md` 留档理由与权衡。
+- [x] 实现：`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java` 的 `setActivity` 空文案分支不再 `remove(activityRow)` / `managed=false`，只隐藏并确保回到消息列；`showEmpty` 摘行但保持 managed；`attachThread` / `leaveEmptyState` / `setItems` / `setContent` 统一补回末尾，历史回放冻结结束时也保留槽位。隐藏分支不再触发 `contentArrived`。
+- [x] 回归：`ConversationActivityTest` 21 项、`SessionActivityPhaseTest` 3 项通过；新增 `endingActivityKeepsSlotHeightAndScrollPosition` 断言隐藏前后 `.fx-thread` 高度与滚动 vvalue 不变，并改写原先依赖「节点消失 / 子节点减少」的 4 条断言。
+- [ ] 真窗人工走查：长会话贴底结束、已离开底部时结束、历史回放结束后补槽；100 / 125 / 150% 缩放与浅色主题。本轮仅离屏布局回归，未抓图。
+- [ ] 后续：若用户不接受结束后最后一条消息与输入器之间的空槽，可再评估「活动行外置为固定状态栏」（方案 B，改动面更大），当前按用户选择的方案 A 保留槽位。
+
 ## 2026-11-27 · 文件树跳过系统隐藏条目
 
 - [x] 设计先行：`docs/DESIGN.md` §9.2 扫描策略改为「跳过系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀），其余不按名称 / 深度剪枝」；`docs/UI_DESIGN.md` §6.1 同步；`.mem/DOC-REVISIONS.md` 留档。

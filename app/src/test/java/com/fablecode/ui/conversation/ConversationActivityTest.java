@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
@@ -140,7 +141,50 @@ class ConversationActivityTest {
       assertTrue(thread.getChildren().getLast().getStyleClass().contains("fx-conversation-activity"));
       assertEquals("Hello world", view.endStreaming());
       view.setActivity("", false);
-      assertEquals(2, thread.getChildren().size());
+      // 结束后只隐藏文字，活动行仍留在消息列末尾，槽位不收回。
+      assertEquals(3, thread.getChildren().size());
+      assertTrue(thread.getChildren().getLast().getStyleClass().contains("fx-conversation-activity"));
+      assertFalse(thread.getChildren().getLast().isVisible());
+      assertTrue(thread.getChildren().getLast().isManaged());
+    });
+  }
+
+  /** 会话结束隐藏活动行时槽位不收回，消息列高度与贴底滚动位置保持不变。 */
+  @Test
+  void endingActivityKeepsSlotHeightAndScrollPosition() throws Exception {
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      Scene scene = new Scene(root, 900, 500);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/shell.css",
+          "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      root.applyCss();
+      root.layout();
+      view.setItems(List.of(
+          ChatMessage.user("You", "line\n".repeat(36)),
+          ChatMessage.agent("Agent", "reply")));
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      root.applyCss();
+      root.layout();
+      VBox thread = (VBox) view.lookup(".fx-thread");
+      var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
+      scroll.setVvalue(1);
+      root.layout();
+      double heightBefore = thread.getHeight();
+      double scrollBefore = scroll.getVvalue();
+      view.setActivity("", false);
+      root.layout();
+      assertEquals(heightBefore, thread.getHeight(), 0.01,
+          "hiding the activity text must not shrink the message column");
+      assertEquals(scrollBefore, scroll.getVvalue(), 0.001,
+          "hiding the activity text must not move the viewport");
+      Node row = view.lookup(".fx-conversation-activity");
+      assertNotNull(row);
+      assertFalse(row.isVisible());
+      assertTrue(row.isManaged());
     });
   }
 
@@ -168,11 +212,17 @@ class ConversationActivityTest {
       }
       pane.setState(SessionState.IDLE);
       assertFalse(pane.conversation().isActivityAnimating());
-      assertNull(pane.lookup(".fx-conversation-activity"));
+      Node idleRow = pane.lookup(".fx-conversation-activity");
+      assertNotNull(idleRow, "idle must keep the activity slot in the message column");
+      assertFalse(idleRow.isVisible());
+      assertTrue(idleRow.isManaged());
       pane.setState(SessionState.RUNNING);
       pane.setState(SessionState.FAILED);
       assertFalse(pane.conversation().isActivityAnimating());
-      assertNull(pane.lookup(".fx-conversation-activity"));
+      Node failedRow = pane.lookup(".fx-conversation-activity");
+      assertNotNull(failedRow, "failed must keep the activity slot in the message column");
+      assertFalse(failedRow.isVisible());
+      assertTrue(failedRow.isManaged());
     });
   }
 
@@ -204,15 +254,21 @@ class ConversationActivityTest {
       view.showEmpty(new VBox());
       assertFalse(view.isActivityAnimating());
       assertFalse(row.isVisible());
-      assertFalse(row.isManaged());
+      assertTrue(row.isManaged(), "empty state detaches the row but keeps it managed for reattach");
       assertNull(row.getParent());
       view.setItems(List.of(ChatMessage.user("next", "")));
-      assertNull(view.lookup(".fx-conversation-activity"));
+      assertNotNull(view.lookup(".fx-conversation-activity"));
+      assertEquals(2, thread.getChildren().size());
+      assertFalse(row.isVisible(), "restored history must keep the ending slot hidden");
+      assertTrue(row.isManaged());
       assertFalse(view.isActivityAnimating());
       view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
       assertSame(row, view.lookup(".fx-conversation-activity"));
+      assertTrue(row.isVisible());
       assertTrue(view.isActivityAnimating());
       view.setActivity("", false);
+      assertFalse(row.isVisible());
+      assertTrue(row.isManaged());
       assertFalse(view.isActivityAnimating());
     });
   }
@@ -253,7 +309,10 @@ class ConversationActivityTest {
       assertEquals(1, thread.getChildren().stream().filter(node -> node == row).count());
       assertTrue(view.isActivityAnimating());
       view.setActivity("", false);
-      assertEquals(3, thread.getChildren().size());
+      // 结束隐藏文字但保留槽位，正文树节点数不减少。
+      assertEquals(4, thread.getChildren().size());
+      assertFalse(thread.getChildren().getLast().isVisible());
+      assertTrue(thread.getChildren().getLast().isManaged());
       assertFalse(view.isActivityAnimating());
     });
   }
@@ -794,7 +853,10 @@ class ConversationActivityTest {
       assertEquals(2, thread.getChildren().size());
       assertTrue(thread.getChildren().getLast().getStyleClass().contains("fx-conversation-activity"));
       view.setActivity("", false);
-      assertEquals(1, thread.getChildren().size());
+      // 历史 1 条 + 隐藏的固定状态槽，活动行不因结束被摘除。
+      assertEquals(2, thread.getChildren().size());
+      assertFalse(thread.getChildren().getLast().isVisible());
+      assertTrue(thread.getChildren().getLast().isManaged());
     });
   }
 

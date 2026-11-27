@@ -6,10 +6,13 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import org.junit.jupiter.api.BeforeAll;
@@ -85,6 +88,14 @@ class WorkbenchSessionSyncTest {
             Node state = first.lookup(".fx-session-row-state");
             assertTrue(state.getStyleClass().contains("fx-session-row-state-wait"));
             assertFalse(state.getStyleClass().contains("fx-session-row-state-run"));
+
+            // 只同步状态：标题 / agent / 顺序不动，状态即时落行。
+            view.updateState("refactor", SessionState.IDLE);
+            state = first.lookup(".fx-session-row-state");
+            assertTrue(state.getStyleClass().contains("fx-session-row-state-idle"));
+            assertFalse(state.getStyleClass().contains("fx-session-row-state-wait"));
+            assertEquals("Renamed", ((Label) first.lookup(".fx-session-row-title")).getText());
+            assertEquals("Claude", ((Label) first.lookup(".fx-session-row-meta")).getText());
             // 顺序与选中态不变。
             assertEquals(first, view.lookupAll(".fx-session-row").iterator().next());
             assertTrue(view.lookup(".fx-session-row-active") != null
@@ -92,6 +103,32 @@ class WorkbenchSessionSyncTest {
 
             // 不存在的 id：no-op，不抛异常也不改行。
             view.update("missing", new Session("missing", "X", "X", "X", SessionState.FAILED));
+            view.updateState("missing", SessionState.FAILED);
+        });
+    }
+
+    /** 行节点缓存过 Connecting 后只更新状态，双击也必须把最新状态交给打开逻辑。 */
+    @Test
+    void sessionRowDoubleClickUsesLatestStateAfterInPlaceUpdate() throws Exception {
+        fx(() -> {
+            SessionsPanelView view = new SessionsPanelView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 320, 480);
+            view.setSessions(List.of(new Session("s1", "Restoring", "OpenCode", "Now",
+                    SessionState.CONNECTING)));
+            view.updateState("s1", SessionState.IDLE);
+            root.applyCss();
+            root.layout();
+            AtomicReference<Session> opened = new AtomicReference<>();
+            view.setOnOpen(opened::set);
+            MouseEvent doubleClick = new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+                MouseButton.PRIMARY, 2, false, false, false, false, true, false, false, false,
+                false, true, null);
+            row(view, "s1").getOnMouseClicked().handle(doubleClick);
+            assertNotNull(opened.get());
+            assertEquals(SessionState.IDLE, opened.get().state(),
+                "double-click must not reopen with the cached Connecting state");
+            assertEquals("Restoring", opened.get().title());
         });
     }
 
@@ -166,6 +203,14 @@ class WorkbenchSessionSyncTest {
             assertEquals(2, changes.get());
             pane.setAgentName("OpenCode");
             assertEquals(2, changes.get(), "same agent must not re-fire");
+
+            // 列表在 RUNNING + restoring 时按 Connecting 展示，恢复标记本身也要同步。
+            pane.setRestoring(true);
+            assertEquals(3, changes.get(), "entering restore should refresh the row state");
+            pane.setRestoring(true);
+            assertEquals(3, changes.get(), "same restoring flag must not re-fire");
+            pane.setRestoring(false);
+            assertEquals(4, changes.get(), "leaving restore should refresh the row state");
 
             pane.dispose();
         });
