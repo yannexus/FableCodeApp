@@ -39,5 +39,8 @@ build/
 ### WorkBuddy (agent local data, not project docs) ###
 .workbuddy/
 
+### Qoder (agent local settings, machine-specific) ###
+.qoder/
+
 ### 运行期目录（开发时不带 -Dfablecode.home 会在仓库根生成）###
 /acp/
