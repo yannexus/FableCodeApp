@@ -2,6 +2,8 @@
 - **Shell runner 纳入 Settings 草稿（2026-11-27）**：设置页 `Shell runner` 的 `Browse...` / `Clear` 只改草稿并点亮 unsaved（`stageCommandRunner`），`Save changes` 才在 Agent 配置保存成功后 `persistCommandRunner()` 落盘，失败在分区下方就地报错并保留未保存状态可重试；`Cancel` / `revertDraft()` 回滚到 `savedCommandRunner`。未保存状态按 Agent 草稿 + runner 实际值一起重算，改回已保存值不会误点亮 Save。
 - **首次无工作区选目录后会话不可用（2026-11-26，已修复）**：无工作区时创建的会话页没有 `SessionController`，切目录只 rebind 已有 controller，导致页签永久 `No folder open`。修法是抽 `attachSessionController()`，切工作区时给无 controller 的空页签补建并置 workspaceReady；同时把上次工作区从 `settings.json` 迁到 `data/workspace.json` 第一项，启动逐条跳过失效目录。
 # FableCode 项目长期记忆
+- **恢复会话补回 effort / 权限模式（2026-11-28，HB-079）**：部分 Agent（CodeBuddy）`session/load` 会把 `thought_level` 重置为 `enabled`、`mode` 重置为 `default`；恢复不再只信 Agent 返回值——思考强度按「Agent + 模型」记忆、权限模式按 Agent 记忆（`settings.json` 的 `modes`，上限 32），Agent 仍声明且当前值不同才补写一次 `set_config_option`。`ModeMemory` 由 `selectMode` 成功后记录。
+- **工具动效必须收口（2026-11-28，HB-078）**：回合取消 / Stop（含协议已结束、子代理仍在跑的 `pendingTerminal` 分支）要把仍活跃的 `ToolCallEntry` 本地改成 `CANCELLED` 并刷新工具段；本地快照读取时把 `QUEUED/RUNNING/WAITING_APPROVAL` 收敛为 `CANCELLED`——快照是静止画面，恢复后不会再有终态补发，不归一就会永久扫光。
 - **行内提问块去噪 + 结果行居中（2026-11-27）**：提问块正文只逐字段渲染，**不渲染整条 elicitation message**（常为 `Questions` 之类冗余，且与字段标题重复）；审批 / 提问共用结果行，标题与副标题垂直居中，副标题为空时不创建 Label（空 Label 仍有行高，会把单行标题顶到上半部）。
 - **FFlex 交叉轴对齐（2026-11-27）**：`FFlex` 默认 `fillCrossAxis=true`（等价 HBox `fillHeight` / VBox `fillWidth`），子节点被填满后 `align(CENTER)` 不生效、内部默认顶对齐；要让子节点按自身尺寸居中必须 `.fillCrossAxis(false)`。结果行「文字贴行上半部」就是这个坑。
 - **Git 面板文件行（2026-11-27）**：`GitChange.directory()` 返回相对仓库根的**完整父目录**（原只取最后一级），行挂完整路径 tooltip，长路径靠横向滚动。

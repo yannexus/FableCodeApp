@@ -45,6 +45,22 @@ class ToolCallEntryTest {
         assertFalse(activity.hasDetail());
     }
 
+    /** 用户停止回合时，仍在运行的工具必须本地收口为取消；已完成的不受影响。 */
+    @Test
+    void cancelIfActiveStopsRunningTool() {
+        ToolCallEntry running = new ToolCallEntry("call_run", ROOT);
+        running.merge(state("", "Run build", "run_command", "execute", "in_progress",
+                "mvn -q compile", "", "", List.of()), START);
+        assertTrue(running.cancelIfActive(START.plusSeconds(2)));
+        assertEquals(ToolState.CANCELLED, running.toActivity().state());
+
+        ToolCallEntry done = new ToolCallEntry("call_done", ROOT);
+        done.merge(state("", "Read", "read_file", "read", "completed",
+                "a.txt", "", "", List.of()), START);
+        assertFalse(done.cancelIfActive(START.plusSeconds(2)));
+        assertEquals(ToolState.COMPLETED, done.toActivity().state());
+    }
+
     /**
      * 状态推进到完成：补上耗时，输出进入详情且保留换行。
      */

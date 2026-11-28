@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## 恢复会话补回 effort / 权限模式；取消与恢复后工具扫光收口（2026-11-28）
+
+- 当前状态：恢复历史会话时，`session/load` 之后按记忆补写思考强度（Agent + 模型）与权限模式（Agent）；部分 Agent（CodeBuddy）在 load 时把两者重置为默认值的问题已解决。回合被取消 / Stop，以及从本地快照恢复历史时，仍处于排队 / 运行 / 等待审批的工具统一收敛为 `CANCELLED`，工具行与汇总行的流光不再永久扫描。
+- 关键实现：`AcpSessionService.runRestore` 调 `applyRememberedMode` / `applyRememberedEffort`（只在 Agent 仍声明且值不同时发一次 `session/set_config_option`）；新增 `ModeMemory` + `SettingsModeMemory`，`AppSettings.modes`（上限 32）、`selectMode` 成功后记录；`ToolCallEntry.cancelIfActive`、`SessionController.cancelActiveTools`、`SessionTranscriptStore` 读取时活跃态收敛。
+- 验证：定向 70 项（`AcpSessionServiceTest` / `ToolCallEntryTest` / `SessionTranscriptStoreTest` / `SettingsStoreTest` / `SessionSnapshotTest`）+ 回归 51 项（会话恢复 / 队列 / 活动行 / 模式与 effort 选择 / i18n）通过。
+- 下一步：真机验证 CodeBuddy 改档位 / 模式后关闭再恢复、Stop 后工具行停扫、含 RUNNING 工具的旧快照恢复；确认 OpenCode 的「记忆值覆盖 session 值」是否符合预期，必要时改成更细的判据。
+- 风险：跨会话记忆是「上次使用」语义，不保存每个历史会话当时的档位；恢复会多发最多两次 `set_config_option`。改动未提交 / 未推送。
+
 ## 提问块去噪 + 等待文案省略号 + Git 完整路径 + 结果行居中（2026-11-27）
 
 - 需求：① 行内提问块不再显示多余的 `Questions` 标签；② 底部活动行 `Waiting for your answer` 补省略号；③ Git 面板文件行显示完整目录路径；④ 审批 / 提问结果行文字垂直居中。

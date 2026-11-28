@@ -127,6 +127,26 @@ class SettingsStoreTest {
         assertEquals(2, loaded.efforts().size());
     }
 
+    /**
+     * 权限模式记忆随 settings.json 往返，并按 Agent 替换旧值。
+     */
+    @Test
+    void modeMemoryRoundTripsAndReplacesSameAgent() {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        AppSettings settings = AppSettings.defaults()
+                .withMode("codebuddy", "default")
+                .withMode("opencode", "plan")
+                .withMode("codebuddy", "bypassPermissions");
+
+        assertTrue(store.save(settings));
+        AppSettings loaded = store.load();
+
+        assertEquals("bypassPermissions", loaded.modeFor("codebuddy"));
+        assertEquals("plan", loaded.modeFor("opencode"));
+        assertEquals("", loaded.modeFor("missing"));
+        assertEquals(2, loaded.modes().size());
+    }
+
     /** 记忆条数超过上限时丢弃最旧条目，避免 settings.json 无限增长。 */
     @Test
     void effortMemoryIsCapped() {

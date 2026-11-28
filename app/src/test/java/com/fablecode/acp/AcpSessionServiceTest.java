@@ -298,6 +298,77 @@ class AcpSessionServiceTest {
                 + "{\"value\":\"max\",\"name\":\"Max\"},{\"value\":\"default\",\"name\":\"Default\"}]}]";
     }
 
+    /** 同时声明模型、思考强度与权限模式的完整配置。 */
+    private static String fullConfig(String model, String effort, String mode) {
+        return "[{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"" + model + "\",\"options\":["
+                + "{\"value\":\"a\"},{\"value\":\"b\"}]},"
+                + "{\"id\":\"effort\",\"name\":\"Effort\",\"category\":\"thought_level\",\"type\":\"select\","
+                + "\"currentValue\":\"" + effort + "\",\"options\":["
+                + "{\"value\":\"low\",\"name\":\"Low\"},{\"value\":\"high\",\"name\":\"High\"},"
+                + "{\"value\":\"max\",\"name\":\"Max\"}]},"
+                + "{\"id\":\"team-mode\",\"name\":\"Team mode\",\"category\":\"mode\",\"type\":\"select\","
+                + "\"currentValue\":\"" + mode + "\",\"options\":["
+                + "{\"value\":\"review\",\"name\":\"Review\"},"
+                + "{\"value\":\"implement\",\"name\":\"Implement\"}]}]";
+    }
+
+    /**
+     * 恢复历史时补写记忆的权限模式与思考强度（CodeBuddy 会在 load 时把两者重置为默认）。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void restoresRememberedModeAndThoughtLevelOnLoad() throws Exception {
+        startConnection();
+        newService(new EffortMemory() {
+            @Override
+            public String find(String agentId, String model) {
+                return "test".equals(agentId) ? "max" : "";
+            }
+
+            @Override
+            public void remember(String agentId, String model, String value) {
+            }
+        }, new ModeMemory() {
+            @Override
+            public String find(String agentId) {
+                return "test".equals(agentId) ? "implement" : "";
+            }
+
+            @Override
+            public void remember(String agentId, String value) {
+            }
+        });
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        JsonNode load = request("session/load");
+        respond(load, "{\"configOptions\":" + fullConfig("a", "low", "review") + "}");
+
+        JsonNode modeChange = request("session/set_config_option");
+        assertEquals("team-mode", modeChange.at("/params/configId").asText());
+        assertEquals("implement", modeChange.at("/params/value").asText());
+        respond(modeChange, "{\"configOptions\":" + fullConfig("a", "low", "implement") + "}");
+
+        JsonNode effortChange = request("session/set_config_option");
+        assertEquals("effort", effortChange.at("/params/configId").asText());
+        assertEquals("max", effortChange.at("/params/value").asText());
+        respond(effortChange, "{\"configOptions\":" + fullConfig("a", "max", "implement") + "}");
+
+        AcpSessionService.Event.Models models = null;
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            if (event instanceof AcpSessionService.Event.Models value) {
+                models = value;
+            }
+        } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
+        assertNotNull(models, "restore should publish models");
+        assertEquals("implement", models.currentMode());
+        assertEquals("max", models.currentThoughtLevel());
+    }
+
     /** Agent 通知先到、RPC 响应仍含旧值时，旧响应不能覆盖已确认的新状态。 */
     @Test
     void modeNotificationWinsOverStaleConfigResponse() throws Exception {
@@ -895,6 +966,16 @@ class AcpSessionServiceTest {
      * @param effortMemory 记忆来源
      */
     private void newService(EffortMemory effortMemory) {
+        newService(effortMemory, ModeMemory.NONE);
+    }
+
+    /**
+     * 创建带思考强度与权限模式记忆的被测服务。
+     *
+     * @param effortMemory 思考强度记忆
+     * @param modeMemory   权限模式记忆
+     */
+    private void newService(EffortMemory effortMemory, ModeMemory modeMemory) {
         AcpConfig config = new AcpConfig(1, "test", List.of(
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
@@ -904,7 +985,7 @@ class AcpSessionServiceTest {
                     AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
                     connection.start();
                     return client;
-                }, effortMemory);
+                }, effortMemory, modeMemory);
     }
 
     /**

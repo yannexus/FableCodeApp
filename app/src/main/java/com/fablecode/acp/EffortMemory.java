@@ -4,8 +4,9 @@ package com.fablecode.acp;
  * 思考强度的跨会话记忆：按 Agent + 模型保存用户上次确认的档位。
  *
  * <p>
- * 记忆只在 {@code session/new} 后自动补写；{@code session/load} 始终以 Agent 返回的
- * {@code currentValue} 为准，不用本地偏好覆盖历史会话。
+ * 新建会话与恢复历史会话时都会补写记忆值：先确认 Agent 仍声明该档位、且当前值与记忆值
+ * 不同才发一次 RPC。部分 Agent（如 CodeBuddy）在 {@code session/load} 会把档位重置为
+ * 默认值，只信任 Agent 返回值会让恢复后的思考强度丢失。
  * </p>
  */
 public interface EffortMemory {

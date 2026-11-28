@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-28 · 恢复会话补回 effort / 权限模式；取消与恢复后工具扫光收口
+
+- [x] 设计先行：`docs/DESIGN.md` §6.4 / §6.5 改为「恢复时按记忆补写权限模式与思考强度」；`docs/UI_DESIGN.md` §7.3.1 同步、§6.2 补「取消 / 快照恢复时活跃工具收敛为取消」；`.mem/DOC-REVISIONS.md` 两条留档。
+- [x] 恢复 effort：`AcpSessionService.runRestore` 在 `session/load` 后调用 `applyRememberedEffort`；取消「仅 session/new」限制，值相同不发 RPC。`EffortMemory` javadoc 同步。
+- [x] 恢复权限模式：新增 `ModeMemory` / `SettingsModeMemory`；`AppSettings` 增加 `modes`（上限 32）与 `withMode` / `modeFor`；`selectMode` 成功记录；`runRestore` 调 `applyRememberedMode`。
+- [x] 扫光收口：`ToolCallEntry.cancelIfActive`；`SessionController.cancelActiveTools` 在 `finish()` 取消分支与 `stop()` 的 `pendingTerminal` 分支调用；`SessionTranscriptStore` 读取时把活跃工具收敛为 `CANCELLED`。
+- [x] 验证：新增 `AcpSessionServiceTest#restoresRememberedModeAndThoughtLevelOnLoad`、`SettingsStoreTest#modeMemoryRoundTripsAndReplacesSameAgent`、`ToolCallEntryTest#cancelIfActiveStopsRunningTool`、`SessionTranscriptStoreTest#convertsActiveToolToCancelledOnLoad`；定向 70 项 + 回归 51 项通过。
+- [ ] 真机走查：CodeBuddy 改 effort / 权限模式后关闭再恢复；Stop 运行中会话后工具行停扫；恢复含 RUNNING 工具的旧快照；浅色主题与三档缩放。
+- [ ] 待确认：OpenCode 恢复时若记忆值与该 session 的档位不同，会补写记忆值——是否需要「会话内值优先、只在 Agent 返回默认值时补写」的更细判据。
+
 ## 2026-11-27 · 提问块去噪 / 等待文案省略号 / Git 完整路径 / 结果行居中
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §7.1 / §7.4 改为「提问正文只逐字段渲染、结果行垂直居中且空副标题不占行」；§8.1 改为「文件名 + 完整目录路径」；`design/ui-prototype.html` 的 `.git-file .dir` 同步完整路径；`.mem/DOC-REVISIONS.md` 两条留档。

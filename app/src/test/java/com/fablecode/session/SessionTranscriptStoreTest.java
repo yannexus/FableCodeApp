@@ -86,6 +86,21 @@ class SessionTranscriptStoreTest {
         assertEquals("shell", result.toolName());
     }
 
+    /** 落盘时仍在 running / queued 的工具，恢复后必须收敛为已取消，否则行内扫光会一直转。 */
+    @Test
+    void convertsActiveToolToCancelledOnLoad() {
+        SessionTranscriptStore store = store();
+        store.save("ses_tool", List.of(ChatMessage.agent("", "", List.of(
+                new ToolActivity("Bash", "", "mvn test", ToolKind.COMMAND,
+                        ToolState.RUNNING, null, "", List.of()),
+                new ToolActivity("Task", "", "worker", ToolKind.SUBAGENT,
+                        ToolState.QUEUED, null, "", List.of())), false)));
+
+        ChatMessage restored = (ChatMessage) store.load("ses_tool").get(0);
+        assertEquals(ToolState.CANCELLED, restored.tools().get(0).state());
+        assertEquals(ToolState.CANCELLED, restored.tools().get(1).state());
+    }
+
     /** 缺失文件与非法会话 ID 都返回空表。 */
     @Test
     void returnsEmptyForMissingOrBlankSession() {

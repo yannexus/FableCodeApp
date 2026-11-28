@@ -274,6 +274,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - `session/new` / `session/load` 提供 `configOptions` 时，优先使用 `category=mode`、`type=select` 项；缺少 category 时仅兼容明确的 `id=mode`。配置 ID 与选项 value 均取 Agent 原值，名称 / 说明保留原文；分组展开展示。不根据名称猜测权限范围、风险颜色或当前值。
 - 声明了 `configOptions` 就以它为准；未声明时兼容 `modes.availableModes` / `currentModeId`。前者通过 `session/set_config_option(sessionId, configId, value)` 切换，后者通过 `session/set_mode(sessionId, modeId)` 切换。
 - 选择后保留最后确认值并暂时禁用发送 / 模式切换；Agent 响应后回填实际值，失败保留确认值并显示错误。`config_option_update` 完整替换模型、思考强度与模式配置，`current_mode_update` 同步旧版当前模式；切换 Agent 清空旧列表，不支持模式时控件隐藏且不占位。
+- 权限模式按「Agent 配置 id」记住用户上次确认的模式，写入 `data/settings.json`（最多 32 条，同 Agent 只保留最新）。恢复历史会话时，若 Agent 仍声明该模式且返回的当前值不同，补写一次（`session/set_config_option` 或旧版 `session/set_mode`）；失败只记 WARN，不影响会话恢复。部分 Agent（如 CodeBuddy）在 `session/load` 会把模式重置为默认值，只信任 Agent 返回值会导致恢复后权限模式丢失。
 - 当前连接仍协商 ACP v1，本任务不升级协议版本。官方 [v2 schema](https://agentclientprotocol.com/protocol/v2/schema.md) 未定义 `session/list_permissions` / `session/clear_permission`；历史待办中的 Chump 扩展不能当作 ACP 标准或 OpenCode 能力。
 
 ### 6.5 输入器的思考强度（Effort）
@@ -281,7 +282,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 思考强度来自 `configOptions` 中 `category=thought_level`、`type=select` 的项；只有缺少 category 时才兼容真实 OpenCode 的 `id=effort`。客户端不硬编码 Low / High / Max 枚举，也不按名称推断档位；Agent 未声明时整枚控件隐藏、不占位。
 - 配置 ID、选项 value、名称与说明均取 Agent 原文；分组展开展示，空值与重复值忽略。`default` 是 Agent 提供的普通档位，不表示「清空」；当前值不在声明列表中时原样显示，不擅自回退到第一项。
 - 切换通过 `session/set_config_option(sessionId, configId, value)`，只接受当前声明列表中的值。选择后保留 Agent 最后确认值并暂时禁用发送与思考强度芯片；响应返回的 `configOptions` 完整替换模型 / 思考强度 / 模式三组状态，失败保留确认值并显示错误。
-- 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。仅在 `session/new` 与模型切换后自动补写；`session/load` 始终以 Agent 返回的 `currentValue` 为准，不用本地偏好覆盖历史会话。
+- 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。新建会话、切换模型与恢复历史会话后都会自动补写；恢复时只在 Agent 仍声明该档位、且返回的当前值与记忆值不同才发一次 RPC（Agent 已保留正确档位时不产生额外请求）。部分 Agent（如 CodeBuddy）在 `session/load` 会把档位重置为默认值，只信任 Agent 返回值会导致恢复后思考强度丢失。
 - 补写失败只记 WARN，不得阻断会话创建或模型切换；模型切换后 Agent 可能替换或移除思考强度声明，UI 完全以新返回值为准。切换 Agent 清空旧档位与记忆键。外观见 UI_DESIGN.md §7.3.1。
 
 ## 7. OpenCode 首个适配器

@@ -67,8 +67,9 @@
     -fx-background-color: -fx-fableui-sunken;
 }
 
+/* 分支摘要已移入右面板头部：head 自己已有左右留白，这里不再叠内边距。 */
 .fx-git-top {
-    -fx-padding: 0 12 8 12;
+    -fx-padding: 0;
 }
 
 .fx-git-top-icon { -fx-stroke: -fx-fableui-text-placeholder; }
@@ -78,9 +79,20 @@
     -fx-font-size: 12px;
 }
 
-.fx-git-sync {
-    -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 11px;
+/* 同步计数：数字比箭头大一档，落后 / 领先按方向着色，0 淡化。 */
+.fx-git-sync-count {
+    -fx-font-size: 12px;
+    -fx-font-weight: 500;
+}
+
+.fx-git-sync-behind { -fx-text-fill: -fx-fableui-color-warning; }
+
+.fx-git-sync-ahead { -fx-text-fill: -fx-fableui-color-success; }
+
+.fx-git-sync-zero { -fx-text-fill: -fx-fableui-text-placeholder; }
+
+.fx-git-sync-arrow {
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
 /*

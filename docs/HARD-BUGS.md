@@ -1,5 +1,25 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-079 恢复 CodeBuddy 会话后 Effort / Permission Mode 回落默认值
+
+- **类型**：ACP 能力差异 + 过度信任 Agent 的 `session/load` 返回值。
+- **现象**：部分 Agent（CodeBuddy）恢复历史会话后，Effort 芯片显示 `On (default)`、Permission Mode 回到 `Always Ask`；OpenCode 恢复正常。用户上次选择的档位 / 模式没有回来。
+- **排查过程**：写临时探针直接抓 CodeBuddy `session/load` 的原始 `configOptions`：`thought_level.currentValue = "enabled"`、`mode.currentValue = "default"`，而 `settings.json` 里已有 `codebuddy|hy4std -> high` 的 effort 记忆。恢复路径的注释与代码都明确「以 Agent 返回值为准」，`applyRememberedEffort` 只在 `session/new` 调用；权限模式则完全没有本地记忆。结论：CodeBuddy 不持久化这两项，`load` 返回的是默认值而非用户上次选择。
+- **根因**：恢复只信任 `load` 快照；ACP 只规定字段形状，不保证 Agent 会回填全部会话状态。对「有一种 Agent 会回填」的行为做了全量假设。
+- **解法**：恢复路径在 Agent 仍声明该选项的前提下补写记忆值——思考强度沿用「Agent + 模型」记忆（`applyRememberedEffort` 改为新建 / 换模型 / 恢复都调用，值相同则跳过 RPC）；权限模式新增 `ModeMemory`（按 Agent 记忆，写 `settings.json` 的 `modes`，最多 32 条，`selectMode` 成功时记录），恢复时补写。失败只记 WARN。
+- **验证**：`AcpSessionServiceTest#restoresRememberedModeAndThoughtLevelOnLoad`（load 后依次补写 mode / effort，最终 `Models` 为 `implement` + `max`）；`SettingsStoreTest#modeMemoryRoundTripsAndReplacesSameAgent`；定向 70 项通过。
+- **教训**：对 Agent 返回值要区分「会话内真实值」和「默认值」；跨会话偏好需要客户端自己的记忆兜底，不能把「某 Agent 会回填」当成协议保证。
+
+## HB-078 取消 / 恢复会话后工具行扫光停不下来
+
+- **类型**：终态收口缺失 + 把持久化快照里的瞬时状态当成当前状态。
+- **现象**：强行停止运行中的会话后，Agent 活动汇总行 / 工具分项的流光继续扫；从列表恢复一个已经不在运行的会话，工具行也一直扫。
+- **排查过程**：先排除动画泄漏——`FTextShimmer` 在目标离开场景或隐藏时会 `timeline.stop()`。再查状态来源：`SessionController.finish()` 在取消分支只把会话落 READY，`toolCalls` 里仍是 `RUNNING` / `QUEUED`；`stop()` 在「协议已结束、子代理还在跑」的 `pendingTerminal` 分支同样只落 READY，不碰工具状态。快照侧 `StoredTool` 原样写入 / 读出 `state`，恢复后没有任何事件再补终态，于是 `ToolGroupView` 一直按 `RUNNING` 渲染。
+- **根因**：工具行动效由 `ToolState` 驱动，但「回合结束」不等于「工具已到终态」；取消后协议不保证补发在途工具的终态，而快照又把活跃态当成可持久化状态读回。
+- **解法**：① `ToolCallEntry.cancelIfActive()` 把活跃调用强制落到 `CANCELLED`；② `SessionController` 在取消收尾（`finish()` 的 `wasCancelling`）与 `stop()` 的 `pendingTerminal` 分支调用 `cancelActiveTools()`，同时刷新已定稿 / 打开中的工具段；③ `SessionTranscriptStore` 读取快照时把 `QUEUED` / `RUNNING` / `WAITING_APPROVAL` 收敛为 `CANCELLED`——快照是静止画面，恢复时不可能还有真正在跑的工具。
+- **验证**：`ToolCallEntryTest#cancelIfActiveStopsRunningTool`；`SessionTranscriptStoreTest#convertsActiveToolToCancelledOnLoad`（RUNNING / QUEUED 都还原为 CANCELLED）；定向 70 项 + 回归 51 项通过。
+- **教训**：动效状态必须有唯一真源，并在所有终态路径（正常完成 / 取消 / 恢复 / 关闭）收口；持久化快照只应保存终态，读回时按「静止画面」语义归一，不能相信残留的活跃态。
+
 ## HB-077 双击打开后主区域已 Ready，会话列表偶尔仍停在 Connecting
 
 - **类型**：列表状态是「缓存快照 + 延迟尽力同步」，而不是当前会话页的实时投影；任一同步环节缺失都会留下旧状态。

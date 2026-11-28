@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.acp.AcpSessionService;
 import com.fablecode.acp.EffortMemory;
+import com.fablecode.acp.ModeMemory;
 import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.attachment.FileAttachment;
 import com.fablecode.i18n.I18n;
@@ -324,6 +325,7 @@ final class SessionController {
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
                 new SettingsEffortMemory(),
+                new SettingsModeMemory(),
                 () -> SettingsRuntime.current().commandRunner());
         this.promptSender = service::send;
         pane.setOnSend(this::send);
@@ -1000,6 +1002,9 @@ final class SessionController {
             // 回合已结束只是在等离子代理收尾：本地落 Ready，Stop 不能是死按钮。
             if (pendingTerminal) {
                 pendingTerminal = false;
+                // 协议已经结束，不会再有工具终态补发：在途子代理必须在这里收口，
+                // 否则行内扫光会一直转。
+                cancelActiveTools();
                 pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
                 pane.setState(WorkbenchModel.SessionState.IDLE);
                 saveTranscript();
@@ -1468,6 +1473,32 @@ final class SessionController {
     }
 
     /**
+     * 把仍在排队 / 运行 / 等待审批的工具统一落到取消态，并刷新它们所在的工具段。
+     *
+     * <p>用户停止回合后协议不一定再补发工具终态；不主动收口的话，行内扫光会一直转，
+     * 本地快照也会把 {@code RUNNING} 写进磁盘，下次恢复继续扫。</p>
+     */
+    private void cancelActiveTools() {
+        Instant now = Instant.now();
+        boolean changed = false;
+        for (ToolCallEntry entry : toolCalls.values()) {
+            if (entry.cancelIfActive(now)) {
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        for (ToolSegment segment : toolSegments) {
+            if (segment.open) {
+                pane.updateTools(snapshot(segment.ids));
+            } else {
+                refreshToolSegment(segment);
+            }
+        }
+    }
+
+    /**
      * 根据当前所有工具的真实状态刷新 Agent 活动：有活跃工具就显示对应短语并保持 Running，
      * 否则本轮仍在进行时显示 Thinking。流式文本与单个工具完成事件都不会把状态错误地降级。
      */
@@ -1819,6 +1850,10 @@ final class SessionController {
         boolean wasCancelling = cancelling;
         sending = false;
         clearThought();
+        if (wasCancelling) {
+            // 取消后协议不再补发在途工具终态：本地收口，止住扫光与持久化的活跃态。
+            cancelActiveTools();
+        }
         if (activeApproval != null) {
             resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
                     activeApproval.target(), ApprovalDecision.CANCELLED));
@@ -2130,7 +2165,7 @@ final class SessionController {
     /**
      * 用 {@code settings.json} 记住每个 Agent + 模型上次确认的思考强度。
      *
-     * <p>落盘失败不阻断切换；服务层只把记忆当作新建会话的偏好。</p>
+     * <p>落盘失败不阻断切换；服务层在新建与恢复会话时都会补写记忆值。</p>
      */
     private static final class SettingsEffortMemory implements EffortMemory {
         @Override
@@ -2141,6 +2176,23 @@ final class SessionController {
         @Override
         public void remember(String agentId, String model, String value) {
             SettingsRuntime.remember(SettingsRuntime.current().withEffort(agentId, model, value));
+        }
+    }
+
+    /**
+     * 用 {@code settings.json} 记住每个 Agent 上次确认的权限模式。
+     *
+     * <p>部分 Agent 恢复会话时会把模式重置为默认值，恢复路径据此补写。</p>
+     */
+    private static final class SettingsModeMemory implements ModeMemory {
+        @Override
+        public String find(String agentId) {
+            return SettingsRuntime.current().modeFor(agentId);
+        }
+
+        @Override
+        public void remember(String agentId, String value) {
+            SettingsRuntime.remember(SettingsRuntime.current().withMode(agentId, value));
         }
     }
 }

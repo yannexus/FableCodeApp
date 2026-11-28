@@ -105,6 +105,9 @@ public class FSidePanel extends VBox {
   /** 标题标签。 */
   private final Label titleLabel = new Label();
 
+  /** 头部左侧自定义槽（位于标题之前）；为空时不占位。 */
+  private final HBox leading = new HBox(2);
+
   /** 头部右侧工具按钮组。 */
   private final HBox tools = new HBox(2);
 
@@ -135,10 +138,22 @@ public class FSidePanel extends VBox {
     tools.getStyleClass().add("f-side-panel-tools");
     tools.setAlignment(Pos.CENTER_RIGHT);
 
+    leading.getStyleClass().add("f-side-panel-leading");
+    leading.setAlignment(Pos.CENTER_LEFT);
+    leading.setMinWidth(0);
+    // 没有内容时不参与布局，避免给标题前多留一个 2px 间距。
+    leading.setVisible(false);
+    leading.setManaged(false);
+    leading.getChildren().addListener((javafx.collections.ListChangeListener<Node>) change -> {
+      boolean empty = leading.getChildren().isEmpty();
+      leading.setVisible(!empty);
+      leading.setManaged(!empty);
+    });
+
     Region spacer = new Region();
     HBox.setHgrow(spacer, Priority.ALWAYS);
 
-    HBox head = new HBox(2, titleLabel, spacer, tools);
+    HBox head = new HBox(2, leading, titleLabel, spacer, tools);
     head.getStyleClass().add("f-side-panel-head");
     head.setAlignment(Pos.CENTER_LEFT);
     head.setMinHeight(HEAD_HEIGHT);
@@ -200,6 +215,17 @@ public class FSidePanel extends VBox {
    */
   public HBox tools() {
     return tools;
+  }
+
+  /**
+   * 头部左侧自定义节点槽（位于标题之前）；为空时不占位。
+   *
+   * <p>右栏用它承载当前分支与同步计数，省掉一条只放分支的独立行。</p>
+   *
+   * @return 头部左侧槽
+   */
+  public HBox leading() {
+    return leading;
   }
 
   /**

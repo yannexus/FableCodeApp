@@ -467,6 +467,9 @@ public final class AcpSessionService implements AutoCloseable {
     /** 思考强度跨会话记忆；测试默认不记忆。 */
     private final EffortMemory effortMemory;
 
+    /** 权限模式跨会话记忆；测试默认不记忆。 */
+    private final ModeMemory modeMemory;
+
     /** 预加载的空会话只在首次真正发送时上报活动，后续发送不重复改标题。 */
     private boolean preparedSessionUnannounced;
 
@@ -518,7 +521,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @param effortMemory 跨会话记忆
      */
     public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory) {
-        this(sink, cwd, effortMemory, () -> "");
+        this(sink, cwd, effortMemory, ModeMemory.NONE, () -> "");
     }
 
     /**
@@ -534,6 +537,20 @@ public final class AcpSessionService implements AutoCloseable {
      */
     public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory,
                              Supplier<String> commandRunner) {
+        this(sink, cwd, effortMemory, ModeMemory.NONE, commandRunner);
+    }
+
+    /**
+     * 生产构造：带思考强度 / 权限模式记忆与命令行解释器。
+     *
+     * @param sink           事件出口
+     * @param cwd            工作目录
+     * @param effortMemory   思考强度跨会话记忆
+     * @param modeMemory     权限模式跨会话记忆
+     * @param commandRunner  命令行解释器来源；返回空串表示用平台默认
+     */
+    public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory,
+                             ModeMemory modeMemory, Supplier<String> commandRunner) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
                 cwd.toAbsolutePath().normalize(),
@@ -541,7 +558,8 @@ public final class AcpSessionService implements AutoCloseable {
                         AcpClient.launch(profile, workingDirectory, updates, permissions, questions,
                                 stderr, commandRunner == null ? "" : commandRunner.get()),
                 true,
-                effortMemory == null ? EffortMemory.NONE : effortMemory);
+                effortMemory == null ? EffortMemory.NONE : effortMemory,
+                modeMemory == null ? ModeMemory.NONE : modeMemory);
     }
 
     /**
@@ -554,7 +572,7 @@ public final class AcpSessionService implements AutoCloseable {
      */
     AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
                       ClientFactory clientFactory) {
-        this(sink, configSupplier, cwd, clientFactory, false, EffortMemory.NONE);
+        this(sink, configSupplier, cwd, clientFactory, false, EffortMemory.NONE, ModeMemory.NONE);
     }
 
     /**
@@ -568,7 +586,22 @@ public final class AcpSessionService implements AutoCloseable {
      */
     AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
                       ClientFactory clientFactory, EffortMemory effortMemory) {
-        this(sink, configSupplier, cwd, clientFactory, false, effortMemory);
+        this(sink, configSupplier, cwd, clientFactory, false, effortMemory, ModeMemory.NONE);
+    }
+
+    /**
+     * 测试构造：带思考强度与权限模式记忆。
+     *
+     * @param sink           事件出口
+     * @param configSupplier 配置来源
+     * @param cwd            工作目录
+     * @param clientFactory  客户端工厂
+     * @param effortMemory   思考强度记忆
+     * @param modeMemory     权限模式记忆
+     */
+    AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
+                      ClientFactory clientFactory, EffortMemory effortMemory, ModeMemory modeMemory) {
+        this(sink, configSupplier, cwd, clientFactory, false, effortMemory, modeMemory);
     }
 
     /**
@@ -580,15 +613,18 @@ public final class AcpSessionService implements AutoCloseable {
      * @param clientFactory  客户端工厂
      * @param checkCommand   是否校验命令可执行
      * @param effortMemory   思考强度记忆
+     * @param modeMemory     权限模式记忆
      */
     private AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
-                              ClientFactory clientFactory, boolean checkCommand, EffortMemory effortMemory) {
+                              ClientFactory clientFactory, boolean checkCommand, EffortMemory effortMemory,
+                              ModeMemory modeMemory) {
         this.sink = Objects.requireNonNull(sink, "sink");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
         this.cwd = Objects.requireNonNull(cwd, "cwd");
         this.clientFactory = Objects.requireNonNull(clientFactory, "clientFactory");
         this.checkCommand = checkCommand;
         this.effortMemory = effortMemory == null ? EffortMemory.NONE : effortMemory;
+        this.modeMemory = modeMemory == null ? ModeMemory.NONE : modeMemory;
     }
 
     /**
@@ -673,18 +709,21 @@ public final class AcpSessionService implements AutoCloseable {
             String id;
             long epoch;
             AcpModeState before;
+            String agentId;
             synchronized (lock) {
                 if (closed.get() || version != preparationVersion.get()) return;
                 current = client;
                 id = sessionId;
                 epoch = clientEpoch;
                 before = modeState;
+                agentId = resolvedAgentId;
             }
             if (current == null || id == null || before.modes().stream().noneMatch(mode -> mode.id().equals(modeId))) {
                 emit(optionsEvent());
                 return;
             }
             boolean failed = false;
+            boolean remember = false;
             try {
                 JsonNode options = null;
                 if (before.configId().isEmpty()) {
@@ -699,14 +738,18 @@ public final class AcpSessionService implements AutoCloseable {
                     if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
                     if (modeState == before && options != null) {
                         applyConfigOptions(options, null);
+                        remember = true;
                     } else if (modeState == before) {
                         modeState = before.withCurrent(modeId);
+                        remember = modeId.equals(modeState.current());
                     }
                 }
             } catch (RuntimeException e) {
                 failed = true;
                 AppLog.warn(LogChannel.ACP, "session_mode_change_failed type={0}", e.getClass().getSimpleName());
             }
+            // 记住用户成功切换的权限模式：部分 Agent 恢复会话时会把模式重置为默认值。
+            if (remember) modeMemory.remember(agentId, modeId);
             if (!closed.get() && version == preparationVersion.get()) {
                 emit(optionsEvent());
                 if (failed) emit(new Event.ModeChangeFailed());
@@ -802,11 +845,46 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * 新会话或模型切换后补写上次确认的思考强度。
+     * 恢复会话后补写记忆的权限模式。
+     *
+     * <p>只在 Agent 仍声明该模式且与当前值不同时发一次 RPC；失败只记 WARN，
+     * 不影响历史会话本身。</p>
+     *
+     * @param target          协议客户端
+     * @param targetSessionId 会话 id
+     * @param options         当前 configOptions
+     * @return 更新后的 configOptions；未写回或失败时返回入参
+     */
+    private JsonNode applyRememberedMode(AcpClient target, String targetSessionId, JsonNode options) {
+        if (target == null || targetSessionId == null || options == null || !options.isArray()) return options;
+        AcpModeState mode = AcpModeState.parse(options, null);
+        if (mode.configId().isEmpty() || mode.modes().isEmpty()) return options;
+        String remembered = modeMemory.find(resolvedAgentId);
+        if (remembered.isBlank() || remembered.equals(mode.current())
+                || mode.modes().stream().noneMatch(item -> item.id().equals(remembered))) {
+            return options;
+        }
+        try {
+            JsonNode updated = target.setConfigOption(targetSessionId, mode.configId(), remembered);
+            if (updated != null && updated.isArray()) {
+                AppLog.info(LogChannel.ACP, "session_mode_restored value={0}", remembered);
+                return updated;
+            }
+        } catch (RuntimeException e) {
+            AppLog.warn(LogChannel.ACP, "session_mode_restore_failed type={0}",
+                    e.getClass().getSimpleName());
+        }
+        return options;
+    }
+
+    /**
+     * 新会话 / 模型切换 / 恢复历史后补写上次确认的思考强度。
      *
      * <p>
      * 只在 Agent 仍声明该档位且与当前值不同时发一次 RPC；失败只记 WARN，
-     * 不影响会话创建或模型切换本身。{@code session/load} 不调用本方法。
+     * 不影响会话创建或模型切换本身。部分 Agent（如 CodeBuddy）在 {@code session/load}
+     * 时把档位重置为默认值，因此恢复路径也要调用本方法；Agent 已保留正确档位时
+     * 这里因值相同而跳过 RPC。
      * </p>
      *
      * @param target          协议客户端
@@ -1255,10 +1333,15 @@ public final class AcpSessionService implements AutoCloseable {
             }
             AppLog.info(LogChannel.ACP, "session_service_load_start sessionId={0}", targetId);
             AcpSession loaded = client.loadSession(targetId, cwd);
+            // 部分 Agent（如 CodeBuddy）在 session/load 时把权限模式 / 思考强度重置为默认值。
+            // 只要 Agent 仍声明该选项，就按记忆补写用户上次确认的值，避免恢复后芯片回落默认。
+            JsonNode options = loaded.configOptions();
+            options = applyRememberedMode(client, targetId, options);
+            options = applyRememberedEffort(client, targetId, options);
             synchronized (lock) {
                 sessionId = targetId;
                 sessionNeedsRestore = false;
-                applyConfigOptions(loaded.configOptions(), loaded.modes());
+                applyConfigOptions(options, loaded.modes());
             }
             emit(optionsEvent());
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);

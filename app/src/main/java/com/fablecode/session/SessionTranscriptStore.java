@@ -543,10 +543,17 @@ public final class SessionTranscriptStore {
             }
         }
 
-        /** 读取工具状态。 */
+        /**
+         * 读取工具状态。
+         *
+         * <p>快照是落盘那一刻的静止画面：恢复时不可能还有真正在跑的工具。历史快照里残留的
+         * {@code QUEUED} / {@code RUNNING} / {@code WAITING_APPROVAL} 必须收敛为取消态，否则
+         * 恢复后行内扫光会永久扫描（会话已经不在运行，也不会再有终态补发）。</p>
+         */
         private static ToolState state(String value) {
             try {
-                return value == null ? ToolState.COMPLETED : ToolState.valueOf(value);
+                ToolState parsed = value == null ? ToolState.COMPLETED : ToolState.valueOf(value);
+                return parsed.isActive() ? ToolState.CANCELLED : parsed;
             } catch (IllegalArgumentException e) {
                 return ToolState.COMPLETED;
             }

@@ -47,8 +47,14 @@ public final class GitPanelView extends VBox {
       com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_COMMIT),
           com.fableui.ui.components.FButton.Variant.DEFAULT);
 
-  /** 同步计数（git-top 右侧）。 */
-  private final Label sync = new Label();
+  /** 落后提交数（需要拉取）。 */
+  private final Label syncBehind = new Label();
+
+  /** 领先提交数（待推送）。 */
+  private final Label syncAhead = new Label();
+
+  /** 同步计数容器：落后↓ 领先↑。 */
+  private final FFlex sync = FFlex.row().gap(8).align(FFlex.Align.CENTER);
 
   /** git-top 里的当前分支。 */
   private final Label topName = new Label();
@@ -114,7 +120,17 @@ public final class GitPanelView extends VBox {
     // 内容比视口窄时行仍撑满视口（分组标题的悬停底色要满宽）
     body.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
         () -> bodyScroll.getViewportBounds().getWidth(), bodyScroll.viewportBoundsProperty()));
-    getChildren().addAll(top, bodyScroll, commitSection, error);
+    // 分支摘要挂在面板头部（FSidePanel.leading），不再占内容区第一行。
+    getChildren().addAll(bodyScroll, commitSection, error);
+  }
+
+  /**
+   * 头部左侧的分支摘要节点（由 {@code Workbench} 提升到右栏 head）。
+   *
+   * @return 分支摘要节点
+   */
+  public Node branchSummary() {
+    return top;
   }
 
   /**
@@ -202,9 +218,23 @@ public final class GitPanelView extends VBox {
   private Node buildTop() {
     topName.setId("gitTopName");
     topName.getStyleClass().add("fx-git-top-name");
+    // 分支名先让位：面板变窄时先省略它，同步计数保持可见。
+    topName.setMinWidth(0);
     FFlex.setGrow(topName, 1);
-    // 原型 .git-top .sync：等宽 11px、text-3；不挂样式类会落到 Label 默认深色
+
+    syncBehind.getStyleClass().addAll("fx-git-sync-count", "fx-git-sync-zero");
+    syncAhead.getStyleClass().addAll("fx-git-sync-count", "fx-git-sync-zero");
     sync.getStyleClass().add("fx-git-sync");
+
+    FFlex behindGroup = FFlex.row().gap(2).align(FFlex.Align.CENTER);
+    behindGroup.add(syncBehind, LucideIcon.create(LucideIcon.Glyph.ARROW_DOWN, 12,
+            "fx-git-sync-arrow"));
+    FFlex aheadGroup = FFlex.row().gap(2).align(FFlex.Align.CENTER);
+    aheadGroup.add(syncAhead, LucideIcon.create(LucideIcon.Glyph.ARROW_UP, 12,
+            "fx-git-sync-arrow"));
+    sync.add(behindGroup, aheadGroup);
+    FFlex.setShrink(sync, 0);
+
     FFlex top = FFlex.row().gap(7).align(FFlex.Align.CENTER);
     top.add(LucideIcon.create(LucideIcon.Glyph.GIT, 15, "fx-git-top-icon"), topName, sync);
     top.getStyleClass().add("fx-git-top");
@@ -220,7 +250,12 @@ public final class GitPanelView extends VBox {
     snapshot = value;
     String branch = value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO) : value.branch();
     topName.setText(branch);
-    sync.setText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
+    syncBehind.setText(Integer.toString(value.behind()));
+    syncAhead.setText(Integer.toString(value.ahead()));
+    applySyncTone(syncBehind, value.behind(), "fx-git-sync-behind");
+    applySyncTone(syncAhead, value.ahead(), "fx-git-sync-ahead");
+    // 完整同步文案只进无障碍名（箭头用图标渲染，不再拼成一段文字）。
+    sync.setAccessibleText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
 
     body.getChildren().clear();
     fileRows.clear();
@@ -246,6 +281,18 @@ public final class GitPanelView extends VBox {
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNTRACKED), value.untracked(), "untracked");
     // 刷新后按路径恢复选中；文件已被移出变更集时自然清空。
     applySelection();
+  }
+
+  /**
+   * 同步计数配色：有数量时按方向着色，为 0 时淡化。
+   *
+   * @param label       计数标签
+   * @param count       数量
+   * @param activeClass 非零时的样式类（落后 warning / 领先 success）
+   */
+  private static void applySyncTone(Label label, int count, String activeClass) {
+    label.getStyleClass().removeAll("fx-git-sync-behind", "fx-git-sync-ahead", "fx-git-sync-zero");
+    label.getStyleClass().add(count > 0 ? activeClass : "fx-git-sync-zero");
   }
 
   /**

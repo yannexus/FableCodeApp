@@ -158,6 +158,26 @@ final class ToolCallEntry {
     }
 
     /**
+     * 把仍在排队 / 运行 / 等待审批的调用强制落到取消态。
+     *
+     * <p>回合被用户取消（Stop / 立即发送插队）后，协议可能不再为在途工具补发终态；
+     * 若不在这里收口，行内扫光会一直转下去。已处于终态的行不受影响。</p>
+     *
+     * @param now 结束时间
+     * @return true 表示本次确实从活跃态改为取消
+     */
+    boolean cancelIfActive(Instant now) {
+        if (!state.isActive()) {
+            return false;
+        }
+        state = ToolState.CANCELLED;
+        statusKey = null;
+        markEnded(now);
+        activity = null;
+        return true;
+    }
+
+    /**
      * 合并后的展示模型。
      *
      * @return 工具活动

@@ -1512,8 +1512,9 @@ public final class Workbench extends StackPane {
     leftPanel.setUserData(PANEL_WORKSPACE);
 
     // 右栏不设标题行：面板由活动栏的 Git 图标唯一标识，重复面板名没有信息量。
-    // 头部只保留工具按钮组（Fetch / Pull / Merge / Commit / Push / Refresh）。
+    // 头部左侧承载当前分支与同步计数（不再占内容区一行），右侧是工具按钮组。
     rightPanel.setContent(gitPanel);
+    rightPanel.leading().getChildren().add(gitPanel.branchSummary());
     gitPanel.setOnCommit(message -> performGitOperation("commit", message));
     gitFetchTool = panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
         () -> performGitOperation("fetch", ""));
