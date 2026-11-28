@@ -13,6 +13,18 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-28 · 会话级选择记录（HB-080：恢复时模型 / Effort / 权限列表丢失）
+
+- [x] 诊断先行：`AcpSessionService.logConfigOptionsShape` 在 `session/load` 前后各打一条 `config_options_shape`（每个配置项的 id / category / type / 选项数 / currentValue）。
+- [x] 设计先行：`docs/DESIGN.md` §6.4 / §6.5 改为「选中值与列表按会话 id 记录，恢复以会话记录为准、Agent 声明为校验，settings 记忆降级为新建默认值与老数据兜底」；`.mem/DOC-REVISIONS.md` 留档；`docs/HARD-BUGS.md` HB-080。
+- [x] 存储：新增 `app/.../session/SessionSelection.java` 与 `SessionSelectionStore.java`，落 `data/sessions/<sha256>.selection.json`；空记录不落盘，缺失 / 损坏 / 版本不符回退空记录。
+- [x] 恢复：`applySessionSelection`（模型 → 档位 → 模式，逐个校验 Agent 仍声明）、`applySelectionFallback`（Agent 零声明时用会话列表兜底）、`applyRestoredSelection`（会话记录优先，缺失才用 settings 记忆）；`runRestore` 与 `ensureStarted` 恢复分支共用。
+- [x] 回写：`rememberSelection` 在新建会话、`selectModel`、`selectThoughtLevel`、`selectMode` 成功后各调一次。
+- [x] 回归：`AcpSessionServiceTest` 29 项（新增 2 条）、`SessionSelectionStoreTest` 4 项；全量 496 项 0 失败。
+- [ ] 真机验证：CodeBuddy 改模型 / 改档位 / 改模式后关闭再恢复，三枚芯片是否回到该会话的值；对照日志 `config_options_shape` 确认 `items=0` 场景被兜底命中。
+- [ ] 待确认：列表兜底会展示上次见到的选项，Agent 已下线的模型仍可能显示（选中失败就地报错）；是否需要给兜底列表打「可能过期」标记或定期清理。
+- [ ] 后续：`selection.json` 不随会话删除清理，会话量大时需要与正文快照一起做回收。
+
 ## 2026-11-28 · Git 面板头部显示分支与同步计数
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §8.1 改为「头部左侧分支名 + 同步计数，右侧工具组」，同步按方向着色、数字大一档、工具缩到 24px；原型 HTML/CSS 同步；`.mem/DOC-REVISIONS.md` 留档。

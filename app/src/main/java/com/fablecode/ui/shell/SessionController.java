@@ -11,6 +11,7 @@ import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogRedactor;
 import com.fablecode.runtime.AppPaths;
+import com.fablecode.session.SessionSelectionStore;
 import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.conversation.ApprovalDecision;
@@ -326,6 +327,7 @@ final class SessionController {
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
                 new SettingsEffortMemory(),
                 new SettingsModeMemory(),
+                new SessionSelectionStore(new ObjectMapper(), AppPaths.sessionTranscriptsDirectory()),
                 () -> SettingsRuntime.current().commandRunner());
         this.promptSender = service::send;
         pane.setOnSend(this::send);

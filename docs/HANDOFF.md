@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 会话级选择记录：模型 / Effort / 权限列表在恢复时不再丢（2026-11-28，HB-080）
+
+- 现象：HB-079 的补写上线后仍不正常——恢复 CodeBuddy 历史会话时不是「值回到默认」，而是模型 / Effort / 权限三枚芯片的**列表整体为空**。
+- 根因：补写只在「Agent 仍声明该项」时才生效（`modes().isEmpty()` / `levels().isEmpty()` 早退），所以记忆值救不了列表；Effort 记忆按「Agent + 模型」存，而模型本身没有记忆，模型一被重置，查表 key 就错；另外 per-Agent 记忆是「上次使用」语义，恢复会话 A 会拿到会话 B 的值。
+- 实现：新增 `SessionSelection` / `SessionSelectionStore`，按会话 id 存到 `data/sessions/<sha256>.selection.json`（与正文快照同目录同哈希、独立文件——正文快照在无正文时不写盘，混存会丢配置）。`AcpSessionService` 新增 `applySessionSelection`（模型 → 档位 → 模式，各自要求 Agent 仍声明）、`applySelectionFallback`（Agent 零声明时用会话列表兜底）、`rememberSelection`（新建会话与三种切换成功后回写）；`applyRestoredSelection` 统一「会话记录优先、缺失才退回 settings 记忆」。`runRestore` 与 `ensureStarted` 的恢复分支共用这套规则。
+- 诊断：`config_options_shape` 日志在 `session/load` 前后各打一条结构摘要（`id[category]:type=选项数@currentValue`），下次再出问题可直接看是哪一类被 Agent 省略。
+- 验证：`AcpSessionServiceTest` 29 项（新增会话记录压过跨会话记忆、Agent 零声明时列表兜底）、`SessionSelectionStoreTest` 4 项；全量 496 项 0 失败。
+- 下一步：真机用 CodeBuddy 走一遍「改模型 / 改档位 / 改模式 → 关闭 → 重新打开」，确认三枚芯片都回到该会话的值，并检查日志里 `config_options_shape` 的 `items=0` 场景是否真被兜底命中。
+- 风险：列表兜底展示的是上次见到的选项，Agent 若已下线某个模型，界面上仍可能看到它（选中会失败并就地报错）；会话选择文件不做清理，随会话数增长（每份几百字节）。未提交 / 未推送。
+
 ## Git 面板头部显示分支与同步计数（2026-11-28）
 
 - 当前状态：右栏 Git 面板的分支名与 `落后↓ / 领先↑` 计数移到 40 高面板头部左侧，与右侧工具按钮同一行；内容区不再有独立的分支摘要行。同步数字按方向着色（落后 warning / 领先 success，0 淡化），12px 比 11px 箭头大一档；六个工具按钮为让位由 28 缩到 24px 纯图标，分支名过长省略并可 tooltip 看全名。

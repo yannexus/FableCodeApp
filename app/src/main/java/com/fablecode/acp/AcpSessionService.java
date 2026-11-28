@@ -14,6 +14,8 @@ import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
 import com.fablecode.session.SessionMode;
+import com.fablecode.session.SessionSelection;
+import com.fablecode.session.SessionSelectionStore;
 import com.fablecode.session.SessionThoughtLevel;
 
 import java.io.IOException;
@@ -470,6 +472,9 @@ public final class AcpSessionService implements AutoCloseable {
     /** 权限模式跨会话记忆；测试默认不记忆。 */
     private final ModeMemory modeMemory;
 
+    /** 会话级选择存储（这个会话自己的模型 / 档位 / 模式）；null 表示不持久化。 */
+    private final SessionSelectionStore selectionStore;
+
     /** 预加载的空会话只在首次真正发送时上报活动，后续发送不重复改标题。 */
     private boolean preparedSessionUnannounced;
 
@@ -551,6 +556,27 @@ public final class AcpSessionService implements AutoCloseable {
      */
     public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory,
                              ModeMemory modeMemory, Supplier<String> commandRunner) {
+        this(sink, cwd, effortMemory, modeMemory, null, commandRunner);
+    }
+
+    /**
+     * 生产构造：额外带会话级选择存储。
+     *
+     * <p>
+     * 会话级选择（这个会话自己用的模型 / 档位 / 模式）与跨会话记忆（上次用过的值）
+     * 是两件事：恢复历史会话必须用前者，新建会话才用后者兜底。
+     * </p>
+     *
+     * @param sink           事件出口
+     * @param cwd            工作目录
+     * @param effortMemory   思考强度跨会话记忆
+     * @param modeMemory     权限模式跨会话记忆
+     * @param selectionStore 会话级选择存储；null 表示不持久化
+     * @param commandRunner  命令行解释器来源；返回空串表示用平台默认
+     */
+    public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory,
+                             ModeMemory modeMemory, SessionSelectionStore selectionStore,
+                             Supplier<String> commandRunner) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
                 cwd.toAbsolutePath().normalize(),
@@ -559,7 +585,8 @@ public final class AcpSessionService implements AutoCloseable {
                                 stderr, commandRunner == null ? "" : commandRunner.get()),
                 true,
                 effortMemory == null ? EffortMemory.NONE : effortMemory,
-                modeMemory == null ? ModeMemory.NONE : modeMemory);
+                modeMemory == null ? ModeMemory.NONE : modeMemory,
+                selectionStore);
     }
 
     /**
@@ -618,6 +645,24 @@ public final class AcpSessionService implements AutoCloseable {
     private AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
                               ClientFactory clientFactory, boolean checkCommand, EffortMemory effortMemory,
                               ModeMemory modeMemory) {
+        this(sink, configSupplier, cwd, clientFactory, checkCommand, effortMemory, modeMemory, null);
+    }
+
+    /**
+     * 全参构造：额外注入会话级选择存储。
+     *
+     * @param sink           事件出口
+     * @param configSupplier 配置来源
+     * @param cwd            工作目录
+     * @param clientFactory  客户端工厂
+     * @param checkCommand   是否校验命令可执行
+     * @param effortMemory   思考强度记忆
+     * @param modeMemory     权限模式记忆
+     * @param selectionStore 会话级选择存储；null 表示不持久化
+     */
+    AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
+                      ClientFactory clientFactory, boolean checkCommand, EffortMemory effortMemory,
+                      ModeMemory modeMemory, SessionSelectionStore selectionStore) {
         this.sink = Objects.requireNonNull(sink, "sink");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
         this.cwd = Objects.requireNonNull(cwd, "cwd");
@@ -625,6 +670,7 @@ public final class AcpSessionService implements AutoCloseable {
         this.checkCommand = checkCommand;
         this.effortMemory = effortMemory == null ? EffortMemory.NONE : effortMemory;
         this.modeMemory = modeMemory == null ? ModeMemory.NONE : modeMemory;
+        this.selectionStore = selectionStore;
     }
 
     /**
@@ -672,14 +718,12 @@ public final class AcpSessionService implements AutoCloseable {
         worker.execute(() -> {
             if (version != preparationVersion.get() || !modelOptions.models().contains(model)) return;
             AcpModeState before;
+            String targetSession;
             synchronized (lock) {
                 before = modeState;
+                targetSession = sessionId;
             }
             try {
-                String targetSession;
-                synchronized (lock) {
-                    targetSession = sessionId;
-                }
                 JsonNode options = client.setConfigOption(targetSession, modelConfigId, model);
                 // 模型切换会重建思考强度选项；用上次记忆补写，Agent 未声明的模型保持不变。
                 options = applyRememberedEffort(client, targetSession, options);
@@ -694,6 +738,7 @@ public final class AcpSessionService implements AutoCloseable {
             } catch (RuntimeException e) {
                 AppLog.warn(LogChannel.ACP, "session_model_change_failed type={0}", e.getClass().getSimpleName());
             }
+            rememberSelection(targetSession);
             if (version == preparationVersion.get()) emit(optionsEvent());
         });
     }
@@ -750,6 +795,7 @@ public final class AcpSessionService implements AutoCloseable {
             }
             // 记住用户成功切换的权限模式：部分 Agent 恢复会话时会把模式重置为默认值。
             if (remember) modeMemory.remember(agentId, modeId);
+            if (remember) rememberSelection(id);
             if (!closed.get() && version == preparationVersion.get()) {
                 emit(optionsEvent());
                 if (failed) emit(new Event.ModeChangeFailed());
@@ -815,6 +861,7 @@ public final class AcpSessionService implements AutoCloseable {
                 AppLog.warn(LogChannel.ACP, "session_effort_change_failed type={0}", e.getClass().getSimpleName());
             }
             if (remember) effortMemory.remember(agentId, model, value);
+            if (remember) rememberSelection(id);
             if (!closed.get() && version == preparationVersion.get()) {
                 emit(optionsEvent());
                 if (failed) emit(new Event.EffortChangeFailed());
@@ -842,6 +889,218 @@ public final class AcpSessionService implements AutoCloseable {
         modelConfigId = modelConfigId(options);
         thoughtLevelState = AcpThoughtLevelState.parse(options);
         modeState = AcpModeState.parse(options, legacyModes);
+    }
+
+    /**
+     * 读取某个会话记住的选择；没有存储或没有记录时返回空记录。
+     *
+     * @param sessionId 会话 id
+     * @return 选择
+     */
+    private SessionSelection loadSelection(String sessionId) {
+        return selectionStore == null ? SessionSelection.EMPTY : selectionStore.load(sessionId);
+    }
+
+    /**
+     * 恢复历史会话时的配置补写：会话记录优先，缺失类别退回跨会话记忆。
+     *
+     * @param target    协议客户端
+     * @param sessionId 会话 id
+     * @param options   当前 configOptions
+     * @param local     会话记住的选择
+     * @return 更新后的 configOptions
+     */
+    private JsonNode applyRestoredSelection(AcpClient target, String sessionId, JsonNode options,
+                                            SessionSelection local) {
+        JsonNode current = applySessionSelection(target, sessionId, options, local);
+        // 会话没记录该类别时才用跨会话记忆（老数据兼容：升级前保存的会话没有选择文件）。
+        if (local.mode().isBlank()) {
+            current = applyRememberedMode(target, sessionId, current);
+        }
+        if (local.effort().isBlank()) {
+            current = applyRememberedEffort(target, sessionId, current);
+        }
+        return current;
+    }
+
+    /**
+     * 按「这个会话自己的选择」补写模型 / 思考强度 / 权限模式。
+     *
+     * <p>
+     * 顺序固定为 模型 → 思考强度 → 权限模式：模型切换会重建思考强度选项，先定模型再补档位
+     * 才不会把档位写进一张即将失效的选项表。每个类别都要求 Agent 仍声明该值，否则跳过
+     * （旧值可能已被 Agent 下线）。
+     * </p>
+     *
+     * @param target   协议客户端
+     * @param sessionId 会话 id
+     * @param options  当前 configOptions
+     * @param local    该会话记住的选择
+     * @return 更新后的 configOptions
+     */
+    private JsonNode applySessionSelection(AcpClient target, String sessionId, JsonNode options,
+                                           SessionSelection local) {
+        if (target == null || sessionId == null || local == null || local.isBlank()) {
+            return options;
+        }
+        JsonNode current = options;
+        // 1) 模型：只接受 Agent 当前声明列表中的值。
+        if (!local.model().isBlank()) {
+            ModelOptions models = parseModelOptions(current);
+            if (models.models().contains(local.model()) && !local.model().equals(models.current())) {
+                JsonNode updated = writeOption(target, sessionId, modelConfigId(current),
+                        local.model(), "session_model_restored");
+                if (updated != null) {
+                    current = updated;
+                }
+            }
+        }
+        // 2) 思考强度：档位列表可能刚被模型切换重建，重新解析。
+        if (!local.effort().isBlank()) {
+            AcpThoughtLevelState effort = AcpThoughtLevelState.parse(current);
+            if (!effort.configId().isEmpty()
+                    && effort.levels().stream().anyMatch(level -> level.value().equals(local.effort()))
+                    && !local.effort().equals(effort.current())) {
+                JsonNode updated = writeOption(target, sessionId, effort.configId(),
+                        local.effort(), "session_effort_restored");
+                if (updated != null) {
+                    current = updated;
+                }
+            }
+        }
+        // 3) 权限模式：与思考强度互不影响，最后补。
+        if (!local.mode().isBlank()) {
+            AcpModeState mode = AcpModeState.parse(current, null);
+            if (!mode.configId().isEmpty()
+                    && mode.modes().stream().anyMatch(item -> item.id().equals(local.mode()))
+                    && !local.mode().equals(mode.current())) {
+                JsonNode updated = writeOption(target, sessionId, mode.configId(),
+                        local.mode(), "session_mode_restored");
+                if (updated != null) {
+                    current = updated;
+                }
+            }
+        }
+        return current;
+    }
+
+    /**
+     * 写一个配置项并返回新的 configOptions；失败只记 WARN 并返回 {@code null}。
+     *
+     * @param target    协议客户端
+     * @param sessionId 会话 id
+     * @param configId  配置项 id
+     * @param value     目标值
+     * @param logKey    成功日志 key
+     * @return 新的 configOptions；未写成功时为 {@code null}
+     */
+    private JsonNode writeOption(AcpClient target, String sessionId, String configId,
+                                 String value, String logKey) {
+        if (configId == null || configId.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode updated = target.setConfigOption(sessionId, configId, value);
+            if (updated != null && updated.isArray()) {
+                AppLog.info(LogChannel.ACP, logKey + " value={0}", value);
+                return updated;
+            }
+        } catch (RuntimeException e) {
+            AppLog.warn(LogChannel.ACP, logKey + "_failed type={0}", e.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    /**
+     * 用会话上次见到的列表补齐 Agent 没有声明的类别（必须在持锁时调用）。
+     *
+     * <p>
+     * 只在 Agent 完全没声明某类配置时兜底：一旦 Agent 给了列表就以 Agent 为准，
+     * 不合并、不追加，避免把已下线的选项留在界面上。
+     * </p>
+     *
+     * @param local 会话记住的选择
+     */
+    private void applySelectionFallback(SessionSelection local) {
+        if (local == null || local.isBlank()) {
+            return;
+        }
+        if (modelOptions.models().isEmpty() && !local.models().isEmpty()) {
+            String current = local.models().contains(local.model()) ? local.model() : local.models().get(0);
+            modelOptions = new ModelOptions(local.models(), current);
+            AppLog.info(LogChannel.ACP, "session_selection_fallback category=model size={0}",
+                    local.models().size());
+        }
+        if (thoughtLevelState.levels().isEmpty() && !local.effortLevels().isEmpty()) {
+            thoughtLevelState = new AcpThoughtLevelState(local.effortLevels(), local.effort(), "");
+            AppLog.info(LogChannel.ACP, "session_selection_fallback category=effort size={0}",
+                    local.effortLevels().size());
+        }
+        if (modeState.modes().isEmpty() && !local.modes().isEmpty()) {
+            modeState = new AcpModeState(local.modes(), local.mode(), "");
+            AppLog.info(LogChannel.ACP, "session_selection_fallback category=mode size={0}",
+                    local.modes().size());
+        }
+    }
+
+    /**
+     * 把当前生效的选择与该会话见过的列表写回会话记录。
+     *
+     * <p>写入在 worker 线程完成，不占 UI 线程；会话 id 未知时跳过。</p>
+     *
+     * @param targetSessionId 会话 id
+     */
+    private void rememberSelection(String targetSessionId) {
+        if (selectionStore == null || targetSessionId == null || targetSessionId.isBlank()) {
+            return;
+        }
+        SessionSelection snapshot;
+        synchronized (lock) {
+            snapshot = new SessionSelection(modelOptions.current(), modelOptions.models(),
+                    thoughtLevelState.current(), thoughtLevelState.levels(),
+                    modeState.current(), modeState.modes());
+        }
+        selectionStore.save(targetSessionId, snapshot);
+    }
+
+    /**
+     * 记录一份 configOptions 的结构摘要，用于诊断「恢复后列表为空」这类问题。
+     *
+     * <p>只记结构不记内容：每个配置项的 id / category / type / 选项数量 / 当前值。
+     * 这样能直接看出是哪一类（模型 / 思考强度 / 权限模式）在 {@code session/load} 里
+     * 根本没被 Agent 声明，而不是靠界面现象反推。</p>
+     *
+     * @param phase     阶段标记（load / load_applied / new）
+     * @param sessionId 会话 id
+     * @param options   原始配置选项
+     */
+    private void logConfigOptionsShape(String phase, String sessionId, JsonNode options) {
+        if (options == null || !options.isArray()) {
+            AppLog.info(LogChannel.ACP, "config_options_shape phase={0} sessionId={1} shape={2}",
+                    phase, sessionId, options == null ? "null" : options.getNodeType().toString());
+            return;
+        }
+        StringBuilder summary = new StringBuilder();
+        for (JsonNode option : options) {
+            if (summary.length() > 0) {
+                summary.append(' ');
+            }
+            int count = 0;
+            JsonNode values = option.path("options");
+            if (values.isArray()) {
+                for (JsonNode value : values) {
+                    count += value.has("group") && value.path("options").isArray()
+                            ? value.path("options").size() : 1;
+                }
+            }
+            summary.append(option.path("id").asText(""))
+                    .append('[').append(option.path("category").asText("-")).append(']')
+                    .append(':').append(option.path("type").asText("-"))
+                    .append('=').append(count)
+                    .append('@').append(option.path("currentValue").asText(""));
+        }
+        AppLog.info(LogChannel.ACP, "config_options_shape phase={0} sessionId={1} items={2} detail={3}",
+                phase, sessionId, options.size(), summary.toString());
     }
 
     /**
@@ -1333,16 +1592,22 @@ public final class AcpSessionService implements AutoCloseable {
             }
             AppLog.info(LogChannel.ACP, "session_service_load_start sessionId={0}", targetId);
             AcpSession loaded = client.loadSession(targetId, cwd);
-            // 部分 Agent（如 CodeBuddy）在 session/load 时把权限模式 / 思考强度重置为默认值。
-            // 只要 Agent 仍声明该选项，就按记忆补写用户上次确认的值，避免恢复后芯片回落默认。
+            // 部分 Agent（如 CodeBuddy）在 session/load 时把权限模式 / 思考强度重置为默认值，
+            // 有的甚至整类配置项都不返回。先按「这个会话自己的选择」补写：
+            // 恢复历史会话要回到它当时的值，而不是另一个会话最后用过的值。
             JsonNode options = loaded.configOptions();
-            options = applyRememberedMode(client, targetId, options);
-            options = applyRememberedEffort(client, targetId, options);
+            logConfigOptionsShape("load", targetId, options);
+            SessionSelection local = loadSelection(targetId);
+            options = applyRestoredSelection(client, targetId, options, local);
+            logConfigOptionsShape("load_applied", targetId, options);
             synchronized (lock) {
                 sessionId = targetId;
                 sessionNeedsRestore = false;
                 applyConfigOptions(options, loaded.modes());
+                // Agent 没声明某类配置时用会话上次见到的列表兜底，避免芯片整体消失。
+                applySelectionFallback(local);
             }
+            rememberSelection(targetId);
             emit(optionsEvent());
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
             emit(new Event.HistoryLoaded(targetId));
@@ -1492,17 +1757,26 @@ public final class AcpSessionService implements AutoCloseable {
         }
         try {
             AcpSession session = restoreId == null ? current.newSession(cwd) : current.loadSession(restoreId, cwd);
-            // 只在新建会话时补写上次档位；恢复历史以 Agent 保存的会话状态为准。
-            JsonNode options = restoreId == null
-                    ? applyRememberedEffort(current, session.sessionId(), session.configOptions())
-                    : session.configOptions();
+            JsonNode options;
+            SessionSelection local = SessionSelection.EMPTY;
+            if (restoreId == null) {
+                // 新建会话：按跨会话记忆补写上次档位。
+                options = applyRememberedEffort(current, session.sessionId(), session.configOptions());
+            } else {
+                // 恢复历史：先按会话自身记录补写，再退回跨会话记忆（与 runRestore 同一套规则）。
+                local = loadSelection(session.sessionId());
+                options = applyRestoredSelection(current, session.sessionId(), session.configOptions(), local);
+            }
             synchronized (lock) {
                 checkLifecycle();
                 if (client != current) throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, null);
                 sessionId = session.sessionId();
                 sessionNeedsRestore = false;
                 applyConfigOptions(options, session.modes());
+                applySelectionFallback(local);
             }
+            // 新会话一建立就把当前选择记下来，之后恢复这个会话才有本地的值可用。
+            rememberSelection(session.sessionId());
             if (publishModels) emit(optionsEvent());
         } catch (StartFailure e) {
             discardClient(current, restoreId != null);

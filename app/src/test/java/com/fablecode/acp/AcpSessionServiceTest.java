@@ -10,6 +10,7 @@ import com.fablecode.session.SessionThoughtLevel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -42,6 +43,10 @@ class AcpSessionServiceTest {
 
     /** JSON 解析器。 */
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** 单个用例的临时目录：会话级选择存储写到这里，不污染真实 app home。 */
+    @TempDir
+    Path tempDir;
 
     /** 收集服务事件。 */
     private final BlockingQueue<AcpSessionService.Event> events = new LinkedBlockingQueue<>();
@@ -367,6 +372,117 @@ class AcpSessionServiceTest {
         assertNotNull(models, "restore should publish models");
         assertEquals("implement", models.currentMode());
         assertEquals("max", models.currentThoughtLevel());
+    }
+
+    /**
+     * 会话自己记住的模型 / 档位 / 模式优先于跨会话记忆。
+     *
+     * <p>恢复历史会话要回到它当时的值，不能用「上次在别的会话里用过」的值覆盖。</p>
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void sessionSelectionWinsOverCrossSessionMemory() throws Exception {
+        startConnection();
+        com.fablecode.session.SessionSelectionStore store = new com.fablecode.session.SessionSelectionStore(
+                new com.fasterxml.jackson.databind.ObjectMapper(), tempDir.resolve("sessions"));
+        store.save("sess_old", new com.fablecode.session.SessionSelection(
+                "b", List.of("a", "b"), "high",
+                List.of(new com.fablecode.session.SessionThoughtLevel("low", "Low", ""),
+                        new com.fablecode.session.SessionThoughtLevel("high", "High", "")),
+                "review",
+                List.of(new com.fablecode.session.SessionMode("review", "Review", ""),
+                        new com.fablecode.session.SessionMode("implement", "Implement", ""))));
+        newService(new EffortMemory() {
+            @Override
+            public String find(String agentId, String model) {
+                return "max";
+            }
+
+            @Override
+            public void remember(String agentId, String model, String value) {
+            }
+        }, new ModeMemory() {
+            @Override
+            public String find(String agentId) {
+                return "implement";
+            }
+
+            @Override
+            public void remember(String agentId, String value) {
+            }
+        }, store);
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        respond(request("session/load"), "{\"configOptions\":" + fullConfig("a", "low", "review") + "}");
+
+        // 先补模型：a -> b（会话自己的值），再不是跨会话记忆能决定的东西。
+        JsonNode modelChange = request("session/set_config_option");
+        assertEquals("model", modelChange.at("/params/configId").asText());
+        assertEquals("b", modelChange.at("/params/value").asText());
+        respond(modelChange, "{\"configOptions\":" + fullConfig("b", "low", "review") + "}");
+
+        // 档位用会话记的 high，而不是跨会话记忆的 max。
+        JsonNode effortChange = request("session/set_config_option");
+        assertEquals("effort", effortChange.at("/params/configId").asText());
+        assertEquals("high", effortChange.at("/params/value").asText());
+        respond(effortChange, "{\"configOptions\":" + fullConfig("b", "high", "review") + "}");
+
+        // 模式与会话记的一致（review），不发 RPC；等 HistoryLoaded 收尾。
+        AcpSessionService.Event.Models models = null;
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            if (event instanceof AcpSessionService.Event.Models value) {
+                models = value;
+            }
+        } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
+        assertNotNull(models, "restore should publish models");
+        assertEquals("b", models.current());
+        assertEquals("high", models.currentThoughtLevel());
+        assertEquals("review", models.currentMode());
+    }
+
+    /**
+     * Agent 在 {@code session/load} 里完全不声明某类配置时，用会话上次见到的列表兜底。
+     *
+     * <p>这正是 CodeBuddy 类 Agent 的表现：不给模型 / 档位 / 模式列表，芯片就整体消失。
+     * 有会话记录时至少要能把列表和当前值显示出来。</p>
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void fallsBackToStoredListsWhenAgentDeclaresNothing() throws Exception {
+        startConnection();
+        com.fablecode.session.SessionSelectionStore store = new com.fablecode.session.SessionSelectionStore(
+                new com.fasterxml.jackson.databind.ObjectMapper(), tempDir.resolve("sessions"));
+        store.save("sess_bare", new com.fablecode.session.SessionSelection(
+                "a", List.of("a", "b"), "high",
+                List.of(new com.fablecode.session.SessionThoughtLevel("high", "High", "")),
+                "review",
+                List.of(new com.fablecode.session.SessionMode("review", "Review", ""))));
+        newService(EffortMemory.NONE, ModeMemory.NONE, store);
+
+        service.restore("sess_bare");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        respond(request("session/load"), "{\"configOptions\":[]}");
+
+        AcpSessionService.Event.Models models = null;
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            if (event instanceof AcpSessionService.Event.Models value) {
+                models = value;
+            }
+        } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
+        assertNotNull(models, "restore should publish models");
+        assertEquals(List.of("a", "b"), models.models(), "模型列表应回落到会话记录");
+        assertEquals("a", models.current());
+        assertEquals("high", models.currentThoughtLevel(), "档位应回落到会话记录");
+        assertEquals("review", models.currentMode(), "权限模式应回落到会话记录");
     }
 
     /** Agent 通知先到、RPC 响应仍含旧值时，旧响应不能覆盖已确认的新状态。 */
@@ -976,6 +1092,18 @@ class AcpSessionServiceTest {
      * @param modeMemory   权限模式记忆
      */
     private void newService(EffortMemory effortMemory, ModeMemory modeMemory) {
+        newService(effortMemory, modeMemory, null);
+    }
+
+    /**
+     * 创建带会话级选择存储的被测服务。
+     *
+     * @param effortMemory   思考强度记忆
+     * @param modeMemory     权限模式记忆
+     * @param selectionStore 会话级选择存储；null 表示不持久化
+     */
+    private void newService(EffortMemory effortMemory, ModeMemory modeMemory,
+                            com.fablecode.session.SessionSelectionStore selectionStore) {
         AcpConfig config = new AcpConfig(1, "test", List.of(
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
@@ -985,7 +1113,7 @@ class AcpSessionServiceTest {
                     AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
                     connection.start();
                     return client;
-                }, effortMemory, modeMemory);
+                }, false, effortMemory, modeMemory, selectionStore);
     }
 
     /**

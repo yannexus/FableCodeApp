@@ -1,5 +1,22 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-080 恢复会话后模型 / Effort / 权限列表整体消失（不只是值回落）
+
+- **现象**：HB-079 的补写上线后，用户实测仍不正常——恢复部分 Agent（CodeBuddy）的历史会话时，不是「值回到默认」，而是**列表本身变空**（模型芯片、Effort、Permission Mode 一起没了）。
+- **根因**：HB-079 修的是「值」，而值的补写有两个硬前提，恰好都不成立：
+  1. `applyRememberedMode` / `applyRememberedEffort` 的第一道 guard 是「列表为空就直接返回」（`AcpSessionService` 里 `mode.modes().isEmpty()`、`effort.levels().isEmpty()` 早退）。如果 Agent 在 `session/load` 里根本不声明该类配置项，补写逻辑连门都进不去——**记忆值救不了列表**。
+  2. Effort 记忆的键是「Agent + 模型」，键里的模型取自 `session/load` 返回的 `currentValue`。模型一旦被重置为默认值，查表用的 key 就错了，档位静默丢失；而模型本身**压根没有记忆机制**（全包无 `ModelMemory` / `applyRememberedModel`），模型这条线完全靠 Agent 自己记得。
+  另有一层语义错误：`settings.json` 的 per-Agent 记忆是「上次使用」，恢复会话 A 拿到的是会话 B 最后用的值——这不是恢复，是沿用最近偏好。
+- **诊断**：`runRestore` 增 `config_options_shape` 日志，在 `session/load` 前后各打一条结构摘要（每个配置项的 `id[category]:type=选项数@currentValue`）。只记结构不记内容，能直接看出是哪一类被 Agent 省略。
+- **解法**：把「这个会话当时用的是什么」落成本地记录，与正文快照同目录独立文件 `data/sessions/<sha256>.selection.json`（`SessionSelectionStore` / `SessionSelection`）：
+  - 存选中值 **和** 上次见到的三类列表；
+  - 恢复时按 **模型 → 思考强度 → 权限模式** 顺序补写（模型切换会重建档位选项，顺序反了会把档位写进即将失效的表），每项都要求 Agent 仍声明该值；
+  - 会话没有记录某类别时才退回 `settings.json` 的跨会话记忆（老数据兜底）；
+  - Agent 完全不声明某类配置时用会话记录的列表兜底（`applySelectionFallback`），Agent 一旦给了列表就以 Agent 为准，不合并、不追加；
+  - 新建会话 / 模型切换 / 档位切换 / 模式切换成功后都回写一次（`rememberSelection`）。
+- **验证**：`AcpSessionServiceTest#sessionSelectionWinsOverCrossSessionMemory`（会话记录的值压过 settings 记忆：模型 a→b、档位 high 而非 max、模式一致不发 RPC）、`#fallsBackToStoredListsWhenAgentDeclaresNothing`（`configOptions:[]` 时三类列表与当前值全从会话记录恢复）；新增 `SessionSelectionStoreTest` 4 项（往返、空记录不落盘、缺失 / 损坏 / 版本不符回退、覆盖旧值）；全量 `mvn -o -pl app -am test` 496 项 0 失败。
+- **教训**：「Agent 返回值为准」在 Agent 不返回任何东西时不是保守，是放弃。凡是 UI 必须显示的能力声明，都要能在 Agent 沉默时从本地恢复；但「选中值」属于会话状态、与 Agent 能力声明是两件事，不能用跨会话偏好替代。
+
 ## HB-079 恢复 CodeBuddy 会话后 Effort / Permission Mode 回落默认值
 
 - **类型**：ACP 能力差异 + 过度信任 Agent 的 `session/load` 返回值。

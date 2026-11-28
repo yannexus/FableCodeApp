@@ -394,6 +394,8 @@
 
 ## docs/DESIGN.md
 
+- 2026-11-28（会话级选择记录取代「只靠跨会话记忆恢复」）：§6.4 / §6.5 明确三项配置的选中值与列表按会话 id 写入 `data/sessions/<sha256>.selection.json`，恢复时以会话自身记录为准、Agent 声明为校验，`settings.json` 的 per-Agent 记忆降级为「新建会话默认值 + 老数据兜底」；Agent 完全不声明某类配置时用会话记录的列表兜底。理由：用户实测 CodeBuddy 恢复后模型列表 / effort / 权限列表仍丢，排查发现原方案只在「Agent 仍声明该项」时才补写值，救不了「列表本身没返回」；且 per-Agent 记忆是「上次使用」语义，恢复会话 A 会拿到会话 B 的值。权衡：per-session 文件与正文快照同目录同哈希但独立存放，避免「只有选择没有正文」的会话因正文不写盘而丢配置；列表兜底只在 Agent 零声明时启用，不合并已下线选项；写盘在 worker 线程，读失败回退空记录，均不得阻断恢复。
+
 - 2026-11-28（恢复补写权限模式 / 思考强度；取消与恢复的工具终态收敛）：§6.4 增加权限模式按 Agent 记忆（`settings.json` 最多 32 条），恢复时若 Agent 仍声明且当前值不同则补写；§6.5 把思考强度补写扩展到恢复历史（Agent 已保留相同值则跳过 RPC）。理由：部分 Agent（CodeBuddy）在 `session/load` 把 `thought_level` / `mode` 重置为默认值，恢复后芯片回落。权衡：恢复不再无条件信任 Agent 返回值，而是「Agent 值优先、缺省或不同时用记忆补齐」；跨会话记忆是「上次使用」语义，不保证恢复出某个历史会话当时的档位。另：本地快照中的 `QUEUED` / `RUNNING` / `WAITING_APPROVAL` 工具在读取时收敛为 `CANCELLED`（快照是静止画面，不会再有终态补发），取消回合时控制器也把活跃工具本地收口，避免扫光永久运行。
 
 - 2026-11-27（历史会话 Agent 不可用 / runner Save 语义）：§6.3「会话连接与预加载」补恢复时记录 Agent 已删除 / 禁用的情况——不建立 `session/load`，只走本地快照展示，等用户手选当前启用 Agent 后才可继续；无快照时直接落空闲态。§9.2 补 `commandRunner` 的编辑遵循 Agents 页草稿语义（Browse / Clear 只改草稿，Save changes 才落盘，Cancel 回滚）。理由与权衡同 UI_DESIGN 同日条目：ACP 会话与 Agent 绑定，换 Agent 无法复用旧上下文；设置页统一 Save / Cancel 语义。

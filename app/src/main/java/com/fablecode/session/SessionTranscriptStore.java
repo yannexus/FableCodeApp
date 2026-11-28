@@ -216,7 +216,16 @@ public final class SessionTranscriptStore {
      * @param value 会话 ID
      * @return 摘要
      */
-    private static String hash(String value) {
+    /**
+     * 会话 ID 的 SHA-256 十六进制摘要。
+     *
+     * <p>包内可见：{@link SessionSelectionStore} 用同一套命名规则把选择写到同目录，
+     * 保证两个文件一一对应、不会因为哈希算法不一致而错位。</p>
+     *
+     * @param value 会话 ID
+     * @return 摘要
+     */
+    static String hash(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
