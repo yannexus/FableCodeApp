@@ -56,8 +56,11 @@ public final class GitPanelView extends VBox {
   /** 同步计数容器：落后↓ 领先↑。 */
   private final FFlex sync = FFlex.row().gap(8).align(FFlex.Align.CENTER);
 
-  /** git-top 里的当前分支。 */
+  /** git-top 里的当前分支；窄面板省略时靠 tooltip 看全名。 */
   private final Label topName = new Label();
+
+  /** 分支名完整文案（窄面板省略时可见）。 */
+  private final Tooltip branchTooltip = new Tooltip();
 
   /** 变更区。 */
   private final VBox body = new VBox();
@@ -218,6 +221,7 @@ public final class GitPanelView extends VBox {
   private Node buildTop() {
     topName.setId("gitTopName");
     topName.getStyleClass().add("fx-git-top-name");
+    topName.setTooltip(branchTooltip);
     // 分支名先让位：面板变窄时先省略它，同步计数保持可见。
     topName.setMinWidth(0);
     FFlex.setGrow(topName, 1);
@@ -235,8 +239,9 @@ public final class GitPanelView extends VBox {
     sync.add(behindGroup, aheadGroup);
     FFlex.setShrink(sync, 0);
 
-    FFlex top = FFlex.row().gap(7).align(FFlex.Align.CENTER);
-    top.add(LucideIcon.create(LucideIcon.Glyph.GIT, 15, "fx-git-top-icon"), topName, sync);
+    FFlex top = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    // 标题栏已有分支图标，头部不再重复：把宽度让给分支名本身。
+    top.add(topName, sync);
     top.getStyleClass().add("fx-git-top");
     return top;
   }
@@ -250,6 +255,7 @@ public final class GitPanelView extends VBox {
     snapshot = value;
     String branch = value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO) : value.branch();
     topName.setText(branch);
+    branchTooltip.setText(branch);
     syncBehind.setText(Integer.toString(value.behind()));
     syncAhead.setText(Integer.toString(value.ahead()));
     applySyncTone(syncBehind, value.behind(), "fx-git-sync-behind");

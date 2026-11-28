@@ -13,6 +13,13 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-28 · Git 面板头部显示分支与同步计数
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §8.1 改为「头部左侧分支名 + 同步计数，右侧工具组」，同步按方向着色、数字大一档、工具缩到 24px；原型 HTML/CSS 同步；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 实现：`FSidePanel.leading()` 头部左侧槽；`GitPanelView.branchSummary()`、拆分的同步计数与配色；`Workbench` 提升到头部；`panels.css` / `typography.css` 同步。
+- [x] 验证：新增 `WorkbenchGitChromeTest#branchSummarySitsInPanelHead`；Git / CSS / i18n 定向 22 项通过；离屏 100/125/150 出图确认无重叠。
+- [ ] 真机走查：非零 ahead / behind 的橙/绿配色、窄面板分支省略与 tooltip、24px 工具的点击手感。
+
 ## 2026-11-28 · 恢复会话补回 effort / 权限模式；取消与恢复后工具扫光收口
 
 - [x] 设计先行：`docs/DESIGN.md` §6.4 / §6.5 改为「恢复时按记忆补写权限模式与思考强度」；`docs/UI_DESIGN.md` §7.3.1 同步、§6.2 补「取消 / 快照恢复时活跃工具收敛为取消」；`.mem/DOC-REVISIONS.md` 两条留档。

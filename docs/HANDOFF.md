@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## Git 面板头部显示分支与同步计数（2026-11-28）
+
+- 当前状态：右栏 Git 面板的分支名与 `落后↓ / 领先↑` 计数移到 40 高面板头部左侧，与右侧工具按钮同一行；内容区不再有独立的分支摘要行。同步数字按方向着色（落后 warning / 领先 success，0 淡化），12px 比 11px 箭头大一档；六个工具按钮为让位由 28 缩到 24px 纯图标，分支名过长省略并可 tooltip 看全名。
+- 关键实现：`FSidePanel.leading()` 头部左侧槽（有内容时接管弹性空间）；`GitPanelView.branchSummary()` / 拆分的 `syncBehind` / `syncAhead` 与 `applySyncTone`；`Workbench` 把摘要提升到头部；`panels.css` / `typography.css` 与原型 HTML/CSS 同步。
+- 验证：`WorkbenchGitChromeTest` 新增 `branchSummarySitsInPanelHead`（摘要在头部、同步可见、分支名有 tooltip）；Git / CSS / i18n 定向 22 项通过；离屏 `target/smoke/git-head-20261128/` 出图（100/125/150 与 24px 工具对照）确认无重叠。
+- 下一步：真机确认非零 ahead / behind 的配色（预览 fixture 是 0/0，临时改成 3/2 出图已确认橙/绿）、窄面板分支省略与 tooltip。
+- 风险：默认 288 宽下分支名只能省略显示；工具按钮缩小到 24px 与组件默认 28 不同。改动未提交 / 未推送。
+
 ## 恢复会话补回 effort / 权限模式；取消与恢复后工具扫光收口（2026-11-28）
 
 - 当前状态：恢复历史会话时，`session/load` 之后按记忆补写思考强度（Agent + 模型）与权限模式（Agent）；部分 Agent（CodeBuddy）在 load 时把两者重置为默认值的问题已解决。回合被取消 / Stop，以及从本地快照恢复历史时，仍处于排队 / 运行 / 等待审批的工具统一收敛为 `CANCELLED`，工具行与汇总行的流光不再永久扫描。

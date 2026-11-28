@@ -144,14 +144,18 @@ public class FSidePanel extends VBox {
     // 没有内容时不参与布局，避免给标题前多留一个 2px 间距。
     leading.setVisible(false);
     leading.setManaged(false);
+
+    Region spacer = new Region();
+    HBox.setHgrow(spacer, Priority.ALWAYS);
     leading.getChildren().addListener((javafx.collections.ListChangeListener<Node>) change -> {
       boolean empty = leading.getChildren().isEmpty();
       leading.setVisible(!empty);
       leading.setManaged(!empty);
+      // 有自定义左侧内容时让它接管弹性空间：内容左对齐、工具组仍贴右，
+      // 否则固定宽度的 spacer 会把左侧长分支名挤到几乎不可见。
+      HBox.setHgrow(leading, empty ? Priority.NEVER : Priority.ALWAYS);
+      HBox.setHgrow(spacer, empty ? Priority.ALWAYS : Priority.NEVER);
     });
-
-    Region spacer = new Region();
-    HBox.setHgrow(spacer, Priority.ALWAYS);
 
     HBox head = new HBox(2, leading, titleLabel, spacer, tools);
     head.getStyleClass().add("f-side-panel-head");

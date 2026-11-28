@@ -72,8 +72,6 @@
     -fx-padding: 0;
 }
 
-.fx-git-top-icon { -fx-stroke: -fx-fableui-text-placeholder; }
-
 .fx-git-top-name {
     -fx-text-fill: -fx-fableui-text-primary;
     -fx-font-size: 12px;

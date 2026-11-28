@@ -1514,7 +1514,9 @@ public final class Workbench extends StackPane {
     // 右栏不设标题行：面板由活动栏的 Git 图标唯一标识，重复面板名没有信息量。
     // 头部左侧承载当前分支与同步计数（不再占内容区一行），右侧是工具按钮组。
     rightPanel.setContent(gitPanel);
-    rightPanel.leading().getChildren().add(gitPanel.branchSummary());
+    Node branchSummary = gitPanel.branchSummary();
+    javafx.scene.layout.HBox.setHgrow(branchSummary, javafx.scene.layout.Priority.ALWAYS);
+    rightPanel.leading().getChildren().add(branchSummary);
     gitPanel.setOnCommit(message -> performGitOperation("commit", message));
     gitFetchTool = panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
         () -> performGitOperation("fetch", ""));
@@ -1528,6 +1530,11 @@ public final class Workbench extends StackPane {
         () -> performGitOperation("push", ""));
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
+    // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
+    for (FButton tool : new FButton[] {gitFetchTool, gitPullTool, gitMergeTool,
+            gitCommitTool, gitPushTool, gitRefreshTool}) {
+      tool.boxSize(24);
+    }
     rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool, gitMergeTool,
         gitCommitTool, gitPushTool, gitRefreshTool);
     rightPanel.setCollapsed(true);

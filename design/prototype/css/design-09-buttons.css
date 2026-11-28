@@ -91,6 +91,8 @@
   border:none;border-radius:var(--r);
 }
 .btn.btn-tool svg{width:16px;height:16px}
+/* 右栏头部左侧承载分支名与同步计数，六个工具缩到 24 让位；图标仍 16、点击区仍足够。 */
+.panel.right .panel-head .btn.btn-tool{width:24px;height:24px}
 
 /* ---------- 活动栏按钮盒 32×32（图标 svg 16×16） ---------- */
 .btn.btn-act{

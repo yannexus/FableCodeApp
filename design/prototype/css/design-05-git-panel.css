@@ -4,7 +4,6 @@
 .git-scroll{flex:1;min-height:0;overflow:auto;padding-bottom:4px}
 /* 分支摘要移入右面板头部左侧：不占内容区，分支名先省略、同步计数不压缩 */
 .git-top{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;color:var(--text-2);white-space:nowrap}
-.git-top svg{width:15px;height:15px;color:var(--text-3);flex:none}
 .git-top .name{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .git-top .sync{display:flex;align-items:center;gap:2px;margin-left:4px;font-family:var(--mono);white-space:nowrap;flex:none}
 .git-top .sync .n{font-size:12px;font-weight:500;line-height:1}

@@ -2,6 +2,7 @@
 - **Shell runner 纳入 Settings 草稿（2026-11-27）**：设置页 `Shell runner` 的 `Browse...` / `Clear` 只改草稿并点亮 unsaved（`stageCommandRunner`），`Save changes` 才在 Agent 配置保存成功后 `persistCommandRunner()` 落盘，失败在分区下方就地报错并保留未保存状态可重试；`Cancel` / `revertDraft()` 回滚到 `savedCommandRunner`。未保存状态按 Agent 草稿 + runner 实际值一起重算，改回已保存值不会误点亮 Save。
 - **首次无工作区选目录后会话不可用（2026-11-26，已修复）**：无工作区时创建的会话页没有 `SessionController`，切目录只 rebind 已有 controller，导致页签永久 `No folder open`。修法是抽 `attachSessionController()`，切工作区时给无 controller 的空页签补建并置 workspaceReady；同时把上次工作区从 `settings.json` 迁到 `data/workspace.json` 第一项，启动逐条跳过失效目录。
 # FableCode 项目长期记忆
+- **Git 面板头部（2026-11-28）**：右栏分支名与 `落后↓ / 领先↑` 计数移到 `FSidePanel.leading()`（头部左侧，与工具同一行），不再占内容区一行。同步数字按方向着色（落后 warning / 领先 success、0 淡化），12px 比 11px 箭头大一档；六个 Git 工具为让位由 28 缩到 24px，分支名省略时靠 tooltip 看全名。默认 288 宽下分支名只能省略显示，这是已知权衡。
 - **恢复会话补回 effort / 权限模式（2026-11-28，HB-079）**：部分 Agent（CodeBuddy）`session/load` 会把 `thought_level` 重置为 `enabled`、`mode` 重置为 `default`；恢复不再只信 Agent 返回值——思考强度按「Agent + 模型」记忆、权限模式按 Agent 记忆（`settings.json` 的 `modes`，上限 32），Agent 仍声明且当前值不同才补写一次 `set_config_option`。`ModeMemory` 由 `selectMode` 成功后记录。
 - **工具动效必须收口（2026-11-28，HB-078）**：回合取消 / Stop（含协议已结束、子代理仍在跑的 `pendingTerminal` 分支）要把仍活跃的 `ToolCallEntry` 本地改成 `CANCELLED` 并刷新工具段；本地快照读取时把 `QUEUED/RUNNING/WAITING_APPROVAL` 收敛为 `CANCELLED`——快照是静止画面，恢复后不会再有终态补发，不归一就会永久扫光。
 - **行内提问块去噪 + 结果行居中（2026-11-27）**：提问块正文只逐字段渲染，**不渲染整条 elicitation message**（常为 `Questions` 之类冗余，且与字段标题重复）；审批 / 提问共用结果行，标题与副标题垂直居中，副标题为空时不创建 Label（空 Label 仍有行高，会把单行标题顶到上半部）。

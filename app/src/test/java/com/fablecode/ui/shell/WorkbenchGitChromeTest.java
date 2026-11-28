@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -318,6 +319,30 @@ class WorkbenchGitChromeTest {
             Label body = (Label) state.lookup(".fx-git-state-body");
             assertEquals("Source control is unavailable for this folder.", body.getText());
             assertTrue(state.getBoundsInParent().getWidth() > 0, "status card should have width");
+        });
+    }
+
+    /** 分支摘要与工具按钮同处右栏头部，且分支名保留可读宽度。 */
+    @Test
+    void branchSummarySitsInPanelHead() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("git");
+            StackPane root = mount(workbench);
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            Node leading = right.lookup(".f-side-panel-leading");
+            assertNotNull(leading, "right panel should have a leading slot");
+            Node summary = root.lookup(".fx-git-top");
+            assertNotNull(summary, "branch summary should be present");
+            assertSame(leading, summary.getParent(), "branch summary should live in the panel head");
+            Label name = (Label) root.lookup("#gitTopName");
+            assertNotNull(name);
+            assertEquals("feature/acp-session", name.getText());
+            assertNotNull(name.getTooltip(), "truncated branch name needs a tooltip");
+            assertEquals("feature/acp-session", name.getTooltip().getText());
+            Node syncNode = root.lookup(".fx-git-sync");
+            assertNotNull(syncNode, "sync counts should be in the head summary");
+            assertTrue(((Region) syncNode).getWidth() > 30,
+                    "sync counts must stay readable when the branch name ellipsizes");
         });
     }
 
