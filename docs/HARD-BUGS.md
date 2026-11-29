@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-081 恢复后 Effort / 权限模式仍回旧值：通知先到导致用户切换没写进会话选择
+
+- **现象**：HB-080 的会话级选择上线后，用户实测恢复 CodeBuddy 会话时 Effort / Permission Mode 仍不是该会话最后的选择；`selection.json` 里 `mode` 长期停在 `default`。
+- **排查过程**：对照 `acp-2026-11-29.log`：恢复时 `session/load` 的 configOptions 正常（mode 7 项、effort 2 项），补写也成功（`thought_level@high`）；但用户之后切换配置时，日志里 `session/set_config_option` 之后先出现两条 `session/update`（`config_option_update`），再才是 RPC 响应。读 `selectMode` / `selectModel`：二者都用 **对象引用相等** 判断「状态有没有被别人改过」——`applyConfigOptions` 在通知里重建了 `modeState`，于是 `modeState != before` 成立，`selectMode` 的 `remember` 保持 false，`selectModel` 直接 `return`，两者都跳过了 `rememberSelection`。`selectThoughtLevel` 因为额外判断了「当前值 == 请求值」，所以档位能记住、模式和模型记不住。
+- **根因**：把「通知先到」误判成「这次切换失败/过期」，用状态对象引用相等做成功判定；而成功与否应该看**最终当前值是否等于请求值**，不是看谁先改的状态。
+- **解法**：`selectMode` 在状态锁内先按需应用响应，再用 `modeId.equals(modeState.current())` 判定成功并 `rememberSelection`；`selectModel` 去掉 `modeState != before` 的整段 `return`，只在状态未变时应用（防止旧响应覆盖新状态），无论如何都执行 `rememberSelection` 记录当前实际状态。`rememberSelection` 增加 `session_selection_saved` 日志（model / effort / mode）。
+- **验证**：新增 `AcpSessionServiceTest#notificationFirstStillPersistsSessionSelection`：通知先落地、响应仍是旧值时，切换后的 mode / model 都必须出现在 selection 记录里，且模型切换不抹掉已记录的模式；`AcpSessionServiceTest` 30 项、选择/正文/设置/工具状态共 75 项通过。
+- **后续（2026-11-29）**：按用户要求把选择从独立 `selection.json` 合并进 `sessions.json` 的 `SessionRecord.selection`，`SessionSelectionStore` 删除；服务层改用 `SessionSelectionMemory`，`Workbench` 用内存缓存 + 串行持久化线程写索引。
+- **教训**：异步协议里「通知先到、响应后到」是常态；成功判定必须基于最终业务值，不能用内部状态对象的引用是否变化来推断失败。凡是「只在某个分支里记住」的逻辑，都要检查另一个分支是否也能到达。
+
 ## HB-080 恢复会话后模型 / Effort / 权限列表整体消失（不只是值回落）
 
 - **现象**：HB-079 的补写上线后，用户实测仍不正常——恢复部分 Agent（CodeBuddy）的历史会话时，不是「值回到默认」，而是**列表本身变空**（模型芯片、Effort、Permission Mode 一起没了）。
@@ -8,13 +18,13 @@
   2. Effort 记忆的键是「Agent + 模型」，键里的模型取自 `session/load` 返回的 `currentValue`。模型一旦被重置为默认值，查表用的 key 就错了，档位静默丢失；而模型本身**压根没有记忆机制**（全包无 `ModelMemory` / `applyRememberedModel`），模型这条线完全靠 Agent 自己记得。
   另有一层语义错误：`settings.json` 的 per-Agent 记忆是「上次使用」，恢复会话 A 拿到的是会话 B 最后用的值——这不是恢复，是沿用最近偏好。
 - **诊断**：`runRestore` 增 `config_options_shape` 日志，在 `session/load` 前后各打一条结构摘要（每个配置项的 `id[category]:type=选项数@currentValue`）。只记结构不记内容，能直接看出是哪一类被 Agent 省略。
-- **解法**：把「这个会话当时用的是什么」落成本地记录，与正文快照同目录独立文件 `data/sessions/<sha256>.selection.json`（`SessionSelectionStore` / `SessionSelection`）：
+- **解法**：把「这个会话当时用的是什么」落成本地记录（`SessionSelection`；2026-11-29 起并入 `data/sessions.json` 的 `SessionRecord.selection`，独立 `selection.json` 已删除）：
   - 存选中值 **和** 上次见到的三类列表；
   - 恢复时按 **模型 → 思考强度 → 权限模式** 顺序补写（模型切换会重建档位选项，顺序反了会把档位写进即将失效的表），每项都要求 Agent 仍声明该值；
   - 会话没有记录某类别时才退回 `settings.json` 的跨会话记忆（老数据兜底）；
   - Agent 完全不声明某类配置时用会话记录的列表兜底（`applySelectionFallback`），Agent 一旦给了列表就以 Agent 为准，不合并、不追加；
   - 新建会话 / 模型切换 / 档位切换 / 模式切换成功后都回写一次（`rememberSelection`）。
-- **验证**：`AcpSessionServiceTest#sessionSelectionWinsOverCrossSessionMemory`（会话记录的值压过 settings 记忆：模型 a→b、档位 high 而非 max、模式一致不发 RPC）、`#fallsBackToStoredListsWhenAgentDeclaresNothing`（`configOptions:[]` 时三类列表与当前值全从会话记录恢复）；新增 `SessionSelectionStoreTest` 4 项（往返、空记录不落盘、缺失 / 损坏 / 版本不符回退、覆盖旧值）；全量 `mvn -o -pl app -am test` 496 项 0 失败。
+- **验证**：`AcpSessionServiceTest#sessionSelectionWinsOverCrossSessionMemory`（会话记录的值压过 settings 记忆：模型 a→b、档位 high 而非 max、模式一致不发 RPC）、`#fallsBackToStoredListsWhenAgentDeclaresNothing`（`configOptions:[]` 时三类列表与当前值全从会话记录恢复）；`SessionIndexTest#selectionRoundTripsWithoutTouchingMetadata`（2026-11-29 合并进索引后的往返与元数据不变）；全量 `mvn -o -pl app -am test` 496 项 0 失败。
 - **教训**：「Agent 返回值为准」在 Agent 不返回任何东西时不是保守，是放弃。凡是 UI 必须显示的能力声明，都要能在 Agent 沉默时从本地恢复；但「选中值」属于会话状态、与 Agent 能力声明是两件事，不能用跨会话偏好替代。
 
 ## HB-079 恢复 CodeBuddy 会话后 Effort / Permission Mode 回落默认值

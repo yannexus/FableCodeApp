@@ -12,6 +12,8 @@ import com.fablecode.logging.LogEvent;
 import com.fablecode.logging.LogSystem;
 import com.fablecode.session.SessionIndex;
 import com.fablecode.session.SessionRecord;
+import com.fablecode.session.SessionSelection;
+import com.fablecode.session.SessionSelectionMemory;
 import com.fablecode.session.SessionTimeFormat;
 import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.runtime.AppPaths;
@@ -62,6 +64,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -392,6 +395,32 @@ public final class Workbench extends StackPane {
 
   /** 最近一次读到的会话记录（点击恢复时需要 cwd / Agent）。 */
   private final Map<String, SessionRecord> sessionRecords = new LinkedHashMap<>();
+
+  /** 会话级配置选择的内存缓存；恢复读取直接命中，落盘交给会话索引。 */
+  private final Map<String, SessionSelection> sessionSelections = new ConcurrentHashMap<>();
+
+  /** 服务层使用的选择读写：先更新内存，再串行写回 {@code sessions.json}。 */
+  private final SessionSelectionMemory selectionMemory = new SessionSelectionMemory() {
+    @Override
+    public SessionSelection find(String sessionId) {
+      return sessionId == null || sessionId.isBlank()
+          ? SessionSelection.EMPTY : sessionSelections.getOrDefault(sessionId, SessionSelection.EMPTY);
+    }
+
+    @Override
+    public void remember(String sessionId, SessionSelection selection) {
+      if (sessionId == null || sessionId.isBlank() || selection == null || selection.isBlank()) {
+        return;
+      }
+      sessionSelections.put(sessionId, selection);
+      persistenceExecutor.execute(() -> {
+        SessionRecord updated = sessionIndex == null ? null : sessionIndex.updateSelection(sessionId, selection);
+        if (updated != null) {
+          Platform.runLater(() -> sessionRecords.put(updated.id(), updated));
+        }
+      });
+    }
+  };
 
   /** 左栏当前显示顺序；普通刷新不因时间文本变化而重排，只有最新活动才置顶。 */
   private final List<String> sessionOrder = new ArrayList<>();
@@ -999,6 +1028,8 @@ public final class Workbench extends StackPane {
     SessionController controller = new SessionController(pane, projectRoot);
     // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
     controller.setOnSessionActivity(this::onSessionActivity);
+    // 模型 / 档位 / 权限模式的选择直接合并进 sessions.json 的会话记录。
+    controller.setSelectionMemory(selectionMemory);
     controller.setOnNotice(this::onSessionNotice);
     // Output 抽屉接真实数据；首个会话负责建抽屉，后续会话共用同一份输出，不清空旧行。
     if (outputScroll == null) {
@@ -2755,14 +2786,24 @@ public final class Workbench extends StackPane {
       return;
     }
     String title = SessionRecord.titleOf(activity.prompt());
+    // 首次提示词前可能已经改过模型 / 档位 / 模式：索引刚创建时要把内存里的选择补进去。
+    SessionSelection pendingSelection = sessionSelections.get(activity.sessionId());
     // 索引的 load+save 是磁盘 IO：放到串行后台线程，完成后只把 UI 更新切回 FX。
     persistenceExecutor.execute(() -> {
       SessionRecord updated = sessionIndex.record(activity.sessionId(), title,
           activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
+      if (updated != null && pendingSelection != null && !pendingSelection.isBlank()) {
+        SessionRecord withSelection =
+            sessionIndex.updateSelection(activity.sessionId(), pendingSelection);
+        if (withSelection != null) {
+          updated = withSelection;
+        }
+      }
+      final SessionRecord result = updated;
       Platform.runLater(() -> {
         // 先更新内存缓存：150ms 就地同步不必等磁盘刷新就能拿到最新标题 / Agent / 时间。
-        if (updated != null) {
-          sessionRecords.put(updated.id(), updated);
+        if (result != null) {
+          sessionRecords.put(result.id(), result);
         }
         refreshSessionList(activity.sessionId());
         syncSessionTabTitle(activity.sessionId(), title);
@@ -2951,6 +2992,10 @@ public final class Workbench extends StackPane {
       SessionRecord record = loaded.get(id);
       if (record == null) continue;
       sessionRecords.put(record.id(), record);
+      // 索引里已有的选择进入内存缓存；不覆盖刚写入但尚未落盘的新值。
+      if (!record.selection().isBlank()) {
+        sessionSelections.putIfAbsent(record.id(), record.selection());
+      }
       sessions.add(new Session(record.id(),
           record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
           sessionAgentLabel(record.agent()),

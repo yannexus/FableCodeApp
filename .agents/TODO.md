@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-29 · 恢复后 Effort / 权限模式仍回旧值（HB-081）
+
+- [x] 定位：`config_option_update` 通知先于 RPC 响应时，`selectMode` 的 `modeState != before` 让 `remember` 保持 false；`selectModel` 直接 return，二者都跳过 `rememberSelection`。
+- [x] 修复：`selectMode` 用「最终当前值 == 请求值」判定成功并记录；`selectModel` 去掉引用相等的整段 return，只在状态未变时应用，但始终记录当前状态；`rememberSelection` 加 `session_selection_saved` 日志。
+- [x] 回归：新增 `AcpSessionServiceTest#notificationFirstStillPersistsSessionSelection`；服务 + 选择/正文/设置/工具状态共 75 项通过。
+- [x] 存储合并（用户确认）：删除 `selection.json` / `SessionSelectionStore`，选择并入 `data/sessions.json` 的 `SessionRecord.selection`；服务层改 `SessionSelectionMemory`，`Workbench` 用内存缓存 + 串行持久化线程写索引。
+- [x] 索引回归：`SessionIndexTest#selectionRoundTripsWithoutTouchingMetadata`（选择往返、更新不动标题/时间）；服务/索引/正文/设置/工具/排序共 101 项通过。
+- [ ] 真机验证：在新构建里重新切换一次 CodeBuddy 的模型 / 档位 / 权限模式，确认 `sessions.json` 的 `selection` 跟着变、关闭再恢复能回到该值。
+- [ ] 后续：`sessions.json` 每条记录带选择列表，文件会从 ~20KB 涨到几百 KB；如需压缩，改成只存选中值、列表按需重新取。
+
 ## 2026-11-28 · 会话级选择记录（HB-080：恢复时模型 / Effort / 权限列表丢失）
 
 - [x] 诊断先行：`AcpSessionService.logConfigOptionsShape` 在 `session/load` 前后各打一条 `config_options_shape`（每个配置项的 id / category / type / 选项数 / currentValue）。

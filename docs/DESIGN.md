@@ -275,7 +275,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 声明了 `configOptions` 就以它为准；未声明时兼容 `modes.availableModes` / `currentModeId`。前者通过 `session/set_config_option(sessionId, configId, value)` 切换，后者通过 `session/set_mode(sessionId, modeId)` 切换。
 - 选择后保留最后确认值并暂时禁用发送 / 模式切换；Agent 响应后回填实际值，失败保留确认值并显示错误。`config_option_update` 完整替换模型、思考强度与模式配置，`current_mode_update` 同步旧版当前模式；切换 Agent 清空旧列表，不支持模式时控件隐藏且不占位。
 - 权限模式按「Agent 配置 id」记住用户上次确认的模式，写入 `data/settings.json`（最多 32 条，同 Agent 只保留最新）。**这只是「新建会话的默认值」与老数据兜底**：恢复历史会话优先用该会话自己的记录（见下条）。部分 Agent（如 CodeBuddy）在 `session/load` 会把模式重置为默认值，只信任 Agent 返回值会导致恢复后权限模式丢失。
-- **会话级选择记录（2026-11-28）**：模型 / 思考强度 / 权限模式的**选中值与上次见到的列表**按会话 id 写入 `data/sessions/<sha256>.selection.json`（与正文快照同目录、同哈希、独立文件——正文快照在会话没有正文时不写盘，把选择塞进同一文件会让「只有选择没有正文」的会话丢配置）。这是「这个会话当时用的是什么」，与 `settings.json` 的「上次用了什么」语义不同：恢复历史会话必须回到该会话自己的值，不能用另一个会话最近一次的选择覆盖。恢复时按 **模型 → 思考强度 → 权限模式** 的顺序补写（模型切换会重建档位选项，顺序反了会把档位写进即将失效的选项表），每项都要求 Agent 仍声明该值；会话没有记录某类别时才退回 `settings.json` 的跨会话记忆。**Agent 在 `session/load` 完全不声明某类配置时，用会话记录的列表兜底**（芯片至少能显示该会话当时的值，不整体消失）；Agent 一旦给了列表就以 Agent 为准，不合并、不追加，避免把已下线选项留在界面上。写入在 worker 线程完成，读失败 / 文件损坏一律回退空记录，不得阻断会话恢复。
+- **会话级选择记录（2026-11-28，2026-11-29 合并存储）**：模型 / 思考强度 / 权限模式的**选中值与上次见到的列表**按会话 id 写入 `data/sessions.json` 对应 `SessionRecord.selection`（原先独立的 `selection.json` 已删除）。索引本身只有 KB 级，且每个会话只在首次活动时创建记录，因此不再需要单独的小文件。这是「这个会话当时用的是什么」，与 `settings.json` 的「上次用了什么」语义不同：恢复历史会话必须回到该会话自己的值，不能用另一个会话最近一次的选择覆盖。恢复时按 **模型 → 思考强度 → 权限模式** 的顺序补写（模型切换会重建档位选项，顺序反了会把档位写进即将失效的选项表），每项都要求 Agent 仍声明该值；会话没有记录某类别时才退回 `settings.json` 的跨会话记忆。**Agent 在 `session/load` 完全不声明某类配置时，用会话记录的列表兜底**（芯片至少能显示该会话当时的值，不整体消失）；Agent 一旦给了列表就以 Agent 为准，不合并、不追加，避免把已下线选项留在界面上。写入在 worker 线程完成，读失败 / 文件损坏一律回退空记录，不得阻断会话恢复。
 - 当前连接仍协商 ACP v1，本任务不升级协议版本。官方 [v2 schema](https://agentclientprotocol.com/protocol/v2/schema.md) 未定义 `session/list_permissions` / `session/clear_permission`；历史待办中的 Chump 扩展不能当作 ACP 标准或 OpenCode 能力。
 
 ### 6.5 输入器的思考强度（Effort）
@@ -283,7 +283,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 思考强度来自 `configOptions` 中 `category=thought_level`、`type=select` 的项；只有缺少 category 时才兼容真实 OpenCode 的 `id=effort`。客户端不硬编码 Low / High / Max 枚举，也不按名称推断档位；Agent 未声明时整枚控件隐藏、不占位。
 - 配置 ID、选项 value、名称与说明均取 Agent 原文；分组展开展示，空值与重复值忽略。`default` 是 Agent 提供的普通档位，不表示「清空」；当前值不在声明列表中时原样显示，不擅自回退到第一项。
 - 切换通过 `session/set_config_option(sessionId, configId, value)`，只接受当前声明列表中的值。选择后保留 Agent 最后确认值并暂时禁用发送与思考强度芯片；响应返回的 `configOptions` 完整替换模型 / 思考强度 / 模式三组状态，失败保留确认值并显示错误。
-- 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。**该记忆只作为新建会话的默认值与老数据兜底**；恢复历史会话优先用会话自己的选择记录（§6.4 同一条规则，见 `SessionSelectionStore`）。新建会话、切换模型与恢复历史会话后都会自动补写；恢复时只在 Agent 仍声明该档位、且返回的当前值与目标值不同才发一次 RPC。部分 Agent（如 CodeBuddy）在 `session/load` 会把档位重置为默认值，只信任 Agent 返回值会导致恢复后思考强度丢失。
+- 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。**该记忆只作为新建会话的默认值与老数据兜底**；恢复历史会话优先用会话自己的选择记录（§6.4 同一条规则，见 `SessionRecord.selection`）。新建会话、切换模型与恢复历史会话后都会自动补写；恢复时只在 Agent 仍声明该档位、且返回的当前值与目标值不同才发一次 RPC。部分 Agent（如 CodeBuddy）在 `session/load` 会把档位重置为默认值，只信任 Agent 返回值会导致恢复后思考强度丢失。
 - 补写失败只记 WARN，不得阻断会话创建或模型切换；模型切换后 Agent 可能替换或移除思考强度声明，UI 完全以新返回值为准。切换 Agent 清空旧档位与记忆键。外观见 UI_DESIGN.md §7.3.1。
 
 ## 7. OpenCode 首个适配器

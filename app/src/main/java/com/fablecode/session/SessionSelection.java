@@ -1,5 +1,7 @@
 package com.fablecode.session;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.util.List;
 
 /**
@@ -53,6 +55,7 @@ public record SessionSelection(
      *
      * @return true 表示这是一条空记录，不必写盘
      */
+    @JsonIgnore
     public boolean isBlank() {
         return model.isBlank() && models.isEmpty()
                 && effort.isBlank() && effortLevels.isEmpty()

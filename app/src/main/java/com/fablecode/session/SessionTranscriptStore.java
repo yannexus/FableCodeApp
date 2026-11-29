@@ -219,8 +219,7 @@ public final class SessionTranscriptStore {
     /**
      * 会话 ID 的 SHA-256 十六进制摘要。
      *
-     * <p>包内可见：{@link SessionSelectionStore} 用同一套命名规则把选择写到同目录，
-     * 保证两个文件一一对应、不会因为哈希算法不一致而错位。</p>
+     * <p>会话快照文件名用它，保证同一个会话 id 始终落在同一个文件上。</p>
      *
      * @param value 会话 ID
      * @return 摘要

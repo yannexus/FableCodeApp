@@ -162,6 +162,38 @@ class SessionIndexTest {
         assertTrue(index.load().isEmpty());
     }
 
+    /** 旧版 sessions.json 没有 selection 字段时按空选择读入，不影响升级。 */
+    @Test
+    void oldFormatWithoutSelectionLoadsAsEmpty() throws Exception {
+        Path file = tempDir.resolve("sessions.json");
+        Files.writeString(file, "[{\"id\":\"s1\",\"title\":\"T\",\"agent\":\"A\",\"cwd\":\"/w\","
+                + "\"createdAt\":\"2026-11-10T01:00:00Z\",\"updatedAt\":\"2026-11-10T02:00:00Z\"}]");
+
+        SessionIndex index = new SessionIndex(new ObjectMapper(), file);
+
+        assertEquals(1, index.load().size());
+        assertEquals(SessionSelection.EMPTY, index.load().get(0).selection());
+    }
+
+    /** 会话选择随 sessions.json 往返；更新选择不改标题与活动时间。 */
+    @Test
+    void selectionRoundTripsWithoutTouchingMetadata() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        SessionRecord base = index.record("s1", "Title", "CodeBuddy", "/work",
+                Instant.parse("2026-11-10T01:00:00Z"));
+        SessionSelection selection = new SessionSelection("hy4std", List.of("hy4std"),
+                "high", List.of(new SessionThoughtLevel("high", "High", "")),
+                "default", List.of(new SessionMode("default", "Always Ask", "")));
+
+        SessionRecord updated = index.updateSelection("s1", selection);
+
+        assertNotNull(updated);
+        SessionRecord loaded = index.load().get(0);
+        assertEquals(selection, loaded.selection());
+        assertEquals("Title", loaded.title());
+        assertEquals(base.updatedAt(), loaded.updatedAt(), "选择变化不改活动时间");
+    }
+
     /**
      * 显式保存整份索引（reload 之外的另一条路径）也能读回。
      */
@@ -170,7 +202,8 @@ class SessionIndexTest {
         SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
         List<SessionRecord> records = new ArrayList<>();
         records.add(new SessionRecord("a", "A", "OpenCode", "/work",
-                Instant.parse("2026-11-10T01:00:00Z"), Instant.parse("2026-11-10T02:00:00Z")));
+                Instant.parse("2026-11-10T01:00:00Z"), Instant.parse("2026-11-10T02:00:00Z"),
+                SessionSelection.EMPTY));
 
         index.save(records);
 

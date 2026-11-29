@@ -384,15 +384,15 @@ class AcpSessionServiceTest {
     @Test
     void sessionSelectionWinsOverCrossSessionMemory() throws Exception {
         startConnection();
-        com.fablecode.session.SessionSelectionStore store = new com.fablecode.session.SessionSelectionStore(
-                new com.fasterxml.jackson.databind.ObjectMapper(), tempDir.resolve("sessions"));
-        store.save("sess_old", new com.fablecode.session.SessionSelection(
+        Map<String, com.fablecode.session.SessionSelection> selections = new java.util.HashMap<>();
+        selections.put("sess_old", new com.fablecode.session.SessionSelection(
                 "b", List.of("a", "b"), "high",
                 List.of(new com.fablecode.session.SessionThoughtLevel("low", "Low", ""),
                         new com.fablecode.session.SessionThoughtLevel("high", "High", "")),
                 "review",
                 List.of(new com.fablecode.session.SessionMode("review", "Review", ""),
                         new com.fablecode.session.SessionMode("implement", "Implement", ""))));
+        com.fablecode.session.SessionSelectionMemory store = memory(selections);
         newService(new EffortMemory() {
             @Override
             public String find(String agentId, String model) {
@@ -456,14 +456,13 @@ class AcpSessionServiceTest {
     @Test
     void fallsBackToStoredListsWhenAgentDeclaresNothing() throws Exception {
         startConnection();
-        com.fablecode.session.SessionSelectionStore store = new com.fablecode.session.SessionSelectionStore(
-                new com.fasterxml.jackson.databind.ObjectMapper(), tempDir.resolve("sessions"));
-        store.save("sess_bare", new com.fablecode.session.SessionSelection(
+        Map<String, com.fablecode.session.SessionSelection> selections = new java.util.HashMap<>();
+        selections.put("sess_bare", new com.fablecode.session.SessionSelection(
                 "a", List.of("a", "b"), "high",
                 List.of(new com.fablecode.session.SessionThoughtLevel("high", "High", "")),
                 "review",
                 List.of(new com.fablecode.session.SessionMode("review", "Review", ""))));
-        newService(EffortMemory.NONE, ModeMemory.NONE, store);
+        newService(EffortMemory.NONE, ModeMemory.NONE, memory(selections));
 
         service.restore("sess_bare");
         respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
@@ -501,6 +500,52 @@ class AcpSessionServiceTest {
         assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
         respond(change, "{\"configOptions\":" + modeConfig("review") + "}");
         assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+    }
+
+    /**
+     * 用户切换模型 / 权限模式时，即使 Agent 的 config_option_update 通知先到，
+     * 也必须把结果写进会话选择，否则下次恢复会回到旧值（HB-080 续）。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void notificationFirstStillPersistsSessionSelection() throws Exception {
+        startConnection();
+        Map<String, com.fablecode.session.SessionSelection> selections = new java.util.HashMap<>();
+        com.fablecode.session.SessionSelectionMemory store = memory(selections);
+        newService(EffortMemory.NONE, ModeMemory.NONE, store);
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":"
+                + fullConfig("a", "low", "review") + "}");
+        take();
+
+        // 权限模式：通知先落地，RPC 响应仍带旧值。
+        service.selectMode("implement");
+        JsonNode modeChange = request("session/set_config_option");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":"
+                + fullConfig("a", "low", "implement") + "}}}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+        respond(modeChange, "{\"configOptions\":" + fullConfig("a", "low", "review") + "}");
+        assertEquals("implement", ((AcpSessionService.Event.Models) take()).currentMode());
+        assertEquals("implement", store.find("s1").mode(),
+                "通知先到的模式切换必须写进会话选择");
+
+        // 模型：同样的顺序，通知先到、响应是旧模型。
+        service.selectModel("b");
+        JsonNode modelChange = request("session/set_config_option");
+        assertEquals("model", modelChange.at("/params/configId").asText());
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":"
+                + fullConfig("b", "low", "implement") + "}}}");
+        assertEquals("b", ((AcpSessionService.Event.Models) take()).current());
+        respond(modelChange, "{\"configOptions\":" + fullConfig("a", "low", "implement") + "}");
+        assertEquals("b", ((AcpSessionService.Event.Models) take()).current());
+        assertEquals("b", store.find("s1").model(),
+                "通知先到的模型切换必须写进会话选择");
+        assertEquals("implement", store.find("s1").mode(),
+                "模型切换不应抹掉已记录的权限模式");
     }
 
     /** 普通发送路径仍保持原有事件顺序。 */
@@ -1096,14 +1141,14 @@ class AcpSessionServiceTest {
     }
 
     /**
-     * 创建带会话级选择存储的被测服务。
+     * 创建带会话级选择读写的被测服务。
      *
-     * @param effortMemory   思考强度记忆
-     * @param modeMemory     权限模式记忆
-     * @param selectionStore 会话级选择存储；null 表示不持久化
+     * @param effortMemory    思考强度记忆
+     * @param modeMemory      权限模式记忆
+     * @param selectionMemory 会话级选择读写；null 表示不持久化
      */
     private void newService(EffortMemory effortMemory, ModeMemory modeMemory,
-                            com.fablecode.session.SessionSelectionStore selectionStore) {
+                            com.fablecode.session.SessionSelectionMemory selectionMemory) {
         AcpConfig config = new AcpConfig(1, "test", List.of(
                 new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
         service = new AcpSessionService(events::add, () -> config,
@@ -1113,7 +1158,28 @@ class AcpSessionServiceTest {
                     AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
                     connection.start();
                     return client;
-                }, false, effortMemory, modeMemory, selectionStore);
+                }, false, effortMemory, modeMemory, selectionMemory);
+    }
+
+    /**
+     * 内存版会话选择存储（测试用，行为与 sessions.json 里的记录一致）。
+     *
+     * @param initial 预置选择：会话 id → 选择
+     * @return 读写实现
+     */
+    private static com.fablecode.session.SessionSelectionMemory memory(
+            Map<String, com.fablecode.session.SessionSelection> initial) {
+        return new com.fablecode.session.SessionSelectionMemory() {
+            @Override
+            public com.fablecode.session.SessionSelection find(String sessionId) {
+                return initial.getOrDefault(sessionId, com.fablecode.session.SessionSelection.EMPTY);
+            }
+
+            @Override
+            public void remember(String sessionId, com.fablecode.session.SessionSelection selection) {
+                initial.put(sessionId, selection);
+            }
+        };
     }
 
     /**

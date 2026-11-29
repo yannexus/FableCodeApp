@@ -15,7 +15,7 @@ import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
 import com.fablecode.session.SessionMode;
 import com.fablecode.session.SessionSelection;
-import com.fablecode.session.SessionSelectionStore;
+import com.fablecode.session.SessionSelectionMemory;
 import com.fablecode.session.SessionThoughtLevel;
 
 import java.io.IOException;
@@ -473,7 +473,7 @@ public final class AcpSessionService implements AutoCloseable {
     private final ModeMemory modeMemory;
 
     /** 会话级选择存储（这个会话自己的模型 / 档位 / 模式）；null 表示不持久化。 */
-    private final SessionSelectionStore selectionStore;
+    private final SessionSelectionMemory selectionMemory;
 
     /** 预加载的空会话只在首次真正发送时上报活动，后续发送不重复改标题。 */
     private boolean preparedSessionUnannounced;
@@ -571,11 +571,11 @@ public final class AcpSessionService implements AutoCloseable {
      * @param cwd            工作目录
      * @param effortMemory   思考强度跨会话记忆
      * @param modeMemory     权限模式跨会话记忆
-     * @param selectionStore 会话级选择存储；null 表示不持久化
+     * @param selectionMemory 会话级选择读写；null 表示不持久化
      * @param commandRunner  命令行解释器来源；返回空串表示用平台默认
      */
     public AcpSessionService(Consumer<Event> sink, Path cwd, EffortMemory effortMemory,
-                             ModeMemory modeMemory, SessionSelectionStore selectionStore,
+                             ModeMemory modeMemory, SessionSelectionMemory selectionMemory,
                              Supplier<String> commandRunner) {
         this(sink,
                 () -> new AcpConfigRepository(new ObjectMapper()).loadFromAppRoot(AppPaths.appRoot()),
@@ -586,7 +586,7 @@ public final class AcpSessionService implements AutoCloseable {
                 true,
                 effortMemory == null ? EffortMemory.NONE : effortMemory,
                 modeMemory == null ? ModeMemory.NONE : modeMemory,
-                selectionStore);
+                selectionMemory == null ? SessionSelectionMemory.NONE : selectionMemory);
     }
 
     /**
@@ -658,11 +658,11 @@ public final class AcpSessionService implements AutoCloseable {
      * @param checkCommand   是否校验命令可执行
      * @param effortMemory   思考强度记忆
      * @param modeMemory     权限模式记忆
-     * @param selectionStore 会话级选择存储；null 表示不持久化
+     * @param selectionMemory 会话级选择读写；null 表示不持久化
      */
     AcpSessionService(Consumer<Event> sink, Supplier<AcpConfig> configSupplier, Path cwd,
                       ClientFactory clientFactory, boolean checkCommand, EffortMemory effortMemory,
-                      ModeMemory modeMemory, SessionSelectionStore selectionStore) {
+                      ModeMemory modeMemory, SessionSelectionMemory selectionMemory) {
         this.sink = Objects.requireNonNull(sink, "sink");
         this.configSupplier = Objects.requireNonNull(configSupplier, "configSupplier");
         this.cwd = Objects.requireNonNull(cwd, "cwd");
@@ -670,7 +670,7 @@ public final class AcpSessionService implements AutoCloseable {
         this.checkCommand = checkCommand;
         this.effortMemory = effortMemory == null ? EffortMemory.NONE : effortMemory;
         this.modeMemory = modeMemory == null ? ModeMemory.NONE : modeMemory;
-        this.selectionStore = selectionStore;
+        this.selectionMemory = selectionMemory;
     }
 
     /**
@@ -728,11 +728,15 @@ public final class AcpSessionService implements AutoCloseable {
                 // 模型切换会重建思考强度选项；用上次记忆补写，Agent 未声明的模型保持不变。
                 options = applyRememberedEffort(client, targetSession, options);
                 synchronized (lock) {
-                    if (version != preparationVersion.get() || modeState != before) return;
-                    if (options == null) {
-                        modelOptions = new ModelOptions(modelOptions.models(), model);
-                    } else {
-                        applyConfigOptions(options, null);
+                    if (version != preparationVersion.get()) return;
+                    // 旧响应不能覆盖已经通过通知落地的更新；但即使通知先到，下面仍要
+                    // 按「当前实际状态」记一次会话选择，否则用户这次切换不会持久化。
+                    if (modeState == before) {
+                        if (options == null) {
+                            modelOptions = new ModelOptions(modelOptions.models(), model);
+                        } else {
+                            applyConfigOptions(options, null);
+                        }
                     }
                 }
             } catch (RuntimeException e) {
@@ -781,21 +785,26 @@ public final class AcpSessionService implements AutoCloseable {
                 }
                 synchronized (lock) {
                     if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
-                    if (modeState == before && options != null) {
-                        applyConfigOptions(options, null);
-                        remember = true;
-                    } else if (modeState == before) {
-                        modeState = before.withCurrent(modeId);
-                        remember = modeId.equals(modeState.current());
+                    if (modeState == before) {
+                        if (options != null) {
+                            applyConfigOptions(options, null);
+                        } else {
+                            modeState = before.withCurrent(modeId);
+                        }
                     }
+                    // 部分 Agent 先发 config_option_update 通知、后回响应，此时 modeState 已不是
+                    // before；仍要以「最终当前值就是请求值」判定成功，否则这次切换不会被记住。
+                    remember = modeId.equals(modeState.current());
                 }
             } catch (RuntimeException e) {
                 failed = true;
                 AppLog.warn(LogChannel.ACP, "session_mode_change_failed type={0}", e.getClass().getSimpleName());
             }
             // 记住用户成功切换的权限模式：部分 Agent 恢复会话时会把模式重置为默认值。
-            if (remember) modeMemory.remember(agentId, modeId);
-            if (remember) rememberSelection(id);
+            if (!failed && remember) {
+                modeMemory.remember(agentId, modeId);
+                rememberSelection(id);
+            }
             if (!closed.get() && version == preparationVersion.get()) {
                 emit(optionsEvent());
                 if (failed) emit(new Event.ModeChangeFailed());
@@ -898,7 +907,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 选择
      */
     private SessionSelection loadSelection(String sessionId) {
-        return selectionStore == null ? SessionSelection.EMPTY : selectionStore.load(sessionId);
+        return selectionMemory == null ? SessionSelection.EMPTY : selectionMemory.find(sessionId);
     }
 
     /**
@@ -1051,7 +1060,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @param targetSessionId 会话 id
      */
     private void rememberSelection(String targetSessionId) {
-        if (selectionStore == null || targetSessionId == null || targetSessionId.isBlank()) {
+        if (selectionMemory == null || targetSessionId == null || targetSessionId.isBlank()) {
             return;
         }
         SessionSelection snapshot;
@@ -1060,7 +1069,9 @@ public final class AcpSessionService implements AutoCloseable {
                     thoughtLevelState.current(), thoughtLevelState.levels(),
                     modeState.current(), modeState.modes());
         }
-        selectionStore.save(targetSessionId, snapshot);
+        selectionMemory.remember(targetSessionId, snapshot);
+        AppLog.info(LogChannel.ACP, "session_selection_saved sessionId={0} model={1} effort={2} mode={3}",
+                targetSessionId, snapshot.model(), snapshot.effort(), snapshot.mode());
     }
 
     /**

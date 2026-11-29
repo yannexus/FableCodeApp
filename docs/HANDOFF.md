@@ -1,14 +1,25 @@
 # FableCode 交接报告
 
+## 选择记录已合并进 sessions.json + 通知先到漏记修复（2026-11-29，HB-081）
+
+- 当前状态：`selection.json` / `SessionSelectionStore` 已删除，模型 / 思考强度 / 权限模式的选择与列表合并进 `data/sessions.json` 的 `SessionRecord.selection`。同时修复了「Agent 先发 `config_option_update` 通知、后回 RPC 响应时切换不被记录」的问题。
+- 关键实现：
+  - `SessionRecord` 增加 `selection` 与 `withSelection`；`SessionIndex` 的落盘格式增加 `selection`，新增 `updateSelection(id, selection)`（只改选择，不动标题 / 活动时间）。
+  - 服务层改用 `SessionSelectionMemory` 接口（`find` / `remember`），生产实现由 `Workbench` 提供：内存 `ConcurrentHashMap` 立即生效，`persistenceExecutor` 串行写 `sessions.json`；首次活动创建记录时把内存里已有的选择补写进去。
+  - `selectMode` 用「最终当前值 == 请求值」判定成功并记录；`selectModel` 去掉引用相等的整段 `return`，只在状态未变时应用旧响应，但始终记录当前状态。
+- 验证：新增 `AcpSessionServiceTest#notificationFirstStillPersistsSessionSelection`、`SessionIndexTest#selectionRoundTripsWithoutTouchingMetadata`；服务 / 索引 / 正文 / 设置 / 工具状态 / 会话排序等共 101 项通过。
+- 注意：旧版本留下的 `*.selection.json` 不再读取；需要在新构建里重新切一次模型/档位/模式，把值写进 `sessions.json`。
+- 风险：`sessions.json` 每条记录多出选择列表（约 1.8KB × 200 条上限），文件从 ~20KB 增至几百 KB；仍在可接受范围，后续如需压缩可只存选中值、列表按需从 Agent 重新取。
+
 ## 会话级选择记录：模型 / Effort / 权限列表在恢复时不再丢（2026-11-28，HB-080）
 
 - 现象：HB-079 的补写上线后仍不正常——恢复 CodeBuddy 历史会话时不是「值回到默认」，而是模型 / Effort / 权限三枚芯片的**列表整体为空**。
 - 根因：补写只在「Agent 仍声明该项」时才生效（`modes().isEmpty()` / `levels().isEmpty()` 早退），所以记忆值救不了列表；Effort 记忆按「Agent + 模型」存，而模型本身没有记忆，模型一被重置，查表 key 就错；另外 per-Agent 记忆是「上次使用」语义，恢复会话 A 会拿到会话 B 的值。
-- 实现：新增 `SessionSelection` / `SessionSelectionStore`，按会话 id 存到 `data/sessions/<sha256>.selection.json`（与正文快照同目录同哈希、独立文件——正文快照在无正文时不写盘，混存会丢配置）。`AcpSessionService` 新增 `applySessionSelection`（模型 → 档位 → 模式，各自要求 Agent 仍声明）、`applySelectionFallback`（Agent 零声明时用会话列表兜底）、`rememberSelection`（新建会话与三种切换成功后回写）；`applyRestoredSelection` 统一「会话记录优先、缺失才退回 settings 记忆」。`runRestore` 与 `ensureStarted` 的恢复分支共用这套规则。
+- 实现：新增 `SessionSelection`（2026-11-29 起并入 `data/sessions.json` 的 `SessionRecord.selection`，`SessionSelectionStore` / 独立 `selection.json` 已删除）。`AcpSessionService` 新增 `applySessionSelection`（模型 → 档位 → 模式，各自要求 Agent 仍声明）、`applySelectionFallback`（Agent 零声明时用会话列表兜底）、`rememberSelection`（新建会话与三种切换成功后回写）；`applyRestoredSelection` 统一「会话记录优先、缺失才退回 settings 记忆」。`runRestore` 与 `ensureStarted` 的恢复分支共用这套规则。
 - 诊断：`config_options_shape` 日志在 `session/load` 前后各打一条结构摘要（`id[category]:type=选项数@currentValue`），下次再出问题可直接看是哪一类被 Agent 省略。
-- 验证：`AcpSessionServiceTest` 29 项（新增会话记录压过跨会话记忆、Agent 零声明时列表兜底）、`SessionSelectionStoreTest` 4 项；全量 496 项 0 失败。
+- 验证：`AcpSessionServiceTest` 29 项（新增会话记录压过跨会话记忆、Agent 零声明时列表兜底）；全量 496 项 0 失败。
 - 下一步：真机用 CodeBuddy 走一遍「改模型 / 改档位 / 改模式 → 关闭 → 重新打开」，确认三枚芯片都回到该会话的值，并检查日志里 `config_options_shape` 的 `items=0` 场景是否真被兜底命中。
-- 风险：列表兜底展示的是上次见到的选项，Agent 若已下线某个模型，界面上仍可能看到它（选中会失败并就地报错）；会话选择文件不做清理，随会话数增长（每份几百字节）。未提交 / 未推送。
+- 风险：列表兜底展示的是上次见到的选项，Agent 若已下线某个模型，界面上仍可能看到它（选中会失败并就地报错）。
 
 ## Git 面板头部显示分支与同步计数（2026-11-28）
 

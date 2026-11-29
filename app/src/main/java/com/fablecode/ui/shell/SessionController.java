@@ -11,7 +11,8 @@ import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogRedactor;
 import com.fablecode.runtime.AppPaths;
-import com.fablecode.session.SessionSelectionStore;
+import com.fablecode.session.SessionSelection;
+import com.fablecode.session.SessionSelectionMemory;
 import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.conversation.ApprovalDecision;
@@ -290,6 +291,9 @@ final class SessionController {
     private Consumer<Notice> onNotice = notice -> {
     };
 
+    /** 会话选择读写；Workbench 创建页签后注入索引实现，未注入时为空实现。 */
+    private final SelectionMemoryHolder selectionMemory = new SelectionMemoryHolder();
+
     /**
      * 绑定到会话页。
      *
@@ -327,7 +331,7 @@ final class SessionController {
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
                 new SettingsEffortMemory(),
                 new SettingsModeMemory(),
-                new SessionSelectionStore(new ObjectMapper(), AppPaths.sessionTranscriptsDirectory()),
+                selectionMemory,
                 () -> SettingsRuntime.current().commandRunner());
         this.promptSender = service::send;
         pane.setOnSend(this::send);
@@ -446,6 +450,15 @@ final class SessionController {
     void setOnSessionActivity(Consumer<SessionActivity> handler) {
         onActivity = handler == null ? activity -> {
         } : handler;
+    }
+
+    /**
+     * 注入会话选择读写实现（通常由 Workbench 提供会话索引支持）。
+     *
+     * @param memory 选择读写；null 表示不持久化
+     */
+    void setSelectionMemory(SessionSelectionMemory memory) {
+        selectionMemory.delegate = memory == null ? SessionSelectionMemory.NONE : memory;
     }
 
     /**
@@ -2162,6 +2175,23 @@ final class SessionController {
      */
     private static String now() {
         return LocalTime.now().format(TIME_FORMAT);
+    }
+
+    /**
+     * 选择读写的可变委托：服务在构造时就持有它，Workbench 拿到页签后再注入真实实现。
+     */
+    private static final class SelectionMemoryHolder implements SessionSelectionMemory {
+        private volatile SessionSelectionMemory delegate = SessionSelectionMemory.NONE;
+
+        @Override
+        public SessionSelection find(String sessionId) {
+            return delegate.find(sessionId);
+        }
+
+        @Override
+        public void remember(String sessionId, SessionSelection selection) {
+            delegate.remember(sessionId, selection);
+        }
     }
 
     /**

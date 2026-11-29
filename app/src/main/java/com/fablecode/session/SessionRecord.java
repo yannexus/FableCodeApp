@@ -6,8 +6,9 @@ import java.time.Instant;
  * 一条会话索引记录（{@code data/sessions.json} 的元素）。
  *
  * <p>
- * 只存「列表要显示什么」，不存对话内容：标题、Agent、工作目录与时间戳。
- * 对话正文由 {@link SessionTranscriptStore} 单独保存，恢复时优先读取本地快照。
+ * 只存「列表要显示什么」与会话自己的配置选择，不存对话内容：标题、Agent、工作目录、
+ * 时间戳，以及模型 / 思考强度 / 权限模式的选择与上次见到的列表。对话正文由
+ * {@link SessionTranscriptStore} 单独保存，恢复时优先读取本地快照。
  * </p>
  *
  * @param id        ACP 会话 ID（{@code session/new} 返回的那个）
@@ -16,6 +17,7 @@ import java.time.Instant;
  * @param cwd       会话工作目录
  * @param createdAt 首次出现时间
  * @param updatedAt 最近一次活动时间
+ * @param selection 该会话自己的模型 / 思考强度 / 权限模式选择；旧记录为空
  */
 public record SessionRecord(
         String id,
@@ -23,7 +25,8 @@ public record SessionRecord(
         String agent,
         String cwd,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        SessionSelection selection) {
 
     /** 标题长度上限：列表一行放不下，超出截断并补省略号。 */
     public static final int TITLE_MAX_LENGTH = 80;
@@ -38,6 +41,7 @@ public record SessionRecord(
         cwd = cwd == null ? "" : cwd;
         createdAt = createdAt == null ? Instant.EPOCH : createdAt;
         updatedAt = updatedAt == null ? createdAt : updatedAt;
+        selection = selection == null ? SessionSelection.EMPTY : selection;
     }
 
     /**
@@ -93,6 +97,18 @@ public record SessionRecord(
                 nextAgent == null || nextAgent.isBlank() ? agent : nextAgent,
                 cwd,
                 createdAt,
-                at == null ? updatedAt : at);
+                at == null ? updatedAt : at,
+                selection);
+    }
+
+    /**
+     * 替换会话自己的配置选择；不改变活动时间与列表顺序。
+     *
+     * @param value 新选择；null 视为空选择
+     * @return 新记录
+     */
+    public SessionRecord withSelection(SessionSelection value) {
+        return new SessionRecord(id, title, agent, cwd, createdAt, updatedAt,
+                value == null ? SessionSelection.EMPTY : value);
     }
 }

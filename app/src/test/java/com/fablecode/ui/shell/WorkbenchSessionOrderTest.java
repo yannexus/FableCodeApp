@@ -19,7 +19,8 @@ class WorkbenchSessionOrderTest {
      * 造一条记录：createdAt 与 updatedAt 相同，测排序只看 updatedAt。
      */
     private static SessionRecord record(String id, Instant updatedAt) {
-        return new SessionRecord(id, id, "OpenCode", "", updatedAt, updatedAt);
+        return new SessionRecord(id, id, "OpenCode", "", updatedAt, updatedAt,
+                com.fablecode.session.SessionSelection.EMPTY);
     }
 
     /** 乱序输入也按 updatedAt 倒序输出。 */

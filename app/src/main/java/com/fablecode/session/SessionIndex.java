@@ -18,8 +18,8 @@ import java.util.List;
  * 会话索引：{@code data/sessions.json} 的读写。
  *
  * <p>
- * 只记「列表要显示什么」（{@link SessionRecord}），不存对话正文——正文由独立的
- * {@link SessionTranscriptStore} 保存为本地快照，索引本身保持小而稳定。
+ * 只记「列表要显示什么」与会话自己的配置选择（{@link SessionRecord}），不存对话正文——正文由
+ * 独立的 {@link SessionTranscriptStore} 保存为本地快照，索引本身保持小而稳定。
  * </p>
  *
  * <p>
@@ -116,7 +116,8 @@ public final class SessionIndex {
             }
         }
         SessionRecord next = existing == null
-                ? new SessionRecord(key, SessionRecord.truncateTitle(title), agent, cwd, now, now)
+                ? new SessionRecord(key, SessionRecord.truncateTitle(title), agent, cwd,
+                        now, now, SessionSelection.EMPTY)
                 : existing.touched(title, agent, now);
         records.add(next);
         records.sort((left, right) -> right.updatedAt().compareTo(left.updatedAt()));
@@ -125,6 +126,34 @@ public final class SessionIndex {
         }
         save(records);
         return next;
+    }
+
+    /**
+     * 把会话自己的配置选择写进已有记录（不改变标题 / Agent / 活动时间）。
+     *
+     * <p>选择只对已经在索引里的会话生效：还没有正文 / 活动记录的会话不会凭空创建一条
+     * 空标题行。首次提示词写索引时由调用方再把选择补上。</p>
+     *
+     * @param id        会话 id
+     * @param selection 选择
+     * @return 更新后的记录；会话不在索引中或选择为空时返回 {@code null}
+     */
+    public SessionRecord updateSelection(String id, SessionSelection selection) {
+        if (id == null || id.isBlank() || selection == null || selection.isBlank()) {
+            return null;
+        }
+        String key = id.trim();
+        List<SessionRecord> records = new ArrayList<>(load());
+        for (int i = 0; i < records.size(); i++) {
+            SessionRecord record = records.get(i);
+            if (record.id().equals(key)) {
+                SessionRecord next = record.withSelection(selection);
+                records.set(i, next);
+                save(records);
+                return next;
+            }
+        }
+        return null;
     }
 
     /**
@@ -171,21 +200,23 @@ public final class SessionIndex {
             String agent,
             String cwd,
             String createdAt,
-            String updatedAt) {
+            String updatedAt,
+            SessionSelection selection) {
 
         /**
          * 记录 → 落盘形态。
          */
         static StoredSession of(SessionRecord record) {
             return new StoredSession(record.id(), record.title(), record.agent(), record.cwd(),
-                    record.createdAt().toString(), record.updatedAt().toString());
+                    record.createdAt().toString(), record.updatedAt().toString(), record.selection());
         }
 
         /**
          * 落盘形态 → 记录；时间解析失败按 epoch 处理，不让一条坏记录拖垮整份索引。
          */
         SessionRecord toRecord() {
-            return new SessionRecord(id, title, agent, cwd, parse(createdAt), parse(updatedAt));
+            return new SessionRecord(id, title, agent, cwd, parse(createdAt), parse(updatedAt),
+                    selection == null ? SessionSelection.EMPTY : selection);
         }
 
         /**
