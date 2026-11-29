@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-29 · Jump to latest 命中区过大（吃掉右侧分隔条）
+
+- [x] 定位：投影写在本节点 CSS 上，`dropshadow(18, offset 6)` 把 `boundsInLocal` 从 28×28 撑到 64×64；Region 命中判定走 bounds，所以图标四周多出一大圈可点区域，并盖住分隔条拖拽带。探针实测 `layoutBounds=28×28` / `boundsInLocal=64×64` / `contains(38,14)=true`。
+- [x] 修复：`app/.../ui/conversation/ConversationView.java` 新增装饰层 `jumpShadow`（`mouseTransparent`、同位置同尺寸、pin 28×28），投影移到它身上；可见性统一走 `setJumpVisible(boolean)`；`app/src/main/resources/com/fablecode/ui/pages/conversation.css` 拆出 `.fx-jump-latest-shadow`。
+- [x] 回归：新增 `JumpLatestHitAreaTest` 2 项（bounds 不得被投影撑大、圆外四向不命中、投影层鼠标穿透且同尺寸）；app 全量 499 项 0 失败。
+- [ ] 真机走查：按钮在 100/125/150% 缩放下与滚动条不重叠、拖拽分隔条不再被吞事件、浅色主题下投影观感。
+- [ ] 后续检查：其它挂在可交互节点上的 `-fx-effect`（页签、浮层、卡片）是否也存在同样的命中区放大问题。
+
 ## 2026-11-29 · Git 面板文件行右键：多选 + Rollback / Delete file
 
 - [x] 语义确认（用户拍板）：已暂存 Rollback = 彻底丢弃；未跟踪只给 Delete file；两个动作都要确认并列文件名；Ctrl 加减 + Shift 范围多选。

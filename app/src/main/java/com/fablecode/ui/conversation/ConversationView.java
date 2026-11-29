@@ -174,6 +174,17 @@ public final class ConversationView extends StackPane {
   private final FButton jumpLatest = FButton.iconOnly(
       FIcon.of(LucideIcon.Glyph.ARROW_DOWN, "fx-jump-latest-icon").size(13));
 
+  /**
+   * 按钮的投影层：纯装饰，鼠标穿透。
+   *
+   * <p>
+   * 投影不能挂在按钮自己身上——{@code dropshadow(18, offset 6)} 会把 {@code boundsInLocal}
+   * 从 28×28 撑到 64×64，而 Region 的命中判定走 bounds，于是图标四周多出一大圈看不见的
+   * 可点区域，连带吃掉右侧分隔条的拖拽带。拆成独立节点后命中区回到 28×28。
+   * </p>
+   */
+  private final javafx.scene.layout.Region jumpShadow = new javafx.scene.layout.Region();
+
   /** 是否跟随新内容滚到底部。 */
   private boolean following = true;
 
@@ -263,15 +274,23 @@ public final class ConversationView extends StackPane {
     scroll.setFitToWidth(true);
 
     jumpLatest.getStyleClass().add("fx-jump-latest");
-    jumpLatest.setVisible(false);
-    jumpLatest.setManaged(false);
+    // 投影交给独立装饰层：按钮自己保留 28×28 的命中区。
+    jumpShadow.getStyleClass().add("fx-jump-latest-shadow");
+    jumpShadow.setMouseTransparent(true);
+    jumpShadow.setMinSize(28, 28);
+    jumpShadow.setPrefSize(28, 28);
+    jumpShadow.setMaxSize(28, 28);
+    setJumpVisible(false);
     jumpLatest.setOnAction(event -> scrollToLatest());
 
-    getChildren().addAll(scroll, jumpLatest);
+    getChildren().addAll(scroll, jumpShadow, jumpLatest);
     StackPane.setAlignment(scroll, Pos.CENTER);
     // 图标按钮停在滚动条一侧，避开消息列文字区域。
     StackPane.setAlignment(jumpLatest, Pos.BOTTOM_RIGHT);
     StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 16, 12, 0));
+    // 投影层与按钮同位置、同尺寸，只负责画阴影。
+    StackPane.setAlignment(jumpShadow, Pos.BOTTOM_RIGHT);
+    StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 12, 0));
 
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
     // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。
@@ -573,6 +592,18 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 同时切换按钮与投影层的可见性，避免两者错位（阴影留在原地、按钮已消失）。
+   *
+   * @param visible true 表示显示
+   */
+  private void setJumpVisible(boolean visible) {
+    jumpLatest.setVisible(visible);
+    jumpLatest.setManaged(visible);
+    jumpShadow.setVisible(visible);
+    jumpShadow.setManaged(visible);
+  }
+
+  /**
    * 刷新「Jump to latest」按钮的可见性与未读数。
    */
   private void updateJump() {
@@ -583,8 +614,7 @@ public final class ConversationView extends StackPane {
       unread = 0;
     }
     boolean visible = !following && overflowing() && !atBottom();
-    jumpLatest.setVisible(visible);
-    jumpLatest.setManaged(visible);
+    setJumpVisible(visible);
     String text = unread > 0
         ? I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, unread)
         : I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST);
@@ -604,8 +634,7 @@ public final class ConversationView extends StackPane {
     following = false;
     this.unread = Math.max(1, unread);
     updateJump();
-    jumpLatest.setVisible(true);
-    jumpLatest.setManaged(true);
+    setJumpVisible(true);
     // 等消息列完成首次布局后滚到中段，按真实滚动路径显示按钮（长会话才会溢出）。
     Platform.runLater(() -> {
       following = false;

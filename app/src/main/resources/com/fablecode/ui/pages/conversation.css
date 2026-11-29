@@ -95,12 +95,22 @@
 .fx-approval-jump-icon { -fx-stroke: -fx-fableui-text-warning; }
 
 /* 回到最新内容（原型 .btn-jump-latest）：内容区右下角的悬浮纯图标按钮，只在用户上滚时出现。
-   这里补浮层底色、边框、圆形几何与常态 / 悬停 / 按下三态底色。 */
+   这里补浮层底色、边框、圆形几何与常态 / 悬停 / 按下三态底色。
+
+   投影不能写在本节点上：dropshadow(18, offset 6) 会把 boundsInLocal 从 28×28 撑到 64×64，
+   而 Region 的命中判定走 bounds —— 图标四周会多出一大圈看不见的可点区域，还会吃掉右侧
+   分隔条的拖拽带。阴影改由 .fx-jump-latest-shadow 这个鼠标穿透的装饰层承担。 */
 .fx-jump-latest {
     -fx-background-color: -fx-fableui-fill;
     -fx-border-color: -fx-fableui-border-strong;
     -fx-border-width: 1;
     -fx-border-radius: 14;
+    -fx-background-radius: 14;
+}
+
+/* 纯投影层：与按钮同位置同尺寸，只画阴影，不吃鼠标事件。 */
+.fx-jump-latest-shadow {
+    -fx-background-color: -fx-fableui-fill;
     -fx-background-radius: 14;
     -fx-effect: dropshadow(gaussian, -fx-fableui-card-shadow, 18, 0, 0, 6);
 }

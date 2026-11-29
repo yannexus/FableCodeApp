@@ -2,6 +2,7 @@
 - **Shell runner 纳入 Settings 草稿（2026-11-27）**：设置页 `Shell runner` 的 `Browse...` / `Clear` 只改草稿并点亮 unsaved（`stageCommandRunner`），`Save changes` 才在 Agent 配置保存成功后 `persistCommandRunner()` 落盘，失败在分区下方就地报错并保留未保存状态可重试；`Cancel` / `revertDraft()` 回滚到 `savedCommandRunner`。未保存状态按 Agent 草稿 + runner 实际值一起重算，改回已保存值不会误点亮 Save。
 - **首次无工作区选目录后会话不可用（2026-11-26，已修复）**：无工作区时创建的会话页没有 `SessionController`，切目录只 rebind 已有 controller，导致页签永久 `No folder open`。修法是抽 `attachSessionController()`，切工作区时给无 controller 的空页签补建并置 workspaceReady；同时把上次工作区从 `settings.json` 迁到 `data/workspace.json` 第一项，启动逐条跳过失效目录。
 # FableCode 项目长期记忆
+- **`-fx-effect` 会放大命中区（2026-11-29）**：`boundsInLocal` 包含 effect，Region 的命中判定走 bounds，所以给可交互节点加 `dropshadow` 等于把可点区域撑大（28×28 按钮 + `dropshadow(18, offset 6)` → 命中区 64×64），会吃掉相邻的分隔条 / 滚动条拖拽带。投影要挂到 `mouseTransparent` 的兄弟装饰节点上，可交互节点本身不带 effect。
 - **Git 逐文件写操作只有两项（2026-11-29）**：Git 面板文件行右键 → `Rollback`（已跟踪文件退回 HEAD）与 `Delete file`（未跟踪文件）。Rollback 必须先 `git restore --staged --` 再 `git restore --worktree --`（顺序反了「已暂存修改」只回暂存版本）；已暂存新增文件 HEAD 里没有，取消暂存后要额外删除。路径在 `GitService.existingRepoPaths` 里硬校验必须落在仓库内，删除不可逆、不信任调用方。两者都要 `FxDialog` danger 确认并列出文件名，执行期间沿用「Git 工具按钮全部禁用」。
 - **列表行的焦点与多选会打架（2026-11-29）**：`row.requestFocus()` 会**同步**触发 focus 监听里「获得焦点即选中」，把 Ctrl/Shift 刚建好的多选改回单选。修法是 `selectingByPointer` 这类标志必须在 `requestFocus()` **之前**置位、`finally` 复位；键盘 ↑/↓ 同样要包进去。
 - **异步切换的成功判定（2026-11-29，HB-081）**：Agent 常先发 `config_option_update` 通知、后回 RPC 响应；不能用「状态对象引用是否变化」判定切换失败，否则通知先到会让 `rememberSelection` 被跳过（模型 / 权限模式改完没持久化，恢复回旧值）。正确判据是「最终当前值 == 请求值」，且记录动作要放在版本校验之外。

@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## Jump to latest 命中区过大，吃掉右侧分隔条（2026-11-29）
+
+- 现象：鼠标没落在圆形图标里也能触发 Jump to latest；图标右侧那片区域正是右栏分隔条的拖拽带，导致面板宽度拖不动。
+- 根因：投影写在按钮自己的 CSS 上（`.fx-jump-latest` 的 `dropshadow(gaussian, …, 18, 0, 0, 6)`）。JavaFX 的 `boundsInLocal` **包含 effect**，而 Region 的命中判定走 bounds，于是 28×28 的按钮实际命中区是 **64×64**（x 从 -18 到 46）。探针实测：`layoutBounds=28×28`、`boundsInLocal=64×64`、`contains(38,14)=true`、`contains(14,34)=true`。
+- 修法：投影挪到独立的装饰层 `jumpShadow`（`.fx-jump-latest-shadow`，`setMouseTransparent(true)`，同位置同尺寸，代码里 pin 死 28×28），按钮本身不再带 effect；可见性统一由 `setJumpVisible(boolean)` 同时切换两者，避免阴影留在原地而按钮已消失。
+- 验证：新增 `JumpLatestHitAreaTest` 2 项——`boundsInLocal` 必须等于 `layoutBounds`、圆形外侧四个方向都不命中、圆心可点；投影层必须 `mouseTransparent` 且与按钮同尺寸。全量 app 499 项 0 失败（FableUI 79 项另算）。
+- 教训：**JavaFX 里给可交互节点加 `-fx-effect` 会连带放大命中区**（Region 命中按 bounds 判）。需要投影时挂到 `mouseTransparent` 的兄弟节点，别挂在按钮上。未提交 / 未推送。
+
 ## Git 面板文件行右键：多选 + Rollback / Delete file（2026-11-29）
 
 - 需求：Git 面板文件行加右键菜单，其中 Rollback 支持多选。
