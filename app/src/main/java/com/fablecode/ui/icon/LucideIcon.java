@@ -99,6 +99,8 @@ public final class LucideIcon {
     /** 垃圾桶。 */
     TRASH("<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/>"
         + "<path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>"),
+    /** 撤销（回滚到上次提交）。 */
+    UNDO("<path d=\"M3 7v6h6\"/><path d=\"M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13\"/>"),
     /** 左侧面板。 */
     PANEL_LEFT("<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>"),
     /** 最小化（标题栏）。 */

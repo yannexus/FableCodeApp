@@ -216,6 +216,140 @@ public final class GitService {
     }
 
     /**
+     * 回滚选中的变更：已跟踪文件退回 HEAD，新增未提交文件删除。
+     *
+     * <p>
+     * 分两步，顺序不能反：先 {@code git restore --staged} 把索引退回 HEAD（新增文件退成未跟踪、
+     * 已暂存修改退成未暂存），再 {@code git restore --worktree} 把工作区退回索引。反过来的话
+     * 「已暂存修改」只会回到暂存版本，看起来像没生效。
+     * </p>
+     *
+     * <p>
+     * {@code deletePaths} 是「已暂存的新增文件」：HEAD 里没有它，取消暂存后就成了未跟踪文件，
+     * 只有删掉才算真正回到 HEAD。路径必须落在仓库内，越界一律拒绝，不做任何删除。
+     * </p>
+     *
+     * @param directory    仓库根目录
+     * @param restorePaths 需要退回 HEAD 的已跟踪文件（相对仓库根）
+     * @param deletePaths  需要删除的已暂存新增文件（相对仓库根）
+     * @return 结果；有失败时 message 为 Git 原文摘要
+     */
+    public synchronized SyncResult rollback(Path directory, List<String> restorePaths,
+                                           List<String> deletePaths) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return new SyncResult(false, "not a directory");
+        }
+        List<String> restore = existingRepoPaths(directory, restorePaths);
+        List<String> deletes = existingRepoPaths(directory, deletePaths);
+        if (restore.isEmpty() && deletes.isEmpty()) {
+            return new SyncResult(false, "no valid paths");
+        }
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "git_rollback_request restore={0} delete={1}",
+                restore.size(), deletes.size());
+
+        List<String> all = new ArrayList<>(restore);
+        all.addAll(deletes);
+        // 取消暂存对「本来就不在索引里」的路径会失败，这里只当提示，不阻断后续工作区回滚。
+        SyncResult unstaged = runSyncCommand(directory, restoreStagedCommand(all));
+        String unstageNote = unstaged.ok() ? "" : unstaged.message();
+
+        String restoreError = "";
+        if (!restore.isEmpty()) {
+            SyncResult restored = runSyncCommand(directory, restoreWorktreeCommand(restore));
+            if (!restored.ok()) {
+                restoreError = restored.message();
+            }
+        }
+        int deleted = 0;
+        String deleteError = "";
+        for (String relative : deletes) {
+            try {
+                // 取消暂存后它是未跟踪文件：删掉才算回到 HEAD。
+                Path target = directory.resolve(relative).normalize();
+                if (target.startsWith(directory.normalize()) && Files.deleteIfExists(target)) {
+                    deleted++;
+                }
+            } catch (IOException | RuntimeException e) {
+                deleteError = String.valueOf(e.getMessage());
+            }
+        }
+
+        boolean ok = restoreError.isBlank() && deleteError.isBlank();
+        String message = ok ? "" : (restoreError.isBlank() ? deleteError : restoreError);
+        AppLog.info(LogChannel.GIT,
+                "git_rollback_result ok={0} elapsedMs={1} restore={2} deleted={3} note={4} error={5}",
+                ok, (System.nanoTime() - started) / 1_000_000, restore.size(), deleted,
+                unstageNote, message);
+        return new SyncResult(ok, message);
+    }
+
+    /**
+     * 只删除未跟踪文件（右键菜单的 Delete file）。
+     *
+     * @param directory 仓库根目录
+     * @param paths     待删除文件（相对仓库根）
+     * @return 结果
+     */
+    public synchronized SyncResult deleteUntracked(Path directory, List<String> paths) {
+        return rollback(directory, List.of(), paths);
+    }
+
+    /** 构造 {@code git restore --staged -- <paths>}。 */
+    private static String[] restoreStagedCommand(List<String> paths) {
+        return withPaths("restore", "--staged", paths);
+    }
+
+    /** 构造 {@code git restore --worktree -- <paths>}。 */
+    private static String[] restoreWorktreeCommand(List<String> paths) {
+        return withPaths("restore", "--worktree", paths);
+    }
+
+    /** 拼 {@code git <verb> ... -- paths}；{@code --} 之后的路径不会被当成选项。 */
+    private static String[] withPaths(String verb, String flag, List<String> paths) {
+        List<String> command = new ArrayList<>(4 + paths.size());
+        command.add("git");
+        command.add(verb);
+        command.add(flag);
+        command.add("--");
+        command.addAll(paths);
+        return command.toArray(new String[0]);
+    }
+
+    /**
+     * 过滤出确实位于仓库内的相对路径；绝对路径、越界路径、空路径一律丢弃。
+     *
+     * <p>删除文件是不可逆操作，宁可少删也不能删到仓库外，所以这一层是硬校验，
+     * 不依赖调用方传入的数据是否干净。</p>
+     *
+     * @param directory 仓库根目录
+     * @param paths     候选相对路径
+     * @return 可安全使用的相对路径（保持原顺序）
+     */
+    private static List<String> existingRepoPaths(Path directory, List<String> paths) {
+        if (paths == null || paths.isEmpty()) {
+            return List.of();
+        }
+        Path root = directory.toAbsolutePath().normalize();
+        List<String> safe = new ArrayList<>(paths.size());
+        for (String raw : paths) {
+            if (raw == null || raw.isBlank() || raw.indexOf('\0') >= 0) {
+                continue;
+            }
+            try {
+                Path resolved = root.resolve(raw).normalize();
+                if (!resolved.startsWith(root) || resolved.equals(root)) {
+                    continue;
+                }
+                safe.add(root.relativize(resolved).toString().replace('\\', '/'));
+            } catch (RuntimeException e) {
+                // 非法路径（其它平台的盘符、超长路径等）直接跳过。
+            }
+        }
+        return safe;
+    }
+
+    /**
      * 手动 push：推送当前分支的上游；没有上游时由 Git 明确报错。
      *
      * @param directory 工作目录

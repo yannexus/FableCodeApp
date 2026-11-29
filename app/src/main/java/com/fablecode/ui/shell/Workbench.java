@@ -43,6 +43,7 @@ import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.notify.DesktopNotifier;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
+import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
@@ -1469,6 +1470,9 @@ public final class Workbench extends StackPane {
     workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);
     branchSwitcher.setOnBranchSelected(this::requestBranchSwitch);
     gitPanel.setOnOpen(this::openFileTab);
+    // 文件行右键：回滚 / 删除未跟踪文件都是破坏性动作，先确认再执行。
+    gitPanel.setOnRollback(this::requestRollback);
+    gitPanel.setOnDeleteUntracked(this::requestDeleteUntracked);
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });
@@ -2403,6 +2407,169 @@ public final class Workbench extends StackPane {
         tool.setDisable(disabled);
       }
     }
+  }
+
+  /**
+   * 右键回滚选中文件：先分类，再确认，最后在后台执行。
+   *
+   * <p>
+   * 已暂存的新增文件（HEAD 里没有）取消暂存后会变成未跟踪文件，只有删掉才算真正回到 HEAD，
+   * 因此单独归入删除列表；其余已跟踪文件走 {@code git restore}。
+   * </p>
+   *
+   * @param paths 选中的已跟踪文件（相对仓库根）
+   */
+  private void requestRollback(List<String> paths) {
+    Path root = projectRoot;
+    if (!preview.isBlank() || root == null || paths == null || paths.isEmpty()) {
+      return;
+    }
+    if (gitSyncRunning) {
+      // 与工具栏同一套并发约束：同一仓库不能同时跑两个写操作。
+      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    GitSnapshot snapshot = gitPanel.snapshot();
+    List<String> restore = new ArrayList<>();
+    List<String> added = new ArrayList<>();
+    for (String path : paths) {
+      if (isStagedAddition(snapshot, path)) {
+        added.add(path);
+      } else {
+        restore.add(path);
+      }
+    }
+    if (restore.isEmpty() && added.isEmpty()) {
+      return;
+    }
+    int total = restore.size() + added.size();
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_ROLLBACK_TITLE),
+            I18n.get(I18nKeys.UI_GIT_ROLLBACK_BODY, total))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.UNDO, "fx-branch-danger-icon"));
+    dialog.addContent(dangerFileList(paths));
+    if (!added.isEmpty()) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_ROLLBACK_DELETE_NOTE, added.size()));
+      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(lucide(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+      dialog.addContent(note);
+    }
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_ROLLBACK_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      runDiscard(root, restore, added);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+  }
+
+  /**
+   * 右键删除未跟踪文件：确认后删除（不可撤销）。
+   *
+   * @param paths 选中的未跟踪文件（相对仓库根）
+   */
+  private void requestDeleteUntracked(List<String> paths) {
+    Path root = projectRoot;
+    if (!preview.isBlank() || root == null || paths == null || paths.isEmpty()) {
+      return;
+    }
+    if (gitSyncRunning) {
+      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_DELETE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_DELETE_BODY, paths.size()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    dialog.addContent(dangerFileList(paths));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_DELETE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      runDiscard(root, List.of(), paths);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+  }
+
+  /**
+   * 该路径是否为「已暂存的新增文件」（HEAD 里没有，回滚等于删除）。
+   *
+   * @param snapshot 当前快照
+   * @param path     相对路径
+   * @return true 表示需要连带删除
+   */
+  private static boolean isStagedAddition(GitSnapshot snapshot, String path) {
+    return snapshot != null && snapshot.staged().stream()
+        .anyMatch(change -> change.path().equals(path) && "A".equals(change.status()));
+  }
+
+  /**
+   * 确认弹窗里的待处理文件清单（最多显示 10 行，其余折成一行计数）。
+   *
+   * @param paths 文件路径
+   * @return 节点
+   */
+  private Node dangerFileList(List<String> paths) {
+    VBox list = new VBox(2);
+    list.getStyleClass().add("fx-branch-note");
+    int shown = Math.min(paths.size(), 10);
+    for (int i = 0; i < shown; i++) {
+      Label row = new Label(paths.get(i));
+      row.getStyleClass().add("fx-branch-compare-from");
+      row.setWrapText(true);
+      list.getChildren().add(row);
+    }
+    if (paths.size() > shown) {
+      Label more = new Label("+" + (paths.size() - shown));
+      more.getStyleClass().add("fx-branch-compare-to");
+      list.getChildren().add(more);
+    }
+    return list;
+  }
+
+  /**
+   * 后台执行回滚 / 删除：期间禁用 Git 工具按钮，完成后重扫工作区。
+   *
+   * @param root    仓库根目录
+   * @param restore 退回 HEAD 的已跟踪文件
+   * @param delete  删除的已暂存新增 / 未跟踪文件
+   */
+  private void runDiscard(Path root, List<String> restore, List<String> delete) {
+    setGitToolsDisabled(true);
+    gitPanel.setBusy(true);
+    gitPanel.showSyncError("");
+    int total = restore.size() + delete.size();
+    workspaceExecutor.execute(() -> {
+      var result = workspaceService.rollback(root, restore, delete);
+      Platform.runLater(() -> {
+        gitPanel.setBusy(false);
+        setGitToolsDisabled(false);
+        if (result.ok()) {
+          noticeCenter.show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_ROLLBACK_OK, total));
+        } else {
+          String detail = com.fablecode.logging.LogRedactor.redact(result.message());
+          String reason = detail.isBlank() ? "git"
+              : detail.substring(0, Math.min(300, detail.length()));
+          String summary = I18n.get(I18nKeys.UI_GIT_ROLLBACK_FAILED, reason);
+          gitPanel.showSyncError(summary);
+          noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
+        }
+        refreshWorkspace();
+      });
+    });
   }
 
   /** Git 操作的展示名（用于就地错误文案）。 */

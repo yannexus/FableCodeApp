@@ -13,6 +13,18 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-29 · Git 面板文件行右键：多选 + Rollback / Delete file
+
+- [x] 语义确认（用户拍板）：已暂存 Rollback = 彻底丢弃；未跟踪只给 Delete file；两个动作都要确认并列文件名；Ctrl 加减 + Shift 范围多选。
+- [x] 设计先行：`docs/UI_DESIGN.md` §8.1 从「只读 Git 面板」改为「Git 面板」，写清多选交互、右键按能力给项、Rollback 的两步顺序与已暂存新增文件的删除规则、阻断式确认；`docs/DESIGN.md` §3 第 8a 条补逐文件写操作边界（路径硬校验、不提供 stash / 逐文件 stage / 命令透传）；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 命令层：`app/.../git/GitService.java` 新增 `rollback(Path, List, List)` / `deleteUntracked`，`restore --staged` → `restore --worktree` → 删除已暂存新增文件；`existingRepoPaths` 硬校验仓库内路径。`WorkspaceService` 委托。
+- [x] 面板：`GitPanelView` 多选（`LinkedHashSet` + 锚点 + primary）、右键 `FPopover` 菜单（`Open` / `Copy path` / `Rollback…` / `Delete file…`）、`selection()` / `selectAll()`、`setOnRollback` / `setOnDeleteUntracked`；`LucideIcon` 新增 `UNDO`。
+- [x] 执行：`Workbench.requestRollback` / `requestDeleteUntracked` 分类 + `FxDialog` danger 确认 + `runDiscard` 后台执行，复用「Git 工具禁用」并发约束。
+- [x] 回归：新增 `GitServiceRollbackTest` 6 项、`GitPanelSelectionTest` 5 项；全量 510 项 0 失败。
+- [ ] 真机走查：菜单观感、确认弹窗长文件名折行、多选 + Shift 范围 + Ctrl+A 手感、回滚后文件页签内容是否同步刷新。
+- [ ] 待确认：Git < 2.23 没有 `git restore`，当前只就地报错；是否需要回退到 `git checkout --`。
+- [ ] 待确认：回滚后已打开的只读文件页签仍显示旧内容（未监听工作区变化重载），是否需要自动刷新。
+
 ## 2026-11-29 · 恢复后 Effort / 权限模式仍回旧值（HB-081）
 
 - [x] 定位：`config_option_update` 通知先于 RPC 响应时，`selectMode` 的 `modeState != before` 让 `remember` 保持 false；`selectModel` 直接 return，二者都跳过 `rememberSelection`。

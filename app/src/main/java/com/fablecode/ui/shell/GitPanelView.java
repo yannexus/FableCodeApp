@@ -103,8 +103,34 @@ public final class GitPanelView extends VBox {
   /** 当前可见文件行（按分组顺序；键盘上下与选中同步用）。 */
   private final List<Node> fileRows = new ArrayList<>();
 
-  /** 当前选中文件路径；空串表示没有选中。 */
-  private String selectedPath = "";
+  /** 当前选中的文件路径（保持点击顺序；多选用 Ctrl / Shift）。 */
+  private final java.util.LinkedHashSet<String> selectedPaths = new java.util.LinkedHashSet<>();
+
+  /** Shift 范围选择的锚点；空串表示没有锚点。 */
+  private String anchorPath = "";
+
+  /** 最近一次点击 / 聚焦的行；双击与 Enter 以它为准。 */
+  private String primaryPath = "";
+
+  /**
+   * 是否正在由鼠标 / 键盘自己处理选中。
+   *
+   * <p>点行会 {@code requestFocus()}，而获得焦点又要同步选中——两者叠加会把 Ctrl / Shift
+   * 建好的多选瞬间改回单选。处理期间置位，让焦点监听让路。</p>
+   */
+  private boolean selectingByPointer;
+
+  /** 文件行右键菜单：与页签 / 会话列表共用 FPopover 外观。 */
+  private final com.fableui.ui.components.FPopover fileMenu =
+      new com.fableui.ui.components.FPopover().group("git-file-menu");
+
+  /** 回滚回调：参数是选中的「已跟踪」文件（已排除未跟踪项）。 */
+  private Consumer<List<String>> onRollback = paths -> {
+  };
+
+  /** 删除未跟踪文件回调。 */
+  private Consumer<List<String>> onDeleteUntracked = paths -> {
+  };
 
   /** 双击 / Enter 打开文件回调。 */
   private Consumer<String> onOpen = path -> {
@@ -285,7 +311,14 @@ public final class GitPanelView extends VBox {
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_STAGED), value.staged(), "staged");
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNSTAGED), value.unstaged(), "unstaged");
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNTRACKED), value.untracked(), "untracked");
-    // 刷新后按路径恢复选中；文件已被移出变更集时自然清空。
+    // 刷新后按路径恢复选中；已从变更集消失的文件自然移出选中集。
+    selectedPaths.removeIf(path -> indexOfRow(path) < 0);
+    if (indexOfRow(primaryPath) < 0) {
+      primaryPath = selectedPaths.isEmpty() ? "" : selectedPaths.iterator().next();
+    }
+    if (indexOfRow(anchorPath) < 0) {
+      anchorPath = primaryPath;
+    }
     applySelection();
   }
 
@@ -383,18 +416,47 @@ public final class GitPanelView extends VBox {
     Tooltip.install(row, new Tooltip(change.path()));
 
     // 与左侧文件树一致：单击选中（hover / selected 底色由 panels.css 给），双击 / Enter 打开。
+    // 多选沿用通用习惯：Ctrl/Cmd 逐个加减，Shift 从锚点连选。
     row.setOnMouseClicked(event -> {
       if (event.getButton() != MouseButton.PRIMARY) {
         return;
       }
-      row.requestFocus();
-      select(change.path());
-      if (event.getClickCount() == 2) {
-        onOpen.accept(change.path());
+      // 先置位再 requestFocus：焦点监听是同步触发的，晚一步就会把多选改回单选。
+      selectingByPointer = true;
+      try {
+        row.requestFocus();
+        String path = change.path();
+        boolean additive = event.isControlDown() || event.isMetaDown();
+        if (event.getClickCount() >= 2) {
+          // 双击只负责打开：第一下已经把选中处理完了，这里再改一次会把多选冲掉。
+          if (!additive && !event.isShiftDown()) {
+            onOpen.accept(path);
+          }
+          return;
+        }
+        if (event.isShiftDown()) {
+          extendSelectionTo(path);
+        } else if (additive) {
+          toggleSelection(path);
+        } else {
+          select(path);
+        }
+      } finally {
+        selectingByPointer = false;
       }
     });
+    // 右键：点在未选中的行上时先切成单选，再弹菜单（与文件树 / 会话列表同一套直觉）。
+    row.setOnContextMenuRequested(event -> {
+      String path = change.path();
+      if (!selectedPaths.contains(path)) {
+        select(path);
+      }
+      row.requestFocus();
+      showFileMenu(row, event.getScreenX(), event.getScreenY());
+      event.consume();
+    });
     row.focusedProperty().addListener((obs, wasFocused, focused) -> {
-      if (focused) {
+      if (focused && !selectingByPointer && !selectedPaths.contains(change.path())) {
         select(change.path());
       }
     });
@@ -403,11 +465,25 @@ public final class GitPanelView extends VBox {
         select(change.path());
         onOpen.accept(change.path());
         event.consume();
+      } else if (event.getCode() == KeyCode.A && (event.isControlDown() || event.isMetaDown())) {
+        selectAll();
+        event.consume();
       } else if (event.getCode() == KeyCode.UP || event.getCode() == KeyCode.DOWN) {
         int index = fileRows.indexOf(row);
         int next = index + (event.getCode() == KeyCode.DOWN ? 1 : -1);
         if (index >= 0 && next >= 0 && next < fileRows.size()) {
-          fileRows.get(next).requestFocus();
+          Node target = fileRows.get(next);
+          selectingByPointer = true;
+          try {
+            if (event.isShiftDown()) {
+              extendSelectionTo((String) target.getUserData());
+            } else {
+              select((String) target.getUserData());
+            }
+            target.requestFocus();
+          } finally {
+            selectingByPointer = false;
+          }
         }
         event.consume();
       }
@@ -417,13 +493,108 @@ public final class GitPanelView extends VBox {
   }
 
   /**
-   * 选中指定路径（找不到时清空选中）。
+   * 单选指定路径（找不到时清空选中）；外部（文件页签激活）走这条。
    *
    * @param path 相对路径
    */
   public void select(String path) {
-    selectedPath = path == null ? "" : path;
+    selectedPaths.clear();
+    primaryPath = path == null ? "" : path;
+    anchorPath = primaryPath;
+    if (!primaryPath.isEmpty()) {
+      selectedPaths.add(primaryPath);
+    }
     applySelection();
+  }
+
+  /**
+   * 选中全部可见变更文件。
+   */
+  public void selectAll() {
+    selectedPaths.clear();
+    for (Node row : fileRows) {
+      Object path = row.getUserData();
+      if (path != null) {
+        selectedPaths.add((String) path);
+      }
+    }
+    primaryPath = selectedPaths.isEmpty() ? "" : selectedPaths.iterator().next();
+    anchorPath = primaryPath;
+    applySelection();
+  }
+
+  /**
+   * Ctrl / Cmd 点击：在选中集里加入或移除。
+   *
+   * @param path 相对路径
+   */
+  private void toggleSelection(String path) {
+    if (path == null || path.isBlank()) {
+      return;
+    }
+    if (!selectedPaths.remove(path)) {
+      selectedPaths.add(path);
+    }
+    primaryPath = selectedPaths.contains(path) ? path : (selectedPaths.isEmpty()
+        ? "" : selectedPaths.iterator().next());
+    anchorPath = path;
+    applySelection();
+  }
+
+  /**
+   * Shift 点击：从锚点到目标行连选（区间内全部选中）。
+   *
+   * @param path 目标路径
+   */
+  private void extendSelectionTo(String path) {
+    int target = indexOfRow(path);
+    int anchor = indexOfRow(anchorPath);
+    if (target < 0) {
+      return;
+    }
+    if (anchor < 0) {
+      // 没有锚点时退化成单选，避免「Shift 点第一下就整表选中」。
+      select(path);
+      return;
+    }
+    int from = Math.min(anchor, target);
+    int to = Math.max(anchor, target);
+    selectedPaths.clear();
+    for (int i = from; i <= to; i++) {
+      Object value = fileRows.get(i).getUserData();
+      if (value != null) {
+        selectedPaths.add((String) value);
+      }
+    }
+    primaryPath = path;
+    applySelection();
+  }
+
+  /**
+   * 行在可见顺序中的下标。
+   *
+   * @param path 相对路径
+   * @return 下标；找不到为 -1
+   */
+  private int indexOfRow(String path) {
+    if (path == null || path.isBlank()) {
+      return -1;
+    }
+    for (int i = 0; i < fileRows.size(); i++) {
+      if (path.equals(fileRows.get(i).getUserData())) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * 当前选中路径（保持点击顺序）。
+   *
+   * @return 不可变列表
+   */
+  public List<String> selection() {
+    return List.copyOf(selectedPaths);
   }
 
   /**
@@ -432,8 +603,108 @@ public final class GitPanelView extends VBox {
   private void applySelection() {
     for (Node row : fileRows) {
       Object path = row.getUserData();
-      row.pseudoClassStateChanged(SELECTED, path != null && path.equals(selectedPath));
+      row.pseudoClassStateChanged(SELECTED, path != null && selectedPaths.contains(path));
     }
+  }
+
+  /**
+   * 弹文件右键菜单。
+   *
+   * <p>只挂当前确实可用的动作：未跟踪文件没有 HEAD 版本可回滚，所以只给 Delete；
+   * 已跟踪文件没有「删除工作区文件」语义，只给 Rollback。不放点了没反应的禁用项。</p>
+   *
+   * @param anchor  锚点行
+   * @param screenX 屏幕 x
+   * @param screenY 屏幕 y
+   */
+  private void showFileMenu(Node anchor, double screenX, double screenY) {
+    List<String> selected = selection();
+    if (selected.isEmpty()) {
+      return;
+    }
+    fileMenu.clear();
+    String title = selected.size() == 1
+        ? fileNameOf(selected.get(0))
+        : I18n.get(I18nKeys.UI_GIT_SELECTED_COUNT, selected.size());
+    fileMenu.addTitle(title);
+    if (selected.size() == 1) {
+      String only = selected.get(0);
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_OPEN),
+          LucideIcon.create(LucideIcon.Glyph.FILE, 14, "fx-git-menu-icon"), () -> onOpen.accept(only));
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_COPY_PATH),
+          LucideIcon.create(LucideIcon.Glyph.COPY, 14, "fx-git-menu-icon"),
+          () -> com.fablecode.ui.components.FileActions.copy(only));
+    }
+
+    List<String> tracked = new ArrayList<>();
+    List<String> untracked = new ArrayList<>();
+    for (String path : selected) {
+      if (isUntracked(path)) {
+        untracked.add(path);
+      } else {
+        tracked.add(path);
+      }
+    }
+    if (!tracked.isEmpty() || !untracked.isEmpty()) {
+      fileMenu.addSeparator();
+    }
+    if (!tracked.isEmpty()) {
+      fileMenu.addItem(tracked.size() == 1
+              ? I18n.get(I18nKeys.UI_GIT_ROLLBACK)
+              : I18n.get(I18nKeys.UI_GIT_ROLLBACK_MANY, tracked.size()),
+          LucideIcon.create(LucideIcon.Glyph.UNDO, 14, "fx-git-menu-icon"),
+          () -> onRollback.accept(tracked));
+    }
+    if (!untracked.isEmpty()) {
+      fileMenu.addItem(untracked.size() == 1
+              ? I18n.get(I18nKeys.UI_GIT_DELETE_FILE)
+              : I18n.get(I18nKeys.UI_GIT_DELETE_FILE_MANY, untracked.size()),
+          LucideIcon.create(LucideIcon.Glyph.TRASH, 14, "fx-git-menu-icon"),
+          () -> onDeleteUntracked.accept(untracked));
+    }
+    fileMenu.showAt(anchor, screenX, screenY);
+  }
+
+  /**
+   * 该路径是否属于「未跟踪」分组（快照唯一判据，不靠状态字母猜）。
+   *
+   * @param path 相对路径
+   * @return true 表示未跟踪
+   */
+  private boolean isUntracked(String path) {
+    return snapshot != null && snapshot.untracked().stream()
+        .anyMatch(change -> change.path().equals(path));
+  }
+
+  /**
+   * 从仓库内相对路径取文件名。
+   *
+   * @param path 相对路径
+   * @return 文件名
+   */
+  private static String fileNameOf(String path) {
+    int slash = path.lastIndexOf('/');
+    return slash < 0 ? path : path.substring(slash + 1);
+  }
+
+  /**
+   * 注册回滚回调。
+   *
+   * @param handler 回调；参数为选中的已跟踪文件
+   */
+  public void setOnRollback(Consumer<List<String>> handler) {
+    onRollback = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册删除未跟踪文件回调。
+   *
+   * @param handler 回调；参数为选中的未跟踪文件
+   */
+  public void setOnDeleteUntracked(Consumer<List<String>> handler) {
+    onDeleteUntracked = handler == null ? paths -> {
+    } : handler;
   }
 
   /**

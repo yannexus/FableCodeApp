@@ -122,6 +122,29 @@ public final class WorkspaceService {
     }
 
     /**
+     * 回滚选中的变更（已跟踪文件退回 HEAD，已暂存新增文件删除）。
+     *
+     * @param root         项目根目录
+     * @param restorePaths 退回 HEAD 的已跟踪文件
+     * @param deletePaths  删除的已暂存新增文件
+     * @return 结果
+     */
+    public GitService.SyncResult rollback(Path root, List<String> restorePaths, List<String> deletePaths) {
+        return gitService.rollback(root, restorePaths, deletePaths);
+    }
+
+    /**
+     * 删除未跟踪文件。
+     *
+     * @param root  项目根目录
+     * @param paths 待删除文件
+     * @return 结果
+     */
+    public GitService.SyncResult deleteUntracked(Path root, List<String> paths) {
+        return gitService.deleteUntracked(root, paths);
+    }
+
+    /**
      * 扫描项目目录。
      *
      * @param root 项目根目录

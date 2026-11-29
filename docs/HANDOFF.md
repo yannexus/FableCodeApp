@@ -1,5 +1,17 @@
 # FableCode 交接报告
 
+## Git 面板文件行右键：多选 + Rollback / Delete file（2026-11-29）
+
+- 需求：Git 面板文件行加右键菜单，其中 Rollback 支持多选。
+- 语义（用户拍板）：① 已暂存文件 Rollback = 彻底丢弃（连暂存一起退回 HEAD）；② 未跟踪文件不提供 Rollback，只给 Delete file；③ 两个动作都要确认弹窗并列出文件名；④ 多选用 Ctrl/Cmd 加减 + Shift 范围。
+- 实现：
+  - `GitService.rollback(directory, restorePaths, deletePaths)`：先 `git restore --staged --` 再 `git restore --worktree --`（顺序不能反，反了「已暂存修改」只会回到暂存版本）；已暂存新增文件取消暂存后删除。`existingRepoPaths` 硬校验路径必须落在仓库内，越界一律丢弃——删除不可逆，不信任调用方数据。`deleteUntracked` 复用同一方法；`WorkspaceService` 加两个委托。
+  - `GitPanelView`：`selectedPath` 换成 `LinkedHashSet` + `anchorPath` + `primaryPath`；Ctrl/Cmd 加减、Shift 从锚点连选、Ctrl+A 全选、Shift+↑/↓ 扩展；双击只打开不改选择。右键菜单按能力给项（未跟踪只给 Delete、已跟踪只给 Rollback，多项带数量），不放禁用占位项。
+  - `Workbench`：`requestRollback` / `requestDeleteUntracked` → `FxDialog` danger 确认（最多列 10 个文件名 + 计数）→ `runDiscard` 后台执行、期间禁用 Git 工具按钮、完成后重扫工作区；`gitSyncRunning` 时直接回 busy。
+- 踩坑：`row.requestFocus()` 会**同步**触发 focus 监听里的选中，把 Ctrl 建好的多选改回单选。修法是 `selectingByPointer` 标志在 `requestFocus()` **之前**置位。
+- 验证：新增 `GitServiceRollbackTest` 6 项（未暂存修改 / 已暂存修改 / 已暂存新增 / 删除文件 / 越界路径 / 空选择，真实 git 仓库）、`GitPanelSelectionTest` 5 项（多选、双击不破坏多选、右键按能力给项、多选计数、回调只收已跟踪）；全量 510 项 0 失败。
+- 未覆盖：真机走查（右键菜单观感、确认弹窗文案与文件名折行、多选与 Shift 范围的手感）；`git restore` 需要 Git ≥ 2.23，更老版本会失败并就地报错（未做 `checkout --` 回退）。未提交 / 未推送。
+
 ## 选择记录已合并进 sessions.json + 通知先到漏记修复（2026-11-29，HB-081）
 
 - 当前状态：`selection.json` / `SessionSelectionStore` 已删除，模型 / 思考强度 / 权限模式的选择与列表合并进 `data/sessions.json` 的 `SessionRecord.selection`。同时修复了「Agent 先发 `config_option_update` 通知、后回 RPC 响应时切换不被记录」的问题。

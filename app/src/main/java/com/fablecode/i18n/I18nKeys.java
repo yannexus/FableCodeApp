@@ -1096,6 +1096,39 @@ public final class I18nKeys {
     /** Git：已有操作在跑，拒绝重复触发。 */
     public static final String UI_GIT_SYNC_BUSY = "ui.git.sync.busy";
 
+    /** Git 文件右键菜单：打开。 */
+    public static final String UI_GIT_MENU_OPEN = "ui.git.menu.open";
+    /** Git 文件右键菜单：复制路径。 */
+    public static final String UI_GIT_MENU_COPY_PATH = "ui.git.menu.copy_path";
+    /** Git 文件右键菜单：标题——当前选中 N 个文件。 */
+    public static final String UI_GIT_SELECTED_COUNT = "ui.git.selected_count";
+    /** Git 文件右键菜单：回滚（单选）。 */
+    public static final String UI_GIT_ROLLBACK = "ui.git.rollback";
+    /** Git 文件右键菜单：回滚（多选，{0}＝数量）。 */
+    public static final String UI_GIT_ROLLBACK_MANY = "ui.git.rollback_many";
+    /** Git 文件右键菜单：删除未跟踪文件（单选）。 */
+    public static final String UI_GIT_DELETE_FILE = "ui.git.delete_file";
+    /** Git 文件右键菜单：删除未跟踪文件（多选，{0}＝数量）。 */
+    public static final String UI_GIT_DELETE_FILE_MANY = "ui.git.delete_file_many";
+    /** Git 回滚确认：标题。 */
+    public static final String UI_GIT_ROLLBACK_TITLE = "ui.git.rollback.title";
+    /** Git 回滚确认：说明（{0}＝文件数）。 */
+    public static final String UI_GIT_ROLLBACK_BODY = "ui.git.rollback.body";
+    /** Git 回滚确认：附带删除说明（{0}＝数量）。 */
+    public static final String UI_GIT_ROLLBACK_DELETE_NOTE = "ui.git.rollback.delete_note";
+    /** Git 回滚确认：主按钮。 */
+    public static final String UI_GIT_ROLLBACK_ACTION = "ui.git.rollback.action";
+    /** Git 删除未跟踪确认：标题。 */
+    public static final String UI_GIT_DELETE_TITLE = "ui.git.delete.title";
+    /** Git 删除未跟踪确认：说明（{0}＝文件数）。 */
+    public static final String UI_GIT_DELETE_BODY = "ui.git.delete.body";
+    /** Git 删除未跟踪确认：主按钮。 */
+    public static final String UI_GIT_DELETE_ACTION = "ui.git.delete.action";
+    /** Git 回滚成功通知（{0}＝文件数）。 */
+    public static final String UI_GIT_ROLLBACK_OK = "ui.git.rollback.ok";
+    /** Git 回滚失败（{0}＝Git 原文）。 */
+    public static final String UI_GIT_ROLLBACK_FAILED = "ui.git.rollback.failed";
+
     // ---- 应用内通知 ----
     /** 通知：回合完成标题。 */
     public static final String UI_NOTICE_TURN_COMPLETED_TITLE = "ui.notice.turn_completed.title";
