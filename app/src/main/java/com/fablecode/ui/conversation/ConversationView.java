@@ -1074,10 +1074,18 @@ public final class ConversationView extends StackPane {
   /**
    * 结束流式输出，返回本轮完整正文；请求活动行由会话状态独立管理。
    *
+   * <p>流式期间未收口的表格不会挂出；这里按非流式规则补渲染一次，让
+   * 以表格结尾的消息在定稿时一次性显示完整表格，而不是永远缺一块。</p>
+   *
    * @return 累积的 Markdown 原文
    */
   public String endStreaming() {
     String text = streamingText.toString();
+    if (streamingView != null && !text.isEmpty()) {
+      streamingBlocks = MarkdownRenderer.renderIncremental(
+          streamingView.body(), text, streamingBlocks, false);
+      selection.refresh();
+    }
     streamingView = null;
     streamingText.setLength(0);
     // 块表属于这条消息，必须与正文一起清：否则下一条流式消息的首块会拿上一条的块形状

@@ -14,6 +14,7 @@ import javafx.event.EventHandler;
 import javafx.event.EventTarget;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -387,7 +388,7 @@ public final class FTextSelection {
     focus = -1;
     clearLayers();
     pressRun = hit.run();
-    pressIndex = hit.index();
+    pressIndex = hit.run().anchorIndex(hit.index(), event.getSceneX(), event.getSceneY());
     pressX = event.getSceneX();
     pressY = event.getSceneY();
     pressedOnText = true;
@@ -797,9 +798,20 @@ public final class FTextSelection {
     return false;
   }
 
-  /** 把场景坐标映射成 run 的段内插入索引。 */
+  /**
+   * 把场景坐标映射成 run 的段内插入索引。
+   *
+   * <p>TextFlow 里的子 Text 是“span”：{@code Text.hitTest} 会把点再换算到父节点坐标，
+   * 但 TextFlow 的文字排版坐标并不包含它自己的内边距，子 Text 的 layoutX / layoutY 却包含。
+   * 表格单元格有 6px 上下、10px 左右内边距，直接传子 Text 的局部点会让命中整体右移，
+   * 看上去就是“鼠标要提前很多才能选中第一个字”。这里先减掉 TextFlow 的 insets 再命中。</p>
+   */
   private static int insertionIndex(Run run, double sceneX, double sceneY) {
     Point2D local = run.textNode.sceneToLocal(sceneX, sceneY);
+    if (run.flow != null) {
+      Insets insets = run.flow.getInsets();
+      local = local.subtract(insets.getLeft(), insets.getTop());
+    }
     HitInfo info = run.textNode.hitTest(local);
     int index = info == null ? 0 : info.getInsertionIndex();
     return Math.max(0, Math.min(run.text().length(), index));
@@ -1238,6 +1250,35 @@ public final class FTextSelection {
     /** 当前显示文本。 */
     String text() {
       return textNode.getText() == null ? "" : textNode.getText();
+    }
+
+    /**
+     * 选区起点插入索引：按在首字符字形内部时把起点夹到字符 0。
+     *
+     * <p>TextFlow 的 span 命中经过内边距修正后，靠近首字符右半边仍可能返回索引 1 或 2；
+     * 只要按点确实落在首字符的实际字形框里，起点就应该从该 run 的第一个字开始。这里不看
+     * {@code index}，直接比较字形框：表格单元格有内边距，首字符的包围盒从内边距之后开始。
+     * 只在起点（anchor）做夹取：终点仍按真实插入边界走，否则在首字符内部短拖会退化成零长度选区。</p>
+     *
+     * @param index   命中插入索引
+     * @param sceneX  场景 x
+     * @param sceneY  场景 y
+     * @return 起点索引；落在首字符字形内部时返回 0
+     */
+    int anchorIndex(int index, double sceneX, double sceneY) {
+      if (index == 0 || text().isEmpty()) {
+        return index;
+      }
+      Point2D point = shapeNode.sceneToLocal(sceneX, sceneY);
+      for (Bounds box : pathBoxes(shapeElements(0, 1))) {
+        if (point.getX() >= box.getMinX() - 1
+            && point.getX() <= box.getMaxX() + 0.5
+            && point.getY() >= box.getMinY() - 2
+            && point.getY() <= box.getMaxY() + 2) {
+          return 0;
+        }
+      }
+      return index;
     }
 
     /**

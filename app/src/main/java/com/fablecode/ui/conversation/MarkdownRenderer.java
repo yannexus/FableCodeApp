@@ -51,11 +51,7 @@ final class MarkdownRenderer {
   }
 
   /**
-   * 增量渲染：已稳定的块不重建，只重建最后一个未闭合块与之后新增的块。
-   *
-   * <p>流式输出时每个分片都会让解析结果变长，但只有最后一块还在变化。整表
-   * {@code clear()} + 重建不仅成本随正文线性增长，还会让正文高度瞬间塌陷再撑开，
-   * 触发 ScrollPane 把跟底位置归零。这里保留前缀块节点，只替换尾部。</p>
+   * 增量渲染（流式）：未收口的尾表先不出块，表格按定稿行数一次性挂出。
    *
    * @param body     目标正文
    * @param markdown Markdown 原文
@@ -64,12 +60,34 @@ final class MarkdownRenderer {
    */
   static List<MarkdownBlock> renderIncremental(FMessageBody body, String markdown,
       List<MarkdownBlock> rendered) {
-    List<MarkdownBlock> blocks = MarkdownParser.parse(markdown);
+    return renderIncremental(body, markdown, rendered, true);
+  }
+
+  /**
+   * 增量渲染：已稳定的块不重建，只重建最后一个未闭合块与之后新增的块。
+   *
+   * <p>流式输出时每个分片都会让解析结果变长，但只有最后一块还在变化。整表
+   * {@code clear()} + 重建不仅成本随正文线性增长，还会让正文高度瞬间塌陷再撑开，
+   * 触发 ScrollPane 把跟底位置归零。这里保留前缀块节点，只替换尾部。</p>
+   *
+   * <p>{@code streaming=false} 用于消息定稿：此前为了不显示未成形表格 / 不逐步撑高而
+   * 暂缓的尾表，会在这里按最终行数一次性补上。</p>
+   *
+   * @param body      目标正文
+   * @param markdown  Markdown 原文
+   * @param rendered  上一次渲染的块列表（空表示需要整表重建）
+   * @param streaming true 表示流式阶段
+   * @return 本次渲染的块列表，供下一次增量渲染使用
+   */
+  static List<MarkdownBlock> renderIncremental(FMessageBody body, String markdown,
+      List<MarkdownBlock> rendered, boolean streaming) {
+    List<MarkdownBlock> blocks = MarkdownParser.parse(markdown, streaming);
     int keep = rendered == null ? 0 : rendered.size();
-    // 前缀块（除最后一块外）必须完全一致，否则说明结构被回溯改写，退回整表重建。
-    boolean reusable = keep > 0 && keep <= blocks.size()
-        && blocks.subList(0, keep - 1).equals(rendered.subList(0, keep - 1));
-    if (!reusable) {
+    // 已渲染的整段前缀必须一致，否则说明结构被回溯改写，退回整表重建。
+    // 比较到 keep（含旧尾块）：新增块出现后旧尾块已经稳定，不必先删再建。
+    boolean prefixStable = keep > 0 && keep <= blocks.size()
+        && blocks.subList(0, keep).equals(rendered);
+    if (!prefixStable) {
       body.clear();
       for (MarkdownBlock block : blocks) {
         append(body, block);
@@ -92,9 +110,15 @@ final class MarkdownRenderer {
               alignments(table.aligns()))) {
         return blocks;
       }
+      // 尾块类型或结构变了解放不掉：只重建尾块。
+      body.removeLastBlock();
+      for (int index = keep - 1; index < blocks.size(); index++) {
+        append(body, blocks.get(index));
+      }
+      return blocks;
     }
-    body.removeLastBlock();
-    for (int index = keep - 1; index < blocks.size(); index++) {
+    // 旧前缀全部稳定，只是后面多了新块（例如收口的表格终于可以挂出）：直接追加。
+    for (int index = keep; index < blocks.size(); index++) {
       append(body, blocks.get(index));
     }
     return blocks;

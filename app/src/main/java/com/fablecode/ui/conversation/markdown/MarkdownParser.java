@@ -45,12 +45,28 @@ public final class MarkdownParser {
     }
 
     /**
-     * 解析整段 Markdown 文本。
+     * 解析整段 Markdown 文本（历史回放 / 已完成消息）。
      *
      * @param markdown 原文，可为 null 或空串
      * @return 块列表；空输入返回空列表（不返回只有一个空段落的列表）
      */
     public static List<MarkdownBlock> parse(String markdown) {
+        return parse(markdown, false);
+    }
+
+    /**
+     * 解析 Markdown 文本，可按流式规则暂缓未收口的表格。
+     *
+     * <p>流式模式下，末尾尚未出现分隔行的表格候选行、以及还没有被空行 / 非表格行收口的
+     * 表格块都不产出块：前者避免把原始 {@code |} / {@code ---} 当普通段落显示，后者保证
+     * 表格只在行数定稿后一次性挂出，不会随追加行把正文高度一路顶高。消息完成后用
+     * {@code streaming=false} 再解析一次，未收口的表格按最终行数出现。</p>
+     *
+     * @param markdown 原文，可为 null 或空串
+     * @param streaming true 表示流式解析
+     * @return 块列表；空输入返回空列表
+     */
+    public static List<MarkdownBlock> parse(String markdown, boolean streaming) {
         List<MarkdownBlock> blocks = new ArrayList<>();
         if (markdown == null || markdown.isEmpty()) {
             return blocks;
@@ -106,9 +122,21 @@ public final class MarkdownParser {
             int tableEnd = tableEnd(lines, index);
             if (tableEnd > 0) {
                 flushParagraph(blocks, paragraph);
-                blocks.add(parseTable(lines, index, tableEnd));
                 listContinuation = false;
+                if (streaming && tableOpenAtEof(tableEnd, lines)) {
+                    // 表格仍处在流式末尾，后续可能还有数据行：先不挂出，避免高度逐行增长。
+                    index = lines.length;
+                    continue;
+                }
+                blocks.add(parseTable(lines, index, tableEnd));
                 index = tableEnd;
+                continue;
+            }
+            if (streaming && pendingTable(lines, index)) {
+                // 表头 / 分隔行尚未到齐：候选表格行先不出块，不能让原始管道字符落到段落里。
+                flushParagraph(blocks, paragraph);
+                listContinuation = false;
+                index = lines.length;
                 continue;
             }
             // 续行：紧跟在列表项之后的文本并入上一项（含缩进续行），避免长列表项被拆成段落。
@@ -210,6 +238,49 @@ public final class MarkdownParser {
             index++;
         }
         return index;
+    }
+
+    /**
+     * 表格是否仍处于流式末尾：没有收口行，或只有最后一个换行带来的空行。
+     *
+     * <p>单个换行不是空行：{@code | a |\n} 只说明这一行结束了，下一片仍可能是
+     * {@code | b |}；真正收口要等第二个换行（空行）或非表格行。否则表格会在
+     * 每个分片末尾被误判成已定稿，然后又被下一行撑高。</p>
+     *
+     * @param end   {@link #tableEnd(String[], int)} 返回的下标
+     * @param lines 全部行
+     * @return true 表示尚未收口
+     */
+    private static boolean tableOpenAtEof(int end, String[] lines) {
+        if (end >= lines.length) {
+            return true;
+        }
+        return end == lines.length - 1 && lines[end].isBlank();
+    }
+
+    /**
+     * 流式末尾是否是尚未成形的表格候选：从该行到文末的每个非空行都以 {@code |} 开头。
+     *
+     * <p>只用于 {@code streaming=true}：这种候选行如果按普通段落渲染，用户会先看到一串
+     * {@code | File | Change |} 与 {@code | --- | --- |}，分隔行到齐后又突然变成表格。
+     * 要求所有剩余非空行都以竖线开头，避免把普通句子里的单个 {@code a | b} 误吞。</p>
+     *
+     * @param lines 全部行
+     * @param start 候选起始行下标
+     * @return true 表示应暂缓显示
+     */
+    private static boolean pendingTable(String[] lines, int start) {
+        String first = lines[start].strip();
+        if (!first.startsWith("|")) {
+            return false;
+        }
+        for (int index = start; index < lines.length; index++) {
+            String trimmed = lines[index].strip();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("|")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

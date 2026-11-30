@@ -305,6 +305,50 @@ class MarkdownParserTest {
     }
 
     /**
+     * 流式中间态不能把未成形的表格行当段落挂出来，否则会先闪原始竖线。
+     */
+    @Test
+    @DisplayName("Streaming hides an unfinished table candidate instead of showing pipes")
+    void streamingHidesUnfinishedTableCandidate() {
+        assertTrue(MarkdownParser.parse("| Name | Status |", true).isEmpty());
+        assertTrue(MarkdownParser.parse("| Name | Status |\n| --", true).isEmpty());
+        assertTrue(MarkdownParser.parse(
+                "| Name | Status |\n| --- | --- |\n| A.java | done |", true).isEmpty());
+        assertTrue(MarkdownParser.parse(
+                "| Name | Status |\n| --- | --- |\n| A.java | done |\n", true).isEmpty(),
+                "a single trailing newline is a line ending, not the table terminator");
+    }
+
+    /**
+     * 表格被空行 / 非表格行收口后才一次性挂出；以表格结尾的文本在非流式定稿时仍出表。
+     */
+    @Test
+    @DisplayName("Streaming emits a table only after it is closed")
+    void streamingEmitsClosedTable() {
+        List<MarkdownBlock> closed = MarkdownParser.parse(
+                "| Name | Status |\n| --- | --- |\n| A.java | done |\n\nafter", true);
+        assertEquals(2, closed.size());
+        MarkdownBlock.Table table = assertInstanceOf(MarkdownBlock.Table.class, closed.get(0));
+        assertEquals(1, table.rows().size());
+
+        List<MarkdownBlock> finalText = MarkdownParser.parse(
+                "| Name | Status |\n| --- | --- |\n| A.java | done |", false);
+        assertInstanceOf(MarkdownBlock.Table.class, finalText.get(0));
+    }
+
+    /**
+     * 不完整表格仍可被前面的正文打断：正文保留，候选表格行整段不出块。
+     */
+    @Test
+    @DisplayName("Streaming keeps prose before an unfinished table")
+    void streamingKeepsProseBeforeUnfinishedTable() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("Intro\n| A | B |", true);
+        assertEquals(1, blocks.size());
+        assertEquals("Intro",
+                plainOf(assertInstanceOf(MarkdownBlock.Paragraph.class, blocks.get(0)).inlines()));
+    }
+
+    /**
      * 拼接片段为纯文本，便于断言。
      *
      * @param inlines 片段

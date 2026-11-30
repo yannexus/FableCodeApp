@@ -381,6 +381,55 @@ class FTextSelectionTest {
         });
     }
 
+    /** 表格单元格带内边距时，按在首字符内部或左侧内边距起拖，首字符都不能被丢掉。 */
+    @Test
+    void tableCellFirstCharacterIsSelectable() throws Exception {
+        fx(() -> {
+            for (javafx.scene.text.TextAlignment alignment : List.of(
+                javafx.scene.text.TextAlignment.LEFT,
+                javafx.scene.text.TextAlignment.CENTER,
+                javafx.scene.text.TextAlignment.RIGHT)) {
+                VBox root = new VBox();
+                FMessageTable table = new FMessageTable(
+                    List.of(List.of(FMessageBody.Inline.text("Name")),
+                        List.of(FMessageBody.Inline.text("Status"))),
+                    List.of(List.of(List.of(FMessageBody.Inline.text("Alpha")),
+                        List.of(FMessageBody.Inline.text("done")))),
+                    List.of(alignment, alignment));
+                root.getChildren().add(table);
+                FTextSelection selection = FTextSelection.install(root);
+                new Scene(root, 640, 240);
+                root.applyCss();
+                root.layout();
+
+                TextFlow cell = table.lookupAll(".f-message-table-cell").stream()
+                    .filter(node -> node instanceof TextFlow flow
+                        && flow.getChildren().size() == 1
+                        && ((Text) flow.getChildren().getFirst()).getText().equals("Alpha"))
+                    .map(node -> (TextFlow) node).findFirst().orElseThrow();
+                // 与 components.css 的 .f-message-table-cell 一致；离屏测试没有加载应用样式表。
+                cell.setStyle("-fx-padding: 6 10 6 10;");
+                root.applyCss();
+                root.layout();
+
+                Text alpha = (Text) cell.getChildren().getFirst();
+                double width = alpha.getLayoutBounds().getWidth();
+                // -5：左侧内边距；5 / 7.5：首字符内部，旧命中会直接越过首字符。
+                for (double pressLocalX : new double[] {-5, 5, 7.5}) {
+                    Point2D start = alpha.localToScene(pressLocalX, 7);
+                    Point2D end = alpha.localToScene(width - 1, 7);
+                    root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+                    root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+                    root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+
+                    assertEquals("Alpha", selection.selectedText(),
+                        "press at " + pressLocalX + "px (" + alignment
+                            + ") must anchor at character 0");
+                }
+            }
+        });
+    }
+
     /** 测试夹具。 */
     private record Fixture(VBox root, Scene scene, FTextSelection selection,
                            FMessage message, FCodeBlock code, FSystemNote note) {

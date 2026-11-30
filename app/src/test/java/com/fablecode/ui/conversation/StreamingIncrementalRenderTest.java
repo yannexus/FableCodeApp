@@ -19,7 +19,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 流式增量渲染：每个分片只重建尾部，最终结果必须与一次性完整渲染一致。
@@ -128,6 +130,113 @@ class StreamingIncrementalRenderTest {
         });
 
         assertEquals(expected, streamed);
+    }
+
+    /**
+     * 流式末尾的表格在收口前不挂出，不能先显示原始竖线；消息结束（表格仍结尾）时一次补全。
+     */
+    @Test
+    void tableWaitsForStreamToFinishAndIsCompletedOnEnd() throws Exception {
+        String markdown = """
+                | Name | Status |
+                | --- | --- |
+                | A | done |
+                """;
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            new Scene(new StackPane(view), 900, 640);
+            view.setItems(List.of());
+            view.beginStreaming();
+            for (String chunk : split(markdown, 5)) {
+                view.appendStreamingChunk(chunk, "");
+            }
+            view.applyCss();
+            view.layout();
+
+            FMessageBody streaming = firstBody(view);
+            assertNotNull(streaming);
+            assertEquals(0, tableCount(streaming),
+                "an unclosed tail table must not be mounted row by row");
+            for (Node child : streaming.getChildren()) {
+                if (child instanceof TextFlow flow) {
+                    String text = flowText(flow);
+                    assertFalse(text.contains("| Name") || text.contains("| ---"),
+                        "raw table pipes must not be shown as a paragraph: " + text);
+                }
+            }
+
+            view.endStreaming();
+            view.applyCss();
+            view.layout();
+            assertEquals(1, tableCount(streaming),
+                "finishing the stream must mount the complete table once");
+            return null;
+        });
+    }
+
+    /** 表格被空行收口后即可挂出，不再等到消息结束；挂出时包含当时全部数据行。 */
+    @Test
+    void closedTableMountsBeforeStreamEnd() throws Exception {
+        String markdown = """
+                | Name | Status |
+                | --- | --- |
+                | A | done |
+                | B | ok |
+
+                after
+                """;
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            new Scene(new StackPane(view), 900, 640);
+            view.setItems(List.of());
+            view.beginStreaming();
+            for (String chunk : split(markdown, 4)) {
+                view.appendStreamingChunk(chunk, "");
+            }
+            view.applyCss();
+            view.layout();
+            FMessageBody streaming = firstBody(view);
+            assertNotNull(streaming);
+            assertEquals(1, tableCount(streaming));
+            FMessageTable table = firstTable(streaming);
+            assertNotNull(table);
+            String text = table.plainText();
+            assertTrue(text.contains("A") && text.contains("done"), text);
+            assertTrue(text.contains("B") && text.contains("ok"), text);
+            return null;
+        });
+    }
+
+    /** 正文里直接子节点中的表格数量。 */
+    private static int tableCount(FMessageBody body) {
+        int count = 0;
+        for (Node child : body.getChildren()) {
+            if (child instanceof FMessageTable) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** 正文里第一个表格。 */
+    private static FMessageTable firstTable(FMessageBody body) {
+        for (Node child : body.getChildren()) {
+            if (child instanceof FMessageTable table) {
+                return table;
+            }
+        }
+        return null;
+    }
+
+    /** TextFlow 的纯文本。 */
+    private static String flowText(TextFlow flow) {
+        StringBuilder out = new StringBuilder();
+        for (Node child : flow.getChildren()) {
+            if (child instanceof Text text) {
+                out.append(text.getText());
+            }
+        }
+        return out.toString();
     }
 
     /** 在场景图里按类型找第一个消息体；无窗口时 CSS 查询不一定能找到节点。 */
