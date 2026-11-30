@@ -8,13 +8,14 @@ import com.fablecode.ui.conversation.markdown.MarkdownParser;
 
 import java.util.ArrayList;
 import java.util.List;
+import javafx.scene.text.TextAlignment;
 
 /**
  * Markdown → 消息正文的渲染器。
  *
  * <p>
  * 只做「块到组件」的翻译：{@link MarkdownParser} 负责语法，{@link FMessageBody} 负责排版，
- * 这里把两者接起来。四种块各自的落点：
+ * 这里把两者接起来。五种块各自的落点：
  * </p>
  *
  * <ul>
@@ -23,6 +24,7 @@ import java.util.List;
  *   <li>{@link MarkdownBlock.ListItem} → {@link FMessageBody#listItem(String, List)}
  *       （无序用圆点，有序用 {@code "1."} 形式的序号）</li>
  *   <li>{@link MarkdownBlock.CodeFence} → {@link FCodeBlock}，语言标签取围栏后的语言；没有语言则不显示</li>
+ *   <li>{@link MarkdownBlock.Table} → {@link FMessageBody#table(List, List, List)}（GFM 管道表格）</li>
  * </ul>
  *
  * <p>
@@ -85,6 +87,11 @@ final class MarkdownRenderer {
           && body.updateLastCodeBlock(fence.language(), fence.code())) {
         return blocks;
       }
+      if (tail instanceof MarkdownBlock.Table table
+          && body.updateLastTable(tableCells(table.header()), tableRows(table.rows()),
+              alignments(table.aligns()))) {
+        return blocks;
+      }
     }
     body.removeLastBlock();
     for (int index = keep - 1; index < blocks.size(); index++) {
@@ -106,7 +113,56 @@ final class MarkdownRenderer {
       case MarkdownBlock.ListItem item -> body.listItem(
           item.ordered() ? item.index() + "." : "•", inlines(item.inlines()));
       case MarkdownBlock.CodeFence fence -> body.addNode(FCodeBlock.of(fence.language(), fence.code()));
+      case MarkdownBlock.Table table -> body.table(tableCells(table.header()),
+          tableRows(table.rows()), alignments(table.aligns()));
     }
+  }
+
+  /**
+   * 表格单元格（Markdown 片段 → 正文片段）。
+   *
+   * @param cells 单元格
+   * @return 正文单元格
+   */
+  private static List<List<FMessageBody.Inline>> tableCells(List<List<MarkdownInline>> cells) {
+    List<List<FMessageBody.Inline>> result = new ArrayList<>(cells.size());
+    for (List<MarkdownInline> cell : cells) {
+      result.add(inlines(cell));
+    }
+    return result;
+  }
+
+  /**
+   * 表格数据行（Markdown 片段 → 正文片段）。
+   *
+   * @param rows 表格行
+   * @return 正文行
+   */
+  private static List<List<List<FMessageBody.Inline>>> tableRows(
+      List<List<List<MarkdownInline>>> rows) {
+    List<List<List<FMessageBody.Inline>>> result = new ArrayList<>(rows.size());
+    for (List<List<MarkdownInline>> row : rows) {
+      result.add(tableCells(row));
+    }
+    return result;
+  }
+
+  /**
+   * 表格列对齐 → JavaFX 文本对齐。
+   *
+   * @param aligns Markdown 对齐
+   * @return 文本对齐
+   */
+  private static List<TextAlignment> alignments(List<MarkdownBlock.Align> aligns) {
+    List<TextAlignment> result = new ArrayList<>(aligns.size());
+    for (MarkdownBlock.Align align : aligns) {
+      result.add(switch (align) {
+        case CENTER -> TextAlignment.CENTER;
+        case RIGHT -> TextAlignment.RIGHT;
+        case LEFT -> TextAlignment.LEFT;
+      });
+    }
+    return result;
   }
 
   /**

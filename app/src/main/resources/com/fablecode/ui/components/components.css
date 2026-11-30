@@ -118,6 +118,69 @@
     -fx-font-size: 14px;
 }
 
+/* ---------- FMessageTable（GFM 管道表格） ---------- */
+
+.f-message-table {
+    /* 表格直接铺在消息画布上，不额外抬一层底色；表头用 fill 区分。 */
+    -fx-background-color: transparent;
+    -fx-border-color: -fx-fableui-border-light;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.f-message-table-grid {
+    -fx-background-color: transparent;
+}
+
+.f-message-table-scroll {
+    -fx-background-color: transparent;
+}
+
+.f-message-table-cell {
+    -fx-padding: 6 10 6 10;
+    -fx-min-height: 28;
+    /* 行间只用横线，不画列线；最后一行由 .f-message-table-row-last 去掉底边。 */
+    -fx-border-color: transparent transparent -fx-fableui-border-lighter transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.f-message-table-head {
+    -fx-background-color: -fx-fableui-fill;
+    -fx-border-color: transparent transparent -fx-fableui-border-light transparent;
+}
+
+.f-message-table-row-last {
+    -fx-border-width: 0;
+}
+
+/* 表格正文 13px；单元格内的加粗 / 行内代码沿用同一字号刻度。 */
+.f-message-table .f-message-text {
+    -fx-fill: -fx-fableui-text-regular;
+    -fx-font-size: 13px;
+}
+
+.f-message-table .f-message-strong {
+    -fx-fill: -fx-fableui-text-primary;
+    -fx-font-size: 13px;
+}
+
+.f-message-table .f-message-inline-code {
+    -fx-fill: -fx-fableui-accent-text;
+    -fx-font-size: 12px;
+}
+
+.f-message-table-head-text {
+    -fx-fill: -fx-fableui-text-secondary;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+}
+
+.f-message-table-head-code {
+    -fx-fill: -fx-fableui-accent-text;
+    -fx-font-size: 12px;
+}
+
 /* ---------- FCodeBlock ---------- */
 
 .f-code-block {

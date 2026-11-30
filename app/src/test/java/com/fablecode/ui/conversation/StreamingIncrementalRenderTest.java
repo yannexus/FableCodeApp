@@ -2,6 +2,7 @@ package com.fablecode.ui.conversation;
 
 import com.fablecode.ui.components.FCodeBlock;
 import com.fablecode.ui.components.FMessageBody;
+import com.fablecode.ui.components.FMessageTable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -61,6 +62,11 @@ class StreamingIncrementalRenderTest {
                 int a = 1;
                 int b = 2;
                 ```
+
+                | Name | Status |
+                | --- | --- |
+                | A | done |
+                | B | ok |
 
                 收尾段落。
                 """;
@@ -173,6 +179,9 @@ class StreamingIncrementalRenderTest {
         }
         if (node instanceof FCodeBlock block) {
             return "code:" + block.code();
+        }
+        if (node instanceof FMessageTable table) {
+            return "table:" + table.plainText();
         }
         if (node instanceof Label label) {
             return "label:" + label.getText();

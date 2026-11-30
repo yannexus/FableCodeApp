@@ -9,6 +9,7 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextAlignment;
 import javafx.scene.text.TextFlow;
 
 /**
@@ -201,6 +202,39 @@ public class FMessageBody extends VBox {
     row.getStyleClass().add("f-message-bullet");
     appendBlock(row);
     return this;
+  }
+
+  /**
+   * 加一张 GFM 管道表格。
+   *
+   * @param header     表头单元格
+   * @param rows       数据行
+   * @param alignments 每列对齐
+   * @return this
+   */
+  public FMessageBody table(List<List<Inline>> header, List<List<List<Inline>>> rows,
+      List<TextAlignment> alignments) {
+    FMessageTable table = new FMessageTable(header, rows, alignments);
+    // 与段落一致：表格后保留 10px 块间距；表格自身边框不带内边距。
+    VBox.setMargin(table, new Insets(0, 0, 10, 0));
+    appendBlock(table);
+    return this;
+  }
+
+  /**
+   * 就地更新最后一张表格（流式尾块）。
+   *
+   * @param header     表头
+   * @param rows       数据行
+   * @param alignments 每列对齐
+   * @return true 表示已更新；最后一块不是表格或列数变化时返回 false
+   */
+  public boolean updateLastTable(List<List<Inline>> header, List<List<List<Inline>>> rows,
+      List<TextAlignment> alignments) {
+    if (getChildren().isEmpty() || !(getChildren().getLast() instanceof FMessageTable table)) {
+      return false;
+    }
+    return table.update(header, rows, alignments);
   }
 
   /**

@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 消息正文支持 GFM 管道表格（2026-11-30）
+
+- 根因：`MarkdownParser` 只有段落 / 标题 / 列表 / 围栏代码四种块，表格行被 `flushParagraph` 用空格拼成一段，看起来就是「表格没渲染」。
+- 解析：新增 `MarkdownBlock.Table(header, rows, aligns)`；`MarkdownParser` 识别「表头行 + 分隔行」且列数一致才建表，支持 `:---` / `:---:` / `---:` 对齐、`\|` 转义、行内代码里的 `|` 不分列；数据行缺列补空、多列截断；没有分隔行时保持普通段落。流式中间态在分隔行到齐后才切换成表格。
+- 渲染：新增 `FMessageTable`（`GridPane` + `TextFlow` 单元格），列数 ≤ 6 时按内容权重铺满正文宽，> 6 时表格内横向滚动（每列 96–240px）；表头 `fill` 底 + 次级色 600 字重，行间 1px `border-lighter`，外框 `border-light` + 6px 圆角；单元格用 `Text` 进入会话统一选区，不做表格 Copy 按钮。
+- 流式：`FMessageBody.updateLastTable` + `MarkdownRenderer` 尾块分支就地更新文字 / 追加行；列宽在首次构造时锁定，追加行不左右抖动。
+- 原型与文档：`design/ui-prototype.html` 标准会话加示例表格，`design-04-conversation.css` 加 `.md-table`；`docs/UI_DESIGN.md` §6.2 同步支持范围与规格；`PreviewFixtures.standard()` 加同一张示例表。
+- 验证：`MarkdownParserTest` 19 项、`FMessageTableTest` 3 项、`StreamingIncrementalRenderTest` 2 项通过；`mvn -o -q -pl app -am -DskipTests compile` 通过；离屏 `target/smoke/table-standard.png`（1280×1200）目视表头 / 对齐 / 行线正常。
+- 未覆盖：真机 100 / 125 / 150% 缩放、7 列以上横向滚动的实际观感、浅色主题未走查；未提交 / 未推送。
+
 ## 浮层自动宽度改为菜单行驱动 + 右键菜单去图标（2026-11-30）
 
 - 宽度：`FPopover` 自动宽度改为只按菜单行（body）量，标题行不参与；上限 `MAX_WIDTH=360`，且不超过承载层可用宽度；标题超长单行省略。`PopoverItem` 首选宽度改为按图标 + 文字 + 快捷键 + 勾选计算（原先内容列宽度绑定到按钮自身，导致首选宽恒被最小宽 150 压住，浮层只能被标题撑宽）。
@@ -1272,7 +1282,7 @@
   冲突弹 Overwrite / Reload / Cancel，目录不可写走只读态；映射在 `ui/shell/AgentCatalog`
   含增删改：设置页持 `AcpConfig` 草稿，`AgentEditDialog` 出 profile，删默认项自动回退。
   **弹窗只有 stdio 组**（见 D-015） |
-| Markdown | `conversation/MarkdownRenderer` → `markdown/MarkdownParser`（段落/标题/列表/围栏代码/行内代码/加粗） |
+| Markdown | `conversation/MarkdownRenderer` → `markdown/MarkdownParser`（段落/标题/列表/围栏代码/GFM 管道表格/行内代码/加粗）→ `FMessageTable` |
 | 图标 | `ui/icon/LucideIcon`（几何照抄原型 sprite）+ `FIconRegistry` |
 | 主题 | `ui/theme/*`（`tokens.css` 唯一来源）+ `ThemePaletteTest` 守卫 |
 | ACP / 日志 / i18n / 运行时 | `acp/*`、`logging/*`、`i18n/*`、`runtime/*`（M1 完成，纯 Java 层，未受 UI 重做影响） |

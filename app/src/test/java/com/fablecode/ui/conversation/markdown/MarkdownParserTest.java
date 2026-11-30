@@ -195,6 +195,116 @@ class MarkdownParserTest {
     }
 
     /**
+     * GFM 管道表格解析出表头、数据行与三种列对齐。
+     */
+    @Test
+    @DisplayName("GFM pipe table parses header, rows and alignments")
+    void parsesTable() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                | Name | Status | Lines |
+                | :--- | :---: | ---: |
+                | A.java | **done** | 12 |
+                | B.java | `ok` | 7 |
+                """);
+        assertEquals(1, blocks.size());
+        MarkdownBlock.Table table = assertInstanceOf(MarkdownBlock.Table.class, blocks.get(0));
+        assertEquals(3, table.header().size());
+        assertEquals("Name", plainOf(table.header().get(0)));
+        assertEquals(2, table.rows().size());
+        assertEquals("A.java", plainOf(table.rows().get(0).get(0)));
+        assertEquals("done", plainOf(table.rows().get(0).get(1)));
+        assertEquals(MarkdownBlock.Align.LEFT, table.aligns().get(0));
+        assertEquals(MarkdownBlock.Align.CENTER, table.aligns().get(1));
+        assertEquals(MarkdownBlock.Align.RIGHT, table.aligns().get(2));
+    }
+
+    /**
+     * 转义竖线与行内代码里的竖线都不分列。
+     */
+    @Test
+    @DisplayName("Escaped and inline-code pipes stay inside a cell")
+    void tableCellsKeepEscapedAndCodePipes() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                | A | B |
+                | --- | --- |
+                | `a|b` | x \\| y |
+                """);
+        MarkdownBlock.Table table = assertInstanceOf(MarkdownBlock.Table.class, blocks.get(0));
+        List<MarkdownInline> first = table.rows().get(0).get(0);
+        assertEquals(1, first.size());
+        assertInstanceOf(MarkdownInline.Code.class, first.get(0));
+        assertEquals("a|b", first.get(0).text());
+        assertEquals("x | y", plainOf(table.rows().get(0).get(1)));
+    }
+
+    /**
+     * 数据行缺列补空、多列截断，保持表头列数。
+     */
+    @Test
+    @DisplayName("Uneven table rows are padded or truncated to the header width")
+    void tableRowsPadAndTruncate() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                | A | B |
+                | --- | --- |
+                | only |
+                | 1 | 2 | 3 |
+                """);
+        MarkdownBlock.Table table = assertInstanceOf(MarkdownBlock.Table.class, blocks.get(0));
+        assertEquals(2, table.rows().size());
+        assertEquals(2, table.rows().get(0).size());
+        assertEquals("", plainOf(table.rows().get(0).get(1)));
+        assertEquals("2", plainOf(table.rows().get(1).get(1)));
+    }
+
+    /**
+     * 没有合法分隔行时保持普通段落，不能把含竖线的文本误判成表格。
+     */
+    @Test
+    @DisplayName("Pipes without a delimiter row stay a paragraph")
+    void pipesWithoutDelimiterStayParagraph() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("| a | b |\nnot a table");
+        assertEquals(1, blocks.size());
+        assertEquals("| a | b | not a table",
+                plainOf(assertInstanceOf(MarkdownBlock.Paragraph.class, blocks.get(0)).inlines()));
+    }
+
+    /**
+     * 表格可以被前面的段落打断，空行结束表格。
+     */
+    @Test
+    @DisplayName("A paragraph can precede a table and a blank line ends it")
+    void tableInterruptsParagraphAndEndsAtBlankLine() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                Intro
+                | a |
+                | --- |
+                | 1 |
+
+                after
+                """);
+        assertEquals(3, blocks.size());
+        assertInstanceOf(MarkdownBlock.Paragraph.class, blocks.get(0));
+        MarkdownBlock.Table table = assertInstanceOf(MarkdownBlock.Table.class, blocks.get(1));
+        assertEquals(1, table.rows().size());
+        assertInstanceOf(MarkdownBlock.Paragraph.class, blocks.get(2));
+    }
+
+    /**
+     * 流式中间态：分隔行没到齐时按段落显示，到齐后切成表格。
+     */
+    @Test
+    @DisplayName("An incomplete delimiter row stays a paragraph until it completes")
+    void incompleteTableStaysParagraph() {
+        List<MarkdownBlock> partial = MarkdownParser.parse("| a | b |\n| --");
+        assertInstanceOf(MarkdownBlock.Paragraph.class, partial.get(0));
+
+        List<MarkdownBlock> complete = MarkdownParser.parse("| a | b |\n| --- | --- |");
+        MarkdownBlock.Table table = assertInstanceOf(MarkdownBlock.Table.class, complete.get(0));
+        assertEquals(2, table.header().size());
+        assertTrue(table.rows().isEmpty());
+    }
+
+    /**
      * 拼接片段为纯文本，便于断言。
      *
      * @param inlines 片段

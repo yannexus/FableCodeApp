@@ -46,4 +46,36 @@ public sealed interface MarkdownBlock {
      */
     record CodeFence(String language, String title, String code) implements MarkdownBlock {
     }
+
+    /**
+     * GFM 管道表格。
+     *
+     * @param header 表头单元格（每格是行内片段）
+     * @param rows   数据行（行 → 单元格 → 行内片段；每行单元格数与表头一致）
+     * @param aligns 每列对齐方式（长度与表头一致）
+     */
+    record Table(List<List<MarkdownInline>> header, List<List<List<MarkdownInline>>> rows,
+            List<Align> aligns) implements MarkdownBlock {
+
+        /**
+         * 构造并冻结三个列表，避免调用方后续修改影响块相等性。
+         */
+        public Table {
+            header = List.copyOf(header);
+            rows = List.copyOf(rows);
+            aligns = List.copyOf(aligns);
+        }
+    }
+
+    /**
+     * 表格列对齐。
+     */
+    enum Align {
+        /** 左对齐。 */
+        LEFT,
+        /** 居中。 */
+        CENTER,
+        /** 右对齐。 */
+        RIGHT
+    }
 }

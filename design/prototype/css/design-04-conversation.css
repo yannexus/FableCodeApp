@@ -58,6 +58,21 @@
   font-family:var(--mono);font-size:12.5px;background:var(--raised);border-radius:4px;
   padding:1px 5px;color:#c9cbff;
 }
+/* GFM 管道表格：列数多时表格内横向滚动，不把正文撑破（对应 Java 侧 FMessageTable） */
+.msg-body .md-table-wrap{
+  overflow-x:auto;border:1px solid var(--border-strong);border-radius:6px;margin:0 0 10px;
+}
+.msg-body .md-table{
+  border-collapse:collapse;width:100%;min-width:max-content;font-size:13px;line-height:1.4;
+}
+.msg-body .md-table th,.msg-body .md-table td{
+  padding:6px 10px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border);
+}
+.msg-body .md-table th{
+  background:var(--raised);color:var(--text-2);font-weight:600;font-size:12.5px;
+}
+.msg-body .md-table tbody tr:last-child td{border-bottom:0}
+.msg-body .md-table code{background:transparent;padding:0}
 .msg.user .msg-body{
   background:var(--raised);border-radius:var(--r);padding:10px 12px;color:var(--text);
 }

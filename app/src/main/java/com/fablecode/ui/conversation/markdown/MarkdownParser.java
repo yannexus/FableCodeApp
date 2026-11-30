@@ -7,8 +7,9 @@ import java.util.List;
  * 首期 Markdown 子集解析器：把 Agent 正文切成块与行内片段。
  *
  * <p>支持范围严格按 {@code docs/UI_DESIGN.md} §6.2：段落、标题、无序/有序列表、
- * 围栏代码块，行内支持反引号代码与双星号加粗。其余语法（链接、图片、表格、引用、
- * 斜体、删除线）不解释、不吞内容，按原样留在普通文本里——「读得懂」优先于「渲染全」。</p>
+ * 围栏代码块与 GFM 管道表格，行内支持反引号代码与双星号加粗。其余语法（链接、图片、
+ * 引用、斜体、删除线、HTML 表格）不解释、不吞内容，按原样留在普通文本里——
+ * 「读得懂」优先于「渲染全」。</p>
  *
  * <p><b>流式容忍</b>：不完整的输入（末尾只有 {@code ```}、行内标记只有左半）必须能解析出
  * 结果而不是抛异常；未闭合的围栏按「到文末为止」处理，这样增量到达时先按代码块显示，
@@ -35,6 +36,9 @@ public final class MarkdownParser {
 
     /** 有序列表的最小判定长度（"{数字}. " 至少 3 个字符）。 */
     private static final int MIN_ORDERED_PREFIX = 3;
+
+    /** 表格分隔行每列至少的连字符数（GFM 允许 1 个，这里收紧到 3 以避开普通文本里的竖线）。 */
+    private static final int MIN_TABLE_DASHES = 3;
 
     /** 工具类禁止实例化。 */
     private MarkdownParser() {
@@ -97,6 +101,14 @@ public final class MarkdownParser {
                 blocks.add(new MarkdownBlock.ListItem(true, orderedNumber, inline(content)));
                 listContinuation = true;
                 index++;
+                continue;
+            }
+            int tableEnd = tableEnd(lines, index);
+            if (tableEnd > 0) {
+                flushParagraph(blocks, paragraph);
+                blocks.add(parseTable(lines, index, tableEnd));
+                listContinuation = false;
+                index = tableEnd;
                 continue;
             }
             // 续行：紧跟在列表项之后的文本并入上一项（含缩进续行），避免长列表项被拆成段落。
@@ -162,6 +174,257 @@ public final class MarkdownParser {
         }
         flushPlain(result, plain);
         return List.copyOf(result);
+    }
+
+    /**
+     * 判断从某行开始是否是一张 GFM 管道表格，并返回表格结束后的行下标。
+     *
+     * <p>必须同时满足：表头行含未转义竖线、下一行是合法的分隔行、两者列数一致。
+     * 只满足「有竖线」不够，否则普通文本里的 `a | b` 会被误判成表格。</p>
+     *
+     * @param lines 全部行
+     * @param start 表头行下标
+     * @return 表格之后的第一行下标；不是表格时返回 -1
+     */
+    private static int tableEnd(String[] lines, int start) {
+        if (start + 1 >= lines.length) {
+            return -1;
+        }
+        List<String> header = splitTableRow(lines[start]);
+        List<String> delimiter = splitTableRow(lines[start + 1]);
+        if (header == null || delimiter == null || header.size() != delimiter.size()
+                || parseAlignments(delimiter) == null) {
+            return -1;
+        }
+        int index = start + 2;
+        while (index < lines.length) {
+            String line = lines[index];
+            String trimmed = line.strip();
+            if (trimmed.isEmpty() || trimmed.startsWith(FENCE)) {
+                break;
+            }
+            List<String> cells = splitTableRow(line);
+            if (cells == null) {
+                break;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    /**
+     * 把一张已识别的表格解析成块。
+     *
+     * @param lines 全部行
+     * @param start 表头行下标
+     * @param end   表格之后的第一行下标
+     * @return 表格块
+     */
+    private static MarkdownBlock.Table parseTable(String[] lines, int start, int end) {
+        List<String> headerCells = splitTableRow(lines[start]);
+        List<MarkdownBlock.Align> aligns = parseAlignments(splitTableRow(lines[start + 1]));
+        int columns = headerCells.size();
+        List<List<MarkdownInline>> header = tableRow(headerCells, columns);
+        List<List<List<MarkdownInline>>> rows = new ArrayList<>();
+        for (int index = start + 2; index < end; index++) {
+            List<String> cells = splitTableRow(lines[index]);
+            if (cells != null) {
+                rows.add(tableRow(cells, columns));
+            }
+        }
+        return new MarkdownBlock.Table(header, rows, aligns);
+    }
+
+    /**
+     * 解析分隔行的列对齐。
+     *
+     * @param cells 分隔行单元格
+     * @return 每列对齐；任一格不是合法分隔符时返回 null
+     */
+    private static List<MarkdownBlock.Align> parseAlignments(List<String> cells) {
+        List<MarkdownBlock.Align> aligns = new ArrayList<>(cells.size());
+        for (String raw : cells) {
+            String value = raw.strip();
+            boolean left = value.startsWith(":");
+            boolean right = value.endsWith(":");
+            String dashes = value;
+            if (left) {
+                dashes = dashes.substring(1);
+            }
+            if (right && !dashes.isEmpty()) {
+                dashes = dashes.substring(0, dashes.length() - 1);
+            }
+            if (dashes.length() < MIN_TABLE_DASHES) {
+                return null;
+            }
+            for (int index = 0; index < dashes.length(); index++) {
+                if (dashes.charAt(index) != '-') {
+                    return null;
+                }
+            }
+            aligns.add(left && right ? MarkdownBlock.Align.CENTER
+                    : right ? MarkdownBlock.Align.RIGHT : MarkdownBlock.Align.LEFT);
+        }
+        return List.copyOf(aligns);
+    }
+
+    /**
+     * 按未转义、且不在行内代码里的竖线切分表格行。
+     *
+     * <p>首尾管道可省略；`\|` 还原成普通竖线；行内代码里的 `|` 不参与分列，
+     * 否则 `` `a|b` `` 会被拆成两格。列数不足由调用方补空、超出的列由调用方截断。</p>
+     *
+     * @param line 原行
+     * @return 单元格文本；没有任何未转义竖线时返回 null
+     */
+    private static List<String> splitTableRow(String line) {
+        if (!hasTablePipe(line)) {
+            return null;
+        }
+        List<String> cells = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        int index = 0;
+        while (index < line.length()) {
+            char current = line.charAt(index);
+            if (current == '\\' && index + 1 < line.length() && line.charAt(index + 1) == '|') {
+                cell.append('|');
+                index += 2;
+                continue;
+            }
+            if (current == '`') {
+                int run = runLength(line, index);
+                int close = findRun(line, index + run, run);
+                if (close >= 0) {
+                    cell.append(line, index, close + run);
+                    index = close + run;
+                    continue;
+                }
+                cell.append(line, index, index + run);
+                index += run;
+                continue;
+            }
+            if (current == '|') {
+                cells.add(cell.toString().strip());
+                cell.setLength(0);
+                index++;
+                continue;
+            }
+            cell.append(current);
+            index++;
+        }
+        cells.add(cell.toString().strip());
+        String leading = line.stripLeading();
+        if (!cells.isEmpty() && cells.getFirst().isEmpty() && leading.startsWith("|")) {
+            cells.removeFirst();
+        }
+        if (!cells.isEmpty() && cells.getLast().isEmpty() && endsWithUnescapedPipe(line)) {
+            cells.removeLast();
+        }
+        return cells.isEmpty() ? null : List.copyOf(cells);
+    }
+
+    /**
+     * 该行是否含未转义、且不在行内代码里的竖线。
+     *
+     * @param line 原行
+     * @return true 表示含表格分列竖线
+     */
+    private static boolean hasTablePipe(String line) {
+        int index = 0;
+        while (index < line.length()) {
+            char current = line.charAt(index);
+            if (current == '\\' && index + 1 < line.length() && line.charAt(index + 1) == '|') {
+                index += 2;
+                continue;
+            }
+            if (current == '`') {
+                int run = runLength(line, index);
+                int close = findRun(line, index + run, run);
+                if (close >= 0) {
+                    index = close + run;
+                    continue;
+                }
+                index += run;
+                continue;
+            }
+            if (current == '|') {
+                return true;
+            }
+            index++;
+        }
+        return false;
+    }
+
+    /**
+     * 从指定位置开始数连续反引号的数量。
+     *
+     * @param text  文本
+     * @param start 起始下标
+     * @return 连续数量
+     */
+    private static int runLength(String text, int start) {
+        int end = start;
+        while (end < text.length() && text.charAt(end) == '`') {
+            end++;
+        }
+        return end - start;
+    }
+
+    /**
+     * 查找与指定长度相同的反引号串。
+     *
+     * @param text   文本
+     * @param from   起始下标
+     * @param length 反引号数量
+     * @return 起始下标；找不到时返回 -1
+     */
+    private static int findRun(String text, int from, int length) {
+        int index = from;
+        while (index < text.length()) {
+            if (text.charAt(index) == '`') {
+                int run = runLength(text, index);
+                if (run == length) {
+                    return index;
+                }
+                index += run;
+            } else {
+                index++;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 行尾是否是未转义的竖线（用于去掉首尾管道产生的空单元格）。
+     *
+     * @param line 原行
+     * @return true 表示以未转义竖线结尾
+     */
+    private static boolean endsWithUnescapedPipe(String line) {
+        String stripped = line.stripTrailing();
+        if (stripped.isEmpty() || stripped.charAt(stripped.length() - 1) != '|') {
+            return false;
+        }
+        int backslashes = 0;
+        for (int index = stripped.length() - 2; index >= 0 && stripped.charAt(index) == '\\'; index--) {
+            backslashes++;
+        }
+        return backslashes % 2 == 0;
+    }
+
+    /**
+     * 把一行单元格文本补 / 截断到表头列数，并解析行内片段。
+     *
+     * @param cells   单元格文本
+     * @param columns 表头列数
+     * @return 行内片段列表
+     */
+    private static List<List<MarkdownInline>> tableRow(List<String> cells, int columns) {
+        List<List<MarkdownInline>> row = new ArrayList<>(columns);
+        for (int index = 0; index < columns; index++) {
+            row.add(inline(index < cells.size() ? cells.get(index) : ""));
+        }
+        return List.copyOf(row);
     }
 
     /**

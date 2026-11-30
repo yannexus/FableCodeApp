@@ -181,7 +181,7 @@ public final class PreviewFixtures {
   }
 
   /**
-   * 标准对话：一问一答，含列表、代码块与两条工具活动（原型 {@code #standard}）。
+   * 标准对话：一问一答，含列表、表格、代码块与两条工具活动（原型 {@code #standard}）。
    *
    * @return 条目
    */
@@ -195,6 +195,12 @@ public final class PreviewFixtures {
             + "- Track the active prompt id and ignore repeated cancels.\n"
             + "- Show **Stop** only while a task is running.\n"
             + "- Write an audit entry for every cancel decision.\n"
+            + "\n"
+            + "| File | Change | Lines |\n"
+            + "| --- | --- | ---: |\n"
+            + "| `AcpClient.java` | Ignore repeated **cancel** requests | +18 |\n"
+            + "| `ChatPanel.java` | Show **Stop** only while running | +6 |\n"
+            + "| `AuditLog.java` | Record every cancel decision | +11 |\n"
             + "\n"
             + "Build passes. The composer now reflects task state:\n"
             + "\n"
