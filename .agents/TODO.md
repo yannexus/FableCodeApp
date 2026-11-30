@@ -13,6 +13,15 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-30 · 会话表格文字垂直居中 + 单字体 TextFlow 选区高亮
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补「单元格外层 `StackPane` 承担 padding / 底色 / 边框、内层 `TextFlow` 只排版并由外层居中」与「单字体 TextFlow 不截平、补回上下各 1px 抗锯齿边」；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 表格容器：`app/.../ui/components/FMessageTable.java` 新增 `Cell`（`StackPane box` + `TextFlow flow`），`box` 承载样式 / padding / min-height 并 `setAlignment(CENTER)`，`flow.setMaxHeight(USE_PREF_SIZE)`；GridPane 改挂 `box`，表头 / 数据行 / 流式追加 / 删行 / 纯文本全部走 `Cell`。
+- [x] 选区高亮：`fableui/.../ui/components/FTextSelection.java` 的 `collectFlow` 只在 `mixedCodeAndText(flow)` 为真时按正文主字体截平；单字体 TextFlow 的 `bandHeight=0`，绘制时 `padBand(FLOW_BAND_PAD=1.0)` 补回 `TextFlow.getRangeShape` 比 `Text.rangeShape` 少的上下各 1px；`BAND_SLACK=2.5` 避免误裁抗锯齿余量，曲线 Path 原样保留。
+- [x] 回归：`FMessageTableTest#shortCellStaysVerticallyCenteredInTallRow`（单行文字中心与 63px 单元格中心差 ≤1px）；`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`（高亮不小于 `Text.rangeShape`）；`labelSelectionKeepsFullLabelLineBox` 与 `InlineCodeVerticalAlignTest` 继续通过。
+- [x] 离屏验收：`target/smoke/paragraph-selection.png` / `table-cell-selection.png` 目视段落与 `short` 单元格蓝底不贴字脚；63px 行文字 `top=23.0 / bottom=23.5`（修复前 `top=6`）。
+- [ ] 真机走查：段落 / 标题 / 列表 / 表格 / 代码块 / 工具行与 detail / 审批 / 提问 / 系统提示 / 错误块 / 文件 chip 在 100 / 125 / 150% 缩放与浅色主题下的蓝底上下留白与垂直居中。
+- [ ] 边界：表格单元格同时含正文 + 行内代码时仍按正文主字体截平（混排规则），需在真机确认这类单元格没有新的贴边观感。
 ## 2026-11-30 · Agent 活动分项 / detail 选中文字下沉
 
 - [x] 定位：`FTextSelection.labelRun` 把每个 `Label` run 的 `bandHeight` 也设成 `Text("Xg")` 的字体单行高，`clampBand` 再从行盒左上角截平。13px 名称 Label 行盒 18px、单行高 16.5px，底部被削 1.5px；12px Consolas 的 detail 每行行盒 16px、单行高 12px，底部被削 4px，所以 detail 字脚直接贴住蓝底。

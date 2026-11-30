@@ -1,5 +1,25 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-084 单字体 TextFlow 的选区高亮被当成行内代码截平，蓝底削掉字脚
+
+- **类型**：选区高亮带高度按「混排行内代码」处理，误伤了单字体 TextFlow。
+- **现象**：表格数据单元格、普通段落选中时，文字看起来偏下或蓝底底边贴住字脚；表格 13px 数据行最明显。
+- **排查过程**：离屏探针量得表格数据行 `Text.rangeShape` 高 **18.51px**，实际高亮只有 **16.51px**；普通段落 `Text.rangeShape` 高 **19.78px**，高亮 **17.78px**。同时 `TextFlow.getRangeShape` 只返回排版行盒（16.51 / 17.78），单字体 `Text.rangeShape` 会在上下各多带约 1px 抗锯齿边。旧 `collectFlow` 对所有 TextFlow 都用 `fontLineHeight(bandFont(flow))` 截平，于是单字体段也被削掉上下边；只有「正文 + 行内代码」混排行才真的需要截平（代码的深下降会把行盒撑高约 4px）。
+- **根因**：把「TextFlow 含行内代码时需要截平」扩大成「所有 TextFlow 都截平」；Label 已按 HB-082 改成 `bandHeight=0`，TextFlow 这条路径没有同步区分单字体与混排。
+- **解法**：`collectFlow` 新增 `mixedCodeAndText(flow)`，只有同一 TextFlow 同时存在普通 Text 与行内代码 Text 时才用正文主字体行高截平；单字体 TextFlow 传 `bandHeight=0`，并在绘制时用 `padBand` 补回 `TextFlow.getRangeShape` 比 `Text.rangeShape` 少的上下各 **1px**（`FLOW_BAND_PAD=1.0`）。`BAND_SLACK=2.5` 让混排行盒自带的 1–2px 抗锯齿余量不被误裁；带曲线的 Path 原样保留，不强行改成包围盒。
+- **验证**：`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox` 分别选中普通段落和表格数据单元格，断言高亮高度不小于 `Text.rangeShape`；原有 `labelSelectionKeepsFullLabelLineBox` 与行内代码混合测试继续通过。
+- **教训**：「TextFlow」不是一个统一的行盒语义：单字体段的行盒由 `Text` 的抗锯齿边定义，混排段才由最大上升 / 下降定义。截平规则必须按「这段里有没有第二种字体」分流，不能按容器类型一刀切。
+
+## HB-083 表格单元格把 TextFlow 直接当 GridPane 子节点，短内容贴顶
+
+- **类型**：GridPane 的 `fillHeight` 与 TextFlow 自身「从顶部排版」叠加。
+- **现象**：同一表格行里内容少的单元格文字贴在上沿，看起来像整体偏上；行越高越明显，用户同时怀疑选中背景偏下。
+- **排查过程**：离屏探针构造 63px 高数据行，单行单元格的 `TextFlow` 被 GridPane 拉到 **63px**，文字 bounds 仍从 y=6 开始、下方空 40 多 px；原代码虽然设置了 `GridPane.setValignment(flow, VPos.CENTER)`，但 GridPane 默认 `fillHeight=true`，子节点已被拉满，valignment 不再产生位移。根因是「文字排版容器」和「单元格容器」用了同一个节点。
+- **根因**：`TextFlow` 只负责从顶向下的文字排版，不会在多余高度里垂直居中；`GridPane` 又把单元格子节点纵向拉满整行，两个行为叠加，内容少的格子必然贴顶。
+- **解法**：`FMessageTable` 新增 `Cell`：外层 `StackPane box` 承载 `f-message-table-cell` / 表头 / 最后一行样式、padding、min-height、底色与边框，并 `setAlignment(CENTER)`；内层 `TextFlow flow` 只排版，`maxHeight=USE_PREF_SIZE`，不再被拉满。GridPane 添加 `cell.box`，保持 `fillWidth/fillHeight=true`、`Hgrow ALWAYS`、`Valignment CENTER`；表头 / 数据行 / 流式追加 / 删行 / 纯文本输出全部改走 `Cell`。
+- **验证**：`FMessageTableTest#shortCellStaysVerticallyCenteredInTallRow` 用真实样式构造「单行 short + 三行长文本」行，断言单行文字中心与单元格中心差 ≤1px；离屏实测 63px 行内文字 `top=23.0 / bottom=23.5`（修复前 `top=6`）。
+- **教训**：需要「背景 / 边框 / padding」和「文字排版」同时存在时，不要用同一个 Region 兼任；外层负责盒模型与对齐，内层只负责内容。GridPane / VBox 的 `fillHeight` 会静默覆盖 `Valignment`，凡是给单元格设了 `CENTER` 仍贴顶，先量一下子节点实际高度。
+
 ## HB-082 Agent 活动分项 / detail 的选中蓝底贴住字脚（Label 行盒被按字体单行高截平）
 
 - **类型**：选区高亮几何与 Label 排版行盒不一致。

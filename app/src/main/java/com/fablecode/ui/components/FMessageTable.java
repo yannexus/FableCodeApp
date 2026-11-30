@@ -3,10 +3,13 @@ package com.fablecode.ui.components;
 import com.fableui.ui.components.FScrollPane;
 import java.util.ArrayList;
 import java.util.List;
+import javafx.geometry.Pos;
 import javafx.geometry.VPos;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Text;
@@ -50,16 +53,63 @@ public class FMessageTable extends VBox {
   private final GridPane grid = new GridPane();
 
   /** 表头单元格。 */
-  private final List<TextFlow> headerFlows = new ArrayList<>();
+  private final List<Cell> headerCells = new ArrayList<>();
 
   /** 数据行单元格。 */
-  private final List<List<TextFlow>> bodyFlows = new ArrayList<>();
+  private final List<List<Cell>> bodyCells = new ArrayList<>();
 
   /** 列数。 */
   private final int columns;
 
   /** 是否使用横向滚动模式。 */
   private final boolean scrollMode;
+  /**
+   * 一个单元格：StackPane 负责底色 / 边框 / 内边距与纵向居中，TextFlow 只负责文字排版。
+   *
+   * <p>GridPane 默认会把子节点纵向拉满整行；TextFlow 的文字永远从顶部开始排，直接把它当单元格时，
+   * 同一行里内容少的格子会顶在上沿。这里让 TextFlow 只占自身首选高度，由 StackPane 居中。</p>
+   */
+  private static final class Cell {
+
+    /** 单元格容器（样式落点）。 */
+    private final StackPane box = new StackPane();
+
+    /** 文字流（选区仍然落在它上面）。 */
+    private final TextFlow flow = new TextFlow();
+
+    /**
+     * 构造。
+     *
+     * @param header    是否表头
+     * @param alignment 文字对齐
+     */
+    private Cell(boolean header, TextAlignment alignment) {
+      box.getStyleClass().add("f-message-table-cell");
+      if (header) {
+        box.getStyleClass().add("f-message-table-head");
+      }
+      box.setAlignment(Pos.CENTER);
+      flow.getStyleClass().add("f-message-table-cell-text");
+      flow.setMinWidth(0);
+      flow.setMaxWidth(Double.MAX_VALUE);
+      flow.setMaxHeight(Region.USE_PREF_SIZE);
+      flow.setTextAlignment(alignment);
+      box.getChildren().add(flow);
+      GridPane.setFillWidth(box, true);
+      GridPane.setFillHeight(box, true);
+      GridPane.setHgrow(box, Priority.ALWAYS);
+      GridPane.setValignment(box, VPos.CENTER);
+    }
+
+    /**
+     * 改文字对齐。
+     *
+     * @param alignment 对齐
+     */
+    private void alignment(TextAlignment alignment) {
+      flow.setTextAlignment(alignment);
+    }
+  }
 
   /**
    * 构造。
@@ -131,23 +181,23 @@ public class FMessageTable extends VBox {
       }
     }
     for (int column = 0; column < columns; column++) {
-      TextFlow flow = headerFlows.get(column);
-      flow.setTextAlignment(alignmentAt(alignments, column));
-      fillFlow(flow, header.get(column), true);
+      Cell cell = headerCells.get(column);
+      cell.alignment(alignmentAt(alignments, column));
+      fillFlow(cell.flow, header.get(column), true);
     }
-    for (List<TextFlow> row : bodyFlows) {
+    for (List<Cell> row : bodyCells) {
       for (int column = 0; column < columns; column++) {
-        row.get(column).setTextAlignment(alignmentAt(alignments, column));
+        row.get(column).alignment(alignmentAt(alignments, column));
       }
     }
-    while (bodyFlows.size() > safeRows.size()) {
+    while (bodyCells.size() > safeRows.size()) {
       removeLastRow();
     }
-    while (bodyFlows.size() < safeRows.size()) {
-      addRow(safeRows.get(bodyFlows.size()), alignments);
+    while (bodyCells.size() < safeRows.size()) {
+      addRow(safeRows.get(bodyCells.size()), alignments);
     }
     for (int row = 0; row < safeRows.size(); row++) {
-      fillRow(bodyFlows.get(row), safeRows.get(row));
+      fillRow(bodyCells.get(row), safeRows.get(row));
     }
     refreshLastRowClass();
     return true;
@@ -160,8 +210,8 @@ public class FMessageTable extends VBox {
    */
   public String plainText() {
     StringBuilder out = new StringBuilder();
-    appendRowText(out, headerFlows);
-    for (List<TextFlow> row : bodyFlows) {
+    appendRowText(out, headerCells);
+    for (List<Cell> row : bodyCells) {
       out.append('\n');
       appendRowText(out, row);
     }
@@ -243,10 +293,10 @@ public class FMessageTable extends VBox {
   private void buildHeader(List<List<FMessageBody.Inline>> header,
       List<TextAlignment> alignments) {
     for (int column = 0; column < columns; column++) {
-      TextFlow flow = createCell(true, column, alignments);
-      headerFlows.add(flow);
-      grid.add(flow, column, 0);
-      fillFlow(flow, column < header.size() ? header.get(column) : List.of(), true);
+      Cell cell = createCell(true, column, alignments);
+      headerCells.add(cell);
+      grid.add(cell.box, column, 0);
+      fillFlow(cell.flow, column < header.size() ? header.get(column) : List.of(), true);
     }
   }
 
@@ -257,23 +307,23 @@ public class FMessageTable extends VBox {
    * @param alignments 对齐
    */
   private void addRow(List<List<FMessageBody.Inline>> row, List<TextAlignment> alignments) {
-    List<TextFlow> flows = new ArrayList<>(columns);
-    int gridRow = bodyFlows.size() + 1;
+    List<Cell> cells = new ArrayList<>(columns);
+    int gridRow = bodyCells.size() + 1;
     for (int column = 0; column < columns; column++) {
-      TextFlow flow = createCell(false, column, alignments);
-      grid.add(flow, column, gridRow);
-      flows.add(flow);
+      Cell cell = createCell(false, column, alignments);
+      grid.add(cell.box, column, gridRow);
+      cells.add(cell);
     }
-    bodyFlows.add(flows);
-    fillRow(flows, row);
+    bodyCells.add(cells);
+    fillRow(cells, row);
   }
 
   /**
    * 摘掉最后一行。
    */
   private void removeLastRow() {
-    List<TextFlow> row = bodyFlows.removeLast();
-    grid.getChildren().removeAll(row);
+    List<Cell> row = bodyCells.removeLast();
+    grid.getChildren().removeAll(row.stream().map(cell -> cell.box).toList());
   }
 
   /**
@@ -284,19 +334,8 @@ public class FMessageTable extends VBox {
    * @param alignments 对齐
    * @return 单元格
    */
-  private TextFlow createCell(boolean header, int column, List<TextAlignment> alignments) {
-    TextFlow flow = new TextFlow();
-    flow.getStyleClass().add("f-message-table-cell");
-    if (header) {
-      flow.getStyleClass().add("f-message-table-head");
-    }
-    flow.setMinWidth(0);
-    flow.setMaxWidth(Double.MAX_VALUE);
-    flow.setTextAlignment(alignmentAt(alignments, column));
-    GridPane.setFillWidth(flow, true);
-    GridPane.setHgrow(flow, Priority.ALWAYS);
-    GridPane.setValignment(flow, VPos.CENTER);
-    return flow;
+  private Cell createCell(boolean header, int column, List<TextAlignment> alignments) {
+    return new Cell(header, alignmentAt(alignments, column));
   }
 
   /**
@@ -305,10 +344,11 @@ public class FMessageTable extends VBox {
    * @param flows 单元格
    * @param row   行内片段
    */
-  private void fillRow(List<TextFlow> flows, List<List<FMessageBody.Inline>> row) {
+  private void fillRow(List<Cell> cells, List<List<FMessageBody.Inline>> row) {
     List<List<FMessageBody.Inline>> safeRow = row == null ? List.of() : row;
-    for (int column = 0; column < flows.size(); column++) {
-      fillFlow(flows.get(column), column < safeRow.size() ? safeRow.get(column) : List.of(), false);
+    for (int column = 0; column < cells.size(); column++) {
+      fillFlow(cells.get(column).flow,
+          column < safeRow.size() ? safeRow.get(column) : List.of(), false);
     }
   }
 
@@ -346,14 +386,14 @@ public class FMessageTable extends VBox {
    * 给最后一行挂样式类，去掉最后一行底部分隔线。
    */
   private void refreshLastRowClass() {
-    for (List<TextFlow> row : bodyFlows) {
-      for (TextFlow flow : row) {
-        flow.getStyleClass().remove("f-message-table-row-last");
+    for (List<Cell> row : bodyCells) {
+      for (Cell cell : row) {
+        cell.box.getStyleClass().remove("f-message-table-row-last");
       }
     }
-    if (!bodyFlows.isEmpty()) {
-      for (TextFlow flow : bodyFlows.getLast()) {
-        flow.getStyleClass().add("f-message-table-row-last");
+    if (!bodyCells.isEmpty()) {
+      for (Cell cell : bodyCells.getLast()) {
+        cell.box.getStyleClass().add("f-message-table-row-last");
       }
     }
   }
@@ -438,12 +478,12 @@ public class FMessageTable extends VBox {
    * @param out   输出
    * @param flows 单元格
    */
-  private static void appendRowText(StringBuilder out, List<TextFlow> flows) {
-    for (int column = 0; column < flows.size(); column++) {
+  private static void appendRowText(StringBuilder out, List<Cell> cells) {
+    for (int column = 0; column < cells.size(); column++) {
       if (column > 0) {
         out.append(" | ");
       }
-      for (javafx.scene.Node child : flows.get(column).getChildren()) {
+      for (javafx.scene.Node child : cells.get(column).flow.getChildren()) {
         if (child instanceof Text text) {
           out.append(text.getText());
         }

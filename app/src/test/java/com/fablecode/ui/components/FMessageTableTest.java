@@ -7,10 +7,14 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
+import javafx.scene.text.TextFlow;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +114,54 @@ class FMessageTableTest {
                 "column count changes must fall back to a rebuild");
             return null;
         });
+    }
+
+    /**
+     * 同一行里内容少的单元格必须纵向居中，不能顶在行首。
+     */
+    @Test
+    void shortCellStaysVerticallyCenteredInTallRow() throws Exception {
+        fx(() -> {
+            FMessageTable table = new FMessageTable(
+                row("短", "长"),
+                List.of(row("short", "第一行\n第二行\n第三行")),
+                List.of(TextAlignment.LEFT, TextAlignment.LEFT));
+            StackPane root = mountStyled(table);
+            root.applyCss();
+            root.layout();
+
+            GridPane grid = (GridPane) table.lookup(".f-message-table-grid");
+            StackPane shortCell = null;
+            for (Node node : grid.getChildren()) {
+                if (node instanceof StackPane cell && GridPane.getRowIndex(cell) == 1
+                    && GridPane.getColumnIndex(cell) == 0) {
+                    shortCell = cell;
+                }
+            }
+            assertTrue(shortCell != null, "short cell should exist");
+            TextFlow flow = (TextFlow) shortCell.getChildren().getFirst();
+            Text text = (Text) flow.getChildren().getFirst();
+            Bounds cellScene = shortCell.localToScene(shortCell.getBoundsInLocal());
+            Bounds textScene = text.localToScene(text.getBoundsInLocal());
+            assertEquals(cellScene.getCenterY(), textScene.getCenterY(), 1.0,
+                "single-line cell must be centered in the tall row");
+            assertTrue(cellScene.getHeight() > textScene.getHeight() + 20,
+                "row must actually be taller than the single-line cell");
+            return null;
+        });
+    }
+
+    /**
+     * 挂载时加载真实表格样式，让 padding / min-height 生效。
+     */
+    private static StackPane mountStyled(FMessageTable table) {
+        StackPane root = new StackPane(table);
+        Scene scene = new Scene(root, 600, 400);
+        for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+            "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+            scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+        }
+        return root;
     }
 
     /** 把表格放进 600px 宽的正文列。 */

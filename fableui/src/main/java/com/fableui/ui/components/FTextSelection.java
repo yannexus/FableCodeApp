@@ -104,6 +104,16 @@ public final class FTextSelection {
 
   /** 选区找不到主题 token 时的兜底颜色（与 tokens.css 的选区色一致）。 */
   private static final Color FALLBACK_SELECTION = Color.rgb(123, 127, 246, 0.32);
+  /**
+   * 行盒比字体行高多出的正常抗锯齿余量。
+   *
+   * <p>Text 的 rangeShape 会在字体行高之外再带约 1–2px 的抗锯齿边；这段属于正常行盒，
+   * 不能按“行内代码撑高”处理。只有超出这个余量（行内代码的深下降通常多出 4px 左右）
+   * 才需要截平。</p>
+   */
+  private static final double BAND_SLACK = 2.5;
+  /** 单字体 TextFlow 的高亮需要补回 Text.rangeShape 的上下抗锯齿边（各 1px）。 */
+  private static final double FLOW_BAND_PAD = 1.0;
 
   /** 选区高亮 token。 */
   private static final String SELECTION_TOKEN = "-fx-fableui-text-selection-background";
@@ -644,8 +654,9 @@ public final class FTextSelection {
    * @param out  收集结果
    */
   private void collectFlow(TextFlow flow, List<Run> out) {
-    // 行内代码等小字号 span 会把行盒撑高（下降更深），高亮按正文主字体截一段即可居中。
-    double bandHeight = fontLineHeight(bandFont(flow));
+    // 只有「正文 + 行内代码」混排的行才需要按正文主字体截平：代码的深下降会把行盒撑高。
+    // 单字体正文（段落、表格单元格、表头）rangeShape 就是完整行盒，再截平只会削掉字脚。
+    double bandHeight = mixedCodeAndText(flow) ? fontLineHeight(bandFont(flow)) : 0;
     int offset = 0;
     for (Node child : flow.getChildrenUnmodifiable()) {
       if (child instanceof Text text) {
@@ -665,6 +676,28 @@ public final class FTextSelection {
       }
       offset += 1;
     }
+  }
+
+  /** 该 TextFlow 是否同时含有正文与行内代码：只有这种混排行盒需要截平。 */
+  private static boolean mixedCodeAndText(TextFlow flow) {
+    boolean code = false;
+    boolean plain = false;
+    for (Node child : flow.getChildrenUnmodifiable()) {
+      if (child instanceof Text text) {
+        if (isInlineCode(text)) {
+          code = true;
+        } else {
+          plain = true;
+        }
+      }
+    }
+    return code && plain;
+  }
+
+  /** Text 是否是行内代码（正文代码 / 表头代码）。 */
+  private static boolean isInlineCode(Text text) {
+    return text.getStyleClass().contains("f-message-inline-code")
+        || text.getStyleClass().contains("f-message-table-head-code");
   }
 
   /** 一段正文里字号最大的字体：通常是正文字体，行内代码比它小。 */
@@ -925,12 +958,62 @@ public final class FTextSelection {
       return;
     }
     layer.setFill(selectionColor());
+    if (run.flow != null && run.bandHeight <= 0) {
+      elements = padBand(elements, FLOW_BAND_PAD);
+    }
     for (PathElement element : clampBand(elements, run.bandHeight)) {
       PathElement mapped = map(element, run.shapeNode, host);
       if (mapped != null) {
         layer.getElements().add(mapped);
       }
     }
+  }
+
+  /**
+   * 给逐行矩形补上抗锯齿边。
+   *
+   * <p>TextFlow.getRangeShape 只给排版行盒；单字体 Text.rangeShape 会在上下各多带约 1px
+   * 的抗锯齿边。单字体段不截平时，把这段补回来，蓝底才不至于贴住字脚。</p>
+   */
+  private static PathElement[] padBand(PathElement[] elements, double pad) {
+    if (pad <= 0 || elements.length == 0) {
+      return elements;
+    }
+    List<PathElement> out = new ArrayList<>(elements.length);
+    List<PathElement> subpath = new ArrayList<>();
+    for (PathElement element : elements) {
+      if (element instanceof MoveTo && !subpath.isEmpty()) {
+        appendPadded(out, subpath, pad);
+        subpath.clear();
+      }
+      subpath.add(element);
+      if (element instanceof ClosePath) {
+        appendPadded(out, subpath, pad);
+        subpath.clear();
+      }
+    }
+    if (!subpath.isEmpty()) {
+      appendPadded(out, subpath, pad);
+    }
+    return out.toArray(new PathElement[0]);
+  }
+
+  /** 一行高亮：上下各扩 pad px；含曲线时原样写出。 */
+  private static void appendPadded(List<PathElement> out, List<PathElement> subpath, double pad) {
+    boolean curved = subpath.stream().anyMatch(element -> element instanceof CubicCurveTo
+        || element instanceof QuadCurveTo || element instanceof ArcTo);
+    Bounds bounds = subpathBounds(subpath);
+    if (bounds == null || curved) {
+      out.addAll(subpath);
+      return;
+    }
+    double minY = bounds.getMinY() - pad;
+    double maxY = bounds.getMaxY() + pad;
+    out.add(new MoveTo(bounds.getMinX(), minY));
+    out.add(new LineTo(bounds.getMaxX(), minY));
+    out.add(new LineTo(bounds.getMaxX(), maxY));
+    out.add(new LineTo(bounds.getMinX(), maxY));
+    out.add(new ClosePath());
   }
 
   /**
@@ -966,11 +1049,11 @@ public final class FTextSelection {
     return out.toArray(new PathElement[0]);
   }
 
-  /** 一行高亮：超出主字体行高时按左上角截平，否则原样写出。 */
+  /** 一行高亮：超出主字体行高与正常抗锯齿余量时，才按左上角截平。 */
   private static void appendClamped(List<PathElement> out, List<PathElement> subpath,
       double bandHeight) {
     Bounds bounds = subpathBounds(subpath);
-    if (bounds == null || bounds.getHeight() <= bandHeight + 0.5) {
+    if (bounds == null || bounds.getHeight() <= bandHeight + BAND_SLACK) {
       out.addAll(subpath);
       return;
     }
@@ -1216,7 +1299,7 @@ public final class FTextSelection {
     /** 求范围形状的坐标系节点：TextFlow 或文本自身。 */
     private final Node shapeNode;
 
-    /** 高亮带高度：TextFlow 用正文主字体行高截掉行内代码撑出的额外下降；0 表示 Label 不截平。 */
+    /** 高亮带高度：混排行内代码的 TextFlow 用正文主字体行高截平；0 表示 Label 或单字体 TextFlow 不截平。 */
     private final double bandHeight;
 
     /** 在选区文本流里的起始偏移。 */
@@ -1239,7 +1322,7 @@ public final class FTextSelection {
      * @param flow      所在 TextFlow（不在正文段里时为 null）
      * @param flowStart 在 TextFlow 排版文本里的起始偏移
      * @param shapeNode  范围形状的坐标系节点
-     * @param bandHeight 高亮带高度（正文主字体的行高）
+     * @param bandHeight 高亮带高度（正文主字体的行高；0 表示不截平）
      */
     Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode,
         double bandHeight) {

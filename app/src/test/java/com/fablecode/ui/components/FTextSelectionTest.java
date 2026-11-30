@@ -331,6 +331,80 @@ class FTextSelectionTest {
         });
     }
 
+    /** 普通段落是单字体 TextFlow，高亮同样要补回 Text.rangeShape 的上下抗锯齿边。 */
+    @Test
+    void paragraphSelectionKeepsFullLineBox() throws Exception {
+        fx(() -> {
+            FMessageBody body = new FMessageBody().paragraph("正文 only");
+            VBox root = new VBox(body);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 600, 300);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            TextFlow flow = (TextFlow) root.lookup(".f-message-paragraph");
+            Text text = (Text) flow.getChildren().getFirst();
+            Point2D start = flow.localToScene(1, 7);
+            Point2D end = flow.localToScene(flow.getWidth() - 1, 7);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+            assertEquals("正文 only", selection.selectedText());
+
+            List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
+            assertEquals(1, layers.size(), "paragraph should have one highlight host");
+            javafx.scene.shape.Path raw = new javafx.scene.shape.Path();
+            raw.getElements().setAll(text.rangeShape(0, text.getText().length()));
+            double rawHeight = raw.getBoundsInLocal().getHeight();
+            assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
+                "paragraph highlight must keep the full TextFlow line box: raw=" + rawHeight
+                    + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
+        });
+    }
+    /** 表格单元格是单字体 TextFlow，高亮不能被当成行内代码混排而截短。 */
+    @Test
+    void tableCellSelectionKeepsFullLineBox() throws Exception {
+        fx(() -> {
+            FMessageTable table = new FMessageTable(
+                List.of(List.of(FMessageBody.Inline.text("Name"))),
+                List.of(List.of(List.of(FMessageBody.Inline.text("Alpha")))),
+                List.of(javafx.scene.text.TextAlignment.LEFT));
+            VBox root = new VBox(table);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 600, 300);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            TextFlow flow = table.lookupAll(".f-message-table-cell-text").stream()
+                .map(node -> (TextFlow) node)
+                .filter(candidate -> ((Text) candidate.getChildren().getFirst()).getText().equals("Alpha"))
+                .findFirst().orElseThrow();
+            Text text = (Text) flow.getChildren().getFirst();
+            Point2D start = flow.localToScene(1, 7);
+            Point2D end = flow.localToScene(flow.getWidth() - 1, 7);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+            assertEquals("Alpha", selection.selectedText());
+
+            List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
+            assertEquals(1, layers.size(), "one table cell should have one highlight host");
+            javafx.scene.shape.Path raw = new javafx.scene.shape.Path();
+            raw.getElements().setAll(text.rangeShape(0, text.getText().length()));
+            double rawHeight = raw.getBoundsInLocal().getHeight();
+            assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
+                "cell highlight must keep the full TextFlow line box: raw=" + rawHeight
+                    + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
+        });
+    }
     /** 工具行 / detail 的 Label 文字：高亮必须用 LabeledText 的完整行盒，不能再按字体行高截平。 */
     @Test
     void labelSelectionKeepsFullLabelLineBox() throws Exception {
@@ -445,12 +519,12 @@ class FTextSelectionTest {
                 root.applyCss();
                 root.layout();
 
-                TextFlow cell = table.lookupAll(".f-message-table-cell").stream()
+                TextFlow cell = table.lookupAll(".f-message-table-cell-text").stream()
                     .filter(node -> node instanceof TextFlow flow
                         && flow.getChildren().size() == 1
                         && ((Text) flow.getChildren().getFirst()).getText().equals("Alpha"))
                     .map(node -> (TextFlow) node).findFirst().orElseThrow();
-                // 与 components.css 的 .f-message-table-cell 一致；离屏测试没有加载应用样式表。
+                // 生产表格的内边距已移到外层 StackPane；这里仍覆盖 TextFlow 自带内边距时的命中修正。
                 cell.setStyle("-fx-padding: 6 10 6 10;");
                 root.applyCss();
                 root.layout();
