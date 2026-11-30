@@ -4,11 +4,11 @@
 
 - **类型**：选区高亮带高度按「混排行内代码」处理，误伤了单字体 TextFlow。
 - **现象**：表格数据单元格、普通段落选中时，文字看起来偏下或蓝底底边贴住字脚；表格 13px 数据行最明显。
-- **排查过程**：离屏探针量得表格数据行 `Text.rangeShape` 高 **18.51px**，实际高亮只有 **16.51px**；普通段落 `Text.rangeShape` 高 **19.78px**，高亮 **17.78px**。同时 `TextFlow.getRangeShape` 只返回排版行盒（16.51 / 17.78），单字体 `Text.rangeShape` 会在上下各多带约 1px 抗锯齿边。旧 `collectFlow` 对所有 TextFlow 都用 `fontLineHeight(bandFont(flow))` 截平，于是单字体段也被削掉上下边；只有「正文 + 行内代码」混排行才真的需要截平（代码的深下降会把行盒撑高约 4px）。
-- **根因**：把「TextFlow 含行内代码时需要截平」扩大成「所有 TextFlow 都截平」；Label 已按 HB-082 改成 `bandHeight=0`，TextFlow 这条路径没有同步区分单字体与混排。
-- **解法**：`collectFlow` 新增 `mixedCodeAndText(flow)`，只有同一 TextFlow 同时存在普通 Text 与行内代码 Text 时才用正文主字体行高截平；单字体 TextFlow 传 `bandHeight=0`，并在绘制时用 `padBand` 补回 `TextFlow.getRangeShape` 比 `Text.rangeShape` 少的上下各 **1px**（`FLOW_BAND_PAD=1.0`）。`BAND_SLACK=2.5` 让混排行盒自带的 1–2px 抗锯齿余量不被误裁；带曲线的 Path 原样保留，不强行改成包围盒。
-- **验证**：`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox` 分别选中普通段落和表格数据单元格，断言高亮高度不小于 `Text.rangeShape`；原有 `labelSelectionKeepsFullLabelLineBox` 与行内代码混合测试继续通过。
-- **教训**：「TextFlow」不是一个统一的行盒语义：单字体段的行盒由 `Text` 的抗锯齿边定义，混排段才由最大上升 / 下降定义。截平规则必须按「这段里有没有第二种字体」分流，不能按容器类型一刀切。
+- **排查过程**：离屏探针量得表格数据行 `Text.rangeShape` 高 **18.51px**，实际高亮只有 **16.51px**；普通段落 `Text.rangeShape` 高 **19.78px**，高亮 **17.78px**。同时 `TextFlow.getRangeShape` 只返回排版行盒（16.51 / 17.78）。旧 `collectFlow` 对所有 TextFlow 都用 `fontLineHeight(bandFont(flow))` 截平，于是单字体段也被削掉上下边；只有「正文 + 行内代码」混排行才真的需要截平（代码的深下降会把行盒撑高约 4px）。**追加（同日）**：用户反馈代码视图与表格行文字仍在蓝底上沿；实测代码正文 `Label` 的蓝底顶边与文字排版顶边完全重合（top gap=0），表格单元格只有 1px。对称上下各扩 1px 只把顶部间隙变成 1–2px，且继续加底部会加重“上沿贴字”，因此改为只向上抬。
+- **根因**：把「TextFlow 含行内代码时需要截平」扩大成「所有 TextFlow 都截平」；Label 已按 HB-082 改成 `bandHeight=0`，TextFlow 这条路径没有同步区分单字体与混排。另有一层：JavaFX 行盒在字形下方留了更宽的下沉余量，选区若按行盒对称扩边，顶部仍然窄。
+- **解法**：`collectFlow` 新增 `mixedCodeAndText(flow)`，只有同一 TextFlow 同时存在普通 Text 与行内代码 Text 时才用正文主字体行高截平；单字体 TextFlow 传 `bandHeight=0`，并在绘制时只把高亮带向上抬 **3px**（`FLOW_BAND_LIFT=3.0`）；代码正文 `Label` 只向上抬 **2px**（`CODE_BAND_LIFT=2.0`）；底部不再扩。`BAND_SLACK=2.5` 让混排行盒自带的 1–2px 抗锯齿余量不被误裁；带曲线的 Path 原样保留，不强行改成包围盒。
+- **验证**：`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`、`#codeBlockSelectionLeavesTopGap` 分别选中普通段落、表格数据单元格和代码首行，断言高亮高度足够且顶边高于文字排版顶边（表格 ≥2.5px、代码 ≥1.5px）；原有 `labelSelectionKeepsFullLabelLineBox` 与行内代码混合测试继续通过。离屏实测代码蓝底高度 `18px`、表格 `19.51px`，文字不再贴上沿。
+- **教训**：「TextFlow」不是一个统一的行盒语义：单字体段的行盒由 `Text` 的抗锯齿边定义，混排段才由最大上升 / 下降定义。截平规则必须按「这段里有没有第二种字体」分流；选区补边只能向上，不能按“上下对称”想当然。
 
 ## HB-083 表格单元格把 TextFlow 直接当 GridPane 子节点，短内容贴顶
 

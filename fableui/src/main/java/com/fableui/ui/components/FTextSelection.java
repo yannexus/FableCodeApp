@@ -112,8 +112,10 @@ public final class FTextSelection {
    * 才需要截平。</p>
    */
   private static final double BAND_SLACK = 2.5;
-  /** 单字体 TextFlow 的高亮需要补回 Text.rangeShape 的上下抗锯齿边（各 1px）。 */
-  private static final double FLOW_BAND_PAD = 1.0;
+  /** 单字体 TextFlow 的高亮向上抬 3px：行盒下方自带下沉余量，不能再对称加。 */
+  private static final double FLOW_BAND_LIFT = 3.0;
+  /** 代码正文 Label 的高亮向上抬 2px；其行盒同样底部偏重。 */
+  private static final double CODE_BAND_LIFT = 2.0;
 
   /** 选区高亮 token。 */
   private static final String SELECTION_TOKEN = "-fx-fableui-text-selection-background";
@@ -660,7 +662,8 @@ public final class FTextSelection {
     int offset = 0;
     for (Node child : flow.getChildrenUnmodifiable()) {
       if (child instanceof Text text) {
-        out.add(new Run(text, text, flow, offset, flow, bandHeight));
+        out.add(new Run(text, text, flow, offset, flow, bandHeight,
+            bandHeight > 0 ? 0 : FLOW_BAND_LIFT));
         offset += text.getText() == null ? 0 : text.getText().length();
         continue;
       }
@@ -739,7 +742,9 @@ public final class FTextSelection {
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
       // Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；
       // 再按 TextFlow 的正文行高截平会削掉底部，蓝底贴住字脚。
-      return new Run(label, text, null, 0, text, 0);
+      // 代码正文的行盒底部偏重，高亮只向上抬，避免文字贴在蓝底上沿。
+      double lift = label.getStyleClass().contains("f-code-text") ? CODE_BAND_LIFT : 0;
+      return new Run(label, text, null, 0, text, 0, lift);
     }
     return null;
   }
@@ -958,8 +963,8 @@ public final class FTextSelection {
       return;
     }
     layer.setFill(selectionColor());
-    if (run.flow != null && run.bandHeight <= 0) {
-      elements = padBand(elements, FLOW_BAND_PAD);
+    if (run.bandLift > 0) {
+      elements = padBand(elements, run.bandLift);
     }
     for (PathElement element : clampBand(elements, run.bandHeight)) {
       PathElement mapped = map(element, run.shapeNode, host);
@@ -970,10 +975,10 @@ public final class FTextSelection {
   }
 
   /**
-   * 给逐行矩形补上抗锯齿边。
+   * 把逐行矩形向上扩。
    *
-   * <p>TextFlow.getRangeShape 只给排版行盒；单字体 Text.rangeShape 会在上下各多带约 1px
-   * 的抗锯齿边。单字体段不截平时，把这段补回来，蓝底才不至于贴住字脚。</p>
+   * <p>JavaFX 的行盒在字形下方留了较宽的下沉余量，文字看起来会贴住蓝底上沿；
+   * 只向上扩这一段，不能再对称加底部，否则会加重上沿贴字。</p>
    */
   private static PathElement[] padBand(PathElement[] elements, double pad) {
     if (pad <= 0 || elements.length == 0) {
@@ -998,7 +1003,7 @@ public final class FTextSelection {
     return out.toArray(new PathElement[0]);
   }
 
-  /** 一行高亮：上下各扩 pad px；含曲线时原样写出。 */
+  /** 一行高亮：只向上扩 pad px；含曲线时原样写出。 */
   private static void appendPadded(List<PathElement> out, List<PathElement> subpath, double pad) {
     boolean curved = subpath.stream().anyMatch(element -> element instanceof CubicCurveTo
         || element instanceof QuadCurveTo || element instanceof ArcTo);
@@ -1008,7 +1013,7 @@ public final class FTextSelection {
       return;
     }
     double minY = bounds.getMinY() - pad;
-    double maxY = bounds.getMaxY() + pad;
+    double maxY = bounds.getMaxY();
     out.add(new MoveTo(bounds.getMinX(), minY));
     out.add(new LineTo(bounds.getMaxX(), minY));
     out.add(new LineTo(bounds.getMaxX(), maxY));
@@ -1302,6 +1307,9 @@ public final class FTextSelection {
     /** 高亮带高度：混排行内代码的 TextFlow 用正文主字体行高截平；0 表示 Label 或单字体 TextFlow 不截平。 */
     private final double bandHeight;
 
+    /** 高亮带向上抬升量：行盒下方自带下沉余量，只补顶部，不再对称加底。 */
+    private final double bandLift;
+
     /** 在选区文本流里的起始偏移。 */
     private int start;
 
@@ -1326,12 +1334,29 @@ public final class FTextSelection {
      */
     Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode,
         double bandHeight) {
+      this(node, textNode, flow, flowStart, shapeNode, bandHeight, 0);
+    }
+
+    /**
+     * 构造带顶部抬升的 run。
+     *
+     * @param node      外层节点
+     * @param textNode  绘制文本的节点
+     * @param flow      所在 TextFlow（不在正文段里时为 null）
+     * @param flowStart 在 TextFlow 排版文本里的起始偏移
+     * @param shapeNode 范围形状的坐标系节点
+     * @param bandHeight 高亮带高度（0 表示不截平）
+     * @param bandLift   高亮带向上抬升量
+     */
+    Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode,
+        double bandHeight, double bandLift) {
       this.node = node;
       this.textNode = textNode;
       this.flow = flow;
       this.flowStart = flowStart;
       this.shapeNode = shapeNode;
       this.bandHeight = bandHeight;
+      this.bandLift = bandLift;
       this.flowKey = flow == null ? node : flow;
     }
 

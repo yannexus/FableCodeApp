@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 import javafx.event.EventType;
+import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -365,6 +366,40 @@ class FTextSelectionTest {
                     + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
         });
     }
+    /** 代码正文 Label 的行盒底部偏重，高亮必须向上抬，不能贴住文字上沿。 */
+    @Test
+    void codeBlockSelectionLeavesTopGap() throws Exception {
+        fx(() -> {
+            FCodeBlock code = FCodeBlock.of("text", "line one\nline two");
+            VBox root = new VBox(code);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 600, 220);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            Label label = (Label) code.lookup(".f-code-text");
+            Text text = (Text) label.lookup(".text");
+            Point2D start = text.localToScene(1, 2);
+            Point2D end = text.localToScene(text.getLayoutBounds().getWidth() - 1, 2);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+            assertEquals("line one", selection.selectedText());
+
+            Point2D lineTop = text.localToScene(text.getBoundsInLocal().getMinX(),
+                text.getBoundsInLocal().getMinY());
+            List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
+            assertEquals(1, layers.size(), "code block should have one highlight host");
+            Bounds layerScene = layers.getFirst().localToScene(layers.getFirst().getBoundsInLocal());
+            assertTrue(layerScene.getMinY() <= lineTop.getY() - 1.5,
+                "code highlight must leave top padding: lineTop=" + lineTop.getY()
+                    + " highlightTop=" + layerScene.getMinY());
+        });
+    }
     /** 表格单元格是单字体 TextFlow，高亮不能被当成行内代码混排而截短。 */
     @Test
     void tableCellSelectionKeepsFullLineBox() throws Exception {
@@ -403,6 +438,12 @@ class FTextSelectionTest {
             assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
                 "cell highlight must keep the full TextFlow line box: raw=" + rawHeight
                     + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
+            Point2D lineTop = text.localToScene(text.getBoundsInLocal().getMinX(),
+                text.getBoundsInLocal().getMinY());
+            Bounds layerScene = layers.getFirst().localToScene(layers.getFirst().getBoundsInLocal());
+            assertTrue(layerScene.getMinY() <= lineTop.getY() - 2.5,
+                "cell highlight must leave top padding: lineTop=" + lineTop.getY()
+                    + " highlightTop=" + layerScene.getMinY());
         });
     }
     /** 工具行 / detail 的 Label 文字：高亮必须用 LabeledText 的完整行盒，不能再按字体行高截平。 */
