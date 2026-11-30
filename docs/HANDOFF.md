@@ -6,11 +6,11 @@
 - 表格根因：`FMessageTable` 原先把 `TextFlow` 直接作为 `GridPane` 子节点，GridPane 默认 `fillHeight=true` 把它拉满整行，而 TextFlow 永远从顶部排版；`Valignment` 因节点已填满高度而不产生位移。离屏 63px 行内单行 TextFlow 被拉到 63px，文字从 y=6 开始。
 - 表格修法：新增 `Cell`（`StackPane box` + `TextFlow flow`），`box` 承担 `f-message-table-cell` / 表头 / 最后一行样式、padding、min-height、底色与边框并 `setAlignment(CENTER)`；`flow` 只排版，`maxHeight=USE_PREF_SIZE`。GridPane 改挂 `box`，保持 `fillWidth/fillHeight=true`、`Hgrow ALWAYS`、`Valignment CENTER`；表头 / 数据行 / 流式追加 / 删行 / `plainText` / `update` 全部走 `Cell`。修复后 63px 行 `top=23.0 / bottom=23.5`，29–30px 行 `top=6 / bottom=7.5`。
 - 选区根因：`TextFlow.getRangeShape` 只给排版行盒（表格 16.51px、段落 17.78px），单字体 `Text.rangeShape` 会上下各多约 1px 抗锯齿边（18.51 / 19.78px）；旧 `collectFlow` 对所有 TextFlow 都用 `fontLineHeight` 截平，单字体段也被削边。只有「正文 + 行内代码」混排行才需要截平。
-- 选区修法：`collectFlow` 新增 `mixedCodeAndText(flow)` / `isInlineCode(Text)`，仅混排时截平；单字体 TextFlow 传 `bandHeight=0`，绘制时只向上抬 `FLOW_BAND_LIFT=3.0`；代码正文 `Label` 向上抬 `CODE_BAND_LIFT=2.0`。底部不再扩。`BAND_SLACK=2.5` 避免误裁混排行的抗锯齿余量；曲线 Path 原样保留。
+- 选区修法：`collectFlow` 只用 `mixedCodeAndText(flow)` / `isInlineCode(Text)` 判断是否需要截平；所有 run 共用一条垂直规则——顶边 = 行盒顶边 − `BAND_TOP_INSET=2.0`，底边 = 行盒底边。绘制顺序固定为「`clampBand` 先截平、`padBand` 再统一上扩 2px」，不按 TextFlow / Label / 代码块分别设 lift 常量。`BAND_SLACK=2.5` 避免误裁混排行的抗锯齿余量；曲线 Path 原样保留。
 - 全量排查：段落 / 标题 / 列表由通用 TextFlow 规则覆盖；代码块正文、工具行名称 / detail、系统提示、错误块、文件 chip、消息作者 / 时间都是 `Label`，`labelRun` 的 `bandHeight=0` 已覆盖；工具行、文件 chip、系统提示用 `HBox + CENTER_LEFT`；审批 / 提问结果行已有 `fillCrossAxis(false)`，副标题为空不占行；审批 `kv` / 头部是首行顶部对齐，未改动。表格是唯一被 GridPane `fillHeight` 拉伸的 TextFlow 容器。
-- 验证：`FMessageTableTest` 4 项（新增 `shortCellStaysVerticallyCenteredInTallRow`）、`FTextSelectionTest` 15 项（新增 `paragraphSelectionKeepsFullLineBox` / `tableCellSelectionKeepsFullLineBox` / `codeBlockSelectionLeavesTopGap`）、`InlineCodeVerticalAlignTest` 1 项，共 20 项通过；全量回归 618 项，0 失败 / 0 报错（5 项既有跳过）。离屏 `app/target/smoke/code-lift.png` / `table-lift.png` 目视代码首行与 `ChatPanel.java` 单元格不再贴上沿；代码蓝底顶边高于文字排版顶边 2px，表格 3px。
+- 验证：`FMessageTableTest` 4 项（新增 `shortCellStaysVerticallyCenteredInTallRow`）、`FTextSelectionTest` 15 项（新增 `paragraphSelectionKeepsFullLineBox` / `tableCellSelectionKeepsFullLineBox` / `codeBlockSelectionLeavesTopGap`）、`InlineCodeVerticalAlignTest` 1 项，共 20 项通过；全量回归 618 项，0 失败 / 0 报错（5 项既有跳过）。离屏 `app/target/smoke/code-lift.png` / `table-lift.png` 目视代码首行与 `ChatPanel.java` 单元格不再贴上沿；代码与表格的蓝底顶边都高于文字排版顶边 2px。
 - 文档：`docs/UI_DESIGN.md` §6.2、`docs/HARD-BUGS.md` HB-083 / HB-084、`.agents/TODO.md`、`.mem/DOC-REVISIONS.md`、`.mem/2026-11-30.md`。
-- 补充（同日二次反馈）：代码正文 `Label` 蓝底顶边与文字顶边原来完全重合、表格只有 1px；对称补边无效，改为只向上抬（代码 2 / TextFlow 3），撤掉上下对称补 1px。未覆盖：真机 100 / 125 / 150% 缩放与浅色主题；表格单元格同时含正文 + 行内代码时仍按混排规则截平，需真机确认。
+- 补充（同日二次反馈）：代码正文 `Label` 蓝底顶边与文字顶边原来完全重合、表格只有 1px；对称补边无效。最终收敛为与容器无关的统一标准：所有选区顶边统一上扩 2px，删除按容器的 3 / 2px 常量，撤掉上下对称补 1px。未覆盖：真机 100 / 125 / 150% 缩放与浅色主题；表格单元格同时含正文 + 行内代码时仍按混排规则截平，需真机确认。
 ## Agent 活动分项 / detail 选中文字下沉（2026-11-30）
 
 - 现象：用户指出 Agent 活动分项（含展开的 detail）文字看起来仍靠下；鼠标选中时字脚与蓝色选区底边重合，从左往右选中尤其明显。

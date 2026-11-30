@@ -15,13 +15,13 @@
 
 ## 2026-11-30 · 会话表格文字垂直居中 + 单字体 TextFlow 选区高亮
 
-- [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补「单元格外层 `StackPane` 承担 padding / 底色 / 边框、内层 `TextFlow` 只排版并由外层居中」与「单字体 TextFlow 不截平、只向上抬 3px；代码正文 Label 向上抬 2px」；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补「单元格外层 `StackPane` 承担 padding / 底色 / 边框、内层 `TextFlow` 只排版并由外层居中」与「所有选区共用一条顶边规则：顶边 = 行盒顶边 − 2px；单字体 TextFlow 与 Label 不截平」；`.mem/DOC-REVISIONS.md` 留档。
 - [x] 表格容器：`app/.../ui/components/FMessageTable.java` 新增 `Cell`（`StackPane box` + `TextFlow flow`），`box` 承载样式 / padding / min-height 并 `setAlignment(CENTER)`，`flow.setMaxHeight(USE_PREF_SIZE)`；GridPane 改挂 `box`，表头 / 数据行 / 流式追加 / 删行 / 纯文本全部走 `Cell`。
-- [x] 选区高亮：`fableui/.../ui/components/FTextSelection.java` 的 `collectFlow` 只在 `mixedCodeAndText(flow)` 为真时按正文主字体截平；单字体 TextFlow 的 `bandHeight=0`，绘制时只向上抬 `FLOW_BAND_LIFT=3.0`；代码正文 `Label` 用 `CODE_BAND_LIFT=2.0`；底部不再扩。`BAND_SLACK=2.5` 避免误裁抗锯齿余量，曲线 Path 原样保留。
-- [x] 回归：`FMessageTableTest#shortCellStaysVerticallyCenteredInTallRow`（单行文字中心与 63px 单元格中心差 ≤1px）；`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`（高亮不小于 `Text.rangeShape`，单元格顶边高于文字 ≥2.5px）、`#codeBlockSelectionLeavesTopGap`（代码顶边高于文字 ≥1.5px）；`labelSelectionKeepsFullLabelLineBox` 与 `InlineCodeVerticalAlignTest` 继续通过。
-- [x] 离屏验收：`app/target/smoke/code-lift.png` / `table-lift.png` 目视代码首行与 `ChatPanel.java` 单元格的蓝底不再贴住文字上沿；实测代码蓝底高度 `18px`（文字排版顶边 +2）、表格 `19.51px`（+3）。
+- [x] 选区标准：`fableui/.../ui/components/FTextSelection.java` 收敛为与容器无关的唯一规则——顶边 = `rangeShape` 行盒顶边 − `BAND_TOP_INSET=2.0`，底边 = 行盒底边；不按 TextFlow / Label / 表格 / 代码块分别设 lift 常量。`collectFlow` 只用 `mixedCodeAndText(flow)` 判断是否需要截平；绘制顺序固定为 `clampBand` → `padBand`，先截平再统一上扩。`BAND_SLACK=2.5` 只用于判断混排行盒是否真被撑高，曲线 Path 原样保留。
+- [x] 回归：`FMessageTableTest#shortCellStaysVerticallyCenteredInTallRow`（单行文字中心与 63px 单元格中心差 ≤1px）；`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`（高亮不小于 `Text.rangeShape`，顶边高于文字 `2.0±0.6px`）、`#codeBlockSelectionLeavesTopGap`（顶边高于文字 `2.0±0.6px`）；`labelSelectionKeepsFullLabelLineBox` 与 `InlineCodeVerticalAlignTest` 继续通过；全量回归 618 项，0 失败 / 0 报错（5 项既有跳过）。
+- [x] 离屏验收：`app/target/smoke/code-lift.png` / `table-lift.png` 目视代码首行与 `ChatPanel.java` 单元格的蓝底不再贴住文字上沿；实测代码与表格的蓝底顶边都高于文字排版顶边 2px。
 - [ ] 真机走查：段落 / 标题 / 列表 / 表格 / 代码块 / 工具行与 detail / 审批 / 提问 / 系统提示 / 错误块 / 文件 chip 在 100 / 125 / 150% 缩放与浅色主题下的蓝底上下留白与垂直居中。
-- [x] 追加（用户截图反馈）：代码正文 Label 蓝底顶边与文字顶边重合（gap=0）、表格仅 1px；改为只向上抬（代码 2 / TextFlow 3），并把“对称上下各 1px”从实现与文档中撤掉。
+- [x] 追加（用户截图反馈）：代码正文 Label 蓝底顶边与文字顶边重合（gap=0）、表格仅 1px；最终收敛为与容器无关的统一顶边 2px，删除按容器的 3 / 2px 常量，并把“对称上下各 1px”从实现与文档中撤掉。
 - [ ] 边界：表格单元格同时含正文 + 行内代码时仍按正文主字体截平（混排规则），需在真机确认这类单元格没有新的贴边观感。
 ## 2026-11-30 · Agent 活动分项 / detail 选中文字下沉
 

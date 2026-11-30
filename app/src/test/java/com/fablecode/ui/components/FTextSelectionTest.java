@@ -70,6 +70,16 @@ class FTextSelectionTest {
             false, false, false, false, true, false, false, false, false, true, null);
     }
 
+    /** 所有选区共用一条垂直标准：顶边比文字排版顶边高 2px。 */
+    private static void assertUniformTopInset(Text text, Node layer) {
+        Point2D lineTop = text.localToScene(text.getBoundsInLocal().getMinX(),
+            text.getBoundsInLocal().getMinY());
+        Bounds layerScene = layer.localToScene(layer.getBoundsInLocal());
+        assertEquals(2.0, lineTop.getY() - layerScene.getMinY(), 0.6,
+            "selection must use the uniform 2px top inset: lineTop=" + lineTop.getY()
+                + " highlightTop=" + layerScene.getMinY());
+    }
+
     /** 一个带正文、代码块、工具行和系统提示的会话列。 */
     private static Fixture fixture(AtomicReference<String> added) {
         VBox root = new VBox(10);
@@ -332,7 +342,7 @@ class FTextSelectionTest {
         });
     }
 
-    /** 普通段落是单字体 TextFlow，高亮同样要补回 Text.rangeShape 的上下抗锯齿边。 */
+    /** 普通段落是单字体 TextFlow，高亮也必须遵守统一的顶边 2px。 */
     @Test
     void paragraphSelectionKeepsFullLineBox() throws Exception {
         fx(() -> {
@@ -364,9 +374,10 @@ class FTextSelectionTest {
             assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
                 "paragraph highlight must keep the full TextFlow line box: raw=" + rawHeight
                     + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
+            assertUniformTopInset(text, layers.getFirst());
         });
     }
-    /** 代码正文 Label 的行盒底部偏重，高亮必须向上抬，不能贴住文字上沿。 */
+    /** 代码正文 Label 与其它容器共用统一顶边，不能贴住文字上沿。 */
     @Test
     void codeBlockSelectionLeavesTopGap() throws Exception {
         fx(() -> {
@@ -390,14 +401,9 @@ class FTextSelectionTest {
             root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
             assertEquals("line one", selection.selectedText());
 
-            Point2D lineTop = text.localToScene(text.getBoundsInLocal().getMinX(),
-                text.getBoundsInLocal().getMinY());
             List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
             assertEquals(1, layers.size(), "code block should have one highlight host");
-            Bounds layerScene = layers.getFirst().localToScene(layers.getFirst().getBoundsInLocal());
-            assertTrue(layerScene.getMinY() <= lineTop.getY() - 1.5,
-                "code highlight must leave top padding: lineTop=" + lineTop.getY()
-                    + " highlightTop=" + layerScene.getMinY());
+            assertUniformTopInset(text, layers.getFirst());
         });
     }
     /** 表格单元格是单字体 TextFlow，高亮不能被当成行内代码混排而截短。 */
@@ -438,12 +444,7 @@ class FTextSelectionTest {
             assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
                 "cell highlight must keep the full TextFlow line box: raw=" + rawHeight
                     + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
-            Point2D lineTop = text.localToScene(text.getBoundsInLocal().getMinX(),
-                text.getBoundsInLocal().getMinY());
-            Bounds layerScene = layers.getFirst().localToScene(layers.getFirst().getBoundsInLocal());
-            assertTrue(layerScene.getMinY() <= lineTop.getY() - 2.5,
-                "cell highlight must leave top padding: lineTop=" + lineTop.getY()
-                    + " highlightTop=" + layerScene.getMinY());
+            assertUniformTopInset(text, layers.getFirst());
         });
     }
     /** 工具行 / detail 的 Label 文字：高亮必须用 LabeledText 的完整行盒，不能再按字体行高截平。 */
@@ -488,6 +489,7 @@ class FTextSelectionTest {
         assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= textBoxHeight - 0.5,
             "highlight must cover the full LabeledText line box: text=" + textBoxHeight
                 + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
+        assertUniformTopInset(text, layers.getFirst());
     }
     /** 选中范围内的文字色不被选区影响。 */
     @Test
@@ -534,8 +536,8 @@ class FTextSelectionTest {
             Text probe = new Text("Xg");
             probe.setFont(body.getFont());
             double bodyLineHeight = probe.getLayoutBounds().getHeight();
-            assertEquals(bodyLineHeight, layers.getFirst().getBoundsInParent().getHeight(), 0.5,
-                "highlight must use the body line height, not the deeper inline-code line box");
+            assertEquals(bodyLineHeight + 2.0, layers.getFirst().getBoundsInParent().getHeight(), 0.5,
+                "highlight must use the body line height plus the uniform 2px top inset");
         });
     }
 

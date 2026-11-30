@@ -112,10 +112,13 @@ public final class FTextSelection {
    * 才需要截平。</p>
    */
   private static final double BAND_SLACK = 2.5;
-  /** 单字体 TextFlow 的高亮向上抬 3px：行盒下方自带下沉余量，不能再对称加。 */
-  private static final double FLOW_BAND_LIFT = 3.0;
-  /** 代码正文 Label 的高亮向上抬 2px；其行盒同样底部偏重。 */
-  private static final double CODE_BAND_LIFT = 2.0;
+  /**
+   * 所有选区统一的顶部内缩：顶边从行盒再向上 2px。
+   *
+   * <p>不按容器分别调数值。行盒下方本来就有较宽的下沉余量，统一只在顶部让出 2px，
+   * 文字就不会贴住蓝底上沿；底部沿用原行盒，不再对称扩。</p>
+   */
+  private static final double BAND_TOP_INSET = 2.0;
 
   /** 选区高亮 token。 */
   private static final String SELECTION_TOKEN = "-fx-fableui-text-selection-background";
@@ -662,8 +665,7 @@ public final class FTextSelection {
     int offset = 0;
     for (Node child : flow.getChildrenUnmodifiable()) {
       if (child instanceof Text text) {
-        out.add(new Run(text, text, flow, offset, flow, bandHeight,
-            bandHeight > 0 ? 0 : FLOW_BAND_LIFT));
+        out.add(new Run(text, text, flow, offset, flow, bandHeight));
         offset += text.getText() == null ? 0 : text.getText().length();
         continue;
       }
@@ -742,9 +744,7 @@ public final class FTextSelection {
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
       // Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；
       // 再按 TextFlow 的正文行高截平会削掉底部，蓝底贴住字脚。
-      // 代码正文的行盒底部偏重，高亮只向上抬，避免文字贴在蓝底上沿。
-      double lift = label.getStyleClass().contains("f-code-text") ? CODE_BAND_LIFT : 0;
-      return new Run(label, text, null, 0, text, 0, lift);
+      return new Run(label, text, null, 0, text, 0);
     }
     return null;
   }
@@ -948,8 +948,9 @@ public final class FTextSelection {
    * 把一段文字的选区形状追加到宿主图层。
    *
    * <p>{@link javafx.scene.text.Text#rangeShape(int, int)} 与 {@link TextFlow#getRangeShape}
-   * 返回的是各自坐标系里的逐行矩形；这里逐个点换算到宿主局部坐标，一次填充整段路径，
-   * 高亮盒与文字行盒完全一致（同一行里的多个 run 也严丝合缝地拼在一起）。</p>
+   * 返回的是各自坐标系里的逐行矩形；这里先按内容规则截平，再统一把顶边上扩
+   * {@link #BAND_TOP_INSET}，最后逐个点换算到宿主局部坐标。同一行里的多个 run
+   * 使用同一顶边，仍然严丝合缝地拼在一起。</p>
    *
    * @param layer 宿主图层
    * @param host  宿主
@@ -963,10 +964,7 @@ public final class FTextSelection {
       return;
     }
     layer.setFill(selectionColor());
-    if (run.bandLift > 0) {
-      elements = padBand(elements, run.bandLift);
-    }
-    for (PathElement element : clampBand(elements, run.bandHeight)) {
+    for (PathElement element : padBand(clampBand(elements, run.bandHeight), BAND_TOP_INSET)) {
       PathElement mapped = map(element, run.shapeNode, host);
       if (mapped != null) {
         layer.getElements().add(mapped);
@@ -1307,9 +1305,6 @@ public final class FTextSelection {
     /** 高亮带高度：混排行内代码的 TextFlow 用正文主字体行高截平；0 表示 Label 或单字体 TextFlow 不截平。 */
     private final double bandHeight;
 
-    /** 高亮带向上抬升量：行盒下方自带下沉余量，只补顶部，不再对称加底。 */
-    private final double bandLift;
-
     /** 在选区文本流里的起始偏移。 */
     private int start;
 
@@ -1334,29 +1329,12 @@ public final class FTextSelection {
      */
     Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode,
         double bandHeight) {
-      this(node, textNode, flow, flowStart, shapeNode, bandHeight, 0);
-    }
-
-    /**
-     * 构造带顶部抬升的 run。
-     *
-     * @param node      外层节点
-     * @param textNode  绘制文本的节点
-     * @param flow      所在 TextFlow（不在正文段里时为 null）
-     * @param flowStart 在 TextFlow 排版文本里的起始偏移
-     * @param shapeNode 范围形状的坐标系节点
-     * @param bandHeight 高亮带高度（0 表示不截平）
-     * @param bandLift   高亮带向上抬升量
-     */
-    Run(Node node, Text textNode, TextFlow flow, int flowStart, Node shapeNode,
-        double bandHeight, double bandLift) {
       this.node = node;
       this.textNode = textNode;
       this.flow = flow;
       this.flowStart = flowStart;
       this.shapeNode = shapeNode;
       this.bandHeight = bandHeight;
-      this.bandLift = bandLift;
       this.flowKey = flow == null ? node : flow;
     }
 

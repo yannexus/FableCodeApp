@@ -6,9 +6,10 @@
 - **现象**：表格数据单元格、普通段落选中时，文字看起来偏下或蓝底底边贴住字脚；表格 13px 数据行最明显。
 - **排查过程**：离屏探针量得表格数据行 `Text.rangeShape` 高 **18.51px**，实际高亮只有 **16.51px**；普通段落 `Text.rangeShape` 高 **19.78px**，高亮 **17.78px**。同时 `TextFlow.getRangeShape` 只返回排版行盒（16.51 / 17.78）。旧 `collectFlow` 对所有 TextFlow 都用 `fontLineHeight(bandFont(flow))` 截平，于是单字体段也被削掉上下边；只有「正文 + 行内代码」混排行才真的需要截平（代码的深下降会把行盒撑高约 4px）。**追加（同日）**：用户反馈代码视图与表格行文字仍在蓝底上沿；实测代码正文 `Label` 的蓝底顶边与文字排版顶边完全重合（top gap=0），表格单元格只有 1px。对称上下各扩 1px 只把顶部间隙变成 1–2px，且继续加底部会加重“上沿贴字”，因此改为只向上抬。
 - **根因**：把「TextFlow 含行内代码时需要截平」扩大成「所有 TextFlow 都截平」；Label 已按 HB-082 改成 `bandHeight=0`，TextFlow 这条路径没有同步区分单字体与混排。另有一层：JavaFX 行盒在字形下方留了更宽的下沉余量，选区若按行盒对称扩边，顶部仍然窄。
-- **解法**：`collectFlow` 新增 `mixedCodeAndText(flow)`，只有同一 TextFlow 同时存在普通 Text 与行内代码 Text 时才用正文主字体行高截平；单字体 TextFlow 传 `bandHeight=0`，并在绘制时只把高亮带向上抬 **3px**（`FLOW_BAND_LIFT=3.0`）；代码正文 `Label` 只向上抬 **2px**（`CODE_BAND_LIFT=2.0`）；底部不再扩。`BAND_SLACK=2.5` 让混排行盒自带的 1–2px 抗锯齿余量不被误裁；带曲线的 Path 原样保留，不强行改成包围盒。
-- **验证**：`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`、`#codeBlockSelectionLeavesTopGap` 分别选中普通段落、表格数据单元格和代码首行，断言高亮高度足够且顶边高于文字排版顶边（表格 ≥2.5px、代码 ≥1.5px）；原有 `labelSelectionKeepsFullLabelLineBox` 与行内代码混合测试继续通过。离屏实测代码蓝底高度 `18px`、表格 `19.51px`，文字不再贴上沿。
-- **教训**：「TextFlow」不是一个统一的行盒语义：单字体段的行盒由 `Text` 的抗锯齿边定义，混排段才由最大上升 / 下降定义。截平规则必须按「这段里有没有第二种字体」分流；选区补边只能向上，不能按“上下对称”想当然。
+- **唯一标准**：所有 run 共用一条垂直规则——高亮顶边 = `rangeShape` 行盒顶边 − `BAND_TOP_INSET`（2px），底边 = 行盒底边；不按 TextFlow / Label / 表格 / 代码块分别设 lift 常量。只有「同一 TextFlow 含正文 + 行内代码」这一种内容需要按正文主字体行高截平，其余一律用原行盒。
+- **解法**：`collectFlow` 只保留 `mixedCodeAndText(flow)` 一个内容判定；删除 `FLOW_BAND_LIFT` / `CODE_BAND_LIFT` 及 `Run.bandLift`，所有 run 在绘制时统一走 `clampBand(...)` → `padBand(BAND_TOP_INSET=2.0)`，顺序固定为先截平、再上扩，顶边统一上移 2px、底边不动。`BAND_SLACK=2.5` 只用于判断混排行盒是否真的被行内代码撑高；带曲线的 Path 原样保留。
+- **验证**：`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`、`#codeBlockSelectionLeavesTopGap` 分别选中普通段落、表格数据单元格和代码首行；表格与代码都断言顶边比文字排版顶边高 `2.0±0.6px`。`labelSelectionKeepsFullLabelLineBox` 与 `InlineCodeVerticalAlignTest` 继续通过；全量回归 618 项，0 失败。
+- **教训**：这是第二轮返工暴露出的标准缺失：上一版按容器分别试 2 / 3px，问题只会从一个组件搬到另一个组件。选区几何必须收敛成一条与容器无关的规则；容器差异只允许影响「是否需要截平」，不允许影响「顶边留多少」。
 
 ## HB-083 表格单元格把 TextFlow 直接当 GridPane 子节点，短内容贴顶
 
