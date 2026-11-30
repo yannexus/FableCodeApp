@@ -4,13 +4,13 @@
     "id" : "chat.send",
     "key" : {
       "code" : "ENTER",
-      "modifiers" : [ ]
+      "modifiers" : [ "CTRL" ]
     }
   }, {
     "id" : "chat.newline",
     "key" : {
       "code" : "ENTER",
-      "modifiers" : [ "SHIFT" ]
+      "modifiers" : [ ]
     }
   }, {
     "id" : "chat.paste",

@@ -713,7 +713,7 @@ HTTP 服务（`transport=http`，无子进程）：
     },
     {
       "id": "chat.newline",
-      "key": { "code": "ENTER", "modifiers": ["SHIFT"] }
+      "key": { "code": "ENTER", "modifiers": [] }
     },
     {
       "id": "chat.paste",

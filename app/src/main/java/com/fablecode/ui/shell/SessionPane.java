@@ -490,7 +490,7 @@ public final class SessionPane extends VBox {
   private Node buildComposer() {
     input.setPromptText(I18n.get(agentName.isBlank()
         ? I18nKeys.UI_CHAT_PLACEHOLDER : I18nKeys.UI_CHAT_PLACEHOLDER_AGENT, agentName));
-    input.autoGrow(52, 200);
+    input.autoGrow(80, 200);
     input.borderless();
     input.setAccessibleText(I18n.get(I18nKeys.UI_CHAT_INPUT_LABEL));
 
@@ -874,7 +874,9 @@ public final class SessionPane extends VBox {
     input.textProperty().addListener((obs, oldValue, value) -> updateComposer());
     // 图片优先：剪贴板有图片时拦截 Ctrl/Cmd+V，不把同一剪贴板里的文本粘进输入框。
     input.addEventFilter(KeyEvent.KEY_PRESSED, this::onComposerPasteKey);
-    input.setOnKeyPressed(this::onComposerEnterKey);
+    // 发送 / 换行必须走 filter：filter 在 TextArea 的默认 Enter 行为之前执行，
+    // consume 后才能阻止默认行为再插一次换行（setOnKeyPressed 的 consume 拦不住同节点默认行为）。
+    input.addEventFilter(KeyEvent.KEY_PRESSED, this::onComposerEnterKey);
     send.setOnAction(event -> submit(false));
     queueButton.setOnAction(event -> submit(true));
     stop.setOnAction(event -> onStop.run());
@@ -970,7 +972,7 @@ public final class SessionPane extends VBox {
     }
   }
 
-  /** Enter 发送（空闲）/ 入队（运行中）；Shift+Enter 按换行绑定；保留在 {@code setOnKeyPressed}，现有测试与调用点都按这个入口模拟。 */
+  /** Ctrl/Cmd+Enter 发送（空闲发 / 运行中入队）；Enter 按换行绑定；注册为 KEY_PRESSED filter，先于 TextArea 默认行为执行。 */
   private void onComposerEnterKey(KeyEvent event) {
     KeyBinding sendBinding = keyBindings.forAction(KeyBinding.Action.CHAT_SEND);
     if (sendBinding != null && sendBinding.matches(event.getCode(), event.isShiftDown(),
@@ -988,10 +990,9 @@ public final class SessionPane extends VBox {
     KeyBinding newlineBinding = keyBindings.forAction(KeyBinding.Action.CHAT_NEWLINE);
     if (newlineBinding != null && newlineBinding.matches(event.getCode(), event.isShiftDown(),
         event.isControlDown() || event.isMetaDown(), event.isAltDown())) {
-      // 换行由绑定驱动：把换行符插到光标位置（默认 Shift+Enter 行为）。
-      String current = input.getText();
-      int caret = (int) input.getCaretPosition();
-      input.setText(current.substring(0, caret) + "\n" + current.substring(caret));
+      // 换行由绑定驱动：replaceSelection 会替换选区并把光标放到插入文本之后；
+      // 不能用 setText + substring，setText 会把光标重置到行首。
+      input.replaceSelection("\n");
       event.consume();
     }
   }

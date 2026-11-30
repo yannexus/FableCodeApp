@@ -1925,7 +1925,8 @@ public final class Workbench extends StackPane {
     statusCopyPath.setVisible(fileTab);
     statusCopyPath.setManaged(fileTab);
     if (id == null) {
-      statusBar.setStatus(FStatusBar.Status.READY, "");
+      statusBar.setStatus(FStatusBar.Status.READY,
+          I18n.get(projectRoot == null ? I18nKeys.STATUS_NO_PROJECT : I18nKeys.STATUS_READY));
       return;
     }
     if (id.startsWith("file:")) {
@@ -1933,7 +1934,7 @@ public final class Workbench extends StackPane {
       FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
       WorkbenchModel.FilePreview file = pane == null ? null : pane.preview();
       if (file == null) {
-        statusBar.setStatus(FStatusBar.Status.READY, "");
+        statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
         return;
       }
       statusBar.setStatus(FStatusBar.Status.READY,
@@ -1955,7 +1956,7 @@ public final class Workbench extends StackPane {
       }
       // 分支名不再进状态栏（标题栏已有）；空闲会话只保留空消息提示。
       statusBar.setStatus(FStatusBar.Status.READY,
-          pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : "");
+          pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : I18n.get(I18nKeys.STATUS_READY));
     }
   }
 

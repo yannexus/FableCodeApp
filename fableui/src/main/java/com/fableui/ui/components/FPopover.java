@@ -23,6 +23,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -83,6 +84,9 @@ public class FPopover extends StackPane {
   /** 最小宽度（保证快捷键 / 勾选有贴右空间）。 */
   private static final double MIN_WIDTH = 180;
 
+  /** 自动宽度上限：标题行不参与撑宽，菜单行过长时截断而不是无限变宽。 */
+  private static final double MAX_WIDTH = 360;
+
   /**
    * 展开方向。
    */
@@ -135,6 +139,12 @@ public class FPopover extends StackPane {
 
   /** 是否展开中。 */
   private boolean showing;
+
+  /** 固定宽度（{@link #width(double)} 设置；&lt;=0 表示按菜单行自适应）。 */
+  private double fixedWidth = -1;
+
+  /** 本次展开实际使用的卡片宽度（自动模式下每次展开重算）。 */
+  private double activeWidth = -1;
 
   /** 当前浮层的锚点（触发按钮）；收起后仍保留，用于识别「又按了同一个按钮」。 */
   private Node activeAnchor;
@@ -231,6 +241,9 @@ public class FPopover extends StackPane {
   public FPopover addTitle(String text) {
     Label title = new Label(text == null ? "" : text);
     title.getStyleClass().add("f-popover-title");
+    // 自动宽度只按菜单行算：标题超长时截断，不能反过来把卡片撑宽。
+    title.setMinWidth(0);
+    title.setMaxWidth(Double.MAX_VALUE);
     return addHeaderNode(title);
   }
 
@@ -251,7 +264,11 @@ public class FPopover extends StackPane {
     }
     Label title = new Label(text == null ? "" : text);
     title.getStyleClass().add("f-popover-title");
+    // 自动宽度只按菜单行算：标题超长时截断，不能反过来把卡片撑宽。
+    title.setMinWidth(0);
+    title.setMaxWidth(Double.MAX_VALUE);
     row.getChildren().add(title);
+    HBox.setHgrow(title, Priority.ALWAYS);
     return addHeaderNode(row);
   }
 
@@ -417,16 +434,17 @@ public class FPopover extends StackPane {
   /**
    * 设置固定宽度（例如选择器浮层跟触发器同宽）。
    *
-   * @param width 宽度（&lt;=0 表示按内容自适应）
+   * @param width 宽度（&lt;=0 表示按菜单行自适应）
    * @return this
    */
   public FPopover width(double width) {
     if (width > 0) {
-      double actual = Math.max(MIN_WIDTH, width);
-      card.setMinWidth(actual);
-      card.setPrefWidth(actual);
-      card.setMaxWidth(actual);
+      fixedWidth = Math.max(MIN_WIDTH, width);
+      card.setMinWidth(fixedWidth);
+      card.setPrefWidth(fixedWidth);
+      card.setMaxWidth(fixedWidth);
     } else {
+      fixedWidth = -1;
       card.setMinWidth(MIN_WIDTH);
       card.setPrefWidth(Region.USE_COMPUTED_SIZE);
       card.setMaxWidth(Region.USE_PREF_SIZE);
@@ -580,14 +598,16 @@ public class FPopover extends StackPane {
     // 场景内先量尺寸再定位；文本排版要等一次布局才定稿（实测首帧高度会差 28px），
     // 所以下一帧按定稿尺寸再摆一次，用户看不到这一帧（都在同一次脉冲里完成）。
     applyCss();
-    autosize();
+    activeWidth = -1;
+    applyWidth(layer);
     layout();
     place();
     startFollow(anchor, layer);
     Platform.runLater(() -> {
       if (showing && activeAnchor == anchor) {
         applyCss();
-        autosize();
+        activeWidth = -1;
+        applyWidth(layer);
         layout();
         place();
         scrollToChecked();
@@ -676,6 +696,9 @@ public class FPopover extends StackPane {
    */
   private void followPlace() {
     if (showing && activeAnchor != null && activeAnchor.getScene() != null) {
+      if (getParent() instanceof Pane layer) {
+        applyWidth(layer);
+      }
       place();
     }
   }
@@ -717,7 +740,7 @@ public class FPopover extends StackPane {
     }
     Bounds inLayer = layer.sceneToLocal(
         activeAnchor.localToScene(activeAnchor.getBoundsInLocal()));
-    double width = getWidth() > 0 ? getWidth() : Math.max(MIN_WIDTH, card.prefWidth(-1));
+    double width = activeWidth > 0 ? activeWidth : Math.max(MIN_WIDTH, card.prefWidth(-1));
     double layerWidth = layer.getWidth();
     double layerHeight = layer.getHeight();
     if (layerWidth <= 0 || layerHeight <= 0) {
@@ -811,6 +834,48 @@ public class FPopover extends StackPane {
     card.setPrefHeight(Region.USE_COMPUTED_SIZE);
     card.setMaxHeight(Region.USE_PREF_SIZE);
     // FPopover 是 StackPane：卡片尺寸确定后重新布局，才能拿到最终高度与滚动视口。
+    autosize();
+    layout();
+  }
+
+  /**
+   * 自动宽度：只按菜单行（body）量，标题行不参与；上限 {@value #MAX_WIDTH} 与承载层可用宽度。
+   *
+   * @param layer 承载层（可为 null）
+   * @return 卡片宽度
+   */
+  private double resolveWidth(Pane layer) {
+    if (fixedWidth > 0) {
+      return fixedWidth;
+    }
+    double chrome = card.snappedLeftInset() + card.snappedRightInset()
+        + bodyScroll.snappedLeftInset() + bodyScroll.snappedRightInset();
+    double natural = Math.max(0, body.prefWidth(-1)) + chrome;
+    double max = MAX_WIDTH;
+    if (layer != null && layer.getWidth() > 0) {
+      max = Math.min(max, Math.max(MIN_WIDTH, layer.getWidth() - 2 * EDGE_MARGIN));
+    }
+    return Math.max(MIN_WIDTH, Math.min(natural, max));
+  }
+
+  /**
+   * 把本次展开宽度落到卡片；自动模式下只在宽度变化时重新布局。
+   *
+   * @param layer 承载层
+   */
+  private void applyWidth(Pane layer) {
+    double width = resolveWidth(layer);
+    if (fixedWidth > 0) {
+      activeWidth = width;
+      return;
+    }
+    if (Math.abs(width - activeWidth) < 0.5) {
+      return;
+    }
+    activeWidth = width;
+    card.setMinWidth(width);
+    card.setPrefWidth(width);
+    card.setMaxWidth(width);
     autosize();
     layout();
   }
@@ -922,8 +987,9 @@ public class FPopover extends StackPane {
     showing = true;
     setVisible(true);
     applyCss();
-    autosize();
-    double width = getWidth() > 0 ? getWidth() : Math.max(MIN_WIDTH, card.prefWidth(-1));
+    activeWidth = -1;
+    applyWidth(layer);
+    double width = activeWidth > 0 ? activeWidth : Math.max(MIN_WIDTH, card.prefWidth(-1));
     double natural = naturalHeight(width);
     applySize(width, natural, layer.getHeight() * MAX_HEIGHT_RATIO);
     Point2D point = layer.screenToLocal(screenX, screenY);

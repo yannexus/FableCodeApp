@@ -137,6 +137,9 @@
 
 ### 此后变更（新条目加在最上面）
 
+- **2026-11-30 · 浮层自动宽度改为菜单行驱动 + 右键菜单去图标**：§4.4 新增规则——未显式 `width(...)` 的浮层宽度只按菜单行（图标 + 文字 + 快捷键 / 勾选）量，**标题行不参与撑宽**；上限 360 且不超过承载层可用宽度，标题 / 菜单行超长时截断；`showAt` 右键菜单同规则。实现上 `PopoverItem` 首选宽度改为按内容计算（原先绑定到按钮宽度、恒被最小宽 150 压住），`FPopover` 新增 `resolveWidth` / `applyWidth`；会话列表与 Git 面板右键菜单去掉行图标。理由：用户反馈浮层宽度被标题行决定、菜单行被挤，并要求两处右键菜单不要图标。权衡：固定宽度选择器（240 / 360 / 触发器同宽）不受影响；原型同步 `max-width:360` 与标题单行省略。
+- **2026-11-30 · 状态栏空闲兜底 Ready + 输入器换行光标修复**：§10.3 后台任务提示补充「任务结束回退上下文；没有可回退上下文时显示 `Ready`（未打开项目时 `No project open`），左侧不留空」。同时修复输入器换行：`onComposerEnterKey` 由 `setText` 拼接改为 `replaceSelection("\n")`，光标落在插入的换行之后而不是回到行首；发送 / 换行处理从 `setOnKeyPressed` 改为 `KEY_PRESSED` filter，先于 TextArea 默认 Enter 行为执行并 consume，避免默认行为再插一次换行（表现为一次换两行）。理由：用户反馈空闲时状态栏左侧空白、Enter 换行后光标跑到当前行行首。权衡：状态栏始终有文案可读；`Ready` 复用既有 `status.ready` key，不新增文案。
+- **2026-11-30 · 输入器默认键位重定（Ctrl+Enter 发送 / Enter 换行）**：§6.3 内置默认重定为 `chat.send` = Ctrl+Enter、`chat.newline` = 纯 Enter（即 Enter 换行、Ctrl+Enter 发送），改由内置默认 `/key_set.json` 承载；§9.3 内置默认 JSON 同步校正；§3.4 / §11.3 / §10.3 的 Send tooltip 文案同步为 `Ctrl+Enter to send · Enter for newline`。理由：用户要求修改默认快捷键（`chat.send=CTRL+ENTER`，`chat.newline=ENTER`）。权衡：用户文件覆盖优先级高于内置默认，已有 `data/key_set.json` 覆盖不受影响；Shift+Enter 换行随之不再默认生效，如需保留用户可覆盖 `chat.newline`。
 - **2026-11-23 · 图片预览窗口可缩放（FxDialog 完善）**：`FxDialog.resizable(true)` 现自动让标题栏显示最大化 / 还原按钮（`FTitleBar` 的 `maximizeButton` 可见性联动），固定尺寸对话框始终不显示；新增 `FxDialog.modal(boolean)`（默认 true，modal 下不显示最小化，非 modal 才恢复）。配套 `FxDialogTest` 新增两项回归（`resizableTogglesMaximizeButtonVisibility`、`modalTogglesMinimizeVisibility`）。理由：预览窗口要可缩放就必须有最大化入口；modal / resizable 两条开关由窗口层统一表达。权衡：modal 只影响 titlebar 最小化可见性与 stage modality，confirm 类对话框仍默认固定尺寸。
 - **2026-11-23 · §6.4 图片预览窗口可缩放**：§6.4 浮层一节补充「图片预览是 owned 模态子窗口
   （`FxDialog.Size.WIDE`）」与「缩放责任归窗口层」：用户要缩放的是对话框本身（`FxDialog.resizable` +

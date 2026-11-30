@@ -190,7 +190,7 @@ final class ChatPanel extends JPanel {
       code: `# Chat surface
 chat.composer.placeholder=Message {0}
 chat.task.cancelled=Task cancelled
-chat.hint.idle=Enter to send, Shift+Enter for newline
+chat.hint.idle=Ctrl+Enter to send, Enter for newline
 chat.hint.running=Task running - Stop to cancel
 
 # Permission dialog

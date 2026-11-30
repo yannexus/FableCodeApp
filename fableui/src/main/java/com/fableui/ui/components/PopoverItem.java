@@ -267,6 +267,33 @@ public class PopoverItem extends Button {
   }
 
   /**
+   * 菜单行首选宽度：按图标 + 文字 + 快捷键 + 勾选计算。
+   *
+   * <p>不能沿用 Button 默认的 graphic 测量：内容列宽度绑定在按钮自身上，
+   * 默认实现会把首选宽度压回最小宽（150），浮层自动宽度就只能被标题行撑开。
+   * 这里按文字列真实宽度算，浮层才能「由菜单行自适应」。</p>
+   */
+  @Override
+  protected double computePrefWidth(double height) {
+    double width = snappedLeftInset() + snappedRightInset();
+    int visible = 1;
+    if (iconSlot.isManaged()) {
+      width += iconSlot.prefWidth(-1);
+      visible++;
+    }
+    width += textBox.prefWidth(-1);
+    if (shortcut.isManaged()) {
+      width += shortcut.prefWidth(-1);
+      visible++;
+    }
+    if (check.isManaged()) {
+      width += check.prefWidth(-1);
+      visible++;
+    }
+    return width + Math.max(0, visible - 1) * 8;
+  }
+
+  /**
    * 刷新勾选标记。
    */
   private void updateCheck() {

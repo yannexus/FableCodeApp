@@ -1,5 +1,29 @@
 # FableCode 交接报告
 
+## 浮层自动宽度改为菜单行驱动 + 右键菜单去图标（2026-11-30）
+
+- 宽度：`FPopover` 自动宽度改为只按菜单行（body）量，标题行不参与；上限 `MAX_WIDTH=360`，且不超过承载层可用宽度；标题超长单行省略。`PopoverItem` 首选宽度改为按图标 + 文字 + 快捷键 + 勾选计算（原先内容列宽度绑定到按钮自身，导致首选宽恒被最小宽 150 压住，浮层只能被标题撑宽）。
+- 固定宽度不受影响：`width(...)`（输入器芯片 240 / 分支浮层 360 / 日志过滤跟触发器同宽）保持原样。
+- 右键菜单：会话列表（`SessionsPanelView`）与 Git 面板（`GitPanelView`）的行图标全部去掉，传 `null`。
+- 原型：`design/prototype/css/design-06-popovers.css` 给 `.popover` 加 `max-width:360px`、标题单行省略。
+- 验证：`FPopoverAutoWidthTest`（新增 2 项）、`FPopoverActiveItemTest` 3 项、`FPopoverOverflowTest` 5 项、`PopoverItemDescriptionTest` 2 项通过；`mvn -pl app -am -DskipTests compile` 通过。
+- 未覆盖：真窗口下各菜单的实际观感（长标题 / 长菜单行 / 多选右键菜单）与 100 / 125 / 150% 缩放未走查。未提交 / 未推送。
+
+## 输入器换行光标修复 + 状态栏空闲兜底（2026-11-30）
+
+- 换行：`SessionPane.onComposerEnterKey` 的换行分支由 `setText` 拼接改为 `input.replaceSelection("\n")`——`setText` 会把光标重置到 0（行首），`replaceSelection` 会替换选区并把光标放到插入文本之后。纯 Enter 又会命中 TextArea 默认换行行为导致「一次换两行」，因此发送 / 换行从 `setOnKeyPressed` 改为 `KEY_PRESSED` filter（先于默认行为执行并 consume）。
+- 状态栏：`Workbench.updateStatus` 空闲回退补 `Ready`——无页签（有项目时）、文件预览缺失、会话有消息时不再写空串；无项目仍 `No project open`，空会话仍 `Ready · no messages yet`；后台任务仍优先。
+- 验证：`SessionPaneKeyBindingsTest` 2 项（含新增光标断言 `he\nllo` / caret=3）、`WorkbenchStatusTaskTest` 2 项通过；未跑全量测试。
+- 未覆盖：真机输入法 / 高 DPI 下的换行光标与状态栏显示未走查。未提交 / 未推送。
+
+## 输入器默认键位重定：Ctrl+Enter 发送 / Enter 换行（2026-11-30）
+
+- 需求：默认快捷键改为 `chat.send=CTRL+ENTER`，`chat.newline=ENTER`。
+- 改动：`app/src/main/resources/key_set.json` 内置默认重定（`chat.send` = Enter + CTRL、`chat.newline` = 纯 Enter，即 Enter 换行 / Ctrl+Enter 发送）；`SessionPane` 相关注释、`PreviewFixtures` 预览文案、两份 i18n bundle、`design/` 原型文案同步。
+- i18n：`ui.composer.hint_idle` / `ui.chat.composer_hint` 统一为 `Ctrl+Enter to send · Enter for newline`（Send tooltip 未被用户覆盖时走该 key，被覆盖时按生效绑定拼 `send.keyLabel() + " to send · " + newline.keyLabel() + " for newline"`）。
+- 验证：`KeyBindingsTest` 7 项、`SessionPaneKeyBindingsTest` 2 项通过；`scripts/check-i18n.ps1` 通过；本次改动未跑全量测试（按项目规则只跑当轮定向测试）。
+- 未覆盖 / 未验证：Shift+Enter 换行不再作为默认生效（用户可用 `data/key_set.json` 覆盖保留）；用户已有覆盖项不受内置默认影响。未提交 / 未推送。
+
 ## 托盘通知回窗 + 状态栏后台任务提示（2026-11-30）
 
 - 需求：① 最小化后系统级通知气泡点击回不到应用；② 删除状态栏 Git 分支信息，改为显示系统后台任务提示。

@@ -28,7 +28,7 @@ class KeyBindingsTest {
     }
 
     /**
-     * 内置默认：Enter 发送、Shift+Enter 换行、Ctrl/Cmd+V 自定义粘贴，且未被用户覆盖。
+     * 内置默认：Ctrl+Enter 发送、Enter 换行、Ctrl/Cmd+V 自定义粘贴，且未被用户覆盖。
      */
     @Test
     void defaultsCoverChatActions() {
@@ -40,13 +40,13 @@ class KeyBindingsTest {
 
         assertEquals(KeyBinding.Action.CHAT_SEND, send.action());
         assertEquals(KeyCode.ENTER, send.key());
-        assertFalse(send.ctrl());
+        assertTrue(send.ctrl());
         assertFalse(send.shift());
         assertFalse(defaults.isOverridden(KeyBinding.Action.CHAT_SEND));
 
         assertEquals(KeyBinding.Action.CHAT_NEWLINE, newline.action());
         assertEquals(KeyCode.ENTER, newline.key());
-        assertTrue(newline.shift());
+        assertFalse(newline.shift());
         assertFalse(newline.ctrl());
 
         assertEquals(KeyBinding.Action.CHAT_PASTE, paste.action());
@@ -102,7 +102,7 @@ class KeyBindingsTest {
     }
 
     /**
-     * 用户文件覆盖 chat.send 为 Ctrl+Enter：覆盖生效且其余动作仍走默认。
+     * 用户文件覆盖 chat.send 为 Alt+Enter：覆盖生效且其余动作仍走默认。
      */
     @Test
     void loadAppliesUserOverrides() throws Exception {
@@ -112,7 +112,7 @@ class KeyBindingsTest {
               "bindings": [
                 {
                   "id": "chat.send",
-                  "key": { "code": "ENTER", "modifiers": ["CTRL"] }
+                  "key": { "code": "ENTER", "modifiers": ["ALT"] }
                 }
               ]
             }
@@ -123,8 +123,9 @@ class KeyBindingsTest {
         assertTrue(loaded.isOverridden(KeyBinding.Action.CHAT_SEND));
         KeyBinding send = loaded.forAction(KeyBinding.Action.CHAT_SEND);
         assertEquals(KeyCode.ENTER, send.key());
-        assertTrue(send.ctrl());
+        assertFalse(send.ctrl());
         assertFalse(send.shift());
+        assertTrue(send.alt());
         assertFalse(loaded.isOverridden(KeyBinding.Action.CHAT_NEWLINE));
     }
 
@@ -179,6 +180,6 @@ class KeyBindingsTest {
         assertFalse(loaded.isOverridden(KeyBinding.Action.CHAT_SEND));
         KeyBinding send = loaded.forAction(KeyBinding.Action.CHAT_SEND);
         assertEquals(KeyCode.ENTER, send.key());
-        assertFalse(send.ctrl());
+        assertTrue(send.ctrl());
     }
 }

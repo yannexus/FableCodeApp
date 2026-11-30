@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 输入器键位绑定：默认 Enter 发送；用户覆盖后发送 / 换行随绑定生效。
+ * 输入器键位绑定：默认 Ctrl+Enter 发送、Enter 换行；用户覆盖后发送 / 换行随绑定生效。
  */
 class SessionPaneKeyBindingsTest {
 
@@ -57,9 +57,9 @@ class SessionPaneKeyBindingsTest {
         return pane;
     }
 
-    /** 默认绑定：空闲 Enter 直接发送。 */
+    /** 默认绑定：Ctrl+Enter 发送，纯 Enter 按换行。 */
     @Test
-    void defaultBindingSendsOnEnter() throws Exception {
+    void defaultBindingSendsOnCtrlEnterAndNewlinesOnEnter() throws Exception {
         fx(() -> {
             SessionPane pane = readyPane();
             AtomicReference<ComposerPayload> sent = new AtomicReference<>();
@@ -68,10 +68,21 @@ class SessionPaneKeyBindingsTest {
             pane.setState(SessionState.IDLE);
             pane.input().setText("hello");
 
+            // Ctrl+Enter 命中默认发送绑定：空闲直接发送。
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, false, false, false));
+                    false, true, false, false));
             assertNotNull(sent.get());
             assertEquals("hello", sent.get().text());
+
+            // 清空草稿后：纯 Enter 命中默认换行绑定，插入换行而非发送，光标落在换行之后。
+            pane.input().setText("hello");
+            pane.input().positionCaret(2);
+            sent.set(null);
+            pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                    false, false, false, false));
+            assertNull(sent.get(), "纯 Enter 按换行绑定，不进入发送路径");
+            assertEquals("he\nllo", pane.input().getText(), "纯 Enter 应在光标处插入换行");
+            assertEquals(3, pane.input().getCaretPosition(), "光标应落在插入的换行之后");
         });
     }
 
@@ -96,10 +107,10 @@ class SessionPaneKeyBindingsTest {
     }
 
     /**
-     * 覆盖 chat.send = Ctrl+Enter：Enter 不再发送，Ctrl+Enter 才发送；Shift+Enter 按换行。
+     * 用户覆盖 chat.send = Alt+Enter：Alt+Enter 发送；Ctrl+Enter 不发送，Enter 回落默认换行绑定。
      */
     @Test
-    void overriddenSendBindingMovesSendToCtrlEnter() throws Exception {
+    void overriddenSendBindingFollowsUserConfig() throws Exception {
         fx(() -> {
             SessionPane pane = readyPane();
             AtomicReference<ComposerPayload> sent = new AtomicReference<>();
@@ -108,7 +119,7 @@ class SessionPaneKeyBindingsTest {
                 {
                   "version": 1,
                   "bindings": [
-                    { "id": "chat.send", "key": { "code": "ENTER", "modifiers": ["CTRL"] } }
+                    { "id": "chat.send", "key": { "code": "ENTER", "modifiers": ["ALT"] } }
                   ]
                 }
                 """);
@@ -117,24 +128,25 @@ class SessionPaneKeyBindingsTest {
             pane.setState(SessionState.IDLE);
             pane.input().setText("hello");
 
-            // Enter（无修饰）不再命中发送绑定，也不进入换行（Shift 未按下）。
+            // Alt+Enter 命中用户覆盖的发送绑定：直接发送。
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, false, false, false));
-            assertNull(sent.get(), "未覆盖前 Enter 发送；现在发送键是 Ctrl+Enter");
-
-            // Ctrl+Enter 命中覆盖后的发送绑定。
-            pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, true, false, false));
+                    false, false, true, false));
             assertNotNull(sent.get());
             assertEquals("hello", sent.get().text());
 
-            // Shift+Enter 命中换行绑定：插入换行而不是发送。
+            // Ctrl+Enter 未被用户覆盖：不进入发送路径，Enter 回落默认换行绑定。
+            sent.set(null);
+            pane.input().setText("hello");
+            pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                    false, true, false, false));
+            assertNull(sent.get(), "用户未覆盖 Ctrl+Enter，不应进入发送路径");
+
             pane.input().setText("hello");
             sent.set(null);
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    true, false, false, false));
-            assertNull(sent.get(), "Shift+Enter 按换行绑定，不进入发送路径");
-            assertTrue(pane.input().getText().contains("\n"), "Shift+Enter 应插入换行");
+                    false, false, false, false));
+            assertNull(sent.get(), "Enter 按默认换行绑定，不进入发送路径");
+            assertTrue(pane.input().getText().contains("\n"), "Enter 应插入换行");
         });
     }
 }

@@ -79,7 +79,7 @@
         ? 'Waiting for your approval'
         : running
           ? 'Task running · Stop to cancel'
-          : 'Enter to send · Shift+Enter for newline';
+          : 'Ctrl+Enter to send · Enter for newline';
     composerInput.placeholder = waiting
       ? 'You can draft your next message…'
       : running

@@ -13,7 +13,10 @@
 .branch-pop{
   position:fixed;background:var(--surface);border:1px solid var(--border-strong);
   border-radius:var(--r-input);box-shadow:0 12px 32px rgba(0,0,0,.38);overflow:hidden;
+  /* 自动宽度由菜单行决定、上限 360；标题超长时单行省略（Java 侧 FPopover 同规则） */
+  max-width:360px;
 }
+.popover .pop-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .popover{z-index:40}
 /* 页签菜单要压在页签条与内容区之上（同层 .popover 40），必须写在 .popover 之后 */
 .tab-menu{z-index:45}

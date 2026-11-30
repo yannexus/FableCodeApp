@@ -629,10 +629,8 @@ public final class GitPanelView extends VBox {
     fileMenu.addTitle(title);
     if (selected.size() == 1) {
       String only = selected.get(0);
-      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_OPEN),
-          LucideIcon.create(LucideIcon.Glyph.FILE, 14, "fx-git-menu-icon"), () -> onOpen.accept(only));
-      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_COPY_PATH),
-          LucideIcon.create(LucideIcon.Glyph.COPY, 14, "fx-git-menu-icon"),
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_OPEN), null, () -> onOpen.accept(only));
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_COPY_PATH), null,
           () -> com.fablecode.ui.components.FileActions.copy(only));
     }
 
@@ -652,15 +650,13 @@ public final class GitPanelView extends VBox {
       fileMenu.addItem(tracked.size() == 1
               ? I18n.get(I18nKeys.UI_GIT_ROLLBACK)
               : I18n.get(I18nKeys.UI_GIT_ROLLBACK_MANY, tracked.size()),
-          LucideIcon.create(LucideIcon.Glyph.UNDO, 14, "fx-git-menu-icon"),
-          () -> onRollback.accept(tracked));
+          null, () -> onRollback.accept(tracked));
     }
     if (!untracked.isEmpty()) {
       fileMenu.addItem(untracked.size() == 1
               ? I18n.get(I18nKeys.UI_GIT_DELETE_FILE)
               : I18n.get(I18nKeys.UI_GIT_DELETE_FILE_MANY, untracked.size()),
-          LucideIcon.create(LucideIcon.Glyph.TRASH, 14, "fx-git-menu-icon"),
-          () -> onDeleteUntracked.accept(untracked));
+          null, () -> onDeleteUntracked.accept(untracked));
     }
     fileMenu.showAt(anchor, screenX, screenY);
   }

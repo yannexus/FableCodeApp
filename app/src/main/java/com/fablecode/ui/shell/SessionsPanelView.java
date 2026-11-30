@@ -126,8 +126,7 @@ public final class SessionsPanelView extends VBox {
     contextMenu.clear();
     contextMenu.addTitle(session.title());
     contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_COPY_SNAPSHOT_PATH),
-        LucideIcon.create(LucideIcon.Glyph.COPY, 14, "fx-session-menu-icon"),
-        () -> onCopySessionPath.accept(session));
+        null, () -> onCopySessionPath.accept(session));
     contextMenu.showAt(anchor, screenX, screenY);
   }
 

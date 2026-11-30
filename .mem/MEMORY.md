@@ -215,7 +215,7 @@
 - **线程模型**：`AcpChatController` 的 ACP 操作在单线程 `fablecode-ui-acp` 上串行执行；ACP 读线程/权限线程回调 listener，UI 适配器用 `SwingUtilities.invokeLater` 切回 EDT。
 - **权限**：服务层 `AcpPermissionHandler.denyAll()` 可在 UI 未接通时兜底；M3 起改为**对话流内联审批块**——原模态 `PermissionDialog` 已删除，不再恢复（`UI_DESIGN.md` §7）。
 - **关闭（旧实现，重构需重做）**：FableUI 自定义关闭按钮只 `dispose()`，所以 `windowClosed` 必须统一停止定时器 / Git 执行器、关闭 ACP 并 `System.exit(0)`；已验证空闲与运行中任务关闭均退出。
-- **输入**：`ChatPanel` 输入框有主题边框与占位文案（空且聚焦时仍显示）；Enter / Ctrl+Enter 发送，Shift+Enter 换行；发送成功后清空并重新聚焦。占位文案不再重复设置 tooltip。
+- **输入**：`ChatPanel` 输入框有主题边框与占位文案（空且聚焦时仍显示）；默认 Ctrl+Enter 发送、Enter 换行；发送成功后清空并重新聚焦。占位文案不再重复设置 tooltip。
 - **对话渲染**：You / Agent 角色标签 + 段落间距；跨增量识别 Markdown 三反引号围栏（围栏行隐藏、代码等宽 + 浅色底），行内反引号保持正文；空文档居中绘制空态；`.error.` key 使用危险色。
 - **i18n 静态扫描**：`scripts/check-i18n.ps1` 检查 Swing/FableUI 文本入口；`I18nTest` 校验所有 `I18nKeys` 常量都存在于基础与 en-US bundle。
 - **图标**：活动栏图标使用 Feather 官方 SVG 几何（folder / message-square / git-branch / sliders），来源与 MIT 许可证登记在 `src/main/resources/icons/THIRD_PARTY.md`；不手绘近似图标。
@@ -306,7 +306,7 @@
 
 - Logs 通道列**不固定宽度、不按全体行拉齐**：通道标签按自身文字宽度占位，消息起点自然错开，通道与消息只留 8px 间距；
   时间 / 级别仍固定（82 / 44）。原型同步把 `.log-line` 从 CSS Grid 改为 flex，否则 Grid 的 `auto` 列仍会按最长通道拉齐。
-- 输入器空闲提示 `Enter to send · Shift+Enter for newline` 只放在 Send 的 `FTooltip`；操作栏不再显示空闲 hint，
+- 输入器空闲提示 `Ctrl+Enter to send · Enter for newline` 只放在 Send 的 `FTooltip`；操作栏不再显示空闲 hint，
   运行 / 恢复 / 失败状态说明保留，窄宽（<600）时省略的是状态说明。
 - 会话列表**不自动选第一行**；选中态只跟随当前打开的会话页签与真实 session id。`SessionPane.setOnSessionIdChanged`
   在 id 回填时通知 `Workbench`，会话页签激活 / 列表刷新 / 页签关闭时统一同步；没有会话页签时清空。预览 fixture 的
