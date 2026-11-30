@@ -348,9 +348,10 @@ class ConversationActivityTest {
       assertTrue(sendButton.isDisabled());
       assertFalse(stopButton.isVisible());
       sendButton.fire();
-      pane.input().getOnKeyPressed().handle(new javafx.scene.input.KeyEvent(
+      // 发送键走后端 event filter（默认 Ctrl+Enter），这里用 fireEvent 让 filter 真正跑到。
+      pane.input().fireEvent(new javafx.scene.input.KeyEvent(
           javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
-          false, false, false, false));
+          false, true, false, false));
       assertTrue(sent.isEmpty());
 
       pane.setRestoring(false);
@@ -442,9 +443,9 @@ class ConversationActivityTest {
         assertFalse(sendButton.isVisible());
         assertTrue(stopButton.isVisible());
         sendButton.fire();
-        pane.input().getOnKeyPressed().handle(new javafx.scene.input.KeyEvent(
+        pane.input().fireEvent(new javafx.scene.input.KeyEvent(
             javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
-            false, false, false, false));
+            false, true, false, false));
         assertTrue(sent.isEmpty());
       }
       String draft = pane.input().getText();

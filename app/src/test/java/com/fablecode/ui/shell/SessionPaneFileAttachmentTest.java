@@ -58,8 +58,9 @@ class SessionPaneFileAttachmentTest {
             assertEquals(1, pane.lookupAll(".fx-composer-attach").size());
             assertEquals(1, pane.lookupAll(".fx-file-chip-remove").size());
 
+            // 默认键位为 Ctrl+Enter 发送（Enter 换行）。
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, false, false, false));
+                    false, true, false, false));
             return null;
         });
         Platform.runLater(task);

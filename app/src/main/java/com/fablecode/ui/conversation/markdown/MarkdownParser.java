@@ -1,6 +1,8 @@
 package com.fablecode.ui.conversation.markdown;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 /**
@@ -36,6 +38,9 @@ public final class MarkdownParser {
 
     /** 有序列表的最小判定长度（"{数字}. " 至少 3 个字符）。 */
     private static final int MIN_ORDERED_PREFIX = 3;
+
+    /** 列表嵌套层级上限：超过后按同一层渲染，避免脏缩进把正文推到看不见。 */
+    private static final int MAX_LIST_DEPTH = 4;
 
     /** 表格分隔行每列至少的连字符数（GFM 允许 1 个，这里收紧到 3 以避开普通文本里的竖线）。 */
     private static final int MIN_TABLE_DASHES = 3;
@@ -76,6 +81,8 @@ public final class MarkdownParser {
         // 「上一块是可续写的列表项」：只由紧邻的列表项行置真，空行 / 标题 / 围栏都置假。
         // 不能拿有序序号当判据——无序列表项的缩进续行同样要并进上一项，否则会被拆成独立段落。
         boolean listContinuation = false;
+        // 当前列表上下文的缩进栈（栈顶是最近一项的行首空格数）；离开列表时清空。
+        Deque<Integer> listIndents = new ArrayDeque<>();
         int index = 0;
         while (index < lines.length) {
             String line = lines[index];
@@ -85,6 +92,7 @@ public final class MarkdownParser {
                 flushParagraph(blocks, paragraph);
                 index = readFence(lines, index, blocks);
                 listContinuation = false;
+                listIndents.clear();
                 continue;
             }
             if (trimmed.isEmpty()) {
@@ -99,13 +107,15 @@ public final class MarkdownParser {
                 String content = trimmed.substring(headingLevel).strip();
                 blocks.add(new MarkdownBlock.Heading(inline(content)));
                 listContinuation = false;
+                listIndents.clear();
                 index++;
                 continue;
             }
             String bullet = bulletContent(line);
             if (bullet != null) {
                 flushParagraph(blocks, paragraph);
-                blocks.add(new MarkdownBlock.ListItem(false, 0, inline(bullet)));
+                blocks.add(new MarkdownBlock.ListItem(false, 0, listDepth(line, listIndents),
+                        inline(bullet)));
                 listContinuation = true;
                 index++;
                 continue;
@@ -114,7 +124,8 @@ public final class MarkdownParser {
             if (orderedNumber > 0) {
                 flushParagraph(blocks, paragraph);
                 String content = orderedContent(line);
-                blocks.add(new MarkdownBlock.ListItem(true, orderedNumber, inline(content)));
+                blocks.add(new MarkdownBlock.ListItem(true, orderedNumber,
+                        listDepth(line, listIndents), inline(content)));
                 listContinuation = true;
                 index++;
                 continue;
@@ -123,6 +134,7 @@ public final class MarkdownParser {
             if (tableEnd > 0) {
                 flushParagraph(blocks, paragraph);
                 listContinuation = false;
+                listIndents.clear();
                 if (streaming && tableOpenAtEof(tableEnd, lines)) {
                     // 表格仍处在流式末尾，后续可能还有数据行：先不挂出，避免高度逐行增长。
                     index = lines.length;
@@ -136,18 +148,21 @@ public final class MarkdownParser {
                 // 表头 / 分隔行尚未到齐：候选表格行先不出块，不能让原始管道字符落到段落里。
                 flushParagraph(blocks, paragraph);
                 listContinuation = false;
+                listIndents.clear();
                 index = lines.length;
                 continue;
             }
             // 续行：紧跟在列表项之后的文本并入上一项（含缩进续行），避免长列表项被拆成段落。
             if (!paragraph.isEmpty() || blocks.isEmpty()) {
+                listIndents.clear();
                 paragraph.add(trimmed);
             } else {
                 MarkdownBlock last = blocks.get(blocks.size() - 1);
                 if (last instanceof MarkdownBlock.ListItem item && listContinuation) {
                     blocks.set(blocks.size() - 1, new MarkdownBlock.ListItem(item.ordered(),
-                            item.index(), concat(item.inlines(), inline(trimmed))));
+                            item.index(), item.depth(), concat(item.inlines(), inline(trimmed))));
                 } else {
+                    listIndents.clear();
                     paragraph.add(trimmed);
                 }
             }
@@ -557,6 +572,52 @@ public final class MarkdownParser {
             return 0;
         }
         return level;
+    }
+
+    /**
+     * 列表项的嵌套层级。
+     *
+     * <p>按行首缩进相对上一项的位置判断：比上一项更深就进一层，回到同一缩进就留在本层，
+     * 变浅就逐层出栈。这样 2 空格与 4 空格两种常见缩进写法都能得到同样的层级，
+     * 不会因为缩进单位不同把一层子列表渲染成两层。上限 {@link #MAX_LIST_DEPTH}，
+     * 避免脏缩进把正文推到看不见。</p>
+     *
+     * <p>只用于列表项；普通段落 / 续行的前导空格仍会被 {@code strip()} 去掉。</p>
+     *
+     * @param line    原行
+     * @param indents 当前列表上下文的缩进栈（栈顶为最近一项的行首空格数）
+     * @return 嵌套层级（0 为顶层）
+     */
+    private static int listDepth(String line, Deque<Integer> indents) {
+        int indent = leadingIndent(line);
+        while (!indents.isEmpty() && indent < indents.peek()) {
+            indents.pop();
+        }
+        if (indents.isEmpty() || indent > indents.peek()) {
+            indents.push(indent);
+        }
+        return Math.min(MAX_LIST_DEPTH, indents.size() - 1);
+    }
+
+    /**
+     * 行首缩进宽度：制表符按 4 个空格计，避免 Agent 混用 tab 与空格时层级跳变。
+     *
+     * @param line 原行
+     * @return 缩进空格数
+     */
+    private static int leadingIndent(String line) {
+        int spaces = 0;
+        for (int index = 0; index < line.length(); index++) {
+            char current = line.charAt(index);
+            if (current == ' ') {
+                spaces++;
+            } else if (current == '\t') {
+                spaces += 4;
+            } else {
+                break;
+            }
+        }
+        return spaces;
     }
 
     /**

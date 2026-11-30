@@ -31,9 +31,10 @@ public sealed interface MarkdownBlock {
      *
      * @param ordered 是否为有序列表项
      * @param index   有序列表项在当前列表中的序号（从 1 开始）；无序时无意义
+     * @param depth   嵌套层级（0 为顶层）
      * @param inlines 列表项内容
      */
-    record ListItem(boolean ordered, int index, List<MarkdownInline> inlines)
+    record ListItem(boolean ordered, int index, int depth, List<MarkdownInline> inlines)
             implements MarkdownBlock {
     }
 

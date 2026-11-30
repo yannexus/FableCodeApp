@@ -83,19 +83,21 @@ final class MarkdownRenderer {
       List<MarkdownBlock> rendered, boolean streaming) {
     List<MarkdownBlock> blocks = MarkdownParser.parse(markdown, streaming);
     int keep = rendered == null ? 0 : rendered.size();
-    // 已渲染的整段前缀必须一致，否则说明结构被回溯改写，退回整表重建。
-    // 比较到 keep（含旧尾块）：新增块出现后旧尾块已经稳定，不必先删再建。
-    boolean prefixStable = keep > 0 && keep <= blocks.size()
-        && blocks.subList(0, keep).equals(rendered);
-    if (!prefixStable) {
-      body.clear();
-      for (MarkdownBlock block : blocks) {
-        append(body, block);
-      }
+    if (keep == 0 || keep > blocks.size()) {
+      rebuild(body, blocks);
       return blocks;
     }
-    // 块数不变时优先就地更新最后一块（流式最常见：段落越来越长 / 代码块越来越长）。
-    if (keep == blocks.size() && keep > 0) {
+
+    if (keep == blocks.size()) {
+      // 块数不变：只要求「除尾块以外」的前缀稳定，尾块允许继续增长。
+      // 不能把尾块也算进前缀——流式最常见的正是尾段落 / 尾列表项在变长，
+      // 一旦纳入比较，每个分片都会退化成整表重建（节点全部换新、选区与滚动被重置）。
+      boolean prefixStable = keep == 1
+          || blocks.subList(0, keep - 1).equals(rendered.subList(0, keep - 1));
+      if (!prefixStable) {
+        rebuild(body, blocks);
+        return blocks;
+      }
       MarkdownBlock tail = blocks.get(keep - 1);
       if (tail instanceof MarkdownBlock.Paragraph paragraph
           && body.updateLastParagraph(inlines(paragraph.inlines()))) {
@@ -110,18 +112,40 @@ final class MarkdownRenderer {
               alignments(table.aligns()))) {
         return blocks;
       }
-      // 尾块类型或结构变了解放不掉：只重建尾块。
-      body.removeLastBlock();
-      for (int index = keep - 1; index < blocks.size(); index++) {
-        append(body, blocks.get(index));
+      if (tail instanceof MarkdownBlock.ListItem item
+          && body.updateLastListItem(item.ordered() ? item.index() + "." : "•", item.depth(),
+              inlines(item.inlines()))) {
+        return blocks;
       }
+      // 尾块类型变了（例如段落回溯成列表 / 代码块）：只重建尾块。
+      body.removeLastBlock();
+      append(body, tail);
       return blocks;
     }
-    // 旧前缀全部稳定，只是后面多了新块（例如收口的表格终于可以挂出）：直接追加。
+
+    // 新增块：旧尾块此时已经收口，整个旧前缀都必须一致，才能直接追加。
+    boolean prefixStable = blocks.subList(0, keep).equals(rendered);
+    if (!prefixStable) {
+      rebuild(body, blocks);
+      return blocks;
+    }
     for (int index = keep; index < blocks.size(); index++) {
       append(body, blocks.get(index));
     }
     return blocks;
+  }
+
+  /**
+   * 整表重建（结构回溯或首帧）。
+   *
+   * @param body   目标正文
+   * @param blocks 完整块列表
+   */
+  private static void rebuild(FMessageBody body, List<MarkdownBlock> blocks) {
+    body.clear();
+    for (MarkdownBlock block : blocks) {
+      append(body, block);
+    }
   }
 
   /**
@@ -135,7 +159,7 @@ final class MarkdownRenderer {
       case MarkdownBlock.Paragraph paragraph -> body.paragraph(inlines(paragraph.inlines()));
       case MarkdownBlock.Heading heading -> body.heading(inlines(heading.inlines()));
       case MarkdownBlock.ListItem item -> body.listItem(
-          item.ordered() ? item.index() + "." : "•", inlines(item.inlines()));
+          item.ordered() ? item.index() + "." : "•", item.depth(), inlines(item.inlines()));
       case MarkdownBlock.CodeFence fence -> body.addNode(FCodeBlock.of(fence.language(), fence.code()));
       case MarkdownBlock.Table table -> body.table(tableCells(table.header()),
           tableRows(table.rows()), alignments(table.aligns()));

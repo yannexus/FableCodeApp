@@ -46,6 +46,23 @@ public class FMessageBody extends VBox {
   private static final String BULLET = "•";
 
   /**
+   * 列表标记列的固定宽度。
+   *
+   * <p>
+   * 取值要能容下两位数序号（{@code "10."} 在 14px 下约 20px），否则 10 项以上的列表里
+   * 标记会把列撑宽，正文左缘从第 10 项起整体右移——那正是「缩进不一致」的来源。
+   * 圆点与 1–2 位序号都右对齐在这一列里，因此正文左缘恒为 20 + {@link #MARKER_GAP}。
+   * </p>
+   */
+  private static final double MARKER_COLUMN_WIDTH = 20;
+
+  /** 标记列与正文之间的间距；与标记列宽度相加即列表正文左缘。 */
+  private static final double MARKER_GAP = 2;
+
+  /** 每嵌套一层列表追加的缩进（原型嵌套 {@code ul / ol} 再 +20px）。 */
+  private static final double LIST_DEPTH_INDENT = 20;
+
+  /**
    * 行内片段：普通文本 / 加粗 / 行内代码。
    *
    * <p>
@@ -172,17 +189,31 @@ public class FMessageBody extends VBox {
   }
 
   /**
-   * 加一条列表项。
-   *
-   * <p>
-   * 有序列表把 {@code "1."} 之类当标记传进来；标记列不参与换行，正文在右侧独立折行。
-   * </p>
+   * 加一条顶层列表项。
    *
    * @param mark    列表标记（圆点或序号）
    * @param inlines 行内片段
    * @return this
    */
   public FMessageBody listItem(String mark, List<Inline> inlines) {
+    return listItem(mark, 0, inlines);
+  }
+
+  /**
+   * 加一条列表项。
+   *
+   * <p>
+   * 有序列表把 {@code "1."} 之类当标记传进来；标记列不参与换行，正文在右侧独立折行。
+   * 标记列固定宽度并右对齐，长短内容与 1–2 位序号都从同一列正文左缘开始；
+   * {@code depth} 控制嵌套缩进（0 为顶层）。
+   * </p>
+   *
+   * @param mark    列表标记（圆点或序号）
+   * @param depth   嵌套层级（0 为顶层）
+   * @param inlines 行内片段
+   * @return this
+   */
+  public FMessageBody listItem(String mark, int depth, List<Inline> inlines) {
     // 圆点单独放在一个 TextFlow 里：TextFlow 会按正文字体给它排版，基线才和正文一致。
     // 用 Label 承载 "•" 时 JavaFX 会落到符号字体的回退字形（行高 19 / 基线 15），
     // 与正文（行高 17.78 / 基线 14.22）错开，看起来没和文字在同一基线上。
@@ -191,15 +222,28 @@ public class FMessageBody extends VBox {
     markText.getStyleClass().addAll("f-message-bullet-mark",
         com.fableui.ui.components.FTextSelection.IGNORE_CLASS);
     markFlow.getChildren().add(markText);
+    // 标记列：固定最小宽度 + 右对齐，禁止被 FFlex 按 shrink 权重压缩。
+    // 之前标记与正文都是 shrink=1，长段落把标记压到 0 宽，"2." 的小数点被挤到下一行，
+    // 同时短行与长行的正文左缘不一致。列宽按两位数序号取，10 项以上的列表也不会把列撑宽。
+    markFlow.setMinWidth(MARKER_COLUMN_WIDTH);
+    markFlow.setTextAlignment(TextAlignment.RIGHT);
+    FFlex.setShrink(markFlow, 0);
     // 列表圆点是排版标记（浏览器复制列表也不带它），整段不进入会话选区。
     markFlow.getStyleClass().add(com.fableui.ui.components.FTextSelection.IGNORE_CLASS);
     TextFlow flow = new TextFlow();
-    flow.getStyleClass().add("f-message-paragraph");
+    // 保留 f-message-paragraph 以复用正文行内样式；列表内容不再继承段落的 10px 下边距
+    // （由 .f-message-list-text 覆盖），行间距统一交给列表行自己的 padding。
+    flow.getStyleClass().addAll("f-message-paragraph", "f-message-list-text");
     appendInline(flow, inlines);
     FFlex.setGrow(flow, 1);
-    FFlex row = FFlex.row().gap(8).align(FFlex.Align.START);
+    FFlex row = FFlex.row().gap(MARKER_GAP).align(FFlex.Align.START);
     row.add(markFlow, flow);
     row.getStyleClass().add("f-message-bullet");
+    // 缩进按层级在 Java 侧设置；CSS 不再声明 -fx-padding（AUTHOR 会压过 setter）。
+    // 顶层正文左缘 = 标记列 20 + 间距 2 = 22（比原型 20 宽 2px，换取 1–2 位序号共用同一左缘）。
+    // 行间留白放在正文 TextFlow 的下内边距（.f-message-list-text），用户气泡的
+    // 容器 spacing 已经负责间距，那条规则会把这里的 6px 覆盖成 0，避免双倍空隙。
+    row.setPadding(new Insets(0, 0, 0, depthIndent(depth)));
     appendBlock(row);
     return this;
   }
@@ -317,6 +361,70 @@ public class FMessageBody extends VBox {
     if (!(last instanceof TextFlow flow) || !flow.getStyleClass().contains("f-message-paragraph")) {
       return false;
     }
+    return updateFlow(flow, inlines);
+  }
+
+  /**
+   * 就地更新最后一个列表项（流式尾部）。
+   *
+   * <p>
+   * 保留标记节点与层级缩进，只改右侧正文；但**标记或层级变了必须让调用方退回重建**——
+   * 流式分片里缩进空格可能比标记晚到，序号也可能从 {@code 9.} 跨到 {@code 10.}，
+   * 只改正文会把旧标记和旧缩进留在行上。
+   * </p>
+   *
+   * @param mark    列表标记（圆点或序号）
+   * @param depth   嵌套层级（0 为顶层）
+   * @param inlines 新的行内片段
+   * @return true 表示已就地更新
+   */
+  public boolean updateLastListItem(String mark, int depth, List<Inline> inlines) {
+    if (getChildren().isEmpty()) {
+      return false;
+    }
+    Node last = getChildren().getLast();
+    if (!(last instanceof FFlex row) || !row.getStyleClass().contains("f-message-bullet")
+        || row.getChildren().size() != 2) {
+      return false;
+    }
+    Node content = row.getChildren().get(1);
+    if (!(content instanceof TextFlow flow)
+        || !flow.getStyleClass().contains("f-message-list-text")) {
+      return false;
+    }
+    Node marker = row.getChildren().get(0);
+    if (!(marker instanceof TextFlow markFlow) || markFlow.getChildren().size() != 1
+        || !(markFlow.getChildren().getFirst() instanceof Text markText)) {
+      return false;
+    }
+    String expected = mark == null ? BULLET : mark;
+    if (!expected.equals(markText.getText())) {
+      return false;
+    }
+    if (Math.abs(row.getPadding().getLeft() - depthIndent(depth)) > 0.01) {
+      return false;
+    }
+    return updateFlow(flow, inlines);
+  }
+
+  /**
+   * 某一嵌套层级对应的左缩进。
+   *
+   * @param depth 嵌套层级（负数按 0 处理）
+   * @return 左内边距
+   */
+  private static double depthIndent(int depth) {
+    return Math.max(0, depth) * LIST_DEPTH_INDENT;
+  }
+
+  /**
+   * 就地更新一个正文 TextFlow：单片段走改文字的快路径，结构变化时只重建片段。
+   *
+   * @param flow    目标正文
+   * @param inlines 新的行内片段
+   * @return true 表示已更新
+   */
+  private static boolean updateFlow(TextFlow flow, List<Inline> inlines) {
     List<Inline> next = inlines == null ? List.of() : inlines;
     if (flow.getChildren().size() == 1 && flow.getChildren().getFirst() instanceof Text text
         && next.size() == 1 && !next.getFirst().code()) {

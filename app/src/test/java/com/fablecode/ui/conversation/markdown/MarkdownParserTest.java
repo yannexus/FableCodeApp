@@ -76,6 +76,71 @@ class MarkdownParserTest {
     }
 
     /**
+     * 嵌套列表按行首缩进记录 depth，顶层仍为 0。
+     */
+    @Test
+    @DisplayName("Nested list items keep their depth")
+    void parsesNestedListDepth() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                1. top
+                  - child
+                    - grandchild
+                2. top again
+                """);
+        assertEquals(4, blocks.size());
+        MarkdownBlock.ListItem top = assertInstanceOf(MarkdownBlock.ListItem.class, blocks.get(0));
+        MarkdownBlock.ListItem child = assertInstanceOf(MarkdownBlock.ListItem.class, blocks.get(1));
+        MarkdownBlock.ListItem grandchild = assertInstanceOf(MarkdownBlock.ListItem.class,
+                blocks.get(2));
+        MarkdownBlock.ListItem topAgain = assertInstanceOf(MarkdownBlock.ListItem.class,
+                blocks.get(3));
+        assertEquals(0, top.depth());
+        assertEquals(1, child.depth());
+        assertEquals(2, grandchild.depth());
+        assertEquals(0, topAgain.depth());
+    }
+
+    /**
+     * 4 空格缩进同样只算一层：层级跟随相对缩进，而不是固定按 2 空格折算。
+     */
+    @Test
+    @DisplayName("Four-space indentation still means one level")
+    void fourSpaceIndentMeansOneLevel() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                - top
+                    - child
+                        - grandchild
+                - top again
+                """);
+        assertEquals(4, blocks.size());
+        assertEquals(0, ((MarkdownBlock.ListItem) blocks.get(0)).depth());
+        assertEquals(1, ((MarkdownBlock.ListItem) blocks.get(1)).depth());
+        assertEquals(2, ((MarkdownBlock.ListItem) blocks.get(2)).depth());
+        assertEquals(0, ((MarkdownBlock.ListItem) blocks.get(3)).depth());
+    }
+
+    /**
+     * 列表被段落打断后，缩进栈要重置：新列表从顶层重新开始。
+     */
+    @Test
+    @DisplayName("A paragraph resets the list indentation stack")
+    void paragraphResetsListDepth() {
+        List<MarkdownBlock> blocks = MarkdownParser.parse("""
+                - top
+                  - child
+
+                a paragraph
+
+                    - new top
+                """);
+        assertEquals(4, blocks.size());
+        assertEquals(0, ((MarkdownBlock.ListItem) blocks.get(0)).depth());
+        assertEquals(1, ((MarkdownBlock.ListItem) blocks.get(1)).depth());
+        assertInstanceOf(MarkdownBlock.Paragraph.class, blocks.get(2));
+        assertEquals(0, ((MarkdownBlock.ListItem) blocks.get(3)).depth());
+    }
+
+    /**
      * 围栏代码块保留缩进与换行，并解析语言与标题。
      */
     @Test

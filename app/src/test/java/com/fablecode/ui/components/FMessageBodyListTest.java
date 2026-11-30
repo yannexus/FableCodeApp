@@ -1,6 +1,10 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.ui.TestStylesheets;
 import com.fableui.ui.components.FTextSelection;
+import com.fableui.ui.layout.FFlex;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
@@ -12,6 +16,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -98,6 +103,65 @@ class FMessageBodyListTest {
             for (Node mark : root.lookupAll(".f-message-bullet-mark")) {
                 assertTrue(mark.getStyleClass().contains(FTextSelection.IGNORE_CLASS));
             }
+        });
+    }
+
+    /**
+     * 长正文不能压缩标记列：序号保持单行，且各列表项正文左缘按层级对齐。
+     */
+    @Test
+    void listMarkersKeepTheirColumnAndIndent() throws Exception {
+        fx(() -> {
+            FMessage message = FMessage.assistant("Claude", "10:24");
+            message.body().listItem("1.", 0, List.of(FMessageBody.Inline.text("短内容")));
+            message.body().listItem("2.", 0,
+                List.of(FMessageBody.Inline.text("长内容".repeat(60))));
+            message.body().bullet("圆点项");
+            message.body().listItem("•", 1, List.of(FMessageBody.Inline.text("嵌套项")));
+            message.body().listItem("10.", 0,
+                List.of(FMessageBody.Inline.text("两位序号".repeat(40))));
+
+            VBox root = new VBox(message);
+            // 参照文本与标记同字体：标记被压窄时 "2." 会折成两行，高度随之翻倍。
+            Text reference = new Text("2.");
+            reference.getStyleClass().add("f-message-bullet-mark");
+            root.getChildren().add(reference);
+            Scene scene = new Scene(root, 500, 600);
+            scene.getStylesheets().add(TestStylesheets.url("components/components.css"));
+            root.applyCss();
+            root.layout();
+
+            List<FFlex> rows = new ArrayList<>();
+            for (Node node : message.body().getChildren()) {
+                if (node instanceof FFlex row && row.getStyleClass().contains("f-message-bullet")) {
+                    rows.add(row);
+                }
+            }
+            assertEquals(5, rows.size());
+            double[] expectedX = {22, 22, 22, 42};
+            for (int index = 0; index < expectedX.length; index++) {
+                FFlex row = rows.get(index);
+                TextFlow content = (TextFlow) row.getChildren().get(1);
+                assertEquals(expectedX[index], content.getLayoutX(), 0.51,
+                    "list row " + index + " should align on the shared marker column");
+                Text mark = (Text) ((TextFlow) row.getChildren().get(0)).getChildren().get(0);
+                assertEquals(reference.getLayoutBounds().getHeight(),
+                    mark.getLayoutBounds().getHeight(), 0.51,
+                    "marker '" + mark.getText() + "' must stay on one line");
+            }
+            Text longMark = (Text) ((TextFlow) rows.get(1).getChildren().get(0)).getChildren().get(0);
+            assertEquals(reference.getLayoutBounds().getWidth(),
+                longMark.getLayoutBounds().getWidth(), 0.51,
+                "the '.' of '2.' must not be pushed to a second line");
+            // 两位数序号与一位数共用同一条正文左缘：标记列按两位数取宽，第 10 项不得整体右移。
+            TextFlow twoDigit = (TextFlow) rows.get(4).getChildren().get(1);
+            assertEquals(expectedX[0], twoDigit.getLayoutX(), 0.51,
+                "two-digit marker must not shift the text column: " + twoDigit.getLayoutX());
+            Text twoDigitMark = (Text) ((TextFlow) rows.get(4).getChildren().get(0))
+                .getChildren().get(0);
+            assertEquals(reference.getLayoutBounds().getHeight(),
+                twoDigitMark.getLayoutBounds().getHeight(), 0.51,
+                "two-digit marker must stay on one line");
         });
     }
 }

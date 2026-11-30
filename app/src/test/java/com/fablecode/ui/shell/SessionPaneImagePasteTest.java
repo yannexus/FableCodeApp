@@ -69,8 +69,9 @@ class SessionPaneImagePasteTest {
                     true, false, false, true, false, false, null));
 
             pane.input().setText("caption");
+            // 默认键位为 Ctrl+Enter 发送（Enter 换行）。
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, false, false, false));
+                    false, true, false, false));
             Clipboard.getSystemClipboard().setContent(new ClipboardContent());
             return null;
         });

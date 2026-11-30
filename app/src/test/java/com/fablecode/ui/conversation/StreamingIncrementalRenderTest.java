@@ -3,6 +3,7 @@ package com.fablecode.ui.conversation;
 import com.fablecode.ui.components.FCodeBlock;
 import com.fablecode.ui.components.FMessageBody;
 import com.fablecode.ui.components.FMessageTable;
+import com.fablecode.ui.conversation.markdown.MarkdownBlock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -97,6 +99,54 @@ class StreamingIncrementalRenderTest {
         });
 
         assertEquals(expected, streamed);
+    }
+
+    /**
+     * 流式尾部列表项增长时就地改正文：标记与缩进节点保持，不整行重建。
+     */
+    @Test
+    void growingListItemUpdatesInPlace() throws Exception {
+        fx(() -> {
+            FMessageBody body = new FMessageBody();
+            List<MarkdownBlock> rendered = MarkdownRenderer.renderIncremental(
+                body, "- 第一项\n- 第二项", List.of());
+            assertEquals(2, body.getChildren().size());
+            Node row = body.getChildren().get(1);
+            Node mark = ((Parent) row).getChildrenUnmodifiable().get(0);
+
+            MarkdownRenderer.renderIncremental(body, "- 第一项\n- 第二项继续增长", rendered);
+            assertSame(row, body.getChildren().get(1), "growing list row must be reused");
+            assertSame(mark, ((Parent) row).getChildrenUnmodifiable().get(0),
+                "list marker must not be rebuilt while the text grows");
+            TextFlow content = (TextFlow) ((Parent) row).getChildrenUnmodifiable().get(1);
+            assertEquals("第二项继续增长", flowText(content));
+            return null;
+        });
+    }
+
+    /**
+     * 流式尾部列表项的层级变了（缩进空格晚到）：必须重建该行，不能只改正文。
+     *
+     * <p>缩进是把整行重新排布的，只换正文会把旧缩进留在行上，看起来像「缩进不一致」。</p>
+     */
+    @Test
+    void changedListDepthRebuildsTailItem() throws Exception {
+        fx(() -> {
+            FMessageBody body = new FMessageBody();
+            List<MarkdownBlock> rendered = MarkdownRenderer.renderIncremental(
+                body, "- 顶层\n1. 子项", List.of());
+            Node flat = body.getChildren().get(1);
+            assertEquals(0.0, ((javafx.scene.layout.Region) flat).getPadding().getLeft(), 0.01,
+                "first render puts the ordered item at depth 0");
+
+            MarkdownRenderer.renderIncremental(body, "- 顶层\n  1. 子项", rendered);
+            Node nested = body.getChildren().get(1);
+            assertEquals(20.0, ((javafx.scene.layout.Region) nested).getPadding().getLeft(), 0.01,
+                "tail item must be rebuilt with the new depth indent");
+            TextFlow content = (TextFlow) ((Parent) nested).getChildrenUnmodifiable().get(1);
+            assertEquals("子项", flowText(content));
+            return null;
+        });
     }
 
     /**

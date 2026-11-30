@@ -13,6 +13,18 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-30 · 列表序号折行 / 缩进不一致 + 输入器键位测试失配
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补「列表排版」条——标记列 20px 右对齐 + 2px 间距（正文左缘 22）、`shrink=0`、嵌套按相对缩进每层 +20、4 层上限、列表正文 6px 下留白、流式尾部就地更新但标记 / 层级变化必须重建；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 标记列：`app/.../ui/components/FMessageBody.java` 的 `listItem(mark, depth, inlines)` 给标记 TextFlow 设 `minWidth=MARKER_COLUMN_WIDTH(20)` + `shrink=0` + 右对齐，圆点与 1–2 位序号的正文左缘统一在 22。
+- [x] 嵌套层级：`MarkdownBlock.ListItem` 加 `depth`；`MarkdownParser.listDepth` 用缩进栈按相对缩进判定（2 / 4 空格都算一层，上限 4），段落 / 标题 / 表格 / 围栏重置栈。
+- [x] 流式：`MarkdownRenderer.renderIncremental` 只比较「除尾块以外」的前缀（原来尾块也参与比较，每个分片都整表重建）；新增 `FMessageBody.updateLastListItem(mark, depth, inlines)`，标记或层级不符时返回 false 交回重建。
+- [x] 样式：`components.css` 的 `.f-message-list-text` 改 6px 下留白；`f-message-bullet` 不再声明 `-fx-padding`（CSS 会压过 Java setter，嵌套缩进会失效）。
+- [x] 回归：`MarkdownParserTest` 25 项、`FMessageBodyListTest` 3 项、`StreamingIncrementalRenderTest` 6 项；离屏 `outputs/list-layout-probe.png` 实测 16 行 contentX 全为 22/42/62，序号无折行。
+- [x] 既有红灯：上一提交把键位改成 `addEventFilter`（默认 Ctrl+Enter 发送 / Enter 换行）后，`ConversationActivityTest` / `SessionControllerComposerQueueTest` / `SessionPaneComposerQueueTest` / `SessionPaneAgentUnavailableTest` / `SessionPaneFileAttachmentTest` / `SessionPaneImagePasteTest` 仍按旧键位断言或调 `getOnKeyPressed()`；按新默认键位 + `fireEvent` 修正，全量 15 项恢复。
+- [ ] 真机走查：100 / 125 / 150% 缩放下列表标记列与嵌套阶梯；浅色主题下 `.f-message-bullet-mark` 对比度；≥10 项长列表滚动时的基线观感。
+- [ ] 已知边界：三位数序号（≥100 项）仍会把 20px 标记列撑宽、正文随之右移；如需支持，按列表组内最宽标记动态定列宽。
+
 ## 2026-11-30 · 托盘通知回窗 + 状态栏后台任务提示
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §3 状态栏职责改为「系统后台任务提示」，§10.3 新增后台任务提示段（优先级 / 计数 / 空闲回退），§6 活动行与 §3 状态栏信息行同步去掉分支名；`.mem/DOC-REVISIONS.md` 留档。

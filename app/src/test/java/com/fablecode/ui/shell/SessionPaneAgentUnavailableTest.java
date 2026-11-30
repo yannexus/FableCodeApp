@@ -64,9 +64,9 @@ class SessionPaneAgentUnavailableTest {
     return pane;
   }
 
-  /** Enter 键事件。 */
+  /** 发送键（默认 Ctrl+Enter）。 */
   private static KeyEvent enter() {
-    return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false);
+    return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, false);
   }
 
   /** Agent unavailable：旧名不显示，发送禁用；手选新 Agent 后才恢复。 */

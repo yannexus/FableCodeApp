@@ -64,8 +64,9 @@ class SessionControllerComposerQueueTest {
     /** 在输入框敲一条并按 Enter。 */
     private static void enter(SessionPane pane, String text) {
         pane.input().setText(text);
+        // 默认键位为 Ctrl+Enter 发送（Enter 换行），测试跟随默认绑定。
         pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                false, false, false, false));
+                false, true, false, false));
     }
 
     /** 正常回合结束：队首自动发出，顺序保持不变。 */

@@ -108,8 +108,15 @@
     -fx-font-weight: 600;
 }
 
-.f-message-bullet {
-    -fx-padding: 0 0 6 20;
+/*
+ * 列表行：缩进（按嵌套层级 ×20）由 FMessageBody 设置，这里不能再写 -fx-padding——
+ * CSS(AUTHOR) 会压过 Java setter，嵌套缩进将失效。
+ * 列表正文不再继承 .f-message-paragraph 的 10px 下边距，改为 6px 行间留白；
+ * 用户气泡里 .f-message-user .f-message-paragraph 的 0 内边距会覆盖这一条，
+ * 间距交给气泡容器的 spacing，避免每项之间出现双倍空隙。
+ */
+.f-message-list-text {
+    -fx-padding: 0 0 6 0;
 }
 
 .f-message-bullet-mark {

@@ -88,7 +88,7 @@ class SessionPaneComposerQueueTest {
             assertTrue(queue.isVisible(), "有草稿时显示 Queue");
 
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, false, false, false));
+                    false, true, false, false));
 
             assertNull(sent.get(), "运行中 Enter 不应直接发送");
             assertNotNull(queued.get());
@@ -137,7 +137,7 @@ class SessionPaneComposerQueueTest {
             assertFalse(((FButton) pane.lookup(".fx-composer-queue-button")).isVisible());
 
             pane.input().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
-                    false, false, false, false));
+                    false, true, false, false));
             assertNotNull(sent.get());
             assertEquals("hello", sent.get().text());
         });

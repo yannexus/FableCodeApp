@@ -1,5 +1,16 @@
 # FableCode 交接报告
 
+## 列表序号折行与缩进不一致修复（2026-11-30）
+
+- 现象：用户截图指出两处排版错误——① 部分有序列表的序号小数点被挤到下一行（如 `2` 与 `.` 分处两行）；② 部分圆点后正文缩进与其它项不一致。
+- 根因：`FMessageBody.listItem` 里标记 TextFlow 与正文 TextFlow 都是 `shrink=1`，长正文把标记列压到接近 0 宽，`"2."` 被折成两行；标记列宽度随内容浮动，短行 / 长行、一位数 / 两位数序号的正文左缘各不相同。
+- 修法：标记单独成列，`minWidth=20`、`shrink=0`、右对齐，与正文固定 2px 间距 → 圆点与 1–2 位序号的正文左缘统一在 22px（实测 16 行全部 contentX=22/42/62，两位数序号不再整体右移）。列宽取 20 而不是 18：`"10."` 在 14px 下约 20px，18 会让第 10 项起正文右移 2px，那正是「缩进不一致」的残留。
+- 嵌套：`MarkdownBlock.ListItem` 增加 `depth`；`MarkdownParser.listDepth` 用缩进栈按「相对上一项」判定层级（2 空格与 4 空格都只算一层，上限 4），每层再加 20px；段落 / 标题 / 表格 / 围栏都会清空缩进栈。
+- 顺带修掉的 bug：`MarkdownRenderer.renderIncremental` 原来把尾块也算进「已渲染前缀」比较，流式时尾段落 / 尾列表项一分片一变就退化成整表重建（节点全换、选区与滚动被重置）；改为只比较除尾块以外的前缀，并新增 `FMessageBody.updateLastListItem` 就地改正文——但**标记文案或层级变化时必须重建该行**，否则旧序号 / 旧缩进会留在行上。
+- 顺带修掉的既有红灯：上一提交把输入器键位从 `setOnKeyPressed` 改成 `addEventFilter`（默认 Ctrl+Enter 发送 / Enter 换行）后，6 个测试类仍在按旧键位断言或直接调 `getOnKeyPressed()`，全量 15 项报错。按新默认键位更新测试（发送类改为 Ctrl+Enter，`getOnKeyPressed().handle(...)` 改为 `fireEvent`，让 filter 真正跑到）。
+- 验证：`MarkdownParserTest` 25 项（新增嵌套 / 4 空格 / 段落重置 3 条）、`FMessageBodyListTest` 3 项（新增标记列与缩进断言）、`StreamingIncrementalRenderTest` 6 项（新增尾部增长就地更新、层级变化重建 2 条）；全量 **FableUI 81 + app 528，0 失败 / 0 错误**。离屏 `outputs/list-layout-probe.png` 目视 1–12 项序号未折行、各级缩进呈稳定阶梯。
+- 未覆盖：真机 100 / 125 / 150% 缩放与浅色主题未走查；三相及以上序号（≥100 项）仍会把标记列撑宽，属已知边界。未提交 / 未推送。
+
 ## 消息正文支持 GFM 管道表格（2026-11-30）
 
 - 根因：`MarkdownParser` 只有段落 / 标题 / 列表 / 围栏代码四种块，表格行被 `flushParagraph` 用空格拼成一段，看起来就是「表格没渲染」。
