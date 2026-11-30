@@ -13,6 +13,16 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-30 · 托盘通知回窗 + 状态栏后台任务提示
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §3 状态栏职责改为「系统后台任务提示」，§10.3 新增后台任务提示段（优先级 / 计数 / 空闲回退），§6 活动行与 §3 状态栏信息行同步去掉分支名；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 托盘：`DesktopNotifier` 常驻托盘 + `TrayIcon` ActionListener / 左键 MouseAdapter / 右键 Show·Exit；`FxApp.restoreWindow()` 回窗、`exitApp()` 退出；`Workbench.setWindowActions` 接线。
+- [x] 状态栏：新增 `BackgroundTasks`（优先级 / 去重 / 计数 / 变化回调）；`Workbench.updateStatus` 任务优先、空闲回退上下文，删除分支文案；会话恢复 / Agent 启动由页签状态推导。
+- [x] 接入：工作区扫描（仅 manual）、Git 同步 / 回滚删除、分支切换 begin/end；`SessionPane.setComposerLoading` 触发状态栏刷新。
+- [x] i18n：`ui.status.task.*` + `ui.tray.show` / `ui.tray.exit`，两份 bundle 同步；`scripts/check-i18n.ps1` 通过。
+- [x] 回归：新增 `BackgroundTasksTest` 6 项、`WorkbenchStatusTaskTest` 2 项；`WorkbenchGitChromeTest` 17 项通过。
+- [ ] 真机走查：托盘气泡 / 图标单击回窗、右键 Show / Exit、最小化恢复；扫描 / Git / 分支切换 / 会话恢复的任务文案与计数；100 / 125 / 150% 缩放与浅色主题。
+
 ## 2026-11-29 · Jump to latest 命中区过大（吃掉右侧分隔条）
 
 - [x] 定位：投影写在本节点 CSS 上，`dropshadow(18, offset 6)` 把 `boundsInLocal` 从 28×28 撑到 64×64；Region 命中判定走 bounds，所以图标四周多出一大圈可点区域，并盖住分隔条拖拽带。探针实测 `layoutBounds=28×28` / `boundsInLocal=64×64` / `contains(38,14)=true`。

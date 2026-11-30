@@ -1406,6 +1406,9 @@ public final class SessionPane extends VBox {
     }
     composerLoading = value;
     updateComposer();
+    // 状态栏据此显示「Starting agent…」：加载态不是 SessionState 的一部分，
+    // 只刷新输入器不会触发 setState 的状态回调。
+    onStateChanged.run();
   }
 
   /**

@@ -228,6 +228,30 @@ public final class I18nKeys {
     public static final String UI_STATUS_DRAWER = "ui.status.drawer";
     /** 状态栏：Git 面板按钮。 */
     public static final String UI_STATUS_GIT = "ui.status.git";
+    /** 状态栏后台任务：扫描工作区。 */
+    public static final String UI_STATUS_TASK_SCANNING = "ui.status.task.scanning";
+    /** 状态栏后台任务：Git fetch。 */
+    public static final String UI_STATUS_TASK_FETCHING = "ui.status.task.fetching";
+    /** 状态栏后台任务：Git pull。 */
+    public static final String UI_STATUS_TASK_PULLING = "ui.status.task.pulling";
+    /** 状态栏后台任务：Git merge。 */
+    public static final String UI_STATUS_TASK_MERGING = "ui.status.task.merging";
+    /** 状态栏后台任务：Git commit。 */
+    public static final String UI_STATUS_TASK_COMMITTING = "ui.status.task.committing";
+    /** 状态栏后台任务：Git push。 */
+    public static final String UI_STATUS_TASK_PUSHING = "ui.status.task.pushing";
+    /** 状态栏后台任务：Git 回滚 / 删除。 */
+    public static final String UI_STATUS_TASK_ROLLING_BACK = "ui.status.task.rolling_back";
+    /** 状态栏后台任务：切换分支。 */
+    public static final String UI_STATUS_TASK_SWITCHING_BRANCH = "ui.status.task.switching_branch";
+    /** 状态栏后台任务：恢复会话。 */
+    public static final String UI_STATUS_TASK_RESTORING = "ui.status.task.restoring";
+    /** 状态栏后台任务：启动 Agent。 */
+    public static final String UI_STATUS_TASK_STARTING_AGENT = "ui.status.task.starting_agent";
+    /** 托盘右键菜单：显示窗口。 */
+    public static final String UI_TRAY_SHOW = "ui.tray.show";
+    /** 托盘右键菜单：退出。 */
+    public static final String UI_TRAY_EXIT = "ui.tray.exit";
     /** 输入器：发送快捷键提示。 */
     public static final String UI_CHAT_COMPOSER_HINT = "ui.chat.composer_hint";
     /** 输入器：当前没有可用会话。 */

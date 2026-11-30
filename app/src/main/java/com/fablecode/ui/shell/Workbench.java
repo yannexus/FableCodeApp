@@ -114,6 +114,15 @@ public final class Workbench extends StackPane {
   /** 状态栏按钮选中类。 */
   private static final String ON = "on";
 
+  /** 后台任务 id：工作区扫描。 */
+  private static final String TASK_WORKSPACE_SCAN = "workspace-scan";
+
+  /** 后台任务 id：Git 写操作（同步 / 回滚删除）。 */
+  private static final String TASK_GIT_WRITE = "git-write";
+
+  /** 后台任务 id：分支切换。 */
+  private static final String TASK_BRANCH_SWITCH = "branch-switch";
+
   /** 预览场景的示例项目名（与原型 .btn-project 的 pname 一致，仅开发期 fixture 使用）。 */
   private static final String PREVIEW_PROJECT_NAME = "fablecode";
 
@@ -135,6 +144,9 @@ public final class Workbench extends StackPane {
 
   /** 桌面托盘提醒：只在主窗口最小化 / 失焦时由通知中心调用。 */
   private final DesktopNotifier desktopNotifier = new DesktopNotifier();
+
+  /** 后台任务注册表：状态栏显示工作区扫描 / Git / 分支切换 / 会话恢复。 */
+  private final BackgroundTasks backgroundTasks = new BackgroundTasks();
 
   /** 页签右键菜单：复用 FPopover，不引入原生 ContextMenu 的第二套外观。 */
   private final com.fableui.ui.components.FPopover tabContextPopover =
@@ -555,6 +567,8 @@ public final class Workbench extends StackPane {
       bindLogStream();
     }
     initStatusBar();
+    // 后台任务变化（扫描 / Git / 分支切换）时刷新状态栏；会话恢复由 setState 回调触发。
+    backgroundTasks.setOnChange(this::updateStatus);
     applyScene();
   }
 
@@ -1880,9 +1894,32 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 状态栏文案。
+   * 状态栏文案：后台任务优先，空闲时回退到当前上下文。
    */
   private void updateStatus() {
+    if (statusCopyPath == null) {
+      return;
+    }
+    // 后台任务优先：取最高优先级任务，多个任务时在文案后追加计数。
+    BackgroundTasks.Task top = backgroundTasks.top();
+    String connectKey = sessionConnectTaskKey();
+    String taskKey = top == null ? null : top.labelKey();
+    int taskPriority = top == null ? Integer.MAX_VALUE : top.priority();
+    if (connectKey != null && BackgroundTasks.PRIORITY_SESSION_CONNECT < taskPriority) {
+      taskKey = connectKey;
+    }
+    int taskCount = backgroundTasks.count() + (connectKey == null ? 0 : 1);
+    if (taskKey != null) {
+      String label = I18n.get(taskKey);
+      if (taskCount > 1) {
+        label = label + " \u00b7 " + taskCount;
+      }
+      statusBar.setStatus(FStatusBar.Status.READY, label);
+      statusCopyPath.setVisible(false);
+      statusCopyPath.setManaged(false);
+      return;
+    }
+
     String id = tabBar.selectedId();
     boolean fileTab = id != null && id.startsWith("file:");
     statusCopyPath.setVisible(fileTab);
@@ -1916,13 +1953,40 @@ public final class Workbench extends StackPane {
         statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
         return;
       }
-      // 状态栏只保留工作区信息：Agent 状态与活动文案由会话页签 / 活动行表达，不再重复。
-      String branch = branchSwitcher.branchName();
-      if (branch == null || branch.isBlank()) {
-        branch = pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : "";
-      }
-      statusBar.setStatus(FStatusBar.Status.READY, branch);
+      // 分支名不再进状态栏（标题栏已有）；空闲会话只保留空消息提示。
+      statusBar.setStatus(FStatusBar.Status.READY,
+          pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : "");
     }
+  }
+
+  /**
+   * 会话恢复 / Agent 启动进行中时的任务文案 key。
+   *
+   * <p>恢复走 {@code CONNECTING + isRestoring}；新建 / 换 Agent 走输入器加载态。</p>
+   *
+   * @return i18n key；没有进行中的会话连接时为 {@code null}
+   */
+  private String sessionConnectTaskKey() {
+    boolean restoring = false;
+    boolean starting = false;
+    for (SessionTab tab : sessionTabs.values()) {
+      SessionPane pane = tab.pane();
+      if (pane == null) {
+        continue;
+      }
+      if (pane.state() == WorkbenchModel.SessionState.CONNECTING && pane.isRestoring()) {
+        restoring = true;
+      } else if (pane.isComposerLoading()) {
+        starting = true;
+      }
+    }
+    if (restoring) {
+      return I18nKeys.UI_STATUS_TASK_RESTORING;
+    }
+    if (starting) {
+      return I18nKeys.UI_STATUS_TASK_STARTING_AGENT;
+    }
+    return null;
   }
 
   /**
@@ -1930,6 +1994,29 @@ public final class Workbench extends StackPane {
    */
   private static String detail(String base, String extra) {
     return extra == null || extra.isBlank() ? base : base + " \u00b7 " + extra;
+  }
+
+  /**
+   * 接线托盘交互：点击图标 / 系统气泡回窗，右键菜单退出。
+   *
+   * <p>只在生产入口调用；预览 / 离屏截图不创建常驻托盘。</p>
+   *
+   * @param activate 回窗回调（FX 线程执行）
+   * @param exit     退出回调（FX 线程执行）
+   */
+  public void setWindowActions(Runnable activate, Runnable exit) {
+    desktopNotifier.setOnActivate(activate);
+    desktopNotifier.setOnExit(exit);
+    desktopNotifier.start();
+  }
+
+  /**
+   * 后台任务注册表（包内可见，供状态栏测试注入模拟任务）。
+   *
+   * @return 注册表
+   */
+  BackgroundTasks backgroundTasks() {
+    return backgroundTasks;
   }
 
   /**
@@ -2302,11 +2389,14 @@ public final class Workbench extends StackPane {
     branchSwitching = true;
     branchSwitcher.showError("");
     setDisable(true);
+    backgroundTasks.begin(TASK_BRANCH_SWITCH, BackgroundTasks.PRIORITY_BRANCH_SWITCH,
+        I18nKeys.UI_STATUS_TASK_SWITCHING_BRANCH);
     workspaceExecutor.execute(() -> {
       var result = workspaceService.switchBranch(root, target, current, dirtyConfirmed);
       Platform.runLater(() -> {
         branchSwitching = false;
         setDisable(false);
+        backgroundTasks.end(TASK_BRANCH_SWITCH);
         if (result.ok()) {
           if (sessionController != null) {
             sessionController.branchSwitched(target, dirtyConfirmed);
@@ -2358,6 +2448,7 @@ public final class Workbench extends StackPane {
     // 让用户看到按钮不可用，而不是点了才得到一句 busy 提示。
     setGitToolsDisabled(true);
     gitPanel.showSyncError("");
+    backgroundTasks.begin(TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE, gitTaskKey(operation));
     workspaceExecutor.execute(() -> {
       var result = switch (operation) {
         case "fetch" -> workspaceService.fetch(root);
@@ -2387,9 +2478,26 @@ public final class Workbench extends StackPane {
           gitPanel.showSyncError(summary);
           noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
         }
+        backgroundTasks.end(TASK_GIT_WRITE);
         refreshWorkspace();
       });
     });
+  }
+
+  /**
+   * Git 操作对应的状态栏任务文案 key。
+   *
+   * @param operation fetch / pull / merge / commit / push
+   * @return i18n key
+   */
+  private static String gitTaskKey(String operation) {
+    return switch (operation) {
+      case "fetch" -> I18nKeys.UI_STATUS_TASK_FETCHING;
+      case "pull" -> I18nKeys.UI_STATUS_TASK_PULLING;
+      case "commit" -> I18nKeys.UI_STATUS_TASK_COMMITTING;
+      case "push" -> I18nKeys.UI_STATUS_TASK_PUSHING;
+      default -> I18nKeys.UI_STATUS_TASK_MERGING;
+    };
   }
 
   /**
@@ -2550,6 +2658,8 @@ public final class Workbench extends StackPane {
     setGitToolsDisabled(true);
     gitPanel.setBusy(true);
     gitPanel.showSyncError("");
+    backgroundTasks.begin(TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_ROLLING_BACK);
     int total = restore.size() + delete.size();
     workspaceExecutor.execute(() -> {
       var result = workspaceService.rollback(root, restore, delete);
@@ -2567,6 +2677,7 @@ public final class Workbench extends StackPane {
           gitPanel.showSyncError(summary);
           noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
         }
+        backgroundTasks.end(TASK_GIT_WRITE);
         refreshWorkspace();
       });
     });
@@ -3318,6 +3429,11 @@ public final class Workbench extends StackPane {
     }
     // 只在 FX 线程取一次：已展开过的目录需要跟着刷新，未展开的目录不必扫。
     final List<String> loadedDirs = new ArrayList<>(workspaceView.tree().loadedDirectoryPaths());
+    // 自动刷新默认每 5 秒一次：只在手动 / 操作后的扫描登记状态栏任务，避免周期性闪烁。
+    if (manual) {
+      backgroundTasks.begin(TASK_WORKSPACE_SCAN, BackgroundTasks.PRIORITY_WORKSPACE_SCAN,
+          I18nKeys.UI_STATUS_TASK_SCANNING);
+    }
     workspaceExecutor.submit(() -> {
       WorkspaceSnapshot result = null;
       Map<String, List<FFileTree.DirEntry>> children = new HashMap<>();
@@ -3348,6 +3464,9 @@ public final class Workbench extends StackPane {
           if (snapshot == null) {
             // 扫描失败时收起占位，不能让 Loading 卡在左栏
             workspaceView.setLoading(false);
+          }
+          if (manual) {
+            backgroundTasks.end(TASK_WORKSPACE_SCAN);
           }
           if (workspaceRefreshGate.complete()) refreshWorkspace();
         }

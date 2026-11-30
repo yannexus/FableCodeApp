@@ -9,15 +9,20 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.MenuItem;
+import java.awt.PopupMenu;
 import java.awt.RenderingHints;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javafx.application.Platform;
 
 /**
- * 桌面提醒：把应用内通知同步成系统托盘气泡。
+ * 桌面提醒：把应用内通知同步成系统托盘气泡，并承载常驻托盘图标。
  *
  * <p>
  * 使用 JDK 自带的 AWT {@link SystemTray} + {@link TrayIcon#displayMessage}，不引入新依赖。
@@ -26,6 +31,7 @@ import java.util.concurrent.Executors;
  *
  * <p>
  * AWT 的初始化与气泡调用都放到单线程守护任务里，避免首次创建托盘图标时卡住 JavaFX 线程。
+ * 托盘图标的点击 / 右键菜单回调都来自 AWT 线程，统一经 {@link Platform#runLater} 交回 FX 线程。
  * </p>
  */
 public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
@@ -52,6 +58,14 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
     /** 是否已释放：释放后不再弹气泡。 */
     private volatile boolean disposed;
 
+    /** 点击托盘 / 气泡后回窗的回调（在 FX 线程执行）。 */
+    private volatile Runnable onActivate = () -> {
+    };
+
+    /** 右键菜单「退出」的回调（在 FX 线程执行）。 */
+    private volatile Runnable onExit = () -> {
+    };
+
     @Override
     public void notify(FNotice.Level level, String title, String message) {
         if (disposed || worker.isShutdown()) {
@@ -60,6 +74,38 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
         String safeTitle = title == null ? "" : title;
         String safeMessage = message == null ? "" : message;
         worker.execute(() -> deliver(level, safeTitle, safeMessage));
+    }
+
+    /**
+     * 启动即安装常驻托盘图标（失败静默降级）。
+     *
+     * <p>可以重复调用；托盘不可用时什么都不做。</p>
+     */
+    public void start() {
+        if (disposed || worker.isShutdown()) {
+            return;
+        }
+        worker.execute(this::ensureTray);
+    }
+
+    /**
+     * 设置点击托盘图标 / 系统气泡后的回窗回调。
+     *
+     * @param handler 回调；null 表示忽略点击
+     */
+    public void setOnActivate(Runnable handler) {
+        onActivate = handler == null ? () -> {
+        } : handler;
+    }
+
+    /**
+     * 设置右键菜单「退出」的回调。
+     *
+     * @param handler 回调；null 表示不退出
+     */
+    public void setOnExit(Runnable handler) {
+        onExit = handler == null ? () -> {
+        } : handler;
     }
 
     /**
@@ -96,7 +142,7 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
      *
      * @return true 表示托盘可用
      */
-    private boolean ensureTray() {
+    private synchronized boolean ensureTray() {
         if (trayIcon != null) {
             return true;
         }
@@ -108,6 +154,18 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
             TrayIcon icon = new TrayIcon(createIcon(), I18n.get(I18nKeys.APP_NAME));
             icon.setImageAutoSize(true);
             icon.setToolTip(I18n.get(I18nKeys.APP_NAME));
+            // 点气泡（部分平台）与双击图标都走 ActionListener；单击再补一个鼠标监听，
+            // 两个入口都调用回窗，重复触发无副作用。
+            icon.addActionListener(event -> activate());
+            icon.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent event) {
+                    if (event.getButton() == MouseEvent.BUTTON1) {
+                        activate();
+                    }
+                }
+            });
+            icon.setPopupMenu(createMenu());
             systemTray.add(icon);
             tray = systemTray;
             trayIcon = icon;
@@ -117,6 +175,37 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
             tray = null;
             trayIcon = null;
             return false;
+        }
+    }
+
+    /** 右键菜单：Show / Exit。 */
+    private PopupMenu createMenu() {
+        PopupMenu menu = new PopupMenu();
+        MenuItem show = new MenuItem(I18n.get(I18nKeys.UI_TRAY_SHOW));
+        show.addActionListener(event -> activate());
+        MenuItem exit = new MenuItem(I18n.get(I18nKeys.UI_TRAY_EXIT));
+        exit.addActionListener(event -> {
+            Runnable handler = onExit;
+            runOnFx(handler);
+        });
+        menu.add(show);
+        menu.addSeparator();
+        menu.add(exit);
+        return menu;
+    }
+
+    /** AWT 线程点击托盘 / 气泡：交回 FX 线程回窗。 */
+    private void activate() {
+        Runnable handler = onActivate;
+        runOnFx(handler);
+    }
+
+    /** 交回 FX 线程；应用正在退出（工具包已关闭）时静默忽略。 */
+    private static void runOnFx(Runnable handler) {
+        try {
+            Platform.runLater(handler);
+        } catch (IllegalStateException toolkitShutdown) {
+            // 工具包已关闭：托盘正在移除，忽略这次点击。
         }
     }
 

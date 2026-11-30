@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 托盘通知回窗 + 状态栏后台任务提示（2026-11-30）
+
+- 需求：① 最小化后系统级通知气泡点击回不到应用；② 删除状态栏 Git 分支信息，改为显示系统后台任务提示。
+- 托盘：`DesktopNotifier` 改为常驻托盘（生产入口 `Workbench.setWindowActions` → `start()`）；`TrayIcon` 注册 ActionListener + 左键 MouseAdapter，点击气泡 / 图标经 `Platform.runLater` 回调 `FxApp.restoreWindow()`（取消最小化 + show + toFront + requestFocus）；右键菜单 Show / Exit，Exit 走 `Platform.exit()`。`dispose()` 清理图标与菜单。
+- 状态栏：新增 `BackgroundTasks`（仅 FX 线程）登记扫描 / Git 写操作 / 分支切换，按优先级取最高项、多任务追加 ` · N`；`Workbench.updateStatus` 任务优先、空闲回退文件路径 / 设置 / 无项目 / 空消息，**不再显示分支名**；会话恢复 / Agent 启动由页签 `CONNECTING + isRestoring` / `isComposerLoading` 推导。
+- 接入：`refreshWorkspace`（仅 manual，避免 5 秒自动刷新闪烁）、`performGitOperation`、`runDiscard`、`performBranchSwitch`；`SessionPane.setComposerLoading` 补状态回调。
+- i18n：`ui.status.task.*` + `ui.tray.show` / `ui.tray.exit`，两份 bundle 同步。
+- 验证：`BackgroundTasksTest` 6 项、`WorkbenchStatusTaskTest` 2 项、`WorkbenchGitChromeTest` 17 项通过；`check-i18n.ps1` 通过；编译通过。
+- 未覆盖：真机走查（托盘气泡 / 图标点击、右键 Show / Exit、最小化恢复；各任务文案与计数；三档缩放与浅色主题）。未提交 / 未推送。
+
 ## Jump to latest 命中区过大，吃掉右侧分隔条（2026-11-29）
 
 - 现象：鼠标没落在圆形图标里也能触发 Jump to latest；图标右侧那片区域正是右栏分隔条的拖拽带，导致面板宽度拖不动。

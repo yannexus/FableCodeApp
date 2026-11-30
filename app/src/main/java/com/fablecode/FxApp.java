@@ -166,9 +166,37 @@ public final class FxApp extends Application {
         // 先按普通尺寸 show，再最大化：部分平台在 show 之前设置会被忽略
         stage.setMaximized(true);
       }
+      if (persistLayout) {
+        // 生产入口：常驻托盘，点击图标 / 气泡回窗，右键可退出。
+        workbench.setWindowActions(this::restoreWindow, this::exitApp);
+      }
     } else {
       renderOffscreen(window.scene(), shot);
     }
+  }
+
+  /**
+   * 托盘图标 / 系统气泡点击：把窗口从最小化或后台拉回前台。
+   */
+  private void restoreWindow() {
+    if (stage == null) {
+      return;
+    }
+    if (stage.isIconified()) {
+      stage.setIconified(false);
+    }
+    if (!stage.isShowing()) {
+      stage.show();
+    }
+    stage.toFront();
+    stage.requestFocus();
+  }
+
+  /**
+   * 托盘右键「退出」：走 JavaFX 正常退出，触发 {@link #stop()} 保存界面状态。
+   */
+  private void exitApp() {
+    Platform.exit();
   }
 
   /**
