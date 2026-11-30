@@ -13,6 +13,32 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-30 · 消息正文支持 GFM 管道表格
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补表格能力（对齐 / 转义 / ≤6 列铺满、>6 列内部横向滚动 / 表头底色 / 单元格进选区）；`design/ui-prototype.html` 与 `design-04-conversation.css` 加 `.md-table` 示例；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 解析：`app/.../ui/conversation/markdown/MarkdownBlock.java` 新增 `Table(header, rows, aligns)`；`MarkdownParser.java` 识别「表头行 + `---` 分隔行 + 数据行」，支持 `:---` / `:---:` / `---:`、`\|` 转义、行内代码里的 `|` 不分列，缺列补空 / 多列截断，无分隔行仍按段落。
+- [x] 渲染：新增 `app/.../ui/components/FMessageTable.java`（`GridPane` + `TextFlow` 单元格），列宽按内容权重、首次布局后锁定。
+- [x] 流式：`MarkdownRenderer.java` 尾块分支走 `FMessageBody.updateLastTable`；未成形的 `|` / `---` 不出块，表格只在收口或消息定稿时一次性挂出。
+- [x] 选区：修复单元格首字符选不中——`TextFlow` 内 `Text` 的 `hitTest` 未扣内部 insets，命中前先减掉并夹到字符 0。
+- [x] 回归：`MarkdownParserTest`（表格解析）、`FMessageTableTest`、`StreamingIncrementalRenderTest` 通过；离屏 `target/smoke/table-standard.png` 目视表头 / 对齐 / 行线。
+- [ ] 真机走查：7 列以上横向滚动的实际观感、100 / 125 / 150% 缩放、浅色主题表头对比度。
+
+## 2026-11-30 · Popover 宽度改为菜单行驱动 + 右键菜单去图标
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §4 补「自动宽度只量菜单行：图标 + 文案 + 快捷键 / 勾选，上限 360，标题单行省略，玻璃卡片不随每项取宽」；`.mem/DOC-REVISIONS.md` 留档。
+- [x] 实现：`fableui/.../ui/components/FPopover.java` 自动宽度只量 `body`（`MAX_WIDTH = 360`，宽度按内容夹取），高度改 `body.prefHeight(width)`；去掉给每个条目按自身内容取宽的做法。
+- [x] 菜单去图标：`app/.../ui/shell/SessionsPanelView.java` 与 `GitPanelView.java` 的右键菜单项传 `null` 图标，只留文案（`showAt` 路径同样适用）。
+- [x] 回归：`FPopoverOverflowTest` / `PopoverItemDescriptionTest` / `PopoverItemActiveTest` 通过；`SessionContextMenuTest` 仍按「点击菜单项触发回调」验证。
+- [ ] 真机走查：长文案菜单在窄窗口下的省略与截断、玻璃卡片底部不留裁切、`showAt` 贴边时的翻转。
+
+## 2026-11-30 · 输入器键位重定：Ctrl+Enter 发送 / Enter 换行
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §6.3 / §11.3 改默认绑定（`chat.send` = Ctrl+Enter、`chat.newline` = Enter），`.mem/DOC-REVISIONS.md` 留档。
+- [x] 键位源：`app/src/main/resources/key_set.json` 内置默认改 `chat.send` = `ENTER` + `CTRL`、`chat.newline` = `ENTER`；用户 `data/key_set.json` 覆盖逻辑不变（`app/.../settings/KeyBindings.java`）。
+- [x] 换行修复：`app/.../ui/shell/SessionPane.java` 的 `onComposerEnterKey` 改用 `input.replaceSelection("\n")`（原来 insertText 会把光标弹到行首），并改为 `addEventFilter(KeyEvent.KEY_PRESSED, …)`，避免一次按键换两行；`onComposerPasteKey` 同样走 filter。
+- [x] 回归：`KeyBindingsTest` / `SessionPaneKeyBindingsTest` / `FTextSelectionTest` 通过；连带把 5 个仍按旧键位断言的测试类改成 Ctrl+Enter + `fireEvent`（见下一节）。
+- [ ] 真机走查：中文输入法组字中按 Enter 是否误换行、粘贴多行文本后的光标位置、macOS 上 Ctrl→Cmd 的表现。
+
 ## 2026-11-30 · 行内代码与正文的垂直居中
 
 - [x] 定位：行内代码 12.5px 等宽 / 正文 14px 共用基线，墨迹高度差 3px 以上，共用基线必然「底部齐、中心不齐」。度量盒算出中线差 2.3px。
