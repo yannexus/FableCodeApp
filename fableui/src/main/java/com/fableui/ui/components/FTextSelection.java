@@ -704,7 +704,9 @@ public final class FTextSelection {
     }
     Node textNode = label.lookup(".text");
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
-      return new Run(label, text, null, 0, text, fontLineHeight(text.getFont()));
+      // Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；
+      // 再按 TextFlow 的正文行高截平会削掉底部，蓝底贴住字脚。
+      return new Run(label, text, null, 0, text, 0);
     }
     return null;
   }
@@ -937,6 +939,9 @@ public final class FTextSelection {
    * <p>TextFlow 的行盒取整行所有 span 的最大下降，行内代码的等宽字体下降更深时会把行盒撑高；
    * 蓝底照抄行盒就会在文字下方多出一截，短行看着像没垂直居中。这里只截直线矩形，曲线形状
    * 原样保留。</p>
+   *
+   * <p>Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；传入 0 表示不截平，
+   * 否则会削掉行盒底部，蓝底贴住字脚。</p>
    */
   private static PathElement[] clampBand(PathElement[] elements, double bandHeight) {
     if (bandHeight <= 0 || elements.length == 0) {
@@ -1211,7 +1216,7 @@ public final class FTextSelection {
     /** 求范围形状的坐标系节点：TextFlow 或文本自身。 */
     private final Node shapeNode;
 
-    /** 高亮带的高度：正文主字体的行高，用来截掉行内代码撑出的额外下降。 */
+    /** 高亮带高度：TextFlow 用正文主字体行高截掉行内代码撑出的额外下降；0 表示 Label 不截平。 */
     private final double bandHeight;
 
     /** 在选区文本流里的起始偏移。 */

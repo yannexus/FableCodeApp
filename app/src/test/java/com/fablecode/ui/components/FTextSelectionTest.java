@@ -331,6 +331,49 @@ class FTextSelectionTest {
         });
     }
 
+    /** 工具行 / detail 的 Label 文字：高亮必须用 LabeledText 的完整行盒，不能再按字体行高截平。 */
+    @Test
+    void labelSelectionKeepsFullLabelLineBox() throws Exception {
+        fx(() -> {
+            assertLabelSelectionBand(false);
+            assertLabelSelectionBand(true);
+        });
+    }
+
+    /** 选中单行名称或三行 detail，断言高亮高度不小于 LabeledText 的完整行盒。 */
+    private static void assertLabelSelectionBand(boolean detail) {
+        VBox root = new VBox(10);
+        FStatusRow row = FStatusRow.of("读取文件").argument("docs/UI_DESIGN.md")
+            .compact().arrowSlot(true);
+        if (detail) {
+            row.detail("line one\nline two\nline three");
+        }
+        root.getChildren().add(row);
+        FTextSelection selection = FTextSelection.install(root);
+        new Scene(root, 640, 220);
+        root.applyCss();
+        root.layout();
+        row.setExpanded(detail);
+        root.applyCss();
+        root.layout();
+
+        Label label = (Label) row.lookup(detail ? ".f-status-detail-text" : ".f-status-row-name");
+        Text text = (Text) label.lookup(".text");
+        Point2D start = label.localToScene(2, detail ? 10 : label.getHeight() / 2);
+        Point2D end = label.localToScene(label.getWidth() - 2,
+            detail ? label.getHeight() - 10 : label.getHeight() / 2);
+        root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+        root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+        root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+        assertTrue(selection.selectedText().contains(text.getText()), selection.selectedText());
+
+        List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
+        assertEquals(1, layers.size(), "one label should have one highlight host");
+        double textBoxHeight = text.getBoundsInLocal().getHeight();
+        assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= textBoxHeight - 0.5,
+            "highlight must cover the full LabeledText line box: text=" + textBoxHeight
+                + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
+    }
     /** 选中范围内的文字色不被选区影响。 */
     @Test
     void highlightDoesNotRecolorText() throws Exception {

@@ -13,6 +13,12 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-30 · Agent 活动分项 / detail 选中文字下沉
+
+- [x] 定位：`FTextSelection.labelRun` 把每个 `Label` run 的 `bandHeight` 也设成 `Text("Xg")` 的字体单行高，`clampBand` 再从行盒左上角截平。13px 名称 Label 行盒 18px、单行高 16.5px，底部被削 1.5px；12px Consolas 的 detail 每行行盒 16px、单行高 12px，底部被削 4px，所以 detail 字脚直接贴住蓝底。
+- [x] 修复：`fableui/.../ui/components/FTextSelection.java` 的 `labelRun` 传 `bandHeight=0`，Label 直接使用 `LabeledText.rangeShape` 的完整行盒；`clampBand` 只保留给 TextFlow 的混排行盒（行内代码撑高场景）。`Run.bandHeight` / `clampBand` 注释写明 0 的语义。
+- [x] 回归：`app/.../ui/components/FTextSelectionTest.java` 新增 `labelSelectionKeepsFullLabelLineBox`，分别选中单行工具名与三行 detail，断言高亮高度不小于 `LabeledText` 行盒；`FTextSelectionTest` 12 项、`InlineCodeVerticalAlignTest` 通过。
+- [ ] 真机走查：100 / 125 / 150% 缩放与浅色主题下，工具行名称 / detail 的蓝底上下留白；超长多行 detail 横向滚动时高亮是否仍跟随。
 ## 2026-11-30 · 消息正文支持 GFM 管道表格
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补表格能力（对齐 / 转义 / ≤6 列铺满、>6 列内部横向滚动 / 表头底色 / 单元格进选区）；`design/ui-prototype.html` 与 `design-04-conversation.css` 加 `.md-table` 示例；`.mem/DOC-REVISIONS.md` 留档。

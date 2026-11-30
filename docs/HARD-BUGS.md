@@ -1,5 +1,14 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-082 Agent 活动分项 / detail 的选中蓝底贴住字脚（Label 行盒被按字体单行高截平）
+
+- **类型**：选区高亮几何与 Label 排版行盒不一致。
+- **现象**：用户指出 Agent 活动分项（含展开的 detail）文字看起来靠下；鼠标框选时字脚与蓝色高亮底边重合，detail 多行最明显。
+- **排查过程**：离屏渲染 `FStatusRow`（13px 名称 + 三行 12px Consolas detail）并用真实鼠标事件选中，逐像素量得：名称 Label 行盒 18px，`Text("Xg")` 单行高 16.51px，蓝底高 17px，字脚距底边仅 2px；detail 每行 `rangeShape` 行盒 16px，字体单行高 12px，`clampBand` 每行从顶部截到 12px，底部 4px 被削掉，所以字脚直接贴住蓝底。根因不在字体基线，而在高亮带高度。
+- **根因**：`FTextSelection.labelRun` 把 `Label` 的 `LabeledText` 也当成 TextFlow 行处理，用字体单行高做 `bandHeight`；但 Label 没有混排 span，`rangeShape` 返回的已是完整行盒，再截平只会削掉底部。
+- **解法**：`labelRun` 传 `bandHeight=0`，Label 直接使用 `LabeledText.rangeShape` 完整行盒；`clampBand` 只保留给 TextFlow（行内代码等深下降字体撑高行盒的场景，HB-069）。`Run.bandHeight` / `clampBand` 注释写明 0 表示 Label 不截平。
+- **验证**：`FTextSelectionTest#labelSelectionKeepsFullLabelLineBox` 分别选中单行工具名与三行 detail，断言高亮高度不小于 `LabeledText` 行盒；`FTextSelectionTest` 12 项、`InlineCodeVerticalAlignTest` 通过。离屏复测名称蓝底由 17px 恢复为 18px（上下各 3px），detail 每行恢复 16px 行盒。
+- **教训**：`TextFlow` 的行盒是「混排需要的最大上升 + 最大下降」，需要按正文主字体截平；`Label` 的 `LabeledText` 只有一种字体，行盒就是视觉行盒。同一条截平规则不能跨两种文本容器复用，先问清楚“这个行盒是谁算的”。
 ## HB-081 恢复后 Effort / 权限模式仍回旧值：通知先到导致用户切换没写进会话选择
 
 - **现象**：HB-080 的会话级选择上线后，用户实测恢复 CodeBuddy 会话时 Effort / Permission Mode 仍不是该会话最后的选择；`selection.json` 里 `mode` 长期停在 `default`。

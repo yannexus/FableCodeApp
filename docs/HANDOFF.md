@@ -1,5 +1,13 @@
 # FableCode 交接报告
 
+## Agent 活动分项 / detail 选中文字下沉（2026-11-30）
+
+- 现象：用户指出 Agent 活动分项（含展开的 detail）文字看起来仍靠下；鼠标选中时字脚与蓝色选区底边重合，从左往右选中尤其明显。
+- 根因：`FTextSelection.labelRun` 对 `Label` 里的 `LabeledText` 复用 TextFlow 的 `bandHeight`（`Text("Xg")` 字体单行高），`clampBand` 从行盒左上角截平。Label 行盒不等于字体单行高：13px 名称 Label 行盒 18px / 单行高 16.5px，底部削 1.5px；12px Consolas 三行 detail 每行行盒 16px / 单行高 12px，底部削 4px，导致蓝底紧贴字脚、文字视觉下沉。
+- 修法：`labelRun` 传 `bandHeight=0`，Label 直接使用 `LabeledText.rangeShape` 的完整行盒；`clampBand` 只保留给 TextFlow 的混排行盒（行内代码深下降撑高场景，HB-069 仍有效）。`Run.bandHeight` 与 `clampBand` 注释写明 0 的语义。
+- 验证：`FTextSelectionTest` 新增 `labelSelectionKeepsFullLabelLineBox`，分别选中单行工具名与三行 detail，断言高亮高度不小于 `LabeledText` 行盒；`FTextSelectionTest` 12 项、`InlineCodeVerticalAlignTest` 通过。离屏量得修复前名称蓝底 17px / 文本行盒 18px，修复后蓝底 18px、字脚上下各 3px；detail 每行恢复 16px 行盒，不再每行削 4px。
+- 文档：`docs/UI_DESIGN.md` §6.2；`.mem/DOC-REVISIONS.md`；`docs/HARD-BUGS.md` HB-082；`.agents/TODO.md`；`.mem/2026-11-30.md`。
+- 未覆盖：真机 100 / 125 / 150% 缩放、浅色主题、超长多行 detail 横向滚动时的高亮跟随未走查。
 ## 行内代码与正文的垂直居中（2026-11-30）
 
 - 现象：用户指出正文里的紫色行内代码（文件名、命令、`com.fableui.ui.*` 之类）看起来「只有底部对齐」，没有和中文处在同一条垂直中线上。
