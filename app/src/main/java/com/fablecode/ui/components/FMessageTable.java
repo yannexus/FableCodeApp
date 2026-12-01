@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
+import javafx.scene.Cursor;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
@@ -89,6 +90,8 @@ public class FMessageTable extends VBox {
         box.getStyleClass().add("f-message-table-head");
       }
       box.setAlignment(Pos.CENTER);
+      // 单元格整块可拖选：padding 区域也给出 TEXT 光标，而不是只有文字墨迹上才变。
+      box.setCursor(Cursor.TEXT);
       flow.getStyleClass().add("f-message-table-cell-text");
       flow.setMinWidth(0);
       flow.setMaxWidth(Double.MAX_VALUE);

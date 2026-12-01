@@ -3,19 +3,19 @@ package com.fableui.ui.components;
 import com.fableui.ui.core.FxStrings;
 import com.fableui.ui.theme.FxThemeColors;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
+import javafx.collections.ListChangeListener;
 import javafx.event.EventHandler;
 import javafx.event.EventTarget;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -181,6 +181,10 @@ public final class FTextSelection {
   /** 布局变化后是否需要重画（避免每个脉冲都遍历整棵会话）。 */
   private boolean dirty;
 
+  /** 上一帧实际画出的字符区间；同一位置连续拖动时直接复用，不反复重建 Path。 */
+  private int drawnFrom = -1;
+  private int drawnTo = -1;
+
   /** 宿主上是否已经装过布局监听（用节点属性做标记，避免重复累积）。 */
   private static final String HOST_LISTENER_MARK = "f-text-selection-host-listener";
 
@@ -228,6 +232,14 @@ public final class FTextSelection {
     root.addEventFilter(MouseEvent.MOUSE_CLICKED, this::onMouseClicked);
     root.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, this::onContextMenu);
     root.sceneProperty().addListener((obs, oldScene, newScene) -> bindScene(newScene));
+    if (root instanceof Pane pane) {
+      // 会话历史 / 新消息是后来挂上来的；子节点一变就收集，光标不用等第一次点击。
+      pane.getChildren().addListener((ListChangeListener<Node>) change -> {
+        if (anchor < 0 && focus < 0) {
+          collectRuns();
+        }
+      });
+    }
     if (root.getScene() != null) {
       bindScene(root.getScene());
     }
@@ -300,6 +312,22 @@ public final class FTextSelection {
   }
 
   /**
+   * 选区状态：只含偏移与计数，不含用户文本；用于测试失败信息。
+   *
+   * @return 单行状态
+   */
+  public String debugState() {
+    return "runs=" + runs.size()
+        + " anchor=" + anchor
+        + " focus=" + focus
+        + " layers=" + layers.size()
+        + " drawn=" + drawnFrom + ".." + drawnTo
+        + " pressed=" + pressedOnText
+        + " dragging=" + dragging
+        + " dirty=" + dirty;
+  }
+
+  /**
    * 当前选区文本（没有选区时为空串）。
    *
    * @return 纯文本
@@ -331,6 +359,8 @@ public final class FTextSelection {
       boundScene.removePostLayoutPulseListener(pulseRedraw);
     }
     dirty = false;
+    drawnFrom = -1;
+    drawnTo = -1;
     clearLayers();
   }
 
@@ -343,6 +373,8 @@ public final class FTextSelection {
    */
   public FTextSelection refresh() {
     if (anchor < 0 || focus < 0) {
+      // 没有选区也要收集：流式新增的文字需要立刻挂上 TEXT 光标。
+      collectRuns();
       return this;
     }
     collectRuns();
@@ -353,6 +385,8 @@ public final class FTextSelection {
       focus = Math.min(focus, length);
     }
     dirty = false;
+    drawnFrom = -1;
+    drawnTo = -1;
     drawSelection();
     return this;
   }
@@ -379,6 +413,8 @@ public final class FTextSelection {
     boundScene = scene;
     if (scene != null) {
       scene.addEventFilter(KeyEvent.KEY_PRESSED, sceneKeyFilter);
+      // 新树挂上场景时先收集一次：可选文字立刻拿到 TEXT 光标，不用等第一次点击。
+      collectRuns();
     }
   }
 
@@ -402,6 +438,8 @@ public final class FTextSelection {
     anchor = -1;
     focus = -1;
     clearLayers();
+    drawnFrom = -1;
+    drawnTo = -1;
     pressRun = hit.run();
     pressIndex = hit.run().anchorIndex(hit.index(), event.getSceneX(), event.getSceneY());
     pressX = event.getSceneX();
@@ -585,7 +623,7 @@ public final class FTextSelection {
         run.active = false;
         continue;
       }
-      Bounds bounds = boundsInRoot(run.textNode);
+      Bounds bounds = textBoundsInRoot(run);
       if (bounds == null || bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
         run.active = false;
         continue;
@@ -601,11 +639,8 @@ public final class FTextSelection {
     }
     // 末尾清掉未激活的 run，避免命中测试访问没有 start 的节点。
     runs.removeIf(run -> !run.active);
-    if (runs.isEmpty()) {
-      if (anchor >= 0) {
-        clear();
-      }
-    }
+    // 收集为空可能只是消息正在重建：不要顺手 clear 掉用户选区，
+    // 否则流式 / 重排的一瞬间背景会整个消失；等下一个刷新再重画。
   }
 
   /** 递归收集；忽略标记子树、其它控件与未显示的节点。 */
@@ -617,6 +652,7 @@ public final class FTextSelection {
       return;
     }
     if (node instanceof Label label) {
+      label.setCursor(Cursor.TEXT);
       Run run = labelRun(label);
       if (run != null) {
         out.add(run);
@@ -624,10 +660,12 @@ public final class FTextSelection {
       return;
     }
     if (node instanceof TextFlow flow) {
+      flow.setCursor(Cursor.TEXT);
       collectFlow(flow, out);
       return;
     }
     if (node instanceof Text text) {
+      text.setCursor(Cursor.TEXT);
       out.add(new Run(text, text, null, 0, text, fontLineHeight(text.getFont())));
       return;
     }
@@ -665,6 +703,7 @@ public final class FTextSelection {
     int offset = 0;
     for (Node child : flow.getChildrenUnmodifiable()) {
       if (child instanceof Text text) {
+          text.setCursor(Cursor.TEXT);
         out.add(new Run(text, text, flow, offset, flow, bandHeight));
         offset += text.getText() == null ? 0 : text.getText().length();
         continue;
@@ -742,6 +781,7 @@ public final class FTextSelection {
     }
     Node textNode = label.lookup(".text");
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
+      text.setCursor(Cursor.TEXT);
       // Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；
       // 再按 TextFlow 的正文行高截平会削掉底部，蓝底贴住字脚。
       return new Run(label, text, null, 0, text, 0);
@@ -802,15 +842,28 @@ public final class FTextSelection {
       return null;
     }
     Point2D point = root.sceneToLocal(sceneX, sceneY);
-    List<Run> ordered = new ArrayList<>(runs);
-    ordered.sort((a, b) -> Double.compare(
-        distance(a, point), distance(b, point)));
+
+    // 被滚动容器裁掉的文字（表格横向滚动、代码块纵向滚动）仍然保留完整布局盒。
+    // 如果让它们参与命中，鼠标明明落在下方正文上，焦点却会跳到看不见的上一行，
+    // 表现就是拖选时蓝色背景时有时无。只保留当前点没有被祖先 clip 裁掉的 run。
+    List<Run> ordered = new ArrayList<>();
+    for (Run run : runs) {
+      if (!clippedAt(run)) {
+        ordered.add(run);
+      }
+    }
+    if (ordered.isEmpty()) {
+      return null;
+    }
+    // 先按纵向距离排序：同一行或同一段落内文字优先，行尾右侧留白不能跳到上方的表格。
+    ordered.sort((a, b) -> {
+      int vertical = Double.compare(verticalDistance(a, point), verticalDistance(b, point));
+      return vertical != 0 ? vertical : Double.compare(
+          horizontalDistance(a, point), horizontalDistance(b, point));
+    });
     // 先找真正盖住鼠标的那个 run：同一段落里跨行文本的包围盒会互相重叠，
     // 只按包围盒取最近会把落点算到别的 span 上。
     for (Run run : ordered) {
-      if (distance(run, point) > 0) {
-        break;
-      }
       if (contains(run, sceneX, sceneY)) {
         int index = insertionIndex(run, sceneX, sceneY);
         return new Hit(run, index);
@@ -821,10 +874,82 @@ public final class FTextSelection {
         : new Hit(nearest, insertionIndex(nearest, sceneX, sceneY));
   }
 
+  /** run 的文字行盒是否整段落在某个祖先节点的 clip 之外。 */
+  private boolean clippedAt(Run run) {
+    Bounds runScene = run.bounds == null
+        ? run.textNode.localToScene(run.textNode.getLayoutBounds())
+        : root.localToScene(run.bounds);
+    // Label 的皮肤会给自己加一个裁剪框，但 LabeledText 的行盒本来就在框内；
+    // 代码块 / 工具行靠 Label 自身裁切，不能把它的 clip 当成滚动裁剪处理。
+    Node cursor = run.textNode.getParent();
+    while (cursor != null) {
+      Node clip = cursor.getClip();
+      if (clip != null && !(cursor instanceof Label)
+          && (insideScrollPane(cursor)
+              || cursor.getStyleClass().contains("f-message-table"))) {
+        // clip 节点不在场景图里，clip.localToScene 不会带上被裁节点的位移；
+        // 必须用被裁节点自己的坐标系数场景点。
+        Bounds runLocal = sceneBoundsInLocal(cursor, runScene);
+        Bounds clipBounds = clip.getBoundsInLocal();
+        double overlapX = Math.min(runLocal.getMaxX(), clipBounds.getMaxX())
+            - Math.max(runLocal.getMinX(), clipBounds.getMinX());
+        double overlapY = Math.min(runLocal.getMaxY(), clipBounds.getMaxY())
+            - Math.max(runLocal.getMinY(), clipBounds.getMinY());
+        // 整行被滚出视口：布局盒还留着，但屏幕上一点都看不到，不能参与命中。
+        // 多行 Label 只要还有一行在视口里就保留，否则详情展开动画期间会选不中。
+        if (overlapX < 1 || overlapY < 1) {
+          return true;
+        }
+      }
+      cursor = cursor.getParent();
+    }
+    return false;
+  }
+
+  /** 场景点是否在 run 的滚动裁剪区里（多行文字只算当前点这一行）。 */
+  private boolean visibleAt(Run run, double sceneX, double sceneY) {
+    Node cursor = run.textNode.getParent();
+    while (cursor != null) {
+      Node clip = cursor.getClip();
+      if (clip != null && !(cursor instanceof Label)
+          && (insideScrollPane(cursor)
+              || cursor.getStyleClass().contains("f-message-table"))) {
+        Point2D local = cursor.sceneToLocal(sceneX, sceneY);
+        Bounds bounds = clip.getBoundsInLocal();
+
+        if (local.getX() < bounds.getMinX() - 1 || local.getX() > bounds.getMaxX() + 1
+            || local.getY() < bounds.getMinY() - 1 || local.getY() > bounds.getMaxY() + 1) {
+          return false;
+        }
+      }
+      cursor = cursor.getParent();
+    }
+    return true;
+  }
+
+  /** 把场景坐标里的包围盒换算到指定节点的局部坐标。 */
+  private static Bounds sceneBoundsInLocal(Node node, Bounds sceneBounds) {
+    Point2D min = node.sceneToLocal(sceneBounds.getMinX(), sceneBounds.getMinY());
+    Point2D max = node.sceneToLocal(sceneBounds.getMaxX(), sceneBounds.getMaxY());
+    return new BoundingBox(min.getX(), min.getY(), max.getX() - min.getX(),
+        max.getY() - min.getY());
+  }
+  /** 该节点是否在滚动容器内（滚动视口会裁剪内容，但内容布局盒仍然保留）。 */
+  private static boolean insideScrollPane(Node node) {
+    Node cursor = node;
+    while (cursor != null) {
+      if (cursor instanceof ScrollPane) {
+        return true;
+      }
+      cursor = cursor.getParent();
+    }
+    return false;
+  }
+
   /** 场景坐标是否落在 run 的某个可见文字行盒里。 */
   private boolean contains(Run run, double sceneX, double sceneY) {
     String text = run.text();
-    if (text.isEmpty()) {
+    if (text.isEmpty() || !visibleAt(run, sceneX, sceneY)) {
       return false;
     }
     for (Bounds box : pathBoxes(run.shapeElements(0, text.length()))) {
@@ -857,12 +982,16 @@ public final class FTextSelection {
     return Math.max(0, Math.min(run.text().length(), index));
   }
 
-  /** 点到 run 包围盒的距离（在盒内为 0）。 */
-  private static double distance(Run run, Point2D point) {
+  /** 点到 run 的纵向距离；同一行文字优先于其它块。 */
+  private static double verticalDistance(Run run, Point2D point) {
     Bounds bounds = run.bounds;
-    double dx = axisDistance(point.getX(), bounds.getMinX(), bounds.getMaxX());
-    double dy = axisDistance(point.getY(), bounds.getMinY(), bounds.getMaxY());
-    return dx * dx + dy * dy;
+    return axisDistance(point.getY(), bounds.getMinY(), bounds.getMaxY());
+  }
+
+  /** 点到 run 的横向距离。 */
+  private static double horizontalDistance(Run run, Point2D point) {
+    Bounds bounds = run.bounds;
+    return axisDistance(point.getX(), bounds.getMinX(), bounds.getMaxX());
   }
 
   /** 点到区间的距离（在区间内为 0）。 */
@@ -887,15 +1016,18 @@ public final class FTextSelection {
     }
     int from = Math.min(anchor, focus);
     int to = Math.max(anchor, focus);
-    if (from == to) {
-      clearLayers();
+    if (from == drawnFrom && to == drawnTo && !layers.isEmpty()) {
       return;
     }
-    // 先清掉上一帧：拖动缩小选区时，仍在用的宿主不能残留旧矩形。
-    for (Path layer : layers.values()) {
-      layer.getElements().clear();
+    if (from == to) {
+      clearLayers();
+      drawnFrom = from;
+      drawnTo = to;
+      return;
     }
-    Set<Pane> used = Collections.newSetFromMap(new IdentityHashMap<>());
+    // 先在每个宿主自己的缓冲里拼好整帧，再一次性换进 Path：拖动时不会出现“已清空、
+    // 还没画完”的中间帧，也不会因为同一位置连续拖动而反复闪。
+    Map<Pane, List<PathElement>> next = new IdentityHashMap<>();
     for (Run run : runs) {
       String text = run.text();
       int runStart = run.start;
@@ -909,13 +1041,31 @@ public final class FTextSelection {
       if (host == null) {
         continue;
       }
-      Path layer = layers.computeIfAbsent(host, this::createLayer);
-      used.add(host);
-      appendRange(layer, host, run, start, end);
+      List<PathElement> elements = next.computeIfAbsent(host, key -> new ArrayList<>());
+      appendRange(elements, host, run, start, end);
     }
-    // 不再参与选区的宿主：清掉并摘走图层，别让旧高亮留在屏幕上。
+    next.values().removeIf(List::isEmpty);
+
+    if (next.isEmpty()) {
+      // 流式重建的瞬间可能暂时收集不到 run：保留上一帧，等下个刷新再换，
+      // 不能在这里把背景清掉，否则拖动 / 流式时会闪一下甚至一直空。
+      if (!runs.isEmpty()) {
+        clearLayers();
+        drawnFrom = -1;
+        drawnTo = -1;
+      } else {
+      }
+      return;
+    }
+    Color fill = selectionColor();
+    for (Map.Entry<Pane, List<PathElement>> entry : next.entrySet()) {
+      Path layer = layers.computeIfAbsent(entry.getKey(), this::createLayer);
+      layer.setFill(fill);
+      layer.getElements().setAll(entry.getValue());
+    }
+    // 不再参与选区的宿主：整帧换完后再摘走，旧高亮不会残留。
     layers.entrySet().removeIf(entry -> {
-      if (used.contains(entry.getKey())) {
+      if (next.containsKey(entry.getKey())) {
         return false;
       }
       Path layer = entry.getValue();
@@ -925,6 +1075,9 @@ public final class FTextSelection {
       }
       return true;
     });
+    drawnFrom = from;
+    drawnTo = to;
+    int count = next.values().stream().mapToInt(List::size).sum();
   }
 
   /** 插入宿主的一张贴底高亮图层。 */
@@ -945,29 +1098,28 @@ public final class FTextSelection {
   }
 
   /**
-   * 把一段文字的选区形状追加到宿主图层。
+   * 把一段文字的选区形状换算到宿主坐标，追加到整帧缓冲区。
    *
    * <p>{@link javafx.scene.text.Text#rangeShape(int, int)} 与 {@link TextFlow#getRangeShape}
    * 返回的是各自坐标系里的逐行矩形；这里先按内容规则截平，再统一把顶边上扩
    * {@link #BAND_TOP_INSET}，最后逐个点换算到宿主局部坐标。同一行里的多个 run
    * 使用同一顶边，仍然严丝合缝地拼在一起。</p>
    *
-   * @param layer 宿主图层
+   * @param out   整帧路径缓冲区
    * @param host  宿主
    * @param run   文本 run
    * @param start 段内起始偏移（含）
    * @param end   段内结束偏移（不含）
    */
-  private void appendRange(Path layer, Pane host, Run run, int start, int end) {
+  private void appendRange(List<PathElement> out, Pane host, Run run, int start, int end) {
     PathElement[] elements = run.shapeElements(start, end);
     if (elements == null || elements.length == 0) {
       return;
     }
-    layer.setFill(selectionColor());
     for (PathElement element : padBand(clampBand(elements, run.bandHeight), BAND_TOP_INSET)) {
       PathElement mapped = map(element, run.shapeNode, host);
       if (mapped != null) {
-        layer.getElements().add(mapped);
+        out.add(mapped);
       }
     }
   }
@@ -1242,6 +1394,8 @@ public final class FTextSelection {
   private void redrawOnPulse() {
     if (hasSelection() && dirty) {
       dirty = false;
+      drawnFrom = -1;
+      drawnTo = -1;
       collectRuns();
       drawSelection();
     }
@@ -1394,6 +1548,28 @@ public final class FTextSelection {
   private record Hit(Run run, int index) {
   }
 
+  /** 取 run 在根坐标里的真实文字包围盒；TextFlow 子 span 不能用自己的 localToScene。 */
+  private Bounds textBoundsInRoot(Run run) {
+    if (run.flow == null) {
+      return boundsInRoot(run.textNode);
+    }
+    List<Bounds> boxes = pathBoxes(run.shapeElements(0, run.text().length()));
+    if (boxes.isEmpty()) {
+      return boundsInRoot(run.textNode);
+    }
+    double minX = Double.MAX_VALUE;
+    double minY = Double.MAX_VALUE;
+    double maxX = -Double.MAX_VALUE;
+    double maxY = -Double.MAX_VALUE;
+    for (Bounds box : boxes) {
+      minX = Math.min(minX, box.getMinX());
+      minY = Math.min(minY, box.getMinY());
+      maxX = Math.max(maxX, box.getMaxX());
+      maxY = Math.max(maxY, box.getMaxY());
+    }
+    return root.sceneToLocal(run.shapeNode.localToScene(
+        new BoundingBox(minX, minY, maxX - minX, maxY - minY)));
+  }
   /** 取节点在根坐标里的包围盒。 */
   private Bounds boundsInRoot(Node node) {
     Bounds local = node.getBoundsInLocal();

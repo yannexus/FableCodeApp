@@ -6,6 +6,7 @@ import com.fableui.ui.components.FStatusRow;
 import com.fableui.ui.components.FSystemNote;
 import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.components.PopoverItem;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -15,6 +16,7 @@ import javafx.application.Platform;
 import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -25,6 +27,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -35,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -377,6 +381,78 @@ class FTextSelectionTest {
             assertUniformTopInset(text, layers.getFirst());
         });
     }
+    /** 拖动过程中每一帧都必须有背景；流式重建短暂没有 run 时也不能把上一帧清掉。 */
+    @Test
+    void selectionFramesStayVisibleAcrossDragAndTransientRebuild() throws Exception {
+        fx(() -> {
+            FMessageBody body = new FMessageBody().paragraph("正文很长，需要在窄宽度里自动换行，拖动选择时背景必须每一帧都在。");
+            VBox root = new VBox(body);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 260, 300);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+            TextFlow flow = (TextFlow) root.lookup(".f-message-paragraph");
+            Point2D start = flow.localToScene(1, 7);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            for (double y : new double[] {7, flow.getHeight() / 2, flow.getHeight() - 4}) {
+                Point2D end = flow.localToScene(flow.getWidth() - 1, y);
+                root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+                assertTrue(selection.hasSelection(), "drag should keep a selection at y=" + y);
+                assertHighlightNonEmpty(root, "drag y=" + y);
+            }
+            root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, start.getX(), start.getY()));
+
+            // 模拟流式重建：内容节点短暂被移除，收集不到 run。
+            List<Node> children = List.copyOf(flow.getChildren());
+            flow.getChildren().clear();
+            selection.refresh();
+            assertHighlightNonEmpty(root, "transient rebuild");
+            flow.getChildren().setAll(children);
+            selection.refresh();
+            assertHighlightNonEmpty(root, "after restore");
+        });
+    }
+
+    private static void assertHighlightNonEmpty(VBox root, String phase) {
+        List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
+        assertFalse(layers.isEmpty(), "selection background missing during " + phase);
+        assertTrue(layers.stream().anyMatch(node -> node instanceof javafx.scene.shape.Path path
+            && !path.getElements().isEmpty()), "selection path empty during " + phase);
+    }
+
+    /** 可选文字和单元格都要给出 TEXT 光标，不能等第一次点击后才变。 */
+    @Test
+    void selectableTextUsesTextCursor() throws Exception {
+        fx(() -> {
+            FMessageBody body = new FMessageBody()
+                .paragraph("正文 copy")
+                .table(List.of(List.of(FMessageBody.Inline.text("Name"))),
+                    List.of(List.of(List.of(FMessageBody.Inline.text("Alpha")))),
+                    List.of(javafx.scene.text.TextAlignment.LEFT));
+            VBox root = new VBox(body);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 600, 260);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+            selection.refresh();
+
+            assertSame(Cursor.TEXT, body.getCursor(), "message body blank area must use TEXT");
+            TextFlow paragraph = (TextFlow) root.lookup(".f-message-paragraph");
+            Text span = (Text) paragraph.getChildren().getFirst();
+            assertSame(Cursor.TEXT, paragraph.getCursor());
+            assertSame(Cursor.TEXT, span.getCursor());
+            StackPane cell = (StackPane) root.lookup(".f-message-table-cell");
+            assertSame(Cursor.TEXT, cell.getCursor());
+        });
+    }
     /** 代码正文 Label 与其它容器共用统一顶边，不能贴住文字上沿。 */
     @Test
     void codeBlockSelectionLeavesTopGap() throws Exception {
@@ -590,6 +666,281 @@ class FTextSelectionTest {
         });
     }
 
+    /** 消息在场景挂载之后才追加时，也要立刻拿到 TEXT 光标，不能等第一次点击。 */
+    @Test
+    void childrenAppendedAfterSceneAttachGetTextCursor() throws Exception {
+        fx(() -> {
+            VBox root = new VBox();
+            FTextSelection selection = FTextSelection.install(root);
+            new Scene(root, 600, 200);
+            FMessageBody body = new FMessageBody().paragraph("后到的正文");
+            root.getChildren().add(body);
+
+            assertSame(Cursor.TEXT, body.getCursor());
+            TextFlow paragraph = (TextFlow) body.getChildren().getFirst();
+            assertSame(Cursor.TEXT, paragraph.getCursor());
+            assertSame(Cursor.TEXT, paragraph.getChildren().getFirst().getCursor());
+        });
+    }
+
+    /** 表格后的正文拖到行尾空白处时，不能跳到表格里，背景要连续。 */
+    @Test
+    void paragraphAfterTableKeepsSelectionWhenPointerPassesLineEnd() throws Exception {
+        fx(() -> {
+            String trailing = "如果这边能横向滚动/看到完整列，就对应 App 里的滚动行为；"
+                + "如果这边截断了，说明是聊天窗口自身的宽度限制，不影响 App 内的表格滚动实现。";
+            FMessageBody body = new FMessageBody();
+            body.paragraph("下面这张是 9 列的超宽表，在 App 里会触发表格内横向滚动：");
+            body.table(
+                List.of(
+                    List.of(FMessageBody.Inline.text("ID")),
+                    List.of(FMessageBody.Inline.text("File")),
+                    List.of(FMessageBody.Inline.text("Change")),
+                    List.of(FMessageBody.Inline.text("Type")),
+                    List.of(FMessageBody.Inline.text("Status")),
+                    List.of(FMessageBody.Inline.text("Owner")),
+                    List.of(FMessageBody.Inline.text("Lines")),
+                    List.of(FMessageBody.Inline.text("Reviewed")),
+                    List.of(FMessageBody.Inline.text("Notes"))),
+                List.of(List.of(
+                    List.of(FMessageBody.Inline.text("1")),
+                    List.of(FMessageBody.Inline.text("com/fablecode/acp/AcpClient.java")),
+                    List.of(FMessageBody.Inline.text("Ignore repeated cancel requests")),
+                    List.of(FMessageBody.Inline.text("refactor")),
+                    List.of(FMessageBody.Inline.text("done")),
+                    List.of(FMessageBody.Inline.text("@yan")),
+                    List.of(FMessageBody.Inline.text("+18")),
+                    List.of(FMessageBody.Inline.text("yes")),
+                    List.of(FMessageBody.Inline.text("first pass")))),
+                List.of(javafx.scene.text.TextAlignment.LEFT,
+                    javafx.scene.text.TextAlignment.LEFT,
+                    javafx.scene.text.TextAlignment.LEFT,
+                    javafx.scene.text.TextAlignment.LEFT,
+                    javafx.scene.text.TextAlignment.CENTER,
+                    javafx.scene.text.TextAlignment.LEFT,
+                    javafx.scene.text.TextAlignment.RIGHT,
+                    javafx.scene.text.TextAlignment.CENTER,
+                    javafx.scene.text.TextAlignment.LEFT));
+            body.paragraph(trailing);
+            VBox root = new VBox(body);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 792, 600);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            TextFlow target = (TextFlow) body.getChildren().getLast();
+            Point2D start = target.localToScene(1, 7);
+            for (double y = 1; y < target.getHeight(); y += 4) {
+                root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+                for (double x = 20; x < target.getWidth(); x += 16) {
+                    Point2D end = target.localToScene(x, y);
+                    root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+                    assertTrue(selection.hasSelection(), "drag should keep a selection at x=" + x
+                        + " y=" + y + " target=" + target.getLayoutBounds()
+                        + " state=" + selection.debugState());
+                    assertHighlightNonEmpty(root, "drag x=" + x + " y=" + y);
+                    String selected = selection.selectedText();
+                    assertFalse(selected.isEmpty(), "selection must not be empty at x=" + x
+                        + " y=" + y + ": " + selection.debugState());
+                    assertFalse(selected.contains("first pass"),
+                        "selection must not jump into the table above at x=" + x + " y=" + y
+                            + ": " + selected);
+                    if (x > 80) {
+                        assertTrue(selected.contains("如果"),
+                            "selection must stay in the trailing paragraph at x=" + x + " y=" + y
+                                + ": " + selected);
+                    }
+                }
+            }
+            Point2D end = target.localToScene(target.getWidth() - 1, 7);
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            assertFalse(selection.selectedText().contains("first pass"),
+                "selection must not jump into the table at the very end of the line: "
+                    + selection.selectedText());
+        });
+    }
+
+    /** 旧版固定高度的表格裁掉底部行后，表格下方正文不能被隐藏行抢走命中。 */
+    @Test
+    void legacyFixedHeightTableDoesNotStealParagraphBelow() throws Exception {
+        fx(() -> {
+            List<List<FMessageBody.Inline>> header = new ArrayList<>();
+            for (String name : List.of("ID", "File", "Change", "Type", "Status", "Owner", "Lines",
+                "Reviewed", "Notes")) {
+                header.add(List.of(FMessageBody.Inline.text(name)));
+            }
+            List<List<List<FMessageBody.Inline>>> rows = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                List<List<FMessageBody.Inline>> row = new ArrayList<>();
+                row.add(List.of(FMessageBody.Inline.text(String.valueOf(i + 1))));
+                row.add(List.of(FMessageBody.Inline.text(
+                    "com/fablecode/acp/VeryLongFileNameNumber" + i + ".java")));
+                row.add(List.of(FMessageBody.Inline.text("修改说明 " + i)));
+                row.add(List.of(FMessageBody.Inline.text("refactor")));
+                row.add(List.of(FMessageBody.Inline.text("done")));
+                row.add(List.of(FMessageBody.Inline.text("@yan")));
+                row.add(List.of(FMessageBody.Inline.text("+18")));
+                row.add(List.of(FMessageBody.Inline.text("yes")));
+                row.add(List.of(FMessageBody.Inline.text("隐藏行" + i)));
+                rows.add(row);
+            }
+            FMessageBody body = new FMessageBody();
+            body.table(header, rows, List.of(javafx.scene.text.TextAlignment.LEFT,
+                javafx.scene.text.TextAlignment.LEFT,
+                javafx.scene.text.TextAlignment.LEFT,
+                javafx.scene.text.TextAlignment.LEFT,
+                javafx.scene.text.TextAlignment.CENTER,
+                javafx.scene.text.TextAlignment.LEFT,
+                javafx.scene.text.TextAlignment.RIGHT,
+                javafx.scene.text.TextAlignment.CENTER,
+                javafx.scene.text.TextAlignment.LEFT));
+            body.paragraph("表格下方正文：如果这边能横向滚动，就对应 App 里的滚动行为。");
+            VBox root = new VBox(body);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 792, 600);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            // 复刻旧版：表格高度被固定，底部行被裁剪，但布局盒仍压在下方正文上。
+            FMessageTable table = (FMessageTable) body.getChildren().getFirst();
+            table.setMinHeight(80);
+            table.setPrefHeight(80);
+            table.setMaxHeight(80);
+            root.applyCss();
+            root.layout();
+
+            TextFlow paragraph = (TextFlow) body.getChildren().getLast();
+
+            Point2D start = paragraph.localToScene(1, 7);
+            Point2D end = paragraph.localToScene(paragraph.getWidth() - 1, 7);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            String selected = selection.selectedText();
+
+            assertTrue(selected.contains("表格下方正文"),
+                "fixed-height table must not steal the hit: " + selected + " " + selection.debugState());
+            assertFalse(selected.contains("隐藏行"),
+                "clipped table rows must not be selectable: " + selected);
+        });
+    }
+    /** 滚动容器里被裁掉的文字不能抢走下方正文的命中。 */
+    @Test
+    void clippedTextCannotStealHitBelowScrollableBlock() throws Exception {
+        fx(() -> {
+            VBox hidden = new VBox(
+                new TextFlow(new Text("隐藏行一")),
+                new TextFlow(new Text("隐藏行二")),
+                new TextFlow(new Text("隐藏表格内容隐藏表格内容")));
+            javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(hidden);
+            scroll.setFitToWidth(true);
+            scroll.setFitToHeight(false);
+            scroll.setVbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
+            scroll.setHbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
+            scroll.setPrefViewportWidth(360);
+            scroll.setPrefViewportHeight(24);
+            scroll.setMinHeight(24);
+            scroll.setPrefHeight(24);
+            scroll.setMaxHeight(24);
+
+            FMessageBody body = new FMessageBody().paragraph("可见段落");
+            VBox root = new VBox(scroll, body);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 420, 160);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            TextFlow paragraph = (TextFlow) body.getChildren().getFirst();
+            Point2D start = paragraph.localToScene(1, 7);
+            Point2D end = paragraph.localToScene(paragraph.getWidth() - 1, 7);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            assertTrue(selection.hasSelection(), selection.debugState());
+            assertTrue(selection.selectedText().contains("可见段落"),
+                "clipped text must not steal the hit: " + selection.selectedText());
+            assertFalse(selection.selectedText().contains("隐藏"),
+                "clipped text must not be selectable: " + selection.selectedText());
+        });
+    }
+
+    /** 代码块、表格、状态行嵌在会话主滚动里时仍能正常拖选。 */
+    @Test
+    void nestedScrollersKeepSelectionWorking() throws Exception {
+        fx(() -> {
+            FCodeBlock code = FCodeBlock.of("java", "code line one\ncode line two");
+            FMessageTable table = new FMessageTable(
+                List.of(List.of(FMessageBody.Inline.text("Name")),
+                    List.of(FMessageBody.Inline.text("Value"))),
+                List.of(List.of(
+                    List.of(FMessageBody.Inline.text("Alpha")),
+                    List.of(FMessageBody.Inline.text("1")))),
+                List.of(javafx.scene.text.TextAlignment.LEFT,
+                    javafx.scene.text.TextAlignment.LEFT));
+            FStatusRow row = FStatusRow.of("读取文件").argument("docs/UI_DESIGN.md").compact();
+            row.detail("detail line one\ndetail line two");
+            VBox content = new VBox(10, code, table, row);
+            content.setPrefHeight(600);
+            javafx.scene.control.ScrollPane outer = new javafx.scene.control.ScrollPane(content);
+            outer.setFitToWidth(true);
+            outer.setPrefViewportHeight(300);
+            FTextSelection selection = FTextSelection.install(content);
+            Scene scene = new Scene(outer, 640, 300);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            outer.applyCss();
+            outer.layout();
+            content.applyCss();
+            content.layout();
+            row.setExpanded(true);
+            outer.applyCss();
+            outer.layout();
+            content.applyCss();
+            content.layout();
+
+            Label codeLabel = (Label) code.lookup(".f-code-text");
+            Text codeText = (Text) codeLabel.lookup(".text");
+            dragWithin(content, codeText, codeText.getLayoutBounds().getWidth() - 1, 2);
+            assertTrue(selection.selectedText().contains("code line one"),
+                "code block inside scroll must stay selectable: " + selection.selectedText());
+
+            selection.clear();
+            TextFlow cell = table.lookupAll(".f-message-table-cell-text").stream()
+                .map(node -> (TextFlow) node)
+                .filter(candidate -> ((Text) candidate.getChildren().getFirst()).getText().equals("Alpha"))
+                .findFirst().orElseThrow();
+            dragWithin(content, cell, cell.getWidth() - 1, 7);
+            assertTrue(selection.selectedText().contains("Alpha"),
+                "table cell inside scroll must stay selectable: " + selection.selectedText());
+
+            selection.clear();
+            Label detail = (Label) row.lookup(".f-status-detail-text");
+            dragWithin(content, detail, detail.getWidth() - 2, detail.getHeight() - 10);
+            assertTrue(selection.selectedText().contains("detail line one"),
+                "status detail inside scroll must stay selectable: " + selection.selectedText());
+        });
+    }
+
+    /** 在根节点上从 (1, 中点) 拖到给定局部坐标。 */
+    private static void dragWithin(Node root, Node target, double endX, double endY) {
+        Point2D start = target.localToScene(1, 2);
+        Point2D end = target.localToScene(endX, endY);
+        root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+        root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+        root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+    }
     /** 测试夹具。 */
     private record Fixture(VBox root, Scene scene, FTextSelection selection,
                            FMessage message, FCodeBlock code, FSystemNote note) {

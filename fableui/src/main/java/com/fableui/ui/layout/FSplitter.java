@@ -460,7 +460,10 @@ public final class FSplitter extends Region {
     pseudoClassStateChanged(DRAGGING, false);
     Scene scene = getScene();
     if (scene != null) {
-      scene.setCursor(previousSceneCursor == null ? Cursor.DEFAULT : previousSceneCursor);
+      // 必须恢复成 null（交还给节点自己的 cursor），不能恢复成 DEFAULT：
+      // 场景级 DEFAULT 会一直压住可选文字的 TEXT，整个应用只剩箭头。
+      scene.setCursor(previousSceneCursor);
+      previousSceneCursor = null;
       if (escapeFilter != null) {
         scene.removeEventFilter(KeyEvent.KEY_PRESSED, escapeFilter);
         escapeFilter = null;

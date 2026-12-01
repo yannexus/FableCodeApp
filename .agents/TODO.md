@@ -13,6 +13,14 @@
 
 状态图例：`[ ]` 待办 · `[x]` 已完成 · `[~]` 进行中
 
+## 2026-11-30 · 会话选区光标 + 拖选背景闪烁
+
+- [x] 光标：`fableui/.../ui/components/FTextSelection.java` 的 `collect` / `collectFlow` / `labelRun` 给 `TextFlow`、`Text`、`Label`、`LabeledText` 统一设 `Cursor.TEXT`；`bindScene` / 无选区 `refresh()` 立即 `collectRuns()`。`app/.../ui/components/FMessageTable.java` 的 `Cell.box` 与 `FMessageBody.java` 的正文容器设 `Cursor.TEXT`；`TextFlow` / `Text` / `Label` / 表格 `Cell.box` / `FMessageBody` 打开 `pickOnBounds`。`fableui/.../ui/layout/FSplitter.java` 的 `finishDrag` 恢复场景光标原值（通常 `null`），不能恢复 `Cursor.DEFAULT` 压住节点光标。
+- [x] 帧稳定：`FTextSelection.appendRange` 改为只写 `List<PathElement>`；`drawSelection` 用 `Map<Pane, List<PathElement>>` 拼整帧后逐宿主 `setAll`；记录 `drawnFrom / drawnTo` 复用同区间；`next` 与 `runs` 同时为空时保留上一帧；`collectRuns` 收集为空不再 `clear()`。
+- [x] 测试：`app/.../FTextSelectionTest.java` 新增 `selectableTextUsesTextCursor` 与 `selectionFramesStayVisibleAcrossDragAndTransientRebuild`；全量 619 项通过；`FSplitterCursorTest` 2 项覆盖拖完分隔条后 `Scene.getCursor()==null` 与显式光标恢复。
+- [ ] 真机验收：重启应用，在九列表格下方段落拖选确认光标为 `TEXT`、全程无闪 / 无漏画；真机 100 / 125 / 150% 缩放与浅色主题未覆盖。
+- [ ] 提交：6 个文件（4 个源文件 + 2 个测试）仍为工作区修改，尚未提交 / 推送（HEAD `3f8bc7a`）。
+
 ## 2026-11-30 · 会话表格文字垂直居中 + 单字体 TextFlow 选区高亮
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §6.2 补「单元格外层 `StackPane` 承担 padding / 底色 / 边框、内层 `TextFlow` 只排版并由外层居中」与「所有选区共用一条顶边规则：顶边 = 行盒顶边 − 2px；单字体 TextFlow 与 Label 不截平」；`.mem/DOC-REVISIONS.md` 留档。

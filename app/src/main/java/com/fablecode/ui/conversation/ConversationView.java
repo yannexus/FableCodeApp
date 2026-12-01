@@ -20,6 +20,7 @@ import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
@@ -231,6 +232,9 @@ public final class ConversationView extends StackPane {
     getStyleClass().add("fx-conversation");
 
     thread.getStyleClass().add("fx-thread");
+    // 会话列本身就是可选文本面：行尾留白、段落间隙也应是 I 形光标，
+    // 不能落到 VBox 背景又变回箭头；按钮 / 输入框仍保留各自光标。
+    thread.setCursor(Cursor.TEXT);
     thread.setFillWidth(true);
     thread.setAlignment(Pos.TOP_LEFT);
     selection = FTextSelection.install(thread)

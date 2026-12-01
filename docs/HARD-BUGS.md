@@ -1,5 +1,17 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-085 会话可选文字仍是箭头光标，拖动选区的蓝色背景闪 / 偶尔不出现
+
+- **类型**：可选区域缺少光标语义；选区高亮每帧先清空、再逐元素重建。
+- **现象**：用户上传九列表格 + 下方段落截图，红圈段落拖选时鼠标仍是箭头；部分内容拖动选中时蓝底会闪，有时干脆不出现。
+- **根因**：(1) 选区只收集 `Text` / `Label`，从未给可选节点设光标，JavaFX 默认箭头；(2) `drawSelection` 每帧先对全部图层 `getElements().clear()`，再逐个 run `add`，拖动连续事件下存在“已清空、尚未画完”的中间帧；(3) 同一字符区间在连续拖动事件里反复重建 `Path`；(4) 流式 / 重排瞬间 `collectRuns` 收集为空时直接 `clear()`，会把选区与背景整个摘掉；(5) `FMessageBody` 原先没有兜底 `TEXT`：段落 `TextFlow` 宽度只覆盖文字本身，行尾留白落到正文容器时仍取容器的箭头（`Region` 的 `pickOnBounds` 默认是 `true`，问题不在命中，而在父容器自身没有文本光标）；(6) `FSplitter` 拖完后把 `scene.setCursor` 恢复成 `Cursor.DEFAULT`，场景级光标会压住所有子节点，之后整个应用都只剩箭头。
+- **解法**：`FTextSelection` 在 `collect` / `collectFlow` / `labelRun` 给 `TextFlow`、`Text`、`Label`、`LabeledText` 统一 `Cursor.TEXT`，`bindScene` 与无选区 `refresh()` 立即 `collectRuns()`；`FMessageTable.Cell` 给外层 `StackPane` 也设 `TEXT`，覆盖单元格 padding。高亮改为整帧缓冲：`appendRange` 只写 `List<PathElement>`，`drawSelection` 用 `Map<Pane, List<PathElement>>` 拼完整帧后逐宿主 `setAll` 原子替换；记录 `drawnFrom / drawnTo`，同一区间直接复用；`next` 为空且 `runs` 也为空（流式重建瞬间）时保留上一帧；`collectRuns` 收集为空不再 `clear()`。`FMessageBody` 自身设 `Cursor.TEXT` 兜底段落之间与行尾留白；控件（代码 Copy、表格滚动条）保留自己的光标。另修 `FSplitter.finishDrag`：恢复 `previousSceneCursor`（通常为 `null`）而不是 `Cursor.DEFAULT`，把光标选择权交还给节点。
+- **验证**：`FTextSelectionTest#selectableTextUsesTextCursor` 断言段落 `TextFlow`、内部 `Text`、表格单元格 `StackPane` 的 cursor 均为 `Cursor.TEXT`；`#selectionFramesStayVisibleAcrossDragAndTransientRebuild` 在窄段落逐段拖动并在临时清空 `TextFlow` 子节点后刷新，断言每个阶段都有非空高亮 Path；同一测试断言 `FMessageBody` 的 cursor 也是 `TEXT`，覆盖段落行尾留白。新增 `FSplitterCursorTest` 2 项：拖完分隔条后 `Scene.getCursor()` 必须为 `null`，若原本有显式光标则恢复原值、不能强制 `DEFAULT`。定向 4 类测试通过；全量 619 项、0 失败，详见 `docs/HANDOFF.md`。
+- **补充根因（2026-12-01）**：滚动容器（表格横向滚动、代码块纵向滚动）里被裁掉的文字仍保留完整布局盒并参与 `hit()`。鼠标落在下方正文时，最近 run 可能是表格里已看不见的一行，`focus` 跳回 `anchor` 之前，选区退化成零宽 / 反向，背景就消失；鼠标再移动回来又重新出现。日志样本 `anchor=36162`，x 只移动 5px，`focus` 从 36222 突跳到 36138，即段落前约 24 字符的表格内容。
+- **补充解法**：`hit()` 先剔除整个行盒都落在滚动容器 clip 之外的 run；`contains()` 再按鼠标点判断当前行是否在 clip 内。裁剪判断只认滚动容器与 `f-message-table` 的 clip，并跳过 `Label` 自身皮肤裁剪。排查中发现 `TextFlow` 子 span 的 `textNode.localToScene` 并不可靠（所有 span 都会落在单元格原点），改为用 `flow.getRangeShape` 的逐行矩形并集算真实包围盒，否则裁剪过滤对表格行完全失效。命中排序也改为先比纵向距离、再比横向距离：鼠标拖到段落行尾右侧留白时，不能因为上方表格的水平距离更近而把 `focus` 跳回表格。固定高度表格的真实复现用例抓到了这两个问题。
+- **补充验证**：`legacyFixedHeightTableDoesNotStealParagraphBelow` 把九列表格高度压到 80px，复刻旧版固定高度渲染，表格下方正文拖到行尾时必须只选中正文、不能包含被裁的 `隐藏行`；`clippedTextCannotStealHitBelowScrollableBlock` 修复前失败、修复后通过；`paragraphAfterTableKeepsSelectionWhenPointerPassesLineEnd` 逐点扫段落宽度拖动，断言选区不跳进表格。新增嵌套滚动真实组件用例 `nestedScrollersKeepSelectionWorking`：外层会话 ScrollPane 内嵌代码块、表格、状态行 detail，三处都必须能按落点选中。该用例先抓到 `clip` 节点不在场景图里、`clip.localToScene/sceneToLocal` 不携带被裁节点位移，导致可见单元格被误判为裁掉；裁剪判断改用被裁节点自己的坐标系后通过。全量 626 项、0 失败（app 541 / FableUI 85，5 跳过），BUILD SUCCESS。
+- **教训**：绘制层不能先销毁旧帧再重建新帧；所有“整帧替换”的 UI 状态都先拼后换。收集不到源数据往往只是重建中的瞬态，不能把它当成“用户取消选区”的信号。
+
 ## HB-084 单字体 TextFlow 的选区高亮被当成行内代码截平，蓝底削掉字脚
 
 - **类型**：选区高亮带高度按「混排行内代码」处理，误伤了单字体 TextFlow。

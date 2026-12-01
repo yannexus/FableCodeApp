@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javafx.geometry.Insets;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
@@ -128,6 +129,8 @@ public class FMessageBody extends VBox {
    */
   public FMessageBody() {
     getStyleClass().add("f-message-body");
+    // 段落之间的空白 / 行尾留白也属于可选区域；控件（代码 Copy、表格滚动条）保留自己的光标。
+    setCursor(Cursor.TEXT);
     setSpacing(0);
   }
 

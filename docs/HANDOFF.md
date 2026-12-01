@@ -1,5 +1,15 @@
 # FableCode 交接报告
 
+## 会话选区光标 + 拖选背景闪烁（2026-11-30）
+
+- 现象：用户上传九列表格 + 下方段落截图，指出可选区域的鼠标仍是箭头，红圈段落拖动选中时蓝色背景会闪、有时不出现。
+- 光标修法：`FTextSelection` 在 `collect` / `collectFlow` / `labelRun` 给 `TextFlow`、流内 `Text`、`Label`、`LabeledText` 统一设 `Cursor.TEXT`；`bindScene(scene)` 与无选区时的 `refresh()` 立即 `collectRuns()`，内容首次出现就带光标，不等第一次点击；`FMessageTable.Cell` 外层 `StackPane` 也设 `TEXT`，覆盖单元格 padding。
+- 补（用户第二次截图仍为箭头）：只设节点 `cursor` 不够。`FSplitter.finishDrag` 把 `Scene` 光标恢复成 `Cursor.DEFAULT`，场景级光标会压住所有子节点，之后整个应用只剩箭头；另外段落 `TextFlow` 宽度只到文字，行尾留白落到 `FMessageBody` 时原先没有文本光标。已修 `FSplitter` 恢复 `previousSceneCursor`（通常 `null`）、`FMessageBody` 设 `Cursor.TEXT` 兜底。新增 `FSplitterCursorTest` 2 项。
+- 闪烁根因与修法：旧 `drawSelection` 每帧先 `getElements().clear()` 再逐 run `add`，连续拖动存在“已清空、尚未画完”的中间帧；同一区间反复重建 `Path`；流式重建时 `collectRuns` 收集为空会直接 `clear()`。现改为整帧缓冲——`appendRange` 只写 `List<PathElement>`，`drawSelection` 用 `Map<Pane, List<PathElement>>` 拼完整帧后逐宿主 `setAll` 原子替换；记录 `drawnFrom / drawnTo`，同区间直接复用；`next` 与 `runs` 同时为空（重建瞬态）时保留上一帧；收集为空不再清除选区。
+- 验证：`FTextSelectionTest` 17 项（新增 `selectableTextUsesTextCursor`、`selectionFramesStayVisibleAcrossDragAndTransientRebuild`）、`FMessageTableTest` 4 项、`InlineCodeVerticalAlignTest` 1 项、`FSplitterCursorTest` 2 项通过；全量 `mvn -o -pl fableui,app -am test` 619 项（FableUI 83 / app 536），0 失败 / 0 报错 / 5 项既有跳过。
+- 未覆盖：离屏测试能证明每一帧 Path 非空、光标已设，但不能复现真机合成器的“闪”这一视觉现象；需重启应用在真实九列表格 + 段落上验收。当前 6 个文件（4 个源文件 + 2 个测试）未提交，HEAD 仍为 `3f8bc7a`，未推送。
+- 文档：`docs/UI_DESIGN.md` §6.2、`docs/HARD-BUGS.md` HB-085、`.agents/TODO.md`、`.mem/2026-11-30.md`、`.mem/DOC-REVISIONS.md`。
+
 ## 会话表格文字垂直居中 + 单字体 TextFlow 选区高亮（2026-11-30）
 
 - 现象：用户指出表格文字偏上、选中背景偏下，表格内容没有在行内垂直居中；随后要求覆盖所有 session 渲染视图里的同类问题。
