@@ -1016,6 +1016,15 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 把外部文件加入待发送附件：复用附件按钮 / 拖拽 / 剪贴板同一套校验。
+   *
+   * @param paths 文件路径
+   */
+  public void attachFiles(List<Path> paths) {
+    addPaths(paths);
+  }
+
+  /**
    * 预览专用：直接放入待发送文件，验证 chip 尺寸与删除角标。
    *
    * @param files 文件引用列表

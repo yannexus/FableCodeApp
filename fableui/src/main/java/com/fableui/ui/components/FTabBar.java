@@ -1012,6 +1012,9 @@ public final class FTabBar extends Region {
     /** 是否激活。 */
     private boolean active;
 
+    /** 本次手势是否从关闭按钮开始（不依赖 target / pickResult / isPressed 的时序）。 */
+    private boolean closePressActive;
+
     /**
      * 构造。
      *
@@ -1048,12 +1051,23 @@ public final class FTabBar extends Region {
       close.setOpacity(0);
       close.setMouseTransparent(true);
       close.setOnAction(event -> FTabBar.this.removeTab(item.id()));
+      // 关闭按钮自己记录手势起点：真实鼠标事件经过皮肤后 target / pickResult 都可能失真，
+      // 但关闭按钮一定是事件派发链上的一环，这里置位最可靠。父级页签按压判断直接读它。
+      close.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+        if (event.getButton() == MouseButton.PRIMARY) {
+          closePressActive = true;
+        }
+      });
+      close.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> closePressActive = false);
+      close.addEventFilter(MouseEvent.MOUSE_EXITED, event -> closePressActive = false);
 
       getChildren().addAll(iconBox, label, close);
 
       // 页签也是可点击行：补按下态（与 10-interactions.css 对应）。
       // 关闭按钮自己有点击反馈，点它时整枚页签不能跟着进入 :pressed。
-      FRows.install(this, event -> !isInside(event.getTarget(), close));
+      // 真实鼠标事件可能因按钮皮肤 / 事件重定向而把 target 报成页签；pickResult 仍指向关闭子树，
+      // close.isPressed() 也已在按钮按下时置位，三者任一命中都算关闭手势。
+      FRows.install(this, event -> !isCloseGesture(event));
 
       titleListener = (observable, oldValue, newValue) -> label.setText(newValue);
       iconListener = (observable, oldValue, newValue) -> updateIcon();
@@ -1069,7 +1083,7 @@ public final class FTabBar extends Region {
       hoverProperty().addListener((observable, oldValue, newValue) -> updateCloseVisibility());
       setOnMousePressed(event -> {
         requestFocus();
-        if (event.getButton() == MouseButton.PRIMARY && !isInside(event.getTarget(), close)) {
+        if (event.getButton() == MouseButton.PRIMARY && !isCloseGesture(event)) {
           select(item.id());
           beginTabPress(item.id(), event, this);
         }
@@ -1200,6 +1214,34 @@ public final class FTabBar extends Region {
       if (icon != null && icon.getParent() == iconBox) {
         iconBox.getChildren().remove(icon);
       }
+    }
+
+    /**
+     * 判断一次按下是否落在关闭按钮上。
+     *
+     * <p>真实鼠标事件经过 Button 皮肤后，target 可能被重定向到页签本身，{@code close.isPressed()}
+     * 的置位时序也不可靠。这里用四重来源：关闭按钮自身过滤器维护的 {@code closePressActive}、
+     * {@code close.isPressed()}、按下点落在可见关闭按钮的几何范围、target / pickResult 是否在关闭子树。
+     * 任一命中都按关闭手势处理，页签不选中、不进入 :pressed。</p>
+     *
+     * @param event 鼠标按下事件
+     * @return true 表示应交给关闭按钮
+     */
+    private boolean isCloseGesture(MouseEvent event) {
+      if (closePressActive || close.isPressed()) {
+        return true;
+      }
+      // 几何兜底：无论 target / pickResult 被皮肤重定向到哪，只要按下点落在可点击的关闭按钮内，
+      // 就按关闭手势处理。仅在按钮可见且未 mouseTransparent 时生效，避免隐藏按钮抢走页签点击。
+      if (close.isVisible() && !close.isMouseTransparent() && close.getScene() != null) {
+        Point2D local = close.sceneToLocal(event.getSceneX(), event.getSceneY());
+        if (local != null && close.contains(local)) {
+          return true;
+        }
+      }
+      Node picked = event.getPickResult() == null
+          ? null : event.getPickResult().getIntersectedNode();
+      return isInside(event.getTarget(), close) || isInside(picked, close);
     }
 
     /**

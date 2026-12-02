@@ -1131,6 +1131,59 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 在系统资源管理器中打开工作区内的文件 / 目录；文件显示其所在目录。
+   *
+   * @param path 树内相对路径
+   */
+  private void revealWorkspacePath(String path) {
+    Path target = resolveWorkspacePath(path);
+    if (target == null) {
+      return;
+    }
+    if (!FileActions.reveal(target)) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          I18n.get(I18nKeys.UI_FILE_REVEAL_FAILED));
+    }
+  }
+
+  /**
+   * 把工作区文件加入当前会话的待发送附件，并切到该会话让 chip 可见。
+   *
+   * @param path 树内相对路径
+   */
+  private void attachWorkspaceFile(String path) {
+    Path target = resolveWorkspacePath(path);
+    if (target == null) {
+      return;
+    }
+    if (!Files.isRegularFile(target)) {
+      return;
+    }
+    if (sessionPane == null) {
+      noticeCenter.show(FNotice.Level.WARNING, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          I18n.get(I18nKeys.UI_FILE_NO_CONVERSATION));
+      return;
+    }
+    String tabId = activeSessionTabId();
+    if (tabId != null) {
+      tabBar.select(tabId);
+    }
+    sessionPane.attachFiles(List.of(target));
+  }
+
+  /** 把树内相对路径解析成工作区绝对路径；无工作区或路径非法时返回 null。 */
+  private Path resolveWorkspacePath(String path) {
+    if (projectRoot == null || path == null || path.isBlank()) {
+      return null;
+    }
+    try {
+      return projectRoot.resolve(path).normalize();
+    } catch (RuntimeException invalid) {
+      return null;
+    }
+  }
+
+  /**
    * 打开只读代码页签。
    *
    * @param path 相对路径
@@ -1484,6 +1537,8 @@ public final class Workbench extends StackPane {
    */
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
+    workspaceView.setOnOpenInExplorer(this::revealWorkspacePath);
+    workspaceView.setOnAttachToConversation(this::attachWorkspaceFile);
     workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);
     // 浅扫描只给顶层；展开目录时由后台线程补扫该目录的直接子项。
     workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);

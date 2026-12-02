@@ -138,7 +138,7 @@ class FMessageBodyListTest {
                 }
             }
             assertEquals(5, rows.size());
-            double[] expectedX = {22, 22, 22, 42};
+            double[] expectedX = {22.5, 22.5, 22.5, 42.5};
             for (int index = 0; index < expectedX.length; index++) {
                 FFlex row = rows.get(index);
                 TextFlow content = (TextFlow) row.getChildren().get(1);

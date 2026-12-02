@@ -1,6 +1,6 @@
 # FableCode 编码规范（RULES）
 
-> 本项目开发过程中必须遵守的编码约束。与 [AGENTS.md](AGENTS.md)（协作工作规则）配套使用；实操命令与目录导航见 [DEVELOPMENT.md](../docs/DEVELOPMENT.md)。
+> 本项目开发过程中必须遵守的编码约束。与 [AGENTS.md](AGENTS.md)（协作工作规则）配套使用；实操命令与目录导航见根 [README.md](../README.md)。
 
 ## 1. 注释规范
 

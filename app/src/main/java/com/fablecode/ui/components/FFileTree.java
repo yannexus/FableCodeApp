@@ -1,5 +1,8 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
+import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.core.FxStrings;
 import java.util.ArrayList;
@@ -39,7 +42,9 @@ import javafx.scene.shape.SVGPath;
  * FFileTree tree = new FFileTree();
  * tree.addFile("src/main/java/com/fablecode/App.java", FFileTree.Mark.MODIFIED);
  * tree.addFile("docs/USAGE.md", FFileTree.Mark.ADDED);
- * tree.setOnOpen(path -> open(path)); // 双击或 Enter / Space，与选择分离
+ * tree.setOnOpen(path -> open(path)); // 单击文件或 Enter / Space，与选择分离
+ * tree.setOnOpenInExplorer(path -> reveal(path));
+ * tree.setOnAttachToConversation(path -> attach(path));
  * }</pre>
  */
 public class FFileTree extends VBox {
@@ -380,6 +385,15 @@ public class FFileTree extends VBox {
   /** 文件激活回调，与路径选择变化分离，允许重复打开同一文件。 */
   private java.util.function.Consumer<String> onOpen = path -> {};
 
+  /** 在系统资源管理器中显示文件的回调。 */
+  private java.util.function.Consumer<String> onOpenInExplorer = path -> {};
+
+  /** 把文件加入当前对话附件的回调。 */
+  private java.util.function.Consumer<String> onAttachToConversation = path -> {};
+
+  /** 文件行右键菜单；按行重建内容，同一时间只开一个。 */
+  private final FPopover contextMenu = new FPopover().group("file-tree-menu");
+
   /** 选中路径。 */
   private final ReadOnlyStringWrapper selectedPath = new ReadOnlyStringWrapper("");
 
@@ -405,9 +419,27 @@ public class FFileTree extends VBox {
   /** 展开 / 折叠 / 选中变化后的回调（用于持久化视图状态），可为 null。 */
   private Runnable onStateChanged;
 
-  /** 注册双击或 Enter / Space 打开文件动作。 */
+  /** 注册单击文件或 Enter / Space 打开文件动作。 */
   public void setOnOpen(java.util.function.Consumer<String> handler) {
     onOpen = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册「在资源管理器中打开」回调。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnOpenInExplorer(java.util.function.Consumer<String> handler) {
+    onOpenInExplorer = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册「添加到当前对话」回调；只对文件行显示该菜单项。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnAttachToConversation(java.util.function.Consumer<String> handler) {
+    onAttachToConversation = handler == null ? path -> {} : handler;
   }
 
   /**
@@ -1181,23 +1213,30 @@ public class FFileTree extends VBox {
     updateRow(view);
 
     row.setOnMouseClicked(event -> {
-      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY
+          || event.getClickCount() != 1) {
         return;
       }
       row.requestFocus();
       selectItem(item);
       applySelection();
       if (!item.directory) {
-        if (event.getClickCount() == 2) {
-          onOpen.accept(item.path());
-        }
-      } else if (event.getClickCount() == 2 && item.hasChildren()) {
-        // 文件夹单击只选中；双击才展开 / 收起，避免误触改变树结构。
+        // 单击即打开；双击的第二下忽略，避免同一文件被重复触发。
+        onOpen.accept(item.path());
+      } else if (item.hasChildren()) {
+        // 单击目录即展开 / 收起，不再要求双击。
         setExpandedState(item, !item.expanded);
         refresh();
         focusItem(item);
       }
       fireStateChanged();
+    });
+    row.setOnContextMenuRequested(event -> {
+      // 右键先选中目标行，再按屏幕坐标弹菜单；避免操作到上一次选中的文件。
+      selectItem(item);
+      applySelection();
+      showContextMenu(item, row, event.getScreenX(), event.getScreenY());
+      event.consume();
     });
     // 键盘导航（原型 v2.9 的树操作）：行可获得焦点，焦点即当前行
     row.setFocusTraversable(true);
@@ -1213,6 +1252,29 @@ public class FFileTree extends VBox {
       }
     });
     return view;
+  }
+
+  /**
+   * 弹出文件 / 目录右键菜单。
+   *
+   * <p>“Add to current conversation”只对文件显示；目录可打开所在文件夹，但不能作为附件。</p>
+   *
+   * @param item    目标节点
+   * @param anchor  锚点行
+   * @param screenX 屏幕坐标 x
+   * @param screenY 屏幕坐标 y
+   */
+  private void showContextMenu(Item item, Node anchor, double screenX, double screenY) {
+    contextMenu.hide();
+    contextMenu.clear();
+    contextMenu.addTitle(item.name());
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_REVEAL), null,
+        () -> onOpenInExplorer.accept(item.path()));
+    if (!item.directory) {
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_ATTACH), null,
+          () -> onAttachToConversation.accept(item.path()));
+    }
+    contextMenu.showAt(anchor, screenX, screenY);
   }
 
   /** 更新一行的可变状态（标记 / 箭头 / 选中）。 */

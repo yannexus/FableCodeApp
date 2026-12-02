@@ -80,15 +80,19 @@ M1 的 ACP 命令行原型仍保留：
 
 | 文档 | 定位 |
 |---|---|
+| [docs/README.md](docs/README.md) | **文档地图**（权威文档、协作入口、归档与维护规则） |
 | [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑） |
 | [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | **界面规范唯一来源**（信息架构 / 几何 / token / 状态 / 交互 / UI 验收 / 原型一致性） |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | 交接记录（当前进度、已定事项、遗留问题） |
+| [docs/HANDOFF.md](docs/HANDOFF.md) | **当前**交接状态（基线、最近完成、未验证项、下一步） |
 | [docs/HARD-BUGS.md](docs/HARD-BUGS.md) | **疑难问题排查记录**（类型 / 现象 / 排查过程 / 根因 / 解法 / 验证） |
 | [docs/REFERENCES.md](docs/REFERENCES.md) | 参考资料 |
+| [docs/archive/README.md](docs/archive/README.md) | 历史审计 / 发布说明 / 旧交接（只作追溯） |
 | [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（24 个评审场景的 HTML+CSS 原型，浏览器直接打开） |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
-| [.agents/TODO.md](.agents/TODO.md) | 当前任务清单 |
+| [.agents/RULES.md](.agents/RULES.md) | 编码与注释规范 |
+| [.agents/TODO.md](.agents/TODO.md) | **当前**任务清单；历史在 `.agents/archive/` |
 | [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
+| [.mem/DOC-REVISIONS.md](.mem/DOC-REVISIONS.md) | 设计决策记录（2026-12 起；2026-11 已归档） |
 
 ## 技术栈
 

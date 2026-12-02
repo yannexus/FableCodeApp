@@ -57,8 +57,8 @@ public class FMessageBody extends VBox {
    */
   private static final double MARKER_COLUMN_WIDTH = 20;
 
-  /** 标记列与正文之间的间距；与标记列宽度相加即列表正文左缘。 */
-  private static final double MARKER_GAP = 2;
+  /** 标记列与正文之间的间距；与标记列宽度相加即列表正文左缘（22.5px）。 */
+  private static final double MARKER_GAP = 2.5;
 
   /** 每嵌套一层列表追加的缩进（原型嵌套 {@code ul / ol} 再 +20px）。 */
   private static final double LIST_DEPTH_INDENT = 20;
@@ -260,7 +260,7 @@ public class FMessageBody extends VBox {
     row.add(markFlow, flow);
     row.getStyleClass().add("f-message-bullet");
     // 缩进按层级在 Java 侧设置；CSS 不再声明 -fx-padding（AUTHOR 会压过 setter）。
-    // 顶层正文左缘 = 标记列 20 + 间距 2 = 22（比原型 20 宽 2px，换取 1–2 位序号共用同一左缘）。
+    // 顶层正文左缘 = 标记列 20 + 间距 2.5 = 22.5（比原型 20 宽 2.5px，换取 1–2 位序号共用同一左缘）。
     // 行间留白放在正文 TextFlow 的下内边距（.f-message-list-text），用户气泡的
     // 容器 spacing 已经负责间距，那条规则会把这里的 6px 覆盖成 0，避免双倍空隙。
     row.setPadding(new Insets(0, 0, 0, depthIndent(depth)));

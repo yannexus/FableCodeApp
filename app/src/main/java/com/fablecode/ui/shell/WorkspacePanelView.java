@@ -41,6 +41,14 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onOpen = path -> {
   };
 
+  /** 在资源管理器中打开回调。 */
+  private Consumer<String> onOpenInExplorer = path -> {
+  };
+
+  /** 添加到当前对话回调。 */
+  private Consumer<String> onAttachToConversation = path -> {
+  };
+
   /** 行图标位图缓存：文件树只有 3 种 glyph，同一主题下所有行共享 3 张 Image。 */
   private final Map<String, Image> iconImages = new HashMap<>();
 
@@ -59,6 +67,8 @@ public final class WorkspacePanelView extends VBox {
     getChildren().addAll(loading, tree);
 
     tree.setOnOpen(path -> onOpen.accept(path));
+    tree.setOnOpenInExplorer(path -> onOpenInExplorer.accept(path));
+    tree.setOnAttachToConversation(path -> onAttachToConversation.accept(path));
   }
 
   /**
@@ -321,6 +331,26 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setOnOpen(Consumer<String> callback) {
     onOpen = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册「在资源管理器中打开」回调。
+   *
+   * @param callback 回调，参数为树内相对路径
+   */
+  public void setOnOpenInExplorer(Consumer<String> callback) {
+    onOpenInExplorer = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册「添加到当前对话」回调。
+   *
+   * @param callback 回调，参数为树内相对路径
+   */
+  public void setOnAttachToConversation(Consumer<String> callback) {
+    onAttachToConversation = callback == null ? path -> {
     } : callback;
   }
 

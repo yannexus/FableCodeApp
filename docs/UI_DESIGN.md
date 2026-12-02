@@ -3,7 +3,7 @@
 - **状态**：阶段 A（界面全量落地）已完成；本文继续作为界面规则来源，实现状态以 `docs/HANDOFF.md` 为准。
 - **修订记录**：本文不设版本号、不写修订历史，要改就直接改正文；变更历史见 `.mem/DOC-REVISIONS.md`。
 - **适用范围**：Windows 10/11 x64，JavaFX 27 / JDK 25，首期英文 en-US。
-- **权威边界**：本文唯一维护界面结构、视觉、交互、组件状态与 UI 验收；[DESIGN.md](DESIGN.md) 维护服务契约与安全要求；[TECH_DECISIONS.md](TECH_DECISIONS.md) 维护技术决策。
+- **权威边界**：本文唯一维护界面结构、视觉、交互、组件状态与 UI 验收；[DESIGN.md](DESIGN.md) 维护服务契约与安全要求；[.mem/DOC-REVISIONS.md](../.mem/DOC-REVISIONS.md) 维护技术决策。
 - **实现基线**：`design/ui-prototype.html` 是本文的可执行视觉参照。本文描述规则，原型给出取值与状态实例；**两者冲突时，先修本文，再改原型，最后才写 Java**。实现必须按原型对齐，偏差须登记（§16）。
 - **重构基线**：旧 UI 实现已删除，不继承旧组件尺寸、绘制方式或验收结论。JavaFX 27 / JDK 25、国际化和分层约束继续有效。本文尺寸是逻辑像素设计目标，必须经原型验证，不是现有框架 API 承诺。
 
@@ -324,19 +324,9 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 | 元信息 | 12 | 时间、状态、辅助说明 |
 | 代码/日志 | 12–13 | 逻辑等宽字体，行高约 1.45 |
 
-这些是视觉目标，Swing 的字号与 Windows DPI 映射需实测，不直接把像素值当印刷点值。
+这些是视觉目标；JavaFX 字号与 Windows DPI 映射需实测，不直接把像素值当印刷点值。
 
-**自绘文字的抗锯齿（框架已内置，2026-10-29 起应用层零配置）**：Swing 的 `Graphics2D` **默认不做**文字抗锯齿——实测一段 13px 正文在屏幕上只有 1 种亮度级（硬锯齿），而框架按钮是 ClearType。FableUI 0.1.2 起由框架统一处理：
-
-- **内容区**：窗口内容面板包一层 `FTextSurface`，子孙组件经 `Graphics` 继承，**新增自绘组件不需要任何额外调用**。
-- **标题栏 / 消息框**：框架自己在绘制入口处理，应用侧不用管。
-- **不可继承的位置**（`JPopupMenu` / `JToolTip` / 自建 `JDialog` 内容）才需要显式调框架入口：`FTextAntialiasing.apply(g, this)`（按祖先链判定）/ `applyOpaque(g)`（确定不透明）/ `applyGrayscale(g)`（确定半透明）。
-
-**禁止**硬编码 `VALUE_TEXT_ANTIALIAS_ON` / `RenderingHints` 常量（灰度正是"发虚"的来源），也禁止再引入应用层的抗锯齿封装类或调 `FFormPainter.applyTextHints*`（0.1.2 起已废弃，只剩转发）。
-
-**排障开关**：`-Dfable.text.antialiasing=platform|grayscale|off`，默认 `platform`。不做成用户可见设置——抗锯齿跟随操作系统 ClearType 才是正确行为，再叠一层应用内开关会让"系统关了应用还开着"成为可能。
-
-不这么做的后果是肉眼可见的：框架绘制的按钮文字是 ClearType（笔画实、着墨多），自己绘制的表格/日志文字若用灰度，同一屏上就是「有的清晰、有的发虚」。实测同一段文字，ClearType 的着色像素数是灰度的 1.7 倍、平均亮度 150 vs 188——这就是"发虚"的量化含义。
+**JavaFX 文字渲染**：JavaFX 的 `Text` 默认 `GRAY`；全局平滑与 Gray / LCD 开关见本节末段。不要再照搬 Swing 的 `Graphics2D` / `FTextAntialiasing` 方案。
 
 **字体族（2026-10-28 决定）**：UI 与代码统一以**微软雅黑**为主，即 `--sans` 与 `--mono` 同族，先保证中英文观感一致；字形细节与等宽列对齐留到后续再调。原先「正文 Dialog / 代码 Monospaced」的做法放弃——逻辑字体带逐字回退，拉丁文会走另一套族，与原型不一致。
 
@@ -375,7 +365,7 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
   `LCD`（默认，100% 缩放下更锐利）。值随 `AppSettings.Fonts.smoothing` 持久化，旧 `settings.json`
   缺字段按 `LCD` 处理。运行期由 `SessionFontStyles` 生成正式作用域的 `*` 规则，设置页预览只生成
   `.fx-font-preview *`，切换草稿不会提前改全局；保存或取消后才落地。
-  与上面的 Swing 自绘抗锯齿无关：那套 `FTextAntialiasing` 已随 JavaFX 迁移废弃，不要再实现。
+  不要再照搬 Swing 的 `Graphics2D` / `FTextAntialiasing` 方案。
 
 ### 4.3 常用控件
 
@@ -383,7 +373,7 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 - 按钮类名只有一个真源：`.btn` 基类 + `09-buttons.css` 里的用途子类；不要在实现里另造尺寸 / 颜色档位（§4.1）。
 - 按钮组件统一使用 `FButton`：纯图标用 `iconOnly` 工厂，不保留独立 `FIconButton` 类；文字高度与纯图标盒边长各自只有一个 Java 默认值，场景差异由 CSS（`.f-activity-item .f-button-icon-only` 32 / `.f-tab-close` 18 等）或调用点 setter 表达，保留工具栏、页签关闭、活动栏的既有外观及 active 常驻态。纯图标必须提供资源化 tooltip 与可访问名称。
 - 按钮具备 normal、hover、pressed、disabled、loading（focus 仍可到达，但不绘制焦点框，见 §4.1）；加载时保持宽度，避免布局跳动。禁用原因应可通过旁侧说明或可访问描述获知。
-- 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 `TECH_DECISIONS.md` ADR-017。
+- 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 ADR-017。
 - 树/列表行高 28；选中背景贯穿可点区域。文件状态标记与名称分开，不使用 emoji 充当图标。
 - 输入框默认轻边界，聚焦强调；校验失败在字段下方给具体原因，不用弹窗逐个报字段错误。
 - 分隔线可拖动命中区域 6–8，视觉线仍为 1；提供键盘替代开合操作。
@@ -408,7 +398,7 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 
 ### 5.2 工作区文件树
 
-面板标题固定，目录树独立滚动；分支切换已移到标题栏项目名之后（§8.2），左栏不再有分支条。**没有打开目录时**（`#no-project`）：文件树收掉，空态面板中间显示空态（图标 24 + 标题 13 + 一句说明 12，正文限宽 196，整体垂直居中），给一个 `Open folder` 主行动。空态不放第二个「New file」类入口，那些属于工具栏。**打开的是空目录时不进入这个空态**：只要根目录存在且扫描成功，就保留文件树（标题栏分支按钮按是否有仓库决定显隐），树内显示 `No files`，状态栏继续显示工作区就绪 / 分支信息，不能因为文件数为 0 就回退成 `No folder open` / `No project open`。目录按需异步展开；加载、空目录、无权限、读取失败分别显示，不把异常伪装为空。系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀，如 `.git`）不展示；不按目录名剪枝，`target`、`node_modules` 等非隐藏目录仍展示，不阻塞 EDT 扫整棵树。文件节点点击即在中央区打开只读预览页签（§3.4），同一路径复用已有页签；编辑与保存未实现，不显示对应入口。
+面板标题固定，目录树独立滚动；分支切换已移到标题栏项目名之后（§8.2），左栏不再有分支条。**没有打开目录时**（`#no-project`）：文件树收掉，空态面板中间显示空态（图标 24 + 标题 13 + 一句说明 12，正文限宽 196，整体垂直居中），给一个 `Open folder` 主行动。空态不放第二个「New file」类入口，那些属于工具栏。**打开的是空目录时不进入这个空态**：只要根目录存在且扫描成功，就保留文件树（标题栏分支按钮按是否有仓库决定显隐），树内显示 `No files`，状态栏继续显示工作区就绪 / 分支信息，不能因为文件数为 0 就回退成 `No folder open` / `No project open`。目录按需异步展开；加载、空目录、无权限、读取失败分别显示，不把异常伪装为空。系统隐藏条目（Windows `hidden` 属性 / Unix 点号前缀，如 `.git`）不展示；不按目录名剪枝，`target`、`node_modules` 等非隐藏目录仍展示，不阻塞 JavaFX 线程 扫整棵树。文件节点点击即在中央区打开只读预览页签（§3.4），同一路径复用已有页签；编辑与保存未实现，不显示对应入口。
 
 **初始状态与持久化（2026-11-26）**：打开项目时树默认全部折叠；展开的目录、选中文件、打开的文件页签与激活页签按工作区记在 `data/workspace.json`（最多 10 个工作区），下次打开同一项目时恢复。恢复只重开仍存在于当前快照里的文件页签，不恢复会话页签。面板工具栏只保留「折叠全部」，取消「一键展开」——大仓库一次展开会白建上万行节点。 扫描 / 建树完成前左栏不空白：用一行 `Loading…` 占位，文字走 `FTextShimmer`（与工具行 / 输入器同一套软渐变流光：2× 文字宽、1.2 s），首次装载完成即收起。
 
@@ -441,7 +431,7 @@ New session 只追加页签、不关闭旧页签。
 - **GFM 管道表格（2026-11-30）**：表头行 + `---` 分隔行 + 数据行；支持 `:---` / `:---:` / `---:` 三种列对齐、单元格内加粗与行内代码、`\|` 转义以及行内代码里的 `|`。表格总宽跟随消息正文（最大 840），列宽按该列最长内容加权；列数 ≤ 6 时压缩换行铺满正文宽，列数 > 6 时表格内部横向滚动，每列最小约 96px，不把正文撑破。表头用 `-fx-fableui-fill` 底 + 次级色 600 字重，行间 1px `border-lighter` 分隔，外框 1px `border-light` + 6px 圆角。单元格外层用 `StackPane` 承担 padding、底色与边框，`TextFlow` 只负责排版并限制 `maxHeight` 为首选高度；GridPane 的 `fillHeight` 会把外层拉满整行，外层 `setAlignment(CENTER)` 让短内容在整行垂直居中，**不能直接把 `TextFlow` 当 GridPane 子节点**（否则文字永远从单元格顶边开始排）。单元格仍用 `TextFlow` + `Text` 承载，进入会话统一选区；不提供表格专用 Copy 按钮。**流式阶段不显示未成形表格**：表头 / 分隔行未到齐时候选行整段不出块，不能把原始 `|` / `---` 当普通段落显示；表格块只在被空行或非表格行收口后才一次性按最终行数挂出，消息以表格结尾时在定稿时补渲染，因此表格高度不会随逐行追加一路增长。列宽仍在首次布局后锁定。**表格单元格首个字符必须可选中**：`TextFlow` 内子 `Text` 的 `hitTest` 会把点再换算到父节点，文字排版坐标却不含 `TextFlow` 内边距，表格单元格 10px 左右内边距会让命中整体右移；命中前先减掉 `TextFlow` insets，并且按下点落在首字符实际字形框内时把选区起点夹到字符 0，不能要求用户把鼠标移到首字符左侧才能选中。
 - 代码块有轻底色、语言标签和 Copy；保留缩进，长行横向滚动，不把每个代码字符换行。复制结果有短暂文字反馈。
 - 实现对应：`MarkdownParser`（语法）→ `MarkdownRenderer`（块→组件）→ `FMessageBody`（排版）。四种块分别落到 `paragraph / heading / listItem / FCodeBlock`；行内代码在 `TextFlow` 里用 **`Text`** 承载（只保留强调色与等宽字体，不画底色胶囊），使整段正文处于同一可选中文本流中，不再用 `Label` 打断框选。顺序列表用 `1.` 形式的标记列，圆点列表用 `•`。
-- **列表排版（2026-11-30）**：标记单独占一列，宽度固定 **20px**（容得下两位数序号）且**右对齐**，标记列 `shrink=0` 不可被压缩，与正文之间固定 **2px** 间距；因此圆点、一位数、两位数序号的正文左缘都在 **22px** 这一条竖线上（比原型的 20px 多 2px，换取 1–2 位序号共用同一左缘）。标记列不能按内容自适应宽度：那样第 10 项起正文会整体右移，看起来就是「缩进不一致」。嵌套层级按行首缩进**相对上一项**判定（2 空格与 4 空格都只算一层，上限 4 层），每层再加 **20px**；段落 / 标题 / 代码块 / 表格会重置缩进栈，因此新列表从顶层重新开始。列表正文不再继承段落的 10px 下边距，改为行内 **6px** 下留白（用户气泡内为 0，间距交给气泡 `spacing`），避免每项之间空一大截。**流式阶段尾部列表项增长时就地改正文**（标记节点与缩进保持不重建），但标记文案或嵌套层级变了必须重建该行——只改正文会把旧序号 / 旧缩进留在行上。
+- **列表排版（2026-11-30）**：标记单独占一列，宽度固定 **20px**（容得下两位数序号）且**右对齐**，标记列 `shrink=0` 不可被压缩，与正文之间固定 **2.5px** 间距；因此圆点、一位数、两位数序号的正文左缘都在 **22.5px** 这一条竖线上（比原型的 20px 多 2.5px，换取 1–2 位序号共用同一左缘）。标记列不能按内容自适应宽度：那样第 10 项起正文会整体右移，看起来就是「缩进不一致」。嵌套层级按行首缩进**相对上一项**判定（2 空格与 4 空格都只算一层，上限 4 层），每层再加 **20px**；段落 / 标题 / 代码块 / 表格会重置缩进栈，因此新列表从顶层重新开始。列表正文不再继承段落的 10px 下边距，改为行内 **6px** 下留白（用户气泡内为 0，间距交给气泡 `spacing`），避免每项之间空一大截。**流式阶段尾部列表项增长时就地改正文**（标记节点与缩进保持不重建），但标记文案或嵌套层级变了必须重建该行——只改正文会把旧序号 / 旧缩进留在行上。
 - **行内代码的垂直对齐（2026-11-30）**：行内代码（含文件名、命令）用等宽字体 12.5px，正文 14px，两者共用基线时等宽字体的可见墨迹明显偏小，按基线对齐看起来就是「只有底部对齐」。因此行内代码整体**上抬 1.2px**，让它的墨迹视觉中线与正文重合；上抬量来自离屏 A/B 实测（按字体度量盒算差值是 2.3px，但等宽字体墨迹比度量盒小一圈，抬 2.3 反而上浮；0.8 偏低、1.6 偏高、1.2 居中）。抬升用 `Text.translateY` 实现，不参与行高、不影响换行；选区高亮按 `localToScene` 从 `rangeShape` 映射，会跟着一起移动。改字号或换字体栈时需要重新比对，`InlineCodeVerticalAlignTest` 盯住「代码墨迹不越出正文墨迹上下沿」这条底线。
 - 流式增量允许围栏、反引号和 Unicode 字符跨分片；消息完成/取消时刷新缓冲，不能遗失尾部或污染下一条消息。
 - 连续工具活动默认收进一条可折叠汇总行（无独立 Agent 角色标题、无卡片底色），点击或 Enter/Space 展开工具列表，再按各工具展开原始详情。正文与审批仍按事件顺序分隔工具组，不把跨正文的调用搬到一起。汇总行从首个调用开始就显示 `Ran 1 command, edited 2 files, read 3 files` 等分类计数，每次新调用实时累加；运行中**不再**在计数后追加 `Running`（总行扫光与底部活动行已经表达运行，重复反而抢注意力），排队且没有运行工具时可附 `Queued`；失败/取消另附计数。尚未出现的分类不显示；统计包含排队/运行/已结束的调用次数，不代表已成功次数；同一组内对同一路径的连续编辑合并为一行后按合并结果计数（即唯一文件数）。增量更新不得重置总组或子项的展开状态。总行箭头使用 4×8 路径、1.2px 描边，分项使用 13px Lucide chevron（实际路径较小），均居中在 14px 槽内；总行箭头应比分项明显，避免主次倒置。汇总行不绘制 focus 边框，仍可用键盘展开/收起；汇总及组内工具的非 detail 内容都限定单行，超长省略，但不再为汇总行与分项行提供 tooltip（2026-11-27 按用户要求取消）。**动效只跟随运行 / 等待**：有工具在运行（`RUNNING`）时总行与对应分项做**文字明暗流光**——同一文字色向白（深色底）或向黑（浅色底）偏移 30% 出一条亮带，两侧底带反向偏移同一 30%，以 2× 文字宽的 dim→peak→dim 软渐变横向扫过（0/0.34/0.5/0.66/1），1.2 s 一轮，光带首尾都收在文字之外，没有平台也没有接缝，只改文字填充、不新增覆盖层、不引第二色相、不触发布局；排队（`QUEUED`）与等待审批（`WAITING_APPROVAL`）改为整行 1.1s 呼吸（透明度 1 ↔ 0.70）。流光与呼吸共用同一个 30% 明暗幅度（`FMotion.SHIFT`），最暗点观感一致，避免同屏「运行中」与「思考中」一强一弱。组内分项行高 30（原 34），不再画上 / 下横线，行距只靠留白。完成、失败、取消一律静止。同一行只跑一种效果（运行优先于等待），节点离开场景或隐藏时动画立即停止并把文字颜色复位。用户 Stop / 取消回合后，仍在排队 / 运行 / 等待审批的工具由控制器本地收口为取消态；从本地快照恢复历史时，快照里残留的活跃工具同样按取消态重建——快照是静止画面，不会再有终态补发，不收敛就会永久扫光。
@@ -477,7 +467,7 @@ New session 只追加页签、不关闭旧页签。
 
 - **附件与剪贴板图片（2026-11-23）**：输入器提供回形针按钮、拖拽与 `Ctrl/Cmd+V` 三个入口；图片文件走现有图片链路，其余文件只发引用。待发送条固定在输入框上方，图片缩略图在前、文件 chip 在后；文件 chip 高 26，含 13px `FILE` 图标、文件名（最大约 160、省略 + tooltip）、大小与 14px BARE 删除角标。单条最多 4 张图片 + 8 个文件；目录拒绝，重复路径去重，超限在会话流提示。`Ctrl/Cmd+V` 优先级为剪贴板位图 > 文件列表 > 文本；拖拽只消费文件列表。拖拽进入输入器时叠加主色 18% 底 + 虚线 focus 边框 + `Drop files to attach`，不改布局。文件只构造 ACP `resource_link`（URI + 名称 + 可选 MIME / 大小 + 工作区相对路径 title），不复制、不内嵌内容；Agent 未声明 `promptCapabilities.image` 时，图片文件降级为文件引用。空文本但有文件也可发送；已发送图片的缩略图与文件 chip 都出现在用户消息正文之前，历史文件丢失时显示 `File unavailable`，发送前再次校验并剔除已消失的文件。图片仍为长边 ≤2048、PNG 优先 / 超 2MB 退 JPEG，删除按钮高 14 / 图标 10 / 内边距 0；**双击缩略图打开只读大图预览**。输入器待发送条的缩略图收紧为 `96×64`（历史消息里的 `160×100` 保持不变）。预览弹窗（`FxDialog.Size.WIDE`）改为**可拖拽边缘缩放**（`resizable(true)` + 最小 `360×260` + `contentFill(true)`）：图片按可用区域等比适应且不放大超过 100%（小图保持原尺寸），缩放全部由窗口层承担。
 
-文件树的选中与打开分离：单击及方向键只选中，双击文件夹才展开 / 收起，双击文件或 Enter / Space 才打开页签；单击不改变树结构。选中同一路径不影响重复打开。历史会话列表同样单击只选中、双击打开；**右击一行先选中该行，再弹出 `FPopover` 动作菜单**（与页签右键菜单同一套外观，不引入原生 `ContextMenu`），当前首项为 `Copy session file path`，复制该会话本地快照 `data/sessions/<sha256>.json` 的绝对路径；会话列表始终按最近活动时间（`updatedAt`）倒序实时重排（2026-11-25 修订，取代旧的「普通索引刷新保持当前顺序、只有活动才单条置顶」）；新一轮会话活动在开始时即写入时间并置顶，历史回放 / 普通刷新只是按最新时间重排，不再冻结首次加载时的顺序。页签关闭（含关闭其它 / 全部）后清理页面缓存并同步文件选中与活动栏指示；已关闭的功能可再次点击打开。
+文件树改为单击操作（2026-12-02）：单击文件即选中并打开只读页签，单击目录即选中并展开 / 收起，不再依赖双击；Enter / Space 保持打开 / 展开。右键先选中目标行再弹 `FPopover` 菜单，文件行提供 `Open in Explorer` 与 `Add to current conversation`，目录行只提供前者；附件走与会话输入器回形针 / 拖拽相同的 `SessionPane.attachFiles` 校验、图片分流、8 文件上限与去重链路。历史会话列表仍保持单击只选中、双击打开；**右击一行先选中该行，再弹出 `FPopover` 动作菜单**（与页签右键菜单同一套外观，不引入原生 `ContextMenu`），当前首项为 `Copy session file path`，复制该会话本地快照 `data/sessions/<sha256>.json` 的绝对路径；会话列表始终按最近活动时间（`updatedAt`）倒序实时重排（2026-11-25 修订，取代旧的「普通索引刷新保持当前顺序、只有活动才单条置顶」）；新一轮会话活动在开始时即写入时间并置顶，历史回放 / 普通刷新只是按最新时间重排，不再冻结首次加载时的顺序。页签关闭（含关闭其它 / 全部）后清理页面缓存并同步文件选中与活动栏指示；已关闭的功能可再次点击打开。
 
 ### 6.4 会话状态矩阵
 
@@ -640,19 +630,6 @@ args（每行一个）/ env（键值行 + `Add variable`）/ enabled；id + disp
 `Browse...` 打开系统文件选择器（过滤 `*.exe / *.cmd / *.bat / *.com`），`Clear` 写回空串。
 落盘失败在该分区下方就地显示一行错误，不弹窗、不静默丢弃。
 
-### 9.3 保存、冲突与只读
-
-保存当前全部变更：校验 → 检测外部修改 → 原子保存及 .bak → 更新来源/未保存状态。保存失败保留草稿和错误；不显示成功 toast。mtime 冲突提供 Overwrite / Reload / Cancel，默认 Cancel；覆盖需明确风险，Reload 需说明丢弃本地变更。删除默认/activeAgent 要说明回退结果。保存只影响新会话，不重启运行中的会话。只读时禁用编辑与保存，但允许查看/复制路径。
-
-**实现落点（2026-11-10）**：`AcpConfigRepository.save(file, config, expectedModifiedAt)` 做校验（id 形态 / 唯一、command 必填、args 长度、默认项必须存在）→
-mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写同目录 `acp.json.tmp` 后 `ATOMIC_MOVE` 替换（不支持时退化为普通替换）→
-覆盖前把旧文件复制成 `acp.json.bak`。设置页 `SettingsPane` 只持有草稿（Enabled 开关 + Default 单选），Save 通过 `AgentSaver` 回调交给
-`Workbench.saveAgentConfig`；冲突时弹 Overwrite / Reload / Cancel 三选一，Reload 与页头 `Reload` 共用 `AgentCatalog` 重读；
-目录不可写时 `AcpConfigRepository.isWritable` 判定后直接进入只读态。
-**新增 / 编辑 / 删除**（2026-11-10 接线）：`AgentEditDialog` 产出完整 `AgentProfile`（含 command / args / env），
-设置页把结果并进草稿配置，保存时整份 `AcpConfig` 交给仓库校验后落盘——不做「Endpoint 反解 command」，
-那张表格里的 Endpoint 是展示串，反解在含空格路径上会出错。
-
 ### 9.2.1 弹窗形态（强制，2026-11-10 改判为真实子窗口）
 
 弹窗是**真正的 owned 模态子窗口**（`Stage` + `WINDOW_MODAL` + `StageStyle.EXTENDED`），不是画在场景里的覆盖层：
@@ -683,6 +660,19 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
   出「子窗口本体」；窗口标题栏、只留关闭按钮、压暗不盖主窗口标题栏、可拖动 / 可调整大小都在
   `design/prototype/css/design-07-modal.css` 与 `design-03-modals.js` 里。
 
+### 9.3 保存、冲突与只读
+
+保存当前全部变更：校验 → 检测外部修改 → 原子保存及 .bak → 更新来源/未保存状态。保存失败保留草稿和错误；不显示成功 toast。mtime 冲突提供 Overwrite / Reload / Cancel，默认 Cancel；覆盖需明确风险，Reload 需说明丢弃本地变更。删除默认/activeAgent 要说明回退结果。保存只影响新会话，不重启运行中的会话。只读时禁用编辑与保存，但允许查看/复制路径。
+
+**实现落点（2026-11-10）**：`AcpConfigRepository.save(file, config, expectedModifiedAt)` 做校验（id 形态 / 唯一、command 必填、args 长度、默认项必须存在）→
+mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写同目录 `acp.json.tmp` 后 `ATOMIC_MOVE` 替换（不支持时退化为普通替换）→
+覆盖前把旧文件复制成 `acp.json.bak`。设置页 `SettingsPane` 只持有草稿（Enabled 开关 + Default 单选），Save 通过 `AgentSaver` 回调交给
+`Workbench.saveAgentConfig`；冲突时弹 Overwrite / Reload / Cancel 三选一，Reload 与页头 `Reload` 共用 `AgentCatalog` 重读；
+目录不可写时 `AcpConfigRepository.isWritable` 判定后直接进入只读态。
+**新增 / 编辑 / 删除**（2026-11-10 接线）：`AgentEditDialog` 产出完整 `AgentProfile`（含 command / args / env），
+设置页把结果并进草稿配置，保存时整份 `AcpConfig` 交给仓库校验后落盘——不做「Endpoint 反解 command」，
+那张表格里的 Endpoint 是展示串，反解在含空格路径上会出错。
+
 ### 9.3.1 设置页的状态变体（强制）
 
 设置页除了「正常」还要把四种状态画出来，原型用独立场景呈现，Java 必须逐一对齐：
@@ -696,7 +686,7 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 
 规则：这些状态**不允许只存在于 Java 实现里**。原型缺哪个状态，先补原型（并在场景切换器里可复现），再写 Java。
 
-### 9.4 日志与关于
+### 9.4 Appearance、日志与关于
 
 **会话字体（Appearance，2026-12-01）**：设置导航第一位（`Agents` 之前），只作用于会话内容，不改应用外壳、侧栏与设置页自身的字体。正文与代码分成两组：正文族 / 字号用于段落、表格、标题、列表圆点与状态行名称；等宽族 / 字号用于代码块、行内代码、状态行 argument / duration / detail、审批与详情等宽值。默认正文 `13px`、代码 `12.5px`；正文范围 10–22、代码 8–20，步进 0.5，非法输入标错误且不落盘。空族名显示 `System default`，表示沿用原有字体栈。
 
@@ -785,10 +775,10 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 ## 12. 实现边界与模块建议
 
-- FableUI 与 `com.fable.layout` 是现有决策；旧 Swing 原生布局禁令保持有效。写组件前核对依赖源码和公开文档，不修改框架以承载应用业务。
+- 通用组件放 `fableui`，应用页面与业务组件放 `app`；布局统一用 JavaFX 容器与 `FFlex` / `FWrapRow` / `FGrid` / `FSplitter`，不引入 Swing / AWT 组件。写组件前核对真实源码，不修改框架以承载应用业务。
 - 建议拆为 workbench、conversation、workspace、sessions、approval、git、settings、diagnostics 与共享 tokens/components；这些是职责，不要求机械创建同名类。
 - 视图只接收类型化展示模型和动作接口。ACP/JSON 解析放适配/应用层，配置 IO 在仓库，Git 命令在 GitService，目录扫描在工作区服务。
-- EDT 仅更新 UI；磁盘、Git、协议等待和日志文件 IO 均在后台。长文本增量需合并批次、限制单帧工作量，不能每字符重绘整个文档。
+- 只有 JavaFX Application Thread 更新 UI；磁盘、Git、协议等待和日志文件 IO 均在后台。长文本增量需合并批次、限制单帧工作量，不能每字符重绘整个文档。
 - 会话状态、权限结果、Git 快照有单一来源；异步结果关联工作区/会话/请求版本。取消、关闭、重复回调按幂等设计。
 - UI 评审模拟数据只存在测试/预览入口，与生产路径分离；不得用假会话、假 Git 成功或模拟审批冒充真实能力。
 - 持久化只保存明确设计的 UI 偏好；未实现持久化时不宣称重启恢复。不得把草稿/源码塞进诊断导出。
@@ -822,7 +812,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 ## 14. 验收矩阵与 Definition of Done
 
-以下全部是未来新 UI 待验收项。旧 UI 代码与测试已于 2026-10-27 删除，旧截图、旧 `ChatPanelTest` 结论一律作废，不能计入通过。服务层回归另见 [TESTING.md](TESTING.md)。
+以下全部是未来新 UI 待验收项。旧 UI 代码与测试已于 2026-10-27 删除，旧截图、旧 `ChatPanelTest` 结论一律作废，不能计入通过。服务层回归命令见根 [README.md](../README.md)。
 
 | 场景 | 必查项目 | 通过标准 |
 |---|---|---|
@@ -832,7 +822,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 无项目/无 Agent/连接失败 | 空态、恢复入口、草稿 | 不自动授权目录，不向未就绪会话发送 |
 | 长文本/长分支/长路径 | 省略、复制、换行、滚动 | 重要说明完整可读，完整标识可获取 |
 | 跨增量 Markdown / Unicode | 围栏/尾部/取消 | 内容无丢失错序，下一消息样式不污染 |
-| 500 次快速增量 | 输入响应、滚动、选区 | 无明显冻结；基准机记录 EDT 延迟，目标 p95 <100ms |
+| 500 次快速增量 | 输入响应、滚动、选区 | 无明显冻结；基准机记录 JavaFX 线程延迟，目标 p95 <100ms |
 | 用户上滚 | 自动跟随、未读、Jump to latest | 不抢位置/焦点，恢复跟随可预测 |
 | 任务运行/取消/退出 | 重复点击、超时、子进程 | 不重复提交，不遗留进程，不误报取消成功 |
 | 行内审批多请求/失效/无选项 | 可见性、不抢滚动/焦点、回传幂等 | 不默认允许、不编造 optionId、每请求最多回复一次 |
@@ -842,7 +832,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 配置保存/冲突/只读 | 就地错误、取消、备份 | 不丢未保存输入，不静默覆盖外部修改 |
 | 图标一致性 | 应用内仅 Lucide、尺寸/描边/颜色 | 无字符/第二套图标库图标；标题栏三枚系统按钮按 §11.1 例外与原型逐字一致；其余图标来源可追溯且许可齐备 |
 | 键盘与读屏 | Tab、方向键、焦点回归、名称 | 所有主路径可用键盘完成，不靠颜色判断 |
-| 日志/导出 | 敏感内容、内存视图、权限失败 | 不泄密、不扫源码、不阻塞 EDT |
+| 日志/导出 | 敏感内容、内存视图、权限失败 | 不泄密、不扫源码、不阻塞 JavaFX 线程 |
 | **原型一致性（结构）** | 区域划分、层级、顺序、默认开合 | 与 `design/ui-prototype.html` 对应场景逐项一致；无自创面板、无多余卡片/装饰、无缺失区域 |
 | **原型一致性（几何）** | 栏宽、行高、间距、消息列 840、圆角 | 偏差 ≤2 px 或已登记；无不登记的整体缩水/放大 |
 | **原型一致性（状态）** | 25 个原型场景（会话 / 审批 / Git / 设置 / 空态 / 上滚未读） | 场景均可离屏复现；状态不只靠颜色，结果行留存 |
@@ -850,89 +840,20 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 **完成定义**：用户确认关键视觉样稿；**实现与原型一致或有完整偏差登记（§16）**；布局和状态矩阵通过；截图与可重复测试覆盖主要尺寸/DPI；实际资源来源与许可齐备；i18n 扫描/键值测试通过；服务回归通过；没有生产模拟数据、无效入口、静默失败或新增技术决策未记录；同步 ROADMAP、HANDOFF、TODO、MEMORY 与 `.mem/` 当日记录。
 
-## 15. FableUI 能力映射与 DIY 边界
+## 15. JavaFX / FableUI 能力边界与 DIY
 
-> 本节按 FableUI **0.0.4** 的实际源码与公开 API 核对（本地源码 `D:/IdeaProjects/FableUI`，公开仓库 `qsyan/FableUI`），不是按组件名推测。编码前仍须以目标分支源码为准。本节只回答三个问题：**能不能做、用什么做、哪些必须做应用层组件**。
+> 2026-12-02 清理：原 §15 以 Swing / `JTabbedPane` / `FFormPainter` 描述能力，已整体删除。当前实现只看
+> `fableui/src/main/java` 与本仓库代码。
 
-### 15.1 结论
-
-- **可直接或组合解决**：工作台骨架、双活动栏、左右面板与分割器、文件树、Agent 配置表、标签页、表单控件、按钮/标签/徽标/提示/空态、标题栏与窗口控制、主题 token。
-- **必须由应用层继承/组合实现（DIY）**：会话消息流与流式渲染、Markdown、代码块、工具活动行、行内权限审批、可搜索分支浮层、输入器行为、SVG 图标。
-- **不改 FableUI 承载业务逻辑**：DIY 只做视图与交互组合；ACP/JSON 解析、Git 命令、配置 IO、日志文件 IO 仍留在服务层（§12）。若确实需要改框架，先补 ADR。
-- **HTML 是视觉基线，不是可复制实现**：Swing 没有 CSS 盒模型，间距、字体、圆角会有 1–2 px 级差异；以 100% / 125% / 150% 实测为准，不追求像素级复刻，但结构、取值与状态必须对齐（§16）。
-
-### 15.2 能力映射
-
-| 设计元素 | FableUI 0.0.4 现状 | 结论 | 实现建议 |
-|---|---|---|---|
-| 自定义标题栏、窗口控制 | `FTitleBar`、`TitleBarContext`、`WindowController`、`TitleBarSlotPosition`；`FableUI.setup()` 后 JFrame/JDialog 自动装配；`markInteractiveContent` 区分可拖拽区 | **直接可用** | `FableUI.controllerOf(window).getTitleBar()` 取实例，用 `addAccessoryComponent(..., LEFT/CENTER)` 放项目切换与会话状态；最小化/最大化/关闭用内置按钮；标题栏高度用 `getTitleBarHeight()` 实测 |
-| 双活动栏 | 无专用活动栏；可用 `FStack` + `JToggleButton` 组合 | **组合可用** | 新建 `ActivityBar` / `ActivityIcon`（旧实现已随 UI 重构删除）：44 px 宽、16 px 图标（按钮盒 32）、选中 2 px 条；选中态不能只靠颜色 |
-| 左右面板、分割器、收起/展开 | `FSplitter` / `FSplitterPanel`（`setPanelSize` / `setMin` / `setMax` / `setResizable`）、`FStack` | **直接可用** | 新建工作台骨架时用 `FSplitterPanel` 分别记忆左右宽度；中央最小宽度由 `setMin` 保证；默认左开、右收、抽屉收 |
-| 文件树 | `FTree`（`setFileSystemRoot`、`getHoverRow`）、`FTreeCellRenderer`、图标提供器 | **直接可用** | 新建 `WorkspaceTree`（旧实现已删除）：`DefaultTreeModel` + `TreeWillExpandListener` 惰性加载；图标从 Lucide PNG 加载 |
-| Agent 会话列表 | `FStack` / `FTable` / 自定义行 + `FTag` | **组合可用** | 自定义 `SessionRow`（标题、Agent、时间、状态）；选中背景用 `FFormPainter`；运行中状态加文字，不只变色 |
-| Agent 配置表 | `FTable` / `FTableModel` / `FTableColumn` / `FTableCellRenderer` / `FTableCheckBoxRenderer`；条纹、行分隔、选择列、排序 | **直接可用** | `Enabled` 列用 `FSwitch` 的 `TableCellEditor`；`Default` 列用 `JRadioButton` 渲染/编辑；工具条放表外，不给每行堆按钮 |
-| 设置表单 | `JTextField` / `JTextArea` + FableUI 控件 UI、`FSwitch`、`FCheckBox`、`FComboBox`、`FControlBorder`、`FFormPainter` | **直接可用** | 字段错误用 `FControlBorder.setError`，错误文案放字段下方；焦点环用 `FFormPainter` |
-| 抽屉标签页 | `JTabbedPane` + `FTabbedPaneUI`（LAF 已注册）、`FScrollBarUI` | **页签需 DIY，正文可用** | 页签用自绘 `DrawerTabButton`：原型要把 1px 强调下划线压在栏底（负外边距叠线），`JTabbedPane` 的页签边框表达不了；内容区仍用 `FStack` + 可见性切换与 preferred size 承担高度；日志过滤用 `JComboBox` + `JCheckBox`，正文用 `JTextPane`（可复制选区 + 横向滚动） |
-| 中央页签栏（会话 / 文件 / 设置） | 无专用页签栏；`JTabbedPane` 的页签边框与「激活页盖住栏底边」表达不了；关闭按钮、横向溢出都要自绘 | **需 DIY（中）** | `TabStrip`：36 高，页签 104–220 自适应省略，激活页顶部 2 px 强调条 + canvas 底色（`paintComponent` 补 1 px 盖线）；关闭按钮悬停/激活才出现，中键关闭；溢出横向滚动并支持滚轮横向；右键页签打开 `JPopupMenu` 动作菜单，栏尾不设常驻工具按钮。正文用 `FStack` 切可见性，**不重建会话视图** |
-| 状态栏 | `FFooter` + `FText` + `FButtonUI` 文本按钮 | **直接可用** | 高度 24–32；等待审批/日志降级用文字 + 图标，不只变色 |
-| 主题与设计 token | `FableTheme.deriveFrom` / `fromCss`、`FableThemeColors`、`FableThemeMetrics`、`FFormPainter` | **可定制** | Swing 期写的是 `fablecode-theme.css`（`--fc-*` 变量），**该文件已随 Swing 实现删除**；现行做法是 `ui/theme/tokens.css` + `theme-dark.css` 的 `-fx-fableui-*` token，组件样式只引用 token（§4.1） |
-| 按钮、标签、徽标、提示、空态、结果、骨架 | `FButtonUI`（PRIMARY/DANGER 等、plain/text/link/borderless、size、icon、loading）、`FTag`、`FBadge`、`FAlert`、`FEmpty`、`FResult`、`FSkeleton`、`FLoading` | **直接可用** | 主行动用 `FButtonType.PRIMARY`；危险动作用 `DANGER`；图标用 `FButtonUI.setIcon`；空态用 `FEmpty.setExtra` |
-| 行内权限审批块 | `FAlert` 只表达静态提示，没有「详情区滚动 + 固定操作行 + 结果行」结构 | **需 DIY（中）** | `InlineApprovalBlock`：自绘左侧 3px 强调条与右侧圆角（`Area` 组合，圆角只在右半）；详情区用 `JScrollPane` + `Scrollable` 追踪宽度的容器并封顶 240；操作行不参与滚动。结果行 `ApprovalResultRow` 复用同一轮廓。`FButtonUI` 的 PRIMARY 用于 Allow once，其余用默认类型——「始终允许」刻意不用 SUCCESS。 |
-| 简单确认框 | `FMessageBox` Builder（title / icon / messages / confirm / cancel / type） | **直接可用** | 分支切换确认可用；复杂表单不要硬塞，改用 `JDialog` + FableUI 布局 |
-| 项目切换、分支浮层 | `FDropdown` 只支持 `JPopupMenu` + `JMenuItem`；无任意内容 popover 组件 | **需 DIY（小）** | 项目切换用 `FDropdown` + 自定义 `JMenuItem`；分支搜索用 `JPopupMenu` 自定义内容面板（搜索框 + 列表 + 空态）或 `JWindow` 锚定；补焦点、Esc、点击外部关闭 |
-| 会话消息流、流式渲染 | 无聊天/消息列表组件；`FText` 是 JLabel，`JTextArea` 只能纯文本 | **需 DIY（大）** | 新建 `ConversationView` + `MessageBlock`；流式追加、滚动锚定、Jump to latest、EDT 批量更新由应用层实现 |
-| Markdown | 无解析/渲染 | **需 DIY（中）** | 只做首期语法：段落、标题、列表、行内代码、围栏代码块；不支持 HTML/脚本/自动打开链接 |
-| 代码块（语言、Copy、横向滚动） | 无专用组件 | **需 DIY（小）** | `JPanel` + 头部（语言 + Copy）+ 不换行等宽 `JTextArea` + `JScrollPane`；语法高亮可后置，首期单色可读即可 |
-| 工具活动行（状态/耗时/展开） | 无折叠行组件 | **需 DIY（小）** | `ToolActivityRow` + `JToggleButton` + 展开区 `JTextArea`；与 Activity 抽屉共用同一事件模型 |
-| 行内权限审批 | 无专用组件；`FCard` / `FStack` / `FAlert` / `FButton` / `FTag` 可组合 | **需 DIY（中）** | `InlineApprovalBlock`：左侧 3 px 警告条用自绘 / `MatteBorder`；活动态与结果态切换；固定操作行；不抢焦点、Tab 先到 Cancel/Reject |
-| 输入器（自动增高、Enter/IME） | `JTextArea` + `FButtonUI`，无 composer 组件 | **组合 + 行为 DIY** | `ComposerPanel` 用 `FStack`；`DocumentListener` 自适应高度；`KeyBinding` + `InputMethodListener` 处理 Enter/Shift/Ctrl 与中文组合输入；Send/Stop 保持单一主行动 |
-| SVG 图标（Lucide） | `FImageIcon` 只加载位图；无 SVG 解析/渲染 | **需 DIY（中）** | 构建期把官方 Lucide SVG 预渲染为 1x/1.25x/1.5x/2x PNG（推荐），或引入经验证的 SVG→BufferedImage 渲染；记录图标名/版本/ISC 许可，禁止手绘近似 |
-| 自定义视觉（选中条、左规则、hover、状态点） | `FFormPainter`（圆角、焦点环、hover/selection 色、文本换行）、`FControlBorder`、`Graphics2D` | **可自绘** | 活动栏选中条、审批左规则、消息 hover、状态点用 `paintComponent`；不要给每个区块加卡片边框 |
-| 响应式（960×640、自动收起） | `FBreakpoint` / `FCol` 响应式、`FStack.setWrap`、`FSplitterPanel.setMin` | **布局可用 + 策略 DIY** | `ComponentListener` + 宽度阈值；先收右再收左；只恢复自动隐藏的面板，不打开用户主动关闭的面板 |
-| 键盘与可访问性 | Swing/FableUI 基础 + `FFormPainter` 焦点环 | **需应用层补齐** | `FocusTraversalPolicy`、`AccessibleName/Description`、快捷键表；行内审批不自动抢焦点；状态不能只靠颜色 |
-
-### 15.3 建议的 DIY 组件与基类
-
-> **2026-11-02 注**：UI 已迁到 JavaFX，本节（连同 §15.2 的 LAF / `JTabbedPane` 建议）仍以 **Swing 组件**书写，属历史记录，
-> 待按 JavaFX 重写。表里出现的类名（`InlineApprovalBlock` / `ComposerPanel` / `ApprovalResultRow` 等）是**规划名**，
-> **当前代码里并不存在**，不要按名字去搜实现。
-
-优先**继承或组合**，不复制框架源码，业务逻辑不进组件：
-
-| 组件 | 建议基类 | 职责 |
-|---|---|---|
-| `ConversationView` | `JPanel` + `JScrollPane` | 消息栈、流式追加、自动跟随、Jump to latest、批量 EDT 更新 |
-| `MessageBlock` | `JPanel` / `FStack` | 角色标签 → 正文 → 工具活动 → 必要操作；组合 Markdown/代码块 |
-| `MarkdownView` | `JPanel` + 自定义 parser | 首期 Markdown 子集渲染；代码围栏交给 `CodeBlock` |
-| `CodeBlock` | `JPanel` | 语言标签、Copy、无换行等宽文本、横向滚动；可选轻量高亮 |
-| `ToolActivityRow` | `JPanel` + `JToggleButton` | 折叠摘要（工具/状态/耗时）与展开详情（原始输入/结果摘要） |
-| `InlineApprovalBlock` | `JPanel` | 活动态（风险、目标、原文、操作行、pending 计数）与结果态（Allowed/Rejected/Cancelled）；不抢焦点 |
-| `ComposerPanel` | `JPanel` / `FStack` | 自动增高、Enter/Shift/Ctrl、IME 组合、Send/Stop、草稿隔离 |
-| `TabStrip` / `TabButton` | `JPanel` + `JScrollPane`（无横向滚动条外观） | 会话/文件/设置混排、激活态、关闭与中键关闭、溢出滚动、右键管理菜单；`openTabs` 单一状态源 |
-| `BranchPopover` | `JPopupMenu` 自定义面板或 `JWindow` | 搜索、分支列表、当前高亮、键盘上下/Enter/Esc、焦点回归 |
-| `ProjectSwitcher` | `FDropdown` 或自定义 popup | Open folder、当前项目高亮、完整路径 tooltip |
-| `FableCodeIcons` | 资源注册表 + `FImageIcon` | Lucide SVG→多倍 PNG；尺寸 16；主题着色；许可登记 |
-| `ActivityBar` / `ActivityIcon` | `JPanel` + `JToggleButton` + `com.fable.layout` | 44 px 活动栏、16 px 图标（按钮盒 32）、选中条、键盘方向键 |
-| `FableCodeTheme` | （已废弃）`FableTheme.deriveFrom` | 原计划 `fablecode-theme.css`，**该文件已删除**；现由 `ui/theme/*.css` 承担：深色底、紫色主色、6 px 圆角、边框/填充层级 |
-
-**边界**：这些组件只接收类型化展示模型与动作接口；不解析 ACP/JSON，不执行 Git，不读写配置或日志文件。刷新、取消、关闭按幂等设计；异步结果按工作区/会话/请求版本关联（§12）。
-
-### 15.4 不能直接照搬 HTML 的部分
-
-- **CSS 渐变、玻璃拟态、发光、精确 px 字体**：Swing 没有 CSS 盒模型；视觉方向保持克制，用 `FFormPainter` 的圆角、焦点环、文本换行实现，不为复刻网页引入阴影/发光。
-- **HTML/Markdown 直接渲染**：不要把 HTML 塞进 `JEditorPane` 当生产渲染；CSS 支持有限，代码块 Copy、流式增量、选区与滚动都不可控。用自写 parser + 组件映射。
-- **SVG**：FableUI 无 SVG 管线；不要把聊天中的示意图或手绘路径当官方图标。构建期从 Lucide 官方资源转 PNG，并保留 ISC 许可与版本记录。
-- **浏览器式滚动/动画**：Swing 滚动模型不同；流式滚动锚定、Jump to latest、未读提示都需自行实现。动画只做 100–160 ms 状态反馈。
-- **媒体查询**：`FBreakpoint` / `FCol` 提供断点语义，但没有浏览器式媒体查询；自动开合策略用 `ComponentListener` + 阈值实现。
-
-### 15.5 验收提示
-
-- 100% / 125% / 150% DPI 实测；自绘组件用逻辑像素或按 `FablePlatform` 缩放，避免双重缩放。
-- 主题切换后，自绘组件必须重取 `FableUI.getThemeColors()` 并重绘，不能缓存旧色值。
-- 图标按 DPI 选多倍图，避免模糊；`FImageIcon` 只接受位图资源。
-- 键盘焦点、IME 组合输入、长文本、流式更新、滚动位置必须单独测试；行内审批不得自动抢焦点。
-- DIY 组件不得引入 Swing 原生布局管理器（ADR-012）；布局统一用 `com.fable.layout`。
-
+- **框架层 `fableui` 已有**：`FButton` / `FToolbar` / `FPopover` / `FTabBar` / `FTree` / `FTable` /
+  `FSplitter` / `FFlex` / `FWrapRow` / `FGrid` / `FxDialog` / `FNoticeCenter` / `FTextSelection` /
+  `FScrollBarSkin`，以及主题 token、标题栏、图标与基础控件。
+- **应用层自有**：会话流、Markdown、工具活动行、审批 / 提问块、文件树、抽屉日志、Git 面板、设置页、
+  Agent 配置与预览场景都在 `app`，不要为了“框架复用”把这些语义塞进 `fableui`。
+- **缺能力时的顺序**：先查框架真实源码与公开 API；确实缺，就在 `app` 或 `fableui` 内新增 JavaFX 组合，
+  不引入 Swing / AWT 组件，不以“框架没有”为由改变已评审的视觉结构。
+- **边界机检**：`fableui` 不得依赖 `i18n` / `logging` / `session` / `acp` / `git` / `settings` / `workspace`；
+  文案经 `FxStrings` 注入，主题经 `FxTheme`，运行模式经 `FxTestMode`（`UiFrameworkBoundaryTest`）。
 ## 16. 原型基线与实现一致性（强制）
 
 > 本节解决一个具体问题：**文档只写规则，规则可以有多解；原型给出取值，取值只有一解。** 实现阶段如果只读文档，每个开发者都会「合理发挥」一次，最后得到十个不同风格的面板。所以原型不是参考图，是验收对象。
@@ -949,7 +870,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 1. **权威顺序**：本文 > `design/ui-prototype.html` > 现有 Java 代码 / 历史记忆 / 旧截图。
 2. **冲突处理顺序固定为三步**：先修本文（规则是否说清）→ 再改原型（取值是否取错）→ 最后写 Java。不得直接改 Java 让代码「看起来对」。
-3. **禁止**：以「Swing 不好实现」「FableUI 没这个 API」为由静默改变结构或尺寸。确实做不到时，只能走 §16.4 的偏差登记，并在 HANDOFF 留痕。
+3. **禁止**：以「JavaFX 不好实现」「FableUI 没这个 API」为由静默改变结构或尺寸。确实做不到时，只能走 §16.4 的偏差登记，并在 HANDOFF 留痕。
 4. 原型的场景切换（顶部 Review 栏）对应 §13 要求的评审场景及其状态变体；**这些场景都能在实现中复现，才叫 UI 完成**。
 
 ### 16.3 必须逐项对齐的清单
@@ -995,7 +916,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 **允许（无需登记，但要在截图评审中说明）**
 
-- Swing 与 CSS 盒模型差异导致的 **≤2 px** 位置/尺寸差。
+- JavaFX 与 CSS 盒模型差异导致的 **≤2 px** 位置/尺寸差。
 - 字体渲染差异（逻辑字体回退）、滚动条样式、焦点环形状。
 - 原生窗口阴影/边框：使用操作系统默认，不模拟网页阴影。
 - 动画时长在 100–160 ms 内浮动；关闭动画后布局不变。
@@ -1009,8 +930,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 - 把内联审批改回弹窗、把 Git 写操作扩展为逐文件 stage / stash、给未实现能力摆入口。
 - 任何用户可见文案绕过 i18n。
 
-**偏差登记表**（写在 `docs/HANDOFF.md` 的「原型偏差登记」小节，逐条累加，不删除历史。
-现行表在 HANDOFF §12，编号从 `D-001` 起；下面只是**格式示例**，不要往里加行）
+**偏差登记表**（写在 `.mem/DOC-REVISIONS.md`，逐条累加，不删除历史；编号从
+`D-001` 起。下面只是**格式示例**，不要往里加行）
 
 | 编号 | 位置（模块 / 类） | 原型 | 实现 | 原因 | 影响 | 用户确认 | 状态 |
 |---|---|---|---|---|---|---|---|

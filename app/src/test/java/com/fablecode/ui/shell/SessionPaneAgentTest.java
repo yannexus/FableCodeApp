@@ -4,20 +4,29 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
 import com.fablecode.session.SessionThoughtLevel;
+import com.fablecode.session.SessionTranscriptStore;
+import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.PopoverItem;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,12 +34,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Agent 配置变更后清空会话配置芯片。
- *
- * <p>删除 / 禁用当前 Agent 时，旧 Agent 声明的模型、思考强度、模式与上下文都不再成立，
- * 必须整体收起，否则输入器会继续显示已经不存在的选项。</p>
+ * 会话页的 Agent 芯片：配置清空、Manage agents 入口、Agent 被删除后的不可用态与恢复。
  */
-class SessionPaneAgentConfigTest {
+class SessionPaneAgentTest {
+
+    /** 临时目录（会话快照）。 */
+    @TempDir
+    Path tempDir;
 
     /** 初始化工具箱，不显示真实窗口。 */
     @BeforeAll
@@ -49,7 +59,6 @@ class SessionPaneAgentConfigTest {
     void clearAgentConfigHidesModelEffortModeAndContext() throws Exception {
         fx(() -> {
             SessionPane pane = pane();
-            assertNotNull(pane.lookup(".fx-model-chip"), "model chip should exist");
             pane.setModelOptions(List.of("gpt-5", "claude-4"), "gpt-5");
             pane.setThoughtLevels(List.of(
                     new SessionThoughtLevel("low", "Low", ""),
@@ -66,7 +75,6 @@ class SessionPaneAgentConfigTest {
 
             pane.clearAgentConfig();
 
-            // 模型芯片按设计始终占位（无模型时显示 No model 文案），关键是旧模型名不再残留。
             assertEquals(I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN),
                 ((Button) pane.lookup(".fx-model-chip")).getAccessibleText(),
                 "清空后模型芯片应回到占位文案");
@@ -99,23 +107,82 @@ class SessionPaneAgentConfigTest {
         });
     }
 
+    /** Agent unavailable：旧名不显示，发送禁用；手选新 Agent 后才恢复。 */
+    @Test
+    void unavailableAgentBlocksSendUntilReselected() throws Exception {
+        fx(() -> {
+            SessionPane pane = readyPane();
+            WorkbenchModel.Agent agent = new WorkbenchModel.Agent(
+                "opencode", "OpenCode", "stdio", "opencode", true, true);
+            pane.setAgents(List.of(agent));
+            pane.setAgentName("DeletedAgent");
+
+            pane.markAgentUnavailable();
+            // setAgents 不能在 unavailable 状态下自动填入第一个 Agent。
+            pane.setAgents(List.of(agent));
+
+            assertEquals("", pane.agentName());
+            assertEquals(I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE),
+                pane.lookup(".fx-agent-chip").getAccessibleText());
+            assertEquals(I18n.get(I18nKeys.UI_CHAT_PLACEHOLDER_AGENT_UNAVAILABLE),
+                pane.input().getPromptText());
+
+            pane.input().setText("hello");
+            FButton send = (FButton) pane.lookup(".fx-composer-send");
+            assertTrue(send.isDisable(), "Agent unavailable 时 Send 必须禁用");
+
+            AtomicInteger sent = new AtomicInteger();
+            pane.setOnSend(payload -> sent.incrementAndGet());
+            pane.input().fireEvent(enter());
+            assertEquals(0, sent.get(), "Agent unavailable 时 Enter 不得发送");
+
+            pane.setAgentName("OpenCode");
+            assertFalse(send.isDisable(), "选中可用 Agent 后 Send 恢复");
+            pane.input().fireEvent(enter());
+            assertEquals(1, sent.get());
+        });
+    }
+
+    /** 恢复只展示本地/空历史并落空闲态，预加载 Started 不得覆盖 unavailable。 */
+    @Test
+    void restoreUnavailableStaysIdleAndIgnoresPreloadEvents() throws Exception {
+        fx(() -> {
+            SessionPane pane = readyPane();
+            SessionController controller = new SessionController(pane, tempDir,
+                new SessionTranscriptStore(new ObjectMapper(), tempDir.resolve("sessions")));
+            controller.restoreUnavailable("missing-session");
+
+            assertFalse(controller.isBusy(), "没有本地快照时不能停在 Connecting");
+            assertEquals(SessionState.IDLE, pane.state());
+            assertEquals("", pane.agentName());
+            assertEquals(I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE),
+                pane.lookup(".fx-agent-chip").getAccessibleText());
+            pane.input().setText("hello");
+            assertTrue(((FButton) pane.lookup(".fx-composer-send")).isDisable());
+
+            controller.onEvent(new com.fablecode.acp.AcpSessionService.Event.Started("Codex"));
+            assertEquals("", pane.agentName());
+            assertEquals(I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE),
+                pane.lookup(".fx-agent-chip").getAccessibleText());
+        });
+    }
+
     /** 取私有的 Agent 选择浮层。 */
     private static FPopover popoverOf(SessionPane pane) {
-        try {
-            Field field = SessionPane.class.getDeclaredField("agentPopover");
-            field.setAccessible(true);
-            return (FPopover) field.get(pane);
-        } catch (ReflectiveOperationException error) {
-            throw new AssertionError(error);
-        }
+        return (FPopover) privateField(SessionPane.class, pane, "agentPopover");
     }
 
     /** 取菜单项的图标槽位。 */
     private static Node iconSlotOf(PopoverItem item) {
+        return (Node) privateField(PopoverItem.class, item, "iconSlot");
+    }
+
+    /** 读私有字段，测试专用。 */
+    private static Object privateField(Class<?> owner, Object target, String name) {
         try {
-            Field field = PopoverItem.class.getDeclaredField("iconSlot");
+            Field field = owner.getDeclaredField(name);
             field.setAccessible(true);
-            return (Node) field.get(item);
+            return field.get(target);
         } catch (ReflectiveOperationException error) {
             throw new AssertionError(error);
         }
@@ -134,6 +201,20 @@ class SessionPaneAgentConfigTest {
         root.applyCss();
         root.layout();
         return pane;
+    }
+
+    /** 建一个已就绪、可发送的会话页。 */
+    private static SessionPane readyPane() {
+        SessionPane pane = new SessionPane("Test");
+        new Scene(new StackPane(pane), 900, 640);
+        pane.setWorkspaceReady(true);
+        pane.setState(SessionState.IDLE);
+        return pane;
+    }
+
+    /** 发送键（默认 Ctrl+Enter）。 */
+    private static KeyEvent enter() {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, false);
     }
 
     /** 在 JavaFX 线程执行断言。 */

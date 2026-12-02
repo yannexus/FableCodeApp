@@ -393,6 +393,16 @@ public final class I18nKeys {
     public static final String UI_FILE_REFERENCE = "ui.file.reference";
     /** 发送时文件已消失的提示（参数是数量）。 */
     public static final String UI_FILE_MISSING_NOTE = "ui.file.missing_note";
+    /** 文件树右键：在资源管理器中打开。 */
+    public static final String UI_FILE_CONTEXT_REVEAL = "ui.file.context_reveal";
+    /** 文件树右键：添加到当前对话。 */
+    public static final String UI_FILE_CONTEXT_ATTACH = "ui.file.context_attach";
+    /** 没有可用的当前对话，无法添加附件。 */
+    public static final String UI_FILE_NO_CONVERSATION = "ui.file.no_conversation";
+    /** 打开资源管理器失败。 */
+    public static final String UI_FILE_REVEAL_FAILED = "ui.file.reveal_failed";
+    /** 文件动作通知标题。 */
+    public static final String UI_FILE_ACTION_TITLE = "ui.file.action_title";
 
     /** 空态：短标题。 */
     public static final String UI_CHAT_EMPTY_TITLE = "ui.chat.empty_title";

@@ -1,28 +1,31 @@
 # FableCode · Agent 协作工作规则
 
-> 本文是面向 **AI Agent（以及人类协作者）** 在本项目工作时必须遵守的**总入口规则**。编码细节规范见 [RULES.md](RULES.md)，疑难问题排查记录见 [HARD-BUGS.md](../docs/HARD-BUGS.md)，当前任务见 [TODO.md](TODO.md)。
+> 本文是面向 **AI Agent（以及人类协作者）** 在本项目工作时必须遵守的**总入口规则**。编码细节规范见 [RULES.md](RULES.md)，文档地图见 [docs/README.md](../docs/README.md)，疑难问题排查记录见 [HARD-BUGS.md](../docs/HARD-BUGS.md)，当前任务见 [TODO.md](TODO.md)。
 
 ## 0. 进入项目先读什么
 
 开始任何工作前，按顺序阅读（依赖关系在前）：
 
-1. `docs/DESIGN.md` —— 设计与规范（架构 / ACP / i18n / 日志 / 里程碑）。
-2. `.mem/MEMORY.md` —— 项目长期记忆（环境、已定决策、踩过的坑）。
-3. `docs/HANDOFF.md` —— 交接状态（当前进度、下一步）。
-4. `.agents/RULES.md` + 本文 —— 必须遵守的约束。
-5. `.agents/TODO.md` —— 当前待办。
-6. `docs/HARD-BUGS.md` —— **疑难问题排查记录**（类型 / 现象 / 排查过程 / 根因 / 解法 / 验证）。
+1. `docs/README.md` —— 文档地图与「一个事实只保留一处真源」的分工。
+2. `docs/DESIGN.md` —— 架构、ACP、配置、日志、i18n、打包与服务契约。
+3. `docs/UI_DESIGN.md` —— **界面规范唯一来源**；改任何 UI / 组件前必读。
+4. `.mem/MEMORY.md` —— 项目长期记忆（环境、已定决策、踩过的坑）。
+5. `docs/HANDOFF.md` —— **当前**交接状态（基线 / 最近完成 / 未验证项 / 下一步）。
+6. `.agents/RULES.md` + 本文 —— 必须遵守的约束。
+7. `.agents/TODO.md` —— **当前**可执行待办；历史在 `.agents/archive/`。
+8. `docs/HARD-BUGS.md` —— **疑难问题排查记录**（类型 / 现象 / 排查过程 / 根因 / 解法 / 验证）。
    **修到「查很久才定位」或「第一版修错了」的问题，往这里加一条**；日常小改动不写。
    动手改原生 / 渲染 / 窗口相关代码前，先扫一遍对应类型，避免重走老路。
 
-> 记忆可能滞后于真实状态；以 `docs/HANDOFF.md` 与仓库实际代码为准。
+> 记忆可能滞后于真实状态；以 `docs/HANDOFF.md` 与仓库实际代码为准。历史审计、旧发布说明、
+> 旧交接与旧待办在 `docs/archive/`、`.agents/archive/`、`.mem/archive/`，只作追溯，不作为实现依据。
 
 ## 1. 硬性约束（违反即失败）
 
 - **用户可见文案禁止硬编码英文字面量**：必须通过 `I18n` 门面引用 `messages_en.properties` 中的 key（key 集中在 `I18nKeys`）。缺失 key 时显示 key 本身并记 `WARN`，不得出现空白按钮或 `!key!`。
 - **敏感信息不得进入日志/配置/明文**：API Key、Bearer 头、`env` 值一律脱敏或不落盘；默认不记录用户消息内容。
 - **不静默降级技术基线**：JDK 25 是基线；若需回退到 21，必须在 `pom.xml` 注明原因并写进发布说明。
-- **不臆造 FableUI API**：使用组件前核对目标分支真实存在的 API（见开发方案第 4、15 章）。 
+- **不臆造 FableUI API**：使用组件前核对 `fableui/src/main/java` 真实存在的 API（能力映射见 `UI_DESIGN.md` §15）。
 - **测试范围**：完成任务验证时，默认**只跑当轮修改过或新新增的功能对应的定向测试**；**不跑全量测试**。全量测试仅在用户明确要求时才执行。
 - **不修改既有决策**：如需调整，先直接改 `docs/DESIGN.md` 对应章节，并在 `.mem/DOC-REVISIONS.md` 留一条（理由 / 权衡 / 日期），再改动代码。
 
@@ -33,16 +36,19 @@
 1. **探查**：读上述文档，确认当前里程碑与任务（`TODO.md`）。
 2. **约束**：遵守 rules + 本文 + ADR；新增约束需成文。
 3. **证据**：不靠"应该/大概"；涉及 FableUI、JDK、OpenCode ACP 的行为必须核对真实源码/输出。
-4. **执行**：只改任务范围内代码；分层清晰（UI 不碰协议/文件/git，见开发方案 2.1）。
+4. **执行**：只改任务范围内代码；分层清晰（UI 不碰协议/文件/git，见 `docs/DESIGN.md` §2.1）。
 5. **验证**：编译通过；跑测试时按 §1 铁律只跑当轮修改或新功能定向测试（默认不跑全量，除非用户明确要求）；界面改动要真窗跑一遍并截图。
 6. **交付**：更新 `HANDOFF.md`、`.mem/` 每日文件、`TODO.md`，提交信息遵循规范。
    （2026-11-11 起不再维护 `CHANGELOG.md`：实现与影响范围记录在 `.mem/YYYY-MM-DD.md`。）
 
 ## 3. 文档维护纪律
 
-- 每个里程碑完成：更新 `docs/HANDOFF.md`、`.mem/MEMORY.md` 与每日文件、`.agents/TODO.md`。
-- 每个技术决策落地：直接改 `docs/DESIGN.md` 对应章节（不写版本号、不追加修订记录），决策 / 理由 / 权衡 / 日期写进 `.mem/DOC-REVISIONS.md`。
+- 每个里程碑完成：更新 `docs/HANDOFF.md`、`.mem/MEMORY.md` 与当日文件、`.agents/TODO.md`。
+- 每个技术决策落地：直接改 `docs/DESIGN.md` 或 `docs/UI_DESIGN.md` 对应章节（不写版本号、不追加修订记录），
+  决策 / 理由 / 权衡 / 日期写进 `.mem/DOC-REVISIONS.md`。
 - 修完疑难问题：在 `docs/HARD-BUGS.md` 追加一条（按六段格式）。
+- **不再复制历史**：`HANDOFF.md` 只留当前基线、最近完成、未验证项和下一步；`TODO.md` 只留当前可执行项；
+  旧流水进 `docs/archive/`、`.agents/archive/`、`.mem/archive/`，当前文档只链接归档。
 - 不留下"仅存在于口头"的约定：任何约束都要落到某份文档里。
 
 ## 4. 跨会话记忆

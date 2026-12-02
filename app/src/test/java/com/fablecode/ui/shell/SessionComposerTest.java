@@ -14,6 +14,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -25,14 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 输入器上下文计量与各组件加载态：
- *
- * <ul>
- *   <li>上下文显示在 Send 左侧，只画进度环、不占文字宽度，精确用量放在 tooltip，未知时先流光等待；</li>
- *   <li>Agent / 模型 / 思考强度 / 权限 / 上下文加载期间整行换成一行流光文字，芯片与计量一起收起，Send 禁用。</li>
- * </ul>
+ * 输入器：上下文计量、元数据加载态、空工作区闸门与 token 格式。
  */
-class SessionComposerContextTest {
+class SessionComposerTest {
 
     /** 上下文用量的 warning 伪类。 */
     private static final PseudoClass WARN = PseudoClass.getPseudoClass("warn");
@@ -130,6 +126,35 @@ class SessionComposerContextTest {
         assertEquals("170k", SessionPane.formatTokens(170_000));
         assertEquals("200k", SessionPane.formatTokens(200_000));
         assertEquals("1M", SessionPane.formatTokens(1_000_000));
+    }
+
+    /** 没有工作区时只禁用 Send；选定后恢复常规提示并允许发送。 */
+    @Test
+    void workspaceReadyTogglesComposerState() throws Exception {
+        fx(() -> {
+            SessionPane pane = pane();
+            pane.setWorkspaceReady(false);
+            assertFalse(pane.isWorkspaceReady());
+            assertNull(pane.lookup(".fx-composer-hint"),
+                "composer status hint should be removed");
+
+            TextArea input = (TextArea) pane.lookup(".f-text-area");
+            assertFalse(input.isDisabled(), "input should not be disabled in an empty workspace");
+            assertTrue(input.isEditable(), "input should still be editable in an empty workspace");
+            input.setText("draft");
+            assertTrue(findSend(pane).isDisabled(), "Send should be disabled in an empty workspace");
+
+            pane.setWorkspaceReady(true);
+            assertTrue(pane.isWorkspaceReady());
+            assertNull(pane.lookup(".fx-composer-hint"),
+                "composer status hint should stay removed after workspace ready");
+            Button send = findSend(pane);
+            Tooltip tooltip = send.getTooltip();
+            assertNotNull(tooltip, "Send should host the shortcut hint");
+            assertEquals(I18n.get(I18nKeys.UI_COMPOSER_HINT_IDLE), tooltip.getText());
+            assertFalse(send.isDisabled(),
+                "Send should be enabled when a workspace is open and a draft exists");
+        });
     }
 
     /** 创建完成离屏布局的会话页。 */
