@@ -84,6 +84,12 @@ public final class FTabBar extends Region {
    */
   private static final PseudoClass GHOST_SOURCE = PseudoClass.getPseudoClass("ghost-source");
 
+  /** 页签按下伪类；只由页签自己的按压分支点亮，不再走通用的 {@code f-row} 行反馈。 */
+  private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
+
+  /** 关闭按钮命中区在 18px 视觉盒外额外留的容差（像素）。 */
+  private static final double CLOSE_HIT_SLOP = 4;
+
   /** 页签栏高度。 */
   private static final double HEIGHT = 36;
 
@@ -173,9 +179,6 @@ public final class FTabBar extends Region {
   /** 过滤器是否已挂上（避免重复注册）。 */
   private boolean dragFiltersInstalled;
 
-  /**
-   * 构造空页签栏。
-   */
   public FTabBar() {
     getStyleClass().add("f-tab-bar");
     setMinHeight(HEIGHT);
@@ -1015,6 +1018,12 @@ public final class FTabBar extends Region {
     /** 本次手势是否从关闭按钮开始（不依赖 target / pickResult / isPressed 的时序）。 */
     private boolean closePressActive;
 
+    /** 关闭按钮已按下：按下被截断在按钮上，抬起由页签补一次关闭。 */
+    private boolean closePressed;
+
+    /** 本次按下是否落在关闭按钮的命中区（含 4px 容差），抬起时据此补一次关闭。 */
+    private boolean closeIntent;
+
     /**
      * 构造。
      *
@@ -1056,18 +1065,31 @@ public final class FTabBar extends Region {
       close.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
         if (event.getButton() == MouseButton.PRIMARY) {
           closePressActive = true;
+          closePressed = true;
         }
       });
       close.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> closePressActive = false);
-      close.addEventFilter(MouseEvent.MOUSE_EXITED, event -> closePressActive = false);
+      close.addEventFilter(MouseEvent.MOUSE_EXITED, event -> {
+        closePressActive = false;
+        closePressed = false;
+      });
+      // 按下被截断后，按钮自身的 action 不可靠：抬起仍在按钮上就由这里补一次关闭。
+      close.addEventHandler(MouseEvent.MOUSE_RELEASED, event -> {
+        if (event.getButton() == MouseButton.PRIMARY && closePressed) {
+          closePressed = false;
+          removeTab(item.id());
+        }
+      });
+      // 只截断按下向 TabView 的冒泡：页签不会再进入整块 :pressed。抬起仍继续冒泡，
+      // 由 TabView 的 MOUSE_RELEASED 补一次 removeTab（按钮自身 action 会被这里的
+      // 按下拦截影响，不能依赖它）。
+      close.addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
+        if (event.getButton() == MouseButton.PRIMARY) {
+          event.consume();
+        }
+      });
 
       getChildren().addAll(iconBox, label, close);
-
-      // 页签也是可点击行：补按下态（与 10-interactions.css 对应）。
-      // 关闭按钮自己有点击反馈，点它时整枚页签不能跟着进入 :pressed。
-      // 真实鼠标事件可能因按钮皮肤 / 事件重定向而把 target 报成页签；pickResult 仍指向关闭子树，
-      // close.isPressed() 也已在按钮按下时置位，三者任一命中都算关闭手势。
-      FRows.install(this, event -> !isCloseGesture(event));
 
       titleListener = (observable, oldValue, newValue) -> label.setText(newValue);
       iconListener = (observable, oldValue, newValue) -> updateIcon();
@@ -1081,12 +1103,48 @@ public final class FTabBar extends Region {
       item.labelStyleClassProperty().addListener(labelStyleListener);
 
       hoverProperty().addListener((observable, oldValue, newValue) -> updateCloseVisibility());
+      // 指针进入关闭按钮时，父 HBox 的 hover 在部分皮肤下会瞬时为 false；关闭按钮自己的 hover
+      // 也要参与显隐，避免 X 在指针下消失、把按下事件漏给页签。
+      close.hoverProperty().addListener(
+          (observable, oldValue, newValue) -> updateCloseVisibility());
       setOnMousePressed(event -> {
-        requestFocus();
-        if (event.getButton() == MouseButton.PRIMARY && !isCloseGesture(event)) {
-          select(item.id());
-          beginTabPress(item.id(), event, this);
+        // 不走 FRows：页签一旦挂 f-row，应用层 `.f-row:pressed` 会把整枚页签刷成 sunken。
+        // pressed 只在这里的“非关闭手势”分支点亮，避免和关闭按钮自己的按下反馈打架。
+        if (event.getButton() != MouseButton.PRIMARY) {
+          return;
         }
+        // 几何命中区优先：只要按在 X 的槽位（视觉盒外扩 4px），无论事件 target 被皮肤
+        // 重定向到谁、关闭按钮当前是否已淡入，都不点亮整枚页签。这样正文的 .f-tab:pressed
+        // 不会因为关闭按钮的事件链时序而误亮。
+        closeIntent = inCloseHitZone(event) || isCloseGesture(event);
+        if (closeIntent) {
+          // 关闭按钮自己负责按下反馈；页签不选中、不进入 pressed。
+          pseudoClassStateChanged(PRESSED, false);
+          return;
+        }
+        pseudoClassStateChanged(PRESSED, true);
+        requestFocus();
+        select(item.id());
+        beginTabPress(item.id(), event, this);
+      });
+      setOnMouseReleased(event -> {
+        pseudoClassStateChanged(PRESSED, false);
+        // 关闭按钮的命中区比 18px 视觉盒略宽：真实鼠标常落在 X 边缘 1–4px 外，
+        // 此时事件 target 是页签，按钮自己的 action 不会触发。按下已判定为关闭手势，抬起仍在命中区，就补一次关闭。
+        if (event.getButton() == MouseButton.PRIMARY && (closeIntent || closePressed)
+            && item.isClosable() && inCloseHitZone(event)) {
+          closeIntent = false;
+          closePressed = false;
+          removeTab(item.id());
+          return;
+        }
+        closeIntent = false;
+        closePressed = false;
+      });
+      setOnMouseExited(event -> {
+        pseudoClassStateChanged(PRESSED, false);
+        closeIntent = false;
+        closePressed = false;
       });
       setOnMouseClicked(event -> {
         if (event.getButton() == MouseButton.MIDDLE) {
@@ -1156,7 +1214,7 @@ public final class FTabBar extends Region {
      * 悬停 / 激活时显示关闭按钮（保持占位，避免页签宽度跳变）。
      */
     private void updateCloseVisibility() {
-      boolean show = item.isClosable() && (active || isHover());
+      boolean show = item.isClosable() && (active || isHover() || close.isHover());
       close.setOpacity(show ? 1 : 0);
       close.setMouseTransparent(!show);
       close.setFocusTraversable(show);
@@ -1217,6 +1275,19 @@ public final class FTabBar extends Region {
     }
 
     /**
+     * 关闭按钮是否应被视为可点：可见、可关闭，且处于激活 / 悬停 / 已经淡入。
+     *
+     * <p>不用 {@code mouseTransparent} 作为条件——悬停刚发生时可见性监听可能还没跑完，
+     * 但按钮已经按 opacity 显示出来，此时用户点的仍是关闭按钮。</p>
+     *
+     * @return true 表示这次按下应按关闭手势处理
+     */
+    private boolean closeShown() {
+      return close.isVisible() && item.isClosable()
+          && (active || isHover() || close.isHover() || close.getOpacity() > 0);
+    }
+
+    /**
      * 判断一次按下是否落在关闭按钮上。
      *
      * <p>真实鼠标事件经过 Button 皮肤后，target 可能被重定向到页签本身，{@code close.isPressed()}
@@ -1231,17 +1302,37 @@ public final class FTabBar extends Region {
       if (closePressActive || close.isPressed()) {
         return true;
       }
-      // 几何兜底：无论 target / pickResult 被皮肤重定向到哪，只要按下点落在可点击的关闭按钮内，
-      // 就按关闭手势处理。仅在按钮可见且未 mouseTransparent 时生效，避免隐藏按钮抢走页签点击。
-      if (close.isVisible() && !close.isMouseTransparent() && close.getScene() != null) {
-        Point2D local = close.sceneToLocal(event.getSceneX(), event.getSceneY());
-        if (local != null && close.contains(local)) {
-          return true;
-        }
+      // 几何兜底：无论 target / pickResult 被皮肤重定向到哪，只要按下点落在关闭按钮的命中区，
+      // 就按关闭手势处理。命中区比 18px 视觉盒左右各宽 4px，用来吸收真实鼠标落在 X 边缘的偏差。
+      // 这里不读 mouseTransparent：悬停刚触发、可见性监听尚未跑完时它可能仍是 true。
+      if (closeShown() && inCloseHitZone(event)) {
+        return true;
       }
       Node picked = event.getPickResult() == null
           ? null : event.getPickResult().getIntersectedNode();
       return isInside(event.getTarget(), close) || isInside(picked, close);
+    }
+
+    /**
+     * 判断按下点是否落在关闭按钮的命中区（视觉盒外扩 {@link #CLOSE_HIT_SLOP} 像素）。
+     *
+     * @param event 鼠标事件
+     * @return true 表示在命中区内
+     */
+    private boolean inCloseHitZone(MouseEvent event) {
+      if (!item.isClosable() || close.getScene() == null) {
+        return false;
+      }
+      Bounds bounds = close.localToScene(close.getBoundsInLocal());
+      if (bounds == null) {
+        return false;
+      }
+      double x = event.getSceneX();
+      double y = event.getSceneY();
+      return x >= bounds.getMinX() - CLOSE_HIT_SLOP
+          && x <= bounds.getMaxX() + CLOSE_HIT_SLOP
+          && y >= bounds.getMinY() - CLOSE_HIT_SLOP
+          && y <= bounds.getMaxY() + CLOSE_HIT_SLOP;
     }
 
     /**

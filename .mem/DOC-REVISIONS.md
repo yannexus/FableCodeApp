@@ -4,15 +4,22 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
-## 2026-12-02 · 页签关闭按压判断改为手势标记 + 几何兜底
+## 2026-12-02 · 页签不走通用 FRows，pressed 样式重置 insets
 
-- **改了什么**：`FTabBar.TabView` 的关闭按钮用自身 `MOUSE_PRESSED` 过滤器维护 `closePressActive`；
-  `isCloseGesture` 同时看该标记、`event.getTarget()` / `pickResult` 的关闭子树、以及按下点是否落在
-  可见且可点击的关闭按钮本地范围内。任一命中都不选中页签、不置 `:pressed`。
-- **理由**：真实鼠标经 `FButton` 皮肤后 target 可能被重定向到页签，`close.isPressed()` 的置位时序也
-  不可依赖；只靠 target / pickResult 的首次修复在真窗口仍漏。
-- **权衡**：几何判断只在关闭按钮可见且非 mouseTransparent 时生效，隐藏按钮不会抢页签点击；
-  仍保留 target / pickResult 作为合成事件与皮肤差异的兜底。
+- **改了什么**：`FTabBar.TabView` 不再调用 `FRows.install`，因此不挂 `f-row`；pressed 只在页签自己的
+  `setOnMousePressed` 的“非关闭手势”分支点亮，`setOnMouseReleased` / `setOnMouseExited` 复位。
+  `isCloseGesture` 保留 `closePressActive`、`close.isPressed()`、target / pickResult，并把几何兜底
+  改成关闭按钮视觉盒外扩 4px；按下时几何命中区先行，X 槽位永远不点亮正文；按下判定关闭、抬起仍在命中区时补一次 `removeTab`。
+  应用层 `.f-tab:pressed` 同时写 `-fx-background-insets: 0`。
+- **理由**：第二次修复后真窗口仍出现「X 按下 + 页签顶部 sunken 线」。根因不是单次 target 漏判，而是页签
+  同时挂了通用 `FRows`，应用层 `.f-row:pressed` 会把整枚页签刷成 `--sunken`；`FRows` 与页签自己的
+  按压处理是两套独立判断，只要漏一次就同时点亮。去掉通用行反馈后，即使极端皮肤仍把 target 重定向，
+  也不会再画出整枚页签的 pressed。另：只补 `.f-tab:pressed` 颜色不够——激活页签的 `.f-tab:active`
+  带 `-fx-background-insets: 0 0 34 0, 2 0 0 0`，按下色会只落在顶部 2px，正文看起来没有反馈；
+  必须把 pressed 的 insets 归零才能整块变深。
+- **权衡**：页签不再有通用行的 pressed 底色，改由应用层 `.f-tab:pressed` 单独提供正文按下反馈；
+  关闭按钮不点亮它。这是有意的，页签的“按下”由 X 按钮自身 `:pressed` 表达。关闭命中区左右各多 4px，
+  换来真实鼠标落在 X 边缘时仍能关闭，代价是极窄的一条页签右侧留白也算关闭手势。
 
 ## 2026-12-02 · 文件树单击打开 + 右键动作菜单
 

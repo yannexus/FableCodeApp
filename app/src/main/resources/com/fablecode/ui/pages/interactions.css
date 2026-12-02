@@ -19,6 +19,15 @@
     -fx-background-color: -fx-fableui-sunken;
 }
 
+/*
+ * 页签正文的按下反馈单独给出：FTabBar 只在“非关闭手势”分支设置 pressed，
+ * 关闭按钮按下时不会点亮它。页签不能再挂 .f-row，否则 X 按下会连带整枚页签变 sunken。
+ */
+.f-tab:pressed {
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-background-insets: 0;
+}
+
 /* 文件树与历史会话列表只保留 hover / selected，不显示 pressed 底色。 */
 .f-tree-row:pressed,
 .fx-session-row:pressed {

@@ -29,23 +29,28 @@
 - [x] 滚动条滑块最小 40px：`FScrollBarSkin`、`base.css`；`FScrollBarSkinTest` 横 / 竖均通过。
 - [x] Manage agents 去图标并打开设置 Agents：`SessionPane.onManageAgents`、`Workbench.wireSessionPane`；
   `SessionPaneAgentTest` 覆盖。
-- [x] 页签关闭不再点亮整枚页签：`FRows.install(node, predicate)`、`FTabBar.TabView`；
-  `FRowsFilterTest` 覆盖。
+- [x] 页签关闭不再点亮整枚页签：`FTabBar.TabView` 不挂 `FRows`，pressed 只走页签自己的非关闭分支；
+  `FTabBarClosePressTest` 覆盖。
 - [x] 全量测试：554 项 / 0 失败 / 0 错误 / 5 跳过（2026-12-02 整理后）。
 
-## 2026-12-02 · 三项交互修复（未提交）
+## 2026-12-02 · 三项交互修复（文件树已随 `95c9e4c` 提交；页签修复待提交）
 
-- [x] 页签关闭按钮二次修复：`closePressActive` + target / pickResult + 关闭按钮几何三重判断；
-  `FTabBarClosePressTest` 通过。
+- [x] 页签关闭按钮三次修复：去掉页签的通用 `FRows` / `f-row`，pressed 只走页签自己的非关闭分支；
+  正文按下反馈由应用层 `.f-tab:pressed` 单独提供，**必须重置 `-fx-background-insets: 0`**，否则激活页签的
+  `0 0 34 0` 顶部线 insets 会让按下色只落在顶部 2px、正文看起来没有反馈；关闭命中区外扩 4px，
+  抬手在命中区补 `removeTab`；按下时几何命中区先行，X 槽位永远不点亮正文；close 的
+  `MOUSE_PRESSED` 冒泡阶段 `consume()` 阻断 TabView 的整枚 pressed，close 自己的 `MOUSE_RELEASED`
+  用 `closePressed` 补关闭；真窗口验证按住 X 页签不变色、松开正常关闭；`FTabBarClosePressTest` 7 项通过。
 - [x] 文件树双击改单击：文件单击打开页签、目录单击展开 / 收起，双击第二下忽略；
   `FFileTreeInteractionTest` 两项通过。
 - [x] 文件树右键菜单：`Open in Explorer`（文件 / 目录）、`Add to current conversation`（仅文件）；
   `Workbench` 接线 `FileActions.reveal` 与 `SessionPane.attachFiles`；菜单回调测试通过。
+- [x] 全量测试：通过，0 失败 / 0 错误 / 5 跳过（2026-12-02 关闭按钮截断冒泡后）。
 
 ## 待验收 / 待决策
 
 - [ ] **滚动条轨道点击语义**：当前“直接跳到点击位置”，JavaFX 原生是分页；确认是否改回。
-- [ ] 真窗口走查：滚动条拖动 / 轨道点击 / 滚轮 / 窄窗；页签关闭真实点击；Manage agents 跳转。
+- [ ] 真窗口走查：滚动条拖动 / 轨道点击 / 滚轮 / 窄窗；Manage agents 跳转（页签关闭真实点击已验证）。
 - [ ] 文件树真机走查：单击打开 / 展开、右键两项动作、附件 chip；确认“打开资源管理器”是否需要
   精确选中文件（当前 `FileActions.reveal` 只打开父目录）。
 - [ ] 字体平滑：真窗口 100 / 125 / 150% 缩放与浅色主题；Gray 与 LCD 的彩边 / 锐度取舍。
