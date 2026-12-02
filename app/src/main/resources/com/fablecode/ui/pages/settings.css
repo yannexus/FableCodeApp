@@ -225,3 +225,13 @@
     -fx-font-size: 11.5px;
 }
 
+/* Appearance 预览：只提供容器底色与留白；字体族 / 字号由 data/fonts 下的运行期样式覆盖 */
+.fx-font-preview {
+    -fx-background-color: -fx-fableui-window-background;
+    -fx-border-color: -fx-fableui-border-light;
+    -fx-border-width: 1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 14;
+}
+

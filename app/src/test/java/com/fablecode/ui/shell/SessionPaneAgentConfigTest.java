@@ -4,9 +4,13 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
 import com.fablecode.session.SessionThoughtLevel;
+import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.PopoverItem;
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -71,6 +75,50 @@ class SessionPaneAgentConfigTest {
             assertFalse(visible(pane.lookup(".fx-context-meter")), "清空后上下文计量应隐藏");
             pane.dispose();
         });
+    }
+
+    /** Manage agents 菜单项无前置图标，点击触发注入的回调。 */
+    @Test
+    void manageAgentsItemHasNoIconAndRunsCallback() throws Exception {
+        fx(() -> {
+            SessionPane pane = pane();
+            AtomicBoolean fired = new AtomicBoolean();
+            pane.setOnManageAgents(() -> fired.set(true));
+            pane.setAgents(PreviewFixtures.agentPicker());
+            FPopover popover = popoverOf(pane);
+            List<PopoverItem> items = popover.items();
+            PopoverItem manage = items.get(items.size() - 1);
+            assertEquals(I18n.get(I18nKeys.UI_COMPOSER_MANAGE_AGENTS),
+                manage.label().getText(), "最后一项应为 Manage agents");
+            Node iconSlot = iconSlotOf(manage);
+            assertFalse(iconSlot.isManaged(), "Manage agents 不应有前置图标");
+            assertFalse(iconSlot.isVisible(), "Manage agents 的图标槽位应隐藏");
+            manage.fire();
+            assertTrue(fired.get(), "点击 Manage agents 应执行注入回调");
+            pane.dispose();
+        });
+    }
+
+    /** 取私有的 Agent 选择浮层。 */
+    private static FPopover popoverOf(SessionPane pane) {
+        try {
+            Field field = SessionPane.class.getDeclaredField("agentPopover");
+            field.setAccessible(true);
+            return (FPopover) field.get(pane);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    /** 取菜单项的图标槽位。 */
+    private static Node iconSlotOf(PopoverItem item) {
+        try {
+            Field field = PopoverItem.class.getDeclaredField("iconSlot");
+            field.setAccessible(true);
+            return (Node) field.get(item);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
     }
 
     /** 可见 = visible 且参与布局（隐藏芯片不能留占位）。 */

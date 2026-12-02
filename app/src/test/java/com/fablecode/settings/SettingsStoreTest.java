@@ -71,6 +71,33 @@ class SettingsStoreTest {
     }
 
     /**
+     * 字体偏好随 settings.json 往返；旧文件缺 fonts 字段时回退正文 13 / 代码 12.5。
+     */
+    @Test
+    void fontsRoundTripAndDefaultWhenMissing() throws Exception {
+        Path file = dir.resolve("settings.json");
+        SettingsStore store = new SettingsStore(file);
+        assertTrue(store.save(AppSettings.defaults()
+                .withUi(AppSettings.Ui.defaults()
+                    .withFonts(new AppSettings.Fonts("JetBrains Mono", 14, "Consolas", 12,
+                        AppSettings.Fonts.Smoothing.GRAY)))));
+
+        AppSettings loaded = store.load();
+        assertEquals("JetBrains Mono", loaded.ui().fonts().bodyFamily());
+        assertEquals(14, loaded.ui().fonts().bodySize());
+        assertEquals("Consolas", loaded.ui().fonts().monoFamily());
+        assertEquals(12, loaded.ui().fonts().monoSize());
+        assertEquals(AppSettings.Fonts.Smoothing.GRAY, loaded.ui().fonts().smoothing());
+
+        // 旧文件没有 fonts：compact constructor 补默认，不需要升结构版本。
+        Files.writeString(file, "{\"version\":1,\"ui\":{\"theme\":\"dark\"}}");
+        AppSettings legacy = new SettingsStore(file).load();
+        assertEquals(13, legacy.ui().fonts().bodySize());
+        assertEquals(12.5, legacy.ui().fonts().monoSize());
+        assertEquals(AppSettings.Fonts.Smoothing.LCD, legacy.ui().fonts().smoothing());
+    }
+
+    /**
      * 命令行解释器路径随 settings.json 往返；旧文件缺该字段时回退空串（平台默认）。
      */
     @Test

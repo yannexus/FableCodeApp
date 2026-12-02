@@ -126,9 +126,6 @@ public final class SessionPane extends VBox {
   /** 输入区。 */
   private final FTextArea input = new FTextArea();
 
-  /** 输入提示。 */
-  private final Label hint = new Label();
-
   /** 键位绑定：内置默认 JSON + 用户 key_set.json 覆盖。 */
   private KeyBindings keyBindings = KeyBindings.defaults();
 
@@ -331,6 +328,10 @@ public final class SessionPane extends VBox {
   private Consumer<String> onAgentSelected = id -> {
   };
 
+  /** 打开 Agents 管理页的入口；由 Workbench 注入。 */
+  private Runnable onManageAgents = () -> {
+  };
+
   /** 详情浮层里的会话 id（不翻译）。 */
   private String sessionId = "";
 
@@ -494,7 +495,6 @@ public final class SessionPane extends VBox {
     input.borderless();
     input.setAccessibleText(I18n.get(I18nKeys.UI_CHAT_INPUT_LABEL));
 
-    hint.getStyleClass().add("fx-composer-hint");
     // 快捷键说明从操作栏移到 Send：空闲时操作栏不再和输入区抢宽度。
     send.tooltip(composerIdleHint());
 
@@ -514,21 +514,10 @@ public final class SessionPane extends VBox {
         agentChip, modeChip, modelChip, effortChip, attach, send, queueButton, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
-    hint.setMinWidth(0);
-
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    bar.add(composerLoadingLabel, agentChip, modelChip, effortChip, modeChip, hint, FFlex.spacer(),
+    bar.add(composerLoadingLabel, agentChip, modelChip, effortChip, modeChip, FFlex.spacer(),
         attach, buildContextMeter(), queueButton, send, stop);
     bar.getStyleClass().add("fx-composer-bar");
-
-    // 空闲快捷键提示已移到 Send 的 tooltip；这里只保留运行 / 恢复 / 失败等状态说明。
-    // 操作栏放不下时整条省掉辅助信息（UI_DESIGN §3 降级规则），
-    // 半截的「Task running · Stop to can…」比不显示更难读。
-    // 960 操作栏 558、1440 是 840；600 这一档留出了 Claude Code 这类更宽芯片的余量。
-    hint.visibleProperty().bind(Bindings.createBooleanBinding(
-        () -> !hint.getText().isBlank() && bar.getWidth() > 600,
-        hint.textProperty(), bar.widthProperty()));
-    hint.managedProperty().bind(hint.visibleProperty());
 
     attach.getStyleClass().add("fx-composer-attach");
     attach.setOnAction(event -> chooseFiles());
@@ -1262,8 +1251,7 @@ public final class SessionPane extends VBox {
     }
     agentPopover.addSeparator();
     agentPopover.addItem(I18n.get(I18nKeys.UI_COMPOSER_MANAGE_AGENTS),
-        LucideIcon.create(LucideIcon.Glyph.SETTINGS, 14, "fx-popover-icon"), () -> {
-        });
+        null, () -> onManageAgents.run());
 
     modePopover.clear();
     modePopover.width(240);
@@ -1454,23 +1442,6 @@ public final class SessionPane extends VBox {
       return;
     }
     composerSignature = signature;
-
-    // 没有工作区时不再在操作栏重复提示：输入框占位符已经写了同一句话。
-    String hintText = !workspaceReady
-        ? ""
-        : restoring
-            ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_RESTORING)
-            : switch (state) {
-              case IDLE -> "";
-              // 「Task running · Stop to cancel」状态说明已从输入器操作栏删除：
-              // 运行中改由底部活动行与 Stop 按钮表达，操作栏不再为 Running 展示状态文案。
-              case RUNNING, CONNECTING -> "";
-              case WAITING, WAITING_QUESTION -> agentActivity == AgentActivity.WAITING_QUESTION
-                  ? I18n.get(I18nKeys.UI_CHAT_COMPOSER_QUESTION)
-                  : I18n.get(I18nKeys.UI_CHAT_COMPOSER_WAITING);
-              case FAILED -> I18n.get(I18nKeys.UI_COMPOSER_HINT_ERROR);
-            };
-    hint.setText(hintText);
 
     // 加载期间整行只剩一行流光文字：Agent / 模型 / 思考强度 / 权限 / 上下文都还没有可信值。
     boolean showLoading = composerLoading && workspaceReady;
@@ -1735,6 +1706,16 @@ public final class SessionPane extends VBox {
    */
   public void setOnAgentSelected(Consumer<String> callback) {
     onAgentSelected = callback == null ? id -> {
+    } : callback;
+  }
+
+  /**
+   * 注册 Manage agents 动作：打开设置页 Agents 分区。
+   *
+   * @param callback 动作
+   */
+  public void setOnManageAgents(Runnable callback) {
+    onManageAgents = callback == null ? () -> {
     } : callback;
   }
 

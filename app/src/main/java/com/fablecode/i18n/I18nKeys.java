@@ -252,22 +252,6 @@ public final class I18nKeys {
     public static final String UI_TRAY_SHOW = "ui.tray.show";
     /** 托盘右键菜单：退出。 */
     public static final String UI_TRAY_EXIT = "ui.tray.exit";
-    /** 输入器：发送快捷键提示。 */
-    public static final String UI_CHAT_COMPOSER_HINT = "ui.chat.composer_hint";
-    /** 输入器：当前没有可用会话。 */
-    public static final String UI_CHAT_NOT_CONNECTED = "ui.chat.not_connected";
-    /** 输入器：运行中提示（可继续编辑草稿）。 */
-    public static final String UI_CHAT_COMPOSER_RUNNING = "ui.chat.composer_running";
-    /** 输入器：等待审批提示。 */
-    public static final String UI_CHAT_COMPOSER_WAITING = "ui.chat.composer_waiting";
-    /** 输入器：等待提问作答提示。 */
-    public static final String UI_CHAT_COMPOSER_QUESTION = "ui.chat.composer_question";
-    /** 输入器：历史回放中提示（发送暂不可用）。 */
-    public static final String UI_CHAT_COMPOSER_RESTORING = "ui.chat.composer_restoring";
-    /** 输入器：取消中提示。 */
-    public static final String UI_CHAT_COMPOSER_STOPPING = "ui.chat.composer_stopping";
-    /** 输入器：连接失败提示。 */
-    public static final String UI_CHAT_COMPOSER_FAILED = "ui.chat.composer_failed";
 
 
 
@@ -565,6 +549,9 @@ public final class I18nKeys {
     /** 设置页：Git 分区名。 */
     public static final String UI_SETTINGS_NAV_GIT = "ui.settings.nav_git";
 
+    /** 设置页：Appearance 分区名。 */
+    public static final String UI_SETTINGS_NAV_APPEARANCE = "ui.settings.nav_appearance";
+
     /** 设置页：About 分区名。 */
     public static final String UI_SETTINGS_NAV_ABOUT = "ui.settings.nav_about";
 
@@ -801,6 +788,99 @@ public final class I18nKeys {
     /** Git 页：保存失败提示。 */
     public static final String UI_SETTINGS_GIT_SAVE_FAILED = "ui.settings.git.save_failed";
 
+    /** Appearance 页：标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_TITLE = "ui.settings.appearance.title";
+
+    /** Appearance 页：描述。 */
+    public static final String UI_SETTINGS_APPEARANCE_DESC = "ui.settings.appearance.desc";
+
+    /** Appearance 页：字体搜索占位。 */
+    public static final String UI_SETTINGS_APPEARANCE_SEARCH = "ui.settings.appearance.search";
+
+    /** Appearance 页：字体搜索说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_SEARCH_DESC =
+        "ui.settings.appearance.search_desc";
+
+    /** Appearance 页：字体分组标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_SECTION_FONTS =
+        "ui.settings.appearance.section_fonts";
+
+    /** Appearance 页：系统默认字体项。 */
+    public static final String UI_SETTINGS_APPEARANCE_DEFAULT_FAMILY =
+        "ui.settings.appearance.default_family";
+
+    /** Appearance 页：正文字体。 */
+    public static final String UI_SETTINGS_APPEARANCE_BODY_FONT = "ui.settings.appearance.body_font";
+
+    /** Appearance 页：正文字体说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_BODY_FONT_DESC =
+        "ui.settings.appearance.body_font_desc";
+
+    /** Appearance 页：正文字号。 */
+    public static final String UI_SETTINGS_APPEARANCE_BODY_SIZE = "ui.settings.appearance.body_size";
+
+    /** Appearance 页：正文字号说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_BODY_SIZE_DESC =
+        "ui.settings.appearance.body_size_desc";
+
+    /** Appearance 页：等宽字体。 */
+    public static final String UI_SETTINGS_APPEARANCE_MONO_FONT = "ui.settings.appearance.mono_font";
+
+    /** Appearance 页：等宽字体说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_MONO_FONT_DESC =
+        "ui.settings.appearance.mono_font_desc";
+
+    /** Appearance 页：等宽字号。 */
+    public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE = "ui.settings.appearance.mono_size";
+
+    /** Appearance 页：等宽字号说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC =
+        "ui.settings.appearance.mono_size_desc";
+
+    /** Appearance 页：字体平滑。 */
+    public static final String UI_SETTINGS_APPEARANCE_SMOOTHING =
+        "ui.settings.appearance.smoothing";
+
+    /** Appearance 页：字体平滑说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_SMOOTHING_DESC =
+        "ui.settings.appearance.smoothing_desc";
+
+    /** Appearance 页：灰阶平滑选项。 */
+    public static final String UI_SETTINGS_APPEARANCE_SMOOTHING_GRAY =
+        "ui.settings.appearance.smoothing_gray";
+
+    /** Appearance 页：LCD 子像素平滑选项。 */
+    public static final String UI_SETTINGS_APPEARANCE_SMOOTHING_LCD =
+        "ui.settings.appearance.smoothing_lcd";
+
+    /** Appearance 页：预览分区标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_PREVIEW = "ui.settings.appearance.preview";
+
+    /** Appearance 页：预览说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_PREVIEW_DESC =
+        "ui.settings.appearance.preview_desc";
+
+    /** Appearance 页：预览正文示例。 */
+    public static final String UI_SETTINGS_APPEARANCE_SAMPLE =
+        "ui.settings.appearance.sample";
+
+    /** Appearance 页：字号单位。 */
+    public static final String UI_SETTINGS_APPEARANCE_PX = "ui.settings.appearance.px";
+
+    /** Appearance 页：字体来源（内置）。 */
+    public static final String UI_SETTINGS_APPEARANCE_BUNDLED = "ui.settings.appearance.bundled";
+
+    /** Appearance 页：字体来源（系统）。 */
+    public static final String UI_SETTINGS_APPEARANCE_SYSTEM = "ui.settings.appearance.system";
+
+    /** Appearance 页：底部说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_FOOT_NOTE =
+        "ui.settings.appearance.foot_note";
+
+    /** Appearance 页：保存失败提示。 */
+    public static final String UI_SETTINGS_APPEARANCE_SAVE_FAILED =
+        "ui.settings.appearance.save_failed";
+
     /** About 页：标题。 */
     public static final String UI_SETTINGS_ABOUT_TITLE = "ui.settings.about.title";
 
@@ -1019,8 +1099,6 @@ public final class I18nKeys {
     public static final String UI_COMPOSER_EFFORT_FOOT = "ui.composer.effort_foot";
     /** 输入器：空闲提示。 */
     public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
-    /** 输入器：失败提示。 */
-    public static final String UI_COMPOSER_HINT_ERROR = "ui.composer.hint_error";
 
     /** 输入器：Agent / 模型 / 权限加载行（无 Agent 名时）。 */
     public static final String UI_COMPOSER_LOADING = "ui.composer.loading";

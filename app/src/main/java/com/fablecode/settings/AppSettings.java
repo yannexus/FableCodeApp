@@ -103,6 +103,16 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
     }
 
     /**
+     * 替换界面偏好。
+     *
+     * @param value 新值
+     * @return 新偏好
+     */
+    public AppSettings withUi(Ui value) {
+        return new AppSettings(version, activeAgent, value, logging, git, efforts, modes, commandRunner);
+    }
+
+    /**
      * 替换上次使用的 Agent。
      *
      * @param value Agent id
@@ -303,10 +313,11 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param theme     主题 id（当前只有 dark）
      * @param locale    语言（当前只有 en-US）
      * @param window    窗口几何
+     * @param fonts     会话字体
      * @param layout    面板 / 抽屉布局
      * @param recentWorkspaces 最近工作区（最新在前，最多 5 个）
      */
-    public record Ui(String theme, String locale, Window window, Layout layout,
+    public record Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
                      List<String> recentWorkspaces) {
 
         /**
@@ -316,6 +327,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             theme = theme == null || theme.isBlank() ? "dark" : theme;
             locale = locale == null || locale.isBlank() ? "en-US" : locale;
             window = window == null ? Window.defaults() : window;
+            fonts = fonts == null ? Fonts.defaults() : fonts;
             layout = layout == null ? Layout.defaults() : layout;
             recentWorkspaces = normalizeRecent(recentWorkspaces);
         }
@@ -326,7 +338,8 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 默认值
          */
         public static Ui defaults() {
-            return new Ui("dark", "en-US", Window.defaults(), Layout.defaults(), List.of());
+            return new Ui("dark", "en-US", Window.defaults(), Fonts.defaults(), Layout.defaults(),
+                    List.of());
         }
 
         /**
@@ -336,7 +349,17 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWindow(Window value) {
-            return new Ui(theme, locale, value, layout, recentWorkspaces);
+            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces);
+        }
+
+        /**
+         * 替换会话字体。
+         *
+         * @param value 新值
+         * @return 新界面偏好
+         */
+        public Ui withFonts(Fonts value) {
+            return new Ui(theme, locale, window, value, layout, recentWorkspaces);
         }
 
         /**
@@ -346,7 +369,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withLayout(Layout value) {
-            return new Ui(theme, locale, window, value, recentWorkspaces);
+            return new Ui(theme, locale, window, fonts, value, recentWorkspaces);
         }
 
         /**
@@ -356,7 +379,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withRecentWorkspaces(List<String> value) {
-            return new Ui(theme, locale, window, layout, value);
+            return new Ui(theme, locale, window, fonts, layout, value);
         }
 
         /**
@@ -376,6 +399,119 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
                 }
             }
             return List.copyOf(new ArrayList<>(unique));
+        }
+    }
+
+    /**
+     * 会话字体偏好。
+     *
+     * <p>空 family 表示沿用系统默认 / 原有等宽栈；字号按 0.5px 取整并夹在合法范围内，
+     * 坏文件里的 0、NaN、超大值都不会把布局撑坏。</p>
+     *
+     * @param bodyFamily 正文、表格、状态行与系统提示的字体族
+     * @param bodySize   正文字号，默认 13
+     * @param monoFamily 代码、行内代码与等宽信息的字体族
+     * @param monoSize   等宽字号，默认 12.5
+     * @param smoothing  字体抗锯齿方式，默认 LCD 子像素平滑
+     */
+    public record Fonts(String bodyFamily, double bodySize, String monoFamily, double monoSize,
+                        Smoothing smoothing) {
+
+        /** 正文字号默认值。 */
+        public static final double DEFAULT_BODY_SIZE = 13;
+
+        /** 等宽字号默认值。 */
+        public static final double DEFAULT_MONO_SIZE = 12.5;
+
+        /** 正文字号下限。 */
+        public static final double MIN_BODY_SIZE = 10;
+
+        /** 正文字号上限。 */
+        public static final double MAX_BODY_SIZE = 22;
+
+        /** 等宽字号下限。 */
+        public static final double MIN_MONO_SIZE = 8;
+
+        /** 等宽字号上限。 */
+        public static final double MAX_MONO_SIZE = 20;
+
+        /**
+         * 字体平滑方式。JavaFX 默认 GRAY；LCD 在小字号下更清晰，但放大看会有子像素彩边。
+         */
+        public enum Smoothing {
+            /** 灰阶抗锯齿，没有彩色边缘。 */
+            GRAY,
+            /** 子像素抗锯齿，1× 下笔画更实。 */
+            LCD;
+
+            /**
+             * JavaFX CSS 取值。
+             *
+             * @return {@code gray} 或 {@code lcd}
+             */
+            public String cssValue() {
+                return this == GRAY ? "gray" : "lcd";
+            }
+        }
+
+        /**
+         * 兼容旧调用：不传平滑方式时使用 LCD。
+         *
+         * @param bodyFamily 正文字体族
+         * @param bodySize   正文字号
+         * @param monoFamily 等宽字体族
+         * @param monoSize   等宽字号
+         */
+        public Fonts(String bodyFamily, double bodySize, String monoFamily, double monoSize) {
+            this(bodyFamily, bodySize, monoFamily, monoSize, Smoothing.LCD);
+        }
+
+        /**
+         * 规范化字段。
+         */
+        public Fonts {
+            bodyFamily = normalizeFamily(bodyFamily);
+            monoFamily = normalizeFamily(monoFamily);
+            bodySize = normalizeSize(bodySize, DEFAULT_BODY_SIZE, MIN_BODY_SIZE, MAX_BODY_SIZE);
+            monoSize = normalizeSize(monoSize, DEFAULT_MONO_SIZE, MIN_MONO_SIZE, MAX_MONO_SIZE);
+            smoothing = smoothing == null ? Smoothing.LCD : smoothing;
+        }
+
+        /**
+         * 默认字体偏好。
+         *
+         * @return 默认值
+         */
+        public static Fonts defaults() {
+            return new Fonts("", DEFAULT_BODY_SIZE, "", DEFAULT_MONO_SIZE);
+        }
+
+        /**
+         * 是否设置了自定义字体族。
+         *
+         * @return true 表示正文或等宽至少一项不是默认栈
+         */
+        public boolean customFamily() {
+            return !bodyFamily.isEmpty() || !monoFamily.isEmpty();
+        }
+
+        /**
+         * 去空并截断异常长度。
+         */
+        private static String normalizeFamily(String value) {
+            String family = value == null ? "" : value.trim();
+            return family.length() > 120 ? family.substring(0, 120) : family;
+        }
+
+        /**
+         * 非有限值回默认，其余按 0.5 取整后夹到范围。
+         */
+        private static double normalizeSize(double value, double fallback, double min, double max) {
+            if (!Double.isFinite(value) || value <= 0) {
+                return fallback;
+            }
+            double rounded = Math.round(value * 2) / 2.0;
+            return Math.max(min, Math.min(max, rounded));
         }
     }
 

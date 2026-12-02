@@ -120,11 +120,6 @@
     -fx-font-size: 12.5px;
 }
 
-.fx-composer-hint {
-    -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 12px;
-}
-
 /* 待发送附件条：图片缩略图在前，文件 chip 在后 */
 .fx-composer-attachments {
     -fx-padding: 8 8 2 12;
@@ -449,3 +444,13 @@
 
 /* 同一个活动栏图标类：活动栏 20 / 抽屉折叠 14（抽屉规则在 drawer.css）。 */
 .f-activity-bar .fx-activity-icon { -fx-fableui-icon-size: 20; }
+
+/* ==================== 全局字体平滑 ==================== */
+/*
+ * JavaFX 的 Text 默认是 GRAY（灰阶抗锯齿）；100% 缩放下 12–13px 正文会显得发虚。
+ * `-fx-font-smoothing-type` 不继承，必须用通配选择器同时覆盖裸 Text 与 Labeled 内部的 Text。
+ * Windows 下 Prism 默认允许 LCD 子像素平滑；不支持 LCD 的平台会自行回退 GRAY。
+ */
+* {
+    -fx-font-smoothing-type: lcd;
+}

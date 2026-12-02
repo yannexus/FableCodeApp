@@ -21,6 +21,7 @@ import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.KeyBindings;
 import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fablecode.settings.SettingsRuntime;
+import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
 import com.fablecode.ui.components.FFileTree;
@@ -990,6 +991,8 @@ public final class Workbench extends StackPane {
     pane.setOnApproval((request, option) -> {
     }, request -> {
     });
+    // Composer 的 Manage agents 直接落到设置页 Agents 分区，不再留空菜单项。
+    pane.setOnManageAgents(() -> openSettings(SettingsPane.PANE_AGENTS, "normal"));
     pane.setOnStateChanged(this::updateStatus);
     // 状态 / agent 变化时把最新值就地同步到左栏列表行（节流、不重建整表、不磁盘 IO）。
     pane.setOnSessionMetaChanged(() -> queueSessionRowSync(pane));
@@ -1311,11 +1314,13 @@ public final class Workbench extends StackPane {
         pane.setLoggingSaver(this::saveLoggingSettings);
         pane.setGitSaver(this::saveGitSettings);
         pane.setCommandRunnerSaver(this::saveCommandRunner);
+        pane.setFontSaver(this::saveFontSettings);
       }
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
       // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
       pane.setGit(SettingsRuntime.current().git());
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
+      pane.setFonts(SettingsRuntime.current().ui().fonts());
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
@@ -1409,7 +1414,7 @@ public final class Workbench extends StackPane {
         return;
       }
       if (ITEM_SETTINGS.equals(id)) {
-        openSettings(SettingsPane.PANE_AGENTS, "normal");
+        openSettings(SettingsPane.PANE_APPEARANCE, "normal");
         return;
       }
       toggleLeftPanel(id);
@@ -3363,6 +3368,21 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 保存会话字体：先落盘，再替换 Scene 末尾的字体样式表，已打开会话立即重排。
+   *
+   * @param fonts 新字体偏好
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveFontSettings(AppSettings.Fonts fonts) {
+    AppSettings current = SettingsRuntime.current();
+    if (!SettingsRuntime.remember(current.withUi(current.ui().withFonts(fonts)))) {
+      return false;
+    }
+    SessionFontStyles.apply(getScene(), fonts);
+    return true;
+  }
+
+  /**
    * 保存命令行解释器：只影响之后新建的 Agent 子进程，已在跑的回合不受影响。
    *
    * @param runner 解释器可执行文件路径；空串表示用平台默认
@@ -4399,6 +4419,7 @@ public final class Workbench extends StackPane {
         case "settings-agents" -> {
           // preview-ui.ps1 用 settings-agents 指 Agents 分区；与原型场景名保持一致。
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
         }
         case "settings-logging" -> {
           settings = true;
@@ -4408,32 +4429,42 @@ public final class Workbench extends StackPane {
           settings = true;
           settingsPane = SettingsPane.PANE_GIT;
         }
+        case "settings-appearance" -> {
+          settings = true;
+          settingsPane = SettingsPane.PANE_APPEARANCE;
+        }
         case "settings-about" -> {
           settings = true;
           settingsPane = SettingsPane.PANE_ABOUT;
         }
         case "settings-readonly" -> {
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
           agentsState = "readonly";
         }
         case "settings-dirty" -> {
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
           agentsState = "dirty";
         }
         case "settings-invalid" -> {
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
           agentsState = "invalid";
         }
         case "settings-empty" -> {
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
           agentsState = "empty";
         }
         case "settings-check-ok" -> {
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
           agentsState = "check-ok";
         }
         case "settings-check-fail" -> {
           settings = true;
+          settingsPane = SettingsPane.PANE_AGENTS;
           agentsState = "check-fail";
         }
         case "drawer" -> drawer = DRAWER_OUTPUT;

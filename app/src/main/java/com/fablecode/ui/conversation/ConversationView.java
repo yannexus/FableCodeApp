@@ -39,6 +39,12 @@ import javafx.scene.layout.VBox;
  */
 public final class ConversationView extends StackPane {
 
+  /** Jump to latest 按钮直径（逻辑像素）。 */
+  static final double JUMP_BUTTON_SIZE = 36;
+
+  /** Jump to latest 箭头边长。 */
+  static final double JUMP_ICON_SIZE = 16;
+
   /** 消息列（限宽 840）。 */
   private final VBox thread = new VBox();
 
@@ -173,7 +179,8 @@ public final class ConversationView extends StackPane {
 
   /** 跳到底部按钮（纯图标，用户上滚且内容溢出时显示）。 */
   private final FButton jumpLatest = FButton.iconOnly(
-      FIcon.of(LucideIcon.Glyph.ARROW_DOWN, "fx-jump-latest-icon").size(13));
+      FIcon.of(LucideIcon.Glyph.ARROW_DOWN, "fx-jump-latest-icon").size(JUMP_ICON_SIZE))
+      .boxSize(JUMP_BUTTON_SIZE);
 
   /**
    * 按钮的投影层：纯装饰，鼠标穿透。
@@ -278,12 +285,12 @@ public final class ConversationView extends StackPane {
     scroll.setFitToWidth(true);
 
     jumpLatest.getStyleClass().add("fx-jump-latest");
-    // 投影交给独立装饰层：按钮自己保留 28×28 的命中区。
+    // 投影交给独立装饰层：按钮自己保留 36×36 的命中区。
     jumpShadow.getStyleClass().add("fx-jump-latest-shadow");
     jumpShadow.setMouseTransparent(true);
-    jumpShadow.setMinSize(28, 28);
-    jumpShadow.setPrefSize(28, 28);
-    jumpShadow.setMaxSize(28, 28);
+    jumpShadow.setMinSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
+    jumpShadow.setPrefSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
+    jumpShadow.setMaxSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
     setJumpVisible(false);
     jumpLatest.setOnAction(event -> scrollToLatest());
 
@@ -291,10 +298,10 @@ public final class ConversationView extends StackPane {
     StackPane.setAlignment(scroll, Pos.CENTER);
     // 图标按钮停在滚动条一侧，避开消息列文字区域。
     StackPane.setAlignment(jumpLatest, Pos.BOTTOM_RIGHT);
-    StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 16, 12, 0));
+    StackPane.setMargin(jumpLatest, new javafx.geometry.Insets(0, 16, 14, 0));
     // 投影层与按钮同位置、同尺寸，只负责画阴影。
     StackPane.setAlignment(jumpShadow, Pos.BOTTOM_RIGHT);
-    StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 12, 0));
+    StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 14, 0));
 
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
     // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。

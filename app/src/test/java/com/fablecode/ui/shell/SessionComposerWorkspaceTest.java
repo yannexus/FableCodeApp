@@ -8,7 +8,6 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
@@ -18,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -71,9 +71,8 @@ class SessionComposerWorkspaceTest {
 
             pane.setWorkspaceReady(false);
             assertFalse(pane.isWorkspaceReady());
-            Label hint = (Label) pane.lookup(".fx-composer-hint");
-            assertEquals("", hint.getText(),
-                "no-workspace hint should not repeat the input placeholder");
+            assertNull(pane.lookup(".fx-composer-hint"),
+                "composer status hint should be removed");
 
             // 输入框不能套禁用样式，否则内层凹陷底色会和 composer 外壳形成断层。
             TextArea input = (TextArea) pane.lookup(".f-text-area");
@@ -85,7 +84,8 @@ class SessionComposerWorkspaceTest {
 
             pane.setWorkspaceReady(true);
             assertTrue(pane.isWorkspaceReady());
-            assertEquals("", hint.getText(), "idle state should no longer show shortcut hints in the action bar");
+            assertNull(pane.lookup(".fx-composer-hint"),
+                "composer status hint should stay removed after workspace ready");
             Button send = findSend(pane);
             Tooltip tooltip = send.getTooltip();
             assertNotNull(tooltip, "Send should host the shortcut hint");

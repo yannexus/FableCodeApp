@@ -1028,8 +1028,6 @@ public final class FTabBar extends Region {
       setMinHeight(HEIGHT);
       setPrefHeight(HEIGHT);
       setMaxHeight(HEIGHT);
-      // 页签也是可点击行：补按下态（与 10-interactions.css 对应）
-      FRows.install(this);
 
       iconBox.getStyleClass().add("f-tab-icon");
       iconBox.setMinSize(14, 14);
@@ -1052,6 +1050,10 @@ public final class FTabBar extends Region {
       close.setOnAction(event -> FTabBar.this.removeTab(item.id()));
 
       getChildren().addAll(iconBox, label, close);
+
+      // 页签也是可点击行：补按下态（与 10-interactions.css 对应）。
+      // 关闭按钮自己有点击反馈，点它时整枚页签不能跟着进入 :pressed。
+      FRows.install(this, event -> !isInside(event.getTarget(), close));
 
       titleListener = (observable, oldValue, newValue) -> label.setText(newValue);
       iconListener = (observable, oldValue, newValue) -> updateIcon();

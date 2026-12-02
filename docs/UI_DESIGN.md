@@ -366,6 +366,17 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
   把伪类直接写在标签自己身上（`.f-field-label:disabled`）语义等价且不触发（HB-046）。
   `祖先:hover/:on/:pressed 后代` 只允许用于纯装饰节点（图标、分隔线），不要落在表单控件上。
 
+- **全局字体平滑（2026-12-01）**：默认由 `app/.../pages/shell.css` 的 `* { -fx-font-smoothing-type: lcd; }`
+  覆盖裸 `Text` 与 `Labeled` 皮肤内部的 `Text`，作为运行期样式加载前的兜底。JavaFX 的 `Text` 默认是 `GRAY`，
+  在 100% 缩放、12–13px 字号下会显得发虚；`-fx-font-smoothing-type` **不继承**，不能只写在 `.root`。
+  Windows 下 Prism 默认允许 LCD 子像素平滑，不支持 LCD 的平台（macOS / 部分 Linux 或
+  `-Dprism.lcdtext=false`）会自行回退灰阶，不影响布局。
+- **Gray / LCD 开关**：设置页 `Appearance → Fonts → Font smoothing` 可选 `Gray`（灰阶，放大无彩边）或
+  `LCD`（默认，100% 缩放下更锐利）。值随 `AppSettings.Fonts.smoothing` 持久化，旧 `settings.json`
+  缺字段按 `LCD` 处理。运行期由 `SessionFontStyles` 生成正式作用域的 `*` 规则，设置页预览只生成
+  `.fx-font-preview *`，切换草稿不会提前改全局；保存或取消后才落地。
+  与上面的 Swing 自绘抗锯齿无关：那套 `FTextAntialiasing` 已随 JavaFX 迁移废弃，不要再实现。
+
 ### 4.3 常用控件
 
 - 普通按钮高 32，小型工具按钮 28；模态框主行动 32–36。只有一个明确主行动，次操作用低强调或文本按钮。
@@ -378,9 +389,10 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 - 分隔线可拖动命中区域 6–8，视觉线仍为 1；提供键盘替代开合操作。
 - **滚动条只有一套规格**：轨道 10px 且透明，滑块四周内缩 2px → 可见 6px、圆角 3（原型
   `::-webkit-scrollbar{width:10px}` + `thumb{border:2px solid transparent;background-clip:content-box}`）；
-  横向条同高。任何容器都不得露出 Modena 的 14px 轨道与两端箭头（`base.css` 里 `.scroll-bar` 不限定父容器，
-  是为了把 `TextArea` / `ComboBox` 内部的滚动条一起收进来）。滚动条落在面板内缘、与 9px 拖拽命中带同侧时，
-  **整条必须让到命中带外**（§3.2），否则拖滚动条会变成拖宽度。
+  横向条同高。滑块最小长度 **40px**（`FScrollBarSkin`，短轨道最多占一半），内容超长时不再缩成默认皮肤的
+  15px 小段；两端箭头由皮肤省略，轨道点击、拖动与键盘仍可用。任何容器都不得露出 Modena 的 14px 轨道与两端箭头
+  （`base.css` 里 `.scroll-bar` 不限定父容器，是为了把 `TextArea` / `ComboBox` 内部的滚动条一起收进来）。
+  滚动条落在面板内缘、与 9px 拖拽命中带同侧时，**整条必须让到命中带外**（§3.2），否则拖滚动条会变成拖宽度。
 - 空态包含短标题、一句原因和最多一个主行动；标题与限宽正文（含折行）逐行居中；错误态说明影响、恢复动作和技术详情入口。
 - 避免每条通知都弹模态框。权限审批在对话流内就地呈现；只有破坏性操作和未保存更改使用阻断式确认。
 
@@ -437,7 +449,7 @@ New session 只追加页签、不关闭旧页签。
 - 本轮存在 ACP 推理增量（`agent_thought_chunk`）时，汇总行在没有运行 / 排队工具的空隙临时显示<b>推理文本尾部</b>（不写 `Thinking` 前缀、前后都不加省略号），左侧图标由箭头切换为 14px Lucide sparkles，整行做呼吸脉冲；有工具执行、等待审批、正文开始、取消或回合结束时恢复工具统计与箭头并停止呼吸。推理文本折成单行、只保留尾部，不提供 tooltip（2026-11-27 随汇总行 tooltip 一并取消），不写入消息历史、不落日志，历史会话恢复时不回放。思考态与工具统计共用同一行，不改变行高或展开状态；底部请求活动行保持原样，不因总行进入思考态而隐藏。
 - 工具详情边框与上方工具行之间留 **8px** 外间距，下方留 **10px**，不要以 detail 内 padding 冒充外间距。
 - 组内工具活动是紧凑可展开行：只显示**固定工具标签 + 参数**，不显示图标、状态点 / 状态文字与耗时；标签限定为 `Edit` / `Ran` / `Read` / `Search` / `Fetch` / `Subagent` / `Tool`，由协议 kind 或明确工具 name 映射，禁止把 Agent 的任务 title 当标签或拼入状态短语。**`fetch` 类调用单列 `Fetch`**：协议 kind `fetch` 与明确 name `webfetch` / `fetch` / `fetch_url` / `web_fetch` 映射到该标签，不并入 `Read` 或 `Search`；行上优先显示抓取目标 URL / 资源（`locations[].path` → `rawInput.url` → title 回退），运行中底部状态短语为 `Fetching resource`，汇总计数为 `fetched N resources`。**命令类行显示 `Ran` + Agent 任务描述**（`rawInput.description` → tool title 去 `Run` / `Running` / `Executing` 前缀 → 命令原文回退）。**有任务描述时，命令原文以次级文本挂在行尾**：前置 `·` 分隔点、等宽字体、比任务描述更弱一档，超长省略且不提供 tooltip（2026-11-27 按用户要求取消分项 tooltip）；行上已经是命令时不再重复挂次级文本。标题等于命令原文、或以 `Stdout:` / `stderr:` / `Output:` / `Exit code` / ` ``` ` 开头（即 Agent 把输出或错误塞进了标题）时按无描述处理，直接显示命令；只剩 `command` 这类空词同样回退。命令原文同时保留在展开后的 detail；detail 首行直接显示命令或参数原文，不加 `input` / `argument` 之类的前缀标签。其它工具仍优先 location / 参数；描述仅在无参数时作摘要回退，不在每个 detail 中自动追加 `title` 元数据行。路径相对化后为空（目标就是工作区根，如目录列举）时显示根目录名加斜杠 `FableCode/`，不能让行上只剩标签。命令参数优先 rawInput.command，不把 cwd 当作命令；其它参数优先 location，缺失时回退到 rawInput 摘要（description / prompt 等），标题与展示名相同则不重复。**空对象 / 空数组不是参数**：`rawInput` / `rawOutput` 为 `{}` 或 `[]` 时参数与详情都留空，行上只显示标签，不能渲染 `{}`。**同一工具组内对同一路径的连续 `Edit` 调用合并为一行**：沿用首个调用的位置与序号，状态、详情更新为最新一次；运行中仍走同一套文字流光，不新增第二种动效。失败 / 取消的编辑行不再吸收后续编辑，保证失败始终可见。subagent 运行中在行尾显示 loader。摘要参数中的换行/制表符折为空格；展开 detail 后保留原始输入/结果的换行，不把完整 JSON 默认倾倒到聊天。工具行重建时保留用户已展开的详情；新增工具行或正文增长时，跟底状态下的会话继续沉底。工具行只在会话流内按段折叠汇总，不再另设 Activity 抽屉面板。同一路径的编辑合并不跨工具组：正文把工具段切开后，后续编辑另起一行，避免改写已经定稿的历史。
-- 用户主动上滚后暂停自动跟底，显示 Jump to latest 与未读提示；回到底部或主动发送新消息恢复跟底。按钮是**纯图标圆形按钮**（28×28，仅箭头），文字只进 tooltip / 无障碍名称（未读时 `Jump to latest · N new`），停在**滚动条一侧、完全离开消息列文字区域**（右下角、右 16 / 下 12），不再底部居中压住正文。「已到底」按像素距离判定（视口内余量 ≤ 2px 即算贴底），不能用固定 vvalue 比例：长会话里 0.001 可能对应二三十像素，滚动条已经贴底按钮却误出现；位置到底但标记仍为「未跟底」时自动恢复跟底并收起按钮。内容变高、Markdown 延后布局与输入器长高导致的 ScrollPane 自动 vvalue 修正不算用户上滚；跟底期间各轮布局完成后保持沉底，不能仅依赖固定次数的排队回调。流式更新不得抢选区、焦点或用户主动上滚后的阅读位置。历史回放 / 本地恢复按 8ms 时间预算分批挂节点、每批最多 4 条，批次之间不强制布局，全部完成后再沉底；恢复中的中间状态不产生未读计数，连接图标保持旋转。
+- 用户主动上滚后暂停自动跟底，显示 Jump to latest 与未读提示；回到底部或主动发送新消息恢复跟底。按钮是**纯图标圆形按钮**（36×36，仅箭头），文字只进 tooltip / 无障碍名称（未读时 `Jump to latest · N new`），停在**滚动条一侧、完全离开消息列文字区域**（右下角、右 16 / 下 14），不再底部居中压住正文。「已到底」按像素距离判定（视口内余量 ≤ 2px 即算贴底），不能用固定 vvalue 比例：长会话里 0.001 可能对应二三十像素，滚动条已经贴底按钮却误出现；位置到底但标记仍为「未跟底」时自动恢复跟底并收起按钮。内容变高、Markdown 延后布局与输入器长高导致的 ScrollPane 自动 vvalue 修正不算用户上滚；跟底期间各轮布局完成后保持沉底，不能仅依赖固定次数的排队回调。流式更新不得抢选区、焦点或用户主动上滚后的阅读位置。历史回放 / 本地恢复按 8ms 时间预算分批挂节点、每批最多 4 条，批次之间不强制布局，全部完成后再沉底；恢复中的中间状态不产生未读计数，连接图标保持旋转。
 - **会话文本选区与复制（2026-11-26）**：整个消息列共用**一套**选区，而不是每个正文组件各管一段。从任意正文拖到任意正文都连续可选，覆盖段落、标题、列表、行内代码、围栏代码块、工具行、系统提示、审批 / 提问块、错误块、用户气泡文字与文件 chip；不再出现「有的能选、有的不能」或跨块中断。**选区高亮是蓝色背景**（`-fx-fableui-text-selection-background`）并绘制在文字**下方**；文字颜色、字重、字号与行高保持原样，不用 `Text.selectionFill` 把字反白或染蓝。**TextFlow 与 Label 共用同一套高亮几何标准，只有截平条件不同**：唯一垂直规则是「顶边 = 行盒顶边 − `BAND_TOP_INSET`（2px），底边 = 行盒底边」，不按容器（TextFlow / Label / 表格 / 代码块）分别调数值。绘制顺序固定为「先按内容规则截平，再统一上扩 2px」，避免混排行底边被推下去。只有同一 TextFlow 同时含正文与行内代码、行盒被等宽字体的深下降撑高时，才按正文主字体行高截平，让文字在蓝底里垂直居中（见 HB-069）；单字体 TextFlow（段落、表格单元格、表头）和 `Label` 不截平。这样代码块、表格、段落、普通 Label 的顶部留白一致，也不会把字脚埋掉。工具行名称 / detail、系统提示等 `Label` 的 `LabeledText` 同样只承载一种字体，`rangeShape` 已是完整行盒，**不能再按字体单行高截平**，否则多行 detail 每行下方会被削掉约 4px、单行名称被削掉约 1.5px，蓝底贴住字脚，看起来整行文字下沉（2026-11-30）。复制入口为 `Ctrl/Cmd+C` 与选区右键菜单：菜单含 `Copy` 与 `Add to chat input`（把所选纯文本追加到输入框，已有内容时空一行分隔），`Esc` 取消选区。作者名 / 时间、代码块语言与 Copy、徽标与装饰标记不参与选区和复制（标记 `f-selection-ignore`）。拖动超过 3px 才进入选区，单击仍保留工具行展开、提问选项选择等原有行为；拖动结束后的那一次点击被抑制。流式更新只刷新高亮，不清选区、不抢焦点；会话列表重建 / 切换会话时清除，点击按钮、滚动条或输入框不清除。跨块复制时不同视觉行用换行、同一视觉行上的相邻标签用空格、同一正文段内直接拼接。
 
 - **会话选区的光标与帧稳定（2026-11-30）**：所有真正参与选区的文字节点统一 `Cursor.TEXT`——段落 / 列表 / 标题的 `TextFlow` 外层、流内每个 `Text` span、`Label` 及其 `LabeledText`、表格单元格的外层 `StackPane`（padding 区域也算可选）。光标在选区安装到场景 / 首次 `refresh()` 时就随 `collectRuns()` 注入，不能等第一次点击后才变。高亮绘制改为**整帧缓冲 + 原子替换**：每一帧先在 `Map<Pane, List<PathElement>>` 里拼完所有宿主路径，再对每个 `Path` 一次性 `getElements().setAll(...)`，禁止先 `clear()` 再逐个 `add`；同一字符区间连续拖动直接复用上一帧，不反复重建 `Path`。流式重建导致某一刻收集不到 run 时保留上一帧背景，不能 `clear()` 掉用户选区；`collectRuns` 收集为空也不能顺手清除。这样拖动全程不会出现「已清空、尚未画完」的空帧。`FMessageBody` 自身也设 `Cursor.TEXT`，兜住段落之间与行尾的留白（`Region` 的 `pickOnBounds` 默认就是 `true`，不需要再逐个打开）。**场景级光标也必须交还**：`FSplitter` 拖完分隔条后要恢复成原来的 `previousSceneCursor`（通常 `null`），不能恢复成 `Cursor.DEFAULT`；场景一旦被显式锁成箭头，会压住所有子节点的 `TEXT` / `HAND` 光标。
@@ -445,7 +457,7 @@ New session 只追加页签、不关闭旧页签。
 
 ### 6.3 输入器
 
-输入器与消息列同宽，初始约 88–112 高，随内容增长，最多占中央区域高度的 30%，之后内部滚动。正文输入区与操作栏整合为一个轻边框组件，不额外叠加卡片。占位文案只用于空态，不替代可访问名称。**未打开工作区时只在输入框占位符里说明一次**（`Open a folder to browse its files and switch branches.`），操作栏不再重复同一句提示（状态说明留空），避免同一行意思出现两遍。
+输入器与消息列同宽，初始约 88–112 高，随内容增长，最多占中央区域高度的 30%，之后内部滚动。正文输入区与操作栏整合为一个轻边框组件，不额外叠加卡片。占位文案只用于空态，不替代可访问名称。**未打开工作区时只在输入框占位符里说明一次**（`Open a folder to browse its files and switch branches.`），操作栏不保留底部状态提示 Label。
 
 - 空白不能发送；粘贴长文本保持可编辑。提交被应用层接受前不清空；接受后把文本保留为该轮用户消息并清空当前草稿。后续请求失败提供 Restore to input，不覆盖用户已输入的下一条草稿（先确认或另存），不自动重发。
 - Ctrl/Cmd+Enter 发送，Enter 换行；中文等输入法组合输入期间 Enter 不得发送。**键位映射改为 JSON 配置（2026-11-27）**：默认键位来自内置默认 JSON（classpath 资源 `/key_set.json`），用户可覆盖 / 新增写入 `<appRoot>/data/key_set.json`；结构为 `{"version":1,"bindings":[{"id":"<action>","key":{"code":"<KEY>","modifiers":["SHIFT"]}}]}`，动作集合 `chat.send` / `chat.newline` / `chat.paste` / `chat.cancel_selection` / `chat.copy_selection`（选区取消 / 复制同用一份配置）。文件缺失 / version 不符 / 条目非法时整文件回退到内置默认（WARN 日志），不抛异常、不阻断启动；未被覆盖时 Send tooltip 走 `ui.composer.hint_idle`（`Ctrl+Enter to send · Enter for newline`），被覆盖时按生效绑定拼 `send.keyLabel() + " to send · " + newline.keyLabel() + " for newline"`（如 `Ctrl+Enter to send · Enter for newline`）。**2026-11-30 起内置默认重定：**`chat.send` = Ctrl+Enter（`modifiers:["CTRL"]`）、`chat.newline` = 纯 Enter（`modifiers:[]`），即 Enter 换行、Ctrl+Enter 发送；用户已有覆盖不受影响（用户文件优先级高于内置默认）。
@@ -459,7 +471,7 @@ New session 只追加页签、不关闭旧页签。
   浮层脚注说明「模型由 Agent 提供」，不编造模型名。已有工作区与启用 Agent 时，启动会话页及切换 Agent 后在后台握手并创建空 ACP 会话获取模型，不能等首次发送才加载；切换时立即清空旧 Agent 的模型，不发送提示词。无项目 / 无启用 Agent 不启动进程；
   运行中 / 等待审批 / 取消中不可展开（与 Agent 选择器同一约束）。
 - **思考强度选择（2026-11-24）**：模型芯片之后、模式芯片之前增加独立 `Effort` 芯片，数据源是 Agent 为当前模型声明的 `category=thought_level`，不写死 Low / High / Max。未声明时整枚隐藏且不占位；选择、等待确认与失败回退规则见 §7.3.1。芯片顺序固定为 `Agent · Model · Effort · Mode · Context · Send`。
-- 空闲快捷键说明不放操作栏，挂在 Send 的 tooltip（`Ctrl+Enter to send · Enter for newline`）；操作栏只保留等待 / 恢复 / 失败等状态说明（**运行状态已删除输入框状态文案**：`Task running · Stop to cancel` 不再展示，运行中改由底部活动行与 Stop 按钮表达）。芯片与 Send / Stop 是固定文案控件，**任何宽度下都完整显示**；可用宽度不足 600 时整条省略状态说明（半截的 `Task running · Stop to can…` 比不显示更难读）。960 宽时操作栏可用宽度约 558；新增思考强度芯片后必须以真窗口重新量取实际占用，不能沿用旧值。
+- 空闲快捷键说明不放操作栏，挂在 Send 的 tooltip（`Ctrl+Enter to send · Enter for newline`）。**操作栏底部状态提示 Label 已删除（2026-12-01）**：等待审批 / 等待提问 / 恢复会话 / 失败等状态说明不再占一行文字；运行状态只由底部活动行与 Stop 按钮表达，恢复中由输入框占位 `Loading conversation…` 表达。芯片与 Send / Stop 是固定文案控件，**任何宽度下都完整显示**；960 宽时操作栏可用宽度约 558；新增思考强度芯片后必须以真窗口重新量取实际占用，不能沿用旧值。
 - **五个组件的加载态（2026-11-22，2026-11-24 补思考强度；2026-11-27 收窄触发）**：打开会话页 / 切换 Agent 后，Agent、模型、思考强度、权限、上下文五项在 `Models` 回填前都不可信。此期间四个芯片（思考强度仅在 Agent 声明时出现在回填之后）与上下文计量整体收起，只显示一行 `Loading <Agent> · agent, model and permissions…`，复用活动行的 `FTextShimmer` 扫光；Send 保持可见但禁用。`Event.Models` 到达即结束加载并恢复芯片；启动失败立即结束加载，让错误块与重试入口可见。**启动不自动开空会话页签**（2026-11-27）：启动后中央区是「No open tabs」空态（图标 + 标题 + 说明 + `New session` 主行动，见 `emptyPane`），点主行动 / 左栏 `+` / 从列表打开会话才建页签并进入上述加载态——这样任何存在的页签都带完整芯片，同时不会有一个闲置页签白占一个 Agent 子进程。Agent 配置变更（删除 / 禁用当前 Agent）后，页签的模型 / 思考强度 / 模式 / 上下文芯片立即清空（模型回落到 `No model` 占位），未在回合中时按新的当前 Agent 重新预加载。
 - **上下文计量（2026-11-22，2026-11-24 去文字）**：Send 左侧只显示 14px 进度环，不再常驻 `已用 / 总量` 文字（2026-11-24 去掉，避免占用输入器宽度，精确数字由 tooltip 承担），数据来自 ACP `usage_update` 的 `used` / `size`，`cost` 不展示；占用 ≥80% 时环切 warning 色。tooltip 与无障碍文案给出 `used / size tokens · N% used`。Agent 尚未上报时整块隐藏，不用 `Context…` 占位；换 Agent / 新建会话清空旧窗口与旧占用。数字压缩规则（仅用于 tooltip）：<1k 原值、<100k 一位小数（`48.2k`）、≥100k 取整（`170k`）、≥1M 用 `M`。
 
@@ -686,6 +698,14 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 
 ### 9.4 日志与关于
 
+**会话字体（Appearance，2026-12-01）**：设置导航第一位（`Agents` 之前），只作用于会话内容，不改应用外壳、侧栏与设置页自身的字体。正文与代码分成两组：正文族 / 字号用于段落、表格、标题、列表圆点与状态行名称；等宽族 / 字号用于代码块、行内代码、状态行 argument / duration / detail、审批与详情等宽值。默认正文 `13px`、代码 `12.5px`；正文范围 10–22、代码 8–20，步进 0.5，非法输入标错误且不落盘。空族名显示 `System default`，表示沿用原有字体栈。
+
+字体列表只枚举 JavaFX `Font.getFamilies()`，不用 AWT 列表；启动时 `Font.loadFont` 注册随包的 8 个 JetBrains Mono 字面，列表把内置字体排在最前并标 `Bundled`，系统字体标 `System`，顶部搜索框大小写不敏感过滤。`JetBrains Mono` 不含 CJK 字形，中文会逐字回退到系统字体；预览同时放中英文，避免用户以为整段都会变成等宽。
+
+运行期用 `data/fonts/session-font-*.css` 生成作用域 `.fx-conversation` 的覆盖样式，追加在 Scene 样式表最后，保存后替换旧 URL 并 `applyCss + layout`；设置页预览用 `.fx-font-preview`，不写盘、不影响会话。生成文件位于 `data/`，不把 `-fx-font-family` 写进资源 CSS，`CssIntegrityTest` / `AppCssGuardTest` 的约束不变。字体授权为 Apache-2.0，About 第三方许可列出。
+
+**设置页脚（2026-12-01，所有分区）**：页脚改成两段：第一行动作行只放 `Unsaved changes` / 错误、留白、`Cancel` / `Save changes`；按钮和未保存提示按内容宽度显示，不参与压缩。长说明独立放下一行并自动换行，不再和按钮抢同一行宽度。
+
 日志设置包含级别、ACP 级别、协议/用户内容记录开关及隐私说明、轮转保留、缓冲行数；日志目录在路径行提供 Copy path / Open，不再重复放 `Open log directory` 工具条；诊断导出仍在 Logs 抽屉。即时生效与下次启动生效分组说明。About 显示版本、运行时、第三方许可；Language 只展示 `English (en-US)`，不做无效切换器；该行值与其它键值行同用 `text-secondary`，**不显示 Read-only 徽标**（2026-11-22）。
 
 Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refresh interval（秒，允许 2–300，关闭自动刷新时输入框禁用）；**Branch switching** 提供 Allow branch switch during agent tasks 开关，默认关闭，开启后确认框仍承担风险提示。页脚说明 Git / 工作区刷新改动立即生效；手动 Refresh 不受 Automatic refresh 影响。
@@ -792,7 +812,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 ## 13. 设计评审与重构顺序
 
 1. **规范评审**：确认本文信息架构、视觉方向、默认开合、快捷键与审批策略；未确认内容标为设计草案。
-2. **关键场景样稿**：由 `design/ui-prototype.html` 提供标准宽屏、小窗口、空会话、长消息/代码、运行中、行内权限审批、失败态、系统提示三档、分支切换失败、页签混排（会话 + 文件 + 设置）、Git（有改动 / 干净工作区 / 非仓库）、设置（Agents 四态 + Check command 结果态 + Logging + Git + About）等场景；顶部 Review 栏逐个切换，先评审，不接入真实模型调用。场景按 §6/§8/§10 要求的状态补齐，不要求每个状态都做成独立按钮以外的「新页面」。
+2. **关键场景样稿**：由 `design/ui-prototype.html` 提供标准宽屏、小窗口、空会话、长消息/代码、运行中、行内权限审批、失败态、系统提示三档、分支切换失败、页签混排（会话 + 文件 + 设置）、Git（有改动 / 干净工作区 / 非仓库）、设置（Agents 四态 + Check command 结果态 + Appearance + Logging + Git + About）等场景；顶部 Review 栏逐个切换，先评审，不接入真实模型调用。场景按 §6/§8/§10 要求的状态补齐，不要求每个状态都做成独立按钮以外的「新页面」。
 3. **视觉基线冻结**：交付 token 映射、控件状态表、100%/125%/150% 缩放截图，记录用户评审结论。评审通过后，**原型取值即冻结为实现基线**（§16），后续变更走 §16.6 流程；未通过不进入骨架大规模实现。
 4. **原型对齐实现**：每个模块先按原型做静态骨架（尺寸、间距、层级、状态、文案全部照原型），截图与原型并排比对，登记偏差（§16.4），通过后再接行为。禁止「先把功能跑通、视觉以后再说」。
 5. **UI 骨架**：先独立面板开合与稳定中央区，再消息/输入，再审批/活动，再设置/Git/分支；使用明确标记的测试 fixture。
@@ -966,7 +986,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 审批 | 行为 | 不抢焦点、不改变滚动位置；Tab 先到 Cancel/Reject；Enter 只激活聚焦按钮；决定后就地收起为结果行 | 键盘走查 |
 | Git | 面板 | **无标题行**，头部只留工具按钮；Staged / Unstaged / Untracked 三组只读浏览；同一文件可同时出现在两组；工具栏 Fetch / Pull / Merge / Commit / Push；**操作执行期间全部工具按钮禁用**；执行时无遮罩层 | 目视 |
 | 分支 | 切换前检查 | 未提交更改需确认；Agent 运行中禁止切换；失败就地显示错误摘要 | 场景走查 |
-| 设置 | 容器 | 中央 Settings + 左侧分类导航；Agents 表格 + 编辑弹窗 + Unsaved changes + 只读横幅 | 目视 |
+| 设置 | 容器 | 中央 Settings + 左侧分类导航；Agents 表格 + 编辑弹窗 + Unsaved changes + 只读横幅；Appearance 字体选择 + 实时预览 | 目视 |
 | 抽屉 | 两个页签 | Output / Logs；**Output 只显示脱敏 stderr，不显示 ACP stdout**；Logs 有级别/通道过滤（`FPopover` 菜单）、右侧 Follow 手动开关（不自动取消）与 Clear | 目视 + 数据源核对 |
 | 图标 | 来源与尺寸 | 仅 Lucide；活动区 20、控件 16；不混 Feather、不用字符或手绘 | 资源审计 |
 | 文案 | 句式 | 面板标题 Sentence case；**右栏 Git 面板无标题**；按钮用动词短语；无「导航」「入口」「大盘」式营销词；全部走 i18n | 文案走查 |

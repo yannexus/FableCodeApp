@@ -708,8 +708,8 @@ class ConversationActivityTest {
           view.sceneToLocal(thread.localToScene(thread.getBoundsInLocal()));
       double contentRight = threadInView.getMaxX() - 24;
       double rightEdge = jump.getLayoutX() + jump.getLayoutBounds().getWidth();
-      assertEquals(28, jump.getLayoutBounds().getWidth(), 0.5,
-          "icon-only button should keep a square 28px box");
+      assertEquals(ConversationView.JUMP_BUTTON_SIZE, jump.getLayoutBounds().getWidth(), 0.5,
+          "icon-only button should keep a square jump-button box");
       assertTrue(rightEdge > contentRight,
           "button should sit outside the message column");
       assertTrue(view.getWidth() - rightEdge <= 20,

@@ -898,6 +898,9 @@
    只写 .f-scroll-pane / .f-list-view 时它们会露出 Modena 的 14px 轨道 + 箭头（宽度与原型不符）。
    min / max 一起锁死：只给 pref-width，Modena 的 min-width 仍会把垂直条顶回 14px。 */
 .scroll-bar {
+    /* 默认 Modena 皮肤的滑块下限只有 1.5×宽度（10px 条仅 15px），长内容下太短。
+       FScrollBarSkin 把下限提高到 40px，并保持拖动 / 轨道点击 / 键盘行为。 */
+    -fx-skin: "com.fableui.ui.components.FScrollBarSkin";
     -fx-background-color: transparent;
     /* 轨道不吃内边距：滑块位置由 thumb 的 background-insets 决定。
        以前这里写 2，再叠加 thumb 的 insets 2，10px 条实际只画出 2px 细线（与原型 6px 不符）。 */

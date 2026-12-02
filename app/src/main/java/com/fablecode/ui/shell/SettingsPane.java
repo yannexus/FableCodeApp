@@ -5,6 +5,8 @@ import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.settings.AppSettings;
+import com.fablecode.ui.font.FontCatalog;
+import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FField;
@@ -15,6 +17,7 @@ import com.fableui.ui.components.FNavList;
 import com.fableui.ui.components.FRadioDot;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FSegmentedControl;
+import com.fableui.ui.components.FSelect;
 import com.fableui.ui.components.FSwitch;
 import com.fableui.ui.components.FTable;
 import com.fableui.ui.components.FTextField;
@@ -22,7 +25,9 @@ import com.fableui.ui.layout.FGrid;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -31,6 +36,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.stage.FileChooser;
 
 /**
@@ -52,6 +59,9 @@ public final class SettingsPane extends HBox {
   /** Git 分区 id。 */
   public static final String PANE_GIT = "git";
 
+  /** Appearance 分区 id。 */
+  public static final String PANE_APPEARANCE = "appearance";
+
   /** About 分区 id。 */
   public static final String PANE_ABOUT = "about";
 
@@ -69,6 +79,9 @@ public final class SettingsPane extends HBox {
 
   /** Git 分区页。 */
   private final VBox gitPage;
+
+  /** Appearance 分区页。 */
+  private final VBox appearancePage;
 
   /** 关于分区页。 */
   private final VBox aboutPage;
@@ -159,6 +172,51 @@ public final class SettingsPane extends HBox {
 
   /** 回填 Git 控件时抑制脏标记。 */
   private boolean gitSilent;
+
+  /** Appearance 页：正文字体。 */
+  private FSelect<FontCatalog.Family> bodyFont;
+
+  /** Appearance 页：正文字号。 */
+  private FTextField bodySize;
+
+  /** Appearance 页：等宽字体。 */
+  private FSelect<FontCatalog.Family> monoFont;
+
+  /** Appearance 页：等宽字号。 */
+  private FTextField monoSize;
+
+  /** Appearance 页：字体平滑（Gray / LCD）。 */
+  private FSegmentedControl smoothing;
+
+  /** Appearance 页：字体过滤输入。 */
+  private FTextField fontFilter;
+
+  /** Appearance 页：预览容器。 */
+  private VBox fontPreview;
+
+  /** Appearance 页：未保存提示。 */
+  private Label fontsUnsaved;
+
+  /** Appearance 页：错误提示。 */
+  private Label fontsError;
+
+  /** Appearance 页：保存按钮。 */
+  private FButton fontsSave;
+
+  /** Appearance 页当前值（最近一次保存或载入）。 */
+  private AppSettings.Fonts fontsValue = AppSettings.Fonts.defaults();
+
+  /** Appearance 保存回调；返回 false 表示落盘失败。 */
+  private Predicate<AppSettings.Fonts> fontSaver;
+
+  /** 回填字体控件时抑制脏标记。 */
+  private boolean fontsSilent;
+
+  /** 全量字体选项（含系统默认项）。 */
+  private List<FontCatalog.Family> allFamilies = List.of();
+
+  /** 系统默认项：空族名表示沿用原有字体栈。 */
+  private static final FontCatalog.Family DEFAULT_FAMILY = new FontCatalog.Family("", false);
 
   /** Agents 页：命令行解释器路径（只读展示，由文件选择框写入）。 */
   private FTextField commandRunnerField;
@@ -255,17 +313,19 @@ public final class SettingsPane extends HBox {
 
     nav.getStyleClass().add("fx-settings-nav");
     nav.addSection(I18n.get(I18nKeys.UI_SETTINGS_NAV_TITLE));
+    nav.addItem(PANE_APPEARANCE, I18n.get(I18nKeys.UI_SETTINGS_NAV_APPEARANCE));
     nav.addItem(PANE_AGENTS, I18n.get(I18nKeys.UI_SETTINGS_NAV_AGENTS));
     nav.addItem(PANE_LOGGING, I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING));
     nav.addItem(PANE_GIT, I18n.get(I18nKeys.UI_SETTINGS_NAV_GIT));
     nav.addItem(PANE_ABOUT, I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT));
 
     agentsPage = buildAgents(config, configPath);
+    appearancePage = buildAppearance();
     loggingPage = buildLogging(logPath);
     gitPage = buildGit();
     aboutPage = buildAbout(configPath, logPath);
 
-    VBox content = new VBox(agentsPage, loggingPage, gitPage, aboutPage);
+    VBox content = new VBox(appearancePage, agentsPage, loggingPage, gitPage, aboutPage);
     content.getStyleClass().add("fx-settings-body");
     VBox wrap = new VBox(content);
     wrap.getStyleClass().add("fx-settings-content-wrap");
@@ -283,8 +343,8 @@ public final class SettingsPane extends HBox {
       pane = name;
       showPane(name);
     });
-    nav.select(PANE_AGENTS);
-    showPane(PANE_AGENTS);
+    nav.select(PANE_APPEARANCE);
+    showPane(PANE_APPEARANCE);
 
     getChildren().addAll(nav, scroll);
     HBox.setHgrow(scroll, Priority.ALWAYS);
@@ -376,7 +436,7 @@ public final class SettingsPane extends HBox {
     // 改成 -fx-padding 只会拉大「线 → 内容」，横线本身不会动。
     buildCommandRunnerSection(page);
 
-    FFlex agentsFoot = foot(PANE_AGENTS);
+    VBox agentsFoot = foot(PANE_AGENTS);
     VBox.setMargin(agentsFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(agentsFoot);
     return page;
@@ -831,6 +891,406 @@ public final class SettingsPane extends HBox {
   }
 
   /**
+   * Appearance 分区：会话正文字体、代码字体、字号与实时预览。
+   *
+   * <p>列表同时包含随包分发的 JetBrains Mono 与当前系统字体；空族名代表沿用原有字体栈。
+   * 字体族只列出 JavaFX 能解析的项，避免选中后在会话里静默回退。</p>
+   */
+  private VBox buildAppearance() {
+    VBox page = new VBox();
+    page.getStyleClass().add("fx-settings-inner");
+    page.setPrefWidth(840);
+    page.setMaxWidth(840);
+
+    page.getChildren().add(heading(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_TITLE),
+        I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_DESC)));
+
+    allFamilies = new ArrayList<>();
+    allFamilies.add(DEFAULT_FAMILY);
+    allFamilies.addAll(FontCatalog.families());
+
+    VBox text = section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SECTION_FONTS));
+    fontFilter = new FTextField();
+    fontFilter.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH));
+    fontFilter.setMaxWidth(320);
+    bodyFont = fontSelect();
+    monoFont = fontSelect();
+    bodySize = new FTextField("13").mono();
+    bodySize.setMaxWidth(58);
+    monoSize = new FTextField("12.5").mono();
+    monoSize.setMaxWidth(58);
+    smoothing = new FSegmentedControl(
+        I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING_GRAY),
+        I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING_LCD));
+    smoothing.setSelectedIndex(1);
+
+    FontCatalog.Family defaultFamily = DEFAULT_FAMILY;
+    bodyFont.select(defaultFamily);
+    monoFont.select(defaultFamily);
+    text.getChildren().addAll(
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH),
+            I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH_DESC), fontFilter, true, false),
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_FONT),
+            I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_FONT_DESC), bodyFont, false, false),
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_SIZE),
+            I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_SIZE_DESC),
+            sizeControl(bodySize, AppSettings.Fonts.MIN_BODY_SIZE,
+                AppSettings.Fonts.MAX_BODY_SIZE), false, false),
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_FONT),
+            I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_FONT_DESC), monoFont, false, false),
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_SIZE),
+            I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC),
+            sizeControl(monoSize, AppSettings.Fonts.MIN_MONO_SIZE,
+                AppSettings.Fonts.MAX_MONO_SIZE), false, false),
+        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING),
+            I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING_DESC), smoothing, false, true));
+    page.getChildren().add(text);
+
+    VBox previewSection = section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PREVIEW));
+    Label previewDesc = new Label(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PREVIEW_DESC));
+    previewDesc.getStyleClass().add("fx-settings-desc");
+    previewDesc.setWrapText(true);
+    fontPreview = buildFontPreview();
+    VBox.setMargin(fontPreview, new javafx.geometry.Insets(10, 0, 0, 0));
+    previewSection.getChildren().addAll(previewDesc, fontPreview);
+    page.getChildren().add(previewSection);
+    fontPreview.sceneProperty().addListener((obs, old, scene) -> {
+      if (scene != null) {
+        updateFontPreview(fontDraft() == null ? fontsValue : fontDraft());
+      }
+    });
+
+    fontFilter.textProperty().addListener((obs, old, value) -> applyFontFilter());
+    wireFontDirty();
+
+    VBox foot = foot(PANE_APPEARANCE);
+    VBox.setMargin(foot, new javafx.geometry.Insets(16, 0, 0, 0));
+    page.getChildren().add(foot);
+    resetFontControls();
+    return page;
+  }
+
+  /** 字体下拉：统一来源标注与展示宽度。 */
+  private FSelect<FontCatalog.Family> fontSelect() {
+    FSelect<FontCatalog.Family> select = new FSelect<FontCatalog.Family>()
+        .setItems(allFamilies)
+        .setTextProvider(this::fontFamilyLabel)
+        .promptText(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_DEFAULT_FAMILY));
+    select.setPrefWidth(300);
+    select.setMaxWidth(300);
+    return select;
+  }
+
+  /** 下拉项文案：族名 + Bundled / System。 */
+  private String fontFamilyLabel(FontCatalog.Family family) {
+    if (family == null || family.name() == null || family.name().isBlank()) {
+      return I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_DEFAULT_FAMILY);
+    }
+    String source = I18n.get(family.bundled()
+        ? I18nKeys.UI_SETTINGS_APPEARANCE_BUNDLED
+        : I18nKeys.UI_SETTINGS_APPEARANCE_SYSTEM);
+    return family.name() + "  \u00b7  " + source;
+  }
+
+  /** 按搜索词过滤两套列表，同时保留当前选中项，避免输入时选择被清空。 */
+  private void applyFontFilter() {
+    if (bodyFont == null || monoFont == null) {
+      return;
+    }
+    List<FontCatalog.Family> filtered = new ArrayList<>();
+    filtered.add(DEFAULT_FAMILY);
+    String query = fontFilter == null ? "" : fontFilter.getText();
+    for (FontCatalog.Family family : FontCatalog.filter(allFamilies, query)) {
+      if (!family.name().isBlank() && !filtered.contains(family)) {
+        filtered.add(family);
+      }
+    }
+    addSelectedIfMissing(filtered, bodyFont.selected());
+    addSelectedIfMissing(filtered, monoFont.selected());
+    bodyFont.setItems(filtered);
+    monoFont.setItems(filtered);
+  }
+
+  /** 当前选中项不在过滤结果时补回列表头部。 */
+  private static void addSelectedIfMissing(List<FontCatalog.Family> list,
+                                           FontCatalog.Family selected) {
+    if (selected != null && !selected.name().isBlank() && !list.contains(selected)) {
+      list.add(1, selected);
+    }
+  }
+
+  /** 字号控件：减 / 输入 / 加 / 单位。 */
+  private FFlex sizeControl(FTextField field, double min, double max) {
+    FButton minus = mini("\u2212");
+    minus.setOnAction(event -> nudgeSize(field, -0.5, min, max));
+    FButton plus = mini("+");
+    plus.setOnAction(event -> nudgeSize(field, 0.5, min, max));
+    minus.setMinWidth(44);
+    minus.setPrefWidth(44);
+    plus.setMinWidth(44);
+    plus.setPrefWidth(44);
+    FFlex box = FFlex.row().gap(4).align(FFlex.Align.CENTER);
+    box.add(minus, field, plus,
+        unit(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PX)));
+    return box;
+  }
+
+  /** 按步进调整字号并夹到范围。 */
+  private static void nudgeSize(FTextField field, double delta, double min, double max) {
+    double value;
+    try {
+      value = Double.parseDouble(field.getText().trim());
+    } catch (NumberFormatException error) {
+      value = delta < 0 ? max : min;
+    }
+    value = Math.max(min, Math.min(max, value + delta));
+    value = Math.round(value * 2) / 2.0;
+    field.setText(sizeText(value));
+  }
+
+  /** 预览：正文 + 行内代码、表格、代码块、状态行、系统提示。 */
+  private VBox buildFontPreview() {
+    VBox preview = new VBox();
+    preview.getStyleClass().add("fx-font-preview");
+    preview.setSpacing(10);
+
+    TextFlow paragraph = new TextFlow();
+    paragraph.getStyleClass().add("f-message-paragraph");
+    Text sample = new Text(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAMPLE));
+    sample.getStyleClass().add("f-message-text");
+    Text cjk = new Text("  字体设置会立即影响所有已打开的会话。");
+    cjk.getStyleClass().add("f-message-text");
+    Text code = new Text(" AppSettings.Fonts ");
+    code.getStyleClass().add("f-message-inline-code");
+    Text tail = new Text("keeps prose and code independent.");
+    tail.getStyleClass().add("f-message-text");
+    paragraph.getChildren().addAll(sample, cjk, code, tail);
+
+    VBox table = new VBox();
+    table.getStyleClass().add("f-message-table");
+    table.getChildren().addAll(
+        fontTableRow(true, false, "File", "Kind", false),
+        fontTableRow(false, true, "SettingsPane.java", "Java", true));
+
+    Label codeLine = new Label("Font font = Font.font(\"JetBrains Mono\", 13);");
+    codeLine.getStyleClass().add("f-code-text");
+    VBox codeBlock = new VBox(codeLine);
+    codeBlock.getStyleClass().add("f-code-block");
+    codeBlock.setPadding(new javafx.geometry.Insets(10, 12, 10, 12));
+
+    HBox status = new HBox(8);
+    status.getStyleClass().addAll("f-status-row", "f-status-line");
+    status.setAlignment(Pos.CENTER_LEFT);
+    Label statusName = new Label("Read");
+    statusName.getStyleClass().add("f-status-row-name");
+    Label statusArg = new Label("SessionPane.java");
+    statusArg.getStyleClass().add("f-status-row-argument");
+    Label statusDetail = new Label("2.4 KB");
+    statusDetail.getStyleClass().add("f-status-detail-text");
+    status.getChildren().addAll(statusName, statusArg, statusDetail, FFlex.spacer());
+
+    Label note = new Label("A font without CJK glyphs falls back per character.");
+    note.getStyleClass().add("f-system-note-text");
+    note.setWrapText(true);
+
+    preview.getChildren().addAll(paragraph, table, codeBlock, status, note);
+    return preview;
+  }
+
+  /** 预览表格行：单元格文字用 TextFlow，才能吃到 -fx-fill 字号样式。 */
+  private HBox fontTableRow(boolean head, boolean last, String left, String right,
+                            boolean rightMono) {
+    HBox row = new HBox();
+    if (head) {
+      row.getStyleClass().add("f-message-table-head");
+    }
+    if (last) {
+      row.getStyleClass().add("f-message-table-row-last");
+    }
+    row.getChildren().addAll(
+        fontTableCell(left, head, false),
+        fontTableCell(right, head, rightMono));
+    return row;
+  }
+
+  /** 预览表格单元格。 */
+  private StackPane fontTableCell(String value, boolean head, boolean mono) {
+    Text text = new Text(value);
+    text.getStyleClass().add(head ? "f-message-table-head-text"
+        : mono ? "f-message-inline-code" : "f-message-text");
+    TextFlow flow = new TextFlow(text);
+    StackPane cell = new StackPane(flow);
+    cell.getStyleClass().add("f-message-table-cell");
+    cell.setAlignment(Pos.CENTER_LEFT);
+    cell.setMaxWidth(Double.MAX_VALUE);
+    HBox.setHgrow(cell, Priority.ALWAYS);
+    return cell;
+  }
+
+  /** 解析字号文本；非法返回 null。 */
+  private static Double parseSize(FTextField field) {
+    try {
+      return Double.parseDouble(field.getText().trim());
+    } catch (NumberFormatException error) {
+      return null;
+    }
+  }
+
+  /** 当前控件对应的字体草稿；任一字号非法返回 null。 */
+  private AppSettings.Fonts fontDraft() {
+    Double bodyValue = parseSize(bodySize);
+    Double monoValue = parseSize(monoSize);
+    if (bodyValue == null || monoValue == null) {
+      return null;
+    }
+    return new AppSettings.Fonts(familyName(bodyFont.selected()), bodyValue,
+        familyName(monoFont.selected()), monoValue,
+        smoothing != null && smoothing.getSelectedIndex() == 0
+            ? AppSettings.Fonts.Smoothing.GRAY
+            : AppSettings.Fonts.Smoothing.LCD);
+  }
+
+  /** 下拉值转族名；系统默认项为空串。 */
+  private static String familyName(FontCatalog.Family family) {
+    return family == null ? "" : family.name();
+  }
+
+  /** 监听字体控件：改预览、脏标记与保存可用性。 */
+  private void wireFontDirty() {
+    bodyFont.selectedProperty().addListener((obs, old, value) -> onFontEdited());
+    monoFont.selectedProperty().addListener((obs, old, value) -> onFontEdited());
+    bodySize.textProperty().addListener((obs, old, value) -> onFontEdited());
+    monoSize.textProperty().addListener((obs, old, value) -> onFontEdited());
+    smoothing.selectedIndexProperty().addListener((obs, old, value) -> onFontEdited());
+  }
+
+  /** 字体控件变化后的统一处理。 */
+  private void onFontEdited() {
+    if (fontsSilent) {
+      return;
+    }
+    AppSettings.Fonts draft = fontDraft();
+    bodySize.error(draft == null);
+    monoSize.error(draft == null);
+    boolean dirty = draft == null || !draft.equals(fontsValue);
+    if (fontsUnsaved != null) {
+      fontsUnsaved.setVisible(dirty);
+      fontsUnsaved.setManaged(dirty);
+    }
+    if (fontsSave != null) {
+      fontsSave.setDisable(!dirty || draft == null);
+    }
+    if (draft != null) {
+      clearFontsError();
+      updateFontPreview(draft);
+    }
+  }
+
+  /** 回填控件到最近保存值，并刷新预览。 */
+  private void resetFontControls() {
+    fontsSilent = true;
+    try {
+      bodyFont.select(findFamily(fontsValue.bodyFamily()));
+      monoFont.select(findFamily(fontsValue.monoFamily()));
+      bodySize.setText(sizeText(fontsValue.bodySize()));
+      monoSize.setText(sizeText(fontsValue.monoSize()));
+      smoothing.setSelectedIndex(
+          fontsValue.smoothing() == AppSettings.Fonts.Smoothing.GRAY ? 0 : 1);
+      bodySize.error(false);
+      monoSize.error(false);
+      if (fontFilter != null) {
+        fontFilter.clear();
+      }
+    } finally {
+      fontsSilent = false;
+    }
+    clearFontsError();
+    if (fontsUnsaved != null) {
+      fontsUnsaved.setVisible(false);
+      fontsUnsaved.setManaged(false);
+    }
+    if (fontsSave != null) {
+      fontsSave.setDisable(true);
+    }
+    updateFontPreview(fontsValue);
+  }
+
+  /** 按族名找回列表项；缺失或空串回落到系统默认。 */
+  private FontCatalog.Family findFamily(String name) {
+    String resolved = FontCatalog.resolveFamily(name);
+    for (FontCatalog.Family family : allFamilies) {
+      if (family.name().equalsIgnoreCase(resolved)) {
+        return family;
+      }
+    }
+    return DEFAULT_FAMILY;
+  }
+
+  /** 把草稿写进场景预览（只在设置页作用域内生效）。 */
+  private void updateFontPreview(AppSettings.Fonts fonts) {
+    if (fontPreview != null && fontPreview.getScene() != null) {
+      SessionFontStyles.preview(fontPreview.getScene(), fonts);
+    }
+  }
+
+  /** 清除错误提示。 */
+  private void clearFontsError() {
+    if (fontsError != null) {
+      fontsError.setVisible(false);
+      fontsError.setManaged(false);
+      fontsError.setText("");
+    }
+  }
+
+  /** 显示错误提示。 */
+  private void showFontsError(String message) {
+    if (fontsError != null) {
+      fontsError.setText(message);
+      fontsError.setVisible(true);
+      fontsError.setManaged(true);
+    }
+  }
+
+  /** 保存字体偏好。 */
+  private void saveFonts() {
+    AppSettings.Fonts draft = fontDraft();
+    if (draft == null) {
+      bodySize.error(true);
+      monoSize.error(true);
+      showFontsError(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAVE_FAILED));
+      return;
+    }
+    if (fontSaver != null && !fontSaver.test(draft)) {
+      showFontsError(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAVE_FAILED));
+      return;
+    }
+    fontsValue = draft;
+    fontsSilent = true;
+    try {
+      bodySize.setText(sizeText(draft.bodySize()));
+      monoSize.setText(sizeText(draft.monoSize()));
+      bodySize.error(false);
+      monoSize.error(false);
+    } finally {
+      fontsSilent = false;
+    }
+    clearFontsError();
+    if (fontsUnsaved != null) {
+      fontsUnsaved.setVisible(false);
+      fontsUnsaved.setManaged(false);
+    }
+    if (fontsSave != null) {
+      fontsSave.setDisable(true);
+    }
+    updateFontPreview(draft);
+  }
+
+  /** 字号文本：13 而不是 13.0，12.5 保留半档。 */
+  private static String sizeText(double value) {
+    return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+  }
+
+  /**
    * Logging 分区。
    */
   private VBox buildLogging(String logPath) {
@@ -892,7 +1352,7 @@ public final class SettingsPane extends HBox {
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
 
-    FFlex loggingFoot = foot(PANE_LOGGING);
+    VBox loggingFoot = foot(PANE_LOGGING);
     VBox.setMargin(loggingFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(loggingFoot);
     return page;
@@ -944,7 +1404,7 @@ public final class SettingsPane extends HBox {
 
     wireGitDirty();
 
-    FFlex gitFoot = foot(PANE_GIT);
+    VBox gitFoot = foot(PANE_GIT);
     VBox.setMargin(gitFoot, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(gitFoot);
     return page;
@@ -980,6 +1440,7 @@ public final class SettingsPane extends HBox {
     VBox licenses = section(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LICENSES));
     FKeyValueList list = new FKeyValueList();
     list.add("Lucide", "Icons \u00b7 ISC");
+    list.add("JetBrains Mono", "1.0.3 \u00b7 Apache-2.0");
     list.add("Jackson", "2.22.4 \u00b7 Apache-2.0");
     list.add("JUnit", "5.14.4 \u00b7 EPL-2.0");
     list.add("JavaFX", "27 \u00b7 GPL-2.0");
@@ -1002,9 +1463,10 @@ public final class SettingsPane extends HBox {
    *
    * @param kind 分区 id（{@link #PANE_AGENTS} / {@link #PANE_LOGGING} / {@link #PANE_GIT}）
    */
-  private FFlex foot(String kind) {
+  private VBox foot(String kind) {
     boolean agents = PANE_AGENTS.equals(kind);
     boolean git = PANE_GIT.equals(kind);
+    boolean appearance = PANE_APPEARANCE.equals(kind);
     Label unsavedLabel = new Label(I18n.get(I18nKeys.UI_SETTINGS_UNSAVED));
     unsavedLabel.getStyleClass().add("fx-settings-unsaved");
     unsavedLabel.setVisible(false);
@@ -1020,6 +1482,7 @@ public final class SettingsPane extends HBox {
     String footNote = switch (kind) {
       case PANE_GIT -> I18nKeys.UI_SETTINGS_GIT_FOOT_NOTE;
       case PANE_LOGGING -> I18nKeys.UI_SETTINGS_LOGGING_FOOT_NOTE;
+      case PANE_APPEARANCE -> I18nKeys.UI_SETTINGS_APPEARANCE_FOOT_NOTE;
       default -> I18nKeys.UI_SETTINGS_AGENTS_FOOT_NOTE;
     };
     Label legal = new Label(I18n.get(footNote));
@@ -1034,6 +1497,8 @@ public final class SettingsPane extends HBox {
         revertDraft();
       } else if (git) {
         resetGitControls();
+      } else if (appearance) {
+        resetFontControls();
       } else {
         resetLoggingControls();
       }
@@ -1049,14 +1514,30 @@ public final class SettingsPane extends HBox {
       gitError = error;
       gitSave = save;
       save.setOnAction(event -> saveGit());
+    } else if (appearance) {
+      fontsUnsaved = unsavedLabel;
+      fontsError = error;
+      fontsSave = save;
+      save.setOnAction(event -> saveFonts());
     } else {
       loggingUnsaved = unsavedLabel;
       loggingSave = save;
       save.setOnAction(event -> saveLogging());
     }
 
-    FFlex foot = FFlex.row().gap(10).align(FFlex.Align.CENTER);
-    foot.add(unsavedLabel, error, spacer, legal, cancel, save);
+    FFlex actions = FFlex.row().gap(10).align(FFlex.Align.CENTER);
+    // 页脚只让中间留白伸缩：未保存提示、错误和两个按钮都按内容宽度显示，窗口窄时也不截成省略号。
+    unsavedLabel.setMinWidth(Region.USE_PREF_SIZE);
+    error.setWrapText(true);
+    error.setMaxWidth(Double.MAX_VALUE);
+    cancel.setMinWidth(Region.USE_PREF_SIZE);
+    save.setMinWidth(Region.USE_PREF_SIZE);
+    actions.add(unsavedLabel, spacer, cancel, save);
+
+    // 长说明独占下一行并换行；不再和按钮抢同一行的宽度。
+    legal.setWrapText(true);
+    legal.setMaxWidth(Double.MAX_VALUE);
+    VBox foot = new VBox(8, actions, error, legal);
     foot.getStyleClass().add("fx-settings-foot");
     return foot;
   }
@@ -1299,6 +1780,25 @@ public final class SettingsPane extends HBox {
    */
   public void setGitSaver(java.util.function.Predicate<AppSettings.Git> handler) {
     gitSaver = handler;
+  }
+
+  /**
+   * 注入当前会话字体偏好。
+   *
+   * @param value 偏好
+   */
+  public void setFonts(AppSettings.Fonts value) {
+    fontsValue = value == null ? AppSettings.Fonts.defaults() : value;
+    resetFontControls();
+  }
+
+  /**
+   * 注入字体保存回调。
+   *
+   * @param handler 回调；返回 false 表示落盘失败
+   */
+  public void setFontSaver(Predicate<AppSettings.Fonts> handler) {
+    fontSaver = handler;
   }
 
   /**
@@ -1609,15 +2109,21 @@ public final class SettingsPane extends HBox {
     boolean agents = PANE_AGENTS.equals(name);
     boolean logging = PANE_LOGGING.equals(name);
     boolean git = PANE_GIT.equals(name);
-    boolean about = !agents && !logging && !git;
+    boolean appearance = PANE_APPEARANCE.equals(name);
+    boolean about = !agents && !logging && !git && !appearance;
     agentsPage.setVisible(agents);
     agentsPage.setManaged(agents);
+    appearancePage.setVisible(appearance);
+    appearancePage.setManaged(appearance);
     loggingPage.setVisible(logging);
     loggingPage.setManaged(logging);
     gitPage.setVisible(git);
     gitPage.setManaged(git);
     aboutPage.setVisible(about);
     aboutPage.setManaged(about);
+    if (appearance) {
+      updateFontPreview(fontDraft() == null ? fontsValue : fontDraft());
+    }
     syncingNav = true;
     try {
       nav.select(name);
@@ -1767,6 +2273,7 @@ public final class SettingsPane extends HBox {
    */
   public String paneLabel() {
     return switch (pane) {
+      case PANE_APPEARANCE -> I18n.get(I18nKeys.UI_SETTINGS_NAV_APPEARANCE);
       case PANE_LOGGING -> I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING);
       case PANE_GIT -> I18n.get(I18nKeys.UI_SETTINGS_NAV_GIT);
       case PANE_ABOUT -> I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT);

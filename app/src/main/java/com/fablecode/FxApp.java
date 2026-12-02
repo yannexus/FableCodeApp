@@ -5,6 +5,8 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
+import com.fablecode.ui.font.FontCatalog;
+import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.FxWindow;
 import com.fableui.ui.core.FxStrings;
 import com.fableui.ui.core.FxTestMode;
@@ -119,6 +121,8 @@ public final class FxApp extends Application {
     // 组件不依赖应用的 i18n：启动时把应用实现注入框架文本入口。
     FxStrings.set(I18n::get);
     AppSettings settings = App.settings();
+    // 内置字体必须在首个 Scene 之前注册：设置页列表与启动样式都要能看到 JetBrains Mono。
+    FontCatalog.loadBundled();
     String preview = System.getProperty("fablecode.preview", "");
     String shot = System.getProperty("fablecode.shot", "");
     // 预览 / 离屏截图必须保持固定场景，不读也不写用户布局
@@ -153,6 +157,8 @@ public final class FxApp extends Application {
     for (String page : PAGE_STYLESHEETS) {
       window.scene().getStylesheets().add(FxApp.class.getResource(page).toExternalForm());
     }
+    // 会话字体覆盖必须最后加载，才能压过组件 / 页面样式里的显式字号。
+    SessionFontStyles.apply(window.scene(), settings.ui().fonts());
 
     // 界面验收入口：-Dfablecode.shot=<png> 走**离屏渲染**，不显示窗口、直接出图后退出。
     //

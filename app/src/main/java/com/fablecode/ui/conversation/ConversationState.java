@@ -10,38 +10,33 @@ package com.fablecode.ui.conversation;
 public enum ConversationState {
 
     /** 尚未建立会话：可输入草稿，但发送禁用（骨架阶段与连接前都落在这里）。 */
-    NO_SESSION("ui.session.empty", "ui.chat.not_connected"),
+    NO_SESSION("ui.session.empty"),
 
     /** 就绪：可以输入与发送（含空会话）。 */
-    READY("ui.session.idle", "ui.chat.composer_hint"),
+    READY("ui.session.idle"),
 
     /** 运行中：Agent 正在产出，输入器显示 Stop，提示可继续编辑草稿。 */
-    RUNNING("ui.session.busy", "ui.chat.composer_running"),
+    RUNNING("ui.session.busy"),
 
     /** 等待权限：对话流内有行内审批块，输入器显示 Stop，提示文案切到等待审批。 */
-    WAITING_APPROVAL("ui.session.waiting_approval", "ui.chat.composer_waiting"),
+    WAITING_APPROVAL("ui.session.waiting_approval"),
 
     /** 取消中：已发出取消、等协议确认，禁止重复操作。 */
-    CANCELLING("ui.session.cancelling", "ui.chat.composer_stopping"),
+    CANCELLING("ui.session.cancelling"),
 
     /** 失败：连接或请求失败，需要用户明确重试。 */
-    FAILED("ui.session.failed", "ui.chat.composer_failed");
+    FAILED("ui.session.failed");
 
     /** 会话头与会话列表使用的状态文案 key。 */
     private final String labelKey;
 
-    /** 输入器底部提示文案 key。 */
-    private final String hintKey;
-
     /**
-     * 绑定两个文案 key。
+     * 绑定状态文案 key。
      *
      * @param labelKey 状态文案 key
-     * @param hintKey  输入器提示 key
      */
-    ConversationState(String labelKey, String hintKey) {
+    ConversationState(String labelKey) {
         this.labelKey = labelKey;
-        this.hintKey = hintKey;
     }
 
     /**
@@ -51,15 +46,6 @@ public enum ConversationState {
      */
     public String labelKey() {
         return labelKey;
-    }
-
-    /**
-     * 输入器提示文案 key。
-     *
-     * @return message key
-     */
-    public String hintKey() {
-        return hintKey;
     }
 
     /**

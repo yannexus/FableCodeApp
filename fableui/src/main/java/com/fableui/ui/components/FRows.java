@@ -46,13 +46,30 @@ public final class FRows {
    * @return 传入的节点，便于链式使用
    */
   public static Node install(Node node) {
+    return install(node, event -> true);
+  }
+
+  /**
+   * 把节点标记成「可点击行」并接上按下态，可排除内部子控件。
+   *
+   * <p>
+   * 子控件（例如页签关闭按钮）自己有点击反馈时，整行不应跟着进入 {@code :pressed}。
+   * 过滤器只决定「是否给本行置按下态」，不消费事件，子控件仍能正常收到按下 / 抬起。
+   * </p>
+   *
+   * @param node        行节点
+   * @param pressFilter true 表示这次按下应点亮整行
+   * @return 传入的节点，便于链式使用
+   */
+  public static Node install(Node node, java.util.function.Predicate<MouseEvent> pressFilter) {
     if (node == null || node.getStyleClass().contains(ROW_CLASS)) {
       return node;
     }
     node.getStyleClass().add(ROW_CLASS);
     // 只响应主键：右键菜单不应让整行闪一下
     node.addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
-      if (event.getButton() == MouseButton.PRIMARY) {
+      if (event.getButton() == MouseButton.PRIMARY
+          && (pressFilter == null || pressFilter.test(event))) {
         node.pseudoClassStateChanged(PRESSED, true);
       }
     });
