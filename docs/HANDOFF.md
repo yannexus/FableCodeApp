@@ -6,16 +6,19 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `7e733ee`
-  （`修复页签按下反馈与关闭按钮命中`，2026-12-02）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为本轮
+  `修复选区高亮垂直居中`（2026-12-02，在 `d7ed56f` 之后补完第五轮实现；精确哈希见 `git log -1`）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**0 失败 / 0 错误 / 5 跳过**，2026-12-02 关闭按钮截断冒泡后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、`FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
+- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**560 项 / 0 失败 / 0 错误 / 5 跳过**，
+  2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
+  `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
   Maven 用 `D:\apache-maven\bin\mvn.cmd`，JDK 用 `D:\jdk-25`，Git 用 `D:\Git\cmd\git.exe`。
 - 设置页字体、滚动条皮肤、会话渲染等改动已进入 `643fe26`；文档整理 / 测试合并 / 文件树单击与右键菜单
-  已进入 `95c9e4c`；页签关闭三轮修复已进入 `7e733ee`；当前工作区有 `tab-pressed` 第四轮与
-  行内代码选区行高第五轮（6 个源码 / 测试文件 + 文档），尚未提交（见 §2.8 / §2.9 / §4）。
+  已进入 `95c9e4c`；页签关闭三轮修复已进入 `7e733ee`。`d7ed56f` 提交了 `tab-pressed` 第四轮与选区
+  第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；本轮补完
+  居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-02）
 
@@ -60,7 +63,7 @@
   `closePressActive`、`close.isPressed()`、target / pickResult，避免事件链时序导致正文误亮。
 - 关闭按钮命中区在 18px 视觉盒外扩 4px：真实鼠标常落在 X 边缘 1–4px 外，此时事件 target 是页签，
   按钮 action 不会触发；按下判定为关闭手势、抬起仍在命中区时补一次 `removeTab`，避免“只吞按下不关闭”。
-- 第四轮（**当前未提交**）：第三次的 `consume()` 并不能阻止整枚页签变色的真正原因，是 JavaFX 内置
+- 第四轮（已随 `d7ed56f` 提交）：第三次的 `consume()` 并不能阻止整枚页签变色的真正原因，是 JavaFX 内置
   `:pressed` 会在主键按下时由 `Node.preprocessMouseEvent` 自动沿父链置位，且不看 `consume()`。
   页签正文按下改用自定义 `:tab-pressed`（`FTabBar.TAB_PRESSED` + `.f-tab:tab-pressed`），
   关闭按钮继续用自身 `:pressed`。详见 `docs/HARD-BUGS.md` HB-086。
@@ -85,7 +88,7 @@
   `FileAttachment.MAX_FILES = 8` 上限与去重。
 - 回归：`FFileTreeInteractionTest` 覆盖单击打开 / 单击展开 / 文件右键菜单回调。
 
-### 2.8 页签关闭按下反馈隔离（2026-12-02 第四轮，未提交）
+### 2.8 页签关闭按下反馈隔离（2026-12-02 第四轮，已随 `d7ed56f` 提交）
 
 - 用户反馈：按住 X 时整枚页签仍有按下底色，要求按下效果只对关闭按钮生效。
 - 根因见 §2.5 第四轮与 HB-086：Node 的内置 `:pressed` 会自动沿祖先传播，`consume()` 拦不住。
@@ -94,23 +97,29 @@
 - 回归：`FTabBarPressedStyleTest#closePressDoesNotPaintTabSunken`（真实 `primaryButtonDown=true`），
   以及原 2 项按下底色用例，共 3 项通过；`FTabBarClosePressTest` 7 项通过。
 
-### 2.9 行内代码选中行垂直居中（2026-12-02 第五轮，未提交）
+### 2.9 行内代码选中行垂直居中（2026-12-02 第五轮）
 
-- 用户反馈：会话内容拖选时仍有个别行文字没有落在蓝色选区背景的垂直中间。
-- 根因：混排行盒被 Consolas 12.5 的行内代码撑高约 2.14px，而 `FTextSelection.BAND_SLACK` 仍是
-  2.5，`clampBand` 判定“未超出正常抗锯齿余量”，于是高亮带比纯文字行多出一截下方留白。
-  纯文字行带高 `19.78px`（正文行高 17.78 + 顶部内缩 2），混排行 `21.92px`。
-- 修复：`BAND_SLACK` 2.5 → 0.5，仍只截「正文 + 行内代码」混排 TextFlow；混排行与纯文字行统一为
-  `正文行高 + 2px`。详见 `docs/HARD-BUGS.md` HB-087。
-- 回归：`FTextSelectionTest#inlineCodeKeepsHighlightCenteredOnBodyText` 改为加载真实主题 / 组件 /
-  页面 CSS，修复前失败（期望 `19.7802734375`，实际 `21.91650390625`），修复后通过；
-  `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过。
+- 用户反馈：会话内容拖选时仍有个别行文字没有落在蓝色选区背景的垂直中间，蓝底下方多出一截。
+- 根因：高亮带只有“高度”没有“中心”。旧实现把 `rangeShape` 的行盒顶边当锚点，截平只改底边、
+  `BAND_TOP_INSET` 只改顶边；行内代码把行盒撑高、基线相对下移后，顶边固定，单方向裁切无法让
+  文字回到蓝底中间。上一轮把 `BAND_SLACK` 从 2.5 降到 0.5 只让混排行进入截平分支，没有解决锚点。
+- 修复：`FTextSelection` 统一取 `BAND_PAD = 2.0`，`bandHeight(font) = 字体行高 + 2`；`clampBand`
+  把每行直线子路径换成固定高度矩形，**以原行盒中心为基准上下均分**，不再从顶边单方向截平 / 扩边。
+  TextFlow 用正文主字体行高；直接 `Text` 用自身字体行高；`Label` 的 `LabeledText` 行盒已包含
+  Label 自己的行距，保留完整行盒（传 0），避免代码块被按字体行高削短。删除 `BAND_SLACK`、
+  `BAND_TOP_INSET`、`mixedCodeAndText`、`isInlineCode` 与 `padBand`。详见 `docs/HARD-BUGS.md` HB-087。
+- 回归：`FTextSelectionTest` 新增 `assertBandCenteredOnText`（带中心 == `rangeShape` 行盒中心，
+  容差 0.6px，并覆盖行盒高度）；`inlineCodeKeepsHighlightCenteredOnBodyText` 加载真实主题 / 组件 /
+  页面 CSS，断言带高为正文行高 + 2、中心与行盒中心一致。4x 探针复测混排行上 / 下墨迹余量约
+  `2.5 / 2.25px`（旧 `4.5 / 0px`）。定向 29 项、全量 560 项通过。临时探针
+  `SelectionBandProbeTest` 已删除；`d7ed56f` 遗留的编译错误一并修复。
 
 ## 3. 当前未验证 / 风险
 
 - **真窗口手感未走查**：滚动条拖动、轨道点击、滚轮、窄窗口；页签关闭真实点击（第四轮只做了离屏 /
-  事件级验证，需再按一次确认 X 上只有 X 变色）；行内代码选区行高只在离屏探针 + 事件级测试中验证，
-  需真窗口拖选扫一眼；字体平滑在 100 / 125 / 150% 与浅色主题下的观感。
+  事件级验证，需再按一次确认 X 上只有 X 变色）；行内代码选区居中只在离屏 4x 探针 + 事件级测试中
+  验证（混排行上下墨迹余量约 2.5 / 2.25px），需真窗口拖选扫一眼；字体平滑在 100 / 125 / 150% 与
+  浅色主题下的观感。
 - **页签按下态是自定义伪类**：离屏截图 `-Dfablecode.shot.force` 需写 `.f-tab:tab-pressed`；
   `.f-tab:pressed` 已不再匹配（历史截图指令只作追溯）。
 - **文件树新交互未真机验收**：单击打开 / 展开、右键菜单、`Open in Explorer`（文件当前打开父目录，
@@ -126,10 +135,11 @@
 
 ## 4. 下一步
 
-1. 提交本轮 `tab-pressed` 与行内代码选区修复 + 文档同步（工作树 6 个源码 / 测试文件 + 文档，定向测试通过）。
-2. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
+1. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
    确认蓝底上下留白一致。再走滚动条、Manage agents、字体平滑；确认轨道点击语义。
-3. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
+2. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
+3. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
+   本轮已完成选区高亮居中，离屏证据见 HB-087。
 4. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 
 ## 5. 常用入口

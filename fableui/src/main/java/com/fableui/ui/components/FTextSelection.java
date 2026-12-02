@@ -120,8 +120,8 @@ public final class FTextSelection {
    * 每种字体单独排一行时的行高。
    *
    * <p>TextFlow 的行盒取这一行所有 span 的最大上升 + 最大下降：行内代码的等宽字体下降更深，
-   * 会把整行撑高。高亮照抄这样的行盒，文字在蓝底里就会「上紧下松」。绘制时把高亮按正文主
-   * 字体的行高截断，就能让文字重新落在蓝底中间。</p>
+   * 会把整行撑高。高亮照抄这样的行盒，文字在蓝底里就会「上紧下松」。绘制时按正文主字体的
+   * 行高取固定高度，并在原行盒里垂直居中，就能让文字重新落在蓝底中间。</p>
    */
   private static final Map<Font, Double> FONT_LINE_HEIGHTS = new HashMap<>();
 
@@ -759,8 +759,9 @@ public final class FTextSelection {
     Node textNode = label.lookup(".text");
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
       text.setCursor(Cursor.TEXT);
-      // Label 的 LabeledText 只承载一种字体：按它的字体行高取统一蓝底，并在原行盒里居中。
-      return new Run(label, text, null, 0, text, bandHeight(text.getFont()));
+      // Label 的 LabeledText 只承载一种字体，行盒已包含 Label 自己的行距；
+      // 再按字体行高截短会削掉行盒上下留白（代码块尤其明显），保留完整行盒。
+      return new Run(label, text, null, 0, text, 0);
     }
     return null;
   }
@@ -1077,9 +1078,9 @@ public final class FTextSelection {
    * 把一段文字的选区形状换算到宿主坐标，追加到整帧缓冲区。
    *
    * <p>{@link javafx.scene.text.Text#rangeShape(int, int)} 与 {@link TextFlow#getRangeShape}
-   * 返回的是各自坐标系里的逐行矩形；这里先按内容规则截平，再统一把顶边上扩
-   * {@link #BAND_TOP_INSET}，最后逐个点换算到宿主局部坐标。同一行里的多个 run
-   * 使用同一顶边，仍然严丝合缝地拼在一起。</p>
+   * 返回的是各自坐标系里的逐行矩形；这里先把每行换成固定高度、在原行盒里垂直居中的
+   * 高亮带，最后逐个点换算到宿主局部坐标。同一行里的多个 run 使用同一顶边，仍然
+   * 严丝合缝地拼在一起。</p>
    *
    * @param out   整帧路径缓冲区
    * @param host  宿主
@@ -1092,7 +1093,7 @@ public final class FTextSelection {
     if (elements == null || elements.length == 0) {
       return;
     }
-    for (PathElement element : padBand(clampBand(elements, run.bandHeight), BAND_TOP_INSET)) {
+    for (PathElement element : clampBand(elements, run.bandHeight)) {
       PathElement mapped = map(element, run.shapeNode, host);
       if (mapped != null) {
         out.add(mapped);
@@ -1101,61 +1102,14 @@ public final class FTextSelection {
   }
 
   /**
-   * 把逐行矩形向上扩。
+   * 把逐行矩形换成固定高度、在原行盒里垂直居中的高亮带。
    *
-   * <p>JavaFX 的行盒在字形下方留了较宽的下沉余量，文字看起来会贴住蓝底上沿；
-   * 只向上扩这一段，不能再对称加底部，否则会加重上沿贴字。</p>
-   */
-  private static PathElement[] padBand(PathElement[] elements, double pad) {
-    if (pad <= 0 || elements.length == 0) {
-      return elements;
-    }
-    List<PathElement> out = new ArrayList<>(elements.length);
-    List<PathElement> subpath = new ArrayList<>();
-    for (PathElement element : elements) {
-      if (element instanceof MoveTo && !subpath.isEmpty()) {
-        appendPadded(out, subpath, pad);
-        subpath.clear();
-      }
-      subpath.add(element);
-      if (element instanceof ClosePath) {
-        appendPadded(out, subpath, pad);
-        subpath.clear();
-      }
-    }
-    if (!subpath.isEmpty()) {
-      appendPadded(out, subpath, pad);
-    }
-    return out.toArray(new PathElement[0]);
-  }
-
-  /** 一行高亮：只向上扩 pad px；含曲线时原样写出。 */
-  private static void appendPadded(List<PathElement> out, List<PathElement> subpath, double pad) {
-    boolean curved = subpath.stream().anyMatch(element -> element instanceof CubicCurveTo
-        || element instanceof QuadCurveTo || element instanceof ArcTo);
-    Bounds bounds = subpathBounds(subpath);
-    if (bounds == null || curved) {
-      out.addAll(subpath);
-      return;
-    }
-    double minY = bounds.getMinY() - pad;
-    double maxY = bounds.getMaxY();
-    out.add(new MoveTo(bounds.getMinX(), minY));
-    out.add(new LineTo(bounds.getMaxX(), minY));
-    out.add(new LineTo(bounds.getMaxX(), maxY));
-    out.add(new LineTo(bounds.getMinX(), maxY));
-    out.add(new ClosePath());
-  }
-
-  /**
-   * 把逐行矩形截到正文主字体的行高。
+   * <p>TextFlow 的行盒取整行所有 span 的最大上升 / 下降，行内代码的等宽字体把行盒撑高时，
+   * 蓝底照抄行盒会在文字下方多出一截。这里统一取正文主字体行高 + {@link #BAND_PAD}，
+   * 上下各留一半余量，不再从顶边单方向截平。只处理直线矩形，曲线形状原样保留。</p>
    *
-   * <p>TextFlow 的行盒取整行所有 span 的最大下降，行内代码的等宽字体下降更深时会把行盒撑高；
-   * 蓝底照抄行盒就会在文字下方多出一截，短行看着像没垂直居中。这里只截直线矩形，曲线形状
-   * 原样保留。</p>
-   *
-   * <p>Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；传入 0 表示不截平，
-   * 否则会削掉行盒底部，蓝底贴住字脚。</p>
+   * <p>Label 的 LabeledText 只承载一种字体，rangeShape 行盒已包含 Label 自己的行距；
+   * 调用方传 0 保留完整行盒，避免按字体行高削掉上下留白。</p>
    */
   private static PathElement[] clampBand(PathElement[] elements, double bandHeight) {
     if (bandHeight <= 0 || elements.length == 0) {
@@ -1180,18 +1134,19 @@ public final class FTextSelection {
     return out.toArray(new PathElement[0]);
   }
 
-  /** 一行高亮：超出主字体行高与正常抗锯齿余量时，才按左上角截平。 */
+  /** 一行高亮：以原行盒中心为基准，取固定高度；曲线形状原样保留。 */
   private static void appendClamped(List<PathElement> out, List<PathElement> subpath,
       double bandHeight) {
     Bounds bounds = subpathBounds(subpath);
-    if (bounds == null || bounds.getHeight() <= bandHeight + BAND_SLACK) {
+    if (bounds == null || bandHeight <= 0) {
       out.addAll(subpath);
       return;
     }
-    out.add(new MoveTo(bounds.getMinX(), bounds.getMinY()));
-    out.add(new LineTo(bounds.getMaxX(), bounds.getMinY()));
-    out.add(new LineTo(bounds.getMaxX(), bounds.getMinY() + bandHeight));
-    out.add(new LineTo(bounds.getMinX(), bounds.getMinY() + bandHeight));
+    double top = bounds.getMinY() + (bounds.getHeight() - bandHeight) / 2.0;
+    out.add(new MoveTo(bounds.getMinX(), top));
+    out.add(new LineTo(bounds.getMaxX(), top));
+    out.add(new LineTo(bounds.getMaxX(), top + bandHeight));
+    out.add(new LineTo(bounds.getMinX(), top + bandHeight));
     out.add(new ClosePath());
   }
 
@@ -1432,7 +1387,7 @@ public final class FTextSelection {
     /** 求范围形状的坐标系节点：TextFlow 或文本自身。 */
     private final Node shapeNode;
 
-    /** 高亮带高度：混排行内代码的 TextFlow 用正文主字体行高截平；0 表示 Label 或单字体 TextFlow 不截平。 */
+    /** 高亮带高度：该 run 所在行的主字体行高 + {@link #BAND_PAD}；0 表示保留原始行盒。 */
     private final double bandHeight;
 
     /** 在选区文本流里的起始偏移。 */

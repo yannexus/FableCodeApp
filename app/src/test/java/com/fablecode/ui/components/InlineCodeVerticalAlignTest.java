@@ -125,7 +125,8 @@ class InlineCodeVerticalAlignTest {
             assertTrue(codeCount > 20, "inline code pixels should be found, got " + codeCount);
             assertTrue(textCount > 20, "body text pixels should be found, got " + textCount);
 
-            // 代码墨迹不得越出正文墨迹的上下沿（容差 1.5px 留给 「/」「_」这类带下伸的字符）：\r\n            // 越出上沿显得上浮，越出下沿就是「沉底」。
+            // 代码墨迹不得越出正文墨迹的上下沿（容差 1.5px 留给 「/」「_」这类带下伸的字符）：
+            // 越出上沿显得上浮，越出下沿就是「沉底」。
             assertTrue(codeMin >= textMin - 1.5,
                 "inline code ink must not rise above body ink: code=" + codeMin + " text=" + textMin);
             assertTrue(codeMax <= textMax + 1.5,

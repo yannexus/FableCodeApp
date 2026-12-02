@@ -74,14 +74,45 @@ class FTextSelectionTest {
             false, false, false, false, true, false, false, false, false, true, null);
     }
 
-    /** 所有选区共用一条垂直标准：顶边比文字排版顶边高 2px。 */
-    private static void assertUniformTopInset(Text text, Node layer) {
-        Point2D lineTop = text.localToScene(text.getBoundsInLocal().getMinX(),
-            text.getBoundsInLocal().getMinY());
+    /** 所有选区共用一条垂直标准：高亮带与被选文字行盒中心对齐，上下余量均分。 */
+    private static void assertBandCenteredOnText(Text text, Node layer, int selectedLength) {
+        Bounds textScene = text.localToScene(elementsBounds(text.rangeShape(0, selectedLength)));
         Bounds layerScene = layer.localToScene(layer.getBoundsInLocal());
-        assertEquals(2.0, lineTop.getY() - layerScene.getMinY(), 0.6,
-            "selection must use the uniform 2px top inset: lineTop=" + lineTop.getY()
-                + " highlightTop=" + layerScene.getMinY());
+        double textCenter = (textScene.getMinY() + textScene.getMaxY()) / 2.0;
+        double bandCenter = (layerScene.getMinY() + layerScene.getMaxY()) / 2.0;
+        assertEquals(textCenter, bandCenter, 0.6,
+            "selection must be vertically centered on the text line box: textCenter=" + textCenter
+                + " bandCenter=" + bandCenter + " text=" + textScene + " band=" + layerScene);
+        assertTrue(layerScene.getHeight() >= textScene.getHeight() - 0.5,
+            "selection must cover the text line box: text=" + textScene + " band=" + layerScene);
+    }
+
+    /** rangeShape 返回的直线路径包围盒（不依赖 Path 的描边包围盒）。 */
+    private static Bounds elementsBounds(javafx.scene.shape.PathElement[] elements) {
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE;
+        double maxY = -Double.MAX_VALUE;
+        for (javafx.scene.shape.PathElement element : elements) {
+            if (element instanceof javafx.scene.shape.MoveTo move) {
+                minX = Math.min(minX, move.getX());
+                maxX = Math.max(maxX, move.getX());
+                minY = Math.min(minY, move.getY());
+                maxY = Math.max(maxY, move.getY());
+            } else if (element instanceof javafx.scene.shape.LineTo line) {
+                minX = Math.min(minX, line.getX());
+                maxX = Math.max(maxX, line.getX());
+                minY = Math.min(minY, line.getY());
+                maxY = Math.max(maxY, line.getY());
+            } else if (element instanceof javafx.scene.shape.HLineTo line) {
+                minX = Math.min(minX, line.getX());
+                maxX = Math.max(maxX, line.getX());
+            } else if (element instanceof javafx.scene.shape.VLineTo line) {
+                minY = Math.min(minY, line.getY());
+                maxY = Math.max(maxY, line.getY());
+            }
+        }
+        return new javafx.geometry.BoundingBox(minX, minY, maxX - minX, maxY - minY);
     }
 
     /** 一个带正文、代码块、工具行和系统提示的会话列。 */
@@ -346,7 +377,7 @@ class FTextSelectionTest {
         });
     }
 
-    /** 普通段落是单字体 TextFlow，高亮也必须遵守统一的顶边 2px。 */
+    /** 普通段落是单字体 TextFlow，高亮必须与行盒中心对齐。 */
     @Test
     void paragraphSelectionKeepsFullLineBox() throws Exception {
         fx(() -> {
@@ -378,7 +409,7 @@ class FTextSelectionTest {
             assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
                 "paragraph highlight must keep the full TextFlow line box: raw=" + rawHeight
                     + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
-            assertUniformTopInset(text, layers.getFirst());
+            assertBandCenteredOnText(text, layers.getFirst(), text.getText().length());
         });
     }
     /** 拖动过程中每一帧都必须有背景；流式重建短暂没有 run 时也不能把上一帧清掉。 */
@@ -453,7 +484,7 @@ class FTextSelectionTest {
             assertSame(Cursor.TEXT, cell.getCursor());
         });
     }
-    /** 代码正文 Label 与其它容器共用统一顶边，不能贴住文字上沿。 */
+    /** 代码正文 Label 与其它容器共用垂直标准，上下余量均分。 */
     @Test
     void codeBlockSelectionLeavesTopGap() throws Exception {
         fx(() -> {
@@ -479,7 +510,7 @@ class FTextSelectionTest {
 
             List<Node> layers = root.lookupAll(".f-text-selection-layer").stream().toList();
             assertEquals(1, layers.size(), "code block should have one highlight host");
-            assertUniformTopInset(text, layers.getFirst());
+            assertBandCenteredOnText(text, layers.getFirst(), selection.selectedText().length());
         });
     }
     /** 表格单元格是单字体 TextFlow，高亮不能被当成行内代码混排而截短。 */
@@ -520,10 +551,10 @@ class FTextSelectionTest {
             assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= rawHeight - 0.5,
                 "cell highlight must keep the full TextFlow line box: raw=" + rawHeight
                     + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
-            assertUniformTopInset(text, layers.getFirst());
+            assertBandCenteredOnText(text, layers.getFirst(), text.getText().length());
         });
     }
-    /** 工具行 / detail 的 Label 文字：高亮必须用 LabeledText 的完整行盒，不能再按字体行高截平。 */
+    /** 工具行 / detail 的 Label 文字：高亮必须覆盖 LabeledText 行盒并垂直居中。 */
     @Test
     void labelSelectionKeepsFullLabelLineBox() throws Exception {
         fx(() -> {
@@ -565,7 +596,7 @@ class FTextSelectionTest {
         assertTrue(layers.getFirst().getBoundsInParent().getHeight() >= textBoxHeight - 0.5,
             "highlight must cover the full LabeledText line box: text=" + textBoxHeight
                 + " highlight=" + layers.getFirst().getBoundsInParent().getHeight());
-        assertUniformTopInset(text, layers.getFirst());
+        assertBandCenteredOnText(text, layers.getFirst(), text.getText().length());
     }
     /** 选中范围内的文字色不被选区影响。 */
     @Test
@@ -616,8 +647,15 @@ class FTextSelectionTest {
             Text probe = new Text("Xg");
             probe.setFont(body.getFont());
             double bodyLineHeight = probe.getLayoutBounds().getHeight();
-            assertEquals(bodyLineHeight + 2.0, layers.getFirst().getBoundsInParent().getHeight(), 0.5,
-                "highlight must use the body line height plus the uniform 2px top inset");
+            int total = code.getText().length() + body.getText().length();
+            Bounds raw = flow.localToScene(elementsBounds(flow.getRangeShape(0, total, false)));
+            Bounds band = layers.getFirst().localToScene(layers.getFirst().getBoundsInLocal());
+            assertEquals(bodyLineHeight + 2.0, band.getHeight(), 0.5,
+                "highlight must use the body line height plus the uniform 2px padding");
+            assertEquals((raw.getMinY() + raw.getMaxY()) / 2.0,
+                (band.getMinY() + band.getMaxY()) / 2.0, 0.6,
+                "inline-code line highlight must be centered in the raw line box: raw=" + raw
+                    + " band=" + band);
         });
     }
 

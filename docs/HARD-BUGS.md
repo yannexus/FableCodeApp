@@ -1,14 +1,14 @@
 # 疑难问题排查记录（HARD BUGS）
 
-## HB-087 会话拖选时含行内代码的行文字在蓝底里偏上（截平阈值放过了 2.1px 的代码下降）
+## HB-087 会话拖选时含行内代码的行文字在蓝底里偏下（高亮带按行盒顶边裁切，没有垂直居中）
 
-- **类型**：选区高亮行高计算；截平阈值与生效范围不匹配。
-- **现象**：会话内容拖选时，个别行（正文里夹着行内代码的列表 / 段落）文字看起来没有垂直居中，蓝底在文字下方多出一截；纯文字行正常。
-- **排查过程**：用离屏探针逐行打印 `TextFlow.getRangeShape()` 与高亮 `Path` 的包围盒：纯文字行高亮带高 `19.78px`（正文行高 `17.78` + 顶部内缩 `2`），含 Consolas 12.5 行内代码的行是 `21.92px`，多出的 `2.14px` 全部落在基线下方。`collectFlow` 已经把 `bandHeight` 设成正文主字体行高 `17.78`，但 `appendClamped` 只在行盒超过 `bandHeight + BAND_SLACK` 时才截平，当时 `BAND_SLACK = 2.5`，而代码只多出 `2.14px`，于是整行被当成“正常行盒”原样保留。
-- **根因**：`BAND_SLACK` 原本用于吸收 `Text.rangeShape` 约 1–2px 的抗锯齿边，是在“所有 TextFlow 都截平”的旧逻辑下标定的；后来改成只截「正文 + 行内代码」混排的 TextFlow（`mixedCodeAndText`），单字体段落已不进入截平，这个 2.5px 阈值反而把真实的代码下降放过了。`Consolas 12.5` 的下降只比正文多 `2.14px`，刚好落在阈值内。
-- **解法**：`BAND_SLACK` 从 `2.5` 降到 `0.5`，只留浮点误差；`bandHeight` 与截平范围不变，仍只作用于混排 TextFlow。截平按左上角保留正文行盒顶部，因此每行高亮带与纯文字行一样是 `正文行高 + 2px`，基线不再下沉。
-- **验证**：把 `FTextSelectionTest#inlineCodeKeepsHighlightCenteredOnBodyText` 改为加载真实主题 / 组件 CSS，修复前断言失败（期望 `19.7802734375`，实际 `21.91650390625`），修复后通过；离屏探针中所有行高亮带统一为 `19.78px`。定向 `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过。
-- **教训**：只在没有样式表的裸场景里测行内代码，代码 span 根本不会落到 12.5px 等宽字体，混排行盒也不会被撑高——这类几何断言必须加载生产 CSS。阈值常量一旦绑定过“作用范围”，缩小范围时要重新核对数值，而不是只改条件。
+- **类型**：选区高亮带的垂直定位；把“行盒顶边 + 固定内缩”当成所有行的统一标准。
+- **现象**：会话内容拖选时，正文里夹着行内代码的列表 / 段落，文字看起来没有落在蓝色选区背景的垂直中间，蓝底在文字下方多出一截；纯文字行正常。用户连续两轮反馈“仍有个别行没有垂直居中”。
+- **排查过程**：离屏探针逐行打印 `TextFlow.getRangeShape()`、子 `Text` 的布局盒与高亮 `Path` 的包围盒。纯文字行：行盒 `17.78px`，高亮带 `19.78px`（行盒 + 顶部内缩 2）。混排行：行盒被 Consolas 12.5 撑到 `19.92px`，旧实现先按 `BAND_SLACK` 判断是否截平，再统一从顶边向上扩 2px；截平与扩边都锚在行盒顶边，文字基线被行内代码推低后，蓝底上下余量不再对称。4x 截图像素统计：旧混排行上/下墨迹余量约 `4.5 / 0px`，纯文字行约 `4.75 / 1.75px`，混排行明显“上紧下松”。
+- **根因**：高亮带只有“高度”没有“中心”。旧逻辑把 `rangeShape` 的行盒顶边当作锚点，截平只改底边、`BAND_TOP_INSET` 只改顶边；行内代码改变行盒高度时，顶边固定、基线相对下移，任何单方向裁切都无法让文字回到蓝底中间。之前把 `BAND_SLACK` 从 2.5 降到 0.5 只是让混排行进入截平分支，没有解决锚点问题，所以用户仍能看到偏下。
+- **解法**：`FTextSelection` 统一取 `BAND_PAD = 2.0`，`bandHeight(font) = 字体独占一行的行高 + 2`；`clampBand` 把每行直线子路径换成固定高度的矩形，**以原行盒中心为基准上下均分**（`top = lineMinY + (lineHeight - bandHeight) / 2`），不再从顶边单方向截平或扩边。TextFlow 用正文主字体行高；直接 `Text` 用自身字体行高；`Label` 的 `LabeledText` 行盒已包含 Label 自己的行距，保留完整行盒（传 0），避免代码块这类单字体 Label 被按字体行高削短。删除 `BAND_SLACK`、`BAND_TOP_INSET`、`mixedCodeAndText`、`isInlineCode` 与 `padBand`。
+- **验证**：`FTextSelectionTest` 新增 / 改写 `assertBandCenteredOnText`：从 `Text.rangeShape` 取原始行盒，断言高亮带中心与行盒中心一致（容差 0.6px）、高度覆盖行盒；`inlineCodeKeepsHighlightCenteredOnBodyText` 加载真实主题 / 组件 / 页面 CSS，断言带高为正文行高 + 2、中心与 `TextFlow.getRangeShape` 行盒中心一致。4x 探针复测混排行上/下墨迹余量约 `2.5 / 2.25px`，纯文字行约 `3.75 / 2.75px`。定向 `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过；全量 `mvn -o -pl fableui,app -am test` 560 项 / 0 失败 / 0 错误 / 5 跳过。
+- **教训**：凡是“统一行高”的视觉规则，都要同时定义高度和锚点。只改阈值 / 只改单边内缩，遇到另一种字体撑高行盒时会再次偏；测试应直接断言“带中心 == 行盒中心”，而不是只断言高度。另：`Path` 默认描边会让 `getBoundsInLocal()` 比几何大 1px，测试量原始行盒时必须用路径元素自己算包围盒或显式 `setStroke(null)`。
 
 ## HB-086 按页签关闭按钮时整枚页签仍被按下色点亮（JavaFX 会自动向上传播内置 :pressed）
 
@@ -42,6 +42,7 @@
 - **解法**：`collectFlow` 只保留 `mixedCodeAndText(flow)` 一个内容判定；删除 `FLOW_BAND_LIFT` / `CODE_BAND_LIFT` 及 `Run.bandLift`，所有 run 在绘制时统一走 `clampBand(...)` → `padBand(BAND_TOP_INSET=2.0)`，顺序固定为先截平、再上扩，顶边统一上移 2px、底边不动。`BAND_SLACK=2.5` 只用于判断混排行盒是否真的被行内代码撑高；带曲线的 Path 原样保留。
 - **验证**：`FTextSelectionTest#paragraphSelectionKeepsFullLineBox`、`#tableCellSelectionKeepsFullLineBox`、`#codeBlockSelectionLeavesTopGap` 分别选中普通段落、表格数据单元格和代码首行；表格与代码都断言顶边比文字排版顶边高 `2.0±0.6px`。`labelSelectionKeepsFullLabelLineBox` 与 `InlineCodeVerticalAlignTest` 继续通过；全量回归 618 项，0 失败。
 - **教训**：这是第二轮返工暴露出的标准缺失：上一版按容器分别试 2 / 3px，问题只会从一个组件搬到另一个组件。选区几何必须收敛成一条与容器无关的规则；容器差异只允许影响「是否需要截平」，不允许影响「顶边留多少」。
+- **后续（2026-12-02，HB-087）**：本节“顶边 = 行盒顶边 − 2px”的规则已被“固定高度 + 行盒中心对齐”取代；容器区分（单字体不截平）仍有效，但不再使用 `BAND_TOP_INSET` / `BAND_SLACK`。
 
 ## HB-083 表格单元格把 TextFlow 直接当 GridPane 子节点，短内容贴顶
 

@@ -235,5 +235,5 @@
 - **`.properties` + `MessageFormat`**：单引号需双写（`It''s`），资源评审逐条检查；不得用 `Properties.load(InputStream)` 的 ISO-8859-1 老路径。
 - **ACP 权限线程是单线程 executor**：`AcpPermissionHandler` 在权限线程阻塞等待用户决定。取消整轮 / 关闭服务时**必须**唤醒等待者（`AcpSessionService.cancelPendingPermissions`），否则线程永久卡住，下一次权限请求永远不执行；daemon 线程不阻止退出，问题很隐蔽（2026-11-10）。
 - **JavaFX 内置 `:pressed` 会沿祖先自动传播**：主键按下时 `Node.preprocessMouseEvent` 从事件目标逐级向上对所有祖先 `setPressed(true)`，发生在派发之后且不检查 `consume()`；把 `:pressed` 当组件自定义按下态时，子按钮按下会连带点亮整个父容器（HB-086）。父容器要区分按下来源时用自定义伪类（如 `tab-pressed`）手工置位，别复用内置 `:pressed`；相关测试必须用 `primaryButtonDown=true` 的真实事件。
-- **选区行高测试必须加载生产 CSS**：不加载样式表时行内代码不会落到 12.5px 等宽字体，混排 TextFlow 的行盒不会被撑高，几何断言会静默通过（HB-087）。`FTextSelection.BAND_SLACK` 只服务「正文 + 行内代码」混排行，阈值要按实际字体下降量（Consolas 12.5 约 2.14px）核对，别沿用旧的全量截平值。
+- **选区高亮带要同时定义高度与中心**：`FTextSelection` 统一取 `字体行高 + 2`，以 `rangeShape` 原始行盒中心为基准上下均分；不要再从行盒顶边单方向截平 / 内缩——行内代码撑高行盒后，顶边锚点会让文字在蓝底里偏下（HB-087）。Label 的 `LabeledText` 行盒已包含 Label 行距，保留完整行盒，不能按字体行高削短。几何测试必须加载生产 CSS，并从 `rangeShape` 路径元素自己算原始行盒；`Path` 默认描边会让 `getBoundsInLocal()` 大 1px。
 - **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。

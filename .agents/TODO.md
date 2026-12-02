@@ -6,14 +6,18 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
-## 2026-12-02 · 行内代码选区行垂直居中（第五轮）
+## 2026-12-02 · 行内代码选区行垂直居中（第五轮，已修复）
 
-- [x] `FTextSelection.BAND_SLACK` 2.5 → 0.5：截平逻辑只用于「正文 + 行内代码」混排 TextFlow 后，
-  旧阈值把 Consolas 12.5 多出的 2.14px 下降当成正常行盒放过，蓝底下方多一截、文字偏上。
-  截平仍按左上角保留正文行高，混排行与纯文字行高亮统一为 `正文行高 + 2px`。
-- [x] `FTextSelectionTest#inlineCodeKeepsHighlightCenteredOnBodyText` 改为加载真实主题 / 组件 / 页面 CSS，
-  修复前失败（期望 `19.7802734375`，实际 `21.91650390625`），修复后通过；离屏探针所有行带高统一 `19.78px`。
-- [x] 定向测试：`FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过。
+- [x] `FTextSelection` 高亮带改为固定高度 `字体行高 + 2`，并在原行盒里**垂直居中**：
+  `clampBand` 以行盒中心为基准上下均分，不再从顶边单方向截平 / 扩边；删除 `BAND_SLACK`、
+  `BAND_TOP_INSET`、`mixedCodeAndText`、`isInlineCode` 与 `padBand`。`Label` 的 `LabeledText`
+  保留完整行盒，避免代码块被按字体行高削短。
+- [x] `FTextSelectionTest` 新增 `assertBandCenteredOnText`：断言高亮带中心 == `rangeShape` 行盒中心；
+  `inlineCodeKeepsHighlightCenteredOnBodyText` 加载真实主题 / 组件 / 页面 CSS，断言带高为正文行高 + 2、
+  中心与行盒中心一致。定向 `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过。
+- [x] 全量 `mvn -o -pl fableui,app -am test`：560 项 / 0 失败 / 0 错误 / 5 跳过。
+- [x] 删除临时探针 `SelectionBandProbeTest`；修复 `d7ed56f` 遗留的编译错误（常量已删但引用仍在），
+  主代码 `mvn -o -pl fableui,app -am -DskipTests compile` 通过。
 - [x] 文档：`docs/HARD-BUGS.md` HB-087、`docs/HANDOFF.md`、`.mem/2026-12-02.md`、
   `.mem/DOC-REVISIONS.md`、`.agents/AGENTS.md` §6.1 案例。
 
@@ -80,7 +84,7 @@
   精确选中文件（当前 `FileActions.reveal` 只打开父目录）。
 - [ ] 字体平滑：真窗口 100 / 125 / 150% 缩放与浅色主题；Gray 与 LCD 的彩边 / 锐度取舍。
 - [ ] 旧 `settings.json` 未知 `smoothing` 字符串的容错测试（当前 Jackson 会回退整份默认值）。
-- [ ] 本轮 `tab-pressed` 与行内代码选区修复 + 文档同步待提交（工作树 6 个源码 / 测试文件 + 文档）。
+- [ ] 真窗口拖选含行内代码的列表 / 段落，确认蓝底上下留白一致（离屏探针已通过，仍需肉眼复验）。
 
 ## 长期项
 
