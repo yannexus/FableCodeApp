@@ -591,6 +591,10 @@ class FTextSelectionTest {
             root.getChildren().add(message);
             FTextSelection selection = FTextSelection.install(root);
             Scene scene = new Scene(root, 640, 200);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
             root.applyCss();
             root.layout();
             assertTrue(scene.getRoot() == root);

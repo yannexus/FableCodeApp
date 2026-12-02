@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class FTabBarClosePressTest {
 
-  /** 行按下伪类。 */
-  private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
+  /** 页签正文按下伪类（自定义，避开 Node 自动向祖先传播的内置 :pressed）。 */
+  private static final PseudoClass TAB_PRESSED = PseudoClass.getPseudoClass("tab-pressed");
 
   /** 启动 JavaFX。 */
   @BeforeAll
@@ -35,7 +35,7 @@ class FTabBarClosePressTest {
     FxTestHarness.run(() -> javafx.application.Platform.setImplicitExit(false));
   }
 
-  /** pickResult 指向关闭按钮时，页签保持原选中且不进入 :pressed。 */
+  /** pickResult 指向关闭按钮时，页签保持原选中且不进入 :tab-pressed。 */
   @Test
   void closePickDoesNotSelectOrPressTab() throws Exception {
     FxTestHarness.run(() -> {
@@ -54,7 +54,7 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(tabB, pressWithPick(closeB));
 
-      assertFalse(tabB.getPseudoClassStates().contains(PRESSED),
+      assertFalse(tabB.getPseudoClassStates().contains(TAB_PRESSED),
           "关闭按钮按下不应点亮整个页签");
       assertEquals("a", bar.selectedId(), "按下 B 的关闭按钮不应把 B 选中");
     });
@@ -84,7 +84,7 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(tabB, pressAt(center.getX(), center.getY()));
 
-      assertFalse(tabB.getPseudoClassStates().contains(PRESSED),
+      assertFalse(tabB.getPseudoClassStates().contains(TAB_PRESSED),
           "按下点落在关闭按钮内不应点亮整个页签");
       assertEquals("a", bar.selectedId(), "按下 B 的关闭按钮不应把 B 选中");
     });
@@ -114,7 +114,7 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(tabB, pressAt(center.getX(), center.getY()));
 
-      assertFalse(tabB.getPseudoClassStates().contains(PRESSED),
+      assertFalse(tabB.getPseudoClassStates().contains(TAB_PRESSED),
           "关闭按钮刚淡入时按下也不应点亮整个页签");
       assertEquals("a", bar.selectedId(), "关闭按钮刚淡入时按下也不应选中 B");
     });
@@ -147,7 +147,7 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(tabB, mouseAt(MouseEvent.MOUSE_PRESSED, x, y));
 
-      assertFalse(tabB.getPseudoClassStates().contains(PRESSED),
+      assertFalse(tabB.getPseudoClassStates().contains(TAB_PRESSED),
           "X 边缘 2px 内按下也不应点亮整个页签");
       assertEquals("a", bar.selectedId(), "X 边缘按下不应选中 B");
 
@@ -177,8 +177,8 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(closeA, pressAt(center.getX(), center.getY()));
 
-      assertFalse(tabA.getPseudoClassStates().contains(PRESSED),
-          "按关闭按钮不应点亮页签 pressed");
+      assertFalse(tabA.getPseudoClassStates().contains(TAB_PRESSED),
+          "按关闭按钮不应点亮页签 tab-pressed");
       assertEquals("a", bar.selectedId(), "按关闭按钮不应改变选中页签");
 
       Event.fireEvent(closeA, mouseAt(MouseEvent.MOUSE_RELEASED,
@@ -210,7 +210,7 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(tabB, pressAt(center.getX(), center.getY()));
 
-      assertFalse(tabB.getPseudoClassStates().contains(PRESSED),
+      assertFalse(tabB.getPseudoClassStates().contains(TAB_PRESSED),
           "X 尚未淡入时按在槽位也不应点亮整枚页签");
       assertEquals("a", bar.selectedId(), "X 尚未淡入时按在槽位不应选中 B");
 
@@ -219,7 +219,7 @@ class FTabBarClosePressTest {
     });
   }
 
-  /** 页签正文按下仍应正常选中并点亮 pressed，不能因为关闭手势判断过宽而失效。 */
+  /** 页签正文按下仍应正常选中并点亮 tab-pressed，不能因为关闭手势判断过宽而失效。 */
   @Test
   void labelPressStillPressesAndSelectsTab() throws Exception {
     FxTestHarness.run(() -> {
@@ -239,8 +239,8 @@ class FTabBarClosePressTest {
 
       Event.fireEvent(tabB, pressAt(labelPoint.getX(), labelPoint.getY()));
 
-      assertTrue(tabB.getPseudoClassStates().contains(PRESSED),
-          "页签正文按下仍应点亮 pressed");
+      assertTrue(tabB.getPseudoClassStates().contains(TAB_PRESSED),
+          "页签正文按下仍应点亮 tab-pressed");
       assertEquals("b", bar.selectedId(), "页签正文按下应选中 B");
     });
   }

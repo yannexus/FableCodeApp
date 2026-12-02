@@ -1,5 +1,25 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-087 会话拖选时含行内代码的行文字在蓝底里偏上（截平阈值放过了 2.1px 的代码下降）
+
+- **类型**：选区高亮行高计算；截平阈值与生效范围不匹配。
+- **现象**：会话内容拖选时，个别行（正文里夹着行内代码的列表 / 段落）文字看起来没有垂直居中，蓝底在文字下方多出一截；纯文字行正常。
+- **排查过程**：用离屏探针逐行打印 `TextFlow.getRangeShape()` 与高亮 `Path` 的包围盒：纯文字行高亮带高 `19.78px`（正文行高 `17.78` + 顶部内缩 `2`），含 Consolas 12.5 行内代码的行是 `21.92px`，多出的 `2.14px` 全部落在基线下方。`collectFlow` 已经把 `bandHeight` 设成正文主字体行高 `17.78`，但 `appendClamped` 只在行盒超过 `bandHeight + BAND_SLACK` 时才截平，当时 `BAND_SLACK = 2.5`，而代码只多出 `2.14px`，于是整行被当成“正常行盒”原样保留。
+- **根因**：`BAND_SLACK` 原本用于吸收 `Text.rangeShape` 约 1–2px 的抗锯齿边，是在“所有 TextFlow 都截平”的旧逻辑下标定的；后来改成只截「正文 + 行内代码」混排的 TextFlow（`mixedCodeAndText`），单字体段落已不进入截平，这个 2.5px 阈值反而把真实的代码下降放过了。`Consolas 12.5` 的下降只比正文多 `2.14px`，刚好落在阈值内。
+- **解法**：`BAND_SLACK` 从 `2.5` 降到 `0.5`，只留浮点误差；`bandHeight` 与截平范围不变，仍只作用于混排 TextFlow。截平按左上角保留正文行盒顶部，因此每行高亮带与纯文字行一样是 `正文行高 + 2px`，基线不再下沉。
+- **验证**：把 `FTextSelectionTest#inlineCodeKeepsHighlightCenteredOnBodyText` 改为加载真实主题 / 组件 CSS，修复前断言失败（期望 `19.7802734375`，实际 `21.91650390625`），修复后通过；离屏探针中所有行高亮带统一为 `19.78px`。定向 `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过。
+- **教训**：只在没有样式表的裸场景里测行内代码，代码 span 根本不会落到 12.5px 等宽字体，混排行盒也不会被撑高——这类几何断言必须加载生产 CSS。阈值常量一旦绑定过“作用范围”，缩小范围时要重新核对数值，而不是只改条件。
+
+## HB-086 按页签关闭按钮时整枚页签仍被按下色点亮（JavaFX 会自动向上传播内置 :pressed）
+
+- **类型**：伪类状态传播；把 JavaFX 内置 `:pressed` 当成组件自定义按下态使用。
+- **现象**：页签关闭按钮已经修过三轮，真窗口按住 X 时整枚页签仍会刷成 sunken 按下色；关闭按钮自身也同时有按下反馈。用户要求按下效果只对关闭按钮生效，不能影响整个页签。
+- **排查过程**：用 `primaryButtonDown=true` 的真实事件按 X，在 TabView 的 `setOnMousePressed` 打断点确认它没有执行（关闭按钮已 `consume()` 按下事件），但页签背景仍是 `#121317`。反编译 `javafx-graphics-27.0.1`：`Node.buildEventDispatchChain` 会给每个节点插入一个 preprocess 派发器；`Node.preprocessMouseEvent` 在 `MOUSE_PRESSED` 时从当前节点沿 `getParent()` 一路 `setPressed(event.isPrimaryButtonDown())`，这一步发生在本节点的派发链执行完之后，**不检查事件是否已被 consume**。因此 `.f-tab:pressed` 必然命中；在 TabView 里手动 `pseudoClassStateChanged(pressed, false)` 也会被随后的 preprocess 覆盖。旧测试的合成事件把 `primaryButtonDown` 设成了 false，所以一直没有复现。
+- **根因**：页签正文按下态复用了 Node 的内置 `:pressed`。内置状态由平台自动维护并覆盖所有祖先，组件自己的“非关闭手势”判断无法阻止它；`consume()` 只能拦住 handler，拦不住平台的状态置位。
+- **解法**：`FTabBar.TabView` 改用自定义伪类 `PseudoClass.getPseudoClass("tab-pressed")`（常量 `TAB_PRESSED`），只在页签自己的非关闭手势分支置位，release / exit 复位；应用层 `.f-tab:pressed` 改为 `.f-tab:tab-pressed`，保留 `-fx-background-insets: 0`。关闭按钮继续使用自己的内置 `:pressed`，正好满足“按下反馈只在 X 上”。按下事件仍 `consume()`，用于阻止页签选中 / 拖动分支，不再声称它能阻止整枚页签的按下态。
+- **验证**：`FTabBarPressedStyleTest#closePressDoesNotPaintTabSunken` 用 `primaryButtonDown=true` 的事件按关闭按钮，断言页签背景不含 `#121317` 且伪类集合不含 `tab-pressed`；临时把 CSS 选择器改回 `.f-tab:pressed` 时该用例失败（实际 `0x121317ff`），确认能复现旧问题。定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项通过。
+- **教训**：组件需要的“按下态”不要直接复用 JavaFX 内置 `:pressed`——它属于 Node 的全局状态，会自动沿祖先传播；父容器要区分“按在我身上”与“按在我的子控件上”时，必须用自定义伪类或独立字段，并让测试使用真实的主键按下参数。合成事件把 `primaryButtonDown` 设成 false 会让整类回归测试静默失效。
+
 ## HB-085 会话可选文字仍是箭头光标，拖动选区的蓝色背景闪 / 偶尔不出现
 
 - **类型**：可选区域缺少光标语义；选区高亮每帧先清空、再逐元素重建。

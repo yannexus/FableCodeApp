@@ -84,8 +84,17 @@ public final class FTabBar extends Region {
    */
   private static final PseudoClass GHOST_SOURCE = PseudoClass.getPseudoClass("ghost-source");
 
-  /** 页签按下伪类；只由页签自己的按压分支点亮，不再走通用的 {@code f-row} 行反馈。 */
-  private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
+  /**
+   * 页签按下伪类；只由页签自己的按压分支点亮，不再走通用的 {@code f-row} 行反馈。
+   *
+   * <p>
+   * 刻意不用 JavaFX 内置的 {@code :pressed}：{@link javafx.scene.Node} 在每次鼠标按下时会从事件
+   * target 逐级向上把 {@code pressed} 置位，且发生在事件派发之前、{@code consume()} 拦不住。
+   * 于是按关闭按钮时页签也会进入 {@code :pressed}，整枚页签被刷成 sunken。改用自定义伪类后，
+   * 只有走「页签正文按压」分支才点亮；关闭按钮保留自己的 {@code :pressed} 反馈。
+   * </p>
+   */
+  private static final PseudoClass TAB_PRESSED = PseudoClass.getPseudoClass("tab-pressed");
 
   /** 关闭按钮命中区在 18px 视觉盒外额外留的容差（像素）。 */
   private static final double CLOSE_HIT_SLOP = 4;
@@ -1080,9 +1089,10 @@ public final class FTabBar extends Region {
           removeTab(item.id());
         }
       });
-      // 只截断按下向 TabView 的冒泡：页签不会再进入整块 :pressed。抬起仍继续冒泡，
-      // 由 TabView 的 MOUSE_RELEASED 补一次 removeTab（按钮自身 action 会被这里的
-      // 按下拦截影响，不能依赖它）。
+      // 截断按下向 TabView 的冒泡：页签的按压分支不执行，就不会选中、拖动或点亮 tab-pressed。
+      // 注意 Node 的内置 :pressed 是派发前逐级向上传播的，consume 拦不住；页签视觉因此不用
+      // 内置 :pressed，见 TAB_PRESSED 的说明。抬起仍继续冒泡，由 TabView 的 MOUSE_RELEASED
+      // 补一次 removeTab（按钮自身 action 会被这里的按下拦截影响，不能依赖它）。
       close.addEventHandler(MouseEvent.MOUSE_PRESSED, event -> {
         if (event.getButton() == MouseButton.PRIMARY) {
           event.consume();
@@ -1109,26 +1119,26 @@ public final class FTabBar extends Region {
           (observable, oldValue, newValue) -> updateCloseVisibility());
       setOnMousePressed(event -> {
         // 不走 FRows：页签一旦挂 f-row，应用层 `.f-row:pressed` 会把整枚页签刷成 sunken。
-        // pressed 只在这里的“非关闭手势”分支点亮，避免和关闭按钮自己的按下反馈打架。
+        // tab-pressed 只在这里的“非关闭手势”分支点亮，避免和关闭按钮自己的按下反馈打架。
         if (event.getButton() != MouseButton.PRIMARY) {
           return;
         }
         // 几何命中区优先：只要按在 X 的槽位（视觉盒外扩 4px），无论事件 target 被皮肤
-        // 重定向到谁、关闭按钮当前是否已淡入，都不点亮整枚页签。这样正文的 .f-tab:pressed
+        // 重定向到谁、关闭按钮当前是否已淡入，都不点亮整枚页签。这样正文的 .f-tab:tab-pressed
         // 不会因为关闭按钮的事件链时序而误亮。
         closeIntent = inCloseHitZone(event) || isCloseGesture(event);
         if (closeIntent) {
-          // 关闭按钮自己负责按下反馈；页签不选中、不进入 pressed。
-          pseudoClassStateChanged(PRESSED, false);
+          // 关闭按钮自己负责按下反馈；页签不选中、不进入 tab-pressed。
+          pseudoClassStateChanged(TAB_PRESSED, false);
           return;
         }
-        pseudoClassStateChanged(PRESSED, true);
+        pseudoClassStateChanged(TAB_PRESSED, true);
         requestFocus();
         select(item.id());
         beginTabPress(item.id(), event, this);
       });
       setOnMouseReleased(event -> {
-        pseudoClassStateChanged(PRESSED, false);
+        pseudoClassStateChanged(TAB_PRESSED, false);
         // 关闭按钮的命中区比 18px 视觉盒略宽：真实鼠标常落在 X 边缘 1–4px 外，
         // 此时事件 target 是页签，按钮自己的 action 不会触发。按下已判定为关闭手势，抬起仍在命中区，就补一次关闭。
         if (event.getButton() == MouseButton.PRIMARY && (closeIntent || closePressed)
@@ -1142,7 +1152,7 @@ public final class FTabBar extends Region {
         closePressed = false;
       });
       setOnMouseExited(event -> {
-        pseudoClassStateChanged(PRESSED, false);
+        pseudoClassStateChanged(TAB_PRESSED, false);
         closeIntent = false;
         closePressed = false;
       });
@@ -1293,7 +1303,7 @@ public final class FTabBar extends Region {
      * <p>真实鼠标事件经过 Button 皮肤后，target 可能被重定向到页签本身，{@code close.isPressed()}
      * 的置位时序也不可靠。这里用四重来源：关闭按钮自身过滤器维护的 {@code closePressActive}、
      * {@code close.isPressed()}、按下点落在可见关闭按钮的几何范围、target / pickResult 是否在关闭子树。
-     * 任一命中都按关闭手势处理，页签不选中、不进入 :pressed。</p>
+     * 任一命中都按关闭手势处理，页签不选中、不进入 :tab-pressed。</p>
      *
      * @param event 鼠标按下事件
      * @return true 表示应交给关闭按钮

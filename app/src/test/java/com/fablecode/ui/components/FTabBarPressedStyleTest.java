@@ -8,9 +8,14 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
+import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.PickResult;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
@@ -18,6 +23,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
@@ -25,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 class FTabBarPressedStyleTest {
 
-  /** 页签按下伪类。 */
-  private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
+  /** 页签正文按下伪类（自定义，避开 Node 自动传播的内置 :pressed）。 */
+  private static final PseudoClass TAB_PRESSED = PseudoClass.getPseudoClass("tab-pressed");
 
   /** 启动 JavaFX。 */
   @BeforeAll
@@ -52,24 +59,44 @@ class FTabBarPressedStyleTest {
     runFx(() -> assertPressedColor("b", "B"));
   }
 
+  /**
+   * 真实主键按下关闭按钮：Node 会把内置 {@code :pressed} 自动传播给页签祖先，但页签正文反馈
+   * 用的是自定义 {@code :tab-pressed}，不能被这条路径点亮成整枚 sunken。
+   */
+  @Test
+  void closePressDoesNotPaintTabSunken() throws Exception {
+    runFx(() -> {
+      FTabBar bar = barWithCss();
+      bar.select("b");
+      Node tabB = tab(bar, "B");
+      Node closeB = tabB.lookup(".f-tab-close");
+      assertNotNull(closeB, "B 页签应有关闭按钮");
+      // 悬停后关闭按钮才可见 / 可点击；这里直接模拟这一帧。
+      closeB.setOpacity(1);
+      closeB.setMouseTransparent(false);
+
+      Event.fireEvent(closeB, primaryPress(closeB));
+      tabB.applyCss();
+
+      assertFalse(tabB.getPseudoClassStates().contains(TAB_PRESSED),
+          "按关闭按钮不应点亮页签的 tab-pressed");
+      var background = ((Region) tabB).getBackground();
+      if (background != null) {
+        for (var fill : background.getFills()) {
+          assertNotEquals(Color.web("#121317"), fill.getFill(),
+              "按关闭按钮不能把整枚页签刷成 sunken");
+        }
+      }
+    });
+  }
+
   /** 选中 selectedId 后按 B，断言 B 的实际背景色。 */
   private static void assertPressedColor(String selectedId, String pressedTitle) {
-    FTabBar bar = new FTabBar();
-    bar.addTab(FTabItem.of("a", "A"));
-    bar.addTab(FTabItem.of("b", "B"));
-    StackPane root = new StackPane(bar);
-    Scene scene = new Scene(root, 480, 40);
-    for (String css : List.of(FxThemeResources.TOKENS, FxThemeResources.TYPOGRAPHY,
-        FxThemeResources.THEME_DARK, FxThemeResources.BASE,
-        "/com/fablecode/ui/pages/interactions.css")) {
-      scene.getStylesheets().add(FTabBarPressedStyleTest.class.getResource(css).toExternalForm());
-    }
-    root.applyCss();
-    root.layout();
+    FTabBar bar = barWithCss();
     bar.select(selectedId);
 
     Node tab = tab(bar, pressedTitle);
-    tab.pseudoClassStateChanged(PRESSED, true);
+    tab.pseudoClassStateChanged(TAB_PRESSED, true);
     tab.applyCss();
 
     var background = ((Region) tab).getBackground();
@@ -82,6 +109,33 @@ class FTabBarPressedStyleTest {
       assertEquals(0, fill.getInsets().getBottom(), 0.01,
           "pressed 必须覆盖整块页签，不能继承 active 的 0 0 34 0 顶部线 insets");
     }
+  }
+
+  /** 建好带真实主题 CSS 的页签栏。 */
+  private static FTabBar barWithCss() {
+    FTabBar bar = new FTabBar();
+    bar.addTab(FTabItem.of("a", "A"));
+    bar.addTab(FTabItem.of("b", "B"));
+    StackPane root = new StackPane(bar);
+    Scene scene = new Scene(root, 480, 40);
+    for (String css : List.of(FxThemeResources.TOKENS, FxThemeResources.TYPOGRAPHY,
+        FxThemeResources.THEME_DARK, FxThemeResources.BASE,
+        "/com/fablecode/ui/pages/interactions.css")) {
+      scene.getStylesheets().add(FTabBarPressedStyleTest.class.getResource(css).toExternalForm());
+    }
+    root.applyCss();
+    root.layout();
+    return bar;
+  }
+
+  /** 主键按下事件：{@code primaryButtonDown=true}，与真实鼠标一致（会触发 Node 的自动 pressed 传播）。 */
+  private static MouseEvent primaryPress(Node target) {
+    var bounds = target.getBoundsInLocal();
+    Point2D point = target.localToScene(bounds.getCenterX(), bounds.getCenterY());
+    return new MouseEvent(MouseEvent.MOUSE_PRESSED, point.getX(), point.getY(),
+        point.getX(), point.getY(), MouseButton.PRIMARY, 1,
+        false, false, false, false, true, false, false, false, true, true,
+        new PickResult(target, point.getX(), point.getY()));
   }
 
   /** 按标题找页签视图。 */

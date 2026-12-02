@@ -105,20 +105,13 @@ public final class FTextSelection {
   /** 选区找不到主题 token 时的兜底颜色（与 tokens.css 的选区色一致）。 */
   private static final Color FALLBACK_SELECTION = Color.rgb(123, 127, 246, 0.32);
   /**
-   * 行盒比字体行高多出的正常抗锯齿余量。
+   * 选区带在字体行高之外额外保留的总高度（上下各 1px）。
    *
-   * <p>Text 的 rangeShape 会在字体行高之外再带约 1–2px 的抗锯齿边；这段属于正常行盒，
-   * 不能按“行内代码撑高”处理。只有超出这个余量（行内代码的深下降通常多出 4px 左右）
-   * 才需要截平。</p>
+   * <p>高亮带高度统一取「主字体行高 + 2」，并在原行盒里垂直居中：行内代码把行盒撑高时，
+   * 只把多出来的高度从上下两侧各分一半，不再从顶边单方向截平。顶边单方向内缩会让文字在
+   * 蓝色背景里整体下沉，行内代码行因为基线被撑高，下沉得更明显。</p>
    */
-  private static final double BAND_SLACK = 2.5;
-  /**
-   * 所有选区统一的顶部内缩：顶边从行盒再向上 2px。
-   *
-   * <p>不按容器分别调数值。行盒下方本来就有较宽的下沉余量，统一只在顶部让出 2px，
-   * 文字就不会贴住蓝底上沿；底部沿用原行盒，不再对称扩。</p>
-   */
-  private static final double BAND_TOP_INSET = 2.0;
+  private static final double BAND_PAD = 2.0;
 
   /** 选区高亮 token。 */
   private static final String SELECTION_TOKEN = "-fx-fableui-text-selection-background";
@@ -666,7 +659,7 @@ public final class FTextSelection {
     }
     if (node instanceof Text text) {
       text.setCursor(Cursor.TEXT);
-      out.add(new Run(text, text, null, 0, text, fontLineHeight(text.getFont())));
+      out.add(new Run(text, text, null, 0, text, bandHeight(text.getFont())));
       return;
     }
     if (node instanceof ScrollPane scroll) {
@@ -697,9 +690,9 @@ public final class FTextSelection {
    * @param out  收集结果
    */
   private void collectFlow(TextFlow flow, List<Run> out) {
-    // 只有「正文 + 行内代码」混排的行才需要按正文主字体截平：代码的深下降会把行盒撑高。
-    // 单字体正文（段落、表格单元格、表头）rangeShape 就是完整行盒，再截平只会削掉字脚。
-    double bandHeight = mixedCodeAndText(flow) ? fontLineHeight(bandFont(flow)) : 0;
+    // 行盒被行内代码撑高时，按主字体行高取一条统一高度的蓝底，并在原行盒里居中。
+    // 不能单方向截平：行内代码的上升比正文高，基线被推低，top-anchored 的蓝底会让文字下沉。
+    double bandHeight = bandHeight(bandFont(flow));
     int offset = 0;
     for (Node child : flow.getChildrenUnmodifiable()) {
       if (child instanceof Text text) {
@@ -720,28 +713,6 @@ public final class FTextSelection {
       }
       offset += 1;
     }
-  }
-
-  /** 该 TextFlow 是否同时含有正文与行内代码：只有这种混排行盒需要截平。 */
-  private static boolean mixedCodeAndText(TextFlow flow) {
-    boolean code = false;
-    boolean plain = false;
-    for (Node child : flow.getChildrenUnmodifiable()) {
-      if (child instanceof Text text) {
-        if (isInlineCode(text)) {
-          code = true;
-        } else {
-          plain = true;
-        }
-      }
-    }
-    return code && plain;
-  }
-
-  /** Text 是否是行内代码（正文代码 / 表头代码）。 */
-  private static boolean isInlineCode(Text text) {
-    return text.getStyleClass().contains("f-message-inline-code")
-        || text.getStyleClass().contains("f-message-table-head-code");
   }
 
   /** 一段正文里字号最大的字体：通常是正文字体，行内代码比它小。 */
@@ -774,6 +745,12 @@ public final class FTextSelection {
     return height;
   }
 
+  /** 统一蓝底高度：该字体独占一行的行高再加 {@link #BAND_PAD}。 */
+  private static double bandHeight(Font font) {
+    double lineHeight = fontLineHeight(font);
+    return lineHeight <= 0 ? 0 : lineHeight + BAND_PAD;
+  }
+
   /** 把 Label 内部的 {@code LabeledText} 当作可选文本；皮肤还没建好时返回 null。 */
   private static Run labelRun(Label label) {
     if (label.getText() == null || label.getText().isEmpty()) {
@@ -782,9 +759,8 @@ public final class FTextSelection {
     Node textNode = label.lookup(".text");
     if (textNode instanceof Text text && text.getText() != null && !text.getText().isEmpty()) {
       text.setCursor(Cursor.TEXT);
-      // Label 的 LabeledText 只承载一种字体，rangeShape 已是完整行盒；
-      // 再按 TextFlow 的正文行高截平会削掉底部，蓝底贴住字脚。
-      return new Run(label, text, null, 0, text, 0);
+      // Label 的 LabeledText 只承载一种字体：按它的字体行高取统一蓝底，并在原行盒里居中。
+      return new Run(label, text, null, 0, text, bandHeight(text.getFont()));
     }
     return null;
   }

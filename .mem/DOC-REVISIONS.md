@@ -4,6 +4,30 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-02 · 混排选区高亮统一按正文行高截平（BAND_SLACK 2.5 → 0.5）
+
+- **改了什么**：`FTextSelection.BAND_SLACK` 从 `2.5` 降到 `0.5`。混排 TextFlow 的 `bandHeight` 仍是
+  正文主字体行高，截平仍从行盒左上角保留该高度；单字体 TextFlow / Label 仍不截平。
+- **理由**：截平逻辑改成只处理「正文 + 行内代码」混排后，旧值 2.5 会把 Consolas 12.5 只多出的约
+  2.14px 下降当成正常抗锯齿放过，蓝底在文字下方多一截，文字在选区里看起来偏上；纯文字行高亮带是
+  `正文行高 + 2px`，混排行变成 `正文行高 + 2.14px + 2px`，同一段里明显不齐。
+- **权衡**：0.5 只吸收浮点误差，混排行高亮会与纯文字行完全同高；不再保留 1–2px 的抗锯齿余量，
+  但单字体段落本来就走另一条不截平的路径，不影响其字脚。若未来引入更大字号的内联代码，
+  `bandFont` 仍会取最大字号，截平基准会随之抬高。
+
+## 2026-12-02 · 页签按下改用自定义 :tab-pressed（内置 :pressed 会被 Node 自动传播）
+
+- **改了什么**：`FTabBar.TabView` 的页签正文按下态由 JavaFX 内置 `:pressed` 改为自定义
+  `PseudoClass.getPseudoClass("tab-pressed")`（`TAB_PRESSED`）；只在“非关闭手势”分支置位，
+  release / exit 复位。应用层选择器 `.f-tab:pressed` 改为 `.f-tab:tab-pressed`，仍保留
+  `-fx-background-insets: 0`。关闭按钮继续用自己的内置 `:pressed`。
+- **理由**：`javafx.scene.Node` 在每次主键按下时由 preprocess 派发器从事件目标逐级向上 `setPressed(true)`，
+  发生在本节点派发链执行完之后且不检查 `consume()`。所以按关闭按钮时页签也必然进入 `:pressed`，
+  手动 `pseudoClassStateChanged(false)` 还会被随后覆盖。要区分“按在页签正文”与“按在 X 上”，
+  只能改用组件自己的伪类。
+- **权衡**：页签按下不再是平台内置状态，第三方皮肤若只写 `.f-tab:pressed` 不会生效；换来的行为确定：
+  X 按下只点亮 X。事件仍 `consume()`，但只用于阻断页签选中 / 拖动分支，不再承担阻止整枚页面变色的职责。
+
 ## 2026-12-02 · 页签不走通用 FRows，pressed 样式重置 insets
 
 - **改了什么**：`FTabBar.TabView` 不再调用 `FRows.install`，因此不挂 `f-row`；pressed 只在页签自己的
@@ -20,6 +44,7 @@
 - **权衡**：页签不再有通用行的 pressed 底色，改由应用层 `.f-tab:pressed` 单独提供正文按下反馈；
   关闭按钮不点亮它。这是有意的，页签的“按下”由 X 按钮自身 `:pressed` 表达。关闭命中区左右各多 4px，
   换来真实鼠标落在 X 边缘时仍能关闭，代价是极窄的一条页签右侧留白也算关闭手势。
+  > 2026-12-02 追加：`.f-tab:pressed` 已由自定义 `:tab-pressed` 取代，原因见上一条 HB-086。
 
 ## 2026-12-02 · 文件树单击打开 + 右键动作菜单
 

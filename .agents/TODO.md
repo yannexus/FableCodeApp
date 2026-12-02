@@ -6,6 +6,29 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-02 · 行内代码选区行垂直居中（第五轮）
+
+- [x] `FTextSelection.BAND_SLACK` 2.5 → 0.5：截平逻辑只用于「正文 + 行内代码」混排 TextFlow 后，
+  旧阈值把 Consolas 12.5 多出的 2.14px 下降当成正常行盒放过，蓝底下方多一截、文字偏上。
+  截平仍按左上角保留正文行高，混排行与纯文字行高亮统一为 `正文行高 + 2px`。
+- [x] `FTextSelectionTest#inlineCodeKeepsHighlightCenteredOnBodyText` 改为加载真实主题 / 组件 / 页面 CSS，
+  修复前失败（期望 `19.7802734375`，实际 `21.91650390625`），修复后通过；离屏探针所有行带高统一 `19.78px`。
+- [x] 定向测试：`FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项通过。
+- [x] 文档：`docs/HARD-BUGS.md` HB-087、`docs/HANDOFF.md`、`.mem/2026-12-02.md`、
+  `.mem/DOC-REVISIONS.md`、`.agents/AGENTS.md` §6.1 案例。
+
+## 2026-12-02 · 页签关闭按下反馈隔离（第四轮）
+
+- [x] 页签正文按下改用自定义 `tab-pressed`：JavaFX 在每次主键按下时会把内置 `:pressed` 从 target
+  逐级传播给所有祖先，且不检查 `consume()`；原 `.f-tab:pressed` 因此按 X 时也会点亮整枚页签。
+  `FTabBar.TAB_PRESSED`、`interactions.css`、`FTabBarClosePressTest`、`FTabBarPressedStyleTest` 同步。
+- [x] 新增回归 `closePressDoesNotPaintTabSunken`：用 `primaryButtonDown=true` 的真实事件按关闭按钮，
+  断言页签背景不等于 sunken `#121317` 且不带 `tab-pressed`；临时改回 `.f-tab:pressed` 时失败（`0x121317ff`），
+  新选择器下通过。旧测试的合成事件把该参数设成 false，正是之前漏测的原因。
+- [x] 定向测试：`FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项通过。
+- [x] 文档：`docs/HARD-BUGS.md` HB-086、`docs/HANDOFF.md` §2.5 / §2.8、`.mem/2026-12-02.md`、
+  `.mem/DOC-REVISIONS.md`、`.mem/MEMORY.md` 已知坑。
+
 ## 2026-12-02 · 文档与测试整理
 
 - [x] 文档归档：`docs/archive/`、`.agents/archive/`、`.mem/archive/`；当前 `HANDOFF.md` /
@@ -33,14 +56,15 @@
   `FTabBarClosePressTest` 覆盖。
 - [x] 全量测试：554 项 / 0 失败 / 0 错误 / 5 跳过（2026-12-02 整理后）。
 
-## 2026-12-02 · 三项交互修复（文件树已随 `95c9e4c` 提交；页签修复待提交）
+## 2026-12-02 · 三项交互修复（已随 `95c9e4c` / `7e733ee` 提交）
 
 - [x] 页签关闭按钮三次修复：去掉页签的通用 `FRows` / `f-row`，pressed 只走页签自己的非关闭分支；
   正文按下反馈由应用层 `.f-tab:pressed` 单独提供，**必须重置 `-fx-background-insets: 0`**，否则激活页签的
   `0 0 34 0` 顶部线 insets 会让按下色只落在顶部 2px、正文看起来没有反馈；关闭命中区外扩 4px，
   抬手在命中区补 `removeTab`；按下时几何命中区先行，X 槽位永远不点亮正文；close 的
-  `MOUSE_PRESSED` 冒泡阶段 `consume()` 阻断 TabView 的整枚 pressed，close 自己的 `MOUSE_RELEASED`
-  用 `closePressed` 补关闭；真窗口验证按住 X 页签不变色、松开正常关闭；`FTabBarClosePressTest` 7 项通过。
+  `MOUSE_PRESSED` 冒泡阶段 `consume()` 阻断 TabView 的选中 / 拖动分支（**不能**阻断 Node 自动传播的内置
+  `:pressed`，见 HB-086）；close 自己的 `MOUSE_RELEASED` 用 `closePressed` 补关闭；
+  `FTabBarClosePressTest` 7 项通过。
 - [x] 文件树双击改单击：文件单击打开页签、目录单击展开 / 收起，双击第二下忽略；
   `FFileTreeInteractionTest` 两项通过。
 - [x] 文件树右键菜单：`Open in Explorer`（文件 / 目录）、`Add to current conversation`（仅文件）；
@@ -50,12 +74,13 @@
 ## 待验收 / 待决策
 
 - [ ] **滚动条轨道点击语义**：当前“直接跳到点击位置”，JavaFX 原生是分页；确认是否改回。
-- [ ] 真窗口走查：滚动条拖动 / 轨道点击 / 滚轮 / 窄窗；Manage agents 跳转（页签关闭真实点击已验证）。
+- [ ] 真窗口走查：滚动条拖动 / 轨道点击 / 滚轮 / 窄窗；Manage agents 跳转；页签关闭第四轮需真窗口复验
+  （按住 X 时只有 X 变色、页签保持原背景，松开正常关闭）。
 - [ ] 文件树真机走查：单击打开 / 展开、右键两项动作、附件 chip；确认“打开资源管理器”是否需要
   精确选中文件（当前 `FileActions.reveal` 只打开父目录）。
 - [ ] 字体平滑：真窗口 100 / 125 / 150% 缩放与浅色主题；Gray 与 LCD 的彩边 / 锐度取舍。
 - [ ] 旧 `settings.json` 未知 `smoothing` 字符串的容错测试（当前 Jackson 会回退整份默认值）。
-- [ ] 本轮文档 / 测试整理与三项交互修复提交；`git diff --check` 已通过，工作区无临时源码。
+- [ ] 本轮 `tab-pressed` 与行内代码选区修复 + 文档同步待提交（工作树 6 个源码 / 测试文件 + 文档）。
 
 ## 长期项
 
