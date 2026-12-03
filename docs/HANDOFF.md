@@ -10,7 +10,7 @@
   `修复选区高亮垂直居中`（2026-12-02，在 `d7ed56f` 之后补完第五轮实现；精确哈希见 `git log -1`）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**560 项 / 0 失败 / 0 错误 / 5 跳过**，
+- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 94 + app 560（合计 654 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest`），
   2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
   `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
@@ -20,7 +20,16 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；本轮补完
   居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-02）
+## 2. 最近完成（2026-12-01 至 2026-12-03）
+
+### 2.10 浮层文字发虚：视口缓存导致灰阶平滑（2026-12-03）
+
+- 现象：浮层（会话列表 / Git 面板 / 字体选择器等右键与下拉菜单）里的文字看起来比浮层外的同一段文字发虚，125% / 150% 缩放下更明显。
+- 定位：全局 CSS 已声明 `* { -fx-font-smoothing-type: lcd }`，节点上的 `getFontSmoothingType()` 也确实返回 `LCD`，但屏幕像素没有彩边。原因是 `FPopover` 内部 `ScrollPane` 的默认皮肤给 `.viewport` 开了 `cache=true`：内容先画进一张带 alpha 的离屏纹理再合成，Prism 在离屏纹理上不做 LCD 子像素平滑，于是退化成灰阶。
+- 证据（同一字体，只切换视口缓存，屏幕抓取文字像素的通道差 max−min）：普通 Label 对照 `avgSpread 40.9 / maxSpread 93`；浮层缓存开启 `11.8 / 14`；浮层缓存关闭 `38.4 / 97`。去掉卡片 `DropShadow` 不能改善（说明与阴影无关，是视口缓存）。
+- 修复：`fableui/.../ui/components/FPopover.java` 新增 `uncacheViewport()`（`viewport.setCache(false)` + `CacheHint.DEFAULT`），在 `bodyScroll.skinProperty()` 变化与浮层显示时各调一次；皮肤被替换后要重新关。
+- 回归：新增 `PopoverTextSmoothingTest`——浮层显示后断言 `.viewport` 不缓存、菜单文字 `FontSmoothingType == LCD`；把修复临时改成空操作时该测试立刻失败（证明视口默认确实开缓存）。诊断用的 `FxApp` `fablecode.probe.popover` 探针与像素探针测试已删除。
+- 未覆盖：真机 125% / 150% 缩放逐屏目视、浅色主题未验；`settings.json` 的 Appearance `smoothing`（LCD / Gray）与这条修复的交互尚未逐项验证——用户选 Gray 时本应看到灰阶，属预期。
 
 ### 2.1 Appearance 字体平滑开关
 

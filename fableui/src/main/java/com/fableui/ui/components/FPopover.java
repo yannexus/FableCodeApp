@@ -12,6 +12,7 @@ import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.scene.CacheHint;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -223,6 +224,10 @@ public class FPopover extends StackPane {
     bodyScroll.setFocusTraversable(false);
     bodyScroll.setMinHeight(0);
     bodyScroll.setMaxHeight(Region.USE_PREF_SIZE);
+    // ScrollPane 默认给视口开 cache；缓存纹理是带透明的离屏图，Prism 在离屏图上
+    // 不开 LCD 子像素平滑，菜单文字会退化成灰阶（看起来发虚）。浮层内容小、又全是文字，
+    // 关掉这层缓存换取清晰度；皮肤被替换时重新关一次。
+    bodyScroll.skinProperty().addListener((obs, old, skin) -> uncacheViewport());
     card.getChildren().addAll(header, bodyScroll);
     updateHeaderVisibility();
     shadowLayer.getStyleClass().add("f-popover-shadow");
@@ -294,6 +299,24 @@ public class FPopover extends StackPane {
     boolean visible = !header.getChildren().isEmpty();
     header.setVisible(visible);
     header.setManaged(visible);
+  }
+
+  /**
+   * 关掉视口缓存。
+   *
+   * <p>
+   * ScrollPane 的默认皮肤会给 {@code .viewport} 开 {@code cache}：整块内容先画进一张带透明的
+   * 离屏纹理，再合成到窗口。Prism 在离屏纹理上不做 LCD 子像素平滑，菜单文字就退化成灰阶，
+   * 在 125% / 150% 缩放下尤其明显（同一条文字在触发按钮上是清晰彩边、进了浮层就发虚）。
+   * 浮层内容少、又几乎全是文字，这里直接把缓存关掉，让文字参与窗口级的子像素渲染。
+   * </p>
+   */
+  private void uncacheViewport() {
+    Node viewport = bodyScroll.lookup(".viewport");
+    if (viewport != null) {
+      viewport.setCache(false);
+      viewport.setCacheHint(CacheHint.DEFAULT);
+    }
   }
 
   /**
@@ -1153,6 +1176,7 @@ public class FPopover extends StackPane {
     shadow.setColor(FxThemeColors.color(scene, "-fx-fableui-drag-shadow", Color.TRANSPARENT));
     shadowLayer.setEffect(shadow);
     startTracking(scene);
+    uncacheViewport();
   }
 
   /**

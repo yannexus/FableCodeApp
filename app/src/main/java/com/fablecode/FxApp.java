@@ -205,6 +205,7 @@ public final class FxApp extends Application {
     Platform.exit();
   }
 
+
   /**
    * 退出前保存窗口几何与面板布局；预览 / 截图路径不写盘。
    */

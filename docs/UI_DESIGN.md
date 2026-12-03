@@ -385,6 +385,7 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
   滚动条落在面板内缘、与 9px 拖拽命中带同侧时，**整条必须让到命中带外**（§3.2），否则拖滚动条会变成拖宽度。
 - 空态包含短标题、一句原因和最多一个主行动；标题与限宽正文（含折行）逐行居中；错误态说明影响、恢复动作和技术详情入口。
 - 避免每条通知都弹模态框。权限审批在对话流内就地呈现；只有破坏性操作和未保存更改使用阻断式确认。
+- **浮层文字必须真正走 LCD 平滑（2026-12-03）**：`FPopover` 的滚动视口不得开 `cache`。`ScrollPane` 默认皮肤会给 `.viewport` 打开缓存，内容先画进一张带 alpha 的离屏纹理再合成，而 Prism 在离屏纹理上不做 LCD 子像素平滑——即使全局 `* { -fx-font-smoothing-type: lcd }` 已经生效，菜单文字仍会退化成灰阶、看起来发虚（125% / 150% 缩放下尤其明显）。实测（同一字体，屏幕抓取文字像素的通道差）：视口缓存开启 `avgSpread ≈ 11.8 / maxSpread ≈ 14`，关掉后 `≈ 38.4 / 97`，与浮层外的普通 `Label` 一致。`FPopover` 在皮肤替换与显示时统一调 `uncacheViewport()`（`setCache(false)` + `CacheHint.DEFAULT`），代价只是浮层内容重绘，内容小、全是文字，可以接受；`PopoverTextSmoothingTest` 守住这条。
 
 ## 5. 项目、文件树与会话导航
 

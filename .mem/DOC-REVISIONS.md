@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-03 · 浮层文字必须真正参与 LCD 平滑
+
+- **改了什么**：`docs/UI_DESIGN.md` §4.3 新增「浮层文字必须真正走 LCD 平滑」——`FPopover` 的滚动视口不得开 `cache`，否则内容先画进带 alpha 的离屏纹理，Prism 放弃 LCD 子像素平滑，即使全局 `-fx-font-smoothing-type: lcd` 生效也会退化成灰阶。
+- **为什么**：用户反馈浮层文字比浮层外发虚。定位发现节点 `FontSmoothingType` 已是 `LCD`，问题在 `.viewport` 默认 `cache=true`；实测同一字体下缓存开 `avgSpread 11.8 / maxSpread 14`、关掉 `38.4 / 97`，与普通 Label 对照（`40.9 / 93`）一致。去掉卡片 `DropShadow` 无改善，排除阴影。
+- **权衡**：关缓存意味着浮层内容每次重绘；浮层内容小、几乎全是文字，重绘成本可接受，换来文字锐度。与 Appearance 的 `smoothing` 设置（LCD / Gray）不冲突：用户选 Gray 时本就应看到灰阶。
+- **日期**：2026-12-03。
+
 ## 2026-12-02 · 选区高亮带改为固定高度 + 行盒中心对齐
 
 - **改了什么**：`FTextSelection` 删除 `BAND_SLACK` / `BAND_TOP_INSET` / `mixedCodeAndText` /

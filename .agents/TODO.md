@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-03 · 浮层文字发虚（视口缓存导致灰阶平滑）
+
+- [x] 定位：节点 `FontSmoothingType` 已是 `LCD`、全局 CSS 也声明了 `-fx-font-smoothing-type: lcd`，但屏幕像素没有彩边——`FPopover` 内部 `ScrollPane` 默认皮肤给 `.viewport` 开了 `cache=true`，内容先画进带 alpha 的离屏纹理，Prism 在离屏纹理上不做 LCD 子像素平滑。
+- [x] 证据：同一字体只切换视口缓存（屏幕抓取文字像素通道差 max−min）——普通 Label 对照 `40.9 / 93`、浮层缓存开 `11.8 / 14`、缓存关 `38.4 / 97`；去掉卡片 `DropShadow` 无改善，排除阴影。
+- [x] 修复：`fableui/.../ui/components/FPopover.java` 新增 `uncacheViewport()`（`setCache(false)` + `CacheHint.DEFAULT`），皮肤替换与显示时各调一次。
+- [x] 回归：新增 `fableui/.../ui/components/PopoverTextSmoothingTest.java`（显示后 `.viewport` 不缓存 + 菜单文字 LCD）；把修复临时改成空操作时该测试立即失败。诊断探针（`FxApp` 的 `fablecode.probe.popover` 与像素探针测试）已删除。
+- [x] 设计先行：`docs/UI_DESIGN.md` §4.3 补「浮层文字必须真正走 LCD 平滑」；`docs/HANDOFF.md` §2.10 与 §1 复跑计数同步；`.mem/DOC-REVISIONS.md` 留档。
+- [ ] 真机走查：125% / 150% 缩放逐屏目视浮层文字锐度、浅色主题；Appearance 选 Gray 时应回到灰阶（预期，未逐项验）。
+
 ## 2026-12-02 · 行内代码选区行垂直居中（第五轮，已修复）
 
 - [x] `FTextSelection` 高亮带改为固定高度 `字体行高 + 2`，并在原行盒里**垂直居中**：

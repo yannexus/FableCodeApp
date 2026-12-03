@@ -1,4 +1,5 @@
 # FableCode 项目长期记忆
+- **离屏纹理上没有 LCD 平滑（2026-12-03）**：`ScrollPane` 的默认皮肤会给 `.viewport` 开 `cache=true`，内容先画进带 alpha 的离屏纹理再合成；Prism 在离屏纹理上**不做 LCD 子像素平滑**，所以即使 `-fx-font-smoothing-type: lcd` 生效、`Text.getFontSmoothingType()==LCD`，浮层里的文字在屏幕上仍是灰阶（发虚）。`FPopover` 用 `uncacheViewport()` 关掉视口缓存（皮肤替换与 show 各一次）。判断方法：屏幕抓取文字像素的通道差 max−min，缓存开约 12、关掉约 38（普通 Label 约 41）。同类风险：任何给可交互/文字容器加 `cache` 或 `-fx-effect` 的地方，都可能把文字推进离屏纹理。
 - **字体平滑是全局渲染属性（2026-12-01）**：`-fx-font-smoothing-type` 不继承，必须落在 `*` 选择器；`Text` 默认 `GRAY`。设置页 `Appearance → Font smoothing` 的 `Gray / LCD` 存 `AppSettings.Fonts.smoothing`（默认 LCD），预览只生成 `.fx-font-preview *`，保存后才替换正式会话样式。`shell.css` 的静态 `*` LCD 只作运行期样式加载前的兜底。
 - **滚动条最小滑块（2026-12-01）**：JavaFX `ScrollBarSkin.minThumbLength()` 包私有且默认 `1.5 × 宽度`，10px 条只有 15px；`FScrollBarSkin` 全局替换 `.scroll-bar`，下限 40px、短轨道取一半，省略两端箭头，保留轨道点击 / 拖动 / 键盘。轨道点击目前直接跳到点击位置，不是原生分页。
 - **页签 pressed 事件冒泡（2026-12-01）**：`FRows.install` 在行根节点监听 `MOUSE_PRESSED`，关闭按钮的事件会冒泡到页签，导致整枚页签置 `:pressed`。`FRows.install(node, predicate)` 的过滤器只决定整行是否进入 pressed，不 consume 事件；`FTabBar.TabView` 用 `!isInside(target, close)` 排除关闭子树。
