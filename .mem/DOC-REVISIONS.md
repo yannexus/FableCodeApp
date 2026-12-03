@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-03 · 浮层滚动条必须贴卡片内缘
+
+- **改了什么**：`docs/UI_DESIGN.md` 浮层一节新增「滚动条贴卡片内缘」——`.f-popover` 不留内边距，5px 内边距加在标题行与 `.f-popover-body` 上。
+- **为什么**：用户反馈浮层滚动条离右边框有明显空白。`ScrollPaneSkin` 把纵向滚动条画在 `ScrollPane` 的内边距之外（内边距只推内容），所以卡片上的 5px 等于把整条滚动条往里推 5px；滑块自身再内缩 2px，合计 7px。原型里 WebKit 滚动条贴容器边缘，2px 只是滑块自己的透明边框。
+- **权衡**：改的是内边距归属而不是"给滚动条加负偏移"之类的补丁；内容左缘 `1+5+8=14` 保持不变，所以所有浮层的文字位置不变，只有滚动条与行悬停底色向右扩 5px。回归 `PopoverScrollbarInsetTest` 盯住"滑块右缘距卡片内缘 ≤1px"。
+- **日期**：2026-12-03。
+
 ## 2026-12-03 · 脚本统一抑制 JDK 24+ 启动告警
 
 - **改了什么**：新增 `scripts/_jvm-quiet.ps1`，作为 `scripts/` 下所有启动脚本共用的 JVM 参数入口；`run-ui` / `run-app` / `run-cli` / `preview-ui` / `fx-smoke` / `package-portable` 均接入。

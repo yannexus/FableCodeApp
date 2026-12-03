@@ -1781,11 +1781,23 @@
     -fx-border-color: -fx-fableui-border-hover;
     -fx-border-width: 1;
     -fx-border-radius: 8;
-    -fx-padding: 5;
+    /* 内边距不放卡片上：ScrollPaneSkin 把滚动条画在 ScrollPane 的内边距之外，
+       卡片留 5px 会把整条滚动条往里推 5px，滑块与边框之间多出一条空白带。
+       5px 下放给 header / 内容层，滚动条就能贴住卡片内缘（见 .f-popover-body）。 */
+    -fx-padding: 0;
+}
+
+/* 卡片已无内边距，标题行自己补回 5px，文本位置与旧版一致。 */
+.f-popover-header {
+    -fx-padding: 5 5 0 5;
 }
 
 .f-popover-body {
     -fx-spacing: 0;
+    /* 内边距放内容层而不是卡片：ScrollPaneSkin 把纵向滚动条画在 ScrollPane 的内边距之外，
+       卡片留 5px 会把整条滚动条往里推 5px，滑块与边框之间多出一条空背景带。
+       放到内容层后，滚动条贴住卡片内缘，且上下贯通整个滚动区（与原型一致）。 */
+    -fx-padding: 5;
 }
 
 .f-popover-title {

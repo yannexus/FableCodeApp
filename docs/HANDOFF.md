@@ -10,7 +10,7 @@
   `修复选区高亮垂直居中`（2026-12-02，在 `d7ed56f` 之后补完第五轮实现；精确哈希见 `git log -1`）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 94 + app 560（合计 654 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest`），
+- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
   2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
   `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
@@ -21,6 +21,14 @@
   居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-03）
+
+### 2.12 浮层滚动条与边框之间的空白带（2026-12-03）
+
+- 现象：浮层（如设置页的字体选择器）里竖向滚动条明显离右边框有一段空白，滑块像悬在卡片中间。
+- 原因：`.f-popover` 自身有 5px 内边距，而 `ScrollPaneSkin` 把纵向滚动条画在 `ScrollPane` 的内边距之外——卡片的内边距把整条滚动条（含 10px 轨道）往里推了 5px；滑块自身再内缩 2px，合计 7px（125% 缩放下约 9 个物理像素）。与原型不一致：WebKit 的 `::-webkit-scrollbar` 贴容器边缘，2px 只是滑块自己的透明边框。
+- 修复（纯 CSS）：`.f-popover` 的 `-fx-padding` 改 0，5px 内边距移到 `.f-popover-header`（`5 5 0 5`）与 `.f-popover-body`（`5`）。内容左缘仍是「边框 1 + 5 + 行内边距 8 = 14」，与改前逐像素一致；滚动条则贴住卡片内缘、上下贯通整个滚动区。
+- 回归：新增 `PopoverScrollbarInsetTest`——40 行菜单弹出后，滑块轨道右缘距卡片内缘（边框以内）不得超过 1px。把 `.f-popover` 的 padding 临时改回 5，该测试报 `gap=5.0` 失败。
+- 未覆盖：未在真机 125% / 150% 下逐屏目视；160% 及以上缩放未验。
 
 ### 2.11 脚本 JVM 告警收敛（2026-12-03）
 

@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-03 · 浮层滚动条离右边框过远
+
+- [x] 定位：`.f-popover` 自身 5px 内边距 + `ScrollPaneSkin` 把滚动条画在 `ScrollPane` 内边距之外 → 整条滚动条被推进去 5px，滑块再内缩 2px，合计 7px（125% 下约 9 物理像素）。
+- [x] 修复（纯 CSS）：`.f-popover` padding 归零；5px 移到 `.f-popover-header`（`5 5 0 5`）与 `.f-popover-body`（`5`）；内容左缘仍为 1+5+8。
+- [x] 回归：新增 `fableui/.../PopoverScrollbarInsetTest.java`（滑块右缘距卡片内缘 ≤1px）；把 padding 改回 5 时该测试报 `gap=5.0` 失败。
+- [x] 验证：fableui 95 + app 560 全绿；`preview-ui -Scenario model-long-list` 在 100% / 125% 出图，滑块右缘距内缘 3px / 4px（改前 7px / 9px）。
+- [x] 文档：`docs/UI_DESIGN.md` 新增「滚动条贴卡片内缘」、`docs/HANDOFF.md` §2.12 与 §1 计数、`.mem/DOC-REVISIONS.md`、`.mem/MEMORY.md`、`.mem/2026-12-03.md`。
+- [ ] 未覆盖：160% 及以上缩放未验；真机未逐屏目视。
+
 ## 2026-12-03 · 脚本 JVM 告警（jansi 原生访问 / guava Unsafe）
 
 - [x] 定位：两段 WARNING 都来自 Maven 自己的 JVM（`D:\apache-maven\lib\jansi-2.4.1.jar` 的 `System::load`、`guava-33.2.1-jre.jar` 的 `sun.misc.Unsafe::objectFieldOffset`），不是业务代码。
