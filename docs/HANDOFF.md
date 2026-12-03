@@ -22,6 +22,13 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-03）
 
+### 2.11 脚本 JVM 告警收敛（2026-12-03）
+
+- 现象：`scripts/` 下各运行脚本（`run-ui` / `run-app` / `run-cli` / `preview-ui` / `package-portable`）执行时，Maven 自己的 JVM 先打两段 WARNING：jansi 的 `System::load`（restricted method）与 guava 的 `sun.misc.Unsafe::objectFieldOffset`（terminally deprecated）。两者都在 `D:\apache-maven\lib` 下，与业务代码无关。
+- 修复：新增 `scripts/_jvm-quiet.ps1`，按当前 JDK 版本返回应追加的参数（≥17 给 `--enable-native-access`，≥24 给 `--sun-misc-unsafe-memory-access=allow`），并并入 `MAVEN_OPTS`（不覆盖用户已有值）；各脚本 dot-source 后调 `Enable-FableQuietMaven`，应用自身的 `java` 启动改用 `Get-FableQuietJvmOptions` 生成参数。
+- 细节：用 `--module-path` 启 JavaFX 的 `run-app` / `fx-smoke` 传 `--enable-native-access=ALL-UNNAMED,javafx.graphics`——JavaFX 的原生加载记在 `javafx.graphics` 名下，只写 `ALL-UNNAMED` 盖不住；反过来对非模块化 JVM 写 `javafx.graphics` 会被 JDK 报「Unknown module」。
+- 验证：同一条 `mvn -q` 在不设 `MAVEN_OPTS` 时稳定复现两段 WARNING，设置后清零；`preview-ui -Scenario standard -Shot target\smoke\quiet-check.png` 正常出图且无 WARNING；8 个脚本 `Parser::ParseFile` 均无语法错误。`package-portable` 的 jpackage `--java-options` 未改：运行时不含 guava，未观察到 Unsafe 告警。
+
 ### 2.10 浮层文字发虚：视口缓存导致灰阶平滑（2026-12-03）
 
 - 现象：浮层（会话列表 / Git 面板 / 字体选择器等右键与下拉菜单）里的文字看起来比浮层外的同一段文字发虚，125% / 150% 缩放下更明显。

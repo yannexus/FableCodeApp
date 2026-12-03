@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-03 · 脚本统一抑制 JDK 24+ 启动告警
+
+- **改了什么**：新增 `scripts/_jvm-quiet.ps1`，作为 `scripts/` 下所有启动脚本共用的 JVM 参数入口；`run-ui` / `run-app` / `run-cli` / `preview-ui` / `fx-smoke` / `package-portable` 均接入。
+- **为什么**：这两段 WARNING 来自 Maven 自己的 JVM（jansi 的 `System::load`、guava 的 `sun.misc.Unsafe`），与业务代码无关，但每次跑脚本都刷屏，掩盖真正的输出。
+- **权衡**：只在 JDK 版本支持时追加参数（`--enable-native-access` ≥17、`--sun-misc-unsafe-memory-access` ≥24），避免老 JDK 上因未知参数直接起不来；`MAVEN_OPTS` 采用追加而非覆盖，用户自定义参数保留。模块化 JavaFX 脚本用 `ALL-UNNAMED,javafx.graphics`，非模块化脚本只用 `ALL-UNNAMED`——写错任何一个方向都会换来新的告警。
+- **日期**：2026-12-03。
+
 ## 2026-12-03 · 浮层文字必须真正参与 LCD 平滑
 
 - **改了什么**：`docs/UI_DESIGN.md` §4.3 新增「浮层文字必须真正走 LCD 平滑」——`FPopover` 的滚动视口不得开 `cache`，否则内容先画进带 alpha 的离屏纹理，Prism 放弃 LCD 子像素平滑，即使全局 `-fx-font-smoothing-type: lcd` 生效也会退化成灰阶。

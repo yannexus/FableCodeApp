@@ -9,6 +9,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
+Enable-FableQuietMaven
 $projectRoot = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($WorkingDirectory)) {
     $WorkingDirectory = (Get-Location).Path
@@ -22,8 +24,7 @@ try {
     }
 
     $classpath = (Get-Content "app\target\cli-classpath.txt" -Raw).Trim()
-    $arguments = @(
-        "--enable-native-access=ALL-UNNAMED",
+    $arguments = @(Get-FableQuietJvmOptions) + @(
         "-Dfablecode.home=target\cli-home",
         "-cp", "app\target\classes;$classpath",
         "com.fablecode.runtime.FableCodeCli",

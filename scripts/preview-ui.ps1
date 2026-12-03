@@ -32,6 +32,8 @@ if ($Scenario -notin $validScenarios) {
 }
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
+Enable-FableQuietMaven
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $uiClasses = Join-Path $projectRoot "fableui\target\classes"
 
@@ -50,8 +52,7 @@ try {
         $shotDir = Split-Path -Parent $Shot
         if ($shotDir) { New-Item -ItemType Directory -Force -Path $shotDir | Out-Null }
     }
-    $javaArgs = @(
-        "--enable-native-access=ALL-UNNAMED",
+    $javaArgs = @(Get-FableQuietJvmOptions) + @(
         "-Dfablecode.home=target\ui-home",
         "-Dfablecode.preview=$Scenario"
     )

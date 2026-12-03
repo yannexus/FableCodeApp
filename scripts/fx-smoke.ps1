@@ -8,6 +8,7 @@
 #>
 param([switch]$KeepOpen)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
 try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -34,12 +35,11 @@ Write-Host "编译冒烟…" -ForegroundColor DarkGray
 if ($LASTEXITCODE -ne 0) { throw "编译失败" }
 
 Write-Host "运行冒烟…" -ForegroundColor Cyan
-$javaArgs = @(
+$javaArgs = @(Get-FableQuietJvmOptions -NativeAccess 'ALL-UNNAMED,javafx.graphics') + @(
   '-Dfile.encoding=UTF-8',
   '-Dstdout.encoding=UTF-8',
   '--module-path', $mp,
   '--add-modules', 'javafx.controls',
-  '--enable-native-access=javafx.graphics',
   '-cp', "$out;$cp",
   'FxSmoke'
 )

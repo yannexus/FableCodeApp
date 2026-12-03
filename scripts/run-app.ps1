@@ -15,6 +15,8 @@
 #>
 param([switch]$Swing, [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
+Enable-FableQuietMaven
 try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -54,10 +56,10 @@ $modulePath = ($jfxJars -join ';')
 $classPath = (@($classes, $uiClasses) + $otherJars) -join ';'
 Write-Host ("模块 {0} 个 / classpath {1} 项" -f $jfxJars.Count, $otherJars.Count) -ForegroundColor DarkGray
 
-$javaArgs = @(
+# 模块化简写：JavaFX 的原生加载记在 javafx.graphics 名下，只授权 ALL-UNNAMED 盖不住它。
+$javaArgs = @(Get-FableQuietJvmOptions -NativeAccess 'ALL-UNNAMED,javafx.graphics') + @(
   '-Dfile.encoding=UTF-8',
   '-Dstdout.encoding=UTF-8',
-  '--enable-native-access=javafx.graphics',
   '--module-path', $modulePath,
   '--add-modules', 'javafx.controls',
   '-cp', $classPath

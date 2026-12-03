@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-03 · 脚本 JVM 告警（jansi 原生访问 / guava Unsafe）
+
+- [x] 定位：两段 WARNING 都来自 Maven 自己的 JVM（`D:\apache-maven\lib\jansi-2.4.1.jar` 的 `System::load`、`guava-33.2.1-jre.jar` 的 `sun.misc.Unsafe::objectFieldOffset`），不是业务代码。
+- [x] 新增 `scripts/_jvm-quiet.ps1`：按 JDK 版本给参数（≥17 `--enable-native-access`，≥24 `--sun-misc-unsafe-memory-access=allow`），并追加进 `MAVEN_OPTS`（保留用户已有值）。
+- [x] 六个脚本接入：`run-ui` / `run-app` / `run-cli` / `preview-ui` / `fx-smoke` dot-source 后调 `Enable-FableQuietMaven`，`java` 启动改用 `Get-FableQuietJvmOptions`；`package-portable` 只加 Maven 侧。
+- [x] 验证：不设 `MAVEN_OPTS` 时 `mvn -q` 稳定复现两段 WARNING，设置后清零；`preview-ui -Shot` 出图正常无 WARNING；8 个脚本语法解析通过。
+- [x] 文档：`docs/HANDOFF.md` §2.11、`.mem/DOC-REVISIONS.md`、`.mem/2026-12-03.md`。
+- [ ] 未覆盖：`package-portable` 打出的发行包运行时未加 `--sun-misc-unsafe-memory-access=allow`（当前运行时不带 guava，未见告警）；`fx-smoke` 因 `target\smoke\FxSmoke.java` 缺失未实跑。
+
 ## 2026-12-03 · 浮层文字发虚（视口缓存导致灰阶平滑）
 
 - [x] 定位：节点 `FontSmoothingType` 已是 `LCD`、全局 CSS 也声明了 `-fx-font-smoothing-type: lcd`，但屏幕像素没有彩边——`FPopover` 内部 `ScrollPane` 默认皮肤给 `.viewport` 开了 `cache=true`，内容先画进带 alpha 的离屏纹理，Prism 在离屏纹理上不做 LCD 子像素平滑。

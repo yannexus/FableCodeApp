@@ -34,6 +34,8 @@ param(
   [switch]$ImageLocalData
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
+Enable-FableQuietMaven
 function Show-PackStep { param([string]$Message) Write-Host "[打包] $Message" -ForegroundColor Cyan }
 try { chcp 65001 | Out-Null; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
