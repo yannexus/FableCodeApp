@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · 设置页分区页自持草稿、脏态与页脚
+
+- **改了什么**：`docs/DESIGN.md` 的「大型壳类拆分约定」补充设置页第二批的落点——`SettingsPane` 只保留导航、分区显隐与对外门面；`SettingsLoggingPage` / `SettingsGitPage` / `SettingsAppearancePage` / `SettingsAgentsPage` / `SettingsAboutPage` 各自持有控件、草稿、脏标记、保存 / 回滚，页脚统一用 `SettingsFooter`，排版统一用 `SettingsChrome`。
+- **为什么**：五个分区的保存 / 脏标记 / 只读 / 冲突处理互不相干，却挤在同一个 2300 行类里共享字段；拆完后改一个分区不会再碰到其他分区的状态，页脚也能独立复用。
+- **权衡**：`SettingsPane` 保留原有的 `setLogging*` / `setGit*` / `setFonts*` / `setAgentSaver` / `stageCommandRunner` / `saveAgents` / `revertDraft` 等包内或公开方法作为委托门面，`Workbench` 与既有测试不用改调用点；分区页之间不共享可写状态，切换分区只 `setVisible` / `setManaged`，不自动保存也不丢弃草稿。Appearance 的预览在切回该分区时重算一次，避免离屏截图和真实切换时字体不刷新。
+- **日期**：2026-12-04。
+
 ## 2026-12-04 · 大型壳类按职责分阶段拆，不为行数拆单一机制类
 
 - **改了什么**：`docs/DESIGN.md` 架构约定新增「大型壳类拆分约定」——`Workbench` / `SettingsPane` / `SessionPane` / `SessionController` / `AcpSessionService` 按职责分阶段拆；`FTabBar` / `FPopover` / `FTextSelection` 这类单一机制类不再拆。第一阶段已落地：预览场景解析移到 `PreviewScene`（`Workbench` 4546 → 4356 行），设置页静态排版助手移到 `SettingsChrome`（`SettingsPane` 2300 → 2213 行）。

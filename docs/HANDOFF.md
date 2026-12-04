@@ -6,9 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为
-  `状态栏上下文跟随` 修复（2026-12-04，在 `0a3da19` 之后；精确哈希见 `git log -1`）；工作区另有
-  未提交的「大型壳类拆分第一阶段」（`PreviewScene` / `SettingsChrome`，见 §2.14）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `c9d158b`
+  「拆分预览场景与设置页排版助手」（2026-12-04）；工作区另有未提交的「大型壳类拆分第二阶段」
+  （设置页五个分区页，见 §2.15）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -16,7 +16,10 @@
   `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
   2026-12-04 状态栏修复定向通过：`WorkbenchSettingsStatusTest` 1 项、`WorkbenchGitChromeTest` 17 项、
   `WorkbenchStatusTaskTest` 2 项、`WorkbenchActivityBarTest` 6 项、`WorkbenchWorkspaceStateTest` 1 项
-  （本轮未复跑全量）。
+  （本轮未复跑全量）。2026-12-04 设置页拆分第二阶段定向通过：`SettingsPagesTest` 6 项、
+  `SettingsPaneCommandRunnerTest` 2 项、`WorkbenchSettingsStatusTest` 1 项、
+  `WorkbenchGitChromeTest` 17 项、`WorkbenchActivityBarTest` 6 项、`WorkbenchWorkspaceSwitchTest` 3 项、
+  `WorkbenchStartupEmptyTest` 1 项、`SessionChromeStatusTest` 2 项、`WorkbenchLogTest` 5 项（合计 43 项）。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
   Maven 用 `D:\apache-maven\bin\mvn.cmd`，JDK 用 `D:\jdk-25`，Git 用 `D:\Git\cmd\git.exe`。
 - 设置页字体、滚动条皮肤、会话渲染等改动已进入 `643fe26`；文档整理 / 测试合并 / 文件树单击与右键菜单
@@ -25,6 +28,28 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.15 大型壳类拆分第二阶段：设置页五个分区（2026-12-04）
+
+- 目标：`SettingsPane` 2300 → 只留导航 / 分区显隐 / 对外门面；五个分区页各自持有控件、
+  草稿、脏标记、保存与回滚。
+- 新增：`SettingsFooter`（未保存 / 错误 / Cancel / Save / 脚注，116 行）、
+  `SettingsLoggingPage`（239）、`SettingsGitPage`（151）、`SettingsAboutPage`（77）、
+  `SettingsAppearancePage`（460）、`SettingsAgentsPage`（988）；`SettingsChrome` 补 `parseInt`
+  （空串 / 非数字回退当前值）。
+- 接线：`SettingsPane` 现在 404 行，字段改为五个分区页；原有 `setLogging` / `setLoggingSaver` /
+  `setGit` / `setGitSaver` / `setFonts` / `setFontSaver` / `setAgentSaver` / `setAgentReloader` /
+  `setConfigWritable` / `setCommandRunner` / `setCommandRunnerSaver` / `stageCommandRunner` /
+  `saveAgents` / `revertDraft` / `setAgentsState` / `agentsState` / `showAgentEditInvalid` 全部改为委托，
+  `Workbench` 与既有测试的调用点不变。Appearance 切回分区时调 `onShown()` 重算预览。
+- 行为保持：Logging / Git / Appearance 的「改控件只标脏，Save 才落盘，Cancel 回到上次保存值」与拆分前
+  一致；Agents 的只读 / 空态 / 校验 / 冲突弹窗与 Shell runner 草稿继续由 `SettingsAgentsPage` 承担。
+- 验证：`mvn -o -q -pl app -am -DskipTests compile` 通过；9 个定向测试类 43 项全绿，
+  其中新增 `SettingsPagesTest` 6 项覆盖 Git 保存 / Cancel / 越界夹取、Logging 保存与非法数字回退、
+  Appearance 校验与保存失败；`settings-agents` / `settings-logging` / `settings-git` /
+  `settings-appearance` / `settings-about` 五张 1280×900 离屏截图布局与拆分前一致。
+- 未覆盖：真窗口逐分区点击与保存；只读 / 冲突弹窗的实机走查；高 DPI 三档缩放；本轮未复跑全量。
+- 后续：Workbench 日志 / Git → `SessionPane` / `SessionController` → `AcpSessionService`（最后做）。
 
 ### 2.14 大型壳类拆分第一阶段（2026-12-04）
 
@@ -37,7 +62,7 @@
 - 验证：主代码编译通过；12 个定向测试类 44 项全绿（清单见 `.agents/TODO.md`）；
   `settings-appearance` 离屏截图无布局变化。
 - 后续：设置页五分区 → Workbench 日志 / Git → `SessionPane` / `SessionController` →
-  `AcpSessionService`（最后做，高风险）。
+  `AcpSessionService`（最后做，高风险）。设置页五分区已在 §2.15 完成。
 
 ### 2.13 状态栏左侧上下文跟随（2026-12-04）
 

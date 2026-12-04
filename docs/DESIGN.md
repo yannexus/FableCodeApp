@@ -102,7 +102,7 @@
 - **可观测性层：** 负责应用、ACP、子进程 stderr、Git 操作、Agent 配置保存的结构化日志、脱敏、轮转与诊断导出；不参与业务决策，不阻塞 UI 线程与协议读写线程。
 - **UI 层（JavaFX）：** 只做展示与交互，不为适配 ACP / i18n / 配置管理把业务逻辑塞进 UI；组件源码在 `ui/components`。
 - **UI 框架边界（2026-11-17）：** `ui` 根与 `core` / `components` / `icon` / `theme` / `layout` / `dialog` / `titlebar` 是可抽出的框架层，不得依赖 `i18n` / `logging` / `session` / `acp` / `git` / `settings` / `workspace`。文案经 `FxStrings` 由应用注入 `I18n`，运行模式经 `FxTestMode`，主题经 `FxTheme.install/apply`；`ui.shell` / `ui.conversation` 属于应用页面，可直接使用这些服务。边界由 `UiFrameworkBoundaryTest` 机检。
-- **大型壳类拆分约定（2026-12-04）：** `Workbench` / `SettingsPane` / `SessionPane` / `SessionController` / `AcpSessionService` 这类多职责壳类按「一个职责一个类」分阶段拆（预览场景、设置分区页、日志抽屉、Git 操作、回放事件、工具模型、选择 / 权限 / 提问）。纯排版助手抽到包内工具类（如 `SettingsChrome`）；**不为行数拆单一机制类**（`FTabBar` / `FPopover` / `FTextSelection`）。拆分必须保持现有包内测试钩子为委托门面，行为不变，定向测试与离屏截图通过后再继续下一块。
+- **大型壳类拆分约定（2026-12-04）：** `Workbench` / `SettingsPane` / `SessionPane` / `SessionController` / `AcpSessionService` 这类多职责壳类按「一个职责一个类」分阶段拆（预览场景、设置分区页、日志抽屉、Git 操作、回放事件、工具模型、选择 / 权限 / 提问）。纯排版助手抽到包内工具类（如 `SettingsChrome`）；**不为行数拆单一机制类**（`FTabBar` / `FPopover` / `FTextSelection`）。拆分必须保持现有包内测试钩子为委托门面，行为不变，定向测试与离屏截图通过后再继续下一块。**设置页第二批（2026-12-04）：** `SettingsPane` 只保留导航、分区显隐与对外门面；每个分区页自持草稿、脏标记、保存 / 回滚与页脚，共用 `SettingsChrome` 的排版与 `SettingsFooter` 的页脚；`setLogging*` / `setGit*` / `setFonts*` / `stageCommandRunner` / `saveAgents` / `revertDraft` 等原方法继续作为委托门面，供 `Workbench` 与包内测试使用。
 
 ## 3. 技术选型
 

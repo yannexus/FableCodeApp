@@ -6,6 +6,24 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · 大型壳类拆分（第二阶段：设置页五个分区）
+
+- [x] 新增 `SettingsFooter`（未保存 / 错误 / Cancel / Save / 脚注）与
+  `SettingsLoggingPage` / `SettingsGitPage` / `SettingsAboutPage` / `SettingsAppearancePage` /
+  `SettingsAgentsPage` 五个分区页；`SettingsChrome` 补 `parseInt`（非法数字回退当前值）。
+- [x] `SettingsPane` 改为导航 + 分区显隐 + 委托门面，2300 → 404 行；五个分区页合计 1915 行（含 Javadoc；
+  另有 `SettingsFooter` 116 行复用）。
+  `setLogging*` / `setGit*` / `setFonts*` / `setAgentSaver` / `setAgentReloader` / `setConfigWritable` /
+  `setCommandRunner*` / `stageCommandRunner` / `saveAgents` / `revertDraft` / `setAgentsState` /
+  `agentsState` / `showAgentEditInvalid` 全部保留为委托，`Workbench` 与既有测试调用点不变。
+- [x] Appearance 切回分区时 `onShown()` 重算预览；Agents 的只读 / 空态 / 校验 / 冲突弹窗与 Shell runner
+  草稿仍由 `SettingsAgentsPage` 自持。
+- [x] 回归：新增 `app/.../ui/shell/SettingsPagesTest.java` 6 项（Git 保存 / Cancel / 越界夹取；
+  Logging 保存与非法数字回退、保存失败保留草稿；Appearance 校验与保存失败）。
+- [x] 验证：主代码编译通过；9 个定向测试类 43 项全绿；`settings-agents` / `settings-logging` /
+  `settings-git` / `settings-appearance` / `settings-about` 五张离屏截图布局与拆分前一致。
+- [ ] 未覆盖：真窗口逐分区点击与保存、只读 / 冲突弹窗实机走查、高 DPI 三档缩放；本轮未复跑全量。
+
 ## 2026-12-04 · 大型壳类拆分（第一阶段）
 
 - [x] 基线（含空行）：`Workbench` 4546、`SettingsPane` 2300、`SessionPane` 2489、`SessionController` 2230、
@@ -22,8 +40,7 @@
   `WorkbenchLogTest` 5、`SettingsPaneCommandRunnerTest` 2、`SessionChromeStatusTest` 2、
   `WorkbenchSessionSelectionTest` 3、`WorkbenchTabBarVisibilityTest` 1、`WorkbenchWorkspaceStateTest` 1、
   `WorkbenchStatusTaskTest` 2，全部通过。`settings-appearance` 离屏截图无布局变化。
-- [ ] 第二阶段：拆 `SettingsPane` 的五个分区页（先 Logging / Git / About，再 Agents / Appearance），
-  需要补页面级回归；`foot()` 的保存 / 脏标记接线要跟着页走。
+- [x] 第二阶段：拆 `SettingsPane` 的五个分区页，页面级回归见上一条「第二阶段：设置页五个分区」。
 - [ ] 第三阶段：拆 `Workbench` 的日志抽屉与 Git 操作（保留 `WorkbenchLogTest` 使用的钩子为委托）。
 - [ ] 第四阶段：拆 `SessionPane` 输入器 / 附件、`SessionController` 事件泵 / 工具模型 / 快照。
 - [ ] 最后：`AcpSessionService` 的选择 / 权限 / 提问 / 工具映射（高风险，需真实 ACP 冒烟）。

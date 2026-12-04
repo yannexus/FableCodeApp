@@ -1,0 +1,243 @@
+package com.fablecode.ui.shell;
+
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
+import com.fablecode.settings.AppSettings;
+import com.fableui.ui.components.FSegmentedControl;
+import com.fableui.ui.components.FSwitch;
+import com.fableui.ui.components.FTextField;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.layout.StackPane;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 设置页 Logging / Git / Appearance 分区：控件编辑只标脏，页脚 Save 才落盘，Cancel 回滚。
+ *
+ * <p>
+ * 直接驱动分区页里的真实控件（按 CSS 类查找），不依赖 Shell 的测试钩子；落盘结果通过
+ * 注入的 saver 断言。
+ * </p>
+ */
+class SettingsPagesTest {
+
+  /** 初始化 JavaFX 工具包（离屏，不显示窗口）。 */
+  @BeforeAll
+  static void startFx() throws Exception {
+    FutureTask<Void> ready = new FutureTask<>(() -> null);
+    try {
+      Platform.startup(ready);
+    } catch (IllegalStateException alreadyStarted) {
+      Platform.runLater(ready);
+    }
+    ready.get(15, TimeUnit.SECONDS);
+  }
+
+  /** 在 JavaFX 线程执行断言。 */
+  private static void fx(Runnable action) throws Exception {
+    FutureTask<Void> task = new FutureTask<>(() -> {
+      action.run();
+      return null;
+    });
+    Platform.runLater(task);
+    task.get(15, TimeUnit.SECONDS);
+  }
+
+  /** 按 CSS 类找节点（保持文档顺序）。 */
+  private static <T extends Node> List<T> nodes(Node root, String styleClass, Class<T> type) {
+    Set<Node> hits = root.lookupAll("." + styleClass);
+    List<T> list = new ArrayList<>();
+    for (Node node : hits) {
+      if (type.isInstance(node)) {
+        list.add(type.cast(node));
+      }
+    }
+    return list;
+  }
+
+  /** 找页脚里文字匹配的按钮。 */
+  private static Button button(Node root, String text) {
+    for (Button candidate : nodes(root, "f-button", Button.class)) {
+      if (text.equals(candidate.getText())) {
+        return candidate;
+      }
+    }
+    throw new AssertionError("找不到按钮: " + text);
+  }
+
+  /** 页脚 Save 是否可用（等价于「有未保存改动且可保存」）。 */
+  private static boolean dirty(Node page) {
+    return !button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).isDisabled();
+  }
+
+  /** 挂进场景，lookup 才能按 CSS 类工作。 */
+  private static <T extends javafx.scene.Parent> T scene(T page) {
+    new Scene(new StackPane(page), 900, 640);
+    return page;
+  }
+
+  /** Git：改控件只标脏，Save 才落盘；Cancel 回到载入值。 */
+  @Test
+  void gitSavesOnDemandAndCancelReverts() throws Exception {
+    fx(() -> {
+      SettingsGitPage page = scene(new SettingsGitPage());
+      page.setValue(AppSettings.Git.defaults());
+      assertFalse(dirty(page), "载入后不应有未保存改动");
+
+      List<FSwitch> switches = nodes(page, "f-switch", FSwitch.class);
+      FTextField interval = nodes(page, "f-text-field", FTextField.class).get(0);
+      AtomicReference<AppSettings.Git> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+
+      switches.get(0).setSelected(false);
+      interval.setText("30");
+      assertTrue(dirty(page), "拨开关 / 改间隔都要标脏");
+
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      assertEquals(new AppSettings.Git(false, 30, false), saved.get());
+      assertFalse(dirty(page), "保存成功后清掉未保存状态");
+
+      interval.setText("15");
+      assertTrue(dirty(page));
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).fire();
+      assertEquals("30", interval.getText(), "Cancel 回到上次保存值");
+      assertFalse(dirty(page));
+    });
+  }
+
+  /** Git：间隔越界由模型夹取，保存后控件回填夹取结果。 */
+  @Test
+  void gitClampsIntervalAfterSave() throws Exception {
+    fx(() -> {
+      SettingsGitPage page = scene(new SettingsGitPage());
+      page.setValue(AppSettings.Git.defaults());
+      AtomicReference<AppSettings.Git> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+
+      FTextField interval = nodes(page, "f-text-field", FTextField.class).get(0);
+      interval.setText("1");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+
+      assertEquals(2, saved.get().statusRefreshIntervalSec(), "模型把间隔夹到下限 2 秒");
+      assertEquals("2", interval.getText(), "保存后回填夹取结果");
+      assertFalse(dirty(page));
+    });
+  }
+
+  /** Logging：分段 / 开关 / 数值一起提交；非法数字回退当前值。 */
+  @Test
+  void loggingSavesDraftAndFallsBackOnInvalidNumber() throws Exception {
+    fx(() -> {
+      SettingsLoggingPage page = scene(new SettingsLoggingPage("C:/logs"));
+      page.setValue(AppSettings.Logging.defaults());
+      assertFalse(dirty(page));
+
+      List<FSegmentedControl> segments = nodes(page, "f-segmented", FSegmentedControl.class);
+      List<FSwitch> switches = nodes(page, "f-switch", FSwitch.class);
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      AtomicReference<AppSettings.Logging> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+
+      segments.get(0).setSelectedIndex(0);
+      segments.get(1).setSelectedIndex(2);
+      switches.get(0).setSelected(true);
+      fields.get(0).setText("5000");
+      fields.get(1).setText("abc");
+      assertTrue(dirty(page), "任何一项改动都要标脏");
+
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      AppSettings.Logging next = saved.get();
+      assertEquals("ERROR", next.level());
+      assertEquals("DEBUG", next.acpProtocolLevel());
+      assertTrue(next.logAcpPayload());
+      assertEquals(5000, next.uiBufferLines());
+      assertEquals(AppSettings.Logging.defaults().retainDays(), next.retainDays(),
+          "非法天数回退当前值，而不是写成 0");
+      assertFalse(dirty(page));
+    });
+  }
+
+  /** Logging：落盘失败保留草稿与未保存状态，允许重试。 */
+  @Test
+  void loggingSaveFailureKeepsDraftDirty() throws Exception {
+    fx(() -> {
+      SettingsLoggingPage page = scene(new SettingsLoggingPage("C:/logs"));
+      page.setValue(AppSettings.Logging.defaults());
+      page.setSaver(next -> false);
+
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      fields.get(0).setText("4000");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+
+      assertTrue(dirty(page), "失败后仍可重试");
+      assertEquals("4000", fields.get(0).getText(), "失败时保留草稿");
+    });
+  }
+
+  /** Appearance：非法字号标脏但不允许保存；合法值保存后清状态。 */
+  @Test
+  void appearanceValidatesBeforeSave() throws Exception {
+    fx(() -> {
+      SettingsAppearancePage page = scene(new SettingsAppearancePage());
+      page.setValue(AppSettings.Fonts.defaults());
+      assertFalse(dirty(page));
+
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      // 第一个是字体过滤框，第二个是正文字号
+      fields.get(1).setText("abc");
+      assertTrue(button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).isDisabled(),
+          "非法字号不能进保存");
+      assertTrue(nodes(page, "fx-settings-unsaved", Node.class).get(0).isVisible(),
+          "非法字号仍显示未保存提示");
+
+      AtomicReference<AppSettings.Fonts> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+      fields.get(1).setText("20");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      assertEquals(20, saved.get().bodySize(), 0.0001);
+      assertFalse(dirty(page));
+    });
+  }
+
+  /** Appearance：保存失败保留草稿与未保存状态。 */
+  @Test
+  void appearanceSaveFailureKeepsDraft() throws Exception {
+    fx(() -> {
+      SettingsAppearancePage page = scene(new SettingsAppearancePage());
+      page.setValue(AppSettings.Fonts.defaults());
+      page.setSaver(next -> false);
+
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      fields.get(1).setText("18");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+
+      assertTrue(dirty(page), "失败后仍可重试");
+      assertEquals("18", fields.get(1).getText());
+    });
+  }
+}

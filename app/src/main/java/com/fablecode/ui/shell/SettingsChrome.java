@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.ui.icon.LucideIcon;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FTextField;
 import com.fableui.ui.layout.FFlex;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -132,5 +133,20 @@ final class SettingsChrome {
    */
   static FButton mini(String text) {
     return FButton.of(text).buttonHeight(24);
+  }
+
+  /**
+   * 解析正整数；空串 / 非数字时回退。
+   *
+   * @param field    输入框
+   * @param fallback 回退值
+   * @return 解析结果或回退值
+   */
+  static int parseInt(FTextField field, int fallback) {
+    try {
+      return Integer.parseInt(field.getText().trim());
+    } catch (NumberFormatException error) {
+      return fallback;
+    }
   }
 }
