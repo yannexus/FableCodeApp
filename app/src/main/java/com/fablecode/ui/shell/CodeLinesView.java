@@ -12,6 +12,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
@@ -30,8 +31,17 @@ final class CodeLinesView extends Region {
   /** 视口上下各多渲染几行，快速滚动时不露白。 */
   private static final int OVERSCAN = 4;
 
-  /** 行号列的最小宽度（4 位数刚好放下）。 */
-  private static final double MIN_GUTTER = 56;
+  /** 行号列最少预留的位数，避免 1 位数时空列过窄。 */
+  private static final int MIN_DIGITS = 3;
+
+  /** 单个行号字符的宽度上界（12.5px 等宽字实测约 7.1px，留余量防止放大后裁字）。 */
+  private static final double NUMBER_CHAR_WIDTH = 8.0;
+
+  /** 行号列左侧留白。 */
+  private static final double NUMBER_GAP_LEFT = 12;
+
+  /** 行号列右侧留白。 */
+  private static final double NUMBER_GAP_RIGHT = 16;
 
   /** 高亮 token：注释 / 字符串 / 关键字 / 数字。 */
   private static final Pattern TOKEN = Pattern.compile(
@@ -50,8 +60,11 @@ final class CodeLinesView extends Region {
   /** 全部行（未渲染的也在内）。 */
   private String[] lines = new String[0];
 
-  /** 行号列宽：按总行数的位数算，5 位以上不能挤成省略号。 */
-  private double gutter = MIN_GUTTER;
+  /** 行号列要显示几位：按总行数的位数算，决定列宽。 */
+  private int digits = MIN_DIGITS;
+
+  /** 行号列宽（像素）：固定值，保证同一列严格对齐。 */
+  private double gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + MIN_DIGITS * NUMBER_CHAR_WIDTH;
 
   /**
    * 构造。
@@ -78,7 +91,8 @@ final class CodeLinesView extends Region {
       normalized = normalized.substring(0, normalized.length() - 1);
     }
     lines = normalized.split("\n", -1);
-    gutter = Math.max(MIN_GUTTER, 28 + 7.0 * String.valueOf(lines.length).length() + 2);
+    digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, lines.length)).length());
+    gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * NUMBER_CHAR_WIDTH;
     clearRows();
     requestLayout();
     scroll.requestLayout();
@@ -155,11 +169,17 @@ final class CodeLinesView extends Region {
 
   /** 建一行：行号 + 着色文本；高度固定，宽度交给布局阶段。 */
   private HBox buildRow(int index) {
-    Label number = new Label(String.valueOf(index + 1));
-    number.getStyleClass().add("fx-code-line-number");
+    // 固定宽度的列 + 右对齐 Text：宽度不依赖 Label 皮肤，也不靠补空格对齐
+    // （文本排版会压缩成串空格），因此同一列严格对齐，且永远不会出现省略号。
+    StackPane number = new StackPane(new Text(String.valueOf(index + 1)));
+    number.setAlignment(Pos.CENTER_RIGHT);
+    number.setPadding(new Insets(0, NUMBER_GAP_RIGHT, 0, NUMBER_GAP_LEFT));
     number.setMinWidth(gutter);
     number.setPrefWidth(gutter);
-    number.setAlignment(Pos.TOP_RIGHT);
+    number.setMaxWidth(gutter);
+    if (number.getChildren().get(0) instanceof Text digit) {
+      digit.getStyleClass().add("fx-code-line-number");
+    }
 
     TextFlow text = highlight(lines[index]);
     text.getStyleClass().add("fx-code-line-text");

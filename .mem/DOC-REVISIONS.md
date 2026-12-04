@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · Git 只读 diff 页签
+
+- **改了什么**：`GitService.readDiff` 读取「工作区（含已暂存）相对 HEAD」的 unified diff（`--no-color --no-ext-diff --unified=3 HEAD -- <path>`，10s 超时、40 万字符上限、二进制标记、无 HEAD 时降级为 index + 工作区两段）；新增纯解析器 `DiffText`（hunk / 上下文 / 增删 / 无换行标记 + 双行号）与 `DiffLinesView` / `DiffPane`（虚拟化行、双行号列、增绿删红、提示条）；Git 面板双击与右键 `Open diff` 打开 `diff:<path>` 页签，Git 刷新时重载，关闭即释放。未跟踪文件在 UI 侧合成「全部新增」。`docs/DESIGN.md` §8 增 8b、`docs/UI_DESIGN.md` §8.1 补规格。
+- **为什么**：用户提出「git diff view」，并定下入口（Git 面板点文件 + 右键菜单）、范围（只看工作区改动）与只读属性。原面板只能打开文件本身，看改动要去外部工具。
+- **权衡**：不做 staged / worktree 三态切换，也不做 stage / unstage 与行级操作——保持「一个按钮一种结果」；代价是暂存区与工作区混在一段 diff 里（以 HEAD 为基准，正是「工作区改动」的语义）。diff 行不做语法着色（维持可读的增删配色），长行按视口裁切，与代码页签一致。
+- **未验证**：真机大仓库（几千文件、二进制大文件）打开 diff 的响应；浅色主题与 125% / 150% 下的增删底色对比度；rename 只显示一侧路径的观感。
+- **日期**：2026-12-04。
 ## 2026-12-04 · 应用图标换成 squircle 版（紫底 + 白 F + 右下短横）
 
 - **改了什么**：`design/brand/fablecode-f-italic.svg` 与运行时资源 `app/src/main/resources/com/fablecode/ui/brand/fablecode-f-italic.svg` 换成用户提供的新稿：圆角方块底 `#6c5bff` + 白色斜体 F + 右下短横，3 条 path（旧稿只有 2 条白色 path、无底色）。重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 `fablecode.ico`；`BrandMarkTest` 的固定色 path 数由 2 改为 3。`docs/UI_DESIGN.md` 品牌图标段补当前形态描述。

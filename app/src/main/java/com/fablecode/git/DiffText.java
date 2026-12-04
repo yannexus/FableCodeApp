@@ -56,7 +56,14 @@ public final class DiffText {
         int oldNo = 0;
         int newNo = 0;
         boolean inHunk = false;
-        for (String raw : diff.split("\n", -1)) {
+        String[] rawLines = diff.split("\n", -1);
+        int count = rawLines.length;
+        // 末尾换行只是行结束符，不算一行；否则每个 diff 都会多出一条空上下文行。
+        if (count > 0 && rawLines[count - 1].isEmpty()) {
+            count--;
+        }
+        for (int index = 0; index < count; index++) {
+            String raw = rawLines[index];
             String line = raw.endsWith("\r") ? raw.substring(0, raw.length() - 1) : raw;
             if (line.startsWith("diff --git ")) {
                 lines.add(new Line(Kind.META, 0, 0, line));

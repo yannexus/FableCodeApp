@@ -59,6 +59,9 @@
     -fx-fableui-danger-soft: rgba(228, 106, 106, 0.12);
     -fx-fableui-danger-faint: rgba(228, 106, 106, 0.06);
     -fx-fableui-danger-border: rgba(228, 106, 106, 0.32);
+    /* 成功色同结构：diff 新增行底色 / 只读正向提示。 */
+    -fx-fableui-success-soft: rgba(76, 195, 138, 0.12);
+    -fx-fableui-success-faint: rgba(76, 195, 138, 0.06);
     -fx-fableui-warning-soft: rgba(217, 169, 78, 0.12);
     -fx-fableui-warning-faint: rgba(217, 169, 78, 0.06);
     /*

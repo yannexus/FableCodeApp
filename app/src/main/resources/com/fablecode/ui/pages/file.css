@@ -26,8 +26,7 @@
 
 .fx-code-line-number {
     -fx-font-size: 12.5px;
-    -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-padding: 0 16 0 12;
+    -fx-fill: -fx-fableui-text-placeholder;
 }
 
 .fx-code-line-text {
@@ -44,3 +43,71 @@
 .fx-code-keyword { -fx-fill: -fx-fableui-syntax-keyword; -fx-font-size: 12.5px; }
 .fx-code-number  { -fx-fill: -fx-fableui-syntax-number;  -fx-font-size: 12.5px; }
 
+/* ---------- diff 页签（只读，工作区 vs HEAD） ---------- */
+.fx-diff-pane {
+    -fx-background-color: -fx-fableui-window-background;
+}
+
+.fx-diff-scroll,
+.fx-diff-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fx-diff-lines {
+    -fx-padding: 8 0 24 0;
+}
+
+/* 提示条：空 diff / 二进制 / 截断 / 读取失败共用。 */
+.fx-diff-notice {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-padding: 10 12 10 12;
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.fx-diff-line-context {
+    -fx-background-color: transparent;
+}
+
+.fx-diff-line-add {
+    -fx-background-color: -fx-fableui-success-faint;
+}
+
+.fx-diff-line-del {
+    -fx-background-color: -fx-fableui-danger-faint;
+}
+
+.fx-diff-line-hunk {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.fx-diff-line-note {
+    -fx-background-color: transparent;
+}
+
+.fx-diff-number {
+    -fx-font-size: 12.5px;
+    -fx-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-diff-mark {
+    -fx-font-size: 12.5px;
+    -fx-fill: -fx-fableui-text-secondary;
+}
+
+.fx-diff-text {
+    -fx-fill: -fx-fableui-syntax-plain;
+    -fx-font-size: 12.5px;
+}
+
+.fx-diff-line-add .fx-diff-mark {
+    -fx-fill: -fx-fableui-color-success;
+}
+
+.fx-diff-line-del .fx-diff-mark {
+    -fx-fill: -fx-fableui-color-danger;
+}
+
+.fx-diff-line-hunk .fx-diff-text {
+    -fx-fill: -fx-fableui-text-secondary;
+}

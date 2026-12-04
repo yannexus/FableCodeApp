@@ -122,6 +122,20 @@ public final class WorkspaceService {
     }
 
     /**
+     * 读取单个文件「已提交版本 → 工作区」的只读 diff。
+     *
+     * @param root 项目根目录
+     * @param path 文件相对路径（{@code /} 分隔）
+     * @return diff 结果；root 为空时返回空结果
+     */
+    public GitService.DiffResult readDiff(Path root, String path) {
+        if (root == null) {
+            return new GitService.DiffResult("", false, false, "");
+        }
+        return gitService.readDiff(root, path);
+    }
+
+    /**
      * 回滚选中的变更（已跟踪文件退回 HEAD，已暂存新增文件删除）。
      *
      * @param root         项目根目录

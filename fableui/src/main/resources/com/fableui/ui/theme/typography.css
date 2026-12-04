@@ -127,6 +127,8 @@
 .fx-branch-item-name,
 .fx-config-path,
 .fx-agent-mono,
+.fx-diff-number,
+.fx-diff-mark,
 .fx-branch-compare {
     -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
 }

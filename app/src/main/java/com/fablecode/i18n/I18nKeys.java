@@ -1210,6 +1210,24 @@ public final class I18nKeys {
 
     /** Git 文件右键菜单：打开。 */
     public static final String UI_GIT_MENU_OPEN = "ui.git.menu.open";
+
+    /** Git 文件右键菜单：查看工作区 diff。 */
+    public static final String UI_GIT_MENU_OPEN_DIFF = "ui.git.menu.open_diff";
+
+    /** diff 页签标题模板（参数：文件名）。 */
+    public static final String UI_GIT_DIFF_TAB = "ui.git.diff.tab";
+
+    /** 工作区没有改动时的提示。 */
+    public static final String UI_GIT_DIFF_EMPTY = "ui.git.diff.empty";
+
+    /** 二进制文件没有文本 diff 的提示。 */
+    public static final String UI_GIT_DIFF_BINARY = "ui.git.diff.binary";
+
+    /** diff 超过上限被截断的提示。 */
+    public static final String UI_GIT_DIFF_TRUNCATED = "ui.git.diff.truncated";
+
+    /** 读取 diff 失败的提示（参数：git 错误）。 */
+    public static final String UI_GIT_DIFF_FAILED = "ui.git.diff.failed";
     /** Git 文件右键菜单：复制路径。 */
     public static final String UI_GIT_MENU_COPY_PATH = "ui.git.menu.copy_path";
     /** Git 文件右键菜单：标题——当前选中 N 个文件。 */

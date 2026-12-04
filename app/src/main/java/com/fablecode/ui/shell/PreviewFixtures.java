@@ -581,6 +581,39 @@ public final class PreviewFixtures {
    * @param path 相对路径
    * @return 文件预览
    */
+  /**
+   * 预览用的固定 diff：两个 hunk，包含上下文 / 删除 / 新增。
+   *
+   * <p>只在 {@code -Dfablecode.preview=...} 下使用；真实内容由 Git 读取。</p>
+   *
+   * @param path 文件相对路径
+   * @return unified diff 文本
+   */
+  public static String diffPreview(String path) {
+    String name = path == null || path.isBlank()
+        ? "src/main/java/com/fablecode/acp/AcpClient.java" : path;
+    return "diff --git a/" + name + " b/" + name + "\n"
+        + "index 4d1a2b3..9c8e7f6 100644\n"
+        + "--- a/" + name + "\n"
+        + "+++ b/" + name + "\n"
+        + "@@ -42,7 +42,8 @@ final class AcpClient {\n"
+        + "   private void dispatch(String line) {\n"
+        + "     JsonNode message = parse(line);\n"
+        + "-    if (message == null) return;\n"
+        + "+    if (message == null) {\n"
+        + "+      return;\n"
+        + "+    }\n"
+        + "     String method = text(message, \"method\");\n"
+        + "     pending.complete(method, message);\n"
+        + "   }\n"
+        + "@@ -118,6 +119,7 @@ final class AcpClient {\n"
+        + "   void close() {\n"
+        + "     running = false;\n"
+        + "+    pending.cancelAll();\n"
+        + "     process.destroy();\n"
+        + "   }\n";
+  }
+
   public static FilePreview filePreview(String path) {
     if (path == null || path.isBlank()) {
       return new FilePreview("", "text", "", false);

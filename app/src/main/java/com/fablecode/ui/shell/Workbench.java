@@ -46,6 +46,8 @@ import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fablecode.git.DiffText;
+import com.fablecode.git.GitService;
 import com.fablecode.workspace.FileContent;
 import com.fablecode.workspace.WorkspaceFile;
 import com.fablecode.workspace.WorkspaceService;
@@ -244,6 +246,9 @@ public final class Workbench extends StackPane {
 
   /** 路径 → Git 状态字母（M / A / D / U）；文件页签标题按它着色。 */
   private final Map<String, String> gitMarks = new LinkedHashMap<>();
+
+  /** 已打开的 diff 页签：文件路径 → 面板；Git 刷新时逐个重载。 */
+  private final Map<String, DiffPane> diffPanes = new LinkedHashMap<>();
 
   /** 当前会话页（最近激活的会话页签；没有会话页签时为 null）。 */
   private SessionPane sessionPane;
@@ -798,6 +803,9 @@ public final class Workbench extends StackPane {
         openFilePaths.remove(item.id().substring("file:".length()));
         scheduleTreeStateSave();
       }
+      if (item.id().startsWith("diff:")) {
+        diffPanes.remove(item.id().substring("diff:".length()));
+      }
       if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
         setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
       }
@@ -1259,6 +1267,88 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 打开只读 diff 页签：工作区（含已暂存）相对 HEAD 的改动。
+   *
+   * <p>同一文件只保留一个页签；未跟踪文件没有 git diff，改为读文件并合成「全部新增」。
+   * 内容在后台线程读取，避免大仓库卡住 FX 线程。</p>
+   *
+   * @param path 文件相对路径
+   */
+  private void openDiffTab(String path) {
+    String id = "diff:" + path;
+    if (tabBar.item(id) != null) {
+      tabBar.select(id);
+      return;
+    }
+    if (!preview.isBlank()) {
+      DiffPane pane = new DiffPane();
+      panes.put(id, pane);
+      FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
+              FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+          .tooltip(path);
+      tabBar.addTab(item, true);
+      pane.setDiff(PreviewFixtures.diffPreview(path), false, false, "");
+      return;
+    }
+    if (workspace == null || projectRoot == null) {
+      return;
+    }
+    DiffPane pane = new DiffPane();
+    panes.put(id, pane);
+    diffPanes.put(path, pane);
+    FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
+            FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+        .tooltip(path);
+    tabBar.addTab(item, true);
+    reloadDiff(path, pane);
+  }
+
+  /**
+   * 重新读取一个 diff 页签的内容。
+   *
+   * @param path 文件相对路径
+   * @param pane 目标面板
+   */
+  private void reloadDiff(String path, DiffPane pane) {
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    boolean untracked = "U".equals(gitMarks.get(path));
+    fileReadExecutor.execute(() -> {
+      GitService.DiffResult result;
+      if (untracked) {
+        Optional<FileContent> content = workspaceService.readFile(root, path, false);
+        if (content.isEmpty()) {
+          result = new GitService.DiffResult("", false, false, "");
+        } else {
+          FileContent file = content.get();
+          result = new GitService.DiffResult(
+              DiffText.addedFile(path, file.content()), file.binary(), file.truncated(), "");
+        }
+      } else {
+        result = workspaceService.readDiff(root, path);
+      }
+      GitService.DiffResult value = result;
+      Platform.runLater(() -> {
+        if (root.equals(projectRoot) && diffPanes.get(path) == pane) {
+          pane.setDiff(value.text(), value.binary(), value.truncated(), value.error());
+        }
+      });
+    });
+  }
+
+  /** Git 刷新后重载所有已打开的 diff 页签。 */
+  private void reloadDiffTabs() {
+    if (diffPanes.isEmpty()) {
+      return;
+    }
+    for (Map.Entry<String, DiffPane> entry : List.copyOf(diffPanes.entrySet())) {
+      reloadDiff(entry.getKey(), entry.getValue());
+    }
+  }
+
+  /**
    * Git 状态字母 → 文件页签标题样式类。
    *
    * @param status M / A / D / U
@@ -1302,6 +1392,7 @@ public final class Workbench extends StackPane {
         item.labelStyleClass(tabGitStyle(gitMarks.get(item.id().substring("file:".length()))));
       }
     }
+    reloadDiffTabs();
   }
 
   /**
@@ -1539,6 +1630,7 @@ public final class Workbench extends StackPane {
     workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);
     branchSwitcher.setOnBranchSelected(gitActions::requestBranchSwitch);
     gitPanel.setOnOpen(this::openFileTab);
+    gitPanel.setOnOpenDiff(this::openDiffTab);
     // 文件行右键：回滚 / 删除未跟踪文件都是破坏性动作，先确认再执行。
     gitPanel.setOnRollback(gitActions::requestRollback);
     gitPanel.setOnDeleteUntracked(gitActions::requestDeleteUntracked);

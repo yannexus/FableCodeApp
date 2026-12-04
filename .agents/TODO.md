@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · Git 只读 diff 页签
+
+- [x] 数据：`app/.../git/GitService.java` 新增 `readDiff`（`diff --no-color --no-ext-diff --unified=3 HEAD -- <path>`，10s 超时、40 万字符截断、二进制标记、无 HEAD 降级）；`WorkspaceService.readDiff` 代理。
+- [x] 解析：`app/.../git/DiffText.java`（hunk / 上下文 / 增删 / 无换行 + 双行号；`addedFile` 合成未跟踪文件），`DiffTextTest` 8 项。
+- [x] 视图：`app/.../ui/shell/DiffLinesView.java`（虚拟化、双行号、增删配色）+ `DiffPane.java`（空 / 二进制 / 截断 / 失败提示）；`file.css` 与 `tokens.css` 补样式和 `success-soft/faint`。
+- [x] 入口：Git 面板双击开 diff、右键 `Open diff`（`Open` 保留）；`Workbench` 加 `diff:` 页签、Git 刷新重载、关闭释放；`LucideIcon` 加 `FILE_DIFF`。
+- [x] 行号列：两个视图改为「固定宽度列 + 右对齐 `Text`」（列宽 = 位数 × 8px + 留白），修复省略号与空白列塌陷；`LineNumberColumnTest` 2 项断言同列等宽、不裁字、无省略。
+- [x] 测试：`GitDiffTest` 6（真实仓库）、`DiffPaneTest` 6、`LineNumberColumnTest` 2、`GitPanelSelectionTest` 5、`WorkbenchGitChromeTest` 17 等定向全绿；`check-i18n` 通过。
+- [ ] **未做：stage / unstage 与行级操作、双栏 side-by-side、hunk 折叠**（本轮按用户要求限定为「只看工作区改动、只读」）。
 ## 2026-12-04 · 应用图标换成 squircle 版
 
 - [x] 资产：`design/brand/fablecode-f-italic.svg` 与 `app/src/main/resources/com/fablecode/ui/brand/fablecode-f-italic.svg` 换成新稿（紫底 squircle + 白 F + 右下短横，3 条 path）。

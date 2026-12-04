@@ -136,6 +136,10 @@ public final class GitPanelView extends VBox {
   private Consumer<String> onOpen = path -> {
   };
 
+  /** 双击 / Enter / 右键菜单查看 diff 的回调。 */
+  private Consumer<String> onOpenDiff = path -> {
+  };
+
   /**
    * 构造。
    */
@@ -430,7 +434,7 @@ public final class GitPanelView extends VBox {
         if (event.getClickCount() >= 2) {
           // 双击只负责打开：第一下已经把选中处理完了，这里再改一次会把多选冲掉。
           if (!additive && !event.isShiftDown()) {
-            onOpen.accept(path);
+            onOpenDiff.accept(path);
           }
           return;
         }
@@ -463,7 +467,7 @@ public final class GitPanelView extends VBox {
     row.setOnKeyPressed(event -> {
       if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
         select(change.path());
-        onOpen.accept(change.path());
+        onOpenDiff.accept(change.path());
         event.consume();
       } else if (event.getCode() == KeyCode.A && (event.isControlDown() || event.isMetaDown())) {
         selectAll();
@@ -629,6 +633,8 @@ public final class GitPanelView extends VBox {
     fileMenu.addTitle(title);
     if (selected.size() == 1) {
       String only = selected.get(0);
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_OPEN_DIFF), null,
+          () -> onOpenDiff.accept(only));
       fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_OPEN), null, () -> onOpen.accept(only));
       fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_MENU_COPY_PATH), null,
           () -> com.fablecode.ui.components.FileActions.copy(only));
@@ -710,6 +716,16 @@ public final class GitPanelView extends VBox {
    */
   public void setOnOpen(Consumer<String> handler) {
     onOpen = handler == null ? path -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「查看 diff」回调（双击 / Enter / 右键菜单）。
+   *
+   * @param handler 回调
+   */
+  public void setOnOpenDiff(Consumer<String> handler) {
+    onOpenDiff = handler == null ? path -> {
     } : handler;
   }
 

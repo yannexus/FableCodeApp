@@ -72,20 +72,20 @@ class GitPanelSelectionTest {
         });
     }
 
-    /** 双击只打开文件，不破坏已有多选。 */
+    /** 双击只打开 diff，不破坏已有多选。 */
     @Test
-    void doubleClickOpensWithoutCollapsingSelection() throws Exception {
+    void doubleClickOpensDiffWithoutCollapsingSelection() throws Exception {
         fx(() -> {
             GitPanelView view = mounted();
             AtomicReference<String> opened = new AtomicReference<>();
-            view.setOnOpen(opened::set);
+            view.setOnOpenDiff(opened::set);
 
             Event.fireEvent(row(view, "a.txt"), click(1, false, false));
             Event.fireEvent(row(view, "b.txt"), click(1, true, false));
             assertEquals(List.of("a.txt", "b.txt"), view.selection());
 
             Event.fireEvent(row(view, "b.txt"), click(2, false, false));
-            assertEquals("b.txt", opened.get(), "double click should open the file");
+            assertEquals("b.txt", opened.get(), "double click should open the diff");
             assertEquals(List.of("a.txt", "b.txt"), view.selection(),
                 "double click must not collapse the multi-selection");
         });
@@ -98,9 +98,13 @@ class GitPanelSelectionTest {
             GitPanelView view = mounted();
             StackPane root = (StackPane) view.getParent();
 
-            // 已跟踪：只有 Rollback，没有 Delete。
+            // 已跟踪：Open diff / Open / Copy path / Rollback，没有 Delete。
             rightClick(root, row(view, "a.txt"));
             List<String> tracked = menuLabels(root);
+            assertTrue(tracked.stream().anyMatch(text -> text.startsWith("Open diff")),
+                "tracked file should offer Open diff: " + tracked);
+            assertTrue(tracked.stream().anyMatch(text -> text.equals("Open")),
+                "tracked file should still offer Open: " + tracked);
             assertTrue(tracked.stream().anyMatch(text -> text.startsWith("Rollback")),
                 "tracked file should offer Rollback: " + tracked);
             assertFalse(tracked.stream().anyMatch(text -> text.startsWith("Delete")),

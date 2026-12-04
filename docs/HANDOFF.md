@@ -9,7 +9,7 @@
 - 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `901054f`
   「拆分 Workbench Git 写操作」（2026-12-04），领先 `origin/master` 5 个提交（未 push）；
   工作区另有未提交的「面板滚动视口关闭缓存」「流光 30fps / 设置页只挂当前分区 / 会话滚动节点缓存」
-  「工具展示文本剥离 ANSI」「应用图标换 squircle 版」（性能、稳定性与品牌，见 §2.18 ~ §2.21）。
+  「工具展示文本剥离 ANSI」「应用图标换 squircle 版」「Git 只读 diff 页签」（性能、稳定性、品牌与功能，见 §2.18 ~ §2.22）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -36,6 +36,14 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
 
+### 2.22 Git 只读 diff 页签（2026-12-04）
+
+- 数据：`GitService.readDiff` 固定 `git diff --no-color --no-ext-diff --unified=3 HEAD -- <path>`（含已暂存，只看工作区改动），10s 超时、40 万字符按行截断、二进制只回标记；无提交历史时降级为 `--cached` + 工作区两段。
+- 解析与视图：`DiffText` 纯函数解析 hunk / 上下文 / 增删 / 无换行标记 + 双行号；`DiffLinesView` 虚拟化行（双行号列 + 增删标记 + 增绿删红），`DiffPane` 负责顶部提示（空 / 二进制 / 截断 / 失败）。未跟踪文件在 UI 侧合成「全部新增」。
+- 入口：Git 面板**双击**打开 diff、右键菜单 `Open diff`；`Open` 仍打开文件本身。Git 自动刷新时重载已打开的 diff 页签，关闭页签即释放。
+- 行号列：代码页签与 diff 页签都改为「固定宽度列 + 右对齐 `Text`」（列宽 = 位数 × 8px + 留白）——此前按「位数 × 7px」估宽会省略，改用 Label 首选宽度又因皮肤未建量出 0 导致空白列塌陷；新增 `LineNumberColumnTest` 2 项（12000 行代码、5000 行 diff，断言同列等宽、不裁字、无省略）。
+- 验证：`DiffTextTest` 8、`GitDiffTest` 6（真实仓库：已暂存改动、二进制、无 HEAD、非仓库）、`DiffPaneTest` 6（含 5000 行虚拟化）、`LineNumberColumnTest` 2、`GitPanelSelectionTest` 5、`WorkbenchGitChromeTest` 17 等定向全绿（两批合计 116 + 119 项）；`check-i18n` 通过。
+- 未覆盖：真机大仓库的打开响应；浅色主题与 125% / 150% 下增删底色对比度；rename 只显示单侧路径的观感。
 ### 2.21 应用图标换成 squircle 版（2026-12-04）
 
 - 新稿：`design/brand/fablecode-f-italic.svg` 与运行时资源同步替换为圆角方块底 `#6c5bff` + 白色斜体 F + 右下短横，3 条 path（旧稿是 2 条白色 path、无底色）。
@@ -284,6 +292,8 @@
   `SelectionBandProbeTest` 已删除；`d7ed56f` 遗留的编译错误一并修复。
 
 ## 3. 当前未验证 / 风险
+
+- **Git diff 页签未真机验收**（2026-12-04）：大仓库 / 二进制大文件打开响应；浅色主题与 125% / 150% 下增删底色对比度；rename 只显示单侧路径、超长行被裁切的观感。
 
 - **工具行详情的 ANSI 清洗未真机验收**（2026-12-04）：展开含命令输出的工具行，确认不再出现 `[32;1m`
   这类残码、多行输出换行正常、浅色主题与三档缩放下可读；崩溃机器上是否还复现需继续观察

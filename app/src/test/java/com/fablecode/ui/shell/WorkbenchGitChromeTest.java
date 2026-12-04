@@ -146,10 +146,12 @@ class WorkbenchGitChromeTest {
                 "selecting a file row should not write the path into the status bar");
 
             Event.fireEvent(row, click(2));
-            assertNotNull(root.lookup(".fx-file-pane"), "double-clicking a git panel file should open a read-only tab");
-            assertTrue(statusBarText(root).contains("AcpClient.java"),
-                "after opening the file the status bar should show the relative path");
-            assertTrue(copyPathButton(root).isVisible(), "copy path button should be visible after opening the file");
+            root.applyCss();
+            root.layout();
+            assertNotNull(root.lookup(".fx-diff-pane"),
+                "double-clicking a git panel file should open a diff tab");
+            assertNotNull(root.lookup(".fx-diff-line-add"),
+                "diff preview should render added lines");
         });
     }
 
