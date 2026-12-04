@@ -284,12 +284,37 @@ class ToolCallEntryTest {
     @Test
     void multilineInputIsPreservedInDetailsWithoutTitleMetadata() {
         String command = "$a = Get-Content README.md\r\nWrite-Output $a\n\tgit status";
+        String normalized = "$a = Get-Content README.md\nWrite-Output $a\n\tgit status";
         ToolCallEntry entry = new ToolCallEntry("multi", ROOT);
         entry.merge(state("multi", "Inspect repository status", "shell", "execute", "in_progress",
                 ROOT.toString(), command, "output", List.of()), START);
         assertEquals("Inspect repository status", entry.toActivity().target());
-        assertEquals(command, entry.toActivity().detailLines().getFirst());
+        assertEquals(normalized, entry.toActivity().detailLines().getFirst(),
+                "多行与制表符保留，CRLF 归一为 LF");
         assertFalse(entry.toActivity().detailLines().stream().anyMatch(line -> line.startsWith("title  ")));
+    }
+
+    /**
+     * 命令输出的 ANSI 颜色码不能进入展示文本。
+     *
+     * <p>终端输出常带 SGR 序列；若原样交给 Label，会画出 {@code [32;1m} 并让控制字符进入
+     * DirectWrite 排版。清洗落在合并入口，行目标、次级文本与详情一起受益。</p>
+     */
+    @Test
+    void toolOutputDropsAnsiEscapeSequences() {
+        String output = "\u001B[32;1mName\u001B[0m  \u001B[32;1m----\u001B[0m\r\n"
+                + "pwsh.exe  \u001B[31;1merror\u001B[0m";
+        ToolCallEntry entry = new ToolCallEntry("ansi", ROOT);
+        entry.merge(state("ansi", "Run", "shell", "execute", "completed",
+                ROOT.toString(), "Get-ChildItem", output, List.of()), START);
+
+        ToolActivity activity = entry.toActivity();
+        String detail = activity.detailLines().getLast();
+        assertFalse(detail.contains("\u001B"), "详情里残留 ESC");
+        assertFalse(detail.contains("[32;1m"), "详情里残留 SGR 参数");
+        assertTrue(detail.startsWith("Name"), "颜色码移除后保留原始文字");
+        assertTrue(detail.contains("pwsh.exe"));
+        assertTrue(detail.contains("error"));
     }
 
     /** 命令分项显示「Ran + 正在做什么」；没有描述时回退命令原文，详情仍保留命令。 */

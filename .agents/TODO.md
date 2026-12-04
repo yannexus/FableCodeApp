@@ -6,6 +6,23 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · 应用图标换成 squircle 版
+
+- [x] 资产：`design/brand/fablecode-f-italic.svg` 与 `app/src/main/resources/com/fablecode/ui/brand/fablecode-f-italic.svg` 换成新稿（紫底 squircle + 白 F + 右下短横，3 条 path）。
+- [x] 位图：用 `AppIcon.brandMark(size)` 矢量快照重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 `fablecode.ico`（7 项，256 记 0）。
+- [x] 尺寸对齐：SVG 外层加 `scale(1.1852)`，内容占画布 96%（比旧稿更满）；七档 bbox 实测 64→62、256→246，16 / 32 因抗锯齿铺满。
+- [x] 测试：`BrandMarkTest` 固定色 path 数 2 → 3；`AppIconTest` + `BrandMarkTest` 4 项全绿。
+- [ ] 真机走查：任务栏 / 托盘 16px 目视、深浅任务栏对比、125% / 150% 标题栏标记；确认 Windows 图标缓存已刷新（必要时重启资源管理器）。
+
+## 2026-12-04 · 工具展示文本剥离 ANSI 与控制字符
+
+- [x] 背景定位：两份 `hs_err_pid*.log` 同一崩溃点 `javafx_font.dll` RVA 0x7518（`JFXTextRendererGetGlyphOffsets` 未判空）；会话 `2431…` 的 106 条工具详情含 869 个 U+001B。
+- [x] 新增 `app/.../text/AnsiText.java`：CSI / OSC / DCS / 两字节转义整段移除，CRLF → LF，其余 C0 / DEL / C1 丢弃，换行与制表符保留，残段丢到末尾。
+- [x] 接入：`app/.../ui/shell/ToolCallEntry.java` 的 `merge` 清洗 title / description / name / location / input / output / contentLines，清洗后为空的字段不覆盖旧值。
+- [x] 测试：新增 `AnsiTextTest` 12 项、`ToolCallEntryTest` 增 1 项、`ToolCallEntryTest#multilineInputIsPreservedInDetailsWithoutTitleMetadata` 改为断言 CRLF 归一；工具相关定向 27 项全绿。
+- [ ] 真机走查：展开含命令输出的工具行，确认 ANSI 残码消失、多行正常；崩溃机器上是否还复现需继续观察。
+- [ ] **未修：JavaFX 原生缺陷**。`JFXTextRendererGetGlyphOffsets`（及同族的 `GetGlyphIndices` / `GetGlyphAdvances` / `GetClusterMap`）缺判空，在 jfx21u/24u/25u/master 一直存在；根治需打补丁自建 `javafx_font.dll`（本机无 VS C++ 工具链）或等上游修复。上游报告草稿已写：`docs/bug-report-javafx-glyph-offsets.md`（JBS 无自助注册，走 `bugreport.java.com`）；提交前需按草稿文末处理 hs_err 里的用户名 / 路径。
+
 ## 2026-12-04 · 性能放大器：流光 30fps + 设置页只挂当前分区
 
 - [x] 流光：`fableui/.../FTextShimmer.java` 由 `Timeline` 改为 `AnimationTimer`，按 `STEP_NANOS=33ms` 节流推进；`running` 标志替代 `timeline.getStatus()`，统一模式 `layoutX` 监听改读它；`startNanos` / `lastStep` 提到外层、重播时重置。

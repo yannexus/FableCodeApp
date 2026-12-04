@@ -41,8 +41,8 @@ class BrandMarkTest {
             Node mark = AppIcon.brandMark(16);
             assertEquals(16, mark.prefWidth(-1), 0.001, "brand mark width");
             assertEquals(16, mark.prefHeight(-1), 0.001, "brand mark height");
-            assertEquals(2, mark.lookupAll(".f-icon-shape-fixed").size(),
-                "brand mark should contain the two fixed-color SVG paths");
+            assertEquals(3, mark.lookupAll(".f-icon-shape-fixed").size(),
+                "brand mark should contain the three fixed-color SVG paths");
             assertTrue(mark.lookupAll(".f-icon-shape").isEmpty(),
                 "brand colors must not be themed");
             assertFalse(mark.lookupAll("ImageView").iterator().hasNext(),

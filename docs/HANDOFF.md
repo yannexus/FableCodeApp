@@ -8,7 +8,8 @@
 
 - 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `901054f`
   「拆分 Workbench Git 写操作」（2026-12-04），领先 `origin/master` 5 个提交（未 push）；
-  工作区另有未提交的「面板滚动视口关闭缓存」（性能，见 §2.18）。
+  工作区另有未提交的「面板滚动视口关闭缓存」「流光 30fps / 设置页只挂当前分区 / 会话滚动节点缓存」
+  「工具展示文本剥离 ANSI」「应用图标换 squircle 版」（性能、稳定性与品牌，见 §2.18 ~ §2.21）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -34,6 +35,22 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.21 应用图标换成 squircle 版（2026-12-04）
+
+- 新稿：`design/brand/fablecode-f-italic.svg` 与运行时资源同步替换为圆角方块底 `#6c5bff` + 白色斜体 F + 右下短横，3 条 path（旧稿是 2 条白色 path、无底色）。
+- 位图：重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 7 项 ICO；生成方式改为对 `AppIcon.brandMark(size)` 这个生产用矢量节点快照，窗口图标与标题栏标记共用同一份几何。
+- 尺寸：新稿自带 5/64 安全边，内容只占 81.2%，任务栏 / 托盘 / 标题栏都比旧图标小一圈。先对齐旧稿 87.5%（`scale(1.0802)`）仍偏小，按要求提到 **96%**（`scale(1.1852)`）：64 档 62/64、256 档 246/256，16 / 32 档实际铺满，位图与 ICO 重新生成。
+- 测试：`BrandMarkTest` 的固定色 path 数 2 → 3；`AppIconTest` + `BrandMarkTest` 共 4 项通过。
+- 未覆盖：真机任务栏 / 托盘目视、深浅任务栏对比、125% / 150% 标题栏观感；Windows 图标缓存可能仍显示旧图标，需重启资源管理器。
+
+### 2.20 工具展示文本剥离 ANSI 与控制字符（2026-12-04）
+
+- 背景：两份 `hs_err_pid*.log` 显示 JVM 在 `javafx_font.dll` 的 `JFXTextRendererGetGlyphOffsets`（RVA 0x7518）空指针崩溃——DirectWrite 返回了 `glyphOffsets == NULL` 的 glyph run，而 JavaFX 该函数不判空（jfx21u/24u/25u/master 均如此，属上游长期缺陷）。崩溃栈落在 `ScrollPaneSkin.computePrefHeight → StackPane → Label`，与工具行详情（`FStatusRow.detail`）的节点结构一致；用户反馈「点一下工具活动总行」触发。
+- 发现：工具详情是终端原始输出，会话 `2431…` 里 106 条详情含 869 个 U+001B（SGR 颜色 / 光标控制），应用没有终端层，这些码被原样画成 `[32;1m`。
+- 改动：新增 `com.fablecode.text.AnsiText`（CSI / OSC / DCS / 两字节转义整段移除，CRLF 归一 LF，其余 C0 / DEL / C1 丢弃，换行与制表符保留）；`ToolCallEntry.merge` 在合并入口清洗 title / description / name / location / input / output / contentLines，清洗后为空的字段不覆盖旧值。行目标、行尾次级文本与详情一起受益，`looksLikeOutput` 也不再被颜色码干扰。
+- 验证：新增 `AnsiTextTest` 12 项、`ToolCallEntryTest` 增 1 项（合计 33 项）；工具相关定向 `ToolSummaryTest` / `SessionToolMergeTest` / `ConversationToolSegmentTest` / `AcpToolCallParseTest` / `ToolGroupViewTest` / `ToolGroupMotionTest` 27 项全绿。
+- 未覆盖：JavaFX 原生缺陷未修（只能缩小触发面）；真机崩溃是否复现需在崩溃机器上继续观察；Markdown 正文里的转义码未处理。上游报告草稿见 `docs/bug-report-javafx-glyph-offsets.md`（JBS 无自助注册，走 `bugreport.java.com`）。
 
 ### 2.19 性能放大器：流光 30fps + 设置页只挂当前分区（2026-12-04）
 
@@ -268,6 +285,10 @@
 
 ## 3. 当前未验证 / 风险
 
+- **工具行详情的 ANSI 清洗未真机验收**（2026-12-04）：展开含命令输出的工具行，确认不再出现 `[32;1m`
+  这类残码、多行输出换行正常、浅色主题与三档缩放下可读；崩溃机器上是否还复现需继续观察
+  （JavaFX `JFXTextRendererGetGlyphOffsets` 原生缺陷未修，见 §2.20）。
+
 - **流光 30fps 与设置页按分区挂载未真机验收**（2026-12-04）：扫光是否有顿挫；设置页首次打开是否明显变快；未复跑全量。
 - **滚动视口缓存关闭的手感未真机验收**（2026-12-04）：文件树 hover、会话长文本滚动、页签横向条、
   会话队列四个位置在真窗口的跟手程度；100 / 125 / 150% 缩放下文字是否因改走窗口级 LCD 平滑而变粗；
@@ -294,16 +315,18 @@
 
 ## 4. 下一步
 
-1. 真窗口验收滚动视口缓存关闭后的手感：文件树 hover、会话长文本滚动、页签横向滚动、会话队列；
+1. 真机验收工具行详情：展开含命令输出的行，确认 ANSI 残码消失、多行输出正常；在崩溃过的机器上继续观察
+   `JFXTextRendererGetGlyphOffsets` 是否还复现（见 §2.20）。
+2. 真窗口验收滚动视口缓存关闭后的手感：文件树 hover、会话长文本滚动、页签横向滚动、会话队列；
    100 / 125 / 150% 与浅色主题下文字观感；家里独显机器对比。
-2. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
+3. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
    确认蓝底上下留白一致。再走滚动条、Manage agents、字体平滑；确认轨道点击语义。
-2. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
-3. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
+4. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
+5. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
    选区高亮居中的离屏证据见 HB-087。
-4. 巨类拆分下一阶段：`SettingsPane` 五个分区页（先 Logging / Git / About；`foot()` 的保存 / 脏标记
+6. 巨类拆分下一阶段：`SettingsPane` 五个分区页（先 Logging / Git / About；`foot()` 的保存 / 脏标记
    与各页状态耦合，要连同状态一起搬）。
-5. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
+7. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 
 ## 5. 常用入口
 

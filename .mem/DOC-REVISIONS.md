@@ -4,6 +4,23 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · 应用图标换成 squircle 版（紫底 + 白 F + 右下短横）
+
+- **改了什么**：`design/brand/fablecode-f-italic.svg` 与运行时资源 `app/src/main/resources/com/fablecode/ui/brand/fablecode-f-italic.svg` 换成用户提供的新稿：圆角方块底 `#6c5bff` + 白色斜体 F + 右下短横，3 条 path（旧稿只有 2 条白色 path、无底色）。重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 `fablecode.ico`；`BrandMarkTest` 的固定色 path 数由 2 改为 3。`docs/UI_DESIGN.md` 品牌图标段补当前形态描述。
+- **为什么**：用户重新设计了应用图标并要求整体替换；旧稿在深色任务栏/浅色标题栏上缺底色，视觉权重偏弱。
+- **权衡**：标题栏 16px 标记从「裸 F」变成「带底色的方块」，视觉更重、更像应用图标而不是字形；底色是固定品牌紫，不随浅色/深色主题变化（保持与其他平台图标一致）。七档位图改为由 `AppIcon.brandMark(size)` 这个矢量节点快照生成，和标题栏共用同一份几何，不再依赖外部 SVG 光栅化脚本；代价是重新生成时必须用应用的 `target/classes`（依赖 `SvgParser`）。
+- **未验证**：真机任务栏 / 托盘 16px 目视与深浅任务栏对比；125% / 150% 缩放下标题栏标记的观感；Windows 图标缓存可能让资源管理器继续显示旧图标（重启资源管理器后才会刷新）。
+- **补：画布填充率（同日，两轮）**：新稿自带 5/64 安全边，位图内容只占画布 81.2%，任务栏 / 托盘 / 标题栏都比旧图标小一圈。先在 SVG 最外层加 `translate(32 32) scale(1.0802) translate(-32 -32)` 放大到 87.5%（与旧稿 16 / 32 档的 14/16、28/32 一致）仍偏小；按要求再提到 **96%**（`scale(1.1852)`），七档位图与 ICO 重新生成，实测 64 档 62/64、256 档 246/256，16 / 32 档因抗锯齿实际铺满。
+- **日期**：2026-12-04。
+
+## 2026-12-04 · 工具展示文本剥离 ANSI 与控制字符
+
+- **改了什么**：新增 `com.fablecode.text.AnsiText`（CSI / OSC / DCS / 两字节转义整段移除，CRLF 归一为 LF，其余 C0 / DEL / C1 丢弃，换行与制表符保留，残段直接丢到文本末尾）；`ToolCallEntry.merge` 在合并协议字段（title / description / name / location / input / output / contentLines）时先清洗，清洗后为空的字段不覆盖旧值。`docs/UI_DESIGN.md` §6.2 补规格。
+- **为什么**：工具输出是终端原始输出，会带 SGR 颜色、光标控制与 OSC 8 超链接。应用没有终端层，这些码被原样交给 `Label`——详情里画出 `[32;1m` 之类的参数，控制字符还会一起进入 DirectWrite 排版。抽查会话 `2431…`：106 条工具详情里共有 869 个 U+001B。同期排查的两份 JVM 崩溃日志（`JFXTextRendererGetGlyphOffsets` 空指针，JavaFX 27.0.1 原生缺陷）也落在「工具详情 Label → ScrollPane」这条测量链路上，剥离控制字符既修显示、也缩小该缺陷的触发面。
+- **权衡**：detail 不再是字节级「原文」——CRLF 归一、转义码消失；对 GUI 展示这是期望行为（换行与制表符仍保留）。不做 ANSI 着色（不引入终端模拟），也不处理 Markdown 正文里的转义码。
+- **未验证**：JavaFX 原生缺陷本身未修，真机崩溃是否因此消失无法由此证明，只能确认触发面变小；浅色主题与三档缩放下 detail 的可读性未走查。
+- **日期**：2026-12-04。
+
 ## 2026-12-04 · 会话滚动期间按节点缓存（替代完全虚拟化）
 
 - **改了什么**：`ConversationView` 在用户滚动（`programmaticScroll=false` 的 vvalue 变化）时给消息列子节点开 `cache=true` + `CacheHint.SPEED`，`PauseTransition` 停表 160ms 后全部解除；活动行跳过（挂着流光，缓存会每帧失效）。`docs/UI_DESIGN.md` §4.3 补规格。

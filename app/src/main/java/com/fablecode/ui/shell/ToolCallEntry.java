@@ -4,6 +4,7 @@ import com.fablecode.acp.AcpSessionService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.LogRedactor;
+import com.fablecode.text.AnsiText;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
@@ -119,6 +120,10 @@ final class ToolCallEntry {
     /**
      * 合并一次协议更新；只覆盖本次实际出现的字段。
      *
+     * <p>命令输出常带 ANSI 颜色码与光标控制序列，进入展示模型前统一交给
+     * {@link AnsiText#strip(String)} 清洗；清洗后变空的字段视为「本次没有值」，
+     * 不覆盖已有内容。</p>
+     *
      * @param update 已解析快照
      * @param now    本次更新时间
      */
@@ -127,26 +132,33 @@ final class ToolCallEntry {
         if (startedAt == null) {
             startedAt = now;
         }
-        if (!update.title().isBlank()) {
-            title = update.title();
+        String cleanTitle = AnsiText.strip(update.title());
+        if (!cleanTitle.isBlank()) {
+            title = cleanTitle;
         }
-        if (!update.description().isBlank()) {
-            description = update.description();
+        String cleanDescription = AnsiText.strip(update.description());
+        if (!cleanDescription.isBlank()) {
+            description = cleanDescription;
         }
-        if (!update.name().isBlank()) {
-            name = update.name();
+        String cleanName = AnsiText.strip(update.name());
+        if (!cleanName.isBlank()) {
+            name = cleanName;
         }
-        if (!update.location().isBlank()) {
-            location = update.location();
+        String cleanLocation = AnsiText.strip(update.location());
+        if (!cleanLocation.isBlank()) {
+            location = cleanLocation;
         }
-        if (!update.input().isBlank()) {
-            input = update.input();
+        String cleanInput = AnsiText.strip(update.input());
+        if (!cleanInput.isBlank()) {
+            input = cleanInput;
         }
-        if (!update.output().isBlank()) {
-            output = update.output();
+        String cleanOutput = AnsiText.strip(update.output());
+        if (!cleanOutput.isBlank()) {
+            output = cleanOutput;
         }
-        if (!update.contentLines().isEmpty()) {
-            contentLines = update.contentLines();
+        List<String> cleanLines = AnsiText.stripAll(update.contentLines());
+        if (!cleanLines.isEmpty()) {
+            contentLines = cleanLines;
         }
         if (!update.kind().isBlank()) {
             protocolKind = update.kind();

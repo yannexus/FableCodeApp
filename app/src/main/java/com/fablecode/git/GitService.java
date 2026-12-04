@@ -30,6 +30,12 @@ public final class GitService {
     /** fetch / pull / merge 超时秒数：远端可能很慢，但不能无限挂在后台线程上。 */
     private static final long SYNC_TIMEOUT_SECONDS = 60L;
 
+    /** 单文件 diff 超时秒数：大文件 / 慢仓库比状态查询慢，但也不能无限等。 */
+    private static final long DIFF_TIMEOUT_SECONDS = 10L;
+
+    /** diff 文本上限（字符数）：超出后按行截断，避免把整个大文件塞进节点。 */
+    private static final int MAX_DIFF_CHARS = 400_000;
+
     /** 上游计数段，如 {@code [ahead 1, behind 2]}。 */
     private static final Pattern TRACKING = Pattern.compile("\\[([^\\]]*)]");
 
@@ -55,6 +61,116 @@ public final class GitService {
                 : new GitStatus("", true, List.of(), result.error());
     }
 
+    /**
+     * 读取单个文件「已提交版本 → 工作区」的只读 diff。
+     *
+     * <p>命令固定为 {@code git diff --no-color --no-ext-diff --unified=3 HEAD -- <path>}，
+     * 因此一把能同时看到已暂存与未暂存的改动，不需要三态切换。没有提交历史（HEAD 不存在）的
+     * 仓库降级为 index 与工作区两段 diff 拼接；未跟踪文件由调用方合成「全部新增」。</p>
+     *
+     * @param directory 工作目录
+     * @param path      文件相对路径（{@code /} 分隔）
+     * @return diff 结果；失败时 {@link DiffResult#error()} 非空
+     */
+    public DiffResult readDiff(Path directory, String path) {
+        if (directory == null || path == null || path.isBlank()) {
+            return new DiffResult("", false, false, "");
+        }
+        String relative = path.replace('\\', '/');
+        CommandResult result = runDiff(directory, "HEAD", relative);
+        if (result.error() != null && looksLikeMissingHead(result.error())) {
+            // 首次提交之前没有 HEAD：分别取 index 与工作区，拼成一段可读的 diff。
+            StringBuilder joined = new StringBuilder();
+            CommandResult cached = runDiff(directory, "--cached", relative);
+            if (cached.error() == null && !cached.output().isBlank()) {
+                joined.append(cached.output());
+            }
+            CommandResult worktree = runDiff(directory, null, relative);
+            if (worktree.error() == null && !worktree.output().isBlank()) {
+                if (!joined.isEmpty() && !joined.toString().endsWith("\n")) {
+                    joined.append('\n');
+                }
+                joined.append(worktree.output());
+            }
+            if (joined.isEmpty()) {
+                return worktree.error() == null ? new DiffResult("", false, false, "")
+                        : new DiffResult("", false, false, worktree.error());
+            }
+            result = new CommandResult(joined.toString(), null);
+        }
+        if (result.error() != null) {
+            return new DiffResult("", false, false, result.error());
+        }
+        String text = result.output();
+        boolean binary = text.contains("Binary files ") && text.contains(" differ");
+        boolean truncated = text.length() > MAX_DIFF_CHARS;
+        if (truncated) {
+            int cut = text.lastIndexOf('\n', MAX_DIFF_CHARS);
+            text = text.substring(0, cut > 0 ? cut : MAX_DIFF_CHARS);
+        }
+        return new DiffResult(text, binary, truncated, "");
+    }
+
+    /**
+     * 执行一段 diff 命令。
+     *
+     * @param directory 工作目录
+     * @param revision  {@code HEAD} / {@code --cached}；{@code null} 表示 index ↔ 工作区
+     * @param path      文件相对路径
+     * @return 命令结果
+     */
+    private static CommandResult runDiff(Path directory, String revision, String path) {
+        java.util.List<String> command = new java.util.ArrayList<>(java.util.List.of(
+                "git", "-c", "core.quotePath=false",
+                "diff", "--no-color", "--no-ext-diff", "--unified=3"));
+        if (revision != null) {
+            command.add(revision);
+        }
+        command.add("--");
+        command.add(path);
+        return readCommand(directory, DIFF_TIMEOUT_SECONDS, command.toArray(String[]::new));
+    }
+
+    /**
+     * 错误信息是否表示仓库还没有任何提交。
+     *
+     * @param error git 的 stderr
+     * @return true 表示 HEAD 不存在
+     */
+    private static boolean looksLikeMissingHead(String error) {
+        String lower = error.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("ambiguous argument 'head'")
+                || lower.contains("unknown revision")
+                || lower.contains("bad revision 'head'")
+                || lower.contains("does not have any commits yet");
+    }
+
+    /**
+     * 单文件 diff 结果。
+     *
+     * @param text      unified diff 文本；无改动时为空串
+     * @param binary    是否为二进制文件（git 只输出一行 {@code Binary files ... differ}）
+     * @param truncated 是否因超过上限被截断
+     * @param error     失败原因；成功时为空串
+     */
+    public record DiffResult(String text, boolean binary, boolean truncated, String error) {
+
+        /** 规范字段。 */
+        public DiffResult {
+            text = text == null ? "" : text;
+            error = error == null ? "" : error;
+        }
+
+        /** 读取是否成功。 */
+        public boolean available() {
+            return error.isEmpty();
+        }
+
+        /** 是否没有任何可显示的改动。 */
+        public boolean empty() {
+            return available() && !binary && text.isBlank();
+        }
+    }
     /**
      * 读取本地分支名（排序后返回）。
      *
@@ -511,6 +627,19 @@ public final class GitService {
      * 输出读取同样受超时约束；取消时终止进程并关闭流。
      */
     private static CommandResult readCommand(Path directory, String... command) {
+        return readCommand(directory, TIMEOUT_SECONDS, command);
+    }
+
+    /**
+     * 同时放开 stdout / stderr，按指定超时等待进程结束；超时直接杀掉，避免后台线程挂死。
+     *
+     * @param directory      工作目录
+     * @param timeoutSeconds 超时秒数
+     * @param command        命令与参数
+     * @return 命令结果
+     */
+    private static CommandResult readCommand(Path directory, long timeoutSeconds,
+                                             String... command) {
         Process process = null;
         var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
         try {
@@ -521,11 +650,13 @@ public final class GitService {
             final Process running = process;
             var stdout = readers.submit(() -> running.getInputStream().readAllBytes());
             var stderr = readers.submit(() -> running.getErrorStream().readAllBytes());
-            if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 return new CommandResult("", "git command timed out");
             }
-            String output = new String(stdout.get(TIMEOUT_SECONDS, TimeUnit.SECONDS), StandardCharsets.UTF_8);
-            String error = new String(stderr.get(TIMEOUT_SECONDS, TimeUnit.SECONDS), StandardCharsets.UTF_8).strip();
+            String output = new String(
+                    stdout.get(timeoutSeconds, TimeUnit.SECONDS), StandardCharsets.UTF_8);
+            String error = new String(
+                    stderr.get(timeoutSeconds, TimeUnit.SECONDS), StandardCharsets.UTF_8).strip();
             if (process.exitValue() != 0) {
                 return new CommandResult("", error.isEmpty() ? "git exited with " + process.exitValue() : error);
             }
