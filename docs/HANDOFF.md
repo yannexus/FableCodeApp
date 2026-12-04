@@ -2,25 +2,46 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-02。
+> 本文最后更新：2026-12-04。
 
 ## 1. 当前基线
 
 - 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为本轮
-  `修复选区高亮垂直居中`（2026-12-02，在 `d7ed56f` 之后补完第五轮实现；精确哈希见 `git log -1`）。
+  `状态栏上下文跟随` 修复（2026-12-04，在 `0a3da19` 之后；精确哈希见 `git log -1`）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
   2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
   `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
+  2026-12-04 状态栏修复定向通过：`WorkbenchSettingsStatusTest` 1 项、`WorkbenchGitChromeTest` 17 项、
+  `WorkbenchStatusTaskTest` 2 项、`WorkbenchActivityBarTest` 6 项、`WorkbenchWorkspaceStateTest` 1 项
+  （本轮未复跑全量）。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
   Maven 用 `D:\apache-maven\bin\mvn.cmd`，JDK 用 `D:\jdk-25`，Git 用 `D:\Git\cmd\git.exe`。
 - 设置页字体、滚动条皮肤、会话渲染等改动已进入 `643fe26`；文档整理 / 测试合并 / 文件树单击与右键菜单
   已进入 `95c9e4c`；页签关闭三轮修复已进入 `7e733ee`。`d7ed56f` 提交了 `tab-pressed` 第四轮与选区
-  第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；本轮补完
-  居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
+  第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
+  那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-03）
+## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.13 状态栏左侧上下文跟随（2026-12-04）
+
+- 现象：设置页签内点左栏切分区，底部状态栏仍停在旧分区（例如从 Agents 切到 Logging，仍是
+  `Settings · Agents`）；文件页签的 ` · Modified` 只在打开文件那一刻取值，之后磁盘 / Agent 改动
+  不会更新。
+- 原因：状态栏是推送式 `updateStatus()`，只挂在「页签选中 / 后台任务 / 会话状态」上；设置页内部
+  切分区不改页签，没有回调。文件页签则读 `FilePreview.modified` 快照，而页签标题颜色走实时
+  `gitMarks`，两者不同源。
+- 修复：`SettingsPane` 新增 `setOnPaneChanged`（`showPane` 实际切分区后触发，`Workbench` 注入
+  `updateStatus`）；文件页签的 `Modified` 改为查实时 `gitMarks`；`updateStatus` 补未知页签兜底，
+  工作区扫描失败分支不再直接写死 `No project open`，统一交给上下文函数。未知 / 空分区 id 统一落到
+  About，避免 `nav.select` 抛错或状态栏拿不到显示名。
+- 回归：新增 `WorkbenchSettingsStatusTest`——点击设置导航把状态栏从 Agents 切到 Logging /
+  Appearance / About；把 `setOnPaneChanged` 注入临时注释掉时，该测试报
+  `expected: <Settings · Logging> but was: <Settings · Agents>`。
+- 未覆盖：真窗口点击设置导航、后台任务与设置分区同时变化的文案切换、Agent 改盘后 `Modified`
+  自动出现 / 消失的实机观察。
 
 ### 2.12 浮层滚动条与边框之间的空白带（2026-12-03）
 
@@ -140,6 +161,9 @@
 
 ## 3. 当前未验证 / 风险
 
+- **状态栏跟随未真机走查**：设置页点左栏切分区时状态栏是否即时换文案；开着设置页同时后台跑
+  扫描 / Git 任务，任务结束后是否回到当前分区而不是旧分区；打开文件后在外部改动，` · Modified`
+  是否随 Git 刷新出现 / 消失（需要 Git 自动刷新确实触发）。
 - **真窗口手感未走查**：滚动条拖动、轨道点击、滚轮、窄窗口；页签关闭真实点击（第四轮只做了离屏 /
   事件级验证，需再按一次确认 X 上只有 X 变色）；行内代码选区居中只在离屏 4x 探针 + 事件级测试中
   验证（混排行上下墨迹余量约 2.5 / 2.25px），需真窗口拖选扫一眼；字体平滑在 100 / 125 / 150% 与

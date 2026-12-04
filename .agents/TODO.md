@@ -6,6 +6,26 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · 状态栏左侧上下文跟随
+
+- [x] 定位：`updateStatus()` 只在页签选中 / 后台任务 / 会话状态变化时被调用；设置页左栏切分区不改页签，
+  没有回调，状态栏停在旧分区。文件页签的 ` · Modified` 读 `FilePreview.modified` 快照，与页签标题颜色
+  用的实时 `gitMarks` 不同源，打开后不会更新。
+- [x] 修复：`SettingsPane.setOnPaneChanged`（`showPane` 实际切分区后触发）+ `Workbench` 注入
+  `updateStatus`；文件页签 `Modified` 改查实时 `gitMarks`；`updateStatus` 补未知页签兜底；
+  工作区扫描失败分支改走 `updateStatus`，不再写死 `No project open`。
+- [x] 健壮性：`showPane` 对未知 / 空分区 id 统一落到 About，`paneLabel()` 不会再拿到 null；
+  导航回调不再重复写 `pane` 字段。
+- [x] 回归：新增 `app/.../ui/shell/WorkbenchSettingsStatusTest.java`（点击导航切 Logging / Appearance /
+  About，断言 `Settings · 分区`）；把回调注入注释掉时测试按预期失败
+  （`expected: <Settings · Logging> but was: <Settings · Agents>`）。
+- [x] 文档：`docs/UI_DESIGN.md` 状态栏两行、`docs/HANDOFF.md` §1 / §2.13 / §3、`.mem/DOC-REVISIONS.md`、
+  `.mem/2026-12-04.md`。
+- [x] 定向验证：`WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、`WorkbenchStatusTaskTest` 2、
+  `WorkbenchActivityBarTest` 6、`WorkbenchWorkspaceStateTest` 1，全部通过。
+- [ ] 未覆盖：真窗口点击设置导航；后台任务与设置分区同时变化的文案回退；Agent / 外部改动后
+  ` · Modified` 随 Git 刷新的实机观察；本轮未复跑全量。
+
 ## 2026-12-03 · 浮层滚动条离右边框过远
 
 - [x] 定位：`.f-popover` 自身 5px 内边距 + `ScrollPaneSkin` 把滚动条画在 `ScrollPane` 内边距之外 → 整条滚动条被推进去 5px，滑块再内缩 2px，合计 7px（125% 下约 9 物理像素）。

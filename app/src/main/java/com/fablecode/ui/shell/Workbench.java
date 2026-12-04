@@ -1359,6 +1359,8 @@ public final class Workbench extends StackPane {
           previewMode ? PreviewFixtures.logDirectory() : AppPaths.logsDirectory().toString());
       // 模态弹窗要压暗整个内容区（不是只压暗这张页签），把覆盖层交给设置页
       pane.setModalHost(overlay);
+      // 设置页内部的左栏切分区不改页签，状态栏只能靠这条回调跟随。
+      pane.setOnPaneChanged(this::updateStatus);
       if (!previewMode) {
         // 只有生产路径写盘：预览的 24 个场景必须保持纯展示
         pane.setAgentSaver(this::saveAgentConfig);
@@ -1997,8 +1999,12 @@ public final class Workbench extends StackPane {
         statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_READY));
         return;
       }
+      // Modified 取实时 Git 状态，与页签标题颜色同源；预览自带的 modified 是打开那一刻的快照，
+      // 之后磁盘 / Agent 的改动不会回写，继续用它会让状态栏长期停在旧结论。
+      String path = file.path().replace('\\', '/');
+      boolean modified = !gitMarks.getOrDefault(path, "").isBlank();
       statusBar.setStatus(FStatusBar.Status.READY,
-          detail(file.path(), file.modified() ? I18n.get(I18nKeys.UI_FILE_MODIFIED) : ""));
+          detail(file.path(), modified ? I18n.get(I18nKeys.UI_FILE_MODIFIED) : ""));
       return;
     }
     if ("settings".equals(id)) {
@@ -2007,17 +2013,21 @@ public final class Workbench extends StackPane {
       return;
     }
     SessionTab session = sessionTabs.get(id);
-    if (session != null) {
-      SessionPane pane = session.pane();
-      if (projectRoot == null) {
-        // 便携版首次启动：没有工作区，状态栏不编造 Ready / 分支信息。
-        statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
-        return;
-      }
-      // 分支名不再进状态栏（标题栏已有）；空闲会话只保留空消息提示。
+    if (session == null) {
+      // 页签已选中但登记信息还没就位（或类型未知）：不能保留上一个页签的文案。
       statusBar.setStatus(FStatusBar.Status.READY,
-          pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : I18n.get(I18nKeys.STATUS_READY));
+          I18n.get(projectRoot == null ? I18nKeys.STATUS_NO_PROJECT : I18nKeys.STATUS_READY));
+      return;
     }
+    SessionPane pane = session.pane();
+    if (projectRoot == null) {
+      // 便携版首次启动：没有工作区，状态栏不编造 Ready / 分支信息。
+      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
+      return;
+    }
+    // 分支名不再进状态栏（标题栏已有）；空闲会话只保留空消息提示。
+    statusBar.setStatus(FStatusBar.Status.READY,
+        pane.isEmpty() ? I18n.get(I18nKeys.UI_STATUS_NO_MESSAGES) : I18n.get(I18nKeys.STATUS_READY));
   }
 
   /**
@@ -3575,7 +3585,8 @@ public final class Workbench extends StackPane {
         leftPanel.setContent(panelEmpty(LucideIcon.Glyph.FOLDER,
             I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE), I18n.get(I18nKeys.WORKSPACE_EMPTY_BODY)));
       }
-      statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
+      // 扫描失败不等于「没有打开项目」：当前页签的上下文仍然成立，统一交给 updateStatus 判断。
+      updateStatus();
       return;
     }
     // 空文件夹是有效工作区：files 为空也继续走下面的通用回填，

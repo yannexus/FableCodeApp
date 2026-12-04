@@ -301,6 +301,9 @@ public final class SettingsPane extends HBox {
   /** 程序化切换分区时抑制导航回调。 */
   private boolean syncingNav;
 
+  /** 分区变化回调：状态栏据此跟随当前分区。 */
+  private Runnable onPaneChanged = () -> { };
+
   /**
    * 构造。
    *
@@ -340,7 +343,6 @@ public final class SettingsPane extends HBox {
       if (syncingNav) {
         return;
       }
-      pane = name;
       showPane(name);
     });
     nav.select(PANE_APPEARANCE);
@@ -1802,6 +1804,15 @@ public final class SettingsPane extends HBox {
   }
 
   /**
+   * 分区变化回调（状态栏跟随当前设置的显示名）。
+   *
+   * @param handler 回调；{@code null} 视为空操作
+   */
+  public void setOnPaneChanged(Runnable handler) {
+    onPaneChanged = handler == null ? () -> { } : handler;
+  }
+
+  /**
    * Git 控件变化 → 脏标记（回填期间抑制）。
    */
   private void wireGitDirty() {
@@ -2105,11 +2116,14 @@ public final class SettingsPane extends HBox {
    * @param name 分区 id
    */
   public void showPane(String name) {
-    pane = name;
-    boolean agents = PANE_AGENTS.equals(name);
-    boolean logging = PANE_LOGGING.equals(name);
-    boolean git = PANE_GIT.equals(name);
-    boolean appearance = PANE_APPEARANCE.equals(name);
+    // 未知 / 空 id 统一落到 About：导航里没有对应条目，不能再把它传给 nav.select 或让状态栏拿不到显示名。
+    String next = name == null || nav.item(name) == null ? PANE_ABOUT : name;
+    boolean changed = !next.equals(pane);
+    pane = next;
+    boolean agents = PANE_AGENTS.equals(next);
+    boolean logging = PANE_LOGGING.equals(next);
+    boolean git = PANE_GIT.equals(next);
+    boolean appearance = PANE_APPEARANCE.equals(next);
     boolean about = !agents && !logging && !git && !appearance;
     agentsPage.setVisible(agents);
     agentsPage.setManaged(agents);
@@ -2126,11 +2140,14 @@ public final class SettingsPane extends HBox {
     }
     syncingNav = true;
     try {
-      nav.select(name);
+      nav.select(next);
     } finally {
       syncingNav = false;
     }
     scroll.setVvalue(0);
+    if (changed) {
+      onPaneChanged.run();
+    }
   }
 
   /**
