@@ -6,9 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `c9d158b`
-  「拆分预览场景与设置页排版助手」（2026-12-04）；工作区另有未提交的「大型壳类拆分第二阶段」
-  （设置页五个分区页，见 §2.15）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `0c5e9f8`
+  「拆分设置页五个分区」（2026-12-04）；工作区另有未提交的「大型壳类拆分第三阶段·日志抽屉」
+  （`WorkbenchLogsView`，见 §2.16）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -20,6 +20,9 @@
   `SettingsPaneCommandRunnerTest` 2 项、`WorkbenchSettingsStatusTest` 1 项、
   `WorkbenchGitChromeTest` 17 项、`WorkbenchActivityBarTest` 6 项、`WorkbenchWorkspaceSwitchTest` 3 项、
   `WorkbenchStartupEmptyTest` 1 项、`SessionChromeStatusTest` 2 项、`WorkbenchLogTest` 5 项（合计 43 项）。
+  2026-12-04 日志抽屉拆分定向通过：`WorkbenchLogTest` 5 项、`WorkbenchGitChromeTest` 17 项、
+  `WorkbenchSettingsStatusTest` 1 项、`WorkbenchActivityBarTest` 6 项、`WorkbenchStartupEmptyTest` 1 项、
+  `WorkbenchWorkspaceSwitchTest` 3 项（合计 33 项）。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
   Maven 用 `D:\apache-maven\bin\mvn.cmd`，JDK 用 `D:\jdk-25`，Git 用 `D:\Git\cmd\git.exe`。
 - 设置页字体、滚动条皮肤、会话渲染等改动已进入 `643fe26`；文档整理 / 测试合并 / 文件树单击与右键菜单
@@ -28,6 +31,22 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.16 大型壳类拆分第三阶段：Workbench 日志抽屉（2026-12-04）
+
+- 目标：Logs 抽屉的过滤、实时增量、跟底与行渲染从 `Workbench` 移出；`Workbench` 只留页签挂载、
+  可见性同步和测试钩子。
+- 新增 `WorkbenchLogsView`（588 行）：级别 / 通道过滤、`FPopover` 选项重建、200 行上限、100ms
+  合并窗口、监听器注册 / 注销、预览 fixture 与生产环形缓冲两种数据源、跟底两帧补滚。
+- 接线：`Workbench` 4356 → **3892 行**；`initDrawer` / `fillDrawer` 改为 `logsView.build(...)`，
+  `syncDrawerUi` 改为 `logsView.setVisible(...)`，`close()` 改为 `logsView.close()`；
+  `acceptLogEvent` / `logUiLive` / `pendingLogEventCount` 保留为委托。
+- 行为保持：抽屉收起时实时日志丢弃、不排队；Output 的 stderr 缓冲与 `acceptStderr` /
+  `pendingOutputLineCount` 仍在 `Workbench`，行为未动。
+- 验证：主代码编译通过；6 个定向测试类 33 项全绿；`failed` / `git` 两个场景 1440×900 离屏截图
+  日志抽屉布局与拆分前一致。
+- 未覆盖：真窗口日志滚动 / Follow 交互；只读 / 冲突弹窗无关；高 DPI 缩放；本轮未复跑全量。
+- 后续：Git 操作拆分（右栏 fetch / pull / merge / commit / push、分支切换、回滚 / 删除未跟踪）。
 
 ### 2.15 大型壳类拆分第二阶段：设置页五个分区（2026-12-04）
 

@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · Workbench Logs 抽屉独立成视图
+
+- **改了什么**：`docs/DESIGN.md` 的拆分约定补充第三阶段落点——Logs 的过滤条、级别 / 通道过滤、实时增量节流、跟底、行渲染整体移到 `WorkbenchLogsView`；`Workbench` 只保留抽屉页签挂载、`syncDrawerUi()` 可见性同步和 `WorkbenchLogTest` 使用的三个包内钩子。
+- **为什么**：日志视图有独立的 200 行环形上限、100ms 合并窗口、监听器生命周期和预览 / 生产两套数据源，与工作区的会话 / Git / 文件逻辑没有共享可写状态；留在 `Workbench` 里只会让每次抽屉改动都碰到 4000 行文件。
+- **权衡**：不拆 Output 抽屉——stderr 缓冲与 `SessionController` 生命周期、`scrollToTail` 还有耦合，留到 Git 之后单独处理。`WorkbenchLogsView` 通过 `BooleanSupplier` 判断预览模式，而不是把 `Workbench.preview` 暴露出去；测试钩子继续委托，`WorkbenchLogTest` 不用改。
+- **日期**：2026-12-04。
+
 ## 2026-12-04 · 设置页分区页自持草稿、脏态与页脚
 
 - **改了什么**：`docs/DESIGN.md` 的「大型壳类拆分约定」补充设置页第二批的落点——`SettingsPane` 只保留导航、分区显隐与对外门面；`SettingsLoggingPage` / `SettingsGitPage` / `SettingsAppearancePage` / `SettingsAgentsPage` / `SettingsAboutPage` 各自持有控件、草稿、脏标记、保存 / 回滚，页脚统一用 `SettingsFooter`，排版统一用 `SettingsChrome`。
