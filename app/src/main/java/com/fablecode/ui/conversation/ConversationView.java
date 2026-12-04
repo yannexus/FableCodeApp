@@ -20,6 +20,7 @@ import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.CacheHint;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -130,6 +131,13 @@ public final class ConversationView extends StackPane {
 
   /** 整个消息列共用的一套文本选区。 */
   private final FTextSelection selection;
+
+  /** 滚动停止判定：最后一个 vvalue 变化后 160ms 解除节点缓存。 */
+  private final javafx.animation.PauseTransition scrollCacheIdle =
+      new javafx.animation.PauseTransition(javafx.util.Duration.millis(160));
+
+  /** 当前是否处于「滚动中」的节点缓存态。 */
+  private boolean scrollCaching;
 
   /** 当前审批块节点（滚动定位用）。 */
   private Node approvalNode;
@@ -303,7 +311,13 @@ public final class ConversationView extends StackPane {
     StackPane.setAlignment(jumpShadow, Pos.BOTTOM_RIGHT);
     StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 14, 0));
 
-    scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
+    scroll.vvalueProperty().addListener((obs, oldValue, value) -> {
+      if (!programmaticScroll) {
+        cacheWhileScrolling();
+      }
+      onScroll();
+    });
+    scrollCacheIdle.setOnFinished(event -> releaseScrollCache());
     // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
       if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
@@ -447,6 +461,41 @@ public final class ConversationView extends StackPane {
   /** 当前是否处于自动跟底（同包滚动回归验证用）。 */
   boolean isFollowingBottom() {
     return following;
+  }
+
+  /**
+   * 滚动期间给消息节点开位图缓存，停止滚动 160ms 后解除。
+   *
+   * <p>会话列是一个普通 {@code VBox}，滚动时每个可见节点都要重新栅格化文字；按节点开
+   * {@link CacheHint#SPEED} 后，滚动帧只是在移动已有纹理。活动行不参与：它上面挂着流光，
+   * 每帧改 {@code textFill} 会让缓存持续失效，反而更慢。</p>
+   */
+  private void cacheWhileScrolling() {
+    if (!scrollCaching) {
+      scrollCaching = true;
+    }
+    for (Node node : thread.getChildren()) {
+      if (node == activityRow || !node.isVisible() || node.isCache()) {
+        continue;
+      }
+      node.setCache(true);
+      node.setCacheHint(CacheHint.SPEED);
+    }
+    scrollCacheIdle.playFromStart();
+  }
+
+  /** 停止滚动后恢复清晰渲染（高 DPI 下缓存纹理可能发虚）。 */
+  private void releaseScrollCache() {
+    if (!scrollCaching) {
+      return;
+    }
+    scrollCaching = false;
+    for (Node node : thread.getChildren()) {
+      if (node.isCache()) {
+        node.setCache(false);
+        node.setCacheHint(CacheHint.DEFAULT);
+      }
+    }
   }
 
   /**

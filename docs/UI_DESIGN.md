@@ -387,6 +387,9 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 - 空态包含短标题、一句原因和最多一个主行动；标题与限宽正文（含折行）逐行居中；错误态说明影响、恢复动作和技术详情入口。
 - 避免每条通知都弹模态框。权限审批在对话流内就地呈现；只有破坏性操作和未保存更改使用阻断式确认。
 - **浮层文字必须真正走 LCD 平滑（2026-12-03）**：`FPopover` 的滚动视口不得开 `cache`。`ScrollPane` 默认皮肤会给 `.viewport` 打开缓存，内容先画进一张带 alpha 的离屏纹理再合成，而 Prism 在离屏纹理上不做 LCD 子像素平滑——即使全局 `* { -fx-font-smoothing-type: lcd }` 已经生效，菜单文字仍会退化成灰阶、看起来发虚（125% / 150% 缩放下尤其明显）。实测（同一字体，屏幕抓取文字像素的通道差）：视口缓存开启 `avgSpread ≈ 11.8 / maxSpread ≈ 14`，关掉后 `≈ 38.4 / 97`，与浮层外的普通 `Label` 一致。`FPopover` 在皮肤替换与显示时统一调 `uncacheViewport()`（`setCache(false)` + `CacheHint.DEFAULT`），代价只是浮层内容重绘，内容小、全是文字，可以接受；`PopoverTextSmoothingTest` 守住这条。
+- **面板滚动视口默认不缓存（2026-12-04）**：`FScrollPane` 在皮肤创建或替换后把 `.viewport` 的 `cache` 关掉（`setCache(false)` + `CacheHint.DEFAULT`），不再沿用 `ScrollPaneSkin` 的 `viewRect.setCache(true)`。缓存纹理的失效粒度是**整个视口**：文件树 hover 只改一行 255×28 的底色，也会让整张视口纹理失效并重画全部节点。实测（i5-10400 + Intel UHD 630 + 单通道 8GB，1920×1080@100%）：文件树 hover 单帧 15ms / 212 节点 → 7ms；会话滚动平均帧 25.6ms → 20.5ms，超过 33ms 的帧 15/102 → 0/114，`CacheFilter rebuilding` 归零。副作用是视口内文字改走窗口级 LCD 子像素平滑（更清晰），与上一条浮层结论一致。页签横向条与会话队列这两个原生 `ScrollPane` 也调 `FScrollPane.disableViewportCache(...)`，保证全框架滚动容器行为统一。
+- **会话滚动期间按节点缓存（2026-12-04）**：会话列滚动时给消息节点开 `cache=true` + `CacheHint.SPEED`，停止滚动 160ms 后解除。会话列是普通 `VBox`，滚动帧原本要重新栅格化每个可见节点的文字；开缓存后滚动帧只是移动已有纹理。活动行不参与（它挂着流光，每帧改 `textFill` 会让缓存持续失效）。解除后恢复清晰渲染，避免高 DPI 下文字长期使用缓存纹理发虚。
+- **文字流光按约 30fps 刷新（2026-12-04）**：FTextShimmer 每刷新一次就要给文字换一个 	extFill，等于让文字重新栅格化；60fps 下光栅化开销翻倍，而 1.2s 扫光在 30fps 已经足够平滑。改为 AnimationTimer 按 33ms 节流推进进度（同一格内的重复回调直接丢弃），观感不变、文字重栅格化减半。
 
 ## 5. 项目、文件树与会话导航
 
@@ -577,6 +580,8 @@ Agent 提问不是权限审批：它要求用户为若干字段作答，Agent �
 ### 9.1 设置容器
 
 在中央工作区打开 Settings，使用左侧简短分类导航 + 右侧内容；回到聊天不销毁会话。分类提供 Agents、Logging、Git、About；只展示已实现能力。页面标题、说明、内容、保存区层级固定。未保存时显示 Unsaved changes，离开/重载/关闭先确认，默认不丢弃。
+
+**只有当前分区进场景（2026-12-04）**：五个分区页的对象都构造好（调用方随时可以回填值、草稿与状态都不丢），但内容宿主只挂当前分区。首次打开设置页时若把五页全部挂上，一次 CSS Pass 要 200ms+（Appearance 枚举系统字体、Agents 建表）；改为按分区挂载后，CSS 只算当前页，切分区时再换页。
 
 ### 9.2 Agent 列表与编辑
 

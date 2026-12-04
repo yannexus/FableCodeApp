@@ -4,6 +4,29 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · 会话滚动期间按节点缓存（替代完全虚拟化）
+
+- **改了什么**：`ConversationView` 在用户滚动（`programmaticScroll=false` 的 vvalue 变化）时给消息列子节点开 `cache=true` + `CacheHint.SPEED`，`PauseTransition` 停表 160ms 后全部解除；活动行跳过（挂着流光，缓存会每帧失效）。`docs/UI_DESIGN.md` §4.3 补规格。
+- **为什么**：会话列是普通 `VBox`，滚动帧要重新栅格化每个可见节点的文字；这是性能分析里「会话区不做虚拟化」的放大器。完全虚拟化需要重做索引式节点管理与跨消息选区模型（`FTextSelection` 依赖全部消息在场景里），风险与工期都不成比例；按节点缓存以极小改动拿到滚动帧的主要收益。
+- **权衡**：滚动期间文字使用缓存纹理，125% / 150% 下快速滚动可能瞬时发虚，停手 160ms 即恢复清晰；节点对象仍全部存在（内存不降），只省滚动期的栅格化与绘制。
+- **未验证**：真窗口长会话滚动与三档缩放的发虚程度；每帧耗时未复测（预期改善但本轮未测）；未复跑全量。
+- **日期**：2026-12-04。
+## 2026-12-04 · 流光 30fps + 设置页只挂当前分区
+
+- **改了什么**：`FTextShimmer` 由 `Timeline`（每帧推进）改为 `AnimationTimer` 按 33ms 节流推进（同一格内的重复回调直接丢弃），`isRunning()` 改读自有运行标志；`SettingsPane` 的内容宿主只挂当前分区页（五个分区对象仍全部构造，回填与草稿不丢），`showPane` 用换页代替五页同时 `visible=false`。`docs/UI_DESIGN.md` §4.3 / §9.1 补规格。
+- **为什么**：性能分析里点名的两个放大器——① 流光每帧给文字换 `textFill`，等于每帧重新栅格化文字（60fps 下翻倍）；② 设置页首次打开一次性挂五页，单次 CSS Pass 230ms（Appearance 枚举系统字体、Agents 建表）。本机 UHD 630 上这两项都在可感知区间。
+- **权衡**：流光 30fps 与 60fps 的观感差别在 1.2s 软扫光上几乎不可见，换来文字重栅格化减半；设置页按分区挂载后，未显示分区的节点不参与 CSS / 布局，代价是切分区要多一次换页（可忽略）。
+- **未验证**：真窗口流光观感（30fps 是否有顿挫）；设置页首次打开的实测耗时（预计大幅下降但本轮未测）；未复跑全量。
+- **日期**：2026-12-04。
+
+## 2026-12-04 · 面板滚动视口默认关闭缓存
+
+- **改了什么**：`FScrollPane` 在皮肤创建 / 替换后把 `.viewport` 设为 `cache=false` + `CacheHint.DEFAULT`；新增 `FScrollPane.disableViewportCache(ScrollPane)`，页签横向条（`FTabBar`）与会话队列（`SessionPane.queueScroll`）两个原生 `ScrollPane` 也接入。`docs/UI_DESIGN.md` §4.3 与 `docs/DESIGN.md` §8.1 补规格。
+- **为什么**：JavaFX `ScrollPaneSkin` 默认 `viewRect.setCache(true)`，缓存失效粒度是整个视口。文件树 hover 只改一行，也会重建整张视口纹理并重画全部节点；本机 UHD 630 + 单通道内存实测单帧 15ms、滚动平均 25.6ms 且 15% 的帧超过 33ms，直接表现为鼠标反馈慢半拍。
+- **权衡**：关闭后 hover 单帧降到 7ms，滚动平均 20.5ms、超 33ms 帧降为 0，`CacheFilter rebuilding` 归零；代价是视口内文字改走窗口级 LCD 子像素平滑（更清晰，但文字栅格化略重），以及极少数「整块视口被祖先动画复用纹理」的场景失去缓存收益——本应用没有这种场景。未保留按面板开关，避免同类问题在别的容器复发。
+- **未验证**：真窗口长文本滚动 / 高 DPI 三档缩放手感；独显机器与 macOS / Linux 的对比；本轮未复跑全量。
+- **日期**：2026-12-04。
+
 ## 2026-12-04 · Workbench Git 写操作独立成控制器
 
 - **改了什么**：`docs/DESIGN.md` 的拆分约定补充 Git 落点——分支切换、fetch / pull / merge / commit / push、回滚 / 删除未跟踪移到 `WorkbenchGitActions`；`Workbench` 只保留工具按钮、面板 / 覆盖层 / 任务中心等宿主能力，以及 `branchSwitching()` 门禁。

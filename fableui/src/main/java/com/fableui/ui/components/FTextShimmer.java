@@ -4,11 +4,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import javafx.animation.Animation;
-import javafx.animation.Interpolator;
-import javafx.animation.KeyFrame;
-import javafx.animation.KeyValue;
-import javafx.animation.Timeline;
+import javafx.animation.AnimationTimer;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.Point2D;
@@ -24,8 +20,8 @@ import javafx.util.Duration;
  *
  * <p>不引入第二种颜色：高光由原文字色向白（深色底）或向黑（浅色底）偏移
  * {@link FMotion#SHIFT} 得到，两侧底带反向偏移同一幅度，观感是“亮 → 暗 → 亮”的流光。
- * 每帧把进度换算成一个移动的 {@link LinearGradient} 写进 {@code textFill}；只在节点
- * 处于场景中且可见时播放，停止时还原原始填充色。</p>
+* 按约 30fps 把进度换算成一个移动的 {@link LinearGradient} 写进 {@code textFill}（更快的刷新只会
+ * 让文字重新栅格化更多次）；只在节点处于场景中且可见时播放，停止时还原原始填充色。</p>
  *
  * <p>为什么不用 CSS 覆盖：{@code -fx-text-fill} 会在每次样式重算时把代码设的值冲掉，
  * 而动画每帧重设一次，因此这里允许 CSS 与动画交替，视觉上只可能在悬停那一帧闪回底色。</p>
@@ -34,6 +30,17 @@ public final class FTextShimmer {
 
   /** 一次流光周期。 */
   private static final Duration PERIOD = Duration.millis(1200);
+
+  /** 周期长度（纳秒），给 AnimationTimer 换算进度用。 */
+  private static final long PERIOD_NANOS = 1_200_000_000L;
+
+  /**
+   * 流光刷新间隔（纳秒，约 30fps）。
+   *
+   * <p>每刷新一次都要给文字换一个 {@code textFill}，等于让文字重新栅格化一遍；
+   * 60fps 下光栅化开销翻倍，而 1.2s 扫光的观感在 30fps 已经足够平滑。</p>
+   */
+  private static final long STEP_NANOS = 33_000_000L;
 
   /** 统一模式在未入场景时估算目标间距用的兜底间隔（与 {@code f-status-row-body} 的 6px 间距一致）。 */
   private static final double UNIFIED_GAP = 6;
@@ -50,8 +57,27 @@ public final class FTextShimmer {
   /** 流光进度 0..1。 */
   private final DoubleProperty progress = new SimpleDoubleProperty();
 
-  /** 循环时间线。 */
-  private final Timeline timeline;
+  /** 本次运行的起点；负数表示尚未取到（下次 handle 时重置）。 */
+  private long startNanos = -1;
+
+  /** 上一次真正推进过的格子，用来丢弃同一格内的重复回调。 */
+  private long lastStep = Long.MIN_VALUE;
+
+  /** 驱动进度：按 {@link #STEP_NANOS} 节流推进，避免每帧重染文字。 */
+  private final AnimationTimer timer = new AnimationTimer() {
+    @Override
+    public void handle(long now) {
+      if (startNanos < 0) {
+        startNanos = now;
+      }
+      long step = now / STEP_NANOS;
+      if (step == lastStep) {
+        return;
+      }
+      lastStep = step;
+      progress.set(((now - startNanos) % PERIOD_NANOS) / (double) PERIOD_NANOS);
+    }
+  };
 
   /** 激活前的填充色（停止时还原）。 */
   private final Map<Labeled, Paint> originals = new IdentityHashMap<>();
@@ -62,6 +88,9 @@ public final class FTextShimmer {
 
   /** 是否处于活动状态（还需场景与可见性满足才会播放）。 */
   private boolean active;
+
+  /** 进度推进是否在跑（替代 Timeline 的运行态，供 {@link #isRunning()} 与统一模式布局监听使用）。 */
+  private boolean running;
 
   /**
    * 构造。
@@ -91,10 +120,6 @@ public final class FTextShimmer {
   private FTextShimmer(boolean unified, Labeled... targets) {
     this.unified = unified;
     this.targets = new ArrayList<>(List.of(targets));
-    timeline = new Timeline(
-        new KeyFrame(Duration.ZERO, new KeyValue(progress, 0, Interpolator.LINEAR)),
-        new KeyFrame(PERIOD, new KeyValue(progress, 1, Interpolator.LINEAR)));
-    timeline.setCycleCount(Animation.INDEFINITE);
     progress.addListener((obs, oldValue, newValue) -> apply());
     for (Labeled target : this.targets) {
       target.sceneProperty().addListener((obs, oldScene, newScene) -> sync());
@@ -105,7 +130,7 @@ public final class FTextShimmer {
       // 某一帧的渐变截图上（名称被压在暗端，悬停触发一次样式重算才“变亮”）。
       if (unified) {
         target.layoutXProperty().addListener((obs, oldValue, newValue) -> {
-          if (timeline.getStatus() == Animation.Status.RUNNING) {
+          if (running) {
             apply();
           }
         });
@@ -141,7 +166,7 @@ public final class FTextShimmer {
    * @return true 表示正在播放
    */
   public boolean isRunning() {
-    return timeline.getStatus() == Animation.Status.RUNNING;
+    return running;
   }
 
   /**
@@ -158,11 +183,17 @@ public final class FTextShimmer {
     boolean should = active && targets.stream()
         .anyMatch(target -> target.getScene() != null && target.isVisible());
     if (should) {
-      if (timeline.getStatus() != Animation.Status.RUNNING) {
-        timeline.play();
+      if (!running) {
+        startNanos = -1;
+        lastStep = Long.MIN_VALUE;
+        timer.start();
+        running = true;
       }
     } else {
-      timeline.stop();
+      if (running) {
+        timer.stop();
+        running = false;
+      }
       restoreOriginals();
     }
   }

@@ -16,6 +16,7 @@ import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FFileChip;
 import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextShimmer;
@@ -585,6 +586,8 @@ public final class SessionPane extends VBox {
     queueScroll.setMinHeight(QUEUE_ROW_HEIGHT);
     queueScroll.setPrefHeight(QUEUE_ROW_HEIGHT);
     queueScroll.setMaxHeight(QUEUE_ROW_HEIGHT * QUEUE_VISIBLE_ROWS);
+    // 队列行的悬停 / 增删同样不该重建整块视口缓存。
+    FScrollPane.disableViewportCache(queueScroll);
 
     queuePanel.getChildren().addAll(queueHeader, queueScroll);
   }

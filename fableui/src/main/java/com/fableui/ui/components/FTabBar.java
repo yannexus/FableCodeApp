@@ -206,6 +206,8 @@ public final class FTabBar extends Region {
     scroll.setPannable(false);
     scroll.setFocusTraversable(false);
     scroll.getStyleClass().add("f-tab-bar-scroll");
+    // 页签悬停 / 选中只改页签自身，不应让整条横向视口的缓存失效。
+    FScrollPane.disableViewportCache(scroll);
 
     tools.getStyleClass().add("f-tab-bar-tools");
     tools.setAlignment(Pos.CENTER);

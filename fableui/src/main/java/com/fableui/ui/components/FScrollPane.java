@@ -1,5 +1,7 @@
 package com.fableui.ui.components;
 
+import java.util.Objects;
+import javafx.scene.CacheHint;
 import javafx.scene.Node;
 import javafx.scene.control.ScrollPane;
 
@@ -8,8 +10,16 @@ import javafx.scene.control.ScrollPane;
  *
  * <p>
  * JavaFX 原生 {@link ScrollPane} 的滚动条是 Modena 皮肤，放进深色界面会露出一圈浅灰轨道。
- * 这里只做三件事：挂 {@code f-scroll-pane} 样式类、按内容方向给默认的拉伸策略、
- * 让 CSS 统一接管滚动条外观。**布局算法仍由 JavaFX 负责**，不重写。
+ * 这里负责：挂 {@code f-scroll-pane} 样式类、按内容方向给默认的拉伸策略、
+ * 让 CSS 统一接管滚动条外观，以及关掉皮肤默认的视口缓存。
+ * **布局算法仍由 JavaFX 负责**，不重写。
+ * </p>
+ *
+ * <p>
+ * {@code ScrollPaneSkin} 默认给 {@code .viewport} 开 {@code cache}，界面里任何一个小改动
+ * （行 hover、光标、追加一行）都会让整张视口纹理失效并重画全部节点。核显机器上这一步
+ * 足以吃掉一帧，鼠标反馈会慢半拍。{@link #disableViewportCache(ScrollPane)} 把缓存交给
+ * 脏区绘制；皮肤替换后会自动再关一次。
  * </p>
  *
  * <pre>{@code
@@ -40,6 +50,41 @@ public class FScrollPane extends ScrollPane {
     setFitToHeight(false);
     setHbarPolicy(ScrollBarPolicy.AS_NEEDED);
     setVbarPolicy(ScrollBarPolicy.AS_NEEDED);
+    disableViewportCache(this);
+  }
+
+  /**
+   * 关闭滚动容器的视口缓存，改为按脏区直接绘制。
+   *
+   * <p>
+   * {@code ScrollPaneSkin} 在构造时执行 {@code viewRect.setCache(true)}，缓存的是整个
+   * 视口位图。视口内只要有一行 hover 或一个光标变化，整张纹理就会失效并重画全部节点；
+   * 在 UHD 630 这类核显上，文件树一次行 hover 就要 15ms，刚好错过 60Hz 的一帧预算。
+   * 关掉后只重画实际变化的区域，同时视口内文字恢复窗口级 LCD 子像素平滑。皮肤被替换
+   * （主题或 {@code -fx-skin} 变化）时会重新创建视口，所以监听 {@code skinProperty}
+   * 再关一次。
+   * </p>
+   *
+   * <p>
+   * 这是框架级行为，面板应统一使用 {@link FScrollPane}；少数必须保留原生
+   * {@code ScrollPane} 的地方（页签横向条、会话队列）显式调用本方法接入。
+   * </p>
+   *
+   * @param scrollPane 目标滚动容器
+   */
+  public static void disableViewportCache(ScrollPane scrollPane) {
+    Objects.requireNonNull(scrollPane, "scrollPane");
+    scrollPane.skinProperty().addListener((obs, oldSkin, newSkin) -> applyUncachedViewport(scrollPane));
+    applyUncachedViewport(scrollPane);
+  }
+
+  /** 把当前皮肤里的视口缓存关掉；皮肤还没创建时由监听器稍后补上。 */
+  private static void applyUncachedViewport(ScrollPane scrollPane) {
+    // 皮肤替换时旧视口可能尚未移除，lookupAll 保证新旧节点都命中。
+    for (Node viewport : scrollPane.lookupAll(".viewport")) {
+      viewport.setCache(false);
+      viewport.setCacheHint(CacheHint.DEFAULT);
+    }
   }
 
   /**

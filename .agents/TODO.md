@@ -6,6 +6,24 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · 性能放大器：流光 30fps + 设置页只挂当前分区
+
+- [x] 流光：`fableui/.../FTextShimmer.java` 由 `Timeline` 改为 `AnimationTimer`，按 `STEP_NANOS=33ms` 节流推进；`running` 标志替代 `timeline.getStatus()`，统一模式 `layoutX` 监听改读它；`startNanos` / `lastStep` 提到外层、重播时重置。
+- [x] 设置页：`app/.../ui/shell/SettingsPane.java` 新增私有 `content` 与 `pageFor(name)`，`showPane` 只挂当前分区（五页对象仍全部构造，回填 / 草稿不变）。
+- [x] 测试：新增 `SettingsPanePaneAttachmentTest` 1（只挂一页 / 切页换节点 / 切回复用同一页）；`FTextShimmerTest` 6、`FTabBarClosePressTest` 7、`CssIntegrityTest` 4、`SettingsPagesTest` 6、`WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、`WorkbenchActivityBarTest` 6、`SessionChromeStatusTest` 2，合计 50 项全绿。
+- [ ] 真机走查：扫光 30fps 是否有顿挫；设置页首次打开耗时（预计明显下降，未实测）；100 / 125 / 150% 与浅色主题。
+- [x] 会话滚动按节点缓存（替代完全虚拟化）：`app/.../ui/conversation/ConversationView.java` 新增 `scrollCacheIdle`（160ms）与 `scrollCaching`，用户滚动时给消息列子节点开 `cache=true` + `CacheHint.SPEED`，停手后全部解除；活动行跳过（挂着流光）。新增 `ConversationScrollCacheTest` 1 项；定向 138 项全绿。
+- [ ] 真机走查：长会话快速滚动的文字发虚程度（125% / 150%），停手后是否立即恢复清晰。
+- [ ] **未做：会话区完全虚拟化**。需先写设计：①索引式节点管理改窗口化；②跨消息选区偏移模型或降级范围；③流式 / 工具段尾部钉住；④历史回放渐进渲染；⑤`Jump to latest` 偏移。收益主要是长会话内存 / 布局。
+## 2026-12-04 · 面板滚动视口关闭缓存（性能）
+
+- [x] 设计先行：`docs/UI_DESIGN.md` §4.3「面板滚动视口默认不缓存」、`docs/DESIGN.md` §8.1「滚动容器渲染」、`.mem/DOC-REVISIONS.md` 留档（含实测数据与权衡）。
+- [x] 框架：`fableui/.../FScrollPane.java` 新增 `disableViewportCache(ScrollPane)`（`cache=false` + `CacheHint.DEFAULT`，监听 `skinProperty` 在皮肤替换后重关），构造器直接调用。
+- [x] 原生 ScrollPane 接入：`fableui/.../FTabBar.java` 的 `scroll`、`app/.../SessionPane.java` 的 `queueScroll`。
+- [x] 测试：新增 `fableui/src/test/java/com/fableui/ui/components/FScrollPaneViewportCacheTest.java` 3 项（首次建皮肤 / 皮肤替换 / 原生接入均不得缓存）；连同 `PopoverTextSmoothingTest` 1、`FTabBarClosePressTest` 7、`FTabBarPressedStyleTest` 3、`CssIntegrityTest` 4、`UiFrameworkBoundaryTest` 2，合计 20 项全绿；主代码编译通过。
+- [ ] 真机走查：文件树 hover、会话长文本滚动、页签横向滚动、会话队列的跟手程度；100 / 125 / 150% 与浅色主题下文字观感；家里独显机器对比。
+- [ ] 后续：若某些面板仍需整视口位图（例如祖先动画复用纹理），不要在面板级开口子，先确认场景再议。
+
 ## 2026-12-04 · 大型壳类拆分（第三阶段续：Workbench Git 写操作）
 
 - [x] 新增 `WorkbenchGitActions`（626 行）：分支切换、fetch / pull / merge / commit / push、回滚 /

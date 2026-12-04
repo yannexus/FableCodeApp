@@ -47,6 +47,15 @@ public final class SettingsPane extends HBox {
   /** 内容滚动。 */
   private final FScrollPane scroll = new FScrollPane();
 
+  /**
+   * 当前分区的内容宿主。
+   *
+   * <p>只挂当前分区：五个分区页的对象都构造好（调用方随时可以回填值），但只有当前页
+   * 进入场景，CSS 只算当前页。首次打开设置页时若把五页全部挂上，一次 CSS Pass 要 200ms+
+   * ——那是本机掉帧的来源之一。</p>
+   */
+  private final VBox content = new VBox();
+
   /** Agents 分区页。 */
   private final SettingsAgentsPage agentsPage;
 
@@ -122,7 +131,6 @@ public final class SettingsPane extends HBox {
     gitPage = new SettingsGitPage();
     aboutPage = new SettingsAboutPage(configPath, logPath);
 
-    VBox content = new VBox(appearancePage, agentsPage, loggingPage, gitPage, aboutPage);
     content.getStyleClass().add("fx-settings-body");
     VBox wrap = new VBox(content);
     wrap.getStyleClass().add("fx-settings-content-wrap");
@@ -348,21 +356,9 @@ public final class SettingsPane extends HBox {
     String next = name == null || nav.item(name) == null ? PANE_ABOUT : name;
     boolean changed = !next.equals(pane);
     pane = next;
-    boolean agents = PANE_AGENTS.equals(next);
-    boolean logging = PANE_LOGGING.equals(next);
-    boolean git = PANE_GIT.equals(next);
     boolean appearance = PANE_APPEARANCE.equals(next);
-    boolean about = !agents && !logging && !git && !appearance;
-    agentsPage.setVisible(agents);
-    agentsPage.setManaged(agents);
-    appearancePage.setVisible(appearance);
-    appearancePage.setManaged(appearance);
-    loggingPage.setVisible(logging);
-    loggingPage.setManaged(logging);
-    gitPage.setVisible(git);
-    gitPage.setManaged(git);
-    aboutPage.setVisible(about);
-    aboutPage.setManaged(about);
+    // 只挂当前分区：其余分区的对象保留（草稿、回填值都在），但不进场景、不参与 CSS。
+    content.getChildren().setAll(pageFor(next));
     if (appearance) {
       appearancePage.onShown();
     }
@@ -376,6 +372,22 @@ public final class SettingsPane extends HBox {
     if (changed) {
       onPaneChanged.run();
     }
+  }
+
+  /**
+   * 分区 id → 分区页。
+   *
+   * @param name 分区 id（已归一化）
+   * @return 分区页
+   */
+  private javafx.scene.Node pageFor(String name) {
+    return switch (name) {
+      case PANE_APPEARANCE -> appearancePage;
+      case PANE_LOGGING -> loggingPage;
+      case PANE_GIT -> gitPage;
+      case PANE_ABOUT -> aboutPage;
+      default -> agentsPage;
+    };
   }
 
   /**

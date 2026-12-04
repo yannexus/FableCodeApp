@@ -6,9 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `56d3e80`
-  「拆分 Workbench 日志抽屉」（2026-12-04）；工作区另有未提交的「大型壳类拆分第三阶段·Git 写操作」
-  （`WorkbenchGitActions`，见 §2.17）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `901054f`
+  「拆分 Workbench Git 写操作」（2026-12-04），领先 `origin/master` 5 个提交（未 push）；
+  工作区另有未提交的「面板滚动视口关闭缓存」（性能，见 §2.18）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -34,6 +34,31 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.19 性能放大器：流光 30fps + 设置页只挂当前分区（2026-12-04）
+
+- 流光：`FTextShimmer` 改用 `AnimationTimer` 按 33ms 节流推进（同格重复回调丢弃），文字重栅格化从 60 次/秒降到约 30 次/秒；运行态改由 `running` 标志表达。
+- 设置页：`SettingsPane` 只把当前分区挂进内容宿主（五页对象仍全部构造，回填 / 草稿语义不变），首次打开的 CSS Pass 不再覆盖五页。
+- 验证：`FTextShimmerTest` 6、`FTabBarClosePressTest` 7、`CssIntegrityTest` 4、新增 `SettingsPanePaneAttachmentTest` 1、`SettingsPagesTest` 6、`WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、`WorkbenchActivityBarTest` 6、`SessionChromeStatusTest` 2，合计 50 项全绿。
+- 未覆盖：真窗口流光观感；设置页首次打开实测耗时；未复跑全量。
+- 会话滚动：`ConversationView` 在用户滚动时给消息节点开 `cache=true` + `CacheHint.SPEED`，停手 160ms 后解除（活动行跳过——它挂着流光，缓存会每帧失效）；新增 `ConversationScrollCacheTest`，定向 138 项全绿。
+- **未做：会话区完全虚拟化**（已用上面的「滚动期间按节点缓存」替代）。真要做得同时重做消息列的索引式节点管理、跨消息选区偏移模型（`FTextSelection` 依赖“全部消息都在场景里”）、流式 / 工具段尾部钉住、历史回放渐进渲染与 Jump to latest 偏移——收益主要是长会话内存 / 布局，帧率改善不如缓存类改动直接。
+
+### 2.18 面板滚动视口关闭缓存（性能，2026-12-04）
+
+- 目标：无独显机器（UHD 630 + 单通道内存）上鼠标 hover / 滚动不跟手。
+- 根因：`ScrollPaneSkin` 默认 `viewRect.setCache(true)`，缓存粒度是整个视口位图；视口内一行
+  hover 也会让整张纹理失效并重画全部节点（文件树实测单帧 15ms / 212 节点）。
+- 改动：`FScrollPane` 新增 `disableViewportCache(ScrollPane)`（`cache=false` + `CacheHint.DEFAULT`，
+  监听 `skinProperty` 以便皮肤替换后重关），构造器直接调用；原生 `ScrollPane` 两处接入——
+  `FTabBar.scroll`（页签横向条）、`SessionPane.queueScroll`（会话队列）。
+- 效果：hover 单帧 15ms → 7ms；会话滚动平均 25.6ms → 20.5ms，>33ms 帧 15/102 → 0/114，
+  `CacheFilter rebuilding` 归零。副作用：视口内文字改走窗口级 LCD 子像素平滑。
+- 验证：新增 `FScrollPaneViewportCacheTest` 3 项；连同 `PopoverTextSmoothingTest` 1、
+  `FTabBarClosePressTest` 7、`FTabBarPressedStyleTest` 3、`CssIntegrityTest` 4、
+  `UiFrameworkBoundaryTest` 2，合计 20 项全绿；主代码编译通过。
+- 未覆盖：真窗口长文本滚动 / 三档缩放手感、独显与 macOS / Linux 对比、未复跑全量。
+- 规格：`docs/UI_DESIGN.md` §4.3、`docs/DESIGN.md` §8.1、`.mem/DOC-REVISIONS.md`。
 
 ### 2.17 大型壳类拆分第三阶段续：Workbench Git 写操作（2026-12-04）
 
@@ -243,6 +268,10 @@
 
 ## 3. 当前未验证 / 风险
 
+- **流光 30fps 与设置页按分区挂载未真机验收**（2026-12-04）：扫光是否有顿挫；设置页首次打开是否明显变快；未复跑全量。
+- **滚动视口缓存关闭的手感未真机验收**（2026-12-04）：文件树 hover、会话长文本滚动、页签横向条、
+  会话队列四个位置在真窗口的跟手程度；100 / 125 / 150% 缩放下文字是否因改走窗口级 LCD 平滑而变粗；
+  独显机器（家里电脑）与 macOS / Linux 上的对比；本轮未复跑全量。
 - **状态栏跟随未真机走查**：设置页点左栏切分区时状态栏是否即时换文案；开着设置页同时后台跑
   扫描 / Git 任务，任务结束后是否回到当前分区而不是旧分区；打开文件后在外部改动，` · Modified`
   是否随 Git 刷新出现 / 消失（需要 Git 自动刷新确实触发）。
@@ -265,7 +294,9 @@
 
 ## 4. 下一步
 
-1. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
+1. 真窗口验收滚动视口缓存关闭后的手感：文件树 hover、会话长文本滚动、页签横向滚动、会话队列；
+   100 / 125 / 150% 与浅色主题下文字观感；家里独显机器对比。
+2. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
    确认蓝底上下留白一致。再走滚动条、Manage agents、字体平滑；确认轨道点击语义。
 2. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
 3. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
@@ -280,5 +311,5 @@
 - 排查：`docs/HARD-BUGS.md`（HB-001–HB-087）。
 - 当前待办：`.agents/TODO.md`；历史待办：`.agents/archive/TODO-2026-11.md`。
 - 决策：`.mem/DOC-REVISIONS.md`；2026-11 历史：`.mem/archive/DOC-REVISIONS-2026-11.md`。
-- 每日流水：`.mem/2026-12-01.md`、`.mem/2026-12-02.md`。
+- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-04.md`。
 
