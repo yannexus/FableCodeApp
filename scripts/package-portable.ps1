@@ -48,6 +48,7 @@ $Jdk = if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\jpackag
 $Jpackage = Join-Path $Jdk 'bin\jpackage.exe'
 $Jlink = Join-Path $Jdk 'bin\jlink.exe'
 $Jar = Join-Path $RepoRoot "app\target\fablecode-$Version.jar"
+$AppIcon = Join-Path $RepoRoot 'app\src\main\resources\com\fablecode\ui\brand\fablecode.ico'
 $InDir = Join-Path $RepoRoot 'target\package'
 $RuntimeDir = Join-Path $RepoRoot 'target\runtime'
 $Dist = Join-Path $RepoRoot 'dist'
@@ -85,6 +86,7 @@ try {
 } finally { Pop-Location }
 
 if (-not (Test-Path $Jar)) { throw "缺应用 jar：$Jar" }
+if (-not (Test-Path $AppIcon)) { throw "缺应用图标：$AppIcon" }
 Copy-Item $Jar $InDir -Force
 
 # 1) jlink：只保留应用实际用到的 JDK 模块；JavaFX 仍由 classpath 提供。
@@ -125,6 +127,7 @@ Show-PackStep 'jpackage 生成 app-image'
   --input $InDir `
   --main-jar (Split-Path $Jar -Leaf) `
   --main-class com.fablecode.App `
+  --icon $AppIcon `
   --dest $Dist `
   @RuntimeImageArg `
   @JavaOptions

@@ -77,7 +77,7 @@
 |---|---|---|
 | 默认窗口 | 1440 × 900 | 尽量不超过当前屏幕可用工作区；小屏按可用工作区启动 |
 | 支持的最小逻辑客户区 | 960 × 640 | 高 DPI 屏幕不足时最大化并收起辅助区域，不强制窗口溢出屏幕 |
-| 标题栏 / 状态栏 | 40 / 24 | 标题栏承载项目打开/切换 + 窗口控制；不计操作系统外框；窗口控制只出现一次，与项目切换控件保持间隔防误触 |
+| 标题栏 / 状态栏 | 40 / 24 | 标题栏承载应用图标、项目打开/切换 + 窗口控制；不计操作系统外框；窗口控制只出现一次，与项目切换控件保持间隔防误触 |
 | 左右活动栏 | 各 44（与主窗 / 子窗关闭按钮同宽） | 图标 16、按钮盒 32，点击区 ≥32 仍满足；不可被压窄；选中态＝对应侧面板当前展开，面板收起时必须同步熄灭 |
 
 **活动栏与关闭按钮同宽（2026-11-16 决策）**：主窗口与子窗口的标题栏关闭按钮统一 **44**（取消子窗口 46 例外），左右活动栏宽度也定为 **44**。宽度真源是 token `-fx-fableui-title-button-width`：tokens.css 用 `-fx-fableui-activity-width: -fx-fableui-title-button-width` 把活动栏宽度派生自同一条 token，Java 侧 `FActivityBar.BAR_WIDTH` / `ITEM_WIDTH` 与 `Workbench.maxPanelWidth` 的 `88 = 2 × 44` 都跟随它（原为 `2 × 48`），不再各写一遍。
@@ -752,6 +752,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 所有 UI 图标统一使用 **Lucide**，不引入其他图标库；必须来自 Lucide 官方实际资源，不手绘近似 SVG、不用 emoji 或字符代替。图标清单记录图标名、Lucide 版本/commit、来源路径与许可证（ISC），保留分发所需声明。git 相关图标（含分支条和右侧 Git 入口）使用 Lucide 的 `git-branch`。图标加载、缩放、描边颜色与主题适配统一封装，离线可用；SVG 渲染能力需核对 FableUI 真实 API 后决定，不能臆造字符串图标 API。
 
 活动栏图标 16（按钮盒 32），描边风格一致；命中区大于图形本身。左侧 folder、message-square/settings，右侧 git-branch 等名称以 Lucide 官方目录为准；没有能力的工具不预置图标。
+
+**应用品牌图标**是唯一的非 Lucide 图标资产，源文件为 `design/brand/fablecode-f-italic.svg`，不得用文字或 emoji 代替。窗口 / 任务栏 / 托盘 / 打包使用由它渲染的多档 PNG 与 ICO；标题栏内的 16px 品牌标记必须用同一份 SVG 画成矢量节点（`AppIcon.brandMark`），不能用位图 `ImageView`——在 125% / 150% 等非整数 DPI 下位图会被插值放大而发糊。
 
 **唯一例外：标题栏三枚系统按钮**（最小化 / 最大化-还原 / 关闭，`FTitleBarButton`）。它们是自绘标题栏的一部分，几何与 Windows 原生按钮同构：18 栅格、1px 描边、方头方角（`M4 9 H14` / `M4 4 H14 V14 H4 Z` / `M3 7 H11 V15 H3 Z M7 3 H15 V11` / `M4 4 L14 14 M14 4 L4 14`）。原型 sprite 里的 `#i-win-min / #i-win-max / #i-win-restore / #i-win-close` 与这几个路径**逐字一致**，且 `.btn-win svg` 显式写 `stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter`，不让 `.ic` 的 1.75/round 盖掉。
 

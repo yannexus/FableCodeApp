@@ -5,6 +5,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
+import com.fablecode.ui.brand.AppIcon;
 import com.fablecode.ui.font.FontCatalog;
 import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.FxWindow;
@@ -130,6 +131,8 @@ public final class FxApp extends Application {
     FxTestMode.setOffscreen(!shot.isBlank());
 
     FxWindow window = FxWindow.attach(stage);
+    // 必须在 show 之前挂：任务栏 / Alt+Tab 会缓存第一次拿到的窗口图标。
+    stage.getIcons().setAll(AppIcon.windowImages());
     window.title(I18n.get(I18nKeys.APP_NAME));
 
     // 尺寸要在 show 之前设：EXTENDED 下 setWidth/setHeight 是**含边框**的窗口尺寸，

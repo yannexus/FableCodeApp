@@ -38,6 +38,7 @@ import com.fableui.ui.components.FTabItem;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
+import com.fablecode.ui.brand.AppIcon;
 import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.notify.DesktopNotifier;
@@ -1951,7 +1952,11 @@ public final class Workbench extends StackPane {
     projectPopover.attach(project, FPopover.Placement.BELOW).onBeforeShow(this::rebuildProjectMenu);
 
     FFlex box = FFlex.row().gap(12).align(FFlex.Align.CENTER);
-    box.add(project, branchSwitcher);
+    // 品牌图标放最左：EXTENDED 标题栏没有系统图标位，这里就是窗口的身份标记。
+    // 用矢量标记而不是 16px 位图：非整数 DPI 下位图会被插值放大，边缘发糊。
+    Node brand = AppIcon.brandMark(16);
+    brand.getStyleClass().add("fx-title-brand");
+    box.add(brand, project, branchSwitcher);
     box.getStyleClass().add("fx-title-content");
     return box;
   }

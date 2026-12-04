@@ -2,21 +2,16 @@ package com.fablecode.ui.notify;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.brand.AppIcon;
 import com.fableui.ui.components.FNotice;
 import com.fableui.ui.components.FNoticeCenter;
 import java.awt.AWTException;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics2D;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
-import java.awt.RenderingHints;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.image.BufferedImage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javafx.application.Platform;
@@ -35,12 +30,6 @@ import javafx.application.Platform;
  * </p>
  */
 public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
-
-    /** 托盘图标尺寸：32 在 100%–200% 缩放下都够清晰，Windows 会自行缩放。 */
-    private static final int ICON_SIZE = 32;
-
-    /** 托盘图标底色，与主题主色一致。 */
-    private static final Color ACCENT = new Color(0x7B, 0x7F, 0xF6);
 
     /** 托盘气泡异步出口。 */
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
@@ -151,7 +140,7 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
                 return false;
             }
             SystemTray systemTray = SystemTray.getSystemTray();
-            TrayIcon icon = new TrayIcon(createIcon(), I18n.get(I18nKeys.APP_NAME));
+            TrayIcon icon = new TrayIcon(AppIcon.trayImage(), I18n.get(I18nKeys.APP_NAME));
             icon.setImageAutoSize(true);
             icon.setToolTip(I18n.get(I18nKeys.APP_NAME));
             // 点气泡（部分平台）与双击图标都走 ActionListener；单击再补一个鼠标监听，
@@ -236,34 +225,5 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
             case WARNING -> TrayIcon.MessageType.WARNING;
             case INFO, SUCCESS -> TrayIcon.MessageType.INFO;
         };
-    }
-
-    /**
-     * 生成托盘图标：圆角主色底 + 白色 F。
-     *
-     * <p>应用没有内置位图图标，这里用几何图形生成，避免为托盘单独增加图片资源。</p>
-     *
-     * @return 图标
-     */
-    private static BufferedImage createIcon() {
-        BufferedImage image = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setColor(ACCENT);
-            g.fillRoundRect(1, 1, ICON_SIZE - 2, ICON_SIZE - 2, 8, 8);
-            g.setColor(Color.WHITE);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
-            FontMetrics metrics = g.getFontMetrics();
-            String mark = "F";
-            int x = (ICON_SIZE - metrics.stringWidth(mark)) / 2;
-            int y = (ICON_SIZE - metrics.getHeight()) / 2 + metrics.getAscent();
-            g.drawString(mark, x, y);
-        } finally {
-            g.dispose();
-        }
-        return image;
     }
 }
