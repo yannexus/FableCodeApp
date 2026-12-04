@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · 大型壳类按职责分阶段拆，不为行数拆单一机制类
+
+- **改了什么**：`docs/DESIGN.md` 架构约定新增「大型壳类拆分约定」——`Workbench` / `SettingsPane` / `SessionPane` / `SessionController` / `AcpSessionService` 按职责分阶段拆；`FTabBar` / `FPopover` / `FTextSelection` 这类单一机制类不再拆。第一阶段已落地：预览场景解析移到 `PreviewScene`（`Workbench` 4546 → 4356 行），设置页静态排版助手移到 `SettingsChrome`（`SettingsPane` 2300 → 2213 行）。
+- **为什么**：五个壳类各自承担 5 类以上互不相干的状态与流程，改一处要跨几百行找关联；但行数本身不是拆分理由——单机制类拆开只会增加跳转成本，且容易破坏封装与测试。
+- **权衡**：拆分不改变任何公开 / 包内 API，测试使用的 `Workbench` 钩子继续保留；每阶段只做「纯搬运」或「一个完整职责」，该阶段的定向测试与离屏截图通过后，下一阶段才动行为更复杂的保存 / 脏标记 / ACP 时序代码。`PreviewScene` 复用 `Workbench` 的面板 / 抽屉 id 常量（包内可见），避免预览层自造一套标识。
+- **日期**：2026-12-04。
+
 ## 2026-12-04 · 状态栏上下文必须由当前页签与页签内部状态推导
 
 - **改了什么**：`docs/UI_DESIGN.md` 状态栏两处——设置页签显示 `Settings · 当前分区` 且**在设置页左栏切分区时立即同步**（不依赖页签重新选中）；文件页签的 ` · Modified` 取实时 Git 状态，与页签标题颜色同源，不再用打开文件那一刻的 `FilePreview.modified` 快照。

@@ -94,11 +94,11 @@ import javafx.stage.DirectoryChooser;
  */
 public final class Workbench extends StackPane {
 
-  /** 左面板：工作区。 */
-  private static final String PANEL_WORKSPACE = "workspace";
+  /** 左面板：工作区（预览场景解析也要用，包内可见）。 */
+  static final String PANEL_WORKSPACE = "workspace";
 
-  /** 左面板：会话列表。 */
-  private static final String PANEL_SESSIONS = "sessions";
+  /** 左面板：会话列表（预览场景解析也要用，包内可见）。 */
+  static final String PANEL_SESSIONS = "sessions";
 
   /** 右面板：源码管理。 */
   private static final String PANEL_GIT = "git";
@@ -106,11 +106,11 @@ public final class Workbench extends StackPane {
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
 
-  /** 抽屉页签 id：输出。 */
-  private static final String DRAWER_OUTPUT = "output";
+  /** 抽屉页签 id：输出（预览场景解析也要用，包内可见）。 */
+  static final String DRAWER_OUTPUT = "output";
 
-  /** 抽屉页签 id：日志。 */
-  private static final String DRAWER_LOGS = "logs";
+  /** 抽屉页签 id：日志（预览场景解析也要用，包内可见）。 */
+  static final String DRAWER_LOGS = "logs";
 
   /** 状态栏按钮选中类。 */
   private static final String ON = "on";
@@ -2829,7 +2829,7 @@ public final class Workbench extends StackPane {
     projectName.setText(PREVIEW_PROJECT_NAME);
     // 预览不接系统托盘：离屏截图 / 演示场景不应在操作系统里留下气泡。
     noticeCenter.setDesktopSink(null);
-    SceneSpec spec = SceneSpec.of(preview);
+    PreviewScene spec = PreviewScene.of(preview);
     applyGitMarks(spec.git());
     showLeftPanel(spec.left());
     if (spec.leftEmptyWorkspace()) {
@@ -4353,194 +4353,4 @@ public final class Workbench extends StackPane {
     return FIcon.of(glyph, style);
   }
 
-  /**
-   * 预览场景声明。
-   */
-  private record SceneSpec(String sessionTitle, List<com.fablecode.ui.conversation.ConversationItem> items,
-                           SessionState state, String left, boolean leftEmptyWorkspace,
-                           boolean leftEmptySessions, boolean right, String drawer,
-                           boolean settings, String settingsPane, String agentsState,
-                           String mode, WorkbenchModel.GitSnapshot git,
-                           List<String> files, String activeFile, int jump,
-                           String branchError) {
-
-    /**
-     * 解析场景名。
-     */
-    static SceneSpec of(String name) {
-      String title = "Refactor cancel flow";
-      String left = PANEL_WORKSPACE;
-      boolean emptyWorkspace = false;
-      boolean emptySessions = false;
-      boolean right = false;
-      String drawer = null;
-      boolean settings = false;
-      String settingsPane = SettingsPane.PANE_AGENTS;
-      String agentsState = "normal";
-      String mode = "build";
-      var git = PreviewFixtures.gitChanges();
-      List<String> files = List.of();
-      String activeFile = null;
-      int jump = 0;
-      String branchError = "";
-
-      List<com.fablecode.ui.conversation.ConversationItem> items =
-          PreviewFixtures.standard();
-      SessionState state = SessionState.IDLE;
-
-      switch (name) {
-        case "empty" -> {
-          title = I18n.get(I18nKeys.SESSIONS_NEW);
-          items = PreviewFixtures.empty();
-        }
-        case "no-project" -> {
-          title = I18n.get(I18nKeys.SESSIONS_NEW);
-          items = PreviewFixtures.empty();
-          emptyWorkspace = true;
-        }
-        case "no-sessions" -> {
-          title = I18n.get(I18nKeys.SESSIONS_NEW);
-          items = PreviewFixtures.empty();
-          left = PANEL_SESSIONS;
-          emptySessions = true;
-        }
-        case "long" -> {
-          title = "Permission round-trip";
-          items = PreviewFixtures.longThread();
-        }
-        case "running" -> {
-          items = PreviewFixtures.running();
-          state = SessionState.RUNNING;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "activity-thinking" -> {
-          items = PreviewFixtures.running();
-          state = SessionState.RUNNING;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "activity-waiting", "activity-responding" -> {
-          items = PreviewFixtures.running();
-          state = SessionState.RUNNING;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "jump" -> {
-          items = PreviewFixtures.longThread();
-          state = SessionState.RUNNING;
-          drawer = DRAWER_OUTPUT;
-          jump = 2;
-        }
-        case "permission" -> {
-          items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("standard"));
-          state = SessionState.WAITING;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "permission-custom" -> {
-          items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("custom"));
-          state = SessionState.WAITING;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "permission-none" -> {
-          items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("none"));
-          state = SessionState.WAITING;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "question" -> {
-          items = PreviewFixtures.question();
-          state = SessionState.WAITING_QUESTION;
-          drawer = DRAWER_OUTPUT;
-        }
-        case "mode-build" -> mode = "build";
-        case "mode-plan" -> mode = "plan";
-        case "failed" -> {
-          items = PreviewFixtures.failed();
-          state = SessionState.FAILED;
-          drawer = DRAWER_LOGS;
-        }
-        case "notes" -> items = PreviewFixtures.notes();
-        case "git" -> {
-          right = true;
-          drawer = DRAWER_LOGS;
-        }
-        case "git-clean" -> {
-          right = true;
-          git = PreviewFixtures.gitClean();
-        }
-        case "git-norepo" -> {
-          right = true;
-          git = PreviewFixtures.gitNoRepo();
-        }
-        case "branch-error" -> branchError = I18n.get(
-            I18nKeys.UI_CHAT_NOTE_BRANCH_SWITCH_FAILED, "release/0.1",
-            I18n.get(I18nKeys.UI_GIT_SWITCH_CHANGED));
-        case "tabs" -> {
-          files = List.of(
-              "src/main/java/com/fablecode/acp/AcpClient.java",
-              "src/main/java/com/fablecode/ui/ChatPanel.java",
-              "src/main/resources/i18n/messages_en.properties");
-          activeFile = "src/main/java/com/fablecode/acp/AcpClient.java";
-        }
-        case "settings" -> {
-          settings = true;
-        }
-        case "settings-agents" -> {
-          // preview-ui.ps1 用 settings-agents 指 Agents 分区；与原型场景名保持一致。
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-        }
-        case "settings-logging" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_LOGGING;
-        }
-        case "settings-git" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_GIT;
-        }
-        case "settings-appearance" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_APPEARANCE;
-        }
-        case "settings-about" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_ABOUT;
-        }
-        case "settings-readonly" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-          agentsState = "readonly";
-        }
-        case "settings-dirty" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-          agentsState = "dirty";
-        }
-        case "settings-invalid" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-          agentsState = "invalid";
-        }
-        case "settings-empty" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-          agentsState = "empty";
-        }
-        case "settings-check-ok" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-          agentsState = "check-ok";
-        }
-        case "settings-check-fail" -> {
-          settings = true;
-          settingsPane = SettingsPane.PANE_AGENTS;
-          agentsState = "check-fail";
-        }
-        case "drawer" -> drawer = DRAWER_OUTPUT;
-        default -> {
-          // standard 及其它未知值都落在标准会话
-        }
-      }
-      return new SceneSpec(title, items, state, left, emptyWorkspace, emptySessions, right,
-          drawer, settings, settingsPane, agentsState, mode, git, files, activeFile,
-          jump, branchError);
-    }
-  }
 }

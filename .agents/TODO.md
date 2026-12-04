@@ -6,6 +6,30 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · 大型壳类拆分（第一阶段）
+
+- [x] 基线（含空行）：`Workbench` 4546、`SettingsPane` 2300、`SessionPane` 2489、`SessionController` 2230、
+  `AcpSessionService` 2735。`Measure-Object -Line` 会少算空行，别用它报数。
+- [x] 约定：按职责分阶段拆；`FTabBar` / `FPopover` / `FTextSelection` 这类单一机制类不拆；测试使用的包内钩子
+  保留为委托门面。已写入 `docs/DESIGN.md` 与 `.mem/DOC-REVISIONS.md`。
+- [x] 第一阶段（纯搬运）：
+  - `PreviewScene`：把 `Workbench` 内嵌的 `SceneSpec` + 场景名解析（约 190 行）移到包内 record；
+    预览场景仍复用 `Workbench.PANEL_*` / `DRAWER_*` 常量，不自造 id。`Workbench` 4546 → 4356。
+  - `SettingsChrome`：把 `heading` / `configRow` / `section` / `setRow` / `unit` / `mini` 六个静态排版助手
+    移到包内工具类，五个分区页统一调用。`SettingsPane` 2300 → 2213。
+- [x] 验证：主代码编译通过；定向 `WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、
+  `WorkbenchActivityBarTest` 6、`WorkbenchWorkspaceSwitchTest` 3、`WorkbenchStartupEmptyTest` 1、
+  `WorkbenchLogTest` 5、`SettingsPaneCommandRunnerTest` 2、`SessionChromeStatusTest` 2、
+  `WorkbenchSessionSelectionTest` 3、`WorkbenchTabBarVisibilityTest` 1、`WorkbenchWorkspaceStateTest` 1、
+  `WorkbenchStatusTaskTest` 2，全部通过。`settings-appearance` 离屏截图无布局变化。
+- [ ] 第二阶段：拆 `SettingsPane` 的五个分区页（先 Logging / Git / About，再 Agents / Appearance），
+  需要补页面级回归；`foot()` 的保存 / 脏标记接线要跟着页走。
+- [ ] 第三阶段：拆 `Workbench` 的日志抽屉与 Git 操作（保留 `WorkbenchLogTest` 使用的钩子为委托）。
+- [ ] 第四阶段：拆 `SessionPane` 输入器 / 附件、`SessionController` 事件泵 / 工具模型 / 快照。
+- [ ] 最后：`AcpSessionService` 的选择 / 权限 / 提问 / 工具映射（高风险，需真实 ACP 冒烟）。
+- [ ] 未覆盖：本轮未跑全量；未做真窗口逐场景截图；`PreviewScene` 目前只被 `Workbench` 使用，
+  后续可把 `applyScene` 一并抽出（需要 host 接口）。
+
 ## 2026-12-04 · 状态栏左侧上下文跟随
 
 - [x] 定位：`updateStatus()` 只在页签选中 / 后台任务 / 会话状态变化时被调用；设置页左栏切分区不改页签，

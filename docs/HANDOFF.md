@@ -6,8 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为本轮
-  `状态栏上下文跟随` 修复（2026-12-04，在 `0a3da19` 之后；精确哈希见 `git log -1`）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为
+  `状态栏上下文跟随` 修复（2026-12-04，在 `0a3da19` 之后；精确哈希见 `git log -1`）；工作区另有
+  未提交的「大型壳类拆分第一阶段」（`PreviewScene` / `SettingsChrome`，见 §2.14）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -24,6 +25,19 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.14 大型壳类拆分第一阶段（2026-12-04）
+
+- 背景：`Workbench` 4546、`SettingsPane` 2300、`SessionPane` 2489、`SessionController` 2230、
+  `AcpSessionService` 2735（含空行）。约定见 `docs/DESIGN.md`「大型壳类拆分约定」：按职责拆多职责壳类，
+  不拆单一机制类，测试钩子保留为委托门面。
+- 第一阶段（纯搬运，不改行为）：预览场景解析移到 `PreviewScene`（`Workbench` 4546 → 4356）；
+  `heading` / `configRow` / `section` / `setRow` / `unit` / `mini` 六个排版助手移到 `SettingsChrome`
+  （`SettingsPane` 2300 → 2213）。`PreviewScene` 复用 `Workbench` 的面板 / 抽屉 id，避免两套标识。
+- 验证：主代码编译通过；12 个定向测试类 44 项全绿（清单见 `.agents/TODO.md`）；
+  `settings-appearance` 离屏截图无布局变化。
+- 后续：设置页五分区 → Workbench 日志 / Git → `SessionPane` / `SessionController` →
+  `AcpSessionService`（最后做，高风险）。
 
 ### 2.13 状态栏左侧上下文跟随（2026-12-04）
 
@@ -187,8 +201,10 @@
    确认蓝底上下留白一致。再走滚动条、Manage agents、字体平滑；确认轨道点击语义。
 2. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
 3. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
-   本轮已完成选区高亮居中，离屏证据见 HB-087。
-4. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
+   选区高亮居中的离屏证据见 HB-087。
+4. 巨类拆分下一阶段：`SettingsPane` 五个分区页（先 Logging / Git / About；`foot()` 的保存 / 脏标记
+   与各页状态耦合，要连同状态一起搬）。
+5. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 
 ## 5. 常用入口
 

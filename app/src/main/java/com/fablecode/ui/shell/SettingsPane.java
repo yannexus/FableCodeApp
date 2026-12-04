@@ -361,12 +361,12 @@ public final class SettingsPane extends HBox {
     page.setPrefWidth(840);
     page.setMaxWidth(840);
 
-    reloadButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
+    reloadButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
     reloadButton.setOnAction(event -> reloadFromDisk());
-    Node configCard = configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge, reloadButton, openConfig);
+    Node configCard = SettingsChrome.configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge, reloadButton, openConfig);
     VBox.setMargin(configCard, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().addAll(
-        heading(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_TITLE), I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DESC)),
+        SettingsChrome.heading(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_TITLE), I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DESC)),
         configCard);
 
     readonlyBanner.getStyleClass().add("fx-readonly-banner");
@@ -403,13 +403,13 @@ public final class SettingsPane extends HBox {
     applyConfig(config);
 
     agentToolbar.getStyleClass().add("fx-settings-toolbar");
-    FButton addButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_ADD));
+    FButton addButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_ADD));
     addButton.setOnAction(event -> addAgent());
-    FButton editButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_EDIT));
+    FButton editButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_EDIT));
     editButton.setOnAction(event -> editAgent());
-    FButton deleteButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE));
+    FButton deleteButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_DELETE));
     deleteButton.setOnAction(event -> deleteAgent());
-    FButton defaultButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SET_DEFAULT));
+    FButton defaultButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_SET_DEFAULT));
     defaultButton.setOnAction(event -> {
       Agent row = agentTable.selectedItem();
       if (row == null) {
@@ -418,7 +418,7 @@ public final class SettingsPane extends HBox {
         selectDefault(row.id());
       }
     });
-    FButton checkButton = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK));
+    FButton checkButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_CHECK));
     checkButton.setOnAction(event -> checkSelectedCommand());
     agentToolbar.getChildren().addAll(addButton, editButton, deleteButton, defaultButton, checkButton);
     page.getChildren().add(agentToolbar);
@@ -452,22 +452,22 @@ public final class SettingsPane extends HBox {
    * 不经过任何 shell。</p>
    */
   private void buildCommandRunnerSection(VBox page) {
-    VBox section = section(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_SECTION));
+    VBox section = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_SECTION));
 
     commandRunnerField = new FTextField("").mono();
     commandRunnerField.setEditable(false);
     commandRunnerField.setPrefWidth(300);
     commandRunnerField.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_DEFAULT));
 
-    FButton browse = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_BROWSE));
+    FButton browse = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_BROWSE));
     browse.setOnAction(event -> chooseCommandRunner());
-    FButton clear = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_CLEAR));
+    FButton clear = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_CLEAR));
     clear.setOnAction(event -> stageCommandRunner(""));
 
     FFlex control = FFlex.row().gap(6).align(FFlex.Align.CENTER);
     control.add(commandRunnerField, browse, clear);
 
-    section.getChildren().add(setRow(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER),
+    section.getChildren().add(SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER),
         I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RUNNER_DESC), control, true, true));
 
     commandRunnerError = new Label();
@@ -904,14 +904,14 @@ public final class SettingsPane extends HBox {
     page.setPrefWidth(840);
     page.setMaxWidth(840);
 
-    page.getChildren().add(heading(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_TITLE),
+    page.getChildren().add(SettingsChrome.heading(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_TITLE),
         I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_DESC)));
 
     allFamilies = new ArrayList<>();
     allFamilies.add(DEFAULT_FAMILY);
     allFamilies.addAll(FontCatalog.families());
 
-    VBox text = section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SECTION_FONTS));
+    VBox text = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SECTION_FONTS));
     fontFilter = new FTextField();
     fontFilter.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH));
     fontFilter.setMaxWidth(320);
@@ -930,25 +930,25 @@ public final class SettingsPane extends HBox {
     bodyFont.select(defaultFamily);
     monoFont.select(defaultFamily);
     text.getChildren().addAll(
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH),
             I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SEARCH_DESC), fontFilter, true, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_FONT),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_FONT),
             I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_FONT_DESC), bodyFont, false, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_SIZE),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_SIZE),
             I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_BODY_SIZE_DESC),
             sizeControl(bodySize, AppSettings.Fonts.MIN_BODY_SIZE,
                 AppSettings.Fonts.MAX_BODY_SIZE), false, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_FONT),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_FONT),
             I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_FONT_DESC), monoFont, false, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_SIZE),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_SIZE),
             I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC),
             sizeControl(monoSize, AppSettings.Fonts.MIN_MONO_SIZE,
                 AppSettings.Fonts.MAX_MONO_SIZE), false, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING),
             I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SMOOTHING_DESC), smoothing, false, true));
     page.getChildren().add(text);
 
-    VBox previewSection = section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PREVIEW));
+    VBox previewSection = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PREVIEW));
     Label previewDesc = new Label(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PREVIEW_DESC));
     previewDesc.getStyleClass().add("fx-settings-desc");
     previewDesc.setWrapText(true);
@@ -1023,9 +1023,9 @@ public final class SettingsPane extends HBox {
 
   /** 字号控件：减 / 输入 / 加 / 单位。 */
   private FFlex sizeControl(FTextField field, double min, double max) {
-    FButton minus = mini("\u2212");
+    FButton minus = SettingsChrome.mini("\u2212");
     minus.setOnAction(event -> nudgeSize(field, -0.5, min, max));
-    FButton plus = mini("+");
+    FButton plus = SettingsChrome.mini("+");
     plus.setOnAction(event -> nudgeSize(field, 0.5, min, max));
     minus.setMinWidth(44);
     minus.setPrefWidth(44);
@@ -1033,7 +1033,7 @@ public final class SettingsPane extends HBox {
     plus.setPrefWidth(44);
     FFlex box = FFlex.row().gap(4).align(FFlex.Align.CENTER);
     box.add(minus, field, plus,
-        unit(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PX)));
+        SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_PX)));
     return box;
   }
 
@@ -1301,10 +1301,10 @@ public final class SettingsPane extends HBox {
     page.setPrefWidth(840);
     page.setMaxWidth(840);
 
-    page.getChildren().add(heading(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_TITLE),
+    page.getChildren().add(SettingsChrome.heading(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_TITLE),
         I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DESC)));
 
-    VBox now = section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_NOW));
+    VBox now = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_NOW));
     loggingLevel = new FSegmentedControl(
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_ERROR),
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_WARN),
@@ -1315,15 +1315,15 @@ public final class SettingsPane extends HBox {
         I18n.get(I18nKeys.UI_SETTINGS_LOG_LEVEL_DEBUG));
     loggingBuffer = new FTextField("2000").mono();
     now.getChildren().addAll(
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LEVEL),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LEVEL),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LEVEL_DESC), loggingLevel, true, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ACP_LEVEL),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ACP_LEVEL),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ACP_LEVEL_DESC), loggingAcpLevel, false, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_BUFFER),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_BUFFER),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_BUFFER_DESC), loggingBuffer, false, true));
     page.getChildren().add(now);
 
-    VBox next = section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_RESTART));
+    VBox next = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_RESTART));
     loggingPayload = new FSwitch();
     loggingContent = new FSwitch();
     loggingDays = new FTextField("14").mono();
@@ -1331,26 +1331,26 @@ public final class SettingsPane extends HBox {
     loggingSize = new FTextField("20").mono();
     loggingSize.setMaxWidth(64);
     FFlex rotation = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    rotation.add(unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), loggingDays,
-        unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DAYS)), loggingSize,
-        unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
+    rotation.add(SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), loggingDays,
+        SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DAYS)), loggingSize,
+        SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
     next.getChildren().addAll(
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL_DESC), loggingPayload, true, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT_DESC), loggingContent, false, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION_DESC), rotation, false, true));
     page.getChildren().add(next);
     wireLoggingDirty();
 
     FBadge muted = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER), FBadge.Variant.USER);
-    FButton copyLog = mini(I18n.get(I18nKeys.UI_COMMON_COPY_PATH));
+    FButton copyLog = SettingsChrome.mini(I18n.get(I18nKeys.UI_COMMON_COPY_PATH));
     copyLog.setOnAction(event -> com.fablecode.ui.components.FileActions.copy(logPath));
-    FButton openLog = mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN));
+    FButton openLog = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN));
     openLog.setOnAction(event -> com.fablecode.ui.components.FileActions.reveal(logPath));
     openLog.setDisable(!com.fablecode.ui.components.FileActions.canReveal());
-    Node logConfig = configRow(LucideIcon.Glyph.FOLDER, logPath, muted, copyLog, openLog);
+    Node logConfig = SettingsChrome.configRow(LucideIcon.Glyph.FOLDER, logPath, muted, copyLog, openLog);
     VBox.setMargin(logConfig, new javafx.geometry.Insets(16, 0, 0, 0));
     page.getChildren().add(logConfig);
 
@@ -1380,27 +1380,27 @@ public final class SettingsPane extends HBox {
     page.setPrefWidth(840);
     page.setMaxWidth(840);
 
-    page.getChildren().add(heading(I18n.get(I18nKeys.UI_SETTINGS_GIT_TITLE),
+    page.getChildren().add(SettingsChrome.heading(I18n.get(I18nKeys.UI_SETTINGS_GIT_TITLE),
         I18n.get(I18nKeys.UI_SETTINGS_GIT_DESC)));
 
-    VBox refresh = section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_REFRESH));
+    VBox refresh = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_REFRESH));
     gitEnabled = new FSwitch();
     gitInterval = new FTextField(Integer.toString(AppSettings.Git.DEFAULT_REFRESH_SECONDS)).mono();
     gitInterval.setMaxWidth(64);
     FFlex interval = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    interval.add(gitInterval, unit(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECONDS)));
+    interval.add(gitInterval, SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECONDS)));
     // 自动刷新关闭时间隔没有意义，直接禁用，避免误以为仍在定时扫描。
     gitInterval.disableProperty().bind(gitEnabled.selectedProperty().not());
     refresh.getChildren().addAll(
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED),
             I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED_DESC), gitEnabled, true, false),
-        setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL),
             I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL_DESC), interval, false, true));
     page.getChildren().add(refresh);
 
-    VBox switching = section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_SWITCH));
+    VBox switching = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_SWITCH));
     gitAllowSwitch = new FSwitch();
-    switching.getChildren().add(setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ALLOW_SWITCH),
+    switching.getChildren().add(SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ALLOW_SWITCH),
         I18n.get(I18nKeys.UI_SETTINGS_GIT_ALLOW_SWITCH_DESC), gitAllowSwitch, true, true));
     page.getChildren().add(switching);
 
@@ -1420,7 +1420,7 @@ public final class SettingsPane extends HBox {
     page.getStyleClass().add("fx-settings-inner");
     page.setPrefWidth(840);
     page.setMaxWidth(840);
-    page.getChildren().add(heading(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_TITLE),
+    page.getChildren().add(SettingsChrome.heading(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_TITLE),
         I18n.get(I18nKeys.UI_SETTINGS_ABOUT_DESC)));
 
     FKeyValueList facts = new FKeyValueList();
@@ -1439,7 +1439,7 @@ public final class SettingsPane extends HBox {
         I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LANGUAGE_VALUE));
     page.getChildren().add(facts);
 
-    VBox licenses = section(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LICENSES));
+    VBox licenses = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_LICENSES));
     FKeyValueList list = new FKeyValueList();
     list.add("Lucide", "Icons \u00b7 ISC");
     list.add("JetBrains Mono", "1.0.3 \u00b7 Apache-2.0");
@@ -2021,93 +2021,6 @@ public final class SettingsPane extends HBox {
     if (!writable) {
       setAgentsState("readonly");
     }
-  }
-
-
-  /**
-   * 分区标题 + 说明。
-   */
-  private static Node heading(String title, String description) {
-    Label titleLabel = new Label(title);
-    titleLabel.getStyleClass().add("fx-settings-title");
-    Label desc = new Label(description);
-    desc.getStyleClass().add("fx-settings-desc");
-    desc.setWrapText(true);
-    VBox box = new VBox(4, titleLabel, desc);
-    return box;
-  }
-
-  /**
-   * 配置行：图标 + 路径 + 徽标 + 动作。
-   */
-  private static Node configRow(LucideIcon.Glyph glyph, String path, Node badge, Node... actions) {
-    Label pathLabel = new Label(path);
-    pathLabel.getStyleClass().add("fx-config-path");
-    pathLabel.setMaxWidth(Double.MAX_VALUE);
-    FFlex.setGrow(pathLabel, 1);
-    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    row.add(LucideIcon.create(glyph, 14, "fx-config-icon"), pathLabel, badge, FFlex.spacer());
-    row.getChildren().addAll(actions);
-    row.getStyleClass().add("fx-config-row");
-    return row;
-  }
-
-  /**
-   * 设置分区容器。
-   */
-  private static VBox section(String title) {
-    Label label = new Label(title);
-    label.getStyleClass().add("fx-settings-section-title");
-    VBox box = new VBox();
-    box.getStyleClass().add("fx-settings-section");
-    box.getChildren().add(label);
-    return box;
-  }
-
-  /**
-   * 一行设置：左说明 + 右控件。
-   */
-  private static Node setRow(String title, String description, Node control, boolean first,
-                             boolean last) {
-    Label titleLabel = new Label(title);
-    titleLabel.getStyleClass().add("fx-set-row-title");
-    Label desc = new Label(description);
-    desc.getStyleClass().add("fx-set-row-desc");
-    desc.setWrapText(true);
-    VBox labels = new VBox(2, titleLabel, desc);
-    FFlex.setGrow(labels, 1);
-
-    // 960 宽时右侧控件会被按比例压缩，分段控件只剩「E… W… I… De…」。
-    // 控件是固定文案的可交互元素，宽度不足由左侧可换行的说明承担（UI_DESIGN §3 降级规则）。
-    if (control instanceof Region region) {
-      region.setMinWidth(Region.USE_PREF_SIZE);
-    }
-    FFlex row = FFlex.row().gap(16).align(FFlex.Align.CENTER);
-    row.add(labels, FFlex.spacer(), control);
-    row.getStyleClass().add("fx-set-row");
-    if (first) {
-      row.getStyleClass().add("fx-set-row-first");
-    }
-    if (last) {
-      row.getStyleClass().add("fx-set-row-last");
-    }
-    return row;
-  }
-
-  /**
-   * 说明单位。
-   */
-  private static Label unit(String text) {
-    Label label = new Label(text);
-    label.getStyleClass().add("fx-set-row-unit");
-    return label;
-  }
-
-  /**
-   * 小号工具按钮。
-   */
-  private static FButton mini(String text) {
-    return FButton.of(text).buttonHeight(24);
   }
 
   /**
