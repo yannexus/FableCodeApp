@@ -6,9 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `0c5e9f8`
-  「拆分设置页五个分区」（2026-12-04）；工作区另有未提交的「大型壳类拆分第三阶段·日志抽屉」
-  （`WorkbenchLogsView`，见 §2.16）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `56d3e80`
+  「拆分 Workbench 日志抽屉」（2026-12-04）；工作区另有未提交的「大型壳类拆分第三阶段·Git 写操作」
+  （`WorkbenchGitActions`，见 §2.17）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -22,7 +22,10 @@
   `WorkbenchStartupEmptyTest` 1 项、`SessionChromeStatusTest` 2 项、`WorkbenchLogTest` 5 项（合计 43 项）。
   2026-12-04 日志抽屉拆分定向通过：`WorkbenchLogTest` 5 项、`WorkbenchGitChromeTest` 17 项、
   `WorkbenchSettingsStatusTest` 1 项、`WorkbenchActivityBarTest` 6 项、`WorkbenchStartupEmptyTest` 1 项、
-  `WorkbenchWorkspaceSwitchTest` 3 项（合计 33 项）。
+  `WorkbenchWorkspaceSwitchTest` 3 项（合计 33 项）。2026-12-04 Git 写操作拆分定向通过：
+  `WorkbenchGitChromeTest` 17 项、`WorkbenchLogTest` 5 项、`WorkbenchSettingsStatusTest` 1 项、
+  `WorkbenchActivityBarTest` 6 项、`WorkbenchStartupEmptyTest` 1 项、`WorkbenchWorkspaceSwitchTest` 3 项、
+  `SettingsPagesTest` 6 项（合计 39 项）。
 - 本机 PowerShell 7 下 `mvn`、`java`、`javap`、`git` 不一定在 `PATH`：
   Maven 用 `D:\apache-maven\bin\mvn.cmd`，JDK 用 `D:\jdk-25`，Git 用 `D:\Git\cmd\git.exe`。
 - 设置页字体、滚动条皮肤、会话渲染等改动已进入 `643fe26`；文档整理 / 测试合并 / 文件树单击与右键菜单
@@ -31,6 +34,26 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
+
+### 2.17 大型壳类拆分第三阶段续：Workbench Git 写操作（2026-12-04）
+
+- 目标：分支切换、fetch / pull / merge / commit / push、回滚 / 删除未跟踪从 `Workbench` 移出。
+- 新增 `WorkbenchGitActions`（626 行）：`Host` 接口注入工作区快照 / 根目录 / 会话控制器 / Git 面板 /
+  分支切换器 / 覆盖层 / 任务中心 / 执行器 / Git 服务 / 通知中心，以及禁用交互、禁用工具按钮、
+  完成后重扫三个回调；`branchSwitchPending` / `branchSwitching` / `gitSyncRunning` / `branchDialog`
+  改由控制器自持。
+- 接线：`Workbench` 3892 → **3531 行**；`initPanels` 的分支选择、Git 面板提交、五个工具按钮、
+  右键回滚 / 删除都改调 `gitActions`；切工作区与 `refreshWorkspace` 的门禁改读
+  `gitActions.branchSwitching()`；`close()` 调 `gitActions.close()`。`TASK_GIT_WRITE` /
+  `TASK_BRANCH_SWITCH` 改为包内可见供控制器引用；`setGitToolsDisabled` 仍留在 `Workbench`
+  （按钮属于布局），通过 `Host.setToolsDisabled` 回调。
+- 行为保持：干净且空闲直接切分支；脏 / Agent 忙时仍出确认框；写操作期间按钮禁用、面板就地报错、
+  成功后发通知并重扫；回滚时已暂存新增文件仍归入删除列表。
+- 验证：主代码编译通过；7 个定向测试类 39 项全绿；`git` / `git-clean` / `branch-error` 三个场景
+  1440×900 离屏截图布局与拆分前一致。
+- 未覆盖：真窗口分支切换 / 冲突确认 / 回滚删除的实机走查；高 DPI 三档缩放；本轮未复跑全量。
+- 后续：拆 `SessionPane` 输入器 / 附件、`SessionController` 事件泵 / 工具模型 / 快照；最后
+  `AcpSessionService`（高风险，需真实 ACP 冒烟）。
 
 ### 2.16 大型壳类拆分第三阶段：Workbench 日志抽屉（2026-12-04）
 
@@ -46,7 +69,8 @@
 - 验证：主代码编译通过；6 个定向测试类 33 项全绿；`failed` / `git` 两个场景 1440×900 离屏截图
   日志抽屉布局与拆分前一致。
 - 未覆盖：真窗口日志滚动 / Follow 交互；只读 / 冲突弹窗无关；高 DPI 缩放；本轮未复跑全量。
-- 后续：Git 操作拆分（右栏 fetch / pull / merge / commit / push、分支切换、回滚 / 删除未跟踪）。
+- 后续：Git 操作拆分（右栏 fetch / pull / merge / commit / push、分支切换、回滚 / 删除未跟踪）——
+  已在 §2.17 完成。
 
 ### 2.15 大型壳类拆分第二阶段：设置页五个分区（2026-12-04）
 

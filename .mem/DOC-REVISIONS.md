@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-04 · Workbench Git 写操作独立成控制器
+
+- **改了什么**：`docs/DESIGN.md` 的拆分约定补充 Git 落点——分支切换、fetch / pull / merge / commit / push、回滚 / 删除未跟踪移到 `WorkbenchGitActions`；`Workbench` 只保留工具按钮、面板 / 覆盖层 / 任务中心等宿主能力，以及 `branchSwitching()` 门禁。
+- **为什么**：这些流程共享「确认 → 后台执行 → 完成重扫」的骨架，但分支切换、同步操作、破坏性回滚的确认弹窗与并发约束各成一类；留在 `Workbench` 里会继续和会话、工作区、设置逻辑抢同一个类。
+- **权衡**：控制器通过 `Host` 接口拿状态与副作用，不直接持有 `Workbench`，也不把 `Workbench` 的私有字段暴露成公开 API；分支确认框与三个进行中标志改由控制器自持，`Workbench` 切工作区 / 自动刷新只读 `gitActions.branchSwitching()`。工具按钮的禁用仍在 `Workbench`（按钮属于布局），由 `Host.setToolsDisabled` 回调。
+- **日期**：2026-12-04。
+
 ## 2026-12-04 · Workbench Logs 抽屉独立成视图
 
 - **改了什么**：`docs/DESIGN.md` 的拆分约定补充第三阶段落点——Logs 的过滤条、级别 / 通道过滤、实时增量节流、跟底、行渲染整体移到 `WorkbenchLogsView`；`Workbench` 只保留抽屉页签挂载、`syncDrawerUi()` 可见性同步和 `WorkbenchLogTest` 使用的三个包内钩子。

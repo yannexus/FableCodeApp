@@ -6,6 +6,20 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-04 · 大型壳类拆分（第三阶段续：Workbench Git 写操作）
+
+- [x] 新增 `WorkbenchGitActions`（626 行）：分支切换、fetch / pull / merge / commit / push、回滚 /
+  删除未跟踪；`Host` 接口注入工作区快照、面板、覆盖层、任务中心、执行器、Git 服务与通知；
+  分支确认框与三个进行中标志由控制器自持。
+- [x] `Workbench` 3892 → 3531 行；`initPanels` 的接线与 `close()` 改调控制器；工作区切换 / 自动刷新
+  的门禁改读 `gitActions.branchSwitching()`；`setGitToolsDisabled` 留在 `Workbench` 由 `Host` 回调。
+- [x] 验证：主代码编译通过；定向 `WorkbenchGitChromeTest` 17、`WorkbenchLogTest` 5、
+  `WorkbenchSettingsStatusTest` 1、`WorkbenchActivityBarTest` 6、`WorkbenchStartupEmptyTest` 1、
+  `WorkbenchWorkspaceSwitchTest` 3、`SettingsPagesTest` 6，合计 39 项全绿；`git` / `git-clean` /
+  `branch-error` 场景 1440×900 离屏截图无布局变化。
+- [ ] 未覆盖：真窗口分支切换 / 冲突确认 / 回滚删除；高 DPI 三档缩放；本轮未复跑全量。
+- [ ] 下一块：`SessionPane` 输入器 / 附件、`SessionController` 事件泵 / 工具模型 / 快照。
+
 ## 2026-12-04 · 大型壳类拆分（第三阶段：Workbench 日志抽屉）
 
 - [x] 新增 `WorkbenchLogsView`（588 行）：级别 / 通道过滤、`FPopover` 选项重建、200 行进 UI 上限、
@@ -54,8 +68,8 @@
   `WorkbenchSessionSelectionTest` 3、`WorkbenchTabBarVisibilityTest` 1、`WorkbenchWorkspaceStateTest` 1、
   `WorkbenchStatusTaskTest` 2，全部通过。`settings-appearance` 离屏截图无布局变化。
 - [x] 第二阶段：拆 `SettingsPane` 的五个分区页，页面级回归见上一条「第二阶段：设置页五个分区」。
-- [~] 第三阶段：拆 `Workbench` 的日志抽屉与 Git 操作（日志抽屉已完成，见上一条；Git 保留
-  `WorkbenchLogTest` 使用的钩子为委托）。
+- [x] 第三阶段：拆 `Workbench` 的日志抽屉与 Git 操作（日志抽屉 → `WorkbenchLogsView`，
+  Git 写操作 → `WorkbenchGitActions`，见上两条）。
 - [ ] 第四阶段：拆 `SessionPane` 输入器 / 附件、`SessionController` 事件泵 / 工具模型 / 快照。
 - [ ] 最后：`AcpSessionService` 的选择 / 权限 / 提问 / 工具映射（高风险，需真实 ACP 冒烟）。
 - [ ] 未覆盖：本轮未跑全量；未做真窗口逐场景截图；`PreviewScene` 目前只被 `Workbench` 使用，

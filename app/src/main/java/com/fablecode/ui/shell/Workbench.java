@@ -114,10 +114,10 @@ public final class Workbench extends StackPane {
   private static final String TASK_WORKSPACE_SCAN = "workspace-scan";
 
   /** 后台任务 id：Git 写操作（同步 / 回滚删除）。 */
-  private static final String TASK_GIT_WRITE = "git-write";
+  static final String TASK_GIT_WRITE = "git-write";
 
   /** 后台任务 id：分支切换。 */
-  private static final String TASK_BRANCH_SWITCH = "branch-switch";
+  static final String TASK_BRANCH_SWITCH = "branch-switch";
 
   /** 预览场景的示例项目名（与原型 .btn-project 的 pname 一致，仅开发期 fixture 使用）。 */
   private static final String PREVIEW_PROJECT_NAME = "fablecode";
@@ -279,17 +279,8 @@ public final class Workbench extends StackPane {
   private record SessionTab(String id, SessionPane pane, SessionController controller) {
   }
 
-  /** 分支确认框去重；执行期间阻止新任务和目录切换。 */
-  private boolean branchSwitchPending;
-
-  /** 当前分支确认窗口，关闭工作台时一并释放。 */
-  private FxDialog branchDialog;
-
-  /** 是否正在后台切换分支。 */
-  private boolean branchSwitching;
-
-  /** 是否正在执行 fetch / pull / merge / commit / push，防止并发写同一个工作区。 */
-  private boolean gitSyncRunning;
+  /** Git 写操作（分支切换 / fetch 等 / 回滚 / 删除未跟踪）。 */
+  private final WorkbenchGitActions gitActions;
 
 
   /** 标题栏项目按钮的浮层（Open folder… + 当前工作区）。 */
@@ -444,6 +435,77 @@ public final class Workbench extends StackPane {
   public Workbench(String preview) {
     this.preview = preview == null ? "" : preview;
     this.logsView = new WorkbenchLogsView(() -> !this.preview.isBlank());
+    this.gitActions = new WorkbenchGitActions(new WorkbenchGitActions.Host() {
+      @Override
+      public boolean previewMode() {
+        return !Workbench.this.preview.isBlank();
+      }
+
+      @Override
+      public Path projectRoot() {
+        return Workbench.this.projectRoot;
+      }
+
+      @Override
+      public WorkspaceSnapshot workspace() {
+        return Workbench.this.workspace;
+      }
+
+      @Override
+      public SessionController sessionController() {
+        return Workbench.this.sessionController;
+      }
+
+      @Override
+      public GitPanelView panel() {
+        return gitPanel;
+      }
+
+      @Override
+      public BranchSwitcherView switcher() {
+        return branchSwitcher;
+      }
+
+      @Override
+      public StackPane overlay() {
+        return overlay;
+      }
+
+      @Override
+      public BackgroundTasks backgroundTasks() {
+        return backgroundTasks;
+      }
+
+      @Override
+      public ExecutorService workspaceExecutor() {
+        return workspaceExecutor;
+      }
+
+      @Override
+      public WorkspaceService workspaceService() {
+        return workspaceService;
+      }
+
+      @Override
+      public FNoticeCenter notices() {
+        return noticeCenter;
+      }
+
+      @Override
+      public void setInteractionDisabled(boolean disabled) {
+        Workbench.this.setDisable(disabled);
+      }
+
+      @Override
+      public void setToolsDisabled(boolean disabled) {
+        setGitToolsDisabled(disabled);
+      }
+
+      @Override
+      public void refreshWorkspace() {
+        Workbench.this.refreshWorkspace();
+      }
+    });
     getStyleClass().add("fx-workbench-shell");
     root.getStyleClass().add("fx-workbench");
     overlay.setPickOnBounds(false);
@@ -1474,11 +1536,11 @@ public final class Workbench extends StackPane {
     workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);
     // 浅扫描只给顶层；展开目录时由后台线程补扫该目录的直接子项。
     workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);
-    branchSwitcher.setOnBranchSelected(this::requestBranchSwitch);
+    branchSwitcher.setOnBranchSelected(gitActions::requestBranchSwitch);
     gitPanel.setOnOpen(this::openFileTab);
     // 文件行右键：回滚 / 删除未跟踪文件都是破坏性动作，先确认再执行。
-    gitPanel.setOnRollback(this::requestRollback);
-    gitPanel.setOnDeleteUntracked(this::requestDeleteUntracked);
+    gitPanel.setOnRollback(gitActions::requestRollback);
+    gitPanel.setOnDeleteUntracked(gitActions::requestDeleteUntracked);
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });
@@ -1558,17 +1620,17 @@ public final class Workbench extends StackPane {
     Node branchSummary = gitPanel.branchSummary();
     javafx.scene.layout.HBox.setHgrow(branchSummary, javafx.scene.layout.Priority.ALWAYS);
     rightPanel.leading().getChildren().add(branchSummary);
-    gitPanel.setOnCommit(message -> performGitOperation("commit", message));
+    gitPanel.setOnCommit(message -> gitActions.performGitOperation("commit", message));
     gitFetchTool = panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
-        () -> performGitOperation("fetch", ""));
+        () -> gitActions.performGitOperation("fetch", ""));
     gitPullTool = panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
-        () -> performGitOperation("pull", ""));
+        () -> gitActions.performGitOperation("pull", ""));
     gitMergeTool = panelTool(LucideIcon.Glyph.GIT_MERGE, I18n.get(I18nKeys.UI_GIT_MERGE),
-        () -> performGitOperation("merge", ""));
+        () -> gitActions.performGitOperation("merge", ""));
     gitCommitTool = panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
-        () -> performGitOperation("commit", gitPanel.commitMessage()));
+        () -> gitActions.performGitOperation("commit", gitPanel.commitMessage()));
     gitPushTool = panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
-        () -> performGitOperation("push", ""));
+        () -> gitActions.performGitOperation("push", ""));
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
     // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
@@ -1662,6 +1724,23 @@ public final class Workbench extends StackPane {
       button.setOnAction(event -> action.run());
     }
     return button;
+  }
+
+  /**
+   * Git 工具按钮的可用性：任一 Git 操作执行期间全部禁用。
+   *
+   * <p>只禁用右栏 Git 工具按钮本身（面板内的 Commit 按钮由 {@code GitPanelView.setBusy}
+   * 单独管），工作台其余部分保持可用——不禁用整个工作台、不加遮罩。</p>
+   *
+   * @param disabled true 表示禁用全部 Git 工具按钮
+   */
+  private void setGitToolsDisabled(boolean disabled) {
+    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitMergeTool, gitCommitTool,
+        gitPushTool, gitRefreshTool)) {
+      if (tool != null) {
+        tool.setDisable(disabled);
+      }
+    }
   }
 
   /**
@@ -2037,7 +2116,7 @@ public final class Workbench extends StackPane {
     sessionPane = null;
     noticeCenter.dispose();
     desktopNotifier.dispose();
-    if (branchDialog != null) { branchDialog.hide(); }
+    gitActions.close();
     workspaceExecutor.shutdownNow();
     fileReadExecutor.shutdownNow();
     persistenceExecutor.shutdownNow();
@@ -2144,7 +2223,7 @@ public final class Workbench extends StackPane {
    * @param target 新目录
    */
   void switchWorkspace(Path target) {
-    if (!preview.isBlank() || target == null || branchSwitching) {
+    if (!preview.isBlank() || target == null || gitActions.branchSwitching()) {
       return;
     }
     Path next = target.toAbsolutePath().normalize();
@@ -2251,448 +2330,6 @@ public final class Workbench extends StackPane {
     return agentIdOf(recordedName).isBlank()
         ? I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE)
         : recordedName;
-  }
-
-  /**
-   * 请求切换分支：脏工作区 / 运行中的任务按原型 §8.3 出确认框。
-   *
-   * @param target 目标分支
-   */
-  private void requestBranchSwitch(String target) {
-    if (!preview.isBlank() || target == null || target.isBlank() || workspace == null
-        || branchSwitchPending || branchSwitching) {
-      return;
-    }
-    String current = workspace.branch();
-    if (target.equals(current)) {
-      return;
-    }
-    boolean agentBusy = sessionController != null && sessionController.isBusy();
-    boolean allowDuringTask = SettingsRuntime.current().git().allowSwitchDuringAgentTask();
-    // 偏好允许时不再把「任务运行中」当作阻止条件；默认仍阻止。
-    boolean running = agentBusy && !allowDuringTask;
-    if (running) {
-      AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
-    } else if (agentBusy) {
-      AppLog.info(LogChannel.GIT, "branch_switch_allowed reason=agent_busy to={0}", target);
-    }
-    boolean dirty = !workspace.git().clean();
-    int changes = workspace.git().changes().size();
-    // 干净且空闲时直接切换；只有风险或阻止状态需要确认界面。
-    if (!running && !dirty) {
-      performBranchSwitch(target, current, false);
-      return;
-    }
-
-    Path root = projectRoot;
-    branchSwitchPending = true;
-    String subtitle;
-    if (running) {
-      subtitle = I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING);
-    } else if (dirty) {
-      subtitle = I18n.get(I18nKeys.UI_GIT_SWITCH_DIRTY);
-    } else {
-      subtitle = I18n.get(I18nKeys.UI_GIT_SWITCH_CLEAN, target);
-    }
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_SWITCH_TITLE), subtitle)
-        .size(FxDialog.Size.MEDIUM)
-        .tone(running ? FxDialog.Tone.DANGER
-            : dirty ? FxDialog.Tone.WARN : FxDialog.Tone.ACCENT)
-        .icon(lucide(running ? LucideIcon.Glyph.ALERT_CIRCLE : LucideIcon.Glyph.ALERT,
-            running ? "fx-branch-danger-icon" : "fx-branch-warning-icon"));
-
-    FFlex compare = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    compare.add(lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
-        branchCompareLabel(current, false),
-        lucide(LucideIcon.Glyph.CHEVRON_RIGHT, "fx-branch-compare-arrow"),
-        lucide(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
-        branchCompareLabel(target, true));
-    compare.getStyleClass().add("fx-branch-compare");
-    VBox.setMargin(compare, new javafx.geometry.Insets(2, 0, 0, 0));
-    dialog.addContent(compare);
-    if (dirty) {
-      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_NOTE, changes));
-      note.getStyleClass().add("fx-branch-note");
-      note.setWrapText(true);
-      note.setAlignment(Pos.TOP_LEFT);
-      note.setGraphic(lucide(LucideIcon.Glyph.ALERT, "fx-branch-warning-icon"));
-      dialog.addContent(note);
-    }
-    if (running) {
-      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
-      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
-      note.setWrapText(true);
-      note.setAlignment(Pos.TOP_LEFT);
-      note.setGraphic(lucide(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
-      dialog.addContent(note);
-    }
-
-    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
-    cancel.setOnAction(event -> { branchSwitchPending = false; dialog.hide(); });
-    dialog.onClosed(() -> branchSwitchPending = false);
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_SWITCH_ACTION));
-    confirm.setDisable(running);
-    confirm.setOnAction(event -> {
-      branchSwitchPending = false;
-      dialog.hide();
-      if (java.util.Objects.equals(root, projectRoot)) {
-        performBranchSwitch(target, current, dirty);
-      }
-    });
-    dialog.addAction(cancel);
-    dialog.addAction(confirm);
-    branchDialog = dialog;
-    dialog.show(overlay);
-  }
-
-  /**
-   * 对比行里的分支名。
-   */
-  private static Label branchCompareLabel(String branch, boolean target) {
-    Label label = new Label(branch);
-    label.getStyleClass().add(target ? "fx-branch-compare-to" : "fx-branch-compare-from");
-    label.setMinWidth(0);
-    label.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS);
-    label.setTooltip(new javafx.scene.control.Tooltip(branch));
-    FFlex.setGrow(label, 1);
-    return label;
-  }
-
-  /**
-   * 后台执行 git switch，完成后重扫；失败在分支条下显示摘要。
-   *
-   * @param target 目标分支
-   */
-  private void performBranchSwitch(String target, String current, boolean dirtyConfirmed) {
-    Path root = projectRoot;
-    if (root == null || branchSwitching) {
-      return;
-    }
-    // Stop 后 UI 先回 IDLE，控制器在协议终态到达前仍忙，必须检查控制器真状态。
-    // 例外：设置页显式允许 Agent 任务中切换时，确认框已经承担风险提示。
-    if (sessionController != null && sessionController.isBusy()
-        && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
-      AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
-      branchSwitcher.showError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
-      return;
-    }
-    branchSwitching = true;
-    branchSwitcher.showError("");
-    setDisable(true);
-    backgroundTasks.begin(TASK_BRANCH_SWITCH, BackgroundTasks.PRIORITY_BRANCH_SWITCH,
-        I18nKeys.UI_STATUS_TASK_SWITCHING_BRANCH);
-    workspaceExecutor.execute(() -> {
-      var result = workspaceService.switchBranch(root, target, current, dirtyConfirmed);
-      Platform.runLater(() -> {
-        branchSwitching = false;
-        setDisable(false);
-        backgroundTasks.end(TASK_BRANCH_SWITCH);
-        if (result.ok()) {
-          if (sessionController != null) {
-            sessionController.branchSwitched(target, dirtyConfirmed);
-          }
-        } else {
-          if (sessionController != null) {
-            sessionController.branchSwitchFailed(target, result.messageKey());
-          }
-          String summary = I18n.get(result.messageKey());
-          String detail = com.fablecode.logging.LogRedactor.redact(result.message());
-          branchSwitcher.showError(summary + (detail.isBlank() ? "" : "\n"
-              + detail.substring(0, Math.min(500, detail.length()))));
-        }
-        // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
-        refreshWorkspace();
-      });
-    });
-  }
-
-  /**
-   * 后台执行手动 Git 操作（fetch / pull / merge / commit / push），完成后重扫工作区。
-   *
-   * <p>执行期间只挡重复触发，不禁用整个工作台、不加遮罩；失败在 Git 面板内就地显示，
-   * 不弹窗、不铺 dim。commit 的提交信息来自面板内联输入框。</p>
-   *
-   * @param operation fetch / pull / merge / commit / push
-   * @param message   commit 信息；其它操作传空串
-   */
-  private void performGitOperation(String operation, String message) {
-    Path root = projectRoot;
-    if (gitSyncRunning) {
-      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
-      return;
-    }
-    if (!preview.isBlank() || root == null || !Files.isDirectory(root)) {
-      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
-      return;
-    }
-    String text = message == null ? "" : message.strip();
-    if ("commit".equals(operation) && text.isBlank()) {
-      // 提交区可能被收起：先展开输入框，再就地提示。
-      gitPanel.revealCommitArea();
-      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
-      return;
-    }
-    gitSyncRunning = true;
-    gitPanel.setBusy(true);
-    // Git 操作进行中禁用全部工具按钮：同一仓库并发跑多个写操作会互相踩踏，
-    // 让用户看到按钮不可用，而不是点了才得到一句 busy 提示。
-    setGitToolsDisabled(true);
-    gitPanel.showSyncError("");
-    backgroundTasks.begin(TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE, gitTaskKey(operation));
-    workspaceExecutor.execute(() -> {
-      var result = switch (operation) {
-        case "fetch" -> workspaceService.fetch(root);
-        case "pull" -> workspaceService.pull(root);
-        case "commit" -> workspaceService.commit(root, text);
-        case "push" -> workspaceService.push(root);
-        default -> workspaceService.merge(root);
-      };
-      Platform.runLater(() -> {
-        gitSyncRunning = false;
-        gitPanel.setBusy(false);
-        setGitToolsDisabled(false);
-        if (result.ok()) {
-          if ("commit".equals(operation)) {
-            gitPanel.clearCommitMessage();
-          }
-          AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", operation,
-              com.fablecode.logging.LogRedactor.redact(result.message()));
-          noticeCenter.show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
-              gitSuccessText(operation));
-        } else {
-          String detail = com.fablecode.logging.LogRedactor.redact(result.message());
-          String reason = detail.isBlank() ? "git"
-              : detail.substring(0, Math.min(300, detail.length()));
-          String summary = I18n.get(I18nKeys.UI_GIT_SYNC_FAILED,
-              gitOperationLabel(operation), reason);
-          gitPanel.showSyncError(summary);
-          noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
-        }
-        backgroundTasks.end(TASK_GIT_WRITE);
-        refreshWorkspace();
-      });
-    });
-  }
-
-  /**
-   * Git 操作对应的状态栏任务文案 key。
-   *
-   * @param operation fetch / pull / merge / commit / push
-   * @return i18n key
-   */
-  private static String gitTaskKey(String operation) {
-    return switch (operation) {
-      case "fetch" -> I18nKeys.UI_STATUS_TASK_FETCHING;
-      case "pull" -> I18nKeys.UI_STATUS_TASK_PULLING;
-      case "commit" -> I18nKeys.UI_STATUS_TASK_COMMITTING;
-      case "push" -> I18nKeys.UI_STATUS_TASK_PUSHING;
-      default -> I18nKeys.UI_STATUS_TASK_MERGING;
-    };
-  }
-
-  /**
-   * Git 工具按钮的可用性：任一 Git 操作执行期间全部禁用。
-   *
-   * <p>只禁用右栏 Git 工具按钮本身（面板内的 Commit 按钮由 {@code GitPanelView.setBusy}
-   * 单独管），工作台其余部分保持可用——不禁用整个工作台、不加遮罩。</p>
-   *
-   * @param disabled true 表示禁用全部 Git 工具按钮
-   */
-  private void setGitToolsDisabled(boolean disabled) {
-    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitMergeTool, gitCommitTool,
-        gitPushTool, gitRefreshTool)) {
-      if (tool != null) {
-        tool.setDisable(disabled);
-      }
-    }
-  }
-
-  /**
-   * 右键回滚选中文件：先分类，再确认，最后在后台执行。
-   *
-   * <p>
-   * 已暂存的新增文件（HEAD 里没有）取消暂存后会变成未跟踪文件，只有删掉才算真正回到 HEAD，
-   * 因此单独归入删除列表；其余已跟踪文件走 {@code git restore}。
-   * </p>
-   *
-   * @param paths 选中的已跟踪文件（相对仓库根）
-   */
-  private void requestRollback(List<String> paths) {
-    Path root = projectRoot;
-    if (!preview.isBlank() || root == null || paths == null || paths.isEmpty()) {
-      return;
-    }
-    if (gitSyncRunning) {
-      // 与工具栏同一套并发约束：同一仓库不能同时跑两个写操作。
-      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
-      return;
-    }
-    GitSnapshot snapshot = gitPanel.snapshot();
-    List<String> restore = new ArrayList<>();
-    List<String> added = new ArrayList<>();
-    for (String path : paths) {
-      if (isStagedAddition(snapshot, path)) {
-        added.add(path);
-      } else {
-        restore.add(path);
-      }
-    }
-    if (restore.isEmpty() && added.isEmpty()) {
-      return;
-    }
-    int total = restore.size() + added.size();
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_ROLLBACK_TITLE),
-            I18n.get(I18nKeys.UI_GIT_ROLLBACK_BODY, total))
-        .size(FxDialog.Size.MEDIUM)
-        .tone(FxDialog.Tone.DANGER)
-        .icon(lucide(LucideIcon.Glyph.UNDO, "fx-branch-danger-icon"));
-    dialog.addContent(dangerFileList(paths));
-    if (!added.isEmpty()) {
-      Label note = new Label(I18n.get(I18nKeys.UI_GIT_ROLLBACK_DELETE_NOTE, added.size()));
-      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
-      note.setWrapText(true);
-      note.setAlignment(Pos.TOP_LEFT);
-      note.setGraphic(lucide(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
-      dialog.addContent(note);
-    }
-    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
-    cancel.setOnAction(event -> dialog.hide());
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_ROLLBACK_ACTION));
-    confirm.getStyleClass().add("f-button-danger");
-    confirm.setOnAction(event -> {
-      dialog.hide();
-      runDiscard(root, restore, added);
-    });
-    dialog.addAction(cancel);
-    dialog.addAction(confirm);
-    dialog.show(overlay);
-  }
-
-  /**
-   * 右键删除未跟踪文件：确认后删除（不可撤销）。
-   *
-   * @param paths 选中的未跟踪文件（相对仓库根）
-   */
-  private void requestDeleteUntracked(List<String> paths) {
-    Path root = projectRoot;
-    if (!preview.isBlank() || root == null || paths == null || paths.isEmpty()) {
-      return;
-    }
-    if (gitSyncRunning) {
-      gitPanel.showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
-      return;
-    }
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_DELETE_TITLE),
-            I18n.get(I18nKeys.UI_GIT_DELETE_BODY, paths.size()))
-        .size(FxDialog.Size.MEDIUM)
-        .tone(FxDialog.Tone.DANGER)
-        .icon(lucide(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
-    dialog.addContent(dangerFileList(paths));
-    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
-    cancel.setOnAction(event -> dialog.hide());
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_DELETE_ACTION));
-    confirm.getStyleClass().add("f-button-danger");
-    confirm.setOnAction(event -> {
-      dialog.hide();
-      runDiscard(root, List.of(), paths);
-    });
-    dialog.addAction(cancel);
-    dialog.addAction(confirm);
-    dialog.show(overlay);
-  }
-
-  /**
-   * 该路径是否为「已暂存的新增文件」（HEAD 里没有，回滚等于删除）。
-   *
-   * @param snapshot 当前快照
-   * @param path     相对路径
-   * @return true 表示需要连带删除
-   */
-  private static boolean isStagedAddition(GitSnapshot snapshot, String path) {
-    return snapshot != null && snapshot.staged().stream()
-        .anyMatch(change -> change.path().equals(path) && "A".equals(change.status()));
-  }
-
-  /**
-   * 确认弹窗里的待处理文件清单（最多显示 10 行，其余折成一行计数）。
-   *
-   * @param paths 文件路径
-   * @return 节点
-   */
-  private Node dangerFileList(List<String> paths) {
-    VBox list = new VBox(2);
-    list.getStyleClass().add("fx-branch-note");
-    int shown = Math.min(paths.size(), 10);
-    for (int i = 0; i < shown; i++) {
-      Label row = new Label(paths.get(i));
-      row.getStyleClass().add("fx-branch-compare-from");
-      row.setWrapText(true);
-      list.getChildren().add(row);
-    }
-    if (paths.size() > shown) {
-      Label more = new Label("+" + (paths.size() - shown));
-      more.getStyleClass().add("fx-branch-compare-to");
-      list.getChildren().add(more);
-    }
-    return list;
-  }
-
-  /**
-   * 后台执行回滚 / 删除：期间禁用 Git 工具按钮，完成后重扫工作区。
-   *
-   * @param root    仓库根目录
-   * @param restore 退回 HEAD 的已跟踪文件
-   * @param delete  删除的已暂存新增 / 未跟踪文件
-   */
-  private void runDiscard(Path root, List<String> restore, List<String> delete) {
-    setGitToolsDisabled(true);
-    gitPanel.setBusy(true);
-    gitPanel.showSyncError("");
-    backgroundTasks.begin(TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
-        I18nKeys.UI_STATUS_TASK_ROLLING_BACK);
-    int total = restore.size() + delete.size();
-    workspaceExecutor.execute(() -> {
-      var result = workspaceService.rollback(root, restore, delete);
-      Platform.runLater(() -> {
-        gitPanel.setBusy(false);
-        setGitToolsDisabled(false);
-        if (result.ok()) {
-          noticeCenter.show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
-              I18n.get(I18nKeys.UI_GIT_ROLLBACK_OK, total));
-        } else {
-          String detail = com.fablecode.logging.LogRedactor.redact(result.message());
-          String reason = detail.isBlank() ? "git"
-              : detail.substring(0, Math.min(300, detail.length()));
-          String summary = I18n.get(I18nKeys.UI_GIT_ROLLBACK_FAILED, reason);
-          gitPanel.showSyncError(summary);
-          noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
-        }
-        backgroundTasks.end(TASK_GIT_WRITE);
-        refreshWorkspace();
-      });
-    });
-  }
-
-  /** Git 操作的展示名（用于就地错误文案）。 */
-  private static String gitOperationLabel(String operation) {
-    return I18n.get(switch (operation) {
-      case "fetch" -> I18nKeys.UI_GIT_FETCH;
-      case "pull" -> I18nKeys.UI_GIT_PULL;
-      case "commit" -> I18nKeys.UI_GIT_COMMIT;
-      case "push" -> I18nKeys.UI_GIT_PUSH;
-      default -> I18nKeys.UI_GIT_MERGE;
-    });
-  }
-
-  /** Git 操作成功文案（通知正文）。 */
-  private static String gitSuccessText(String operation) {
-    return I18n.get(switch (operation) {
-      case "fetch" -> I18nKeys.UI_GIT_FETCH_OK;
-      case "pull" -> I18nKeys.UI_GIT_PULL_OK;
-      case "commit" -> I18nKeys.UI_GIT_COMMIT_OK;
-      case "push" -> I18nKeys.UI_GIT_PUSH_OK;
-      default -> I18nKeys.UI_GIT_MERGE_OK;
-    });
   }
 
   /**
@@ -3423,7 +3060,8 @@ public final class Workbench extends StackPane {
 
   /** 定时与手动刷新共用后台执行器；异常也必须释放门禁。 */
   private void refreshWorkspace(boolean manual) {
-    if (closed || !preview.isBlank() || projectRoot == null || branchSwitching) return;
+    if (closed || !preview.isBlank() || projectRoot == null
+        || gitActions.branchSwitching()) return;
     if (!manual && !SettingsRuntime.current().git().enabled()) return;
     workspaceRefreshGate.switchRoot(projectRoot);
     var ticket = workspaceRefreshGate.request(manual);
@@ -3461,7 +3099,8 @@ public final class Workbench extends StackPane {
       final Map<String, List<FFileTree.DirEntry>> loadedChildren = children;
       Platform.runLater(() -> {
         try {
-          if (snapshot != null && workspaceRefreshGate.accepts(ticket) && !branchSwitching) {
+          if (snapshot != null && workspaceRefreshGate.accepts(ticket)
+              && !gitActions.branchSwitching()) {
             applyWorkspace(snapshot);
             applyLoadedChildren(loadedChildren);
           }
