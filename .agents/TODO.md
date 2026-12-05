@@ -6,6 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-05 · 应用图标换成 block squircle
+
+- [x] 资产：`design/brand/fablecode-f-block-squircle.svg`（新几何：紫底 squircle + 白色块状 F + 右下短横，3 条 path），删除旧 `fablecode-f-italic.svg`；运行时资源同名同步，`AppIcon.BRAND_SVG` 改名。
+- [x] 位图：按 96% 填充率在最外层补 `scale(1.1852)`，用 `AppIcon.brandMark(size)` 重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 PNG 与 `fablecode.ico`（7 项，256 记 0）。
+- [x] 测试：`AppIconTest` 3 项、`BrandMarkTest` 1 项全绿；ICO 目录 / 七档尺寸 / 三条固定色路径通过。
+- [ ] 真机走查：任务栏 / 托盘 16px 目视、深浅任务栏对比、125% / 150% 标题栏标记；Windows 图标缓存（必要时重启资源管理器）。
+- [ ] 便携包重建：`scripts/package-portable.ps1` 重新打包并确认 exe 资源图标。
+
 ## 2026-12-04 · Git 只读 diff 页签
 
 - [x] 数据：`app/.../git/GitService.java` 新增 `readDiff`（`diff --no-color --no-ext-diff --unified=3 HEAD -- <path>`，10s 超时、40 万字符截断、二进制标记、无 HEAD 降级）；`WorkspaceService.readDiff` 代理。
@@ -15,7 +23,7 @@
 - [x] 行号列：两个视图改为「固定宽度列 + 右对齐 `Text`」（列宽 = 位数 × 8px + 留白），修复省略号与空白列塌陷；`LineNumberColumnTest` 2 项断言同列等宽、不裁字、无省略。
 - [x] 测试：`GitDiffTest` 6（真实仓库）、`DiffPaneTest` 6、`LineNumberColumnTest` 2、`GitPanelSelectionTest` 5、`WorkbenchGitChromeTest` 17 等定向全绿；`check-i18n` 通过。
 - [ ] **未做：stage / unstage 与行级操作、双栏 side-by-side、hunk 折叠**（本轮按用户要求限定为「只看工作区改动、只读」）。
-## 2026-12-04 · 应用图标换成 squircle 版
+## 2026-12-04 · 应用图标换成 squircle 版（2026-12-05 已被 block squircle 取代，见上一条）
 
 - [x] 资产：`design/brand/fablecode-f-italic.svg` 与 `app/src/main/resources/com/fablecode/ui/brand/fablecode-f-italic.svg` 换成新稿（紫底 squircle + 白 F + 右下短横，3 条 path）。
 - [x] 位图：用 `AppIcon.brandMark(size)` 矢量快照重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 `fablecode.ico`（7 项，256 记 0）。

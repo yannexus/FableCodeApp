@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-05 · 应用图标换成 block squircle
+
+- **改了什么**：用户提供新几何 `fablecode-f-block-squircle.svg`（圆角方块底 `#6c5bff` + 白色块状 F + 右下短横，3 条 path），存为 `design/brand/fablecode-f-block-squircle.svg` 并同步到 `app/src/main/resources/com/fablecode/ui/brand/`；删除旧 `fablecode-f-italic.svg`，`AppIcon.BRAND_SVG` 指向新文件。按 96% 填充率在最外层补 `translate(32 32) scale(1.1852) translate(-32 -32)`，用 `AppIcon.brandMark(size)` 重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 `fablecode.ico`（7 项，256 记 0）。`docs/UI_DESIGN.md` §11.1 同步形态与文件名。
+- **为什么**：用户重新设计了图标几何并要求全部替换；F 由斜体改为直边块状，右下短横保留，整体更规整。
+- **权衡**：用户提供的 SVG 外层只有 `scale(0.96)`，squircle 实际占画布约 81%；沿用 2026-12-04 已拍板的 96% 填充率（用户本轮确认「沿用 96%」），所以在外层补 `scale(1.1852)`。实测 64 档 bbox 62/64、256 档 246/256，16 / 32 档因抗锯齿铺满。若以后想回到更松的 81%，只需去掉最外层 `scale(1.1852)` 后重生成。
+- **未验证**：真机任务栏 / 托盘 16px 目视、深浅任务栏对比、125% / 150% 标题栏标记；Windows 图标缓存可能继续显示旧图标；便携包尚未重建。
+- **日期**：2026-12-05。
+
 ## 2026-12-04 · Git 只读 diff 页签
 
 - **改了什么**：`GitService.readDiff` 读取「工作区（含已暂存）相对 HEAD」的 unified diff（`--no-color --no-ext-diff --unified=3 HEAD -- <path>`，10s 超时、40 万字符上限、二进制标记、无 HEAD 时降级为 index + 工作区两段）；新增纯解析器 `DiffText`（hunk / 上下文 / 增删 / 无换行标记 + 双行号）与 `DiffLinesView` / `DiffPane`（虚拟化行、双行号列、增绿删红、提示条）；Git 面板双击与右键 `Open diff` 打开 `diff:<path>` 页签，Git 刷新时重载，关闭即释放。未跟踪文件在 UI 侧合成「全部新增」。`docs/DESIGN.md` §8 增 8b、`docs/UI_DESIGN.md` §8.1 补规格。

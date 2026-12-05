@@ -755,7 +755,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 活动栏图标 16（按钮盒 32），描边风格一致；命中区大于图形本身。左侧 folder、message-square/settings，右侧 git-branch 等名称以 Lucide 官方目录为准；没有能力的工具不预置图标。
 
-**应用品牌图标**是唯一的非 Lucide 图标资产，源文件为 `design/brand/fablecode-f-italic.svg`，不得用文字或 emoji 代替。当前形态是**圆角方块（squircle）紫底 `#6c5bff` + 白色斜体 F + 右下短横**，共 3 条 path；底色与字形都是固定色，不跟随主题。画布填充率：内容约占画布 96%（	ranslate/scale 1.1852），16 / 32 这类小尺寸因抗锯齿实际铺满画布——按用户要求比旧稿（87.5%）更满，避免任务栏 / 托盘 / 标题栏里显得小。窗口 / 任务栏 / 托盘 / 打包使用由它渲染的多档 PNG 与 ICO——七档位图由 `AppIcon.brandMark(<size>)` 这个矢量节点快照生成，保证窗口图标与标题栏标记是同一份几何；标题栏内的 16px 品牌标记必须用同一份 SVG 画成矢量节点（`AppIcon.brandMark`），不能用位图 `ImageView`——在 125% / 150% 等非整数 DPI 下位图会被插值放大而发糊。
+**应用品牌图标**是唯一的非 Lucide 图标资产，源文件为 `design/brand/fablecode-f-block-squircle.svg`，不得用文字或 emoji 代替。当前形态是**圆角方块（squircle）紫底 `#6c5bff` + 白色块状 F（直边）+ 右下短横**，共 3 条 path；底色与字形都是固定色，不跟随主题。画布填充率：内容约占画布 96%（translate/scale 1.1852；squircle 自身另有 5/64 安全边与 `scale(0.96)`，合成 1.1378），16 / 32 这类小尺寸因抗锯齿实际铺满画布——按用户要求比旧稿（87.5%）更满，避免任务栏 / 托盘 / 标题栏里显得小。窗口 / 任务栏 / 托盘 / 打包使用由它渲染的多档 PNG 与 ICO——七档位图由 `AppIcon.brandMark(<size>)` 这个矢量节点快照生成，保证窗口图标与标题栏标记是同一份几何；标题栏内的 16px 品牌标记必须用同一份 SVG 画成矢量节点（`AppIcon.brandMark`），不能用位图 `ImageView`——在 125% / 150% 等非整数 DPI 下位图会被插值放大而发糊。
 
 **唯一例外：标题栏三枚系统按钮**（最小化 / 最大化-还原 / 关闭，`FTitleBarButton`）。它们是自绘标题栏的一部分，几何与 Windows 原生按钮同构：18 栅格、1px 描边、方头方角（`M4 9 H14` / `M4 4 H14 V14 H4 Z` / `M3 7 H11 V15 H3 Z M7 3 H15 V11` / `M4 4 L14 14 M14 4 L4 14`）。原型 sprite 里的 `#i-win-min / #i-win-max / #i-win-restore / #i-win-close` 与这几个路径**逐字一致**，且 `.btn-win svg` 显式写 `stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter`，不让 `.ic` 的 1.75/round 盖掉。
 

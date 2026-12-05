@@ -34,7 +34,7 @@ class BrandMarkTest {
         ready.get(15, TimeUnit.SECONDS);
     }
 
-    /** 品牌标记是固定 16×16 的矢量节点，含两条固定颜色路径。 */
+    /** 品牌标记是固定 16×16 的矢量节点，含三条固定颜色路径。 */
     @Test
     void brandMarkIsFixedSizeVector() throws Exception {
         fx(() -> {

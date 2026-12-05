@@ -2,14 +2,13 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-04。
+> 本文最后更新：2026-12-05。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `901054f`
-  「拆分 Workbench Git 写操作」（2026-12-04），领先 `origin/master` 5 个提交（未 push）；
-  工作区另有未提交的「面板滚动视口关闭缓存」「流光 30fps / 设置页只挂当前分区 / 会话滚动节点缓存」
-  「工具展示文本剥离 ANSI」「应用图标换 squircle 版」「Git 只读 diff 页签」（性能、稳定性、品牌与功能，见 §2.18 ~ §2.22）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `2a3b229`
+  「接入 Git 只读 diff 页签」（2026-12-04），与 `origin/master` 同步；
+  工作区另有未提交的「应用图标换 block squircle」（2026-12-05，见 §2.23）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -36,6 +35,13 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-04）
 
+### 2.23 应用图标换成 block squircle（2026-12-05）
+
+- 新稿：`design/brand/fablecode-f-block-squircle.svg`（圆角方块底 `#6c5bff` + 白色块状 F + 右下短横，3 条 path），运行时资源同名；旧 `fablecode-f-italic.svg` 删除，`AppIcon.BRAND_SVG` 指向新文件。
+- 填充：用户提供的 SVG 原样约 81%，按本轮确认沿用 96%，最外层补 `scale(1.1852)`；重新生成七档 PNG 与 ICO，实测 64 档 62/64、256 档 246/256。
+- 验证：`AppIconTest` 3 项（七档尺寸 / 托盘 32 / ICO 七项目录）、`BrandMarkTest` 1 项（固定 16×16、3 条固定色 path、非 ImageView）通过；125% 离屏截图（`target/smoke/icon-block-125.png`）标题栏标记锐利。
+- 未覆盖：真机任务栏 / 托盘 / 标题栏目视与三档缩放；便携包未重建；Windows 图标缓存。
+
 ### 2.22 Git 只读 diff 页签（2026-12-04）
 
 - 数据：`GitService.readDiff` 固定 `git diff --no-color --no-ext-diff --unified=3 HEAD -- <path>`（含已暂存，只看工作区改动），10s 超时、40 万字符按行截断、二进制只回标记；无提交历史时降级为 `--cached` + 工作区两段。
@@ -44,7 +50,7 @@
 - 行号列：代码页签与 diff 页签都改为「固定宽度列 + 右对齐 `Text`」（列宽 = 位数 × 8px + 留白）——此前按「位数 × 7px」估宽会省略，改用 Label 首选宽度又因皮肤未建量出 0 导致空白列塌陷；新增 `LineNumberColumnTest` 2 项（12000 行代码、5000 行 diff，断言同列等宽、不裁字、无省略）。
 - 验证：`DiffTextTest` 8、`GitDiffTest` 6（真实仓库：已暂存改动、二进制、无 HEAD、非仓库）、`DiffPaneTest` 6（含 5000 行虚拟化）、`LineNumberColumnTest` 2、`GitPanelSelectionTest` 5、`WorkbenchGitChromeTest` 17 等定向全绿（两批合计 116 + 119 项）；`check-i18n` 通过。
 - 未覆盖：真机大仓库的打开响应；浅色主题与 125% / 150% 下增删底色对比度；rename 只显示单侧路径的观感。
-### 2.21 应用图标换成 squircle 版（2026-12-04）
+### 2.21 应用图标换成 squircle 版（2026-12-04，2026-12-05 已被 §2.23 取代）
 
 - 新稿：`design/brand/fablecode-f-italic.svg` 与运行时资源同步替换为圆角方块底 `#6c5bff` + 白色斜体 F + 右下短横，3 条 path（旧稿是 2 条白色 path、无底色）。
 - 位图：重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 7 项 ICO；生成方式改为对 `AppIcon.brandMark(size)` 这个生产用矢量节点快照，窗口图标与标题栏标记共用同一份几何。

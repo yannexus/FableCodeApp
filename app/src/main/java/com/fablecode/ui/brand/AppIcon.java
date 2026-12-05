@@ -33,8 +33,8 @@ public final class AppIcon {
   /** 资源目录。 */
   private static final String DIR = "/com/fablecode/ui/brand/";
 
-  /** 标题栏品牌 SVG（与 {@code design/brand/fablecode-f-italic.svg} 同源）。 */
-  private static final String BRAND_SVG = DIR + "fablecode-f-italic.svg";
+  /** 标题栏品牌 SVG（与 {@code design/brand/fablecode-f-block-squircle.svg} 同源）。 */
+  private static final String BRAND_SVG = DIR + "fablecode-f-block-squircle.svg";
 
   /** 标题栏品牌在图标注册表里的 id。 */
   private static final String BRAND_ID = "brand.fablecode";
