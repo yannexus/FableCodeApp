@@ -46,9 +46,9 @@
 - [x] 设置页：`app/.../ui/shell/SettingsPane.java` 新增私有 `content` 与 `pageFor(name)`，`showPane` 只挂当前分区（五页对象仍全部构造，回填 / 草稿不变）。
 - [x] 测试：新增 `SettingsPanePaneAttachmentTest` 1（只挂一页 / 切页换节点 / 切回复用同一页）；`FTextShimmerTest` 6、`FTabBarClosePressTest` 7、`CssIntegrityTest` 4、`SettingsPagesTest` 6、`WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、`WorkbenchActivityBarTest` 6、`SessionChromeStatusTest` 2，合计 50 项全绿。
 - [ ] 真机走查：扫光 30fps 是否有顿挫；设置页首次打开耗时（预计明显下降，未实测）；100 / 125 / 150% 与浅色主题。
-- [x] 会话滚动按节点缓存（替代完全虚拟化）：`app/.../ui/conversation/ConversationView.java` 新增 `scrollCacheIdle`（160ms）与 `scrollCaching`，用户滚动时给消息列子节点开 `cache=true` + `CacheHint.SPEED`，停手后全部解除；活动行跳过（挂着流光）。新增 `ConversationScrollCacheTest` 1 项；定向 138 项全绿。
-- [ ] 真机走查：长会话快速滚动的文字发虚程度（125% / 150%），停手后是否立即恢复清晰。
-- [ ] **未做：会话区完全虚拟化**。需先写设计：①索引式节点管理改窗口化；②跨消息选区偏移模型或降级范围；③流式 / 工具段尾部钉住；④历史回放渐进渲染；⑤`Jump to latest` 偏移。收益主要是长会话内存 / 布局。
+- [x] 会话滚动按节点缓存（替代完全虚拟化）——**2026-12-05 已移除**：`ConversationView` 删掉 `scrollCacheIdle` / `scrollCaching` / `cacheWhileScrolling()` / `releaseScrollCache()` 与 `CacheHint` 导入，删除 `ConversationScrollCacheTest`。长会话里每条消息一张全尺寸纹理，200 条约 500MB 逼近 Prism 默认 `maxvram=512MB`，超出后每帧 `CacheFilter rebuilding` = 消息条数，300 条消息约 43ms → 133–177ms；详见 `docs/HANDOFF.md` §2.24。
+- [ ] 真机走查：长会话滚动帧率（125% / 150%）；移除缓存后文字应始终清晰，不再有「停手 160ms 后恢复」的过渡。
+- [ ] **未做：会话区完全虚拟化（长会话滚动卡顿的根治项）**。需先写设计：①索引式节点管理改窗口化；②跨消息选区偏移模型或降级为「窗口内可选」；③流式 / 工具段尾部钉住；④历史回放渐进渲染；⑤`Jump to latest` 偏移。实测成本随历史节点总数线性增长（100 条 16ms / 300 条约 43ms / 600 条约 54ms），窗口化才能压成常数。
 ## 2026-12-04 · 面板滚动视口关闭缓存（性能）
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §4.3「面板滚动视口默认不缓存」、`docs/DESIGN.md` §8.1「滚动容器渲染」、`.mem/DOC-REVISIONS.md` 留档（含实测数据与权衡）。

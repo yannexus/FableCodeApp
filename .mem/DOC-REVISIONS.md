@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-05 · 移除会话滚动按节点缓存
+
+- **改了什么**：`ConversationView` 删除 `scrollCacheIdle` / `scrollCaching` / `cacheWhileScrolling()` / `releaseScrollCache()` 与 `CacheHint` 导入，`vvalue` 监听只保留跟底判定；删除 `ConversationScrollCacheTest`。`docs/UI_DESIGN.md` §4.3、`docs/HANDOFF.md` §2.19 / §2.24、`.agents/TODO.md` 同步撤销 2026-12-04 的结论。
+- **为什么**：2026-12-04 的「滚动期间按节点缓存」建立在「滚动帧在重栅格化文字」的判断上；实测长会话的真正成本是**场景图节点总数**——消息列是普通 `VBox`，历史全部常驻，滚动时整窗变脏、Prism 关闭子树预裁剪，每帧遍历并绘制全部历史节点。按节点缓存给每条消息分配一张全尺寸纹理（125% 下约 2.5MB），200 条约 500MB，逼近 Prism 默认 `maxvram=512MB`；超出后纹理逐出、每帧重建，300 条消息从约 43ms 恶化到 133–177ms（停手 160ms 再滚首帧另加约 100ms）。
+- **权衡**：移除后短会话不变（≤100 条仍 16ms 左右），长会话回到无缓存的基线（300 条约 43ms、600 条约 54ms）；要压成常数只能窗口化。对照实验：`-Dprism.maxvram=2g -Dprism.targetvram=1g` 下同一份 300 条会话恢复到 18ms，证明瓶颈是纹理池而非文字栅格化。
+- **未验证**：真机 125% / 150% 长会话手感（移除后应立即变清晰，不再有停手 160ms 的过渡）；虚拟化设计未开始。
+- **日期**：2026-12-05。
+
 ## 2026-12-05 · 应用图标换成 block squircle
 
 - **改了什么**：用户提供新几何 `fablecode-f-block-squircle.svg`（圆角方块底 `#6c5bff` + 白色块状 F + 右下短横，3 条 path），存为 `design/brand/fablecode-f-block-squircle.svg` 并同步到 `app/src/main/resources/com/fablecode/ui/brand/`；删除旧 `fablecode-f-italic.svg`，`AppIcon.BRAND_SVG` 指向新文件。按 96% 填充率在最外层补 `translate(32 32) scale(1.1852) translate(-32 -32)`，用 `AppIcon.brandMark(size)` 重新生成 16 / 24 / 32 / 48 / 64 / 128 / 256 七档 PNG 与 `fablecode.ico`（7 项，256 记 0）。`docs/UI_DESIGN.md` §11.1 同步形态与文件名。

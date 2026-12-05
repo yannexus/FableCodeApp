@@ -6,9 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `2a3b229`
-  「接入 Git 只读 diff 页签」（2026-12-04），与 `origin/master` 同步；
-  工作区另有未提交的「应用图标换 block squircle」（2026-12-05，见 §2.23）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「移除会话滚动按节点缓存」
+  （2026-12-05，即本提交），领先 `origin/master` 2 个提交（未 push）；上一个提交为
+  `fbb13ec`「应用图标换 block squircle」，工作区干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
@@ -33,7 +33,17 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-04）
+## 2. 最近完成（2026-12-01 至 2026-12-05）
+
+### 2.24 移除会话滚动按节点缓存（2026-12-05）
+
+- 结论：长会话滚动的成本由**场景图节点总数**决定，不是「文字没缓存」。会话列是普通 `VBox`，历史全部常驻；滚动时整窗变脏，Prism 对整棵子树关掉预裁剪（`NGNode.doRender` 的 `setHasPreCullingBits(false)`），每帧遍历并绘制全部历史节点。
+- 实测（125% DPI、1100×760、每条消息约 16 行 Markdown ≈ 90 节点）：100 条 16ms / 200 条 87ms / 300 条 133ms（开 vsync 177ms）/ 600 条约 54ms（去掉缓存后）。`cacheWhileScrolling` 给每条消息开全尺寸纹理（约 2.5MB），200 条约 500MB，逼近 Prism 默认 `maxvram=512MB`；超出后每帧 `CacheFilter rebuilding` = 消息条数，帧耗时再放大 3–5 倍，停手 160ms 再滚首帧还要多付约 100ms。
+- 改动：删除 `ConversationView` 的 `scrollCacheIdle` / `scrollCaching` / `cacheWhileScrolling()` / `releaseScrollCache()` 与 `CacheHint` 导入，滚动监听只保留跟底判定；删除 `ConversationScrollCacheTest`。
+- 验证：`ConversationActivityTest` 21、`ConversationHistoryReplayTest` 3、`JumpLatestHitAreaTest` 2、`StreamingIncrementalRenderTest` 6、`ConversationToolSegmentTest` 3，合计 35 项全绿。
+- 效果：300 条消息 177ms → 约 43ms（生产视图，vsync 开，约 4 倍）；剥掉选区 / 容器的探针对照为 28ms，说明剩余成本来自消息节点总量与 `FTextSelection`，不是缓存。短会话不变；`-Dprism.maxvram=2g` 对照实验证明瓶颈是纹理池而非文字栅格化。
+- 剩余：长会话基线仍随历史线性增长（600 条约 54ms），根治要窗口化（见 §2.19 末条与 `.agents/TODO.md`）。
+- 探针：`target/smoke/ScrollPerf.java` / `ScrollPerfLabels.java`（未跟踪，不入库）。
 
 ### 2.23 应用图标换成 block squircle（2026-12-05）
 
@@ -72,8 +82,8 @@
 - 设置页：`SettingsPane` 只把当前分区挂进内容宿主（五页对象仍全部构造，回填 / 草稿语义不变），首次打开的 CSS Pass 不再覆盖五页。
 - 验证：`FTextShimmerTest` 6、`FTabBarClosePressTest` 7、`CssIntegrityTest` 4、新增 `SettingsPanePaneAttachmentTest` 1、`SettingsPagesTest` 6、`WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、`WorkbenchActivityBarTest` 6、`SessionChromeStatusTest` 2，合计 50 项全绿。
 - 未覆盖：真窗口流光观感；设置页首次打开实测耗时；未复跑全量。
-- 会话滚动：`ConversationView` 在用户滚动时给消息节点开 `cache=true` + `CacheHint.SPEED`，停手 160ms 后解除（活动行跳过——它挂着流光，缓存会每帧失效）；新增 `ConversationScrollCacheTest`，定向 138 项全绿。
-- **未做：会话区完全虚拟化**（已用上面的「滚动期间按节点缓存」替代）。真要做得同时重做消息列的索引式节点管理、跨消息选区偏移模型（`FTextSelection` 依赖“全部消息都在场景里”）、流式 / 工具段尾部钉住、历史回放渐进渲染与 Jump to latest 偏移——收益主要是长会话内存 / 布局，帧率改善不如缓存类改动直接。
+- 会话滚动：2026-12-04 曾给消息节点开 `cache=true` + `CacheHint.SPEED`（停手 160ms 解除），2026-12-05 已移除——长会话纹理打爆 Prism VRAM 池，反而慢 3–5 倍（见 §2.24）。
+- **未做：会话区完全虚拟化**（此前曾用「滚动期间按节点缓存」替代，现已证伪并移除）。真要做得同时重做消息列的索引式节点管理、跨消息选区偏移模型（`FTextSelection` 依赖“全部消息都在场景里”）、流式 / 工具段尾部钉住、历史回放渐进渲染与 Jump to latest 偏移——长会话帧耗时的根因就是节点总数，窗口化是唯一能把它压成常数的办法。
 
 ### 2.18 面板滚动视口关闭缓存（性能，2026-12-04）
 
