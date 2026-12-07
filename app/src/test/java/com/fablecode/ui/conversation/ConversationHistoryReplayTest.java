@@ -99,9 +99,48 @@ class ConversationHistoryReplayTest {
 
         assertTrue(done.await(15, TimeUnit.SECONDS));
         FutureTask<Integer> count = new FutureTask<>(
-                () -> reference.get().lookupAll(".f-message").size());
+                () -> reference.get().materializedItemCount());
         Platform.runLater(count);
-        assertEquals(40, count.get(15, TimeUnit.SECONDS));
+        int materialized = count.get(15, TimeUnit.SECONDS);
+        assertTrue(materialized > 0, "底部窗口至少要物化可见行");
+        assertTrue(materialized < 40, "长历史不应把全部 40 条都建成节点");
+    }
+
+    /** 长历史只保留视口附近的行，滚动后也不会退化成全量物化。 */
+    @Test
+    void longHistoryKeepsOnlyViewportWindowMaterialized() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 700, 420);
+            reference.set(view);
+            List<ConversationItem> items = new ArrayList<>();
+            for (int index = 0; index < 200; index++) {
+                items.add(ChatMessage.agent("message " + index, ""));
+            }
+            view.setItems(items);
+            root.applyCss();
+            root.layout();
+        });
+
+        fx(() -> {
+            ConversationView view = reference.get();
+            assertTrue(view.materializedItemCount() > 0);
+            assertTrue(view.materializedItemCount() < 30,
+                    "初始窗口只应物化视口附近的行，实际 " + view.materializedItemCount());
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            scroll.setVvalue(0.5);
+            view.applyCss();
+            view.layout();
+            assertTrue(view.materializedItemCount() < 30,
+                    "滚到中段仍应是窗口化物化，实际 " + view.materializedItemCount());
+            scroll.setVvalue(1);
+            view.applyCss();
+            view.layout();
+            assertTrue(view.materializedItemCount() < 30,
+                    "滚到底仍应是窗口化物化，实际 " + view.materializedItemCount());
+        });
     }
 
     /**
@@ -137,9 +176,13 @@ class ConversationHistoryReplayTest {
         assertEquals(1.0, bottomTask.get(15, TimeUnit.SECONDS), 0.001, "首帧应直接停在底部");
 
         FutureTask<String> count = new FutureTask<>(
-                () -> reference.get().lookupAll(".f-message").size() + "/"
+                () -> reference.get().materializedItemCount() + "/"
                         + !reference.get().isThreadFrozen());
         Platform.runLater(count);
-        assertEquals("60/true", count.get(15, TimeUnit.SECONDS), "60 条消息全部挂回并恢复布局");
+        String state = count.get(15, TimeUnit.SECONDS);
+        assertTrue(state.endsWith("/true"), "渐进渲染完成后应恢复布局：" + state);
+        int materialized = Integer.parseInt(state.split("/")[0]);
+        assertTrue(materialized > 0 && materialized < 60,
+                "60 条历史只应物化视口附近的行，实际 " + materialized);
     }
 }

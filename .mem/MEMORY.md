@@ -180,6 +180,7 @@
 | 2026-10-25 | Gitee 仓库 **`qsyan/FableCode` 私有**，默认分支 **`master`**；半成品阶段先私有 |
 | 2026-10-26 | 本地与远端主分支切换为 **`v0.1.0`**；本地/远端 `master` 已删除，Gitee 默认分支为 `v0.1.0`（2026-11-13 核对：该状态已不成立，远端仅剩 `master`） |
 | 2026-11-08 | `docs/DESIGN.md` / `docs/UI_DESIGN.md` **去掉版本号与修订记录**，正文直接改；修订历史迁到 `.mem/DOC-REVISIONS.md` |
+| 2026-12-07 | 会话消息列采用**窗口化**（视口 + 上下缓冲 + 实时尾部钉住），跨消息选区**降级为窗口内可选**；不再用按节点缓存或「只保留最近 N 条」替代 |
 
 ## 架构硬边界（违反即错）
 
@@ -246,5 +247,7 @@
 - **ACP 权限线程是单线程 executor**：`AcpPermissionHandler` 在权限线程阻塞等待用户决定。取消整轮 / 关闭服务时**必须**唤醒等待者（`AcpSessionService.cancelPendingPermissions`），否则线程永久卡住，下一次权限请求永远不执行；daemon 线程不阻止退出，问题很隐蔽（2026-11-10）。
 - **JavaFX 内置 `:pressed` 会沿祖先自动传播**：主键按下时 `Node.preprocessMouseEvent` 从事件目标逐级向上对所有祖先 `setPressed(true)`，发生在派发之后且不检查 `consume()`；把 `:pressed` 当组件自定义按下态时，子按钮按下会连带点亮整个父容器（HB-086）。父容器要区分按下来源时用自定义伪类（如 `tab-pressed`）手工置位，别复用内置 `:pressed`；相关测试必须用 `primaryButtonDown=true` 的真实事件。
 - **选区高亮带要同时定义高度与中心**：`FTextSelection` 统一取 `字体行高 + 2`，以 `rangeShape` 原始行盒中心为基准上下均分；不要再从行盒顶边单方向截平 / 内缩——行内代码撑高行盒后，顶边锚点会让文字在蓝底里偏下（HB-087）。Label 的 `LabeledText` 行盒已包含 Label 行距，保留完整行盒，不能按字体行高削短。几何测试必须加载生产 CSS，并从 `rangeShape` 路径元素自己算原始行盒；`Path` 默认描边会让 `getBoundsInLocal()` 大 1px。
+- **会话列节点必须走 `ConversationView.Row` 模型**（2026-12-07）：`thread` 不再常驻全部历史，窗口外的行会被回收成占位块。任何新增的「直接 `thread.getChildren().add(...)`」或「按全局偏移定位节点」的代码都会在长会话里失效——流式消息、工具段、审批 / 提问这类需要原位更新的行必须登记 `always` 或按类型固定物化，否则窗口重建后指针会指向已移除的节点。跨消息选区随窗口重建清空（`FTextSelection` 锚点是全局文本偏移），这是已确认的折中，不要为了保选区把历史全量挂回场景。
+- **滚动帧耗时由场景图节点总数决定**（2026-12-05 起验证，2026-12-07 根治）：长会话卡顿的根因是历史全部常驻 + 滚动整窗变脏、Prism 关闭子树预裁剪；按节点缓存会打爆 512MB 纹理池。窗口化后 300 / 600 / 2000 / 5000 条均约 4.5ms。
 - **JavaFX 27.0.1 的 DirectWrite 崩溃（2026-12-04）**：`javafx_font.dll` 的 `JFXTextRendererGetGlyphOffsets`（RVA 0x7518）对 DirectWrite 可能给出的 `glyphOffsets == NULL` 不判空，直接按 `glyphCount * 2` 逐个取偏移 → JVM 致命 `EXCEPTION_ACCESS_VIOLATION`（读地址 0），栈固定为 `LabeledSkinBase.computePrefHeight → PrismTextLayout → DWGlyphLayout.renderShape`。jfx21u/24u/25u/master 同函数一致，属上游长期缺陷，升级 JavaFX 无效；根治要打补丁自建 `javafx_font.dll`。应用侧只能减少控制字符进入排版：工具输出（尤其 PowerShell 的 SGR 颜色码）必须在 `ToolCallEntry.merge` 经 `AnsiText.strip` 清洗后再展示。
 - **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。

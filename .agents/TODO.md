@@ -6,6 +6,19 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-07 · 会话消息列窗口化（性能根治）
+
+- [x] 设计：`thread` 保留 `VBox`，新增 `Row` 模型（条目 / 节点 / 实测或估算高度 / pinned）；只物化「视口可见 + 上下各 6 行 + 实时尾部行」，窗口外折叠成透明占位 `Region`；少于 24 行、空态、`setContent` 不窗口化。
+- [x] 实现：`app/.../ui/conversation/ConversationView.java` 新增 `rows` / `materialized`（`BitSet`）/ `refreshWindow` / `computeWindow` / `makeGap` / `materializeAll` / `rebuildChildren` / `ensureNode` / `evictRow` / `reconcileHeights` / `estimateHeight` / `Row`；`appendItem` / `resolve*` / `setItems` / `setItemsProgressive` / `setContent` / 流式 / 工具段全部改为行感知。
+- [x] 高度：首次进入视口实测并缓存，未测过的用估算；窗口重建后先保住 `vvalue`，再由 post-layout 对账按锚点行像素差补偿（`restoreVvalueAfterLayout` / `scrollLayingOut`）。
+- [x] 实时尾部：流式消息、工具段、未决审批 / 提问按节点身份 + 类型固定物化，审批 / 提问跳转不落空；回收行时移除 `toolGroups` 映射。
+- [x] 选区：窗口重建前 `selection.clear()`；跨消息选区降级为「窗口内可选」（已确认折中）。
+- [x] 回放：渐进渲染从「逐批建全部节点」改为「只装模型 + 物化窗口」，收尾一次性置底并补末尾窗口。
+- [x] 测试：`ConversationHistoryReplayTest` 按新契约改写（40 / 60 条不全量物化 + 200 条滚动窗口上界），新增 `ConversationWindowingTest` 2 项（视口外审批 / 流式仍挂载、原位替换与跟底后仍只物化一窗）。
+- [x] 实测：`target/smoke/ScrollPerf` 300 / 600 / 2000 / 5000 条均约 4.5ms、`over33=0`，场景常驻节点约 820；改造前 300 条 43ms、600 条 54ms 且随条数线性增长。
+- [ ] 真机走查：125% / 150% 下滚轮、拖动滚动条、触控板手势；首次跨段跳转约 30–40ms 建窗脉冲；跨消息选区降级观感。
+- [ ] 本轮改动尚未提交，等用户确认后提交。
+
 ## 2026-12-05 · 应用图标换成 block squircle
 
 - [x] 资产：`design/brand/fablecode-f-block-squircle.svg`（新几何：紫底 squircle + 白色块状 F + 右下短横，3 条 path），删除旧 `fablecode-f-italic.svg`；运行时资源同名同步，`AppIcon.BRAND_SVG` 改名。
@@ -48,7 +61,8 @@
 - [ ] 真机走查：扫光 30fps 是否有顿挫；设置页首次打开耗时（预计明显下降，未实测）；100 / 125 / 150% 与浅色主题。
 - [x] 会话滚动按节点缓存（替代完全虚拟化）——**2026-12-05 已移除**：`ConversationView` 删掉 `scrollCacheIdle` / `scrollCaching` / `cacheWhileScrolling()` / `releaseScrollCache()` 与 `CacheHint` 导入，删除 `ConversationScrollCacheTest`。长会话里每条消息一张全尺寸纹理，200 条约 500MB 逼近 Prism 默认 `maxvram=512MB`，超出后每帧 `CacheFilter rebuilding` = 消息条数，300 条消息约 43ms → 133–177ms；详见 `docs/HANDOFF.md` §2.24。
 - [ ] 真机走查：长会话滚动帧率（125% / 150%）；移除缓存后文字应始终清晰，不再有「停手 160ms 后恢复」的过渡。
-- [ ] **未做：会话区完全虚拟化（长会话滚动卡顿的根治项）**。需先写设计：①索引式节点管理改窗口化；②跨消息选区偏移模型或降级为「窗口内可选」；③流式 / 工具段尾部钉住；④历史回放渐进渲染；⑤`Jump to latest` 偏移。实测成本随历史节点总数线性增长（100 条 16ms / 300 条约 43ms / 600 条约 54ms），窗口化才能压成常数。
+- [x] **会话区窗口化：2026-12-07 已完成**（见 `.agents/TODO.md` 顶部与 `docs/HANDOFF.md` §2.25）：视口 + 上下 6 行 + 实时尾部行物化，窗口外用占位块撑高；跨消息选区降级为窗口内可选；历史回放只装模型 + 物化窗口；流式 / 工具段 / 审批提问固定物化。实测 300 / 600 / 2000 / 5000 条均约 4.5ms（改造前 300 条 43ms、600 条 54ms）。
+
 ## 2026-12-04 · 面板滚动视口关闭缓存（性能）
 
 - [x] 设计先行：`docs/UI_DESIGN.md` §4.3「面板滚动视口默认不缓存」、`docs/DESIGN.md` §8.1「滚动容器渲染」、`.mem/DOC-REVISIONS.md` 留档（含实测数据与权衡）。

@@ -2,16 +2,19 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-05。
+> 本文最后更新：2026-12-07。
 
 ## 1. 当前基线
 
 - 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「移除会话滚动按节点缓存」
-  （2026-12-05，即本提交），领先 `origin/master` 2 个提交（未 push）；上一个提交为
-  `fbb13ec`「应用图标换 block squircle」，工作区干净。
+  （`bacf4cb`，2026-12-05），领先 `origin/master` 2 个提交（未 push）；上一个提交为
+  `fbb13ec`「应用图标换 block squircle」。**2026-12-07 工作区含未提交的会话消息列窗口化改动**
+  （`ConversationView` + 测试 + 文档），等用户确认后再提交。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：最近一次全量 `mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
+- 测试：2026-12-07 复跑 `mvn -pl app test` 与 `mvn -pl fableui test`：**fableui 102 + app 651（合计 753 项）/ 0 失败 / 0 错误**
+  （含窗口化新增 `ConversationWindowingTest` 2 项与改写的 `ConversationHistoryReplayTest`）。
+  更早的全量记录：`mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
   2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
   `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
   2026-12-04 状态栏修复定向通过：`WorkbenchSettingsStatusTest` 1 项、`WorkbenchGitChromeTest` 17 项、
@@ -33,7 +36,20 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-05）
+## 2. 最近完成（2026-12-01 至 2026-12-07）
+
+### 2.25 会话消息列窗口化（2026-12-07）
+
+- 目标：把长会话滚动帧耗时压成与历史条数无关的常数（§2.24 的线性增长是唯一剩余根因）。
+- 结构：`thread` 仍是 `VBox`，新增 `Row` 模型列表（条目 + 节点 + 实测 / 估算高度 + pinned 标记）；只物化「视口可见行 + 上下各 6 行（`WINDOW_OVERSCAN_ROWS`）+ 实时尾部行」，窗口外由上下 / 中间占位 `Region` 撑高。少于 `VIRTUALIZE_MIN_ROWS = 24` 行、空态与 `setContent` 自定义节点不窗口化，全部物化，保留原有 `thread.getChildren()` 精确断言。
+- 高度：行首次进入视口时按 `layoutBounds` 实测并缓存；未测过的先用 `estimateHeight`（按 Markdown 行数 / 工具数 / 附件数估）。窗口变化后先保住用户 `vvalue`，再由 post-layout 对账（`reconcileHeights`）按锚点行顶部像素差补偿滚动位置，避免测量校正导致跳动。
+- 实时尾部固定物化：流式消息、工具段、未决 `ApprovalRequest` / `QuestionRequest` 永远有节点（按节点身份 + 条目类型双重判定），窗口外也能原位更新、审批 / 提问跳转不落空；节点被回收时从 `toolGroups` 移除映射，重新物化时按模型重建。
+- 选区降级：窗口重建会移除窗口外节点，`FTextSelection` 的锚点是全局文本偏移，重建前主动 `selection.clear()`；跨消息选区因此降级为「窗口内可选」（任务开始时已确认的折中）。
+- 历史回放：渐进渲染从「逐批建全部节点」改为「只装模型 + 物化当前窗口」，`setItemsProgressive` 期间不再创建节点；收尾时一次性恢复布局、置底并补物化末尾。
+- 验证：`ConversationHistoryReplayTest` 按新契约改写（40 / 60 条不再全量物化，新增 200 条滚动窗口上界），新增 `ConversationWindowingTest` 2 项（视口外审批 / 流式尾部仍挂载、原位替换与跟底后仍只物化一个窗口）；全量 `app` 651 项 + `fableui` 102 项，0 失败 / 0 错误。
+- 实测（`target/smoke/ScrollPerf`，1100×760，125% DPI，每条 16 行 Markdown，真实滚动 150 帧）：300 条 avg 4.48ms / p90 6.74 / p99 16.04；600 条 4.58 / 7.11 / 18.03；2000 条 4.53 / 6.30 / 15.83；5000 条 4.51 / 6.71 / 16.06；`over33 = 0`。场景内常驻节点约 820、`thread` 子节点约 10，与历史长度无关（改造前 300 条约 43ms、600 条约 54ms，且随条数线性增长）。150% 缩放同一份 600 条为 4.52 / 6.93 / 15.01。
+- 未覆盖：真机 125% / 150% 的滚轮 / 拖动滚动条手感（离屏探针是真窗口但由 `AnimationTimer` 推进 `vvalue`）；跨消息选区的降级观感；首次跨段跳转（如从头拖到中段）有一次约 30–40ms 的脉冲用于批量建窗。
+- 文件：`app/src/main/java/com/fablecode/ui/conversation/ConversationView.java`、`app/src/test/java/com/fablecode/ui/conversation/ConversationHistoryReplayTest.java`、新增 `ConversationWindowingTest`。
 
 ### 2.24 移除会话滚动按节点缓存（2026-12-05）
 
@@ -83,7 +99,7 @@
 - 验证：`FTextShimmerTest` 6、`FTabBarClosePressTest` 7、`CssIntegrityTest` 4、新增 `SettingsPanePaneAttachmentTest` 1、`SettingsPagesTest` 6、`WorkbenchSettingsStatusTest` 1、`WorkbenchGitChromeTest` 17、`WorkbenchActivityBarTest` 6、`SessionChromeStatusTest` 2，合计 50 项全绿。
 - 未覆盖：真窗口流光观感；设置页首次打开实测耗时；未复跑全量。
 - 会话滚动：2026-12-04 曾给消息节点开 `cache=true` + `CacheHint.SPEED`（停手 160ms 解除），2026-12-05 已移除——长会话纹理打爆 Prism VRAM 池，反而慢 3–5 倍（见 §2.24）。
-- **未做：会话区完全虚拟化**（此前曾用「滚动期间按节点缓存」替代，现已证伪并移除）。真要做得同时重做消息列的索引式节点管理、跨消息选区偏移模型（`FTextSelection` 依赖“全部消息都在场景里”）、流式 / 工具段尾部钉住、历史回放渐进渲染与 Jump to latest 偏移——长会话帧耗时的根因就是节点总数，窗口化是唯一能把它压成常数的办法。
+- **会话区完全虚拟化：2026-12-07 已完成**（见 §2.25）。此前曾用「滚动期间按节点缓存」替代，已证伪并移除；窗口化同时处理了索引式节点管理、跨消息选区（降级为窗口内可选）、流式 / 工具段 / 审批提问尾部钉住、历史回放渐进渲染与 Jump to latest 偏移。
 
 ### 2.18 面板滚动视口关闭缓存（性能，2026-12-04）
 
@@ -309,6 +325,8 @@
 
 ## 3. 当前未验证 / 风险
 
+- **会话窗口化未真机验收**（2026-12-07）：真窗口滚轮 / 拖动滚动条 / 触控板手势在 125% / 150% 缩放下的跟手程度；首次跨段跳转有一次约 30–40ms 建窗脉冲；跨消息选区已降级为「窗口内可选」（窗口重建会清空选区），需确认用户接受；`estimateHeight` 误差只影响滚动条比例，但视觉上仍可能出现滚动条长度随测量轻微变化。
+
 - **Git diff 页签未真机验收**（2026-12-04）：大仓库 / 二进制大文件打开响应；浅色主题与 125% / 150% 下增删底色对比度；rename 只显示单侧路径、超长行被裁切的观感。
 
 - **工具行详情的 ANSI 清洗未真机验收**（2026-12-04）：展开含命令输出的工具行，确认不再出现 `[32;1m`
@@ -341,18 +359,20 @@
 
 ## 4. 下一步
 
-1. 真机验收工具行详情：展开含命令输出的行，确认 ANSI 残码消失、多行输出正常；在崩溃过的机器上继续观察
+1. 真机验收会话窗口化：300 / 600 / 5000 条历史在 125% / 150% 下滚轮、拖动滚动条、触控板；确认跟手、
+   没有白屏或高度跳动，跨消息选区降级可接受（见 §2.25）。
+2. 真机验收工具行详情：展开含命令输出的行，确认 ANSI 残码消失、多行输出正常；在崩溃过的机器上继续观察
    `JFXTextRendererGetGlyphOffsets` 是否还复现（见 §2.20）。
-2. 真窗口验收滚动视口缓存关闭后的手感：文件树 hover、会话长文本滚动、页签横向滚动、会话队列；
+3. 真窗口验收滚动视口缓存关闭后的手感：文件树 hover、会话长文本滚动、页签横向滚动、会话队列；
    100 / 125 / 150% 与浅色主题下文字观感；家里独显机器对比。
-3. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
+4. 真窗口验收页签关闭：按住 X 时只有 X 按下、页签保持原背景；松开正常关闭。真窗口拖选含行内代码的列表行，
    确认蓝底上下留白一致。再走滚动条、Manage agents、字体平滑；确认轨道点击语义。
-4. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
-5. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
+5. 继续真机验收文件树单击 / 右键菜单与附件 chip（代码已随 `95c9e4c` 提交）。
+6. 继续排查会话渲染视图结构（列表 / 表格 / 工具组 / 审批 / 提问 / 错误 / 附件）的剩余观感问题；
    选区高亮居中的离屏证据见 HB-087。
-6. 巨类拆分下一阶段：`SettingsPane` 五个分区页（先 Logging / Git / About；`foot()` 的保存 / 脏标记
+7. 巨类拆分下一阶段：`SettingsPane` 五个分区页（先 Logging / Git / About；`foot()` 的保存 / 脏标记
    与各页状态耦合，要连同状态一起搬）。
-7. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
+8. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 
 ## 5. 常用入口
 
@@ -360,5 +380,5 @@
 - 排查：`docs/HARD-BUGS.md`（HB-001–HB-087）。
 - 当前待办：`.agents/TODO.md`；历史待办：`.agents/archive/TODO-2026-11.md`。
 - 决策：`.mem/DOC-REVISIONS.md`；2026-11 历史：`.mem/archive/DOC-REVISIONS-2026-11.md`。
-- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-04.md`。
+- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-07.md`。
 

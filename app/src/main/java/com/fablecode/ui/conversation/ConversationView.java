@@ -13,6 +13,8 @@ import com.fableui.ui.components.FSystemNote;
 import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.conversation.markdown.MarkdownBlock;
+import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -57,11 +59,20 @@ public final class ConversationView extends StackPane {
     @Override
     public void resize(double width, double height) {
       boolean previous = programmaticScroll;
+      double keep = scroll.getVvalue();
+      boolean restore = restoreVvalueAfterLayout && !following;
       programmaticScroll = true;
       try {
         super.resize(width, height);
+        if (restore) {
+          // 内容高度变化时皮肤会按比例修正 vvalue；窗口重建后的首次布局先保住用户位置。
+          scroll.setVvalue(keep);
+        }
       } finally {
         programmaticScroll = previous;
+      }
+      if (restore) {
+        restoreVvalueAfterLayout = false;
       }
     }
   };
@@ -90,13 +101,21 @@ public final class ConversationView extends StackPane {
     @Override
     protected void layoutChildren() {
       boolean previous = programmaticScroll;
+      double keep = getVvalue();
+      boolean restore = restoreVvalueAfterLayout && !following;
       programmaticScroll = true;
+      scrollLayingOut = true;
       try {
         super.layoutChildren();
         if (following) {
           setVvalue(getVmax());
+        } else if (restore) {
+          // 窗口重建让内容高度变化时，皮肤会按比例修正 vvalue；这里先保住用户位置，
+          // 像素锚点的精确补偿交给 post-layout 的行高对账。
+          setVvalue(keep);
         }
       } finally {
+        scrollLayingOut = false;
         programmaticScroll = previous;
       }
     }
@@ -150,8 +169,38 @@ public final class ConversationView extends StackPane {
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
 
+  /** 当前流式消息首片携带的展示时间；定稿后作为可重建模型的 time。 */
+  private String streamingTime = "";
+
   /** 流式消息已渲染的块快照，供增量渲染保留稳定前缀。 */
   private List<MarkdownBlock> streamingBlocks = List.of();
+
+  /** 消息列模型：只保存条目与高度，窗口外的节点会被回收。 */
+  private final List<Row> rows = new ArrayList<>();
+
+  /** 当前已物化的行下标；未物化的行由上下占位块撑高。 */
+  private final BitSet materialized = new BitSet();
+
+  /** 是否已把全部行物化（小列表 / 无虚拟化时）。 */
+  private boolean allMaterialized;
+
+  /** 当前列表是否允许窗口化；自定义内容与空态关闭。 */
+  private boolean virtualizationEnabled = true;
+
+  /** 正在重建子节点时避免窗口计算重入。 */
+  private boolean inWindowUpdate;
+
+  /** 窗口重建后内容高度会变，下一次布局要保留用户当前的 vvalue（像素锚点由后置对账补偿）。 */
+  private boolean restoreVvalueAfterLayout;
+
+  /** ScrollPane 自带布局期间禁止窗口重算，避免在布局过程中改子节点。 */
+  private boolean scrollLayingOut;
+
+  /** 少于该行数时全部物化：小列表保留原有节点语义，长历史才窗口化。 */
+  private static final int VIRTUALIZE_MIN_ROWS = 24;
+
+  /** 视口上下各多物化的行数，抵消滚动过程中的测量/吸附抖动。 */
+  private static final int WINDOW_OVERSCAN_ROWS = 6;
 
   /** 历史回放批处理：只累积模型，不逐事件创建节点或滚底。 */
   private boolean historyReplayBatch;
@@ -211,8 +260,8 @@ public final class ConversationView extends StackPane {
   /** 无窗口场景的 runLater 兜底是否已排队。 */
   private boolean stickFallbackScheduled;
 
-  /** 布局结束后的置底回调（Scene 持有同一实例，便于移除）。 */
-  private final Runnable postLayoutStick = this::applyStick;
+  /** 布局结束后的对账回调：测量行高、按当前偏移物化窗口，再消费置底请求。 */
+  private final Runnable postLayoutStick = this::afterLayout;
 
   /** 判定「已到底」的像素容差：滚动条贴底与 vvalue 的亚像素误差不应让按钮误出现。 */
   private static final double BOTTOM_TOLERANCE_PX = 2;
@@ -303,7 +352,17 @@ public final class ConversationView extends StackPane {
     StackPane.setAlignment(jumpShadow, Pos.BOTTOM_RIGHT);
     StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 14, 0));
 
-    scroll.vvalueProperty().addListener((obs, oldValue, value) -> onScroll());
+    scroll.vvalueProperty().addListener((obs, oldValue, value) -> {
+      boolean wasFollowing = following;
+      onScroll();
+      // 用户拖动 / 程序化跳转后重新计算窗口；跟底时的程序化滚动不改窗口
+      // （新内容已在末尾物化），避免在 ScrollPane 布局过程中改子节点。
+      if (!following || !wasFollowing) {
+        if (!scrollLayingOut) {
+          refreshWindow(false);
+        }
+      }
+    });
     // Markdown、工具详情及输入器变高可能经过多轮布局，不能只靠两次 runLater。
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
       if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
@@ -314,7 +373,10 @@ public final class ConversationView extends StackPane {
       if (!overflowing()) {
         setFollowing(true);
       }
+      refreshWindow(false);
     });
+    // CSS 在首次 applyCss 后才给出 24px 间距；占位块高度依赖它，变化时必须重算。
+    thread.spacingProperty().addListener((obs, oldValue, value) -> refreshWindow(true));
   }
 
   /**
@@ -538,6 +600,8 @@ public final class ConversationView extends StackPane {
     } finally {
       programmaticScroll = false;
     }
+    // 置底后把窗口补到末尾（渐进渲染收尾时旧窗口可能还停在顶部）。
+    refreshWindow(false);
     unread = 0;
     updateJump();
   }
@@ -590,6 +654,10 @@ public final class ConversationView extends StackPane {
     }
     unread = 0;
     updateJump();
+    // 从历史中段点「回到最新」时，窗口还停在旧位置；置底后立即补物化末尾。
+    if (following) {
+      refreshWindow(false);
+    }
   }
 
   /**
@@ -671,6 +739,10 @@ public final class ConversationView extends StackPane {
     progressiveRender = false;
     resetStreaming();
     toolGroups.clear();
+    rows.clear();
+    materialized.clear();
+    allMaterialized = false;
+    virtualizationEnabled = false;
     // 空态终止旧请求的临时展示，不能让摘下的扫光在后台继续运行或重建时复活。
     activityAnimated = false;
     activityLabel.setText("");
@@ -709,6 +781,10 @@ public final class ConversationView extends StackPane {
     attachThread();
     if (showingEmpty) {
       thread.getChildren().clear();
+      rows.clear();
+      materialized.clear();
+      allMaterialized = false;
+      virtualizationEnabled = true;
       selection.clear();
       approvalNode = null;
       questionNode = null;
@@ -739,17 +815,27 @@ public final class ConversationView extends StackPane {
     if (historyReplayBatch) {
       return;
     }
-    Node node = render(item);
-    if (node == null) {
-      return;
-    }
     leaveEmptyState();
-    appendThread(node);
+    Row row = new Row(item, estimateHeight(item));
+    rows.add(row);
+    if (!isVirtualized()) {
+      Node node = ensureNode(row);
+      if (node == null) {
+        rows.remove(row);
+        return;
+      }
+      appendThread(node);
+      materialized.set(rows.size() - 1);
+      allMaterialized = true;
+    } else {
+      // 跟底 / 末尾请求行会在窗口内；用户上滚时只进模型，不抢位置。
+      refreshWindow(true);
+    }
     if (item instanceof ApprovalRequest) {
-      approvalNode = node;
+      approvalNode = row.node;
     }
     if (item instanceof QuestionRequest) {
-      questionNode = node;
+      questionNode = row.node;
     }
     selection.refresh();
     contentArrived(true);
@@ -766,13 +852,7 @@ public final class ConversationView extends StackPane {
       return;
     }
     leaveEmptyState();
-    Node node = render(result);
-    int index = questionNode == null ? -1 : thread.getChildren().indexOf(questionNode);
-    if (index >= 0) {
-      thread.getChildren().set(index, node);
-    } else {
-      appendThread(node);
-    }
+    replaceRequestRow(questionNode, result);
     questionNode = null;
     selection.refresh();
     contentArrived(false);
@@ -789,16 +869,452 @@ public final class ConversationView extends StackPane {
       return;
     }
     leaveEmptyState();
-    Node node = render(result);
-    int index = approvalNode == null ? -1 : thread.getChildren().indexOf(approvalNode);
-    if (index >= 0) {
-      thread.getChildren().set(index, node);
-    } else {
-      appendThread(node);
-    }
+    replaceRequestRow(approvalNode, result);
     approvalNode = null;
     selection.refresh();
     contentArrived(false);
+  }
+
+  /**
+   * 布局结束后的对账：先按真实高度更新缓存并补偿滚动锚点，再修正窗口与置底。
+   */
+  private void afterLayout() {
+    if (!progressiveRender && !threadDetached && !showingEmpty) {
+      reconcileHeights();
+      refreshWindow(false);
+    }
+    applyStick();
+    // 窗口重建后的首次布局已完成；后续布局恢复正常的像素锚点补偿。
+    restoreVvalueAfterLayout = false;
+  }
+
+  /** 当前列表是否需要窗口化（小列表与自定义内容全部物化）。 */
+  private boolean isVirtualized() {
+    return virtualizationEnabled && !showingEmpty && rows.size() > VIRTUALIZE_MIN_ROWS;
+  }
+
+  /**
+   * 按滚动偏移物化视口附近的行；窗口集合不变时不做任何重建。
+   *
+   * @param force true 表示即使窗口集合相同也重新落一次子节点
+   */
+  private void refreshWindow(boolean force) {
+    if (inWindowUpdate || showingEmpty || threadDetached) {
+      return;
+    }
+    if (rows.isEmpty()) {
+      if (force) {
+        materializeAll();
+      }
+      return;
+    }
+    if (!isVirtualized()) {
+      if (force || !allMaterialized) {
+        materializeAll();
+      }
+      return;
+    }
+    BitSet desired = computeWindow();
+    if (force || !desired.equals(materialized)) {
+      rebuildChildren(desired);
+    }
+  }
+
+  /** 计算当前视口应物化的行下标：可见范围 + 上下缓冲 + 固定在尾部的实时行。 */
+  private BitSet computeWindow() {
+    int size = rows.size();
+    BitSet desired = new BitSet(size);
+    double viewport = scroll.getViewportBounds().getHeight();
+    double offset = currentOffsetPx();
+    double spacing = Math.max(0, thread.getSpacing());
+    double top = thread.getInsets().getTop();
+    int first = size - 1;
+    int last = size - 1;
+    boolean firstFound = false;
+    boolean lastFound = false;
+    for (int index = 0; index < size; index++) {
+      double bottom = top + heightOf(rows.get(index));
+      if (!firstFound && bottom >= offset) {
+        first = index;
+        firstFound = true;
+      }
+      if (top <= offset + viewport) {
+        last = index;
+        lastFound = true;
+      }
+      top = bottom + spacing;
+    }
+    if (!firstFound) {
+      first = size - 1;
+    }
+    if (!lastFound) {
+      last = size - 1;
+    }
+    if (last < first) {
+      last = first;
+    }
+    desired.set(Math.max(0, first - WINDOW_OVERSCAN_ROWS),
+        Math.min(size, last + WINDOW_OVERSCAN_ROWS + 1));
+    for (int index = 0; index < size; index++) {
+      Row row = rows.get(index);
+      // 流式消息 / 实时工具段 / 待处理请求必须始终有节点，更新逻辑只认原节点；
+      // 自定义节点也始终保留（调用方无法按模型重建）。
+      if (row.always
+          || row.item instanceof ApprovalRequest
+          || row.item instanceof QuestionRequest
+          || (row.node != null && (row.node == streamingView
+          || row.node == toolSegmentView || row.node == approvalNode || row.node == questionNode))) {
+        desired.set(index);
+      }
+    }
+    return desired;
+  }
+
+  /** 把全部行物化（小列表、自定义内容、空列表）。 */
+  private void materializeAll() {
+    inWindowUpdate = true;
+    try {
+      List<Node> children = new ArrayList<>(rows.size() + 1);
+      for (Row row : rows) {
+        Node node = ensureNode(row);
+        if (node != null) {
+          children.add(node);
+        }
+      }
+      appendActivity(children);
+      thread.getChildren().setAll(children);
+      materialized.clear();
+      materialized.set(0, rows.size());
+      allMaterialized = true;
+    } finally {
+      inWindowUpdate = false;
+    }
+  }
+
+  /**
+   * 按目标窗口重建消息列：窗口外的行回收成占位块，节点按模型懒创建。
+   *
+   * @param desired 需要物化的行下标
+   */
+  private void rebuildChildren(BitSet desired) {
+    if (selection.hasSelection()) {
+      // 选区锚点是全局文本偏移，窗口外的节点被移除后必须降级为窗口内选区。
+      selection.clear();
+    }
+    inWindowUpdate = true;
+    try {
+      for (int index = materialized.nextSetBit(0); index >= 0;
+           index = materialized.nextSetBit(index + 1)) {
+        if (index < rows.size() && !desired.get(index)) {
+          evictRow(rows.get(index));
+        }
+      }
+      List<Node> children = new ArrayList<>();
+      int index = 0;
+      while (index < rows.size()) {
+        if (desired.get(index)) {
+          Node node = ensureNode(rows.get(index));
+          if (node != null) {
+            children.add(node);
+          }
+          index++;
+        } else {
+          int end = index;
+          while (end < rows.size() && !desired.get(end)) {
+            end++;
+          }
+          children.add(makeGap(index, end));
+          index = end;
+        }
+      }
+      appendActivity(children);
+      thread.getChildren().setAll(children);
+      restoreVvalueAfterLayout = true;
+      materialized.clear();
+      materialized.or(desired);
+      allMaterialized = false;
+    } finally {
+      inWindowUpdate = false;
+    }
+  }
+
+  /** 为一段未物化的行建占位块：包含行高与其间间距，但两端间距由 VBox 自己提供。 */
+  private Region makeGap(int from, int to) {
+    double height = 0;
+    for (int index = from; index < to; index++) {
+      height += heightOf(rows.get(index));
+    }
+    if (to - from > 1) {
+      height += (to - from - 1) * Math.max(0, thread.getSpacing());
+    }
+    Region gap = new Region();
+    gap.getStyleClass().add("fx-thread-gap");
+    gap.setMouseTransparent(true);
+    gap.setMaxWidth(Double.MAX_VALUE);
+    gap.setMinHeight(height);
+    gap.setPrefHeight(height);
+    gap.setMaxHeight(height);
+    return gap;
+  }
+
+  /** 确保行有节点：优先复用调用方节点，其次按模型重建。 */
+  private Node ensureNode(Row row) {
+    if (row.node == null) {
+      if (row.rawNode != null) {
+        row.node = row.rawNode;
+      } else if (row.item != null) {
+        row.node = render(row.item);
+      }
+    }
+    return row.node;
+  }
+
+  /** 回收窗口外的行节点，保留已测高度与模型。 */
+  private void evictRow(Row row) {
+    if (row.always) {
+      return;
+    }
+    if (row.item instanceof ChatMessage message) {
+      toolGroups.remove(message);
+    }
+    row.node = null;
+  }
+
+  /** 活动行永远压在消息末尾；没有内容且不显示时保留空槽位语义。 */
+  private void appendActivity(List<Node> children) {
+    if (activityRow.isManaged() && (!children.isEmpty() || activityRow.isVisible())) {
+      children.remove(activityRow);
+      children.add(activityRow);
+    }
+  }
+
+  /** 按节点反查模型行（审批 / 提问位替换用）。 */
+  private Row rowOfNode(Node node) {
+    if (node == null) {
+      return null;
+    }
+    for (Row row : rows) {
+      if (row.node == node) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /** 按模型身份反查行（工具段迟到更新用）。 */
+  private Row rowOfItem(ConversationItem item) {
+    if (item == null) {
+      return null;
+    }
+    for (Row row : rows) {
+      if (row.item == item) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /** 把待处理请求行就地换成结果行；窗口外时只更新模型。 */
+  private void replaceRequestRow(Node oldNode, ConversationItem result) {
+    Row row = rowOfNode(oldNode);
+    Node node = render(result);
+    if (row != null) {
+      row.item = result;
+      row.node = node;
+      row.height = -1;
+      row.estimate = estimateHeight(result);
+      row.always = false;
+      if (!isVirtualized()) {
+        int index = thread.getChildren().indexOf(oldNode);
+        if (index >= 0) {
+          thread.getChildren().set(index, node);
+        } else {
+          appendThread(node);
+        }
+      } else {
+        refreshWindow(true);
+      }
+      return;
+    }
+    Row appended = new Row(result, estimateHeight(result));
+    rows.add(appended);
+    if (!isVirtualized()) {
+      appendThread(ensureNode(appended));
+      materialized.set(rows.size() - 1);
+      allMaterialized = true;
+    } else {
+      refreshWindow(true);
+    }
+  }
+
+  /** 模型高度（含内边距、行距与活动槽位），与消息列的实际内容高度保持同构。 */
+  private double modelContentHeight() {
+    Insets insets = thread.getInsets();
+    double spacing = Math.max(0, thread.getSpacing());
+    double total = insets.getTop() + insets.getBottom();
+    for (Row row : rows) {
+      total += heightOf(row);
+    }
+    if (rows.size() > 1) {
+      total += spacing * (rows.size() - 1);
+    }
+    if (activityRow.isManaged() && (!rows.isEmpty() || activityRow.isVisible())) {
+      total += spacing + 20;
+    }
+    return total;
+  }
+
+  /** 当前滚动偏移（像素）；跟底时直接按模型末尾计算，不依赖尚未完成的布局。 */
+  private double currentOffsetPx() {
+    double viewport = scroll.getViewportBounds().getHeight();
+    if (following && !progressiveRender) {
+      return Math.max(0, modelContentHeight() - viewport);
+    }
+    double content = scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
+    return scroll.getVvalue() * Math.max(0, content - viewport);
+  }
+
+  /** 某一行顶部的模型坐标。 */
+  private double topOf(int index) {
+    double spacing = Math.max(0, thread.getSpacing());
+    double top = thread.getInsets().getTop();
+    for (int i = 0; i < index && i < rows.size(); i++) {
+      top += heightOf(rows.get(i)) + spacing;
+    }
+    return top;
+  }
+
+  /** 行高：已测量值优先，否则用估算值。 */
+  private double heightOf(Row row) {
+    return row.height > 0 ? row.height : Math.max(24, row.estimate);
+  }
+
+  /**
+   * 测量窗口内节点的真实高度；高度变化会改变上方内容，需要把滚动锚点拉回原位置。
+   */
+  private void reconcileHeights() {
+    if (rows.isEmpty()) {
+      return;
+    }
+    double viewport = scroll.getViewportBounds().getHeight();
+    double offset = currentOffsetPx();
+    double spacing = Math.max(0, thread.getSpacing());
+    int anchor = -1;
+    double anchorTop = 0;
+    double top = thread.getInsets().getTop();
+    for (int index = 0; index < rows.size(); index++) {
+      double bottom = top + heightOf(rows.get(index));
+      if (bottom >= offset) {
+        anchor = index;
+        anchorTop = top;
+        break;
+      }
+      top = bottom + spacing;
+    }
+    if (anchor < 0) {
+      return;
+    }
+    double oldContent = modelContentHeight();
+    boolean changed = false;
+    for (int index = materialized.nextSetBit(0); index >= 0 && index < rows.size();
+         index = materialized.nextSetBit(index + 1)) {
+      Row row = rows.get(index);
+      if (row.node == null) {
+        continue;
+      }
+      double measured = row.node.getLayoutBounds().getHeight();
+      if (measured <= 0) {
+        continue;
+      }
+      if (Math.abs(measured - row.height) > 0.5) {
+        row.height = measured;
+        changed = true;
+      }
+    }
+    if (!changed || following) {
+      return;
+    }
+    double newContent = modelContentHeight();
+    double delta = topOf(anchor) - anchorTop;
+    if (Math.abs(delta) < 0.5) {
+      return;
+    }
+    double scrollableOld = Math.max(1, oldContent - viewport);
+    double scrollableNew = Math.max(1, newContent - viewport);
+    double target = (scroll.getVvalue() * scrollableOld + delta) / scrollableNew;
+    programmaticScroll = true;
+    try {
+      scroll.setVvalue(Math.max(0, Math.min(1, target)));
+    } catch (RuntimeException ignored) {
+      // 窗口关闭或内容尚未布局时忽略。
+    } finally {
+      programmaticScroll = false;
+    }
+  }
+
+  /** 当前物化的行数（窗口化回归验证用）。 */
+  int materializedItemCount() {
+    return materialized.cardinality();
+  }
+
+  /**
+   * 行高估算：只用于尚未进入视口的行；进入视口后立即换成实测值。
+   * 估算误差只影响滚动条比例，不影响可见行的布局。
+   */
+  private static double estimateHeight(ConversationItem item) {
+    if (item instanceof ChatMessage message) {
+      int lines = 1;
+      String markdown = message.markdown();
+      for (int index = 0; index < markdown.length(); index++) {
+        if (markdown.charAt(index) == '\n') {
+          lines++;
+        }
+      }
+      double body = Math.max(1, lines) * 20.0 + (markdown.length() / 80) * 20.0;
+      double tools = message.tools().isEmpty() ? 0 : 28 + message.tools().size() * 30.0;
+      double media = message.attachments().size() * 108.0 + message.files().size() * 28.0;
+      return Math.max(48, 52 + body + tools + media);
+    }
+    if (item instanceof ApprovalRequest) {
+      return 260;
+    }
+    if (item instanceof QuestionRequest) {
+      return 220;
+    }
+    if (item instanceof ErrorNotice) {
+      return 140;
+    }
+    if (item instanceof ApprovalResult || item instanceof QuestionResult) {
+      return 44;
+    }
+    return 44;
+  }
+
+  /** 窗口化单行模型。 */
+  private static final class Row {
+    private ConversationItem item;
+    private Node rawNode;
+    private Node node;
+    private double height = -1;
+    private double estimate;
+    private boolean always;
+
+    private Row(ConversationItem item, double estimate) {
+      this.item = item;
+      this.estimate = estimate;
+    }
+
+    private Row(Node node, boolean always) {
+      this.node = node;
+      this.rawNode = node;
+      this.estimate = 60;
+      this.always = always;
+    }
+
+    private Row(Node node) {
+      this(node, true);
+    }
   }
 
   /**
@@ -814,6 +1330,10 @@ public final class ConversationView extends StackPane {
     showingEmpty = false;
     resetStreaming();
     toolGroups.clear();
+    rows.clear();
+    materialized.clear();
+    allMaterialized = false;
+    virtualizationEnabled = true;
     // 有消息时按内容高度滚动，不再拉满视口
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
@@ -823,22 +1343,19 @@ public final class ConversationView extends StackPane {
     approvalNode = null;
     questionNode = null;
     attachThread();
-    for (ConversationItem item : items) {
-      Node node = render(item);
-      if (node != null) {
-        thread.getChildren().add(node);
-        if (item instanceof ApprovalRequest) {
-          approvalNode = node;
-        }
-        if (item instanceof QuestionRequest) {
-          questionNode = node;
-        }
-      }
+    List<ConversationItem> source = items == null ? List.of() : items;
+    for (ConversationItem item : source) {
+      rows.add(new Row(item, estimateHeight(item)));
     }
-    // 活动行必须压在所有条目之后；attachThread 可能先补回槽位，这里统一重排到末尾。
-    if (activityRow.isManaged() && (!thread.getChildren().isEmpty() || activityRow.isVisible())) {
-      thread.getChildren().remove(activityRow);
-      thread.getChildren().add(activityRow);
+    // 小列表全部物化，长历史只把视口附近挂进场景，其余高度由占位块表达。
+    refreshWindow(true);
+    // 请求块总是固定在末尾附近，窗口化后也要立即拿到节点供滚动定位。
+    for (Row row : rows) {
+      if (row.item instanceof ApprovalRequest) {
+        approvalNode = row.node;
+      } else if (row.item instanceof QuestionRequest) {
+        questionNode = row.node;
+      }
     }
     following = true;
     unread = 0;
@@ -865,13 +1382,17 @@ public final class ConversationView extends StackPane {
     showingEmpty = false;
     resetStreaming();
     toolGroups.clear();
+    rows.clear();
+    materialized.clear();
+    allMaterialized = false;
+    virtualizationEnabled = true;
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
     thread.setMaxHeight(Region.USE_PREF_SIZE);
     thread.getChildren().clear();
     approvalNode = null;
     questionNode = null;
-    // 消息列暂时冻结（不可见、不参与布局）：批次只建节点并让 CSS 随脉冲分摊，
+    // 消息列暂时冻结（不可见、不参与布局）：模型随脉冲分批装入，
     // 滚动条不随内容增长移动；活动行作为宿主浮层继续显示恢复进度。
     detachThread();
     following = true;
@@ -904,32 +1425,21 @@ public final class ConversationView extends StackPane {
       return;
     }
     long deadline = System.nanoTime() + 8_000_000L;
-    int rendered = 0;
-    int rows = 0;
+    int added = 0;
+    int weightSum = 0;
     while (progressiveIndex < progressiveItems.size()) {
       ConversationItem item = progressiveItems.get(progressiveIndex);
       int weight = rowsOf(item);
-      // 工具多的消息按实际行数占用本帧预算，避免一帧里创建几十行工具后
-      // 下一帧 CSS 一次性算完，形成恢复中段的长时间停顿。
-      if (rendered > 0 && rows + weight > HISTORY_BATCH_ROWS) {
+      // 工具多的消息按实际行数占用本帧预算；模型装入很轻，但仍保持逐批推进，
+      // 让恢复期间的活动行/连接动画有脉冲可跑。
+      if (added > 0 && weightSum + weight > HISTORY_BATCH_ROWS) {
         break;
       }
-      Node node = render(item);
-      if (node != null) {
-        appendThread(node);
-        if (item instanceof ApprovalRequest) {
-          approvalNode = node;
-        }
-        if (item instanceof QuestionRequest) {
-          questionNode = node;
-        }
-      }
+      rows.add(new Row(item, estimateHeight(item)));
       progressiveIndex++;
-      rendered++;
-      rows += weight;
-      // 每渲染一条就检查时间预算：单条 Markdown 很重时也立即让出脉冲，
-      // 连接图标 / 状态呼吸不会被连续渲染卡住。
-      if (rendered >= HISTORY_BATCH_ITEMS || System.nanoTime() >= deadline) {
+      added++;
+      weightSum += weight;
+      if (added >= HISTORY_BATCH_ITEMS || System.nanoTime() >= deadline) {
         break;
       }
     }
@@ -971,7 +1481,16 @@ public final class ConversationView extends StackPane {
     unread = 0;
     // 一次性恢复布局并同步置底，首帧就停在底部：不出现从顶部滚到底部的过程。
     attachThread();
+    refreshWindow(true);
+    for (Row row : rows) {
+      if (row.item instanceof ApprovalRequest) {
+        approvalNode = row.node;
+      } else if (row.item instanceof QuestionRequest) {
+        questionNode = row.node;
+      }
+    }
     stickToBottomNow();
+    refreshWindow(false);
     Runnable done = progressiveDone;
     progressiveDone = null;
     if (done != null) {
@@ -1006,16 +1525,28 @@ public final class ConversationView extends StackPane {
     resetStreaming();
     // 节点全部换掉：旧的工具段映射与请求节点指针都要一起失效。
     toolGroups.clear();
+    rows.clear();
+    materialized.clear();
+    allMaterialized = false;
+    // 调用方自带节点不参与窗口化：无法按模型重建，必须始终保留。
+    virtualizationEnabled = false;
     approvalNode = null;
     questionNode = null;
     attachThread();
-    thread.getChildren().setAll(nodes);
-    selection.clear();
-    // 活动行必须压在所有内容之后；空槽位同样保留，避免切换内容时高度回缩。
-    if (activityRow.isManaged() && (!thread.getChildren().isEmpty() || activityRow.isVisible())) {
-      thread.getChildren().remove(activityRow);
-      thread.getChildren().add(activityRow);
+    List<Node> children = new ArrayList<>();
+    if (nodes != null) {
+      for (Node node : nodes) {
+        if (node != null) {
+          rows.add(new Row(node));
+          children.add(node);
+        }
+      }
     }
+    appendActivity(children);
+    thread.getChildren().setAll(children);
+    materialized.set(0, rows.size());
+    allMaterialized = true;
+    selection.clear();
     following = true;
     unread = 0;
     scroll.setVvalue(0);
@@ -1059,7 +1590,16 @@ public final class ConversationView extends StackPane {
     if (created) {
       leaveEmptyState();
       streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), time);
-      appendThread(streamingView);
+      streamingTime = time == null ? "" : time;
+      rows.add(new Row(streamingView, false));
+      if (!isVirtualized()) {
+        appendThread(streamingView);
+        materialized.set(rows.size() - 1);
+        allMaterialized = true;
+      }
+    }
+    if (created && isVirtualized()) {
+      refreshWindow(true);
     }
     streamingText.append(chunk);
     // 只重建最后一块：整表重建会让正文高度塌陷再撑开，既慢又会打断跟底。
@@ -1096,8 +1636,18 @@ public final class ConversationView extends StackPane {
       streamingBlocks = MarkdownRenderer.renderIncremental(
           streamingView.body(), text, streamingBlocks, false);
       selection.refresh();
+      // 定稿后节点仍是同一条消息：补上可重建模型，窗口回收后才能按原文重建。
+      Row row = rowOfNode(streamingView);
+      if (row != null) {
+        ChatMessage message = ChatMessage.agent(text, streamingTime);
+        row.item = message;
+        row.estimate = estimateHeight(message);
+        // 有了模型就不再保留旧节点引用：窗口回收后按原文重建。
+        row.rawNode = null;
+      }
     }
     streamingView = null;
+    streamingTime = "";
     streamingText.setLength(0);
     // 块表属于这条消息，必须与正文一起清：否则下一条流式消息的首块会拿上一条的块形状
     // 做增量更新（现在只是被空 body 的兜底分支救下，属于隐式依赖）。
@@ -1117,14 +1667,22 @@ public final class ConversationView extends StackPane {
     if (historyReplayBatch) {
       return;
     }
-    List<ToolActivity> rows = tools == null ? List.of() : List.copyOf(tools);
+    List<ToolActivity> toolRows = tools == null ? List.of() : List.copyOf(tools);
     boolean created = toolSegmentView == null;
     if (created) {
       leaveEmptyState();
       toolSegmentView = new ToolGroupView();
-      appendThread(toolSegmentView);
+      rows.add(new Row(toolSegmentView, false));
+      if (!isVirtualized()) {
+        appendThread(toolSegmentView);
+        materialized.set(rows.size() - 1);
+        allMaterialized = true;
+      }
     }
-    toolSegmentView.update(rows);
+    if (created && isVirtualized()) {
+      refreshWindow(true);
+    }
+    toolSegmentView.update(toolRows);
     selection.refresh();
     // 工具行增加/变高同样要跟底；首条工具段算一条未读。
     contentArrived(created);
@@ -1157,6 +1715,11 @@ public final class ConversationView extends StackPane {
     }
     if (toolSegmentView != null) {
       toolSegmentView.clearThinking();
+      Row row = rowOfNode(toolSegmentView);
+      if (row != null && row.item == null) {
+        // 没有对应历史消息的临时工具段没有重建来源：窗口回收时允许直接丢弃。
+        row.rawNode = null;
+      }
     }
     toolSegmentView = null;
   }
@@ -1175,6 +1738,13 @@ public final class ConversationView extends StackPane {
       return;
     }
     toolGroups.put(message, toolSegmentView);
+    Row row = rowOfNode(toolSegmentView);
+    if (row != null) {
+      row.item = message;
+      row.estimate = estimateHeight(message);
+      // 登记模型后允许回收节点：窗口外再出现时按工具模型重建，不保留旧控件树。
+      row.rawNode = null;
+    }
   }
 
   /**
@@ -1188,15 +1758,28 @@ public final class ConversationView extends StackPane {
    * @return true 表示找到节点并已刷新
    */
   public boolean updateToolMessage(ChatMessage previous, ChatMessage updated) {
-    if (historyReplayBatch) {
+    if (historyReplayBatch || updated == null) {
       return false;
     }
+    Row row = previous == null ? null : rowOfItem(previous);
     ToolGroupView group = previous == null ? null : toolGroups.remove(previous);
-    if (group == null || updated == null) {
+    if (row == null && group == null) {
       return false;
     }
-    group.update(updated.tools());
-    toolGroups.put(updated, group);
+    if (row != null) {
+      row.item = updated;
+      row.estimate = estimateHeight(updated);
+      // 工具行可能从运行中变成完成态，高度变化交给下一次布局重新测量。
+      row.height = -1;
+      if (row.node instanceof ToolGroupView inPlace && inPlace != group) {
+        inPlace.update(updated.tools());
+        toolGroups.put(updated, inPlace);
+      }
+    }
+    if (group != null) {
+      group.update(updated.tools());
+      toolGroups.put(updated, group);
+    }
     selection.refresh();
     return true;
   }
@@ -1205,8 +1788,18 @@ public final class ConversationView extends StackPane {
    * 丢弃流式状态（整表重建 / 切空态时调用）。
    */
   private void resetStreaming() {
+    // 未定稿的实时行没有可重建模型：丢弃时允许窗口回收其节点，避免永久驻留。
+    Row liveStream = rowOfNode(streamingView);
+    if (liveStream != null && liveStream.item == null) {
+      liveStream.rawNode = null;
+    }
+    Row liveTools = rowOfNode(toolSegmentView);
+    if (liveTools != null && liveTools.item == null) {
+      liveTools.rawNode = null;
+    }
     streamingView = null;
     toolSegmentView = null;
+    streamingTime = "";
     streamingText.setLength(0);
     streamingBlocks = List.of();
   }
