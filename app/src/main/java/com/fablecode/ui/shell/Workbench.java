@@ -3330,9 +3330,8 @@ public final class Workbench extends StackPane {
     if (children.isEmpty()) {
       return;
     }
-    for (Map.Entry<String, List<FFileTree.DirEntry>> entry : children.entrySet()) {
-      workspaceView.tree().setChildren(entry.getKey(), entry.getValue());
-    }
+    // 一次批量替换：多个已展开目录只做一次可见行刷新，内容没变的目录直接跳过。
+    workspaceView.tree().setChildren(children);
     syncWorkspaceTools();
   }
 

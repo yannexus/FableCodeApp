@@ -1,5 +1,19 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-088 拖选时会话区域抖动、向上跨页部分内容选不中（`BitSet.get(from,to)` 返回左移副本）
+
+- **类型**：虚拟化窗口与选区钉住；把 `BitSet.get(from, to)` 当成“保留绝对下标的子集”。
+- **现象**：首次打开会话（停在底部）一拖选，消息区域就上下抖动；向上跨页拖选时部分消息选不中、选区中途消失；松手后选区有时立刻消失、页面还会自己继续滚。
+- **排查过程**：真窗口 + 合成事件探针（80~200 条消息，真实布局脉冲驱动 `AnimationTimer`）。
+  - 底部拖选：修复前 `materialized` 从 21 跳到 42，顶部第 0 行被同时挂进场景，滚动位置随内容高度变化来回跳；
+  - 向上拖选：拖到视口上方后第一帧 `dragging=false`、`sel=false`，`rebuildChildren` 打印 `pin={0..28} desired={0..27,33..61}`，选区被清空、自动滚动停表；
+  - 给 `contiguousBlock` 加日志后确认：`seed=65 start=59 end=79`，但 `bits.get(59, 80)` 输出 `{0..20}`。`BitSet.get(from,to)` 的返回值是把 `from` 平移到 0 的相对副本，不是保留 59..79 的子集。
+- **根因**：`fa9a312` 的 `contiguousBlock()` 用 `bits.get(start, end+1)` 生成钉住块，所有块都被左移成 `{0..长度-1}`。底部拖选时视图把「第 0 行起的一段」并进窗口，内容高度与滚动位置反复变化 → 抖动；向上拖选时始终把顶部旧行并回来、把钉住块末端行挤出窗口 → `rebuildChildren` 清空或截断选区。钉住块还以估算出的 `visibleFrom` 为种子，行高估算与真实布局不一致时会反复放弃 / 重新取块。
+- **解法**：删除 `contiguousBlock` / `containsAll` 与「按可见行取连续块」的种子逻辑；`selectionPinBlock` 改为「选区存在期间已物化行的并集，只增不减」，上限 200 行，超限才退回窗口内可选。`rebuildChildren` 只在目标窗口回收已物化行时清选区；松手后钉住继续有效；`FTextSelection` 增加场景级 `MOUSE_RELEASED` 兜底。
+- **验证**：新增 `ConversationWindowingTest#dragSelectionAtBottomKeepsWindowAnchored`（底部拖选后物化行数不增长、第 0 行不得回到场景）与 `#dragSelectionUpwardsKeepsSelectionContiguous`（向上逐帧滚动 10 次，拖选与选区都不能丢，起点消息仍在选区里）；真窗口探针修复后底部拖选 `materialized` 稳定在 21，向上滚动选区连续覆盖 1..55 且包含按下的消息。定向 `FTextSelectionAutoScrollTest` 6 + `FTextSelectionTest` 23 + `ConversationWindowingTest` 5 + `ConversationActivityTest` 21 + `ConversationHistoryReplayTest` 4 + `StreamingIncrementalRenderTest` 6 = 65 项全绿。
+- **教训**：`BitSet.get(from,to)` 不是 subset 语义，返回的是左移副本；任何“看起来像切片”的集合 API 先用小探针确认下标基准。选区钉住不要依赖估算出来的可见行，用实际物化集合只增不减更稳；上限之外再降级。
+- **未覆盖**：拖选期间用滚轮整页跳转时，窗口之间仍可能留下未物化空洞（本次只保证自动滚动的小步长路径连续）；真机长历史 / 125% / 150% 手感、应用失焦后在窗口外松开未走查。
+
 ## HB-087 会话拖选时含行内代码的行文字在蓝底里偏下（高亮带按行盒顶边裁切，没有垂直居中）
 
 - **类型**：选区高亮带的垂直定位；把“行盒顶边 + 固定内缩”当成所有行的统一标准。

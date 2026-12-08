@@ -572,16 +572,74 @@ public class FFileTree extends VBox {
   /**
    * 用最新扫描结果替换某个已加载目录的子项；保留同名节点的图标 / 展开态。
    *
+   * <p>周期刷新时目录内容通常没变，此时只确认加载状态，不重建行。</p>
+   *
    * @param path    目录相对路径
    * @param entries 直接子项（null 视为空）
    * @return this
    */
   public FFileTree setChildren(String path, List<DirEntry> entries) {
-    Item dir = byPath.get(normalize(path));
-    if (dir == null || !dir.directory) {
+    boolean changed;
+    batchDepth++;
+    try {
+      changed = replaceChildren(path, entries);
+    } finally {
+      batchDepth--;
+    }
+    if (changed) {
+      refresh();
+    }
+    return this;
+  }
+
+  /**
+   * 一次替换多个已加载目录的子项，全部处理完只刷新一次。
+   *
+   * <p>
+   * 周期刷新会为每个已展开目录回填扫描结果；逐个调用 {@link #setChildren(String, List)}
+   * 会在 FX 线程上重复扁平化可见行 N 次。工作台统一走这个入口，内容没变的目录直接跳过。
+   * </p>
+   *
+   * @param listings 目录相对路径 → 直接子项
+   * @return this
+   */
+  public FFileTree setChildren(Map<String, List<DirEntry>> listings) {
+    if (listings == null || listings.isEmpty()) {
       return this;
     }
+    boolean changed = false;
+    batchDepth++;
+    try {
+      for (Map.Entry<String, List<DirEntry>> entry : listings.entrySet()) {
+        changed |= replaceChildren(entry.getKey(), entry.getValue());
+      }
+    } finally {
+      batchDepth--;
+    }
+    if (changed) {
+      refresh();
+    }
+    return this;
+  }
+
+  /**
+   * 替换一个目录的子项，返回是否真的改动了模型。
+   *
+   * @param path    目录相对路径
+   * @param entries 直接子项（null 视为空）
+   * @return 目录不存在或内容完全一致时为 {@code false}
+   */
+  private boolean replaceChildren(String path, List<DirEntry> entries) {
+    Item dir = byPath.get(normalize(path));
+    if (dir == null || !dir.directory) {
+      return false;
+    }
     pendingDirs.remove(dir.path());
+    loadedDirs.add(dir);
+    if (sameChildren(dir.children, entries)) {
+      // 内容没变：保留节点与行，只确保后续展开仍能读到子项。
+      return false;
+    }
     Map<String, Item> oldByName = new HashMap<>();
     if (dir.children != null) {
       for (Item child : dir.children) {
@@ -614,15 +672,32 @@ public class FFileTree extends VBox {
       }
     }
     dir.children = fresh;
-    loadedDirs.add(dir);
     if (dir.expanded && !fresh.isEmpty()) {
       expandedSet.add(dir);
     } else {
       expandedSet.remove(dir);
     }
     resolveDeferred();
-    refresh();
-    return this;
+    return true;
+  }
+
+  /** 扫描结果与当前子项是否同名、同类型且同顺序。 */
+  private static boolean sameChildren(List<Item> current, List<DirEntry> entries) {
+    if (current == null) {
+      return false;
+    }
+    int size = entries == null ? 0 : entries.size();
+    if (current.size() != size) {
+      return false;
+    }
+    for (int index = 0; index < size; index++) {
+      Item item = current.get(index);
+      DirEntry entry = entries.get(index);
+      if (!item.name.equals(entry.name()) || item.directory != entry.directory()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

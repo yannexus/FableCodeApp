@@ -1,6 +1,8 @@
 package com.fablecode.ui.components;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
@@ -167,6 +169,64 @@ class FFileTreeLazyTest {
             tree.setChildren("src", List.of(new FFileTree.DirEntry("new.java", false)));
             assertEquals(2, tree.visibleRowCount(), "替换后 src + new.java");
             assertEquals("", tree.selectedPath(), "替换不应改动选择");
+        });
+    }
+
+    /** 周期刷新内容没变时不能重建行，也不应触发可见行刷新。 */
+    @Test
+    void unchangedChildrenSkipRefresh() throws Exception {
+        int[] refreshes = {0};
+        FFileTree tree = new FFileTree() {
+            @Override
+            public void refresh() {
+                refreshes[0]++;
+                super.refresh();
+            }
+        };
+        fx(() -> {
+            tree.setDirectoryLoader(path -> List.of(new FFileTree.DirEntry("a.java", false)),
+                Runnable::run);
+            tree.setWorkspace(List.of(), null, List.of("src"), null, null, true);
+            tree.expanded("src", true);
+        });
+        fxAwait(() -> tree.visibleRowCount() == 2, "src + a.java");
+        fx(() -> {
+            refreshes[0] = 0;
+            tree.setChildren("src", List.of(new FFileTree.DirEntry("a.java", false)));
+            assertEquals(0, refreshes[0], "内容一致时不应刷新");
+            assertEquals(2, tree.visibleRowCount(), "行仍在，不因刷新消失");
+        });
+    }
+
+    /** 多个已加载目录一起回填时，只做一次可见行刷新。 */
+    @Test
+    void multipleDirectoriesRefreshOnce() throws Exception {
+        int[] refreshes = {0};
+        FFileTree tree = new FFileTree() {
+            @Override
+            public void refresh() {
+                refreshes[0]++;
+                super.refresh();
+            }
+        };
+        fx(() -> {
+            tree.setDirectoryLoader(path -> switch (path) {
+                case "a" -> List.of(new FFileTree.DirEntry("a1.java", false));
+                case "b" -> List.of(new FFileTree.DirEntry("b1.java", false));
+                default -> List.of();
+            }, Runnable::run);
+            tree.setWorkspace(List.of(), null, List.of("a", "b"),
+                List.of("a", "b"), null, true);
+        });
+        fxAwait(() -> tree.visibleRowCount() == 4, "a + b + 两个文件");
+        fx(() -> {
+            refreshes[0] = 0;
+            Map<String, List<FFileTree.DirEntry>> listings = new LinkedHashMap<>();
+            listings.put("a", List.of(new FFileTree.DirEntry("a2.java", false)));
+            listings.put("b", List.of(new FFileTree.DirEntry("b2.java", false)));
+            tree.setChildren(listings);
+            assertEquals(1, refreshes[0], "多个目录应合并成一次刷新");
+            assertEquals(4, tree.visibleRowCount(), "两棵子树都应更新");
         });
     }
 }

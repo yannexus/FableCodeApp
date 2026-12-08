@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -37,8 +38,17 @@ public final class WorkspaceService {
     /** 判断二进制时检查的字节数。 */
     private static final int BINARY_SNIFF_BYTES = 8000;
 
+    /** 目录 mtime 至少稳定这么久才信任缓存（FAT / 网络盘的 mtime 粒度可能到 2 秒）。 */
+    private static final long CACHE_SETTLE_MILLIS = 2_000L;
+
     /** Git 服务。 */
     private final GitService gitService;
+
+    /** 已列举目录的 mtime 缓存，周期刷新内容没变时省掉目录遍历。 */
+    private final DirectoryListingCache directoryCache = new DirectoryListingCache();
+
+    /** 上一次列举用的项目根；变化时清掉目录缓存，避免旧仓库条目常驻。 */
+    private volatile Path cachedRoot;
 
     /**
      * 生产构造。
@@ -335,6 +345,22 @@ public final class WorkspaceService {
             || (!dir.equals(base) && isHidden(dir))) {
             return DirectoryListing.empty();
         }
+        trackRoot(base);
+        FileTime mtime;
+        try {
+            mtime = Files.getLastModifiedTime(dir);
+        } catch (IOException e) {
+            return DirectoryListing.empty();
+        }
+        // 目录刚变过时不信任缓存：mtime 粒度粗的文件系统会把同一时间片里的增删
+        // 判成「没变化」，宁可多遍历一次。
+        boolean settled = System.currentTimeMillis() - mtime.toMillis() > CACHE_SETTLE_MILLIS;
+        if (settled) {
+            DirectoryListing cached = directoryCache.lookup(dir, mtime);
+            if (cached != null) {
+                return cached;
+            }
+        }
         List<WorkspaceFile> files = new ArrayList<>();
         List<String> folders = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
@@ -354,7 +380,30 @@ public final class WorkspaceService {
         }
         files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
         folders.sort(String.CASE_INSENSITIVE_ORDER);
-        return new DirectoryListing(files, folders);
+        DirectoryListing listing = new DirectoryListing(files, folders);
+        directoryCache.store(dir, mtime, listing);
+        return listing;
+    }
+
+    /**
+     * 工作区切换时丢掉目录缓存，避免旧仓库的条目一直留着。
+     *
+     * @param base 当前项目根目录
+     */
+    private void trackRoot(Path base) {
+        if (!base.equals(cachedRoot)) {
+            directoryCache.clear();
+            cachedRoot = base;
+        }
+    }
+
+    /**
+     * 目录列举缓存条目数（回归用）。
+     *
+     * @return 当前缓存条目数
+     */
+    int cachedDirectoryCount() {
+        return directoryCache.size();
     }
 
     /**

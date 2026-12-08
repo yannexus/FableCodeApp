@@ -6,10 +6,11 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「流式 Markdown 增量解析与无选区刷新优化」
-  （`a1ccfed`，2026-12-08，未 push）；包含 `MarkdownStreamParser` 增量解析与 `FTextSelection`
-  无选区刷新优化。**2026-12-08 工作区另有未提交的「拖选自动滚动」**（`FTextSelection` + `ConversationView`
-  + 测试 + 文档），等用户确认后再提交。上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「修复拖选滚动抖动与跨页选区丢失」
+  （`6b5cb79`，2026-12-08，未 push）；其下是「选取滚动功能」（`fa9a312`）与流式 Markdown 增量解析
+  （`a1ccfed`）。**工作区另有未提交的「文件树周期刷新合并回填 + 目录 mtime 缓存」**
+  （`FFileTree` + `WorkspaceService` + `DirectoryListingCache` + 测试 + 文档），等用户确认后再提交。
+  再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
@@ -44,6 +45,36 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-08）
 
+### 2.31 目录列举按 mtime 缓存（2026-12-08）
+
+- 目标：5 秒周期刷新会为每个已加载目录调一次 `listDirectory`，内容没变也要遍历一遍；批量回填之后，剩下的开销就是这些系统调用。
+- 改动：`WorkspaceService.listDirectory` 先读目录 mtime，命中 `DirectoryListingCache`（新增，键为绝对路径 + mtime）直接返回；未命中再遍历并把结果连同 mtime 存进去。mtime 落在最近 **2 秒**内的目录不信任缓存（FAT / 网络盘 mtime 粒度可能到 2 秒），每次重新列举；切换项目根时清空缓存，避免旧仓库条目常驻。
+- 边界：缓存只作用于「目录列举」，文件内容读取、Git 状态、`scan` / `scanShallow` 都不受影响；目录 mtime 在子文件**内容**变化时不更新，但列举只关心名字，因此不受影响。
+- 验证：新增 `WorkspaceDirectoryCacheTest` 5 项（命中、mtime 未变返回缓存、mtime 变化重新列举、刚改过的目录不吃缓存、切根清空），连同 `WorkspaceServiceTest` 10 项 = 15 项全绿。
+- 未覆盖：真机 50+ 目录 5 秒刷新的手感与命中率；网络盘 / FAT 设备未实测；缓存条目数没有上限（目录极多时内存线增长）。
+
+### 2.30 修复拖选滚动抖动与跨页选区丢失（2026-12-08）
+
+- 现象：`fa9a312` 之后，首次打开会话（停在底部）拖选时消息区域抖动；向上跨页拖选时部分内容选不中；松手后选区有时立刻消失、页面继续自己往下滚，表现为“会话翻页不正常、鼠标选区也不正常”。
+- 根因：最终定位到 `ConversationView.contiguousBlock` 用 `BitSet.get(start, end + 1)` 生成钉住块，`BitSet.get(from, to)` 实际返回**把 `from` 平移到 0 的相对副本**（实测 `seed=65 start=59 end=79` 得 `{0..20}`），钉住块恒为 `{0..长度-1}`。底部拖选把旧窗口顶行并进当前窗口 → 抖动；向上跨页时钉住块错乱 → 选区清空/截断。
+- 修复：钉住改为「选区存在期间物化行并集、只增不减」（>200 行退回窗口内可选）；`rebuildChildren` 只在目标窗口回收已物化行时清选区；松手后钉住继续有效；`FTextSelection` 场景级 release 兜底。
+- 验证：`ConversationWindowingTest#dragSelectionAtBottomKeepsWindowAnchored` 与 `#dragSelectionUpwardsKeepsSelectionContiguous` 新增；定向 65 项全绿；真窗口探针确认抖动消失、向上选区连续。
+- 未覆盖：真机长历史 / 125% / 150% 手感；窗口失焦时在应用外松开是否仍能收到 release；拖选 + 滚轮跳页留空洞。
+
+### 2.29 文件树周期刷新合并回填（2026-12-08）
+
+- 目标：GPT 审查报告剩余的低优先项——定时工作区刷新会为每个已加载目录逐个回填，目录内容没变
+  也会在 FX 线程重复扁平化可见行。
+- 改动：`FFileTree` 新增 `setChildren(Map<String, List<DirEntry>>)`，多个目录一次替换、只刷新一次；
+  `setChildren(String, ...)` 与批量入口共用 `replaceChildren`，扫描结果与当前子项同名 / 同类型 /
+  同顺序时直接跳过，不重建节点也不 `refresh()`。`Workbench.applyLoadedChildren` 改走批量入口。
+- 验证：新增 `FFileTreeLazyTest#unchangedChildrenSkipRefresh`（内容一致时刷新计数为 0）与
+  `#multipleDirectoriesRefreshOnce`（两个目录一起回填只刷新 1 次）；`FFileTreeLazyTest` 7 +
+  `FFileTreeBatchTest` 1 + `FFileTreeInteractionTest` 3 + `WorkspacePanelTest` 4 +
+  `WorkspaceRefreshGateTest` 4 = 19 项全绿。
+- 未覆盖：真机展开 50+ 目录时 5 秒周期刷新的手感；后台目录扫描的 IO 次数未改（仍是每 5 秒
+  重扫已加载目录，只是内容未变时不再重建行）；本轮未复跑全量。
+
 ### 2.28 拖选自动滚动（2026-12-08）
 
 - 目标：按住鼠标拖选文字时，指针移出消息列视口即可继续滚动并扩展选区，不用松开再拖。
@@ -52,6 +83,7 @@
 - 降级：钉住只跟踪视口那一块连续的行；行数超过 `MAX_SELECTION_PINNED_ROWS = 200`，或这一块出现未物化空洞（滚轮 + 拖动同时导致窗口跳变）时不再钉住，退回「窗口内可选」并清空选区，避免把整段历史拉回场景。固定物化的实时尾部 / 待处理行远在下方时不算空洞。
 - 测试：新增 fableui `FTextSelectionAutoScrollTest` 5 项（越界符号 / 速度封顶、视口内不滚、越界滚动并扩展选区、上方插入行后起点不漂移）；`ConversationWindowingTest` 新增 1 项验证拖选滚动时起点行不被回收。定向 69 项全绿。
 - 未覆盖：真机手感与 125% / 150%（滚轮 + 拖动同时进行的跳变降级只能人工试）。
+- 状态：已随 `fa9a312` 提交（2026-12-08，已同步 `origin/master`）。
 
 ### 2.27 流式 Markdown 增量解析（2026-12-08）
 
@@ -358,6 +390,10 @@
 
 ## 3. 当前未验证 / 风险
 
+- **拖选自动滚动松手后的选区和停表未真机验收**（2026-12-08）：长历史里松手后高亮应保留，滚动条不应再自己走；应用窗口失焦、在应用外松开时 OS 可能不派发 release，场景级兜底无法覆盖；125% / 150% 手感本轮未走查。
+
+- **文件树周期刷新未真机验收**（2026-12-08）：展开 50+ 目录时 5 秒周期刷新是否还有可见卡顿；后台仍会重扫已加载目录，只是内容未变时不再重建行；本轮未复跑全量。
+
 - **会话窗口化未真机验收**（2026-12-07）：真窗口滚轮 / 拖动滚动条 / 触控板手势在 125% / 150% 缩放下的跟手程度；首次跨段跳转有一次约 30–40ms 建窗脉冲；跨消息选区已降级为「窗口内可选」（窗口重建会清空选区），需确认用户接受；`estimateHeight` 误差只影响滚动条比例，但视觉上仍可能出现滚动条长度随测量轻微变化。
 
 - **无选区刷新优化未做帧耗时对比**（2026-12-08）：收益主要在单条超长回复的流式阶段，窗口化后单次扫描本来已限制在一个窗口；真机需确认流式文字的光标与选区跟随没有回退。
@@ -416,7 +452,8 @@
 8. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 9. 真机验收流式 Markdown 增量解析：长回复连续输出、以表格 / 代码围栏结尾、125% / 150%；
    确认表格仍只在收口后挂出、列表层级不跳（见 §2.27）。
-10. GPT 审查报告剩余的低优先项：文件树刷新（P2）尚未动；已完成消息级虚拟化、Markdown 增量解析与拖选自动滚动。
+10. GPT 审查报告剩余的低优先项：文件树周期刷新已改为批量回填、内容未变不重建行（见 §2.29，未提交）；
+   仍可继续评估后台目录扫描改文件监听 / 目录 mtime 预检。已完成消息级虚拟化、Markdown 增量解析与拖选自动滚动。
 
 ## 5. 常用入口
 

@@ -63,6 +63,7 @@
 - **会话快照实时性 + 通知（2026-11-26，2026-11-27 补）**：流式期间约 1 秒节流写入进行中的正文与未收尾工具段，写线程只取最新一份，退出有界 flush（2 秒）后再关闭；快照格式仍是整份替换，进行中的正文按普通助手消息落盘（恢复后无流式光标）。应用内通知由框架 `FNoticeCenter` 承载（右下角、最多 4 条、info / success 4 秒、warning 6 秒、error 8 秒；错误从 2026-11-27 起也自动消失）；桌面提醒只在窗口最小化 / 失焦时用 JDK AWT `SystemTray` 气泡，系统不可用时静默降级。框架不依赖 `com.fablecode`，文案由宿主本地化后传入。
 - **会话视图双路径渲染（2026-11-26）**：工具行有整表（`renderMessage`）与实时（`updateToolSegment`）两条渲染入口；实时段收尾必须由 `SessionController.closeToolSegment()` 调 `ConversationView.bindToolSegment(消息)` 补登记到 `toolGroups`，否则迟到终态被 `updateToolMessage → false` 静默丢弃，行内一直停在 Running 直到整表重建。回放增量丢弃判据跨线程读 FX 标记，用 `volatile` + `!sending` 收窄判据（HB-074）。坑见 HB-071 / HB-072 / HB-073 / HB-074。
 - **文件树批量装载（2026-11-26）**：`FFileTree` 的刷新抑制用嵌套计数 `batchDepth`（不是布尔）；`addFiles` / `addFolders` 必须复用 `batch(...)`，否则内层 `finally` 会放开外层批量，而中间态是「目录全展开」，一次要渲染上万行——启动时能把 FX 线程卡住约 2 秒（HB-075）。`WorkspacePanelView.setWorkspace` 固定「清空 → 加文件 → 加目录 → 排序 → 只展开顶层」，全程零渲染、结束时只刷一次。
+- **文件树周期刷新（2026-12-08）**：定时刷新回填已加载目录必须走 `FFileTree.setChildren(Map)`，多个目录合并成一次 `refresh()`；单目录入口也复用 `replaceChildren`，内容同名 / 同类型 / 同顺序时直接跳过，不能逐目录 `setChildren` 让 FX 线程重复扁平化可见行。后台扫描仍每 5 秒重扫已加载目录，只是内容未变时不再重建行。
 
 ## 技术栈与 Maven 坐标（已实测）
 
@@ -237,6 +238,8 @@
 - **Git diff 页签（2026-12-04）**：只读，展示**工作区（含已暂存）相对 HEAD** 的改动，判据是 git diff ... HEAD -- <path>（10s 超时、40 万字符截断、二进制只回标记）；仓库没有 HEAD 时降级为 --cached + 工作区两段。解析在 DiffText（纯函数，双行号），视图 DiffLinesView（虚拟化、增绿删红）+ DiffPane（空 / 二进制 / 截断 / 失败提示）；入口是 Git 面板双击与右键 Open diff，Open 仍开文件；未跟踪文件由 UI 合成「全部新增」；Git 刷新会重载已开的 diff 页签。不做 stage / unstage 与三态切换。
 - **应用图标（2026-12-04，2026-12-05 换几何）**：品牌 SVG 源在 `design/brand/fablecode-f-block-squircle.svg`（squircle 版：`#6c5bff` 圆角方块 + 白色块状 F + 右下短横，3 条固定色 path）；运行时位图在 `app/src/main/resources/com/fablecode/ui/brand/`（16–256 七档 PNG + 同尺寸 ICO，由 `AppIcon.brandMark(size)` 矢量节点快照生成，不是位图放大）。窗口图标在 `FxApp` 于 `stage.show()` 前写入 `stage.getIcons()`；EXTENDED 标题栏没有系统图标位，`Workbench.titleBarContent()` 最左放 `AppIcon.brandMark(16)` 矢量标记（非位图，避免 125% 下发糊）；托盘由 `DesktopNotifier` 调 `AppIcon.trayImage()`；jpackage 由 `scripts/package-portable.ps1` 的 `--icon` 引用同一份 ICO。
 - **历史恢复**：`session/load` 需 `agentCapabilities.loadSession` 且 `cwd` 与创建时一致；Agent 在响应前用 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`，响应后同一 `sessionId` 续聊。OpenCode 2.2 的 ACP id 来自 `session_v2`，旧 `session` 表 id 会 `session not found`。
+
+- **目录列举缓存（2026-12-08）**：`WorkspaceService.listDirectory` 按「绝对路径 + mtime」用 `DirectoryListingCache` 缓存名字列表，命中直接返回；mtime 在最近 2 秒内的目录不信任缓存（FAT / 网络盘 mtime 粒度可到 2 秒），切换项目根时 `trackRoot` 清空。只缓存列举结果，不缓存文件内容 / Git 状态；目录 mtime 不反映子文件内容变化，但列举只关心名字。
 
 ## 已知风险与坑
 

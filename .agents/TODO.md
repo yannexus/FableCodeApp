@@ -6,6 +6,31 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 · 目录列举按 mtime 缓存
+
+- [x] `WorkspaceService.listDirectory` 先读目录 mtime，命中 `DirectoryListingCache` 直接返回；未命中再遍历并回存。
+- [x] 新鲜度守卫：mtime 落在最近 2 秒内的目录不信任缓存（FAT / 网络盘 mtime 粒度），每次重新列举；切换项目根时清空缓存。
+- [x] 测试：新增 `WorkspaceDirectoryCacheTest` 5 项（命中、mtime 未变返回缓存、mtime 变化重新列举、刚改过不吃缓存、切根清空）；连同 `WorkspaceServiceTest` 10 项 = 15 项全绿。
+- [ ] 真机走查：50+ 目录 5 秒刷新的命中率与手感；网络盘 / FAT 设备未实测；缓存条目数无上限。
+- [x] 与上一条「文件树周期刷新合并回填」同批提交（2026-12-08）。
+
+## 2026-12-08 · 修复拖选松手后选区消失 / 自动滚动停不下来
+
+- [x] `ConversationView.selectionPinBlock` 生效条件从「正在拖动」扩到「正在拖动或已有选区」，松手后继续钉住已物化行，避免第一次布局把跨屏选区连同高亮一起回收。
+- [x] `rebuildChildren` 只在目标窗口真的回收已物化行（`evictsMaterialized`）时清选区，不再「窗口一重建就清」。
+- [x] `FTextSelection` 增加场景级 `MOUSE_RELEASED` 过滤器，松开事件没落到消息列节点时也能结束拖选、停自动滚动。
+- [x] 测试：`ConversationWindowingTest#dragSelectionPinsRowsWhileScrolling` 增加「松手后追加消息重建窗口，选区仍在」（不修时 `anchor=-1 focus=-1` 失败）；新增 `FTextSelectionAutoScrollTest#releaseOutsideContentEndsDrag`；定向 63 项全绿（`FTextSelectionAutoScrollTest` 6 + `FTextSelectionTest` 23 + `ConversationWindowingTest` 3 + `ConversationActivityTest` 21 + `ConversationHistoryReplayTest` 4 + `StreamingIncrementalRenderTest` 6）。
+- [ ] 真机走查：长历史松手后高亮保留与翻页手感；应用窗口失焦、在应用外松开时 OS 可能不派发 release；125% / 150% 未走查。
+- [x] 已提交：`6b5cb79`（2026-12-08，未 push）。
+
+## 2026-12-08 · 文件树周期刷新合并回填
+
+- [x] `FFileTree` 新增 `setChildren(Map<String, List<DirEntry>>)`：多个已加载目录一起替换，只刷新一次可见行；`setChildren(String, ...)` 复用同一实现。
+- [x] 内容未变跳过：扫描结果与当前子项同名 / 同类型 / 同顺序时不重建节点、不 `refresh()`；`Workbench.applyLoadedChildren` 改走批量入口。
+- [x] 测试：`FFileTreeLazyTest` 新增 2 项（内容一致刷新计数 0、两目录批量只刷 1 次）；连同 `FFileTreeLazyTest` 7 + `FFileTreeBatchTest` 1 + `FFileTreeInteractionTest` 3 + `WorkspacePanelTest` 4 + `WorkspaceRefreshGateTest` 4 = 19 项全绿。
+- [ ] 真机走查：展开 50+ 目录时 5 秒周期刷新手感；目录 mtime 预检已补（见下一条），仍可评估文件监听。
+- [x] 与下一条「目录 mtime 缓存」同批提交（2026-12-08）。
+
 ## 2026-12-08 · 拖选自动滚动
 
 - [x] 框架层：`FTextSelection.autoScroll(ScrollPane)` + `isDragging()`；拖动越过视口边缘时用 `AnimationTimer` 每帧滚动（48px 内 180→1200 px/s，单帧上限 50ms），并把选区终点跟到最近可见文字。
@@ -14,7 +39,7 @@
 - [x] 降级：钉住块超过 200 行、或块内因窗口跳变出现未物化空洞时退回窗口内可选并清空选区；固定物化的实时尾部 / 待处理行远在下方不算空洞。
 - [x] 测试：fableui `FTextSelectionAutoScrollTest` 5 项 + `ConversationWindowingTest` 新增 1 项；连同选区 / 回放 / 流式 / 活动 / 列表 / 表格定向共 69 项全绿。
 - [ ] 真机走查：长历史越过视口拖选的速度与跟手；125% / 150%；滚轮 + 拖动同时进行时的降级手感。
-- [ ] 本轮改动尚未提交，等用户确认后提交。
+- [x] 已提交：`fa9a312`（2026-12-08，已同步 `origin/master`）。
 
 ## 2026-12-08 · 流式 Markdown 增量解析
 
