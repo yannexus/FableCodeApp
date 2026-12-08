@@ -6,11 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「会话消息列窗口化」
-  （`b5a3378`，2026-12-07，未 push）；**2026-12-08 工作区含两组未提交改动**：
-  无选区刷新优化（`FTextSelection` + `FMessageBody`）与流式 Markdown 增量解析
-  （`MarkdownStreamParser` + `MarkdownParser` / `MarkdownRenderer` / `ConversationView`），均含测试与文档，
-  等用户确认后再提交。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「流式 Markdown 增量解析与无选区刷新优化」
+  （`a1ccfed`，2026-12-08，未 push）；包含 `MarkdownStreamParser` 增量解析与 `FTextSelection`
+  无选区刷新优化，工作区干净。上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：2026-12-08 复跑全量 `mvn -o -pl app -am test`：**fableui 102 + app 616（合计 718 项）/

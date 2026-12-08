@@ -14,7 +14,7 @@
 - [x] 测试：新增 `MarkdownStreamParserTest` 5 项（单字符 / 1–13 字符逐片喂入、固定种子随机行序列、前缀对象复用、跨空行嵌套列表层级），每一步与全文解析逐块比较；定向 `MarkdownStreamParserTest` 5 + `MarkdownParserTest` 25 + `StreamingIncrementalRenderTest` 6 = 36 项全绿。
 - [x] 实测：`target/smoke/MarkdownIncrementalPerf`（纯解析）6401 行 / 90 KB、24 字符分片，1821ms → 31.5ms（约 58×）；4 字符分片 16137ms → 246ms（约 66×）。
 - [ ] 真机走查：长回复流式输出、以表格 / 围栏结尾、125% / 150%；确认表格仍只在收口后挂出。
-- [ ] 本轮改动尚未提交，等用户确认后提交。
+- [x] 已提交：`a1ccfed`（含无选区刷新优化与文档同步）。
 
 ## 2026-12-08 · 无选区流式刷新不再扫描文本树
 
@@ -22,7 +22,7 @@
 - [x] 结构补收：`thread` 根节点已是 `Cursor.TEXT`，场景挂载 / 子节点变化仍会 `collectRuns()` 补显式光标；按下 / 拖选时 `hit()` 按需收集，不影响命中与复制。
 - [x] 测试：新增 `FTextSelectionTest#refreshWithoutSelectionDoesNotScanTextTree`（用重写 `localToScene(Bounds)` 的 `TextFlow` 计数），无选区 `refresh()` 为 0、有选区 > 0 且拖选 / 复制正常；`FTextSelectionTest` 23 + `StreamingIncrementalRenderTest` 6 + `ConversationWindowingTest` 2 = 31 项全绿。
 - [ ] 真机走查：长文本流式更新时光标与已存在选区的高亮跟随；125% / 150%。
-- [ ] 本轮改动尚未提交，等用户确认后提交。
+- [x] 已随 `a1ccfed` 提交。
 
 ## 2026-12-07 · 会话消息列窗口化（性能根治）
 
@@ -35,7 +35,7 @@
 - [x] 测试：`ConversationHistoryReplayTest` 按新契约改写（40 / 60 条不全量物化 + 200 条滚动窗口上界），新增 `ConversationWindowingTest` 2 项（视口外审批 / 流式仍挂载、原位替换与跟底后仍只物化一窗）。
 - [x] 实测：`target/smoke/ScrollPerf` 300 / 600 / 2000 / 5000 条均约 4.5ms、`over33=0`，场景常驻节点约 820；改造前 300 条 43ms、600 条 54ms 且随条数线性增长。
 - [ ] 真机走查：125% / 150% 下滚轮、拖动滚动条、触控板手势；首次跨段跳转约 30–40ms 建窗脉冲；跨消息选区降级观感。
-- [ ] 本轮改动尚未提交，等用户确认后提交。
+- [x] 已随 `b5a3378` 提交。
 
 ## 2026-12-05 · 应用图标换成 block squircle
 
