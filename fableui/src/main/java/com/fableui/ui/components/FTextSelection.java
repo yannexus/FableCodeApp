@@ -486,11 +486,15 @@ public final class FTextSelection {
   private void bindScene(Scene scene) {
     if (boundScene != null) {
       boundScene.removeEventFilter(KeyEvent.KEY_PRESSED, sceneKeyFilter);
+      boundScene.removeEventFilter(MouseEvent.MOUSE_RELEASED, sceneReleaseFilter);
       boundScene.removePostLayoutPulseListener(pulseRedraw);
     }
     boundScene = scene;
     if (scene != null) {
       scene.addEventFilter(KeyEvent.KEY_PRESSED, sceneKeyFilter);
+      // 松开鼠标可能落在消息列之外（窗口重建把按下节点回收时尤其如此）；
+      // 只在 root 上监听会漏掉它，拖选状态和自动滚动会一直卡住。
+      scene.addEventFilter(MouseEvent.MOUSE_RELEASED, sceneReleaseFilter);
       // 新树挂上场景时先收集一次：可选文字立刻拿到 TEXT 光标，不用等第一次点击。
       collectRuns();
     }
@@ -587,6 +591,13 @@ public final class FTextSelection {
       event.consume();
     }
   }
+
+  /** 鼠标抬起（场景级）：拖动中即使消息列节点被窗口回收、事件没落到 root，也要结束拖选。 */
+  private final EventHandler<MouseEvent> sceneReleaseFilter = event -> {
+    if (event.getButton() == MouseButton.PRIMARY) {
+      onMouseReleased(event);
+    }
+  };
 
   /** 键盘：按动作绑定复制 / 取消选区（默认 Ctrl/Cmd+C 复制、Esc 取消）。 */
   private void onKeyPressed(KeyEvent event) {

@@ -157,6 +157,24 @@ class FTextSelectionAutoScrollTest {
         });
     }
 
+    /** 松开事件落在消息列之外时也要结束拖选，避免自动滚动一直跑。 */
+    @Test
+    void releaseOutsideContentEndsDrag() throws Exception {
+        FxTestHarness.run(() -> {
+            Fixture fixture = new Fixture(40);
+            Point2D start = fixture.startOf(0);
+            Point2D inside = fixture.startOf(3);
+            fixture.content.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            fixture.content.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, inside.getX(), inside.getY()));
+            assertTrue(fixture.selection.isDragging());
+
+            // 模拟事件没有落到内容节点：只发给场景根，场景级过滤器仍应收尾。
+            fixture.content.getScene().getRoot().fireEvent(
+                mouse(MouseEvent.MOUSE_RELEASED, inside.getX(), inside.getY()));
+            assertFalse(fixture.selection.isDragging(), "场景根收到松开也必须结束拖选");
+        });
+    }
+
     /** 窗口在拖选期间向上补行时，选区起点必须仍落在原文字上。 */
     @Test
     void anchorKeepsItsTextWhenRowsAreInsertedAbove() throws Exception {

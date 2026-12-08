@@ -190,6 +190,124 @@ class ConversationWindowingTest {
             thread.fireEvent(mouse(MouseEvent.MOUSE_RELEASED,
                 start.getX() + 20, viewport.getMaxY() + 40));
             assertFalse(view.textSelection().isDragging(), "抬起后必须结束拖选");
+
+            // 松手后窗口会从钉住块缩回常规窗口；选区不能在这个重建里被清掉。
+            view.appendItem(ChatMessage.agent("after release", ""));
+            view.applyCss();
+            view.layout();
+            assertTrue(view.textSelection().hasSelection(),
+                "松手后的窗口重建不能立即清掉选区：" + view.textSelection().debugState());
+            assertTrue(view.textSelection().selectedText().contains("message 0"),
+                "松手后选区起点应仍在首条消息：" + view.textSelection().selectedText());
         });
+    }
+
+    /** 首次打开在底部拖选：不能把顶部旧窗口重新物化，否则内容高度变化会让区域抖动。 */
+    @Test
+    void dragSelectionAtBottomKeepsWindowAnchored() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> reference.set(longHistoryAtTop(200)));
+
+        fx(() -> {
+            ConversationView view = reference.get();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            scroll.setVvalue(1);
+            view.applyCss();
+            view.layout();
+            int before = view.materializedItemCount();
+            Node thread = view.lookup(".fx-thread");
+            Text text = visibleText(view, scroll);
+            Point2D start = text.localToScene(1, 2);
+
+            thread.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            thread.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, start.getX() + 20, start.getY() - 40));
+            view.applyCss();
+            view.layout();
+
+            assertTrue(view.textSelection().hasSelection(),
+                "底部拖选必须立即有选区：" + view.textSelection().debugState());
+            assertTrue(view.materializedItemCount() <= before + 4,
+                "底部拖选不应把远端窗口重新物化：" + before + " -> "
+                    + view.materializedItemCount());
+            assertFalse(hasMessage(view, "message 0"),
+                "顶部第 0 行不能被拉回场景图，否则滚动位置会来回跳");
+
+            thread.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, start.getX() + 20, start.getY() - 40));
+        });
+    }
+
+    /** 向上跨页拖选：窗口向上补行后选区仍连续，不能被窗口重建清空。 */
+    @Test
+    void dragSelectionUpwardsKeepsSelectionContiguous() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> reference.set(longHistoryAtTop(200)));
+
+        fx(() -> {
+            ConversationView view = reference.get();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            scroll.setVvalue(0.5);
+            view.applyCss();
+            view.layout();
+            Node thread = view.lookup(".fx-thread");
+            Text text = visibleText(view, scroll);
+            String pressed = text.getText();
+            Point2D start = text.localToScene(text.getLayoutBounds().getWidth() - 1, 2);
+            Bounds viewport = scroll.localToScene(
+                new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+
+            thread.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            thread.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED,
+                start.getX() + 10, viewport.getMinY() - 30));
+            assertTrue(view.textSelection().isDragging(), "越过阈值后应进入拖选");
+            assertTrue(view.textSelection().hasSelection(), "向上拖到视口外也必须已有选区");
+
+            // 模拟向上自动滚动：窗口逐帧向上补行，选区起点不能被回收。
+            for (int frame = 1; frame <= 10; frame++) {
+                scroll.setVvalue(0.5 - frame * 0.02);
+                view.applyCss();
+                view.layout();
+                assertTrue(view.textSelection().isDragging(),
+                    "第 " + frame + " 帧拖选被打断：" + view.textSelection().debugState());
+                assertTrue(view.textSelection().hasSelection(),
+                    "第 " + frame + " 帧选区被清空：" + view.textSelection().debugState());
+            }
+
+            String selected = view.textSelection().selectedText();
+            assertTrue(selected.contains(pressed),
+                "起点消息必须仍在选区里：[" + pressed + "] 实际=" + selected);
+            thread.fireEvent(mouse(MouseEvent.MOUSE_RELEASED,
+                start.getX() + 10, viewport.getMinY() - 30));
+        });
+    }
+
+    /** 视口内完整可见、且最靠下的一段正文文字。 */
+    private static Text visibleText(ConversationView view, ScrollPane scroll) {
+        Bounds viewport = scroll.localToScene(
+            new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+        Text best = null;
+        double bestBottom = -Double.MAX_VALUE;
+        for (Node node : view.lookupAll(".f-message-paragraph")) {
+            Text candidate = (Text) ((TextFlow) node).getChildren().get(0);
+            Bounds bounds = candidate.localToScene(candidate.getLayoutBounds());
+            if (bounds.getMinY() >= viewport.getMinY()
+                && bounds.getMaxY() <= viewport.getMaxY() - 20
+                && bounds.getMaxY() > bestBottom) {
+                best = candidate;
+                bestBottom = bounds.getMaxY();
+            }
+        }
+        assertNotNull(best, "视口里应有完整可见的正文段");
+        return best;
+    }
+
+    /** 场景图里是否还挂着指定文字的段落。 */
+    private static boolean hasMessage(ConversationView view, String expected) {
+        for (Node node : view.lookupAll(".f-message-paragraph")) {
+            Text text = (Text) ((TextFlow) node).getChildren().get(0);
+            if (expected.equals(text.getText())) {
+                return true;
+            }
+        }
+        return false;
     }
 }
