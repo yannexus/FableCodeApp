@@ -366,8 +366,9 @@ public final class FTextSelection {
    */
   public FTextSelection refresh() {
     if (anchor < 0 || focus < 0) {
-      // 没有选区也要收集：流式新增的文字需要立刻挂上 TEXT 光标。
-      collectRuns();
+      // 无选区不扫描文本树：流式每来一片就全树 collectRuns() 会白算包围盒。
+      // TEXT 光标由文本节点创建时设置（FMessageBody / FMessageTable 等），
+      // 结构变化由构造器里的子节点监听补收；按下 / 拖选时 hit() 会按需收集。
       return this;
     }
     collectRuns();

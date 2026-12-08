@@ -72,25 +72,45 @@ public final class MarkdownParser {
      * @return 块列表；空输入返回空列表
      */
     public static List<MarkdownBlock> parse(String markdown, boolean streaming) {
-        List<MarkdownBlock> blocks = new ArrayList<>();
         if (markdown == null || markdown.isEmpty()) {
-            return blocks;
+            return List.of();
         }
         String[] lines = markdown.split("\r?\n", -1);
+        return parseLines(lines, 0, lines.length, streaming, new ArrayDeque<>()).blocks();
+    }
+
+    /**
+     * 解析行数组的一个区间：供整段解析与流式增量解析共用。
+     *
+     * <p>区间可以不是整篇文本：流式增量解析会把已经收口、不会再被后文改变的前缀切出去，
+     * 只把「可能还在变」的尾部交给这里。调用方必须保证区间起点是空行之后的中性位置
+     * （段落已冲刷、不在围栏 / 表格里），并通过 {@code initialIndents} 传入上一段结束时
+     * 的列表缩进栈——空行不会清空缩进栈，跨段续写列表时必须沿用。</p>
+     *
+     * @param lines          全部行（最后一行可以是尚未收口的半行）
+     * @param from           起始行下标（含）
+     * @param to             结束行下标（不含）
+     * @param streaming      true 表示按流式规则暂缓未收口的表格 / 表格候选行
+     * @param initialIndents 区间开始时的列表缩进栈（栈顶在前）；空栈表示全新上下文
+     * @return 区间内产出的块与结束时的缩进栈
+     */
+    static Segment parseLines(String[] lines, int from, int to, boolean streaming,
+            Deque<Integer> initialIndents) {
+        List<MarkdownBlock> blocks = new ArrayList<>();
         List<String> paragraph = new ArrayList<>();
         // 「上一块是可续写的列表项」：只由紧邻的列表项行置真，空行 / 标题 / 围栏都置假。
         // 不能拿有序序号当判据——无序列表项的缩进续行同样要并进上一项，否则会被拆成独立段落。
         boolean listContinuation = false;
         // 当前列表上下文的缩进栈（栈顶是最近一项的行首空格数）；离开列表时清空。
-        Deque<Integer> listIndents = new ArrayDeque<>();
-        int index = 0;
-        while (index < lines.length) {
+        Deque<Integer> listIndents = new ArrayDeque<>(initialIndents);
+        int index = from;
+        while (index < to) {
             String line = lines[index];
             String trimmed = line.strip();
 
             if (trimmed.startsWith(FENCE)) {
                 flushParagraph(blocks, paragraph);
-                index = readFence(lines, index, blocks);
+                index = readFence(lines, index, to, blocks);
                 listContinuation = false;
                 listIndents.clear();
                 continue;
@@ -130,26 +150,26 @@ public final class MarkdownParser {
                 index++;
                 continue;
             }
-            int tableEnd = tableEnd(lines, index);
+            int tableEnd = tableEnd(lines, index, to);
             if (tableEnd > 0) {
                 flushParagraph(blocks, paragraph);
                 listContinuation = false;
                 listIndents.clear();
-                if (streaming && tableOpenAtEof(tableEnd, lines)) {
+                if (streaming && tableOpenAtEof(tableEnd, lines, to)) {
                     // 表格仍处在流式末尾，后续可能还有数据行：先不挂出，避免高度逐行增长。
-                    index = lines.length;
+                    index = to;
                     continue;
                 }
                 blocks.add(parseTable(lines, index, tableEnd));
                 index = tableEnd;
                 continue;
             }
-            if (streaming && pendingTable(lines, index)) {
+            if (streaming && pendingTable(lines, index, to)) {
                 // 表头 / 分隔行尚未到齐：候选表格行先不出块，不能让原始管道字符落到段落里。
                 flushParagraph(blocks, paragraph);
                 listContinuation = false;
                 listIndents.clear();
-                index = lines.length;
+                index = to;
                 continue;
             }
             // 续行：紧跟在列表项之后的文本并入上一项（含缩进续行），避免长列表项被拆成段落。
@@ -169,7 +189,26 @@ public final class MarkdownParser {
             index++;
         }
         flushParagraph(blocks, paragraph);
-        return List.copyOf(blocks);
+        return new Segment(List.copyOf(blocks), List.copyOf(listIndents));
+    }
+
+    /**
+     * 该行是否会开启 / 关闭围栏代码块（与解析循环的判定一致）。
+     *
+     * @param line 原行
+     * @return true 表示去掉首尾空白后以三个反引号开头
+     */
+    static boolean isFenceLine(String line) {
+        return line.strip().startsWith(FENCE);
+    }
+
+    /**
+     * 一次分段解析的结果。
+     *
+     * @param blocks      区间内产出的块
+     * @param listIndents 区间结束时的列表缩进栈（栈顶在前）
+     */
+    record Segment(List<MarkdownBlock> blocks, List<Integer> listIndents) {
     }
 
     /**
@@ -227,10 +266,11 @@ public final class MarkdownParser {
      *
      * @param lines 全部行
      * @param start 表头行下标
+     * @param to    可读取到的结束行下标（不含）
      * @return 表格之后的第一行下标；不是表格时返回 -1
      */
-    private static int tableEnd(String[] lines, int start) {
-        if (start + 1 >= lines.length) {
+    private static int tableEnd(String[] lines, int start, int to) {
+        if (start + 1 >= to) {
             return -1;
         }
         List<String> header = splitTableRow(lines[start]);
@@ -240,7 +280,7 @@ public final class MarkdownParser {
             return -1;
         }
         int index = start + 2;
-        while (index < lines.length) {
+        while (index < to) {
             String line = lines[index];
             String trimmed = line.strip();
             if (trimmed.isEmpty() || trimmed.startsWith(FENCE)) {
@@ -262,15 +302,16 @@ public final class MarkdownParser {
      * {@code | b |}；真正收口要等第二个换行（空行）或非表格行。否则表格会在
      * 每个分片末尾被误判成已定稿，然后又被下一行撑高。</p>
      *
-     * @param end   {@link #tableEnd(String[], int)} 返回的下标
+     * @param end   {@link #tableEnd(String[], int, int)} 返回的下标
      * @param lines 全部行
+     * @param to    可读取到的结束行下标（不含）
      * @return true 表示尚未收口
      */
-    private static boolean tableOpenAtEof(int end, String[] lines) {
-        if (end >= lines.length) {
+    private static boolean tableOpenAtEof(int end, String[] lines, int to) {
+        if (end >= to) {
             return true;
         }
-        return end == lines.length - 1 && lines[end].isBlank();
+        return end == to - 1 && lines[end].isBlank();
     }
 
     /**
@@ -282,14 +323,15 @@ public final class MarkdownParser {
      *
      * @param lines 全部行
      * @param start 候选起始行下标
+     * @param to    可读取到的结束行下标（不含）
      * @return true 表示应暂缓显示
      */
-    private static boolean pendingTable(String[] lines, int start) {
+    private static boolean pendingTable(String[] lines, int start, int to) {
         String first = lines[start].strip();
         if (!first.startsWith("|")) {
             return false;
         }
-        for (int index = start; index < lines.length; index++) {
+        for (int index = start; index < to; index++) {
             String trimmed = lines[index].strip();
             if (!trimmed.isEmpty() && !trimmed.startsWith("|")) {
                 return false;
@@ -518,10 +560,11 @@ public final class MarkdownParser {
      *
      * @param lines  全部行
      * @param start  围栏起始行下标
+     * @param to     可读取到的结束行下标（不含）
      * @param blocks 输出列表
      * @return 围栏之后的第一行下标
      */
-    private static int readFence(String[] lines, int start, List<MarkdownBlock> blocks) {
+    private static int readFence(String[] lines, int start, int to, List<MarkdownBlock> blocks) {
         String header = lines[start].strip().substring(FENCE.length()).strip();
         String language = "";
         String title = "";
@@ -541,7 +584,7 @@ public final class MarkdownParser {
         // 用「是否已是第一行」判断换行，不能看 code 长度：首行为空行时长度仍为 0，
         // 会把开头的空行吞掉（Agent 输出的脚本 / diff 常以空行开头）。
         boolean firstLine = true;
-        while (index < lines.length) {
+        while (index < to) {
             if (lines[index].strip().startsWith(FENCE)) {
                 index++;
                 break;

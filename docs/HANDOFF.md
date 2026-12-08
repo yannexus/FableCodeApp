@@ -2,19 +2,25 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-07。
+> 本文最后更新：2026-12-08。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「移除会话滚动按节点缓存」
-  （`bacf4cb`，2026-12-05），领先 `origin/master` 2 个提交（未 push）；上一个提交为
-  `fbb13ec`「应用图标换 block squircle」。**2026-12-07 工作区含未提交的会话消息列窗口化改动**
-  （`ConversationView` + 测试 + 文档），等用户确认后再提交。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「会话消息列窗口化」
+  （`b5a3378`，2026-12-07，未 push）；**2026-12-08 工作区含两组未提交改动**：
+  无选区刷新优化（`FTextSelection` + `FMessageBody`）与流式 Markdown 增量解析
+  （`MarkdownStreamParser` + `MarkdownParser` / `MarkdownRenderer` / `ConversationView`），均含测试与文档，
+  等用户确认后再提交。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-07 复跑 `mvn -pl app test` 与 `mvn -pl fableui test`：**fableui 102 + app 651（合计 753 项）/ 0 失败 / 0 错误**
-  （含窗口化新增 `ConversationWindowingTest` 2 项与改写的 `ConversationHistoryReplayTest`）。
-  更早的全量记录：`mvn -o -pl fableui,app -am test` 通过（**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
+- 测试：2026-12-08 复跑全量 `mvn -o -pl app -am test`：**fableui 102 + app 616（合计 718 项）/
+  0 失败 / 0 错误 / 5 跳过**（计数为本次实际执行的 119 个 app 测试类；此前记录的 651 是
+  `surefire-reports` 里含旧探针残留的求和，偏高）。定向 `MarkdownStreamParserTest` 5、
+  `MarkdownParserTest` 25、`StreamingIncrementalRenderTest` 6、`ConversationActivityTest` 21、
+  `ConversationWindowingTest` 2、`ConversationHistoryReplayTest` 4、`FTextSelectionTest` 23
+  = 86 项全绿。更早的全量记录：`mvn -o -pl fableui,app -am test` 通过
+  （**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；
+  含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
   2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
   `FTextSelectionTest` 22 项、`FMessageBodyListTest` 3 项、`FMessageTableTest` 4 项均通过。
   2026-12-04 状态栏修复定向通过：`WorkbenchSettingsStatusTest` 1 项、`WorkbenchGitChromeTest` 17 项、
@@ -36,7 +42,25 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-07）
+## 2. 最近完成（2026-12-01 至 2026-12-08）
+
+### 2.27 流式 Markdown 增量解析（2026-12-08）
+
+- 目标：GPT 审查报告的 P1——每个 chunk 都 `MarkdownParser.parse(全文)`，成本随消息长度线性增长。改为保存解析游标与已完成块，只重解析仍未收口的尾部。
+- 切割：新增 `MarkdownStreamParser`，按行累积文本；在「空行之后的下一行」切出稳定前缀。切点还必须满足：不在围栏代码块内、最后一个非空行不含 `|`（否则后文若全是管道行，这段可能重新识别成表格或被 `pendingTable` 吞掉，已切出的块不能再被改写）。
+- 状态：空行**不会**清空列表缩进栈，所以切点保存当时的缩进栈，尾部解析原样恢复；段落 / 标题 / 围栏 / 表格仍按原规则清栈。`MarkdownParser` 拆出 `parseLines(lines, from, to, streaming, initialIndents)`，表格识别、围栏读取、表格候选扫描全部限制在区间内；`parse` 只是对整篇调用这个方法。
+- 接入：`ConversationView` 持有 `MarkdownStreamParser`；`appendStreamingChunk` 追加后交给 `MarkdownRenderer.renderIncremental(..., parser, ...)`，`endStreaming` 用 `streaming=false` 定稿，`resetStreaming` / `endStreaming` 复位。字符串版 `renderIncremental` 保留给测试（历史回放走整篇 `render`），节点对账逻辑两版共用。
+- 等价性：新增 `MarkdownStreamParserTest` 5 项——语料按单字符与 1–13 字符逐片喂入，**每一步**都与全文解析逐块比较；另有固定种子的随机行序列（120 轮）、前缀块对象复用、跨空行嵌套列表层级断言。定稿结果同样与全文 `streaming=false` 一致。
+- 实测（`target/smoke/MarkdownIncrementalPerf`，纯解析，不含建节点）：6401 行 / 90 KB、24 字符分片，全文重解析 1821ms → 增量 31.5ms（约 58×）；4 字符分片 16137ms → 246ms（约 66×）；16001 行 / 226 KB、16 字符分片 27046ms → 436ms（约 62×）。
+- 未覆盖：真机长回复流式观感（节点更新路径未变，`StreamingIncrementalRenderTest` 6 项通过）。单个超长段落或未闭合围栏仍作为尾部逐片重解析，这是「尾块」语义的固有成本；有空白结构时会持续切走已完成部分。
+
+### 2.26 无选区流式刷新不再扫描文本树（2026-12-08）
+
+- 背景：GPT 审查报告的 P1 指出 `appendStreamingChunk()` 每片都 `selection.refresh()`，无选区时也 `collectRuns()` 全树遍历并逐个计算文字包围盒；窗口化后扫描范围已缩到一个窗口，但每片仍有固定浪费。
+- 改动：`FTextSelection.refresh()` 无选区时直接返回；TEXT 光标改为文本节点创建时设置（`FMessageBody` 段落 / 标题 / 列表正文 / 行内 `Text`，`FMessageTable.Cell` 原本已设），结构变化仍由 `thread` 子节点监听补收，按下 / 拖选时 `hit()` 按需 `collectRuns()`。
+- 验证：新增 `refreshWithoutSelectionDoesNotScanTextTree`——用重写 `localToScene(Bounds)` 的 `TextFlow` 计数，断言无选区 `refresh()` 为 0、有选区 `refresh()` > 0，且拖选 / 复制仍正常；定向 `FTextSelectionTest` 23 + `StreamingIncrementalRenderTest` 6 + `ConversationWindowingTest` 2 = 31 项全绿。
+- 未覆盖：真机流式更新时选区的跟随手感；第三方新增的文本节点若没自设光标，会退回 `thread` 的 TEXT 继承光标（观感一致，但显式 cursor 属性为空）。
+- 文件：`fableui/src/main/java/com/fableui/ui/components/FTextSelection.java`、`app/src/main/java/com/fablecode/ui/components/FMessageBody.java`、`app/src/test/java/com/fablecode/ui/components/FTextSelectionTest.java`。
 
 ### 2.25 会话消息列窗口化（2026-12-07）
 
@@ -327,6 +351,10 @@
 
 - **会话窗口化未真机验收**（2026-12-07）：真窗口滚轮 / 拖动滚动条 / 触控板手势在 125% / 150% 缩放下的跟手程度；首次跨段跳转有一次约 30–40ms 建窗脉冲；跨消息选区已降级为「窗口内可选」（窗口重建会清空选区），需确认用户接受；`estimateHeight` 误差只影响滚动条比例，但视觉上仍可能出现滚动条长度随测量轻微变化。
 
+- **无选区刷新优化未做帧耗时对比**（2026-12-08）：收益主要在单条超长回复的流式阶段，窗口化后单次扫描本来已限制在一个窗口；真机需确认流式文字的光标与选区跟随没有回退。
+
+- **流式 Markdown 增量解析未真机验收**（2026-12-08）：长回复连续输出时文字不闪、表格 / 列表收口时机与原来一致；125% / 150% 缩放。解析入口换了实现，节点对账路径未变。
+
 - **Git diff 页签未真机验收**（2026-12-04）：大仓库 / 二进制大文件打开响应；浅色主题与 125% / 150% 下增删底色对比度；rename 只显示单侧路径、超长行被裁切的观感。
 
 - **工具行详情的 ANSI 清洗未真机验收**（2026-12-04）：展开含命令输出的工具行，确认不再出现 `[32;1m`
@@ -373,6 +401,9 @@
 7. 巨类拆分下一阶段：`SettingsPane` 五个分区页（先 Logging / Git / About；`foot()` 的保存 / 脏标记
    与各页状态耦合，要连同状态一起搬）。
 8. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
+9. 真机验收流式 Markdown 增量解析：长回复连续输出、以表格 / 代码围栏结尾、125% / 150%；
+   确认表格仍只在收口后挂出、列表层级不跳（见 §2.27）。
+10. GPT 审查报告剩余的低优先项：文件树刷新（P2）尚未动；本轮已完成消息级虚拟化与 Markdown 增量解析。
 
 ## 5. 常用入口
 
@@ -380,5 +411,5 @@
 - 排查：`docs/HARD-BUGS.md`（HB-001–HB-087）。
 - 当前待办：`.agents/TODO.md`；历史待办：`.agents/archive/TODO-2026-11.md`。
 - 决策：`.mem/DOC-REVISIONS.md`；2026-11 历史：`.mem/archive/DOC-REVISIONS-2026-11.md`。
-- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-07.md`。
+- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-08.md`。
 

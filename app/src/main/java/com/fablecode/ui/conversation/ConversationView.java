@@ -13,6 +13,7 @@ import com.fableui.ui.components.FSystemNote;
 import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.conversation.markdown.MarkdownBlock;
+import com.fablecode.ui.conversation.markdown.MarkdownStreamParser;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -168,6 +169,9 @@ public final class ConversationView extends StackPane {
 
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
+
+  /** 流式增量解析器：只重解析尾部，已完成前缀复用。 */
+  private final MarkdownStreamParser streamingParser = new MarkdownStreamParser();
 
   /** 当前流式消息首片携带的展示时间；定稿后作为可重建模型的 time。 */
   private String streamingTime = "";
@@ -1584,6 +1588,7 @@ public final class ConversationView extends StackPane {
     }
     if (historyReplayBatch) {
       streamingText.append(chunk);
+      streamingParser.append(chunk);
       return;
     }
     boolean created = streamingView == null;
@@ -1602,9 +1607,10 @@ public final class ConversationView extends StackPane {
       refreshWindow(true);
     }
     streamingText.append(chunk);
+    streamingParser.append(chunk);
     // 只重建最后一块：整表重建会让正文高度塌陷再撑开，既慢又会打断跟底。
     streamingBlocks = MarkdownRenderer.renderIncremental(
-        streamingView.body(), streamingText.toString(), streamingBlocks);
+        streamingView.body(), streamingParser, streamingBlocks, true);
     // 流式增长只刷新高亮，不清选区、不抢焦点。
     selection.refresh();
     contentArrived(created);
@@ -1634,7 +1640,7 @@ public final class ConversationView extends StackPane {
     String text = streamingText.toString();
     if (streamingView != null && !text.isEmpty()) {
       streamingBlocks = MarkdownRenderer.renderIncremental(
-          streamingView.body(), text, streamingBlocks, false);
+          streamingView.body(), streamingParser, streamingBlocks, false);
       selection.refresh();
       // 定稿后节点仍是同一条消息：补上可重建模型，窗口回收后才能按原文重建。
       Row row = rowOfNode(streamingView);
@@ -1652,6 +1658,7 @@ public final class ConversationView extends StackPane {
     // 块表属于这条消息，必须与正文一起清：否则下一条流式消息的首块会拿上一条的块形状
     // 做增量更新（现在只是被空 body 的兜底分支救下，属于隐式依赖）。
     streamingBlocks = List.of();
+    streamingParser.reset();
     return text;
   }
 
@@ -1802,6 +1809,7 @@ public final class ConversationView extends StackPane {
     streamingTime = "";
     streamingText.setLength(0);
     streamingBlocks = List.of();
+    streamingParser.reset();
   }
 
   /**

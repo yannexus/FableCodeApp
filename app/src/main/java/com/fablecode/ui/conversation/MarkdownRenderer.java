@@ -5,6 +5,7 @@ import com.fablecode.ui.components.FMessageBody;
 import com.fablecode.ui.conversation.markdown.MarkdownBlock;
 import com.fablecode.ui.conversation.markdown.MarkdownInline;
 import com.fablecode.ui.conversation.markdown.MarkdownParser;
+import com.fablecode.ui.conversation.markdown.MarkdownStreamParser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -81,7 +82,36 @@ final class MarkdownRenderer {
    */
   static List<MarkdownBlock> renderIncremental(FMessageBody body, String markdown,
       List<MarkdownBlock> rendered, boolean streaming) {
-    List<MarkdownBlock> blocks = MarkdownParser.parse(markdown, streaming);
+    return renderBlockList(body, MarkdownParser.parse(markdown, streaming), rendered);
+  }
+
+  /**
+   * 增量渲染（流式增量解析版）：只重解析尾部，前缀块直接复用。
+   *
+   * <p>{@link MarkdownStreamParser} 已经负责切出稳定前缀；这里只做「块列表 → 节点」的对账，
+   * 与字符串版共用同一套前缀比较逻辑。</p>
+   *
+   * @param body     目标正文
+   * @param markdown 增量解析器（已追加到最新文本）
+   * @param rendered 上一次渲染的块列表
+   * @param streaming true 表示流式阶段
+   * @return 本次渲染的块列表，供下一次增量渲染使用
+   */
+  static List<MarkdownBlock> renderIncremental(FMessageBody body, MarkdownStreamParser markdown,
+      List<MarkdownBlock> rendered, boolean streaming) {
+    return renderBlockList(body, markdown.blocks(streaming), rendered);
+  }
+
+  /**
+   * 把新块列表与上一次的结果对账：稳定前缀保留节点，只重建尾块与新增块。
+   *
+   * @param body     目标正文
+   * @param blocks   本次完整块列表
+   * @param rendered 上一次渲染的块列表（空表示需要整表重建）
+   * @return 本次渲染的块列表
+   */
+  private static List<MarkdownBlock> renderBlockList(FMessageBody body,
+      List<MarkdownBlock> blocks, List<MarkdownBlock> rendered) {
     int keep = rendered == null ? 0 : rendered.size();
     if (keep == 0 || keep > blocks.size()) {
       rebuild(body, blocks);

@@ -484,6 +484,45 @@ class FTextSelectionTest {
             assertSame(Cursor.TEXT, cell.getCursor());
         });
     }
+    /** 无选区时 refresh() 不得扫描文本树；选中后仍需重新收集并保持可复制。 */
+    @Test
+    void refreshWithoutSelectionDoesNotScanTextTree() throws Exception {
+        fx(() -> {
+            AtomicInteger sceneMaps = new AtomicInteger();
+            TextFlow paragraph = new TextFlow(new Text("alpha")) {
+                @Override
+                public Bounds localToScene(Bounds localBounds) {
+                    sceneMaps.incrementAndGet();
+                    return super.localToScene(localBounds);
+                }
+            };
+            Text span = (Text) paragraph.getChildren().getFirst();
+            VBox root = new VBox(paragraph);
+            FTextSelection selection = FTextSelection.install(root);
+            Scene scene = new Scene(root, 360, 140);
+            root.applyCss();
+            root.layout();
+
+            // 流式每来一片都会 refresh()；无选区时不应再算全树包围盒。
+            sceneMaps.set(0);
+            selection.refresh();
+            assertEquals(0, sceneMaps.get(), "no selection must not scan the text tree");
+
+            Point2D start = span.localToScene(1, 2);
+            Point2D end = span.localToScene(
+                span.getLayoutBounds().getWidth() - 1, span.getLayoutBounds().getHeight() - 1);
+            root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+            assertTrue(selection.hasSelection(), "drag must still start a selection");
+            assertFalse(selection.selectedText().isEmpty());
+
+            sceneMaps.set(0);
+            selection.refresh();
+            assertTrue(sceneMaps.get() > 0, "selection refresh must recompute text bounds");
+        });
+    }
+
     /** 代码正文 Label 与其它容器共用垂直标准，上下余量均分。 */
     @Test
     void codeBlockSelectionLeavesTopGap() throws Exception {

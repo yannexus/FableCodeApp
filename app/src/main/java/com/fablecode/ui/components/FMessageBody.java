@@ -153,6 +153,8 @@ public class FMessageBody extends VBox {
   public FMessageBody paragraph(List<Inline> inlines) {
     TextFlow flow = new TextFlow();
     flow.getStyleClass().add("f-message-paragraph");
+    // 光标在创建时定好：无选区时 refresh() 不再扫描整棵树补光标。
+    flow.setCursor(Cursor.TEXT);
     appendInline(flow, inlines);
     appendBlock(flow);
     return this;
@@ -172,8 +174,10 @@ public class FMessageBody extends VBox {
   public FMessageBody heading(String text) {
     Text label = new Text(text == null ? "" : text);
     label.getStyleClass().add("f-message-heading-text");
+    label.setCursor(Cursor.TEXT);
     TextFlow heading = new TextFlow(label);
     heading.getStyleClass().add("f-message-heading");
+    heading.setCursor(Cursor.TEXT);
     appendBlock(heading);
     return this;
   }
@@ -254,6 +258,7 @@ public class FMessageBody extends VBox {
     // 保留 f-message-paragraph 以复用正文行内样式；列表内容不再继承段落的 10px 下边距
     // （由 .f-message-list-text 覆盖），行间距统一交给列表行自己的 padding。
     flow.getStyleClass().addAll("f-message-paragraph", "f-message-list-text");
+    flow.setCursor(Cursor.TEXT);
     appendInline(flow, inlines);
     FFlex.setGrow(flow, 1);
     FFlex row = FFlex.row().gap(MARKER_GAP).align(FFlex.Align.START);
@@ -496,6 +501,7 @@ public class FMessageBody extends VBox {
         // 行内代码也是 Text：紫色文字但不再画底色胶囊，同时整段正文可以被框选复制。
         Text chip = new Text(inline.text());
         chip.getStyleClass().add("f-message-inline-code");
+        chip.setCursor(Cursor.TEXT);
         // 行内代码比正文小一档，按基线对齐时它的视觉中线会低 2~3px（看起来像贴底）。
         // 抬到与正文同一视觉中线；translate 不参与行高，选区高亮按 localToScene 映射，会一起移动。
         chip.setTranslateY(-INLINE_CODE_LIFT);
@@ -504,6 +510,7 @@ public class FMessageBody extends VBox {
       }
       Text text = new Text(inline.text());
       text.getStyleClass().add(inline.bold() ? "f-message-strong" : "f-message-text");
+      text.setCursor(Cursor.TEXT);
       flow.getChildren().add(text);
     }
   }

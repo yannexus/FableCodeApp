@@ -6,6 +6,24 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 · 流式 Markdown 增量解析
+
+- [x] 实现：新增 `MarkdownStreamParser`，按行累积，在「空行之后的下一行」切出稳定前缀；切点要求不在围栏内、最后一个非空行不含 `|`，并保存 / 恢复列表缩进栈。前缀用非流式规则解析一次并缓存，只有尾部逐片重解析。
+- [x] 解析器拆分：`MarkdownParser.parseLines(lines, from, to, streaming, initialIndents)`；表格识别 / 围栏读取 / 候选表扫描都限制在区间内，`parse` 变为整篇调用。`MarkdownRenderer` 新增接收 `MarkdownStreamParser` 的 `renderIncremental`，与字符串版共用节点对账。
+- [x] 接入：`ConversationView` 持有 `MarkdownStreamParser`；`appendStreamingChunk` 追加后增量渲染，`endStreaming` 用 `streaming=false` 定稿，`resetStreaming` / `endStreaming` 复位。
+- [x] 测试：新增 `MarkdownStreamParserTest` 5 项（单字符 / 1–13 字符逐片喂入、固定种子随机行序列、前缀对象复用、跨空行嵌套列表层级），每一步与全文解析逐块比较；定向 `MarkdownStreamParserTest` 5 + `MarkdownParserTest` 25 + `StreamingIncrementalRenderTest` 6 = 36 项全绿。
+- [x] 实测：`target/smoke/MarkdownIncrementalPerf`（纯解析）6401 行 / 90 KB、24 字符分片，1821ms → 31.5ms（约 58×）；4 字符分片 16137ms → 246ms（约 66×）。
+- [ ] 真机走查：长回复流式输出、以表格 / 围栏结尾、125% / 150%；确认表格仍只在收口后挂出。
+- [ ] 本轮改动尚未提交，等用户确认后提交。
+
+## 2026-12-08 · 无选区流式刷新不再扫描文本树
+
+- [x] 实现：`FTextSelection.refresh()` 无选区时直接返回，不再 `collectRuns()`；TEXT 光标改到文本节点创建时设置（`FMessageBody` 段落 / 标题 / 列表正文 / 行内 `Text`；表格单元格原本已设）。
+- [x] 结构补收：`thread` 根节点已是 `Cursor.TEXT`，场景挂载 / 子节点变化仍会 `collectRuns()` 补显式光标；按下 / 拖选时 `hit()` 按需收集，不影响命中与复制。
+- [x] 测试：新增 `FTextSelectionTest#refreshWithoutSelectionDoesNotScanTextTree`（用重写 `localToScene(Bounds)` 的 `TextFlow` 计数），无选区 `refresh()` 为 0、有选区 > 0 且拖选 / 复制正常；`FTextSelectionTest` 23 + `StreamingIncrementalRenderTest` 6 + `ConversationWindowingTest` 2 = 31 项全绿。
+- [ ] 真机走查：长文本流式更新时光标与已存在选区的高亮跟随；125% / 150%。
+- [ ] 本轮改动尚未提交，等用户确认后提交。
+
 ## 2026-12-07 · 会话消息列窗口化（性能根治）
 
 - [x] 设计：`thread` 保留 `VBox`，新增 `Row` 模型（条目 / 节点 / 实测或估算高度 / pinned）；只物化「视口可见 + 上下各 6 行 + 实时尾部行」，窗口外折叠成透明占位 `Region`；少于 24 行、空态、`setContent` 不窗口化。

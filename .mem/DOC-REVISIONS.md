@@ -4,6 +4,22 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-08 · 流式 Markdown 增量解析
+
+- **改了什么**：新增 `MarkdownStreamParser`（按行累积、切稳定前缀、缓存已完成块），`MarkdownParser` 拆出 `parseLines(lines, from, to, streaming, initialIndents)`，`MarkdownRenderer` 增加接收增量解析器的 `renderIncremental`，`ConversationView` 流式路径改用它。切点规则：空行之后的下一行、不在围栏内、最后一个非空行不含 `|`；切点保存列表缩进栈并在尾部解析时恢复。新增 `MarkdownStreamParserTest` 5 项。
+- **为什么**：GPT 审查报告的 P1——每个 chunk 都 `MarkdownParser.parse(全文)`，切分、扫行、行内解析全部随消息长度线性增长，单条超长回复会越来越慢。窗口化解决的是滚动，不解决流式增长。
+- **权衡**：只切「结构上已经不可能再变」的前缀，不做任意行级快照；因此单个超长段落或未闭合围栏仍会作为尾部逐片重解析（这是「尾块」语义的固有成本）。为避免表格被后文改写，最后一个非空行含 `|` 时不切，表格附近会多解析几行，但不会错误固化。字符串版 `renderIncremental` 保留给测试，历史回放本来就走整篇 `render`；两版共用节点对账。
+- **未验证**：真机长回复流式观感（节点更新路径未变）；未测单个超长段落 / 未闭合围栏的最坏情况收益。
+- **日期**：2026-12-08。
+
+## 2026-12-08 · 无选区流式刷新不再扫描文本树
+
+- **改了什么**：`FTextSelection.refresh()` 在 `anchor / focus` 未激活时直接返回，不再 `collectRuns()`；TEXT 光标改为文本节点创建时设置（`FMessageBody` 的段落 / 标题 / 列表正文 / 行内 `Text`；`FMessageTable.Cell` 原本已设），`bindScene` 与 `thread` 子节点变化仍会补收。新增 `FTextSelectionTest#refreshWithoutSelectionDoesNotScanTextTree`。
+- **为什么**：GPT 审查报告的 P1——流式每片都 `selection.refresh()`，无选区时也递归整棵树并逐个 `localToScene` 算文字包围盒。窗口化后扫描范围已缩到一个窗口，但仍是每 chunk 的固定浪费；无选区时这些 run 只用于注入光标，命中测试在按下时本来就会 `collectRuns()`。
+- **权衡**：光标语义从「refresh 时扫全树」改为「创建时设置 + 结构变化补收」。第三方或后续新增的文本节点若忘记设 cursor，会退回 `thread` 根节点的 TEXT 继承光标（观感一致，但显式属性为空）；因此文档写明新增文本节点要自设光标。
+- **未验证**：真机流式更新时光标 / 已存在选区高亮的跟随；未做帧耗时对比（窗口化后绝对收益有限，主要消除每片的全窗包围盒计算）。
+- **日期**：2026-12-08。
+
 ## 2026-12-07 · 会话消息列窗口化
 
 - **改了什么**：`ConversationView` 引入 `Row` 模型与 `BitSet materialized`，消息列只在场景里保留「视口可见行 + 上下各 6 行 + 实时尾部行」，窗口外的连续行折叠成透明占位 `Region`（高度 = 行高之和 + 行距）；少于 24 行 / 空态 / `setContent` 全部物化。行高首次进入视口实测并缓存，未测过的用估算值，布局后按锚点补偿滚动位置。流式消息、工具段、未决审批 / 提问固定物化；窗口重建前清空 `FTextSelection` 选区。`setItemsProgressive` 改为「只装模型 + 物化窗口」，不再逐批建全部节点。`docs/UI_DESIGN.md` §6.2 新增「会话列窗口化」、§4.3 撤销缓存结论并指向窗口化，`docs/HANDOFF.md` §2.25 记录实测。
