@@ -6,10 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「修复拖选滚动抖动与跨页选区丢失」
-  （`6b5cb79`，2026-12-08，未 push）；其下是「选取滚动功能」（`fa9a312`）与流式 Markdown 增量解析
-  （`a1ccfed`）。**工作区另有未提交的「文件树周期刷新合并回填 + 目录 mtime 缓存」**
-  （`FFileTree` + `WorkspaceService` + `DirectoryListingCache` + 测试 + 文档），等用户确认后再提交。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「doubao --acp 模式解析回退旧版 modes」
+  （2026-12-08）；其下是「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
+  「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
@@ -44,6 +43,21 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-08）
+
+### 2.32 doubao --acp 权限列表为空（模式解析回退，2026-12-08）
+
+- 现象：接 `doubao --acp` 后输入框下方的模式 / 权限芯片是空的。
+- 取证：直接起 `doubao.cmd --acp` 走 JSON-RPC，`session/new` 同时返回 `modes`
+  （default / auto / bypass_permissions / plan）与 `configOptions`（`_permissions` / `model` /
+  `effort`，其中权限项没有 `category`）；`session/set_mode` 可用（返回 `{}`）。
+- 根因：`AcpModeState.parse` 只要看到 `configOptions` 就只认 `category=mode` 或 `id=mode` 的
+  select，找不到直接返回空，不回退旧版 `modes`。
+- 修复：`configOptions` 里没有 mode 选项时回退解析 `modes.availableModes` + `currentModeId`，
+  切换走 `session/set_mode`；仍然不从 `_permissions` 这类无 `category` 的选项猜模式，
+  `configOptions` 里确有 mode 时依旧以它为准。
+- 验证：`AcpModeStateTest` 6 项（含 doubao 真实 payload）、`AcpSessionServiceTest` 30、
+  `SessionModePickerTest` 2，合计 38 项全绿。
+- 未覆盖：真机 UI 走查（芯片显示与切换）；其他 Agent 是否存在同类混合形态。
 
 ### 2.31 目录列举按 mtime 缓存（2026-12-08）
 
@@ -390,6 +404,8 @@
 
 ## 3. 当前未验证 / 风险
 
+- **doubao 模式解析回退未真机验收**（2026-12-08）：接 `doubao --acp` 后芯片应显示 default / auto / bypass_permissions / plan，切换走 `session/set_mode`；其他 Agent 的混合形态没收过样本。`configOptions` 有 mode 时仍以它为准，不回退。
+
 - **拖选自动滚动松手后的选区和停表未真机验收**（2026-12-08）：长历史里松手后高亮应保留，滚动条不应再自己走；应用窗口失焦、在应用外松开时 OS 可能不派发 release，场景级兜底无法覆盖；125% / 150% 手感本轮未走查。
 
 - **文件树周期刷新未真机验收**（2026-12-08）：展开 50+ 目录时 5 秒周期刷新是否还有可见卡顿；后台仍会重扫已加载目录，只是内容未变时不再重建行；本轮未复跑全量。
@@ -452,8 +468,9 @@
 8. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 9. 真机验收流式 Markdown 增量解析：长回复连续输出、以表格 / 代码围栏结尾、125% / 150%；
    确认表格仍只在收口后挂出、列表层级不跳（见 §2.27）。
-10. GPT 审查报告剩余的低优先项：文件树周期刷新已改为批量回填、内容未变不重建行（见 §2.29，未提交）；
-   仍可继续评估后台目录扫描改文件监听 / 目录 mtime 预检。已完成消息级虚拟化、Markdown 增量解析与拖选自动滚动。
+10. GPT 审查报告剩余的低优先项：文件树周期刷新已改为批量回填、内容未变不重建行（`d18dbca`，见 §2.29），
+   已补目录 mtime 预检（见 §2.31）；仍可继续评估后台目录扫描改文件监听。
+11. 真机验收 `doubao --acp`：模式 / 权限芯片显示与切换（`session/set_mode`），其他 Agent 混合形态（见 §2.32）。
 
 ## 5. 常用入口
 

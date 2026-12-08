@@ -29,15 +29,61 @@ class AcpModeStateTest {
         assertEquals("团队模式", state.modes().getLast().name());
     }
 
-    /** 两种声明并存时使用 configOptions，不混入旧 modes 的选项。 */
+    /** configOptions 里有 mode 选项时以它为准，忽略旧版 modes。 */
     @Test
     void configOptionsTakePrecedenceOverLegacyModes() throws Exception {
         var legacy = MAPPER.readTree("""
                 {"currentModeId":"legacy","availableModes":[{"id":"legacy","name":"Legacy"}]}
                 """);
-        assertTrue(AcpModeState.parse(MAPPER.readTree("[]"), legacy).modes().isEmpty());
+        var config = MAPPER.readTree("""
+                [{"id":"mode","type":"select","currentValue":"build",
+                  "options":[{"value":"build","name":"Build"}]}]
+                """);
+        assertEquals("build", AcpModeState.parse(config, legacy).modes().getFirst().id());
+        assertEquals("mode", AcpModeState.parse(config, legacy).configId(), "configOptions 有 mode 时以它为准");
         assertEquals("legacy", AcpModeState.parse(null, legacy).modes().getFirst().id());
         assertEquals("", AcpModeState.parse(null, legacy).configId());
+    }
+
+    /** 空 configOptions 回退旧版 modes：不能因为「声明了配置项」就把模式列表清空。 */
+    @Test
+    void emptyConfigOptionsFallBackToLegacyModes() throws Exception {
+        var legacy = MAPPER.readTree("""
+                {"currentModeId":"legacy","availableModes":[{"id":"legacy","name":"Legacy"}]}
+                """);
+        AcpModeState state = AcpModeState.parse(MAPPER.readTree("[]"), legacy);
+        assertEquals("legacy", state.modes().getFirst().id());
+        assertEquals("legacy", state.current());
+        assertEquals("", state.configId(), "旧版模式下切换走 session/set_mode");
+    }
+
+    /** doubao 形态：configOptions 只有模型 / 推理强度 / 权限策略，权限模式仍在旧版 modes。 */
+    @Test
+    void doubaoPermissionsFromLegacyModes() throws Exception {
+        var config = MAPPER.readTree("""
+                [{"type":"select","id":"_permissions","name":"Permissions",
+                  "description":"Bash with valid risk metadata and supported Write/Edit use runtime permission checks.",
+                  "currentValue":"ask_always",
+                  "options":[{"value":"ask_always","name":"Always ask"},
+                             {"value":"ask_risky","name":"Ask when risky"},
+                             {"value":"always_allow","name":"Allow all"}]},
+                 {"type":"select","id":"model","name":"Model","category":"model","currentValue":"9",
+                  "options":[{"value":"9","name":"Auto"}]},
+                 {"type":"select","id":"effort","name":"Reasoning effort","category":"thought_level",
+                  "currentValue":"low","options":[{"value":"low","name":"Low"}]}]
+                """);
+        var legacy = MAPPER.readTree("""
+                {"currentModeId":"default","availableModes":[
+                  {"id":"default","name":"Always ask"},
+                  {"id":"auto","name":"Ask when risky"},
+                  {"id":"bypass_permissions","name":"Allow all"},
+                  {"id":"plan","name":"Plan"}]}
+                """);
+        AcpModeState state = AcpModeState.parse(config, legacy);
+        assertEquals(List.of("default", "auto", "bypass_permissions", "plan"),
+                state.modes().stream().map(mode -> mode.id()).toList());
+        assertEquals("default", state.current());
+        assertEquals("", state.configId(), "没有 configId 时切换走 session/set_mode");
     }
 
     /** 无模式声明时为空，不从名称含 permission / mode 的未知字段猜测。 */

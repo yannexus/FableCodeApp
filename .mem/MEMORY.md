@@ -239,6 +239,7 @@
 - **应用图标（2026-12-04，2026-12-05 换几何）**：品牌 SVG 源在 `design/brand/fablecode-f-block-squircle.svg`（squircle 版：`#6c5bff` 圆角方块 + 白色块状 F + 右下短横，3 条固定色 path）；运行时位图在 `app/src/main/resources/com/fablecode/ui/brand/`（16–256 七档 PNG + 同尺寸 ICO，由 `AppIcon.brandMark(size)` 矢量节点快照生成，不是位图放大）。窗口图标在 `FxApp` 于 `stage.show()` 前写入 `stage.getIcons()`；EXTENDED 标题栏没有系统图标位，`Workbench.titleBarContent()` 最左放 `AppIcon.brandMark(16)` 矢量标记（非位图，避免 125% 下发糊）；托盘由 `DesktopNotifier` 调 `AppIcon.trayImage()`；jpackage 由 `scripts/package-portable.ps1` 的 `--icon` 引用同一份 ICO。
 - **历史恢复**：`session/load` 需 `agentCapabilities.loadSession` 且 `cwd` 与创建时一致；Agent 在响应前用 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call(_update)`，响应后同一 `sessionId` 续聊。OpenCode 2.2 的 ACP id 来自 `session_v2`，旧 `session` 表 id 会 `session not found`。
 
+- **doubao --acp 的模式声明（2026-12-08）**：`session/new` 同时返回 `modes`（default / auto / bypass_permissions / plan）与 `configOptions`（`_permissions` / `model` / `effort`，权限项无 `category`）。`AcpModeState.parse` 必须在 configOptions 找不到 mode 选项时回退 `modes.availableModes`（切换走 `session/set_mode`，doubao 返回 `{}` 表示成功），否则模式 / 权限列表为空；不要拿 `_permissions` 猜模式。
 - **目录列举缓存（2026-12-08）**：`WorkspaceService.listDirectory` 按「绝对路径 + mtime」用 `DirectoryListingCache` 缓存名字列表，命中直接返回；mtime 在最近 2 秒内的目录不信任缓存（FAT / 网络盘 mtime 粒度可到 2 秒），切换项目根时 `trackRoot` 清空。只缓存列举结果，不缓存文件内容 / Git 状态；目录 mtime 不反映子文件内容变化，但列举只关心名字。
 
 ## 已知风险与坑

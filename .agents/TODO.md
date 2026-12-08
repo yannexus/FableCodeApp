@@ -6,6 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 · doubao --acp 权限列表为空（模式解析回退）
+
+- [x] `AcpModeState.parse`：`configOptions` 里有 `category=mode` / `id=mode` 的 select 时以它为准；一个都没有时不再直接返回空，回退解析旧版 `modes.availableModes` + `currentModeId`（`configId` 为空，切换走 `session/set_mode`）。
+- [x] 不猜模式：`_permissions` 这类无 `category` 的权限策略项仍不当成 mode，避免与旧版 `modes` 两套并存打架。
+- [x] 测试：`AcpModeStateTest` 6 项——新增 `emptyConfigOptionsFallBackToLegacyModes`、`doubaoPermissionsFromLegacyModes`（doubao 真实 payload），`configOptionsTakePrecedenceOverLegacyModes` 改为断言 configOptions 有 mode 时以它为准；连同 `AcpSessionServiceTest` 30 + `SessionModePickerTest` 2 = 38 项全绿。
+- [ ] 真机走查：接 `doubao --acp` 后芯片是否显示 default / auto / bypass_permissions / plan，切换是否落到 `session/set_mode`；其他 Agent 混合形态。
+- [x] 已提交（2026-12-08，本轮 HEAD）。
+
 ## 2026-12-08 · 目录列举按 mtime 缓存
 
 - [x] `WorkspaceService.listDirectory` 先读目录 mtime，命中 `DirectoryListingCache` 直接返回；未命中再遍历并回存。

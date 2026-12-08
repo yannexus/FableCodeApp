@@ -84,6 +84,13 @@
 - **补：画布填充率（同日，两轮）**：新稿自带 5/64 安全边，位图内容只占画布 81.2%，任务栏 / 托盘 / 标题栏都比旧图标小一圈。先在 SVG 最外层加 `translate(32 32) scale(1.0802) translate(-32 -32)` 放大到 87.5%（与旧稿 16 / 32 档的 14/16、28/32 一致）仍偏小；按要求再提到 **96%**（`scale(1.1852)`），七档位图与 ICO 重新生成，实测 64 档 62/64、256 档 246/256，16 / 32 档因抗锯齿实际铺满。
 - **日期**：2026-12-04。
 
+## 2026-12-08 · 模式解析：configOptions 无 mode 时回退旧版 modes
+
+- **改了什么**：`AcpModeState.parse` 在 `configOptions` 里找不到 `category=mode` / `id=mode` 的 select 时，不再直接返回空，而是回退解析 `modes.availableModes` + `currentModeId`；切换继续走 `session/set_mode`。
+- **为什么**：`doubao --acp`（2.39.2）的 `session/new` 同时返回 `configOptions`（`_permissions` / `model` / `effort`）与旧版 `modes`，权限模式只在 `modes` 里。旧逻辑「只要声明了 configOptions 就以它为准」直接判成空列表，表现为「获取不到权限列表」。已用真实子进程验证返回结构，并确认 `session/set_mode` 可用（返回 `{}`）。
+- **权衡**：仍然不从 `_permissions` 这类无 `category` 的选项猜模式，避免与 `modes` 两套并存互相打架；`configOptions` 里确有 mode 时依旧以它为准，不回退。
+- **未验证**：真机 UI 走查（芯片显示与切换）；其他 Agent 是否存在同类混合形态。
+- **日期**：2026-12-08。
 ## 2026-12-08 · 目录列举按 mtime 缓存
 
 - **改了什么**：`WorkspaceService.listDirectory` 用 `DirectoryListingCache` 按「绝对路径 + mtime」缓存列举结果；mtime 落在最近 2 秒内的目录不信任缓存，每次重新列举；切换项目根时清空缓存。`docs/DESIGN.md` §9.2 补规格。

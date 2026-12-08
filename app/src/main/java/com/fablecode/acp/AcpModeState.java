@@ -13,7 +13,7 @@ record AcpModeState(List<SessionMode> modes, String current, String configId) {
         return new AcpModeState(List.of(), "", "");
     }
 
-    /** 优先使用配置选项；只在未声明 configOptions 时兼容旧版 modes。 */
+    /** 优先使用配置选项；configOptions 里没有 mode 选项时回退旧版 modes。 */
     static AcpModeState parse(JsonNode configOptions, JsonNode legacyModes) {
         if (configOptions != null && configOptions.isArray()) {
             for (JsonNode option : configOptions) {
@@ -29,7 +29,8 @@ record AcpModeState(List<SessionMode> modes, String current, String configId) {
                     return fromConfig(option);
                 }
             }
-            return empty();
+            // 有些 Agent（doubao）把权限模式放在旧版 modes 里，configOptions 只带模型 /
+            // 推理强度 / 权限策略；这时不能当成「没有模式」，继续看旧版声明。
         }
         if (legacyModes == null || !legacyModes.path("availableModes").isArray()) {
             return empty();
