@@ -6,9 +6,17 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
+import javafx.event.EventType;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +51,12 @@ class ConversationWindowingTest {
         });
         Platform.runLater(task);
         task.get(15, TimeUnit.SECONDS);
+    }
+
+    /** 构造一个鼠标事件；坐标用场景坐标。 */
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y) {
+        return new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1,
+            false, false, false, false, true, false, false, false, false, true, null);
     }
 
     /** 造一段长历史并把视口停在顶部。 */
@@ -123,6 +137,59 @@ class ConversationWindowingTest {
             view.layout();
             assertTrue(view.materializedItemCount() < 30,
                     "回到最新后仍应是窗口化物化，实际 " + view.materializedItemCount());
+        });
+    }
+
+    /** 拖选自动滚动时，起点所在行不能被窗口重建回收，选区要能继续扩展。 */
+    @Test
+    void dragSelectionPinsRowsWhileScrolling() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> reference.set(longHistoryAtTop(200)));
+
+        fx(() -> {
+            ConversationView view = reference.get();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            Node thread = view.lookup(".fx-thread");
+            // 远端固定物化的待处理行（实时尾部 / 审批）与视口之间的空白不属于选区跨度，
+            // 不能因为它让钉住失效。
+            ApprovalRequest request = new ApprovalRequest("r1", "run_command", "C:/work",
+                    "mvn compile",
+                    List.of(new ApprovalOption("allow", "Allow once", ApprovalOptionKind.ALLOW_ONCE)),
+                    0);
+            view.appendItem(request);
+            view.applyCss();
+            view.layout();
+            TextFlow paragraph = (TextFlow) view.lookup(".f-message-paragraph");
+            assertNotNull(paragraph, "首条消息的正文应已物化");
+            Text text = (Text) paragraph.getChildren().get(0);
+
+            Point2D start = text.localToScene(1, 2);
+            Bounds viewport = scroll.localToScene(
+                new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+            thread.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            thread.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED,
+                start.getX() + 20, viewport.getMaxY() + 40));
+
+            assertTrue(view.textSelection().isDragging(), "越过阈值后应进入拖选");
+            assertTrue(view.textSelection().hasSelection(), "拖到视口外也必须已有选区");
+            int before = view.materializedItemCount();
+
+            // 模拟自动滚动推进一小段：窗口连续扩展，不能因为重建把起点行回收掉。
+            scroll.setVvalue(0.02);
+            view.applyCss();
+            view.layout();
+
+            assertTrue(view.textSelection().hasSelection(),
+                "拖选期间滚动不能清掉选区：" + view.textSelection().debugState());
+            assertTrue(view.materializedItemCount() > before,
+                "已物化行应随滚动连续扩展：" + before + " -> "
+                    + view.materializedItemCount());
+            assertTrue(view.textSelection().selectedText().contains("message 0"),
+                "选区起点应仍在首条消息：" + view.textSelection().selectedText());
+
+            thread.fireEvent(mouse(MouseEvent.MOUSE_RELEASED,
+                start.getX() + 20, viewport.getMaxY() + 40));
+            assertFalse(view.textSelection().isDragging(), "抬起后必须结束拖选");
         });
     }
 }

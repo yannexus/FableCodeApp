@@ -8,6 +8,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import javafx.animation.AnimationTimer;
 import javafx.collections.ListChangeListener;
 import javafx.event.EventHandler;
 import javafx.event.EventTarget;
@@ -102,6 +103,18 @@ public final class FTextSelection {
   /** 拖动超过这个距离才进入选区，避免单击被当成拖选。 */
   private static final double DRAG_THRESHOLD = 3;
 
+  /** 指针离开视口多少像素后达到自动滚动全速。 */
+  private static final double AUTO_SCROLL_EDGE = 48;
+
+  /** 自动滚动刚越界时的速度（px/s）。 */
+  private static final double AUTO_SCROLL_MIN_SPEED = 180;
+
+  /** 自动滚动全速（px/s）。 */
+  private static final double AUTO_SCROLL_MAX_SPEED = 1200;
+
+  /** 单帧最大时间步长，避免卡顿后一帧跳很远。 */
+  private static final double AUTO_SCROLL_MAX_STEP = 0.05;
+
   /** 选区找不到主题 token 时的兜底颜色（与 tokens.css 的选区色一致）。 */
   private static final Color FALLBACK_SELECTION = Color.rgb(123, 127, 246, 0.32);
   /**
@@ -171,6 +184,43 @@ public final class FTextSelection {
   /** 已经进入拖选。 */
   private boolean dragging;
 
+  /** 拖选到视口外时自动滚动的容器；null 表示不启用。 */
+  private ScrollPane autoScrollPane;
+
+  /** 自动滚动是否在运行。 */
+  private boolean autoScrollRunning;
+
+  /** 上一帧的时间戳（纳秒）；0 表示下一帧重新取基准。 */
+  private long autoScrollLastNanos;
+
+  /** 自动滚动节拍；指针越过视口边缘时运行。 */
+  private final AnimationTimer autoScrollTimer = new AnimationTimer() {
+    @Override
+    public void handle(long now) {
+      if (autoScrollLastNanos == 0) {
+        autoScrollLastNanos = now;
+        return;
+      }
+      double seconds = Math.min(AUTO_SCROLL_MAX_STEP,
+          (now - autoScrollLastNanos) / 1_000_000_000.0);
+      autoScrollLastNanos = now;
+      if (!tickAutoScroll(seconds)) {
+        stopAutoScroll();
+      }
+    }
+  };
+
+  /** 最近一次指针场景坐标；拖动期间用于判断是否越界并计算选区终点。 */
+  private double pointerSceneX;
+  private double pointerSceneY;
+
+  /** 拖选起点所在的文本节点与段内偏移：窗口增删行后按它重算全局偏移。 */
+  private Text anchorText;
+  private int anchorInText;
+
+  /** 消息列子节点变化后需要重新收集 run（偏移与包围盒都可能变）。 */
+  private boolean structureDirty;
+
   /** 布局变化后是否需要重画（避免每个脉冲都遍历整棵会话）。 */
   private boolean dirty;
 
@@ -230,6 +280,9 @@ public final class FTextSelection {
       pane.getChildren().addListener((ListChangeListener<Node>) change -> {
         if (anchor < 0 && focus < 0) {
           collectRuns();
+        } else {
+          // 拖选期间窗口会增删行：偏移与包围盒都变了，下一次拖动 / 滚动帧前重新收集。
+          structureDirty = true;
         }
       });
     }
@@ -305,6 +358,26 @@ public final class FTextSelection {
   }
 
   /**
+   * 启用拖选自动滚动：拖动进入视口边缘外时，按超出距离滚动这个容器。
+   *
+   * @param pane 滚动容器（会话消息列所在的 {@link ScrollPane}）
+   * @return this
+   */
+  public FTextSelection autoScroll(ScrollPane pane) {
+    autoScrollPane = pane;
+    return this;
+  }
+
+  /**
+   * 是否正在拖选（按下并越过了拖动阈值，尚未抬起）。
+   *
+   * @return true 表示拖动中
+   */
+  public boolean isDragging() {
+    return dragging;
+  }
+
+  /**
    * 选区状态：只含偏移与计数，不含用户文本；用于测试失败信息。
    *
    * @return 单行状态
@@ -347,6 +420,10 @@ public final class FTextSelection {
     pressRun = null;
     dragging = false;
     suppressClick = false;
+    anchorText = null;
+    anchorInText = 0;
+    structureDirty = false;
+    stopAutoScroll();
     runs.clear();
     if (boundScene != null) {
       boundScene.removePostLayoutPulseListener(pulseRedraw);
@@ -372,6 +449,13 @@ public final class FTextSelection {
       return this;
     }
     collectRuns();
+    structureDirty = false;
+    if (dragging) {
+      remapAnchor();
+    }
+    if (anchor < 0 || focus < 0) {
+      return this;
+    }
     if (!runs.isEmpty()) {
       // 内容被替换成更短的块时，旧偏移可能越界：收进新文本长度再画。
       int length = runs.getLast().start + runs.getLast().text().length();
@@ -418,11 +502,15 @@ public final class FTextSelection {
       // 右键不清选区：随后可能要在选区上弹菜单。
       return;
     }
+    pointerSceneX = event.getSceneX();
+    pointerSceneY = event.getSceneY();
+    stopAutoScroll();
     if (insideInteractiveControl(event.getTarget())) {
       // 按钮 / 输入框 / 滚动条：保留现有选区（文档要求这些点击不清除选区）。
       return;
     }
     collectRuns();
+    structureDirty = false;
     Hit hit = hit(event.getSceneX(), event.getSceneY());
     if (hit == null) {
       // 点在正文空白处：按浏览器习惯清除旧选区，但不进入选择。
@@ -431,6 +519,8 @@ public final class FTextSelection {
     }
     anchor = -1;
     focus = -1;
+    anchorText = null;
+    anchorInText = 0;
     clearLayers();
     drawnFrom = -1;
     drawnTo = -1;
@@ -445,6 +535,8 @@ public final class FTextSelection {
 
   /** 拖动：越过阈值后更新终点并消费事件，避免工具行被拖动误触。 */
   private void onMouseDragged(MouseEvent event) {
+    pointerSceneX = event.getSceneX();
+    pointerSceneY = event.getSceneY();
     if (!pressedOnText) {
       return;
     }
@@ -457,20 +549,25 @@ public final class FTextSelection {
       dragging = true;
       anchor = pressRun.start + pressIndex;
       focus = anchor;
+      anchorText = pressRun.textNode;
+      anchorInText = pressIndex;
       installPulse();
       // 真正进入拖选才拿走焦点：单击正文不打断输入框里的编辑。
       root.requestFocus();
     }
-    Hit hit = hit(event.getSceneX(), event.getSceneY());
+    syncRunsIfStructureChanged();
+    Hit hit = hit(pointerSceneX, pointerSceneY);
     if (hit != null) {
       focus = hit.run().start + hit.index();
     }
     drawSelection();
+    updateAutoScroll();
     event.consume();
   }
 
   /** 抬起：结束本次拖动，并抑制随后补发的点击。 */
   private void onMouseReleased(MouseEvent event) {
+    stopAutoScroll();
     if (dragging) {
       suppressClick = true;
       dragging = false;
@@ -1329,6 +1426,14 @@ public final class FTextSelection {
       drawnFrom = -1;
       drawnTo = -1;
       collectRuns();
+      structureDirty = false;
+      if (dragging) {
+        // 窗口刚增删过行：先按起点文本节点修正偏移，避免用旧数字偏移画到邻行。
+        remapAnchor();
+        if (anchor < 0 || focus < 0) {
+          return;
+        }
+      }
       drawSelection();
     }
   }
@@ -1340,6 +1445,194 @@ public final class FTextSelection {
       scene.removePostLayoutPulseListener(pulseRedraw);
       scene.addPostLayoutPulseListener(pulseRedraw);
     }
+  }
+
+  // ------------------------------------------------------------------
+  // 拖选自动滚动
+  // ------------------------------------------------------------------
+
+  /**
+   * 指针越界时启动 / 停止自动滚动；每次拖动事件后调用。
+   *
+   * <p>鼠标停住不动时不会再有 {@code MOUSE_DRAGGED} 事件，靠这个停止条件让
+   * 指针回到视口内立即收住；越界期间由 {@link #autoScrollTimer} 持续滚动。</p>
+   */
+  private void updateAutoScroll() {
+    if (autoScrollPane == null || !dragging) {
+      stopAutoScroll();
+      return;
+    }
+    Bounds view = viewportSceneBounds();
+    if (view == null
+        || (pointerSceneY >= view.getMinY() && pointerSceneY <= view.getMaxY())) {
+      stopAutoScroll();
+      return;
+    }
+    startAutoScroll();
+  }
+
+  /** 视口在场景坐标里的矩形；还没布局时返回 null。 */
+  private Bounds viewportSceneBounds() {
+    if (autoScrollPane == null) {
+      return null;
+    }
+    double width = autoScrollPane.getViewportBounds().getWidth();
+    double height = autoScrollPane.getViewportBounds().getHeight();
+    if (width <= 0 || height <= 0) {
+      return null;
+    }
+    Insets insets = autoScrollPane.getInsets();
+    return autoScrollPane.localToScene(
+        new BoundingBox(insets.getLeft(), insets.getTop(), width, height));
+  }
+
+  /** 启动自动滚动节拍；已在运行时保持原时间基准，避免速度跳动。 */
+  private void startAutoScroll() {
+    if (autoScrollRunning) {
+      return;
+    }
+    autoScrollRunning = true;
+    autoScrollLastNanos = 0;
+    autoScrollTimer.start();
+  }
+
+  /** 停止自动滚动节拍。 */
+  private void stopAutoScroll() {
+    if (autoScrollRunning) {
+      autoScrollRunning = false;
+      autoScrollTimer.stop();
+    }
+    autoScrollLastNanos = 0;
+  }
+
+  /**
+   * 推进一帧自动滚动：滚动视口并把选区终点跟到指针处的最近可见文字。
+   *
+   * @param seconds 距上一帧的秒数
+   * @return true 表示这一帧发生了滚动
+   */
+  boolean tickAutoScroll(double seconds) {
+    if (!dragging || anchor < 0 || focus < 0 || root.getScene() == null) {
+      return false;
+    }
+    if (!stepAutoScroll(seconds)) {
+      return false;
+    }
+    syncRunsIfStructureChanged();
+    updateFocusFromPointer();
+    return true;
+  }
+
+  /**
+   * 按指针越界距离滚动滚动容器。
+   *
+   * @param seconds 时间步长（秒）
+   * @return true 表示 vvalue 实际变了
+   */
+  private boolean stepAutoScroll(double seconds) {
+    Bounds view = viewportSceneBounds();
+    if (view == null) {
+      return false;
+    }
+    double overshoot = verticalOvershoot(pointerSceneY, view.getMinY(), view.getMaxY());
+    double pixels = autoScrollPixels(overshoot, seconds);
+    if (pixels == 0) {
+      return false;
+    }
+    double viewport = autoScrollPane.getViewportBounds().getHeight();
+    double content = autoScrollPane.getContent() == null ? 0
+        : autoScrollPane.getContent().getBoundsInLocal().getHeight();
+    double scrollable = content - viewport;
+    if (scrollable <= 1) {
+      return false;
+    }
+    double current = autoScrollPane.getVvalue();
+    double next = Math.max(0, Math.min(1, current + pixels / scrollable));
+    if (Math.abs(next - current) < 1e-9) {
+      return false;
+    }
+    autoScrollPane.setVvalue(next);
+    return true;
+  }
+
+  /** 按当前指针位置更新选区终点并重画；指针在视口外时命中自然落到最近可见行。 */
+  private void updateFocusFromPointer() {
+    Hit hit = hit(pointerSceneX, pointerSceneY);
+    if (hit != null) {
+      focus = hit.run().start + hit.index();
+    }
+    drawSelection();
+  }
+
+  /**
+   * 指针纵向越界距离：在视口内为 0，向上为负、向下为正。
+   *
+   * @param pointerY 指针场景 y
+   * @param top      视口上沿场景 y
+   * @param bottom   视口下沿场景 y
+   * @return 有符号越界距离
+   */
+  static double verticalOvershoot(double pointerY, double top, double bottom) {
+    if (pointerY < top) {
+      return pointerY - top;
+    }
+    if (pointerY > bottom) {
+      return pointerY - bottom;
+    }
+    return 0;
+  }
+
+  /**
+   * 把越界距离换算成这一帧的滚动像素：越界越远越快，上限 {@link #AUTO_SCROLL_MAX_SPEED}。
+   *
+   * @param overshoot 有符号越界距离
+   * @param seconds   时间步长（秒）
+   * @return 有符号滚动像素
+   */
+  static double autoScrollPixels(double overshoot, double seconds) {
+    if (overshoot == 0 || seconds <= 0) {
+      return 0;
+    }
+    double ratio = Math.min(1, Math.abs(overshoot) / AUTO_SCROLL_EDGE);
+    double speed = AUTO_SCROLL_MIN_SPEED + ratio * (AUTO_SCROLL_MAX_SPEED - AUTO_SCROLL_MIN_SPEED);
+    return Math.signum(overshoot) * speed * seconds;
+  }
+
+  /** 子节点增删后重新收集 run，并按起点节点重算 anchor 的全局偏移。 */
+  private void syncRunsIfStructureChanged() {
+    if (!structureDirty) {
+      return;
+    }
+    structureDirty = false;
+    collectRuns();
+    remapAnchor();
+    if (anchor < 0 || focus < 0) {
+      return;
+    }
+    drawnFrom = -1;
+    drawnTo = -1;
+    drawSelection();
+  }
+
+  /**
+   * 按起点所在的文本节点重算 anchor。
+   *
+   * <p>窗口化在拖选期间向下 / 向上补行时，root 里的节点顺序或前面内容会变，run 的全局
+   * 偏移随之平移；只存数字偏移会让选区起点漂到别的文字上。以文本节点为锚点重算，
+   * 节点被回收时才降级清除选区。</p>
+   */
+  private void remapAnchor() {
+    if (anchorText == null || runs.isEmpty()) {
+      return;
+    }
+    for (Run run : runs) {
+      if (run.textNode == anchorText) {
+        anchor = run.start + Math.min(anchorInText, run.text().length());
+        return;
+      }
+    }
+    // 起点所在节点已被窗口回收：无法继续维护跨块选区。
+    clear();
   }
 
   // ------------------------------------------------------------------

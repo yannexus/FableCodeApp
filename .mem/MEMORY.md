@@ -182,6 +182,7 @@
 | 2026-11-08 | `docs/DESIGN.md` / `docs/UI_DESIGN.md` **去掉版本号与修订记录**，正文直接改；修订历史迁到 `.mem/DOC-REVISIONS.md` |
 | 2026-12-07 | 会话消息列采用**窗口化**（视口 + 上下缓冲 + 实时尾部钉住），跨消息选区**降级为窗口内可选**；不再用按节点缓存或「只保留最近 N 条」替代 |
 | 2026-12-08 | 流式 Markdown 采用**增量解析**：空行后切稳定前缀，只重解析未收口尾部；前缀不含可能被后文改写的表格 / 管道候选 |
+| 2026-12-08 | 会话拖选采用**边缘自动滚动**：越界 48px 内 180→1200 px/s；拖选期间钉住视口连续块（上限 200），块内出现空洞 / 超限退回窗口内可选 |
 
 ## 架构硬边界（违反即错）
 
@@ -251,6 +252,7 @@
 - **会话列节点必须走 `ConversationView.Row` 模型**（2026-12-07）：`thread` 不再常驻全部历史，窗口外的行会被回收成占位块。任何新增的「直接 `thread.getChildren().add(...)`」或「按全局偏移定位节点」的代码都会在长会话里失效——流式消息、工具段、审批 / 提问这类需要原位更新的行必须登记 `always` 或按类型固定物化，否则窗口重建后指针会指向已移除的节点。跨消息选区随窗口重建清空（`FTextSelection` 锚点是全局文本偏移），这是已确认的折中，不要为了保选区把历史全量挂回场景。
 - **滚动帧耗时由场景图节点总数决定**（2026-12-05 起验证，2026-12-07 根治）：长会话卡顿的根因是历史全部常驻 + 滚动整窗变脏、Prism 关闭子树预裁剪；按节点缓存会打爆 512MB 纹理池。窗口化后 300 / 600 / 2000 / 5000 条均约 4.5ms。
 - **无选区 `FTextSelection.refresh()` 不再扫描文本树**（2026-12-08）：流式每来一片都 `refresh()`，无选区时直接返回；新增文本节点必须自己设 `Cursor.TEXT`（`FMessageBody` 已覆盖段落 / 标题 / 列表 / 行内 Text，表格单元格在外层 `StackPane`），场景挂载 / 子节点变化仍会补收，按下 / 拖选时 `hit()` 按需收集。不要为了光标把全树 `collectRuns()` 塞回 `refresh()`。
+- **拖选自动滚动要同时照顾窗口化**（2026-12-08）：`FTextSelection.autoScroll(ScrollPane)` 用 `AnimationTimer` 按越界距离滚 `vvalue`（180→1200 px/s，48px 内线性、单帧上限 50ms），每帧把终点跟到最近可见文字；指针回视口 / 松开 / 选区清除即停。窗口化下不能只靠「重建前 clear」——拖动期间 `ConversationView.pinSelectionRows` 把已物化行一起钉住并保持连续，`rebuildChildren` 只在真的回收已物化行时才清；anchor 必须存**文本节点 + 段内偏移**并每帧重算（上方补行会让全局偏移平移），只存数字偏移会漂到别的文字上。钉住上限 200 行 / 窗口跳变有空洞时退回窗口内可选，禁止为了选区把历史全量挂回场景。
 - **流式 Markdown 只重解析未收口尾部**（2026-12-08）：`MarkdownStreamParser` 在空行之后切稳定前缀，前缀用 `streaming=false` 解析一次并缓存，只有尾部逐片重解析。切点必须不在围栏内、且最后一个非空行不含 `|`（否则后文可能把它重新识别成表格或被 `pendingTable` 吞掉）；空行**不清**列表缩进栈，所以切点要保存 / 恢复缩进栈。`MarkdownParser.parseLines(..., from, to, ..., initialIndents)` 的表 / 围栏扫描必须限制在区间内，`parse` 只是整篇调用它。实测 90 KB / 6401 行约 58×、226 KB / 16001 行约 62×（纯解析）。
 - **JavaFX 27.0.1 的 DirectWrite 崩溃（2026-12-04）**：`javafx_font.dll` 的 `JFXTextRendererGetGlyphOffsets`（RVA 0x7518）对 DirectWrite 可能给出的 `glyphOffsets == NULL` 不判空，直接按 `glyphCount * 2` 逐个取偏移 → JVM 致命 `EXCEPTION_ACCESS_VIOLATION`（读地址 0），栈固定为 `LabeledSkinBase.computePrefHeight → PrismTextLayout → DWGlyphLayout.renderShape`。jfx21u/24u/25u/master 同函数一致，属上游长期缺陷，升级 JavaFX 无效；根治要打补丁自建 `javafx_font.dll`。应用侧只能减少控制字符进入排版：工具输出（尤其 PowerShell 的 SGR 颜色码）必须在 `ToolCallEntry.merge` 经 `AnsiText.strip` 清洗后再展示。
 - **逻辑字体**（`Dialog` / `SansSerif`），不硬编码物理字体名；不为「恰好放下某段英文」写死像素宽度。

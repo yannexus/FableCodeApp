@@ -188,6 +188,14 @@ public final class ConversationView extends StackPane {
   /** 是否已把全部行物化（小列表 / 无虚拟化时）。 */
   private boolean allMaterialized;
 
+  /**
+   * 拖选期间窗口连续扩展出的行块（含视口那一块）；非拖选时为 null。
+   *
+   * <p>只要求这一块连续：实时尾部 / 待处理请求这些固定物化的行可能远在下方，
+   * 它们与视口之间的空洞不属于选区跨度，不能因此停掉钉住。</p>
+   */
+  private BitSet dragPinBlock;
+
   /** 当前列表是否允许窗口化；自定义内容与空态关闭。 */
   private boolean virtualizationEnabled = true;
 
@@ -205,6 +213,14 @@ public final class ConversationView extends StackPane {
 
   /** 视口上下各多物化的行数，抵消滚动过程中的测量/吸附抖动。 */
   private static final int WINDOW_OVERSCAN_ROWS = 6;
+
+  /**
+   * 拖选自动滚动期间最多保留的物化行数。
+   *
+   * <p>选区起点必须在场景图里，否则滚出窗口后偏移会失效。拖选期间把已物化行一起钉住，
+   * 让窗口随滚动连续扩展；超过这个上限（或窗口不再连续）就退回「窗口内可选」。</p>
+   */
+  private static final int MAX_SELECTION_PINNED_ROWS = 200;
 
   /** 历史回放批处理：只累积模型，不逐事件创建节点或滚底。 */
   private boolean historyReplayBatch;
@@ -298,6 +314,7 @@ public final class ConversationView extends StackPane {
     thread.setFillWidth(true);
     thread.setAlignment(Pos.TOP_LEFT);
     selection = FTextSelection.install(thread)
+        .autoScroll(scroll)
         .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY))
         .addToChatLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_ADD_TO_CHAT))
         .onAddToChat(text -> onAddToChat.accept(text));
@@ -971,7 +988,93 @@ public final class ConversationView extends StackPane {
         desired.set(index);
       }
     }
-    return desired;
+    return pinSelectionRows(desired, first);
+  }
+
+  /**
+   * 拖选期间保留已经物化的行：自动滚动补进来的行不能把起点所在行回收掉。
+   *
+   * <p>只跟踪**视口那一块连续的行**：窗口随滚动一格一格扩展，这一块随之变长；
+   * 判定窗口跳变（滚轮和拖动同时进行）时看这一块是否出现空洞，跨过去的选区复制会丢内容，
+   * 这时宁可退回窗口内可选。固定物化的实时尾部 / 待处理行可能远在下方，它们与视口之间
+   * 的空白不属于选区跨度，不能因此停掉钉住。行数超过上限也走同一降级。</p>
+   *
+   * @param desired     常规窗口
+   * @param visibleFrom 当前视口第一行
+   * @return 加入拖选钉住行后的窗口
+   */
+  private BitSet pinSelectionRows(BitSet desired, int visibleFrom) {
+    if (!selection.isDragging()) {
+      dragPinBlock = null;
+      return desired;
+    }
+    if (materialized.isEmpty() || !materialized.get(visibleFrom)) {
+      dragPinBlock = null;
+      return desired;
+    }
+    if (dragPinBlock == null) {
+      // 拖选开始时，选区起点就在可见行里；取包含它的物化块作为起点。
+      dragPinBlock = contiguousBlock(materialized, visibleFrom);
+    }
+    BitSet merged = (BitSet) desired.clone();
+    merged.or(dragPinBlock);
+    BitSet block = contiguousBlock(merged, visibleFrom);
+    if (!containsAll(block, dragPinBlock)) {
+      // 窗口跳变：旧块与新窗口之间出现未物化空洞，放弃钉住。
+      dragPinBlock = block;
+      return desired;
+    }
+    if (block.cardinality() > MAX_SELECTION_PINNED_ROWS) {
+      dragPinBlock = null;
+      return desired;
+    }
+    dragPinBlock = block;
+    BitSet pinned = (BitSet) desired.clone();
+    pinned.or(block);
+    return pinned;
+  }
+
+  /**
+   * 包含 {@code seed} 的那一段连续置位下标；{@code seed} 未置位时返回空集。
+   *
+   * @param bits 下标集合
+   * @param seed 种子下标
+   * @return 新集合，只含这一段连续下标
+   */
+  private static BitSet contiguousBlock(BitSet bits, int seed) {
+    if (seed < 0 || !bits.get(seed)) {
+      return new BitSet();
+    }
+    int start = seed;
+    while (start > 0 && bits.get(start - 1)) {
+      start--;
+    }
+    int end = seed;
+    while (bits.get(end + 1)) {
+      end++;
+    }
+    return bits.get(start, end + 1);
+  }
+
+  /** {@code outer} 是否包含 {@code inner} 的全部下标。 */
+  private static boolean containsAll(BitSet outer, BitSet inner) {
+    if (outer == inner) {
+      return true;
+    }
+    BitSet missing = (BitSet) inner.clone();
+    missing.andNot(outer);
+    return missing.isEmpty();
+  }
+
+  /** 目标窗口是否会回收当前已物化的行。 */
+  private boolean evictsMaterialized(BitSet desired) {
+    for (int index = materialized.nextSetBit(0); index >= 0;
+         index = materialized.nextSetBit(index + 1)) {
+      if (!desired.get(index)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** 把全部行物化（小列表、自定义内容、空列表）。 */
@@ -1001,8 +1104,10 @@ public final class ConversationView extends StackPane {
    * @param desired 需要物化的行下标
    */
   private void rebuildChildren(BitSet desired) {
-    if (selection.hasSelection()) {
+    if (selection.hasSelection()
+        && !(selection.isDragging() && !evictsMaterialized(desired))) {
       // 选区锚点是全局文本偏移，窗口外的节点被移除后必须降级为窗口内选区。
+      // 拖选自动滚动期间只要不回收已物化行，就这样保留起点，选区可以跨消息扩展。
       selection.clear();
     }
     inWindowUpdate = true;

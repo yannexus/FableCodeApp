@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-08 · 拖选自动滚动
+
+- **改了什么**：`FTextSelection` 增加 `autoScroll(ScrollPane)` 与 `isDragging()`；拖动越过视口上下边缘时用 `AnimationTimer` 每帧推进 `vvalue`，48px 内速度从 180 线性升到 1200 px/s，单帧步长上限 50ms，并把选区终点跟到指针横向位置下最近的可见文字。`ConversationView` 在拖选期间用 `pinSelectionRows` 钉住已物化行，`rebuildChildren` 只在确实回收已物化行时清选区；anchor 改为以文本节点为锚点重算（`remapAnchor`）。
+- **为什么**：长会话/长回复里按浏览器习惯拖选到视口外应继续滚动并扩展选区；窗口化会在滚动时回收行，原实现直接清空选区，导致无法跨屏选择。
+- **权衡**：不把整段历史物化，只在拖选期间连续扩展窗口，上限 200 行；只跟踪视口那一块连续的行，滚轮 + 拖动同时进行导致这一块出现未物化空洞时宁可清空选区，也不能复制出缺内容的文本。固定物化的实时尾部 / 待处理行远在下方不算空洞。起点用文本节点而非纯数字偏移，多一次 `collectRuns`，换来上方补行不漂移。合成测试直接推进 `tickAutoScroll`，不依赖真实脉冲。
+- **未验证**：真机手感、125% / 150%、滚轮与拖动同时进行的降级体验。
+- **日期**：2026-12-08。
+
 ## 2026-12-08 · 流式 Markdown 增量解析
 
 - **改了什么**：新增 `MarkdownStreamParser`（按行累积、切稳定前缀、缓存已完成块），`MarkdownParser` 拆出 `parseLines(lines, from, to, streaming, initialIndents)`，`MarkdownRenderer` 增加接收增量解析器的 `renderIncremental`，`ConversationView` 流式路径改用它。切点规则：空行之后的下一行、不在围栏内、最后一个非空行不含 `|`；切点保存列表缩进栈并在尾部解析时恢复。新增 `MarkdownStreamParserTest` 5 项。

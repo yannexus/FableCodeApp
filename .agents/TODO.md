@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 · 拖选自动滚动
+
+- [x] 框架层：`FTextSelection.autoScroll(ScrollPane)` + `isDragging()`；拖动越过视口边缘时用 `AnimationTimer` 每帧滚动（48px 内 180→1200 px/s，单帧上限 50ms），并把选区终点跟到最近可见文字。
+- [x] 停止条件：指针回到视口内 / 松开鼠标 / 选区被清除；鼠标停住不动也能继续滚。
+- [x] 窗口化配合：`ConversationView.pinSelectionRows` 在拖选期间钉住视口那一块已物化行；`rebuildChildren` 只在确实回收已物化行时清选区；起点以文本节点为锚点重算偏移（`remapAnchor`）。
+- [x] 降级：钉住块超过 200 行、或块内因窗口跳变出现未物化空洞时退回窗口内可选并清空选区；固定物化的实时尾部 / 待处理行远在下方不算空洞。
+- [x] 测试：fableui `FTextSelectionAutoScrollTest` 5 项 + `ConversationWindowingTest` 新增 1 项；连同选区 / 回放 / 流式 / 活动 / 列表 / 表格定向共 69 项全绿。
+- [ ] 真机走查：长历史越过视口拖选的速度与跟手；125% / 150%；滚轮 + 拖动同时进行时的降级手感。
+- [ ] 本轮改动尚未提交，等用户确认后提交。
+
 ## 2026-12-08 · 流式 Markdown 增量解析
 
 - [x] 实现：新增 `MarkdownStreamParser`，按行累积，在「空行之后的下一行」切出稳定前缀；切点要求不在围栏内、最后一个非空行不含 `|`，并保存 / 恢复列表缩进栈。前缀用非流式规则解析一次并缓存，只有尾部逐片重解析。

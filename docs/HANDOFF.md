@@ -8,15 +8,17 @@
 
 - 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「流式 Markdown 增量解析与无选区刷新优化」
   （`a1ccfed`，2026-12-08，未 push）；包含 `MarkdownStreamParser` 增量解析与 `FTextSelection`
-  无选区刷新优化，工作区干净。上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
+  无选区刷新优化。**2026-12-08 工作区另有未提交的「拖选自动滚动」**（`FTextSelection` + `ConversationView`
+  + 测试 + 文档），等用户确认后再提交。上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-08 复跑全量 `mvn -o -pl app -am test`：**fableui 102 + app 616（合计 718 项）/
-  0 失败 / 0 错误 / 5 跳过**（计数为本次实际执行的 119 个 app 测试类；此前记录的 651 是
-  `surefire-reports` 里含旧探针残留的求和，偏高）。定向 `MarkdownStreamParserTest` 5、
-  `MarkdownParserTest` 25、`StreamingIncrementalRenderTest` 6、`ConversationActivityTest` 21、
-  `ConversationWindowingTest` 2、`ConversationHistoryReplayTest` 4、`FTextSelectionTest` 23
-  = 86 项全绿。更早的全量记录：`mvn -o -pl fableui,app -am test` 通过
+- 测试：2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
+  `ConversationWindowingTest` 3 + `FTextSelectionTest` 23 + `ConversationHistoryReplayTest` 4 +
+  `StreamingIncrementalRenderTest` 6 + `ConversationActivityTest` 21 + `FMessageBodyListTest` 3 +
+  `FMessageTableTest` 4 = **69 项 / 0 失败 / 0 错误**。同日全量 `mvn -o -pl app -am test`：
+  **fableui 107 + app 617（合计 724 项）/ 0 失败 / 0 错误 / 5 跳过**。
+  上一基线（增量解析提交时）：fableui 102 + app 616（合计 718 项）；此前记录的 651 是
+  `surefire-reports` 里含旧探针残留的求和，偏高。更早的全量记录：`mvn -o -pl fableui,app -am test` 通过
   （**fableui 95 + app 560（合计 655 项）/ 0 失败 / 0 错误 / 5 跳过**（2026-12-03 复跑；
   含新增 `PopoverTextSmoothingTest` / `PopoverScrollbarInsetTest`），
   2026-12-02 选区居中补完后）；定向 `FTabBarClosePressTest` 7 项、`FTabBarPressedStyleTest` 3 项、
@@ -41,6 +43,15 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-08）
+
+### 2.28 拖选自动滚动（2026-12-08）
+
+- 目标：按住鼠标拖选文字时，指针移出消息列视口即可继续滚动并扩展选区，不用松开再拖。
+- 框架层：`FTextSelection` 新增 `autoScroll(ScrollPane)` 与 `isDragging()`；拖动期间用 `AnimationTimer` 每帧按越界距离推进 `vvalue`（48px 内从 180 px/s 线性升到 1200 px/s，单帧步长上限 50ms）。滚动后把终点跟到指针横向位置下最近的可见文字；指针回到视口内、松开或选区清除时立即停表，鼠标停住不动也能持续滚动。
+- 窗口化配合：`ConversationView` 在拖选期间把已物化行一起钉住（`pinSelectionRows`），滚动补进来的行连续扩展窗口；`rebuildChildren` 只在确实回收已物化行时才清选区。起点以文本节点为锚点重算全局偏移（`remapAnchor`），向上补行时选区不漂移。
+- 降级：钉住只跟踪视口那一块连续的行；行数超过 `MAX_SELECTION_PINNED_ROWS = 200`，或这一块出现未物化空洞（滚轮 + 拖动同时导致窗口跳变）时不再钉住，退回「窗口内可选」并清空选区，避免把整段历史拉回场景。固定物化的实时尾部 / 待处理行远在下方时不算空洞。
+- 测试：新增 fableui `FTextSelectionAutoScrollTest` 5 项（越界符号 / 速度封顶、视口内不滚、越界滚动并扩展选区、上方插入行后起点不漂移）；`ConversationWindowingTest` 新增 1 项验证拖选滚动时起点行不被回收。定向 69 项全绿。
+- 未覆盖：真机手感与 125% / 150%（滚轮 + 拖动同时进行的跳变降级只能人工试）。
 
 ### 2.27 流式 Markdown 增量解析（2026-12-08）
 
@@ -353,6 +364,8 @@
 
 - **流式 Markdown 增量解析未真机验收**（2026-12-08）：长回复连续输出时文字不闪、表格 / 列表收口时机与原来一致；125% / 150% 缩放。解析入口换了实现，节点对账路径未变。
 
+- **拖选自动滚动未真机验收**（2026-12-08）：长历史里按住拖选越过视口后跟手、速度可接受；125% / 150%；拖选时同时滚轮造成的窗口跳变会按设计清空选区，需确认真实手感可接受。合成事件测试不经过真实 `AnimationTimer` 脉冲。
+
 - **Git diff 页签未真机验收**（2026-12-04）：大仓库 / 二进制大文件打开响应；浅色主题与 125% / 150% 下增删底色对比度；rename 只显示单侧路径、超长行被裁切的观感。
 
 - **工具行详情的 ANSI 清洗未真机验收**（2026-12-04）：展开含命令输出的工具行，确认不再出现 `[32;1m`
@@ -387,7 +400,9 @@
 
 1. 真机验收会话窗口化：300 / 600 / 5000 条历史在 125% / 150% 下滚轮、拖动滚动条、触控板；确认跟手、
    没有白屏或高度跳动，跨消息选区降级可接受（见 §2.25）。
-2. 真机验收工具行详情：展开含命令输出的行，确认 ANSI 残码消失、多行输出正常；在崩溃过的机器上继续观察
+2. 真机验收拖选自动滚动：长历史里越过视口上下边缘拖选，确认速度跟手、选区连续；滚轮与拖动同时进行
+   导致窗口跳变时会清空选区，确认真实手感可接受（见 §2.28）。
+3. 真机验收工具行详情：展开含命令输出的行，确认 ANSI 残码消失、多行输出正常；在崩溃过的机器上继续观察
    `JFXTextRendererGetGlyphOffsets` 是否还复现（见 §2.20）。
 3. 真窗口验收滚动视口缓存关闭后的手感：文件树 hover、会话长文本滚动、页签横向滚动、会话队列；
    100 / 125 / 150% 与浅色主题下文字观感；家里独显机器对比。
@@ -401,7 +416,7 @@
 8. 仍未提交的长期项：LICENSE 占位、便携版手工验收、Mac 真机走查。
 9. 真机验收流式 Markdown 增量解析：长回复连续输出、以表格 / 代码围栏结尾、125% / 150%；
    确认表格仍只在收口后挂出、列表层级不跳（见 §2.27）。
-10. GPT 审查报告剩余的低优先项：文件树刷新（P2）尚未动；本轮已完成消息级虚拟化与 Markdown 增量解析。
+10. GPT 审查报告剩余的低优先项：文件树刷新（P2）尚未动；已完成消息级虚拟化、Markdown 增量解析与拖选自动滚动。
 
 ## 5. 常用入口
 
