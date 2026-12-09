@@ -6,6 +6,18 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 — 滚轮上翻偶发短暂跳动
+
+- [x] `estimateHeight` 按实测行高校准（单行 ≈39px、12 段长消息 ≈215px），把物化瞬间的内容总高突变压到十几像素。
+- [x] 新增 `settleWindowGeometry()`：窗口重建后 `applyCss + prefHeight` 预量新行，同一帧按行锚点落位（不跑 layout，避免皮肤比例修正叠加）。
+- [x] `measureMaterialized()` 抽出复用，`afterLayout` 先量再补偿兜底。
+- [x] 测试：`WheelScrollSmoothnessTest`（纯文本 + 代码块，逐格 sceneY 位移偏离 ≤20px）；
+- [x] `estimateHeight` 对代码围栏内的行按 18.5px/行 估（代码块估低同样会跳，实测首格 328px）。`WheelScrollPagingTest` / `Conversation*` / `StreamingIncrementalRenderTest` / `FTextSelectionTest` 全绿。
+- [ ] 真机走查：滚轮 / 触控板 / 拖动条手感；图片等高度不可预估的行；125% / 150%。
+- [ ] 真机复现弹跳：新建 `~/.fablecode/scroll-trace.on` 后滚动，把 `~/.fablecode/scroll-trace.log` 发回分析（`ConversationView.trace` 临时诊断）。
+- [x] 实机定位并修复：只保留一处 `vvalue` 写入、锚点用节点实际位置、重建后真布局取实测高度、手势期间冻结内容高度；实机日志同锚点相邻帧跳变 >120px 仅 1 次，用户确认手感正常。
+- [ ] 提交待确认。
+
 ## 2026-12-08 — 标题栏系统按钮被撑出窗口
 
 - [x] `Workbench.clampPanelWidths()` 预算改用场景宽度，并监听 `scene.widthProperty()`（root 宽度被撑到最小宽后不再变化）。

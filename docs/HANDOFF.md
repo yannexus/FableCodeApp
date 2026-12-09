@@ -45,6 +45,28 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-08）
 
+### 2.35 滚轮上翻偶发弹跳（2026-12-08）
+
+- 现象：长会话滚轮上翻，偶尔整段内容跳一下（几十到几百像素），随即回位。
+- 根因（最终确认，按排查顺序）：
+  1. 未物化行的估算高度与实测差距大（长消息估 612 实测 215；代码块按普通行估又低一半），
+     物化瞬间内容总高突变，`ScrollPaneSkin` 按比例改写 `vvalue`；
+  2. 我们的锚点补偿用「模型累加高度」算目标，而实际布局按节点真实高度排，两个坐标系不一致；
+  3. `holder.resize` 里还有一处旧的 `setVvalue(keep)`，与锚点补偿在同一帧互相覆盖。
+- 修复（按此顺序落地）：
+  1. `estimateHeight` 按实测校准：普通行 7.5px/行、代码围栏内 18.5px/行；
+  2. 重建窗口后真布局一次 `thread`（只排子树、不碰 ScrollPane），用实测高度回写模型；
+  3. 锚点位置改取节点实际 `boundsInParent`（`rowTop`），与皮肤看到的几何一致；
+  4. 只保留一处 `vvalue` 写入：`scroll.layoutChildren()` 内 `super` 之后按锚点落位；
+  5. 滚动手势期间把 `thread` 的 min/pref/max 高度冻结在当前值，`ScrollPane` 没有「内容变高」可依据；
+     手势结束（250ms 无滚轮）解冻、重新量一次并对齐。
+- 验证：`WheelScrollSmoothnessTest`（纯文本 + 代码块，逐格视觉偏离 ≤20px）；实机日志按
+  「视觉位置 = 锚点行实际位置 − 视口偏移」统计：同一锚点相邻帧跳变 >120px 仅 1 次（连续两格滚轮），
+  其余稳定；用户确认手感正常。`ConversationActivityTest` / `ConversationWindowingTest` /
+  `ConversationHistoryReplayTest` / `StreamingIncrementalRenderTest` / `FTextSelectionTest` 全绿。
+- 教训：不要用 `vvalue` 反算像素偏差当指标——内容总高在两步之间会变，会得到假偏差（曾据此误判两次）。
+- 未覆盖：图片等高度不可预估的行；125% / 150% 缩放。
+
 ### 2.34 标题栏系统按钮被撑出窗口（2026-12-08）
 
 - 现象：窗口拖窄后右上角三枚按钮永久消失，拉宽才回来；会话区右上「Details」也被窗口右缘切掉。
