@@ -18,9 +18,9 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 636（合计 740 项）/
-  0 失败 / 0 错误 / 5 跳过**（连跑两次一致；§2.38 收敛后 `ConversationWindowingTest` 的
-  `scrollbarJumpKeepsViewportFilled` / `initialOpenShowsContent` 与 `ConversationActivityTest` 21 项全绿）。
+- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 638（合计 742 项）/
+  0 失败 / 0 错误 / 5 跳过**（§2.39 后含新增 `ScrollTraceTest` 与 `wheelScrollKeepsViewportFilled`；
+  §2.38 的 `ConversationWindowingTest` / `ConversationActivityTest` 全绿）。
   2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
   `ConversationWindowingTest` 3 + `FTextSelectionTest` 23 + `ConversationHistoryReplayTest` 4 +
   `StreamingIncrementalRenderTest` 6 + `ConversationActivityTest` 21 + `FMessageBodyListTest` 3 +
@@ -52,6 +52,24 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-09）
+
+### 2.39 滚动空白兜底 + 滚动诊断开关（2026-12-09）
+
+- 现象（用户二次反馈）：会话滚动过程中仍会出现整片空白；同时按 §2.38 记录创建的 `~/.fablecode/scroll-trace.on`
+  没有产生日志——文件开关在重构里丢了，代码只认 `-Dfablecode.scroll.debug` 系统属性。
+- 修复：
+  1. 恢复文件开关：`~/.fablecode/scroll-trace.on` 存在即把轨迹追加到同目录 `scroll-trace.log`
+     （每次调用重新判断，删文件即停；可用 `-Dfablecode.scroll.trace.dir` 改目录）。日志含每帧
+     `v / content / viewport / model / offset / window / materialized`，空白时另记 `BLANK` 与 `BLANK repaired`。
+  2. 新增按**场景坐标**的空白兜底：`viewportShowsNoRow()` 用 `.viewport` 在场景里的矩形判断视口是否只剩占位块；
+     `repairBlankViewport()` 在 `afterLayout` 把视口实际压到的占位块行补进窗口（与模型窗口取并集），
+     一帧内消灭空白；内容重排后 `vvalue` 与内容高度恢复一致，不会被模型窗口再拉回去。
+  3. `computeWindow()` 增加 `coverViewport()`：把视口下的占位块行并进窗口，作为第一道保险。
+  4. 测试进程默认不写用户目录（surefire 下关闭文件轨迹，`-Dfablecode.scroll.trace.test=true` 才写）；
+     新增 `ScrollTraceTest` 自检「开关文件 → 写出含布局轨迹的日志」。
+- 验证：全量 `mvn -o -pl app -am test`：**fableui 104 + app 638（合计 742 项）/ 0 失败 / 0 错误 / 5 跳过**；
+  新增 `ConversationWindowingTest.wheelScrollKeepsViewportFilled`（40 步滚轮下翻逐步断言视口无占位块）。
+- 未覆盖：真机长时间滚动与流式增长叠加的复现仍需按日志复核（开关已可用）。
 
 ### 2.38 拖动滚动条 / 首次打开空白：窗口化改按实际几何（2026-12-09）
 

@@ -6,6 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-09 — 滚动空白兜底 + 滚动诊断开关（HB-093 追加）
+
+- [x] 恢复 `~/.fablecode/scroll-trace.on` 文件开关（每次调用重新判断，写同目录 `scroll-trace.log`；`-Dfablecode.scroll.trace.dir` 可改目录）；测试进程默认不写用户目录。
+- [x] `viewportShowsNoRow()` 改按 `.viewport` 场景矩形判断；`repairBlankViewport()` 在 `afterLayout` 把视口下的占位块行补进窗口（与模型窗口取并集），一帧内消灭空白。
+- [x] `computeWindow()` 增加 `coverViewport()` 第一道保险；`describeGapsUnderViewport()` / `describeWindow()` 等诊断输出。
+- [x] 测试：新增 `ScrollTraceTest`（开关文件 → 日志闭环）与 `ConversationWindowingTest.wheelScrollKeepsViewportFilled`（40 步滚轮下翻无空白）；全量 fableui 104 + app 638 = 742 项 / 0 失败 / 0 错误 / 5 跳过。
+- [ ] 真机复现：按 `scroll-trace.log` 的 `BLANK` / `BLANK repaired` 行复核是否还有空白；确认修复是否只是兜底（理想是没有 `BLANK` 行）。
+
 ## 2026-12-09 — 拖动滚动条 / 首次打开空白：窗口化改按实际几何（HB-093）
 
 - [x] `ConversationView.makeGap()` 用 `userData` 记录占位块覆盖的行区间；新增 `rowTop(index)` / `rowIndexAt(offset)` 按 `thread` 实际子节点几何定位（行节点读 `boundsInParent`，块内按模型高度累加），未布局时退回模型坐标。

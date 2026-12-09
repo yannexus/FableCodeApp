@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-09 — 滚动空白按场景坐标兜底，恢复文件诊断开关
+
+- **改了什么**：`ConversationView` 恢复 `~/.fablecode/scroll-trace.on` → `scroll-trace.log` 的文件诊断（每次调用重新判断；`-Dfablecode.scroll.trace.dir` 可改目录；surefire 测试进程默认不写）。新增 `viewportShowsNoRow()`（按 `.viewport` 场景矩形）与 `afterLayout` 里的 `repairBlankViewport()`：视口只剩占位块时把视口压到的行补物化；`computeWindow()` 里另有 `coverViewport()` 把模型窗口与视口下的行取并集。
+- **为什么**：用户二次复测仍有整屏空白，且文件开关在重构中丢失；窗口挑选与内容高度簿记在极端时机会同时偏掉，仅靠模型坐标无法保证视口一定有内容。
+- **取舍**：场景坐标只在布局后可信（`computeWindow` 在 `vvalue` 变化的瞬间被调用时量到的是旧位置，实测差 1500px），因此只用于兜底、不作为窗口偏移来源；兜底会在极端情况下多物化几行并触发一次重建，换「绝不空白」。
+- **未验证**：真机长时间滚动 + 流式增长叠加的复现；125% / 150%。
+- **日期**：2026-12-09
+
 ## 2026-12-09 — 会话窗口化统一到实际几何：锚点只在真落错时写 vvalue，写入以旧可滚动高度为分母
 
 - **改了什么**：删除 `lastPixelOffsetPx` / `keepsContentGrowOffset()` 与 200ms 时间窗识别；`ConversationView` 新增 `rowTop(index)` / `rowIndexAt(offset)`（遍历 `thread` 实际子节点，占位块用 `userData` 记 `[from,to)`，块内按模型高度累加），`rememberOffset()` 改用 `rowIndexAt`；`applyAnchorOffset(basisScrollable)` 以 `laidOutContentHeight`（本轮布局开始前的可滚动高度）为分母写 `vvalue`，且只在目标像素与当前像素差 >24px 时写入；删除 `settleWindowGeometry()`；`onScroll` 用「内容高度刚变 + 新旧像素差 ≤24px」判定皮肤比例换算。

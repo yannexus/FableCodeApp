@@ -327,6 +327,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
   3. **写入时用「本次布局开始前的可滚动高度」做分母**：皮肤随后会用它自己缓存的旧高度把 `vvalue` 换算成像素、再按新高度改写一次；用旧分母写，最终像素才正好落在目标行，否则会被皮肤再挪十几像素。
   4. **`onScroll` 只认用户滚动**：内容高度刚变、且新旧像素差 ≤24px 的 `vvalue` 变化是皮肤的比例换算，不改变跟底状态、不重记锚点；回到跟底时清空锚点。
   5. 滚轮 / 触控板仍记时间戳与方向；皮肤把 `vvalue` 夹到底部时不视为用户回底，下翻或「回到最新」立即恢复跟底。
+  6. **空白兜底与诊断**：`computeWindow()` 里先用 `coverViewport()` 把视口下的占位块行并进窗口；布局结束后（`afterLayout`）再用 `.viewport` 的**场景矩形**判定「视口是否只剩占位块」，命中则 `repairBlankViewport()` 补物化（场景坐标与 `vvalue`、内容高度簿记无关，是最后一道保险）。排查时创建 `~/.fablecode/scroll-trace.on`，轨迹写同目录 `scroll-trace.log`（每帧 `v/content/viewport/model/offset/window/materialized`，空白另有 `BLANK` / `BLANK repaired`）；开关每次调用重新判断，测试进程默认不写。
 
 ### 8.1.1 交互原则
 

@@ -376,6 +376,36 @@ class ConversationWindowingTest {
         });
     }
 
+    /**
+     * 滚轮下翻（行高估算与实测差距很大的长段落）时视口必须始终有内容。
+     *
+     * <p>回归：窗口挑选用模型高度、视口偏移用 content bounds，两套坐标偏大时整屏落进占位块，
+     * 表现为「滚着滚着一片空白」。{@code coverViewport} 按实际几何把视口下的行补进窗口。</p>
+     */
+    @Test
+    void wheelScrollKeepsViewportFilled() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> reference.set(longHistoryAtTop(120)));
+        fx(() -> {
+            ConversationView view = reference.get();
+            StackPane root = (StackPane) view.getScene().getRoot();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            Node viewport = scroll.lookup(".viewport");
+            Bounds box = scroll.localToScene(
+                new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+            for (int step = 1; step <= 40; step++) {
+                viewport.fireEvent(wheel(box.getCenterX(), box.getCenterY(), -40));
+                root.applyCss();
+                root.layout();
+                view.runAfterLayoutForTest();
+                root.applyCss();
+                root.layout();
+                assertEquals("none", gapsInViewport(view, scroll),
+                    "滚轮下翻第 " + step + " 步视口出现空白占位块");
+            }
+        });
+    }
+
     /** 首次打开长会话必须直接显示内容，不能停在占位块上等一次滚轮。 */
     @Test
     void initialOpenShowsContent() throws Exception {

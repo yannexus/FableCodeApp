@@ -124,10 +124,13 @@ public final class ConversationView extends StackPane {
           }
           userPositioned = false;
         }
-        debug("layout after following={0} v={1} content={2} viewport={3}",
-            following, getVvalue(),
-            getContent() == null ? -1 : getContent().getBoundsInLocal().getHeight(),
-            getViewportBounds().getHeight());
+        if (scrollTraceOn()) {
+          debug("layout after following={0} v={1} content={2} viewport={3} model={4} offset={5}"
+                  + " window={6} materialized={7}",
+              following, getVvalue(), contentHeight(), getViewportBounds().getHeight(),
+              modelContentHeight(), pixelOffset(), describeWindow(computeWindow()),
+              describeSet(materialized, rows.size()));
+        }
       } finally {
         scrollLayingOut = false;
         programmaticScroll = previous;
@@ -277,11 +280,93 @@ public final class ConversationView extends StackPane {
   private final PauseTransition scrollSettleDelay =
       new PauseTransition(Duration.millis(USER_SCROLL_WINDOW_NANOS / 1_000_000L + 50));
 
+  /**
+   * 滚动诊断开关：手工创建 {@code ~/.fablecode/scroll-trace.on} 即把会话滚动轨迹追加到
+   * 同目录 {@code scroll-trace.log}；删掉开关文件立即停止。也可用
+   * {@code -Dfablecode.scroll.debug=true} 同时输出到控制台。
+   *
+   * <p>开关路径每次调用重新解析、重新判断，不需要重启应用；消息列每次布局至少写一行，
+   * 视口只剩占位块时另记 {@code BLANK} 与 {@code BLANK repaired}。排查完删掉开关文件即可。</p>
+   */
+  /** 滚动诊断目录（默认 {@code ~/.fablecode}；可用 {@code -Dfablecode.scroll.trace.dir} 覆盖）。 */
+  private static java.nio.file.Path scrollTraceDir() {
+    String override = System.getProperty("fablecode.scroll.trace.dir");
+    if (override != null && !override.isBlank()) {
+      return java.nio.file.Path.of(override);
+    }
+    return java.nio.file.Path.of(System.getProperty("user.home"), ".fablecode");
+  }
+
+  /** 滚动诊断开关文件。 */
+  private static java.nio.file.Path scrollTraceSwitch() {
+    return scrollTraceDir().resolve("scroll-trace.on");
+  }
+
+  /** 滚动诊断输出文件（与开关同目录）。 */
+  private static java.nio.file.Path scrollTraceLog() {
+    return scrollTraceDir().resolve("scroll-trace.log");
+  }
+
   private static final boolean SCROLL_DEBUG = Boolean.getBoolean("fablecode.scroll.debug");
 
+  /** 测试里允许写文件轨迹（默认测试进程不写用户目录，避免污染真实环境）。 */
+  private static boolean scrollTraceInTest() {
+    return Boolean.getBoolean("fablecode.scroll.trace.test");
+  }
+
+  /** 诊断输出写入器；开关关闭时置空，下次调用重新判断。 */
+  private static java.io.BufferedWriter scrollTrace;
+
+  private static final java.time.format.DateTimeFormatter SCROLL_TRACE_TIME =
+      java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
+
+  /** 是否打开滚动诊断。 */
+  private static boolean scrollTraceOn() {
+    // 测试进程默认不写用户目录：避免 surefire 跑测试时污染真实环境的 scroll-trace.log。
+    // 需要看测试轨迹时用 -Dfablecode.scroll.debug=true 走控制台，
+    // 或 -Dfablecode.scroll.trace.test=true 写文件（自检用）。
+    if (underTest() && !scrollTraceInTest()) {
+      return SCROLL_DEBUG;
+    }
+    try {
+      return SCROLL_DEBUG || java.nio.file.Files.exists(scrollTraceSwitch());
+    } catch (RuntimeException ignored) {
+      return SCROLL_DEBUG;
+    }
+  }
+
+  /** 是否跑在 surefire 测试进程里。 */
+  private static boolean underTest() {
+    return System.getProperty("surefire.test.class.path") != null;
+  }
+
+  /** 写一行滚动诊断；开关关闭时什么都不做。 */
   private static void debug(String message, Object... args) {
+    if (!scrollTraceOn()) {
+      scrollTrace = null;
+      return;
+    }
+    String line;
+    try {
+      line = java.text.MessageFormat.format(message, args);
+    } catch (RuntimeException brokenFormat) {
+      line = message;
+    }
     if (SCROLL_DEBUG) {
-      System.out.println("[scroll] " + java.text.MessageFormat.format(message, args));
+      System.out.println("[scroll] " + line);
+    }
+    try {
+      if (scrollTrace == null) {
+        scrollTrace = java.nio.file.Files.newBufferedWriter(scrollTraceLog(),
+            java.nio.charset.StandardCharsets.UTF_8,
+            java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.APPEND);
+      }
+      scrollTrace.write(SCROLL_TRACE_TIME.format(java.time.LocalTime.now()) + "  " + line);
+      scrollTrace.newLine();
+      scrollTrace.flush();
+    } catch (java.io.IOException ignored) {
+      scrollTrace = null;
     }
   }
 
@@ -1052,6 +1137,15 @@ public final class ConversationView extends StackPane {
     // 布局脉冲到来时也补一次解冻：定时器与脉冲谁先到都可以，重复调用无副作用。
     releaseContentHeightIfIdle();
     if (!progressiveRender && !threadDetached && !showingEmpty) {
+      // 视口只剩占位块（滚动空白）：先记一条诊断，再补物化；下一帧按新布局重新对账。
+      if (scrollTraceOn() && viewportShowsNoRow()) {
+        debug("BLANK viewport shows no row: v={0} offset={1} content={2} model={3} gaps={4}",
+            scroll.getVvalue(), pixelOffset(), contentHeight(), modelContentHeight(),
+            describeGapsUnderViewport());
+      }
+      if (repairBlankViewport()) {
+        return;
+      }
       refreshWindow(false);
     }
     applyStick();
@@ -1142,7 +1236,236 @@ public final class ConversationView extends StackPane {
         desired.set(index);
       }
     }
+    int covered = coverViewport(desired, offset, viewport);
+    if (covered > 0 && scrollTraceOn()) {
+      debug("window repaired: {0} rows under the viewport were in gaps (offset={1})",
+          covered, offset);
+    }
     return pinSelectionRows(desired);
+  }
+
+  /**
+   * 安全网：视口实际压到的行必须在窗口里。
+   *
+   * <p>{@link #computeWindow()} 的模型挑选与真实布局偶有偏差（行高实测、内容高度在布局中
+   * 变化），偏差大到整块时视口只剩占位块，就是「滚动过程中一片空白」。这里按实际子节点
+   * 几何把与视口相交的占位块里的行补进窗口——与模型挑选结果取并集，两套坐标哪一套偏了
+   * 都不会留下空白。</p>
+   *
+   * @param desired        模型挑选出的窗口
+   * @param offset         视口顶部的内容坐标
+   * @param viewportHeight 视口高度
+   * @return 补进来的行数
+   */
+  private int coverViewport(BitSet desired, double offset, double viewportHeight) {
+    if (!threadLaidOut() || viewportHeight <= 0) {
+      return 0;
+    }
+    double bottom = offset + viewportHeight;
+    double spacing = Math.max(0, thread.getSpacing());
+    int added = 0;
+    int walk = 0;
+    for (Node child : thread.getChildren()) {
+      if (child == activityRow) {
+        continue;
+      }
+      int from = walk;
+      int to = walk + 1;
+      boolean gap = child.getUserData() instanceof int[];
+      if (gap) {
+        int[] range = (int[]) child.getUserData();
+        from = range[0];
+        to = range[1];
+      }
+      if (to <= from) {
+        continue;
+      }
+      walk = to;
+      javafx.geometry.Bounds bounds = child.getBoundsInParent();
+      if (bounds.getMaxY() <= offset || bounds.getMinY() >= bottom) {
+        continue;
+      }
+      if (!gap) {
+        // 这一块本身就是真实行节点，视口在这里有内容。
+        continue;
+      }
+      double top = bounds.getMinY();
+      for (int index = from; index < to && index < rows.size(); index++) {
+        double height = heightOf(rows.get(index));
+        if (top + height > offset && top < bottom && !desired.get(index)) {
+          desired.set(index);
+          added++;
+        }
+        top += height + spacing;
+      }
+    }
+    return added;
+  }
+
+  /** 视口范围内是否只有占位块、没有任何真实行节点（滚动空白的判定，按场景坐标）。 */
+  private boolean viewportShowsNoRow() {
+    if (!threadGeometryReady()) {
+      return false;
+    }
+    javafx.geometry.Bounds view = viewportSceneBounds();
+    if (view == null) {
+      return false;
+    }
+    for (Node child : thread.getChildren()) {
+      if (child == activityRow || child.getUserData() instanceof int[]) {
+        continue;
+      }
+      javafx.geometry.Bounds bounds = child.localToScene(child.getBoundsInLocal());
+      if (bounds.getMaxY() > view.getMinY() && bounds.getMinY() < view.getMaxY()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 视口在场景坐标里的矩形；条件不足时返回 null。 */
+  private javafx.geometry.Bounds viewportSceneBounds() {
+    if (scroll.getScene() == null || scroll.getWidth() <= 0 || scroll.getHeight() <= 0) {
+      return null;
+    }
+    return scroll.localToScene(
+        new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+  }
+
+  /** 消息列的子节点是否已经排过版（新建节点高度为 0 时，场景坐标还不可信）。 */
+  private boolean threadGeometryReady() {
+    if (!threadLaidOut()) {
+      return false;
+    }
+    for (Node child : thread.getChildren()) {
+      if (child != activityRow && child.getBoundsInLocal().getHeight() > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 布局结束后兜底：视口只剩占位块时，把视口下的行补进窗口。
+   *
+   * <p>窗口挑选与内容高度簿记在极端情况下会同时偏掉，整屏落在占位块上。这里按场景坐标
+   * （与 vvalue、内容高度都无关）找出视口实际压到的占位块并把行物化；内容重新排版后
+   * 内容高度与像素偏移恢复一致，下一轮刷新自然稳定，不会再被模型窗口拉回去。</p>
+   *
+   * @return true 表示做了修复（调用方本帧不再做其它对账）
+   */
+  private boolean repairBlankViewport() {
+    if (inWindowUpdate || scrollLayingOut || showingEmpty || threadDetached
+        || !threadGeometryReady()) {
+      return false;
+    }
+    javafx.geometry.Bounds view = viewportSceneBounds();
+    if (view == null) {
+      return false;
+    }
+    BitSet desired = (BitSet) materialized.clone();
+    double spacing = Math.max(0, thread.getSpacing());
+    int added = 0;
+    int walk = 0;
+    for (Node child : thread.getChildren()) {
+      if (child == activityRow) {
+        continue;
+      }
+      int from = walk;
+      int to = walk + 1;
+      boolean gap = child.getUserData() instanceof int[];
+      if (gap) {
+        int[] range = (int[]) child.getUserData();
+        from = range[0];
+        to = range[1];
+      }
+      if (to <= from) {
+        continue;
+      }
+      walk = to;
+      if (!gap) {
+        continue;
+      }
+      javafx.geometry.Bounds bounds = child.localToScene(child.getBoundsInLocal());
+      if (bounds.getMaxY() <= view.getMinY() || bounds.getMinY() >= view.getMaxY()) {
+        continue;
+      }
+      double top = bounds.getMinY();
+      for (int index = from; index < to && index < rows.size(); index++) {
+        double height = heightOf(rows.get(index));
+        if (top + height > view.getMinY() && top < view.getMaxY() && !desired.get(index)) {
+          desired.set(index);
+          added++;
+        }
+        top += height + spacing;
+      }
+    }
+    if (added <= 0) {
+      return false;
+    }
+    debug("BLANK repaired: {0} rows under the viewport were gaps; v={1} content={2} model={3}",
+        added, scroll.getVvalue(), contentHeight(), modelContentHeight());
+    rebuildChildren(desired);
+    return true;
+  }
+
+  /** 诊断用：视口下占位块覆盖的行区间（形如 {@code 12..40}，按场景坐标）。 */
+  private String describeGapsUnderViewport() {
+    javafx.geometry.Bounds view = viewportSceneBounds();
+    if (view == null) {
+      return "unknown";
+    }
+    StringBuilder out = new StringBuilder();
+    int walk = 0;
+    for (Node child : thread.getChildren()) {
+      if (child == activityRow) {
+        continue;
+      }
+      int from = walk;
+      int to = walk + 1;
+      boolean gap = child.getUserData() instanceof int[];
+      if (gap) {
+        int[] range = (int[]) child.getUserData();
+        from = range[0];
+        to = range[1];
+      }
+      if (to <= from) {
+        continue;
+      }
+      walk = to;
+      if (!gap) {
+        continue;
+      }
+      javafx.geometry.Bounds bounds = child.localToScene(child.getBoundsInLocal());
+      if (bounds.getMaxY() <= view.getMinY() || bounds.getMinY() >= view.getMaxY()) {
+        continue;
+      }
+      if (out.length() > 0) {
+        out.append(',');
+      }
+      out.append(from).append("..").append(to - 1);
+    }
+    return out.length() == 0 ? "none" : out.toString();
+  }
+
+  /** 诊断用：已物化集合的行区间与数量。 */
+  private static String describeSet(BitSet set, int size) {
+    if (set.isEmpty()) {
+      return "empty/0";
+    }
+    return set.nextSetBit(0) + ".." + (set.length() - 1)
+        + " (" + set.cardinality() + "/" + size + ")";
+  }
+
+  /** 诊断用：窗口集合的行区间与数量。 */
+  private String describeWindow(BitSet window) {
+    return describeSet(window, rows.size());
+  }
+
+  /** 当前内容高度（滚动内容的布局高度）。 */
+  private double contentHeight() {
+    return scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
   }
 
   /**

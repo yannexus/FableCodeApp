@@ -18,6 +18,10 @@
 - **验证**：全量 `mvn -o -pl app -am test`：fableui 104 + app 636 = 740 项 / 0 失败 / 0 错误 / 5 跳过（连跑两次一致）。定向：`ConversationWindowingTest` 7（含新增 `scrollbarJumpKeepsViewportFilled`、`initialOpenShowsContent`）、`ConversationActivityTest` 21、`WheelScrollSmoothnessTest` 2、`WheelScrollPagingTest` 1、`ConversationScrollFreezeTest` 2 全绿。
 - **教训**：窗口化列表里「行顶」「锚点」「窗口挑选」必须共用同一套几何；`ScrollPaneSkin` 的比例换算要用它的旧高度做基准，不能用自己的新换算去覆盖。行高实测的正常误差（<一行）不值得改写位置。
 - **未覆盖**：真机拖滚动条 / 首次打开的手感、125% · 150% 缩放与高 DPI 行高差异。
+- **追加（2026-12-09）**：用户复测仍有滚动空白。原因是窗口挑选与内容高度簿记在极端时机会同时偏掉，且此前的文件诊断开关在重构中丢失、只剩 `-Dfablecode.scroll.debug`。处理：
+  1. 恢复 `~/.fablecode/scroll-trace.on` → 同目录 `scroll-trace.log` 的文件诊断（每帧 `v/content/viewport/model/offset/window/materialized`，空白另记 `BLANK` / `BLANK repaired`）；
+  2. 新增按**场景坐标**的兜底：`viewportShowsNoRow()` 用 `.viewport` 的场景矩形判断视口是否只剩占位块，`repairBlankViewport()` 在 `afterLayout` 把视口压到的行补进窗口；`computeWindow()` 里另有 `coverViewport()`；
+  3. 注意不能用「视口顶边 − 消息列顶边」当窗口偏移：`computeWindow` 常在 `vvalue` 变化的瞬间被调用，皮肤还没移动内容，量到的是旧位置（实测会把窗口挑到 1500px 外），场景坐标只能用于布局后的兜底。
 
 ## HB-092 内容增长保护误吞用户滚动：窗口化 / 拖选测试前提被破坏
 
