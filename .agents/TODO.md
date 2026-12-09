@@ -6,12 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
-## 2026-12-09 — 滚动空白的根因：过渡帧冻结高度（HB-093）
+## 2026-12-09 — 滚动空白：删除手势冻结 + 占位块高度同步（HB-093）
 
-- [x] 日志实锤：`content=752 viewport=752 model=99,766` 时上滚，`freezeContentHeight()` 把 752 冻结成整段历史的高度，滚动范围错到天外。
-- [x] 只在 `thread.getHeight() >= model × 0.9` 时冻结（过渡帧 / 刚 attach / fitToHeight 切换不冻结）；解冻前先 `rememberOffset()` 重记锚点；`freeze / freeze skipped / thaw` 写进轨迹。
-- [x] 测试：新增 `ConversationScrollFreezeTest.freezeSkippedWhileThreadHoldsTransientViewportHeight`；全量 fableui 104 + app 639 = 743 项 / 0 失败 / 0 错误 / 5 跳过。
-- [ ] 真机复测：同一段长会话滚动，确认日志里不再出现 `BLANK`（出现 `freeze skipped` 是预期）。
+- [x] 日志实锤一：`content=752 viewport=752 model=99,766` 时上滚，`freezeContentHeight()` 把 752 冻结成整段历史的高度，滚动范围错到天外。
+- [x] 日志实锤二（只修冻结后仍空白）：`content=82,777 model=82,543`、`anchor=518` 出现 223 次——占位块高度没跟上实测行高，VBox 比子节点高出一块空带，锚点退到「最后一行」。
+- [x] 删除内容高度冻结（`freezeContentHeight` / 两个 release / `isContentHeightFrozen` / 300ms 定时器）；内容高度始终跟随模型，位置只靠行锚点。
+- [x] 新增 `syncGapHeights()`：`measureMaterialized()` 标记 `modelDirty`，`afterLayout` 重算所有占位块高度（只改高度、不重建节点）。
+- [x] 测试：`ConversationScrollFreezeTest` 重写为 `ConversationScrollHeightTest`（3 项）；新增 `measuredRowsKeepGapHeightsInSync`（关掉同步第一步就失败：24,320 vs 23,708）；全量 fableui 104 + app 640 = 744 项 / 0 失败 / 0 错误 / 5 跳过。
+- [ ] 真机复测：同一段长会话滚动，确认日志里不再出现 `BLANK` / `anchor=最后一行`。
 
 ## 2026-12-09 — 滚动空白兜底 + 滚动诊断开关（HB-093 追加）
 

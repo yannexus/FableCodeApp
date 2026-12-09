@@ -22,8 +22,10 @@
   1. 恢复 `~/.fablecode/scroll-trace.on` → 同目录 `scroll-trace.log` 的文件诊断（每帧 `v/content/viewport/model/offset/window/materialized`，空白另记 `BLANK` / `BLANK repaired`）；
   2. 新增按**场景坐标**的兜底：`viewportShowsNoRow()` 用 `.viewport` 的场景矩形判断视口是否只剩占位块，`repairBlankViewport()` 在 `afterLayout` 把视口压到的行补进窗口；`computeWindow()` 里另有 `coverViewport()`；
   3. 注意不能用「视口顶边 − 消息列顶边」当窗口偏移：`computeWindow` 常在 `vvalue` 变化的瞬间被调用，皮肤还没移动内容，量到的是旧位置（实测会把窗口挑到 1500px 外），场景坐标只能用于布局后的兜底。
-- **真正根因（2026-12-09 用户复现日志）**：`freezeContentHeight()` 把「当时的 `thread.getHeight()`」当内容高度冻结，而会话刚打开 / 刚切换的那一帧消息列还停在**视口高度**（日志：`content=752 viewport=752 model=99,766`），冻结后整段历史被压成 752px，`vvalue × scrollable` 的滚动范围随之错到天外，视口必然落在占位块上；解冻时内容又从 98,758 变成 91,556（实测行高远小于估算），皮肤按旧像素保位把视口甩走。
-  修法：① 只在 `thread.getHeight() >= model × 0.9` 时冻结，过渡帧直接跳过（宁可不冻结也不冻错）；② 解冻前先按当前屏幕位置重记锚点，再排、再按解冻前的可滚动高度落位；③ `freeze / freeze skipped / thaw` 写入滚动轨迹。
+- **真正根因（2026-12-09 用户两次复现日志）**：
+  1. `freezeContentHeight()` 把「当时的 `thread.getHeight()`」当内容高度冻结，而会话刚打开 / 刚切换的那一帧消息列还停在**视口高度**（日志：`content=752 viewport=752 model=99,766`），冻结后整段历史被压成 752px，`vvalue × scrollable` 的滚动范围随之错到天外，视口必然落在占位块上。
+  2. 只加前置条件后仍空白：`content=82,777 model=82,543`、`anchor=518` 出现 223 次——占位块是建的时候算好的一次性高度，行高实测让模型变高 / 变矮后没有同步，VBox 比子节点高出一块空带（多出的高度还会把可拉伸的行拉高、把实测行高写脏），锚点定位按实际几何找不到落点就退到「最后一行」，每帧把视口拽向底部。
+  修法：**删除内容高度冻结**（三次引发回归，代价大于收益），内容高度始终跟随模型；新增 `syncGapHeights()` 在 `measureMaterialized()` 标记 `modelDirty` 后由 `afterLayout` 重算所有占位块高度（只改高度、不重建节点），保证「内容总高 = 模型高度」。验证：`measuredRowsKeepGapHeightsInSync` 在关掉同步时第一步就失败（24,320 vs 23,708）。
 
 ## HB-092 内容增长保护误吞用户滚动：窗口化 / 拖选测试前提被破坏
 

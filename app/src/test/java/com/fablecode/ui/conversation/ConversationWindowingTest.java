@@ -377,6 +377,53 @@ class ConversationWindowingTest {
     }
 
     /**
+     * 行高实测后占位块高度必须跟着模型走：内容总高不能比模型高出一块空带。
+     *
+     * <p>回归（2026-12-09 用户日志）：占位块是建的时候算好的一次性高度，行高实测让模型变矮后
+     * 没有同步，内容总高比模型多出几百像素；锚点定位按实际几何找不到落点就退到「最后一行」，
+     * 每帧把视口拽向底部，滚动反复空白。</p>
+     */
+    @Test
+    void measuredRowsKeepGapHeightsInSync() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 700, 420);
+            view.setItems(longParagraphHistory(120));
+            root.applyCss();
+            root.layout();
+            // 停在顶部：首次布局内容从「不溢出」变「溢出」，先发一次滚轮上翻再设 0。
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            scroll.fireEvent(wheel(0, 0, 40));
+            scroll.setVvalue(0);
+            root.applyCss();
+            root.layout();
+            reference.set(view);
+        });
+        fx(() -> {
+            ConversationView view = reference.get();
+            StackPane root = (StackPane) view.getScene().getRoot();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            Node viewport = scroll.lookup(".viewport");
+            Bounds box = scroll.localToScene(
+                new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+            for (int step = 1; step <= 30; step++) {
+                viewport.fireEvent(wheel(box.getCenterX(), box.getCenterY(), -60));
+                root.applyCss();
+                root.layout();
+                view.runAfterLayoutForTest();
+                root.applyCss();
+                root.layout();
+                double content = scroll.getContent().getBoundsInLocal().getHeight();
+                assertTrue(content <= view.modelContentHeightForTest() + 2,
+                    "第 " + step + " 步内容总高 " + content + " 超过模型 "
+                        + view.modelContentHeightForTest() + "，占位块没跟上实测行高");
+            }
+        });
+    }
+
+    /**
      * 滚轮下翻（行高估算与实测差距很大的长段落）时视口必须始终有内容。
      *
      * <p>回归：窗口挑选用模型高度、视口偏移用 content bounds，两套坐标偏大时整屏落进占位块，

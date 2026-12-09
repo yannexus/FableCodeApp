@@ -1,7 +1,6 @@
 package com.fablecode.ui.conversation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,13 +22,16 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * 滚轮手势冻结内容高度的回归。
+ * 会话滚动期间内容高度的回归。
  *
- * <p>历史缺陷：上滚一次后内容高度被固定为当时的像素值且没有任何解冻路径。
- * 会话继续流式输出时新正文落在滚动范围之外，底部看起来「贴死」；活动行也被排在
- * 固定高度之外，Agent 状态随之消失。内容整体替换时还会把冻结高度带到下一个会话。</p>
+ * <p>历史缺陷（2026-12-09 用户两次复现）：滚轮上翻时把「当时的消息列高度」钉成 min/pref/max，
+ * 而会话刚打开 / 刚切换的那一帧消息列可能只有视口高度（752），冻结后整段历史被压成几百像素，
+ * 滚动范围随之外错，视口整片落在占位块上；即使冻对了高度，窗口重建后子节点总高变化也会让
+ * VBox 多出一块空带，把行拉高、把实测行高写脏，锚点定位退到「最后一行」。</p>
+ *
+ * <p>现在不再冻结内容高度：内容始终按模型滚动，位置由行锚点校正。本类守住这条不变量。</p>
  */
-class ConversationScrollFreezeTest {
+class ConversationScrollHeightTest {
 
     private static final double NOTCH_PX = 53;
 
@@ -83,7 +85,7 @@ class ConversationScrollFreezeTest {
         return view;
     }
 
-    private static void wheelUp(ConversationView view, ScrollPane scroll) {
+    private static void wheelUp(ScrollPane scroll) {
         Bounds box = scroll.localToScene(
             new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
         Point2D center = new Point2D(box.getCenterX(), box.getCenterY());
@@ -91,9 +93,39 @@ class ConversationScrollFreezeTest {
         viewport.fireEvent(wheel(center.getX(), center.getY(), NOTCH_PX));
     }
 
-    /** 上滚冻结后即使 Agent 停止输出，也要靠停止计时解冻并把后续正文纳入滚动范围。 */
+    /** 上滚不再把消息列高度钉死：min 保持按内容计算，max 保持跟随 pref。 */
     @Test
-    void wheelUpFreezeIsReleasedWithoutFurtherLayoutPulses() throws Exception {
+    void wheelUpDoesNotPinContentHeight() throws Exception {
+        fx(() -> {
+            Scene[] scene = new Scene[1];
+            ConversationView view = history(200, scene);
+            StackPane root = (StackPane) scene[0].getRoot();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            for (int index = 0; index < 3; index++) {
+                pulse(root, view);
+            }
+            VBox thread = (VBox) view.lookup(".fx-thread");
+            assertNotNull(thread);
+            double settled = thread.getHeight();
+            assertTrue(settled > scroll.getViewportBounds().getHeight() * 2,
+                "长会话的消息列应明显高于视口，实际 " + settled);
+
+            wheelUp(scroll);
+            root.applyCss();
+            root.layout();
+
+            assertEquals(Region.USE_COMPUTED_SIZE, thread.getMinHeight(), 1e-9,
+                "上滚不能把消息列高度钉死");
+            assertEquals(Region.USE_PREF_SIZE, thread.getMaxHeight(), 1e-9,
+                "消息列上限必须继续跟随内容 pref");
+            assertTrue(thread.getHeight() > scroll.getViewportBounds().getHeight() * 2,
+                "消息列高度不能被压成视口高度，实际 " + thread.getHeight());
+        });
+    }
+
+    /** 上滚后继续流式输出：新内容与活动行都要落在消息列高度之内。 */
+    @Test
+    void streamingAfterWheelUpStaysInsideContentHeight() throws Exception {
         ConversationView[] holder = new ConversationView[1];
         StackPane[] rootHolder = new StackPane[1];
         ScrollPane[] scrollHolder = new ScrollPane[1];
@@ -108,45 +140,36 @@ class ConversationScrollFreezeTest {
             for (int index = 0; index < 3; index++) {
                 pulse(rootHolder[0], view);
             }
-            // 先开始流式输出，再上滚：后续 chunk 不会经过 leaveEmptyState，只能靠解冻恢复。
+            wheelUp(scroll);
             view.beginStreaming();
             view.appendStreamingChunk("first partial");
             view.setActivity("Thinking...", true);
             for (int index = 0; index < 2; index++) {
                 pulse(rootHolder[0], view);
             }
-
-            wheelUp(view, scroll);
             view.appendStreamingChunk(" and the rest");
-            assertTrue(view.isContentHeightFrozen(), "上滚后应进入手势冻结");
+            for (int index = 0; index < 2; index++) {
+                pulse(rootHolder[0], view);
+            }
         });
-
-        // 不制造额外布局脉冲：滚动停止计时器必须自己解冻。
-        Thread.sleep(400);
 
         fx(() -> {
             ConversationView view = holder[0];
-            assertFalse(view.isContentHeightFrozen(), "滚轮停止后必须解冻内容高度");
             VBox thread = (VBox) view.lookup(".fx-thread");
-            assertNotNull(thread);
-            assertEquals(Region.USE_PREF_SIZE, thread.getMaxHeight(), 1e-9,
-                "解冻后必须恢复按内容测量，不能留在冻结像素值");
             Node activity = view.lookup(".fx-conversation-activity");
             assertNotNull(activity, "活动行必须仍然挂载");
             assertTrue(activity.getBoundsInParent().getMaxY() <= thread.getHeight() + 1.0,
-                "活动行必须落在解冻后的消息列高度内");
+                "活动行必须落在消息列高度内");
+            double content = ((ScrollPane) view.lookup(".fx-conversation-scroll"))
+                .getContent().getBoundsInLocal().getHeight();
+            assertTrue(content >= thread.getHeight() - 1.0,
+                "内容高度必须覆盖消息列（" + content + " vs " + thread.getHeight() + "）");
         });
     }
 
-    /**
-     * 消息列还停在过渡高度（视口高度）时不能冻结内容高度。
-     *
-     * <p>回归（2026-12-09 用户复现）：刚打开长会话的那一帧消息列还停在视口高度（实测 752），
-     * 此时上滚把它冻结成 752，整段历史被压进几百像素，之后滚动整片空白。
-     * 现在只在「消息列确实是内容高度」时冻结，过渡帧直接跳过。</p>
-     */
+    /** 换内容后消息列只按内容高度滚动，不会留下上一段的固定高度。 */
     @Test
-    void freezeSkippedWhileThreadHoldsTransientViewportHeight() throws Exception {
+    void replacingItemsKeepsContentHeightInSync() throws Exception {
         fx(() -> {
             Scene[] scene = new Scene[1];
             ConversationView view = history(200, scene);
@@ -155,46 +178,24 @@ class ConversationScrollFreezeTest {
             for (int index = 0; index < 3; index++) {
                 pulse(root, view);
             }
-            VBox thread = (VBox) view.lookup(".fx-thread");
-            double settled = thread.getHeight();
-            double viewportHeight = scroll.getViewportBounds().getHeight();
-            assertTrue(settled > viewportHeight * 2,
-                "长会话的消息列应明显高于视口，实际 " + settled);
-
-            // 过渡帧：消息列暂时只有视口那么高（刚 attach / fitToHeight 切换的瞬间）。
-            thread.resize(thread.getWidth(), viewportHeight);
-            wheelUp(view, scroll);
-
-            assertFalse(view.isContentHeightFrozen(),
-                "消息列还没按模型排好时不能冻结，否则整段历史会被压成视口高度");
-            assertEquals(Region.USE_PREF_SIZE, thread.getMaxHeight(), 1e-9,
-                "没冻结就不能留下固定像素高度");
-        });
-    }
-
-    /** 切会话 / 换内容时不能把上一段手势的冻结高度带过去。 */
-    @Test
-    void replacingItemsClearsFrozenHeight() throws Exception {
-        fx(() -> {
-            Scene[] scene = new Scene[1];
-            ConversationView view = history(200, scene);
-            StackPane root = (StackPane) scene[0].getRoot();
-            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
-            for (int index = 0; index < 3; index++) {
-                pulse(root, view);
-            }
-            wheelUp(view, scroll);
-            assertTrue(view.isContentHeightFrozen());
+            wheelUp(scroll);
 
             List<ConversationItem> next = List.of(
                 ChatMessage.agent("another session", ""),
                 ChatMessage.agent("with fresh content", ""));
             view.setItems(next);
+            root.applyCss();
+            root.layout();
 
-            assertFalse(view.isContentHeightFrozen(), "替换内容必须清除冻结状态");
             VBox thread = (VBox) view.lookup(".fx-thread");
             assertNotNull(thread);
             assertEquals(Region.USE_PREF_SIZE, thread.getMaxHeight(), 1e-9);
+            assertTrue(thread.getMinHeight() <= 0 || thread.getMinHeight() == Region.USE_COMPUTED_SIZE,
+                "替换内容后不能留下固定最小高度");
+            double content = scroll.getContent().getBoundsInLocal().getHeight();
+            assertTrue(content <= view.modelContentHeightForTest() + 2,
+                "替换内容后内容高度不能超过模型，实际 " + content
+                    + " vs " + view.modelContentHeightForTest());
         });
     }
 }
