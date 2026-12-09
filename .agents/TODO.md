@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 — 标题栏系统按钮被撑出窗口
+
+- [x] `Workbench.clampPanelWidths()` 预算改用场景宽度，并监听 `scene.widthProperty()`（root 宽度被撑到最小宽后不再变化）。
+- [x] 收窄到预算仍放不下时，按 `minWidth(-1)` 把右栏、左栏依次压到最小宽，最后才折叠右栏。
+- [x] `center.setMinWidth(0)`：最小窗口下打开右栏时让会话列变窄，而不是折叠用户刚打开的右栏。
+- [x] `FxWindow` 兜底：`titleBar.maxWidth` 绑定场景宽度，内容溢出时系统按钮仍留在窗口内。
+- [x] 测试：新增 `WorkbenchNarrowWindowTest`（944 场景 + 右栏展开 → 标题栏 944、按钮在场景内、右栏保持展开）；`Workbench*Test` / `WorkspacePanelTest` / `FTitleBarCenterContentTest` 全绿。
+- [ ] 真机走查：连续拖拽、125% / 150%、多显示器 DPI 切换。
+- [ ] 提交待确认。
+
 ## 2026-12-08 · 会话滚轮翻页被布局还原吞掉
 
 - [x] `ConversationView` 挂 `ScrollEvent` 过滤器记「用户滚动 / 往上翻」时间戳，下翻立即清空「往上翻」语义。

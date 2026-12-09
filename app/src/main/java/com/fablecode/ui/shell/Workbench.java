@@ -138,6 +138,10 @@ public final class Workbench extends StackPane {
    */
   private final StackPane overlay = new StackPane();
 
+  /** 场景宽度监听器：窗口缩放时按真实可用宽度收面板（见 {@link #clampPanelWidths()}）。 */
+  private final javafx.beans.value.ChangeListener<Number> sceneWidthListener =
+      (obs, oldValue, value) -> clampPanelWidths();
+
   /** 右下角应用内通知；空白区域不参与命中。 */
   private final FNoticeCenter noticeCenter = new FNoticeCenter();
 
@@ -542,9 +546,15 @@ public final class Workbench extends StackPane {
     // 窗口变窄 / 展开关闭任一侧后，把已有宽度夹回动态上限
     // 只在窗口宽度有效时夹取：场景首次布局会先报 0 / 很小的宽度，
     // 那时夹一次会把两侧面板直接压到最小值，之后再也不会长回来。
-    root.widthProperty().addListener((obs, oldValue, value) -> {
-      if (value.doubleValue() >= 900) {
-        clampPanelWidths();
+    root.widthProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
+    // 窗口宽度变了但内容宽度不变（已被撑到最小布局宽）时，root 宽度不会再触发；
+    // 这里盯场景宽度，保证「窗口变窄 → 面板让位」始终成立（2026-12-08）。
+    sceneProperty().addListener((obs, oldScene, newScene) -> {
+      if (oldScene != null) {
+        oldScene.widthProperty().removeListener(sceneWidthListener);
+      }
+      if (newScene != null) {
+        newScene.widthProperty().addListener(sceneWidthListener);
       }
     });
     leftPanel.collapsedProperty().addListener((obs, oldValue, value) -> clampPanelWidths());
@@ -647,7 +657,7 @@ public final class Workbench extends StackPane {
   private double maxPanelWidth(FSidePanel panel) {
     FSidePanel other = panel == leftPanel ? rightPanel : leftPanel;
     // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fableui-activity-width；原为 2 × 48）
-    double free = Math.max(0, root.getWidth() - 88);
+    double free = Math.max(0, availableWidth() - 88);
     double otherWidth = other.isCollapsed() ? 0 : other.panelWidth();
     double dynamic = free - otherWidth - 320;
     return Math.max(panel.side().minWidth(),
@@ -658,17 +668,45 @@ public final class Workbench extends StackPane {
    * 把两侧面板宽度夹回动态上限（窗口变窄 / 另一侧展开后调用）。
    */
   private void clampPanelWidths() {
-    // 窗口还没布局（宽度 0 / 很小）时不算：否则启动期一次夹取会把面板直接压到最小值
-    if (root.getWidth() < 900) {
+    // 用场景宽度（= 窗口内容区）做预算：溢出时 root.getWidth() 已经被撑到最小布局宽，
+    // 拿它当预算永远算不出「超了」，面板就不会收缩（2026-12-08 会话系统按钮被裁掉）。
+    double available = availableWidth();
+    if (available < 900) {
       return;
     }
-    // 降级顺序（原型 §3.2）：先委屈右侧、再委屈左侧；上限随另一侧宽度与窗口宽变化
+    // 预算顺序按原型 §3.2：先让右侧、再让左侧；面板宽度一变就重新夹取。
     if (!rightPanel.isCollapsed()) {
       rightPanel.setPanelWidth(Math.min(rightPanel.panelWidth(), maxPanelWidth(rightPanel)));
     }
     if (!leftPanel.isCollapsed()) {
       leftPanel.setPanelWidth(Math.min(leftPanel.panelWidth(), maxPanelWidth(leftPanel)));
     }
+    // 预算里的 320px 是经验值，放不下时按真实最小宽度兜底：先压到面板最小宽，
+    // 再不行就收起右栏。否则整个工作台（连同标题栏）会被撑到窗口外，系统按钮永久被裁。
+    if (minWidth(-1) <= available + 0.5) {
+      return;
+    }
+    if (!rightPanel.isCollapsed()) {
+      rightPanel.setPanelWidth(rightPanel.side().minWidth());
+    }
+    if (minWidth(-1) <= available + 0.5) {
+      return;
+    }
+    if (!leftPanel.isCollapsed()) {
+      leftPanel.setPanelWidth(leftPanel.side().minWidth());
+    }
+    if (minWidth(-1) > available + 0.5 && !rightPanel.isCollapsed()) {
+      rightPanel.setCollapsed(true);
+    }
+  }
+
+  /** 当前可用宽度：优先取场景宽度，窗口还没成型时退回自身宽度。 */
+  private double availableWidth() {
+    javafx.scene.Scene scene = getScene();
+    if (scene != null && scene.getWidth() > 0) {
+      return scene.getWidth();
+    }
+    return getWidth();
   }
 
   /**
@@ -817,6 +855,9 @@ public final class Workbench extends StackPane {
     VBox.setVgrow(paneWrap, Priority.ALWAYS);
     VBox center = new VBox(tabBar, paneWrap, drawer);
     center.getStyleClass().add("fx-center");
+    // 中央区允许被压窄：窗口最小宽度下打开两栏时，宁可会话列变窄，也不能把整个
+    // 工作台（连带标题栏三枚系统按钮）撑到窗口外（2026-12-08）。
+    center.setMinWidth(0);
     return center;
   }
 

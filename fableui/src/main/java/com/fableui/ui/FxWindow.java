@@ -102,7 +102,11 @@ public final class FxWindow {
     // 深色主题会在内容区露出一块白
     root.getStyleClass().add("f-window-root");
     root.setTop(titleBar);
-    stage.setScene(new Scene(root, 960, 640));
+    Scene scene = new Scene(root, 960, 640);
+    // 标题栏宽度不超过场景：内容最小宽超出窗口时，其余区域可以溢出被裁，
+    // 但三枚系统按钮必须留在窗口内，否则缩放后按钮会永久落在窗口外（2026-12-08）。
+    titleBar.maxWidthProperty().bind(scene.widthProperty());
+    stage.setScene(scene);
 
     FxWindow window = new FxWindow(stage, titleBar, root);
     window.applyTheme(theme);

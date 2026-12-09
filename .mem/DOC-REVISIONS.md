@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-08 — 会话区允许被压到 0 宽，标题栏用 maxWidth 钉在场景宽度
+
+- **改了什么**：`Workbench` 中央区 `center.setMinWidth(0)`；`clampPanelWidths()` 预算改为场景宽度并按真实最小宽兜底（必要时折叠右栏）；`FxWindow` 把 `titleBar.maxWidth` 绑定到 `scene.widthProperty()`。
+- **为什么**：右栏展开时工作台最小布局宽度 ≈1026 > 最小窗口内容区 944，根节点按最小宽布局时标题栏一起被撑宽，三枚系统按钮落在窗口外且不会自愈。要么让会话区可压窄，要么让标题栏不跟随溢出。
+- **取舍**：会话列在最小窗口 + 双栏时会被压到 ≈300px（可读但偏窄），换来系统按钮永远可用；`maxWidth` 绑定让标题栏在任何内容溢出时都不超出场景，代价是标题栏不会随溢出的内容变宽（本来也不需要）。
+- **未验证**：真机连续拖拽、125%/150%、多显示器 DPI 切换下的观感。
+- **日期**：2026-12-08
+
 ## 2026-12-08 — 会话滚轮翻页按「行锚点」落位，皮肤夹到底部不算用户回底
 
 - **改了什么**：`ConversationView` 给 `scroll` 加 `ScrollEvent` 过滤器记「用户滚动 / 往上翻」时间戳；`afterLayout` 只在「刚滚过轮」的那一帧按 `pendingAnchorIndex + pendingAnchorDelta` 校正 `vvalue`；`onScroll` / `updateJump` 的「贴底即恢复跟底」在刚上翻的时间窗内跳过，下翻清空该状态。原先 `restoreVvalueAfterLayout` 的比例还原保留不动。

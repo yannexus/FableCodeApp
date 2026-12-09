@@ -1,0 +1,79 @@
+package com.fablecode.ui.shell;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fableui.ui.components.FActivityBar;
+import com.fableui.ui.components.FSidePanel;
+import com.fableui.ui.titlebar.FTitleBar;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import javafx.application.Platform;
+import javafx.geometry.Bounds;
+import javafx.scene.Scene;
+import javafx.scene.layout.BorderPane;
+import javafx.stage.Stage;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 最小窗口宽度下打开右栏，标题栏不能被撑出场景。
+ *
+ * <p>回归的历史缺陷：右栏展开时工作台最小布局宽度（≈1026）大于最小窗口的内容区（944），
+ * {@code BorderPane} 按最小宽度布局，标题栏跟着变宽，三枚系统按钮落在窗口右边界之外，
+ * 一直不可见（2026-12-08）。</p>
+ */
+class WorkbenchNarrowWindowTest {
+
+    @BeforeAll
+    static void startFx() throws Exception {
+        FutureTask<Void> ready = new FutureTask<>(() -> null);
+        try {
+            Platform.startup(ready);
+        } catch (IllegalStateException alreadyStarted) {
+            Platform.runLater(ready);
+        }
+        ready.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void rightPanelYieldsAtMinimumWindowWidth() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            Workbench workbench = new Workbench("no-project");
+            FTitleBar bar = new FTitleBar(new Stage());
+            bar.setLeadingContent(workbench.titleBarContent());
+            BorderPane root = new BorderPane();
+            root.setTop(bar);
+            root.setCenter(workbench);
+            // 主窗口最小 960 → EXTENDED 边框后内容区 944
+            Scene scene = new Scene(root, 944, 624);
+            root.applyCss();
+            root.layout();
+
+            FActivityBar right = (FActivityBar) workbench.lookup(".f-activity-bar-right");
+            right.item("git").fire();
+            root.applyCss();
+            root.layout();
+            // 让宽度监听器有机会跑一轮
+            root.resize(944, 624);
+            root.applyCss();
+            root.layout();
+
+            FSidePanel rightPanel = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            Bounds close = bar.closeButton().localToScene(bar.closeButton().getBoundsInLocal());
+            System.out.println("[narrow] sceneW=" + Math.round(scene.getWidth())
+                + " barW=" + Math.round(bar.getWidth())
+                + " closeMaxX=" + Math.round(close.getMaxX())
+                + " rightCollapsed=" + rightPanel.isCollapsed()
+                + " rightWidth=" + Math.round(rightPanel.panelWidth()));
+            assertTrue(bar.getWidth() <= scene.getWidth() + 0.5,
+                "标题栏不应被撑出场景宽度（barW=" + Math.round(bar.getWidth())
+                    + ", sceneW=" + Math.round(scene.getWidth()) + "）");
+            assertFalse(close.getMaxX() > scene.getWidth() + 0.5,
+                "系统按钮不应落在窗口外（closeMaxX=" + Math.round(close.getMaxX()) + "）");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(20, TimeUnit.SECONDS);
+    }
+}
