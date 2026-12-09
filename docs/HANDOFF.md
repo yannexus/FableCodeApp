@@ -6,8 +6,10 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「修复滚动手势冻结内容高度后解冻失效：
-  新内容不出现、底部空白」（`eb76fee`，2026-12-09）；其下依次是「修复会话滚轮弹跳：vvalue 单一写入
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「窗口化改按实际几何修复拖动滚动条 / 首次打开空白」
+  （2026-12-09，§2.38）；其下依次是只含排查记录的 `d4941ab`、「未完成的bug修复」（`7f3e7e2`）、
+  「修复滚动手势冻结内容高度后解冻失效：新内容不出现、底部空白」（`eb76fee`，2026-12-09）；
+  再往下是「修复会话滚轮弹跳：vvalue 单一写入
   + 锚点用节点实际位置 + 手势期间冻结内容高度」（`b75b8ee`）、「修复窗口缩窄后标题栏系统按钮被撑出窗口」
   （`ac08084`）、「会话滚轮翻页：区分用户滚动与皮肤的 vvalue 修正，按行锚点保位」（`bc4d9cf`）、
   「doubao --acp 模式解析回退旧版 modes」（`72ae424`）、
@@ -16,9 +18,9 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 634（合计 738 项）/
-  0 失败 / 0 错误 / 5 跳过**（含 `eb76fee` 新增的 `ConversationScrollFreezeTest` 2 项；
-  `ConversationActivityTest` / `ConversationWindowingTest` 的 7 个回归已随 §2.37 修好）。
+- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 636（合计 740 项）/
+  0 失败 / 0 错误 / 5 跳过**（连跑两次一致；§2.38 收敛后 `ConversationWindowingTest` 的
+  `scrollbarJumpKeepsViewportFilled` / `initialOpenShowsContent` 与 `ConversationActivityTest` 21 项全绿）。
   2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
   `ConversationWindowingTest` 3 + `FTextSelectionTest` 23 + `ConversationHistoryReplayTest` 4 +
   `StreamingIncrementalRenderTest` 6 + `ConversationActivityTest` 21 + `FMessageBodyListTest` 3 +
@@ -50,6 +52,28 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-09）
+
+### 2.38 拖动滚动条 / 首次打开空白：窗口化改按实际几何（2026-12-09）
+
+- 现象：长会话里拖动滚动条翻页，视口整屏落在占位块上、看不到内容；刚打开会话内容显示不全，滚一下滚轮才恢复。
+  行高估算与实测差距大的会话（长段落、代码块）稳定复现。
+- 根因（三套坐标互相差十几像素）：
+  1. `computeWindow()` 用 content bounds 算偏移、却用模型累加高度挑行；
+  2. `rowTop()` 在锚点行未被物化时从 0 累加，漏掉 24px 上内边距（锚点行被窗口重建回收后挪 13~18px）；
+  3. `ScrollPaneSkin` 在内容变高后用「上一轮的可滚动高度」把 `vvalue` 换算成像素再改写一次，布局中提前写入会被二次换算；
+     旧 `settleWindowGeometry()` 又在皮肤布局前 resize 内容，让"旧高度"进一步失真。
+- 修复：
+  1. `makeGap()` 用 `userData` 记录覆盖的行区间；新增 `rowTop(index)` / `rowIndexAt(offset)` 按 `thread` 实际子节点几何定位
+     （行节点读 `boundsInParent`，占位块内部按模型高度累加，与块高同构）；未布局时退回纯模型坐标。
+  2. `rememberOffset()` 改用 `rowIndexAt` 取锚点；`applyAnchorOffset(basisScrollable)` 以「本次布局开始前的可滚动高度」为分母写
+     `vvalue`，让皮肤的换算正好落到目标像素。
+  3. 锚点行位置变化 ≤24px 时不写 `vvalue`（行高实测的正常误差不动调用方位置），没写就回落到 `restoreVvalueAfterLayout` 的比例保位。
+  4. 删除 `settleWindowGeometry()`；锚点所需的行几何改在布局内单独 `thread.layout()` 获取（只排位置、不 resize）。
+  5. `onScroll` 用「内容高度刚变 + 新旧像素差 ≤24px」识别皮肤的比例换算（替换 200ms 时间窗与 `lastPixelOffsetPx`/`keepsContentGrowOffset()`）；
+     回到跟底时清空锚点。
+- 验证：全量 `mvn -o -pl app -am test`：**fableui 104 + app 636（合计 740 项）/ 0 失败 / 0 错误 / 5 跳过**（连跑两次一致）；
+  `ConversationWindowingTest` 7（含 `scrollbarJumpKeepsViewportFilled` / `initialOpenShowsContent`）、`ConversationActivityTest` 21 全绿。
+- 未覆盖：真机拖滚动条 / 首次打开的手感、125% · 150% 缩放与高 DPI 行高差异。
 
 ### 2.37 内容增长保护误吞用户滚动（2026-12-09）
 

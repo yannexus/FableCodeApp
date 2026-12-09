@@ -4,7 +4,15 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
-## 2026-12-09 — 皮肤比例修正按「像素偏移是否不变」识别，不再只靠时间窗
+## 2026-12-09 — 会话窗口化统一到实际几何：锚点只在真落错时写 vvalue，写入以旧可滚动高度为分母
+
+- **改了什么**：删除 `lastPixelOffsetPx` / `keepsContentGrowOffset()` 与 200ms 时间窗识别；`ConversationView` 新增 `rowTop(index)` / `rowIndexAt(offset)`（遍历 `thread` 实际子节点，占位块用 `userData` 记 `[from,to)`，块内按模型高度累加），`rememberOffset()` 改用 `rowIndexAt`；`applyAnchorOffset(basisScrollable)` 以 `laidOutContentHeight`（本轮布局开始前的可滚动高度）为分母写 `vvalue`，且只在目标像素与当前像素差 >24px 时写入；删除 `settleWindowGeometry()`；`onScroll` 用「内容高度刚变 + 新旧像素差 ≤24px」判定皮肤比例换算。
+- **为什么**：拖动滚动条翻页 / 首次打开长会话会整屏落在占位块上。三套坐标（content bounds、模型累加、节点实际位置）差十几像素，锚点提前写入又会被皮肤用上一轮的旧高度二次换算，越补越偏。
+- **取舍**：行高实测误差 ≤24px（约一行）时不纠正，改为保留调用方设置的像素位置——视觉上更稳，也避免「行高实测把用户位置挪走」；整屏落错（上百像素）仍按锚点重定位。皮肤修正的识别不再依赖时间窗，慢机器与全量测试下表现一致。
+- **未验证**：真机拖滚动条 / 首次打开手感；125% · 150% 与高 DPI 行高差异。
+- **日期**：2026-12-09
+
+## 2026-12-09 — 皮肤比例修正按「像素偏移是否不变」识别，不再只靠时间窗（已被上一条取代）
 
 - **改了什么**：`ConversationView` 新增 `lastPixelOffsetPx`（每次布局结束 / `vvalue` 变化后记录 `vvalue × scrollable`）；`keepsContentGrowOffset()` 只有在当前像素偏移与它相差 ≤4px 时才把 `vvalue` 变化当成皮肤的比例修正。`longHistoryAtTop` 夹具先发滚轮上翻再 `setVvalue(0)`；活动行测试改为断言像素偏移不变。
 - **为什么**：`eb76fee` 只按「距内容变高 <200ms」判断，任何直接 `setVvalue`（测试、滚动条、程序化上滚）都会被吞掉，`following` 保持 true，下一次布局又贴底，窗口化 / 拖选测试前提被破坏。皮肤改写 `vvalue` 时保持的是像素偏移，这个不变量比时间窗可靠。

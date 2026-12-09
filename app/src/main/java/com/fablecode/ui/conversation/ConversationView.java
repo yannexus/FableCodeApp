@@ -92,6 +92,10 @@ public final class ConversationView extends StackPane {
       boolean previous = programmaticScroll;
       // 无锚点时（首次布局 / 程序化跳转）按比例保住位置；有锚点时按行锚点精确定位。
       double keep = getVvalue();
+      // 本次布局开始前的可滚动高度：皮肤在内容变高后会拿它把 vvalue 换算成像素再改写。
+      // 锚点要写入「皮肤换算前的比例」，否则会被皮肤的这次换算再挪一次（13~18px 漂移）。
+      // 不能用此刻的 content bounds：换子节点后它已经被预排成部分高度，皮肤实际用的是上一轮结果。
+      double scrollableBefore = Math.max(0, laidOutContentHeight - getViewportBounds().getHeight());
       programmaticScroll = true;
       scrollLayingOut = true;
       try {
@@ -100,14 +104,25 @@ public final class ConversationView extends StackPane {
             following, getVvalue(), pendingAnchorIndex, restoreVvalueAfterLayout);
         if (following) {
           setVvalue(getVmax());
-        } else if (pendingAnchorIndex >= 0 && (isUserScrolling() || userPositioned)) {
-          // 只校正「刚发生用户滚动」的帧：程序化跳转直接设 vvalue 的场景必须保留调用方
-          // 给的比例，不能被行锚点重新换算。拖动滚动条没有滚轮时间戳，靠 userPositioned 识别。
-          measureMaterialized();
-          applyAnchorOffset();
+        } else {
+          boolean anchored = false;
+          if (pendingAnchorIndex >= 0 && (isUserScrolling() || userPositioned)) {
+            // 只校正「刚发生用户滚动」的帧：程序化跳转直接设 vvalue 的场景必须保留调用方
+            // 给的比例，不能被行锚点重新换算。拖动滚动条没有滚轮时间戳，靠 userPositioned 识别。
+            // 换过子节点的那一帧皮肤未必已经排完消息列（子节点会停在临时位置），锚点要按
+            // 行节点的真实位置算，先单独排一次 thread 子树：只排位置、不 resize。
+            if (thread.isManaged() && thread.isVisible() && thread.getWidth() > 0) {
+              thread.applyCss();
+              thread.layout();
+            }
+            measureMaterialized();
+            // 位置没真的变（只是下方内容变高）时锚点不写 vvalue。
+            anchored = applyAnchorOffset(scrollableBefore);
+          }
+          if (!anchored && restoreVvalueAfterLayout) {
+            setVvalue(keep);
+          }
           userPositioned = false;
-        } else if (restoreVvalueAfterLayout) {
-          setVvalue(keep);
         }
         debug("layout after following={0} v={1} content={2} viewport={3}",
             following, getVvalue(),
@@ -118,8 +133,9 @@ public final class ConversationView extends StackPane {
         programmaticScroll = previous;
       }
       restoreVvalueAfterLayout = false;
-      // 记录本帧最终的像素位置：皮肤后续按比例修正 vvalue 时会保持这个偏移。
-      lastPixelOffsetPx = pixelOffset();
+      // 布局收尾后内容高度就稳定了：记下来，下一次 vvalue 变化才能认出「内容变高」。
+      observedContentHeight = getContent() == null
+          ? 0 : getContent().getBoundsInLocal().getHeight();
     }
   };
 
@@ -218,21 +234,19 @@ public final class ConversationView extends StackPane {
   /** 距最近一次用户滚动多久内的事件仍算用户滚动。 */
   private static final long USER_SCROLL_WINDOW_NANOS = 250_000_000L;
 
+  /** 皮肤按旧像素改写 vvalue 时允许的像素差：超过这个量级就是用户自己滚动了。 */
+  private static final double SKIN_RESCALE_TOLERANCE_PX = 24;
+
+  /** 上一次 vvalue 变化时看到的内容高度；用来认出「皮肤因内容变高而改写 vvalue」。 */
+  private double observedContentHeight = -1;
+
   /**
-   * 内容高度刚变化后多久内，皮肤对 vvalue 的比例修正不算用户上滚。
+   * 上一轮 ScrollPane 布局完成时的内容高度。
    *
-   * <p>{@code ScrollPaneSkin} 在内容变高时会按旧像素位置改写 vvalue（1 → 0.97），
-   * 此时内容仍在底部；不能把它当成用户离开底部，否则跟底会被永久打断。
-   * 只按时间判断会误吞同一窗口内的真实滚动，因此还要看像素偏移是否保持不变
-   * （见 {@link #keepsContentGrowOffset()}）。</p>
+   * <p>皮肤在内容变高时按「上一轮的可滚动高度」把 vvalue 换算成像素再改写；锚点要写
+   * 换算前的比例，必须用这个高度做分母，不能用此刻可能已被预排成部分高度的 bounds。</p>
    */
-  private static final long CONTENT_GROW_GUARD_NANOS = 200_000_000L;
-
-  /** 最近一次消息列高度变化的时刻。 */
-  private long contentGrowNanos = Long.MIN_VALUE / 2;
-
-  /** 上一次布局 / vvalue 变化后的真实像素偏移；皮肤按比例改写 vvalue 时会保持这个偏移不变。 */
-  private double lastPixelOffsetPx;
+  private double laidOutContentHeight;
 
   /**
    * 最近一次 vvalue 变化来自用户（滚轮 / 拖动滚动条 / 直接拖动）。
@@ -279,6 +293,15 @@ public final class ConversationView extends StackPane {
 
   /** 视口上下各多物化的行数，抵消滚动过程中的测量/吸附抖动。 */
   private static final int WINDOW_OVERSCAN_ROWS = 6;
+
+  /**
+   * 锚点行位置变化小于该像素数时不动 vvalue。
+   *
+   * <p>行高实测与估算差一行以内属于正常误差：此时保留像素位置比「保住同一行」更稳，
+   * 也不会把调用方设置的比例悄悄改掉。只有整段落错（视口落进占位块，差出上百像素）
+   * 才值得重定位。</p>
+   */
+  private static final double ANCHOR_DRIFT_TOLERANCE_PX = 24;
 
   /**
    * 拖选自动滚动期间最多保留的物化行数。
@@ -458,7 +481,7 @@ public final class ConversationView extends StackPane {
       boolean wasFollowing = following;
       debug("vvalue {0} -> {1} programmatic={2} following={3}", oldValue, value,
           programmaticScroll, following);
-      onScroll();
+      onScroll(oldValue.doubleValue(), value.doubleValue());
       // 用户拖动 / 程序化跳转后重新计算窗口；跟底时的程序化滚动不改窗口
       // （新内容已在末尾物化），避免在 ScrollPane 布局过程中改子节点。
       if (!following || !wasFollowing) {
@@ -466,14 +489,12 @@ public final class ConversationView extends StackPane {
           refreshWindow(false);
         }
       }
-      // 下一次「皮肤比例修正」判定以这次变化后的真实位置为基准。
-      lastPixelOffsetPx = pixelOffset();
     });
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
       debug("holder height {0} -> {1} following={2}", oldValue.getHeight(), value.getHeight(), following);
+      // 本轮布局结束后皮肤缓存的旧高度就是新高度，下一轮锚点换算以它为分母。
+      laidOutContentHeight = value.getHeight();
       if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
-        // 变高后的皮肤比例修正会保持上一帧的像素偏移（lastPixelOffsetPx）。
-        contentGrowNanos = System.nanoTime();
         scrollToBottom();
       }
     });
@@ -622,37 +643,32 @@ public final class ConversationView extends StackPane {
   /**
    * 用户滚动后重新判断是否继续跟底。
    */
-  private void onScroll() {
+  private void onScroll(double oldValue, double value) {
     if (programmaticScroll) {
       return;
     }
+    double viewport = scroll.getViewportBounds().getHeight();
+    double content = scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
+    double observed = observedContentHeight;
+    observedContentHeight = content;
     boolean bottom = atBottom();
-    debug("onScroll bottom={0} wheelUp={1} content={2} v={3}", bottom, recentWheelUp(),
-        scroll.getContent().getBoundsInLocal().getHeight(), scroll.getVvalue());
-    if (following && !recentWheelUp()
-        && System.nanoTime() - contentGrowNanos < CONTENT_GROW_GUARD_NANOS
-        && keepsContentGrowOffset()) {
-      // 内容刚变高，皮肤把 vvalue 从 1 改成 0.97 只是保持旧像素位置；用户没有离开底部。
-      debug("onScroll ignored: content grow correction");
-      return;
+    debug("onScroll bottom={0} wheelUp={1} content={2} v={3} observed={4}", bottom,
+        recentWheelUp(), content, value, observed);
+    if (!recentWheelUp() && observed >= 0 && Math.abs(content - observed) > 0.5) {
+      // 内容高度刚变：皮肤会按旧像素把这个旧 vvalue 换算一次，换算后的像素位置与
+      // 换算前只差「这一帧的高度变化」级别。用户拖动 / 滚轮会明显偏离这个量级。
+      double oldPixel = oldValue * Math.max(0, observed - viewport);
+      double newPixel = value * Math.max(0, content - viewport);
+      if (Math.abs(newPixel - oldPixel) <= SKIN_RESCALE_TOLERANCE_PX) {
+        debug("onScroll ignored: skin rescale after content change");
+        return;
+      }
     }
     setFollowing(bottom && !recentWheelUp());
     // 记下用户期望的位置：窗口重建 / 行高实测后会按行锚点还原。
     userPositioned = true;
     rememberOffset();
-  }
-
-  /**
-   * 当前 vvalue 是否仍对应上一次布局后的像素偏移。
-   *
-   * <p>皮肤按旧像素位置改写 vvalue 时 {@code vvalue × scrollable} 不变；
-   * 用户拖动滚动条、滚轮或程序化上滚会明显偏离该偏移，不能当成皮肤修正。
-   * 只按时间窗口判断会误吞这些真实滚动。</p>
-   *
-   * @return true 表示这次变化只是比例修正
-   */
-  private boolean keepsContentGrowOffset() {
-    return Math.abs(pixelOffset() - lastPixelOffsetPx) <= BOTTOM_TOLERANCE_PX + 2;
   }
 
   /** 是否处于滚轮 / 触控板手势的时间窗内（拖动滚动条不算）。 */
@@ -707,6 +723,8 @@ public final class ConversationView extends StackPane {
     if (value) {
       unread = 0;
       userPositioned = false;
+      // 回到跟底后不再按旧锚点落位：底部的正确位置由 vmax 决定。
+      pendingAnchorIndex = -1;
     }
     if (changed || value) {
       updateJump();
@@ -1074,35 +1092,7 @@ public final class ConversationView extends StackPane {
     BitSet desired = computeWindow();
     if (force || !desired.equals(materialized)) {
       rebuildChildren(desired);
-      settleWindowGeometry();
     }
-  }
-
-  /**
-   * 新物化的行只有估算高度，实测后内容总高会变，位置要等下一帧才被纠正，
-   * 表现为「滚一格后内容抖一下」。重建窗口后立刻量一次，并当场把锚点放回视口顶端，
-   * 让同一帧的 ScrollPane.layoutChildren 直接用最终 vvalue 定位。
-   */
-  private void settleWindowGeometry() {
-    if (following || pendingAnchorIndex < 0 || pendingAnchorIndex >= rows.size()
-        || scrollLayingOut || inWindowUpdate
-        || !(isUserScrolling() || userPositioned)) {
-      return;
-    }
-    // 真布局一次 thread 拿到实测行高：只用 prefHeight 对代码块等不可靠，
-    // 模型高度和实际布局差几百像素时，皮肤会在下一帧按比例改 vvalue，就是那次偶发大跳。
-    // 这里只排 thread 子树，不碰 ScrollPane，避免皮肤的比例修正叠加。
-    thread.applyCss();
-    double width = thread.getWidth();
-    if (width > 0) {
-      double prefHeight = thread.prefHeight(width);
-      if (prefHeight > 0 && Math.abs(prefHeight - thread.getHeight()) > 0.5) {
-        thread.resize(width, prefHeight);
-      }
-      thread.layout();
-    }
-    measureMaterialized();
-    applyAnchorOffset();
   }
 
   /** 计算当前视口应物化的行下标：可见范围 + 上下缓冲 + 固定在尾部的实时行。 */
@@ -1284,6 +1274,8 @@ public final class ConversationView extends StackPane {
     gap.setMinHeight(height);
     gap.setPrefHeight(height);
     gap.setMaxHeight(height);
+    // 记录这段占位覆盖的行区间：行顶 / 行定位按实际子节点几何计算，模型只用于块内部累加。
+    gap.setUserData(new int[] {from, to});
     return gap;
   }
 
@@ -1411,10 +1403,15 @@ public final class ConversationView extends StackPane {
    * @return 距内容顶部的像素偏移
    */
   private double pixelOffset() {
+    return scroll.getVvalue() * scrollablePx();
+  }
+
+  /** 当前可滚动的像素高度（内容高度 − 视口高度）。 */
+  private double scrollablePx() {
     double viewport = scroll.getViewportBounds().getHeight();
     double content = scroll.getContent() == null
         ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
-    return scroll.getVvalue() * Math.max(0, content - viewport);
+    return Math.max(0, content - viewport);
   }
 
   /** 滚动手势期间冻结内容区高度，ScrollPane 就没有「内容变高」可依据去改 vvalue。 */
@@ -1477,18 +1474,14 @@ public final class ConversationView extends StackPane {
       return;
     }
     double offset = pixelOffset();
-    double spacing = Math.max(0, thread.getSpacing());
-    double top = thread.getInsets().getTop();
-    for (int index = 0; index < rows.size(); index++) {
-      double height = actualHeightOf(rows.get(index));
-      if (offset < top + height + spacing || index == rows.size() - 1) {
-        pendingAnchorIndex = index;
-        pendingAnchorDelta = Math.max(0, Math.min(height, offset - top));
-        return;
-      }
-      top += height + spacing;
+    int index = rowIndexAt(offset);
+    if (index < 0) {
+      pendingAnchorIndex = -1;
+      return;
     }
-    pendingAnchorIndex = -1;
+    double height = Math.max(1, actualHeightOf(rows.get(index)));
+    pendingAnchorIndex = index;
+    pendingAnchorDelta = Math.max(0, Math.min(height, offset - rowTop(index)));
   }
 
   /** 行的实际占位高度：已物化用节点实测，未物化用模型/估算。 */
@@ -1502,21 +1495,126 @@ public final class ConversationView extends StackPane {
     return heightOf(row);
   }
 
-  /** 锚点行在内容坐标里的实际顶部：优先用节点的实际位置，避开「模型高度 ≠ 布局高度」。 */
+  /** 消息列是否已经真正布局过（子节点有实际高度可读）。 */
+  private boolean threadLaidOut() {
+    return thread.getHeight() > 0 && !thread.getChildren().isEmpty();
+  }
+
+  /**
+   * 行在内容坐标里的实际顶部（含消息列上内边距）。
+   *
+   * <p>已物化的行直接读节点的 {@code boundsInParent}；落在占位块里的行用「占位块顶部 +
+   * 块内模型高度累加」。占位块的高度本身就是按同一套模型高度建的，块内累加与它的布局
+   * 严格同构，所以两种行拿到的是同一套坐标。消息列尚未布局时退回纯模型坐标（{@link #topOf}）。</p>
+   *
+   * @param index 行下标
+   * @return 内容坐标里的行顶部
+   */
   private double rowTop(int index) {
     if (index < 0 || index >= rows.size()) {
       return 0;
     }
-    Row row = rows.get(index);
-    if (row.node != null && row.node.getParent() == thread) {
-      return row.node.getBoundsInParent().getMinY();
+    if (!threadLaidOut()) {
+      return topOf(index);
     }
     double spacing = Math.max(0, thread.getSpacing());
-    double top = 0;
-    for (int i = 0; i < index && i < rows.size(); i++) {
-      top += actualHeightOf(rows.get(i)) + spacing;
+    int walk = 0;
+    for (Node child : thread.getChildren()) {
+      if (child == activityRow) {
+        continue;
+      }
+      int from = walk;
+      int to = walk + 1;
+      if (child.getUserData() instanceof int[] range) {
+        from = range[0];
+        to = range[1];
+      }
+      if (to <= from) {
+        continue;
+      }
+      walk = to;
+      if (index < to) {
+        double top = child.getBoundsInParent().getMinY();
+        for (int i = from; i < index; i++) {
+          top += heightOf(rows.get(i)) + spacing;
+        }
+        return top;
+      }
     }
-    return top;
+    return topOf(index);
+  }
+
+  /**
+   * 内容坐标 {@code offset} 落在哪一行。
+   *
+   * <p>按实际子节点顺序查找：命中行节点直接返回；命中占位块则用块内模型高度累加。
+   * 视口落在两行之间的间距里时归到下一行（视口顶部看到的第一行）。
+   * 消息列尚未布局时退回模型坐标查找（{@link #indexFromModel}）。</p>
+   *
+   * @param offset 内容坐标
+   * @return 行下标；没有行时返回 -1
+   */
+  private int rowIndexAt(double offset) {
+    int size = rows.size();
+    if (size == 0) {
+      return -1;
+    }
+    if (!threadLaidOut()) {
+      return indexFromModel(offset);
+    }
+    double spacing = Math.max(0, thread.getSpacing());
+    int walk = 0;
+    for (Node child : thread.getChildren()) {
+      if (child == activityRow) {
+        continue;
+      }
+      int from = walk;
+      int to = walk + 1;
+      boolean gap = child.getUserData() instanceof int[];
+      if (gap) {
+        int[] range = (int[]) child.getUserData();
+        from = range[0];
+        to = range[1];
+      }
+      if (to <= from) {
+        continue;
+      }
+      walk = to;
+      javafx.geometry.Bounds bounds = child.getBoundsInParent();
+      if (offset < bounds.getMinY()) {
+        // 落在上一块与本块之间的间距：归到本块首行。
+        return Math.max(0, from);
+      }
+      if (offset < bounds.getMaxY()) {
+        if (!gap) {
+          return from;
+        }
+        double top = bounds.getMinY();
+        for (int i = from; i < to; i++) {
+          double height = heightOf(rows.get(i));
+          if (offset < top + height || i == to - 1) {
+            return i;
+          }
+          top += height + spacing;
+        }
+        return to - 1;
+      }
+    }
+    return size - 1;
+  }
+
+  /** 按模型坐标定位行（消息列尚未布局时的兜底）。 */
+  private int indexFromModel(double offset) {
+    double spacing = Math.max(0, thread.getSpacing());
+    double top = thread.getInsets().getTop();
+    for (int index = 0; index < rows.size(); index++) {
+      double height = actualHeightOf(rows.get(index));
+      if (offset < top + height + spacing || index == rows.size() - 1) {
+        return index;
+      }
+      top += height + spacing;
+    }
+    return rows.size() - 1;
   }
 
   /** 按行锚点把视口放回用户滚动到的位置；皮肤在布局末尾改写 vvalue 后靠这里兜底。 */
@@ -1564,28 +1662,55 @@ public final class ConversationView extends StackPane {
     return changed;
   }
 
-  /** 按「行索引 + 行内偏移」把锚点放回视口顶端；没有锚点时不动。 */
-  private void applyAnchorOffset() {
+  /**
+   * 按「行索引 + 行内偏移」把锚点行放回同样的像素位置。
+   *
+   * <p>行高实测与估算不一致时，窗口重建会改变行在内容坐标里的位置；这里只在
+   * 「锚点行实际的像素位置真的变了」的帧改写 vvalue。位置没变就不碰它——否则只是
+   * 下方内容变高、皮肤按比例修正 vvalue 的正常行为会被当成漂移，调用方设置的位置
+   * 也会被悄悄挪走（2026-12-09 的 13~18px 漂移）。</p>
+   *
+   * <p>写入的是以 {@code basisScrollable}（本次布局开始前的可滚动高度）为分母的比例：
+   * 皮肤在内容变高后会拿这个旧高度把 vvalue 换算成像素、再按新高度改写一次，
+   * 用旧分母写才能让最终像素正好落在 {@code target}，否则会被它再挪十几像素。</p>
+   *
+   * @param basisScrollable 皮肤本次布局使用的旧可滚动高度
+   * @return true 表示确实改写了 vvalue
+   */
+  private boolean applyAnchorOffset(double basisScrollable) {
     if (following || pendingAnchorIndex < 0 || pendingAnchorIndex >= rows.size()) {
-      return;
+      return false;
     }
-    // 用模型高度而不是 content 的实际 bounds：这里常在布局之前调用，bounds 还是上一帧的。
-    // 以实际内容 bounds 为准：这个方法在布局收尾后调用，bounds 已经是本帧尺寸。
-    double content = scroll.getContent() == null
-        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
-    double scrollable = content - scroll.getViewportBounds().getHeight();
+    double scrollable = scrollablePx();
     if (scrollable <= 1) {
-      return;
+      return false;
     }
-    double target = Math.max(0, Math.min(scrollable, rowTop(pendingAnchorIndex) + pendingAnchorDelta));
+    double top = rowTop(pendingAnchorIndex);
+    double target = Math.max(0, Math.min(scrollable, top + pendingAnchorDelta));
+    if (SCROLL_DEBUG) {
+      debug("anchor index={0} top={1} delta={2} target={3} pixel={4} scrollable={5} basis={6}",
+          pendingAnchorIndex, top, pendingAnchorDelta, target,
+          pixelOffset(), scrollable, basisScrollable);
+    }
+    if (Math.abs(target - pixelOffset()) <= ANCHOR_DRIFT_TOLERANCE_PX) {
+      return false;
+    }
+    double basis = basisScrollable > 1 ? basisScrollable : scrollable;
     programmaticScroll = true;
     try {
-      scroll.setVvalue(Math.max(0, Math.min(1, target / scrollable)));
+      scroll.setVvalue(Math.max(0, Math.min(1, target / basis)));
     } catch (RuntimeException ignored) {
       // 窗口关闭或尚未布局时忽略。
+      return false;
     } finally {
       programmaticScroll = false;
     }
+    return true;
+  }
+
+  /** 按当前可滚动高度应用锚点（布局脉冲之后调用，内容高度已是最终值）。 */
+  private boolean applyAnchorOffset() {
+    return applyAnchorOffset(scrollablePx());
   }
 
   /** 当前物化的行数（窗口化回归验证用）。 */

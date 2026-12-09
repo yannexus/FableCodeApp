@@ -1,5 +1,24 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-093 拖动滚动条翻页 / 首次打开长会话：视口整屏落在占位块上
+
+- **类型**：虚拟列表窗口化 + 滚动位置补偿（坐标系不一致）
+- **现象**：长会话里拖动滚动条翻页，视口整屏空白（只剩占位块），滚一下滚轮就恢复；刚打开会话时内容显示不全，同样滚一下才好。只在行高估算与实测差距大的会话（长段落、代码块）稳定复现。
+- **根因**：同一次布局里存在三套坐标，差十几到几百像素：
+  1. `computeWindow()` 用 `content bounds` 算视口偏移，却用「模型累加高度」挑行；
+  2. `rowTop()` 在锚点行未被物化时从 0 开始累加，漏掉消息列 24px 上内边距；锚点行被窗口重建回收后尤其明显（锚点把调用方设置的位置挪了 13~18px）；
+  3. `ScrollPaneSkin` 在内容变高后会拿「上一轮的可滚动高度」把 `vvalue` 换算成像素、再按新高度改写一次；在布局中提前写 `vvalue` 会被它二次换算，落点又偏十几像素。旧实现还在 `settleWindowGeometry()` 里抢在皮肤布局前 resize 内容，进一步让「旧高度」失真。
+- **解法**（方案 A，单一几何坐标系）：
+  1. `makeGap()` 用 `userData` 记下占位块覆盖的行区间 `[from,to)`；
+  2. 新增 `rowTop(index)` / `rowIndexAt(offset)`：遍历 `thread` 的实际子节点，行节点读 `boundsInParent`，占位块内部按模型高度累加（块高由同一套模型生成，严格同构）；未布局时退回纯模型坐标；
+  3. `rememberOffset()` 用 `rowIndexAt` 取锚点；`applyAnchorOffset(basisScrollable)` 用「本次布局开始前的可滚动高度」做分母写 `vvalue`，让皮肤随后的换算正好落到目标像素；
+  4. 锚点只在目标像素与当前像素差 >24px 时写 `vvalue`；没写就回落到 `restoreVvalueAfterLayout` 的比例保位，调用方设置的位置不被悄悄挪走；
+  5. 删除 `settleWindowGeometry()`；锚点需要的行几何改在布局内单独 `thread.layout()` 取得（只排位置、不 resize）；
+  6. `onScroll` 用「内容高度刚变 + 新旧像素差 ≤24px」识别皮肤的比例换算（替换 200ms 时间窗与 `lastPixelOffsetPx`），跟底状态不再被误打断；回到跟底时清空锚点。
+- **验证**：全量 `mvn -o -pl app -am test`：fableui 104 + app 636 = 740 项 / 0 失败 / 0 错误 / 5 跳过（连跑两次一致）。定向：`ConversationWindowingTest` 7（含新增 `scrollbarJumpKeepsViewportFilled`、`initialOpenShowsContent`）、`ConversationActivityTest` 21、`WheelScrollSmoothnessTest` 2、`WheelScrollPagingTest` 1、`ConversationScrollFreezeTest` 2 全绿。
+- **教训**：窗口化列表里「行顶」「锚点」「窗口挑选」必须共用同一套几何；`ScrollPaneSkin` 的比例换算要用它的旧高度做基准，不能用自己的新换算去覆盖。行高实测的正常误差（<一行）不值得改写位置。
+- **未覆盖**：真机拖滚动条 / 首次打开的手感、125% · 150% 缩放与高 DPI 行高差异。
+
 ## HB-092 内容增长保护误吞用户滚动：窗口化 / 拖选测试前提被破坏
 
 - **类型**：滚动补偿的副作用（HB-091 第 4 条引入的回归）

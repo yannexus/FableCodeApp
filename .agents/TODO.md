@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-09 — 拖动滚动条 / 首次打开空白：窗口化改按实际几何（HB-093）
+
+- [x] `ConversationView.makeGap()` 用 `userData` 记录占位块覆盖的行区间；新增 `rowTop(index)` / `rowIndexAt(offset)` 按 `thread` 实际子节点几何定位（行节点读 `boundsInParent`，块内按模型高度累加），未布局时退回模型坐标。
+- [x] `rememberOffset()` 改用 `rowIndexAt` 取锚点；`applyAnchorOffset(basisScrollable)` 以「本次布局开始前的可滚动高度」为分母写 `vvalue`，抵消皮肤随后的比例换算。
+- [x] 锚点行位置变化 ≤24px（`ANCHOR_DRIFT_TOLERANCE_PX`）时不写 `vvalue`；没写就回落到 `restoreVvalueAfterLayout` 的比例保位。
+- [x] 删除 `settleWindowGeometry()`；锚点所需行几何改在 `layoutChildren` 内单独 `thread.layout()` 取得（只排位置、不 resize）。
+- [x] `onScroll(oldValue, value)` 用「内容高度刚变 + 新旧像素差 ≤24px」识别皮肤比例换算（替换 200ms 时间窗与 `lastPixelOffsetPx` / `keepsContentGrowOffset()`）；`setFollowing(true)` 时清空锚点。
+- [x] 测试：`ConversationWindowingTest` 7（含 `scrollbarJumpKeepsViewportFilled` / `initialOpenShowsContent`）、`ConversationActivityTest` 21、`WheelScrollSmoothnessTest` 2、`WheelScrollPagingTest` 1、`ConversationScrollFreezeTest` 2 全绿；全量 fableui 104 + app 636 = 740 项 / 0 失败 / 0 错误 / 5 跳过（连跑两次一致）。
+- [ ] 真机走查：长会话拖动滚动条翻页、首次打开长会话；125% / 150% 与高 DPI 行高差异。
+
 ## 2026-12-09 — 内容增长保护误吞用户滚动（`eb76fee` 回归）
 
 - [x] `ConversationView` 新增 `lastPixelOffsetPx`：布局结束 / `vvalue` 变化后记录真实像素偏移。
