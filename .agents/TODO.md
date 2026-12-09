@@ -6,6 +6,13 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-09 — 滚动空白的根因：过渡帧冻结高度（HB-093）
+
+- [x] 日志实锤：`content=752 viewport=752 model=99,766` 时上滚，`freezeContentHeight()` 把 752 冻结成整段历史的高度，滚动范围错到天外。
+- [x] 只在 `thread.getHeight() >= model × 0.9` 时冻结（过渡帧 / 刚 attach / fitToHeight 切换不冻结）；解冻前先 `rememberOffset()` 重记锚点；`freeze / freeze skipped / thaw` 写进轨迹。
+- [x] 测试：新增 `ConversationScrollFreezeTest.freezeSkippedWhileThreadHoldsTransientViewportHeight`；全量 fableui 104 + app 639 = 743 项 / 0 失败 / 0 错误 / 5 跳过。
+- [ ] 真机复测：同一段长会话滚动，确认日志里不再出现 `BLANK`（出现 `freeze skipped` 是预期）。
+
 ## 2026-12-09 — 滚动空白兜底 + 滚动诊断开关（HB-093 追加）
 
 - [x] 恢复 `~/.fablecode/scroll-trace.on` 文件开关（每次调用重新判断，写同目录 `scroll-trace.log`；`-Dfablecode.scroll.trace.dir` 可改目录）；测试进程默认不写用户目录。

@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-09 — 手势冻结只在「消息列确实是内容高度」时生效
+
+- **改了什么**：`ConversationView.freezeContentHeight()` 增加前置条件 `thread.getHeight() >= modelContentHeight() × 0.9`，不满足直接跳过；解冻前先 `rememberOffset()` 重记锚点，再 `thread.resize(pref)`、测量、按解冻前的可滚动高度落位；`freeze / freeze skipped / thaw` 写入滚动轨迹。
+- **为什么**：用户复现日志显示消息列在过渡帧只有视口高度（752）而模型是 99,766，此时上滚把 752 冻结成整段历史的高度，滚动范围全错、视口整片空白（`BLANK … gaps=0..511`）；解冻时内容从 98,758 掉到 91,556，皮肤按旧像素保位继续把视口甩走。
+- **取舍**：过渡帧不冻结意味着这次手势里皮肤可以改写 `vvalue`（有行锚点兜底），比「冻错高度导致整片空白」代价小得多；长会话解冻仍可能有一次按锚点重定位的位移，但不会停在空白上。
+- **未验证**：真机复测（日志已可判断）；125% / 150%。
+- **日期**：2026-12-09
+
 ## 2026-12-09 — 滚动空白按场景坐标兜底，恢复文件诊断开关
 
 - **改了什么**：`ConversationView` 恢复 `~/.fablecode/scroll-trace.on` → `scroll-trace.log` 的文件诊断（每次调用重新判断；`-Dfablecode.scroll.trace.dir` 可改目录；surefire 测试进程默认不写）。新增 `viewportShowsNoRow()`（按 `.viewport` 场景矩形）与 `afterLayout` 里的 `repairBlankViewport()`：视口只剩占位块时把视口压到的行补物化；`computeWindow()` 里另有 `coverViewport()` 把模型窗口与视口下的行取并集。

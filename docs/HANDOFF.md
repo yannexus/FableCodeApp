@@ -18,9 +18,9 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 638（合计 742 项）/
-  0 失败 / 0 错误 / 5 跳过**（§2.39 后含新增 `ScrollTraceTest` 与 `wheelScrollKeepsViewportFilled`；
-  §2.38 的 `ConversationWindowingTest` / `ConversationActivityTest` 全绿）。
+- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 639（合计 743 项）/
+  0 失败 / 0 错误 / 5 跳过**（§2.39/§2.40 后含 `ScrollTraceTest`、`wheelScrollKeepsViewportFilled`
+  与过渡帧冻结用例；`ConversationWindowingTest` / `ConversationActivityTest` / `WheelScroll*` 全绿）。
   2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
   `ConversationWindowingTest` 3 + `FTextSelectionTest` 23 + `ConversationHistoryReplayTest` 4 +
   `StreamingIncrementalRenderTest` 6 + `ConversationActivityTest` 21 + `FMessageBodyListTest` 3 +
@@ -52,6 +52,22 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-09）
+
+### 2.40 滚动空白的根因：过渡帧把内容高度冻结成视口高度（2026-12-09）
+
+- 证据（用户复现的 `scroll-trace.log`，500 行会话）：
+  `16:34:28.180 layout after following=true v=1 content=752 viewport=752 model=99,766` —— 消息列当时
+  只有 752px（视口高度），紧接着 `freeze 752` 把它钉死；随后 `content=99,518 / model=99,766` 才对上，
+  但冻结值一直是过渡帧的 752，滚动范围随之错到天外，视口落在占位块上（`BLANK … gaps=0..511`）。
+  解冻时内容从 98,758 掉到 91,556（实测行高比估算小得多），皮肤按像素保位又把视口甩到别处。
+- 修复：
+  1. `freezeContentHeight()` 只在「消息列确实是内容高度」时冻结：`thread.getHeight() < model × 0.9`
+     直接跳过（宁可这次手势不冻结，也不能把滚动范围冻错）；
+  2. 解冻前先 `rememberOffset()` 按当前屏幕位置重记锚点，再排、再按解冻前的可滚动高度落位；
+  3. `freeze` / `freeze skipped` / `thaw` 都写进滚动轨迹，下一次日志可直接判断是否冻错。
+- 验证：全量 `mvn -o -pl app -am test`：**fableui 104 + app 639（合计 743 项）/ 0 失败 / 0 错误 / 5 跳过**；
+  新增 `ConversationScrollFreezeTest.freezeSkippedWhileThreadHoldsTransientViewportHeight`（把消息列压到视口高度后上滚，
+  断言不冻结、不留固定像素高度）。
 
 ### 2.39 滚动空白兜底 + 滚动诊断开关（2026-12-09）
 

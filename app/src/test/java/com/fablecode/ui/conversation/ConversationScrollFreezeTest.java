@@ -138,6 +138,40 @@ class ConversationScrollFreezeTest {
         });
     }
 
+    /**
+     * 消息列还停在过渡高度（视口高度）时不能冻结内容高度。
+     *
+     * <p>回归（2026-12-09 用户复现）：刚打开长会话的那一帧消息列还停在视口高度（实测 752），
+     * 此时上滚把它冻结成 752，整段历史被压进几百像素，之后滚动整片空白。
+     * 现在只在「消息列确实是内容高度」时冻结，过渡帧直接跳过。</p>
+     */
+    @Test
+    void freezeSkippedWhileThreadHoldsTransientViewportHeight() throws Exception {
+        fx(() -> {
+            Scene[] scene = new Scene[1];
+            ConversationView view = history(200, scene);
+            StackPane root = (StackPane) scene[0].getRoot();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            for (int index = 0; index < 3; index++) {
+                pulse(root, view);
+            }
+            VBox thread = (VBox) view.lookup(".fx-thread");
+            double settled = thread.getHeight();
+            double viewportHeight = scroll.getViewportBounds().getHeight();
+            assertTrue(settled > viewportHeight * 2,
+                "长会话的消息列应明显高于视口，实际 " + settled);
+
+            // 过渡帧：消息列暂时只有视口那么高（刚 attach / fitToHeight 切换的瞬间）。
+            thread.resize(thread.getWidth(), viewportHeight);
+            wheelUp(view, scroll);
+
+            assertFalse(view.isContentHeightFrozen(),
+                "消息列还没按模型排好时不能冻结，否则整段历史会被压成视口高度");
+            assertEquals(Region.USE_PREF_SIZE, thread.getMaxHeight(), 1e-9,
+                "没冻结就不能留下固定像素高度");
+        });
+    }
+
     /** 切会话 / 换内容时不能把上一段手势的冻结高度带过去。 */
     @Test
     void replacingItemsClearsFrozenHeight() throws Exception {

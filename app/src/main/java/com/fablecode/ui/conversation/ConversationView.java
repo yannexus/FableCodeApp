@@ -1737,12 +1737,26 @@ public final class ConversationView extends StackPane {
     return Math.max(0, content - viewport);
   }
 
-  /** 滚动手势期间冻结内容区高度，ScrollPane 就没有「内容变高」可依据去改 vvalue。 */
+  /**
+   * 滚动手势期间冻结内容区高度，ScrollPane 就没有「内容变高」可依据去改 vvalue。
+   *
+   * <p>冻结值仍取当前 {@code thread.getHeight()}（它才是屏幕上真正的高度），但**只在该高度
+   * 确实是内容高度时才冻结**：会话刚打开 / 刚切换的过渡帧消息列可能还停在视口高度
+   * （日志实测 752，而模型是 99,766），拿它冻结会把整段历史压成几百像素，滚动范围随之外错，
+   * 视口整片落进空白（2026-12-09 用户复现）。宁可这次手势不冻结，也不能把范围冻错。</p>
+   */
   private void freezeContentHeight() {
     if (frozenContentHeight > 0 || thread.getHeight() <= 0) {
       return;
     }
+    double model = modelContentHeight();
+    if (model <= 0 || thread.getHeight() < model * 0.9) {
+      // 消息列明显比模型矮（过渡帧 / 刚 attach / fitToHeight 切换），不冻结。
+      debug("freeze skipped: thread={0} model={1}", thread.getHeight(), model);
+      return;
+    }
     frozenContentHeight = thread.getHeight();
+    debug("freeze {0} (model={1})", frozenContentHeight, model);
     thread.setMinHeight(frozenContentHeight);
     thread.setPrefHeight(frozenContentHeight);
     thread.setMaxHeight(frozenContentHeight);
@@ -1756,6 +1770,9 @@ public final class ConversationView extends StackPane {
     if (System.nanoTime() - userScrollNanos < USER_SCROLL_WINDOW_NANOS) {
       return;
     }
+    // 解冻后内容高度会按实测重排（长会话里一次可能差几千像素）：先按当前屏幕位置重记锚点，
+    // 再排、再用「解冻前的可滚动高度」落位，否则视口会按旧的像素比例被皮肤甩到别处。
+    rememberOffset();
     releaseContentHeightFreeze();
     thread.applyCss();
     if (thread.getWidth() > 0) {
@@ -1776,6 +1793,8 @@ public final class ConversationView extends StackPane {
     if (frozenContentHeight < 0) {
       return;
     }
+    debug("thaw {0} -> pref (content={1} model={2})",
+        frozenContentHeight, contentHeight(), modelContentHeight());
     frozenContentHeight = -1;
     scrollSettleDelay.stop();
     thread.setMinHeight(Region.USE_COMPUTED_SIZE);
