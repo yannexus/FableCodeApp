@@ -14,6 +14,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
@@ -71,10 +72,24 @@ class ConversationWindowingTest {
         view.setItems(items);
         root.applyCss();
         root.layout();
-        ((ScrollPane) view.lookup(".fx-conversation-scroll")).setVvalue(0);
+        ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+        // 首次布局时内容从「不溢出」变成「溢出」，皮肤会把 vvalue 从 1 修正到 0（保持旧偏移 0）。
+        // 直接 setVvalue(0) 与这次修正无法区分，会按「内容变高」被忽略；
+        // 先发一次滚轮上翻，让视图明确按用户滚动处理这次跳转。
+        scroll.fireEvent(wheel(0, 0, 40));
+        scroll.setVvalue(0);
         root.applyCss();
         root.layout();
         return view;
+    }
+
+    /** 构造一次滚轮事件（正 deltaY 为上翻）。 */
+    private static ScrollEvent wheel(double x, double y, double deltaY) {
+        return new ScrollEvent(ScrollEvent.SCROLL, x, y, x, y,
+            false, false, false, false, false, false,
+            0, deltaY, 0, deltaY,
+            ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+            ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null);
     }
 
     /** 视口在顶部时追加的审批仍要有节点，结果行也能就地替换。 */
@@ -309,5 +324,93 @@ class ConversationWindowingTest {
             }
         }
         return false;
+    }
+
+    /** 长历史 + 每行多行正文，方便制造行高实测与估算不一致。 */
+    private static List<ConversationItem> longParagraphHistory(int count) {
+        List<ConversationItem> items = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            StringBuilder body = new StringBuilder("message " + index);
+            for (int line = 0; line < 20; line++) {
+                body.append("\nline ").append(line).append(" of message ").append(index);
+            }
+            items.add(ChatMessage.agent(body.toString(), ""));
+        }
+        return items;
+    }
+
+    /**
+     * 拖动滚动条（直接 setVvalue，没有滚轮时间戳）翻页时视口必须始终有内容。
+     *
+     * <p>回归：窗口重建只对滚轮滚动按行锚点落位，拖动滚动条时按比例换算落点，
+     * 行高实测与估算不一致会落进占位块，整屏空白（用户 2026-12-09 反馈）。</p>
+     */
+    @Test
+    void scrollbarJumpKeepsViewportFilled() throws Exception {
+        AtomicReference<ConversationView> reference = new AtomicReference<>();
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 700, 420);
+            view.setItems(longParagraphHistory(200));
+            root.applyCss();
+            root.layout();
+            reference.set(view);
+        });
+        fx(() -> {
+            ConversationView view = reference.get();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            for (int step = 0; step <= 20; step++) {
+                double v = 0.2 + step * 0.03;
+                scroll.setVvalue(v);
+                view.applyCss();
+                view.layout();
+                if (step % 4 == 0) {
+                    view.runAfterLayoutForTest();
+                    view.applyCss();
+                    view.layout();
+                }
+                assertEquals("none", gapsInViewport(view, scroll),
+                    "拖动滚动条到 v=" + v + " 时视口出现空白占位块");
+            }
+        });
+    }
+
+    /** 首次打开长会话必须直接显示内容，不能停在占位块上等一次滚轮。 */
+    @Test
+    void initialOpenShowsContent() throws Exception {
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 700, 420);
+            view.setItems(longParagraphHistory(200));
+            root.applyCss();
+            root.layout();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            assertEquals("none", gapsInViewport(view, scroll), "打开后首帧视口出现空白占位块");
+            view.runAfterLayoutForTest();
+            root.applyCss();
+            root.layout();
+            assertEquals("none", gapsInViewport(view, scroll), "打开后首个布局脉冲视口出现空白占位块");
+            view.runAfterLayoutForTest();
+            root.applyCss();
+            root.layout();
+            assertEquals("none", gapsInViewport(view, scroll), "打开后第二个布局脉冲视口出现空白占位块");
+        });
+    }
+
+    private static String gapsInViewport(ConversationView view, ScrollPane scroll) {
+        Bounds viewport = scroll.localToScene(
+            new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+        StringBuilder out = new StringBuilder();
+        for (Node node : view.lookupAll(".fx-thread-gap")) {
+            Bounds b = node.localToScene(node.getLayoutBounds());
+            if (b.getMaxY() > viewport.getMinY() && b.getMinY() < viewport.getMaxY()) {
+                out.append(String.format("[%.0f..%.0f]",
+                    Math.max(b.getMinY(), viewport.getMinY()) - viewport.getMinY(),
+                    Math.min(b.getMaxY(), viewport.getMaxY()) - viewport.getMinY()));
+            }
+        }
+        return out.length() == 0 ? "none" : out.toString();
     }
 }

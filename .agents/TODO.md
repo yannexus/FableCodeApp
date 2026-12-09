@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-09 — 内容增长保护误吞用户滚动（`eb76fee` 回归）
+
+- [x] `ConversationView` 新增 `lastPixelOffsetPx`：布局结束 / `vvalue` 变化后记录真实像素偏移。
+- [x] `keepsContentGrowOffset()`：只有当前 `pixelOffset()` 仍等于上一次布局后的偏移（容差 4px）才把变化当成皮肤比例修正；用户 `setVvalue` / 滚动条 / 滚轮明显偏离时按真实滚动处理。
+- [x] `ConversationWindowingTest.longHistoryAtTop` 夹具先发滚轮上翻再 `setVvalue(0)`；`activityUpdateDoesNotPullReaderToBottom` 改断言像素偏移不变（内容高度变化时比例本就会变）。
+- [x] 测试：`ConversationActivityTest` 21 + `ConversationWindowingTest` 5 + `ConversationScrollFreezeTest` 2 + `WheelScrollSmoothnessTest` 2 + `WheelScrollPagingTest` 1 全绿；全量 fableui 104 + app 634 = 738 项 / 0 失败 / 0 错误 / 5 跳过。
+- [ ] 真机走查：滚轮 / 触控板连续滚动时恰好遇到内容增长的组合；125% / 150%。
+- [ ] 提交待确认。
+
 ## 2026-12-09 — 修复滚动冻结引入的内容不出现 / 底部空白
 
 - [x] `PauseTransition`（300ms）在滚轮停止后主动解冻内容高度，不再只依赖 `afterLayout` 的布局脉冲。
@@ -25,7 +34,7 @@
 - [ ] 真机走查：滚轮 / 触控板 / 拖动条手感；图片等高度不可预估的行；125% / 150%。
 - [ ] 真机复现弹跳：新建 `~/.fablecode/scroll-trace.on` 后滚动，把 `~/.fablecode/scroll-trace.log` 发回分析（`ConversationView.trace` 临时诊断）。
 - [x] 实机定位并修复：只保留一处 `vvalue` 写入、锚点用节点实际位置、重建后真布局取实测高度、手势期间冻结内容高度；实机日志同锚点相邻帧跳变 >120px 仅 1 次，用户确认手感正常。
-- [ ] 提交待确认。
+- [x] 已提交：`b75b8ee`（2026-12-09，未 push）。
 
 ## 2026-12-08 — 标题栏系统按钮被撑出窗口
 
@@ -35,7 +44,7 @@
 - [x] `FxWindow` 兜底：`titleBar.maxWidth` 绑定场景宽度，内容溢出时系统按钮仍留在窗口内。
 - [x] 测试：新增 `WorkbenchNarrowWindowTest`（944 场景 + 右栏展开 → 标题栏 944、按钮在场景内、右栏保持展开）；`Workbench*Test` / `WorkspacePanelTest` / `FTitleBarCenterContentTest` 全绿。
 - [ ] 真机走查：连续拖拽、125% / 150%、多显示器 DPI 切换。
-- [ ] 提交待确认。
+- [x] 已提交：`ac08084`（2026-12-09，未 push）。
 
 ## 2026-12-08 · 会话滚轮翻页被布局还原吞掉
 

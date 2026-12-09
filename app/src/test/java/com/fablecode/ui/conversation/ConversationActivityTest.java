@@ -620,13 +620,22 @@ class ConversationActivityTest {
       javafx.scene.control.ScrollPane scroll =
           (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
       scroll.setVvalue(0.25);
-      double before = scroll.getVvalue();
+      double before = offsetPx(scroll);
       view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_CANCELLING), true);
       view.applyCss();
       view.layout();
-      assertEquals(before, scroll.getVvalue(), 0.001);
+      // 窗口重建会让内容高度变化，vvalue 比例随之变化；读者真正关心的像素位置不能动。
+      assertEquals(before, offsetPx(scroll), 4, "活动行文案更新不能把读者从当前位置拉走");
       assertTrue(view.lookup(".fx-jump-latest").isVisible());
     });
+  }
+
+  /** 当前像素滚动位置。 */
+  private static double offsetPx(javafx.scene.control.ScrollPane scroll) {
+    double viewport = scroll.getViewportBounds().getHeight();
+    double content = scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
+    return scroll.getVvalue() * Math.max(0, content - viewport);
   }
 
   /** 滚动条已经贴底（只剩亚像素缝隙）时不误显示 Jump to latest。 */

@@ -100,11 +100,12 @@ public final class ConversationView extends StackPane {
             following, getVvalue(), pendingAnchorIndex, restoreVvalueAfterLayout);
         if (following) {
           setVvalue(getVmax());
-        } else if (pendingAnchorIndex >= 0 && isUserScrolling()) {
-          // 只校正「刚发生滚轮 / 触控板滚动」的帧：程序化跳转、拖动滚动条直接设
-          // vvalue 的场景必须保留调用方给的比例，不能被行锚点重新换算。
+        } else if (pendingAnchorIndex >= 0 && (isUserScrolling() || userPositioned)) {
+          // 只校正「刚发生用户滚动」的帧：程序化跳转直接设 vvalue 的场景必须保留调用方
+          // 给的比例，不能被行锚点重新换算。拖动滚动条没有滚轮时间戳，靠 userPositioned 识别。
           measureMaterialized();
           applyAnchorOffset();
+          userPositioned = false;
         } else if (restoreVvalueAfterLayout) {
           setVvalue(keep);
         }
@@ -117,6 +118,8 @@ public final class ConversationView extends StackPane {
         programmaticScroll = previous;
       }
       restoreVvalueAfterLayout = false;
+      // 记录本帧最终的像素位置：皮肤后续按比例修正 vvalue 时会保持这个偏移。
+      lastPixelOffsetPx = pixelOffset();
     }
   };
 
@@ -219,12 +222,25 @@ public final class ConversationView extends StackPane {
    * 内容高度刚变化后多久内，皮肤对 vvalue 的比例修正不算用户上滚。
    *
    * <p>{@code ScrollPaneSkin} 在内容变高时会按旧像素位置改写 vvalue（1 → 0.97），
-   * 此时内容仍在底部；不能把它当成用户离开底部，否则跟底会被永久打断。</p>
+   * 此时内容仍在底部；不能把它当成用户离开底部，否则跟底会被永久打断。
+   * 只按时间判断会误吞同一窗口内的真实滚动，因此还要看像素偏移是否保持不变
+   * （见 {@link #keepsContentGrowOffset()}）。</p>
    */
   private static final long CONTENT_GROW_GUARD_NANOS = 200_000_000L;
 
   /** 最近一次消息列高度变化的时刻。 */
   private long contentGrowNanos = Long.MIN_VALUE / 2;
+
+  /** 上一次布局 / vvalue 变化后的真实像素偏移；皮肤按比例改写 vvalue 时会保持这个偏移不变。 */
+  private double lastPixelOffsetPx;
+
+  /**
+   * 最近一次 vvalue 变化来自用户（滚轮 / 拖动滚动条 / 直接拖动）。
+   *
+   * <p>滚轮有时间戳窗口，拖动滚动条没有；窗口重建后都要按行锚点落位，
+   * 否则行高实测与估算不一致时视口会落进占位块（表现为整屏空白）。</p>
+   */
+  private boolean userPositioned;
 
   /** 记住位置时落点的行索引；行高被修正后按行还原，避免整段回弹。 */
   private int pendingAnchorIndex = -1;
@@ -450,10 +466,13 @@ public final class ConversationView extends StackPane {
           refreshWindow(false);
         }
       }
+      // 下一次「皮肤比例修正」判定以这次变化后的真实位置为基准。
+      lastPixelOffsetPx = pixelOffset();
     });
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
       debug("holder height {0} -> {1} following={2}", oldValue.getHeight(), value.getHeight(), following);
       if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
+        // 变高后的皮肤比例修正会保持上一帧的像素偏移（lastPixelOffsetPx）。
         contentGrowNanos = System.nanoTime();
         scrollToBottom();
       }
@@ -611,14 +630,29 @@ public final class ConversationView extends StackPane {
     debug("onScroll bottom={0} wheelUp={1} content={2} v={3}", bottom, recentWheelUp(),
         scroll.getContent().getBoundsInLocal().getHeight(), scroll.getVvalue());
     if (following && !recentWheelUp()
-        && System.nanoTime() - contentGrowNanos < CONTENT_GROW_GUARD_NANOS) {
+        && System.nanoTime() - contentGrowNanos < CONTENT_GROW_GUARD_NANOS
+        && keepsContentGrowOffset()) {
       // 内容刚变高，皮肤把 vvalue 从 1 改成 0.97 只是保持旧像素位置；用户没有离开底部。
       debug("onScroll ignored: content grow correction");
       return;
     }
     setFollowing(bottom && !recentWheelUp());
     // 记下用户期望的位置：窗口重建 / 行高实测后会按行锚点还原。
+    userPositioned = true;
     rememberOffset();
+  }
+
+  /**
+   * 当前 vvalue 是否仍对应上一次布局后的像素偏移。
+   *
+   * <p>皮肤按旧像素位置改写 vvalue 时 {@code vvalue × scrollable} 不变；
+   * 用户拖动滚动条、滚轮或程序化上滚会明显偏离该偏移，不能当成皮肤修正。
+   * 只按时间窗口判断会误吞这些真实滚动。</p>
+   *
+   * @return true 表示这次变化只是比例修正
+   */
+  private boolean keepsContentGrowOffset() {
+    return Math.abs(pixelOffset() - lastPixelOffsetPx) <= BOTTOM_TOLERANCE_PX + 2;
   }
 
   /** 是否处于滚轮 / 触控板手势的时间窗内（拖动滚动条不算）。 */
@@ -672,6 +706,7 @@ public final class ConversationView extends StackPane {
     following = value;
     if (value) {
       unread = 0;
+      userPositioned = false;
     }
     if (changed || value) {
       updateJump();
@@ -1050,7 +1085,8 @@ public final class ConversationView extends StackPane {
    */
   private void settleWindowGeometry() {
     if (following || pendingAnchorIndex < 0 || pendingAnchorIndex >= rows.size()
-        || scrollLayingOut || inWindowUpdate || !isUserScrolling()) {
+        || scrollLayingOut || inWindowUpdate
+        || !(isUserScrolling() || userPositioned)) {
       return;
     }
     // 真布局一次 thread 拿到实测行高：只用 prefHeight 对代码块等不可靠，

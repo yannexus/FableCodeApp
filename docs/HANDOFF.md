@@ -2,18 +2,24 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-08。
+> 本文最后更新：2026-12-09。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「会话滚轮翻页：区分用户滚动与皮肤的
-  vvalue 修正，按行锚点保位」（2026-12-09）；其下是「doubao --acp 模式解析回退旧版 modes」、
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「修复滚动手势冻结内容高度后解冻失效：
+  新内容不出现、底部空白」（`eb76fee`，2026-12-09）；其下依次是「修复会话滚轮弹跳：vvalue 单一写入
+  + 锚点用节点实际位置 + 手势期间冻结内容高度」（`b75b8ee`）、「修复窗口缩窄后标题栏系统按钮被撑出窗口」
+  （`ac08084`）、「会话滚轮翻页：区分用户滚动与皮肤的 vvalue 修正，按行锚点保位」（`bc4d9cf`）、
+  「doubao --acp 模式解析回退旧版 modes」（`72ae424`）、
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
+- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 634（合计 738 项）/
+  0 失败 / 0 错误 / 5 跳过**（含 `eb76fee` 新增的 `ConversationScrollFreezeTest` 2 项；
+  `ConversationActivityTest` / `ConversationWindowingTest` 的 7 个回归已随 §2.37 修好）。
+  2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
   `ConversationWindowingTest` 3 + `FTextSelectionTest` 23 + `ConversationHistoryReplayTest` 4 +
   `StreamingIncrementalRenderTest` 6 + `ConversationActivityTest` 21 + `FMessageBodyListTest` 3 +
   `FMessageTableTest` 4 = **69 项 / 0 失败 / 0 错误**。同日全量 `mvn -o -pl app -am test`：
@@ -43,7 +49,25 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-08）
+## 2. 最近完成（2026-12-01 至 2026-12-09）
+
+### 2.37 内容增长保护误吞用户滚动（2026-12-09）
+
+- 现象（`eb76fee` 引入）：全量测试 `ConversationActivityTest` 5 项、`ConversationWindowingTest` 2 项报错；
+  测试 / 滚动条直接 `setVvalue(...)` 被当成皮肤修正吞掉，`following` 仍为 true，下一次布局又把视口贴回底部，
+  窗口化与拖选的测试前提被破坏。
+- 根因：`contentGrowNanos` 保护只看「距内容变高是否 <200ms」，没有确认这次 `vvalue` 变化是否真的保持了旧像素位置；
+  内容刚加载（旧偏移为 0）时，任何 `setVvalue(0)` 都会被误判。
+- 修复：
+  1. 新增 `lastPixelOffsetPx`：每次布局结束 / `vvalue` 变化后记录真实像素偏移（`vvalue × scrollable`）；
+  2. `keepsContentGrowOffset()` 用当前 `pixelOffset()` 与该值比较（容差 4px），只有像素位置没变才认定为皮肤比例修正；
+  3. `ConversationWindowingTest.longHistoryAtTop` 先发一次滚轮上翻再 `setVvalue(0)`，让夹具明确走用户滚动路径
+     （直接设 0 与「内容从不溢出变溢出」时皮肤的修正无法区分）；
+  4. `activityUpdateDoesNotPullReaderToBottom` 改为断言像素偏移不变——内容高度变化时 `vvalue` 比例本就会变。
+- 验证：全量 `mvn -o -pl app -am test`：**fableui 104 + app 634（合计 738 项）/ 0 失败 / 0 错误 / 5 跳过**；
+  `ConversationActivityTest` 21、`ConversationWindowingTest` 5、`ConversationScrollFreezeTest` 2、
+  `WheelScrollSmoothnessTest` 2、`WheelScrollPagingTest` 1 全绿。
+- 未覆盖：真机滚轮 / 触控板连续滚动时恰好遇到内容增长的组合；125% / 150%。
 
 ### 2.36 修复「手势期间冻结内容高度」引入的回归（2026-12-09）
 
@@ -485,7 +509,7 @@
 
 - **文件树周期刷新未真机验收**（2026-12-08）：展开 50+ 目录时 5 秒周期刷新是否还有可见卡顿；后台仍会重扫已加载目录，只是内容未变时不再重建行；本轮未复跑全量。
 
-- **会话窗口化未真机验收**（2026-12-07）：真窗口滚轮 / 拖动滚动条 / 触控板手势在 125% / 150% 缩放下的跟手程度；首次跨段跳转有一次约 30–40ms 建窗脉冲；跨消息选区已降级为「窗口内可选」（窗口重建会清空选区），需确认用户接受；`estimateHeight` 误差只影响滚动条比例，但视觉上仍可能出现滚动条长度随测量轻微变化。
+- **会话窗口化未真机验收**（2026-12-07）：真窗口滚轮 / 拖动滚动条 / 触控板手势在 125% / 150% 缩放下的跟手程度；首次跨段跳转有一次约 30–40ms 建窗脉冲；跨消息选区已降级为「窗口内可选」（窗口重建会清空选区），需确认用户接受；`estimateHeight` 误差只影响滚动条比例，但视觉上仍可能出现滚动条长度随测量轻微变化。2026-12-09 已复跑全量（738 项全绿）。
 
 - **无选区刷新优化未做帧耗时对比**（2026-12-08）：收益主要在单条超长回复的流式阶段，窗口化后单次扫描本来已限制在一个窗口；真机需确认流式文字的光标与选区跟随没有回退。
 

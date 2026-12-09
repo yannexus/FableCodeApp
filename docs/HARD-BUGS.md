@@ -1,5 +1,18 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-092 内容增长保护误吞用户滚动：窗口化 / 拖选测试前提被破坏
+
+- **类型**：滚动补偿的副作用（HB-091 第 4 条引入的回归）
+- **现象**：HB-091 上线后 `ConversationActivityTest` 5 项、`ConversationWindowingTest` 2 项报错；测试或滚动条直接 `setVvalue(...)` 后 `following` 仍为 true，下一次布局又把视口贴回底部，窗口化 / 拖选夹具拿不到「视口在顶部」的前提。
+- **根因**：`contentGrowNanos` 只按「距内容变高是否 <200ms」判断皮肤修正，没有验证这次 `vvalue` 变化是否真的保持了旧像素位置。内容刚从不溢出变成溢出时旧偏移是 0，任何 `setVvalue(0)` 都会被误判成皮肤修正。
+- **解法**：
+  1. 新增 `lastPixelOffsetPx`：每次布局结束 / `vvalue` 变化后记录 `vvalue × scrollable`；
+  2. `keepsContentGrowOffset()` 只在当前像素偏移与上一次布局后的偏移相差 ≤4px 时才认定为皮肤比例修正；
+  3. 测试夹具 `longHistoryAtTop` 先发一次滚轮上翻再 `setVvalue(0)`，明确走用户滚动路径；`activityUpdateDoesNotPullReaderToBottom` 改断言像素偏移不变。
+- **验证**：全量 `mvn -o -pl app -am test`：fableui 104 + app 634 = 738 项 / 0 失败 / 0 错误 / 5 跳过。
+- **教训**：用「时间窗」识别皮肤修正不可靠，必须用「皮肤改写 vvalue 时保持像素偏移」这个不变量来判定；测试夹具也要区分「真实用户输入」与「直接改比例」。
+- **未覆盖**：真机滚轮 / 触控板连续滚动时恰好遇到内容增长的组合；125% / 150%。
+
 ## HB-091 手势冻结内容高度后解冻失效：新内容不出现、底部贴死、Agent 状态行消失
 
 - **类型**：滚动补偿的副作用（HB-090 修复引入的回归）

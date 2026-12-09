@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-09 — 皮肤比例修正按「像素偏移是否不变」识别，不再只靠时间窗
+
+- **改了什么**：`ConversationView` 新增 `lastPixelOffsetPx`（每次布局结束 / `vvalue` 变化后记录 `vvalue × scrollable`）；`keepsContentGrowOffset()` 只有在当前像素偏移与它相差 ≤4px 时才把 `vvalue` 变化当成皮肤的比例修正。`longHistoryAtTop` 夹具先发滚轮上翻再 `setVvalue(0)`；活动行测试改为断言像素偏移不变。
+- **为什么**：`eb76fee` 只按「距内容变高 <200ms」判断，任何直接 `setVvalue`（测试、滚动条、程序化上滚）都会被吞掉，`following` 保持 true，下一次布局又贴底，窗口化 / 拖选测试前提被破坏。皮肤改写 `vvalue` 时保持的是像素偏移，这个不变量比时间窗可靠。
+- **取舍**：内容刚变高时用户若在 4px 内滚动会被当成皮肤修正（视觉上仍是贴底附近，影响可忽略）；直接 `setVvalue(0)` 与「内容从不溢出变溢出」的皮肤修正无法区分，测试夹具必须模拟真实滚轮输入。
+- **未验证**：真机滚轮 / 触控板连续滚动时恰好遇到内容增长的组合；125% / 150%。
+- **日期**：2026-12-09
+
 ## 2026-12-08 — 滚动手势期间冻结内容高度，vvalue 只由一个地方写
 
 - **改了什么**：滚轮事件到达时把 `thread` 的 min/pref/max 高度冻结在当前值，手势结束（250ms 无滚轮）解冻、重量一次并按锚点对齐；`vvalue` 只在 `scroll.layoutChildren()` 内 `super` 之后写一次；锚点位置改用节点实际 `boundsInParent`；删除 `holder.resize` 与 `afterLayout` 里的旧补偿；重建后真布局 `thread` 取实测高度。
