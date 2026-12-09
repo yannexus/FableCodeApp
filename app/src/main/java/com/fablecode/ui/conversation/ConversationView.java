@@ -208,6 +208,24 @@ public final class ConversationView extends StackPane {
   /** 窗口重建后内容高度会变，下一次布局要保留用户当前的 vvalue（像素锚点由后置对账补偿）。 */
   private boolean restoreVvalueAfterLayout;
 
+  /** 最近一次用户滚轮 / 触控板输入的时间戳（{@link System#nanoTime()}）。 */
+  private long userScrollNanos = Long.MIN_VALUE / 2;
+
+  /** 最近一次「往上翻」的时刻；皮肤在布局末尾把 vvalue 夹到底部时用它区分用户意图。 */
+  private long wheelUpNanos;
+
+  /** 距最近一次用户滚动多久内的事件仍算用户滚动。 */
+  private static final long USER_SCROLL_WINDOW_NANOS = 250_000_000L;
+
+  /** 记住位置时落点的行索引；行高被修正后按行还原，避免整段回弹。 */
+  private int pendingAnchorIndex = -1;
+
+  /** 落点相对该行顶部的偏移。 */
+  private double pendingAnchorDelta;
+
+  /** 正在按锚点校正位置，避免监听回环。 */
+  private boolean restoring;
+
   /** ScrollPane 自带布局期间禁止窗口重算，避免在布局过程中改子节点。 */
   private boolean scrollLayingOut;
 
@@ -376,6 +394,17 @@ public final class ConversationView extends StackPane {
     StackPane.setAlignment(jumpShadow, Pos.BOTTOM_RIGHT);
     StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 14, 0));
 
+    // 滚轮 / 触控板属于用户输入：记下时间戳与方向，供 vvalue 监听区分「用户滚动」与
+    // 「皮肤在布局中按比例修正 vvalue」，也用于识别「皮肤把 vvalue 夹到底部」的假回底。
+    scroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, event -> {
+      long now = System.nanoTime();
+      userScrollNanos = now;
+      if (event.getDeltaY() > 0) {
+        wheelUpNanos = now;
+      } else if (event.getDeltaY() < 0) {
+        wheelUpNanos = 0;
+      }
+    });
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> {
       boolean wasFollowing = following;
       onScroll();
@@ -542,7 +571,14 @@ public final class ConversationView extends StackPane {
     if (programmaticScroll) {
       return;
     }
-    setFollowing(atBottom());
+    setFollowing(atBottom() && !recentWheelUp());
+    // 记下用户期望的位置：窗口重建 / 行高实测后会按行锚点还原。
+    rememberOffset();
+  }
+
+  /** 刚刚（一个滚轮时间窗内）是否在往上翻。 */
+  private boolean recentWheelUp() {
+    return System.nanoTime() - wheelUpNanos < USER_SCROLL_WINDOW_NANOS;
   }
 
   /**
@@ -712,7 +748,7 @@ public final class ConversationView extends StackPane {
   private void updateJump() {
     // 位置已经到底但标记仍为 false（布局 / 程序化滚动修正过 vvalue，监听被抑制）：
     // 直接恢复跟底，避免滚动条贴底按钮却一直挂着。
-    if (!following && atBottom()) {
+    if (!following && !recentWheelUp() && atBottom()) {
       following = true;
       unread = 0;
     }
@@ -910,6 +946,11 @@ public final class ConversationView extends StackPane {
     applyStick();
     // 窗口重建后的首次布局已完成；后续布局恢复正常的像素锚点补偿。
     restoreVvalueAfterLayout = false;
+    // 布局已收尾、皮肤的比例修正也做完了，这里才按行锚点落位，避免被覆盖。
+    if (!following) {
+      restoreAnchorIfDrifted();
+      rememberOffset();
+    }
   }
 
   /** 当前列表是否需要窗口化（小列表与自定义内容全部物化）。 */
@@ -1242,6 +1283,74 @@ public final class ConversationView extends StackPane {
     double content = scroll.getContent() == null
         ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
     return scroll.getVvalue() * Math.max(0, content - viewport);
+  }
+
+  /**
+   * 当前像素滚动位置（按已布局的内容高度换算）。
+   *
+   * @return 距内容顶部的像素偏移
+   */
+  private double pixelOffset() {
+    double viewport = scroll.getViewportBounds().getHeight();
+    double content = scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
+    return scroll.getVvalue() * Math.max(0, content - viewport);
+  }
+
+  /** 记住用户当前位置：行索引 + 行内偏移，行高被修正后仍能回到同一行。 */
+  private void rememberOffset() {
+    if (following || rows.isEmpty()) {
+      pendingAnchorIndex = -1;
+      return;
+    }
+    double offset = pixelOffset();
+    double spacing = Math.max(0, thread.getSpacing());
+    double top = thread.getInsets().getTop();
+    for (int index = 0; index < rows.size(); index++) {
+      double height = heightOf(rows.get(index));
+      if (offset < top + height + spacing || index == rows.size() - 1) {
+        pendingAnchorIndex = index;
+        pendingAnchorDelta = Math.max(0, offset - top);
+        return;
+      }
+      top += height + spacing;
+    }
+    pendingAnchorIndex = -1;
+  }
+
+  /** 按行锚点把视口放回用户滚动到的位置；皮肤在布局末尾改写 vvalue 后靠这里兜底。 */
+  private void restoreAnchorIfDrifted() {
+    if (following || restoring || pendingAnchorIndex < 0 || pendingAnchorIndex >= rows.size()) {
+      return;
+    }
+    // 只兜底「刚刚滚轮」的那一帧：程序化跳转、直接设 vvalue 的场景不能被拉走。
+    if (System.nanoTime() - userScrollNanos >= USER_SCROLL_WINDOW_NANOS) {
+      return;
+    }
+    double viewport = scroll.getViewportBounds().getHeight();
+    double content = scroll.getContent() == null
+        ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
+    double scrollable = content - viewport;
+    if (scrollable <= 1) {
+      return;
+    }
+    double target = Math.max(0, Math.min(scrollable, topOf(pendingAnchorIndex) + pendingAnchorDelta));
+    if (Math.abs(scroll.getVvalue() * scrollable - target) <= 2) {
+      return;
+    }
+    restoring = true;
+    try {
+      scroll.setVvalue(Math.max(0, Math.min(1, target / scrollable)));
+    } catch (RuntimeException ignored) {
+      // 窗口关闭或尚未布局时忽略。
+    } finally {
+      restoring = false;
+    }
+  }
+
+  /** 测试用：模拟布局后脉冲回调（真实运行由 Scene 的 post-layout 监听触发）。 */
+  void runAfterLayoutForTest() {
+    afterLayout();
   }
 
   /** 某一行顶部的模型坐标。 */

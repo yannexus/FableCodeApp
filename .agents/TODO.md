@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-08 · 会话滚轮翻页被布局还原吞掉
+
+- [x] `ConversationView` 挂 `ScrollEvent` 过滤器记「用户滚动 / 往上翻」时间戳，下翻立即清空「往上翻」语义。
+- [x] `afterLayout` 在「刚滚过轮」的那一帧按「行索引 + 行内偏移」校正 `vvalue`；程序化跳转 / 直接设 `vvalue` 不干预。
+- [x] `onScroll` / `updateJump` 的「贴底即恢复跟底」在刚上翻的时间窗内跳过，避免皮肤把 `vvalue` 夹到底部时被当成用户回底。
+- [x] 测试：`WheelScrollPagingTest`（每格不得重新贴底、不得连续两格无位移、15 格净位移 > 600px、下滚回底恢复跟底）；`ConversationActivityTest` 21 + `ConversationWindowingTest` 5 全绿；`app` 模块 629 项仅剩 2 项 HEAD 上同样失败的剪贴板用例。
+- [ ] 真机走查：长历史滚轮 / 触控板 / 拖动滚动条的手感；行高估计误差大时的零散格位移。
+- [x] 已提交（2026-12-09，本轮 HEAD）；未推送。
+
 ## 2026-12-08 · doubao --acp 权限列表为空（模式解析回退）
 
 - [x] `AcpModeState.parse`：`configOptions` 里有 `category=mode` / `id=mode` 的 select 时以它为准；一个都没有时不再直接返回空，回退解析旧版 `modes.availableModes` + `currentModeId`（`configId` 为空，切换走 `session/set_mode`）。

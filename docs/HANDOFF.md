@@ -6,10 +6,11 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「doubao --acp 模式解析回退旧版 modes」
-  （2026-12-08）；其下是「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「会话滚轮翻页：区分用户滚动与皮肤的
+  vvalue 修正，按行锚点保位」（2026-12-09）；其下是「doubao --acp 模式解析回退旧版 modes」、
+  「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
-  再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
+  再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
@@ -43,6 +44,25 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-08）
+
+### 2.33 会话滚轮翻页被布局还原吞掉（2026-12-08）
+
+- 现象：长历史会话里连续上翻十几格，视口只挪动不到一格，表现为「有时候翻页没反应」。
+- 取证：离屏探针（300 条消息、视口 478px）逐格发 `ScrollEvent` 并跑「布局 + 布局后回调」；
+  HEAD 上 15 格上滚合计只移动 **463px**（约一格），修后 **2250px**，逐格视觉位移稳定 53px。
+- 根因：皮肤在每次布局末尾按内容总高改写 `vvalue`（窗口物化 / 行高实测都会改高度），
+  随后 `layoutChildren` 的「重建后恢复 vvalue」把用户刚滚出来的位置还原回旧值；
+  另外皮肤把 `vvalue` 夹到底部时，`onScroll` 会把它当成「用户回到底部」重新贴底。
+- 修复：
+  1. 滚轮 / 触控板加事件过滤器，记下时间戳与方向（`userScrollNanos` / `wheelUpNanos`）；
+  2. 复刻 HEAD 的比例还原之外，在 `afterLayout`（Scene post-layout 回调）按「行索引 + 行内偏移」
+     校正一次位置，仅限刚发生滚轮的那一帧，避免程序化跳转被拉走；
+  3. `onScroll` / `updateJump` 的「贴底即恢复跟底」在刚上翻的时间窗内不生效，
+     下翻或点「回到最新」立即恢复。
+- 验证：新增 `WheelScrollPagingTest`（每格后不得重新贴底、不得连续两格无位移、15 格净位移 > 600px、
+  下滚回底恢复跟底）；`ConversationActivityTest` 21 项、`ConversationWindowingTest` 5 项全绿；
+  整个 `app` 模块 629 项仅剩 2 项与本次无关的剪贴板用例失败（HEAD 上同样失败）。
+- 未覆盖：真机长历史的手感（滚轮 / 触控板 / 拖动滚动条）；行高估计误差较大时仍有零散格位移偏大。
 
 ### 2.32 doubao --acp 权限列表为空（模式解析回退，2026-12-08）
 

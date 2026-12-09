@@ -4,6 +4,14 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-08 — 会话滚轮翻页按「行锚点」落位，皮肤夹到底部不算用户回底
+
+- **改了什么**：`ConversationView` 给 `scroll` 加 `ScrollEvent` 过滤器记「用户滚动 / 往上翻」时间戳；`afterLayout` 只在「刚滚过轮」的那一帧按 `pendingAnchorIndex + pendingAnchorDelta` 校正 `vvalue`；`onScroll` / `updateJump` 的「贴底即恢复跟底」在刚上翻的时间窗内跳过，下翻清空该状态。原先 `restoreVvalueAfterLayout` 的比例还原保留不动。
+- **为什么**：`ScrollPaneSkin` 每次布局末尾按内容总高改写 `vvalue`，会话窗口物化与行高实测又不断改总高；比例还原把用户刚滚出来的位置拉回去，长历史上翻 15 格只挪动 463px（约一格）。皮肤把 `vvalue` 夹到底部时，`onScroll` 还会把它当成「用户回到底部」重新贴底。
+- **取舍**：位置校正只覆盖滚轮帧，程序化跳转 / 直接设 `vvalue` 不被干预（`ConversationActivityTest` 依赖这一点）；不引入全局禁用皮肤修正，避免影响其它面板的滚动。
+- **未验证**：真机长历史手感（滚轮 / 触控板 / 拖动滚动条）；行高估计误差大时仍有零散格位移偏大。
+- **日期**：2026-12-08
+
 ## 2026-12-08 · 修复拖选抖动 / 向上跨页选区丢内容（`selectionPinBlock` 只增不减）
 
 - **改了什么**：删除 `ConversationView` 里基于 `contiguousBlock` 的钉住块。`selectionPinBlock` 改为「选区存在期间已物化行的并集，只增不减」，超过 200 行才放弃并退回窗口内可选；`rebuildChildren` 只在目标窗口真的回收已物化行时清选区；松手后钉住继续有效。`FTextSelection` 增加场景级 `MOUSE_RELEASED` 过滤器，松开事件没落到消息列节点时也能结束拖选并停表。
