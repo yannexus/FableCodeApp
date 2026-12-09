@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-09 — 修复滚动冻结引入的内容不出现 / 底部空白
+
+- [x] `PauseTransition`（300ms）在滚轮停止后主动解冻内容高度，不再只依赖 `afterLayout` 的布局脉冲。
+- [x] `setItems` / 空态 / 自定义内容 / 恢复历史时显式 `releaseContentHeightFreeze()`，避免旧高度残留到新会话。
+- [x] 解冻时 `maxHeight` 恢复 `USE_PREF_SIZE`，消息列不被拉满视口。
+- [x] 内容刚变高 200ms 内，皮肤的比例修正不再被当成「用户离开底部」。
+- [x] 测试：新增 `ConversationScrollFreezeTest` 2 项；会话 / 流式相关 8 个测试类全绿。
+- [ ] 真机走查：上滚后立刻让 Agent 继续输出的组合；125% / 150%。
+
 ## 2026-12-08 — 滚轮上翻偶发短暂跳动
 
 - [x] `estimateHeight` 按实测行高校准（单行 ≈39px、12 段长消息 ≈215px），把物化瞬间的内容总高突变压到十几像素。

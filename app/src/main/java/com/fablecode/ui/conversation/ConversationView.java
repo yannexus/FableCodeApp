@@ -20,7 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.util.Duration;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -94,16 +96,22 @@ public final class ConversationView extends StackPane {
       scrollLayingOut = true;
       try {
         super.layoutChildren();
+        debug("layout before following={0} v={1} anchor={2} restore={3}",
+            following, getVvalue(), pendingAnchorIndex, restoreVvalueAfterLayout);
         if (following) {
           setVvalue(getVmax());
-        } else if (pendingAnchorIndex >= 0) {
-          // 在布局内量完就用锚点落位：Scene 的布局循环会在同一帧再跑一次，
-          // 避免「先按比例挪一帧、下一帧再纠正」的弹跳。
+        } else if (pendingAnchorIndex >= 0 && isUserScrolling()) {
+          // 只校正「刚发生滚轮 / 触控板滚动」的帧：程序化跳转、拖动滚动条直接设
+          // vvalue 的场景必须保留调用方给的比例，不能被行锚点重新换算。
           measureMaterialized();
           applyAnchorOffset();
         } else if (restoreVvalueAfterLayout) {
           setVvalue(keep);
         }
+        debug("layout after following={0} v={1} content={2} viewport={3}",
+            following, getVvalue(),
+            getContent() == null ? -1 : getContent().getBoundsInLocal().getHeight(),
+            getViewportBounds().getHeight());
       } finally {
         scrollLayingOut = false;
         programmaticScroll = previous;
@@ -207,6 +215,17 @@ public final class ConversationView extends StackPane {
   /** 距最近一次用户滚动多久内的事件仍算用户滚动。 */
   private static final long USER_SCROLL_WINDOW_NANOS = 250_000_000L;
 
+  /**
+   * 内容高度刚变化后多久内，皮肤对 vvalue 的比例修正不算用户上滚。
+   *
+   * <p>{@code ScrollPaneSkin} 在内容变高时会按旧像素位置改写 vvalue（1 → 0.97），
+   * 此时内容仍在底部；不能把它当成用户离开底部，否则跟底会被永久打断。</p>
+   */
+  private static final long CONTENT_GROW_GUARD_NANOS = 200_000_000L;
+
+  /** 最近一次消息列高度变化的时刻。 */
+  private long contentGrowNanos = Long.MIN_VALUE / 2;
+
   /** 记住位置时落点的行索引；行高被修正后按行还原，避免整段回弹。 */
   private int pendingAnchorIndex = -1;
 
@@ -218,6 +237,23 @@ public final class ConversationView extends StackPane {
 
   /** 手势期间冻结的内容高度；<0 表示未冻结。 */
   private double frozenContentHeight = -1;
+
+  /**
+   * 滚轮停止后的解冻定时器。
+   *
+   * <p>不能只依赖布局脉冲：用户上滚后 Agent 可能马上停止输出，场景不再有下一帧，
+   * 内容高度会一直冻结在旧值，新消息和活动行都落在滚动范围之外（2026-12-09 回归）。</p>
+   */
+  private final PauseTransition scrollSettleDelay =
+      new PauseTransition(Duration.millis(USER_SCROLL_WINDOW_NANOS / 1_000_000L + 50));
+
+  private static final boolean SCROLL_DEBUG = Boolean.getBoolean("fablecode.scroll.debug");
+
+  private static void debug(String message, Object... args) {
+    if (SCROLL_DEBUG) {
+      System.out.println("[scroll] " + java.text.MessageFormat.format(message, args));
+    }
+  }
 
   /** ScrollPane 自带布局期间禁止窗口重算，避免在布局过程中改子节点。 */
   private boolean scrollLayingOut;
@@ -389,11 +425,14 @@ public final class ConversationView extends StackPane {
 
     // 滚轮 / 触控板属于用户输入：记下时间戳与方向，供 vvalue 监听区分「用户滚动」与
     // 「皮肤在布局中按比例修正 vvalue」，也用于识别「皮肤把 vvalue 夹到底部」的假回底。
+    scrollSettleDelay.setOnFinished(event -> releaseContentHeightIfIdle());
     scroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, event -> {
       long now = System.nanoTime();
       userScrollNanos = now;
+      // 每次滚轮都重置停止计时；松手后即使没有后续布局脉冲也要解冻。
+      scrollSettleDelay.playFromStart();
       if (event.getDeltaY() > 0) {
-      freezeContentHeight();
+        freezeContentHeight();
         wheelUpNanos = now;
       } else if (event.getDeltaY() < 0) {
         wheelUpNanos = 0;
@@ -401,6 +440,8 @@ public final class ConversationView extends StackPane {
     });
     scroll.vvalueProperty().addListener((obs, oldValue, value) -> {
       boolean wasFollowing = following;
+      debug("vvalue {0} -> {1} programmatic={2} following={3}", oldValue, value,
+          programmaticScroll, following);
       onScroll();
       // 用户拖动 / 程序化跳转后重新计算窗口；跟底时的程序化滚动不改窗口
       // （新内容已在末尾物化），避免在 ScrollPane 布局过程中改子节点。
@@ -411,7 +452,9 @@ public final class ConversationView extends StackPane {
       }
     });
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
+      debug("holder height {0} -> {1} following={2}", oldValue.getHeight(), value.getHeight(), following);
       if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
+        contentGrowNanos = System.nanoTime();
         scrollToBottom();
       }
     });
@@ -564,9 +607,23 @@ public final class ConversationView extends StackPane {
     if (programmaticScroll) {
       return;
     }
-    setFollowing(atBottom() && !recentWheelUp());
+    boolean bottom = atBottom();
+    debug("onScroll bottom={0} wheelUp={1} content={2} v={3}", bottom, recentWheelUp(),
+        scroll.getContent().getBoundsInLocal().getHeight(), scroll.getVvalue());
+    if (following && !recentWheelUp()
+        && System.nanoTime() - contentGrowNanos < CONTENT_GROW_GUARD_NANOS) {
+      // 内容刚变高，皮肤把 vvalue 从 1 改成 0.97 只是保持旧像素位置；用户没有离开底部。
+      debug("onScroll ignored: content grow correction");
+      return;
+    }
+    setFollowing(bottom && !recentWheelUp());
     // 记下用户期望的位置：窗口重建 / 行高实测后会按行锚点还原。
     rememberOffset();
+  }
+
+  /** 是否处于滚轮 / 触控板手势的时间窗内（拖动滚动条不算）。 */
+  private boolean isUserScrolling() {
+    return System.nanoTime() - userScrollNanos < USER_SCROLL_WINDOW_NANOS;
   }
 
   /** 刚刚（一个滚轮时间窗内）是否在往上翻。 */
@@ -695,11 +752,15 @@ public final class ConversationView extends StackPane {
     }
     stickRequested = false;
     if (!following || progressiveRender) {
+      debug("applyStick skipped following={0} progressive={1}", following, progressiveRender);
       return;
     }
     programmaticScroll = true;
     try {
+      debug("applyStick before v={0} content={1}", scroll.getVvalue(),
+          scroll.getContent().getBoundsInLocal().getHeight());
       scroll.setVvalue(scroll.getVmax());
+      debug("applyStick after v={0}", scroll.getVvalue());
     } catch (RuntimeException ignored) {
       // 内容尚未布局或窗口关闭时忽略。
     } finally {
@@ -807,6 +868,8 @@ public final class ConversationView extends StackPane {
     approvalNode = null;
     questionNode = null;
     showingEmpty = true;
+    // 空态前若刚做过滚轮手势，先把冻结的像素高度清掉，再按空态拉满视口。
+    releaseContentHeightFreeze();
     // 原型 .empty 是 flex:1 + justify-content:center：空态要把消息区撑满再居中，
     // 只塞进 thread 会贴在顶部（滚动态内容高度 = 内容 pref）。
     thread.setAlignment(Pos.CENTER);
@@ -843,6 +906,7 @@ public final class ConversationView extends StackPane {
       questionNode = null;
       showingEmpty = false;
     }
+    releaseContentHeightFreeze();
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
     thread.setMaxHeight(Region.USE_PREF_SIZE);
@@ -932,6 +996,8 @@ public final class ConversationView extends StackPane {
    * 布局结束后的对账：先按真实高度更新缓存并补偿滚动锚点，再修正窗口与置底。
    */
   private void afterLayout() {
+    // 布局脉冲到来时也补一次解冻：定时器与脉冲谁先到都可以，重复调用无副作用。
+    releaseContentHeightIfIdle();
     if (!progressiveRender && !threadDetached && !showingEmpty) {
       refreshWindow(false);
     }
@@ -984,7 +1050,7 @@ public final class ConversationView extends StackPane {
    */
   private void settleWindowGeometry() {
     if (following || pendingAnchorIndex < 0 || pendingAnchorIndex >= rows.size()
-        || scrollLayingOut || inWindowUpdate) {
+        || scrollLayingOut || inWindowUpdate || !isUserScrolling()) {
       return;
     }
     // 真布局一次 thread 拿到实测行高：只用 prefHeight 对代码块等不可靠，
@@ -1334,10 +1400,7 @@ public final class ConversationView extends StackPane {
     if (System.nanoTime() - userScrollNanos < USER_SCROLL_WINDOW_NANOS) {
       return;
     }
-    frozenContentHeight = -1;
-    thread.setMinHeight(Region.USE_COMPUTED_SIZE);
-    thread.setPrefHeight(Region.USE_COMPUTED_SIZE);
-    thread.setMaxHeight(Region.USE_COMPUTED_SIZE);
+    releaseContentHeightFreeze();
     thread.applyCss();
     if (thread.getWidth() > 0) {
       thread.resize(thread.getWidth(), thread.prefHeight(thread.getWidth()));
@@ -1345,6 +1408,30 @@ public final class ConversationView extends StackPane {
     }
     measureMaterialized();
     applyAnchorOffset();
+  }
+
+  /**
+   * 取消内容高度冻结并恢复按内容测量；不重排、不调整视口。
+   *
+   * <p>内容整体替换（切会话 / 空态 / 自定义节点）时必须调用：否则 min/pref/max 仍停在
+   * 上一次手势冻结的像素值，新会话的消息与活动行会全部落在滚动范围之外。</p>
+   */
+  private void releaseContentHeightFreeze() {
+    if (frozenContentHeight < 0) {
+      return;
+    }
+    frozenContentHeight = -1;
+    scrollSettleDelay.stop();
+    thread.setMinHeight(Region.USE_COMPUTED_SIZE);
+    thread.setPrefHeight(Region.USE_COMPUTED_SIZE);
+    // 正常消息列的上限是 USE_PREF_SIZE（见 setItems / leaveEmptyState）；
+    // 不能恢复成 USE_COMPUTED_SIZE，否则空态或宿主可能把消息列拉到视口高度。
+    thread.setMaxHeight(Region.USE_PREF_SIZE);
+  }
+
+  /** 当前是否处于滚轮手势的内容高度冻结（回归验证用）。 */
+  boolean isContentHeightFrozen() {
+    return frozenContentHeight >= 0;
   }
 
   /** 记住用户当前位置：行索引 + 行内偏移，行高被修正后仍能回到同一行。 */
@@ -1564,6 +1651,8 @@ public final class ConversationView extends StackPane {
     materialized.clear();
     allMaterialized = false;
     virtualizationEnabled = true;
+    // 切会话 / 恢复历史时不能继承上一段手势的冻结高度。
+    releaseContentHeightFreeze();
     // 有消息时按内容高度滚动，不再拉满视口
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
@@ -1616,6 +1705,7 @@ public final class ConversationView extends StackPane {
     materialized.clear();
     allMaterialized = false;
     virtualizationEnabled = true;
+    releaseContentHeightFreeze();
     scroll.setFitToHeight(false);
     thread.setAlignment(Pos.TOP_LEFT);
     thread.setMaxHeight(Region.USE_PREF_SIZE);
@@ -1760,6 +1850,7 @@ public final class ConversationView extends StackPane {
     allMaterialized = false;
     // 调用方自带节点不参与窗口化：无法按模型重建，必须始终保留。
     virtualizationEnabled = false;
+    releaseContentHeightFreeze();
     approvalNode = null;
     questionNode = null;
     attachThread();

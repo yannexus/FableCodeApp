@@ -45,6 +45,23 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-08）
 
+### 2.36 修复「手势期间冻结内容高度」引入的回归（2026-12-09）
+
+- 现象（上一版 2.35 引入）：会话仍在继续，但新内容不出现、底部贴死、Agent 状态行不显示；
+  进行中的会话底部出现空白；切换会话后旧会话的高度还残留。
+- 根因：`freezeContentHeight()` 把 `thread` 的 min/pref/max 钉死，而解冻只在 `afterLayout` 里做；
+  用户上滚后 Agent 立刻停止输出时场景没有下一帧，冻结永远不解除，新消息与活动行都落在滚动范围之外。
+- 修复：
+  1. 新增 `PauseTransition` 停止计时器，滚轮停止 300ms 后主动解冻（不依赖布局脉冲）；
+  2. `afterLayout` 也补一次解冻，定时器与脉冲谁先到都行；
+  3. `setItems` / 空态 / 自定义内容 / 恢复历史时显式 `releaseContentHeightFreeze()`，不把旧高度带到新会话；
+  4. 解冻时 `maxHeight` 恢复为 `USE_PREF_SIZE`（不是 `USE_COMPUTED_SIZE`），避免消息列被拉满视口；
+  5. 内容刚变高 200ms 内，皮肤的比例修正不再被当成「用户离开底部」，跟底不会被打断。
+- 验证：新增 `ConversationScrollFreezeTest`（2 项：无后续脉冲也能解冻且活动行在消息列内；替换内容清空冻结）；
+  `WheelScrollSmoothnessTest` / `WheelScrollPagingTest` / `ConversationActivityTest` / `ConversationWindowingTest` /
+  `ConversationHistoryReplayTest` / `StreamingIncrementalRenderTest` / `FTextSelectionTest` 全绿。
+- 未覆盖：真机长会话连续上滚后立刻让 Agent 继续输出的组合；125%/150% 缩放。
+
 ### 2.35 滚轮上翻偶发弹跳（2026-12-08）
 
 - 现象：长会话滚轮上翻，偶尔整段内容跳一下（几十到几百像素），随即回位。
