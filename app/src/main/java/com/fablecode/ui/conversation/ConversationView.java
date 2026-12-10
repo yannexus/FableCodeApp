@@ -1731,16 +1731,17 @@ public final class ConversationView extends StackPane {
     if (Math.abs(aboveDelta) < 0.5) {
       return;
     }
-    // 占位块此刻的高度 = 模型高度 - 已消化差额，先把模型高度还原出来再重新结算。
-    double model = above.getPrefHeight() + aboveCompensation;
-    aboveCompensation += aboveDelta;
-    double height = model - aboveCompensation;
-    if (height < 0) {
-      // 差额把这块占位吃穿：扣到 0 为止，剩下的只能让上方真实变矮。
-      aboveCompensation = model;
-      height = 0;
+    // 只按「这一趟新测出来的差额」扣当前占位块，不去重建模型高度：占位块的真实高度未必等于
+    // 模型高度之和（子节点 min 尺寸、内边距都会让它偏离），拿 pref + compensation 反推模型
+    // 会在偏离时每趟算回同一条差额，内容高度来回翻 = 连续抖动（2026-12-10 真机日志）。
+    double wanted = above.getPrefHeight() - aboveDelta;
+    double absorbed = above.getPrefHeight() - Math.max(0, wanted);
+    if (Math.abs(absorbed) < 0.01) {
+      return;
     }
-    setGapHeight(above, height);
+    // 差额把这块占位吃穿时只能扣到 0：剩下的让上方真实变矮，账本也按实际吃下的记。
+    aboveCompensation += absorbed;
+    setGapHeight(above, Math.max(0, wanted));
     thread.layout();
     if (scrollTraceOn()) {
       debug("reconcile rows={0} aboveDelta={1} comp={2} topRow={3} content={4} model={5}",
