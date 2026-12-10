@@ -1710,13 +1710,13 @@ public final class ConversationView extends StackPane {
     measureMaterialized();
     // 跟底 / 未溢出：位置由 vmax 与真实几何决定，这份账没有意义。
     if (before.isEmpty() || following || !overflowing()) {
-      aboveCompensation = 0;
+      resetAboveLedger();
       return;
     }
     Region above = gapAboveViewport();
     if (above == null) {
       // 滚到顶部 / 全部物化：上方没有占位块可兑换，位置由跟底与显式跳转决定。
-      aboveCompensation = 0;
+      resetAboveLedger();
       return;
     }
     int viewportTopRow = rowIndexAt(pixelOffset());
@@ -1760,6 +1760,29 @@ public final class ConversationView extends StackPane {
       }
     }
     return row.node;
+  }
+
+  /**
+   * 清零「上方差额」账本，<b>并且把占位块还原到模型高度</b>。
+   *
+   * <p>账本记的是「上方占位块比模型矮多少」。只清账本不动占位块，内容总高就和模型差着一截；
+   * 下一次重建按模型重算占位块，内容高度当场跳一截，紧接着又被结算补回来——真机日志里的
+   * 437px「跳一下再回来」（2026-12-10）。两者必须同时归零。</p>
+   */
+  private void resetAboveLedger() {
+    if (Math.abs(aboveCompensation) < 0.01) {
+      return;
+    }
+    Region above = gapAboveViewport();
+    if (above != null) {
+      setGapHeight(above, above.getPrefHeight() + aboveCompensation);
+      thread.layout();
+    }
+    if (scrollTraceOn()) {
+      debug("above ledger reset comp={0} gap={1}", aboveCompensation,
+          above == null ? -1 : above.getPrefHeight());
+    }
+    aboveCompensation = 0;
   }
 
   /** 回收窗口外的行节点，保留已测高度与模型。 */
