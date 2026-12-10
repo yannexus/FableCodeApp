@@ -12,6 +12,8 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
@@ -619,7 +621,7 @@ class ConversationActivityTest {
       ConversationView view = ref.get();
       javafx.scene.control.ScrollPane scroll =
           (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
-      scroll.setVvalue(0.25);
+      userScrollTo(scroll, 0.25);
       double before = offsetPx(scroll);
       view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_CANCELLING), true);
       view.applyCss();
@@ -636,6 +638,24 @@ class ConversationActivityTest {
     double content = scroll.getContent() == null
         ? 0 : scroll.getContent().getBoundsInLocal().getHeight();
     return scroll.getVvalue() * Math.max(0, content - viewport);
+  }
+
+  /**
+   * 模拟真实用户拖动滚动条到指定比例：按下纵向滚动条 → 改 vvalue → 松开。
+   * 视图只把「真实用户输入」引起的 vvalue 变化当作翻页意图；裸 setVvalue 会被当成
+   * 皮肤的比例修正而忽略，因此测试必须带上滚动条按下事件。
+   */
+  private static void userScrollTo(javafx.scene.control.ScrollPane scroll, double v) {
+    Node vsb = scroll.lookup(".scroll-bar:vertical");
+    if (vsb != null) {
+      vsb.fireEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 5, 5, 5, 5, MouseButton.PRIMARY, 1,
+          false, false, false, false, true, false, false, false, false, true, null));
+    }
+    scroll.setVvalue(v);
+    if (vsb != null) {
+      vsb.fireEvent(new MouseEvent(MouseEvent.MOUSE_RELEASED, 5, 5, 5, 5, MouseButton.PRIMARY, 1,
+          false, false, false, false, true, false, false, false, false, true, null));
+    }
   }
 
   /** 滚动条已经贴底（只剩亚像素缝隙）时不误显示 Jump to latest。 */
@@ -662,7 +682,7 @@ class ConversationActivityTest {
       ConversationView view = ref.get();
       javafx.scene.control.ScrollPane scroll =
           (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
-      scroll.setVvalue(0.25);
+      userScrollTo(scroll, 0.25);
       assertTrue(view.lookup(".fx-jump-latest").isVisible());
 
       double scrollable = scroll.getContent().getBoundsInLocal().getHeight()
@@ -670,7 +690,7 @@ class ConversationActivityTest {
       // 长会话里 1/1000 的 vvalue 能对应二三十像素；这里只留 0.5px，
       // 视觉上滚动条已经贴底，按钮必须保持隐藏。
       assertTrue(scrollable > 1000, "fixture should overflow enough for a ratio gap");
-      scroll.setVvalue(1 - 0.5 / scrollable);
+      userScrollTo(scroll, 1 - 0.5 / scrollable);
       view.applyCss();
       view.layout();
       assertFalse(view.lookup(".fx-jump-latest").isVisible());
@@ -705,7 +725,7 @@ class ConversationActivityTest {
       ConversationView view = ref.get();
       javafx.scene.control.ScrollPane scroll =
           (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
-      scroll.setVvalue(0.25);
+      userScrollTo(scroll, 0.25);
       view.applyCss();
       view.layout();
       javafx.scene.Node jump = view.lookup(".fx-jump-latest");
@@ -751,7 +771,7 @@ class ConversationActivityTest {
       var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
       view.scrollToLatest();
       // 在第一帧回调之前上滚并接收一条新消息。
-      scroll.setVvalue(0.25);
+      userScrollTo(scroll, 0.25);
       view.appendItem(ChatMessage.agent("Unread", ""));
     });
     fx(() -> {
@@ -763,7 +783,7 @@ class ConversationActivityTest {
       assertEquals(I18n.get(I18nKeys.CONVERSATION_JUMP_LATEST_COUNT, 1), jump.getAccessibleText());
       view.scrollToLatest();
       // 此回调排在第一帧后、补帧前，模拟两帧之间上滚。
-      Platform.runLater(() -> scroll.setVvalue(0.35));
+      Platform.runLater(() -> userScrollTo(scroll, 0.35));
     });
     fx(() -> { });
     fx(() -> {
@@ -830,7 +850,7 @@ class ConversationActivityTest {
       ConversationView view = ref.get();
       var scroll = (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
       assertEquals(1, scroll.getVvalue(), 0.001);
-      scroll.setVvalue(0.2);
+      userScrollTo(scroll, 0.2);
       view.appendStreamingChunk("\n\nMore text".repeat(20));
       view.getScene().getRoot().layout();
     });

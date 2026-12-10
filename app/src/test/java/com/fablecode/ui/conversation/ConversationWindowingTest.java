@@ -360,6 +360,11 @@ class ConversationWindowingTest {
         fx(() -> {
             ConversationView view = reference.get();
             ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            // 真实拖动滚动条 = 按住滑块再移动：按下事件让视图识别「这是用户输入」，
+            // 期间的 setVvalue 才会被当作用户翻页（而不是皮肤的比例修正）。
+            Node vsb = scroll.lookup(".scroll-bar:vertical");
+            assertNotNull(vsb, "应能找到纵向滚动条");
+            vsb.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, 5, 5));
             for (int step = 0; step <= 20; step++) {
                 double v = 0.2 + step * 0.03;
                 scroll.setVvalue(v);
@@ -373,6 +378,7 @@ class ConversationWindowingTest {
                 assertEquals("none", gapsInViewport(view, scroll),
                     "拖动滚动条到 v=" + v + " 时视口出现空白占位块");
             }
+            vsb.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, 5, 5));
         });
     }
 

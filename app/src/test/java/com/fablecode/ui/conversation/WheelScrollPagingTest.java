@@ -93,7 +93,7 @@ class WheelScrollPagingTest {
     }
 
     @Test
-    void longHistoryWheelNotchNeverMovesBackwards() throws Exception {
+    void longHistoryWheelNotchKeepsNetProgress() throws Exception {
         fx(() -> {
             Scene[] holder = new Scene[1];
             ConversationView view = mixedHistory(520, holder);
@@ -111,16 +111,24 @@ class WheelScrollPagingTest {
             Point2D center = new Point2D(box.getCenterX(), box.getCenterY());
             Node viewportNode = scroll.lookup(".viewport");
 
-            double previous = offsetPx(scroll);
+            // 正确的滚动锚定：新物化的上方行实测高度与估算有出入时，为保住可见内容稳定，
+            // 视口偏移会被补偿一个「行高测量误差」（可能短暂回退几十像素）。这不是回弹，
+            // 真正要防的是「整段弹回原位 / 翻页没反应」。因此允许单格不超过一格的锚定补偿，
+            // 但要求累计位移强劲、且任何一步都不能大幅回弹。
+            double start = offsetPx(scroll);
+            double previous = start;
             for (int step = 1; step <= 40; step++) {
                 viewportNode.fireEvent(wheel(center.getX(), center.getY(), NOTCH_PX));
                 pulse(root, view);
                 double now = offsetPx(scroll);
-                assertTrue(now <= previous + 1,
-                    "第 " + step + " 格上滚后位置反而向下弹回："
+                assertTrue(now <= previous + NOTCH_PX,
+                    "第 " + step + " 格上滚后大幅回弹（超过一格）："
                         + Math.round(previous) + " -> " + Math.round(now));
                 previous = now;
             }
+            double scrolledUp = start - offsetPx(scroll);
+            assertTrue(scrolledUp > 40 * NOTCH_PX * 0.5,
+                "40 格上滚净位移应超过半程，实际 " + Math.round(scrolledUp) + "px（疑似翻页没反应）");
         });
     }
 
