@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-10 — 长会话滚轮翻页弹跳：失效锚点三道闸（HB-093）
+
+- [x] 根因：`refreshWindow()` 换子节点后，`rememberOffset()` 记的行索引仍是旧几何；`applyAnchorOffset()` 按新 `rowTop(index)` 写 `vvalue`，把刚滚出的一格反向拽回，皮肤二次换算放大成整段跳页。
+- [x] `ConversationView.applyAnchorOffset()`：目标与当前像素偏离 >1500px 直接清空锚点；同一锚点行相邻两帧顶部跳变 >64px 且像素几乎没动判旧几何；滚轮手势中最多允许 64px 逆向修正。
+- [x] 回归：`WheelScrollPagingTest.longHistoryWheelNotchNeverMovesBackwards`（520 条混合高度历史连续 40 格上滚不反向）；未修复代码第 2 格即失败（49,393 -> 49,420）。
+- [x] 真实快照：`2c451c2f-987c-4f22-ab1e-9350debfd945`（520 条）连续 50 格上滚，偏移全部单调向前，多数为 -53px，无反向。
+- [x] 全量：fableui 104 + app 641 = 745 项 / 0 失败 / 6 跳过；便携包已重新生成到 `dist\FableCode`。
+- [ ] 真机走查：长会话滚轮 / 触控板连续上翻、125% / 150% 缩放下的手感。
+
 ## 2026-12-09 — 滚动空白：删除手势冻结 + 占位块高度同步（HB-093）
 
 - [x] 日志实锤一：`content=752 viewport=752 model=99,766` 时上滚，`freezeContentHeight()` 把 752 冻结成整段历史的高度，滚动范围错到天外。

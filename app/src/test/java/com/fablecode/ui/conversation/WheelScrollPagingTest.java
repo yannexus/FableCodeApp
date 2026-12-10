@@ -93,6 +93,66 @@ class WheelScrollPagingTest {
     }
 
     @Test
+    void longHistoryWheelNotchNeverMovesBackwards() throws Exception {
+        fx(() -> {
+            Scene[] holder = new Scene[1];
+            ConversationView view = mixedHistory(520, holder);
+            StackPane root = (StackPane) holder[0].getRoot();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            for (int index = 0; index < 4; index++) {
+                pulse(root, view);
+            }
+            scroll.setVvalue(1);
+            for (int index = 0; index < 3; index++) {
+                pulse(root, view);
+            }
+            Bounds box = scroll.localToScene(
+                new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+            Point2D center = new Point2D(box.getCenterX(), box.getCenterY());
+            Node viewportNode = scroll.lookup(".viewport");
+
+            double previous = offsetPx(scroll);
+            for (int step = 1; step <= 40; step++) {
+                viewportNode.fireEvent(wheel(center.getX(), center.getY(), NOTCH_PX));
+                pulse(root, view);
+                double now = offsetPx(scroll);
+                assertTrue(now <= previous + 1,
+                    "第 " + step + " 格上滚后位置反而向下弹回："
+                        + Math.round(previous) + " -> " + Math.round(now));
+                previous = now;
+            }
+        });
+    }
+
+    /** 高度差异极大的长历史：固定模式下长短段交替，复现占位块估值与实测高度差。 */
+    private static ConversationView mixedHistory(int count, Scene[] sceneHolder) {
+        ConversationView view = new ConversationView();
+        StackPane root = new StackPane(view);
+        sceneHolder[0] = new Scene(root, 760, 480);
+        List<ConversationItem> items = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            int pattern = (index * index + 13 * index + 7) % 31;
+            String body;
+            if (index % 13 == 0) {
+                body = String.join("\n\n", java.util.Collections.nCopies(
+                    2 + pattern, "section " + index + " " + "word ".repeat(30)));
+            } else if (index % 7 == 0) {
+                body = "```java\n" + "System.out.println(\"line " + index + "\");\n"
+                    .repeat(3 + pattern % 12) + "```";
+            } else if (index % 5 == 0) {
+                body = "## heading " + index + "\n\n" + "detail ".repeat(10 + pattern);
+            } else {
+                body = "message " + index + " " + "text ".repeat(1 + pattern % 4);
+            }
+            items.add(ChatMessage.agent(body, ""));
+        }
+        view.setItems(items);
+        root.applyCss();
+        root.layout();
+        return view;
+    }
+
+    @Test
     void wheelNotchMovesViewportAndKeepsFollowOff() throws Exception {
         fx(() -> {
             Scene[] holder = new Scene[1];

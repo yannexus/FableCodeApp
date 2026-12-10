@@ -266,6 +266,11 @@ public final class ConversationView extends StackPane {
   /** 落点相对该行顶部的偏移。 */
   private double pendingAnchorDelta;
 
+  /** 上一次尝试应用锚点时的行索引、行顶与像素位置；用于识别旧几何锚点。 */
+  private int lastAnchorIndex = -1;
+  private double lastAnchorTop;
+  private double lastAnchorPixel;
+
   /** 正在按锚点校正位置，避免监听回环。 */
   private boolean restoring;
 
@@ -376,6 +381,18 @@ public final class ConversationView extends StackPane {
    * 才值得重定位。</p>
    */
   private static final double ANCHOR_DRIFT_TOLERANCE_PX = 24;
+
+  /** 锚点行与当前像素偏离超过该值，说明行索引来自换子节点前的旧几何。 */
+  private static final double STALE_ANCHOR_TOLERANCE_PX = 1500;
+
+  /** 同一锚点行相邻两帧顶部跳变超过该值，视为旧几何。 */
+  private static final double ANCHOR_TOP_STABILITY_PX = 64;
+
+  /** 判定顶部跳变时，视口像素允许的伴随移动。 */
+  private static final double ANCHOR_PIXEL_STABILITY_PX = 256;
+
+  /** 锚点允许的逆滚轮方向修正上限；超过它就是在把页面往回拽。 */
+  private static final double ANCHOR_OPPOSITE_TOLERANCE_PX = 64;
 
   /**
    * 拖选自动滚动期间最多保留的物化行数。
@@ -1997,7 +2014,33 @@ public final class ConversationView extends StackPane {
           pendingAnchorIndex, top, pendingAnchorDelta, target,
           pixelOffset(), scrollable, basisScrollable);
     }
-    if (Math.abs(target - pixelOffset()) <= ANCHOR_DRIFT_TOLERANCE_PX) {
+    double pixel = pixelOffset();
+    // 锚点行是换子节点前记的：重建后同一行可能已经跑到视口上方或下方几千像素。
+    // 这时 target 与当前像素不可能只差一次滚轮，继续写 vvalue 就是整段跳页。
+    if (Math.abs(target - pixel) > STALE_ANCHOR_TOLERANCE_PX) {
+      pendingAnchorIndex = -1;
+      return false;
+    }
+    // 锚点绝不允许把页面向滚轮的反方向拽：旧行索引一旦失效，这一拽就是肉眼看到的
+    // 「弹一下又回来」，一格滚轮等于没翻。判断依据是同一行的顶部在相邻两帧里突然
+    // 挪动，而视口像素几乎没动——说明这个索引来自换子节点前的旧几何。
+    boolean unstable = pendingAnchorIndex == lastAnchorIndex
+        && Math.abs(top - lastAnchorTop) > ANCHOR_TOP_STABILITY_PX
+        && Math.abs(pixel - lastAnchorPixel) <= ANCHOR_PIXEL_STABILITY_PX;
+    lastAnchorIndex = pendingAnchorIndex;
+    lastAnchorTop = top;
+    lastAnchorPixel = pixel;
+    if (unstable) {
+      pendingAnchorIndex = -1;
+      return false;
+    }
+    if (Math.abs(target - pixel) <= ANCHOR_DRIFT_TOLERANCE_PX) {
+      return false;
+    }
+    if (isUserScrolling() && recentWheelUp() && target - pixel > ANCHOR_OPPOSITE_TOLERANCE_PX) {
+      return false;
+    }
+    if (isUserScrolling() && !recentWheelUp() && pixel - target > ANCHOR_OPPOSITE_TOLERANCE_PX) {
       return false;
     }
     double basis = basisScrollable > 1 ? basisScrollable : scrollable;

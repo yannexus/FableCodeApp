@@ -26,6 +26,7 @@
   1. `freezeContentHeight()` 把「当时的 `thread.getHeight()`」当内容高度冻结，而会话刚打开 / 刚切换的那一帧消息列还停在**视口高度**（日志：`content=752 viewport=752 model=99,766`），冻结后整段历史被压成 752px，`vvalue × scrollable` 的滚动范围随之错到天外，视口必然落在占位块上。
   2. 只加前置条件后仍空白：`content=82,777 model=82,543`、`anchor=518` 出现 223 次——占位块是建的时候算好的一次性高度，行高实测让模型变高 / 变矮后没有同步，VBox 比子节点高出一块空带（多出的高度还会把可拉伸的行拉高、把实测行高写脏），锚点定位按实际几何找不到落点就退到「最后一行」，每帧把视口拽向底部。
   修法：**删除内容高度冻结**（三次引发回归，代价大于收益），内容高度始终跟随模型；新增 `syncGapHeights()` 在 `measureMaterialized()` 标记 `modelDirty` 后由 `afterLayout` 重算所有占位块高度（只改高度、不重建节点），保证「内容总高 = 模型高度」。验证：`measuredRowsKeepGapHeightsInSync` 在关掉同步时第一步就失败（24,320 vs 23,708）。
+- **追加（2026-12-10）滚轮弹跳**：用户复测长会话里滚一格仍会「先动一下再弹回」，翻页被吞。根因是 `rememberOffset()` 在换子节点前记了行索引，`refreshWindow()` 之后同一索引已落到视口上方/下方很远，`applyAnchorOffset()` 仍按新的 `rowTop(index)+delta` 写 `vvalue`，把刚滚出的一格反向拽回；皮肤的二次比例换算会放大成整段跳页。修法：在锚点写入前加三道闸——目标与当前像素偏离超过 1500px 直接判失效；同一锚点行相邻两帧顶部跳变 >64px 且像素几乎没动，判旧几何并清空锚点；确实处于滚轮手势时，锚点最多允许 64px 的逆向修正，禁止把页面往滚轮反方向拽。三道闸只影响锚点写入，不动 `rememberOffset`、窗口挑选与占位块同步。回归：`WheelScrollPagingTest.longHistoryWheelNotchNeverMovesBackwards` 在未修复代码上第 2 格即失败（49,393 -> 49,420），修复后 520 条长历史连续 40 格上滚偏移单调；`WheelScrollSmoothnessTest.codeBlocksStaySmooth` 仍保持一格 20px 内。全量 fableui 104 + app 641 = 745 项 / 0 失败 / 6 跳过。
 
 ## HB-092 内容增长保护误吞用户滚动：窗口化 / 拖选测试前提被破坏
 
