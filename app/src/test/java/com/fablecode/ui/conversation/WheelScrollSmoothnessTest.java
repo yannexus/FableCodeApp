@@ -168,4 +168,59 @@ class WheelScrollSmoothnessTest {
         }
         assertSmooth(items, "代码块");
     }
+
+    /**
+     * 连续上滚的<b>累计</b>位移必须正好等于格数 × 一格：任何一次「反弹 / 补正过头」都会在
+     * 累计值里留下痕迹（逐格断言只看单步偏差，会被先跳后回的两次误差抵消掉）。
+     *
+     * <p>量的是消息列节点在场景里的位置——它只随滚动平移，不依赖某一行的节点是否还在窗口里。</p>
+     */
+    @Test
+    void wheelUpDoesNotDriftAcrossNotches() throws Exception {
+        List<ConversationItem> items = new ArrayList<>();
+        for (int index = 0; index < 300; index++) {
+            String body = index % 3 == 0
+                ? "说明 " + index + "\n\n```java\n" + "int n = " + index + ";\n".repeat(16) + "```"
+                : String.join("\n\n", java.util.Collections.nCopies(4,
+                    "message " + index + " lorem ipsum dolor sit amet"));
+            items.add(ChatMessage.agent(body, ""));
+        }
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 760, 480);
+            view.setItems(items);
+            root.applyCss();
+            root.layout();
+            ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
+            Parent thread = (Parent) view.lookup(".fx-thread");
+            scroll.setVvalue(0.9);
+            for (int i = 0; i < 3; i++) {
+                root.applyCss();
+                root.layout();
+                view.runAfterLayoutForTest();
+            }
+            Bounds box = scroll.localToScene(
+                new BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
+            Point2D center = new Point2D(box.getCenterX(), box.getCenterY());
+            Node viewportNode = scroll.lookup(".viewport");
+
+            int notches = 12;
+            double start = thread.localToScene(0, 0).getY();
+            for (int step = 1; step <= notches; step++) {
+                viewportNode.fireEvent(wheel(center.getX(), center.getY(), NOTCH_PX));
+                root.applyCss();
+                root.layout();
+                view.runAfterLayoutForTest();
+                root.applyCss();
+                root.layout();
+                view.runAfterLayoutForTest();
+            }
+            double total = thread.localToScene(0, 0).getY() - start;
+            double expected = notches * NOTCH_PX;
+            assertTrue(Math.abs(total - expected) <= NOTCH_PX * 1.5,
+                "连续上滚 " + notches + " 格累计位移 " + Math.round(total) + "px，应接近 "
+                    + Math.round(expected) + "px（累计漂移说明中途有反弹或补正过头）");
+        });
+    }
 }

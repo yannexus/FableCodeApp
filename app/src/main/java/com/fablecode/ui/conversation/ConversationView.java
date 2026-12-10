@@ -98,6 +98,12 @@ public final class ConversationView extends StackPane {
       programmaticScroll = true;
       scrollLayingOut = true;
       try {
+        // 本趟开始时的几何。皮肤（ScrollPaneSkin.boundsChangeListener）在内容高度变化时会按
+        // 像素保持位置改写 vvalue；如果这趟结算完高度又回到原值，那次改写就必须撤回——否则
+        // 可见内容整体挪一段再被下一趟拽回，手感就是「滚一下弹回去」。
+        double heightBefore = contentHeight();
+        double vvalueBefore = getVvalue();
+        double offsetBefore = pixelOffset();
         // 1) 结算：实测行高，把视口上方的差额兑换进上方占位块。
         reconcileHeights();
         // 2) 布局：视口上方的几何没有变化，皮肤不做任何位移。
@@ -105,14 +111,23 @@ public final class ConversationView extends StackPane {
         // 3) 跟底只写一次。
         if (following) {
           setVvalue(getVmax());
+        } else if (Math.abs(contentHeight() - heightBefore) <= 0.5
+            && Math.abs(getVvalue() - vvalueBefore) > 1e-9) {
+          setVvalue(vvalueBefore);
         }
         if (scrollTraceOn()) {
-          debug("layout after following={0} v={1} content={2} viewport={3} model={4} offset={5}"
-                  + " window={6} materialized={7} compensation={8}",
-              following, getVvalue(), contentHeight(), getViewportBounds().getHeight(),
-              modelContentHeight(), pixelOffset(), describeWindow(computeWindow()),
+          // content / offset 都记「本趟前后」：两行相邻轨迹一减就是这一趟内容长高了多少、
+          // 视口被挪了多少——「跳一下再回来」在日志里表现为 dOffset 一大正一大负。
+          debug("layout after following={0} v={1} content={2}->{3} viewport={4} model={5}"
+                  + " offset={6}->{7} window={8} materialized={9} compensation={10}",
+              following, getVvalue(), heightBefore, contentHeight(),
+              getViewportBounds().getHeight(), modelContentHeight(), offsetBefore, pixelOffset(),
+              describeWindow(computeWindow()),
               describeSet(materialized, rows.size()), aboveCompensation);
         }
+        // 每趟布局都按最终几何重算一次按钮可见性：重建 / 行高结算会让内容高度在小范围内
+        // 抖动，只在滚动回调里更新的可见性会停在过期的状态上（「按钮有时候不出现」）。
+        updateJump();
       } finally {
         scrollLayingOut = false;
         programmaticScroll = previous;
@@ -925,6 +940,9 @@ public final class ConversationView extends StackPane {
    * @param visible true 表示显示
    */
   private void setJumpVisible(boolean visible) {
+    if (jumpLatest.isVisible() == visible && jumpLatest.isManaged() == visible) {
+      return;
+    }
     jumpLatest.setVisible(visible);
     jumpLatest.setManaged(visible);
     jumpShadow.setVisible(visible);
@@ -1550,16 +1568,21 @@ public final class ConversationView extends StackPane {
     }
     inWindowUpdate = true;
     try {
+      int firstDesired = desired.nextSetBit(0);
+      // 换出会把行节点的实测高度写回模型，视口上方那段的模型高度因此变化。上方实际高度
+      // 必须保持不动，差额记进上面那本账——否则每次换出内容都整体挪一段，就是「滚动时抖」。
+      double aboveModelBefore = firstDesired < 0 ? 0 : gapHeight(0, firstDesired);
       for (int index = materialized.nextSetBit(0); index >= 0;
            index = materialized.nextSetBit(index + 1)) {
         if (index < rows.size() && !desired.get(index)) {
           evictRow(rows.get(index));
         }
       }
+      double aboveModelAfter = firstDesired < 0 ? 0 : gapHeight(0, firstDesired);
+      aboveCompensation += aboveModelAfter - aboveModelBefore;
       List<Node> children = new ArrayList<>();
       int index = 0;
       int aboveGapIndex = -1;
-      int firstDesired = desired.nextSetBit(0);
       while (index < rows.size()) {
         if (desired.get(index)) {
           Node node = ensureNode(rows.get(index));
