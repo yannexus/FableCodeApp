@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -69,6 +70,78 @@ class PlatformCommandResolverTest {
             assertEquals("acp", resolved.get(1));
         } finally {
             deleteAll(directory, executable, shim);
+        }
+    }
+
+    /**
+     * npm 用 {@code SET "_prog=..."} 转发 node 脚本时，也要拆出 node.exe 与脚本本身。
+     *
+     * <p>回归：豆包 CLI 的 cmd 壳就是这种形态；落到 PowerShell runner 后，pwsh 的
+     * {@code $input |} 管道按系统代码页解码标准输入，中文提示词被破坏成非法 JSON，
+     * 第二轮提示词直接收到 {@code -32700 Parse error}。</p>
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void unwrapsNpmNodeShimToNodeAndScript() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-node-shim-");
+        Path node = directory.resolve("node.exe");
+        Files.writeString(node, "MZ");
+        Path script = directory.resolve("run.cjs");
+        Files.writeString(script, "// stub\n");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\n"
+                + "EXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n"
+                + "IF EXIST \"%dp0%\\node.exe\" (\r\n"
+                + "  SET \"_prog=%dp0%\\node.exe\"\r\n"
+                + ") ELSE (\r\n"
+                + "  SET \"_prog=node\"\r\n"
+                + "  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n"
+                + ")\r\n\r\n"
+                + "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "
+                + "\"%_prog%\"  \"%dp0%\\run.cjs\" %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(shim.toString(), List.of("--acp"));
+
+            assertEquals(3, resolved.size(), "应直接起 node：<node> <script> --acp");
+            assertEquals(node.toAbsolutePath().toString(), resolved.get(0));
+            assertEquals(script.toAbsolutePath().toString(), resolved.get(1));
+            assertEquals("--acp", resolved.get(2));
+        } finally {
+            deleteAll(directory, node, script, shim);
+        }
+    }
+
+    /**
+     * npm 的 {@code _prog=node} 回退项要能在 PATH 里找到真实的 node 可执行文件。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void unwrapsNpmNodeShimWhenNodeComesFromPath() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+        Optional<Path> node = PlatformCommandResolver.findExecutable("node");
+        Assumptions.assumeTrue(node.isPresent(), "node not on PATH");
+
+        Path directory = Files.createTempDirectory("fablecode-node-path-");
+        Path script = directory.resolve("run.cjs");
+        Files.writeString(script, "// stub\n");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@ECHO off\r\n"
+                + "SET \"_prog=node\"\r\n"
+                + "endLocal & title %COMSPEC% & \"%_prog%\" \"%~dp0\\run.cjs\" %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(shim.toString(), List.of("--acp"),
+                    "C:/tools/pwsh.exe");
+
+            assertEquals(3, resolved.size(), "<node> <script> --acp");
+            assertEquals(node.get().toAbsolutePath().toString(), resolved.get(0));
+            assertEquals(script.toAbsolutePath().toString(), resolved.get(1));
+            assertEquals("--acp", resolved.get(2));
+        } finally {
+            deleteAll(directory, script, shim);
         }
     }
 

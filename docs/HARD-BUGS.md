@@ -1,5 +1,22 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-094 配了 PowerShell runner 后第二轮中文提示词必现 `-32700 Parse error`
+
+- **类型**：命令行解释器包装 + 标准输入编码（npm cmd 壳未拆开）
+- **现象**：`commandRunner` 设为 `pwsh.exe` 后接豆包 ACP，第一条提示词正常；第二条开始（含中文）在 `request_sent … session/prompt` 后 **2–5ms** 收到
+  `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`，该轮没有任何 `session/update`；自动重发仍报同样错误，界面停在运行中。ASCII 提示词正常。
+- **根因**：`doubao` 解析到 npm 生成的 `doubao.cmd`，最后一行是
+  `endLocal & … & "%_prog%" "%dp0%\node_modules\…\run.cjs" %*`。`unwrapBatchTarget` 只认行首 exe，拆不出变量里的 `_prog`，于是落到
+  `pwsh -NoProfile -File doubao.ps1`。`doubao.ps1` 用 `$input | & node …` 转发，PowerShell 的管道读入**按系统 ANSI 代码页（简中为 GBK）解码**标准输入、再按 `$OutputEncoding` 重新编码：
+  `先熟悉项目` 的 UTF-8 字节被当成 GBK 重新编码，末尾的 `?` 吃掉 JSON 字符串的收尾引号，报文变成非法 JSON；对端只回无 id 的 Parse error 并丢弃报文。用假 agent 抓字节复现：`e5 85 88 …` → `e9 8d 8f … 3f`（`?`），`JSON.parse` 报 `Bad control character in string literal`。
+- **解法**：
+  1. `PlatformCommandResolver.unwrapBatchTarget` 增加 npm 变量形态：解析 `SET "_prog=…"`（本地 `node.exe` 不存在时回退 PATH 上的 `node`）与 `"%_prog%" "…run.cjs"`，直接起 `node.exe run.cjs …`，不再经过任何 shell；
+  2. `process_started` 日志补 `resolved=[…]`，下次能直接看到实际启动命令；
+  3. 保留 `AcpConnection` 对无 id 协议错误 `failAll`、`session/prompt` 仅在「本轮尚无 `session/update`」时重发一次的兜底。
+- **验证**：`PlatformCommandResolverTest` 10 项（新增两种 `_prog` 壳）；真机探针 `PlatformCommandResolver.resolve("doubao", ["--acp"], pwsh)` →
+  `[D:\nodejs\node.exe, …\run.cjs, --acp]`；同一连接连续三轮（`hi~` / `先熟悉项目` / `time?`）全成功，修复前中文第二轮 3/3 失败、修复后 1/1 通过。
+- **教训**：ACP 的标准输入必须字节保真，任何 shell（尤其 PowerShell 的 `$input` 管道）都不能夹在客户端与 Agent 之间；npm shim 的两种转发形态都要拆干净。
+
 ## HB-093 拖动滚动条翻页 / 首次打开长会话：视口整屏落在占位块上
 
 - **类型**：虚拟列表窗口化 + 滚动位置补偿（坐标系不一致）

@@ -23,6 +23,18 @@ public class AcpRequestException extends RuntimeException {
     }
 
     /**
+     * 创建协议错误并保留原始原因。
+     *
+     * @param code    JSON-RPC 错误码
+     * @param message 错误消息
+     * @param cause   原始异常
+     */
+    public AcpRequestException(int code, String message, Throwable cause) {
+        super(message, cause);
+        this.code = code;
+    }
+
+    /**
      * 创建传输层错误。
      *
      * @param message 错误消息

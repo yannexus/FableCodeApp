@@ -230,10 +230,11 @@ public final class AcpConnection implements AutoCloseable {
      * @throws IOException 写入失败
      */
     private void write(Object message) throws IOException {
-        String line = objectMapper.writeValueAsString(message);
+        // 报文与换行拼成单个字节数组一次写出：读侧按「一次写入」切分时不会看到孤立的换行符。
+        byte[] payload = (objectMapper.writeValueAsString(message) + "\n")
+                .getBytes(StandardCharsets.UTF_8);
         synchronized (writeLock) {
-            stdin.write(line.getBytes(StandardCharsets.UTF_8));
-            stdin.write('\n');
+            stdin.write(payload);
             stdin.flush();
         }
     }
@@ -297,7 +298,31 @@ public final class AcpConnection implements AutoCloseable {
             handleResponse(node);
             return;
         }
+        JsonNode error = node.get("error");
+        if (error != null && error.isObject()) {
+            handleProtocolError(error);
+            return;
+        }
         AppLog.warn(LogChannel.ACP, "message_unrecognized sample={0}", sample(line));
+    }
+
+    /**
+     * 处理不带 id 的 JSON-RPC 错误响应。
+     *
+     * <p>对端只能对「无法解析的一行报文」回这种响应（典型是 {@code Parse error}）。报文已被
+     * 丢弃，id 又是 {@code null}，无法与任何请求匹配；继续等待会让请求永久挂起（2026-12-10
+     * 豆包 ACP 实测：prompt 发出 2ms 后收到 Parse error，界面一直停在运行中）。因此让所有
+     * 待处理请求失败，由上层提示失败或重试。</p>
+     *
+     * @param error 错误对象
+     */
+    private void handleProtocolError(JsonNode error) {
+        int code = error.path("code").asInt(AcpErrorCodes.PARSE_ERROR);
+        String message = error.path("message").asText("");
+        AppLog.warn(LogChannel.ACP,
+                "protocol_error_response code={0} message={1} pending={2}",
+                code, message, requestManager.pendingCount());
+        requestManager.failAll(new AcpRequestException(code, message));
     }
 
     /**

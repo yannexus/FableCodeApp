@@ -113,6 +113,66 @@ class AcpSessionServiceTest {
         assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
     }
 
+    /**
+     * 无 id 的 Parse error 丢弃了 prompt 报文时自动重发一次。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void retriesPromptOnceWhenAgentReportsParseError() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        service.send("hello");
+        request("session/prompt");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+
+        JsonNode retried = request("session/prompt");
+        assertEquals("s1", retried.path("params").path("sessionId").asText());
+        respond(retried, "{\"stopReason\":\"end_turn\"}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 已经收到本轮 session/update 时不重发，避免重复提交已开始的回合。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void doesNotRetryPromptAfterRoundAlreadyProducedUpdates() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        service.send("hello");
+        request("session/prompt");
+        notifyChunk("working");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+
+        List<AcpSessionService.Event> seen = new ArrayList<>();
+        boolean failed = false;
+        while (!failed) {
+            AcpSessionService.Event event = take();
+            seen.add(event);
+            failed = event instanceof AcpSessionService.Event.Failed;
+        }
+        assertTrue(seen.stream().anyMatch(event -> event instanceof AcpSessionService.Event.TextChunk),
+                "the streamed text must still reach the UI: " + seen);
+        assertTrue(seen.get(seen.size() - 1) instanceof AcpSessionService.Event.Failed);
+
+        Thread.sleep(300L);
+        assertTrue(!agentReader.ready(), "prompt must not be resent once the round already produced updates");
+    }
+
     /** 输入器模式来自 category=mode，切换使用真实配置 ID，拒绝时回填确认值。 */
     @Test
     void preparesAgentModesAndWritesConfigSelection() throws Exception {

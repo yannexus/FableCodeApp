@@ -51,7 +51,44 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-09）
+## 2. 最近完成（2026-12-01 至 2026-12-10）
+
+### 2.41 豆包 ACP 第二轮中文提示词必现 Parse error：PowerShell runner 重编码 stdin（2026-12-10）
+
+- 现象（用户反馈）：升级豆包 CLI 到 2.40.2 后，切到 `doubao --acp`，第一轮 `hi~` 正常；第二轮
+  `先熟悉项目` 立即失败（截图：`Prompt request failed. code=-32700 session/prompt failed: Parse error`），
+  之后 `time?` 也失败。日志里 `request_sent … session/prompt` 后 **2–5ms** 就收到
+  `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`，该轮没有任何
+  `session/update`；修复前 `message_unrecognized` 还会把它当垃圾丢掉，界面永久停在运行中。
+- 排查（关键证据）：
+  1. 豆包自身 TEA 日志没有对应的 `acp_message_server` 事件，说明 prompt 根本没进业务层。
+  2. 直连 `doubao.exe --acp` 与 `pwsh -File doubao.ps1 --acp` 的 Node 探针都能连续多轮成功，
+     只有走 FableCode 的真实启动链（Java + 配置的 `commandRunner`）才复现；把 runner 换成空串
+     （cmd.exe）后中文也正常 → 差异在 PowerShell 包装层。
+  3. 用假 agent（仿 npm cmd/ps1 壳 + Node 回声）抓到转发后的原始字节：UTF-8 `先熟悉项目`
+     （`e5 85 88 e7 86 9f …`）被按 GBK 解码再编码成 `e9 8d 8f e5 a0 a2 … 3f`，末尾的 `?`
+     吃掉了 JSON 字符串的收尾引号，`JSON.parse` 报 `Bad control character in string literal`。
+  4. 启动链：`doubao` → `doubao.cmd`，最后一行是 `… & "%_prog%" "…\run.cjs" %*`。`_prog` 在
+     `SET "_prog=…"` 里，`unwrapBatchTarget` 只认行首 exe，拆不出来就落到
+     `pwsh -NoProfile -File doubao.ps1`；`doubao.ps1` 的 `$input | & node …` 按系统 ANSI
+     代码页（简中 GBK）解码标准输入 —— 非 ASCII 提示词必然被破坏。
+- 修复：
+  1. `PlatformCommandResolver`：新增 npm 变量形态拆壳——解析 `SET "_prog=…"`（本地 `node.exe`
+     不存在时回退 PATH 上的 `node`）与 `"%_prog%" "…run.cjs"`，直接起 `node.exe run.cjs …`，
+     不再经过 PowerShell / cmd.exe。
+  2. `AcpProcessManager`：`process_started` 日志补 `resolved=[…]`，实际启动命令一眼可见。
+  3. 保留客户端兜底：`AcpConnection` 收到 `id:null` 的 `error` 时记
+     `protocol_error_response code=… pending=…` 并让待处理请求以该错误码失败（不再永久等待）；
+     `AcpConnection.write` 把报文 + 换行合成单个 `byte[]` 一次写出；
+     `AcpClient.awaitResult` 保留协议错误码；`AcpSessionService` 仅在「`-32700` 且本轮尚无
+     `session/update`」时等 200ms 重发一次。
+- 验证：`PlatformCommandResolverTest` 10 项（新增 `unwrapsNpmNodeShimToNodeAndScript` /
+  `unwrapsNpmNodeShimWhenNodeComesFromPath`）、`AcpConnectionTest` 7 项、`AcpSessionServiceTest` 32 项
+  等定向 78 项全绿。真机：`resolve("doubao", ["--acp"], pwsh)` →
+  `[D:\nodejs\node.exe, …\run.cjs, --acp]`；同一连接 `hi~` / `先熟悉项目` / `time?` 三轮全部成功
+  （修复前中文第二轮 3/3 失败）。
+- 未覆盖：其它非 npm 形态、拆不开的 `.cmd` 壳仍会走配置的 PowerShell；届时同样存在 stdin 编码风险。
+- 详见 `docs/HARD-BUGS.md` HB-094。
 
 ### 2.40 滚动空白的根因：手势冻结高度 + 占位块高度不同步（2026-12-09）
 
@@ -567,6 +604,12 @@
 
 - **doubao 模式解析回退未真机验收**（2026-12-08）：接 `doubao --acp` 后芯片应显示 default / auto / bypass_permissions / plan，切换走 `session/set_mode`；其他 Agent 的混合形态没收过样本。`configOptions` 有 mode 时仍以它为准，不回退。
 
+- **非 npm 形态的 `.cmd` 壳仍会走 PowerShell runner**（2026-12-10）：`PlatformCommandResolver`
+  已能拆开 npm 的两种转发形态（行首 exe、`SET "_prog=…"` + `"%_prog%" "…run.cjs"`）。其它工具
+  如果生成拆不开的批处理壳，且用户配置了 PowerShell runner，pwsh 的 `$input` 管道仍会按系统
+  代码页重编码标准输入，非 ASCII 提示词可能变成非法 JSON（见 §2.41 / HB-094）。真机验收：
+  `process_started` 日志里 `resolved=` 不应再出现 `pwsh`。
+
 - **拖选自动滚动松手后的选区和停表未真机验收**（2026-12-08）：长历史里松手后高亮应保留，滚动条不应再自己走；应用窗口失焦、在应用外松开时 OS 可能不派发 release，场景级兜底无法覆盖；125% / 150% 手感本轮未走查。
 
 - **文件树周期刷新未真机验收**（2026-12-08）：展开 50+ 目录时 5 秒周期刷新是否还有可见卡顿；后台仍会重扫已加载目录，只是内容未变时不再重建行；本轮未复跑全量。
@@ -632,6 +675,9 @@
 10. GPT 审查报告剩余的低优先项：文件树周期刷新已改为批量回填、内容未变不重建行（`d18dbca`，见 §2.29），
    已补目录 mtime 预检（见 §2.31）；仍可继续评估后台目录扫描改文件监听。
 11. 真机验收 `doubao --acp`：模式 / 权限芯片显示与切换（`session/set_mode`），其他 Agent 混合形态（见 §2.32）。
+12. 豆包 ACP：真机确认 `process_started` 的 `resolved=` 已直接是 `node.exe …\run.cjs`（不再有 `pwsh`），
+    连续两轮中文提示词正常；若还有 `-32700`，保留 `protocol_error_response` /
+    `session_service_prompt_retry` 日志继续定位（见 §2.41 / HB-094）。
 
 ## 5. 常用入口
 

@@ -250,6 +250,7 @@
 - **字节码/运行时必须同版本**：编译、jlink、jpackage 全用同一个 JDK 25，混用会 `UnsupportedClassVersionError`。
 - **JDK 25 JNA 原生访问**：FableUI 经 JNA 加载系统库，启动参数必须带 `--enable-native-access=ALL-UNNAMED`（脚本、IDE VM options、jpackage `--java-options`），否则出现 restricted method 警告，未来 JDK 可能阻止。
 - **子进程 stdout 只承载 ACP 协议**：任何日志/调试输出混进去都会破坏协议流；stderr 必须异步读，否则缓冲区写满导致子进程挂起。
+- **子进程 stdin 也必须字节保真**（2026-12-10，HB-094）：ACP 报文经过任何 shell 都可能被重编码。npm 的 `.cmd` 壳有两种转发形态——行首 exe、`SET "_prog=…"` + `"%_prog%" "…run.cjs"`——都必须拆成可执行文件直接启动；否则用户配了 PowerShell runner 时会走 `pwsh -File *.ps1`，`$input |` 管道按系统 ANSI 代码页（简中 GBK）解码 stdin，非 ASCII 提示词被重编码后吃掉 JSON 收尾引号，对端回无 id 的 `-32700 Parse error`，表现为「第一轮正常、第二轮中文必挂」，而且客户端还会把它当无法识别的消息丢弃导致永久运行中。排查先看 `process_started` 的 `resolved=`。
 - **`env` 不得存密钥**：GUI 要提示，日志只记键名不记值。
 - **Windows 路径与空格**：进程启动参数按数组原样传递，禁止走 shell 二次解析。
 - **`.properties` + `MessageFormat`**：单引号需双写（`It''s`），资源评审逐条检查；不得用 `Properties.load(InputStream)` 的 ISO-8859-1 老路径。

@@ -165,6 +165,24 @@ class AcpConnectionTest {
     }
 
     /**
+     * 无 id 的 Parse error 表示发出去的报文已被对端丢弃：待处理请求必须失败，不能永久挂起。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void parseErrorWithoutIdFailsPendingRequest() throws Exception {
+        start();
+        CompletableFuture<AcpResponse> future = connection.request("session/prompt", Map.of(), 0L);
+        readLine();
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+
+        ExecutionException failure = assertThrows(ExecutionException.class,
+                () -> future.get(2, TimeUnit.SECONDS));
+        assertTrue(failure.getCause() instanceof AcpRequestException, failure.getCause().toString());
+        assertEquals(-32700, ((AcpRequestException) failure.getCause()).code());
+    }
+
+    /**
      * 建立模拟连接。
      *
      * @throws IOException 管道创建失败

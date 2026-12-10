@@ -63,8 +63,8 @@ public final class AcpProcessManager implements AutoCloseable {
         builder.redirectErrorStream(false);
         Process process = builder.start();
         AppLog.info(LogChannel.PROCESS,
-                "process_started command={0} pid={1} cwd={2} envKeys={3}",
-                spec.command(), process.pid(), workingDirectory, spec.environment().keySet());
+                "process_started command={0} resolved={1} pid={2} cwd={3} envKeys={4}",
+                spec.command(), command, process.pid(), workingDirectory, spec.environment().keySet());
         return new AcpProcessManager(process, new AcpStderrPump(process.getErrorStream(), stderrConsumer));
     }
 

@@ -19,9 +19,9 @@ import java.util.regex.Pattern;
  * 不能直接执行批处理，因此解析到 {@code .cmd}/{@code .bat} 时用 {@code cmd.exe /d /c}
  * 包装。参数始终以数组传递，不拼接成单一命令行字符串。</p>
  *
- * <p><b>拆壳</b>：npm 的 cmd shim 只是转发器（最后一行调用真正的 exe），
- * 因此先把壳「拆开」直接起它指向的 exe。这样省掉一个 cmd.exe 中间进程，
- * 也不会强制用户使用系统自带的旧 cmd。</p>
+ * <p><b>拆壳</b>：npm 的 cmd shim 只是转发器（最后一行调用真正的 exe / node 脚本），
+ * 因此先把壳「拆开」直接起目标。这样省掉一个中间进程，也避免 PowerShell 管道
+ * 按系统代码页重编码标准输入（非 ASCII 提示词会变成非法 JSON）。</p>
  *
  * <p><b>runner</b>：拆不开时（壳里跑的不是 exe，例如 {@code node script.js}）
  * 才需要解释器。此时用用户配置的 runner（设置页「Command runner」）；
@@ -45,6 +45,23 @@ public final class PlatformCommandResolver {
     /** 行首的可执行文件名（带引号或不带引号），按 exe 后缀匹配。 */
     private static final Pattern EXE_TOKEN = Pattern.compile("\"?([^\"\\s]+\\.exe)\"?",
             Pattern.CASE_INSENSITIVE);
+
+    /** npm 在 cmd 壳里记录 node 路径的变量赋值：{@code SET "_prog=%dp0%\node.exe"}。 */
+    private static final Pattern PROG_SETTING = Pattern.compile(
+            "SET\\s+\"?_prog=([^\"\\r\\n]+)\"?", Pattern.CASE_INSENSITIVE);
+
+    /** npm 用 {@code "%_prog%" "run.cjs" %*} 转发脚本（node.exe 在变量里，不是行首）。 */
+    private static final Pattern PROG_SCRIPT = Pattern.compile(
+            "\"%_prog%\"\\s+\"?([^\"\\r\\n]+?\\.(?:cjs|mjs|js))\"?", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 批处理壳拆出来的真实启动目标。
+     *
+     * @param executable  可执行文件
+     * @param leadingArgs 可执行文件之前需要带上的参数（例如 node 的脚本路径）
+     */
+    private record BatchTarget(Path executable, List<String> leadingArgs) {
+    }
 
     /** 工具类禁止实例化。 */
     private PlatformCommandResolver() {
@@ -152,10 +169,14 @@ public final class PlatformCommandResolver {
         if (!WINDOWS || !isWindowsScript(path)) {
             return direct(path, arguments);
         }
-        // 批处理壳：先拆出它真正要执行的 exe，直接起 exe（省掉 cmd.exe）。
-        Optional<Path> target = unwrapBatchTarget(path);
+        // 批处理壳：先拆出它真正要执行的命令，直接起目标（省掉 cmd.exe）。
+        Optional<BatchTarget> target = unwrapBatchTarget(path);
         if (target.isPresent()) {
-            return direct(target.get(), arguments);
+            List<String> resolved = new ArrayList<>();
+            resolved.add(target.get().executable().toString());
+            resolved.addAll(target.get().leadingArgs());
+            resolved.addAll(arguments);
+            return List.copyOf(resolved);
         }
         // 拆不开才需要解释器。
         return shellWrap(path, arguments, commandRunner);
@@ -172,26 +193,96 @@ public final class PlatformCommandResolver {
     }
 
     /**
-     * 从批处理壳里找出它真正要执行的 exe。
+     * 从批处理壳里找出它真正要执行的命令。
      *
-     * <p>npm 生成的 cmd shim 结构固定：结尾一行是
-     * {@code "%dp0%\node_modules\...\opencode.exe"  %*}。从脚本末尾往前找第一行
-     * 「以 exe 结尾的可执行名开头」的行，展开 {@code %~dp0} / {@code %dp0%}
-     * 后校验文件真实存在。</p>
+     * <p>npm 生成的 cmd shim 有两种形态：</p>
+     * <ol>
+     *   <li>最后一行直接是 {@code "%dp0%\node_modules\...\tool.exe" %*}——
+     *       从脚本末尾往前找第一行「以 exe 结尾的可执行名开头」的行，展开
+     *       {@code %~dp0} / {@code %dp0%} 后校验文件真实存在。</li>
+     *   <li>先 {@code SET "_prog=..."} 记录解释器，再用
+     *       {@code "%_prog%" "%dp0%\...\run.cjs" %*} 转发脚本（豆包 CLI 就是这种）。
+     *       这种壳必须把变量还原成真实的 {@code node.exe}：否则会落到配置的
+     *       PowerShell runner，而 PowerShell 的管道读入会按系统代码页解码标准输入，
+     *       非 ASCII 提示词被破坏后变成非法 JSON（2026-12-10 实测 Parse error）。</li>
+     * </ol>
      *
      * @param script 批处理脚本路径
-     * @return 壳指向的 exe；找不到时为空
+     * @return 拆出来的启动目标；找不到时为空
      */
-    private static Optional<Path> unwrapBatchTarget(Path script) {
+    private static Optional<BatchTarget> unwrapBatchTarget(Path script) {
         for (List<String> lines : readScriptLines(script)) {
             for (int i = lines.size() - 1; i >= 0; i--) {
                 Optional<Path> candidate = batchExeCandidate(lines.get(i), script.getParent());
                 if (candidate.isPresent()) {
-                    return candidate;
+                    return Optional.of(new BatchTarget(candidate.get(), List.of()));
                 }
+            }
+            Optional<BatchTarget> forwarded = batchProgCandidate(lines, script.getParent());
+            if (forwarded.isPresent()) {
+                return forwarded;
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * 解析 npm 的 {@code SET "_prog=..."} + {@code "%_prog%" "script.js"} 转发形态。
+     *
+     * @param lines   脚本文本行
+     * @param baseDir 脚本所在目录（{@code %~dp0} 展开成它）
+     * @return 启动目标；不是这种形态或目标不存在时为空
+     */
+    private static Optional<BatchTarget> batchProgCandidate(List<String> lines, Path baseDir) {
+        List<String> progs = new ArrayList<>();
+        String forwarded = null;
+        for (String line : lines) {
+            if (line == null) {
+                continue;
+            }
+            Matcher setter = PROG_SETTING.matcher(line);
+            if (setter.find()) {
+                progs.add(setter.group(1).trim());
+                continue;
+            }
+            Matcher scriptMatcher = PROG_SCRIPT.matcher(line);
+            if (scriptMatcher.find()) {
+                forwarded = scriptMatcher.group(1).trim();
+            }
+        }
+        if (progs.isEmpty() || forwarded == null) {
+            return Optional.empty();
+        }
+        Path scriptPath = expandDp0(forwarded, baseDir);
+        if (!Files.isRegularFile(scriptPath)) {
+            return Optional.empty();
+        }
+        for (String prog : progs) {
+            Path executable = resolveProgram(prog, baseDir);
+            if (executable != null) {
+                return Optional.of(new BatchTarget(executable,
+                        List.of(scriptPath.toAbsolutePath().toString())));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * 把 {@code _prog} 的取值还原成真实可执行文件。
+     *
+     * @param prog    shim 里记录的取值，可能是路径，也可能是 {@code node} 这样的命令名
+     * @param baseDir 脚本所在目录
+     * @return 可执行文件；无法定位时为 {@code null}
+     */
+    private static Path resolveProgram(String prog, Path baseDir) {
+        Path expanded = expandDp0(prog, baseDir);
+        if (Files.isRegularFile(expanded)) {
+            return expanded.toAbsolutePath();
+        }
+        if (prog.contains("/") || prog.contains("\\")) {
+            return null;
+        }
+        return findExecutable(prog).orElse(null);
     }
 
     /**

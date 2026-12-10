@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-10 — 豆包 ACP 第二轮中文提示词 Parse error：拆开 npm 变量壳（HB-094）
+
+- [x] 现象：配 `commandRunner=pwsh.exe` 时，`doubao --acp` 第一轮 `hi~` 正常，第二轮中文提示词 2–5ms 收到 `-32700 Parse error`，界面停在运行中。
+- [x] 根因：`doubao.cmd` 用 `SET "_prog=…"` + `"%_prog%" "…run.cjs"` 转发，旧拆壳只认行首 exe → 落到 `pwsh -File doubao.ps1`；`$input |` 管道按系统 ANSI 代码页（GBK）解码 stdin，UTF-8 中文被重编码后吃掉收尾引号，报文变非法 JSON。
+- [x] `PlatformCommandResolver`：解析 `_prog`（本地 node.exe → PATH node）与转发脚本，直接起 `node.exe run.cjs …`；`process_started` 日志补 `resolved=[…]`。
+- [x] 客户端兜底：无 id 的 `error` 让待处理请求以该错误码失败（不再永久等待）；`session/prompt` 仅在 `-32700` 且本轮尚无 `session/update` 时重发一次；写报文合并成单次 `write`。
+- [x] 测试：`PlatformCommandResolverTest` 10、`AcpConnectionTest` 7、`AcpSessionServiceTest` 32 等定向 78 项全绿；真机同一连接 `hi~` / `先熟悉项目` / `time?` 三轮全成功（修复前中文第二轮 3/3 失败）。
+- [ ] 真机确认 `process_started … resolved=` 不再出现 `pwsh`，并再走查一次中文多轮对话。
+
 ## 2026-12-10 — 长会话滚轮翻页弹跳：失效锚点三道闸（HB-093）
 
 - [x] 根因：`refreshWindow()` 换子节点后，`rememberOffset()` 记的行索引仍是旧几何；`applyAnchorOffset()` 按新 `rowTop(index)` 写 `vvalue`，把刚滚出的一格反向拽回，皮肤二次换算放大成整段跳页。

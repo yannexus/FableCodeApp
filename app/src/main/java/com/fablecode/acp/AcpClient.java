@@ -815,6 +815,12 @@ public final class AcpClient implements AutoCloseable {
             if (cause instanceof TimeoutException) {
                 throw new AcpRequestException(-1, method + " timed out after " + timeoutMs + " ms");
             }
+            // 连接层已经带协议错误码（例如无 id 的 Parse error）时原样上传，
+            // 让上层能按 code 判断是重试还是直接失败。
+            if (cause instanceof AcpRequestException protocol) {
+                throw new AcpRequestException(protocol.code(),
+                        method + " failed: " + protocol.getMessage(), protocol);
+            }
             throw new AcpRequestException(method + " failed: " + cause.getMessage(), cause);
         }
         if (response.error() != null) {

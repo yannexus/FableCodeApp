@@ -2,6 +2,8 @@ package com.fablecode.acp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fablecode.acp.protocol.AcpErrorCodes;
+import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AcpConfigRepository;
 import com.fablecode.agent.AgentProfile;
@@ -10,7 +12,6 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogRedactor;
-import com.fablecode.acp.protocol.AcpRequestException;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
 import com.fablecode.session.SessionMode;
@@ -434,6 +435,8 @@ public final class AcpSessionService implements AutoCloseable {
         private boolean workerDone;
         /** 是否已经执行过强制中止。 */
         private boolean abortIssued;
+        /** 本轮是否已经收到过任何 session/update（用于判断重试是否安全）。 */
+        private boolean sawUpdate;
 
         /**
          * 创建回合。
@@ -1517,8 +1520,7 @@ public final class AcpSessionService implements AutoCloseable {
                 if (agent != null) emit(new Event.Started(agent.displayName()));
             }
             AppLog.info(LogChannel.ACP, "session_service_prompt_start sessionId={0}", sessionId);
-            AcpPromptResult result = client.prompt(sessionId, payload.text(), payload.images(),
-                    payload.files());
+            AcpPromptResult result = promptWithParseRetry(payload, round);
             long elapsed = System.currentTimeMillis() - startedAt;
             AppLog.info(LogChannel.ACP,
                     "session_service_prompt_end sessionId={0} stopReason={1} elapsedMs={2}",
@@ -1542,6 +1544,56 @@ public final class AcpSessionService implements AutoCloseable {
             finishCancelled(round);
             markWorkerDone(round);
             workerRound.remove();
+        }
+    }
+
+    /**
+     * 发送提示词；协议层报告「无 id 的 Parse error」时重发一次。
+     *
+     * <p>对端只能对无法解析的一行回 {@code id:null} 的 Parse error，报文实际被丢弃。
+     * 2026-12-10 豆包 CLI 2.40.2 实测：prompt 写入后 2ms 收到该错误，之后没有任何
+     * {@code session/update} 或终态响应，界面一直停在运行中。根因是命令行解释器配置为
+     * PowerShell 时，npm 的 cmd 壳未被拆开，pwsh 的管道按系统代码页重编码标准输入，
+     * 中文提示词被破坏成非法 JSON（已在 {@code PlatformCommandResolver} 拆壳修复）。
+     * 这里保留一次重发作为其它传输层异常的兜底；收到过本轮任何更新时不重试，
+     * 避免把已经开始产出的回合重复提交。</p>
+     *
+     * @param payload 用户载荷
+     * @param round   当前回合
+     * @return 本轮结果
+     */
+    private AcpPromptResult promptWithParseRetry(ComposerPayload payload, Round round) {
+        try {
+            return client.prompt(sessionId, payload.text(), payload.images(), payload.files());
+        } catch (AcpRequestException e) {
+            if (e.code() != AcpErrorCodes.PARSE_ERROR || !canContinue(round)) {
+                throw e;
+            }
+            // 给可能已经在路上的流式更新一点时间：收到更新说明报文并未丢失，不能重发。
+            try {
+                Thread.sleep(200L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw e;
+            }
+            if (!canContinue(round) || sawUpdate(round)) {
+                throw e;
+            }
+            AppLog.warn(LogChannel.ACP, "session_service_prompt_retry sessionId={0} detail={1}",
+                    sessionId, failureDetail(e));
+            return client.prompt(sessionId, payload.text(), payload.images(), payload.files());
+        }
+    }
+
+    /**
+     * 本轮是否已经收到过 {@code session/update}。
+     *
+     * @param round 回合
+     * @return 收到过为 {@code true}
+     */
+    private boolean sawUpdate(Round round) {
+        synchronized (lock) {
+            return round.sawUpdate;
         }
     }
 
@@ -2678,6 +2730,9 @@ public final class AcpSessionService implements AutoCloseable {
         synchronized (lock) {
             if (closed.get() || epoch != clientEpoch
                     || (activeRound != null && activeRound.cancelling)) return;
+            if (activeRound != null) {
+                activeRound.sawUpdate = true;
+            }
         }
         onUpdate(update);
     }
