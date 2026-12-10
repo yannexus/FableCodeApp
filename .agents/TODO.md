@@ -6,6 +6,20 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-10 — 长会话滚轮「抖一下 / 弹回原点」：删锚点补偿，改先结算再布局（HB-096）
+
+- [x] 根因：视口上方行高变化 → 其下整体挪位，皮肤按像素保持位置改写 `vvalue`；事后按锚点 / 比例写回
+  `vvalue` 与皮肤换算互相覆盖，`59d2f7d` 的三道闸仍跳。
+- [x] `ConversationView.layoutChildren()` 固定顺序：`reconcileHeights()` → `super.layoutChildren()` →
+  跟底 `setVvalue(getVmax())`；每趟布局都实测已物化行（否则模型滞后、重建时总高缩短）。
+- [x] 上方差额吃进上方占位块，并记成持久账 `aboveCompensation`（`rebuildChildren()` 重建后继续扣，
+  否则下一趟重建把差额还回去，正好在滚轮那一格抖）。
+- [x] 贴底自愈：`vvalue` / `holder` 监听里跟底且非用户输入时立刻补 `vmax`（修掉差 3px 贴不到底）。
+- [x] 删除锚点族、`pendingFirstMeasure`、`restoring`；`ScrollTraceTest` 日志行改回 `layout after …`。
+- [x] 测试：滚动相关 40 项全绿；全量 `mvn -o -pl app -am test`：fableui 104 + app 651（755 项）/ 0 失败 / 5 跳过。
+- [ ] 真机（125% / 150%）长会话连续上翻、拖动滚动条、代码块密集会话的手感验收。
+- [ ] 真机流式输出停驻时确认滚动条始终贴底、上翻过程中不被拽回。
+
 ## 2026-12-10 — 豆包权限 chip 选中后消失、选择记不住（HB-095）
 
 - [x] 现象：`doubao` 会话选中权限后 chip 自动消失；权限不生效，恢复会话回默认档。

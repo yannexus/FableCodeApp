@@ -2,12 +2,14 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-09。
+> 本文最后更新：2026-12-10。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「窗口化改按实际几何修复拖动滚动条 / 首次打开空白」
-  （2026-12-09，§2.38）；其下依次是只含排查记录的 `d4941ab`、「未完成的bug修复」（`7f3e7e2`）、
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「会话滚轮抖动：删掉锚点补偿，改先结算再布局 +
+  跟底自愈」（2026-12-10，§2.43）；其上依次是「修复豆包权限 chip 选中后消失、选择记不住」
+  （`0a947e8`，§2.42）、「修复豆包 ACP 第二轮中文提示词 Parse error」（`5bb5a06`，§2.41）、
+  「窗口化改按实际几何修复拖动滚动条 / 首次打开空白」（`812d914`，2026-12-09，§2.38）；其下依次是只含排查记录的 `d4941ab`、「未完成的bug修复」（`7f3e7e2`）、
   「修复滚动手势冻结内容高度后解冻失效：新内容不出现、底部空白」（`eb76fee`，2026-12-09）；
   再往下是「修复会话滚轮弹跳：vvalue 单一写入
   + 锚点用节点实际位置 + 手势期间冻结内容高度」（`b75b8ee`）、「修复窗口缩窄后标题栏系统按钮被撑出窗口」
@@ -18,7 +20,9 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 640（合计 744 项）/
+- 测试：2026-12-10 全量 `mvn -o -pl app -am test`：**fableui 104 + app 651（合计 755 项）/
+  0 失败 / 0 错误 / 5 跳过**（§2.43 后 `ScrollTraceTest` 恢复通过，滚动相关 40 项全绿）。
+  2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 640（合计 744 项）/
   0 失败 / 0 错误 / 5 跳过**（§2.40 后含 `ScrollTraceTest`、`wheelScrollKeepsViewportFilled`、
   `measuredRowsKeepGapHeightsInSync` 与重写的 `ConversationScrollHeightTest`）。
   2026-12-08 拖选自动滚动定向 `FTextSelectionAutoScrollTest` 5（fableui）+
@@ -52,6 +56,32 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-10）
+
+### 2.43 会话区滚轮「抖一下 / 弹回原点」：删掉锚点补偿，改「先结算、再布局」（2026-12-10）
+
+- 现象（用户反馈）：长会话里滚一格、拖滚动条，内容先跳一下再弹回原位；流式输出时滚动条偶尔差几像素贴不到底。
+- 根因：行高只能实测（代码块 / 长消息估算误差几百像素，同一行还会二次实测出不同值）。只要**视口上方**
+  的行高度变了，下面整体挪位；皮肤按像素保持位置改写 `vvalue`，看见的就是错位后的内容。事后再按
+  「行锚点 + 旧分母比例换算」写回 `vvalue`，等于和皮肤的换算互相覆盖，所以 `59d2f7d` 那版加了三道启发式
+  守卫仍然跳。
+- 修复（`ConversationView` 单个文件，+117 / −154）：
+  1. `layoutChildren()` 固定顺序：`reconcileHeights()` → `super.layoutChildren()` → 跟底时
+     `setVvalue(getVmax())`。布局前视口上方的高度已经与上一帧一致，皮肤的像素保持换算落在同一处内容上。
+  2. `reconcileHeights()` 每趟都 `applyCss + layout + measureMaterialized()`（不实测则模型滞后，
+     换出的行按旧估算撑占位块，总高当场缩短、视口被拽走）；只把**视口上方**行的差额吃进上方占位块。
+  3. 差额做成持久账 `aboveCompensation`：窗口重建时 `makeGap()` 按模型重算占位块，一次性改写会被
+     抹掉——这正是「滚一格抖一下」的最后一环。`rebuildChildren()` 重建后继续扣。
+  4. 视口下方差额不处理：不动上方高度、皮肤按像素保持位置画面即不动，且总高与模型保持同构。
+  5. 贴底自愈：`vvalue` 监听与 `holder` 高度监听里，跟底且非用户输入时立刻补 `vmax`
+     （内容刚变高皮肤会把 `vvalue` 从 1 拉回几个像素，长会话就是永远差一点贴不到底）。
+- 删除：锚点族（`anchorIndex/anchorDelta`、`rememberOffset`、`rowTop`、`restoreVvalueAfterLayout`、
+  `applyCompensation`、`heightCompensation`、`ANCHOR_DRIFT_TOLERANCE_PX`、`laidOutContentHeight`）、
+  已死的 `pendingFirstMeasure` 与 `restoring` 字段。
+- 验证：`ConversationScrollAnchoringTest` 3、`ConversationWindowingTest` 9、`ConversationActivityTest` 21、
+  `WheelScrollPagingTest` 2、`WheelScrollSmoothnessTest` 2、`ConversationScrollHeightTest` 3 共 40 项全绿；
+  全量 `mvn -o -pl app -am test`：**fableui 104 + app 651（合计 755 项）/ 0 失败 / 0 错误 / 5 跳过**。
+  顺带修好 `ScrollTraceTest`（日志行改回 `layout after …`，它自 `59d2f7d` 起就因日志改名而失败）。
+- 详见 `docs/HARD-BUGS.md` HB-096。真机（125% / 150%）连续上翻、拖滚动条手感仍需验收。
 
 ### 2.42 豆包权限 chip 选中后消失、选择记不住：增量 config 更新清掉旧版 modes（2026-12-10）
 
@@ -710,7 +740,7 @@
 ## 5. 常用入口
 
 - 规范：`docs/README.md`、`docs/DESIGN.md`、`docs/UI_DESIGN.md`。
-- 排查：`docs/HARD-BUGS.md`（HB-001–HB-087）。
+- 排查：`docs/HARD-BUGS.md`（HB-001–HB-096）。
 - 当前待办：`.agents/TODO.md`；历史待办：`.agents/archive/TODO-2026-11.md`。
 - 决策：`.mem/DOC-REVISIONS.md`；2026-11 历史：`.mem/archive/DOC-REVISIONS-2026-11.md`。
 - 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-08.md`。

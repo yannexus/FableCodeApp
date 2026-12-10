@@ -88,9 +88,9 @@ public final class ConversationView extends StackPane {
      * 整套窗口化只在这一处碰几何，顺序是「先结算、再布局」。
      *
      * <p>行高实测与占位块兑换都放在 {@code super.layoutChildren()} 之前：等皮肤去排视口时，
-     * 内容总高已经和上一帧完全一致，它不会触发任何比例修正，vvalue 与像素位置原样不动。
-     * 事后再补偿（锚点 / 比例还原）已经被彻底删掉——那套做法与皮肤的换算互相覆盖，
-     * 就是「弹一下又回来」。</p>
+     * 视口上方的高度已经和上一帧完全一致，它按像素保持位置的那次换算恰好落在同一处内容上，
+     * vvalue 与可见画面前后不动。事后的位置补偿（行锚点 / 比例还原）已经彻底删掉——那套
+     * 做法与皮肤的换算互相覆盖，就是「弹一下又回来」。</p>
      */
     @Override
     protected void layoutChildren() {
@@ -98,26 +98,25 @@ public final class ConversationView extends StackPane {
       programmaticScroll = true;
       scrollLayingOut = true;
       try {
-        // 1) 结算：实测行高，并把差额从视口上方的占位块里兑换掉（总高恒定）。
+        // 1) 结算：实测行高，把视口上方的差额兑换进上方占位块。
         reconcileHeights();
-        // 2) 布局：此刻内容总高没有变化，皮肤不做任何 vvalue 改写。
+        // 2) 布局：视口上方的几何没有变化，皮肤不做任何位移。
         super.layoutChildren();
-        // 3) 跟底只写一次（vmax 是最终值，不需要旧分母换算）。
+        // 3) 跟底只写一次。
         if (following) {
           setVvalue(getVmax());
         }
         if (scrollTraceOn()) {
-          debug("layout following={0} v={1} content={2} viewport={3} model={4} offset={5}"
+          debug("layout after following={0} v={1} content={2} viewport={3} model={4} offset={5}"
                   + " window={6} materialized={7} compensation={8}",
               following, getVvalue(), contentHeight(), getViewportBounds().getHeight(),
               modelContentHeight(), pixelOffset(), describeWindow(computeWindow()),
-              describeSet(materialized, rows.size()), heightCompensation);
+              describeSet(materialized, rows.size()), aboveCompensation);
         }
       } finally {
         scrollLayingOut = false;
         programmaticScroll = previous;
       }
-      restoreVvalueAfterLayout = false;
     }
   };
 
@@ -204,9 +203,6 @@ public final class ConversationView extends StackPane {
   /** 正在重建子节点时避免窗口计算重入。 */
   private boolean inWindowUpdate;
 
-  /** 窗口重建后内容高度会变，下一次布局要保留用户当前的 vvalue（像素锚点由后置对账补偿）。 */
-  private boolean restoreVvalueAfterLayout;
-
   /** 最近一次用户滚轮 / 触控板输入的时间戳（{@link System#nanoTime()}）。 */
   private long userScrollNanos = Long.MIN_VALUE / 2;
 
@@ -220,21 +216,17 @@ public final class ConversationView extends StackPane {
   private boolean scrollbarDragging;
 
   /**
-   * 已从「视口上方那块占位块」里扣掉的空间（像素，可正可负）。
+   * 上方占位块已经消化掉的差额（像素；正数表示占位块比模型矮）。
    *
-   * <p>这是整套窗口化的核心不变量：**内容总高必须保持恒定**。行高只能靠实测得到，而
-   * 估算是粗的（代码块 / 长消息差几百像素），实测当场改变内容总高时，JavaFX 皮肤会拿
-   * 旧像素比例改写 vvalue（{@code ScrollPaneSkin.boundsChangeListener}），于是视口被
-   * 拽走、滚动条比例被打乱——这正是「弹跳 / 弹回原点」的根源。</p>
+   * <p>行高只能靠实测，估算是粗的（代码块 / 长消息差几百像素），同一行还可能二次实测出
+   * 不同高度。只要<b>视口上方</b>的行高度变了，下面所有内容就整体挪位——皮肤按像素保持
+   * 位置，看见的已经是错位后的内容，这就是「滚一格抖一下 / 弹回原点」。</p>
    *
-   * <p>换一种做法：实测变高多少，就从视口上方那块占位块里同步扣掉多少（那块空间本来也是
-   * 占位，看不见）。总高不变，皮肤无事可做，vvalue 与像素位置完全不动，可见内容也不动。
-   * 滚动条拖到哪就停在哪，不依赖任何事后补偿。</p>
+   * <p>修法：那部分差额吃进视口上方那块本来就看不见的占位块，视口上方的高度原样不动。
+   * 占位块是窗口重建时按模型重算的，所以这份账要单独记着、重建后继续扣，否则下一趟重建
+   * 就把差额还回去，正好在滚轮那一格抖一下。</p>
    */
-  private double heightCompensation;
-
-  /** 正在按锚点校正位置，避免监听回环。 */
-  private boolean restoring;
+  private double aboveCompensation;
 
   /**
    * 滚动诊断开关：手工创建 {@code ~/.fablecode/scroll-trace.on} 即把会话滚动轨迹追加到
@@ -334,14 +326,6 @@ public final class ConversationView extends StackPane {
 
   /** 视口上下各多物化的行数，抵消滚动过程中的测量/吸附抖动。 */
   private static final int WINDOW_OVERSCAN_ROWS = 6;
-
-  /**
-   * 锚点行位置变化小于该像素数时不动 vvalue，避免亚像素抖动引发监听回环。
-   *
-   * <p>行高实测与估算的差额可能达几百像素（代码块 / 长消息），锚点必须如实补偿，
-   * 不再用「整段错才修」的大容差——那会把最需要校正的帧跳过，表现为滚动弹跳。</p>
-   */
-  private static final double ANCHOR_DRIFT_TOLERANCE_PX = 0.5;
 
   /**
    * 拖选自动滚动期间最多保留的物化行数。
@@ -554,13 +538,23 @@ public final class ConversationView extends StackPane {
           refreshWindow(false);
         }
       }
+      // 跟底自愈：内容刚变高时皮肤按像素保持位置，会把 vvalue 从底部拉回一点（长会话里
+      // 就是几个像素，滚动条永远差一点贴不到底）。这里在皮肤改写之后立刻补回，写入本身
+      // 是程序化的，不会再被当成用户意图；vvalue 已经是 vmax 时不会触发第二次。
+      if (following && !programmaticScroll && !isUserInput() && overflowing()
+          && value.doubleValue() < scroll.getVmax() - 1e-9) {
+        snapToBottomNow();
+      }
     });
     holder.layoutBoundsProperty().addListener((obs, oldValue, value) -> {
       debug("holder height {0} -> {1} following={2}", oldValue.getHeight(), value.getHeight(), following);
-      // 本轮布局结束后皮肤缓存的旧高度就是新高度，下一轮锚点换算以它为分母。
-      laidOutContentHeight = value.getHeight();
       if (!progressiveRender && following && oldValue.getHeight() != value.getHeight()) {
         scrollToBottom();
+        // 内容刚变高时皮肤按像素保持位置，会把 vvalue 从 1 拉回一点（长会话里就是几个像素）。
+        // 跟底状态立即补回底部，否则滚动条永远差一点贴不到底。
+        if (overflowing()) {
+          snapToBottomNow();
+        }
       }
     });
     scroll.viewportBoundsProperty().addListener((obs, oldValue, value) -> {
@@ -722,8 +716,6 @@ public final class ConversationView extends StackPane {
     boolean bottom = atBottom();
     debug("onScroll user bottom={0} wheelUp={1} v={2}", bottom, recentWheelUp(), value);
     setFollowing(bottom && !recentWheelUp());
-    // 记下用户期望的位置：窗口重建 / 行高实测后会按行锚点还原。
-    rememberOffset();
   }
 
   /** 本次 vvalue 变化是否来自真实用户输入（滚轮 / 滚动条 / 拖选 / 键盘）。 */
@@ -795,8 +787,6 @@ public final class ConversationView extends StackPane {
     following = value;
     if (value) {
       unread = 0;
-      // 回到跟底后不再按旧锚点落位：底部的正确位置由 vmax 决定。
-      pendingAnchorIndex = -1;
     }
     if (changed || value) {
       updateJump();
@@ -839,6 +829,26 @@ public final class ConversationView extends StackPane {
     refreshWindow(false);
     unread = 0;
     updateJump();
+  }
+
+  /**
+   * 立刻把滚动位置写到最底（不申请布局、不等下一帧）。
+   *
+   * <p>只用来处理「皮肤自己把 vvalue 从底部拉走几个像素」这一种情况：跟底状态下内容刚变高，
+   * 皮肤为了保持像素位置会把 vvalue 从 1 改小，滚动条因此永远差一点贴不到底。写入走程序化
+   * 标记，不会被当成用户上翻。</p>
+   */
+  private void snapToBottomNow() {
+    programmaticScroll = true;
+    try {
+      scroll.setVvalue(scroll.getVmax());
+      following = true;
+      stickRequested = false;
+    } catch (RuntimeException ignored) {
+      // 内容尚未布局或窗口已关闭时忽略。
+    } finally {
+      programmaticScroll = false;
+    }
   }
 
   /**
@@ -959,8 +969,6 @@ public final class ConversationView extends StackPane {
       this.unread = Math.max(1, unread);
       try {
         scroll.setVvalue(0.35);
-        // 程序化跳转也要落锚点：否则下一帧布局会按旧锚点把这次跳转拽回去。
-        rememberOffset();
       } catch (RuntimeException ignored) {
         // 预览窗口已关闭时忽略。
       }
@@ -981,7 +989,7 @@ public final class ConversationView extends StackPane {
     resetStreaming();
     toolGroups.clear();
     rows.clear();
-    pendingAnchorIndex = -1;
+    aboveCompensation = 0;
     materialized.clear();
     allMaterialized = false;
     virtualizationEnabled = false;
@@ -1024,7 +1032,7 @@ public final class ConversationView extends StackPane {
     if (showingEmpty) {
       thread.getChildren().clear();
       rows.clear();
-      pendingAnchorIndex = -1;
+      aboveCompensation = 0;
       materialized.clear();
       allMaterialized = false;
       virtualizationEnabled = true;
@@ -1151,7 +1159,6 @@ public final class ConversationView extends StackPane {
         programmaticScroll = false;
       }
     }
-    restoreVvalueAfterLayout = false;
   }
 
   /** 当前列表是否需要窗口化（小列表与自定义内容全部物化）。 */
@@ -1574,11 +1581,15 @@ public final class ConversationView extends StackPane {
         }
       }
       appendActivity(children);
-      thread.getChildren().setAll(children);
-      if (aboveGapIndex >= 0 && aboveGapIndex < children.size()) {
-        applyCompensation(children.get(aboveGapIndex));
+      // 视口上方那块占位块是按模型重算的：把已经消化掉的差额继续扣上，否则重建会把差额
+      // 还回去，正好在滚轮那一格抖一下。窗口顶到顶部 / 全部物化时这块账失去载体，清零。
+      if (aboveGapIndex >= 0 && aboveGapIndex < children.size()
+          && children.get(aboveGapIndex) instanceof Region gap) {
+        setGapHeight(gap, gap.getPrefHeight() - aboveCompensation);
+      } else {
+        aboveCompensation = 0;
       }
-      restoreVvalueAfterLayout = true;
+      thread.getChildren().setAll(children);
       materialized.clear();
       materialized.or(desired);
       allMaterialized = false;
@@ -1643,29 +1654,16 @@ public final class ConversationView extends StackPane {
   }
 
   /**
-   * 把 {@link #heightCompensation} 记到一块占位块上：占位块高度 = 模型高度 - 已扣差额。
+   * 「先结算、再布局」的本体：实测行高，把<b>视口上方</b>的差额兑换进上方占位块。
    *
-   * <p>差额为正（下面内容实测变高了）时占位块变矮：可见内容一个像素都不动，内容总高也不动。</p>
-   */
-  private void applyCompensation(Node node) {
-    if (!(node instanceof Region gap) || !(gap.getUserData() instanceof int[] range)) {
-      return;
-    }
-    double model = gapHeight(range[0], range[1]);
-    double height = model - heightCompensation;
-    if (height < 0) {
-      // 差额超过这块占位本来能提供的空间：扣到 0 为止，多出的部分只能让内容变矮（不弹跳）。
-      heightCompensation = model;
-      height = 0;
-    }
-    setGapHeight(gap, height);
-  }
-
-  /**
-   * 「先结算、再布局」的本体：实测行高，把内容总高的差额从视口上方占位块里兑换掉。
+   * <p>要守住的不变量只有一条：<b>视口上方的实际高度不变</b>。行高只能靠实测，估算是粗的
+   * （代码块 / 长消息差几百像素），甚至同一行还会二次实测出不同高度；只要视口上方的行变高
+   * 或变矮，下面所有内容就整体挪位——皮肤按像素保持位置，看见的已经是错位后的内容，这就是
+   * 「滚一格抖一下 / 弹回原点」。把差额吃进那块本来就看不见的占位块，上方高度原样不动。</p>
    *
-   * <p>不在这一步做任何 vvalue 校正：总高守恒以后，皮肤（{@code ScrollPaneSkin} 在内容
-   * 高度变化时按旧比例改写 vvalue）根本不会收到变化，视口像素与滚动条位置原样保持。</p>
+   * <p>视口下方的差额不处理：它不改变上方高度，皮肤按像素保持位置后画面自然不动，内容总高
+   * 与模型也仍然同构（滚动条长度如实反映真实内容）。结算放在
+   * {@code super.layoutChildren()} 之前，皮肤那一趟看到的就是结算后的几何，不会二次换算。</p>
    */
   private void reconcileHeights() {
     if (!isVirtualized() || threadDetached || showingEmpty) {
@@ -1674,36 +1672,57 @@ public final class ConversationView extends StackPane {
     if (!threadLaidOut() || thread.getWidth() <= 0) {
       return;
     }
-    // 跟底 / 未溢出 / 顶部：没有上方占位块可用，也没必要守恒，直接以新模型为准。
-    if (following || !overflowing()) {
-      heightCompensation = 0;
-      thread.applyCss();
-      thread.layout();
-      measureMaterialized();
+    // 结算前的模型高度：实测必须每趟都做，模型要与消息列的实际几何同构，窗口换出的行才
+    // 不会按旧估算撑占位块（那会让内容总高当场缩短，视口被拽走）。
+    java.util.Map<Integer, Double> before = new java.util.HashMap<>();
+    for (int index = materialized.nextSetBit(0); index >= 0 && index < rows.size();
+         index = materialized.nextSetBit(index + 1)) {
+      Row row = rows.get(index);
+      if (row.node != null) {
+        before.put(index, heightOf(row));
+      }
+    }
+    thread.applyCss();
+    thread.layout();
+    measureMaterialized();
+    // 跟底 / 未溢出：位置由 vmax 与真实几何决定，这份账没有意义。
+    if (before.isEmpty() || following || !overflowing()) {
+      aboveCompensation = 0;
       return;
     }
     Region above = gapAboveViewport();
     if (above == null) {
-      heightCompensation = 0;
-      thread.applyCss();
-      thread.layout();
-      measureMaterialized();
+      // 滚到顶部 / 全部物化：上方没有占位块可兑换，位置由跟底与显式跳转决定。
+      aboveCompensation = 0;
       return;
     }
-    double before = modelContentHeight();
-    thread.applyCss();
-    thread.layout();
-    measureMaterialized();
-    double after = modelContentHeight();
-    if (Math.abs(after - before) < 0.01 && Math.abs(heightCompensation) < 0.01) {
+    int viewportTopRow = rowIndexAt(pixelOffset());
+    double aboveDelta = 0;
+    for (java.util.Map.Entry<Integer, Double> entry : before.entrySet()) {
+      int index = entry.getKey();
+      if (viewportTopRow >= 0 && index >= viewportTopRow) {
+        continue;
+      }
+      aboveDelta += heightOf(rows.get(index)) - entry.getValue();
+    }
+    if (Math.abs(aboveDelta) < 0.5) {
       return;
     }
-    heightCompensation += after - before;
-    applyCompensation(above);
+    // 占位块此刻的高度 = 模型高度 - 已消化差额，先把模型高度还原出来再重新结算。
+    double model = above.getPrefHeight() + aboveCompensation;
+    aboveCompensation += aboveDelta;
+    double height = model - aboveCompensation;
+    if (height < 0) {
+      // 差额把这块占位吃穿：扣到 0 为止，剩下的只能让上方真实变矮。
+      aboveCompensation = model;
+      height = 0;
+    }
+    setGapHeight(above, height);
     thread.layout();
     if (scrollTraceOn()) {
-      debug("reconcile before={0} after={1} compensation={2} gap={3}",
-          before, after, heightCompensation, above.getPrefHeight());
+      debug("reconcile rows={0} aboveDelta={1} comp={2} topRow={3} content={4} model={5}",
+          before.size(), aboveDelta, aboveCompensation, viewportTopRow, contentHeight(),
+          modelContentHeight());
     }
   }
 
@@ -1726,6 +1745,13 @@ public final class ConversationView extends StackPane {
     }
     if (row.item instanceof ChatMessage message) {
       toolGroups.remove(message);
+    }
+    // 换出前把节点实测高度落进模型：占位块按它撑高，窗口换出才不会让内容总高跳变。
+    if (row.node != null) {
+      double measured = row.node.getLayoutBounds().getHeight();
+      if (measured > 0) {
+        row.height = measured;
+      }
     }
     row.node = null;
   }
@@ -1842,25 +1868,6 @@ public final class ConversationView extends StackPane {
     return Math.max(0, content - viewport);
   }
 
-  /**
-   * 记住用户当前位置：行索引 + 行内偏移，行高被修正后仍能回到同一行。
-   */
-  private void rememberOffset() {
-    if (following || rows.isEmpty()) {
-      pendingAnchorIndex = -1;
-      return;
-    }
-    double offset = pixelOffset();
-    int index = rowIndexAt(offset);
-    if (index < 0) {
-      pendingAnchorIndex = -1;
-      return;
-    }
-    double height = Math.max(1, actualHeightOf(rows.get(index)));
-    pendingAnchorIndex = index;
-    pendingAnchorDelta = Math.max(0, Math.min(height, offset - rowTop(index)));
-  }
-
   /** 行的实际占位高度：已物化用节点实测，未物化用模型/估算。 */
   private double actualHeightOf(Row row) {
     if (row.node != null) {
@@ -1875,50 +1882,6 @@ public final class ConversationView extends StackPane {
   /** 消息列是否已经真正布局过（子节点有实际高度可读）。 */
   private boolean threadLaidOut() {
     return thread.getHeight() > 0 && !thread.getChildren().isEmpty();
-  }
-
-  /**
-   * 行在内容坐标里的实际顶部（含消息列上内边距）。
-   *
-   * <p>已物化的行直接读节点的 {@code boundsInParent}；落在占位块里的行用「占位块顶部 +
-   * 块内模型高度累加」。占位块的高度本身就是按同一套模型高度建的，块内累加与它的布局
-   * 严格同构，所以两种行拿到的是同一套坐标。消息列尚未布局时退回纯模型坐标（{@link #topOf}）。</p>
-   *
-   * @param index 行下标
-   * @return 内容坐标里的行顶部
-   */
-  private double rowTop(int index) {
-    if (index < 0 || index >= rows.size()) {
-      return 0;
-    }
-    if (!threadLaidOut()) {
-      return topOf(index);
-    }
-    double spacing = Math.max(0, thread.getSpacing());
-    int walk = 0;
-    for (Node child : thread.getChildren()) {
-      if (child == activityRow) {
-        continue;
-      }
-      int from = walk;
-      int to = walk + 1;
-      if (child.getUserData() instanceof int[] range) {
-        from = range[0];
-        to = range[1];
-      }
-      if (to <= from) {
-        continue;
-      }
-      walk = to;
-      if (index < to) {
-        double top = child.getBoundsInParent().getMinY();
-        for (int i = from; i < index; i++) {
-          top += heightOf(rows.get(i)) + spacing;
-        }
-        return top;
-      }
-    }
-    return topOf(index);
   }
 
   /**
@@ -2129,7 +2092,7 @@ public final class ConversationView extends StackPane {
     resetStreaming();
     toolGroups.clear();
     rows.clear();
-    pendingAnchorIndex = -1;
+    aboveCompensation = 0;
     materialized.clear();
     allMaterialized = false;
     virtualizationEnabled = true;
@@ -2182,7 +2145,7 @@ public final class ConversationView extends StackPane {
     resetStreaming();
     toolGroups.clear();
     rows.clear();
-    pendingAnchorIndex = -1;
+    aboveCompensation = 0;
     materialized.clear();
     allMaterialized = false;
     virtualizationEnabled = true;
@@ -2326,7 +2289,7 @@ public final class ConversationView extends StackPane {
     // 节点全部换掉：旧的工具段映射与请求节点指针都要一起失效。
     toolGroups.clear();
     rows.clear();
-    pendingAnchorIndex = -1;
+    aboveCompensation = 0;
     materialized.clear();
     allMaterialized = false;
     // 调用方自带节点不参与窗口化：无法按模型重建，必须始终保留。

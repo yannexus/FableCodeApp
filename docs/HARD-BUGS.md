@@ -1,5 +1,36 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-096 长会话滚轮「抖一下 / 弹回原点」：事后 vvalue 补偿与皮肤的像素换算互相覆盖
+
+- **类型**：JavaFX ScrollPane 几何（内容总高变化 + 皮肤按像素保持位置）
+- **现象**：长会话里滚一格、拖滚动条，内容先跳一下再弹回原位；流式输出时滚动条偶尔差几像素贴不到底。
+  前几轮用「行锚点 + 旧分母比例换算」写回 `vvalue`（HB-093 的三道闸），用户实测仍然跳。
+- **根因**：
+  1. 行高只能实测，估算很粗（代码块 / 长消息差几百像素），同一行二次实测还会得出不同值。
+  2. 只要**视口上方**的行高度变了，其下所有内容整体挪位；皮肤在内容高度变化时按「像素位置不变」
+     改写 `vvalue`，于是看到的是错位后的内容——「抖一下」。
+  3. 布局结束后再按锚点 / 比例写 `vvalue`，和皮肤的换算互相覆盖（谁后写谁赢，下一帧又被改回去）
+     ——「弹回原点」。所以补偿方向本身不成立，加多少道启发式守卫都没用。
+- **解法（`ConversationView`，先结算、再布局）**：
+  1. `layoutChildren()` 顺序固定 `reconcileHeights()` → `super.layoutChildren()` → 跟底时
+     `setVvalue(getVmax())`；布局前视口上方几何已与上一帧一致，皮肤的换算落在同一处内容上，画面不动。
+  2. `reconcileHeights()` 每趟都实测（`applyCss + layout + measureMaterialized`）——不实测则模型滞后，
+     换出的行按旧估算撑占位块，总高当场缩短、视口被拽走；只把**视口上方**行的差额吃进上方占位块。
+  3. 差额记成持久账 `aboveCompensation`：`makeGap()` 在窗口重建时会按模型重算占位块高度，一次性改写
+     会被下一趟重建抹掉，正是「滚一格抖一下」的最后一环；`rebuildChildren()` 重建后继续扣。
+  4. 视口下方差额不处理：不改上方高度，皮肤按像素保持位置画面即不动，总高与模型仍同构（滚动条长度如实）。
+  5. 贴底自愈：`vvalue` 监听与 `holder` 高度监听里，跟底且非用户输入时立刻补 `vmax`——内容刚变高
+     皮肤会把 `vvalue` 从 1 拉回几个像素，长会话里就是永远差一点贴不到底。
+- **删除**：锚点族全部（`anchorIndex/anchorDelta`、`rememberOffset`、`rowTop`、`topOf`、
+  `restoreVvalueAfterLayout`、`applyCompensation`、`heightCompensation`、`ANCHOR_DRIFT_TOLERANCE_PX`、
+  `laidOutContentHeight`）与已死字段 `pendingFirstMeasure`、`restoring`。
+- **验证**：`ConversationScrollAnchoringTest` 3（含此前失败的 `nonUserVvalueChangeKeepsFollowing`，贴底
+  由 3px 残差归零）、`WheelScrollSmoothnessTest` 2、`ConversationWindowingTest` 9、
+  `ConversationActivityTest` 21、`WheelScrollPagingTest` 2、`ConversationScrollHeightTest` 3 共 40 项全绿；
+  全量 **fableui 104 + app 651（755 项）/ 0 失败 / 5 跳过**。`ScrollTraceTest` 自 `59d2f7d` 起因日志改名
+  失败，日志行改回 `layout after …` 后恢复。
+- **未验证**：真机 125% / 150% 下连续上翻、拖滚动条手感（含代码块密度极高的长会话）。
+
 ## HB-095 豆包权限 chip 选中后自动消失：增量 config_option_update 清掉旧版 modes
 
 - **类型**：ACP 配置状态合并（旧版 `modes` 与 `configOptions` 两套声明）
