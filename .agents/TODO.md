@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-10 — 豆包权限 chip 选中后消失、选择记不住（HB-095）
+
+- [x] 现象：`doubao` 会话选中权限后 chip 自动消失；权限不生效，恢复会话回默认档。
+- [x] 根因：豆包权限档只在 `session/new` 的旧版 `modes` 里声明一次，之后每次改模型 / 思考强度 / 权限的 `config_option_update` 都不带它；`onUpdate` 按完整替换把它们当「撤销声明」清空。
+- [x] `AcpSessionService.keepDeclaredModes`：增量更新解析不出模式时保留旧列表（仅限 `configId` 为空的旧版声明；`category=mode` 类 Agent 发空列表仍清空）。
+- [x] `applyConfigOptions(options, legacyModes, keepModes)`：`session/new` / `session/load` 传 `false`。
+- [x] `restoreLegacyMode`：旧版档恢复走 `session/set_mode`，放在 `applyConfigOptions` 之后（`runRestore` + `ensureStarted` 恢复分支）。
+- [x] 测试：`AcpSessionServiceTest` 34（新增 2 项）、`AcpModeStateTest` 6 全绿。
+- [ ] 真机：选档 → 改模型 → 再选档，chip 始终在；重启应用恢复会话后仍是所选档。
+
 ## 2026-12-10 — 豆包 ACP 第二轮中文提示词 Parse error：拆开 npm 变量壳（HB-094）
 
 - [x] 现象：配 `commandRunner=pwsh.exe` 时，`doubao --acp` 第一轮 `hi~` 正常，第二轮中文提示词 2–5ms 收到 `-32700 Parse error`，界面停在运行中。

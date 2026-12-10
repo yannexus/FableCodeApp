@@ -261,6 +261,140 @@ class AcpSessionServiceTest {
         assertNull(events.poll(100, TimeUnit.MILLISECONDS), "unknown window size should be ignored");
     }
 
+    /**
+     * doubao 形态：权限档只在旧版 {@code modes} 里声明一次，config_options 里没有它。
+     *
+     * <p>
+     * 这类 Agent 每次改模型 / 思考强度 / {@code _permissions} 都会发
+     * {@code config_option_update}，报文里不再带 mode 项。不能把权限列表当「Agent 撤回了
+     * 声明」清掉，否则 chip 立刻消失，用户的选择也记不下来（真机 2026-12-10 复现）。
+     * </p>
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void legacyModeListSurvivesConfigOnlyUpdates() throws Exception {
+        startConnection();
+        Map<String, com.fablecode.session.SessionSelection> selections = new java.util.HashMap<>();
+        newService(EffortMemory.NONE, ModeMemory.NONE, memory(selections));
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"1\"," + doubaoModes("default")
+                + ",\"configOptions\":" + doubaoOptions("ask_always") + "}");
+        AcpSessionService.Event.Models initial = (AcpSessionService.Event.Models) take();
+        assertEquals(4, initial.modes().size());
+        assertEquals("default", initial.currentMode());
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":"
+                + doubaoOptions("ask_risky") + "}}}");
+        AcpSessionService.Event.Models unchanged = (AcpSessionService.Event.Models) take();
+        assertEquals(4, unchanged.modes().size(), "增量更新不能清掉旧版声明的权限档");
+        assertEquals("default", unchanged.currentMode());
+
+        service.selectMode("bypass_permissions");
+        JsonNode change = request("session/set_mode");
+        assertEquals("1", change.at("/params/sessionId").asText());
+        assertEquals("bypass_permissions", change.at("/params/modeId").asText());
+        // 真机顺序：current_mode_update → config_option_update → 响应。
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"1\","
+                + "\"update\":{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"bypass_permissions\"}}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"1\","
+                + "\"update\":{\"sessionUpdate\":\"config_option_update\",\"configOptions\":"
+                + doubaoOptions("always_allow") + "}}}");
+        respond(change, "{}");
+
+        AcpSessionService.Event.Models changed = null;
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            if (event instanceof AcpSessionService.Event.Models models) {
+                changed = models;
+            }
+        } while (changed == null || !"bypass_permissions".equals(changed.currentMode()));
+        assertEquals(4, changed.modes().size());
+
+        com.fablecode.session.SessionSelection saved = selections.get("1");
+        for (int i = 0; i < 100 && (saved == null || !"bypass_permissions".equals(saved.mode())); i++) {
+            Thread.sleep(20L);
+            saved = selections.get("1");
+        }
+        assertNotNull(saved, "切换确认后应写下会话选择");
+        assertEquals("bypass_permissions", saved.mode());
+        assertEquals(4, saved.modes().size());
+    }
+
+    /**
+     * 恢复历史会话时按会话自己的记录补写旧版权限档（{@code session/set_mode}）。
+     *
+     * <p>
+     * 这类 Agent 的列表不在 configOptions 里，配置项补写路径看不到它；不补写就只能
+     * 停在 Agent 加载回放时的默认档上。
+     * </p>
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void restoresLegacyModeFromSessionSelection() throws Exception {
+        startConnection();
+        Map<String, com.fablecode.session.SessionSelection> selections = new java.util.HashMap<>();
+        selections.put("sess_old", new com.fablecode.session.SessionSelection(
+                "9", List.of("9"), "low",
+                List.of(new com.fablecode.session.SessionThoughtLevel("low", "Low", "")),
+                "bypass_permissions",
+                List.of(new SessionMode("default", "Always ask", ""),
+                        new SessionMode("auto", "Ask when risky", ""),
+                        new SessionMode("bypass_permissions", "Allow all", ""),
+                        new SessionMode("plan", "Plan", ""))));
+        newService(EffortMemory.NONE, ModeMemory.NONE, memory(selections));
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        respond(request("session/load"), "{\"sessionId\":\"sess_old\"," + doubaoModes("default")
+                + ",\"configOptions\":" + doubaoOptions("ask_always") + "}");
+
+        JsonNode change = request("session/set_mode");
+        assertEquals("sess_old", change.at("/params/sessionId").asText());
+        assertEquals("bypass_permissions", change.at("/params/modeId").asText());
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"sess_old\","
+                + "\"update\":{\"sessionUpdate\":\"current_mode_update\",\"currentModeId\":\"bypass_permissions\"}}}");
+        respond(change, "{}");
+
+        AcpSessionService.Event.Models models = null;
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            if (event instanceof AcpSessionService.Event.Models value) {
+                models = value;
+            }
+        } while (!(event instanceof AcpSessionService.Event.HistoryLoaded));
+        assertNotNull(models, "restore should publish models");
+        assertEquals("bypass_permissions", models.currentMode());
+        assertEquals(4, models.modes().size());
+    }
+
+    /** doubao 四档权限：只在旧版 modes 里声明，包含 Plan。 */
+    private static String doubaoModes(String current) {
+        return "\"modes\":{\"currentModeId\":\"" + current + "\",\"availableModes\":["
+                + "{\"id\":\"default\",\"name\":\"Always ask\"},"
+                + "{\"id\":\"auto\",\"name\":\"Ask when risky\"},"
+                + "{\"id\":\"bypass_permissions\",\"name\":\"Allow all\"},"
+                + "{\"id\":\"plan\",\"name\":\"Plan\"}]}";
+    }
+
+    /** doubao 的 configOptions：权限是 {@code _permissions}，没有 category=mode 的选项。 */
+    private static String doubaoOptions(String permissions) {
+        return "[{\"id\":\"_permissions\",\"type\":\"select\",\"currentValue\":\"" + permissions + "\","
+                + "\"options\":[{\"value\":\"ask_always\",\"name\":\"Always ask\"},"
+                + "{\"value\":\"ask_risky\",\"name\":\"Ask when risky\"},"
+                + "{\"value\":\"always_allow\",\"name\":\"Allow all\"}]},"
+                + "{\"id\":\"model\",\"category\":\"model\",\"type\":\"select\",\"currentValue\":\"9\","
+                + "\"options\":[{\"value\":\"9\",\"name\":\"Auto\"}]},"
+                + "{\"id\":\"effort\",\"category\":\"thought_level\",\"type\":\"select\","
+                + "\"currentValue\":\"low\",\"options\":[{\"value\":\"low\",\"name\":\"Low\"}]}]";
+    }
+
     /** 模拟 Agent 的自定义模式列表，ID 不采用客户端原四档名称。 */
     private static String modeConfig(String current) {
         return "[{\"id\":\"team-mode\",\"name\":\"Team mode\",\"category\":\"mode\",\"type\":\"select\","

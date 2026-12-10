@@ -1,5 +1,29 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-095 豆包权限 chip 选中后自动消失：增量 config_option_update 清掉旧版 modes
+
+- **类型**：ACP 配置状态合并（旧版 `modes` 与 `configOptions` 两套声明）
+- **现象**：`doubao` 会话里点权限 chip 选一档，选择后 chip 立刻消失；权限也不生效——再发提示词仍按默认
+  `Always ask` 要审批，恢复历史会话同样回到默认档。
+- **根因**：豆包的权限档只在 `session/new` 的 `modes`（default / auto / bypass_permissions / plan）里
+  声明一次，`configOptions` 只有 `_permissions`(ask_always/ask_risky/always_allow)、`model`、`effort`，
+  `_permissions` 没有 `category`、id 也不是 `mode`，`AcpModeState.parse(options, null)` 只能返回空。
+  而 `config_option_update` **每次改模型 / 思考强度 / 权限都会重发**，`onUpdate` 把它当「完整替换」，
+  「空列表 = Agent 撤回声明」的规则在旧版模式上直接把列表清空 → chip 隐藏、`mode` 记成空串。
+- **证据**：真机 `acp-2026-12-10.log`：11:02:05 模型切换后 `session_selection_saved … mode=`（空）；
+  11:14:52 `session/set_mode` 之后只到 2 条通知，没有对应的 `session_selection_saved`。
+  探针（`node …/run.cjs --acp`）复刻：`set_mode auto` → `current_mode_update:auto` →
+  `config_option_update`（`_permissions=ask_risky`，不带 modes）→ 响应 `{}`。
+- **解法**：
+  1. `AcpSessionService.keepDeclaredModes`：增量更新里解析不出模式时保留既有列表，但仅当它来自旧版
+     `modes`（`configId` 为空）；`category=mode` 类 Agent 发空列表仍照旧清空。
+  2. `applyConfigOptions(options, legacyModes, keepModes)`：`session/new` / `session/load` 传 false。
+  3. `restoreLegacyMode`：旧版档恢复走 `session/set_mode`，且放在 `applyConfigOptions` 之后（加载结果
+     回带的默认档会覆盖更早的切换通知）。
+- **验证**：`AcpSessionServiceTest` 34（新增 2 项）、`AcpModeStateTest` 6 全绿。
+- **教训**：`configOptions` 与旧版 `modes` 是两套并存声明，增量更新只能替换它自己携带的那一类；
+  「没有携带」不等于「撤销声明」。
+
 ## HB-094 配了 PowerShell runner 后第二轮中文提示词必现 `-32700 Parse error`
 
 - **类型**：命令行解释器包装 + 标准输入编码（npm cmd 壳未拆开）

@@ -53,6 +53,34 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-10）
 
+### 2.42 豆包权限 chip 选中后消失、选择记不住：增量 config 更新清掉旧版 modes（2026-12-10）
+
+- 现象（用户反馈）：切到 `doubao` 后，权限 chip 选完一档就自己消失，权限也不生效（下次仍按默认档要审批）。
+- 根因：豆包的权限档**只在 `session/new` 的旧版 `modes` 里声明一次**，`configOptions` 里只有
+  `_permissions` / `model` / `effort`（`_permissions` 没有 `category`，id 也不是 `mode`）。
+  `AcpModeState.parse(options, null)` 对这类报文只能返回空；而 `config_option_update` 在
+  **每次改模型 / 思考强度 / 权限** 后都会重发，`AcpSessionService.onUpdate` 随即
+  `applyConfigOptions(options, null)` 把「空列表」当成 Agent 撤回声明 → 权限 chip 立刻隐藏，
+  `rememberSelection` 记下 `mode=""`，恢复会话时也补不回来。真机日志证据：
+  `config_option_update` 后紧跟 `session_selection_saved … mode=`（11:02:05 模型切换）；11:14:52 发
+  `session/set_mode` 后只有 2 条通知，没有对应的 `session_selection_saved`。
+- 探针实测（`node run.cjs --acp`）：`session/new` → `modes`（default/auto/bypass_permissions/plan）+
+  `_permissions`(ask_always)；`session/set_mode auto` → `current_mode_update:auto` →
+  `config_option_update`（`_permissions=ask_risky`，**仍不带 modes**）；`set_mode` 的响应只有 `{}`。
+- 修复：
+  1. `AcpSessionService.keepDeclaredModes`：增量更新（`config_option_update` 与模型 / 思考强度 / 模式的
+     切换响应）里解析不出模式时，保留已有列表——但只限当前列表来自旧版 `modes`（`configId` 为空）；
+     声明放在 `configOptions`（`category=mode`）的 Agent 发空列表仍照旧清空，原有测试
+     `configModeUpdatesReplaceDeclaredChoices` 不变。
+  2. `applyConfigOptions` 增加 `keepModes` 参数（`session/new` / `session/load` 传 false）。
+  3. 新增 `restoreLegacyMode`：旧版档的恢复补写走 `session/set_mode`，并且必须在
+     `applyConfigOptions` **之后**——加载结果回带的默认档会覆盖更早的切换通知。`runRestore` 与
+     `ensureStarted` 的恢复分支各调用一次。
+- 验证：`AcpSessionServiceTest` 34 项（新增 `legacyModeListSurvivesConfigOnlyUpdates` /
+  `restoresLegacyModeFromSessionSelection`）+ `AcpModeStateTest` 6 项全绿；新增用例第一次即通过，
+  关掉 `keepDeclaredModes` 时前者失败（列表被清空）。
+- 详见 `docs/HARD-BUGS.md` HB-095。
+
 ### 2.41 豆包 ACP 第二轮中文提示词必现 Parse error：PowerShell runner 重编码 stdin（2026-12-10）
 
 - 现象（用户反馈）：升级豆包 CLI 到 2.40.2 后，切到 `doubao --acp`，第一轮 `hi~` 正常；第二轮

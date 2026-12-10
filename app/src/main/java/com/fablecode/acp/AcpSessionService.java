@@ -738,7 +738,7 @@ public final class AcpSessionService implements AutoCloseable {
                         if (options == null) {
                             modelOptions = new ModelOptions(modelOptions.models(), model);
                         } else {
-                            applyConfigOptions(options, null);
+                            applyConfigOptions(options, null, true);
                         }
                     }
                 }
@@ -790,7 +790,7 @@ public final class AcpSessionService implements AutoCloseable {
                     if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
                     if (modeState == before) {
                         if (options != null) {
-                            applyConfigOptions(options, null);
+                            applyConfigOptions(options, null, true);
                         } else {
                             modeState = before.withCurrent(modeId);
                         }
@@ -862,7 +862,7 @@ public final class AcpSessionService implements AutoCloseable {
                 synchronized (lock) {
                     if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
                     if (thoughtLevelState == before) {
-                        applyConfigOptions(options, null);
+                        applyConfigOptions(options, null, true);
                         remember = true;
                     } else if (value.equals(thoughtLevelState.current())) {
                         remember = true;
@@ -893,14 +893,37 @@ public final class AcpSessionService implements AutoCloseable {
     /**
      * 用一份完整 configOptions 原子替换模型 / 思考强度 / 模式状态。
      *
-     * @param options    原始配置选项
-     * @param legacyModes 旧版模式声明；没有时为 null
+     * @param options      原始配置选项
+     * @param legacyModes  旧版模式声明；没有时为 null
+     * @param keepModes    增量更新（通知 / 切换响应）时保留 Agent 未再声明的模式列表
      */
-    private void applyConfigOptions(JsonNode options, JsonNode legacyModes) {
+    private void applyConfigOptions(JsonNode options, JsonNode legacyModes, boolean keepModes) {
         modelOptions = parseModelOptions(options);
         modelConfigId = modelConfigId(options);
         thoughtLevelState = AcpThoughtLevelState.parse(options);
-        modeState = AcpModeState.parse(options, legacyModes);
+        AcpModeState parsed = AcpModeState.parse(options, legacyModes);
+        modeState = keepModes ? keepDeclaredModes(parsed) : parsed;
+    }
+
+    /**
+     * 增量配置更新里没有模式声明时保留上一次的列表。
+     *
+     * <p>
+     * 部分 Agent（doubao）只在 {@code session/new} 的旧版 {@code modes} 里声明一次权限档，
+     * 之后的 {@code config_option_update}（模型 / 思考强度 / {@code _permissions} 变更）与
+     * {@code set_config_option} 响应都不带它。若按「新列表为空」清掉，权限 chip 会立刻消失，
+     * 选择也记不下来。反过来，声明放在 configOptions 里的 Agent（{@code category=mode}）
+     * 一旦发空列表就是真的没有模式了，必须照旧清空。
+     * </p>
+     *
+     * @param parsed 这次更新解析出的模式状态
+     * @return 最终采用的模式状态
+     */
+    private AcpModeState keepDeclaredModes(AcpModeState parsed) {
+        if (!parsed.modes().isEmpty() || modeState.modes().isEmpty() || !modeState.configId().isEmpty()) {
+            return parsed;
+        }
+        return modeState;
     }
 
     /**
@@ -1148,6 +1171,46 @@ public final class AcpSessionService implements AutoCloseable {
                     e.getClass().getSimpleName());
         }
         return options;
+    }
+
+    /**
+     * 旧版模式的恢复补写（{@code session/set_mode}）。
+     *
+     * <p>
+     * 这类 Agent（doubao）的权限档只在 {@code session/new} 的 {@code modes} 里声明，
+     * {@code session/load} 不带列表、{@code configOptions} 里也没有 mode 项，
+     * 所以上面的 configOption 补写路径根本不会执行。补写必须在
+     * {@code applyConfigOptions} 之后：加载结果里的默认档会覆盖更早的切换通知。
+     * </p>
+     *
+     * <p>只在 Agent 仍声明该档且与当前值不同时发一次 RPC；失败只记 WARN。</p>
+     *
+     * @param target          协议客户端
+     * @param targetSessionId 会话 id
+     * @param local           这个会话自己的选择；没有记录时退回跨会话记忆
+     */
+    private void restoreLegacyMode(AcpClient target, String targetSessionId, SessionSelection local) {
+        if (target == null || targetSessionId == null || targetSessionId.isBlank()) return;
+        String wanted = local == null ? "" : local.mode();
+        if (wanted.isBlank()) {
+            wanted = modeMemory.find(resolvedAgentId);
+        }
+        if (wanted.isBlank()) return;
+        final String wantedMode = wanted;
+        synchronized (lock) {
+            if (!modeState.configId().isEmpty() || modeState.modes().isEmpty()) return;
+            if (wantedMode.equals(modeState.current())
+                    || modeState.modes().stream().noneMatch(mode -> mode.id().equals(wantedMode))) {
+                return;
+            }
+        }
+        try {
+            target.setMode(targetSessionId, wantedMode);
+            AppLog.info(LogChannel.ACP, "session_mode_restored mode=legacy value={0}", wantedMode);
+        } catch (RuntimeException e) {
+            AppLog.warn(LogChannel.ACP, "session_mode_restore_failed type={0}",
+                    e.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -1666,10 +1729,12 @@ public final class AcpSessionService implements AutoCloseable {
             synchronized (lock) {
                 sessionId = targetId;
                 sessionNeedsRestore = false;
-                applyConfigOptions(options, loaded.modes());
+                applyConfigOptions(options, loaded.modes(), false);
                 // Agent 没声明某类配置时用会话上次见到的列表兜底，避免芯片整体消失。
                 applySelectionFallback(local);
             }
+            // 旧版 modes 不在 configOptions 里，补写只能放在加载结果落地之后。
+            restoreLegacyMode(client, targetId, local);
             rememberSelection(targetId);
             emit(optionsEvent());
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
@@ -1835,8 +1900,12 @@ public final class AcpSessionService implements AutoCloseable {
                 if (client != current) throw new StartFailure(I18nKeys.ACP_ERROR_SESSION_CREATE, null);
                 sessionId = session.sessionId();
                 sessionNeedsRestore = false;
-                applyConfigOptions(options, session.modes());
+                applyConfigOptions(options, session.modes(), false);
                 applySelectionFallback(local);
+            }
+            if (restoreId != null) {
+                // 旧版 modes 要在加载结果落地之后再补写（与 runRestore 同一处规则）。
+                restoreLegacyMode(current, session.sessionId(), local);
             }
             // 新会话一建立就把当前选择记下来，之后恢复这个会话才有本地的值可用。
             rememberSelection(session.sessionId());
@@ -2404,7 +2473,7 @@ public final class AcpSessionService implements AutoCloseable {
                 if ("config_option_update".equals(update.kind())) {
                     JsonNode options = update.update().get("configOptions");
                     if (options == null || !options.isArray()) return;
-                    applyConfigOptions(options, null);
+                    applyConfigOptions(options, null, true);
                 } else if (modeState.configId().isEmpty()) {
                     modeState = modeState.withCurrent(update.update().path("currentModeId").asText(""));
                 } else {
