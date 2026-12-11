@@ -4,6 +4,20 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-11 — Logs 目录入口与 Agents Open 收敛
+
+- **改了什么**：Logs 抽屉的打开目录按钮接上 `FileActions.reveal(AppPaths.logsDirectory())`，图标改为 `EXTERNAL` 并删除相邻的禁用导出按钮；Agents 路径行删除 User file 徽标，`Open` 打开 `acp.json`（失败退回所在目录），只读时仍为 Copy path。
+- **理由**：两个按钮此前只有外观没有动作；User file 徽标在普通状态没有额外信息，只读状态已有横幅说明。
+- **权衡**：Open 依赖系统关联程序；不支持 Desktop 时禁用，避免留下“点了没反应”的控件。
+- **验证**：`WorkbenchLogsViewTest` / `SettingsAgentsPageTest` 与相关设置、Logs、工作台定向 20 项通过；100% / 125% / 150% 离屏出图确认。
+
+## 2026-12-11 — 恢复长会话时先解绑旧滚动皮肤
+
+- **改了什么**：`ConversationView.updateScrollSkin()` 在原生 → 窗口化切换前先 `scroll.setContent(null)`，让 `ScrollPaneSkin` 解绑内容监听并摘掉宿主，再 dispose、重挂宿主、安装 `VirtualSkin`。新增 `ConversationSkinSwapTest`。
+- **理由**：原生皮肤 dispose 后仍保留宿主上的 bounds 弱监听，内部 `viewContent` 也仍是宿主的父节点；恢复长会话时下一次布局就会调用已置空的 `getSkinnable()`，`error.log` 连续空指针。
+- **权衡**：切换期间内容属性短暂为 null（同一 FX 线程内同步完成，不会渲染中间帧）；保留原生皮肤处理空态与小列表。
+- **未验证**：真机同时恢复多个长会话的物理操作；125% / 150% 缩放下的恢复。
+
 ## 2026-12-11 — 长会话由专用视口管理滚动位置
 
 - **改动**：长会话统一提交行高、可见窗口、阅读位置和滚动条位置。

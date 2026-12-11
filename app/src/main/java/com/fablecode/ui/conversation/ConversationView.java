@@ -1145,11 +1145,18 @@ public final class ConversationView extends StackPane {
     boolean previous = programmaticScroll;
     programmaticScroll = true;
     try {
-      scroll.setSkin(null);
       if (virtual) {
+        // 先让原生皮肤自己解绑内容监听并摘掉 holder：皮肤 dispose 后 viewContent
+        // 仍留在 holder 的父链上，直接重挂消息列会让它调用到已置空的 getSkinnable()。
+        if (scroll.getSkin() instanceof ScrollPaneSkin) {
+          scroll.setContent(null);
+        }
+        scroll.setSkin(null);
+        scroll.setContent(holder);
         virtualSkin = new VirtualSkin();
         scroll.setSkin(virtualSkin);
       } else {
+        scroll.setSkin(null);
         virtualSkin = null;
         scroll.setSkin(new ScrollPaneSkin(scroll));
       }

@@ -4,9 +4,9 @@ import com.fablecode.agent.AcpConfig;
 import com.fablecode.agent.AgentProfile;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
-import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FField;
 import com.fableui.ui.components.FRadioDot;
@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javafx.geometry.Insets;
@@ -60,13 +61,19 @@ final class SettingsAgentsPage extends VBox {
   /** 只读横幅。 */
   private final FFlex readonlyBanner = FFlex.row().gap(8).align(FFlex.Align.CENTER);
 
-  /** 配置来源徽标。 */
-  private final FBadge sourceBadge = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER),
-      FBadge.Variant.USER);
+  /** 配置文件展示路径。 */
+  private final String configPath;
 
   /** 打开配置按钮。 */
   private final FButton openConfig = FButton.of(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN))
       .buttonHeight(24);
+
+  /** 打开配置文件的动作；测试可替换，生产路径打开文件失败时退回所在目录。 */
+  private Consumer<String> configOpener = path -> {
+    if (!FileActions.open(path)) {
+      FileActions.reveal(path);
+    }
+  };
 
   /** Agent 开关（只读时统一禁用）。 */
   private final List<FSwitch> switches = new ArrayList<>();
@@ -117,6 +124,7 @@ final class SettingsAgentsPage extends VBox {
     getStyleClass().add("fx-settings-inner");
     setPrefWidth(840);
     setMaxWidth(840);
+    this.configPath = configPath == null ? "" : configPath;
 
     // 先建页脚对象，后面 applyConfig 清错误时才有落点；节点按原型顺序最后挂上。
     footer = new SettingsFooter(I18nKeys.UI_SETTINGS_AGENTS_FOOT_NOTE,
@@ -124,7 +132,8 @@ final class SettingsAgentsPage extends VBox {
 
     FButton reloadButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
     reloadButton.setOnAction(event -> reloadFromDisk());
-    Node configCard = SettingsChrome.configRow(LucideIcon.Glyph.FILE, configPath, sourceBadge,
+    openConfig.setOnAction(event -> openConfiguration());
+    Node configCard = SettingsChrome.configRow(LucideIcon.Glyph.FILE, this.configPath, null,
         reloadButton, openConfig);
     VBox.setMargin(configCard, new Insets(16, 0, 0, 0));
     getChildren().addAll(
@@ -234,6 +243,19 @@ final class SettingsAgentsPage extends VBox {
   }
 
   /**
+   * 替换打开配置文件的动作（测试 / 预览可注入，避免真的拉起系统程序）。
+   *
+   * @param handler 接收配置路径的回调；{@code null} 恢复默认
+   */
+  void setConfigOpener(Consumer<String> handler) {
+    configOpener = handler == null ? path -> {
+      if (!FileActions.open(path)) {
+        FileActions.reveal(path);
+      }
+    } : handler;
+  }
+
+  /**
    * 配置目录不可写时降级为只读（禁用编辑与保存，仍可查看 / 复制路径）。
    *
    * @param writable 是否可写
@@ -242,6 +264,15 @@ final class SettingsAgentsPage extends VBox {
     if (!writable) {
       setState("readonly");
     }
+  }
+
+  /** 打开配置文件；只读时按按钮文案复制路径。 */
+  private void openConfiguration() {
+    if ("readonly".equals(state)) {
+      FileActions.copy(configPath);
+      return;
+    }
+    configOpener.accept(configPath);
   }
 
   /**
@@ -382,11 +413,9 @@ final class SettingsAgentsPage extends VBox {
       radio.setDisable(readOnly);
     }
 
-    sourceBadge.setText(I18n.get(readOnly
-        ? I18nKeys.UI_SETTINGS_CONFIG_READONLY : I18nKeys.UI_SETTINGS_CONFIG_USER));
-    sourceBadge.variant(readOnly ? FBadge.Variant.MUTED : FBadge.Variant.USER);
     openConfig.setText(I18n.get(readOnly
         ? I18nKeys.UI_SETTINGS_AGENTS_COPY_PATH : I18nKeys.UI_SETTINGS_AGENTS_OPEN));
+    openConfig.setDisable(!readOnly && !FileActions.canReveal());
 
     footer.showUnsaved(dirty);
     footer.setSaveEnabled(dirty && !readOnly);

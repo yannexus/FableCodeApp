@@ -1,5 +1,6 @@
 # FableCode 项目长期记忆
 
+- **会话皮肤切换必须先解绑原生皮肤的内容监听（2026-12-11，HB-098）**。`ScrollPaneSkin.dispose()` 不会摘掉内容节点上的 bounds 弱监听，也不会把内容从内部 `viewContent` 移除。原生 → 窗口化前必须 `setContent(null)` 让旧皮肤自己解绑，再 dispose 和重挂；否则恢复长会话时会连续空指针。
 - **长会话滚动以专用视口的行坐标为准（2026-12-11，HB-097）**。测高、物化、摆放和滚动条投影在同一次布局提交。回归要观察每个 pulse 的可见消息与鼠标抓点，最终的 `vvalue × scrollable` 无法说明中间帧有没有回弹。下面 12-09 的占位块与原生皮肤结论是历史实现。
 - **不再冻结会话内容高度（2026-12-09 定案，HB-093）**：滚轮上翻时钉住消息列 min/pref/max 的机制已删除——它会取到过渡帧的视口高度（日志 `content=752 model=99,766`）、在窗口重建后留下空带并把可拉伸的行拉高（实测行高被写脏），三次引发回归。现在内容高度始终跟随模型，位置只靠行锚点（按节点实际几何、以布局前可滚动高度为分母写入）。**行高实测后必须 `syncGapHeights()`** 把占位块高度重算（`modelDirty` → `afterLayout`），否则「内容总高 = 模型高度」不成立，锚点会退到「最后一行」。`~/.fablecode/scroll-trace.on` → `scroll-trace.log` 是排查入口。
 - **滚动空白的兜底与诊断开关（2026-12-09）**：`~/.fablecode/scroll-trace.on` 存在即把会话滚动轨迹追加到同目录 `scroll-trace.log`（每次调用重新判断；`-Dfablecode.scroll.trace.dir` 可改目录；surefire 测试进程默认不写用户目录）。空白判定用 `.viewport` 的场景矩形（`viewportShowsNoRow`），`afterLayout` 里 `repairBlankViewport()` 把视口压到的占位块行补物化；`computeWindow` 里另有 `coverViewport`。注意：**不能**用「视口顶边 − 消息列顶边」当窗口偏移——`computeWindow` 常在 vvalue 变化的瞬间调用，皮肤还没移动内容，量到的是旧位置（实测窗口会挑到 1500px 外）。

@@ -1,5 +1,14 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-098 恢复长会话时已 dispose 的 ScrollPaneSkin 仍收到内容布局事件
+
+- **类型**：JavaFX 皮肤生命周期、长会话窗口化。
+- **现象**：恢复部分长会话时 `error.log` 连续出现 `NullPointerException`，`ScrollPaneSkin$2.changed` 读取已置空的 `getSkinnable()`；同一时段还有 `ScrollPaneSkin$6.requestLayout` 的空指针。
+- **排查**：恢复会话时视图先以空态挂进场景，原生 `ScrollPaneSkin` 已创建；历史到达后切到长会话皮肤。日志栈为 `VirtualSkin.layoutViewport → holder.resizeRelocate → ScrollPaneSkin$2.changed`，另有 `holder.setManaged → ScrollPaneSkin$6.requestLayout`。`ConversationSkinSwapTest` 在场景附加后切皮肤可稳定复现。
+- **根因**：`ScrollPaneSkin.dispose()` 只断开自己的监听器，不摘掉消息列宿主上的 `layoutBounds` 弱监听，也不把宿主从内部 `viewContent` 移除。旧皮肤被 GC 前仍会响应宿主的尺寸 / managed 变化，而 `viewContent.requestLayout()` 直接读取已置空的 control。
+- **解法**：切到长会话皮肤前先 `scroll.setContent(null)`，让仍在工作的原生皮肤解绑内容监听并摘掉宿主；再 dispose 旧皮肤、重新挂回宿主并安装 `VirtualSkin`。短会话反向切换不产生残留监听。
+- **验证**：`ConversationSkinSwapTest` 覆盖空态附加 → 30 条 → 120 条 → 短列表 → 再展开，两个切换方向均无异常；滚动、恢复和会话相关 71 项定向测试全绿。Windows 100% / 125% / 150% 显示窗口按同样顺序跑探针，均使用预期皮肤、视口内可见 9 条消息、0 个未捕获异常。真机恢复的物理操作待人工确认。
+
 ## HB-097 长会话虚拟视口统一管理滚动位置
 
 - **类型**：JavaFX 布局、窗口化、滚动输入。

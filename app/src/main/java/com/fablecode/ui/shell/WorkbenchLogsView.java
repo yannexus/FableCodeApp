@@ -5,7 +5,9 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogEvent;
 import com.fablecode.logging.LogSystem;
+import com.fablecode.runtime.AppPaths;
 import com.fablecode.ui.components.FIcon;
+import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
 import com.fableui.ui.components.FButton;
@@ -21,6 +23,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.animation.PauseTransition;
 import javafx.scene.Node;
@@ -55,6 +58,9 @@ final class WorkbenchLogsView {
 
   /** 预览模式判定；预览场景不接实时日志。 */
   private final BooleanSupplier previewMode;
+
+  /** 打开日志目录的动作；测试可替换，避免真的拉起文件管理器。 */
+  private Consumer<String> directoryOpener = FileActions::reveal;
 
   /** 日志行容器。 */
   private VBox logRows;
@@ -169,15 +175,14 @@ final class WorkbenchLogsView {
       applyLogFilter();
     });
     FButton open = FButton.iconOnly(
-        FIcon.of(LucideIcon.Glyph.FOLDER_OPEN, "fx-log-tool-icon"));
-    open.tooltip(I18n.get(I18nKeys.UI_LOG_OPEN_DIR));
-    FButton export = FButton.iconOnly(
         FIcon.of(LucideIcon.Glyph.EXTERNAL, "fx-log-tool-icon"));
-    export.tooltip(I18n.get(I18nKeys.UI_LOG_EXPORT));
-    export.setDisable(true);
+    open.getStyleClass().add("fx-log-open-button");
+    open.tooltip(I18n.get(I18nKeys.UI_LOG_OPEN_DIR));
+    open.setOnAction(event -> revealLogDirectory());
+    open.setDisable(!FileActions.canReveal());
 
     FFlex tools = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    tools.add(level, channel, spacer, count, follow, clear, open, export);
+    tools.add(level, channel, spacer, count, follow, clear, open);
     tools.getStyleClass().add("fx-log-tools");
 
     Label empty = new Label();
@@ -285,6 +290,21 @@ final class WorkbenchLogsView {
       listenerBound = false;
     }
     pendingLogEvents.clear();
+  }
+
+  /**
+   * 替换打开日志目录的动作（测试 / 预览可注入，避免真的拉起文件管理器）。
+   *
+   * @param handler 接收目录路径的回调；{@code null} 恢复默认
+   */
+  void setDirectoryOpener(Consumer<String> handler) {
+    directoryOpener = handler == null ? FileActions::reveal : handler;
+  }
+
+  /** 打开当前日志目录；预览场景使用 fixture 路径。 */
+  private void revealLogDirectory() {
+    directoryOpener.accept(previewMode.getAsBoolean()
+        ? PreviewFixtures.logDirectory() : AppPaths.logsDirectory().toString());
   }
 
   /**

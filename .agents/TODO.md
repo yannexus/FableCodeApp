@@ -10,6 +10,20 @@
 
 - [ ] 用物理鼠标在实际长会话验收连续滚轮、滑块拖动与流式输出停驻的手感。三档 DPI 的显示窗口合成事件验证见 `docs/HARD-BUGS.md` HB-097。
 
+## 2026-12-11 — Logs 目录入口与 Agents Open
+
+- [x] Logs 抽屉打开目录按钮接上 `FileActions.reveal(AppPaths.logsDirectory())`，图标改为 `EXTERNAL`，删除禁用导出占位。
+- [x] Agents 路径行删除 User file 徽标；Open 打开 `acp.json`，失败退回所在目录，只读仍是 Copy path。
+- [x] 测试：`WorkbenchLogsViewTest` / `SettingsAgentsPageTest` 2 项；相关设置、Logs 与工作台定向 20 项全绿。
+- [ ] 真机点击 Logs 打开目录与 Agents Open，确认系统文件管理器 / 默认编辑器正常拉起。
+
+## 2026-12-11 — 恢复长会话空指针（HB-098）
+
+- [x] 根因：`ScrollPaneSkin.dispose()` 不摘宿主的 bounds 弱监听，也不把宿主移出内部 `viewContent`；恢复时原生 → 窗口化切换后旧皮肤仍响应布局。
+- [x] `ConversationView.updateScrollSkin()` 切换前先 `setContent(null)` 解绑，再 dispose / 重挂 / 安装 `VirtualSkin`。
+- [x] 测试：`ConversationSkinSwapTest` 1 项，覆盖空态附加 → 长历史 → 短列表 → 再展开。
+- [ ] 真机同时恢复多个长会话，确认 `error.log` 不再出现 `ScrollPaneSkin` 空指针。
+
 ## 2026-12-10 — 豆包权限 chip 选中后消失、选择记不住（HB-095）
 
 - [x] 现象：`doubao` 会话选中权限后 chip 自动消失；权限不生效，恢复会话回默认档。

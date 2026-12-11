@@ -8,7 +8,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
 /**
- * 文件 / 目录动作：复制绝对路径、在系统文件管理器中定位。
+ * 文件 / 目录动作：复制绝对路径、用系统默认程序打开文件、在系统文件管理器中定位。
  *
  * <p>
  * 只由 UI 事件处理器调用（剪贴板与 AWT 都必须在应用线程执行）。
@@ -43,6 +43,45 @@ public final class FileActions {
         try {
             return Desktop.isDesktopSupported()
                     && Desktop.getDesktop().isSupported(Desktop.Action.OPEN);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 用系统默认程序打开文件。
+     *
+     * @param path 目标文件
+     * @return true 表示已发起打开；文件不存在或平台不支持时返回 false
+     */
+    public static boolean open(Path path) {
+        if (path == null || !canReveal()) {
+            return false;
+        }
+        File file = path.toAbsolutePath().toFile();
+        if (!file.isFile()) {
+            return false;
+        }
+        try {
+            Desktop.getDesktop().open(file);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 按文本路径用系统默认程序打开文件。
+     *
+     * @param path 路径文本
+     * @return true 表示已发起打开
+     */
+    public static boolean open(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        try {
+            return open(Path.of(path));
         } catch (RuntimeException e) {
             return false;
         }

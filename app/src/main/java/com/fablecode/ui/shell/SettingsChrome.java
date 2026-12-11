@@ -45,7 +45,7 @@ final class SettingsChrome {
    *
    * @param glyph   图标
    * @param path    展示路径
-   * @param badge   徽标节点
+   * @param badge   徽标节点；{@code null} 表示不显示
    * @param actions 右侧动作
    * @return 节点
    */
@@ -55,7 +55,11 @@ final class SettingsChrome {
     pathLabel.setMaxWidth(Double.MAX_VALUE);
     FFlex.setGrow(pathLabel, 1);
     FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    row.add(LucideIcon.create(glyph, 14, "fx-config-icon"), pathLabel, badge, FFlex.spacer());
+    row.add(LucideIcon.create(glyph, 14, "fx-config-icon"), pathLabel);
+    if (badge != null) {
+      row.add(badge);
+    }
+    row.add(FFlex.spacer());
     row.getChildren().addAll(actions);
     row.getStyleClass().add("fx-config-row");
     return row;

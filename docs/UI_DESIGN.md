@@ -590,7 +590,7 @@ Agent 提问不是权限审批：它要求用户为若干字段作答，Agent �
 
 ### 9.2 Agent 列表与编辑
 
-顶部显示配置路径、来源（User file / 空配置；程序不再内置任何 Agent、`acp.json` 缺失或非法时列表为空只记 WARN）、Open/Reload；只读原因以常驻横幅说明，Open 降级为 Copy path。配置路径默认在 `~/.fablecode/acp/acp.json`，exe 与开发运行一致；`-Dfablecode.home` 可显式覆盖（优先级最高，便携版默认不覆盖）。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。
+顶部显示配置路径、Open/Reload；程序不再内置任何 Agent，`acp.json` 缺失或非法时列表为空只记 WARN；只读原因以常驻横幅说明，Open 降级为 Copy path。配置路径默认在 `~/.fablecode/acp/acp.json`，exe 与开发运行一致；`-Dfablecode.home` 可显式覆盖（优先级最高，便携版默认不覆盖）。列表为原生表格：Name / ID / Endpoint / Default / Enabled；行操作集中在工具栏，不给每行堆多枚彩色按钮。启用开关产生未保存状态，不暗示即时落盘。路径行不显示 User file / Read-only 来源徽标，状态由只读横幅与按钮文案表达。
 
 **表格结构**：外层 `.agent-table-wrap` 负责 1px `--border-strong` 外框与圆角裁剪；
 `<table>` 用 `table-layout:fixed` + `<colgroup>` 作为列宽唯一真源。表头与每个单元格都有
@@ -691,7 +691,7 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 
 | 状态 | 场景 | 表现 |
 |---|---|---|
-| 只读 | `#settings-readonly` | 显示只读横幅（含不可写目录）；路径行徽标变 `Read-only`；**`Open` 换成 `Copy path`**（横幅承诺「仍可复制路径」就必须真有这个按钮）、`Reload` 保留；表格开关与工具栏动作降级且不可交互；保存禁用 |
+| 只读 | `#settings-readonly` | 显示只读横幅（含不可写目录）；**`Open` 换成 `Copy path`**（横幅承诺「仍可复制路径」就必须真有这个按钮）、`Reload` 保留；表格开关与工具栏动作降级且不可交互；保存禁用 |
 | 未保存 | `#settings-dirty` | 保存区左侧出现 `Unsaved changes`，保存按钮转为主色可点；只改标记，**不显示保存成功反馈** |
 | 校验失败 | `#settings-invalid` | 编辑弹窗保持打开、输入保留；出错字段边框转危险色，错误行（图标 + 文案）紧贴字段下方。原型用 `?view=main` / `?view=dialog` 两张图对应 Java 的主图 + `-dialog1.png` |
 | 空列表 | `#settings-empty` | 表格位置换成居中空态：一句标题 + 一句下一步说明；工具栏与保存区照常在原位 |
@@ -708,14 +708,14 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 
 **设置页脚（2026-12-01，所有分区）**：页脚改成两段：第一行动作行只放 `Unsaved changes` / 错误、留白、`Cancel` / `Save changes`；按钮和未保存提示按内容宽度显示，不参与压缩。长说明独立放下一行并自动换行，不再和按钮抢同一行宽度。
 
-日志设置包含级别、ACP 级别、协议/用户内容记录开关及隐私说明、轮转保留、缓冲行数；日志目录在路径行提供 Copy path / Open，不再重复放 `Open log directory` 工具条；诊断导出仍在 Logs 抽屉。即时生效与下次启动生效分组说明。About 显示版本、运行时、第三方许可；Language 只展示 `English (en-US)`，不做无效切换器；该行值与其它键值行同用 `text-secondary`，**不显示 Read-only 徽标**（2026-11-22）。
+日志设置包含级别、ACP 级别、协议/用户内容记录开关及隐私说明、轮转保留、缓冲行数；日志目录在路径行提供 Copy path / Open，不再重复放 `Open log directory` 工具条。即时生效与下次启动生效分组说明。About 显示版本、运行时、第三方许可；Language 只展示 `English (en-US)`，不做无效切换器；该行值与其它键值行同用 `text-secondary`，**不显示 Read-only 徽标**（2026-11-22）。
 
 Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refresh interval（秒，允许 2–300，关闭自动刷新时输入框禁用）；**Branch switching** 提供 Allow branch switch during agent tasks 开关，默认关闭，开启后确认框仍承担风险提示。页脚说明 Git / 工作区刷新改动立即生效；手动 Refresh 不受 Automatic refresh 影响。
 
 ## 10. 辅助抽屉、通知与错误
 
 - Output：展示 Agent stderr 的脱敏内存视图，不显示 ACP stdout；明确其为第三方技术输出。
-- Logs：内存环形缓冲增量视图，级别/通道过滤、暂停跟随、复制选区、Clear view（不删文件）、Open directory、Export diagnostics。导出能力未实现时不伪报生成成功。
+- Logs：内存环形缓冲增量视图，级别/通道过滤、暂停跟随、复制选区、Clear view（不删文件）、Open directory。导出诊断尚未提供入口，因此工具条不放禁用的导出占位。
 - 两个标签共用标题与工具区规格，各自有空态与独立滚动位置；日志使用等宽，时间 / 级别为固定列且不参与压缩，消息列占满剩余宽度并自动换行（不再用省略号截断或横向滚动），行高随内容增长；首次打开跟随到最新一条。时间列固定 82px（与原型一致），完整显示 `HH:mm:ss.SSS`；58px 会把 12 个等宽字符压成 `15:00…`。**通道列按标签自身文字宽度占位，不再为所有行拉齐消息起点**；通道标签与消息之间只保留固定 8px 间距。级别 / 通道过滤使用 `FPopover` 菜单（原型同步为按钮 + `.popover`，不再用原生 `select`），选中后过滤已有行并同步计数；无匹配时显示过滤空态，Clear 后显示无日志空态。Follow 是手动开关：图标位于工具条右侧（计数之后、Clear 之前），只有再次点击才关闭；追加日志、切换页签、Send 或用户滚动都不得自动取消选中。
 - 成功复制等轻反馈可短暂显示约 2–3 秒；错误不得自动消失导致用户错过。连接错误就地展示，日志不可写在状态栏持续提示并可跳转详情。
 - 技术详情可复制，含关联 ID/错误码而不包含敏感值。重试只重试安全动作，不自动重放可能已执行的工具命令。
