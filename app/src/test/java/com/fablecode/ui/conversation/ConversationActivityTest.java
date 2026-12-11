@@ -622,6 +622,8 @@ class ConversationActivityTest {
       javafx.scene.control.ScrollPane scroll =
           (javafx.scene.control.ScrollPane) view.lookup(".fx-conversation-scroll");
       userScrollTo(scroll, 0.25);
+      view.applyCss();
+      view.layout();
       double before = offsetPx(scroll);
       view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_CANCELLING), true);
       view.applyCss();

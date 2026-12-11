@@ -4,6 +4,12 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-11 — 长会话由专用视口管理滚动位置
+
+- **改动**：长会话统一提交行高、可见窗口、阅读位置和滚动条位置。
+- **理由**：原生皮肤的子容器在控件布局返回后仍会调整内容高度并回写 `vvalue`，触发再次物化。真实窗口复现了滚轮与滑块的跨帧回弹。
+- **权衡**：会话层维护长会话的垂直滚动几何，复用消息节点和滚动条外观。小列表和空态使用原生皮肤。
+
 ## 2026-12-09 — 删除手势冻结，内容高度始终跟随模型
 
 - **改了什么**：删除 `ConversationView` 的 `freezeContentHeight()` / `releaseContentHeightIfIdle()` / `releaseContentHeightFreeze()` / `isContentHeightFrozen()` 与 300ms 解冻定时器（滚轮事件只记时间戳与方向）；新增 `syncGapHeights()`：`measureMaterialized()` 标记 `modelDirty`，`afterLayout` 按最新模型重算所有占位块高度（只改高度、不重建节点）。`ConversationScrollFreezeTest` 重写为 `ConversationScrollHeightTest`。

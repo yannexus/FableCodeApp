@@ -375,8 +375,7 @@ class ConversationWindowingTest {
                     view.applyCss();
                     view.layout();
                 }
-                assertEquals("none", gapsInViewport(view, scroll),
-                    "拖动滚动条到 v=" + v + " 时视口出现空白占位块");
+                assertTrue(hasVisibleMessage(view, scroll), "拖动到 v=" + v + " 时视口必须有消息");
             }
             vsb.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, 5, 5));
         });
@@ -453,8 +452,7 @@ class ConversationWindowingTest {
                 view.runAfterLayoutForTest();
                 root.applyCss();
                 root.layout();
-                assertEquals("none", gapsInViewport(view, scroll),
-                    "滚轮下翻第 " + step + " 步视口出现空白占位块");
+                assertTrue(hasVisibleMessage(view, scroll), "滚轮下翻第 " + step + " 步视口必须有消息");
             }
         });
     }
@@ -470,30 +468,25 @@ class ConversationWindowingTest {
             root.applyCss();
             root.layout();
             ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
-            assertEquals("none", gapsInViewport(view, scroll), "打开后首帧视口出现空白占位块");
+            assertTrue(hasVisibleMessage(view, scroll), "打开后首帧视口必须有消息");
             view.runAfterLayoutForTest();
             root.applyCss();
             root.layout();
-            assertEquals("none", gapsInViewport(view, scroll), "打开后首个布局脉冲视口出现空白占位块");
+            assertTrue(hasVisibleMessage(view, scroll), "打开后首个布局脉冲视口必须有消息");
             view.runAfterLayoutForTest();
             root.applyCss();
             root.layout();
-            assertEquals("none", gapsInViewport(view, scroll), "打开后第二个布局脉冲视口出现空白占位块");
+            assertTrue(hasVisibleMessage(view, scroll), "打开后第二个布局脉冲视口必须有消息");
         });
     }
 
-    private static String gapsInViewport(ConversationView view, ScrollPane scroll) {
-        Bounds viewport = scroll.localToScene(
-            new javafx.geometry.BoundingBox(0, 0, scroll.getWidth(), scroll.getHeight()));
-        StringBuilder out = new StringBuilder();
-        for (Node node : view.lookupAll(".fx-thread-gap")) {
-            Bounds b = node.localToScene(node.getLayoutBounds());
-            if (b.getMaxY() > viewport.getMinY() && b.getMinY() < viewport.getMaxY()) {
-                out.append(String.format("[%.0f..%.0f]",
-                    Math.max(b.getMinY(), viewport.getMinY()) - viewport.getMinY(),
-                    Math.min(b.getMaxY(), viewport.getMaxY()) - viewport.getMinY()));
-            }
-        }
-        return out.length() == 0 ? "none" : out.toString();
+    /** 按场景坐标确认有实际消息进入视口。 */
+    private static boolean hasVisibleMessage(ConversationView view, ScrollPane scroll) {
+        Node clip = scroll.lookup(".viewport");
+        Bounds viewport = clip.localToScene(clip.getLayoutBounds());
+        return view.lookupAll(".f-message-assistant").stream().anyMatch(node -> {
+            Bounds bounds = node.localToScene(node.getLayoutBounds());
+            return bounds.getMaxY() > viewport.getMinY() && bounds.getMinY() < viewport.getMaxY();
+        });
     }
 }

@@ -161,13 +161,12 @@ class ConversationScrollAnchoringTest {
                 pulse(root, view);
             }
             assertFalse(view.isFollowingBottom(), "上滚后应退出跟底");
-            double parked = offsetPx(scroll);
-            // 让用户滚轮手势的时间窗过期，进入真正的「停驻 idle」状态后再开始流式输出。
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
+            Bounds viewport = viewportNode.localToScene(viewportNode.getLayoutBounds());
+            Node probe = view.lookupAll(".f-message-assistant").stream().filter(row -> {
+                Bounds bounds = row.localToScene(row.getLayoutBounds());
+                return bounds.getMaxY() > viewport.getMinY() && bounds.getMinY() < viewport.getMaxY();
+            }).findFirst().orElseThrow();
+            double parked = probe.localToScene(0, 0).getY();
 
             // 底部持续流式输出大段代码（内容在视口下方显著增长）。
             view.beginStreaming();
@@ -175,8 +174,9 @@ class ConversationScrollAnchoringTest {
                 view.appendStreamingChunk("```java\n"
                     + "int value = " + chunk + ";\n".repeat(15) + "```\n\n");
                 pulse(root, view);
-                double now = offsetPx(scroll);
-                assertTrue(Math.abs(now - parked) <= 24,
+                assertTrue(probe.getScene() != null, "停驻消息必须继续物化");
+                double now = probe.localToScene(0, 0).getY();
+                assertTrue(Math.abs(now - parked) <= 1,
                     "第 " + chunk + " 段流式输出把停驻视口拽走了："
                         + Math.round(parked) + " -> " + Math.round(now));
             }
@@ -197,7 +197,7 @@ class ConversationScrollAnchoringTest {
             for (int i = 0; i < 4; i++) {
                 pulse(root, view);
             }
-            Node vsb = scroll.lookup(".scroll-bar:vertical");
+            Node vsb = scroll.lookup(".fx-conversation-scroll > .scroll-bar:vertical");
             vsb.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, 5, 5));
             scroll.setVvalue(0.3);
             pulse(root, view);
