@@ -126,10 +126,15 @@ public final class Workbench extends StackPane {
   private static final String PREVIEW_PROJECT_NAME = "fablecode";
 
   /**
-   * 中央区硬底：原型 §3.2 写 320，但输入器紧凑后操作栏真实最小宽度约 384（四枚芯片 + 附件 /
-   * 发送），低于它 VBox 会把输入器顶出中央区、压到右栏下面。留 16px 余量取 400。
+   * 中央区硬底：输入器操作栏在紧凑模式下的真实最小宽度。
+   *
+   * <p>原型 §3.2 写 320，上一版按「紧凑后 ≈ 384」取 400——那是拿短文案量的。实测真实文案
+   * （`OpenCode` / `gpt-5.1-codex` / `High` / `Build` + 附件 / 发送）在紧凑模式下仍要
+   * 495，加输入器左右内边距 50，中央区低于 545 时操作栏就会顶出输入器、压到右栏下面
+   * （HB-101 复现：1000 宽时中央区 400，操作栏右侧溢出 149px）。这里按 552 取整，
+   * 宁可先收面板，也不让控件被裁。</p>
    */
-  private static final double CENTER_FLOOR = 400;
+  private static final double CENTER_FLOOR = 552;
 
   /** 根布局。 */
   private final VBox root = new VBox();
@@ -681,7 +686,7 @@ public final class Workbench extends StackPane {
     // 用场景宽度（= 窗口内容区）做预算：溢出时 root.getWidth() 已经被撑到最小布局宽，
     // 拿它当预算永远算不出「超了」，面板就不会收缩（2026-12-08 会话系统按钮被裁掉）。
     double available = availableWidth();
-    if (available < 900) {
+    if (available < 200) {
       return;
     }
     // 预算顺序按原型 §3.2：先让右侧、再让左侧；面板宽度一变就重新夹取。

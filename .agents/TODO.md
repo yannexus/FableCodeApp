@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-11 — HB-101 / HB-102 复发再修
+
+- [x] HB-101：`SessionPane` / 会话头 / `composerWrap` / `composer` / 操作栏 `setMinWidth(0)`，最小宽不再由子树 651 向上传。
+- [x] 紧凑阈值 540/560 → 660/690（高于常规最小 651，短空档不抖动）；`CENTER_FLOOR` 400 → 552（实测紧凑最小 545 + 7）。
+- [x] `clampPanelWidths` 的「可用宽 < 900 直接返回」改为 < 200，944/946 窄窗同样先压面板再收右栏。
+- [x] HB-102：`FTextShimmer` 在 `textFill` 被样式重算写成纯色的同一回调里重画渐变，`sync()` 不再重置相位。
+- [x] 测试：`WorkbenchNarrowWindowTest.realChipsStayInsideCenter`（五档）、`FTextShimmerTest.runningBandSurvivesStyleRecalculation`；全量 105 + 671。
+- [ ] 真机验收：拖动分隔条到 552 时操作栏是否还留 3～8px 余量；长回合里流光是否完全无闪。
+
 ## 2026-12-11 — 状态栏后台任务指示与左右对齐
 
 - [x] 新增 `LucideIcon.Glyph.LOADER_CIRCLE`（Lucide `loader-circle`）：八辐条 `LOADER` 在 24px 状态栏上旋转显糊。

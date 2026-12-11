@@ -252,6 +252,57 @@ class FTextShimmerTest {
     }
 
     /**
+     * 运行中的光带不能被样式重算冲掉。
+     *
+     * <p>回归场景：会话流式输出时每一段都会新增节点、触发一次样式重算，样式表里的
+     * {@code -fx-text-fill} 会把动画写入的渐变覆盖回纯色。旧实现要到下一次 33ms 刷新才补回来，
+     * 于是每次内容变化都闪一下底色；现在在同一个属性监听里立刻补回渐变。</p>
+     */
+    @Test
+    void runningBandSurvivesStyleRecalculation() throws Exception {
+        Label[] labels = new Label[2];
+        javafx.scene.layout.VBox[] rootHolder = new javafx.scene.layout.VBox[1];
+        FTextShimmer[] holder = new FTextShimmer[1];
+
+        FxTestHarness.run(() -> {
+            javafx.scene.control.Label name = new javafx.scene.control.Label("Ran");
+            name.getStyleClass().add("f-status-row-name");
+            javafx.scene.control.Label argument = new javafx.scene.control.Label("mvn -pl app test");
+            argument.getStyleClass().add("f-status-row-argument");
+            labels[0] = name;
+            labels[1] = argument;
+
+            javafx.scene.layout.HBox line = new javafx.scene.layout.HBox(8, name, argument);
+            javafx.scene.layout.VBox root = new javafx.scene.layout.VBox(4, line);
+            rootHolder[0] = root;
+            FxTestHarness.scene(root, 700, 200);
+            root.applyCss();
+            root.layout();
+
+            FTextShimmer shimmer = FTextShimmer.unified(name, argument);
+            holder[0] = shimmer;
+            shimmer.setActive(true);
+        });
+
+        Thread.sleep(300);
+
+        FxTestHarness.run(() -> {
+            assertTrue(holder[0].isRunning(), "shimmer should be running");
+            assertInstanceOf(LinearGradient.class, labels[0].getTextFill(),
+                "the band should be painted before the style pass");
+
+            // 模拟流式内容：新增一个节点并重跑样式（父节点的 CSS 会重算到子节点）。
+            rootHolder[0].getChildren().add(new javafx.scene.control.Label("chunk"));
+            rootHolder[0].applyCss();
+
+            assertInstanceOf(LinearGradient.class, labels[0].getTextFill(),
+                "a style pass must not leave the row on its flat CSS color");
+            assertInstanceOf(LinearGradient.class, labels[1].getTextFill(),
+                "every target must stay painted");
+        });
+    }
+
+    /**
      * 隐藏的目标不参与统一光带：行尾命令文本没显示时不能把光带拉长，
      * 也不能让「谁可见」影响名称与参数共用同一条光带。
      */

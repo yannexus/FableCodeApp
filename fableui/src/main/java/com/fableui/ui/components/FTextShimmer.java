@@ -92,6 +92,9 @@ public final class FTextShimmer {
   /** 进度推进是否在跑（替代 Timeline 的运行态，供 {@link #isRunning()} 与统一模式布局监听使用）。 */
   private boolean running;
 
+  /** 正在写渐变：防止 textFill 监听器对自己的写入再触发一次。 */
+  private boolean applying;
+
   /**
    * 构造。
    *
@@ -124,6 +127,15 @@ public final class FTextShimmer {
     for (Labeled target : this.targets) {
       target.sceneProperty().addListener((obs, oldScene, newScene) -> sync());
       target.visibleProperty().addListener((obs, oldValue, newValue) -> sync());
+      // 任何一次样式重算都会把 -fx-text-fill 重新解析成纯色，覆盖掉动画写入的渐变：
+      // 内容变化（新节点入列、计数更新、悬停换样式）都会触发样式重算，旧实现因此每来一段
+      // 流式片段就闪回一次底色，看起来就是「流光在闪」。这里在颜色被冲掉的同一帧内补回渐变，
+      // 不进入下一帧，所以肉眼看不到断点。
+      target.textFillProperty().addListener((obs, oldValue, newValue) -> {
+        if (running && !applying && newValue instanceof Color) {
+          apply();
+        }
+      });
       // 统一模式的光带跨度由两个目标的场景坐标差决定：布局一变（参数变长、窗口缩放）
       // 必须立刻按新坐标重算，否则下一帧到来前光带会错位。
       // 但静止行也会经历布局：流光没跑时绝不能染色，否则完成的行会永久停在
@@ -184,7 +196,8 @@ public final class FTextShimmer {
         .anyMatch(target -> target.getScene() != null && target.isVisible());
     if (should) {
       if (!running) {
-        startNanos = -1;
+        // 相位沿用上一次运行的位置：工具 / 活动行在两次「运行中」之间经常只有几帧空档，
+        // 每次都从 0 重扫会让光带看起来在跳回起点。首帧由 timer 自己取时间基准。
         lastStep = Long.MIN_VALUE;
         timer.start();
         running = true;
@@ -217,6 +230,19 @@ public final class FTextShimmer {
    * 名称与参数才是同一条光带；非统一模式仍按各自基色扫光。</p>
    */
   private void apply() {
+    if (applying) {
+      return;
+    }
+    applying = true;
+    try {
+      paint();
+    } finally {
+      applying = false;
+    }
+  }
+
+  /** 按当前进度真正写渐变；由 {@link #apply()} 加写保护后调用。 */
+  private void paint() {
     double from = -1.5 + 2 * progress.get();
     if (unified && targets.size() > 1) {
       // 统一坐标系：同一行里各目标的 localToScene(0,0) 差值就是文字原点的间距（含 HBox 间距）。

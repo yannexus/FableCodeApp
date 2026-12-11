@@ -10,6 +10,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
@@ -75,6 +76,78 @@ class WorkbenchNarrowWindowTest {
                         + ", center=" + Math.round(center.getWidth()) + "）");
                 assertTrue(center.getWidth() >= 396,
                     "中央区不应被面板压到 400 以下（w=" + width + ", center="
+                        + Math.round(center.getWidth()) + "）");
+                return null;
+            });
+            Platform.runLater(task);
+            task.get(20, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * 真实文案的输入器也必须完整落在中央区内：芯片、附件、发送都不能溢出输入器或被右栏盖住。
+     *
+     * <p>历史的「中央区无法压缩」有两条根因：会话页把自己的子树最小宽（含四枚固定文案芯片，
+     * 约 650）报到外层，中央区只能按这个最小宽溢出；紧凑模式的阈值（540/560）又低于常规最小宽，
+     * 宽度落在 560～650 之间时既不紧凑、也放不下常规，芯片静默溢出。这里按三档宽度连测。</p>
+     */
+    @Test
+    void realChipsStayInsideCenter() throws Exception {
+        for (double width : new double[] {1280, 1200, 1150, 1100, 1000}) {
+            FutureTask<Void> task = new FutureTask<>(() -> {
+                Workbench workbench = new Workbench("standard");
+                BorderPane root = new BorderPane();
+                root.setCenter(workbench);
+                Scene scene = new Scene(root, width, 760);
+                for (String path : java.util.List.of("theme/tokens.css", "theme/typography.css",
+                    "theme/base.css", "theme/theme-dark.css", "components/components.css",
+                    "pages/panels.css", "pages/shell.css")) {
+                    scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+                }
+                root.applyCss();
+                root.layout();
+                workbench.newSession();
+                root.applyCss();
+                root.layout();
+                SessionPane pane = (SessionPane) workbench.lookup(".fx-session-pane");
+                pane.setAgentName("OpenCode");
+                pane.setModelOptions(java.util.List.of("gpt-5.1-codex"), "gpt-5.1-codex");
+                pane.setThoughtLevels(java.util.List.of(
+                    new com.fablecode.session.SessionThoughtLevel("high", "High", "")), "high");
+                pane.setSessionModes(java.util.List.of(
+                    new com.fablecode.session.SessionMode("build", "Build", "")), "build");
+                pane.setContextUsage(48_200, 200_000);
+                FActivityBar rightBar = (FActivityBar) workbench.lookup(".f-activity-bar-right");
+                rightBar.item("git").fire();
+                for (int i = 0; i < 4; i++) {
+                    root.applyCss();
+                    root.layout();
+                }
+
+                Region center = (Region) workbench.lookup(".fx-center");
+                Region composer = (Region) workbench.lookup(".fx-composer-wrap");
+                Region bar = (Region) workbench.lookup(".fx-composer-bar");
+                Bounds centerBounds = center.localToScene(center.getLayoutBounds());
+                Bounds composerBounds = composer.localToScene(composer.getLayoutBounds());
+                double barRight = 0;
+                for (Node child : ((javafx.scene.layout.Pane) bar).getChildren()) {
+                    if (child.isManaged()) {
+                        barRight = Math.max(barRight,
+                            child.localToScene(child.getLayoutBounds()).getMaxX());
+                    }
+                }
+                double barBoundsRight = bar.localToScene(bar.getLayoutBounds()).getMaxX();
+                System.out.println("[center-fit] w=" + width
+                    + " center=" + Math.round(center.getWidth())
+                    + " composerOverflow=" + Math.round(composerBounds.getMaxX()
+                        - centerBounds.getMaxX())
+                    + " barOverflow=" + Math.round(barRight - barBoundsRight));
+                assertTrue(composerBounds.getMaxX() <= centerBounds.getMaxX() + 0.5,
+                    "输入器不能溢出中央区（w=" + width + "）");
+                assertTrue(barRight <= barBoundsRight + 0.5,
+                    "操作栏控件不能溢出输入器（w=" + width + "）");
+                assertTrue(center.getWidth() >= 540,
+                    "中央区不应低于输入器真实最小宽（w=" + width + ", center="
                         + Math.round(center.getWidth()) + "）");
                 return null;
             });

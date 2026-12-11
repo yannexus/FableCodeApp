@@ -467,6 +467,12 @@ public final class SessionPane extends VBox {
 
     getChildren().addAll(buildHeader(), conversation, buildComposer());
 
+    // 中央区的宽度由外层分配，会话页不能用自己的子树最小宽去撑宽它：
+    // 操作栏里的芯片是固定文案控件，最小宽约 600，撑出去就会压到右栏下面（HB-101）。
+    // 真正的最小宽由输入器的紧凑模式在拿到实际宽度后自己降下来。
+    setMinWidth(0);
+    conversation.setMinWidth(0);
+
     configureComposer();
     configurePickers();
     rebuildPickers();
@@ -487,6 +493,9 @@ public final class SessionPane extends VBox {
     FFlex meta = FFlex.row().gap(7).align(FFlex.Align.CENTER);
     meta.add(statusDot, metaLabel, FFlex.spacer(), approvalJump, questionJump, detailsButton);
     meta.getStyleClass().add("fx-session-head");
+    // 标题可省略、整行可压缩：会话头不能成为中央区的最小宽度来源。
+    meta.setMinWidth(0);
+    metaLabel.setMinWidth(0);
 
     VBox.setMargin(meta, javafx.geometry.Insets.EMPTY);
     return meta;
@@ -559,6 +568,11 @@ public final class SessionPane extends VBox {
     StackPane wrap = new StackPane(composer, dropOverlay);
     wrap.getStyleClass().add("fx-composer-wrap");
     composerWrap = wrap;
+    // 三级都放弃子树最小宽：输入器要能先被压窄，再按实际宽度切紧凑模式。
+    // 否则「宽度 < 540 才紧凑」永远等不到——父节点已经按 600 的最小宽摆好了（HB-101）。
+    wrap.setMinWidth(0);
+    composer.setMinWidth(0);
+    bar.setMinWidth(0);
     // 中央区被右栏压窄时，输入器要跟着变紧凑：只收起修饰（下拉箭头、计量环）与间距，
     // 不动芯片文案，避免出现「面板展开就盖住会话」的溢出（HB-101）。
     wrap.widthProperty().addListener((obs, oldWidth, newWidth) ->
@@ -567,17 +581,25 @@ public final class SessionPane extends VBox {
     return wrap;
   }
 
+  /** 进入紧凑模式的宽度：低于常规操作栏的真实最小宽（约 651）就该收。 */
+  private static final double COMPACT_ENTER = 660;
+
+  /** 退出紧凑模式的宽度：留 30 回差，避免中央区在阈值上反复抖动。 */
+  private static final double COMPACT_EXIT = 690;
+
   /**
    * 按输入器实际宽度切换紧凑模式。
    *
-   * <p>进入阈值 540、退出阈值 560：中间留 20px 回差，避免中央区在边界上反复抖动。
-   * 紧凑模式只改绘制与间距（芯片去掉 chevron、隐藏上下文环、gap 4），文字与功能不变，
-   * 让操作栏最小宽度从约 480～520 降到约 384，中央区才能真正被压缩。</p>
+   * <p>阈值按操作栏的真实最小宽定：常规模式（四枚芯片带 chevron + 上下文环）最小约 651，
+   * 紧凑模式约 545。旧阈值 540/560 低于常规最小值，宽度在 560～651 之间时既进不了紧凑、
+   * 又放不下常规，芯片会静默溢出输入器右缘——「中央区看着没被压缩」的一个来源。</p>
+   *
+   * <p>紧凑模式只改绘制与间距（芯片去掉 chevron、隐藏上下文环、gap 4），文字与功能不变。</p>
    *
    * @param width 输入器外框宽度
    */
   private void updateComposerDensity(double width) {
-    boolean compact = compactComposer ? width < 560 : width < 540;
+    boolean compact = compactComposer ? width < COMPACT_EXIT : width < COMPACT_ENTER;
     if (compact == compactComposer) {
       return;
     }

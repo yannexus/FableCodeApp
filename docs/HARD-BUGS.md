@@ -8,6 +8,9 @@
 - **根因**：重建用了「全量替换」语义，而不是按目标顺序做增量同步。
 - **解法**：新增 `syncChildren()`：先移除不在目标列表里的节点，再按目标顺序把位置不对的节点搬到正确下标；已就位节点保持挂载，末尾活动行不再经历 `parent = null`。`materializeAll()` 与 `rebuildChildren()` 都改走这里。
 - **验证**：`ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild` 用 40 行会话断言重建期间 parent 变化为 0、活动行仍在末尾且扫光在跑；会话测试 22 项、全量 104 + 666 通过。
+- **复发（2026-12-11）**：用户报「底部活动行、Agent 总行的流光依然闪」。真正的闪不是挂载问题，而是**样式重算把渐变冲掉**：`-fx-text-fill` 是 CSS 拥有的属性，任何一次样式重算（流式追加节点、计数更新、悬停换样式）都会把动画写入的 `LinearGradient` 覆盖回纯色，下一帧 33ms 后才补回——每段流式内容闪一次。离屏验证：运行中 `LinearGradient` → `root.applyCss()` → `Color(0xe6e7ea)`。
+- **再修**：`FTextShimmer` 监听每个目标的 `textFillProperty`，运行中一旦发现被写成纯色就**在同一个属性回调里**重画渐变（`applying` 重入保护），不再等到下一帧；同时取消 `sync()` 里对 `startNanos` 的重置，工具之间几帧的空档不会让光带跳回起点。
+- **验证（复发）**：`FTextShimmerTest.runningBandSurvivesStyleRecalculation` 断言样式重算后两个目标仍是 `LinearGradient`；全量 105 + 671 通过。
 
 ## HB-101 右栏展开后中央区不压缩，输入器被右栏盖住
 
@@ -17,6 +20,11 @@
 - **探针**：1280 / 1100 / 960 三档、右栏展开 288：中央区实际 648 / 468 / 328，`paneHost` 最小宽 389（无 mode 芯片）～478（有），960 时向右溢出 61～150px。
 - **解法**：①输入器加窄宽紧凑模式（`compact` 伪类，宽 < 540 进入、> 560 退出）：芯片去掉下拉箭头、行间距 8→4、隐藏上下文计量环，最小宽降到约 384；文字与功能不变。②面板预算改用 `CENTER_FLOOR = 400`（紧凑输入器 384 + 16 余量），并按「88 + 左右面板 + 400 > 可用宽」逐级压到面板最小宽，最后收起右栏。
 - **验证**：`WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow` 在 1280 / 1100 / 946 三档断言 `paneHost` 不宽于中央区、中央区不低于 396；`WorkbenchNarrowWindowTest` 2 项、全量 104 + 666 通过。
+- **复发（2026-12-11）**：同一现象用户再次报告。离屏复现（带真实文案 OpenCode / gpt-5.1-codex / High / Build + 附件 + 发送）：中央区 648 / 568 / 468 / 400 时，`paneHost` 恒为 651、操作栏右侧溢出 3 / 83 / 183 / 251px。两条此前漏掉的根因：
+  ①输入器的 `minWidth` 一路由子树最小宽（601 + 内边距 50 = 651）撑出来，VBox 只能按 651 摆放子节点；上一次的 `setMinWidth(0)` 只加在中央 VBox 上，会话页到输入器之间每层都把 651 传了回去。
+  ②`compact` 阈值 540/560 低于常规最小宽 651：宽度落在 560～651 之间时既不进紧凑、也放不下常规，芯片静默溢出；而「紧凑后 ≈ 384」是拿短文案估的，真实文案紧凑后仍要 545。
+- **再修**：`SessionPane` / 会话头 / `composerWrap` / `composer` / 操作栏全部 `setMinWidth(0)`，宽度先由外层分配，会话页再按实际宽度切紧凑；阈值改为 660 / 690（高于常规最小宽 651，留 30 回差）；`CENTER_FLOOR` 400 → **552**（紧凑 545 + 7 余量），面板预算与拖动上限同步用它，宁可先收面板也不裁控件；`clampPanelWidths` 的「可用宽 < 900 直接返回」改为 < 200，窄窗（944 / 946）同样先压面板再收起右栏。
+- **验证（复发）**：`WorkbenchNarrowWindowTest.realChipsStayInsideCenter` 在 1280 / 1200 / 1150 / 1100 / 1000 五档断言输入器不超出中央区、操作栏子节点不超出操作栏（实测 0 / -3～-8px）；全量 105 + 671 通过。
 
 ## HB-099 代码页选区底色比文字低 3～4px：TextFlow 行盒的行距全在基线下
 
