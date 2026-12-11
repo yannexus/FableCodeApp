@@ -1074,12 +1074,15 @@
  * 实际渲染同样是 3/1；这里按「内容区仍是 24」居中，得到严格的 2/2。
  *
  * 层序（HB-023：先声明先画、在底）：线在下、底色在上，底色 insets 1 0 0 0 让出最上面 1px。
+ *
+ * 左右内边距不对称：右侧是 .f-button-bare 按钮，自带 7px 内边距，所以栏只留 5，让按钮文字的
+ * 墨迹距窗口边缘约 12，与左侧文字 / 图标（栏内边距 12，无控件内边距）齐平。改按钮内边距时要同步这里。
  */
 .f-status-bar {
     -fx-min-height: 24;
     -fx-pref-height: 24;
     -fx-max-height: 24;
-    -fx-padding: 0 8 0 12;
+    -fx-padding: 0 5 0 12;
     -fx-alignment: center-left;
     -fx-background-color: -fx-fableui-border, -fx-fableui-control-background;
     -fx-background-insets: 0, 1 0 0 0;

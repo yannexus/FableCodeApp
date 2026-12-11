@@ -6,13 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
-## 2026-12-11 — 状态栏后台任务指示
+## 2026-12-11 — 状态栏后台任务指示与左右对齐
 
 - [x] 新增 `LucideIcon.Glyph.LOADER_CIRCLE`（Lucide `loader-circle`）：八辐条 `LOADER` 在 24px 状态栏上旋转显糊。
-- [x] `FStatusBar.setLeading()` 提供左侧前导槽；`StatusTaskIndicator` 负责 12px 环、1.1s/圈线性旋转、120ms 淡入淡出，只在进行中且已挂载可见时转。
-- [x] `Workbench.updateStatus()` 用已算好的 `taskKey` 驱动指示器，会话恢复 / Agent 启动同路径；槽位常驻不挤动文字。
-- [x] 测试：`WorkbenchStatusTaskTest.statusTaskIndicatorSpinsOnlyWhileBusy`；定向 26 项通过。
-- [ ] 真机验收：三档 DPI 下环的粗细与旋转观感、任务密集切换时淡入淡出是否跟手。
+- [x] `FStatusBar.setLeading()` 提供左侧前导槽；`StatusTaskIndicator` 负责 12px 环、1.1s/圈线性旋转、120ms 淡入，只在进行中且已挂载可见时转。
+- [x] `Workbench.updateStatus()` 用已算好的 `taskKey` 驱动指示器，会话恢复 / Agent 启动同路径。
+- [x] 左右墨迹对齐：状态栏右内边距 8 → 5（按钮自带 7），空闲收起 18px 图标占位，文字回到 x=12；两态墨迹 12.8 / 13.1。
+- [x] 测试：`WorkbenchStatusTaskTest.statusTaskIndicatorSpinsOnlyWhileBusy`（旋转启停 + 占位增删 + 左右墨迹各约 12）；定向 26 项通过。
+- [ ] 真机验收：三档 DPI 下环的粗细与旋转观感、任务密集切换时文字收放（18px）是否刺眼。
 
 ## 2026-12-11 — Logs 抽屉文本选择
 
