@@ -342,6 +342,16 @@
     -fx-stroke: -fx-fableui-text-placeholder;
 }
 
+/* 状态栏左侧后台任务指示：常驻 12px 槽（空闲淡出但占位，文字不左右跳）；进行中升强调色 */
+.fx-status-task-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-placeholder;
+}
+
+.fx-status-task.active .fx-status-task-icon {
+    -fx-stroke: -fx-fableui-accent-text;
+}
+
 .fx-status-btn:hover .fx-status-icon {
     -fx-stroke: -fx-fableui-text-primary;
 }

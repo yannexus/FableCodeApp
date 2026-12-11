@@ -182,6 +182,9 @@ public final class Workbench extends StackPane {
   /** 状态栏。 */
   private final FStatusBar statusBar = new FStatusBar();
 
+  /** 状态栏左侧后台任务指示（单弧环 + 旋转）。 */
+  private StatusTaskIndicator statusTask;
+
   /** 底部抽屉。 */
   private final FDrawer drawer = new FDrawer();
 
@@ -1990,6 +1993,9 @@ public final class Workbench extends StackPane {
     // 状态栏只承载工作区 / 分支信息：Agent 状态与活动文案由会话头、页签和底部活动行表达。
     statusBar.setDotVisible(false);
     statusBar.setStatus(FStatusBar.Status.READY, I18n.get(I18nKeys.STATUS_NO_PROJECT));
+    // 后台任务指示：常驻 12px 槽，空闲淡出占位，任务开始时淡入并旋转（HB 文档见 UI_DESIGN 状态栏）。
+    statusTask = new StatusTaskIndicator();
+    statusBar.setLeading(statusTask.node());
 
     // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重），状态栏不再放第二个
     statusCopyPath = statusButton(LucideIcon.Glyph.COPY,
@@ -2126,6 +2132,10 @@ public final class Workbench extends StackPane {
       taskKey = connectKey;
     }
     int taskCount = backgroundTasks.count() + (connectKey == null ? 0 : 1);
+    if (statusTask != null) {
+      // 会话恢复 / Agent 启动也算后台任务：同一分支统一控制指示器，任务结束自动淡出停转。
+      statusTask.setActive(taskKey != null);
+    }
     if (taskKey != null) {
       String label = I18n.get(taskKey);
       if (taskCount > 1) {
@@ -2243,6 +2253,11 @@ public final class Workbench extends StackPane {
    */
   BackgroundTasks backgroundTasks() {
     return backgroundTasks;
+  }
+
+  /** 状态栏后台任务指示（回归用；状态栏未初始化时为 null）。 */
+  StatusTaskIndicator statusTask() {
+    return statusTask;
   }
 
   /**

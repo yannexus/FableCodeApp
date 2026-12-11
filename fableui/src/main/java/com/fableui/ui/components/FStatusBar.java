@@ -69,6 +69,12 @@ public class FStatusBar extends HBox {
   /** 状态点。 */
   private final Region dot = new Region();
 
+  /** 左侧分组（可选前导节点 + 状态点 + 文本）。 */
+  private final HBox left = new HBox(6);
+
+  /** 可选前导节点（后台任务指示这类），排在状态点之前。 */
+  private Node leading;
+
   /** 状态文本。 */
   private final Label text = new Label();
 
@@ -106,7 +112,7 @@ public class FStatusBar extends HBox {
     text.setMaxWidth(Double.MAX_VALUE);
     HBox.setHgrow(text, Priority.ALWAYS);
 
-    HBox left = new HBox(6, dot, text);
+    left.getChildren().addAll(dot, text);
     left.getStyleClass().add("f-status-group");
     left.setAlignment(Pos.CENTER_LEFT);
     left.setMinWidth(0);
@@ -223,6 +229,35 @@ public class FStatusBar extends HBox {
    */
   public HBox right() {
     return right;
+  }
+
+  /**
+   * 设置左侧前导节点（排在状态点与文本之前）。
+   *
+   * <p>用于「后台任务进行中」这类动态指示：调用方自己决定显示与动画，状态栏只负责位置。
+   * 节点常驻布局槽，由调用方用透明度 / 可见性切换，避免文字左右跳动。</p>
+   *
+   * @param node 前导节点；{@code null} 表示移除
+   * @return this
+   */
+  public FStatusBar setLeading(Node node) {
+    if (leading != null) {
+      left.getChildren().remove(leading);
+    }
+    leading = node;
+    if (node != null) {
+      left.getChildren().add(0, node);
+    }
+    return this;
+  }
+
+  /**
+   * 左侧前导节点。
+   *
+   * @return 节点；没有时为 {@code null}
+   */
+  public Node leading() {
+    return leading;
   }
 
   /**

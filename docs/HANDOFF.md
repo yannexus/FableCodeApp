@@ -6,9 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.49 的提交「Logs 抽屉支持文本选择」
-  （2026-12-11）。其前是 §2.48 的「中央区可被右栏压窄，活动行闪动消失」（HB-101 / HB-102）、
-  `bcd7038`「文件页选区带按字形墨迹居中，代码字体改用
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.50 的提交「状态栏后台任务指示：单弧环 + 旋转」
+  （2026-12-11）。其前是 §2.49 的「Logs 抽屉支持文本选择」、§2.48 的「中央区可被右栏压窄，活动行闪动消失」
+  （HB-101 / HB-102）、`bcd7038`「文件页选区带按字形墨迹居中，代码字体改用
   JetBrains Mono」（§2.47）、`9e57fe1`「会话回复的 bug 修复，图标及其相关功能完善」（含 HB-098，§2.45）、
   `2ada882`「会话滚动：长会话虚拟视口统一管理位置与滑块」（2026-12-11，§2.44）；再往前依次是
   「会话滚轮抖动：删掉锚点补偿，改先结算再布局 + 跟底自愈」
@@ -61,6 +61,16 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-11）
+
+### 2.50 状态栏后台任务指示：单弧环 + 旋转（2026-12-11）
+
+- 新增 `LucideIcon.Glyph.LOADER_CIRCLE`（Lucide `loader-circle`，单条 3/4 圆弧）。八辐条 `LOADER` 在 24px 状态栏上旋转会糊，单弧在大 / 小尺寸都干净。
+- `FStatusBar` 补 `setLeading(Node)` / `leading()`：左侧分组新增可选前导节点，排在状态点之前；状态栏只负责位置，显示与动画由调用方决定。
+- 新增 `StatusTaskIndicator`：12×12 环 + `RotateTransition`（1.1s/圈、线性、无限），`setActive()` 切淡入淡出（120ms）与旋转；只在「进行中 + 已挂载 + 可见」时转，离屏 / 隐藏停表。任务状态来自 `updateStatus()` 已算好的 `taskKey`，会话恢复与 Agent 启动走同一分支。
+- 槽位常驻：图标透明度 0↔1，不移出布局，任务开始 / 结束不会把状态栏文字左右挤动（回归断言文字 `localToScene` x 不变）。
+- 样式：`.fx-status-task-icon` 常态 placeholder 色，`.fx-status-task.active` 升 `-fx-fableui-accent-text`。
+- 测试：`WorkbenchStatusTaskTest.statusTaskIndicatorSpinsOnlyWhileBusy`（空闲不转 / 有任务转 / 结束停转 / 文字起点不变）；定向 26 项（含 `LucideIconTest`、`SessionChromeStatusTest`、`WorkbenchGitChromeTest`）全绿。
+- 文档：`UI_DESIGN.md` §10.3 补图标与动效说明，并标注与原型 `.statusbar` 的差异。
 
 ### 2.49 Logs 抽屉支持文本选择（2026-12-11）
 

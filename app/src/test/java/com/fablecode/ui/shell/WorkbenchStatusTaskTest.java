@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 状态栏：后台任务优先、多任务计数、结束后回退上下文，且不再显示分支名。 */
 class WorkbenchStatusTaskTest {
@@ -56,9 +57,14 @@ class WorkbenchStatusTaskTest {
 
   /** 状态栏文本。 */
   private static String statusBarText(StackPane root) {
+    return statusBarTextNode(root).getText();
+  }
+
+  /** 状态栏文本节点。 */
+  private static Label statusBarTextNode(StackPane root) {
     Label status = (Label) root.lookup(".f-status-text");
     assertNotNull(status, "status bar should have text");
-    return status.getText();
+    return status;
   }
 
   /** 后台任务进行中时状态栏显示任务文案；多个任务追加计数；结束后回退。 */
@@ -82,6 +88,31 @@ class WorkbenchStatusTaskTest {
       workbench.backgroundTasks().end("test-fetch");
       workbench.backgroundTasks().end("test-scan");
       assertEquals(idle, statusBarText(root), "status bar should fall back after tasks finish");
+    });
+  }
+
+  /** 后台任务进行时左侧指示器旋转；结束后停转，且文字起点不变（槽位常驻）。 */
+  @Test
+  void statusTaskIndicatorSpinsOnlyWhileBusy() throws Exception {
+    fx(() -> {
+      Workbench workbench = new Workbench("standard");
+      StackPane root = mount(workbench);
+      StatusTaskIndicator indicator = workbench.statusTask();
+      assertNotNull(indicator, "状态栏应持有后台任务指示器");
+      assertFalse(indicator.isActive(), "空闲时指示器不应处于进行中");
+      assertFalse(indicator.isRunning(), "空闲时旋转必须停表");
+      double idleX = statusBarTextNode(root).localToScene(0, 0).getX();
+
+      workbench.backgroundTasks().begin("test-fetch", BackgroundTasks.PRIORITY_GIT_WRITE,
+          I18nKeys.UI_STATUS_TASK_FETCHING);
+      assertTrue(indicator.isActive(), "有任务时指示器应进入进行中");
+      assertTrue(indicator.isRunning(), "已挂载且有任务时旋转应在跑");
+
+      workbench.backgroundTasks().end("test-fetch");
+      assertFalse(indicator.isActive(), "任务结束后指示器应退出进行中");
+      assertFalse(indicator.isRunning(), "任务结束后旋转必须停表");
+      assertEquals(idleX, statusBarTextNode(root).localToScene(0, 0).getX(), 0.5,
+          "指示器槽位常驻，文字起点不能因任务开始结束而移动");
     });
   }
 
