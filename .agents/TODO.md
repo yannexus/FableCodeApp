@@ -6,6 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-11 — Logs 抽屉文本选择
+
+- [x] 日志行装 `FTextSelection`：跨行拖选、`Ctrl+C` / 右键复制、越界自动滚动；复制按行拼成「时间 级别 [通道] 消息」。
+- [x] `applyLogFilter()` 只改 `LogEntry` 行可见性（选区高亮层 `managed=false`，不能被设成 managed）；空态按真实日志行数判断。
+- [x] 清空 / 整表重建 / 实时淘汰最老行时收掉选区；`Workbench` 注入 `KeyBindings.load()`，抽屉未建时先存匹配器。
+- [x] 测试：`WorkbenchLogsViewTest.dragSelectsLogLines`（两行拖选、从时间列起、不含工具条）。
+- [ ] 真机验收：200 行满窗时拖选跨屏、Follow 打开流式追加中选区表现。
+
 ## 2026-12-11 — 中央区压缩与活动行闪动（HB-101 / HB-102）
 
 - [x] 输入器窄宽紧凑模式：宽 < 540 进入、> 560 退出，芯片去 chevron、间距 8→4、隐藏上下文环，操作栏最小宽 478～520 → 约 384。

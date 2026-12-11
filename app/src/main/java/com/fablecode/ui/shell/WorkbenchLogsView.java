@@ -13,6 +13,7 @@ import com.fablecode.ui.shell.WorkbenchModel.LogEntry;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.layout.FFlex;
 import java.util.ArrayDeque;
@@ -26,6 +27,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javafx.application.Platform;
 import javafx.animation.PauseTransition;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
@@ -67,6 +69,12 @@ final class WorkbenchLogsView {
 
   /** 日志滚动容器。 */
   private FScrollPane logScroll;
+
+  /** 日志正文选区：跨行拖选、Ctrl+C 复制、右键菜单；行是动态增删的，由它自己重收集。 */
+  private FTextSelection selection;
+
+  /** 应用层键位（复制 / 取消）；抽屉还没建时先存着，建好后补上。 */
+  private FTextSelection.KeyMatcher keyMatcher;
 
   /** 日志计数标签。 */
   private Label logCount;
@@ -168,6 +176,9 @@ final class WorkbenchLogsView {
     clear.tooltip(I18n.get(I18nKeys.UI_LOG_CLEAR));
     clear.setOnAction(event -> {
       logEpoch++;
+      if (selection != null) {
+        selection.clear();
+      }
       if (logRows != null) {
         logRows.getChildren().clear();
       }
@@ -201,6 +212,15 @@ final class WorkbenchLogsView {
     pane.getChildren().add(scroll);
     logRows = rows;
     logScroll = scroll;
+    // 日志正文可选：时间 / 级别 / 通道 / 消息都是文本，拖选后按视觉行拼接成一整条日志，
+    // 复制到剪贴板即可直接贴进 issue。行会随时增删，选区自己会在下一次拖动 / 滚动前重收集。
+    rows.setCursor(Cursor.TEXT);
+    selection = FTextSelection.install(rows)
+        .autoScroll(scroll)
+        .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
+    if (keyMatcher != null) {
+      selection.keyMatcher(keyMatcher);
+    }
     logCount = count;
     logFollowButton = follow;
     logLevelButton = level;
@@ -277,7 +297,29 @@ final class WorkbenchLogsView {
     return logFollowing;
   }
 
-  /** 将 Logs 视图跟随到末尾。 */
+  /** 日志行数（不含选区高亮层等辅助节点）。 */
+  private int logRowCount() {
+    int count = 0;
+    for (Node node : logRows.getChildren()) {
+      if (node.getUserData() instanceof LogEntry) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** 删掉最老的一行日志；没有日志行时返回 false。 */
+  private boolean removeOldestLogRow() {
+    for (Node node : logRows.getChildren()) {
+      if (node.getUserData() instanceof LogEntry) {
+        logRows.getChildren().remove(node);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 将 Logs 视图跟随到末尾（{@link #scrollToLogsEnd()}）。 */
   void scrollToEnd() {
     scrollToLogsEnd();
   }
@@ -299,6 +341,23 @@ final class WorkbenchLogsView {
    */
   void setDirectoryOpener(Consumer<String> handler) {
     directoryOpener = handler == null ? FileActions::reveal : handler;
+  }
+
+  /**
+   * 设置选区键位（复制 / 取消）；由应用层把 {@code key_set.json} 的绑定接进来。
+   *
+   * @param matcher 键位匹配回调
+   */
+  void setKeyMatcher(FTextSelection.KeyMatcher matcher) {
+    keyMatcher = matcher;
+    if (selection != null) {
+      selection.keyMatcher(matcher);
+    }
+  }
+
+  /** 选区控制器（回归用）；抽屉还没建时为 {@code null}。 */
+  FTextSelection textSelection() {
+    return selection;
   }
 
   /** 打开当前日志目录；预览场景使用 fixture 路径。 */
@@ -411,12 +470,16 @@ final class WorkbenchLogsView {
       return;
     }
     int visible = 0;
+    int total = 0;
     for (Node node : logRows.getChildren()) {
-      boolean match = true;
-      if (node.getUserData() instanceof LogEntry entry) {
-        match = (logLevelFilter.isBlank() || logLevelFilter.equals(entry.level()))
-            && (logChannelFilter.isBlank() || logChannelFilter.equals(entry.channel()));
+      // 选区高亮层也挂在行容器里（unmanaged、不接收鼠标）：只按日志行改可见性，
+      // 否则它会被改成 managed 参与 VBox 布局。
+      if (!(node.getUserData() instanceof LogEntry entry)) {
+        continue;
       }
+      total++;
+      boolean match = (logLevelFilter.isBlank() || logLevelFilter.equals(entry.level()))
+          && (logChannelFilter.isBlank() || logChannelFilter.equals(entry.channel()));
       node.setVisible(match);
       node.setManaged(match);
       if (match) {
@@ -428,7 +491,7 @@ final class WorkbenchLogsView {
     }
     if (logEmpty != null) {
       boolean empty = visible == 0;
-      logEmpty.setText(I18n.get(logRows.getChildren().isEmpty()
+      logEmpty.setText(I18n.get(total == 0
           ? I18nKeys.UI_LOG_EMPTY : I18nKeys.UI_LOG_FILTER_EMPTY));
       logEmpty.setVisible(empty);
       logEmpty.setManaged(empty);
@@ -491,8 +554,18 @@ final class WorkbenchLogsView {
     for (LogEntry entry : LogModelMapper.rows(batch, LOG_UI_ROWS)) {
       logRows.getChildren().add(logRow(entry));
     }
-    while (logRows.getChildren().size() > LOG_UI_ROWS) {
-      logRows.getChildren().remove(0);
+    boolean evicted = false;
+    while (logRowCount() > LOG_UI_ROWS) {
+      // 只淘汰日志行：选区高亮层挂在 0 号位时不能被当成最老一行删掉。
+      if (!removeOldestLogRow()) {
+        break;
+      }
+      evicted = true;
+    }
+    if (evicted && selection != null && selection.hasSelection()) {
+      // 选区的锚点是字符偏移，前面整行被淘汰后偏移会指向别的日志：直接收掉，
+      // 与长会话窗口化时淘汰已物化行一致。
+      selection.clear();
     }
     applyLogFilter();
     if (!pendingLogEvents.isEmpty()) {
@@ -524,6 +597,10 @@ final class WorkbenchLogsView {
   private void refreshLogRows() {
     if (logRows == null || previewMode.getAsBoolean()) {
       return;
+    }
+    // 旧行即将整体丢弃：先收掉指向它们的选区。
+    if (selection != null) {
+      selection.clear();
     }
     logRows.getChildren().clear();
     for (LogEntry entry : realLogs()) {

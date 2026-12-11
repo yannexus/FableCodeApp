@@ -451,6 +451,7 @@ public final class Workbench extends StackPane {
   public Workbench(String preview) {
     this.preview = preview == null ? "" : preview;
     this.logsView = new WorkbenchLogsView(() -> !this.preview.isBlank());
+    this.logsView.setKeyMatcher(KeyBindings.load()::matches);
     this.gitActions = new WorkbenchGitActions(new WorkbenchGitActions.Host() {
       @Override
       public boolean previewMode() {
