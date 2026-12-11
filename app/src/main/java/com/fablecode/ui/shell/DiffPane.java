@@ -4,6 +4,7 @@ import com.fablecode.git.DiffText;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import java.util.List;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
@@ -31,6 +32,8 @@ public final class DiffPane extends VBox {
         getStyleClass().add("fx-diff-pane");
 
         notice.getStyleClass().add("fx-diff-notice");
+        // 提示是状态说明，不是 diff 正文：不进入选区与复制。
+        notice.getStyleClass().add(FTextSelection.IGNORE_CLASS);
         notice.setWrapText(true);
         notice.setVisible(false);
         notice.setManaged(false);
@@ -66,6 +69,20 @@ public final class DiffPane extends VBox {
         boolean showLines = parsed.stream().anyMatch(line -> line.kind() != DiffText.Kind.META);
         scroll.setVisible(showLines);
         scroll.setManaged(showLines);
+    }
+
+    /**
+     * 设置正文选区的键位（复制 / 取消）；由应用层把用户改过的 {@code key_set.json} 接进来。
+     *
+     * @param matcher 键位匹配回调
+     */
+    public void setKeyMatcher(FTextSelection.KeyMatcher matcher) {
+        lines.setKeyMatcher(matcher);
+    }
+
+    /** 正文选区控制器（回归用）。 */
+    FTextSelection textSelection() {
+        return lines.textSelection();
     }
 
     /**

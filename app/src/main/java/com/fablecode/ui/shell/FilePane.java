@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import com.fablecode.ui.shell.WorkbenchModel.FilePreview;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -69,6 +70,20 @@ public final class FilePane extends VBox {
   public void setFile(FilePreview value) {
     preview = value;
     code.setContent(value.content());
+  }
+
+  /**
+   * 设置正文选区的键位（复制 / 取消）；由应用层把用户改过的 {@code key_set.json} 接进来。
+   *
+   * @param matcher 键位匹配回调
+   */
+  public void setKeyMatcher(FTextSelection.KeyMatcher matcher) {
+    code.setKeyMatcher(matcher);
+  }
+
+  /** 正文选区控制器（回归用）。 */
+  FTextSelection textSelection() {
+    return code.textSelection();
   }
 
   /** 已渲染的代码行数（回归用）：只统计视口附近的行，不是文件总行数。 */

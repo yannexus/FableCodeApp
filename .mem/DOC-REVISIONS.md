@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-11 — 文件页 / diff 页复用会话选区
+
+- **改了什么**：文件页签与 diff 页签把 `CodeLinesView` / `DiffLinesView` 从 `Region` 改为 `Pane`，安装 `FTextSelection`；行号、diff 标记与提示条挂 `IGNORE_CLASS`。布局时按行号重排子节点，拖选期间钉住已物化行（上限 500）。行盒统一 `CENTER_LEFT`，代码行同时 `fillHeight(false)`；文件页的选区带启用 `bandInkAligned()`，按字形墨迹居中（`TextFlow` 行盒比字体行高多出的行距全在基线下，带子再上移半段）；代码正文与行号优先 `JetBrains Mono`，未安装回退 Consolas。
+- **理由**：两个只读视图此前无法选字复制；hover 底色铺满整行时文字靠在顶部，选区底色又比文字低 3～4px。会话的选区能力已经处理了跨节点拼接、右键菜单与自动滚动，直接复用比另写一套可靠。
+- **权衡**：不直接复用 `ConversationView`（行模型是 `ConversationItem`、可变行高与流式状态）。钉住上限设为 500：超过后停止扩大，仍保持虚拟化，极端长选区会退回窗口内可选。`bandInkAligned` 对 `TextFlow` 行盒生效；纯 `Text` 的 diff 行行盒本身就是字体行高，不受影响。中文 / emoji 由回退字体绘制，上升比 Consolas 高约 1.4px 且 JavaFX 查不到回退度量，按字符区间判断后把带顶再让出 0.07em、带高补 0.08em（只在主字体行盒 ≤1.1em 时启用）。Consolas 行盒只有 1.0em，拉丁相对中文偏小，中英混排时中文视觉重心高约 2px；改用随包分发的 JetBrains Mono（1.32em）后仍等宽、尺度接近。diff 正文不在本轮范围，仍是系统字体（`.fx-diff-text` 未登记等宽字体表）。
+- **验证**：`FilePaneTest` / `DiffPaneTest` 新增 6 项（复制不含行号 / 标记、垂直居中、中文回退字形留白、滚走选区保留），`FilePaneTest` / `DiffPaneTest` / `LineNumberColumnTest` / `FTextSelectionTest` 共 41 项全绿；`tabs` 场景三档离屏出图确认 hover 行文字居中，选区带在 100% / 125% / 150% 探针中上下余量 2～3px，中英视觉中心差约 1px。
+
 ## 2026-12-11 — Logs 目录入口与 Agents Open 收敛
 
 - **改了什么**：Logs 抽屉的打开目录按钮接上 `FileActions.reveal(AppPaths.logsDirectory())`，图标改为 `EXTERNAL` 并删除相邻的禁用导出按钮；Agents 路径行删除 User file 徽标，`Open` 打开 `acp.json`（失败退回所在目录），只读时仍为 Copy path。

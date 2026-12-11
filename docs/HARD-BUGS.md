@@ -1,5 +1,23 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-099 代码页选区底色比文字低 3～4px：TextFlow 行盒的行距全在基线下
+
+- **类型**：JavaFX 文本排版、`TextFlow` 行盒、选区高亮几何。
+- **现象**：文件页签拖动选中一行后，文字像贴在蓝色选区的顶端，下方多出 3～4px 空白；行盒已经 `CENTER_LEFT` + `fillHeight(false)`，hover 背景里的文字已经居中。
+- **排查**：离屏探针把 `FilePane` 渲成 PNG，逐像素量蓝色带与字形范围。修复前（Consolas 12.5，行高 19.4）：带 30.5～45.0、字形 29～42，下方余量 3～4px，中文字形上沿还高出带顶约 1.5px。`TextFlow` 行盒 14.64px，而 `Text("Xg")` 的自身行高只有 12.5px；多出的 2.14px 行距全部落在基线下方，带子按行盒中心放就整体偏下。
+- **根因**：`FTextSelection` 把高亮带居中到 `TextFlow#getRangeShape` 返回的行盒，行盒包含行距；字形墨迹并不占满行盒，底部行距让蓝色带看起来偏低。
+- **解法**：`FTextSelection` 增加 `bandInkAligned()`：每行把带子再上移 `(行盒高 − 字体行高) / 2`；主字体行盒紧凑（≤1.1em，如 Consolas）且行内含 CJK / emoji 时，带顶再让出 0.07em、带高补 0.08em——JavaFX 只按主字体上报度量，查不到回退字的 ascent。只改绘制位置，不动文字、行高与复制内容；文件页 `CodeLinesView` 开启，会话与 diff 保持默认。
+- **验证**：`FilePaneTest.selectionBandIsCenteredOnGlyphs` 改为断言带中心 = 行盒中心 − 半段行距；新增 `selectionBandCoversCjkGlyphs` 断言混排行带顶盖住中文字形。100% / 125% / 150% 探针：JetBrains Mono 下选区上下余量 2～3px；回退 Consolas 时 0.7～1.5px。
+
+
+## HB-100 代码页中英混排中文字形偏上：Consolas 拉丁行盒只有 1.0em
+
+- **类型**：字体配对、CJK 回退字形、`TextFlow` 视觉重心。
+- **现象**：一行里同时有中文和英文时，中文看起来总比英文高一截，不在同一视觉中心；diff 页却没有这个感觉。
+- **排查**：`TextFlow` 里中英两个 span 的基线完全相同（都是 9.283），不是基线错位。Consolas 12.5 的行盒正好 12.5px（1.0em），中文回退到系统黑体后墨迹约 12px，拉丁 caps 只有约 8.4px，视觉中心相差约 2px。对照 diff：`.fx-diff-text` 没有登记进 typography 的等宽字体表，正文实际用 System 12.5（行盒 15.9px），拉丁更大，和中文重心接近，所以显得“正常”，但 diff 正文其实已经不是等宽字体。
+- **根因**：等宽字体 Consolas 的拉丁字形相对中文回退字体偏小；`TextFlow` 排版没有错，是字体搭配问题。
+- **解法**：文件页代码正文与行号优先 `JetBrains Mono`（随包分发，行盒 1.32em，拉丁与中文的视觉尺度接近，仍然等宽）；未安装时回退 Consolas。行高仍 19.4，不改变虚拟化。`bandInkAligned()` 的回退让位只在主字体行盒 ≤1.1em 时启用，JBM 下不再额外上移。
+- **验证**：离屏混排探针并排渲染 Consolas / System / JetBrains Mono / 下移中文四种方案；file 页 100% / 125% / 150% 探针选区上下余量 2～3px；`FilePaneTest` / `LineNumberColumnTest` 10 项通过。
 ## HB-098 恢复长会话时已 dispose 的 ScrollPaneSkin 仍收到内容布局事件
 
 - **类型**：JavaFX 皮肤生命周期、长会话窗口化。

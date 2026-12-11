@@ -1,15 +1,21 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -22,14 +28,21 @@ import javafx.scene.text.TextFlow;
  * <p>行高固定（{@link #ROW_HEIGHT}），因此总高度和可见区间都由行号直接算出，
  * 不需要测量每一行。内容宽度跟随视口（{@code fitToWidth=true}）；单行不换行，
  * 超出视口的部分由 {@link javafx.scene.control.ScrollPane} 的视口裁掉。</p>
+ *
+ * <p>行文字可以像会话正文一样拖选、Ctrl+C 复制：选区由 {@link FTextSelection} 安装在
+ * 本容器上。拖选期间已物化的行会被钉住（不随窗口回收），否则滚动补行时选区起点所在的
+ * 节点会被丢掉。行号列不参与选区与复制。</p>
  */
-final class CodeLinesView extends Region {
+final class CodeLinesView extends Pane {
 
   /** 行高（含行内留白）；这是行高的唯一来源，CSS 不再重复定义 {@code min-height}。 */
   static final double ROW_HEIGHT = 19.4;
 
   /** 视口上下各多渲染几行，快速滚动时不露白。 */
   private static final int OVERSCAN = 4;
+
+  /** 拖选时最多钉住的行数；超过后停止扩大钉住集合，避免长文件把整份文本物化。 */
+  private static final int MAX_PINNED_ROWS = 500;
 
   /** 行号列最少预留的位数，避免 1 位数时空列过窄。 */
   private static final int MIN_DIGITS = 3;
@@ -57,6 +70,12 @@ final class CodeLinesView extends Region {
   /** 已建好的行，按行号索引。 */
   private final TreeMap<Integer, HBox> rows = new TreeMap<>();
 
+  /** 拖选期间钉住的行：窗口移走后仍保留节点，选区起点与已拖过的内容不会断。 */
+  private final TreeSet<Integer> pinnedRows = new TreeSet<>();
+
+  /** 选区控制器（行文字可选、可复制）。 */
+  private final FTextSelection selection;
+
   /** 全部行（未渲染的也在内）。 */
   private String[] lines = new String[0];
 
@@ -74,9 +93,29 @@ final class CodeLinesView extends Region {
   CodeLinesView(FScrollPane scroll) {
     this.scroll = scroll;
     getStyleClass().add("fx-code-lines");
+    // 行尾空白也是可选文本面：整块保持 I 形光标，只有行号列用默认箭头。
+    setCursor(Cursor.TEXT);
+    selection = FTextSelection.install(this)
+        .autoScroll(scroll)
+        .bandInkAligned()
+        .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
     // 滚动位置变化时只要重新摆一次窗口内的行，不重建全部内容。
     scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
     scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
+  }
+
+  /**
+   * 设置选区键位（复制 / 取消）；由应用层把 {@code key_set.json} 的绑定接进来。
+   *
+   * @param matcher 键位匹配回调
+   */
+  void setKeyMatcher(FTextSelection.KeyMatcher matcher) {
+    selection.keyMatcher(matcher);
+  }
+
+  /** 选区控制器（回归用）。 */
+  FTextSelection textSelection() {
+    return selection;
   }
 
   /**
@@ -93,6 +132,9 @@ final class CodeLinesView extends Region {
     lines = normalized.split("\n", -1);
     digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, lines.length)).length());
     gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * NUMBER_CHAR_WIDTH;
+    // 旧行节点即将丢弃：先收掉指向它们的选区与钉住集合。
+    selection.clear();
+    pinnedRows.clear();
     clearRows();
     requestLayout();
     scroll.requestLayout();
@@ -138,26 +180,63 @@ final class CodeLinesView extends Region {
         (int) Math.ceil((offset + viewportHeight - insets.getTop()) / ROW_HEIGHT) + OVERSCAN);
     last = Math.max(first, last);
 
-    // 移出窗口的行直接丢掉节点，窗口外不保留任何行。
+    // 有选区 / 正在拖选时，窗口里已经物化的行不再回收，跨行选区才不会断。
+    updatePinnedRows();
+
+    // 移出窗口且未被钉住的行直接丢掉节点，窗口外不保留多余行。
+    boolean structureChanged = false;
     Iterator<Map.Entry<Integer, HBox>> iterator = rows.entrySet().iterator();
     while (iterator.hasNext()) {
       Map.Entry<Integer, HBox> entry = iterator.next();
-      if (entry.getKey() < first || entry.getKey() >= last) {
+      if ((entry.getKey() < first || entry.getKey() >= last)
+          && !pinnedRows.contains(entry.getKey())) {
         getChildren().remove(entry.getValue());
         iterator.remove();
+        structureChanged = true;
       }
     }
 
     double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
+    for (int index = first; index < last; index++) {
+      if (rows.containsKey(index)) {
+        continue;
+      }
+      HBox row = buildRow(index);
+      rows.put(index, row);
+      structureChanged = true;
+    }
+    if (structureChanged) {
+      // 复制按场景图顺序拼接文本：向上滚动时新补的行必须插回行号顺序，不能一律追加到末尾。
+      getChildren().setAll(rows.values());
+    }
+
     double y = insets.getTop() + first * ROW_HEIGHT;
     for (int index = first; index < last; index++, y += ROW_HEIGHT) {
-      HBox row = rows.get(index);
-      if (row == null) {
-        row = buildRow(index);
-        rows.put(index, row);
-        getChildren().add(row);
+      rows.get(index).resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+    }
+    // 被钉住但已在窗口外的行保持在原行位置；宽度变化（例如窗口缩放）时一并跟随。
+    for (int index : pinnedRows) {
+      if (index >= first && index < last) {
+        continue;
       }
-      row.resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+      HBox row = rows.get(index);
+      if (row != null) {
+        row.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width, ROW_HEIGHT);
+      }
+    }
+  }
+
+  /** 选区存在时把已物化的行全部钉住；选区收掉后清空。 */
+  private void updatePinnedRows() {
+    if (!selection.isDragging() && !selection.hasSelection()) {
+      pinnedRows.clear();
+      return;
+    }
+    for (int index : rows.keySet()) {
+      if (pinnedRows.size() >= MAX_PINNED_ROWS) {
+        return;
+      }
+      pinnedRows.add(index);
     }
   }
 
@@ -177,6 +256,9 @@ final class CodeLinesView extends Region {
     number.setMinWidth(gutter);
     number.setPrefWidth(gutter);
     number.setMaxWidth(gutter);
+    // 行号是界面装饰：不进选区、不参与复制，也不显示文本光标。
+    number.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+    number.setCursor(Cursor.DEFAULT);
     if (number.getChildren().get(0) instanceof Text digit) {
       digit.getStyleClass().add("fx-code-line-number");
     }
@@ -189,6 +271,10 @@ final class CodeLinesView extends Region {
 
     HBox row = new HBox(number, text);
     row.getStyleClass().add("fx-code-line");
+    // hover 背景铺满整行时，文字与行号都在行盒里垂直居中。TextFlow 是可拉伸的 Region，
+    // 默认 fillHeight 会把它拉满行高、字形仍贴在顶部；关掉填充，让 alignment 真正生效。
+    row.setFillHeight(false);
+    row.setAlignment(Pos.CENTER_LEFT);
     row.setMinHeight(ROW_HEIGHT);
     row.setPrefHeight(ROW_HEIGHT);
     row.setMaxHeight(ROW_HEIGHT);

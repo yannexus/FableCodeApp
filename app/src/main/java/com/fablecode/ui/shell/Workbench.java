@@ -1290,6 +1290,7 @@ public final class Workbench extends StackPane {
       return;
     }
     FilePane pane = new FilePane();
+    pane.setKeyMatcher(KeyBindings.load()::matches);
     pane.setRoot(projectRoot);
     pane.setFile(file);
     panes.put(id, pane);
@@ -1323,6 +1324,7 @@ public final class Workbench extends StackPane {
     }
     if (!preview.isBlank()) {
       DiffPane pane = new DiffPane();
+      pane.setKeyMatcher(KeyBindings.load()::matches);
       panes.put(id, pane);
       FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
               FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
@@ -1335,6 +1337,7 @@ public final class Workbench extends StackPane {
       return;
     }
     DiffPane pane = new DiffPane();
+    pane.setKeyMatcher(KeyBindings.load()::matches);
     panes.put(id, pane);
     diffPanes.put(path, pane);
     FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),

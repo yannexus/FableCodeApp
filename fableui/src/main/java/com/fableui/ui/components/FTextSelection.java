@@ -126,6 +126,15 @@ public final class FTextSelection {
    */
   private static final double BAND_PAD = 2.0;
 
+  /**
+   * CJK / emoji 回退字形的上升比主字体高约 0.07em、下降也略高；带顶和带高各让出这一段，
+   * 否则中文字符会贴住甚至穿出高亮带上沿（JavaFX 的字体度量只按主字体上报）。
+   */
+  private static final double FALLBACK_ASCENT_RATIO = 0.07;
+
+  /** 回退字形在基线下多出的一小段下降；只补带高，保持上下余量相等。 */
+  private static final double FALLBACK_HEIGHT_RATIO = 0.08;
+
   /** 选区高亮 token。 */
   private static final String SELECTION_TOKEN = "-fx-fableui-text-selection-background";
 
@@ -159,6 +168,9 @@ public final class FTextSelection {
   /** 添加到输入框回调。 */
   private Consumer<String> onAddToChat = text -> {
   };
+
+  /** 高亮带是否按字形墨迹居中；默认按行盒居中。 */
+  private boolean inkAligned;
 
   /** 复制回调；默认写系统剪贴板。 */
   private Consumer<String> onCopy = FTextSelection::copyToClipboard;
@@ -345,6 +357,25 @@ public final class FTextSelection {
    */
   public FTextSelection keyMatcher(KeyMatcher matcher) {
     keyMatcher = matcher == null ? this::defaultKeyMatches : matcher;
+    return this;
+  }
+
+  /**
+   * 把高亮带从「行盒中心」上移到「字形墨迹中心」。
+   *
+   * <p>默认高亮带以 {@code TextFlow} 的行盒为中心。行盒高度等于字体上升 + 下降 + 行距，
+   * 而字形的墨迹只占上升与下降的一部分：行距整段落在基线下方，深色高亮带因此会显得
+   * 偏下，文字像贴在底色顶端（等宽代码字体的小字号最明显）。</p>
+   *
+   * <p>开启后每行再上移「行盒高度 − 字体自身行高」的一半，把行距的空白均分到上下；
+   * 选区所在行含 CJK / emoji 时，回退字形的上升比主字体更高，带顶再让出约 0.07em、
+   * 带高补 0.08em，中文才不会贴住上沿。只改变高亮带的绘制位置，不动文字位置、
+   * 行高与复制内容。会话正文保持默认。</p>
+   *
+   * @return this
+   */
+  public FTextSelection bandInkAligned() {
+    inkAligned = true;
     return this;
   }
 
@@ -1202,7 +1233,16 @@ public final class FTextSelection {
     if (elements == null || elements.length == 0) {
       return;
     }
-    for (PathElement element : clampBand(elements, run.bandHeight)) {
+    // 同一行里的多个 span 必须共用同一条带子：按整段文字判断是否有回退字形，而不是只看当前 run。
+    double extraTop = 0;
+    double extraHeight = 0;
+    if (inkAligned && isTightLineBox(run) && hasFallbackGlyphs(run.lineText())) {
+      double fontHeight = Math.max(0, run.bandHeight - BAND_PAD);
+      extraTop = fontHeight * FALLBACK_ASCENT_RATIO;
+      extraHeight = fontHeight * FALLBACK_HEIGHT_RATIO;
+    }
+    for (PathElement element : clampBand(elements, run.bandHeight + extraHeight,
+        Math.max(0, run.bandHeight - BAND_PAD), inkAligned, extraTop)) {
       PathElement mapped = map(element, run.shapeNode, host);
       if (mapped != null) {
         out.add(mapped);
@@ -1219,8 +1259,18 @@ public final class FTextSelection {
    *
    * <p>Label 的 LabeledText 只承载一种字体，rangeShape 行盒已包含 Label 自己的行距；
    * 调用方传 0 保留完整行盒，避免按字体行高削掉上下留白。</p>
+   *
+   * <p>{@code inkAligned} 打开时，按行盒比字体行高多出的行距再上移一半：行距全在基线下，
+   * 只按行盒居中会让带子偏下（见 {@link #bandInkAligned()}）。</p>
+   *
+   * @param elements   逐行矩形
+   * @param bandHeight 固定带高；0 表示保留原行盒
+   * @param fontHeight 字体自身行高（不含 {@link #BAND_PAD}），用来量行距
+   * @param inkAligned 是否按字形墨迹居中
+   * @param extraTop   带顶额外上移（回退字形比主字体高出的部分）
    */
-  private static PathElement[] clampBand(PathElement[] elements, double bandHeight) {
+  private static PathElement[] clampBand(PathElement[] elements, double bandHeight,
+      double fontHeight, boolean inkAligned, double extraTop) {
     if (bandHeight <= 0 || elements.length == 0) {
       return elements;
     }
@@ -1228,35 +1278,101 @@ public final class FTextSelection {
     List<PathElement> subpath = new ArrayList<>();
     for (PathElement element : elements) {
       if (element instanceof MoveTo && !subpath.isEmpty()) {
-        appendClamped(out, subpath, bandHeight);
+        appendClamped(out, subpath, bandHeight, fontHeight, inkAligned, extraTop);
         subpath.clear();
       }
       subpath.add(element);
       if (element instanceof ClosePath) {
-        appendClamped(out, subpath, bandHeight);
+        appendClamped(out, subpath, bandHeight, fontHeight, inkAligned, extraTop);
         subpath.clear();
       }
     }
     if (!subpath.isEmpty()) {
-      appendClamped(out, subpath, bandHeight);
+      appendClamped(out, subpath, bandHeight, fontHeight, inkAligned, extraTop);
     }
     return out.toArray(new PathElement[0]);
   }
 
   /** 一行高亮：以原行盒中心为基准，取固定高度；曲线形状原样保留。 */
   private static void appendClamped(List<PathElement> out, List<PathElement> subpath,
-      double bandHeight) {
+      double bandHeight, double fontHeight, boolean inkAligned, double extraTop) {
     Bounds bounds = subpathBounds(subpath);
     if (bounds == null || bandHeight <= 0) {
       out.addAll(subpath);
       return;
     }
     double top = bounds.getMinY() + (bounds.getHeight() - bandHeight) / 2.0;
+    if (inkAligned && fontHeight > 0) {
+      // 行盒高出的行距全部落在基线下方：上移一半，上下余量才相等。
+      top -= Math.max(0, bounds.getHeight() - fontHeight) / 2.0;
+    }
+    top -= extraTop;
     out.add(new MoveTo(bounds.getMinX(), top));
     out.add(new LineTo(bounds.getMaxX(), top));
     out.add(new LineTo(bounds.getMaxX(), top + bandHeight));
     out.add(new LineTo(bounds.getMinX(), top + bandHeight));
     out.add(new ClosePath());
+  }
+
+  /**
+   * 主字体的行盒是否紧凑到放不下回退字形。
+   *
+   * <p>Consolas 的行盒正好等于字号（12.5px），中文字形会高出约 1.4px；JetBrains Mono
+   * 等现代等宽字体行盒约为 1.3em，本身就包住了中文。只有紧凑字体才需要额外让带顶。</p>
+   *
+   * @param run 文本 run
+   * @return true 表示需要为回退字形补余量
+   */
+  private static boolean isTightLineBox(Run run) {
+    Font font = run.textNode.getFont();
+    if (font == null || font.getSize() <= 0) {
+      return true;
+    }
+    return run.bandHeight - BAND_PAD <= font.getSize() * 1.1;
+  }
+
+  private static boolean hasFallbackGlyphs(String text) {
+    return hasFallbackGlyphs(text, 0, text == null ? 0 : text.length());
+  }
+
+  /**
+   * 选区里是否有主字体覆盖不到、会走回退字形的字符（CJK / 假名 / 谚文 / emoji）。
+   *
+   * <p>JavaFX 的 {@link Font} 度量只按主字体上报，回退字形的上升更大却查不到；
+   * 代码页用统一的等宽字体，靠字符区间判断是否需要给带顶多留一点。</p>
+   *
+   * @param text  整段文字
+   * @param start 段内起始偏移（含）
+   * @param end   段内结束偏移（不含）
+   * @return true 表示包含回退字形
+   */
+  private static boolean hasFallbackGlyphs(String text, int start, int end) {
+    if (text == null || text.isEmpty()) {
+      return false;
+    }
+    int from = Math.max(0, start);
+    int to = Math.min(text.length(), end);
+    for (int index = from; index < to; ) {
+      int codePoint = text.codePointAt(index);
+      if (isTallFallback(codePoint)) {
+        return true;
+      }
+      index += Character.charCount(codePoint);
+    }
+    return false;
+  }
+
+  /** 上升高于主字体行盒的回退字形区间。 */
+  private static boolean isTallFallback(int codePoint) {
+    return (codePoint >= 0x2E80 && codePoint <= 0x9FFF)
+        || (codePoint >= 0xF900 && codePoint <= 0xFAFF)
+        || (codePoint >= 0xFE30 && codePoint <= 0xFE4F)
+        || (codePoint >= 0xFF00 && codePoint <= 0xFFEF)
+        || (codePoint >= 0x3000 && codePoint <= 0x303F)
+        || (codePoint >= 0x3040 && codePoint <= 0x30FF)
+        || (codePoint >= 0xAC00 && codePoint <= 0xD7AF)
+        || (codePoint >= 0x1F000 && codePoint <= 0x1FAFF)
+        || (codePoint >= 0x20000 && codePoint <= 0x3FFFF);
   }
 
   /** 直线子路径的包围盒；含曲线 / 弧线时返回 null，交给原路径处理。 */
@@ -1731,6 +1847,20 @@ public final class FTextSelection {
     /** 当前显示文本。 */
     String text() {
       return textNode.getText() == null ? "" : textNode.getText();
+    }
+
+    /** 所在正文段的整段文字；不在 TextFlow 里时就是自身文本。用于按行统一选区带几何。 */
+    String lineText() {
+      if (flow == null) {
+        return text();
+      }
+      StringBuilder line = new StringBuilder();
+      for (Node child : flow.getChildrenUnmodifiable()) {
+        if (child instanceof Text span && span.getText() != null) {
+          line.append(span.getText());
+        }
+      }
+      return line.toString();
     }
 
     /**

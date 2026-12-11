@@ -1,12 +1,21 @@
 package com.fablecode.ui.shell;
 
+import com.fableui.ui.components.FTextSelection;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.event.EventType;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.Scene;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +120,75 @@ class DiffPaneTest {
             assertTrue(pane.renderedLineCount() < 60,
                 "滚动后仍只保留窗口行，实际 " + pane.renderedLineCount());
         });
+    }
+
+    /** diff 正文可拖选；行号与 +/- 标记不进入复制内容。 */
+    @Test
+    void dragSelectsDiffTextWithoutNumbersOrMarks() throws Exception {
+        fx(() -> {
+            DiffPane pane = mount();
+            pane.setDiff(sampleDiff(), false, false, "");
+            pane.diffScroll().layout();
+            pane.getParent().layout();
+
+            List<Text> texts = visibleTexts(pane);
+            dragSelect(texts.getFirst(), texts.getLast());
+
+            FTextSelection selection = pane.textSelection();
+            assertTrue(selection.hasSelection(), selection.debugState());
+            String selected = selection.selectedText();
+            assertTrue(selected.contains("keep"), selected);
+            assertTrue(selected.contains("old"), selected);
+            assertTrue(selected.contains("new"), selected);
+            assertTrue(selected.contains("extra"), selected);
+            for (String line : selected.lines().toList()) {
+                assertFalse(line.matches("^\\d.*"), "line numbers must not be copied: " + line);
+                assertFalse(line.startsWith("+") || line.startsWith("-"),
+                    "change marks must not be copied: " + line);
+            }
+        });
+    }
+
+    /** 增删行底色铺满整行时，正文在行盒里垂直居中。 */
+    @Test
+    void diffTextIsVerticallyCenteredInRow() throws Exception {
+        fx(() -> {
+            DiffPane pane = mount();
+            pane.setDiff(sampleDiff(), false, false, "");
+            pane.diffScroll().layout();
+            pane.getParent().layout();
+
+            HBox row = (HBox) pane.lookup(".fx-diff-line");
+            Text text = (Text) row.lookup(".fx-diff-text");
+            Bounds bounds = text.getBoundsInParent();
+            assertEquals(DiffLinesView.ROW_HEIGHT / 2, bounds.getCenterY(), 1.0,
+                "diff text must sit on the row centre: " + bounds);
+        });
+    }
+
+    /** 当前窗口里的 diff 正文，按屏幕从上到下排列。 */
+    private static List<Text> visibleTexts(DiffPane pane) {
+        return pane.lookupAll(".fx-diff-text").stream()
+            .filter(node -> node instanceof Text)
+            .map(node -> (Text) node)
+            .sorted(Comparator.comparingDouble(node -> node.localToScene(0, 0).getY()))
+            .toList();
+    }
+
+    /** 从第一个文本的开头拖到第二个文本的末尾。 */
+    private static void dragSelect(Text start, Text end) {
+        Point2D from = start.localToScene(1, start.getLayoutBounds().getHeight() / 2);
+        Point2D to = end.localToScene(
+            end.getLayoutBounds().getWidth() - 1, end.getLayoutBounds().getHeight() / 2);
+        start.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, from.getX(), from.getY()));
+        end.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, to.getX(), to.getY()));
+        end.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, to.getX(), to.getY()));
+    }
+
+    /** 主键鼠标事件。 */
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y) {
+        return new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1,
+            false, false, false, false, true, false, false, false, false, true, null);
     }
 
     /** 把面板挂到 900x600 的场景里并加载主题样式。 */

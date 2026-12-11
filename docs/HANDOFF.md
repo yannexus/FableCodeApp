@@ -59,6 +59,15 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-11）
 
+### 2.47 文件页与 diff 页支持文本选择（未提交）
+
+- 文件页签与 diff 页签复用会话的 `FTextSelection`：正文可拖选、`Ctrl+C` / 右键复制、拖到视口外自动滚动；行号（以及 diff 的 `+`/`-` 标记、顶部提示条）通过 `IGNORE_CLASS` 排除在选区之外。
+- 两个行视图由 `Region` 改为 `Pane`，行容器接管 `FTextSelection`；布局时按行号重排子节点，保证复制文本按视觉顺序拼接。
+- 虚拟化与选区：有选区 / 拖选时钉住已物化的行（上限 500），窗口移走不回收，选区起点不会因补行被清掉；选区收掉后恢复纯窗口化。
+- 行盒统一 `CENTER_LEFT` 并关闭 `fillHeight`（`TextFlow` 可拉伸，默认填充会让字形贴顶），hover / 增删底色铺满整行时文字垂直居中；选区高亮带按字形墨迹居中（`bandInkAligned()`：再上移半段行距），中文 / emoji 行在紧凑字体下按回退字形的上升补 0.07em、带高补 0.08em。代码正文与行号优先 `JetBrains Mono`（未安装回退 Consolas），修正 Consolas 1.0em 行盒下中英混排中文显高的问题；diff 正文仍是系统字体。
+- Workbench 打开文件 / diff 页签时注入 `KeyBindings.load()` 的选区键位。
+- 新增 `FilePaneTest` 4 项（跨行复制不含行号、行内垂直居中、中文回退字形留白、滚走后半区保留）与 `DiffPaneTest` 2 项（diff 正文复制不含行号与标记、增删行垂直居中）；100% / 125% / 150% 探针中英文行上下余量约 2px / 1px、中文行 0.7～1.5px（修复前中文贴上沿、下方 3～4px）。`FilePaneTest` / `DiffPaneTest` / `LineNumberColumnTest` / `FTextSelectionTest` 共 41 项全绿。
+
 ### 2.46 Logs 打开目录与 Agents Open（未提交）
 
 - Logs 抽屉的打开目录按钮之前只挂了图标、没有动作；现在调用 `FileActions.reveal(AppPaths.logsDirectory())`，图标换成原禁用导出按钮的 `EXTERNAL`，并删除该禁用占位。

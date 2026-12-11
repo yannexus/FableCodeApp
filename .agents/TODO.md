@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-11 — 文件页 / diff 页文本选择
+
+- [x] 文件页与 diff 页复用 `FTextSelection`：正文可拖选、`Ctrl+C` / 右键复制；行号、diff 标记与提示条不进入选区。
+- [x] 行视图改 `Pane` 并按行号维护子节点顺序；拖选时钉住已物化行（上限 500），滚动补行选区不断。
+- [x] 行盒 `CENTER_LEFT` + `fillHeight(false)`（`TextFlow` 可拉伸），hover / 增删底色下文字垂直居中。
+- [x] 选区高亮带 `bandInkAligned()`：按字形墨迹而非 `TextFlow` 行盒居中；紧凑字体（Consolas）下中文 / emoji 行再按回退字形上升补 0.07em、带高补 0.08em。
+- [x] 文件页代码正文与行号优先 `JetBrains Mono`（行盒 1.32em，中英视觉尺度接近），未安装回退 Consolas；混排探针 6 行对比，三档选区上下余量 2～3px。
+- [x] 测试：`FilePaneTest` / `DiffPaneTest` 新增 6 项，相关 41 项全绿；三档离屏出图确认。
+- [ ] 真机用物理鼠标验收：跨屏拖选自动滚动、Ctrl+C / 右键 Copy、行号不会被选中。
+
 ## 2026-12-11 — 长会话滚动（HB-097）
 
 - [ ] 用物理鼠标在实际长会话验收连续滚轮、滑块拖动与流式输出停驻的手感。三档 DPI 的显示窗口合成事件验证见 `docs/HARD-BUGS.md` HB-097。

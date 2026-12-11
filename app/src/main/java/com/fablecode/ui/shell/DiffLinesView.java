@@ -1,17 +1,22 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.git.DiffText;
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
 
@@ -21,14 +26,20 @@ import javafx.scene.text.Text;
  * <p>与 {@link CodeLinesView} 同一套思路，区别是每行多一列旧行号、一列新行号和一个
  * {@code +} / {@code -} 标记；行背景按增删类型着色。文件头行（{@code diff --git} /
  * {@code index} 等）在装载时被过滤掉，只显示 hunk 之后的内容。</p>
+ *
+ * <p>行文字同样可以拖选、复制；行号与 {@code +} / {@code -} 标记是装饰列，不进入选区。
+ * 拖选期间已物化的行会被钉住，滚动补行时选区不会断。</p>
  */
-final class DiffLinesView extends Region {
+final class DiffLinesView extends Pane {
 
     /** 行高，与代码视图一致，两处切换时视觉不跳。 */
     static final double ROW_HEIGHT = 19.4;
 
     /** 视口上下各多渲染几行，快速滚动时不露白。 */
     private static final int OVERSCAN = 4;
+
+    /** 拖选时最多钉住的行数；超过后停止扩大钉住集合，避免大 diff 把整份内容物化。 */
+    private static final int MAX_PINNED_ROWS = 500;
 
     /** 行号列最少预留的位数，避免 1 位数时空列过窄。 */
     private static final int MIN_DIGITS = 3;
@@ -48,6 +59,12 @@ final class DiffLinesView extends Region {
     /** 已建好的行，按行号索引。 */
     private final TreeMap<Integer, HBox> rows = new TreeMap<>();
 
+    /** 拖选期间钉住的行：窗口移走后仍保留节点，选区起点与已拖过的内容不会断。 */
+    private final TreeSet<Integer> pinnedRows = new TreeSet<>();
+
+    /** 选区控制器（行文字可选、可复制）。 */
+    private final FTextSelection selection;
+
     /** 全部行（已过滤文件头）。 */
     private List<DiffText.Line> lines = List.of();
 
@@ -65,8 +82,27 @@ final class DiffLinesView extends Region {
     DiffLinesView(FScrollPane scroll) {
         this.scroll = scroll;
         getStyleClass().add("fx-diff-lines");
+        // diff 正文可选：行尾空白保持 I 形光标，行号 / 标记列用默认箭头。
+        setCursor(Cursor.TEXT);
+        selection = FTextSelection.install(this)
+                .autoScroll(scroll)
+                .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
         scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
         scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
+    }
+
+    /**
+     * 设置选区键位（复制 / 取消）；由应用层把 {@code key_set.json} 的绑定接进来。
+     *
+     * @param matcher 键位匹配回调
+     */
+    void setKeyMatcher(FTextSelection.KeyMatcher matcher) {
+        selection.keyMatcher(matcher);
+    }
+
+    /** 选区控制器（回归用）。 */
+    FTextSelection textSelection() {
+        return selection;
     }
 
     /**
@@ -85,6 +121,9 @@ final class DiffLinesView extends Region {
         }
         digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, max)).length());
         gutter = digits * NUMBER_CHAR_WIDTH + NUMBER_GAP;
+        // 旧行节点即将丢弃：先收掉指向它们的选区与钉住集合。
+        selection.clear();
+        pinnedRows.clear();
         clearRows();
         requestLayout();
         scroll.requestLayout();
@@ -130,25 +169,63 @@ final class DiffLinesView extends Region {
                 (int) Math.ceil((offset + viewportHeight - insets.getTop()) / ROW_HEIGHT) + OVERSCAN);
         last = Math.max(first, last);
 
+        // 有选区 / 正在拖选时，窗口里已经物化的行不再回收，跨行选区才不会断。
+        updatePinnedRows();
+
+        boolean structureChanged = false;
         Iterator<Map.Entry<Integer, HBox>> iterator = rows.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<Integer, HBox> entry = iterator.next();
-            if (entry.getKey() < first || entry.getKey() >= last) {
+            if ((entry.getKey() < first || entry.getKey() >= last)
+                    && !pinnedRows.contains(entry.getKey())) {
                 getChildren().remove(entry.getValue());
                 iterator.remove();
+                structureChanged = true;
             }
         }
 
         double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
+        for (int index = first; index < last; index++) {
+            if (rows.containsKey(index)) {
+                continue;
+            }
+            HBox row = buildRow(index);
+            rows.put(index, row);
+            structureChanged = true;
+        }
+        if (structureChanged) {
+            // 复制按场景图顺序拼接文本：向上滚动时新补的行必须插回行号顺序，不能一律追加到末尾。
+            getChildren().setAll(rows.values());
+        }
+
         double y = insets.getTop() + first * ROW_HEIGHT;
         for (int index = first; index < last; index++, y += ROW_HEIGHT) {
-            HBox row = rows.get(index);
-            if (row == null) {
-                row = buildRow(index);
-                rows.put(index, row);
-                getChildren().add(row);
+            rows.get(index).resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+        }
+        // 被钉住但已在窗口外的行保持在原行位置；宽度变化时一并跟随。
+        for (int index : pinnedRows) {
+            if (index >= first && index < last) {
+                continue;
             }
-            row.resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+            HBox row = rows.get(index);
+            if (row != null) {
+                row.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width,
+                        ROW_HEIGHT);
+            }
+        }
+    }
+
+    /** 选区存在时把已物化的行全部钉住；选区收掉后清空。 */
+    private void updatePinnedRows() {
+        if (!selection.isDragging() && !selection.hasSelection()) {
+            pinnedRows.clear();
+            return;
+        }
+        for (int index : rows.keySet()) {
+            if (pinnedRows.size() >= MAX_PINNED_ROWS) {
+                return;
+            }
+            pinnedRows.add(index);
         }
     }
 
@@ -174,6 +251,13 @@ final class DiffLinesView extends Region {
         if (mark.getChildren().get(0) instanceof Text glyph) {
             glyph.getStyleClass().add("fx-diff-mark");
         }
+        // 行号与 +/- 标记是界面装饰：不进选区、不参与复制。
+        oldNumber.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+        newNumber.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+        mark.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+        oldNumber.setCursor(Cursor.DEFAULT);
+        newNumber.setCursor(Cursor.DEFAULT);
+        mark.setCursor(Cursor.DEFAULT);
 
         Text text = new Text(line.text().isEmpty() ? " " : line.text());
         text.getStyleClass().add("fx-diff-text");
@@ -181,6 +265,8 @@ final class DiffLinesView extends Region {
 
         HBox row = new HBox(oldNumber, newNumber, mark, text);
         row.getStyleClass().addAll("fx-diff-line", styleClassOf(line.kind()));
+        // hover / 增删底色铺满整行时，正文与各列在行盒里垂直居中。
+        row.setAlignment(Pos.CENTER_LEFT);
         row.setMinHeight(ROW_HEIGHT);
         row.setPrefHeight(ROW_HEIGHT);
         row.setMaxHeight(ROW_HEIGHT);
