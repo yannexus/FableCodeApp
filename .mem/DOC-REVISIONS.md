@@ -4,6 +4,20 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-11 — 中央区压缩预算改为输入器真实下限（HB-101）
+
+- **改了什么**：输入器在宽 < 540 时进入 `compact` 伪类（> 560 退出）：芯片去掉下拉箭头、操作栏间距 8→4、隐藏上下文计量环，操作栏最小宽从 478～520 降到约 384。面板预算的中央硬底从写死的 320 改为 `CENTER_FLOOR = 400`，`clampPanelWidths()` 按「88 + 左右面板 + 400」逐级压到面板最小宽，仍放不下才收起右栏。
+- **理由**：`center.setMinWidth(0)` 只是让外层弹性列可分到更少宽度，并没有让中央内容真的可压缩；输入器操作栏的最小宽才是中央区的真实下限。预算继续按 320 估算时，右栏展开会把中央区压到 328～468，输入器按 478～520 布局并向右溢出，被右栏盖住。
+- **权衡**：紧凑模式只收修饰、不动文案与功能，代价是窄宽下芯片失去下拉箭头提示；没有做芯片文字截断或溢出菜单。窗口压到 960 以下且两栏同时展开时，右栏会先被压到最小宽、再自动收起——这是原型「窄窗优先收起两侧」的既定顺序，不引入抽屉或浮层替代。
+- **验证**：`WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow` 在 1280 / 1100 / 946 断言 `paneHost` 不宽于中央区、中央区 ≥ 396；全量 104 + 666 通过。
+
+## 2026-12-11 — 会话消息列重建改为原地同步（HB-102）
+
+- **改了什么**：`ConversationView.rebuildChildren()` / `materializeAll()` 不再用 `thread.getChildren().setAll(...)`，改走 `syncChildren()`：先移除目标列表之外的节点，再按目标顺序把位置不对的节点搬到正确下标，已就位的节点保持挂载。
+- **理由**：`setAll` 先清空再添加，活动行每次窗口重建都会经历 `parent = null`，`FTextShimmer` 停表并 `restoreOriginals()`，重新挂载后扫光从 0 重来，表现为底部状态行闪动。长会话（> 24 行）一次流式更新会触发多轮重建，闪烁概率随之放大。
+- **权衡**：`syncChildren()` 用 `indexOf` 做顺序对齐，复杂度 O(n²)，但 n 是窗口内行数（约 20～60），可忽略；没有改成增量插入排序，避免在布局回调里引入额外状态。
+- **验证**：`ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild` 断言 40 行会话重建期间 parent 变化为 0、活动行仍在末尾；会话 22 项、全量通过。
+
 ## 2026-12-11 — 文件页 / diff 页复用会话选区
 
 - **改了什么**：文件页签与 diff 页签把 `CodeLinesView` / `DiffLinesView` 从 `Region` 改为 `Pane`，安装 `FTextSelection`；行号、diff 标记与提示条挂 `IGNORE_CLASS`。布局时按行号重排子节点，拖选期间钉住已物化行（上限 500）。行盒统一 `CENTER_LEFT`，代码行同时 `fillHeight(false)`；文件页的选区带启用 `bandInkAligned()`，按字形墨迹居中（`TextFlow` 行盒比字体行高多出的行距全在基线下，带子再上移半段）；代码正文与行号优先 `JetBrains Mono`，未安装回退 Consolas。

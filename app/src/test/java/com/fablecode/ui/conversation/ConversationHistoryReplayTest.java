@@ -84,12 +84,15 @@ class ConversationHistoryReplayTest {
     @Test
     void rendersLongHistoryAcrossPulses() throws Exception {
         AtomicReference<ConversationView> reference = new AtomicReference<>();
+        AtomicReference<StackPane> rootReference = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
         Platform.runLater(() -> {
             ConversationView view = new ConversationView();
-            new Scene(new StackPane(view), 700, 420);
+            StackPane root = new StackPane(view);
+            new Scene(root, 700, 420);
             view.setItems(List.of());
             reference.set(view);
+            rootReference.set(root);
             List<ConversationItem> items = new ArrayList<>();
             for (int index = 0; index < 40; index++) {
                 items.add(ChatMessage.agent("message " + index, ""));
@@ -99,7 +102,13 @@ class ConversationHistoryReplayTest {
 
         assertTrue(done.await(15, TimeUnit.SECONDS));
         FutureTask<Integer> count = new FutureTask<>(
-                () -> reference.get().materializedItemCount());
+                () -> {
+                    // 窗口化物化发生在布局里（HB-097）：渐进回放结束后先跑一次布局再数。
+                    StackPane root = rootReference.get();
+                    root.applyCss();
+                    root.layout();
+                    return reference.get().materializedItemCount();
+                });
         Platform.runLater(count);
         int materialized = count.get(15, TimeUnit.SECONDS);
         assertTrue(materialized > 0, "底部窗口至少要物化可见行");
@@ -149,14 +158,17 @@ class ConversationHistoryReplayTest {
     @Test
     void progressiveRenderAttachesOnceAtBottom() throws Exception {
         AtomicReference<ConversationView> reference = new AtomicReference<>();
+        AtomicReference<StackPane> rootReference = new AtomicReference<>();
         AtomicReference<Boolean> frozenDuringRender = new AtomicReference<>(false);
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(1);
         Platform.runLater(() -> {
             ConversationView view = new ConversationView();
-            new Scene(new StackPane(view), 700, 420);
+            StackPane root = new StackPane(view);
+            new Scene(root, 700, 420);
             view.setItems(List.of());
             reference.set(view);
+            rootReference.set(root);
             List<ConversationItem> items = new ArrayList<>();
             for (int index = 0; index < 60; index++) {
                 items.add(ChatMessage.agent("message " + index, ""));
@@ -176,8 +188,13 @@ class ConversationHistoryReplayTest {
         assertEquals(1.0, bottomTask.get(15, TimeUnit.SECONDS), 0.001, "首帧应直接停在底部");
 
         FutureTask<String> count = new FutureTask<>(
-                () -> reference.get().materializedItemCount() + "/"
-                        + !reference.get().isThreadFrozen());
+                () -> {
+                    StackPane root = rootReference.get();
+                    root.applyCss();
+                    root.layout();
+                    return reference.get().materializedItemCount() + "/"
+                            + !reference.get().isThreadFrozen();
+                });
         Platform.runLater(count);
         String state = count.get(15, TimeUnit.SECONDS);
         assertTrue(state.endsWith("/true"), "渐进渲染完成后应恢复布局：" + state);

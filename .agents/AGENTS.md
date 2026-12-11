@@ -123,6 +123,8 @@
 | `white-space:nowrap; text-overflow:ellipsis` | Label `minWidth=0` + `maxWidth=MAX` + 省略 + tooltip | 文字撑破单元格 / 截断无提示 | D-004 |
 | 文本选区高亮带（原型 `::selection`） | `FTextSelection` 固定带高 + `bandInkAligned()`：先按行盒居中，再上移半段行距；含 CJK / emoji 再让出回退字形的上升 | 文字贴在选区块顶端、下方多 3～4px，中文贴上沿 | HB-099 |
 | 中英混排的视觉重心 | 代码正文字体选行盒 ≥1.2em 的等宽字体（JBM），回退 Consolas 时补回退字形上升；不要用 `TextFlow` 基线解释 | 中文看起来比英文高一截，但两个 span 基线相同 | HB-100 |
+| `min-width: 0`（弹性列） | `center.setMinWidth(0)` 只代表「可以被分配得更窄」，内容真实下限仍由内部控件 `minWidth` 决定；预算必须用它，别写经验数值 | 右栏展开后中央区没压缩、输入器顶到右栏下面 | HB-101 |
+| 列表重建（原型 diff / 虚拟滚动） | 用原地同步（移除多余 + 正确顺序搬移），不要 `setAll()` 整体替换；`setAll` 会先清空，挂载在行上的动画 / 监听会重启 | 底部状态行扫光跳回起点，像闪一下 | HB-102 |
 | `table-layout:fixed` + `<colgroup>` | 权重列 + 按设备像素栅格分配（`floor(contentWidth * outputScale)`） | 无限变宽、拖动时后续列抖动 | HB-035 / HB-037 |
 | `:hover / :active / :focused` | `:hover` 自动；行不是 ButtonBase，`:pressed` 用 `FRows.install` 手工置位；伪类不计入特异性 | 按下无反馈、变体漏覆盖基类、焦点态干扰 hover | D-006 / HB-007 / HB-029 |
 | `[hidden]` / `display:none` | `setVisible(false)` **且** `setManaged(false)`（只设 visible 仍占位） | 隐藏块留空白；默认 hidden 的节点整条缺失却看不出来 | D-020 |

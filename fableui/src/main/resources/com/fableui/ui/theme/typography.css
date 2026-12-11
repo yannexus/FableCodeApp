@@ -114,12 +114,6 @@
 .fx-approval-command,
 .fx-approval-result-sub,
 .f-status-row-hint,
-.fx-code-line-number,
-.fx-code-plain,
-.fx-code-comment,
-.fx-code-string,
-.fx-code-keyword,
-.fx-code-number,
 .fx-git-group-count,
 .fx-git-status,
 .fx-git-sync,
@@ -131,4 +125,18 @@
 .fx-diff-mark,
 .fx-branch-compare {
     -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
+}
+
+/*
+ * 文件页代码正文与行号：JetBrains Mono 优先。
+ * 它的行盒是 1.32em，拉丁字形与中文回退字形的视觉尺度接近；Consolas 行盒只有 1.0em，
+ * 中英混排时中文会显得偏高（HB-100）。未安装 JBM 时按顺序回退到 Consolas。
+ */
+.fx-code-line-number,
+.fx-code-plain,
+.fx-code-comment,
+.fx-code-string,
+.fx-code-keyword,
+.fx-code-number {
+    -fx-font-family: "JetBrains Mono", "Consolas", "Courier New", monospace;
 }

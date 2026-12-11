@@ -125,6 +125,12 @@ public final class Workbench extends StackPane {
   /** 预览场景的示例项目名（与原型 .btn-project 的 pname 一致，仅开发期 fixture 使用）。 */
   private static final String PREVIEW_PROJECT_NAME = "fablecode";
 
+  /**
+   * 中央区硬底：原型 §3.2 写 320，但输入器紧凑后操作栏真实最小宽度约 384（四枚芯片 + 附件 /
+   * 发送），低于它 VBox 会把输入器顶出中央区、压到右栏下面。留 16px 余量取 400。
+   */
+  private static final double CENTER_FLOOR = 400;
+
   /** 根布局。 */
   private final VBox root = new VBox();
 
@@ -659,7 +665,7 @@ public final class Workbench extends StackPane {
     // 88 = 2 × 44（左右活动栏宽度，跟随 -fx-fableui-activity-width；原为 2 × 48）
     double free = Math.max(0, availableWidth() - 88);
     double otherWidth = other.isCollapsed() ? 0 : other.panelWidth();
-    double dynamic = free - otherWidth - 320;
+    double dynamic = free - otherWidth - CENTER_FLOOR;
     return Math.max(panel.side().minWidth(),
         Math.min(panel.side().maxWidth(), dynamic));
   }
@@ -681,23 +687,29 @@ public final class Workbench extends StackPane {
     if (!leftPanel.isCollapsed()) {
       leftPanel.setPanelWidth(Math.min(leftPanel.panelWidth(), maxPanelWidth(leftPanel)));
     }
-    // 预算里的 320px 是经验值，放不下时按真实最小宽度兜底：先压到面板最小宽，
-    // 再不行就收起右栏。否则整个工作台（连同标题栏）会被撑到窗口外，系统按钮永久被裁。
-    if (minWidth(-1) <= available + 0.5) {
+    // 预算里的 CENTER_FLOOR 是输入器紧凑后的真实下限；仍放不下时按面板最小宽兜底：
+    // 先压到面板最小宽，再不行就收起右栏。否则输入器会顶出中央区、压到右栏下面（HB-101）。
+    if (88 + panelWidth(leftPanel) + panelWidth(rightPanel) + CENTER_FLOOR <= available + 0.5) {
       return;
     }
     if (!rightPanel.isCollapsed()) {
       rightPanel.setPanelWidth(rightPanel.side().minWidth());
     }
-    if (minWidth(-1) <= available + 0.5) {
+    if (88 + panelWidth(leftPanel) + panelWidth(rightPanel) + CENTER_FLOOR <= available + 0.5) {
       return;
     }
     if (!leftPanel.isCollapsed()) {
       leftPanel.setPanelWidth(leftPanel.side().minWidth());
     }
-    if (minWidth(-1) > available + 0.5 && !rightPanel.isCollapsed()) {
+    if (!rightPanel.isCollapsed()
+        && 88 + panelWidth(leftPanel) + panelWidth(rightPanel) + CENTER_FLOOR > available + 0.5) {
       rightPanel.setCollapsed(true);
     }
+  }
+
+  /** 面板占用的宽度；收起时为 0。 */
+  private static double panelWidth(FSidePanel panel) {
+    return panel.isCollapsed() ? 0 : panel.panelWidth();
   }
 
   /** 当前可用宽度：优先取场景宽度，窗口还没成型时退回自身宽度。 */

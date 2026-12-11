@@ -12,6 +12,7 @@ import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.Scene;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,52 @@ class WorkbenchNarrowWindowTest {
             Platform.runLater(ready);
         }
         ready.get(15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * 右栏展开时中央区必须真正收窄：输入器（含操作栏）不能撑出中央区压到右栏下面。
+     *
+     * <p>历史缺陷（HB-101）：操作栏给芯片设了 {@code USE_PREF_SIZE}，会话页最小宽约 480，
+     * 而面板预算按硬编码 320 算，窗口窄于约 1210 时中央区被分到 328～468，输入器却按 480
+     * 布局并向右溢出，被右栏盖住，看起来像「中间区域没有压缩」。</p>
+     */
+    @Test
+    void rightPanelCompressesCenterWithoutOverflow() throws Exception {
+        for (double width : new double[] {1280, 1100, 946}) {
+            FutureTask<Void> task = new FutureTask<>(() -> {
+                Workbench workbench = new Workbench("no-project");
+                BorderPane root = new BorderPane();
+                root.setCenter(workbench);
+                Scene scene = new Scene(root, width, 760);
+                root.applyCss();
+                root.layout();
+                workbench.newSession();
+                root.applyCss();
+                root.layout();
+                FActivityBar right = (FActivityBar) workbench.lookup(".f-activity-bar-right");
+                right.item("git").fire();
+                root.applyCss();
+                root.layout();
+                root.applyCss();
+                root.layout();
+
+                Region center = (Region) workbench.lookup(".fx-center");
+                Region host = (Region) workbench.lookup(".fx-panes");
+                System.out.println("[center] w=" + width
+                    + " center=" + Math.round(center.getWidth())
+                    + " host=" + Math.round(host.getWidth())
+                    + " hostMin=" + Math.round(host.minWidth(-1)));
+                assertTrue(host.getWidth() <= center.getWidth() + 0.5,
+                    "输入器不能溢出中央区（w=" + width + ", host=" + Math.round(host.getWidth())
+                        + ", center=" + Math.round(center.getWidth()) + "）");
+                assertTrue(center.getWidth() >= 396,
+                    "中央区不应被面板压到 400 以下（w=" + width + ", center="
+                        + Math.round(center.getWidth()) + "）");
+                return null;
+            });
+            Platform.runLater(task);
+            task.get(20, TimeUnit.SECONDS);
+        }
     }
 
     @Test

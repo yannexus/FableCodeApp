@@ -115,6 +115,16 @@
     -fx-padding: 2 8 8 12;
 }
 
+/* 窄宽紧凑输入器（HB-101）：中央区被两侧面板压窄时收起修饰与间距，
+   让操作栏能继续压缩，而不是顶出中央区盖到右栏上。 */
+.fx-composer-wrap.compact {
+    -fx-padding: 6 12 10 12;
+}
+
+.fx-composer-wrap.compact .fx-composer-bar {
+    -fx-spacing: 4;
+}
+
 /* 发送 / 停止原为 Size.COMPACT：高度由 setButtonHeight(30) 给，字号留在 CSS。 */
 .fx-composer-bar .f-button {
     -fx-font-size: 12.5px;

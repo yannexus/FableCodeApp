@@ -892,6 +892,42 @@ class ConversationActivityTest {
     });
   }
 
+  /** 长会话窗口重建不得把活动行摘下重挂：扫光不应重启，底部状态行不能闪。 */
+  @Test
+  void activityRowStaysMountedAcrossWindowRebuild() throws Exception {
+    fx(() -> {
+      ConversationView view = new ConversationView();
+      StackPane root = new StackPane(view);
+      new Scene(root, 900, 400);
+      view.setItems(java.util.stream.IntStream.range(0, 40)
+          .mapToObj(i -> (ConversationItem) ChatMessage.agent("History " + i, "line\n".repeat(6)))
+          .toList());
+      view.setActivity(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), true);
+      root.applyCss();
+      root.layout();
+      root.applyCss();
+      root.layout();
+      VBox thread = (VBox) view.lookup(".fx-thread");
+      Node row = view.lookup(".fx-conversation-activity");
+      assertNotNull(row, "long conversation should keep the activity row");
+      java.util.concurrent.atomic.AtomicInteger reparents =
+          new java.util.concurrent.atomic.AtomicInteger();
+      row.parentProperty().addListener((obs, oldParent, newParent) -> reparents.incrementAndGet());
+
+      view.beginStreaming();
+      view.appendStreamingChunk("chunk");
+      root.applyCss();
+      root.layout();
+      root.applyCss();
+      root.layout();
+
+      assertEquals(0, reparents.get(),
+          "window rebuild must not detach the activity row (it restarts the shimmer)");
+      assertSame(row, thread.getChildren().getLast(), "activity row stays last");
+      assertTrue(view.isActivityAnimating());
+    });
+  }
+
   /** 用户气泡单行正文必须上下居中：内边距对称，段落不再额外带下边距。 */
   @Test
   void userBubbleCentersSingleLineText() throws Exception {

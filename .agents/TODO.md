@@ -6,6 +6,14 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-11 — 中央区压缩与活动行闪动（HB-101 / HB-102）
+
+- [x] 输入器窄宽紧凑模式：宽 < 540 进入、> 560 退出，芯片去 chevron、间距 8→4、隐藏上下文环，操作栏最小宽 478～520 → 约 384。
+- [x] 面板预算中央硬底 320 → `CENTER_FLOOR = 400`，`clampPanelWidths()` 按真实预算逐级压面板，最后收起右栏，不再依赖恒为 548 的 `minWidth(-1)`。
+- [x] `ConversationView` 用 `syncChildren()` 原地同步消息列，窗口重建不再摘下活动行，`FTextShimmer` 不重启。
+- [x] 测试：`WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow` 三档、`ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild`；全量 104 + 666 通过。
+- [ ] 真机验收：右栏展开 / 拖宽、三档 DPI 下输入器紧凑切换与活动行扫光连续。
+
 ## 2026-12-11 — 文件页 / diff 页文本选择
 
 - [x] 文件页与 diff 页复用 `FTextSelection`：正文可拖选、`Ctrl+C` / 右键复制；行号、diff 标记与提示条不进入选区。

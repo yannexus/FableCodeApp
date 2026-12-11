@@ -6,9 +6,11 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「会话滚动：长会话虚拟视口统一管理位置与滑块」
-  （`2ada882`，2026-12-11，§2.44）；工作区另含「恢复长会话时已 dispose 的 ScrollPaneSkin 仍收到内容布局事件」
-  的未提交修复（HB-098，§2.45）。其上依次是「会话滚轮抖动：删掉锚点补偿，改先结算再布局 + 跟底自愈」
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.48 的提交「中央区可被右栏压窄，活动行闪动消失」
+  （2026-12-11，HB-101 / HB-102）。其前是 `bcd7038`「文件页选区带按字形墨迹居中，代码字体改用
+  JetBrains Mono」（§2.47）、`9e57fe1`「会话回复的 bug 修复，图标及其相关功能完善」（含 HB-098，§2.45）、
+  `2ada882`「会话滚动：长会话虚拟视口统一管理位置与滑块」（2026-12-11，§2.44）；再往前依次是
+  「会话滚轮抖动：删掉锚点补偿，改先结算再布局 + 跟底自愈」
   （2026-12-10，§2.43）、「修复豆包权限 chip 选中后消失、选择记不住」
   （`0a947e8`，§2.42）、「修复豆包 ACP 第二轮中文提示词 Parse error」（`5bb5a06`，§2.41）、
   「窗口化改按实际几何修复拖动滚动条 / 首次打开空白」（`812d914`，2026-12-09，§2.38）；其下依次是只含排查记录的 `d4941ab`、「未完成的bug修复」（`7f3e7e2`）、
@@ -59,7 +61,15 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-11）
 
-### 2.47 文件页与 diff 页支持文本选择（未提交）
+### 2.48 右栏展开时中央区真正压缩、活动行不再闪（2026-12-11，HB-101 / HB-102）
+
+- 输入器新增窄宽紧凑模式：外框宽 < 540 时进入、> 560 退出，芯片去掉下拉箭头、操作栏间距 8→4、隐藏上下文计量环，操作栏最小宽从约 478～520 降到约 384；文字、键位与功能不变。
+- 面板预算的中央硬底从写死的 320 改为 `CENTER_FLOOR = 400`（紧凑输入器 384 + 16 余量）；`clampPanelWidths()` 改用「88 + 左右面板 + 400」判断，逐级压到面板最小宽，仍放不下才收起右栏。此前 `Workbench.minWidth(-1)` 因中央 `setMinWidth(0)` 恒为 548，永远看不到真实下限。
+- 会话消息列的重建从 `setAll()` 改为 `syncChildren()` 原地同步：只移除多余节点、把位置不对的节点搬到正确下标，已就位的活动行不再经历 `parent = null`，`FTextShimmer` 不会停表重启。
+- 新增 `WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow`（1280 / 1100 / 946 三档断言不溢出、中央区 ≥ 396）与 `ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild`（40 行会话重建期间 parent 变化为 0）。`ConversationHistoryReplayTest` 的两项计数改为先跑一次布局再数，与 HB-097「物化发生在布局里」对齐。
+- 全量 `mvn -o test`：**fableui 104 + app 666（合计 770）/ 0 失败 / 0 错误 / 5 跳过**。真窗 100% / 125% / 150% 手感待人工验收。
+
+### 2.47 文件页与 diff 页支持文本选择（2026-12-11，`bcd7038`）
 
 - 文件页签与 diff 页签复用会话的 `FTextSelection`：正文可拖选、`Ctrl+C` / 右键复制、拖到视口外自动滚动；行号（以及 diff 的 `+`/`-` 标记、顶部提示条）通过 `IGNORE_CLASS` 排除在选区之外。
 - 两个行视图由 `Region` 改为 `Pane`，行容器接管 `FTextSelection`；布局时按行号重排子节点，保证复制文本按视觉顺序拼接。
@@ -68,13 +78,13 @@
 - Workbench 打开文件 / diff 页签时注入 `KeyBindings.load()` 的选区键位。
 - 新增 `FilePaneTest` 4 项（跨行复制不含行号、行内垂直居中、中文回退字形留白、滚走后半区保留）与 `DiffPaneTest` 2 项（diff 正文复制不含行号与标记、增删行垂直居中）；100% / 125% / 150% 探针中英文行上下余量约 2px / 1px、中文行 0.7～1.5px（修复前中文贴上沿、下方 3～4px）。`FilePaneTest` / `DiffPaneTest` / `LineNumberColumnTest` / `FTextSelectionTest` 共 41 项全绿。
 
-### 2.46 Logs 打开目录与 Agents Open（未提交）
+### 2.46 Logs 打开目录与 Agents Open（2026-12-11，`9e57fe1`）
 
 - Logs 抽屉的打开目录按钮之前只挂了图标、没有动作；现在调用 `FileActions.reveal(AppPaths.logsDirectory())`，图标换成原禁用导出按钮的 `EXTERNAL`，并删除该禁用占位。
 - Agents 路径行删除固定的 User file 徽标；`Open` 使用系统默认程序打开 `acp.json`，文件不存在时退回所在目录，只读状态仍降级为 Copy path。
 - 新增 `WorkbenchLogsViewTest` / `SettingsAgentsPageTest`；相关设置、Logs 与工作台定向 20 项全绿；100% / 125% / 150% 离屏出图确认布局未变。
 
-### 2.45 恢复长会话时旧 ScrollPaneSkin 仍收到布局事件（HB-098，未提交）
+### 2.45 恢复长会话时旧 ScrollPaneSkin 仍收到布局事件（HB-098，2026-12-11，`9e57fe1`）
 
 - 恢复会话时视图先以空态 attach，原生皮肤已经创建；历史到达切到长会话皮肤后，旧皮肤仍通过宿主上的弱监听和内部 `viewContent` 收到 bounds / managed 变化，对已置空的 `getSkinnable()` 抛空指针。
 - `updateScrollSkin()` 在原生 → 窗口化前先 `scroll.setContent(null)`，让原生皮肤自己解绑并摘掉宿主，再 dispose、重挂、安装 `VirtualSkin`。

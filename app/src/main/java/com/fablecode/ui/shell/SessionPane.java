@@ -424,6 +424,12 @@ public final class SessionPane extends VBox {
   /** 上下文 tooltip。 */
   private final Tooltip contextTooltip = new Tooltip();
 
+  /** 输入器外框：窄宽切换的宽度来源。 */
+  private StackPane composerWrap;
+
+  /** 输入器窄宽紧凑模式：芯片去掉下拉箭头、收紧间距，换取中央区可压缩。 */
+  private boolean compactComposer;
+
   /**
    * 构造会话页签。
    *
@@ -552,8 +558,53 @@ public final class SessionPane extends VBox {
 
     StackPane wrap = new StackPane(composer, dropOverlay);
     wrap.getStyleClass().add("fx-composer-wrap");
+    composerWrap = wrap;
+    // 中央区被右栏压窄时，输入器要跟着变紧凑：只收起修饰（下拉箭头、计量环）与间距，
+    // 不动芯片文案，避免出现「面板展开就盖住会话」的溢出（HB-101）。
+    wrap.widthProperty().addListener((obs, oldWidth, newWidth) ->
+        updateComposerDensity(newWidth.doubleValue()));
     configureDropTarget(wrap);
     return wrap;
+  }
+
+  /**
+   * 按输入器实际宽度切换紧凑模式。
+   *
+   * <p>进入阈值 540、退出阈值 560：中间留 20px 回差，避免中央区在边界上反复抖动。
+   * 紧凑模式只改绘制与间距（芯片去掉 chevron、隐藏上下文环、gap 4），文字与功能不变，
+   * 让操作栏最小宽度从约 480～520 降到约 384，中央区才能真正被压缩。</p>
+   *
+   * @param width 输入器外框宽度
+   */
+  private void updateComposerDensity(double width) {
+    boolean compact = compactComposer ? width < 560 : width < 540;
+    if (compact == compactComposer) {
+      return;
+    }
+    compactComposer = compact;
+    if (composerWrap != null) {
+      composerWrap.pseudoClassStateChanged(PseudoClass.getPseudoClass("compact"), compact);
+    }
+    contextMeter.setManaged(!compact);
+    contextMeter.setVisible(!compact);
+    rebuildChipGraphics();
+  }
+
+  /** 紧凑模式切换后按当前文案重画芯片（chevron 的有无由 {@link #chipContent} 决定）。 */
+  private void rebuildChipGraphics() {
+    refreshChipGraphic(agentChip, null);
+    refreshChipGraphic(modelChip, null);
+    refreshChipGraphic(effortChip, null);
+    refreshChipGraphic(modeChip, LucideIcon.create(LucideIcon.Glyph.LOCK, 13, "fx-mode-chip-icon"));
+  }
+
+  /** 按芯片当前无障碍文案重画 graphic；还没有文案时保持原样。 */
+  private void refreshChipGraphic(FButton chip, Node leading) {
+    String text = chip.getAccessibleText();
+    if (text == null || text.isBlank()) {
+      return;
+    }
+    chip.setGraphic(chipContent(text, leading));
   }
 
   /**
@@ -746,15 +797,19 @@ public final class SessionPane extends VBox {
    * @param leading 前置图标（模式芯片用，其余为 null）
    * @return 内容节点
    */
-  private static Node chipContent(String text, Node leading) {
+  private Node chipContent(String text, Node leading) {
     FFlex box = FFlex.row().gap(5).align(FFlex.Align.CENTER);
     if (leading != null) {
       box.getChildren().add(leading);
     }
     Label label = new Label(text);
     label.getStyleClass().add("fx-chip-label");
-    box.getChildren().addAll(label,
-        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-chip-chevron"));
+    box.getChildren().add(label);
+    // 紧凑模式去掉下拉箭头：它只是功能提示，去掉后 4 枚芯片能省约 90px，
+    // 中央区被压窄时才不会把操作栏顶出右栏。
+    if (!compactComposer) {
+      box.getChildren().add(LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-chip-chevron"));
+    }
     return box;
   }
 

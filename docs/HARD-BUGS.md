@@ -1,5 +1,23 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-102 会话底部活动行在内容变化时闪动：窗口重建把活动行摘下重挂
+
+- **类型**：节点生命周期、`FTextShimmer`、长会话窗口化。
+- **现象**：长会话在流式输出或工具更新时，底部 Agent 状态行偶尔闪一下——扫光跳回起点、文字短暂变回普通次级色。
+- **排查**：`rebuildChildren()` 与 `materializeAll()` 用 `thread.getChildren().setAll(children)` 整体替换子节点；`setAll` 先清空再全部添加，活动行因此经历「摘下 → 挂回」。`activityRow` 的 `parentProperty` 监听器驱动 `FTextShimmer`，摘下时 `setActive(false)` 并 `restoreOriginals()`，重新挂上时动画以 `startNanos = -1` 从 0 重来。离屏探针：40 行窗口化会话追加一次流式片段，活动行被摘下/挂回 3 次（6 个 parent 事件）；10 行短会话 0 次。
+- **根因**：重建用了「全量替换」语义，而不是按目标顺序做增量同步。
+- **解法**：新增 `syncChildren()`：先移除不在目标列表里的节点，再按目标顺序把位置不对的节点搬到正确下标；已就位节点保持挂载，末尾活动行不再经历 `parent = null`。`materializeAll()` 与 `rebuildChildren()` 都改走这里。
+- **验证**：`ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild` 用 40 行会话断言重建期间 parent 变化为 0、活动行仍在末尾且扫光在跑；会话测试 22 项、全量 104 + 666 通过。
+
+## HB-101 右栏展开后中央区不压缩，输入器被右栏盖住
+
+- **类型**：布局预算、输入器最小宽度、`FFlex` 行布局。
+- **现象**：窗口窄于约 1210px，或左右两栏同时展开时，会话区右侧被右栏盖住，看起来「中央区没有压缩」；窗口越窄盖得越多。
+- **排查**：`buildCenter()` 给中央 VBox 设了 `setMinWidth(0)`，外层 `FFlex` 只按剩余空间分配；但中央内部 `SessionPane` 的输入器操作栏给四枚芯片、附件、发送都设了 `USE_PREF_SIZE`，真实最小宽约 478～520。`VBox` 按子节点最小宽布局并向右溢出，右栏在父节点顺序更靠后、绘制在上层，于是把溢出的会话盖住。面板预算这一侧也有两处盲区：`maxPanelWidth()` 写死中央硬底 320，`clampPanelWidths()` 又用 `Workbench.minWidth(-1)`（中央贡献 0）判断是否放得下，永远看不到真实下限。
+- **探针**：1280 / 1100 / 960 三档、右栏展开 288：中央区实际 648 / 468 / 328，`paneHost` 最小宽 389（无 mode 芯片）～478（有），960 时向右溢出 61～150px。
+- **解法**：①输入器加窄宽紧凑模式（`compact` 伪类，宽 < 540 进入、> 560 退出）：芯片去掉下拉箭头、行间距 8→4、隐藏上下文计量环，最小宽降到约 384；文字与功能不变。②面板预算改用 `CENTER_FLOOR = 400`（紧凑输入器 384 + 16 余量），并按「88 + 左右面板 + 400 > 可用宽」逐级压到面板最小宽，最后收起右栏。
+- **验证**：`WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow` 在 1280 / 1100 / 946 三档断言 `paneHost` 不宽于中央区、中央区不低于 396；`WorkbenchNarrowWindowTest` 2 项、全量 104 + 666 通过。
+
 ## HB-099 代码页选区底色比文字低 3～4px：TextFlow 行盒的行距全在基线下
 
 - **类型**：JavaFX 文本排版、`TextFlow` 行盒、选区高亮几何。

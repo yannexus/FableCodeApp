@@ -42,16 +42,6 @@
 .fx-code-string  { -fx-fill: -fx-fableui-syntax-string;  -fx-font-size: 12.5px; }
 .fx-code-keyword { -fx-fill: -fx-fableui-syntax-keyword; -fx-font-size: 12.5px; }
 .fx-code-number  { -fx-fill: -fx-fableui-syntax-number;  -fx-font-size: 12.5px; }
-/* 代码正文优先 JetBrains Mono：它的拉丁字母行盒比 Consolas 高，和中文回退字形
-   在同一视觉尺度上；没有安装时退回 Consolas。 */
-.fx-code-plain,
-.fx-code-comment,
-.fx-code-string,
-.fx-code-keyword,
-.fx-code-number,
-.fx-code-line-number {
-    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
-}
 
 /* ---------- diff 页签（只读，工作区 vs HEAD） ---------- */
 .fx-diff-pane {

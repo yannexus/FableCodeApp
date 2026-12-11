@@ -1540,7 +1540,7 @@ public final class ConversationView extends StackPane {
         }
       }
       appendActivity(children);
-      thread.getChildren().setAll(children);
+      syncChildren(children);
       materialized.clear();
       materialized.set(0, rows.size());
       allMaterialized = true;
@@ -1578,7 +1578,7 @@ public final class ConversationView extends StackPane {
         }
       }
       appendActivity(children);
-      thread.getChildren().setAll(children);
+      syncChildren(children);
       materialized.clear();
       materialized.or(desired);
       allMaterialized = false;
@@ -1615,6 +1615,33 @@ public final class ConversationView extends StackPane {
     if (activityRow.isManaged() && (!children.isEmpty() || activityRow.isVisible())) {
       children.remove(activityRow);
       children.add(activityRow);
+    }
+  }
+
+  /**
+   * 用目标列表同步消息列，只移动位置不对的节点。
+   *
+   * <p>{@code setAll} 会先清空再加回：长会话每次窗口重建都把活动行摘下再挂回，
+   * 活动行的父节点监听器因此停表重开、扫光从 0 重来，看起来就是底部状态行在闪。
+   * 这里按目标顺序做原地重排，已经就位的节点（尤其是末尾的活动行）保持挂载。</p>
+   *
+   * @param desired 目标子节点顺序
+   */
+  private void syncChildren(List<Node> desired) {
+    javafx.collections.ObservableList<Node> current = thread.getChildren();
+    java.util.Set<Node> keep = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    keep.addAll(desired);
+    current.removeIf(node -> !keep.contains(node));
+    for (int index = 0; index < desired.size(); index++) {
+      Node node = desired.get(index);
+      int at = current.indexOf(node);
+      if (at == index) {
+        continue;
+      }
+      if (at >= 0) {
+        current.remove(at);
+      }
+      current.add(Math.min(index, current.size()), node);
     }
   }
 
