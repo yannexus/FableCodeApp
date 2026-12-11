@@ -6,6 +6,13 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-11 — 最小窗口下 Send 不被长模型名顶出去
+
+- [x] 只放开模型芯片（`minWidth 88` + `shrink 1`），标签 `CENTER_ELLIPSIS` 保留版本号后缀，完整 id 进 tooltip。
+- [x] Agent / 思考强度 / 模式芯片与附件 / 发送 / 队列 / 停止继续 `USE_PREF_SIZE`，任何宽度都不省略。
+- [x] `realChipsStayInsideCenter` 增加 944 档与「Send 距输入器右缘 ≥ 8」断言；五档 33px，全量 105 + 669。
+- [ ] 真机验收：被省略的模型名是否一眼能认（中间省略是否保留到版本号）。
+
 ## 2026-12-11 — HB-101 / HB-102 复发再修
 
 - [x] HB-101：`SessionPane` / 会话头 / `composerWrap` / `composer` / 操作栏 `setMinWidth(0)`，最小宽不再由子树 651 向上传。

@@ -58,6 +58,7 @@ import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.DragEvent;
@@ -525,11 +526,15 @@ public final class SessionPane extends VBox {
     }
 
     // 960 宽时操作栏只有 558px（内容需要 566），HBox 会按比例压缩每个子节点，
-    // 结果连 Send 都被省略成「Se…」。芯片与按钮是固定文案的控件，不允许被压。
+    // 结果连 Send 都被省略成「Se…」。动作按钮（附件 / 发送 / 队列 / 停止）是固定文案的控件，
+    // 一律不许被压；芯片里只有模型名是无界文本（`person-deepseek-v4-1-flash-261017` 一类），
+    // 让它单独可缩：宽度不够时只省略模型名，Send 永远留在输入器里（HB-101 第三次复发）。
     for (javafx.scene.control.Control fixed : new javafx.scene.control.Control[] {
-        agentChip, modeChip, modelChip, effortChip, attach, send, queueButton, stop}) {
+        agentChip, modeChip, effortChip, attach, send, queueButton, stop}) {
       fixed.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }
+    modelChip.setMinWidth(MODEL_CHIP_MIN_WIDTH);
+    FFlex.setShrink(modelChip, 1);
     FFlex bar = FFlex.row().gap(8).align(FFlex.Align.CENTER);
     bar.add(composerLoadingLabel, agentChip, modelChip, effortChip, modeChip, FFlex.spacer(),
         attach, buildContextMeter(), queueButton, send, stop);
@@ -581,6 +586,9 @@ public final class SessionPane extends VBox {
     return wrap;
   }
 
+  /** 模型芯片可被压到的最小宽度：再窄就只剩省略号，没有识别价值。 */
+  private static final double MODEL_CHIP_MIN_WIDTH = 88;
+
   /** 进入紧凑模式的宽度：低于常规操作栏的真实最小宽（约 651）就该收。 */
   private static final double COMPACT_ENTER = 660;
 
@@ -626,7 +634,7 @@ public final class SessionPane extends VBox {
     if (text == null || text.isBlank()) {
       return;
     }
-    chip.setGraphic(chipContent(text, leading));
+    chip.setGraphic(chipContent(chip, text, leading));
   }
 
   /**
@@ -815,17 +823,25 @@ public final class SessionPane extends VBox {
   /**
    * 芯片内容：可选前置图标 + 文字 + 下拉 chevron（原型 {@code .btn-chip svg}）。
    *
+   * <p>模型名是无界文本，芯片被压窄时让标签自己省略；用中间省略保留末尾的版本号
+   * （{@code person-de…261017}），其它芯片保持尾省略。</p>
+   *
+   * @param chip    所属芯片（决定省略方式）
    * @param text    芯片文字
    * @param leading 前置图标（模式芯片用，其余为 null）
    * @return 内容节点
    */
-  private Node chipContent(String text, Node leading) {
+  private Node chipContent(FButton chip, String text, Node leading) {
     FFlex box = FFlex.row().gap(5).align(FFlex.Align.CENTER);
     if (leading != null) {
       box.getChildren().add(leading);
     }
     Label label = new Label(text);
     label.getStyleClass().add("fx-chip-label");
+    if (chip == modelChip) {
+      label.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+      label.setMinWidth(0);
+    }
     box.getChildren().add(label);
     // 紧凑模式去掉下拉箭头：它只是功能提示，去掉后 4 枚芯片能省约 90px，
     // 中央区被压窄时才不会把操作栏顶出右栏。
@@ -1561,7 +1577,7 @@ public final class SessionPane extends VBox {
 
     // Agent / 模型使用占位文案；思考强度与模式只在 Agent 实际声明后显示。
     // 加载期间各芯片整体隐藏，由加载行独占左侧。
-    agentChip.setGraphic(chipContent(agentLabel, null));
+    agentChip.setGraphic(chipContent(agentChip, agentLabel, null));
     agentChip.setAccessibleText(agentLabel);
     agentChip.setVisible(!showLoading);
     agentChip.setManaged(!showLoading);
@@ -1571,14 +1587,16 @@ public final class SessionPane extends VBox {
     conversation.setActivity(active ? stateText() : "", active);
     String modelLabel = modelName == null || modelName.isBlank()
         ? I18n.get(I18nKeys.UI_COMPOSER_MODEL_UNKNOWN) : modelName;
-    modelChip.setGraphic(chipContent(modelLabel, null));
+    modelChip.setGraphic(chipContent(modelChip, modelLabel, null));
     modelChip.setAccessibleText(modelLabel);
+    // 模型名被省略时，完整 id 仍需可查：芯片的 tooltip 就是它。
+    modelChip.tooltip(modelLabel);
     modelChip.setVisible(!showLoading);
     modelChip.setManaged(!showLoading);
     String effortLabel = availableThoughtLevels.stream()
         .filter(level -> level.value().equals(currentThoughtLevel)).map(SessionThoughtLevel::name)
         .findFirst().orElse(currentThoughtLevel);
-    effortChip.setGraphic(chipContent(effortLabel, null));
+    effortChip.setGraphic(chipContent(effortChip, effortLabel, null));
     effortChip.setAccessibleText(effortLabel);
     boolean showEffort = !showLoading && !availableThoughtLevels.isEmpty();
     effortChip.setVisible(showEffort);
@@ -1586,7 +1604,7 @@ public final class SessionPane extends VBox {
     String modeLabel = availableModes.stream().filter(mode -> mode.id().equals(currentMode))
         .map(SessionMode::name).findFirst().orElse(currentMode.isBlank()
             ? I18n.get(I18nKeys.UI_CHAT_MODE_PICKER) : currentMode);
-    modeChip.setGraphic(chipContent(modeLabel,
+    modeChip.setGraphic(chipContent(modeChip, modeLabel,
         LucideIcon.create(LucideIcon.Glyph.LOCK, 13, "fx-mode-chip-icon")));
     modeChip.setAccessibleText(modeLabel);
     modeChip.setVisible(!showLoading && !availableModes.isEmpty());

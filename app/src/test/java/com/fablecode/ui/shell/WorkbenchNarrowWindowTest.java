@@ -87,13 +87,15 @@ class WorkbenchNarrowWindowTest {
     /**
      * 真实文案的输入器也必须完整落在中央区内：芯片、附件、发送都不能溢出输入器或被右栏盖住。
      *
-     * <p>历史的「中央区无法压缩」有两条根因：会话页把自己的子树最小宽（含四枚固定文案芯片，
-     * 约 650）报到外层，中央区只能按这个最小宽溢出；紧凑模式的阈值（540/560）又低于常规最小宽，
-     * 宽度落在 560～650 之间时既不紧凑、也放不下常规，芯片静默溢出。这里按三档宽度连测。</p>
+     * <p>历史的「中央区无法压缩」有三条根因：①会话页把自己的子树最小宽（含四枚固定文案芯片，
+     * 约 650）报到外层，中央区只能按这个最小宽溢出；②紧凑模式的阈值（540/560）又低于常规最小宽，
+     * 宽度落在 560～650 之间时既不紧凑、也放不下常规；③模型名是无界文本，长 id
+     * （{@code person-deepseek-v4-1-flash-261017} 约 227px）会把 Send 顶出输入器。前两条按几何修，
+     * 第三条让模型芯片单独可缩、用中间省略保留版本号，动作按钮永远固定宽。</p>
      */
     @Test
     void realChipsStayInsideCenter() throws Exception {
-        for (double width : new double[] {1280, 1200, 1150, 1100, 1000}) {
+        for (double width : new double[] {944, 1000, 1100, 1200, 1280}) {
             FutureTask<Void> task = new FutureTask<>(() -> {
                 Workbench workbench = new Workbench("standard");
                 BorderPane root = new BorderPane();
@@ -110,12 +112,14 @@ class WorkbenchNarrowWindowTest {
                 root.applyCss();
                 root.layout();
                 SessionPane pane = (SessionPane) workbench.lookup(".fx-session-pane");
-                pane.setAgentName("OpenCode");
-                pane.setModelOptions(java.util.List.of("gpt-5.1-codex"), "gpt-5.1-codex");
+                pane.setAgentName("doubao");
+                pane.setModelOptions(
+                    java.util.List.of("person-deepseek-v4-1-flash-261017"),
+                    "person-deepseek-v4-1-flash-261017");
                 pane.setThoughtLevels(java.util.List.of(
                     new com.fablecode.session.SessionThoughtLevel("high", "High", "")), "high");
                 pane.setSessionModes(java.util.List.of(
-                    new com.fablecode.session.SessionMode("build", "Build", "")), "build");
+                    new com.fablecode.session.SessionMode("allow", "Allow all", "")), "allow");
                 pane.setContextUsage(48_200, 200_000);
                 FActivityBar rightBar = (FActivityBar) workbench.lookup(".f-activity-bar-right");
                 rightBar.item("git").fire();
@@ -137,15 +141,21 @@ class WorkbenchNarrowWindowTest {
                     }
                 }
                 double barBoundsRight = bar.localToScene(bar.getLayoutBounds()).getMaxX();
+                Node send = workbench.lookup(".fx-composer-send");
                 System.out.println("[center-fit] w=" + width
                     + " center=" + Math.round(center.getWidth())
                     + " composerOverflow=" + Math.round(composerBounds.getMaxX()
                         - centerBounds.getMaxX())
-                    + " barOverflow=" + Math.round(barRight - barBoundsRight));
+                    + " barOverflow=" + Math.round(barRight - barBoundsRight)
+                    + " sendGap=" + Math.round(composerBounds.getMaxX()
+                        - send.localToScene(send.getLayoutBounds()).getMaxX()));
                 assertTrue(composerBounds.getMaxX() <= centerBounds.getMaxX() + 0.5,
                     "输入器不能溢出中央区（w=" + width + "）");
                 assertTrue(barRight <= barBoundsRight + 0.5,
                     "操作栏控件不能溢出输入器（w=" + width + "）");
+                assertTrue(send.localToScene(send.getLayoutBounds()).getMaxX()
+                        <= composerBounds.getMaxX() - 8,
+                    "Send 必须完整落在输入器内（w=" + width + "）");
                 assertTrue(center.getWidth() >= 540,
                     "中央区不应低于输入器真实最小宽（w=" + width + ", center="
                         + Math.round(center.getWidth()) + "）");
