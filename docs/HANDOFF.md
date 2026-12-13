@@ -2,7 +2,7 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-11。
+> 本文最后更新：2026-12-13。
 
 ## 1. 当前基线
 
@@ -67,12 +67,14 @@
 - 复现：944 内容宽 + `person-deepseek-v4-1-flash-261017`（227px）→ 操作栏内容超出输入器，Send 压在边框外。
 - 修法：四枚芯片里只放开**模型芯片**（`minWidth 88` + `shrink 1`），标签改 `CENTER_ELLIPSIS` 保留版本号，完整 id 进 tooltip；Agent / 强度 / 模式与动作按钮继续 `USE_PREF_SIZE`。缩到 88 仍放不下才会溢出，而 552 硬底给模型留出的最窄空间是 104。
 - 验证：`realChipsStayInsideCenter` 增加 944 档与「Send 右缘距输入器右缘 ≥ 8」断言（944 / 1000 / 1100 / 1200 / 1280 五档实测 33px）；全量 105 + 669。
+- 真机验收（2026-12-13）：用户人工确认，长模型名中间省略仍可辨认（保留版本号后缀），Send 未被顶出输入器。
 
 ### 2.52 中央区真正可压缩 + 流光不再闪（HB-101 / HB-102 复发再修）（2026-12-11）
 
 - HB-101：`SessionPane`、会话头、`composerWrap`、`composer`、操作栏全部 `setMinWidth(0)`，最小宽不再由子树（651）向上传；紧凑阈值 540/560 → **660/690**（高于常规最小宽）；`CENTER_FLOOR` 400 → **552**（实测紧凑最小 545）；`clampPanelWidths` 的 <900 早退改为 <200。1280 / 1200 / 1150 / 1100 / 1000 五档操作栏溢出 0 / 0 / -3 / -3 / -8px。
 - HB-102：`FTextShimmer` 监听 `textFillProperty`，运行中一旦被 CSS 冲成纯色就在同一回调里重画渐变；`sync()` 不再重置 `startNanos`，短空档不跳回起点。
 - 测试：`WorkbenchNarrowWindowTest.realChipsStayInsideCenter`、`FTextShimmerTest.runningBandSurvivesStyleRecalculation`；全量 105 + 671。
+- 真机验收（2026-12-13）：用户人工确认，三档 DPI 下拖分隔条到中央区 552 下限时操作栏仍有余量，长回合流式输出中活动行扫光连续、无闪。
 
 ### 2.51 状态栏左右墨迹对齐（2026-12-11）
 
@@ -105,7 +107,7 @@
 - 面板预算的中央硬底从写死的 320 改为 `CENTER_FLOOR = 400`（紧凑输入器 384 + 16 余量）；`clampPanelWidths()` 改用「88 + 左右面板 + 400」判断，逐级压到面板最小宽，仍放不下才收起右栏。此前 `Workbench.minWidth(-1)` 因中央 `setMinWidth(0)` 恒为 548，永远看不到真实下限。
 - 会话消息列的重建从 `setAll()` 改为 `syncChildren()` 原地同步：只移除多余节点、把位置不对的节点搬到正确下标，已就位的活动行不再经历 `parent = null`，`FTextShimmer` 不会停表重启。
 - 新增 `WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow`（1280 / 1100 / 946 三档断言不溢出、中央区 ≥ 396）与 `ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild`（40 行会话重建期间 parent 变化为 0）。`ConversationHistoryReplayTest` 的两项计数改为先跑一次布局再数，与 HB-097「物化发生在布局里」对齐。
-- 全量 `mvn -o test`：**fableui 104 + app 666（合计 770）/ 0 失败 / 0 错误 / 5 跳过**。真窗 100% / 125% / 150% 手感待人工验收。
+- 全量 `mvn -o test`：**fableui 104 + app 666（合计 770）/ 0 失败 / 0 错误 / 5 跳过**。真窗 100% / 125% / 150% 手感已于 2026-12-13 由用户人工验收通过。
 
 ### 2.47 文件页与 diff 页支持文本选择（2026-12-11，`bcd7038`）
 

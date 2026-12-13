@@ -11,7 +11,7 @@
 - [x] 只放开模型芯片（`minWidth 88` + `shrink 1`），标签 `CENTER_ELLIPSIS` 保留版本号后缀，完整 id 进 tooltip。
 - [x] Agent / 思考强度 / 模式芯片与附件 / 发送 / 队列 / 停止继续 `USE_PREF_SIZE`，任何宽度都不省略。
 - [x] `realChipsStayInsideCenter` 增加 944 档与「Send 距输入器右缘 ≥ 8」断言；五档 33px，全量 105 + 669。
-- [ ] 真机验收：被省略的模型名是否一眼能认（中间省略是否保留到版本号）。
+- [x] 真机验收（2026-12-13 用户人工确认）：被省略的模型名一眼能认，中间省略保留到版本号。
 
 ## 2026-12-11 — HB-101 / HB-102 复发再修
 
@@ -20,7 +20,7 @@
 - [x] `clampPanelWidths` 的「可用宽 < 900 直接返回」改为 < 200，944/946 窄窗同样先压面板再收右栏。
 - [x] HB-102：`FTextShimmer` 在 `textFill` 被样式重算写成纯色的同一回调里重画渐变，`sync()` 不再重置相位。
 - [x] 测试：`WorkbenchNarrowWindowTest.realChipsStayInsideCenter`（五档）、`FTextShimmerTest.runningBandSurvivesStyleRecalculation`；全量 105 + 671。
-- [ ] 真机验收：拖动分隔条到 552 时操作栏是否还留 3～8px 余量；长回合里流光是否完全无闪。
+- [x] 真机验收（2026-12-13 用户人工确认）：拖分隔条到 552 时操作栏仍留 3～8px 余量；长回合里流光完全无闪。
 
 ## 2026-12-11 — 状态栏后台任务指示与左右对齐
 
@@ -45,7 +45,7 @@
 - [x] 面板预算中央硬底 320 → `CENTER_FLOOR = 400`，`clampPanelWidths()` 按真实预算逐级压面板，最后收起右栏，不再依赖恒为 548 的 `minWidth(-1)`。
 - [x] `ConversationView` 用 `syncChildren()` 原地同步消息列，窗口重建不再摘下活动行，`FTextShimmer` 不重启。
 - [x] 测试：`WorkbenchNarrowWindowTest.rightPanelCompressesCenterWithoutOverflow` 三档、`ConversationActivityTest.activityRowStaysMountedAcrossWindowRebuild`；全量 104 + 666 通过。
-- [ ] 真机验收：右栏展开 / 拖宽、三档 DPI 下输入器紧凑切换与活动行扫光连续。
+- [x] 真机验收（2026-12-13 用户人工确认）：右栏展开 / 拖宽、三档 DPI 下输入器紧凑切换与活动行扫光连续。
 
 ## 2026-12-11 — 文件页 / diff 页文本选择
 
