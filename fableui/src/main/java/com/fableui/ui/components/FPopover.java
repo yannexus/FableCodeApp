@@ -427,6 +427,9 @@ public class FPopover extends StackPane {
     body.getChildren().clear();
     header.getChildren().clear();
     updateHeaderVisibility();
+    // 旧的行已经从内容里移除，高亮指针必须一起清掉：否则键盘 Enter 会触发一条
+    // 已经不在菜单里的行（输入建议逐键过滤时会踩到）。
+    activeItem = null;
     return this;
   }
 
@@ -590,6 +593,20 @@ public class FPopover extends StackPane {
    * @param placement 展开方向（null 按 {@link Placement#BELOW}）
    */
   public void open(Node anchor, Placement placement) {
+    open(anchor, placement, true);
+  }
+
+  /**
+   * 按指定方向展开，并声明是否把「上次按在锚点上」当作关闭意图。
+   *
+   * <p>按钮触发的菜单需要后者（点按钮展开、再点按钮收起）；输入建议由文本变化驱动，
+   * 用户点进输入框只是为了定位光标，不应被当成「关掉菜单」而吞掉下一次展开。</p>
+   *
+   * @param anchor                锚点节点
+   * @param placement             展开方向（null 按 {@link Placement#BELOW}）
+   * @param toggleOnAnchorPress   false 表示忽略锚点上的上次按下
+   */
+  public void open(Node anchor, Placement placement, boolean toggleOnAnchorPress) {
     if (anchor == null || anchor.getScene() == null) {
       return;
     }
@@ -597,7 +614,7 @@ public class FPopover extends StackPane {
       hide();
       return;
     }
-    if (consumeTogglePress(anchor)) {
+    if (toggleOnAnchorPress && consumeTogglePress(anchor)) {
       return;
     }
     Pane layer = layerOf(anchor);
@@ -650,6 +667,24 @@ public class FPopover extends StackPane {
     setVisible(false);
     stopFollow();
     detach();
+  }
+
+  /**
+   * 内容变化后按当前锚点重新量高并定位（保持展开）。
+   *
+   * <p>{@link #open(Node, Placement)} 在已经展开时是收起语义，不能逐键调用。
+   * 输入建议这类「展开期间过滤条件不断变化」的浮层先改内容，再调本方法重排即可，
+   * 不用关掉重开，也就不会闪一下。</p>
+   */
+  public void refreshLayout() {
+    if (!showing || !(getParent() instanceof Pane layer)) {
+      return;
+    }
+    applyCss();
+    activeWidth = -1;
+    applyWidth(layer);
+    layout();
+    place();
   }
 
   /**
@@ -1201,6 +1236,11 @@ public class FPopover extends StackPane {
     if (code == KeyCode.ESCAPE) {
       hide();
       event.consume();
+      return;
+    }
+    // 带修饰键的 Enter（如输入器的 Ctrl+Enter 发送）不属于菜单导航：让它继续传给宿主，
+    // 否则菜单里恰好高亮着一行时，发送快捷键会变成「选中这一行」。
+    if (event.isControlDown() || event.isMetaDown() || event.isAltDown() || event.isShortcutDown()) {
       return;
     }
     List<PopoverItem> enabled = enabledItems();

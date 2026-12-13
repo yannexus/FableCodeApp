@@ -107,6 +107,19 @@ public final class AcpSessionService implements AutoCloseable {
             }
         }
 
+        /**
+         * Agent 声明的斜杠命令（ACP {@code available_commands_update}）。
+         *
+         * <p>每条通知整表替换：空列表表示 Agent 撤回了全部命令，输入建议应随之收起。</p>
+         */
+        record Commands(List<SessionCommand> commands) implements Event {
+
+            /** 防御性拷贝：事件跨线程传递，避免调用方后续改动列表。 */
+            public Commands {
+                commands = commands == null ? List.of() : List.copyOf(commands);
+            }
+        }
+
         /** 模式修改失败，保留 Agent 最后确认的当前模式。 */
         record ModeChangeFailed() implements Event {
         }
@@ -231,6 +244,23 @@ public final class AcpSessionService implements AutoCloseable {
             optionId = optionId == null ? "" : optionId;
             label = label == null ? "" : label;
             kind = kind == null ? "" : kind;
+        }
+    }
+
+    /**
+     * Agent 声明的斜杠命令（ACP {@code availableCommands}）。
+     *
+     * @param name        命令名（不含前导 {@code /}，Agent 原文）
+     * @param description 说明（Agent 原文，可为空）
+     * @param inputHint   参数提示（Agent 原文；空串表示该命令不需要参数）
+     */
+    public record SessionCommand(String name, String description, String inputHint) {
+
+        /** 规范化字段，避免上层出现 null 分支。 */
+        public SessionCommand {
+            name = name == null ? "" : name;
+            description = description == null ? "" : description;
+            inputHint = inputHint == null ? "" : inputHint;
         }
     }
 
@@ -2489,6 +2519,36 @@ public final class AcpSessionService implements AutoCloseable {
             if (size > 0) {
                 emit(new Event.Usage(update.update().path("used").asInt(0), size));
             }
+            return;
+        }
+        if ("available_commands_update".equals(update.kind())) {
+            // 与配置通知一样按会话过滤：旧会话迟到的命令列表不能覆盖当前会话。
+            // 但会话 id 要等 worker 从 session/new 返回后才发布，而这条通知常常紧随
+            // 响应在同一读线程上先到；此时 sessionId 还是空，不能因此丢掉，否则该会话
+            // 整个生命周期都收不到命令列表（2026-12-13 真机复现）。
+            synchronized (lock) {
+                if (sessionId != null && !sessionId.isBlank() && !update.sessionId().equals(sessionId)) {
+                    return;
+                }
+            }
+            JsonNode list = update.update().get("availableCommands");
+            if (list == null || !list.isArray()) return;
+            List<SessionCommand> commands = new ArrayList<>();
+            for (JsonNode item : list) {
+                if (item == null || !item.isObject()) continue;
+                String name = item.path("name").asText("").trim();
+                if (name.isEmpty()) continue;
+                String hint = "";
+                JsonNode input = item.get("input");
+                if (input != null && input.isObject()) {
+                    hint = input.path("hint").asText("");
+                }
+                commands.add(new SessionCommand(name, item.path("description").asText(""), hint));
+            }
+            // 命令不常来（创建 / 恢复会话、Agent 改命令时），留一条 INFO 便于确认到达。
+            AppLog.info(LogChannel.ACP, "available_commands sessionId={0} count={1}",
+                    update.sessionId(), commands.size());
+            emit(new Event.Commands(commands));
             return;
         }
         if ("agent_message_chunk".equals(update.kind())) {

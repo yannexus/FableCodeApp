@@ -6,6 +6,19 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-13 — 输入器斜杠命令建议
+
+- [x] 协议：`AcpSessionService.SessionCommand` + `Event.Commands`；`available_commands_update` 按当前会话过滤、整表替换，空数组清空。
+- [x] 界面：草稿为 `/` 开头、无空白、光标在末尾的单个 token 时在输入器上方展开 380 宽 `FPopover`；前缀过滤、保持 Agent 顺序、无匹配收起。
+- [x] 选中：点击或 ↑↓ + Enter / Space 插入 `/name ` 并保留焦点；没有高亮行时 Enter 仍换行，Ctrl+Enter 仍发送。
+- [x] 状态：Esc / 点输入器收起菜单但保留草稿；换 Agent / Agent 不可用 / 空列表立即清空建议。
+- [x] 框架：`FPopover.refreshLayout()` 原地重排、`clear()` 清高亮、带修饰键 Enter 放行；非按钮触发用 `open(..., false)`。
+- [x] 测试：`AcpSessionServiceTest` 36、`SessionComposerCommandMenuTest` 4、`FPopoverActiveItemTest` 5；定向 fableui 12 + app 40 全绿。
+- [x] 真机问题修复：Node 直连 `opencode acp` 证实 `session/new` / `session/load` 之后会发 `available_commands_update`；原实现因 `sessionId` 尚未由 worker 发布而把通知丢掉。命令通知在空会话 id 窗口放行，新增竞态回归测试。
+- [x] 位置修正（用户真机反馈）：锚定可见的 `.fx-composer`，默认贴下方、下方放不下自动翻上方，左缘与输入器边框对齐；测试补左缘对齐与翻上断言。
+- [ ] 真机复验：100% / 125% / 150% 浮层位置与宽度、接真实 Agent 的命令列表与发送行为、中文输入法组合输入、真实鼠标点选。
+- [ ] 提交待确认（当前工作树含本轮代码 + 文档，尚未 commit / push）。
+
 ## 2026-12-11 — 最小窗口下 Send 不被长模型名顶出去
 
 - [x] 只放开模型芯片（`minWidth 88` + `shrink 1`），标签 `CENTER_ELLIPSIS` 保留版本号后缀，完整 id 进 tooltip。

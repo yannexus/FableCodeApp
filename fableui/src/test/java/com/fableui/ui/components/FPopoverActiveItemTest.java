@@ -72,6 +72,86 @@ class FPopoverActiveItemTest {
         });
     }
 
+    /** 带修饰键的 Enter 不触发当前行（宿主用它做发送快捷键，不能被菜单吞掉）。 */
+    @Test
+    void modifiedEnterDoesNotActivateHighlightedRow() throws Exception {
+        FxTestHarness.run(() -> {
+            StackPane root = new StackPane();
+            Scene scene = new Scene(root, 800, 600);
+            Button trigger = new Button("anchor");
+            root.getChildren().add(trigger);
+            root.applyCss();
+            root.layout();
+
+            java.util.concurrent.atomic.AtomicInteger fired = new java.util.concurrent.atomic.AtomicInteger();
+            FPopover popover = new FPopover();
+            popover.attach(trigger, FPopover.Placement.BELOW);
+            PopoverItem item = new PopoverItem("compact");
+            item.setOnAction(event -> fired.incrementAndGet());
+            popover.addItem(item);
+            popover.toggle();
+            root.applyCss();
+            root.layout();
+
+            Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN,
+                false, false, false, false));
+            assertTrue(item.getPseudoClassStates().contains(ACTIVE));
+            Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                false, true, false, false));
+            assertEquals(0, fired.get(), "Ctrl+Enter should pass through to the host");
+            assertTrue(popover.isShowing(), "the menu should stay open when the shortcut is not menu input");
+
+            popover.dispose();
+        });
+    }
+
+    /** 展开期间整表替换内容：保持展开，旧高亮清掉，Enter 不会触发已移除的行。 */
+    @Test
+    void refreshLayoutAfterContentReplacementKeepsShowingAndDropsStaleActiveItem() throws Exception {
+        FxTestHarness.run(() -> {
+            StackPane root = new StackPane();
+            Scene scene = new Scene(root, 800, 600);
+            Button trigger = new Button("anchor");
+            root.getChildren().add(trigger);
+            root.applyCss();
+            root.layout();
+
+            FPopover popover = new FPopover();
+            popover.attach(trigger, FPopover.Placement.BELOW);
+            popover.addItem("compact");
+            popover.toggle();
+            root.applyCss();
+            root.layout();
+
+            Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN,
+                false, false, false, false));
+            assertTrue(popover.items().get(0).getPseudoClassStates().contains(ACTIVE),
+                "first row should be highlighted before the content is replaced");
+
+            java.util.concurrent.atomic.AtomicInteger fired = new java.util.concurrent.atomic.AtomicInteger();
+            popover.clear();
+            PopoverItem init = new PopoverItem("init");
+            init.setOnAction(event -> fired.incrementAndGet());
+            popover.addItem(init);
+            popover.refreshLayout();
+            root.applyCss();
+            root.layout();
+
+            assertTrue(popover.isShowing(), "refreshLayout must not collapse the popover");
+            Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                false, false, false, false));
+            assertEquals(0, fired.get(), "the removed row must not fire after its content is gone");
+
+            Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN,
+                false, false, false, false));
+            Event.fireEvent(scene, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                false, false, false, false));
+            assertEquals(1, fired.get(), "keyboard navigation should target the new rows only");
+
+            popover.dispose();
+        });
+    }
+
     /** 最窄浮层里菜单行不能比内容区宽，否则悬停底色左右留白不对称。 */
     @Test
     void itemsNeverOverflowNarrowPopover() throws Exception {

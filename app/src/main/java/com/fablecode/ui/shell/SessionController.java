@@ -1228,6 +1228,7 @@ final class SessionController {
                 pane.setComposerLoading(false);
             }
             case AcpSessionService.Event.Usage usage -> pane.setContextUsage(usage.used(), usage.size());
+            case AcpSessionService.Event.Commands commands -> pane.setAvailableCommands(commands.commands());
             case AcpSessionService.Event.ModeChangeFailed failed ->
                     appendSystemNote(SystemNote.error(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED));
             case AcpSessionService.Event.EffortChangeFailed failed ->

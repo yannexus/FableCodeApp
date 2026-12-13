@@ -1,5 +1,9 @@
 # FableCode 项目长期记忆
 
+- **浮层展开期间换内容用 `refreshLayout()`，不要 `open()` 重开（2026-12-13）**：`open()` 已展开时是收起语义，逐键调用会闪；改完内容调 `refreshLayout()` 原地量高定位。`clear()` 会清掉当前高亮行（否则 Enter 触发已移除的行）；带修饰键的 Enter 不当作菜单确认，宿主可以用 Ctrl+Enter 做发送。非按钮触发的建议浮层用 `open(anchor, placement, false)`，否则用户点进输入框定位光标后，下一次输入会被「刚才按在锚点上」的记录吞掉。
+- **ACP 命令列表是整表替换（2026-12-13）**：`session/update.available_commands_update` 每条都替换全部 `availableCommands`，空数组表示撤回；`input.hint` 可空。命令属于会话，换 Agent 或换会话必须清空并等新通知，不做本地缓存与合并。
+- **ACP 通知先于请求响应落地（2026-12-13，真机踩坑）**：`session/update` 由读线程直接分发，而 `session/new` / `session/load` 的 `sessionId` 要等 worker 拿到响应后才写入。OpenCode 在响应后立刻发 `available_commands_update`，严格按 `sessionId` 过滤会把唯一一次命令列表丢掉（输入 `/` 永远没菜单）。会话级通知在 `sessionId` 尚未发布时应放行，其余仍按当前会话过滤；写回归测试时把通知写在响应之前。Node 探针（`acp-probe-new.js` / `acp-probe-load.js`）可直接验证 Agent 的真实通知时序。
+
 - **虚拟化视图接 `FTextSelection` 的两个前提（2026-12-11）**：①子节点顺序必须与视觉顺序一致（`collectRuns` 按场景图顺序拼接复制文本，向上滚动补的行不能追加到末尾）；②有选区时要钉住已物化的行，否则窗口一移动就回收了选区起点节点，`remapAnchor` 只能清选区。文件页 / diff 页的上限是 500 行，超过后停止扩大钉住集合。装饰列（行号、`+`/`-` 标记）挂 `IGNORE_CLASS`。
 - **会话皮肤切换必须先解绑原生皮肤的内容监听（2026-12-11，HB-098）**。`ScrollPaneSkin.dispose()` 不会摘掉内容节点上的 bounds 弱监听，也不会把内容从内部 `viewContent` 移除。原生 → 窗口化前必须 `setContent(null)` 让旧皮肤自己解绑，再 dispose 和重挂；否则恢复长会话时会连续空指针。
 - **长会话滚动以专用视口的行坐标为准（2026-12-11，HB-097）**。测高、物化、摆放和滚动条投影在同一次布局提交。回归要观察每个 pulse 的可见消息与鼠标抓点，最终的 `vvalue × scrollable` 无法说明中间帧有没有回弹。下面 12-09 的占位块与原生皮肤结论是历史实现。

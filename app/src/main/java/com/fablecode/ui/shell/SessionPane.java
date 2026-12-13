@@ -1,5 +1,6 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.acp.AcpSessionService;
 import com.fablecode.attachment.ClipboardImages;
 import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.attachment.FileAttachment;
@@ -428,8 +429,20 @@ public final class SessionPane extends VBox {
   /** 输入器外框：窄宽切换的宽度来源。 */
   private StackPane composerWrap;
 
+  /** 可见的输入器卡片（带边框）；命令建议要跟它的左缘对齐，而不是整列宽的 wrap。 */
+  private VBox composerBox;
+
   /** 输入器窄宽紧凑模式：芯片去掉下拉箭头、收紧间距，换取中央区可压缩。 */
   private boolean compactComposer;
+
+  /** Agent 声明的斜杠命令；空列表表示不提供建议。 */
+  private List<AcpSessionService.SessionCommand> availableCommands = List.of();
+
+  /** 输入器上方的斜杠命令建议浮层；不抢焦点，键盘导航由 FPopover 统一处理。 */
+  private final FPopover commandPopover = new FPopover();
+
+  /** 命令建议浮层宽度：放得下命令名 + 一行说明，又不跟输入器同宽。 */
+  private static final double COMMAND_MENU_WIDTH = 380;
 
   /**
    * 构造会话页签。
@@ -565,6 +578,7 @@ public final class SessionPane extends VBox {
     VBox composer = new VBox(queuePanel, attachmentStrip, input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
+    composerBox = composer;
     // 原型 .composer:focus-within 把外框染成半透明主色；JavaFX 无此伪类，手工按输入框焦点置位
     PseudoClass focusWithin = PseudoClass.getPseudoClass("focus-within");
     input.focusedProperty().addListener((obs, wasFocused, focused) ->
@@ -956,7 +970,13 @@ public final class SessionPane extends VBox {
    * 输入与发送 / 停止联动。
    */
   private void configureComposer() {
-    input.textProperty().addListener((obs, oldValue, value) -> updateComposer());
+    input.textProperty().addListener((obs, oldValue, value) -> {
+      updateComposer();
+      refreshCommandMenu();
+    });
+    // 文本框的 text 变更与光标推进顺序不保证（光标在监听器返回后才落位），
+    // 光标回到命令 token 末尾时也要再判一次，真实键盘输入与鼠标定位才都能展开。
+    input.caretPositionProperty().addListener((obs, oldValue, value) -> refreshCommandMenu());
     // 图片优先：剪贴板有图片时拦截 Ctrl/Cmd+V，不把同一剪贴板里的文本粘进输入框。
     input.addEventFilter(KeyEvent.KEY_PRESSED, this::onComposerPasteKey);
     // 发送 / 换行必须走 filter：filter 在 TextArea 的默认 Enter 行为之前执行，
@@ -965,6 +985,89 @@ public final class SessionPane extends VBox {
     send.setOnAction(event -> submit(false));
     queueButton.setOnAction(event -> submit(true));
     stop.setOnAction(event -> onStop.run());
+  }
+
+  /**
+   * 按草稿与光标位置刷新斜杠命令建议。
+   *
+   * <p>只在「草稿正好是一个以 {@code /} 开头的命令 token」时出现：
+   * 正文里的路径 / URL、命令名之后的参数都不触发。命令列表来自 ACP
+   * {@code available_commands_update}，前缀过滤后原地重排浮层，不关掉重开。</p>
+   */
+  private void refreshCommandMenu() {
+    String query = commandQuery();
+    if (query == null || availableCommands.isEmpty()) {
+      commandPopover.hide();
+      return;
+    }
+    String needle = query.toLowerCase(Locale.ROOT);
+    List<AcpSessionService.SessionCommand> matches = new ArrayList<>();
+    for (AcpSessionService.SessionCommand command : availableCommands) {
+      if (command.name().toLowerCase(Locale.ROOT).startsWith(needle)) {
+        matches.add(command);
+      }
+    }
+    if (matches.isEmpty()) {
+      commandPopover.hide();
+      return;
+    }
+    commandPopover.clear();
+    for (AcpSessionService.SessionCommand command : matches) {
+      PopoverItem item = new PopoverItem("/" + command.name());
+      if (!command.description().isBlank()) {
+        item.description(command.description());
+      }
+      item.setOnAction(event -> applyCommand(command));
+      commandPopover.addItem(item);
+    }
+    commandPopover.width(COMMAND_MENU_WIDTH);
+    if (commandPopover.isShowing()) {
+      commandPopover.refreshLayout();
+    } else {
+      // 输入建议不是按钮触发：点进输入框定位光标不算「关闭意图」，下一次输入仍要能展开。
+      // 默认贴下方，FPopover 会在下方放不下时自动翻到上方；锚点用可见的输入器卡片，
+      // 保证浮层左缘与输入器边框对齐（wrap 是整个会话列宽，会偏到列左缘）。
+      commandPopover.open(composerBox, FPopover.Placement.BELOW, false);
+    }
+  }
+
+  /**
+   * 当前草稿是否正好是一个命令 token。
+   *
+   * @return 去掉前导 {@code /} 后的查询串；不满足触发条件时返回 null
+   */
+  private String commandQuery() {
+    if (composerWrap == null) {
+      return null;
+    }
+    String text = input.getText();
+    if (text == null || text.isEmpty() || text.charAt(0) != '/') {
+      return null;
+    }
+    if (input.getCaretPosition() != text.length()) {
+      return null;
+    }
+    String token = text.substring(1);
+    for (int index = 0; index < token.length(); index++) {
+      if (Character.isWhitespace(token.charAt(index))) {
+        return null;
+      }
+    }
+    return token;
+  }
+
+  /**
+   * 选中建议：把整段草稿替换成 {@code /命令 + 空格}，光标留在末尾。
+   *
+   * <p>参数仍由用户自己输入；这里不替 Agent 猜测语法。</p>
+   *
+   * @param command 选中的命令
+   */
+  private void applyCommand(AcpSessionService.SessionCommand command) {
+    commandPopover.hide();
+    input.replaceText(0, input.getLength(), "/" + command.name() + " ");
+    input.positionCaret(input.getLength());
+    input.requestFocus();
   }
 
   /**
@@ -1537,6 +1640,18 @@ public final class SessionPane extends VBox {
     updateComposer();
   }
 
+  /**
+   * 回填 Agent 声明的斜杠命令（ACP {@code available_commands_update}）。
+   *
+   * <p>每次整表替换；空列表表示 Agent 没有可建议的命令，或旧会话已失效。</p>
+   *
+   * @param commands 命令列表
+   */
+  public void setAvailableCommands(List<AcpSessionService.SessionCommand> commands) {
+    availableCommands = commands == null ? List.of() : List.copyOf(commands);
+    refreshCommandMenu();
+  }
+
   /** 状态 / Agent / 模型 / 模式 / 活动变化时才重建芯片，避免每个按键重排输入器。 */
   private void updateComposerPresentation() {
     String signature = state + "|" + restoring + "|" + workspaceReady + "|" + agentName + "|"
@@ -1719,6 +1834,8 @@ public final class SessionPane extends VBox {
     rebuildDetails();
     updateComposer();
     if (changed) {
+      // ACP 命令属于会话：换 Agent 后旧列表不再成立，等新会话的 available_commands_update。
+      setAvailableCommands(List.of());
       onSessionMetaChanged.run();
     }
   }
@@ -1734,6 +1851,7 @@ public final class SessionPane extends VBox {
     agentName = "";
     rebuildDetails();
     rebuildPickers();
+    setAvailableCommands(List.of());
     updateComposer();
   }
 
@@ -2162,6 +2280,7 @@ public final class SessionPane extends VBox {
     agentPopover.dispose();
     modePopover.dispose();
     effortPopover.dispose();
+    commandPopover.dispose();
   }
 
   /**

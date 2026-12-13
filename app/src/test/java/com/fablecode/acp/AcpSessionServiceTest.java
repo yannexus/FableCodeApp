@@ -261,6 +261,59 @@ class AcpSessionServiceTest {
         assertNull(events.poll(100, TimeUnit.MILLISECONDS), "unknown window size should be ignored");
     }
 
+    /** {@code available_commands_update} 整表替换命令列表；空数组清空，其他会话的通知不得混入。 */
+    @Test
+    void reportsAvailableCommandsWithWholeListReplacement() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":["
+                + "{\"name\":\"compact\",\"description\":\"Compress the conversation\"},"
+                + "{\"name\":\"init\",\"description\":\"Create AGENTS.md\","
+                + "\"input\":{\"hint\":\"directory\"}}]}}}");
+        assertEquals(new AcpSessionService.Event.Commands(List.of(
+                new AcpSessionService.SessionCommand("compact", "Compress the conversation", ""),
+                new AcpSessionService.SessionCommand("init", "Create AGENTS.md", "directory"))), take());
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"other\","
+                + "\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":["
+                + "{\"name\":\"leak\",\"description\":\"\"}]}}}");
+        assertNull(events.poll(100, TimeUnit.MILLISECONDS), "other sessions must not leak commands");
+
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":[]}}}");
+        assertEquals(new AcpSessionService.Event.Commands(List.of()), take());
+    }
+
+    /**
+     * 命令通知先于 {@code session/new} 的响应处理时也不能丢。
+     *
+     * <p>OpenCode 在响应之后立刻发 {@code available_commands_update}，而该通知由读线程
+     * 直接分发，{@code sessionId} 却要等 worker 拿到响应后才发布；真实运行时通知几乎
+     * 总是先到。按会话过滤必须容忍「会话 id 尚未落库」的窗口。</p>
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void reportsAvailableCommandsBeforeSessionIdIsPublished() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        JsonNode create = request("session/new");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\","
+                + "\"update\":{\"sessionUpdate\":\"available_commands_update\",\"availableCommands\":["
+                + "{\"name\":\"compact\",\"description\":\"Compact the session\"}]}}}");
+        respond(create, "{\"sessionId\":\"s1\"}");
+        assertEquals(new AcpSessionService.Event.Commands(List.of(
+                new AcpSessionService.SessionCommand("compact", "Compact the session", ""))), take());
+    }
+
     /**
      * doubao 形态：权限档只在旧版 {@code modes} 里声明一次，config_options 里没有它。
      *

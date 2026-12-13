@@ -60,7 +60,17 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-11）
+## 2. 最近完成（2026-12-01 至 2026-12-13）
+
+### 2.54 输入器斜杠命令建议（ACP available_commands_update）（2026-12-13）
+
+- 协议：`AcpSessionService` 新增 `SessionCommand(name, description, inputHint)` 与 `Event.Commands`；`available_commands_update` 按当前 `sessionId` 过滤，整表替换（空数组 = 撤回），`input.hint` 已解析但 MVP 不使用。命令名 / 说明保持 Agent 原文，不翻译。
+- 界面：`SessionPane` 在可见输入器卡片上挂 380 宽的 `FPopover`。默认贴下方，下方空间不足时自动翻到上方；锚点是 `.fx-composer` 而不是整列宽的 `composerWrap`，浮层左缘与输入器边框左缘对齐。草稿正好是「`/` 开头、无空白、光标在末尾的单个 token」时出现；前缀过滤大小写不敏感、保持 Agent 顺序、无匹配即收起；点击或 ↑↓ + Enter / Space 选中后把草稿替换成 `/name ` 并保留焦点。Esc / 点输入器外部只收菜单，不改草稿；换 Agent、标记 Agent 不可用、收到空列表时立即清空。
+- 框架：`FPopover.refreshLayout()` 支持展开期间原地换内容重排；`clear()` 清掉当前高亮行，避免 Enter 触发已移除的行；带修饰键的 Enter 不再被菜单拦截（Ctrl+Enter 仍走 `chat.send`）。输入建议用 `open(anchor, placement, false)`，点进输入框定位光标不算「主动关闭」。
+- 测试：`AcpSessionServiceTest` 36（新增整表替换 / 跨会话隔离 / 空列表 / 会话 id 发布前的竞态）、`SessionComposerCommandMenuTest` 4（触发 / 过滤 / 插入 / Esc / 点输入框后重开）、`FPopoverActiveItemTest` 5（新增原地刷新与修饰键 Enter）；定向 fableui 12 + app 40 全绿。
+- 真机问题（2026-12-13）：用户在自己的 OpenCode 会话里输入 `/` 不弹菜单。用 Node 直连 `opencode acp` 复现：`session/new` 与 `session/load` 的响应之后都会立刻发 `available_commands_update`（`availableCommands` 数组，名字与描述均与解析一致），但该通知由 ACP 读线程直接分发，`sessionId` 要等 worker 拿到响应后才发布，通知几乎总是先到；原实现按 `sessionId` 严格过滤，把这条唯一一次的命令列表丢掉了。修法：命令通知在「会话 id 尚未落库」（`sessionId` 为空）时放行，其余仍按当前会话过滤；新增 `AcpSessionServiceTest.reportsAvailableCommandsBeforeSessionIdIsPublished`（整表替换测试后共 36）。同轮把 `available_commands` 到达记一条 INFO 便于真机确认。
+- 真机反馈（2026-12-13，菜单已能弹出）：浮层位置不对。原实现固定 `Placement.ABOVE` 且锚在整列宽的 `composerWrap`，水平偏到会话列左缘。改为锚定可见的输入器卡片 `.fx-composer`，默认 `Placement.BELOW`（下方放不下时 `FPopover` 自动翻上方），左缘与输入器边框对齐；`SessionComposerCommandMenuTest` 增加左缘对齐与贴底翻上的断言（4 项仍全绿）。
+- 未提交（等待用户确认）；真窗口 100% / 125% / 150% 尚未验收（见 §3）。
 
 ### 2.53 最小窗口下 Send 不再被长模型名顶出输入器（HB-101 三度复发）（2026-12-11）
 
@@ -737,6 +747,8 @@
   `SelectionBandProbeTest` 已删除；`d7ed56f` 遗留的编译错误一并修复。
 
 ## 3. 当前未验证 / 风险
+
+- **输入器斜杠命令建议未真机验收**（2026-12-13）：真窗口 100% / 125% / 150% 下浮层位置与宽度、输入器长高时是否仍贴住上缘；接真实 Agent（OpenCode / Claude Code）确认 `available_commands_update` 到达时机、命令名与说明、`/compact` 等命令发送后 Agent 的行为；中文输入法组合输入期间不误触发；点浮层行用真实鼠标选中（合成事件只验状态机）。
 
 - **doubao 模式解析回退未真机验收**（2026-12-08）：接 `doubao --acp` 后芯片应显示 default / auto / bypass_permissions / plan，切换走 `session/set_mode`；其他 Agent 的混合形态没收过样本。`configOptions` 有 mode 时仍以它为准，不回退。
 
