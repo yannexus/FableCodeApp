@@ -1,27 +1,32 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.git.CommitDetail;
 import com.fablecode.git.CommitGraph;
 import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
 import java.util.List;
+import java.util.function.Consumer;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * 提交图面板（P1）：泳道图 + 提交列表，挂在右侧活动栏的独立面板里。
+ * 提交图面板：泳道图 + 提交列表，挂在右侧活动栏的独立面板里；选中一条提交后进入详情视图。
  *
- * <p>本类只管把 {@link GitHistory.Snapshot} 翻译成界面状态（加载 / 空仓库 / 非仓库 / 失败 /
- * 正常），读盘由 {@code Workbench} 在后台线程完成。面板头部（状态文案与刷新按钮）由
- * {@code FSidePanel} 承载：{@link #summary()} 交给头部左侧，刷新按钮由调用方加进工具组。</p>
+ * <p>本类只管把 {@link GitHistory.Snapshot} / {@link CommitDetail} 翻译成界面状态（加载 /
+ * 空仓库 / 非仓库 / 失败 / 正常），读盘由 {@code Workbench} 在后台线程完成。面板头部
+ * （状态文案与刷新按钮）由 {@code FSidePanel} 承载：{@link #summary()} 交给头部左侧，
+ * 刷新按钮由调用方加进工具组。</p>
  *
- * <p>P1 不做提交详情与 diff：点行只选中高亮。</p>
+ * <p>两态而不是分栏：右栏只有 240–400 宽，上下分栏会把两块都压到看不清，所以详情整块替换
+ * 列表，Esc / 返回按钮回到列表并保持原来的选中行。</p>
  */
 public final class GitGraphPane extends VBox {
 
-  /** 头部状态：提交数 / 加载中。 */
+  /** 头部状态：提交数 / 加载中 / 当前提交短 hash。 */
   private final Label summary = new Label();
 
   /** 空 / 加载 / 非仓库 / 失败提示。 */
@@ -32,6 +37,27 @@ public final class GitGraphPane extends VBox {
 
   /** 列表本体。 */
   private final GraphLinesView lines;
+
+  /** 列表态容器（提示 + 列表）。 */
+  private final VBox listBox;
+
+  /** 详情态容器。 */
+  private final CommitDetailView detail;
+
+  /** 当前布局结果（激活行 → 提交用）。 */
+  private List<CommitGraph.Row> rows = List.of();
+
+  /** 列表态头部文案；从详情返回时原样恢复。 */
+  private String listStatus = "";
+
+  /** 进入详情前的选中行；返回时恢复。 */
+  private int returnIndex = -1;
+
+  /** 激活一条提交（双击 / Enter）的回调。 */
+  private Consumer<GitHistory.Commit> onActivate = commit -> { };
+
+  /** 详情里双击变更文件的回调（参数是仓库内相对路径）。 */
+  private Consumer<String> onOpenFile = path -> { };
 
   /** 构造。 */
   public GitGraphPane() {
@@ -52,7 +78,33 @@ public final class GitGraphPane extends VBox {
     lines = new GraphLinesView(scroll);
     scroll.setContent(lines);
 
-    getChildren().addAll(notice, scroll);
+    listBox = new VBox(notice, scroll);
+    listBox.getStyleClass().add("fx-graph-list");
+    VBox.setVgrow(listBox, Priority.ALWAYS);
+
+    detail = new CommitDetailView();
+    detail.setVisible(false);
+    detail.setManaged(false);
+    VBox.setVgrow(detail, Priority.ALWAYS);
+    detail.setOnBack(this::returnToList);
+    detail.setOnOpenFile(path -> onOpenFile.accept(path));
+
+    lines.setOnActivate(index -> {
+      if (index >= 0 && index < rows.size()) {
+        returnIndex = index;
+        onActivate.accept(rows.get(index).commit());
+      }
+    });
+
+    getChildren().addAll(listBox, detail);
+
+    // 详情态里 Esc 回到列表：焦点落在详情内部的滚动容器上，事件会冒泡到这里。
+    addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+      if (event.getCode() == KeyCode.ESCAPE && detail.isVisible()) {
+        returnToList();
+        event.consume();
+      }
+    });
   }
 
   /**
@@ -64,6 +116,24 @@ public final class GitGraphPane extends VBox {
     return summary;
   }
 
+  /**
+   * 设置激活回调。
+   *
+   * @param value 回调（参数是被双击 / Enter 的提交）
+   */
+  public void setOnActivate(Consumer<GitHistory.Commit> value) {
+    onActivate = value == null ? commit -> { } : value;
+  }
+
+  /**
+   * 设置「详情里双击文件」的回调。
+   *
+   * @param value 回调（参数是仓库内相对路径，提交 hash 用 {@link #currentHash()} 取）
+   */
+  public void setOnOpenFile(Consumer<String> value) {
+    onOpenFile = value == null ? path -> { } : value;
+  }
+
   /** 进入加载态：保留列表内容，只在顶部提示，避免每次刷新都闪一下空态。 */
   public void setLoading() {
     summary.setText(I18n.get(I18nKeys.UI_GIT_GRAPH_LOADING));
@@ -72,12 +142,17 @@ public final class GitGraphPane extends VBox {
   /**
    * 装载一次历史结果。
    *
+   * <p>刷新一律回到列表：新数据里行号已经指向另一条提交，留在详情里会显示「旧提交」，
+   * 与头部状态也说不通。</p>
+   *
    * @param snapshot 快照；{@code null} 按空仓库处理
    */
   public void setHistory(GitHistory.Snapshot snapshot) {
     GitHistory.Snapshot value = snapshot == null ? GitHistory.Snapshot.empty() : snapshot;
+    showList();
     if (value.state() == GitHistory.State.NO_REPO) {
       showNotice(I18n.get(I18nKeys.UI_GIT_GRAPH_NO_REPO), "", false);
+      rows = List.of();
       return;
     }
     if (value.state() == GitHistory.State.ERROR) {
@@ -88,31 +163,113 @@ public final class GitGraphPane extends VBox {
     }
     if (value.commits().isEmpty()) {
       showNotice(I18n.get(I18nKeys.UI_GIT_GRAPH_EMPTY), "", false);
+      rows = List.of();
       return;
     }
     hideNotice();
-    summary.setText(I18n.get(value.truncated() ? I18nKeys.UI_GIT_GRAPH_COUNT_MORE
+    applyStatus(I18n.get(value.truncated() ? I18nKeys.UI_GIT_GRAPH_COUNT_MORE
         : I18nKeys.UI_GIT_GRAPH_COUNT, value.commits().size()));
-    List<CommitGraph.Row> rows = CommitGraph.layout(value.commits());
-    lines.setRows(rows);
-    // 刷新后 selection 归零：P1 没有详情面板，保留旧行号反而会指到另一条提交上。
-    lines.select(rows.isEmpty() ? -1 : 0);
+    List<CommitGraph.Row> layout = CommitGraph.layout(value.commits());
+    rows = layout;
+    lines.setRows(layout);
+    lines.select(layout.isEmpty() ? -1 : 0);
+  }
+
+  /**
+   * 切到详情视图并进入加载态（头部立刻可见，正文与文件随后填）。
+   *
+   * @param commit 选中的提交
+   */
+  public void showDetailLoading(GitHistory.Commit commit) {
+    if (commit == null) {
+      return;
+    }
+    detail.setLoading(commit);
+    listBox.setVisible(false);
+    listBox.setManaged(false);
+    detail.setVisible(true);
+    detail.setManaged(true);
+    summary.setText(commit.shortHash());
+  }
+
+  /**
+   * 填入当前提交的详情。
+   *
+   * @param detail 详情
+   */
+  public void setDetail(CommitDetail detail) {
+    this.detail.setDetail(detail);
+  }
+
+  /** 详情视图是否在显示（回归用）。 */
+  boolean detailVisible() {
+    return detail.isVisible();
+  }
+
+  /** 列表态容器是否在显示（回归用）。 */
+  boolean listVisible() {
+    return listBox.isVisible();
+  }
+
+  /** 当前详情视图（回归用）。 */
+  CommitDetailView detailView() {
+    return detail;
+  }
+
+  /**
+   * 当前详情对应的提交 hash；列表态为空串。
+   *
+   * @return 完整 hash
+   */
+  public String currentHash() {
+    return detail.isVisible() ? detail.hashValue() : "";
+  }
+
+  /** 从详情回到列表，恢复原来的选中行与头部文案。 */
+  void returnToList() {
+    if (!detail.isVisible()) {
+      return;
+    }
+    detail.setVisible(false);
+    detail.setManaged(false);
+    showList();
+    summary.setText(listStatus);
+    int target = returnIndex >= 0 && returnIndex < lines.totalRowCount()
+        ? returnIndex : lines.selectedIndex();
+    lines.select(target);
+    lines.scrollTo(target);
+    lines.requestFocus();
+  }
+
+  /** 收起详情、露出列表容器。 */
+  private void showList() {
+    detail.setVisible(false);
+    detail.setManaged(false);
+    listBox.setVisible(true);
+    listBox.setManaged(true);
+  }
+
+  /** 写头部状态：详情往返时用它记住列表态文案。 */
+  private void applyStatus(String text) {
+    listStatus = text;
+    summary.setText(text);
   }
 
   /**
    * 显示提示。
    *
    * @param text       提示文案
-   * @param statusText 头部状态文案；空串表示不写
+   * @param statusText 头部状态文案；空串表示清空
    * @param keepRows   是否保留已加载的列表（刷新失败时保留旧图）
    */
   private void showNotice(String text, String statusText, boolean keepRows) {
-    summary.setText(statusText);
+    applyStatus(statusText);
     notice.setText(text);
     notice.setVisible(true);
     notice.setManaged(true);
     if (!keepRows) {
       lines.setRows(List.of());
+      rows = List.of();
     }
     scroll.setVisible(keepRows);
     scroll.setManaged(keepRows);

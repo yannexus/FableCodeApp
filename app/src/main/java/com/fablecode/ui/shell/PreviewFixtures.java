@@ -556,6 +556,39 @@ public final class PreviewFixtures {
         subject);
   }
 
+  /**
+   * 提交详情 fixture：一段多行正文 + 六个变更文件（含重命名、删除与二进制）。
+   *
+   * <p>数量与宽度都按 288px 栏准备：加号 / 减号两列要对齐，路径要能看出目录被省略。</p>
+   *
+   * @param commit 选中的提交（只用到主题与作者，保证详情与列表对得上）
+   * @return 详情
+   */
+  public static com.fablecode.git.CommitDetail commitDetail(GitHistory.Commit commit) {
+    String body = (commit.subject().isBlank() ? "Merge branch" : commit.subject())
+        + "\n\n"
+        + "- data: read the body and the changed files with two git show calls;\n"
+        + "  --name-status and --numstat cannot be combined.\n"
+        + "- ui: replace the list with the detail view, Esc goes back.\n"
+        + "- tests: cover rename / delete / binary rows.\n";
+    return new com.fablecode.git.CommitDetail(body, List.of(
+        new com.fablecode.git.CommitDetail.FileChange("M",
+            "app/src/main/java/com/fablecode/ui/shell/GitGraphPane.java", 62, 8),
+        new com.fablecode.git.CommitDetail.FileChange("A",
+            "app/src/main/java/com/fablecode/ui/shell/CommitDetailView.java", 214, 0),
+        new com.fablecode.git.CommitDetail.FileChange("M",
+            "app/src/main/java/com/fablecode/git/GitService.java", 96, 12),
+        new com.fablecode.git.CommitDetail.FileChange("D",
+            "app/src/main/java/com/fablecode/ui/shell/GraphListOnly.java", 0, 37),
+        new com.fablecode.git.CommitDetail.FileChange("R",
+            "docs/UI_DESIGN.md", 18, 2),
+        new com.fablecode.git.CommitDetail.FileChange("M",
+            "fableui/src/main/resources/com/fableui/ui/theme/tokens.css", 3, 1),
+        new com.fablecode.git.CommitDetail.FileChange("M",
+            "app/src/main/resources/com/fablecode/ui/assets/app-icon.png", -1, -1)),
+        false, "");
+  }
+
   /** 把 7 位短 hash 补成 40 位，保证唯一即可（预览不参与真实 Git 操作）。 */
   private static String graphHash(String shortHash) {
     return (shortHash + "0".repeat(40)).substring(0, 40);

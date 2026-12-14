@@ -6,7 +6,8 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `6bafc8e`「验收提交」（2026-12-14，只清
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `2002733`「右栏新增 Git 提交图面板：提交列表 +
+  自算泳道图（P1）」（2026-12-14，24 files，已与 `origin/master` 同步）；其前 `6bafc8e`「验收提交」（2026-12-14，只清
   §2.56–§2.60 的真机验收标记与文档，无代码改动）；其前是 §2.59 / §2.60 的提交「会话按工作区归属 +
   文件 / diff 页签横向滚动」（2026-12-14，21 files）；
   其前是 §2.58 的「文件树拖文件到输入器 + 页签溢出箭头」（`e559ba6`，同日）、
@@ -29,12 +30,14 @@
   「doubao --acp 模式解析回退旧版 modes」（`72ae424`）、
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
-  再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
-- **本轮提交**：Git 提交图 P1（§2.61）已提交（2026-12-14，24 files），尚未 push。
+  再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
+- **本轮提交**：Git 提交图 P1（§2.61）已提交并 push（`2002733`）；§2.63（P2 提交详情 +
+  提交内 diff）与其同提交的 §2.62（JavaFX 崩溃复现包）已提交并 push，工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.61）：**fableui 121 + app 726
-  （合计 847 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.59 / §2.60）：
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.63）：**fableui 121 + app 740
+  （合计 861 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.61）：
+  **fableui 121 + app 726（合计 847 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.59 / §2.60）：
   **fableui 121 + app 701（合计 822 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.59）：
   **fableui 121 + app 695（合计 816 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（HEAD `e559ba6`，§2.58 收尾）：**fableui 121 + app 686
   （合计 807 项）/ 0 失败 / 0 错误 / 5 跳过**；同一 HEAD 的 §2.57 收尾：**fableui 114 + app 679
@@ -79,6 +82,70 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
 
+### 2.63 Git 提交图 P2：提交详情 + 提交内 diff（2026-12-14）
+
+- 落点：仍是右栏那一块面板，改成**两态**而不是上下分栏——240–400 宽的栏里分栏会把两块都压废。
+  双击提交行 / Enter 进详情（`CommitDetailView`），详情整块替换列表；返回按钮或 Esc 回列表，
+  并恢复进入前的选中行与头部「N commits」文案。刷新（手动 / 切工作区）一律回列表：新数据里行号
+  已指向别的提交，留在详情里会出现「头部短 hash ≠ 列表选中行」的自相矛盾。
+- 数据：`GitService.readCommitDetail` 两条命令——`show -s --format=%B <hash>` 取正文，
+  `show --format= --name-status -M <hash>` 取状态、`show --format= --numstat -M <hash>` 取 ± 行数。
+  **`--name-status` 与 `--numstat` 不能同一条命令**（后写的选项直接覆盖前一个，实测只剩 name-status），
+  所以分两次跑，再按下标对齐（重命名在 numstat 里是 `old => new`，按路径拼不出同一个键）。
+  重命名 / 复制取新路径；二进制是 `-`，按 -1 记并隐藏 ± 列；文件数上限 400，超出标 truncated。
+- 安全：hash 先过 `[0-9a-fA-F]{4,40}` 白名单再进 argv（`--output=…` 这类「引用」会被 git 当成选项）。
+- 提交内 diff：`readCommitDiff` 跑 `show --no-color --no-ext-diff --unified=3 --format= <hash> -- <path>`，
+  复用工作区 diff 的二进制识别 / 40 万字符截断（抽成 `toDiffResult`）；根提交由 `git show` 直接给全新增，
+  不需要工作区那条「没有 HEAD 就降级」的分支。
+- 页签：`commit:<hash>:<path>`，标题 `文件名 · 短hash`，工具提示 `路径 @ 短hash`；同一 hash + 路径只留一个。
+  提交不可变，所以**这类页签不登记进 `diffPanes`**（那张表只为工作区 diff 的重读与未跟踪合成服务）；
+  空 diff 的文案也换掉（`ui.git.commit_diff.empty`），否则会说成「工作区没有改动」——`DiffPane`
+  新增 `setEmptyMessage` 覆盖这一句。
+- 交互：行右键 → 「Copy full hash」（`FPopover`，与 Git 文件行同一外观）；详情头部也有复制按钮，
+  短 hash 的 tooltip 是全 hash。变更文件行两行式（状态字母 + 文件名 + `+N/-N`，第二行父目录），
+  双击行打开该提交内该文件的 diff；`0` 行数不显示，避免「删除 37 行」旁边写「+0」。
+- 样式：`pages/file.css` 新增 `.fx-graph-detail-*`（头 / hash / meta / 正文 / 文件行 / 计数 / 空提示），
+  状态字母复用 Git 面板的 `.fx-git-status-*`；`.fx-graph-detail-hash` / `-count` 进 `typography.css`
+  的等宽栈。图标是描边图形，颜色走 `-fx-stroke`（`.fx-graph-detail-icon`）。
+- 测试：`CommitDetailTest` 8（解析对齐、二进制、hash 白名单、正文与文件、重命名、提交内 diff、未知 hash）、
+  `GitGraphPaneTest` +5（Enter 激活、详情替换列表、返回恢复选中、双击文件、无文件提示）、
+  `WorkbenchGitGraphTest` +1（`git-graph-detail` 预览场景直接进详情并开出 `commit:` diff 页签）。
+  全量 **fableui 121 + app 740（合计 861）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。
+- 预览：新增场景 `git-graph-detail`（`PreviewScene.graphDetail`）与 `PreviewFixtures.commitDetail`，
+  离屏图 `target\smoke\git-graph-detail.png`（多行正文 + 7 个文件：M / A / D / R / 二进制各一）。
+- 已提交（2026-12-14，与 §2.62 复现包同一提交）并 push。
+- 未做（P3 起）：搜索与路径过滤、`--all` 之外的 ref 选择、图形列在窄栏下的横向滚动、
+  详情里的文件级键盘导航、P1 遗留的两个小决策（5 秒轮询是否刷提交图、面板是否记住宽度）。
+
+### 2.62 JavaFX 崩溃的独立复现包（2026-12-14）
+
+- 背景：`bugreport.java.com` 转来的 Oracle 回复（Andrew）要「能独立复现的最小 JavaFX 程序 + 被排版的
+  文本 + 字体名与字号 + 控件 + 触发步骤」。此前结论是崩溃在 `javafx_font.dll` RVA 0x7518
+  （`JFXTextRendererGetGlyphOffsets` 不判空），但本机重放一直复现不了。
+- **机制核准（并纠正过一版错误说法）**：`PrismFontFactory.createFont(...)` 对 Windows 字体恒传
+  `wantComp=true`，物理字体一律被 `PrismCompositeFontResource` 包一层，所以 `DWGlyphLayout.layout` 里
+  `composite` 恒为真——只要槽字体把某个字符映射成 glyph 0（等宽族里的 CJK / emoji / 控制符都算）就会进
+  `renderShape`。也就是说**这条慢路径两台机器上都在反复走**，进不进去不是差别；
+  真正的条件在它内部：`IDWriteTextLayout::Draw` 交回某个 run，`glyphCount > 0` 而
+  `glyphOffsets == NULL`（DirectWrite 允许全零偏移时给 NULL），原生拷贝循环不判空才崩。
+- 产出 `docs/javafx-repro/`：
+  - `Repro.java`（单文件、除 JavaFX 无依赖）：按 `FStatusRow.detail(String)` 原样搭
+    `Label(wrapText=false, USE_PREF_SIZE) → StackPane → 横向 ScrollPane(maxHeight=140) → VBox → 会话 ScrollPane`，
+    字体走 CSS（`"Consolas", "JetBrains Mono", "Courier New", monospace` / 12px），每个用例执行
+    `applyCss + layout + Label.prefHeight + StackPane.prefHeight + ScrollPane.prefHeight`（即崩溃栈的同一串查询）。
+  - 用例来源：`--matrix`（ESC/控制符、CJK、emoji、ZWJ、组合符、变体选择符、RTL、孤立代理项、超长行，
+    与 ASCII 尾巴交叉）与 `--session`（把会话快照里所有 JSON 字符串抽出来，即会话视图能排版的全部文本）。
+  - 崩溃取证：每个用例渲染前把文本写进 `current-case.txt` 并追加一行 `repro.log`，所以硬崩溃后能直接拿到
+    肇事字符串；`--start N` 用于二分。
+  - `run-repro.ps1`：定位 JDK（优先 app-image 自带 runtime，注意它没有 javac，编译用系统 JDK）与
+    JavaFX jar（app-image 的 `app` 目录 / 本地 m2），编译后运行，并在退出码非 0 时打印最后用例。
+  - `README.md`（英文，说明为什么是这个节点结构）与 `oracle-reply.md`（英文回信草稿：最短步骤、
+    控件、字体字号、脱敏文本样本、renderShape 条件、复现状态与附件清单）。
+- 本机验证：矩阵 **110 例**、真实会话 **2776 条**唯一字符串，全部渲染通过、无崩溃 —— 结论仍是
+  「文本本身不足以在本机触发，还依赖那台机器的字体/DirectWrite 状态」，复现包的价值在于**去那台机器上
+  抓肇事字符串**。
+- 未做：真机（i5-13600KF / Win11 26100 / JDK 25 GA）跑复现包；给 `javafx_font.dll` 打判空补丁做验证。
+
 ### 2.61 Git 提交图 P1：右栏独立面板 + 泳道图（2026-12-14）
 
 - 落点：右活动栏新增第二项（提交图标，tooltip `Commit history`），面板是 `FSidePanel` 里的独立内容
@@ -109,9 +176,9 @@
 - 顺手修：`scripts/_jvm-quiet.ps1` 的 `java -version` 探测在 `ErrorActionPreference = Stop` 下会抛
   `NativeCommandError` 被 catch 成「没有 java」，静默丢掉 `--enable-native-access`；`preview-ui.ps1`
   里 mvn / java 的 stderr 同样会被当成终止错误，脚本直接退出、不出图。两处改成局部 `Continue`。
-- 已提交（2026-12-14，24 files）；未 push。真机验收待做（见 §3）。
-- 未做（P2 起）：提交详情 / diff、右键复制 hash、搜索与路径过滤、`--all` 之外的 ref 选择、
-  图形列在窄栏下的横向滚动。
+- 已提交（2026-12-14，24 files）并 push（`2002733`）。真机验收待做（见 §3）。
+- P2 已落地（提交详情 / 提交内 diff / 右键复制 hash，见 §2.63）；仍未做：搜索与路径过滤、
+  `--all` 之外的 ref 选择、图形列在窄栏下的横向滚动。
 
 ### 2.60 文件 / diff 页签的横向滚动：长行不再被右侧面板裁掉（2026-12-14）
 

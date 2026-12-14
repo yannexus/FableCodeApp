@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fablecode.git.CommitDetail;
 import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -174,6 +175,137 @@ class GitGraphPaneTest {
       assertTrue(chips.contains("HEAD"), chips.toString());
       assertTrue(chips.contains("main"), chips.toString());
     });
+  }
+
+  /** Enter / 双击激活一条提交：面板的回调拿到那条提交，并记住返回时的行号。 */
+  @Test
+  void activatesCommitWithEnter() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(20));
+      settle(pane);
+      List<GitHistory.Commit> activated = new ArrayList<>();
+      pane.setOnActivate(activated::add);
+
+      pane.select(2);
+      assertTrue(pane.lines().handleKey(javafx.scene.input.KeyCode.ENTER));
+
+      assertEquals(1, activated.size());
+      // 列表最新在前：第 3 行对应 snapshot(20) 里的 index 17。
+      assertEquals(String.format("%040d", 17), activated.get(0).hash());
+    });
+  }
+
+  /** 详情态：整块替换列表，头部换成短 hash；正文、文件数、± 行数都填上。 */
+  @Test
+  void detailReplacesListAndShowsBodyAndFiles() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(20));
+      settle(pane);
+      GitHistory.Commit commit = commitOf(3);
+      assertTrue(pane.lines().activate(3), "激活第 4 行");
+
+      pane.showDetailLoading(commit);
+      settle(pane);
+      assertTrue(pane.detailVisible());
+      assertFalse(pane.listVisible(), "详情态里列表让位");
+      assertEquals(commit.shortHash(), pane.statusText());
+      assertEquals(commit.hash(), pane.currentHash());
+      assertEquals(commit.shortHash(), pane.detailView().hashText());
+      assertEquals(I18n.get(I18nKeys.UI_GIT_GRAPH_DETAIL_LOADING),
+          pane.detailView().noticeText(), "先出骨架再填内容");
+
+      pane.setDetail(new CommitDetail("subject line\n\nbody line",
+          List.of(new CommitDetail.FileChange("M", "app/src/Main.java", 12, 3),
+              new CommitDetail.FileChange("A", "docs/NEW.md", 40, 0)),
+          false, ""));
+      settle(pane);
+
+      assertEquals("", pane.detailView().noticeText());
+      assertEquals("subject line\n\nbody line", pane.detailView().bodyText());
+      assertTrue(pane.detailView().filesTitleText().contains("2"),
+          pane.detailView().filesTitleText());
+      assertEquals(2, pane.detailView().fileRowCount());
+      List<String> counts = new ArrayList<>();
+      for (Node node : pane.lookupAll(".fx-graph-detail-count")) {
+        if (node instanceof Label label) {
+          counts.add(label.getText());
+        }
+      }
+      assertTrue(counts.contains("+12"), counts.toString());
+      assertTrue(counts.contains("-3"), counts.toString());
+    });
+  }
+
+  /** 返回列表：恢复进入前的选中行与头部文案（提交数）。 */
+  @Test
+  void returnToListRestoresSelectionAndStatus() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(20));
+      settle(pane);
+      assertTrue(pane.lines().activate(7));
+
+      pane.showDetailLoading(commitOf(7));
+      pane.setDetail(new CommitDetail("body", List.of(), false, ""));
+      settle(pane);
+      assertTrue(pane.detailVisible());
+
+      pane.returnToList();
+      settle(pane);
+
+      assertFalse(pane.detailVisible());
+      assertTrue(pane.listVisible());
+      assertEquals(7, pane.selectedIndex(), "返回后仍停在那条提交");
+      assertTrue(pane.statusText().contains("20"), pane.statusText());
+    });
+  }
+
+  /** 详情里双击变更文件：回调拿到仓库内相对路径。 */
+  @Test
+  void fileRowOpensCommitDiff() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      List<String> opened = new ArrayList<>();
+      pane.setOnOpenFile(opened::add);
+      pane.lines().activate(0);
+      pane.showDetailLoading(commitOf(4));
+      pane.setDetail(new CommitDetail("body",
+          List.of(new CommitDetail.FileChange("M", "src/A.java", 1, 1)), false, ""));
+      settle(pane);
+
+      pane.detailView().openFile(0);
+
+      assertEquals(List.of("src/A.java"), opened);
+    });
+  }
+
+  /** 详情里的提示：成功但没有文件时说明「这次提交没有文件改动」。 */
+  @Test
+  void detailWithNoFilesShowsEmptyHint() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      pane.showDetailLoading(commitOf(0));
+      pane.setDetail(new CommitDetail("merge", List.of(), false, ""));
+      settle(pane);
+
+      assertEquals(0, pane.detailView().fileRowCount());
+      assertTrue(pane.detailView().filesTitleText().contains("0"),
+          pane.detailView().filesTitleText());
+    });
+  }
+
+  /** 造一条与 {@link #snapshot(int)} 同形的提交。 */
+  private static GitHistory.Commit commitOf(int index) {
+    String hash = String.format("%040d", index);
+    return new GitHistory.Commit(hash, hash.substring(0, 7),
+        index == 0 ? List.of() : List.of(String.format("%040d", index - 1)),
+        "author", 1_797_223_363L + index, List.of(), "commit " + index);
   }
 
   /** 造一段线性历史；最新一条带 HEAD 与 main。 */

@@ -228,6 +228,83 @@
     -fx-fill: -fx-fableui-window-background;
 }
 
+/* ---------- 提交详情（P2）：整块替换列表，全篇只有一条纵向滚动 ---------- */
+.fx-graph-detail-scroll,
+.fx-graph-detail-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fx-graph-detail-head {
+    -fx-alignment: center-left;
+}
+
+.fx-graph-detail-hash {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+/* 图标是描边图形：颜色走 stroke，不碰 fill。 */
+.fx-graph-detail-icon {
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-graph-detail-back:hover .fx-graph-detail-icon {
+    -fx-stroke: -fx-fableui-text-primary;
+}
+
+.fx-graph-detail-meta {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-graph-detail-body {
+    -fx-font-size: 12px;
+    -fx-line-spacing: 2;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-graph-detail-files-title {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-padding: 6 0 2 0;
+}
+
+.fx-graph-detail-file {
+    -fx-padding: 4 6 4 0;
+    -fx-background-radius: 3;
+}
+
+.fx-graph-detail-file:hover {
+    -fx-background-color: -fx-fableui-fill-row-hover;
+}
+
+.fx-graph-detail-file-name {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.fx-graph-detail-dir {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-graph-detail-count {
+    -fx-font-size: 10.5px;
+}
+
+.fx-graph-detail-added {
+    -fx-text-fill: -fx-fableui-text-success;
+}
+
+.fx-graph-detail-removed {
+    -fx-text-fill: -fx-fableui-color-danger;
+}
+
+.fx-graph-detail-empty {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
 .fx-diff-line-add .fx-diff-mark {
     -fx-fill: -fx-fableui-color-success;
 }

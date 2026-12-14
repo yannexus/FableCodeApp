@@ -1,5 +1,6 @@
 package com.fablecode.workspace;
 
+import com.fablecode.git.CommitDetail;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
@@ -158,6 +159,35 @@ public final class WorkspaceService {
             return GitHistory.Snapshot.noRepository();
         }
         return gitService.readHistory(root, limit);
+    }
+
+    /**
+     * 读取某次提交里单个文件的只读 diff。
+     *
+     * @param root 项目根目录
+     * @param hash 提交 hash
+     * @param path 文件相对路径（{@code /} 分隔）
+     * @return diff 结果；root 为空时返回空结果
+     */
+    public GitService.DiffResult readCommitDiff(Path root, String hash, String path) {
+        if (root == null) {
+            return new GitService.DiffResult("", false, false, "");
+        }
+        return gitService.readCommitDiff(root, hash, path);
+    }
+
+    /**
+     * 读取单条提交的详情（正文 + 变更文件）。
+     *
+     * @param root 项目根目录
+     * @param hash 提交 hash
+     * @return 详情；root 为空时返回失败结果
+     */
+    public CommitDetail readCommitDetail(Path root, String hash) {
+        if (root == null) {
+            return CommitDetail.failed("no workspace");
+        }
+        return gitService.readCommitDetail(root, hash);
     }
 
     /**

@@ -44,3 +44,5 @@ build/
 
 ### 运行期目录（开发时不带 -Dfablecode.home 会在仓库根生成）###
 /acp/
+### JavaFX 复现包的运行产物（编译 class / 日志 / 当前用例，跑一次就变）###
+/docs/javafx-repro/out/

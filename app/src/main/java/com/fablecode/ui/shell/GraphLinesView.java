@@ -4,6 +4,8 @@ import com.fablecode.git.CommitGraph;
 import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FileActions;
+import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -21,6 +23,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -89,6 +92,12 @@ final class GraphLinesView extends Pane {
   /** 选中变化回调（键盘导航与点击都走它）。 */
   private IntConsumer onSelect = index -> { };
 
+  /** 激活回调：双击或 Enter 打开提交详情。 */
+  private IntConsumer onActivate = index -> { };
+
+  /** 行右键菜单：与 Git 面板文件行共用 FPopover 外观。 */
+  private final FPopover rowMenu = new FPopover().group("git-graph-row");
+
   /**
    * 构造。
    *
@@ -115,6 +124,15 @@ final class GraphLinesView extends Pane {
    */
   void setOnSelect(IntConsumer value) {
     onSelect = value == null ? index -> { } : value;
+  }
+
+  /**
+   * 设置激活回调（双击 / Enter）。
+   *
+   * @param value 回调（参数是行号）
+   */
+  void setOnActivate(IntConsumer value) {
+    onActivate = value == null ? index -> { } : value;
   }
 
   /**
@@ -190,6 +208,11 @@ final class GraphLinesView extends Pane {
    * @return 是否消费了这个按键
    */
   boolean handleKey(KeyCode code) {
+    // Enter 只负责打开详情：它不移动选中，所以放在「有没有数据」之前也无所谓，但必须
+    // 先于下面的导航 switch，否则会被当成未知按键吞掉。
+    if (code == KeyCode.ENTER) {
+      return activate(selected);
+    }
     if (data.isEmpty()) {
       return false;
     }
@@ -209,6 +232,20 @@ final class GraphLinesView extends Pane {
     }
     select(Math.max(0, Math.min(data.size() - 1, target)));
     scrollTo(selected);
+    return true;
+  }
+
+  /**
+   * 激活某一行（双击 / Enter）：交给调用方读详情。
+   *
+   * @param index 行号
+   * @return 是否真的激活了（越界 / 没有选中时为 false）
+   */
+  boolean activate(int index) {
+    if (index < 0 || index >= data.size()) {
+      return false;
+    }
+    onActivate.accept(index);
     return true;
   }
 
@@ -326,11 +363,42 @@ final class GraphLinesView extends Pane {
     Tooltip.install(box, new Tooltip(commit.shortHash() + " · " + commit.author()
         + (commit.subject().isBlank() ? "" : " · " + commit.subject())));
     box.pseudoClassStateChanged(SELECTED, index == selected);
+    // 单击只选中，双击才打开详情：288px 宽的栏里「点一下就换视图」会让人来不及看清选中了哪条。
     box.setOnMouseClicked(event -> {
+      if (event.getButton() != MouseButton.PRIMARY) {
+        return;
+      }
       select(index);
       requestFocus();
+      if (event.getClickCount() >= 2) {
+        activate(index);
+      }
+    });
+    // 右键：点在未选中的行上时先切成选中，再弹「复制 hash」。
+    box.setOnContextMenuRequested(event -> {
+      select(index);
+      requestFocus();
+      showRowMenu(box, event.getScreenX(), event.getScreenY(), index);
+      event.consume();
     });
     return box;
+  }
+
+  /**
+   * 行右键菜单：复制完整 hash 到剪贴板。
+   *
+   * @param anchor  锚点行
+   * @param screenX 屏幕 x
+   * @param screenY 屏幕 y
+   * @param index   行号
+   */
+  private void showRowMenu(Node anchor, double screenX, double screenY, int index) {
+    GitHistory.Commit commit = data.get(index).commit();
+    rowMenu.clear();
+    rowMenu.addTitle(commit.shortHash());
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_COPY_HASH), null,
+        () -> FileActions.copy(commit.hash()));
+    rowMenu.showAt(anchor, screenX, screenY);
   }
 
   /** 参考胶囊：最多两个，其余折成 {@code +N}；胶囊是装饰，不参与点击与选中。 */

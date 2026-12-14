@@ -46,6 +46,7 @@ import com.fablecode.ui.shell.WorkbenchModel.Agent;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fablecode.git.CommitDetail;
 import com.fablecode.git.DiffText;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
@@ -1445,6 +1446,85 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 打开提交详情：先把头部切过去，正文与文件清单在后台读。
+   *
+   * <p>提交是不可变对象，所以这里没有「刷新后重读」的问题；但结果回到应用线程时仍要确认
+   * 面板还停在这条提交上——用户可能已经按 Esc 回列表、或切了工作区（DESIGN.md §12）。</p>
+   *
+   * @param commit 选中的提交
+   */
+  private void openCommitDetail(GitHistory.Commit commit) {
+    if (commit == null) {
+      return;
+    }
+    Path root = projectRoot;
+    graphPane.showDetailLoading(commit);
+    if (!preview.isBlank()) {
+      graphPane.setDetail(PreviewFixtures.commitDetail(commit));
+      return;
+    }
+    if (root == null) {
+      graphPane.setDetail(CommitDetail.failed("no workspace"));
+      return;
+    }
+    String hash = commit.hash();
+    fileReadExecutor.execute(() -> {
+      CommitDetail detail = workspaceService.readCommitDetail(root, hash);
+      Platform.runLater(() -> {
+        if (!closed && root.equals(projectRoot) && hash.equals(graphPane.currentHash())) {
+          graphPane.setDetail(detail);
+        }
+      });
+    });
+  }
+
+  /**
+   * 打开某个提交内单个文件的只读 diff 页签（{@code commit:<hash>:<path>}）。
+   *
+   * <p>提交内容不会变，所以这类页签不像工作区 diff 那样登记进 {@link #diffPanes} 等待重读；
+   * 同一个 hash + 路径只保留一个页签。</p>
+   *
+   * @param path 文件相对路径
+   */
+  private void openCommitDiffTab(String path) {
+    String hash = graphPane.currentHash();
+    if (path == null || path.isBlank() || hash.isBlank()) {
+      return;
+    }
+    String id = "commit:" + hash + ":" + path;
+    if (tabBar.item(id) != null) {
+      tabBar.select(id);
+      return;
+    }
+    DiffPane pane = new DiffPane();
+    pane.setKeyMatcher(KeyBindings.load()::matches);
+    pane.setEmptyMessage(I18n.get(I18nKeys.UI_GIT_COMMIT_DIFF_EMPTY));
+    panes.put(id, pane);
+    String shortHash = hash.length() > 7 ? hash.substring(0, 7) : hash;
+    FTabItem item = FTabItem.of(id,
+            I18n.get(I18nKeys.UI_GIT_COMMIT_DIFF_TAB, fileNameOf(path), shortHash),
+            FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+        .tooltip(path + " @ " + shortHash);
+    tabBar.addTab(item, true);
+    if (!preview.isBlank()) {
+      pane.setDiff(PreviewFixtures.diffPreview(path), false, false, "");
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    fileReadExecutor.execute(() -> {
+      GitService.DiffResult result = workspaceService.readCommitDiff(root, hash, path);
+      Platform.runLater(() -> {
+        if (!closed && root.equals(projectRoot) && panes.get(id) == pane) {
+          pane.setDiff(result.text(), result.binary(), result.truncated(), result.error());
+        }
+      });
+    });
+  }
+
+  /**
    * 重新读取一个 diff 页签的内容。
    *
    * @param path 文件相对路径
@@ -1786,6 +1866,9 @@ public final class Workbench extends StackPane {
     branchSwitcher.setOnBranchSelected(gitActions::requestBranchSwitch);
     gitPanel.setOnOpen(this::openFileTab);
     gitPanel.setOnOpenDiff(this::openDiffTab);
+    // 提交图：双击 / Enter 读提交详情；详情里双击文件打开该提交内的 diff 页签。
+    graphPane.setOnActivate(this::openCommitDetail);
+    graphPane.setOnOpenFile(this::openCommitDiffTab);
     // 文件行右键：回滚 / 删除未跟踪文件都是破坏性动作，先确认再执行。
     gitPanel.setOnRollback(gitActions::requestRollback);
     gitPanel.setOnDeleteUntracked(gitActions::requestDeleteUntracked);
@@ -2905,6 +2988,10 @@ public final class Workbench extends StackPane {
       gitPanel.setSnapshot(spec.git());
       if (spec.graph()) {
         showRightPanel(PANEL_GRAPH);
+        if (spec.graphDetail()) {
+          // 详情态：预览没有真实仓库，直接用第一条提交的 fixture 打开详情视图。
+          openCommitDetail(PreviewFixtures.gitHistory().commits().get(0));
+        }
       } else {
         rightPanel.setCollapsed(false);
         rightPanel.setContent(gitPanel);

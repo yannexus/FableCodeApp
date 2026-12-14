@@ -1257,6 +1257,28 @@ public final class I18nKeys {
     public static final String UI_GIT_GRAPH_COUNT_MORE = "ui.git.graph.count_more";
     /** 提交图：提交没有主题时的占位。 */
     public static final String UI_GIT_GRAPH_NO_SUBJECT = "ui.git.graph.no_subject";
+    /** 提交详情：返回提交列表。 */
+    public static final String UI_GIT_GRAPH_DETAIL_BACK = "ui.git.graph.detail.back";
+    /** 提交详情：正在读取。 */
+    public static final String UI_GIT_GRAPH_DETAIL_LOADING = "ui.git.graph.detail.loading";
+    /** 提交详情：读取失败（参数：git 错误）。 */
+    public static final String UI_GIT_GRAPH_DETAIL_FAILED = "ui.git.graph.detail.failed";
+    /** 提交详情：变更文件数（参数：数量）。 */
+    public static final String UI_GIT_GRAPH_DETAIL_FILES = "ui.git.graph.detail.files";
+    /** 提交详情：变更文件数达到上限（参数：数量）。 */
+    public static final String UI_GIT_GRAPH_DETAIL_FILES_MORE = "ui.git.graph.detail.files_more";
+    /** 提交详情：这次提交没有文件改动。 */
+    public static final String UI_GIT_GRAPH_DETAIL_NO_FILES = "ui.git.graph.detail.no_files";
+    /** 提交详情：提交没有正文时的占位。 */
+    public static final String UI_GIT_GRAPH_DETAIL_NO_BODY = "ui.git.graph.detail.no_body";
+    /** 提交详情：变更文件行的 tooltip。 */
+    public static final String UI_GIT_GRAPH_DETAIL_OPEN = "ui.git.graph.detail.open";
+    /** 提交图：右键复制完整 hash。 */
+    public static final String UI_GIT_GRAPH_COPY_HASH = "ui.git.graph.copy_hash";
+    /** 提交内 diff 页签标题（参数：文件名、短 hash）。 */
+    public static final String UI_GIT_COMMIT_DIFF_TAB = "ui.git.commit_diff.tab";
+    /** 提交内 diff 为空时的提示。 */
+    public static final String UI_GIT_COMMIT_DIFF_EMPTY = "ui.git.commit_diff.empty";
     /** Git 文件右键菜单：复制路径。 */
     public static final String UI_GIT_MENU_COPY_PATH = "ui.git.menu.copy_path";
     /** Git 文件右键菜单：标题——当前选中 N 个文件。 */

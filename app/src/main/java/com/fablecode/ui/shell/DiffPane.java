@@ -27,6 +27,9 @@ public final class DiffPane extends VBox {
     /** 空 / 二进制 / 超限 / 失败提示。 */
     private final Label notice = new Label();
 
+    /** 空 diff 的提示覆盖：提交内 diff 的「没有改动」与工作区 diff 不是一回事。 */
+    private String emptyMessage = "";
+
     /** 构造。 */
     public DiffPane() {
         getStyleClass().add("fx-diff-pane");
@@ -127,6 +130,15 @@ public final class DiffPane extends VBox {
     }
 
     /**
+     * 覆盖「没有可显示的改动」的提示文案。
+     *
+     * @param value 文案；空串表示用默认的工作区文案
+     */
+    public void setEmptyMessage(String value) {
+        emptyMessage = value == null ? "" : value;
+    }
+
+    /**
      * 把结果翻译成提示文案。
      *
      * @param text      diff 文本
@@ -135,7 +147,7 @@ public final class DiffPane extends VBox {
      * @param error     失败原因
      * @return 文案；正常内容时为空串
      */
-    private static String message(String text, boolean binary, boolean truncated, String error) {
+    private String message(String text, boolean binary, boolean truncated, String error) {
         if (error != null && !error.isEmpty()) {
             return I18n.get(I18nKeys.UI_GIT_DIFF_FAILED, error);
         }
@@ -143,7 +155,7 @@ public final class DiffPane extends VBox {
             return I18n.get(I18nKeys.UI_GIT_DIFF_BINARY);
         }
         if (text == null || text.isBlank()) {
-            return I18n.get(I18nKeys.UI_GIT_DIFF_EMPTY);
+            return emptyMessage.isEmpty() ? I18n.get(I18nKeys.UI_GIT_DIFF_EMPTY) : emptyMessage;
         }
         return truncated ? I18n.get(I18nKeys.UI_GIT_DIFF_TRUNCATED) : "";
     }

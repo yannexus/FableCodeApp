@@ -123,6 +123,8 @@
 .fx-agent-mono,
 .fx-diff-number,
 .fx-diff-mark,
+.fx-graph-detail-hash,
+.fx-graph-detail-count,
 .fx-branch-compare {
     -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
 }

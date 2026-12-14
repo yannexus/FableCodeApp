@@ -1,8 +1,10 @@
 package com.fablecode.ui.shell;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -10,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
@@ -54,6 +57,37 @@ class WorkbenchGitGraphTest {
       assertNotNull(root.lookup(".fx-git-panel"), "切回来必须恢复 Git 面板");
       assertNull(root.lookup(".fx-graph-pane"));
       assertNotNull(root.lookup(".fx-git-top"), "Git 头部的分支摘要要回位");
+    });
+  }
+
+  /** 预览的提交详情景：面板直接进详情态，双击变更文件能打开该提交的 diff 页签。 */
+  @Test
+  void previewDetailScenarioOpensCommitDiffTab() throws Exception {
+    fx(() -> {
+      Workbench workbench = new Workbench("git-graph-detail");
+      StackPane root = mount(workbench);
+      settle(root);
+
+      GitGraphPane graph = (GitGraphPane) root.lookup(".fx-graph-pane");
+      assertNotNull(graph);
+      assertTrue(graph.detailVisible(), "git-graph-detail 场景直接进详情");
+      Node detail = root.lookup(".fx-graph-detail");
+      assertNotNull(detail);
+      CommitDetailView view = graph.detailView();
+      assertEquals("9f3c1a2", view.hashText(), "第一条提交的短 hash");
+      assertEquals(7, view.fileRowCount());
+      assertFalse(view.bodyText().isEmpty());
+
+      view.openFile(0);
+      settle(root);
+
+      // 页签内容是只读 diff：预览分支直接喂 fixture，不用等后台线程。
+      Node diff = root.lookup(".fx-diff-pane");
+      assertNotNull(diff, "双击变更文件应打开提交内 diff 页签");
+      boolean labelled = root.lookupAll(".f-tab-label").stream()
+          .anyMatch(node -> node instanceof javafx.scene.control.Label label
+              && label.getText().contains("9f3c1a2"));
+      assertTrue(labelled, "新页签标题要带提交短 hash");
     });
   }
 

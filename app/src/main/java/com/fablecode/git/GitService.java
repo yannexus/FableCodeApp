@@ -36,8 +36,22 @@ public final class GitService {
     /** 历史读取超时秒数：{@code --all} 首次遍历在超大型仓库上也要给足时间。 */
     private static final long HISTORY_TIMEOUT_SECONDS = 10L;
 
+    /** 提交详情超时秒数：正文与文件清单各一条命令，大提交（上千文件）也要够。 */
+    private static final long DETAIL_TIMEOUT_SECONDS = 10L;
+
     /** diff 文本上限（字符数）：超出后按行截断，避免把整个大文件塞进节点。 */
     private static final int MAX_DIFF_CHARS = 400_000;
+
+    /** 详情里最多列出的变更文件数：巨型提交只给前 N 条并标记截断。 */
+    private static final int MAX_DETAIL_FILES = 400;
+
+    /**
+     * 提交引用白名单：4–40 位十六进制。
+     *
+     * <p>hash 会被拼进 argv，以 {@code -} 开头的「引用」能被 git 当成选项（如 {@code --output}），
+     * 所以这里先做形态校验，非法一律不执行命令。</p>
+     */
+    private static final Pattern REVISION = Pattern.compile("[0-9a-fA-F]{4,40}");
 
     /** 上游计数段，如 {@code [ahead 1, behind 2]}。 */
     private static final Pattern TRACKING = Pattern.compile("\\[([^\\]]*)]");
@@ -104,6 +118,41 @@ public final class GitService {
         if (result.error() != null) {
             return new DiffResult("", false, false, result.error());
         }
+        return toDiffResult(result);
+    }
+
+    /**
+     * 读取某次提交里单个文件的 diff（页签 {@code commit:<hash>:<path>} 的数据源）。
+     *
+     * <p>提交是不可变对象，因此这条结果不需要随工作区刷新重读；根提交也由 {@code git show}
+     * 正常给出「全部新增」，不需要像工作区 diff 那样降级。</p>
+     *
+     * @param directory 工作目录
+     * @param hash      提交 hash（4–40 位十六进制）
+     * @param path      文件相对路径（{@code /} 分隔）
+     * @return diff 结果；参数非法时返回空结果
+     */
+    public DiffResult readCommitDiff(Path directory, String hash, String path) {
+        if (directory == null || !isRevision(hash) || path == null || path.isBlank()) {
+            return new DiffResult("", false, false, "");
+        }
+        String relative = path.replace('\\', '/');
+        CommandResult result = readCommand(directory, DIFF_TIMEOUT_SECONDS,
+                "git", "-c", "core.quotePath=false", "show", "--no-color", "--no-ext-diff",
+                "--unified=3", "--format=", hash, "--", relative);
+        if (result.error() != null) {
+            return new DiffResult("", false, false, result.error());
+        }
+        return toDiffResult(result);
+    }
+
+    /**
+     * 把 diff 命令输出折成结果：识别二进制、超长截断到行边界。
+     *
+     * @param result 命令结果（成功）
+     * @return diff 结果
+     */
+    private static DiffResult toDiffResult(CommandResult result) {
         String text = result.output();
         boolean binary = text.contains("Binary files ") && text.contains(" differ");
         boolean truncated = text.length() > MAX_DIFF_CHARS;
@@ -112,6 +161,120 @@ public final class GitService {
             text = text.substring(0, cut > 0 ? cut : MAX_DIFF_CHARS);
         }
         return new DiffResult(text, binary, truncated, "");
+    }
+
+    /**
+     * 读取单条提交的详情：完整正文 + 变更文件（状态与增删行数）。
+     *
+     * <p>正文与文件清单分两条命令读：{@code --name-status} 与 {@code --numstat} 同时给时
+     * git 只输出前者（后写的选项覆盖前一个），所以必须分开跑，再按输出顺序逐条对齐。
+     * 合并提交不带 {@code -m}，文件清单为空——这正是「这次合并自身没有改动」的语义。</p>
+     *
+     * @param directory 工作目录
+     * @param hash      提交 hash（4–40 位十六进制）
+     * @return 详情；失败时 {@link CommitDetail#error()} 非空
+     */
+    public CommitDetail readCommitDetail(Path directory, String hash) {
+        if (directory == null || !Files.isDirectory(directory) || !isRevision(hash)) {
+            return CommitDetail.failed("invalid commit reference");
+        }
+        CommandResult body = readCommand(directory, DETAIL_TIMEOUT_SECONDS,
+                "git", "-c", "core.quotePath=false", "show", "-s", "--format=%B", hash);
+        if (body.error() != null) {
+            return CommitDetail.failed(body.error());
+        }
+        CommandResult names = readCommand(directory, DETAIL_TIMEOUT_SECONDS,
+                "git", "-c", "core.quotePath=false", "show", "--no-color", "--no-ext-diff",
+                "--format=", "--name-status", "-M", hash);
+        if (names.error() != null) {
+            return CommitDetail.failed(names.error());
+        }
+        CommandResult stats = readCommand(directory, DETAIL_TIMEOUT_SECONDS,
+                "git", "-c", "core.quotePath=false", "show", "--no-color", "--no-ext-diff",
+                "--format=", "--numstat", "-M", hash);
+        List<CommitDetail.FileChange> files = parseFileChanges(names.output(),
+                stats.error() == null ? stats.output() : "");
+        boolean truncated = files.size() > MAX_DETAIL_FILES;
+        if (truncated) {
+            files = files.subList(0, MAX_DETAIL_FILES);
+        }
+        return new CommitDetail(body.output(), files, truncated, "");
+    }
+
+    /**
+     * 解析 {@code --name-status} 与 {@code --numstat} 两段输出并按顺序对齐（包内可见，便于单测）。
+     *
+     * <p>两段输出的条目顺序一致，所以按下标对齐而不是按路径匹配：重命名在 numstat 里是
+     * {@code old => new} 或 {@code {a => b}} 形态，与 name-status 的三字段行拼不出同一个键。</p>
+     *
+     * @param nameStatus {@code --name-status} 输出
+     * @param numStat    {@code --numstat} 输出；空串表示没有计数
+     * @return 变更文件
+     */
+    static List<CommitDetail.FileChange> parseFileChanges(String nameStatus, String numStat) {
+        List<int[]> counts = new ArrayList<>();
+        if (numStat != null) {
+            for (String line : numStat.split("\\R")) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                String[] fields = line.split("\t", 3);
+                if (fields.length < 3) {
+                    continue;
+                }
+                counts.add(new int[] {parseCount(fields[0]), parseCount(fields[1])});
+            }
+        }
+        List<CommitDetail.FileChange> files = new ArrayList<>();
+        if (nameStatus == null) {
+            return files;
+        }
+        int index = 0;
+        for (String line : nameStatus.split("\\R")) {
+            if (line.isBlank()) {
+                continue;
+            }
+            String[] fields = line.split("\t");
+            if (fields.length < 2) {
+                continue;
+            }
+            // 重命名 / 复制是「状态 + 旧路径 + 新路径」，展示用最后一段（新路径）。
+            String status = fields[0];
+            String path = fields[fields.length - 1];
+            int additions = -1;
+            int deletions = -1;
+            if (index < counts.size()) {
+                additions = counts.get(index)[0];
+                deletions = counts.get(index)[1];
+            }
+            files.add(new CommitDetail.FileChange(status, path, additions, deletions));
+            index++;
+        }
+        return files;
+    }
+
+    /**
+     * 解析 numstat 的行数；二进制文件是 {@code -}，按 -1 处理。
+     *
+     * @param value 字段原文
+     * @return 行数；无法解析时为 -1
+     */
+    private static int parseCount(String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * hash 形态是否合法（4–40 位十六进制）。
+     *
+     * @param hash 提交 hash
+     * @return true 表示可以安全地拼进 git 命令
+     */
+    static boolean isRevision(String hash) {
+        return hash != null && REVISION.matcher(hash).matches();
     }
 
     /**

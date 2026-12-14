@@ -6,6 +6,29 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — JavaFX 崩溃：独立复现包（Oracle 索要）
+
+- [x] 机制核准（并纠正过一版错误说法）：`PrismFontFactory.createFont` 恒传 `wantComp=true`，复合字体是常态 → `renderShape` 在 CJK / emoji / 控制符出现时反复进入，**进不进去不是差别**；真正的条件是内部某个 run `glyphCount > 0` 且 `glyphOffsets == NULL`。
+- [x] 产出 `docs/javafx-repro/`：`Repro.java`（按 `FStatusRow.detail(String)` 原样搭节点 + CSS 字体 + `prefHeight` 查询；`--matrix` / `--session` / `--file`，渲染前落 `current-case.txt` + `repro.log`，`--start` 二分）、`run-repro.ps1`（定位 JDK 与 JavaFX jar、编译、退出码非 0 打印最后用例）、`README.md`、`oracle-reply.md`（英文回信草稿）。
+- [x] 本机验证：矩阵 110 例 + 真实会话 2776 条唯一字符串全部通过、无崩溃（JDK 25.0.4.1 / JavaFX 27.0.1）。
+- [ ] 到崩溃那台机器（i5-13600KF / Win11 26100 / JDK 25 GA）跑 `run-repro.ps1`，抓出肇事字符串，补进 bug 报告。
+- [ ] 可选：给 `javafx_font.dll` 打 NULL 判空补丁，用同一语料验证崩溃消失。
+
+## 2026-12-14 — Git 提交图 P2（提交详情 + 提交内 diff）
+
+- [x] 形态：面板改两态（不分栏）——双击 / Enter 进 `CommitDetailView`（整块替换列表），返回 / Esc 回列表并恢复原选中行与提交数摘要；刷新一律回列表。
+- [x] 数据：`GitService.readCommitDetail` = `show -s --format=%B` + `show --format= --name-status -M` + `show --format= --numstat -M`；`--name-status` 与 `--numstat` 不能合并（后者被覆盖），分两次跑再按下标对齐；重命名取新路径、二进制按 -1、文件数上限 400。
+- [x] 安全：hash 过 `[0-9a-fA-F]{4,40}` 白名单再进 argv。
+- [x] 提交内 diff：`readCommitDiff` 跑 `show --format= <hash> -- <path>`，复用二进制 / 40 万字符截断（`toDiffResult`）。
+- [x] 页签：`commit:<hash>:<path>`，标题「文件名 · 短hash」；不登记 `diffPanes`（提交不可变）；`DiffPane.setEmptyMessage` 换掉「工作区没有改动」。
+- [x] 交互：行右键「Copy full hash」、详情头部复制按钮 + 全 hash tooltip、变更文件行双击开 diff、0 行数不显示。
+- [x] 样式：`pages/file.css` 的 `.fx-graph-detail-*`（状态字母复用 `.fx-git-status-*`）；hash / 计数进 `typography.css` 等宽栈。
+- [x] 测试：`CommitDetailTest` 8、`GitGraphPaneTest` +5、`WorkbenchGitGraphTest` +1；全量 fableui 121 + app 740 = 861 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
+- [x] 预览：`git-graph-detail` 场景 + `PreviewFixtures.commitDetail`；`target\smoke\git-graph-detail.png`。
+- [x] 已提交（2026-12-14，与 §2.62 复现包同一提交）并 push。
+- [ ] 真机验收（P2）：提交正文多行 / 超长主题折行、240 与 400 两档宽度、重命名与二进制行、`commit:` diff 页签与 Esc 返回。
+- [ ] P3：搜索与路径过滤、`--all` 之外的 ref 选择、图形列横向滚动、详情里文件级键盘导航。
+
 ## 2026-12-14 — Git 提交图 P1（右栏独立面板）
 
 - [x] 落点：右活动栏第二项（`Commit history`），与 Git 变更面板同级切换（`Workbench.showRightPanel` + `syncRightBarSelection`）；同一项再点收起，点另一项换内容。中途否决「中心页签」方案。
@@ -18,9 +41,9 @@
 - [x] 测试：`GitHistoryTest` 7、`CommitGraphTest` 9、`GitGraphPaneTest` 8、`WorkbenchGitGraphTest` 1；全量 fableui 121 + app 726 = 847 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
 - [x] 预览：`PreviewFixtures.gitHistory()` + `PreviewScene.graph` + `Workbench` 的 `git-graph` 场景 + `preview-ui.ps1` 白名单；`target\smoke\git-graph.png`（13 条提交 / 3 泳道 / 4 次合并）。
 - [x] 顺手修：`scripts/_jvm-quiet.ps1` 的 `java -version` 探测与 `preview-ui.ps1` 的 mvn / java 调用在 `Stop` 语义下把 stderr 当终止错误（探测恒失败、脚本不出图），改局部 `Continue`。
-- [x] 已提交（2026-12-14，24 files），尚未 push。
+- [x] 已提交（2026-12-14，24 files）并 push（`2002733`，与 `origin/master` 同步）。
 - [ ] 真机验收：多分支仓库泳道连贯性、右栏 240 / 288 / 400 三档宽度、刷新与切工作区时机、浅色主题与 125% / 150% 缩放。
-- [ ] P2（待确认）：提交详情 / diff、右键复制 hash、搜索与路径过滤、ref 选择。
+- [x] P2（待确认）已落地：提交详情 / 提交内 diff / 右键复制 hash（见上节）；搜索与路径过滤、ref 选择留到 P3。
 
 ## 2026-12-14 — 文件 / diff 页签横向滚动
 
