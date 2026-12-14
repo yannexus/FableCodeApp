@@ -89,6 +89,28 @@ class WorkspacePanelTest {
         });
     }
 
+    /** 收起上级后，挂在里面的展开态保留但不参与「全折叠」判断：按钮应回到禁用。 */
+    @Test
+    void allCollapsedIgnoresHiddenExpansion() throws Exception {
+        fx(() -> {
+            WorkspacePanelView view = new WorkspacePanelView();
+            view.setWorkspace(List.of(
+                new String[] {"src/main/A.java", ""},
+                new String[] {"src/main/B.java", ""},
+                new String[] {"docs/README.md", ""}), List.of("empty"),
+                List.of("src", "src/main"), "src/main/A.java");
+            assertFalse(view.tree().allCollapsed(), "src / src/main 都展开时应可折叠");
+
+            // 只收上级：src/main 仍在展开集合里，但一行都画不出来。
+            view.tree().expanded("src", false);
+            assertEquals(3, view.tree().visibleRowCount(), "收掉 src 后只剩顶层目录可见");
+            assertTrue(view.tree().allCollapsed(), "画面上已全折叠，不应再算作有展开目录");
+
+            view.tree().expanded("src", true);
+            assertFalse(view.tree().allCollapsed(), "重新展开 src 后 src/main 的展开态应复原");
+        });
+    }
+
     /** 同一 glyph 的多行共享一张位图，且位图里有可见像素。 */
     @Test
     void rowsShareCachedIconImages() throws Exception {

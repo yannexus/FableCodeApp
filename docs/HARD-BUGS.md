@@ -1,5 +1,16 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-103 被窗口挤掉的右栏再也不回来（离屏预览三个 Git 场景全部出不了图）
+
+- **类型**：布局预算、面板自动收起、离屏截图的可视尺寸。
+- **现象**：`preview-ui.ps1 -Scenario git|git-clean|git-norepo` 出的图里没有 Git 面板，只有 44px 活动栏；排查时在 `clampPanelWidths` 里加临时日志，首帧就打印 `collapse right available=960.0 left=220.0 right=240.0 floor=552.0`。用户侧同一条代码路径：窗口在启动 / 拖窄时短暂低于预算，右栏被自动收起，宽度回来后保持收起，重启也复现「上次开着 Git 面板，这次没了」。
+- **排查**：`clampPanelWidths()` 只有「收起」没有「恢复」，`setCollapsed(true)` 是一次性动作；同时 `availableWidth()` 优先取 `Scene` 宽度，而离屏截图是 `region.resize(1440)` 直接铺根节点、窗口从不上屏，`Scene` 永远停在构造时的 960，所以每次夹取都按 960 算预算（日志里 `root=1440.0 ... scene=960.0`）。
+- **根因**：①自动收起没有记忆，无法与用户手动收起区分；②可用宽取错了源，离屏 / 无窗口场景拿的是过期场景宽。
+- **解法**：`rightAutoCollapsed` 记录「只是被挤掉」，取消条件由用户手动开合（活动栏 / 状态栏 Git 按钮 / `applyLayout` 恢复布局 / 预览 fixture）负责清除；`clampPanelWidthsOnce()` 在预算重新够用时按 `rightWidthBeforeSqueeze` 还原宽度再展开，并用 `clampingPanels` 挡掉 `setCollapsed` 的监听重入。`availableWidth()` 改为「窗口 `isShowing()` 才取场景宽度，否则取自身宽度」。
+- **验证**：`WorkbenchNarrowWindowTest.rightPanelComesBackWhenWindowWidensAgain`（944 收起 → 1440 自动恢复；用户手动收起后 944 → 1440 仍保持收起）、`WorkspacePanelTest.allCollapsedIgnoresHiddenExpansion`；全量 107 + 677 通过。
+- **附带修复**：同一轮修「折叠全部」按钮长期亮着——`FFileTree.allCollapsed()` 原来只判断 `expandedSet.isEmpty()`，而收起上级目录时下级会保留展开态（再次展开即复原），明明一行都画不出来却仍算「有展开目录」。改为只统计**画面上可见**的展开目录（自身与所有上级都展开），空目录不算。
+- **副产物**：`availableWidth()` 修正后，离屏截图不再按 960 夹面板，`git` 场景终于出得了 Git 面板（分支名被挤成 `featur...` 属 §8.1 的既定让位规则，完整名在 tooltip）。
+
 ## HB-102 会话底部活动行在内容变化时闪动：窗口重建把活动行摘下重挂
 
 - **类型**：节点生命周期、`FTextShimmer`、长会话窗口化。

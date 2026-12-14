@@ -145,6 +145,19 @@ class WorkbenchActivityBarTest {
                 .orElseThrow(() -> new AssertionError("preview tree has no expandable directory"));
             tree.expanded(dir.path(), true);
             assertFalse(fold.isDisable(), "expanding a directory must re-enable collapse button");
+
+            // 展开下级再接起上级：下级仍记着展开态，但一行都画不出来 —— 按钮必须回到禁用。
+            FFileTree.Item child = dir.children().stream()
+                .filter(FFileTree.Item::isDirectory)
+                .filter(item -> !item.children().isEmpty())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("preview tree has no nested directory"));
+            tree.expanded(child.path(), true);
+            tree.expanded(dir.path(), false);
+            assertTrue(tree.allCollapsed(), "收掉上级后画面上应没有展开目录");
+            assertTrue(fold.isDisable(), "藏起来的展开态不应让折叠按钮保持可用");
+            tree.expanded(dir.path(), true);
+            assertFalse(fold.isDisable(), "重新展开上级即恢复可用");
         });
     }
 

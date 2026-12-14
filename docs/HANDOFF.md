@@ -26,7 +26,9 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（HEAD `e29a1de`）：**fableui 107 + app 675（合计 782 项）/
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，HEAD `c1270a4` 之上含 §2.55）：**fableui 107 + app 677
+  （合计 784 项）/ 0 失败 / 0 错误 / 5 跳过**；同日把 5 个 `FABLECODE_LIVE_*` 打开跑 `OpenCodeAcpLiveTest`：
+  **6/6 通过 / 54.2s**（`Skipped` 归零，覆盖 ACP 握手 + 模式切换、PONG 往返、权限审批、session/cancel、E2E 读文件、question/elicitation 应答）。此前同一 HEAD 全量：**fableui 107 + app 675（合计 782 项）/
   0 失败 / 0 错误 / 5 跳过**。此前 2026-12-10 全量 `mvn -o -pl app -am test`：**fableui 104 + app 651（合计 755 项）/
   0 失败 / 0 错误 / 5 跳过**（§2.43 后 `ScrollTraceTest` 恢复通过，滚动相关 40 项全绿）。
   2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 640（合计 744 项）/
@@ -62,7 +64,17 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-13）
+## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.55 被挤掉的右栏自动回来 + 「折叠全部」按钮状态（HB-103，2026-12-14）
+
+- 右栏：`clampPanelWidths` 原来只收不放。新增 `rightAutoCollapsed` / `rightWidthBeforeSqueeze`：因预算不足被自动收起时记标记与宽度，可用宽回到预算内就还原宽度并展开；用户经活动栏、状态栏 Git 按钮、`applyLayout` 恢复布局或预览 fixture 手动开合，都会清掉标记，窗口再变宽也不替他改。`clampingPanels` 挡住 `setCollapsed` 的监听重入。
+- 可用宽：`availableWidth()` 改为「窗口 `isShowing()` 才取场景宽度，否则取自身宽度」。离屏截图是 `region.resize()` 铺根节点、窗口不上屏，`Scene` 永远停在 960，此前所有离屏图的面板预算都按 960 算（Git 面板因此永远被收起）。
+- 文件树：`FFileTree.allCollapsed()` 从「`expandedSet.isEmpty()`」改为「画面上没有可见的展开目录」。收起上级时下级保留的展开态（再次展开会复原）不再让「折叠全部」按钮亮着却点不动。
+- 测试：`WorkbenchNarrowWindowTest.rightPanelComesBackWhenWindowWidensAgain`、`WorkspacePanelTest.allCollapsedIgnoresHiddenExpansion`；全量 **fableui 107 + app 677（合计 784）/ 0 失败 / 0 错误 / 5 跳过**。
+- 验收：`git` 场景重新出图，Git 面板（分支摘要 + 6 工具 + Staged/Unstaged/Untracked + 提交区）完整可见；`standard` / `standard-narrow` 重出图无回归。
+- Live 真机（2026-12-14，本轮补验）：Magpie 网关在线后把 5 个 `FABLECODE_LIVE_*` 全开跑 `-Dtest=OpenCodeAcpLiveTest`，**6/6 通过 / 54.2s**（握手 2.7s、PONG 5.4s、权限 9.1s、取消 5.8s、E2E 16.0s、question 15.1s），日志 `app/target/test-logs/acp-live/`。**前提：`magpie tray` 在跑（127.0.0.1:3425）**，网关没起时这 5 项会全部以 `ECONNREFUSED: Unable to connect` 失败，属环境问题不是产品缺陷（本轮先踩过一次）。
+- 未提交（等待用户确认）。
 
 ### 2.54 输入器斜杠命令建议（ACP available_commands_update）（2026-12-13）
 

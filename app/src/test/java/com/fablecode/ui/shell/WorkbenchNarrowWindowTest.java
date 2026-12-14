@@ -166,6 +166,57 @@ class WorkbenchNarrowWindowTest {
         }
     }
 
+    /**
+     * 被窗口挤掉的右栏在宽度回来后自动回来；用户手动收起的不回弹（HB-103）。
+     *
+     * <p>历史缺陷：{@code clampPanelWidths} 只收不放，窗口从窄变宽后右栏永久消失；
+     * 离屏预览首帧场景宽 960 就命中过一次，三个 Git 场景全部出不了图。</p>
+     */
+    @Test
+    void rightPanelComesBackWhenWindowWidensAgain() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            Workbench workbench = new Workbench("no-project");
+            BorderPane root = new BorderPane();
+            root.setCenter(workbench);
+            Scene scene = new Scene(root, 944, 624);
+            root.applyCss();
+            root.layout();
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            // 模拟「上次退出时右栏是开着的」：窄窗口下先让它挤掉
+            right.setCollapsed(false);
+            root.applyCss();
+            root.layout();
+            assertTrue(right.isCollapsed(), "944 下右栏应先让位");
+
+            scene = resize(scene, root, 1440, 900);
+            assertFalse(right.isCollapsed(), "宽度回来后，被挤掉的右栏应自动恢复");
+
+            // 用户手动收起：变窄再变宽也不应替他打开
+            FActivityBar rightBar = (FActivityBar) workbench.lookup(".f-activity-bar-right");
+            rightBar.item("git").fire();
+            root.applyCss();
+            root.layout();
+            assertTrue(right.isCollapsed(), "活动栏点击应能收起右栏");
+            scene = resize(scene, root, 944, 624);
+            scene = resize(scene, root, 1440, 900);
+            assertTrue(right.isCollapsed(), "用户收起的右栏不应被自动打开");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(20, TimeUnit.SECONDS);
+    }
+
+    /** 换一个指定宽度的场景（同一 root 不能同时挂在两个 Scene 上）。 */
+    private static Scene resize(Scene old, BorderPane root, double width, double height) {
+        old.setRoot(new javafx.scene.layout.StackPane());
+        Scene scene = new Scene(root, width, height);
+        root.applyCss();
+        root.layout();
+        root.applyCss();
+        root.layout();
+        return scene;
+    }
+
     @Test
     void rightPanelYieldsAtMinimumWindowWidth() throws Exception {
         FutureTask<Void> task = new FutureTask<>(() -> {

@@ -1034,12 +1034,30 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 是否所有有子节点的目录都已收起。
+   * 是否所有有子节点的目录都已收起（只看看得见的行）。
    *
-   * @return true 表示没有仍处于展开状态且带子节点的目录
+   * <p>收起某个上级目录时，下级的展开态会被保留以便再次展开时复原；那些挂在收起目录里、
+   * 当前一行都画不出来的展开项不算「展开」——否则树看上去已经全折叠，工具条按钮却仍可用。</p>
+   *
+   * @return true 表示画面上没有仍处于展开状态且带子节点的目录
    */
   public boolean allCollapsed() {
-    return expandedSet.isEmpty();
+    for (Item item : expandedSet) {
+      if (item.hasChildren() && isVisibleRow(item)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 节点当前是否会画成一行：它和它所有上级目录都处于展开状态。 */
+  private static boolean isVisibleRow(Item item) {
+    for (Item parent = item.parent; parent != null; parent = parent.parent) {
+      if (!parent.expanded || !parent.hasChildren()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

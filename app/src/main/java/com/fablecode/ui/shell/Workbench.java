@@ -238,6 +238,19 @@ public final class Workbench extends StackPane {
   /** 工作区面板头：折叠 / 展开全部按钮；图标与提示随文件树状态变化。 */
   private FButton treeFoldButton;
 
+  /**
+   * 右栏是否只是「被窗口挤掉」：窗口变窄时自动收起，宽度回来后自动恢复。
+   *
+   * <p>用户手动收起 / 展开（活动栏、状态栏按钮、恢复布局）会清掉这个标记，不会被回弹。</p>
+   */
+  private boolean rightAutoCollapsed;
+
+  /** 正在夹取面板宽度：避免 setCollapsed 触发的监听重入（收起 / 恢复都走这里）。 */
+  private boolean clampingPanels;
+
+  /** 右栏被挤掉之前的宽度；恢复时连宽度一起还原，不让面板越挤越窄。 */
+  private double rightWidthBeforeSqueeze;
+
   /** 会话列表。 */
   private final SessionsPanelView sessionsView = new SessionsPanelView();
 
@@ -681,13 +694,42 @@ public final class Workbench extends StackPane {
 
   /**
    * 把两侧面板宽度夹回动态上限（窗口变窄 / 另一侧展开后调用）。
+   *
+   * <p>右栏因预算不足被自动收起时记 {@link #rightAutoCollapsed}，窗口重新够宽会自己回来；
+   * 用户手动收起的右栏不会被这条规则打开。</p>
    */
   private void clampPanelWidths() {
+    if (clampingPanels) {
+      return;
+    }
+    clampingPanels = true;
+    try {
+      clampPanelWidthsOnce();
+    } finally {
+      clampingPanels = false;
+    }
+  }
+
+  /** {@link #clampPanelWidths} 的实际夹取；收起 / 恢复都会经由 {@code setCollapsed} 重新进监听，靠外层布尔挡掉。 */
+  private void clampPanelWidthsOnce() {
     // 用场景宽度（= 窗口内容区）做预算：溢出时 root.getWidth() 已经被撑到最小布局宽，
     // 拿它当预算永远算不出「超了」，面板就不会收缩（2026-12-08 会话系统按钮被裁掉）。
     double available = availableWidth();
     if (available < 200) {
       return;
+    }
+    // 空间重新够放「自动收起的右栏」时先恢复：宽度按挤掉之前的那一档算，不是收起后的 0。
+    if (rightAutoCollapsed) {
+      double target = rightWidthBeforeSqueeze > 0 ? rightWidthBeforeSqueeze : rightPanel.panelWidth();
+      target = Math.min(target, maxPanelWidth(rightPanel));
+      if (88 + panelWidth(leftPanel) + target + CENTER_FLOOR <= available + 0.5) {
+        rightAutoCollapsed = false;
+        rightPanel.setPanelWidth(target);
+        rightPanel.setCollapsed(false);
+      }
+    }
+    if (!rightPanel.isCollapsed()) {
+      rightWidthBeforeSqueeze = rightPanel.panelWidth();
     }
     // 预算顺序按原型 §3.2：先让右侧、再让左侧；面板宽度一变就重新夹取。
     if (!rightPanel.isCollapsed()) {
@@ -712,6 +754,7 @@ public final class Workbench extends StackPane {
     }
     if (!rightPanel.isCollapsed()
         && 88 + panelWidth(leftPanel) + panelWidth(rightPanel) + CENTER_FLOOR > available + 0.5) {
+      rightAutoCollapsed = true;
       rightPanel.setCollapsed(true);
     }
   }
@@ -721,13 +764,23 @@ public final class Workbench extends StackPane {
     return panel.isCollapsed() ? 0 : panel.panelWidth();
   }
 
-  /** 当前可用宽度：优先取场景宽度，窗口还没成型时退回自身宽度。 */
+  /**
+   * 当前可用宽度：窗口真的上屏后取场景宽度，其余情况取自身宽度。
+   *
+   * <p>必须取场景宽度的情况：窗口溢出时场景根会被撑到最小布局宽，拿自身宽度当预算算不出「超了」
+   * （2026-12-08 系统按钮被裁掉）。反过来，离屏截图里窗口从不上屏（{@code isShowing()==false}），
+   * 场景停在构造时的默认 960，只有被显式 resize 的自身宽度才是真实可用宽；单测同样没有窗口。</p>
+   */
   private double availableWidth() {
     javafx.scene.Scene scene = getScene();
-    if (scene != null && scene.getWidth() > 0) {
+    if (scene != null && scene.getWindow() != null && scene.getWindow().isShowing()
+        && scene.getWidth() > 0) {
       return scene.getWidth();
     }
-    return getWidth();
+    if (getWidth() > 0) {
+      return getWidth();
+    }
+    return scene == null ? 0 : scene.getWidth();
   }
 
   /**
@@ -1631,6 +1684,8 @@ public final class Workbench extends StackPane {
       if (syncingRightBar || id == null) {
         return;
       }
+      // 用户手动开合：意图优先，取消「被挤掉」标记，窗口变宽后不再替他打开 / 关闭。
+      rightAutoCollapsed = false;
       rightPanel.setCollapsed(!rightPanel.isCollapsed());
     });
     // 右侧图标是「面板开关」而不是「当前页签」：面板收起时必须同步清空高亮，
@@ -2011,7 +2066,10 @@ public final class Workbench extends StackPane {
     statusDrawer = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_DRAWER),
         () -> setDrawerOpen(drawer.isCollapsed()));
     statusGit = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
-        () -> rightPanel.setCollapsed(!rightPanel.isCollapsed()));
+        () -> {
+          rightAutoCollapsed = false;
+          rightPanel.setCollapsed(!rightPanel.isCollapsed());
+        });
 
     drawer.collapsedProperty().addListener((obs, oldValue, collapsed) ->
         setOn(statusDrawer, !collapsed));
@@ -2309,6 +2367,8 @@ public final class Workbench extends StackPane {
     leftPanel.setPanelWidth(layout.leftWidth());
     rightPanel.setPanelWidth(layout.rightWidth());
     leftPanel.setCollapsed(layout.leftCollapsed());
+    // 恢复的是用户上次的选择：先清掉「被挤掉」标记，窗口变宽时不要擅自改回。
+    rightAutoCollapsed = false;
     rightPanel.setCollapsed(layout.rightCollapsed());
     drawer.setDrawerHeight(layout.drawerHeight(), maxDrawerHeight());
 
@@ -2706,6 +2766,7 @@ public final class Workbench extends StackPane {
     }
 
     if (spec.right()) {
+      rightAutoCollapsed = false;
       rightPanel.setCollapsed(false);
       gitPanel.setSnapshot(spec.git());
       rightPanel.setContent(gitPanel);
