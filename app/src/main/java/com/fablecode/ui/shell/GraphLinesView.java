@@ -7,6 +7,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FileActions;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextSelection;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -33,6 +34,8 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.CubicCurve;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Shape;
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 /**
  * 提交图的虚拟化列表：固定行高，只保留视口附近的行。
@@ -41,19 +44,27 @@ import javafx.scene.shape.Shape;
  * 右侧是主题 + 参考胶囊 / 日期。图形按 {@link CommitGraph.Row} 的线段画，行与行之间只靠
  * 「上一行底部 = 下一行顶部」对齐，因此每行都是自包含的。</p>
  *
- * <p>面板最窄 240、最宽 400：行内容按两行排（主题在上、胶囊与日期在下），窄栏里也不挤掉分支名；
- * 作者与完整 hash 进 tooltip。图形是装饰，线段与节点不参与鼠标命中。</p>
+ * <p>行内容分三块：左泳道图、中间两行文字（主题 / 参考胶囊）、右侧独立的时间列。时间列垂直居中、
+ * 宽 34 起，格式为「本年 MM-dd / 跨年 yy-MM-dd」，完整时间进 tooltip——它不再和胶囊抢第二行的宽度。
+ * 列表不做横向滚动：时间列一旦钉在右边，横滚就会让主题从时间列底下穿过（互相压字），
+ * 所以超宽主题按省略号收尾、全文在行 tooltip 里；需要看完整路径的提交详情才用横向滚动。</p>
  */
 final class GraphLinesView extends Pane {
 
-  /** 行高：两行文字（12.5 + 10.5）加行距，取 34。 */
-  static final double ROW_HEIGHT = 34;
+  /** 行高：两行文字（13 + 11）加行距与上下留白。 */
+  static final double ROW_HEIGHT = 38;
 
   /** 单根泳道宽度。 */
   static final double LANE_WIDTH = 12;
 
   /** 图形列左右留白（节点半径 + 描边不贴边）。 */
-  static final double LANE_PAD = 10;
+  static final double LANE_PAD = 12;
+
+  /** 图形列与文字之间的间距。 */
+  private static final double GRAPH_GAP = 10;
+
+  /** 行右侧留白。 */
+  private static final double RIGHT_PAD = 12;
 
   /** 视口上下各多渲染几行，快速滚动时不露白。 */
   private static final int OVERSCAN = 4;
@@ -62,14 +73,34 @@ final class GraphLinesView extends Pane {
   private static final int MAX_CHIPS = 2;
 
   /** 胶囊的最大宽度：远端分支名可能很长，超出省略。 */
-  private static final double CHIP_MAX_WIDTH = 92;
+  private static final double CHIP_MAX_WIDTH = 96;
 
-  /** 日期列宽。 */
-  private static final double DATE_WIDTH = 62;
+  /** 胶囊之间的间距。 */
+  private static final double CHIP_GAP = 5;
 
-  /** 日期格式：绝对日期，避免「3 天前」这类需要复数 / 本地化的相对文案。 */
-  private static final DateTimeFormatter DATE =
-      DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneId.systemDefault());
+  /** 时间列最小宽度：够放本年 {@code MM-dd}，跨年会再宽一点。 */
+  static final double DATE_MIN_WIDTH = 34;
+
+  /** 主题与胶囊行之间的行距。 */
+  private static final double TEXT_SPACING = 2;
+
+  /** 视口宽变化超过这个量才重建行（浮点抖动不算）。 */
+  private static final double WIDTH_EPSILON = 0.5;
+
+  /** 时区：日期显示与时区无关地跟随系统本地时区。 */
+  private static final ZoneId ZONE = ZoneId.systemDefault();
+
+  /** 本年的提交只显示「月-日」：11px 的单列里 10 个字符太占地方。 */
+  private static final DateTimeFormatter DATE_SHORT =
+      DateTimeFormatter.ofPattern("MM-dd").withZone(ZONE);
+
+  /** 跨年才补年份（两位），免得同一列里出现两个「01-05」。 */
+  private static final DateTimeFormatter DATE_LONG =
+      DateTimeFormatter.ofPattern("yy-MM-dd").withZone(ZONE);
+
+  /** tooltip 里的完整时间：日期列压缩后仍要能查到年月日时分。 */
+  private static final DateTimeFormatter DATE_FULL =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZONE);
 
   /** 选中伪类：与文件树同名，样式可共用选择器。 */
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
@@ -98,6 +129,12 @@ final class GraphLinesView extends Pane {
   /** 行右键菜单：与 Git 面板文件行共用 FPopover 外观。 */
   private final FPopover rowMenu = new FPopover().group("git-graph-row");
 
+  /** 胶囊 / 时间列测宽探针（字号一档，胶囊与时间共用）。 */
+  private final Text measureChip = new Text();
+
+  /** 建行时的视口宽；宽度变化时行要重建（胶囊数量与时间列位置都跟着视口走）。 */
+  private double builtViewportWidth = -1;
+
   /**
    * 构造。
    *
@@ -115,6 +152,12 @@ final class GraphLinesView extends Pane {
     });
     scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
     scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
+
+    // 探针只用来取 CSS 字号与量文本宽度：不进布局、不可见、不参与选区。
+    measureChip.getStyleClass().addAll("fx-graph-measure-chip", FTextSelection.IGNORE_CLASS);
+    measureChip.setManaged(false);
+    measureChip.setVisible(false);
+    getChildren().add(measureChip);
   }
 
   /**
@@ -144,6 +187,8 @@ final class GraphLinesView extends Pane {
     data = value == null ? List.of() : value;
     laneCount = Math.max(1, CommitGraph.maxLanes(data));
     selected = -1;
+    // 换数据后胶囊与时间列都要重算：可用宽度取决于图形列（泳道数）。
+    builtViewportWidth = -1;
     clearRows();
     requestLayout();
     scroll.requestLayout();
@@ -284,6 +329,12 @@ final class GraphLinesView extends Pane {
     double totalHeight = insets.getTop() + insets.getBottom() + data.size() * ROW_HEIGHT;
     double offset = scroll.getVvalue() * Math.max(0, totalHeight - viewportHeight);
 
+    // 视口宽度变了（拖面板 / 缩放）：胶囊数量与时间列位置都跟着视口走，行必须重建。
+    if (Math.abs(viewportWidth() - builtViewportWidth) > WIDTH_EPSILON) {
+      clearRows();
+      builtViewportWidth = viewportWidth();
+    }
+
     int first = Math.max(0, (int) Math.floor((offset - insets.getTop()) / ROW_HEIGHT) - OVERSCAN);
     first = Math.min(first, data.size());
     int last = Math.min(data.size(),
@@ -307,7 +358,10 @@ final class GraphLinesView extends Pane {
       }
     }
     if (structureChanged) {
-      getChildren().setAll(new ArrayList<>(rows.values()));
+      // 测宽探针必须留在 children 里（字体来自 CSS），不能跟着 setAll 被一起清掉。
+      List<Node> children = new ArrayList<>(rows.values());
+      children.add(measureChip);
+      getChildren().setAll(children);
     }
 
     double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
@@ -323,47 +377,54 @@ final class GraphLinesView extends Pane {
     rows.clear();
   }
 
-  /** 建一行：左边泳道图，右边两行文字（主题 / 胶囊 + 日期）。 */
+  /** 建一行：左边泳道图，中间两行文字（主题 / 胶囊），右边独立的时间列。 */
   private HBox buildRow(int index) {
     CommitGraph.Row row = data.get(index);
     GitHistory.Commit commit = row.commit();
 
-    Label subject = new Label(commit.subject().isBlank()
-        ? I18n.get(I18nKeys.UI_GIT_GRAPH_NO_SUBJECT) : commit.subject());
+    String text = commit.subject().isBlank()
+        ? I18n.get(I18nKeys.UI_GIT_GRAPH_NO_SUBJECT) : commit.subject();
+    Label subject = new Label(text);
     subject.getStyleClass().add("fx-graph-subject");
-    subject.setMaxWidth(Double.MAX_VALUE);
+    // 主题单行、超宽按省略号收尾：完整主题在行 tooltip 里（列表不做横滚，见类注释）。
     subject.setMinWidth(0);
+    subject.setMaxWidth(Double.MAX_VALUE);
 
-    HBox meta = new HBox(6);
+    // 时间列独立成右侧一列并垂直居中：不再和胶囊抢第二行的宽度。
+    String dateValue = dateText(commit.authorTime());
+    Label date = new Label(dateValue);
+    date.getStyleClass().add("fx-graph-date");
+    date.setMinWidth(DATE_MIN_WIDTH);
+    date.setMaxWidth(Region.USE_PREF_SIZE);
+    date.setAlignment(Pos.CENTER_RIGHT);
+    if (commit.authorTime() > 0) {
+      // Label 是 Control：直接挂 tooltip 属性（Tooltip.install 对新版 JavaFX 的 Control 不写这个属性）。
+      date.setTooltip(new Tooltip(DATE_FULL.format(Instant.ofEpochSecond(commit.authorTime()))));
+    }
+    double dateWidth = Math.max(DATE_MIN_WIDTH, textWidth(dateValue));
+
+    HBox meta = new HBox(CHIP_GAP);
     meta.setAlignment(Pos.CENTER_LEFT);
     meta.setMinWidth(0);
-    meta.getChildren().add(chips(commit.refs()));
-    meta.getChildren().add(FFlexSpacer.create());
-    Label date = new Label(commit.authorTime() <= 0 ? "" : DATE.format(
-        Instant.ofEpochSecond(commit.authorTime())));
-    date.getStyleClass().add("fx-graph-meta");
-    date.setMinWidth(DATE_WIDTH);
-    date.setPrefWidth(DATE_WIDTH);
-    date.setAlignment(Pos.CENTER_RIGHT);
-    meta.getChildren().add(date);
+    meta.getChildren().add(chips(commit.refs(), chipsWidth(dateWidth)));
 
-    VBox text = new VBox(0, subject, meta);
-    text.getStyleClass().add("fx-graph-text");
-    text.setAlignment(Pos.CENTER_LEFT);
-    text.setMinWidth(0);
-    HBox.setHgrow(text, Priority.ALWAYS);
+    VBox textBox = new VBox(TEXT_SPACING, subject, meta);
+    textBox.getStyleClass().add("fx-graph-text");
+    textBox.setAlignment(Pos.CENTER_LEFT);
+    textBox.setMinWidth(0);
 
-    HBox box = new HBox(8, graphColumn(row), text);
+    HBox box = new HBox(GRAPH_GAP, graphColumn(row), textBox, date);
+    HBox.setHgrow(textBox, Priority.ALWAYS);
     box.getStyleClass().add("fx-graph-row");
     box.setAlignment(Pos.CENTER_LEFT);
     box.setMinHeight(ROW_HEIGHT);
     box.setPrefHeight(ROW_HEIGHT);
     box.setMaxHeight(ROW_HEIGHT);
-    box.setPadding(new Insets(0, 10, 0, 0));
+    box.setPadding(new Insets(0, RIGHT_PAD, 0, 0));
     Tooltip.install(box, new Tooltip(commit.shortHash() + " · " + commit.author()
         + (commit.subject().isBlank() ? "" : " · " + commit.subject())));
     box.pseudoClassStateChanged(SELECTED, index == selected);
-    // 单击只选中，双击才打开详情：288px 宽的栏里「点一下就换视图」会让人来不及看清选中了哪条。
+    // 单击只选中，双击才打开详情：窄栏里「点一下就换视图」会让人来不及看清选中了哪条。
     box.setOnMouseClicked(event -> {
       if (event.getButton() != MouseButton.PRIMARY) {
         return;
@@ -385,6 +446,76 @@ final class GraphLinesView extends Pane {
   }
 
   /**
+   * 图形列右侧到文字起点的距离。
+   *
+   * @return 文字起始 x
+   */
+  private double textLeft() {
+    return LANE_PAD * 2 + laneCount * LANE_WIDTH + GRAPH_GAP;
+  }
+
+  /**
+   * 胶囊行可用宽度：视口宽扣掉图形列、时间列与两侧留白。
+   *
+   * @param dateWidth 本行时间列宽度
+   * @return 宽度（不小于 0）
+   */
+  private double chipsWidth(double dateWidth) {
+    return Math.max(0, viewportWidth() - textLeft() - dateWidth - RIGHT_PAD - GRAPH_GAP);
+  }
+
+  /** 视口宽；还没布局出视口时退化为滚动容器自身的宽度。 */
+  private double viewportWidth() {
+    double width = scroll.getViewportBounds().getWidth();
+    return width > 0 ? width : scroll.getWidth();
+  }
+
+  /**
+   * 时间列文案：本年只给「月-日」，跨年补两位年份。
+   *
+   * @param epochSeconds 提交时间；{@code <=0} 返回空串
+   * @return 文案
+   */
+  private static String dateText(long epochSeconds) {
+    if (epochSeconds <= 0) {
+      return "";
+    }
+    java.time.ZonedDateTime time = java.time.Instant.ofEpochSecond(epochSeconds).atZone(ZONE);
+    return (time.getYear() == java.time.LocalDate.now(ZONE).getYear()
+        ? DATE_SHORT : DATE_LONG).format(time);
+  }
+
+  /**
+   * 量一段文本的宽度（不带任何内边距）。
+   *
+   * @param text 文本
+   * @return 宽度；CSS 还没生效时返回 0（调用方自带下限）
+   */
+  private double textWidth(String text) {
+    if (measureChip.getFont() == null) {
+      return 0;
+    }
+    measureChip.setText(text);
+    return measureChip.getLayoutBounds().getWidth();
+  }
+
+  /**
+   * 量一段胶囊文本的宽度（不超过 {@link #CHIP_MAX_WIDTH}）。
+   *
+   * @param name 文本
+   * @return 宽度
+   */
+  private double chipWidth(String name) {
+    Font font = measureChip.getFont();
+    if (font == null) {
+      // 还没套上 CSS：按最大宽保守算，宁可少放一个胶囊也不让它把时间列顶出去。
+      return CHIP_MAX_WIDTH;
+    }
+    // 胶囊自身内边距（CSS 的 1 5）左右各算 5，圆角与描边再留 2。
+    return Math.min(CHIP_MAX_WIDTH, textWidth(name) + 12);
+  }
+
+  /**
    * 行右键菜单：复制完整 hash 到剪贴板。
    *
    * @param anchor  锚点行
@@ -401,23 +532,45 @@ final class GraphLinesView extends Pane {
     rowMenu.showAt(anchor, screenX, screenY);
   }
 
-  /** 参考胶囊：最多两个，其余折成 {@code +N}；胶囊是装饰，不参与点击与选中。 */
-  private static HBox chips(List<GitHistory.Ref> refs) {
-    HBox box = new HBox(4);
+  /**
+   * 参考胶囊：最多两个，其余折成 {@code +N}；胶囊是装饰，不参与点击与选中。
+   *
+   * <p>宽度按内容宽实时算：240 宽的栏里放不下两个远端分支名时自动退成一个 {@code +N}，
+   * 而不是把胶囊压成半截。</p>
+   *
+   * @param refs      参考
+   * @param available 胶囊行可用宽度
+   * @return 胶囊行
+   */
+  private HBox chips(List<GitHistory.Ref> refs, double available) {
+    HBox box = new HBox(CHIP_GAP);
     box.setAlignment(Pos.CENTER_LEFT);
     box.setMouseTransparent(true);
-    if (refs == null) {
+    if (refs == null || refs.isEmpty()) {
       return box;
     }
+    double used = 0;
+    int shown = 0;
     for (int index = 0; index < Math.min(MAX_CHIPS, refs.size()); index++) {
       GitHistory.Ref ref = refs.get(index);
+      double width = chipWidth(ref.name());
+      // 还有未展示的参考时要给 +N 留位，否则最后一个胶囊会把它挤出去。
+      boolean more = index + 1 < refs.size();
+      double reserve = more ? chipWidth("+" + (refs.size() - index)) + CHIP_GAP : 0;
+      double next = used + (shown == 0 ? 0 : CHIP_GAP) + width;
+      if (next + reserve > available) {
+        break;
+      }
       Label chip = new Label(ref.name());
       chip.getStyleClass().addAll("fx-graph-chip", chipClass(ref.kind()));
       chip.setMaxWidth(CHIP_MAX_WIDTH);
       box.getChildren().add(chip);
+      used = next;
+      shown++;
     }
-    if (refs.size() > MAX_CHIPS) {
-      Label more = new Label("+" + (refs.size() - MAX_CHIPS));
+    int hidden = refs.size() - shown;
+    if (hidden > 0) {
+      Label more = new Label("+" + hidden);
       more.getStyleClass().addAll("fx-graph-chip", "fx-graph-chip-more");
       box.getChildren().add(more);
     }
@@ -476,20 +629,5 @@ final class GraphLinesView extends Pane {
   /** 泳道颜色样式类（tokens.css 的 graph-1..8，下标从 0 起）。 */
   private static String laneClass(int color) {
     return "fx-graph-lane-" + (Math.floorMod(color, CommitGraph.COLOR_COUNT) + 1);
-  }
-
-  /** 元信息行里的弹性留白。 */
-  private static final class FFlexSpacer {
-
-    private FFlexSpacer() {
-    }
-
-    /** 建一个可以吞掉剩余宽度的空节点。 */
-    static Node create() {
-      Region spacer = new Region();
-      HBox.setHgrow(spacer, Priority.ALWAYS);
-      spacer.setMinWidth(0);
-      return spacer;
-    }
   }
 }

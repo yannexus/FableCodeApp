@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fablecode.git.CommitDetail;
@@ -155,7 +156,59 @@ class GitGraphPaneTest {
       assertNotNull(row);
       assertEquals(GraphLinesView.ROW_HEIGHT, row.getLayoutBounds().getHeight(), 0.5);
       assertTrue(row.lookup(".fx-graph-subject") instanceof Label);
-      assertTrue(row.lookup(".fx-graph-meta") instanceof Label);
+      assertTrue(row.lookup(".fx-graph-date") instanceof Label);
+    });
+  }
+
+  /** 时间列独立：本年只显示 MM-dd，垂直居中，完整时间进 tooltip。 */
+  @Test
+  void dateColumnIsCompactAndCentered() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(20));
+      settle(pane);
+
+      Label date = (Label) pane.lookup(".fx-graph-date");
+      assertNotNull(date, "时间列应存在");
+      assertTrue(date.getText().matches("\\d{2}-\\d{2}"),
+          "本年应只显示月-日：" + date.getText());
+      assertNotNull(date.getTooltip(), "时间列应带完整时间 tooltip");
+      assertTrue(date.getTooltip().getText().matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}"),
+          "tooltip 应是完整时间：" + date.getTooltip().getText());
+
+      Node row = pane.lookup(".fx-graph-row");
+      assertNotNull(row);
+      double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2).getY();
+      double dateCenter = date.localToScene(0, date.getLayoutBounds().getHeight() / 2).getY();
+      assertEquals(rowCenter, dateCenter, 1.5, "时间列应垂直居中于整行");
+    });
+  }
+
+  /** 跨年提交补两位年份，且时间列右边缘仍对齐成一列。 */
+  @Test
+  void crossYearDateKeepsColumnAligned() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      GitHistory.Commit recent = commitAt(0, "2026-12-13T02:26:00Z");
+      GitHistory.Commit older = commitAt(1, "2025-11-23T09:10:00Z");
+      pane.setHistory(new GitHistory.Snapshot(GitHistory.State.OK, List.of(recent, older),
+          false, ""));
+      settle(pane);
+
+      List<Label> dates = new ArrayList<>();
+      for (Node node : pane.lookupAll(".fx-graph-date")) {
+        if (node instanceof Label label) {
+          dates.add(label);
+        }
+      }
+      assertEquals(2, dates.size());
+      assertTrue(dates.stream().anyMatch(label -> label.getText().matches("\\d{2}-\\d{2}")),
+          "本年提交只显示月-日：" + dates.get(0).getText());
+      assertTrue(dates.stream().anyMatch(label -> label.getText().matches("\\d{2}-\\d{2}-\\d{2}")),
+          "跨年提交补年份：" + dates.get(1).getText());
+      double first = dates.get(0).localToScene(dates.get(0).getWidth(), 0).getX();
+      double second = dates.get(1).localToScene(dates.get(1).getWidth(), 0).getX();
+      assertEquals(first, second, 0.5, "文案变宽也应右对齐在同一列");
     });
   }
 
@@ -210,9 +263,10 @@ class GitGraphPaneTest {
       settle(pane);
       assertTrue(pane.detailVisible());
       assertFalse(pane.listVisible(), "详情态里列表让位");
-      assertEquals(commit.shortHash(), pane.statusText());
+      assertEquals(commit.shortHash(), pane.statusText(), "短 hash 只在面板头部出现一次");
       assertEquals(commit.hash(), pane.currentHash());
-      assertEquals(commit.shortHash(), pane.detailView().hashText());
+      assertNull(pane.detailView().lookup(".fx-graph-detail-hash"),
+          "详情正文里不再重复显示 hash");
       assertEquals(I18n.get(I18nKeys.UI_GIT_GRAPH_DETAIL_LOADING),
           pane.detailView().noticeText(), "先出骨架再填内容");
 
@@ -235,6 +289,31 @@ class GitGraphPaneTest {
       }
       assertTrue(counts.contains("+12"), counts.toString());
       assertTrue(counts.contains("-3"), counts.toString());
+    });
+  }
+
+  /** 返回与复制统一在面板头部：列表态隐藏，详情态出现，返回后再次隐藏。 */
+  @Test
+  void backAndCopyLiveInPaneHeader() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(20));
+      settle(pane);
+      assertFalse(pane.backButton().isVisible(), "列表态不需要返回");
+      assertFalse(pane.copyTool().isVisible(), "列表态没有可复制的 hash");
+
+      pane.showDetailLoading(commitOf(3));
+      pane.setDetail(new CommitDetail("body", List.of(), false, ""));
+      settle(pane);
+      assertTrue(pane.backButton().isVisible(), "详情态显示返回");
+      assertTrue(pane.copyTool().isVisible(), "详情态显示复制");
+      assertTrue(pane.headerLeading().getChildren().contains(pane.backButton()),
+          "返回按钮在头部左侧，与状态文案同一行");
+
+      pane.returnToList();
+      settle(pane);
+      assertFalse(pane.backButton().isVisible(), "回到列表后收起返回");
+      assertFalse(pane.copyTool().isVisible(), "回到列表后收起复制");
     });
   }
 
@@ -300,6 +379,151 @@ class GitGraphPaneTest {
     });
   }
 
+  /** 长主题不横滚：单行省略、时间列仍在行右端（列表横滚会把主题压在时间列下面）。 */
+  @Test
+  void longSubjectEllipsizesAndKeepsDateColumn() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshotWithLongSubject("x".repeat(160)));
+      settle(pane);
+
+      assertFalse(horizontalBarVisible(pane.graphScroll()), "列表不做横向滚动");
+      assertEquals(pane.graphScroll().getViewportBounds().getWidth(),
+          pane.graphScroll().getContent().getLayoutBounds().getWidth(), 1.0,
+          "内容应撑满视口，不撑出横向条");
+
+      Label subject = (Label) pane.lookup(".fx-graph-subject");
+      assertNotNull(subject);
+      assertFalse(subject.isWrapText(), "主题保持单行");
+      assertTrue(subject.getWidth() + 0.5 < subject.prefWidth(-1),
+          "超宽主题应被截断：" + subject.getWidth() + " vs " + subject.prefWidth(-1));
+
+      Label date = (Label) pane.lookup(".fx-graph-date");
+      assertNotNull(date);
+      double right = date.localToScene(date.getWidth(), 0).getX();
+      double panelRight = pane.graphScroll().localToScene(
+          pane.graphScroll().getViewportBounds().getWidth(), 0).getX();
+      assertTrue(right <= panelRight + 0.5 && right > panelRight - 20,
+          "时间列应贴在视口右缘：" + right + " vs " + panelRight);
+    });
+  }
+
+  /** 短主题不凭空长横向条，内容撑满视口（行底色与日期列都铺到右边）。 */
+  @Test
+  void shortSubjectFillsViewportWithoutBar() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(20));
+      settle(pane);
+
+      assertFalse(horizontalBarVisible(pane.graphScroll()), "短主题不应出现横向滚动条");
+      assertEquals(pane.graphScroll().getViewportBounds().getWidth(),
+          pane.graphScroll().getContent().getLayoutBounds().getWidth(), 1.0,
+          "内容应撑满视口");
+    });
+  }
+
+  /** 详情里的超长文件路径不省略：出横向滚动条，滚到尾部能看到路径结尾。 */
+  @Test
+  void longDetailPathShowsHorizontalScrollBar() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      pane.showDetailLoading(commitOf(0));
+      pane.setDetail(new CommitDetail("body",
+          List.of(new CommitDetail.FileChange("M",
+              "app/src/main/java/com/fablecode/ui/shell/very/deep/nested/directory/for/layout/"
+                  + "tuning/GraphLinesViewFactory.java",
+              12, 3)), false, ""));
+      settle(pane);
+
+      assertTrue(horizontalBarVisible(pane.detailView().detailScroll()),
+          "超长路径应出现横向滚动条");
+      double contentWidth = pane.detailView().detailScroll().getContent().prefWidth(-1);
+      double viewport = pane.detailView().detailScroll().getViewportBounds().getWidth();
+      assertTrue(contentWidth > viewport,
+          "详情内容宽应大于视口宽：" + contentWidth + " vs " + viewport);
+
+      double start = pane.detailView().detailScroll().getContent().localToScene(0, 0).getX();
+      pane.detailView().detailScroll().setHvalue(1);
+      settle(pane);
+      double end = pane.detailView().detailScroll().getContent().localToScene(0, 0).getX();
+      assertTrue(end < start - 50, "滚到尾部时详情内容应整体左移：" + start + " -> " + end);
+    });
+  }
+
+  /** 详情里的短路径不出横向条，正文按内容宽折行。 */
+  @Test
+  void shortDetailPathFitsViewport() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      pane.showDetailLoading(commitOf(0));
+      pane.setDetail(new CommitDetail("body", List.of(
+          new CommitDetail.FileChange("M", "src/A.java", 1, 1)), false, ""));
+      settle(pane);
+
+      assertFalse(horizontalBarVisible(pane.detailView().detailScroll()),
+          "短路径不应出现横向滚动条");
+      assertEquals(pane.detailView().detailScroll().getViewportBounds().getWidth(),
+          pane.detailView().detailScroll().getContent().getLayoutBounds().getWidth(), 1.0,
+          "详情内容应撑满视口");
+    });
+  }
+
+  /** 窄栏（200px）里三个参考放不下：折成 +N，日期仍留在视口右边。 */
+  @Test
+  void narrowPanelFoldsChipsAndKeepsDateInside() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount(200, 600);
+      pane.setHistory(snapshotWithRefs());
+      settle(pane);
+
+      List<String> chips = new ArrayList<>();
+      for (Node node : pane.lookupAll(".fx-graph-chip")) {
+        if (node instanceof Label label) {
+          chips.add(label.getText());
+        }
+      }
+      assertTrue(chips.stream().anyMatch(text -> text.startsWith("+")),
+          "放不下时应折成 +N：" + chips);
+
+      Node date = pane.lookup(".fx-graph-date");
+      double right = date.localToScene(date.getLayoutBounds().getWidth(), 0).getX();
+      double panelRight = pane.graphScroll().localToScene(
+          pane.graphScroll().getViewportBounds().getWidth(), 0).getX();
+      assertTrue(right <= panelRight + 0.5,
+          "日期应留在视口右侧：" + right + " vs " + panelRight);
+    });
+  }
+
+  /** 横向滚动条是否可见（只在给定节点里找，列表与详情各有一条滚动容器）。 */
+  private static boolean horizontalBarVisible(Node scope) {
+    Node bar = scope.lookup(".scroll-bar:horizontal");
+    return bar != null && bar.isVisible();
+  }
+
+  /** 造一条提交，三个参考：HEAD / 本地分支 / 远端分支。 */
+  private static GitHistory.Snapshot snapshotWithRefs() {
+    String hash = String.format("%040d", 1);
+    GitHistory.Commit commit = new GitHistory.Commit(hash, hash.substring(0, 7), List.of(),
+        "author", 1_797_223_363L,
+        List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD),
+            new GitHistory.Ref("main", GitHistory.RefKind.LOCAL),
+            new GitHistory.Ref("origin/main", GitHistory.RefKind.REMOTE)),
+        "commit 1");
+    return new GitHistory.Snapshot(GitHistory.State.OK, List.of(commit), false, "");
+  }
+
+  /** 造一条指定时间的提交（无父提交）。 */
+  private static GitHistory.Commit commitAt(int index, String instant) {
+    String hash = String.format("%040d", index);
+    return new GitHistory.Commit(hash, hash.substring(0, 7), List.of(), "author",
+        java.time.Instant.parse(instant).getEpochSecond(), List.of(), "commit " + index);
+  }
+
   /** 造一条与 {@link #snapshot(int)} 同形的提交。 */
   private static GitHistory.Commit commitOf(int index) {
     String hash = String.format("%040d", index);
@@ -308,9 +532,25 @@ class GitGraphPaneTest {
         "author", 1_797_223_363L + index, List.of(), "commit " + index);
   }
 
-  /** 造一段线性历史；最新一条带 HEAD 与 main。 */
-  private static GitHistory.Snapshot snapshot(int count) {
+  /** 造一段线性历史；所有提交用同一个长主题（验横向滚动）。 */
+  private static GitHistory.Snapshot snapshotWithLongSubject(String subject) {
     List<GitHistory.Commit> commits = new ArrayList<>();
+    for (int index = 4; index >= 0; index--) {
+      String hash = String.format("%040d", index);
+      List<String> parents = index == 0
+          ? List.of()
+          : List.of(String.format("%040d", index - 1));
+      List<GitHistory.Ref> refs = index == 4
+          ? List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD))
+          : List.of();
+      commits.add(new GitHistory.Commit(hash, hash.substring(0, 7), parents,
+          "author", 1_797_223_363L + index, refs, subject));
+    }
+    return new GitHistory.Snapshot(GitHistory.State.OK, commits, false, "");
+  }
+
+  /** 造一段线性历史；最新一条带 HEAD 与 main。 */
+  private static GitHistory.Snapshot snapshot(int count) {    List<GitHistory.Commit> commits = new ArrayList<>();
     for (int index = count - 1; index >= 0; index--) {
       String hash = String.format("%040d", index);
       List<String> parents = index == 0
@@ -339,9 +579,14 @@ class GitGraphPaneTest {
 
   /** 把面板挂到 288x600（右栏默认宽）的场景里并加载主题样式。 */
   private static GitGraphPane mount() {
+    return mount(288, 600);
+  }
+
+  /** 把面板挂到指定尺寸的场景里并加载主题样式。 */
+  private static GitGraphPane mount(double width, double height) {
     GitGraphPane pane = new GitGraphPane();
     StackPane root = new StackPane(pane);
-    Scene scene = new Scene(root, 288, 600);
+    Scene scene = new Scene(root, width, height);
     for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
         "theme/theme-dark.css", "components/components.css", "pages/file.css")) {
       scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));

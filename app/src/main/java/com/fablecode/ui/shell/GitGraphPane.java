@@ -5,11 +5,17 @@ import com.fablecode.git.CommitGraph;
 import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FileActions;
+import com.fablecode.ui.icon.LucideIcon;
+import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FScrollPane;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -28,6 +34,18 @@ public final class GitGraphPane extends VBox {
 
   /** 头部状态：提交数 / 加载中 / 当前提交短 hash。 */
   private final Label summary = new Label();
+
+  /** 头部左侧容器：返回箭头 + 状态文案（详情态才显示箭头）。 */
+  private final HBox leading = new HBox(6);
+
+  /** 详情态的返回按钮；列表态隐藏。 */
+  private final FButton back = FButton.iconOnly(backIcon()).boxSize(24)
+      .tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_DETAIL_BACK));
+
+  /** 详情态的复制完整 hash；列表态隐藏。 */
+  private final FButton copy = FButton.iconOnly(
+      LucideIcon.create(LucideIcon.Glyph.COPY, 12, "fx-graph-detail-icon"))
+      .boxSize(24).tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_COPY_HASH));
 
   /** 空 / 加载 / 非仓库 / 失败提示。 */
   private final Label notice = new Label();
@@ -67,12 +85,23 @@ public final class GitGraphPane extends VBox {
     summary.setMinWidth(0);
     summary.setMaxWidth(Double.MAX_VALUE);
 
+    back.getStyleClass().add("fx-graph-detail-back");
+    back.setOnAction(event -> returnToList());
+    copy.setOnAction(event -> copyHash());
+
+    leading.setAlignment(Pos.CENTER_LEFT);
+    leading.setMinWidth(0);
+    HBox.setHgrow(summary, Priority.ALWAYS);
+    leading.getChildren().addAll(back, summary);
+    setDetailMode(false);
+
     notice.getStyleClass().add("fx-graph-notice");
     notice.setWrapText(true);
     notice.setVisible(false);
     notice.setManaged(false);
 
-    scroll = FScrollPane.of(null);
+    // 列表不做横滚：时间列钉在行右侧，横滚会让主题从它底下穿过；超宽主题走省略号。
+    scroll = FScrollPane.of(null).fitToWidth(true).verticalOnly();
     scroll.getStyleClass().add("fx-graph-scroll");
     VBox.setVgrow(scroll, Priority.ALWAYS);
     lines = new GraphLinesView(scroll);
@@ -86,7 +115,6 @@ public final class GitGraphPane extends VBox {
     detail.setVisible(false);
     detail.setManaged(false);
     VBox.setVgrow(detail, Priority.ALWAYS);
-    detail.setOnBack(this::returnToList);
     detail.setOnOpenFile(path -> onOpenFile.accept(path));
 
     lines.setOnActivate(index -> {
@@ -108,12 +136,36 @@ public final class GitGraphPane extends VBox {
   }
 
   /**
-   * 头部左侧的状态节点（由 {@code Workbench} 提升到右栏 head）。
+   * 头部左侧节点（返回箭头 + 状态文案），由 {@code Workbench} 提升到右栏 head。
    *
-   * @return 状态标签
+   * <p>返回与复制放在面板头部而不是详情正文里：否则短 hash 会在头部与详情第一行各出现一次。</p>
+   *
+   * @return 头部左侧容器
    */
-  public Label summary() {
-    return summary;
+  public HBox headerLeading() {
+    return leading;
+  }
+
+  /**
+   * 头部工具组里的复制按钮（详情态才显示），由 {@code Workbench} 和刷新按钮一起放进 tools。
+   *
+   * @return 复制按钮
+   */
+  public FButton copyTool() {
+    return copy;
+  }
+
+  /** 头部左侧的返回按钮（回归用）。 */
+  FButton backButton() {
+    return back;
+  }
+
+  /** 复制当前提交的完整 hash；列表态没有目标，直接忽略。 */
+  void copyHash() {
+    String hash = currentHash();
+    if (!hash.isEmpty()) {
+      FileActions.copy(hash);
+    }
   }
 
   /**
@@ -189,6 +241,7 @@ public final class GitGraphPane extends VBox {
     listBox.setManaged(false);
     detail.setVisible(true);
     detail.setManaged(true);
+    setDetailMode(true);
     summary.setText(commit.shortHash());
   }
 
@@ -230,8 +283,6 @@ public final class GitGraphPane extends VBox {
     if (!detail.isVisible()) {
       return;
     }
-    detail.setVisible(false);
-    detail.setManaged(false);
     showList();
     summary.setText(listStatus);
     int target = returnIndex >= 0 && returnIndex < lines.totalRowCount()
@@ -247,6 +298,26 @@ public final class GitGraphPane extends VBox {
     detail.setManaged(false);
     listBox.setVisible(true);
     listBox.setManaged(true);
+    setDetailMode(false);
+  }
+
+  /**
+   * 详情态才显示返回与复制：列表态这两个动作没有目标。
+   *
+   * @param value 是否详情态
+   */
+  private void setDetailMode(boolean value) {
+    for (Node node : List.of(back, copy)) {
+      node.setVisible(value);
+      node.setManaged(value);
+    }
+  }
+
+  /** 向左的箭头：图标集里没有 ARROW_LEFT，折一个向右的尖角。 */
+  private static Node backIcon() {
+    Node icon = LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 14, "fx-graph-detail-icon");
+    icon.setRotate(180);
+    return icon;
   }
 
   /** 写头部状态：详情往返时用它记住列表态文案。 */

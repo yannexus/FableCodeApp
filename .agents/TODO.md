@@ -6,6 +6,20 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — Git 提交图布局放宽（行留白 + 时间列独立 + 头部去重）
+
+- [x] 列表：行高 34→38、图形列留白 10→12、图形与文字间距 8→10、行右留白 10→12、胶囊间距 4→5 / 最大宽 96；主题 12.5→13px。
+- [x] 时间列（方案 B）：从第二行的胶囊旁边独立到行尾，垂直居中、最小宽 34、右对齐、10.5px placeholder 色；本年 `MM-dd`、跨年 `yy-MM-dd`，完整 `yyyy-MM-dd HH:mm` 挂自己的 tooltip（`Label.setTooltip`，JavaFX 27 下 `Tooltip.install` 不写 Control 的该属性）。
+- [x] 胶囊自适应：隐藏 `Text` 探针（`.fx-graph-measure-chip`）实测量宽，按「视口宽 − 图形列 − 时间列 − 两侧留白」贪心放，放不下折 `+N` 并预留 `+N` 位；视口宽变化（>0.5）时重建可见行。
+- [x] 列表不做横向滚动：`fitToWidth(true).verticalOnly()` + 主题单行省略（全文进行 tooltip）——时间列钉右缘与列表横滚互斥（横滚会压字，不钉住则整列时间被推出视口，两条都截图验证过）。
+- [x] 详情：内边距放宽到 12/14/16/14，文件名与父目录不省略、`+N/-N` 靠弹性留白右对齐；内容宽 `min(1400, max(视口宽, 最宽文件行))`，长路径出横向条；正文 `maxWidth` 绑视口宽，仍在视口内折行。
+- [x] 技术点：测宽探针必须随行节点留在 `children` 里，否则被 `setAll` 挤出场景图、字体取不到。
+- [x] 头部去重：详情正文不再自带头部行（删返回 / 短 hash `Label` / 复制与 `onBack`、`hashText()`），返回与复制统一上移到面板头部——`leading` = `back` + 摘要，`copy` 进右侧工具组排在刷新前，`setDetailMode` 切显示 / 隐藏，两个态共用一条头部。
+- [x] 测试：`GitGraphPaneTest` 21（新增「返回与复制只在详情态出现在头部」；断言从 `hashText()` 换成 `statusText()` + `.fx-graph-detail-hash` 不存在）、`WorkbenchGitGraphTest` 2（断言 `.fx-graph-detail-back` 可见）；全量 fableui 121 + app 748 = 869 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
+- [x] 预览：重出 `target\smoke\git-graph.png`、`git-graph-detail.png` 并裁头部核对（左端返回箭头 + 短 hash、右端复制 + 刷新）。
+- [ ] 真机验收：240 / 288 / 400 三档下主题省略的长度是否可接受（时间列占掉 44px）；浅色主题与 125% / 150% 缩放下时间列对齐。
+- [x] 已提交并 push（2026-12-14）：`GraphLinesView` / `GitGraphPane` / `CommitDetailView` / `Workbench` / `file.css` / `typography.css` / `GitGraphPaneTest` / `WorkbenchGitGraphTest` + 文档。
+
 ## 2026-12-14 — JavaFX 崩溃：独立复现包（Oracle 索要）
 
 - [x] 机制核准（并纠正过一版错误说法）：`PrismFontFactory.createFont` 恒传 `wantComp=true`，复合字体是常态 → `renderShape` 在 CJK / emoji / 控制符出现时反复进入，**进不进去不是差别**；真正的条件是内部某个 run `glyphCount > 0` 且 `glyphOffsets == NULL`。
@@ -35,7 +49,7 @@
 - [x] 数据：`GitService.readHistory` 跑 `git -c core.quotePath=false log --all --date-order -n 300 -z --pretty=format:…`（字段 `0x1F`、记录 `0x00`、超时 10s）；`GitHistory.parse` 容错 BOM / 尾 NUL / 脏记录 / `grafted` 伪参考；refs 分 HEAD / LOCAL / REMOTE / TAG。
 - [x] 状态：非仓库 → `NO_REPO`，「还没有任何提交」→ 空 `OK`，其余 → `ERROR`；`truncated` 按取满上限判断，摘要显示 `300+ commits`。
 - [x] 布局：`CommitGraph.layout` 纯函数，不解析 ASCII 图——行顶泳道快照、分支尖端最右开新泳道并取空闲色、第一个父提交原位继承、其余父提交右开、窗口外或已画的父提交跳过；跨泳道 S 形三次曲线，合并提交空心环；行内 y 归一化为 0 / 0.5 / 1。
-- [x] 面板：`GraphLinesView` 行高 34 两行式（主题 + 胶囊/日期），288 宽不放作者列（进 tooltip），胶囊最多 2 个其余 `+N`，图形列 `20 + 泳道数 × 12`，只物化视口 ±4 行，方向键 / Home / End / 翻页导航。
+- [x] 面板：`GraphLinesView` 行高 38 两行式（主题 + 胶囊/日期；§2.64 从 34 放宽），288 宽不放作者列（进 tooltip），胶囊按可用宽度折 `+N`（§2.64 起自适应），图形列 `24 + 泳道数 × 12`，只物化视口 ±4 行，方向键 / Home / End / 翻页导航。
 - [x] 刷新：手动刷新 / 切工作区 / 切到面板才读历史，5 秒轮询不跑 `git log`；回调校验面板仍打开、根目录未换、仍是图面板；失败保留旧图并提示「旧数据」。
 - [x] 样式：`tokens.css` 新增 `-fx-fableui-graph-1..8`（别名到已有语义 / 语法色，不新增色相）；`pages/file.css` 的行 / 胶囊 / 泳道 / 节点 / 曲线（曲线在泳道规则之后关 `fill`）。
 - [x] 测试：`GitHistoryTest` 7、`CommitGraphTest` 9、`GitGraphPaneTest` 8、`WorkbenchGitGraphTest` 1；全量 fableui 121 + app 726 = 847 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。

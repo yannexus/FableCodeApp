@@ -151,28 +151,34 @@
     -fx-background-color: -fx-fableui-fill;
 }
 
-/* 两行文字：主题在上，胶囊与日期在下。 */
+/* 两行文字：主题在上，胶囊与日期在下。行距 2 让两行不至于糊成一块。 */
 .fx-graph-text {
-    -fx-spacing: 0;
+    -fx-spacing: 2;
 }
 
 .fx-graph-subject {
-    -fx-font-size: 12.5px;
+    -fx-font-size: 13px;
     -fx-text-fill: -fx-fableui-text-primary;
 }
 
-.fx-graph-meta {
-    -fx-font-size: 11px;
+/* 时间列：独立在行右侧、垂直居中，字号比主题小一档，不与胶囊抢第二行。 */
+.fx-graph-date {
+    -fx-font-size: 10.5px;
     -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
-/* 参考胶囊：HEAD / 本地分支 / 远端分支 / 标签各一档色调，超出三个折成 +N。 */
+/* 参考胶囊：HEAD / 本地分支 / 远端分支 / 标签各一档色调，放不下就折成 +N。 */
 .fx-graph-chip {
     -fx-font-size: 10.5px;
-    -fx-padding: 0 4 0 4;
-    -fx-background-radius: 3;
+    -fx-padding: 1 5 1 5;
+    -fx-background-radius: 4;
     -fx-text-fill: -fx-fableui-text-secondary;
     -fx-background-color: -fx-fableui-fill;
+}
+
+/* 胶囊测宽探针（不可见）：字号必须与 .fx-graph-chip 一致。 */
+.fx-graph-measure-chip {
+    -fx-font-size: 10.5px;
 }
 
 .fx-graph-chip-head {
@@ -228,22 +234,13 @@
     -fx-fill: -fx-fableui-window-background;
 }
 
-/* ---------- 提交详情（P2）：整块替换列表，全篇只有一条纵向滚动 ---------- */
+/* ---------- 提交详情（P2）：整块替换列表，全篇只有一层滚动 ---------- */
 .fx-graph-detail-scroll,
 .fx-graph-detail-scroll > .viewport {
     -fx-background-color: transparent;
 }
 
-.fx-graph-detail-head {
-    -fx-alignment: center-left;
-}
-
-.fx-graph-detail-hash {
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fableui-text-primary;
-}
-
-/* 图标是描边图形：颜色走 stroke，不碰 fill。 */
+/* 图标是描边图形：颜色走 stroke，不碰 fill。返回与复制现在挂在面板头部。 */
 .fx-graph-detail-icon {
     -fx-stroke: -fx-fableui-text-secondary;
 }

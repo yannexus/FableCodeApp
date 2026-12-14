@@ -4,15 +4,13 @@ import com.fablecode.git.CommitDetail;
 import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.ui.components.FileActions;
-import com.fablecode.ui.icon.LucideIcon;
-import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FScrollPane;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -24,10 +22,11 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * 提交详情：hash / 作者 / 绝对时间 / 正文 / 变更文件清单。
+ * 提交详情：作者 / 时间 / 正文 / 变更文件清单。
  *
- * <p>右栏最窄只有 240：这里不复用「列表 + 详情」的上下分栏，而是整块替换列表，返回按钮回到
- * 提交图。整块内容只有一条纵向滚动条，正文与文件清单在同一篇文档里滚动，不会出现嵌套滚动。</p>
+ * <p>右栏最窄只有 240：这里不复用「列表 + 详情」的上下分栏，而是整块替换列表。返回与复制都在
+ * 面板顶端（{@link GitGraphPane} 的头部），本视图不再自带头部——否则短 hash 会在头部与正文
+ * 之间重复出现一次。整块内容只有一层滚动，正文与文件清单在同一篇文档里滚动，不会嵌套。</p>
  *
  * <p>本类只负责渲染，读盘与线程都由 {@code Workbench} 负责：{@link #setLoading} 先出骨架，
  * {@link #setDetail} 再填正文与文件。</p>
@@ -38,11 +37,14 @@ final class CommitDetailView extends VBox {
   private static final DateTimeFormatter TIME =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
-  /** 内容滚动容器（纵向）。 */
-  private final FScrollPane scroll;
+  /** 内容宽上限：异常长的路径也不至于滚出天文数字。 */
+  private static final double MAX_CONTENT_WIDTH = 1400;
 
-  /** 完整 hash 标签：窄栏只放短 hash，完整值进 tooltip 与复制按钮。 */
-  private final Label hash = new Label();
+  /** 正文最小宽度：面板被拖到极窄时也不至于折成一字一行。 */
+  private static final double MIN_BODY_WIDTH = 120;
+
+  /** 内容滚动容器（纵向 + 长路径时横向）。 */
+  private final FScrollPane scroll;
 
   /** 作者 + 绝对时间。 */
   private final Label meta = new Label();
@@ -59,11 +61,11 @@ final class CommitDetailView extends VBox {
   /** 变更文件行容器。 */
   private final VBox files = new VBox();
 
+  /** 内容容器：宽度按「最宽文件行」算，超视口时出横向滚动条。 */
+  private final Content content = new Content();
+
   /** 变更文件路径（与 {@link #files} 的行一一对应；双击回调与回归都用它）。 */
   private final java.util.List<String> rowPaths = new java.util.ArrayList<>();
-
-  /** 返回列表回调。 */
-  private Runnable onBack = () -> { };
 
   /** 双击变更文件打开提交内 diff 的回调（参数是仓库内相对路径）。 */
   private Consumer<String> onOpenFile = path -> { };
@@ -74,27 +76,6 @@ final class CommitDetailView extends VBox {
   /** 构造。 */
   CommitDetailView() {
     getStyleClass().add("fx-graph-detail");
-
-    FButton back = FButton.iconOnly(backIcon()).boxSize(22)
-        .tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_DETAIL_BACK));
-    back.getStyleClass().add("fx-graph-detail-back");
-    back.setOnAction(event -> onBack.run());
-
-    hash.getStyleClass().add("fx-graph-detail-hash");
-
-    FButton copy = FButton.iconOnly(
-        LucideIcon.create(LucideIcon.Glyph.COPY, 12, "fx-graph-detail-icon"))
-        .boxSize(22).tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_COPY_HASH));
-    copy.setOnAction(event -> {
-      if (commit != null) {
-        FileActions.copy(commit.hash());
-      }
-    });
-
-    HBox head = new HBox(6, back, hash, FFlexSpacer.create(), copy);
-    head.getStyleClass().add("fx-graph-detail-head");
-    head.setAlignment(Pos.CENTER_LEFT);
-    head.setMinWidth(0);
 
     meta.getStyleClass().add("fx-graph-detail-meta");
     meta.setWrapText(true);
@@ -116,32 +97,25 @@ final class CommitDetailView extends VBox {
 
     files.getStyleClass().add("fx-graph-detail-files");
 
-    VBox content = new VBox(6, head, meta, notice, body, filesTitle, files);
     content.getStyleClass().add("fx-graph-detail-content");
-    content.setPadding(new Insets(10, 10, 12, 10));
+    content.setSpacing(6);
+    content.setPadding(new Insets(12, 14, 16, 14));
     content.setMinWidth(0);
+    content.getChildren().addAll(meta, notice, body, filesTitle, files);
 
-    scroll = FScrollPane.of(content).fitToWidth(true).verticalOnly();
+    // 正文按视口折行，只有变更文件的长路径需要横滚，所以这里不能 fitToWidth。
+    scroll = FScrollPane.of(content).bothDirections().fitToWidth(false);
     scroll.getStyleClass().add("fx-graph-detail-scroll");
     VBox.setVgrow(scroll, Priority.ALWAYS);
     getChildren().add(scroll);
+
+    // 正文只在视口内折行：长路径把内容撑宽时，正文不该跟着变宽（读起来要来回横滚）。
+    body.maxWidthProperty().bind(Bindings.createDoubleBinding(
+        () -> Math.max(MIN_BODY_WIDTH, viewportWidth()
+            - content.getInsets().getLeft() - content.getInsets().getRight()),
+        scroll.viewportBoundsProperty()));
   }
 
-  /** 向左的箭头：图标集里没有 ARROW_LEFT，折一个向右的尖角。 */
-  private static Node backIcon() {
-    Node icon = LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 14, "fx-graph-detail-icon");
-    icon.setRotate(180);
-    return icon;
-  }
-
-  /**
-   * 设置返回回调。
-   *
-   * @param value 回调
-   */
-  void setOnBack(Runnable value) {
-    onBack = value == null ? () -> { } : value;
-  }
 
   /**
    * 设置「打开提交内 diff」回调。
@@ -159,16 +133,9 @@ final class CommitDetailView extends VBox {
    */
   void setLoading(GitHistory.Commit value) {
     commit = value;
-    if (value == null) {
-      hash.setText("");
-      hash.setTooltip(null);
-      meta.setText("");
-    } else {
-      hash.setText(value.shortHash());
-      hash.setTooltip(new Tooltip(value.hash()));
-      meta.setText(value.author() + " · " + (value.authorTime() <= 0 ? ""
-          : TIME.format(Instant.ofEpochSecond(value.authorTime()))));
-    }
+    meta.setText(value == null ? ""
+        : value.author() + " · " + (value.authorTime() <= 0 ? ""
+            : TIME.format(Instant.ofEpochSecond(value.authorTime()))));
     body.setText("");
     body.setVisible(false);
     body.setManaged(false);
@@ -243,9 +210,9 @@ final class CommitDetailView extends VBox {
 
     Label name = new Label(change.fileName());
     name.getStyleClass().add("fx-graph-detail-file-name");
-    name.setMinWidth(0);
-    name.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(name, Priority.ALWAYS);
+    // 不省略：文件名截断后无法从界面上认出是哪个文件，宁可出横向滚动条。
+    name.setMinWidth(USE_PREF_SIZE);
+    name.setMaxWidth(USE_PREF_SIZE);
 
     // 0 行不进界面：删除行显示「+0」只会让人误以为有新增。
     Label added = new Label(change.binary() || change.additions() <= 0 ? ""
@@ -255,7 +222,7 @@ final class CommitDetailView extends VBox {
         : "-" + change.deletions());
     removed.getStyleClass().addAll("fx-graph-detail-count", "fx-graph-detail-removed");
 
-    HBox top = new HBox(6, badge, name, added, removed);
+    HBox top = new HBox(6, badge, name, FFlexSpacer.create(), added, removed);
     top.setAlignment(Pos.CENTER_LEFT);
     top.setMinWidth(0);
 
@@ -265,8 +232,8 @@ final class CommitDetailView extends VBox {
     if (!change.directory().isEmpty()) {
       Label dir = new Label(change.directory());
       dir.getStyleClass().add("fx-graph-detail-dir");
-      dir.setMinWidth(0);
-      dir.setMaxWidth(Double.MAX_VALUE);
+      dir.setMinWidth(USE_PREF_SIZE);
+      dir.setMaxWidth(USE_PREF_SIZE);
       dir.setPadding(new Insets(0, 0, 0, 20));
       row.getChildren().add(dir);
     }
@@ -305,11 +272,6 @@ final class CommitDetailView extends VBox {
     notice.setText("");
     notice.setVisible(false);
     notice.setManaged(false);
-  }
-
-  /** 当前 hash 文案（回归用）。 */
-  String hashText() {
-    return hash.getText();
   }
 
   /** 当前提交的完整 hash；还没装载时为空串。 */
@@ -351,6 +313,37 @@ final class CommitDetailView extends VBox {
   /** 滚动容器（回归用）。 */
   FScrollPane detailScroll() {
     return scroll;
+  }
+
+  /** 视口宽；还没布局出视口时退化为滚动容器自身的宽度。 */
+  private double viewportWidth() {
+    double width = scroll.getViewportBounds().getWidth();
+    return width > 0 ? width : scroll.getWidth();
+  }
+
+  /**
+   * 内容容器：宽度取「视口宽」与「最宽文件行」的较大者。
+   *
+   * <p>正文与元信息仍是按内容宽折行的，所以只有路径行会把内容撑宽；撑出去的部分交给外层
+   * 横向滚动条，窄栏里不再出现「文件名被切成一半、后缀看不见」。</p>
+   */
+  private final class Content extends VBox {
+
+    @Override
+    protected double computePrefWidth(double height) {
+      Insets insets = getInsets();
+      double pads = insets.getLeft() + insets.getRight();
+      double widest = 0;
+      for (Node row : files.getChildren()) {
+        if (row.isManaged()) {
+          widest = Math.max(widest, row.prefWidth(-1));
+        }
+      }
+      if (filesTitle.isManaged()) {
+        widest = Math.max(widest, filesTitle.prefWidth(-1));
+      }
+      return Math.min(MAX_CONTENT_WIDTH, pads + Math.max(widest, viewportWidth() - pads));
+    }
   }
 
   /** 元信息行里的弹性留白。 */

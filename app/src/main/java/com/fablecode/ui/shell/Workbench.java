@@ -1969,6 +1969,7 @@ public final class Workbench extends StackPane {
     graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::reloadGraph);
     // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
+    // 提交图头部的「复制 hash」由 GitGraphPane 提供（只在详情态显示），与刷新按钮并排。
     for (FButton tool : new FButton[] {gitFetchTool, gitPullTool, gitMergeTool,
             gitCommitTool, gitPushTool, gitRefreshTool, graphRefreshTool}) {
       tool.boxSize(24);
@@ -1985,10 +1986,10 @@ public final class Workbench extends StackPane {
    */
   void showRightPanel(String id) {
     if (PANEL_GRAPH.equals(id)) {
-      Node summary = graphPane.summary();
-      javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
-      rightPanel.leading().getChildren().setAll(summary);
-      rightPanel.tools().getChildren().setAll(graphRefreshTool);
+      Node leading = graphPane.headerLeading();
+      javafx.scene.layout.HBox.setHgrow(leading, javafx.scene.layout.Priority.ALWAYS);
+      rightPanel.leading().getChildren().setAll(leading);
+      rightPanel.tools().getChildren().setAll(graphPane.copyTool(), graphRefreshTool);
       rightPanel.setContent(graphPane);
       rightPanel.setUserData(PANEL_GRAPH);
     } else {

@@ -74,9 +74,12 @@ class WorkbenchGitGraphTest {
       Node detail = root.lookup(".fx-graph-detail");
       assertNotNull(detail);
       CommitDetailView view = graph.detailView();
-      assertEquals("9f3c1a2", view.hashText(), "第一条提交的短 hash");
+      assertEquals("9f3c1a2", graph.statusText(), "短 hash 只在面板头部出现一次");
       assertEquals(7, view.fileRowCount());
       assertFalse(view.bodyText().isEmpty());
+      Node back = root.lookup(".fx-graph-detail-back");
+      assertNotNull(back, "返回按钮挂在面板头部");
+      assertTrue(back.isVisible(), "详情态头部要显示返回");
 
       view.openFile(0);
       settle(root);

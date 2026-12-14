@@ -6,8 +6,10 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `2002733`「右栏新增 Git 提交图面板：提交列表 +
-  自算泳道图（P1）」（2026-12-14，24 files，已与 `origin/master` 同步）；其前 `6bafc8e`「验收提交」（2026-12-14，只清
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `c29493c`「Git 提交图 P2：提交详情 +
+  提交详情里的 diff（同批 §2.62 崩溃复现包）」（2026-12-14，已与 `origin/master` 同步）；其前 `2002733`
+  「右栏新增 Git 提交图面板：提交列表 +
+  自算泳道图（P1）」（2026-12-14，24 files）；其前 `6bafc8e`「验收提交」（2026-12-14，只清
   §2.56–§2.60 的真机验收标记与文档，无代码改动）；其前是 §2.59 / §2.60 的提交「会话按工作区归属 +
   文件 / diff 页签横向滚动」（2026-12-14，21 files）；
   其前是 §2.58 的「文件树拖文件到输入器 + 页签溢出箭头」（`e559ba6`，同日）、
@@ -32,11 +34,13 @@
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
 - **本轮提交**：Git 提交图 P1（§2.61）已提交并 push（`2002733`）；§2.63（P2 提交详情 +
-  提交内 diff）与其同提交的 §2.62（JavaFX 崩溃复现包）已提交并 push，工作树干净。
+  提交内 diff）与其同提交的 §2.62（JavaFX 崩溃复现包）已提交并 push。
+  §2.64（提交图布局放宽 + 时间列独立 + 详情头部去重）已提交并 push，工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.63）：**fableui 121 + app 740
-  （合计 861 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.61）：
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.64）：**fableui 121 + app 748
+  （合计 869 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.63）：**fableui 121 + app 740
+  （合计 861 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.61）：
   **fableui 121 + app 726（合计 847 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.59 / §2.60）：
   **fableui 121 + app 701（合计 822 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.59）：
   **fableui 121 + app 695（合计 816 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（HEAD `e559ba6`，§2.58 收尾）：**fableui 121 + app 686
@@ -81,6 +85,54 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.64 Git 提交图布局放宽：行留白 + 时间列独立 + 详情横向滚动（2026-12-14）
+
+- 背景：真机看 P2 的提交图「有点拥挤」——行高 34 里塞两行 12.5px + 11px 文字、图形列只留 10px、
+  胶囊永远最多两个、日期和胶囊挤在第二行（日期还占 64px）；随后用户又指出「时间显示位置拥挤」，
+  定为把时间独立成右侧一列。
+- 列表（`GraphLinesView`）：行高 34→38（两行 13px / 11px + 2px 行距 + 上下留白），图形列左右留白
+  10→12、图形与文字间距 8→10、行右留白 10→12、胶囊间距 4→5、胶囊最大宽 92→96。
+- **时间独立成右侧一列**（方案 B）：行结构 `[泳道图][主题 + 胶囊][时间列]`，时间列垂直居中、最小宽 34，
+  右对齐；本年显示 `MM-dd`、跨年显示 `yy-MM-dd`，完整 `yyyy-MM-dd HH:mm` 挂在自己的 tooltip 上。
+  时间不再和胶囊抢第二行的宽度，胶囊可用宽从 134 涨到 162（288 宽 / 3 泳道），240 宽下 86 → 114。
+- 胶囊按**可用宽度**折：隐藏 `Text` 探针（`.fx-graph-measure-chip`，与胶囊同字号）量文本宽，按
+  「视口宽 − 图形列 − 时间列 − 两侧留白」贪心放入，放不下就折成 `+N`（并给 `+N` 预留位置）。
+  行是虚拟化缓存的，`layoutChildren` 里比 `builtViewportWidth` 与当前视口宽，差 >0.5 就 `clearRows()`
+  重建——拖面板 / 改缩放时胶囊数量与时间列位置都跟着视口走。
+- **列表不做横向滚动**：时间列钉在行右缘与「列表横滚」互斥（横滚会把主题推到时间列底下压字），
+  所以 `GitGraphPane.scroll` 改 `fitToWidth(true).verticalOnly()`，超宽主题单行省略（`...`），
+  完整主题在行 tooltip 里。横向滚动只留在**提交详情**（长文件路径才是真的被裁掉就丢信息）。
+- 试过又撤掉的写法：让列表内容宽随最宽主题增长 + `fitToWidth(false)` + 主题 `USE_PREF_SIZE`。
+  结果是真实仓库里主题一长，时间列被推到视口外，整列时间全看不见（截图确认）；再把时间 `translate`
+  回视口右缘又会出现主题从时间列底下穿过的压字，两条路都不成立。
+- 详情（`CommitDetailView`）：内边距 10/10/12/10 → 12/14/16/14；`scroll` 改
+  `bothDirections().fitToWidth(false)`；变更文件行的文件名与父目录都改 `USE_PREF_SIZE` 不省略，
+  `+N/-N` 用弹性留白推到右边；内容容器覆写 `computePrefWidth` = `min(1400, max(视口宽, 最宽文件行))`，
+  于是只有长路径会把内容撑宽。正文 `maxWidth` 绑到「视口宽 − 内边距」，仍然在视口内折行——
+  不必为了读正文左右横滚。
+- 技术点：`Tooltip.install(label, tooltip)` 在 JavaFX 27 下不写 `Label.getTooltip()`，Control 要直接
+  `setTooltip`；测宽探针是 `Pane` 的子节点，`layoutChildren` 里 `getChildren().setAll(rows…)` 必须把
+  探针一起并回去，否则被挤出场景图、字体取不到。
+- **详情头部去重（同日第三轮）**：双击进详情后，面板头部与详情正文第一行都印了一遍短 hash。
+  现在详情正文不再自带头部行，`CommitDetailView` 删掉返回按钮、短 hash `Label`、复制按钮与
+  `onBack / setOnBack / hashText()`；改为 `GitGraphPane` 的 `leading`（`HBox(6)`：`back` + `summary`）
+  与面板工具组承担——详情态 `back`（`CHEVRON_RIGHT` 旋转 180°、`.fx-graph-detail-back`）出现在短 hash
+  左侧，`copy`（`.fx-graph-detail-icon`）进右侧工具组排在刷新前，两个按钮都 `boxSize(24)`；
+  `setDetailMode(boolean)` 统一切换「显示 / 隐藏且 unmanaged」，`Workbench.showRightPanel(PANEL_GRAPH)`
+  统一用 `graphPane.headerLeading()` + `[copyTool(), graphRefreshTool]`，列表态与详情态共用一条头部，
+  切换时不再重建。CSS 删掉 `.fx-graph-detail-head` / `.fx-graph-detail-hash`（`typography.css` 的等宽栈同步删）。
+- 测试：`GitGraphPaneTest` +8（长主题省略且时间列贴右缘 / 短主题撑满视口不出横向条 / 详情长路径出
+  横向条并可滚 / 详情短路径不出条 / 200px 窄栏胶囊折成 `+N` 且时间列在视口内 / 时间列本年 `MM-dd`
+  且垂直居中并带完整时间 tooltip / 跨年补年份且右缘对齐 / 返回与复制只在详情态出现在头部），
+  并把断言从 `detailView().hashText()` 换成 `statusText()` + `lookup(".fx-graph-detail-hash") == null`；
+  `WorkbenchGitGraphTest` 断言 `.fx-graph-detail-back` 可见。共 23 项针对本面板。
+  全量 **fableui 121 + app 748（合计 869）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。
+- 预览：重出 `target\smoke\git-graph.png` 与 `git-graph-detail.png`；列表里时间成一列、垂直居中，
+  详情图里能看到底部横向条与右对齐的 `+N/-N`，正文仍在视口内折行；详情头部左端是返回箭头 + 短 hash，
+  右端是复制 + 刷新，正文从作者与时间直接开始。
+- 已提交并 push（2026-12-14）：`GraphLinesView` / `GitGraphPane` / `CommitDetailView` / `Workbench` /
+  `file.css` / `typography.css` / `GitGraphPaneTest` / `WorkbenchGitGraphTest` 与文档同批。
 
 ### 2.63 Git 提交图 P2：提交详情 + 提交内 diff（2026-12-14）
 
