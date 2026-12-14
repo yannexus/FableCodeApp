@@ -6,6 +6,22 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — JavaFX 首帧露白 = JDK-8392595（只登记，等 27.0.2）
+
+- [x] 定性：JDK-8392595「Window with dark background flashes white when opened」，Affects `jfx27`、
+  Fix Version `jfx28 b11`，回填单 **JDK-8393421 → jfx27.0.2**；修法是「第一条 `WM_PAINT` 之前由
+  toolkit 擦一次背景」。与 HB-003 是同一件事（详见 HB-003「根因已被上游确认并修掉」段）。
+- [x] 本项目实证（JDK 25.0.4.1，`%TEMP%\flashprobe` 探针）：27.0.1 亮度 `55→89→152→192→255` 后
+  才是首帧 `101014`，白阶段 30~70ms、区域像素 100% 纯白，4 跑 3 复现；28-ea+12 从桌面 221 单调降到
+  深色，无白阶段，5 跑 0 复现。420×300 小窗同样复现 → 主窗与每个 `FxDialog` 都在命中面。
+- [x] 版本核对：Central 上 27.x 只有 `27.0.1` / `27.0.1.1`（后者是 Java4Shell CVE 的安全重建），
+  **没有 27.0.2**；`latest` 为 `28-ea+12`。
+- [x] 决策（用户选 B）：不改代码、不做应用侧兜底，只登记根因与出路线索，等上游发布后升级。
+- [ ] 跟进：`javafx.version` 出 **27.0.2** 后升级，用同一探针复测主窗与 `FxDialog` 首帧无白，
+  再跑全量 `mvn -o test`；若 27.0.2 长期不出，再评估「用 28-ea 验证 + 等 28 GA」这条线。
+- [ ] （可选，已被否决过一轮）EXTENDED 下 `opacity=0` → 首帧后显形是否真能消白：需要一次可信采样
+  （窗口矩形内、且桌面底色不能是白的），未做。
+
 ## 2026-12-14 — 附件能力按 Agent 收紧（doubao 提前说明）
 
 - [x] 探针复现：`doubao --acp` 的 `promptCapabilities` 为空（图片 `-32602 Unsupported prompt content: image`）；`file:` URI 必须落在会话 cwd 内；附件内容要客户端 `fs/read_text_file` 代读（未实现 → `-32602 File references on this host require client fs/read_text_file support.`）。

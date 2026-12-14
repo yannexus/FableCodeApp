@@ -688,7 +688,7 @@
 |---|---|---|
 | HB-001 | JNA 方法名大小写不对，报「找不到指定的程序」 | 原生互操作 |
 | HB-002 | `FillRect` 属 user32，声明进 Gdi32 后静默失效 | 原生互操作 |
-| HB-003 | 窗口映射瞬间露出系统白底 | 窗口与合成 |
+| HB-003 | 窗口映射瞬间露出系统白底（上游 JDK-8392595，等 jfx 27.0.2） | 窗口与合成 |
 | HB-004 | 采样区域算错却「有数据」，白查一轮 | 测量与取证 |
 | HB-005 | `FindWindowW` 找不到 `EXTENDED` 窗口 | 窗口与合成 |
 | HB-006 | `Robot` 采样率达不到设计值 | 测量与取证 |
@@ -825,6 +825,39 @@
 
 **教训**：**「预热」要预热渲染管线，不是预热自己的画面**。
 `root.snapshot()` 预热对窗口首帧没有帮助 —— 它渲染到独立目标，焐不热窗口自己的交换链。
+
+**2026-12-14 更新：根因已被上游确认并修掉（JDK-8392595）**
+
+- 上游单子：**JDK-8392595「Window with dark background flashes white when opened」**
+  （component `javafx` / `window-toolkit`，OS windows，Affects `jfx27`，Fix Version `jfx28 b11`，
+  2026-09-17 建、2026-09-24 解决，label `jfx27u-fix-request` / `jfx27u-fix-yes`）。
+  回填单 **JDK-8393421**，目标 **jfx27.0.2**。
+- 上游给的修法正好印证本条的根因判断：**在收到第一条 `WM_PAINT` 之前由 toolkit 手动擦一次背景，
+  之后停止**——也就是「让 DWM 第一次合成时画面已经画好」这条出路，只不过做在 toolkit 里而不是应用侧。
+  上游同时记录了前史：JDK-8088179 曾用 scene fill 擦背景，因 JDK-8171852（resize 闪烁）被回退，
+  与本条「`scene.setFill` 无效」的实测一致。
+- 本项目实证（2026-12-14，JDK 25.0.4.1）：最小探针 `StageStyle.EXTENDED` + `#101014` root，
+  `show()` 后每 ~3ms 采窗口内 200×120 区域的平均亮度与「纯白（>235）像素占比」：
+
+  | JavaFX | 首帧（深色）前的亮度轨迹 | 纯白帧 |
+  |---|---|---|
+  | 27.0.1 | 55 → 89 → 152 → 192 → **255** → `101014` | 有，区域 100% 像素纯白，首帧前约 30~70ms |
+  | 28-ea+12 | 221（桌面）→ 182 → 91 → `101014` | **无**，从未亮过桌面底色 |
+
+  27.0.1 复现 3/4 次，28-ea+12 复现 0/5 次；同一探针、同一台机器，只换 JavaFX 版本。
+  420×300 的小窗（`FxDialog` 量级）同样复现，所以命中面是**所有**深色 EXTENDED 窗口：
+  `FxApp.startUi` 的主窗与每个 `FxDialog`（`FxDialog` 构造里 `new Stage()` → `FxWindow.attach`）。
+- 版本现实：Maven Central 上 27.x 只有 `27.0.1` 与 `27.0.1.1`，**没有 27.0.2**；
+  `27.0.1.1` 是 Java4Shell（CVE-2026-114938）的安全重建，不含本修复。`latest` 是 `28-ea+12`
+  （实测已修，但 ea 版不上生产）。所以应用侧目前改不了、也升不了。
+- 处置（2026-12-14 决定）：**不动代码，等 27.0.2 发布后升 `javafx.version` 并复测**。
+  理由：唯一有效的方向是「首帧前擦背景」，那是 toolkit 内部的 HWND 过程（要重做 nativewin 层，
+  该层已在 2026-11-02 随 Swing 实现整体删除）；EXTENDED 下旧预热窗口方案只剩「2 帧异常」，
+  实测也确实是 1~2 帧；`opacity=0` 首帧后显形这条兜底未在 EXTENDED 下实证，暂不采纳。
+  跟踪项记在 `.agents/TODO.md`。
+
+**测量口径提醒**（配合 HB-004）：采样点必须落在窗口实际矩形内，且要先确认桌面背景本身不是白色，
+否则「桌面白底」会被当成闪白。探针脚本：`%TEMP%\flashprobe\DarkFlashProbe.java` + `ab-region.ps1`。
 
 ---
 
@@ -2124,7 +2157,7 @@ B-009 / B-010 / B-012 / B-013 十条没有收进来**，原因是它们针对的
 | Snap 释放露白底 | `WM_ERASEBKGND` + GDI 画刷 | 该补丁已删；`FillRect` 的教训留在 HB-002 |
 | caption 按钮三态状态机 | 手写 `WM_NCMOUSEMOVE/LEAVE/BUTTONDOWN/UP` 状态机 | 已换成 `HeaderBar` 的 JavaFX 事件 + `FTitleBarButton` |
 | 首显无淡入 / 重显丢原生支持 | `StageStyle` 选择 + 按 HWND 重装 | 结论已并入 HB-003；重装逻辑随 `nativewin` 删除 |
-| 启动闪白（含四条 Win32 否决） | DWM 初始表面、cloak、`AnimateWindow` | 已完整并入 HB-003，这里是唯一保留处 |
+| 启动闪白（含四条 Win32 否决） | DWM 初始表面、cloak、`AnimateWindow` | 已完整并入 HB-003，这里是唯一保留处（后续上游确认 = JDK-8392595，修在 jfx 27.0.2） |
 
 **保留判据**：问题是否还可能在**当前代码**上复现。
 还在 → 收进来（HB-015 / HB-016 / HB-017 就是这样转过来的）；
