@@ -14,7 +14,7 @@
 - [x] 时机：测量放在 `computePrefWidth` 而不是 `layoutChildren`——javafx-graphics 27 的 `Parent.requestParentLayout` 在父节点 `performingLayout` 时丢弃请求，布局期间补的 `requestLayout()` 到不了 `ScrollPaneSkin`。
 - [x] 字体：隐藏探针 `.fx-code-measure` / `.fx-diff-measure`（不可见 + `managed=false` + `f-selection-ignore`），首帧布局前就能拿到 CSS 行字体；刻意不复用 `.fx-code-line-text` / `.fx-diff-text`，避免被 `lookupAll` 的选区 / 复制当成一行。
 - [x] 测试：`FilePaneTest` +3、`DiffPaneTest` +3；全量 fableui 121 + app 701 = 822 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
-- [ ] 真机复验：打开长行文件（>200 列）看横条出现、拖横条到最右看到行尾、短文件无横条且行底色铺满；diff 页签同样走一遍；主题切换 / 改字号后宽度仍正确。
+- [x] 真机复验（2026-12-14 用户确认通过）：打开长行文件（>200 列）看横条出现、拖横条到最右看到行尾、短文件无横条且行底色铺满；diff 页签同样走一遍；主题切换 / 改字号后宽度仍正确。
 - [x] 已提交（2026-12-14，与「会话按工作区归属」同一提交），尚未 push。
 
 ## 2026-12-14 — 会话按工作区归属
@@ -26,7 +26,7 @@
 - [x] 页签：`SessionTab` 记创建时的工作区；`switchWorkspace` 调 `closeForeignSessionTabs` 关掉别的项目的会话页签，走关闭回调 → `close()` 结束 Agent 进程（任务直接 kill）。
 - [x] 例外：没有工作区时建的空页签（`workspace` 为空串）不算别的项目，切过去后绑定新目录继续用。
 - [x] 测试：`WorkbenchSessionWorkspaceTest` 6、`WorkbenchSessionScopeUiTest` 1、`SessionIndexTest` +2，`WorkbenchWorkspaceSwitchTest` 的 keep 用例改写为 `switchingWorkspaceClosesForeignSessionTabs`；全量 fableui 121 + app 695 = 816 / 0 失败 / 0 错误 / 5 跳过。
-- [ ] 真机复验：A 里跑一个回合，切到 B —— A 的页签消失、进程结束（任务管理器里没有残留 Agent）；两个项目来回切，列表只剩当前项目的会话。
+- [x] 真机复验（2026-12-14 用户确认通过）：A 里跑一个回合，切到 B —— A 的页签消失、进程结束（任务管理器里没有残留 Agent）；两个项目来回切，列表只剩当前项目的会话。
 - [x] 已提交（2026-12-14，与「文件 / diff 页签横向滚动」同一提交），尚未 push。
 
 ## 2026-12-14 — 文件树拖文件到输入器 + 页签溢出入口
@@ -38,7 +38,7 @@
 - [x] 滚轮：`handleWheel` 补触控板横向增量（取 `deltaX` / `deltaY` 绝对值大的那个），竖向滚轮仍映射为横向。
 - [x] 文案 / 样式：`FxStrings` 新增 `ui.tab.scroll_left` / `ui.tab.scroll_right`（`I18nKeys` + 两份 bundle 同步）；`base.css` 加 `.f-tab-overflow*`。
 - [x] 测试：`FTabBarOverflowTest` 7、`FFileTreeDragTest` 7；全量 fableui 121 + app 686 = 807 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
-- [ ] 真机复验：从文件树把 .java / .png 拖到输入器（附件出现、图片走图片分流）、拖到输入框外部无副作用、目录行拖不动；开 20+ 页签后箭头出现、点箭头翻页、滚到头箭头消失、窗口拉宽后箭头消失；125% / 150% 缩放下箭头命中区与图标清晰度。
+- [x] 真机复验（2026-12-14 用户确认通过）：从文件树把 .java / .png 拖到输入器（附件出现、图片走图片分流）、拖到输入框外部无副作用、目录行拖不动；开 20+ 页签后箭头出现、点箭头翻页、滚到头箭头消失、窗口拉宽后箭头消失；125% / 150% 缩放下箭头命中区与图标清晰度。
 - [x] 已提交（2026-12-14），尚未 push。
 
 ## 2026-12-14 — 输入框右键菜单统一
@@ -48,7 +48,7 @@
 - [x] 状态：复制 / 删除看选区，粘贴看可编辑 + 剪贴板文本，撤销 / 全选看可编辑 + 非空；不可用行置灰不隐藏。
 - [x] 焦点：聚焦引发的全文全选按 anchor / caret 还原，`showAt` 触发布局后再还原一次。
 - [x] 测试：`FTextInputMenuTest` 7 项；全量 fableui 114 + app 679 = 793 / 0 失败 / 0 错误 / 5 跳过。
-- [ ] 真机复验：会话输入器、Git 提交信息框、设置页、Agent 编辑弹窗的右键五项与置灰；125% / 150% 缩放下的浮层位置。
+- [x] 真机复验（2026-12-14 用户确认通过）：会话输入器、Git 提交信息框、设置页、Agent 编辑弹窗的右键五项与置灰；125% / 150% 缩放下的浮层位置。
 - [x] 已提交（2026-12-14），尚未 push。
 
 ## 2026-12-14 — CodeBuddy 中文提示词乱码 / Parse error（HB-104）
@@ -57,7 +57,7 @@
 - [x] 修：`PlatformCommandResolver.PROG_SCRIPT` 改为「`"%_prog%"` 后的目标，带引号/不带引号都取，不限后缀」；目标存在即拆成 `node.exe <bin/codebuddy> --acp`。
 - [x] 测试：`PlatformCommandResolverTest` 新增「无扩展名 bin 目标拆壳」（runner 传 pwsh、断言首元素不是 pwsh）与「转发目标缺失仍回退解释器」；全量 fableui 107 + app 679 = 786 / 0 失败。
 - [x] 真机（命令行侧）：`resolve("codebuddy", ["--acp"], pwsh)` → `[node.exe, …\bin\codebuddy, --acp]`；直连该命令发中文，codebuddy transcript 记录为正确中文。
-- [ ] 真机复验（FableCode 内）：重开 codebuddy 会话发中文，`process_started` 的 `resolved=` 不含 `pwsh`，transcript 无 `鐔熸倝…` 类乱码、不再出现 `-32700`。
+- [x] 真机复验（FableCode 内，2026-12-14 用户确认通过）：重开 codebuddy 会话发中文，`process_started` 的 `resolved=` 不含 `pwsh`，transcript 无 `鐔熸倝…` 类乱码、不再出现 `-32700`。
 - [x] 已提交（2026-12-14），尚未 push。
 
 ## 2026-12-13 — 输入器斜杠命令建议

@@ -101,6 +101,8 @@
 - 测试：`FilePaneTest` +3（长行出横条且内容宽 > 视口、短行不出横条且内容撑满视口、滚到最右内容整体左移），
   `DiffPaneTest` +3（同构三项）。全量 **fableui 121 + app 701（合计 822）/ 0 失败 / 0 错误 / 5 跳过**。
 - 已提交（2026-12-14，与 §2.59 同一提交，21 files）；未 push。
+- 真机验收（2026-12-14，用户人工确认）：长行文件出横条且能拖到行尾，短文件不出横条，
+  diff 页签同样成立，改字号 / 切主题后宽度仍正确。
 
 ### 2.59 会话按工作区归属：左栏列表不再混别的项目（2026-12-14）
 
@@ -126,6 +128,8 @@
   `switchingWorkspaceKeepsSessionTabs` 改写为 `switchingWorkspaceClosesForeignSessionTabs`。
   全量 **fableui 121 + app 695（合计 816）/ 0 失败 / 0 错误 / 5 跳过**。
 - 已提交（2026-12-14，与 §2.60 同一提交）；未 push。
+- 真机验收（2026-12-14，用户人工确认）：在 A 跑回合时切到 B，旧页签消失、Agent 进程结束，
+  两个项目来回切后列表只剩当前项目的会话。
 
 ### 2.58 文件树拖文件到输入器 + 页签溢出的可见入口（2026-12-14）
 
@@ -156,6 +160,8 @@
   或抛异常时不拖、无解析器只拖绝对路径、空路径不拖、文件行有 `onDragDetected` 而目录行没有、`setPathResolver` 链式）。
   全量 **fableui 121 + app 686（合计 807）/ 0 失败 / 0 错误 / 5 跳过**；`check-i18n` 通过。
 - 已提交（2026-12-14），尚未 push。
+- 真机验收（2026-12-14，用户人工确认）：文件树拖文件进输入器（含图片分流）、拖到输入框外无副作用、
+  目录行拖不动；20+ 页签后箭头出现并翻页，滚到头 / 拉宽窗口后箭头消失，125% / 150% 命中区正常。
 
 ### 2.57 输入框右键菜单统一为 FPopover（2026-12-14）
 
@@ -175,6 +181,8 @@
 - 测试：`FTextInputMenuTest` 7 项（五项顺序与文案、选区驱动的置灰、只读控件、复制、粘贴、
   全选后删除、`FTextArea` 同菜单）；全量 **fableui 114 + app 679（合计 793）/ 0 失败 / 0 错误 / 5 跳过**。
 - 已提交（2026-12-14），尚未 push。
+- 真机验收（2026-12-14，用户人工确认）：会话输入器、Git 提交信息框、设置页、Agent 编辑弹窗右键
+  五项与置灰正常，125% / 150% 浮层位置正确。
 
 ### 2.56 CodeBuddy 中文提示词乱码 / `-32700 Parse error`：无扩展名 npm shim 没拆壳（HB-104，2026-12-14）
 
@@ -182,7 +190,7 @@
 - 根因：`codebuddy.cmd` 的转发行是 `"%_prog%"  "%dp0%\node_modules\@tencent-ai\codebuddy-code\bin\codebuddy" %*`，目标是**无扩展名** bin 入口；`PROG_SCRIPT` 只认 `.js/.cjs/.mjs`，`unwrapBatchTarget` 拆不开 → 落到 `pwsh -NoProfile -File codebuddy.ps1`，该壳 `$input | & node …` 把 stdin 按系统代码页解码（GUI 进程无控制台，实测 `[Console]::InputEncoding=gb2312`），UTF-8 被按 GBK 重编码。属 §2.41 / HB-094 同族复发。
 - 修法：`PlatformCommandResolver.PROG_SCRIPT` 改为「`"%_prog%"` 后面的目标，带引号或不带引号都取，不再限定后缀」；目标文件存在即拆成 `node.exe <bin/codebuddy> --acp`，ACP 报文不经过任何 shell。
 - 测试：`PlatformCommandResolverTest` 12 项（新增「无扩展名 bin 目标要拆壳」——runner 故意传 pwsh 断言首元素不是 pwsh；「转发目标不存在仍回退解释器」）；全量 **fableui 107 + app 679（合计 786）**。
-- 真机：`resolve("codebuddy", ["--acp"], pwsh)` → `[D:\nodejs\node.exe, …\codebuddy-code\bin\codebuddy, --acp]`；用该命令直连 codebuddy 发 `编码验证熟悉当前项目`，transcript 记录为正确中文。FableCode 内重开会话的复验待做（`process_started` 的 `resolved=` 不应再出现 `pwsh`）。
+- 真机：`resolve("codebuddy", ["--acp"], pwsh)` → `[D:\nodejs\node.exe, …\codebuddy-code\bin\codebuddy, --acp]`；用该命令直连 codebuddy 发 `编码验证熟悉当前项目`，transcript 记录为正确中文。FableCode 内重开会话已复验（2026-12-14，用户人工确认）：中文多轮正常，不再出现 `-32700`。
 - 已提交（2026-12-14），尚未 push。
 
 ### 2.55 被挤掉的右栏自动回来 + 「折叠全部」按钮状态（HB-103，2026-12-14）
