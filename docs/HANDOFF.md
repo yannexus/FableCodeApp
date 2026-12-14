@@ -6,8 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.54 的提交「实现 available_commands 功能」
-  （`e29a1de`，2026-12-13）。其前是 `0894545`「更新待验收项」（仅文档）、§2.53 的「最小窗口下 Send 不再被长模型名顶出输入器」
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.55 的提交「修复右栏被挤掉后不回弹、
+  折叠全部按钮状态」（`a51a5fe`，2026-12-14），其前是 `c1270a4`「文档对齐到 e29a1de」与
+  §2.54 的「实现 available_commands 功能」（`e29a1de`，2026-12-13）。再往前是 `0894545`「更新待验收项」（仅文档）、§2.53 的「最小窗口下 Send 不再被长模型名顶出输入器」
   （2026-12-11）、§2.52 的「中央区真正可压缩 + 流光不再闪」、§2.51 的「状态栏左右墨迹对齐」、§2.50 的「状态栏后台任务指示：单弧环 + 旋转」
   （HB-101 / HB-102）、`bcd7038`「文件页选区带按字形墨迹居中，代码字体改用
   JetBrains Mono」（§2.47）、`9e57fe1`「会话回复的 bug 修复，图标及其相关功能完善」（含 HB-098，§2.45）、
@@ -26,9 +27,10 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，HEAD `c1270a4` 之上含 §2.55）：**fableui 107 + app 677
-  （合计 784 项）/ 0 失败 / 0 错误 / 5 跳过**；同日把 5 个 `FABLECODE_LIVE_*` 打开跑 `OpenCodeAcpLiveTest`：
-  **6/6 通过 / 54.2s**（`Skipped` 归零，覆盖 ACP 握手 + 模式切换、PONG 往返、权限审批、session/cancel、E2E 读文件、question/elicitation 应答）。此前同一 HEAD 全量：**fableui 107 + app 675（合计 782 项）/
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，HEAD `a51a5fe` 之上含 §2.56）：**fableui 107 + app 679
+  （合计 786 项）/ 0 失败 / 0 错误 / 5 跳过**；同日把 5 个 `FABLECODE_LIVE_*` 打开跑 `OpenCodeAcpLiveTest`：
+  **6/6 通过 / 54.2s**（`Skipped` 归零，覆盖 ACP 握手 + 模式切换、PONG 往返、权限审批、session/cancel、E2E 读文件、question/elicitation 应答）。同日 §2.55 收尾时全量：**fableui 107 + app 677
+  （合计 784 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同一 HEAD 全量：**fableui 107 + app 675（合计 782 项）/
   0 失败 / 0 错误 / 5 跳过**。此前 2026-12-10 全量 `mvn -o -pl app -am test`：**fableui 104 + app 651（合计 755 项）/
   0 失败 / 0 错误 / 5 跳过**（§2.43 后 `ScrollTraceTest` 恢复通过，滚动相关 40 项全绿）。
   2026-12-09 全量 `mvn -o -pl app -am test`：**fableui 104 + app 640（合计 744 项）/
@@ -66,6 +68,15 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
 
+### 2.56 CodeBuddy 中文提示词乱码 / `-32700 Parse error`：无扩展名 npm shim 没拆壳（HB-104，2026-12-14）
+
+- 现象：新增 `codebuddy`（`codebuddy --acp`，模型 `hy4flash-free`）后中文提示词被 Agent 当乱码——codebuddy transcript 里记的是 `鐔熸倝褰撳墠椤圭洰`，模型只能反推「熟悉当前项目」；带字母的中文句（`在当前对话中发起question工具，我测试一下`）直接 `-32700 Parse error`，10:02–10:05 共 5 轮。纯 ASCII 正常。
+- 根因：`codebuddy.cmd` 的转发行是 `"%_prog%"  "%dp0%\node_modules\@tencent-ai\codebuddy-code\bin\codebuddy" %*`，目标是**无扩展名** bin 入口；`PROG_SCRIPT` 只认 `.js/.cjs/.mjs`，`unwrapBatchTarget` 拆不开 → 落到 `pwsh -NoProfile -File codebuddy.ps1`，该壳 `$input | & node …` 把 stdin 按系统代码页解码（GUI 进程无控制台，实测 `[Console]::InputEncoding=gb2312`），UTF-8 被按 GBK 重编码。属 §2.41 / HB-094 同族复发。
+- 修法：`PlatformCommandResolver.PROG_SCRIPT` 改为「`"%_prog%"` 后面的目标，带引号或不带引号都取，不再限定后缀」；目标文件存在即拆成 `node.exe <bin/codebuddy> --acp`，ACP 报文不经过任何 shell。
+- 测试：`PlatformCommandResolverTest` 12 项（新增「无扩展名 bin 目标要拆壳」——runner 故意传 pwsh 断言首元素不是 pwsh；「转发目标不存在仍回退解释器」）；全量 **fableui 107 + app 679（合计 786）**。
+- 真机：`resolve("codebuddy", ["--acp"], pwsh)` → `[D:\nodejs\node.exe, …\codebuddy-code\bin\codebuddy, --acp]`；用该命令直连 codebuddy 发 `编码验证熟悉当前项目`，transcript 记录为正确中文。FableCode 内重开会话的复验待做（`process_started` 的 `resolved=` 不应再出现 `pwsh`）。
+- 已提交（2026-12-14），尚未 push。
+
 ### 2.55 被挤掉的右栏自动回来 + 「折叠全部」按钮状态（HB-103，2026-12-14）
 
 - 右栏：`clampPanelWidths` 原来只收不放。新增 `rightAutoCollapsed` / `rightWidthBeforeSqueeze`：因预算不足被自动收起时记标记与宽度，可用宽回到预算内就还原宽度并展开；用户经活动栏、状态栏 Git 按钮、`applyLayout` 恢复布局或预览 fixture 手动开合，都会清掉标记，窗口再变宽也不替他改。`clampingPanels` 挡住 `setCollapsed` 的监听重入。
@@ -74,7 +85,7 @@
 - 测试：`WorkbenchNarrowWindowTest.rightPanelComesBackWhenWindowWidensAgain`、`WorkspacePanelTest.allCollapsedIgnoresHiddenExpansion`；全量 **fableui 107 + app 677（合计 784）/ 0 失败 / 0 错误 / 5 跳过**。
 - 验收：`git` 场景重新出图，Git 面板（分支摘要 + 6 工具 + Staged/Unstaged/Untracked + 提交区）完整可见；`standard` / `standard-narrow` 重出图无回归。
 - Live 真机（2026-12-14，本轮补验）：Magpie 网关在线后把 5 个 `FABLECODE_LIVE_*` 全开跑 `-Dtest=OpenCodeAcpLiveTest`，**6/6 通过 / 54.2s**（握手 2.7s、PONG 5.4s、权限 9.1s、取消 5.8s、E2E 16.0s、question 15.1s），日志 `app/target/test-logs/acp-live/`。**前提：`magpie tray` 在跑（127.0.0.1:3425）**，网关没起时这 5 项会全部以 `ECONNREFUSED: Unable to connect` 失败，属环境问题不是产品缺陷（本轮先踩过一次）。
-- 未提交（等待用户确认）。
+- 已提交 `a51a5fe`（2026-12-14），尚未 push。
 
 ### 2.54 输入器斜杠命令建议（ACP available_commands_update）（2026-12-13）
 
@@ -766,10 +777,11 @@
 
 - **doubao 模式解析回退未真机验收**（2026-12-08）：接 `doubao --acp` 后芯片应显示 default / auto / bypass_permissions / plan，切换走 `session/set_mode`；其他 Agent 的混合形态没收过样本。`configOptions` 有 mode 时仍以它为准，不回退。
 
-- **非 npm 形态的 `.cmd` 壳仍会走 PowerShell runner**（2026-12-10）：`PlatformCommandResolver`
-  已能拆开 npm 的两种转发形态（行首 exe、`SET "_prog=…"` + `"%_prog%" "…run.cjs"`）。其它工具
-  如果生成拆不开的批处理壳，且用户配置了 PowerShell runner，pwsh 的 `$input` 管道仍会按系统
-  代码页重编码标准输入，非 ASCII 提示词可能变成非法 JSON（见 §2.41 / HB-094）。真机验收：
+- **拆不开的 `.cmd` 壳仍会走 PowerShell runner**（2026-12-10，2026-12-14 收窄）：`PlatformCommandResolver`
+  已能拆开 npm 的三种转发形态（行首 exe、`SET "_prog=…"` + 带后缀脚本、`SET "_prog=…"` + 无扩展名
+  bin 入口，见 §2.56）。剩余风险是非 npm 生成的批处理壳、或转发目标本身不存在（判不出真实命令时
+  只能交给解释器）：此时若用户配置了 PowerShell runner，pwsh 的 `$input` 管道仍会按系统代码页重编码
+  标准输入，非 ASCII 提示词可能变成非法 JSON（见 §2.41 / HB-094、HB-104）。真机验收：
   `process_started` 日志里 `resolved=` 不应再出现 `pwsh`。
 
 - **拖选自动滚动松手后的选区和停表未真机验收**（2026-12-08）：长历史里松手后高亮应保留，滚动条不应再自己走；应用窗口失焦、在应用外松开时 OS 可能不派发 release，场景级兜底无法覆盖；125% / 150% 手感本轮未走查。

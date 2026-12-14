@@ -6,6 +6,15 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — CodeBuddy 中文提示词乱码 / Parse error（HB-104）
+
+- [x] 根因：`codebuddy.cmd` 转发的是无扩展名的 `…\codebuddy-code\bin\codebuddy`，`PROG_SCRIPT` 只认 `.js/.cjs/.mjs` → 拆壳失败 → 落到 `pwsh -File codebuddy.ps1`，`$input |` 按系统代码页（无控制台进程为 gb2312）解码 stdin，UTF-8 被当 GBK 重编码。
+- [x] 修：`PlatformCommandResolver.PROG_SCRIPT` 改为「`"%_prog%"` 后的目标，带引号/不带引号都取，不限后缀」；目标存在即拆成 `node.exe <bin/codebuddy> --acp`。
+- [x] 测试：`PlatformCommandResolverTest` 新增「无扩展名 bin 目标拆壳」（runner 传 pwsh、断言首元素不是 pwsh）与「转发目标缺失仍回退解释器」；全量 fableui 107 + app 679 = 786 / 0 失败。
+- [x] 真机（命令行侧）：`resolve("codebuddy", ["--acp"], pwsh)` → `[node.exe, …\bin\codebuddy, --acp]`；直连该命令发中文，codebuddy transcript 记录为正确中文。
+- [ ] 真机复验（FableCode 内）：重开 codebuddy 会话发中文，`process_started` 的 `resolved=` 不含 `pwsh`，transcript 无 `鐔熸倝…` 类乱码、不再出现 `-32700`。
+- [x] 已提交（2026-12-14），尚未 push。
+
 ## 2026-12-13 — 输入器斜杠命令建议
 
 - [x] 协议：`AcpSessionService.SessionCommand` + `Event.Commands`；`available_commands_update` 按当前会话过滤、整表替换，空数组清空。

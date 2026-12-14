@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -166,6 +167,82 @@ class PlatformCommandResolverTest {
             assertEquals(script.toString(), resolved.get(3));
         } finally {
             deleteAll(directory, script);
+        }
+    }
+
+    /**
+     * npm shim 转发**无扩展名**的 bin 入口（CodeBuddy）时，同样要拆出 node 与目标脚本。
+     *
+     * <p>回归：此前只认 {@code .js/.cjs/.mjs} 后缀，这种壳拆不开，落到配置的 PowerShell
+     * runner 后 {@code pwsh} 的 {@code $input |} 管道按系统代码页（简中 GBK）解码标准输入：
+     * 中文提示词变成 {@code 鐔熸倝褰撳墠椤圭洰} 这类乱码，带字母的报文还会因尾字节吞掉引号
+     * 变成非法 JSON，对端只回 {@code -32700 Parse error}。拆出 node 后运行时不再是
+     * PowerShell，字节原样过管道。</p>
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void unwrapsNpmShimWithExtensionLessBinTarget() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-bin-shim-");
+        Path bin = Files.createDirectories(directory.resolve("bin"));
+        Path node = directory.resolve("node.exe");
+        Files.writeString(node, "MZ");
+        Path target = bin.resolve("agent");
+        Files.writeString(target, "#!/usr/bin/env node\n// stub\n");
+        Path runner = directory.resolve("pwsh.exe");
+        Files.writeString(runner, "MZ");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\n"
+                + "EXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n"
+                + "IF EXIST \"%dp0%\\node.exe\" (\r\n"
+                + "  SET \"_prog=%dp0%\\node.exe\"\r\n"
+                + ") ELSE (\r\n"
+                + "  SET \"_prog=node\"\r\n"
+                + "  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n"
+                + ")\r\n\r\n"
+                + "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "
+                + "\"%_prog%\"  \"%dp0%\\bin\\agent\" %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(
+                    shim.toString(), List.of("--acp"), runner.toString());
+
+            assertEquals(3, resolved.size(), "应直接起 node：<node> <bin/agent> --acp");
+            assertEquals(node.toAbsolutePath().toString(), resolved.get(0));
+            assertEquals(target.toAbsolutePath().toString(), resolved.get(1));
+            assertEquals("--acp", resolved.get(2));
+            assertFalse(resolved.get(0).toLowerCase(Locale.ROOT).contains("pwsh"),
+                    "ACP 报文不能交给 PowerShell 转发（会按代码页重编码 stdin）");
+        } finally {
+            deleteAll(bin, target);
+            deleteAll(directory, node, runner, shim);
+        }
+    }
+
+    /**
+     * 转发目标不存在时不瞎拆，仍交给解释器执行批处理本身。
+     *
+     * @throws IOException 创建临时文件失败
+     */
+    @Test
+    void keepsShellWrapWhenForwardedTargetIsMissing() throws IOException {
+        Assumptions.assumeTrue(isWindows(), "Windows-only test");
+
+        Path directory = Files.createTempDirectory("fablecode-missing-target-");
+        Path shim = directory.resolve("agent.cmd");
+        Files.writeString(shim, "@ECHO off\r\n"
+                + "SET \"_prog=node\"\r\n"
+                + "endLocal & title %COMSPEC% & \"%_prog%\" \"%dp0%\\bin\\agent\" %*\r\n");
+        try {
+            List<String> resolved = PlatformCommandResolver.resolve(shim.toString(), List.of("--acp"));
+
+            assertEquals(5, resolved.size(), "目标不存在时应 cmd.exe /d /c <shim> acp");
+            assertTrue(resolved.get(0).toLowerCase(Locale.ROOT).endsWith("cmd.exe"),
+                    "拆不出真实目标时仍由 cmd.exe 解释批处理");
+            assertEquals(shim.toString(), resolved.get(3));
+        } finally {
+            deleteAll(directory, shim);
         }
     }
 

@@ -50,9 +50,15 @@ public final class PlatformCommandResolver {
     private static final Pattern PROG_SETTING = Pattern.compile(
             "SET\\s+\"?_prog=([^\"\\r\\n]+)\"?", Pattern.CASE_INSENSITIVE);
 
-    /** npm 用 {@code "%_prog%" "run.cjs" %*} 转发脚本（node.exe 在变量里，不是行首）。 */
+    /**
+     * npm 用 {@code "%_prog%" "目标" %*} 转发脚本（{@code node.exe} 在变量里，不是行首）。
+     *
+     * <p>目标可能带引号也可能裸写，且**不一定带扩展名**：CodeBuddy 这类包的 shim 转发的是
+     * {@code node_modules\...\bin\codebuddy}（无扩展名，首行 {@code #!/usr/bin/env node}）。
+     * 只认 {@code .js} 一类的后缀会漏拆，落到 PowerShell runner 后非 ASCII 提示词就被重编码。</p>
+     */
     private static final Pattern PROG_SCRIPT = Pattern.compile(
-            "\"%_prog%\"\\s+\"?([^\"\\r\\n]+?\\.(?:cjs|mjs|js))\"?", Pattern.CASE_INSENSITIVE);
+            "\"%_prog%\"\\s+(?:\"([^\"]+)\"|([^\\s\"]+))", Pattern.CASE_INSENSITIVE);
 
     /**
      * 批处理壳拆出来的真实启动目标。
@@ -195,7 +201,7 @@ public final class PlatformCommandResolver {
     /**
      * 从批处理壳里找出它真正要执行的命令。
      *
-     * <p>npm 生成的 cmd shim 有两种形态：</p>
+     * <p>npm 生成的 cmd shim 有三种形态：</p>
      * <ol>
      *   <li>最后一行直接是 {@code "%dp0%\node_modules\...\tool.exe" %*}——
      *       从脚本末尾往前找第一行「以 exe 结尾的可执行名开头」的行，展开
@@ -205,6 +211,10 @@ public final class PlatformCommandResolver {
      *       这种壳必须把变量还原成真实的 {@code node.exe}：否则会落到配置的
      *       PowerShell runner，而 PowerShell 的管道读入会按系统代码页解码标准输入，
      *       非 ASCII 提示词被破坏后变成非法 JSON（2026-12-10 实测 Parse error）。</li>
+     *   <li>同一种转发，但目标是**无扩展名**的 bin 入口（CodeBuddy 的
+     *       {@code node_modules\@tencent-ai\codebuddy-code\bin\codebuddy}）。
+     *       此前只认 {@code .js/.cjs/.mjs}，这类壳拆不开，同样掉进 PowerShell runner，
+     *       中文提示词被按 GBK 重编码成乱码、部分报文变成非法 JSON（2026-12-14，HB-104）。</li>
      * </ol>
      *
      * @param script 批处理脚本路径
@@ -247,7 +257,8 @@ public final class PlatformCommandResolver {
             }
             Matcher scriptMatcher = PROG_SCRIPT.matcher(line);
             if (scriptMatcher.find()) {
-                forwarded = scriptMatcher.group(1).trim();
+                String quoted = scriptMatcher.group(1);
+                forwarded = (quoted != null ? quoted : scriptMatcher.group(2)).trim();
             }
         }
         if (progs.isEmpty() || forwarded == null) {

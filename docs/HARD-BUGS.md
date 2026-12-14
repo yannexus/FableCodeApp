@@ -1,5 +1,15 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-104 CodeBuddy 中文提示词被读成乱码 / `-32700 Parse error`：无扩展名 npm shim 没拆壳（HB-094 同族复发）
+
+- **类型**：命令行解释器包装、标准输入编码、npm cmd 壳的第三种转发形态。
+- **现象**：新增 `codebuddy`（`codebuddy --acp`，模型 `hy4flash-free`）后，中文提示词被 Agent 当成乱码——codebuddy 自己的 transcript 里记的是 `鐔熸倝褰撳墠椤圭洰`，模型只能反推出「熟悉当前项目」再解释一句「你的消息是 UTF-8 被按 GBK 解码的乱码」；含字母的中文句（`在当前对话中发起question工具，我测试一下`）直接 `code=-32700 Parse error`，10:02–10:05 共 5 轮如此。纯 ASCII（`hi~` / `question`）一直正常。
+- **排查**：`process-2026-12-14.log` 的 `process_started` 写着 `resolved=[D:\PowerShell\7\pwsh.exe, -NoProfile, -File, D:\nodejs\node_global\codebuddy.ps1, --acp]`。`codebuddy.cmd` 的转发行是 `endLocal & … & "%_prog%"  "%dp0%\node_modules\@tencent-ai\codebuddy-code\bin\codebuddy" %*`——目标是**无扩展名**的 bin 入口，而 `PROG_SCRIPT` 只匹配 `.js/.cjs/.mjs`，`unwrapBatchTarget` 判为「拆不开」，落到配置的 PowerShell runner。用假 agent 抓字节复现同一包装脚本、只换父进程：pwsh 作父进程时 `[Console]::InputEncoding=utf-8`，字节原样；Java `ProcessBuilder` 作父进程（等价 FableCode 这种无控制台的 GUI 进程）时 `InputEncoding=gb2312`，`熟悉当前项目` 的 `e7 86 9f e6 82 89 …` 变成 `e9 90 94 e7 86 b8 …`（`鐔熸倝褰撳墠椤圭洰`），与 transcript 逐字节一致。
+- **根因**：与 HB-094 同一条链，只是 npm shim 的转发目标没带 `.js` 后缀所以没被识别。`codebuddy.ps1` 里 `$MyInvocation.ExpectingInput` 为真（stdin 是管道），走 `$input | & node …`：PowerShell 把 ACP 字节流当文本按系统代码页解码、再按 `$OutputEncoding` 重编码。GBK 双字节贪心解析还会把后面的 ASCII 字节（含 `"`）当尾字节吞掉，报文变成非法 JSON，对端直接丢包。
+- **解法**：`PROG_SCRIPT` 从「`"%_prog%"` + 必带 `.js/.cjs/.mjs` 的目标」改为「`"%_prog%"` 后的目标，带引号或不带引号都取」，后缀不再参与判定；目标文件真实存在即拆成 `<node.exe> <bin/codebuddy> …` 直接起，ACP 报文不经过任何 shell。
+- **验证**：`PlatformCommandResolverTest` 12 项（新增「无扩展名 bin 目标要拆壳」——runner 故意传 pwsh，断言首元素不是 pwsh；「转发目标不存在仍回退解释器」）；全量 `mvn -o test` **fableui 107 + app 679（合计 786）/ 0 失败 / 0 错误 / 5 跳过**。真机：`resolve("codebuddy", ["--acp"], pwsh)` → `[node.exe, …\bin\codebuddy, --acp]`；用该命令直连 codebuddy 发 `编码验证熟悉当前项目`，transcript 记下的就是正确中文。
+- **教训**：npm shim 的转发目标不保证带 `.js` 后缀（`bin/` 入口常是首行 `#!/usr/bin/env node` 的无扩展名脚本）。判据应是「`%_prog%` 指向的解释器 + 真实存在的目标文件」，不能是文件后缀。
+
 ## HB-103 被窗口挤掉的右栏再也不回来（离屏预览三个 Git 场景全部出不了图）
 
 - **类型**：布局预算、面板自动收起、离屏截图的可视尺寸。
