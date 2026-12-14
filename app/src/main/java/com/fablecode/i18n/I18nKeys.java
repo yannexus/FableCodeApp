@@ -1061,6 +1061,10 @@ public final class I18nKeys {
     public static final String UI_TAB_CLOSE_OTHERS = "ui.tab.close_others";
     /** 页签菜单：全部关闭。 */
     public static final String UI_TAB_CLOSE_ALL = "ui.tab.close_all";
+    /** 页签溢出：向左翻页箭头。 */
+    public static final String UI_TAB_SCROLL_LEFT = "ui.tab.scroll_left";
+    /** 页签溢出：向右翻页箭头。 */
+    public static final String UI_TAB_SCROLL_RIGHT = "ui.tab.scroll_right";
 
     // ---- 无页签空态 ----
     /** 空页签区标题。 */

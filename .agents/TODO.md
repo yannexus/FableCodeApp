@@ -6,6 +6,18 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — 文件树拖文件到输入器 + 页签溢出入口
+
+- [x] 拖拽来源：`FFileTree` 只给文件行挂 `setOnDragDetected`（`TransferMode.COPY`、`putFiles` + `putString`、透明底行快照当拖拽影像）；目录行不启拖。
+- [x] 路径解析：新增 `FFileTree.setPathResolver`，`Workbench` 注入 `resolveWorkspacePath`；解析失败不发起拖拽，不拿错路径喂附件链路。
+- [x] 落点：沿用 `SessionPane.configureDropTarget`（`hasFiles()` → `addPaths` → `attachFiles`：目录拒绝、去重、图片分流、上限），没有第二套校验。
+- [x] 页签溢出：`FTabBar` 两端加 26px 翻页箭头（`managed=false`、绝对定位、压在页签上），只在「内容宽 > 视口宽」且该方向还有被裁页签时出现，点一次翻 0.85 屏；装得下时两个一起消失。
+- [x] 滚轮：`handleWheel` 补触控板横向增量（取 `deltaX` / `deltaY` 绝对值大的那个），竖向滚轮仍映射为横向。
+- [x] 文案 / 样式：`FxStrings` 新增 `ui.tab.scroll_left` / `ui.tab.scroll_right`（`I18nKeys` + 两份 bundle 同步）；`base.css` 加 `.f-tab-overflow*`。
+- [x] 测试：`FTabBarOverflowTest` 7、`FFileTreeDragTest` 7；全量 fableui 121 + app 686 = 807 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
+- [ ] 真机复验：从文件树把 .java / .png 拖到输入器（附件出现、图片走图片分流）、拖到输入框外部无副作用、目录行拖不动；开 20+ 页签后箭头出现、点箭头翻页、滚到头箭头消失、窗口拉宽后箭头消失；125% / 150% 缩放下箭头命中区与图标清晰度。
+- [x] 已提交（2026-12-14），尚未 push。
+
 ## 2026-12-14 — 输入框右键菜单统一
 
 - [x] 框架：新增 `FTextInputMenu`；`FTextField` / `FTextArea` 构造时装 `CONTEXT_MENU_REQUESTED` 过滤器并消费事件，JavaFX 原生 `ContextMenu` 不再弹。

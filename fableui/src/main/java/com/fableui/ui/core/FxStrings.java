@@ -37,6 +37,8 @@ public final class FxStrings {
       Map.entry(Keys.NO_DATA, "No data"),
       Map.entry(Keys.RESIZE_COLUMN, "Resize column"),
       Map.entry(Keys.CLOSE, "Close"),
+      Map.entry(Keys.SCROLL_TABS_LEFT, "Scroll tabs left"),
+      Map.entry(Keys.SCROLL_TABS_RIGHT, "Scroll tabs right"),
       Map.entry(Keys.OK, "OK"),
       Map.entry(Keys.CANCEL, "Cancel"));
 
@@ -133,6 +135,10 @@ public final class FxStrings {
     public static final String RESIZE_COLUMN = "ui.common.resize_column";
     /** 关闭页签。 */
     public static final String CLOSE = "ui.tab.close";
+    /** 页签溢出：向左翻页。 */
+    public static final String SCROLL_TABS_LEFT = "ui.tab.scroll_left";
+    /** 页签溢出：向右翻页。 */
+    public static final String SCROLL_TABS_RIGHT = "ui.tab.scroll_right";
     /** 确认。 */
     public static final String OK = "ui.common.ok";
     /** 取消。 */

@@ -369,6 +369,10 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 
 **输入框右键菜单（2026-12-14）：** 所有 `TextInputControl` 的原生 `ContextMenu`（皮肤自建、系统外观、每个输入框各弹一个）统一替换为 `FTextInputMenu`：`FTextField` / `FTextArea` 构造时安装一个 `CONTEXT_MENU_REQUESTED` 事件过滤器并消费事件，皮肤的处理函数注册在冒泡阶段，收不到事件就不再弹原生菜单。菜单本身是共享的 `FPopover`（同一时刻只挂一处），五项固定为复制 / 粘贴 / 撤销 / 全选 / 删除，文案走 `FxStrings`（`action.copy` / `action.paste` / `action.undo` / `action.select_all` / `action.delete`），快捷键提示按平台显示 `Ctrl+C` / `⌘C`。可用性按控件状态评估：复制 / 删除要求有选区，粘贴要求可编辑且剪贴板有文本，撤销 / 全选要求可编辑且文本非空；不可用的行置灰而不隐藏，菜单高度保持稳定。JavaFX 输入框获得焦点时会把整段文字全选（失焦 → 点菜单行 → 再聚焦会把结果选区毁掉），所以聚焦前后都原样写回 anchor / caret。
 
+**文件树拖到输入器（2026-12-14）：** 附件落点本来就有：`SessionPane.configureDropTarget` 在输入器外层 `StackPane` 上装 `DRAG_OVER` / `DRAG_EXITED` / `DRAG_DROPPED` 过滤器，只认 `Dragboard.hasFiles()`，落下后把 `getFiles()` 转成 `Path` 走 `addPaths`（与右键「Add to current conversation」同一条 `attachFiles` 校验链：目录拒绝、去重、图片分流、数量上限）。缺的只是拖的来源：`FFileTree` 的文件行现在挂 `setOnDragDetected`，以 `TransferMode.COPY` 发起拖拽，`ClipboardContent` 同时 `putFiles`（附件落点靠它）与 `putString`（落到普通输入框是一段路径），并给一个透明底的行快照当拖拽影像。树里存的是相对工作区根的路径，因此新增 `setPathResolver`，由 `Workbench` 注入 `resolveWorkspacePath` 把相对路径落到磁盘绝对路径；解析失败（无工作区、路径非法）就不发起拖拽，不拿一个错的路径去喂附件链路。目录行不启拖：目录不是附件。
+
+**页签横向溢出（2026-12-14）：** `FTabBar` 的页签条一直在 `ScrollPane` 里横向滚动，但滚动条被隐藏（`HbarPolicy.NEVER`），溢出后用户除了滚轮没有任何可见入口。现在在页签视口两端各放一个 26px 宽、整栏高的 `FButton`（`IconPaths` 画 24 栅格 chevron，`managed=false`、绝对定位、压在页签上不占常驻宽度），`updateOverflow()` 只在「内容宽 > 视口宽」且该方向还有被裁掉的页签时显示对应箭头（左：`hvalue > 0`；右：`hvalue < 1`），点一次按 `0.85 × 视口` 推进 `hvalue`。触发源是 `hvalue`、`viewportBounds`、`strip` 宽度三个属性加 `layoutChildren` 末尾，不需要轮询；页签重新装得下时两个箭头一起消失，不会留下永久占位的假按钮。滚轮处理补上触控板横向增量（取 `deltaX` / `deltaY` 中绝对值大的那个），竖向滚轮仍映射为横向。
+
 **输入队列（2026-11-26）：** 运行 / 等待审批 / 等待提问时输入器仍可编辑，提交的 `ComposerPayload` 进入 `SessionController` 内的内存队列（`ComposerQueue`，上限 10 条，先进先出），不写消息流、不写 `session` 快照、不持久化。当前回合正常结束后自动发送队首；Stop 与失败只暂停并保留队列，用户点 `Send queue` 或手动发送一条新消息成功后恢复。自动发送前重新校验文件引用，失效时把该条留在队首并暂停，不自动重试。视图只接收队列展示快照（id / 单行摘要 / 附件数），删除与「取回输入框编辑」都按 id 回传控制器，不依赖文本内容。
 
 ### 8.3 取消与审批

@@ -117,6 +117,12 @@ public final class FTabBar extends Region {
   /** 每次拖动事件推进的滚动量（0~1 的 hvalue 比例）。 */
   private static final double AUTO_SCROLL_STEP = 0.04;
 
+  /** 溢出翻页箭头的宽度。 */
+  private static final double OVERFLOW_BUTTON_WIDTH = 26;
+
+  /** 点一次箭头翻过的视口比例。 */
+  private static final double OVERFLOW_PAGE_RATIO = 0.85;
+
   /** 页签横向滚动容器。 */
   private final ScrollPane scroll = new ScrollPane();
 
@@ -125,6 +131,16 @@ public final class FTabBar extends Region {
 
   /** 右侧工具区（更多 / 新建等，由调用方填）。 */
   private final HBox tools = new HBox();
+
+  /** 左侧「还有被裁掉的页签」翻页箭头（只在 overflow 且未滚到最左时显示）。 */
+  private final FButton overflowLeft =
+      overflowButton(IconPaths.create(12, "f-tab-overflow-icon",
+          new double[] {15, 6, 9, 12, 15, 18}), FxStrings.Keys.SCROLL_TABS_LEFT);
+
+  /** 右侧翻页箭头（只在 overflow 且未滚到最右时显示）。 */
+  private final FButton overflowRight =
+      overflowButton(IconPaths.create(12, "f-tab-overflow-icon",
+          new double[] {9, 6, 15, 12, 9, 18}), FxStrings.Keys.SCROLL_TABS_RIGHT);
 
   /** 页签项（按打开顺序）。 */
   private final List<FTabItem> items = new ArrayList<>();
@@ -216,10 +232,22 @@ public final class FTabBar extends Region {
     tools.getChildren().addListener((ListChangeListener<Node>) change -> updateToolsEmpty());
     updateToolsEmpty();
 
-    getChildren().addAll(scroll, tools);
+    overflowLeft.getStyleClass().add("f-tab-overflow-left");
+    overflowRight.getStyleClass().add("f-tab-overflow-right");
+    overflowLeft.setOnAction(event -> scrollBy(-OVERFLOW_PAGE_RATIO));
+    overflowRight.setOnAction(event -> scrollBy(OVERFLOW_PAGE_RATIO));
+    setOverflowShown(overflowLeft, false);
+    setOverflowShown(overflowRight, false);
+
+    getChildren().addAll(scroll, overflowLeft, overflowRight, tools);
 
     addEventHandler(KeyEvent.KEY_PRESSED, this::handleKey);
     scroll.addEventFilter(ScrollEvent.SCROLL, this::handleWheel);
+    // 溢出箭头只看两个量：视口宽度与页签条总宽；滚动位置决定哪一侧还有内容。
+    scroll.hvalueProperty().addListener((observable, oldValue, newValue) -> updateOverflow());
+    scroll.viewportBoundsProperty().addListener(
+        (observable, oldValue, newValue) -> updateOverflow());
+    strip.widthProperty().addListener((observable, oldValue, newValue) -> updateOverflow());
   }
 
   @Override
@@ -228,7 +256,66 @@ public final class FTabBar extends Region {
     double height = getHeight();
     double toolsWidth = tools.getChildren().isEmpty() ? 0 : Math.min(tools.prefWidth(-1), width);
     tools.resizeRelocate(width - toolsWidth, 0, toolsWidth, height);
-    scroll.resizeRelocate(0, 0, Math.max(0, width - toolsWidth), height);
+    double scrollWidth = Math.max(0, width - toolsWidth);
+    scroll.resizeRelocate(0, 0, scrollWidth, height);
+    // 箭头压在页签条两端：只在该方向确实还有被裁掉的页签时出现，不占常驻宽度。
+    double arrowWidth = Math.min(OVERFLOW_BUTTON_WIDTH, scrollWidth);
+    overflowLeft.resizeRelocate(0, 0, arrowWidth, height);
+    overflowRight.resizeRelocate(Math.max(0, scrollWidth - arrowWidth), 0, arrowWidth, height);
+    updateOverflow();
+  }
+
+  /**
+   * 造一个溢出翻页箭头。
+   *
+   * @param icon       图标
+   * @param tooltipKey 文案 key（同时作为可访问名称）
+   * @return 按钮
+   */
+  private static FButton overflowButton(Node icon, String tooltipKey) {
+    FButton button = FButton.iconOnly(icon);
+    button.getStyleClass().add("f-tab-overflow");
+    button.setFocusTraversable(false);
+    button.setManaged(false);
+    String text = FxStrings.get(tooltipKey);
+    button.tooltip(text);
+    button.setAccessibleText(text);
+    return button;
+  }
+
+  /**
+   * 按视口 / 内容宽度与滚动位置更新两个箭头是否出现。
+   */
+  private void updateOverflow() {
+    double viewport = scroll.getViewportBounds().getWidth();
+    boolean overflow = viewport > 0 && strip.getWidth() - viewport > 0.5;
+    double hvalue = scroll.getHvalue();
+    setOverflowShown(overflowLeft, overflow && hvalue > 0.001);
+    setOverflowShown(overflowRight, overflow && hvalue < 0.999);
+  }
+
+  /**
+   * 显示 / 隐藏箭头。
+   *
+   * @param button 箭头
+   * @param shown  是否显示
+   */
+  private static void setOverflowShown(Region button, boolean shown) {
+    button.setVisible(shown);
+  }
+
+  /**
+   * 按视口比例横向滚动。
+   *
+   * @param ratio 正数向右，负数向左（1 表示一屏）
+   */
+  private void scrollBy(double ratio) {
+    double viewport = scroll.getViewportBounds().getWidth();
+    double max = strip.getWidth() - viewport;
+    if (viewport <= 0 || max <= 0) {
+      return;
+    }
+    scroll.setHvalue(clamp(scroll.getHvalue() + ratio * viewport / max));
   }
 
   /**
@@ -933,7 +1020,10 @@ public final class FTabBar extends Region {
    * @param event 滚动事件
    */
   private void handleWheel(ScrollEvent event) {
-    if (Math.abs(event.getDeltaY()) <= Math.abs(event.getDeltaX())) {
+    // 竖向滚轮与触控板横向滑动都映射成页签横向滚动；竖直优先，避免两者打架。
+    double delta = Math.abs(event.getDeltaY()) >= Math.abs(event.getDeltaX())
+        ? event.getDeltaY() : event.getDeltaX();
+    if (delta == 0) {
       return;
     }
     double viewport = scroll.getViewportBounds().getWidth();
@@ -941,7 +1031,7 @@ public final class FTabBar extends Region {
     if (max <= 0) {
       return;
     }
-    scroll.setHvalue(clamp(scroll.getHvalue() + event.getDeltaY() / max));
+    scroll.setHvalue(clamp(scroll.getHvalue() + delta / max));
     event.consume();
   }
 

@@ -5,6 +5,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.core.FxStrings;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -21,7 +22,11 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Label;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -391,6 +396,9 @@ public class FFileTree extends VBox {
   /** 把文件加入当前对话附件的回调。 */
   private java.util.function.Consumer<String> onAttachToConversation = path -> {};
 
+  /** 树内相对路径 → 磁盘绝对路径（拖拽时写进剪贴板）；未设置时只有绝对路径能拖。 */
+  private java.util.function.Function<String, Path> pathResolver;
+
   /** 文件行右键菜单；按行重建内容，同一时间只开一个。 */
   private final FPopover contextMenu = new FPopover().group("file-tree-menu");
 
@@ -440,6 +448,19 @@ public class FFileTree extends VBox {
    */
   public void setOnAttachToConversation(java.util.function.Consumer<String> handler) {
     onAttachToConversation = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册树内相对路径 → 绝对路径的解析器，供「从文件树拖文件到输入器」使用。
+   *
+   * <p>不设置时只有本身就是绝对路径的条目可以拖出。</p>
+   *
+   * @param resolver 解析器；null 表示只用绝对路径
+   * @return this
+   */
+  public FFileTree setPathResolver(java.util.function.Function<String, Path> resolver) {
+    pathResolver = resolver;
+    return this;
   }
 
   /**
@@ -1331,6 +1352,21 @@ public class FFileTree extends VBox {
       showContextMenu(item, row, event.getScreenX(), event.getScreenY());
       event.consume();
     });
+    if (!item.directory) {
+      // 文件行可以拖出去：落到会话输入器即为待发送附件，落到别处就是一段文件路径文本。
+      row.setOnDragDetected(event -> {
+        Path target = dragPath(item);
+        if (target == null) {
+          return;
+        }
+        Dragboard board = row.startDragAndDrop(TransferMode.COPY);
+        board.setContent(fileDragContent(target));
+        SnapshotParameters params = new SnapshotParameters();
+        params.setFill(javafx.scene.paint.Color.TRANSPARENT);
+        board.setDragView(row.snapshot(params, null), 14, 10);
+        event.consume();
+      });
+    }
     // 键盘导航（原型 v2.9 的树操作）：行可获得焦点，焦点即当前行
     row.setFocusTraversable(true);
     row.focusedProperty().addListener((obs, wasFocused, focused) -> {
@@ -1368,6 +1404,54 @@ public class FFileTree extends VBox {
           () -> onAttachToConversation.accept(item.path()));
     }
     contextMenu.showAt(anchor, screenX, screenY);
+  }
+
+  /**
+   * 把树里的文件解析成拖拽用的绝对路径。
+   *
+   * @param item 文件节点
+   * @return 绝对路径；解析不出来（未设置解析器且路径本身是相对路径）时为 {@code null}
+   */
+  private Path dragPath(Item item) {
+    return resolveDragPath(item.path(), pathResolver);
+  }
+
+  /**
+   * 相对路径 → 拖拽用的绝对路径（包内可见，便于单测）。
+   *
+   * @param path     树内路径
+   * @param resolver 解析器，可为 null
+   * @return 绝对路径；解析不出来时为 {@code null}
+   */
+  static Path resolveDragPath(String path, java.util.function.Function<String, Path> resolver) {
+    if (path == null || path.isBlank()) {
+      return null;
+    }
+    if (resolver != null) {
+      try {
+        Path resolved = resolver.apply(path);
+        if (resolved != null && resolved.isAbsolute()) {
+          return resolved.normalize();
+        }
+      } catch (RuntimeException ignored) {
+        // 解析失败按「不能拖」处理，不要因为路径问题打断拖拽手势。
+      }
+    }
+    Path direct = Path.of(path);
+    return direct.isAbsolute() ? direct.normalize() : null;
+  }
+
+  /**
+   * 造拖拽内容：文件列表（附件落点靠它）+ 纯文本路径（落到普通输入框时是一段路径）。
+   *
+   * @param path 绝对路径
+   * @return 剪贴板内容
+   */
+  static ClipboardContent fileDragContent(Path path) {
+    ClipboardContent content = new ClipboardContent();
+    content.putFiles(List.of(path.toFile()));
+    content.putString(path.toString());
+    return content;
   }
 
   /** 更新一行的可变状态（标记 / 箭头 / 选中）。 */

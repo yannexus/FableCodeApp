@@ -6,8 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.57 的提交「输入框右键菜单统一为 FPopover」（2026-12-14），
-  其前是 §2.56 的「修复 CodeBuddy 中文提示词乱码：无扩展名 npm shim 未拆壳」（`80b0144`，2026-12-14）与
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.58 的提交「文件树拖文件到输入器 + 页签溢出箭头」（2026-12-14），
+  其前是 §2.57 的「输入框右键菜单统一为 FPopover」（`8104871`）、
+  §2.56 的「修复 CodeBuddy 中文提示词乱码：无扩展名 npm shim 未拆壳」（`80b0144`，2026-12-14）与
   §2.55 的「修复右栏被挤掉后不回弹、折叠全部按钮状态」（`a51a5fe`）、
   `c1270a4`「文档对齐到 e29a1de」、§2.54 的「实现 available_commands 功能」（`e29a1de`，2026-12-13）。再往前是 `0894545`「更新待验收项」（仅文档）、§2.53 的「最小窗口下 Send 不再被长模型名顶出输入器」
   （2026-12-11）、§2.52 的「中央区真正可压缩 + 流光不再闪」、§2.51 的「状态栏左右墨迹对齐」、§2.50 的「状态栏后台任务指示：单弧环 + 旋转」
@@ -28,7 +29,8 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，HEAD `80b0144` 之上含 §2.57）：**fableui 114 + app 679
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.58）：**fableui 121 + app 686
+  （合计 807 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（HEAD `8104871`，§2.57 收尾）：**fableui 114 + app 679
   （合计 793 项）/ 0 失败 / 0 错误 / 5 跳过**。此前 §2.56 收尾全量（HEAD `a51a5fe` 之上）：**fableui 107 + app 679
   （合计 786 项）/ 0 失败 / 0 错误 / 5 跳过**；同日把 5 个 `FABLECODE_LIVE_*` 打开跑 `OpenCodeAcpLiveTest`：
   **6/6 通过 / 54.2s**（`Skipped` 归零，覆盖 ACP 握手 + 模式切换、PONG 往返、权限审批、session/cancel、E2E 读文件、question/elicitation 应答）。同日 §2.55 收尾时全量：**fableui 107 + app 677
@@ -69,6 +71,36 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.58 文件树拖文件到输入器 + 页签溢出的可见入口（2026-12-14）
+
+- 现象一：只能靠右键「Add to current conversation」或附件按钮把文件加进对话，鼠标拖文件进去没有任何反应——
+  输入器的落点其实早就写好了，是文件树从来没发起过拖拽。
+- 现象二：页签开多了以后右侧被裁掉、看不到也点不到，`ScrollPane` 的横条被关掉（`HbarPolicy.NEVER`），
+  除滚轮外没有任何可见入口，用户的原话是「容器无法容纳的时候，没有解决方案」。
+- 修一（拖拽来源）：`FFileTree.createRow` 只给文件行挂 `setOnDragDetected`，`TransferMode.COPY` +
+  `ClipboardContent` 同时 `putFiles` / `putString`，并带一个透明底行快照当拖拽影像（偏移 14×10）；
+  目录行不启拖。树里存的是相对工作区根的路径，新增 `setPathResolver(Function<String, Path>)`，
+  `Workbench` 注入既有的 `resolveWorkspacePath`；解析不出来就不发起拖拽，不拿错路径去喂附件链路。
+  落点仍是 `SessionPane.configureDropTarget`（`hasFiles()` → `addPaths` → `attachFiles`：
+  目录拒绝、去重、图片分流、上限），链路没有第二套校验。
+- 修二（页签溢出）：`FTabBar` 在页签视口两端各加一个 26px 宽、整栏高的 `FButton`
+  （`IconPaths` 24 栅格 chevron，`managed=false` 绝对定位，压在页签上、不占常驻宽度），
+  `updateOverflow()` 只在「内容宽 > 视口宽」且该方向还有被裁掉的页签时显示（左 `hvalue > 0`、右 `hvalue < 1`），
+  点一次翻 `0.85 × 视口`；触发源是 `hvalue` / `viewportBounds` / `strip` 宽度三个监听加 `layoutChildren` 末尾，
+  不轮询。滚轮处理补上触控板横向增量（取 `deltaX` / `deltaY` 绝对值大的那个）。
+- 文案：`FxStrings` 新增 `ui.tab.scroll_left` / `ui.tab.scroll_right`（`Keys.SCROLL_TABS_LEFT` /
+  `SCROLL_TABS_RIGHT`，英文默认值 `Scroll tabs left` / `Scroll tabs right`），`I18nKeys` 补
+  `UI_TAB_SCROLL_LEFT` / `UI_TAB_SCROLL_RIGHT`，两份 bundle 同步。
+- 样式：`base.css` 新增 `.f-tab-overflow`（底色取页签栏同款 `-fx-fableui-control-background`，
+  hover `fill` / pressed `sunken`）、`.f-tab-overflow-left` / `-right`（内侧 1px 分隔线）、
+  `.f-tab-overflow-icon`（描边 secondary，hover 转 primary）。
+- 测试：`FTabBarOverflowTest` 7 项（起始只有右侧箭头、点右箭头后左侧出现、滚到末尾右侧消失、
+  装得下时两个都没有、窗口变宽后都消失、可访问名称与 tooltip、只有 `deltaX` 也能滚）；
+  `FFileTreeDragTest` 7 项（拖拽内容含文件与路径文本、相对路径经解析器落到绝对路径、解析器返回 null
+  或抛异常时不拖、无解析器只拖绝对路径、空路径不拖、文件行有 `onDragDetected` 而目录行没有、`setPathResolver` 链式）。
+  全量 **fableui 121 + app 686（合计 807）/ 0 失败 / 0 错误 / 5 跳过**；`check-i18n` 通过。
+- 已提交（2026-12-14），尚未 push。
 
 ### 2.57 输入框右键菜单统一为 FPopover（2026-12-14）
 

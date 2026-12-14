@@ -394,6 +394,41 @@
     -fx-border-color: transparent;
 }
 
+/* 页签溢出：压在页签条两端的翻页箭头，只在该方向还有被裁掉的页签时出现。 */
+.f-tab-overflow {
+    -fx-fableui-button-box-size: 26;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-background-radius: 0;
+    -fx-padding: 0;
+}
+
+.f-tab-overflow:hover {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.f-tab-overflow:pressed {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.f-tab-overflow-left {
+    -fx-border-color: transparent -fx-fableui-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.f-tab-overflow-right {
+    -fx-border-color: transparent transparent transparent -fx-fableui-border;
+    -fx-border-width: 0 0 0 1;
+}
+
+.f-tab-overflow-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.f-tab-overflow:hover .f-tab-overflow-icon {
+    -fx-stroke: -fx-fableui-text-primary;
+}
+
 /* ==================== 原子控件（B1） ==================== */
 /* 所有颜色都走 token；度量照原型（按钮默认 32，小号由调用点 CSS / setter 给；输入 30、开关 30×17、圆点 14、分段 26） */
 
