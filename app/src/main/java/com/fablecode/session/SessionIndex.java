@@ -118,7 +118,7 @@ public final class SessionIndex {
         SessionRecord next = existing == null
                 ? new SessionRecord(key, SessionRecord.truncateTitle(title), agent, cwd,
                         now, now, SessionSelection.EMPTY)
-                : existing.touched(title, agent, now);
+                : existing.touched(title, agent, now).adoptCwd(cwd);
         records.add(next);
         records.sort((left, right) -> right.updatedAt().compareTo(left.updatedAt()));
         if (records.size() > MAX_ENTRIES) {

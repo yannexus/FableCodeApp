@@ -19,15 +19,17 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 切工作区只换 cwd，不关页签。
+ * 切工作区换 cwd，并且**收掉别的项目的会话页签**。
  *
- * <p>旧实现走 {@code tabBar.closeAll()}，会把每个会话页签连同控制器一起关掉；
- * 用户从会话列表打开另一个工作区的会话时，当前正在跑的回合就被杀了。</p>
+ * <p>2026-12-14 改判：页签属于它创建时的工作区，切换工作区等于换项目，旧项目的会话
+ * 连同控制器一起关掉（{@code close()} 会结束 Agent 进程，正在跑的回合直接停）。
+ * 唯一例外是「还没有工作区时建的页签」——它还不属于任何项目，切过去后绑定新目录继续用。</p>
  *
  * <p>两个临时目录手工创建并在关闭工作台后删除：工作区的目录监听与后台线程
  * 还持有句柄时，JUnit 的 {@code @TempDir} 回收会因文件占用失败。</p>
@@ -175,9 +177,9 @@ class WorkbenchWorkspaceSwitchTest {
         }
     }
 
-    /** 打开的工作区变了，会话页签必须继续存在，且仍保持选中。 */
+    /** 切到别的工作区：旧工作区的会话页签关掉，换成新工作区自己的空会话页签。 */
     @Test
-    void switchingWorkspaceKeepsSessionTabs() throws Exception {
+    void switchingWorkspaceClosesForeignSessionTabs() throws Exception {
         workspaceA = Files.createTempDirectory("fablecode-ws-a");
         workspaceB = Files.createTempDirectory("fablecode-ws-b");
         appHome = Files.createTempDirectory("fablecode-home-switch");
@@ -200,17 +202,25 @@ class WorkbenchWorkspaceSwitchTest {
 
                 // 启动不再自动开空页签（2026-11-27）：显式新建一个会话页再切工作区。
                 workbench.newSession();
+                root.applyCss();
+                root.layout();
+                SessionPane before = (SessionPane) workbench.lookup(".fx-session-pane");
+                assertNotNull(before, "A 里应有一个会话页签");
 
                 workbench.switchWorkspace(workspaceB);
+                root.applyCss();
+                root.layout();
 
                 assertEquals(workspaceB.toAbsolutePath().normalize(), workbench.workspaceRoot(),
                     "switching should update the workspace root");
                 FTabBar tabs = (FTabBar) workbench.lookup(".f-tab-bar");
                 assertNotNull(tabs, "tab bar should exist");
-                assertNotNull(tabs.item("session"),
-                    "the session tab must survive a workspace switch");
-                assertEquals("session", tabs.selectedId(),
-                    "the surviving session tab should stay selected");
+                assertEquals(1, tabs.tabs().size(),
+                    "A 的会话页签应被关掉，只剩 B 新开的空会话页签");
+                SessionPane after = (SessionPane) workbench.lookup(".fx-session-pane");
+                assertNotNull(after, "B 里应补开一个空会话页签");
+                assertNotEquals(before, after, "旧工作区的会话页（连同控制器）必须关掉重建");
+                assertTrue(after.isWorkspaceReady(), "新页签应已绑定 B");
             });
         } finally {
             System.clearProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY);

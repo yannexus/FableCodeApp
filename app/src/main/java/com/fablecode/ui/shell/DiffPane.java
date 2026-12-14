@@ -38,7 +38,9 @@ public final class DiffPane extends VBox {
         notice.setVisible(false);
         notice.setManaged(false);
 
-        scroll = FScrollPane.of(null).verticalOnly().fitToWidth(true);
+        // 与文件页签一致：内容保持自身宽度（fitToWidth=false），长行靠横向滚动条完整看到，
+        // 而不是被视口裁掉。
+        scroll = FScrollPane.of(null).bothDirections().fitToWidth(false);
         scroll.getStyleClass().add("fx-diff-scroll");
         VBox.setVgrow(scroll, Priority.ALWAYS);
         lines = new DiffLinesView(scroll);

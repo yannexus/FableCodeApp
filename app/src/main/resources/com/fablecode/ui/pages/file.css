@@ -19,6 +19,15 @@
     -fx-padding: 8 0 24 0;
 }
 
+/*
+ * 横向宽度测量探针：不可见、不参与布局，只借用代码行的行尾留白，
+ * 供 CodeLinesView 在 CSS 应用后量出「行号列 + 最宽一行」的内容宽度。
+ * 单独一个类，避免被按 .fx-code-line-text / .fx-diff-text 做的查询（选区、复制）命中。
+ */
+.fx-code-measure {
+    -fx-padding: 0 24 0 0;
+}
+
 /* 行高由 CodeLinesView.ROW_HEIGHT 统一控制（虚拟化按固定行高计算可见区间），这里不再写 min-height。 */
 .fx-code-line:hover {
     -fx-background-color: -fx-fableui-fill-lighter;
@@ -97,6 +106,11 @@
 
 .fx-diff-text {
     -fx-fill: -fx-fableui-syntax-plain;
+    -fx-font-size: 12.5px;
+}
+
+/* diff 行的宽度测量探针（不可见）：只要和 .fx-diff-text 同一字体字号。 */
+.fx-diff-measure {
     -fx-font-size: 12.5px;
 }
 

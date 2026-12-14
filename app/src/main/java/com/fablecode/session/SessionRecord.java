@@ -111,4 +111,23 @@ public record SessionRecord(
         return new SessionRecord(id, title, agent, cwd, createdAt, updatedAt,
                 value == null ? SessionSelection.EMPTY : value);
     }
+
+    /**
+     * 补上工作目录：只对还没有 cwd 的旧记录生效，已有目录不被改写。
+     *
+     * <p>早期版本在「没有打开工作区」时也能建会话，索引里留下 {@code cwd=""}。
+     * 这类记录一旦补到第一次真实目录，就能归入对应工作区的列表，不再永久消失。</p>
+     *
+     * @param value 工作目录
+     * @return 新记录；本来就已有目录或新值为空时返回自身
+     */
+    public SessionRecord adoptCwd(String value) {
+        if (cwd != null && !cwd.isBlank()) {
+            return this;
+        }
+        if (value == null || value.isBlank()) {
+            return this;
+        }
+        return new SessionRecord(id, title, agent, value.strip(), createdAt, updatedAt, selection);
+    }
 }

@@ -6,6 +6,29 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — 文件 / diff 页签横向滚动
+
+- [x] 策略：`FilePane` / `DiffPane` 从 `verticalOnly().fitToWidth(true)` 改为 `bothDirections().fitToWidth(false)`；`FScrollPane` 新增 `bothDirections()`（横纵都 `AS_NEEDED`）。
+- [x] 内容宽：`CodeLinesView` / `DiffLinesView` 新增 `computePrefWidth` = `max(行号列 + 最宽一行, 视口宽)`；宽出视口出横条，窄于视口仍撑满。
+- [x] 测量：新增 `LineWidths`（按显示列宽挑 8 个候选行，再用真实字体精确量），候选下标在装载内容时算一次，不逐行测量。
+- [x] 时机：测量放在 `computePrefWidth` 而不是 `layoutChildren`——javafx-graphics 27 的 `Parent.requestParentLayout` 在父节点 `performingLayout` 时丢弃请求，布局期间补的 `requestLayout()` 到不了 `ScrollPaneSkin`。
+- [x] 字体：隐藏探针 `.fx-code-measure` / `.fx-diff-measure`（不可见 + `managed=false` + `f-selection-ignore`），首帧布局前就能拿到 CSS 行字体；刻意不复用 `.fx-code-line-text` / `.fx-diff-text`，避免被 `lookupAll` 的选区 / 复制当成一行。
+- [x] 测试：`FilePaneTest` +3、`DiffPaneTest` +3；全量 fableui 121 + app 701 = 822 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
+- [ ] 真机复验：打开长行文件（>200 列）看横条出现、拖横条到最右看到行尾、短文件无横条且行底色铺满；diff 页签同样走一遍；主题切换 / 改字号后宽度仍正确。
+- [x] 已提交（2026-12-14，与「会话按工作区归属」同一提交），尚未 push。
+
+## 2026-12-14 — 会话按工作区归属
+
+- [x] 过滤：`Workbench.refreshSessionList` 后台读盘后按 `cwd` 过滤（`sessionsOfWorkspace`），只留当前工作区的记录；路径统一 `toAbsolutePath().normalize()`，Windows 大小写不敏感。
+- [x] 切换：`switchWorkspace` 换根后立即重算列表；工作区根在发起刷新时捕获，避免读盘与应用跨工作区串味。
+- [x] 无工作区：只显示 `cwd` 为空的旧记录；有工作区时空 `cwd` 记录不进列表。
+- [x] 旧记录补目录：`SessionRecord.adoptCwd` + `SessionIndex.record`，空 cwd 在第一次真实活动时补上；已有 cwd 不被覆盖。
+- [x] 页签：`SessionTab` 记创建时的工作区；`switchWorkspace` 调 `closeForeignSessionTabs` 关掉别的项目的会话页签，走关闭回调 → `close()` 结束 Agent 进程（任务直接 kill）。
+- [x] 例外：没有工作区时建的空页签（`workspace` 为空串）不算别的项目，切过去后绑定新目录继续用。
+- [x] 测试：`WorkbenchSessionWorkspaceTest` 6、`WorkbenchSessionScopeUiTest` 1、`SessionIndexTest` +2，`WorkbenchWorkspaceSwitchTest` 的 keep 用例改写为 `switchingWorkspaceClosesForeignSessionTabs`；全量 fableui 121 + app 695 = 816 / 0 失败 / 0 错误 / 5 跳过。
+- [ ] 真机复验：A 里跑一个回合，切到 B —— A 的页签消失、进程结束（任务管理器里没有残留 Agent）；两个项目来回切，列表只剩当前项目的会话。
+- [x] 已提交（2026-12-14，与「文件 / diff 页签横向滚动」同一提交），尚未 push。
+
 ## 2026-12-14 — 文件树拖文件到输入器 + 页签溢出入口
 
 - [x] 拖拽来源：`FFileTree` 只给文件行挂 `setOnDragDetected`（`TransferMode.COPY`、`putFiles` + `putString`、透明底行快照当拖拽影像）；目录行不启拖。

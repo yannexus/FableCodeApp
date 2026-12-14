@@ -13,11 +13,13 @@ import java.util.TreeSet;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
 /**
@@ -74,6 +76,24 @@ final class DiffLinesView extends Pane {
     /** 单侧行号列宽（像素）：固定值，保证左右两列严格对齐。 */
     private double gutter = MIN_DIGITS * NUMBER_CHAR_WIDTH + NUMBER_GAP;
 
+    /** 全部行的正文（与 {@link #lines} 一一对应）：算宽度时按文本扫一遍。 */
+    private List<String> texts = List.of();
+
+    /** 最宽一行的像素宽；负数表示还没量过（等 CSS 字体应用后再量）。 */
+    private double widestText = -1;
+
+    /** 参与精确测量的候选行下标：装载时按显示列宽挑一次。 */
+    private int[] widestCandidates = new int[0];
+
+    /** 上次测量用的行字体：字体（主题 / 字号）变了要重量内容宽度。 */
+    private Font measuredFont;
+
+    /** 上次测量用的行尾留白（{@code .fx-diff-text} 没有 padding，通常为 0）。 */
+    private double measuredTrailing = -1;
+
+    /** 隐藏的测量探针文本：挂在场景里才能继承 CSS 的行字体，不进布局、不进选区。 */
+    private final Text measureText = new Text();
+
     /**
      * 构造。
      *
@@ -87,6 +107,11 @@ final class DiffLinesView extends Pane {
         selection = FTextSelection.install(this)
                 .autoScroll(scroll)
                 .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
+        // 测量探针：不可见、不参与布局、不参与复制，只为了在首帧布局前就拿到 CSS 的行字体。
+        measureText.getStyleClass().addAll("fx-diff-measure", FTextSelection.IGNORE_CLASS);
+        measureText.setManaged(false);
+        measureText.setVisible(false);
+        getChildren().add(measureText);
         scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
         scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
     }
@@ -121,6 +146,12 @@ final class DiffLinesView extends Pane {
         }
         digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, max)).length());
         gutter = digits * NUMBER_CHAR_WIDTH + NUMBER_GAP;
+        // 正文只取一次，宽度测量和行节点共用；新内容不能沿用上一份 diff 的宽度。
+        texts = visible.stream().map(DiffText.Line::text).toList();
+        widestCandidates = LineWidths.widestIndices(texts);
+        widestText = -1;
+        measuredFont = null;
+        measuredTrailing = -1;
         // 旧行节点即将丢弃：先收掉指向它们的选区与钉住集合。
         selection.clear();
         pinnedRows.clear();
@@ -153,6 +184,19 @@ final class DiffLinesView extends Pane {
     protected double computePrefHeight(double width) {
         Insets insets = getInsets();
         return insets.getTop() + insets.getBottom() + lines.size() * ROW_HEIGHT;
+    }
+
+    @Override
+    protected double computePrefWidth(double height) {
+        // 在算 prefWidth 的时机测量：这里只是查询，不改布局；结果直接决定这次布局里
+        // 滚动容器给内容多宽，也就决定了要不要出现横向滚动条。
+        measureContentWidth();
+        Insets insets = getInsets();
+        // 内容宽 = 两列行号 + 标记列 + 最宽一行；比视口窄时撑满视口，
+        // 短 diff 的行底色仍铺满整宽，也不会凭空长出横向滚动条。
+        double content = insets.getLeft() + insets.getRight() + gutter * 2 + MARK_WIDTH
+            + Math.max(0, widestText);
+        return Math.max(content, viewportWidth());
     }
 
     @Override
@@ -195,7 +239,7 @@ final class DiffLinesView extends Pane {
         }
         if (structureChanged) {
             // 复制按场景图顺序拼接文本：向上滚动时新补的行必须插回行号顺序，不能一律追加到末尾。
-            getChildren().setAll(rows.values());
+            syncChildren();
         }
 
         double y = insets.getTop() + first * ROW_HEIGHT;
@@ -213,6 +257,34 @@ final class DiffLinesView extends Pane {
                         ROW_HEIGHT);
             }
         }
+    }
+
+    /**
+     * 量一次内容宽度（最宽一行）；字体取自隐藏探针的 CSS 结果，不用等行节点建出来。
+     */
+    private void measureContentWidth() {
+        if (lines.isEmpty()) {
+            widestText = 0;
+            return;
+        }
+        Font font = measureText.getFont();
+        if (font == null) {
+            return;
+        }
+        // {@code .fx-diff-text} 没有行尾 padding，行宽就是字宽本身。
+        double trailing = 0;
+        if (font.equals(measuredFont) && trailing == measuredTrailing && widestText >= 0) {
+            return;
+        }
+        measuredFont = font;
+        measuredTrailing = trailing;
+        widestText = LineWidths.widestPixels(texts, widestCandidates, font) + trailing;
+    }
+
+    /** 视口宽；还没布局出视口时退化为滚动容器自身的宽度。 */
+    private double viewportWidth() {
+        double viewport = scroll.getViewportBounds().getWidth();
+        return viewport > 0 ? viewport : scroll.getWidth();
     }
 
     /** 选区存在时把已物化的行全部钉住；选区收掉后清空。 */
@@ -233,6 +305,13 @@ final class DiffLinesView extends Pane {
     private void clearRows() {
         getChildren().removeAll(rows.values());
         rows.clear();
+    }
+
+    /** 行节点按行号顺序重建场景图；测量探针始终留在最后（不可见、不参与布局）。 */
+    private void syncChildren() {
+        java.util.List<Node> all = new java.util.ArrayList<>(rows.values());
+        all.add(measureText);
+        getChildren().setAll(all);
     }
 
     /** 建一行：旧行号 + 新行号 + 标记 + 文本。 */

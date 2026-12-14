@@ -142,6 +142,21 @@ public class FScrollPane extends ScrollPane {
   }
 
   /**
+   * 横向与纵向都按需显示滚动条（代码、diff 这类长行内容用）。
+   *
+   * <p>与 {@link #horizontalOnly()} / {@link #verticalOnly()} 的区别是不再隐藏任何方向的条：
+   * 内容宽超出视口时出现横向条，高超出视口时出现纵向条。配合 {@code fitToWidth(false)}，
+   * 内容保持自己的宽度，长行可以靠横向滚动完整看到，而不是被视口裁掉。</p>
+   *
+   * @return this
+   */
+  public FScrollPane bothDirections() {
+    setHbarPolicy(ScrollBarPolicy.AS_NEEDED);
+    setVbarPolicy(ScrollBarPolicy.AS_NEEDED);
+    return this;
+  }
+
+  /**
    * 只允许纵向滚动：横向条永久隐藏（列表、文档用）。
    *
    * @return this

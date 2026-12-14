@@ -313,7 +313,16 @@ public final class Workbench extends StackPane {
    * @param pane       会话页
    * @param controller 生产路径的控制器；预览场景为 null
    */
-  private record SessionTab(String id, SessionPane pane, SessionController controller) {
+  /**
+   * 会话页签：页面、控制器，以及它所属的工作区。
+   *
+   * @param id         页签 id
+   * @param pane       会话页
+   * @param controller 会话控制器（没有工作区时为 {@code null}）
+   * @param workspace  创建时的工作区绝对路径；空串表示「还没有工作区时建的页签」
+   */
+  private record SessionTab(String id, SessionPane pane, SessionController controller,
+      String workspace) {
   }
 
   /** Git 写操作（分支切换 / fetch 等 / 回滚 / 删除未跟踪）。 */
@@ -1141,7 +1150,8 @@ public final class Workbench extends StackPane {
       String[] details = PreviewFixtures.sessionDetails();
       pane.setSessionDetails(details[0], details[1], details[2]);
     }
-    return new SessionTab(tabId, pane, controller);
+    return new SessionTab(tabId, pane, controller,
+        projectRoot == null ? "" : projectRoot.toString());
   }
 
   /**
@@ -2477,6 +2487,8 @@ public final class Workbench extends StackPane {
     workspace = null;
     workspaceView.setFiles(List.of());
     syncWorkspaceTools();
+    // 会话跟工作区走：左栏列表只显示属于新工作区的会话，切完立刻重算一次。
+    refreshSessionList();
     // 之前可能是「No folder open」空态：切换后立刻挂回文件树（扫描期间显示 Loading），
     // 不让旧空态一直留到后台扫描结束。
     if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
@@ -2484,19 +2496,23 @@ public final class Workbench extends StackPane {
     }
     Path name = next.getFileName();
     projectName.setText(name == null ? next.toString() : name.toString());
-    // 工作区变了：后续会话都要用新 cwd，但这里的页签不关——
-    // 关页签会走页签关闭回调进而 close() 控制器，把正在跑的回合直接杀掉。
+    // 切项目即收工：别的项目的会话页签在这里关掉，控制器随之 close()，正在跑的回合直接结束。
+    // 没有工作区时建的页签（workspace 为空串）不算「别的项目」，留着并在下面绑定新目录。
+    closeForeignSessionTabs(next);
+    // 剩下的是本工作区的页签与无主的空页签：后续会话都要用新 cwd。
     for (Map.Entry<String, SessionTab> entry : sessionTabs.entrySet()) {
       SessionTab session = entry.getValue();
       if (session.controller() != null) {
         session.controller().rebind(next);
+        sessionTabs.put(entry.getKey(), new SessionTab(entry.getKey(), session.pane(),
+            session.controller(), next.toString()));
       } else if (session.pane() != null) {
         // 首次启动时没有工作区，页签只有界面、没有控制器；选中目录后必须补建，
         // 否则发送永久禁用、正文也一直停在 No folder open。
         SessionController controller = attachSessionController(session.pane());
         if (controller != null) {
-          sessionTabs.put(entry.getKey(),
-              new SessionTab(entry.getKey(), session.pane(), controller));
+          sessionTabs.put(entry.getKey(), new SessionTab(entry.getKey(), session.pane(),
+              controller, next.toString()));
           if (session.pane() == sessionPane) {
             sessionController = controller;
           }
@@ -2528,6 +2544,33 @@ public final class Workbench extends StackPane {
     recent.addAll(SettingsRuntime.current().ui().recentWorkspaces());
     SettingsRuntime.remember(SettingsRuntime.current()
         .withRecentWorkspaces(recent));
+  }
+
+  /**
+   * 关掉属于其它工作区的会话页签。
+   *
+   * <p>切换工作区就是换项目：旧项目的会话不再属于当前上下文，页签连同控制器一起收掉
+   * （{@code SessionController.close()} 会结束本轮 Agent 进程，正在跑的回合直接停）。
+   * 「没有工作区时建的页签」{@code workspace} 为空串，不算别的项目，留给调用方绑定新目录。</p>
+   *
+   * @param workspace 新工作区（已绝对化并规范化）
+   */
+  private void closeForeignSessionTabs(Path workspace) {
+    if (workspace == null || tabBar == null) {
+      return;
+    }
+    String root = workspace.toString();
+    List<String> foreign = new ArrayList<>();
+    for (Map.Entry<String, SessionTab> entry : sessionTabs.entrySet()) {
+      String owner = entry.getValue().workspace();
+      if (owner != null && !owner.isBlank() && !owner.equals(root)) {
+        foreign.add(entry.getKey());
+      }
+    }
+    for (String tabId : foreign) {
+      // 走页签关闭回调：释放控制器、销毁页面、清掉 session id → 页签映射与列表选中态。
+      tabBar.removeTab(tabId);
+    }
   }
 
   /**
@@ -3081,16 +3124,72 @@ public final class Workbench extends StackPane {
     if (sessionIndex == null || !preview.isBlank()) {
       return;
     }
+    // 工作区在读取期间可能已经切走：把当前的根捕获下来，连同记录一起交给后台线程过滤，
+    // 避免「读盘时在 A、应用时已经在 B」的串味。
+    Path root = projectRoot;
     // 读盘放到串行后台线程；连续刷新只应用最后一次结果，避免旧结果覆盖新顺序。
     long request = ++sessionListRequest;
     persistenceExecutor.execute(() -> {
-      List<SessionRecord> records = sessionIndex.load();
+      List<SessionRecord> records = sessionsOfWorkspace(sessionIndex.load(), root);
       Platform.runLater(() -> {
         if (!closed && request == sessionListRequest) {
           applySessionRecords(records, promoteId);
         }
       });
     });
+  }
+
+  /**
+   * 只保留属于当前工作区的会话记录：会话跟工作区走，别人工作区的会话不进当前列表。
+   *
+   * <p>归属按索引里的 {@code cwd} 判断（绝对化 + 规范化后比较，Windows 上大小写不敏感）。
+   * 没有打开工作区时，只显示还没有 {@code cwd} 的旧记录——它们本来就无处归属，
+   * 一旦在某个工作区里重新活动就会被 {@link SessionRecord#adoptCwd(String)} 补上目录。</p>
+   *
+   * @param records   索引里的全部记录
+   * @param workspace 当前工作区；null 表示没有打开工作区
+   * @return 当前工作区可见的记录（保持入参顺序）
+   */
+  static List<SessionRecord> sessionsOfWorkspace(List<SessionRecord> records, Path workspace) {
+    if (records == null || records.isEmpty()) {
+      return List.of();
+    }
+    if (workspace == null) {
+      List<SessionRecord> unscoped = new ArrayList<>();
+      for (SessionRecord record : records) {
+        if (record.cwd() == null || record.cwd().isBlank()) {
+          unscoped.add(record);
+        }
+      }
+      return List.copyOf(unscoped);
+    }
+    Path root = workspace.toAbsolutePath().normalize();
+    List<SessionRecord> scoped = new ArrayList<>();
+    for (SessionRecord record : records) {
+      if (belongsToWorkspace(record.cwd(), root)) {
+        scoped.add(record);
+      }
+    }
+    return List.copyOf(scoped);
+  }
+
+  /**
+   * 判断记录里的 cwd 是否就是该工作区。
+   *
+   * @param cwd       记录里的工作目录
+   * @param workspace 已绝对化并规范化的当前工作区
+   * @return 同一个目录为 {@code true}
+   */
+  static boolean belongsToWorkspace(String cwd, Path workspace) {
+    if (cwd == null || cwd.isBlank() || workspace == null) {
+      return false;
+    }
+    try {
+      return Path.of(cwd).toAbsolutePath().normalize().equals(workspace);
+    } catch (RuntimeException invalid) {
+      // 非法路径（例如含 NUL）当作不属于任何工作区，不让一条坏记录影响整份列表。
+      return false;
+    }
   }
 
   /**

@@ -11,6 +11,7 @@ import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Scene;
+import javafx.scene.control.ScrollPane.ScrollBarPolicy;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
@@ -164,6 +165,67 @@ class DiffPaneTest {
             assertEquals(DiffLinesView.ROW_HEIGHT / 2, bounds.getCenterY(), 1.0,
                 "diff text must sit on the row centre: " + bounds);
         });
+    }
+
+    /** 长行 diff：横向滚动条出现，内容宽于视口。 */
+    @Test
+    void longDiffLineShowsHorizontalScrollBar() throws Exception {
+        fx(() -> {
+            DiffPane pane = mount();
+            pane.setDiff("@@ -1,2 +1,2 @@\n keep\n+" + "z".repeat(400) + "\n", false, false, "");
+            settle(pane);
+            assertEquals(ScrollBarPolicy.AS_NEEDED, pane.diffScroll().getHbarPolicy(),
+                "横向条必须按需出现，不能永久隐藏");
+            assertTrue(horizontalBarVisible(pane), "900px 视口放不下 400 列 diff 行，应出现横向滚动条");
+            assertTrue(pane.diffScroll().getContent().prefWidth(-1)
+                    > pane.diffScroll().getViewportBounds().getWidth(),
+                "内容宽应大于视口宽：" + pane.diffScroll().getContent().prefWidth(-1)
+                    + " vs " + pane.diffScroll().getViewportBounds().getWidth());
+        });
+    }
+
+    /** 短行 diff 不凭空长横向滚动条。 */
+    @Test
+    void shortDiffHidesHorizontalScrollBar() throws Exception {
+        fx(() -> {
+            DiffPane pane = mount();
+            pane.setDiff(sampleDiff(), false, false, "");
+            settle(pane);
+            assertFalse(horizontalBarVisible(pane), "短行 diff 不应出现横向滚动条");
+            assertEquals(pane.diffScroll().getViewportBounds().getWidth(),
+                pane.diffScroll().getContent().getLayoutBounds().getWidth(), 1.0,
+                "内容应撑满视口，增删底色不留缺口");
+        });
+    }
+
+    /** 横向滚到最右，内容整体左移。 */
+    @Test
+    void scrollsDiffHorizontallyToLineEnd() throws Exception {
+        fx(() -> {
+            DiffPane pane = mount();
+            pane.setDiff("@@ -1,2 +1,2 @@\n keep\n+" + "z".repeat(400) + "\n", false, false, "");
+            settle(pane);
+            double start = pane.diffScroll().getContent().localToScene(0, 0).getX();
+            pane.diffScroll().setHvalue(1);
+            settle(pane);
+            double end = pane.diffScroll().getContent().localToScene(0, 0).getX();
+            assertTrue(end < start - 100, "滚到行尾时内容应整体左移：" + start + " -> " + end);
+        });
+    }
+
+    /** 横向滚动条是否可见。 */
+    private static boolean horizontalBarVisible(DiffPane pane) {
+        javafx.scene.Node bar = pane.lookup(".scroll-bar:horizontal");
+        return bar != null && bar.isVisible();
+    }
+
+    /** 反复布局，直到内容宽度测量带来的二次布局收敛。 */
+    private static void settle(DiffPane pane) {
+        for (int round = 0; round < 3; round++) {
+            pane.getParent().applyCss();
+            pane.getParent().layout();
+            pane.diffScroll().layout();
+        }
     }
 
     /** 当前窗口里的 diff 正文，按屏幕从上到下排列。 */

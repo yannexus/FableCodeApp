@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.TreeMap;
@@ -13,12 +14,14 @@ import java.util.regex.Pattern;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
@@ -26,8 +29,9 @@ import javafx.scene.text.TextFlow;
  * 代码行的虚拟化容器：只保留视口附近的行节点，滚动时复用并重建窗口内的行。
  *
  * <p>行高固定（{@link #ROW_HEIGHT}），因此总高度和可见区间都由行号直接算出，
- * 不需要测量每一行。内容宽度跟随视口（{@code fitToWidth=true}）；单行不换行，
- * 超出视口的部分由 {@link javafx.scene.control.ScrollPane} 的视口裁掉。</p>
+ * 不需要测量每一行。内容宽度取「行号列 + 最宽一行」，比视口窄时撑满视口、比视口宽时
+ * 交给 {@link javafx.scene.control.ScrollPane} 出横向滚动条：单行不换行，长行可以横向
+ * 滚到底，不会被右侧面板或边框裁掉。</p>
  *
  * <p>行文字可以像会话正文一样拖选、Ctrl+C 复制：选区由 {@link FTextSelection} 安装在
  * 本容器上。拖选期间已物化的行会被钉住（不随窗口回收），否则滚动补行时选区起点所在的
@@ -85,6 +89,24 @@ final class CodeLinesView extends Pane {
   /** 行号列宽（像素）：固定值，保证同一列严格对齐。 */
   private double gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + MIN_DIGITS * NUMBER_CHAR_WIDTH;
 
+  /** 最宽一行的像素宽（含行尾留白）；负数表示还没量过（等 CSS 字体应用后再量）。 */
+  private double widestText = -1;
+
+  /** 参与精确测量的候选行下标：装载时按显示列宽挑一次。 */
+  private int[] widestCandidates = new int[0];
+
+  /** 上次测量用的行字体：字体（主题 / 字号）变了要重量内容宽度。 */
+  private Font measuredFont;
+
+  /** 上次测量用的行尾留白（{@code .fx-code-line-text} 的 padding-right）。 */
+  private double measuredTrailing = -1;
+
+  /** 隐藏的测量探针文本：挂在场景里才能继承 CSS 的行字体，不进布局、不进选区。 */
+  private final Text measureText = new Text();
+
+  /** 探针外层：借用 {@code .fx-code-line-text} 的行尾留白，量出的宽度和真实行一致。 */
+  private final TextFlow measureFlow = new TextFlow(measureText);
+
   /**
    * 构造。
    *
@@ -99,6 +121,12 @@ final class CodeLinesView extends Pane {
         .autoScroll(scroll)
         .bandInkAligned()
         .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
+    // 测量探针：不可见、不参与布局、不参与复制，只为了在首帧布局前就拿到 CSS 的行字体。
+    measureText.getStyleClass().add("fx-code-plain");
+    measureFlow.getStyleClass().addAll("fx-code-measure", FTextSelection.IGNORE_CLASS);
+    measureFlow.setManaged(false);
+    measureFlow.setVisible(false);
+    getChildren().add(measureFlow);
     // 滚动位置变化时只要重新摆一次窗口内的行，不重建全部内容。
     scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
     scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
@@ -132,6 +160,11 @@ final class CodeLinesView extends Pane {
     lines = normalized.split("\n", -1);
     digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, lines.length)).length());
     gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * NUMBER_CHAR_WIDTH;
+    // 新内容要重新量宽度：旧字体 / 旧宽度都不能沿用，否则横向滚动条会指向上一份文件。
+    widestCandidates = LineWidths.widestIndices(Arrays.asList(lines));
+    widestText = -1;
+    measuredFont = null;
+    measuredTrailing = -1;
     // 旧行节点即将丢弃：先收掉指向它们的选区与钉住集合。
     selection.clear();
     pinnedRows.clear();
@@ -164,6 +197,18 @@ final class CodeLinesView extends Pane {
   protected double computePrefHeight(double width) {
     Insets insets = getInsets();
     return insets.getTop() + insets.getBottom() + lines.length * ROW_HEIGHT;
+  }
+
+  @Override
+  protected double computePrefWidth(double height) {
+    // 在算 prefWidth 的时机测量：这里只是查询，不改布局；测量结果直接决定这次布局里
+    // 滚动容器给内容多宽，也就决定了要不要出现横向滚动条。
+    measureContentWidth();
+    Insets insets = getInsets();
+    // 内容宽 = 行号列 + 最宽一行；比视口窄时撑满视口，
+    // 这样短文件的行底色仍铺满整宽，又不会凭空长出一条横向滚动条。
+    double content = insets.getLeft() + insets.getRight() + gutter + Math.max(0, widestText);
+    return Math.max(content, viewportWidth());
   }
 
   @Override
@@ -207,7 +252,7 @@ final class CodeLinesView extends Pane {
     }
     if (structureChanged) {
       // 复制按场景图顺序拼接文本：向上滚动时新补的行必须插回行号顺序，不能一律追加到末尾。
-      getChildren().setAll(rows.values());
+      syncChildren();
     }
 
     double y = insets.getTop() + first * ROW_HEIGHT;
@@ -224,6 +269,36 @@ final class CodeLinesView extends Pane {
         row.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width, ROW_HEIGHT);
       }
     }
+  }
+
+  /**
+   * 量一次内容宽度（最宽一行 + 行尾留白）。
+   *
+   * <p>字体取自隐藏探针的 CSS 结果，因此不用等行节点建出来；只有字体或行尾留白变了
+   * （主题切换、字号变化、CSS 刚刚应用）才真的重算一次。</p>
+   */
+  private void measureContentWidth() {
+    if (lines.length == 0) {
+      widestText = 0;
+      return;
+    }
+    Font font = measureText.getFont();
+    if (font == null) {
+      return;
+    }
+    double trailing = measureFlow.getInsets().getRight();
+    if (font.equals(measuredFont) && trailing == measuredTrailing && widestText >= 0) {
+      return;
+    }
+    measuredFont = font;
+    measuredTrailing = trailing;
+    widestText = LineWidths.widestPixels(Arrays.asList(lines), widestCandidates, font) + trailing;
+  }
+
+  /** 视口宽；还没布局出视口时退化为滚动容器自身的宽度。 */
+  private double viewportWidth() {
+    double viewport = scroll.getViewportBounds().getWidth();
+    return viewport > 0 ? viewport : scroll.getWidth();
   }
 
   /** 选区存在时把已物化的行全部钉住；选区收掉后清空。 */
@@ -244,6 +319,13 @@ final class CodeLinesView extends Pane {
   private void clearRows() {
     getChildren().removeAll(rows.values());
     rows.clear();
+  }
+
+  /** 行节点按行号顺序重建场景图；测量探针始终留在最后（不可见、不参与布局）。 */
+  private void syncChildren() {
+    java.util.List<Node> all = new java.util.ArrayList<>(rows.values());
+    all.add(measureFlow);
+    getChildren().setAll(all);
   }
 
   /** 建一行：行号 + 着色文本；高度固定，宽度交给布局阶段。 */

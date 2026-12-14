@@ -6,8 +6,10 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.58 的提交「文件树拖文件到输入器 + 页签溢出箭头」（2026-12-14），
-  其前是 §2.57 的「输入框右键菜单统一为 FPopover」（`8104871`）、
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.59 / §2.60 的提交「会话按工作区归属 +
+  文件 / diff 页签横向滚动」（2026-12-14，21 files）；
+  其前是 §2.58 的「文件树拖文件到输入器 + 页签溢出箭头」（`e559ba6`，同日）、
+  §2.57 的「输入框右键菜单统一为 FPopover」（`8104871`）、
   §2.56 的「修复 CodeBuddy 中文提示词乱码：无扩展名 npm shim 未拆壳」（`80b0144`，2026-12-14）与
   §2.55 的「修复右栏被挤掉后不回弹、折叠全部按钮状态」（`a51a5fe`）、
   `c1270a4`「文档对齐到 e29a1de」、§2.54 的「实现 available_commands 功能」（`e29a1de`，2026-12-13）。再往前是 `0894545`「更新待验收项」（仅文档）、§2.53 的「最小窗口下 Send 不再被长模型名顶出输入器」
@@ -29,8 +31,10 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.58）：**fableui 121 + app 686
-  （合计 807 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（HEAD `8104871`，§2.57 收尾）：**fableui 114 + app 679
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.59 / §2.60）：**fableui 121 + app 701
+  （合计 822 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.59）：
+  **fableui 121 + app 695（合计 816 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（HEAD `e559ba6`，§2.58 收尾）：**fableui 121 + app 686
+  （合计 807 项）/ 0 失败 / 0 错误 / 5 跳过**；同一 HEAD 的 §2.57 收尾：**fableui 114 + app 679
   （合计 793 项）/ 0 失败 / 0 错误 / 5 跳过**。此前 §2.56 收尾全量（HEAD `a51a5fe` 之上）：**fableui 107 + app 679
   （合计 786 项）/ 0 失败 / 0 错误 / 5 跳过**；同日把 5 个 `FABLECODE_LIVE_*` 打开跑 `OpenCodeAcpLiveTest`：
   **6/6 通过 / 54.2s**（`Skipped` 归零，覆盖 ACP 握手 + 模式切换、PONG 往返、权限审批、session/cancel、E2E 读文件、question/elicitation 应答）。同日 §2.55 收尾时全量：**fableui 107 + app 677
@@ -71,6 +75,57 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.60 文件 / diff 页签的横向滚动：长行不再被右侧面板裁掉（2026-12-14）
+
+- 现象：代码预览与 diff 预览都没有横向滚动条，长行一行到底就被右侧面板 / 边框切掉，行尾看不到。
+  原实现两处都是 `FScrollPane.of(null).verticalOnly().fitToWidth(true)`：横条被 `HbarPolicy.NEVER`
+  关掉，`fitToWidth` 又把内容宽度按视口写死，长行只能被视口右边界裁掉。
+- 修（滚动策略）：`FilePane` / `DiffPane` 改为 `bothDirections().fitToWidth(false)`。
+  `FScrollPane` 新增 `bothDirections()`（横向 + 纵向都 `AS_NEEDED`），
+  文档里原有的「配合 `fitToWidth(false)` 使用」一并写清。
+- 修（内容宽度）：`CodeLinesView` / `DiffLinesView` 新增 `computePrefWidth`
+  = `max(行号列 + 最宽一行, 视口宽)`。宽出视口出横条；窄于视口仍撑满，行底色不留缺口。
+- 修（怎么量最宽一行）：新增 `LineWidths`——先按显示列宽（Tab 记 4 列、CJK 记 2 列）挑 8 个候选行，
+  再用真实字体精确量；大文件只量固定次数，不逐行测量。候选行下标在 `setContent` / `setLines` 时算一次。
+- 修（为什么放在 `computePrefWidth`）：读过 javafx-graphics 27 源码，`ScrollPaneSkin` 把内容宿主
+  `viewContent` 设成 unmanaged，`Parent.requestParentLayout` 在父节点正在布局时直接丢弃请求
+  （`!p.performingLayout || forceParentLayout`），所以布局期间补的 `requestLayout()` 到不了皮肤；
+  第一次布局量晚了就永远不会重排。把测量挪进 `computePrefWidth` 后，同一趟布局里皮肤拿到的就是
+  最终宽度（实测首轮布局内容宽就已是 3076，而不是先 900 再不动）。
+- 修（字体从哪来）：每个视图挂一个隐藏测量探针（`.fx-code-measure` / `.fx-diff-measure`，
+  `setVisible(false)` + `setManaged(false)` + `FTextSelection.IGNORE_CLASS`），因为挂在视图里，
+  CSS 在首帧布局前就已应用，`computePrefWidth` 能直接读它的 `getFont()`。
+  探针刻意不用 `.fx-code-line-text` / `.fx-diff-text` 类：一旦用了，按这些类做的 `lookupAll`
+  （选区拖拽取行、复制收集文本）会把探针当成一行，`dragSelectsLinesWithoutGutterNumbers` 会少选一行。
+- 测试：`FilePaneTest` +3（长行出横条且内容宽 > 视口、短行不出横条且内容撑满视口、滚到最右内容整体左移），
+  `DiffPaneTest` +3（同构三项）。全量 **fableui 121 + app 701（合计 822）/ 0 失败 / 0 错误 / 5 跳过**。
+- 已提交（2026-12-14，与 §2.59 同一提交，21 files）；未 push。
+
+### 2.59 会话按工作区归属：左栏列表不再混别的项目（2026-12-14）
+
+- 现象：左栏「Agent sessions」把 `data/sessions.json` 里的全部会话都列出来，换到另一个项目后，
+  上一个项目的会话仍排在列表里（按最近活动还可能排得更靠前），点开还会把工作区切到那个项目。
+- 修：`Workbench.refreshSessionList` 在后台读盘后先按工作区过滤（`sessionsOfWorkspace`），
+  只留 `cwd` 等于当前工作区的记录；两边都 `toAbsolutePath().normalize()` 后比较，
+  Windows 上大小写不敏感，末尾分隔符 / `sub\..` 这类写法不会把同一目录拆成两个工作区。
+  工作区根在发起刷新时捕获，过滤在后台线程完成，避免「读盘时在 A、应用时已在 B」。
+- 切换：`switchWorkspace` 在换完根目录后立刻重算列表；别的项目的会话不再出现在新工作区里。
+- 无工作区：只显示 `cwd` 为空的旧记录（它们本来就无处归属）；有工作区时这些记录不混进列表。
+- 旧记录补目录：`SessionRecord.adoptCwd` + `SessionIndex.record` 让空 `cwd` 的记录在第一次真实活动时
+  补上当前目录，之后就能归入该项目；已有 `cwd` 的记录不被后来的工作区覆盖（切工作区继续对话不会搬家）。
+- 页签一起收：切换工作区时，属于别的项目的会话页签直接关掉（`closeForeignSessionTabs`），
+  走既有页签关闭回调 → `SessionController.close()` → 结束该会话的 Agent 进程，正在跑的回合直接停。
+  会话页签现在记着自己创建时的工作区（`SessionTab.workspace`）；「没有工作区时建的页签」不算别的项目，
+  切过去后绑定新目录继续用（`WorkbenchWorkspaceSwitchTest.openingWorkspaceAfterNoProjectEnablesSession` 守着）。
+  2026-12-14 改判：此前 `switchWorkspace` 刻意不关页签（怕杀正在跑的回合），用户明确要求换项目即收工。
+- 测试：`WorkbenchSessionWorkspaceTest` 6 项（只留当前工作区、路径写法差异、无工作区的旧记录、
+  旧记录不混进工作区、坏 `cwd` 被跳过、空输入）、`WorkbenchSessionScopeUiTest` 1 项
+  （真实工作台：A 列表只有 A 的会话，切到 B 后只剩 B 的）、`SessionIndexTest` +2
+  （空 cwd 补目录、已有 cwd 不被覆盖），`WorkbenchWorkspaceSwitchTest` 的
+  `switchingWorkspaceKeepsSessionTabs` 改写为 `switchingWorkspaceClosesForeignSessionTabs`。
+  全量 **fableui 121 + app 695（合计 816）/ 0 失败 / 0 错误 / 5 跳过**。
+- 已提交（2026-12-14，与 §2.60 同一提交）；未 push。
 
 ### 2.58 文件树拖文件到输入器 + 页签溢出的可见入口（2026-12-14）
 

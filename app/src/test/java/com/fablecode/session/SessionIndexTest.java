@@ -70,9 +70,40 @@ class SessionIndexTest {
     }
 
     /**
-     * 列表按最近活动倒序。
+     * 没有工作区时记下的会话（cwd 为空）在第一次真实活动时补上目录，之后就能归入该工作区列表。
      */
     @Test
+    void blankCwdIsAdoptedOnNextActivity() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant first = Instant.parse("2026-11-10T04:00:00Z");
+        Instant second = Instant.parse("2026-11-10T05:30:00Z");
+
+        index.record("ses_1", "First prompt", "OpenCode", "", first);
+        index.record("ses_1", "Second prompt", "OpenCode", "D:\\work\\demo", second);
+
+        assertEquals("D:\\work\\demo", index.load().get(0).cwd(),
+                "空 cwd 的旧记录应补上第一次真实目录");
+    }
+
+    /**
+     * 已有目录不被改写：会话留在它自己的工作区里，不会因为切过工作区就搬过去。
+     */
+    @Test
+    void existingCwdIsNotOverwritten() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant first = Instant.parse("2026-11-10T04:00:00Z");
+        Instant second = Instant.parse("2026-11-10T05:30:00Z");
+
+        index.record("ses_1", "First prompt", "OpenCode", "D:\\work\\a", first);
+        index.record("ses_1", "", "OpenCode", "D:\\work\\b", second);
+
+        assertEquals("D:\\work\\a", index.load().get(0).cwd(),
+                "已有 cwd 的会话不应被后来的工作区覆盖");
+    }
+
+    /**
+     * 列表按最近活动倒序。
+     */    @Test
     void loadsNewestFirst() {
         SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
         index.record("old", "Old", "OpenCode", "/work", Instant.parse("2026-11-09T01:00:00Z"));

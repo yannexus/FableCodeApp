@@ -255,6 +255,14 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - **会话级选择记录（2026-11-28，2026-11-29 合并存储）**：模型 / 思考强度 / 权限模式的**选中值与上次见到的列表**按会话 id 写入 `data/sessions.json` 对应 `SessionRecord.selection`（原先独立的 `selection.json` 已删除）。索引本身只有 KB 级，且每个会话只在首次活动时创建记录，因此不再需要单独的小文件。这是「这个会话当时用的是什么」，与 `settings.json` 的「上次用了什么」语义不同：恢复历史会话必须回到该会话自己的值，不能用另一个会话最近一次的选择覆盖。恢复时按 **模型 → 思考强度 → 权限模式** 的顺序补写（模型切换会重建档位选项，顺序反了会把档位写进即将失效的选项表），每项都要求 Agent 仍声明该值；会话没有记录某类别时才退回 `settings.json` 的跨会话记忆。**Agent 在 `session/load` 完全不声明某类配置时，用会话记录的列表兜底**（芯片至少能显示该会话当时的值，不整体消失）；Agent 一旦给了列表就以 Agent 为准，不合并、不追加，避免把已下线选项留在界面上。写入在 worker 线程完成，读失败 / 文件损坏一律回退空记录，不得阻断会话恢复。
 - 当前连接仍协商 ACP v1，本任务不升级协议版本。官方 [v2 schema](https://agentclientprotocol.com/protocol/v2/schema.md) 未定义 `session/list_permissions` / `session/clear_permission`；历史待办中的 Chump 扩展不能当作 ACP 标准或 OpenCode 能力。
 
+### 6.4.1 会话按工作区归属（2026-12-14）
+
+- **归属键是索引里的 `cwd`**：`data/sessions.json` 仍是一份共享索引，但左栏「Agent sessions」只显示 `cwd` 等于当前工作区的记录（两边都绝对化 + `normalize` 后比较，Windows 上大小写不敏感）。切工作区时重算一次列表，别的项目的会话不出现，也不会被「最近活动」顶上来。
+- **没有打开工作区时**只显示 `cwd` 为空的旧记录——它们本来就无处归属，正好在这个状态下补一次目录。任何工作区打开时，空 `cwd` 的记录都不混进该项目的列表。
+- **旧记录补目录只补一次**：`SessionIndex.record` 对已有记录只在 `cwd` 为空时采用本次的目录（`SessionRecord.adoptCwd`）；已经有目录的记录不会被后来的工作区覆盖，所以切工作区继续对话不会把会话搬到新项目里。
+- **筛选在读盘线程完成**：捕获调用那一刻的工作区根，把过滤放进后台读盘里做，避免「读盘时在 A、结果应用时已经在 B」的串味；连续刷新仍只应用最后一次结果。
+- **页签跟着收掉（2026-12-14 改判）**：切换工作区时，属于别的项目的会话页签直接关闭——走既有页签关闭回调 → `SessionController.close()` → 结束该会话的 Agent 进程，正在跑的回合随之中止。页签记着创建时的工作区（`SessionTab.workspace`，绝对化路径）；`workspace` 为空串表示「还没有工作区时建的页签」，它不算别的项目，切过去后绑定新目录继续用（首次启动选目录那条路径靠它）。改判前的规则是「切工作区不关页签，避免杀掉正在跑的回合」，用户明确要求换项目即收工，因此不再保留跨工作区的页签。
+
 ### 6.5 输入器的思考强度（Effort）
 
 - 思考强度来自 `configOptions` 中 `category=thought_level`、`type=select` 的项；只有缺少 category 时才兼容真实 OpenCode 的 `id=effort`。客户端不硬编码 Low / High / Max 枚举，也不按名称推断档位；Agent 未声明时整枚控件隐藏、不占位。
@@ -370,6 +378,8 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 **输入框右键菜单（2026-12-14）：** 所有 `TextInputControl` 的原生 `ContextMenu`（皮肤自建、系统外观、每个输入框各弹一个）统一替换为 `FTextInputMenu`：`FTextField` / `FTextArea` 构造时安装一个 `CONTEXT_MENU_REQUESTED` 事件过滤器并消费事件，皮肤的处理函数注册在冒泡阶段，收不到事件就不再弹原生菜单。菜单本身是共享的 `FPopover`（同一时刻只挂一处），五项固定为复制 / 粘贴 / 撤销 / 全选 / 删除，文案走 `FxStrings`（`action.copy` / `action.paste` / `action.undo` / `action.select_all` / `action.delete`），快捷键提示按平台显示 `Ctrl+C` / `⌘C`。可用性按控件状态评估：复制 / 删除要求有选区，粘贴要求可编辑且剪贴板有文本，撤销 / 全选要求可编辑且文本非空；不可用的行置灰而不隐藏，菜单高度保持稳定。JavaFX 输入框获得焦点时会把整段文字全选（失焦 → 点菜单行 → 再聚焦会把结果选区毁掉），所以聚焦前后都原样写回 anchor / caret。
 
 **文件树拖到输入器（2026-12-14）：** 附件落点本来就有：`SessionPane.configureDropTarget` 在输入器外层 `StackPane` 上装 `DRAG_OVER` / `DRAG_EXITED` / `DRAG_DROPPED` 过滤器，只认 `Dragboard.hasFiles()`，落下后把 `getFiles()` 转成 `Path` 走 `addPaths`（与右键「Add to current conversation」同一条 `attachFiles` 校验链：目录拒绝、去重、图片分流、数量上限）。缺的只是拖的来源：`FFileTree` 的文件行现在挂 `setOnDragDetected`，以 `TransferMode.COPY` 发起拖拽，`ClipboardContent` 同时 `putFiles`（附件落点靠它）与 `putString`（落到普通输入框是一段路径），并给一个透明底的行快照当拖拽影像。树里存的是相对工作区根的路径，因此新增 `setPathResolver`，由 `Workbench` 注入 `resolveWorkspacePath` 把相对路径落到磁盘绝对路径；解析失败（无工作区、路径非法）就不发起拖拽，不拿一个错的路径去喂附件链路。目录行不启拖：目录不是附件。
+
+**文件 / diff 页签的横向滚动（2026-12-14）：** 代码预览与 diff 预览原来都是 `FScrollPane.of(null).verticalOnly().fitToWidth(true)`：横条被 `HbarPolicy.NEVER` 关掉，`fitToWidth` 又把内容宽度按视口写死，长行的行尾只能被视口右边界裁掉。现在两处都改成 `bothDirections()` + `fitToWidth(false)`（`FScrollPane` 新增的组合方法，两个方向都是 `AS_NEEDED`）：内容保留自己的宽度，宽于视口出横条，窄于视口仍撑满。内容宽度由 `CodeLinesView.computePrefWidth` / `DiffLinesView.computePrefWidth` 给出：`max(行号列 + 最宽一行, 视口宽)`，其中「最宽一行」不逐行测量——`LineWidths` 先按显示列宽（Tab 记 4 列、CJK 记 2 列）挑出 8 个候选行，再用真实字体精确量一次，大文件也只量固定次数。测量放在 `computePrefWidth` 而不是 `layoutChildren`：`ScrollPaneSkin` 把内容宿主 `viewContent` 设为 unmanaged，`Parent.requestParentLayout` 在父节点 `performingLayout` 时直接丢弃请求（javafx-graphics 27 源码 `!p.performingLayout || forceParentLayout`），布局期间补的 `requestLayout()` 到不了皮肤，第一次布局量晚就再也不会重排；放在 prefWidth 查询里，同一趟布局就能拿到正确宽度。字体取隐藏探针（`.fx-code-measure` / `.fx-diff-measure`，不可见 + `managed=false` + `f-selection-ignore`）的 CSS 结果，探针挂在视图里所以 CSS 在首帧布局前就已应用；探针刻意不用 `.fx-code-line-text` / `.fx-diff-text` 类，否则按这些类做的 `lookupAll`（选区拖拽、复制）会把探针算成一个可见行。
 
 **页签横向溢出（2026-12-14）：** `FTabBar` 的页签条一直在 `ScrollPane` 里横向滚动，但滚动条被隐藏（`HbarPolicy.NEVER`），溢出后用户除了滚轮没有任何可见入口。现在在页签视口两端各放一个 26px 宽、整栏高的 `FButton`（`IconPaths` 画 24 栅格 chevron，`managed=false`、绝对定位、压在页签上不占常驻宽度），`updateOverflow()` 只在「内容宽 > 视口宽」且该方向还有被裁掉的页签时显示对应箭头（左：`hvalue > 0`；右：`hvalue < 1`），点一次按 `0.85 × 视口` 推进 `hvalue`。触发源是 `hvalue`、`viewportBounds`、`strip` 宽度三个属性加 `layoutChildren` 末尾，不需要轮询；页签重新装得下时两个箭头一起消失，不会留下永久占位的假按钮。滚轮处理补上触控板横向增量（取 `deltaX` / `deltaY` 中绝对值大的那个），竖向滚轮仍映射为横向。
 

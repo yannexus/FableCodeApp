@@ -29,7 +29,9 @@ public final class FilePane extends VBox {
   public FilePane() {
     getStyleClass().add("fx-file-pane");
 
-    codeScroll = FScrollPane.of(null).verticalOnly().fitToWidth(true);
+    // 长行不折行、不裁切：内容保持自己的宽度（FScrollPane 默认 fitToWidth=true 会把它
+    // 拉回视口宽、长行只能被裁掉），超出视口时出现横向滚动条。
+    codeScroll = FScrollPane.of(null).bothDirections().fitToWidth(false);
     codeScroll.getStyleClass().add("fx-file-scroll");
     VBox.setVgrow(codeScroll, Priority.ALWAYS);
     code = new CodeLinesView(codeScroll);

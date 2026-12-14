@@ -10,6 +10,7 @@ import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Scene;
+import javafx.scene.control.ScrollPane.ScrollBarPolicy;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -205,6 +207,73 @@ class FilePaneTest {
         });
         Platform.runLater(task);
         task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 长行超出视口：横向滚动条出现，内容宽度大于视口。 */
+    @Test
+    void longLineShowsHorizontalScrollBar() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("short\n" + "x".repeat(400) + "\nalso short");
+            settle(pane);
+            assertEquals(ScrollBarPolicy.AS_NEEDED, pane.codeScroll().getHbarPolicy(),
+                "横向条必须按需出现，不能永久隐藏");
+            assertTrue(horizontalBarVisible(pane), "900px 视口放不下 400 列，应出现横向滚动条");
+            assertTrue(pane.codeScroll().getContent().prefWidth(-1)
+                    > pane.codeScroll().getViewportBounds().getWidth(),
+                "内容宽应大于视口宽：" + pane.codeScroll().getContent().prefWidth(-1)
+                    + " vs " + pane.codeScroll().getViewportBounds().getWidth());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 短行不凭空长横向滚动条，行底色仍铺满视口。 */
+    @Test
+    void shortFileHidesHorizontalScrollBar() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("a\nbb\nccc");
+            settle(pane);
+            assertFalse(horizontalBarVisible(pane), "短行不应出现横向滚动条");
+            assertEquals(pane.codeScroll().getViewportBounds().getWidth(),
+                pane.codeScroll().getContent().getLayoutBounds().getWidth(), 1.0,
+                "内容应撑满视口，行底色不留缺口");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 横向滚到最右，内容整体左移，行尾能完整看到。 */
+    @Test
+    void scrollsHorizontallyToLineEnd() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("short\n" + "y".repeat(400) + "\nalso short");
+            settle(pane);
+            double start = pane.codeScroll().getContent().localToScene(0, 0).getX();
+            pane.codeScroll().setHvalue(1);
+            settle(pane);
+            double end = pane.codeScroll().getContent().localToScene(0, 0).getX();
+            assertTrue(end < start - 100, "滚到行尾时内容应整体左移：" + start + " -> " + end);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 横向滚动条是否可见。 */
+    private static boolean horizontalBarVisible(FilePane pane) {
+        javafx.scene.Node bar = pane.lookup(".scroll-bar:horizontal");
+        return bar != null && bar.isVisible();
+    }
+
+    /** 反复布局，直到内容宽度测量带来的二次布局收敛。 */
+    private static void settle(FilePane pane) {
+        for (int round = 0; round < 3; round++) {
+            pane.getParent().applyCss();
+            pane.getParent().layout();
+            pane.codeScroll().layout();
+        }
     }
 
     /** 当前窗口里的行文本，按屏幕从上到下排列。 */
