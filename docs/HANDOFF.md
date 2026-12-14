@@ -38,8 +38,9 @@
   §2.64（提交图布局放宽 + 时间列独立 + 详情头部去重）已提交并 push，工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.64）：**fableui 121 + app 748
-  （合计 869 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.63）：**fableui 121 + app 740
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
+  （合计 873 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.64）：**fableui 121 + app 748
+  （合计 869 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.63）：**fableui 121 + app 740
   （合计 861 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.61）：
   **fableui 121 + app 726（合计 847 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.59 / §2.60）：
   **fableui 121 + app 701（合计 822 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.59）：
@@ -85,6 +86,41 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.65 附件能力按 Agent 收紧：doubao 的文件 / 图片提前说明（2026-12-14）
+
+- 背景：用户报「doubao agent acp 为什么不支持粘贴图片和引用外部文件」，实际错误是
+  `code=-32602 Invalid params: File resource must be inside the session working directory.`。
+  用临时 Node 探针直接和 `doubao --acp` 握手（`initialize` / `session/new` / `session/prompt`），
+  三条限制全部复现：
+  1. `initialize` 返回 `promptCapabilities: {}`（无 `image`），prompt 里出现 `image` 块直接
+     `-32602 Unsupported prompt content: image`；
+  2. `file:` 资源 URI 必须落在会话 cwd 内，否则 `-32602 File resource must be inside the session
+     working directory.`（Windows 忽略大小写、斜杠归一化后按前缀比）；
+  3. 该宿主自己读不了附件，要求客户端声明 `fs.readTextFile` 并响应 `fs/read_text_file`，否则
+     `-32602 File references on this host require client fs/read_text_file support.`——本客户端
+     `readTextFile: false` 且没有该方法 handler，所以连工作区内的 `pom.xml` 也发不出去。
+- 判定：前两条属 doubao ACP 适配层的本地限制，第三条要客户端代读能力（B 方案，未做）。本轮按
+  A 方案只做可解释降级，不动协议、不为一个 Agent 改所有 Agent 的发送路径。
+- 实现：`AcpInitializeResult.supportsFileReferences()` 对 `agentInfo.name == doubao` 返回 false
+  （注释写明两道限制与将来接 `fs.readTextFile` 的改法）；`AcpSessionService.supportsFileReferences()`
+  透出；`SessionController` 在 `Started` / `Models` 两个事件里连同图片能力一起回填给
+  `SessionPane.setFileAttachmentsSupported`。
+- UI：`SessionPane` 新增 `fileAttachmentsSupported`（默认 true）与 `updateAttachmentAffordance()`——
+  回形针禁用 + 原因 tooltip、拖拽覆盖层换成同一句说明且 `DRAG_OVER` 不再 `acceptTransferModes`
+  （光标禁止态，松手也不挂）、`addPaths` 对文件整批拒绝并往会话流发一条说明；图片在
+  「图片与文件都不可用」时不再降级成文件引用，直接按图片不支持提示。
+- 兜底：`AcpSessionService.promptFailureKey` 把三种附件 `-32602` 措辞映射成可读摘要
+  （工作区外 / 需要客户端代读 / 不支持图片），原始报文仍进失败块的 native detail。
+- 文案：新增 `ui.file.attach_hint` / `ui.file.unsupported` / `ui.file.unsupported_hint` /
+  `ui.file.denied_outside` / `ui.file.denied_client_read`，`messages.properties` 与
+  `messages_en.properties` 同步。
+- 测试：新增 `AcpInitializeResultTest` 3 项（doubao 拒绝文件引用、opencode / codex 保持、
+  图片与文件能力互不影响）与 `SessionPaneAttachmentSupportTest` 1 项（按钮禁用 / tooltip 切换 /
+  拖拽层文案来回切换）。全量 **fableui 121 + app 752（合计 873）/ 0 失败 / 0 错误 / 5 跳过**，
+  `check-i18n` 通过。
+- 未做：客户端 `fs/read_text_file` 代读（B 方案）、工作区外文件内联或落盘、图片替代通道；
+  doubao 升级后若声明 `promptCapabilities.image` 或放宽资源限制，这里要跟着改回能力探测。
 
 ### 2.64 Git 提交图布局放宽：行留白 + 时间列独立 + 详情横向滚动（2026-12-14）
 

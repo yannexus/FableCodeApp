@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — 附件能力按 Agent 收紧（doubao 提前说明）
+
+- [x] 探针复现：`doubao --acp` 的 `promptCapabilities` 为空（图片 `-32602 Unsupported prompt content: image`）；`file:` URI 必须落在会话 cwd 内；附件内容要客户端 `fs/read_text_file` 代读（未实现 → `-32602 File references on this host require client fs/read_text_file support.`）。
+- [x] `AcpInitializeResult.supportsFileReferences()`（doubao 判 false）+ `AcpSessionService` 透出 + `SessionController` 在 `Started` / `Models` 回填。
+- [x] `SessionPane`：回形针禁用 + 原因 tooltip、拖拽层改说明且不接收 COPY、`addPaths` 整批拒绝并提示；图片与文件都不可用时不再降级成文件引用。
+- [x] 兜底：`promptFailureKey` 把三种附件 `-32602` 措辞映射成可读摘要，原文留在 native detail。
+- [x] 文案 5 条（中英同步）；测试 `AcpInitializeResultTest` 3 + `SessionPaneAttachmentSupportTest` 1；全量 fableui 121 + app 752 = 873 / 0 失败 / 5 跳过；`check-i18n` 通过。
+- [ ] 真机验收：doubao 会话里回形针确实置灰、tooltip 文案完整、拖文件进去只出提示不挂 chip。
+- [ ] 备选（未做）：B 方案客户端 `fs/read_text_file`（只对 doubao 声明）、工作区外文件内联、图片替代通道。
+
 ## 2026-12-14 — Git 提交图布局放宽（行留白 + 时间列独立 + 头部去重）
 
 - [x] 列表：行高 34→38、图形列留白 10→12、图形与文字间距 8→10、行右留白 10→12、胶囊间距 4→5 / 最大宽 96；主题 12.5→13px。

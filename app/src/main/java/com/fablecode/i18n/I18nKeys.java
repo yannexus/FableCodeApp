@@ -399,6 +399,16 @@ public final class I18nKeys {
     public static final String UI_FILE_OUTSIDE_WORKSPACE = "ui.file.outside_workspace";
     /** 拖拽悬停时覆盖层的提示。 */
     public static final String UI_FILE_DROP_HINT = "ui.file.drop_hint";
+    /** 附件按钮在正常态下的 tooltip。 */
+    public static final String UI_FILE_ATTACH_HINT = "ui.file.attach_hint";
+    /** 当前 Agent 不接受文件附件时的说明（按钮 tooltip / 会话流）。 */
+    public static final String UI_FILE_UNSUPPORTED = "ui.file.unsupported";
+    /** 当前 Agent 不接受文件附件时的完整原因（拖拽层 / 按钮 tooltip）。 */
+    public static final String UI_FILE_UNSUPPORTED_HINT = "ui.file.unsupported_hint";
+    /** Agent 拒绝工作区外的文件（-32602 兜底说明）。 */
+    public static final String UI_FILE_DENIED_OUTSIDE = "ui.file.denied_outside";
+    /** Agent 要求客户端代读附件（-32602 兜底说明）。 */
+    public static final String UI_FILE_DENIED_CLIENT_READ = "ui.file.denied_client_read";
     /** 文件 chip tooltip 的「只发引用」说明。 */
     public static final String UI_FILE_REFERENCE = "ui.file.reference";
     /** 发送时文件已消失的提示（参数是数量）。 */

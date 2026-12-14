@@ -154,6 +154,9 @@ public final class SessionPane extends VBox {
   /** 当前 Agent 是否声明支持图片提示词（ACP 默认 false）。 */
   private boolean imageAttachmentsSupported;
 
+  /** 当前 Agent 是否接受 {@code resource_link} 文件引用（默认 true，握手后按 Agent 收紧）。 */
+  private boolean fileAttachmentsSupported = true;
+
   /** 图片接收失败回调（参数是 i18n key）。 */
   private Consumer<String> onImageError = key -> {
   };
@@ -555,6 +558,7 @@ public final class SessionPane extends VBox {
 
     attach.getStyleClass().add("fx-composer-attach");
     attach.setOnAction(event -> chooseFiles());
+    updateAttachmentAffordance();
     send.getStyleClass().add("fx-composer-send");
     stop.getStyleClass().add("fx-composer-stop");
     queueButton.getStyleClass().add("fx-composer-queue-button");
@@ -803,6 +807,11 @@ public final class SessionPane extends VBox {
         return;
       }
       dropOverlay.setVisible(true);
+      if (!fileAttachmentsSupported) {
+        // 只把「为什么不能放」显示出来，不接受 COPY：光标给禁止态，松手也不会挂上去。
+        event.consume();
+        return;
+      }
       event.acceptTransferModes(TransferMode.COPY);
       event.consume();
     });
@@ -820,6 +829,12 @@ public final class SessionPane extends VBox {
       dropOverlay.setVisible(false);
       Dragboard board = event.getDragboard();
       if (!board.hasFiles()) {
+        return;
+      }
+      if (!fileAttachmentsSupported) {
+        // DRAG_OVER 没有 accept，理论上到不了这里；兜底避免个别平台仍派发 drop。
+        onAttachmentError.accept(I18nKeys.UI_FILE_UNSUPPORTED, new Object[0]);
+        event.consume();
         return;
       }
       List<Path> paths = new ArrayList<>();
@@ -1297,6 +1312,11 @@ public final class SessionPane extends VBox {
 
     for (Path imagePath : imagePaths) {
       if (!imageAttachmentsSupported) {
+        // 图片能力缺失时降级为文件引用；但文件引用也不可用就只能说明，不把附件挂上去。
+        if (!fileAttachmentsSupported) {
+          onImageError.accept(I18nKeys.UI_IMAGE_UNSUPPORTED);
+          continue;
+        }
         // Agent 不支持图片时降级为文件引用，不丢弃用户选中的文件。
         filePaths.add(imagePath);
         continue;
@@ -1313,6 +1333,24 @@ public final class SessionPane extends VBox {
         continue;
       }
       pendingImages.add(result.image());
+    }
+
+    if (!fileAttachmentsSupported) {
+      // 文件引用不可用时整批拒绝：不让 chip 出现在附件条里，避免「挂上去发不出去」。
+      if (!filePaths.isEmpty()) {
+        onAttachmentError.accept(I18nKeys.UI_FILE_UNSUPPORTED, new Object[0]);
+      }
+      if (!folders.isEmpty()) {
+        onAttachmentError.accept(I18nKeys.UI_FILE_FOLDER,
+            new Object[] {String.join(", ", folders)});
+      }
+      if (!unreadable.isEmpty()) {
+        onAttachmentError.accept(I18nKeys.UI_FILE_UNREADABLE,
+            new Object[] {String.join(", ", unreadable)});
+      }
+      refreshAttachmentStrip();
+      updateComposer();
+      return;
     }
 
     FileAttachments.Result collected = FileAttachments.collect(filePaths, workspaceRoot(),
@@ -2590,6 +2628,34 @@ public final class SessionPane extends VBox {
     }
     imageAttachmentsSupported = supported;
     updateComposer();
+  }
+
+  /**
+   * 当前 Agent 是否接受 {@code resource_link} 文件引用（来自 ACP 握手与已知限制）。
+   *
+   * <p>不接受时附件按钮整体禁用并挂原因 tooltip、拖拽层只提示不接收、粘贴文件直接在
+   * 会话流里说明——不让用户把文件挂上去、发出去才吃 {@code -32602}。</p>
+   *
+   * @param supported 接受为 {@code true}
+   */
+  public void setFileAttachmentsSupported(boolean supported) {
+    if (fileAttachmentsSupported == supported) {
+      return;
+    }
+    fileAttachmentsSupported = supported;
+    updateAttachmentAffordance();
+    updateComposer();
+  }
+
+  /** 文件附件入口的可用态：按钮禁用 / tooltip 与拖拽层文案随能力切换。 */
+  private void updateAttachmentAffordance() {
+    String key = fileAttachmentsSupported
+        ? I18nKeys.UI_FILE_ATTACH_HINT : I18nKeys.UI_FILE_UNSUPPORTED_HINT;
+    attach.setDisable(!fileAttachmentsSupported);
+    attach.tooltip(I18n.get(key));
+    attach.setAccessibleText(I18n.get(key));
+    dropHint.setText(I18n.get(fileAttachmentsSupported
+        ? I18nKeys.UI_FILE_DROP_HINT : I18nKeys.UI_FILE_UNSUPPORTED));
   }
 
   /**

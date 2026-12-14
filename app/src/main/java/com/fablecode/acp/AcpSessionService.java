@@ -1520,6 +1520,17 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 当前 Agent 是否能收 {@code resource_link} 文件引用（ACP 握手结果）。
+     *
+     * @return 可发送文件附件为 {@code true}；未握手时为 {@code false}
+     */
+    public boolean supportsFileReferences() {
+        synchronized (lock) {
+            return initializeResult != null && initializeResult.supportsFileReferences();
+        }
+    }
+
+    /**
      * 回应用户的审批决定。
      *
      * @param requestId 事件里的应用内请求 ID
@@ -1627,7 +1638,7 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (AcpRequestException e) {
             AppLog.error(LogChannel.ACP, "session_service_prompt_failed sessionId={0} detail={1}",
                     e, sessionId, failureDetail(e));
-            finishRound(round, new Event.Failed(I18nKeys.ACP_ERROR_PROMPT, failureDetail(e)));
+            finishRound(round, new Event.Failed(promptFailureKey(e), failureDetail(e)));
         } catch (RuntimeException e) {
             AppLog.error(LogChannel.ACP, "session_service_unexpected sessionId={0} detail={1}",
                     e, sessionId, failureDetail(e));
@@ -2877,6 +2888,31 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (RuntimeException e) {
             AppLog.warn(LogChannel.PROCESS, "session_service_cleanup_failed");
         }
+    }
+
+    /**
+     * 附件被 Agent 拒绝时换成可读摘要（保持原文进 detail，不吞诊断信息）。
+     *
+     * <p>这类 {@code -32602} 的措辞是 Agent 实现细节（例如 doubao 的
+     * {@code File resource must be inside the session working directory.}），直接当标题显示对用户
+     * 没有意义。UI 已按能力提前禁用附件，这里只是兜底：Agent 中途换了、或版本行为变了时不至于
+     * 只看到一句 Invalid params。</p>
+     *
+     * @param error 协议错误
+     * @return 摘要文案 key
+     */
+    private static String promptFailureKey(AcpRequestException error) {
+        String message = error.getMessage() == null ? "" : error.getMessage();
+        if (message.contains("File resource must be inside the session working directory")) {
+            return I18nKeys.UI_FILE_DENIED_OUTSIDE;
+        }
+        if (message.contains("requires client fs/read_text_file support")) {
+            return I18nKeys.UI_FILE_DENIED_CLIENT_READ;
+        }
+        if (message.contains("Unsupported prompt content: image")) {
+            return I18nKeys.UI_IMAGE_UNSUPPORTED;
+        }
+        return I18nKeys.ACP_ERROR_PROMPT;
     }
 
     /**
