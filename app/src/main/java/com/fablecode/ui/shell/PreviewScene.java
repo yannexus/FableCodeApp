@@ -22,6 +22,7 @@ import java.util.List;
  * @param leftEmptyWorkspace 是否展示空工作区
  * @param leftEmptySessions  是否展示空会话列表
  * @param right              是否展开右侧 Git 面板
+ * @param graph              右侧面板是否展示提交图（{@code right} 必须同时为 true）
  * @param drawer             要展开的抽屉 id；{@code null} 表示不展开
  * @param settings           是否打开设置页签
  * @param settingsPane       设置页签的分区 id
@@ -35,7 +36,7 @@ import java.util.List;
  */
 record PreviewScene(String sessionTitle, List<ConversationItem> items,
                     SessionState state, String left, boolean leftEmptyWorkspace,
-                    boolean leftEmptySessions, boolean right, String drawer,
+                    boolean leftEmptySessions, boolean right, boolean graph, String drawer,
                     boolean settings, String settingsPane, String agentsState,
                     String mode, GitSnapshot git,
                     List<String> files, String activeFile, int jump,
@@ -53,6 +54,7 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
     boolean emptyWorkspace = false;
     boolean emptySessions = false;
     boolean right = false;
+    boolean graph = false;
     String drawer = null;
     boolean settings = false;
     String settingsPane = SettingsPane.PANE_AGENTS;
@@ -144,6 +146,10 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
         right = true;
         git = PreviewFixtures.gitClean();
       }
+      case "git-graph" -> {
+        right = true;
+        graph = true;
+      }
       case "git-norepo" -> {
         right = true;
         git = PreviewFixtures.gitNoRepo();
@@ -218,7 +224,7 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
       }
     }
     return new PreviewScene(title, items, state, left, emptyWorkspace, emptySessions, right,
-        drawer, settings, settingsPane, agentsState, mode, git, files, activeFile,
+        graph, drawer, settings, settingsPane, agentsState, mode, git, files, activeFile,
         jump, branchError);
   }
 }

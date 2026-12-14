@@ -6,6 +6,22 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — Git 提交图 P1（右栏独立面板）
+
+- [x] 落点：右活动栏第二项（`Commit history`），与 Git 变更面板同级切换（`Workbench.showRightPanel` + `syncRightBarSelection`）；同一项再点收起，点另一项换内容。中途否决「中心页签」方案。
+- [x] 数据：`GitService.readHistory` 跑 `git -c core.quotePath=false log --all --date-order -n 300 -z --pretty=format:…`（字段 `0x1F`、记录 `0x00`、超时 10s）；`GitHistory.parse` 容错 BOM / 尾 NUL / 脏记录 / `grafted` 伪参考；refs 分 HEAD / LOCAL / REMOTE / TAG。
+- [x] 状态：非仓库 → `NO_REPO`，「还没有任何提交」→ 空 `OK`，其余 → `ERROR`；`truncated` 按取满上限判断，摘要显示 `300+ commits`。
+- [x] 布局：`CommitGraph.layout` 纯函数，不解析 ASCII 图——行顶泳道快照、分支尖端最右开新泳道并取空闲色、第一个父提交原位继承、其余父提交右开、窗口外或已画的父提交跳过；跨泳道 S 形三次曲线，合并提交空心环；行内 y 归一化为 0 / 0.5 / 1。
+- [x] 面板：`GraphLinesView` 行高 34 两行式（主题 + 胶囊/日期），288 宽不放作者列（进 tooltip），胶囊最多 2 个其余 `+N`，图形列 `20 + 泳道数 × 12`，只物化视口 ±4 行，方向键 / Home / End / 翻页导航。
+- [x] 刷新：手动刷新 / 切工作区 / 切到面板才读历史，5 秒轮询不跑 `git log`；回调校验面板仍打开、根目录未换、仍是图面板；失败保留旧图并提示「旧数据」。
+- [x] 样式：`tokens.css` 新增 `-fx-fableui-graph-1..8`（别名到已有语义 / 语法色，不新增色相）；`pages/file.css` 的行 / 胶囊 / 泳道 / 节点 / 曲线（曲线在泳道规则之后关 `fill`）。
+- [x] 测试：`GitHistoryTest` 7、`CommitGraphTest` 9、`GitGraphPaneTest` 8、`WorkbenchGitGraphTest` 1；全量 fableui 121 + app 726 = 847 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
+- [x] 预览：`PreviewFixtures.gitHistory()` + `PreviewScene.graph` + `Workbench` 的 `git-graph` 场景 + `preview-ui.ps1` 白名单；`target\smoke\git-graph.png`（13 条提交 / 3 泳道 / 4 次合并）。
+- [x] 顺手修：`scripts/_jvm-quiet.ps1` 的 `java -version` 探测与 `preview-ui.ps1` 的 mvn / java 调用在 `Stop` 语义下把 stderr 当终止错误（探测恒失败、脚本不出图），改局部 `Continue`。
+- [x] 已提交（2026-12-14，24 files），尚未 push。
+- [ ] 真机验收：多分支仓库泳道连贯性、右栏 240 / 288 / 400 三档宽度、刷新与切工作区时机、浅色主题与 125% / 150% 缩放。
+- [ ] P2（待确认）：提交详情 / diff、右键复制 hash、搜索与路径过滤、ref 选择。
+
 ## 2026-12-14 — 文件 / diff 页签横向滚动
 
 - [x] 策略：`FilePane` / `DiffPane` 从 `verticalOnly().fitToWidth(true)` 改为 `bothDirections().fitToWidth(false)`；`FScrollPane` 新增 `bothDirections()`（横纵都 `AS_NEEDED`）。

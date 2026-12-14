@@ -29,6 +29,8 @@ public final class I18nKeys {
     public static final String ACTIVITY_SESSIONS = "activity.sessions";
     /** 活动栏：源码管理。 */
     public static final String ACTIVITY_GIT = "activity.git";
+    /** 活动栏：提交图（所有分支的提交历史）。 */
+    public static final String ACTIVITY_GIT_GRAPH = "activity.git_graph";
     /** 活动栏：设置。 */
     public static final String ACTIVITY_SETTINGS = "activity.settings";
 
@@ -1240,6 +1242,21 @@ public final class I18nKeys {
 
     /** 读取 diff 失败的提示（参数：git 错误）。 */
     public static final String UI_GIT_DIFF_FAILED = "ui.git.diff.failed";
+
+    /** 提交图：加载中。 */
+    public static final String UI_GIT_GRAPH_LOADING = "ui.git.graph.loading";
+    /** 提交图：仓库还没有提交。 */
+    public static final String UI_GIT_GRAPH_EMPTY = "ui.git.graph.empty";
+    /** 提交图：目录不在 Git 仓库里。 */
+    public static final String UI_GIT_GRAPH_NO_REPO = "ui.git.graph.no_repo";
+    /** 提交图：读取失败（参数：git 错误）。 */
+    public static final String UI_GIT_GRAPH_FAILED = "ui.git.graph.failed";
+    /** 提交图：提交数（参数：数量）。 */
+    public static final String UI_GIT_GRAPH_COUNT = "ui.git.graph.count";
+    /** 提交图：达到读取上限（参数：数量）。 */
+    public static final String UI_GIT_GRAPH_COUNT_MORE = "ui.git.graph.count_more";
+    /** 提交图：提交没有主题时的占位。 */
+    public static final String UI_GIT_GRAPH_NO_SUBJECT = "ui.git.graph.no_subject";
     /** Git 文件右键菜单：复制路径。 */
     public static final String UI_GIT_MENU_COPY_PATH = "ui.git.menu.copy_path";
     /** Git 文件右键菜单：标题——当前选中 N 个文件。 */

@@ -21,6 +21,10 @@ function Get-FableJvmMajor {
         return $script:FableJvmMajor
     }
     $major = 0
+    # java -version 把版本写到 stderr：调用方通常把 ErrorActionPreference 设成 Stop，
+    # 那样这里会抛 NativeCommandError 被 catch 掉，结果永远拿不到版本号（静默失效）。
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     try {
         $first = (& java -version 2>&1 | Select-Object -First 1) -join ''
         if ($first -match '"(\d+)') {
@@ -28,6 +32,8 @@ function Get-FableJvmMajor {
         }
     } catch {
         # 没有 java 时返回 0：调用方拿到空参数，行为与改动前一致。
+    } finally {
+        $ErrorActionPreference = $previous
     }
     $script:FableJvmMajor = $major
     return $major

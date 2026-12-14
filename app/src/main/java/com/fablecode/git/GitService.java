@@ -33,6 +33,9 @@ public final class GitService {
     /** 单文件 diff 超时秒数：大文件 / 慢仓库比状态查询慢，但也不能无限等。 */
     private static final long DIFF_TIMEOUT_SECONDS = 10L;
 
+    /** 历史读取超时秒数：{@code --all} 首次遍历在超大型仓库上也要给足时间。 */
+    private static final long HISTORY_TIMEOUT_SECONDS = 10L;
+
     /** diff 文本上限（字符数）：超出后按行截断，避免把整个大文件塞进节点。 */
     private static final int MAX_DIFF_CHARS = 400_000;
 
@@ -171,6 +174,40 @@ public final class GitService {
             return available() && !binary && text.isBlank();
         }
     }
+    /**
+     * 读取提交历史（所有分支 + 远端跟踪 + 标签）。
+     *
+     * <p>命令固定为 {@code git log --all --date-order -n <limit> -z}，字段用 {@code \u001f}
+     * 分隔、提交用 NUL 分隔：主题里的任何可打印字符都不会让解析错位。只取列表需要的单行字段，
+     * 提交正文由详情面板按选中提交单独读取（P1 尚无详情面板）。</p>
+     *
+     * @param directory 工作目录
+     * @param limit     最多读取的提交数；{@code <= 0} 用默认上限
+     * @return 历史快照；非仓库 / 空仓库 / 超时分别有自己的状态
+     */
+    public GitHistory.Snapshot readHistory(Path directory, int limit) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return new GitHistory.Snapshot(GitHistory.State.NO_REPO, List.of(), false, "");
+        }
+        int cap = limit <= 0 ? GitHistory.DEFAULT_LIMIT : limit;
+        CommandResult result = readCommand(directory, HISTORY_TIMEOUT_SECONDS,
+                "git", "-c", "core.quotePath=false", "log", "--all", "--date-order",
+                "-n", Integer.toString(cap), "-z",
+                "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s");
+        if (result.error() != null) {
+            if (GitHistory.isNotRepository(result.error())) {
+                return new GitHistory.Snapshot(GitHistory.State.NO_REPO, List.of(), false, "");
+            }
+            // 刚 init 的仓库没有 HEAD：git log 直接失败，这里按「还没有提交」处理。
+            if (GitHistory.isEmptyRepository(result.error())) {
+                return GitHistory.Snapshot.empty();
+            }
+            return new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false, result.error());
+        }
+        List<GitHistory.Commit> commits = GitHistory.parse(result.output());
+        return new GitHistory.Snapshot(GitHistory.State.OK, commits, commits.size() >= cap, "");
+    }
+
     /**
      * 读取本地分支名（排序后返回）。
      *

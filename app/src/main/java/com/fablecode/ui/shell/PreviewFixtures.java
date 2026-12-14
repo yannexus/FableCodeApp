@@ -5,6 +5,7 @@ import com.fablecode.agent.AgentProfile;
 import com.fablecode.attachment.ClipboardImages;
 import com.fablecode.attachment.FileAttachment;
 import com.fablecode.attachment.ImageAttachment;
+import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.conversation.ApprovalOption;
@@ -501,6 +502,68 @@ public final class PreviewFixtures {
    */
   public static GitSnapshot gitNoRepo() {
     return new GitSnapshot("", 0, 0, List.of(), List.of(), List.of(), GitState.NO_REPO);
+  }
+
+  /**
+   * 提交图 fixture：三条分支、四次合并、一个标签与一个远端引用。
+   *
+   * <p>顺序按时间倒序，父提交一定排在子提交之后（与 {@code git log --date-order} 一致）；
+   * 特意留了一条中文主题，预览里能同时看到多字节文字与泳道。</p>
+   *
+   * @return 历史快照
+   */
+  public static GitHistory.Snapshot gitHistory() {
+    long base = 1_797_100_000L;
+    long day = 86_400L;
+    List<GitHistory.Commit> commits = List.of(
+        graphCommit("9f3c1a2", "Merge branch 'feature/login'", List.of("4b7e0d1", "c1d2e3f"),
+            "Yan", base,
+            List.of(ref("HEAD", GitHistory.RefKind.HEAD), ref("main", GitHistory.RefKind.LOCAL),
+                ref("origin/main", GitHistory.RefKind.REMOTE))),
+        graphCommit("4b7e0d1", "Merge branch 'perf/graph'", List.of("7a5b9c0", "e8d4f21"),
+            "Yan", base - 3 * 3600, List.of()),
+        graphCommit("7a5b9c0", "Polish the composer hover state", List.of("3d6e8b4"),
+            "Lin", base - day, List.of()),
+        graphCommit("c1d2e3f", "Add login rate limiting", List.of("5f2a7d9"),
+            "Ada", base - day - 2 * 3600,
+            List.of(ref("feature/login", GitHistory.RefKind.LOCAL))),
+        graphCommit("e8d4f21", "Cache lane widths while scrolling", List.of("3d6e8b4"),
+            "Yan", base - 2 * day, List.of()),
+        graphCommit("3d6e8b4", "Bump ACP client to 0.2.1", List.of("8c0b5e6"),
+            "Lin", base - 2 * day - 4 * 3600, List.of()),
+        graphCommit("5f2a7d9", "Extract LoginController", List.of("8c0b5e6"),
+            "Ada", base - 3 * day, List.of()),
+        graphCommit("8c0b5e6", "Release 1.2", List.of("2e9f6a3"),
+            "Yan", base - 5 * day, List.of(ref("v1.2", GitHistory.RefKind.TAG))),
+        graphCommit("2e9f6a3", "Merge branch 'release/1.1'", List.of("b4c7d18", "d9e2a55"),
+            "Yan", base - 8 * day, List.of()),
+        graphCommit("b4c7d18", "Tune virtualized row heights", List.of("7b1c4f8"),
+            "Lin", base - 9 * day, List.of()),
+        graphCommit("d9e2a55", "Document session recovery", List.of("7b1c4f8"),
+            "Ada", base - 9 * day - 3600, List.of()),
+        graphCommit("7b1c4f8", "中文提交主题：调整泳道配色", List.of("1a0d3e7"),
+            "Yan", base - 12 * day, List.of()),
+        graphCommit("1a0d3e7", "Initial commit", List.of(),
+            "Yan", base - 20 * day, List.of()));
+    return new GitHistory.Snapshot(GitHistory.State.OK, commits, false, "");
+  }
+
+  /** 预览提交图的单条提交。 */
+  private static GitHistory.Commit graphCommit(String shortHash, String subject,
+      List<String> parentShorts, String author, long time, List<GitHistory.Ref> refs) {
+    List<String> parents = parentShorts.stream().map(PreviewFixtures::graphHash).toList();
+    return new GitHistory.Commit(graphHash(shortHash), shortHash, parents, author, time, refs,
+        subject);
+  }
+
+  /** 把 7 位短 hash 补成 40 位，保证唯一即可（预览不参与真实 Git 操作）。 */
+  private static String graphHash(String shortHash) {
+    return (shortHash + "0".repeat(40)).substring(0, 40);
+  }
+
+  /** 预览里的一个参考。 */
+  private static GitHistory.Ref ref(String name, GitHistory.RefKind kind) {
+    return new GitHistory.Ref(name, kind);
   }
 
   /**

@@ -22,7 +22,7 @@ $validScenarios = @(
     "activity-thinking", "activity-waiting", "activity-responding",
     "no-project", "no-sessions", "notes", "branch-error",
     "permission", "permission-custom", "permission-none", "question", "mode-build", "mode-plan",
-    "git", "git-clean", "git-norepo", "tabs", "drawer",
+    "git", "git-clean", "git-norepo", "git-graph", "tabs", "drawer",
     "settings", "settings-agents", "settings-logging", "settings-git", "settings-appearance", "settings-about",
     "settings-readonly", "settings-dirty", "settings-invalid", "settings-empty",
     "settings-check-ok", "settings-check-fail"
@@ -34,6 +34,9 @@ if ($Scenario -notin $validScenarios) {
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
 Enable-FableQuietMaven
+# mvn / java 都会往 stderr 写日志，Stop 语义下这会被当成终止错误（脚本直接退出、不出图）；
+# 这里只按退出码判断成败。
+$ErrorActionPreference = "Continue"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $uiClasses = Join-Path $projectRoot "fableui\target\classes"
 

@@ -136,4 +136,18 @@
     -fx-fableui-title-button-width: 44px;
     /* 左右活动栏宽度：与系统按钮同宽（同一条视觉节拍）；宽度真源，base.css 的 .f-activity-bar 引用它 */
     -fx-fableui-activity-width: -fx-fableui-title-button-width;
+
+    /* ============ 八、提交图泳道色（2026-12-14，原型没有这一页） ============ */
+    /*
+     * 纪律：不新增色相，直接从已有语义色 / 语法色各借一个（借用的值仍以原型出处为准）。
+     * 八条泳道两两可辨，明暗主题共用；相邻泳道按 1..8 依次分配，所以顺序本身就是对比度设计。
+     */
+    -fx-fableui-graph-1: -fx-fableui-color-primary;    /* 紫 #7B7FF6（原型 --accent） */
+    -fx-fableui-graph-2: -fx-fableui-color-success;    /* 绿 #4CC38A（--success） */
+    -fx-fableui-graph-3: -fx-fableui-color-warning;    /* 黄 #D9A94E（--warning） */
+    -fx-fableui-graph-4: -fx-fableui-syntax-keyword;   /* 浅紫 #C6A0FF（.tok-k） */
+    -fx-fableui-graph-5: -fx-fableui-syntax-string;    /* 黄绿 #A9D98A（.tok-s） */
+    -fx-fableui-graph-6: -fx-fableui-syntax-number;    /* 橙 #E8A07A（.tok-n） */
+    -fx-fableui-graph-7: -fx-fableui-color-danger;     /* 红 #E46A6A（--danger） */
+    -fx-fableui-graph-8: -fx-fableui-color-info;       /* 灰 #73767A（中性 info） */
 }

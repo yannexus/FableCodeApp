@@ -114,6 +114,120 @@
     -fx-font-size: 12.5px;
 }
 
+/* ---------- 提交图面板（git log --all，右侧活动栏，P1 只读） ---------- */
+.fx-graph-pane {
+    -fx-background-color: -fx-fableui-window-background;
+}
+
+/* 头部状态胶囊：提交数 / 加载中（面板头部左侧，由 FSidePanel 承载）。 */
+.fx-graph-status {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-graph-scroll,
+.fx-graph-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fx-graph-lines {
+    -fx-padding: 6 0 24 0;
+}
+
+/* 提示条：加载 / 无提交 / 非仓库 / 读取失败共用。 */
+.fx-graph-notice {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-padding: 10 12 10 12;
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+/* 行高由 GraphLinesView.ROW_HEIGHT 统一控制（虚拟化按固定行高算可见区间）。 */
+.fx-graph-row:hover {
+    -fx-background-color: -fx-fableui-fill-lighter;
+}
+
+.fx-graph-row:selected {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+/* 两行文字：主题在上，胶囊与日期在下。 */
+.fx-graph-text {
+    -fx-spacing: 0;
+}
+
+.fx-graph-subject {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.fx-graph-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+/* 参考胶囊：HEAD / 本地分支 / 远端分支 / 标签各一档色调，超出三个折成 +N。 */
+.fx-graph-chip {
+    -fx-font-size: 10.5px;
+    -fx-padding: 0 4 0 4;
+    -fx-background-radius: 3;
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-graph-chip-head {
+    -fx-background-color: -fx-fableui-color-primary;
+    -fx-text-fill: -fx-fableui-color-white;
+}
+
+.fx-graph-chip-local {
+    -fx-background-color: -fx-fableui-success-soft;
+    -fx-text-fill: -fx-fableui-color-success;
+}
+
+.fx-graph-chip-remote {
+    -fx-background-color: -fx-fableui-fill;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-graph-chip-tag {
+    -fx-background-color: -fx-fableui-warning-soft;
+    -fx-text-fill: -fx-fableui-color-warning;
+}
+
+.fx-graph-chip-more {
+    -fx-background-color: transparent;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+/* 泳道颜色只由 token 决定；Java 侧只挂 .fx-graph-lane-N 类。 */
+.fx-graph-lane-1 { -fx-stroke: -fx-fableui-graph-1; -fx-fill: -fx-fableui-graph-1; }
+.fx-graph-lane-2 { -fx-stroke: -fx-fableui-graph-2; -fx-fill: -fx-fableui-graph-2; }
+.fx-graph-lane-3 { -fx-stroke: -fx-fableui-graph-3; -fx-fill: -fx-fableui-graph-3; }
+.fx-graph-lane-4 { -fx-stroke: -fx-fableui-graph-4; -fx-fill: -fx-fableui-graph-4; }
+.fx-graph-lane-5 { -fx-stroke: -fx-fableui-graph-5; -fx-fill: -fx-fableui-graph-5; }
+.fx-graph-lane-6 { -fx-stroke: -fx-fableui-graph-6; -fx-fill: -fx-fableui-graph-6; }
+.fx-graph-lane-7 { -fx-stroke: -fx-fableui-graph-7; -fx-fill: -fx-fableui-graph-7; }
+.fx-graph-lane-8 { -fx-stroke: -fx-fableui-graph-8; -fx-fill: -fx-fableui-graph-8; }
+
+/*
+ * 线段只描边：跨泳道的 CubicCurve 默认是有填充的闭合形状，
+ * 这里必须在泳道规则之后把 fill 关掉，曲线围出的区域才不会糊成一片。
+ */
+.fx-graph-edge {
+    -fx-fill: transparent;
+    -fx-stroke-width: 1.6;
+}
+
+.fx-graph-node {
+    -fx-stroke-width: 1.6;
+}
+
+/* 合并提交：空心环（填充取面板底色，环色仍是泳道色）。 */
+.fx-graph-node-merge {
+    -fx-fill: -fx-fableui-window-background;
+}
+
 .fx-diff-line-add .fx-diff-mark {
     -fx-fill: -fx-fableui-color-success;
 }

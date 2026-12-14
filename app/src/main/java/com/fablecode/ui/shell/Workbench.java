@@ -47,6 +47,7 @@ import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fablecode.git.DiffText;
+import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.workspace.FileContent;
 import com.fablecode.workspace.WorkspaceFile;
@@ -98,8 +99,11 @@ public final class Workbench extends StackPane {
   /** 左面板：会话列表（预览场景解析也要用，包内可见）。 */
   static final String PANEL_SESSIONS = "sessions";
 
-  /** 右面板：源码管理。 */
-  private static final String PANEL_GIT = "git";
+  /** 右面板：源码管理（预览场景解析也要用，包内可见）。 */
+  static final String PANEL_GIT = "git";
+
+  /** 右面板：提交图（所有分支的提交历史，只读；预览场景解析也要用，包内可见）。 */
+  static final String PANEL_GRAPH = "graph";
 
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
@@ -112,6 +116,9 @@ public final class Workbench extends StackPane {
 
   /** 状态栏按钮选中类。 */
   private static final String ON = "on";
+
+  /** 预览场景名：右栏展示提交图 fixture。 */
+  private static final String PREVIEW_GIT_GRAPH = "git-graph";
 
   /** 后台任务 id：工作区扫描。 */
   private static final String TASK_WORKSPACE_SCAN = "workspace-scan";
@@ -257,6 +264,9 @@ public final class Workbench extends StackPane {
   /** Git 面板。 */
   private final GitPanelView gitPanel = new GitPanelView();
 
+  /** 提交图面板（P1 只读：泳道图 + 提交列表）。 */
+  private final GitGraphPane graphPane = new GitGraphPane();
+
   /** 右栏 Git 工具：拉取远端引用。 */
   private FButton gitFetchTool;
 
@@ -274,6 +284,9 @@ public final class Workbench extends StackPane {
 
   /** 右栏 Git 工具：重新扫描工作区。 */
   private FButton gitRefreshTool;
+
+  /** 右栏提交图工具：重新读取历史。 */
+  private FButton graphRefreshTool;
 
   /** 路径 → Git 状态字母（M / A / D / U）；文件页签标题按它着色。 */
   private final Map<String, String> gitMarks = new LinkedHashMap<>();
@@ -1689,6 +1702,8 @@ public final class Workbench extends StackPane {
 
     rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_GIT));
+    rightBar.addItem(PANEL_GRAPH, lucide(LucideIcon.Glyph.GIT_COMMIT, "fx-activity-icon"),
+        I18n.get(I18nKeys.ACTIVITY_GIT_GRAPH));
     rightBar.setOnSelected(id -> {
       // 程序化清空选中时不应再切换面板；用户点击才 toggle。
       if (syncingRightBar || id == null) {
@@ -1696,7 +1711,13 @@ public final class Workbench extends StackPane {
       }
       // 用户手动开合：意图优先，取消「被挤掉」标记，窗口变宽后不再替他打开 / 关闭。
       rightAutoCollapsed = false;
-      rightPanel.setCollapsed(!rightPanel.isCollapsed());
+      // 同一个面板再点一次 = 收起；点另一个 = 展开并换内容（共用同一个右栏）。
+      if (id.equals(rightPanel.getUserData()) && !rightPanel.isCollapsed()) {
+        rightPanel.setCollapsed(true);
+        syncRightBarSelection();
+        return;
+      }
+      showRightPanel(id);
     });
     // 右侧图标是「面板开关」而不是「当前页签」：面板收起时必须同步清空高亮，
     // 否则会出现截图中「没有面板打开但 Git 仍选中」的假状态。
@@ -1708,12 +1729,14 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 右侧活动栏选中态跟随 Git 面板开合（程序化设置，不触发 toggle）。
+   * 右侧活动栏选中态跟随右栏开合与当前面板（程序化设置，不触发 toggle）。
    */
   private void syncRightBarSelection() {
     syncingRightBar = true;
     try {
-      rightBar.select(rightPanel.isCollapsed() ? null : PANEL_GIT);
+      Object current = rightPanel.getUserData();
+      rightBar.select(rightPanel.isCollapsed() ? null
+          : (current instanceof String id ? id : PANEL_GIT));
     } finally {
       syncingRightBar = false;
     }
@@ -1839,9 +1862,11 @@ public final class Workbench extends StackPane {
     leftPanel.setContent(workspaceView);
     leftPanel.setUserData(PANEL_WORKSPACE);
 
-    // 右栏不设标题行：面板由活动栏的 Git 图标唯一标识，重复面板名没有信息量。
-    // 头部左侧承载当前分支与同步计数（不再占内容区一行），右侧是工具按钮组。
+    // 右栏不设标题行：面板由活动栏图标唯一标识，重复面板名没有信息量。
+    // 头部左侧承载当前分支与同步计数（不再占内容区一行），右侧是工具按钮组；
+    // 提交图面板复用同一个头部，只是换成「提交数 + 刷新」。
     rightPanel.setContent(gitPanel);
+    rightPanel.setUserData(PANEL_GIT);
     Node branchSummary = gitPanel.branchSummary();
     javafx.scene.layout.HBox.setHgrow(branchSummary, javafx.scene.layout.Priority.ALWAYS);
     rightPanel.leading().getChildren().add(branchSummary);
@@ -1858,14 +1883,77 @@ public final class Workbench extends StackPane {
         () -> gitActions.performGitOperation("push", ""));
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
+    graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
+        this::reloadGraph);
     // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
     for (FButton tool : new FButton[] {gitFetchTool, gitPullTool, gitMergeTool,
-            gitCommitTool, gitPushTool, gitRefreshTool}) {
+            gitCommitTool, gitPushTool, gitRefreshTool, graphRefreshTool}) {
       tool.boxSize(24);
     }
     rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool, gitMergeTool,
         gitCommitTool, gitPushTool, gitRefreshTool);
     rightPanel.setCollapsed(true);
+  }
+
+  /**
+   * 切右面板：源码管理（Git）与提交图共用同一个右栏，只换内容、头部左侧与工具组。
+   *
+   * @param id {@link #PANEL_GIT} 或 {@link #PANEL_GRAPH}
+   */
+  void showRightPanel(String id) {
+    if (PANEL_GRAPH.equals(id)) {
+      Node summary = graphPane.summary();
+      javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
+      rightPanel.leading().getChildren().setAll(summary);
+      rightPanel.tools().getChildren().setAll(graphRefreshTool);
+      rightPanel.setContent(graphPane);
+      rightPanel.setUserData(PANEL_GRAPH);
+    } else {
+      Node summary = gitPanel.branchSummary();
+      javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
+      rightPanel.leading().getChildren().setAll(summary);
+      rightPanel.tools().getChildren().setAll(gitFetchTool, gitPullTool, gitMergeTool,
+          gitCommitTool, gitPushTool, gitRefreshTool);
+      rightPanel.setContent(gitPanel);
+      rightPanel.setUserData(PANEL_GIT);
+    }
+    rightPanel.setCollapsed(false);
+    syncRightBarSelection();
+    if (PANEL_GRAPH.equals(id)) {
+      reloadGraph();
+    }
+  }
+
+  /**
+   * 读取（或重读）提交图数据。
+   *
+   * <p>面板没显示、没有工作区、预览模式都不读盘；结果回到应用线程时还要确认工作区与面板都没变，
+   * 否则会把 A 项目的历史画到 B 项目的面板上。</p>
+   */
+  private void reloadGraph() {
+    Path root = projectRoot;
+    if (!PANEL_GRAPH.equals(rightPanel.getUserData()) || rightPanel.isCollapsed()) {
+      return;
+    }
+    if (!preview.isBlank()) {
+      // 预览没有真实仓库：只有 git-graph 场景喂 fixture，其余场景明确显示「不是仓库」。
+      graphPane.setHistory(PREVIEW_GIT_GRAPH.equals(preview)
+          ? PreviewFixtures.gitHistory() : GitHistory.Snapshot.noRepository());
+      return;
+    }
+    if (root == null) {
+      graphPane.setHistory(GitHistory.Snapshot.noRepository());
+      return;
+    }
+    graphPane.setLoading();
+    fileReadExecutor.execute(() -> {
+      GitHistory.Snapshot snapshot = workspaceService.readHistory(root, GitHistory.DEFAULT_LIMIT);
+      Platform.runLater(() -> {
+        if (!closed && root.equals(projectRoot) && PANEL_GRAPH.equals(rightPanel.getUserData())) {
+          graphPane.setHistory(snapshot);
+        }
+      });
+    });
   }
 
   /**
@@ -2534,6 +2622,8 @@ public final class Workbench extends StackPane {
           List.of(), SessionState.IDLE, currentAgentName());
     }
     refreshWorkspace();
+    // 工作区换了：提交图如果正开着，必须按新仓库重读；没开时 reloadGraph 自己会跳过。
+    reloadGraph();
     updateStatus();
 
     List<String> recent = new ArrayList<>();
@@ -2812,9 +2902,15 @@ public final class Workbench extends StackPane {
 
     if (spec.right()) {
       rightAutoCollapsed = false;
-      rightPanel.setCollapsed(false);
       gitPanel.setSnapshot(spec.git());
-      rightPanel.setContent(gitPanel);
+      if (spec.graph()) {
+        showRightPanel(PANEL_GRAPH);
+      } else {
+        rightPanel.setCollapsed(false);
+        rightPanel.setContent(gitPanel);
+        rightPanel.setUserData(PANEL_GIT);
+        syncRightBarSelection();
+      }
     }
 
     fillDrawer();
@@ -3402,6 +3498,11 @@ public final class Workbench extends StackPane {
     workspaceRefreshGate.switchRoot(projectRoot);
     var ticket = workspaceRefreshGate.request(manual);
     if (ticket == null) return;
+    // 手动刷新（面板里的刷新按钮）顺带重读提交图；自动 5 秒轮询不碰历史，
+    // 否则每次轮询都要跑一遍 git log --all。
+    if (manual) {
+      reloadGraph();
+    }
     // 首次装载还没有任何快照：先显示一行扫光占位，避免扫描期间左栏整块空白
     if (workspace == null) {
       workspaceView.setLoading(true);

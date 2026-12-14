@@ -1,5 +1,6 @@
 package com.fablecode.workspace;
 
+import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 
@@ -143,6 +144,20 @@ public final class WorkspaceService {
             return new GitService.DiffResult("", false, false, "");
         }
         return gitService.readDiff(root, path);
+    }
+
+    /**
+     * 读取提交历史（只读，所有分支）。
+     *
+     * @param root  项目根目录
+     * @param limit 最多读取的提交数；{@code <= 0} 用默认上限
+     * @return 历史快照；root 为空时按「不是仓库」返回
+     */
+    public GitHistory.Snapshot readHistory(Path root, int limit) {
+        if (root == null) {
+            return GitHistory.Snapshot.noRepository();
+        }
+        return gitService.readHistory(root, limit);
     }
 
     /**
