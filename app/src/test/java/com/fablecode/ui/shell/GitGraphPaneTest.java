@@ -499,6 +499,54 @@ class GitGraphPaneTest {
     });
   }
 
+  /** 静默刷新（5 秒轮询）按 hash 找回选中行；原提交消失才退回第一行。 */
+  @Test
+  void silentRefreshKeepsSelectedCommit() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(10));
+      settle(pane);
+      pane.select(6);
+      settle(pane);
+      String selected = pane.selectedHash();
+      assertFalse(selected.isEmpty());
+
+      // 新提交压在最前面：原来第 6 条顺延到第 7 条，选中要跟着它走。
+      pane.setHistory(prependNewHead(snapshot(10)), true);
+      settle(pane);
+      assertEquals(selected, pane.selectedHash(), "静默刷新后仍选中同一条提交");
+      assertEquals(7, pane.selectedIndex(), "行号应随新提交顺延");
+      assertTrue(pane.statusText().contains("11"), pane.statusText());
+
+      // 原来的提交在刷新后消失（rebase / force push）：退回第一行。
+      pane.setHistory(otherHistory(), true);
+      settle(pane);
+      assertEquals(0, pane.selectedIndex());
+    });
+  }
+
+  /** 在最前面插一条新提交（父提交是原来的第一条）。 */
+  private static GitHistory.Snapshot prependNewHead(GitHistory.Snapshot base) {
+    List<GitHistory.Commit> commits = new ArrayList<>();
+    String hash = String.format("%040d", 42);
+    commits.add(new GitHistory.Commit(hash, hash.substring(0, 7),
+        List.of(base.commits().get(0).hash()), "author", 1_797_300_000L,
+        List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD)), "brand new commit"));
+    commits.addAll(base.commits());
+    return new GitHistory.Snapshot(GitHistory.State.OK, commits, false, "");
+  }
+
+  /** 另一段历史：hash 与 {@link #snapshot(int)} 不重叠，用来模拟「选中的提交没了」。 */
+  private static GitHistory.Snapshot otherHistory() {
+    List<GitHistory.Commit> commits = new ArrayList<>();
+    for (int index = 901; index >= 900; index--) {
+      String hash = String.format("%040d", index);
+      commits.add(new GitHistory.Commit(hash, hash.substring(0, 7), List.of(), "author",
+          1_797_223_363L + index, List.of(), "other " + index));
+    }
+    return new GitHistory.Snapshot(GitHistory.State.OK, commits, false, "");
+  }
+
   /** 横向滚动条是否可见（只在给定节点里找，列表与详情各有一条滚动容器）。 */
   private static boolean horizontalBarVisible(Node scope) {
     Node bar = scope.lookup(".scroll-bar:horizontal");

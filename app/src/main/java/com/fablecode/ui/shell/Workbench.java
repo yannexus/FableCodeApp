@@ -289,6 +289,12 @@ public final class Workbench extends StackPane {
   /** 右栏提交图工具：重新读取历史。 */
   private FButton graphRefreshTool;
 
+  /** 提交图最近一次应用的数据：5 秒轮询用它去重，内容没变就不重建列表。 */
+  private GitHistory.Snapshot appliedGraph;
+
+  /** 提交图是否有读盘在飞：5 秒一拍，慢仓库上不能排队叠读。 */
+  private boolean graphLoading;
+
   /** 路径 → Git 状态字母（M / A / D / U）；文件页签标题按它着色。 */
   private final Map<String, String> gitMarks = new LinkedHashMap<>();
 
@@ -2015,6 +2021,21 @@ public final class Workbench extends StackPane {
    * 否则会把 A 项目的历史画到 B 项目的面板上。</p>
    */
   private void reloadGraph() {
+    reloadGraph(true);
+  }
+
+  /**
+   * 读取（或重读）提交图数据。
+   *
+   * <p>面板没显示、没有工作区、预览模式都不读盘；结果回到应用线程时还要确认工作区与面板都没变，
+   * 否则会把 A 项目的历史画到 B 项目的面板上。</p>
+   *
+   * <p>自动轮询（{@code manual = false}）走静默模式：不写「加载中」、正在看提交详情时不打扰、
+   * 数据与上一次完全一致时什么都不做。否则每 5 秒重建一次列表，选中行与滚动位置都会被顶回第一行。</p>
+   *
+   * @param manual 是否用户主动刷新（刷新按钮 / 切面板 / 切工作区）
+   */
+  private void reloadGraph(boolean manual) {
     Path root = projectRoot;
     if (!PANEL_GRAPH.equals(rightPanel.getUserData()) || rightPanel.isCollapsed()) {
       return;
@@ -2026,18 +2047,68 @@ public final class Workbench extends StackPane {
       return;
     }
     if (root == null) {
+      appliedGraph = null;
       graphPane.setHistory(GitHistory.Snapshot.noRepository());
       return;
     }
-    graphPane.setLoading();
+    // 上一拍还没读完就跳过：5 秒一次的定时器不能在慢仓库上把读盘请求排成队。
+    if (graphLoading) {
+      return;
+    }
+    if (!manual && graphPane.detailVisible()) {
+      // 用户正停在某条提交的详情里：轮询把他拽回列表是最难受的一种「自动刷新」。
+      return;
+    }
+    if (manual) {
+      graphPane.setLoading();
+    }
+    graphLoading = true;
     fileReadExecutor.execute(() -> {
       GitHistory.Snapshot snapshot = workspaceService.readHistory(root, GitHistory.DEFAULT_LIMIT);
       Platform.runLater(() -> {
-        if (!closed && root.equals(projectRoot) && PANEL_GRAPH.equals(rightPanel.getUserData())) {
-          graphPane.setHistory(snapshot);
+        graphLoading = false;
+        if (closed || !root.equals(projectRoot)
+            || !PANEL_GRAPH.equals(rightPanel.getUserData())) {
+          return;
         }
+        if (!manual && (graphPane.detailVisible() || sameHistory(snapshot, appliedGraph))) {
+          return;
+        }
+        appliedGraph = snapshot;
+        // 静默刷新按 hash 找回原来的选中行；手动刷新照旧回到第一行（数据刚变过，行号已不可信）。
+        graphPane.setHistory(snapshot, !manual);
       });
     });
+  }
+
+  /**
+   * 两份历史是否等价（5 秒轮询的去重口径）。
+   *
+   * <p>比状态、截断标记、错误文案与逐条 hash：仓库没动时列表节点一模一样，重建一次纯属白扔
+   * 选中行与滚动位置。父提交、主题这类字段随 hash 一起变，不必单独比。</p>
+   *
+   * @param a 上一份
+   * @param b 这一份
+   * @return 等价返回 true
+   */
+  static boolean sameHistory(GitHistory.Snapshot a, GitHistory.Snapshot b) {
+    if (a == b) {
+      return true;
+    }
+    if (a == null || b == null) {
+      return false;
+    }
+    if (a.state() != b.state() || a.truncated() != b.truncated()
+        || !a.error().equals(b.error())
+        || a.commits().size() != b.commits().size()) {
+      return false;
+    }
+    for (int index = 0; index < a.commits().size(); index++) {
+      if (!a.commits().get(index).hash().equals(b.commits().get(index).hash())) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -3586,11 +3657,9 @@ public final class Workbench extends StackPane {
     workspaceRefreshGate.switchRoot(projectRoot);
     var ticket = workspaceRefreshGate.request(manual);
     if (ticket == null) return;
-    // 手动刷新（面板里的刷新按钮）顺带重读提交图；自动 5 秒轮询不碰历史，
-    // 否则每次轮询都要跑一遍 git log --all。
-    if (manual) {
-      reloadGraph();
-    }
+    // 手动刷新与 5 秒轮询都重读提交图：轮询走静默模式（不闪加载态、详情里不打扰、
+    // 内容没变不重建列表），否则「本地提交完面板还停在旧图」比多跑一条 git log 更难受。
+    reloadGraph(manual);
     // 首次装载还没有任何快照：先显示一行扫光占位，避免扫描期间左栏整块空白
     if (workspace == null) {
       workspaceView.setLoading(true);

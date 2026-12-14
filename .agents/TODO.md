@@ -69,6 +69,17 @@
 - [ ] 真机验收（P2）：提交正文多行 / 超长主题折行、240 与 400 两档宽度、重命名与二进制行、`commit:` diff 页签与 Esc 返回。
 - [ ] P3：搜索与路径过滤、`--all` 之外的 ref 选择、图形列横向滚动、详情里文件级键盘导航。
 
+## 2026-12-14 — 提交图接入 5 秒轮询（静默刷新）
+
+- [x] 接线：`refreshWorkspace(manual)` 里 `if (manual) reloadGraph()` 改成 `reloadGraph(manual)`；面板没开时 `reloadGraph` 第一行就返回，不开面板不多跑命令。
+- [x] 静默模式：不写「加载中」；正在看提交详情时不刷（不把人拽回列表）；内容没变直接 return。
+- [x] 去重：新增 `Workbench.sameHistory(a, b)`，比状态 / 截断 / 错误文案 / 逐条 hash。
+- [x] 选中行：`GitGraphPane.setHistory(snapshot, keepSelection)`；静默刷新按 hash 找回选中行并 `scrollTo`，提交消失才退回第一行；手动刷新仍回第一行。
+- [x] 并发：`graphLoading` 门禁，上一拍没读完跳过这一拍（手动也走同一道门）。
+- [x] 测试：`GitGraphPaneTest` +1、`WorkbenchGitGraphTest` +1；全量 fableui 121 + app 754 = 875 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
+- [ ] 真机验收：提交一条后 5 秒内图自己多一行且选中行不跳；详情态不被打断；大仓库轮询耗时；面板收起后不再跑 `git log`。
+- [x] 已提交（2026-12-14），尚未 push。
+
 ## 2026-12-14 — Git 提交图 P1（右栏独立面板）
 
 - [x] 落点：右活动栏第二项（`Commit history`），与 Git 变更面板同级切换（`Workbench.showRightPanel` + `syncRightBarSelection`）；同一项再点收起，点另一项换内容。中途否决「中心页签」方案。
@@ -76,7 +87,7 @@
 - [x] 状态：非仓库 → `NO_REPO`，「还没有任何提交」→ 空 `OK`，其余 → `ERROR`；`truncated` 按取满上限判断，摘要显示 `300+ commits`。
 - [x] 布局：`CommitGraph.layout` 纯函数，不解析 ASCII 图——行顶泳道快照、分支尖端最右开新泳道并取空闲色、第一个父提交原位继承、其余父提交右开、窗口外或已画的父提交跳过；跨泳道 S 形三次曲线，合并提交空心环；行内 y 归一化为 0 / 0.5 / 1。
 - [x] 面板：`GraphLinesView` 行高 38 两行式（主题 + 胶囊/日期；§2.64 从 34 放宽），288 宽不放作者列（进 tooltip），胶囊按可用宽度折 `+N`（§2.64 起自适应），图形列 `24 + 泳道数 × 12`，只物化视口 ±4 行，方向键 / Home / End / 翻页导航。
-- [x] 刷新：手动刷新 / 切工作区 / 切到面板才读历史，5 秒轮询不跑 `git log`；回调校验面板仍打开、根目录未换、仍是图面板；失败保留旧图并提示「旧数据」。
+- [x] 刷新：手动刷新 / 切工作区 / 切到面板才读历史，5 秒轮询不跑 `git log`（**已改**：轮询也刷，走静默模式，见 2026-12-14「提交图接入 5 秒轮询」）；回调校验面板仍打开、根目录未换、仍是图面板；失败保留旧图并提示「旧数据」。
 - [x] 样式：`tokens.css` 新增 `-fx-fableui-graph-1..8`（别名到已有语义 / 语法色，不新增色相）；`pages/file.css` 的行 / 胶囊 / 泳道 / 节点 / 曲线（曲线在泳道规则之后关 `fill`）。
 - [x] 测试：`GitHistoryTest` 7、`CommitGraphTest` 9、`GitGraphPaneTest` 8、`WorkbenchGitGraphTest` 1；全量 fableui 121 + app 726 = 847 / 0 失败 / 0 错误 / 5 跳过；`check-i18n` 通过。
 - [x] 预览：`PreviewFixtures.gitHistory()` + `PreviewScene.graph` + `Workbench` 的 `git-graph` 场景 + `preview-ui.ps1` 白名单；`target\smoke\git-graph.png`（13 条提交 / 3 泳道 / 4 次合并）。

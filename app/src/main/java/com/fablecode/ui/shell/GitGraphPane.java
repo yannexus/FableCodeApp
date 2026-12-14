@@ -200,7 +200,22 @@ public final class GitGraphPane extends VBox {
    * @param snapshot 快照；{@code null} 按空仓库处理
    */
   public void setHistory(GitHistory.Snapshot snapshot) {
+    setHistory(snapshot, false);
+  }
+
+  /**
+   * 装载一次历史结果，可选是否保住当前选中的提交。
+   *
+   * <p>5 秒轮询走 {@code keepSelection = true}：仓库没有新提交时列表内容一模一样，重建一次
+   * 会把选中行与滚动位置都推到顶部；有新提交时也要用户看着的那条继续高亮，而不是跳到第一行。
+   * 选中的提交在刷新后消失（force push / rebase 之后）才退回第一行。</p>
+   *
+   * @param snapshot      快照；{@code null} 按空仓库处理
+   * @param keepSelection 是否按 hash 找回原来的选中行
+   */
+  public void setHistory(GitHistory.Snapshot snapshot, boolean keepSelection) {
     GitHistory.Snapshot value = snapshot == null ? GitHistory.Snapshot.empty() : snapshot;
+    String selectedHash = keepSelection ? selectedHash() : "";
     showList();
     if (value.state() == GitHistory.State.NO_REPO) {
       showNotice(I18n.get(I18nKeys.UI_GIT_GRAPH_NO_REPO), "", false);
@@ -224,7 +239,37 @@ public final class GitGraphPane extends VBox {
     List<CommitGraph.Row> layout = CommitGraph.layout(value.commits());
     rows = layout;
     lines.setRows(layout);
-    lines.select(layout.isEmpty() ? -1 : 0);
+    int target = selectedHash.isEmpty() ? -1 : indexOf(layout, selectedHash);
+    lines.select(target >= 0 ? target : (layout.isEmpty() ? -1 : 0));
+    if (target >= 0) {
+      lines.scrollTo(target);
+    }
+  }
+
+  /**
+   * 当前选中行的提交 hash（静默刷新用它找回选中行；回归断言也用）。
+   *
+   * @return hash；没有选中或越界时为空串
+   */
+  String selectedHash() {
+    int index = lines.selectedIndex();
+    return index >= 0 && index < rows.size() ? rows.get(index).commit().hash() : "";
+  }
+
+  /**
+   * 在布局结果里按 hash 找行号。
+   *
+   * @param layout 布局结果
+   * @param hash   提交 hash
+   * @return 行号；找不到返回 -1
+   */
+  private static int indexOf(List<CommitGraph.Row> layout, String hash) {
+    for (int index = 0; index < layout.size(); index++) {
+      if (layout.get(index).commit().hash().equals(hash)) {
+        return index;
+      }
+    }
+    return -1;
   }
 
   /**

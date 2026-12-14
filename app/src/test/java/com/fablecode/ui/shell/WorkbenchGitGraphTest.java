@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -92,6 +94,29 @@ class WorkbenchGitGraphTest {
               && label.getText().contains("9f3c1a2"));
       assertTrue(labelled, "新页签标题要带提交短 hash");
     });
+  }
+
+  /** 轮询去重口径：状态 / 截断 / 错误 / 逐条 hash 一致才算等价。 */
+  @Test
+  void sameHistoryComparesStateAndHashes() {
+    GitHistory.Snapshot base = PreviewFixtures.gitHistory();
+    assertTrue(Workbench.sameHistory(base, PreviewFixtures.gitHistory()), "同一份数据等价");
+    assertTrue(Workbench.sameHistory(base, base));
+    assertFalse(Workbench.sameHistory(null, base), "null 与有数据不等价");
+    assertFalse(Workbench.sameHistory(base, null));
+
+    List<GitHistory.Commit> dropped = new ArrayList<>(base.commits());
+    dropped.remove(dropped.size() - 1);
+    assertFalse(Workbench.sameHistory(base,
+        new GitHistory.Snapshot(GitHistory.State.OK, dropped, false, "")), "少一条提交要算变过");
+
+    assertFalse(Workbench.sameHistory(base,
+        new GitHistory.Snapshot(GitHistory.State.OK, base.commits(), true, "")), "截断标记变了要重画");
+    assertFalse(Workbench.sameHistory(base,
+        GitHistory.Snapshot.noRepository()), "状态变了要重画");
+    assertFalse(Workbench.sameHistory(base,
+        new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false, "boom")),
+        "错误文案变了要重画");
   }
 
   /** 最外层的场景：主题 + 页面样式都挂上，布局收敛后再断言。 */
