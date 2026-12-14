@@ -16,6 +16,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 /**
@@ -72,6 +73,9 @@ public final class Repro {
   /** First case index to run (bisect support). */
   private static int startIndex;
 
+  /** How many cases to run from {@link #startIndex}; {@code --count 1} means one fresh JVM per case. */
+  private static int count = Integer.MAX_VALUE;
+
   /** How many times each case is rendered. */
   private static int repeats = 1;
 
@@ -87,6 +91,41 @@ public final class Repro {
 
   /** Write every case to cases/case-NNNN.txt in addition to current-case.txt. */
   private static boolean dumpAll;
+
+  /**
+   * Short-lived junk (in KB) allocated before every layout pass; 0 disables it.
+   *
+   * <p>The application runs with {@code -Xmx768m} and was collecting garbage roughly
+   * every second when it crashed. Allocating here puts the same GC pressure on the
+   * layout pass, so a stale JNI array pointer inside the renderer has a chance to be
+   * observed.</p>
+   */
+  private static int gcKilobytes;
+
+  /** Keeps the junk arrays reachable so the JIT cannot elide them. */
+  private static long junkSink;
+
+  /**
+   * When set, the font factory cache is emptied and a brand-new detail label is
+   * built for every case.
+   *
+   * <p>The crashing process had just instantiated a fallback font for the first
+   * time when it died ({@code FontFileReader.readFromFile} was being compiled two
+   * milliseconds before the fault), so the shape that faulted was also the first
+   * shape in that JVM with a freshly created font resource. Replaying text in a
+   * long-lived harness cannot reach that state; emptying the cache and re-creating
+   * the node can.</p>
+   */
+  private static boolean coldFont;
+
+  /** True once the factory cache has been cleared at least once. */
+  private static boolean cacheCleared;
+
+  /**
+   * Value of the {@code * { -fx-font-smoothing-type: ... }} rule; the application
+   * writes {@code lcd} for the whole window, plain JavaFX defaults to {@code gray}.
+   */
+  private static String smoothing = "";
 
   /** Minimum length of strings harvested from a session JSON. */
   private static int minLength = 8;
@@ -155,13 +194,22 @@ public final class Repro {
         }
         case "--out" -> outDir = Path.of(require(args, ++i, "--out"));
         case "--start" -> startIndex = Integer.parseInt(require(args, ++i, "--start"));
+        case "--count" -> count = Math.max(0, Integer.parseInt(require(args, ++i, "--count")));
         case "--repeat" -> repeats = Math.max(1, Integer.parseInt(require(args, ++i, "--repeat")));
         case "--width" -> sceneWidth = Double.parseDouble(require(args, ++i, "--width"));
         case "--size" -> fontSize = Double.parseDouble(require(args, ++i, "--size"));
-        case "--font" -> fontFamilies = require(args, ++i, "--font");
+        case "--font" -> fontFamilies = normalizeFamilies(require(args, ++i, "--font"));
         case "--minlen" -> minLength = Integer.parseInt(require(args, ++i, "--minlen"));
         case "--dump" -> dumpAll = true;
+        case "--gc" -> gcKilobytes = Math.max(0, Integer.parseInt(require(args, ++i, "--gc")));
+        case "--cold-font" -> coldFont = true;
+        case "--smoothing" -> smoothing = require(args, ++i, "--smoothing");
         case "--list" -> {
+          for (int k = 0; k < CASES.size(); k++) {
+            String text = CASES.get(k);
+            System.out.println("CASE " + k + " len=" + text.length()
+                + " lines=" + text.split("\n", -1).length + " preview=" + preview(text));
+          }
           System.out.println("cases=" + CASES.size());
           return false;
         }
@@ -181,6 +229,30 @@ public final class Repro {
     return args[index];
   }
 
+  /**
+   * Quotes every family that contains a space; JavaFX CSS silently falls back to the
+   * default font when a multi-word family is not quoted, so an unquoted
+   * {@code --font JetBrains Mono} would quietly test a different font.
+   */
+  private static String normalizeFamilies(String families) {
+    StringBuilder out = new StringBuilder(families.length() + 8);
+    for (String part : families.split(",")) {
+      String family = part.trim();
+      if (family.isEmpty()) {
+        continue;
+      }
+      if (out.length() > 0) {
+        out.append(", ");
+      }
+      if (family.indexOf(' ') >= 0 && !family.startsWith("\"")) {
+        out.append('"').append(family).append('"');
+      } else {
+        out.append(family);
+      }
+    }
+    return out.toString();
+  }
+
   /** Builds the scene once, then renders every case on the FX thread. */
   private static void run() throws Exception {
     buildUi();
@@ -188,10 +260,13 @@ public final class Repro {
         + " javafx.version=" + System.getProperty("javafx.version", "unknown")
         + " os=" + System.getProperty("os.name") + " " + System.getProperty("os.version"));
     log("font-families=" + fontFamilies + " size=" + fontSize + " width=" + sceneWidth);
+    log("gc-pressure-kb=" + gcKilobytes
+        + " max-mb=" + (Runtime.getRuntime().maxMemory() >> 20)
+        + " cold-font=" + coldFont);
     log("resolved-font=" + detail.getFont());
     log("cases=" + CASES.size() + " start=" + startIndex + " repeat=" + repeats);
 
-    for (int i = startIndex; i < CASES.size(); i++) {
+    for (int i = startIndex; i < CASES.size() && i < startIndex + count; i++) {
       render(i, CASES.get(i));
     }
   }
@@ -199,7 +274,10 @@ public final class Repro {
   /** Creates the exact node chain of FStatusRow.detail(String). */
   private static void buildUi() throws Exception {
     Path css = outDir.resolve("repro.css");
-    Files.writeString(css, """
+    String smoothingRule = smoothing.isEmpty() ? "" : """
+        * { -fx-font-smoothing-type: %s; }
+        """.formatted(smoothing);
+    Files.writeString(css, (smoothingRule + """
         .f-status-row-name { -fx-font-size: 13px; -fx-font-weight: 500; }
         .f-status-row-argument { -fx-font-size: 12px; }
         .f-status-detail { -fx-padding: 0 12 10 40; }
@@ -208,7 +286,7 @@ public final class Repro {
             -fx-font-size: %.2fpx;
             -fx-padding: 8 10 8 10;
         }
-        """.formatted(fontFamilies, fontSize), StandardCharsets.UTF_8);
+        """).formatted(fontFamilies, fontSize), StandardCharsets.UTF_8);
 
     detail = new Label("");
     detail.getStyleClass().add("f-status-detail-text");
@@ -264,6 +342,10 @@ public final class Repro {
     }
     log("CASE " + index + " len=" + text.length() + " lines=" + text.split("\n", -1).length
         + " preview=" + preview(text));
+    if (coldFont) {
+      clearFontCache();
+      rebuildDetail();
+    }
     detail.setText(text);
     for (int round = 0; round < repeats; round++) {
       layoutPass();
@@ -273,6 +355,7 @@ public final class Repro {
 
   /** The layout queries from the crash stack, root first. */
   private static void layoutPass() {
+    pressure();
     Scene scene = stage.getScene();
     scene.getRoot().applyCss();
     scene.getRoot().layout();
@@ -285,10 +368,85 @@ public final class Repro {
     scene.getRoot().layout();
   }
 
+  /**
+   * Allocates {@link #gcKilobytes} KB of short-lived junk so the collector runs as
+   * often as it did in the crashing application.
+   */
+  private static void pressure() {
+    if (gcKilobytes <= 0) {
+      return;
+    }
+    byte[] junk = new byte[gcKilobytes * 1024];
+    junk[0] = 1;
+    junk[junk.length - 1] = 1;
+    junkSink += junk[0] + junk[junk.length - 1] + junk.length;
+  }
+
+  /**
+   * Replaces the detail label with a brand-new node, so the CSS pass resolves the
+   * font from scratch instead of reusing the property of an existing label.
+   */
+  private static void rebuildDetail() {
+    Label label = new Label("");
+    label.getStyleClass().add("f-status-detail-text");
+    label.setWrapText(false);
+    label.setMaxWidth(Region.USE_PREF_SIZE);
+    // A direct font lookup makes the factory build a new resource even though CSS
+    // has not been applied to this node yet; CSS then reuses what it just cached.
+    label.setFont(Font.font(firstFamily(), fontSize));
+    host.getChildren().setAll(label);
+    detail = label;
+  }
+
+  /**
+   * Empties the font factory caches through reflection (they are package private
+   * and {@code PrismFontFactory} exposes no public reset in JavaFX 27).
+   *
+   * <p>Dropping the last strong reference to a {@code PrismFontFile} hands it to
+   * the font disposer, so the next lookup reads and parses the font file again —
+   * the {@code FontFileReader.readFromFile} call that the crashing thread was
+   * still compiling.</p>
+   */
+  private static void clearFontCache() {
+    try {
+      Class<?> type = Class.forName("com.sun.javafx.font.PrismFontFactory");
+      Object factory = type.getMethod("getFontFactory").invoke(null);
+      String[] fields = {"fontResourceMap", "compResourceMap", "fileNameToFontResourceMap"};
+      for (String name : fields) {
+        java.lang.reflect.Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        Object value = field.get(factory);
+        if (value instanceof java.util.Map<?, ?> map) {
+          map.clear();
+        }
+      }
+      if (!cacheCleared) {
+        cacheCleared = true;
+        log("font-cache-cleared fields=" + String.join(",", fields));
+      }
+    } catch (ReflectiveOperationException | RuntimeException error) {
+      if (!cacheCleared) {
+        cacheCleared = true;
+        log("font-cache-clear-failed " + error);
+      }
+    }
+  }
+
+  /** First family of the configured list, without CSS quotes. */
+  private static String firstFamily() {
+    for (String part : fontFamilies.split(",")) {
+      String family = part.trim();
+      if (!family.isEmpty()) {
+        return family.startsWith("\"") && family.endsWith("\"")
+            ? family.substring(1, family.length() - 1) : family;
+      }
+    }
+    return "System";
+  }
+
   // ------------------------------------------------------------------
   // Case sources
   // ------------------------------------------------------------------
-
   /** Synthetic matrix: characters that are missing from the primary family. */
   private static List<String> matrixCases() {
     String esc = "\u001b";

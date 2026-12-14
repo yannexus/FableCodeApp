@@ -1,5 +1,20 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-105 独立 GUI 复现器抓不到 DirectWrite 字形崩溃（改用成品抓取）
+
+- **类型**：崩溃复现手段、JavaFX 真实窗口与脉冲、构建脚本编码、进程退出码识别。
+- **背景**：JDK 官方要求可复现程序，而产品源码不便外发，于是目标是用纯 JavaFX 写一个**只重建节点结构**的带界面示例（`Label → StackPane → ScrollPane → VBox`，全部为工具行详情形状），取内置 JetBrains Mono 内存字体 + LCD + 长 CJK 行，挂真实 `Stage` 由 `AnimationTimer` 驱动滚动/展开/换字号/GC 压力。结果 50–60 秒 0 崩溃；同一台机器上成品 `dist\FableCode` 打开该会话滚一下就 **3/3 必崩**（pc RVA `0x7518`，`reading address 0x0`）。
+- **本轮踩到的坑（逐条）**：
+  1. `Application` 子类直接当 main class、JavaFX 走 classpath 时，JRE 报「缺少 JavaFX 运行时组件」，窗口根本起不来；必须另写一个不继承 `Application` 的启动类调 `Application.launch(...)`（与 jpackage 产物的启动方式一致）。
+  2. 走启动类后 `GuiRepro.main()` 不再被调用，静态初始化（文本表、字号）全空，`index % texts.size()` 直接 `ArithmeticException: / by zero`；参数解析必须挪进 `Application.init()` + `getParameters().getRaw()`。
+  3. PowerShell 5.1 的 `Set-Content -Encoding UTF8` 会写 BOM，`javac` 报「非法字符 '\ufeff'」并整文件失败；改文件必须走 `[System.IO.File]::WriteAllText($p, $text, UTF8Encoding($false))`。
+  4. 虚拟视口版（200 行 × 4000 字符，`-Xmx768m`）跑出 `OutOfMemoryError: Java heap space`（FX 线程），进程退出码 `0xCFFFFFFF`，且 `-XX:ErrorFile` 不产出 hs_err——这种「假崩溃」极易与真正的 AV 混淆；判定必须看 hs_err 里有没有 `EXCEPTION_ACCESS_VIOLATION`。
+  5. 通用结构补齐真实内置字体、LCD、字号切换、GC 压力、`resizeRelocate` 虚拟视口之后仍不触发，说明缺的不是某段文本或某张字体，而是产品自有视图在脉冲里的量高路径。
+- **根因（当前结论）**：崩溃位于 `Scene.doLayoutPass → VirtualSkin.place → VBox.getAreaHeights → ScrollPaneSkin.computePrefHeight → LabeledSkinBase.computePrefHeight → Utils.computeTextHeight → PrismTextLayout.shape → DWGlyphLayout.renderShape(+301) → JFXTextRenderer.GetGlyphOffsets`，即**真实窗口脉冲里对产品自己的行做首选高度测量**时，DirectWrite 交回的字形偏移缓冲为空被直接解引用（`reading address 0x0`）。属 JDK/JFX 侧缺陷，不是产品代码错误。
+- **解法（当前采用）**：不外发源码，改「在成品上抓」——用 `-Dfablecode.home` 把成品指向私有数据副本、把 `sessions.json` 裁到只剩该崩溃会话，点开并滚动两下，命中检测避免误点用户实例；产物为 hs_err + `-XX:+CreateCoredumpOnCrash` 的 minidump（当时的驱动脚本与日志放在 `crash-dumps/`，已随本轮清理删除，做法按上述步骤可重建）。
+- **验证**：成品 3/3 复现，`elapsed` 分别 157.8 s / 20.6 s / 15.7 s，`pc` 与用户上报的两份完全同址；独立 GUI 复现器同环境 0/若干。
+- **教训**：这类「窗口/脉冲内量高」的原生崩溃，脱窗（只有 `Scene`）或纯结构模仿都抓不到；要么真实窗口，要么直接抓成品。另外，判断「崩没崩」必须以 hs_err 的异常类型为准，进程非 0 退出码不等于目标崩溃。
+
 ## HB-104 CodeBuddy 中文提示词被读成乱码 / `-32700 Parse error`：无扩展名 npm shim 没拆壳（HB-094 同族复发）
 
 - **类型**：命令行解释器包装、标准输入编码、npm cmd 壳的第三种转发形态。

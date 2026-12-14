@@ -33,8 +33,28 @@ param(
   # First case index, for bisecting after a crash.
   [int]$Start = 0,
 
+  # How many cases to run from -Start; 1 runs a single case in a fresh JVM.
+  [int]$Count = 0,
+
   # Renders per case.
   [int]$Repeat = 2,
+
+  # KB of short-lived junk allocated before every layout pass (0 = off). The
+  # application was collecting garbage about once a second when it crashed.
+  [int]$Gc = 0,
+
+  # CSS font family list, e.g. -Font 'JetBrains Mono' (the application default).
+  [string]$Font = '',
+
+  # CSS font size in px, e.g. -Size 14 (the application default).
+  [double]$Size = 0,
+
+  # -fx-font-smoothing-type for the whole scene, e.g. lcd (the application default).
+  [string]$Smoothing = '',
+
+  # Clear the font factory cache and build a new detail label for every case, so
+  # each case shapes with a just-instantiated font resource.
+  [switch]$ColdFont,
 
   # Scene width (chat column width).
   [int]$Width = 760,
@@ -122,6 +142,12 @@ switch ($Mode) {
 }
 if ($Cases) { $reproArgs += @('--file', $Cases) }
 $reproArgs += @('--out', $Out, '--start', $Start, '--repeat', $Repeat, '--width', $Width)
+if ($Count -gt 0) { $reproArgs += @('--count', $Count) }
+if ($Gc -gt 0) { $reproArgs += @('--gc', $Gc) }
+if ($Font) { $reproArgs += @('--font', $Font) }
+if ($Size -gt 0) { $reproArgs += @('--size', $Size) }
+if ($Smoothing) { $reproArgs += @('--smoothing', $Smoothing) }
+if ($ColdFont) { $reproArgs += '--cold-font' }
 
 Write-Host ''
 Write-Host "session: $Session"
