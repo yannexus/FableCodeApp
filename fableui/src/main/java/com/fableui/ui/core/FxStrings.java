@@ -25,16 +25,20 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class FxStrings {
 
   /** 内置英文默认值：只覆盖框架组件自己会用到的键。 */
-  private static final Map<String, String> DEFAULTS = Map.of(
-      Keys.COPY, "Copy",
-      Keys.COPIED, "Copied",
-      Keys.NO_FILES, "No files",
-      Keys.NO_OPTIONS, "No options",
-      Keys.NO_DATA, "No data",
-      Keys.RESIZE_COLUMN, "Resize column",
-      Keys.CLOSE, "Close",
-      Keys.OK, "OK",
-      Keys.CANCEL, "Cancel");
+  private static final Map<String, String> DEFAULTS = Map.ofEntries(
+      Map.entry(Keys.COPY, "Copy"),
+      Map.entry(Keys.COPIED, "Copied"),
+      Map.entry(Keys.PASTE, "Paste"),
+      Map.entry(Keys.UNDO, "Undo"),
+      Map.entry(Keys.SELECT_ALL, "Select all"),
+      Map.entry(Keys.DELETE, "Delete"),
+      Map.entry(Keys.NO_FILES, "No files"),
+      Map.entry(Keys.NO_OPTIONS, "No options"),
+      Map.entry(Keys.NO_DATA, "No data"),
+      Map.entry(Keys.RESIZE_COLUMN, "Resize column"),
+      Map.entry(Keys.CLOSE, "Close"),
+      Map.entry(Keys.OK, "OK"),
+      Map.entry(Keys.CANCEL, "Cancel"));
 
   /** 默认提供者：查内置表，带参数时按 {@link MessageFormat} 格式化。 */
   private static final Provider DEFAULT = (key, args) -> {
@@ -111,6 +115,14 @@ public final class FxStrings {
     public static final String COPY = "action.copy";
     /** 已复制。 */
     public static final String COPIED = "action.copied";
+    /** 粘贴。 */
+    public static final String PASTE = "action.paste";
+    /** 撤销。 */
+    public static final String UNDO = "action.undo";
+    /** 全选。 */
+    public static final String SELECT_ALL = "action.select_all";
+    /** 删除。 */
+    public static final String DELETE = "action.delete";
     /** 空文件树。 */
     public static final String NO_FILES = "ui.common.no_files";
     /** 空选项。 */

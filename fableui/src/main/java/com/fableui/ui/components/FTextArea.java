@@ -42,6 +42,8 @@ public class FTextArea extends TextArea {
     setMinHeight(MIN_HEIGHT);
     setPrefRowCount(3);
     setWrapText(true);
+    // 右键菜单统一成主题浮层（复制 / 粘贴 / 撤销 / 全选 / 删除），不用 JavaFX 原生 ContextMenu。
+    FTextInputMenu.install(this);
   }
 
   /**

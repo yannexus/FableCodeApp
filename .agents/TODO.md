@@ -6,6 +6,16 @@
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
 
+## 2026-12-14 — 输入框右键菜单统一
+
+- [x] 框架：新增 `FTextInputMenu`；`FTextField` / `FTextArea` 构造时装 `CONTEXT_MENU_REQUESTED` 过滤器并消费事件，JavaFX 原生 `ContextMenu` 不再弹。
+- [x] 菜单：共享 `FPopover`，五项固定「复制 / 粘贴 / 撤销 / 全选 / 删除」；`FxStrings` 新增 `action.paste` / `action.undo` / `action.select_all` / `action.delete`，两份 bundle 与 `I18nKeys` 同步。
+- [x] 状态：复制 / 删除看选区，粘贴看可编辑 + 剪贴板文本，撤销 / 全选看可编辑 + 非空；不可用行置灰不隐藏。
+- [x] 焦点：聚焦引发的全文全选按 anchor / caret 还原，`showAt` 触发布局后再还原一次。
+- [x] 测试：`FTextInputMenuTest` 7 项；全量 fableui 114 + app 679 = 793 / 0 失败 / 0 错误 / 5 跳过。
+- [ ] 真机复验：会话输入器、Git 提交信息框、设置页、Agent 编辑弹窗的右键五项与置灰；125% / 150% 缩放下的浮层位置。
+- [x] 已提交（2026-12-14），尚未 push。
+
 ## 2026-12-14 — CodeBuddy 中文提示词乱码 / Parse error（HB-104）
 
 - [x] 根因：`codebuddy.cmd` 转发的是无扩展名的 `…\codebuddy-code\bin\codebuddy`，`PROG_SCRIPT` 只认 `.js/.cjs/.mjs` → 拆壳失败 → 落到 `pwsh -File codebuddy.ps1`，`$input |` 按系统代码页（无控制台进程为 gb2312）解码 stdin，UTF-8 被当 GBK 重编码。

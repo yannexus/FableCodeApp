@@ -34,6 +34,8 @@ public class FTextField extends TextField {
     setMinHeight(HEIGHT);
     setPrefHeight(HEIGHT);
     setMaxHeight(HEIGHT);
+    // 右键菜单统一成主题浮层（复制 / 粘贴 / 撤销 / 全选 / 删除），不用 JavaFX 原生 ContextMenu。
+    FTextInputMenu.install(this);
   }
 
   /**

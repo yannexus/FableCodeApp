@@ -14,6 +14,14 @@ public final class I18nKeys {
     public static final String ACTION_COPY = "action.copy";
     /** 通用动作：已复制。 */
     public static final String ACTION_COPIED = "action.copied";
+    /** 通用动作：粘贴。 */
+    public static final String ACTION_PASTE = "action.paste";
+    /** 通用动作：撤销。 */
+    public static final String ACTION_UNDO = "action.undo";
+    /** 通用动作：全选。 */
+    public static final String ACTION_SELECT_ALL = "action.select_all";
+    /** 通用动作：删除。 */
+    public static final String ACTION_DELETE = "action.delete";
 
     /** 活动栏：工作区。 */
     public static final String ACTIVITY_WORKSPACE = "activity.workspace";

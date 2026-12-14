@@ -6,9 +6,10 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.55 的提交「修复右栏被挤掉后不回弹、
-  折叠全部按钮状态」（`a51a5fe`，2026-12-14），其前是 `c1270a4`「文档对齐到 e29a1de」与
-  §2.54 的「实现 available_commands 功能」（`e29a1de`，2026-12-13）。再往前是 `0894545`「更新待验收项」（仅文档）、§2.53 的「最小窗口下 Send 不再被长模型名顶出输入器」
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 §2.57 的提交「输入框右键菜单统一为 FPopover」（2026-12-14），
+  其前是 §2.56 的「修复 CodeBuddy 中文提示词乱码：无扩展名 npm shim 未拆壳」（`80b0144`，2026-12-14）与
+  §2.55 的「修复右栏被挤掉后不回弹、折叠全部按钮状态」（`a51a5fe`）、
+  `c1270a4`「文档对齐到 e29a1de」、§2.54 的「实现 available_commands 功能」（`e29a1de`，2026-12-13）。再往前是 `0894545`「更新待验收项」（仅文档）、§2.53 的「最小窗口下 Send 不再被长模型名顶出输入器」
   （2026-12-11）、§2.52 的「中央区真正可压缩 + 流光不再闪」、§2.51 的「状态栏左右墨迹对齐」、§2.50 的「状态栏后台任务指示：单弧环 + 旋转」
   （HB-101 / HB-102）、`bcd7038`「文件页选区带按字形墨迹居中，代码字体改用
   JetBrains Mono」（§2.47）、`9e57fe1`「会话回复的 bug 修复，图标及其相关功能完善」（含 HB-098，§2.45）、
@@ -27,7 +28,8 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。本轮提交尚未 push。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，HEAD `a51a5fe` 之上含 §2.56）：**fableui 107 + app 679
+- 测试：2026-12-14 全量 `mvn -o test`（工作区，HEAD `80b0144` 之上含 §2.57）：**fableui 114 + app 679
+  （合计 793 项）/ 0 失败 / 0 错误 / 5 跳过**。此前 §2.56 收尾全量（HEAD `a51a5fe` 之上）：**fableui 107 + app 679
   （合计 786 项）/ 0 失败 / 0 错误 / 5 跳过**；同日把 5 个 `FABLECODE_LIVE_*` 打开跑 `OpenCodeAcpLiveTest`：
   **6/6 通过 / 54.2s**（`Skipped` 归零，覆盖 ACP 握手 + 模式切换、PONG 往返、权限审批、session/cancel、E2E 读文件、question/elicitation 应答）。同日 §2.55 收尾时全量：**fableui 107 + app 677
   （合计 784 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同一 HEAD 全量：**fableui 107 + app 675（合计 782 项）/
@@ -67,6 +69,25 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.57 输入框右键菜单统一为 FPopover（2026-12-14）
+
+- 现象：所有输入框右键弹出的都是 JavaFX 皮肤自建的 `ContextMenu`（系统外观，字号 / 底色 / 圆角 / 边距不跟主题），
+  每个输入框各弹一个；深色界面里与页签、文件树、会话列表的 `FPopover` 菜单明显两套外观。
+- 修：新增 `fableui` 的 `FTextInputMenu`；`FTextField` / `FTextArea` 构造时安装
+  `ContextMenuEvent.CONTEXT_MENU_REQUESTED` 事件过滤器并消费事件——皮肤的处理函数注册在冒泡阶段，
+  收不到事件就不再弹原生菜单。菜单复用共享 `FPopover`（同一时刻只挂一处），五项固定：
+  复制 / 粘贴 / 撤销 / 全选 / 删除。
+- 文案：`FxStrings.Keys` 新增 `action.paste` / `action.undo` / `action.select_all` / `action.delete`
+  （`messages.properties` 与 `messages_en.properties` 同步，`I18nKeys` 补常量）；快捷键提示按平台
+  `Ctrl+C` / `⌘C`。
+- 状态：复制 / 删除要求有选区；粘贴要求可编辑且剪贴板有文本；撤销 / 全选要求可编辑且文本非空；
+  不可用的行置灰而不隐藏，菜单高度稳定。
+- 焦点：JavaFX 输入框获得焦点会把整段文字全选（失焦 → 点菜单行 → 再聚焦会毁掉结果选区），
+  聚焦前记下 anchor / caret，聚焦后与 `showAt` 触发的那次布局之后再写回。
+- 测试：`FTextInputMenuTest` 7 项（五项顺序与文案、选区驱动的置灰、只读控件、复制、粘贴、
+  全选后删除、`FTextArea` 同菜单）；全量 **fableui 114 + app 679（合计 793）/ 0 失败 / 0 错误 / 5 跳过**。
+- 已提交（2026-12-14），尚未 push。
 
 ### 2.56 CodeBuddy 中文提示词乱码 / `-32700 Parse error`：无扩展名 npm shim 没拆壳（HB-104，2026-12-14）
 

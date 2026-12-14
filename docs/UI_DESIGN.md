@@ -390,6 +390,7 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 - 按钮字号只有一个真源：**组件字体**。`FControlMetrics.fontSize` 只在 `setMetrics` / `setFontSize` 写入度量的那一刻把组件字体同步过去，之后布局、基线、绘制都读 `getFont()`——所以「先 `setFont` 再 `setMetrics`」这条强制顺序**不再需要**（TD-001 已于 FableUI 0.1.2 修掉），改了字号也不会出现「文案不居中」。只想改字号仍可用 `FButtonUI.setFontSize(...)`。见 ADR-017。
 - 树/列表行高 28；选中背景贯穿可点区域。文件状态标记与名称分开，不使用 emoji 充当图标。
 - 输入框默认轻边界，聚焦强调；校验失败在字段下方给具体原因，不用弹窗逐个报字段错误。
+- **输入框右键菜单统一（2026-12-14）**：所有输入框（会话输入器、设置页、弹窗表单、Git 提交信息框）右键不再弹 JavaFX 原生 `ContextMenu`，改为与页签 / 文件树同一套 `FPopover`：五项固定「复制 / 粘贴 / 撤销 / 全选 / 删除」，快捷键贴右显示；无选区时复制与删除置灰，不可编辑时粘贴 / 撤销 / 删除置灰，剪贴板无文本时粘贴置灰；置灰不隐藏，菜单高度不跳。右键不移动光标与选区（聚焦引发的全选会原样还原），点完菜单行焦点回到输入框。
 - 分隔线可拖动命中区域 6–8，视觉线仍为 1；提供键盘替代开合操作。
 - **滚动条只有一套规格**：轨道 10px 且透明，滑块四周内缩 2px → 可见 6px、圆角 3（原型
   `::-webkit-scrollbar{width:10px}` + `thumb{border:2px solid transparent;background-clip:content-box}`）；
