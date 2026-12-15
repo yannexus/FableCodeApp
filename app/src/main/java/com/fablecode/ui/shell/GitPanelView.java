@@ -86,6 +86,45 @@ public final class GitPanelView extends VBox {
   /** Git 操作失败就地提示（取代模态弹窗 + 遮罩）。 */
   private final Label error = new Label();
 
+  /** 合并态横幅：标题。 */
+  private final Label mergeTitle = new Label();
+
+  /** 合并态横幅：说明 / 冲突计数。 */
+  private final Label mergeNote = new Label();
+
+  /** 合并态横幅：冲突说明（提醒先清标记）。 */
+  private final Label mergeHint = new Label();
+
+  /** 放弃合并。 */
+  private final com.fableui.ui.components.FButton abortMergeButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_ABORT_MERGE));
+
+  /** 标记冲突文件为已解决。 */
+  private final com.fableui.ui.components.FButton resolveMergeButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_RESOLVE_MERGE));
+
+  /** 收尾合并（提交合并结果）。 */
+  private final com.fableui.ui.components.FButton continueMergeButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE));
+
+  /** 合并态横幅容器（没有合并时整块隐藏，不占高度）。 */
+  private final VBox mergeBanner = buildMergeBanner();
+
+  /** 当前未解决的冲突文件（横幅点「标记已解决」时按选区取子集）。 */
+  private List<String> conflictPaths = List.of();
+
+  /** 放弃合并回调。 */
+  private Runnable onAbortMerge = () -> {
+  };
+
+  /** 标记已解决回调；参数是要暂存的文件。 */
+  private Consumer<List<String>> onMarkResolved = paths -> {
+  };
+
+  /** 收尾合并回调。 */
+  private Runnable onContinueMerge = () -> {
+  };
+
   /** 提交回调。 */
   private Consumer<String> onCommit = message -> {
   };
@@ -141,6 +180,76 @@ public final class GitPanelView extends VBox {
   };
 
   /**
+   * 合并态横幅：一条常驻卡片，说明「还在合并、还剩几个冲突」，并给出三个动作。
+   *
+   * <p>放在变更列表上方而不是弹窗：冲突是**可停留的状态**，用户要去编辑器改文件、
+   * 回来点一下再回去，弹窗会挡路。</p>
+   */
+  private VBox buildMergeBanner() {
+    mergeTitle.getStyleClass().add("fx-git-merge-title");
+    mergeTitle.setWrapText(true);
+    mergeNote.getStyleClass().add("fx-git-merge-note");
+    mergeNote.setWrapText(true);
+    mergeHint.getStyleClass().add("fx-git-merge-hint");
+    mergeHint.setWrapText(true);
+    mergeHint.setText(I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_NOTE));
+
+    resolveMergeButton.setOnAction(event -> {
+      // 选中了冲突文件就只处理选中的那几行，否则一次处理全部剩余冲突。
+      List<String> selectedConflicts = new ArrayList<>();
+      for (String path : selection()) {
+        if (conflictPaths.contains(path)) {
+          selectedConflicts.add(path);
+        }
+      }
+      onMarkResolved.accept(selectedConflicts.isEmpty() ? conflictPaths : selectedConflicts);
+    });
+    abortMergeButton.setOnAction(event -> onAbortMerge.run());
+    continueMergeButton.setOnAction(event -> onContinueMerge.run());
+    // 横幅在窄面板里也要能放下：三个按钮同一行，靠左，不拉伸。
+    FFlex actions = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    actions.getStyleClass().add("fx-git-merge-actions");
+    actions.add(abortMergeButton, resolveMergeButton, continueMergeButton);
+    for (com.fableui.ui.components.FButton button
+        : List.of(abortMergeButton, resolveMergeButton, continueMergeButton)) {
+      button.setMinWidth(Region.USE_PREF_SIZE);
+      FFlex.setShrink(button, 0);
+    }
+
+    VBox banner = new VBox(3, mergeTitle, mergeNote, mergeHint, actions);
+    banner.getStyleClass().add("fx-git-merge-banner");
+    banner.setVisible(false);
+    banner.setManaged(false);
+    VBox.setMargin(actions, new javafx.geometry.Insets(5, 0, 0, 0));
+    return banner;
+  }
+
+  /**
+   * 按快照刷新横幅：不在合并中时整块收起（不占高度），在合并中时按冲突数切文案与按钮可用性。
+   *
+   * @param merging   是否处于合并中
+   * @param conflicts 未解决的冲突文件
+   */
+  private void applyMergeBanner(boolean merging, List<String> conflicts) {
+    conflictPaths = merging ? List.copyOf(conflicts) : List.of();
+    boolean visible = merging;
+    mergeBanner.setVisible(visible);
+    mergeBanner.setManaged(visible);
+    if (!visible) {
+      return;
+    }
+    boolean blocked = !conflictPaths.isEmpty();
+    mergeTitle.setText(I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_TITLE));
+    mergeNote.setText(blocked
+        ? I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_CONFLICTS, conflictPaths.size())
+        : I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_READY));
+    mergeHint.setVisible(blocked);
+    mergeHint.setManaged(blocked);
+    resolveMergeButton.setDisable(!blocked);
+    continueMergeButton.setDisable(blocked);
+  }
+
+  /**
    * 构造。
    */
   public GitPanelView() {
@@ -154,7 +263,7 @@ public final class GitPanelView extends VBox {
     body.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
         () -> bodyScroll.getViewportBounds().getWidth(), bodyScroll.viewportBoundsProperty()));
     // 分支摘要挂在面板头部（FSidePanel.leading），不再占内容区第一行。
-    getChildren().addAll(bodyScroll, commitSection, error);
+    getChildren().addAll(mergeBanner, bodyScroll, commitSection, error);
   }
 
   /**
@@ -292,6 +401,8 @@ public final class GitPanelView extends VBox {
     applySyncTone(syncAhead, value.ahead(), "fx-git-sync-ahead");
     // 完整同步文案只进无障碍名（箭头用图标渲染，不再拼成一段文字）。
     sync.setAccessibleText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
+    // 合并态横幅先于列表刷新：干净 / 非仓库等早退分支也要把横幅状态摆对。
+    applyMergeBanner(value.merging() && value.state() != GitState.NO_REPO, value.conflicts());
 
     body.getChildren().clear();
     fileRows.clear();
@@ -727,6 +838,63 @@ public final class GitPanelView extends VBox {
   public void setOnOpenDiff(Consumer<String> handler) {
     onOpenDiff = handler == null ? path -> {
     } : handler;
+  }
+
+  /**
+   * 注册「放弃合并」回调（横幅按钮）。
+   *
+   * @param handler 回调
+   */
+  public void setOnAbortMerge(Runnable handler) {
+    onAbortMerge = handler == null ? () -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「标记已解决」回调（横幅按钮，参数为要暂存的冲突文件）。
+   *
+   * @param handler 回调
+   */
+  public void setOnMarkResolved(Consumer<List<String>> handler) {
+    onMarkResolved = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「继续合并」回调（横幅按钮）。
+   *
+   * @param handler 回调
+   */
+  public void setOnContinueMerge(Runnable handler) {
+    onContinueMerge = handler == null ? () -> {
+    } : handler;
+  }
+
+  /**
+   * 合并态横幅是否在显示（回归测试用）。
+   *
+   * @return true 表示正在合并
+   */
+  public boolean mergeBannerVisible() {
+    return mergeBanner.isVisible();
+  }
+
+  /**
+   * 横幅上的「标记已解决」按钮（回归测试用，包内可见）。
+   *
+   * @return 按钮
+   */
+  com.fableui.ui.components.FButton resolveMergeButton() {
+    return resolveMergeButton;
+  }
+
+  /**
+   * 当前横幅上「继续合并」是否可点（回归测试用）。
+   *
+   * @return true 表示冲突已清空
+   */
+  public boolean canContinueMerge() {
+    return mergeBanner.isVisible() && !continueMergeButton.isDisable();
   }
 
   /**

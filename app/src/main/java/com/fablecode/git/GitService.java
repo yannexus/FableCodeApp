@@ -688,6 +688,143 @@ public final class GitService {
     }
 
     /**
+     * 预演一次合并，只算不写：{@code git merge-tree --write-tree --name-only <目标> <源>}。
+     *
+     * <p>在**不动工作区、不动 HEAD**的前提下拿到「会冲突的文件」。命令不存在（git &lt; 2.38）
+     * 时返回 {@code supported=false}，调用方按「无法预判」处理，退回直接合并的老路径。
+     * 只看 stdout：第一行是结果树 OID，之后每行一个冲突路径（{@code --name-only}）。</p>
+     *
+     * @param directory 工作目录
+     * @param target    目标分支（合并进去的那条）
+     * @param source    源分支
+     * @return 预演结果
+     */
+    public MergePreview previewMerge(Path directory, String target, String source) {
+        if (directory == null || target == null || source == null
+                || !isValidBranchName(target) || !isValidBranchName(source)) {
+            return new MergePreview(true, List.of(), "invalid branch");
+        }
+        List<String> local = listBranches(directory);
+        if (!local.contains(target) || !local.contains(source)) {
+            return new MergePreview(true, List.of(), "branch missing");
+        }
+        long started = System.nanoTime();
+        MergePreview preview = doPreviewMerge(directory, target, source);
+        AppLog.info(LogChannel.GIT,
+                "branch_merge_preview target={0} source={1} supported={2} conflicts={3} elapsedMs={4}",
+                target, source, preview.supported(), preview.conflicts().size(),
+                (System.nanoTime() - started) / 1_000_000);
+        return preview;
+    }
+
+    /** 跑 merge-tree；退出码 0 干净、1 有冲突、其它或「不认识的选项」按不支持处理。 */
+    private MergePreview doPreviewMerge(Path directory, String target, String source) {
+        GitRun run = runForExit(directory, TIMEOUT_SECONDS, "git", "merge-tree", "--write-tree",
+                "--name-only", target, source);
+        if (run == null) {
+            return new MergePreview(false, List.of(), "merge-tree failed");
+        }
+        if (run.exit() == 0) {
+            return new MergePreview(true, List.of(), "");
+        }
+        if (run.exit() == 1) {
+            List<String> conflicts = new ArrayList<>();
+            String[] lines = run.output().split("\\R");
+            // 第 0 行是结果树 OID；随后是 "Auto-merging <p>" / "CONFLICT (...): ..." 提示行，
+            // 最后才是 --name-only 的冲突路径清单。提示行按前缀剔除，不猜位置。
+            for (int index = 1; index < lines.length; index++) {
+                String line = lines[index].strip();
+                if (line.isEmpty() || line.startsWith("CONFLICT") || line.startsWith("Auto-merging")) {
+                    continue;
+                }
+                conflicts.add(line);
+            }
+            conflicts.sort(String::compareTo);
+            return new MergePreview(true, conflicts, "");
+        }
+        // 12.1 / 2.37 及更早没有 --write-tree：usage 打到 stderr 后以 129 退出。
+        String output = run.output();
+        boolean unsupported = run.exit() == 129 || output.contains("usage: git merge-tree")
+                || output.contains("unknown option") || output.contains("error: unknown");
+        return new MergePreview(!unsupported, List.of(), output.strip());
+    }
+
+    /**
+     * 合并预演结果。
+     *
+     * @param supported 当前 git 是否支持预演（false 时调用方按「无法预判」处理）
+     * @param conflicts 会冲突的文件（相对路径）；干净时为空
+     * @param error     失败原因；正常时为空串
+     */
+    public record MergePreview(boolean supported, List<String> conflicts, String error) {
+
+        /** 规范化集合，避免下游出现 null。 */
+        public MergePreview {
+            conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
+            error = error == null ? "" : error;
+        }
+
+        /**
+         * 是否预演为干净合并。
+         *
+         * @return true 表示没有冲突
+         */
+        public boolean clean() {
+            return conflicts.isEmpty();
+        }
+    }
+
+    /**
+     * 执行一条命令并保留退出码（合并预演这类「退出码就是结论」的场合用）。
+     *
+     * @param directory      工作目录
+     * @param timeoutSeconds 超时秒数
+     * @param command        命令与参数
+     * @return 退出码与合并后的输出；进程都起不来时返回 {@code null}
+     */
+    private static GitRun runForExit(Path directory, long timeoutSeconds, String... command) {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(directory.toFile());
+        builder.redirectErrorStream(true);
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException e) {
+            return null;
+        }
+        StringBuffer output = new StringBuffer();
+        Thread reader = Thread.ofVirtual().start(() -> {
+            try (var stream = process.inputReader(StandardCharsets.UTF_8)) {
+                char[] buffer = new char[2048];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    int remaining = Math.max(0, 16_384 - output.length());
+                    output.append(buffer, 0, Math.min(count, remaining));
+                }
+            } catch (IOException ignored) {
+                // 超时强杀会关闭流；结论由调用线程给出。
+            }
+        });
+        try {
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                reader.join(1000);
+                return new GitRun(-1, "timed out");
+            }
+            reader.join(1000);
+            return new GitRun(process.exitValue(), output.toString());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            return null;
+        }
+    }
+
+    /** 命令退出码与输出。 */
+    private record GitRun(int exit, String output) {
+    }
+
+    /**
      * 重命名本地分支（{@code git branch -m <old> <new>}）。
      *
      * <p>改名不动工作区与 HEAD 的提交，所以不需要脏工作区确认；当前分支也允许改名，
@@ -931,6 +1068,150 @@ public final class GitService {
     /** 创建带可翻译摘要的失败结果。 */
     private static SwitchResult failure(String key) {
         return new SwitchResult(false, "", key);
+    }
+
+    /**
+     * 读「合并进行中」状态：{@code MERGE_HEAD} 在不在，以及还剩几个冲突文件。
+     *
+     * <p>判定只看 {@code MERGE_HEAD}（{@code git rev-parse --verify} 的退出码），不看冲突数：
+     * 用户把冲突都 {@code git add} 掉了但还没 commit 时，合并仍在进行中，横幅要继续在、Continue 要能点。
+     * 冲突文件用 {@code diff --diff-filter=U} 单独取一次，避免从 porcelain 字母猜。</p>
+     *
+     * @param directory 工作目录
+     * @return 合并态；没有合并（或不是仓库）时 {@link MergeState#none()}
+     */
+    public MergeState readMergeState(Path directory) {
+        if (directory == null) {
+            return MergeState.none();
+        }
+        GitRun head = runForExit(directory, TIMEOUT_SECONDS, "git", "rev-parse", "-q", "--verify",
+                "MERGE_HEAD");
+        if (head == null || head.exit() != 0) {
+            return MergeState.none();
+        }
+        CommandResult unmerged = readCommand(directory, "git", "-c", "core.quotePath=false",
+                "diff", "--name-only", "--diff-filter=U");
+        if (unmerged.error() != null) {
+            return new MergeState(true, List.of(), unmerged.error());
+        }
+        List<String> conflicts = new ArrayList<>();
+        for (String line : unmerged.output().split("\\R")) {
+            String path = com.fablecode.git.GitPaths.parse(line.strip());
+            if (!path.isBlank()) {
+                conflicts.add(path);
+            }
+        }
+        conflicts.sort(String::compareTo);
+        return new MergeState(true, conflicts, "");
+    }
+
+    /**
+     * 放弃进行中的合并（{@code git merge --abort}）：回到合并前的 HEAD 与工作区。
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SwitchResult abortMerge(Path directory) {
+        long started = System.nanoTime();
+        SwitchResult result = runGit(directory, I18nKeys.UI_GIT_ABORT_MERGE_FAILED,
+                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS, "merge", "--abort");
+        AppLog.info(LogChannel.GIT, "branch_merge_abort ok={0} elapsedMs={1} key={2}",
+                result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey());
+        return result;
+    }
+
+    /**
+     * 把「已手工改好」的冲突文件标记为已解决（{@code git add --}），不改文件内容。
+     *
+     * <p>只接受当前确实处于未合并状态（{@code U}）的路径：传入别的文件会被过滤，
+     * 免得把无关改动一起塞进暂存区。</p>
+     *
+     * @param directory 工作目录
+     * @param paths     冲突文件（相对路径）
+     * @return 结果
+     */
+    public synchronized SwitchResult markMergeResolved(Path directory, List<String> paths) {
+        if (directory == null || paths == null || paths.isEmpty()) {
+            return failure(I18nKeys.UI_GIT_RESOLVE_MERGE_FAILED);
+        }
+        List<String> conflicts = readMergeState(directory).conflicts();
+        List<String> accepted = new ArrayList<>();
+        for (String path : paths) {
+            if (path != null && conflicts.contains(path.replace('\\', '/'))) {
+                accepted.add(path.replace('\\', '/'));
+            }
+        }
+        if (accepted.isEmpty()) {
+            return failure(I18nKeys.UI_GIT_RESOLVE_MERGE_FAILED);
+        }
+        List<String> command = new ArrayList<>();
+        command.add("add");
+        command.add("--");
+        command.addAll(accepted);
+        long started = System.nanoTime();
+        SwitchResult result = runGit(directory, I18nKeys.UI_GIT_RESOLVE_MERGE_FAILED,
+                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS, command.toArray(String[]::new));
+        AppLog.info(LogChannel.GIT, "branch_merge_resolve files={0} ok={1} elapsedMs={2}",
+                accepted.size(), result.ok(), (System.nanoTime() - started) / 1_000_000);
+        return result;
+    }
+
+    /**
+     * 收尾合并（{@code git commit --no-edit}）：沿用 Git 写好的 {@code MERGE_MSG}。
+     *
+     * <p>还有未解决的冲突时 Git 自己会拒绝，这里先判一次，给一句能看懂的摘要。</p>
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SwitchResult continueMerge(Path directory) {
+        MergeState state = readMergeState(directory);
+        if (!state.merging()) {
+            return failure(I18nKeys.UI_GIT_CONTINUE_MERGE_FAILED);
+        }
+        if (!state.conflicts().isEmpty()) {
+            return failure(I18nKeys.UI_GIT_CONTINUE_MERGE_UNMERGED);
+        }
+        long started = System.nanoTime();
+        SwitchResult result = runGit(directory, I18nKeys.UI_GIT_CONTINUE_MERGE_FAILED,
+                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SYNC_TIMEOUT_SECONDS, "commit", "--no-edit");
+        AppLog.info(LogChannel.GIT, "branch_merge_continue ok={0} elapsedMs={1} key={2}",
+                result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey());
+        return result;
+    }
+
+    /**
+     * 合并态（进行中 / 冲突文件）。
+     *
+     * @param merging   是否处于合并中（{@code MERGE_HEAD} 存在）
+     * @param conflicts 仍未解决的冲突文件（相对仓库根）
+     * @param error     读取冲突列表失败的原因；正常为空串
+     */
+    public record MergeState(boolean merging, List<String> conflicts, String error) {
+
+        /** 规范化集合，避免下游出现 null。 */
+        public MergeState {
+            conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
+            error = error == null ? "" : error;
+        }
+
+        /**
+         * 没有进行中的合并。
+         *
+         * @return 空合并态
+         */
+        public static MergeState none() {
+            return new MergeState(false, List.of(), "");
+        }
+
+        /**
+         * 是否还有未解决的冲突。
+         *
+         * @return true 表示还有冲突
+         */
+        public boolean blocked() {
+            return !conflicts.isEmpty();
+        }
     }
 
     /** 分支切换结果：第三方输出与应用文案 key 分开传递。 */

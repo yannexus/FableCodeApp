@@ -325,6 +325,9 @@ final class WorkbenchGitActions {
   /**
    * 请求把当前分支合并进指定本地分支（先切到目标分支再 merge）。
    *
+   * <p>先后台跑一次 {@code merge-tree} 预演：会冲突就只列出文件、什么都不动，
+   * 让用户决定取消还是照旧合并；预演不可用（git 太旧）时按老路径直接弹确认。</p>
+   *
    * @param target 目标分支
    */
   void requestBranchMerge(WorkbenchModel.Branch target) {
@@ -337,32 +340,91 @@ final class WorkbenchGitActions {
     if (target.current() || target.name().equals(current)) {
       return;
     }
+    Path root = host.projectRoot();
+    if (root == null) {
+      return;
+    }
+    String targetName = target.name();
+    branchSwitchPending = true;
+    host.workspaceExecutor().execute(() -> {
+      GitService.MergePreview preview;
+      try {
+        preview = host.workspaceService().previewMerge(root, targetName, current);
+      } catch (RuntimeException failure) {
+        // 预演只是加速判断，不能因为它自己出错就把合并卡住：退回「无法预判」。
+        preview = new GitService.MergePreview(false, java.util.List.of(),
+            String.valueOf(failure.getMessage()));
+      }
+      GitService.MergePreview result = preview;
+      Platform.runLater(() -> {
+        if (!java.util.Objects.equals(root, host.projectRoot())) {
+          branchSwitchPending = false;
+          return;
+        }
+        // 预演本身不需要界面等待：它只读对象库，不会改工作区。
+        confirmBranchMerge(current, targetName, result);
+      });
+    });
+  }
+
+  /**
+   * 合并确认框：预演干净时是普通确认，预演出冲突时改列冲突文件并降级为 danger。
+   *
+   * @param source  源分支（当前分支）
+   * @param target  目标分支
+   * @param preview 预演结果
+   */
+  private void confirmBranchMerge(String source, String target,
+                                  GitService.MergePreview preview) {
+    Path root = host.projectRoot();
+    WorkspaceSnapshot workspace = host.workspace();
+    if (root == null || workspace == null) {
+      branchSwitchPending = false;
+      return;
+    }
     SessionController controller = host.sessionController();
     boolean agentBusy = controller != null && controller.isBusy();
     boolean allowDuringTask = SettingsRuntime.current().git().allowSwitchDuringAgentTask();
     boolean running = agentBusy && !allowDuringTask;
     GitStatus git = workspace.git();
     boolean dirty = git != null && !git.clean();
-    Path root = host.projectRoot();
-    branchSwitchPending = true;
+    boolean conflicts = preview.supported() && !preview.clean();
 
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_MERGE_TITLE),
-        I18n.get(I18nKeys.UI_GIT_MERGE_SUBTITLE, current, target.name()))
+    branchSwitchPending = true;
+    String title = conflicts
+        ? I18n.get(I18nKeys.UI_GIT_MERGE_CONFLICT_TITLE)
+        : I18n.get(I18nKeys.UI_GIT_MERGE_TITLE);
+    String subtitle = conflicts
+        ? I18n.get(I18nKeys.UI_GIT_MERGE_CONFLICT_SUBTITLE, source, target,
+            preview.conflicts().size())
+        : I18n.get(I18nKeys.UI_GIT_MERGE_SUBTITLE, source, target);
+    FxDialog dialog = FxDialog.of(title, subtitle)
         .size(FxDialog.Size.MEDIUM)
-        .tone(running ? FxDialog.Tone.DANGER
+        .tone(running || conflicts ? FxDialog.Tone.DANGER
             : dirty ? FxDialog.Tone.WARN : FxDialog.Tone.ACCENT)
-        .icon(icon(running ? LucideIcon.Glyph.ALERT_CIRCLE : LucideIcon.Glyph.GIT_MERGE,
-            running ? "fx-branch-danger-icon" : "fx-branch-compare-icon"));
+        .icon(icon(running || conflicts ? LucideIcon.Glyph.ALERT_CIRCLE
+                : LucideIcon.Glyph.GIT_MERGE,
+            running || conflicts ? "fx-branch-danger-icon" : "fx-branch-compare-icon"));
 
     FFlex compare = FFlex.row().gap(8).align(FFlex.Align.CENTER);
     compare.add(icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
-        branchCompareLabel(current, false),
+        branchCompareLabel(source, false),
         icon(LucideIcon.Glyph.CHEVRON_RIGHT, "fx-branch-compare-arrow"),
         icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
-        branchCompareLabel(target.name(), true));
+        branchCompareLabel(target, true));
     compare.getStyleClass().add("fx-branch-compare");
     VBox.setMargin(compare, new javafx.geometry.Insets(2, 0, 0, 0));
     dialog.addContent(compare);
+    if (conflicts) {
+      dialog.addContent(dangerFileList(preview.conflicts()));
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_MERGE_CONFLICT_NOTE, target,
+          preview.conflicts().size()));
+      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(icon(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+      dialog.addContent(note);
+    }
     if (dirty) {
       Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_NOTE, git.changes().size()));
       note.getStyleClass().add("fx-branch-note");
@@ -386,13 +448,14 @@ final class WorkbenchGitActions {
       dialog.hide();
     });
     dialog.onClosed(() -> branchSwitchPending = false);
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_MERGE_ACTION, target.name()));
+    FButton confirm = FButton.of(I18n.get(conflicts
+        ? I18nKeys.UI_GIT_MERGE_CONFLICT_ACTION : I18nKeys.UI_GIT_MERGE_ACTION, target));
     confirm.setDisable(running);
     confirm.setOnAction(event -> {
       branchSwitchPending = false;
       dialog.hide();
       if (java.util.Objects.equals(root, host.projectRoot())) {
-        performBranchMerge(current, target.name(), dirty);
+        performBranchMerge(source, target, dirty);
       }
     });
     dialog.addAction(cancel);
@@ -1070,6 +1133,125 @@ final class WorkbenchGitActions {
     dialog.addAction(cancel);
     dialog.addAction(confirm);
     dialog.show(host.overlay());
+  }
+
+  /**
+   * 放弃进行中的合并：先确认（会把冲突文件全部丢掉），再后台跑 {@code git merge --abort}。
+   */
+  void requestAbortMerge() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    WorkspaceSnapshot workspace = host.workspace();
+    GitService.MergeState merge = workspace == null
+        ? GitService.MergeState.none() : workspace.merge();
+    int conflicts = merge.conflicts().size();
+    GitSnapshot snapshot = host.panel().snapshot();
+    String branch = snapshot == null ? "" : snapshot.branch();
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_SUBTITLE, branch, conflicts))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.UNDO, "fx-branch-danger-icon"));
+    if (!merge.conflicts().isEmpty()) {
+      dialog.addContent(dangerFileList(merge.conflicts()));
+    }
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_ABORT_MERGE));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      performMergeAction(root, MergeAction.ABORT, List.of());
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 把冲突文件标记为已解决（{@code git add}）：不改文件内容，只把「已手工改好」的结果放进暂存区。
+   *
+   * @param paths 冲突文件；空表示全部剩余冲突
+   */
+  void requestMarkMergeResolved(List<String> paths) {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    WorkspaceSnapshot workspace = host.workspace();
+    List<String> targets = paths == null || paths.isEmpty()
+        ? (workspace == null ? List.of() : workspace.merge().conflicts())
+        : paths;
+    if (targets.isEmpty()) {
+      return;
+    }
+    performMergeAction(root, MergeAction.RESOLVE, targets);
+  }
+
+  /**
+   * 收尾合并：{@code git commit --no-edit}，沿用 Git 写好的合并信息。
+   */
+  void requestContinueMerge() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    performMergeAction(root, MergeAction.CONTINUE, List.of());
+  }
+
+  /** 合并态上的三个动作。 */
+  private enum MergeAction {
+    /** 放弃合并。 */
+    ABORT,
+    /** 标记冲突文件已解决。 */
+    RESOLVE,
+    /** 提交合并结果。 */
+    CONTINUE
+  }
+
+  /**
+   * 后台执行合并态动作，完成后重扫工作区让横幅自己消失 / 更新。
+   *
+   * @param root   仓库根
+   * @param action 动作
+   * @param paths  标记已解决时的目标文件
+   */
+  private void performMergeAction(Path root, MergeAction action, List<String> paths) {
+    GitSnapshot snapshot = host.panel().snapshot();
+    String branch = snapshot == null ? "" : snapshot.branch();
+    host.panel().setBusy(true);
+    host.panel().showSyncError("");
+    host.setToolsDisabled(true);
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_MERGING);
+    host.workspaceExecutor().execute(() -> {
+      GitService.SwitchResult result = switch (action) {
+        case ABORT -> host.workspaceService().abortMerge(root);
+        case RESOLVE -> host.workspaceService().markMergeResolved(root, paths);
+        case CONTINUE -> host.workspaceService().continueMerge(root);
+      };
+      Platform.runLater(() -> {
+        host.panel().setBusy(false);
+        host.setToolsDisabled(false);
+        if (result.ok()) {
+          String text = switch (action) {
+            case ABORT -> I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_OK, branch);
+            case RESOLVE -> I18n.get(I18nKeys.UI_GIT_RESOLVE_MERGE_OK, paths.size());
+            case CONTINUE -> I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE_OK, branch);
+          };
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
+        } else {
+          String text = branchErrorText(result);
+          host.panel().showSyncError(text);
+          host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
+        }
+        host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+        host.refreshWorkspace();
+      });
+    });
   }
 
   /**

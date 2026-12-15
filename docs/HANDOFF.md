@@ -6,7 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为「补记 DirectWrite 崩溃根因：反汇编到指令级 + `renderShape` 的 Bundled 字体查不到（§2.70）」（本次提交，避免自我引用不写哈希）
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `1e55707`「分支浮层：远程分组、删除、合并进分支、重命名与删后 prune」（§2.76，已与 `origin/master` 同步），
+  其前 `d55b301`「分支浮层新增 Create branch…：建即切 + 名字预检」（§2.75）。下面这段是更早的提交链，保留备查：
+  此前 HEAD 为「补记 DirectWrite 崩溃根因：反汇编到指令级 + `renderShape` 的 Bundled 字体查不到（§2.70）」
   （2026-12-15，已与 `origin/master` 同步）；其前 `6fe457c`「DirectWrite 崩溃复现器收敛到两字符用例，并打成可直接交官方的复现包」、`9a6041a`「会话整理 + 客户端 `fs/read_text_file` +
   代码块着色（§2.69）」、`5c66454`「复现器改为独立 GUI App：按展开活动总行复现（§2.68）」、
   `a546bd7`「DirectWrite 字形崩溃排查（HB-105）」（2026-12-14）；其前 `792269a`「提交图接入 5 秒轮询：
@@ -48,7 +50,10 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.74）：**fableui 124 + app 793
+- 测试：2026-12-15 全量（工作区，含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
+  其中 4 项剪贴板测试报错（本会话系统剪贴板时而不可用，与代码无关，见 §2.80）。此前全量（含 §2.79 合并预演）：**fableui 126 + app 832（合计 958 项）**，
+  同样 4 项剪贴板报错。此前全量（工作区，含 §2.78）：**fableui 126 + app 824
+  （合计 950 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量 `mvn -o test`（工作区，含 §2.74）：**fableui 124 + app 793
   （合计 917 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.73）：**fableui 121 + app 793
   （合计 914 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.71 / §2.72）：**fableui 121 + app 790
   （合计 911 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.69）：**fableui 121 + app 783
@@ -100,6 +105,75 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.80 合并冲突第二层：冲突态变成可操作状态（2026-12-15）
+
+- **需求**：接上 §2.79 的第二层——真的合出冲突后，工作台要能停在那里继续干，而不是只剩一句报错。
+  动作只有三个：`Abort merge`（放弃）、`Mark resolved`（把冲突文件 add 进去）、`Continue`（提交合并）。
+  仍然不做自动 `-X ours/theirs`，也不做三方合并编辑器。
+- **状态识别**：`GitService.readMergeState(dir)` 只看 `git rev-parse --verify MERGE_HEAD` 的退出码，
+  **不看冲突数**——用户把冲突都 `git add` 完但还没 commit 时，合并仍在进行中，横幅必须继续在、
+  Continue 必须能点。冲突文件另用 `git diff --name-only --diff-filter=U` 取，不从 porcelain 字母猜。
+  新增 `MergeState(merging, conflicts, error)` + `none()` + `blocked()`。
+- **三个动作**：`abortMerge`（`merge --abort`，破坏性，先弹 danger 确认并列冲突文件）、
+  `markMergeResolved(dir, paths)`（`git add -- <paths>`，**只接受当前确实处于 U 态**的路径，
+  防止把无关改动一起塞进暂存区）、`continueMerge`（`git commit --no-edit`，沿用 `MERGE_MSG`；
+  还有冲突就先返回 `UI_GIT_CONTINUE_MERGE_UNMERGED`，不让用户白点）。
+- **数据流**：`WorkspaceSnapshot` 增加第 8 个组件 `merge`（保留 6 参 / 7 参构造，旧调用点不动），
+  `scan` / `scanShallow` 在 `status.available()` 且未取消时读一次合并态；`WorkspaceModelMapper`
+  把它带进 `GitSnapshot`（新增 `merging` / `conflicts` 两个组件 + 7 参兼容构造 + `blocked()`）。
+- **界面**：`GitPanelView` 在变更列表上方加一条常驻横幅（`.fx-git-merge-banner`，danger 左竖条），
+  标题 `Merge in progress`、冲突时写「N conflicting file(s) still need attention」、清空后换成
+  「All conflicts resolved. Commit to finish the merge.」并提示「Mark resolved 只做暂存，先清掉冲突标记」。
+  按钮可用性：有冲突时 Continue 禁用，冲突清零后 Mark resolved 禁用。
+  **Mark resolved 支持按选区收窄**：选中的行里有冲突文件就只处理这几行，否则一次处理全部剩余冲突。
+- **测试**：新增 `GitMergeStateTest` 6 项（冲突态可读、冲突未清不许 continue、标已解决后 continue 生成
+  双父合并提交、非冲突路径被拒、abort 回到合并前内容、无合并时三个动作都拒绝）与
+  `GitPanelMergeBannerTest` 4 项（无合并不占高度、有冲突禁用 Continue、冲突清空后 Continue 可点、
+  选区命中冲突只报选中的那几行）。回归：**fableui 126 + app 842（合计 968）**，其中 4 项剪贴板测试
+  报错（`FTextInputMenuTest` 2、`FTextSelectionTest` 1、`SessionPaneImagePasteTest` 1），同一批测试
+  上一轮曾全绿、本轮又挂，属本会话系统剪贴板时而不可用（`Ctrl+C should put text on the clipboard
+  ==> expected: not <null>`），与代码无关。
+- **踩坑**：`GitSnapshot` / `WorkspaceSnapshot` 都是 record，加组件想不炸调用点就必须同时补一条
+  「少参数」的兼容构造器，并把新组件放在**末尾**——放中间会让既有 6/7 参构造的实参位置整体错位。
+
+### 2.79 合并冲突第一层：合并前试算（merge-tree 预演，2026-12-15）
+
+- **背景**：合并冲突提了两层方案，用户先要**第一层**——合并前先算一遍，会冲突就别动工作区。
+  明确不做：自动 `-X ours/theirs`、自动 `merge --abort`、内置三方合并编辑器。
+- **服务层**：`GitService.previewMerge(dir, target, source)` 跑
+  `git merge-tree --write-tree --name-only <target> <source>`，**只读对象库**：不切分支、不写工作区、
+  不动索引。退出码 0 = 干净；1 = 有冲突（取第 1 行之后剔除 `CONFLICT`/`Auto-merging` 提示行的路径，
+  再排序）；129 或 `usage: git merge-tree` / `unknown option` = git < 2.38，返回 `supported=false`
+  让调用方回退老路径（只记日志，不打断用户）。新增 `MergePreview(supported, conflicts, error)` record
+  + `clean()`，以及 `runForExit`/`GitRun` 私有辅助（这条命令的结论就在退出码上，不能复用 `runGit`
+  的「非零即失败」）。日志 `branch_merge_preview target= source= supported= conflicts= elapsedMs=`。
+- **交互**：`WorkbenchGitActions.requestBranchMerge` 改成「先置 `branchSwitchPending` → 后台 preflight →
+  回 FX 线程再弹框」。冲突时对话框换标题 / 副标题（`{0} → {1} has {2} conflicting file(s). Nothing has
+  changed yet.`）、tone 降为 DANGER、正文用既有的 `dangerFileList` 列冲突文件（超过 10 个折成 `+N`）、
+  按钮变 `Merge anyway`，并说明「会切到目标分支并停在冲突处」。
+- **踩坑**：`merge-tree --write-tree` 即使不带 `--messages`，也会在结果树 OID 之后、`--name-only` 清单
+  之前打出 `Auto-merging <p>` 和 `CONFLICT (content): Merge conflict in <p>`。第一版按「第 0 行之后全是路径」
+  解析，直接把提示行当成文件名，被新测试当场抓住。现在按前缀剔除，不猜位置。
+- **测试**：新增 `GitMergePreviewTest` 4 项——冲突时列出文件且工作区/HEAD/索引零改动（内容里不能出现
+  `<<<<<<<`）、干净合并不落文件、多文件冲突按路径排序、分支不存在时不误报冲突。
+  回归：**fableui 126 / app 832（合计 958）**，其中 4 项剪贴板测试报错（`FTextInputMenuTest` 2、
+  `FTextSelectionTest` 1、`SessionPaneImagePasteTest` 1），原因都是本机当前会话拿不到系统剪贴板
+  （`Ctrl+C should put text on the clipboard ==> expected: not <null>`），与本次改动无关，换会话重跑即可。
+
+### 2.78 分支行右键不再关掉分支浮层（FPopover 同伴关系，2026-12-15）
+
+- **现象**：在分支浮层里对某条分支点右键，整个分支切换面板先关掉了（用户报的 bug）。
+- **根因**：`BranchSwitcherView.showBranchMenu` 里显式 `branchPopover.hide()`（当时担心两个弹层
+  抢外点关闭）。而 `FPopover` 是**场景内节点**，不是窗口：它的外部按下探测挂在锚点场景上，
+  按右键菜单里的任何一行都会命中「按到外面」，所以即使不显式 hide，菜单一被按住面板也会关。
+- **修法**：给 `FPopover` 加 `companion(FPopover)`——声明「同伴浮层」，外部按下探测里多一条：
+  按下的目标在**正在显示的同伴**内部时直接返回，不算离开本浮层。分支浮层在构造器里
+  `branchPopover.companion(branchMenu)`，`showBranchMenu` 去掉显式 hide。菜单项自己的语义不变
+  （合并 / 删除 / 重命名仍会收起面板再弹对话框，复制则不收，用户可以连着复制几个名字）。
+- **测试**：新增 `FPopoverCompanionTest` 2 项——声明同伴时按菜单项列表仍在（对照：不声明则照旧收起）。
+  全量 `mvn -o test`：**fableui 126 + app 824（合计 950 项）/ 0 失败 / 0 错误 / 6 跳过**。
+- **文档**：`docs/UI_DESIGN.md` §8.2 补一句「右键只叠一层菜单，面板不关」。
 
 ### 2.77 分支重命名 + 删远程后自动 prune（2026-12-15）
 

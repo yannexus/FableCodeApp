@@ -172,9 +172,12 @@ public final class WorkbenchModel {
    * @param unstaged  未暂存
    * @param untracked 未跟踪
    * @param state     面板状态
+   * @param merging   是否处于合并中（{@code MERGE_HEAD} 存在）
+   * @param conflicts 仍未解决的冲突文件（相对路径）
    */
   public record GitSnapshot(String branch, int ahead, int behind, List<GitChange> staged,
-                            List<GitChange> unstaged, List<GitChange> untracked, GitState state) {
+                            List<GitChange> unstaged, List<GitChange> untracked, GitState state,
+                            boolean merging, List<String> conflicts) {
 
     /**
      * 规范化列表字段。
@@ -185,6 +188,32 @@ public final class WorkbenchModel {
       unstaged = unstaged == null ? List.of() : List.copyOf(unstaged);
       untracked = untracked == null ? List.of() : List.copyOf(untracked);
       state = state == null ? GitState.CHANGES : state;
+      conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
+    }
+
+    /**
+     * 不带合并态的七参构造（普通刷新、测试与旧调用点）。
+     *
+     * @param branch    当前分支
+     * @param ahead     领先提交数
+     * @param behind    落后提交数
+     * @param staged    已暂存
+     * @param unstaged  未暂存
+     * @param untracked 未跟踪
+     * @param state     面板状态
+     */
+    public GitSnapshot(String branch, int ahead, int behind, List<GitChange> staged,
+                       List<GitChange> unstaged, List<GitChange> untracked, GitState state) {
+      this(branch, ahead, behind, staged, unstaged, untracked, state, false, List.of());
+    }
+
+    /**
+     * 是否还有未解决的冲突。
+     *
+     * @return true 表示合并被冲突卡住
+     */
+    public boolean blocked() {
+      return !conflicts.isEmpty();
     }
   }
 

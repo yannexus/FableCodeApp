@@ -132,6 +132,9 @@ public class FPopover extends StackPane {
   /** 外部按下探测：要能从场景上摘下，必须存成字段（{@code this::x} 每次都是新对象）。 */
   private final EventHandler<MouseEvent> outsidePress = this::trackOutsidePress;
 
+  /** 同伴浮层：按在它内部不算「按到外面」（列表浮层上再叠一行右键菜单时用）。 */
+  private FPopover companion;
+
   /** 键盘导航（浮层不拿焦点，方向键 / Esc 挂在锚点场景上）。 */
   private final EventHandler<KeyEvent> sceneKeys = this::trackSceneKey;
 
@@ -524,6 +527,20 @@ public class FPopover extends StackPane {
   }
 
   /**
+   * 声明同伴浮层：从它内部按下时，本浮层不当作「按到外面」而收起。
+   *
+   * <p>用于「列表浮层上再叠一行右键菜单」：菜单是自己的浮层，按下它会落在本浮层的
+   * 外部按下探测里，没这条声明就会出现「右键一下，列表先关了」。</p>
+   *
+   * @param other 同伴浮层（null 表示解除）
+   * @return this
+   */
+  public FPopover companion(FPopover other) {
+    companion = other == null || other == this ? null : other;
+    return this;
+  }
+
+  /**
    * 加入互斥分组：同组内打开一个，其它自动收起。
    *
    * @param name 组名（null 表示退出分组）
@@ -705,6 +722,7 @@ public class FPopover extends StackPane {
       trigger = null;
     }
     group(null);
+    companion = null;
     activeAnchor = null;
     toggleAnchor = null;
     togglePending = false;
@@ -1123,6 +1141,10 @@ public class FPopover extends StackPane {
     }
     if (isWithin(event.getTarget(), this)) {
       // 按在浮层自己身上：不收起（菜单行的 action 自己关）
+      return;
+    }
+    if (companion != null && companion.isShowing() && isWithin(event.getTarget(), companion)) {
+      // 按在同伴浮层里（例如列表浮层上叠出来的行右键菜单）：算「还在本浮层里」，不收起。
       return;
     }
     Node anchor = activeAnchor;

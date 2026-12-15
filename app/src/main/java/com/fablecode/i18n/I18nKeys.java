@@ -1316,8 +1316,48 @@ public final class I18nKeys {
     public static final String UI_GIT_MERGE_SWITCH_FAILED = "ui.git.merge_into.switch_failed";
     /** 合并进分支：冲突（{0}＝目标分支）。 */
     public static final String UI_GIT_MERGE_CONFLICT = "ui.git.merge_into.conflict";
+    /** 合并预演有冲突：标题。 */
+    public static final String UI_GIT_MERGE_CONFLICT_TITLE = "ui.git.merge_into.conflict_title";
+    /** 合并预演有冲突：副标题（{0}＝源分支，{1}＝目标分支，{2}＝冲突文件数）。 */
+    public static final String UI_GIT_MERGE_CONFLICT_SUBTITLE = "ui.git.merge_into.conflict_subtitle";
+    /** 合并预演有冲突：仍然合并按钮。 */
+    public static final String UI_GIT_MERGE_CONFLICT_ACTION = "ui.git.merge_into.conflict_action";
+    /** 合并预演有冲突：风险说明（{0}＝目标分支，{1}＝冲突文件数）。 */
+    public static final String UI_GIT_MERGE_CONFLICT_NOTE = "ui.git.merge_into.conflict_note";
     /** 合并进分支成功提示（{0}＝源分支，{1}＝目标分支）。 */
     public static final String UI_GIT_MERGE_INTO_OK = "ui.git.merge_into.ok";
+    /** 合并态横幅：标题。 */
+    public static final String UI_GIT_MERGE_BANNER_TITLE = "ui.git.merge_banner.title";
+    /** 合并态横幅：还有冲突（{0}＝冲突文件数）。 */
+    public static final String UI_GIT_MERGE_BANNER_CONFLICTS = "ui.git.merge_banner.conflicts";
+    /** 合并态横幅：冲突已全部解决，等提交。 */
+    public static final String UI_GIT_MERGE_BANNER_READY = "ui.git.merge_banner.ready";
+    /** 合并态横幅：按已解决全部时的工作方式说明。 */
+    public static final String UI_GIT_MERGE_BANNER_NOTE = "ui.git.merge_banner.note";
+    /** 合并态：放弃合并按钮。 */
+    public static final String UI_GIT_ABORT_MERGE = "ui.git.abort_merge";
+    /** 合并态：放弃合并失败。 */
+    public static final String UI_GIT_ABORT_MERGE_FAILED = "ui.git.abort_merge.failed";
+    /** 合并态：放弃合并完成（{0}＝分支）。 */
+    public static final String UI_GIT_ABORT_MERGE_OK = "ui.git.abort_merge.ok";
+    /** 合并态：放弃合并确认标题（{0}＝分支）。 */
+    public static final String UI_GIT_ABORT_MERGE_TITLE = "ui.git.abort_merge.title";
+    /** 合并态：放弃合并确认副标题（{0}＝分支，{1}＝冲突文件数）。 */
+    public static final String UI_GIT_ABORT_MERGE_SUBTITLE = "ui.git.abort_merge.subtitle";
+    /** 合并态：标记已解决按钮。 */
+    public static final String UI_GIT_RESOLVE_MERGE = "ui.git.resolve_merge";
+    /** 合并态：标记已解决失败。 */
+    public static final String UI_GIT_RESOLVE_MERGE_FAILED = "ui.git.resolve_merge.failed";
+    /** 合并态：标记已解决完成（{0}＝文件数）。 */
+    public static final String UI_GIT_RESOLVE_MERGE_OK = "ui.git.resolve_merge.ok";
+    /** 合并态：继续合并按钮。 */
+    public static final String UI_GIT_CONTINUE_MERGE = "ui.git.continue_merge";
+    /** 合并态：继续合并失败。 */
+    public static final String UI_GIT_CONTINUE_MERGE_FAILED = "ui.git.continue_merge.failed";
+    /** 合并态：还有冲突没解决，不能继续。 */
+    public static final String UI_GIT_CONTINUE_MERGE_UNMERGED = "ui.git.continue_merge.unmerged";
+    /** 合并态：继续合并完成（{0}＝分支）。 */
+    public static final String UI_GIT_CONTINUE_MERGE_OK = "ui.git.continue_merge.ok";
     /** Git：领先/落后（{0}＝落后，{1}＝领先）。 */
     public static final String UI_GIT_SYNC = "ui.git.sync";
     /** Git：无变更标题。 */

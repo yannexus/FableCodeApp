@@ -132,6 +132,59 @@ public final class WorkspaceService {
     }
 
     /**
+     * 预演一次分支合并（只算不写，不动工作区）。
+     *
+     * @param root   项目根目录
+     * @param target 目标分支
+     * @param source 源分支
+     * @return 预演结果
+     */
+    public GitService.MergePreview previewMerge(Path root, String target, String source) {
+        return gitService.previewMerge(root, target, source);
+    }
+
+    /**
+     * 读合并态（{@code MERGE_HEAD} 是否存在、还剩几个冲突）。
+     *
+     * @param root 项目根目录
+     * @return 合并态；没有合并时 {@link GitService.MergeState#none()}
+     */
+    public GitService.MergeState readMergeState(Path root) {
+        return gitService.readMergeState(root);
+    }
+
+    /**
+     * 放弃进行中的合并。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SwitchResult abortMerge(Path root) {
+        return gitService.abortMerge(root);
+    }
+
+    /**
+     * 把冲突文件标记为已解决（{@code git add}）。
+     *
+     * @param root  项目根目录
+     * @param paths 冲突文件
+     * @return 结果
+     */
+    public GitService.SwitchResult markMergeResolved(Path root, List<String> paths) {
+        return gitService.markMergeResolved(root, paths);
+    }
+
+    /**
+     * 收尾合并（{@code git commit --no-edit}）。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SwitchResult continueMerge(Path root) {
+        return gitService.continueMerge(root);
+    }
+
+    /**
      * 重命名本地分支。
      *
      * @param root           项目根目录
@@ -397,8 +450,11 @@ public final class WorkspaceService {
         // 已被取消时不再执行额外的 git 调用，让下一次刷新尽快开始。
         GitService.BranchRefs refs = status.available() && !cancelled.getAsBoolean()
                 ? gitService.readBranchRefs(normalized) : new GitService.BranchRefs(List.of(), List.of());
+        // 合并态只在刷新时读一次：面板横幅靠它判断「还在合并 / 还有几个冲突没解决」。
+        GitService.MergeState merge = status.available() && !cancelled.getAsBoolean()
+                ? gitService.readMergeState(normalized) : GitService.MergeState.none();
         return new WorkspaceSnapshot(normalized, files, folders, refs.local(), refs.remote(), status,
-                null);
+                merge, null);
     }
 
     /**
@@ -461,8 +517,10 @@ public final class WorkspaceService {
         folders.sort(String.CASE_INSENSITIVE_ORDER);
         GitService.BranchRefs refs = status.available() && !cancelled.getAsBoolean()
                 ? gitService.readBranchRefs(normalized) : new GitService.BranchRefs(List.of(), List.of());
+        GitService.MergeState merge = status.available() && !cancelled.getAsBoolean()
+                ? gitService.readMergeState(normalized) : GitService.MergeState.none();
         return new WorkspaceSnapshot(normalized, files, folders, refs.local(), refs.remote(), status,
-                null);
+                merge, null);
     }
 
     /**

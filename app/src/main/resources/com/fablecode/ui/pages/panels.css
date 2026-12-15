@@ -243,6 +243,39 @@
     -fx-wrap-text: true;
 }
 
+/*
+ * 合并态横幅：冲突是可停留状态，常驻在变更列表上方。
+ * 用 danger 的浅底 + 左侧 3px 竖条，和普通提示行区分，又不至于像错误弹窗。
+ */
+.fx-git-merge-banner {
+    -fx-padding: 8 12 10 12;
+    -fx-spacing: 2;
+    -fx-background-color: -fx-fableui-fill;
+    -fx-border-color: -fx-fableui-text-danger -fx-fableui-border -fx-fableui-border -fx-fableui-border;
+    -fx-border-width: 0 0 1 3;
+}
+
+.fx-git-merge-title {
+    -fx-text-fill: -fx-fableui-text-primary;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.fx-git-merge-note {
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-font-size: 11.5px;
+}
+
+.fx-git-merge-hint {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 11px;
+}
+
+/* 三个动作等宽收到最小：面板拖窄时先压缩说明文字，不让按钮文字被截断。 */
+.fx-git-merge-actions .f-button {
+    -fx-fableui-button-height: 26;
+}
+
 /* 分支浮层（原型 .branch-pop） */
 .fx-branch-search {
     -fx-padding: 8;

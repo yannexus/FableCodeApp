@@ -86,6 +86,8 @@ public final class BranchSwitcherView extends StackPane {
     // 分支条自身就是触发按钮：方向 / 位置 / 开关交给组件，内容展开前重建
     branchPopover.attach(branchBar, FPopover.Placement.BELOW)
         .onBeforeShow(this::rebuildBranchPopover);
+    // 行右键菜单叠在浮层上：声明成同伴，按菜单里的项不会把分支浮层先关掉。
+    branchPopover.companion(branchMenu);
 
     branchName.getStyleClass().add("fx-branch-name");
     branchName.setMinWidth(0);
@@ -454,8 +456,7 @@ public final class BranchSwitcherView extends StackPane {
    * @param screenY 屏幕 y
    */
   private void showBranchMenu(Branch branch, double screenX, double screenY) {
-    // 浮层先收起：两个弹层叠在同一位置会互相抢外点关闭。
-    branchPopover.hide();
+    // 不收起分支浮层：右键只是叠一层菜单，面板留在原地（同伴关系见构造器里的 companion）。
     fillBranchMenu(branch);
     branchMenu.showAt(branchBar, screenX, screenY);
   }

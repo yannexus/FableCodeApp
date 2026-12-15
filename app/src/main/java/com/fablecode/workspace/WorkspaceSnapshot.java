@@ -1,5 +1,6 @@
 package com.fablecode.workspace;
 
+import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 
 import java.nio.file.Path;
@@ -18,14 +19,15 @@ import java.util.List;
  * @param branches 本地分支名
  * @param remoteBranches 远程分支名（带远程名前缀，如 {@code origin/main}）
  * @param git      Git 状态
+ * @param merge    合并态（进行中 / 冲突文件）
  * @param error    扫描失败原因；成功时为 {@code null}
  */
 public record WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<String> folders,
                                 List<String> branches, List<String> remoteBranches, GitStatus git,
-                                String error) {
+                                GitService.MergeState merge, String error) {
 
     /**
-     * 不带远程分支的快照（扫描失败等场景）。
+     * 不带远程分支与合并态的快照（扫描失败等场景）。
      *
      * @param root     项目根目录
      * @param files    文件列表
@@ -36,7 +38,25 @@ public record WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<Strin
      */
     public WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<String> folders,
                              List<String> branches, GitStatus git, String error) {
-        this(root, files, folders, branches, List.of(), git, error);
+        this(root, files, folders, branches, List.of(), git, GitService.MergeState.none(), error);
+    }
+
+    /**
+     * 带远程分支、但没有合并态的快照。
+     *
+     * @param root           项目根目录
+     * @param files          文件列表
+     * @param folders        目录列表
+     * @param branches       本地分支
+     * @param remoteBranches 远程分支
+     * @param git            Git 状态
+     * @param error          失败原因
+     */
+    public WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<String> folders,
+                             List<String> branches, List<String> remoteBranches, GitStatus git,
+                             String error) {
+        this(root, files, folders, branches, remoteBranches, git, GitService.MergeState.none(),
+                error);
     }
 
     /**
@@ -48,6 +68,7 @@ public record WorkspaceSnapshot(Path root, List<WorkspaceFile> files, List<Strin
         branches = branches == null ? List.of() : List.copyOf(branches);
         remoteBranches = remoteBranches == null ? List.of() : List.copyOf(remoteBranches);
         git = git == null ? new GitStatus("", true, List.of(), null) : git;
+        merge = merge == null ? GitService.MergeState.none() : merge;
     }
 
     /**

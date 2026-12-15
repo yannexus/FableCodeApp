@@ -1902,6 +1902,10 @@ public final class Workbench extends StackPane {
     // 文件行右键：回滚 / 删除未跟踪文件都是破坏性动作，先确认再执行。
     gitPanel.setOnRollback(gitActions::requestRollback);
     gitPanel.setOnDeleteUntracked(gitActions::requestDeleteUntracked);
+    // 合并态横幅：放弃合并 / 标记冲突已解决 / 收尾提交。
+    gitPanel.setOnAbortMerge(gitActions::requestAbortMerge);
+    gitPanel.setOnMarkResolved(gitActions::requestMarkMergeResolved);
+    gitPanel.setOnContinueMerge(gitActions::requestContinueMerge);
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });

@@ -111,7 +111,8 @@ final class WorkspaceModelMapper {
         boolean clean = staged.isEmpty() && unstaged.isEmpty() && untracked.isEmpty();
         return new WorkbenchModel.GitSnapshot(status.branch(), status.ahead(), status.behind(),
                 staged, unstaged, untracked,
-                clean ? WorkbenchModel.GitState.CLEAN : WorkbenchModel.GitState.CHANGES);
+                clean ? WorkbenchModel.GitState.CLEAN : WorkbenchModel.GitState.CHANGES,
+                workspace.merge().merging(), workspace.merge().conflicts());
     }
 
     /**
