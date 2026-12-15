@@ -2,12 +2,14 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-14。
+> 本文最后更新：2026-12-15。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `ff5e053`「附件能力按 Agent 收紧：
-  doubao 的文件 / 图片提前说明（§2.65）」（2026-12-14，已与 `origin/master` 同步）；其前 `585367b`
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD 为 `a546bd7`「DirectWrite 字形崩溃排查
+  （HB-105）」（2026-12-14，已与 `origin/master` 同步）；其前 `792269a`「提交图接入 5 秒轮询：
+  静默刷新 + 内容去重（§2.67）」、`bad5434`「文档登记 JavaFX 首帧露白 = JDK-8392595（§2.66）」、
+  `ff5e053`「附件能力按 Agent 收紧：doubao 的文件 / 图片提前说明（§2.65）」；再前 `585367b`
   「Git 提交图布局放宽 + 时间列独立 + 详情头部去重（§2.64）」、`c29493c`「Git 提交图 P2：提交详情 +
   提交详情里的 diff（同批 §2.62 崩溃复现包）」（2026-12-14，已与 `origin/master` 同步）；其前 `2002733`
   「右栏新增 Git 提交图面板：提交列表 +
@@ -37,8 +39,10 @@
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
 - **本轮提交**：Git 提交图 P1（§2.61）已提交并 push（`2002733`）；§2.63（P2 提交详情 +
   提交内 diff）与其同提交的 §2.62（JavaFX 崩溃复现包）已提交并 push。
-  §2.64（提交图布局放宽 + 时间列独立 + 详情头部去重，`585367b`）与 §2.65（附件能力按 Agent 收紧，
-  `ff5e053`）都已提交并 push，工作树干净。§2.66（JavaFX 首帧露白定性）**只改文档、尚未提交**。
+  §2.64（提交图布局放宽 + 时间列独立 + 详情头部去重，`585367b`）、§2.65（附件能力按 Agent 收紧，
+  `ff5e053`）、§2.66（首帧露白定性，`bad5434`，仅文档）与 §2.67（提交图 5 秒轮询，`792269a`）
+  都已提交并 push；HB-105（DirectWrite 崩溃排查，`a546bd7`，仅文档 + repro 包）同样已 push，
+  工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
 - 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
@@ -90,6 +94,30 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
 
+### 2.68 DirectWrite 字形崩溃：独立 GUI 复现器抓不到，改成品抓取（HB-105，2026-12-14）
+
+- 背景：Oracle 要求可复现程序，而产品源码不便外发，于是 §2.62 的 `docs/javafx-repro` 从「复现脚本」
+  扩成带界面的独立示例：只重建节点结构（`Label → StackPane → ScrollPane → VBox`，工具行详情形状），
+  取内置 JetBrains Mono 内存字体 + LCD + 长 CJK 行，挂真实 `Stage` 由 `AnimationTimer` 驱动
+  滚动 / 展开 / 换字号 / GC 压力。
+- 结果：同机器上复现器 50–60 秒 **0 崩溃**；成品 `dist\FableCode` 打开该会话滚一下 **3/3 必崩**
+  （pc RVA `0x7518`，`reading address 0x0`）。说明缺的不是某段文本或某张字体，而是产品自有视图在
+  脉冲里的量高路径。
+- 根因（当前结论）：`Scene.doLayoutPass → VirtualSkin.place → VBox.getAreaHeights →
+  ScrollPaneSkin.computePrefHeight → LabeledSkinBase.computePrefHeight → Utils.computeTextHeight →
+  PrismTextLayout.shape → DWGlyphLayout.renderShape(+301) → JFXTextRenderer.GetGlyphOffsets`——
+  真实窗口脉冲里对产品自己的行做**首选高度测量**时，DirectWrite 交回的字形偏移缓冲为 NULL
+  被直接解引用。属 JDK/JFX 侧缺陷，不是产品代码错误。
+- 处置：不外发源码，改「在成品上抓」——`-Dfablecode.home` 指向私有数据副本、`sessions.json` 裁到
+  只剩该崩溃会话，点开并滚动两下，命中检测避免误点用户实例；产物为 hs_err +
+  `-XX:+CreateCoredumpOnCrash` 的 minidump。
+- 踩坑与教训已并入 HB-105：`Application` 子类直接当 main class 起不来、参数解析必须挪进 `init()`、
+  PowerShell 5.1 的 `Set-Content -Encoding UTF8` 写 BOM、`OutOfMemoryError` 的退出码会被误认成
+  原生崩溃（判定必须看 hs_err 里有没有 `EXCEPTION_ACCESS_VIOLATION`）。
+- 提交：`a546bd7`（4 files：`docs/HARD-BUGS.md` + `docs/javafx-repro/` 的 README / `Repro.java` /
+  `run-repro.ps1`），已 push。
+- 未完成：到崩溃那台机器跑 `run-repro.ps1` 抓肇事字符串（见 §3 与 `.agents/TODO.md`）。
+
 ### 2.67 提交图接入 5 秒轮询：静默刷新 + 内容去重（2026-12-14）
 
 - 背景：P1 时定的是「5 秒轮询不碰 `git log --all`」，理由是别让定时器反复跑历史。真用起来的问题
@@ -113,7 +141,7 @@
 - 测试：`GitGraphPaneTest` +1（静默刷新保住选中、新提交压前顺延行号、原提交消失退回第一行）、
   `WorkbenchGitGraphTest` +1（`sameHistory` 的状态 / 截断 / 错误 / 逐条 hash 口径）。
   全量 **fableui 121 + app 754（合计 875）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。
-- 已提交（2026-12-14，8 files）；未 push。未真机验收（见 §3）。
+- 已提交并 push（2026-12-14，`792269a`，8 files）。未真机验收（见 §3）。
 
 ### 2.66 JavaFX 首帧露白（JDK-8392595）：确认命中，只登记等 27.0.2（2026-12-14，仅文档）
 
@@ -341,7 +369,7 @@
   （选区拖拽取行、复制收集文本）会把探针当成一行，`dragSelectsLinesWithoutGutterNumbers` 会少选一行。
 - 测试：`FilePaneTest` +3（长行出横条且内容宽 > 视口、短行不出横条且内容撑满视口、滚到最右内容整体左移），
   `DiffPaneTest` +3（同构三项）。全量 **fableui 121 + app 701（合计 822）/ 0 失败 / 0 错误 / 5 跳过**。
-- 已提交（2026-12-14，与 §2.59 同一提交，21 files）；未 push。
+- 已提交并 push（2026-12-14，与 §2.59 / §2.60 同一提交，`6bafc8e`，21 files）。
 - 真机验收（2026-12-14，用户人工确认）：长行文件出横条且能拖到行尾，短文件不出横条，
   diff 页签同样成立，改字号 / 切主题后宽度仍正确。
 
@@ -368,7 +396,7 @@
   （空 cwd 补目录、已有 cwd 不被覆盖），`WorkbenchWorkspaceSwitchTest` 的
   `switchingWorkspaceKeepsSessionTabs` 改写为 `switchingWorkspaceClosesForeignSessionTabs`。
   全量 **fableui 121 + app 695（合计 816）/ 0 失败 / 0 错误 / 5 跳过**。
-- 已提交（2026-12-14，与 §2.60 同一提交）；未 push。
+- 已提交并 push（2026-12-14，与 §2.60 同一提交，`6bafc8e`）。
 - 真机验收（2026-12-14，用户人工确认）：在 A 跑回合时切到 B，旧页签消失、Agent 进程结束，
   两个项目来回切后列表只剩当前项目的会话。
 
@@ -400,7 +428,7 @@
   `FFileTreeDragTest` 7 项（拖拽内容含文件与路径文本、相对路径经解析器落到绝对路径、解析器返回 null
   或抛异常时不拖、无解析器只拖绝对路径、空路径不拖、文件行有 `onDragDetected` 而目录行没有、`setPathResolver` 链式）。
   全量 **fableui 121 + app 686（合计 807）/ 0 失败 / 0 错误 / 5 跳过**；`check-i18n` 通过。
-- 已提交（2026-12-14），尚未 push。
+- 已提交并 push（2026-12-14，`e559ba6`）。
 - 真机验收（2026-12-14，用户人工确认）：文件树拖文件进输入器（含图片分流）、拖到输入框外无副作用、
   目录行拖不动；20+ 页签后箭头出现并翻页，滚到头 / 拉宽窗口后箭头消失，125% / 150% 命中区正常。
 
@@ -421,7 +449,7 @@
   聚焦前记下 anchor / caret，聚焦后与 `showAt` 触发的那次布局之后再写回。
 - 测试：`FTextInputMenuTest` 7 项（五项顺序与文案、选区驱动的置灰、只读控件、复制、粘贴、
   全选后删除、`FTextArea` 同菜单）；全量 **fableui 114 + app 679（合计 793）/ 0 失败 / 0 错误 / 5 跳过**。
-- 已提交（2026-12-14），尚未 push。
+- 已提交并 push（2026-12-14，`8104871`）。
 - 真机验收（2026-12-14，用户人工确认）：会话输入器、Git 提交信息框、设置页、Agent 编辑弹窗右键
   五项与置灰正常，125% / 150% 浮层位置正确。
 
@@ -432,7 +460,7 @@
 - 修法：`PlatformCommandResolver.PROG_SCRIPT` 改为「`"%_prog%"` 后面的目标，带引号或不带引号都取，不再限定后缀」；目标文件存在即拆成 `node.exe <bin/codebuddy> --acp`，ACP 报文不经过任何 shell。
 - 测试：`PlatformCommandResolverTest` 12 项（新增「无扩展名 bin 目标要拆壳」——runner 故意传 pwsh 断言首元素不是 pwsh；「转发目标不存在仍回退解释器」）；全量 **fableui 107 + app 679（合计 786）**。
 - 真机：`resolve("codebuddy", ["--acp"], pwsh)` → `[D:\nodejs\node.exe, …\codebuddy-code\bin\codebuddy, --acp]`；用该命令直连 codebuddy 发 `编码验证熟悉当前项目`，transcript 记录为正确中文。FableCode 内重开会话已复验（2026-12-14，用户人工确认）：中文多轮正常，不再出现 `-32700`。
-- 已提交（2026-12-14），尚未 push。
+- 已提交并 push（2026-12-14，`80b0144`）。
 
 ### 2.55 被挤掉的右栏自动回来 + 「折叠全部」按钮状态（HB-103，2026-12-14）
 
@@ -442,7 +470,7 @@
 - 测试：`WorkbenchNarrowWindowTest.rightPanelComesBackWhenWindowWidensAgain`、`WorkspacePanelTest.allCollapsedIgnoresHiddenExpansion`；全量 **fableui 107 + app 677（合计 784）/ 0 失败 / 0 错误 / 5 跳过**。
 - 验收：`git` 场景重新出图，Git 面板（分支摘要 + 6 工具 + Staged/Unstaged/Untracked + 提交区）完整可见；`standard` / `standard-narrow` 重出图无回归。
 - Live 真机（2026-12-14，本轮补验）：Magpie 网关在线后把 5 个 `FABLECODE_LIVE_*` 全开跑 `-Dtest=OpenCodeAcpLiveTest`，**6/6 通过 / 54.2s**（握手 2.7s、PONG 5.4s、权限 9.1s、取消 5.8s、E2E 16.0s、question 15.1s），日志 `app/target/test-logs/acp-live/`。**前提：`magpie tray` 在跑（127.0.0.1:3425）**，网关没起时这 5 项会全部以 `ECONNREFUSED: Unable to connect` 失败，属环境问题不是产品缺陷（本轮先踩过一次）。
-- 已提交 `a51a5fe`（2026-12-14），尚未 push。
+- 已提交并 push（`a51a5fe`，2026-12-14）。
 
 ### 2.54 输入器斜杠命令建议（ACP available_commands_update）（2026-12-13）
 
@@ -1130,6 +1158,10 @@
 
 ## 3. 当前未验证 / 风险
 
+- **DirectWrite 字形崩溃仍无稳定样例**（2026-12-14，HB-105）：独立复现器在本机 0 崩溃，只有成品在
+  崩溃机上 3/3 复现，抓到的是 hs_err + minidump 而非最小用例；到崩溃那台机器跑
+  `docs/javafx-repro/run-repro.ps1` 之前，bug 报告只能停在「栈 + 概率」。
+
 - **提交图轮询刷新未真机验收**（2026-12-14，§2.67）：真仓库里提交一条，5 秒内图应自己多出一行且
   原选中行仍高亮；停在第 N 条的详情里时轮询不得把人拽回列表；大仓库（>300 提交）上轮询的读盘耗时
   与 CPU 占用；面板收起 / 切到 Git 面板时确认不再跑 `git log`。
@@ -1165,7 +1197,7 @@
 
 - **工具行详情的 ANSI 清洗未真机验收**（2026-12-04）：展开含命令输出的工具行，确认不再出现 `[32;1m`
   这类残码、多行输出换行正常、浅色主题与三档缩放下可读；崩溃机器上是否还复现需继续观察
-  （JavaFX `JFXTextRendererGetGlyphOffsets` 原生缺陷未修，见 §2.20）。
+  （JavaFX `JFXTextRendererGetGlyphOffsets` 原生缺陷未修，见 HB-105 / §2.68、§2.20）。
 
 - **流光 30fps 与设置页按分区挂载未真机验收**（2026-12-04）：扫光是否有顿挫；设置页首次打开是否明显变快；未复跑全量。
 - **滚动视口缓存关闭的手感未真机验收**（2026-12-04）：文件树 hover、会话长文本滚动、页签横向条、
@@ -1223,7 +1255,7 @@
 ## 5. 常用入口
 
 - 规范：`docs/README.md`、`docs/DESIGN.md`、`docs/UI_DESIGN.md`。
-- 排查：`docs/HARD-BUGS.md`（HB-001–HB-104）。
+- 排查：`docs/HARD-BUGS.md`（HB-001–HB-105）。
 - 当前待办：`.agents/TODO.md`；历史待办：`.agents/archive/TODO-2026-11.md`。
 - 决策：`.mem/DOC-REVISIONS.md`；2026-11 历史：`.mem/archive/DOC-REVISIONS-2026-11.md`。
 - 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-08.md`。

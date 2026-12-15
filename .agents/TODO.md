@@ -51,6 +51,8 @@
 - [x] 机制核准（并纠正过一版错误说法）：`PrismFontFactory.createFont` 恒传 `wantComp=true`，复合字体是常态 → `renderShape` 在 CJK / emoji / 控制符出现时反复进入，**进不进去不是差别**；真正的条件是内部某个 run `glyphCount > 0` 且 `glyphOffsets == NULL`。
 - [x] 产出 `docs/javafx-repro/`：`Repro.java`（按 `FStatusRow.detail(String)` 原样搭节点 + CSS 字体 + `prefHeight` 查询；`--matrix` / `--session` / `--file`，渲染前落 `current-case.txt` + `repro.log`，`--start` 二分）、`run-repro.ps1`（定位 JDK 与 JavaFX jar、编译、退出码非 0 打印最后用例）、`README.md`、`oracle-reply.md`（英文回信草稿）。
 - [x] 本机验证：矩阵 110 例 + 真实会话 2776 条唯一字符串全部通过、无崩溃（JDK 25.0.4.1 / JavaFX 27.0.1）。
+- [x] 独立 GUI 复现器结论（HB-105）：带界面、真实 `Stage` + `AnimationTimer`、内置字体与 GC 压力，
+  50–60 秒 0 崩溃；同机成品 3/3 必崩（pc RVA `0x7518`、`reading 0x0`）→ 改「在成品上抓」（`a546bd7`）。
 - [ ] 到崩溃那台机器（i5-13600KF / Win11 26100 / JDK 25 GA）跑 `run-repro.ps1`，抓出肇事字符串，补进 bug 报告。
 - [ ] 可选：给 `javafx_font.dll` 打 NULL 判空补丁，用同一语料验证崩溃消失。
 
