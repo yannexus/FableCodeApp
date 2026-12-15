@@ -196,8 +196,11 @@ public final class FTextSelection {
   /** 已经进入拖选。 */
   private boolean dragging;
 
-  /** 拖选到视口外时自动滚动的容器；null 表示不启用。 */
+  /** 拖选到视口外时自动滚动的兜底容器（会话消息列）；null 表示不启用。 */
   private ScrollPane autoScrollPane;
+
+  /** 本次拖选涉及的滚动容器（内 → 外），兜底容器在末尾；空表示不滚动。 */
+  private List<ScrollPane> scrollChain = List.of();
 
   /** 自动滚动是否在运行。 */
   private boolean autoScrollRunning;
@@ -389,9 +392,10 @@ public final class FTextSelection {
   }
 
   /**
-   * 启用拖选自动滚动：拖动进入视口边缘外时，按超出距离滚动这个容器。
+   * 启用拖选自动滚动：拖动时按指针所在的滚动容器逐层滚动（内层优先），
+   * 每一层横向、纵向都按各自视口的越界距离推进；内层滚到头后接力外层。
    *
-   * @param pane 滚动容器（会话消息列所在的 {@link ScrollPane}）
+   * @param pane 兜底的滚动容器（会话消息列所在的 {@link ScrollPane}）
    * @return this
    */
   public FTextSelection autoScroll(ScrollPane pane) {
@@ -594,6 +598,11 @@ public final class FTextSelection {
     Hit hit = hit(pointerSceneX, pointerSceneY);
     if (hit != null) {
       focus = hit.run().start + hit.index();
+      // 指针所在的滚动容器可能变（拖进代码块 / 工具详情再拖出来），每帧按命中位置重收一次。
+      scrollChain = scrollChainFor(hit.run());
+    } else if (scrollChain.isEmpty() && pressRun != null) {
+      // 指针暂时落到所有文字之外：沿用按下时命中的容器，别让自动滚动中途停掉。
+      scrollChain = scrollChainFor(pressRun);
     }
     drawSelection();
     updateAutoScroll();
@@ -1583,33 +1592,104 @@ public final class FTextSelection {
    *
    * <p>鼠标停住不动时不会再有 {@code MOUSE_DRAGGED} 事件，靠这个停止条件让
    * 指针回到视口内立即收住；越界期间由 {@link #autoScrollTimer} 持续滚动。</p>
+   *
+   * <p>判据是「链条上任意一层在这一帧还能滚」：内层（代码块 / 工具详情的滚动容器）先滚，
+   * 滚到底它就不再有需求，才轮到外层的会话列。</p>
    */
   private void updateAutoScroll() {
-    if (autoScrollPane == null || !dragging) {
+    if (!dragging || scrollChain.isEmpty()) {
       stopAutoScroll();
       return;
     }
-    Bounds view = viewportSceneBounds();
-    if (view == null
-        || (pointerSceneY >= view.getMinY() && pointerSceneY <= view.getMaxY())) {
+    if (!hasScrollDemand()) {
       stopAutoScroll();
       return;
     }
     startAutoScroll();
   }
 
+  /**
+   * 指针所在文字到根节点的滚动容器链：内层在前，兜底容器在末尾。
+   *
+   * @param run 指针命中的文本 run
+   * @return 滚动容器列表；没有可滚动的容器时为空
+   */
+  private List<ScrollPane> scrollChainFor(Run run) {
+    List<ScrollPane> chain = new ArrayList<>(3);
+    Node cursor = run == null ? null : run.textNode.getParent();
+    while (cursor != null) {
+      if (cursor instanceof ScrollPane pane && !chain.contains(pane)) {
+        chain.add(pane);
+      }
+      cursor = cursor.getParent();
+    }
+    // 兜底容器（会话消息列）必须排在最后：内层滚到头之后才接力它。
+    if (autoScrollPane != null && !chain.contains(autoScrollPane)) {
+      chain.add(autoScrollPane);
+    }
+    return chain;
+  }
+
+  /** 链条上是否还有一层没滚到头（否则指针停着也会空转节拍）。 */
+  private boolean hasScrollDemand() {
+    for (ScrollPane pane : scrollChain) {
+      Bounds view = viewportSceneBounds(pane);
+      if (view == null) {
+        continue;
+      }
+      if (scrollDemand(pane, true, view)
+          || scrollDemand(pane, false, view)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 某一层某个方向上指针越界且还能继续滚。 */
+  private boolean scrollDemand(ScrollPane pane, boolean horizontal, Bounds view) {
+    double overshoot = horizontal
+        ? horizontalOvershoot(pointerSceneX, view.getMinX(), view.getMaxX())
+        : verticalOvershoot(pointerSceneY, view.getMinY(), view.getMaxY());
+    if (overshoot == 0) {
+      return false;
+    }
+    return canScroll(pane, horizontal, Math.signum(overshoot));
+  }
+
+  /** 该方向还有多少可滚距离（内容尺寸 - 视口尺寸）。 */
+  private static double scrollableExtent(ScrollPane pane, boolean horizontal) {
+    Node content = pane.getContent();
+    if (content == null) {
+      return 0;
+    }
+    double viewport = horizontal ? pane.getViewportBounds().getWidth()
+        : pane.getViewportBounds().getHeight();
+    double extent = horizontal ? content.getBoundsInLocal().getWidth()
+        : content.getBoundsInLocal().getHeight();
+    return extent - viewport;
+  }
+
+  /** 该方向的滚动值还能不能朝着 direction 走。 */
+  private static boolean canScroll(ScrollPane pane, boolean horizontal, double direction) {
+    if (scrollableExtent(pane, horizontal) <= 1) {
+      return false;
+    }
+    double value = horizontal ? pane.getHvalue() : pane.getVvalue();
+    return direction > 0 ? value < 1 - 1e-9 : value > 1e-9;
+  }
+
   /** 视口在场景坐标里的矩形；还没布局时返回 null。 */
-  private Bounds viewportSceneBounds() {
-    if (autoScrollPane == null) {
+  private static Bounds viewportSceneBounds(ScrollPane pane) {
+    if (pane == null) {
       return null;
     }
-    double width = autoScrollPane.getViewportBounds().getWidth();
-    double height = autoScrollPane.getViewportBounds().getHeight();
+    double width = pane.getViewportBounds().getWidth();
+    double height = pane.getViewportBounds().getHeight();
     if (width <= 0 || height <= 0) {
       return null;
     }
-    Insets insets = autoScrollPane.getInsets();
-    return autoScrollPane.localToScene(
+    Insets insets = pane.getInsets();
+    return pane.localToScene(
         new BoundingBox(insets.getLeft(), insets.getTop(), width, height));
   }
 
@@ -1630,6 +1710,7 @@ public final class FTextSelection {
       autoScrollTimer.stop();
     }
     autoScrollLastNanos = 0;
+    scrollChain = List.of();
   }
 
   /**
@@ -1642,43 +1723,86 @@ public final class FTextSelection {
     if (!dragging || anchor < 0 || focus < 0 || root.getScene() == null) {
       return false;
     }
+    syncRunsIfStructureChanged();
     if (!stepAutoScroll(seconds)) {
       return false;
     }
-    syncRunsIfStructureChanged();
+    // 滚动把文字挪了位置：包围盒、裁剪判断与命中都得按新坐标重算，否则焦点还停在滚动前的字上。
+    collectRuns();
+    remapAnchor();
+    if (anchor < 0 || focus < 0) {
+      return false;
+    }
     updateFocusFromPointer();
     return true;
   }
 
   /**
-   * 按指针越界距离滚动滚动容器。
+   * 按指针越界距离滚动链条上的滚动容器（内层优先，两轴独立）。
+   *
+   * <p>每一帧、每个轴只让**一层**滚动：内层还能滚就由它吃掉，滚到头才把下一帧的机会交给外层。
+   * 否则内层与外层同时滚，内容会「跳两倍」。</p>
    *
    * @param seconds 时间步长（秒）
-   * @return true 表示 vvalue 实际变了
+   * @return true 表示至少有一个容器实际滚动了
    */
   private boolean stepAutoScroll(double seconds) {
-    Bounds view = viewportSceneBounds();
-    if (view == null) {
+    boolean movedX = false;
+    boolean movedY = false;
+    for (ScrollPane pane : scrollChain) {
+      Bounds view = viewportSceneBounds(pane);
+      if (view == null) {
+        continue;
+      }
+      if (!movedX && scrollAxis(pane, true, view, pointerSceneX, seconds)) {
+        movedX = true;
+      }
+      if (!movedY && scrollAxis(pane, false, view, pointerSceneY, seconds)) {
+        movedY = true;
+      }
+      if (movedX && movedY) {
+        break;
+      }
+    }
+    return movedX || movedY;
+  }
+
+  /**
+   * 让一层容器在某个轴上滚一帧。
+   *
+   * @param pane       容器
+   * @param horizontal true 表示横向（hvalue），false 表示纵向（vvalue）
+   * @param view       该容器视口的场景矩形
+   * @param pointer    指针在该轴上的场景坐标
+   * @param seconds    时间步长（秒）
+   * @return true 表示这一个轴真的滚动了（没滚到说明到头了，交给链条下一层）
+   */
+  private boolean scrollAxis(ScrollPane pane, boolean horizontal, Bounds view, double pointer,
+      double seconds) {
+    double overshoot = horizontal
+        ? horizontalOvershoot(pointer, view.getMinX(), view.getMaxX())
+        : verticalOvershoot(pointer, view.getMinY(), view.getMaxY());
+    if (overshoot == 0) {
       return false;
     }
-    double overshoot = verticalOvershoot(pointerSceneY, view.getMinY(), view.getMaxY());
+    double scrollable = scrollableExtent(pane, horizontal);
+    if (scrollable <= 1) {
+      return false;
+    }
     double pixels = autoScrollPixels(overshoot, seconds);
     if (pixels == 0) {
       return false;
     }
-    double viewport = autoScrollPane.getViewportBounds().getHeight();
-    double content = autoScrollPane.getContent() == null ? 0
-        : autoScrollPane.getContent().getBoundsInLocal().getHeight();
-    double scrollable = content - viewport;
-    if (scrollable <= 1) {
-      return false;
-    }
-    double current = autoScrollPane.getVvalue();
+    double current = horizontal ? pane.getHvalue() : pane.getVvalue();
     double next = Math.max(0, Math.min(1, current + pixels / scrollable));
     if (Math.abs(next - current) < 1e-9) {
       return false;
     }
-    autoScrollPane.setVvalue(next);
+    if (horizontal) {
+      pane.setHvalue(next);
+    } else {
+      pane.setVvalue(next);
+    }
     return true;
   }
 
@@ -1689,6 +1813,24 @@ public final class FTextSelection {
       focus = hit.run().start + hit.index();
     }
     drawSelection();
+  }
+
+  /**
+   * 指针横向越界距离：在视口内为 0，向左为负、向右为正。
+   *
+   * @param pointerX 指针场景 x
+   * @param left     视口左沿场景 x
+   * @param right    视口右沿场景 x
+   * @return 有符号越界距离
+   */
+  static double horizontalOvershoot(double pointerX, double left, double right) {
+    if (pointerX < left) {
+      return pointerX - left;
+    }
+    if (pointerX > right) {
+      return pointerX - right;
+    }
+    return 0;
   }
 
   /**

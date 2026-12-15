@@ -48,7 +48,8 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.73）：**fableui 121 + app 793
+- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.74）：**fableui 124 + app 793
+  （合计 917 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.73）：**fableui 121 + app 793
   （合计 914 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.71 / §2.72）：**fableui 121 + app 790
   （合计 911 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.69）：**fableui 121 + app 783
   （合计 904 项）/ 0 失败 / 0 错误 / 6 跳过**。2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
@@ -99,6 +100,30 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.74 工具行详情可纵向翻页 + 拖选自动滚动改成多层双轴接力（2026-12-15）
+
+- **背景**：用户报「agent 活动 detail 视图，鼠标选中的时候，无法上滑（翻页），也无法向左右移动选择」。
+- **根因（两条，均以 JavaFX 27 源码取证，详见 HB-108）**：详情用 `horizontalOnly()` + `maxHeight 140`，
+  纵向条被置为 `NEVER`；`ScrollPaneSkin.layoutChildren()` 无条件跑 `updateVerticalSB()`，条不可见时
+  `viewContent.setLayoutY(0)` 把内容按回顶部，而 `viewRect` 的滚动处理器又已 `consume()` 事件——滚轮
+  在详情上转，内层弹回、外层收不到，等于谁都不动，140px 以下的内容不可达。选区侧 `FTextSelection`
+  只有一个 `autoScrollPane`，只算纵向：横向没有 `hvalue` 推进，也不认文字下面的内层滚动容器。
+- **改动**：
+  - `FStatusRow.detail(String)`：`horizontalOnly()` → `bothDirections()`，新增常量
+    `DETAIL_MAX_HEIGHT = 240`（原 140）。纵向条按需出现后，JDK 只在真正滚动时 consume，到边界的
+    事件自动冒泡给会话列，嵌套透传不需要手写转发。
+  - `FTextSelection`：新增 `scrollChain` / `scrollChainFor(run)`（命中文本向上收集所有 `ScrollPane`，
+    内层在前、`autoScroll()` 的会话列兜底）；`viewportSceneBounds` 改为按容器取；新增
+    `horizontalOvershoot`、`scrollableExtent`、`canScroll`、`scrollAxis`、`hasScrollDemand`；
+    `stepAutoScroll()` 改成**每帧每轴只让一层滚**（内层有量就由它吃，到头才接力外层）；
+    `tickAutoScroll()` 滚动后先 `collectRuns()` + `remapAnchor()` 再 `updateFocusFromPointer()`。
+- **测试**：`FTextSelectionAutoScrollTest` 6 → 8（新增横向内层、纵向内层优先 + 接力外层两项）；
+  新增 `FStatusRowDetailTest`（纵向条不是 `NEVER`、高度 240、内容高于视口、滚到底后重新布局仍不被按回顶部）。
+  全量 `mvn -o test`：**fableui 124 + app 793（合计 917 项）/ 0 失败 / 0 错误 / 6 跳过**。
+- **文档**：`docs/UI_DESIGN.md` 拖选自动滚动段（补「嵌套滚动区改逐层接力」）、`docs/HARD-BUGS.md` 新增 HB-108。
+- **未做（需真机手感验收）**：真实窗口里 40 行输出的连续滚轮翻页、拖选跨左右边界跟手；`240` 这个上限
+  是否够用仍取决于用户实际输出长度，可在验收后再调。
 
 ### 2.73 会话索引上限 200 → 1000，溢出优先淘汰归档会话并清快照（2026-12-15）
 

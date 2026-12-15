@@ -1,5 +1,21 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-108 工具行详情「滚不动」+ 选区只能上下不能左右：纵向条被 NEVER 掉、自动滚动只认一层一轴
+
+- **类型**：JavaFX `ScrollPaneSkin` 的滚动条策略副作用、嵌套滚动、拖选自动滚动的适用面。
+- **现象**：用户报「agent 活动 detail 视图，鼠标选中的时候，无法上滑（翻页），也无法向左右移动选择」。
+- **排查（读 JavaFX 27 源码，`javafx-controls-27.0.1-sources`）**：
+  1. 详情是 `FScrollPane.of(host).horizontalOnly().fitToWidth(false)` + `setMaxHeight(140)`，而 `horizontalOnly()` 把 `vbarPolicy` 设成 `NEVER`；详情文本是多行（`String.join("\n", detailLines())`），高度远超 140。
+  2. `ScrollPaneSkin.layoutChildren()` **无条件**调用 `updateVerticalSB()`，纵向条不可见时走 `else` 分支执行 `viewContent.setLayoutY(0)`——每次布局脉冲都把内容按回顶部。
+  3. `viewRect` 的 `ScrollEvent.SCROLL` 处理器只看 `vsb.getVisibleAmount() < vsb.getMax()`（内容比视口高就成立）就 `vsb.setValue(...)` + `event.consume()`——它认为自己滚了，事件不再冒泡给会话列。
+  4. 合起来：滚轮在详情上转，内层内容闪一下被按回原位，外层会话列又收不到事件，屏幕上什么都不动；140px 以下的输出永远看不见。
+  5. 横向：`FTextSelection` 的 `autoScrollPane` 是**单个**容器（会话列），`updateAutoScroll()` / `stepAutoScroll()` 只比 `pointerSceneY` 与外层视口上下沿、只改 `vvalue`。指针移到详情左右边缘时既没有 `hvalue` 推进，也不认嵌套在文字下的内层容器，选区只能停在可见边缘。
+- **解法**：
+  - `FStatusRow.detail(String)` 改 `bothDirections()`，高度上限提到 `DETAIL_MAX_HEIGHT = 240`。纵向条一旦按需可见，`ScrollPaneSkin` 只在「确实滚动了」时 consume，到顶 / 到底的事件自动冒泡给会话列——嵌套边界透传不需要手写转发。
+  - `FTextSelection` 改为「多层接力 + 双轴」：`scrollChainFor(run)` 从命中文本向上收集所有 `ScrollPane`（内层在前，`autoScroll()` 传的会话列兜底）；`scrollAxis()` 每层每轴按各自 `getViewportBounds()` 的 scene 矩形算越界并推进 `hvalue` / `vvalue`；`stepAutoScroll()` **每帧每轴只让一层滚**（内层还有余量就由它吃，到头才轮到外层），否则内外同时滚会让内容跳两倍；`hasScrollDemand()` 要求「某层该方向越界且未到端」，避免指针停着时空转节拍；`tickAutoScroll()` 滚动后先 `collectRuns()` + `remapAnchor()` 再 `updateFocusFromPointer()`，否则命中的还是滚动前的坐标。
+- **验证**：`FTextSelectionAutoScrollTest` 6 → 8 项（新增「拖过内层右边缘滚 `hvalue` 且选区继续延伸」「指针同时越出内外两层时先滚内层、内层到底才接力外层」；后者在改前必红，因为旧实现只会滚外层且不滚内层）；新增 `FStatusRowDetailTest`（30 行输出：纵向条不能是 `NEVER`、高度封顶 240、内容高于视口、`setVvalue(1)` + 重新布局后内容仍上移而不是被按回顶部）。全量 `mvn -o test`：**fableui 124 + app 793（合计 917）/ 0 失败 / 0 错误 / 6 跳过**。
+- **教训**：① `ScrollBarPolicy.NEVER` 不只是「不显示条」，它会连带把该轴的滚动能力废掉（内容被按回原位），要「能滚但不要条」不能靠这个策略；② 凡是「嵌套滚动 + 拖选自动滚动」的功能，自动滚动目标必须是**链条**而非单个容器，且必须规定同一轴上一帧只能有一层动，否则就是双倍位移；③ 命中 / 裁剪判断依赖缓存的包围盒，滚动后不重算就会把焦点定位到滚动前的位置——这类「看起来滚了但选区不跟」多半是这个原因。
+
 ## HB-107 滚动时文字 / 图形带「黑影」：布局阶段新建的行当帧还没套 CSS
 
 - **类型**：JavaFX 脉冲顺序（CSS → 布局 → 渲染）、虚拟列表行回收、样式表解析时机。

@@ -98,6 +98,9 @@ public class FStatusRow extends VBox {
   /** 左侧图标槽（调用方可选给图标）。 */
   private final StackPane iconSlot = new StackPane();
 
+  /** 详情容器的默认高度上限（像素）：超出后详情自己纵向滚动，不再把内容裁掉。 */
+  public static final double DETAIL_MAX_HEIGHT = 240;
+
   /** 详情容器。 */
   private final VBox detail = new VBox(6);
 
@@ -383,7 +386,12 @@ public class FStatusRow extends VBox {
   }
 
   /**
-   * 设置详情文本（等宽、可横向滚动）。
+   * 设置详情文本（等宽，横向、纵向都可滚动）。
+   *
+   * <p>详情常常是几十行命令输出：高度封顶在 {@value #DETAIL_MAX_HEIGHT} 像素，超出的部分靠纵向滚动条
+   * 翻页。**不能**只给横向条（{@code horizontalOnly()}）：纵向条被策略置为 {@code NEVER} 时，
+   * JavaFX 的 {@code ScrollPaneSkin} 会在每次布局把内容按回顶部（{@code viewContent.setLayoutY(0)}），
+   * 滚轮滚了又被拉回，而事件已经被它消费，外层会话列也收不到——表现就是「详情滚不动」。</p>
    *
    * @param text 文本
    * @return this
@@ -399,8 +407,8 @@ public class FStatusRow extends VBox {
     host.getStyleClass().add("f-status-detail-content");
     host.setAlignment(Pos.TOP_LEFT);
     host.setMaxWidth(Region.USE_PREF_SIZE);
-    FScrollPane scroll = FScrollPane.of(host).horizontalOnly().fitToWidth(false);
-    scroll.setMaxHeight(140);
+    FScrollPane scroll = FScrollPane.of(host).bothDirections().fitToWidth(false);
+    scroll.setMaxHeight(DETAIL_MAX_HEIGHT);
     return detail(scroll);
   }
 

@@ -5,11 +5,13 @@ import javafx.event.EventType;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
@@ -86,6 +88,69 @@ class FTextSelectionAutoScrollTest {
         }
     }
 
+    /** 外层会话列 + 内层「工具详情」式滚动块（内容宽高都可能超出各自的视口）。 */
+    private static final class Nested {
+
+        final VBox outerContent;
+        final ScrollPane outer;
+        final Label innerLabel;
+        final ScrollPane inner;
+        final FTextSelection selection;
+
+        /**
+         * 构造。
+         *
+         * @param innerText   内层文字（用 \n 造多行、用长串造横向溢出）
+         * @param outerRows   外层行数（够多才能让外层纵向可滚）
+         * @param innerIndex  内层块插在外层的第几行
+         * @param innerHeight 内层滚动块高度
+         */
+        Nested(String innerText, int outerRows, int innerIndex, double innerHeight) {
+            outerContent = new VBox(4);
+            for (int index = 0; index < outerRows; index++) {
+                outerContent.getChildren().add(new Label("row " + index));
+            }
+            innerLabel = new Label(innerText);
+            innerLabel.setWrapText(false);
+            innerLabel.setMaxWidth(Region.USE_PREF_SIZE);
+            StackPane host = new StackPane(innerLabel);
+            host.setAlignment(Pos.TOP_LEFT);
+            host.setMaxWidth(Region.USE_PREF_SIZE);
+            inner = new ScrollPane(host);
+            inner.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+            inner.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+            inner.setFitToWidth(false);
+            inner.setMinHeight(innerHeight);
+            inner.setPrefHeight(innerHeight);
+            inner.setMaxHeight(innerHeight);
+            outerContent.getChildren().add(innerIndex, inner);
+            outer = new ScrollPane(outerContent);
+            outer.setFitToWidth(true);
+            StackPane root = new StackPane(outer);
+            FxTestHarness.scene(root, 320, 200);
+            selection = FTextSelection.install(outerContent).autoScroll(outer);
+            root.applyCss();
+            root.layout();
+        }
+
+        /** 某个滚动容器视口的场景矩形。 */
+        private static Bounds viewportOf(ScrollPane pane) {
+            var insets = pane.getInsets();
+            return pane.localToScene(new BoundingBox(insets.getLeft(), insets.getTop(),
+                pane.getViewportBounds().getWidth(), pane.getViewportBounds().getHeight()));
+        }
+
+        /** 内层视口的场景矩形。 */
+        Bounds innerViewport() {
+            return viewportOf(inner);
+        }
+
+        /** 外层视口的场景矩形。 */
+        Bounds outerViewport() {
+            return viewportOf(outer);
+        }
+    }
+
     /** 指针在视口内时返回 0，向上为负、向下为正。 */
     @Test
     void overshootIsZeroInsideAndSignedOutside() {
@@ -154,6 +219,79 @@ class FTextSelectionAutoScrollTest {
             assertFalse(fixture.selection.tickAutoScroll(0.05),
                 "视口内不应滚动");
             assertEquals(0, fixture.pane.getVvalue(), 1e-9);
+        });
+    }
+
+    /** 拖到内层滚动块右边缘外时，滚动的是内层（横向），选区跟着延伸到新滚出的字。 */
+    @Test
+    void dragPastNestedPaneRightEdgeScrollsItHorizontally() throws Exception {
+        FxTestHarness.run(() -> {
+            Nested nested = new Nested("0123456789".repeat(60), 5, 2, 60);
+            Point2D start = nested.innerLabel.localToScene(1, 2);
+            nested.outerContent.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            Bounds inner = nested.innerViewport();
+            nested.outerContent.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED,
+                inner.getMaxX() + 40, inner.getMinY() + 6));
+
+            assertTrue(nested.selection.isDragging(), "越过阈值后应进入拖选");
+            double before = nested.inner.getHvalue();
+            assertTrue(nested.selection.tickAutoScroll(0.05),
+                "指针越过内层右边缘时这一帧必须滚动");
+            assertTrue(nested.inner.getHvalue() > before,
+                "hvalue 应向右增加：" + before + " -> " + nested.inner.getHvalue());
+            assertEquals(0, nested.outer.getVvalue(), 1e-9, "外层的纵向位置不能被动过");
+
+            int firstLength = nested.selection.selectedText().length();
+            for (int frame = 0; frame < 8; frame++) {
+                nested.selection.tickAutoScroll(0.05);
+            }
+            assertTrue(nested.selection.selectedText().length() > firstLength,
+                "横向滚动后选区终点应继续延伸");
+            assertTrue(nested.selection.selectedText().startsWith("0123"),
+                "起点不能丢：" + nested.selection.selectedText());
+
+            nested.outerContent.fireEvent(mouse(MouseEvent.MOUSE_RELEASED,
+                inner.getMaxX() + 40, inner.getMinY() + 6));
+            assertFalse(nested.selection.isDragging());
+        });
+    }
+
+    /** 指针同时越出内外两层视口时，先滚内层；内层到底才接力外层。 */
+    @Test
+    void nestedPaneScrollsFirstThenHandsOverToOuter() throws Exception {
+        FxTestHarness.run(() -> {
+            StringBuilder text = new StringBuilder();
+            for (int index = 0; index < 30; index++) {
+                text.append("detail line ").append(index).append('\n');
+            }
+            Nested nested = new Nested(text.toString(), 40, 2, 60);
+            Point2D start = nested.innerLabel.localToScene(1, 2);
+            nested.outerContent.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+
+            Bounds outer = nested.outerViewport();
+            double endX = start.getX() + 10;
+            double endY = outer.getMaxY() + 40;
+            nested.outerContent.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, endX, endY));
+            assertTrue(nested.selection.isDragging());
+
+            double innerBefore = nested.inner.getVvalue();
+            double outerBefore = nested.outer.getVvalue();
+            assertTrue(nested.selection.tickAutoScroll(0.05), "越界后这一帧必须滚动");
+            assertTrue(nested.inner.getVvalue() > innerBefore,
+                "内层还有余量时应当由内层滚");
+            assertEquals(outerBefore, nested.outer.getVvalue(), 1e-9,
+                "内层能滚时外层不能同时滚（否则内容会跳两倍）");
+
+            for (int frame = 0; frame < 200 && nested.inner.getVvalue() < 1 - 1e-6; frame++) {
+                nested.selection.tickAutoScroll(0.05);
+            }
+            assertEquals(1, nested.inner.getVvalue(), 1e-6, "内层应能滚到底");
+
+            assertTrue(nested.selection.tickAutoScroll(0.05), "内层到底后这一帧仍应滚动");
+            assertTrue(nested.outer.getVvalue() > outerBefore,
+                "内层到底后应接力外层：" + outerBefore + " -> " + nested.outer.getVvalue());
+
+            nested.outerContent.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, endX, endY));
         });
     }
 
