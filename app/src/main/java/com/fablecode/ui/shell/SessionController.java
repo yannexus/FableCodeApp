@@ -1197,6 +1197,7 @@ final class SessionController {
             case AcpSessionService.Event.Started started -> {
                 pane.setImageAttachmentsSupported(service.supportsImagePrompt());
                 pane.setFileAttachmentsSupported(service.supportsFileReferences());
+                pane.setFileAttachmentsCwdOnly(service.requiresCwdOnlyFileReferences());
                 // 恢复会话以记录里的 Agent 为准：客户端可能已预加载，Started 带的是默认 Agent，
                 // 让它覆盖芯片会把列表行与 sessions.json 一起改成 codex。用户主动改 Agent / 发新
                 // 提示词时清空 restoredAgentName，之后的 Started 照常更新。
@@ -1223,6 +1224,7 @@ final class SessionController {
             case AcpSessionService.Event.Models models -> {
                 pane.setImageAttachmentsSupported(service.supportsImagePrompt());
                 pane.setFileAttachmentsSupported(service.supportsFileReferences());
+                pane.setFileAttachmentsCwdOnly(service.requiresCwdOnlyFileReferences());
                 pane.setModelOptions(models.models(), models.current());
                 pane.setThoughtLevels(models.thoughtLevels(), models.currentThoughtLevel());
                 pane.setSessionModes(models.modes(), models.currentMode());

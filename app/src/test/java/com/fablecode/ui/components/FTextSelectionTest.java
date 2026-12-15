@@ -538,8 +538,8 @@ class FTextSelectionTest {
             root.applyCss();
             root.layout();
 
-            Label label = (Label) code.lookup(".f-code-text");
-            Text text = (Text) label.lookup(".text");
+            TextFlow codeFlow = (TextFlow) code.lookup(".f-code-text");
+            Text text = (Text) codeFlow.getChildren().getFirst();
             Point2D start = text.localToScene(1, 2);
             Point2D end = text.localToScene(text.getLayoutBounds().getWidth() - 1, 2);
             root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
@@ -991,8 +991,8 @@ class FTextSelectionTest {
             content.applyCss();
             content.layout();
 
-            Label codeLabel = (Label) code.lookup(".f-code-text");
-            Text codeText = (Text) codeLabel.lookup(".text");
+            TextFlow codeFlow = (TextFlow) code.lookup(".f-code-text");
+            Text codeText = (Text) codeFlow.getChildren().getFirst();
             dragWithin(content, codeText, codeText.getLayoutBounds().getWidth() - 1, 2);
             assertTrue(selection.selectedText().contains("code line one"),
                 "code block inside scroll must stay selectable: " + selection.selectedText());

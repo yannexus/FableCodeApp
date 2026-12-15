@@ -43,24 +43,26 @@ public record AcpInitializeResult(
     /**
      * Agent 是否吃 {@code resource_link} 文件引用。
      *
-     * <p>ACP 把 {@code resource_link} 算 baseline，所以正常实现都能收；但 doubao 2.40.x 的
-     * ACP 适配层加了两道本地限制：{@code file:} URI 必须落在会话工作区内（否则
-     * {@code -32602 File resource must be inside the session working directory.}），并且内容要
-     * 由客户端 {@code fs/read_text_file} 代读（本客户端未实现，于是
-     * {@code File references on this host require client fs/read_text_file support.}）。
-     * 两条叠加的结果是「任何文件都发不出去」，与其让用户发完吃错，不如在添加附件时就说明。</p>
-     *
-     * <p>这是 UI 层的可解释性降级，不是协议能力探测：真要有客户端代读能力（见 §2.65 未做的 B 方案），
-     * 这里要改成读 {@code fs.readTextFile} 是否声明。</p>
+     * <p>ACP 把 {@code resource_link} 算 baseline，正常实现都能收。doubao 2.40.x 的 ACP 适配层
+     * 另加两道本地限制：{@code file:} URI 必须落在会话工作区内，内容要由客户端
+     * {@code fs/read_text_file} 代读。第二项本客户端已实现（{@link AcpFileReader}：只读、限会话
+     * 工作目录、限 4 MB、拒绝二进制），所以文件引用整体可用；第一项由
+     * {@link #requiresCwdOnlyFileReferences()} 交给界面在添加附件时拦截。</p>
      *
      * @return true 表示可以把文件作为 {@code resource_link} 发送
      */
     public boolean supportsFileReferences() {
-        return !requiresLocalFileLimits();
+        return true;
     }
 
-    /** 已知对本机文件有额外限制的 Agent 实现。 */
-    private boolean requiresLocalFileLimits() {
+    /**
+     * 当前 Agent 是否要求文件引用落在会话工作目录内（doubao）。
+     *
+     * <p>为 true 时，界面在添加附件阶段拒绝工作区外的文件，避免整轮请求被一条越界引用拖垮。</p>
+     *
+     * @return 只接受工作目录内文件时为 {@code true}
+     */
+    public boolean requiresCwdOnlyFileReferences() {
         String name = agentInfo == null ? "" : agentInfo.name();
         return "doubao".equalsIgnoreCase(name);
     }

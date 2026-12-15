@@ -157,6 +157,9 @@ public final class SessionPane extends VBox {
   /** 当前 Agent 是否接受 {@code resource_link} 文件引用（默认 true，握手后按 Agent 收紧）。 */
   private boolean fileAttachmentsSupported = true;
 
+  /** 当前 Agent 是否只接受会话工作目录内的文件（doubao）；为 true 时工作区外文件在添加阶段就拒绝。 */
+  private boolean fileAttachmentsCwdOnly;
+
   /** 图片接收失败回调（参数是 i18n key）。 */
   private Consumer<String> onImageError = key -> {
   };
@@ -1353,7 +1356,7 @@ public final class SessionPane extends VBox {
       return;
     }
 
-    FileAttachments.Result collected = FileAttachments.collect(filePaths, workspaceRoot(),
+    FileAttachments.Result collected = FileAttachments.collect(filterCwdOnlyFiles(filePaths), workspaceRoot(),
         new ArrayList<>(pendingFiles), FileAttachment.MAX_FILES);
     int overflow = collected.overflow();
     pendingFiles.addAll(collected.accepted());
@@ -1373,6 +1376,38 @@ public final class SessionPane extends VBox {
     }
     refreshAttachmentStrip();
     updateComposer();
+  }
+
+  /**
+   * doubao 只接受会话工作目录内的文件引用：越界文件在添加阶段就挡掉并说明，
+   * 不让用户挂上去、发出去再吃 {@code -32602}。
+   *
+   * @param paths 候选文件
+   * @return 允许添加的文件
+   */
+  private List<Path> filterCwdOnlyFiles(List<Path> paths) {
+    if (!fileAttachmentsCwdOnly || paths.isEmpty()) {
+      return paths;
+    }
+    Path root = workspaceRoot();
+    if (root == null) {
+      return paths;
+    }
+    Path normalizedRoot = root.toAbsolutePath().normalize();
+    List<Path> allowed = new ArrayList<>();
+    List<String> outside = new ArrayList<>();
+    for (Path path : paths) {
+      if (path.startsWith(normalizedRoot)) {
+        allowed.add(path);
+      } else {
+        outside.add(fileName(path));
+      }
+    }
+    if (!outside.isEmpty()) {
+      onAttachmentError.accept(I18nKeys.UI_FILE_CWD_ONLY,
+          new Object[] {String.join(", ", outside)});
+    }
+    return allowed;
   }
 
   /** 打开系统文件选择器，多选并加入附件。 */
@@ -2645,6 +2680,15 @@ public final class SessionPane extends VBox {
     fileAttachmentsSupported = supported;
     updateAttachmentAffordance();
     updateComposer();
+  }
+
+  /**
+   * 当前 Agent 是否只接受会话工作目录内的文件引用（doubao）。
+   *
+   * @param cwdOnly 只接受工作目录内文件为 {@code true}
+   */
+  public void setFileAttachmentsCwdOnly(boolean cwdOnly) {
+    fileAttachmentsCwdOnly = cwdOnly;
   }
 
   /** 文件附件入口的可用态：按钮禁用 / tooltip 与拖拽层文案随能力切换。 */

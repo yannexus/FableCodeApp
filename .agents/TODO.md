@@ -22,6 +22,21 @@
 - [ ] （可选，已被否决过一轮）EXTENDED 下 `opacity=0` → 首帧后显形是否真能消白：需要一次可信采样
   （窗口矩形内、且桌面底色不能是白的），未做。
 
+## 2026-12-15 — 会话整理 / 客户端代读 / 代码块着色
+
+- [x] 会话整理：`SessionRecord` 加 `customTitle` / `archived`（七参构造兼容旧调用），`SessionIndex` 加 `rename` / `setArchived` / `delete`；`touched()` 不再覆盖手工标题；重命名不顶列表顺序。
+- [x] 列表 UI：会话行右键菜单四到五项（Copy path / Rename / Archive|Unarchive / Delete），复用 `FPopover`；归档行收进底部 `Archived · N` 分组，默认折叠、点分组头展开，行文字压暗。
+- [x] 删除闭环：确认框（DANGER + 垃圾桶图标）→ 先关页签（关闭会回写快照）→ 后台删索引与快照 → 重建列表；不动附件（内容寻址、可能共用）。
+- [x] 文案 11 条（中英同步）+ `LucideIcon.ARCHIVE`；测试 `SessionIndexTest` +5、`SessionTranscriptStoreTest` +1、`SessionContextMenuTest` 重写 3 项。
+- [x] 客户端 `fs/read_text_file`：`AcpFileReader`（只读、`toRealPath` 后限会话 cwd、4 MB、拒二进制、支持 line/limit），`AcpClient` 声明 `fs.readTextFile=true`、按 `session/new|load` 登记 cwd、专用线程执行；越界 / 非法统一 `-32602`。
+- [x] 附件联动：doubao 不再整体禁用文件引用，改为 `requiresCwdOnlyFileReferences()`，工作区外文件在 `addPaths` 阶段就拒绝并说明（`ui.file.cwd_only`）。
+- [x] 测试：`AcpFileReaderTest` 8、`AcpFileReadFlowTest` 4（含 initialize 能力断言），`AcpInitializeResultTest` 改为「可发文件 + 限工作目录」。
+- [x] 代码块着色：`SyntaxHighlighter`（注释 / 字符串 / 关键字 / 数字，按围栏语言档，未知语言不猜注释），`FCodeBlock` 正文改 `TextFlow`，短块同步、>8 KB 走 120ms 节流；颜色取 `-fx-fableui-syntax-*`。
+- [x] 测试：`SyntaxHighlighterTest` 7、`FCodeBlockTest` 3，`FTextSelectionTest` 两处取正文节点改为 `TextFlow` 首个子节点后仍全绿。
+- [x] 全量 `mvn -o test`：**fableui 121 + app 783（合计 904）/ 0 失败 / 0 错误 / 6 跳过**；离屏 `standard` 场景核对代码块着色。
+- [ ] 真机验收：右键菜单在真实会话列表上的位置与键盘可达、归档分组展开后的滚动、重命名后下一轮不被提示词覆盖、删除运行中会话时的页签关闭。
+- [ ] 真机验收：doubao 会话里发工作区内文件能读、工作区外文件在添加阶段被拦；OpenCode 不受影响。
+
 ## 2026-12-14 — 附件能力按 Agent 收紧（doubao 提前说明）
 
 - [x] 探针复现：`doubao --acp` 的 `promptCapabilities` 为空（图片 `-32602 Unsupported prompt content: image`）；`file:` URI 必须落在会话 cwd 内；附件内容要客户端 `fs/read_text_file` 代读（未实现 → `-32602 File references on this host require client fs/read_text_file support.`）。
@@ -29,8 +44,7 @@
 - [x] `SessionPane`：回形针禁用 + 原因 tooltip、拖拽层改说明且不接收 COPY、`addPaths` 整批拒绝并提示；图片与文件都不可用时不再降级成文件引用。
 - [x] 兜底：`promptFailureKey` 把三种附件 `-32602` 措辞映射成可读摘要，原文留在 native detail。
 - [x] 文案 5 条（中英同步）；测试 `AcpInitializeResultTest` 3 + `SessionPaneAttachmentSupportTest` 1；全量 fableui 121 + app 752 = 873 / 0 失败 / 5 跳过；`check-i18n` 通过。
-- [ ] 真机验收：doubao 会话里回形针确实置灰、tooltip 文案完整、拖文件进去只出提示不挂 chip。
-- [ ] 备选（未做）：B 方案客户端 `fs/read_text_file`（只对 doubao 声明）、工作区外文件内联、图片替代通道。
+- [ ] 真机验收：doubao 会话里回形针不再置灰；工作区外文件由 `ui.file.cwd_only` 拦在添加阶段（2026-12-15 起文件引用已放开，见上节）。
 
 ## 2026-12-14 — Git 提交图布局放宽（行留白 + 时间列独立 + 头部去重）
 

@@ -157,6 +157,78 @@ public final class SessionIndex {
     }
 
     /**
+     * 用户重命名：标题落盘为手工标题，之后的回合不再覆盖。
+     *
+     * @param id    会话 id
+     * @param title 新标题；空白时返回 {@code null} 且不写盘
+     * @return 更新后的记录；会话不在索引中时为 {@code null}
+     */
+    public SessionRecord rename(String id, String title) {
+        if (id == null || id.isBlank() || title == null || title.isBlank()) {
+            return null;
+        }
+        String key = id.trim();
+        List<SessionRecord> records = new ArrayList<>(load());
+        for (int i = 0; i < records.size(); i++) {
+            SessionRecord record = records.get(i);
+            if (record.id().equals(key)) {
+                SessionRecord next = record.renamed(title);
+                records.set(i, next);
+                save(records);
+                return next;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 归档 / 取消归档。
+     *
+     * @param id       会话 id
+     * @param archived true 表示归档
+     * @return 更新后的记录；会话不在索引中时为 {@code null}
+     */
+    public SessionRecord setArchived(String id, boolean archived) {
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        String key = id.trim();
+        List<SessionRecord> records = new ArrayList<>(load());
+        for (int i = 0; i < records.size(); i++) {
+            SessionRecord record = records.get(i);
+            if (record.id().equals(key)) {
+                SessionRecord next = record.withArchived(archived);
+                if (next == record) {
+                    return record;
+                }
+                records.set(i, next);
+                save(records);
+                return next;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从索引里删除一条会话记录（会话正文由 {@link SessionTranscriptStore#delete} 负责）。
+     *
+     * @param id 会话 id
+     * @return true 表示确实删掉了一条
+     */
+    public boolean delete(String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        String key = id.trim();
+        List<SessionRecord> records = new ArrayList<>(load());
+        boolean removed = records.removeIf(record -> record.id().equals(key));
+        if (removed) {
+            save(records);
+        }
+        return removed;
+    }
+
+    /**
      * 覆盖写整份索引（原子替换）。
      *
      * @param records 记录
@@ -201,14 +273,17 @@ public final class SessionIndex {
             String cwd,
             String createdAt,
             String updatedAt,
-            SessionSelection selection) {
+            SessionSelection selection,
+            boolean customTitle,
+            boolean archived) {
 
         /**
          * 记录 → 落盘形态。
          */
         static StoredSession of(SessionRecord record) {
             return new StoredSession(record.id(), record.title(), record.agent(), record.cwd(),
-                    record.createdAt().toString(), record.updatedAt().toString(), record.selection());
+                    record.createdAt().toString(), record.updatedAt().toString(), record.selection(),
+                    record.customTitle(), record.archived());
         }
 
         /**
@@ -216,7 +291,7 @@ public final class SessionIndex {
          */
         SessionRecord toRecord() {
             return new SessionRecord(id, title, agent, cwd, parse(createdAt), parse(updatedAt),
-                    selection == null ? SessionSelection.EMPTY : selection);
+                    selection == null ? SessionSelection.EMPTY : selection, customTitle, archived);
         }
 
         /**

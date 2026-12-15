@@ -241,4 +241,79 @@ class SessionIndexTest {
         assertEquals(1, index.load().size());
         assertEquals("A", index.load().get(0).title());
     }
+
+    /** 重命名落盘，并且后续回合的提示词不再覆盖手工标题。 */
+    @Test
+    void renameLocksTitleAgainstPromptTitles() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant first = Instant.parse("2026-11-10T01:00:00Z");
+        index.record("s1", "First prompt", "OpenCode", "/work", first);
+        Instant second = Instant.parse("2026-11-10T02:00:00Z");
+
+        SessionRecord renamed = index.rename("s1", "  Login refactor  ");
+
+        assertNotNull(renamed);
+        assertEquals("Login refactor", renamed.title());
+        assertTrue(renamed.customTitle());
+        assertEquals(first, renamed.updatedAt(), "重命名不改活动时间");
+
+        index.record("s1", "Second prompt", "OpenCode", "/work", second);
+
+        SessionRecord loaded = index.load().get(0);
+        assertEquals("Login refactor", loaded.title(), "手工标题不能被下一轮提示词覆盖");
+        assertEquals(second, loaded.updatedAt());
+    }
+
+    /** 重命名未知会话返回 null 且不写盘。 */
+    @Test
+    void renameUnknownSessionIsIgnored() {
+        Path file = tempDir.resolve("sessions.json");
+        SessionIndex index = new SessionIndex(new ObjectMapper(), file);
+
+        assertNull(index.rename("missing", "Title"));
+        assertFalse(Files.exists(file));
+    }
+
+    /** 归档标记往返，取消归档后回到主列表。 */
+    @Test
+    void archiveFlagRoundTrips() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        index.record("s1", "Title", "OpenCode", "/work", Instant.parse("2026-11-10T01:00:00Z"));
+
+        SessionRecord archived = index.setArchived("s1", true);
+
+        assertTrue(archived.archived());
+        assertTrue(index.load().get(0).archived());
+        assertEquals("Title", index.load().get(0).title());
+
+        index.setArchived("s1", false);
+
+        assertFalse(index.load().get(0).archived());
+    }
+
+    /** 删除记录：只影响这一条，其余保持原样。 */
+    @Test
+    void deleteRemovesOnlyThatRecord() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        index.record("keep", "Keep", "OpenCode", "/work", Instant.parse("2026-11-10T01:00:00Z"));
+        index.record("drop", "Drop", "OpenCode", "/work", Instant.parse("2026-11-10T02:00:00Z"));
+
+        assertTrue(index.delete("drop"));
+
+        assertEquals(List.of("keep"), index.load().stream().map(SessionRecord::id).toList());
+        assertFalse(index.delete("drop"), "重复删除应返回 false");
+    }
+
+    /** 旧版记录没有 customTitle / archived 字段时按 false 读入。 */
+    @Test
+    void oldFormatWithoutTitleFlagsLoadsAsDefaults() throws Exception {
+        Path file = tempDir.resolve("sessions.json");
+        Files.writeString(file, "[{\"id\":\"s1\",\"title\":\"T\",\"agent\":\"A\",\"cwd\":\"/w\","
+                + "\"createdAt\":\"2026-11-10T01:00:00Z\",\"updatedAt\":\"2026-11-10T02:00:00Z\"}]");
+
+        SessionRecord loaded = new SessionIndex(new ObjectMapper(), file).load().get(0);
+
+        assertFalse(loaded.customTitle());
+        assertFalse(loaded.archived());
+    }
 }

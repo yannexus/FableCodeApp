@@ -397,6 +397,8 @@ public final class I18nKeys {
     public static final String UI_FILE_UNAVAILABLE = "ui.file.unavailable";
     /** 工作区外文件的 tooltip 前缀。 */
     public static final String UI_FILE_OUTSIDE_WORKSPACE = "ui.file.outside_workspace";
+    /** 附件未添加：Agent 只接受会话工作目录内的文件（参数是文件名列表）。 */
+    public static final String UI_FILE_CWD_ONLY = "ui.file.cwd_only";
     /** 拖拽悬停时覆盖层的提示。 */
     public static final String UI_FILE_DROP_HINT = "ui.file.drop_hint";
     /** 附件按钮在正常态下的 tooltip。 */
@@ -1091,6 +1093,28 @@ public final class I18nKeys {
     // ---- 文件页签 ----
     /** 会话列表右键菜单：复制会话快照文件路径。 */
     public static final String UI_SESSION_COPY_SNAPSHOT_PATH = "ui.session.copy_snapshot_path";
+    /** 会话列表右键菜单：重命名。 */
+    public static final String UI_SESSION_RENAME = "ui.session.rename";
+    /** 重命名弹窗标题。 */
+    public static final String UI_SESSION_RENAME_TITLE = "ui.session.rename_title";
+    /** 重命名弹窗说明。 */
+    public static final String UI_SESSION_RENAME_SUBTITLE = "ui.session.rename_subtitle";
+    /** 重命名弹窗确认按钮。 */
+    public static final String UI_SESSION_RENAME_SAVE = "ui.session.rename_save";
+    /** 会话列表右键菜单：归档。 */
+    public static final String UI_SESSION_ARCHIVE = "ui.session.archive";
+    /** 会话列表右键菜单：取消归档。 */
+    public static final String UI_SESSION_UNARCHIVE = "ui.session.unarchive";
+    /** 归档分组标题（{0}＝条数）。 */
+    public static final String UI_SESSION_ARCHIVED = "ui.session.archived";
+    /** 会话列表右键菜单：删除。 */
+    public static final String UI_SESSION_DELETE = "ui.session.delete";
+    /** 删除会话确认框标题。 */
+    public static final String UI_SESSION_DELETE_TITLE = "ui.session.delete_title";
+    /** 删除会话确认框说明（{0}＝会话标题）。 */
+    public static final String UI_SESSION_DELETE_BODY = "ui.session.delete_body";
+    /** 删除会话确认按钮。 */
+    public static final String UI_SESSION_DELETE_ACTION = "ui.session.delete_action";
     /** 文件页签：复制路径。 */
     public static final String UI_FILE_COPY_PATH = "ui.file.copy_path";
     /** 文件页签：已修改徽标。 */

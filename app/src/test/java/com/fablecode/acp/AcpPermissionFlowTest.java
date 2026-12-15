@@ -154,7 +154,8 @@ class AcpPermissionFlowTest {
     void unknownClientMethodGetsMethodNotFound() throws Exception {
         BufferedReader agentReader = start(AcpPermissionHandler.denyAll());
 
-        writeLine("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"fs/read_text_file\",\"params\":{}}");
+        // 用仍未实现的 terminal/create 验证未知方法分支（fs/read_text_file 已支持）。
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"terminal/create\",\"params\":{}}");
         JsonNode response = MAPPER.readTree(readLine(agentReader));
 
         assertEquals(10L, response.path("id").asLong());

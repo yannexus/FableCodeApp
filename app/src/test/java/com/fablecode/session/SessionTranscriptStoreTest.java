@@ -122,6 +122,20 @@ class SessionTranscriptStoreTest {
         assertEquals(List.of(), store.load("ses_corrupt"));
     }
 
+    /** 删除快照：文件消失、再读为空；不存在的会话返回 false。 */
+    @Test
+    void deletesSnapshotFile() {
+        SessionTranscriptStore store = store();
+        store.save("ses_delete", List.of(ChatMessage.user("x", "10:00")));
+        assertTrue(store.exists("ses_delete"));
+
+        assertTrue(store.delete("ses_delete"));
+
+        assertFalse(store.exists("ses_delete"));
+        assertEquals(List.of(), store.load("ses_delete"));
+        assertFalse(store.delete("ses_delete"));
+    }
+
     /** 创建指向临时目录的存储。 */
     private SessionTranscriptStore store() {
         return new SessionTranscriptStore(new ObjectMapper(), directory);

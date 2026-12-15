@@ -236,6 +236,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 恢复历史会话优先读本地快照：`data/sessions/<sha256>.json` 保存用户 / Agent 正文、图片附件引用、文件引用元数据、工具活动、系统提示、错误块与审批结果，写入采用同目录临时文件 + 原子替换；快照缺失或损坏时回退到 ACP 回放。快照的 JSON 解析放在专用后台线程，命中后回到 FX 线程分批渲染历史，同时后台调用 `session/load` 恢复连接；回放事件只用于同步连接状态，不再参与构建显示模型（2026-11-19）。
 - 快照实时性（2026-11-26）：流式正文与未收尾的工具段在流式期间按约 1 秒节流写入同一份快照，不再只在发送 / 回合结束 / 审批变化等离散节点落盘。快照格式不变，仍为整份替换；写线程把排队请求合并为「只写最新一份」，避免长会话序列化堆积。退出时同步 flush（有界等待约 2 秒）后再关闭写线程。进行中的正文按普通（非流式）助手消息落盘，恢复后不显示流式光标；进程被强杀时最多丢失最后约 1 秒增量，而不是整轮内容。
 - 剪贴板图片（2026-11-23）：输入器 `Ctrl/Cmd+V` 检测系统剪贴板位图，图片优先（同时存在的文本不粘贴）；读取优先走 AWT `imageFlavor`（截图工具的 DIB / 位图最可靠），失败再退 JavaFX `Clipboard.getImage()`，避免缩略图发黑。缩放至长边 ≤2048、PNG 优先 / 超 2MB 退 JPEG，单条 ≤4 张。发送时按 ACP v1 构造 `image` ContentBlock，要求 `initialize` 的 `promptCapabilities.image=true`，否则忽略并提示；图片字节只写 `data/attachments/`，日志不记 base64。
+- 客户端代读（2026-12-15）：`initialize` 声明 `clientCapabilities.fs.readTextFile=true`（写文件与终端仍为 false），Agent 发来的 `fs/read_text_file` 由 `AcpFileReader` 处理：路径 `toRealPath` 解符号链接后必须仍在会话工作目录内，限 4 MB、拒二进制，`line` / `limit` 可选；越界与格式问题回 `-32602`，读取在专用单线程执行，不占协议读线程。doubao 因此可以收 `resource_link`，但只接受会话工作目录内的文件——界面在添加附件阶段就拒绝工作区外文件，不等发出去吃错（2026-12-15）。
 - 文件引用（2026-11-23）：输入器回形针按钮、拖拽与剪贴板文件列表统一进入 `FileAttachments.collect`，只做路径级校验（目录拒绝、规范化路径去重、单条 ≤8 个），不读取内容。发送顺序固定 `text` → `image` → `resource_link`；文件块只带 `uri`（`Path.toUri()`）、`name`、可选 `mimeType` / `size` 与工作区相对路径 `title`，属于 ACP baseline，不做能力门控。Agent 未声明 `promptCapabilities.image` 时，图片文件降级为 `resource_link`。会话快照只存文件路径与元数据，恢复时按存在性显示 `File unavailable`，发送前剔除已消失的文件。
 - 无本地快照时使用 `session/load`：先确认 `initialize` 返回的 `agentCapabilities.loadSession`；`params.cwd` 必须与会话创建时一致（不一致时 Agent 返回错误）。Agent 在响应前通过 `session/update` 回放 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`，客户端按普通流事件累积消息模型；回放期间不逐事件创建节点、刷新工具行或排队滚底，`HistoryLoaded` 时按最终模型分批重建消息列并补写本地快照（2026-11-19）。响应返回 `configOptions`，此后用同一 `sessionId` 调 `session/prompt` 续聊。OpenCode 2.2 的 ACP 会话 id 对应其 `session_v2` 表，旧 `session` 表的 id 会报 `session not found`。
 - 回放事件在 FX 线程按 6ms 时间预算排空（不再按固定条数整批处理），单帧内处理不完的留到下一脉冲；工具合并状态按 `toolCallId` 直查所属工具段，展示模型按工具调用缓存，合并后才失效，避免长会话回放时反复做脱敏与路径归一化（2026-11-19）。
@@ -258,6 +259,7 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 ### 6.4.1 会话按工作区归属（2026-12-14）
 
 - **归属键是索引里的 `cwd`**：`data/sessions.json` 仍是一份共享索引，但左栏「Agent sessions」只显示 `cwd` 等于当前工作区的记录（两边都绝对化 + `normalize` 后比较，Windows 上大小写不敏感）。切工作区时重算一次列表，别的项目的会话不出现，也不会被「最近活动」顶上来。
+- **会话整理字段（2026-12-15）**：`SessionRecord` 增加 `customTitle` 与 `archived`。`customTitle=true` 表示用户手工改过标题，之后的回合不再用提示词覆盖（`touched()` 跳过标题），重命名也不改 `updatedAt`；`archived=true` 只影响左栏可见性——记录与快照都保留，归档会话仍可打开、改名、取消归档或删除。删除会话是本地动作：先关页签（关闭回写一次快照），再删索引记录与 `data/sessions/<sha256>.json`，不动 Agent 侧会话，也不删 `data/attachments/`（内容寻址、可能被其它会话共用）。
 - **没有打开工作区时**只显示 `cwd` 为空的旧记录——它们本来就无处归属，正好在这个状态下补一次目录。任何工作区打开时，空 `cwd` 的记录都不混进该项目的列表。
 - **旧记录补目录只补一次**：`SessionIndex.record` 对已有记录只在 `cwd` 为空时采用本次的目录（`SessionRecord.adoptCwd`）；已经有目录的记录不会被后来的工作区覆盖，所以切工作区继续对话不会把会话搬到新项目里。
 - **筛选在读盘线程完成**：捕获调用那一刻的工作区根，把过滤放进后台读盘里做，避免「读盘时在 A、结果应用时已经在 B」的串味；连续刷新仍只应用最后一次结果。

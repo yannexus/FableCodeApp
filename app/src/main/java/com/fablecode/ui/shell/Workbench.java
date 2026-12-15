@@ -1892,6 +1892,9 @@ public final class Workbench extends StackPane {
         FileActions.copy(path.toString());
       }
     });
+    sessionsView.setOnRename(this::renameSession);
+    sessionsView.setOnDelete(this::requestDeleteSession);
+    sessionsView.setOnArchivedChanged(this::setSessionArchived);
     sessionsView.setOnOpen(session -> {
       // 双击本身就是一次校对：行节点里可能缓存着上一次恢复期的 Connecting，
       // 先按当前页签真源落状态；没有页签则立即回落 Ready，不能被旧快照带进新页签。
@@ -2122,7 +2125,7 @@ public final class Workbench extends StackPane {
       openWorkspaceButton = null;
       treeFoldButton = null;
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
-      leftPanel.setContent(sessionsView.count() == 0 ? SessionsPanelView.emptyState() : sessionsView);
+      leftPanel.setContent(sessionsView.hasSessions() ? sessionsView : SessionsPanelView.emptyState());
       leftPanel.tools().getChildren().clear();
       leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.PLUS,
           I18n.get(I18nKeys.UI_PANEL_NEW_SESSION), this::newSession));
@@ -3246,7 +3249,10 @@ public final class Workbench extends StackPane {
           sessionRecords.put(result.id(), result);
         }
         refreshSessionList(activity.sessionId());
-        syncSessionTabTitle(activity.sessionId(), title);
+        // 用户重命名过的标题不再被提示词覆盖：页签与列表都沿用记录里的手工标题。
+        if (result == null || !result.customTitle()) {
+          syncSessionTabTitle(activity.sessionId(), title);
+        }
       });
     });
   }
@@ -3475,7 +3481,7 @@ public final class Workbench extends StackPane {
     return ids;
   }
 
-  /** 在 FX 线程把索引记录合并进左栏列表。 */
+  /** 在 FX 线程把索引记录合并进左栏列表（未归档与归档两段）。 */
   private void applySessionRecords(List<SessionRecord> records, String promoteId) {
     Instant now = Instant.now();
     Map<String, SessionRecord> loaded = new LinkedHashMap<>();
@@ -3483,6 +3489,7 @@ public final class Workbench extends StackPane {
     sessionOrder.clear();
     sessionOrder.addAll(orderSessionIds(loaded.values(), promoteId));
     List<Session> sessions = new ArrayList<>();
+    List<Session> archivedSessions = new ArrayList<>();
     sessionRecords.clear();
     for (String id : sessionOrder) {
       SessionRecord record = loaded.get(id);
@@ -3492,18 +3499,22 @@ public final class Workbench extends StackPane {
       if (!record.selection().isBlank()) {
         sessionSelections.putIfAbsent(record.id(), record.selection());
       }
-      sessions.add(new Session(record.id(),
+      Session session = new Session(record.id(),
           record.title().isBlank() ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title(),
           sessionAgentLabel(record.agent()),
           SessionTimeFormat.relative(now, record.updatedAt()),
-          stateOf(record.id())));
+          stateOf(record.id()));
+      (record.archived() ? archivedSessions : sessions).add(session);
     }
-    AppLog.info(LogChannel.APP, "session_list_refreshed records={0}", sessions.size());
+    AppLog.info(LogChannel.APP, "session_list_refreshed records={0} archived={1}",
+        sessions.size(), archivedSessions.size());
     // 列表重建后重新落选中态：当前会话页签有真实 id 才选中，否则保持无选中。
     sessionsView.setSessions(sessions);
+    sessionsView.setArchivedSessions(archivedSessions);
     sessionsView.select(openSessionId());
     if (PANEL_SESSIONS.equals(leftPanel.getUserData())) {
-      leftPanel.setContent(sessions.isEmpty() ? SessionsPanelView.emptyState() : sessionsView);
+      leftPanel.setContent(sessionsView.hasSessions()
+          ? sessionsView : SessionsPanelView.emptyState());
     }
   }
 
@@ -3528,6 +3539,166 @@ public final class Workbench extends StackPane {
       }
     }
     return SessionState.IDLE;
+  }
+
+  /**
+   * 重命名会话：弹窗改本地标题，写入索引并锁住后续提示词覆盖。
+   *
+   * @param session 会话
+   */
+  private void renameSession(Session session) {
+    if (session == null || session.id().isBlank() || !preview.isBlank() || sessionIndex == null) {
+      return;
+    }
+    String current = session.title().isBlank()
+        ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : session.title();
+    FTextField field = new FTextField(current);
+    field.setMaxWidth(Double.MAX_VALUE);
+    VBox content = new VBox(8, field);
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SESSION_RENAME_TITLE),
+        I18n.get(I18nKeys.UI_SESSION_RENAME_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM);
+    dialog.setContent(content);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton save = FButton.of(I18n.get(I18nKeys.UI_SESSION_RENAME_SAVE), FButton.Variant.PRIMARY);
+    save.setDisable(current.isBlank());
+    field.textProperty().addListener((observable, oldValue, next) ->
+        save.setDisable(next == null || next.isBlank()));
+    field.setOnAction(event -> {
+      if (!save.isDisabled()) {
+        save.fire();
+      }
+    });
+    save.setOnAction(event -> {
+      String title = field.getText();
+      if (title == null || title.isBlank()) {
+        return;
+      }
+      dialog.hide();
+      applySessionRename(session.id(), title);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(save);
+    dialog.show(overlay);
+    Platform.runLater(() -> {
+      field.requestFocus();
+      field.selectAll();
+    });
+  }
+
+  /**
+   * 后台写入新标题，成功后就地更新列表行与页签标题。
+   *
+   * @param id    会话 id
+   * @param title 新标题
+   */
+  private void applySessionRename(String id, String title) {
+    persistenceExecutor.execute(() -> {
+      SessionRecord updated = sessionIndex == null ? null : sessionIndex.rename(id, title);
+      if (updated == null) {
+        return;
+      }
+      Platform.runLater(() -> {
+        if (closed) {
+          return;
+        }
+        sessionRecords.put(updated.id(), updated);
+        sessionsView.update(updated.id(), new Session(updated.id(), updated.title(),
+            sessionAgentLabel(updated.agent()),
+            SessionTimeFormat.relative(Instant.now(), updated.updatedAt()), stateOf(updated.id())));
+        syncSessionTabTitle(updated.id(), updated.title());
+      });
+    });
+  }
+
+  /**
+   * 删除会话前确认：删除的是本地历史快照与列表记录，不是 Agent 侧会话。
+   *
+   * @param session 会话
+   */
+  private void requestDeleteSession(Session session) {
+    if (session == null || session.id().isBlank() || !preview.isBlank() || sessionIndex == null) {
+      return;
+    }
+    String title = session.title().isBlank()
+        ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : session.title();
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SESSION_DELETE_TITLE),
+        I18n.get(I18nKeys.UI_SESSION_DELETE_BODY, title))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_SESSION_DELETE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      deleteSession(session.id());
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+  }
+
+  /**
+   * 删除会话：先关页签（关闭会回写一次快照），再删索引与本地快照，最后重建列表。
+   *
+   * @param id 会话 id
+   */
+  private void deleteSession(String id) {
+    if (id == null || id.isBlank() || sessionIndex == null) {
+      return;
+    }
+    String tabId = sessionTabBySession.get(id);
+    if (tabId != null && tabBar.item(tabId) != null) {
+      tabBar.removeTab(tabId);
+    }
+    SessionTranscriptStore store = new SessionTranscriptStore(new ObjectMapper(),
+        AppPaths.sessionTranscriptsDirectory());
+    persistenceExecutor.execute(() -> {
+      boolean indexRemoved = sessionIndex.delete(id);
+      boolean snapshotRemoved = store.delete(id);
+      AppLog.info(LogChannel.APP, "session_deleted id={0} index={1} snapshot={2}",
+          id, indexRemoved, snapshotRemoved);
+      Platform.runLater(() -> {
+        if (closed) {
+          return;
+        }
+        sessionRecords.remove(id);
+        sessionSelections.remove(id);
+        pendingSessionRowSync.remove(id);
+        refreshSessionList();
+      });
+    });
+  }
+
+  /**
+   * 归档 / 取消归档：只改索引里的可见性标记，快照与页签都不动。
+   *
+   * @param session  会话
+   * @param archived true 表示归档
+   */
+  private void setSessionArchived(Session session, boolean archived) {
+    if (session == null || session.id().isBlank() || !preview.isBlank() || sessionIndex == null) {
+      return;
+    }
+    String id = session.id();
+    persistenceExecutor.execute(() -> {
+      SessionRecord updated = sessionIndex.setArchived(id, archived);
+      if (updated == null) {
+        return;
+      }
+      Platform.runLater(() -> {
+        if (closed) {
+          return;
+        }
+        sessionRecords.put(updated.id(), updated);
+        refreshSessionList();
+      });
+    });
   }
 
   /**

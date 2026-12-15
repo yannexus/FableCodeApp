@@ -54,6 +54,9 @@ public final class AcpClient implements AutoCloseable {
     /** 提问请求方法名（OpenCode 的 question 工具走表单 elicitation）。 */
     private static final String METHOD_ELICITATION_CREATE = "elicitation/create";
 
+    /** 客户端代读文本文件（Agent 发起的 fs/read_text_file）。 */
+    private static final String METHOD_FS_READ_TEXT_FILE = "fs/read_text_file";
+
     /** 子进程管理器；测试用连接时为 null。 */
     private final AcpProcessManager processManager;
 
@@ -71,6 +74,15 @@ public final class AcpClient implements AutoCloseable {
 
     /** 提问决策线程：避免阻塞协议读线程。 */
     private final ExecutorService questionExecutor;
+
+    /** 文件代读线程：磁盘 IO 不占用协议读线程，保证通知不被一次大文件读取卡住。 */
+    private final ExecutorService fileExecutor;
+
+    /** 会话 id → 会话工作目录；fs/read_text_file 用它做越界校验。 */
+    private final ConcurrentHashMap<String, Path> sessionRoots = new ConcurrentHashMap<>();
+
+    /** Agent 子进程启动目录；会话尚未登记时作为兜底根目录。 */
+    private volatile Path workspaceRoot;
 
     /** 待处理权限请求：JSON-RPC id → 请求上下文。 */
     private final ConcurrentHashMap<JsonNode, PendingPermission> pendingPermissions =
@@ -132,6 +144,11 @@ public final class AcpClient implements AutoCloseable {
         });
         this.questionExecutor = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "fablecode-acp-question");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.fileExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "fablecode-acp-fs");
             thread.setDaemon(true);
             return thread;
         });
@@ -264,6 +281,7 @@ public final class AcpClient implements AutoCloseable {
         AcpConnection connection = new AcpConnection(
                 processManager.stdin(), processManager.stdout(), new ObjectMapper(), AcpTimeouts.REQUEST_MS);
         AcpClient client = new AcpClient(processManager, connection, updateListener, permissionHandler, questionHandler);
+        client.workspaceRoot(workingDirectory);
         connection.start();
         return client;
     }
@@ -295,18 +313,7 @@ public final class AcpClient implements AutoCloseable {
      * @return 初始化结果
      */
     public AcpInitializeResult initialize() {
-        Map<String, Object> clientCapabilities = new LinkedHashMap<>();
-        clientCapabilities.put("fs", Map.of(
-                "readTextFile", false,
-                "writeTextFile", false));
-        clientCapabilities.put("terminal", false);
-        // 表单提问（OpenCode question 工具）需要客户端声明 elicitation.form 能力。
-        // ACP SDK 1.6.0 的 ElicitationCapabilities.form 是 ElicitationFormCapabilities 对象，
-        // 规范写明「Supplying `{}` explicitly advertises form support」。传布尔 true 会被
-        // zod 的 defaultOnError 吞成 undefined，Agent 因此认为客户端不支持表单提问。
-        Map<String, Object> elicitationCapability = new LinkedHashMap<>();
-        elicitationCapability.put("form", Map.of());
-        clientCapabilities.put("elicitation", elicitationCapability);
+        Map<String, Object> clientCapabilities = clientCapabilities();
 
         Map<String, Object> clientInfo = new LinkedHashMap<>();
         clientInfo.put("name", CLIENT_NAME);
@@ -334,6 +341,32 @@ public final class AcpClient implements AutoCloseable {
     }
 
     /**
+     * 客户端能力声明（{@code initialize} 的 {@code clientCapabilities}）。
+     *
+     * <p>
+     * {@code fs.readTextFile} 已实现（见 {@link AcpFileReader}），因此显式声明为 true：
+     * 只读、且仅限会话工作目录内，写文件与终端能力仍关闭。表单提问（OpenCode question 工具）
+     * 需要声明 {@code elicitation.form}；ACP SDK 1.6.0 的 {@code ElicitationCapabilities.form}
+     * 是 {@code ElicitationFormCapabilities} 对象，规范写明「Supplying {@code {}} explicitly
+     * advertises form support」。传布尔 true 会被 zod 的 defaultOnError 吞成 undefined，
+     * Agent 因此认为客户端不支持表单提问。
+     * </p>
+     *
+     * @return 能力声明
+     */
+    static Map<String, Object> clientCapabilities() {
+        Map<String, Object> capabilities = new LinkedHashMap<>();
+        capabilities.put("fs", Map.of(
+                "readTextFile", true,
+                "writeTextFile", false));
+        capabilities.put("terminal", false);
+        Map<String, Object> elicitation = new LinkedHashMap<>();
+        elicitation.put("form", Map.of());
+        capabilities.put("elicitation", elicitation);
+        return capabilities;
+    }
+
+    /**
      * 创建会话。
      *
      * @param cwd 会话工作目录，必须为绝对路径
@@ -349,6 +382,7 @@ public final class AcpClient implements AutoCloseable {
         if (sessionId.isBlank()) {
             throw new AcpRequestException(-1, "session/new returned no sessionId");
         }
+        registerSessionRoot(sessionId, cwd);
         return new AcpSession(sessionId, result.get("configOptions"), result.get("modes"));
     }
 
@@ -368,7 +402,29 @@ public final class AcpClient implements AutoCloseable {
         params.put("cwd", cwd.toAbsolutePath().normalize().toString());
         params.put("mcpServers", List.of());
         JsonNode result = awaitResult("session/load", params, AcpTimeouts.SESSION_LOAD_MS);
+        registerSessionRoot(sessionId, cwd);
         return new AcpSession(sessionId, result.get("configOptions"), result.get("modes"));
+    }
+
+    /**
+     * 登记会话工作目录（{@code session/new} / {@code session/load} 成功后调用）。
+     *
+     * @param sessionId 会话 id
+     * @param cwd       工作目录
+     */
+    void registerSessionRoot(String sessionId, Path cwd) {
+        if (sessionId != null && !sessionId.isBlank() && cwd != null) {
+            sessionRoots.put(sessionId.trim(), cwd.toAbsolutePath().normalize());
+        }
+    }
+
+    /**
+     * 设置兜底工作目录：Agent 发来的 fs 请求缺少 sessionId 或会话尚未登记时使用。
+     *
+     * @param root 工作目录
+     */
+    void workspaceRoot(Path root) {
+        workspaceRoot = root == null ? null : root.toAbsolutePath().normalize();
     }
 
     /** 设置会话配置项；返回 Agent 确认后的完整配置选项。 */
@@ -554,6 +610,7 @@ public final class AcpClient implements AutoCloseable {
         }
         permissionExecutor.shutdownNow();
         questionExecutor.shutdownNow();
+        fileExecutor.shutdownNow();
         try {
             connection.close();
         } finally {
@@ -578,7 +635,65 @@ public final class AcpClient implements AutoCloseable {
             handleElicitation(request, connection);
             return;
         }
+        if (METHOD_FS_READ_TEXT_FILE.equals(request.method())) {
+            handleReadTextFile(request, connection);
+            return;
+        }
         connection.respondError(request.id(), AcpErrorCodes.METHOD_NOT_FOUND, "Method not supported");
+    }
+
+    /**
+     * 处理 Agent 发来的 {@code fs/read_text_file}：只读、限会话工作目录、限大小。
+     *
+     * <p>路径由 {@link AcpFileReader} 校验；实际磁盘读取放到专用线程，避免一次大文件读取
+     * 卡住协议读线程、拖慢同连接上的流式通知。</p>
+     *
+     * @param request    请求
+     * @param connection 当前连接，用于回传内容或错误
+     */
+    private void handleReadTextFile(AcpIncomingRequest request, AcpConnection connection) {
+        JsonNode params = request.params();
+        String path = params == null ? null : params.path("path").asText(null);
+        String sessionId = params == null ? null : params.path("sessionId").asText(null);
+        Integer line = intParam(params, "line");
+        Integer limit = intParam(params, "limit");
+        Path root = sessionId == null || sessionId.isBlank()
+                ? workspaceRoot : sessionRoots.getOrDefault(sessionId, workspaceRoot);
+        AppLog.info(LogChannel.ACP, "fs_read_text_file sessionId={0} line={1} limit={2}",
+                sessionId, line, limit);
+        fileExecutor.execute(() -> {
+            try {
+                String content = AcpFileReader.read(root, path, line, limit);
+                connection.respondResult(request.id(), Map.of("content", content));
+            } catch (AcpFileAccessException e) {
+                AppLog.warn(LogChannel.ACP, "fs_read_text_file_rejected sessionId={0} reason={1}",
+                        sessionId, e.getMessage());
+                connection.respondError(request.id(), e.code(), e.getMessage());
+            } catch (RuntimeException e) {
+                AppLog.warn(LogChannel.ACP, "fs_read_text_file_failed sessionId={0} error={1}",
+                        sessionId, e.toString());
+                connection.respondError(request.id(), AcpErrorCodes.INTERNAL_ERROR,
+                        "Failed to read file");
+            }
+        });
+    }
+
+    /**
+     * 读取可选整数参数；缺失或非整数时返回 {@code null}。
+     *
+     * @param params 参数
+     * @param name   字段名
+     * @return 整数值
+     */
+    private static Integer intParam(JsonNode params, String name) {
+        if (params == null || !params.hasNonNull(name)) {
+            return null;
+        }
+        JsonNode node = params.get(name);
+        if (!node.isIntegralNumber() || !node.canConvertToInt()) {
+            return null;
+        }
+        return node.asInt();
     }
 
     /**

@@ -18,6 +18,8 @@ import java.time.Instant;
  * @param createdAt 首次出现时间
  * @param updatedAt 最近一次活动时间
  * @param selection 该会话自己的模型 / 思考强度 / 权限模式选择；旧记录为空
+ * @param customTitle 标题是否由用户手工重命名；{@code true} 时后续回合不再用提示词覆盖
+ * @param archived 是否已归档；归档只影响主列表可见性，快照与记录都保留
  */
 public record SessionRecord(
         String id,
@@ -26,10 +28,28 @@ public record SessionRecord(
         String cwd,
         Instant createdAt,
         Instant updatedAt,
-        SessionSelection selection) {
+        SessionSelection selection,
+        boolean customTitle,
+        boolean archived) {
 
     /** 标题长度上限：列表一行放不下，超出截断并补省略号。 */
     public static final int TITLE_MAX_LENGTH = 80;
+
+    /**
+     * 兼容旧调用方的七参构造：未重命名、未归档。
+     *
+     * @param id        会话 id
+     * @param title     标题
+     * @param agent     Agent 显示名
+     * @param cwd       工作目录
+     * @param createdAt 首次出现时间
+     * @param updatedAt 最近一次活动时间
+     * @param selection 选择
+     */
+    public SessionRecord(String id, String title, String agent, String cwd, Instant createdAt,
+                         Instant updatedAt, SessionSelection selection) {
+        this(id, title, agent, cwd, createdAt, updatedAt, selection, false, false);
+    }
 
     /**
      * 规范化字段：去空白、补默认值，避免下游出现 null 分支。
@@ -93,12 +113,15 @@ public record SessionRecord(
     public SessionRecord touched(String nextTitle, String nextAgent, Instant at) {
         return new SessionRecord(
                 id,
-                nextTitle == null || nextTitle.isBlank() ? title : truncateTitle(nextTitle),
+                nextTitle == null || nextTitle.isBlank() || customTitle
+                        ? title : truncateTitle(nextTitle),
                 nextAgent == null || nextAgent.isBlank() ? agent : nextAgent,
                 cwd,
                 createdAt,
                 at == null ? updatedAt : at,
-                selection);
+                selection,
+                customTitle,
+                archived);
     }
 
     /**
@@ -109,7 +132,37 @@ public record SessionRecord(
      */
     public SessionRecord withSelection(SessionSelection value) {
         return new SessionRecord(id, title, agent, cwd, createdAt, updatedAt,
-                value == null ? SessionSelection.EMPTY : value);
+                value == null ? SessionSelection.EMPTY : value, customTitle, archived);
+    }
+
+    /**
+     * 用户手工重命名：标题按上限截断，并锁住后续提示词对标题的覆盖。
+     *
+     * <p>活动时间不变——重命名是整理动作，不该把会话顶到列表最前面。</p>
+     *
+     * @param value 新标题
+     * @return 新记录；标题为空时返回自身
+     */
+    public SessionRecord renamed(String value) {
+        if (value == null || value.isBlank()) {
+            return this;
+        }
+        return new SessionRecord(id, truncateTitle(value), agent, cwd, createdAt, updatedAt,
+                selection, true, archived);
+    }
+
+    /**
+     * 归档 / 取消归档；活动时间与标题都不变。
+     *
+     * @param value true 表示归档
+     * @return 新记录；状态未变化时返回自身
+     */
+    public SessionRecord withArchived(boolean value) {
+        if (archived == value) {
+            return this;
+        }
+        return new SessionRecord(id, title, agent, cwd, createdAt, updatedAt, selection,
+                customTitle, value);
     }
 
     /**
@@ -128,6 +181,7 @@ public record SessionRecord(
         if (value == null || value.isBlank()) {
             return this;
         }
-        return new SessionRecord(id, title, agent, value.strip(), createdAt, updatedAt, selection);
+        return new SessionRecord(id, title, agent, value.strip(), createdAt, updatedAt, selection,
+                customTitle, archived);
     }
 }

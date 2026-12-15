@@ -1531,6 +1531,17 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 当前 Agent 是否只接受会话工作目录内的文件引用（doubao）。
+     *
+     * @return 只接受工作目录内文件为 {@code true}；未握手时为 {@code false}
+     */
+    public boolean requiresCwdOnlyFileReferences() {
+        synchronized (lock) {
+            return initializeResult != null && initializeResult.requiresCwdOnlyFileReferences();
+        }
+    }
+
+    /**
      * 回应用户的审批决定。
      *
      * @param requestId 事件里的应用内请求 ID

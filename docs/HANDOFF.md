@@ -37,6 +37,7 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
+- **本轮（2026-12-15）**：会话整理（重命名 / 归档 / 删除）、客户端 `fs/read_text_file` 代读、会话内代码块语法着色，三块见 §2.69；已提交（master，未 push）。
 - **本轮提交**：Git 提交图 P1（§2.61）已提交并 push（`2002733`）；§2.63（P2 提交详情 +
   提交内 diff）与其同提交的 §2.62（JavaFX 崩溃复现包）已提交并 push。
   §2.64（提交图布局放宽 + 时间列独立 + 详情头部去重，`585367b`）、§2.65（附件能力按 Agent 收紧，
@@ -45,7 +46,8 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
+- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.69）：**fableui 121 + app 783
+  （合计 904 项）/ 0 失败 / 0 错误 / 6 跳过**。2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
   （合计 873 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.64）：**fableui 121 + app 748
   （合计 869 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.63）：**fableui 121 + app 740
   （合计 861 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.61）：
@@ -93,6 +95,52 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-14）
+
+### 2.69 会话整理 / 客户端代读 / 代码块着色（2026-12-15）
+
+- 背景：项目审查列出三块「没做」的闭环——会话列表只能新增不能整理、doubao 文件附件因客户端
+  没有 `fs/read_text_file` 被整体禁用、会话内代码块是纯文本。三块一起补，不引入新的界面语言。
+- **会话整理**：
+  - `SessionRecord` 增加 `customTitle` / `archived` 两个组件，并保留七参构造，旧调用与旧 JSON
+    （缺字段）都按 false 读入；`touched()` 只在 `!customTitle` 时接受提示词标题，`renamed()`
+    写 `customTitle=true` 且不动 `updatedAt`（重命名不该把会话顶到最前）。
+  - `SessionIndex` 增加 `rename` / `setArchived` / `delete`：三者都读整份 → 改一条 → 原子写回，
+    与既有 `updateSelection` 同一套路；`delete` 只删记录，快照由 `SessionTranscriptStore.delete`
+    负责（附件内容寻址、可能被别的会话共用，不随会话删除）。
+  - 列表：未归档与归档分两段渲染，归档段是列表底部一个默认折叠的 `Archived · N` 分组，点分组头
+    展开；归档行压暗、仍可双击打开。右键菜单复用 `FPopover`，按行的归档态给 Archive / Unarchive。
+    列表行的双击 / 右键都读行上的最新快照（`SessionRow.current`），不读构造时捕获的旧对象。
+  - 删除顺序：先 `tabBar.removeTab`（关闭会 `flushTranscript()` 回写一次快照），再后台删索引与
+    快照，最后 `refreshSessionList()`；反过来会把刚删的快照又写回来。
+  - 重命名后页签标题只在 `!customTitle` 时跟提示词走：`onSessionActivity` 里用 `result.customTitle()`
+    卡住 `syncSessionTabTitle`。
+- **客户端 `fs/read_text_file`**：
+  - `AcpFileReader`：只读文本；路径先 `toRealPath` 解符号链接、再要求仍在会话工作目录内（同时挡
+    `..` 与链接逃逸）；4 MB 上限、前 8 KB 有 NUL 判二进制；`line` / `limit` 只在显式给出时切片
+    （行间归一化成 `\n`，不给就返回原文，保留原换行）。
+  - `AcpClient`：`clientCapabilities.fs.readTextFile=true`、`writeTextFile=false`、`terminal=false`；
+    `session/new` / `session/load` 成功后登记 `sessionId → cwd`，请求缺 sessionId 或会话未登记时
+    退回进程启动目录；读取放 `fablecode-acp-fs` 单线程，避免一次大文件 IO 卡住协议读线程。
+  - 失败一律 `-32602`（路径非法 / 越界 / 缺失 / 目录 / 过大 / 二进制），客户端内部异常才 `-32603`。
+  - 附件联动：`AcpInitializeResult.supportsFileReferences()` 不再对 doubao 返回 false，改为
+    `requiresCwdOnlyFileReferences()`，`SessionPane.addPaths` 在添加阶段就拒绝工作区外文件
+    （`ui.file.cwd_only`），不再等发出去吃 `-32602`。
+- **代码块着色**：
+  - `SyntaxHighlighter` 按语言标签挑注释符 / 块注释 / 引号（含 Python 三引号、JS 反引号）与关键字表；
+    顺序扫描，注释先于字符串判断，所以字符串里的 `//` 不会被整段灰掉；未知语言只认字符串与数字。
+  - 契约：片段按顺序拼接必须等于原文——复制、选区与流式尾部更新都依赖这一点（测试逐语言断言）。
+  - `FCodeBlock` 正文从 `Label` 换成 `TextFlow`，每个 token 一个 `Text`，样式类 `f-code-*` 取
+    `-fx-fableui-syntax-*`；`.f-code-text` 留在 `TextFlow` 上（字号 / 字体族 / padding 由它继承）。
+  - 性能：短块（≤8 KB）同步重排；长块改 120ms 节流（`PauseTransition`，不是 debounce，流式期间
+    仍每 120ms 刷新一次），避免每个增量都重新切词、重建上万节点。
+  - 踩坑：`Node.lookup(".f-code-text")` 在未进 Scene 的节点上返回 null（离屏测试要先 `new Scene(...)`）；
+    旧测试取 `Label` 内部 `.text` 节点，改 `TextFlow` 后要取首个子 `Text`。
+- 测试：`SessionIndexTest` 19、`SessionTranscriptStoreTest` 6、`SessionContextMenuTest` 3、
+  `AcpFileReaderTest` 8、`AcpFileReadFlowTest` 4、`SyntaxHighlighterTest` 7、`FCodeBlockTest` 3；
+  全量 **fableui 121 + app 783 = 904 / 0 失败 / 6 跳过**。离屏 `standard` 场景核对了 Java 代码块
+  的注释 / 关键字 / 字符串配色；归档分组单独出图核对（临时用例已删）。
+- 剩余（未做）：真机右键菜单与键盘可达、归档分组滚动、删除运行中会话的页签关闭、doubao 真实
+  工作区内文件代读验收。
 
 ### 2.68 DirectWrite 字形崩溃：独立 GUI 复现器抓不到，改成品抓取（HB-105，2026-12-14）
 

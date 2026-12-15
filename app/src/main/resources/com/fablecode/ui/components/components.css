@@ -220,6 +220,27 @@
     -fx-padding: 12 14 12 14;
 }
 
+/* 语法着色：Text 用 -fx-fill，字体族与字号从 .f-code-text 继承。 */
+.f-code-plain {
+    -fx-fill: -fx-fableui-syntax-plain;
+}
+
+.f-code-comment {
+    -fx-fill: -fx-fableui-syntax-comment;
+}
+
+.f-code-string {
+    -fx-fill: -fx-fableui-syntax-string;
+}
+
+.f-code-keyword {
+    -fx-fill: -fx-fableui-syntax-keyword;
+}
+
+.f-code-number {
+    -fx-fill: -fx-fableui-syntax-number;
+}
+
 .f-code-scroll {
     -fx-background-color: -fx-fableui-sunken;
     -fx-background-radius: 0 0 5 5;

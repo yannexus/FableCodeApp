@@ -4,7 +4,7 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地；除 `small` / `project` 外，全部原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。**P1 Maven 多模块拆分已完成（2026-11-18）**：`fableui`（可复用 UI 框架 + 主题资源，包名 `com.fableui.ui.*`）/ `app`（应用层，包名 `com.fablecode.*`），应用专用组件与图标资源已下沉 `app`。剩余项（会话内代码块语法高亮、浅色主题校准、真实高 DPI 与人工交互走查）见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地；除 `small` / `project` 外，全部原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。**P1 Maven 多模块拆分已完成（2026-11-18）**：`fableui`（可复用 UI 框架 + 主题资源，包名 `com.fableui.ui.*`）/ `app`（应用层，包名 `com.fablecode.*`），应用专用组件与图标资源已下沉 `app`。剩余项（浅色主题校准、真实高 DPI 与人工交互走查、诊断包导出、命令面板）见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
 
 ## 模块结构
 
@@ -21,6 +21,9 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 - 通过 ACP 连接本机 CLI Agent，创建会话、实时收发消息
 - 设置页 **GUI 管理 Agent**（添加 / 编辑 / 删除 / 启用 / 禁用 / 设为默认）
 - 对话流内的行内权限审批
+- 会话内代码块语法着色（注释 / 字符串 / 关键字 / 数字，按围栏语言切换）
+- 客户端按 ACP 代读文件（`fs/read_text_file`，只读、限会话工作目录、限 4 MB）
+- 会话列表整理：重命名 / 归档 / 删除（删除只清本地快照与索引，不动 Agent 侧会话）
 - 左侧分支条 + 右侧 Git 状态面板
 - 统一页签栏（会话 / 文件 / 设置）与无页签空态
 - 结构化、可脱敏、可诊断导出的日志系统

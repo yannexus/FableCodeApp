@@ -187,6 +187,30 @@ public final class SessionTranscriptStore {
     }
 
     /**
+     * 删除某个会话的本地快照（索引记录由 {@link SessionIndex#delete(String)} 负责）。
+     *
+     * <p>附件按内容寻址、可能被别的会话共用，因此这里只删快照文件本身。</p>
+     *
+     * @param sessionId 会话 ID
+     * @return true 表示删掉了一个存在的快照
+     */
+    public boolean delete(String sessionId) {
+        Path file = fileFor(sessionId);
+        if (file == null || !Files.isRegularFile(file)) {
+            return false;
+        }
+        try {
+            Files.delete(file);
+            AppLog.info(LogChannel.APP, "session_transcript_deleted path={0}", file);
+            return true;
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "session_transcript_delete_failed path={0} error={1}",
+                    file, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * 计算会话快照路径。
      *
      * @param sessionId 会话 ID

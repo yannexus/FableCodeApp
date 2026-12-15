@@ -2,33 +2,66 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fableui.ui.components.FPopover;
-import com.fableui.ui.components.FScrollPane;
-import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.layout.FFlex;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
  * 左栏会话列表（原型 {@code .sessions-view}）：标题 + Agent · 时间 · 状态。
+ *
+ * <p>
+ * 会话分两段：默认列表只放未归档会话；归档会话收在列表底部的「Archived」分组里，默认折叠，
+ * 点分组头展开。归档只影响可见性，会话本身仍可打开、改名、取消归档或删除。
+ * </p>
+ *
+ * <p>
+ * 每行的右键菜单承载整理动作：复制快照路径、重命名、归档 / 取消归档、删除。菜单、双击打开与
+ * 就地刷新都读 {@link SessionRow#current} 上的最新快照，不读构造时捕获的旧对象。
+ * </p>
  */
 public final class SessionsPanelView extends VBox {
 
-  /** 列表容器。 */
+  /** 未归档列表容器。 */
   private final VBox list = new VBox();
 
-  /** 会话 id → 行节点，供就地更新（不重建整表、不动顺序与选中态）。 */
+  /** 归档列表容器。 */
+  private final VBox archivedList = new VBox();
+
+  /** 归档分组（分组头 + 列表）。 */
+  private final VBox archivedBox = new VBox();
+
+  /** 归档分组标题（含条数）。 */
+  private final Label archivedTitle = new Label();
+
+  /** 归档分组折叠箭头。 */
+  private final Node archivedChevron =
+      LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 12, "fx-session-archived-chevron");
+
+  /** 会话 id → 行节点（两段共用），供就地更新（不重建整表、不动顺序与选中态）。 */
   private final Map<String, SessionRow> rows = new LinkedHashMap<>();
+
+  /** 当前未归档会话（重建两段时复用）。 */
+  private List<Session> sessions = List.of();
+
+  /** 当前归档会话。 */
+  private List<Session> archivedSessions = List.of();
+
+  /** 归档分组是否展开。 */
+  private boolean archivedExpanded;
 
   /** 双击打开回调；列表单击只更新选中态。 */
   private Consumer<Session> onOpen = session -> {
@@ -48,38 +81,64 @@ public final class SessionsPanelView extends VBox {
   private Consumer<Session> onCopySessionPath = session -> {
   };
 
+  /** 重命名回调。 */
+  private Consumer<Session> onRename = session -> {
+  };
+
+  /** 删除回调。 */
+  private Consumer<Session> onDelete = session -> {
+  };
+
+  /** 归档 / 取消归档回调（第二个参数为期望的归档态）。 */
+  private BiConsumer<Session, Boolean> onArchivedChanged = (session, archived) -> {
+  };
+
   /**
    * 构造。
    */
   public SessionsPanelView() {
     getStyleClass().add("fx-sessions-view");
     list.getStyleClass().add("fx-session-list");
-    FScrollPane scroll = FScrollPane.of(list).fitToWidth(true).verticalOnly();
+    archivedList.getStyleClass().add("fx-session-list");
+    archivedTitle.getStyleClass().add("fx-session-archived-title");
+    FFlex archivedHead = FFlex.row().gap(4).align(FFlex.Align.CENTER);
+    archivedHead.add(archivedChevron, archivedTitle);
+    archivedHead.getStyleClass().add("fx-session-archived-head");
+    archivedHead.setCursor(Cursor.HAND);
+    archivedHead.setOnMouseClicked(event -> {
+      archivedExpanded = !archivedExpanded;
+      applyArchivedExpansion();
+    });
+    archivedBox.getChildren().addAll(archivedHead, archivedList);
+    archivedBox.getStyleClass().add("fx-session-archived");
+    archivedBox.setVisible(false);
+    archivedBox.setManaged(false);
+
+    VBox content = new VBox(list, archivedBox);
+    FScrollPane scroll = FScrollPane.of(content).fitToWidth(true).verticalOnly();
     scroll.getStyleClass().add("fx-session-list-scroll");
     VBox.setVgrow(scroll, Priority.ALWAYS);
     getChildren().add(scroll);
   }
 
   /**
-   * 装载会话。
+   * 装载未归档会话。
    *
    * @param sessions 会话
    */
   public void setSessions(List<Session> sessions) {
-    list.getChildren().clear();
-    rows.clear();
-    for (Session session : sessions) {
-      SessionRow row = new SessionRow(session);
-      rows.put(session.id(), row);
-      list.getChildren().add(row);
-    }
-    // 列表本身不替用户选第一行：没有打开的会话时，列表必须保持无选中态。
-    // 当前会话由 Workbench 在页签激活 / 会话 id 回填时显式 select。
-    if (activeId != null && sessions.stream().noneMatch(session -> activeId.equals(session.id()))) {
-      activeId = null;
-    }
-    // setSessions 会重建节点，必须把已有 activeId 重新映射到新行。
-    refreshSelection();
+    this.sessions = sessions == null ? List.of() : List.copyOf(sessions);
+    rebuild();
+  }
+
+  /**
+   * 装载归档会话；空列表时归档分组整段隐藏。
+   *
+   * @param archived 已归档会话
+   */
+  public void setArchivedSessions(List<Session> archived) {
+    this.archivedSessions = archived == null ? List.of() : List.copyOf(archived);
+    rebuild();
   }
 
   /**
@@ -104,8 +163,8 @@ public final class SessionsPanelView extends VBox {
    * <p>列表状态是当前会话页的实时视图，不依赖会话索引缓存或 session id → 页签映射：
    * 即使两者暂时缺失，也不能把旧的 Running / Connecting 留在行上。</p>
    *
-   * @param id    会话 id
-   * @param next  最新状态；null 按 Ready 处理
+   * @param id   会话 id
+   * @param next 最新状态；null 按 Ready 处理
    */
   public void updateState(String id, SessionState next) {
     SessionRow row = id == null ? null : rows.get(id);
@@ -115,18 +174,80 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
+   * 重新渲染两段列表，保留选中态与归档展开状态。
+   */
+  private void rebuild() {
+    rows.clear();
+    list.getChildren().clear();
+    archivedList.getChildren().clear();
+    for (Session session : sessions) {
+      addRow(session, false);
+    }
+    for (Session session : archivedSessions) {
+      addRow(session, true);
+    }
+    boolean hasArchived = !archivedSessions.isEmpty();
+    archivedBox.setVisible(hasArchived);
+    archivedBox.setManaged(hasArchived);
+    if (hasArchived) {
+      archivedTitle.setText(I18n.get(I18nKeys.UI_SESSION_ARCHIVED, archivedSessions.size()));
+      applyArchivedExpansion();
+    }
+    // 列表本身不替用户选第一行：没有打开的会话时，列表必须保持无选中态。
+    // 当前会话由 Workbench 在页签激活 / 会话 id 回填时显式 select。
+    if (activeId != null && !rows.containsKey(activeId)) {
+      activeId = null;
+    }
+    refreshSelection();
+  }
+
+  /**
+   * 建一行并挂到对应段落。
+   *
+   * @param session  会话
+   * @param archived 是否属于归档段
+   */
+  private void addRow(Session session, boolean archived) {
+    SessionRow row = new SessionRow(session, archived);
+    rows.put(session.id(), row);
+    (archived ? archivedList : list).getChildren().add(row);
+  }
+
+  /**
+   * 应用归档分组展开状态：箭头旋转、列表显隐。
+   */
+  private void applyArchivedExpansion() {
+    archivedChevron.setRotate(archivedExpanded ? 90 : 0);
+    archivedList.setVisible(archivedExpanded);
+    archivedList.setManaged(archivedExpanded);
+  }
+
+  /**
    * 弹出会话行右键菜单。
    *
-   * @param session 被右击的会话
-   * @param anchor  锚点行节点（提供场景与承载层）
-   * @param screenX 屏幕 x
-   * @param screenY 屏幕 y
+   * @param session  被右击的会话
+   * @param archived 该行是否在归档段
+   * @param anchor   锚点行节点（提供场景与承载层）
+   * @param screenX  屏幕 x
+   * @param screenY  屏幕 y
    */
-  private void showContextMenu(Session session, Node anchor, double screenX, double screenY) {
+  private void showContextMenu(Session session, boolean archived, Node anchor,
+      double screenX, double screenY) {
     contextMenu.clear();
     contextMenu.addTitle(session.title());
     contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_COPY_SNAPSHOT_PATH),
         null, () -> onCopySessionPath.accept(session));
+    contextMenu.addSeparator();
+    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_RENAME),
+        LucideIcon.create(LucideIcon.Glyph.PENCIL, 14, "fx-session-menu-icon"),
+        () -> onRename.accept(session));
+    contextMenu.addItem(I18n.get(archived ? I18nKeys.UI_SESSION_UNARCHIVE : I18nKeys.UI_SESSION_ARCHIVE),
+        LucideIcon.create(LucideIcon.Glyph.ARCHIVE, 14, "fx-session-menu-icon"),
+        () -> onArchivedChanged.accept(session, !archived));
+    contextMenu.addSeparator();
+    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_DELETE),
+        LucideIcon.create(LucideIcon.Glyph.TRASH, 14, "fx-session-menu-icon"),
+        () -> onDelete.accept(session));
     contextMenu.showAt(anchor, screenX, screenY);
   }
 
@@ -137,6 +258,36 @@ public final class SessionsPanelView extends VBox {
    */
   public void setOnCopySessionPath(Consumer<Session> callback) {
     onCopySessionPath = callback == null ? session -> {
+    } : callback;
+  }
+
+  /**
+   * 注册重命名回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnRename(Consumer<Session> callback) {
+    onRename = callback == null ? session -> {
+    } : callback;
+  }
+
+  /**
+   * 注册删除回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnDelete(Consumer<Session> callback) {
+    onDelete = callback == null ? session -> {
+    } : callback;
+  }
+
+  /**
+   * 注册归档 / 取消归档回调。
+   *
+   * @param callback 回调；第二个参数为期望的归档态
+   */
+  public void setOnArchivedChanged(BiConsumer<Session, Boolean> callback) {
+    onArchivedChanged = callback == null ? (session, archived) -> {
     } : callback;
   }
 
@@ -155,16 +306,21 @@ public final class SessionsPanelView extends VBox {
     /** 运行状态。 */
     private final Label state = new Label();
 
+    /** 该行是否属于归档段。 */
+    private final boolean archived;
+
     /** 该行最新的完整快照；单击 / 双击 / 右键必须读它，不能读构造时捕获的旧对象。 */
     private Session current;
 
     /**
      * 构造一行。
      *
-     * @param session 会话
+     * @param session  会话
+     * @param archived 是否属于归档段
      */
-    SessionRow(Session session) {
+    SessionRow(Session session, boolean archived) {
       super(2);
+      this.archived = archived;
       title.getStyleClass().add("fx-session-row-title");
       agent.getStyleClass().add("fx-session-row-meta");
       time.getStyleClass().add("fx-session-row-meta");
@@ -175,6 +331,9 @@ public final class SessionsPanelView extends VBox {
 
       getChildren().addAll(title, meta);
       getStyleClass().add("fx-session-row");
+      if (archived) {
+        getStyleClass().add("fx-session-row-archived");
+      }
       update(session);
       // 会话历史行与文件树一致：单击只保留 hover / 选中背景，不显示 pressed 底色。
       setOnMouseClicked(event -> {
@@ -190,7 +349,7 @@ public final class SessionsPanelView extends VBox {
         Session latest = current;
         activeId = latest.id();
         refreshSelection();
-        showContextMenu(latest, this, event.getScreenX(), event.getScreenY());
+        showContextMenu(latest, archived, this, event.getScreenX(), event.getScreenY());
         event.consume();
       });
     }
@@ -232,13 +391,13 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
-   * 刷新选中态。
+   * 刷新选中态（两段一起刷）。
    */
   private void refreshSelection() {
-    for (Node node : list.getChildren()) {
-      node.getStyleClass().remove("fx-session-row-active");
-      if (activeId != null && activeId.equals(node.getUserData())) {
-        node.getStyleClass().add("fx-session-row-active");
+    for (SessionRow row : rows.values()) {
+      row.getStyleClass().remove("fx-session-row-active");
+      if (activeId != null && activeId.equals(row.getUserData())) {
+        row.getStyleClass().add("fx-session-row-active");
       }
     }
   }
@@ -275,12 +434,21 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
-   * 会话条数。
+   * 会话条数（未归档 + 归档）。
    *
    * @return 数量
    */
   public int count() {
-    return list.getChildren().size();
+    return rows.size();
+  }
+
+  /**
+   * 是否有任何会话（含归档）；没有时左栏应显示空态。
+   *
+   * @return true 表示列表非空
+   */
+  public boolean hasSessions() {
+    return !rows.isEmpty();
   }
 
   /**

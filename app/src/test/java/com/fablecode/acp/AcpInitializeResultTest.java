@@ -11,12 +11,13 @@ class AcpInitializeResultTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** doubao 对 {@code resource_link} 有工作区与客户端代读两道限制，界面按「不支持」处理。 */
+    /** doubao 现在可收文件引用（客户端已实现代读），但仍要求文件落在会话工作目录内。 */
     @Test
-    void doubaoDoesNotAcceptFileReferences() throws Exception {
+    void doubaoAcceptsFileReferencesButRequiresWorkspaceFiles() throws Exception {
         AcpInitializeResult result = result("doubao", "{}");
 
-        assertFalse(result.supportsFileReferences());
+        assertTrue(result.supportsFileReferences());
+        assertTrue(result.requiresCwdOnlyFileReferences());
         assertFalse(result.supportsImagePrompt(), "doubao 也不声明 image");
     }
 
@@ -25,6 +26,7 @@ class AcpInitializeResultTest {
     void otherAgentsKeepFileReferences() throws Exception {
         assertTrue(result("opencode", "{}").supportsFileReferences());
         assertTrue(result("codex", "{}").supportsFileReferences());
+        assertFalse(result("opencode", "{}").requiresCwdOnlyFileReferences());
     }
 
     /** 图片能力只看 {@code promptCapabilities.image}，与文件引用互不影响。 */

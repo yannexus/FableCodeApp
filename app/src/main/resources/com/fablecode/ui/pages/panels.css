@@ -354,6 +354,40 @@
 .fx-session-row-state-wait { -fx-text-fill: -fx-fableui-text-warning; }
 .fx-session-row-state-error { -fx-text-fill: -fx-fableui-text-danger; }
 
+/* 归档分组：收在列表底部，默认折叠；分组头一整行可点。 */
+.fx-session-archived {
+    -fx-padding: 2 0 6 0;
+}
+
+.fx-session-archived-head {
+    -fx-padding: 7 10 5 10;
+    -fx-background-radius: 4;
+}
+
+.fx-session-archived-head:hover {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-session-archived-title {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 11.5px;
+}
+
+.fx-session-archived-chevron,
+.fx-session-menu-icon {
+    -fx-stroke: -fx-fableui-text-placeholder;
+}
+
+/* 归档行整体压暗，仍保留 hover / 选中反馈。 */
+.fx-session-row-archived .fx-session-row-title {
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-session-row-archived .fx-session-row-meta,
+.fx-session-row-archived .fx-session-row-sep {
+    -fx-opacity: 0.75;
+}
+
 /* 文件树加载占位：一行文字走 FTextShimmer，与工具行 / 输入器同一套流光 */
 .fx-shimmer-line {
     -fx-min-height: 24;
