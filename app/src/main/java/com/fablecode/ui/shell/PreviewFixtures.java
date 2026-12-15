@@ -457,7 +457,7 @@ public final class PreviewFixtures {
   }
 
   /**
-   * 本地分支。
+   * 本地与远程分支（预览用的浮层内容）。
    *
    * @return 分支
    */
@@ -467,7 +467,9 @@ public final class PreviewFixtures {
         new Branch("feature/permission-dialog", false),
         new Branch("fix/scaling-125", false),
         new Branch("main", false),
-        new Branch("release/0.1", false));
+        new Branch("release/0.1", false),
+        new Branch("origin/main", false, true),
+        new Branch("origin/release/0.1", false, true));
   }
 
   /**

@@ -1886,6 +1886,12 @@ public final class Workbench extends StackPane {
     // 浅扫描只给顶层；展开目录时由后台线程补扫该目录的直接子项。
     workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);
     branchSwitcher.setOnBranchSelected(gitActions::requestBranchSwitch);
+    // 远程分行：点它 = 检出（本地有同名分支就切过去，否则建跟踪分支）。
+    branchSwitcher.setOnRemoteBranchSelected(gitActions::requestRemoteCheckout);
+    // 分支行右键：删除（本地 / 远程各一套确认）与「把当前分支合并进来」。
+    branchSwitcher.setOnBranchDelete(gitActions::requestBranchDelete);
+    branchSwitcher.setOnBranchMerge(gitActions::requestBranchMerge);
+    branchSwitcher.setOnBranchRename(gitActions::requestBranchRename);
     // 分支浮层顶部的「新建分支」入口：名字输入与预检都在 gitActions 的对话框里。
     branchSwitcher.setOnCreateBranch(gitActions::requestBranchCreate);
     gitPanel.setOnOpen(this::openFileTab);
@@ -3957,8 +3963,11 @@ public final class Workbench extends StackPane {
       restoreOpenFileTabs();
     }
     if (previous == null || !previous.branches().equals(snapshot.branches())
+        || !previous.remoteBranches().equals(snapshot.remoteBranches())
         || !previous.branch().equals(snapshot.branch())) {
-      branchSwitcher.setBranches(WorkspaceModelMapper.branches(snapshot.branches(), snapshot.branch()));
+      branchSwitcher.setBranches(
+          WorkspaceModelMapper.branches(snapshot.branches(), snapshot.remoteBranches(),
+              snapshot.branch()));
     }
     if (PANEL_WORKSPACE.equals(leftPanel.getUserData())) {
       leftPanel.setContent(workspaceView);

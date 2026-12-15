@@ -101,6 +101,70 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
 
+### 2.77 分支重命名 + 删远程后自动 prune（2026-12-15）
+
+- **需求**：接上 §2.76 的两个尾巴——分支重命名；删除成功后自动 prune。
+- **重命名**：`GitService.renameBranch(dir, from, to, expectedBranch)` 先校验两条名字、原分支在、
+  新名字不重名、同名直接拒（`UI_GIT_RENAME_SAME`）、源分支未变，再 `git branch -m`。
+  **不需要脏工作区确认**：改名不动工作区与 HEAD 的提交；当前分支也允许改名（HEAD 跟着换名字）。
+  界面在分支行右键加 `Rename branch…`（只对本地分支出现，当前分支也给），输入框预填原名、
+  实时算合法 / 重名 / 同名并禁用确认；成功后发通知并重扫（标题栏分支名来自快照）。
+  改名不会推送远端：远程那边仍是旧名字，对话框副标题写明这一点。
+- **prune**：新增 `GitService.pruneRemotes(dir)`（`git fetch --prune`，走 `runSyncCommand`，
+  60s 超时 + `GIT_TERMINAL_PROMPT=0`）。删远程分支成功后在同一次后台任务里先删、再 prune，
+  prune 失败只记 warn 不影响删除结果，然后统一重扫。
+  实测修正一条旧笔记：`git push origin --delete <b>` 会**顺手删掉本地对应的
+  `refs/remotes/origin/<b>`**，所以「删完还看得见」只在极端情况成立；prune 是对陈旧引用
+  （别的远程、别人删的分支）的兜底，不是必需项。测试据此断言「删完即消失 + prune 幂等」。
+- **i18n**：新增 11 个 `ui.git.branch_rename.*` / `ui.git.branch.menu_rename` 与
+  `ui.status.task.renaming_branch`，两套 properties 同步。
+- **测试**：`GitBranchOpsTest` 13 → 18（改名成功 / 改当前分支 / 重名 / 缺分支 / 非法名 / 同名 /
+  陈旧源、删远程后引用即消失 + prune 幂等）；`BranchSwitcherGroupsTest` 菜单项数改为
+  本地非当前 4 项、当前分支 2 项（重命名 + 复制）。全量 `mvn -o test`：
+  **fableui 124 + app 824（合计 948 项）/ 0 失败 / 0 错误 / 6 跳过**。
+
+### 2.76 分支浮层：远程分组 + 删除分支 + 「把当前分支合并进另一条」（2026-12-15）
+
+- **需求（用户一句话三条）**：同时显示远程与本地分支；要有分支删除；右键菜单给「把当前分支合并进另一分支」。
+- **读分支**：`listBranches` 原来只读 `refs/heads`。新增 `readBranchRefs` 用**一次**
+  `git for-each-ref --format=%(refname) refs/heads refs/remotes` 同时取两侧——
+  用全名而不是 `%(refname:short)`，因为本地与远程同名时 short 会把 `refs/heads/x` 也缩成 `x`，
+  两条分支无法区分；远程侧以 `/HEAD` 结尾的是符号引用，直接丢弃。`listBranches` 变成它的投影，
+  `listRemoteBranches` 是另一半。`WorkspaceSnapshot` 加第 7 个组件 `remoteBranches`，并保留
+  6 参构造器让既有的 8 处构造点无需改动（只有 2 处成功路径填远程）。
+- **删除**：`GitService.deleteBranch(dir, name, expectedBranch, force)`——名字合法 → 分支存在 →
+  源分支未变 → 不是当前分支，然后 `git branch -d`；被 Git 判 `not fully merged` 时返回专用 key
+  `UI_GIT_BRANCH_DELETE_UNMERGED`，界面据此**再问一次**「强制删除」（走 `-D`），不自动升级。
+  `deleteRemoteBranch(dir, origin/x)` 拆出远程名与分支名后 `git push <remote> --delete <branch>`
+  （走 `runSyncCommand`，沿用 60s 超时与 `GIT_TERMINAL_PROMPT=0`）。远程侧不可回退，确认框单独一套文案。
+- **合并**：`GitService.mergeInto(dir, source, target, dirtyConfirmed)` 两步——先
+  `switch --no-guess target`，再 `git merge --no-edit source`；冲突时 Git 停在目标分支并留冲突标记，
+  服务只带回原文与 `UI_GIT_MERGE_CONFLICT`，界面**仍然按已切到目标分支**刷新（`controller.branchSwitched`），
+  不假装失败没发生、也不自动解决或回退。
+- **检出远程**：`checkoutRemote(dir, origin/x, ...)`——本地已有同名分支就普通切换（不覆盖本地提交），
+  否则 `switch --no-guess --track -c x origin/x`；同样要求源分支未变、脏工作区已确认。
+- **界面**：浮层列表拆成 `Local · n` / `Remote · n` 两个分组（`.fx-branch-group` 11px 三级文字、
+  不参与焦点；上下键用新 `moveFocus` 跳过不可聚焦节点），远程行加 `.fx-branch-item-remote`
+  （文字与图标降为 placeholder 色，图标 `DOWNLOAD`）。分支行右键弹 `FPopover`：
+  本地非当前给「Merge current branch into …／Copy branch name／Delete branch…」，
+  远程给「Copy／Delete remote branch…」，当前分支只给 Copy——不放点了没反应的禁用项。
+  菜单内容抽成 `fillBranchMenu` + 包内可见 `rowMenuFor(Branch)`，测试不必真弹窗。
+- **门禁与收尾**：切换 / 检出 / 删除 / 合并四个写路径统一走 `beginBranchWrite` / `endBranchWrite`
+  （`branchSwitching` 占位、`setInteractionDisabled`、`TASK_BRANCH_SWITCH` 背景任务），
+  错误统一由 `branchErrorText` 拼「可翻译摘要 + 脱敏原文（≤500 字）」。`requestBranchSwitch`
+  与新的 `requestRemoteCheckout` 合并成同一个确认流程 `requestCheckout(target, remote)`。
+- **i18n**：新增 25 个 key（分组、右键、删除、合并进分支）+ `deleting_branch` / `merging_branch`
+  两条状态栏文案。踩坑：`ui.git.delete.title/body/action` 与 `ui.git.merge.ok` **已被「删除未跟踪文件」
+  和「合并上游」占用**，新键改名前缀为 `ui.git.branch_delete.*` 与 `ui.git.merge_into.ok`，
+  否则 Java `Properties` 后定义覆盖前定义、`I18nKeys` 直接重复定义编译失败。
+- **测试**：新增 `GitBranchOpsTest` 13 项（读写全量、删已合并 / 未合并 / 当前 / 不存在 /
+  陈旧源、删远程、远程缺失、检出远程两种路径与门禁、合并成功 / 冲突 / 同分支 / 缺分支，
+  夹具自带裸仓库当 origin）；新增 `BranchSwitcherGroupsTest` 5 项（分组顺序、远程行回调、
+  三种行的菜单项）。全量 `mvn -o test`：**fableui 124 + app 819（合计 943 项）/
+  0 失败 / 0 错误 / 6 跳过**。
+- **未做**：不做分支重命名；删远程后 `origin/*` 引用要等下一次 `fetch --prune` 才消失，
+  界面此刻仍可能显示已删的远程分支（本轮未在删除后自动 prune）。
+
 ### 2.75 Git 分支浮层新增「Create branch…」：建即切（2026-12-15）
 
 - **需求**：用户要「添加创建分支功能」。语义定为**建完直接切过去**（`git switch -c`），未提交更改跟着过去、

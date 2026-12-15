@@ -59,6 +59,25 @@ public final class BranchSwitcherView extends StackPane {
   private Runnable onCreateBranch = () -> {
   };
 
+  /** 选中远程分支回调（参数为带远程前缀的全名）。 */
+  private Consumer<String> onRemoteBranchSelected = ref -> {
+  };
+
+  /** 删除分支回调。 */
+  private Consumer<Branch> onBranchDelete = branch -> {
+  };
+
+  /** 把当前分支合并进该分支的回调。 */
+  private Consumer<Branch> onBranchMerge = branch -> {
+  };
+
+  /** 重命名分支回调。 */
+  private Consumer<Branch> onBranchRename = branch -> {
+  };
+
+  /** 分支行右键菜单。 */
+  private final FPopover branchMenu = new FPopover().group("branch-row-menu");
+
   /** 构造。 */
   public BranchSwitcherView() {
     getStyleClass().add("fx-title-branch-wrap");
@@ -168,6 +187,55 @@ public final class BranchSwitcherView extends StackPane {
   }
 
   /**
+   * 选中远程分支回调（应用到服务层时再决定建跟踪分支还是切本地同名分支）。
+   *
+   * @param callback 回调；参数为 {@code origin/feature} 这样的全名
+   */
+  public void setOnRemoteBranchSelected(Consumer<String> callback) {
+    onRemoteBranchSelected = callback == null ? ref -> {
+    } : callback;
+  }
+
+  /**
+   * 删除分支回调（本地 / 远程都在这里，由应用层按类型出确认框）。
+   *
+   * @param callback 回调
+   */
+  public void setOnBranchDelete(Consumer<Branch> callback) {
+    onBranchDelete = callback == null ? branch -> {
+    } : callback;
+  }
+
+  /**
+   * 把当前分支合并进指定分支的回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnBranchMerge(Consumer<Branch> callback) {
+    onBranchMerge = callback == null ? branch -> {
+    } : callback;
+  }
+
+  /**
+   * 重命名本地分支的回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnBranchRename(Consumer<Branch> callback) {
+    onBranchRename = callback == null ? branch -> {
+    } : callback;
+  }
+
+  /**
+   * 分支行右键菜单（测试 / 高级样式用）。
+   *
+   * @return 菜单
+   */
+  FPopover rowMenu() {
+    return branchMenu;
+  }
+
+  /**
    * 分支浮层（测试 / 高级样式用）。
    *
    * @return 浮层
@@ -198,9 +266,7 @@ public final class BranchSwitcherView extends StackPane {
 
     VBox list = new VBox();
     list.getStyleClass().add("fx-branch-list");
-    for (Branch branch : branches) {
-      list.getChildren().add(branchRow(branch));
-    }
+    fillBranchList(list, "");
 
     search.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
       if (event.getCode() == KeyCode.DOWN) {
@@ -224,19 +290,54 @@ public final class BranchSwitcherView extends StackPane {
     branchPopover.addNode(foot);
 
     search.textProperty().addListener((obs, oldValue, value) -> {
-      list.getChildren().clear();
       String needle = value == null ? "" : value.toLowerCase(Locale.ROOT);
-      for (Branch branch : branches) {
-        if (branch.name().toLowerCase(Locale.ROOT).contains(needle)) {
-          list.getChildren().add(branchRow(branch));
-        }
-      }
-      if (list.getChildren().isEmpty()) {
-        Label empty = new Label(I18n.get(I18nKeys.UI_GIT_NO_BRANCHES));
-        empty.getStyleClass().add("fx-branch-empty");
-        list.getChildren().add(empty);
-      }
+      fillBranchList(list, needle);
     });
+  }
+
+  /**
+   * 按搜索词重建分支列表：本地在前、远程在后，各带一个小分组标题。
+   *
+   * <p>分组标题不参与焦点；搜索命中为空时只留一行空态文案。</p>
+   *
+   * @param list   列表容器
+   * @param needle 已小写化的搜索词；空串表示不过滤
+   */
+  private void fillBranchList(VBox list, String needle) {
+    list.getChildren().clear();
+    List<Branch> local = new ArrayList<>();
+    List<Branch> remote = new ArrayList<>();
+    for (Branch branch : branches) {
+      if (branch.name().toLowerCase(Locale.ROOT).contains(needle)) {
+        (branch.remote() ? remote : local).add(branch);
+      }
+    }
+    addGroup(list, I18nKeys.UI_GIT_BRANCH_LOCAL, local);
+    addGroup(list, I18nKeys.UI_GIT_BRANCH_REMOTE, remote);
+    if (list.getChildren().isEmpty()) {
+      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_NO_BRANCHES));
+      empty.getStyleClass().add("fx-branch-empty");
+      list.getChildren().add(empty);
+    }
+  }
+
+  /**
+   * 追加一个分组：标题 + 该组分支行；组为空时整组不出现。
+   *
+   * @param list   列表容器
+   * @param key    分组标题文案 key
+   * @param values 该组分支
+   */
+  private void addGroup(VBox list, String key, List<Branch> values) {
+    if (values.isEmpty()) {
+      return;
+    }
+    Label title = new Label(I18n.get(key) + " \u00b7 " + values.size());
+    title.getStyleClass().add("fx-branch-group");
+    list.getChildren().add(title);
+    for (Branch branch : values) {
+      list.getChildren().add(branchRow(branch));
+    }
   }
 
   /** 「新建分支」入口行：固定排在搜索框下方、分支列表上方，不参与搜索过滤。 */
@@ -257,11 +358,7 @@ public final class BranchSwitcherView extends StackPane {
         requestCreate();
         event.consume();
       } else if (code == KeyCode.DOWN || code == KeyCode.UP) {
-        var siblings = ((VBox) row.getParent()).getChildren();
-        int index = siblings.indexOf(row) + (code == KeyCode.DOWN ? 1 : -1);
-        if (index >= 0 && index < siblings.size()) {
-          siblings.get(index).requestFocus();
-        }
+        moveFocus(row, code == KeyCode.DOWN ? 1 : -1);
         event.consume();
       }
     });
@@ -283,7 +380,8 @@ public final class BranchSwitcherView extends StackPane {
   /** 一条分支行。 */
   private Node branchRow(Branch branch) {
     LucideIcon.Glyph glyph = branch.current()
-        ? LucideIcon.Glyph.GIT_COMMIT : LucideIcon.Glyph.GIT;
+        ? LucideIcon.Glyph.GIT_COMMIT
+        : branch.remote() ? LucideIcon.Glyph.DOWNLOAD : LucideIcon.Glyph.GIT;
     Label name = new Label(branch.name());
     name.getStyleClass().add("fx-branch-item-name");
     FFlex.setGrow(name, 1);
@@ -291,6 +389,9 @@ public final class BranchSwitcherView extends StackPane {
     FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
     row.add(LucideIcon.create(glyph, 14, "fx-branch-item-icon"), name);
     row.getStyleClass().add("fx-branch-item");
+    if (branch.remote()) {
+      row.getStyleClass().add("fx-branch-item-remote");
+    }
     if (branch.current()) {
       row.getStyleClass().add("fx-branch-item-current");
       Label current = new Label(I18n.get(I18nKeys.UI_GIT_CURRENT));
@@ -308,27 +409,123 @@ public final class BranchSwitcherView extends StackPane {
         selectBranch(branch);
         event.consume();
       } else if (code == KeyCode.DOWN || code == KeyCode.UP) {
-        var siblings = ((VBox) row.getParent()).getChildren();
-        int index = siblings.indexOf(row) + (code == KeyCode.DOWN ? 1 : -1);
-        if (index >= 0 && index < siblings.size()) {
-          siblings.get(index).requestFocus();
-        }
+        moveFocus(row, code == KeyCode.DOWN ? 1 : -1);
         event.consume();
       }
     });
     row.setOnMouseClicked(event -> {
       if (event.getButton() == MouseButton.PRIMARY) {
         selectBranch(branch);
+      } else if (event.getButton() == MouseButton.SECONDARY) {
+        showBranchMenu(branch, event.getScreenX(), event.getScreenY());
+        event.consume();
       }
     });
     return row;
+  }
+
+  /**
+   * 在浮层里上下移动焦点，跳过分组标题这类不可聚焦节点。
+   *
+   * @param from  当前行
+   * @param delta 方向（+1 向下，-1 向上）
+   */
+  private static void moveFocus(Node from, int delta) {
+    if (!(from.getParent() instanceof VBox parent)) {
+      return;
+    }
+    var siblings = parent.getChildren();
+    int index = siblings.indexOf(from);
+    for (int next = index + delta; next >= 0 && next < siblings.size(); next += delta) {
+      if (siblings.get(next).isFocusTraversable()) {
+        siblings.get(next).requestFocus();
+        return;
+      }
+    }
+  }
+
+  /**
+   * 分支行右键菜单：按分支类型给动作，不放点了没反应的禁用项。
+   *
+   * <p>当前分支不给删；远程分支不给「合并进来」（合并只作用于本地分支）；复制始终可用。</p>
+   *
+   * @param branch 分支
+   * @param screenX 屏幕 x
+   * @param screenY 屏幕 y
+   */
+  private void showBranchMenu(Branch branch, double screenX, double screenY) {
+    // 浮层先收起：两个弹层叠在同一位置会互相抢外点关闭。
+    branchPopover.hide();
+    fillBranchMenu(branch);
+    branchMenu.showAt(branchBar, screenX, screenY);
+  }
+
+  /**
+   * 按分支类型装填右键菜单（不显示；测试 / 高级样式用）。
+   *
+   * @param branch 分支
+   * @return 菜单
+   */
+  FPopover rowMenuFor(Branch branch) {
+    fillBranchMenu(branch);
+    return branchMenu;
+  }
+
+  /** 装填右键菜单内容。 */
+  private void fillBranchMenu(Branch branch) {
+    branchMenu.clear();
+    branchMenu.addTitle(branch.name());
+    boolean local = !branch.remote();
+    if (local && !branch.current()) {
+      branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_MERGE, branch.name()), null,
+          () -> branchMerge(branch));
+    }
+    if (local) {
+      branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_RENAME), null,
+          () -> branchRename(branch));
+    }
+    branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_COPY), null,
+        () -> com.fablecode.ui.components.FileActions.copy(branch.name()));
+    if (!branch.current()) {
+      branchMenu.addSeparator();
+      branchMenu.addItem(I18n.get(branch.remote()
+              ? I18nKeys.UI_GIT_BRANCH_MENU_DELETE_REMOTE
+              : I18nKeys.UI_GIT_BRANCH_MENU_DELETE), null,
+          () -> branchDelete(branch));
+    }
+  }
+
+  /** 收起浮层并把「合并当前分支进来」交给应用层。 */
+  private void branchMerge(Branch branch) {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    onBranchMerge.accept(branch);
+  }
+
+  /** 收起浮层并把删除请求交给应用层（确认框在那边）。 */
+  private void branchDelete(Branch branch) {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    onBranchDelete.accept(branch);
+  }
+
+  /** 收起浮层并把重命名请求交给应用层（输入框在那边）。 */
+  private void branchRename(Branch branch) {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    onBranchRename.accept(branch);
   }
 
   /** 关闭浮层后通知应用层；当前分支不触发写操作。 */
   private void selectBranch(Branch branch) {
     branchPopover.hide();
     branchBar.requestFocus();
-    if (!branch.current()) {
+    if (branch.current()) {
+      return;
+    }
+    if (branch.remote()) {
+      onRemoteBranchSelected.accept(branch.name());
+    } else {
       onBranchSelected.accept(branch.name());
     }
   }

@@ -62,6 +62,12 @@ public final class GitService {
     /** {@code behind N} 计数。 */
     private static final Pattern BEHIND = Pattern.compile("behind (\\d+)");
 
+    /** 本地分支的完整引用前缀。 */
+    private static final String HEADS_PREFIX = "refs/heads/";
+
+    /** 远程分支的完整引用前缀。 */
+    private static final String REMOTES_PREFIX = "refs/remotes/";
+
     /**
      * 读取指定目录的 Git 状态。
      *
@@ -378,12 +384,69 @@ public final class GitService {
      * @return 分支名列表；非仓库或 git 不可用时为空
      */
     public List<String> listBranches(Path directory) {
-        List<String> output = run(directory, "git", "for-each-ref", "--format=%(refname:short)",
-                "refs/heads");
+        return readBranchRefs(directory).local();
+    }
+
+    /**
+     * 一次读取本地与远程分支（排序后返回）。
+     *
+     * <p>用 {@code %(refname)} 全名而不是 {@code %(refname:short)}：本地与远程同名时
+     * short 会把 {@code refs/heads/x} 也缩成 {@code x}，两条分支就分不开了。远程侧以
+     * {@code /HEAD} 结尾的是符号引用（远程默认分支的别名），不是可操作分支，直接丢掉。</p>
+     *
+     * @param directory 工作目录
+     * @return 本地与远程分支；非仓库或 git 不可用时都为空
+     */
+    public BranchRefs readBranchRefs(Path directory) {
+        List<String> output = run(directory, "git", "for-each-ref", "--format=%(refname)",
+                "refs/heads", "refs/remotes");
         if (output == null) {
-            return List.of();
+            return new BranchRefs(List.of(), List.of());
         }
-        return output.stream().filter(line -> !line.isBlank()).map(String::trim).sorted().toList();
+        List<String> local = new ArrayList<>();
+        List<String> remote = new ArrayList<>();
+        for (String line : output) {
+            String ref = line.strip();
+            if (ref.startsWith(HEADS_PREFIX)) {
+                String name = ref.substring(HEADS_PREFIX.length());
+                if (!name.isBlank()) {
+                    local.add(name);
+                }
+            } else if (ref.startsWith(REMOTES_PREFIX)) {
+                String name = ref.substring(REMOTES_PREFIX.length());
+                if (!name.isBlank() && !name.endsWith("/HEAD")) {
+                    remote.add(name);
+                }
+            }
+        }
+        local.sort(String::compareTo);
+        remote.sort(String::compareTo);
+        return new BranchRefs(local, remote);
+    }
+
+    /**
+     * 读取远程分支名（形如 {@code origin/main}）。
+     *
+     * @param directory 工作目录
+     * @return 远程分支名列表
+     */
+    public List<String> listRemoteBranches(Path directory) {
+        return readBranchRefs(directory).remote();
+    }
+
+    /**
+     * 本地与远程分支的拆分结果。
+     *
+     * @param local  本地分支名
+     * @param remote 远程分支名（带远程名前缀）
+     */
+    public record BranchRefs(List<String> local, List<String> remote) {
+
+        /** 规范化集合，避免下游出现 null。 */
+        public BranchRefs {
+            local = local == null ? List.of() : List.copyOf(local);
+            remote = remote == null ? List.of() : List.copyOf(remote);
+        }
     }
 
     /**
@@ -506,13 +569,323 @@ public final class GitService {
     }
 
     /**
-     * 执行一次 {@code git switch}（切换或 {@code -c} 新建）并收集输出。
+     * 删除本地分支（{@code git branch -d} / {@code -D}）。
+     *
+     * <p>{@code force=false} 走安全删除：未合并的分支会被 Git 拒绝，返回
+     * {@link I18nKeys#UI_GIT_DELETE_UNMERGED}，由界面再问一次是否强制。
+     * 当前所在分支不允许删除。</p>
+     *
+     * @param directory      工作目录
+     * @param name           分支名
+     * @param expectedBranch 确认时的当前分支
+     * @param force          是否强制删除（{@code -D}）
+     * @return 结果
+     */
+    public synchronized SwitchResult deleteBranch(Path directory, String name, String expectedBranch,
+                                                 boolean force) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "branch_delete_request name={0} force={1} current={2}",
+                name, force, expectedBranch);
+        SwitchResult result = doDeleteBranch(directory, name, expectedBranch, force);
+        AppLog.info(LogChannel.GIT, "branch_delete_result name={0} ok={1} elapsedMs={2} key={3} detail={4}",
+                name, result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey(),
+                result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_delete_failed name={0} key={1}", name,
+                    result.messageKey());
+        }
+        return result;
+    }
+
+    /** 删本地分支前复检：分支存在、不是当前分支、源分支未变。 */
+    private SwitchResult doDeleteBranch(Path directory, String name, String expectedBranch,
+                                        boolean force) {
+        if (directory == null || name == null || !isValidBranchName(name)) {
+            return failure(I18nKeys.UI_GIT_BRANCH_DELETE_INVALID);
+        }
+        if (!listBranches(directory).contains(name)) {
+            return failure(I18nKeys.UI_GIT_BRANCH_DELETE_MISSING);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(expectedBranch)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_CHANGED);
+        }
+        if (status.branch().equals(name)) {
+            return failure(I18nKeys.UI_GIT_BRANCH_DELETE_CURRENT);
+        }
+        SwitchResult result = runGit(directory, I18nKeys.UI_GIT_BRANCH_DELETE_FAILED,
+                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS, "branch",
+                force ? "-D" : "-d", "--", name);
+        // -d 的拒绝理由只有原文，把这一个可操作的分支单独译出来，界面才能升级成「强制删除」。
+        if (!result.ok() && !force && result.message().contains("not fully merged")) {
+            return new SwitchResult(false, result.message(), I18nKeys.UI_GIT_BRANCH_DELETE_UNMERGED);
+        }
+        return result;
+    }
+
+    /**
+     * 删除远程分支（{@code git push <remote> --delete <branch>}）。
+     *
+     * <p>远程侧不可回退，界面必须二次确认。远程名与分支名都从 {@code origin/feature/x}
+     * 这一条引用里拆出来，只允许删除 {@link #listRemoteBranches(Path)} 里真实存在的引用。</p>
+     *
+     * @param directory 工作目录
+     * @param remoteRef 远程分支全名（含远程前缀）
+     * @return 结果
+     */
+    public synchronized SwitchResult deleteRemoteBranch(Path directory, String remoteRef) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "branch_delete_remote_request ref={0}", remoteRef);
+        SwitchResult result = doDeleteRemoteBranch(directory, remoteRef);
+        AppLog.info(LogChannel.GIT,
+                "branch_delete_remote_result ref={0} ok={1} elapsedMs={2} key={3} detail={4}",
+                remoteRef, result.ok(), (System.nanoTime() - started) / 1_000_000,
+                result.messageKey(), result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_delete_remote_failed ref={0} key={1}", remoteRef,
+                    result.messageKey());
+        }
+        return result;
+    }
+
+    /** 删远程分支前复检引用存在，并拆出远程名与分支名。 */
+    private SwitchResult doDeleteRemoteBranch(Path directory, String remoteRef) {
+        if (directory == null || remoteRef == null || remoteRef.isBlank()) {
+            return failure(I18nKeys.UI_GIT_BRANCH_DELETE_INVALID);
+        }
+        String ref = remoteRef.strip();
+        if (!listRemoteBranches(directory).contains(ref)) {
+            return failure(I18nKeys.UI_GIT_BRANCH_DELETE_MISSING);
+        }
+        int slash = ref.indexOf('/');
+        if (slash <= 0 || slash == ref.length() - 1) {
+            return failure(I18nKeys.UI_GIT_BRANCH_DELETE_INVALID);
+        }
+        String remote = ref.substring(0, slash);
+        String branch = ref.substring(slash + 1);
+        SyncResult pushed = runSyncCommand(directory, "git", "push", remote, "--delete", branch);
+        return new SwitchResult(pushed.ok(), pushed.message(),
+                pushed.ok() ? "" : I18nKeys.UI_GIT_DELETE_REMOTE_FAILED);
+    }
+
+    /**
+     * 清理已不存在的远程引用（{@code git fetch --prune}）。
+     *
+     * <p>删掉远程分支后，本地的 {@code refs/remotes/origin/x} 不会自己消失，要等一次带
+     * prune 的拉取。这里只做一次尽力而为的清理：失败不影响删除结果，由调用方记录日志。</p>
+     *
+     * @param directory 工作目录
+     * @return 结果
+     */
+    public synchronized SyncResult pruneRemotes(Path directory) {
+        long started = System.nanoTime();
+        SyncResult result = directory != null && Files.isDirectory(directory)
+                ? runSyncCommand(directory, "git", "fetch", "--prune")
+                : new SyncResult(false, "not a directory");
+        AppLog.info(LogChannel.GIT, "branch_prune_result ok={0} elapsedMs={1} message={2}",
+                result.ok(), (System.nanoTime() - started) / 1_000_000, result.message());
+        return result;
+    }
+
+    /**
+     * 重命名本地分支（{@code git branch -m <old> <new>}）。
+     *
+     * <p>改名不动工作区与 HEAD 的提交，所以不需要脏工作区确认；当前分支也允许改名，
+     * 改完后 HEAD 指向新名字。新名字按创建分支的同一套规则校验，且不能与已有本地分支重名。</p>
+     *
+     * @param directory      工作目录
+     * @param from           原分支名
+     * @param to             新分支名
+     * @param expectedBranch 确认时的当前分支
+     * @return 结果
+     */
+    public synchronized SwitchResult renameBranch(Path directory, String from, String to,
+                                                 String expectedBranch) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "branch_rename_request from={0} to={1} current={2}", from, to,
+                expectedBranch);
+        SwitchResult result = doRenameBranch(directory, from, to, expectedBranch);
+        AppLog.info(LogChannel.GIT,
+                "branch_rename_result from={0} to={1} ok={2} elapsedMs={3} key={4} detail={5}",
+                from, to, result.ok(), (System.nanoTime() - started) / 1_000_000,
+                result.messageKey(), result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_rename_failed from={0} to={1} key={2}", from, to,
+                    result.messageKey());
+        }
+        return result;
+    }
+
+    /** 改名前的复检：两条名字都合法、原分支在、新名字不重名、源分支未变。 */
+    private SwitchResult doRenameBranch(Path directory, String from, String to,
+                                        String expectedBranch) {
+        String source = from == null ? "" : from.trim();
+        String target = to == null ? "" : to.trim();
+        if (directory == null || !isValidBranchName(source) || !isValidBranchName(target)) {
+            return failure(I18nKeys.UI_GIT_RENAME_INVALID);
+        }
+        if (source.equals(target)) {
+            return failure(I18nKeys.UI_GIT_RENAME_SAME);
+        }
+        List<String> local = listBranches(directory);
+        if (!local.contains(source)) {
+            return failure(I18nKeys.UI_GIT_RENAME_MISSING);
+        }
+        if (local.contains(target)) {
+            return failure(I18nKeys.UI_GIT_RENAME_EXISTS);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(expectedBranch)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_CHANGED);
+        }
+        // 名字已按 isValidBranchName 严格校验（不含空白、不以 - 开头），不需要 -- 分隔。
+        return runGit(directory, I18nKeys.UI_GIT_RENAME_FAILED, I18nKeys.UI_GIT_SWITCH_TIMEOUT,
+                SWITCH_TIMEOUT_SECONDS, "branch", "-m", source, target);
+    }
+
+    /**
+     * 检出远程分支：本地已有同名分支就直接切过去，否则建一条跟踪分支（{@code --track}）。
+     *
+     * <p>与切换同样要求源分支未变、脏工作区已确认；不猜分支名（不依赖 Git 的
+     * {@code --guess} 自动补全）。</p>
+     *
+     * @param directory      工作目录
+     * @param remoteRef      远程分支全名（含远程前缀）
+     * @param expectedBranch 确认时的当前分支
+     * @param dirtyConfirmed 是否已确认未提交更改风险
+     * @return 结果
+     */
+    public synchronized SwitchResult checkoutRemote(Path directory, String remoteRef,
+                                                    String expectedBranch, boolean dirtyConfirmed) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "remote_checkout_request ref={0} from={1}", remoteRef,
+                expectedBranch);
+        SwitchResult result = doCheckoutRemote(directory, remoteRef, expectedBranch, dirtyConfirmed);
+        AppLog.info(LogChannel.GIT,
+                "remote_checkout_result ref={0} ok={1} elapsedMs={2} key={3} detail={4}",
+                remoteRef, result.ok(), (System.nanoTime() - started) / 1_000_000,
+                result.messageKey(), result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "remote_checkout_failed ref={0} key={1}", remoteRef,
+                    result.messageKey());
+        }
+        return result;
+    }
+
+    /** 检出远程分支前复检引用、源分支与脏状态。 */
+    private SwitchResult doCheckoutRemote(Path directory, String remoteRef, String expectedBranch,
+                                          boolean dirtyConfirmed) {
+        if (directory == null || remoteRef == null || remoteRef.isBlank()) {
+            return failure(I18nKeys.UI_GIT_SWITCH_INVALID);
+        }
+        String ref = remoteRef.strip();
+        if (!listRemoteBranches(directory).contains(ref)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_INVALID);
+        }
+        int slash = ref.indexOf('/');
+        String local = slash < 0 ? "" : ref.substring(slash + 1);
+        if (!isValidBranchName(local)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_INVALID);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(expectedBranch)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_CHANGED);
+        }
+        if (!status.clean() && !dirtyConfirmed) {
+            return failure(I18nKeys.UI_GIT_SWITCH_DIRTY);
+        }
+        if (listBranches(directory).contains(local)) {
+            // 同名本地分支已存在：按普通切换处理，不覆盖本地提交。
+            return runSwitch(directory, "switch", "--no-guess", "--", local);
+        }
+        return runSwitch(directory, "switch", "--no-guess", "--track", "-c", local, ref);
+    }
+
+    /**
+     * 把当前分支合并进另一条本地分支。
+     *
+     * <p>两步：先切到目标分支，再 {@code git merge --no-edit <源分支>}。所以成功与失败都要
+     * 重新读一次工作区——失败也可能已经切过去了。冲突由 Git 停止并留下冲突标记，这里只把原文
+     * 带回去，不做任何自动解决或回退。</p>
+     *
+     * @param directory      工作目录
+     * @param source         源分支（当前分支）
+     * @param target         目标分支（合并进去的那条）
+     * @param dirtyConfirmed 是否已确认未提交更改风险
+     * @return 结果
+     */
+    public synchronized SwitchResult mergeInto(Path directory, String source, String target,
+                                              boolean dirtyConfirmed) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "branch_merge_request source={0} target={1}", source, target);
+        SwitchResult result = doMergeInto(directory, source, target, dirtyConfirmed);
+        AppLog.info(LogChannel.GIT,
+                "branch_merge_result source={0} target={1} ok={2} elapsedMs={3} key={4} detail={5}",
+                source, target, result.ok(), (System.nanoTime() - started) / 1_000_000,
+                result.messageKey(), result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_merge_failed source={0} target={1} key={2}", source,
+                    target, result.messageKey());
+        }
+        return result;
+    }
+
+    /** 合并前复检两条分支、源分支与脏状态，然后切过去再 merge。 */
+    private SwitchResult doMergeInto(Path directory, String source, String target,
+                                     boolean dirtyConfirmed) {
+        if (directory == null || source == null || target == null
+                || !isValidBranchName(source) || !isValidBranchName(target)) {
+            return failure(I18nKeys.UI_GIT_MERGE_INVALID);
+        }
+        if (source.equals(target)) {
+            return failure(I18nKeys.UI_GIT_MERGE_SAME);
+        }
+        List<String> local = listBranches(directory);
+        if (!local.contains(source) || !local.contains(target)) {
+            return failure(I18nKeys.UI_GIT_MERGE_INVALID);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(source)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_CHANGED);
+        }
+        if (!status.clean() && !dirtyConfirmed) {
+            return failure(I18nKeys.UI_GIT_SWITCH_DIRTY);
+        }
+        SwitchResult switched = runSwitch(directory, "switch", "--no-guess", "--", target);
+        if (!switched.ok()) {
+            return new SwitchResult(false, switched.message(), I18nKeys.UI_GIT_MERGE_SWITCH_FAILED);
+        }
+        SyncResult merged = runSyncCommand(directory, "git", "merge", "--no-edit", "--", source);
+        String detail = merged.message().isBlank() ? switched.message() : merged.message();
+        return merged.ok()
+                ? new SwitchResult(true, detail, "")
+                : new SwitchResult(false, detail, I18nKeys.UI_GIT_MERGE_CONFLICT);
+    }
+
+    /**
+     * 执行一次 {@code git switch}（切换、{@code -c} 新建或 {@code --track} 检出远程分支）并收集输出。
      *
      * @param directory 工作目录
      * @param args      {@code switch} 之后的参数
      * @return 结果
      */
     private SwitchResult runSwitch(Path directory, String... args) {
+        return runGit(directory, I18nKeys.UI_GIT_SWITCH_FAILED, I18nKeys.UI_GIT_SWITCH_TIMEOUT,
+                SWITCH_TIMEOUT_SECONDS, args);
+    }
+
+    /**
+     * 执行一条会改仓库的 git 命令（开关分支、删分支），合并 stderr 并按超时强杀。
+     *
+     * @param directory      工作目录
+     * @param failKey        非零退出时的文案 key
+     * @param timeoutKey     超时时的文案 key
+     * @param timeoutSeconds 超时秒数
+     * @param args           {@code git} 之后的参数
+     * @return 结果
+     */
+    private SwitchResult runGit(Path directory, String failKey, String timeoutKey,
+                                long timeoutSeconds, String... args) {
         List<String> command = new ArrayList<>(args.length + 1);
         command.add("git");
         command.addAll(List.of(args));
@@ -523,7 +896,7 @@ public final class GitService {
         try {
             process = builder.start();
         } catch (IOException e) {
-            return new SwitchResult(false, String.valueOf(e.getMessage()), I18nKeys.UI_GIT_SWITCH_FAILED);
+            return new SwitchResult(false, String.valueOf(e.getMessage()), failKey);
         }
         // 边运行边排空管道，避免大量文件警告填满 stdout 后 waitFor 卡住。
         StringBuffer output = new StringBuffer();
@@ -540,18 +913,18 @@ public final class GitService {
             }
         });
         try {
-            if (!process.waitFor(SWITCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 reader.join(1000);
-                return failure(I18nKeys.UI_GIT_SWITCH_TIMEOUT);
+                return failure(timeoutKey);
             }
             reader.join(1000);
             return new SwitchResult(process.exitValue() == 0, output.toString().strip(),
-                    process.exitValue() == 0 ? "" : I18nKeys.UI_GIT_SWITCH_FAILED);
+                    process.exitValue() == 0 ? "" : failKey);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             process.destroyForcibly();
-            return failure(I18nKeys.UI_GIT_SWITCH_FAILED);
+            return failure(failKey);
         }
     }
 

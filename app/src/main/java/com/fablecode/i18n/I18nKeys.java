@@ -256,6 +256,12 @@ public final class I18nKeys {
     public static final String UI_STATUS_TASK_SWITCHING_BRANCH = "ui.status.task.switching_branch";
     /** 状态栏后台任务：正在新建分支。 */
     public static final String UI_STATUS_TASK_CREATING_BRANCH = "ui.status.task.creating_branch";
+    /** 状态栏后台任务：正在删除分支。 */
+    public static final String UI_STATUS_TASK_DELETING_BRANCH = "ui.status.task.deleting_branch";
+    /** 状态栏后台任务：正在重命名分支。 */
+    public static final String UI_STATUS_TASK_RENAMING_BRANCH = "ui.status.task.renaming_branch";
+    /** 状态栏后台任务：正在合并分支。 */
+    public static final String UI_STATUS_TASK_MERGING_BRANCH = "ui.status.task.merging_branch";
     /** 状态栏后台任务：恢复会话。 */
     public static final String UI_STATUS_TASK_RESTORING = "ui.status.task.restoring";
     /** 状态栏后台任务：启动 Agent。 */
@@ -1233,6 +1239,85 @@ public final class I18nKeys {
     public static final String UI_GIT_CREATE_EXISTS = "ui.git.create.exists";
     /** 新建分支：任务运行中禁止创建说明。 */
     public static final String UI_GIT_CREATE_RUNNING = "ui.git.create.running";
+    /** 分支浮层：本地分组标题。 */
+    public static final String UI_GIT_BRANCH_LOCAL = "ui.git.branch.local";
+    /** 分支浮层：远程分组标题。 */
+    public static final String UI_GIT_BRANCH_REMOTE = "ui.git.branch.remote";
+    /** 分支右键：把当前分支合并进这一条（{0}＝目标分支）。 */
+    public static final String UI_GIT_BRANCH_MENU_MERGE = "ui.git.branch.menu_merge";
+    /** 分支右键：删除本地分支。 */
+    public static final String UI_GIT_BRANCH_MENU_DELETE = "ui.git.branch.menu_delete";
+    /** 分支右键：删除远程分支。 */
+    public static final String UI_GIT_BRANCH_MENU_DELETE_REMOTE = "ui.git.branch.menu_delete_remote";
+    /** 分支右键：重命名本地分支。 */
+    public static final String UI_GIT_BRANCH_MENU_RENAME = "ui.git.branch.menu_rename";
+    /** 重命名分支：标题。 */
+    public static final String UI_GIT_RENAME_TITLE = "ui.git.branch_rename.title";
+    /** 重命名分支：副标题（{0}＝原分支名）。 */
+    public static final String UI_GIT_RENAME_SUBTITLE = "ui.git.branch_rename.subtitle";
+    /** 重命名分支：输入框占位。 */
+    public static final String UI_GIT_RENAME_PROMPT = "ui.git.branch_rename.prompt";
+    /** 重命名分支：确认按钮。 */
+    public static final String UI_GIT_RENAME_ACTION = "ui.git.branch_rename.action";
+    /** 重命名分支：名字不合法。 */
+    public static final String UI_GIT_RENAME_INVALID = "ui.git.branch_rename.invalid";
+    /** 重命名分支：新名字与已有分支重名。 */
+    public static final String UI_GIT_RENAME_EXISTS = "ui.git.branch_rename.exists";
+    /** 重命名分支：原分支已不存在。 */
+    public static final String UI_GIT_RENAME_MISSING = "ui.git.branch_rename.missing";
+    /** 重命名分支：与原名字相同。 */
+    public static final String UI_GIT_RENAME_SAME = "ui.git.branch_rename.same";
+    /** 重命名分支：命令失败。 */
+    public static final String UI_GIT_RENAME_FAILED = "ui.git.branch_rename.failed";
+    /** 重命名分支成功提示（{0}＝原分支名，{1}＝新分支名）。 */
+    public static final String UI_GIT_RENAME_OK = "ui.git.branch_rename.ok";
+    /** 分支右键：复制分支名。 */
+    public static final String UI_GIT_BRANCH_MENU_COPY = "ui.git.branch.menu_copy";
+    /** 删除分支：标题。 */
+    public static final String UI_GIT_BRANCH_DELETE_TITLE = "ui.git.branch_delete.title";
+    /** 删除本地分支：正文（{0}＝分支名）。 */
+    public static final String UI_GIT_BRANCH_DELETE_BODY = "ui.git.branch_delete.body";
+    /** 删除分支：确认按钮。 */
+    public static final String UI_GIT_BRANCH_DELETE_ACTION = "ui.git.branch_delete.action";
+    /** 删除分支：强制删除按钮。 */
+    public static final String UI_GIT_BRANCH_DELETE_FORCE_ACTION =
+        "ui.git.branch_delete.force_action";
+    /** 删除分支：未合并提示（{0}＝分支名）。 */
+    public static final String UI_GIT_BRANCH_DELETE_UNMERGED = "ui.git.branch_delete.unmerged";
+    /** 删除分支：当前分支不能删。 */
+    public static final String UI_GIT_BRANCH_DELETE_CURRENT = "ui.git.branch_delete.current";
+    /** 删除分支：分支不存在。 */
+    public static final String UI_GIT_BRANCH_DELETE_MISSING = "ui.git.branch_delete.missing";
+    /** 删除分支：名字不合法。 */
+    public static final String UI_GIT_BRANCH_DELETE_INVALID = "ui.git.branch_delete.invalid";
+    /** 删除分支：命令失败。 */
+    public static final String UI_GIT_BRANCH_DELETE_FAILED = "ui.git.branch_delete.failed";
+    /** 删除远程分支：标题。 */
+    public static final String UI_GIT_DELETE_REMOTE_TITLE = "ui.git.delete_remote.title";
+    /** 删除远程分支：正文（{0}＝远程分支名）。 */
+    public static final String UI_GIT_DELETE_REMOTE_BODY = "ui.git.delete_remote.body";
+    /** 删除远程分支：确认按钮。 */
+    public static final String UI_GIT_DELETE_REMOTE_ACTION = "ui.git.delete_remote.action";
+    /** 删除远程分支：失败。 */
+    public static final String UI_GIT_DELETE_REMOTE_FAILED = "ui.git.delete_remote.failed";
+    /** 删除分支成功提示（{0}＝分支名）。 */
+    public static final String UI_GIT_BRANCH_DELETE_OK = "ui.git.branch_delete.ok";
+    /** 合并进分支：标题。 */
+    public static final String UI_GIT_MERGE_TITLE = "ui.git.merge_into.title";
+    /** 合并进分支：副标题（{0}＝源分支，{1}＝目标分支）。 */
+    public static final String UI_GIT_MERGE_SUBTITLE = "ui.git.merge_into.subtitle";
+    /** 合并进分支：确认按钮（{0}＝目标分支）。 */
+    public static final String UI_GIT_MERGE_ACTION = "ui.git.merge_into.action";
+    /** 合并进分支：同一分支。 */
+    public static final String UI_GIT_MERGE_SAME = "ui.git.merge_into.same";
+    /** 合并进分支：分支不存在。 */
+    public static final String UI_GIT_MERGE_INVALID = "ui.git.merge_into.invalid";
+    /** 合并进分支：切过去失败。 */
+    public static final String UI_GIT_MERGE_SWITCH_FAILED = "ui.git.merge_into.switch_failed";
+    /** 合并进分支：冲突（{0}＝目标分支）。 */
+    public static final String UI_GIT_MERGE_CONFLICT = "ui.git.merge_into.conflict";
+    /** 合并进分支成功提示（{0}＝源分支，{1}＝目标分支）。 */
+    public static final String UI_GIT_MERGE_INTO_OK = "ui.git.merge_into.ok";
     /** Git：领先/落后（{0}＝落后，{1}＝领先）。 */
     public static final String UI_GIT_SYNC = "ui.git.sync";
     /** Git：无变更标题。 */

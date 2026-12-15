@@ -300,6 +300,17 @@
     -fx-font-size: 11px;
 }
 
+/* 分组标题（Local / Remote）：11px 三级文字，不参与焦点，只做分隔，不加背景。 */
+.fx-branch-group {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 11px;
+    -fx-padding: 6 8 2 8;
+}
+
+/* 远程分支行：文字退到三级色，图标同档，避免和可切换的本地分支抢注意力。 */
+.fx-branch-item-remote .fx-branch-item-name { -fx-text-fill: -fx-fableui-text-placeholder; }
+.fx-branch-item-remote .fx-branch-item-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+
 .fx-branch-empty {
     -fx-padding: 10 8;
     -fx-text-fill: -fx-fableui-text-placeholder;

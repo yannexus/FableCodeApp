@@ -102,12 +102,23 @@ public final class WorkbenchModel {
   }
 
   /**
-   * 本地分支。
+   * 一条分支。
    *
-   * @param name    分支名（不翻译）
+   * @param name    分支名（不翻译）；远程分支带 {@code origin/} 前缀
    * @param current 是否当前分支
+   * @param remote  是否远程分支
    */
-  public record Branch(String name, boolean current) {
+  public record Branch(String name, boolean current, boolean remote) {
+
+    /**
+     * 本地分支（兼容老调用）。
+     *
+     * @param name    分支名
+     * @param current 是否当前分支
+     */
+    public Branch(String name, boolean current) {
+      this(name, current, false);
+    }
   }
 
   /**

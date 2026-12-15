@@ -97,6 +97,83 @@ public final class WorkspaceService {
     }
 
     /**
+     * 删除本地分支。
+     *
+     * @param root           项目根目录
+     * @param name           分支名
+     * @param expectedBranch 确认时的当前分支
+     * @param force          是否强制删除
+     * @return 结果
+     */
+    public GitService.SwitchResult deleteBranch(Path root, String name, String expectedBranch,
+                                                boolean force) {
+        return gitService.deleteBranch(root, name, expectedBranch, force);
+    }
+
+    /**
+     * 删除远程分支。
+     *
+     * @param root      项目根目录
+     * @param remoteRef 远程分支全名
+     * @return 结果
+     */
+    public GitService.SwitchResult deleteRemoteBranch(Path root, String remoteRef) {
+        return gitService.deleteRemoteBranch(root, remoteRef);
+    }
+
+    /**
+     * 清理已不存在的远程引用。
+     *
+     * @param root 项目根目录
+     * @return 结果（失败不影响调用方的主流程）
+     */
+    public GitService.SyncResult pruneRemotes(Path root) {
+        return gitService.pruneRemotes(root);
+    }
+
+    /**
+     * 重命名本地分支。
+     *
+     * @param root           项目根目录
+     * @param from           原分支名
+     * @param to             新分支名
+     * @param expectedBranch 确认时的当前分支
+     * @return 结果
+     */
+    public GitService.SwitchResult renameBranch(Path root, String from, String to,
+                                                String expectedBranch) {
+        return gitService.renameBranch(root, from, to, expectedBranch);
+    }
+
+    /**
+     * 检出远程分支（必要时建跟踪分支）。
+     *
+     * @param root           项目根目录
+     * @param remoteRef      远程分支全名
+     * @param expectedBranch 确认时的当前分支
+     * @param dirtyConfirmed 是否已确认未提交更改风险
+     * @return 结果
+     */
+    public GitService.SwitchResult checkoutRemote(Path root, String remoteRef, String expectedBranch,
+                                                  boolean dirtyConfirmed) {
+        return gitService.checkoutRemote(root, remoteRef, expectedBranch, dirtyConfirmed);
+    }
+
+    /**
+     * 把当前分支合并进另一条本地分支。
+     *
+     * @param root           项目根目录
+     * @param source         源分支（当前分支）
+     * @param target         目标分支
+     * @param dirtyConfirmed 是否已确认未提交更改风险
+     * @return 结果
+     */
+    public GitService.SwitchResult mergeInto(Path root, String source, String target,
+                                             boolean dirtyConfirmed) {
+        return gitService.mergeInto(root, source, target, dirtyConfirmed);
+    }
+
+    /**
      * 手动 fetch 远端引用。
      *
      * @param root 项目根目录
@@ -318,9 +395,10 @@ public final class WorkspaceService {
         files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
         folders.sort(String.CASE_INSENSITIVE_ORDER);
         // 已被取消时不再执行额外的 git 调用，让下一次刷新尽快开始。
-        List<String> branches = status.available() && !cancelled.getAsBoolean()
-                ? gitService.listBranches(normalized) : List.of();
-        return new WorkspaceSnapshot(normalized, files, folders, branches, status, null);
+        GitService.BranchRefs refs = status.available() && !cancelled.getAsBoolean()
+                ? gitService.readBranchRefs(normalized) : new GitService.BranchRefs(List.of(), List.of());
+        return new WorkspaceSnapshot(normalized, files, folders, refs.local(), refs.remote(), status,
+                null);
     }
 
     /**
@@ -381,9 +459,10 @@ public final class WorkspaceService {
 
         files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
         folders.sort(String.CASE_INSENSITIVE_ORDER);
-        List<String> branches = status.available() && !cancelled.getAsBoolean()
-                ? gitService.listBranches(normalized) : List.of();
-        return new WorkspaceSnapshot(normalized, files, folders, branches, status, null);
+        GitService.BranchRefs refs = status.available() && !cancelled.getAsBoolean()
+                ? gitService.readBranchRefs(normalized) : new GitService.BranchRefs(List.of(), List.of());
+        return new WorkspaceSnapshot(normalized, files, folders, refs.local(), refs.remote(), status,
+                null);
     }
 
     /**

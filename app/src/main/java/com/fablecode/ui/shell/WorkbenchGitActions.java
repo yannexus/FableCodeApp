@@ -189,13 +189,36 @@ final class WorkbenchGitActions {
    * @param target 目标分支
    */
   void requestBranchSwitch(String target) {
+    requestCheckout(target, false);
+  }
+
+  /**
+   * 请求检出远程分支（本地有同名分支时等价于切过去）。
+   *
+   * @param ref 远程分支全名，如 {@code origin/feature}
+   */
+  void requestRemoteCheckout(String ref) {
+    requestCheckout(ref, true);
+  }
+
+  /**
+   * 切换 / 检出共用的确认流程：干净且空闲时直接执行，否则按风险出确认框。
+   *
+   * @param target 本地分支名或远程分支全名
+   * @param remote 是否远程分支
+   */
+  private void requestCheckout(String target, boolean remote) {
     WorkspaceSnapshot workspace = host.workspace();
     if (host.previewMode() || target == null || target.isBlank() || workspace == null
         || branchSwitchPending || branchSwitching) {
       return;
     }
     String current = workspace.branch();
-    if (target.equals(current)) {
+    if (remote) {
+      if (!workspace.remoteBranches().contains(target)) {
+        return;
+      }
+    } else if (target.equals(current)) {
       return;
     }
     SessionController controller = host.sessionController();
@@ -213,7 +236,7 @@ final class WorkbenchGitActions {
     int changes = git == null ? 0 : git.changes().size();
     // 干净且空闲时直接切换；只有风险或阻止状态需要确认界面。
     if (!running && !dirty) {
-      performBranchSwitch(target, current, false);
+      performCheckout(target, current, false, remote);
       return;
     }
 
@@ -238,7 +261,7 @@ final class WorkbenchGitActions {
     compare.add(icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
         branchCompareLabel(current, false),
         icon(LucideIcon.Glyph.CHEVRON_RIGHT, "fx-branch-compare-arrow"),
-        icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
+        icon(remote ? LucideIcon.Glyph.DOWNLOAD : LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
         branchCompareLabel(target, true));
     compare.getStyleClass().add("fx-branch-compare");
     VBox.setMargin(compare, new javafx.geometry.Insets(2, 0, 0, 0));
@@ -272,7 +295,263 @@ final class WorkbenchGitActions {
       branchSwitchPending = false;
       dialog.hide();
       if (java.util.Objects.equals(root, host.projectRoot())) {
-        performBranchSwitch(target, current, dirty);
+        performCheckout(target, current, dirty, remote);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    branchDialog = dialog;
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 请求删除分支：本地给普通确认（未合并时再升一级强制删除），远程给独立的危险确认。
+   *
+   * @param branch 分支
+   */
+  void requestBranchDelete(WorkbenchModel.Branch branch) {
+    WorkspaceSnapshot workspace = host.workspace();
+    if (host.previewMode() || branch == null || workspace == null || branch.current()
+        || branchSwitchPending || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    if (branch.remote()) {
+      confirmDeleteRemote(branch.name());
+      return;
+    }
+    confirmDelete(branch.name(), workspace.branch(), false);
+  }
+
+  /**
+   * 请求把当前分支合并进指定本地分支（先切到目标分支再 merge）。
+   *
+   * @param target 目标分支
+   */
+  void requestBranchMerge(WorkbenchModel.Branch target) {
+    WorkspaceSnapshot workspace = host.workspace();
+    if (host.previewMode() || target == null || target.remote() || workspace == null
+        || branchSwitchPending || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    String current = workspace.branch();
+    if (target.current() || target.name().equals(current)) {
+      return;
+    }
+    SessionController controller = host.sessionController();
+    boolean agentBusy = controller != null && controller.isBusy();
+    boolean allowDuringTask = SettingsRuntime.current().git().allowSwitchDuringAgentTask();
+    boolean running = agentBusy && !allowDuringTask;
+    GitStatus git = workspace.git();
+    boolean dirty = git != null && !git.clean();
+    Path root = host.projectRoot();
+    branchSwitchPending = true;
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_MERGE_TITLE),
+        I18n.get(I18nKeys.UI_GIT_MERGE_SUBTITLE, current, target.name()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(running ? FxDialog.Tone.DANGER
+            : dirty ? FxDialog.Tone.WARN : FxDialog.Tone.ACCENT)
+        .icon(icon(running ? LucideIcon.Glyph.ALERT_CIRCLE : LucideIcon.Glyph.GIT_MERGE,
+            running ? "fx-branch-danger-icon" : "fx-branch-compare-icon"));
+
+    FFlex compare = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    compare.add(icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
+        branchCompareLabel(current, false),
+        icon(LucideIcon.Glyph.CHEVRON_RIGHT, "fx-branch-compare-arrow"),
+        icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"),
+        branchCompareLabel(target.name(), true));
+    compare.getStyleClass().add("fx-branch-compare");
+    VBox.setMargin(compare, new javafx.geometry.Insets(2, 0, 0, 0));
+    dialog.addContent(compare);
+    if (dirty) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_NOTE, git.changes().size()));
+      note.getStyleClass().add("fx-branch-note");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(icon(LucideIcon.Glyph.ALERT, "fx-branch-warning-icon"));
+      dialog.addContent(note);
+    }
+    if (running) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
+      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(icon(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+      dialog.addContent(note);
+    }
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+    });
+    dialog.onClosed(() -> branchSwitchPending = false);
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_MERGE_ACTION, target.name()));
+    confirm.setDisable(running);
+    confirm.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+      if (java.util.Objects.equals(root, host.projectRoot())) {
+        performBranchMerge(current, target.name(), dirty);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    branchDialog = dialog;
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 请求重命名本地分支：名字输入与实时预检都在对话框里，确认后由服务端复检。
+   *
+   * <p>改名不动工作区与 HEAD 的提交，所以不弹脏工作区确认；当前分支也允许改名。</p>
+   *
+   * @param branch 分支
+   */
+  void requestBranchRename(WorkbenchModel.Branch branch) {
+    WorkspaceSnapshot workspace = host.workspace();
+    if (host.previewMode() || branch == null || branch.remote() || workspace == null
+        || branchSwitchPending || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    Path root = host.projectRoot();
+    if (root == null) {
+      return;
+    }
+    String current = workspace.branch();
+    List<String> local = workspace.branches();
+
+    FTextField field = new FTextField();
+    field.setMaxWidth(Double.MAX_VALUE);
+    field.setText(branch.name());
+    field.setPromptText(I18n.get(I18nKeys.UI_GIT_RENAME_PROMPT));
+    Label hint = new Label(I18n.get(I18nKeys.UI_GIT_RENAME_INVALID));
+    hint.getStyleClass().add("fx-branch-note");
+    hint.setWrapText(true);
+    hint.setVisible(false);
+    hint.setManaged(false);
+    VBox content = new VBox(8, field, hint);
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_RENAME_TITLE),
+        I18n.get(I18nKeys.UI_GIT_RENAME_SUBTITLE, branch.name()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    dialog.setContent(content);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_RENAME_ACTION));
+    field.textProperty().addListener((observable, oldValue, value) -> {
+      String name = value == null ? "" : value.trim();
+      boolean valid = GitService.isValidBranchName(name);
+      boolean exists = valid && !name.equals(branch.name()) && local.contains(name);
+      boolean same = valid && name.equals(branch.name());
+      confirm.setDisable(!valid || exists || same);
+      String key = exists ? I18nKeys.UI_GIT_RENAME_EXISTS
+          : same ? I18nKeys.UI_GIT_RENAME_SAME : I18nKeys.UI_GIT_RENAME_INVALID;
+      boolean showHint = !name.isEmpty() && (!valid || exists || same);
+      hint.setText(I18n.get(key));
+      hint.setVisible(showHint);
+      hint.setManaged(showHint);
+    });
+    field.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    confirm.setOnAction(event -> {
+      String name = field.getText() == null ? "" : field.getText().trim();
+      if (name.isEmpty() || name.equals(branch.name())) {
+        return;
+      }
+      dialog.hide();
+      if (java.util.Objects.equals(root, host.projectRoot())) {
+        performBranchRename(branch.name(), name, current);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    branchDialog = dialog;
+    branchCreatePending = true;
+    dialog.onClosed(() -> branchCreatePending = false);
+    dialog.show(host.overlay());
+    javafx.application.Platform.runLater(field::selectAll);
+  }
+
+  private void confirmDelete(String name, String current, boolean force) {
+    Path root = host.projectRoot();
+    if (root == null) {
+      return;
+    }
+    branchSwitchPending = true;
+    String title = I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_TITLE);
+    String subtitle = I18n.get(force ? I18nKeys.UI_GIT_BRANCH_DELETE_UNMERGED : I18nKeys.UI_GIT_BRANCH_DELETE_BODY,
+        name);
+    FxDialog dialog = FxDialog.of(title, subtitle)
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FFlex compare = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    compare.add(icon(LucideIcon.Glyph.TRASH, "fx-branch-compare-icon"),
+        branchCompareLabel(name, true));
+    compare.getStyleClass().add("fx-branch-compare");
+    dialog.addContent(compare);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+    });
+    dialog.onClosed(() -> branchSwitchPending = false);
+    FButton confirm = FButton.of(I18n.get(force
+        ? I18nKeys.UI_GIT_BRANCH_DELETE_FORCE_ACTION : I18nKeys.UI_GIT_BRANCH_DELETE_ACTION));
+    confirm.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+      if (java.util.Objects.equals(root, host.projectRoot())) {
+        performBranchDelete(name, current, force);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    branchDialog = dialog;
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 删除远程分支的确认框：远程侧不可回退，单独一套文案与按钮。
+   *
+   * @param ref 远程分支全名
+   */
+  private void confirmDeleteRemote(String ref) {
+    Path root = host.projectRoot();
+    if (root == null) {
+      return;
+    }
+    branchSwitchPending = true;
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_DELETE_REMOTE_TITLE),
+        I18n.get(I18nKeys.UI_GIT_DELETE_REMOTE_BODY, ref))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+    FFlex compare = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    compare.add(icon(LucideIcon.Glyph.DOWNLOAD, "fx-branch-compare-icon"),
+        branchCompareLabel(ref, true));
+    compare.getStyleClass().add("fx-branch-compare");
+    dialog.addContent(compare);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+    });
+    dialog.onClosed(() -> branchSwitchPending = false);
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_DELETE_REMOTE_ACTION));
+    confirm.setOnAction(event -> {
+      branchSwitchPending = false;
+      dialog.hide();
+      if (java.util.Objects.equals(root, host.projectRoot())) {
+        performRemoteDelete(ref);
       }
     });
     dialog.addAction(cancel);
@@ -422,52 +701,211 @@ final class WorkbenchGitActions {
   }
 
   /**
-   * 后台执行 git switch，完成后重扫；失败在分支条下显示摘要。
+   * 后台执行切换 / 检出远程分支，完成后重扫；失败在分支条下显示摘要。
    *
-   * @param target 目标分支
+   * @param target         本地分支名或远程分支全名
+   * @param current        源分支
+   * @param dirtyConfirmed 是否已确认未提交更改风险
+   * @param remote         是否远程分支
    */
-  private void performBranchSwitch(String target, String current, boolean dirtyConfirmed) {
+  private void performCheckout(String target, String current, boolean dirtyConfirmed,
+                               boolean remote) {
+    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_SWITCHING_BRANCH)) {
+      return;
+    }
+    SessionController controller = host.sessionController();
+    // 远程检出后落到本地分支：短名就是远程引用里最后一段。
+    String landed = remote ? target.substring(target.indexOf('/') + 1) : target;
+    Path root = host.projectRoot();
+    host.workspaceExecutor().execute(() -> {
+      var result = remote
+          ? host.workspaceService().checkoutRemote(root, target, current, dirtyConfirmed)
+          : host.workspaceService().switchBranch(root, target, current, dirtyConfirmed);
+      Platform.runLater(() -> {
+        endBranchWrite();
+        if (result.ok()) {
+          if (controller != null) {
+            controller.branchSwitched(landed, dirtyConfirmed);
+          }
+        } else {
+          if (controller != null) {
+            controller.branchSwitchFailed(landed, result.messageKey());
+          }
+          host.switcher().showError(branchErrorText(result));
+        }
+        // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 后台删除本地分支；被 Git 判为「未合并」时升级成强制删除确认。
+   *
+   * @param name    分支名
+   * @param current 当前分支
+   * @param force   是否强制删除
+   */
+  private void performBranchDelete(String name, String current, boolean force) {
+    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_DELETING_BRANCH)) {
+      return;
+    }
+    Path root = host.projectRoot();
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().deleteBranch(root, name, current, force);
+      Platform.runLater(() -> {
+        endBranchWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_OK, name));
+        } else if (I18nKeys.UI_GIT_BRANCH_DELETE_UNMERGED.equals(result.messageKey()) && !force) {
+          // 安全删除被拒：留一个明确的升级路径，不自动 -D。
+          confirmDelete(name, current, true);
+        } else {
+          host.switcher().showError(branchErrorText(result));
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 后台删除远程分支；成功后顺手 prune 一次，让本地的 {@code origin/*} 引用同步消失。
+   *
+   * @param ref 远程分支全名
+   */
+  private void performRemoteDelete(String ref) {
+    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_DELETING_BRANCH)) {
+      return;
+    }
+    Path root = host.projectRoot();
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().deleteRemoteBranch(root, ref);
+      // push --delete 通常会自己删掉本地跟踪引用，但别的远程 / 陈旧引用还在，prune 兜一次底。
+      var pruned = result.ok() ? host.workspaceService().pruneRemotes(root) : null;
+      Platform.runLater(() -> {
+        endBranchWrite();
+        if (result.ok()) {
+          if (pruned != null && !pruned.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_prune_failed detail={0}",
+                LogRedactor.redact(pruned.message()));
+          }
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_OK, ref));
+        } else {
+          host.switcher().showError(branchErrorText(result));
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 后台重命名本地分支。
+   *
+   * @param from    原分支名
+   * @param to      新分支名
+   * @param current 当前分支（用于服务端复检源分支未变）
+   */
+  private void performBranchRename(String from, String to, String current) {
+    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_RENAMING_BRANCH)) {
+      return;
+    }
+    Path root = host.projectRoot();
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().renameBranch(root, from, to, current);
+      Platform.runLater(() -> {
+        endBranchWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_RENAME_OK, from, to));
+        } else {
+          host.switcher().showError(branchErrorText(result));
+        }
+        // 开关分支改了名字也要重扫：标题栏的分支名来自快照。
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 后台把源分支合并进目标分支；冲突时分支已经切过去了，仍按切换成功处理界面状态。
+   *
+   * @param source         源分支（合并前的当前分支）
+   * @param target         目标分支
+   * @param dirtyConfirmed 是否已确认未提交更改风险
+   */
+  private void performBranchMerge(String source, String target, boolean dirtyConfirmed) {
+    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_MERGING_BRANCH)) {
+      return;
+    }
+    SessionController controller = host.sessionController();
+    Path root = host.projectRoot();
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().mergeInto(root, source, target, dirtyConfirmed);
+      Platform.runLater(() -> {
+        endBranchWrite();
+        if (result.ok()) {
+          if (controller != null) {
+            controller.branchSwitched(target, dirtyConfirmed);
+          }
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_MERGE_INTO_OK, source, target));
+        } else if (I18nKeys.UI_GIT_MERGE_CONFLICT.equals(result.messageKey())) {
+          // 冲突发生在目标分支上：工作区已经切过去，界面必须按新分支刷新并说明冲突还在。
+          if (controller != null) {
+            controller.branchSwitched(target, dirtyConfirmed);
+          }
+          host.switcher().showError(branchErrorText(result));
+        } else {
+          host.switcher().showError(branchErrorText(result));
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 分支写操作的统一门禁：任务运行中（且设置未放开）直接拒绝，否则占位并起后台任务。
+   *
+   * @param statusKey 状态栏任务文案
+   * @return true 表示已获准执行，调用方负责在完成后 {@link #endBranchWrite()}
+   */
+  private boolean beginBranchWrite(String statusKey) {
     Path root = host.projectRoot();
     if (root == null || branchSwitching) {
-      return;
+      return false;
     }
     // Stop 后 UI 先回 IDLE，控制器在协议终态到达前仍忙，必须检查控制器真状态。
     // 例外：设置页显式允许 Agent 任务中切换时，确认框已经承担风险提示。
     SessionController controller = host.sessionController();
     if (controller != null && controller.isBusy()
         && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
-      AppLog.warn(LogChannel.GIT, "branch_switch_blocked reason=agent_busy to={0}", target);
+      AppLog.warn(LogChannel.GIT, "branch_write_blocked reason=agent_busy");
       host.switcher().showError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
-      return;
+      return false;
     }
     branchSwitching = true;
     host.switcher().showError("");
     host.setInteractionDisabled(true);
     host.backgroundTasks().begin(Workbench.TASK_BRANCH_SWITCH,
-        BackgroundTasks.PRIORITY_BRANCH_SWITCH, I18nKeys.UI_STATUS_TASK_SWITCHING_BRANCH);
-    host.workspaceExecutor().execute(() -> {
-      var result = host.workspaceService().switchBranch(root, target, current, dirtyConfirmed);
-      Platform.runLater(() -> {
-        branchSwitching = false;
-        host.setInteractionDisabled(false);
-        host.backgroundTasks().end(Workbench.TASK_BRANCH_SWITCH);
-        if (result.ok()) {
-          if (controller != null) {
-            controller.branchSwitched(target, dirtyConfirmed);
-          }
-        } else {
-          if (controller != null) {
-            controller.branchSwitchFailed(target, result.messageKey());
-          }
-          String summary = I18n.get(result.messageKey());
-          String detail = LogRedactor.redact(result.message());
-          host.switcher().showError(summary + (detail.isBlank() ? "" : "\n"
-              + detail.substring(0, Math.min(500, detail.length()))));
-        }
-        // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
-        host.refreshWorkspace();
-      });
-    });
+        BackgroundTasks.PRIORITY_BRANCH_SWITCH, statusKey);
+    return true;
+  }
+
+  /** 收尾分支写操作：复位门禁与后台任务。 */
+  private void endBranchWrite() {
+    branchSwitching = false;
+    host.setInteractionDisabled(false);
+    host.backgroundTasks().end(Workbench.TASK_BRANCH_SWITCH);
+  }
+
+  /** 失败摘要：可翻译的一句话 + 脱敏后的 Git 原文（截断，避免撑爆浮层）。 */
+  private static String branchErrorText(GitService.SwitchResult result) {
+    String summary = I18n.get(result.messageKey());
+    String detail = LogRedactor.redact(result.message());
+    return summary + (detail.isBlank() ? "" : "\n"
+        + detail.substring(0, Math.min(500, detail.length())));
   }
 
   /**
@@ -615,15 +1053,15 @@ final class WorkbenchGitActions {
       host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
       return;
     }
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_DELETE_TITLE),
-            I18n.get(I18nKeys.UI_GIT_DELETE_BODY, paths.size()))
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_BODY, paths.size()))
         .size(FxDialog.Size.MEDIUM)
         .tone(FxDialog.Tone.DANGER)
         .icon(icon(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
     dialog.addContent(dangerFileList(paths));
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
     cancel.setOnAction(event -> dialog.hide());
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_DELETE_ACTION));
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_ACTION));
     confirm.getStyleClass().add("f-button-danger");
     confirm.setOnAction(event -> {
       dialog.hide();
@@ -754,7 +1192,7 @@ final class WorkbenchGitActions {
       case "pull" -> I18nKeys.UI_GIT_PULL_OK;
       case "commit" -> I18nKeys.UI_GIT_COMMIT_OK;
       case "push" -> I18nKeys.UI_GIT_PUSH_OK;
-      default -> I18nKeys.UI_GIT_MERGE_OK;
+      default -> I18nKeys.UI_GIT_MERGE_INTO_OK;
     });
   }
 

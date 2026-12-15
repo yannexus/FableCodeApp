@@ -43,10 +43,30 @@ final class WorkspaceModelMapper {
      * @return 分支模型
      */
     static List<WorkbenchModel.Branch> branches(List<String> branches, String current) {
+        return branches(branches, List.of(), current);
+    }
+
+    /**
+     * 本地 + 远程分支 → 分支条浮层（本地在前、远程在后，各自保持服务层顺序）。
+     *
+     * @param branches       本地分支名
+     * @param remoteBranches 远程分支名（带远程前缀）
+     * @param current        当前分支
+     * @return 分支模型
+     */
+    static List<WorkbenchModel.Branch> branches(List<String> branches, List<String> remoteBranches,
+                                                String current) {
         List<WorkbenchModel.Branch> result = new ArrayList<>();
         String active = current == null ? "" : current;
-        for (String branch : branches) {
-            result.add(new WorkbenchModel.Branch(branch, branch.equals(active)));
+        if (branches != null) {
+            for (String branch : branches) {
+                result.add(new WorkbenchModel.Branch(branch, branch.equals(active), false));
+            }
+        }
+        if (remoteBranches != null) {
+            for (String branch : remoteBranches) {
+                result.add(new WorkbenchModel.Branch(branch, false, true));
+            }
         }
         return result;
     }
