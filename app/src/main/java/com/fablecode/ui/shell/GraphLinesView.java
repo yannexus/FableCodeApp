@@ -335,6 +335,7 @@ final class GraphLinesView extends Pane {
     last = Math.max(first, last);
 
     boolean structureChanged = false;
+    List<Row> added = new ArrayList<>();
     Iterator<Map.Entry<Integer, Row>> iterator = rows.entrySet().iterator();
     while (iterator.hasNext()) {
       Map.Entry<Integer, Row> entry = iterator.next();
@@ -347,7 +348,9 @@ final class GraphLinesView extends Pane {
     }
     for (int index = first; index < last; index++) {
       if (!rows.containsKey(index)) {
-        rows.put(index, takeRow(index));
+        Row row = takeRow(index);
+        rows.put(index, row);
+        added.add(row);
         structureChanged = true;
       }
     }
@@ -357,6 +360,10 @@ final class GraphLinesView extends Pane {
         all.add(row.box);
       }
       getChildren().setAll(all);
+      // 行到这一刻才在场景里，applyCss 也才有效：挂之前补 CSS 是空操作，那一帧就会画成默认黑。
+      for (Row row : added) {
+        row.applyPendingCss();
+      }
     }
 
     double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
@@ -428,6 +435,9 @@ final class GraphLinesView extends Pane {
 
     /** 是否已经绑过内容（首次绑定整行都是新节点，必须套一次 CSS）。 */
     private boolean bound;
+
+    /** 这一帧有没有新建节点 / 换样式类：等行挂进场景后再补一次 CSS。 */
+    private boolean cssPending;
 
     Row() {
       canvas.getStyleClass().add("fx-graph-canvas");
@@ -518,8 +528,18 @@ final class GraphLinesView extends Pane {
       restyled |= chips.bind(commit.refs());
       restyled |= bindGraph(row);
       box.pseudoClassStateChanged(SELECTED, position == selected);
-      if (restyled) {
-        // 新节点或新样式类：当场套一次 CSS，这一帧就按主题色与描边画，不闪默认黑。
+      cssPending = restyled;
+    }
+
+    /**
+     * 行挂进场景图之后补一次 CSS。
+     *
+     * <p>必须在 {@code setAll()} 之后再调：{@code applyCss()} 只对已在 {@code Scene} 里的节点
+     * 有效，对还没挂上去的行是空操作——那一帧主题文字与泳道描边都会按默认黑画出去。</p>
+     */
+    private void applyPendingCss() {
+      if (cssPending) {
+        cssPending = false;
         box.applyCss();
       }
     }

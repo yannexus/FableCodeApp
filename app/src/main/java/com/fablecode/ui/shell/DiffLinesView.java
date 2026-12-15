@@ -243,16 +243,23 @@ final class DiffLinesView extends Pane {
         }
 
         double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
+        List<Row> added = new ArrayList<>();
         for (int index = first; index < last; index++) {
             if (rows.containsKey(index)) {
                 continue;
             }
-            rows.put(index, takeRow(index));
+            Row row = takeRow(index);
+            rows.put(index, row);
+            added.add(row);
             structureChanged = true;
         }
         if (structureChanged) {
             // 复制按场景图顺序拼接文本：向上滚动时新补的行必须插回行号顺序，不能一律追加到末尾。
             syncChildren();
+            // 行到这一刻才在场景里，applyCss 也才有效：挂之前补 CSS 是空操作，那一帧就会画成默认黑。
+            for (Row row : added) {
+                row.applyPendingCss();
+            }
         }
 
         double y = insets.getTop() + first * ROW_HEIGHT;
@@ -378,6 +385,12 @@ final class DiffLinesView extends Pane {
         /** 当前行的增删样式类：复用行换了类型要把它换掉。 */
         private String kindClass = "fx-diff-line-context";
 
+        /** 是否已经绑过内容（首次绑定整行都是新节点，必须补一次 CSS）。 */
+        private boolean bound;
+
+        /** 这一帧有没有新建节点 / 换样式类：等行挂进场景后再补一次 CSS。 */
+        private boolean cssPending;
+
         Row() {
             mark.setAlignment(Pos.CENTER);
             mark.setMinWidth(MARK_WIDTH);
@@ -413,12 +426,27 @@ final class DiffLinesView extends Pane {
             glyph.setText(markOf(line.kind()));
             body.setText(line.text().isEmpty() ? " " : line.text());
             applyGutter();
+            boolean restyled = !bound;
+            bound = true;
             String next = styleClassOf(line.kind());
             if (!next.equals(kindClass)) {
                 box.getStyleClass().remove(kindClass);
                 box.getStyleClass().add(next);
                 kindClass = next;
-                // 换了增删底色：当场套一次 CSS，这一帧就按新的行底色画，不闪旧的。
+                restyled = true;
+            }
+            cssPending = restyled;
+        }
+
+        /**
+         * 行挂进场景图之后补一次 CSS。
+         *
+         * <p>必须在 {@code syncChildren()} 之后再调：{@code applyCss()} 只对已在 {@code Scene}
+         * 里的节点有效，对还没挂上去的行是空操作——那一帧就会按默认黑画出去。</p>
+         */
+        private void applyPendingCss() {
+            if (cssPending) {
+                cssPending = false;
                 box.applyCss();
             }
         }

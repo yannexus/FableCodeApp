@@ -257,16 +257,23 @@ final class CodeLinesView extends Pane {
     }
 
     double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
+    List<Row> added = new ArrayList<>();
     for (int index = first; index < last; index++) {
       if (rows.containsKey(index)) {
         continue;
       }
-      rows.put(index, takeRow(index));
+      Row row = takeRow(index);
+      rows.put(index, row);
+      added.add(row);
       structureChanged = true;
     }
     if (structureChanged) {
       // 复制按场景图顺序拼接文本：向上滚动时新补的行必须插回行号顺序，不能一律追加到末尾。
       syncChildren();
+      // 行到这一刻才在场景里，applyCss 也才有效：挂之前补 CSS 是空操作，那一帧就会画成默认黑。
+      for (Row row : added) {
+        row.applyPendingCss();
+      }
     }
 
     double y = insets.getTop() + first * ROW_HEIGHT;
@@ -421,6 +428,9 @@ final class CodeLinesView extends Pane {
     /** 已建好的着色文本节点；复用时不重建，只改文字与样式类。 */
     private final List<Text> tokens = new ArrayList<>();
 
+    /** 这一帧有没有新建节点 / 换样式类：等行挂进场景后再补一次 CSS。 */
+    private boolean cssPending;
+
     Row() {
       number.getStyleClass().add("fx-code-line-number");
       numberCell.getChildren().add(number);
@@ -478,8 +488,18 @@ final class CodeLinesView extends Pane {
         node.setText("");
         node.setVisible(false);
       }
-      if (restyled) {
-        // 新节点或新样式类：当场套一次 CSS，这一帧就按主题色和行字体画，不闪默认黑。
+      cssPending = restyled;
+    }
+
+    /**
+     * 行挂进场景图之后补一次 CSS。
+     *
+     * <p>必须在 {@code syncChildren()} 之后再调：{@code applyCss()} 只对已在 {@code Scene} 里的
+     * 节点有效，对还没挂上去的行是空操作——那一帧就会按默认黑、默认字体画出去。</p>
+     */
+    private void applyPendingCss() {
+      if (cssPending) {
+        cssPending = false;
         box.applyCss();
       }
     }
