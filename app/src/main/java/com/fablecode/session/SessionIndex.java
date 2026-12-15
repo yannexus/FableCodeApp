@@ -12,7 +12,9 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 会话索引：{@code data/sessions.json} 的读写。
@@ -26,13 +28,21 @@ import java.util.List;
  * 读：文件缺失或损坏都**不抛异常**，返回空表并记一条日志——索引坏了不该让界面起不来，
  * 下一个会话开始时会用有效内容覆盖它。
  * 写：同目录 {@code .tmp} 后原子替换，避免写到一半崩溃留下半个 JSON。
- * 写入发生在会话开始 / 结束时（一天几十次量级，文件上限 200 条 ≈ 20 KB），因此同步写、不排线程池。
+ * 写入发生在会话开始 / 结束时（一天几十次量级），因此同步写、不排线程池。代价是每次活动都全表
+ * 「读 → 排序 → 写」：满 1000 条、且带选择列表的记录（约 1~2 KB/条）时文件约 1~2 MB，单次写几毫秒到几十毫秒，
+ * 仍在可接受范围；真要再放大上限，应改为增量写或拆表，而不是继续加大这个数。
  * </p>
  */
 public final class SessionIndex {
 
-    /** 保留的最大条目数；超出时丢最久未活动的。 */
-    public static final int MAX_ENTRIES = 200;
+    /**
+     * 保留的最大条目数；超出时**先淘汰最久未活动的已归档会话**，不够再淘汰最久未活动的未归档会话。
+     *
+     * <p>淘汰只是把记录移出索引；对应的正文快照由调用方（{@code Workbench}）按
+     * {@link RecordResult#evicted()} 一并删除，避免在 {@code data/sessions} 里留孤儿文件。
+     * 正在页签里打开的会话由调用方通过 {@code protectedIds} 保护，永远不会被淘汰。</p>
+     */
+    public static final int MAX_ENTRIES = 1000;
 
     /** 序列化器（全项目唯一 JSON 库）。 */
     private final ObjectMapper objectMapper;
@@ -101,8 +111,24 @@ public final class SessionIndex {
      * @return 写入后的记录；{@code id} 为空时返回 {@code null}
      */
     public SessionRecord record(String id, String title, String agent, String cwd, Instant at) {
+        return record(id, title, agent, cwd, at, Set.of()).record();
+    }
+
+    /**
+     * 记录一次会话活动，并告知哪些会话因超出上限被淘汰。
+     *
+     * @param id           会话 id（空白时不写盘）
+     * @param title        标题（首条提示词首行；空串表示保留原值）
+     * @param agent        Agent 显示名
+     * @param cwd          工作目录
+     * @param at           活动时间
+     * @param protectedIds 不允许淘汰的会话 id（例如仍有页签打开的），可为 {@code null}
+     * @return 写入的记录与被淘汰的会话 id
+     */
+    public RecordResult record(String id, String title, String agent, String cwd, Instant at,
+            Set<String> protectedIds) {
         if (id == null || id.isBlank()) {
-            return null;
+            return new RecordResult(null, List.of());
         }
         Instant now = at == null ? Instant.now() : at;
         List<SessionRecord> records = new ArrayList<>(load());
@@ -121,11 +147,55 @@ public final class SessionIndex {
                 : existing.touched(title, agent, now).adoptCwd(cwd);
         records.add(next);
         records.sort((left, right) -> right.updatedAt().compareTo(left.updatedAt()));
+        List<String> evicted = new ArrayList<>();
         if (records.size() > MAX_ENTRIES) {
-            records = new ArrayList<>(records.subList(0, MAX_ENTRIES));
+            records = trim(records, protectedIds == null ? Set.of() : protectedIds, evicted);
         }
         save(records);
-        return next;
+        return new RecordResult(next, List.copyOf(evicted));
+    }
+
+    /**
+     * 淘汰超出上限的条目：先丢最久未活动的已归档会话，再丢最久未活动的；受保护的一律保留。
+     *
+     * @param sorted       按活动时间倒序的记录
+     * @param protectedIds 不允许淘汰的会话 id
+     * @param evicted      输出：被淘汰的会话 id（按记录顺序）
+     * @return 保留的记录
+     */
+    private static List<SessionRecord> trim(List<SessionRecord> sorted, Set<String> protectedIds,
+            List<String> evicted) {
+        int need = sorted.size() - MAX_ENTRIES;
+        Set<Integer> drop = new HashSet<>();
+        // 第一轮只挑已归档的：它们平时就在折叠分组里，最久没用过，优先让位给正在用的会话。
+        for (int i = sorted.size() - 1; i >= 0 && drop.size() < need; i--) {
+            SessionRecord record = sorted.get(i);
+            if (record.archived() && !protectedIds.contains(record.id())) {
+                drop.add(i);
+            }
+        }
+        // 第二轮兜底：归档的不够就按最久未活动丢，但仍不碰受保护的。
+        for (int i = sorted.size() - 1; i >= 0 && drop.size() < need; i--) {
+            SessionRecord record = sorted.get(i);
+            if (!drop.contains(i) && !protectedIds.contains(record.id())) {
+                drop.add(i);
+            }
+        }
+        // 极端情况（受保护的会话本身超过上限）允许暂时超标：宁可临时超限，也不淘汰正在用的会话。
+        List<SessionRecord> kept = new ArrayList<>(sorted.size() - drop.size());
+        List<String> dropped = new ArrayList<>(drop.size());
+        for (int i = 0; i < sorted.size(); i++) {
+            if (drop.contains(i)) {
+                dropped.add(sorted.get(i).id());
+            } else {
+                kept.add(sorted.get(i));
+            }
+        }
+        // 记录按下标升序（新→旧）遍历，反转后即「最久未活动在前」，日志更好读。
+        for (int i = dropped.size() - 1; i >= 0; i--) {
+            evicted.add(dropped.get(i));
+        }
+        return kept;
     }
 
     /**
@@ -259,6 +329,15 @@ public final class SessionIndex {
             AppLog.warn(LogChannel.APP, "session_index_write_failed path={0} error={1}",
                     target, e.getMessage());
         }
+    }
+
+    /**
+     * 一次记录的结果。
+     *
+     * @param record  写入的记录；会话 id 为空时为 {@code null}
+     * @param evicted 因超出上限被移出索引的会话 id（调用方负责删掉它们的正文快照）
+     */
+    public record RecordResult(SessionRecord record, List<String> evicted) {
     }
 
     /**

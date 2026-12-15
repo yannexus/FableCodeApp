@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -129,21 +130,109 @@ class SessionIndexTest {
     }
 
     /**
-     * 超过上限时丢最久未活动的条目。
+     * 超过上限时先丢最久未活动的条目（没有归档会话时所有条目一视同仁）。
      */
     @Test
     void trimsToMaxEntries() {
         SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
         Instant base = Instant.parse("2026-11-01T00:00:00Z");
-        for (int i = 0; i < SessionIndex.MAX_ENTRIES + 5; i++) {
-            index.record("ses_" + i, "Session " + i, "OpenCode", "/work", base.plusSeconds(i * 60L));
-        }
+        index.save(seed(SessionIndex.MAX_ENTRIES + 4, base, 0));
+
+        // 第 MAX+5 条活动触发截断
+        SessionIndex.RecordResult outcome = index.record("ses_new", "New", "OpenCode", "/work",
+                base.plusSeconds(10_000L * 60L), Set.of());
 
         List<SessionRecord> loaded = index.load();
         assertEquals(SessionIndex.MAX_ENTRIES, loaded.size());
         // 最早的五条被丢掉
+        assertEquals(List.of("ses_0", "ses_1", "ses_2", "ses_3", "ses_4"), outcome.evicted());
         assertFalse(loaded.stream().anyMatch(record -> record.id().equals("ses_0")));
-        assertEquals("ses_" + (SessionIndex.MAX_ENTRIES + 4), loaded.get(0).id());
+        assertEquals("ses_new", loaded.get(0).id());
+    }
+
+    /**
+     * 超限时先淘汰已归档会话，未归档的（正在用的）尽量保住。
+     */
+    @Test
+    void evictsArchivedBeforeActiveSessions() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant base = Instant.parse("2026-11-01T00:00:00Z");
+        // 前 5 条是归档的，而且时间比谁都早：按旧的「只按活动时间」策略必然先丢它们，
+        // 这里要验证的是「即使归档会话并不最老，也优先丢归档」。
+        List<SessionRecord> records = new ArrayList<>(seed(SessionIndex.MAX_ENTRIES - 1, base, 0));
+        for (int i = 0; i < 5; i++) {
+            String id = "arch_" + i;
+            records.add(new SessionRecord(id, "Archived " + i, "OpenCode", "/work",
+                    base, base.plusSeconds(1_000_000L + i), SessionSelection.EMPTY)
+                    .withArchived(true));
+        }
+        index.save(records);
+
+        SessionIndex.RecordResult outcome = index.record("ses_new", "New", "OpenCode", "/work",
+                base.plusSeconds(2_000_000L), Set.of());
+
+        List<String> remaining = index.load().stream().map(SessionRecord::id).toList();
+        assertEquals(SessionIndex.MAX_ENTRIES, remaining.size());
+        assertEquals(5, outcome.evicted().size());
+        assertTrue(outcome.evicted().stream().allMatch(id -> id.startsWith("arch_")),
+                "应优先淘汰归档会话，实际：" + outcome.evicted());
+        assertTrue(remaining.stream().noneMatch(id -> id.startsWith("arch_")),
+                "归档会话应全部让位");
+        assertTrue(remaining.contains("ses_0"), "未归档会话应保住");
+    }
+
+    /**
+     * 受保护的会话（还有页签打开的）即使已归档、即使超限也不被淘汰，改由其他会话让位。
+     */
+    @Test
+    void protectedSessionsAreNeverEvicted() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        Instant base = Instant.parse("2026-11-01T00:00:00Z");
+        List<SessionRecord> records = new ArrayList<>(seed(SessionIndex.MAX_ENTRIES - 1, base, 0));
+        records.add(new SessionRecord("arch_open", "Open in tab", "OpenCode", "/work",
+                base, base.plusSeconds(500_000L), SessionSelection.EMPTY).withArchived(true));
+        index.save(records);
+
+        SessionIndex.RecordResult outcome = index.record("ses_new", "New", "OpenCode", "/work",
+                base.plusSeconds(2_000_000L), Set.of("arch_open"));
+
+        List<String> remaining = index.load().stream().map(SessionRecord::id).toList();
+        assertEquals(SessionIndex.MAX_ENTRIES, remaining.size());
+        assertTrue(remaining.contains("arch_open"), "受保护会话不能被淘汰");
+        assertEquals(List.of("ses_0"), outcome.evicted(), "改由最久未活动的未归档会话让位");
+    }
+
+    /**
+     * 没超限时不会误报淘汰，也照常返回写入的记录。
+     */
+    @Test
+    void underCapEvictsNothing() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+
+        SessionIndex.RecordResult outcome = index.record("ses_1", "Only", "OpenCode", "/work",
+                Instant.parse("2026-11-10T04:00:00Z"), Set.of());
+
+        assertNotNull(outcome.record());
+        assertEquals("ses_1", outcome.record().id());
+        assertTrue(outcome.evicted().isEmpty());
+    }
+
+    /**
+     * 造 {@code count} 条未归档记录，{@code updatedAt} 按序号递增（序号越大越新）。
+     *
+     * @param count 条数
+     * @param base  基准时间
+     * @param from  起始序号
+     * @return 记录列表
+     */
+    private static List<SessionRecord> seed(int count, Instant base, int from) {
+        List<SessionRecord> records = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Instant at = base.plusSeconds((from + i) * 60L);
+            records.add(new SessionRecord("ses_" + (from + i), "Session " + (from + i),
+                    "OpenCode", "/work", at, at, SessionSelection.EMPTY));
+        }
+        return records;
     }
 
     /**

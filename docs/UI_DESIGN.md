@@ -434,7 +434,9 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 **实现落点（2026-11-10）**：会话来源是 `data/sessions.json` 的索引（`com.fablecode.session.SessionIndex`），
 只存 `id / title / agent / cwd / createdAt / updatedAt`，**不存对话正文**；正文由 `SessionTranscriptStore`
 写入 `data/sessions/<sha256>.json` 独立快照。写入时机：`Started`（标题取首条提示词首个非空行，截断到 80 字）与每轮收尾（只刷新
-`updatedAt`）；上限 200 条、按最近活动倒序；索引文件损坏或缺失一律回退空表并记一条日志，不让界面起不来。
+`updatedAt`）；上限 1000 条、按最近活动倒序；索引文件损坏或缺失一律回退空表并记一条日志，不让界面起不来。
+
+**上限与溢出策略（2026-12-15）**：上限从 200 提到 1000 条（`SessionIndex.MAX_ENTRIES`）。超出时不再单纯按「最久没活动」丢人：**第一轮只淘汰已归档的会话**（它们平时就压在折叠分组里，最久没人用，优先让位给正在用的），归档的不够再按最久未活动淘汰未归档的。仍然开着页签的会话一律保护（`record(..., protectedIds)`），宁可临时超标也不驱逐正在用的会话。被淘汰的会话连同 `data/sessions/<sha256>.json` 快照一起删除（`Workbench.onSessionActivity` 拿 `RecordResult.evicted()` 逐个删），不再留看不见的孤儿文件。
 时间列用相对格式（`SessionTimeFormat`：`Now` / `Nm ago` / `Nh ago` / `Yesterday` / `MM-dd`，跨年补年份）。
 **已实现（2026-11-13 恢复 / 2026-11-16 多页签 / 2026-11-19 本地优先）**：点历史行打开该会话的页签，
 优先分批展示本地快照，同时在后台用 ACP `session/load` 恢复连接；快照缺失或损坏时才回放 ACP 事件。

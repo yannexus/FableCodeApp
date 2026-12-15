@@ -48,7 +48,8 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.71 / §2.72）：**fableui 121 + app 790
+- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.73）：**fableui 121 + app 793
+  （合计 914 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.71 / §2.72）：**fableui 121 + app 790
   （合计 911 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.69）：**fableui 121 + app 783
   （合计 904 项）/ 0 失败 / 0 错误 / 6 跳过**。2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
   （合计 873 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.64）：**fableui 121 + app 748
@@ -98,6 +99,36 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.73 会话索引上限 200 → 1000，溢出优先淘汰归档会话并清快照（2026-12-15）
+
+- **背景**：用户问「会话列表最大限度是多少，超出怎么处理 / 归档后的文件在哪里找，能否恢复」。
+  查明旧行为有两个实际问题：① 上限 `SessionIndex.MAX_ENTRIES = 200`，统计范围是未归档 + 归档合计；
+  ② 超限时只按 `updatedAt` 倒序截前 200，**最久没活动的条目从 `data/sessions.json` 剔除，但正文快照
+  `data/sessions/<sha256>.json` 不删**，于是磁盘上留下一批界面看不见、也无从恢复的孤儿会话。
+  另有一个隐性偏差：归档后不再刷新 `updatedAt`，所以长期归档的会话往往最先被丢——用户以为
+  「归档 = 存档」，实际归档反而让它更容易消失。
+- **用户选定方向**：维持现状（归档收在列表底部默认折叠的 `Archived · N` 分组），只改上限与溢出策略。
+- **改动**：
+  - `SessionIndex.MAX_ENTRIES` 200 → 1000；`record()` 拆成 5 参（老签名，返回 `SessionRecord`）与
+    6 参（返回 `RecordResult`，带 `evicted` 列表）两个重载，5 参只是转调 6 参。
+  - 新增 `trim()`：两轮淘汰——第一轮只挑 `archived=true` 且不在 `protectedIds` 里的（从最久未活动开始），
+    不够再按最久未活动淘汰未归档的；`protectedIds` 里的会话一律不动，极端情况（受保护会话本身超上限）
+    允许临时超标而不是驱逐正在用的会话。
+  - `Workbench.onSessionActivity` 传入 `sessionTabBySession.keySet()` 作为保护集合；拿 `evicted` 逐个
+    `transcripts().delete(id)` 删快照，并记 `session_index_evicted`（count + ids），同时在 FX 线程把
+    `sessionRecords` / `sessionSelections` 里的对应条目清掉。`Workbench` 新增懒建字段
+    `sessionTranscripts` + `transcripts()`，与「Copy session file path」「deleteSession」共用一份，
+    不再各处 `new SessionTranscriptStore(...)`。
+- **语义**：归档仍然只是 `sessions.json` 里的 `archived=true`（不移动 / 不压缩 / 不删快照），归档行仍在
+  底部折叠分组、可双击打开 / 改名 / 取消归档 / 删除。变化只在溢出：**归档会话是第一批让位的**，
+  而且让位时快照一并删除，不再留孤儿。
+- **测试**：`SessionIndexTest` 重写 `trimsToMaxEntries`（改为先 `save()` 预置记录，避免 1000 次全表读写），
+  新增 `evictsArchivedBeforeActiveSessions`（归档会话即使更新也先被淘汰）、
+  `protectedSessionsAreNeverEvicted`（受保护的归档会话不动，改由最久未活动的未归档会话让位）、
+  `underCapEvictsNothing`。定向 22 + 3 全绿；全量 `mvn -o test`：**fableui 121 + app 793（合计 914 项）
+  / 0 失败 / 0 错误 / 6 跳过**。
+- **文档**：`docs/UI_DESIGN.md` 会话索引段（上限 200 → 1000 + 新增「上限与溢出策略」段）。
 
 ### 2.72 滚动时文字 / 图形「黑影」：行节点池化（2026-12-15）
 

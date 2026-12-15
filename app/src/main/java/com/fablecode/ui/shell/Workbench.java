@@ -393,6 +393,22 @@ public final class Workbench extends StackPane {
   /** 会话索引（{@code data/sessions.json}）；预览路径为 {@code null}，不读不写。 */
   private SessionIndex sessionIndex;
 
+  /** 会话快照存储（懒建）：复制路径、删除、淘汰孤儿快照共用一份。 */
+  private SessionTranscriptStore sessionTranscripts;
+
+  /**
+   * 会话快照存储（懒建）。
+   *
+   * @return 快照存储
+   */
+  private SessionTranscriptStore transcripts() {
+    if (sessionTranscripts == null) {
+      sessionTranscripts = new SessionTranscriptStore(new ObjectMapper(),
+          AppPaths.sessionTranscriptsDirectory());
+    }
+    return sessionTranscripts;
+  }
+
   /** 最近一次读到的会话记录（点击恢复时需要 cwd / Agent）。 */
   private final Map<String, SessionRecord> sessionRecords = new LinkedHashMap<>();
 
@@ -1885,8 +1901,7 @@ public final class Workbench extends StackPane {
       if (session == null || session.id() == null || session.id().isBlank() || !preview.isBlank()) {
         return;
       }
-      SessionTranscriptStore store = new SessionTranscriptStore(new ObjectMapper(),
-          AppPaths.sessionTranscriptsDirectory());
+      SessionTranscriptStore store = transcripts();
       Path path = store.snapshotPath(session.id());
       if (path != null) {
         FileActions.copy(path.toString());
@@ -3233,8 +3248,20 @@ public final class Workbench extends StackPane {
     SessionSelection pendingSelection = sessionSelections.get(activity.sessionId());
     // 索引的 load+save 是磁盘 IO：放到串行后台线程，完成后只把 UI 更新切回 FX。
     persistenceExecutor.execute(() -> {
-      SessionRecord updated = sessionIndex.record(activity.sessionId(), title,
-          activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at());
+      SessionIndex.RecordResult outcome = sessionIndex.record(activity.sessionId(), title,
+          activity.agentName(), projectRoot == null ? "" : projectRoot.toString(), activity.at(),
+          // 仍然开着页签的会话不许被淘汰：那是用户手上正在用的会话。
+          sessionTabBySession.keySet());
+      SessionRecord updated = outcome.record();
+      List<String> evicted = outcome.evicted();
+      if (!evicted.isEmpty()) {
+        // 超出上限被移出索引的会话，正文快照也一并清掉，别在 data/sessions 里留孤儿文件。
+        for (String gone : evicted) {
+          transcripts().delete(gone);
+        }
+        AppLog.info(LogChannel.APP, "session_index_evicted count={0} ids={1}",
+            evicted.size(), evicted);
+      }
       if (updated != null && pendingSelection != null && !pendingSelection.isBlank()) {
         SessionRecord withSelection =
             sessionIndex.updateSelection(activity.sessionId(), pendingSelection);
@@ -3247,6 +3274,10 @@ public final class Workbench extends StackPane {
         // 先更新内存缓存：150ms 就地同步不必等磁盘刷新就能拿到最新标题 / Agent / 时间。
         if (result != null) {
           sessionRecords.put(result.id(), result);
+        }
+        for (String gone : evicted) {
+          sessionRecords.remove(gone);
+          sessionSelections.remove(gone);
         }
         refreshSessionList(activity.sessionId());
         // 用户重命名过的标题不再被提示词覆盖：页签与列表都沿用记录里的手工标题。
@@ -3656,8 +3687,7 @@ public final class Workbench extends StackPane {
     if (tabId != null && tabBar.item(tabId) != null) {
       tabBar.removeTab(tabId);
     }
-    SessionTranscriptStore store = new SessionTranscriptStore(new ObjectMapper(),
-        AppPaths.sessionTranscriptsDirectory());
+    SessionTranscriptStore store = transcripts();
     persistenceExecutor.execute(() -> {
       boolean indexRemoved = sessionIndex.delete(id);
       boolean snapshotRemoved = store.delete(id);
