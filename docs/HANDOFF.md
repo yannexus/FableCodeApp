@@ -117,6 +117,12 @@
 - 提交：`a546bd7`（4 files：`docs/HARD-BUGS.md` + `docs/javafx-repro/` 的 README / `Repro.java` /
   `run-repro.ps1`），已 push。
 - 未完成：到崩溃那台机器跑 `run-repro.ps1` 抓肇事字符串（见 §3 与 `.agents/TODO.md`）。
+- 2026-12-15 更新：按用户反馈「崩溃发生在展开 agent 活动总行时」，复现器由「文本回放 + 手动量高」
+  改成独立 GUI App（`ReproApp.java`）：真实 `Stage`，会话列里一个默认收起的活动组，每个用例分
+  两步点击 —— 展开总行、展开子行详情（多行 Label 首次布局），中间靠 toolkit 脉冲驱动，不再手动调
+  `layout()`。字体默认换成内置 JetBrains Mono 14px + `lcd`，与产品设置一致；消息正文（换行 Label）
+  与总行 CJK 摘要也在同一脉冲里参与量高，覆盖两份日志的两条入口。本机仍未复现（与 OS/DWrite
+  版本相关），待在崩溃机上验证。
 
 ### 2.67 提交图接入 5 秒轮询：静默刷新 + 内容去重（2026-12-14）
 
