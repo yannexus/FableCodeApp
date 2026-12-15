@@ -14,6 +14,18 @@
 - **验证**：`run-repro.ps1 -Mode matrix -Cases cases\minimal-03AA-1C7B.txt -Start 113 -Count 1`，5/5 必崩，每次 `pc RVA 0x7518`、读取 `0x0`，全程数秒内结束；同机同字体下 matrix 的 113 个合成用例（含 CJK/emoji/RTL/长行）0 崩。复现包侧：从**解压后的 zip** 里用 `powershell -NoProfile -ExecutionPolicy Bypass -File run-repro.ps1` 跑，2.0 s 崩、`out\hs_err_<pid>.log` 落盘；5.1 与 PowerShell 7 各验一遍结果一致。
 - **教训**：① 崩溃复现器读「最新会话」这种活数据时，必须冻结快照，否则用例下标漂移会让「复跑不崩」变成假结论；② 最小化要按「结构 → 行 → 码位」逐层切，不要预设是长行/乱码/替换字符——本例三者全被排除，真凶是两个各自都不崩的码位组合；③ 验证「换环境能不能跑」时要打印被测文件的字节数/哈希：把 `send` 目录拷进已存在的目标目录会嵌套成 `send\send`，误跑旧副本会得出「5.1 不支持」的假结论；④ 复现器的控制台预览会把触发文本原样回显进任何渲染它的面板（本轮曾因此把成品喂崩），非 ASCII 默认转 `\uXXXX`；⑤ 这类调试脚手架本身也要及时提交——本目录曾被整目录删除，最后靠回收站 `$R…` 存储路径直拷才恢复，未提交的改动差点全丢。
 
+- **补记（2026-12-15，复现包已交官方之后）**：把「两个码位」压到指令级，并纠正一处数字。
+  - **反汇编定位**（`javafx_font.dll` 27.0.1+5，RVA 0x7400–0x7538）：run 记录 0x58 字节/条，`mov rdx,[rcx+r9+0x20]` 取第 i 条的 offsets 指针；拷贝数量 `esi = min(2 × glyphCount, 数组长度 − offset)`，循环体是 `movss xmm0,[rdx+rax*8]` / `movss xmm1,[rdx+rax*8+4]` 逐字形写入 Java `float[]`。整段**没有任何 `test rdx,rdx`**；取不到记录时还会 `mov edx,r8d`（=0）继续进循环，等于把「没有 offsets」当数组用。
+  - **数字纠正**：`hs_err_pid9848.log` 的 `RSI=2` 不是「2 个字形」，而是 2 个 float = **1 个字形**（每个字形 2 个 float：advanceOffset / ascenderOffset）。配合 `RBX=0`（写 `offsets[0]`）与 `R10=0`（第 0 条 run 记录），现场是「**首个 run、1 个字形、offsets 指针为 NULL**」，第一条 `movss` 即读 `0x0`。对外描述以这个为准，别再写 2 个字形。
+  - **NULL 的来源**：`DWRITE_GLYPH_RUN::glyphOffsets` 允许为 NULL（全零偏移可省略），`JFXTextRenderer` 原样存指针、`GetGlyphOffsets` 原样解引用。责任在 JavaFX 原生层，DirectWrite 只是行使契约；三份 dll（`25.0.5+1` / `27.0.1+5` / `28-ea+12`）在 0x7518 字节一致 ⇒ 升版不修。
+  - **`renderShape` 的二次排版用的不是 Bundled 字体**：`DWFactory.getFontCollection()` 就是 `GetSystemFontCollection(false)`，`registerEmbeddedFont()` 只 `Analyze()` 判断类型、不注册；而 `renderShape()` 拿 family 名去系统集合 `CreateTextFormat`。查不到时 DirectWrite **静默换成系统默认字体**——实测把 family 填成 `No Such Family XYZ` 依旧 `format=ok`，run 全落 `Segoe UI`。⇒ 「代码字体 = JetBrains Mono · Bundled」的机器上，缺字形后的重排实际发生在系统默认字体里，字形来源与屏幕上显示的字体并不一致。
+  - **字体子集差异（本机不崩的第一条原因）**：仓库 bundled ttf 只有 670 字形、希腊区仅 3 个字符，`U+03AA` 与 `U+1C7B` **都缺**；本机已安装的 JBM 有 1363 字形、希腊区 79 个、`U+03AA` 有真字形（探针给 glyph `0x0270`）。所以本机 `U+03AA` 直接被显示字体排掉，**根本进不了 `renderShape`**。
+  - **run 切分由字体覆盖决定（同构重放实测）**：用 `CreateTextFormat + CreateTextLayout(100000×100000) + Draw` 复刻 `renderShape` 的 DirectWrite 半段，只打印字体名与字形 id：两个全字体都无的码点（`U+E123`+`U+E124`）→ 合成 **1 个 run、2 个字形、id 全 `0x0000`**；单个全缺码点 → 1 个 run、1 个字形；有覆盖的码点 → 各自被回退字体单独成 run（`U+03AA` 归 Segoe UI / YaHei / Segoe UI Symbol，`U+1C7B` 归 Nirmala UI）；符号字体（Marlett / Webdings / Segoe MDL2 Assets）→ 整段塌成 1 个 run；`U+200B` / `U+FEFF` → 1 个 **0 字形** run。⇒ 同一段文本在不同字体环境得到完全不同的 run 集合，`GetGlyphOffsets` 的调用序列随之改变，这是「换台机器就不崩」的结构性原因。
+  - **本机为什么 0 崩（两条，缺一不可）**：① 字体覆盖不同（装了完整 JBM + Nirmala UI，run 被拆成单字形）；② 本机 dwrite 对**零偏移 run 恒返回显式零数组**——`.notdef` run、符号字体塌缩 run、单字形 run、emoji（Segoe UI Emoji）、零宽字符、组合符全测过，打印都是 `0.0 0.0`，一次 NULL 都没有。所以复现器在本机不是「做得不够」，是这条路在本机压根不存在。
+  - **个案解释**：单个码位不崩——`U+03AA` 有回退字体接住、`U+1C7B` 单独成 1 字形 run，都不会产生「无 offsets 的 run」；重复同字符仍在同一 family 同一 run 且字形齐全；顺序无关——两个码位走同一条回退决策、同一段重排，交换先后不改变 run 归属与 offsets 来源。
+  - **仍缺的一环**：那台机器的 DirectWrite 为什么对这条 run 省略 offsets（本机永远不给 NULL，无法本地取证）。补证手段：`docs/javafx-repro/probe/DWProbe.java`（独立 `probe/` 子目录，不进复现包，`run-repro.ps1` 的 `*.java` 通配不递归、不会编译它）。它在调用 `GetGlyphOffsets` **之前**先 `System.out.flush()` 打印 run 的字体家族 / 字形数 / 字形 id，所以在崩溃机上会先落盘致命 run 的描述再崩：`java -cp "probe\classes;<javafx-*-win.jar>" com.sun.javafx.font.directwrite.DWProbe -o "JetBrains Mono" 03AA,1C7B`。
+  - **应用侧结论**：产品代码仍无错（原判成立），但两处「放大器」值得记：bundled 子集只有 670 字形（连希腊字母都只剩 3 个），任何非拉丁文本都会走 `renderShape`；而 `renderShape` 的 family 查询对 Bundled 字体天然打空、静默落到系统默认字体。彻底解法仍指望 JavaFX 补判空；缓解可选「换更完整的子集」或「该路径改走 Prism 侧字形」。
+
 ## HB-105 独立 GUI 复现器抓不到 DirectWrite 字形崩溃（改用成品抓取）
 
 - **类型**：崩溃复现手段、JavaFX 真实窗口与脉冲、构建脚本编码、进程退出码识别。
