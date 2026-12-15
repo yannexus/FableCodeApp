@@ -4,8 +4,12 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -15,7 +19,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
-import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -72,7 +75,18 @@ final class CodeLinesView extends Pane {
   private final FScrollPane scroll;
 
   /** 已建好的行，按行号索引。 */
-  private final TreeMap<Integer, HBox> rows = new TreeMap<>();
+  private final TreeMap<Integer, Row> rows = new TreeMap<>();
+
+  /**
+   * 行节点回收池：滚出窗口的行节点不丢弃，随后进窗口的行直接复用。
+   *
+   * <p>新建的行在布局阶段才挂进场景图，当帧还没走 CSS，画出去是默认黑字、默认字体，
+   * 滚动时视口边缘就会闪一行「黑影」。复用节点后只改文本，主题色与等宽字体早已解析好。</p>
+   */
+  private final Deque<Row> pool = new ArrayDeque<>();
+
+  /** 回收池上限：滚动一次最多多出一屏行，超出说明在抖动，多出来的直接丢掉更省内存。 */
+  private static final int MAX_POOL = 160;
 
   /** 拖选期间钉住的行：窗口移走后仍保留节点，选区起点与已拖过的内容不会断。 */
   private final TreeSet<Integer> pinnedRows = new TreeSet<>();
@@ -228,14 +242,15 @@ final class CodeLinesView extends Pane {
     // 有选区 / 正在拖选时，窗口里已经物化的行不再回收，跨行选区才不会断。
     updatePinnedRows();
 
-    // 移出窗口且未被钉住的行直接丢掉节点，窗口外不保留多余行。
+    // 移出窗口且未被钉住的行回收进池子：节点留着给随后进窗口的行复用，窗口外不保留行。
     boolean structureChanged = false;
-    Iterator<Map.Entry<Integer, HBox>> iterator = rows.entrySet().iterator();
+    Iterator<Map.Entry<Integer, Row>> iterator = rows.entrySet().iterator();
     while (iterator.hasNext()) {
-      Map.Entry<Integer, HBox> entry = iterator.next();
+      Map.Entry<Integer, Row> entry = iterator.next();
       if ((entry.getKey() < first || entry.getKey() >= last)
           && !pinnedRows.contains(entry.getKey())) {
-        getChildren().remove(entry.getValue());
+        getChildren().remove(entry.getValue().box);
+        recycle(entry.getValue());
         iterator.remove();
         structureChanged = true;
       }
@@ -246,8 +261,7 @@ final class CodeLinesView extends Pane {
       if (rows.containsKey(index)) {
         continue;
       }
-      HBox row = buildRow(index);
-      rows.put(index, row);
+      rows.put(index, takeRow(index));
       structureChanged = true;
     }
     if (structureChanged) {
@@ -257,17 +271,35 @@ final class CodeLinesView extends Pane {
 
     double y = insets.getTop() + first * ROW_HEIGHT;
     for (int index = first; index < last; index++, y += ROW_HEIGHT) {
-      rows.get(index).resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+      rows.get(index).box.resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
     }
     // 被钉住但已在窗口外的行保持在原行位置；宽度变化（例如窗口缩放）时一并跟随。
     for (int index : pinnedRows) {
       if (index >= first && index < last) {
         continue;
       }
-      HBox row = rows.get(index);
+      Row row = rows.get(index);
       if (row != null) {
-        row.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width, ROW_HEIGHT);
+        row.box.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width,
+            ROW_HEIGHT);
       }
+    }
+  }
+
+  /** 取一行渲染：优先复用池里的节点（已带主题色与字体），池空才新建。 */
+  private Row takeRow(int index) {
+    Row row = pool.pollFirst();
+    if (row == null) {
+      row = new Row();
+    }
+    row.bind(index);
+    return row;
+  }
+
+  /** 行节点进回收池；池满则丢弃，由 GC 收走。 */
+  private void recycle(Row row) {
+    if (pool.size() < MAX_POOL) {
+      pool.addLast(row);
     }
   }
 
@@ -315,89 +347,151 @@ final class CodeLinesView extends Pane {
     }
   }
 
-  /** 丢弃全部行节点。 */
+  /** 回收全部行节点（节点进池子，换文件后直接复用）。 */
   private void clearRows() {
-    getChildren().removeAll(rows.values());
+    for (Row row : rows.values()) {
+      getChildren().remove(row.box);
+      recycle(row);
+    }
     rows.clear();
   }
 
   /** 行节点按行号顺序重建场景图；测量探针始终留在最后（不可见、不参与布局）。 */
   private void syncChildren() {
-    java.util.List<Node> all = new java.util.ArrayList<>(rows.values());
+    List<Node> all = new ArrayList<>(rows.size() + 1);
+    for (Row row : rows.values()) {
+      all.add(row.box);
+    }
     all.add(measureFlow);
     getChildren().setAll(all);
   }
 
-  /** 建一行：行号 + 着色文本；高度固定，宽度交给布局阶段。 */
-  private HBox buildRow(int index) {
-    // 固定宽度的列 + 右对齐 Text：宽度不依赖 Label 皮肤，也不靠补空格对齐
-    // （文本排版会压缩成串空格），因此同一列严格对齐，且永远不会出现省略号。
-    StackPane number = new StackPane(new Text(String.valueOf(index + 1)));
-    number.setAlignment(Pos.CENTER_RIGHT);
-    number.setPadding(new Insets(0, NUMBER_GAP_RIGHT, 0, NUMBER_GAP_LEFT));
-    number.setMinWidth(gutter);
-    number.setPrefWidth(gutter);
-    number.setMaxWidth(gutter);
-    // 行号是界面装饰：不进选区、不参与复制，也不显示文本光标。
-    number.getStyleClass().add(FTextSelection.IGNORE_CLASS);
-    number.setCursor(Cursor.DEFAULT);
-    if (number.getChildren().get(0) instanceof Text digit) {
-      digit.getStyleClass().add("fx-code-line-number");
-    }
+  /** 一行语法着色后的一段文字。 */
+  private record Token(String text, String style) {}
 
-    TextFlow text = highlight(lines[index]);
-    text.getStyleClass().add("fx-code-line-text");
-    // 单行不换行：最小宽度取自身理想宽度，宽度不足时裁切而不是折行。
-    text.setMinWidth(Region.USE_PREF_SIZE);
-    HBox.setHgrow(text, Priority.ALWAYS);
-
-    HBox row = new HBox(number, text);
-    row.getStyleClass().add("fx-code-line");
-    // hover 背景铺满整行时，文字与行号都在行盒里垂直居中。TextFlow 是可拉伸的 Region，
-    // 默认 fillHeight 会把它拉满行高、字形仍贴在顶部；关掉填充，让 alignment 真正生效。
-    row.setFillHeight(false);
-    row.setAlignment(Pos.CENTER_LEFT);
-    row.setMinHeight(ROW_HEIGHT);
-    row.setPrefHeight(ROW_HEIGHT);
-    row.setMaxHeight(ROW_HEIGHT);
-    return row;
-  }
-
-  /** 逐行着色。 */
-  private TextFlow highlight(String line) {
-    TextFlow flow = new TextFlow();
+  /** 把一行按词法切成着色段；空行给一个空格，保证行高成立。 */
+  private static List<Token> tokenize(String line) {
     if (line.isEmpty()) {
-      flow.getChildren().add(styled(" ", "fx-code-plain"));
-      return flow;
+      return List.of(new Token(" ", "fx-code-plain"));
     }
+    List<Token> tokens = new ArrayList<>();
     Matcher matcher = TOKEN.matcher(line);
     int index = 0;
     while (matcher.find()) {
       if (matcher.start() > index) {
-        flow.getChildren().add(styled(line.substring(index, matcher.start()), "fx-code-plain"));
+        tokens.add(new Token(line.substring(index, matcher.start()), "fx-code-plain"));
       }
-      String token = matcher.group();
       String style;
-      if (matcher.group(1) != null || matcher.group(2) != null || matcher.group(3) != null) {
-        style = matcher.group(1) != null ? "fx-code-comment" : "fx-code-string";
+      if (matcher.group(1) != null) {
+        style = "fx-code-comment";
+      } else if (matcher.group(2) != null || matcher.group(3) != null) {
+        style = "fx-code-string";
       } else if (matcher.group(4) != null) {
         style = "fx-code-keyword";
       } else {
         style = "fx-code-number";
       }
-      flow.getChildren().add(styled(token, style));
+      tokens.add(new Token(matcher.group(), style));
       index = matcher.end();
     }
     if (index < line.length()) {
-      flow.getChildren().add(styled(line.substring(index), "fx-code-plain"));
+      tokens.add(new Token(line.substring(index), "fx-code-plain"));
     }
-    return flow;
+    return tokens;
   }
 
-  /** 一段着色文本。 */
-  private static Text styled(String text, String styleClass) {
-    Text node = new Text(text);
-    node.getStyleClass().add(styleClass);
-    return node;
+  /**
+   * 一行：行号列 + 着色文本流。
+   *
+   * <p>行节点会被复用，{@link #bind(int)} 只改文本与样式类，节点本身不重建：新进窗口的行
+   * 在当帧渲染时就已经带着主题色和等宽字体，不会先按默认黑画一帧。</p>
+   */
+  private final class Row {
+
+    /** 行盒：高度固定，宽度交给布局阶段。 */
+    private final HBox box;
+
+    /** 行号列：固定宽度的列 + 右对齐 Text，不依赖 Label 皮肤，同一列严格对齐。 */
+    private final StackPane numberCell = new StackPane();
+
+    private final Text number = new Text();
+
+    private final TextFlow flow = new TextFlow();
+
+    /** 已建好的着色文本节点；复用时不重建，只改文字与样式类。 */
+    private final List<Text> tokens = new ArrayList<>();
+
+    Row() {
+      number.getStyleClass().add("fx-code-line-number");
+      numberCell.getChildren().add(number);
+      numberCell.setAlignment(Pos.CENTER_RIGHT);
+      numberCell.setPadding(new Insets(0, NUMBER_GAP_RIGHT, 0, NUMBER_GAP_LEFT));
+      applyGutter();
+      // 行号是界面装饰：不进选区、不参与复制，也不显示文本光标。
+      numberCell.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+      numberCell.setCursor(Cursor.DEFAULT);
+
+      flow.getStyleClass().add("fx-code-line-text");
+      // 单行不换行：最小宽度取自身理想宽度，宽度不足时裁切而不是折行。
+      flow.setMinWidth(Region.USE_PREF_SIZE);
+      HBox.setHgrow(flow, Priority.ALWAYS);
+
+      box = new HBox(numberCell, flow);
+      box.getStyleClass().add("fx-code-line");
+      // hover 背景铺满整行时，文字与行号都在行盒里垂直居中。TextFlow 是可拉伸的 Region，
+      // 默认 fillHeight 会把它拉满行高、字形仍贴在顶部；关掉填充，让 alignment 真正生效。
+      box.setFillHeight(false);
+      box.setAlignment(Pos.CENTER_LEFT);
+      box.setMinHeight(ROW_HEIGHT);
+      box.setPrefHeight(ROW_HEIGHT);
+      box.setMaxHeight(ROW_HEIGHT);
+    }
+
+    /** 让本行显示第 {@code line} 行（0 起）的内容。 */
+    private void bind(int line) {
+      number.setText(String.valueOf(line + 1));
+      applyGutter();
+      List<Token> target = tokenize(lines[line]);
+      boolean restyled = false;
+      for (int i = 0; i < target.size(); i++) {
+        Token token = target.get(i);
+        Text node;
+        if (i < tokens.size()) {
+          node = tokens.get(i);
+        } else {
+          node = new Text();
+          tokens.add(node);
+          flow.getChildren().add(node);
+          restyled = true;
+        }
+        if (!token.text().equals(node.getText())) {
+          node.setText(token.text());
+        }
+        if (!node.getStyleClass().contains(token.style())) {
+          node.getStyleClass().setAll(token.style());
+          restyled = true;
+        }
+        node.setVisible(true);
+      }
+      for (int i = target.size(); i < tokens.size(); i++) {
+        Text node = tokens.get(i);
+        node.setText("");
+        node.setVisible(false);
+      }
+      if (restyled) {
+        // 新节点或新样式类：当场套一次 CSS，这一帧就按主题色和行字体画，不闪默认黑。
+        box.applyCss();
+      }
+    }
+
+    /** 行号列宽随位数变（换文件时），复用行要跟着改。 */
+    private void applyGutter() {
+      if (numberCell.getMinWidth() == gutter) {
+        return;
+      }
+      numberCell.setMinWidth(gutter);
+      numberCell.setPrefWidth(gutter);
+      numberCell.setMaxWidth(gutter);
+    }
   }
 }

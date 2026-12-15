@@ -48,7 +48,8 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.69）：**fableui 121 + app 783
+- 测试：2026-12-15 全量 `mvn -o test`（工作区，含 §2.71 / §2.72）：**fableui 121 + app 788
+  （合计 909 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.69）：**fableui 121 + app 783
   （合计 904 项）/ 0 失败 / 0 错误 / 6 跳过**。2026-12-14 全量 `mvn -o test`（工作区，含 §2.65）：**fableui 121 + app 752
   （合计 873 项）/ 0 失败 / 0 错误 / 5 跳过**，`check-i18n` 通过。此前同日全量（工作区，含 §2.64）：**fableui 121 + app 748
   （合计 869 项）/ 0 失败 / 0 错误 / 5 跳过**。此前同日全量（工作区，含 §2.63）：**fableui 121 + app 740
@@ -97,6 +98,75 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.72 滚动时文字 / 图形「黑影」：行节点池化（2026-12-15）
+
+- **背景**：用户报「filepane、diffpane 等等滚动的时候，文字会有黑影」，追加「快速拖动
+  GitGraphPane 的时候，图形也有黑影」，并选定方案二（行节点池化）。
+- **根因**：三个窗口化列表（`CodeLinesView` / `DiffLinesView` / `GraphLinesView`）原先在
+  `layoutChildren()` 里把滚出视口的行 `getChildren().remove()` 丢掉，再在视口边缘 `buildRow()`
+  新建整行。JavaFX 一个 pulse 的顺序是 CSS → 布局 → 渲染，新行要到布局阶段才挂进场景图，
+  当帧渲染时还没被 CSS 处理：临时探针实测新行 `Text` 是 `fill=0x000000ff`、`font=System 12.0`，
+  而已套 CSS 的行是 `fill=0xd3d6deff`、`font=JetBrains Mono 12.5`。于是每帧在视口上下边缘
+  闪一行「纯黑 + 错字体」的字，下一帧才变正常——视觉上就是文字带黑影、轻微发抖。提交图同理：
+  `Line` / `CubicCurve` 的描边与 `Circle` 的填充都来自 CSS，未套 CSS 时是默认黑 → 图形黑影。
+  静止时不会出现，只有滚动才会重建行；diff 页最明显，因为增删行有浅色底，黑字反差最大。
+- **已排除**：视口缓存开 / 关两态滚动帧耗时都约 13.3ms（vsync 锁住），不是性能问题；LCD 子像素
+  平滑在离屏渲染与 150% 缩放下都复现不出，与 §2.10「缓存导致灰阶发虚」不是同一问题。
+- **方案（行节点池化）**：三类视图各引入 `Row`（内聚该行全部节点）与 `Deque<Row> pool`
+  （上限 160 / 160 / 80）。`layoutChildren()` 先把滚出窗口的行回收进池，再 `takeRow()` 取节点
+  复用，只有池空才 `new Row()`；`bind(index)` 只改文本、几何与样式类，节点本身不重建，因此
+  主题色、字体、描边都沿用已经解析好的 CSS 结果。
+  - **代码行**：token 节点按需增补，多出来的 `setVisible(false)` + `setText("")`；token 样式类
+    变化（`plain` ↔ `comment` / `string` / `keyword` / `number`）时标 `restyled`。
+  - **diff 行**：增删底色类整段换（`remove` 旧 + `add` 新）；行号列宽随位数在 `bind()` 里同步。
+  - **提交图**：线段按位置复用，只有直线 / 曲线类型变了才换节点；上一行多出来的线段只是从
+    `canvas` 摘掉，留着下次用；泳道类去旧加新；节点圆只改圆心、半径与 `fx-graph-node-merge`；
+    行 tooltip 与日期 tooltip 各自复用一个 `Tooltip`（只 `setText`，无时间时把属性摘掉）。
+    `ChipsRow` 改成无参构造 + `bind(refs)`：胶囊按需增补、多留的收起，`used` 决定 `prefHeight`
+    与 `+N` 折行。
+  - **关键补丁**：凡 `restyled`（新建节点或样式类变了）都当场 `box.applyCss()`。池化解决的是
+    「同一行内容不变」的颜色问题，但换行后样式类会变——不补这一下，复用行仍会用旧颜色画一帧
+    （见 `FTextShimmer` 里「遇到默认黑先跳过并补一次 `applyCss()`」的同款先例）。
+- **测试**：新增 `ScrollShadowTest` 3 项，只调 `layout()`、**不补 `applyCss()`**，正好模拟
+  真实脉冲里「CSS 已跑过、布局阶段新建了行」的那一刻：代码页 / diff 页 / 提交图滚到底后，
+  当帧的文字色与泳道描边都等于滚动前的主题值（不是 `Color.BLACK`），且行节点身份集合有交集
+  （证明确实复用而非整屏重建）。全量 `mvn -o test`：788 项通过、跳过 6 项。
+- **未做**：真窗口里手滚滚动条 / 拖滚动条复核一遍（离屏断言只到「当帧取样值」这一层）。
+
+### 2.71 会话右键菜单去图标 + 提交图拖宽度不再闪（2026-12-15）
+
+- **背景**：两条 UI 反馈——会话列表右键菜单里的图标多余；拖分隔条调右栏宽度时，提交图的泳道
+  图形与文字强烈闪动。
+- **会话右键菜单**：`SessionsPanelView.showContextMenu()` 里重命名 / 归档 / 删除三项不再挂
+  `LucideIcon`，改传 `null`（`FPopover.addItem` 没有两参重载，`null` 是唯一占位写法）；
+  `panels.css` 删掉只服务这三个图标的 `.fx-session-menu-icon`，`.fx-session-archived-chevron`
+  保留。`LucideIcon` 在该类仍用于归档段箭头与空态图标，import 不动。
+- **闪动根因**：`GraphLinesView.layoutChildren()` 原先只要视口宽变化超过 `WIDTH_EPSILON`(0.5)
+  就 `clearRows()` 并在同一帧重建全部可见行。拖分隔条时宽度每帧都变，于是每帧整屏换节点；而新行
+  在当帧还没套上 CSS，文字先按默认字号画一帧再跳变，泳道 Shape / Label 全部重造 → 图形与文字一起抖。
+- **方案（行不依赖视口宽）**：主题本来靠 HBox 分配宽度做省略，时间列只由文本决定，图形列只由
+  泳道数决定，唯一随宽度变的只有胶囊个数——于是把胶囊行换成 `ChipsRow`（`HBox` 子类）：构造时
+  一次建好全部胶囊，`layoutChildren()` 先按当前宽度决定露几个（最多 `MAX_CHIPS` 个，其余预留
+  `+N` 的位置后折起来），再交给 HBox 排；收起只是 `managed=false`，节点全程复用。宽度变化因此只剩
+  `resizeRelocate`，不重建任何节点。
+  - **为什么不用自绘 `Pane`**：`Label` 的宽度来自它的 skin，skin 要到 CSS 落地后才建，自绘 Pane
+    在首帧拿到的全是 0 宽（实测胶囊 0×0、行高 0、胶囊整行不显示）；HBox 会在子节点度量变化时
+    自动被标脏重排，永远用得到现成的宽度。
+  - **帧级去抖被否决**：先试过「连续两次布局同宽才算停住」，但一次 `pass()` 里 `pane.layout()`
+    与 `scroll.layout()` 会各触发一次 `layoutChildren`，第二次就满足「同宽」，第 1 帧仍重建。
+- **删除的旧机制**：`measureChip` 探针（含构造里的挂载与 `setRows` 里的 `setAll` 兜底）、
+  `WIDTH_EPSILON`、`chips(...)`、`textWidth()`、`chipWidth()`、`viewportWidth()`、`textLeft()`、
+  `.fx-graph-measure-chip`。样式类 `fx-graph-chip` / `fx-graph-chip-more` / `-head` / `-local` /
+  `-remote` / `-tag` 保持不变，CSS 与既有断言不受影响。
+- **测试**：`GitGraphPaneTest` 的 `settle()` 拆成调用三次 `pass()`（CSS + 父 `layout` + 自身
+  `layout` + `scroll.layout`）；新增 `widthDragKeepsRowInstances`（400→200→420 逐帧改宽，行实例
+  与已渲染行数全程不变）与 `widthDragFoldsAndUnfoldsChips`（窄栏出现 `+N`、宽的回来复原，行实例
+  不变、日期不越出视口），并抽出 `visibleChips()` / `assertDateInsideViewport()` 供窄栏用例复用；
+  `SessionContextMenuTest` 断言每个 `.f-popover-item` 的 `.f-popover-item-icon` 槽
+  `isManaged()==false`。全量 `mvn -o test`：785 项通过、跳过 6 项。
+- **未做**：真窗口里手拖分隔条复核一遍（离屏渲染只验了 288 / 200 两档版式：宽栏 `HEAD`、`main`、
+  `+1`，窄栏 `HEAD`、`+2`，日期列始终贴右缘）。
 
 ### 2.70 DirectWrite 字形崩溃补证：`renderShape` 的二次排版其实换了字体（HB-106 补记，2026-12-15）
 

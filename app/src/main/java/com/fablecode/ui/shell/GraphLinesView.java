@@ -7,11 +7,12 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FileActions;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
-import com.fableui.ui.components.FTextSelection;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +35,6 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.CubicCurve;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Shape;
-import javafx.scene.text.Font;
-import javafx.scene.text.Text;
 
 /**
  * 提交图的虚拟化列表：固定行高，只保留视口附近的行。
@@ -48,6 +47,11 @@ import javafx.scene.text.Text;
  * 宽 34 起，格式为「本年 MM-dd / 跨年 yy-MM-dd」，完整时间进 tooltip——它不再和胶囊抢第二行的宽度。
  * 列表不做横向滚动：时间列一旦钉在右边，横滚就会让主题从时间列底下穿过（互相压字），
  * 所以超宽主题按省略号收尾、全文在行 tooltip 里；需要看完整路径的提交详情才用横向滚动。</p>
+ *
+ * <p>行不依赖「建行时的视口宽」：主题靠 HBox 分配宽度做省略，时间列只由文本决定，图形列只由
+ * 泳道数决定，胶囊行（{@link ChipsRow}）在布局阶段按实际宽度决定露几个。因此拖分隔条改宽度
+ * 只需重新定位，不用重建行——否则每帧整屏换节点，新行还没套上 CSS，文字先用默认字号画一帧
+ * 再跳变，拖动时图形与文字会强烈闪动。</p>
  */
 final class GraphLinesView extends Pane {
 
@@ -84,9 +88,6 @@ final class GraphLinesView extends Pane {
   /** 主题与胶囊行之间的行距。 */
   private static final double TEXT_SPACING = 2;
 
-  /** 视口宽变化超过这个量才重建行（浮点抖动不算）。 */
-  private static final double WIDTH_EPSILON = 0.5;
-
   /** 时区：日期显示与时区无关地跟随系统本地时区。 */
   private static final ZoneId ZONE = ZoneId.systemDefault();
 
@@ -109,7 +110,19 @@ final class GraphLinesView extends Pane {
   private final FScrollPane scroll;
 
   /** 已建好的行，按行号索引。 */
-  private final TreeMap<Integer, HBox> rows = new TreeMap<>();
+  private final TreeMap<Integer, Row> rows = new TreeMap<>();
+
+  /**
+   * 行节点回收池：滚出窗口的行节点不丢弃，随后进窗口的行直接复用。
+   *
+   * <p>新建的行在布局阶段才挂进场景图，当帧还没走 CSS——主题文字是默认黑、泳道线段与
+   * 节点是默认黑描边，快速拖动滚动条时视口边缘就会闪一片「黑影」。复用节点后只改文本、
+   * 几何与样式类，主题色与描边早已解析好。</p>
+   */
+  private final Deque<Row> pool = new ArrayDeque<>();
+
+  /** 回收池上限：一屏最多几十行，留一点余量，超出直接丢掉更省内存。 */
+  private static final int MAX_POOL = 80;
 
   /** 布局结果。 */
   private List<CommitGraph.Row> data = List.of();
@@ -129,12 +142,6 @@ final class GraphLinesView extends Pane {
   /** 行右键菜单：与 Git 面板文件行共用 FPopover 外观。 */
   private final FPopover rowMenu = new FPopover().group("git-graph-row");
 
-  /** 胶囊 / 时间列测宽探针（字号一档，胶囊与时间共用）。 */
-  private final Text measureChip = new Text();
-
-  /** 建行时的视口宽；宽度变化时行要重建（胶囊数量与时间列位置都跟着视口走）。 */
-  private double builtViewportWidth = -1;
-
   /**
    * 构造。
    *
@@ -152,12 +159,6 @@ final class GraphLinesView extends Pane {
     });
     scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
     scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
-
-    // 探针只用来取 CSS 字号与量文本宽度：不进布局、不可见、不参与选区。
-    measureChip.getStyleClass().addAll("fx-graph-measure-chip", FTextSelection.IGNORE_CLASS);
-    measureChip.setManaged(false);
-    measureChip.setVisible(false);
-    getChildren().add(measureChip);
   }
 
   /**
@@ -187,8 +188,6 @@ final class GraphLinesView extends Pane {
     data = value == null ? List.of() : value;
     laneCount = Math.max(1, CommitGraph.maxLanes(data));
     selected = -1;
-    // 换数据后胶囊与时间列都要重算：可用宽度取决于图形列（泳道数）。
-    builtViewportWidth = -1;
     clearRows();
     requestLayout();
     scroll.requestLayout();
@@ -234,14 +233,14 @@ final class GraphLinesView extends Pane {
     if (target == selected) {
       return;
     }
-    HBox previous = rows.get(selected);
+    Row previous = rows.get(selected);
     selected = target;
     if (previous != null) {
-      previous.pseudoClassStateChanged(SELECTED, false);
+      previous.box.pseudoClassStateChanged(SELECTED, false);
     }
-    HBox current = rows.get(selected);
+    Row current = rows.get(selected);
     if (current != null) {
-      current.pseudoClassStateChanged(SELECTED, true);
+      current.box.pseudoClassStateChanged(SELECTED, true);
     }
     onSelect.accept(selected);
   }
@@ -329,12 +328,6 @@ final class GraphLinesView extends Pane {
     double totalHeight = insets.getTop() + insets.getBottom() + data.size() * ROW_HEIGHT;
     double offset = scroll.getVvalue() * Math.max(0, totalHeight - viewportHeight);
 
-    // 视口宽度变了（拖面板 / 缩放）：胶囊数量与时间列位置都跟着视口走，行必须重建。
-    if (Math.abs(viewportWidth() - builtViewportWidth) > WIDTH_EPSILON) {
-      clearRows();
-      builtViewportWidth = viewportWidth();
-    }
-
     int first = Math.max(0, (int) Math.floor((offset - insets.getTop()) / ROW_HEIGHT) - OVERSCAN);
     first = Math.min(first, data.size());
     int last = Math.min(data.size(),
@@ -342,132 +335,324 @@ final class GraphLinesView extends Pane {
     last = Math.max(first, last);
 
     boolean structureChanged = false;
-    Iterator<Map.Entry<Integer, HBox>> iterator = rows.entrySet().iterator();
+    Iterator<Map.Entry<Integer, Row>> iterator = rows.entrySet().iterator();
     while (iterator.hasNext()) {
-      Map.Entry<Integer, HBox> entry = iterator.next();
+      Map.Entry<Integer, Row> entry = iterator.next();
       if (entry.getKey() < first || entry.getKey() >= last) {
-        getChildren().remove(entry.getValue());
+        getChildren().remove(entry.getValue().box);
+        recycle(entry.getValue());
         iterator.remove();
         structureChanged = true;
       }
     }
     for (int index = first; index < last; index++) {
       if (!rows.containsKey(index)) {
-        rows.put(index, buildRow(index));
+        rows.put(index, takeRow(index));
         structureChanged = true;
       }
     }
     if (structureChanged) {
-      // 测宽探针必须留在 children 里（字体来自 CSS），不能跟着 setAll 被一起清掉。
-      List<Node> children = new ArrayList<>(rows.values());
-      children.add(measureChip);
-      getChildren().setAll(children);
+      List<Node> all = new ArrayList<>(rows.size());
+      for (Row row : rows.values()) {
+        all.add(row.box);
+      }
+      getChildren().setAll(all);
     }
 
     double width = Math.max(0, getWidth() - insets.getLeft() - insets.getRight());
     double y = insets.getTop() + first * ROW_HEIGHT;
     for (int index = first; index < last; index++, y += ROW_HEIGHT) {
-      rows.get(index).resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+      rows.get(index).box.resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
     }
   }
 
-  /** 丢弃全部行节点。 */
+  /** 取一行渲染：优先复用池里的节点（已带主题色与描边），池空才新建。 */
+  private Row takeRow(int index) {
+    Row row = pool.pollFirst();
+    if (row == null) {
+      row = new Row();
+    }
+    row.bind(index);
+    return row;
+  }
+
+  /** 行节点进回收池；池满则丢弃，由 GC 收走。 */
+  private void recycle(Row row) {
+    if (pool.size() < MAX_POOL) {
+      pool.addLast(row);
+    }
+  }
+
+  /** 回收全部行节点（节点进池子，换数据后直接复用）。 */
   private void clearRows() {
-    getChildren().removeAll(rows.values());
+    for (Row row : rows.values()) {
+      getChildren().remove(row.box);
+      recycle(row);
+    }
     rows.clear();
   }
 
-  /** 建一行：左边泳道图，中间两行文字（主题 / 胶囊），右边独立的时间列。 */
-  private HBox buildRow(int index) {
-    CommitGraph.Row row = data.get(index);
-    GitHistory.Commit commit = row.commit();
+  /**
+   * 一行：左边泳道图，中间两行文字（主题 / 胶囊），右边独立的时间列。
+   *
+   * <p>行节点会被复用，{@link #bind(int)} 只改文本、图形几何与样式类，节点本身不重建：
+   * 新进窗口的行在当帧渲染时就已经带着主题色与描边，不会先按默认黑画一帧。图形也按线段
+   * 复用节点——线段数是固定的（每个提交最多两条），换行时改端点即可。</p>
+   */
+  private final class Row {
 
-    String text = commit.subject().isBlank()
-        ? I18n.get(I18nKeys.UI_GIT_GRAPH_NO_SUBJECT) : commit.subject();
-    Label subject = new Label(text);
-    subject.getStyleClass().add("fx-graph-subject");
-    // 主题单行、超宽按省略号收尾：完整主题在行 tooltip 里（列表不做横滚，见类注释）。
-    subject.setMinWidth(0);
-    subject.setMaxWidth(Double.MAX_VALUE);
+    /** 行盒。 */
+    private final HBox box;
 
-    // 时间列独立成右侧一列并垂直居中：不再和胶囊抢第二行的宽度。
-    String dateValue = dateText(commit.authorTime());
-    Label date = new Label(dateValue);
-    date.getStyleClass().add("fx-graph-date");
-    date.setMinWidth(DATE_MIN_WIDTH);
-    date.setMaxWidth(Region.USE_PREF_SIZE);
-    date.setAlignment(Pos.CENTER_RIGHT);
-    if (commit.authorTime() > 0) {
-      // Label 是 Control：直接挂 tooltip 属性（Tooltip.install 对新版 JavaFX 的 Control 不写这个属性）。
-      date.setTooltip(new Tooltip(DATE_FULL.format(Instant.ofEpochSecond(commit.authorTime()))));
+    /** 图形列：线段与节点都挂在这里。 */
+    private final Pane canvas = new Pane();
+
+    /** 复用的线段节点，与 {@link CommitGraph.Row#segments()} 一一对应。 */
+    private final List<Shape> edges = new ArrayList<>();
+
+    /** 复用的节点圆。 */
+    private final Circle node = new Circle();
+
+    private final Label subject = new Label();
+
+    private final ChipsRow chips = new ChipsRow();
+
+    private final Label date = new Label();
+
+    private final Tooltip dateTip = new Tooltip();
+
+    private final Tooltip rowTip = new Tooltip();
+
+    /** 当前行号：鼠标回调里用它，行复用后自动指向新行。 */
+    private int index = -1;
+
+    /** 是否已经绑过内容（首次绑定整行都是新节点，必须套一次 CSS）。 */
+    private boolean bound;
+
+    Row() {
+      canvas.getStyleClass().add("fx-graph-canvas");
+      canvas.setMinHeight(ROW_HEIGHT);
+      canvas.setPrefHeight(ROW_HEIGHT);
+      canvas.setMaxHeight(ROW_HEIGHT);
+      canvas.setMouseTransparent(true);
+
+      subject.getStyleClass().add("fx-graph-subject");
+      // 主题单行、超宽按省略号收尾：完整主题在行 tooltip 里（列表不做横滚，见类注释）。
+      subject.setMinWidth(0);
+      subject.setMaxWidth(Double.MAX_VALUE);
+
+      // 时间列独立成右侧一列并垂直居中：不再和胶囊抢第二行的宽度。
+      date.getStyleClass().add("fx-graph-date");
+      date.setMinWidth(DATE_MIN_WIDTH);
+      date.setMaxWidth(Region.USE_PREF_SIZE);
+      date.setAlignment(Pos.CENTER_RIGHT);
+
+      chips.setMinWidth(0);
+      chips.setMaxWidth(Double.MAX_VALUE);
+
+      VBox textBox = new VBox(TEXT_SPACING, subject, chips);
+      textBox.getStyleClass().add("fx-graph-text");
+      textBox.setAlignment(Pos.CENTER_LEFT);
+      textBox.setMinWidth(0);
+
+      box = new HBox(GRAPH_GAP, canvas, textBox, date);
+      HBox.setHgrow(textBox, Priority.ALWAYS);
+      box.getStyleClass().add("fx-graph-row");
+      box.setAlignment(Pos.CENTER_LEFT);
+      box.setMinHeight(ROW_HEIGHT);
+      box.setPrefHeight(ROW_HEIGHT);
+      box.setMaxHeight(ROW_HEIGHT);
+      box.setPadding(new Insets(0, RIGHT_PAD, 0, 0));
+      Tooltip.install(box, rowTip);
+      // 单击只选中，双击才打开详情：窄栏里「点一下就换视图」会让人来不及看清选中了哪条。
+      box.setOnMouseClicked(event -> {
+        if (event.getButton() != MouseButton.PRIMARY) {
+          return;
+        }
+        select(index);
+        requestFocus();
+        if (event.getClickCount() >= 2) {
+          activate(index);
+        }
+      });
+      // 右键：点在未选中的行上时先切成选中，再弹「复制 hash」。
+      box.setOnContextMenuRequested(event -> {
+        int row = index;
+        if (row < 0) {
+          return;
+        }
+        select(row);
+        requestFocus();
+        showRowMenu(box, event.getScreenX(), event.getScreenY(), row);
+        event.consume();
+      });
     }
-    double dateWidth = Math.max(DATE_MIN_WIDTH, textWidth(dateValue));
 
-    HBox meta = new HBox(CHIP_GAP);
-    meta.setAlignment(Pos.CENTER_LEFT);
-    meta.setMinWidth(0);
-    meta.getChildren().add(chips(commit.refs(), chipsWidth(dateWidth)));
+    /** 让本行显示第 {@code index} 行（0 起）的内容。 */
+    private void bind(int position) {
+      index = position;
+      CommitGraph.Row row = data.get(position);
+      GitHistory.Commit commit = row.commit();
+      boolean restyled = !bound;
+      bound = true;
 
-    VBox textBox = new VBox(TEXT_SPACING, subject, meta);
-    textBox.getStyleClass().add("fx-graph-text");
-    textBox.setAlignment(Pos.CENTER_LEFT);
-    textBox.setMinWidth(0);
-
-    HBox box = new HBox(GRAPH_GAP, graphColumn(row), textBox, date);
-    HBox.setHgrow(textBox, Priority.ALWAYS);
-    box.getStyleClass().add("fx-graph-row");
-    box.setAlignment(Pos.CENTER_LEFT);
-    box.setMinHeight(ROW_HEIGHT);
-    box.setPrefHeight(ROW_HEIGHT);
-    box.setMaxHeight(ROW_HEIGHT);
-    box.setPadding(new Insets(0, RIGHT_PAD, 0, 0));
-    Tooltip.install(box, new Tooltip(commit.shortHash() + " · " + commit.author()
-        + (commit.subject().isBlank() ? "" : " · " + commit.subject())));
-    box.pseudoClassStateChanged(SELECTED, index == selected);
-    // 单击只选中，双击才打开详情：窄栏里「点一下就换视图」会让人来不及看清选中了哪条。
-    box.setOnMouseClicked(event -> {
-      if (event.getButton() != MouseButton.PRIMARY) {
-        return;
+      String text = commit.subject().isBlank()
+          ? I18n.get(I18nKeys.UI_GIT_GRAPH_NO_SUBJECT) : commit.subject();
+      if (!text.equals(subject.getText())) {
+        subject.setText(text);
       }
-      select(index);
-      requestFocus();
-      if (event.getClickCount() >= 2) {
-        activate(index);
+      rowTip.setText(commit.shortHash() + " · " + commit.author()
+          + (commit.subject().isBlank() ? "" : " · " + commit.subject()));
+
+      date.setText(dateText(commit.authorTime()));
+      if (commit.authorTime() > 0) {
+        dateTip.setText(DATE_FULL.format(Instant.ofEpochSecond(commit.authorTime())));
+        if (date.getTooltip() == null) {
+          // Label 是 Control：直接挂 tooltip 属性（Tooltip.install 对 Control 不写这个属性）。
+          date.setTooltip(dateTip);
+        }
+      } else if (date.getTooltip() != null) {
+        date.setTooltip(null);
       }
-    });
-    // 右键：点在未选中的行上时先切成选中，再弹「复制 hash」。
-    box.setOnContextMenuRequested(event -> {
-      select(index);
-      requestFocus();
-      showRowMenu(box, event.getScreenX(), event.getScreenY(), index);
-      event.consume();
-    });
-    return box;
-  }
 
-  /**
-   * 图形列右侧到文字起点的距离。
-   *
-   * @return 文字起始 x
-   */
-  private double textLeft() {
-    return LANE_PAD * 2 + laneCount * LANE_WIDTH + GRAPH_GAP;
-  }
+      restyled |= chips.bind(commit.refs());
+      restyled |= bindGraph(row);
+      box.pseudoClassStateChanged(SELECTED, position == selected);
+      if (restyled) {
+        // 新节点或新样式类：当场套一次 CSS，这一帧就按主题色与描边画，不闪默认黑。
+        box.applyCss();
+      }
+    }
 
-  /**
-   * 胶囊行可用宽度：视口宽扣掉图形列、时间列与两侧留白。
-   *
-   * @param dateWidth 本行时间列宽度
-   * @return 宽度（不小于 0）
-   */
-  private double chipsWidth(double dateWidth) {
-    return Math.max(0, viewportWidth() - textLeft() - dateWidth - RIGHT_PAD - GRAPH_GAP);
-  }
+    /**
+     * 把泳道图摆成本行要的样子：复用线段节点，只改端点、曲率点与泳道样式类。
+     *
+     * @param row 布局行
+     * @return 是否新建 / 换了节点或样式类（需要补一次 CSS）
+     */
+    private boolean bindGraph(CommitGraph.Row row) {
+      boolean restyled = false;
+      double width = LANE_PAD * 2 + laneCount * LANE_WIDTH;
+      if (canvas.getMinWidth() != width) {
+        canvas.setMinWidth(width);
+        canvas.setPrefWidth(width);
+        canvas.setMaxWidth(width);
+      }
+      List<CommitGraph.Segment> segments = row.segments();
+      for (int i = 0; i < segments.size(); i++) {
+        CommitGraph.Segment segment = segments.get(i);
+        double x1 = LANE_PAD + segment.fromLane() * LANE_WIDTH;
+        double y1 = segment.fromY() * ROW_HEIGHT;
+        double x2 = LANE_PAD + segment.toLane() * LANE_WIDTH;
+        double y2 = segment.toY() * ROW_HEIGHT;
+        boolean straight = segment.fromLane() == segment.toLane();
+        Shape edge = i < edges.size() ? edges.get(i) : null;
+        boolean matches = edge != null && (edge instanceof Line) == straight;
+        if (!matches) {
+          // 直线 / 曲线互换（或这一位置还没建过）：换一个同位置的节点。
+          // 跨泳道走 S 形：两端保持竖直切线，合并 / 分叉处不会出现折角。
+          Shape fresh = straight ? new Line() : new CubicCurve();
+          fresh.getStyleClass().add("fx-graph-edge");
+          if (edge != null) {
+            canvas.getChildren().remove(edge);
+            edges.set(i, fresh);
+          } else {
+            edges.add(fresh);
+          }
+          canvas.getChildren().add(Math.min(i, canvas.getChildren().size()), fresh);
+          edge = fresh;
+          restyled = true;
+        }
+        if (!edge.isVisible()) {
+          edge.setVisible(true);
+        }
+        if (edge instanceof Line line) {
+          line.setStartX(x1);
+          line.setStartY(y1);
+          line.setEndX(x2);
+          line.setEndY(y2);
+        } else if (edge instanceof CubicCurve curve) {
+          curve.setStartX(x1);
+          curve.setStartY(y1);
+          curve.setControlX1(x1);
+          curve.setControlY1((y1 + y2) / 2);
+          curve.setControlX2(x2);
+          curve.setControlY2((y1 + y2) / 2);
+          curve.setEndX(x2);
+          curve.setEndY(y2);
+        }
+        restyled |= restyleEdge(edge, segment.color());
+      }
+      // 上一行线段更多时，多余的线段只藏起来：留在原位等着复用，不重建也不摘节点。
+      for (int i = segments.size(); i < edges.size(); i++) {
+        Shape extra = edges.get(i);
+        if (extra.isVisible()) {
+          extra.setVisible(false);
+        }
+      }
+      double cx = LANE_PAD + row.lane() * LANE_WIDTH;
+      double cy = ROW_HEIGHT / 2;
+      double radius = row.merge() ? 3.8 : 3.0;
+      if (node.getCenterX() != cx) {
+        node.setCenterX(cx);
+      }
+      if (node.getCenterY() != cy) {
+        node.setCenterY(cy);
+      }
+      if (node.getRadius() != radius) {
+        node.setRadius(radius);
+      }
+      if (node.getParent() == null) {
+        node.getStyleClass().add("fx-graph-node");
+        canvas.getChildren().add(node);
+        restyled = true;
+      }
+      restyled |= restyleLane(node, row.color());
+      restyled |= setClass(node, "fx-graph-node-merge", row.merge());
+      return restyled;
+    }
 
-  /** 视口宽；还没布局出视口时退化为滚动容器自身的宽度。 */
-  private double viewportWidth() {
-    double width = scroll.getViewportBounds().getWidth();
-    return width > 0 ? width : scroll.getWidth();
+    /** 线段只保留 {@code fx-graph-edge} + 当前泳道类，换行时不再堆一长串旧类。 */
+    private boolean restyleEdge(Shape edge, int color) {
+      boolean changed = false;
+      if (!edge.getStyleClass().contains("fx-graph-edge")) {
+        edge.getStyleClass().add(0, "fx-graph-edge");
+        changed = true;
+      }
+      return restyleLane(edge, color) || changed;
+    }
+
+    /** 把图形的泳道样式类换成当前颜色的那一个。 */
+    private boolean restyleLane(Shape shape, int color) {
+      String lane = laneClass(color);
+      boolean changed = false;
+      for (Iterator<String> it = shape.getStyleClass().iterator(); it.hasNext(); ) {
+        String value = it.next();
+        if (value.startsWith("fx-graph-lane-") && !value.equals(lane)) {
+          it.remove();
+          changed = true;
+        }
+      }
+      if (!shape.getStyleClass().contains(lane)) {
+        shape.getStyleClass().add(lane);
+        changed = true;
+      }
+      return changed;
+    }
+
+    /** 单纯开关一个样式类，返回是否真的变了。 */
+    private boolean setClass(Node target, String styleClass, boolean on) {
+      boolean present = target.getStyleClass().contains(styleClass);
+      if (present == on) {
+        return false;
+      }
+      if (on) {
+        target.getStyleClass().add(styleClass);
+      } else {
+        target.getStyleClass().remove(styleClass);
+      }
+      return true;
+    }
   }
 
   /**
@@ -483,36 +668,6 @@ final class GraphLinesView extends Pane {
     java.time.ZonedDateTime time = java.time.Instant.ofEpochSecond(epochSeconds).atZone(ZONE);
     return (time.getYear() == java.time.LocalDate.now(ZONE).getYear()
         ? DATE_SHORT : DATE_LONG).format(time);
-  }
-
-  /**
-   * 量一段文本的宽度（不带任何内边距）。
-   *
-   * @param text 文本
-   * @return 宽度；CSS 还没生效时返回 0（调用方自带下限）
-   */
-  private double textWidth(String text) {
-    if (measureChip.getFont() == null) {
-      return 0;
-    }
-    measureChip.setText(text);
-    return measureChip.getLayoutBounds().getWidth();
-  }
-
-  /**
-   * 量一段胶囊文本的宽度（不超过 {@link #CHIP_MAX_WIDTH}）。
-   *
-   * @param name 文本
-   * @return 宽度
-   */
-  private double chipWidth(String name) {
-    Font font = measureChip.getFont();
-    if (font == null) {
-      // 还没套上 CSS：按最大宽保守算，宁可少放一个胶囊也不让它把时间列顶出去。
-      return CHIP_MAX_WIDTH;
-    }
-    // 胶囊自身内边距（CSS 的 1 5）左右各算 5，圆角与描边再留 2。
-    return Math.min(CHIP_MAX_WIDTH, textWidth(name) + 12);
   }
 
   /**
@@ -533,51 +688,8 @@ final class GraphLinesView extends Pane {
   }
 
   /**
-   * 参考胶囊：最多两个，其余折成 {@code +N}；胶囊是装饰，不参与点击与选中。
-   *
-   * <p>宽度按内容宽实时算：240 宽的栏里放不下两个远端分支名时自动退成一个 {@code +N}，
-   * 而不是把胶囊压成半截。</p>
-   *
-   * @param refs      参考
-   * @param available 胶囊行可用宽度
-   * @return 胶囊行
+   * 参考类型对应的胶囊样式。
    */
-  private HBox chips(List<GitHistory.Ref> refs, double available) {
-    HBox box = new HBox(CHIP_GAP);
-    box.setAlignment(Pos.CENTER_LEFT);
-    box.setMouseTransparent(true);
-    if (refs == null || refs.isEmpty()) {
-      return box;
-    }
-    double used = 0;
-    int shown = 0;
-    for (int index = 0; index < Math.min(MAX_CHIPS, refs.size()); index++) {
-      GitHistory.Ref ref = refs.get(index);
-      double width = chipWidth(ref.name());
-      // 还有未展示的参考时要给 +N 留位，否则最后一个胶囊会把它挤出去。
-      boolean more = index + 1 < refs.size();
-      double reserve = more ? chipWidth("+" + (refs.size() - index)) + CHIP_GAP : 0;
-      double next = used + (shown == 0 ? 0 : CHIP_GAP) + width;
-      if (next + reserve > available) {
-        break;
-      }
-      Label chip = new Label(ref.name());
-      chip.getStyleClass().addAll("fx-graph-chip", chipClass(ref.kind()));
-      chip.setMaxWidth(CHIP_MAX_WIDTH);
-      box.getChildren().add(chip);
-      used = next;
-      shown++;
-    }
-    int hidden = refs.size() - shown;
-    if (hidden > 0) {
-      Label more = new Label("+" + hidden);
-      more.getStyleClass().addAll("fx-graph-chip", "fx-graph-chip-more");
-      box.getChildren().add(more);
-    }
-    return box;
-  }
-
-  /** 参考类型对应的胶囊样式。 */
   private static String chipClass(GitHistory.RefKind kind) {
     return switch (kind) {
       case HEAD -> "fx-graph-chip-head";
@@ -587,43 +699,156 @@ final class GraphLinesView extends Pane {
     };
   }
 
-  /** 泳道图：线段 + 节点，全部装饰，鼠标穿透。 */
-  private Region graphColumn(CommitGraph.Row row) {
-    Pane pane = new Pane();
-    pane.getStyleClass().add("fx-graph-canvas");
-    double width = LANE_PAD * 2 + laneCount * LANE_WIDTH;
-    pane.setMinWidth(width);
-    pane.setPrefWidth(width);
-    pane.setMaxWidth(width);
-    pane.setMinHeight(ROW_HEIGHT);
-    pane.setPrefHeight(ROW_HEIGHT);
-    pane.setMaxHeight(ROW_HEIGHT);
-    pane.setMouseTransparent(true);
+  /**
+   * 胶囊行：一次建好全部胶囊，每次布局按当前宽度决定露几个，剩下的折成 {@code +N}。
+   *
+   * <p>行因此不依赖「建行时的视口宽」，拖分隔条改宽度时不需要重建行。重建是整屏换节点，
+   * 而新行在当帧还没套上 CSS——文字会先用默认字号画一帧，连着几帧重建就是拖拽时满屏闪
+   * （泳道图与文字一起抖）。这里只在布局阶段改「谁参与排列」，节点本身一直复用。</p>
+   *
+   * <p>用 HBox 而不是自绘 Pane：Label 的宽度来自它的 skin，skin 要到 CSS 落地后才建好，
+   * 自绘 Pane 拿到的会是 0 宽；HBox 则在子节点度量变化时会被自动标脏重排，永远用得到
+   * 现成的宽度。</p>
+   */
+  private static final class ChipsRow extends HBox {
 
-    for (CommitGraph.Segment segment : row.segments()) {
-      double x1 = LANE_PAD + segment.fromLane() * LANE_WIDTH;
-      double y1 = segment.fromY() * ROW_HEIGHT;
-      double x2 = LANE_PAD + segment.toLane() * LANE_WIDTH;
-      double y2 = segment.toY() * ROW_HEIGHT;
-      Shape edge;
-      if (segment.fromLane() == segment.toLane()) {
-        edge = new Line(x1, y1, x2, y2);
-      } else {
-        // 跨泳道走 S 形：两端保持竖直切线，合并 / 分叉处不会出现折角。
-        edge = new CubicCurve(x1, y1, x1, (y1 + y2) / 2, x2, (y1 + y2) / 2, x2, y2);
+    /** 全部参考胶囊（含复用后当前行没用到的那几个），顺序与 {@code git log --decorate} 一致。 */
+    private final List<Label> chips = new ArrayList<>();
+
+    /** 放不下时折成的 {@code +N}。 */
+    private final Label more = new Label();
+
+    /** 当前行真正有几个参考：多的胶囊留着复用，但不参与排列。 */
+    private int used;
+
+    /** 造一行空胶囊；内容由 {@link #bind(List)} 装。 */
+    ChipsRow() {
+      super(CHIP_GAP);
+      setAlignment(Pos.CENTER_LEFT);
+      setMouseTransparent(true);
+      setMinWidth(0);
+      more.getStyleClass().addAll("fx-graph-chip", "fx-graph-chip-more");
+      more.setManaged(false);
+      more.setVisible(false);
+      getChildren().add(more);
+    }
+
+    /**
+     * 装本行的参考：胶囊按需增补、复用的只改文字与样式类。
+     *
+     * @param refs 参考列表；{@code null} 视为没有
+     * @return 是否新建了胶囊或换了样式类（需要补一次 CSS）
+     */
+    private boolean bind(List<GitHistory.Ref> refs) {
+      int count = refs == null ? 0 : refs.size();
+      boolean restyled = false;
+      while (chips.size() < count) {
+        Label chip = new Label();
+        chip.getStyleClass().add("fx-graph-chip");
+        chip.setMaxWidth(CHIP_MAX_WIDTH);
+        // 先不进排列：露几个由 layoutChildren 按宽度决定。
+        chip.setManaged(false);
+        chip.setVisible(false);
+        chips.add(chip);
+        // more 永远排在最后。
+        getChildren().add(getChildren().size() - 1, chip);
+        restyled = true;
       }
-      edge.getStyleClass().addAll("fx-graph-edge", laneClass(segment.color()));
-      pane.getChildren().add(edge);
+      for (int i = 0; i < count; i++) {
+        GitHistory.Ref ref = refs.get(i);
+        Label chip = chips.get(i);
+        if (!ref.name().equals(chip.getText())) {
+          chip.setText(ref.name());
+        }
+        String kind = chipClass(ref.kind());
+        for (Iterator<String> it = chip.getStyleClass().iterator(); it.hasNext(); ) {
+          String value = it.next();
+          if (value.startsWith("fx-graph-chip-") && !value.equals(kind)) {
+            it.remove();
+            restyled = true;
+          }
+        }
+        if (!chip.getStyleClass().contains(kind)) {
+          chip.getStyleClass().add(kind);
+          restyled = true;
+        }
+      }
+      for (int i = count; i < chips.size(); i++) {
+        show(chips.get(i), false);
+      }
+      if (used != count) {
+        used = count;
+      }
+      // 文字变了宽度就变，本行必须重排一次。
+      requestLayout();
+      return restyled;
     }
 
-    Circle node = new Circle(LANE_PAD + row.lane() * LANE_WIDTH, ROW_HEIGHT / 2,
-        row.merge() ? 3.8 : 3.0);
-    node.getStyleClass().addAll("fx-graph-node", laneClass(row.color()));
-    if (row.merge()) {
-      node.getStyleClass().add("fx-graph-node-merge");
+    /** 没有参考时高 0，和原来的空 HBox 一致。 */
+    @Override
+    protected double computePrefHeight(double width) {
+      return used == 0 ? 0 : super.computePrefHeight(width);
     }
-    pane.getChildren().add(node);
-    return pane;
+
+    @Override
+    protected void layoutChildren() {
+      decide(getWidth());
+      super.layoutChildren();
+    }
+
+    /**
+     * 按可用宽度决定露几个胶囊：要么放开去排，要么收起（不可见也不参与排列）。
+     *
+     * @param available 可用宽度
+     */
+    private void decide(double available) {
+      for (Label chip : chips) {
+        show(chip, false);
+      }
+      show(more, false);
+      // 先按「全部折起来」的 +N 量宽度：这是 +N 最宽的样子，用它预留位置不会出现
+      // 「最后一个胶囊塞进来了、+N 随后又把它顶出去」的来回抖。
+      if (used > 0) {
+        String widest = "+" + used;
+        if (!widest.equals(more.getText())) {
+          more.setText(widest);
+        }
+      }
+      double reserve = used == 0 ? 0 : more.prefWidth(-1) + CHIP_GAP;
+      double usedWidth = 0;
+      int shown = 0;
+      for (int index = 0; index < used && shown < MAX_CHIPS; index++) {
+        Label chip = chips.get(index);
+        double width = Math.min(CHIP_MAX_WIDTH, chip.prefWidth(-1));
+        // 还有没展示的参考时要给 +N 留位，否则最后一个胶囊会把它挤出去。
+        double tail = index + 1 < used ? reserve : 0;
+        double left = usedWidth + (shown == 0 ? 0 : CHIP_GAP);
+        if (left + width + tail > available) {
+          break;
+        }
+        show(chip, true);
+        usedWidth = left + width;
+        shown++;
+      }
+      int hidden = used - shown;
+      if (hidden > 0) {
+        String text = "+" + hidden;
+        if (!text.equals(more.getText())) {
+          more.setText(text);
+        }
+        show(more, true);
+      }
+    }
+
+    /** 只在状态真的变时才动，反复设置会一直把父面板标脏。 */
+    private static void show(Node node, boolean value) {
+      if (node.isManaged() != value) {
+        node.setManaged(value);
+      }
+      if (node.isVisible() != value) {
+        node.setVisible(value);
+      }
+    }
   }
 
   /** 泳道颜色样式类（tokens.css 的 graph-1..8，下标从 0 起）。 */

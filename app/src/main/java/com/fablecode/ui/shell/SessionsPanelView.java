@@ -238,15 +238,12 @@ public final class SessionsPanelView extends VBox {
     contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_COPY_SNAPSHOT_PATH),
         null, () -> onCopySessionPath.accept(session));
     contextMenu.addSeparator();
-    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_RENAME),
-        LucideIcon.create(LucideIcon.Glyph.PENCIL, 14, "fx-session-menu-icon"),
+    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_RENAME), null,
         () -> onRename.accept(session));
     contextMenu.addItem(I18n.get(archived ? I18nKeys.UI_SESSION_UNARCHIVE : I18nKeys.UI_SESSION_ARCHIVE),
-        LucideIcon.create(LucideIcon.Glyph.ARCHIVE, 14, "fx-session-menu-icon"),
-        () -> onArchivedChanged.accept(session, !archived));
+        null, () -> onArchivedChanged.accept(session, !archived));
     contextMenu.addSeparator();
-    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_DELETE),
-        LucideIcon.create(LucideIcon.Glyph.TRASH, 14, "fx-session-menu-icon"),
+    contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_DELETE), null,
         () -> onDelete.accept(session));
     contextMenu.showAt(anchor, screenX, screenY);
   }

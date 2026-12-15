@@ -5,6 +5,9 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +17,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
-import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -59,7 +61,18 @@ final class DiffLinesView extends Pane {
     private final FScrollPane scroll;
 
     /** 已建好的行，按行号索引。 */
-    private final TreeMap<Integer, HBox> rows = new TreeMap<>();
+    private final TreeMap<Integer, Row> rows = new TreeMap<>();
+
+    /**
+     * 行节点回收池：滚出窗口的行节点不丢弃，随后进窗口的行直接复用。
+     *
+     * <p>新建的行在布局阶段才挂进场景图，当帧还没走 CSS，画出去是默认黑字、默认字体，
+     * 滚动时视口边缘就会闪一行「黑影」。复用节点后只改文本与样式类，主题色早已解析好。</p>
+     */
+    private final Deque<Row> pool = new ArrayDeque<>();
+
+    /** 回收池上限：滚动一次最多多出一屏行，超出说明在抖动，多出来的直接丢掉更省内存。 */
+    private static final int MAX_POOL = 160;
 
     /** 拖选期间钉住的行：窗口移走后仍保留节点，选区起点与已拖过的内容不会断。 */
     private final TreeSet<Integer> pinnedRows = new TreeSet<>();
@@ -217,12 +230,13 @@ final class DiffLinesView extends Pane {
         updatePinnedRows();
 
         boolean structureChanged = false;
-        Iterator<Map.Entry<Integer, HBox>> iterator = rows.entrySet().iterator();
+        Iterator<Map.Entry<Integer, Row>> iterator = rows.entrySet().iterator();
         while (iterator.hasNext()) {
-            Map.Entry<Integer, HBox> entry = iterator.next();
+            Map.Entry<Integer, Row> entry = iterator.next();
             if ((entry.getKey() < first || entry.getKey() >= last)
                     && !pinnedRows.contains(entry.getKey())) {
-                getChildren().remove(entry.getValue());
+                getChildren().remove(entry.getValue().box);
+                recycle(entry.getValue());
                 iterator.remove();
                 structureChanged = true;
             }
@@ -233,8 +247,7 @@ final class DiffLinesView extends Pane {
             if (rows.containsKey(index)) {
                 continue;
             }
-            HBox row = buildRow(index);
-            rows.put(index, row);
+            rows.put(index, takeRow(index));
             structureChanged = true;
         }
         if (structureChanged) {
@@ -244,18 +257,35 @@ final class DiffLinesView extends Pane {
 
         double y = insets.getTop() + first * ROW_HEIGHT;
         for (int index = first; index < last; index++, y += ROW_HEIGHT) {
-            rows.get(index).resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
+            rows.get(index).box.resizeRelocate(insets.getLeft(), y, width, ROW_HEIGHT);
         }
         // 被钉住但已在窗口外的行保持在原行位置；宽度变化时一并跟随。
         for (int index : pinnedRows) {
             if (index >= first && index < last) {
                 continue;
             }
-            HBox row = rows.get(index);
+            Row row = rows.get(index);
             if (row != null) {
-                row.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width,
+                row.box.resizeRelocate(insets.getLeft(), insets.getTop() + index * ROW_HEIGHT, width,
                         ROW_HEIGHT);
             }
+        }
+    }
+
+    /** 取一行渲染：优先复用池里的节点（已带主题色与字体），池空才新建。 */
+    private Row takeRow(int index) {
+        Row row = pool.pollFirst();
+        if (row == null) {
+            row = new Row();
+        }
+        row.bind(index);
+        return row;
+    }
+
+    /** 行节点进回收池；池满则丢弃，由 GC 收走。 */
+    private void recycle(Row row) {
+        if (pool.size() < MAX_POOL) {
+            pool.addLast(row);
         }
     }
 
@@ -301,73 +331,119 @@ final class DiffLinesView extends Pane {
         }
     }
 
-    /** 丢弃全部行节点。 */
+    /** 回收全部行节点（节点进池子，换 diff 后直接复用）。 */
     private void clearRows() {
-        getChildren().removeAll(rows.values());
+        for (Row row : rows.values()) {
+            getChildren().remove(row.box);
+            recycle(row);
+        }
         rows.clear();
     }
 
     /** 行节点按行号顺序重建场景图；测量探针始终留在最后（不可见、不参与布局）。 */
     private void syncChildren() {
-        java.util.List<Node> all = new java.util.ArrayList<>(rows.values());
+        List<Node> all = new ArrayList<>(rows.size() + 1);
+        for (Row row : rows.values()) {
+            all.add(row.box);
+        }
         all.add(measureText);
         getChildren().setAll(all);
     }
 
-    /** 建一行：旧行号 + 新行号 + 标记 + 文本。 */
-    private HBox buildRow(int index) {
-        DiffText.Line line = lines.get(index);
-
-        // 固定宽度的列 + 右对齐 Text：宽度不依赖 Label 皮肤，也不靠补空格（文本排版
-        // 会压缩成串空格），因此左右两列严格对齐，且永远不会出现省略号。
-        StackPane oldNumber = column(line.oldLine());
-        StackPane newNumber = column(line.newLine());
-        StackPane mark = new StackPane(new Text(markOf(line.kind())));
-        mark.setAlignment(Pos.CENTER);
-        mark.setMinWidth(MARK_WIDTH);
-        mark.setPrefWidth(MARK_WIDTH);
-        mark.setMaxWidth(MARK_WIDTH);
-        if (mark.getChildren().get(0) instanceof Text glyph) {
-            glyph.getStyleClass().add("fx-diff-mark");
-        }
-        // 行号与 +/- 标记是界面装饰：不进选区、不参与复制。
-        oldNumber.getStyleClass().add(FTextSelection.IGNORE_CLASS);
-        newNumber.getStyleClass().add(FTextSelection.IGNORE_CLASS);
-        mark.getStyleClass().add(FTextSelection.IGNORE_CLASS);
-        oldNumber.setCursor(Cursor.DEFAULT);
-        newNumber.setCursor(Cursor.DEFAULT);
-        mark.setCursor(Cursor.DEFAULT);
-
-        Text text = new Text(line.text().isEmpty() ? " " : line.text());
-        text.getStyleClass().add("fx-diff-text");
-        HBox.setHgrow(text, Priority.ALWAYS);
-
-        HBox row = new HBox(oldNumber, newNumber, mark, text);
-        row.getStyleClass().addAll("fx-diff-line", styleClassOf(line.kind()));
-        // hover / 增删底色铺满整行时，正文与各列在行盒里垂直居中。
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.setMinHeight(ROW_HEIGHT);
-        row.setPrefHeight(ROW_HEIGHT);
-        row.setMaxHeight(ROW_HEIGHT);
-        return row;
-    }
-
     /**
-     * 一列行号：固定宽度、右对齐；0 表示这一侧没有对应行，留空但列宽不变。
+     * 一行：旧行号 + 新行号 + 标记 + 正文。
      *
-     * @param value 行号
-     * @return 行号列
+     * <p>行节点会被复用，{@link #bind(int)} 只改文本与样式类，节点本身不重建：新进窗口的行
+     * 在当帧渲染时就已经带着主题色和行字体，不会先按默认黑画一帧。</p>
      */
-    private StackPane column(int value) {
-        Text text = new Text(value <= 0 ? "" : String.valueOf(value));
-        text.getStyleClass().add("fx-diff-number");
-        StackPane cell = new StackPane(text);
-        cell.setAlignment(Pos.CENTER_RIGHT);
-        cell.setPadding(new Insets(0, NUMBER_GAP, 0, 0));
-        cell.setMinWidth(gutter);
-        cell.setPrefWidth(gutter);
-        cell.setMaxWidth(gutter);
-        return cell;
+    private final class Row {
+
+        /** 行盒：高度固定，宽度交给布局阶段。 */
+        private final HBox box;
+
+        private final Text oldNumber = new Text();
+
+        private final Text newNumber = new Text();
+
+        private final StackPane oldCell = cell(oldNumber);
+
+        private final StackPane newCell = cell(newNumber);
+
+        private final Text glyph = new Text();
+
+        private final StackPane mark = new StackPane(glyph);
+
+        private final Text body = new Text();
+
+        /** 当前行的增删样式类：复用行换了类型要把它换掉。 */
+        private String kindClass = "fx-diff-line-context";
+
+        Row() {
+            mark.setAlignment(Pos.CENTER);
+            mark.setMinWidth(MARK_WIDTH);
+            mark.setPrefWidth(MARK_WIDTH);
+            mark.setMaxWidth(MARK_WIDTH);
+            glyph.getStyleClass().add("fx-diff-mark");
+            // 行号与 +/- 标记是界面装饰：不进选区、不参与复制，也不显示文本光标。
+            oldCell.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+            newCell.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+            mark.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+            oldCell.setCursor(Cursor.DEFAULT);
+            newCell.setCursor(Cursor.DEFAULT);
+            mark.setCursor(Cursor.DEFAULT);
+            applyGutter();
+
+            body.getStyleClass().add("fx-diff-text");
+            HBox.setHgrow(body, Priority.ALWAYS);
+
+            box = new HBox(oldCell, newCell, mark, body);
+            box.getStyleClass().addAll("fx-diff-line", kindClass);
+            // hover / 增删底色铺满整行时，正文与各列在行盒里垂直居中。
+            box.setAlignment(Pos.CENTER_LEFT);
+            box.setMinHeight(ROW_HEIGHT);
+            box.setPrefHeight(ROW_HEIGHT);
+            box.setMaxHeight(ROW_HEIGHT);
+        }
+
+        /** 让本行显示第 {@code index} 行（0 起）的内容。 */
+        private void bind(int index) {
+            DiffText.Line line = lines.get(index);
+            oldNumber.setText(line.oldLine() <= 0 ? "" : String.valueOf(line.oldLine()));
+            newNumber.setText(line.newLine() <= 0 ? "" : String.valueOf(line.newLine()));
+            glyph.setText(markOf(line.kind()));
+            body.setText(line.text().isEmpty() ? " " : line.text());
+            applyGutter();
+            String next = styleClassOf(line.kind());
+            if (!next.equals(kindClass)) {
+                box.getStyleClass().remove(kindClass);
+                box.getStyleClass().add(next);
+                kindClass = next;
+                // 换了增删底色：当场套一次 CSS，这一帧就按新的行底色画，不闪旧的。
+                box.applyCss();
+            }
+        }
+
+        /** 行号列宽随位数变（换 diff 时），复用行要跟着改。 */
+        private void applyGutter() {
+            if (oldCell.getMinWidth() == gutter) {
+                return;
+            }
+            oldCell.setMinWidth(gutter);
+            oldCell.setPrefWidth(gutter);
+            oldCell.setMaxWidth(gutter);
+            newCell.setMinWidth(gutter);
+            newCell.setPrefWidth(gutter);
+            newCell.setMaxWidth(gutter);
+        }
+
+        /** 一列行号：固定宽度、右对齐；0 表示这一侧没有对应行，留空但列宽不变。 */
+        private StackPane cell(Text text) {
+            text.getStyleClass().add("fx-diff-number");
+            StackPane cell = new StackPane(text);
+            cell.setAlignment(Pos.CENTER_RIGHT);
+            cell.setPadding(new Insets(0, NUMBER_GAP, 0, 0));
+            return cell;
+        }
     }
 
     /** 增删标记。 */

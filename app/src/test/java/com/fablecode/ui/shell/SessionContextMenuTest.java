@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,6 +76,11 @@ class SessionContextMenuTest {
 
             List<Node> items = List.copyOf(root.lookupAll(".f-popover-item"));
             assertEquals(4, items.size(), "menu should offer copy, rename, archive and delete");
+            for (Node item : items) {
+                Node iconSlot = item.lookup(".f-popover-item-icon");
+                assertNotNull(iconSlot);
+                assertFalse(iconSlot.isManaged(), "会话菜单不放图标，图标槽应一直收起");
+            }
 
             fireItem(root, "Rename");
             assertEquals("refactor", renamed.get().id());

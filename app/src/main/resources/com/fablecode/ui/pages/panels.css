@@ -373,8 +373,7 @@
     -fx-font-size: 11.5px;
 }
 
-.fx-session-archived-chevron,
-.fx-session-menu-icon {
+.fx-session-archived-chevron {
     -fx-stroke: -fx-fableui-text-placeholder;
 }
 

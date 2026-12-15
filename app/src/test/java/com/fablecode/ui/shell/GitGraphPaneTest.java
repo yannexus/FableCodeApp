@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fablecode.git.CommitDetail;
@@ -481,21 +482,93 @@ class GitGraphPaneTest {
       pane.setHistory(snapshotWithRefs());
       settle(pane);
 
-      List<String> chips = new ArrayList<>();
-      for (Node node : pane.lookupAll(".fx-graph-chip")) {
-        if (node instanceof Label label) {
-          chips.add(label.getText());
-        }
-      }
+      List<String> chips = visibleChips(pane);
       assertTrue(chips.stream().anyMatch(text -> text.startsWith("+")),
           "放不下时应折成 +N：" + chips);
+      assertDateInsideViewport(pane);
+    });
+  }
 
-      Node date = pane.lookup(".fx-graph-date");
-      double right = date.localToScene(date.getLayoutBounds().getWidth(), 0).getX();
-      double panelRight = pane.graphScroll().localToScene(
-          pane.graphScroll().getViewportBounds().getWidth(), 0).getX();
-      assertTrue(right <= panelRight + 0.5,
-          "日期应留在视口右侧：" + right + " vs " + panelRight);
+  /** 当前真正显示出来的胶囊文案（没露脸的胶囊节点还留着，只是不可见）。 */
+  private static List<String> visibleChips(GitGraphPane pane) {
+    List<String> texts = new ArrayList<>();
+    for (Node node : pane.lookupAll(".fx-graph-chip")) {
+      if (node instanceof Label label && label.isVisible() && label.getParent().isVisible()) {
+        texts.add(label.getText());
+      }
+    }
+    return texts;
+  }
+
+  /** 时间列右缘不越过视口右缘（宽度变化时它最容易被顶出去）。 */
+  private static void assertDateInsideViewport(GitGraphPane pane) {
+    Node date = pane.lookup(".fx-graph-date");
+    assertNotNull(date, "时间列应存在");
+    double right = date.localToScene(date.getLayoutBounds().getWidth(), 0).getX();
+    double panelRight = pane.graphScroll().localToScene(
+        pane.graphScroll().getViewportBounds().getWidth(), 0).getX();
+    assertTrue(right <= panelRight + 0.5,
+        "日期应留在视口右侧：" + right + " vs " + panelRight);
+  }
+
+  /**
+   * 拖分隔条改宽度：行实例全程不变，胶囊只按宽度增减可见数。
+   *
+   * <p>以前宽度一变就在同一帧重建整屏行，新行还没套上 CSS，文字先用默认字号画一帧再跳变，
+   * 泳道图与文字一起抖。现在行不依赖视口宽，宽度变化只重新定位，绝不重建。</p>
+   */
+  @Test
+  void widthDragKeepsRowInstances() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount(420, 600);
+      pane.setHistory(snapshot(LARGE_HISTORY));
+      settle(pane);
+
+      Node row = pane.lookup(".fx-graph-row");
+      assertNotNull(row);
+      int rendered = pane.renderedRowCount();
+
+      // 一路拖窄再拖宽：每帧换一个宽度并排一版，行与已渲染行数都不该动。
+      for (int width : new int[] {400, 340, 288, 240, 200, 240, 288, 360, 420}) {
+        pane.getParent().resize(width, 600);
+        pass(pane);
+        assertSame(row, pane.lookup(".fx-graph-row"), "宽度 " + width + " 下行被重建了");
+        assertEquals(rendered, pane.renderedRowCount(), "宽度 " + width + " 下行数变了");
+      }
+    });
+  }
+
+  /**
+   * 同一个行在宽度来回变时按宽度折 / 展胶囊：节点不重建，只是露出来的个数变。
+   */
+  @Test
+  void widthDragFoldsAndUnfoldsChips() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount(420, 600);
+      pane.setHistory(snapshotWithRefs());
+      settle(pane);
+
+      Node row = pane.lookup(".fx-graph-row");
+      assertNotNull(row);
+      List<String> wide = visibleChips(pane);
+      // 最多两个胶囊，第三个折成 +1：宽栏里应是 HEAD、main、+1。
+      assertTrue(wide.containsAll(List.of("HEAD", "main", "+1")), wide.toString());
+
+      pane.getParent().resize(200, 600);
+      settle(pane);
+      assertSame(row, pane.lookup(".fx-graph-row"), "拖窄不该重建行");
+      List<String> narrow = visibleChips(pane);
+      assertTrue(narrow.stream().anyMatch(text -> text.startsWith("+")),
+          "窄栏放不下时应折成 +N：" + narrow);
+      assertTrue(narrow.size() < wide.size(),
+          "窄栏露出的胶囊应更少：" + narrow + " vs " + wide);
+      assertDateInsideViewport(pane);
+
+      pane.getParent().resize(420, 600);
+      settle(pane);
+      assertSame(row, pane.lookup(".fx-graph-row"), "拖宽回来也不该重建行");
+      assertEquals(wide, visibleChips(pane), "宽度回来胶囊应重新展开");
+      assertDateInsideViewport(pane);
     });
   }
 
@@ -617,12 +690,17 @@ class GitGraphPaneTest {
   /** 反复布局，直到内容与滚动容器的尺寸收敛。 */
   private static void settle(GitGraphPane pane) {
     for (int round = 0; round < 3; round++) {
-      pane.applyCss();
-      pane.getParent().applyCss();
-      pane.getParent().layout();
-      pane.layout();
-      pane.graphScroll().layout();
+      pass(pane);
     }
+  }
+
+  /** 排一版（约一帧）：CSS + 场景根 + 面板 + 滚动容器各排一次。 */
+  private static void pass(GitGraphPane pane) {
+    pane.applyCss();
+    pane.getParent().applyCss();
+    pane.getParent().layout();
+    pane.layout();
+    pane.graphScroll().layout();
   }
 
   /** 把面板挂到 288x600（右栏默认宽）的场景里并加载主题样式。 */

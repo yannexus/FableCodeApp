@@ -1,5 +1,16 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-107 滚动时文字 / 图形带「黑影」：布局阶段新建的行当帧还没套 CSS
+
+- **类型**：JavaFX 脉冲顺序（CSS → 布局 → 渲染）、虚拟列表行回收、样式表解析时机。
+- **现象**：`filepane`、`diffpane` 滚动时文字周围有黑影、像在抖；追加「快速拖 `GitGraphPane` 时图形也有黑影」。静止时完全看不到，只有滚动才出现；diff 页比代码页明显，因为增删行有浅色底，黑字反差最大。
+- **排查**：三个视图（`CodeLinesView` / `DiffLinesView` / `GraphLinesView`）的 `layoutChildren()` 都是「滚出视口的行 `getChildren().remove()` 丢掉，视口边缘 `buildRow()` 新建整行」。临时探针在滚动后的当帧直接读节点属性：**新建的行 `Text.fill=0x000000ff`、`font=System 12.0`**，而已经套过 CSS 的行是 `0xd3d6deff`、`JetBrains Mono 12.5`。即新行按默认黑、默认字体被画了一帧，下一帧才变成主题色——这就是「黑影」。已排除的旁路：视口缓存开 / 关两态滚动帧耗时都约 13.3ms（被 vsync 锁住），不是性能；LCD 子像素平滑在离屏渲染与 150% 缩放下都复现不出，与 §2.10 那类「缓存导致灰阶发虚」不是同一问题。
+- **根因**：JavaFX 一个 pulse 的顺序是 CSS → 布局 → 渲染。行节点在布局阶段才挂进场景图，这一次 pulse 的 CSS 阶段已经过去，所以新节点当帧没有任何样式：`Text` 用默认黑与默认字体，`Line` / `CubicCurve` 的描边、`Circle` 的填充也是默认黑（图形「黑影」同理）。只有滚动会重建行，因此静止时看不见。
+- **解法（行节点池化，用户选定方案二）**：三类视图各引入 `Row`（内聚整行节点）与 `Deque<Row> pool`。`layoutChildren()` 先把滚出窗口的行回收进池，再 `takeRow()` 复用，只有池空才 `new Row()`；`bind(index)` 只改文本、几何与样式类，主题色 / 字体 / 描边沿用已经解析好的 CSS 结果。补充：凡样式类真的变了（token 的 `plain`↔`keyword`、diff 行的 `context`↔`add`、泳道色、新胶囊）都当场 `box.applyCss()`，否则复用行会用旧颜色画一帧。
+- **被否决的两条路**：① 建行后立刻 `applyCss()`，不平滑——每帧仍新建整屏节点，成本与分配压力不变；② 新行先 `setVisible(false)` 等下一帧，会露出空白、滚动时闪白。
+- **验证**：新增 `ScrollShadowTest` 3 项，只 `layout()` 不补 `applyCss()`（正好是「CSS 已跑、布局阶段新建了行」那一刻）：代码页 / diff 页 / 提交图滚到底后，当帧文字色与泳道描边都等于滚动前的主题值（不是 `Color.BLACK`），且行节点身份集合有交集，证明确实复用而非整屏重建。全量 `mvn -o test`：**fableui 121 + app 788（合计 909）/ 0 失败 / 0 错误 / 6 跳过**。
+- **教训**：JavaFX 里「布局阶段新建节点」必然要等下一次 pulse 才有样式；任何虚拟列表想做到滚动无跳变，就得复用节点而不是重建，并且记住「换了样式类要自己补一次 `applyCss()`」（仓库里 `FTextShimmer` 已有同款先例）。
+
 ## HB-106 DirectWrite 字形崩溃定位到「两个码位」：`U+03AA` + `U+1C7B` 必崩（HB-105 的收敛结论）
 
 - **类型**：原生崩溃（`EXCEPTION_ACCESS_VIOLATION`）、字体回退、JavaFX 文本测量、最小复现。

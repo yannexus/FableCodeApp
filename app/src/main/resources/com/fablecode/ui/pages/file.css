@@ -176,11 +176,6 @@
     -fx-background-color: -fx-fableui-fill;
 }
 
-/* 胶囊测宽探针（不可见）：字号必须与 .fx-graph-chip 一致。 */
-.fx-graph-measure-chip {
-    -fx-font-size: 10.5px;
-}
-
 .fx-graph-chip-head {
     -fx-background-color: -fx-fableui-color-primary;
     -fx-text-fill: -fx-fableui-color-white;
