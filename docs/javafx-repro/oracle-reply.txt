@@ -1,0 +1,115 @@
+Subject: Re: JavaFX DirectWrite crash in JFXTextRendererGetGlyphOffsets - standalone reproducer attached
+
+Hello Andrew,
+
+Yes. Attached is javafx-glyphoffset-repro.zip (8.4 MB): a self-contained JavaFX
+application, about 260 lines, no application code and none of the original
+transcript. It crashes this JVM in about two seconds on the machine that reported
+the fault.
+
+
+HOW TO RUN
+
+A JDK 24 or newer (tested 25.0.2+10) and Windows PowerShell 5.1 or 7. The
+OpenJFX 27.0.1 Windows jars and the font are inside the zip; nothing to download
+or install.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File run-repro.ps1
+
+Add -Jdk "C:\Program Files\Java\jdk-25" if java is not on PATH. On the affected
+machine it prints, after about two seconds:
+
+    CRASH CONFIRMED (native fault, JVM died).
+      #  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x...7518
+      j  ...OS.JFXTextRendererGetGlyphOffsets(J[FI)I+0
+      j  ...JFXTextRenderer.GetGlyphOffsets([FI)I+6
+      j  ...DWGlyphLayout.renderShape(...)V+301
+
+plus out\hs_err_<pid>.log. Elsewhere it prints "No crash in this run." - the same
+binary is silent on the other machines here, so the fault also depends on the
+machine's font/DirectWrite state.
+
+
+THE TEXT
+
+Two characters, no ASCII, no newline:
+
+    \u03AA\u1C7B
+
+U+03AA GREEK CAPITAL LETTER IOTA WITH DIALYTIKA, then U+1C7B OL CHIKI LETTER LA.
+Order does not matter (\u1C7B\u03AA also crashes). 5 of 5 runs crash, each within
+about one second of the label's first layout. That is the whole "sanitized
+sample": the original 303-character tool output is not needed to trigger it.
+
+
+FONT AND CONTROL
+
+Font: JetBrains Mono Regular, 14 px, -fx-font-smoothing-type: lcd, loaded with
+Font.loadFont(stream, 12) so the shaped face is an in-memory resource exactly as
+in the application (not an installed font). The TTF ships in the zip.
+
+Control: javafx.scene.control.Label, wrapText=false,
+maxWidth = Region.USE_PREF_SIZE.
+
+Containment:
+Label -> StackPane -> ScrollPane (fitToWidth=false, maxHeight=140) -> VBox -> VBox -> ScrollPane
+CSS: -fx-font-family: "JetBrains Mono"; -fx-font-size: 14px;
+
+
+STEPS
+
+1. Window shows a conversation column with a collapsed "agent activity" summary row.
+2. Its detail label is created and given the text while the ancestors are unmanaged,
+   so it has never been laid out.
+3. The row is expanded (mouse click in the application, programmatic in the script),
+   the ancestors become managed, and the next pulse measures the label for the first
+   time.
+4. The JVM dies inside that pulse, on the
+   ScrollPaneSkin.computePrefHeight <- VBox.getAreaHeights <- Parent.layout
+   <- Scene.doLayoutPass
+   path from the report.
+
+In the application this is only: open a session containing a tool group, click the
+group's summary row. No message is sent, no tool runs; the click alone is enough.
+
+
+WHY TWO CHARACTERS
+
+    text in the label                                        crash
+    U+03AA U+1C7B                                            5 / 5
+    U+1C7B U+03AA                                            2 / 2
+    U+1C7B U+02B6 U+03AA                                    3 / 3
+    the original 303-char / 6-line tool output               2 / 2
+    same text, every U+FFFD replaced by "?"                  2 / 2
+    U+03AA alone, U+1C7B alone                               never
+    U+03AA + U+02B6, U+1C7B + U+02B6                         never
+    U+03AA x3, U+1C7B x9, three Ol Chiki letters, three      never
+      emoji, 68 x U+FFFD, 303 x "a"
+    113-case matrix: CJK, emoji, ZWJ, combining marks,       never
+      RTL, lone surrogates, 8k-80k character lines
+
+Length, line count, wrapping and the replacement characters are irrelevant. What
+matters is a pair of codepoints the primary family lacks that DirectWrite resolves
+through different fallback faces - consistent with a run returned with
+glyphCount > 0 and glyphOffsets == NULL (legal when all offsets are zero) and the
+native copy loop dereferencing it.
+
+
+ENVIRONMENT AND SIGNATURE
+
+JDK 25.0.2+10, JavaFX 27.0.1, Windows 11 26100, i5-13600KF.
+EXCEPTION_ACCESS_VIOLATION, read at 0x0, javafx_font.dll RVA 0x7518
+(movss xmm0,[rdx+rax*8], RDX=RAX=0, RSI=2).
+Silent on JDK 25.0.4.1 and 25 GA with the same JavaFX 27.0.1 and the same text.
+
+-Count 3 repeats the minimal case in three separate JVMs. -Mode session -Session
+<file> replays a recorded transcript instead; that sweep also dies, at the same
+instruction. If the 9 MB attachment is inconvenient, delete lib\ for a zip of about
+200 KB and pass -FxDir <your JavaFX 27 lib directory>.
+
+I can also build javafx_font.dll locally with a NULL check on glyphOffsets and run
+both the minimal case and the session sweep against it, to confirm the fault
+disappears - against your patch or mine, whichever is useful.
+
+Best regards,
+Yan

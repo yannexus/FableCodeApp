@@ -1,0 +1,1 @@
+& 'D:\\node\\node.exe' 'C:\\Users\\yan\\AppData\\Local\\Temp\\opencode\\acp-probe.js' 2>&1 | Select-Object -Last 30\n&: ���� 'D:\\node\\node.exe' ���ᱻʶ��Ϊ cmdlet���������ű��ļ����ִ�г�������ơ�\n�������Ƶ�ƴд����֤·���Ƿ���ȷ(�������·��)��Ȼ�����ԡ�\n\nExit code: 1\n{"metadata":{"status":"completed","truncated":false,"exit":1}}

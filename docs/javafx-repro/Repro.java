@@ -40,11 +40,11 @@ import javafx.application.Application;
  *   java -cp ... Repro --manual            # expand the row yourself, one case per expansion
  * </pre>
  *
- * <p>Options: {@code --matrix}, {@code --file}, {@code --session}, {@code --out},
- * {@code --start}, {@code --count}, {@code --burst}, {@code --dwell}, {@code --width},
- * {@code --size}, {@code --font}, {@code --fontfile}, {@code --smoothing}, {@code --gc},
- * {@code --cold-font}, {@code --probe}, {@code --manual}, {@code --hold}, {@code --dump},
- * {@code --minlen}, {@code --list}.</p>
+ * <p>Options: {@code --matrix}, {@code --file}, {@code --session},
+ * {@code --session-detail}, {@code --out}, {@code --start}, {@code --count},
+ * {@code --burst}, {@code --dwell}, {@code --width}, {@code --size}, {@code --font},
+ * {@code --fontfile}, {@code --smoothing}, {@code --gc}, {@code --cold-font},
+ * {@code --probe}, {@code --manual}, {@code --raw-preview}, {@code --list}.</p>
  */
 public final class Repro {
 

@@ -71,13 +71,20 @@ re-measures the message body anyway.
 | --- | --- |
 | `Repro.java` | launcher only (`Application.launch`), so JavaFX on the class path accepts it |
 | `ReproApp.java` | the GUI application, case sources, state machine, logging |
-| `run-repro.ps1` | compiles both, picks JDK / JavaFX jars / bundled font, runs |
+| `run-repro.ps1` | compiles both, picks JDK / JavaFX jars / bundled font, runs, reports the crash |
+| `make-bundle.ps1` | builds `send\` and `javafx-glyphoffset-repro.zip` for the bug report |
+| `SEND-README.md` | what the recipient reads; copied into the zip as `README.md` |
+| `cases/minimal-03AA-1C7B.txt` | the two-character trigger (`\u03AA\u1C7B`), 5 / 5 crashes |
+| `cases/original-341.escaped.txt` | the 303-char tool detail that crashed the session sweep, as `\n` / `\uXXXX` escapes |
 
 ## Run
 
 ```powershell
-# synthetic tool-output matrix (113 cases)
+# the bundled minimal case, one fresh JVM — the reproduction (~2 s)
 pwsh -File run-repro.ps1
+
+# synthetic tool-output matrix (113 cases)
+pwsh -File run-repro.ps1 -Mode matrix
 
 # replay the newest recorded session snapshot instead
 pwsh -File run-repro.ps1 -Mode session
@@ -85,9 +92,12 @@ pwsh -File run-repro.ps1 -Mode session
 # both, three expand cycles per case, plus direct prefHeight queries
 pwsh -File run-repro.ps1 -Mode both -Burst 3 -Probe
 
-# drive it by hand: click the summary row (1 = group, 2 = detail, 3 = next case)
-pwsh -File run-repro.ps1 -Manual
+# drive it by hand: click the summary row yourself (1 = group, 2 = detail, 3 = next case)
+pwsh -File run-repro.ps1 -Mode matrix -Manual
 ```
+
+On the affected machine a bare run prints `CRASH CONFIRMED` and leaves
+`out\hs_err_<pid>.log`; elsewhere it prints `No crash in this run.`
 
 Options: `-Mode both|matrix|session`, `-SessionDetail` (replay the exact
 `detailLines` strings instead of all JSON strings), `-Start N` (bisect), `-Count N`
@@ -182,17 +192,80 @@ Two silent traps:
 
 ## Status
 
-The GUI app runs end to end on the development machine (JDK 25.0.4.1, JavaFX
-27.0.1, Windows 11 26300) without crashing, as expected: earlier text-replay
-harnesses on this machine never faulted either. What changed is that the
-reproduction now matches the product on the three things the harness lacked —
-a real window, real pulses, and the expand gesture that performs the first
-layout of a multi-line detail label.
+Reproduced. On the faulting machine this folder's standalone app kills the JVM with
+the same signature as the product, and the trigger is down to **two characters**.
 
-It still needs to be run on the machine that faults (`i5-13600KF`, Windows 11
-26100, packaged JRE 25+36) to confirm, and to capture the offending string.
+| run | scope | crash |
+| --- | --- | --- |
+| `--session-detail` sweep over the recorded session `5137f22e…` | ~3.7k frames | 1 / 1 — dies at case `#341` |
+| that case alone, fresh JVM (`-Start 341 -Count 1`) | 1 case | 3 / 3 |
+| `cases/minimal-03AA-1C7B.txt` (2 characters) | 1 case | 5 / 5 |
 
-## Reproduced on the product (2026-12-14, definitive)
+Every fault is identical to the product: `EXCEPTION_ACCESS_VIOLATION`, read at
+`0x0`, `pc RVA 0x7518`, `JFXTextRenderer.GetGlyphOffsets` ← `renderShape` (+301) ←
+`layout` (+429), inside the pulse that lays out the detail label. Machine:
+i5-13600KF, Windows 11 26100, JRE 25.0.2+10, JavaFX 27.0.1.
+
+Earlier text-only harnesses on the same box never faulted, which is consistent:
+they lacked the real window, the real pulse and the first layout of a multi-line
+detail label.
+
+## Minimal trigger (2026-12-15)
+
+The text is `\u03AA\u1C7B` — GREEK CAPITAL LETTER IOTA WITH DIALYTIKA (U+03AA) followed
+by OL CHIKI LETTER LA (U+1C7B). Two characters, no ASCII, order independent.
+
+```powershell
+pwsh -File run-repro.ps1 -Mode matrix -Cases cases\minimal-03AA-1C7B.txt -Start 113 -Count 1
+```
+
+`-Start 113` is needed because `--matrix` contributes 113 cases and `--file`
+appends after them; passing both is currently the only way to reach a file case.
+
+Bisection result (one case file per row, `-Count 1`, fresh JVM each time):
+
+| text | crash |
+| --- | --- |
+| `U+03AA U+1C7B` (the minimal case) | 5 / 5 |
+| `U+1C7B U+03AA` (same pair, swapped) | 2 / 2 |
+| `U+1C7B U+02B6 U+03AA` | 3 / 3 |
+| the original 303-char PowerShell error block (6 lines) | 2 / 2 |
+| that block with every U+FFFD replaced by `?` | 2 / 2 |
+| `U+03AA` alone, `U+1C7B` alone | never |
+| `U+03AA` + U+02B6, `U+1C7B` + U+02B6 | never |
+| `U+03AA` ×3, `U+1C7B` ×9, three Ol Chiki letters, emoji ×3 | never |
+| 68 × U+FFFD, 303 × `a` | never |
+
+So it is not length, line count, wrapping or the replacement characters: the fault
+needs a specific pair of glyphs that the primary family lacks and that DirectWrite
+resolves through different fallback faces.
+
+## Sending it to Oracle
+
+`make-bundle.ps1` assembles a self-contained folder and zip — the two sources, the
+minimal case, the font and the three OpenJFX 27.0.1 jars — so the recipient needs
+only a JDK and PowerShell:
+
+```powershell
+pwsh -File make-bundle.ps1
+# send\                          the folder
+# javafx-glyphoffset-repro.zip   8.4 MB
+```
+
+Verified from the zip: extract into an empty directory, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File run-repro.ps1`, and the JVM dies
+in about 2 s with `out\hs_err_<pid>.log` and the faulting frame on the console.
+
+`send\` and the zip are gitignored, rebuilt from `ReproApp.java`, `Repro.java`,
+`run-repro.ps1`, `cases/`, the application's font and
+`dist\FableCode\app\javafx-*-win.jar`. The text the recipient reads is
+`SEND-README.md`, copied into the zip as `README.md`.
+
+Both Windows PowerShell 5.1 and PowerShell 7 run the script; it needs no admin
+rights, no network and no installed font.
+
+## Reproduced on the product (2026-12-14, historical)
+
 
 Earlier evidence that the product reproduces deterministically while a static
 harness does not:
@@ -221,23 +294,23 @@ ConversationView$VirtualSkin.place
               JFXTextRenderer.GetGlyphOffsets   <- reads null, native AV
 ```
 
-### How to reproduce on the product
+### How it was reproduced on the product
 
-```powershell
-pwsh -File crash-dumps\repro-product.ps1 -Runs 3
-```
-
-It starts the shipped build with `-Dfablecode.home` on a private copy of the data
-directory, trims `sessions.json` to the crashing session, clicks it, expands the
-activity group, scrolls the conversation twice, and reports the `hs_err` / `.mdmp`
-files.
+The driver (`repro-product.ps1` + `Drive.java`, a `java.awt.Robot` clicker) lived in
+`crash-dumps/` and was deleted after this folder took over the job. What it did:
+start the shipped build with `-Dfablecode.home` on a private copy of the data
+directory, trim `sessions.json` to the crashing session, click it, expand the
+activity group, scroll the conversation twice. Worth rebuilding only if the
+standalone app ever stops reproducing.
 
 ### Material for the JDK report
 
 - `hs_err_pid9848.log`, `hs_err_pid26684.log` — user reports, identical fault.
-- `crash-dumps/hs_err_20068.log` plus `dist/FableCode/hs_err_pid20068.mdmp` — a
-  minidump, written because the launcher passes `-XX:+CreateCoredumpOnCrash`.
-- `crash-dumps/repro-product.ps1`, `crash-dumps/Drive.java` — the gesture driver.
-- The session snapshot `5137f22e...json` (CJK tool output in JetBrains Mono, LCD,
+- `dist/FableCode/hs_err_pid2180.mdmp` / `hs_err_pid20068.mdmp` — minidumps from the
+  product runs, written because that launcher passed `-XX:+CreateCoredumpOnCrash`.
+- `hs_err` from any run of this folder — `out\hs_err_<pid>.log`; nothing is kept in
+  the repo, `out\` is gitignored.
+- `cases/minimal-03AA-1C7B.txt` — the two-character trigger.
+- The session snapshot `5137f22e…json` (CJK tool output in JetBrains Mono, LCD,
   14 px) and `fonts/jetbrains-mono/*.ttf` from the app jar.
 - This folder — the standalone GUI app that reproduces the same gesture.

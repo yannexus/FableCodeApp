@@ -1,5 +1,19 @@
 # 疑难问题排查记录（HARD BUGS）
 
+## HB-106 DirectWrite 字形崩溃定位到「两个码位」：`U+03AA` + `U+1C7B` 必崩（HB-105 的收敛结论）
+
+- **类型**：原生崩溃（`EXCEPTION_ACCESS_VIOLATION`）、字体回退、JavaFX 文本测量、最小复现。
+- **现象**：独立 GUI 复现器（`docs/javafx-repro`）在崩溃机器上，用冻结会话快照做 `--session-detail` 全量扫描，扫到第 341 例（303 字符 / 6 行的一段 PowerShell 报错工具输出）时 JVM 直接死，`pc RVA 0x7518`、`reading address 0x0`、栈 `JFXTextRenderer.GetGlyphOffsets ← DWGlyphLayout.renderShape(+301) ← layout(+429)`，与成品崩溃完全同构。
+- **排查（关键坑：用例编号会漂移）**：首次按 `-Start 341` 复跑三次都不崩，且 `current-case.txt` 变成了另一段 diff 文本——因为脚本默认取 `~/.fablecode/sessions` 里**最新的**快照，而用户会话一直在增长，`detailLines` 用例下标整体平移。改为把崩溃当次的 `5137f22e…json` 冻结成副本、显式传 `-Session`，`-Start 341` 立刻 3/3 必崩，文本也逐字对上。另一坑：`--matrix` 与 `--file` 同时给时，`--file` 的用例排在 113 个 matrix 用例之后，`-Start` 必须从 113 起；否则 `cases=114 start=114` 会得到 `DONE cases=0`，看起来像「文件用例没被装载」。
+- **最小化（每行一个 `-Cases` 文件，`-Count 1` 各起新 JVM）**：原文 303 字符 2/2 崩 → 第 1 行（106 字符、全 ASCII）不崩 → 第 2 行（71 字符）单独 2/2 崩 → 把该行所有 `U+FFFD` 换成 `?` 仍 2/2 崩（替换字符无关）→ 取出该行的 9 个异体码位，单字符全不崩 → `U+03AA`+`U+02B6` 不崩、`U+1C7B`+`U+02B6` 不崩、**`U+03AA`+`U+1C7B` 5/5 崩**、顺序对调（`U+1C7B`+`U+03AA`）2/2 崩。旁证：`U+03AA`×3、`U+1C7B`×9、三个 Ol Chiki 连续字符、三个 emoji、68 个 `U+FFFD`、303 个 `a` 全部不崩。
+- **根因**：与长度、行数、换行、`wrapText`、替换字符都无关，触发条件是**主字体（内存加载的 JetBrains Mono）缺字、且 DirectWrite 需经不同回退字面解析的特定码位对**（希腊 `U+03AA` + Ol Chiki `U+1C7B`）。此时 `DWGlyphLayout.renderShape` 在 100000×100000 的 `IDWriteTextLayout` 上按 run 调 `GetGlyphOffsets`，native 侧交回空偏移缓冲并被直接解引用。属 JDK/JFX 缺陷，产品代码无错。
+- **解法**：定位到最小用例后，给 Oracle 的材料从「整段会话 + 成品复现步骤」收敛为「`cases/minimal-03AA-1C7B.txt` 两字符 + `run-repro.ps1` 一条命令 + hs_err」，无需外发任何产品源码，也无需 minidump。
+- **对外交付（复现包）**：`run-repro.ps1` 改成**无参即复现**——不带 `-Mode` 且给了 `-Cases` 时按文件模式跑，什么模式都没给时回落到包内两字符用例；`make-bundle.ps1` 把两个源码、用例、应用字体、`dist\FableCode\app` 里的三个 OpenJFX 27.0.1 jar 组装成 `send\` 并压成 `javafx-glyphoffset-repro.zip`（8.4 MB，`send\` 与 zip 均 gitignore）。收件人只需 JDK 24+ 与 PowerShell 5.1/7，解压后一条命令约 2 s 必崩，脚本自行从 hs_err 提 `EXCEPTION_ACCESS_VIOLATION` / `GetGlyphOffsets` / `renderShape` 打印 `CRASH CONFIRMED` 并列出要回传的三个文件；非零退出但无 hs_err 时明确报「不是这个故障」（区分 OOM 假崩溃）。
+- **JS 侧清理**：删掉脚本从不传入、文档也没写的 `--hold` / `--dump` / `--minlen`（`minLength` 改常量 `MIN_SESSION_STRING = 8`），同步 `Repro.java` 的选项 javadoc；删掉 4 份旧 hs_err 与 `out/`；`cases/original-341` 改为转义形式 `original-341.escaped.txt`，避免明文触发串进仓库、被任何面板渲染后反噬产品。
+- **兼容 PowerShell 5.1 的三处**：`#requires -Version 7.0` 改 5.1；`Join-Path $root 'a\b' + "\x.exe"` 在 5.1 会把 `+` 当位置参数并抛 `ParameterBindingException`（看起来像脚本自身参数绑定失败），改为嵌套 `Join-Path`；`.ps1` 里不能留非 ASCII 字符（无 BOM 时 5.1 按 ANSI 读，注释里的破折号也会变乱码）。
+- **验证**：`run-repro.ps1 -Mode matrix -Cases cases\minimal-03AA-1C7B.txt -Start 113 -Count 1`，5/5 必崩，每次 `pc RVA 0x7518`、读取 `0x0`，全程数秒内结束；同机同字体下 matrix 的 113 个合成用例（含 CJK/emoji/RTL/长行）0 崩。复现包侧：从**解压后的 zip** 里用 `powershell -NoProfile -ExecutionPolicy Bypass -File run-repro.ps1` 跑，2.0 s 崩、`out\hs_err_<pid>.log` 落盘；5.1 与 PowerShell 7 各验一遍结果一致。
+- **教训**：① 崩溃复现器读「最新会话」这种活数据时，必须冻结快照，否则用例下标漂移会让「复跑不崩」变成假结论；② 最小化要按「结构 → 行 → 码位」逐层切，不要预设是长行/乱码/替换字符——本例三者全被排除，真凶是两个各自都不崩的码位组合；③ 验证「换环境能不能跑」时要打印被测文件的字节数/哈希：把 `send` 目录拷进已存在的目标目录会嵌套成 `send\send`，误跑旧副本会得出「5.1 不支持」的假结论；④ 复现器的控制台预览会把触发文本原样回显进任何渲染它的面板（本轮曾因此把成品喂崩），非 ASCII 默认转 `\uXXXX`；⑤ 这类调试脚手架本身也要及时提交——本目录曾被整目录删除，最后靠回收站 `$R…` 存储路径直拷才恢复，未提交的改动差点全丢。
+
 ## HB-105 独立 GUI 复现器抓不到 DirectWrite 字形崩溃（改用成品抓取）
 
 - **类型**：崩溃复现手段、JavaFX 真实窗口与脉冲、构建脚本编码、进程退出码识别。
@@ -12,7 +26,7 @@
   5. 通用结构补齐真实内置字体、LCD、字号切换、GC 压力、`resizeRelocate` 虚拟视口之后仍不触发，说明缺的不是某段文本或某张字体，而是产品自有视图在脉冲里的量高路径。
 - **根因（当前结论）**：崩溃位于 `Scene.doLayoutPass → VirtualSkin.place → VBox.getAreaHeights → ScrollPaneSkin.computePrefHeight → LabeledSkinBase.computePrefHeight → Utils.computeTextHeight → PrismTextLayout.shape → DWGlyphLayout.renderShape(+301) → JFXTextRenderer.GetGlyphOffsets`，即**真实窗口脉冲里对产品自己的行做首选高度测量**时，DirectWrite 交回的字形偏移缓冲为空被直接解引用（`reading address 0x0`）。属 JDK/JFX 侧缺陷，不是产品代码错误。
 - **解法（当前采用）**：不外发源码，改「在成品上抓」——用 `-Dfablecode.home` 把成品指向私有数据副本、把 `sessions.json` 裁到只剩该崩溃会话，点开并滚动两下，命中检测避免误点用户实例；产物为 hs_err + `-XX:+CreateCoredumpOnCrash` 的 minidump（当时的驱动脚本与日志放在 `crash-dumps/`，已随本轮清理删除，做法按上述步骤可重建）。
-- **验证**：成品 3/3 复现，`elapsed` 分别 157.8 s / 20.6 s / 15.7 s，`pc` 与用户上报的两份完全同址；独立 GUI 复现器同环境 0/若干。
+- **验证**：成品 3/3 复现，`elapsed` 分别 157.8 s / 20.6 s / 15.7 s，`pc` 与用户上报的两份完全同址；独立 GUI 复现器同环境 0/若干。（**后续**：复现器改为真实 `Stage` + 真实脉冲 + 展开手势后已在崩溃机器上复现成功，并最小化到两个码位，见 HB-106——本条「复现器抓不到」的前提已不成立。）
 - **教训**：这类「窗口/脉冲内量高」的原生崩溃，脱窗（只有 `Scene`）或纯结构模仿都抓不到；要么真实窗口，要么直接抓成品。另外，判断「崩没崩」必须以 hs_err 的异常类型为准，进程非 0 退出码不等于目标崩溃。
 
 ## HB-104 CodeBuddy 中文提示词被读成乱码 / `-32700 Parse error`：无扩展名 npm shim 没拆壳（HB-094 同族复发）

@@ -51,15 +51,18 @@ public final class ReproApp extends Application {
       "\"JetBrains Mono\", \"Consolas\", \"Courier New\", monospace";
   private String fontFile = "";
   private String smoothing = "lcd";
-  private boolean dumpAll;
   private int gcKilobytes;
   private boolean coldFont;
   private boolean probe;
   private boolean manual;
-  private double holdSeconds;
-  private int minLength = 8;
   private boolean listOnly;
   private boolean parsed;
+  /** Session strings shorter than this are noise: no glyph run, no layout work.
+   */
+  private static final int MIN_SESSION_STRING = 8;
+
+  /** Escape non-ASCII in every log line; the case file itself keeps the raw text. */
+  private boolean rawPreview;
 
   // ------------------------------------------------------------------
   // UI
@@ -484,16 +487,6 @@ public final class ReproApp extends Application {
     if (timer != null) {
       timer.stop();
     }
-    if (holdSeconds <= 0) {
-      Platform.exit();
-      return;
-    }
-    // Keep the last expanded state on screen long enough to inspect it.
-    try {
-      Thread.sleep((long) (holdSeconds * 1000));
-    } catch (InterruptedException ignored) {
-      Thread.currentThread().interrupt();
-    }
     Platform.exit();
   }
 
@@ -510,12 +503,6 @@ public final class ReproApp extends Application {
   /** Persists the case text before it reaches the scene. */
   private void writeCase(int index, String text) throws IOException {
     Files.writeString(outDir.resolve("current-case.txt"), safeText(text), StandardCharsets.UTF_8);
-    if (dumpAll) {
-      Path dir = outDir.resolve("cases");
-      Files.createDirectories(dir);
-      Files.writeString(dir.resolve("case-%05d.txt".formatted(index)), safeText(text),
-          StandardCharsets.UTF_8);
-    }
   }
 
   /** Appends one line to repro.log and to stdout. */
@@ -578,12 +565,12 @@ public final class ReproApp extends Application {
             any = true;
           }
           case "--session" -> {
-            cases.addAll(sessionCases(Path.of(require(args, ++i, "--session")), minLength));
+            cases.addAll(sessionCases(Path.of(require(args, ++i, "--session"))));
             any = true;
           }
           case "--session-detail" -> {
             List<String> detail = sessionDetailCases(
-                Path.of(require(args, ++i, "--session-detail")), minLength);
+                Path.of(require(args, ++i, "--session-detail")));
             System.out.println("detail cases=" + detail.size());
             cases.addAll(detail);
             any = true;
@@ -597,9 +584,7 @@ public final class ReproApp extends Application {
           case "--size" -> fontSize = Double.parseDouble(require(args, ++i, "--size"));
           case "--font" -> fontFamilies = normalizeFamilies(require(args, ++i, "--font"));
           case "--fontfile" -> fontFile = require(args, ++i, "--fontfile");
-          case "--minlen" -> minLength = Integer.parseInt(require(args, ++i, "--minlen"));
-          case "--hold" -> holdSeconds = Double.parseDouble(require(args, ++i, "--hold"));
-          case "--dump" -> dumpAll = true;
+          case "--raw-preview" -> rawPreview = true;
           case "--gc" -> gcKilobytes = Math.max(0, Integer.parseInt(require(args, ++i, "--gc")));
           case "--cold-font" -> coldFont = true;
           case "--probe" -> probe = true;
@@ -752,7 +737,7 @@ public final class ReproApp extends Application {
   }
 
   /** Harvests every JSON string value from a session snapshot. */
-  private static List<String> sessionCases(Path path, int minLen) throws Exception {
+  private static List<String> sessionCases(Path path) throws Exception {
     String json = Files.readString(path, StandardCharsets.UTF_8);
     LinkedHashSet<String> unique = new LinkedHashSet<>();
     StringBuilder current = null;
@@ -783,7 +768,7 @@ public final class ReproApp extends Application {
         continue;
       }
       if (ch == '"') {
-        if (current.length() >= minLen) {
+        if (current.length() >= MIN_SESSION_STRING) {
           unique.add(current.toString());
         }
         current = null;
@@ -803,7 +788,7 @@ public final class ReproApp extends Application {
    * label that was measured when the activity group was expanded. Unlike
    * {@code --session}, nothing is guessed from unrelated JSON strings.</p>
    */
-  private static List<String> sessionDetailCases(Path path, int minLen) throws Exception {
+  private static List<String> sessionDetailCases(Path path) throws Exception {
     String json = Files.readString(path, StandardCharsets.UTF_8);
     List<String> cases = new ArrayList<>();
     int from = 0;
@@ -848,7 +833,7 @@ public final class ReproApp extends Application {
       }
       if (!lines.isEmpty()) {
         String text = String.join("\n", lines);
-        if (text.length() >= minLen) {
+        if (text.length() >= MIN_SESSION_STRING) {
           cases.add(text);
         }
       }
@@ -952,12 +937,22 @@ public final class ReproApp extends Application {
     return builder.toString();
   }
 
-  /** First 160 characters, control characters escaped. */
-  private static String preview(String text) {
+  /**
+   * First 160 characters, with control characters escaped — and, unless
+   * {@code --raw-preview} is given, every non-ASCII character as {@code \\uXXXX}.
+   * The trigger text itself stays in {@code current-case.txt} / {@code repro.log}'s
+   * case dump; the console lines stay 7-bit so a terminal, a chat panel or a log
+   * viewer cannot re-render the very glyphs that crash the toolkit.
+   */
+  private String preview(String text) {
     StringBuilder builder = new StringBuilder();
     for (int i = 0; i < text.length() && builder.length() < 160; i++) {
       char ch = text.charAt(i);
-      builder.append(ch < 0x20 || ch == 0x7F ? "\\u%04X".formatted((int) ch) : ch);
+      if (ch < 0x20 || ch == 0x7F || (!rawPreview && ch > 0x7E)) {
+        builder.append("\\u%04X".formatted((int) ch));
+      } else {
+        builder.append(ch);
+      }
     }
     return builder.toString();
   }
