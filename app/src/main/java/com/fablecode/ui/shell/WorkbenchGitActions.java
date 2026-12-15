@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
@@ -15,6 +16,7 @@ import com.fablecode.workspace.WorkspaceSnapshot;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FNotice;
 import com.fableui.ui.components.FNoticeCenter;
+import com.fableui.ui.components.FTextField;
 import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
 import java.nio.file.Files;
@@ -143,6 +145,9 @@ final class WorkbenchGitActions {
 
   /** 分支切换确认框是否已经弹出（防止重复点击叠加）。 */
   private boolean branchSwitchPending;
+
+  /** 新建分支对话框是否已经弹出。 */
+  private boolean branchCreatePending;
 
   /** 分支切换进行中：工作区切换与自动刷新都要让路。 */
   private boolean branchSwitching;
@@ -274,6 +279,146 @@ final class WorkbenchGitActions {
     dialog.addAction(confirm);
     branchDialog = dialog;
     dialog.show(host.overlay());
+  }
+
+  /**
+   * 请求新建分支：先弹名字输入框（预览 / 切换中 / Git 写操作中直接忽略）。
+   *
+   * <p>新建 = 从当前分支拉一条新分支并切过去，未提交的更改会跟着过去。名字先按
+   * {@link GitService#isValidBranchName(String)} 校验，确认后由服务端再复检重名与源分支。</p>
+   */
+  void requestBranchCreate() {
+    if (host.previewMode() || branchSwitchPending || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    Path root = host.projectRoot();
+    WorkspaceSnapshot workspace = host.workspace();
+    if (root == null || workspace == null) {
+      return;
+    }
+    String current = workspace.branch();
+    SessionController controller = host.sessionController();
+    boolean agentBusy = controller != null && controller.isBusy();
+    boolean allowDuringTask = SettingsRuntime.current().git().allowSwitchDuringAgentTask();
+    boolean running = agentBusy && !allowDuringTask;
+    GitStatus git = workspace.git();
+    boolean dirty = git != null && !git.clean();
+
+    FTextField field = new FTextField();
+    field.setMaxWidth(Double.MAX_VALUE);
+    field.setPromptText(I18n.get(I18nKeys.UI_GIT_CREATE_PROMPT));
+    Label hint = new Label(I18n.get(I18nKeys.UI_GIT_CREATE_INVALID));
+    hint.getStyleClass().add("fx-branch-note");
+    hint.setWrapText(true);
+    hint.setVisible(false);
+    hint.setManaged(false);
+    VBox content = new VBox(8, field, hint);
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_CREATE_TITLE),
+        I18n.get(I18nKeys.UI_GIT_CREATE_SUBTITLE, current))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(running ? FxDialog.Tone.DANGER : FxDialog.Tone.ACCENT);
+    dialog.setContent(content);
+    if (dirty) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_SWITCH_NOTE, git.changes().size()));
+      note.getStyleClass().add("fx-branch-note");
+      note.setWrapText(true);
+      note.setGraphic(icon(LucideIcon.Glyph.ALERT, "fx-branch-warning-icon"));
+      dialog.addContent(note);
+    }
+    if (running) {
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_CREATE_RUNNING));
+      note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
+      note.setWrapText(true);
+      note.setGraphic(icon(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+      dialog.addContent(note);
+    }
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_CREATE_ACTION));
+    confirm.setDisable(true);
+    // 输入法组合期间不要抢先判定：只在文本真正变化时重算可用性与提示。
+    field.textProperty().addListener((observable, oldValue, value) -> {
+      String name = value == null ? "" : value.trim();
+      boolean valid = GitService.isValidBranchName(name);
+      boolean exists = valid && workspace.branches().contains(name);
+      confirm.setDisable(running || !valid || exists);
+      boolean showHint = !name.isEmpty() && (!valid || exists);
+      hint.setText(I18n.get(exists ? I18nKeys.UI_GIT_CREATE_EXISTS : I18nKeys.UI_GIT_CREATE_INVALID));
+      hint.setVisible(showHint);
+      hint.setManaged(showHint);
+    });
+    field.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    confirm.setOnAction(event -> {
+      String name = field.getText() == null ? "" : field.getText().trim();
+      if (name.isEmpty()) {
+        return;
+      }
+      dialog.hide();
+      if (java.util.Objects.equals(root, host.projectRoot())) {
+        performBranchCreate(name, current, dirty);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    branchDialog = dialog;
+    branchCreatePending = true;
+    dialog.onClosed(() -> branchCreatePending = false);
+    dialog.show(host.overlay());
+    javafx.application.Platform.runLater(field::requestFocus);
+  }
+
+  /**
+   * 后台执行 {@code git switch -c}，完成后重扫；失败在分支条下显示摘要。
+   *
+   * @param name           新分支名
+   * @param current        源分支
+   * @param dirtyConfirmed 是否已确认未提交更改会跟过去
+   */
+  private void performBranchCreate(String name, String current, boolean dirtyConfirmed) {
+    Path root = host.projectRoot();
+    if (root == null || branchSwitching) {
+      return;
+    }
+    SessionController controller = host.sessionController();
+    if (controller != null && controller.isBusy()
+        && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
+      AppLog.warn(LogChannel.GIT, "branch_create_blocked reason=agent_busy to={0}", name);
+      host.switcher().showError(I18n.get(I18nKeys.UI_GIT_CREATE_RUNNING));
+      return;
+    }
+    branchSwitching = true;
+    host.switcher().showError("");
+    host.setInteractionDisabled(true);
+    host.backgroundTasks().begin(Workbench.TASK_BRANCH_SWITCH,
+        BackgroundTasks.PRIORITY_BRANCH_SWITCH, I18nKeys.UI_STATUS_TASK_CREATING_BRANCH);
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().createBranch(root, name, current, dirtyConfirmed);
+      Platform.runLater(() -> {
+        branchSwitching = false;
+        host.setInteractionDisabled(false);
+        host.backgroundTasks().end(Workbench.TASK_BRANCH_SWITCH);
+        if (result.ok()) {
+          if (controller != null) {
+            controller.branchSwitched(name, dirtyConfirmed);
+          }
+        } else {
+          if (controller != null) {
+            controller.branchSwitchFailed(name, result.messageKey());
+          }
+          String summary = I18n.get(result.messageKey());
+          String detail = LogRedactor.redact(result.message());
+          host.switcher().showError(summary + (detail.isBlank() ? "" : "\n"
+              + detail.substring(0, Math.min(500, detail.length()))));
+        }
+        host.refreshWorkspace();
+      });
+    });
   }
 
   /**

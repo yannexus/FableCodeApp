@@ -285,6 +285,16 @@
     -fx-font-size: 12px;
 }
 
+/* 浮层顶部的「新建分支」入口：与分支行同版式，靠主色文字区分成「动作」而不是「一条分支」。 */
+.fx-branch-create {
+    -fx-padding: 0 8;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.fx-branch-create .fx-branch-item-name { -fx-text-fill: -fx-fableui-accent-text; }
+.fx-branch-create .fx-branch-item-icon { -fx-stroke: -fx-fableui-accent-text; }
+
 .fx-branch-current {
     -fx-text-fill: -fx-fableui-accent-text;
     -fx-font-size: 11px;

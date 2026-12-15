@@ -1886,6 +1886,8 @@ public final class Workbench extends StackPane {
     // 浅扫描只给顶层；展开目录时由后台线程补扫该目录的直接子项。
     workspaceView.tree().setDirectoryLoader(this::loadDirectoryEntries, workspaceExecutor);
     branchSwitcher.setOnBranchSelected(gitActions::requestBranchSwitch);
+    // 分支浮层顶部的「新建分支」入口：名字输入与预检都在 gitActions 的对话框里。
+    branchSwitcher.setOnCreateBranch(gitActions::requestBranchCreate);
     gitPanel.setOnOpen(this::openFileTab);
     gitPanel.setOnOpenDiff(this::openDiffTab);
     // 提交图：双击 / Enter 读提交详情；详情里双击文件打开该提交内的 diff 页签。

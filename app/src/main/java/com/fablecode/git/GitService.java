@@ -428,7 +428,95 @@ public final class GitService {
             return failure(I18nKeys.UI_GIT_SWITCH_DIRTY);
         }
         // --no-guess 禁止隐式检出远程分支；不传 force/discard，保留 Git 的冲突保护。
-        ProcessBuilder builder = new ProcessBuilder("git", "switch", "--no-guess", "--", branch);
+        return runSwitch(directory, "switch", "--no-guess", "--", branch);
+    }
+
+    /**
+     * 新建本地分支并切换过去（{@code git switch -c <name>}）。
+     *
+     * <p>预检与 {@link #switchBranch(Path, String, String, boolean)} 同构：名字合法、本地还没有同名分支、
+     * 源分支未变、脏状态已确认。未提交的更改会跟着带到新分支（不 stash、不 commit），因此脏工作区
+     * 需要先确认。</p>
+     *
+     * @param directory      工作目录
+     * @param name           新分支名
+     * @param expectedBranch 确认时的源分支
+     * @param dirtyConfirmed 是否已确认未提交更改会跟随到新分支
+     * @return 结果
+     */
+    public synchronized SwitchResult createBranch(Path directory, String name, String expectedBranch,
+                                                  boolean dirtyConfirmed) {
+        long started = System.nanoTime();
+        AppLog.info(LogChannel.GIT, "branch_create_request from={0} to={1}", expectedBranch, name);
+        SwitchResult result = doCreateBranch(directory, name, expectedBranch, dirtyConfirmed);
+        AppLog.info(LogChannel.GIT,
+                "branch_create_result from={0} to={1} ok={2} elapsedMs={3} key={4} detail={5}",
+                expectedBranch, name, result.ok(), (System.nanoTime() - started) / 1_000_000,
+                result.messageKey(), result.message());
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.GIT, "branch_create_failed key={0}", result.messageKey());
+        }
+        return result;
+    }
+
+    /** 建分支前复检：名字合法且不重名、源分支未变、脏状态已确认。 */
+    private SwitchResult doCreateBranch(Path directory, String name, String expectedBranch,
+                                        boolean dirtyConfirmed) {
+        String branch = name == null ? "" : name.trim();
+        if (directory == null || !isValidBranchName(branch)) {
+            return failure(I18nKeys.UI_GIT_CREATE_INVALID);
+        }
+        if (listBranches(directory).contains(branch)) {
+            return failure(I18nKeys.UI_GIT_CREATE_EXISTS);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(expectedBranch)) {
+            return failure(I18nKeys.UI_GIT_SWITCH_CHANGED);
+        }
+        if (!status.clean() && !dirtyConfirmed) {
+            return failure(I18nKeys.UI_GIT_SWITCH_DIRTY);
+        }
+        // -c 直接建分支并切过去；不传 force/discard，冲突仍由 Git 拦下。
+        return runSwitch(directory, "switch", "--no-guess", "-c", branch);
+    }
+
+    /**
+     * 分支名能否作为新的本地分支（{@code git check-ref-format} 的常用子集）。
+     *
+     * <p>只挡明显会被 Git 拒绝或会被当成选项的输入：空白、控制字符、`~^:?*[\`、`..`、`@{`、
+     * 首尾 `/`、末尾 `.` 或 `.lock`、以 `-` 开头以及保留名 `@` / `HEAD`。</p>
+     *
+     * @param name 分支名
+     * @return true 表示可以尝试创建
+     */
+    public static boolean isValidBranchName(String name) {
+        if (name == null) {
+            return false;
+        }
+        // 首尾空白不做自动修剪：调用方先 trim 再传，避免「输入里带空格」被静默改写成另一个分支名。
+        String value = name;
+        if (value.isEmpty() || !value.equals(value.trim()) || value.startsWith("-")
+                || value.startsWith("/") || value.endsWith("/") || value.endsWith(".")
+                || value.endsWith(".lock") || value.contains("..") || value.contains("@{")
+                || value.contains("//") || value.equals("@") || value.equals("HEAD")) {
+            return false;
+        }
+        return value.chars().noneMatch(code -> Character.isWhitespace(code) || code < 0x20
+                || code == 0x7f || "~^:?*[\\".indexOf(code) >= 0);
+    }
+
+    /**
+     * 执行一次 {@code git switch}（切换或 {@code -c} 新建）并收集输出。
+     *
+     * @param directory 工作目录
+     * @param args      {@code switch} 之后的参数
+     * @return 结果
+     */
+    private SwitchResult runSwitch(Path directory, String... args) {
+        List<String> command = new ArrayList<>(args.length + 1);
+        command.add("git");
+        command.addAll(List.of(args));
+        ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(directory.toFile());
         builder.redirectErrorStream(true);
         Process process;

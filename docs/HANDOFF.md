@@ -101,6 +101,39 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
 
+### 2.75 Git 分支浮层新增「Create branch…」：建即切（2026-12-15）
+
+- **需求**：用户要「添加创建分支功能」。语义定为**建完直接切过去**（`git switch -c`），未提交更改跟着过去、
+  脏工作区需确认；不做「只建不切」（`git branch`）的第二个入口，名字输入放对话框而不是浮层内嵌输入框。
+- **服务层**：`GitService.createBranch(directory, name, expectedBranch, dirtyConfirmed)` 与
+  `doCreateBranch` 同 `doSwitch` 同构——名字合法 → 无重名 → 重读 `status` 复检 `error` 与
+  `expectedBranch`（不符给 `UI_GIT_SWITCH_CHANGED`）→ 脏未确认给 `UI_GIT_SWITCH_DIRTY` → 走
+  `runSwitch(directory, "switch", "--no-guess", "-c", branch)`。原先藏在 `doSwitch` 里的
+  ProcessBuilder + 虚拟线程排空管道 + 超时销毁抽成 `private SwitchResult runSwitch(Path, String...)`，
+  `doSwitch` 改成一行复用。新增纯函数 `isValidBranchName`：**不 trim**（首尾空白本身判非法，
+  避免「输入 ` lead` 被静默写成 `lead`」），拒 `-` 开头、`/` 开头或结尾、`.` 结尾、`.lock` 结尾、
+  含 `..` / `@{` / `//`、等于 `@` / `HEAD`，以及空白与控制字符、`~^:?*[\`。
+- **入口**：`BranchSwitcherView` 浮层在搜索行与分支列表之间插一行 `Create branch…`（`PLUS` 图标、
+  `.fx-branch-item` + `.fx-branch-create`，底部 1px 分隔线、主色文字），可聚焦、Enter/Space 触发、
+  上下键在兄弟行间移焦点；点击先收起浮层、把焦点还给分支条，再回调 `setOnCreateBranch`。
+- **对话框与执行**：`WorkbenchGitActions.requestBranchCreate()` 组 `FxDialog`（`MEDIUM`、忙碌时
+  `DANGER`），输入框实时算合法 / 重名，非法或重名时确认按钮禁用并在下方 hint 给原因；脏工作区追加
+  变更文件数警示、任务在跑追加「先停止任务」。确认后 `performBranchCreate` 与 `performBranchSwitch`
+  同构：`branchSwitching` 置位、背景任务 `TASK_BRANCH_SWITCH`（文案 `Creating branch…`）、
+  后台线程调服务、回 FX 线程收尾（成功 `controller.branchSwitched`，失败把 `I18n` 文案 + 脱敏摘要
+  交给 `switcher().showError`），最后统一 `refreshWorkspace()`。
+- **文案**：`UI_GIT_CREATE_ENTRY/TITLE/SUBTITLE/PROMPT/ACTION/INVALID/EXISTS/RUNNING` +
+  `UI_STATUS_TASK_CREATING_BRANCH`，`messages.properties` 与 `messages_en.properties` 同步
+  （en 漏加会让 `I18nTest.everyDeclaredKeyExistsInBundles` 挂，本轮踩过一次）。
+- **测试**：`GitBranchSwitchTest` 13 项（新增建并切 / 脏确认 / 重名 / 非法名批量 / 名字纯函数 /
+  源分支陈旧）；新增 `BranchSwitcherCreateTest` 2 项（入口排在列表之前且点击只回调一次、回车触发），
+  走 `view.popover().body().lookup(...)` —— 节点在 `ScrollPane` 的内容里，`card()` 上 `lookup`
+  在未上屏时找不到 skin 子节点。全量 `mvn -o test`：**fableui 124 + app 801（合计 925 项）/
+  0 失败 / 0 错误 / 6 跳过**。
+- **文档**：`docs/UI_DESIGN.md` §8.2 补入口与对话框流程。
+- **未做**：成功后的系统提示仍复用 `ui.chat.note.branch_switched`，没有区分「新建并切换」；
+  远程分支与「推送新分支」未接。
+
 ### 2.74 工具行详情可纵向翻页 + 拖选自动滚动改成多层双轴接力（2026-12-15）
 
 - **背景**：用户报「agent 活动 detail 视图，鼠标选中的时候，无法上滑（翻页），也无法向左右移动选择」。

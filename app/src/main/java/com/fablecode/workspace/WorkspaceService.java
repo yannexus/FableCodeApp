@@ -83,6 +83,20 @@ public final class WorkspaceService {
     }
 
     /**
+     * 新建本地分支并切换过去。
+     *
+     * @param root           项目根目录
+     * @param name           新分支名
+     * @param expectedBranch 确认时的源分支
+     * @param dirtyConfirmed 是否已确认未提交更改会跟随到新分支
+     * @return 结果
+     */
+    public GitService.SwitchResult createBranch(Path root, String name, String expectedBranch,
+                                                boolean dirtyConfirmed) {
+        return gitService.createBranch(root, name, expectedBranch, dirtyConfirmed);
+    }
+
+    /**
      * 手动 fetch 远端引用。
      *
      * @param root 项目根目录

@@ -254,6 +254,8 @@ public final class I18nKeys {
     public static final String UI_STATUS_TASK_ROLLING_BACK = "ui.status.task.rolling_back";
     /** 状态栏后台任务：切换分支。 */
     public static final String UI_STATUS_TASK_SWITCHING_BRANCH = "ui.status.task.switching_branch";
+    /** 状态栏后台任务：正在新建分支。 */
+    public static final String UI_STATUS_TASK_CREATING_BRANCH = "ui.status.task.creating_branch";
     /** 状态栏后台任务：恢复会话。 */
     public static final String UI_STATUS_TASK_RESTORING = "ui.status.task.restoring";
     /** 状态栏后台任务：启动 Agent。 */
@@ -1215,6 +1217,22 @@ public final class I18nKeys {
     public static final String UI_GIT_SWITCH_ACTION = "ui.git.switch.action";
     /** 分支切换失败标题。 */
     public static final String UI_GIT_SWITCH_FAILED = "ui.git.switch.failed";
+    /** 分支浮层：新建分支入口。 */
+    public static final String UI_GIT_CREATE_ENTRY = "ui.git.create.entry";
+    /** 新建分支：标题。 */
+    public static final String UI_GIT_CREATE_TITLE = "ui.git.create.title";
+    /** 新建分支：副标题（参数：源分支）。 */
+    public static final String UI_GIT_CREATE_SUBTITLE = "ui.git.create.subtitle";
+    /** 新建分支：输入框占位。 */
+    public static final String UI_GIT_CREATE_PROMPT = "ui.git.create.prompt";
+    /** 新建分支：确认按钮。 */
+    public static final String UI_GIT_CREATE_ACTION = "ui.git.create.action";
+    /** 新建分支：名字不合法说明。 */
+    public static final String UI_GIT_CREATE_INVALID = "ui.git.create.invalid";
+    /** 新建分支：本地已存在同名分支。 */
+    public static final String UI_GIT_CREATE_EXISTS = "ui.git.create.exists";
+    /** 新建分支：任务运行中禁止创建说明。 */
+    public static final String UI_GIT_CREATE_RUNNING = "ui.git.create.running";
     /** Git：领先/落后（{0}＝落后，{1}＝领先）。 */
     public static final String UI_GIT_SYNC = "ui.git.sync";
     /** Git：无变更标题。 */

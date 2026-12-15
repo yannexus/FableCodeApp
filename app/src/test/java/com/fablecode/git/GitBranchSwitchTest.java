@@ -93,6 +93,76 @@ class GitBranchSwitchTest {
         assertEquals("main\n", Files.readString(root.resolve("file.txt")));
     }
 
+    /** 从当前分支新建并切过去：HEAD、文件与分支列表都跟着变。 */
+    @Test void createsBranchAndSwitchesToIt() throws Exception {
+        assertTrue(service.createBranch(root, "feature/login", "main", false).ok());
+        assertEquals("feature/login", service.readStatus(root).branch());
+        assertTrue(service.listBranches(root).contains("feature/login"));
+        assertEquals("main\n", Files.readString(root.resolve("file.txt")), "内容仍是源分支的");
+        assertTrue(git("stash", "list").isBlank(), "不产生 stash");
+    }
+
+    /** 未提交的更改跟随到新分支（确认后），不自动提交。 */
+    @Test void confirmedDirtyCreateCarriesChangesOver() throws Exception {
+        Files.writeString(root.resolve("untracked.txt"), "keep");
+
+        assertFalse(service.createBranch(root, "feature/dirty", "main", false).ok(),
+            "未确认时不得创建");
+        assertEquals("main", service.readStatus(root).branch());
+
+        assertTrue(service.createBranch(root, "feature/dirty", "main", true).ok());
+        assertEquals("feature/dirty", service.readStatus(root).branch());
+        assertEquals("keep", Files.readString(root.resolve("untracked.txt")));
+        assertFalse(service.readStatus(root).clean());
+        assertTrue(git("stash", "list").isBlank());
+    }
+
+    /** 重名直接拒绝，不改 HEAD。 */
+    @Test void duplicateNameIsRejected() {
+        var result = service.createBranch(root, "topic", "main", true);
+        assertFalse(result.ok());
+        assertEquals(I18nKeys.UI_GIT_CREATE_EXISTS, result.messageKey());
+        assertEquals("main", service.readStatus(root).branch());
+    }
+
+    /** 非法名字在调用 Git 之前就被挡住。 */
+    @Test void invalidNamesAreRejectedBeforeGit() {
+        for (String name : new String[]{"", "  ", "--force", "a b", "a..b", "feat/", "/feat",
+                "feat.lock", "feat.", "a@{1}", "a~1", "a^", "a:b", "a?b", "a*b", "a[b", "a\\b",
+                "@", "HEAD"}) {
+            var result = service.createBranch(root, name, "main", true);
+            assertFalse(result.ok(), name);
+            assertEquals(I18nKeys.UI_GIT_CREATE_INVALID, result.messageKey(), name);
+        }
+        assertEquals("main", service.readStatus(root).branch());
+    }
+
+    /** 名字校验的纯函数口径（界面按钮与提示也用它）。 */
+    @Test void branchNameValidationMatchesGitRules() {
+        assertTrue(GitService.isValidBranchName("main"));
+        assertTrue(GitService.isValidBranchName("feature/login-2"));
+        assertTrue(GitService.isValidBranchName("release/2026.12"));
+        assertTrue(GitService.isValidBranchName("中文分支"));
+        assertFalse(GitService.isValidBranchName(null));
+        assertFalse(GitService.isValidBranchName(""));
+        assertFalse(GitService.isValidBranchName(" lead"));
+        assertFalse(GitService.isValidBranchName("-x"));
+        assertFalse(GitService.isValidBranchName("a..b"));
+        assertFalse(GitService.isValidBranchName("a b"));
+        assertFalse(GitService.isValidBranchName("HEAD"));
+        assertFalse(GitService.isValidBranchName("@"));
+    }
+
+    /** 源分支在确认之后被外部切换时拒绝，避免建到错误的分支上。 */
+    @Test void staleSourceIsRejectedOnCreate() throws Exception {
+        git("switch", "-c", "other");
+        var result = service.createBranch(root, "feature/x", "main", true);
+        assertFalse(result.ok());
+        assertEquals(I18nKeys.UI_GIT_SWITCH_CHANGED, result.messageKey());
+        assertEquals("other", service.readStatus(root).branch());
+        assertFalse(service.listBranches(root).contains("feature/x"));
+    }
+
     /** 固定参数运行测试夹具命令；超时视为失败。 */
     private String git(String... args) throws Exception {
         var command = new java.util.ArrayList<String>();

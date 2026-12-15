@@ -55,6 +55,10 @@ public final class BranchSwitcherView extends StackPane {
   private Consumer<String> onBranchSelected = branch -> {
   };
 
+  /** 新建分支回调（浮层顶部入口被点击时触发）。 */
+  private Runnable onCreateBranch = () -> {
+  };
+
   /** 构造。 */
   public BranchSwitcherView() {
     getStyleClass().add("fx-title-branch-wrap");
@@ -154,6 +158,25 @@ public final class BranchSwitcherView extends StackPane {
   }
 
   /**
+   * 新建分支入口回调。
+   *
+   * @param callback 回调
+   */
+  public void setOnCreateBranch(Runnable callback) {
+    onCreateBranch = callback == null ? () -> {
+    } : callback;
+  }
+
+  /**
+   * 分支浮层（测试 / 高级样式用）。
+   *
+   * @return 浮层
+   */
+  FPopover popover() {
+    return branchPopover;
+  }
+
+  /**
    * 当前分支名。
    *
    * @return 分支名；没有工作区时为空串
@@ -190,6 +213,7 @@ public final class BranchSwitcherView extends StackPane {
     foot.getStyleClass().add("fx-branch-foot");
 
     branchPopover.addNode(searchRow);
+    branchPopover.addNode(createRow());
     branchPopover.addNode(list);
     if (!lastError.isBlank()) {
       Label error = new Label(lastError);
@@ -213,6 +237,47 @@ public final class BranchSwitcherView extends StackPane {
         list.getChildren().add(empty);
       }
     });
+  }
+
+  /** 「新建分支」入口行：固定排在搜索框下方、分支列表上方，不参与搜索过滤。 */
+  private Node createRow() {
+    Label name = new Label(I18n.get(I18nKeys.UI_GIT_CREATE_ENTRY));
+    name.getStyleClass().add("fx-branch-item-name");
+    FFlex.setGrow(name, 1);
+
+    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+    row.add(LucideIcon.create(LucideIcon.Glyph.PLUS, 14, "fx-branch-item-icon"), name);
+    row.getStyleClass().addAll("fx-branch-item", "fx-branch-create");
+    FRows.install(row);
+    row.setFocusTraversable(true);
+    name.setMinWidth(0);
+    row.setOnKeyPressed(event -> {
+      KeyCode code = event.getCode();
+      if (code == KeyCode.ENTER || code == KeyCode.SPACE) {
+        requestCreate();
+        event.consume();
+      } else if (code == KeyCode.DOWN || code == KeyCode.UP) {
+        var siblings = ((VBox) row.getParent()).getChildren();
+        int index = siblings.indexOf(row) + (code == KeyCode.DOWN ? 1 : -1);
+        if (index >= 0 && index < siblings.size()) {
+          siblings.get(index).requestFocus();
+        }
+        event.consume();
+      }
+    });
+    row.setOnMouseClicked(event -> {
+      if (event.getButton() == MouseButton.PRIMARY) {
+        requestCreate();
+      }
+    });
+    return row;
+  }
+
+  /** 收起浮层后把「新建分支」交给应用层（名字输入与预检都在对话框里做）。 */
+  private void requestCreate() {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    onCreateBranch.run();
   }
 
   /** 一条分支行。 */
