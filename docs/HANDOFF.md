@@ -52,7 +52,7 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
-- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）位于工作区待提交。
+- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）位于工作区待提交。
   2026-12-15 的分支浮层全套（§2.75–§2.80）、工具行详情与拖选（§2.74）、会话索引（§2.73）、行节点池化与提交图拖宽度（§2.71 / §2.72）、DirectWrite 补证（§2.70）、会话整理与代读与代码块着色（§2.69）均已提交并 push。
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
@@ -113,6 +113,13 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.91 2026-12-16 关闭运行中会话页签后保持后台运行，重开原样接回
+
+- **行为**：关闭页签时若会话正在进行中（`RUNNING` / `WAITING` / `WAITING_QUESTION`，或控制器仍有在途回合且非历史恢复），不调用 `controller.close()` / `pane.dispose()`，改为从 `sessionTabs` / `panes` / `tabBar` 摘除并登记到 `backgroundSessions`（保留原 tabId 与会话 id 映射）。左栏列表通过 `stateOf()` 同时扫描可见与后台会话，行状态继续实时显示 Running / Waiting；后台状态变化仍走 `queueSessionRowSync`；标题同步也覆盖后台页。会话结束（进入 IDLE / FAILED 且不 busy）后延迟 1.2s 释放（避开终态到队列续发的瞬时切换），期间重新运行会取消释放；释放时关闭控制器落盘、销毁页面并让列表行回落 Ready。
+- **重开复用**：`sessionsView` 打开行改走 `openSessionFromList`；已打开页签聚焦，`sessionTabBySession` 命中后台会话则 `reattachBackgroundSession` 接回原页面与控制器、沿用原 tabId（`nextSessionTabId` 跳过后台占用 id），不重复恢复/启动 Agent。`pane` 重新挂回场景后现有 scene listener 会自动恢复活动扫光 / Jump to latest 转圈。
+- **强制终止路径**：删除会话、切换工作区关闭别项目会话、应用退出通过 `forceCloseTabIds` 或直接 `releaseBackgroundSession` 真正关闭控制器与页面，不转入后台；`Workbench.close()` 同时释放 `backgroundSessions` 与所有 `backgroundReleases` 定时器。
+- **测试**：新增 `WorkbenchBackgroundSessionTest`（运行中关页签转入后台且列表保持 Running → 后台变 Waiting 同步 → 从列表重开复用同 pane / 原 tabId → 再关后跑完自动释放；空闲会话关页签不留后台）；定向 `WorkbenchBackgroundSessionTest` 2 + `WorkbenchSessionSelectionTest` 3 + `WorkbenchSessionScopeUiTest` 1 + `WorkbenchSessionSyncTest` 7 + `WorkbenchWorkspaceSwitchTest` 3 共 16 项全绿。
 
 ### §2.90 2026-12-16 package-portable.ps1 在 Windows PowerShell 5.1 下 `java -version` 报 NativeCommandError
 
