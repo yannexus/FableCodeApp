@@ -114,6 +114,26 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
 
+### §2.97 2026-12-16 抽屉最大化：工具栏按钮撑满中央区 + 打开文件/会话自动沉底
+
+- **最大化 / 还原**：`LucideIcon` 新增 `MAXIMIZE_2` / `MINIMIZE_2`；`Workbench.initDrawer` 在抽屉工具栏右侧加入最大化按钮（`fx-drawer-maximize`），点击切换图标与提示（`ui.drawer.maximize` / `ui.drawer.restore`）；`Workbench.setDrawerMaximized` 最大化时隐藏 `tabBar` 与 `centerPaneWrap`（页签栏 + 内容宿主），记录原高度，调用 `FDrawer.setFilled(true)`（minHeight=0、maxHeight=∞、VGrow=ALWAYS、样式类 `maximized`）让抽屉撑满中央区；还原时恢复 `tabBar` 可见性绑定、显示内容宿主并还原高度。抽屉折叠监听：最大化时点收起先还原布局再折叠。
+- **自动沉底**：`sinkDrawerIfMaximized()` 在激活页签、打开文件 / diff / 提交内 diff、打开会话页签、打开设置页前调用；抽屉最大化时打开文件或会话会自动还原到底部停靠，并恢复最大化前的高度。
+- **测试**：新增 `WorkbenchDrawerMaximizeTest`（1 项）：最大化隐藏页签区并撑满中央区、再次点击还原原高度、最大化后 `newSession()` 自动沉底。
+
+### §2.96 2026-12-16 控制台 Ctrl+C 终止 / 右键 Clear / 命令结束自动聚焦输入框
+
+- **Ctrl+C 终止进程**：运行中把焦点从隐藏的输入行交给 `WorkbenchConsoleView` 面板自身（`focusTraversable` + `requestFocus`），Ctrl+C 由面板事件过滤器接住（不再依赖场景级过滤器，后台控制台会话不会误收）；启动新命令前清空旧选区，避免 Ctrl+C 被选区复制逻辑吞掉。`stopCommand` 结束子进程树，退出后补 `Process stopped`。
+- **右键 Clear**：`FTextSelection` 新增 `addMenuAction(label, action)`，可配置自定义右键动作；有选区时排在复制 / 添加到输入框之后，无选区时右键控制台空白处也会弹出菜单。控制台注册 `UI_CONSOLE_CLEAR`（Clear console），点击调用 `clearOutput` 清空输出（不影响运行中进程）。
+- **光标自动出现**：命令结束后 `finishRun` 显示提示符输入行并调用 `focusInput()` 自动聚焦输入框（光标恢复）；`focusInput` 改为按状态聚焦：空闲且可见 → 输入框，运行中 → 面板；抽屉收起 / 页签隐藏时不抢焦点。
+- **测试**：`WorkbenchConsoleViewTest` 新增 `rightClickMenuProvidesClear`（8 项），Ctrl+C 用例改为在面板层派发事件；全量 `mvn -o -pl app -am test`：FableUI 126 + App 891 / 0 失败 / 0 错误 / 6 跳过。
+
+### §2.95 2026-12-16 控制台输出 ANSI 清洗 + 初始提示符可复制 + 运行中隐藏提示符行
+
+- **ANSI 乱码**：`WorkbenchConsoleView` 输出入队前统一 `stripAnsi`（去 CSI / OSC / 两字节 ESC 序列），PowerShell 7+ 启动包装追加 `$PSStyle.OutputRendering = 'PlainText'`；`Get-Command … | Select-Object Source` 等带颜色输出不再出现 `[32;1m` 残片。
+- **初始提示符可复制**：选区根从输出行容器改为整个终端（输出 + 输入行），`FTextSelection` 自动跳过输入框 `Control`、只收集提示符 `Label`；未执行过命令时也能拖选 / Ctrl+C / 右键复制初始提示符行。
+- **运行中不提前显示起始行**：命令启动后隐藏输入行（`visible` / `managed=false`），命令结束并补齐输出与退出码后再恢复显示下一轮提示符；运行期间在场景层挂 Ctrl+C 监听，输入行隐藏后仍能终止命令。
+- **测试**：`WorkbenchConsoleViewTest` 新增 `stripsAnsiEscapeSequencesFromProcessOutput`、`promptRowSelectableAndHiddenWhileRunning`（7 项全绿）；工作目录断言改为 `toRealPath()` 比较，避免 Windows 8.3 短路径环境误判。
+
 ### §2.94 2026-12-16 控制台拟真化 + 多会话 + 脚本内外运行 + Tab 右键 Run
 
 - **拟真化**：`WorkbenchConsoleView` 删除顶部工具条与 Run / Clear / Stop 按钮；工作目录并入输入行提示符（Windows `PS <cwd>>`，其它平台 `<cwd> $`），Enter 执行、Ctrl+C 杀掉运行中进程树、内置 `clear` / `cls` 清屏；`drawer.css` 控制台背景改用更深的 `-fx-fableui-sunken`，输入行与输出同一滚动容器。

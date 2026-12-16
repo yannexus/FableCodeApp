@@ -204,6 +204,18 @@ public final class Workbench extends StackPane {
   /** 底部抽屉。 */
   private final FDrawer drawer = new FDrawer();
 
+  /** 中央区内容包装（paneHost + 抽屉拖高命中带）；抽屉最大化时隐藏。 */
+  private StackPane centerPaneWrap;
+
+  /** 抽屉最大化：占满中央区并隐藏页签栏与内容宿主。 */
+  private boolean drawerMaximized;
+
+  /** 最大化前的抽屉高度，还原时恢复。 */
+  private double drawerHeightBeforeMaximize;
+
+  /** 抽屉工具栏上的最大化 / 还原按钮。 */
+  private FButton drawerMaximizeButton;
+
   /** 中央区（页签栏 + 内容 + 抽屉）；抽屉高度上限要读它的高度。 */
   private VBox centerBox;
 
@@ -1000,14 +1012,85 @@ public final class Workbench extends StackPane {
     });
 
     StackPane paneWrap = wrapPaneHost();
+    centerPaneWrap = paneWrap;
     // 内容宿主原来靠 VGrow 撑满中央区；外面多包了一层 StackPane，撑满要挂在包装层上
     VBox.setVgrow(paneWrap, Priority.ALWAYS);
+    // 最大化时用户点收起：先还原布局再折叠，避免整个中央区空白。
+    drawer.collapsedProperty().addListener((obs, oldValue, collapsed) -> {
+      if (collapsed && drawerMaximized) {
+        setDrawerMaximized(false);
+      }
+    });
     VBox center = new VBox(tabBar, paneWrap, drawer);
     center.getStyleClass().add("fx-center");
     // 中央区允许被压窄：窗口最小宽度下打开两栏时，宁可会话列变窄，也不能把整个
     // 工作台（连带标题栏三枚系统按钮）撑到窗口外（2026-12-08）。
     center.setMinWidth(0);
     return center;
+  }
+
+  /**
+   * 设置抽屉最大化：最大化时隐藏页签栏与内容宿主，抽屉撑满中央区；还原后回到中央区底部。
+   *
+   * @param maximized true 表示最大化
+   */
+  void setDrawerMaximized(boolean maximized) {
+    if (drawerMaximized == maximized) {
+      return;
+    }
+    drawerMaximized = maximized;
+    if (maximized) {
+      if (drawer.isCollapsed()) {
+        drawer.setCollapsed(false);
+      }
+      drawerHeightBeforeMaximize = drawer.drawerHeight();
+      drawer.setFilled(true);
+      if (centerPaneWrap != null) {
+        centerPaneWrap.setVisible(false);
+        centerPaneWrap.setManaged(false);
+      }
+      tabBar.visibleProperty().unbind();
+      tabBar.managedProperty().unbind();
+      tabBar.setVisible(false);
+      tabBar.setManaged(false);
+    } else {
+      tabBar.visibleProperty().bind(tabBar.emptyProperty().not());
+      tabBar.managedProperty().bind(tabBar.visibleProperty());
+      if (centerPaneWrap != null) {
+        centerPaneWrap.setVisible(true);
+        centerPaneWrap.setManaged(true);
+      }
+      drawer.setFilled(false);
+      double restore = drawerHeightBeforeMaximize > 0 ? drawerHeightBeforeMaximize : 200;
+      drawer.setDrawerHeight(restore, restore);
+      drawerHeightBeforeMaximize = 0;
+    }
+    updateDrawerMaximizeButton();
+  }
+
+  /** 当前抽屉是否最大化（测试用）。 */
+  boolean isDrawerMaximized() {
+    return drawerMaximized;
+  }
+
+  /** 刷新最大化按钮的图标与提示文案（最大化 ↔ 还原）。 */
+  private void updateDrawerMaximizeButton() {
+    if (drawerMaximizeButton == null) {
+      return;
+    }
+    String key = drawerMaximized ? I18nKeys.UI_DRAWER_RESTORE : I18nKeys.UI_DRAWER_MAXIMIZE;
+    LucideIcon.Glyph glyph = drawerMaximized
+        ? LucideIcon.Glyph.MINIMIZE_2 : LucideIcon.Glyph.MAXIMIZE_2;
+    drawerMaximizeButton.icon(lucide(glyph, "fx-activity-icon"));
+    drawerMaximizeButton.tooltip(I18n.get(key));
+    drawerMaximizeButton.setAccessibleText(I18n.get(key));
+  }
+
+  /** 打开文件 / 会话等主区域页签前，若抽屉最大化则自动沉底回到底部停靠。 */
+  private void sinkDrawerIfMaximized() {
+    if (drawerMaximized) {
+      setDrawerMaximized(false);
+    }
   }
 
   /**
@@ -1109,6 +1192,9 @@ public final class Workbench extends StackPane {
    * 激活页签内容。
    */
   private void activateTab(String id) {
+    if (id != null) {
+      sinkDrawerIfMaximized();
+    }
     workspaceView.select(id != null && id.startsWith("file:") ? id.substring(5) : null);
     gitPanel.select(id != null && id.startsWith("file:") ? id.substring(5) : null);
     if (ITEM_SETTINGS.equals(id)) {
@@ -1194,6 +1280,7 @@ public final class Workbench extends StackPane {
    */
   private SessionPane openSessionTab(String id, String title, String emptyTitle,
       List<com.fablecode.ui.conversation.ConversationItem> items, SessionState state, String agentName) {
+    sinkDrawerIfMaximized();
     SessionTab existing = sessionTabs.get(id);
     SessionPane pane = existing == null ? null : existing.pane();
     if (pane == null) {
@@ -1644,6 +1731,7 @@ public final class Workbench extends StackPane {
    * @param path 相对路径
    */
   private void openFileTab(String path) {
+    sinkDrawerIfMaximized();
     String id = "file:" + path;
     if (tabBar.item(id) != null) {
       tabBar.select(id);
@@ -1697,6 +1785,7 @@ public final class Workbench extends StackPane {
     if (file == null) {
       return;
     }
+    sinkDrawerIfMaximized();
     String id = "file:" + path;
     if (tabBar.item(id) != null) {
       tabBar.select(id);
@@ -1730,6 +1819,7 @@ public final class Workbench extends StackPane {
    * @param path 文件相对路径
    */
   private void openDiffTab(String path) {
+    sinkDrawerIfMaximized();
     String id = "diff:" + path;
     if (tabBar.item(id) != null) {
       tabBar.select(id);
@@ -1802,6 +1892,7 @@ public final class Workbench extends StackPane {
    * @param path 文件相对路径
    */
   private void openCommitDiffTab(String path) {
+    sinkDrawerIfMaximized();
     String hash = graphPane.currentHash();
     if (path == null || path.isBlank() || hash.isBlank()) {
       return;
@@ -1969,6 +2060,7 @@ public final class Workbench extends StackPane {
    * 打开设置页签。
    */
   private SettingsPane openSettings(String paneId, String state) {
+    sinkDrawerIfMaximized();
     String id = "settings";
     SettingsPane pane = settingsPane;
     if (pane == null || tabBar.item(id) == null) {
@@ -2546,11 +2638,19 @@ public final class Workbench extends StackPane {
     drawer.addTab(DRAWER_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
         lucide(LucideIcon.Glyph.SCROLL, "fx-drawer-tab-icon"));
 
+    FButton maximize = FButton.iconOnly(
+        lucide(LucideIcon.Glyph.MAXIMIZE_2, "fx-activity-icon"));
+    maximize.getStyleClass().add("fx-drawer-maximize");
+    maximize.tooltip(I18n.get(I18nKeys.UI_DRAWER_MAXIMIZE));
+    maximize.setAccessibleText(I18n.get(I18nKeys.UI_DRAWER_MAXIMIZE));
+    maximize.setOnAction(event -> setDrawerMaximized(!drawerMaximized));
+    drawerMaximizeButton = maximize;
+
     FButton collapse = FButton.iconOnly(
         lucide(LucideIcon.Glyph.CHEVRON_DOWN, "fx-activity-icon"));
     collapse.tooltip(I18n.get(I18nKeys.UI_DRAWER_COLLAPSE));
     collapse.setOnAction(event -> drawer.setCollapsed(true));
-    drawer.tools().getChildren().add(collapse);
+    drawer.tools().getChildren().addAll(maximize, collapse);
 
     drawerPanes.put(DRAWER_OUTPUT, drawerEmpty(I18n.get(I18nKeys.UI_OUTPUT_EMPTY)));
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
@@ -2669,7 +2769,7 @@ public final class Workbench extends StackPane {
   /**
    * 打开抽屉并切页签。
    */
-  private void openDrawer(String id) {
+  void openDrawer(String id) {
     activeDrawer = id;
     drawer.tabStrip().select(id);
     drawer.setContent(drawerPanes.get(id));

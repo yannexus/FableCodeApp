@@ -17,12 +17,16 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
+import javafx.event.EventType;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -235,11 +239,11 @@ class WorkbenchConsoleViewTest {
     String output = fxGet(() -> allOutput(pane));
     assertTrue(output.contains("> " + command), "应回显用户命令：" + output);
     List<String> lines = output.lines().toList();
-    Path normalizedWorkspace = workspace.toAbsolutePath().normalize();
+    Path realWorkspace = workspace.toRealPath();
     assertTrue(lines.stream().anyMatch(line -> {
       try {
-        return Path.of(line.trim()).toAbsolutePath().normalize().equals(normalizedWorkspace);
-      } catch (RuntimeException notPath) {
+        return Path.of(line.trim()).toRealPath().equals(realWorkspace);
+      } catch (Exception notPath) {
         return false;
       }
     }), "命令应在工作区目录执行：" + output);
@@ -288,11 +292,124 @@ class WorkbenchConsoleViewTest {
       input.setText(sleepCommand());
       input.getOnAction().handle(new ActionEvent());
       assertTrue(view.isRunning(), "长命令应处于运行态");
-      input.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.C,
+      // 输入行已隐藏、焦点在面板上：Ctrl+C 事件应在面板层被接住并终止命令。
+      pane.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.C,
           false, true, false, false));
     });
 
     waitFor("Ctrl+C 停止命令", () -> !view.isRunning()
         && allOutput(pane).contains("Process stopped"));
+  }
+
+  /** 输出里的 ANSI 颜色控制序列应被剥掉，界面只显示纯文本。 */
+  @Test
+  void stripsAnsiEscapeSequencesFromProcessOutput() {
+    assertEquals("Source", WorkbenchConsoleView.stripAnsi("\u001B[32;1mSource\u001B[0m"));
+    assertEquals("hi: 术语 'hi' 不会被识别为 cmdlet。",
+        WorkbenchConsoleView.stripAnsi(
+            "\u001B[31;1mhi: \u001B[31;1m术语 'hi' 不会被识别为 cmdlet。\u001B[0m"));
+    assertEquals("plain", WorkbenchConsoleView.stripAnsi("plain"));
+    assertEquals("", WorkbenchConsoleView.stripAnsi("\u001B[0m"));
+  }
+
+  /** 初始提示符行（尚未执行任何命令）也应能拖选复制；运行中隐藏提示符行，结束后再显示。 */
+  @Test
+  void promptRowSelectableAndHiddenWhileRunning() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-prompt");
+    WorkbenchConsoleView[] holder = new WorkbenchConsoleView[1];
+    Node[] paneHolder = new Node[1];
+    fx(() -> {
+      WorkbenchConsoleView view = new WorkbenchConsoleView(() -> workspace);
+      Node pane = view.build();
+      StackPane root = new StackPane(pane);
+      new Scene(root, 900, 300);
+      root.applyCss();
+      root.layout();
+      holder[0] = view;
+      paneHolder[0] = pane;
+    });
+    WorkbenchConsoleView view = holder[0];
+    Node pane = paneHolder[0];
+
+    fx(() -> {
+      Label prompt = (Label) pane.lookup(".fx-console-prompt");
+      assertNotNull(prompt);
+      Bounds bounds = prompt.localToScene(prompt.getBoundsInLocal());
+      assertTrue(bounds.getWidth() > 0 && bounds.getHeight() > 0, "提示符应有布局尺寸");
+      double y = (bounds.getMinY() + bounds.getMaxY()) / 2.0;
+      javafx.event.Event.fireEvent(prompt, mouse(MouseEvent.MOUSE_PRESSED, bounds.getMinX() + 1, y));
+      javafx.event.Event.fireEvent(prompt, mouse(MouseEvent.MOUSE_DRAGGED, bounds.getMaxX() - 1, y));
+      javafx.event.Event.fireEvent(prompt, mouse(MouseEvent.MOUSE_RELEASED, bounds.getMaxX() - 1, y));
+      String selected = view.textSelection().selectedText();
+      assertFalse(selected.isBlank(), "初始提示符行应可拖选：" + view.textSelection().debugState());
+      assertTrue(selected.contains(workspace.getFileName().toString()),
+          "应能选中提示符文字：selected=" + selected + " prompt=" + prompt.getText());
+    });
+
+    fx(() -> {
+      FTextField input = (FTextField) pane.lookup(".fx-console-input");
+      Node inputRow = pane.lookup(".fx-console-input-row");
+      assertTrue(inputRow.isVisible(), "空闲时应显示提示符输入行");
+      input.setText(sleepCommand());
+      input.getOnAction().handle(new ActionEvent());
+      assertTrue(view.isRunning(), "长命令应处于运行态");
+      assertFalse(inputRow.isVisible(), "命令运行期间不应提前显示下一轮起始提示符行");
+      assertFalse(inputRow.isManaged(), "隐藏的提示符行不应占位");
+      pane.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.C,
+          false, true, false, false));
+    });
+    waitFor("停止后恢复提示符行", () -> !view.isRunning());
+    fx(() -> assertTrue(pane.lookup(".fx-console-input-row").isVisible(),
+        "命令结束后应恢复显示新的提示符行"));
+  }
+
+  /** 控制台右键（无选区也可）应弹出 Clear 菜单并清空输出。 */
+  @Test
+  void rightClickMenuProvidesClear() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-menu");
+    WorkbenchConsoleView[] holder = new WorkbenchConsoleView[1];
+    Node[] paneHolder = new Node[1];
+    fx(() -> {
+      WorkbenchConsoleView view = new WorkbenchConsoleView(() -> workspace);
+      Node pane = view.build();
+      StackPane root = new StackPane(pane);
+      new Scene(root, 900, 300);
+      root.applyCss();
+      root.layout();
+      holder[0] = view;
+      paneHolder[0] = pane;
+    });
+    WorkbenchConsoleView view = holder[0];
+    Node pane = paneHolder[0];
+
+    fx(() -> {
+      FTextField input = (FTextField) pane.lookup(".fx-console-input");
+      input.setText(echoCommand());
+      input.getOnAction().handle(new ActionEvent());
+    });
+    waitFor("命令输出", () -> !view.isRunning() && allOutput(pane).contains("console-ok"));
+
+    fx(() -> {
+      Label line = (Label) pane.lookup(".fx-console-line");
+      assertNotNull(line, "应有一条输出行");
+      view.textSelection().clear();
+      javafx.geometry.Point2D point = line.localToScene(2, 2);
+      line.fireEvent(new javafx.scene.input.ContextMenuEvent(
+          javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+          point.getX(), point.getY(), point.getX(), point.getY(), false, null));
+      List<com.fableui.ui.components.PopoverItem> items = view.textSelection().menu().items();
+      assertFalse(items.isEmpty(), "右键控制台应弹出菜单");
+      assertTrue(items.stream().anyMatch(item -> item.label().getText() != null
+          && item.label().getText().toLowerCase(Locale.ROOT).contains("clear")),
+          "右键菜单应包含 Clear：" + items.stream().map(item -> item.label().getText()).toList());
+      items.get(0).fire();
+      assertTrue(allOutput(pane).isBlank(), "点击 Clear 后输出区应清空");
+      view.textSelection().menu().hide();
+    });
+  }
+
+  private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y) {
+    return new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1,
+        false, false, false, false, true, false, false, false, false, true, null);
   }
 }

@@ -195,6 +195,16 @@ public final class LucideIcon {
     EXPAND_ALL("<path d=\"M12 22v-6\"/><path d=\"M12 8V2\"/><path d=\"M4 12H2\"/>"
         + "<path d=\"M10 12H8\"/><path d=\"M16 12h-2\"/><path d=\"M22 12h-2\"/>"
         + "<path d=\"m15 19-3 3-3-3\"/><path d=\"m15 5-3-3-3 3\"/>"),
+    /** 最大化（Lucide {@code maximize-2}）。 */
+    MAXIMIZE_2("<polyline points=\"15 3 21 3 21 9\"/>"
+        + "<polyline points=\"9 21 3 21 3 15\"/>"
+        + "<line x1=\"21\" x2=\"14\" y1=\"3\" y2=\"10\"/>"
+        + "<line x1=\"3\" x2=\"10\" y1=\"21\" y2=\"14\"/>"),
+    /** 还原（Lucide {@code minimize-2}）。 */
+    MINIMIZE_2("<polyline points=\"4 14 10 14 10 20\"/>"
+        + "<polyline points=\"20 10 14 10 14 4\"/>"
+        + "<line x1=\"14\" x2=\"21\" y1=\"10\" y2=\"3\"/>"
+        + "<line x1=\"3\" x2=\"10\" y1=\"21\" y2=\"14\"/>"),
     /** 回形针（输入器附件按钮）。 */
     PAPERCLIP("<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>"),
     /** 云（远端分支 / 远端状态，Lucide {@code cloud}）。 */

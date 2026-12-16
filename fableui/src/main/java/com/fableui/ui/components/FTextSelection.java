@@ -169,6 +169,13 @@ public final class FTextSelection {
   private Consumer<String> onAddToChat = text -> {
   };
 
+  /** 追加的自定义右键菜单项；非空时即使没有选区右键也会弹出菜单。 */
+  private final List<MenuAction> menuActions = new ArrayList<>();
+
+  /** 一个自定义右键菜单项。 */
+  private record MenuAction(String label, Runnable action) {
+  }
+
   /** 高亮带是否按字形墨迹居中；默认按行盒居中。 */
   private boolean inkAligned;
 
@@ -349,6 +356,21 @@ public final class FTextSelection {
    */
   public FTextSelection onCopy(Consumer<String> callback) {
     onCopy = callback == null ? FTextSelection::copyToClipboard : callback;
+    return this;
+  }
+
+  /**
+   * 追加一个右键菜单动作（如控制台的「Clear」）。有选区时排在「复制」之后；
+   * 没有选区时只要存在自定义动作，右键也会弹出菜单只显示这些动作。
+   *
+   * @param label  菜单文案
+   * @param action 点击回调
+   * @return this
+   */
+  public FTextSelection addMenuAction(String label, Runnable action) {
+    if (label != null && !label.isBlank() && action != null) {
+      menuActions.add(new MenuAction(label, action));
+    }
     return this;
   }
 
@@ -678,19 +700,28 @@ public final class FTextSelection {
     return false;
   }
 
-  /** 右键：点在选区内时弹出「复制 / 添加到输入框」。 */
+  /** 右键：有选区时弹出「复制 / 添加到输入框」；配置了自定义动作时无选区也可右键弹出。 */
   private void onContextMenu(ContextMenuEvent event) {
-    if (!hasSelection()) {
+    if (insideInteractiveControl(event.getTarget())) {
+      return;
+    }
+    boolean hasActions = !menuActions.isEmpty();
+    if (!hasSelection() && !hasActions) {
       return;
     }
     Hit hit = hit(event.getSceneX(), event.getSceneY());
-    if (hit == null) {
-      return;
-    }
-    int offset = hit.run().start + hit.index();
-    int from = Math.min(anchor, focus);
-    int to = Math.max(anchor, focus);
-    if (offset < from || offset > to) {
+    if (hasSelection()) {
+      boolean inside = false;
+      if (hit != null) {
+        int offset = hit.run().start + hit.index();
+        int from = Math.min(anchor, focus);
+        int to = Math.max(anchor, focus);
+        inside = offset >= from && offset <= to;
+      }
+      if (!inside && !hasActions) {
+        return;
+      }
+    } else if (hit == null && !hasActions) {
       return;
     }
     buildMenu();
@@ -701,9 +732,14 @@ public final class FTextSelection {
   /** 重建菜单内容。 */
   private void buildMenu() {
     menu.clear();
-    menu.addItem(copyLabel, null, this::copySelection);
-    if (addToChatLabel != null) {
-      menu.addItem(addToChatLabel, null, this::addSelectionToChat);
+    if (hasSelection()) {
+      menu.addItem(copyLabel, null, this::copySelection);
+      if (addToChatLabel != null) {
+        menu.addItem(addToChatLabel, null, this::addSelectionToChat);
+      }
+    }
+    for (MenuAction action : menuActions) {
+      menu.addItem(action.label(), null, action.action());
     }
   }
 

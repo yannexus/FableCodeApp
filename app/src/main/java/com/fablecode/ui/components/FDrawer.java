@@ -123,6 +123,27 @@ public class FDrawer extends VBox {
   }
 
   /**
+   * 是否铺满父容器（最大化）：开启后由父 VBox 的全部剩余高度分配给自己，
+   * 关闭后恢复固定高度上限，调用方再用 {@link #setDrawerHeight(double, double)} 还原原高度。
+   *
+   * @param filled true 表示铺满父容器
+   */
+  public void setFilled(boolean filled) {
+    if (filled) {
+      if (!getStyleClass().contains("maximized")) {
+        getStyleClass().add("maximized");
+      }
+      setMinHeight(0);
+      setMaxHeight(Double.MAX_VALUE);
+      VBox.setVgrow(this, Priority.ALWAYS);
+    } else {
+      getStyleClass().remove("maximized");
+      VBox.setVgrow(this, Priority.NEVER);
+      setMaxHeight(DRAWER_MAX_HEIGHT);
+    }
+  }
+
+  /**
    * 头部标签条（选择模型在这里）。
    *
    * @return 标签条

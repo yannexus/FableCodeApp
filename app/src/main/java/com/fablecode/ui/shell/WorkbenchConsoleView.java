@@ -116,6 +116,9 @@ final class WorkbenchConsoleView {
   /** 命令输入框。 */
   private FTextField input;
 
+  /** 输入行（提示符 + 输入框）：命令运行期间隐藏，退出后恢复显示下一轮提示符。 */
+  private FFlex inputRow;
+
   /** 工作目录提示符（同一行显示 cwd + 提示符，与命令行不分隔）。 */
   private Label promptLabel;
 
@@ -223,28 +226,43 @@ final class WorkbenchConsoleView {
         event.consume();
       }
     });
-    FFlex inputRow = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    inputRow.getStyleClass().add("fx-console-input-row");
-    inputRow.add(prompt, command);
+    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    row.getStyleClass().add("fx-console-input-row");
+    row.add(prompt, command);
     FFlex.setGrow(command, 1);
 
-    VBox terminal = new VBox(output, inputRow);
+    VBox terminal = new VBox(output, row);
     terminal.getStyleClass().add("fx-console-terminal");
     FScrollPane outputScroll = FScrollPane.of(terminal).fitToWidth(true).verticalOnly();
     outputScroll.getStyleClass().add("fx-console-output-scroll");
     VBox.setVgrow(outputScroll, Priority.ALWAYS);
-    selection = FTextSelection.install(output)
+    // 选区根覆盖整个终端（输出行 + 输入行提示符）：初始提示符行在未执行过命令时也能拖选复制；
+    // 输入框是 Control，选区收集会自动跳过，不影响输入编辑。
+    selection = FTextSelection.install(terminal)
         .autoScroll(outputScroll)
         .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
+    selection.addMenuAction(I18n.get(I18nKeys.UI_CONSOLE_CLEAR), this::clearOutput);
     if (keyMatcher != null) {
       selection.keyMatcher(keyMatcher);
     }
+
+    // 面板自身可获焦：运行中隐藏输入行后焦点落在面板上，键事件仍走控制台子树，
+    // Ctrl+C 才能终止当前命令（也避免后台会话误收其它会话的 Ctrl+C）。
+    pane.setFocusTraversable(true);
+    pane.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+      if (running && event.getCode() == KeyCode.C && event.isControlDown()
+          && !event.isAltDown() && !event.isShiftDown()) {
+        stopCommand();
+        event.consume();
+      }
+    });
 
     pane.getChildren().add(outputScroll);
     paneRoot = pane;
     rows = output;
     scroll = outputScroll;
     input = command;
+    inputRow = row;
     promptLabel = prompt;
     applyFontStyles();
     refreshWorkspace();
@@ -266,6 +284,9 @@ final class WorkbenchConsoleView {
     if (promptTooltip != null) {
       promptTooltip.setText(dir.toString());
     }
+    if (selection != null) {
+      selection.refresh();
+    }
   }
 
   /** 原生风格提示符：Windows 为 {@code PS <cwd>>}，其它平台为 {@code <cwd> $}。 */
@@ -275,11 +296,31 @@ final class WorkbenchConsoleView {
     return os.contains("win") ? "PS " + path + ">" : path + " $";
   }
 
-  /** 展开 Console 页签时把焦点给命令输入框。 */
+  /** 展开 Console 页签 / 命令结束时把焦点交回控制台：空闲时聚焦输入框（光标出现），运行中聚焦面板本身。 */
   void focusInput() {
-    if (input != null) {
-      Platform.runLater(input::requestFocus);
+    if (paneRoot == null) {
+      return;
     }
+    Platform.runLater(() -> {
+      if (paneRoot == null || paneRoot.getScene() == null || !isVisibleInTree(paneRoot)) {
+        return;
+      }
+      if (running || inputRow == null || !inputRow.isVisible()) {
+        paneRoot.requestFocus();
+      } else if (input != null) {
+        input.requestFocus();
+      }
+    });
+  }
+
+  /** 节点自身及所有祖先都可见（页签隐藏 / 抽屉收起时不抢焦点）。 */
+  private static boolean isVisibleInTree(Node node) {
+    for (Node cursor = node; cursor != null; cursor = cursor.getParent()) {
+      if (!cursor.isVisible()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** 当前是否有命令在运行。 */
@@ -357,6 +398,10 @@ final class WorkbenchConsoleView {
       clearOutput();
       return;
     }
+    if (selection != null) {
+      // 清掉旧选区：运行中 Ctrl+C 应终止命令，而不是被选区键位当成复制吞掉。
+      selection.clear();
+    }
     Path dir = resolveWorkspace();
     refreshWorkspace();
     String echo = promptLabel == null ? "> " + command : promptLabel.getText() + " " + command;
@@ -377,6 +422,11 @@ final class WorkbenchConsoleView {
     activeProcess = process;
     stoppedByUser = false;
     running = true;
+    setInputRowVisible(false);
+    if (paneRoot != null) {
+      // 输入行隐藏会丢失焦点：把焦点交给面板，Ctrl+C 事件才能继续进入控制台子树。
+      paneRoot.requestFocus();
+    }
     appendLine(echo, LineKind.INPUT, true);
 
     Thread outReader = readerThread("fablecode-console-out", process.getInputStream(),
@@ -453,6 +503,21 @@ final class WorkbenchConsoleView {
     } else {
       appendLine(I18n.get(I18nKeys.UI_CONSOLE_EXITED, code), LineKind.STDERR, true);
     }
+    // 命令结束（输出已补齐）后才显示下一轮提示符行，并自动把光标交回输入框。
+    setInputRowVisible(true);
+    focusInput();
+  }
+
+  /** 显示 / 隐藏输入行：运行中隐藏，避免命令未完成就提前出现新的起始提示符。 */
+  private void setInputRowVisible(boolean visible) {
+    if (inputRow == null) {
+      return;
+    }
+    inputRow.setVisible(visible);
+    inputRow.setManaged(visible);
+    if (selection != null) {
+      selection.refresh();
+    }
   }
 
   /** 同步消耗队列中属于当前 token 的全部输出，保证退出码行排在它们后面。 */
@@ -490,7 +555,7 @@ final class WorkbenchConsoleView {
     if (closed) {
       return;
     }
-    pendingLines.offer(new OutputLine(token, text == null ? "" : text, kind));
+    pendingLines.offer(new OutputLine(token, stripAnsi(text == null ? "" : text), kind));
     if (drainScheduled.compareAndSet(false, true)) {
       Platform.runLater(this::drainLines);
     }
@@ -543,6 +608,10 @@ final class WorkbenchConsoleView {
       if (selection != null && selection.hasSelection()) {
         selection.clear();
       }
+    }
+    if (selection != null) {
+      // 选区根是整个终端，行是挂在内部 output 容器上的；追加后主动刷新已存在的选区。
+      selection.refresh();
     }
     if (scroll) {
       scrollToTail();
@@ -718,9 +787,12 @@ final class WorkbenchConsoleView {
     String os = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
     String safe = command == null ? "" : command;
     if (os.contains("win")) {
-      // 固定 UTF-8 输出，避免 Windows PowerShell 5.1 的中文输出按 OEM 代码页乱码。
+      // 固定 UTF-8 输出，避免 Windows PowerShell 5.1 的中文输出按 OEM 代码页乱码；
+      // PowerShell 7+ 关闭格式化输出的 ANSI 颜色（否则界面会显示 [32;1m 之类的转义残片）。
       String wrapped = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
-          + "$OutputEncoding=[System.Text.Encoding]::UTF8; " + safe;
+          + "$OutputEncoding=[System.Text.Encoding]::UTF8; "
+          + "if ($PSVersionTable.PSVersion.Major -ge 7) "
+          + "{ $PSStyle.OutputRendering = 'PlainText' }; " + safe;
       return List.of(powerShellExecutable(shellSetting), "-NoProfile", "-ExecutionPolicy",
           "Bypass", "-Command", wrapped);
     }
@@ -813,5 +885,35 @@ final class WorkbenchConsoleView {
     String message = throwable.getMessage();
     return message == null || message.isBlank()
         ? throwable.getClass().getSimpleName() : message;
+  }
+
+  /** ANSI CSI 序列（ESC [ ... 字母终结，含 8 位 CSI）。 */
+  private static final java.util.regex.Pattern ANSI_CSI = java.util.regex.Pattern.compile(
+      "(?:\\u001B\\[|\\u009B)[0-?]*[ -/]*[@-~]");
+
+  /** ANSI OSC 序列（ESC ] ... BEL 或 ESC \\）。 */
+  private static final java.util.regex.Pattern ANSI_OSC = java.util.regex.Pattern.compile(
+      "\\u001B\\][^\\u0007\\u001B]*(?:\\u0007|\\u001B\\\\)");
+
+  /** 其它两字节 ESC 转义。 */
+  private static final java.util.regex.Pattern ANSI_ESC = java.util.regex.Pattern.compile(
+      "\\u001B[@-Z\\\\-_]");
+
+  /**
+   * 去掉进程输出里的 ANSI 控制序列（颜色、清行、标题设置等），避免控制台显示 {@code [32;1m}
+   * 这类转义残片。
+   *
+   * @param text 原始文本
+   * @return 纯文本
+   */
+  static String stripAnsi(String text) {
+    if (text == null || text.isEmpty()
+        || (text.indexOf('\u001B') < 0 && text.indexOf('\u009B') < 0)) {
+      return text;
+    }
+    String cleaned = ANSI_OSC.matcher(text).replaceAll("");
+    cleaned = ANSI_CSI.matcher(cleaned).replaceAll("");
+    cleaned = ANSI_ESC.matcher(cleaned).replaceAll("");
+    return cleaned.indexOf('\u001B') < 0 ? cleaned : cleaned.replace("\u001B", "");
   }
 }

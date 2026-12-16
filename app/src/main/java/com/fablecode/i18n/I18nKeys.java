@@ -467,6 +467,12 @@ public final class I18nKeys {
     /** 抽屉：收起按钮（tooltip / 可访问名称）。 */
     public static final String UI_DRAWER_COLLAPSE = "ui.drawer.collapse";
 
+    /** 抽屉：最大化按钮（tooltip / 可访问名称）。 */
+    public static final String UI_DRAWER_MAXIMIZE = "ui.drawer.maximize";
+
+    /** 抽屉：从最大化还原按钮（tooltip / 可访问名称）。 */
+    public static final String UI_DRAWER_RESTORE = "ui.drawer.restore";
+
     /** Output 页顶部说明。 */
     public static final String UI_DRAWER_OUTPUT_NOTE = "ui.drawer.output_note";
 
