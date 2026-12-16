@@ -16,14 +16,18 @@ import com.fablecode.workspace.WorkspaceSnapshot;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FNotice;
 import com.fableui.ui.components.FNoticeCenter;
+import com.fableui.ui.components.FPasswordField;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -974,6 +978,24 @@ final class WorkbenchGitActions {
     host.notices().show(level, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), message);
   }
 
+  /**
+   * Git 同步（fetch / pull / merge / commit / push / 发布）失败的统一摘要。
+   *
+   * <p>认证 / 权限类失败（本机没存账号密码、密码或令牌不对、SSH 公钥没权限）在原文前加一句
+   * 可操作的提示；其余仍是一句可翻译摘要 + 脱敏并截断的 Git 原文。</p>
+   *
+   * @param operationLabel 已翻译的操作名（如 Push）
+   * @param rawMessage     Git 原文输出
+   * @return 给 notice / 面板错误条用的摘要
+   */
+  private static String syncFailureText(String operationLabel, String rawMessage) {
+    String detail = LogRedactor.redact(rawMessage == null ? "" : rawMessage);
+    String reason = detail.isBlank() ? "git" : detail.substring(0, Math.min(300, detail.length()));
+    String summary = I18n.get(I18nKeys.UI_GIT_SYNC_FAILED, operationLabel, reason);
+    return GitService.isAuthFailure(rawMessage)
+        ? I18n.get(I18nKeys.UI_GIT_AUTH_FAILED) + "\n" + summary : summary;
+  }
+
   /** 失败摘要：可翻译的一句话 + 脱敏后的 Git 原文（截断，避免撑爆浮层）。 */
   private static String branchErrorText(GitService.SwitchResult result) {
     String summary = I18n.get(result.messageKey());
@@ -1022,12 +1044,17 @@ final class WorkbenchGitActions {
         // 不做「普通 push 再报 no upstream」，直接转到发布流程（补远端 + 绑 upstream）。
         boolean commits = host.workspaceService().hasCommits(root);
         List<String> remotes = host.workspaceService().listRemotes(root);
+        // 已有远端时对话框要按远端 URL 决定是否显示账密输入区（只有 http / https 需要）。
+        Map<String, String> remoteUrls = new LinkedHashMap<>();
+        for (String name : remotes) {
+          remoteUrls.put(name, host.workspaceService().remoteUrl(root, name));
+        }
         Platform.runLater(() -> {
           gitSyncRunning = false;
           host.panel().setBusy(false);
           host.setToolsDisabled(false);
           host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
-          requestPublishBranch(root, remotes, commits);
+          requestPublishBranch(root, remotes, remoteUrls, commits);
         });
         return;
       }
@@ -1051,11 +1078,7 @@ final class WorkbenchGitActions {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               gitSuccessText(operation));
         } else {
-          String detail = LogRedactor.redact(result.message());
-          String reason = detail.isBlank() ? "git"
-              : detail.substring(0, Math.min(300, detail.length()));
-          String summary = I18n.get(I18nKeys.UI_GIT_SYNC_FAILED,
-              gitOperationLabel(operation), reason);
+          String summary = syncFailureText(gitOperationLabel(operation), result.message());
           host.panel().showSyncError(summary);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               summary);
@@ -1160,17 +1183,21 @@ final class WorkbenchGitActions {
     dialog.show(host.overlay());
   }
 
-  /**
-   * 推送时发现当前分支还没有 upstream：弹「发布」对话框补齐远端与上游绑定。
+/**
+   * 推送时发现当前分支还没有 upstream：弹「发布」对话框补齐远端、上游绑定与（HTTPS 远端的）账号凭据。
    *
    * <p>三种情况分别处理：空分支（还没提交）先拦下并说明；仓库一个远端都没有就填 URL，
-   * 加为 {@code origin} 再 {@code push -u}；已有远端但没有 upstream 就选一个远端再 {@code push -u}。</p>
+   * 加为 {@code origin} 再 {@code push -u}；已有远端但没有 upstream 就选一个远端再 {@code push -u}。
+   * 目标是 http / https 远端时才出现「用户名 / 密码或令牌」两格（SSH 用密钥，不需要密码）；
+   * 留空表示用本机已存凭据，填了就在推送前交给 Git 凭据助手存盘（与命令行登录同一套机制）。</p>
    *
-   * @param root    仓库根
-   * @param remotes 已配置的远端名
-   * @param commits 当前分支是否已有提交
+   * @param root       仓库根
+   * @param remotes    已配置的远端名
+   * @param remoteUrls 远端名 → URL
+   * @param commits    当前分支是否已有提交
    */
-  private void requestPublishBranch(Path root, List<String> remotes, boolean commits) {
+  private void requestPublishBranch(Path root, List<String> remotes,
+                                    Map<String, String> remoteUrls, boolean commits) {
     if (!java.util.Objects.equals(root, host.projectRoot())) {
       return;
     }
@@ -1187,88 +1214,210 @@ final class WorkbenchGitActions {
       host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_PUBLISH_NO_COMMITS));
       return;
     }
+    boolean creating = remotes.isEmpty();
     FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_TITLE),
-            remotes.isEmpty()
+            creating
                 ? I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_SUBTITLE, "origin", branch)
                 : I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_SUBTITLE, branch))
         .size(FxDialog.Size.MEDIUM)
         .tone(FxDialog.Tone.ACCENT)
         .icon(icon(LucideIcon.Glyph.ARROW_UP_TO_LINE, "fx-branch-compare-icon"));
+
+    FTextField urlField = new FTextField();
+    urlField.setMaxWidth(Double.MAX_VALUE);
+    urlField.setPromptText(I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_PROMPT));
+    Label urlHint = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_INVALID));
+    urlHint.getStyleClass().add("fx-branch-note");
+    urlHint.setWrapText(true);
+    urlHint.setVisible(false);
+    urlHint.setManaged(false);
+
+    String first = creating ? "" : remotes.get(0);
+    com.fableui.ui.components.FSelect<String> select = null;
+    if (remotes.size() > 1) {
+      select = new com.fableui.ui.components.FSelect<>();
+      select.setItems(remotes);
+      select.select(first);
+      select.setMaxWidth(Double.MAX_VALUE);
+    }
+
+    CredentialFields credentials = new CredentialFields();
+    VBox content = new VBox(8);
+    if (creating) {
+      content.getChildren().addAll(urlField, urlHint);
+    } else if (select != null) {
+      Label remoteLabel = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_REMOTE_LABEL));
+      remoteLabel.getStyleClass().add("fx-branch-note");
+      content.getChildren().addAll(remoteLabel, select);
+    }
+    content.getChildren().add(credentials.node);
+
+    com.fableui.ui.components.FSelect<String> remoteSelect = select;
+    Supplier<String> targetUrl = () -> {
+      if (creating) {
+        String value = urlField.getText();
+        return value == null ? "" : value.strip();
+      }
+      String chosen = remoteSelect != null && remoteSelect.selected() != null
+          ? remoteSelect.selected() : first;
+      return remoteUrls.getOrDefault(chosen, "");
+    };
+
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
     cancel.setOnAction(event -> dialog.hide());
-    FButton confirm;
-    if (remotes.isEmpty()) {
-      FTextField field = new FTextField();
-      field.setMaxWidth(Double.MAX_VALUE);
-      field.setPromptText(I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_PROMPT));
-      Label hint = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_INVALID));
+    FButton confirm = FButton.of(I18n.get(creating
+        ? I18nKeys.UI_GIT_PUBLISH_ADD_ACTION : I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
+
+    Runnable refresh = () -> {
+      String url = targetUrl.get();
+      boolean urlValid = !creating || GitService.isValidRemoteUrl(url);
+      boolean needsHttp = GitService.credentialTarget(url) != null;
+      credentials.setShown(needsHttp);
+      credentials.showIncomplete(needsHttp && credentials.incomplete());
+      boolean badUrl = creating && !url.isEmpty() && !urlValid;
+      urlHint.setVisible(badUrl);
+      urlHint.setManaged(badUrl);
+      confirm.setDisable(!urlValid || (needsHttp && credentials.incomplete()));
+    };
+    urlField.textProperty().addListener((observable, oldValue, value) -> refresh.run());
+    credentials.username.textProperty().addListener((observable, oldValue, value) -> refresh.run());
+    credentials.password.textProperty().addListener((observable, oldValue, value) -> refresh.run());
+    if (remoteSelect != null) {
+      remoteSelect.selectedProperty().addListener((observable, oldValue, value) -> refresh.run());
+    }
+
+    confirm.setOnAction(event -> {
+      String url = creating ? targetUrl.get() : "";
+      if (creating && !GitService.isValidRemoteUrl(url)) {
+        return;
+      }
+      String remote = creating ? "origin"
+          : (remoteSelect != null && remoteSelect.selected() != null
+              ? remoteSelect.selected() : first);
+      String target = creating ? url : remoteUrls.getOrDefault(remote, "");
+      String user = "";
+      String pass = "";
+      if (GitService.credentialTarget(target) != null && !credentials.empty()) {
+        user = credentials.usernameValue();
+        pass = credentials.passwordValue();
+        if (!GitService.isValidCredentialUsername(user)
+            || !GitService.isValidCredentialPassword(pass)) {
+          return;
+        }
+      }
+      dialog.hide();
+      performPublishBranch(root, remote, url, branch, user, pass);
+    });
+    urlField.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    credentials.password.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    dialog.setContent(content);
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    refresh.run();
+    dialog.show(host.overlay());
+    if (creating) {
+      Platform.runLater(urlField::requestFocus);
+    }
+  }
+
+  /** 发布对话框里的可选凭据区（只对 http / https 远端显示）：用户名 + 密码 / 令牌。 */
+  private static final class CredentialFields {
+
+    /** 用户名输入。 */
+    final FTextField username = new FTextField();
+
+    /** 密码 / 令牌输入（圆点遮蔽）。 */
+    final FPasswordField password = new FPasswordField();
+
+    /** 只填了一边或有非法字符的提示。 */
+    private final Label hint = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_CREDENTIAL_INCOMPLETE));
+
+    /** 整块容器（含说明行）。 */
+    final VBox node = new VBox(6);
+
+    /** 构造：标签、输入框、说明。 */
+    CredentialFields() {
+      username.setMaxWidth(Double.MAX_VALUE);
+      username.setPromptText(I18n.get(I18nKeys.UI_GIT_PUBLISH_CREDENTIAL_USER_PROMPT));
+      password.setMaxWidth(Double.MAX_VALUE);
+      password.setPromptText(I18n.get(I18nKeys.UI_GIT_PUBLISH_CREDENTIAL_PASSWORD_PROMPT));
+      Label userLabel = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_CREDENTIAL_USER_LABEL));
+      userLabel.getStyleClass().add("fx-branch-note");
+      Label passwordLabel = new Label(I18n.get(
+          I18nKeys.UI_GIT_PUBLISH_CREDENTIAL_PASSWORD_LABEL));
+      passwordLabel.getStyleClass().add("fx-branch-note");
       hint.getStyleClass().add("fx-branch-note");
       hint.setWrapText(true);
       hint.setVisible(false);
       hint.setManaged(false);
-      dialog.setContent(new VBox(8, field, hint));
-      confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_ADD_ACTION));
-      confirm.setDisable(true);
-      field.textProperty().addListener((observable, oldValue, value) -> {
-        String url = value == null ? "" : value.strip();
-        boolean valid = GitService.isValidRemoteUrl(url);
-        confirm.setDisable(!valid);
-        hint.setVisible(!url.isEmpty() && !valid);
-        hint.setManaged(!url.isEmpty() && !valid);
-      });
-      field.setOnAction(event -> {
-        if (!confirm.isDisabled()) {
-          confirm.fire();
-        }
-      });
-      confirm.setOnAction(event -> {
-        String url = field.getText() == null ? "" : field.getText().strip();
-        if (!GitService.isValidRemoteUrl(url)) {
-          return;
-        }
-        dialog.hide();
-        performPublishBranch(root, "origin", url, branch);
-      });
-      javafx.application.Platform.runLater(field::requestFocus);
-    } else {
-      String first = remotes.get(0);
-      if (remotes.size() == 1) {
-        confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
-        confirm.setOnAction(event -> {
-          dialog.hide();
-          performPublishBranch(root, first, "", branch);
-        });
-      } else {
-        Label label = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_REMOTE_LABEL));
-        label.getStyleClass().add("fx-branch-note");
-        com.fableui.ui.components.FSelect<String> select =
-            new com.fableui.ui.components.FSelect<>();
-        select.setItems(remotes);
-        select.select(first);
-        select.setMaxWidth(Double.MAX_VALUE);
-        dialog.setContent(new VBox(6, label, select));
-        confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
-        confirm.setOnAction(event -> {
-          String chosen = select.selected() == null ? first : select.selected();
-          dialog.hide();
-          performPublishBranch(root, chosen, "", branch);
-        });
-      }
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_CREDENTIAL_NOTE));
+      note.getStyleClass().add("fx-branch-note");
+      note.setWrapText(true);
+      note.setAlignment(Pos.TOP_LEFT);
+      note.setGraphic(icon(LucideIcon.Glyph.LOCK, "fx-branch-compare-icon"));
+      node.getChildren().addAll(userLabel, username, passwordLabel, password, hint, note);
+      setShown(false);
     }
-    dialog.addAction(cancel);
-    dialog.addAction(confirm);
-    dialog.show(host.overlay());
+
+    /** 用户名（去首尾空白）。 */
+    String usernameValue() {
+      return username.getText() == null ? "" : username.getText().strip();
+    }
+
+    /** 密码 / 令牌（原样保留，不去空白）。 */
+    String passwordValue() {
+      return password.getText() == null ? "" : password.getText();
+    }
+
+    /** 两格都空（留空表示用本机已存凭据）。 */
+    boolean empty() {
+      return usernameValue().isEmpty() && passwordValue().isEmpty();
+    }
+
+    /** 只填了一边，或值里有不能写入凭据助手的字符。 */
+    boolean incomplete() {
+      if (empty()) {
+        return false;
+      }
+      return !GitService.isValidCredentialUsername(usernameValue())
+          || !GitService.isValidCredentialPassword(passwordValue());
+    }
+
+    /** 整块显隐。 */
+    void setShown(boolean shown) {
+      node.setVisible(shown);
+      node.setManaged(shown);
+    }
+
+    /** 提示行显隐。 */
+    void showIncomplete(boolean shown) {
+      hint.setVisible(shown);
+      hint.setManaged(shown);
+    }
   }
 
   /**
-   * 后台执行发布：可选先加远端，再以 {@code push -u} 推送当前分支并绑定 upstream。
+   * 后台执行发布：填了账密就先交给 Git 凭据助手存盘（{@code git credential approve}），
+   * 再可选加远端，最后以 {@code push -u} 推送当前分支并绑定 upstream。
    *
-   * @param root   仓库根
-   * @param remote 远端名
-   * @param url    远端地址；空表示远端已存在
-   * @param branch 当前分支
+   * @param root     仓库根
+   * @param remote   远端名
+   * @param url      远端地址；空表示远端已存在
+   * @param branch   当前分支
+   * @param username 用户名；空表示未填凭据（用本机已存凭据）
+   * @param password 密码或私人令牌
    */
-  private void performPublishBranch(Path root, String remote, String url, String branch) {
+  private void performPublishBranch(Path root, String remote, String url, String branch,
+                                    String username, String password) {
+    boolean hasCredential = username != null && !username.isEmpty();
     gitSyncRunning = true;
     host.panel().setBusy(true);
     host.setToolsDisabled(true);
@@ -1276,20 +1425,39 @@ final class WorkbenchGitActions {
     host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
         I18nKeys.UI_STATUS_TASK_PUSHING);
     host.workspaceExecutor().execute(() -> {
-      GitService.SyncResult result = host.workspaceService().publishBranch(root, remote, url, branch);
+      String pushUrl = url == null || url.isBlank()
+          ? host.workspaceService().remoteUrl(root, remote) : url;
+      String storeFailure = "";
+      GitService.SyncResult result = null;
+      if (hasCredential) {
+        GitService.SwitchResult stored = host.workspaceService().storeCredential(
+            root, pushUrl, username, password);
+        if (!stored.ok()) {
+          storeFailure = branchErrorText(stored);
+        }
+      }
+      if (storeFailure.isEmpty()) {
+        result = host.workspaceService().publishBranch(root, remote, url, branch);
+        if (!result.ok() && hasCredential && GitService.isAuthFailure(result.message())) {
+          // 刚存进去的账密被拒：让助手删掉，别让错误密码留在凭据管理器里拦住下一次。
+          host.workspaceService().rejectCredential(root, pushUrl, username, password);
+        }
+      }
+      String failureBeforePush = storeFailure;
+      GitService.SyncResult outcome = result;
       Platform.runLater(() -> {
         gitSyncRunning = false;
         host.panel().setBusy(false);
         host.setToolsDisabled(false);
-        if (result.ok()) {
+        if (!failureBeforePush.isEmpty()) {
+          host.panel().showSyncError(failureBeforePush);
+          host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              failureBeforePush);
+        } else if (outcome.ok()) {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               I18n.get(I18nKeys.UI_GIT_PUBLISH_OK, branch, remote));
         } else {
-          String detail = LogRedactor.redact(result.message());
-          String reason = detail.isBlank() ? "git"
-              : detail.substring(0, Math.min(300, detail.length()));
-          String summary = I18n.get(I18nKeys.UI_GIT_SYNC_FAILED,
-              I18n.get(I18nKeys.UI_GIT_PUSH), reason);
+          String summary = syncFailureText(I18n.get(I18nKeys.UI_GIT_PUSH), outcome.message());
           host.panel().showSyncError(summary);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
         }

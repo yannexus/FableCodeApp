@@ -618,6 +618,8 @@ Agent 提问不是权限审批：它要求用户为若干字段作答，Agent �
 
 **分支操作结果走 notice（2026-12-16）**：分支操作（切换 / 检出远程 / 新建 / 删除本地 / 删除远程 / 重命名 / 合并 / 被运行中的任务拦住）的结果一律用右上角 notice 反馈（标题 `Git`），不再只写在分支浮层底部——点选动作后浮层会自动收起，写在浮层里的字用户关掉就看不见。成功：`Switched to <branch>`、`Created and switched to <branch>`、`Deleted branch <name>`、`Renamed <from> to <to>`、`Merged <source> into <target>`（SUCCESS）；被任务拦住：`Stop the current task before switching branches.` / `…before creating a branch.`（WARNING）；失败（ERROR）：可翻译的一句原因 + 脱敏后的 Git 原文（最多 500 字符，notice 正文三行截断、悬停看全文）。分支切换 / 失败同时仍在会话里插入一条系统提示（§8.3），与 notice 并存。分支条不再挂 danger 态与错误 tooltip。
 
+**账号密码（2026-12-16）**：只有当目标远端是 `http://` / `https://` 地址时，发布对话框才多出凭据区：`Username`（`FTextField`）+ `Password or token`（`FPasswordField`，圆点遮蔽）两格及一行带锁图标的说明——留空表示用本机已存凭据；填了就由 Git 的凭据助手存盘（与命令行登录同一套机制：`manager` 进 Windows 凭据管理器，`store` 进 `~/.git-credentials`）。只填一边，或值里有换行等控制字符，就显示提示并禁用确认按钮；SSH 地址（如 `git@gitee.com:you/repo.git`）整块不出现——那用密钥。选了已有远端时按该远端的 URL 决定显隐。推送成功后仓库 `.git/config` 里的远端与 upstream 照旧；凭据保存失败会中止推送并报错；推送被认证拒绝时会把刚存的凭据删掉。任意 fetch / pull / push 因认证 / 权限被拒（没存账密、密码或令牌不对、公钥无权限）时，错误摘要最前面会多一行 `Authentication failed. Check your Git username and password (or token), or use an SSH key.`
+
 ### 8.3 切换顺序
 
 选同一分支直接关闭；运行中阻止切换并提示先停止；有未提交更改则显示目标分支和风险确认，默认 Cancel，不自动 stash/commit。确认后服务层重新检查条件，单请求执行、禁重复点击。失败保持原分支和错误摘要；成功刷新树/Git，插入应用系统提示，不向 Agent 发送该提示、不重建会话、不自动重载未来的编辑标签。

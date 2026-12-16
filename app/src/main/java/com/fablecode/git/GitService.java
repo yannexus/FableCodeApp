@@ -1,6 +1,7 @@
 package com.fablecode.git;
 
 import java.io.IOException;
+import java.net.URI;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
@@ -9,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1472,6 +1474,265 @@ public final class GitService {
             }
         }
         return pushWithUpstream(directory, remote, branch);
+    }
+
+    /**
+     * 远端 URL 的凭据目标：只有 http / https 远端需要账号密码（SSH 用密钥，本地路径不需要）。
+     *
+     * @param protocol 协议（小写）
+     * @param host     主机名（小写，不含端口）
+     * @param port     端口；默认端口时为空串
+     */
+    public record CredentialTarget(String protocol, String host, String port) {
+
+        /** 规范化：空值兜底空串。 */
+        public CredentialTarget {
+            protocol = protocol == null ? "" : protocol;
+            host = host == null ? "" : host;
+            port = port == null ? "" : port;
+        }
+    }
+
+    /**
+     * 从远端 URL 提取凭据目标（协议 + 主机 [+ 端口]）。
+     *
+     * @param url 远端地址
+     * @return 凭据目标；非 http / https（SSH、本地路径）或解析失败时为 {@code null}
+     */
+    public static CredentialTarget credentialTarget(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(url.strip());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null || host.isBlank()) {
+                return null;
+            }
+            String lower = scheme.toLowerCase(Locale.ROOT);
+            if (!"http".equals(lower) && !"https".equals(lower)) {
+                return null;
+            }
+            int port = uri.getPort();
+            return new CredentialTarget(lower, host.toLowerCase(Locale.ROOT),
+                    port > 0 ? Integer.toString(port) : "");
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 凭据用户名是否合法：去空白后非空，且不含控制字符（换行会往 {@code git credential} 协议里注入字段）。
+     *
+     * @param username 用户名
+     * @return true 表示可以写入凭据助手
+     */
+    public static boolean isValidCredentialUsername(String username) {
+        if (username == null) {
+            return false;
+        }
+        String value = username.strip();
+        return !value.isEmpty() && isCredentialSafe(value);
+    }
+
+    /**
+     * 凭据密码 / 令牌是否合法：非空，且不含控制字符（空格与各种符号原样保留）。
+     *
+     * @param password 密码或私人令牌
+     * @return true 表示可以写入凭据助手
+     */
+    public static boolean isValidCredentialPassword(String password) {
+        return password != null && !password.isEmpty() && isCredentialSafe(password);
+    }
+
+    /** 凭据协议按行解析：值里不能有换行 / NUL 等控制字符。 */
+    private static boolean isCredentialSafe(String value) {
+        for (int index = 0; index < value.length(); index++) {
+            char ch = value.charAt(index);
+            if (ch < 0x20 || ch == 0x7f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 把 HTTPS 远端凭据交给 Git 自己的凭据助手保存，等价于在命令行完成一次登录并记住密码。
+     *
+     * <p>走 {@code git credential approve}：落点完全由 {@code credential.helper} 决定——
+     * {@code manager}（Git for Windows 默认）写进 Windows 凭据管理器，{@code store} 写进
+     * {@code ~/.git-credentials}。本机一个助手都没配时，只给当前仓库配 {@code store}
+     * （等同原生 {@code git config credential.helper store}），让密码落盘且之后的普通 push 也能用。</p>
+     *
+     * @param directory 工作目录（仓库根）
+     * @param url       远端 URL（必须是 http / https）
+     * @param username  用户名
+     * @param password  密码或私人令牌
+     * @return 结果；失败时 message 为 Git 原文或空
+     */
+    public synchronized SwitchResult storeCredential(Path directory, String url,
+                                                    String username, String password) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return failure(I18nKeys.UI_GIT_CREDENTIAL_FAILED);
+        }
+        CredentialTarget target = credentialTarget(url);
+        if (target == null) {
+            return failure(I18nKeys.UI_GIT_CREDENTIAL_UNSUPPORTED);
+        }
+        String user = username == null ? "" : username.strip();
+        if (!isValidCredentialUsername(user) || !isValidCredentialPassword(password)) {
+            return failure(I18nKeys.UI_GIT_CREDENTIAL_INVALID);
+        }
+        if (!hasCredentialHelper(directory)) {
+            // 本机没有任何凭据助手：像原生 `git config credential.helper store` 一样只给当前仓库启用明文落盘。
+            SwitchResult configured = runGit(directory, I18nKeys.UI_GIT_CREDENTIAL_FAILED,
+                    I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS,
+                    "config", "--local", "credential.helper", "store");
+            if (!configured.ok()) {
+                return configured;
+            }
+            AppLog.info(LogChannel.GIT, "credential_helper_enabled helper=store");
+        }
+        SwitchResult stored = credentialCommand(directory, "approve", target, user, password);
+        AppLog.info(LogChannel.GIT, "credential_store host={0} ok={1}",
+                target.host(), stored.ok());
+        return stored;
+    }
+
+    /**
+     * 用刚保存的账密推送失败（认证被拒）后，把凭据交给助手删掉，避免错误密码留在凭据管理器里。
+     *
+     * @param directory 工作目录
+     * @param url       远端 URL
+     * @param username  用户名
+     * @param password  密码或私人令牌
+     */
+    public synchronized void rejectCredential(Path directory, String url, String username,
+                                              String password) {
+        CredentialTarget target = credentialTarget(url);
+        if (directory == null || !Files.isDirectory(directory) || target == null
+                || !isValidCredentialUsername(username)) {
+            return;
+        }
+        SwitchResult erasure = credentialCommand(directory, "reject", target,
+                username.strip(), password == null ? "" : password);
+        AppLog.info(LogChannel.GIT, "credential_reject host={0} ok={1}",
+                target.host(), erasure.ok());
+    }
+
+    /** 本机有没有配置任何凭据助手（{@code git config --get-all credential.helper} 非空）。 */
+    private static boolean hasCredentialHelper(Path directory) {
+        CommandResult helpers = readCommand(directory, "git", "config", "--get-all",
+                "credential.helper");
+        return helpers.error() == null && !helpers.output().isBlank();
+    }
+
+    /**
+     * 执行 {@code git credential approve|reject}：通过 stdin 按 git-credential 协议喂字段，
+     * 不经过命令行参数（密码不会出现在进程列表里）。
+     */
+    private static SwitchResult credentialCommand(Path directory, String action,
+                                                   CredentialTarget target, String username,
+                                                   String password) {
+        List<String> lines = new ArrayList<>();
+        lines.add("protocol=" + target.protocol());
+        lines.add("host=" + target.host());
+        if (!target.port().isEmpty()) {
+            lines.add("port=" + target.port());
+        }
+        lines.add("username=" + username);
+        lines.add("password=" + password);
+        lines.add("");
+        byte[] input = (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8);
+        ProcessBuilder builder = new ProcessBuilder("git", "credential", action);
+        builder.directory(directory.toFile());
+        builder.redirectErrorStream(true);
+        builder.environment().put("GIT_TERMINAL_PROMPT", "0");
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException e) {
+            return new SwitchResult(false, String.valueOf(e.getMessage()),
+                    I18nKeys.UI_GIT_CREDENTIAL_FAILED);
+        }
+        try (var stdin = process.getOutputStream()) {
+            stdin.write(input);
+            stdin.flush();
+        } catch (IOException ignored) {
+            // 进程提前退出时写管道会失败；结果以退出码与输出为准。
+        }
+        StringBuffer output = new StringBuffer();
+        Thread reader = Thread.ofVirtual().start(() -> {
+            try (var stream = process.inputReader(StandardCharsets.UTF_8)) {
+                char[] buffer = new char[1024];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    int remaining = Math.max(0, 4096 - output.length());
+                    output.append(buffer, 0, Math.min(count, remaining));
+                }
+            } catch (IOException ignored) {
+                // 超时销毁进程会关闭流；结果由调用线程报告。
+            }
+        });
+        try {
+            if (!process.waitFor(SWITCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                reader.join(1000);
+                return new SwitchResult(false, "git credential timed out",
+                        I18nKeys.UI_GIT_CREDENTIAL_FAILED);
+            }
+            reader.join(1000);
+            String message = output.toString().strip();
+            boolean ok = process.exitValue() == 0;
+            return new SwitchResult(ok, message, ok ? "" : I18nKeys.UI_GIT_CREDENTIAL_FAILED);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            return new SwitchResult(false, "git credential interrupted",
+                    I18nKeys.UI_GIT_CREDENTIAL_FAILED);
+        }
+    }
+
+    /**
+     * 读取某个远端的 URL（{@code git remote get-url <name>}）。
+     *
+     * @param directory 工作目录
+     * @param remote    远端名
+     * @return URL；远端不存在或读取失败时为空串
+     */
+    public String remoteUrl(Path directory, String remote) {
+        if (directory == null || !isValidRemoteName(remote)) {
+            return "";
+        }
+        CommandResult result = readCommand(directory, "git", "remote", "get-url", remote);
+        return result.error() == null ? result.output().strip() : "";
+    }
+
+    /** 凭据 / 权限类失败的特征串（Git 与各托管平台原文，统一按小写比较）。 */
+    private static final List<String> AUTH_FAILURE_MARKERS = List.of(
+            "could not read username", "could not read password", "terminal prompts disabled",
+            "authentication failed", "permission denied (publickey)", "invalid username or password",
+            "http basic: access denied", "returned error: 401", "returned error: 403",
+            "repository not found", "you may not have permission", "authentication required");
+
+    /**
+     * 是否凭据 / 权限类失败（本机没存账号密码、密码或令牌不对、SSH 公钥没权限）。
+     *
+     * @param message Git 原文输出
+     * @return true 表示属于认证类失败，界面应给针对性提示而不是只甩原文
+     */
+    public static boolean isAuthFailure(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        for (String marker : AUTH_FAILURE_MARKERS) {
+            if (lower.contains(marker)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

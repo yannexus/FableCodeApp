@@ -50,7 +50,7 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-16 全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
+- 测试：2026-12-16 全量 `mvn -o -pl app -am test`（工作区，含 §2.84）：**fableui 126 + app 857（合计 983 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
   fableui 126 未改动（未重跑）。此前全量（含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
   其中 4 项剪贴板测试报错（本会话系统剪贴板时而不可用，与代码无关，见 §2.80）。此前全量（含 §2.79 合并预演）：**fableui 126 + app 832（合计 958 项）**，
   同样 4 项剪贴板报错。此前全量（工作区，含 §2.78）：**fableui 126 + app 824
@@ -106,6 +106,44 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.84 发布对话框填账号密码：经 Git 凭据助手落盘 + 认证失败提示（2026-12-16）
+
+- **需求**：https 远端、本地没存账号密码时，后台 push 带 `GIT_TERMINAL_PROMPT=0` 没地方输密码。
+  按方案 4 做：发布对话框提供「用户名 / 密码或令牌」，密码像命令行登录一样交给 Git 自己的凭据助手落盘。
+- **服务层**（`GitService`，`WorkspaceService` 同名委派）：
+  - `credentialTarget(url)`：只认 http / https，返回 protocol + host（+ 非默认 port）；SSH、本地路径返回 null。
+  - `isValidCredentialUsername`（去空白后非空、无控制字符）/ `isValidCredentialPassword`
+    （非空、无控制字符，空格与符号原样保留）。
+  - `storeCredential(dir, url, user, password)`：走 `git credential approve`，按 git-credential 协议
+    从 **stdin** 喂 `protocol / host / [port] / username / password`（不走 argv，密码不进进程列表）。
+    落点由已配的 `credential.helper` 决定：本机系统级 `manager`（Git Credential Manager）→ Windows
+    凭据管理器；`store` → `~/.git-credentials`。一个助手都没配时只给当前仓库
+    `git config --local credential.helper store` 再存（等同原生开 store 明文落盘，之后的普通 push 也取得到）。
+  - `rejectCredential(dir, url, user, password)`：`git credential reject`；推送若被认证拒绝，
+    把刚存进去的错凭据删掉，免得错误密码赖在凭据管理器里。
+  - `remoteUrl(dir, remote)`：`git remote get-url`——已有远端的发布框靠它判断该远端是不是 http(s)。
+  - `isAuthFailure(message)`：识别 `could not read Username/Password`、`terminal prompts disabled`、
+    `Authentication failed`、`Permission denied (publickey)`、`HTTP Basic: Access denied`、
+    `returned error: 401/403`、`repository not found` 等。
+- **界面**（`WorkbenchGitActions`）：
+  - 发布对话框在目标 URL 是 http / https 时才显示凭据区：`FTextField` 用户名 + 新组件 `FPasswordField`
+    密码 / 令牌（圆点遮蔽，`LOCK` 图标说明行：留空 = 用本机已存凭据；填了 = 由 Git 凭据助手存盘）。
+    只填一边或含换行 → 提示行 + 禁用确认按钮；SSH 地址整块隐藏；选已有远端时按该远端 `remoteUrl` 切换显隐。
+    密码框回车等同确认（非禁用时）。
+  - `performPublishBranch` 在后台先 `storeCredential`（失败即中止并报错），再 `publishBranch`；
+    push 失败且属于认证类 → `rejectCredential` 清掉刚存的。
+  - 统一失败摘要 `syncFailureText`：认证类失败在摘要最前面加一行 `UI_GIT_AUTH_FAILED`
+    （"Authentication failed. Check your Git username and password (or token), or use an SSH key."），
+    普通 fetch / pull / merge / commit / push 与发布共用。
+- **组件**：fableui 新增 `FPasswordField`（继承 `PasswordField`，挂 `.f-text-field` 样式、高 30、
+  装 `FTextInputMenu`），与 `FTextField` 同外观。
+- **文案**：`I18nKeys` 新增 10 个键（6 个 `UI_GIT_PUBLISH_CREDENTIAL_*`、3 个 `UI_GIT_CREDENTIAL_*`、
+  `UI_GIT_AUTH_FAILED`），两套 properties 同步（`Git''s` 双写单引号）。
+- **测试**：新增 `GitCredentialTest` 6 项：`credentialTarget` 只认 http / https；用户名 / 密码校验；
+  认证失败识别；经真实 `git credential approve / reject` 落盘与清除（测试仓库先写空 `credential.helper`
+  重置系统级 `manager`，只挂 `store --file=<临时文件>`，凭据不进 Windows 凭据管理器；
+  `--get-all` 不显示空值重置项，所以直接断言 `.git/config` 文本）；非 http / 非法字符拒绝；`remoteUrl` 读取。
 
 ### 2.83 无上游时待推送计数不再恒为 0 + 分支操作提示改走 notice（2026-12-16）
 

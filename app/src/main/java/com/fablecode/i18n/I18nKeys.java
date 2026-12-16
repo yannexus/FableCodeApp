@@ -1404,6 +1404,31 @@ public final class I18nKeys {
     public static final String UI_GIT_PUBLISH_URL_INVALID = "ui.git.publish.url_invalid";
     /** 推送无 upstream：成功（{0}＝分支，{1}＝远端）。 */
     public static final String UI_GIT_PUBLISH_OK = "ui.git.publish.ok";
+    /** 发布对话框：凭据区用户名标签。 */
+    public static final String UI_GIT_PUBLISH_CREDENTIAL_USER_LABEL =
+        "ui.git.publish.credential_user_label";
+    /** 发布对话框：凭据区用户名占位。 */
+    public static final String UI_GIT_PUBLISH_CREDENTIAL_USER_PROMPT =
+        "ui.git.publish.credential_user_prompt";
+    /** 发布对话框：凭据区密码 / 令牌标签。 */
+    public static final String UI_GIT_PUBLISH_CREDENTIAL_PASSWORD_LABEL =
+        "ui.git.publish.credential_password_label";
+    /** 发布对话框：凭据区密码 / 令牌占位。 */
+    public static final String UI_GIT_PUBLISH_CREDENTIAL_PASSWORD_PROMPT =
+        "ui.git.publish.credential_password_prompt";
+    /** 发布对话框：凭据区说明（留空含义 + 存盘方式）。 */
+    public static final String UI_GIT_PUBLISH_CREDENTIAL_NOTE = "ui.git.publish.credential_note";
+    /** 发布对话框：用户名与密码只填了一边。 */
+    public static final String UI_GIT_PUBLISH_CREDENTIAL_INCOMPLETE =
+        "ui.git.publish.credential_incomplete";
+    /** 凭据：非 http(s) 远端不能保存凭据。 */
+    public static final String UI_GIT_CREDENTIAL_UNSUPPORTED = "ui.git.credential.unsupported";
+    /** 凭据：用户名或密码含不能写入的字符。 */
+    public static final String UI_GIT_CREDENTIAL_INVALID = "ui.git.credential.invalid";
+    /** 凭据：保存失败。 */
+    public static final String UI_GIT_CREDENTIAL_FAILED = "ui.git.credential.failed";
+    /** Git 操作失败：认证或权限被拒。 */
+    public static final String UI_GIT_AUTH_FAILED = "ui.git.auth_failed";
     /** 远端名不合法。 */
     public static final String UI_GIT_REMOTE_INVALID = "ui.git.remote.invalid";
     /** 远端 URL 不合法。 */

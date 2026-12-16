@@ -221,6 +221,43 @@ public final class WorkspaceService {
     }
 
     /**
+     * 把 HTTPS 远端凭据交给 Git 凭据助手保存（git credential approve）。
+     *
+     * @param root     项目根目录
+     * @param url      远端 URL
+     * @param username 用户名
+     * @param password 密码或私人令牌
+     * @return 结果
+     */
+    public GitService.SwitchResult storeCredential(Path root, String url, String username,
+                                                   String password) {
+        return gitService.storeCredential(root, url, username, password);
+    }
+
+    /**
+     * 认证失败后清掉刚保存的凭据（git credential reject）。
+     *
+     * @param root     项目根目录
+     * @param url      远端 URL
+     * @param username 用户名
+     * @param password 密码或私人令牌
+     */
+    public void rejectCredential(Path root, String url, String username, String password) {
+        gitService.rejectCredential(root, url, username, password);
+    }
+
+    /**
+     * 读取某个远端的 URL。
+     *
+     * @param root   项目根目录
+     * @param remote 远端名
+     * @return URL；读不到时为空串
+     */
+    public String remoteUrl(Path root, String remote) {
+        return gitService.remoteUrl(root, remote);
+    }
+
+    /**
      * 是否配了提交身份（{@code user.name} / {@code user.email}）。
      *
      * @param root 项目根目录
