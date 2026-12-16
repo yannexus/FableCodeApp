@@ -52,7 +52,7 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
-- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）位于工作区待提交。
+- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）位于工作区待提交。
   2026-12-15 的分支浮层全套（§2.75–§2.80）、工具行详情与拖选（§2.74）、会话索引（§2.73）、行节点池化与提交图拖宽度（§2.71 / §2.72）、DirectWrite 补证（§2.70）、会话整理与代读与代码块着色（§2.69）均已提交并 push。
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
@@ -113,6 +113,19 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.90 2026-12-16 package-portable.ps1 在 Windows PowerShell 5.1 下 `java -version` 报 NativeCommandError
+
+- **现象**：文件树右键 Run 运行 `scripts/package-portable.ps1`，在 Windows PowerShell 5.1 下第 58 行 `java -version 2>&1` 被 `$ErrorActionPreference = 'Stop'` 当成终止错误（`NativeCommandError` / `RemoteException`），打包刚开始就中断。
+- **原因**：`java -version` 把版本写到 stderr；PS 5.1 下 `2>&1` 会把原生 stderr 包装成 ErrorRecord，遇 Stop 直接终止。
+- **修复**：不再调用 `java -version`，改为读取 JDK 根目录 `release` 文件的 `JAVA_VERSION=` 行做 25 版本校验；JDK 版本不符或文件缺失时给出清晰报错。已在 Windows PowerShell 5.1 下验证语法解析和版本判断通过。
+- **清理 dist 失败加固（同轮后续）**：结束进程改为按「进程名 + 可执行路径位于 `dist\` 下」一起识别（jpackage 启动器会拉起同路径子进程），循环重查并最多等 10 秒，杀进程后额外等 500ms 让文件句柄释放；删 `dist` 的重试从 3×700ms 提到 12×500ms，不再静默吞掉错误，失败时带上最近一次删除异常（能指出具体被占用的 jar）和占用排查提示。
+
+### §2.89 2026-12-16 Jump to latest 运行态边框转圈
+
+- **效果**：会话运行中（非 READY / FAILED，与现有活动扫光同源）且 Jump to latest 按钮可见时，按钮描边上叠加一段强调色圆弧（`-fx-fableui-accent-text`，96°、1.5px 圆头描边），绕按钮圆心匀速旋转（1100ms / 圈，线性、无限循环）；运行结束、按钮隐藏、视图不可见或离开场景时停止并回正，不残留在空闲态。
+- **实现**：`ConversationView` 新增 `Arc` + 固定 36×36 装饰容器，叠在按钮之上、与按钮同定位（右下角，右 16 / 下 14），`mouseTransparent=true`，不改变 36×36 命中区；**几何修正**：不要旋转节点（`Arc` 的 layoutBounds 只包住部分弧段，交给 StackPane 居中会被按弧段包围盒偏移，导致圆周转圈走偏心轨迹），改为 `jumpSpinnerArc.setManaged(false)` 保持圆心固定在 (18,18)，用 `Timeline` 线性推进 `startAngle` 90° → -270°（1100ms/圈、无限循环）沿圆周转动；`updateJumpSpinner()` 统一按「`activityAnimated && jumpLatest.isVisible() && 在场景且可见`」启停动画，停止时将 `startAngle` 归位 90°；在 `updateActivityAnimation()`、`setJumpVisible()` 接线；CSS 新增 `.fx-jump-latest-spinner-arc`。
+- **测试**：新增 `JumpLatestSpinnerTest`（上滚出现按钮后空闲无圆弧 → 运行出现并旋转且与按钮完全重合/鼠标穿透 → 圆弧圆心与按钮圆心重合且不被父容器重定位 → 停止运行收起停表 → 运行中 `scrollToLatest()` 隐藏按钮后同步停止）；定向 `JumpLatestSpinnerTest` 1 + `ConversationJumpButtonTest` 1 + `JumpLatestHitAreaTest` 2 + `ConversationActivityTest` 22 共 26 项全绿；几何修正后三项 4 项全绿。
 
 ### §2.88 2026-12-16 会话主对话滚动条消失修复（虚拟滚动宽度锁死）
 

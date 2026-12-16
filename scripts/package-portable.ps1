@@ -55,30 +55,65 @@ $Dist = Join-Path $RepoRoot 'dist'
 $Modules = 'java.base,java.desktop,java.logging,java.prefs,java.sql,java.xml,jdk.jfr,jdk.unsupported'
 
 if (-not (Test-Path $Jpackage)) { throw "找不到 jpackage：$Jpackage（设置 JAVA_HOME 或安装 JDK 25）" }
-$JdkVersion = (& (Join-Path $Jdk 'bin\java.exe') -version 2>&1 | Select-Object -First 1)
-if ($JdkVersion -notmatch '25') { throw "打包 JDK 必须是 25，当前：$JdkVersion" }
+# 优先读 JDK release 文件判断版本：java -version 会把版本写到 stderr，
+# 在 Windows PowerShell 5.1 + ErrorActionPreference=Stop 下经 2>&1 会被当成终止错误。
+$JdkRelease = Join-Path $Jdk 'release'
+$JdkVersion = if (Test-Path $JdkRelease) {
+  Get-Content $JdkRelease | Where-Object { $_ -match '^JAVA_VERSION=' } | Select-Object -First 1
+}
+if (-not $JdkVersion -or $JdkVersion -notmatch '^JAVA_VERSION="?25(\.|")') {
+  throw "打包 JDK 必须是 25，当前：$JdkVersion（$Jdk）"
+}
+
+# 找出占用 dist 的应用进程：不能只按进程名查，jpackage 启动器会拉起同路径子进程，
+# 也按可执行文件路径兜底，避免进程改名或残留子进程继续锁住 jar。
+function Get-RunningAppProcesses {
+  $distPrefix = $Dist.TrimEnd('\') + '\'
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.Name -ieq "$Name.exe" -or
+      ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($distPrefix, [System.StringComparison]::OrdinalIgnoreCase))
+  }
+}
 
 # 打包前先结束正在运行的 FableCode.exe：否则旧进程占用 dist / 运行时文件，清理旧目录会失败。
 Show-PackStep "结束正在运行的 $Name.exe 进程"
-$running = Get-Process -Name $Name -ErrorAction SilentlyContinue
-if ($running) {
-  $running | Stop-Process -Force -ErrorAction SilentlyContinue
-  $deadline = (Get-Date).AddSeconds(5)
-  while ((Get-Process -Name $Name -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
-    Start-Sleep -Milliseconds 200
+$killedAny = $false
+$killDeadline = (Get-Date).AddSeconds(10)
+while ($true) {
+  $running = @(Get-RunningAppProcesses)
+  if ($running.Count -eq 0) { break }
+  $killedAny = $true
+  foreach ($proc in $running) {
+    try { Stop-Process -Id $proc.ProcessId -Force -ErrorAction Stop } catch { }
   }
-  if (Get-Process -Name $Name -ErrorAction SilentlyContinue) {
-    throw "无法结束正在运行的 $Name.exe 进程，请手动退出后重试"
+  if ((Get-Date) -ge $killDeadline) {
+    $left = @(Get-RunningAppProcesses)
+    if ($left.Count -gt 0) {
+      $ids = ($left | ForEach-Object { $_.ProcessId }) -join ', '
+      throw "无法结束正在运行的 $Name.exe 进程（PID: $ids），请手动退出后重试"
+    }
+    break
   }
+  Start-Sleep -Milliseconds 250
 }
+# 进程刚退出时文件句柄可能延迟释放，给系统一点收尾时间。
+if ($killedAny) { Start-Sleep -Milliseconds 500 }
 
 # 每次打包前都删除旧 dist：app-image 不能覆盖已存在目录，残留文件也会污染本轮产物。
 Show-PackStep '清理旧 dist 目录'
-for ($attempt = 0; $attempt -lt 3 -and (Test-Path $Dist); $attempt++) {
-  Remove-Item $Dist -Recurse -Force -ErrorAction SilentlyContinue
-  if (Test-Path $Dist) { Start-Sleep -Milliseconds 700 }
+$removeError = $null
+for ($attempt = 1; $attempt -le 12 -and (Test-Path $Dist); $attempt++) {
+  try {
+    Remove-Item -LiteralPath $Dist -Recurse -Force -ErrorAction Stop
+  } catch {
+    $removeError = $_.Exception.Message
+  }
+  if (Test-Path $Dist) { Start-Sleep -Milliseconds 500 }
 }
-if (Test-Path $Dist) { throw "无法清理旧的 dist 目录：$Dist（可能有进程占用）" }
+if (Test-Path $Dist) {
+  $detail = if ($removeError) { "最近错误：$removeError" } else { '目录仍存在' }
+  throw "无法清理旧的 dist 目录：$Dist（可能有程序、资源管理器预览或杀毒软件占用；$detail）。请关闭占用后重试"
+}
 if ($Clean) {
   Show-PackStep '清理中间产物（target\package、target\runtime）'
   Remove-Item (Join-Path $RepoRoot 'target\package') -Recurse -Force -ErrorAction SilentlyContinue

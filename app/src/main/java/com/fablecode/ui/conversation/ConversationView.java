@@ -20,7 +20,12 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.event.EventHandler;
 import javafx.geometry.BoundingBox;
@@ -41,7 +46,10 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Arc;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.util.Duration;
 
 /**
  * 会话正文：可滚动的消息列 + 空态（原型 {@code .chat-scroll} / {@code .thread} / {@code .empty}）。
@@ -351,6 +359,16 @@ public final class ConversationView extends StackPane {
    */
   private final javafx.scene.layout.Region jumpShadow = new javafx.scene.layout.Region();
 
+  /** 运行态边框转圈：旋转的强调色圆弧，叠在按钮描边上，纯装饰、鼠标穿透。 */
+  private final Arc jumpSpinnerArc = new Arc(JUMP_BUTTON_SIZE / 2, JUMP_BUTTON_SIZE / 2,
+      JUMP_BUTTON_SIZE / 2 - 1.2, JUMP_BUTTON_SIZE / 2 - 1.2, 90, 96);
+
+  /** 固定 36×36 的装饰容器：圆弧不参与布局重定位，圆心固定在容器中心。 */
+  private final StackPane jumpSpinner = new StackPane(jumpSpinnerArc);
+
+  /** 边框转圈动画：直接按圆周推进 Arc 的起始角，避免旋转节点带来的包围盒偏心。 */
+  private final Timeline jumpSpinnerSpin = new Timeline();
+
   /** 是否跟随新内容滚到底部。 */
   private boolean following = true;
 
@@ -454,10 +472,32 @@ public final class ConversationView extends StackPane {
     jumpShadow.setMinSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
     jumpShadow.setPrefSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
     jumpShadow.setMaxSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
+    jumpSpinner.getStyleClass().add("fx-jump-latest-spinner");
+    jumpSpinner.setMouseTransparent(true);
+    jumpSpinner.setFocusTraversable(false);
+    jumpSpinner.setMinSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
+    jumpSpinner.setPrefSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
+    jumpSpinner.setMaxSize(JUMP_BUTTON_SIZE, JUMP_BUTTON_SIZE);
+    jumpSpinner.setVisible(false);
+    jumpSpinner.setManaged(false);
+    jumpSpinnerArc.getStyleClass().add("fx-jump-latest-spinner-arc");
+    jumpSpinnerArc.setFill(javafx.scene.paint.Color.TRANSPARENT);
+    jumpSpinnerArc.setStrokeLineCap(StrokeLineCap.ROUND);
+    // Arc 的 layoutBounds 只包住 96° 弧段自身：交给 StackPane 布局会被按弧段包围盒居中，
+    // 把圆心搬离按钮中心；设为 unmanaged 保持坐标原点与圆心 (18,18) 不偏移。
+    jumpSpinnerArc.setManaged(false);
+    jumpSpinnerArc.setLayoutX(0);
+    jumpSpinnerArc.setLayoutY(0);
+    jumpSpinnerSpin.getKeyFrames().setAll(
+        new KeyFrame(Duration.ZERO,
+            new KeyValue(jumpSpinnerArc.startAngleProperty(), 90, Interpolator.LINEAR)),
+        new KeyFrame(Duration.millis(1100),
+            new KeyValue(jumpSpinnerArc.startAngleProperty(), -270, Interpolator.LINEAR)));
+    jumpSpinnerSpin.setCycleCount(Animation.INDEFINITE);
     setJumpVisible(false);
     jumpLatest.setOnAction(event -> scrollToLatest());
 
-    getChildren().addAll(scroll, jumpShadow, jumpLatest);
+    getChildren().addAll(scroll, jumpShadow, jumpLatest, jumpSpinner);
     StackPane.setAlignment(scroll, Pos.CENTER);
     // 图标按钮停在滚动条一侧，避开消息列文字区域。
     StackPane.setAlignment(jumpLatest, Pos.BOTTOM_RIGHT);
@@ -465,6 +505,9 @@ public final class ConversationView extends StackPane {
     // 投影层与按钮同位置、同尺寸，只负责画阴影。
     StackPane.setAlignment(jumpShadow, Pos.BOTTOM_RIGHT);
     StackPane.setMargin(jumpShadow, new javafx.geometry.Insets(0, 16, 14, 0));
+    // 运行态描边转圈叠在按钮上沿边框旋转，鼠标穿透不抢点击。
+    StackPane.setAlignment(jumpSpinner, Pos.BOTTOM_RIGHT);
+    StackPane.setMargin(jumpSpinner, new javafx.geometry.Insets(0, 16, 14, 0));
 
     // 滚轮 / 触控板属于用户输入：记下时间戳与方向，供 vvalue 监听区分「用户滚动」与
     // 「皮肤在布局中按比例修正 vvalue」，也用于识别「皮肤把 vvalue 夹到底部」的假回底。
@@ -607,11 +650,37 @@ public final class ConversationView extends StackPane {
         || activityRow.getParent() == activityOverlay;
     activityShimmer.setActive(activityAnimated && activityRow.isVisible() && mounted
         && activityRow.getScene() != null && isVisible());
+    updateJumpSpinner();
   }
 
   /** 当前活动扫光是否运行（只读，供同包生命周期回归验证）。 */
   boolean isActivityAnimating() {
     return activityShimmer.isRunning();
+  }
+
+  /** 运行态边框转圈是否真正在播放（只读，供同包回归验证）。 */
+  boolean isJumpSpinnerAnimating() {
+    return jumpSpinnerSpin.getStatus() == Animation.Status.RUNNING;
+  }
+
+  /** 按「运行中 + 按钮可见 + 已挂场景」启停边框转圈；停止时回正，避免下次从半圈起转。 */
+  private void updateJumpSpinner() {
+    boolean active = activityAnimated && jumpLatest.isVisible();
+    if (jumpSpinner.isVisible() != active) {
+      jumpSpinner.setVisible(active);
+      jumpSpinner.setManaged(active);
+    }
+    boolean shouldRun = active && jumpSpinner.getScene() != null && isVisible();
+    if (shouldRun) {
+      if (jumpSpinnerSpin.getStatus() != Animation.Status.RUNNING) {
+        jumpSpinnerSpin.play();
+      }
+    } else {
+      if (jumpSpinnerSpin.getStatus() == Animation.Status.RUNNING) {
+        jumpSpinnerSpin.stop();
+      }
+      jumpSpinnerArc.setStartAngle(90);
+    }
   }
 
   /** 追加真实消息，临时活动行始终在最末尾。 */
@@ -919,13 +988,13 @@ public final class ConversationView extends StackPane {
    * @param visible true 表示显示
    */
   private void setJumpVisible(boolean visible) {
-    if (jumpLatest.isVisible() == visible && jumpLatest.isManaged() == visible) {
-      return;
+    if (jumpLatest.isVisible() != visible || jumpLatest.isManaged() != visible) {
+      jumpLatest.setVisible(visible);
+      jumpLatest.setManaged(visible);
+      jumpShadow.setVisible(visible);
+      jumpShadow.setManaged(visible);
     }
-    jumpLatest.setVisible(visible);
-    jumpLatest.setManaged(visible);
-    jumpShadow.setVisible(visible);
-    jumpShadow.setManaged(visible);
+    updateJumpSpinner();
   }
 
   /**

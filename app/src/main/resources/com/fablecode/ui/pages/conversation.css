@@ -115,6 +115,13 @@
     -fx-effect: dropshadow(gaussian, -fx-fableui-card-shadow, 18, 0, 0, 6);
 }
 
+/* 运行态边框转圈：强调色圆弧沿按钮描边旋转，线条只占边框宽度，不撑大按钮命中区。 */
+.fx-jump-latest-spinner-arc {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-accent-text;
+    -fx-stroke-width: 1.5;
+}
+
 .fx-jump-latest:hover {
     -fx-background-color: -fx-fableui-fill-light;
 }
