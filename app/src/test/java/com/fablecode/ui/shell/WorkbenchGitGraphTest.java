@@ -117,6 +117,17 @@ class WorkbenchGitGraphTest {
     assertFalse(Workbench.sameHistory(base,
         new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false, "boom")),
         "错误文案变了要重画");
+
+    // hash 没变但参考变了（push / fetch / 建删分支）：提交图上的远端状态必须能刷新。
+    GitHistory.Commit head = base.commits().get(0);
+    List<GitHistory.Ref> moved = new ArrayList<>(head.refs());
+    moved.add(new GitHistory.Ref("origin/main", GitHistory.RefKind.REMOTE));
+    List<GitHistory.Commit> withRemote = new ArrayList<>(base.commits());
+    withRemote.set(0, new GitHistory.Commit(head.hash(), head.shortHash(), head.parents(),
+        head.author(), head.authorTime(), moved, head.subject()));
+    assertFalse(Workbench.sameHistory(base,
+        new GitHistory.Snapshot(GitHistory.State.OK, withRemote, false, "")),
+        "参考变化要算变过，否则推完远端状态不刷新");
   }
 
   /** 最外层的场景：主题 + 页面样式都挂上，布局收敛后再断言。 */

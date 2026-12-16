@@ -551,8 +551,8 @@ class GitGraphPaneTest {
       Node row = pane.lookup(".fx-graph-row");
       assertNotNull(row);
       List<String> wide = visibleChips(pane);
-      // 最多两个胶囊，第三个折成 +1：宽栏里应是 HEAD、main、+1。
-      assertTrue(wide.containsAll(List.of("HEAD", "main", "+1")), wide.toString());
+      // 上限三个：宽栏里 HEAD、main、origin/main 应同时露出来（远端分支不再被折掉）。
+      assertTrue(wide.containsAll(List.of("HEAD", "main", "origin/main")), wide.toString());
 
       pane.getParent().resize(200, 600);
       settle(pane);
@@ -569,6 +569,54 @@ class GitGraphPaneTest {
       assertSame(row, pane.lookup(".fx-graph-row"), "拖宽回来也不该重建行");
       assertEquals(wide, visibleChips(pane), "宽度回来胶囊应重新展开");
       assertDateInsideViewport(pane);
+    });
+  }
+
+  /** 提交行显示远端状态：不在任何远端跟踪分支上的提交标 Unpushed，已推送的不标。 */
+  @Test
+  void marksUnpushedCommitsInRemoteStatus() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount(288, 600);
+      String h0 = String.format("%040d", 10);
+      String h1 = String.format("%040d", 11);
+      String h2 = String.format("%040d", 12);
+      List<GitHistory.Commit> commits = List.of(
+          new GitHistory.Commit(h2, h2.substring(0, 7), List.of(h1), "author",
+              1_797_223_365L, List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD),
+                  new GitHistory.Ref("main", GitHistory.RefKind.LOCAL)), "local only"),
+          new GitHistory.Commit(h1, h1.substring(0, 7), List.of(h0), "author",
+              1_797_223_364L, List.of(new GitHistory.Ref("origin/main", GitHistory.RefKind.REMOTE)),
+              "pushed"),
+          new GitHistory.Commit(h0, h0.substring(0, 7), List.of(), "author",
+              1_797_223_363L, List.of(), "base"));
+      pane.setHistory(new GitHistory.Snapshot(GitHistory.State.OK, commits, false, ""));
+      settle(pane);
+
+      List<Label> badges = new ArrayList<>();
+      for (Node node : pane.lookupAll(".fx-graph-unpushed")) {
+        if (node instanceof Label label && label.isVisible() && label.isManaged()) {
+          badges.add(label);
+        }
+      }
+      assertEquals(1, badges.size(), "只有最新那条未推送提交应带标记");
+      assertFalse(badges.get(0).getText().isBlank(), "未推送标记应有文案");
+      Node firstRow = pane.lookup(".fx-graph-row");
+      assertNotNull(firstRow);
+      assertFalse(firstRow.lookupAll(".fx-graph-unpushed").isEmpty(), "标记应挂在第一行");
+
+      // 推送后远端引用移到最新提交：标记消失。
+      List<GitHistory.Commit> pushed = new ArrayList<>();
+      pushed.add(new GitHistory.Commit(h2, h2.substring(0, 7), List.of(h1), "author",
+          1_797_223_365L, List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD),
+              new GitHistory.Ref("main", GitHistory.RefKind.LOCAL),
+              new GitHistory.Ref("origin/main", GitHistory.RefKind.REMOTE)), "local only"));
+      pushed.addAll(commits.subList(1, commits.size()));
+      pane.setHistory(new GitHistory.Snapshot(GitHistory.State.OK, pushed, false, ""), true);
+      settle(pane);
+      long visible = pane.lookupAll(".fx-graph-unpushed").stream()
+          .filter(node -> node instanceof Label label && label.isVisible() && label.isManaged())
+          .count();
+      assertEquals(0, visible, "origin/main 移到最新提交后不应再有未推送标记");
     });
   }
 

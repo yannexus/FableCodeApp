@@ -78,6 +78,35 @@ class GitHistoryTest {
         GitHistory.parseRefs("HEAD"));
   }
 
+  /** 带真实分支名单时，名字含斜杠的本地分支不能被当成远端分支。 */
+  @Test
+  void classifiesSlashLocalBranchWithBranchLists() {
+    List<GitHistory.Ref> refs = GitHistory.parseRefs(
+        "HEAD -> feature/login, feature/login, origin/main",
+        java.util.Set.of("feature/login"), java.util.Set.of("origin/main"));
+    assertEquals(List.of(
+        new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD),
+        new GitHistory.Ref("feature/login", GitHistory.RefKind.LOCAL),
+        new GitHistory.Ref("feature/login", GitHistory.RefKind.LOCAL),
+        new GitHistory.Ref("origin/main", GitHistory.RefKind.REMOTE)), refs);
+  }
+
+  /** 远端可达：指向 origin/main 的提交及其祖先算已推送，其余算本地未推送。 */
+  @Test
+  void remoteHashesMarksRemoteReachableCommits() {
+    String h0 = "0".repeat(40);
+    String h1 = "1".repeat(40);
+    String h2 = "2".repeat(40);
+    GitHistory.Commit base = new GitHistory.Commit(h0, "0000000", List.of(), "a", 1, List.of(), "base");
+    GitHistory.Commit pushed = new GitHistory.Commit(h1, "1111111", List.of(h0), "a", 2,
+        List.of(new GitHistory.Ref("origin/main", GitHistory.RefKind.REMOTE)), "pushed");
+    GitHistory.Commit local = new GitHistory.Commit(h2, "2222222", List.of(h1), "a", 3,
+        List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD)), "local");
+    assertEquals(java.util.Set.of(h0, h1), GitHistory.remoteHashes(List.of(local, pushed, base)));
+    assertTrue(GitHistory.remoteHashes(List.of(local, base)).isEmpty());
+    assertTrue(GitHistory.remoteHashes(null).isEmpty());
+  }
+
   /** 字段不足的脏记录整条跳过，不抛异常。 */
   @Test
   void skipsMalformedRecords() {

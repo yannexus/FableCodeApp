@@ -1,8 +1,13 @@
 package com.fablecode.git;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 提交历史：{@code git log} 的结构化结果与解析。
@@ -131,6 +136,23 @@ public final class GitHistory {
    * @return 提交列表；输入为空时为空列表
    */
   public static List<Commit> parse(String raw) {
+    return parse(raw, Set.of(), Set.of());
+  }
+
+  /**
+   * 解析 {@code git log} 输出，并用仓库的真实分支表校正参考分类。
+   *
+   * <p>{@code %D} 给的是短名：名为 {@code feature/login} 的本地分支也带斜杠，单看装饰文本
+   * 会把它误判成远端分支。传入 {@code refs/heads} / {@code refs/remotes} 的名单后按名单判定，
+   * 名单里都没有时才退回「含斜杠即远端」的旧启发式。</p>
+   *
+   * @param raw            命令输出
+   * @param localBranches  本地分支名集合
+   * @param remoteBranches 远端分支名集合（形如 {@code origin/main}）
+   * @return 提交列表；输入为空时为空列表
+   */
+  public static List<Commit> parse(String raw, Set<String> localBranches,
+                                   Set<String> remoteBranches) {
     if (raw == null || raw.isEmpty()) {
       return List.of();
     }
@@ -154,7 +176,8 @@ public final class GitHistory {
         subject.append(FIELD).append(fields[index]);
       }
       commits.add(new Commit(hash, fields[1].strip(), parseParents(fields[2]),
-          fields[3].strip(), parseTime(fields[4]), parseRefs(fields[5]),
+          fields[3].strip(), parseTime(fields[4]),
+          parseRefs(fields[5], localBranches, remoteBranches),
           subject.toString().strip()));
     }
     return commits;
@@ -189,9 +212,19 @@ public final class GitHistory {
    * @return 参考列表（保持 git 给的顺序）
    */
   static List<Ref> parseRefs(String decoration) {
+    return parseRefs(decoration, Set.of(), Set.of());
+  }
+
+  /**
+   * 解析 {@code %D} 参考装饰，带本地 / 远端分支名单用于区分含斜杠的本地分支。
+   */
+  static List<Ref> parseRefs(String decoration, Set<String> localBranches,
+                             Set<String> remoteBranches) {
     if (decoration == null || decoration.isBlank()) {
       return List.of();
     }
+    Set<String> localNames = localBranches == null ? Set.of() : localBranches;
+    Set<String> remoteNames = remoteBranches == null ? Set.of() : remoteBranches;
     List<Ref> refs = new ArrayList<>(2);
     for (String raw : decoration.split(", ")) {
       String part = raw.strip();
@@ -205,6 +238,10 @@ public final class GitHistory {
       } else if (part.startsWith("HEAD -> ")) {
         refs.add(new Ref("HEAD", RefKind.HEAD));
         refs.add(new Ref(part.substring("HEAD -> ".length()).strip(), RefKind.LOCAL));
+      } else if (localNames.contains(part)) {
+        refs.add(new Ref(part, RefKind.LOCAL));
+      } else if (remoteNames.contains(part)) {
+        refs.add(new Ref(part, RefKind.REMOTE));
       } else if (part.contains("/")) {
         refs.add(new Ref(part, RefKind.REMOTE));
       } else {
@@ -212,6 +249,47 @@ public final class GitHistory {
       }
     }
     return refs;
+  }
+
+  /**
+   * 从远端跟踪引用可达的提交 hash 集合（「已推送到某个远端」的提交）。
+   *
+   * <p>先把带 {@link RefKind#REMOTE} 引用的提交当种子，再沿父提交向下扩散——不在集合里的
+   * 提交就是某台机器上还没推到任何远端分支的本地提交。只看传入的提交窗口：窗口外的父提交
+   * 无法在本图里标出，不影响窗口内的判定。</p>
+   *
+   * @param commits 提交（顺序不限）
+   * @return 可达的提交 hash；空输入返回空集合
+   */
+  public static Set<String> remoteHashes(List<Commit> commits) {
+    if (commits == null || commits.isEmpty()) {
+      return Set.of();
+    }
+    Map<String, Commit> byHash = new HashMap<>();
+    for (Commit commit : commits) {
+      byHash.put(commit.hash(), commit);
+    }
+    Set<String> reachable = new HashSet<>();
+    ArrayDeque<String> queue = new ArrayDeque<>();
+    for (Commit commit : commits) {
+      boolean remoteTip = commit.refs().stream()
+          .anyMatch(ref -> ref.kind() == RefKind.REMOTE);
+      if (remoteTip && reachable.add(commit.hash())) {
+        queue.add(commit.hash());
+      }
+    }
+    while (!queue.isEmpty()) {
+      Commit current = byHash.get(queue.poll());
+      if (current == null) {
+        continue;
+      }
+      for (String parent : current.parents()) {
+        if (byHash.containsKey(parent) && reachable.add(parent)) {
+          queue.add(parent);
+        }
+      }
+    }
+    return reachable;
   }
 
   /** 解析 epoch 秒；非法值退化为 0，不抛异常。 */

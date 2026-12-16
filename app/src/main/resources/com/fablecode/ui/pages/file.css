@@ -201,6 +201,15 @@
     -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
+/* 未推送标记：提交不在任何远端跟踪分支上；已推送的行不显示（不占位）。 */
+.fx-graph-unpushed {
+    -fx-font-size: 10px;
+    -fx-padding: 1 5 1 5;
+    -fx-background-radius: 4;
+    -fx-background-color: -fx-fableui-warning-soft;
+    -fx-text-fill: -fx-fableui-color-warning;
+}
+
 /* 泳道颜色只由 token 决定；Java 侧只挂 .fx-graph-lane-N 类。 */
 .fx-graph-lane-1 { -fx-stroke: -fx-fableui-graph-1; -fx-fill: -fx-fableui-graph-1; }
 .fx-graph-lane-2 { -fx-stroke: -fx-fableui-graph-2; -fx-fill: -fx-fableui-graph-2; }

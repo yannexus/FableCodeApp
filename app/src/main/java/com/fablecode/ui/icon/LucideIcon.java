@@ -196,7 +196,29 @@ public final class LucideIcon {
         + "<path d=\"M10 12H8\"/><path d=\"M16 12h-2\"/><path d=\"M22 12h-2\"/>"
         + "<path d=\"m15 19-3 3-3-3\"/><path d=\"m15 5-3-3-3 3\"/>"),
     /** 回形针（输入器附件按钮）。 */
-    PAPERCLIP("<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>");
+    PAPERCLIP("<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\"/>"),
+    /** 云（远端分支 / 远端状态，Lucide {@code cloud}）。 */
+    CLOUD("<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>"),
+    /** 显示器（本地分支，Lucide {@code monitor}）。 */
+    MONITOR("<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/>"
+        + "<line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>"),
+    /** 方框终端（脚本文件，Lucide {@code square-terminal}）。 */
+    SQUARE_TERMINAL("<path d=\"m7 11 2-2-2-2\"/><path d=\"M11 13h4\"/>"
+        + "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/>"),
+    /** 文本文件（文本类文件，Lucide {@code file-text}）。 */
+    FILE_TEXT("<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>"
+        + "<path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M10 9H8\"/>"
+        + "<path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>"),
+    /** 数字文件（二进制文件，Lucide {@code file-digit}）。 */
+    FILE_DIGIT("<path d=\"M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4\"/>"
+        + "<path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>"
+        + "<rect width=\"4\" height=\"6\" x=\"2\" y=\"12\" rx=\"2\"/>"
+        + "<path d=\"M10 12h2v6\"/><path d=\"M10 18h4\"/>"),
+    /** 花括号文件（代码文件，Lucide {@code file-braces}）。 */
+    FILE_BRACES("<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>"
+        + "<path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>"
+        + "<path d=\"M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1\"/>"
+        + "<path d=\"M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1\"/>");
 
     /** 原型 sprite 里的 shape markup。 */
     private final String markup;

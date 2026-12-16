@@ -8,7 +8,9 @@ import com.fablecode.ui.icon.LucideIcon;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -49,7 +51,7 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onAttachToConversation = path -> {
   };
 
-  /** 行图标位图缓存：文件树只有 3 种 glyph，同一主题下所有行共享 3 张 Image。 */
+  /** 行图标位图缓存：文件树 4 种文件 glyph + 1 种目录，同一主题下按类共享位图。 */
   private final Map<String, Image> iconImages = new HashMap<>();
 
   /** 缓存对应的样式表签名（主题切换后整体失效）。 */
@@ -232,6 +234,93 @@ public final class WorkspacePanelView extends VBox {
     };
   }
 
+  /** 文件图标类别：脚本 / 代码 / 二进制 / 文本（四类各用不同图标与位图）。 */
+  enum FileKind {
+    /** 脚本（shell / 批处理 / PowerShell 等）：square-terminal。 */
+    SCRIPT,
+    /** 代码（源码文件）：file-braces。 */
+    CODE,
+    /** 二进制（图片 / 压缩包 / 可执行文件 / 媒体等）：file-digit。 */
+    BINARY,
+    /** 其余文本（文档 / 配置 / 无扩展名）：file-text。 */
+    TEXT
+  }
+
+  /** 脚本类扩展名。 */
+  private static final Set<String> SCRIPT_EXTENSIONS = Set.of(
+      "sh", "bash", "zsh", "fish", "ksh", "csh", "tcsh", "bat", "cmd",
+      "ps1", "psm1", "psd1", "vbs", "vbe", "awk", "tcl", "expect");
+
+  /** 代码类扩展名。 */
+  private static final Set<String> CODE_EXTENSIONS = Set.of(
+      "java", "kt", "kts", "groovy", "gradle", "scala", "c", "h", "cc", "cpp", "cxx",
+      "hpp", "hh", "hxx", "cs", "go", "rs", "swift", "m", "mm", "js", "jsx", "ts", "tsx",
+      "mjs", "cjs", "vue", "svelte", "rb", "php", "py", "pyw", "lua", "pl", "pm", "r",
+      "dart", "ex", "exs", "erl", "hs", "clj", "cljs", "sql", "css", "scss", "sass",
+      "less", "html", "htm", "xml");
+
+  /** 二进制类扩展名。 */
+  private static final Set<String> BINARY_EXTENSIONS = Set.of(
+      "png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "tif", "tiff", "psd",
+      "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+      "zip", "rar", "7z", "gz", "tar", "bz2", "xz", "jar", "war", "class",
+      "exe", "dll", "so", "dylib", "bin", "o", "a", "lib", "obj", "wasm",
+      "mp3", "wav", "flac", "ogg", "mp4", "avi", "mkv", "mov", "webm",
+      "woff", "woff2", "ttf", "otf", "eot", "db", "sqlite", "sqlite3", "pyc");
+
+  /**
+   * 按文件名后缀归类文件图标。无法识别的后缀与无扩展名文件归为文本类。
+   *
+   * @param name 文件名（可含路径，取文件名部分）
+   * @return 文件类别
+   */
+  static FileKind fileKind(String name) {
+    if (name == null) {
+      return FileKind.TEXT;
+    }
+    int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+    String fileName = name.substring(slash + 1);
+    int dot = fileName.lastIndexOf('.');
+    // dot <= 0：隐藏文件（.gitignore）或没有扩展名。
+    String ext = dot <= 0 || dot == fileName.length() - 1
+        ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+    if (SCRIPT_EXTENSIONS.contains(ext)) {
+      return FileKind.SCRIPT;
+    }
+    if (CODE_EXTENSIONS.contains(ext)) {
+      return FileKind.CODE;
+    }
+    if (BINARY_EXTENSIONS.contains(ext)) {
+      return FileKind.BINARY;
+    }
+    return FileKind.TEXT;
+  }
+
+  /** 文件类别对应的图标（包内可见，供测试断言）。 */
+  static LucideIcon.Glyph fileGlyph(String name) {
+    return glyphOf(fileKind(name));
+  }
+
+  /** 文件类别 → 图标。 */
+  private static LucideIcon.Glyph glyphOf(FileKind kind) {
+    return switch (kind) {
+      case SCRIPT -> LucideIcon.Glyph.SQUARE_TERMINAL;
+      case CODE -> LucideIcon.Glyph.FILE_BRACES;
+      case BINARY -> LucideIcon.Glyph.FILE_DIGIT;
+      case TEXT -> LucideIcon.Glyph.FILE_TEXT;
+    };
+  }
+
+  /** 位图缓存键：四类各用一张位图。 */
+  private static String iconKind(FileKind kind) {
+    return switch (kind) {
+      case SCRIPT -> "script";
+      case CODE -> "code";
+      case BINARY -> "binary";
+      case TEXT -> "text";
+    };
+  }
+
   /**
    * 目录 / 文件图标：优先复用共享位图，场景未就绪时退回矢量节点。
    */
@@ -244,9 +333,9 @@ public final class WorkspacePanelView extends VBox {
       kind = "folder";
       styleClass = "fx-tree-folder-icon";
     } else {
-      boolean code = item.name().endsWith(".java") || item.name().endsWith(".properties");
-      glyph = code ? LucideIcon.Glyph.FILE_CODE : LucideIcon.Glyph.FILE;
-      kind = code ? "code" : "file";
+      FileKind category = fileKind(item.name());
+      glyph = glyphOf(category);
+      kind = iconKind(category);
       styleClass = "fx-tree-file-icon";
     }
     Image image = iconImage(kind, glyph, styleClass);

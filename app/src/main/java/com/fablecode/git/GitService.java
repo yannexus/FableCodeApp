@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -424,7 +425,9 @@ public final class GitService {
             }
             return new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false, result.error());
         }
-        List<GitHistory.Commit> commits = GitHistory.parse(result.output());
+        BranchRefs refs = readBranchRefs(directory);
+        List<GitHistory.Commit> commits = GitHistory.parse(result.output(),
+                Set.copyOf(refs.local()), Set.copyOf(refs.remote()));
         return new GitHistory.Snapshot(GitHistory.State.OK, commits, commits.size() >= cap, "");
     }
 

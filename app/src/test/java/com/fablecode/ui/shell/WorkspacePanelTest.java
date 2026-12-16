@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.ui.TestStylesheets;
+import com.fablecode.ui.icon.LucideIcon;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -108,6 +109,66 @@ class WorkspacePanelTest {
 
             view.tree().expanded("src", true);
             assertFalse(view.tree().allCollapsed(), "重新展开 src 后 src/main 的展开态应复原");
+        });
+    }
+
+    /** 文件图标按类别统一：脚本 square-terminal、代码 file-braces、二进制与文本 file-text。 */
+    @Test
+    void fileGlyphFollowsFileCategory() {
+        assertEquals(LucideIcon.Glyph.SQUARE_TERMINAL, WorkspacePanelView.fileGlyph("run.sh"));
+        assertEquals(LucideIcon.Glyph.SQUARE_TERMINAL, WorkspacePanelView.fileGlyph("deploy.ps1"));
+        assertEquals(LucideIcon.Glyph.SQUARE_TERMINAL, WorkspacePanelView.fileGlyph("build.BAT"));
+        assertEquals(LucideIcon.Glyph.FILE_BRACES, WorkspacePanelView.fileGlyph("src/Main.java"));
+        assertEquals(LucideIcon.Glyph.FILE_BRACES, WorkspacePanelView.fileGlyph("web/app.ts"));
+        assertEquals(LucideIcon.Glyph.FILE_BRACES, WorkspacePanelView.fileGlyph("native/core.c"));
+        assertEquals(LucideIcon.Glyph.FILE_DIGIT, WorkspacePanelView.fileGlyph("logo.png"));
+        assertEquals(LucideIcon.Glyph.FILE_DIGIT, WorkspacePanelView.fileGlyph("dist/app.jar"));
+        assertEquals(LucideIcon.Glyph.FILE_DIGIT, WorkspacePanelView.fileGlyph("bin/tool.exe"));
+        assertEquals(LucideIcon.Glyph.FILE_DIGIT, WorkspacePanelView.fileGlyph("lib/native.dll"));
+        assertEquals(LucideIcon.Glyph.FILE_TEXT, WorkspacePanelView.fileGlyph("README.md"));
+        assertEquals(LucideIcon.Glyph.FILE_TEXT, WorkspacePanelView.fileGlyph("config.properties"));
+        assertEquals(LucideIcon.Glyph.FILE_TEXT, WorkspacePanelView.fileGlyph("Makefile"));
+        assertEquals(LucideIcon.Glyph.FILE_TEXT, WorkspacePanelView.fileGlyph(".gitignore"));
+        assertEquals(LucideIcon.Glyph.FILE_TEXT, WorkspacePanelView.fileGlyph(null));
+    }
+
+    /** 同一类别的文件行共享一张位图，不同类别分开；二进制与文本共用 file-text 位图。 */
+    @Test
+    void fileRowsShareIconImagesByCategory() throws Exception {
+        fx(() -> {
+            WorkspacePanelView view = new WorkspacePanelView();
+            StackPane root = new StackPane(view);
+            Scene scene = new Scene(root, 320, 300);
+            for (String css : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/shell.css",
+                "pages/panels.css")) {
+                scene.getStylesheets().add(TestStylesheets.url(css));
+            }
+            view.setWorkspace(List.of(
+                new String[] {"run.sh", ""},
+                new String[] {"build.ps1", ""},
+                new String[] {"Main.java", ""},
+                new String[] {"README.md", ""},
+                new String[] {"logo.png", ""}), List.of(), List.of(), null);
+            root.applyCss();
+            root.layout();
+
+            List<Image> images = new java.util.ArrayList<>();
+            for (Node slot : view.lookupAll(".f-tree-icon")) {
+                Node child = ((StackPane) slot).getChildren().get(0);
+                assertTrue(child instanceof ImageView, "行图标应使用共享 ImageView");
+                images.add(((ImageView) child).getImage());
+            }
+            assertEquals(5, images.size(), "根目录 5 个文件都应渲染图标");
+            java.util.Map<Image, Integer> counts = new java.util.IdentityHashMap<>();
+            for (Image image : images) {
+                counts.merge(image, 1, Integer::sum);
+            }
+            assertEquals(4, counts.size(), "脚本 / 代码 / 二进制 / 文本四类应各有一张位图");
+            List<Integer> sizes = new java.util.ArrayList<>(counts.values());
+            sizes.sort(Integer::compareTo);
+            assertEquals(List.of(1, 1, 1, 2), sizes,
+                "两个脚本共享，代码、二进制、文本各占一张位图");
         });
     }
 

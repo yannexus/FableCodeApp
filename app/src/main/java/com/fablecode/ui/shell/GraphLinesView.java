@@ -16,6 +16,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.IntConsumer;
 import javafx.css.PseudoClass;
@@ -73,8 +74,8 @@ final class GraphLinesView extends Pane {
   /** 视口上下各多渲染几行，快速滚动时不露白。 */
   private static final int OVERSCAN = 4;
 
-  /** 最多显示几个参考胶囊，其余折成 {@code +N}。 */
-  private static final int MAX_CHIPS = 2;
+  /** 最多显示几个参考胶囊，其余折成 {@code +N}（HEAD + 本地分支 + 远端分支是常态）。 */
+  private static final int MAX_CHIPS = 3;
 
   /** 胶囊的最大宽度：远端分支名可能很长，超出省略。 */
   private static final double CHIP_MAX_WIDTH = 96;
@@ -126,6 +127,9 @@ final class GraphLinesView extends Pane {
 
   /** 布局结果。 */
   private List<CommitGraph.Row> data = List.of();
+
+  /** 已推送到某个远端跟踪分支的提交 hash（不在集合里的行标「未推送」）。 */
+  private Set<String> remoteHashes = Set.of();
 
   /** 全图泳道数（图形列宽度 = 泳道数 × 泳道宽）。 */
   private int laneCount;
@@ -187,6 +191,11 @@ final class GraphLinesView extends Pane {
   void setRows(List<CommitGraph.Row> value) {
     data = value == null ? List.of() : value;
     laneCount = Math.max(1, CommitGraph.maxLanes(data));
+    List<GitHistory.Commit> commits = new ArrayList<>(data.size());
+    for (CommitGraph.Row row : data) {
+      commits.add(row.commit());
+    }
+    remoteHashes = GitHistory.remoteHashes(commits);
     selected = -1;
     clearRows();
     requestLayout();
@@ -426,6 +435,11 @@ final class GraphLinesView extends Pane {
 
     private final Label date = new Label();
 
+    /** 未推送标记：提交不在任何远端跟踪分支上时显示。 */
+    private final Label remoteBadge = new Label();
+
+    private final Tooltip remoteTip = new Tooltip();
+
     private final Tooltip dateTip = new Tooltip();
 
     private final Tooltip rowTip = new Tooltip();
@@ -460,12 +474,24 @@ final class GraphLinesView extends Pane {
       chips.setMinWidth(0);
       chips.setMaxWidth(Double.MAX_VALUE);
 
+      remoteBadge.getStyleClass().add("fx-graph-unpushed");
+      remoteBadge.setText(I18n.get(I18nKeys.UI_GIT_GRAPH_UNPUSHED));
+      remoteTip.setText(I18n.get(I18nKeys.UI_GIT_GRAPH_UNPUSHED_TIP));
+      remoteBadge.setTooltip(remoteTip);
+      remoteBadge.setVisible(false);
+      remoteBadge.setManaged(false);
+
       VBox textBox = new VBox(TEXT_SPACING, subject, chips);
       textBox.getStyleClass().add("fx-graph-text");
       textBox.setAlignment(Pos.CENTER_LEFT);
       textBox.setMinWidth(0);
 
-      box = new HBox(GRAPH_GAP, canvas, textBox, date);
+      HBox trailing = new HBox(6, remoteBadge, date);
+      trailing.setAlignment(Pos.CENTER_RIGHT);
+      trailing.setMinWidth(Region.USE_PREF_SIZE);
+      trailing.setMaxWidth(Region.USE_PREF_SIZE);
+
+      box = new HBox(GRAPH_GAP, canvas, textBox, trailing);
       HBox.setHgrow(textBox, Priority.ALWAYS);
       box.getStyleClass().add("fx-graph-row");
       box.setAlignment(Pos.CENTER_LEFT);
@@ -511,8 +537,14 @@ final class GraphLinesView extends Pane {
       if (!text.equals(subject.getText())) {
         subject.setText(text);
       }
+      boolean unpushed = !remoteHashes.contains(commit.hash());
+      if (remoteBadge.isVisible() != unpushed) {
+        remoteBadge.setVisible(unpushed);
+        remoteBadge.setManaged(unpushed);
+      }
       rowTip.setText(commit.shortHash() + " · " + commit.author()
-          + (commit.subject().isBlank() ? "" : " · " + commit.subject()));
+          + (commit.subject().isBlank() ? "" : " · " + commit.subject())
+          + (unpushed ? " · " + I18n.get(I18nKeys.UI_GIT_GRAPH_UNPUSHED) : ""));
 
       date.setText(dateText(commit.authorTime()));
       if (commit.authorTime() > 0) {

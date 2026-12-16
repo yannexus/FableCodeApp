@@ -381,9 +381,9 @@ public final class BranchSwitcherView extends StackPane {
 
   /** 一条分支行。 */
   private Node branchRow(Branch branch) {
-    LucideIcon.Glyph glyph = branch.current()
-        ? LucideIcon.Glyph.GIT_COMMIT
-        : branch.remote() ? LucideIcon.Glyph.DOWNLOAD : LucideIcon.Glyph.GIT;
+    LucideIcon.Glyph glyph = branch.remote()
+        ? LucideIcon.Glyph.CLOUD
+        : LucideIcon.Glyph.MONITOR;
     Label name = new Label(branch.name());
     name.getStyleClass().add("fx-branch-item-name");
     FFlex.setGrow(name, 1);

@@ -1531,6 +1531,10 @@ public final class I18nKeys {
     public static final String UI_GIT_GRAPH_DETAIL_OPEN = "ui.git.graph.detail.open";
     /** 提交图：右键复制完整 hash。 */
     public static final String UI_GIT_GRAPH_COPY_HASH = "ui.git.graph.copy_hash";
+    /** 提交图：提交还没推到任何远端跟踪分支。 */
+    public static final String UI_GIT_GRAPH_UNPUSHED = "ui.git.graph.unpushed";
+    /** 提交图：「未推送」标记的悬停说明。 */
+    public static final String UI_GIT_GRAPH_UNPUSHED_TIP = "ui.git.graph.unpushed_tip";
     /** 提交内 diff 页签标题（参数：文件名、短 hash）。 */
     public static final String UI_GIT_COMMIT_DIFF_TAB = "ui.git.commit_diff.tab";
     /** 提交内 diff 为空时的提示。 */

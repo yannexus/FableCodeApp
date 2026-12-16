@@ -114,6 +114,19 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
 
+### §2.85 2026-12-16 图标统一 + 提交图远端状态
+
+- **分支浮层图标**：`BranchSwitcherView.branchRow` 本地分支（含当前分支）改用 `MONITOR`，远程分支用 `CLOUD`；新增 `LucideIcon` glyph `CLOUD` / `MONITOR` / `SQUARE_TERMINAL` / `FILE_TEXT` / `FILE_BRACES`（均为 Lucide 官方 24px 几何）。
+- **文件树图标**：`WorkspacePanelView.fileKind` 按扩展名分 SCRIPT / CODE / BINARY / TEXT；脚本 `square-terminal`、代码 `file-braces`、二进制 `file-digit`（`exe/dll/jar/png/zip/...`，同日按用户更正由 file-text 改为 file-digit）、文本 `file-text`。位图缓存按 `script / code / binary / text` 四类共享，目录仍 `folder`。
+- **页签图标与文件树一致**：`Workbench` 打开文件预览页签、Git diff 页签、提交 diff 页签的图标统一改调 `WorkspacePanelView.fileGlyph(path)`，不再固定 `FILE_CODE` / `FILE_DIFF`；新增 `LucideIcon.FILE_DIGIT`（`file-digit`）。
+- **提交图远端状态**：
+  - `GitHistory.remoteHashes(commits)` 从 `REMOTE` 引用种子沿父提交 BFS 求可达集合；`GraphLinesView` 对不在集合里的提交在时间列左侧显示 `Unpushed` 胶囊（`.fx-graph-unpushed`，悬停 tooltip 同步）。
+  - `GitHistory.parse(raw, localBranches, remoteBranches)` 用真实分支名单校正 `%D` 分类，含斜杠的本地分支不再误判为远端；`GitService.readHistory` 附带调用 `readBranchRefs`。
+  - 胶囊上限 2 → 3：288 默认宽下 `HEAD / main / origin/main` 三枚同时可见，远端分支不再被折成 `+1`。
+  - `Workbench.sameHistory` 比较逐条 hash 时一并比较 `refs()`：push / fetch / 建删分支 / 切换分支即使 hash 不变也会重画提交图。
+- **测试**：`GitHistoryTest` +2（带名单解析、远端可达）、`GitGraphPaneTest` +1（未推送标记及推送后消失）并更新折胶囊用例、`WorkspacePanelTest` +2（类别 glyph 映射、按类别共享位图）、`WorkbenchGitGraphTest` 补参考变化等价判断；定向测试全绿：GitHistory 9、LucideIcon 3、GitGraphPane 25、WorkspacePanel 7、BranchSwitcher 7、WorkbenchGitGraph 3、I18n 5、WorkbenchGitChrome 17、GitPanelNoRepo 1、GitPanelSelection 5（去重合计 82 项，0 失败）。
+- **文案**：新增 `ui.git.graph.unpushed` / `ui.git.graph.unpushed_tip`（中英同步到 messages.properties / messages_en.properties）。离屏截图 `target\smoke\git-graph-remote.png` 确认三枚胶囊同时露出、无未推送标记（fixture 远端在最新提交）。
+
 ### 2.84 发布对话框填账号密码：经 Git 凭据助手落盘 + 认证失败提示（2026-12-16）
 
 - **需求**：https 远端、本地没存账号密码时，后台 push 带 `GIT_TERMINAL_PROMPT=0` 没地方输密码。

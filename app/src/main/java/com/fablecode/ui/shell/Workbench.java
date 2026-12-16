@@ -1416,7 +1416,7 @@ public final class Workbench extends StackPane {
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
     FTabItem item = FTabItem.of(id, title,
-            FIcon.of(LucideIcon.Glyph.FILE_CODE, "fx-tab-icon"))
+            FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
         .tooltip(path)
         .labelStyleClass(tabGitStyle(gitMarks.get(path)));
     tabBar.addTab(item, true);
@@ -1447,7 +1447,7 @@ public final class Workbench extends StackPane {
       pane.setKeyMatcher(KeyBindings.load()::matches);
       panes.put(id, pane);
       FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
-              FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+              FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
           .tooltip(path);
       tabBar.addTab(item, true);
       pane.setDiff(PreviewFixtures.diffPreview(path), false, false, "");
@@ -1461,7 +1461,7 @@ public final class Workbench extends StackPane {
     panes.put(id, pane);
     diffPanes.put(path, pane);
     FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
-            FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+            FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
         .tooltip(path);
     tabBar.addTab(item, true);
     reloadDiff(path, pane);
@@ -1525,7 +1525,7 @@ public final class Workbench extends StackPane {
     String shortHash = hash.length() > 7 ? hash.substring(0, 7) : hash;
     FTabItem item = FTabItem.of(id,
             I18n.get(I18nKeys.UI_GIT_COMMIT_DIFF_TAB, fileNameOf(path), shortHash),
-            FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+            FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
         .tooltip(path + " @ " + shortHash);
     tabBar.addTab(item, true);
     if (!preview.isBlank()) {
@@ -2116,8 +2116,10 @@ public final class Workbench extends StackPane {
   /**
    * 两份历史是否等价（5 秒轮询的去重口径）。
    *
-   * <p>比状态、截断标记、错误文案与逐条 hash：仓库没动时列表节点一模一样，重建一次纯属白扔
-   * 选中行与滚动位置。父提交、主题这类字段随 hash 一起变，不必单独比。</p>
+   * <p>比状态、截断标记、错误文案与逐条 hash 及参考：仓库没动时列表节点一模一样，重建一次纯属白扔
+   * 选中行与滚动位置。父提交、主题这类字段随 hash 一起变，不必单独比；但参考（分支 / 标签 /
+   * 远端跟踪引用）会在不产生新提交时变化——push、fetch、建删分支、切换分支——必须一起比，
+   * 否则提交图上的远端状态要等到下一条提交才刷新。</p>
    *
    * @param a 上一份
    * @param b 这一份
@@ -2136,7 +2138,9 @@ public final class Workbench extends StackPane {
       return false;
     }
     for (int index = 0; index < a.commits().size(); index++) {
-      if (!a.commits().get(index).hash().equals(b.commits().get(index).hash())) {
+      GitHistory.Commit left = a.commits().get(index);
+      GitHistory.Commit right = b.commits().get(index);
+      if (!left.hash().equals(right.hash()) || !left.refs().equals(right.refs())) {
         return false;
       }
     }
