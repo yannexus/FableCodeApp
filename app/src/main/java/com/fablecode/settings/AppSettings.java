@@ -289,21 +289,27 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         }
     }
 
-    /** Git 状态刷新偏好。 */
+    /** Git 状态刷新与可执行文件偏好。 */
     public record Git(boolean enabled, int statusRefreshIntervalSec,
-                      boolean allowSwitchDuringAgentTask) {
+                      boolean allowSwitchDuringAgentTask, String runner) {
         /** 默认刷新间隔。 */
         public static final int DEFAULT_REFRESH_SECONDS = 5;
+
+        /** 兼容旧的 3 参数构造：runner 默认为空（使用环境变量或 PATH 里的 git）。 */
+        public Git(boolean enabled, int statusRefreshIntervalSec, boolean allowSwitchDuringAgentTask) {
+            this(enabled, statusRefreshIntervalSec, allowSwitchDuringAgentTask, "");
+        }
 
         /** 规范化 Git 偏好。 */
         public Git {
             statusRefreshIntervalSec = Math.max(2, Math.min(300, statusRefreshIntervalSec <= 0
                     ? DEFAULT_REFRESH_SECONDS : statusRefreshIntervalSec));
+            runner = runner == null ? "" : runner.trim();
         }
 
         /** 默认 Git 偏好。 */
         public static Git defaults() {
-            return new Git(true, DEFAULT_REFRESH_SECONDS, false);
+            return new Git(true, DEFAULT_REFRESH_SECONDS, false, "");
         }
     }
 

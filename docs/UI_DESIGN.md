@@ -145,7 +145,7 @@ padding 之外，所以滚动条位置只由容器宽度决定——不要试图
 
 | 事项 | 规则 |
 |---|---|
-| 页签类型 | 会话（`message` 图标）、文件页签（图标与左侧文件树同一文件一致：脚本 `square-terminal` / 代码 `file-braces` / 二进制 `file-digit` / 文本 `file-text`，打开预览、diff 与提交 diff 页签都走这同一套）、设置（`settings`）三类混排在同一条栏里，不按类型分栏 |
+| 页签类型 | 会话（`message` 图标）、文件页签（图标与左侧文件树同一文件一致：脚本 `square-terminal` / 代码 `file-braces` / 图片 `file-image` / 二进制 `file-digit` / 文本 `file-text` / 其余 `file`，打开预览、diff 与提交 diff 页签都走这同一套）、设置（`settings`）三类混排在同一条栏里，不按类型分栏 |
 | 打开来源 | 文件树点文件 → 打开/聚焦文件页签；Agent sessions 点会话 → 打开/聚焦会话页签；Agent sessions 面板标题行 `+` → 新建会话页签并同时进会话列表；打开设置 → 设置页签。页签栏不再放常驻新建按钮。**New session 只追加新页签，不关闭已打开的会话页签**，旧会话的回合继续跑 |
 | 唯一性 | 同一路径只有一个文件页签；同一会话只有一个会话页签。重复打开等于聚焦，不新建。不同会话可以各占一个会话页签并存，页签 id 为首个 `session`、后续 `session:2`… |
 | 激活态 | 只有一个激活页签：底色取 canvas 并盖住栏的下边框，顶部 2 px 强调条；正文区随激活页签切换隐藏/显示 |
@@ -421,7 +421,7 @@ JavaFX 侧 `-fx-fableui-background-overlay` 本就等于 `-fx-fableui-title-back
 
 **初始状态与持久化（2026-11-26）**：打开项目时树默认全部折叠；展开的目录、选中文件、打开的文件页签与激活页签按工作区记在 `data/workspace.json`（最多 10 个工作区），下次打开同一项目时恢复。恢复只重开仍存在于当前快照里的文件页签，不恢复会话页签。面板工具栏只保留「折叠全部」，取消「一键展开」——大仓库一次展开会白建上万行节点。 扫描 / 建树完成前左栏不空白：用一行 `Loading…` 占位，文字走 `FTextShimmer`（与工具行 / 输入器同一套软渐变流光：2× 文字宽、1.2 s），首次装载完成即收起。
 
-目录行点击切换展开/折叠，箭头随状态旋转；树内键盘：↑/↓ 逐行移动、→ 展开或进入首个子级、← 折叠或回到父级、Home/End 到首尾、Enter/Space 打开文件或切换目录。焦点环 1px `--accent`，与行 hover 同一底色。行保持 `min-width:max-content`，长文件名不省略、不压缩；超出面板宽度时由 `.tree` 出横向滚动条，纵向仍独立滚动。文件图标按类别统一（2026-12-16，同日修正二进制图标）：脚本类（`sh/bash/zsh/fish/bat/cmd/ps1/psm1/vbs/awk/tcl` 等）用 `square-terminal`，代码类（`java/kt/c/cpp/cs/go/rs/js/ts/py/...` 等源码）用 `file-braces`，二进制类（`exe/dll/so/jar/class/` 图片 / 压缩包 / 媒体 / 字体 / 数据库等）用 `file-digit`，文本类（`md/txt/properties/json/yaml/...`、无扩展名与隐藏文件）用 `file-text`；四类各自一张位图（`script/code/binary/text`），同类行共享。目录仍是 `folder`。各文件图标均 `--text` 占位色，不按类别另上色。打开文件预览页签、Git diff 页签与提交 diff 页签的图标复用 `WorkspacePanelView.fileGlyph`，与文件树同一文件完全一致。改动文件的文件名用 `--git-status-*` 按 Git 状态着色（§4.1），M / A / U 与右侧 Git 面板同名文件一一对应；**D 删除态只在 Git 面板展示，文件树不显示**，故文件树无 `data-git="deleted"` 条目。未改动文件保持默认前景色，文件树不再用 `M` 状态徽标。作为 UI 参考模版，文件树刻意陈列 M 已修改 / A 新增 / U 未跟踪等状态条目（含 `notes/scratch.md`），与右侧面板示例行双向对应，不按「真实仓库不该同时出现」省略；删除态示例行保留在右侧 Git 面板。
+目录行点击切换展开/折叠，箭头随状态旋转；树内键盘：↑/↓ 逐行移动、→ 展开或进入首个子级、← 折叠或回到父级、Home/End 到首尾、Enter/Space 打开文件或切换目录。焦点环 1px `--accent`，与行 hover 同一底色。行保持 `min-width:max-content`，长文件名不省略、不压缩；超出面板宽度时由 `.tree` 出横向滚动条，纵向仍独立滚动。文件图标按类别统一（2026-12-16，同日三次修正：二进制 `file-digit`、图片 `file-image`、其余兜底 `file`）：脚本类（`sh/bash/zsh/fish/bat/cmd/ps1/psm1/vbs/awk/tcl` 等）用 `square-terminal`，代码类（`java/kt/c/cpp/cs/go/rs/js/ts/py/...` 等源码）用 `file-braces`，图片类（`png/jpg/jpeg/gif/webp/bmp/ico/tif/svg/psd/heic/avif` 等）用 `file-image`，二进制类（`exe/dll/so/jar/class/zip/pdf/doc/xls/mp3/mp4/ttf/db` 等，图片除外）用 `file-digit`，文本类（`txt/md/log/csv/json/yaml/toml/ini/properties/env` 等常见纯文本与配置）用 `file-text`，其余（未知扩展名、无扩展名如 `Makefile`）用通用 `file`；六类各自一张位图（`script/code/image/binary/text/file`），同类行共享。目录仍是 `folder`。各文件图标均 `--text` 占位色，不按类别另上色。打开文件预览页签、Git diff 页签与提交 diff 页签的图标复用 `WorkspacePanelView.fileGlyph`，与文件树同一文件完全一致。改动文件的文件名用 `--git-status-*` 按 Git 状态着色（§4.1），M / A / U 与右侧 Git 面板同名文件一一对应；**D 删除态只在 Git 面板展示，文件树不显示**，故文件树无 `data-git="deleted"` 条目。未改动文件保持默认前景色，文件树不再用 `M` 状态徽标。作为 UI 参考模版，文件树刻意陈列 M 已修改 / A 新增 / U 未跟踪等状态条目（含 `notes/scratch.md`），与右侧面板示例行双向对应，不按「真实仓库不该同时出现」省略；删除态示例行保留在右侧 Git 面板。
 
 **拖到输入器（2026-12-14）**：文件行可按住拖出，放到会话输入器即成为待发送附件（走既有附件链路：目录拒绝、去重、图片分流、数量上限）；拖拽内容同时带文件列表与路径文本，落到普通输入框时是一段绝对路径。拖动时跟一个半透明的行快照（透明底、偏移 14×10）作手势反馈，光标显示复制态。目录行不可拖——目录不能作附件，也不给「拖出整个目录」的暗示。树内只存相对路径，拖拽前由工作台把相对路径解析成工作区绝对路径。
 
@@ -973,6 +973,7 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 几何 | 左右活动栏 | 各 44 宽（与主窗 / 子窗关闭按钮同宽），图标 16、按钮盒 32，点击区 ≥32 | 量取 |
 | 几何 | 左右内容面板 | 左 256（220–360）/ 右 288（240–400）；可拖动并记忆 | 量取 + 重启验证 |
 | 几何 | 消息列与输入器 | 最大宽 **840**，居中；消息块间距 24；正文 14 / 行高 1.5 | 量取 |
+| 布局约束 | 会话滚动容器 | 宽度必须只跟当前会话页（显式 `min-width: 0`），左右栏展开/收起压窄中央区时 10px 纵向滚动条始终贴会话页右缘内侧，不得被锁在首次布局宽度而顶出裁剪区 | 宽→窄缩放回归 |
 | 几何 | 会话头 | 总高 **34**（含 1 px 分隔线）；单行状态、无标题；审批胶囊与 Details 同为 18 高 | 量取，容差 1 px |
 | 几何 | 状态栏内联按钮（`.btn-status`） | 高 20；在 24 高的状态栏里**严格居中（上 2 / 下 2）**；顶部 1 px 分隔线由背景层绘制、不吃内容高度（HB-030） | 量取，容差 1 px |
 | 几何 | 分支配额与浮层 | 标题栏分支按钮高 **28**；浮层宽 **360**，锚定按钮下沿 | 量取 |
@@ -995,7 +996,8 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 | 审批 | 行为 | 不抢焦点、不改变滚动位置；Tab 先到 Cancel/Reject；Enter 只激活聚焦按钮；决定后就地收起为结果行 | 键盘走查 |
 | Git | 面板 | **无标题行**，头部只留工具按钮；Staged / Unstaged / Untracked 三组只读浏览；同一文件可同时出现在两组；工具栏 Fetch / Pull / Merge / Commit / Push；**操作执行期间全部工具按钮禁用**；执行时无遮罩层 | 目视 |
 | 分支 | 切换前检查 | 未提交更改需确认；Agent 运行中禁止切换；失败就地显示错误摘要 | 场景走查 |
-| 设置 | 容器 | 中央 Settings + 左侧分类导航；Agents 表格 + 编辑弹窗 + Unsaved changes + 只读横幅；Appearance 字体选择 + 实时预览 | 目视 |
+| 设置 | 容器 | 中央 Settings + 左侧分类导航；Agents 表格 + 编辑弹窗 + Unsaved changes + 只读横幅；Appearance 字体选择 + 实时预览；Git 分区含刷新开关 / 间隔、Git runner（路径输入 + Browse / Clear，环境变量优先）与分支切换开关 | 目视 |
+| 菜单 | 文件树 / 页签右键 | 文件树：脚本文件有 `Run`（外部运行）、所有项有复制文件名 / 复制绝对路径、Open in Explorer，文件另有 Add to current conversation；文件类页签（预览 / diff / 提交 diff）：复制文件名 / 复制绝对路径后接关闭类动作；菜单统一用 `FPopover`，不用原生 ContextMenu | 交互验证 |
 | 抽屉 | 两个页签 | Output / Logs；**Output 只显示脱敏 stderr，不显示 ACP stdout**；Logs 有级别/通道过滤（`FPopover` 菜单）、右侧 Follow 手动开关（不自动取消）与 Clear | 目视 + 数据源核对 |
 | 图标 | 来源与尺寸 | 仅 Lucide；活动区 20、控件 16；不混 Feather、不用字符或手绘 | 资源审计 |
 | 文案 | 句式 | 面板标题 Sentence case；**右栏 Git 面板无标题**；按钮用动词短语；无「导航」「入口」「大盘」式营销词；全部走 i18n | 文案走查 |

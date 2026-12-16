@@ -52,7 +52,7 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
-- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已全部提交并 push（`c7a289d`、`3a3b94a`、`882eac3`，HEAD），工作树干净。
+- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）位于工作区待提交。
   2026-12-15 的分支浮层全套（§2.75–§2.80）、工具行详情与拖选（§2.74）、会话索引（§2.73）、行节点池化与提交图拖宽度（§2.71 / §2.72）、DirectWrite 补证（§2.70）、会话整理与代读与代码块着色（§2.69）均已提交并 push。
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
@@ -114,11 +114,34 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
 
+### §2.88 2026-12-16 会话主对话滚动条消失修复（虚拟滚动宽度锁死）
+
+- **现象**：主对话仍在滚（滚轮可用），但右侧纵向滚动条不可见；实机 UI 树确认滚动条存在，只是被推到中央区裁剪框外（x=2421，中央区右缘 x=2005），被右栏/裁剪层盖住。
+- **根因**：不是 §2.85–§2.87 最近几轮功能改动。`ConversationView` 的 `FScrollPane` 使用自绘 `VirtualSkin`（继承 `SkinBase`），其计算出的 `minWidth/prefWidth` 会锁死在首次布局宽度（启动时先以无左右栏的宽中央区 1960 布局，随后恢复左 360 / 右 337.6 把中央区压窄到约 1275）。父级 StackPane 看到子滚动容器最小宽 1960，就按 1960 居中布局，10px 纵向滚动条被顶到会话页右侧 ~685px 之外，落在外层 `wrapPaneHost` 的 clip 之外，视觉上完全消失。
+- **修复**：`ConversationView` 构造时显式 `setMinWidth(0)`、`scroll.setMinWidth(0)`，滚动容器宽度只跟会话页走，不再受虚拟皮肤首次布局宽度锁定。
+- **测试**：新增 `ConversationScrollWidthTest`：40 条长会话在 1960 宽布局后再缩到 1275，断言滚动条仍为 VirtualSkin 可见、贴右缘且滚动容器宽度无残留。`ConversationActivityTest` 22 项、`WheelScrollPagingTest` 3 项同跑全绿（共 26 项）。
+
+### §2.87 2026-12-16 文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程
+
+- **文件树右键**：新增 `Copy file name`（含后缀）、`Copy absolute path`（经 `pathResolver` 解析工作区绝对路径，解析不到时不显示）；脚本文件（`WorkspacePanelView.isScriptFile`，扩展名同图标脚本类）顶部额外显示 `Run`，通过 `ScriptRunner.run` 在外部启动：Windows 上 `.ps1/.psm1/.psd1` 开新 PowerShell 窗口（`-NoExit -ExecutionPolicy Bypass -File`）、`.bat/.cmd` 开新 cmd 窗口 `/k call`、`.vbs/.vbe` 用 `wscript.exe`、sh 系尝试 `bash`，其它退回系统默认程序；macOS / Linux 的 shell 脚本走终端。失败时在通知中心提示 `ui.file.run_failed`。
+- **页签右键**：`Workbench.tabFilePath` 解析 `file:` / `diff:` / `commit:<hash>:<path>` 三类页签路径，菜单新增 `Copy file name` 与 `Copy absolute path`（会话 / 设置等页签不显示），原有关闭 / 关闭其它 / 全部关闭 / 新建会话保持不变。
+- **打包脚本**：`scripts/package-portable.ps1` 清理 dist 前先强制结束正在运行的 `FableCode.exe`（按 `-Name` 进程名，最多等 5 秒，仍存在则报错），避免旧进程占用产物导致删除失败。
+- **测试**：`FFileTreeInteractionTest` +2（脚本菜单 Run / 复制项、非脚本无 Run）、新增 `ScriptRunnerTest` 3 项、`WorkbenchTabFilePathTest` 2 项；定向测试全绿（含 `WorkspacePanelTest` 7、`I18nTest` 5），`package-portable.ps1` 通过 PowerShell 语法解析检查。
+
+### §2.86 2026-12-16 文件树横向滚动条闪动修复 + Git runner 设置
+
+- **文件树调宽横向条闪动**：根因是 `FFileTree` 把 `rows.minWidth` 绑定到上一次布局的 `scroll.viewportBounds` 宽度；`ScrollPaneSkin` 单次布局先算尺寸后更新视口，缩窄时仍用旧的大宽度判定内容溢出，每拖一步闪出一帧横向滚动条。
+  修法：去掉该绑定，`FScrollPane` 改 `fitToWidth(true)`——内容窄于视口时 ScrollPane 把行撑满视口（悬停 / 选中底色仍整行），内容更宽时 `VBox` 的自然 `minWidth` 顶住视口并出现横向滚动条，均在单次布局内算准。
+  新增 `FFileTreeResizeTest`（2 项）：连续逐像素缩窄不出现横向条且行宽跟随视口；长文件名能显示横向条、拉宽后收起。
+- **Git runner 设置**：`AppSettings.Git` 增加 `runner` 字段（保留 3 参数构造兼容旧调用与旧 `settings.json`）；新增 `GitRunner` 解析优先级 `FABLECODE_GIT` → `GIT_EXECUTABLE` → 设置页自定义路径 → PATH 里的 `git`，每次执行命令前现取（保存后下一条命令生效）。`GitService` 所有进程创建点（状态 / 历史 / diff / 同步操作 / 凭据助手 / runGit）统一使用解析后的可执行文件。
+  设置页 Git 分区新增 Git executable 分组：可编辑路径输入 + Browse / Clear；文案 8 个新键同步两份 properties。新增 `GitRunnerTest`（5 项）与 `SettingsPagesTest` 1 项 runner 保存 / 取消用例。
+- **测试**：定向测试通过——`FFileTreeResizeTest` 2、`FFileTreeBatchTest` 1、`FFileTreeDragTest` 7、`FFileTreeInteractionTest` 3、`FFileTreeLazyTest` 7、`WorkspacePanelTest` 7；`GitRunnerTest` 5、`SettingsPagesTest` 7、`SettingsPaneCommandRunnerTest` 2、`GitCredentialTest` 6、`GitHistoryTest` 9、`GitReadStatusTest` 4。
+
 ### §2.85 2026-12-16 图标统一 + 提交图远端状态
 
 - **分支浮层图标**：`BranchSwitcherView.branchRow` 本地分支（含当前分支）改用 `MONITOR`，远程分支用 `CLOUD`；新增 `LucideIcon` glyph `CLOUD` / `MONITOR` / `SQUARE_TERMINAL` / `FILE_TEXT` / `FILE_BRACES`（均为 Lucide 官方 24px 几何）。
-- **文件树图标**：`WorkspacePanelView.fileKind` 按扩展名分 SCRIPT / CODE / BINARY / TEXT；脚本 `square-terminal`、代码 `file-braces`、二进制 `file-digit`（`exe/dll/jar/png/zip/...`，同日按用户更正由 file-text 改为 file-digit）、文本 `file-text`。位图缓存按 `script / code / binary / text` 四类共享，目录仍 `folder`。
-- **页签图标与文件树一致**：`Workbench` 打开文件预览页签、Git diff 页签、提交 diff 页签的图标统一改调 `WorkspacePanelView.fileGlyph(path)`，不再固定 `FILE_CODE` / `FILE_DIFF`；新增 `LucideIcon.FILE_DIGIT`（`file-digit`）。
+- **文件树图标**：`WorkspacePanelView.fileKind` 按扩展名分 SCRIPT / CODE / IMAGE / BINARY / TEXT / OTHER 六类；脚本 `square-terminal`、代码 `file-braces`、图片 `file-image`（`png/jpg/gif/webp/svg/psd/...`）、二进制 `file-digit`（`exe/dll/jar/zip/pdf/mp3/mp4/...`，图片除外）、文本 `file-text`（`txt/md/json/yaml/properties/...`）、其余 `file`（未知扩展名 / 无扩展名如 `Makefile`）。位图缓存按 `script / code / image / binary / text / file` 六类共享，目录仍 `folder`。同日按用户要求共三次修正：二进制由 file-text → file-digit、图片独立 file-image、未识别兜底为 file。
+- **页签图标与文件树一致**：`Workbench` 打开文件预览页签、Git diff 页签、提交 diff 页签的图标统一改调 `WorkspacePanelView.fileGlyph(path)`，不再固定 `FILE_CODE` / `FILE_DIFF`；新增 `LucideIcon.FILE_DIGIT` / `FILE_IMAGE`（`file-digit` / `file-image`）。
 - **提交图远端状态**：
   - `GitHistory.remoteHashes(commits)` 从 `REMOTE` 引用种子沿父提交 BFS 求可达集合；`GraphLinesView` 对不在集合里的提交在时间列左侧显示 `Unpushed` 胶囊（`.fx-graph-unpushed`，悬停 tooltip 同步）。
   - `GitHistory.parse(raw, localBranches, remoteBranches)` 用真实分支名单校正 `%D` 分类，含斜杠的本地分支不再误判为远端；`GitService.readHistory` 附带调用 `readBranchRefs`。

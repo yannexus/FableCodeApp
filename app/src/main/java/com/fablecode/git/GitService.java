@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,6 +24,39 @@ import java.util.regex.Pattern;
  * 本地分支列表读取，以及 {@link #switchBranch(Path, String, String, boolean)}。</p>
  */
 public final class GitService {
+
+    /** Git 可执行文件来源；每次执行前现取，环境变量与设置页改动下一条命令即生效。 */
+    private final Supplier<String> runner;
+
+    /** 生产构造：按环境变量 → 设置页自定义路径 → PATH 里的 git 解析。 */
+    public GitService() {
+        this(GitRunner::current);
+    }
+
+    /**
+     * 可注入构造（测试用）。
+     *
+     * @param runner 可执行文件来源；null 时退回 {@code git}
+     */
+    GitService(Supplier<String> runner) {
+        this.runner = runner == null ? () -> GitRunner.DEFAULT_EXECUTABLE : runner;
+    }
+
+    /** 当前生效的 Git 可执行文件（去空白，空白时退回 git）。 */
+    private String gitExecutable() {
+        String value = runner.get();
+        value = value == null ? "" : value.trim();
+        return value.isEmpty() ? GitRunner.DEFAULT_EXECUTABLE : value;
+    }
+
+    /** 把命令首位的占位符 git 换成解析后的可执行文件。 */
+    private String[] resolvedCommand(String... command) {
+        String[] resolved = command.clone();
+        if (resolved.length > 0 && "git".equals(resolved[0])) {
+            resolved[0] = gitExecutable();
+        }
+        return resolved;
+    }
 
     /** git 命令超时秒数。 */
     private static final long TIMEOUT_SECONDS = 5L;
@@ -343,7 +377,7 @@ public final class GitService {
      * @param path      文件相对路径
      * @return 命令结果
      */
-    private static CommandResult runDiff(Path directory, String revision, String path) {
+    private CommandResult runDiff(Path directory, String revision, String path) {
         java.util.List<String> command = new java.util.ArrayList<>(java.util.List.of(
                 "git", "-c", "core.quotePath=false",
                 "diff", "--no-color", "--no-ext-diff", "--unified=3"));
@@ -836,8 +870,8 @@ public final class GitService {
      * @param command        命令与参数
      * @return 退出码与合并后的输出；进程都起不来时返回 {@code null}
      */
-    private static GitRun runForExit(Path directory, long timeoutSeconds, String... command) {
-        ProcessBuilder builder = new ProcessBuilder(command);
+    private GitRun runForExit(Path directory, long timeoutSeconds, String... command) {
+        ProcessBuilder builder = new ProcessBuilder(resolvedCommand(command));
         builder.directory(directory.toFile());
         builder.redirectErrorStream(true);
         Process process;
@@ -1078,7 +1112,7 @@ public final class GitService {
     private SwitchResult runGit(Path directory, String failKey, String timeoutKey,
                                 long timeoutSeconds, String... args) {
         List<String> command = new ArrayList<>(args.length + 1);
-        command.add("git");
+        command.add(gitExecutable());
         command.addAll(List.of(args));
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.directory(directory.toFile());
@@ -1625,7 +1659,7 @@ public final class GitService {
     }
 
     /** 本机有没有配置任何凭据助手（{@code git config --get-all credential.helper} 非空）。 */
-    private static boolean hasCredentialHelper(Path directory) {
+    private boolean hasCredentialHelper(Path directory) {
         CommandResult helpers = readCommand(directory, "git", "config", "--get-all",
                 "credential.helper");
         return helpers.error() == null && !helpers.output().isBlank();
@@ -1635,7 +1669,7 @@ public final class GitService {
      * 执行 {@code git credential approve|reject}：通过 stdin 按 git-credential 协议喂字段，
      * 不经过命令行参数（密码不会出现在进程列表里）。
      */
-    private static SwitchResult credentialCommand(Path directory, String action,
+    private SwitchResult credentialCommand(Path directory, String action,
                                                    CredentialTarget target, String username,
                                                    String password) {
         List<String> lines = new ArrayList<>();
@@ -1648,7 +1682,7 @@ public final class GitService {
         lines.add("password=" + password);
         lines.add("");
         byte[] input = (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8);
-        ProcessBuilder builder = new ProcessBuilder("git", "credential", action);
+        ProcessBuilder builder = new ProcessBuilder(gitExecutable(), "credential", action);
         builder.directory(directory.toFile());
         builder.redirectErrorStream(true);
         builder.environment().put("GIT_TERMINAL_PROMPT", "0");
@@ -2018,8 +2052,8 @@ public final class GitService {
     }
 
     /** 执行 fetch / pull / merge：边跑边排空输出，超时强杀进程。 */
-    private static SyncResult runSyncCommand(Path directory, String... command) {
-        ProcessBuilder builder = new ProcessBuilder(command);
+    private SyncResult runSyncCommand(Path directory, String... command) {
+        ProcessBuilder builder = new ProcessBuilder(resolvedCommand(command));
         builder.directory(directory.toFile());
         builder.redirectErrorStream(true);
         // 凭据由本机 git / ssh 配置负责：禁止交互式密码提示挂住后台线程（MEMORY.md 凭据纪律）。
@@ -2139,7 +2173,7 @@ public final class GitService {
      * @param command   命令与参数
      * @return 输出行；失败时为 {@code null}
      */
-    private static List<String> run(Path directory, String... command) {
+    private List<String> run(Path directory, String... command) {
         CommandResult result = readCommand(directory, command);
         return result.error() == null ? result.output().lines().toList() : null;
     }
@@ -2152,7 +2186,7 @@ public final class GitService {
      * 同时排空 stdout / stderr，再等待命令结束，避免管道写满形成互等。
      * 输出读取同样受超时约束；取消时终止进程并关闭流。
      */
-    private static CommandResult readCommand(Path directory, String... command) {
+    private CommandResult readCommand(Path directory, String... command) {
         return readCommand(directory, TIMEOUT_SECONDS, command);
     }
 
@@ -2164,12 +2198,12 @@ public final class GitService {
      * @param command        命令与参数
      * @return 命令结果
      */
-    private static CommandResult readCommand(Path directory, long timeoutSeconds,
-                                             String... command) {
+    private CommandResult readCommand(Path directory, long timeoutSeconds,
+                                      String... command) {
         Process process = null;
         var readers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
         try {
-            ProcessBuilder builder = new ProcessBuilder(command);
+            ProcessBuilder builder = new ProcessBuilder(resolvedCommand(command));
             builder.directory(directory.toFile());
             // stderr 不能混入 porcelain 首行，也不能在 waitFor 期间无人消费。
             process = builder.start();

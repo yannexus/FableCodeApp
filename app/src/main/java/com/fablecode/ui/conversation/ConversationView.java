@@ -441,6 +441,10 @@ public final class ConversationView extends StackPane {
     holder.setAlignment(Pos.TOP_CENTER);
     scroll.setContent(holder);
     scroll.getStyleClass().add("fx-conversation-scroll");
+    // 滚动容器宽度必须只跟会话页走：VirtualSkin 的最小/首选宽度会停在首次布局宽度，
+    // 左右栏恢复展开把中央区压窄后，滚动条会被顶到裁剪区外（看起来像"滚动条没了"）。
+    setMinWidth(0);
+    scroll.setMinWidth(0);
     scroll.setFitToWidth(true);
 
     jumpLatest.getStyleClass().add("fx-jump-latest");

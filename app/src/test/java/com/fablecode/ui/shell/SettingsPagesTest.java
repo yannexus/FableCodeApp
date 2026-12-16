@@ -143,6 +143,35 @@ class SettingsPagesTest {
     });
   }
 
+  /** Git：自定义 runner 路径随设置保存，Cancel 回到已保存值。 */
+  @Test
+  void gitRunnerSavesOnDemandAndCancelReverts() throws Exception {
+    fx(() -> {
+      SettingsGitPage page = scene(new SettingsGitPage());
+      page.setValue(new AppSettings.Git(true, 5, false, "C:/tools/git.exe"));
+      assertFalse(dirty(page));
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      FTextField runner = fields.get(1);
+      assertEquals("C:/tools/git.exe", runner.getText());
+      AtomicReference<AppSettings.Git> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+
+      runner.setText("D:/Git/bin/git.exe");
+      assertTrue(dirty(page), "改 runner 要标脏");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      assertEquals("D:/Git/bin/git.exe", saved.get().runner());
+      assertFalse(dirty(page));
+
+      runner.setText("E:/other/git.exe");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).fire();
+      assertEquals("D:/Git/bin/git.exe", runner.getText(), "Cancel 回到上次保存值");
+      assertFalse(dirty(page));
+    });
+  }
+
   /** Logging：分段 / 开关 / 数值一起提交；非法数字回退当前值。 */
   @Test
   void loggingSavesDraftAndFallsBackOnInvalidNumber() throws Exception {

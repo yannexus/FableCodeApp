@@ -40,6 +40,7 @@ import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.brand.AppIcon;
 import com.fablecode.ui.components.FileActions;
+import com.fablecode.ui.components.ScriptRunner;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.notify.DesktopNotifier;
 import com.fablecode.ui.shell.WorkbenchModel.Agent;
@@ -992,6 +993,18 @@ public final class Workbench extends StackPane {
   private void showTabContextMenu(FTabItem item, javafx.scene.input.ContextMenuEvent event) {
     tabContextPopover.clear();
     tabContextPopover.addTitle(item.title());
+    String path = tabFilePath(item.id());
+    if (path != null && !path.isBlank()) {
+      String name = fileNameOf(path);
+      tabContextPopover.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY_NAME), null,
+          () -> FileActions.copy(name));
+      Path absolute = resolveTabFilePath(path);
+      if (absolute != null) {
+        tabContextPopover.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY_PATH), null,
+            () -> FileActions.copy(absolute.toString()));
+      }
+      tabContextPopover.addSeparator();
+    }
     tabContextPopover.addItem(I18n.get(I18nKeys.UI_COMMON_CLOSE), null,
         () -> tabBar.removeTab(item.id()));
     tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_OTHERS), null,
@@ -1002,6 +1015,48 @@ public final class Workbench extends StackPane {
     javafx.scene.Node anchor = event.getSource() instanceof javafx.scene.Node node
         ? node : tabBar;
     tabContextPopover.showAt(anchor, event.getScreenX(), event.getScreenY());
+  }
+
+  /**
+   * 页签 id → 工作区相对文件路径；非文件类页签（会话 / 设置等）返回 {@code null}。
+   *
+   * <p>支持文件预览页签（{@code file:}）、工作区 diff 页签（{@code diff:}）与提交 diff 页签
+   * （{@code commit:<hash>:<path>}）。</p>
+   *
+   * @param id 页签 id
+   * @return 相对文件路径；不是文件类页签时为 {@code null}
+   */
+  static String tabFilePath(String id) {
+    if (id == null || id.isBlank()) {
+      return null;
+    }
+    if (id.startsWith("file:") || id.startsWith("diff:")) {
+      String path = id.substring(id.indexOf(':') + 1);
+      return path.isBlank() ? null : path;
+    }
+    if (id.startsWith("commit:")) {
+      int separator = id.indexOf(':', "commit:".length());
+      if (separator < 0 || separator + 1 >= id.length()) {
+        return null;
+      }
+      String path = id.substring(separator + 1);
+      return path.isBlank() ? null : path;
+    }
+    return null;
+  }
+
+  /** 文件类页签路径 → 磁盘绝对路径；无工作区且路径本身不是绝对路径时返回 null。 */
+  private Path resolveTabFilePath(String path) {
+    Path resolved = resolveWorkspacePath(path);
+    if (resolved != null) {
+      return resolved;
+    }
+    try {
+      Path direct = Path.of(path);
+      return direct.isAbsolute() ? direct.normalize() : null;
+    } catch (RuntimeException invalid) {
+      return null;
+    }
   }
 
   /**
@@ -1305,6 +1360,22 @@ public final class Workbench extends StackPane {
     if (!FileActions.reveal(target)) {
       noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
           I18n.get(I18nKeys.UI_FILE_REVEAL_FAILED));
+    }
+  }
+
+  /**
+   * 在外部运行脚本文件（新控制台窗口 / 系统默认程序）。
+   *
+   * @param path 树内相对路径
+   */
+  private void runWorkspaceScript(String path) {
+    Path target = resolveWorkspacePath(path);
+    if (target == null) {
+      return;
+    }
+    if (!ScriptRunner.run(target)) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          I18n.get(I18nKeys.UI_FILE_RUN_FAILED));
     }
   }
 
@@ -1879,6 +1950,7 @@ public final class Workbench extends StackPane {
   private void initPanels() {
     workspaceView.setOnOpen(this::openFileTab);
     workspaceView.setOnOpenInExplorer(this::revealWorkspacePath);
+    workspaceView.setOnRunScript(this::runWorkspaceScript);
     workspaceView.setOnAttachToConversation(this::attachWorkspaceFile);
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);

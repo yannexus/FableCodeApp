@@ -91,6 +91,54 @@ class FFileTreeInteractionTest {
         });
     }
 
+    /** 脚本文件右键显示 Run 并触发回调；复制文件名 / 绝对路径对文件可见。 */
+    @Test
+    void scriptContextMenuOffersRunAndCopyActions() throws Exception {
+        fx(() -> {
+            FFileTree scriptTree = new FFileTree();
+            scriptTree.setWorkspace(List.of("run.ps1", "A.java"),
+                List.of(FFileTree.Mark.NONE, FFileTree.Mark.NONE), List.of(), null, null);
+            StackPane rootPane = new StackPane(scriptTree);
+            new Scene(rootPane, 400, 320);
+            rootPane.applyCss();
+            rootPane.layout();
+            scriptTree.setPathResolver(path -> java.nio.file.Path.of("C:/workspace").resolve(path).normalize());
+            scriptTree.setScriptChecker(name -> name.endsWith(".ps1"));
+            List<String> ran = new ArrayList<>();
+            scriptTree.setOnRunScript(ran::add);
+
+            Event.fireEvent(row(scriptTree, "run.ps1"), contextMenu());
+            rootPane.applyCss();
+            Node root = rootPane;
+            PopoverItem run = item(root, "Run");
+            item(root, "Copy file name");
+            item(root, "Copy absolute path");
+            run.fire();
+            assertEquals(List.of("run.ps1"), ran, "Run 应把脚本路径交给运行回调");
+        });
+    }
+
+    /** 非脚本文件不显示 Run。 */
+    @Test
+    void nonScriptContextMenuHasNoRun() throws Exception {
+        fx(() -> {
+            FFileTree tree = tree();
+            tree.setScriptChecker(name -> name.endsWith(".ps1"));
+            Event.fireEvent(row(tree, "README.md"), contextMenu());
+            Node root = tree.getScene().getRoot();
+            root.applyCss();
+            boolean hasRun = false;
+            for (Node node : root.lookupAll(".f-popover-item")) {
+                if (node instanceof PopoverItem item
+                    && item.lookup(".f-popover-item-title") instanceof Label label
+                    && "Run".equals(label.getText())) {
+                    hasRun = true;
+                }
+            }
+            assertTrue(!hasRun, "普通文本文件不应出现 Run");
+        });
+    }
+
     /** 按菜单标题找动作行。 */
     private static PopoverItem item(Node root, String title) {
         for (Node node : root.lookupAll(".f-popover-item")) {

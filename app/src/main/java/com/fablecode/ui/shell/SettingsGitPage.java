@@ -3,12 +3,17 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.settings.AppSettings;
+import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FSwitch;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.layout.FFlex;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Predicate;
 import javafx.geometry.Insets;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 
 /**
  * 设置页 Git 分区：自动刷新开关 / 间隔 / Agent 任务中是否允许切换分支。
@@ -25,6 +30,9 @@ final class SettingsGitPage extends VBox {
 
   /** 刷新间隔（秒）。 */
   private final FTextField interval;
+
+  /** Git 可执行文件自定义路径；留空用 PATH 里的 git。 */
+  private final FTextField runner;
 
   /** Agent 任务中允许切换分支开关。 */
   private final FSwitch allowSwitch;
@@ -65,6 +73,21 @@ final class SettingsGitPage extends VBox {
             I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL_DESC), intervalRow, false, true));
     getChildren().add(refresh);
 
+    VBox executable = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_RUNNER));
+    runner = new FTextField("").mono();
+    runner.setPrefWidth(300);
+    runner.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER_DEFAULT));
+    FButton browse = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER_BROWSE));
+    browse.setOnAction(event -> chooseRunner());
+    FButton clear = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER_CLEAR));
+    clear.setOnAction(event -> runner.setText(""));
+    FFlex runnerRow = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    runnerRow.add(runner, browse, clear);
+    executable.getChildren().add(SettingsChrome.setRow(
+        I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER),
+        I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER_DESC), runnerRow, true, true));
+    getChildren().add(executable);
+
     VBox switching = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_SWITCH));
     allowSwitch = new FSwitch();
     switching.getChildren().add(SettingsChrome.setRow(
@@ -103,6 +126,7 @@ final class SettingsGitPage extends VBox {
   private void wireDirty() {
     enabled.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
     interval.textProperty().addListener((obs, oldValue, next) -> markDirty());
+    runner.textProperty().addListener((obs, oldValue, next) -> markDirty());
     allowSwitch.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
   }
 
@@ -128,6 +152,7 @@ final class SettingsGitPage extends VBox {
     try {
       enabled.setSelected(value.enabled());
       interval.setText(Integer.toString(value.statusRefreshIntervalSec()));
+      runner.setText(value.runner());
       allowSwitch.setSelected(value.allowSwitchDuringAgentTask());
     } finally {
       silent = false;
@@ -140,12 +165,35 @@ final class SettingsGitPage extends VBox {
   private void save() {
     AppSettings.Git next = new AppSettings.Git(enabled.isSelected(),
         SettingsChrome.parseInt(interval, value.statusRefreshIntervalSec()),
-        allowSwitch.isSelected());
+        allowSwitch.isSelected(), runner.getText() == null ? "" : runner.getText().trim());
     if (saver != null && !saver.test(next)) {
       footer.showError(I18n.get(I18nKeys.UI_SETTINGS_GIT_SAVE_FAILED));
       return;
     }
     value = next;
     resetControls();
+  }
+
+  /** 打开系统文件选择框挑选 Git 可执行文件。 */
+  private void chooseRunner() {
+    FileChooser chooser = new FileChooser();
+    chooser.setTitle(I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER_CHOOSE));
+    chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+        I18n.get(I18nKeys.UI_SETTINGS_GIT_RUNNER_FILTER), "*.exe", "*.cmd", "*.bat", "*.com"));
+    String current = runner.getText() == null ? "" : runner.getText().trim();
+    if (!current.isBlank()) {
+      try {
+        Path parent = Path.of(current).getParent();
+        if (parent != null && Files.isDirectory(parent)) {
+          chooser.setInitialDirectory(parent.toFile());
+        }
+      } catch (RuntimeException error) {
+        // 路径不可用时用系统默认目录，不影响选择。
+      }
+    }
+    File chosen = chooser.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+    if (chosen != null) {
+      runner.setText(chosen.getAbsolutePath());
+    }
   }
 }

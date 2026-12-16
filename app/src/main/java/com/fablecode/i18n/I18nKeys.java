@@ -427,10 +427,18 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_REVEAL = "ui.file.context_reveal";
     /** 文件树右键：添加到当前对话。 */
     public static final String UI_FILE_CONTEXT_ATTACH = "ui.file.context_attach";
+    /** 文件树 / 页签右键：复制文件名（含后缀）。 */
+    public static final String UI_FILE_CONTEXT_COPY_NAME = "ui.file.context_copy_name";
+    /** 文件树 / 页签右键：复制绝对路径。 */
+    public static final String UI_FILE_CONTEXT_COPY_PATH = "ui.file.context_copy_path";
+    /** 文件树右键：在外部运行脚本。 */
+    public static final String UI_FILE_CONTEXT_RUN = "ui.file.context_run";
     /** 没有可用的当前对话，无法添加附件。 */
     public static final String UI_FILE_NO_CONVERSATION = "ui.file.no_conversation";
     /** 打开资源管理器失败。 */
     public static final String UI_FILE_REVEAL_FAILED = "ui.file.reveal_failed";
+    /** 外部运行脚本失败。 */
+    public static final String UI_FILE_RUN_FAILED = "ui.file.run_failed";
     /** 文件动作通知标题。 */
     public static final String UI_FILE_ACTION_TITLE = "ui.file.action_title";
 
@@ -827,6 +835,30 @@ public final class I18nKeys {
 
     /** Git 页：保存失败提示。 */
     public static final String UI_SETTINGS_GIT_SAVE_FAILED = "ui.settings.git.save_failed";
+
+    /** Git 页：可执行文件分组标题。 */
+    public static final String UI_SETTINGS_GIT_SECTION_RUNNER = "ui.settings.git.section_runner";
+
+    /** Git 页：Git runner 标题。 */
+    public static final String UI_SETTINGS_GIT_RUNNER = "ui.settings.git.runner";
+
+    /** Git 页：Git runner 说明。 */
+    public static final String UI_SETTINGS_GIT_RUNNER_DESC = "ui.settings.git.runner_desc";
+
+    /** Git 页：Git runner 浏览按钮。 */
+    public static final String UI_SETTINGS_GIT_RUNNER_BROWSE = "ui.settings.git.runner_browse";
+
+    /** Git 页：Git runner 清空按钮。 */
+    public static final String UI_SETTINGS_GIT_RUNNER_CLEAR = "ui.settings.git.runner_clear";
+
+    /** Git 页：Git runner 占位文案。 */
+    public static final String UI_SETTINGS_GIT_RUNNER_DEFAULT = "ui.settings.git.runner_default";
+
+    /** Git 页：Git runner 文件选择框标题。 */
+    public static final String UI_SETTINGS_GIT_RUNNER_CHOOSE = "ui.settings.git.runner_choose";
+
+    /** Git 页：Git runner 文件类型过滤。 */
+    public static final String UI_SETTINGS_GIT_RUNNER_FILTER = "ui.settings.git.runner_filter";
 
     /** Appearance 页：标题。 */
     public static final String UI_SETTINGS_APPEARANCE_TITLE = "ui.settings.appearance.title";

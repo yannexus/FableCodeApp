@@ -1,0 +1,96 @@
+package com.fablecode.ui.components;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 在外部运行脚本文件：Windows 用新控制台窗口启动，其余平台交给系统默认程序。
+ *
+ * <p>只负责发起进程，不等待结果、不捕获输出；脚本标准输出留在它自己的窗口里。</p>
+ */
+public final class ScriptRunner {
+
+    /** 工具类禁止实例化。 */
+    private ScriptRunner() {
+    }
+
+    /**
+     * 外部运行脚本。
+     *
+     * @param script 脚本文件绝对路径
+     * @return true 表示已发起运行；文件不存在或启动失败时返回 false
+     */
+    public static boolean run(Path script) {
+        if (script == null) {
+            return false;
+        }
+        Path absolute;
+        try {
+            absolute = script.toAbsolutePath().normalize();
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+        if (!Files.isRegularFile(absolute)) {
+            return false;
+        }
+        List<String> command = commandFor(absolute, System.getProperty("os.name", ""));
+        if (command != null) {
+            try {
+                ProcessBuilder builder = new ProcessBuilder(command);
+                Path parent = absolute.getParent();
+                if (parent != null && Files.isDirectory(parent)) {
+                    builder.directory(parent.toFile());
+                }
+                builder.start();
+                return true;
+            } catch (IOException | RuntimeException ignored) {
+                // 启动外部解释器失败时退回系统默认打开方式，至少不是点了没反应。
+            }
+        }
+        return FileActions.open(absolute);
+    }
+
+    /**
+     * 按平台与后缀组装启动命令（包内可见，便于测试）。
+     *
+     * @param script 脚本绝对路径
+     * @param osName 平台名（{@code System.getProperty("os.name")}）
+     * @return 命令数组；无法直接识别时返回 {@code null}（由调用方退回系统默认程序）
+     */
+    static List<String> commandFor(Path script, String osName) {
+        if (script == null) {
+            return null;
+        }
+        String os = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
+        String fileName = script.getFileName() == null ? "" : script.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        String ext = dot <= 0 || dot == fileName.length() - 1
+            ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        String path = script.toString();
+        if (os.contains("win")) {
+            return switch (ext) {
+                case "bat", "cmd" -> List.of("cmd.exe", "/c", "start", "", "cmd.exe", "/k", "call", path);
+                case "ps1", "psm1", "psd1" -> List.of("cmd.exe", "/c", "start", "",
+                    "powershell.exe", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path);
+                case "vbs", "vbe" -> List.of("cmd.exe", "/c", "start", "", "wscript.exe", path);
+                case "sh", "bash", "zsh", "fish", "ksh", "csh", "tcsh" ->
+                    List.of("cmd.exe", "/c", "start", "", "bash", path);
+                default -> null;
+            };
+        }
+        if (os.contains("mac")) {
+            if (ext.equals("sh") || ext.equals("bash") || ext.equals("zsh") || ext.equals("fish")) {
+                return List.of("open", "-a", "Terminal", path);
+            }
+            return null;
+        }
+        // Linux / 其它类 Unix：优先常见终端模拟器；不存在时退回默认程序。
+        if (ext.equals("sh") || ext.equals("bash") || ext.equals("zsh") || ext.equals("fish")) {
+            return List.of("x-terminal-emulator", "-e", "bash", path);
+        }
+        return null;
+    }
+}

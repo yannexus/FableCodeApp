@@ -396,6 +396,12 @@ public class FFileTree extends VBox {
   /** 把文件加入当前对话附件的回调。 */
   private java.util.function.Consumer<String> onAttachToConversation = path -> {};
 
+  /** 脚本文件判定：为 true 的文件行右键显示 Run。 */
+  private java.util.function.Predicate<String> scriptChecker = name -> false;
+
+  /** 外部运行脚本回调（参数是树内相对路径）。 */
+  private java.util.function.Consumer<String> onRunScript = path -> {};
+
   /** 树内相对路径 → 磁盘绝对路径（拖拽时写进剪贴板）；未设置时只有绝对路径能拖。 */
   private java.util.function.Function<String, Path> pathResolver;
 
@@ -448,6 +454,24 @@ public class FFileTree extends VBox {
    */
   public void setOnAttachToConversation(java.util.function.Consumer<String> handler) {
     onAttachToConversation = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 设置脚本判定器；返回 true 的文件行右键显示「Run」。
+   *
+   * @param checker 判定器（参数是文件名，含后缀）；null 表示不显示 Run
+   */
+  public void setScriptChecker(java.util.function.Predicate<String> checker) {
+    scriptChecker = checker == null ? name -> false : checker;
+  }
+
+  /**
+   * 注册「Run」回调，在外部运行脚本文件。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnRunScript(java.util.function.Consumer<String> handler) {
+    onRunScript = handler == null ? path -> {} : handler;
   }
 
   /**
@@ -520,10 +544,11 @@ public class FFileTree extends VBox {
     setPrefHeight(220);
     rows.getStyleClass().add("f-tree-rows");
     rows.setFillWidth(true);
-    // 内容比视口窄时行仍要撑满（否则悬停底色只覆盖文字宽度）；
-    // 内容更宽时行按自身宽度溢出，交给横向滚动条
-    rows.minWidthProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
-        () -> scroll.getViewportBounds().getWidth(), scroll.viewportBoundsProperty()));
+    // fitToWidth(true) + 行内容自然撑出的 minWidth：内容比视口窄时 ScrollPane 把行撑满视口
+    // （悬停 / 选中底色整行都是），内容更宽时 VBox 的 minWidth 顶住视口并出现横向滚动条。
+    // 不能反过来把 rows.minWidth 绑到 viewportBounds 宽度：拖宽度时绑定值滞后一帧——旧视口宽
+    // 比新视口宽，ScrollPane 误判内容溢出，每拖一步就闪一下底部横向滚动条。
+    scroll.fitToWidth(true);
     VBox.setVgrow(scroll, Priority.ALWAYS);
     getChildren().add(scroll);
   }
@@ -1397,6 +1422,20 @@ public class FFileTree extends VBox {
     contextMenu.hide();
     contextMenu.clear();
     contextMenu.addTitle(item.name());
+    Path absolute = absolutePath(item);
+    // 脚本文件支持直接外部运行；目录与普通文件不显示。
+    if (!item.directory && scriptChecker.test(item.name())) {
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN), null,
+          () -> onRunScript.accept(item.path()));
+      contextMenu.addSeparator();
+    }
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY_NAME), null,
+        () -> FileActions.copy(item.name()));
+    if (absolute != null) {
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY_PATH), null,
+          () -> FileActions.copy(absolute.toString()));
+    }
+    contextMenu.addSeparator();
     contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_REVEAL), null,
         () -> onOpenInExplorer.accept(item.path()));
     if (!item.directory) {
@@ -1404,6 +1443,34 @@ public class FFileTree extends VBox {
           () -> onAttachToConversation.accept(item.path()));
     }
     contextMenu.showAt(anchor, screenX, screenY);
+  }
+
+  /**
+   * 解析树节点对应的绝对路径，供「复制绝对路径」使用。
+   *
+   * @param item 目标节点
+   * @return 绝对路径；解析不出来时为 {@code null}
+   */
+  private Path absolutePath(Item item) {
+    if (item == null || item.path() == null || item.path().isBlank()) {
+      return null;
+    }
+    if (pathResolver != null) {
+      try {
+        Path resolved = pathResolver.apply(item.path());
+        if (resolved != null && resolved.isAbsolute()) {
+          return resolved.normalize();
+        }
+      } catch (RuntimeException ignored) {
+        // 解析失败时继续尝试把路径本身当绝对路径。
+      }
+    }
+    try {
+      Path direct = Path.of(item.path());
+      return direct.isAbsolute() ? direct.normalize() : null;
+    } catch (RuntimeException invalid) {
+      return null;
+    }
   }
 
   /**

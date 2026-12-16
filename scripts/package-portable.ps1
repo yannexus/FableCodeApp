@@ -58,6 +58,20 @@ if (-not (Test-Path $Jpackage)) { throw "找不到 jpackage：$Jpackage（设置
 $JdkVersion = (& (Join-Path $Jdk 'bin\java.exe') -version 2>&1 | Select-Object -First 1)
 if ($JdkVersion -notmatch '25') { throw "打包 JDK 必须是 25，当前：$JdkVersion" }
 
+# 打包前先结束正在运行的 FableCode.exe：否则旧进程占用 dist / 运行时文件，清理旧目录会失败。
+Show-PackStep "结束正在运行的 $Name.exe 进程"
+$running = Get-Process -Name $Name -ErrorAction SilentlyContinue
+if ($running) {
+  $running | Stop-Process -Force -ErrorAction SilentlyContinue
+  $deadline = (Get-Date).AddSeconds(5)
+  while ((Get-Process -Name $Name -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+    Start-Sleep -Milliseconds 200
+  }
+  if (Get-Process -Name $Name -ErrorAction SilentlyContinue) {
+    throw "无法结束正在运行的 $Name.exe 进程，请手动退出后重试"
+  }
+}
+
 # 每次打包前都删除旧 dist：app-image 不能覆盖已存在目录，残留文件也会污染本轮产物。
 Show-PackStep '清理旧 dist 目录'
 for ($attempt = 0; $attempt -lt 3 -and (Test-Path $Dist); $attempt++) {
