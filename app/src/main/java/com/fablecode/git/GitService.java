@@ -64,7 +64,7 @@ public final class GitService {
     /** 分支切换超时秒数（checkout 可能触发文件写入）。 */
     private static final long SWITCH_TIMEOUT_SECONDS = 20L;
 
-    /** fetch / pull / merge 超时秒数：远端可能很慢，但不能无限挂在后台线程上。 */
+    /** fetch / pull 超时秒数：远端可能很慢，但不能无限挂在后台线程上。 */
     private static final long SYNC_TIMEOUT_SECONDS = 60L;
 
     /** 单文件 diff 超时秒数：大文件 / 慢仓库比状态查询慢，但也不能无限等。 */
@@ -1850,16 +1850,6 @@ public final class GitService {
     }
 
     /**
-     * 手动 merge：把当前分支的上游合并进来；没有上游时由 Git 明确报错。
-     *
-     * @param directory 工作目录
-     * @return 结果
-     */
-    public synchronized SyncResult merge(Path directory) {
-        return sync(directory, "merge", "git", "merge", "--no-edit", "@{upstream}");
-    }
-
-    /**
      * 手动 commit：先自动暂存全部改动，再以给定信息提交。
      *
      * <p>面板不提供逐文件 stage，所以这里显式 {@code git add -A} 后提交全部改动。
@@ -2051,7 +2041,7 @@ public final class GitService {
         return result;
     }
 
-    /** 执行 fetch / pull / merge：边跑边排空输出，超时强杀进程。 */
+    /** 执行 fetch / pull：边跑边排空输出，超时强杀进程。 */
     private SyncResult runSyncCommand(Path directory, String... command) {
         ProcessBuilder builder = new ProcessBuilder(resolvedCommand(command));
         builder.directory(directory.toFile());

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 手动 fetch / pull / merge：用真实本地裸仓库验证远端引用、快进与合并都能落盘。
+ * 手动 fetch / pull / commit / push：用真实本地裸仓库验证远端引用、快进与提交推送都能落盘。
  */
 class GitSyncTest {
 
@@ -59,7 +59,6 @@ class GitSyncTest {
     void nonRepositoryFails() {
         assertFalse(service.fetch(root).ok());
         assertFalse(service.pull(root).ok());
-        assertFalse(service.merge(root).ok());
         assertFalse(service.commit(root, "msg").ok());
         assertFalse(service.push(root).ok());
     }
@@ -104,19 +103,6 @@ class GitSyncTest {
         assertTrue(service.fetch(local).ok());
         assertTrue(service.pull(local).ok());
         assertEquals("pulled\n", Files.readString(local.resolve("pulled.txt")));
-    }
-
-    /** fetch 后再 merge 上游：不自动 pull，合并仍把远端提交带进来。 */
-    @Test
-    void fetchThenMergeUpstream() throws Exception {
-        Files.writeString(peer.resolve("merged.txt"), "merged\n");
-        git(peer, "add", "merged.txt");
-        git(peer, "commit", "-m", "merged");
-        git(peer, "push", "origin", "main");
-
-        assertTrue(service.fetch(local).ok());
-        assertTrue(service.merge(local).ok());
-        assertEquals("merged\n", Files.readString(local.resolve("merged.txt")));
     }
 
     /** 固定参数运行测试夹具命令；超时视为失败。 */

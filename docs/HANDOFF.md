@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `882eac3`「发布对话框可填账号密码：经 Git 凭据助手落盘，认证失败给针对性提示」（§2.84），已与 `origin/master` 同步，工作树干净。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `1250008`「控制台 ANSI 清洗 / Ctrl+C / 右键 Clear / 自动聚焦；抽屉区域最大化与自动沉底（§2.95-§2.97）」，其后工作区含 §2.98-§2.101 改动（未提交）。
   当前提交链（2026-12-16）：`3a3b94a`「无上游时待推送计数按未推到远端的提交算；分支操作结果改走 notice」（§2.83）、
   `c7a289d`「非仓库目录初始化仓库 + 推送时补 upstream 的发布对话框」（§2.81 / §2.82）；
   （2026-12-15）：`c67f88f`「合并冲突两层：merge-tree 预演 + 冲突态横幅」（§2.79 / §2.80）、
@@ -52,7 +52,7 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
-- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）已提交 `c192eee`；§2.92（内置命令控制台 Console）、§2.93（控制台设置 / 一体化输入行 / 状态栏 Console 入口）与 §2.94（控制台拟真化 / 多开 / 脚本内外运行）位于工作区待提交。
+- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）已提交 `c192eee`；§2.92（内置命令控制台 Console）、§2.93（控制台设置 / 一体化输入行 / 状态栏 Console 入口）与 §2.94（控制台拟真化 / 多开 / 脚本内外运行）已提交 `17bc7ff`；§2.95（控制台 ANSI 清洗 / 提示符可复制 / 运行中隐藏提示符）、§2.96（Ctrl+C / 右键 Clear / 自动聚焦）与 §2.97（抽屉最大化 / 自动沉底）已提交 `1250008`。
   2026-12-15 的分支浮层全套（§2.75–§2.80）、工具行详情与拖选（§2.74）、会话索引（§2.73）、行节点池化与提交图拖宽度（§2.71 / §2.72）、DirectWrite 补证（§2.70）、会话整理与代读与代码块着色（§2.69）均已提交并 push。
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
@@ -113,6 +113,32 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.101 2026-12-16 Console 最大化 / 还原后焦点回输入框；点击控制台任意区域也可出光标
+
+- **最大化后光标丢失**：`Workbench.setDrawerMaximized` 在切换最大化 / 还原后，若 Console 页签可见则调用 `consoleDeck.focusInput()`（延迟到事件循环执行），避免焦点停留在最大化按钮上；`WorkbenchConsoleView.focusInput()` 同步把输入光标放到文本末尾。
+- **点击任意位置出光标**：`WorkbenchConsoleView` 在控制台根节点监听 `MOUSE_CLICKED`：点击输出文字、提示符或下方空白区域时聚焦输入框并把光标放到末尾（运行中则聚焦面板保留 Ctrl+C）；点击输入框自身与滚动条保持控件默认行为；拖选文字时 `FTextSelection` 会消费 clicked，不会抢走选区焦点。
+- **测试**：`WorkbenchConsoleViewTest` 新增 `clickingConsoleAreaFocusesInput`（12 项）、`WorkbenchDrawerMaximizeTest` 新增 `maximizeAndRestoreRefocusConsoleInput`（2 项），共 14 项全绿。
+
+### §2.100 2026-12-16 Console 页签右键 Close others / Close all；会话页签溢出横向滚动
+
+- **右键菜单**：`ConsoleDeck` 会话页签右键菜单顺序为 `Stop current command`（非运行态禁用）→ `Close console` → `Close others`（仅 1 个会话时禁用，保留右击会话并选中）→ `Close all`（清空全部会话、关闭进程并自动补一个新会话，编号继续递增）；新增 i18n `UI_CONSOLE_CLOSE_OTHERS` / `UI_CONSOLE_CLOSE_ALL`。
+- **溢出处理**：会话条改为「固定 `+` 新建按钮 + 横向滚动视口 + 左右 chevron 溢出箭头」；页签过多时隐藏原生横向滚动条，支持鼠标滚轮横向滚动、点击左右箭头按视口 80% 翻页；新建 / 选中 / 关闭会话后自动把当前页签滚进视口；布局宽度 / 页签位置变化时通过 `pendingReveal` + `scheduleReveal` 延后到布局完成后计算，避免窗口缩放或首帧布局时滚动位置失效。`LucideIcon` 新增 `CHEVRON_LEFT`，`drawer.css` 增加会话滚动容器与箭头样式。
+- **TUI 评估**：当前 Console 为 `ProcessBuilder` 管道 + 按行输出去 ANSI 的轻量命令控制台，不是 PTY；`opencode` 等 TUI 需要 ConPTY / PTY + 终端模拟器（VT 解析、屏幕缓冲、光标与按键）或嵌入成熟终端组件，属于中高复杂度改造，本轮仅通过页签右键强停兜底。
+- **测试**：`WorkbenchConsoleViewTest` 新增 `consoleTabMenuClosesOthersAndAll`、`consoleSessionBarScrollsAndRevealsActiveTabOnOverflow`（11 项）；与 `AppCssGuardTest`、`I18nTest` 共 21 项全绿。
+
+### §2.99 2026-12-16 移除 Output 抽屉；Console 页签右键强停 + 关闭按钮常显
+
+- **移除 Output 抽屉**：删除 `DRAWER_OUTPUT`、`Workbench` 的 `outputLines` / `outputScroll` / `outputQueue` / `pendingOutputLines` / `outputUiVisible` / `outputFollowing` / `onAgentStderr` / `bindProductionDrawers` / `syncOutputUiVisible` / `acceptStderr` / `pendingOutputLineCount` 与 `scrollToTail(FScrollPane…)`；抽屉只保留 `Console` / `Logs` 两个页签。`SessionController` 移除 `onStderr` 回调，`AcpSessionService` 移除 `Event.AgentStderr`（stderr 仍通过 `AppLog.infoRaw(LogChannel.AGENT_STDERR, line)` 写入 Logs）；`AppSettings.Layout.drawerTab` 仅接受 `console` / `logs`，旧配置 `output` 回退 `console`。清理 `UI_DRAWER_OUTPUT_NOTE` / `UI_OUTPUT_EMPTY` / `DRAWER_OUTPUT_NOTE` / `messages*.properties` / `drawer.css` / `typography.css` / `PreviewFixtures.output()`；`PreviewScene` 对话类场景不再默认展开抽屉，`drawer` 场景改开 Logs。
+- **Console 页签右键强停**：`ConsoleDeck` 会话页签增加 `FPopover` 右键菜单（标题 `Console N`）：`Stop current command`（仅 `isRunning()` 时可用，调用包内可见的 `WorkbenchConsoleView.stopCommand()` 结束子进程树，用于 `opencode` 等 TUI 卡住）与 `Close console`（始终可用，关闭最后一个会话自动补新会话）。会话关闭按钮改为始终显示，不再在仅剩一个会话时隐藏。
+- **测试**：`WorkbenchConsoleViewTest` 新增 `consoleTabMenuStopsRunningCommandAndSingleTabCanClose`（9 项）；`WorkbenchLogTest` 新增 `drawerHasOnlyConsoleAndLogsTabs`、移除 `collapsedDrawerBuffersStderr`（5 项）；`SettingsStoreTest` 往返改用 `logs` 并覆盖旧 `output` 回退 `console`；定向 42 + 4（FableUI CssIntegrityTest）项全绿。
+
+### §2.98 2026-12-16 删除 Git 面板头部 Merge upstream 与状态栏 Copy path；评估 Output 抽屉
+
+- **Git 面板**：删除 `gitMergeTool`（头部工具由 6 个减为 5 个：Fetch / Pull / Commit / Push / Refresh）及 `performGitOperation("merge")` 分支；同步移除只服务于该入口的 `GitService.merge(Path)`、`WorkspaceService.merge(Path)`、`UI_GIT_MERGE` / `UI_GIT_MERGE_OK` 与 `GitSyncTest.fetchThenMergeUpstream`。分支切换浮层右键的 `Merge current branch into …` 与合并态横幅保留。
+- **状态栏**：删除 `statusCopyPath`、`copyActiveFilePath()`、`UI_FILE_COPY_PATH` 与 `.fx-status-copy` 显隐逻辑；文件页签路径 / Modified 文案保留，复制文件名与绝对路径继续走文件树 / 主页签右键菜单。
+- **Output 抽屉评估**：Output 只显示 Agent 子进程 stderr 脱敏后的内存视图（最多 2000 行、换会话清空、不显示 ACP stdout / 控制台命令输出）；相同 stderr 也会以 `agent-stderr` 通道写入日志并出现在 Logs 抽屉，当前属于诊断便利入口而非独立数据源，暂未删除。
+- **测试**：`WorkbenchGitChromeTest`、`GitSyncTest`、`GitPanelMergeBannerTest`、`BranchSwitcherGroupsTest`、`WorkbenchLogTest`、`I18nTest`、`AppCssGuardTest` 共 45 项全绿。
 
 ### §2.97 2026-12-16 抽屉最大化：工具栏按钮撑满中央区 + 打开文件/会话自动沉底
 

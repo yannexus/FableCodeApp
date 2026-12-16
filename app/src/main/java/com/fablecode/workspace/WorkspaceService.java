@@ -371,16 +371,6 @@ public final class WorkspaceService {
     }
 
     /**
-     * 手动把上游合并到当前分支。
-     *
-     * @param root 项目根目录
-     * @return 结果
-     */
-    public GitService.SyncResult merge(Path root) {
-        return gitService.merge(root);
-    }
-
-    /**
      * 手动提交：自动暂存全部改动后提交（面板不提供逐文件 stage）。
      *
      * @param root    项目根目录

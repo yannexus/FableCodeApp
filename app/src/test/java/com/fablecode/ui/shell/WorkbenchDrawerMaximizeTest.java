@@ -98,4 +98,48 @@ class WorkbenchDrawerMaximizeTest {
       }
     });
   }
+
+  /** 最大化 / 还原 Console 后应把焦点交回输入框并把光标放到输入末尾。 */
+  @Test
+  void maximizeAndRestoreRefocusConsoleInput() throws Exception {
+    Workbench[] workbenchHolder = new Workbench[1];
+    Button[] maximizeHolder = new Button[1];
+    fx(() -> {
+      Workbench workbench = new Workbench("console");
+      StackPane root = new StackPane(workbench);
+      new Scene(root, 1440, 900);
+      workbench.openDrawer(Workbench.DRAWER_CONSOLE);
+      root.applyCss();
+      root.layout();
+      var input = (com.fableui.ui.components.FTextField) workbench.lookup(".fx-console-input");
+      assertNotNull(input, "Console 应存在输入框");
+      input.setText("draft");
+      input.positionCaret(0);
+      workbenchHolder[0] = workbench;
+      maximizeHolder[0] = (Button) workbench.lookup(".fx-drawer-maximize");
+      workbench.getProperties().put("consoleInput", input);
+    });
+    // 等待 focusInput 里的 Platform.runLater 执行。
+    fx(() -> {});
+    fx(() -> {
+      maximizeHolder[0].fire();
+      assertTrue(workbenchHolder[0].isDrawerMaximized());
+    });
+    fx(() -> {});
+    fx(() -> {
+      var input = (com.fableui.ui.components.FTextField)
+          workbenchHolder[0].getProperties().get("consoleInput");
+      assertEquals(5, input.getCaretPosition(), "最大化后光标应回到 Console 输入框末尾");
+      input.positionCaret(0);
+      maximizeHolder[0].fire();
+      assertFalse(workbenchHolder[0].isDrawerMaximized());
+    });
+    fx(() -> {});
+    fx(() -> {
+      var input = (com.fableui.ui.components.FTextField)
+          workbenchHolder[0].getProperties().get("consoleInput");
+      assertEquals(5, input.getCaretPosition(), "还原后光标应回到 Console 输入框末尾");
+      workbenchHolder[0].close();
+    });
+  }
 }

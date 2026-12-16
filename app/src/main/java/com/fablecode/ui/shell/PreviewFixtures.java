@@ -662,18 +662,6 @@ public final class PreviewFixtures {
   }
 
   /**
-   * 第三方输出（stderr，已脱敏）。
-   *
-   * @return 文本
-   */
-  public static String output() {
-    return "[opencode] warn  MCP server \"filesystem\" did not respond within 5000ms\n"
-        + "[opencode] info  retrying model request (1/3)\n"
-        + "[opencode] error process exited with code 1\n"
-        + "[opencode] hint  check the model key configured by the CLI";
-  }
-
-  /**
    * 取文件预览；未预置的文件给一段说明，避免点开是空白。
    *
    * @param path 相对路径
@@ -966,6 +954,6 @@ public final class PreviewFixtures {
       - Workspace tree, agent sessions and source control live in the side panels.
       - The center area is tabbed: sessions and files share one tab strip.
       - Permission requests are answered inline, in the conversation.
-      - Git supports fetch / pull / merge / commit / push; per-file staging is not available.
+      - Git supports fetch / pull / commit / push; branch merges live in the branch switcher; per-file staging is not available.
       """;
 }

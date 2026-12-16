@@ -644,7 +644,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param leftWidth      左面板宽
      * @param rightWidth     右面板宽
      * @param drawerHeight   抽屉高
-     * @param drawerTab      抽屉当前页签（console / output / logs）
+     * @param drawerTab      抽屉当前页签（console / logs）
      * @param leftPanel      左面板内容（workspace / sessions）
      * @param leftCollapsed  左面板是否收起
      * @param rightCollapsed 右面板是否收起
@@ -668,8 +668,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             leftWidth = clamp(leftWidth, 220, 360, DEFAULT_LEFT_WIDTH);
             rightWidth = clamp(rightWidth, 240, 400, DEFAULT_RIGHT_WIDTH);
             drawerHeight = clamp(drawerHeight, 140, 320, DEFAULT_DRAWER_HEIGHT);
-            drawerTab = "console".equals(drawerTab) || "output".equals(drawerTab)
-                || "logs".equals(drawerTab) ? drawerTab : "console";
+            drawerTab = "console".equals(drawerTab) || "logs".equals(drawerTab) ? drawerTab : "console";
             leftPanel = "sessions".equals(leftPanel) ? "sessions" : "workspace";
         }
 

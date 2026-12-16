@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Logs / Output 抽屉：级别与通道过滤、时间 / 通道列宽，以及收起状态下实时日志不建节点。
+ * Logs 抽屉：级别与通道过滤、时间 / 通道列宽，以及收起状态下实时日志不建节点。
  */
 class WorkbenchLogTest {
 
@@ -141,16 +141,21 @@ class WorkbenchLogTest {
         });
     }
 
-    /** 抽屉收起时 stderr 只进缓冲，不逐行建节点。 */
+    /** 底部抽屉只保留 Console / Logs 两个页签，不再有 Output。 */
     @Test
-    void collapsedDrawerBuffersStderr() throws Exception {
+    void drawerHasOnlyConsoleAndLogsTabs() throws Exception {
         fx(() -> {
-            Workbench workbench = workbench("");
+            Workbench workbench = workbench("console");
             try {
-                workbench.acceptStderr("level=INFO msg=loading session");
-                workbench.acceptStderr("level=INFO msg=replay done");
-                assertEquals(2, workbench.pendingOutputLineCount(),
-                    "Output 抽屉未展开时不建 stderr 节点，只进缓冲等打开时补齐");
+                var labels = workbench.lookupAll(".f-tab-strip-item").stream()
+                    .filter(Button.class::isInstance)
+                    .map(Button.class::cast)
+                    .map(Button::getText)
+                    .toList();
+                assertEquals(2, labels.size(), "抽屉应只有两个页签：" + labels);
+                assertTrue(labels.contains("Console") && labels.contains("Logs"),
+                    "抽屉页签应为 Console / Logs：" + labels);
+                assertFalse(labels.contains("Output"), "Output 页签应已移除：" + labels);
             } finally {
                 workbench.close();
             }

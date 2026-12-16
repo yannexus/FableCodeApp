@@ -66,16 +66,12 @@ public final class I18nKeys {
     /** 会话选区：添加到输入框。 */
     public static final String CONVERSATION_SELECTION_ADD_TO_CHAT = "conversation.selection.add_to_chat";
 
-    /** 抽屉页签：输出。 */
-    public static final String DRAWER_OUTPUT = "ui.drawer.output";
     /** 抽屉页签：日志。 */
     public static final String DRAWER_LOGS = "ui.drawer.logs";
     /** 抽屉页签：内置命令控制台。 */
     public static final String DRAWER_CONSOLE = "ui.drawer.console";
     /** 抽屉折叠按钮（复用已有 key）。 */
     public static final String DRAWER_COLLAPSE = "ui.drawer.collapse";
-    /** 抽屉输出页签的说明（复用已有 key）。 */
-    public static final String DRAWER_OUTPUT_NOTE = "ui.drawer.output_note";
 
     /** 状态栏：就绪。 */
     public static final String STATUS_READY = "status.ready";
@@ -473,12 +469,6 @@ public final class I18nKeys {
     /** 抽屉：从最大化还原按钮（tooltip / 可访问名称）。 */
     public static final String UI_DRAWER_RESTORE = "ui.drawer.restore";
 
-    /** Output 页顶部说明。 */
-    public static final String UI_DRAWER_OUTPUT_NOTE = "ui.drawer.output_note";
-
-    /** Output 页空态。 */
-    public static final String UI_OUTPUT_EMPTY = "ui.output.empty";
-
     /** 日志级别过滤：全部。 */
     public static final String UI_LOG_LEVEL_ALL = "ui.logs.level_all";
 
@@ -534,6 +524,12 @@ public final class I18nKeys {
     public static final String UI_CONSOLE_NEW_SESSION = "ui.console.new_session";
     /** 控制台：关闭会话按钮。 */
     public static final String UI_CONSOLE_CLOSE_SESSION = "ui.console.close_session";
+    /** 控制台：页签右键强行结束当前命令。 */
+    public static final String UI_CONSOLE_STOP_COMMAND = "ui.console.stop_command";
+    /** 控制台：页签右键关闭其它会话。 */
+    public static final String UI_CONSOLE_CLOSE_OTHERS = "ui.console.close_others";
+    /** 控制台：页签右键关闭全部会话。 */
+    public static final String UI_CONSOLE_CLOSE_ALL = "ui.console.close_all";
     /** 控制台：会话标签（参数 0 为序号）。 */
     public static final String UI_CONSOLE_SESSION = "ui.console.session";
 
@@ -1260,8 +1256,6 @@ public final class I18nKeys {
     public static final String UI_SESSION_DELETE_BODY = "ui.session.delete_body";
     /** 删除会话确认按钮。 */
     public static final String UI_SESSION_DELETE_ACTION = "ui.session.delete_action";
-    /** 文件页签：复制路径。 */
-    public static final String UI_FILE_COPY_PATH = "ui.file.copy_path";
     /** 文件页签：已修改徽标。 */
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */
@@ -1588,8 +1582,6 @@ public final class I18nKeys {
     public static final String UI_GIT_FETCH = "ui.git.fetch";
     /** Git：手动 pull。 */
     public static final String UI_GIT_PULL = "ui.git.pull";
-    /** Git：手动 merge（合并上游）。 */
-    public static final String UI_GIT_MERGE = "ui.git.merge";
     /** Git：手动 commit（自动暂存全部改动）。 */
     public static final String UI_GIT_COMMIT = "ui.git.commit";
     /** Git：手动 push（推送当前分支上游）。 */
@@ -1602,13 +1594,11 @@ public final class I18nKeys {
     public static final String UI_GIT_FETCH_OK = "ui.git.fetch.ok";
     /** Git：pull 完成。 */
     public static final String UI_GIT_PULL_OK = "ui.git.pull.ok";
-    /** Git：merge 完成。 */
-    public static final String UI_GIT_MERGE_OK = "ui.git.merge.ok";
     /** Git：commit 完成。 */
     public static final String UI_GIT_COMMIT_OK = "ui.git.commit.ok";
     /** Git：push 完成。 */
     public static final String UI_GIT_PUSH_OK = "ui.git.push.ok";
-    /** Git：fetch / pull / merge 失败（参数：Git 原文）。 */
+    /** Git：fetch / pull 失败（参数：Git 原文）。 */
     public static final String UI_GIT_SYNC_FAILED = "ui.git.sync.failed";
     /** Git：没有工作区，无法执行同步。 */
     public static final String UI_GIT_SYNC_NO_REPO = "ui.git.sync.no_repo";

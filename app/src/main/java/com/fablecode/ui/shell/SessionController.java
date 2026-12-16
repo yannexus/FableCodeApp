@@ -279,10 +279,6 @@ final class SessionController {
         return workingPhrase(streamPhase);
     }
 
-    /** Agent stderr 回调（Output 抽屉）；默认什么都不做。 */
-    private Consumer<String> onStderr = line -> {
-    };
-
     /** 会话活动回调（会话索引记录用）；默认什么都不做。 */
     private Consumer<SessionActivity> onActivity = activity -> {
     };
@@ -472,17 +468,7 @@ final class SessionController {
     }
 
     /**
-     * 注册 Agent stderr 回调（Output 抽屉）。
-     *
-     * @param handler 回调
-     */
-    void setOnStderr(Consumer<String> handler) {
-        onStderr = handler == null ? line -> {
-        } : handler;
-    }
-
-    /**
-     * 切换 Agent：只在空闲时生效，下一次发送会用新 Agent 重新建会话。
+   * 切换 Agent：只在空闲时生效，下一次发送会用新 Agent 重新建会话。
      *
      * @param agentId 配置 id
      */
@@ -1288,7 +1274,6 @@ final class SessionController {
                 }
                 finish();
             }
-            case AcpSessionService.Event.AgentStderr stderr -> onStderr.accept(stderr.line());
             case AcpSessionService.Event.PermissionRequested permission -> requestPermission(permission);
             case AcpSessionService.Event.QuestionAsked question -> requestQuestion(question);
             case AcpSessionService.Event.Completed completed -> finish();

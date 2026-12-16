@@ -95,43 +95,35 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
       case "running" -> {
         items = PreviewFixtures.running();
         state = SessionState.RUNNING;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "activity-thinking" -> {
         items = PreviewFixtures.running();
         state = SessionState.RUNNING;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "activity-waiting", "activity-responding" -> {
         items = PreviewFixtures.running();
         state = SessionState.RUNNING;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "jump" -> {
         items = PreviewFixtures.longThread();
         state = SessionState.RUNNING;
-        drawer = Workbench.DRAWER_OUTPUT;
         jump = 2;
       }
       case "permission" -> {
         items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("standard"));
         state = SessionState.WAITING;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "permission-custom" -> {
         items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("custom"));
         state = SessionState.WAITING;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "permission-none" -> {
         items = PreviewFixtures.permission(PreviewFixtures.approvalOptions("none"));
         state = SessionState.WAITING;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "question" -> {
         items = PreviewFixtures.question();
         state = SessionState.WAITING_QUESTION;
-        drawer = Workbench.DRAWER_OUTPUT;
       }
       case "mode-build" -> mode = "build";
       case "mode-plan" -> mode = "plan";
@@ -231,7 +223,7 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
         settingsPane = SettingsPane.PANE_AGENTS;
         agentsState = "check-fail";
       }
-      case "drawer" -> drawer = Workbench.DRAWER_OUTPUT;
+      case "drawer" -> drawer = Workbench.DRAWER_LOGS;
       default -> {
         // standard 及其它未知值都落在标准会话
       }

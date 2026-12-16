@@ -92,6 +92,8 @@ public final class LucideIcon {
     PLUS("<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>"),
     /** 向下箭头。 */
     CHEVRON_DOWN("<path d=\"m6 9 6 6 6-6\"/>"),
+    /** 向左箭头。 */
+    CHEVRON_LEFT("<path d=\"m15 18-6-6 6-6\"/>"),
     /** 向右箭头。 */
     CHEVRON_RIGHT("<path d=\"m9 18 6-6-6-6\"/>"),
     /** 搜索。 */

@@ -30,8 +30,11 @@ import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -258,6 +261,9 @@ final class WorkbenchConsoleView {
     });
 
     pane.getChildren().add(outputScroll);
+    // 点击输出文字或空白区域也把焦点交回输入框（更接近原生终端任意位置点击出光标）；
+    // 拖选结束时 FTextSelection 会在过滤器里消费 clicked，不会把选区焦点抢走。
+    pane.addEventHandler(MouseEvent.MOUSE_CLICKED, this::handleConsoleClicked);
     paneRoot = pane;
     rows = output;
     scroll = outputScroll;
@@ -309,6 +315,8 @@ final class WorkbenchConsoleView {
         paneRoot.requestFocus();
       } else if (input != null) {
         input.requestFocus();
+        String text = input.getText();
+        input.positionCaret(text == null ? 0 : text.length());
       }
     });
   }
@@ -321,6 +329,58 @@ final class WorkbenchConsoleView {
       }
     }
     return true;
+  }
+
+  /**
+   * 控制台区域点击：点击输出 / 空白 / 提示符时聚焦输入框并把光标放到末尾；
+   * 点击输入框本身与滚动条保持控件默认行为，拖选由选区控制器消费点击事件。
+   *
+   * @param event 鼠标点击事件
+   */
+  private void handleConsoleClicked(MouseEvent event) {
+    if (event.getButton() != MouseButton.PRIMARY || event.isConsumed()) {
+      return;
+    }
+    if (event.getTarget() instanceof Node target) {
+      if (isWithin(input, target) || ancestorOfType(target, ScrollBar.class) != null) {
+        return;
+      }
+    }
+    if (running) {
+      if (paneRoot != null) {
+        paneRoot.requestFocus();
+      }
+      return;
+    }
+    if (input == null || inputRow == null || !inputRow.isVisible()) {
+      return;
+    }
+    input.requestFocus();
+    String text = input.getText();
+    input.positionCaret(text == null ? 0 : text.length());
+  }
+
+  /** 判断 node 是否位于 ancestor 子树内（含自身）。 */
+  private static boolean isWithin(Node ancestor, Node node) {
+    if (ancestor == null || node == null) {
+      return false;
+    }
+    for (Node current = node; current != null; current = current.getParent()) {
+      if (current == ancestor) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 向上查找指定类型的祖先节点，找不到返回 null。 */
+  private static <T extends Node> T ancestorOfType(Node node, Class<T> type) {
+    for (Node current = node; current != null; current = current.getParent()) {
+      if (type.isInstance(current)) {
+        return type.cast(current);
+      }
+    }
+    return null;
   }
 
   /** 当前是否有命令在运行。 */
@@ -452,8 +512,8 @@ final class WorkbenchConsoleView {
     waiter.start();
   }
 
-  /** 停止当前命令（Ctrl+C）：先结束子进程树，再杀 Shell 进程；等待线程收尾后恢复可用。 */
-  private void stopCommand() {
+  /** 停止当前命令（Ctrl+C / Console 页签右键强行停止）：先结束子进程树，再杀 Shell 进程；等待线程收尾后恢复可用。 */
+  void stopCommand() {
     Process process = activeProcess;
     if (process == null || !running) {
       return;

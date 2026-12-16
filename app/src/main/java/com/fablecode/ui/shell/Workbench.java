@@ -30,7 +30,6 @@ import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FNotice;
 import com.fableui.ui.components.FNoticeCenter;
 import com.fableui.ui.components.FPopover;
-import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FSidePanel;
 import com.fableui.ui.components.FStatusBar;
 import com.fableui.ui.components.FTabBar;
@@ -58,10 +57,9 @@ import com.fablecode.workspace.WorkspaceSnapshot;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;import java.util.ArrayDeque;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -109,9 +107,6 @@ public final class Workbench extends StackPane {
 
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
-
-  /** 抽屉页签 id：输出（预览场景解析也要用，包内可见）。 */
-  static final String DRAWER_OUTPUT = "output";
 
   /** 抽屉页签 id：日志（预览场景解析也要用，包内可见）。 */
   static final String DRAWER_LOGS = "logs";
@@ -225,27 +220,6 @@ public final class Workbench extends StackPane {
   /** 抽屉页签 id → 内容。 */
   private final Map<String, Node> drawerPanes = new LinkedHashMap<>();
 
-  /** 生产抽屉：Agent stderr 行容器。 */
-  private final VBox outputLines = new VBox();
-
-  /** 生产抽屉：stderr 行环形队列（只保留最近 2000 行）。 */
-  private final Deque<Node> outputQueue = new ArrayDeque<>();
-
-  /** 生产抽屉：输出滚动容器。 */
-  private FScrollPane outputScroll;
-
-  /** Output 是否自动跟随底部。 */
-  private boolean outputFollowing = true;
-
-  /** Output 抽屉是否可见；抽屉收起时 stderr 只进缓冲，不建节点也不布局。 */
-  private boolean outputUiVisible;
-
-  /** Output 抽屉收起期间缓冲的 stderr 行；打开时一次补齐。 */
-  private final Deque<String> pendingOutputLines = new ArrayDeque<>();
-
-  /** stderr 保留行数上限。 */
-  private static final int OUTPUT_MAX_LINES = 2_000;
-
   /** Logs 抽屉视图（过滤、实时增量、跟底）。 */
   private final WorkbenchLogsView logsView;
   /** 底部抽屉内置命令控制台。 */
@@ -290,9 +264,6 @@ public final class Workbench extends StackPane {
 
   /** 右栏 Git 工具：拉取并合并上游。 */
   private FButton gitPullTool;
-
-  /** 右栏 Git 工具：合并上游。 */
-  private FButton gitMergeTool;
 
   /** 右栏 Git 工具：提交（`git add -A` 后提交全部改动）。 */
   private FButton gitCommitTool;
@@ -528,9 +499,6 @@ public final class Workbench extends StackPane {
   /** 状态栏按钮。 */
   private FButton statusDrawer;
   private FButton statusGit;
-
-  /** 状态栏 Copy path：只在文件页签激活时出现。 */
-  private FButton statusCopyPath;
 
   /**
    * 生产入口：没有会话、没有打开目录，界面如实显示空态。
@@ -1066,6 +1034,10 @@ public final class Workbench extends StackPane {
       drawerHeightBeforeMaximize = 0;
     }
     updateDrawerMaximizeButton();
+    // 点击最大化 / 还原按钮会把焦点留在按钮上，Console 页签可见时把焦点交回控制台输入框。
+    if (consoleDeck != null && !drawer.isCollapsed() && DRAWER_CONSOLE.equals(activeDrawer)) {
+      consoleDeck.focusInput();
+    }
   }
 
   /** 当前抽屉是否最大化（测试用）。 */
@@ -1396,11 +1368,6 @@ public final class Workbench extends StackPane {
     // 模型 / 档位 / 权限模式的选择直接合并进 sessions.json 的会话记录。
     controller.setSelectionMemory(selectionMemory);
     controller.setOnNotice(this::onSessionNotice);
-    // Output 抽屉接真实数据；首个会话负责建抽屉，后续会话共用同一份输出，不清空旧行。
-    if (outputScroll == null) {
-      bindProductionDrawers();
-    }
-    controller.setOnStderr(this::onAgentStderr);
     pane.setWorkspaceReady(true);
     return controller;
   }
@@ -2332,8 +2299,6 @@ public final class Workbench extends StackPane {
         () -> gitActions.performGitOperation("fetch", ""));
     gitPullTool = panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
         () -> gitActions.performGitOperation("pull", ""));
-    gitMergeTool = panelTool(LucideIcon.Glyph.GIT_MERGE, I18n.get(I18nKeys.UI_GIT_MERGE),
-        () -> gitActions.performGitOperation("merge", ""));
     gitCommitTool = panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
         () -> gitActions.performGitOperation("commit", gitPanel.commitMessage()));
     gitPushTool = panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
@@ -2342,13 +2307,13 @@ public final class Workbench extends StackPane {
         this::refreshWorkspace);
     graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::reloadGraph);
-    // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
+    // 五个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
     // 提交图头部的「复制 hash」由 GitGraphPane 提供（只在详情态显示），与刷新按钮并排。
-    for (FButton tool : new FButton[] {gitFetchTool, gitPullTool, gitMergeTool,
+    for (FButton tool : new FButton[] {gitFetchTool, gitPullTool,
             gitCommitTool, gitPushTool, gitRefreshTool, graphRefreshTool}) {
       tool.boxSize(24);
     }
-    rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool, gitMergeTool,
+    rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool,
         gitCommitTool, gitPushTool, gitRefreshTool);
     rightPanel.setCollapsed(true);
   }
@@ -2370,7 +2335,7 @@ public final class Workbench extends StackPane {
       Node summary = gitPanel.branchSummary();
       javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
       rightPanel.leading().getChildren().setAll(summary);
-      rightPanel.tools().getChildren().setAll(gitFetchTool, gitPullTool, gitMergeTool,
+      rightPanel.tools().getChildren().setAll(gitFetchTool, gitPullTool,
           gitCommitTool, gitPushTool, gitRefreshTool);
       rightPanel.setContent(gitPanel);
       rightPanel.setUserData(PANEL_GIT);
@@ -2575,7 +2540,7 @@ public final class Workbench extends StackPane {
    * @param disabled true 表示禁用全部 Git 工具按钮
    */
   private void setGitToolsDisabled(boolean disabled) {
-    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitMergeTool, gitCommitTool,
+    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitCommitTool,
         gitPushTool, gitRefreshTool)) {
       if (tool != null) {
         tool.setDisable(disabled);
@@ -2628,13 +2593,11 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 抽屉：Console + 输出 + 日志三个页签（Console 在第一位，默认展开 Console）。
+   * 抽屉：Console + 日志两个页签（Console 在第一位，默认展开 Console）。
    */
   private void initDrawer() {
     drawer.addTab(DRAWER_CONSOLE, I18n.get(I18nKeys.DRAWER_CONSOLE),
         lucide(LucideIcon.Glyph.SQUARE_TERMINAL, "fx-drawer-tab-icon"));
-    drawer.addTab(DRAWER_OUTPUT, I18n.get(I18nKeys.DRAWER_OUTPUT),
-        lucide(LucideIcon.Glyph.TERMINAL, "fx-drawer-tab-icon"));
     drawer.addTab(DRAWER_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
         lucide(LucideIcon.Glyph.SCROLL, "fx-drawer-tab-icon"));
 
@@ -2652,7 +2615,6 @@ public final class Workbench extends StackPane {
     collapse.setOnAction(event -> drawer.setCollapsed(true));
     drawer.tools().getChildren().addAll(maximize, collapse);
 
-    drawerPanes.put(DRAWER_OUTPUT, drawerEmpty(I18n.get(I18nKeys.UI_OUTPUT_EMPTY)));
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
         ? logsView.build(WorkbenchLogsView.realLogs())
         : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
@@ -2669,7 +2631,7 @@ public final class Workbench extends StackPane {
         consoleDeck.focusInput();
       }
     });
-    // 抽屉收起后三个页签都不再实时刷新：恢复回放的日志 / stderr 只进缓冲。
+    // 抽屉收起后 Logs 页签不再实时刷新：恢复回放的日志只进缓冲。
     drawer.collapsedProperty().addListener((obs, oldValue, value) -> syncDrawerUi());
     drawer.tabStrip().select(DRAWER_CONSOLE);
     drawer.setContent(drawerPanes.get(DRAWER_CONSOLE));
@@ -2699,12 +2661,7 @@ public final class Workbench extends StackPane {
     statusTask = new StatusTaskIndicator();
     statusBar.setLeading(statusTask.node());
 
-    // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重），状态栏不再放第二个
-    statusCopyPath = statusButton(LucideIcon.Glyph.COPY,
-        I18n.get(I18nKeys.UI_FILE_COPY_PATH), this::copyActiveFilePath);
-    statusCopyPath.getStyleClass().add("fx-status-copy");
-    statusCopyPath.setVisible(false);
-    statusCopyPath.setManaged(false);
+    // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重）；复制路径在文件树 / 页签右键菜单。
     statusDrawer = statusButton(LucideIcon.Glyph.SQUARE_TERMINAL,
         I18n.get(I18nKeys.DRAWER_CONSOLE), () -> {
           if (drawer.isCollapsed()) {
@@ -2725,21 +2682,7 @@ public final class Workbench extends StackPane {
         setOn(statusGit, !collapsed));
     setOn(statusDrawer, !drawer.isCollapsed());
     setOn(statusGit, !rightPanel.isCollapsed());
-    statusBar.addRight(statusCopyPath, statusDrawer, statusGit);
-  }
-
-  /**
-   * 复制当前文件页签的绝对路径；非文件页签忽略。
-   */
-  private void copyActiveFilePath() {
-    String id = tabBar.selectedId();
-    if (id == null || !id.startsWith("file:")) {
-      return;
-    }
-    Node pane = panes.get(id);
-    if (pane instanceof FilePane file) {
-      FileActions.copy(file.absolutePath());
-    }
+    statusBar.addRight(statusDrawer, statusGit);
   }
 
   /**
@@ -2835,9 +2778,6 @@ public final class Workbench extends StackPane {
    * 状态栏文案：后台任务优先，空闲时回退到当前上下文。
    */
   private void updateStatus() {
-    if (statusCopyPath == null) {
-      return;
-    }
     // 后台任务优先：取最高优先级任务，多个任务时在文案后追加计数。
     BackgroundTasks.Task top = backgroundTasks.top();
     String connectKey = sessionConnectTaskKey();
@@ -2857,22 +2797,17 @@ public final class Workbench extends StackPane {
         label = label + " \u00b7 " + taskCount;
       }
       statusBar.setStatus(FStatusBar.Status.READY, label);
-      statusCopyPath.setVisible(false);
-      statusCopyPath.setManaged(false);
       return;
     }
 
     String id = tabBar.selectedId();
-    boolean fileTab = id != null && id.startsWith("file:");
-    statusCopyPath.setVisible(fileTab);
-    statusCopyPath.setManaged(fileTab);
     if (id == null) {
       statusBar.setStatus(FStatusBar.Status.READY,
           I18n.get(projectRoot == null ? I18nKeys.STATUS_NO_PROJECT : I18nKeys.STATUS_READY));
       return;
     }
     if (id.startsWith("file:")) {
-      // 文件页签没有顶部头部：仓库内路径与修改标记回到状态栏，Copy path 是右侧无障碍按钮。
+      // 文件页签没有顶部头部：仓库内路径与修改标记回到状态栏。
       FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
       WorkbenchModel.FilePreview file = pane == null ? null : pane.preview();
       if (file == null) {
@@ -4658,122 +4593,16 @@ public final class Workbench extends StackPane {
    * 填抽屉内容（只在预览场景调用）。
    */
   private void fillDrawer() {
-    Label note = new Label(I18n.get(I18nKeys.UI_DRAWER_OUTPUT_NOTE));
-    note.getStyleClass().add("fx-drawer-note");
-    note.setWrapText(true);
-    Label output = new Label(PreviewFixtures.output());
-    output.getStyleClass().add("fx-drawer-output");
-    VBox outputPane = new VBox(note, output);
-    outputPane.getStyleClass().add("fx-drawer-pane");
-    drawerPanes.put(DRAWER_OUTPUT, outputPane);
-
     drawerPanes.put(DRAWER_LOGS, logsView.build(PreviewFixtures.logs()));
     drawer.setContent(drawerPanes.get(activeDrawer));
   }
 
   /**
-   * 生产路径的 Output 抽屉：首次建节点，之后每次换会话清空旧行。
-   */
-  private void bindProductionDrawers() {
-    if (outputScroll == null) {
-      outputLines.getStyleClass().add("fx-drawer-pane");
-      Label note = new Label(I18n.get(I18nKeys.UI_DRAWER_OUTPUT_NOTE));
-      note.getStyleClass().add("fx-drawer-note");
-      note.setWrapText(true);
-      VBox outputContent = new VBox(note, outputLines);
-      outputContent.getStyleClass().add("fx-drawer-pane");
-      outputScroll = FScrollPane.of(outputContent).fitToWidth(true).verticalOnly();
-      outputScroll.vvalueProperty().addListener((obs, oldValue, value) ->
-          outputFollowing = value.doubleValue() >= 0.98);
-    }
-    outputLines.getChildren().clear();
-    outputQueue.clear();
-    pendingOutputLines.clear();
-    outputFollowing = true;
-    drawerPanes.put(DRAWER_OUTPUT, outputScroll);
-    if (DRAWER_OUTPUT.equals(activeDrawer)) {
-      drawer.setContent(drawerPanes.get(activeDrawer));
-    }
-  }
-
-  /**
-   * Agent stderr 一行：Output 抽屉可见时追加，隐藏时只进缓冲。
-   *
-   * <p>恢复会话时 Agent 可能在 stderr 上连续输出；抽屉收起时每行都建 Label 并
-   * 对整个 Output 抽屉跑一次 {@code applyCss + layout}，会成倍放大成卡顿。</p>
-   *
-   * @param line 已脱敏文本
-   */
-  private void onAgentStderr(String line) {
-    if (line == null || line.isBlank()) {
-      return;
-    }
-    if (!outputUiVisible || outputScroll == null) {
-      pendingOutputLines.addLast(line);
-      while (pendingOutputLines.size() > OUTPUT_MAX_LINES) {
-        pendingOutputLines.removeFirst();
-      }
-      return;
-    }
-    appendOutputLine(line);
-    if (outputFollowing) {
-      scrollToTail(outputScroll, () -> outputFollowing);
-    }
-  }
-
-  /**
-   * 追加一行 stderr 节点，超出上限丢最早的行。
-   *
-   * @param line 已脱敏文本
-   */
-  private void appendOutputLine(String line) {
-    Label label = new Label(line);
-    label.getStyleClass().add("fx-drawer-output");
-    label.setWrapText(true);
-    outputLines.getChildren().add(label);
-    outputQueue.addLast(label);
-    while (outputQueue.size() > OUTPUT_MAX_LINES) {
-      outputLines.getChildren().remove(outputQueue.removeFirst());
-    }
-  }
-
-  /**
-   * 把抽屉收起期间缓冲的 stderr 行一次补齐。
-   */
-  private void flushOutputLines() {
-    if (outputScroll == null || pendingOutputLines.isEmpty()) {
-      return;
-    }
-    while (!pendingOutputLines.isEmpty()) {
-      appendOutputLine(pendingOutputLines.removeFirst());
-    }
-    if (outputFollowing) {
-      scrollToTail(outputScroll, () -> outputFollowing);
-    }
-  }
-
-  /**
-   * 同步两个抽屉页签的可见性：隐藏时缓冲增量，显示时整表重建 / 补齐。
+   * 同步 Logs 抽屉可见性：隐藏时不接实时增量，显示后补齐 / 重建。
    */
   private void syncDrawerUi() {
     boolean open = !drawer.isCollapsed();
     logsView.setVisible(open && DRAWER_LOGS.equals(activeDrawer));
-    syncOutputUiVisible(open && DRAWER_OUTPUT.equals(activeDrawer));
-  }
-
-  /**
-   * 同步「Output 抽屉是否可见」：由隐藏转可见时一次补齐缓冲的 stderr 行。
-   *
-   * @param visible 是否可见
-   */
-  private void syncOutputUiVisible(boolean visible) {
-    if (visible == outputUiVisible) {
-      return;
-    }
-    outputUiVisible = visible;
-    if (visible) {
-      flushOutputLines();
-    }
   }
 
   /**
@@ -4804,52 +4633,12 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 回归测试入口：模拟 Agent stderr 一行。
-   *
-   * @param line 已脱敏文本
-   */
-  void acceptStderr(String line) {
-    onAgentStderr(line);
-  }
-
-  /**
    * 回归测试：当前会话页是否已挂上生产控制器。
    *
    * @return true 表示发送 / 恢复所需的服务已就绪
    */
   boolean activeSessionHasController() {
     return sessionController != null;
-  }
-
-  /**
-   * 回归测试：Output 抽屉收起期间缓冲的 stderr 行数。
-   *
-   * @return 行数
-   */
-  int pendingOutputLineCount() {
-    return pendingOutputLines.size();
-  }
-
-  /**
-   * 抽屉跟底：先让本帧布局完成，再补一帧，覆盖长行换行导致的内容高度变化。
-   *
-   * @param scroll    滚动容器
-   * @param following 仍然跟随时返回 true；用户已上滚时放弃
-   */
-  private static void scrollToTail(FScrollPane scroll, java.util.function.BooleanSupplier following) {
-    Platform.runLater(() -> {
-      if (scroll == null || !following.getAsBoolean()) {
-        return;
-      }
-      scroll.applyCss();
-      scroll.layout();
-      scroll.setVvalue(1.0);
-      Platform.runLater(() -> {
-        if (following.getAsBoolean()) {
-          scroll.setVvalue(1.0);
-        }
-      });
-    });
   }
 
   /**

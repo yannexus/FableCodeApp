@@ -23,6 +23,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -191,6 +192,191 @@ class WorkbenchConsoleViewTest {
       assertNotNull(add, "会话条应有新建按钮");
       deck.close();
     });
+  }
+
+  /** Console 页签右键可强行停止运行中的命令；仅剩一个会话时也有关闭按钮，关闭后自动补新会话。 */
+  @Test
+  void consoleTabMenuStopsRunningCommandAndSingleTabCanClose() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-tab-menu");
+    ConsoleDeck[] deckHolder = new ConsoleDeck[1];
+    Node[] rootHolder = new Node[1];
+    fx(() -> {
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      Node node = deck.build();
+      StackPane root = new StackPane(node);
+      new Scene(root, 900, 320);
+      root.applyCss();
+      root.layout();
+      deckHolder[0] = deck;
+      rootHolder[0] = node;
+    });
+    ConsoleDeck deck = deckHolder[0];
+    Node rootNode = rootHolder[0];
+
+    fx(() -> {
+      Button close = (Button) rootNode.lookup(".fx-console-session-close");
+      assertNotNull(close, "会话条应有闭合按钮");
+      assertTrue(close.isVisible() && close.isManaged(), "仅剩一个 Console 页签时也应显示关闭按钮");
+
+      FTextField input = (FTextField) deck.activeView().node().lookup(".fx-console-input");
+      input.setText(sleepCommand());
+      input.getOnAction().handle(new ActionEvent());
+      assertTrue(deck.activeView().isRunning(), "长命令应处于运行态");
+
+      Button tab = (Button) rootNode.lookup(".fx-console-session-tab");
+      javafx.geometry.Point2D point = tab.localToScene(2, 2);
+      tab.fireEvent(new javafx.scene.input.ContextMenuEvent(
+          javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+          point.getX(), point.getY(), 100, 100, false, null));
+      rootNode.getScene().getRoot().applyCss();
+      rootNode.getScene().getRoot().layout();
+      List<com.fableui.ui.components.PopoverItem> menu =
+          rootNode.getScene().getRoot().lookupAll(".f-popover-item").stream()
+              .filter(com.fableui.ui.components.PopoverItem.class::isInstance)
+              .map(com.fableui.ui.components.PopoverItem.class::cast)
+              .toList();
+      var stop = menu.stream()
+          .filter(item -> item.label().getText() != null
+              && item.label().getText().contains("Stop current command"))
+          .findFirst().orElseThrow(() -> new AssertionError("右键菜单应包含 Stop current command"));
+      assertFalse(stop.isDisabled(), "运行中 Stop current command 应可用");
+      assertTrue(menu.stream().anyMatch(item -> item.label().getText() != null
+          && item.label().getText().contains("Close console")), "右键菜单应包含 Close console");
+      stop.fire();
+    });
+
+    waitFor("右键停止命令", () -> !deck.activeView().isRunning()
+        && allOutput(deck.activeView().node()).contains("Process stopped"));
+
+    fx(() -> {
+      Button close = (Button) rootNode.lookup(".fx-console-session-close");
+      assertNotNull(close);
+      close.fire();
+      assertEquals(1, deck.sessionCount(), "关闭唯一会话后应自动补一个空控制台");
+      Button replacement = (Button) rootNode.lookup(".fx-console-session-tab");
+      assertNotNull(replacement);
+      assertTrue(replacement.getText().contains("2"), "补出的新会话应使用新编号：" + replacement.getText());
+      deck.close();
+    });
+  }
+
+  /** Console 页签右键可 Close others（保留当前）与 Close all（清空后补新会话）。 */
+  @Test
+  void consoleTabMenuClosesOthersAndAll() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-close-menu");
+    ConsoleDeck[] deckHolder = new ConsoleDeck[1];
+    Node[] rootHolder = new Node[1];
+    fx(() -> {
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      Node node = deck.build();
+      StackPane root = new StackPane(node);
+      new Scene(root, 900, 320);
+      root.applyCss();
+      root.layout();
+      deckHolder[0] = deck;
+      rootHolder[0] = node;
+    });
+    ConsoleDeck deck = deckHolder[0];
+    Node rootNode = rootHolder[0];
+
+    fx(() -> {
+      deck.newSession();
+      deck.newSession();
+      assertEquals(3, deck.sessionCount());
+
+      Button tab2 = rootNode.lookupAll(".fx-console-session-tab").stream()
+          .filter(Button.class::isInstance)
+          .map(Button.class::cast)
+          .filter(button -> button.getText().contains("2"))
+          .findFirst().orElseThrow(() -> new AssertionError("找不到 Console 2 页签"));
+      List<com.fableui.ui.components.PopoverItem> menu = openSessionMenu(rootNode, tab2);
+      var closeOthers = findMenuItem(menu, "Close others");
+      assertFalse(closeOthers.isDisabled(), "多个会话时 Close others 应可用");
+      closeOthers.fire();
+
+      assertEquals(1, deck.sessionCount(), "Close others 只保留当前会话");
+      Button remaining = (Button) rootNode.lookup(".fx-console-session-tab");
+      assertNotNull(remaining);
+      assertEquals("Console 2", remaining.getText());
+
+      List<com.fableui.ui.components.PopoverItem> menuAfter = openSessionMenu(rootNode, remaining);
+      var closeAll = findMenuItem(menuAfter, "Close all");
+      closeAll.fire();
+      assertEquals(1, deck.sessionCount(), "Close all 后自动补一个空控制台");
+      Button replacement = (Button) rootNode.lookup(".fx-console-session-tab");
+      assertNotNull(replacement);
+      assertEquals("Console 4", replacement.getText());
+      deck.close();
+    });
+  }
+
+  /** 会话过多时页签条横向滚动、显示溢出箭头，选中 / 新建页签会自动滚进视口。 */
+  @Test
+  void consoleSessionBarScrollsAndRevealsActiveTabOnOverflow() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-overflow");
+    ConsoleDeck[] deckHolder = new ConsoleDeck[1];
+    Node[] rootHolder = new Node[1];
+    fx(() -> {
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      Node node = deck.build();
+      StackPane root = new StackPane(node);
+      new Scene(root, 190, 260);
+      root.applyCss();
+      root.layout();
+      deckHolder[0] = deck;
+      rootHolder[0] = node;
+    });
+    ConsoleDeck deck = deckHolder[0];
+    Node rootNode = rootHolder[0];
+
+    fx(() -> {
+      for (int i = 0; i < 9; i++) {
+        deck.newSession();
+      }
+      assertEquals(10, deck.sessionCount());
+      // 无窗口的场景不会自动触发 pulse 布局，手动布局以得到真实视口与页签条宽度。
+      rootNode.getScene().getRoot().applyCss();
+      rootNode.getScene().getRoot().layout();
+    });
+
+    waitFor("末尾会话自动滚进视口并显示左翻箭头", () -> {
+      ScrollPane scroll = (ScrollPane) rootNode.lookup(".fx-console-session-scroll");
+      Node left = rootNode.lookup(".fx-console-session-overflow-left");
+      return scroll != null && left != null && scroll.getHvalue() > 0.9 && left.isVisible();
+    });
+
+    fx(() -> {
+      ScrollPane scroll = (ScrollPane) rootNode.lookup(".fx-console-session-scroll");
+      Button left = (Button) rootNode.lookup(".fx-console-session-overflow-left");
+      left.fire();
+      assertTrue(scroll.getHvalue() < 1.0, "点击左箭头应向左滚动");
+      Node right = rootNode.lookup(".fx-console-session-overflow-right");
+      assertNotNull(right);
+      assertTrue(right.isVisible(), "向左滚动后右侧应显示右翻箭头");
+      deck.close();
+    });
+  }
+
+  /** 在某会话页签上派发右键事件并返回弹出的菜单项。 */
+  private static List<com.fableui.ui.components.PopoverItem> openSessionMenu(Node rootNode, Button tab) {
+    javafx.geometry.Point2D point = tab.localToScene(2, 2);
+    tab.fireEvent(new javafx.scene.input.ContextMenuEvent(
+        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+        point.getX(), point.getY(), 100, 100, false, null));
+    rootNode.getScene().getRoot().applyCss();
+    rootNode.getScene().getRoot().layout();
+    return rootNode.getScene().getRoot().lookupAll(".f-popover-item").stream()
+        .filter(com.fableui.ui.components.PopoverItem.class::isInstance)
+        .map(com.fableui.ui.components.PopoverItem.class::cast)
+        .toList();
+  }
+
+  /** 按标签文本找右键菜单项。 */
+  private static com.fableui.ui.components.PopoverItem findMenuItem(
+      List<com.fableui.ui.components.PopoverItem> menu, String label) {
+    return menu.stream()
+        .filter(item -> item.label().getText() != null && item.label().getText().contains(label))
+        .findFirst().orElseThrow(() -> new AssertionError("右键菜单缺少 " + label));
   }
 
   /** 判断 node 是否位于 ancestor 子树内。 */
@@ -405,6 +591,40 @@ class WorkbenchConsoleViewTest {
       items.get(0).fire();
       assertTrue(allOutput(pane).isBlank(), "点击 Clear 后输出区应清空");
       view.textSelection().menu().hide();
+    });
+  }
+
+  /** 点击输出区 / 空白区域应把焦点交回输入框（不一定非要精准点到输入行）。 */
+  @Test
+  void clickingConsoleAreaFocusesInput() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-click-focus");
+    WorkbenchConsoleView[] viewHolder = new WorkbenchConsoleView[1];
+    Node[] paneHolder = new Node[1];
+    fx(() -> {
+      WorkbenchConsoleView view = new WorkbenchConsoleView(() -> workspace);
+      Node pane = view.build();
+      StackPane root = new StackPane(pane);
+      new Scene(root, 900, 300);
+      root.applyCss();
+      root.layout();
+      viewHolder[0] = view;
+      paneHolder[0] = pane;
+    });
+    Node pane = paneHolder[0];
+    fx(() -> {
+      FTextField input = (FTextField) pane.lookup(".fx-console-input");
+      Node rows = pane.lookup(".fx-console-rows");
+      assertNotNull(input);
+      assertNotNull(rows);
+      input.setText("draft");
+      input.positionCaret(0);
+      javafx.event.Event.fireEvent(rows, mouse(MouseEvent.MOUSE_CLICKED, 20, 20));
+      assertEquals(5, input.getCaretPosition(), "点击输出区域后光标应放到输入末尾");
+
+      input.positionCaret(0);
+      javafx.event.Event.fireEvent(pane, mouse(MouseEvent.MOUSE_CLICKED, 800, 250));
+      assertEquals(5, input.getCaretPosition(), "点击控制台空白区域后光标应放到输入末尾");
+      viewHolder[0].close();
     });
   }
 

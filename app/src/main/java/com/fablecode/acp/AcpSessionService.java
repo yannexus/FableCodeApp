@@ -11,7 +11,6 @@ import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
-import com.fablecode.logging.LogRedactor;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
 import com.fablecode.session.SessionMode;
@@ -182,10 +181,6 @@ public final class AcpSessionService implements AutoCloseable {
 
         /** 工具调用创建或更新（已解析为 UI 无关字段）。 */
         record ToolUpdated(ToolCallState state) implements Event {
-        }
-
-        /** Agent 子进程 stderr 的一行（已脱敏、已截断）。 */
-        record AgentStderr(String line) implements Event {
         }
 
         /** 本轮被用户取消。 */
@@ -2604,7 +2599,7 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * stderr 一行：先落日志，再脱敏上屏（Output 抽屉）。
+     * stderr 一行：写入 Logs 的 agent-stderr 通道（已脱敏）。
      *
      * @param line 原始行
      */
@@ -2613,7 +2608,6 @@ public final class AcpSessionService implements AutoCloseable {
             if (closed.get() || epoch != clientEpoch) return;
         }
         AppLog.infoRaw(LogChannel.AGENT_STDERR, line);
-        emit(new Event.AgentStderr(clip(LogRedactor.redact(line), 1_000)));
     }
 
     /**

@@ -48,7 +48,7 @@ class SettingsStoreTest {
         SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
         AppSettings settings = AppSettings.defaults()
                 .withWindow(new AppSettings.Window(1200, 760, true))
-                .withLayout(new AppSettings.Layout(300, 320, 240, "output", "sessions", true, false))
+                .withLayout(new AppSettings.Layout(300, 320, 240, "logs", "sessions", true, false))
                 .withLogging(logging("DEBUG"))
                 .withActiveAgent("opencode")
                 .withGit(new AppSettings.Git(false, 1, true))
@@ -61,7 +61,7 @@ class SettingsStoreTest {
         assertTrue(loaded.ui().window().maximized());
         assertEquals(300, loaded.ui().layout().leftWidth());
         assertEquals("sessions", loaded.ui().layout().leftPanel());
-        assertEquals("output", loaded.ui().layout().drawerTab());
+        assertEquals("logs", loaded.ui().layout().drawerTab());
         assertEquals("DEBUG", loaded.logging().level());
         assertEquals("opencode", loaded.activeAgent());
         assertEquals(List.of("D:/work/demo", "D:/work/other"), loaded.ui().recentWorkspaces());
@@ -249,7 +249,7 @@ class SettingsStoreTest {
         Path file = dir.resolve("settings.json");
         Files.writeString(file, """
                 {"version":1,"ui":{"window":{"width":0,"height":-1},
-                 "layout":{"leftWidth":10,"drawerTab":"nope","leftPanel":"nope"}},
+                 "layout":{"leftWidth":10,"drawerTab":"output","leftPanel":"nope"}},
                  "logging":{"level":"banana","acpProtocolLevel":"warn","retainDays":0}}
                 """);
 

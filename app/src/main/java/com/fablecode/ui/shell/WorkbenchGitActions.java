@@ -36,7 +36,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
- * Workbench 的 Git 写操作：分支切换、fetch / pull / merge / commit / push、回滚与删除未跟踪。
+ * Workbench 的 Git 写操作：分支切换、fetch / pull / commit / push、回滚与删除未跟踪。
  *
  * <p>
  * 控制器只做「确认 → 后台执行 → 完成后重扫」；面板、覆盖层、任务中心、执行器与通知都由
@@ -979,7 +979,7 @@ final class WorkbenchGitActions {
   }
 
   /**
-   * Git 同步（fetch / pull / merge / commit / push / 发布）失败的统一摘要。
+   * Git 同步（fetch / pull / commit / push / 发布）失败的统一摘要。
    *
    * <p>认证 / 权限类失败（本机没存账号密码、密码或令牌不对、SSH 公钥没权限）在原文前加一句
    * 可操作的提示；其余仍是一句可翻译摘要 + 脱敏并截断的 Git 原文。</p>
@@ -1005,12 +1005,12 @@ final class WorkbenchGitActions {
   }
 
   /**
-   * 后台执行手动 Git 操作（fetch / pull / merge / commit / push），完成后重扫工作区。
+   * 后台执行手动 Git 操作（fetch / pull / commit / push），完成后重扫工作区。
    *
    * <p>执行期间只挡重复触发，不禁用整个工作台、不加遮罩；失败在 Git 面板内就地显示，
    * 不弹窗、不铺 dim。commit 的提交信息来自面板内联输入框。</p>
    *
-   * @param operation fetch / pull / merge / commit / push
+   * @param operation fetch / pull / commit / push
    * @param message   commit 信息；其它操作传空串
    */
   void performGitOperation(String operation, String message) {
@@ -1063,7 +1063,7 @@ final class WorkbenchGitActions {
         case "pull" -> host.workspaceService().pull(root);
         case "commit" -> host.workspaceService().commit(root, text);
         case "push" -> host.workspaceService().push(root);
-        default -> host.workspaceService().merge(root);
+        default -> throw new IllegalArgumentException("Unsupported git operation: " + operation);
       };
       Platform.runLater(() -> {
         gitSyncRunning = false;
@@ -1761,7 +1761,7 @@ final class WorkbenchGitActions {
   /**
    * Git 操作对应的状态栏任务文案 key。
    *
-   * @param operation fetch / pull / merge / commit / push
+   * @param operation fetch / pull / commit / push
    * @return i18n key
    */
   private static String gitTaskKey(String operation) {
@@ -1770,7 +1770,7 @@ final class WorkbenchGitActions {
       case "pull" -> I18nKeys.UI_STATUS_TASK_PULLING;
       case "commit" -> I18nKeys.UI_STATUS_TASK_COMMITTING;
       case "push" -> I18nKeys.UI_STATUS_TASK_PUSHING;
-      default -> I18nKeys.UI_STATUS_TASK_MERGING;
+      default -> throw new IllegalArgumentException("Unsupported git operation: " + operation);
     };
   }
 
@@ -1781,7 +1781,7 @@ final class WorkbenchGitActions {
       case "pull" -> I18nKeys.UI_GIT_PULL;
       case "commit" -> I18nKeys.UI_GIT_COMMIT;
       case "push" -> I18nKeys.UI_GIT_PUSH;
-      default -> I18nKeys.UI_GIT_MERGE;
+      default -> throw new IllegalArgumentException("Unsupported git operation: " + operation);
     });
   }
 
@@ -1792,7 +1792,7 @@ final class WorkbenchGitActions {
       case "pull" -> I18nKeys.UI_GIT_PULL_OK;
       case "commit" -> I18nKeys.UI_GIT_COMMIT_OK;
       case "push" -> I18nKeys.UI_GIT_PUSH_OK;
-      default -> I18nKeys.UI_GIT_MERGE_INTO_OK;
+      default -> throw new IllegalArgumentException("Unsupported git operation: " + operation);
     });
   }
 

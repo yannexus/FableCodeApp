@@ -23,19 +23,6 @@
     -fx-stroke: -fx-fableui-text-secondary;
 }
 
-/* 输出页签：说明 + 等宽正文（原型 .pane-note / pre.output） */
-.fx-drawer-note {
-    -fx-padding: 8 12 6 12;
-    -fx-font-size: 11.5px;
-    -fx-text-fill: -fx-fableui-text-placeholder;
-}
-
-.fx-drawer-output {
-    -fx-padding: 0 12 12 12;
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fableui-text-regular;
-}
-
 /* 日志行（原型 .log-line） */
 .fx-log-line {
     -fx-padding: 3 12 3 12;
@@ -124,9 +111,59 @@
     -fx-background-color: -fx-fableui-sunken;
     -fx-border-color: transparent transparent -fx-fableui-border transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-padding: 3 6;
+    -fx-padding: 0 6 0 0;
     -fx-spacing: 2;
     -fx-alignment: center-left;
+    -fx-min-height: 27;
+    -fx-pref-height: 27;
+    -fx-max-height: 27;
+}
+
+.fx-console-session-scroll,
+.fx-console-session-scroll > .viewport,
+.fx-console-session-scroll .viewport {
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-background: -fx-fableui-sunken;
+    -fx-padding: 0;
+}
+
+.fx-console-session-scroll {
+    -fx-min-height: 26;
+    -fx-pref-height: 26;
+    -fx-max-height: 26;
+}
+
+.fx-console-session-strip {
+    -fx-background-color: transparent;
+    -fx-padding: 0 6;
+    -fx-spacing: 2;
+    -fx-alignment: center-left;
+}
+
+.fx-console-session-overflow {
+    -fx-fableui-button-height: 20;
+    -fx-fableui-button-box-size: 18;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-background-radius: 3;
+    -fx-padding: 0;
+}
+
+.fx-console-session-overflow:hover {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-console-session-overflow:pressed {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.fx-console-session-overflow-icon {
+    -fx-fableui-icon-size: 12;
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-console-session-overflow:hover .fx-console-session-overflow-icon {
+    -fx-stroke: -fx-fableui-text-primary;
 }
 
 .fx-console-session-item {
@@ -179,6 +216,11 @@
 .fx-console-session-add-icon {
     -fx-fableui-icon-size: 12;
     -fx-stroke: -fx-fableui-text-placeholder;
+}
+
+.fx-console-session-overflow-left,
+.fx-console-session-overflow-right {
+    -fx-cursor: hand;
 }
 
 .fx-console-pane {

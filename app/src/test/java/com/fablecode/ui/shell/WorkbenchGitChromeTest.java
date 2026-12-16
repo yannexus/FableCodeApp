@@ -179,7 +179,7 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** 文件页签激活时，底部状态栏显示仓库内路径与修改标记。 */
+    /** 文件页签激活时，底部状态栏显示仓库内路径与修改标记，不再常驻 Copy path 按钮。 */
     @Test
     void fileTabShowsPathInStatusBar() throws Exception {
         fx(() -> {
@@ -189,26 +189,8 @@ class WorkbenchGitChromeTest {
             assertNotNull(root.lookup(".fx-file-pane"), "precondition: the active tab is the file tab");
             assertEquals("src/main/java/com/fablecode/acp/AcpClient.java \u00b7 Modified",
                 statusBarText(root), "status bar under the file tab should show the in-repo path and Modified");
-
-            com.fableui.ui.components.FButton copy = copyPathButton(root);
-            assertNotNull(copy, "file tab should have a Copy path button");
-            assertTrue(copy.isVisible() && copy.isManaged(), "copy path button should be visible and occupying space");
-            assertTrue(copy.getStyleClass().contains("f-button-bare"),
-                "copy path should use the same borderless button as Drawer / Git");
-        });
-    }
-
-    /** 非文件页签不显示 Copy path。 */
-    @Test
-    void copyPathButtonHiddenOutsideFileTab() throws Exception {
-        fx(() -> {
-            Workbench workbench = new Workbench("standard");
-            StackPane root = mount(workbench);
-
-            com.fableui.ui.components.FButton copy = copyPathButton(root);
-            assertNotNull(copy, "Copy path button should exist but hidden by default");
-            assertFalse(copy.isVisible(), "conversation tab should not show Copy path");
-            assertFalse(copy.isManaged(), "hidden copy path should not occupy space");
+            assertNull(root.lookup(".fx-status-copy"),
+                "status bar should not show a Copy path button (copy lives in tree/tab context menus)");
         });
     }
 
@@ -221,11 +203,6 @@ class WorkbenchGitChromeTest {
 
             assertNull(root.lookup(".f-tab-dot"), "tab title should not have a status dot before it");
         });
-    }
-
-    /** 状态栏里的 Copy path 按钮。 */
-    private static com.fableui.ui.components.FButton copyPathButton(StackPane root) {
-        return (com.fableui.ui.components.FButton) root.lookup(".fx-status-copy");
     }
 
     /** 状态栏文本。 */
@@ -348,7 +325,7 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** Git 面板标题行提供 fetch / pull / merge / commit / push / refresh 六个手动入口。 */
+    /** Git 面板标题行提供 fetch / pull / commit / push / refresh 五个手动入口（不再有 Merge upstream）。 */
     @Test
     void gitPanelOffersManualSyncTools() throws Exception {
         fx(() -> {
@@ -357,10 +334,9 @@ class WorkbenchGitChromeTest {
             assertNotNull(right, "right panel not found");
 
             List<Node> tools = right.tools().getChildren();
-            assertEquals(6, tools.size());
+            assertEquals(5, tools.size());
             String[] keys = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL,
-                I18nKeys.UI_GIT_MERGE, I18nKeys.UI_GIT_COMMIT,
-                I18nKeys.UI_GIT_PUSH, I18nKeys.UI_GIT_REFRESH};
+                I18nKeys.UI_GIT_COMMIT, I18nKeys.UI_GIT_PUSH, I18nKeys.UI_GIT_REFRESH};
             for (int index = 0; index < keys.length; index++) {
                 FButton button = (FButton) tools.get(index);
                 assertEquals(I18n.get(keys[index]), ((Tooltip) button.getTooltip()).getText());
@@ -450,7 +426,7 @@ class WorkbenchGitChromeTest {
             assertNotNull(title, "the panel header still has a title node");
             assertEquals("", ((Label) title).getText(), "right panel title text must be empty");
             // 工具按钮组仍在头部：标题去掉不等于去掉整条头部。
-            assertEquals(6, right.tools().getChildren().size(), "git tools should stay in the header");
+            assertEquals(5, right.tools().getChildren().size(), "git tools should stay in the header");
             workbench.close();
         });
     }
@@ -477,7 +453,7 @@ class WorkbenchGitChromeTest {
                 FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
                 assertNotNull(right, "right panel not found");
                 List<Node> tools = right.tools().getChildren();
-                assertEquals(6, tools.size());
+                assertEquals(5, tools.size());
                 for (Node tool : tools) {
                     assertFalse(((FButton) tool).isDisabled(), "tools should start enabled");
                 }
