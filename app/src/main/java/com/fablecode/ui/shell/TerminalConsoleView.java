@@ -301,6 +301,9 @@ final class TerminalConsoleView implements ConsoleSession {
       created.setOnError(failure -> sessionError = failure);
     } catch (RuntimeException failure) {
       startFailure = failure;
+      com.fablecode.logging.AppLog.warn(com.fablecode.logging.LogChannel.PROCESS,
+          "console_terminal_fallback reason={0}",
+          failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage());
       installFallback();
     }
   }

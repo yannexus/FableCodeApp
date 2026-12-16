@@ -200,7 +200,10 @@ public final class TerminalSessionView {
           break;
         }
         terminal.feed(data);
-        canvas.requestRedraw();
+        // TUI 同步输出（DEC 2026）期间暂不重绘，等一帧拼装完成后再上屏，避免半帧撕裂/断层。
+        if (!terminal.synchronizedOutput()) {
+          canvas.requestRedraw();
+        }
       }
     } catch (IOException failure) {
       if (!closed) {

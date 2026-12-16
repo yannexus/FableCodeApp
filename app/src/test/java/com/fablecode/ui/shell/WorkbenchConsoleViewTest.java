@@ -390,6 +390,31 @@ class WorkbenchConsoleViewTest {
   }
 
   @Test
+  void directoryChangeTargetParsesCdCommands() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-cd").toAbsolutePath().normalize();
+    Path sub = Files.createDirectories(workspace.resolve("sub dir")).toAbsolutePath().normalize();
+    assertEquals(sub, WorkbenchConsoleView.directoryChangeTarget("cd \"sub dir\"", workspace,
+        "Windows 11"));
+    assertEquals(sub, WorkbenchConsoleView.directoryChangeTarget("Set-Location -Path \"sub dir\"",
+        workspace, "Windows 11"));
+    assertEquals(sub, WorkbenchConsoleView.directoryChangeTarget("sl 'sub dir'",
+        workspace, "Windows 11"));
+    assertEquals(workspace, WorkbenchConsoleView.directoryChangeTarget("cd ..", sub, "Windows 11"));
+    assertEquals(null, WorkbenchConsoleView.directoryChangeTarget("cd sub dir", workspace,
+        "Windows 11"));
+    assertEquals(null, WorkbenchConsoleView.directoryChangeTarget("cd missing", workspace,
+        "Windows 11"));
+    assertEquals(null, WorkbenchConsoleView.directoryChangeTarget("cd sub && pwd", workspace,
+        "Windows 11"));
+    assertEquals(null, WorkbenchConsoleView.directoryChangeTarget("echo hi", workspace,
+        "Windows 11"));
+    Path home = Path.of(System.getProperty("user.home")).toAbsolutePath().normalize();
+    if (Files.isDirectory(home)) {
+      assertEquals(home, WorkbenchConsoleView.directoryChangeTarget("cd", workspace, "Windows 11"));
+    }
+  }
+
+  @Test
   void runsCommandInWorkspaceAndKeepsHistory() throws Exception {
     Path workspace = Files.createTempDirectory("fablecode-console-ws");
     WorkbenchConsoleView[] holder = new WorkbenchConsoleView[1];
@@ -453,6 +478,55 @@ class WorkbenchConsoleViewTest {
           false, false, false, false));
       assertEquals("", input.getText(), "↓ 应回到空草稿");
     });
+  }
+
+  /** 行模式控制台：cd 后会话当前目录和后续命令执行目录都必须切到目标子目录。 */
+  @Test
+  void cdPersistsAcrossCommandsInLegacyConsole() throws Exception {
+    Path workspace = Files.createTempDirectory("fablecode-console-cd-run");
+    Path sub = Files.createDirectories(workspace.resolve("scripts"));
+    WorkbenchConsoleView[] holder = new WorkbenchConsoleView[1];
+    Node[] paneHolder = new Node[1];
+    fx(() -> {
+      WorkbenchConsoleView view = new WorkbenchConsoleView(() -> workspace);
+      Node pane = view.build();
+      StackPane root = new StackPane(pane);
+      new Scene(root, 900, 300);
+      root.applyCss();
+      root.layout();
+      holder[0] = view;
+      paneHolder[0] = pane;
+    });
+    WorkbenchConsoleView view = holder[0];
+    Node pane = paneHolder[0];
+
+    fx(() -> {
+      FTextField input = (FTextField) pane.lookup(".fx-console-input");
+      input.setText("cd scripts");
+      input.getOnAction().handle(new ActionEvent());
+    });
+    waitFor("cd 后提示符切换目录", () -> {
+      Label prompt = (Label) pane.lookup(".fx-console-prompt");
+      return !view.isRunning() && prompt.getText().contains("scripts")
+          && allOutput(pane).contains("Process exited with code 0");
+    });
+
+    fx(() -> {
+      FTextField input = (FTextField) pane.lookup(".fx-console-input");
+      input.setText(echoCommand());
+      input.getOnAction().handle(new ActionEvent());
+    });
+    waitFor("后续命令在子目录执行", () -> !view.isRunning()
+        && allOutput(pane).contains("console-ok"));
+    String output = fxGet(() -> allOutput(pane));
+    Path realSub = sub.toRealPath();
+    assertTrue(output.lines().anyMatch(line -> {
+      try {
+        return Path.of(line.trim()).toRealPath().equals(realSub);
+      } catch (Exception notPath) {
+        return false;
+      }
+    }), "cd 后后续命令应在子目录执行：" + output);
   }
 
   @Test

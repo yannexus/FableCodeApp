@@ -373,8 +373,9 @@ public final class TerminalCanvas extends Region {
     ten.setFont(regularFont);
     double measuredWidth = ten.getLayoutBounds().getWidth() / 10.0;
     cellWidth = measuredWidth > 0.5 ? measuredWidth : Math.max(4, fontSize * 0.6);
-    cellHeight = Math.max(6, Math.ceil(fontSize * 1.45));
+    // 单元格行高与字体实际行高保持一致：块字符（█ ▀ ▄）和边框（┃ ─）才能上下/左右无缝拼接。
     double glyphHeight = bounds.getHeight();
+    cellHeight = Math.max(6, Math.ceil(glyphHeight > 0.5 ? glyphHeight : fontSize));
     baselineOffset = (cellHeight - glyphHeight) / 2.0 - bounds.getMinY();
   }
 

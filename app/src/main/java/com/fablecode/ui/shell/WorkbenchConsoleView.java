@@ -92,6 +92,12 @@ final class WorkbenchConsoleView implements ConsoleSession {
   /** 命令历史（最新的在末尾）。 */
   private final List<String> history = new ArrayList<>();
 
+  /** 当前会话所在目录（cd 后保留，后续命令都在新目录执行）。 */
+  private Path currentDirectory;
+
+  /** 上次同步的项目工作区，用来区分“切换工作区”与“会话内 cd”。 */
+  private Path syncedWorkspace;
+
   /** 输出行节点（按插入顺序，超上限删最早）。 */
   private final Deque<Label> lineNodes = new ArrayDeque<>();
 
@@ -287,9 +293,10 @@ final class WorkbenchConsoleView implements ConsoleSession {
   @Override
   public void refreshWorkspace() {
     if (promptLabel == null) {
+      syncWorkspaceDirectory();
       return;
     }
-    Path dir = resolveWorkspace();
+    Path dir = resolveCurrentDirectory();
     promptLabel.setText(promptFor(dir, System.getProperty("os.name", "")));
     if (promptTooltip != null) {
       promptTooltip.setText(dir.toString());
@@ -470,13 +477,15 @@ final class WorkbenchConsoleView implements ConsoleSession {
       // 清掉旧选区：运行中 Ctrl+C 应终止命令，而不是被选区键位当成复制吞掉。
       selection.clear();
     }
-    Path dir = resolveWorkspace();
+    Path dir = resolveCurrentDirectory();
     refreshWorkspace();
     String echo = promptLabel == null ? "> " + command : promptLabel.getText() + " " + command;
+    String osName = System.getProperty("os.name", "");
+    Path directoryAfter = directoryChangeTarget(command, dir, osName);
     Process process;
     try {
       ProcessBuilder builder = new ProcessBuilder(
-          commandFor(command, System.getProperty("os.name", ""), currentSettings().shell()));
+          commandFor(command, osName, currentSettings().shell()));
       builder.directory(dir.toFile());
       process = builder.start();
     } catch (IOException | RuntimeException failure) {
@@ -514,7 +523,7 @@ final class WorkbenchConsoleView implements ConsoleSession {
       joinQuietly(outReader);
       joinQuietly(errReader);
       final int code = exitCode;
-      Platform.runLater(() -> finishRun(token, process, code));
+      Platform.runLater(() -> finishRun(token, process, code, directoryAfter));
     }, "fablecode-console-wait");
     waiter.setDaemon(true);
     waiter.start();
@@ -556,7 +565,7 @@ final class WorkbenchConsoleView implements ConsoleSession {
    * @param process 退出的进程
    * @param code    退出码
    */
-  private void finishRun(long token, Process process, int code) {
+  private void finishRun(long token, Process process, int code, Path directoryAfter) {
     if (closed || token != runToken || activeProcess != process) {
       return;
     }
@@ -572,6 +581,10 @@ final class WorkbenchConsoleView implements ConsoleSession {
     } else {
       appendLine(I18n.get(I18nKeys.UI_CONSOLE_EXITED, code), LineKind.STDERR, true);
     }
+    if (!stopped && code == 0 && directoryAfter != null && Files.isDirectory(directoryAfter)) {
+      currentDirectory = directoryAfter;
+    }
+    refreshWorkspace();
     // 命令结束（输出已补齐）后才显示下一轮提示符行，并自动把光标交回输入框。
     setInputRowVisible(true);
     focusInput();
@@ -754,7 +767,24 @@ final class WorkbenchConsoleView implements ConsoleSession {
     input.positionCaret(input.getText().length());
   }
 
-  /** 当前命令执行目录：项目根目录优先，缺失时回退进程工作目录。 */
+  /** 当前会话目录：首次使用或切换项目工作区时取工作区，会话内 cd 后保留新目录。 */
+  private Path resolveCurrentDirectory() {
+    syncWorkspaceDirectory();
+    return currentDirectory;
+  }
+
+  /** 项目切换到新工作区或原目录失效时重置会话目录。 */
+  private void syncWorkspaceDirectory() {
+    Path workspace = resolveWorkspace();
+    if (syncedWorkspace == null || !syncedWorkspace.equals(workspace)) {
+      syncedWorkspace = workspace;
+      currentDirectory = workspace;
+    } else if (currentDirectory == null || !Files.isDirectory(currentDirectory)) {
+      currentDirectory = workspace;
+    }
+  }
+
+  /** 项目根目录优先，缺失时回退进程工作目录。 */
   private Path resolveWorkspace() {
     Path dir = null;
     try {
@@ -766,6 +796,129 @@ final class WorkbenchConsoleView implements ConsoleSession {
       dir = Path.of(System.getProperty("user.dir", "."));
     }
     return dir.toAbsolutePath().normalize();
+  }
+
+  /**
+   * 解析单纯切换目录的命令（cd / chdir / Set-Location / sl）得到目标目录；
+   * 复合命令或非目录命令返回 null。行模式控制台每条命令独立起进程，
+   * 需要由会话自己记住 cd 的目标目录，后续命令才能在子目录继续执行。
+   *
+   * @param command          用户命令
+   * @param currentDirectory 当前会话目录
+   * @param osName           平台名
+   * @return 目标目录（存在且为目录）或 null
+   */
+  static Path directoryChangeTarget(String command, Path currentDirectory, String osName) {
+    if (command == null || currentDirectory == null) {
+      return null;
+    }
+    List<String> words = splitShellWords(command.trim());
+    if (words.isEmpty()) {
+      return null;
+    }
+    String name = words.get(0).toLowerCase(Locale.ROOT);
+    if (!List.of("cd", "chdir", "set-location", "sl").contains(name)) {
+      return null;
+    }
+    String targetText = null;
+    for (int i = 1; i < words.size(); i++) {
+      String word = words.get(i);
+      String lower = word.toLowerCase(Locale.ROOT);
+      if (lower.equals("-path") || lower.equals("-literalpath")
+          || lower.equals("-l") || lower.equals("-p")) {
+        continue;
+      }
+      if (word.startsWith("-") && !word.equals("-")) {
+        // 其它开关（如 -PassThru）不尝试持久化目录。
+        return null;
+      }
+      if (targetText != null) {
+        return null;
+      }
+      targetText = word;
+    }
+    if (targetText == null || targetText.isBlank()) {
+      // PowerShell / sh 中裸 cd 回到用户主目录。
+      Path home = Path.of(System.getProperty("user.home", ".")).toAbsolutePath().normalize();
+      return Files.isDirectory(home) ? home : null;
+    }
+    Path target;
+    try {
+      if (targetText.equals("~") || targetText.startsWith("~/") || targetText.startsWith("~\\")) {
+        Path home = Path.of(System.getProperty("user.home", "."));
+        target = targetText.length() <= 2 ? home : home.resolve(targetText.substring(2));
+      } else {
+        target = Path.of(targetText);
+      }
+      if (!target.isAbsolute()) {
+        target = currentDirectory.resolve(target);
+      }
+      target = target.toAbsolutePath().normalize();
+    } catch (RuntimeException invalidPath) {
+      return null;
+    }
+    return Files.isDirectory(target) ? target : null;
+  }
+
+  /** 简单 Shell 分词：支持单/双引号；出现 ; | & < > 等复合语法时返回空列表。 */
+  private static List<String> splitShellWords(String command) {
+    if (command == null || command.isEmpty()) {
+      return List.of();
+    }
+    List<String> words = new ArrayList<>();
+    StringBuilder current = new StringBuilder();
+    boolean hasToken = false;
+    boolean inSingle = false;
+    boolean inDouble = false;
+    for (int i = 0; i < command.length(); i++) {
+      char ch = command.charAt(i);
+      if (inSingle) {
+        if (ch == '\'') {
+          inSingle = false;
+        } else {
+          current.append(ch);
+        }
+        continue;
+      }
+      if (inDouble) {
+        if (ch == '"') {
+          inDouble = false;
+        } else {
+          current.append(ch);
+        }
+        continue;
+      }
+      if (ch == '\'') {
+        inSingle = true;
+        hasToken = true;
+        continue;
+      }
+      if (ch == '"') {
+        inDouble = true;
+        hasToken = true;
+        continue;
+      }
+      if (ch == ';' || ch == '|' || ch == '&' || ch == '<' || ch == '>') {
+        return List.of();
+      }
+      if (Character.isWhitespace(ch)) {
+        if (hasToken) {
+          words.add(current.toString());
+          current.setLength(0);
+          hasToken = false;
+        }
+        continue;
+      }
+      current.append(ch);
+      hasToken = true;
+    }
+    if (inSingle || inDouble) {
+      return List.of();
+    }
+    if (hasToken) {
+      words.add(current.toString());
+    }
+    return words;
   }
 
   /** 读取最新的控制台偏好；来源异常或为空时回退当前值。 */
