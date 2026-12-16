@@ -55,6 +55,10 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onRunScript = path -> {
   };
 
+  /** 内部运行脚本回调（抽屉 Console）。 */
+  private Consumer<String> onRunScriptInternal = path -> {
+  };
+
   /** 行图标位图缓存：文件树 6 种文件 glyph（含通用 file）+ 1 种目录，同一主题下按类共享位图。 */
   private final Map<String, Image> iconImages = new HashMap<>();
 
@@ -77,6 +81,7 @@ public final class WorkspacePanelView extends VBox {
     tree.setOnAttachToConversation(path -> onAttachToConversation.accept(path));
     tree.setScriptChecker(WorkspacePanelView::isScriptFile);
     tree.setOnRunScript(path -> onRunScript.accept(path));
+    tree.setOnRunScriptInternal(path -> onRunScriptInternal.accept(path));
   }
 
   /**
@@ -497,6 +502,16 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setOnRunScript(Consumer<String> callback) {
     onRunScript = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册「Run in Console」回调：在抽屉内置控制台里运行脚本文件。
+   *
+   * @param callback 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnRunScriptInternal(Consumer<String> callback) {
+    onRunScriptInternal = callback == null ? path -> {
     } : callback;
   }
 

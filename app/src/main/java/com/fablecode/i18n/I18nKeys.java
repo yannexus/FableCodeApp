@@ -70,6 +70,8 @@ public final class I18nKeys {
     public static final String DRAWER_OUTPUT = "ui.drawer.output";
     /** 抽屉页签：日志。 */
     public static final String DRAWER_LOGS = "ui.drawer.logs";
+    /** 抽屉页签：内置命令控制台。 */
+    public static final String DRAWER_CONSOLE = "ui.drawer.console";
     /** 抽屉折叠按钮（复用已有 key）。 */
     public static final String DRAWER_COLLAPSE = "ui.drawer.collapse";
     /** 抽屉输出页签的说明（复用已有 key）。 */
@@ -431,8 +433,12 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_COPY_NAME = "ui.file.context_copy_name";
     /** 文件树 / 页签右键：复制绝对路径。 */
     public static final String UI_FILE_CONTEXT_COPY_PATH = "ui.file.context_copy_path";
-    /** 文件树右键：在外部运行脚本。 */
+    /** 文件树 / 页签右键：在外部运行脚本。 */
     public static final String UI_FILE_CONTEXT_RUN = "ui.file.context_run";
+    /** 文件树 / 页签右键：在抽屉 Console 内部运行脚本。 */
+    public static final String UI_FILE_CONTEXT_RUN_IN_CONSOLE = "ui.file.context_run_in_console";
+    /** 文件树 / 页签右键：在外部窗口运行脚本。 */
+    public static final String UI_FILE_CONTEXT_RUN_EXTERNAL = "ui.file.context_run_external";
     /** 没有可用的当前对话，无法添加附件。 */
     public static final String UI_FILE_NO_CONVERSATION = "ui.file.no_conversation";
     /** 打开资源管理器失败。 */
@@ -491,6 +497,39 @@ public final class I18nKeys {
 
     /** 过滤条件没有匹配行。 */
     public static final String UI_LOG_FILTER_EMPTY = "ui.logs.filter_empty";
+
+    /** 控制台：运行命令。 */
+    public static final String UI_CONSOLE_RUN = "ui.console.run";
+    /** 控制台：清空输出。 */
+    public static final String UI_CONSOLE_CLEAR = "ui.console.clear";
+    /** 控制台：停止当前命令。 */
+    public static final String UI_CONSOLE_STOP = "ui.console.stop";
+    /** 控制台：命令输入提示。 */
+    public static final String UI_CONSOLE_INPUT_PROMPT = "ui.console.input_prompt";
+    /** 控制台：当前工作目录。 */
+    public static final String UI_CONSOLE_WORKDIR = "ui.console.workdir";
+    /** 控制台：空闲状态。 */
+    public static final String UI_CONSOLE_STATUS_READY = "ui.console.status_ready";
+    /** 控制台：命令运行中状态。 */
+    public static final String UI_CONSOLE_STATUS_RUNNING = "ui.console.status_running";
+    /** 控制台：正在停止状态。 */
+    public static final String UI_CONSOLE_STATUS_STOPPING = "ui.console.status_stopping";
+    /** 控制台：已停止状态。 */
+    public static final String UI_CONSOLE_STATUS_STOPPED = "ui.console.status_stopped";
+    /** 控制台：启动 / 执行失败状态。 */
+    public static final String UI_CONSOLE_STATUS_FAILED = "ui.console.status_failed";
+    /** 控制台：命令退出码（参数 0）。 */
+    public static final String UI_CONSOLE_EXITED = "ui.console.exited";
+    /** 控制台：用户停止提示。 */
+    public static final String UI_CONSOLE_STOPPED = "ui.console.stopped";
+    /** 控制台：启动失败提示（参数 0）。 */
+    public static final String UI_CONSOLE_START_FAILED = "ui.console.start_failed";
+    /** 控制台：新建会话按钮。 */
+    public static final String UI_CONSOLE_NEW_SESSION = "ui.console.new_session";
+    /** 控制台：关闭会话按钮。 */
+    public static final String UI_CONSOLE_CLOSE_SESSION = "ui.console.close_session";
+    /** 控制台：会话标签（参数 0 为序号）。 */
+    public static final String UI_CONSOLE_SESSION = "ui.console.session";
 
     /** 审批块：标题。 */
     public static final String UI_APPROVAL_TITLE = "ui.approval.title";
@@ -596,6 +635,9 @@ public final class I18nKeys {
 
     /** 设置页：Git 分区名。 */
     public static final String UI_SETTINGS_NAV_GIT = "ui.settings.nav_git";
+
+    /** 设置页：Console 分区名。 */
+    public static final String UI_SETTINGS_NAV_CONSOLE = "ui.settings.nav_console";
 
     /** 设置页：Appearance 分区名。 */
     public static final String UI_SETTINGS_NAV_APPEARANCE = "ui.settings.nav_appearance";
@@ -859,6 +901,63 @@ public final class I18nKeys {
 
     /** Git 页：Git runner 文件类型过滤。 */
     public static final String UI_SETTINGS_GIT_RUNNER_FILTER = "ui.settings.git.runner_filter";
+
+    /** Console 页：标题。 */
+    public static final String UI_SETTINGS_CONSOLE_TITLE = "ui.settings.console.title";
+
+    /** Console 页：描述。 */
+    public static final String UI_SETTINGS_CONSOLE_DESC = "ui.settings.console.desc";
+
+    /** Console 页：字体分组标题。 */
+    public static final String UI_SETTINGS_CONSOLE_SECTION_FONT =
+        "ui.settings.console.section_font";
+
+    /** Console 页：默认字体项。 */
+    public static final String UI_SETTINGS_CONSOLE_FONT_DEFAULT =
+        "ui.settings.console.font_default";
+
+    /** Console 页：控制台字体。 */
+    public static final String UI_SETTINGS_CONSOLE_FONT = "ui.settings.console.font";
+
+    /** Console 页：控制台字体说明。 */
+    public static final String UI_SETTINGS_CONSOLE_FONT_DESC = "ui.settings.console.font_desc";
+
+    /** Console 页：控制台字号。 */
+    public static final String UI_SETTINGS_CONSOLE_SIZE = "ui.settings.console.size";
+
+    /** Console 页：控制台字号说明。 */
+    public static final String UI_SETTINGS_CONSOLE_SIZE_DESC = "ui.settings.console.size_desc";
+
+    /** Console 页：Shell 分组标题。 */
+    public static final String UI_SETTINGS_CONSOLE_SECTION_SHELL =
+        "ui.settings.console.section_shell";
+
+    /** Console 页：PowerShell 版本。 */
+    public static final String UI_SETTINGS_CONSOLE_POWERSHELL =
+        "ui.settings.console.powershell";
+
+    /** Console 页：PowerShell 版本说明。 */
+    public static final String UI_SETTINGS_CONSOLE_POWERSHELL_DESC =
+        "ui.settings.console.powershell_desc";
+
+    /** Console 页：自动探测 PowerShell。 */
+    public static final String UI_SETTINGS_CONSOLE_SHELL_AUTO =
+        "ui.settings.console.shell_auto";
+
+    /** Console 页：PowerShell 7+。 */
+    public static final String UI_SETTINGS_CONSOLE_SHELL_PWSH =
+        "ui.settings.console.shell_pwsh";
+
+    /** Console 页：Windows PowerShell 5.1。 */
+    public static final String UI_SETTINGS_CONSOLE_SHELL_POWERSHELL =
+        "ui.settings.console.shell_powershell";
+
+    /** Console 页：页脚说明。 */
+    public static final String UI_SETTINGS_CONSOLE_FOOT_NOTE = "ui.settings.console.foot_note";
+
+    /** Console 页：保存失败。 */
+    public static final String UI_SETTINGS_CONSOLE_SAVE_FAILED =
+        "ui.settings.console.save_failed";
 
     /** Appearance 页：标题。 */
     public static final String UI_SETTINGS_APPEARANCE_TITLE = "ui.settings.appearance.title";

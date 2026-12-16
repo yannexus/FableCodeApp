@@ -105,16 +105,21 @@ class FFileTreeInteractionTest {
             scriptTree.setPathResolver(path -> java.nio.file.Path.of("C:/workspace").resolve(path).normalize());
             scriptTree.setScriptChecker(name -> name.endsWith(".ps1"));
             List<String> ran = new ArrayList<>();
+            List<String> ranInternal = new ArrayList<>();
             scriptTree.setOnRunScript(ran::add);
+            scriptTree.setOnRunScriptInternal(ranInternal::add);
 
             Event.fireEvent(row(scriptTree, "run.ps1"), contextMenu());
             rootPane.applyCss();
             Node root = rootPane;
-            PopoverItem run = item(root, "Run");
+            PopoverItem runExternal = item(root, "Run Externally");
+            PopoverItem runInternal = item(root, "Run in Console");
             item(root, "Copy file name");
             item(root, "Copy absolute path");
-            run.fire();
-            assertEquals(List.of("run.ps1"), ran, "Run 应把脚本路径交给运行回调");
+            runExternal.fire();
+            runInternal.fire();
+            assertEquals(List.of("run.ps1"), ran, "Run Externally 应把脚本路径交给外部运行回调");
+            assertEquals(List.of("run.ps1"), ranInternal, "Run in Console 应把脚本路径交给内部运行回调");
         });
     }
 
@@ -131,7 +136,7 @@ class FFileTreeInteractionTest {
             for (Node node : root.lookupAll(".f-popover-item")) {
                 if (node instanceof PopoverItem item
                     && item.lookup(".f-popover-item-title") instanceof Label label
-                    && "Run".equals(label.getText())) {
+                    && label.getText() != null && label.getText().contains("Run")) {
                     hasRun = true;
                 }
             }

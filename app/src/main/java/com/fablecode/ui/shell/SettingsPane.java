@@ -35,6 +35,9 @@ public final class SettingsPane extends HBox {
   /** Git 分区 id。 */
   public static final String PANE_GIT = "git";
 
+  /** Console 分区 id。 */
+  public static final String PANE_CONSOLE = "console";
+
   /** Appearance 分区 id。 */
   public static final String PANE_APPEARANCE = "appearance";
 
@@ -67,6 +70,9 @@ public final class SettingsPane extends HBox {
 
   /** Git 分区页。 */
   private final SettingsGitPage gitPage;
+
+  /** Console 分区页。 */
+  private final SettingsConsolePage consolePage;
 
   /** About 分区页。 */
   private final SettingsAboutPage aboutPage;
@@ -123,12 +129,14 @@ public final class SettingsPane extends HBox {
     nav.addItem(PANE_AGENTS, I18n.get(I18nKeys.UI_SETTINGS_NAV_AGENTS));
     nav.addItem(PANE_LOGGING, I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING));
     nav.addItem(PANE_GIT, I18n.get(I18nKeys.UI_SETTINGS_NAV_GIT));
+    nav.addItem(PANE_CONSOLE, I18n.get(I18nKeys.UI_SETTINGS_NAV_CONSOLE));
     nav.addItem(PANE_ABOUT, I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT));
 
     agentsPage = new SettingsAgentsPage(config, configPath);
     appearancePage = new SettingsAppearancePage();
     loggingPage = new SettingsLoggingPage(logPath);
     gitPage = new SettingsGitPage();
+    consolePage = new SettingsConsolePage();
     aboutPage = new SettingsAboutPage(configPath, logPath);
 
     content.getStyleClass().add("fx-settings-body");
@@ -215,6 +223,24 @@ public final class SettingsPane extends HBox {
    */
   public void setGitSaver(Predicate<AppSettings.Git> handler) {
     gitPage.setSaver(handler);
+  }
+
+  /**
+   * 回填控制台偏好。
+   *
+   * @param value 偏好
+   */
+  public void setConsole(AppSettings.Console value) {
+    consolePage.setValue(value);
+  }
+
+  /**
+   * 设置控制台保存回调；返回 {@code false} 表示落盘失败。
+   *
+   * @param handler 回调
+   */
+  public void setConsoleSaver(Predicate<AppSettings.Console> handler) {
+    consolePage.setSaver(handler);
   }
 
   /**
@@ -385,6 +411,7 @@ public final class SettingsPane extends HBox {
       case PANE_APPEARANCE -> appearancePage;
       case PANE_LOGGING -> loggingPage;
       case PANE_GIT -> gitPage;
+      case PANE_CONSOLE -> consolePage;
       case PANE_ABOUT -> aboutPage;
       default -> agentsPage;
     };
@@ -409,6 +436,7 @@ public final class SettingsPane extends HBox {
       case PANE_APPEARANCE -> I18n.get(I18nKeys.UI_SETTINGS_NAV_APPEARANCE);
       case PANE_LOGGING -> I18n.get(I18nKeys.UI_SETTINGS_NAV_LOGGING);
       case PANE_GIT -> I18n.get(I18nKeys.UI_SETTINGS_NAV_GIT);
+      case PANE_CONSOLE -> I18n.get(I18nKeys.UI_SETTINGS_NAV_CONSOLE);
       case PANE_ABOUT -> I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT);
       default -> I18n.get(I18nKeys.UI_SETTINGS_NAV_AGENTS);
     };

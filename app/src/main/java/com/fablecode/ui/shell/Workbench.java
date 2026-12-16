@@ -115,6 +115,8 @@ public final class Workbench extends StackPane {
 
   /** 抽屉页签 id：日志（预览场景解析也要用，包内可见）。 */
   static final String DRAWER_LOGS = "logs";
+  /** 抽屉页签 id：内置命令控制台。 */
+  static final String DRAWER_CONSOLE = "console";
 
   /** 状态栏按钮选中类。 */
   private static final String ON = "on";
@@ -234,6 +236,8 @@ public final class Workbench extends StackPane {
 
   /** Logs 抽屉视图（过滤、实时增量、跟底）。 */
   private final WorkbenchLogsView logsView;
+  /** 底部抽屉内置命令控制台。 */
+  private final ConsoleDeck consoleDeck;
 
   /** 最近工作区最多展示 / 保存的数量。 */
   private static final int MAX_RECENT_WORKSPACES = 5;
@@ -495,7 +499,7 @@ public final class Workbench extends StackPane {
   private SettingsPane settingsPane;
 
   /** 抽屉当前页签。 */
-  private String activeDrawer = DRAWER_OUTPUT;
+  private String activeDrawer = DRAWER_CONSOLE;
 
   /** 标题栏项目名：未打开工作区时显示空态标题，不再用应用名冒充项目名。 */
   private final Label projectName = new Label(I18n.get(I18nKeys.WORKSPACE_EMPTY_TITLE));
@@ -532,6 +536,8 @@ public final class Workbench extends StackPane {
     this.preview = preview == null ? "" : preview;
     this.logsView = new WorkbenchLogsView(() -> !this.preview.isBlank());
     this.logsView.setKeyMatcher(KeyBindings.load()::matches);
+    this.consoleDeck = new ConsoleDeck(() -> this.projectRoot,
+        () -> SettingsRuntime.current().console(), KeyBindings.load()::matches);
     this.gitActions = new WorkbenchGitActions(new WorkbenchGitActions.Host() {
       @Override
       public boolean previewMode() {
@@ -1025,6 +1031,12 @@ public final class Workbench extends StackPane {
       if (absolute != null) {
         tabContextPopover.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY_PATH), null,
             () -> FileActions.copy(absolute.toString()));
+        if (WorkspacePanelView.isScriptFile(name) && Files.isRegularFile(absolute)) {
+          tabContextPopover.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN_IN_CONSOLE), null,
+              () -> runScriptInternal(absolute));
+          tabContextPopover.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN_EXTERNAL), null,
+              () -> runScriptExternal(absolute));
+        }
       }
       tabContextPopover.addSeparator();
     }
@@ -1545,13 +1557,48 @@ public final class Workbench extends StackPane {
    */
   private void runWorkspaceScript(String path) {
     Path target = resolveWorkspacePath(path);
-    if (target == null) {
+    if (target != null) {
+      runScriptExternal(target);
+    }
+  }
+
+  /**
+   * 在抽屉 Console 内部运行脚本文件（自动展开 Console 并新开一个控制台会话）。
+   *
+   * @param path 树内相对路径
+   */
+  private void runWorkspaceScriptInternal(String path) {
+    Path target = resolveWorkspacePath(path);
+    if (target != null) {
+      runScriptInternal(target);
+    }
+  }
+
+  /** 外部运行脚本文件；失败给错误 notice。 */
+  private void runScriptExternal(Path target) {
+    if (target == null || !Files.isRegularFile(target)) {
       return;
     }
     if (!ScriptRunner.run(target)) {
       noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
           I18n.get(I18nKeys.UI_FILE_RUN_FAILED));
     }
+  }
+
+  /** 在抽屉控制台内部运行脚本文件：展开 Console，新开头会话执行并聚焦输入。 */
+  private void runScriptInternal(Path target) {
+    if (target == null || !Files.isRegularFile(target)) {
+      return;
+    }
+    String command = ScriptRunner.internalCommand(target, System.getProperty("os.name", ""));
+    if (command == null) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          I18n.get(I18nKeys.UI_FILE_RUN_FAILED));
+      return;
+    }
+    openDrawer(DRAWER_CONSOLE);
+    consoleDeck.refreshWorkspace();
+    consoleDeck.runInNewSession(command);
   }
 
   /**
@@ -1943,12 +1990,14 @@ public final class Workbench extends StackPane {
         pane.setGitSaver(this::saveGitSettings);
         pane.setCommandRunnerSaver(this::saveCommandRunner);
         pane.setFontSaver(this::saveFontSettings);
+        pane.setConsoleSaver(this::saveConsoleSettings);
       }
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
       // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
       pane.setGit(SettingsRuntime.current().git());
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       pane.setFonts(SettingsRuntime.current().ui().fonts());
+      pane.setConsole(SettingsRuntime.current().console());
       settingsPane = pane;
       panes.put(id, pane);
       tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
@@ -2126,6 +2175,7 @@ public final class Workbench extends StackPane {
     workspaceView.setOnOpen(this::openFileTab);
     workspaceView.setOnOpenInExplorer(this::revealWorkspacePath);
     workspaceView.setOnRunScript(this::runWorkspaceScript);
+    workspaceView.setOnRunScriptInternal(this::runWorkspaceScriptInternal);
     workspaceView.setOnAttachToConversation(this::attachWorkspaceFile);
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);
@@ -2486,9 +2536,11 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 抽屉：输出 + 日志两个页签。
+   * 抽屉：Console + 输出 + 日志三个页签（Console 在第一位，默认展开 Console）。
    */
   private void initDrawer() {
+    drawer.addTab(DRAWER_CONSOLE, I18n.get(I18nKeys.DRAWER_CONSOLE),
+        lucide(LucideIcon.Glyph.SQUARE_TERMINAL, "fx-drawer-tab-icon"));
     drawer.addTab(DRAWER_OUTPUT, I18n.get(I18nKeys.DRAWER_OUTPUT),
         lucide(LucideIcon.Glyph.TERMINAL, "fx-drawer-tab-icon"));
     drawer.addTab(DRAWER_LOGS, I18n.get(I18nKeys.DRAWER_LOGS),
@@ -2504,6 +2556,7 @@ public final class Workbench extends StackPane {
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
         ? logsView.build(WorkbenchLogsView.realLogs())
         : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
+    drawerPanes.put(DRAWER_CONSOLE, consoleDeck.build());
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
       drawer.setContent(drawerPanes.get(id));
@@ -2511,11 +2564,15 @@ public final class Workbench extends StackPane {
       if (DRAWER_LOGS.equals(id) && logsView.following()) {
         logsView.scrollToEnd();
       }
+      if (DRAWER_CONSOLE.equals(id)) {
+        consoleDeck.refreshWorkspace();
+        consoleDeck.focusInput();
+      }
     });
-    // 抽屉收起后两个页签都不再实时刷新：恢复回放的日志 / stderr 只进缓冲。
+    // 抽屉收起后三个页签都不再实时刷新：恢复回放的日志 / stderr 只进缓冲。
     drawer.collapsedProperty().addListener((obs, oldValue, value) -> syncDrawerUi());
-    drawer.tabStrip().select(DRAWER_OUTPUT);
-    drawer.setContent(drawerPanes.get(DRAWER_OUTPUT));
+    drawer.tabStrip().select(DRAWER_CONSOLE);
+    drawer.setContent(drawerPanes.get(DRAWER_CONSOLE));
     drawer.setCollapsed(true);
   }
 
@@ -2548,8 +2605,14 @@ public final class Workbench extends StackPane {
     statusCopyPath.getStyleClass().add("fx-status-copy");
     statusCopyPath.setVisible(false);
     statusCopyPath.setManaged(false);
-    statusDrawer = statusButton(LucideIcon.Glyph.CLOCK, I18n.get(I18nKeys.UI_STATUS_DRAWER),
-        () -> setDrawerOpen(drawer.isCollapsed()));
+    statusDrawer = statusButton(LucideIcon.Glyph.SQUARE_TERMINAL,
+        I18n.get(I18nKeys.DRAWER_CONSOLE), () -> {
+          if (drawer.isCollapsed()) {
+            openDrawer(DRAWER_CONSOLE);
+          } else {
+            drawer.setCollapsed(true);
+          }
+        });
     statusGit = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
         () -> {
           rightAutoCollapsed = false;
@@ -2611,6 +2674,10 @@ public final class Workbench extends StackPane {
     drawer.tabStrip().select(id);
     drawer.setContent(drawerPanes.get(id));
     drawer.setCollapsed(false);
+    if (DRAWER_CONSOLE.equals(id)) {
+      consoleDeck.refreshWorkspace();
+      consoleDeck.focusInput();
+    }
     if (DRAWER_LOGS.equals(id) && logsView.following()) {
       logsView.scrollToEnd();
     }
@@ -2814,6 +2881,7 @@ public final class Workbench extends StackPane {
   public void close() {
     closed = true;
     logsView.close();
+    consoleDeck.close();
     workspaceRefreshTimer.stop();
     treeStateSaveDelay.stop();
     flushTreeState();
@@ -2871,6 +2939,9 @@ public final class Workbench extends StackPane {
     if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
       drawer.tabStrip().select(tab);
       drawer.setContent(drawerPanes.get(tab));
+      if (DRAWER_CONSOLE.equals(tab)) {
+        consoleDeck.refreshWorkspace();
+      }
     }
   }
 
@@ -2966,6 +3037,7 @@ public final class Workbench extends StackPane {
     pendingRestoreActive = "";
     openFilePaths.clear();
     projectRoot = next;
+    consoleDeck.refreshWorkspace();
     workspaceRefreshGate.switchRoot(next);
     workspace = null;
     workspaceView.setFiles(List.of());
@@ -4140,6 +4212,20 @@ public final class Workbench extends StackPane {
       return false;
     }
     SessionFontStyles.apply(getScene(), fonts);
+    return true;
+  }
+
+  /**
+   * 保存控制台偏好：落盘后立即刷新已打开的控制台字体 / 字号，PowerShell 版本在下次运行时生效。
+   *
+   * @param console 新偏好
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveConsoleSettings(AppSettings.Console console) {
+    if (!SettingsRuntime.remember(SettingsRuntime.current().withConsole(console))) {
+      return false;
+    }
+    consoleDeck.applySettings(console);
     return true;
   }
 

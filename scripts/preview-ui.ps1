@@ -22,8 +22,8 @@ $validScenarios = @(
     "activity-thinking", "activity-waiting", "activity-responding",
     "no-project", "no-sessions", "notes", "branch-error",
     "permission", "permission-custom", "permission-none", "question", "mode-build", "mode-plan",
-    "git", "git-clean", "git-norepo", "git-graph", "git-graph-detail", "tabs", "drawer",
-    "settings", "settings-agents", "settings-logging", "settings-git", "settings-appearance", "settings-about",
+    "git", "git-clean", "git-norepo", "git-graph", "git-graph-detail", "tabs", "drawer", "console",
+    "settings", "settings-agents", "settings-logging", "settings-git", "settings-console", "settings-appearance", "settings-about",
     "settings-readonly", "settings-dirty", "settings-invalid", "settings-empty",
     "settings-check-ok", "settings-check-fail"
 )

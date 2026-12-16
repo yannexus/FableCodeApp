@@ -140,6 +140,7 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
         state = SessionState.FAILED;
         drawer = Workbench.DRAWER_LOGS;
       }
+      case "console" -> drawer = Workbench.DRAWER_CONSOLE;
       case "notes" -> items = PreviewFixtures.notes();
       case "git" -> {
         right = true;
@@ -187,6 +188,10 @@ record PreviewScene(String sessionTitle, List<ConversationItem> items,
       case "settings-git" -> {
         settings = true;
         settingsPane = SettingsPane.PANE_GIT;
+      }
+      case "settings-console" -> {
+        settings = true;
+        settingsPane = SettingsPane.PANE_CONSOLE;
       }
       case "settings-appearance" -> {
         settings = true;

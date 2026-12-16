@@ -41,6 +41,24 @@ class ScriptRunnerTest {
         assertNull(ScriptRunner.commandFor(null, "Windows 11"));
     }
 
+    /** 内部运行：PowerShell 脚本用 & 调用，路径带引号转义由测试覆盖。 */
+    @Test
+    void internalCommandsUseInlineInterpreters() {
+        String ps1 = ScriptRunner.internalCommand(Path.of("C:/ws/run.ps1"), "Windows 11");
+        assertTrue(ps1 != null && ps1.startsWith("& "), "ps1 应在当前 PowerShell 会话执行：" + ps1);
+        assertTrue(ps1.contains("run.ps1"));
+        String bat = ScriptRunner.internalCommand(Path.of("C:/ws/run.bat"), "Windows 11");
+        assertTrue(bat != null && bat.startsWith("& "), "bat/cmd 应经 PowerShell 调用：" + bat);
+        String sh = ScriptRunner.internalCommand(Path.of("/tmp/run.sh"), "Linux");
+        assertEquals("sh '" + Path.of("/tmp/run.sh") + "'", sh);
+        Path quoted = Path.of("/tmp/a'b.sh");
+        String quote = ScriptRunner.internalCommand(quoted, "Linux");
+        assertEquals("sh '" + quoted.toString().replace("'", "'\\''") + "'", quote,
+            "含单引号路径需要 POSIX 转义");
+        assertNull(ScriptRunner.internalCommand(Path.of("C:/ws/notes.txt"), "Windows 11"));
+        assertNull(ScriptRunner.internalCommand(null, "Linux"));
+    }
+
     /** macOS / Linux 的 shell 脚本走终端。 */
     @Test
     void unixShellScriptsUseTerminal() {

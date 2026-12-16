@@ -52,7 +52,7 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
-- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）位于工作区待提交。
+- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）已提交 `c192eee`；§2.92（内置命令控制台 Console）、§2.93（控制台设置 / 一体化输入行 / 状态栏 Console 入口）与 §2.94（控制台拟真化 / 多开 / 脚本内外运行）位于工作区待提交。
   2026-12-15 的分支浮层全套（§2.75–§2.80）、工具行详情与拖选（§2.74）、会话索引（§2.73）、行节点池化与提交图拖宽度（§2.71 / §2.72）、DirectWrite 补证（§2.70）、会话整理与代读与代码块着色（§2.69）均已提交并 push。
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
@@ -113,6 +113,28 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.94 2026-12-16 控制台拟真化 + 多会话 + 脚本内外运行 + Tab 右键 Run
+
+- **拟真化**：`WorkbenchConsoleView` 删除顶部工具条与 Run / Clear / Stop 按钮；工作目录并入输入行提示符（Windows `PS <cwd>>`，其它平台 `<cwd> $`），Enter 执行、Ctrl+C 杀掉运行中进程树、内置 `clear` / `cls` 清屏；`drawer.css` 控制台背景改用更深的 `-fx-fableui-sunken`，输入行与输出同一滚动容器。
+- **多开**：新增 `ConsoleDeck`（会话条 `Console N` + `+` 新建 + 关闭按钮，每个会话独立 `WorkbenchConsoleView` 状态）；`Workbench` 抽屉 Console 页签改挂 `ConsoleDeck`，工作区刷新 / 字体设置 / 应用退出广播到全部会话；«Run in Console» 新开会话执行不打断旧会话。
+- **抽屉顺序**：Console 页签移到第一位并作为默认页签（`activeDrawer` 默认 `console`；`AppSettings.Layout` 规范化与默认值同步支持 `console`，旧值 `activity` 归一为 `console`）。
+- **脚本运行**：`ScriptRunner.internalCommand(Path, os)` 按后缀生成控制台内运行命令（ps1/bat `& 'path'`、cmd vbs cscript、shell / awk / tcl / expect 对应解释器，路径按 PowerShell / POSIX 单引号转义）；文件树脚本右键拆为 **Run in Console**（内部，自动展开抽屉 Console 并新开会话）与 **Run Externally**（原有外部窗口）；打开脚本文件的主页签右键同样提供两项 Run（`Workbench.showTabContextMenu` 按 `WorkspacePanelView.isScriptFile` + 文件存在判定）。
+- **测试与预览**：`WorkbenchConsoleViewTest` 5 项（含 Enter 执行 / clear 历史 / Ctrl+C 停止 / 多会话 deck 内部运行 / 无工具条校验）；`FFileTreeInteractionTest`、`ScriptRunnerTest`、`SettingsStoreTest` 同步更新；定向测试全绿，`console` 场景离屏预览通过。
+
+### §2.93 2026-12-16 控制台字体 / PowerShell 设置 + 输入输出一体化 + 状态栏 Console 入口
+
+- **控制台设置**：`AppSettings` 新增 `Console(fontFamily, fontSize, shell)`（字号 8–24 按 0.5 取整，shell 只接受 `auto` / `pwsh` / `powershell`）与 `withConsole`；Settings 左侧导航新增 **Console** 分区（`SettingsConsolePage`），可配置控制台字体（含 Default monospace stack + 系统字体列表）、字号（减 / 输入 / 加，非法字号不允许保存）、PowerShell 版本（Auto 优先 PATH 中 `pwsh`，否则 `powershell.exe`；可显式选 PowerShell 7+ / Windows PowerShell 5.1）。保存后 `Workbench.saveConsoleSettings` 落盘并调 `consoleView.applySettings`，输出行 / 输入框 / 提示符立即换字体；PowerShell 版本在下一条命令生效（`commandFor` 新增 shell 参数重载）。
+- **输入输出一体化**：`WorkbenchConsoleView` 把输出行 `rows` 与输入行（`>` 提示符 + 透明无边框输入框）放进同一个 `fx-console-terminal` 滚动容器，输入行紧跟在输出末尾；移除独立底栏 `.fx-console-input-bar`，Run / Clear / Stop 收进顶部工具条；`drawer.css` 增加 `.fx-console-terminal` / `.fx-console-input-row` 与无底无边框输入框覆盖；`typography.css` 等宽字体清单登记 `.fx-console-input` / `.fx-console-prompt`。
+- **状态栏入口**：`statusDrawer` 由 Clock / `Drawer` 改为 `SQUARE_TERMINAL` 图标 + `Console` 文案；抽屉收起时点击直接展开 Console 页签，展开时折叠。
+- **测试与预览**：`WorkbenchConsoleViewTest` 扩到 4 项（PowerShell 版本、设置模型规范化、字体应用、输入行位于输出滚动容器内且无独立输入栏）；`SettingsPagesTest` 新增 Console 分区保存 / 校验 / Cancel 用例；定向 42 项全绿；新增 `console`、`settings-console` 离屏预览场景并截图验证。
+
+### §2.92 2026-12-16 底部抽屉内置命令控制台（Console）
+
+- **入口与布局**：底部抽屉新增第三个页签 `console`（`SQUARE_TERMINAL` 图标，`DRAWER_CONSOLE`），`WorkbenchConsoleView` 构建：顶部工具条（当前工作目录 + 状态 + Clear + Stop）→ 可拖选复制的等宽输出区（`FScrollPane` + `FTextSelection`）→ 底部输入行（`>` 提示符 + `FTextField` 等宽输入 + Run）。展开页签 / 切换工作区 / 恢复抽屉布局时刷新工作目录并聚焦输入框；应用退出 `close()` 终止仍在运行的命令。
+- **执行**：单命令模式，`ProcessBuilder` 在工作区目录（缺省回退 `user.dir`）启动；Windows 走 `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command` 并强制 UTF-8 输出，其它平台走 `/bin/sh -c`。stdout / stderr 分线程按 UTF-8 逐行读入队列，FX 线程每脉冲最多 200 行批量落行（最多保留 600 行，用户停在底部时跟底）；命令回显、stderr、退出码 / 停止 / 失败状态分别着色；运行中禁用 Run、可 Stop（先杀子进程树再杀 Shell），退出收尾前同步排空当前 token 的剩余输出保证退出码在最后。
+- **历史与清屏**：↑ / ↓ 翻历史命令（最多 100 条，相邻重复合并，首次上翻保留当前草稿）；Clear 只清界面输出与选区，不清历史；启动失败给出错误行与 Failed 状态。
+- **测试**：新增 `WorkbenchConsoleViewTest` 3 项（平台命令包装；在工作区真实执行命令、输出与工作目录校验、清屏 + 历史上下翻；Stop 终止长命令并恢复按钮状态）；定向 Console 3 + Logs 2 + Log 5 共 10 项全绿。CSS 增加 `.fx-console-*`（`drawer.css`），等宽字体清单在 `typography.css` 登记 `.fx-console-line`，i18n 中英 key 同步。
 
 ### §2.91 2026-12-16 关闭运行中会话页签后保持后台运行，重开原样接回
 

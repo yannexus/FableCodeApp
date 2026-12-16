@@ -4,6 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.settings.AppSettings;
 import com.fableui.ui.components.FSegmentedControl;
+import com.fableui.ui.components.FSelect;
 import com.fableui.ui.components.FSwitch;
 import com.fableui.ui.components.FTextField;
 import java.util.ArrayList;
@@ -249,6 +250,46 @@ class SettingsPagesTest {
       fields.get(1).setText("20");
       button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
       assertEquals(20, saved.get().bodySize(), 0.0001);
+      assertFalse(dirty(page));
+    });
+  }
+
+  /** Console：字号校验、PowerShell 版本随草稿保存；Cancel 回滚。 */
+  @Test
+  void consoleSavesFontAndShellAndRejectsInvalidSize() throws Exception {
+    fx(() -> {
+      SettingsConsolePage page = scene(new SettingsConsolePage());
+      page.setValue(AppSettings.Console.defaults());
+      assertFalse(dirty(page));
+
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      FTextField fontSize = fields.get(0);
+      AtomicReference<AppSettings.Console> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+
+      fontSize.setText("abc");
+      assertTrue(button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).isDisabled(),
+          "非法字号不能保存");
+      assertTrue(nodes(page, "fx-settings-unsaved", Node.class).get(0).isVisible());
+
+      fontSize.setText("15.5");
+      List<FSelect> selects = nodes(page, "f-select", FSelect.class);
+      @SuppressWarnings("unchecked")
+      FSelect<String> shell = (FSelect<String>) selects.get(1);
+      shell.select(AppSettings.Console.SHELL_PWSH);
+      assertTrue(dirty(page), "改字号 / PowerShell 版本要标脏");
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      assertEquals(15.5, saved.get().fontSize(), 0.0001);
+      assertEquals(AppSettings.Console.SHELL_PWSH, saved.get().shell());
+      assertFalse(dirty(page));
+
+      fontSize.setText("20");
+      assertTrue(dirty(page));
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).fire();
+      assertEquals("15.5", fontSize.getText(), "Cancel 回到上次保存值");
       assertFalse(dirty(page));
     });
   }

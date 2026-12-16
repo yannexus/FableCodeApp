@@ -258,7 +258,7 @@ class SettingsStoreTest {
         assertEquals(1440, settings.ui().window().width());
         assertEquals(900, settings.ui().window().height());
         assertEquals(220, settings.ui().layout().leftWidth());
-        assertEquals("activity", settings.ui().layout().drawerTab());
+        assertEquals("console", settings.ui().layout().drawerTab());
         assertEquals("workspace", settings.ui().layout().leftPanel());
         assertEquals("INFO", settings.logging().level());
         assertEquals("INFO", settings.logging().acpProtocolLevel());

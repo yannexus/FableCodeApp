@@ -402,6 +402,9 @@ public class FFileTree extends VBox {
   /** 外部运行脚本回调（参数是树内相对路径）。 */
   private java.util.function.Consumer<String> onRunScript = path -> {};
 
+  /** 内部运行脚本回调（抽屉 Console 执行，参数是树内相对路径）。 */
+  private java.util.function.Consumer<String> onRunScriptInternal = path -> {};
+
   /** 树内相对路径 → 磁盘绝对路径（拖拽时写进剪贴板）；未设置时只有绝对路径能拖。 */
   private java.util.function.Function<String, Path> pathResolver;
 
@@ -466,7 +469,16 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 注册「Run」回调，在外部运行脚本文件。
+   * 注册「Run in Console」回调，在应用抽屉控制台内部运行脚本文件。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnRunScriptInternal(java.util.function.Consumer<String> handler) {
+    onRunScriptInternal = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册「Run Externally」回调，在外部窗口运行脚本文件。
    *
    * @param handler 回调（参数是树内相对路径）；null 表示不处理
    */
@@ -1423,9 +1435,11 @@ public class FFileTree extends VBox {
     contextMenu.clear();
     contextMenu.addTitle(item.name());
     Path absolute = absolutePath(item);
-    // 脚本文件支持直接外部运行；目录与普通文件不显示。
+    // 脚本文件区分内部运行（抽屉 Console）与外部运行（独立窗口）；目录与普通文件不显示。
     if (!item.directory && scriptChecker.test(item.name())) {
-      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN), null,
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN_IN_CONSOLE), null,
+          () -> onRunScriptInternal.accept(item.path()));
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN_EXTERNAL), null,
           () -> onRunScript.accept(item.path()));
       contextMenu.addSeparator();
     }

@@ -114,4 +114,137 @@
 .fx-log-follow-icon { -fx-fableui-icon-size: 14; }
 .f-drawer .fx-activity-icon { -fx-fableui-icon-size: 14; }
 
+/* ---------- 抽屉：内置命令控制台 ---------- */
+.fx-console-deck {
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-spacing: 0;
+}
+
+.fx-console-session-bar {
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 3 6;
+    -fx-spacing: 2;
+    -fx-alignment: center-left;
+}
+
+.fx-console-session-item {
+    -fx-spacing: 0;
+    -fx-alignment: center;
+}
+
+.fx-console-session-tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 3;
+    -fx-border-color: transparent;
+    -fx-padding: 2 8;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-cursor: hand;
+}
+
+.fx-console-session-tab:hover {
+    -fx-background-color: -fx-fableui-surface-pressed;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-console-session-tab.on {
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.fx-console-session-close {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 3;
+    -fx-border-color: transparent;
+    -fx-padding: 0 5 1 5;
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-cursor: hand;
+}
+
+.fx-console-session-close:hover {
+    -fx-background-color: -fx-fableui-surface-pressed;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.fx-console-session-add {
+    -fx-fableui-button-height: 20;
+    -fx-fableui-button-box-size: 16;
+}
+
+.fx-console-session-add-icon {
+    -fx-fableui-icon-size: 12;
+    -fx-stroke: -fx-fableui-text-placeholder;
+}
+
+.fx-console-pane {
+    -fx-spacing: 0;
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.fx-console-terminal {
+    -fx-padding: 4 0 6 0;
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.fx-console-output-scroll,
+.fx-console-output-scroll > .viewport,
+.fx-console-output-scroll .viewport {
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-background: -fx-fableui-sunken;
+}
+
+.fx-console-rows {
+    -fx-padding: 0;
+}
+
+.fx-console-line {
+    -fx-padding: 1 12;
+    -fx-font-size: 12px;
+    -fx-min-height: 17;
+    -fx-text-fill: -fx-fableui-text-regular;
+}
+
+.fx-console-input-line {
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-console-stderr-line {
+    -fx-text-fill: -fx-fableui-text-danger;
+}
+
+.fx-console-meta-line {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+/* 输入行嵌在输出末尾：提示符直接显示工作目录，与命令行同一行、无独立底栏边框。 */
+.fx-console-input-row {
+    -fx-padding: 1 12;
+    -fx-min-height: 19;
+}
+
+.fx-console-prompt {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-console-pane .fx-console-input,
+.fx-console-pane .fx-console-input:focused {
+    -fx-background-color: transparent;
+    -fx-control-inner-background: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-text-fill: -fx-fableui-text-primary;
+    -fx-prompt-text-fill: -fx-fableui-text-placeholder;
+    -fx-highlight-fill: -fx-fableui-text-selection-background;
+    -fx-highlight-text-fill: -fx-fableui-text-selection-foreground;
+}
+
 

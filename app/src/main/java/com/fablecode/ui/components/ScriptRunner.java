@@ -54,6 +54,67 @@ public final class ScriptRunner {
     }
 
     /**
+     * 组装在抽屉内置控制台里运行脚本的单条命令。
+     *
+     * <p>按脚本后缀选择解释器：PowerShell 脚本用调用运算符 {@code &} 在当前会话执行；
+     * 批处理 / 类 Unix shell / cmdlet 风格脚本走对应解释器；路径按目标 Shell 规则转义。</p>
+     *
+     * @param script 脚本文件绝对路径
+     * @param osName 平台名（{@code System.getProperty("os.name")}）
+     * @return 可直接交给控制台 Shell 的命令；无法识别时返回 {@code null}
+     */
+    public static String internalCommand(Path script, String osName) {
+        if (script == null) {
+            return null;
+        }
+        String os = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
+        String fileName = script.getFileName() == null ? "" : script.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        String ext = dot <= 0 || dot == fileName.length() - 1
+            ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        String path = script.toString();
+        if (os.contains("win")) {
+            String ps = quotePowerShell(path);
+            String sh = quoteShell(path);
+            return switch (ext) {
+                case "ps1", "psm1", "psd1", "bat", "cmd" -> "& " + ps;
+                case "vbs", "vbe" -> "cscript //nologo " + ps;
+                case "sh", "bash", "zsh", "fish", "ksh", "csh", "tcsh" -> "bash " + sh;
+                case "awk" -> "awk -f " + sh;
+                case "tcl" -> "tclsh " + sh;
+                case "expect" -> "expect " + sh;
+                default -> null;
+            };
+        }
+        String sh = quoteShell(path);
+        return switch (ext) {
+            case "ps1", "psm1", "psd1" -> "pwsh -NoProfile -File " + sh;
+            case "sh" -> "sh " + sh;
+            case "bash" -> "bash " + sh;
+            case "zsh" -> "zsh " + sh;
+            case "fish" -> "fish " + sh;
+            case "ksh" -> "ksh " + sh;
+            case "csh" -> "csh " + sh;
+            case "tcsh" -> "tcsh " + sh;
+            case "awk" -> "awk -f " + sh;
+            case "tcl" -> "tclsh " + sh;
+            case "expect" -> "expect " + sh;
+            case "bat", "cmd", "vbs", "vbe" -> null;
+            default -> null;
+        };
+    }
+
+    /** PowerShell 单引号字面量：内部单引号写两遍。 */
+    private static String quotePowerShell(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    /** POSIX Shell 单引号字面量：内部单引号写成 '\''。 */
+    private static String quoteShell(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    /**
      * 按平台与后缀组装启动命令（包内可见，便于测试）。
      *
      * @param script 脚本绝对路径

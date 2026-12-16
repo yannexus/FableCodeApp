@@ -27,7 +27,7 @@ import java.util.Locale;
  * @param commandRunner 命令行解释器路径；空串表示用平台默认（Windows 为 cmd.exe）
  */
 public record AppSettings(int version, String activeAgent, Ui ui, Logging logging, Git git,
-                          List<Effort> efforts, List<Mode> modes, String commandRunner) {
+                          List<Effort> efforts, List<Mode> modes, String commandRunner, Console console) {
 
     /** 当前结构版本。 */
     public static final int CURRENT_VERSION = 1;
@@ -50,6 +50,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         efforts = normalizeEfforts(efforts);
         modes = normalizeModes(modes);
         commandRunner = commandRunner == null ? "" : commandRunner.trim();
+        console = console == null ? Console.defaults() : console;
     }
 
     /**
@@ -59,7 +60,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      */
     public static AppSettings defaults() {
         return new AppSettings(CURRENT_VERSION, "", Ui.defaults(), Logging.defaults(), Git.defaults(),
-                List.of(), List.of(), "");
+                List.of(), List.of(), "", Console.defaults());
     }
 
     /**
@@ -69,7 +70,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withWindow(Window value) {
-        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git, efforts, modes, commandRunner);
+        return new AppSettings(version, activeAgent, ui.withWindow(value), logging, git, efforts, modes, commandRunner, console);
     }
 
     /**
@@ -79,7 +80,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLayout(Layout value) {
-        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git, efforts, modes, commandRunner);
+        return new AppSettings(version, activeAgent, ui.withLayout(value), logging, git, efforts, modes, commandRunner, console);
     }
 
     /**
@@ -89,7 +90,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withRecentWorkspaces(List<String> value) {
-        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git, efforts, modes, commandRunner);
+        return new AppSettings(version, activeAgent, ui.withRecentWorkspaces(value), logging, git, efforts, modes, commandRunner, console);
     }
 
     /**
@@ -99,7 +100,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withLogging(Logging value) {
-        return new AppSettings(version, activeAgent, ui, value, git, efforts, modes, commandRunner);
+        return new AppSettings(version, activeAgent, ui, value, git, efforts, modes, commandRunner, console);
     }
 
     /**
@@ -109,7 +110,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withUi(Ui value) {
-        return new AppSettings(version, activeAgent, value, logging, git, efforts, modes, commandRunner);
+        return new AppSettings(version, activeAgent, value, logging, git, efforts, modes, commandRunner, console);
     }
 
     /**
@@ -119,12 +120,12 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withActiveAgent(String value) {
-        return new AppSettings(version, value, ui, logging, git, efforts, modes, commandRunner);
+        return new AppSettings(version, value, ui, logging, git, efforts, modes, commandRunner, console);
     }
 
     /** 替换 Git 刷新偏好。 */
     public AppSettings withGit(Git value) {
-        return new AppSettings(version, activeAgent, ui, logging, value, efforts, modes, commandRunner);
+        return new AppSettings(version, activeAgent, ui, logging, value, efforts, modes, commandRunner, console);
     }
 
     /**
@@ -134,8 +135,18 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @return 新偏好
      */
     public AppSettings withCommandRunner(String value) {
-        return new AppSettings(version, activeAgent, ui, logging, git, efforts, modes,
-                value == null ? "" : value.trim());
+        return new AppSettings(version, activeAgent, ui, logging, git, efforts, modes, value == null ? "" : value.trim(), console);
+    }
+
+    /**
+     * 替换内置控制台偏好。
+     *
+     * @param value 新值
+     * @return 新偏好
+     */
+    public AppSettings withConsole(Console value) {
+        return new AppSettings(version, activeAgent, ui, logging, git, efforts, modes, commandRunner,
+                value == null ? Console.defaults() : value);
     }
 
     /**
@@ -158,7 +169,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             }
         }
         next.add(new Effort(agent, model, value));
-        return new AppSettings(version, activeAgent, ui, logging, git, next, modes, commandRunner);
+        return new AppSettings(version, activeAgent, ui, logging, git, next, modes, commandRunner, console);
     }
 
     /**
@@ -198,7 +209,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             }
         }
         next.add(new Mode(agent, value));
-        return new AppSettings(version, activeAgent, ui, logging, git, efforts, next, commandRunner);
+        return new AppSettings(version, activeAgent, ui, logging, git, efforts, next, commandRunner, console);
     }
 
     /**
@@ -286,6 +297,73 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             agent = agent == null ? "" : agent;
             model = model == null ? "" : model;
             value = value == null ? "" : value;
+        }
+    }
+
+    /**
+     * 内置命令控制台偏好。
+     *
+     * <p>字体族为空表示沿用默认等宽栈；字号按 0.5px 取整并夹在 8–24；
+     * shell 只接受 auto / pwsh / powershell。</p>
+     *
+     * @param fontFamily 控制台字体族；空串表示默认等宽栈
+     * @param fontSize   控制台字号，默认 12
+     * @param shell      PowerShell 版本：auto / pwsh / powershell
+     */
+    public record Console(String fontFamily, double fontSize, String shell) {
+
+        /** 默认字号。 */
+        public static final double DEFAULT_FONT_SIZE = 12;
+
+        /** 字号下限。 */
+        public static final double MIN_FONT_SIZE = 8;
+
+        /** 字号上限。 */
+        public static final double MAX_FONT_SIZE = 24;
+
+        /** PowerShell 自动探测（优先 PowerShell 7+，否则 Windows PowerShell 5.1）。 */
+        public static final String SHELL_AUTO = "auto";
+
+        /** PowerShell 7+（pwsh）。 */
+        public static final String SHELL_PWSH = "pwsh";
+
+        /** Windows PowerShell 5.1（powershell.exe）。 */
+        public static final String SHELL_WINDOWS_POWERSHELL = "powershell";
+
+        /** 规范化字段。 */
+        public Console {
+            fontFamily = normalizeFamily(fontFamily);
+            fontSize = normalizeFontSize(fontSize);
+            shell = normalizeShell(shell);
+        }
+
+        /** 默认控制台偏好。 */
+        public static Console defaults() {
+            return new Console("", DEFAULT_FONT_SIZE, SHELL_AUTO);
+        }
+
+        /** 去空并截断异常长度。 */
+        private static String normalizeFamily(String value) {
+            String family = value == null ? "" : value.trim();
+            return family.length() > 120 ? family.substring(0, 120) : family;
+        }
+
+        /** 非有限值回默认，其余按 0.5 取整后夹到范围。 */
+        private static double normalizeFontSize(double value) {
+            if (!Double.isFinite(value) || value <= 0) {
+                return DEFAULT_FONT_SIZE;
+            }
+            double rounded = Math.round(value * 2) / 2.0;
+            return Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, rounded));
+        }
+
+        /** 只接受三种 PowerShell 选项，未知值回退 auto。 */
+        private static String normalizeShell(String value) {
+            String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+            return switch (normalized) {
+                case SHELL_PWSH, SHELL_WINDOWS_POWERSHELL -> normalized;
+                default -> SHELL_AUTO;
+            };
         }
     }
 
@@ -566,7 +644,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param leftWidth      左面板宽
      * @param rightWidth     右面板宽
      * @param drawerHeight   抽屉高
-     * @param drawerTab      抽屉当前页签（activity / output / logs）
+     * @param drawerTab      抽屉当前页签（console / output / logs）
      * @param leftPanel      左面板内容（workspace / sessions）
      * @param leftCollapsed  左面板是否收起
      * @param rightCollapsed 右面板是否收起
@@ -590,7 +668,8 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             leftWidth = clamp(leftWidth, 220, 360, DEFAULT_LEFT_WIDTH);
             rightWidth = clamp(rightWidth, 240, 400, DEFAULT_RIGHT_WIDTH);
             drawerHeight = clamp(drawerHeight, 140, 320, DEFAULT_DRAWER_HEIGHT);
-            drawerTab = "output".equals(drawerTab) || "logs".equals(drawerTab) ? drawerTab : "activity";
+            drawerTab = "console".equals(drawerTab) || "output".equals(drawerTab)
+                || "logs".equals(drawerTab) ? drawerTab : "console";
             leftPanel = "sessions".equals(leftPanel) ? "sessions" : "workspace";
         }
 
@@ -601,7 +680,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          */
         public static Layout defaults() {
             return new Layout(DEFAULT_LEFT_WIDTH, DEFAULT_RIGHT_WIDTH, DEFAULT_DRAWER_HEIGHT,
-                    "activity", "workspace", false, true);
+                    "console", "workspace", false, true);
         }
 
         /**
@@ -729,3 +808,4 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         }
     }
 }
+
