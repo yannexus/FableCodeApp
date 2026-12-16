@@ -99,6 +99,9 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
           <version>3.6.0</version>
+          <configuration>
+            <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+          </configuration>
         </plugin>
         <!-- 可运行 fat 包（-Pfat-jar）：单 jar 合并应用、框架与 JavaFX 原生库 -->
         <plugin>

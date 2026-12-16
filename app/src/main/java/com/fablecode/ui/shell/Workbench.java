@@ -517,7 +517,8 @@ public final class Workbench extends StackPane {
     this.logsView = new WorkbenchLogsView(() -> !this.preview.isBlank());
     this.logsView.setKeyMatcher(KeyBindings.load()::matches);
     this.consoleDeck = new ConsoleDeck(() -> this.projectRoot,
-        () -> SettingsRuntime.current().console(), KeyBindings.load()::matches);
+        () -> SettingsRuntime.current().console(), KeyBindings.load()::matches,
+        preview.isBlank() ? ConsoleDeck.Backend.AUTO : ConsoleDeck.Backend.LEGACY);
     this.gitActions = new WorkbenchGitActions(new WorkbenchGitActions.Host() {
       @Override
       public boolean previewMode() {
@@ -2978,6 +2979,7 @@ public final class Workbench extends StackPane {
         consoleDeck.refreshWorkspace();
       }
     }
+    consoleDeck.refreshWorkspace();
   }
 
   /**
@@ -4258,7 +4260,7 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 保存控制台偏好：落盘后立即刷新已打开的控制台字体 / 字号，PowerShell 版本在下次运行时生效。
+   * 保存控制台偏好：落盘后立即刷新已打开的控制台字体 / 字号，PowerShell 版本在新建控制台会话时生效。
    *
    * @param console 新偏好
    * @return {@code false} 表示写盘失败

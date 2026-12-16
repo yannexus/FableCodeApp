@@ -46,7 +46,7 @@ import javafx.scene.layout.VBox;
  * 支持停止、清屏、历史命令（↑ / ↓）与退出码。只做命令级控制台，不实现完整 PTY 终端。
  * </p>
  */
-final class WorkbenchConsoleView {
+final class WorkbenchConsoleView implements ConsoleSession {
 
   /** 控制台最多保留的输出行数。 */
   private static final int MAX_OUTPUT_LINES = 600;
@@ -176,7 +176,8 @@ final class WorkbenchConsoleView {
    *
    * @param next 新偏好；null 视为默认值
    */
-  void applySettings(AppSettings.Console next) {
+  @Override
+  public void applySettings(AppSettings.Console next) {
     AppSettings.Console resolved = next == null ? AppSettings.Console.defaults() : next;
     if (!Platform.isFxApplicationThread()) {
       Platform.runLater(() -> applySettings(resolved));
@@ -191,7 +192,8 @@ final class WorkbenchConsoleView {
    *
    * @return 抽屉节点
    */
-  Node build() {
+  @Override
+  public Node build() {
     VBox pane = new VBox();
     pane.getStyleClass().addAll("fx-drawer-pane", "fx-console-pane");
 
@@ -276,12 +278,14 @@ final class WorkbenchConsoleView {
   }
 
   /** 构建后的根节点；未 build 时为 null。 */
-  Node node() {
+  @Override
+  public Node node() {
     return paneRoot;
   }
 
   /** 刷新输入行提示符里的工作目录（切工作区 / 展开 Console 页签时调用）。 */
-  void refreshWorkspace() {
+  @Override
+  public void refreshWorkspace() {
     if (promptLabel == null) {
       return;
     }
@@ -303,7 +307,8 @@ final class WorkbenchConsoleView {
   }
 
   /** 展开 Console 页签 / 命令结束时把焦点交回控制台：空闲时聚焦输入框（光标出现），运行中聚焦面板本身。 */
-  void focusInput() {
+  @Override
+  public void focusInput() {
     if (paneRoot == null) {
       return;
     }
@@ -384,7 +389,8 @@ final class WorkbenchConsoleView {
   }
 
   /** 当前是否有命令在运行。 */
-  boolean isRunning() {
+  @Override
+  public boolean isRunning() {
     return running;
   }
 
@@ -406,7 +412,8 @@ final class WorkbenchConsoleView {
   }
 
   /** 应用退出：杀掉仍在运行的子进程并停止接收迟到输出。 */
-  void close() {
+  @Override
+  public void close() {
     closed = true;
     pendingLines.clear();
     destroyProcess(activeProcess);
@@ -434,7 +441,8 @@ final class WorkbenchConsoleView {
    *
    * @param command 已组装好的 Shell 命令
    */
-  void runExternalCommand(String command) {
+  @Override
+  public void runExternalCommand(String command) {
     if (command == null || command.isBlank() || closed) {
       return;
     }
@@ -513,7 +521,8 @@ final class WorkbenchConsoleView {
   }
 
   /** 停止当前命令（Ctrl+C / Console 页签右键强行停止）：先结束子进程树，再杀 Shell 进程；等待线程收尾后恢复可用。 */
-  void stopCommand() {
+  @Override
+  public void stopCommand() {
     Process process = activeProcess;
     if (process == null || !running) {
       return;

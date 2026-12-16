@@ -6,7 +6,9 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `c117899`「§2.98-§2.101 移除 Output 与 Git 头部合并 / Console 页签管理、溢出与焦点修复」，其后工作区含 §2.102 改动（未提交）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `tui`（基于 `master` `e4baee1`），正在做 FFM 终端 / TUI 支持；P0 Windows ConPTY、P1 VT 内核、P2 Unix PTY（Linux / macOS）、P3 JavaFX Canvas 终端视图、P4 ConsoleDeck / 设置接入、P5 真机验收与收尾已完成（§2.103–§2.108）；Windows / Linux 真机通过，macOS 仅常量核对待真机；本轮改动已收口在 `tui` 分支（提交见 git log）。
+  此前 `master` 基线：`e4baee1`「§2.102 会话消息再次发送与引用卡片、QUOTE 图标水平翻转」（已推送）；更早提交链见下文保留备查。
+  （历史记录）`c117899`「§2.98-§2.101 移除 Output 与 Git 头部合并 / Console 页签管理、溢出与焦点修复」。
   当前提交链（2026-12-16）：`3a3b94a`「无上游时待推送计数按未推到远端的提交算；分支操作结果改走 notice」（§2.83）、
   `c7a289d`「非仓库目录初始化仓库 + 推送时补 upstream 的发布对话框」（§2.81 / §2.82）；
   （2026-12-15）：`c67f88f`「合并冲突两层：merge-tree 预演 + 冲突态横幅」（§2.79 / §2.80）、
@@ -57,7 +59,7 @@
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-16 全量 `mvn -o -pl app -am test`（HEAD `882eac3`，含 §2.84）：**fableui 126 + app 857（合计 983 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
+- 测试：2026-12-16 P5 全量 `mvn -o test`（工作区，含 §2.103–§2.108）：**fableui 126 + app 938（合计 1064 项）/ 0 失败 / 0 错误 / 14 跳过**（6 项 ACP 实机 + 3 项 WindowsConPty 集成 + 5 项 UnixPty 集成；ConPTY 3 项另在 Job 外 3/3 全绿）。此前全量 `mvn -o -pl app -am test`（HEAD `882eac3`，含 §2.84）：**fableui 126 + app 857（合计 983 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
   fableui 126 未改动（未重跑）。此前全量（含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
   其中 4 项剪贴板测试报错（本会话系统剪贴板时而不可用，与代码无关，见 §2.80）。此前全量（含 §2.79 合并预演）：**fableui 126 + app 832（合计 958 项）**，
   同样 4 项剪贴板报错。此前全量（工作区，含 §2.78）：**fableui 126 + app 824
@@ -113,6 +115,76 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.108 2026-12-16 TUI 支持 P5：真机验收、回归与收尾
+
+- **样式守卫修复**：全量回归发现 P4 在 `drawer.css` 写了色值字面量 `#0f1117`，触发 `AppCssGuardTest.noColorLiterals`。新增共享 token `-fx-fableui-terminal-background: #0F1117`（`fableui/.../theme/tokens.css`，与 `TerminalPalette.dark()` 一致，明暗主题共用），`drawer.css` 的 `.fx-terminal-pane` / `.fx-terminal-view` / `:focused` 改用该 token；重跑全量通过。
+- **Windows 真机验收（WMI Job 外，真实 ConPTY + PowerShell + opencode）**：
+  - 默认 `ConsoleDeck`（`Backend.AUTO`）首会话 `terminalBacked=true`，1080×560 抽屉内画布 1080×533、网格 140×25，字体 Consolas 14；执行 `Write-Output P5_READY; Get-Location` 输出与工作目录 `D:\IdeaProjects\FableCode` 正确。
+  - 抽屉几何缩到 900×430：终端网格变为 116×19，子进程 `[Console]::WindowWidth/Height` 实测 `116x19`（与 PTY 网格一致），恢复 1080×560 后网格恢复。
+  - 字号 14→18：画布实时切换，网格缩到 109 列、单元 9.9×27.0；恢复 14 后正常。
+  - `Run in Console` 新建会话（2 个真实 PTY 会话），设置切到 `powershell` 后新会话实测 `P5_SHELL=5`（Windows PowerShell 5.1），旧会话不重启。
+  - 第二会话运行真实 `opencode.exe`：进入备用屏，`title=OpenCode alt=true mouse=1003 sgrMouse=true bracketedPaste=true`；通过 Canvas 键盘事件输入 `p5check` 能在 TUI 输入框中显示；抽屉首次布局 resize 后 TUI 重排铺满；离屏快照 `target\smoke\p5-console.png`（1080×560）。`stopCommand()` 与页面右键 `Stop current command` 同路径，调用后 `isRunning=false`；`ConsoleDeck.close()` 关闭全部会话。
+  - `WindowsConPtyTest` 在 Job 外启用 `-Dfablecode.pty.integration=true`：3/3 通过 / 0 失败 / 0 跳过。
+- **Linux 真机复验（云主机，JDK 25）**：复跑 P2 独立探针 `Harness` 全部 `ALL_OK`：`/dev/pts/0`、`pid=pgid=sid`、环境变量 / cwd / 初始 24×80、交互写入、resize 后 `stty size` 为 `40 120`、退出码 7、`close` 唤醒阻塞读 19ms、`terminate` 结束前台 `sleep` 进程树。
+- **macOS**：无可用真机环境，仅完成 Apple SDK 常量核对与源码编译；真机走查保留为后续项。
+- **回归**：`mvn -o test` **fableui 126 + app 938（合计 1064 项）/ 0 失败 / 0 错误 / 14 跳过**。`scripts/check-i18n.ps1` 仍报既有预览夹具 `Workbench.java:3378` 的 `.setText("Here is my follow-up reply.")`（本轮未引入、未改动该处），不影响测试。
+- **下一步**：macOS 真机走查；确认后将 `tui` 分支推送远端（本轮未推送）。
+
+### §2.107 2026-12-16 TUI 支持 P2：Unix（Linux / macOS）PTY 后端 `UnixPty`
+
+- **实现方式**：`UnixPty` 从占位改为 JDK 25 FFM 后端——`openpty` 创建主 / 从终端并写入初始 `winsize`（Linux/macOS 分别查 libc 或 `libutil.so.1` / `libutil.dylib`），`posix_spawnp` 启动子进程；`posix_spawn_file_actions_addopen` 在子进程中打开从终端路径并 `adddup2` 到 0/1/2，`addclose` 主 / 从 fd 防止泄漏；`POSIX_SPAWN_SETSID`（Linux glibc `0x80`、macOS `0x0400`）+ `POSIX_SPAWN_SETSIGDEF/SETSIGMASK`（默认信号 + 空信号掩码）让子进程成为新会话首进程，首次打开从终端自动取得控制终端，Shell 作业控制 / Ctrl+C / `TIOCSWINSZ` 生效。工作目录用 `posix_spawn_file_actions_addchdir_np`，旧 libc 缺失时回退 `/bin/sh -c 'cd "$1" && shift && exec "$@"'` 包装。
+- **会话细节**：主 fd 挪到 3 以上并设 `FD_CLOEXEC` + `O_NONBLOCK`；`read` / `write` 通过 `poll`（20ms 超时）驱动，可被 `close` 唤醒；`read` 把 EOF / 0 / `EIO` / `EBADF` 视作结束；`resize` 用 `ioctl(TIOCSWINSZ)`（Linux `0x5414`、macOS `0x80087467`）；`isAlive` / `exitCode` 用 `waitpid(WNOHANG)` 轮询并缓存退出状态（正常退出低 8 位、信号退出 `128+sig`）；`terminate` 先取 `tcgetpgrp` 前台进程组，再 `kill(-fg, SIGKILL)` 与 `kill(-pid, SIGKILL)`，覆盖前台作业子进程树；`close` 先关主 fd，再强杀进程组并短暂 `waitpid(WNOHANG)` 回收，幂等。环境变量按 `System.getenv()` 合并 `PtySpec.environment` 并按 key 排序传 `envp`。`PtyBackends` 在非 Windows 平台无需改动即可自动启用新终端，`UnixPty.isSupported()` 为 false 时仍回退旧控制台。
+- **测试**：新增 `UnixPtyTest` 8 项：平台无关纯逻辑（`buildEnvironment` 合并 / 排序 / 过滤非法项、`decodeWaitStatus` 正常 / 信号 / 停止、非 Unix 平台 `isSupported=false`）在 Windows 通过 3 项、5 项集成用例跳过；集成用例覆盖一次性命令环境 / cwd / 初始尺寸、交互写入 + resize + `exit 7` 退出码、`terminate` 结束前台 `sleep 30`、`close` 唤醒阻塞读、缺失命令报错。Windows 定向测试 `UnixPtyTest,TerminalConsoleViewTest,WorkbenchConsoleViewTest,WorkbenchDrawerMaximizeTest,TerminalCanvasTest,TerminalKeyEncoderTest,VtTerminalTest` 共 51 项（5 项 Unix 跳过）/ 0 失败 / 0 错误。
+- **Linux 真机验证（云主机，JDK 25）**：独立探针编译 `com.fablecode.terminal.pty` 全部源码并直跑 `PtyBackends.open`：spawn 输出为真实 `/dev/pts/0`、`ENV=bar`、cwd、`SIZE=24 80`、`pid=pgid=sid=930`（控制终端 + 会话首进程）；交互写入回显、`resize(120,40)` 后 `stty size` 为 `40 120`、`exit 7` 退出码 7；`close` 在 0–15ms 内唤醒阻塞读并让读线程退出，重复 `close` 安全；`terminate()` 结束前台 `sleep 37`（独立进程组，ps 验证前后进程消失）。macOS 侧按 Apple SDK `spawn.h` / `ttycom.h` / `fcntl.h` 核对常量（`POSIX_SPAWN_SETSID=0x0400`、`TIOCSWINSZ=0x80087467`、`O_NONBLOCK=0x0004`），未在 macOS 真机运行。
+- **下一步**：已由 §2.108 完成 P5 真机验收与收尾；P0–P4 代码与测试均纳入 `tui` 分支本轮提交。
+
+### §2.106 2026-12-16 TUI 支持 P4：ConsoleDeck / 设置接入与旧控制台回退
+
+- **统一会话接口**：新增 `ConsoleSession`（`build` / `node` / `applySettings` / `refreshWorkspace` / `focusInput` / `runExternalCommand` / `isRunning` / `stopCommand` / `close` / `terminalBacked`），`WorkbenchConsoleView implements ConsoleSession`，`ConsoleDeck.Session.view` 改为 `ConsoleSession`，`activeView()` 返回统一接口；旧控制台行为与既有测试不变。
+- **新增 `TerminalConsoleView implements ConsoleSession`**：
+  - `ConsoleDeck.Backend.AUTO` 且平台支持 `PtyBackends.isSupported()`（或测试注入 `TerminalSessionStarter`）时使用；`LEGACY` 强制旧控制台（Workbench 预览场景继续使用旧控制台，保持预览截图 / 焦点测试稳定）。
+  - **懒启动**：`build()` 只创建根节点并挂 `sceneProperty` / `visibleProperty` 监听；只有当节点在场景中且自身及祖先可见（`refreshWorkspace` 或 `focusInput` 触发）才真正打开 PTY，避免 Workbench 构造阶段 `projectRoot` 尚未确定就把 Shell 开在错误目录。启动目录取当下工作区，缺失回退 `user.dir`。
+  - **设置接入**：启动时读取最新 `AppSettings.Console`；`TerminalShell.command` 按 shell 设置生成 `pwsh` / `powershell -NoLogo` / Unix shell；`applySettings` 对已启动终端实时 `TerminalCanvas.setFont(family, size)`，Shell 版本对新建会话生效（不打断现有会话）。
+  - **命令 / 停止 / 关闭**：`runExternalCommand` 向交互式 PTY 写入 `command + "\r"` 并清选区、滚到底（供「Run in Console」新会话执行）；`stopCommand` 终止进程树（TUI 卡住可右键 End）；`close` 关闭 PTY、读线程并释放 Canvas。
+  - **自动回退**：默认启动器用 `TerminalSessionView.start()`，失败或 `TerminalSessionStarter` 抛异常时捕获原因、移除终端样式并在同一节点内安装 `WorkbenchConsoleView`，后续所有 `ConsoleSession` 调用委托旧控制台；`startFailure()` / `terminalBacked()` 可诊断。
+  - **布局修正**：`TerminalCanvas` 设 `maxSize(MAX, MAX)`，`TerminalConsoleView.paneRoot` 设 `min(0,0)` / `max(MAX,MAX)`，并 `VBox.setVgrow(canvas, ALWAYS)`，解决终端画布只占 720×360 首选尺寸、未铺满抽屉的问题。
+- **Workbench / 样式 / 文案**：`Workbench` 构造 ConsoleDeck 时传 `preview.isBlank() ? AUTO : LEGACY`，`applyLayout` 末尾补 `consoleDeck.refreshWorkspace()` 以便恢复可见 Console 时懒启动；`drawer.css` 增加 `.fx-terminal-pane` / `.fx-terminal-view` 深色底 `#0f1117`；控制台设置说明文案改为「terminal output / 新建控制台会话生效」。
+- **测试**：新增 `TerminalConsoleViewTest` 5 项（懒启动 + 设置生效 + 运行命令 + 改字体不重启 + 停止关闭；未挂场景不启动且用最新工作区；启动失败回退旧控制台；ConsoleDeck 多会话终端 + 设置同步 + 停止 + 尺寸铺满；ConsoleDeck 启动失败回退）；`WorkbenchConsoleViewTest` 4 处 ConsoleDeck 显式改用 `Backend.LEGACY`。定向 43 项全绿（`TerminalConsoleViewTest`、`WorkbenchConsoleViewTest`、`WorkbenchDrawerMaximizeTest`、`TerminalCanvasTest`、`TerminalKeyEncoderTest`、`VtTerminalTest`）。
+- **真机验证（WMI Job 外）**：默认 `ConsoleDeck` 走真实 ConPTY：首会话启动成功 `terminalBacked=true`；`runInNewSession("Write-Output P4_DECK_OK; Get-Location")` 输出包含 `P4_DECK_OK` 且 cwd 为 `D:\IdeaProjects\FableCode`；同会话内启动真实 `opencode.exe` 进入全屏 TUI（`title=OpenCode alt=true size=150x29 mouse=1003 running=true backed=true`）；`stopCommand()` 后 `running=false`。1080×560 快照 `target\smoke\p4-console.png`：顶部 `Console 1 / Console 2` 会话条铺满宽度，opencode logo / 输入框 / 状态栏完整居中。
+- **下一步**：P2 `UnixPty` 已由 §2.107 完成（Linux/macOS 自动启用新终端）；P5 真机验收与收尾已由 §2.108 完成。
+
+### §2.105 2026-12-16 TUI 支持 P3：JavaFX Canvas 终端视图与会话接线
+
+- **新增 `com.fablecode.terminal.ui`**：
+  - `TerminalPalette`：深色 xterm 调色板（背景 `#0f1117`、前景 `#d8dee9`、光标 `#7aa2f7`、选区 `#7aa2f7` 0.35 透明），解析 16 色 ANSI、256 索引色与真彩；`dark()` 工厂。
+  - `TerminalCanvas extends Region`：内嵌 `Canvas` 按 `VtTerminal` 单元格绘制 SGR（粗 / 斜 / 下划线 / 删除线 / 反显 / 隐藏 / dim）、16 / 256 / 真彩色、CJK 宽字符与组合字符、选区高亮；支持滚回历史（滚轮 / `scrollBy` 夹到范围）、鼠标拖选、`selectAll` / `selectionText` / `copySelection` / `pasteClipboard`（尊重 bracketed paste）、`clearTerminal`；右键 `FPopover`（Copy / Paste / Select all / Clear terminal）；块 / 下划线 / 竖条光标与 530ms 闪烁；键盘映射走 `TerminalKeyEncoder`（方向键应用模式、修饰键、Ctrl/Cmd+Shift+C/V、Alt 前缀、KEY_TYPED 文本），鼠标追踪（?1000/1002/1003，SGR ?1006 与传统 X10 编码）与滚轮；焦点 / 尺寸变化重算行列并回调 `setResizeHandler`；`setFont(family,size)` 重算网格；`requestRedraw` 任意线程安全合并；`dispose` 停动画与浮层。
+  - `TerminalSessionView`：绑定 `PtySession` + `VtTerminal` + `TerminalCanvas`。`start()` 用 `PtyBackends.open(PtySpec.of(...))`；`attach(PtySession)` 供测试注入；后台读线程持续 `feed` + 请求重绘；`terminal.setResponseHandler` 把 DSR / DA 应答写回 PTY；Canvas 输入写回 PTY、resize 同步 `session.resize`；`stop()` 终止子进程、`close()` 关 PTY + 等读线程 + 释放 Canvas；`onExit` / `onError` 回调；`isRunning` / `exitCode` / `focus`。
+  - `TerminalShell`：按 `AppSettings.Console.shell` 解析交互式默认 Shell（Windows auto 优先 `pwsh.exe` 再 `powershell.exe`，均加 `-NoLogo`；其它平台用 `$SHELL` / `/bin/bash` / `/bin/sh`）。
+- **接口补充**：`VtTerminal` 增加 `totalDisplayLines()` / `displayLine(int)`，`VtScreenBuffer` 增加 `scrollbackRow(int)`；`TerminalKeyEncoder` 增加 `encodeMouse(button, col, row, press, motion, sgr, shift, alt, ctrl)`（SGR `CSI < b;x;y M/m` 与 X10 6 字节编码，滚轮 64/65，移动 32+3）。`I18nKeys` / 两份 `messages*.properties` 增加终端右键菜单 4 键。
+- **测试**：`TerminalCanvasTest` 6 项（布局网格与字体变化、离屏绘制彩色 / 宽字符 / 反显、键盘编码、滚回 / 全选 / 清屏、假 PTY 驱动会话读写 / resize / DSR 应答、Shell 解析）新增；`TerminalKeyEncoderTest` 补鼠标编码（5 项）；`VtTerminalTest` 13 项。定向 24 项全绿。
+- **真实 TUI 验证**：Job 外 WMI 探针通过 `TerminalSessionView` 在 ConPTY 启动真实 `opencode.exe`（`opencode.exe`，工作区 `D:\IdeaProjects\FableCode`），1100×680 离屏快照 `target\smoke\terminal-canvas.png` 正确渲染 opencode logo、输入框、`Build · Big Pickle OpenCode`、`D:\IdeaProjects\FableCode:tui`、`shift+tab agents` / `ctrl+p commands` 与右下角 `2.4.2`；状态 `title=OpenCode alt=true cols=152 rows=37 mouse=1003 err=null`。
+- **下一步**：P2 `UnixPty` 仍为占位；P4 将新终端接入 `ConsoleDeck` / 设置（保留旧 `WorkbenchConsoleView` 回退），然后做 P5 真机验收与收尾。
+
+### §2.104 2026-12-16 TUI 支持 P1：纯 Java VT 终端内核与键位编码
+
+- **新增 `com.fablecode.terminal.vt`（不依赖 JavaFX / 原生库）**：
+  - `VtTerminal`：UTF-8 流式解码（多字节字符可跨 read）、VT 状态机（GROUND / ESC / CSI / OSC / DCS-APC 忽略）、主屏 + 备用屏（?47 / ?1047 / ?1049）、行列缓冲、光标与延迟换行（pending wrap）、滚动区域 DECSTBM、行 / 字符插入删除（IL / DL / ICH / DCH / ECH）、擦除（ED 0-3 / EL 0-2）、SGR（粗体 / 斜体 / 下划线 / 闪烁 / 反显 / 隐藏 / 删除线 / 16 色 / 256 色 / 真彩，支持 `38;5;n`、`38;2;r;g;b` 及冒号形式 `38:2::r:g:b`）、DECSC / DECRC、DECALN、OSC 标题、DSR / DA 应答（通过 `setResponseHandler` 回写 PTY）、制表位（HTS / TBC / CHT / CBT）、REP、光标样式 DECSCUSR、模式（DECCKM ?1、DECOM ?6、DECAWM ?7、DECTCEM ?25、IRC ?4、LNM ?20、bracketed paste ?2004、鼠标追踪 ?1000/1002/1003 + SGR ?1006、同步输出 ?2026）、RIS / DECSTR 复位、resize 保留内容并修正截断宽字符、滚回历史上限（默认 2000 行）。
+  - `VtScreenBuffer`（主 / 备屏各行与滚回历史，整屏向上滚动才入历史）、`VtCell`（text / attributes / width，宽字符续格 width=0）、`TerminalAttributes`、`TerminalColor`（DEFAULT / INDEXED / RGB）、`TerminalWidth`（CJK / emoji 宽字符与组合字符判定）。
+  - 读取接口：`cell(row,col)`、`rowText(row)`、`visibleLines()`、`visibleCells()`、`scrollbackCells()`、`scrollbackLines()`、光标 / 模式 / 标题 / 滚动区域等 getter，全部同步便于读线程 feed、UI 线程取快照。
+  - `TerminalKeyEncoder`：方向键 / Home / End 区分普通与应用光标键模式，带修饰键参数；Insert / Delete / PgUp / PgDn / F1-F12；Enter / Backspace / Tab / Shift+Tab / Esc；`encodeChar` Ctrl 控制字符（Ctrl+C 等）与 Alt 前缀；`encodeText` UTF-8；`encodePaste` 支持 bracketed paste 包装及非 bracketed 换行转 CR。
+- **测试**：新增 `VtTerminalTest` 13 项（文本换行 / 滚回、pending wrap 与 ?7、光标移动 / 擦除、滚动区域、SGR 颜色与属性、1049 备用屏恢复、模式与 reset、宽字符 / 组合字符 / 换行、UTF-8 拆分与非法字节、OSC 标题 / DSR / DA、ICH / DCH / ECH / REP / 插入模式 / origin mode、IL / DL / resize、DECALN / DECSTR）与 `TerminalKeyEncoderTest` 4 项，共 17 项全绿。
+- **真实 TUI 联调**：临时探针在 Job 外通过 ConPTY 启动 `opencode.exe`，把输出实时喂给 `VtTerminal`：6 秒后得到 `title=OpenCode`、`alt=true`、`cursor=16,16`、`style=1`、`mouse=1003/true`、`bracketedPaste=true`，屏幕正确渲染出 opencode logo、输入框、状态栏与 `D:\IdeaProjects\FableCode:tui`；纯 Java 内核可直接承载真实全屏 TUI。
+- **下一步**：P2 `UnixPty`（Linux / macOS PTY），P3 JavaFX Canvas 终端视图（按 `VtCell` 绘制、光标闪烁、选区 / 复制、滚轮滚回、鼠标事件与键位映射到 `TerminalKeyEncoder`），P4 接入 `ConsoleDeck` 与设置（保留旧 `WorkbenchConsoleView` 回退）。
+
+### §2.103 2026-12-16 TUI 支持 P0：JDK 25 FFM Windows ConPTY 后端
+
+- **架构方案**：纯 JDK 25 FFM（不引入 JNA / pty4j）→ 原生 ConPTY / Unix PTY 后端 → 纯 Java VT 终端内核（P1）→ JavaFX Canvas 终端视图（P3）→ 接入 `ConsoleDeck` 与设置（P4，旧行模式 `WorkbenchConsoleView` 作为回退）。按 P0 技术验证 → P1 终端内核 → P2 Unix PTY → P3 视图 → P4 接入 → P5 验收收尾推进。
+- **P0 新增 `com.fablecode.terminal.pty`**：`PtySize`（默认 100x30）、`PtySpec`（command / workingDirectory / environment / size，`of` 默认注入 `TERM=xterm-256color`、`COLORTERM=truecolor`）、`PtySession` 接口（write / read / resize / isAlive / exitCode / terminate / close）、`PtyBackends`（按 `os.name` 分派）、`UnixPty`（P2 占位，`isSupported=false`）。
+- **`WindowsConPty` FFM 后端**：用 `java.lang.foreign` 调用 `kernel32.dll` 的 `CreatePipe` / `CreatePseudoConsole` / `ResizePseudoConsole` / `ClosePseudoConsole` / `InitializeProcThreadAttributeList` / `UpdateProcThreadAttribute` / `DeleteProcThreadAttributeList` / `CreateProcessW` / `WaitForSingleObject` / `GetExitCodeProcess` / `TerminateProcess` / `CancelIoEx` / `ReadFile` / `WriteFile` / Job Object（`CreateJobObjectW` / `SetInformationJobObject` / `AssignProcessToJobObject` / `TerminateJobObject`）与 `CloseHandle`。`COORD` 在 x64 打包为 `(cols & 0xffff) | ((rows & 0xffff) << 16)`；`STARTUPINFOEXW` 的 `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016`；子进程 `dwFlags` 置 `STARTF_USESTDHANDLES` 但三个标准句柄保持 NULL，避免继承父进程被重定向的标准流；输入 read / 输出 write 端在 `CreateProcessW` 成功后再关闭；Job Object 设 `KILL_ON_JOB_CLOSE` 保证关闭会话回收子进程树。
+- **根 `pom.xml`**：Surefire 增加 `--enable-native-access=ALL-UNNAMED`。
+- **测试与探针**：`WindowsConPtyTest`（3 项：一次性命令输出、交互写入 + resize + exit、terminate + close 幂等）用 `-Dfablecode.pty.integration=true` 启用，默认跳过（受限 Job 如本机 Agent 工具/IDE 沙箱里 `CreatePseudoConsole` 会返回 `0x80070006`，需在普通终端运行；本轮通过 WMI 在 Job 外启动 Maven 验证 3 项全绿）。独立探针验证 `cmd.exe`、`pwsh.exe -NoLogo` 交互，以及直接启动 `opencode.exe` 时 ConPTY 输出含 513 个 ESC 的完整 TUI 重绘序列（`Starting background srv...`、状态栏、Build 标签等）；`opencode.cmd` 包装脚本被 Ctrl+C 中断时会停在「终止批处理操作吗」提示，故后续启动命令优先直接解析真实可执行文件或 `cmd /d /c`。
+- **下一步**：P1 纯 Java VT 终端内核（屏幕缓冲、光标、SGR/256 色/真彩、备用屏、滚回、键位编码），P2 `UnixPty`（Linux/macOS FFM 或外部工具方案），P3 JavaFX 终端视图，P4 接入 `ConsoleDeck` 与设置。
 
 ### §2.102 2026-12-16 会话消息菜单：用户消息再次发送；用户 / Agent 消息引用到输入框
 

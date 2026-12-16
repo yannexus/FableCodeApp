@@ -228,6 +228,21 @@
     -fx-background-color: -fx-fableui-sunken;
 }
 
+/* PTY 全屏终端会话：画布自行绘制背景，宿主垫同色避免首帧露白。 */
+.fx-terminal-pane {
+    -fx-padding: 0;
+    -fx-spacing: 0;
+    -fx-background-color: -fx-fableui-terminal-background;
+}
+
+.fx-terminal-view {
+    -fx-background-color: -fx-fableui-terminal-background;
+}
+
+.fx-terminal-view:focused {
+    -fx-background-color: -fx-fableui-terminal-background;
+}
+
 .fx-console-terminal {
     -fx-padding: 4 0 6 0;
     -fx-background-color: -fx-fableui-sunken;

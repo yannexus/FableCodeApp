@@ -3,6 +3,7 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.settings.AppSettings;
+import com.fablecode.terminal.pty.PtyBackends;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fableui.ui.components.FButton;
@@ -28,13 +29,20 @@ import javafx.scene.layout.VBox;
 
 /**
  * 抽屉 Console 页签的多会话宿主：顶部会话标签条（Console 1 / Console 2 … + 新建按钮），
- * 下面堆叠多个独立的 {@link WorkbenchConsoleView}，每个会话有自己的输出、历史、进程与滚动位置。
+ * 下面堆叠多个独立会话，默认优先使用 PTY 全屏终端 {@link TerminalConsoleView}（支持 TUI），
+ * 平台不支持或启动失败时自动回退旧行模式 {@link WorkbenchConsoleView}。
  *
  * <p>「Run in Console」会新开一个会话执行脚本，不打断正在运行的旧会话；关闭最后一个会话时
  * 自动补一个空控制台，保证 Console 页签始终可用。页签条可横向滚动（滚轮 / 两端箭头），
  * 选中页签会自动滚进视口，+ 新建按钮固定在右侧不随页签滚走。</p>
  */
 final class ConsoleDeck {
+
+  /** 控制台后端选择：AUTO 优先 PTY 终端并允许回退；LEGACY 强制旧行模式控制台。 */
+  enum Backend {
+    AUTO,
+    LEGACY
+  }
 
   /** 溢出箭头一次翻动的视口比例。 */
   private static final double OVERFLOW_PAGE_RATIO = 0.8;
@@ -47,6 +55,12 @@ final class ConsoleDeck {
 
   /** 文本选区键位匹配器。 */
   private final FTextSelection.KeyMatcher keyMatcher;
+
+  /** 后端选择。 */
+  private final Backend backend;
+
+  /** 测试 / 自定义 PTY 启动器；null 时使用默认启动器。 */
+  private final TerminalSessionStarter terminalStarter;
 
   /** 根节点。 */
   private final VBox root = new VBox();
@@ -95,12 +109,12 @@ final class ConsoleDeck {
     private int number;
     private Button tab;
     private HBox stripItem;
-    private WorkbenchConsoleView view;
+    private ConsoleSession view;
     private Node node;
   }
 
   /**
-   * 构造。
+   * 构造（自动后端：支持 PTY 时用新终端，否则旧控制台）。
    *
    * @param workspaceSupplier       工作区目录来源
    * @param consoleSettingsSupplier 控制台偏好来源
@@ -109,9 +123,43 @@ final class ConsoleDeck {
   ConsoleDeck(Supplier<Path> workspaceSupplier,
               Supplier<AppSettings.Console> consoleSettingsSupplier,
               FTextSelection.KeyMatcher keyMatcher) {
+    this(workspaceSupplier, consoleSettingsSupplier, keyMatcher, Backend.AUTO, null);
+  }
+
+  /**
+   * 构造（指定后端，测试 / 预览用）。
+   *
+   * @param workspaceSupplier       工作区目录来源
+   * @param consoleSettingsSupplier 控制台偏好来源
+   * @param keyMatcher              选区键位匹配器，可为 null
+   * @param backend                 后端选择
+   */
+  ConsoleDeck(Supplier<Path> workspaceSupplier,
+              Supplier<AppSettings.Console> consoleSettingsSupplier,
+              FTextSelection.KeyMatcher keyMatcher,
+              Backend backend) {
+    this(workspaceSupplier, consoleSettingsSupplier, keyMatcher, backend, null);
+  }
+
+  /**
+   * 构造（完整参数）。
+   *
+   * @param workspaceSupplier       工作区目录来源
+   * @param consoleSettingsSupplier 控制台偏好来源
+   * @param keyMatcher              选区键位匹配器，可为 null
+   * @param backend                 后端选择
+   * @param terminalStarter         自定义 PTY 启动器；null 时使用默认启动器
+   */
+  ConsoleDeck(Supplier<Path> workspaceSupplier,
+              Supplier<AppSettings.Console> consoleSettingsSupplier,
+              FTextSelection.KeyMatcher keyMatcher,
+              Backend backend,
+              TerminalSessionStarter terminalStarter) {
     this.workspaceSupplier = workspaceSupplier;
     this.consoleSettingsSupplier = consoleSettingsSupplier;
     this.keyMatcher = keyMatcher;
+    this.backend = backend == null ? Backend.AUTO : backend;
+    this.terminalStarter = terminalStarter;
     addButton = FButton.iconOnly(FIcon.of(LucideIcon.Glyph.PLUS, "fx-console-session-add-icon"));
     addButton.getStyleClass().add("fx-console-session-add");
     addButton.tooltip(I18n.get(I18nKeys.UI_CONSOLE_NEW_SESSION));
@@ -232,7 +280,7 @@ final class ConsoleDeck {
   }
 
   /** 当前会话视图（测试用）。 */
-  WorkbenchConsoleView activeView() {
+  ConsoleSession activeView() {
     return active == null ? null : active.view;
   }
 
@@ -240,9 +288,18 @@ final class ConsoleDeck {
   private Session createSession() {
     Session session = new Session();
     session.number = nextNumber++;
-    session.view = new WorkbenchConsoleView(workspaceSupplier, consoleSettingsSupplier);
-    session.view.setKeyMatcher(keyMatcher);
-    session.node = session.view.build();
+    if (preferTerminal()) {
+      TerminalConsoleView terminal = new TerminalConsoleView(
+          workspaceSupplier, consoleSettingsSupplier, keyMatcher, terminalStarter);
+      session.view = terminal;
+      session.node = terminal.build();
+    } else {
+      WorkbenchConsoleView legacy =
+          new WorkbenchConsoleView(workspaceSupplier, consoleSettingsSupplier);
+      legacy.setKeyMatcher(keyMatcher);
+      session.view = legacy;
+      session.node = legacy.build();
+    }
     session.node.setManaged(false);
     session.node.setVisible(false);
     stack.getChildren().add(session.node);
@@ -276,6 +333,14 @@ final class ConsoleDeck {
     sessionStrip.getChildren().add(item);
     updateTabs();
     return session;
+  }
+
+  /** 是否优先使用 PTY 全屏终端：自定义启动器或当前平台支持原生 PTY。 */
+  private boolean preferTerminal() {
+    if (backend == Backend.LEGACY) {
+      return false;
+    }
+    return terminalStarter != null || PtyBackends.isSupported();
   }
 
   /**

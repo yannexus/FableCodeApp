@@ -538,6 +538,10 @@ public final class I18nKeys {
     public static final String UI_CONSOLE_CLOSE_ALL = "ui.console.close_all";
     /** 控制台：会话标签（参数 0 为序号）。 */
     public static final String UI_CONSOLE_SESSION = "ui.console.session";
+  public static final String UI_TERMINAL_COPY = "ui.terminal.copy";
+  public static final String UI_TERMINAL_PASTE = "ui.terminal.paste";
+  public static final String UI_TERMINAL_SELECT_ALL = "ui.terminal.select_all";
+  public static final String UI_TERMINAL_CLEAR = "ui.terminal.clear";
 
     /** 审批块：标题。 */
     public static final String UI_APPROVAL_TITLE = "ui.approval.title";

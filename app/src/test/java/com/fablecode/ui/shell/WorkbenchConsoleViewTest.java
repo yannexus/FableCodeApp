@@ -165,7 +165,7 @@ class WorkbenchConsoleViewTest {
     ConsoleDeck[] deckHolder = new ConsoleDeck[1];
     Node[] rootHolder = new Node[1];
     fx(() -> {
-      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null, ConsoleDeck.Backend.LEGACY);
       Node node = deck.build();
       StackPane root = new StackPane(node);
       new Scene(root, 900, 320);
@@ -201,7 +201,7 @@ class WorkbenchConsoleViewTest {
     ConsoleDeck[] deckHolder = new ConsoleDeck[1];
     Node[] rootHolder = new Node[1];
     fx(() -> {
-      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null, ConsoleDeck.Backend.LEGACY);
       Node node = deck.build();
       StackPane root = new StackPane(node);
       new Scene(root, 900, 320);
@@ -267,7 +267,7 @@ class WorkbenchConsoleViewTest {
     ConsoleDeck[] deckHolder = new ConsoleDeck[1];
     Node[] rootHolder = new Node[1];
     fx(() -> {
-      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null, ConsoleDeck.Backend.LEGACY);
       Node node = deck.build();
       StackPane root = new StackPane(node);
       new Scene(root, 900, 320);
@@ -317,7 +317,7 @@ class WorkbenchConsoleViewTest {
     ConsoleDeck[] deckHolder = new ConsoleDeck[1];
     Node[] rootHolder = new Node[1];
     fx(() -> {
-      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null);
+      ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null, ConsoleDeck.Backend.LEGACY);
       Node node = deck.build();
       StackPane root = new StackPane(node);
       new Scene(root, 190, 260);
