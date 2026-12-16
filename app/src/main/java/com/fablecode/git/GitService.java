@@ -1181,6 +1181,270 @@ public final class GitService {
     }
 
     /**
+     * 在目录里初始化一个新仓库（{@code git init}），可选写一份 {@code .gitignore}。
+     *
+     * <p>只在「目录存在、当前确实不是仓库、git 可用」三条同时成立时才动手：
+     * 已经是仓库时报 {@link I18nKeys#UI_GIT_INIT_ALREADY}（不重来、不覆盖），
+     * git 跑不起来时报 {@link I18nKeys#UI_GIT_INIT_NO_GIT}。
+     * 不指定 {@code -b}，跟随用户的 {@code init.defaultBranch}；
+     * 不自动提交——空仓库的第一次提交内容应当由人看过再写。</p>
+     *
+     * @param directory     工作目录
+     * @param gitignoreLines 要写入 {@code .gitignore} 的行；空表示不创建。已存在则保持原样
+     * @return 结果
+     */
+    public synchronized SwitchResult initRepository(Path directory, List<String> gitignoreLines) {
+        long started = System.nanoTime();
+        SwitchResult result = doInitRepository(directory, gitignoreLines);
+        AppLog.info(LogChannel.GIT, "repo_init ok={0} elapsedMs={1} key={2} detail={3}",
+                result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey(),
+                result.ok() ? "" : result.message());
+        return result;
+    }
+
+    /** 校验收件状态，再 init，最后按需落 .gitignore。 */
+    private SwitchResult doInitRepository(Path directory, List<String> gitignoreLines) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return failure(I18nKeys.UI_GIT_INIT_FAILED);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.available()) {
+            return failure(I18nKeys.UI_GIT_INIT_ALREADY);
+        }
+        // readStatus 的 error 是 git 的 stderr：只有「不在仓库里」这一种情况才轮得到 init。
+        if (!GitHistory.isNotRepository(status.error())) {
+            return failure(I18nKeys.UI_GIT_INIT_NO_GIT);
+        }
+        SwitchResult inited = runGit(directory, I18nKeys.UI_GIT_INIT_FAILED,
+                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS, "init");
+        if (!inited.ok()) {
+            return inited;
+        }
+        writeGitignore(directory, gitignoreLines);
+        return inited;
+    }
+
+    /**
+     * 写 {@code .gitignore}：只在文件不存在时创建，已有文件一律不碰（那是用户的内容）。
+     *
+     * @param directory 仓库根
+     * @param lines     忽略规则
+     */
+    private static void writeGitignore(Path directory, List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        Path gitignore = directory.resolve(".gitignore");
+        if (Files.exists(gitignore)) {
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        for (String line : lines) {
+            if (line != null && !line.isBlank()) {
+                text.append(line.strip()).append('\n');
+            }
+        }
+        if (text.isEmpty()) {
+            return;
+        }
+        try {
+            Files.writeString(gitignore, text.toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // 写不进去不影响仓库本身：init 已经成功，忽略规则可以稍后手工补。
+            AppLog.warn(LogChannel.GIT, "repo_init_gitignore_failed detail={0}",
+                    String.valueOf(e.getMessage()));
+        }
+    }
+
+    /**
+     * 列出已配置的远端名（{@code git remote} 的输出按行拆）。
+     *
+     * @param directory 工作目录
+     * @return 远端名；不是仓库或读不到时为空
+     */
+    public List<String> listRemotes(Path directory) {
+        if (directory == null) {
+            return List.of();
+        }
+        CommandResult result = readCommand(directory, "git", "remote");
+        if (result.error() != null) {
+            return List.of();
+        }
+        List<String> remotes = new ArrayList<>();
+        for (String line : result.output().split("\\R")) {
+            String name = line.strip();
+            if (!name.isEmpty()) {
+                remotes.add(name);
+            }
+        }
+        return remotes;
+    }
+
+    /**
+     * 当前分支是否已经配了 upstream（{@code git rev-parse @{upstream}} 能解析）。
+     *
+     * @param directory 工作目录
+     * @return true 表示可以走普通的 push / pull / merge
+     */
+    public boolean hasUpstream(Path directory) {
+        if (directory == null) {
+            return false;
+        }
+        GitRun run = runForExit(directory, TIMEOUT_SECONDS, "git", "rev-parse", "--abbrev-ref",
+                "--symbolic-full-name", "@{upstream}");
+        return run != null && run.exit() == 0 && !run.output().isBlank();
+    }
+
+    /**
+     * 当前分支是否至少有一个提交（HEAD 可解析）。
+     *
+     * <p>刚 init 的空仓库没有 HEAD，首次推送一定会被 Git 以「src refspec 不匹配」拒绝，
+     * 调用方据此先拦住并提示「先去提交」。</p>
+     *
+     * @param directory 工作目录
+     * @return true 表示有提交
+     */
+    public boolean hasCommits(Path directory) {
+        if (directory == null) {
+            return false;
+        }
+        GitRun run = runForExit(directory, TIMEOUT_SECONDS, "git", "rev-parse", "--verify", "-q",
+                "HEAD");
+        return run != null && run.exit() == 0;
+    }
+
+    /**
+     * 远端名校验：字母数字与 {@code . _ -}，且不能以 {@code -} 开头（防止被当成选项）。
+     *
+     * @param name 远端名
+     * @return true 表示合法
+     */
+    public static boolean isValidRemoteName(String name) {
+        if (name == null || name.isBlank() || !name.equals(name.strip()) || name.startsWith("-")) {
+            return false;
+        }
+        return name.matches("[A-Za-z0-9._-]+");
+    }
+
+    /**
+     * 远端 URL 校验：非空、不含空白与控制字符、不以 {@code -} 开头。
+     *
+     * <p>不在这里判断是 https / ssh / 本地路径——git 自己认的传输方式比我们多，
+     * 这里是防参数注入与明显的手误（空串、带空格、粘贴了换行）。</p>
+     *
+     * @param url 远端地址
+     * @return true 表示可以交给 git
+     */
+    public static boolean isValidRemoteUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        String value = url.strip();
+        if (value.isEmpty() || value.startsWith("-")) {
+            return false;
+        }
+        for (int index = 0; index < value.length(); index++) {
+            char ch = value.charAt(index);
+            if (ch < 0x20 || ch == 0x7f || Character.isWhitespace(ch)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 添加一个远端（{@code git remote add <name> <url>}）。
+     *
+     * @param directory 工作目录
+     * @param name      远端名
+     * @param url       远端地址
+     * @return 结果
+     */
+    public synchronized SwitchResult addRemote(Path directory, String name, String url) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return failure(I18nKeys.UI_GIT_REMOTE_ADD_FAILED);
+        }
+        if (!isValidRemoteName(name)) {
+            return failure(I18nKeys.UI_GIT_REMOTE_INVALID);
+        }
+        if (!isValidRemoteUrl(url)) {
+            return failure(I18nKeys.UI_GIT_REMOTE_URL_INVALID);
+        }
+        if (listRemotes(directory).contains(name)) {
+            return failure(I18nKeys.UI_GIT_REMOTE_EXISTS);
+        }
+        SwitchResult result = runGit(directory, I18nKeys.UI_GIT_REMOTE_ADD_FAILED,
+                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS,
+                "remote", "add", name, url.strip());
+        AppLog.info(LogChannel.GIT, "remote_add name={0} ok={1}", name, result.ok());
+        return result;
+    }
+
+    /**
+     * 推送当前分支并把远端设为 upstream（{@code git push -u <remote> <branch>}）。
+     *
+     * @param directory 工作目录
+     * @param remote    远端名（必须已存在）
+     * @param branch    本地分支名
+     * @return 结果
+     */
+    public synchronized SyncResult pushWithUpstream(Path directory, String remote, String branch) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return new SyncResult(false, "not a directory");
+        }
+        if (!isValidRemoteName(remote) || branch == null || !isValidBranchName(branch)) {
+            return new SyncResult(false, "invalid remote or branch");
+        }
+        if (!listRemotes(directory).contains(remote)) {
+            return new SyncResult(false, "unknown remote: " + remote);
+        }
+        SyncResult result = sync(directory, "push", "git", "push", "-u", remote, branch);
+        AppLog.info(LogChannel.GIT, "push_upstream remote={0} branch={1} ok={2}",
+                remote, branch, result.ok());
+        return result;
+    }
+
+    /**
+     * 发布一个还没有 upstream 的分支：有 URL 就先加远端（默认 {@code origin}），再推并绑定 upstream。
+     *
+     * @param directory 工作目录
+     * @param remote    远端名
+     * @param url       远端地址；空表示远端已存在、只需要推
+     * @param branch    本地分支名
+     * @return 结果
+     */
+    public synchronized SyncResult publishBranch(Path directory, String remote, String url,
+                                                String branch) {
+        if (url != null && !url.isBlank()) {
+            SwitchResult added = addRemote(directory, remote, url);
+            if (!added.ok()) {
+                return new SyncResult(false, added.message().isBlank()
+                        ? "remote add failed" : added.message());
+            }
+        }
+        return pushWithUpstream(directory, remote, branch);
+    }
+
+    /**
+     * 是否配了提交身份（{@code user.name} 与 {@code user.email} 都能读到）。
+     *
+     * <p>只读不写：缺身份时 {@code git commit} 会直接拒绝，界面据此提示用户去设置，
+     * 而不是替他往全局配置里塞一个名字。</p>
+     *
+     * @param directory 工作目录
+     * @return true 表示两项都已配置
+     */
+    public boolean hasCommitIdentity(Path directory) {
+        if (directory == null) {
+            return false;
+        }
+        CommandResult name = readCommand(directory, "git", "config", "--get", "user.name");
+        CommandResult mail = readCommand(directory, "git", "config", "--get", "user.email");
+        return name.error() == null && !name.output().isBlank()
+                && mail.error() == null && !mail.output().isBlank();
+    }
+
+    /**
      * 合并态（进行中 / 冲突文件）。
      *
      * @param merging   是否处于合并中（{@code MERGE_HEAD} 存在）
@@ -1521,6 +1785,13 @@ public final class GitService {
             return "";
         }
         String value = header.substring(3);
+        // 空仓库（init 之后还没提交）git 输出的是 "## No commits yet on master" /
+        // 老版本 "## Initial commit on master"：去前缀后再按原逻辑截，否则会被截成 "No"。
+        if (value.startsWith("No commits yet on ")) {
+            value = value.substring("No commits yet on ".length());
+        } else if (value.startsWith("Initial commit on ")) {
+            value = value.substring("Initial commit on ".length());
+        }
         int upstream = value.indexOf("...");
         if (upstream >= 0) {
             value = value.substring(0, upstream);

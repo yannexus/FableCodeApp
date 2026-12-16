@@ -144,6 +144,93 @@ public final class WorkspaceService {
     }
 
     /**
+     * 在目录里初始化一个新仓库（可选写 {@code .gitignore}）。
+     *
+     * @param root           项目根目录
+     * @param gitignoreLines 忽略规则；空表示不创建
+     * @return 结果
+     */
+    public GitService.SwitchResult initRepository(Path root, List<String> gitignoreLines) {
+        return gitService.initRepository(root, gitignoreLines);
+    }
+
+    /**
+     * 读一次 Git 状态（初始化仓库后要拿分支名显示）。
+     *
+     * @param root 项目根目录
+     * @return 状态
+     */
+    public GitStatus readStatus(Path root) {
+        return gitService.readStatus(root);
+    }
+
+    /**
+     * 列出已配置的远端名。
+     *
+     * @param root 项目根目录
+     * @return 远端名
+     */
+    public List<String> listRemotes(Path root) {
+        return gitService.listRemotes(root);
+    }
+
+    /**
+     * 当前分支是否已有 upstream。
+     *
+     * @param root 项目根目录
+     * @return true 表示可以普通推送
+     */
+    public boolean hasUpstream(Path root) {
+        return gitService.hasUpstream(root);
+    }
+
+    /**
+     * 当前分支是否至少有一个提交。
+     *
+     * @param root 项目根目录
+     * @return true 表示 HEAD 可解析
+     */
+    public boolean hasCommits(Path root) {
+        return gitService.hasCommits(root);
+    }
+
+    /**
+     * 推送并绑定 upstream（{@code git push -u}）。
+     *
+     * @param root   项目根目录
+     * @param remote 远端名
+     * @param branch 分支名
+     * @return 结果
+     */
+    public GitService.SyncResult pushWithUpstream(Path root, String remote, String branch) {
+        return gitService.pushWithUpstream(root, remote, branch);
+    }
+
+    /**
+     * 发布分支：可选先加远端，再推送并绑定 upstream。
+     *
+     * @param root   项目根目录
+     * @param remote 远端名
+     * @param url    远端地址；空表示远端已存在
+     * @param branch 分支名
+     * @return 结果
+     */
+    public GitService.SyncResult publishBranch(Path root, String remote, String url,
+                                               String branch) {
+        return gitService.publishBranch(root, remote, url, branch);
+    }
+
+    /**
+     * 是否配了提交身份（{@code user.name} / {@code user.email}）。
+     *
+     * @param root 项目根目录
+     * @return true 表示两项都已配置
+     */
+    public boolean hasCommitIdentity(Path root) {
+        return gitService.hasCommitIdentity(root);
+    }
+
+    /**
      * 读合并态（{@code MERGE_HEAD} 是否存在、还剩几个冲突）。
      *
      * @param root 项目根目录

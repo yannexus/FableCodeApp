@@ -1358,6 +1358,56 @@ public final class I18nKeys {
     public static final String UI_GIT_CONTINUE_MERGE_UNMERGED = "ui.git.continue_merge.unmerged";
     /** 合并态：继续合并完成（{0}＝分支）。 */
     public static final String UI_GIT_CONTINUE_MERGE_OK = "ui.git.continue_merge.ok";
+    /** 非仓库：初始化仓库按钮。 */
+    public static final String UI_GIT_INIT = "ui.git.init";
+    /** 初始化仓库：确认标题。 */
+    public static final String UI_GIT_INIT_TITLE = "ui.git.init.title";
+    /** 初始化仓库：确认副标题（{0}＝目录名）。 */
+    public static final String UI_GIT_INIT_SUBTITLE = "ui.git.init.subtitle";
+    /** 初始化仓库：写 .gitignore 的勾选项。 */
+    public static final String UI_GIT_INIT_GITIGNORE = "ui.git.init.gitignore";
+    /** 初始化仓库：不自动提交的说明。 */
+    public static final String UI_GIT_INIT_NOTE = "ui.git.init.note";
+    /** 初始化仓库：没配提交身份的提示。 */
+    public static final String UI_GIT_INIT_IDENTITY = "ui.git.init.identity";
+    /** 初始化仓库：成功（{0}＝分支）。 */
+    public static final String UI_GIT_INIT_OK = "ui.git.init.ok";
+    /** 初始化仓库：失败。 */
+    public static final String UI_GIT_INIT_FAILED = "ui.git.init.failed";
+    /** 初始化仓库：已经是仓库。 */
+    public static final String UI_GIT_INIT_ALREADY = "ui.git.init.already";
+    /** 初始化仓库：git 不可用。 */
+    public static final String UI_GIT_INIT_NO_GIT = "ui.git.init.no_git";
+    /** 状态栏：正在初始化仓库。 */
+    public static final String UI_STATUS_TASK_INITIALIZING = "ui.status.task.initializing";
+    /** 推送无 upstream：标题。 */
+    public static final String UI_GIT_PUBLISH_TITLE = "ui.git.publish.title";
+    /** 推送无 upstream 且没有远端：副标题（{0}＝远端名，{1}＝分支）。 */
+    public static final String UI_GIT_PUBLISH_URL_SUBTITLE = "ui.git.publish.url_subtitle";
+    /** 推送无 upstream：远端 URL 输入框占位。 */
+    public static final String UI_GIT_PUBLISH_URL_PROMPT = "ui.git.publish.url_prompt";
+    /** 推送无 upstream：添加远端并推送按钮。 */
+    public static final String UI_GIT_PUBLISH_ADD_ACTION = "ui.git.publish.add_action";
+    /** 推送无 upstream 但已有远端：副标题（{0}＝分支）。 */
+    public static final String UI_GIT_PUBLISH_PICK_SUBTITLE = "ui.git.publish.pick_subtitle";
+    /** 推送无 upstream：远端选择框占位。 */
+    public static final String UI_GIT_PUBLISH_REMOTE_LABEL = "ui.git.publish.remote_label";
+    /** 推送无 upstream：推送并设 upstream 按钮。 */
+    public static final String UI_GIT_PUBLISH_PICK_ACTION = "ui.git.publish.pick_action";
+    /** 推送无 upstream：分支还没有提交。 */
+    public static final String UI_GIT_PUBLISH_NO_COMMITS = "ui.git.publish.no_commits";
+    /** 推送无 upstream：URL 不合法。 */
+    public static final String UI_GIT_PUBLISH_URL_INVALID = "ui.git.publish.url_invalid";
+    /** 推送无 upstream：成功（{0}＝分支，{1}＝远端）。 */
+    public static final String UI_GIT_PUBLISH_OK = "ui.git.publish.ok";
+    /** 远端名不合法。 */
+    public static final String UI_GIT_REMOTE_INVALID = "ui.git.remote.invalid";
+    /** 远端 URL 不合法。 */
+    public static final String UI_GIT_REMOTE_URL_INVALID = "ui.git.remote.url_invalid";
+    /** 远端名已存在。 */
+    public static final String UI_GIT_REMOTE_EXISTS = "ui.git.remote.exists";
+    /** 添加远端失败。 */
+    public static final String UI_GIT_REMOTE_ADD_FAILED = "ui.git.remote.add_failed";
     /** Git：领先/落后（{0}＝落后，{1}＝领先）。 */
     public static final String UI_GIT_SYNC = "ui.git.sync";
     /** Git：无变更标题。 */

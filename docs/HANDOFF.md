@@ -2,7 +2,7 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-15。
+> 本文最后更新：2026-12-16。
 
 ## 1. 当前基线
 
@@ -50,7 +50,8 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-15 全量（工作区，含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
+- 测试：2026-12-16 全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
+  fableui 126 未改动（未重跑）。此前全量（含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
   其中 4 项剪贴板测试报错（本会话系统剪贴板时而不可用，与代码无关，见 §2.80）。此前全量（含 §2.79 合并预演）：**fableui 126 + app 832（合计 958 项）**，
   同样 4 项剪贴板报错。此前全量（工作区，含 §2.78）：**fableui 126 + app 824
   （合计 950 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量 `mvn -o test`（工作区，含 §2.74）：**fableui 124 + app 793
@@ -105,6 +106,55 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.82 推送时没有 upstream：弹「发布」对话框补远端 + 绑定上游（2026-12-16）
+
+- **需求**：`git init` 之后直接点推送报 `no upstream configured for branch 'master'`——只报错不解决：
+  仓库既没有远端，也没有 `-u` 绑过。用户确认「推送时补 upstream + 顺带远端 add 对话框」，不做独立远端管理页。
+- **根因两处**：①`GitService.push` 第一步 `rev-parse --abbrev-ref --symbolic-full-name @{upstream}`
+  没 upstream 就直接失败，代码里从来没有 `remote add` 或 `push -u` 的入口；②空仓库 `git status --porcelain=v1 --branch`
+  输出 `## No commits yet on master`（git 2.53），旧 `parseBranch` 按第一个空格截断，返回 `"No"`。
+  已修：先剥 `"No commits yet on "` / `"Initial commit on "` 前缀再走原逻辑。
+- **服务层**（`GitService`，`WorkspaceService` 同名委派）：`listRemotes`（`git remote`）、
+  `hasUpstream`（`rev-parse @{upstream}` 退出码）、`hasCommits`（`rev-parse --verify -q HEAD`）、
+  `isValidRemoteName`（`[A-Za-z0-9._-]+`、不以 `-` 开头）、`isValidRemoteUrl`（非空、无空白/控制字符、不以 `-` 开头）、
+  `addRemote`（重名返回 `UI_GIT_REMOTE_EXISTS`，非法名 / URL 分别返回 `UI_GIT_REMOTE_INVALID` / `UI_GIT_REMOTE_URL_INVALID`）、
+  `pushWithUpstream(dir, remote, branch)`（remote 必须在 `listRemotes` 里，`git push -u <remote> <branch>`）、
+  `publishBranch(dir, remote, url, branch)`（url 非空先 `addRemote` 再 `pushWithUpstream`）。
+- **界面**（`WorkbenchGitActions`）：`performGitOperation` 的后台任务开头，`push` 且 `!hasUpstream(root)` 时
+  不再跑普通 push：复位 busy / 禁工具 / `TASK_GIT_WRITE` 后回到 FX 线程弹发布对话框。三种情况——
+  **还没提交**：只在 Git 面板出 `UI_GIT_PUBLISH_NO_COMMITS` 错误条，不弹框；**无远端**：ACCENT 对话框 + `FTextField`
+  填 URL（实时 `isValidRemoteUrl` 校验，非法显示提示且禁用确认按钮，回车等同确认），确认后以 `origin` 发布；
+  **已有远端**：单远端一个确认按钮，多远端用 `FSelect<String>` 选一个再确认。确认后 `performPublishBranch`
+  走 `TASK_GIT_WRITE` + `UI_STATUS_TASK_PUSHING`，成功 notice `UI_GIT_PUBLISH_OK(branch, remote)`，
+  失败走 `showSyncError` + ERROR notice，结束 `refreshWorkspace()`（远端跟踪引用出现后分支浮层的远程分组可见）。
+- **文案**：`I18nKeys` 新增 13 个 `UI_GIT_PUBLISH_*` / `UI_GIT_REMOTE_*`，两套 properties 同步。
+- **测试**：新增 `GitPublishBranchTest` 6 项（空分支 status 解析、新仓库无 upstream/无提交/无远端、
+  无远端时 `publishBranch` 加 origin + `push -u` 且远端真收到 main、已有远端空 URL 直接 `-u` 推、
+  未知远端 / 空分支 / 非法分支名拒绝、远端名与 URL 校验 + 重名拒绝）。全部用临时目录 + 本地裸仓库，不碰网络。
+
+### 2.81 非仓库目录可直接初始化（git init，2026-12-15）
+
+- **需求**：Git 面板在非仓库目录只有一句 `Source control is unavailable for this folder.`，
+  用户得自己去命令行 `git init` 再回来刷新。
+- **服务层**：`GitService.initRepository(dir, gitignoreLines)` 三条门禁——目录存在、当前确实不是仓库
+  （`readStatus` 可用即「已是仓库」，返回 `UI_GIT_INIT_ALREADY`）、`readStatus` 的 stderr 命中
+  `GitHistory.isNotRepository` 才认为是「不在仓库里」（否则是 git 跑不起来，返回 `UI_GIT_INIT_NO_GIT`）。
+  然后 `git init`：**不传 `-b`**，跟随用户的 `init.defaultBranch`；**不自动 add / commit**
+  （空仓库第一次提交内容应由人看过再写）。可选写 `.gitignore` 的最小集合
+  （`target/ build/ dist/ out/ bin/ node_modules/ .idea/ *.iml *.class .DS_Store Thumbs.db *.log`），
+  文件已存在就一律不动。
+- **身份检测**：`hasCommitIdentity(dir)` 读 `git config --get user.name / user.email`，两项都非空才算配好。
+  缺身份时 init 照常成功，但额外弹一条 warning 提示「首次提交会被拒绝」——**不替用户写全局配置**。
+- **界面**：非仓库状态卡片（`gitState` 重载带 action 节点）在说明下方加一枚 primary 按钮
+  `Initialize repository`；点击弹 ACCENT 确认框，正文只有「是否写 .gitignore」的勾选（默认勾上）
+  与「不会自动提交」的说明；执行期间走 `TASK_GIT_WRITE` + 状态栏 `Initializing repository…`。
+- **测试**：新增 `GitInitRepositoryTest` 4 项（空目录能建起来且不自动 add/commit、写 .gitignore、
+  已有 .gitignore 不覆盖、已是仓库时拒绝且不落文件）与 `GitPanelNoRepoTest` 1 项
+  （非仓库卡片才有按钮、点了走回调，切到干净仓库后消失）。回归：**app 843 / 0 失败 / 0 错误 /
+  6 跳过**（本次剪贴板测试全绿），fableui 未改动（仍 126）。
+- **踩坑**：「有没有按钮」不能用 `initButton.getParent() != null` 判断——卡片整体换掉后按钮仍挂在旧
+  `VBox` 上，父节点链不会变空，测试会假通过；改成由快照派生的 `initActionShown` 标志位。
 
 ### 2.80 合并冲突第二层：冲突态变成可操作状态（2026-12-15）
 

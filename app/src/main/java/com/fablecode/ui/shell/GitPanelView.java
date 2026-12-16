@@ -125,6 +125,18 @@ public final class GitPanelView extends VBox {
   private Runnable onContinueMerge = () -> {
   };
 
+  /** 非仓库状态卡片上的「Initialize repository」按钮。 */
+  private final com.fableui.ui.components.FButton initButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_INIT),
+          com.fableui.ui.components.FButton.Variant.PRIMARY);
+
+  /** 初始化仓库回调。 */
+  private Runnable onInitRepository = () -> {
+  };
+
+  /** 当前状态卡片上是否带着「初始化仓库」按钮（非仓库时才有）。 */
+  private boolean initActionShown;
+
   /** 提交回调。 */
   private Consumer<String> onCommit = message -> {
   };
@@ -254,6 +266,8 @@ public final class GitPanelView extends VBox {
    */
   public GitPanelView() {
     getStyleClass().add("fx-git-panel");
+    initButton.setOnAction(event -> onInitRepository.run());
+    initButton.setMinWidth(Region.USE_PREF_SIZE);
     error.getStyleClass().add("fx-git-error");
     error.setWrapText(true);
     error.setVisible(false);
@@ -408,6 +422,7 @@ public final class GitPanelView extends VBox {
     fileRows.clear();
     // 原型 §8.1：非仓库只留居中的状态卡片，分支摘要与提交区都不出现。
     boolean noRepo = value.state() == GitState.NO_REPO;
+    initActionShown = noRepo;
     top.setVisible(!noRepo);
     top.setManaged(!noRepo);
     commitSection.setVisible(!noRepo);
@@ -415,7 +430,7 @@ public final class GitPanelView extends VBox {
     if (noRepo) {
       showSyncError("");
       body.getChildren().add(gitState(I18n.get(I18nKeys.GIT_NO_REPO),
-          I18n.get(I18nKeys.UI_GIT_NOREPO_BODY)));
+          I18n.get(I18nKeys.UI_GIT_NOREPO_BODY), initButton));
       return;
     }
     if (value.state() == GitState.CLEAN) {
@@ -453,6 +468,18 @@ public final class GitPanelView extends VBox {
    * 干净 / 非仓库状态说明（原型 {@code .git-state}）。
    */
   private Node gitState(String title, String text) {
+    return gitState(title, text, null);
+  }
+
+  /**
+   * 状态卡片，可在说明下方带一个动作按钮（非仓库时的「Initialize repository」）。
+   *
+   * @param title  标题
+   * @param text   说明
+   * @param action 动作节点；null 表示纯说明
+   * @return 卡片
+   */
+  private Node gitState(String title, String text, Node action) {
     Label titleLabel = new Label(title);
     titleLabel.getStyleClass().add("fx-git-state-title");
     titleLabel.setMaxWidth(Double.MAX_VALUE);
@@ -467,6 +494,11 @@ public final class GitPanelView extends VBox {
     box.setAlignment(Pos.CENTER);
     box.setMaxWidth(Double.MAX_VALUE);
     VBox.setMargin(box, new javafx.geometry.Insets(12));
+    if (action != null) {
+      // 说明与按钮之间留一点距离：卡片本身居中，按钮压在文字下面而不是挤在一行。
+      VBox.setMargin(action, new javafx.geometry.Insets(8, 0, 0, 0));
+      box.getChildren().add(action);
+    }
     return box;
   }
 
@@ -838,6 +870,37 @@ public final class GitPanelView extends VBox {
   public void setOnOpenDiff(Consumer<String> handler) {
     onOpenDiff = handler == null ? path -> {
     } : handler;
+  }
+
+  /**
+   * 注册「初始化仓库」回调（非仓库状态卡片上的按钮）。
+   *
+   * @param handler 回调
+   */
+  public void setOnInitRepository(Runnable handler) {
+    onInitRepository = handler == null ? () -> {
+    } : handler;
+  }
+
+  /**
+   * 非仓库状态卡片上是否有「初始化仓库」按钮（回归测试用）。
+   *
+   * <p>用快照派生的标志位判断，而不是 {@code getParent()}：卡片换掉后按钮仍挂在旧 VBox 上，
+   * 父节点链不会变空。</p>
+   *
+   * @return true 表示当前卡片带按钮
+   */
+  public boolean showsInitRepositoryAction() {
+    return initActionShown;
+  }
+
+  /**
+   * 卡片上的「初始化仓库」按钮（回归测试用，包内可见）。
+   *
+   * @return 按钮
+   */
+  com.fableui.ui.components.FButton initRepositoryButton() {
+    return initButton;
   }
 
   /**

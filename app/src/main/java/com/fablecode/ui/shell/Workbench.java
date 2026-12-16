@@ -1906,6 +1906,8 @@ public final class Workbench extends StackPane {
     gitPanel.setOnAbortMerge(gitActions::requestAbortMerge);
     gitPanel.setOnMarkResolved(gitActions::requestMarkMergeResolved);
     gitPanel.setOnContinueMerge(gitActions::requestContinueMerge);
+    // 非仓库目录：从空状态卡片直接初始化一个仓库。
+    gitPanel.setOnInitRepository(gitActions::requestInitRepository);
     sessionsView.setOnSelect(session -> {
       // 单击只选择，不改变当前会话页签或触发历史回放。
     });

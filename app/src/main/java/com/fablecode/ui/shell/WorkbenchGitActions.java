@@ -1006,6 +1006,20 @@ final class WorkbenchGitActions {
     host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
         gitTaskKey(operation));
     host.workspaceExecutor().execute(() -> {
+      if ("push".equals(operation) && !host.workspaceService().hasUpstream(root)) {
+        // 还没有 upstream（刚 init 的仓库、或从命令行建好却没 -u 推过）：
+        // 不做「普通 push 再报 no upstream」，直接转到发布流程（补远端 + 绑 upstream）。
+        boolean commits = host.workspaceService().hasCommits(root);
+        List<String> remotes = host.workspaceService().listRemotes(root);
+        Platform.runLater(() -> {
+          gitSyncRunning = false;
+          host.panel().setBusy(false);
+          host.setToolsDisabled(false);
+          host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+          requestPublishBranch(root, remotes, commits);
+        });
+        return;
+      }
       var result = switch (operation) {
         case "fetch" -> host.workspaceService().fetch(root);
         case "pull" -> host.workspaceService().pull(root);
@@ -1133,6 +1147,231 @@ final class WorkbenchGitActions {
     dialog.addAction(cancel);
     dialog.addAction(confirm);
     dialog.show(host.overlay());
+  }
+
+  /**
+   * 推送时发现当前分支还没有 upstream：弹「发布」对话框补齐远端与上游绑定。
+   *
+   * <p>三种情况分别处理：空分支（还没提交）先拦下并说明；仓库一个远端都没有就填 URL，
+   * 加为 {@code origin} 再 {@code push -u}；已有远端但没有 upstream 就选一个远端再 {@code push -u}。</p>
+   *
+   * @param root    仓库根
+   * @param remotes 已配置的远端名
+   * @param commits 当前分支是否已有提交
+   */
+  private void requestPublishBranch(Path root, List<String> remotes, boolean commits) {
+    if (!java.util.Objects.equals(root, host.projectRoot())) {
+      return;
+    }
+    WorkspaceSnapshot workspace = host.workspace();
+    GitSnapshot snapshot = host.panel().snapshot();
+    String branch = workspace != null && !workspace.branch().isBlank()
+        ? workspace.branch() : (snapshot == null ? "" : snapshot.branch());
+    if (branch.isBlank()) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    if (!commits) {
+      // 空分支推不上去（src refspec 不匹配）：给出原因，不弹输入框。
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_PUBLISH_NO_COMMITS));
+      return;
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_TITLE),
+            remotes.isEmpty()
+                ? I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_SUBTITLE, "origin", branch)
+                : I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_SUBTITLE, branch))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.ARROW_UP_TO_LINE, "fx-branch-compare-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm;
+    if (remotes.isEmpty()) {
+      FTextField field = new FTextField();
+      field.setMaxWidth(Double.MAX_VALUE);
+      field.setPromptText(I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_PROMPT));
+      Label hint = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_INVALID));
+      hint.getStyleClass().add("fx-branch-note");
+      hint.setWrapText(true);
+      hint.setVisible(false);
+      hint.setManaged(false);
+      dialog.setContent(new VBox(8, field, hint));
+      confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_ADD_ACTION));
+      confirm.setDisable(true);
+      field.textProperty().addListener((observable, oldValue, value) -> {
+        String url = value == null ? "" : value.strip();
+        boolean valid = GitService.isValidRemoteUrl(url);
+        confirm.setDisable(!valid);
+        hint.setVisible(!url.isEmpty() && !valid);
+        hint.setManaged(!url.isEmpty() && !valid);
+      });
+      field.setOnAction(event -> {
+        if (!confirm.isDisabled()) {
+          confirm.fire();
+        }
+      });
+      confirm.setOnAction(event -> {
+        String url = field.getText() == null ? "" : field.getText().strip();
+        if (!GitService.isValidRemoteUrl(url)) {
+          return;
+        }
+        dialog.hide();
+        performPublishBranch(root, "origin", url, branch);
+      });
+      javafx.application.Platform.runLater(field::requestFocus);
+    } else {
+      String first = remotes.get(0);
+      if (remotes.size() == 1) {
+        confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
+        confirm.setOnAction(event -> {
+          dialog.hide();
+          performPublishBranch(root, first, "", branch);
+        });
+      } else {
+        Label label = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_REMOTE_LABEL));
+        label.getStyleClass().add("fx-branch-note");
+        com.fableui.ui.components.FSelect<String> select =
+            new com.fableui.ui.components.FSelect<>();
+        select.setItems(remotes);
+        select.select(first);
+        select.setMaxWidth(Double.MAX_VALUE);
+        dialog.setContent(new VBox(6, label, select));
+        confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
+        confirm.setOnAction(event -> {
+          String chosen = select.selected() == null ? first : select.selected();
+          dialog.hide();
+          performPublishBranch(root, chosen, "", branch);
+        });
+      }
+    }
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 后台执行发布：可选先加远端，再以 {@code push -u} 推送当前分支并绑定 upstream。
+   *
+   * @param root   仓库根
+   * @param remote 远端名
+   * @param url    远端地址；空表示远端已存在
+   * @param branch 当前分支
+   */
+  private void performPublishBranch(Path root, String remote, String url, String branch) {
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_PUSHING);
+    host.workspaceExecutor().execute(() -> {
+      GitService.SyncResult result = host.workspaceService().publishBranch(root, remote, url, branch);
+      Platform.runLater(() -> {
+        gitSyncRunning = false;
+        host.panel().setBusy(false);
+        host.setToolsDisabled(false);
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_PUBLISH_OK, branch, remote));
+        } else {
+          String detail = LogRedactor.redact(result.message());
+          String reason = detail.isBlank() ? "git"
+              : detail.substring(0, Math.min(300, detail.length()));
+          String summary = I18n.get(I18nKeys.UI_GIT_SYNC_FAILED,
+              I18n.get(I18nKeys.UI_GIT_PUSH), reason);
+          host.panel().showSyncError(summary);
+          host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), summary);
+        }
+        host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 请求在当前目录初始化 Git 仓库（只对「不是仓库」的目录可用）。
+   *
+   * <p>确认框里唯一的选择是「要不要写 .gitignore」：非仓库往往是个裸目录，包里可能已经有
+   * {@code target} / {@code node_modules} 这类上万文件的产物，先给一份最小忽略规则比事后删引用体面。
+   * 不做首次提交——空仓库的第一次提交内容应当由人看过再写。</p>
+   */
+  void requestInitRepository() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || !Files.isDirectory(root)
+        || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    String folder = root.getFileName() == null ? root.toString() : root.getFileName().toString();
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_INIT_TITLE),
+            I18n.get(I18nKeys.UI_GIT_INIT_SUBTITLE, folder))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"));
+    com.fableui.ui.components.FCheckBox gitignore = com.fableui.ui.components.FCheckBox.of(
+        I18n.get(I18nKeys.UI_GIT_INIT_GITIGNORE), true);
+    dialog.addContent(gitignore);
+    Label note = new Label(I18n.get(I18nKeys.UI_GIT_INIT_NOTE));
+    note.getStyleClass().add("fx-branch-note");
+    note.setWrapText(true);
+    note.setAlignment(Pos.TOP_LEFT);
+    note.setGraphic(icon(LucideIcon.Glyph.INFO, "fx-branch-compare-icon"));
+    dialog.addContent(note);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_INIT));
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      performInitRepository(root, gitignore.isSelected());
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 初始仓库时要写进 .gitignore 的最小集合：构建产物 + IDE 元数据 + 系统垃圾。 */
+  private static final List<String> DEFAULT_GITIGNORE = List.of(
+      "target/", "build/", "dist/", "out/", "bin/",
+      "node_modules/", ".idea/", "*.iml", "*.class",
+      ".DS_Store", "Thumbs.db", "*.log");
+
+  /**
+   * 后台初始化仓库：成功后重扫（面板会从「非仓库」切到未跟踪清单）。
+   *
+   * @param root       目录
+   * @param gitignore  是否写 .gitignore
+   */
+  private void performInitRepository(Path root, boolean gitignore) {
+    host.panel().showSyncError("");
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_INITIALIZING);
+    List<String> lines = gitignore ? DEFAULT_GITIGNORE : List.of();
+    host.workspaceExecutor().execute(() -> {
+      GitService.SwitchResult result = host.workspaceService().initRepository(root, lines);
+      boolean identity = result.ok() && host.workspaceService().hasCommitIdentity(root);
+      String branch = result.ok() ? host.workspaceService().readStatus(root).branch() : "";
+      Platform.runLater(() -> {
+        host.panel().setBusy(false);
+        host.setToolsDisabled(false);
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_INIT_OK, branch));
+          if (!identity) {
+            // 只提示、不改配置：往用户全局里塞一个名字比报错更糟。
+            host.notices().show(FNotice.Level.WARNING, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+                I18n.get(I18nKeys.UI_GIT_INIT_IDENTITY));
+          }
+        } else {
+          String text = branchErrorText(result);
+          host.panel().showSyncError(text);
+          host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
+        }
+        host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+        host.refreshWorkspace();
+      });
+    });
   }
 
   /**
