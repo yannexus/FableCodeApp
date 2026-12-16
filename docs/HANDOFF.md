@@ -50,7 +50,7 @@
   工作树干净。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-16 全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
+- 测试：2026-12-16 全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
   fableui 126 未改动（未重跑）。此前全量（含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
   其中 4 项剪贴板测试报错（本会话系统剪贴板时而不可用，与代码无关，见 §2.80）。此前全量（含 §2.79 合并预演）：**fableui 126 + app 832（合计 958 项）**，
   同样 4 项剪贴板报错。此前全量（工作区，含 §2.78）：**fableui 126 + app 824
@@ -106,6 +106,27 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-15）
+
+### 2.83 无上游时待推送计数不再恒为 0 + 分支操作提示改走 notice（2026-12-16）
+
+- **问题 1**：刚 init（没有远端 / 没有 upstream）的仓库，本地已经提交，Git 面板头部 `领先 ↑` 却一直是 0。
+  根因：`git status --porcelain=v1 --branch` 对没有上游的分支只输出 `## main`，没有 `[ahead N]` 段，
+  `parseStatus` 的 `count()` 取不到就填 0。
+  **修复**（`GitService.readStatus`）：解析后看第一行是否带 `...`（`trackedByUpstream`），
+  不带时补跑一次 `git rev-list --count HEAD --not --remotes`，把「不在任何远端跟踪分支上的本地提交数」
+  填进 `ahead`（`behind` 仍 0）。没有远端时 = 本地全部提交；已有远端时 = 还没推到任何远端分支的提交；
+  空仓库（HEAD 不存在）或命令失败仍为 0；有上游的分支仍用 status 的 ahead/behind，不增加调用。
+- **问题 2**：分支操作（切换 / 新建 / 删除 / 删除远程 / 重命名 / 合并 / 被任务运行拦住）的失败与拦截信息
+  原来写在 `BranchSwitcherView.showError`：只进分支条 tooltip + 分支浮层底部的 `.fx-branch-error`，
+  而点完动作浮层已经收起，提示看不见。
+  **修复**（`WorkbenchGitActions`）：新增 `branchNotice(level, message)`，全部改走
+  `host.notices().show(...)`（标题 `Git`）：失败 `ERROR`（可翻译的一句 + 脱敏后的 Git 原文，最多 500 字符；
+  notice 正文三行截断、悬停看全文），被任务运行拦住 `WARNING`；顺带给新建分支与切换 / 检出成功补
+  `SUCCESS` notice（新文案 `ui.git.create.ok` / `ui.git.switch.ok`，两套 properties 同步），
+  与删除 / 重命名 / 合并已有的成功 notice 对齐。`BranchSwitcherView.showError` 保留（预览夹具仍在用），
+  应用层不再调用。
+- **测试**：`GitPublishBranchTest` 新增 2 项（无远端时 ahead=1 → 发布后 0 → 再提交 ahead=1 →
+  `--no-track` 新分支的 ahead 计入未推送提交、再提交后为 2；空仓库 ahead=0 且不报错）→ 该文件 8 项。
 
 ### 2.82 推送时没有 upstream：弹「发布」对话框补远端 + 绑定上游（2026-12-16）
 

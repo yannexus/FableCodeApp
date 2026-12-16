@@ -80,8 +80,57 @@ public final class GitService {
                 // 未跟踪目录必须逐文件列出：默认把整个新目录压成一行（路径带尾斜杠），
                 // 面板会显示目录名、拿不到文件名，文件树也标不到具体文件。
                 "--untracked-files=all");
-        return result.error() == null ? parseStatus(result.output().strip())
-                : new GitStatus("", true, List.of(), result.error());
+        if (result.error() != null) {
+            return new GitStatus("", true, List.of(), result.error());
+        }
+        String output = result.output().strip();
+        GitStatus status = parseStatus(output);
+        if (!status.available()) {
+            return status;
+        }
+        // 分支没有上游时 status 的分支行只有 `## main`，ahead / behind 恒为 0——
+        // 本地刚提交完也显示「待推送 0」，会误导。改为数不在任何远端跟踪分支上的本地提交。
+        return trackedByUpstream(output) ? status : withUnpushedAhead(directory, status);
+    }
+
+    /**
+     * 状态输出第一行是否带上游跟踪段（{@code ## main...origin/main}）。
+     *
+     * @param output {@code git status --porcelain=v1 --branch} 输出
+     * @return 有上游为 {@code true}
+     */
+    private static boolean trackedByUpstream(String output) {
+        int end = output.indexOf('\n');
+        String header = end < 0 ? output : output.substring(0, end);
+        return header.startsWith("## ") && header.contains("...");
+    }
+
+    /**
+     * 没有上游时用「不在任何远端跟踪分支上的本地提交数」充当待推送数（ahead）。
+     *
+     * <p>没有远端时这个数就是本地全部提交；已有远端时是还没推到任何远端分支的提交。
+     * 还没有提交（HEAD 不存在）或读取失败时保持 0。</p>
+     *
+     * @param directory 工作目录
+     * @param status    原始状态
+     * @return 补上 ahead 的状态
+     */
+    private GitStatus withUnpushedAhead(Path directory, GitStatus status) {
+        CommandResult rev = readCommand(directory, "git", "rev-list", "--count", "HEAD",
+                "--not", "--remotes");
+        if (rev.error() != null) {
+            return status;
+        }
+        int unpushed;
+        try {
+            unpushed = Integer.parseInt(rev.output().strip());
+        } catch (NumberFormatException e) {
+            return status;
+        }
+        if (unpushed <= 0) {
+            return status;
+        }
+        return new GitStatus(status.branch(), status.clean(), status.changes(), null, unpushed, 0);
     }
 
     /**

@@ -608,11 +608,15 @@ Agent 提问不是权限审批：它要求用户为若干字段作答，Agent �
 
 **合并态常驻横幅**（2026-12-15）：真的合出冲突后，Git 面板顶部（变更列表上方）出现一条常驻横幅，danger 左竖条 + 标题 `Merge in progress`，不弹窗、不加遮罩——冲突是用户要去编辑器改文件、回来点一下再回去的可停留状态，弹窗会挡路。还在冲突时正文写「N conflicting file(s) still need attention」，并提示「Mark resolved 只做暂存，先清掉冲突标记」；冲突清零后换成「All conflicts resolved. Commit to finish the merge.」。动作三个：`Abort merge`（danger，先弹确认并列冲突文件）、`Mark resolved`（暂存，有冲突才可点，选中的行里有冲突文件就只处理这几行，否则一次处理全部剩余）、`Continue`（提交合并，冲突未清时禁用）。合并结束后横幅自行消失。
 
+**同步计数的含义（2026-12-16）**：`落后 ↓` 恒为「落后上游的提交数」，没有上游时是 0；`领先 ↑`（待推送）在有上游时是领先上游的提交数，**没有上游时改为「不在任何远端跟踪分支上的本地提交数」**（没有远端时就是本地全部提交，已有远端时是还没推到任何远端分支的提交），不再因为 status 行没有 `[ahead N]` 段而恒显 0。配色规则不变：0 淡化、非零时落后 warning / 领先 success。
+
 **非仓库目录可初始化**（2026-12-15）：非仓库时那张居中状态卡片除了 `Not a Git repository` 与一句说明，底部加一枚 primary 按钮 `Initialize repository`（其余状态卡片不带按钮）。确认框是 ACCENT，正文只有两项：勾选 `Add a .gitignore for build output and IDE files`（默认勾上）与一句 `Nothing gets committed. The first commit is yours to write in the panel.`；确认按钮同名 `Initialize repository`。成功后通知给出分支名，若 `user.name` / `user.email` 没配，再补一条 warning 说明首次提交会被 Git 拒绝（不替用户写配置）。初始化后面板自然从「非仓库」切到未跟踪清单。
 
 **新建分支入口**（2026-12-15）：搜索行与分支列表之间固定一行 `Create branch…`（`PLUS` 图标 + 主色文字，行底 1px 分隔线，样式 `.fx-branch-create`），与分支行同一套焦点 / Enter / Space / 上下键行为，位置不随搜索过滤结果变化；点击先收起浮层、焦点还给分支条，再打开对话框，名字输入不内嵌在浮层里。对话框（`FxDialog`，`MEDIUM`）副标题写明「从 `<当前分支>` 新建并切过去」，输入框占位给 `feature/login` 这类示例；输入时实时校验：不合法给格式说明、与本地分支重名给重名说明，两种情况都禁用确认按钮；脏工作区追加「N 个未提交文件会跟着过去」的风险行，Agent 任务进行中（且设置未放开）追加「先停止任务」并整体转 danger。确认按钮 = `Create branch`，Enter 在非禁用时等同于确认。成功与失败反馈沿用 §8.3。
 
 **推送时补 upstream（发布对话框，2026-12-16）**：当前分支还没有 upstream（刚初始化、或从没 `-u` 推过）时，Push / 工具行推送不再直接报 `no upstream configured`，而是先弹 `Publish branch` 对话框（MEDIUM，ACCENT，图标 `arrow-up-to-line`）。三种形态按仓库现状选：**还没有提交**——不弹框，只在 Git 面板出错误条说明要先提交一次；**没有任何远端**——副标题写明把 `origin` 指到哪个地址并按 `-u` 推送，正文一个 URL 输入框（占位 `https://gitee.com/you/project.git`），输入非法时下方给格式提示并禁用确认按钮，按钮 `Add remote & push`，回车等同确认；**已有远端**——副标题写明推送到远端并绑定为上游，单远端只给一枚 `Publish` 确认按钮，多远端正文多一个 `Remote` 下拉（`FSelect`，默认第一个）再确认。取消 / Escape 不发任何命令、不改状态。确认后走与普通推送相同的忙碌态（Git 工具禁用 + 状态栏 `Pushing…`），成功给 `Published <branch> to <remote>` notice 并刷新（远端跟踪引用出现后，分支浮层的远程分组随之可见），失败给错误条 + ERROR notice。
+
+**分支操作结果走 notice（2026-12-16）**：分支操作（切换 / 检出远程 / 新建 / 删除本地 / 删除远程 / 重命名 / 合并 / 被运行中的任务拦住）的结果一律用右上角 notice 反馈（标题 `Git`），不再只写在分支浮层底部——点选动作后浮层会自动收起，写在浮层里的字用户关掉就看不见。成功：`Switched to <branch>`、`Created and switched to <branch>`、`Deleted branch <name>`、`Renamed <from> to <to>`、`Merged <source> into <target>`（SUCCESS）；被任务拦住：`Stop the current task before switching branches.` / `…before creating a branch.`（WARNING）；失败（ERROR）：可翻译的一句原因 + 脱敏后的 Git 原文（最多 500 字符，notice 正文三行截断、悬停看全文）。分支切换 / 失败同时仍在会话里插入一条系统提示（§8.3），与 notice 并存。分支条不再挂 danger 态与错误 tooltip。
 
 ### 8.3 切换顺序
 

@@ -731,11 +731,10 @@ final class WorkbenchGitActions {
     if (controller != null && controller.isBusy()
         && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
       AppLog.warn(LogChannel.GIT, "branch_create_blocked reason=agent_busy to={0}", name);
-      host.switcher().showError(I18n.get(I18nKeys.UI_GIT_CREATE_RUNNING));
+      branchNotice(FNotice.Level.WARNING, I18n.get(I18nKeys.UI_GIT_CREATE_RUNNING));
       return;
     }
     branchSwitching = true;
-    host.switcher().showError("");
     host.setInteractionDisabled(true);
     host.backgroundTasks().begin(Workbench.TASK_BRANCH_SWITCH,
         BackgroundTasks.PRIORITY_BRANCH_SWITCH, I18nKeys.UI_STATUS_TASK_CREATING_BRANCH);
@@ -749,13 +748,14 @@ final class WorkbenchGitActions {
           if (controller != null) {
             controller.branchSwitched(name, dirtyConfirmed);
           }
+          branchNotice(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_GIT_CREATE_OK, name));
         } else {
           if (controller != null) {
             controller.branchSwitchFailed(name, result.messageKey());
           }
           String summary = I18n.get(result.messageKey());
           String detail = LogRedactor.redact(result.message());
-          host.switcher().showError(summary + (detail.isBlank() ? "" : "\n"
+          branchNotice(FNotice.Level.ERROR, summary + (detail.isBlank() ? "" : "\n"
               + detail.substring(0, Math.min(500, detail.length()))));
         }
         host.refreshWorkspace();
@@ -790,11 +790,12 @@ final class WorkbenchGitActions {
           if (controller != null) {
             controller.branchSwitched(landed, dirtyConfirmed);
           }
+          branchNotice(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_GIT_SWITCH_OK, landed));
         } else {
           if (controller != null) {
             controller.branchSwitchFailed(landed, result.messageKey());
           }
-          host.switcher().showError(branchErrorText(result));
+          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         }
         // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
         host.refreshWorkspace();
@@ -825,7 +826,7 @@ final class WorkbenchGitActions {
           // 安全删除被拒：留一个明确的升级路径，不自动 -D。
           confirmDelete(name, current, true);
         } else {
-          host.switcher().showError(branchErrorText(result));
+          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         }
         host.refreshWorkspace();
       });
@@ -856,7 +857,7 @@ final class WorkbenchGitActions {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_OK, ref));
         } else {
-          host.switcher().showError(branchErrorText(result));
+          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         }
         host.refreshWorkspace();
       });
@@ -883,7 +884,7 @@ final class WorkbenchGitActions {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               I18n.get(I18nKeys.UI_GIT_RENAME_OK, from, to));
         } else {
-          host.switcher().showError(branchErrorText(result));
+          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         }
         // 开关分支改了名字也要重扫：标题栏的分支名来自快照。
         host.refreshWorkspace();
@@ -919,9 +920,9 @@ final class WorkbenchGitActions {
           if (controller != null) {
             controller.branchSwitched(target, dirtyConfirmed);
           }
-          host.switcher().showError(branchErrorText(result));
+          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         } else {
-          host.switcher().showError(branchErrorText(result));
+          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         }
         host.refreshWorkspace();
       });
@@ -945,11 +946,10 @@ final class WorkbenchGitActions {
     if (controller != null && controller.isBusy()
         && !SettingsRuntime.current().git().allowSwitchDuringAgentTask()) {
       AppLog.warn(LogChannel.GIT, "branch_write_blocked reason=agent_busy");
-      host.switcher().showError(I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
+      branchNotice(FNotice.Level.WARNING, I18n.get(I18nKeys.UI_GIT_SWITCH_RUNNING_NOTE));
       return false;
     }
     branchSwitching = true;
-    host.switcher().showError("");
     host.setInteractionDisabled(true);
     host.backgroundTasks().begin(Workbench.TASK_BRANCH_SWITCH,
         BackgroundTasks.PRIORITY_BRANCH_SWITCH, statusKey);
@@ -961,6 +961,17 @@ final class WorkbenchGitActions {
     branchSwitching = false;
     host.setInteractionDisabled(false);
     host.backgroundTasks().end(Workbench.TASK_BRANCH_SWITCH);
+  }
+
+  /**
+   * 分支操作结果统一走 notice：点选动作后分支浮层会自动收起，
+   * 只写在浮层里的提示关掉就看不到了；notice 浮在工作台右上角，错误停留最久且可手动关闭。
+   *
+   * @param level   级别
+   * @param message 正文（可带脱敏后的 Git 原文；notice 正文超过三行截断，悬停看全文）
+   */
+  private void branchNotice(FNotice.Level level, String message) {
+    host.notices().show(level, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), message);
   }
 
   /** 失败摘要：可翻译的一句话 + 脱敏后的 Git 原文（截断，避免撑爆浮层）。 */

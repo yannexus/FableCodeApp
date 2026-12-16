@@ -9,7 +9,7 @@ import java.util.List;
  * @param clean   工作区是否干净
  * @param changes 变更行（{@code git status --porcelain} 原样）
  * @param error   失败原因；成功时为 {@code null}
- * @param ahead   领先上游的提交数（没有上游时为 0）
+ * @param ahead   待推送的提交数：有上游时是领先上游的提交数，没有上游时是不在任何远端跟踪分支上的本地提交数
  * @param behind  落后上游的提交数（没有上游时为 0）
  */
 public record GitStatus(String branch, boolean clean, List<String> changes, String error,

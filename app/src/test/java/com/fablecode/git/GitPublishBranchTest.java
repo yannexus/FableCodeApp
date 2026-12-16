@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -41,6 +42,45 @@ class GitPublishBranchTest {
         Files.writeString(root.resolve("file.txt"), "hello\n");
         git(root, "add", "file.txt");
         git(root, "commit", "-m", "first");
+    }
+
+    /** 没有上游时「待推送」不能恒为 0：数不在任何远端分支上的本地提交。 */
+    @Test
+    void countsUnpushedCommitsWithoutUpstream() throws Exception {
+        GitStatus local = service.readStatus(root);
+        assertEquals("main", local.branch());
+        assertEquals(1, local.ahead(), "没有远端时，本地提交都应算待推送");
+        assertEquals(0, local.behind());
+
+        initBare();
+        assertTrue(service.publishBranch(root, "origin", bare.toUri().toString(), "main").ok());
+        assertEquals(0, service.readStatus(root).ahead(), "推送并绑定 upstream 后归零");
+
+        Files.writeString(root.resolve("file.txt"), "second\n");
+        git(root, "add", "file.txt");
+        git(root, "commit", "-m", "second");
+        GitStatus tracked = service.readStatus(root);
+        assertEquals(1, tracked.ahead(), "有 upstream 时仍用 status 的 ahead");
+        assertEquals(0, tracked.behind());
+
+        // 新建一条没有 upstream 的分支：main 尚未推送的提交也算在它的待推送里。
+        git(root, "switch", "-c", "topic", "--no-track");
+        assertEquals(1, service.readStatus(root).ahead(), "main 还没推送的提交还没到任何远端分支");
+        Files.writeString(root.resolve("topic.txt"), "topic\n");
+        git(root, "add", "topic.txt");
+        git(root, "commit", "-m", "topic");
+        assertEquals(2, service.readStatus(root).ahead(), "topic 自己的提交 + main 未推送的提交");
+    }
+
+    /** 空仓库（还没提交）待推送为 0，HEAD 不存在不能报错。 */
+    @Test
+    void unbornBranchHasZeroAhead(@TempDir Path empty) throws Exception {
+        git(empty, "init", "-b", "main");
+        GitStatus status = service.readStatus(empty);
+        assertNull(status.error());
+        assertEquals("main", status.branch());
+        assertEquals(0, status.ahead());
+        assertEquals(0, status.behind());
     }
 
     /** 空分支（还没提交）的 status 行解析成真实分支名，不是 "No"。 */

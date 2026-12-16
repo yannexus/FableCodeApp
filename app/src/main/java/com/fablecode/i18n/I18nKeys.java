@@ -1219,6 +1219,8 @@ public final class I18nKeys {
     public static final String UI_GIT_SWITCH_RUNNING = "ui.git.switch.running";
     /** 分支切换确认：运行中禁止切换说明。 */
     public static final String UI_GIT_SWITCH_RUNNING_NOTE = "ui.git.switch.running_note";
+    /** 分支切换成功 notice（参数：目标分支）。 */
+    public static final String UI_GIT_SWITCH_OK = "ui.git.switch.ok";
     /** 分支切换确认：确认按钮。 */
     public static final String UI_GIT_SWITCH_ACTION = "ui.git.switch.action";
     /** 分支切换失败标题。 */
@@ -1239,6 +1241,8 @@ public final class I18nKeys {
     public static final String UI_GIT_CREATE_EXISTS = "ui.git.create.exists";
     /** 新建分支：任务运行中禁止创建说明。 */
     public static final String UI_GIT_CREATE_RUNNING = "ui.git.create.running";
+    /** 新建分支成功 notice（参数：新分支名）。 */
+    public static final String UI_GIT_CREATE_OK = "ui.git.create.ok";
     /** 分支浮层：本地分组标题。 */
     public static final String UI_GIT_BRANCH_LOCAL = "ui.git.branch.local";
     /** 分支浮层：远程分组标题。 */
