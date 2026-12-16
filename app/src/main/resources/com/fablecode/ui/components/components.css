@@ -56,6 +56,28 @@
     -fx-text-fill: -fx-fableui-text-placeholder;
 }
 
+/* 消息身份行右端的「…」动作按钮：弱化显示，悬停变清晰 */
+.f-message-menu {
+    -fx-padding: 0;
+    -fx-min-width: 16;
+    -fx-pref-width: 16;
+    -fx-max-width: 16;
+    -fx-min-height: 16;
+    -fx-pref-height: 16;
+    -fx-max-height: 16;
+    -fx-background-color: transparent;
+    -fx-cursor: hand;
+    opacity: 0.55;
+}
+
+.f-message-menu:hover {
+    opacity: 1;
+}
+
+.f-message-menu-icon {
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
 /* 用户消息正文带一档 raised 底 + 圆角；助手消息直接铺在画布上 */
 .f-message-user .f-message-body {
     -fx-background-color: -fx-fableui-fill;

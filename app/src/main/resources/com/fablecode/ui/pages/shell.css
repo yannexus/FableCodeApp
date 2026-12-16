@@ -130,6 +130,53 @@
     -fx-font-size: 12.5px;
 }
 
+/* 待发送引用消息：输入框上方卡片，无引用时整条收起 */
+.fx-composer-quotes {
+    -fx-padding: 8 8 0 12;
+    -fx-spacing: 6;
+}
+
+.fx-composer-quote {
+    -fx-background-color: -fx-fableui-fill-lighter;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent transparent transparent -fx-fableui-accent-text;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-radius: 6;
+    -fx-padding: 6 6 6 9;
+}
+
+.fx-composer-quote-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-accent-text;
+    -fx-fableui-icon-size: 13;
+}
+
+.fx-composer-quote-label {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-composer-quote-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-composer-quote-remove {
+    -fx-fableui-button-box-size: 18;
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.fx-composer-quote-remove-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-placeholder;
+    -fx-fableui-icon-size: 12;
+}
+
+.fx-composer-quote-remove:hover .fx-composer-quote-remove-icon {
+    -fx-stroke: -fx-fableui-text-primary;
+}
+
 /* 待发送附件条：图片缩略图在前，文件 chip 在后 */
 .fx-composer-attachments {
     -fx-padding: 8 8 2 12;

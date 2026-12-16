@@ -3368,6 +3368,13 @@ public final class Workbench extends StackPane {
     if ("composer-files".equals(preview)) {
       sessionPane.previewPendingFiles(PreviewFixtures.previewFiles());
     }
+    // 输入器引用卡片：验证引用条、摘要截断与移除按钮。
+    if ("composer-quote".equals(preview)) {
+      sessionPane.previewQuotes(java.util.List.of(
+          "Can you explain why java.exe writes the version banner to stderr and how to suppress it?",
+          "第一行引用\n第二行引用"));
+      sessionPane.input().setText("Here is my follow-up reply.");
+    }
     // 聊天队列：运行中输入框上方显示队列条，暂停态出现 Send queue。
     if ("composer-queue".equals(preview)) {
       sessionPane.setState(SessionState.RUNNING);

@@ -66,6 +66,12 @@ public final class I18nKeys {
     /** 会话选区：添加到输入框。 */
     public static final String CONVERSATION_SELECTION_ADD_TO_CHAT = "conversation.selection.add_to_chat";
 
+    /** 消息菜单：引用整条消息到输入框。 */
+    public static final String CONVERSATION_MESSAGE_QUOTE = "conversation.message.quote";
+
+    /** 消息菜单：再次发送用户消息。 */
+    public static final String CONVERSATION_MESSAGE_RESEND = "conversation.message.resend";
+
     /** 抽屉页签：日志。 */
     public static final String DRAWER_LOGS = "ui.drawer.logs";
     /** 抽屉页签：内置命令控制台。 */
@@ -1296,6 +1302,10 @@ public final class I18nKeys {
     public static final String UI_COMPOSER_EFFORT_FOOT = "ui.composer.effort_foot";
     /** 输入器：空闲提示。 */
     public static final String UI_COMPOSER_HINT_IDLE = "ui.composer.hint_idle";
+    /** 输入器：引用消息卡片标题。 */
+    public static final String UI_COMPOSER_QUOTE_LABEL = "ui.composer.quote_label";
+    /** 输入器：移除引用消息。 */
+    public static final String UI_COMPOSER_QUOTE_REMOVE = "ui.composer.quote_remove";
 
     /** 输入器：Agent / 模型 / 权限加载行（无 Agent 名时）。 */
     public static final String UI_COMPOSER_LOADING = "ui.composer.loading";

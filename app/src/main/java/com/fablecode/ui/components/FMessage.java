@@ -6,6 +6,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.Cursor;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
@@ -59,6 +60,15 @@ public class FMessage extends VBox {
   /** 时间。 */
   private final Label time = new Label();
 
+  /** 身份行：名称 + 时间。 */
+  private final HBox head = new HBox(8);
+
+  /** 身份行叠层：放身份行与右上角动作节点，动作不参与身份行高度计算。 */
+  private final StackPane headLayer = new StackPane();
+
+  /** 当前右上角动作节点（重复设置时替换旧节点）。 */
+  private Node actionNode;
+
   /** 正文。 */
   private final FMessageBody body = new FMessageBody();
 
@@ -81,7 +91,7 @@ public class FMessage extends VBox {
     this.time.setVisible(time != null && !time.isBlank());
     this.time.setManaged(this.time.isVisible());
 
-    HBox head = new HBox(8, who, this.time);
+    head.getChildren().addAll(who, this.time);
     head.getStyleClass().add("f-message-head");
     // 作者名与时间是身份装饰，不参与会话选区。
     head.getStyleClass().add(FTextSelection.IGNORE_CLASS);
@@ -89,7 +99,13 @@ public class FMessage extends VBox {
     head.setCursor(Cursor.DEFAULT);
     head.setAlignment(Pos.BASELINE_LEFT);
 
-    getChildren().addAll(head, body);
+    headLayer.getStyleClass().add("f-message-head-layer");
+    headLayer.getStyleClass().add(FTextSelection.IGNORE_CLASS);
+    headLayer.setAlignment(Pos.CENTER_LEFT);
+    headLayer.setMaxWidth(Double.MAX_VALUE);
+    headLayer.getChildren().add(head);
+
+    getChildren().addAll(headLayer, body);
   }
 
   /**
@@ -154,6 +170,27 @@ public class FMessage extends VBox {
     boolean visible = text != null && !text.isBlank();
     time.setVisible(visible);
     time.setManaged(visible);
+    return this;
+  }
+
+  /**
+   * 在身份行右端挂一个动作节点（如消息菜单按钮）；重复调用会替换上一个动作。
+   *
+   * @param node 动作节点；null 表示移除
+   * @return this
+   */
+  public FMessage action(Node node) {
+    if (actionNode != null) {
+      headLayer.getChildren().remove(actionNode);
+    }
+    actionNode = node;
+    if (node == null) {
+      return this;
+    }
+    StackPane.setAlignment(node, Pos.TOP_RIGHT);
+    if (!headLayer.getChildren().contains(node)) {
+      headLayer.getChildren().add(node);
+    }
     return this;
   }
 

@@ -21,6 +21,7 @@ import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextShimmer;
+import com.fableui.ui.components.FTooltip;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
@@ -29,6 +30,7 @@ import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ConversationView;
 import com.fablecode.ui.conversation.ErrorActionKind;
+import com.fablecode.ui.conversation.MessageRole;
 import com.fablecode.ui.conversation.QuestionRequest;
 import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.ToolActivity;
@@ -55,6 +57,7 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
+import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
@@ -69,6 +72,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -140,6 +144,12 @@ public final class SessionPane extends VBox {
 
   /** 待发送附件条：图片缩略图在前，文件 chip 在后。 */
   private final FlowPane attachmentStrip = new FlowPane();
+
+  /** 待发送引用消息原件：以卡片形式展示在输入框上方，发送时转成 Markdown 引用块。 */
+  private final ObservableList<String> pendingQuotes = FXCollections.observableArrayList();
+
+  /** 引用消息卡片容器：无引用时整条收起。 */
+  private final VBox quoteStrip = new VBox();
 
   /** 附件按钮：打开文件选择器。 */
   private final FButton attach = FButton.iconOnly(
@@ -484,6 +494,9 @@ public final class SessionPane extends VBox {
     conversation.setOnErrorAction(kind -> onErrorAction.accept(kind));
     // 会话选区右键菜单的「添加到输入框」：纯文本追加，已有内容时空一行分隔。
     conversation.setOnAddToChat(this::appendSelectionToComposer);
+    // 消息菜单：引用整条消息到输入框；用户消息支持再次发送。
+    conversation.setOnQuoteMessage(this::quoteMessageToComposer);
+    conversation.setOnResendMessage(this::resendMessage);
 
     getChildren().addAll(buildHeader(), conversation, buildComposer());
 
@@ -582,7 +595,12 @@ public final class SessionPane extends VBox {
         pendingImages, pendingFiles));
     attachmentStrip.managedProperty().bind(attachmentStrip.visibleProperty());
 
-    VBox composer = new VBox(queuePanel, attachmentStrip, input, bar);
+    quoteStrip.getStyleClass().add("fx-composer-quotes");
+    quoteStrip.visibleProperty().bind(Bindings.createBooleanBinding(
+        () -> !pendingQuotes.isEmpty(), pendingQuotes));
+    quoteStrip.managedProperty().bind(quoteStrip.visibleProperty());
+
+    VBox composer = new VBox(queuePanel, quoteStrip, attachmentStrip, input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
     composerBox = composer;
@@ -961,6 +979,259 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 引用整条消息到输入器：以引用卡片挂在输入框上方，不把原始 Markdown 直接塞进草稿；
+   * 发送时再随正文一起拼成 Markdown 引用块。点击后焦点回到输入框，方便直接写回复。
+   *
+   * @param text 被引用的消息文本
+   */
+  void quoteMessageToComposer(String text) {
+    if (text == null || text.isBlank()) {
+      return;
+    }
+    pendingQuotes.add(normalizeQuoteText(text));
+    refreshQuoteStrip();
+    input.requestFocus();
+  }
+
+  /**
+   * 刷新输入器上方的引用卡片条。
+   */
+  private void refreshQuoteStrip() {
+    quoteStrip.getChildren().clear();
+    for (int i = 0; i < pendingQuotes.size(); i++) {
+      quoteStrip.getChildren().add(buildQuoteCard(pendingQuotes.get(i), i));
+    }
+  }
+
+  /**
+   * 构建单条引用消息卡片：左侧强调条 + 引用图标 + 标题 / 摘要 + 移除按钮。
+   *
+   * @param raw   引用原文
+   * @param index 在待发送引用列表里的下标
+   * @return 卡片节点
+   */
+  private HBox buildQuoteCard(String raw, int index) {
+    HBox card = new HBox(8);
+    card.setAlignment(Pos.CENTER_LEFT);
+    card.getStyleClass().add("fx-composer-quote");
+    card.setAccessibleText(I18n.get(I18nKeys.UI_COMPOSER_QUOTE_LABEL) + ": " + raw);
+
+    FIcon icon = FIcon.of(LucideIcon.Glyph.QUOTE, "fx-composer-quote-icon");
+    // Lucide QUOTE 原方向像右引号，水平翻转让开口朝向回复正文一侧。
+    icon.setScaleX(-1);
+
+    VBox body = new VBox(1);
+    body.setMinWidth(0);
+    body.setMaxWidth(Double.MAX_VALUE);
+    HBox.setHgrow(body, Priority.ALWAYS);
+
+    Label heading = new Label(I18n.get(I18nKeys.UI_COMPOSER_QUOTE_LABEL));
+    heading.getStyleClass().add("fx-composer-quote-label");
+
+    Label excerpt = new Label(quoteExcerpt(raw));
+    excerpt.getStyleClass().add("fx-composer-quote-text");
+    excerpt.setMinWidth(0);
+    excerpt.setMaxWidth(Double.MAX_VALUE);
+    excerpt.setTextOverrun(OverrunStyle.ELLIPSIS);
+    Tooltip.install(excerpt, FTooltip.of(raw));
+    body.getChildren().addAll(heading, excerpt);
+
+    FButton remove = FButton.iconOnly(
+        FIcon.of(LucideIcon.Glyph.X, "fx-composer-quote-remove-icon"));
+    remove.boxSize(18);
+    remove.getStyleClass().add("fx-composer-quote-remove");
+    String removeLabel = I18n.get(I18nKeys.UI_COMPOSER_QUOTE_REMOVE);
+    remove.setAccessibleText(removeLabel);
+    remove.tooltip(removeLabel);
+    remove.setOnAction(event -> {
+      if (index >= 0 && index < pendingQuotes.size()) {
+        pendingQuotes.remove(index);
+      }
+      refreshQuoteStrip();
+      input.requestFocus();
+    });
+
+    card.getChildren().addAll(icon, body, remove);
+    return card;
+  }
+
+  /**
+   * 引用卡片摘要：折成单行、压缩空白，超长用省略号截断；完整原文放在 tooltip。
+   *
+   * @param raw 引用原文
+   * @return 单行摘要
+   */
+  private static String quoteExcerpt(String raw) {
+    String oneLine = raw.replaceAll("\\s+", " ").strip();
+    int maxCodePoints = 140;
+    if (oneLine.codePointCount(0, oneLine.length()) <= maxCodePoints) {
+      return oneLine;
+    }
+    int end = oneLine.offsetByCodePoints(0, maxCodePoints);
+    return oneLine.substring(0, end) + "\u2026";
+  }
+
+  /**
+   * 归一化引用原文：统一换行并去掉首尾空白。
+   *
+   * @param text 原文
+   * @return 归一化后的文本
+   */
+  private static String normalizeQuoteText(String text) {
+    return text.replace("\r\n", "\n").replace('\r', '\n').strip();
+  }
+
+  /**
+   * 把一条引用原文转成 Markdown 引用块：每行前缀 {@code >}。
+   *
+   * @param text 引用原文
+   * @return Markdown 引用块
+   */
+  private static String markdownQuote(String text) {
+    String normalized = normalizeQuoteText(text);
+    String[] lines = normalized.split("\n", -1);
+    StringBuilder quote = new StringBuilder();
+    for (String line : lines) {
+      if (!quote.isEmpty()) {
+        quote.append('\n');
+      }
+      quote.append(line.isEmpty() ? ">" : "> " + line);
+    }
+    return quote.toString();
+  }
+
+  /**
+   * 组合发送正文：引用卡片转成 Markdown 引用块放在前面，用户输入的回复接在后面。
+   *
+   * @param typed 输入框正文
+   * @return 发送给 Agent 的完整文本
+   */
+  private String composePayloadText(String typed) {
+    StringBuilder out = new StringBuilder();
+    for (int i = 0; i < pendingQuotes.size(); i++) {
+      if (i > 0) {
+        out.append("\n\n");
+      }
+      out.append(markdownQuote(pendingQuotes.get(i)));
+    }
+    if (typed != null && !typed.isBlank()) {
+      if (!out.isEmpty()) {
+        out.append("\n\n");
+      }
+      out.append(typed);
+    }
+    return out.toString();
+  }
+
+  /**
+   * 从待恢复草稿里拆出前导引用块：排队消息取回输入器时，重新还原成引用卡片而不是裸 Markdown。
+   *
+   * @param text 草稿文本
+   * @return 拆分结果：引用原文列表 + 剩余正文
+   */
+  private static RestoredDraft splitLeadingQuotes(String text) {
+    List<String> quotes = new ArrayList<>();
+    String remaining = text == null ? "" : text;
+    while (remaining.startsWith(">")) {
+      int separator = remaining.indexOf("\n\n");
+      String block = separator >= 0 ? remaining.substring(0, separator) : remaining;
+      if (!isMarkdownQuoteBlock(block)) {
+        break;
+      }
+      quotes.add(unquoteBlock(block));
+      remaining = separator >= 0 ? remaining.substring(separator + 2) : "";
+    }
+    return new RestoredDraft(quotes, remaining);
+  }
+
+  /**
+   * 判断一段文本是否全部由 Markdown 引用行组成。
+   *
+   * @param block 候选块
+   * @return true 表示每行都以 {@code >} 开头
+   */
+  private static boolean isMarkdownQuoteBlock(String block) {
+    if (block == null || block.isBlank()) {
+      return false;
+    }
+    for (String line : block.split("\n", -1)) {
+      if (!line.startsWith(">")) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 去掉引用块的每行 {@code >} 前缀，还原原文。
+   *
+   * @param block Markdown 引用块
+   * @return 原文
+   */
+  private static String unquoteBlock(String block) {
+    StringBuilder out = new StringBuilder();
+    String[] lines = block.split("\n", -1);
+    for (int i = 0; i < lines.length; i++) {
+      if (i > 0) {
+        out.append('\n');
+      }
+      String line = lines[i];
+      if (line.equals(">")) {
+        continue;
+      }
+      out.append(line.startsWith("> ") ? line.substring(2) : line.substring(1));
+    }
+    return out.toString();
+  }
+
+  /** 草稿恢复的拆分结果。 */
+  private record RestoredDraft(List<String> quotes, String text) {
+  }
+
+  /**
+   * 再次发送用户消息：文本、可用图片与文件引用一并重新提交；运行中由控制器自动入队。
+   * 文件已丢失时沿用发送前校验：剔除丢失文件并在会话流里提示，剩余内容仍可继续发送。
+   *
+   * @param message 被再次发送的消息
+   */
+  void resendMessage(ChatMessage message) {
+    if (message == null || message.role() != MessageRole.USER
+        || !workspaceReady || restoring || modeChangePending || effortChangePending
+        || agentUnavailable) {
+      return;
+    }
+    boolean running = state == SessionState.RUNNING || state == SessionState.CONNECTING
+        || state == SessionState.WAITING || state == SessionState.WAITING_QUESTION;
+    if (running && queueFull) {
+      return;
+    }
+    List<ImageAttachment> images = new ArrayList<>();
+    for (ImageAttachment image : message.attachments()) {
+      if (image.isAvailable()) {
+        images.add(image);
+      }
+    }
+    List<FileAttachment> files = new ArrayList<>();
+    List<FileAttachment> missing = new ArrayList<>();
+    for (FileAttachment file : message.files()) {
+      if (file.isAvailable()) {
+        files.add(file);
+      } else {
+        missing.add(file);
+      }
+    }
+    if (!missing.isEmpty()) {
+      onAttachmentError.accept(I18nKeys.UI_FILE_MISSING_NOTE,
+          new Object[] {missing.size()});
+    }
+    ComposerPayload payload = new ComposerPayload(message.markdown(), images, files);
+    if (payload.isEmpty()) {
+      return;
+    }
+    onSend.accept(payload);
+  }
+
+  /**
    * 把一条排队载荷取回输入框继续编辑：文本追加（已有草稿时空一行分隔），附件一并放回。
    *
    * @param payload 队列里的发送载荷
@@ -969,7 +1240,12 @@ public final class SessionPane extends VBox {
     if (payload == null) {
       return;
     }
-    String text = payload.text() == null ? "" : payload.text();
+    RestoredDraft draft = splitLeadingQuotes(payload.text());
+    if (!draft.quotes().isEmpty()) {
+      pendingQuotes.addAll(draft.quotes());
+      refreshQuoteStrip();
+    }
+    String text = draft.text();
     if (!text.isEmpty()) {
       String current = input.getText();
       boolean empty = current == null || current.isEmpty();
@@ -1095,7 +1371,8 @@ public final class SessionPane extends VBox {
    * @return true 表示已交给应用层并清空草稿
    */
   private boolean submit(boolean queueing) {
-    String text = input.getText();
+    String typed = input.getText();
+    String text = composePayloadText(typed);
     // 没有工作区就没有 ACP 会话；输入框虽可编辑，但提交必须在这里也拦一道。
     if (!workspaceReady || restoring || modeChangePending || effortChangePending) {
       return false;
@@ -1140,7 +1417,9 @@ public final class SessionPane extends VBox {
     input.clear();
     pendingImages.clear();
     pendingFiles.clear();
+    pendingQuotes.clear();
     refreshAttachmentStrip();
+    refreshQuoteStrip();
     updateComposer();
     return true;
   }
@@ -1263,6 +1542,24 @@ public final class SessionPane extends VBox {
    */
   void previewQueuedPrompts(List<QueuedPrompt> prompts, boolean paused) {
     setQueuedPrompts(prompts, paused, false);
+  }
+
+  /**
+   * 预览专用：展示引用消息卡片，验证输入器上方卡片的布局与样式。
+   *
+   * @param quotes 引用原文列表
+   */
+  void previewQuotes(List<String> quotes) {
+    if (quotes == null || quotes.isEmpty()) {
+      return;
+    }
+    for (String quote : quotes) {
+      if (quote != null && !quote.isBlank()) {
+        pendingQuotes.add(normalizeQuoteText(quote));
+      }
+    }
+    refreshQuoteStrip();
+    updateComposer();
   }
 
   /**

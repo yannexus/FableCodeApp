@@ -16,7 +16,7 @@ param(
 
 $validScenarios = @(
     "standard", "long", "running", "jump", "empty", "failed", "composer-loading", "model-long-list",
-    "mode-picker", "effort-picker", "image-preview", "composer-images", "composer-files", "composer-drop",
+    "mode-picker", "effort-picker", "image-preview", "composer-images", "composer-files", "composer-quote", "composer-drop",
     "composer-queue",
     "notices",
     "activity-thinking", "activity-waiting", "activity-responding",

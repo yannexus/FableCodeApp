@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `1250008`「控制台 ANSI 清洗 / Ctrl+C / 右键 Clear / 自动聚焦；抽屉区域最大化与自动沉底（§2.95-§2.97）」，其后工作区含 §2.98-§2.101 改动（未提交）。
+- 仓库：`D:\IdeaProjects\FableCode`，分支 `master`，HEAD `c117899`「§2.98-§2.101 移除 Output 与 Git 头部合并 / Console 页签管理、溢出与焦点修复」，其后工作区含 §2.102 改动（未提交）。
   当前提交链（2026-12-16）：`3a3b94a`「无上游时待推送计数按未推到远端的提交算；分支操作结果改走 notice」（§2.83）、
   `c7a289d`「非仓库目录初始化仓库 + 推送时补 upstream 的发布对话框」（§2.81 / §2.82）；
   （2026-12-15）：`c67f88f`「合并冲突两层：merge-tree 预演 + 冲突态横幅」（§2.79 / §2.80）、
@@ -113,6 +113,14 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.102 2026-12-16 会话消息菜单：用户消息再次发送；用户 / Agent 消息引用到输入框
+
+- **消息菜单入口**：每条 `FMessage` 身份行右上角新增「…」按钮，消息区域右键也可弹出同一 `FPopover`（有文本选区时仍优先走选区右键菜单）；`FMessage.action(Node)` 用叠层放在身份行右上角，不改变原身份行高度。
+- **引用（Quote）**：用户与 Agent 消息都支持，整条消息以引用卡片显示在输入框上方（不把裸 Markdown 塞进草稿）：左侧强调条 + `QUOTE` 图标 + `Quoted message` 标题 + 单行摘要（约 140 字符省略，完整原文进 tooltip）+ 移除按钮，支持多条；发送时按顺序拼成 Markdown 引用块（每行 `> `）放在回复正文之前，成功后随草稿清空；排队消息取回时前导引用块还原成卡片。纯附件消息生成 `[Image: 名称]` / `[File: 名称]` 占位文本；流式消息定稿后替换为完整正文引用。
+- **再次发送（Resend）**：仅用户消息提供，重新提交原文本、可用图片与文件引用；沿用发送前校验，丢失文件会提示并从载荷剔除；运行中走控制器自动入队，草稿不动。
+- **i18n 与样式**：新增 `CONVERSATION_MESSAGE_QUOTE` / `CONVERSATION_MESSAGE_RESEND`（Quote / Resend）与 `UI_COMPOSER_QUOTE_LABEL` / `UI_COMPOSER_QUOTE_REMOVE`；`components.css` 新增 `.f-message-menu`，`shell.css` 新增 `.fx-composer-quote*`；`LucideIcon` 新增 `QUOTE`。
+- **测试**：新增 `SessionMessageActionsTest`（3 项：菜单项与 Quote / Resend、消息右键打开菜单、排队消息取回还原引用卡片）；引用 / 输入器 / 样式守卫 / 国际化定向 22 项全绿；`long` 预览确认「…」位置正常，新增 `composer-quote` 预览场景确认引用卡片布局。
 
 ### §2.101 2026-12-16 Console 最大化 / 还原后焦点回输入框；点击控制台任意区域也可出光标
 

@@ -3,6 +3,7 @@ package com.fablecode.ui.conversation;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FPopover;
 import com.fablecode.ui.components.FErrorBlock;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FMessage;
@@ -20,6 +21,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
 import javafx.animation.Interpolator;
@@ -39,6 +41,7 @@ import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SkinBase;
 import javafx.scene.control.skin.ScrollPaneSkin;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
@@ -145,6 +148,14 @@ public final class ConversationView extends StackPane {
 
   /** 把选区追加到会话输入框的回调。 */
   private Consumer<String> onAddToChat = text -> {
+  };
+
+  /** 引用整条消息到输入框的回调（参数为待引用的纯文本）。 */
+  private Consumer<String> onQuoteMessage = text -> {
+  };
+
+  /** 再次发送用户消息的回调。 */
+  private Consumer<ChatMessage> onResendMessage = message -> {
   };
 
   /** 整个消息列共用的一套文本选区。 */
@@ -2169,6 +2180,7 @@ public final class ConversationView extends StackPane {
     if (created) {
       leaveEmptyState();
       streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), time);
+      attachMessageActions(streamingView, null, true, () -> streamingText.toString());
       streamingTime = time == null ? "" : time;
       rows.add(new Row(streamingView, false));
       if (!isVirtualized()) {
@@ -2225,6 +2237,8 @@ public final class ConversationView extends StackPane {
         // 有了模型就不再保留旧节点引用：窗口回收后按原文重建。
         row.rawNode = null;
       }
+      // 流式期间菜单引用的是流式缓冲（结束后会清空），定稿后换成最终消息文本。
+      attachMessageActions(streamingView, null, true, () -> text);
     }
     streamingView = null;
     streamingTime = "";
@@ -2459,6 +2473,26 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 设置「引用整条消息到输入框」回调。
+   *
+   * @param callback 回调（参数为去掉首尾空白后的引用文本）
+   */
+  public void setOnQuoteMessage(Consumer<String> callback) {
+    onQuoteMessage = callback == null ? text -> {
+    } : callback;
+  }
+
+  /**
+   * 设置「再次发送用户消息」回调。
+   *
+   * @param callback 回调（参数为被再次发送的用户消息）
+   */
+  public void setOnResendMessage(Consumer<ChatMessage> callback) {
+    onResendMessage = callback == null ? message -> {
+    } : callback;
+  }
+
+  /**
    * 会话文本选区（测试 / 高级用法）。
    *
    * @return 选区控制器
@@ -2581,7 +2615,78 @@ public final class ConversationView extends StackPane {
       view.body().addNode(group);
     }
     // 请求状态由末尾临时活动行负责，不再绘制正文光标。
+    String quoteText = messageQuoteText(message);
+    attachMessageActions(view, message, !quoteText.isBlank(), () -> quoteText);
     return view;
+  }
+
+  /**
+   * 给消息身份行挂菜单按钮（…）和整条消息右键菜单，提供引用 / 再次发送动作。
+   *
+   * @param view       消息视图
+   * @param message    消息模型（流式占位传 null）
+   * @param canQuote   是否提供「引用」
+   * @param quoteText  点击引用时读取文本（流式消息需要延迟读取）
+   */
+  private void attachMessageActions(FMessage view, ChatMessage message, boolean canQuote,
+      Supplier<String> quoteText) {
+    boolean canResend = message != null && message.role() == MessageRole.USER
+        && !message.isEmpty();
+    if (!canQuote && !canResend) {
+      return;
+    }
+    FPopover popover = new FPopover();
+    popover.group("message-actions");
+    if (canResend) {
+      popover.addItem(I18n.get(I18nKeys.CONVERSATION_MESSAGE_RESEND), null,
+          () -> onResendMessage.accept(message));
+    }
+    if (canQuote) {
+      popover.addItem(I18n.get(I18nKeys.CONVERSATION_MESSAGE_QUOTE), null, () -> {
+        String text = quoteText == null ? "" : quoteText.get();
+        if (text != null && !text.isBlank()) {
+          onQuoteMessage.accept(text);
+        }
+      });
+    }
+    FButton menuButton = FButton.iconOnly(
+        FIcon.of(LucideIcon.Glyph.MORE, "f-message-menu-icon").size(12)).boxSize(16);
+    menuButton.getStyleClass().add("f-message-menu");
+    menuButton.setFocusTraversable(false);
+    popover.attach(menuButton, FPopover.Placement.BELOW);
+    view.action(menuButton);
+    view.setOnContextMenuRequested(event -> {
+      if (event.isConsumed()) {
+        return;
+      }
+      popover.showAt(view, event.getScreenX(), event.getScreenY());
+      event.consume();
+    });
+  }
+
+  /**
+   * 消息可引用的文本：正文优先；纯附件消息给出附件占位描述，空消息返回空串。
+   *
+   * @param message 消息
+   * @return 引用文本
+   */
+  private static String messageQuoteText(ChatMessage message) {
+    if (message == null) {
+      return "";
+    }
+    if (!message.markdown().isBlank()) {
+      return message.markdown();
+    }
+    List<String> parts = new ArrayList<>();
+    for (var image : message.attachments()) {
+      String name = image.name() == null ? "" : image.name().strip();
+      parts.add(name.isEmpty() ? "[Image]" : "[Image: " + name + "]");
+    }
+    for (var file : message.files()) {
+      String name = file.name() == null ? "" : file.name().strip();
+      parts.add(name.isEmpty() ? "[File]" : "[File: " + name + "]");
+    }
+    return String.join("\n", parts);
   }
 
   /**
