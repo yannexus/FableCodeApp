@@ -1080,13 +1080,153 @@ public final class GitService {
         if (!switched.ok()) {
             return new SwitchResult(false, switched.message(), I18nKeys.UI_GIT_MERGE_SWITCH_FAILED);
         }
+        // 记住合并发起时的当前分支：成功 / 放弃后切回去，不让用户莫名停在目标分支上。
+        recordMergeSource(directory, source);
         // --no-ff：即使目标分支是源分支的直接祖先（可快进），也生成合并提交，
         // 保证提交图上能看到这次合并操作，而不是只移动分支指针成一条直线。
         SyncResult merged = runSyncCommand(directory, "git", "merge", "--no-ff", "--no-edit", "--", source);
         String detail = merged.message().isBlank() ? switched.message() : merged.message();
-        return merged.ok()
-                ? new SwitchResult(true, detail, "")
-                : new SwitchResult(false, detail, I18nKeys.UI_GIT_MERGE_CONFLICT);
+        if (merged.ok()) {
+            clearMergeSource(directory);
+            restoreMergeSourceBranch(directory, source);
+            return new SwitchResult(true, detail, "");
+        }
+        if (!readMergeState(directory).merging()) {
+            // 合并未真正开始（例如工作区状态变化）：别把用户留在目标分支上。
+            clearMergeSource(directory);
+            restoreMergeSourceBranch(directory, source);
+        }
+        return new SwitchResult(false, detail,
+                readMergeState(directory).merging() ? I18nKeys.UI_GIT_MERGE_CONFLICT
+                        : I18nKeys.UI_GIT_MERGE_FAILED);
+    }
+
+    /** 记住合并前的源分支名（写在 git 目录内，App 重启后 abort / continue 也能切回）。 */
+    private void recordMergeSource(Path directory, String source) {
+        Path file = mergeSourceFile(directory);
+        if (file == null || source == null || source.isBlank()) {
+            return;
+        }
+        try {
+            Files.writeString(file, source, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.GIT, "merge_source_record_failed detail={0}",
+                    String.valueOf(e.getMessage()));
+        }
+    }
+
+    /** 读合并前的源分支名；未知时为空串。 */
+    private String readMergeSource(Path directory) {
+        Path file = mergeSourceFile(directory);
+        if (file == null || !Files.exists(file)) {
+            return "";
+        }
+        try {
+            String value = Files.readString(file, StandardCharsets.UTF_8).strip();
+            return isValidBranchName(value) ? value : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /** 删除源分支记录；不存在时忽略。 */
+    private void clearMergeSource(Path directory) {
+        Path file = mergeSourceFile(directory);
+        if (file == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.GIT, "merge_source_clear_failed detail={0}",
+                    String.valueOf(e.getMessage()));
+        }
+    }
+
+    /** git 目录内的源分支记录文件。 */
+    private Path mergeSourceFile(Path directory) {
+        if (directory == null) {
+            return null;
+        }
+        CommandResult result = readCommand(directory, TIMEOUT_SECONDS, "git", "rev-parse",
+                "--absolute-git-dir");
+        if (result.error() == null && !result.output().isBlank()) {
+            return Path.of(result.output().strip()).resolve("FABLECODE_MERGE_SOURCE");
+        }
+        return directory.resolve(".git").resolve("FABLECODE_MERGE_SOURCE");
+    }
+
+    /** 合并结束（成功 / 放弃）后切回发起合并前的分支；分支仍在才切，失败只记日志。 */
+    private void restoreMergeSourceBranch(Path directory, String source) {
+        String preferred = source == null || source.isBlank() ? readMergeSource(directory) : source;
+        clearMergeSource(directory);
+        if (preferred == null || preferred.isBlank()) {
+            return;
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() == null && preferred.equals(status.branch())) {
+            return;
+        }
+        if (!listBranches(directory).contains(preferred)) {
+            return;
+        }
+        SwitchResult back = runSwitch(directory, "switch", "--no-guess", "--", preferred);
+        if (!back.ok()) {
+            AppLog.warn(LogChannel.GIT, "merge_restore_branch_failed branch={0} detail={1}",
+                    preferred, back.message());
+        }
+    }
+
+    /**
+     * 合并冲突时采用某一侧版本（{@code git checkout --ours/--theirs}）并暂存该文件。
+     *
+     * @param directory 工作目录
+     * @param paths     冲突文件（相对路径）；只处理当前仍处于未合并状态的路径
+     * @param keepOurs  true 取当前分支（ours），false 取被合入的分支（theirs）
+     * @return 结果
+     */
+    public synchronized SwitchResult acceptMergeSide(Path directory, List<String> paths,
+                                                     boolean keepOurs) {
+        String failKey = keepOurs ? I18nKeys.UI_GIT_ACCEPT_OURS_FAILED
+                : I18nKeys.UI_GIT_ACCEPT_THEIRS_FAILED;
+        if (directory == null || paths == null || paths.isEmpty()) {
+            return failure(failKey);
+        }
+        List<String> conflicts = readMergeState(directory).conflicts();
+        List<String> accepted = new ArrayList<>();
+        for (String path : paths) {
+            if (path != null && conflicts.contains(path.replace('\\', '/'))) {
+                accepted.add(path.replace('\\', '/'));
+            }
+        }
+        if (accepted.isEmpty()) {
+            return failure(failKey);
+        }
+        long started = System.nanoTime();
+        String[] command = new String[accepted.size() + 3];
+        command[0] = "checkout";
+        command[1] = keepOurs ? "--ours" : "--theirs";
+        command[2] = "--";
+        for (int i = 0; i < accepted.size(); i++) {
+            command[i + 3] = accepted.get(i);
+        }
+        SwitchResult picked = runGit(directory, failKey, I18nKeys.UI_GIT_SWITCH_TIMEOUT,
+                SWITCH_TIMEOUT_SECONDS, command);
+        SwitchResult result = picked;
+        if (picked.ok()) {
+            String[] add = new String[accepted.size() + 2];
+            add[0] = "add";
+            add[1] = "--";
+            for (int i = 0; i < accepted.size(); i++) {
+                add[i + 2] = accepted.get(i);
+            }
+            result = runGit(directory, failKey, I18nKeys.UI_GIT_SWITCH_TIMEOUT,
+                    SWITCH_TIMEOUT_SECONDS, add);
+        }
+        AppLog.info(LogChannel.GIT, "branch_merge_accept_side side={0} files={1} ok={2} elapsedMs={3}",
+                keepOurs ? "ours" : "theirs", accepted.size(), result.ok(),
+                (System.nanoTime() - started) / 1_000_000);
+        return result;
     }
 
     /**
@@ -1205,6 +1345,10 @@ public final class GitService {
         long started = System.nanoTime();
         SwitchResult result = runGit(directory, I18nKeys.UI_GIT_ABORT_MERGE_FAILED,
                 I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS, "merge", "--abort");
+        if (result.ok()) {
+            // abort 只回到「目标分支合并前」，用户原本所在的分支要由这里切回去。
+            restoreMergeSourceBranch(directory, "");
+        }
         AppLog.info(LogChannel.GIT, "branch_merge_abort ok={0} elapsedMs={1} key={2}",
                 result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey());
         return result;
@@ -1265,6 +1409,9 @@ public final class GitService {
         long started = System.nanoTime();
         SwitchResult result = runGit(directory, I18nKeys.UI_GIT_CONTINUE_MERGE_FAILED,
                 I18nKeys.UI_GIT_SWITCH_TIMEOUT, SYNC_TIMEOUT_SECONDS, "commit", "--no-edit");
+        if (result.ok()) {
+            restoreMergeSourceBranch(directory, "");
+        }
         AppLog.info(LogChannel.GIT, "branch_merge_continue ok={0} elapsedMs={1} key={2}",
                 result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey());
         return result;

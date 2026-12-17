@@ -61,6 +61,39 @@ class GitMergeStateTest {
         assertEquals(List.of("file.txt"), state.conflicts());
     }
 
+    /** 采用 ours：冲突文件内容变成当前分支（main）版本，并已暂存；合并态仍等待 Continue。 */
+    @Test
+    void acceptOursResolvesConflictFile() throws Exception {
+        GitService.SwitchResult result = service.acceptMergeSide(root, List.of("file.txt"), true);
+
+        assertTrue(result.ok(), result.message());
+        assertEquals("main\n", Files.readString(root.resolve("file.txt")));
+        assertTrue(service.readMergeState(root).merging());
+        assertFalse(service.readMergeState(root).blocked());
+    }
+
+    /** 采用 theirs：冲突文件内容变成被合入分支（side）版本，并已暂存。 */
+    @Test
+    void acceptTheirsResolvesConflictFile() throws Exception {
+        GitService.SwitchResult result = service.acceptMergeSide(root, List.of("file.txt"), false);
+
+        assertTrue(result.ok(), result.message());
+        assertEquals("side\n", Files.readString(root.resolve("file.txt")));
+        assertTrue(service.readMergeState(root).merging());
+        assertFalse(service.readMergeState(root).blocked());
+    }
+
+    /** 非冲突文件不会被 Accept 动作顺手暂存。 */
+    @Test
+    void acceptSideRejectsNonConflictPath() throws Exception {
+        Files.writeString(root.resolve("other.txt"), "other\n");
+
+        GitService.SwitchResult result = service.acceptMergeSide(root, List.of("other.txt"), true);
+
+        assertFalse(result.ok());
+        assertTrue(service.readMergeState(root).blocked(), "原冲突仍然存在");
+    }
+
     /** 冲突未清时不许收尾，摘要点明原因。 */
     @Test
     void continueRefusesWhileConflictsRemain() {

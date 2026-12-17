@@ -350,6 +350,8 @@ final class WorkbenchGitActions {
     }
     String targetName = target.name();
     branchSwitchPending = true;
+    host.backgroundTasks().begin(Workbench.TASK_BRANCH_PREVIEW,
+        BackgroundTasks.PRIORITY_BRANCH_SWITCH, I18nKeys.UI_STATUS_TASK_PREVIEWING_MERGE);
     host.workspaceExecutor().execute(() -> {
       GitService.MergePreview preview;
       try {
@@ -361,6 +363,7 @@ final class WorkbenchGitActions {
       }
       GitService.MergePreview result = preview;
       Platform.runLater(() -> {
+        host.backgroundTasks().end(Workbench.TASK_BRANCH_PREVIEW);
         if (!java.util.Objects.equals(root, host.projectRoot())) {
           branchSwitchPending = false;
           return;
@@ -843,13 +846,18 @@ final class WorkbenchGitActions {
    * @param ref 远程分支全名
    */
   private void performRemoteDelete(String ref) {
-    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_DELETING_BRANCH)) {
+    if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_DELETING_REMOTE_BRANCH)) {
       return;
     }
     Path root = host.projectRoot();
     host.workspaceExecutor().execute(() -> {
       var result = host.workspaceService().deleteRemoteBranch(root, ref);
       // push --delete 通常会自己删掉本地跟踪引用，但别的远程 / 陈旧引用还在，prune 兜一次底。
+      if (result.ok()) {
+        // 删除本身完成后通常还要走一次网络 prune，状态栏改显示更新远程引用。
+        Platform.runLater(() -> host.backgroundTasks().begin(Workbench.TASK_BRANCH_SWITCH,
+            BackgroundTasks.PRIORITY_BRANCH_SWITCH, I18nKeys.UI_STATUS_TASK_PRUNING_REMOTES));
+      }
       var pruned = result.ok() ? host.workspaceService().pruneRemotes(root) : null;
       Platform.runLater(() -> {
         endBranchWrite();
@@ -914,9 +922,7 @@ final class WorkbenchGitActions {
       Platform.runLater(() -> {
         endBranchWrite();
         if (result.ok()) {
-          if (controller != null) {
-            controller.branchSwitched(target, dirtyConfirmed);
-          }
+          // 合并成功后服务端会切回发起时的源分支，最终分支与发起前一致，不需要提示切换。
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               I18n.get(I18nKeys.UI_GIT_MERGE_INTO_OK, source, target));
         } else if (I18nKeys.UI_GIT_MERGE_CONFLICT.equals(result.messageKey())) {
@@ -1620,12 +1626,37 @@ final class WorkbenchGitActions {
     performMergeAction(root, MergeAction.CONTINUE, List.of());
   }
 
-  /** 合并态上的三个动作。 */
+  /**
+   * 冲突文件采用某一侧版本（ours＝当前分支，theirs＝被合入的分支）并暂存。
+   *
+   * @param paths 冲突文件；空表示全部剩余冲突
+   * @param ours  true 采用当前分支版本，false 采用合入分支版本
+   */
+  void requestAcceptMergeSide(List<String> paths, boolean ours) {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    WorkspaceSnapshot workspace = host.workspace();
+    List<String> targets = paths == null || paths.isEmpty()
+        ? (workspace == null ? List.of() : workspace.merge().conflicts())
+        : paths;
+    if (targets.isEmpty()) {
+      return;
+    }
+    performMergeAction(root, ours ? MergeAction.ACCEPT_OURS : MergeAction.ACCEPT_THEIRS, targets);
+  }
+
+  /** 合并态上的动作。 */
   private enum MergeAction {
     /** 放弃合并。 */
     ABORT,
     /** 标记冲突文件已解决。 */
     RESOLVE,
+    /** 采用当前分支版本。 */
+    ACCEPT_OURS,
+    /** 采用合入分支版本。 */
+    ACCEPT_THEIRS,
     /** 提交合并结果。 */
     CONTINUE
   }
@@ -1649,16 +1680,37 @@ final class WorkbenchGitActions {
       GitService.SwitchResult result = switch (action) {
         case ABORT -> host.workspaceService().abortMerge(root);
         case RESOLVE -> host.workspaceService().markMergeResolved(root, paths);
+        case ACCEPT_OURS -> host.workspaceService().acceptMergeSide(root, paths, true);
+        case ACCEPT_THEIRS -> host.workspaceService().acceptMergeSide(root, paths, false);
         case CONTINUE -> host.workspaceService().continueMerge(root);
       };
+      // Abort / Continue 成功后服务端会切回发起合并时的源分支；读取实际落点通知会话。
+      String nextBranch = branch;
+      if (result.ok() && (action == MergeAction.ABORT || action == MergeAction.CONTINUE)) {
+        GitStatus status = host.workspaceService().readStatus(root);
+        if (status != null && status.branch() != null && !status.branch().isBlank()) {
+          nextBranch = status.branch();
+        }
+      }
+      final String landed = nextBranch;
       Platform.runLater(() -> {
         host.panel().setBusy(false);
         host.setToolsDisabled(false);
         if (result.ok()) {
+          if (!java.util.Objects.equals(branch, landed)) {
+            SessionController controller = host.sessionController();
+            if (controller != null) {
+              controller.branchSwitched(landed, false);
+            }
+          }
           String text = switch (action) {
-            case ABORT -> I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_OK, branch);
+            case ABORT -> I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_OK,
+                landed.isBlank() ? branch : landed);
             case RESOLVE -> I18n.get(I18nKeys.UI_GIT_RESOLVE_MERGE_OK, paths.size());
-            case CONTINUE -> I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE_OK, branch);
+            case ACCEPT_OURS -> I18n.get(I18nKeys.UI_GIT_ACCEPT_OURS_OK, paths.size());
+            case ACCEPT_THEIRS -> I18n.get(I18nKeys.UI_GIT_ACCEPT_THEIRS_OK, paths.size());
+            case CONTINUE -> I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE_OK,
+                landed.isBlank() ? branch : landed);
           };
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
         } else {

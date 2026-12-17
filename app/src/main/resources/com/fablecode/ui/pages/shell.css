@@ -389,6 +389,13 @@
     -fx-stroke: -fx-fableui-text-placeholder;
 }
 
+/* 分支写操作期间整个工作台会暂时禁用；状态栏的任务文案与转圈不能被 disabled 压暗，
+   否则耗时操作（删除远程分支、合并等）看起来像没有状态。 */
+.fx-workbench-shell:disabled .f-status-text,
+.fx-workbench-shell:disabled .fx-status-task-icon {
+    -fx-opacity: 1;
+}
+
 /* 状态栏左侧后台任务指示：常驻 12px 槽（空闲淡出但占位，文字不左右跳）；进行中升强调色 */
 .fx-status-task-icon {
     -fx-fill: transparent;

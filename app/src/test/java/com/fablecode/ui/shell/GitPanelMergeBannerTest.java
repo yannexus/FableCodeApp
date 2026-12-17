@@ -85,6 +85,38 @@ class GitPanelMergeBannerTest {
         });
     }
 
+    /** 采用冲突两侧版本：选中了冲突文件只报选中的，否则报全部剩余冲突。 */
+    @Test
+    void acceptSideUsesSelectionWhenItHitsConflicts() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(conflicted(List.of("a.txt", "b.txt")));
+            AtomicReference<List<String>> ours = new AtomicReference<>();
+            AtomicReference<List<String>> theirs = new AtomicReference<>();
+            panel.setOnAcceptOurs(ours::set);
+            panel.setOnAcceptTheirs(theirs::set);
+
+            panel.select("b.txt");
+            panel.acceptOursButton().fire();
+            assertEquals(List.of("b.txt"), ours.get());
+
+            panel.select("elsewhere.txt");
+            panel.acceptTheirsButton().fire();
+            assertEquals(List.of("a.txt", "b.txt"), theirs.get());
+        });
+    }
+
+    /** 冲突清空后两个采用版本按钮都禁用。 */
+    @Test
+    void acceptButtonsDisabledWhenNoConflictsRemain() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(conflicted(List.of()));
+            assertTrue(panel.acceptOursButton().isDisable());
+            assertTrue(panel.acceptTheirsButton().isDisable());
+        });
+    }
+
     /** 标记已解决：选中了冲突文件就只报选中的，没选中就报全部剩余冲突。 */
     @Test
     void markResolvedUsesSelectionWhenItHitsConflicts() throws Exception {

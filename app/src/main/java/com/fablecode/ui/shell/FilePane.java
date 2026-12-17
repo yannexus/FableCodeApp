@@ -75,6 +75,27 @@ public final class FilePane extends VBox {
   }
 
   /**
+   * 刷新已打开文件的预览：内容或语言变化时才重建代码行，避免每轮扫描都重置滚动位置。
+   *
+   * @param value 最新预览
+   * @return true 表示正文发生了变化
+   */
+  public boolean updateFile(FilePreview value) {
+    if (value == null) {
+      return false;
+    }
+    FilePreview previous = preview;
+    preview = value;
+    boolean changed = previous == null
+        || !java.util.Objects.equals(previous.language(), value.language())
+        || !java.util.Objects.equals(previous.content(), value.content());
+    if (changed) {
+      code.setContent(value.content());
+    }
+    return changed;
+  }
+
+  /**
    * 设置正文选区的键位（复制 / 取消）；由应用层把用户改过的 {@code key_set.json} 接进来。
    *
    * @param matcher 键位匹配回调

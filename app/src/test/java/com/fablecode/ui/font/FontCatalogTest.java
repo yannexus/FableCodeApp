@@ -66,6 +66,45 @@ class FontCatalogTest {
   }
 
   /**
+   * 控制台等宽字体列表：JetBrains Mono 在首位，列表里全部通过等宽测量，
+   * 比例字体（Windows 上的 Microsoft YaHei 等）被过滤掉且旧配置回落到默认等宽字体。
+   */
+  @Test
+  void monospaceFamiliesExcludeProportionalFonts() throws Exception {
+    fx(() -> {
+      FontCatalog.loadBundled();
+      List<FontCatalog.Family> mono = FontCatalog.monospaceFamilies();
+      assertFalse(mono.isEmpty(), "控制台至少应有内置等宽字体");
+      assertEquals(FontCatalog.BUNDLED_FAMILY, mono.getFirst().name());
+      for (FontCatalog.Family family : mono) {
+        assertTrue(FontCatalog.isMonospace(family.name()),
+            "列表里的字体必须等宽: " + family.name());
+      }
+      for (String proportional : List.of("Microsoft YaHei", "Microsoft YaHei UI",
+          "Arial", "Segoe UI", "Times New Roman", "Calibri")) {
+        if (FontCatalog.hasFamily(proportional)) {
+          assertFalse(FontCatalog.isMonospace(proportional),
+              "比例字体不能作为终端固定格宽字体: " + proportional);
+          assertTrue(mono.stream().noneMatch(f -> f.name().equalsIgnoreCase(proportional)),
+              "比例字体不应出现在控制台字体列表: " + proportional);
+        }
+      }
+      for (String icon : List.of("Wingdings", "Webdings", "Marlett", "MT Extra",
+          "Segoe MDL2 Assets", "Segoe Fluent Icons", "Kingsoft Symbol",
+          "MingLiU-ExtB", "SimSun-ExtB", "SimSun-ExtG", "FFont-Family")) {
+        if (FontCatalog.hasFamily(icon)) {
+          assertFalse(FontCatalog.isMonospace(icon), "图标 / 符号 / 扩展字体不能作为控制台字体: " + icon);
+          assertTrue(mono.stream().noneMatch(f -> f.name().equalsIgnoreCase(icon)),
+              "图标 / 符号 / 扩展字体不应出现在控制台字体列表: " + icon);
+        }
+      }
+      if (FontCatalog.hasFamily("Microsoft YaHei")) {
+        assertEquals("", FontCatalog.resolveMonospaceFamily("Microsoft YaHei"));
+      }
+    });
+  }
+
+  /**
    * 过滤大小写不敏感，并保留来源标记。
    */
   @Test
