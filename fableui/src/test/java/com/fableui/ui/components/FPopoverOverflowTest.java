@@ -3,6 +3,7 @@ package com.fableui.ui.components;
 import com.fableui.ui.testing.FxTestHarness;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ScrollPane;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 浮层高度上限与滚动：
  *
  * <ul>
- *   <li>长列表最多占窗口高度 60%，其余在浮层内部滚动，不再顶出窗口；</li>
+ *   <li>长列表最多铺满锚点可用方向的空间，其余在浮层内部滚动，不再顶出窗口；</li>
  *   <li>首选方向放不下时翻到空间更大的一侧；</li>
  *   <li>靠近右缘时右缘对齐锚点，而不是硬夹到窗口边；</li>
  *   <li>展开时滚到当前勾选行，键盘导航把高亮行滚进视口。</li>
@@ -34,7 +35,7 @@ class FPopoverOverflowTest {
         FxTestHarness.startFx();
     }
 
-    /** 40 个选项：高度被夹到 60% 窗口内，内容可滚动，展开时滚到勾选行。 */
+    /** 40 个选项：高度铺满上方可用空间（不再被 60% 截断），内容可滚动，展开时滚到勾选行。 */
     @Test
     void longListIsCappedAndScrollsToCheckedItem() throws Exception {
         AtomicReference<FPopover> ref = new AtomicReference<>();
@@ -48,11 +49,13 @@ class FPopoverOverflowTest {
             root.applyCss();
             root.layout();
 
-            double cap = 600 * 0.6;
+            double cap = 500 - 4 - 8; // 锚点上方可用空间
             assertTrue(popover.getHeight() <= cap + 0.5,
                 "popover height " + popover.getHeight() + " should stay within " + cap);
             assertTrue(popover.getHeight() > cap - 40,
-                "long content should use most of the allowed height");
+                "long content should use the full available side height");
+            assertTrue(popover.getHeight() > 600 * 0.6,
+                "popover should no longer be artificially capped at 60% of window height");
             assertTrue(popover.getLayoutY() >= 7.5, "popover should keep an edge margin");
             assertTrue(popover.getLayoutY() + popover.getHeight() <= 600 - 7.5,
                 "popover should stay inside the window");
@@ -83,7 +86,10 @@ class FPopoverOverflowTest {
             root.layout();
             assertTrue(tall.getLayoutY() >= trigger.getLayoutY() + trigger.getHeight(),
                 "no room above: popover should flip below the anchor");
-            assertTrue(tall.getHeight() <= 600 * 0.6 + 0.5);
+            double belowCap = 600 - (trigger.getLayoutY() + trigger.getHeight()) - 4 - 8;
+            assertTrue(tall.getHeight() <= belowCap + 0.5,
+                "popover should stay inside the window, got " + tall.getHeight());
+            assertTrue(tall.getLayoutY() + tall.getHeight() <= 600 - 7.5);
             tall.dispose();
 
             FPopover shortList = new FPopover();
@@ -177,6 +183,8 @@ class FPopoverOverflowTest {
             assertTrue(contentHeight <= viewportHeight + 0.5,
                 "short menu should not overflow its viewport: content=" + contentHeight
                     + " viewport=" + viewportHeight);
+            assertTrue(scroll.lookupAll(".scroll-bar").stream().noneMatch(Node::isVisible),
+                "short menu should not show any visible scroll bar");
             popover.dispose();
         });
     }

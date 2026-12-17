@@ -10,6 +10,7 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
@@ -35,13 +36,12 @@ import javafx.stage.Window;
  *
  * <p>
  * <b>模块</b>：最小化 / 最大化按钮隐藏，只留关闭（对话框没有最小化的意义）；默认固定尺寸，
- * 需要拉伸的表单显式 {@link #resizable(boolean)}；正文超出时在窗口内滚动；打开时把宿主（工作台覆盖层）压暗，关闭后恢复。
+ * 需要拉伸的表单显式 {@link #resizable(boolean)}；正文仅在超出窗口上限时滚动；不压暗宿主。
  * </p>
  *
  * <p>
- * <b>owner 与压暗层</b>：{@link #show(StackPane)} 一次拿到两样东西 —— 覆盖层本身就是压暗层，
- * owner 从它所在场景的窗口取。这样调用方不用先查 {@code getScene().getWindow()}，也不用把
- * 「谁负责压暗」散到每个弹窗调用点。
+ * <b>owner</b>：{@link #show(StackPane)} 从宿主所在场景的窗口取 owner，调用方不用先查
+ * {@code getScene().getWindow()}。
  * </p>
  *
  * <pre>{@code
@@ -180,8 +180,8 @@ public final class FxDialog {
   /** 是否已经排了一次「等宿主挂进场景再弹」的回调（防止重复排队）。 */
   private boolean scheduled;
 
-  /** 压暗层（show 之后才有；hide 时恢复）。 */
-  private StackPane dimLayer;
+  /** 是否正在同步窗口高度（避免内容高度变化触发重入）。 */
+  private boolean fittingHeight;
 
   /** 是否允许 Esc 关闭。 */
   private boolean closeOnEscape = true;
@@ -260,6 +260,11 @@ public final class FxDialog {
     scroll.getStyleClass().add("f-dialog-scroll");
     scroll.setFitToWidth(true);
     scroll.setMinHeight(0);
+    content.heightProperty().addListener((obs, oldHeight, newHeight) -> {
+      if (showing && !fittingHeight) {
+        Platform.runLater(this::fitWindowToContent);
+      }
+    });
     VBox.setVgrow(scroll, Priority.ALWAYS);
 
     actions.getStyleClass().add("f-dialog-actions");
@@ -282,7 +287,6 @@ public final class FxDialog {
     // 窗口关闭（含被系统销毁）后把状态复位，避免复用同一实例时误判
     stage.setOnHidden(event -> {
       showing = false;
-      undim();
       if (onClosed != null) {
         onClosed.run();
       }
@@ -538,16 +542,16 @@ public final class FxDialog {
   }
 
   /**
-   * 显示：owner 取宿主所在窗口，宿主同时用作压暗层。
+   * 显示：owner 取宿主所在窗口。对话框不再给宿主加遮罩层。
    *
-   * @param host 铺满工作台内容区的覆盖层（{@code StackPane}）
+   * @param host 工作台内容区覆盖层（{@code StackPane}，仅用于取 owner）
    */
   public void show(StackPane host) {
     if (showing || scheduled) {
       return;
     }
     if (!FxTestMode.isOffscreen() && host != null && host.getScene() == null) {
-      // 预览装配期：工作台还没挂进场景，这时既拿不到 owner，也压不暗任何东西。
+      // 预览装配期：工作台还没挂进场景，这时拿不到 owner。
       // 等一次脉冲再弹，避免退化成「没有 owner 的独立窗口」。
       // 离屏截图模式不排队：那条路径是同步出图的，排到 runLater 里就再也拍不到。
       scheduled = true;
@@ -557,25 +561,24 @@ public final class FxDialog {
       });
       return;
     }
-    show(ownerOf(host), host);
+    showInternal(ownerOf(host));
   }
 
   /**
-   * 显示（已拿到 owner 时用，不压暗）。
+   * 显示（已拿到 owner 时用）。
    *
    * @param owner 宿主窗口
    */
   public void show(Window owner) {
-    show(owner, null);
+    showInternal(owner);
   }
 
   /**
    * 显示。
    *
    * @param owner 宿主窗口（可为 null，此时作为独立窗口显示）
-   * @param dim   压暗层（可为 null）
    */
-  private void show(Window owner, StackPane dim) {
+  private void showInternal(Window owner) {
     if (showing) {
       return;
     }
@@ -592,10 +595,7 @@ public final class FxDialog {
     if (FxTestMode.isOffscreen()) {
       // 离屏验收：不上屏、也不碰窗口尺寸（没 show 过的 EXTENDED 窗口报不出可靠宽高），
       // 直接按内容排一次版，由 FxApp 单独渲染这张窗口图。
-      // 压暗照做：主图要拍出「模态打开时」的真实观感，否则两张图对不上。
       layoutHeadless();
-      dimLayer = dim;
-      dim();
       HEADLESS.add(this);
       return;
     }
@@ -608,6 +608,9 @@ public final class FxDialog {
     Rectangle2D screen = screenOf(owner);
     double contentHeight = shell.prefHeight(size.width);
     double maxContentHeight = screen.getHeight() * MAX_HEIGHT_RATIO - WINDOW_INSET_Y;
+    boolean overflow = contentHeight > maxContentHeight + 0.5;
+    scroll.setVbarPolicy(overflow ? ScrollPane.ScrollBarPolicy.AS_NEEDED
+        : ScrollPane.ScrollBarPolicy.NEVER);
     double height = Math.min(contentHeight, maxContentHeight);
     stage.setWidth(Math.min(size.width + WINDOW_INSET_X,
         screen.getWidth() - SCREEN_PADDING * 2));
@@ -622,9 +625,43 @@ public final class FxDialog {
 
     // 位置必须在 show 之前算好：show 之后再 setX/setY，窗口会先出现在系统默认位置再跳一下
     placeOnOwner();
-    dimLayer = dim;
-    dim();
     stage.show();
+    // 首帧后再按真实排版校正一次，消掉字体/DPI 取整导致的 1px 溢出滚动条。
+    Platform.runLater(this::fitWindowToContent);
+  }
+
+  /**
+   * 正文尺寸变化（例如表单校验提示显示 / 隐藏）后，把固定内容高度同步到窗口，
+   * 只在内容真的超过屏幕上限时才启用纵向滚动条。
+   */
+  private void fitWindowToContent() {
+    if (!showing || !stage.isShowing() || fittingHeight) {
+      return;
+    }
+    fittingHeight = true;
+    try {
+      shell.applyCss();
+      Rectangle2D screen = screenOf(stage.getOwner());
+      double maxContentHeight = screen.getHeight() * MAX_HEIGHT_RATIO - WINDOW_INSET_Y;
+      double contentHeight = shell.prefHeight(size.width);
+      boolean overflow = contentHeight > maxContentHeight + 0.5;
+      scroll.setVbarPolicy(overflow ? ScrollPane.ScrollBarPolicy.AS_NEEDED
+          : ScrollPane.ScrollBarPolicy.NEVER);
+      double targetHeight = Math.min(contentHeight, maxContentHeight) + WINDOW_INSET_Y;
+      if (Math.abs(stage.getHeight() - targetHeight) > 0.5) {
+        double oldHeight = stage.getHeight();
+        stage.setHeight(targetHeight);
+        double delta = targetHeight - oldHeight;
+        double minY = screen.getMinY() + 8;
+        double maxY = screen.getMaxY() - targetHeight - 8;
+        double newY = stage.getY() - delta / 2;
+        stage.setY(Math.max(minY, Math.min(newY, Math.max(minY, maxY))));
+      }
+      shell.applyCss();
+      shell.layout();
+    } finally {
+      fittingHeight = false;
+    }
   }
 
   /**
@@ -634,7 +671,11 @@ public final class FxDialog {
     double width = size.width;
     double maxHeight = Screen.getPrimary().getVisualBounds().getHeight() * MAX_HEIGHT_RATIO;
     shell.applyCss();
-    double height = Math.min(shell.prefHeight(width), maxHeight);
+    double prefHeight = shell.prefHeight(width);
+    boolean overflow = prefHeight > maxHeight + 0.5;
+    scroll.setVbarPolicy(overflow ? ScrollPane.ScrollBarPolicy.AS_NEEDED
+        : ScrollPane.ScrollBarPolicy.NEVER);
+    double height = Math.min(prefHeight, maxHeight);
     shell.resize(width, height);
     shell.applyCss();
     shell.layout();
@@ -666,7 +707,6 @@ public final class FxDialog {
       stage.close();
     }
     if (FxTestMode.isOffscreen() && showing) {
-      undim();
       if (onClosed != null) { onClosed.run(); }
     }
     showing = false;
@@ -759,30 +799,6 @@ public final class FxDialog {
         event.consume();
       }
     });
-  }
-
-  /**
-   * 压暗宿主内容区（标题栏不压：主窗口标题栏仍表示窗口处于活动状态）。
-   */
-  private void dim() {
-    if (dimLayer == null) {
-      return;
-    }
-    dimLayer.getStyleClass().add("f-dialog-dim");
-    dimLayer.setMouseTransparent(true);
-    // 覆盖层本身要参与布局才能铺满；Workbench 里它常驻，这里只切可见性
-    dimLayer.setVisible(true);
-  }
-
-  /**
-   * 恢复宿主亮度。
-   */
-  private void undim() {
-    if (dimLayer == null) {
-      return;
-    }
-    dimLayer.getStyleClass().remove("f-dialog-dim");
-    dimLayer = null;
   }
 
   /**

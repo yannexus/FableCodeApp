@@ -1,10 +1,15 @@
 package com.fableui.ui.dialog;
 
+import com.fableui.ui.core.FxTestMode;
 import com.fableui.ui.testing.FxTestHarness;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.StackPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -56,6 +61,29 @@ class FxDialogTest {
             assertTrue(dialog.window().titleBar().maximizeButton().isVisible());
             dialog.resizable(false);
             assertFalse(dialog.window().titleBar().maximizeButton().isVisible());
+        });
+    }
+
+    /** 弹窗不再给宿主覆盖层加遮罩，且内容未超过窗口上限时不启用纵向滚动条。 */
+    @Test
+    void dialogDoesNotDimHostAndDisablesScrollBarWhenContentFits() throws Exception {
+        FxTestHarness.run(() -> {
+            boolean previous = FxTestMode.isOffscreen();
+            FxTestMode.setOffscreen(true);
+            try {
+                StackPane host = new StackPane();
+                FxDialog dialog = FxDialog.of("Title", "Short message");
+                dialog.show(host);
+                assertFalse(host.getStyleClass().contains("f-dialog-dim"),
+                    "dialog must not add a dim/overlay class to the host");
+                ScrollPane scroll = (ScrollPane) dialog.sceneRoot().lookup(".f-dialog-scroll");
+                assertNotNull(scroll);
+                assertEquals(ScrollPane.ScrollBarPolicy.NEVER, scroll.getVbarPolicy(),
+                    "fitting dialog content should not use a vertical scroll bar");
+                dialog.hide();
+            } finally {
+                FxTestMode.setOffscreen(previous);
+            }
         });
     }
 

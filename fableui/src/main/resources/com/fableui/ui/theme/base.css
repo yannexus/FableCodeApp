@@ -2025,11 +2025,6 @@
     -fx-padding: 16 0 0 0;
 }
 
-/* 模态期间压暗主窗口内容区（标题栏不压：窗口仍是活动状态） */
-.f-dialog-dim {
-    -fx-background-color: -fx-fableui-modal-mask;
-}
-
 /* ---------- FTooltip ---------- */
 
 .f-tooltip {

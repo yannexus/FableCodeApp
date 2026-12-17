@@ -76,9 +76,6 @@ public class FPopover extends StackPane {
   /** 浮层与锚点的间距。 */
   private static final double SHOW_GAP = 4;
 
-  /** 浮层最多占窗口高度的比例：长列表在浮层内部滚动，不再顶出屏幕。 */
-  private static final double MAX_HEIGHT_RATIO = 0.6;
-
   /** 与窗口边缘的最小距离（翻转 / 夹取时预留）。 */
   private static final double EDGE_MARGIN = 8;
 
@@ -807,8 +804,8 @@ public class FPopover extends StackPane {
   /**
    * 按锚点位置与展开方向摆放自己，并夹进承载层范围。
    *
-   * <p>卡片高度先按内容量测，再压到「窗口高度 60%」与当前方向可用空间的较小值；
-   * 超出的列表交给内部滚动层。首选方向放不下时翻到空间更大的一侧。</p>
+   * <p>卡片高度先按内容量测，再压到当前方向可用空间；
+   * 只有内容确实超出窗口空间时才交给内部滚动层，并翻到空间更大的一侧。</p>
    */
   private void place() {
     if (!(getParent() instanceof Pane layer) || activeAnchor == null) {
@@ -834,10 +831,7 @@ public class FPopover extends StackPane {
       above = true;
     }
     double available = above ? aboveSpace : belowSpace;
-    double cap = layerHeight * MAX_HEIGHT_RATIO;
-    if (available > 0) {
-      cap = Math.min(cap, available);
-    }
+    double cap = available > 0 ? available : Math.max(0, layerHeight - 2 * EDGE_MARGIN);
     applySize(width, natural, cap);
 
     double height = getHeight() > 0 ? getHeight() : card.getHeight();
@@ -895,12 +889,15 @@ public class FPopover extends StackPane {
     double innerWidth = contentWidth(width);
     double chrome = chromeHeight(innerWidth);
     boolean overflow = natural > cap + 0.5;
+    // 不溢出时直接禁掉纵向滚动条：避免字体 / DPI 取整导致视口比内容少 1px 就冒出滚动条。
+    bodyScroll.setVbarPolicy(overflow ? ScrollPane.ScrollBarPolicy.AS_NEEDED
+        : ScrollPane.ScrollBarPolicy.NEVER);
     double bodyHeight;
     if (overflow) {
       bodyHeight = Math.max(0, cap - chrome);
     } else {
-      // 短内容显式给 1px 余量：避免布局取整让视口比正文少 1px，从而误判需要滚动条。
-      bodyHeight = Math.max(0, natural - chrome) + 1;
+      // 短内容显式给 1px 余量：避免布局取整让视口比正文少 1px。
+      bodyHeight = Math.max(0, Math.ceil(natural - chrome)) + 1;
     }
     bodyScroll.setMinHeight(bodyHeight);
     bodyScroll.setPrefHeight(bodyHeight);
@@ -1067,7 +1064,7 @@ public class FPopover extends StackPane {
     applyWidth(layer);
     double width = activeWidth > 0 ? activeWidth : Math.max(MIN_WIDTH, card.prefWidth(-1));
     double natural = naturalHeight(width);
-    applySize(width, natural, layer.getHeight() * MAX_HEIGHT_RATIO);
+    applySize(width, natural, Math.max(0, layer.getHeight() - 2 * EDGE_MARGIN));
     Point2D point = layer.screenToLocal(screenX, screenY);
     if (point == null) {
       // 无窗口场景（离屏测试）拿不到屏幕坐标：保持浮层不可见，调用方仍可检查内容。

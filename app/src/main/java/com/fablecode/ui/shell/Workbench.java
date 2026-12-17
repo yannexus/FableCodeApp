@@ -146,11 +146,11 @@ public final class Workbench extends StackPane {
   private final VBox root = new VBox();
 
   /**
-   * 模态子窗口的压暗层（不承载弹窗本体：弹窗是独立的 owned 窗口）。
+   * 弹窗宿主定位层（不承载弹窗本体：弹窗是独立的 owned 窗口）。
    *
    * <p>
-   * 只有 {@code FxDialog} 打开期间才被加上 {@code .f-dialog-dim}（半透明暗色），
-   * 关闭即摘掉。平时完全透明、也不参与命中（{@code mouseTransparent}）。
+   * 只用于给 {@code FxDialog} 提供 owner 窗口与场景定位；不加遮罩、不压暗，
+   * 平时完全透明、也不参与命中（{@code mouseTransparent}）。
    * </p>
    */
   private final StackPane overlay = new StackPane();
