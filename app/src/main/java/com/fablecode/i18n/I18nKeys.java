@@ -262,6 +262,13 @@ public final class I18nKeys {
     public static final String UI_STATUS_TASK_CREATING_BRANCH = "ui.status.task.creating_branch";
     /** 状态栏后台任务：正在删除分支。 */
     public static final String UI_STATUS_TASK_DELETING_BRANCH = "ui.status.task.deleting_branch";
+    /** 后台任务：删除远程分支。 */
+    public static final String UI_STATUS_TASK_DELETING_REMOTE_BRANCH =
+        "ui.status.task.deleting_remote_branch";
+    /** 后台任务：更新远程跟踪引用（删除远程分支后的 prune）。 */
+    public static final String UI_STATUS_TASK_PRUNING_REMOTES = "ui.status.task.pruning_remotes";
+    /** 后台任务：合并前预演（merge-tree）。 */
+    public static final String UI_STATUS_TASK_PREVIEWING_MERGE = "ui.status.task.previewing_merge";
     /** 状态栏后台任务：正在重命名分支。 */
     public static final String UI_STATUS_TASK_RENAMING_BRANCH = "ui.status.task.renaming_branch";
     /** 状态栏后台任务：正在合并分支。 */
@@ -1272,6 +1279,8 @@ public final class I18nKeys {
     public static final String UI_FILE_BINARY = "ui.file.binary";
     /** 文件页签：内容截断说明。 */
     public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
+    /** 文件页签：磁盘上文件已删除 / 不可读。 */
+    public static final String UI_FILE_MISSING = "ui.file.missing";
 
     // ---- 会话头部 ----
     /** 会话详情浮层标题。 */
@@ -1463,6 +1472,8 @@ public final class I18nKeys {
     public static final String UI_GIT_MERGE_INVALID = "ui.git.merge_into.invalid";
     /** 合并进分支：切过去失败。 */
     public static final String UI_GIT_MERGE_SWITCH_FAILED = "ui.git.merge_into.switch_failed";
+    /** 合并进分支：执行失败（非冲突）。 */
+    public static final String UI_GIT_MERGE_FAILED = "ui.git.merge_into.failed";
     /** 合并进分支：冲突（{0}＝目标分支）。 */
     public static final String UI_GIT_MERGE_CONFLICT = "ui.git.merge_into.conflict";
     /** 合并预演有冲突：标题。 */
@@ -1499,6 +1510,18 @@ public final class I18nKeys {
     public static final String UI_GIT_RESOLVE_MERGE_FAILED = "ui.git.resolve_merge.failed";
     /** 合并态：标记已解决完成（{0}＝文件数）。 */
     public static final String UI_GIT_RESOLVE_MERGE_OK = "ui.git.resolve_merge.ok";
+    /** 合并态：采用当前分支版本（ours）。 */
+    public static final String UI_GIT_ACCEPT_OURS = "ui.git.accept_ours";
+    /** 合并态：采用当前分支版本失败。 */
+    public static final String UI_GIT_ACCEPT_OURS_FAILED = "ui.git.accept_ours.failed";
+    /** 合并态：采用当前分支版本完成（{0}＝文件数）。 */
+    public static final String UI_GIT_ACCEPT_OURS_OK = "ui.git.accept_ours.ok";
+    /** 合并态：采用合入分支版本（theirs）。 */
+    public static final String UI_GIT_ACCEPT_THEIRS = "ui.git.accept_theirs";
+    /** 合并态：采用合入分支版本失败。 */
+    public static final String UI_GIT_ACCEPT_THEIRS_FAILED = "ui.git.accept_theirs.failed";
+    /** 合并态：采用合入分支版本完成（{0}＝文件数）。 */
+    public static final String UI_GIT_ACCEPT_THEIRS_OK = "ui.git.accept_theirs.ok";
     /** 合并态：继续合并按钮。 */
     public static final String UI_GIT_CONTINUE_MERGE = "ui.git.continue_merge";
     /** 合并态：继续合并失败。 */

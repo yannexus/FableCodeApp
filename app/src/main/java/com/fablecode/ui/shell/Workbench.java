@@ -128,6 +128,9 @@ public final class Workbench extends StackPane {
   /** 后台任务 id：分支切换。 */
   static final String TASK_BRANCH_SWITCH = "branch-switch";
 
+  /** 后台任务：合并前预演（merge-tree 只读检查）。 */
+  static final String TASK_BRANCH_PREVIEW = "branch-preview";
+
   /** 预览场景的示例项目名（与原型 .btn-project 的 pname 一致，仅开发期 fixture 使用）。 */
   private static final String PREVIEW_PROJECT_NAME = "fablecode";
 
@@ -476,6 +479,10 @@ public final class Workbench extends StackPane {
 
   /** 当前打开的文件页签路径（按页签顺序）。 */
   private final List<String> openFilePaths = new ArrayList<>();
+
+  /** 已打开文件页签的外部变更重读是否在跑；在跑时再收到刷新请求合并成补刷一次。 */
+  private boolean fileReloadRunning;
+  private boolean fileReloadPending;
 
   /** 树状态写盘节流：连续展开 / 选中只写最后一次。 */
   private final javafx.animation.PauseTransition treeStateSaveDelay =
@@ -1701,11 +1708,12 @@ public final class Workbench extends StackPane {
    *
    * @param path 相对路径
    */
-  private void openFileTab(String path) {
+  void openFileTab(String path) {
     sinkDrawerIfMaximized();
     String id = "file:" + path;
     if (tabBar.item(id) != null) {
       tabBar.select(id);
+      refreshOpenFileTabs();
       return;
     }
     if (!preview.isBlank()) {
@@ -1730,6 +1738,89 @@ public final class Workbench extends StackPane {
         }
       });
     });
+  }
+
+  /**
+   * 后台重读所有已打开的文件页签：外部编辑、Agent 写文件、切换分支后让内容跟上磁盘。
+   *
+   * <p>只在 FX 线程调用；磁盘读取放到 {@code fileReadExecutor}，结果回到 FX 线程后按路径
+   * 找回仍然存在的页签，通过 {@link FilePane#updateFile} 更新（内容没变不重建正文）。
+   * 同一时刻只跑一轮，扫描期间触发的刷新合并成一次补刷。</p>
+   */
+  private void refreshOpenFileTabs() {
+    if (closed || !preview.isBlank() || projectRoot == null) {
+      return;
+    }
+    List<String> paths = new ArrayList<>();
+    for (String id : panes.keySet()) {
+      if (id.startsWith("file:")) {
+        paths.add(id.substring("file:".length()));
+      }
+    }
+    if (paths.isEmpty()) {
+      return;
+    }
+    if (fileReloadRunning) {
+      fileReloadPending = true;
+      return;
+    }
+    fileReloadRunning = true;
+    fileReloadPending = false;
+    Path root = projectRoot;
+    Map<String, Boolean> modified = new HashMap<>();
+    for (String path : paths) {
+      String key = path.replace('\\', '/');
+      modified.put(path, !gitMarks.getOrDefault(key, "").isBlank());
+    }
+    fileReadExecutor.execute(() -> {
+      Map<String, Optional<FileContent>> contents = new LinkedHashMap<>();
+      for (String path : paths) {
+        contents.put(path, workspaceService.readFile(root, path,
+            modified.getOrDefault(path, false)));
+      }
+      Platform.runLater(() -> {
+        fileReloadRunning = false;
+        try {
+          if (!closed && root.equals(projectRoot)) {
+            for (Map.Entry<String, Optional<FileContent>> entry : contents.entrySet()) {
+              applyReloadedFile(root, entry.getKey(), entry.getValue());
+            }
+          }
+        } finally {
+          if (fileReloadPending) {
+            fileReloadPending = false;
+            refreshOpenFileTabs();
+          }
+        }
+      });
+    });
+  }
+
+  /**
+   * 把一次重读结果写回对应文件页签。
+   *
+   * @param root    读取时的工作区根（用于丢弃切工作区后的旧结果）
+   * @param path    相对路径
+   * @param content 最新内容；文件已删除 / 不可读时为空
+   */
+  private void applyReloadedFile(Path root, String path, Optional<FileContent> content) {
+    if (!root.equals(projectRoot)) {
+      return;
+    }
+    Node node = panes.get("file:" + path);
+    if (!(node instanceof FilePane pane)) {
+      return;
+    }
+    if (content.isPresent()) {
+      pane.updateFile(toPreview(content.get()));
+      return;
+    }
+    WorkbenchModel.FilePreview previous = pane.preview();
+    String missing = I18n.get(I18nKeys.UI_FILE_MISSING);
+    if (previous == null || !missing.equals(previous.content())) {
+      pane.updateFile(new WorkbenchModel.FilePreview(path,
+          previous == null ? "Text" : previous.language(), missing, false));
+    }
   }
 
   /**
@@ -2265,6 +2356,8 @@ public final class Workbench extends StackPane {
     // 合并态横幅：放弃合并 / 标记冲突已解决 / 收尾提交。
     gitPanel.setOnAbortMerge(gitActions::requestAbortMerge);
     gitPanel.setOnMarkResolved(gitActions::requestMarkMergeResolved);
+    gitPanel.setOnAcceptOurs(paths -> gitActions.requestAcceptMergeSide(paths, true));
+    gitPanel.setOnAcceptTheirs(paths -> gitActions.requestAcceptMergeSide(paths, false));
     gitPanel.setOnContinueMerge(gitActions::requestContinueMerge);
     // 非仓库目录：从空状态卡片直接初始化一个仓库。
     gitPanel.setOnInitRepository(gitActions::requestInitRepository);
@@ -4037,6 +4130,16 @@ public final class Workbench extends StackPane {
     return state;
   }
 
+  /** 主动触发一次工作区刷新（回归测试用）。 */
+  void refreshWorkspaceForTest() {
+    refreshWorkspace();
+  }
+
+  /** 指定路径已打开的文件页签（回归测试用）。 */
+  FilePane openFilePaneForTest(String path) {
+    return panes.get("file:" + path) instanceof FilePane file ? file : null;
+  }
+
   /** 当前后台运行的会话数量（包内可见，供关闭页签保留运行态回归测试）。 */
   int backgroundSessionCountForTest() {
     return backgroundSessions.size();
@@ -4359,6 +4462,8 @@ public final class Workbench extends StackPane {
     if (closed || !preview.isBlank() || projectRoot == null
         || gitActions.branchSwitching()) return;
     if (!manual && !SettingsRuntime.current().git().enabled()) return;
+    // 外部编辑、Agent 写入或切分支后，已打开的文件页签内容也要跟上磁盘最新状态。
+    refreshOpenFileTabs();
     // 提交图独立于工作区扫描门禁：切分支、合并等操作后即使上一次目录扫描还没结束，
     // 也必须立刻按最新引用重读，否则图上的分支 / 合并结果会停在旧状态。
     reloadGraph(manual);

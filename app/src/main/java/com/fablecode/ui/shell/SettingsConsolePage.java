@@ -62,7 +62,9 @@ final class SettingsConsolePage extends VBox {
 
     allFamilies = new ArrayList<>();
     allFamilies.add(DEFAULT_FAMILY);
-    allFamilies.addAll(FontCatalog.families());
+    // 终端按固定格宽渲染，比例字体（微软雅黑 / Arial / Segoe UI 等）会出现字距夸张错位，
+    // 下拉只提供实际测量为等宽的字体族。
+    allFamilies.addAll(FontCatalog.monospaceFamilies());
 
     VBox text = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_CONSOLE_SECTION_FONT));
     font = new FSelect<FontCatalog.Family>()
@@ -233,9 +235,9 @@ final class SettingsConsolePage extends VBox {
     footer.setSaveEnabled(false);
   }
 
-  /** 按族名找回列表项；缺失或空串回落到系统默认。 */
+  /** 按族名找回列表项；缺失、已卸载或非等宽字体（旧配置里的比例字体）回落到系统默认。 */
   private FontCatalog.Family findFamily(String name) {
-    String resolved = FontCatalog.resolveFamily(name);
+    String resolved = FontCatalog.resolveMonospaceFamily(name);
     for (FontCatalog.Family family : allFamilies) {
       if (family.name().equalsIgnoreCase(resolved)) {
         return family;

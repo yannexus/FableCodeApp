@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 /**
  * 会话字体目录：启动时注册内置字体，并把内置 / 系统字体合成一份可选列表。
@@ -42,6 +43,19 @@ public final class FontCatalog {
 
   /** 缓存的可选字体。 */
   private static volatile List<Family> cached;
+
+  /** 缓存的等宽可选字体（控制台下拉用）。 */
+  private static volatile List<Family> monospaceCached;
+
+  /** 判定等宽用的采样字符串：宽度必须与 M 一致，否则在固定格宽终端里会忽宽忽窄。 */
+  private static final List<String> MONOSPACE_SAMPLES = List.of(
+      "MMMMMMMMMM", "iiiiiiiiii", "WWWWWWWWWW", "0000000000",
+      "..........", "||||||||||", "aaaaaaaaaa");
+
+  /** 图标 / 符号字体虽然等宽，但 ASCII 码位是图标而不是字母，不能作为控制台字体。 */
+  private static final List<String> ICON_FONT_MARKERS = List.of(
+      "symbol", "icon", "asset", "wingding", "webding", "marlett", "mt extra",
+      "dingbat", "emoji", "fluent", "mdl2", "extb", "extg", "hkscs", "ffont");
 
   /** 内置字体是否已经尝试注册。 */
   private static boolean loaded;
@@ -78,6 +92,7 @@ public final class FontCatalog {
       }
     }
     cached = null;
+    monospaceCached = null;
   }
 
   /**
@@ -143,6 +158,94 @@ public final class FontCatalog {
       }
     }
     return false;
+  }
+
+  /**
+   * 适合控制台 / 终端的等宽字体列表，内置字体排在系统字体前面。
+   *
+   * <p>终端画布按固定格宽铺字，比例字体（如 Microsoft YaHei、Arial、Segoe UI 等）的
+   * 拉丁字母宽度不一致，会被渲染成字距夸张、格线错位的效果，因此设置页只能从等宽族里选。
+   * 判定用 JavaFX 实际文本 advance 比较 M / i / W / 数字 / 标点，避免仅靠字体名字猜测。</p>
+   *
+   * @return 不可变列表
+   */
+  public static List<Family> monospaceFamilies() {
+    loadBundled();
+    List<Family> value = monospaceCached;
+    if (value != null) {
+      return value;
+    }
+    List<Family> mono = new ArrayList<>();
+    for (Family family : families()) {
+      if (isMonospace(family.name())) {
+        mono.add(family);
+      }
+    }
+    monospaceCached = List.copyOf(mono);
+    return monospaceCached;
+  }
+
+  /**
+   * 指定字体族是否是等宽字体。
+   *
+   * <p>只接受 JavaFX 当前可解析的族；测量宽度在 16px 字号下比较，比例字体的窄字符
+   * （i / .）与宽字符（M / W）差距远大于容差。</p>
+   *
+   * @param family 族名
+   * @return true 表示可作为终端等宽字体
+   */
+  public static boolean isMonospace(String family) {
+    if (family == null || family.isBlank()) {
+      return false;
+    }
+    String lower = family.toLowerCase(Locale.ROOT);
+    for (String marker : ICON_FONT_MARKERS) {
+      if (lower.contains(marker)) {
+        return false;
+      }
+    }
+    try {
+      Font font = Font.font(family, 16);
+      if (font == null || !font.getFamily().equalsIgnoreCase(family)) {
+        return false;
+      }
+      Text probe = new Text();
+      probe.setFont(font);
+      double baseWidth = -1;
+      for (String sample : MONOSPACE_SAMPLES) {
+        probe.setText(sample);
+        double width = probe.getLayoutBounds().getWidth();
+        if (width <= 0.5) {
+          return false;
+        }
+        if (baseWidth < 0) {
+          baseWidth = width;
+        } else if (Math.abs(width - baseWidth) > Math.max(0.75, baseWidth * 0.02)) {
+          return false;
+        }
+      }
+      return true;
+    } catch (RuntimeException measurementFailed) {
+      return false;
+    }
+  }
+
+  /**
+   * 校验控制台字体设置：只接受等宽族，比例字体 / 不存在时返回空串（回到默认等宽栈）。
+   *
+   * @param family 配置里的族名
+   * @return 规范化后的等宽族名，或空串
+   */
+  public static String resolveMonospaceFamily(String family) {
+    if (family == null || family.isBlank()) {
+      return "";
+    }
+    for (Family candidate : monospaceFamilies()) {
+      if (candidate.name().equalsIgnoreCase(family.trim())) {
+        return candidate.name();
+      }
+    }
+    return "";
   }
 
   /**

@@ -77,6 +77,25 @@ class FilePaneTest {
         task.get(30, TimeUnit.SECONDS);
     }
 
+    /** 外部重读：内容变化才替换正文，元数据变化不重建/不重置滚动。 */
+    @Test
+    void updateFileReplacesContentOnlyWhenChanged() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("first\nsecond");
+            assertFalse(pane.updateFile(new WorkbenchModel.FilePreview("big.txt", "Text",
+                "first\nsecond", true)), "同内容只更新元数据，不应触发正文重建");
+            assertTrue(pane.preview().modified());
+            assertTrue(pane.updateFile(new WorkbenchModel.FilePreview("big.txt", "Text",
+                "first\nchanged", false)), "内容变化应重建正文");
+            assertEquals("first\nchanged", pane.preview().content());
+            assertFalse(pane.updateFile(new WorkbenchModel.FilePreview("big.txt", "Text",
+                "first\nchanged", true)), "第二次同内容不再重建");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
     /** 小文件照常逐行渲染，行号与内容一一对应。 */
     @Test
     void rendersSmallFileFully() throws Exception {

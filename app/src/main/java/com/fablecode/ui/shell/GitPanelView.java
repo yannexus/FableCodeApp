@@ -103,6 +103,14 @@ public final class GitPanelView extends VBox {
   private final com.fableui.ui.components.FButton resolveMergeButton =
       com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_RESOLVE_MERGE));
 
+  /** 合并冲突：采用当前分支版本（ours）。 */
+  private final com.fableui.ui.components.FButton acceptOursButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_ACCEPT_OURS));
+
+  /** 合并冲突：采用合入分支版本（theirs）。 */
+  private final com.fableui.ui.components.FButton acceptTheirsButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_ACCEPT_THEIRS));
+
   /** 收尾合并（提交合并结果）。 */
   private final com.fableui.ui.components.FButton continueMergeButton =
       com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE));
@@ -119,6 +127,14 @@ public final class GitPanelView extends VBox {
 
   /** 标记已解决回调；参数是要暂存的文件。 */
   private Consumer<List<String>> onMarkResolved = paths -> {
+  };
+
+  /** 合并冲突采用当前分支版本回调。 */
+  private Consumer<List<String>> onAcceptOurs = paths -> {
+  };
+
+  /** 合并冲突采用合入分支版本回调。 */
+  private Consumer<List<String>> onAcceptTheirs = paths -> {
   };
 
   /** 收尾合并回调。 */
@@ -206,24 +222,20 @@ public final class GitPanelView extends VBox {
     mergeHint.setWrapText(true);
     mergeHint.setText(I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_NOTE));
 
-    resolveMergeButton.setOnAction(event -> {
-      // 选中了冲突文件就只处理选中的那几行，否则一次处理全部剩余冲突。
-      List<String> selectedConflicts = new ArrayList<>();
-      for (String path : selection()) {
-        if (conflictPaths.contains(path)) {
-          selectedConflicts.add(path);
-        }
-      }
-      onMarkResolved.accept(selectedConflicts.isEmpty() ? conflictPaths : selectedConflicts);
-    });
+    resolveMergeButton.setOnAction(event -> onMarkResolved.accept(conflictTargets()));
+    acceptOursButton.setOnAction(event -> onAcceptOurs.accept(conflictTargets()));
+    acceptTheirsButton.setOnAction(event -> onAcceptTheirs.accept(conflictTargets()));
     abortMergeButton.setOnAction(event -> onAbortMerge.run());
     continueMergeButton.setOnAction(event -> onContinueMerge.run());
-    // 横幅在窄面板里也要能放下：三个按钮同一行，靠左，不拉伸。
-    FFlex actions = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    // 横幅按钮较多：用可换行的 FlowPane，窄面板里自动排成两行，不横向溢出。
+    javafx.scene.layout.FlowPane actions = new javafx.scene.layout.FlowPane(6, 6);
+    actions.setAlignment(Pos.CENTER_LEFT);
     actions.getStyleClass().add("fx-git-merge-actions");
-    actions.add(abortMergeButton, resolveMergeButton, continueMergeButton);
+    actions.getChildren().addAll(acceptOursButton, acceptTheirsButton,
+        resolveMergeButton, continueMergeButton, abortMergeButton);
     for (com.fableui.ui.components.FButton button
-        : List.of(abortMergeButton, resolveMergeButton, continueMergeButton)) {
+        : List.of(acceptOursButton, acceptTheirsButton, resolveMergeButton,
+            continueMergeButton, abortMergeButton)) {
       button.setMinWidth(Region.USE_PREF_SIZE);
       FFlex.setShrink(button, 0);
     }
@@ -258,7 +270,24 @@ public final class GitPanelView extends VBox {
     mergeHint.setVisible(blocked);
     mergeHint.setManaged(blocked);
     resolveMergeButton.setDisable(!blocked);
+    acceptOursButton.setDisable(!blocked);
+    acceptTheirsButton.setDisable(!blocked);
     continueMergeButton.setDisable(blocked);
+  }
+
+  /**
+   * 横幅动作的目标冲突文件：选中了冲突文件就只处理选中的，否则一次处理全部剩余冲突。
+   *
+   * @return 冲突文件列表
+   */
+  private List<String> conflictTargets() {
+    List<String> selectedConflicts = new ArrayList<>();
+    for (String path : selection()) {
+      if (conflictPaths.contains(path)) {
+        selectedConflicts.add(path);
+      }
+    }
+    return selectedConflicts.isEmpty() ? conflictPaths : selectedConflicts;
   }
 
   /**
@@ -792,6 +821,19 @@ public final class GitPanelView extends VBox {
         tracked.add(path);
       }
     }
+    List<String> conflicts = new ArrayList<>();
+    for (String path : selected) {
+      if (conflictPaths.contains(path)) {
+        conflicts.add(path);
+      }
+    }
+    if (!conflicts.isEmpty()) {
+      fileMenu.addSeparator();
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_ACCEPT_OURS), null,
+          () -> onAcceptOurs.accept(conflicts));
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_ACCEPT_THEIRS), null,
+          () -> onAcceptTheirs.accept(conflicts));
+    }
     if (!tracked.isEmpty() || !untracked.isEmpty()) {
       fileMenu.addSeparator();
     }
@@ -924,6 +966,26 @@ public final class GitPanelView extends VBox {
   }
 
   /**
+   * 注册「采用当前分支版本（ours）」回调。
+   *
+   * @param handler 回调；参数为冲突文件
+   */
+  public void setOnAcceptOurs(Consumer<List<String>> handler) {
+    onAcceptOurs = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「采用合入分支版本（theirs）」回调。
+   *
+   * @param handler 回调；参数为冲突文件
+   */
+  public void setOnAcceptTheirs(Consumer<List<String>> handler) {
+    onAcceptTheirs = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
    * 注册「继续合并」回调（横幅按钮）。
    *
    * @param handler 回调
@@ -949,6 +1011,16 @@ public final class GitPanelView extends VBox {
    */
   com.fableui.ui.components.FButton resolveMergeButton() {
     return resolveMergeButton;
+  }
+
+  /** 横幅上的「采用当前分支版本」按钮（回归测试用）。 */
+  com.fableui.ui.components.FButton acceptOursButton() {
+    return acceptOursButton;
+  }
+
+  /** 横幅上的「采用合入分支版本」按钮（回归测试用）。 */
+  com.fableui.ui.components.FButton acceptTheirsButton() {
+    return acceptTheirsButton;
   }
 
   /**

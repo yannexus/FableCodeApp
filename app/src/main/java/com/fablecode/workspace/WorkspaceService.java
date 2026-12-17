@@ -299,6 +299,18 @@ public final class WorkspaceService {
     }
 
     /**
+     * 冲突文件采用某一侧版本（ours / theirs）并暂存。
+     *
+     * @param root     项目根目录
+     * @param paths    冲突文件
+     * @param keepOurs true 取当前分支，false 取合入分支
+     * @return 结果
+     */
+    public GitService.SwitchResult acceptMergeSide(Path root, List<String> paths, boolean keepOurs) {
+        return gitService.acceptMergeSide(root, paths, keepOurs);
+    }
+
+    /**
      * 收尾合并（{@code git commit --no-edit}）。
      *
      * @param root 项目根目录

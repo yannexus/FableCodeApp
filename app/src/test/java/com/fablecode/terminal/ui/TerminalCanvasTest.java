@@ -1,6 +1,7 @@
 package com.fablecode.terminal.ui;
 
 import com.fablecode.settings.AppSettings;
+import com.fablecode.ui.font.FontCatalog;
 import com.fablecode.terminal.pty.PtySession;
 import com.fablecode.terminal.vt.TerminalColor;
 import com.fablecode.terminal.vt.VtTerminal;
@@ -86,6 +87,24 @@ class TerminalCanvasTest {
                               String character, String text, KeyCode code,
                               boolean shift, boolean ctrl, boolean alt) {
     Event.fireEvent(canvas, new KeyEvent(type, character, text, code, shift, ctrl, alt, false));
+  }
+
+  /** 旧配置里保存的比例字体（如微软雅黑）不能继续按固定格宽绘制，自动回退默认等宽字体。 */
+  @Test
+  void proportionalFontFallsBackToMonospace() throws Exception {
+    AtomicReference<TerminalCanvas> canvasRef = new AtomicReference<>();
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(80, 24);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("Microsoft YaHei", 13);
+      canvasRef.set(canvas);
+    });
+    TerminalCanvas canvas = canvasRef.get();
+    String actual = fxGet(canvas::fontFamily);
+    assertNotEquals("Microsoft YaHei", actual, "微软雅黑不能作为终端固定格宽字体");
+    assertTrue(FontCatalog.isMonospace(actual), "回退后必须是等宽字体：" + actual);
+    double cellWidth = fxGet(canvas::cellWidth);
+    assertTrue(cellWidth > 4 && cellWidth < 16, "13px 等宽字体格宽不应夸张：" + cellWidth);
   }
 
   @Test

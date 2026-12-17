@@ -176,10 +176,11 @@ public final class TerminalCanvas extends Region {
     return cellHeight;
   }
 
-  /** 设置字体族与字号；空族名回退默认等宽字体。 */
+  /** 设置字体族与字号；空族名或非等宽字族回退默认等宽字体。 */
   public void setFont(String family, double size) {
-    String resolvedFamily = family == null || family.isBlank()
-        ? resolveDefaultFamily() : family.trim();
+    String requested = family == null || family.isBlank()
+        ? "" : FontCatalog.resolveMonospaceFamily(family);
+    String resolvedFamily = requested.isBlank() ? resolveDefaultFamily() : requested;
     double resolvedSize = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, size));
     if (resolvedFamily.equals(fontFamily) && Math.abs(resolvedSize - fontSize) < 1e-6) {
       return;

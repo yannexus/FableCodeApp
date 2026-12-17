@@ -973,6 +973,14 @@ final class WorkbenchConsoleView implements ConsoleSession {
     StringBuilder css = new StringBuilder();
     String family = appearance.fontFamily();
     if (family != null && !family.isBlank()) {
+      String monospace = com.fablecode.ui.font.FontCatalog.resolveMonospaceFamily(family);
+      if (!monospace.isBlank()) {
+        family = monospace;
+      } else {
+        family = "";
+      }
+    }
+    if (family != null && !family.isBlank()) {
       css.append("-fx-font-family: \"")
           .append(family.replace("\\", "\\\\").replace("\"", "\\\""))
           .append("\", monospace; ");
