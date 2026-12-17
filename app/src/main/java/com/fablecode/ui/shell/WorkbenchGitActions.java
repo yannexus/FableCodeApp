@@ -424,7 +424,7 @@ final class WorkbenchGitActions {
     dialog.addContent(compare);
     if (conflicts) {
       dialog.addContent(dangerFileList(preview.conflicts()));
-      Label note = new Label(I18n.get(I18nKeys.UI_GIT_MERGE_CONFLICT_NOTE, target,
+      Label note = new Label(I18n.get(I18nKeys.UI_GIT_MERGE_CONFLICT_NOTE, source, target,
           preview.conflicts().size()));
       note.getStyleClass().addAll("fx-branch-note", "fx-branch-note-danger");
       note.setWrapText(true);
@@ -905,7 +905,7 @@ final class WorkbenchGitActions {
   }
 
   /**
-   * 后台把源分支合并进目标分支；冲突时分支已经切过去了，仍按切换成功处理界面状态。
+   * 后台把源分支合并进目标分支；全程停在源分支，冲突也原地解决，不切换当前分支。
    *
    * @param source         源分支（合并前的当前分支）
    * @param target         目标分支
@@ -915,23 +915,16 @@ final class WorkbenchGitActions {
     if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_MERGING_BRANCH)) {
       return;
     }
-    SessionController controller = host.sessionController();
     Path root = host.projectRoot();
     host.workspaceExecutor().execute(() -> {
       var result = host.workspaceService().mergeInto(root, source, target, dirtyConfirmed);
       Platform.runLater(() -> {
         endBranchWrite();
         if (result.ok()) {
-          // 合并成功后服务端会切回发起时的源分支，最终分支与发起前一致，不需要提示切换。
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               I18n.get(I18nKeys.UI_GIT_MERGE_INTO_OK, source, target));
-        } else if (I18nKeys.UI_GIT_MERGE_CONFLICT.equals(result.messageKey())) {
-          // 冲突发生在目标分支上：工作区已经切过去，界面必须按新分支刷新并说明冲突还在。
-          if (controller != null) {
-            controller.branchSwitched(target, dirtyConfirmed);
-          }
-          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         } else {
+          // 冲突也在源分支上原地处理，没有切换分支，不需要通知会话分支变化。
           branchNotice(FNotice.Level.ERROR, branchErrorText(result));
         }
         host.refreshWorkspace();
@@ -1684,7 +1677,7 @@ final class WorkbenchGitActions {
         case ACCEPT_THEIRS -> host.workspaceService().acceptMergeSide(root, paths, false);
         case CONTINUE -> host.workspaceService().continueMerge(root);
       };
-      // Abort / Continue 成功后服务端会切回发起合并时的源分支；读取实际落点通知会话。
+      // Abort / Continue 成功后读取实际落点通知会话（新版合并全程不切分支，落点不变就不通知）。
       String nextBranch = branch;
       if (result.ok() && (action == MergeAction.ABORT || action == MergeAction.CONTINUE)) {
         GitStatus status = host.workspaceService().readStatus(root);

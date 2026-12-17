@@ -246,7 +246,7 @@ class GitBranchOpsTest {
         assertEquals("main", service.readStatus(root).branch());
     }
 
-    /** 把当前分支合并进另一条：切到目标分支，内容与 HEAD 都跟着变。 */
+    /** 把当前分支合并进另一条：全程留在源分支，目标分支生成双亲合并提交。 */
     @Test
     void mergesCurrentBranchIntoTarget() throws Exception {
         git("switch", "topic");
@@ -256,15 +256,48 @@ class GitBranchOpsTest {
 
         var result = service.mergeInto(root, "topic", "main", false);
         assertTrue(result.ok(), result.message());
-        assertEquals("topic", service.readStatus(root).branch(), "合并成功后应回到发起合并的源分支");
+        assertEquals("topic", service.readStatus(root).branch(), "合并后仍留在发起合并的源分支");
+        assertTrue(service.readStatus(root).clean());
         assertEquals("second\n", Files.readString(root.resolve("second.txt")));
         assertEquals("topic\n", Files.readString(root.resolve("topic.txt")));
         String head = git("rev-list", "--parents", "-n", "1", "main");
         assertEquals(3, head.split("\\s+").length,
             "可快进的合并也要用 --no-ff 生成双亲合并提交，提交图才能显示合并：" + head);
+        assertEquals("second", git("show", "main:second.txt"));
+        assertEquals("topic", git("show", "main:topic.txt"));
     }
 
-    /** 冲突后采用合入分支版本并 Continue：生成合并提交，并切回发起合并的源分支。 */
+    /** 两条分支分叉但无冲突：目标分支拿到合并结果，源分支工作区保持原样且全程不切分支。 */
+    @Test
+    void mergesDivergedBranchesWithoutLeavingSource() throws Exception {
+        git("switch", "topic");
+        Files.writeString(root.resolve("topic-only.txt"), "topic only\n");
+        git("add", "topic-only.txt");
+        git("commit", "-m", "topic only");
+        git("switch", "main");
+        Files.writeString(root.resolve("main-only.txt"), "main only\n");
+        git("add", "main-only.txt");
+        git("commit", "-m", "main only");
+        git("switch", "topic");
+        String mainBefore = git("rev-parse", "main");
+        String topicBefore = git("rev-parse", "topic");
+
+        var result = service.mergeInto(root, "topic", "main", true);
+        assertTrue(result.ok(), result.message());
+        assertEquals("topic", service.readStatus(root).branch(), "合并后仍留在源分支");
+        assertTrue(service.readStatus(root).clean());
+        assertFalse(Files.exists(root.resolve("main-only.txt")), "源分支工作区不应残留目标分支文件");
+        assertTrue(Files.exists(root.resolve("topic-only.txt")));
+        assertEquals("main\n", Files.readString(root.resolve("file.txt")));
+        assertEquals("main only", git("show", "main:main-only.txt"));
+        assertEquals("topic only", git("show", "main:topic-only.txt"));
+        String[] parents = git("rev-list", "--parents", "-n", "1", "main").split("\\s+");
+        assertEquals(3, parents.length, "main 上应生成双亲合并提交");
+        assertEquals(mainBefore, parents[1], "第一父提交是原目标分支");
+        assertEquals(topicBefore, parents[2], "第二父提交是源分支");
+    }
+
+    /** 冲突后采用合入分支（目标分支）版本并 Continue：目标分支生成合并提交，源分支工作区恢复。 */
     @Test
     void mergeConflictAcceptTheirsContinueReturnsToSource() throws Exception {
         git("switch", "topic");
@@ -274,29 +307,39 @@ class GitBranchOpsTest {
         Files.writeString(root.resolve("file.txt"), "main edit\n");
         git("commit", "-am", "main edit");
         git("switch", "topic");
+        String mainBefore = git("rev-parse", "main");
+        String topicBefore = git("rev-parse", "topic");
 
         var result = service.mergeInto(root, "topic", "main", true);
         assertFalse(result.ok());
         assertEquals(I18nKeys.UI_GIT_MERGE_CONFLICT, result.messageKey());
-        assertEquals("main", service.readStatus(root).branch(), "冲突期间留在目标分支");
+        assertEquals("topic", service.readStatus(root).branch(), "冲突期间留在源分支，不自动切换");
+        assertEquals(mainBefore, git("rev-parse", "main"), "解决冲突前目标分支不动");
 
         var accepted = service.acceptMergeSide(root, List.of("file.txt"), false);
         assertTrue(accepted.ok(), accepted.message());
-        assertEquals("topic\n", Files.readString(root.resolve("file.txt")));
+        assertEquals("main edit\n", Files.readString(root.resolve("file.txt")),
+            "Theirs 是目标分支（main）的版本");
         assertTrue(service.readMergeState(root).merging(), "采用版本后还要 Continue 才提交");
         assertFalse(service.readMergeState(root).blocked());
 
         var continued = service.continueMerge(root);
         assertTrue(continued.ok(), continued.message());
-        assertEquals("topic", service.readStatus(root).branch(), "Continue 后应切回源分支");
-        assertEquals("topic\n", Files.readString(root.resolve("file.txt")));
+        assertEquals("topic", service.readStatus(root).branch(), "Continue 后仍在源分支");
+        assertTrue(service.readStatus(root).clean());
+        assertEquals("topic\n", Files.readString(root.resolve("file.txt")),
+            "源分支工作区恢复到合并前内容");
         String head = git("rev-list", "--parents", "-n", "1", "main");
-        assertEquals(3, head.split("\\s+").length, "main 上应生成双亲合并提交：" + head);
+        String[] parents = head.split("\\s+");
+        assertEquals(3, parents.length, "main 上应生成双亲合并提交：" + head);
+        assertEquals(mainBefore, parents[1]);
+        assertEquals(topicBefore, parents[2]);
+        assertEquals("main edit", git("show", "main:file.txt"));
     }
 
-    /** 冲突后 Abort：放弃合并并切回发起合并前的源分支，而不是停在目标分支。 */
+    /** 冲突后采用当前分支版本（Yours）：目标分支合并提交记录源分支内容，全程不切分支。 */
     @Test
-    void mergeConflictAbortReturnsToSource() throws Exception {
+    void mergeConflictAcceptYoursContinueKeepsSourceVersion() throws Exception {
         git("switch", "topic");
         Files.writeString(root.resolve("file.txt"), "topic\n");
         git("commit", "-am", "topic edit");
@@ -307,30 +350,63 @@ class GitBranchOpsTest {
 
         var result = service.mergeInto(root, "topic", "main", true);
         assertFalse(result.ok());
-        assertEquals("main", service.readStatus(root).branch());
+        assertEquals(I18nKeys.UI_GIT_MERGE_CONFLICT, result.messageKey());
+        assertEquals("topic", service.readStatus(root).branch());
+
+        var accepted = service.acceptMergeSide(root, List.of("file.txt"), true);
+        assertTrue(accepted.ok(), accepted.message());
+        assertEquals("topic\n", Files.readString(root.resolve("file.txt")),
+            "Yours 是当前所在源分支（topic）的版本");
+
+        var continued = service.continueMerge(root);
+        assertTrue(continued.ok(), continued.message());
+        assertEquals("topic", service.readStatus(root).branch());
+        assertEquals("topic\n", Files.readString(root.resolve("file.txt")));
+        assertEquals("topic", git("show", "main:file.txt"));
+        assertEquals(3, git("rev-list", "--parents", "-n", "1", "main").split("\\s+").length);
+    }
+
+    /** 冲突后 Abort：放弃合并，仍留在源分支，目标分支与源分支都保持合并前状态。 */
+    @Test
+    void mergeConflictAbortReturnsToSource() throws Exception {
+        git("switch", "topic");
+        Files.writeString(root.resolve("file.txt"), "topic\n");
+        git("commit", "-am", "topic edit");
+        git("switch", "main");
+        Files.writeString(root.resolve("file.txt"), "main edit\n");
+        git("commit", "-am", "main edit");
+        git("switch", "topic");
+        String mainBefore = git("rev-parse", "main");
+
+        var result = service.mergeInto(root, "topic", "main", true);
+        assertFalse(result.ok());
+        assertEquals("topic", service.readStatus(root).branch(), "冲突期间留在源分支");
 
         var aborted = service.abortMerge(root);
         assertTrue(aborted.ok(), aborted.message());
         assertFalse(service.readMergeState(root).merging());
-        assertEquals("topic", service.readStatus(root).branch(), "Abort 后应切回源分支");
+        assertEquals("topic", service.readStatus(root).branch(), "Abort 后仍留在源分支");
         assertEquals("topic\n", Files.readString(root.resolve("file.txt")));
         assertTrue(service.readStatus(root).clean());
+        assertEquals(mainBefore, git("rev-parse", "main"), "Abort 不应改动目标分支");
     }
 
-    /** 冲突时停在目标分支，冲突标记留给用户处理，不自动回退。 */
+    /** 冲突时原地留在源分支，冲突标记留给用户处理，不自动切分支也不自动回退。 */
     @Test
-    void conflictLeavesTargetBranchWithConflict() throws Exception {
+    void conflictLeavesSourceBranchWithConflict() throws Exception {
         Files.writeString(root.resolve("file.txt"), "main edits\n");
         git("commit", "-am", "main edit");
         git("switch", "topic");
         Files.writeString(root.resolve("file.txt"), "topic edits\n");
         git("commit", "-am", "topic edit");
+        String mainBefore = git("rev-parse", "main");
 
         var result = service.mergeInto(root, "topic", "main", true);
         assertFalse(result.ok());
         assertEquals(I18nKeys.UI_GIT_MERGE_CONFLICT, result.messageKey());
-        assertEquals("main", service.readStatus(root).branch(), "冲突发生在目标分支上");
+        assertEquals("topic", service.readStatus(root).branch(), "冲突发生在源分支上，不切换分支");
         assertTrue(Files.readString(root.resolve("file.txt")).contains("<<<<<<<"));
+        assertEquals(mainBefore, git("rev-parse", "main"), "目标分支在 Continue 前不变");
     }
 
     /** 同分支、缺分支都不执行合并。 */
