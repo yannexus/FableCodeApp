@@ -1080,7 +1080,9 @@ public final class GitService {
         if (!switched.ok()) {
             return new SwitchResult(false, switched.message(), I18nKeys.UI_GIT_MERGE_SWITCH_FAILED);
         }
-        SyncResult merged = runSyncCommand(directory, "git", "merge", "--no-edit", "--", source);
+        // --no-ff：即使目标分支是源分支的直接祖先（可快进），也生成合并提交，
+        // 保证提交图上能看到这次合并操作，而不是只移动分支指针成一条直线。
+        SyncResult merged = runSyncCommand(directory, "git", "merge", "--no-ff", "--no-edit", "--", source);
         String detail = merged.message().isBlank() ? switched.message() : merged.message();
         return merged.ok()
                 ? new SwitchResult(true, detail, "")
