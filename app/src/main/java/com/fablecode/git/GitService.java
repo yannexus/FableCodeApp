@@ -1029,9 +1029,10 @@ public final class GitService {
     /**
      * 把当前分支合并进另一条本地分支。
      *
-     * <p>两步：先切到目标分支，再 {@code git merge --no-edit <源分支>}。所以成功与失败都要
-     * 重新读一次工作区——失败也可能已经切过去了。冲突由 Git 停止并留下冲突标记，这里只把原文
-     * 带回去，不做任何自动解决或回退。</p>
+     * <p>全程停在当前源分支上：先在源分支做一次反向临时合并（{@code target} 合入 {@code source}），
+     * 这样冲突解决期间不会自动切换分支，ours 就是当前分支、theirs 就是目标分支。无冲突时直接
+     * 用临时合并的索引树在目标分支上生成双亲合并提交，再把源分支工作区恢复原样；有冲突时由用户
+     * 在源分支原地解决，Continue 时再在目标分支上生成合并提交，Abort 则只撤销临时合并状态。</p>
      *
      * @param directory      工作目录
      * @param source         源分支（当前分支）
@@ -1055,7 +1056,7 @@ public final class GitService {
         return result;
     }
 
-    /** 合并前复检两条分支、源分支与脏状态，然后切过去再 merge。 */
+    /** 合并前复检两条分支、源分支与脏状态，然后在源分支原地做反向临时合并。 */
     private SwitchResult doMergeInto(Path directory, String source, String target,
                                      boolean dirtyConfirmed) {
         if (directory == null || source == null || target == null
@@ -1076,60 +1077,176 @@ public final class GitService {
         if (!status.clean() && !dirtyConfirmed) {
             return failure(I18nKeys.UI_GIT_SWITCH_DIRTY);
         }
-        SwitchResult switched = runSwitch(directory, "switch", "--no-guess", "--", target);
-        if (!switched.ok()) {
-            return new SwitchResult(false, switched.message(), I18nKeys.UI_GIT_MERGE_SWITCH_FAILED);
+        if (readMergeState(directory).merging()) {
+            return failure(I18nKeys.UI_GIT_MERGE_FAILED);
         }
-        // 记住合并发起时的当前分支：成功 / 放弃后切回去，不让用户莫名停在目标分支上。
-        recordMergeSource(directory, source);
-        // --no-ff：即使目标分支是源分支的直接祖先（可快进），也生成合并提交，
-        // 保证提交图上能看到这次合并操作，而不是只移动分支指针成一条直线。
-        SyncResult merged = runSyncCommand(directory, "git", "merge", "--no-ff", "--no-edit", "--", source);
-        String detail = merged.message().isBlank() ? switched.message() : merged.message();
-        if (merged.ok()) {
-            clearMergeSource(directory);
-            restoreMergeSourceBranch(directory, source);
-            return new SwitchResult(true, detail, "");
+        String sourceCommit = resolveCommit(directory, source);
+        String targetCommit = resolveCommit(directory, target);
+        if (sourceCommit.isBlank() || targetCommit.isBlank()) {
+            return failure(I18nKeys.UI_GIT_MERGE_FAILED);
         }
-        if (!readMergeState(directory).merging()) {
-            // 合并未真正开始（例如工作区状态变化）：别把用户留在目标分支上。
-            clearMergeSource(directory);
-            restoreMergeSourceBranch(directory, source);
+        MergeContext context = new MergeContext(source, target, sourceCommit, targetCommit);
+        recordMergeContext(directory, context);
+        // 在源分支上原地反向合并目标分支：HEAD/MERGE_HEAD 让 ours=源分支、theirs=目标分支，
+        // 解决冲突期间用户看到的分支始终不变。
+        SyncResult staged = runSyncCommand(directory, "git", "merge", "--no-ff", "--no-commit",
+                "--", target);
+        MergeState mergeState = readMergeState(directory);
+        if (staged.ok()) {
+            SwitchResult completed = completeReversedMerge(directory, context,
+                    mergeState.merging());
+            if (completed.ok()) {
+                return new SwitchResult(true, staged.message(), "");
+            }
+            return new SwitchResult(false, completed.message(), I18nKeys.UI_GIT_MERGE_FAILED);
         }
-        return new SwitchResult(false, detail,
-                readMergeState(directory).merging() ? I18nKeys.UI_GIT_MERGE_CONFLICT
-                        : I18nKeys.UI_GIT_MERGE_FAILED);
+        if (mergeState.merging()) {
+            return new SwitchResult(false, staged.message(), I18nKeys.UI_GIT_MERGE_CONFLICT);
+        }
+        // 合并未真正开始（例如脏工作区覆盖、无关历史）：清掉记录，仓库保持原状。
+        clearMergeSource(directory);
+        return new SwitchResult(false, staged.message(), I18nKeys.UI_GIT_MERGE_FAILED);
     }
 
-    /** 记住合并前的源分支名（写在 git 目录内，App 重启后 abort / continue 也能切回）。 */
-    private void recordMergeSource(Path directory, String source) {
+    /**
+     * 源分支上的临时合并结束后，把结果树提交到目标分支（双亲：目标分支、源分支），并恢复源分支。
+     *
+     * <p>{@code mergeInProgress=false} 只出现在目标分支是源分支祖先、反向合并没有产生合并态时：
+     * 此时结果树就是源分支当前的树。目标分支持有的引用在 {@code update-ref} 里做旧值校验，
+     * 期间被外部改动则拒绝覆盖。</p>
+     *
+     * @param directory       工作目录
+     * @param context         合并上下文
+     * @param mergeInProgress 当前是否存在临时合并态
+     * @return 结果
+     */
+    private SwitchResult completeReversedMerge(Path directory, MergeContext context,
+                                               boolean mergeInProgress) {
+        GitStatus status = readStatus(directory);
+        if (status.error() != null || !status.branch().equals(context.source())) {
+            return new SwitchResult(false, "current branch changed during merge",
+                    I18nKeys.UI_GIT_MERGE_FAILED);
+        }
+        if (!context.sourceCommit().equals(resolveCommit(directory, context.source()))
+                || !context.targetCommit().equals(resolveCommit(directory, context.target()))) {
+            return new SwitchResult(false, "branch moved during merge",
+                    I18nKeys.UI_GIT_MERGE_FAILED);
+        }
+        String tree;
+        if (mergeInProgress) {
+            SyncResult written = runSyncCommand(directory, "git", "write-tree");
+            if (!written.ok() || written.message().isBlank()) {
+                return new SwitchResult(false, written.message(), I18nKeys.UI_GIT_MERGE_FAILED);
+            }
+            tree = lastLine(written.message());
+        } else {
+            SyncResult sourceTree = runSyncCommand(directory, "git", "rev-parse", "--verify",
+                    context.sourceCommit() + "^{tree}");
+            if (!sourceTree.ok() || sourceTree.message().isBlank()) {
+                return new SwitchResult(false, sourceTree.message(),
+                        I18nKeys.UI_GIT_MERGE_FAILED);
+            }
+            tree = lastLine(sourceTree.message());
+        }
+        String mergeMessage = "Merge branch '" + context.source() + "'";
+        SyncResult commit = runSyncCommand(directory, "git", "commit-tree", tree,
+                "-p", context.targetCommit(), "-p", context.sourceCommit(), "-m", mergeMessage);
+        String newCommit = commit.ok() ? lastLine(commit.message()) : "";
+        if (newCommit.isBlank()) {
+            return new SwitchResult(false, commit.message(), I18nKeys.UI_GIT_MERGE_FAILED);
+        }
+        if (mergeInProgress) {
+            // 先撤销源分支上的临时合并态，恢复源分支工作区；目标分支此时尚未移动。
+            SyncResult aborted = runSyncCommand(directory, "git", "merge", "--abort");
+            if (!aborted.ok()) {
+                return new SwitchResult(false, aborted.message(), I18nKeys.UI_GIT_MERGE_FAILED);
+            }
+        }
+        SyncResult updated = runSyncCommand(directory, "git", "update-ref",
+                "refs/heads/" + context.target(), newCommit, context.targetCommit());
+        if (!updated.ok()) {
+            clearMergeSource(directory);
+            return new SwitchResult(false, updated.message(), I18nKeys.UI_GIT_MERGE_FAILED);
+        }
+        clearMergeSource(directory);
+        return new SwitchResult(true, "", "");
+    }
+
+    /** 解析本地分支当前提交；不存在时返回空串。 */
+    private String resolveCommit(Path directory, String branch) {
+        SyncResult result = runSyncCommand(directory, "git", "rev-parse", "--verify", "--quiet",
+                "refs/heads/" + branch + "^{commit}");
+        return result.ok() ? lastLine(result.message()) : "";
+    }
+
+    /** 取 Git 输出最后一个非空行（忽略可能混入的提示行）。 */
+    private static String lastLine(String output) {
+        if (output == null) {
+            return "";
+        }
+        String[] lines = output.split("\\R");
+        for (int index = lines.length - 1; index >= 0; index--) {
+            String line = lines[index].strip();
+            if (!line.isEmpty()) {
+                return line;
+            }
+        }
+        return "";
+    }
+
+    /** 合并上下文：源分支、目标分支及各自合并开始时的提交。 */
+    private record MergeContext(String source, String target, String sourceCommit,
+                                String targetCommit) {
+        /** 是否为新版原地反向合并记录（目标分支非空）。 */
+        boolean reversed() {
+            return target != null && !target.isBlank();
+        }
+    }
+
+    /** 记录合并上下文（写在 git 目录内，App 重启后 continue / abort 仍能按原语义收尾）。 */
+    private void recordMergeContext(Path directory, MergeContext context) {
         Path file = mergeSourceFile(directory);
-        if (file == null || source == null || source.isBlank()) {
+        if (file == null || context == null) {
             return;
         }
+        String payload = "v2\n" + context.source() + "\n" + context.target() + "\n"
+                + context.sourceCommit() + "\n" + context.targetCommit() + "\n";
         try {
-            Files.writeString(file, source, StandardCharsets.UTF_8);
+            Files.writeString(file, payload, StandardCharsets.UTF_8);
         } catch (IOException e) {
-            AppLog.warn(LogChannel.GIT, "merge_source_record_failed detail={0}",
+            AppLog.warn(LogChannel.GIT, "merge_context_record_failed detail={0}",
                     String.valueOf(e.getMessage()));
         }
     }
 
-    /** 读合并前的源分支名；未知时为空串。 */
-    private String readMergeSource(Path directory) {
+    /** 读合并上下文；旧版只有一行源分支名时按 legacy 处理（target 为空），未知时返回 null。 */
+    private MergeContext readMergeContext(Path directory) {
         Path file = mergeSourceFile(directory);
         if (file == null || !Files.exists(file)) {
-            return "";
+            return null;
         }
         try {
-            String value = Files.readString(file, StandardCharsets.UTF_8).strip();
-            return isValidBranchName(value) ? value : "";
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            String[] lines = raw.split("\\R", -1);
+            if (lines.length >= 5 && "v2".equals(lines[0].strip())) {
+                String source = lines[1].strip();
+                String target = lines[2].strip();
+                String sourceCommit = lines[3].strip();
+                String targetCommit = lines[4].strip();
+                if (isValidBranchName(source) && isValidBranchName(target)
+                        && !sourceCommit.isBlank() && !targetCommit.isBlank()) {
+                    return new MergeContext(source, target, sourceCommit, targetCommit);
+                }
+                return null;
+            }
+            String legacy = raw.strip();
+            return isValidBranchName(legacy) ? new MergeContext(legacy, "", "", "") : null;
         } catch (IOException e) {
-            return "";
+            return null;
         }
     }
 
-    /** 删除源分支记录；不存在时忽略。 */
+    /** 删除合并上下文记录；不存在时忽略。 */
     private void clearMergeSource(Path directory) {
         Path file = mergeSourceFile(directory);
         if (file == null) {
@@ -1143,7 +1260,7 @@ public final class GitService {
         }
     }
 
-    /** git 目录内的源分支记录文件。 */
+    /** git 目录内的合并上下文记录文件。 */
     private Path mergeSourceFile(Path directory) {
         if (directory == null) {
             return null;
@@ -1156,11 +1273,17 @@ public final class GitService {
         return directory.resolve(".git").resolve("FABLECODE_MERGE_SOURCE");
     }
 
-    /** 合并结束（成功 / 放弃）后切回发起合并前的分支；分支仍在才切，失败只记日志。 */
-    private void restoreMergeSourceBranch(Path directory, String source) {
-        String preferred = source == null || source.isBlank() ? readMergeSource(directory) : source;
+    /** 旧版流程（先切到目标分支再合并）的收尾：必要时切回记录里的源分支，失败只记日志。 */
+    private void restoreLegacyMergeSource(Path directory, String source) {
+        String preferred = source == null ? "" : source;
+        if (preferred.isBlank()) {
+            MergeContext context = readMergeContext(directory);
+            if (context != null && !context.reversed()) {
+                preferred = context.source();
+            }
+        }
         clearMergeSource(directory);
-        if (preferred == null || preferred.isBlank()) {
+        if (preferred.isBlank()) {
             return;
         }
         GitStatus status = readStatus(directory);
@@ -1346,8 +1469,13 @@ public final class GitService {
         SwitchResult result = runGit(directory, I18nKeys.UI_GIT_ABORT_MERGE_FAILED,
                 I18nKeys.UI_GIT_SWITCH_TIMEOUT, SWITCH_TIMEOUT_SECONDS, "merge", "--abort");
         if (result.ok()) {
-            // abort 只回到「目标分支合并前」，用户原本所在的分支要由这里切回去。
-            restoreMergeSourceBranch(directory, "");
+            MergeContext context = readMergeContext(directory);
+            if (context != null && context.reversed()) {
+                // 新版原地反向合并：冲突就在源分支上，abort 后仍在源分支，只需清记录。
+                clearMergeSource(directory);
+            } else {
+                restoreLegacyMergeSource(directory, context == null ? "" : context.source());
+            }
         }
         AppLog.info(LogChannel.GIT, "branch_merge_abort ok={0} elapsedMs={1} key={2}",
                 result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey());
@@ -1407,10 +1535,21 @@ public final class GitService {
             return failure(I18nKeys.UI_GIT_CONTINUE_MERGE_UNMERGED);
         }
         long started = System.nanoTime();
-        SwitchResult result = runGit(directory, I18nKeys.UI_GIT_CONTINUE_MERGE_FAILED,
-                I18nKeys.UI_GIT_SWITCH_TIMEOUT, SYNC_TIMEOUT_SECONDS, "commit", "--no-edit");
-        if (result.ok()) {
-            restoreMergeSourceBranch(directory, "");
+        MergeContext context = readMergeContext(directory);
+        SwitchResult result;
+        if (context != null && context.reversed()) {
+            // 反向合并：结果提交到目标分支，源分支工作区恢复原样（全程不切分支）。
+            result = completeReversedMerge(directory, context, true);
+            if (!result.ok()) {
+                result = new SwitchResult(false, result.message(),
+                        I18nKeys.UI_GIT_CONTINUE_MERGE_FAILED);
+            }
+        } else {
+            result = runGit(directory, I18nKeys.UI_GIT_CONTINUE_MERGE_FAILED,
+                    I18nKeys.UI_GIT_SWITCH_TIMEOUT, SYNC_TIMEOUT_SECONDS, "commit", "--no-edit");
+            if (result.ok()) {
+                restoreLegacyMergeSource(directory, context == null ? "" : context.source());
+            }
         }
         AppLog.info(LogChannel.GIT, "branch_merge_continue ok={0} elapsedMs={1} key={2}",
                 result.ok(), (System.nanoTime() - started) / 1_000_000, result.messageKey());
