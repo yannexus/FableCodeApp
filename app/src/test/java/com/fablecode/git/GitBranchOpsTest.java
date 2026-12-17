@@ -259,6 +259,9 @@ class GitBranchOpsTest {
         assertEquals("main", service.readStatus(root).branch());
         assertEquals("second\n", Files.readString(root.resolve("second.txt")));
         assertEquals("topic\n", Files.readString(root.resolve("topic.txt")));
+        String head = git("rev-list", "--parents", "-n", "1", "HEAD");
+        assertEquals(3, head.split("\\s+").length,
+            "可快进的合并也要用 --no-ff 生成双亲合并提交，提交图才能显示合并：" + head);
     }
 
     /** 冲突时停在目标分支，冲突标记留给用户处理，不自动回退。 */
