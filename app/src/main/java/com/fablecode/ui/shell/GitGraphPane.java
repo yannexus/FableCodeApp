@@ -243,6 +243,10 @@ public final class GitGraphPane extends VBox {
     lines.select(target >= 0 ? target : (layout.isEmpty() ? -1 : 0));
     if (target >= 0) {
       lines.scrollTo(target);
+    } else {
+      // 手动刷新（切分支 / 合并 / 点刷新）或原选中提交已消失（rebase / force push）时回到顶部：
+      // 新提交和 HEAD 标记都在最上面，不能因为之前滚到了下面而看起来像「操作没生效」。
+      lines.scrollTo(0);
     }
   }
 

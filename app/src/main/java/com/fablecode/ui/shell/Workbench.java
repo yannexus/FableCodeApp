@@ -283,6 +283,9 @@ public final class Workbench extends StackPane {
   /** 提交图是否有读盘在飞：5 秒一拍，慢仓库上不能排队叠读。 */
   private boolean graphLoading;
 
+  /** 读盘期间又来了手动刷新（切分支 / 合并 / 切工作区）：完成后必须按最新仓库再读一次。 */
+  private boolean graphReloadPendingManual;
+
   /** 路径 → Git 状态字母（M / A / D / U）；文件页签标题按它着色。 */
   private final Map<String, String> gitMarks = new LinkedHashMap<>();
 
@@ -2385,22 +2388,42 @@ public final class Workbench extends StackPane {
       graphPane.setHistory(GitHistory.Snapshot.noRepository());
       return;
     }
-    // 上一拍还没读完就跳过：5 秒一次的定时器不能在慢仓库上把读盘请求排成队。
+    // 上一拍还没读完时：手动刷新（切分支 / 合并 / 切工作区 / 点刷新）不能丢，
+    // 记下来等当前这次读完立刻按最新状态重读；5 秒定时轮询则跳过，避免慢仓库上排队。
     if (graphLoading) {
+      if (manual) {
+        graphReloadPendingManual = true;
+      }
       return;
     }
     if (!manual && graphPane.detailVisible()) {
       // 用户正停在某条提交的详情里：轮询把他拽回列表是最难受的一种「自动刷新」。
       return;
     }
+    graphReloadPendingManual = false;
     if (manual) {
       graphPane.setLoading();
     }
     graphLoading = true;
     fileReadExecutor.execute(() -> {
-      GitHistory.Snapshot snapshot = workspaceService.readHistory(root, GitHistory.DEFAULT_LIMIT);
+      GitHistory.Snapshot read;
+      try {
+        read = workspaceService.readHistory(root, GitHistory.DEFAULT_LIMIT);
+      } catch (RuntimeException failure) {
+        // 读盘异常也必须回调复位 graphLoading，否则之后所有刷新都会被当成「上一拍还没读完」。
+        read = new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false,
+            failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage());
+      }
+      final GitHistory.Snapshot snapshot = read;
       Platform.runLater(() -> {
         graphLoading = false;
+        boolean pendingManual = graphReloadPendingManual;
+        graphReloadPendingManual = false;
+        if (pendingManual) {
+          // 在飞的这次可能读于切分支 / 合并之前，丢掉旧快照，直接按当前仓库重读。
+          reloadGraph(true);
+          return;
+        }
         if (closed || !root.equals(projectRoot)
             || !PANEL_GRAPH.equals(rightPanel.getUserData())) {
           return;
@@ -4336,12 +4359,12 @@ public final class Workbench extends StackPane {
     if (closed || !preview.isBlank() || projectRoot == null
         || gitActions.branchSwitching()) return;
     if (!manual && !SettingsRuntime.current().git().enabled()) return;
+    // 提交图独立于工作区扫描门禁：切分支、合并等操作后即使上一次目录扫描还没结束，
+    // 也必须立刻按最新引用重读，否则图上的分支 / 合并结果会停在旧状态。
+    reloadGraph(manual);
     workspaceRefreshGate.switchRoot(projectRoot);
     var ticket = workspaceRefreshGate.request(manual);
     if (ticket == null) return;
-    // 手动刷新与 5 秒轮询都重读提交图：轮询走静默模式（不闪加载态、详情里不打扰、
-    // 内容没变不重建列表），否则「本地提交完面板还停在旧图」比多跑一条 git log 更难受。
-    reloadGraph(manual);
     // 首次装载还没有任何快照：先显示一行扫光占位，避免扫描期间左栏整块空白
     if (workspace == null) {
       workspaceView.setLoading(true);

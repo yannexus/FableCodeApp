@@ -77,6 +77,27 @@ class GitGraphPaneTest {
     });
   }
 
+  /** 手动刷新后回到顶部：切分支 / 合并后新的 HEAD 与合并提交不能被旧滚动位置挡住。 */
+  @Test
+  void manualRefreshResetsScrollToTop() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(LARGE_HISTORY));
+      settle(pane);
+      pane.graphScroll().setVvalue(1);
+      settle(pane);
+      assertTrue(pane.graphScroll().getVvalue() > 0.9);
+
+      pane.setHistory(snapshot(LARGE_HISTORY + 1), false);
+      settle(pane);
+
+      assertTrue(pane.graphScroll().getVvalue() < 0.01,
+          "手动刷新必须回到最新提交，实际 vvalue=" + pane.graphScroll().getVvalue());
+      assertEquals(0, pane.selectedIndex());
+      assertEquals(0, pane.lines().firstRenderedRow());
+    });
+  }
+
   /** 空仓库：提示条，不显示列表。 */
   @Test
   void emptyRepositoryShowsNotice() throws Exception {
