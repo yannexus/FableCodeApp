@@ -99,6 +99,46 @@ class WorkbenchDrawerMaximizeTest {
     });
   }
 
+  /** 最大化 Console 时双击已经在当前页签打开的会话，主区域仍应恢复并显示该会话。 */
+  @Test
+  void openingAlreadyActiveSessionSinksMaximizedDrawer() throws Exception {
+    fx(() -> {
+      Workbench workbench = new Workbench("console");
+      try {
+        StackPane root = new StackPane(workbench);
+        new Scene(root, 1440, 900);
+        workbench.openDrawer(Workbench.DRAWER_CONSOLE);
+        root.applyCss();
+        root.layout();
+
+        VBox center = (VBox) workbench.lookup(".fx-center");
+        assertNotNull(center);
+        Node tabBar = center.getChildren().get(0);
+        Node tabArea = center.getChildren().get(1);
+        workbench.newSession();
+        SessionPane pane = workbench.activeSessionPaneForTest();
+        assertNotNull(pane, "新建会话后应有激活的会话页");
+        pane.setSessionId("ses-drawer-open");
+
+        Button maximize = (Button) workbench.lookup(".fx-drawer-maximize");
+        assertNotNull(maximize);
+        maximize.fire();
+        assertTrue(workbench.isDrawerMaximized());
+        assertFalse(tabBar.isManaged());
+        assertFalse(tabArea.isVisible());
+
+        workbench.openSessionFromList(new WorkbenchModel.Session(
+            "ses-drawer-open", pane.sessionTitle(), "OpenCode", "Just now",
+            WorkbenchModel.SessionState.IDLE));
+        assertFalse(workbench.isDrawerMaximized(), "重开当前已选中的会话页签时抽屉应沉底");
+        assertTrue(tabArea.isVisible() && tabArea.isManaged(), "主区域应恢复显示会话视图");
+        assertTrue(tabBar.isVisible() && tabBar.isManaged(), "页签栏应恢复显示");
+      } finally {
+        workbench.close();
+      }
+    });
+  }
+
   /** 最大化 / 还原 Console 后应把焦点交回输入框并把光标放到输入末尾。 */
   @Test
   void maximizeAndRestoreRefocusConsoleInput() throws Exception {

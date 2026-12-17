@@ -595,7 +595,13 @@ public final class VtTerminal {
       case 'M' -> deleteLines(positive(tokens, 0, 1));
       case 'S' -> active.scrollUp(scrollTop, scrollBottom, positive(tokens, 0, 1), eraseBlankAttrs());
       case 'T' -> active.scrollDown(scrollTop, scrollBottom, positive(tokens, 0, 1), eraseBlankAttrs());
-      case 'm' -> applySgr(tokens);
+      case 'm' -> {
+        // 仅普通 CSI m 是 SGR。xterm 的 CSI > 4 ; 1 m（modifyOtherKeys）等私有序列
+        // 参数里也常含 4 / 1，绝不能被误当成 SGR 4（下划线）和 SGR 1（加粗）。
+        if (prefix == 0 && intermediates.isEmpty()) {
+          applySgr(tokens);
+        }
+      }
       case 'r' -> setScrollRegion(tokens);
       case 's' -> {
         if (tokens.size() == 1 && tokens.get(0).isEmpty()) {

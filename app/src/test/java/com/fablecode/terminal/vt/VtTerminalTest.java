@@ -138,6 +138,23 @@ class VtTerminalTest {
   }
 
   @Test
+  void privateCsiFinalMDoesNotMutateSgrAttributes() {
+    VtTerminal terminal = new VtTerminal(10, 2);
+    // opencode 进入 TUI 时会发送 CSI > 4 ; 1 m（xterm modifyOtherKeys）。
+    // 若误按 SGR 解析，会把后续清屏空格染成全屏下划线 / 加粗。
+    terminal.feedText(ESC + "[>4;1m     ");
+    TerminalAttributes blank = terminal.cell(0, 0).attributes();
+    assertFalse(blank.underline());
+    assertFalse(blank.bold());
+    assertEquals(TerminalAttributes.DEFAULT, blank);
+
+    terminal.feedText(ESC + "[1;4mX");
+    TerminalAttributes styled = terminal.cell(0, 5).attributes();
+    assertTrue(styled.bold());
+    assertTrue(styled.underline());
+  }
+
+  @Test
   void alternateScreenSavesAndRestoresMainScreen() {
     VtTerminal terminal = new VtTerminal(10, 5);
     terminal.feedText("MAIN" + ESC + "[2;5H");

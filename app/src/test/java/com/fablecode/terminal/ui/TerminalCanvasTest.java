@@ -2,6 +2,7 @@ package com.fablecode.terminal.ui;
 
 import com.fablecode.settings.AppSettings;
 import com.fablecode.terminal.pty.PtySession;
+import com.fablecode.terminal.vt.TerminalColor;
 import com.fablecode.terminal.vt.VtTerminal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -9,8 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -21,10 +24,14 @@ import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.geometry.Point2D;
+import javafx.scene.input.InputMethodEvent;
+import javafx.scene.input.InputMethodRequests;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -165,6 +172,447 @@ class TerminalCanvasTest {
   }
 
   @Test
+  void blockAndBoxGlyphsFillCellsWithoutSeams() throws Exception {
+    AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+    AtomicReference<Color> backgroundRef = new AtomicReference<>();
+    AtomicReference<Color> foregroundRef = new AtomicReference<>();
+    double[] grid = new double[4];
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(8, 3);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("Consolas", 14);
+      double cw = canvas.cellWidth();
+      double ch = canvas.cellHeight();
+      double w = cw * 8;
+      double h = ch * 3;
+      StackPane root = new StackPane(canvas);
+      root.setPrefSize(w, h);
+      root.setMinSize(w, h);
+      root.setMaxSize(w, h);
+      Scene scene = new Scene(root, w, h);
+      root.applyCss();
+      root.layout();
+      terminal.feedText("\u001b[?25l");
+      terminal.feedText("████████\r\n");
+      terminal.feedText("┌──────┐\r\n");
+      terminal.feedText("└──────┘");
+      canvas.redrawNow();
+      WritableImage image = new WritableImage((int) Math.round(w), (int) Math.round(h));
+      root.snapshot(new SnapshotParameters(), image);
+      imageRef.set(image);
+      backgroundRef.set(canvas.palette().background());
+      foregroundRef.set(canvas.palette().foreground(TerminalColor.defaultColor()));
+      grid[0] = cw;
+      grid[1] = ch;
+      grid[2] = w;
+      grid[3] = h;
+    });
+    WritableImage image = imageRef.get();
+    PixelReader reader = image.getPixelReader();
+    Color background = backgroundRef.get();
+    Color foreground = foregroundRef.get();
+    int cw = (int) Math.round(grid[0]);
+    int ch = (int) Math.round(grid[1]);
+    int w = (int) Math.round(grid[2]);
+    assertTrue(image != null && image.getWidth() >= w && image.getHeight() >= ch * 3);
+    // 第一行全是全块字符 █：每一列像素都必须是前景色，不能出现格间背景缝或半透明混色缝。
+    int badBlockPixels = 0;
+    for (int y = 0; y < ch; y++) {
+      for (int x = 0; x < w; x++) {
+        if (!foreground.equals(reader.getColor(x, y))) {
+          badBlockPixels++;
+        }
+      }
+    }
+    assertEquals(0, badBlockPixels, "全块字符应无缝铺满整行单元格");
+
+    // 第二行中间的 ─ 横线应连续穿过所有中间单元格，不能在格边界断开。
+    int lineY = ch + ch / 2;
+    int gapPixels = 0;
+    for (int x = cw; x < w - cw; x++) {
+      if (background.equals(reader.getColor(x, lineY))) {
+        gapPixels++;
+      }
+    }
+    assertEquals(0, gapPixels, "框线横线在格边界不应断开");
+
+    // 左边 ┌ / └ 的竖线应经过行边界连成一条，不能缺竖臂或跑到别的列。
+    int columnX = (int) Math.floor(grid[0] / 2.0);
+    int verticalGaps = 0;
+    for (int y = ch + ch / 2; y < 2 * ch + ch / 2; y++) {
+      if (background.equals(reader.getColor(columnX, y))) {
+        verticalGaps++;
+      }
+    }
+    assertEquals(0, verticalGaps, "框线竖线在行边界不应断开");
+  }
+
+  @Test
+  void roundedCornerStemsAlignWithStraightBoxLines() throws Exception {
+    AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+    AtomicReference<Color> backgroundRef = new AtomicReference<>();
+    AtomicReference<Color> foregroundRef = new AtomicReference<>();
+    double[] grid = new double[2];
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(5, 3);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("Consolas", 14);
+      double cw = canvas.cellWidth();
+      double ch = canvas.cellHeight();
+      double w = cw * 5;
+      double h = ch * 3;
+      StackPane root = new StackPane(canvas);
+      root.setPrefSize(w, h);
+      root.setMinSize(w, h);
+      root.setMaxSize(w, h);
+      new Scene(root, w, h);
+      root.applyCss();
+      root.layout();
+      terminal.feedText("\u001b[?25l");
+      terminal.feedText("╭───╮\r\n│   │\r\n╰───╯");
+      canvas.redrawNow();
+      WritableImage image = new WritableImage((int) Math.round(w), (int) Math.round(h));
+      root.snapshot(new SnapshotParameters(), image);
+      imageRef.set(image);
+      backgroundRef.set(canvas.palette().background());
+      foregroundRef.set(canvas.palette().foreground(TerminalColor.defaultColor()));
+      grid[0] = cw;
+      grid[1] = ch;
+    });
+    WritableImage image = imageRef.get();
+    PixelReader reader = image.getPixelReader();
+    Color background = backgroundRef.get();
+    Color foreground = foregroundRef.get();
+    int cw = (int) Math.floor(grid[0]);
+    int ch = (int) Math.round(grid[1]);
+    int columnX = (int) Math.floor(grid[0] / 2.0);
+    int lineY = (int) Math.floor(grid[1] / 2.0);
+
+    // 中间行直竖线与圆角上下竖臂必须落在同一像素列、且是实心前景色（不能半像素抗锯齿偏移）。
+    for (int y = ch + 1; y < 2 * ch - 1; y++) {
+      assertEquals(foreground, reader.getColor(columnX, y), "直竖线像素不实心 y=" + y);
+    }
+    for (int y = ch - 4; y < ch; y++) {
+      assertEquals(foreground, reader.getColor(columnX, y), "上圆角竖臂错位 y=" + y);
+    }
+    for (int y = 2 * ch; y < 2 * ch + 4; y++) {
+      assertEquals(foreground, reader.getColor(columnX, y), "下圆角竖臂错位 y=" + y);
+    }
+    // 横线在中间直段必须实心且不断开。
+    for (int x = cw + 1; x < (int) Math.floor(grid[0] * 4) - 1; x++) {
+      assertEquals(foreground, reader.getColor(x, lineY), "横线像素不实心 x=" + x);
+      assertFalse(background.equals(reader.getColor(x, lineY)));
+    }
+  }
+
+  @Test
+  void verticalBoxLinesStayPixelAlignedWithFractionalCellWidth() throws Exception {
+    // Consolas 在不同字号下的 advance 常是小数（如 14 号约 7.7px）。框线必须吸附到整数逻辑像素，
+    // 才能命中 JavaFX Canvas 的整数内部栅格倍率；逐像素检查每一列竖线在所有行都落在同一像素区间。
+    double[] sizes = {12.0, 13.0, 14.0, 15.0, 16.0, 17.0};
+    for (double size : sizes) {
+      AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+      AtomicReference<Color> backgroundRef = new AtomicReference<>();
+      AtomicReference<Color> foregroundRef = new AtomicReference<>();
+      double[] metrics = new double[3];
+      StringBuilder lines = new StringBuilder();
+      for (int row = 0; row < 6; row++) {
+        if (row > 0) {
+          lines.append("\r\n");
+        }
+        lines.append("│  │  │  │  ");
+      }
+      fx(() -> {
+        VtTerminal terminal = new VtTerminal(12, 6);
+        TerminalCanvas canvas = new TerminalCanvas(terminal);
+        canvas.setFont("Consolas", size);
+        double cw = canvas.cellWidth();
+        double ch = canvas.cellHeight();
+        double w = cw * 12;
+        double h = ch * 6;
+        StackPane root = new StackPane(canvas);
+        root.setPrefSize(w, h);
+        root.setMinSize(w, h);
+        root.setMaxSize(w, h);
+        new Scene(root, w, h);
+        root.applyCss();
+        root.layout();
+        terminal.feedText("\u001b[?25l");
+        terminal.feedText(lines.toString());
+        canvas.redrawNow();
+        WritableImage image = new WritableImage(
+            (int) Math.ceil(w), (int) Math.ceil(h));
+        root.snapshot(new SnapshotParameters(), image);
+        imageRef.set(image);
+        backgroundRef.set(canvas.palette().background());
+        foregroundRef.set(canvas.palette().foreground(TerminalColor.defaultColor()));
+        metrics[0] = cw;
+        metrics[1] = ch;
+        metrics[2] = size;
+      });
+      WritableImage image = imageRef.get();
+      PixelReader reader = image.getPixelReader();
+      Color background = backgroundRef.get();
+      Color foreground = foregroundRef.get();
+      double cw = metrics[0];
+      double ch = metrics[1];
+      int[] columns = {0, 3, 6, 9};
+      for (int slot = 0; slot < 6; slot++) {
+        int y0 = (int) Math.round(slot * ch) + 2;
+        int y1 = (int) Math.round((slot + 1) * ch) - 2;
+        for (int col : columns) {
+          double cx = (col + 0.5) * cw;
+          int a = (int) Math.round(cx - 0.5);
+          int b = (int) Math.round(cx + 0.5);
+          if (b - a < 1) {
+            b = a + 1;
+          }
+          for (int y = y0; y <= y1; y++) {
+            for (int x = Math.max(0, a - 2); x <= Math.min(image.getWidth() - 1, b + 2); x++) {
+              Color color = reader.getColor(x, y);
+              if (x >= a && x < b) {
+                assertEquals(foreground, color,
+                    "fontSize=" + metrics[2] + " row=" + slot + " col=" + col
+                        + " x=" + x + " y=" + y + " 竖线应为实心前景");
+              } else {
+                assertEquals(background, color,
+                    "fontSize=" + metrics[2] + " row=" + slot + " col=" + col
+                        + " x=" + x + " y=" + y + " 竖画漂移/抗锯齿溢出");
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void heavyVerticalHalfLineAtBottomAlignsWithFullHeavyBorder() throws Exception {
+    // opencode 输入框左侧是 ┃（U+2503）重竖线，底部最后一行用 ╹（U+2579，上半格重竖线）+ ▀ 收尾。
+    // 半线必须走矢量绘制，并与上方 ┃ 落在同一整数像素列；回退字体 glyph 会因字宽 / 抗锯齿导致错位与模糊。
+    AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+    AtomicReference<Color> backgroundRef = new AtomicReference<>();
+    AtomicReference<Color> foregroundRef = new AtomicReference<>();
+    double[] grid = new double[2];
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(4, 4);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("Consolas", 14);
+      double cw = canvas.cellWidth();
+      double ch = canvas.cellHeight();
+      double w = cw * 4;
+      double h = ch * 4;
+      StackPane root = new StackPane(canvas);
+      root.setPrefSize(w, h);
+      root.setMinSize(w, h);
+      root.setMaxSize(w, h);
+      new Scene(root, w, h);
+      root.applyCss();
+      root.layout();
+      terminal.feedText("\u001b[?25l");
+      terminal.feedText("┃   \r\n┃   \r\n┃   \r\n╹   ");
+      canvas.redrawNow();
+      WritableImage image = new WritableImage(
+          (int) Math.ceil(w), (int) Math.ceil(h));
+      root.snapshot(new SnapshotParameters(), image);
+      imageRef.set(image);
+      backgroundRef.set(canvas.palette().background());
+      foregroundRef.set(canvas.palette().foreground(TerminalColor.defaultColor()));
+      grid[0] = cw;
+      grid[1] = ch;
+    });
+    WritableImage image = imageRef.get();
+    PixelReader reader = image.getPixelReader();
+    Color background = backgroundRef.get();
+    Color foreground = foregroundRef.get();
+    double cw = grid[0];
+    double ch = grid[1];
+    double cx = 0.5 * cw;
+    int a = (int) Math.round(cx - 1.0);
+    int b = (int) Math.round(cx + 1.0);
+    if (b - a < 2) {
+      b = a + 2;
+    }
+    int chInt = (int) Math.round(ch);
+    int halfEnd = (int) Math.round(ch / 2.0);
+
+    for (int slot = 0; slot < 3; slot++) {
+      int y0 = slot * chInt;
+      int y1 = y0 + chInt;
+      for (int y = y0; y < y1; y++) {
+        for (int x = Math.max(0, a - 2); x <= b + 2; x++) {
+          Color color = reader.getColor(x, y);
+          if (x >= a && x < b) {
+            assertEquals(foreground, color, "┃ row=" + slot + " x=" + x + " y=" + y);
+          } else {
+            assertEquals(background, color,
+                "┃ 边缘漂移 row=" + slot + " x=" + x + " y=" + y);
+          }
+        }
+      }
+    }
+    int bottomRow = 3 * chInt;
+    // ╹ 只占上半格，且横向像素区间与上方 ┃ 完全一致。
+    for (int y = bottomRow; y < bottomRow + chInt; y++) {
+      for (int x = Math.max(0, a - 2); x <= b + 2; x++) {
+        Color color = reader.getColor(x, y);
+        boolean inTopHalf = y < bottomRow + halfEnd;
+        boolean inLine = x >= a && x < b;
+        if (inTopHalf && inLine) {
+          assertEquals(foreground, color, "╹ 竖线错位/模糊 x=" + x + " y=" + y);
+        } else if (!inLine) {
+          assertEquals(background, color,
+              "╹ 两侧出现字体抗锯齿溢出 x=" + x + " y=" + y);
+        } else {
+          assertEquals(background, color,
+              "╹ 下半格不应有竖线 x=" + x + " y=" + y);
+        }
+      }
+    }
+  }
+
+  @Test
+  void backgroundRedrawCoalescesSplitInitialTuiFrame() throws Exception {
+    AtomicReference<TerminalCanvas> canvasRef = new AtomicReference<>();
+    AtomicReference<VtTerminal> terminalRef = new AtomicReference<>();
+    AtomicInteger draws = new AtomicInteger();
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(20, 3);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("Consolas", 14);
+      double w = canvas.cellWidth() * 20;
+      double h = canvas.cellHeight() * 3;
+      StackPane root = new StackPane(canvas);
+      root.setPrefSize(w, h);
+      root.setMinSize(w, h);
+      root.setMaxSize(w, h);
+      new Scene(root, w, h);
+      root.applyCss();
+      root.layout();
+      terminal.feedText("\u001b[?25l");
+      canvas.redrawNow();
+      canvas.setFrameDrawnListenerForTest(draws::incrementAndGet);
+      draws.set(0);
+      canvasRef.set(canvas);
+      terminalRef.set(terminal);
+    });
+    TerminalCanvas canvas = canvasRef.get();
+    VtTerminal terminal = terminalRef.get();
+    CountDownLatch partialSent = new CountDownLatch(1);
+    CountDownLatch releaseFull = new CountDownLatch(1);
+    Thread producer = new Thread(() -> {
+      try {
+        terminal.feedText("PARTIAL");
+        canvas.requestRedraw();
+        partialSent.countDown();
+        releaseFull.await(2, TimeUnit.SECONDS);
+        terminal.feedText("\r\nFULL");
+        canvas.requestRedraw();
+      } catch (InterruptedException ignored) {
+        Thread.currentThread().interrupt();
+      }
+    }, "terminal-split-frame-test");
+    producer.start();
+    assertTrue(partialSent.await(2, TimeUnit.SECONDS), "半帧未发送");
+    assertEquals(0, draws.get(), "后台半帧不应立即上屏，应等待后续输出合并");
+    releaseFull.countDown();
+    producer.join(3000);
+    waitFor("合并后的整帧重绘", () -> draws.get() > 0);
+    assertEquals(1, draws.get(), "两包输出应合并为一次重绘");
+  }
+
+  @Test
+  void boxJunctionsStayConnectedAcrossRowsAndColumns() throws Exception {
+    AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+    AtomicReference<Color> backgroundRef = new AtomicReference<>();
+    AtomicReference<Color> foregroundRef = new AtomicReference<>();
+    double[] grid = new double[2];
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(9, 5);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("Consolas", 14);
+      double cw = canvas.cellWidth();
+      double ch = canvas.cellHeight();
+      double w = cw * 9;
+      double h = ch * 5;
+      StackPane root = new StackPane(canvas);
+      root.setPrefSize(w, h);
+      root.setMinSize(w, h);
+      root.setMaxSize(w, h);
+      new Scene(root, w, h);
+      root.applyCss();
+      root.layout();
+      terminal.feedText("\u001b[?25l");
+      terminal.feedText("┌───┬───┐\r\n│   │   │\r\n├───┼───┤\r\n│   │   │\r\n└───┴───┘");
+      canvas.redrawNow();
+      WritableImage image = new WritableImage(
+          (int) Math.ceil(w), (int) Math.ceil(h));
+      root.snapshot(new SnapshotParameters(), image);
+      imageRef.set(image);
+      backgroundRef.set(canvas.palette().background());
+      foregroundRef.set(canvas.palette().foreground(TerminalColor.defaultColor()));
+      grid[0] = cw;
+      grid[1] = ch;
+    });
+    WritableImage image = imageRef.get();
+    PixelReader reader = image.getPixelReader();
+    Color background = backgroundRef.get();
+    Color foreground = foregroundRef.get();
+    double cw = grid[0];
+    double ch = grid[1];
+    int h = (int) Math.round(ch * 5);
+
+    // 三条竖线在框体覆盖的整段高度（首行中心 → 末行中心）都必须落在同一整数像素区间。
+    int verticalFrom = (int) Math.round(ch * 0.5);
+    int verticalTo = (int) Math.round(h - ch * 0.5);
+    for (int col : new int[]{0, 4, 8}) {
+      double cx = (col + 0.5) * cw;
+      int a = (int) Math.round(cx - 0.5);
+      int b = (int) Math.round(cx + 0.5);
+      if (b - a < 1) {
+        b = a + 1;
+      }
+      for (int y = verticalFrom; y < verticalTo; y++) {
+        for (int x = a; x < b; x++) {
+          assertEquals(foreground, reader.getColor(x, y),
+              "col=" + col + " x=" + x + " y=" + y + " 竖线断开或偏移");
+        }
+      }
+      // 没有横线的行（第 1 / 3 行）检查竖线两侧不能出现抗锯齿溢出。
+      for (int slot : new int[]{1, 3}) {
+        int y0 = (int) Math.round(slot * ch) + 1;
+        int y1 = (int) Math.round((slot + 1) * ch) - 1;
+        for (int y = y0; y < y1; y++) {
+          for (int x = Math.max(0, a - 2); x <= Math.min(image.getWidth() - 1, b + 2); x++) {
+            if (x < a || x >= b) {
+              assertEquals(background, reader.getColor(x, y),
+                  "col=" + col + " x=" + x + " y=" + y + " 竖线两侧出现漂移溢出");
+            }
+          }
+        }
+      }
+    }
+
+    // 顶 / 中 / 底三条横线必须在框体全宽上连续（含 ┬ / ┼ / ┴ 交点），不能断一格。
+    int firstCol = (int) Math.round((0.5) * cw - 0.5);
+    int lastCol = (int) Math.round((8.5) * cw + 0.5);
+    for (int slot : new int[]{0, 2, 4}) {
+      double cy = (slot + 0.5) * ch;
+      int a = (int) Math.round(cy - 0.5);
+      int b = (int) Math.round(cy + 0.5);
+      if (b - a < 1) {
+        b = a + 1;
+      }
+      for (int y = a; y < b; y++) {
+        for (int x = firstCol; x < lastCol; x++) {
+          assertEquals(foreground, reader.getColor(x, y),
+              "slot=" + slot + " x=" + x + " y=" + y + " 横线在交点/格边界断开");
+        }
+      }
+    }
+  }
+
+  @Test
   void keyboardEncodesSpecialKeysModifiersAndText() throws Exception {
     ByteArrayOutputStream sent = new ByteArrayOutputStream();
     AtomicReference<TerminalCanvas> canvasRef = new AtomicReference<>();
@@ -300,6 +748,48 @@ class TerminalCanvasTest {
 
     fx(view::close);
     assertTrue(pty.closed);
+  }
+
+  @Test
+  void inputMethodTracksCursorAndCommitsText() throws Exception {
+    ByteArrayOutputStream sent = new ByteArrayOutputStream();
+    AtomicReference<Point2D> location = new AtomicReference<>();
+    AtomicReference<Point2D> expected = new AtomicReference<>();
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(80, 20);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setInputHandler(bytes -> {
+        synchronized (sent) {
+          sent.writeBytes(bytes);
+        }
+      });
+      StackPane root = new StackPane(canvas);
+      Scene scene = new Scene(root, 640, 320);
+      Stage stage = new Stage();
+      stage.setX(120);
+      stage.setY(80);
+      stage.setScene(scene);
+      root.applyCss();
+      root.layout();
+      canvas.resize(640, 320);
+      canvas.layout();
+      terminal.feedText("\u001b[4;8H");
+
+      InputMethodRequests requests = canvas.getInputMethodRequests();
+      assertTrue(requests != null, "终端节点必须提供输入法请求以正确定位候选窗");
+      assertTrue(canvas.getOnInputMethodTextChanged() != null, "终端节点必须接住输入法提交事件");
+      location.set(requests.getTextLocation(0));
+      expected.set(new Point2D(
+          120 + 7 * canvas.cellWidth(),
+          80 + 4 * canvas.cellHeight()));
+
+      Event.fireEvent(canvas, new InputMethodEvent(
+          InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, List.of(), "你好", 2));
+      stage.close();
+    });
+    assertEquals(expected.get().getX(), location.get().getX(), 0.5);
+    assertEquals(expected.get().getY(), location.get().getY(), 0.5);
+    assertEquals("你好", sent.toString(StandardCharsets.UTF_8));
   }
 
   @Test

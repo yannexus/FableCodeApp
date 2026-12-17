@@ -14,15 +14,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javafx.animation.Animation;
+import javafx.animation.AnimationTimer;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.Cursor;
+import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
+import javafx.geometry.Point2D;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.InputMethodEvent;
+import javafx.scene.input.InputMethodRequests;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -30,10 +35,12 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 /**
@@ -52,6 +59,10 @@ public final class TerminalCanvas extends Region {
   private static final double CURSOR_BLINK_MS = 530;
   private static final double MIN_FONT_SIZE = 6;
   private static final double MAX_FONT_SIZE = 48;
+  /** 后台 PTY 输出最后一包之后静默多久再上屏，合并被拆成多包的同一帧 TUI 初始化画面。 */
+  private static final long REDRAW_IDLE_NANOS = 25_000_000L;
+  /** 持续流式输出时最长等待，避免节流到画面卡顿。 */
+  private static final long REDRAW_MAX_WAIT_NANOS = 45_000_000L;
 
   private final VtTerminal terminal;
   private final TerminalPalette palette;
@@ -72,7 +83,13 @@ public final class TerminalCanvas extends Region {
   private BiConsumer<Integer, Integer> resizeHandler;
 
   private final AtomicBoolean redrawScheduled = new AtomicBoolean();
+  private final Object frameDrawLock = new Object();
   private volatile boolean disposed;
+  private volatile boolean frameDrawPending;
+  private long framePendingSinceNanos;
+  private long frameLastRequestNanos;
+  private AnimationTimer frameTimer;
+  private Runnable frameDrawnListener;
 
   /** 向上滚回的行数（0 表示跟随底部）。 */
   private int scrollOffset;
@@ -302,7 +319,7 @@ public final class TerminalCanvas extends Region {
     requestRedraw();
   }
 
-  /** 请求重绘；可从任意线程调用，自动切换到 FX 线程并合并多次请求。 */
+  /** 请求重绘；可从任意线程调用。后台线程等待输出静默后按帧合并，避免半帧状态被提前上屏。 */
   public void requestRedraw() {
     if (disposed) {
       return;
@@ -311,14 +328,64 @@ public final class TerminalCanvas extends Region {
       draw();
       return;
     }
+    long now = System.nanoTime();
+    synchronized (frameDrawLock) {
+      if (!frameDrawPending) {
+        frameDrawPending = true;
+        framePendingSinceNanos = now;
+      }
+      frameLastRequestNanos = now;
+    }
     if (redrawScheduled.compareAndSet(false, true)) {
       Platform.runLater(() -> {
         redrawScheduled.set(false);
         if (!disposed) {
-          draw();
+          armFrameDraw();
         }
       });
     }
+  }
+
+  /**
+   * 在下一批帧脉冲绘制合并后的最新终端状态：
+   * 等待 PTY 输出静默至少 25ms（或累计等待 45ms）后再上屏，避免 opencode 等 TUI 的首屏
+   * 被拆成多包连续到达时，先画出半帧随机图形再瞬间刷新为完整界面。
+   */
+  private void armFrameDraw() {
+    if (frameTimer == null) {
+      frameTimer = new AnimationTimer() {
+        @Override
+        public void handle(long now) {
+          if (disposed) {
+            stop();
+            return;
+          }
+          boolean ready;
+          synchronized (frameDrawLock) {
+            if (!frameDrawPending) {
+              stop();
+              return;
+            }
+            long idle = now - frameLastRequestNanos;
+            long waited = now - framePendingSinceNanos;
+            ready = idle >= REDRAW_IDLE_NANOS || waited >= REDRAW_MAX_WAIT_NANOS;
+            if (ready) {
+              frameDrawPending = false;
+            }
+          }
+          if (!ready) {
+            return;
+          }
+          draw();
+          synchronized (frameDrawLock) {
+            if (!frameDrawPending) {
+              stop();
+            }
+          }
+        }
+      };
+    }
+    frameTimer.start();
   }
 
   /** 在 FX 线程立即重绘（测试 / 截图用）。 */
@@ -328,9 +395,18 @@ public final class TerminalCanvas extends Region {
     }
   }
 
+  /** 测试用：注册每次整帧绘制完成回调。 */
+  void setFrameDrawnListenerForTest(Runnable listener) {
+    frameDrawnListener = listener;
+  }
+
   /** 释放动画与浮层；应在 FX 线程调用或经 Platform.runLater 调度。 */
   public void dispose() {
     disposed = true;
+    if (frameTimer != null) {
+      frameTimer.stop();
+      frameTimer = null;
+    }
     stopBlink();
     if (contextMenu != null) {
       contextMenu.hide();
@@ -372,10 +448,12 @@ public final class TerminalCanvas extends Region {
     Text ten = new Text("MMMMMMMMMM");
     ten.setFont(regularFont);
     double measuredWidth = ten.getLayoutBounds().getWidth() / 10.0;
+    // 水平格宽保留字体实际 advance，未特殊处理的字体 glyph（盲文 / 图标 / 其它框线字符）才能按原字距对齐；
+    // 背景与图元在绘制阶段统一吸附整数逻辑像素，不再依赖整数格宽消除接缝。
     cellWidth = measuredWidth > 0.5 ? measuredWidth : Math.max(4, fontSize * 0.6);
     // 单元格行高与字体实际行高保持一致：块字符（█ ▀ ▄）和边框（┃ ─）才能上下/左右无缝拼接。
     double glyphHeight = bounds.getHeight();
-    cellHeight = Math.max(6, Math.ceil(glyphHeight > 0.5 ? glyphHeight : fontSize));
+    cellHeight = Math.max(6, Math.ceil((glyphHeight > 0.5 ? glyphHeight : fontSize) - 0.01));
     baselineOffset = (cellHeight - glyphHeight) / 2.0 - bounds.getMinY();
   }
 
@@ -453,37 +531,50 @@ public final class TerminalCanvas extends Region {
     g.setFill(palette.background());
     g.fillRect(0, 0, w, h);
 
-    int rows = terminal.rows();
-    int cols = terminal.cols();
-    int total = terminal.totalDisplayLines();
-    int maxOffset = Math.max(0, total - rows);
-    if (scrollOffset > maxOffset) {
-      scrollOffset = maxOffset;
-    }
-    if (scrollOffset < 0) {
-      scrollOffset = 0;
-    }
-    int top = Math.max(0, total - rows - scrollOffset);
-    topLine = top;
+    // 整帧在同一把终端锁内读取并绘制，避免读取一半时后台又 feed 下一帧造成撕裂 / 行列错位。
+    synchronized (terminal) {
+      int rows = terminal.rows();
+      int cols = terminal.cols();
+      int total = terminal.totalDisplayLines();
+      int maxOffset = Math.max(0, total - rows);
+      if (scrollOffset > maxOffset) {
+        scrollOffset = maxOffset;
+      }
+      if (scrollOffset < 0) {
+        scrollOffset = 0;
+      }
+      int top = Math.max(0, total - rows - scrollOffset);
+      topLine = top;
 
-    for (int slot = 0; slot < rows; slot++) {
-      int absLine = top + slot;
-      if (absLine >= total) {
-        break;
+      for (int slot = 0; slot < rows; slot++) {
+        int absLine = top + slot;
+        if (absLine >= total) {
+          break;
+        }
+        VtCell[] cells = terminal.displayLine(absLine);
+        if (cells == null) {
+          continue;
+        }
+        drawRow(g, cells, slot, cols, absLine);
       }
-      VtCell[] cells = terminal.displayLine(absLine);
-      if (cells == null) {
-        continue;
-      }
-      drawRow(g, cells, slot, cols, absLine);
+      drawCursor(g, rows, cols, top);
     }
-    drawCursor(g, rows, cols, top);
+    Runnable listener = frameDrawnListener;
+    if (listener != null) {
+      listener.run();
+    }
   }
 
   private void drawRow(GraphicsContext g, VtCell[] cells, int slot, int cols, int absLine) {
     double y = slot * cellHeight;
+    // 第一遍：背景按同色连续段合并并吸附整数逻辑像素。
+    // JavaFX Canvas 的内部栅格倍率是 ceil(屏幕推荐缩放)（整数倍），逻辑坐标落在整数像素上时，
+    // 无论系统是 100% / 125% / 150% / 200%，都会精确映射到 Canvas 像素网格，不会因半像素抗锯齿产生漂移。
+    drawBackgroundRuns(g, cells, cols, y);
+    drawSelectionRuns(g, cells, cols, absLine, y);
+    // 第二遍：所有文字与图形在背景之上绘制，避免下一格背景盖住上一格粗体 / 宽字符边缘。
     for (int c = 0; c < cols; c++) {
-      VtCell cell = c < cells.length ? cells[c] : VtCell.EMPTY;
+      VtCell cell = cellAt(cells, c);
       if (cell.width() == 0) {
         continue;
       }
@@ -497,34 +588,384 @@ public final class TerminalCanvas extends Region {
         fg = bg;
         bg = swap;
       }
-      if (!bg.equals(palette.background())) {
-        g.setFill(bg);
-        g.fillRect(x, y, cw, cellHeight);
-      }
-      if (isCellSelected(absLine, c, cell.width())) {
-        g.setFill(palette.selection());
-        g.fillRect(x, y, cw, cellHeight);
-      }
       boolean hasText = !cell.text().isEmpty() && !cell.text().isBlank();
       if (hasText && !attrs.hidden()) {
         Color textColor = attrs.dim() ? fg.deriveColor(0, 1, 1, 0.65) : fg;
-        g.setFont(fontFor(attrs));
-        g.setFill(textColor);
-        g.fillText(cell.text(), x, y + baselineOffset);
-      }
-      if (attrs.underline()) {
-        g.setStroke(fg);
-        g.setLineWidth(1);
-        double ly = y + cellHeight - 2;
-        g.strokeLine(x, ly, x + cw, ly);
-      }
-      if (attrs.strikethrough()) {
-        g.setStroke(fg);
-        g.setLineWidth(1);
-        double ly = y + cellHeight * 0.55;
-        g.strokeLine(x, ly, x + cw, ly);
+        if (!drawSpecialGlyph(g, cell.text(), x, y, cw, cellHeight, textColor)) {
+          g.setFont(fontFor(attrs));
+          g.setFill(textColor);
+          g.fillText(cell.text(), x, y + baselineOffset);
+        }
       }
     }
+    // 第三遍：下划线 / 删除线单独按格绘制并对齐像素。
+    drawDecorations(g, cells, cols, y);
+  }
+
+  private static VtCell cellAt(VtCell[] cells, int col) {
+    return col >= 0 && col < cells.length ? cells[col] : VtCell.EMPTY;
+  }
+
+  private Color effectiveBackground(VtCell cell) {
+    TerminalAttributes attrs = cell.attributes();
+    return attrs.inverse()
+        ? palette.foreground(attrs.foreground())
+        : palette.background(attrs.background());
+  }
+
+  private Color effectiveForeground(VtCell cell) {
+    TerminalAttributes attrs = cell.attributes();
+    return attrs.inverse()
+        ? palette.background(attrs.background())
+        : palette.foreground(attrs.foreground());
+  }
+
+  private void drawBackgroundRuns(GraphicsContext g, VtCell[] cells, int cols, double y) {
+    Color defaultBg = palette.background();
+    int c = 0;
+    while (c < cols) {
+      VtCell cell = cellAt(cells, c);
+      int span = Math.max(1, cell.width());
+      Color bg = effectiveBackground(cell);
+      if (cell.width() == 0 || bg.equals(defaultBg)) {
+        c += span;
+        continue;
+      }
+      int start = c;
+      c += span;
+      while (c < cols) {
+        VtCell next = cellAt(cells, c);
+        if (next.width() == 0) {
+          break;
+        }
+        if (!effectiveBackground(next).equals(bg)) {
+          break;
+        }
+        c += Math.max(1, next.width());
+      }
+      fillSnapped(g, start * cellWidth, y, (c - start) * cellWidth, cellHeight, bg);
+    }
+  }
+
+  private void drawSelectionRuns(GraphicsContext g, VtCell[] cells, int cols, int absLine,
+                                 double y) {
+    if (!hasSelection) {
+      return;
+    }
+    int c = 0;
+    while (c < cols) {
+      VtCell cell = cellAt(cells, c);
+      if (!isCellSelected(absLine, c, Math.max(1, cell.width()))) {
+        c++;
+        continue;
+      }
+      int start = c;
+      c++;
+      while (c < cols && isCellSelected(absLine, c,
+          Math.max(1, cellAt(cells, c).width()))) {
+        c++;
+      }
+      fillSnapped(g, start * cellWidth, y, (c - start) * cellWidth, cellHeight,
+          palette.selection());
+    }
+  }
+
+  private void drawDecorations(GraphicsContext g, VtCell[] cells, int cols, double y) {
+    for (int c = 0; c < cols; c++) {
+      VtCell cell = cellAt(cells, c);
+      if (cell.width() == 0) {
+        continue;
+      }
+      TerminalAttributes attrs = cell.attributes();
+      if (!attrs.underline() && !attrs.strikethrough()) {
+        continue;
+      }
+      double x = c * cellWidth;
+      double cw = cellWidth * cell.width();
+      Color fg = effectiveForeground(cell);
+      if (attrs.underline()) {
+        fillSnapped(g, x, y + cellHeight - 2, cw, 1, fg);
+      }
+      if (attrs.strikethrough()) {
+        fillSnapped(g, x, y + cellHeight * 0.55, cw, 1, fg);
+      }
+    }
+  }
+
+  private static double snap(double value) {
+    return Math.round(value);
+  }
+
+  private void fillSnapped(GraphicsContext g, double x, double y, double w, double h,
+                           Color color) {
+    if (w <= 0 || h <= 0) {
+      return;
+    }
+    double x0 = snap(x);
+    double x1 = snap(x + w);
+    double y0 = snap(y);
+    double y1 = snap(y + h);
+    if (x1 - x0 < 1) {
+      x1 = x0 + 1;
+    }
+    if (y1 - y0 < 1) {
+      y1 = y0 + 1;
+    }
+    g.setFill(color);
+    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+
+  /**
+   * 绘制块元素与框线字符；返回 true 表示已由矢量图元绘制，调用方不再走字体 glyph。
+   * 这些字符依赖字体绘制时容易因字体留白 / hinting 出现格间裂缝，改用手工像素对齐图元。
+   */
+  private boolean drawSpecialGlyph(GraphicsContext g, String text, double x, double y,
+                                   double cw, double ch, Color fg) {
+    if (text == null || text.isEmpty() || text.codePointCount(0, text.length()) != 1) {
+      return false;
+    }
+    int cp = text.codePointAt(0);
+    if (cp >= 0x2580 && cp <= 0x259F) {
+      drawBlockElement(g, cp, x, y, cw, ch, fg);
+      return true;
+    }
+    if (cp >= 0x2500 && cp <= 0x257F) {
+      return drawBoxDrawing(g, cp, x, y, cw, ch, fg);
+    }
+    return false;
+  }
+
+  private void drawBlockElement(GraphicsContext g, int cp, double x, double y,
+                                double cw, double ch, Color fg) {
+    if (cp == 0x2588) {
+      fillSnapped(g, x, y, cw, ch, fg);
+      return;
+    }
+    if (cp >= 0x2589 && cp <= 0x258F) {
+      int eighths = 0x2590 - cp; // ▉=7/8 ... ▏=1/8
+      fillSnapped(g, x, y, cw * eighths / 8.0, ch, fg);
+      return;
+    }
+    if (cp == 0x2590) {
+      fillSnapped(g, x + cw / 2.0, y, cw / 2.0, ch, fg);
+      return;
+    }
+    if (cp == 0x2594) {
+      fillSnapped(g, x, y, cw, ch / 8.0, fg);
+      return;
+    }
+    if (cp == 0x2595) {
+      fillSnapped(g, x + cw * 7.0 / 8.0, y, cw / 8.0, ch, fg);
+      return;
+    }
+    if (cp == 0x2580) {
+      fillSnapped(g, x, y, cw, ch / 2.0, fg);
+      return;
+    }
+    if (cp >= 0x2581 && cp <= 0x2587) {
+      int eighths = cp - 0x2580; // ▁=1/8 ... ▇=7/8
+      fillSnapped(g, x, y + ch * (8 - eighths) / 8.0, cw, ch * eighths / 8.0, fg);
+      return;
+    }
+    if (cp >= 0x2591 && cp <= 0x2593) {
+      double alpha = (cp - 0x2590) * 0.25; // ░ 25% / ▒ 50% / ▓ 75%
+      Color shade = new Color(fg.getRed(), fg.getGreen(), fg.getBlue(),
+          Math.min(1.0, fg.getOpacity() * alpha));
+      fillSnapped(g, x, y, cw, ch, shade);
+      return;
+    }
+    int quadrants = switch (cp) {
+      case 0x2596 -> 0b0100; // lower-left
+      case 0x2597 -> 0b0001; // lower-right
+      case 0x2598 -> 0b1000; // upper-left
+      case 0x2599 -> 0b1101; // upper-left + lower-left + lower-right
+      case 0x259A -> 0b1001; // upper-left + lower-right
+      case 0x259B -> 0b1110; // upper-left + upper-right + lower-left
+      case 0x259C -> 0b1011; // upper-left + upper-right + lower-right
+      case 0x259D -> 0b0010; // upper-right
+      case 0x259E -> 0b0110; // upper-right + lower-left
+      case 0x259F -> 0b0111; // upper-right + lower-left + lower-right
+      default -> 0;
+    };
+    if (quadrants == 0) {
+      return;
+    }
+    double halfW = cw / 2.0;
+    double halfH = ch / 2.0;
+    // 四个位依次：TL / TR / BL / BR
+    if ((quadrants & 0b1000) != 0) {
+      fillSnapped(g, x, y, halfW, halfH, fg);
+    }
+    if ((quadrants & 0b0010) != 0) {
+      fillSnapped(g, x + halfW, y, halfW, halfH, fg);
+    }
+    if ((quadrants & 0b0100) != 0) {
+      fillSnapped(g, x, y + halfH, halfW, halfH, fg);
+    }
+    if ((quadrants & 0b0001) != 0) {
+      fillSnapped(g, x + halfW, y + halfH, halfW, halfH, fg);
+    }
+  }
+
+  private boolean drawBoxDrawing(GraphicsContext g, int cp, double x, double y,
+                                 double cw, double ch, Color fg) {
+    int up = 0;
+    int down = 0;
+    int left = 0;
+    int right = 0;
+    boolean rounded = false;
+    switch (cp) {
+      case 0x2500 -> { left = 1; right = 1; }
+      case 0x2501 -> { left = 2; right = 2; }
+      case 0x2502 -> { up = 1; down = 1; }
+      case 0x2503 -> { up = 2; down = 2; }
+      case 0x250C -> { down = 1; right = 1; }
+      case 0x250D -> { down = 1; right = 2; }
+      case 0x250E -> { down = 2; right = 1; }
+      case 0x250F -> { down = 2; right = 2; }
+      case 0x2510 -> { down = 1; left = 1; }
+      case 0x2511 -> { down = 1; left = 2; }
+      case 0x2512 -> { down = 2; left = 1; }
+      case 0x2513 -> { down = 2; left = 2; }
+      case 0x2514 -> { up = 1; right = 1; }
+      case 0x2515 -> { up = 1; right = 2; }
+      case 0x2516 -> { up = 2; right = 1; }
+      case 0x2517 -> { up = 2; right = 2; }
+      case 0x2518 -> { up = 1; left = 1; }
+      case 0x2519 -> { up = 1; left = 2; }
+      case 0x251A -> { up = 2; left = 1; }
+      case 0x251B -> { up = 2; left = 2; }
+      case 0x251C -> { up = 1; down = 1; right = 1; }
+      case 0x2524 -> { up = 1; down = 1; left = 1; }
+      case 0x252C -> { left = 1; right = 1; down = 1; }
+      case 0x2534 -> { left = 1; right = 1; up = 1; }
+      case 0x253C -> { up = 1; down = 1; left = 1; right = 1; }
+      case 0x2523 -> { up = 2; down = 2; right = 2; }
+      case 0x252B -> { up = 2; down = 2; left = 2; }
+      case 0x2533 -> { left = 2; right = 2; down = 2; }
+      case 0x253B -> { left = 2; right = 2; up = 2; }
+      case 0x254B -> { up = 2; down = 2; left = 2; right = 2; }
+      case 0x256D -> { down = 1; right = 1; rounded = true; }
+      case 0x256E -> { down = 1; left = 1; rounded = true; }
+      case 0x256F -> { up = 1; left = 1; rounded = true; }
+      case 0x2570 -> { up = 1; right = 1; rounded = true; }
+      // 半线（opencode 输入框底部用 ┃ 收尾的半截重竖线 ╹ U+2579 等），必须与完整框线共用同一像素列。
+      case 0x2574 -> { left = 1; }
+      case 0x2575 -> { up = 1; }
+      case 0x2576 -> { right = 1; }
+      case 0x2577 -> { down = 1; }
+      case 0x2578 -> { left = 2; }
+      case 0x2579 -> { up = 2; }
+      case 0x257A -> { right = 2; }
+      case 0x257B -> { down = 2; }
+      case 0x257C -> { left = 1; right = 2; }
+      case 0x257D -> { up = 1; down = 2; }
+      case 0x257E -> { left = 2; right = 1; }
+      case 0x257F -> { up = 2; down = 1; }
+      default -> {
+        return false;
+      }
+    }
+    if (rounded) {
+      drawRoundedCorner(g, up, down, left, right, x, y, cw, ch, fg);
+    } else {
+      double cx = x + cw / 2.0;
+      double cy = y + ch / 2.0;
+      if (left > 0) {
+        drawHorizontalArm(g, x, cx, cy, left, fg);
+      }
+      if (right > 0) {
+        drawHorizontalArm(g, cx, x + cw, cy, right, fg);
+      }
+      if (up > 0) {
+        drawVerticalArm(g, cx, y, cy, up, fg);
+      }
+      if (down > 0) {
+        drawVerticalArm(g, cx, cy, y + ch, down, fg);
+      }
+      // 横竖臂分别吸附后可能在转角中心留下 1px 缺口（尤其格宽为小数时横臂与竖臂落在不同像素侧）。
+      // 用横 / 竖线带的实际交集补齐转角 / T 型 / 十字交点，保证无论粗细都能连通。
+      if ((left > 0 || right > 0) && (up > 0 || down > 0)) {
+        double hStyle = Math.max(left, right);
+        double vStyle = Math.max(up, down);
+        double hThickness = hStyle == 2 ? 2.0 : 1.0;
+        double vThickness = vStyle == 2 ? 2.0 : 1.0;
+        double[] vSpan = centeredSpan(cx, vThickness);
+        double[] hSpan = centeredSpan(cy, hThickness);
+        fillSnapped(g, vSpan[0], hSpan[0], vSpan[1] - vSpan[0], hSpan[1] - hSpan[0], fg);
+      }
+    }
+    return true;
+  }
+
+  private void drawHorizontalArm(GraphicsContext g, double x0, double x1, double cy,
+                                 int style, Color fg) {
+    double thickness = style == 2 ? 2.0 : 1.0;
+    fillSnapped(g, x0, cy - thickness / 2.0, x1 - x0, thickness, fg);
+  }
+
+  private void drawVerticalArm(GraphicsContext g, double cx, double y0, double y1,
+                               int style, Color fg) {
+    double thickness = style == 2 ? 2.0 : 1.0;
+    fillSnapped(g, cx - thickness / 2.0, y0, thickness, y1 - y0, fg);
+  }
+
+  private void drawRoundedCorner(GraphicsContext g, int up, int down, int left, int right,
+                                 double x, double y, double cw, double ch, Color fg) {
+    double cxRaw = x + cw / 2.0;
+    double cyRaw = y + ch / 2.0;
+    double[] vSpan = centeredSpan(cxRaw, 1.0);
+    double[] hSpan = centeredSpan(cyRaw, 1.0);
+    double vx = (vSpan[0] + vSpan[1]) / 2.0;
+    double hy = (hSpan[0] + hSpan[1]) / 2.0;
+    double radius = Math.max(1.0, Math.min(3.5, Math.min(cw, ch) / 2.0 - 1.0));
+    double lineWidth = 1.0;
+
+    // 直臂沿用普通过框线的吸附矩形，保证与相邻的 │ / ─ 完全同列 / 同行。
+    double startX;
+    double startY;
+    if (down > 0 && right > 0) {
+      startY = snap(hy + radius);
+      startX = snap(vx + radius);
+      drawVerticalArm(g, cxRaw, startY, y + ch, 1, fg);
+      drawHorizontalArm(g, startX, x + cw, cyRaw, 1, fg);
+    } else if (down > 0 && left > 0) {
+      startY = snap(hy + radius);
+      startX = snap(vx - radius);
+      drawVerticalArm(g, cxRaw, startY, y + ch, 1, fg);
+      drawHorizontalArm(g, x, startX, cyRaw, 1, fg);
+    } else if (up > 0 && left > 0) {
+      startY = snap(hy - radius);
+      startX = snap(vx - radius);
+      drawVerticalArm(g, cxRaw, y, startY, 1, fg);
+      drawHorizontalArm(g, x, startX, cyRaw, 1, fg);
+    } else {
+      startY = snap(hy - radius);
+      startX = snap(vx + radius);
+      drawVerticalArm(g, cxRaw, y, startY, 1, fg);
+      drawHorizontalArm(g, startX, x + cw, cyRaw, 1, fg);
+    }
+
+    // 只描转角弧线，且以直臂实际吸附后的线中心为圆心，避免半像素偏移。
+    g.save();
+    g.setStroke(fg);
+    g.setLineWidth(lineWidth);
+    g.setLineCap(StrokeLineCap.BUTT);
+    g.beginPath();
+    g.moveTo(vx, startY);
+    g.quadraticCurveTo(vx, hy, startX, hy);
+    g.stroke();
+    g.restore();
+  }
+
+  /** 与 fillSnapped 一致的居中线段吸附范围（返回整数像素对齐后的起止坐标）。 */
+  private static double[] centeredSpan(double center, double thickness) {
+    double a = snap(center - thickness / 2.0);
+    double b = snap(center + thickness / 2.0);
+    if (b - a < 1) {
+      b = a + 1;
+    }
+    return new double[]{a, b};
   }
 
   private void drawCursor(GraphicsContext g, int rows, int cols, int top) {
@@ -553,18 +994,18 @@ public final class TerminalCanvas extends Region {
     boolean bar = style == 5 || style == 6;
     boolean underline = style == 3 || style == 4;
     if (bar) {
-      g.setFill(palette.cursor());
-      g.fillRect(x, y, 2, cellHeight);
+      fillSnapped(g, x, y, 2, cellHeight, palette.cursor());
     } else if (underline) {
-      g.setFill(palette.cursor());
-      g.fillRect(x, y + cellHeight - 2, cw, 2);
+      fillSnapped(g, x, y + cellHeight - 2, cw, 2, palette.cursor());
     } else {
-      g.setFill(palette.cursor());
-      g.fillRect(x, y, cw, cellHeight);
+      fillSnapped(g, x, y, cw, cellHeight, palette.cursor());
       if (!cell.text().isEmpty() && !cell.text().isBlank()) {
-        g.setFont(fontFor(cell.attributes()));
-        g.setFill(palette.background());
-        g.fillText(cell.text(), x, y + baselineOffset);
+        if (!drawSpecialGlyph(g, cell.text(), x, y, cw, cellHeight,
+            palette.background())) {
+          g.setFont(fontFor(cell.attributes()));
+          g.setFill(palette.background());
+          g.fillText(cell.text(), x, y + baselineOffset);
+        }
       }
     }
   }
@@ -633,6 +1074,27 @@ public final class TerminalCanvas extends Region {
   private void installHandlers() {
     addEventHandler(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
     addEventHandler(KeyEvent.KEY_TYPED, this::handleKeyTyped);
+    setOnInputMethodTextChanged(this::handleInputMethodTextChanged);
+    setInputMethodRequests(new InputMethodRequests() {
+      @Override
+      public Point2D getTextLocation(int offset) {
+        return cursorScreenLocation();
+      }
+
+      @Override
+      public int getLocationOffset(int x, int y) {
+        return 0;
+      }
+
+      @Override
+      public void cancelLatestCommittedText() {
+      }
+
+      @Override
+      public String getSelectedText() {
+        return hasSelection ? selectionText() : null;
+      }
+    });
     addEventHandler(MouseEvent.MOUSE_PRESSED, this::handleMousePressed);
     addEventHandler(MouseEvent.MOUSE_DRAGGED, this::handleMouseDragged);
     addEventHandler(MouseEvent.MOUSE_RELEASED, this::handleMouseReleased);
@@ -645,6 +1107,46 @@ public final class TerminalCanvas extends Region {
       return;
     }
     inputHandler.accept(data);
+  }
+
+  /** 输入法候选窗定位：返回终端光标单元格底部的屏幕坐标。 */
+  private Point2D cursorScreenLocation() {
+    Scene scene = getScene();
+    Window window = scene == null ? null : scene.getWindow();
+    if (scene == null || window == null) {
+      return new Point2D(0, 0);
+    }
+    int rows = Math.max(1, terminal.rows());
+    int cols = Math.max(1, terminal.cols());
+    int row = Math.max(0, Math.min(rows - 1, terminal.cursorRow()));
+    int col = Math.max(0, Math.min(cols - 1, terminal.cursorCol()));
+    VtCell cell = terminal.cell(row, col);
+    if (cell.width() == 0 && col > 0) {
+      col--;
+    }
+    double localX = col * cellWidth;
+    double localY = Math.min(getHeight(), (row + 1) * cellHeight);
+    Point2D scenePoint = localToScene(localX, localY);
+    if (scenePoint == null) {
+      return new Point2D(0, 0);
+    }
+    return new Point2D(
+        window.getX() + scene.getX() + scenePoint.getX(),
+        window.getY() + scene.getY() + scenePoint.getY());
+  }
+
+  private void handleInputMethodTextChanged(InputMethodEvent event) {
+    if (disposed) {
+      event.consume();
+      return;
+    }
+    String committed = event.getCommitted();
+    if (committed != null && !committed.isEmpty()) {
+      send(TerminalKeyEncoder.encodeText(committed));
+      scrollOffset = 0;
+    }
+    // 组合中的预编辑文本由输入法候选窗展示，提交后再写入 PTY，避免把拼音拆成命令字符。
+    event.consume();
   }
 
   private void handleKeyPressed(KeyEvent event) {

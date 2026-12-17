@@ -116,6 +116,18 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
 
+### §2.109 2026-12-16 Windows TUI 渲染防割裂：逻辑像素对齐 + 矢量块字符/框线 + 按帧合并重绘
+
+- **像素对齐根因与修正**：`cellHeight` 为整数逻辑像素，`cellWidth` 保留字体实际 advance（避免未特殊处理的 glyph 与格子错位）。此前按窗口 `outputScaleX/Y`（如 125% = 1.25）吸附矩形；但 JavaFX `NGCanvas` 的内部栅格倍率是 `ceil(所有屏幕最大推荐输出缩放)`（125% 时实际为 2.0），用 1.25 吸附会让矩形边界落在 Canvas 像素网格之外、产生半像素抗锯齿与逐行漂移。现改为全部吸附整数逻辑像素：Canvas 内部倍率恒为整数，整数逻辑边界必定命中 Canvas 像素网格，100% / 125% / 150% / 200% 下均无漂移，且背景分段边界严格共享同一整数像素，不再出现格间接缝。
+- **圆角框线与转角补齐**：圆角（`╭╮╯╰`）的直臂沿用普通 `│` / `─` 的吸附矩形，仅转角弧线描边，圆心取直臂吸附后的实际线中心；普通转角 / T 型 / 十字在横竖臂绘制后，再按横竖线带交集补齐中心像素，消除格宽为小数时单侧转角缺少 1px、看起来不直 / 错位的问题。
+- **背景分段合并 + 两遍绘制**：`drawRow` 改为先按同色连续段合并填充背景（含宽字符续格处理），再合并选区，最后统一绘制文字与图形；避免逐格 `fillRect` 产生抗锯齿缝，也避免后续格背景覆盖前格粗体 / 宽字符边缘。
+- **块元素与框线矢量绘制**：U+2580–U+259F 块元素（全块、半块、1/8 阶块、阴影、四象限等）与 U+2500–U+257F 的常用细 / 粗 / 混合角与 T 型 / 十字、圆角框线（`╭╮╯╰`）及半线（`╴╵╶╷╸╹╺╻╼╽╾╿`，U+2574–U+257F）改为像素对齐的矩形 / 折线路径绘制，不再依赖字体 glyph 的留白与 hinting；未覆盖的框线字符回退字体绘制。opencode 输入框左侧用 `┃`（U+2503）重竖线、底部用 `╹`（U+2579）半截重竖线收尾，半线纳入矢量绘制后与上方重竖线落在同一像素列，修复底部错位与字体抗锯齿模糊。横臂与竖臂拆分为独立方法，修复竖臂参数错位导致的竖线丢失 / 画到别处。
+- **整帧一致性**：`draw()` 整帧读取与绘制放在 `synchronized (terminal)` 内，避免后台 PTY 线程在绘制中途 `feed` 下一帧造成同行/列错位与画面撕裂。
+- **重绘按帧合并与首屏拆分帧合并**：后台 PTY 输出触发的重绘改由 `AnimationTimer` 在下一帧脉冲统一执行，一帧最多绘制一次；并在最后一包输出到达后等待至少 25ms 静默（持续输出时最长等待 45ms）再上屏。实测 opencode 进入 TUI 时首屏被拆成间隔 19ms 的两包（第一包只画出 5 行局部图形，第二包补齐 12 行完整界面），此前定时器在 19ms 空隙插入一帧导致瞬间闪现零散图形；静默合并后两包作为一次整帧绘制，不再闪半帧。`dispose` 停止帧定时器。
+- **私有 CSI 不再误当 SGR（修复进入 TUI 瞬间的细白横线）**：opencode 启动时会发送 xterm `CSI > 4 ; 1 m`（modifyOtherKeys）。`VtTerminal.dispatchCsi` 此前忽略 `>` 前缀并把参数 `4;1` 当普通 SGR 解析，意外打开全屏下划线 / 加粗；紧接着清屏写入的 3000 个空格继承白色下划线，Canvas 给每个空白格画出细白横线，直到后续 SGR 重置才消失。现仅 `prefix == 0` 且无中间字节的 CSI `m` 才执行 `applySgr`，其它私有序列按未实现忽略；新增 `VtTerminalTest.privateCsiFinalMDoesNotMutateSgrAttributes` 覆盖。
+- **输入法候选窗跟随终端光标**：`TerminalCanvas` 之前未提供 `InputMethodRequests` / `onInputMethodTextChanged`，JavaFX 对没有这两个属性的焦点节点不会启用 IME 请求，`getTextLocation` 退回场景坐标 `(0,0)`，候选窗被顶到窗口左上角。现实现 `InputMethodRequests`（把当前终端光标单元格底部经 `localToScene` 换算为含窗口宿主的屏幕坐标，宽字符续格取前一列）并接住 `InputMethodEvent`，组合中预编辑文本不上屏、提交的 `committed` 文本写入 PTY；新增 `TerminalCanvasTest.inputMethodTracksCursorAndCommitsText`。
+- **测试**：`TerminalCanvasTest` 共 13 项，新增 `blockAndBoxGlyphsFillCellsWithoutSeams`、`roundedCornerStemsAlignWithStraightBoxLines`、`boxJunctionsStayConnectedAcrossRowsAndColumns`、`verticalBoxLinesStayPixelAlignedWithFractionalCellWidth`（6 个 Consolas 字号逐一检查竖线在所有行的整数像素区间与两侧无抗锯齿溢出）、`heavyVerticalHalfLineAtBottomAlignsWithFullHeavyBorder`（opencode 输入框 `┃` / `╹` 收尾对齐）、`backgroundRedrawCoalescesSplitInitialTuiFrame`（后台两包输出合并为一次整帧重绘）、`inputMethodTracksCursorAndCommitsText`；`VtTerminalTest` 共 14 项。像素测试在默认 100% 与强制 `-Dglass.win.uiScale=1.25` 下均通过。
+
 ### §2.108 2026-12-16 TUI 支持 P5：真机验收、回归与收尾
 
 - **样式守卫修复**：全量回归发现 P4 在 `drawer.css` 写了色值字面量 `#0f1117`，触发 `AppCssGuardTest.noColorLiterals`。新增共享 token `-fx-fableui-terminal-background: #0F1117`（`fableui/.../theme/tokens.css`，与 `TerminalPalette.dark()` 一致，明暗主题共用），`drawer.css` 的 `.fx-terminal-pane` / `.fx-terminal-view` / `:focused` 改用该 token；重跑全量通过。

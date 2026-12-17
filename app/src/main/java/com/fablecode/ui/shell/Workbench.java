@@ -3689,6 +3689,9 @@ public final class Workbench extends StackPane {
     // 同一会话只保留一个页签：已打开时直接聚焦；后台运行中则原样接回，不打断正在跑的回合。
     String opened = sessionTabBySession.get(session.id());
     if (opened != null && tabBar.item(opened) != null) {
+      // 若该页签本来就是选中页，tabBar.select 不会触发 selectedId 变化与 activateTab，
+      // 必须先主动把最大化的抽屉沉底，否则主区域仍被隐藏，看起来像双击没反应。
+      sinkDrawerIfMaximized();
       tabBar.select(opened);
       return;
     }
