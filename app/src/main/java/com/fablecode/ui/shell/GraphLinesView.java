@@ -557,7 +557,7 @@ final class GraphLinesView extends Pane {
         date.setTooltip(null);
       }
 
-      restyled |= chips.bind(commit.refs());
+      restyled |= chips.bind(commit.refs(), row.color());
       restyled |= bindGraph(row);
       box.pseudoClassStateChanged(SELECTED, position == selected);
       cssPending = restyled;
@@ -751,6 +751,11 @@ final class GraphLinesView extends Pane {
     };
   }
 
+  /** 分支名称胶囊的色调类：与所在行泳道 / 节点共用同一个 graph-N token。 */
+  private static String chipToneClass(int color) {
+    return "fx-graph-chip-tone-" + (Math.floorMod(color, CommitGraph.COLOR_COUNT) + 1);
+  }
+
   /**
    * 胶囊行：一次建好全部胶囊，每次布局按当前宽度决定露几个，剩下的折成 {@code +N}。
    *
@@ -788,12 +793,14 @@ final class GraphLinesView extends Pane {
     /**
      * 装本行的参考：胶囊按需增补、复用的只改文字与样式类。
      *
-     * @param refs 参考列表；{@code null} 视为没有
+     * @param refs  参考列表；{@code null} 视为没有
+     * @param color 本行泳道颜色下标；HEAD / 本地 / 远端分支胶囊与泳道同色
      * @return 是否新建了胶囊或换了样式类（需要补一次 CSS）
      */
-    private boolean bind(List<GitHistory.Ref> refs) {
+    private boolean bind(List<GitHistory.Ref> refs, int color) {
       int count = refs == null ? 0 : refs.size();
       boolean restyled = false;
+      String tone = chipToneClass(color);
       while (chips.size() < count) {
         Label chip = new Label();
         chip.getStyleClass().add("fx-graph-chip");
@@ -813,15 +820,21 @@ final class GraphLinesView extends Pane {
           chip.setText(ref.name());
         }
         String kind = chipClass(ref.kind());
+        String wantedTone = ref.kind() == GitHistory.RefKind.TAG ? "" : tone;
         for (Iterator<String> it = chip.getStyleClass().iterator(); it.hasNext(); ) {
           String value = it.next();
-          if (value.startsWith("fx-graph-chip-") && !value.equals(kind)) {
+          if (value.startsWith("fx-graph-chip-") && !value.equals(kind)
+              && !value.equals(wantedTone)) {
             it.remove();
             restyled = true;
           }
         }
         if (!chip.getStyleClass().contains(kind)) {
           chip.getStyleClass().add(kind);
+          restyled = true;
+        }
+        if (!wantedTone.isEmpty() && !chip.getStyleClass().contains(wantedTone)) {
+          chip.getStyleClass().add(wantedTone);
           restyled = true;
         }
       }

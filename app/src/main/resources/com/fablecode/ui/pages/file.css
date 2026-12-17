@@ -172,24 +172,26 @@
     -fx-font-size: 10.5px;
     -fx-padding: 1 5 1 5;
     -fx-background-radius: 4;
+    -fx-border-radius: 4;
+    -fx-border-width: 1;
+    -fx-border-color: transparent;
     -fx-text-fill: -fx-fableui-text-secondary;
     -fx-background-color: -fx-fableui-fill;
 }
 
 .fx-graph-chip-head {
-    -fx-background-color: -fx-fableui-color-primary;
-    -fx-text-fill: -fx-fableui-color-white;
+    -fx-font-weight: bold;
 }
 
-.fx-graph-chip-local {
-    -fx-background-color: -fx-fableui-success-soft;
-    -fx-text-fill: -fx-fableui-color-success;
-}
-
-.fx-graph-chip-remote {
-    -fx-background-color: -fx-fableui-fill;
-    -fx-text-fill: -fx-fableui-text-secondary;
-}
+/* 分支名称与所在泳道 / 节点同色：Java 侧挂 .fx-graph-chip-tone-N。 */
+.fx-graph-chip-tone-1 { -fx-text-fill: -fx-fableui-graph-1; -fx-border-color: -fx-fableui-graph-1; }
+.fx-graph-chip-tone-2 { -fx-text-fill: -fx-fableui-graph-2; -fx-border-color: -fx-fableui-graph-2; }
+.fx-graph-chip-tone-3 { -fx-text-fill: -fx-fableui-graph-3; -fx-border-color: -fx-fableui-graph-3; }
+.fx-graph-chip-tone-4 { -fx-text-fill: -fx-fableui-graph-4; -fx-border-color: -fx-fableui-graph-4; }
+.fx-graph-chip-tone-5 { -fx-text-fill: -fx-fableui-graph-5; -fx-border-color: -fx-fableui-graph-5; }
+.fx-graph-chip-tone-6 { -fx-text-fill: -fx-fableui-graph-6; -fx-border-color: -fx-fableui-graph-6; }
+.fx-graph-chip-tone-7 { -fx-text-fill: -fx-fableui-graph-7; -fx-border-color: -fx-fableui-graph-7; }
+.fx-graph-chip-tone-8 { -fx-text-fill: -fx-fableui-graph-8; -fx-border-color: -fx-fableui-graph-8; }
 
 .fx-graph-chip-tag {
     -fx-background-color: -fx-fableui-warning-soft;
@@ -198,6 +200,7 @@
 
 .fx-graph-chip-more {
     -fx-background-color: transparent;
+    -fx-border-color: transparent;
     -fx-text-fill: -fx-fableui-text-placeholder;
 }
 

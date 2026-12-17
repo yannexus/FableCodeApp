@@ -20,6 +20,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Circle;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -180,6 +181,96 @@ class GitGraphPaneTest {
       assertTrue(row.lookup(".fx-graph-subject") instanceof Label);
       assertTrue(row.lookup(".fx-graph-date") instanceof Label);
     });
+  }
+
+  /** 分支名称胶囊的颜色与所在泳道 / 节点一致，不同泳道仍可区分。 */
+  @Test
+  void branchChipColorMatchesLaneColor() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount(420, 600);
+      String h4 = String.format("%040d", 4);
+      String h3 = String.format("%040d", 3);
+      String h2 = String.format("%040d", 2);
+      String h1 = String.format("%040d", 1);
+      List<GitHistory.Commit> commits = List.of(
+          new GitHistory.Commit(h4, h4.substring(0, 7), List.of(h2, h3), "author",
+              1_797_223_367L,
+              List.of(new GitHistory.Ref("HEAD", GitHistory.RefKind.HEAD),
+                  new GitHistory.Ref("master", GitHistory.RefKind.LOCAL),
+                  new GitHistory.Ref("origin/master", GitHistory.RefKind.REMOTE),
+                  new GitHistory.Ref("v1", GitHistory.RefKind.TAG)),
+              "merge"),
+          new GitHistory.Commit(h3, h3.substring(0, 7), List.of(h2), "author",
+              1_797_223_366L, List.of(new GitHistory.Ref("feature", GitHistory.RefKind.LOCAL)),
+              "feature"),
+          new GitHistory.Commit(h2, h2.substring(0, 7), List.of(h1), "author",
+              1_797_223_365L, List.of(), "main"),
+          new GitHistory.Commit(h1, h1.substring(0, 7), List.of(), "author",
+              1_797_223_364L, List.of(), "base"));
+      pane.setHistory(new GitHistory.Snapshot(GitHistory.State.OK, commits, false, ""));
+      settle(pane);
+
+      Node masterRow = rowContainingChip(pane, "master");
+      assertNotNull(masterRow, "应渲染 master 胶囊所在行");
+      String masterLane = laneClassOf(masterRow);
+      String masterTone = masterLane.replace("fx-graph-lane-", "fx-graph-chip-tone-");
+      Circle masterNode = (Circle) masterRow.lookup(".fx-graph-node");
+      assertNotNull(masterNode);
+      for (String name : List.of("HEAD", "master", "origin/master")) {
+        Label chip = chipInRow(masterRow, name);
+        assertNotNull(chip, "应渲染 " + name + " 胶囊");
+        assertTrue(chip.getStyleClass().contains(masterTone),
+            name + " 胶囊应使用与泳道一致的色调 " + masterTone + "：" + chip.getStyleClass());
+        assertEquals(masterNode.getStroke(), chip.getTextFill(),
+            name + " 胶囊文字颜色应与节点 / 泳道颜色一致");
+      }
+
+      Node featureRow = rowContainingChip(pane, "feature");
+      assertNotNull(featureRow, "应渲染 feature 胶囊所在行");
+      String featureTone = laneClassOf(featureRow).replace("fx-graph-lane-",
+          "fx-graph-chip-tone-");
+      Label feature = chipInRow(featureRow, "feature");
+      assertNotNull(feature);
+      assertTrue(feature.getStyleClass().contains(featureTone),
+          "feature 胶囊应使用自身泳道色调：" + feature.getStyleClass());
+      assertFalse(featureTone.equals(masterTone), "不同泳道的分支名称应能通过颜色区分");
+      Circle featureNode = (Circle) featureRow.lookup(".fx-graph-node");
+      assertNotNull(featureNode);
+      assertEquals(featureNode.getStroke(), feature.getTextFill(),
+          "feature 胶囊文字颜色应与节点 / 泳道颜色一致");
+    });
+  }
+
+  /** 找到包含指定胶囊文案的图形行。 */
+  private static Node rowContainingChip(GitGraphPane pane, String text) {
+    for (Node row : pane.lookupAll(".fx-graph-row")) {
+      if (chipInRow(row, text) != null) {
+        return row;
+      }
+    }
+    return null;
+  }
+
+  /** 在指定行中找文案匹配的胶囊（含折起但仍在节点树里的）。 */
+  private static Label chipInRow(Node row, String text) {
+    for (Node node : row.lookupAll(".fx-graph-chip")) {
+      if (node instanceof Label label && text.equals(label.getText())) {
+        return label;
+      }
+    }
+    return null;
+  }
+
+  /** 取一行节点上的泳道样式类。 */
+  private static String laneClassOf(Node row) {
+    Node node = row.lookup(".fx-graph-node");
+    if (node == null) {
+      throw new AssertionError("行内没有提交节点");
+    }
+    return node.getStyleClass().stream()
+        .filter(value -> value.startsWith("fx-graph-lane-"))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("节点没有泳道颜色类：" + node.getStyleClass()));
   }
 
   /** 时间列独立：本年只显示 MM-dd，垂直居中，完整时间进 tooltip。 */
