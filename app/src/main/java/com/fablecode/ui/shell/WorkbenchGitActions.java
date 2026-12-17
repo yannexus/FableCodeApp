@@ -2,6 +2,8 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.git.GitHistory;
+import com.fablecode.git.GitRemote;
 import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 import com.fablecode.logging.AppLog;
@@ -14,9 +16,13 @@ import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FCheckBox;
+import com.fableui.ui.components.FField;
 import com.fableui.ui.components.FNotice;
 import com.fableui.ui.components.FNoticeCenter;
 import com.fableui.ui.components.FPasswordField;
+import com.fableui.ui.components.FSelect;
+import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
@@ -240,7 +246,7 @@ final class WorkbenchGitActions {
     int changes = git == null ? 0 : git.changes().size();
     // 干净且空闲时直接切换；只有风险或阻止状态需要确认界面。
     if (!running && !dirty) {
-      performCheckout(target, current, false, remote);
+      performCheckout(target, current, false, remote, false);
       return;
     }
 
@@ -299,10 +305,22 @@ final class WorkbenchGitActions {
       branchSwitchPending = false;
       dialog.hide();
       if (java.util.Objects.equals(root, host.projectRoot())) {
-        performCheckout(target, current, dirty, remote);
+        performCheckout(target, current, dirty, remote, false);
       }
     });
     dialog.addAction(cancel);
+    if (dirty && !running) {
+      // 脏工作区提供第三条路：先 stash（含未跟踪）再切换，避免制造临时提交。
+      FButton stashSwitch = FButton.of(I18n.get(I18nKeys.UI_GIT_STASH_SWITCH_ACTION));
+      stashSwitch.setOnAction(event -> {
+        branchSwitchPending = false;
+        dialog.hide();
+        if (java.util.Objects.equals(root, host.projectRoot())) {
+          performCheckout(target, current, dirty, remote, true);
+        }
+      });
+      dialog.addAction(stashSwitch);
+    }
     dialog.addAction(confirm);
     branchDialog = dialog;
     dialog.show(host.overlay());
@@ -777,9 +795,10 @@ final class WorkbenchGitActions {
    * @param current        源分支
    * @param dirtyConfirmed 是否已确认未提交更改风险
    * @param remote         是否远程分支
+   * @param stashFirst     是否先 stash（含未跟踪）再切换
    */
   private void performCheckout(String target, String current, boolean dirtyConfirmed,
-                               boolean remote) {
+                               boolean remote, boolean stashFirst) {
     if (!beginBranchWrite(I18nKeys.UI_STATUS_TASK_SWITCHING_BRANCH)) {
       return;
     }
@@ -788,21 +807,45 @@ final class WorkbenchGitActions {
     String landed = remote ? target.substring(target.indexOf('/') + 1) : target;
     Path root = host.projectRoot();
     host.workspaceExecutor().execute(() -> {
+      boolean stashed = false;
+      if (stashFirst) {
+        var stash = host.workspaceService().stashPush(root,
+            I18n.get(I18nKeys.UI_GIT_STASH_SWITCH_MESSAGE, landed), true);
+        if (stash.ok()) {
+          stashed = true;
+        } else if (!I18nKeys.UI_GIT_STASH_NOTHING.equals(stash.messageKey())) {
+          // stash 失败就不切换，工作区保持原样。
+          Platform.runLater(() -> {
+            endBranchWrite();
+            branchNotice(FNotice.Level.ERROR,
+                I18n.get(I18nKeys.UI_GIT_STASH_SWITCH_FAILED, gitDetail(stash.message())));
+            host.refreshWorkspace();
+          });
+          return;
+        }
+      }
+      final boolean didStash = stashed;
       var result = remote
-          ? host.workspaceService().checkoutRemote(root, target, current, dirtyConfirmed)
-          : host.workspaceService().switchBranch(root, target, current, dirtyConfirmed);
+          ? host.workspaceService().checkoutRemote(root, target, current, false)
+          : host.workspaceService().switchBranch(root, target, current, false);
       Platform.runLater(() -> {
         endBranchWrite();
         if (result.ok()) {
           if (controller != null) {
-            controller.branchSwitched(landed, dirtyConfirmed);
+            controller.branchSwitched(landed, didStash ? false : dirtyConfirmed);
           }
-          branchNotice(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_GIT_SWITCH_OK, landed));
+          branchNotice(FNotice.Level.SUCCESS, didStash
+              ? I18n.get(I18nKeys.UI_GIT_STASH_SWITCH_OK, landed)
+              : I18n.get(I18nKeys.UI_GIT_SWITCH_OK, landed));
         } else {
           if (controller != null) {
             controller.branchSwitchFailed(landed, result.messageKey());
           }
-          branchNotice(FNotice.Level.ERROR, branchErrorText(result));
+          String error = branchErrorText(result);
+          if (didStash) {
+            error = error + " " + I18n.get(I18nKeys.UI_GIT_STASH_SWITCH_PARTIAL);
+          }
+          branchNotice(FNotice.Level.ERROR, error);
         }
         // 外部 Git 也可能改变状态；成功与失败都重新读取，避免界面保留旧快照。
         host.refreshWorkspace();
@@ -1029,6 +1072,20 @@ final class WorkbenchGitActions {
       host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
       return;
     }
+    if ("commit".equals(operation)) {
+      // 提交只提交暂存区：先把「冲突未清 / 暂存区为空」拦在面板就地提示，不启动后台任务。
+      GitSnapshot snapshot = host.panel().snapshot();
+      if (snapshot != null && !snapshot.conflicts().isEmpty()) {
+        host.panel().revealCommitArea();
+        host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_CONFLICTS));
+        return;
+      }
+      if (snapshot != null && snapshot.staged().isEmpty()) {
+        host.panel().revealCommitArea();
+        host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_STAGED));
+        return;
+      }
+    }
     gitSyncRunning = true;
     host.panel().setBusy(true);
     // Git 操作进行中禁用全部工具按钮：同一仓库并发跑多个写操作会互相踩踏，
@@ -1077,7 +1134,9 @@ final class WorkbenchGitActions {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               gitSuccessText(operation));
         } else {
-          String summary = syncFailureText(gitOperationLabel(operation), result.message());
+          String keyed = gitKeyedFailure(result);
+          String summary = keyed.isBlank()
+              ? syncFailureText(gitOperationLabel(operation), result.message()) : keyed;
           host.panel().showSyncError(summary);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               summary);
@@ -1086,6 +1145,1272 @@ final class WorkbenchGitActions {
         host.refreshWorkspace();
       });
     });
+  }
+
+  /**
+   * 暂存选中文件（右键菜单 / 分组动作）：后台执行，成功后重扫工作区；不改工作区内容。
+   *
+   * @param paths 相对仓库根的文件路径
+   */
+  /**
+   * 头部 More 菜单：Manage remotes…（列出远端并提供 URL 编辑 / 重命名 / 删除 / 新增）。
+   */
+  void requestManageRemotes() {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.workspaceExecutor().execute(() -> {
+      List<GitRemote> remotes = host.workspaceService().listRemoteDetails(root);
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (!java.util.Objects.equals(root, host.projectRoot())) {
+          return;
+        }
+        showManageRemotesDialog(root, remotes);
+      });
+    });
+  }
+
+  /** 远端管理列表对话框。 */
+  private void showManageRemotesDialog(Path root, List<GitRemote> remotes) {
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.CLOUD, "fx-branch-compare-icon"));
+    VBox list = new VBox(8);
+    list.setFillWidth(true);
+    if (remotes == null || remotes.isEmpty()) {
+      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_EMPTY));
+      empty.getStyleClass().add("fx-branch-note");
+      empty.setWrapText(true);
+      list.getChildren().add(empty);
+    } else {
+      for (GitRemote remote : remotes) {
+        Label name = new Label(remote.name());
+        name.getStyleClass().add("fx-set-row-title");
+        Label url = new Label(remote.url());
+        url.getStyleClass().add("fx-set-row-desc");
+        url.setWrapText(true);
+        VBox labels = new VBox(2, name, url);
+        FFlex.setGrow(labels, 1);
+        FButton edit = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_EDIT))
+            .buttonHeight(22);
+        FButton rename = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_RENAME))
+            .buttonHeight(22);
+        FButton remove = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_REMOVE))
+            .buttonHeight(22);
+        FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+        row.add(labels, FFlex.spacer(), edit, rename, remove);
+        list.getChildren().add(row);
+        edit.setOnAction(event -> {
+          dialog.hide();
+          requestEditRemoteUrl(root, remote);
+        });
+        rename.setOnAction(event -> {
+          dialog.hide();
+          requestRenameRemote(root, remote, remotes);
+        });
+        remove.setOnAction(event -> {
+          dialog.hide();
+          requestRemoveRemote(root, remote);
+        });
+      }
+    }
+    dialog.setContent(list);
+    FButton close = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_CLOSE));
+    close.setOnAction(event -> dialog.hide());
+    FButton add = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_MANAGE_ADD),
+        FButton.Variant.PRIMARY);
+    add.setOnAction(event -> {
+      dialog.hide();
+      requestAddRemote(root, remotes == null ? List.of() : remotes.stream()
+          .map(GitRemote::name).toList());
+    });
+    dialog.addAction(close);
+    dialog.addAction(add);
+    dialog.show(host.overlay());
+  }
+
+  /** 弹窗添加远端。 */
+  private void requestAddRemote(Path root, List<String> existingNames) {
+    FTextField nameInput = new FTextField();
+    nameInput.setPromptText("origin");
+    FField nameField = FField.of(I18n.get(I18nKeys.UI_GIT_REMOTE_NAME_LABEL), nameInput)
+        .required(true);
+    FTextField urlInput = new FTextField();
+    urlInput.setPromptText("https://gitee.com/you/project.git");
+    FField urlField = FField.of(I18n.get(I18nKeys.UI_GIT_REMOTE_URL_LABEL), urlInput)
+        .required(true);
+    VBox content = new VBox(10, nameField, urlField);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REMOTE_ADD_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REMOTE_ADD_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.CLOUD, "fx-branch-compare-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_ADD_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      String name = nameInput.getText() == null ? "" : nameInput.getText().trim();
+      String url = urlInput.getText() == null ? "" : urlInput.getText().trim();
+      nameField.clearMessage();
+      nameInput.error(false);
+      urlField.clearMessage();
+      urlInput.error(false);
+      boolean valid = true;
+      if (!GitService.isValidRemoteName(name)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_REMOTE_INVALID));
+        nameInput.error(true);
+        valid = false;
+      } else if (existingNames.contains(name)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_REMOTE_EXISTS));
+        nameInput.error(true);
+        valid = false;
+      }
+      if (!GitService.isValidRemoteUrl(url)) {
+        urlField.error(I18n.get(I18nKeys.UI_GIT_REMOTE_URL_INVALID));
+        urlInput.error(true);
+        valid = false;
+      }
+      if (!valid) {
+        return;
+      }
+      dialog.hide();
+      runRemoteSwitchWrite(root, I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE,
+          () -> host.workspaceService().addRemote(root, name, url),
+          () -> I18n.get(I18nKeys.UI_GIT_REMOTE_ADDED, name),
+          I18nKeys.UI_GIT_REMOTE_ADD_FAILED, true);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 弹窗编辑远端 URL。 */
+  private void requestEditRemoteUrl(Path root, GitRemote remote) {
+    FTextField urlInput = new FTextField();
+    urlInput.setText(remote.url());
+    FField urlField = FField.of(I18n.get(I18nKeys.UI_GIT_REMOTE_URL_LABEL), urlInput)
+        .required(true);
+    VBox content = new VBox(10, urlField);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REMOTE_EDIT_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REMOTE_EDIT_SUBTITLE, remote.name()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.CLOUD, "fx-branch-compare-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_EDIT_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      String url = urlInput.getText() == null ? "" : urlInput.getText().trim();
+      urlField.clearMessage();
+      urlInput.error(false);
+      if (!GitService.isValidRemoteUrl(url)) {
+        urlField.error(I18n.get(I18nKeys.UI_GIT_REMOTE_URL_INVALID));
+        urlInput.error(true);
+        return;
+      }
+      dialog.hide();
+      runRemoteSwitchWrite(root, I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE,
+          () -> host.workspaceService().setRemoteUrl(root, remote.name(), url),
+          () -> I18n.get(I18nKeys.UI_GIT_REMOTE_UPDATED, remote.name()),
+          I18nKeys.UI_GIT_REMOTE_UPDATE_FAILED, true);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 弹窗重命名远端。 */
+  private void requestRenameRemote(Path root, GitRemote remote, List<GitRemote> existing) {
+    FTextField nameInput = new FTextField();
+    nameInput.setText(remote.name());
+    FField nameField = FField.of(I18n.get(I18nKeys.UI_GIT_REMOTE_NAME_LABEL), nameInput)
+        .required(true);
+    VBox content = new VBox(10, nameField);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REMOTE_RENAME_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REMOTE_RENAME_SUBTITLE, remote.name()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.CLOUD, "fx-branch-compare-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_RENAME_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      String name = nameInput.getText() == null ? "" : nameInput.getText().trim();
+      nameField.clearMessage();
+      nameInput.error(false);
+      if (!GitService.isValidRemoteName(name)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_REMOTE_INVALID));
+        nameInput.error(true);
+        return;
+      }
+      if (!name.equals(remote.name()) && existing.stream().anyMatch(r -> r.name().equals(name))) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_REMOTE_EXISTS));
+        nameInput.error(true);
+        return;
+      }
+      dialog.hide();
+      runRemoteSwitchWrite(root, I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE,
+          () -> host.workspaceService().renameRemote(root, remote.name(), name),
+          () -> I18n.get(I18nKeys.UI_GIT_REMOTE_RENAMED, name),
+          I18nKeys.UI_GIT_REMOTE_RENAME_FAILED, true);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 危险确认后删除远端。 */
+  private void requestRemoveRemote(Path root, GitRemote remote) {
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REMOTE_REMOVE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REMOTE_REMOVE_BODY, remote.name()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_REMOTE_REMOVE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      runRemoteSwitchWrite(root, I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE,
+          () -> host.workspaceService().removeRemote(root, remote.name()),
+          () -> I18n.get(I18nKeys.UI_GIT_REMOTE_REMOVED, remote.name()),
+          I18nKeys.UI_GIT_REMOTE_REMOVE_FAILED, true);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 远端 SwitchResult 写操作通用后台流程。 */
+  private void runRemoteSwitchWrite(Path root, String taskKey,
+                                    Supplier<GitService.SwitchResult> action,
+                                    Supplier<String> successText, String failKey,
+                                    boolean reopenRemotes) {
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        taskKey);
+    host.workspaceExecutor().execute(() -> {
+      var result = action.get();
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              successText.get());
+        } else {
+          String summary = gitKeyedFailure(new GitService.SyncResult(false,
+              result.message(), result.messageKey()));
+          if (summary.isBlank()) {
+            summary = I18n.get(failKey, gitDetail(result.message()));
+          }
+          showGitFailure(summary);
+        }
+        host.refreshWorkspace();
+        if (result.ok() && reopenRemotes) {
+          requestManageRemotes();
+        }
+      });
+    });
+  }
+
+  /**
+   * 头部 More 菜单的指定远端同步入口。
+   *
+   * @param kind fetch / pull / push / force / upstream
+   */
+  void requestRemoteSync(String kind) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.workspaceExecutor().execute(() -> {
+      List<GitRemote> remotes = host.workspaceService().listRemoteDetails(root);
+      String branch = host.workspaceService().readStatus(root).branch();
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (!java.util.Objects.equals(root, host.projectRoot())) {
+          return;
+        }
+        if (remotes == null || remotes.isEmpty()) {
+          showGitFailure(I18n.get(I18nKeys.UI_GIT_REMOTE_NO_REMOTE));
+          return;
+        }
+        showRemoteSyncDialog(root, kind, remotes, branch);
+      });
+    });
+  }
+
+  /** 指定远端同步 / upstream 对话框。 */
+  private void showRemoteSyncDialog(Path root, String kind, List<GitRemote> remotes,
+                                    String currentBranch) {
+    String defaultRemote = remotes.stream().anyMatch(r -> r.name().equals("origin"))
+        ? "origin" : remotes.get(0).name();
+    FSelect<String> remoteSelect = new FSelect<String>()
+        .setItems(remotes.stream().map(GitRemote::name).toList())
+        .select(defaultRemote)
+        .setTextProvider(remote -> remote);
+    FField remoteField = FField.of(I18n.get(I18nKeys.UI_GIT_TAG_REMOTE_LABEL), remoteSelect);
+    FTextField branchInput = new FTextField();
+    branchInput.setText(currentBranch == null ? "" : currentBranch);
+    FField branchField = FField.of(I18n.get(I18nKeys.UI_GIT_REMOTE_BRANCH_LABEL), branchInput)
+        .required(true);
+    boolean needsBranch = !"fetch".equals(kind);
+    boolean needsUpstream = "push".equals(kind) || "force".equals(kind);
+    FCheckBox upstreamBox = FCheckBox.of(I18n.get(I18nKeys.UI_GIT_REMOTE_SET_UPSTREAM_CHECKBOX),
+        "push".equals(kind));
+    VBox content = new VBox(10, remoteField);
+    if (needsBranch) {
+      content.getChildren().add(branchField);
+    }
+    if (needsUpstream) {
+      content.getChildren().add(upstreamBox);
+    }
+    content.setFillWidth(true);
+    boolean danger = "force".equals(kind);
+    String titleKey = switch (kind) {
+      case "pull" -> I18nKeys.UI_GIT_REMOTE_PULL_TITLE;
+      case "push" -> I18nKeys.UI_GIT_REMOTE_PUSH_TITLE;
+      case "force" -> I18nKeys.UI_GIT_REMOTE_FORCE_TITLE;
+      case "upstream" -> I18nKeys.UI_GIT_REMOTE_UPSTREAM_TITLE;
+      default -> I18nKeys.UI_GIT_REMOTE_FETCH_TITLE;
+    };
+    String subtitle = switch (kind) {
+      case "pull" -> I18n.get(I18nKeys.UI_GIT_REMOTE_PULL_SUBTITLE);
+      case "push" -> I18n.get(I18nKeys.UI_GIT_REMOTE_PUSH_SUBTITLE);
+      case "force" -> I18n.get(I18nKeys.UI_GIT_REMOTE_FORCE_SUBTITLE,
+          currentBranch == null || currentBranch.isBlank() ? "HEAD" : currentBranch);
+      case "upstream" -> I18n.get(I18nKeys.UI_GIT_REMOTE_UPSTREAM_SUBTITLE);
+      default -> I18n.get(I18nKeys.UI_GIT_REMOTE_FETCH_SUBTITLE);
+    };
+    String actionKey = switch (kind) {
+      case "pull" -> I18nKeys.UI_GIT_REMOTE_PULL_ACTION;
+      case "push" -> I18nKeys.UI_GIT_REMOTE_PUSH_ACTION;
+      case "force" -> I18nKeys.UI_GIT_REMOTE_FORCE_ACTION;
+      case "upstream" -> I18nKeys.UI_GIT_REMOTE_UPSTREAM_ACTION;
+      default -> I18nKeys.UI_GIT_REMOTE_FETCH_ACTION;
+    };
+    FxDialog dialog = FxDialog.of(I18n.get(titleKey), subtitle)
+        .size(FxDialog.Size.MEDIUM)
+        .tone(danger ? FxDialog.Tone.DANGER : FxDialog.Tone.ACCENT)
+        .icon(icon(danger ? LucideIcon.Glyph.ARROW_UP_TO_LINE : LucideIcon.Glyph.CLOUD,
+            danger ? "fx-branch-danger-icon" : "fx-branch-compare-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(actionKey),
+        danger ? FButton.Variant.DEFAULT : FButton.Variant.PRIMARY);
+    if (danger) {
+      confirm.getStyleClass().add("f-button-danger");
+    }
+    confirm.setOnAction(event -> {
+      String remote = remoteSelect.selected();
+      if (remote == null || remote.isBlank()) {
+        remote = defaultRemote;
+      }
+      String branch = branchInput.getText() == null ? "" : branchInput.getText().trim();
+      if (needsBranch) {
+        branchField.clearMessage();
+        branchInput.error(false);
+        if (!GitService.isValidBranchName(branch)) {
+          branchField.error(I18n.get(I18nKeys.UI_GIT_BRANCH_INVALID));
+          branchInput.error(true);
+          return;
+        }
+      }
+      String targetRemote = remote;
+      String targetBranch = branch;
+      boolean setUpstream = upstreamBox.isSelected();
+      dialog.hide();
+      runRemoteSync(root, kind, targetRemote, targetBranch, setUpstream, currentBranch);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 执行指定远端同步 / upstream 写操作。 */
+  private void runRemoteSync(Path root, String kind, String remote, String branch,
+                             boolean setUpstream, String currentBranch) {
+    String taskKey = switch (kind) {
+      case "fetch" -> I18nKeys.UI_STATUS_TASK_FETCHING_REMOTE;
+      case "pull" -> I18nKeys.UI_STATUS_TASK_PULLING_REMOTE;
+      case "push", "force" -> I18nKeys.UI_STATUS_TASK_PUSHING_REMOTE;
+      default -> I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE;
+    };
+    String failKey = "upstream".equals(kind)
+        ? I18nKeys.UI_GIT_UPSTREAM_FAILED : I18nKeys.UI_GIT_REMOTE_SYNC_FAILED;
+    String success = switch (kind) {
+      case "fetch" -> I18n.get(I18nKeys.UI_GIT_REMOTE_FETCHED, remote);
+      case "pull" -> I18n.get(I18nKeys.UI_GIT_REMOTE_PULLED, remote, branch);
+      case "push" -> I18n.get(I18nKeys.UI_GIT_REMOTE_PUSHED, branch, remote, branch);
+      case "force" -> I18n.get(I18nKeys.UI_GIT_REMOTE_FORCE_PUSHED, branch, remote, branch);
+      default -> I18n.get(I18nKeys.UI_GIT_REMOTE_UPSTREAM_SET,
+          currentBranch == null ? "" : currentBranch, remote, branch);
+    };
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        taskKey);
+    host.workspaceExecutor().execute(() -> {
+      var result = switch (kind) {
+        case "fetch" -> host.workspaceService().fetchRemote(root, remote);
+        case "pull" -> host.workspaceService().pullFrom(root, remote, branch);
+        case "push" -> host.workspaceService().pushTo(root, remote, branch, setUpstream, false);
+        case "force" -> host.workspaceService().pushTo(root, remote, branch, setUpstream, true);
+        default -> host.workspaceService().setUpstream(root, remote, branch);
+      };
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              success);
+        } else {
+          String keyed = gitKeyedFailure(result);
+          String summary = keyed.isBlank()
+              ? I18n.get(failKey, gitDetail(result.message())) : keyed;
+          if (GitService.isAuthFailure(result.message())) {
+            summary = I18n.get(I18nKeys.UI_GIT_AUTH_FAILED) + "\n" + summary;
+          }
+          showGitFailure(summary);
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  void performStage(List<String> paths) {
+    runStagingWrite(true, paths);
+  }
+
+  /**
+   * 取消暂存选中文件：后台执行，成功后重扫工作区。
+   *
+   * @param paths 相对仓库根的文件路径
+   */
+  void performUnstage(List<String> paths) {
+    runStagingWrite(false, paths);
+  }
+
+  /**
+   * 暂存 / 取消暂存的统一后台流程：与其它 Git 写操作共用并发门禁、工具禁用与后台任务。
+   *
+   * @param stage true 暂存，false 取消暂存
+   * @param paths 文件路径
+   */
+  private void runStagingWrite(boolean stage, List<String> paths) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    if (paths == null || paths.isEmpty()) {
+      return;
+    }
+    List<String> targets = List.copyOf(paths);
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        stage ? I18nKeys.UI_STATUS_TASK_STAGING : I18nKeys.UI_STATUS_TASK_UNSTAGING);
+    host.workspaceExecutor().execute(() -> {
+      var result = stage
+          ? host.workspaceService().stage(root, targets)
+          : host.workspaceService().unstage(root, targets);
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (!result.ok()) {
+          String summary = gitKeyedFailure(result);
+          if (summary.isBlank()) {
+            summary = I18n.get(stage ? I18nKeys.UI_GIT_STAGE_FAILED : I18nKeys.UI_GIT_UNSTAGE_FAILED,
+                gitDetail(result.message()));
+          }
+          showGitFailure(summary);
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 提交区菜单「Amend last commit」：先在后台读取最近一次提交信息，再弹确认式编辑窗。
+   *
+   * <p>弹窗里可改摘要 + 正文，并可选是否把当前暂存改动并入；确认后按选项调用
+   * {@code git commit --amend}（不并入时带 {@code --only}，暂存区原样保留）。</p>
+   */
+  void requestAmendLastCommit() {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.workspaceExecutor().execute(() -> {
+      boolean hasCommits = host.workspaceService().hasCommits(root);
+      String last = hasCommits ? host.workspaceService().lastCommitMessage(root) : "";
+      Platform.runLater(() -> {
+        gitSyncRunning = false;
+        host.panel().setBusy(false);
+        host.setToolsDisabled(false);
+        if (!hasCommits || last == null || last.isBlank()) {
+          showGitFailure(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_COMMITS));
+          return;
+        }
+        showAmendDialog(root, last);
+      });
+    });
+  }
+
+  /**
+   * Amend 编辑窗：预填最近提交信息，可选是否并入当前暂存改动；空信息就地在字段上报错、不关窗。
+   *
+   * @param root        仓库根
+   * @param lastMessage 最近一次提交的完整信息
+   */
+  private void showAmendDialog(Path root, String lastMessage) {
+    GitSnapshot snapshot = host.panel().snapshot();
+    int stagedCount = snapshot == null ? 0 : snapshot.staged().size();
+    boolean conflicts = snapshot != null && !snapshot.conflicts().isEmpty();
+    boolean canInclude = stagedCount > 0 && !conflicts;
+
+    FTextArea area = new FTextArea(lastMessage).autoGrow(88, 180);
+    area.setMaxWidth(Double.MAX_VALUE);
+    FField messageField = FField.of(I18n.get(I18nKeys.UI_GIT_AMEND_MESSAGE_LABEL), area)
+        .required(true)
+        .hint(I18n.get(I18nKeys.UI_GIT_AMEND_MESSAGE_PROMPT));
+    FCheckBox includeBox = FCheckBox.of(canInclude
+        ? I18n.get(I18nKeys.UI_GIT_AMEND_INCLUDE, stagedCount)
+        : I18n.get(I18nKeys.UI_GIT_AMEND_INCLUDE_NONE), canInclude);
+    includeBox.setDisable(!canInclude);
+    VBox content = new VBox(10, messageField, includeBox);
+    content.setFillWidth(true);
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_AMEND_TITLE),
+            I18n.get(I18nKeys.UI_GIT_AMEND_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.WARN)
+        .icon(icon(LucideIcon.Glyph.PENCIL, "fx-branch-warning-icon"));
+    dialog.setContent(content);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_AMEND_ACTION), FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      String text = area.getText() == null ? "" : area.getText();
+      messageField.clearMessage();
+      area.error(false);
+      if (text.isBlank()) {
+        // 弹窗保持打开、输入保留（UI_DESIGN §9.2）。
+        messageField.error(I18n.get(I18nKeys.UI_GIT_COMMIT_INVALID_MESSAGE));
+        area.error(true);
+        return;
+      }
+      boolean include = includeBox.isSelected();
+      dialog.hide();
+      runAmend(root, text, include);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 后台执行 Amend：成功通知并重扫工作区，失败按专用 key 就地提示。
+   *
+   * @param root          仓库根
+   * @param message       新提交信息
+   * @param includeStaged 是否并入当前暂存改动
+   */
+  private void runAmend(Path root, String message, boolean includeStaged) {
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_AMENDING);
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().amend(root, message, includeStaged);
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_AMEND_OK));
+        } else {
+          String summary = gitKeyedFailure(result);
+          if (summary.isBlank()) {
+            summary = I18n.get(I18nKeys.UI_GIT_AMEND_FAILED, gitDetail(result.message()));
+          }
+          showGitFailure(summary);
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 提交区菜单「Undo last commit」：先确认，再后台执行 {@code reset --soft HEAD~1}，改动留在暂存区。
+   */
+  void requestUndoLastCommit() {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    GitSnapshot snapshot = host.panel().snapshot();
+    String branch = snapshot == null || snapshot.branch().isBlank()
+        ? I18n.get(I18nKeys.GIT_NO_REPO) : snapshot.branch();
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_UNDO_COMMIT_TITLE),
+            I18n.get(I18nKeys.UI_GIT_UNDO_COMMIT_SUBTITLE, branch))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.WARN)
+        .icon(icon(LucideIcon.Glyph.UNDO, "fx-branch-warning-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_UNDO_COMMIT_ACTION));
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      runUndoLastCommit(root, branch);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 后台执行「撤销最近提交」。
+   *
+   * @param root   仓库根
+   * @param branch 当前分支名（成功通知用）
+   */
+  private void runUndoLastCommit(Path root, String branch) {
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_UNDOING_COMMIT);
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().undoLastCommit(root);
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_UNDO_COMMIT_OK, branch));
+        } else {
+          String summary = gitKeyedFailure(result);
+          if (summary.isBlank()) {
+            summary = I18n.get(I18nKeys.UI_GIT_UNDO_COMMIT_FAILED, gitDetail(result.message()));
+          }
+          showGitFailure(summary);
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 提交区菜单「Stash changes…」：弹窗输入可选说明并选择是否包含未跟踪文件。
+   */
+  void requestStash() {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    GitSnapshot snapshot = host.panel().snapshot();
+    if (snapshot != null && !snapshot.conflicts().isEmpty()) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_STASH_CONFLICTS));
+      return;
+    }
+    if (snapshot != null && snapshot.staged().isEmpty() && snapshot.unstaged().isEmpty()
+        && snapshot.untracked().isEmpty()) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_STASH_NOTHING));
+      return;
+    }
+    FTextField messageInput = new FTextField();
+    messageInput.setPromptText(I18n.get(I18nKeys.UI_GIT_STASH_MESSAGE_PROMPT));
+    FField messageField = FField.of(I18n.get(I18nKeys.UI_GIT_STASH_MESSAGE_LABEL), messageInput)
+        .hint(I18n.get(I18nKeys.UI_GIT_STASH_MESSAGE_PROMPT));
+    FCheckBox includeBox = FCheckBox.of(I18n.get(I18nKeys.UI_GIT_STASH_INCLUDE_UNTRACKED), false);
+    Label note = new Label(I18n.get(I18nKeys.UI_GIT_STASH_NOTE));
+    note.getStyleClass().add("fx-branch-note");
+    note.setWrapText(true);
+    VBox content = new VBox(10, messageField, includeBox, note);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_STASH_TITLE),
+            I18n.get(I18nKeys.UI_GIT_STASH_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.ARCHIVE, "fx-branch-compare-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_STASH_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      String text = messageInput.getText() == null ? "" : messageInput.getText();
+      boolean includeUntracked = includeBox.isSelected();
+      dialog.hide();
+      runStashPush(root, text, includeUntracked);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 后台保存 stash；成功通知并刷新，失败按专用 key 提示。
+   *
+   * @param root             仓库根
+   * @param message          可选说明
+   * @param includeUntracked 是否包含未跟踪文件
+   */
+  private void runStashPush(Path root, String message, boolean includeUntracked) {
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_STASHING);
+    host.workspaceExecutor().execute(() -> {
+      var result = host.workspaceService().stashPush(root, message, includeUntracked);
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(I18nKeys.UI_GIT_STASH_SAVED));
+        } else {
+          showGitFailure(gitWriteFailure(result, I18nKeys.UI_GIT_STASH_FAILED));
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * Stash 行菜单：应用指定 stash（保留记录）。
+   *
+   * @param ref stash@{N}
+   */
+  void performStashApply(String ref) {
+    runStashAction(ref, "apply");
+  }
+
+  /**
+   * Stash 行菜单：弹出指定 stash。
+   *
+   * @param ref stash@{N}
+   */
+  void performStashPop(String ref) {
+    runStashAction(ref, "pop");
+  }
+
+  /**
+   * Stash 行菜单：丢弃指定 stash（先危险确认）。
+   *
+   * @param ref stash@{N}
+   */
+  void requestStashDrop(String ref) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_STASH_DROP_TITLE),
+            I18n.get(I18nKeys.UI_GIT_STASH_DROP_BODY, ref))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_STASH_DROP_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      runStashAction(ref, "drop");
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 后台执行 stash apply / pop / drop。
+   *
+   * @param ref    stash@{N}
+   * @param action apply / pop / drop
+   */
+  private void runStashAction(String ref, String action) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    String taskKey = switch (action) {
+      case "pop" -> I18nKeys.UI_STATUS_TASK_POPPING_STASH;
+      case "drop" -> I18nKeys.UI_STATUS_TASK_DROPPING_STASH;
+      default -> I18nKeys.UI_STATUS_TASK_APPLYING_STASH;
+    };
+    String failKey = switch (action) {
+      case "pop" -> I18nKeys.UI_GIT_STASH_POP_FAILED;
+      case "drop" -> I18nKeys.UI_GIT_STASH_DROP_FAILED;
+      default -> I18nKeys.UI_GIT_STASH_APPLY_FAILED;
+    };
+    String doneKey = switch (action) {
+      case "pop" -> I18nKeys.UI_GIT_STASH_POPPED;
+      case "drop" -> I18nKeys.UI_GIT_STASH_DROPPED;
+      default -> I18nKeys.UI_GIT_STASH_APPLIED;
+    };
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        taskKey);
+    host.workspaceExecutor().execute(() -> {
+      var result = switch (action) {
+        case "pop" -> host.workspaceService().stashPop(root, ref);
+        case "drop" -> host.workspaceService().stashDrop(root, ref);
+        default -> host.workspaceService().stashApply(root, ref);
+      };
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(doneKey, ref));
+        } else {
+          showGitFailure(gitWriteFailure(result, failKey));
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /**
+   * 请求在指定提交 / 分支上创建 tag：弹窗实时校验名称（合法 + 不重名），可选附注信息。
+   *
+   * @param target      目标 revision（提交 hash 或分支名）
+   * @param targetLabel 对话框里展示的目标短标签
+   */
+  void requestCreateTag(String target, String targetLabel) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)
+        || target == null || target.isBlank()) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    GitSnapshot snapshot = host.panel().snapshot();
+    List<String> existing = new ArrayList<>();
+    if (snapshot != null) {
+      for (var tag : snapshot.tags()) {
+        existing.add(tag.name());
+      }
+    }
+    String label = targetLabel == null || targetLabel.isBlank() ? target : targetLabel;
+    FTextField nameInput = new FTextField();
+    nameInput.setPromptText(I18n.get(I18nKeys.UI_GIT_TAG_NAME_PROMPT));
+    FField nameField = FField.of(I18n.get(I18nKeys.UI_GIT_TAG_NAME_LABEL), nameInput)
+        .required(true);
+    nameInput.textProperty().addListener((observable, oldValue, newValue) -> {
+      String text = newValue == null ? "" : newValue.trim();
+      if (text.isEmpty()) {
+        nameField.clearMessage();
+        nameInput.error(false);
+      } else if (!GitService.isValidTagName(text)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_TAG_NAME_INVALID));
+        nameInput.error(true);
+      } else if (existing.contains(text)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_TAG_NAME_EXISTS));
+        nameInput.error(true);
+      } else {
+        nameField.clearMessage();
+        nameInput.error(false);
+      }
+    });
+    FCheckBox annotatedBox = FCheckBox.of(I18n.get(I18nKeys.UI_GIT_TAG_ANNOTATED), false);
+    FTextArea messageArea = new FTextArea().autoGrow(64, 140);
+    messageArea.setMaxWidth(Double.MAX_VALUE);
+    messageArea.setPromptText(I18n.get(I18nKeys.UI_GIT_TAG_MESSAGE_PROMPT));
+    FField messageField = FField.of(I18n.get(I18nKeys.UI_GIT_TAG_MESSAGE_LABEL), messageArea)
+        .hint(I18n.get(I18nKeys.UI_GIT_TAG_MESSAGE_PROMPT));
+    messageField.setVisible(false);
+    messageField.setManaged(false);
+    annotatedBox.selectedProperty().addListener((observable, oldValue, selected) -> {
+      messageField.setVisible(selected);
+      messageField.setManaged(selected);
+      if (!selected) {
+        messageField.clearMessage();
+        messageArea.error(false);
+      }
+    });
+    VBox content = new VBox(10, nameField, annotatedBox, messageField);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_TAG_CREATE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_TAG_CREATE_SUBTITLE, label))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.TAG, "fx-branch-compare-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_TAG_CREATE_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      String name = nameInput.getText() == null ? "" : nameInput.getText().trim();
+      nameField.clearMessage();
+      nameInput.error(false);
+      messageField.clearMessage();
+      messageArea.error(false);
+      boolean valid = true;
+      if (!GitService.isValidTagName(name)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_TAG_NAME_INVALID));
+        nameInput.error(true);
+        valid = false;
+      } else if (existing.contains(name)) {
+        nameField.error(I18n.get(I18nKeys.UI_GIT_TAG_NAME_EXISTS));
+        nameInput.error(true);
+        valid = false;
+      }
+      boolean annotated = annotatedBox.isSelected();
+      String message = messageArea.getText() == null ? "" : messageArea.getText();
+      if (annotated && message.isBlank()) {
+        messageField.error(I18n.get(I18nKeys.UI_GIT_TAG_MESSAGE_REQUIRED));
+        messageArea.error(true);
+        valid = false;
+      }
+      if (!valid) {
+        return;
+      }
+      dialog.hide();
+      runCreateTag(root, name, target, message, annotated);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 后台创建 tag。 */
+  private void runCreateTag(Path root, String name, String target, String message,
+                            boolean annotated) {
+    runTagWrite(root, I18nKeys.UI_STATUS_TASK_CREATING_TAG,
+        () -> host.workspaceService().createTag(root, name, target, message, annotated),
+        () -> I18n.get(I18nKeys.UI_GIT_TAG_CREATED, name),
+        I18nKeys.UI_GIT_TAG_CREATE_FAILED);
+  }
+
+  /**
+   * Tag 行菜单：删除本地 tag（先危险确认）。
+   *
+   * @param name tag 名
+   */
+  void requestDeleteTag(String name) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_TAG_DELETE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_TAG_DELETE_BODY, name))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_TAG_DELETE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      runTagWrite(root, I18nKeys.UI_STATUS_TASK_DELETING_TAG,
+          () -> host.workspaceService().deleteTag(root, name),
+          () -> I18n.get(I18nKeys.UI_GIT_TAG_DELETED, name),
+          I18nKeys.UI_GIT_TAG_DELETE_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * Tag 行菜单：把指定 tag 推到远端（后台列出远端后弹确认 / 选择框）。
+   *
+   * @param name tag 名
+   */
+  void requestPushTag(String name) {
+    prepareTagRemoteDialog(name, true);
+  }
+
+  /**
+   * Tag 行菜单：从远端删除指定 tag（后台列出远端后弹危险确认 / 选择框）。
+   *
+   * @param name tag 名
+   */
+  void requestDeleteRemoteTag(String name) {
+    prepareTagRemoteDialog(name, false);
+  }
+
+  /** 后台读取远端列表，再弹推送 / 删除远端 tag 对话框。 */
+  private void prepareTagRemoteDialog(String name, boolean push) {
+    Path root = host.projectRoot();
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.workspaceExecutor().execute(() -> {
+      List<String> remotes = host.workspaceService().listRemotes(root);
+      Platform.runLater(() -> {
+        gitSyncRunning = false;
+        host.panel().setBusy(false);
+        host.setToolsDisabled(false);
+        if (!java.util.Objects.equals(root, host.projectRoot())) {
+          return;
+        }
+        if (remotes == null || remotes.isEmpty()) {
+          showGitFailure(I18n.get(I18nKeys.UI_GIT_TAG_NO_REMOTE));
+          return;
+        }
+        showTagRemoteDialog(root, name, remotes, push);
+      });
+    });
+  }
+
+  /** 推送 / 删除远端 tag 的确认框：只有一个远端时固定，多个时用下拉选择。 */
+  private void showTagRemoteDialog(Path root, String name, List<String> remotes, boolean push) {
+    String defaultRemote = remotes.contains("origin") ? "origin" : remotes.get(0);
+    FSelect<String> remoteSelect = new FSelect<String>()
+        .setItems(remotes)
+        .select(defaultRemote)
+        .setTextProvider(remote -> remote);
+    FField remoteField = FField.of(I18n.get(I18nKeys.UI_GIT_TAG_REMOTE_LABEL), remoteSelect);
+    VBox content = new VBox(10, remoteField);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(
+            I18n.get(push ? I18nKeys.UI_GIT_TAG_PUSH_TITLE
+                : I18nKeys.UI_GIT_TAG_DELETE_REMOTE_TITLE),
+            push ? I18n.get(I18nKeys.UI_GIT_TAG_PUSH_BODY, name)
+                : I18n.get(I18nKeys.UI_GIT_TAG_DELETE_REMOTE_BODY, name, defaultRemote))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(push ? FxDialog.Tone.ACCENT : FxDialog.Tone.DANGER)
+        .icon(icon(push ? LucideIcon.Glyph.ARROW_UP : LucideIcon.Glyph.TRASH,
+            push ? "fx-branch-compare-icon" : "fx-branch-danger-icon"));
+    dialog.setContent(content);
+    if (!push) {
+      remoteSelect.selectedProperty().addListener((observable, oldValue, newValue) ->
+          dialog.subtitle(I18n.get(I18nKeys.UI_GIT_TAG_DELETE_REMOTE_BODY, name,
+              newValue == null ? defaultRemote : newValue)));
+    }
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(push ? I18nKeys.UI_GIT_TAG_PUSH_ACTION
+        : I18nKeys.UI_GIT_TAG_DELETE_REMOTE_ACTION));
+    if (!push) {
+      confirm.getStyleClass().add("f-button-danger");
+    }
+    confirm.setOnAction(event -> {
+      String remote = remoteSelect.selected();
+      if (remote == null || remote.isBlank()) {
+        remote = defaultRemote;
+      }
+      String targetRemote = remote;
+      dialog.hide();
+      if (push) {
+        runTagWrite(root, I18nKeys.UI_STATUS_TASK_PUSHING_TAG,
+            () -> host.workspaceService().pushTag(root, name, targetRemote),
+            () -> I18n.get(I18nKeys.UI_GIT_TAG_PUSHED, name, targetRemote),
+            I18nKeys.UI_GIT_TAG_PUSH_FAILED);
+      } else {
+        runTagWrite(root, I18nKeys.UI_STATUS_TASK_DELETING_REMOTE_TAG,
+            () -> host.workspaceService().deleteRemoteTag(root, name, targetRemote),
+            () -> I18n.get(I18nKeys.UI_GIT_TAG_DELETED_REMOTE, name, targetRemote),
+            I18nKeys.UI_GIT_TAG_DELETE_REMOTE_FAILED);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** tag 写操作的统一后台流程（并发门禁、任务条、通知与刷新）。 */
+  private void runTagWrite(Path root, String taskKey,
+                           Supplier<GitService.SyncResult> action,
+                           Supplier<String> successText, String failKey) {
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    if (host.previewMode() || root == null || !Files.isDirectory(root)) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_NO_REPO));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        taskKey);
+    host.workspaceExecutor().execute(() -> {
+      var result = action.get();
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              successText.get());
+        } else {
+          showGitFailure(gitWriteFailure(result, failKey));
+        }
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /** 写操作失败摘要：优先用结果里的专用 key，没有时按操作兜底 key 带 git 原文。 */
+  private static String gitWriteFailure(GitService.SyncResult result, String fallbackKey) {
+    String keyed = gitKeyedFailure(result);
+    if (!keyed.isBlank()) {
+      return keyed;
+    }
+    return I18n.get(fallbackKey, gitDetail(result.message()));
+  }
+
+  /** Git 写操作收尾：释放并发门禁、恢复按钮与后台任务条。 */
+  private void finishGitWrite() {
+    gitSyncRunning = false;
+    host.panel().setBusy(false);
+    host.setToolsDisabled(false);
+    host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+  }
+
+  /** 面板就地提示 + 错误通知（与既有 Git 写操作失败一致）。 */
+  private void showGitFailure(String text) {
+    host.panel().showSyncError(text);
+    host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
+  }
+
+  /**
+   * 按结果里的专用提示 key 生成可读失败摘要；没有专用 key（旧操作 / 校验通过但 git 失败）返回空串。
+   *
+   * @param result Git 结果
+   * @return 已翻译摘要；没有 key 时为空串
+   */
+  static String gitKeyedFailure(GitService.SyncResult result) {
+    String key = result.messageKey();
+    if (key == null || key.isBlank()) {
+      return "";
+    }
+    return switch (key) {
+      case I18nKeys.UI_GIT_COMMIT_WHITESPACE, I18nKeys.UI_GIT_AMEND_FAILED,
+           I18nKeys.UI_GIT_UNDO_COMMIT_FAILED, I18nKeys.UI_GIT_STAGE_FAILED,
+           I18nKeys.UI_GIT_UNSTAGE_FAILED, I18nKeys.UI_GIT_STASH_FAILED,
+           I18nKeys.UI_GIT_STASH_APPLY_FAILED, I18nKeys.UI_GIT_STASH_POP_FAILED,
+           I18nKeys.UI_GIT_STASH_DROP_FAILED, I18nKeys.UI_GIT_TAG_CREATE_FAILED,
+           I18nKeys.UI_GIT_TAG_DELETE_FAILED, I18nKeys.UI_GIT_TAG_PUSH_FAILED,
+           I18nKeys.UI_GIT_TAG_DELETE_REMOTE_FAILED,
+           I18nKeys.UI_GIT_REMOTE_UPDATE_FAILED, I18nKeys.UI_GIT_REMOTE_RENAME_FAILED,
+           I18nKeys.UI_GIT_REMOTE_REMOVE_FAILED, I18nKeys.UI_GIT_REMOTE_SYNC_FAILED,
+           I18nKeys.UI_GIT_UPSTREAM_FAILED, I18nKeys.UI_GIT_IDENTITY_SAVE_FAILED,
+           I18nKeys.UI_GIT_REVERT_FAILED, I18nKeys.UI_GIT_CHERRY_PICK_FAILED,
+           I18nKeys.UI_GIT_RESET_FAILED, I18nKeys.UI_GIT_CONTINUE_OPERATION_FAILED,
+           I18nKeys.UI_GIT_SKIP_OPERATION_FAILED,
+           I18nKeys.UI_GIT_ABORT_MERGE_FAILED ->
+          I18n.get(key, gitDetail(result.message()));
+      default -> I18n.get(key);
+    };
+  }
+
+  /** 失败摘要里的 Git 原文：脱敏并截断，避免撑爆面板错误条。 */
+  private static String gitDetail(String rawMessage) {
+    String detail = LogRedactor.redact(rawMessage == null ? "" : rawMessage);
+    return detail.isBlank() ? "git" : detail.substring(0, Math.min(300, detail.length()));
   }
 
   /**
@@ -1553,6 +2878,212 @@ final class WorkbenchGitActions {
   }
 
   /**
+   * 提交行右键 Cherry-pick：确认目标提交后后台执行；多提交按旧→新顺序传入。
+   *
+   * @param commits 选中的提交（旧→新）
+   */
+  void requestCherryPick(List<GitHistory.Commit> commits) {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || commits == null || commits.isEmpty()
+            || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    List<GitHistory.Commit> targets = List.copyOf(commits);
+    List<String> hashes = targets.stream().map(GitHistory.Commit::hash).toList();
+    VBox list = new VBox(4);
+    for (GitHistory.Commit commit : targets) {
+      Label row = new Label(commit.shortHash() + "  " + commit.subject());
+      row.getStyleClass().add("fx-branch-compare-from");
+      row.setWrapText(true);
+      list.getChildren().add(row);
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_CHERRY_PICK_TITLE),
+            I18n.get(I18nKeys.UI_GIT_CHERRY_PICK_SUBTITLE, targets.size()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.GIT_COMMIT, "fx-branch-compare-icon"));
+    dialog.addContent(list);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_CHERRY_PICK_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_CHERRY_PICKING,
+          () -> host.workspaceService().cherryPick(root, hashes),
+          I18nKeys.UI_GIT_CHERRY_PICK_OK, I18nKeys.UI_GIT_CHERRY_PICK_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 提交行右键 Revert：确认后后台生成反向提交，冲突进入统一操作横幅。
+   *
+   * @param commit 目标提交
+   */
+  void requestRevert(GitHistory.Commit commit) {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || commit == null
+            || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    String hash = commit.hash();
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REVERT_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REVERT_SUBTITLE, commit.shortHash()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.UNDO, "fx-branch-compare-icon"));
+    Label subject = new Label(commit.subject());
+    subject.getStyleClass().add("fx-branch-compare-from");
+    subject.setWrapText(true);
+    dialog.addContent(subject);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_REVERT_ACTION),
+        FButton.Variant.PRIMARY);
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_REVERTING,
+          () -> host.workspaceService().revertCommit(root, hash),
+          I18nKeys.UI_GIT_REVERT_OK, I18nKeys.UI_GIT_REVERT_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /**
+   * 提交行右键 Reset：选择 Soft / Mixed / Hard 并 danger 确认；Hard 列出会被丢弃的已跟踪改动。
+   *
+   * @param commit 目标提交
+   */
+  void requestReset(GitHistory.Commit commit) {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || commit == null
+            || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    GitSnapshot snapshot = host.panel().snapshot();
+    String branch = snapshot == null ? "" : snapshot.branch();
+    FSelect<String> modeSelect = new FSelect<String>()
+        .setItems(List.of("soft", "mixed", "hard"))
+        .select("mixed")
+        .setTextProvider(mode -> I18n.get(switch (mode) {
+          case "soft" -> I18nKeys.UI_GIT_RESET_MODE_SOFT;
+          case "hard" -> I18nKeys.UI_GIT_RESET_MODE_HARD;
+          default -> I18nKeys.UI_GIT_RESET_MODE_MIXED;
+        }));
+    FField modeField = FField.of(I18n.get(I18nKeys.UI_GIT_RESET_MODE_LABEL), modeSelect);
+    Label desc = new Label();
+    desc.getStyleClass().add("fx-branch-note");
+    desc.setWrapText(true);
+    Runnable refreshDesc = () -> {
+      String mode = modeSelect.selected() == null ? "mixed" : modeSelect.selected();
+      desc.setText(I18n.get(switch (mode) {
+        case "soft" -> I18nKeys.UI_GIT_RESET_DESC_SOFT;
+        case "hard" -> I18nKeys.UI_GIT_RESET_DESC_HARD;
+        default -> I18nKeys.UI_GIT_RESET_DESC_MIXED;
+      }));
+    };
+    refreshDesc.run();
+    modeSelect.selectedProperty().addListener((obs, oldValue, value) -> refreshDesc.run());
+
+    List<String> tracked = new ArrayList<>();
+    if (snapshot != null) {
+      snapshot.staged().forEach(change -> tracked.add(change.path()));
+      snapshot.unstaged().forEach(change -> {
+        if (!tracked.contains(change.path())) {
+          tracked.add(change.path());
+        }
+      });
+    }
+    Label hardRisk = new Label(tracked.isEmpty()
+        ? I18n.get(I18nKeys.UI_GIT_RESET_HARD_RISK_CLEAN)
+        : I18n.get(I18nKeys.UI_GIT_RESET_HARD_RISK, tracked.size()));
+    hardRisk.getStyleClass().add("fx-branch-danger-note");
+    hardRisk.setWrapText(true);
+    VBox hardBox = new VBox(4, hardRisk);
+    if (!tracked.isEmpty()) {
+      hardBox.getChildren().add(dangerFileList(tracked));
+    }
+    Runnable refreshRisk = () -> {
+      boolean hard = "hard".equals(modeSelect.selected());
+      hardBox.setVisible(hard);
+      hardBox.setManaged(hard);
+    };
+    refreshRisk.run();
+    modeSelect.selectedProperty().addListener((obs, oldValue, value) -> refreshRisk.run());
+
+    VBox content = new VBox(10, modeField, desc, hardBox);
+    content.setFillWidth(true);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_RESET_TITLE),
+            I18n.get(I18nKeys.UI_GIT_RESET_SUBTITLE, branch, commit.shortHash()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(icon(LucideIcon.Glyph.UNDO, "fx-branch-danger-icon"));
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_RESET_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      String mode = modeSelect.selected() == null ? "mixed" : modeSelect.selected();
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_RESETTING,
+          () -> host.workspaceService().resetTo(root, commit.hash(), mode),
+          I18nKeys.UI_GIT_RESET_OK, I18nKeys.UI_GIT_RESET_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 历史救援写操作（Revert / Cherry-pick / Reset）通用后台流程。 */
+  private void performHistoryWrite(Path root, String taskKey,
+                                   Supplier<GitService.SyncResult> action,
+                                   String successKey, String failKey) {
+    if (gitSyncRunning) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    gitSyncRunning = true;
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        taskKey);
+    host.workspaceExecutor().execute(() -> {
+      GitService.SyncResult result = action.get();
+      Platform.runLater(() -> {
+        finishGitWrite();
+        if (result.ok()) {
+          host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              I18n.get(successKey));
+        } else {
+          String keyed = gitKeyedFailure(result);
+          String text = keyed.isBlank()
+              ? I18n.get(failKey, gitDetail(result.message())) : keyed;
+          host.panel().showSyncError(text);
+          host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
+        }
+        host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+        host.refreshWorkspace();
+      });
+    });
+  }
+
+  /** 跳过当前 Cherry-pick 冲突提交（统一横幅 Skip）。 */
+  void requestSkipOperation() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    performMergeAction(root, MergeAction.SKIP, List.of());
+  }
+
+  /**
    * 放弃进行中的合并：先确认（会把冲突文件全部丢掉），再后台跑 {@code git merge --abort}。
    */
   void requestAbortMerge() {
@@ -1567,8 +3098,18 @@ final class WorkbenchGitActions {
     GitSnapshot snapshot = host.panel().snapshot();
     String branch = snapshot == null ? "" : snapshot.branch();
 
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_TITLE),
-            I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_SUBTITLE, branch, conflicts))
+    boolean cherryAbort = merge.operation() == GitService.MergeState.Operation.CHERRY_PICK;
+    boolean revertAbort = merge.operation() == GitService.MergeState.Operation.REVERT;
+    String title = cherryAbort ? I18n.get(I18nKeys.UI_GIT_ABORT_CHERRY_PICK_TITLE)
+        : revertAbort ? I18n.get(I18nKeys.UI_GIT_ABORT_REVERT_TITLE)
+        : I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_TITLE);
+    String subtitle = cherryAbort || revertAbort
+        ? I18n.get(I18nKeys.UI_GIT_ABORT_OPERATION_SUBTITLE,
+            I18n.get(cherryAbort ? I18nKeys.UI_GIT_CONFLICT_OPERATION_CHERRY_PICK
+                : I18nKeys.UI_GIT_CONFLICT_OPERATION_REVERT),
+            branch, conflicts)
+        : I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_SUBTITLE, branch, conflicts);
+    FxDialog dialog = FxDialog.of(title, subtitle)
         .size(FxDialog.Size.MEDIUM)
         .tone(FxDialog.Tone.DANGER)
         .icon(icon(LucideIcon.Glyph.UNDO, "fx-branch-danger-icon"));
@@ -1577,7 +3118,8 @@ final class WorkbenchGitActions {
     }
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
     cancel.setOnAction(event -> dialog.hide());
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_ABORT_MERGE));
+    FButton confirm = FButton.of(I18n.get(cherryAbort ? I18nKeys.UI_GIT_ABORT_CHERRY_PICK
+        : revertAbort ? I18nKeys.UI_GIT_ABORT_REVERT : I18nKeys.UI_GIT_ABORT_MERGE));
     confirm.getStyleClass().add("f-button-danger");
     confirm.setOnAction(event -> {
       dialog.hide();
@@ -1642,7 +3184,7 @@ final class WorkbenchGitActions {
 
   /** 合并态上的动作。 */
   private enum MergeAction {
-    /** 放弃合并。 */
+    /** 放弃进行中的操作。 */
     ABORT,
     /** 标记冲突文件已解决。 */
     RESOLVE,
@@ -1650,8 +3192,10 @@ final class WorkbenchGitActions {
     ACCEPT_OURS,
     /** 采用合入分支版本。 */
     ACCEPT_THEIRS,
-    /** 提交合并结果。 */
-    CONTINUE
+    /** 继续当前操作（合并 / Revert / Cherry-pick）。 */
+    CONTINUE,
+    /** 跳过当前 Cherry-pick 冲突提交。 */
+    SKIP
   }
 
   /**
@@ -1664,6 +3208,9 @@ final class WorkbenchGitActions {
   private void performMergeAction(Path root, MergeAction action, List<String> paths) {
     GitSnapshot snapshot = host.panel().snapshot();
     String branch = snapshot == null ? "" : snapshot.branch();
+    WorkspaceSnapshot workspaceBefore = host.workspace();
+    GitService.MergeState.Operation beforeOp = workspaceBefore == null
+        ? GitService.MergeState.Operation.NONE : workspaceBefore.merge().operation();
     host.panel().setBusy(true);
     host.panel().showSyncError("");
     host.setToolsDisabled(true);
@@ -1675,7 +3222,14 @@ final class WorkbenchGitActions {
         case RESOLVE -> host.workspaceService().markMergeResolved(root, paths);
         case ACCEPT_OURS -> host.workspaceService().acceptMergeSide(root, paths, true);
         case ACCEPT_THEIRS -> host.workspaceService().acceptMergeSide(root, paths, false);
-        case CONTINUE -> host.workspaceService().continueMerge(root);
+        case CONTINUE -> {
+          GitService.SyncResult cont = host.workspaceService().continueOperation(root);
+          yield new GitService.SwitchResult(cont.ok(), cont.message(), cont.messageKey());
+        }
+        case SKIP -> {
+          GitService.SyncResult skip = host.workspaceService().skipOperation(root);
+          yield new GitService.SwitchResult(skip.ok(), skip.message(), skip.messageKey());
+        }
       };
       // Abort / Continue 成功后读取实际落点通知会话（新版合并全程不切分支，落点不变就不通知）。
       String nextBranch = branch;
@@ -1697,13 +3251,26 @@ final class WorkbenchGitActions {
             }
           }
           String text = switch (action) {
-            case ABORT -> I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_OK,
-                landed.isBlank() ? branch : landed);
+            case ABORT -> switch (beforeOp) {
+              case REVERT -> I18n.get(I18nKeys.UI_GIT_ABORT_REVERT_OK,
+                  landed.isBlank() ? branch : landed);
+              case CHERRY_PICK -> I18n.get(I18nKeys.UI_GIT_ABORT_CHERRY_PICK_OK,
+                  landed.isBlank() ? branch : landed);
+              default -> I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_OK,
+                  landed.isBlank() ? branch : landed);
+            };
             case RESOLVE -> I18n.get(I18nKeys.UI_GIT_RESOLVE_MERGE_OK, paths.size());
             case ACCEPT_OURS -> I18n.get(I18nKeys.UI_GIT_ACCEPT_OURS_OK, paths.size());
             case ACCEPT_THEIRS -> I18n.get(I18nKeys.UI_GIT_ACCEPT_THEIRS_OK, paths.size());
-            case CONTINUE -> I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE_OK,
-                landed.isBlank() ? branch : landed);
+            case SKIP -> I18n.get(I18nKeys.UI_GIT_SKIP_OPERATION_OK);
+            case CONTINUE -> switch (beforeOp) {
+              case REVERT -> I18n.get(I18nKeys.UI_GIT_CONTINUE_REVERT_OK,
+                  landed.isBlank() ? branch : landed);
+              case CHERRY_PICK -> I18n.get(I18nKeys.UI_GIT_CONTINUE_CHERRY_PICK_OK,
+                  landed.isBlank() ? branch : landed);
+              default -> I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE_OK,
+                  landed.isBlank() ? branch : landed);
+            };
           };
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
         } else {

@@ -12,12 +12,15 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
@@ -137,11 +140,26 @@ final class GraphLinesView extends Pane {
   /** 当前选中行；-1 表示没有选中。 */
   private int selected = -1;
 
+  /** Ctrl 多选的行号（用于批量 Cherry-pick）；为空表示单选。 */
+  private final LinkedHashSet<Integer> multiSelected = new LinkedHashSet<>();
+
   /** 选中变化回调（键盘导航与点击都走它）。 */
   private IntConsumer onSelect = index -> { };
 
   /** 激活回调：双击或 Enter 打开提交详情。 */
   private IntConsumer onActivate = index -> { };
+
+  /** 请求在当前提交上创建 tag 的回调。 */
+  private Consumer<GitHistory.Commit> onCreateTag = commit -> { };
+
+  /** 请求 Cherry-pick 一个或多个提交的回调（顺序为旧→新）。 */
+  private Consumer<List<GitHistory.Commit>> onCherryPick = commits -> { };
+
+  /** 请求 Revert 指定提交的回调。 */
+  private Consumer<GitHistory.Commit> onRevert = commit -> { };
+
+  /** 请求 Reset 当前分支到指定提交的回调。 */
+  private Consumer<GitHistory.Commit> onRequestReset = commit -> { };
 
   /** 行右键菜单：与 Git 面板文件行共用 FPopover 外观。 */
   private final FPopover rowMenu = new FPopover().group("git-graph-row");
@@ -184,6 +202,30 @@ final class GraphLinesView extends Pane {
   }
 
   /**
+   * 设置「在当前提交上创建 tag」的回调。
+   *
+   * @param value 回调（参数是该行提交）
+   */
+  void setOnRequestCreateTag(Consumer<GitHistory.Commit> value) {
+    onCreateTag = value == null ? commit -> { } : value;
+  }
+
+  /** 设置 Cherry-pick 回调（参数按旧→新应用顺序）。 */
+  void setOnCherryPick(Consumer<List<GitHistory.Commit>> value) {
+    onCherryPick = value == null ? commits -> { } : value;
+  }
+
+  /** 设置 Revert 回调。 */
+  void setOnRevert(Consumer<GitHistory.Commit> value) {
+    onRevert = value == null ? commit -> { } : value;
+  }
+
+  /** 设置 Reset 回调。 */
+  void setOnRequestReset(Consumer<GitHistory.Commit> value) {
+    onRequestReset = value == null ? commit -> { } : value;
+  }
+
+  /**
    * 装载布局结果。
    *
    * @param value 行；{@code null} 视为空
@@ -197,6 +239,7 @@ final class GraphLinesView extends Pane {
     }
     remoteHashes = GitHistory.remoteHashes(commits);
     selected = -1;
+    multiSelected.clear();
     clearRows();
     requestLayout();
     scroll.requestLayout();
@@ -239,19 +282,49 @@ final class GraphLinesView extends Pane {
    */
   void select(int index) {
     int target = index >= 0 && index < data.size() ? index : -1;
-    if (target == selected) {
+    boolean changed = target != selected || !multiSelected.isEmpty();
+    selected = target;
+    multiSelected.clear();
+    repaintSelection();
+    if (changed) {
+      onSelect.accept(selected);
+    }
+  }
+
+  /** Ctrl 点击：切换该行在批量选择里的成员。 */
+  void toggleMulti(int index) {
+    if (index < 0 || index >= data.size()) {
       return;
     }
-    Row previous = rows.get(selected);
-    selected = target;
-    if (previous != null) {
-      previous.box.pseudoClassStateChanged(SELECTED, false);
+    if (multiSelected.isEmpty() && selected >= 0 && selected != index) {
+      multiSelected.add(selected);
     }
-    Row current = rows.get(selected);
-    if (current != null) {
-      current.box.pseudoClassStateChanged(SELECTED, true);
+    if (!multiSelected.remove(index)) {
+      multiSelected.add(index);
+      selected = index;
+    } else if (selected == index) {
+      selected = multiSelected.isEmpty() ? -1 : multiSelected.iterator().next();
     }
+    repaintSelection();
     onSelect.accept(selected);
+  }
+
+  /** 当前选中行号（多选时升序；单选时只含当前行）。 */
+  List<Integer> selectedIndices() {
+    if (multiSelected.size() > 1) {
+      List<Integer> list = new ArrayList<>(multiSelected);
+      list.sort(Comparator.naturalOrder());
+      return list;
+    }
+    return selected >= 0 && selected < data.size() ? List.of(selected) : List.of();
+  }
+
+  /** 按 selected / multiSelected 刷新可见行的选中伪类。 */
+  private void repaintSelection() {
+    for (Map.Entry<Integer, Row> entry : rows.entrySet()) {
+      boolean on = entry.getKey() == selected || multiSelected.contains(entry.getKey());
+      entry.getValue().box.pseudoClassStateChanged(SELECTED, on);
+    }
   }
 
   /**
@@ -505,19 +578,26 @@ final class GraphLinesView extends Pane {
         if (event.getButton() != MouseButton.PRIMARY) {
           return;
         }
+        if (event.isShortcutDown() || event.isControlDown()) {
+          toggleMulti(index);
+          requestFocus();
+          return;
+        }
         select(index);
         requestFocus();
         if (event.getClickCount() >= 2) {
           activate(index);
         }
       });
-      // 右键：点在未选中的行上时先切成选中，再弹「复制 hash」。
+      // 右键：点在多选之外的行上时先切成单选；多选内保持选择再弹菜单。
       box.setOnContextMenuRequested(event -> {
         int row = index;
         if (row < 0) {
           return;
         }
-        select(row);
+        if (!multiSelected.contains(row) || multiSelected.size() <= 1) {
+          select(row);
+        }
         requestFocus();
         showRowMenu(box, event.getScreenX(), event.getScreenY(), row);
         event.consume();
@@ -559,7 +639,8 @@ final class GraphLinesView extends Pane {
 
       restyled |= chips.bind(commit.refs(), row.color());
       restyled |= bindGraph(row);
-      box.pseudoClassStateChanged(SELECTED, position == selected);
+      box.pseudoClassStateChanged(SELECTED, position == selected
+          || multiSelected.contains(position));
       cssPending = restyled;
     }
 
@@ -731,12 +812,55 @@ final class GraphLinesView extends Pane {
    * @param index   行号
    */
   private void showRowMenu(Node anchor, double screenX, double screenY, int index) {
+    fillRowMenu(index);
+    rowMenu.showAt(anchor, screenX, screenY);
+  }
+
+  /**
+   * 按提交装填右键菜单（不显示；测试用）。
+   *
+   * @param index 行号
+   * @return 菜单
+   */
+  FPopover rowMenuFor(int index) {
+    fillRowMenu(index);
+    return rowMenu;
+  }
+
+  /** 装填行右键菜单：复制 hash、创建 tag、Cherry-pick、Revert 与 Reset。 */
+  private void fillRowMenu(int index) {
+    if (index < 0 || index >= data.size()) {
+      return;
+    }
     GitHistory.Commit commit = data.get(index).commit();
+    List<GitHistory.Commit> cherryTargets = cherryPickTargets(index);
+    String cherryLabel = cherryTargets.size() > 1
+        ? I18n.get(I18nKeys.UI_GIT_GRAPH_CHERRY_PICK_MANY, cherryTargets.size())
+        : I18n.get(I18nKeys.UI_GIT_GRAPH_CHERRY_PICK);
     rowMenu.clear();
     rowMenu.addTitle(commit.shortHash());
     rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_COPY_HASH), null,
         () -> FileActions.copy(commit.hash()));
-    rowMenu.showAt(anchor, screenX, screenY);
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_CREATE_ENTRY), null,
+        () -> onCreateTag.accept(commit));
+    rowMenu.addSeparator();
+    rowMenu.addItem(cherryLabel, null, () -> onCherryPick.accept(cherryTargets));
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_REVERT), null,
+        () -> onRevert.accept(commit));
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_RESET), null,
+        () -> onRequestReset.accept(commit));
+  }
+
+  /** 当前行作为右键目标时的 Cherry-pick 提交列表：多选含该行则全部按旧→新返回。 */
+  private List<GitHistory.Commit> cherryPickTargets(int index) {
+    List<Integer> indices = selectedIndices();
+    if (indices.size() <= 1 || !indices.contains(index)) {
+      return List.of(data.get(index).commit());
+    }
+    List<GitHistory.Commit> ordered = new ArrayList<>();
+    indices.stream().sorted(Comparator.reverseOrder())
+        .forEach(i -> ordered.add(data.get(i).commit()));
+    return ordered;
   }
 
   /**

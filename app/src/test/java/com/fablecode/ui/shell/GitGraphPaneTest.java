@@ -758,6 +758,60 @@ class GitGraphPaneTest {
     });
   }
 
+  /** 提交行右键菜单：复制 hash、创建 tag、Cherry-pick、Revert 与 Reset，回调带目标提交。 */
+  @Test
+  void rowMenuOffersCreateTag() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(3));
+      settle(pane);
+      String[] target = new String[1];
+      List<GitHistory.Commit> picked = new ArrayList<>();
+      pane.setOnRequestCreateTag(commit -> target[0] = commit.hash());
+      pane.setOnCherryPick(picked::addAll);
+      pane.setOnRevert(commit -> target[0] = "revert:" + commit.hash());
+      pane.setOnRequestReset(commit -> target[0] = "reset:" + commit.hash());
+
+      var items = pane.lines().rowMenuFor(0).items();
+      assertEquals(5, items.size(), "菜单应含复制、tag、cherry-pick、revert、reset");
+      assertTrue(items.get(0).label().getText().toLowerCase().contains("copy"));
+      assertTrue(items.get(1).label().getText().toLowerCase().contains("tag"));
+      items.get(1).fire();
+      assertEquals(String.format("%040d", 2), target[0]);
+
+      items.get(2).fire();
+      assertEquals(1, picked.size());
+      assertEquals(String.format("%040d", 2), picked.get(0).hash());
+      items.get(3).fire();
+      assertEquals("revert:" + String.format("%040d", 2), target[0]);
+      items.get(4).fire();
+      assertEquals("reset:" + String.format("%040d", 2), target[0]);
+    });
+  }
+
+  /** Ctrl 多选后 Cherry-pick 按旧→新返回（图顶部最新，行号降序即旧→新）。 */
+  @Test
+  void multiSelectCherryPickReturnsOldestFirst() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      List<GitHistory.Commit> picked = new ArrayList<>();
+      pane.setOnCherryPick(picked::addAll);
+
+      pane.select(1);
+      pane.lines().toggleMulti(3);
+      settle(pane);
+      assertEquals(List.of(1, 3), pane.lines().selectedIndices());
+      pane.lines().rowMenuFor(3).items().get(2).fire();
+
+      assertEquals(2, picked.size());
+      // 行号 3 比行号 1 更旧（列表最新在前），所以先应用行 3。
+      assertEquals(String.format("%040d", 1), picked.get(0).hash());
+      assertEquals(String.format("%040d", 3), picked.get(1).hash());
+    });
+  }
+
   /** 在最前面插一条新提交（父提交是原来的第一条）。 */
   private static GitHistory.Snapshot prependNewHead(GitHistory.Snapshot base) {
     List<GitHistory.Commit> commits = new ArrayList<>();

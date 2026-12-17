@@ -175,6 +175,132 @@ public final class WorkspaceService {
     }
 
     /**
+     * 列出远端名与 URL。
+     *
+     * @param root 项目根目录
+     * @return 远端详情
+     */
+    public List<com.fablecode.git.GitRemote> listRemoteDetails(Path root) {
+        return gitService.listRemoteDetails(root);
+    }
+
+    public GitService.SwitchResult addRemote(Path root, String name, String url) {
+        return gitService.addRemote(root, name, url);
+    }
+
+    /**
+     * 修改远端 URL。
+     *
+     * @param root   项目根目录
+     * @param name   远端名
+     * @param url    新地址
+     * @return 结果
+     */
+    public GitService.SwitchResult setRemoteUrl(Path root, String name, String url) {
+        return gitService.setRemoteUrl(root, name, url);
+    }
+
+    /**
+     * 重命名远端。
+     *
+     * @param root    项目根目录
+     * @param oldName 旧远端名
+     * @param newName 新远端名
+     * @return 结果
+     */
+    public GitService.SwitchResult renameRemote(Path root, String oldName, String newName) {
+        return gitService.renameRemote(root, oldName, newName);
+    }
+
+    /**
+     * 删除远端。
+     *
+     * @param root 项目根目录
+     * @param name 远端名
+     * @return 结果
+     */
+    public GitService.SwitchResult removeRemote(Path root, String name) {
+        return gitService.removeRemote(root, name);
+    }
+
+    /**
+     * 从指定远端 Fetch。
+     *
+     * @param root   项目根目录
+     * @param remote 远端名
+     * @return 结果
+     */
+    public GitService.SyncResult fetchRemote(Path root, String remote) {
+        return gitService.fetchRemote(root, remote);
+    }
+
+    /**
+     * 从指定远端分支 Pull。
+     *
+     * @param root   项目根目录
+     * @param remote 远端名
+     * @param branch 远端分支名
+     * @return 结果
+     */
+    public GitService.SyncResult pullFrom(Path root, String remote, String branch) {
+        return gitService.pullFrom(root, remote, branch);
+    }
+
+    /**
+     * 推送到指定远端分支。
+     *
+     * @param root           项目根目录
+     * @param remote         远端名
+     * @param branch         本地分支名
+     * @param setUpstream    是否绑定 upstream
+     * @param forceWithLease 是否使用 --force-with-lease
+     * @return 结果
+     */
+    public GitService.SyncResult pushTo(Path root, String remote, String branch,
+                                        boolean setUpstream, boolean forceWithLease) {
+        return gitService.pushTo(root, remote, branch, setUpstream, forceWithLease);
+    }
+
+    /**
+     * 绑定当前分支 upstream。
+     *
+     * @param root   项目根目录
+     * @param remote 远端名
+     * @param branch 远端分支名
+     * @return 结果
+     */
+    public GitService.SyncResult setUpstream(Path root, String remote, String branch) {
+        return gitService.setUpstream(root, remote, branch);
+    }
+
+    public boolean isRepository(Path root) {
+        return gitService.isRepository(root);
+    }
+
+    /**
+     * 读取提交身份（Global / Local / 生效值）。
+     *
+     * @param root 项目根目录
+     * @return 身份快照
+     */
+    public com.fablecode.git.GitIdentity readIdentity(Path root) {
+        return gitService.readIdentity(root);
+    }
+
+    /**
+     * 保存提交身份（Global 或 Local）。
+     *
+     * @param root   项目根目录
+     * @param global true 写 Global，false 写 Local
+     * @param name   user.name；空白清除
+     * @param email  user.email；空白清除
+     * @return 结果
+     */
+    public GitService.SyncResult saveIdentity(Path root, boolean global, String name, String email) {
+        return gitService.saveIdentity(root, global, name, email);
+    }
+
+    /**
      * 当前分支是否已有 upstream。
      *
      * @param root 项目根目录
@@ -321,6 +447,60 @@ public final class WorkspaceService {
     }
 
     /**
+     * 对指定提交生成反向提交。
+     *
+     * @param root   仓库根
+     * @param commit 提交 hash
+     * @return 结果
+     */
+    public GitService.SyncResult revertCommit(Path root, String commit) {
+        return gitService.revertCommit(root, commit);
+    }
+
+    /**
+     * Cherry-pick 一个或多个提交。
+     *
+     * @param root    仓库根
+     * @param commits 提交 hash 列表（旧→新）
+     * @return 结果
+     */
+    public GitService.SyncResult cherryPick(Path root, List<String> commits) {
+        return gitService.cherryPick(root, commits);
+    }
+
+    /**
+     * 重置当前分支到指定提交。
+     *
+     * @param root   仓库根
+     * @param commit 提交 hash
+     * @param mode   soft / mixed / hard
+     * @return 结果
+     */
+    public GitService.SyncResult resetTo(Path root, String commit, String mode) {
+        return gitService.resetTo(root, commit, mode);
+    }
+
+    /**
+     * 继续当前进行中的操作。
+     *
+     * @param root 仓库根
+     * @return 结果
+     */
+    public GitService.SyncResult continueOperation(Path root) {
+        return gitService.continueOperation(root);
+    }
+
+    /**
+     * 跳过当前 Cherry-pick 冲突提交。
+     *
+     * @param root 仓库根
+     * @return 结果
+     */
+    public GitService.SyncResult skipOperation(Path root) {
+        return gitService.skipOperation(root);
+    }
+
+    /**
      * 重命名本地分支。
      *
      * @param root           项目根目录
@@ -383,14 +563,183 @@ public final class WorkspaceService {
     }
 
     /**
-     * 手动提交：自动暂存全部改动后提交（面板不提供逐文件 stage）。
+     * 手动提交：只提交暂存区内容（不再自动暂存全部改动）。
      *
      * @param root    项目根目录
-     * @param message 提交信息
+     * @param message 提交信息（可多行）
      * @return 结果
      */
     public GitService.SyncResult commit(Path root, String message) {
         return gitService.commit(root, message);
+    }
+
+    /**
+     * 修改最近一次提交：改提交信息，可选并入当前暂存改动。
+     *
+     * @param root          项目根目录
+     * @param message       新提交信息（可多行）
+     * @param includeStaged 是否把当前暂存改动并入该提交
+     * @return 结果
+     */
+    public GitService.SyncResult amend(Path root, String message, boolean includeStaged) {
+        return gitService.amend(root, message, includeStaged);
+    }
+
+    /**
+     * 撤销最近一次提交（改动保留在暂存区）。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult undoLastCommit(Path root) {
+        return gitService.undoLastCommit(root);
+    }
+
+    /**
+     * 读取最近一次提交的完整信息（Amend 弹窗预填）。
+     *
+     * @param root 项目根目录
+     * @return 提交信息；失败或空仓库返回空串
+     */
+    public String lastCommitMessage(Path root) {
+        return gitService.lastCommitMessage(root);
+    }
+
+    /**
+     * 暂存指定文件（只改索引，不动工作区）。
+     *
+     * @param root  项目根目录
+     * @param paths 文件相对路径
+     * @return 结果
+     */
+    public GitService.SyncResult stage(Path root, List<String> paths) {
+        return gitService.stage(root, paths);
+    }
+
+    /**
+     * 暂存当前所有未暂存 / 未跟踪的改动（未解决冲突文件除外）。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult stageAll(Path root) {
+        return gitService.stageAll(root);
+    }
+
+    /**
+     * 取消暂存指定文件。
+     *
+     * @param root  项目根目录
+     * @param paths 文件相对路径
+     * @return 结果
+     */
+    public GitService.SyncResult unstage(Path root, List<String> paths) {
+        return gitService.unstage(root, paths);
+    }
+
+    /**
+     * 取消暂存当前所有已暂存内容（未解决冲突文件除外）。
+     *
+     * @param root 项目根目录
+     * @return 结果
+     */
+    public GitService.SyncResult unstageAll(Path root) {
+        return gitService.unstageAll(root);
+    }
+
+    /**
+     * 保存当前改动到 stash。
+     *
+     * @param root             项目根目录
+     * @param message          可选说明
+     * @param includeUntracked 是否包含未跟踪文件
+     * @return 结果
+     */
+    public GitService.SyncResult stashPush(Path root, String message, boolean includeUntracked) {
+        return gitService.stashPush(root, message, includeUntracked);
+    }
+
+    /**
+     * 应用指定 stash（保留记录）。
+     *
+     * @param root 项目根目录
+     * @param ref  stash@{N}
+     * @return 结果
+     */
+    public GitService.SyncResult stashApply(Path root, String ref) {
+        return gitService.stashApply(root, ref);
+    }
+
+    /**
+     * 弹出指定 stash。
+     *
+     * @param root 项目根目录
+     * @param ref  stash@{N}
+     * @return 结果
+     */
+    public GitService.SyncResult stashPop(Path root, String ref) {
+        return gitService.stashPop(root, ref);
+    }
+
+    /**
+     * 丢弃指定 stash。
+     *
+     * @param root 项目根目录
+     * @param ref  stash@{N}
+     * @return 结果
+     */
+    public GitService.SyncResult stashDrop(Path root, String ref) {
+        return gitService.stashDrop(root, ref);
+    }
+
+    /**
+     * 创建轻量或附注 tag。
+     *
+     * @param root      项目根目录
+     * @param name      tag 名
+     * @param target    目标 revision（空表示 HEAD）
+     * @param message   附注信息
+     * @param annotated 是否附注 tag
+     * @return 结果
+     */
+    public GitService.SyncResult createTag(Path root, String name, String target,
+                                           String message, boolean annotated) {
+        return gitService.createTag(root, name, target, message, annotated);
+    }
+
+    /**
+     * 删除本地 tag。
+     *
+     * @param root 项目根目录
+     * @param name tag 名
+     * @return 结果
+     */
+    public GitService.SyncResult deleteTag(Path root, String name) {
+        return gitService.deleteTag(root, name);
+    }
+
+    /**
+     * 推送指定 tag 到远端。
+     *
+     * @param root   项目根目录
+     * @param name   tag 名
+     * @param remote 远端名
+     * @return 结果
+     */
+    public GitService.SyncResult pushTag(Path root, String name, String remote) {
+        return gitService.pushTag(root, name, remote);
+    }
+
+    /**
+     * 删除远端上的指定 tag。
+     *
+     * @param root   项目根目录
+     * @param name   tag 名
+     * @param remote 远端名
+     * @return 结果
+     */
+    public GitService.SyncResult deleteRemoteTag(Path root, String name, String remote) {
+        return gitService.deleteRemoteTag(root, name, remote);
     }
 
     /**

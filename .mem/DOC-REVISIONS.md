@@ -4,6 +4,34 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-17 — 历史救援：Revert / Cherry-pick / Reset 与通用操作状态（GIT_PLAN M4）
+
+- **改了什么**：`DESIGN.md` §8.1.1 新增第 8f 条；`UI_DESIGN.md` §8.1 把合并横幅泛化为 MERGE / REVERT / CHERRY_PICK 通用进行中横幅（Cherry-pick 增加 Skip），§8.4 提交行右键菜单新增 Cherry-pick / Revert / Reset；`GitService.MergeState` 增加操作类型并识别 `REVERT_HEAD` / `CHERRY_PICK_HEAD`，新增 revert / cherry-pick / reset / continue / skip / abort 分发。
+- **理由**：提交图此前只读 + 复制 / 创建 tag，误提交无法在应用内反向或回退，多提交搬运依赖命令行。
+- **权衡**：Reset 只接受 Soft / Mixed / Hard 且先解析成提交、有进行中操作时拒绝；Hard 必须 danger 确认并列出会被丢弃的未提交文件；Cherry-pick 多选按旧→新顺序执行，冲突时复用统一横幅与 Accept Yours/Theirs，Continue / Skip 用 `-c core.editor=true` 避免编辑器阻塞；不提供 Reflog 或任意 ref 重置。
+- **验证**：2026-12-17 定向测试通过（`GitHistoryRescueTest` 10、`GitGraphPaneTest` 29、`GitPanelMergeBannerTest` 9、`WorkbenchGitActionsKeyedFailureTest` 7）；中英资源键集合一致（977/977，无重复，`I18nKeys` 常量均有对应条目；`check-i18n.ps1` 仅命中既有 `Workbench.java:3556` 硬编码预览文本）；全量 `mvn -o test` 通过（FableUI 127 + App 1052 = 1179 run / 0 failures / 0 errors / 14 skipped）。真机验收待做。
+
+## 2026-12-17 — 远端 / upstream 与提交身份（GIT_PLAN M3）
+
+- **改了什么**：`DESIGN.md` §8.1.1 新增第 8e 条并从非目标列表移除远端 / upstream 管理，`UI_DESIGN.md` §8.1 增加头部 More 菜单（Manage remotes… / Fetch from… / Pull from… / Push to… / Force push with lease… / Set upstream…）及 Settings > Git 的 Commit identity 区（Global / Local 两级）；`GitService` 增加远端详情 / URL 编辑 / 重命名 / 删除、指定远端 fetch / pull / push、upstream 绑定、`--force-with-lease` 强推，以及提交身份读写。
+- **理由**：此前只能通过发布流程添加远端，无法编辑 / 改名 / 删除或指定远端与分支同步；提交身份缺失时只能提示用户去命令行配置。
+- **权衡**：强制推送只提供 `--force-with-lease`，不提供裸 `--force`；删除远端与强推使用 danger 确认并明示远端 / 分支；远端名、URL、分支名在 `GitService` 侧校验，远端不存在与远端分支不存在分别返回专用 key；身份设置分 Global / Local，Local 仅在当前工作区为 Git 仓库时可编辑，空白表示清除（不代填默认身份）。
+- **验证**：2026-12-17 定向测试通过（`GitRemoteConfigTest` 7、`SettingsPagesTest` 9、`WorkbenchGitChromeTest` 17、`WorkbenchGitActionsKeyedFailureTest` 6）；`I18nKeys` 与中英资源 915/915 键一致（`check-i18n.ps1` 仅命中既有 `Workbench.java:3552` 硬编码预览文本）；全量 `mvn -o test` 通过（1037 run / 0 failures / 0 errors / 14 skipped）。真机验收待做。
+
+## 2026-12-17 — Stash 与 Tag 契约调整（GIT_PLAN M2）
+
+- **改了什么**：`DESIGN.md` §8.1.1 第 8 / 8d 条与原非目标列表放开 Stash（保存 / 列表 / Apply / Pop / Drop）与分支切换「Stash and switch」，并补充 Tag 创建（轻量 / 附注，提交或分支为目标）、删除本地 Tag、推送指定 Tag、删除远端 Tag 与 Git 面板 Tags 列表；`UI_DESIGN.md` §8.1 / §8.2 / §8.3 / §8.4 同步界面入口与确认规则。
+- **理由**：日常切分支前需要保留半成品改动而不制造临时提交；Tag 目前只在提交图只读展示，无法创建、删除或推送。
+- **权衡**：Stash 冲突时直接报错，不做自动 merge 处理；分支切换的「Stash and switch」固定包含未跟踪文件，避免切换时被未跟踪文件阻塞，改动保留在 stash 可供 Pop 恢复；附注 Tag 必须填写说明，不提供改写已有 Tag 指向；远端 Tag 的推送与删除使用明确选择的远端，不做 `--force` 覆盖。
+- **验证**：2026-12-17 定向测试通过（`GitStashTest` 11、`GitTagTest` 12、`GitPanelStashTagTest` 4、`BranchSwitcherGroupsTest` 6、`WorkbenchGitActionsKeyedFailureTest` 5、`GitGraphPaneTest` 28）；新增中英文案键 836/836 一致（`check-i18n.ps1` 仅命中既有 `Workbench.java:3513` 硬编码预览文本，与本次无关）；全量 `mvn -o test` 通过（1027 run / 0 failures / 0 errors / 14 skipped）。真机验收待做。
+
+## 2026-12-17 — 逐文件暂存与提交契约调整（GIT_PLAN M1）
+
+- **改了什么**：`DESIGN.md` §8.1.1 第 8a 条与原「首期暂不实现」列表放开逐文件 stage；`GitService.commit` 从「先 `git add -A` 再提交全部」改为只提交暂存区，并在提交前检查暂存区非空、无未解决冲突、提交信息合法（允许多行）、已暂存内容无空白错误与提交身份是否已配置；新增 `stage` / `stageAll` / `unstage` / `unstageAll` / `amend` / `undoLastCommit` / `lastCommitMessage`。`GitPanelView` 分组标题增加全部 Stage / Unstage，文件右键菜单增加 Stage / Unstage，提交信息输入框改多行，提交区菜单提供 Amend last commit 与撤销最近提交。
+- **理由**：原契约把「不提供逐文件暂存」当作简化，但日常提交需要把一部分改动单独提交；隐式 `add -A` 会把无关改动一并带进提交。先改设计文档再落地，避免代码与文档各说一套。
+- **权衡**：未解决冲突文件禁止直接 Stage / Unstage，只能走 Accept Yours / Accept Theirs / Mark resolved，避免把冲突标记误提交；提交前空白检查采用阻断式（git diff --cached --check），不提供「仍然提交」覆盖入口；Amend 不提供修改提交内容的独立流程，并入暂存改动与否由确认弹窗里的选项决定。撤销最近提交仅做 `reset --soft`，不提供 mixed / hard。
+- **验证**：`GitStageCommitTest` 23 项、`GitPanelSelectionTest` 10 项、`WorkbenchGitActionsKeyedFailureTest` 4 项、`WorkbenchGitChromeTest` 16 项、`GitSyncTest` 5 项通过；`messages.properties` 与 `messages_en.properties` 键数一致（755 / 755），新增 key 在 `I18nKeys` 均有常量；全量 `mvn -o test` 通过（997 run，0 failures / 0 errors，14 skipped）。
+
 ## 2026-12-14 — 窗口首帧露白：不改代码，只登记等 jfx 27.0.2（JDK-8392595）
 
 - **改了什么**：只在文档层登记，代码 / 测试 / 文案零改动。`HARD-BUGS.md` HB-003 追加「根因已被上游确认并修掉」整段（上游单号、回填目标、修法、27.0.1 与 28-ea+12 的对照数据、Central 版本可用性、测量口径提醒），类型索引补「等 jfx 27.0.2」；`TODO.md` 新增跟进项（27.0.2 发布后升级并复测）；`HANDOFF.md` 新增 §2.66、§1 基线 HEAD 补到 `ff5e053`。

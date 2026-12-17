@@ -74,6 +74,18 @@ public final class GitGraphPane extends VBox {
   /** 激活一条提交（双击 / Enter）的回调。 */
   private Consumer<GitHistory.Commit> onActivate = commit -> { };
 
+  /** 在提交行右键菜单请求创建 tag 的回调。 */
+  private Consumer<GitHistory.Commit> onRequestCreateTag = commit -> { };
+
+  /** 请求 Cherry-pick 提交（可能多个，旧→新）的回调。 */
+  private Consumer<List<GitHistory.Commit>> onCherryPick = commits -> { };
+
+  /** 请求 Revert 提交的回调。 */
+  private Consumer<GitHistory.Commit> onRevert = commit -> { };
+
+  /** 请求 Reset 当前分支到提交的回调。 */
+  private Consumer<GitHistory.Commit> onRequestReset = commit -> { };
+
   /** 详情里双击变更文件的回调（参数是仓库内相对路径）。 */
   private Consumer<String> onOpenFile = path -> { };
 
@@ -123,6 +135,10 @@ public final class GitGraphPane extends VBox {
         onActivate.accept(rows.get(index).commit());
       }
     });
+    lines.setOnRequestCreateTag(commit -> onRequestCreateTag.accept(commit));
+    lines.setOnCherryPick(commits -> onCherryPick.accept(commits));
+    lines.setOnRevert(commit -> onRevert.accept(commit));
+    lines.setOnRequestReset(commit -> onRequestReset.accept(commit));
 
     getChildren().addAll(listBox, detail);
 
@@ -175,6 +191,30 @@ public final class GitGraphPane extends VBox {
    */
   public void setOnActivate(Consumer<GitHistory.Commit> value) {
     onActivate = value == null ? commit -> { } : value;
+  }
+
+  /**
+   * 设置「在提交行右键创建 tag」的回调。
+   *
+   * @param value 回调（参数是被右键的提交）
+   */
+  public void setOnRequestCreateTag(Consumer<GitHistory.Commit> value) {
+    onRequestCreateTag = value == null ? commit -> { } : value;
+  }
+
+  /** 设置提交行右键菜单 Cherry-pick 的回调。 */
+  public void setOnCherryPick(Consumer<List<GitHistory.Commit>> value) {
+    onCherryPick = value == null ? commits -> { } : value;
+  }
+
+  /** 设置提交行右键菜单 Revert 的回调。 */
+  public void setOnRevert(Consumer<GitHistory.Commit> value) {
+    onRevert = value == null ? commit -> { } : value;
+  }
+
+  /** 设置提交行右键菜单 Reset 的回调。 */
+  public void setOnRequestReset(Consumer<GitHistory.Commit> value) {
+    onRequestReset = value == null ? commit -> { } : value;
   }
 
   /**

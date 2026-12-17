@@ -141,14 +141,20 @@
     -fx-font-size: 11px;
 }
 
+/* 分组标题右侧的批量动作（Stage all / Unstage all）：用 BARE 按钮的文字链样式，不抢分组标题。 */
+.fx-git-group-action {
+    -fx-font-size: 11.5px;
+    -fx-padding: 0 4;
+}
+
 .fx-git-file {
     -fx-padding: 0 12 0 30;
     -fx-min-height: 28;
     -fx-pref-height: 28;
 }
 
-/* 文件行与左侧文件树同交互：悬停 fill、单击选中 accent-soft、双击 / Enter 打开页签。
-   只读面板仍不提供 stage / commit 等写操作。 */
+/* 文件行与左侧文件树同交互：悬停 fill、单击选中 accent-soft、双击 / Enter 打开页签；
+   右键菜单与分组标题提供 Stage / Unstage / Rollback / Delete。 */
 .fx-git-file:hover {
     -fx-background-color: -fx-fableui-fill-lighter;
 }
@@ -203,7 +209,8 @@
 
 /*
  * 提交区：可折叠分区（标题行点击开合，默认展开）。
- * 收起时只留标题行，把高度让给变更列表；提交按钮与输入框同高 30（输入框真源在 FTextField）。
+ * 收起时只留标题行，把高度让给变更列表；输入框是多行 FTextArea（自动长高 48–110），
+ * 下方一行是「仅提交暂存区」提示与 Commit 按钮。
  */
 .fx-git-commit {
     -fx-border-color: -fx-fableui-border transparent transparent transparent;
@@ -227,12 +234,28 @@
     -fx-font-size: 12px;
 }
 
-.fx-git-commit-row {
-    -fx-padding: 0 12 8 12;
+.fx-git-commit-more {
+    -fx-fableui-button-height: 22;
+    -fx-padding: 0 4;
 }
 
-/* Commit 按钮与提交信息输入框同高：输入框固定 30，按钮默认 32，这里收到 30。 */
-.fx-git-commit-row .f-button {
+.fx-git-commit-more-icon {
+    -fx-fableui-icon-size: 14;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-git-commit-row {
+    -fx-padding: 2 12 8 12;
+    -fx-spacing: 6;
+}
+
+.fx-git-commit-hint {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 11px;
+}
+
+/* Commit 按钮与操作行同高：按钮默认 32，这里收到 30。 */
+.fx-git-commit-actions .f-button {
     -fx-fableui-button-height: 30;
 }
 
@@ -500,3 +523,38 @@
 /* 分支风险图标与所在提示块同色，不依赖默认文字标记。 */
 .fx-branch-warning-icon { -fx-stroke: -fx-fableui-text-warning; }
 .fx-branch-danger-icon { -fx-stroke: -fx-fableui-text-danger; }
+
+/* ---- Git Stash / Tag 分组（2026-12-17, GIT_PLAN M2） ---- */
+.fx-git-group-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+.fx-git-stash-row,
+.fx-git-tag-row {
+    -fx-padding: 0 8 0 30;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+}
+.fx-git-stash-row:hover,
+.fx-git-tag-row:hover {
+    -fx-background-color: -fx-fableui-fill-lighter;
+}
+.fx-git-row-icon { -fx-stroke: -fx-fableui-text-placeholder; }
+.fx-git-stash-ref {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+.fx-git-stash-message,
+.fx-git-tag-target {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+.fx-git-tag-name {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+.fx-git-row-more {
+    -fx-fableui-button-height: 22;
+    -fx-padding: 0 4;
+}
+.fx-git-row-more-icon {
+    -fx-fableui-icon-size: 14;
+    -fx-stroke: -fx-fableui-text-secondary;
+}

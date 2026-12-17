@@ -90,7 +90,7 @@ class BranchSwitcherGroupsTest {
         });
     }
 
-    /** 本地非当前分支：合并、重命名、复制、删除四项（顺序固定）。 */
+    /** 本地非当前分支：合并、创建 tag、重命名、复制、删除五项（顺序固定）。 */
     @Test
     void localRowMenuOffersMergeRenameCopyDelete() throws Exception {
         fx(() -> {
@@ -98,14 +98,15 @@ class BranchSwitcherGroupsTest {
             view.setBranches(List.of(new Branch("main", true), new Branch("topic", false)));
 
             var items = view.rowMenuFor(new Branch("topic", false)).items();
-            assertEquals(4, items.size());
+            assertEquals(5, items.size());
             assertTrue(items.get(0).label().getText().contains("topic"), "第一项是把当前分支合并进它");
-            assertTrue(items.get(1).label().getText().toLowerCase().contains("rename"));
-            assertTrue(items.get(3).label().getText().toLowerCase().contains("delete"));
+            assertTrue(items.get(1).label().getText().toLowerCase().contains("tag"));
+            assertTrue(items.get(2).label().getText().toLowerCase().contains("rename"));
+            assertTrue(items.get(4).label().getText().toLowerCase().contains("delete"));
         });
     }
 
-    /** 当前分支：复制 + 重命名，不给删除。 */
+    /** 当前分支：创建 tag + 复制 + 重命名，不给删除。 */
     @Test
     void currentRowMenuHasNoDelete() throws Exception {
         fx(() -> {
@@ -113,13 +114,14 @@ class BranchSwitcherGroupsTest {
             view.setBranches(List.of(new Branch("main", true)));
 
             var items = view.rowMenuFor(new Branch("main", true)).items();
-            assertEquals(2, items.size());
-            assertTrue(items.get(0).label().getText().toLowerCase().contains("rename"));
-            assertTrue(items.get(1).label().getText().toLowerCase().contains("copy"));
+            assertEquals(3, items.size());
+            assertTrue(items.get(0).label().getText().toLowerCase().contains("tag"));
+            assertTrue(items.get(1).label().getText().toLowerCase().contains("rename"));
+            assertTrue(items.get(2).label().getText().toLowerCase().contains("copy"));
         });
     }
 
-    /** 远程行：复制 + 删除远程，没有「合并进来」。 */
+    /** 远程行：创建 tag + 复制 + 删除远程，没有「合并进来」。 */
     @Test
     void remoteRowMenuOffersRemoteDeleteOnly() throws Exception {
         fx(() -> {
@@ -128,8 +130,24 @@ class BranchSwitcherGroupsTest {
                 new Branch("origin/topic", false, true)));
 
             var items = view.rowMenuFor(new Branch("origin/topic", false, true)).items();
-            assertEquals(2, items.size());
-            assertTrue(items.get(1).label().getText().toLowerCase().contains("remote"));
+            assertEquals(3, items.size());
+            assertTrue(items.get(0).label().getText().toLowerCase().contains("tag"));
+            assertTrue(items.get(2).label().getText().toLowerCase().contains("remote"));
+        });
+    }
+
+    /** 分支行「Create tag…」触发创建 tag 回调并带上分支名。 */
+    @Test
+    void branchCreateTagInvokesCallback() throws Exception {
+        fx(() -> {
+            BranchSwitcherView view = new BranchSwitcherView();
+            AtomicReference<String> target = new AtomicReference<>();
+            view.setOnCreateTag(branch -> target.set(branch.name()));
+            view.setBranches(List.of(new Branch("main", true)));
+
+            var items = view.rowMenuFor(new Branch("main", true)).items();
+            items.get(0).fire();
+            assertEquals("main", target.get());
         });
     }
 }

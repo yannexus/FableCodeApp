@@ -75,6 +75,10 @@ public final class BranchSwitcherView extends StackPane {
   private Consumer<Branch> onBranchRename = branch -> {
   };
 
+  /** 在分支指向的提交上创建 tag 回调。 */
+  private Consumer<Branch> onCreateTag = branch -> {
+  };
+
   /** 分支行右键菜单。 */
   private final FPopover branchMenu = new FPopover().group("branch-row-menu");
 
@@ -225,6 +229,16 @@ public final class BranchSwitcherView extends StackPane {
    */
   public void setOnBranchRename(Consumer<Branch> callback) {
     onBranchRename = callback == null ? branch -> {
+    } : callback;
+  }
+
+  /**
+   * 注册「在此分支上创建 tag」回调（分支行右键菜单）。
+   *
+   * @param callback 回调；参数为右键的分支
+   */
+  public void setOnCreateTag(Consumer<Branch> callback) {
+    onCreateTag = callback == null ? branch -> {
     } : callback;
   }
 
@@ -481,6 +495,8 @@ public final class BranchSwitcherView extends StackPane {
       branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_MERGE, branch.name()), null,
           () -> branchMerge(branch));
     }
+    branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_CREATE_ENTRY), null,
+        () -> branchCreateTag(branch));
     if (local) {
       branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_RENAME), null,
           () -> branchRename(branch));
@@ -515,6 +531,13 @@ public final class BranchSwitcherView extends StackPane {
     branchPopover.hide();
     branchBar.requestFocus();
     onBranchRename.accept(branch);
+  }
+
+  /** 收起浮层并把创建 tag 请求交给应用层（弹窗在那边）。 */
+  private void branchCreateTag(Branch branch) {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    onCreateTag.accept(branch);
   }
 
   /** 关闭浮层后通知应用层；当前分支不触发写操作。 */
