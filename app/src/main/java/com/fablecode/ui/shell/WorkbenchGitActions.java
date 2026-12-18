@@ -3506,8 +3506,7 @@ final class WorkbenchGitActions {
     if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
       return;
     }
-    javafx.scene.control.TextArea area = new javafx.scene.control.TextArea(
-        host.workspaceService().readGitignore(root));
+    FTextArea area = new FTextArea(host.workspaceService().readGitignore(root)).mono();
     area.setPrefRowCount(14);
     area.setPrefColumnCount(48);
     FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_IGNORE_TITLE),

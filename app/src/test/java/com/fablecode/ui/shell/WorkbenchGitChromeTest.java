@@ -346,19 +346,35 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** 头部 More 菜单提供远端管理、指定远端同步 / 强推与 upstream 入口。 */
+    /** More 按钮单击一次应展开菜单（不能因重复绑定 toggle 而展开后立刻收起）。 */
+    @Test
+    void gitMoreToolOpensMenuOnSingleClick() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            StackPane root = new StackPane(workbench);
+            new Scene(root, 900, 640);
+            root.applyCss();
+            root.layout();
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            FButton more = (FButton) right.tools().getChildren().get(5);
+            more.fire();
+            assertTrue(workbench.gitMoreMenu().isShowing(), "More 单击后菜单应保持展开");
+            more.fire();
+            assertFalse(workbench.gitMoreMenu().isShowing(), "再次单击 More 应收起菜单");
+            workbench.close();
+        });
+    }
+
+    /** 头部 More 菜单只保留独有入口：远端管理、强推、upstream、Reflog 与 .gitignore（fetch/pull/push 不重复）。 */
     @Test
     void gitMoreMenuOffersRemoteManagementAndSync() throws Exception {
         fx(() -> {
             Workbench workbench = new Workbench("no-project");
             workbench.rebuildGitMoreMenu();
             var items = workbench.gitMoreMenu().items();
-            assertEquals(8, items.size(), "More menu should have eight entries");
+            assertEquals(5, items.size(), "More menu should have five entries");
             String[] expected = {
                 I18n.get(I18nKeys.UI_GIT_MORE_REMOTES),
-                I18n.get(I18nKeys.UI_GIT_MORE_FETCH),
-                I18n.get(I18nKeys.UI_GIT_MORE_PULL),
-                I18n.get(I18nKeys.UI_GIT_MORE_PUSH),
                 I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH),
                 I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM),
                 I18n.get(I18nKeys.UI_GIT_MORE_REFLOG),

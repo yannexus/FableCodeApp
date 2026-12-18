@@ -2462,9 +2462,10 @@ public final class Workbench extends StackPane {
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
     gitMoreTool = panelTool(LucideIcon.Glyph.MORE, I18n.get(I18nKeys.UI_GIT_MORE),
-        () -> gitMoreMenu.toggle());
-    gitMoreMenu.attach(gitMoreTool, FPopover.Placement.BELOW)
-        .onBeforeShow(this::rebuildGitMoreMenu);
+        () -> gitMoreMenu.open(gitMoreTool, FPopover.Placement.BELOW));
+    // 不要再用 attach 绑同一个按钮：attach 会再加一个 ACTION 处理器，和 setOnAction 一起
+    // 触发两次 toggle（展开后立刻收起），表现为点击 More 没反应。
+    gitMoreMenu.onBeforeShow(this::rebuildGitMoreMenu);
     graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::reloadGraph);
     // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
@@ -2488,7 +2489,8 @@ public final class Workbench extends StackPane {
       Node leading = graphPane.headerLeading();
       javafx.scene.layout.HBox.setHgrow(leading, javafx.scene.layout.Priority.ALWAYS);
       rightPanel.leading().getChildren().setAll(leading);
-      rightPanel.tools().getChildren().setAll(graphPane.copyTool(), graphRefreshTool);
+      rightPanel.tools().getChildren().setAll(
+          graphPane.filterTool(), graphPane.copyTool(), graphRefreshTool);
       rightPanel.setContent(graphPane);
       rightPanel.setUserData(PANEL_GRAPH);
     } else {
@@ -2734,12 +2736,6 @@ public final class Workbench extends StackPane {
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REMOTES), null,
         gitActions::requestManageRemotes);
     gitMoreMenu.addSeparator();
-    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_FETCH), null,
-        () -> gitActions.requestRemoteSync("fetch"));
-    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_PULL), null,
-        () -> gitActions.requestRemoteSync("pull"));
-    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_PUSH), null,
-        () -> gitActions.requestRemoteSync("push"));
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH), null,
         () -> gitActions.requestRemoteSync("force"));
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM), null,

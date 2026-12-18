@@ -2228,6 +2228,8 @@ public final class I18nKeys {
     public static final String UI_GIT_GRAPH_SEARCH_PROMPT = "ui.git.graph.search_prompt";
     public static final String UI_GIT_GRAPH_PATH_PROMPT = "ui.git.graph.path_prompt";
     public static final String UI_GIT_GRAPH_FILTER_CLEAR = "ui.git.graph.filter_clear";
+    /** 提交图头部筛选入口按钮提示。 */
+    public static final String UI_GIT_GRAPH_FILTER_TOOL = "ui.git.graph.filter_tool";
     public static final String UI_GIT_GRAPH_FILTER_EMPTY = "ui.git.graph.filter_empty";
     public static final String UI_GIT_MORE_REFLOG = "ui.git.more.reflog";
     public static final String UI_GIT_REFLOG_TITLE = "ui.git.reflog.title";

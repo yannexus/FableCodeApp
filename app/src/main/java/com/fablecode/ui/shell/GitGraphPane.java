@@ -8,6 +8,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import java.util.List;
 import java.util.function.Consumer;
@@ -114,8 +115,16 @@ public final class GitGraphPane extends VBox {
   /** 当前已生效的路径过滤。 */
   private String activePathFilter = "";
 
-  /** 过滤条容器（列表态显示；两行：搜索在上，路径 + 清除在下，左右留内边距）。 */
-  private final VBox filterBar = new VBox(6);
+  /** 头部筛选入口按钮：展开浮动筛选面板，避免常驻占用列表空间。 */
+  private final FButton filterTool = FButton.iconOnly(
+      LucideIcon.create(LucideIcon.Glyph.FILTER, 16, "fx-tool-icon"))
+      .boxSize(24).tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_FILTER_TOOL));
+
+  /** 浮动筛选面板（搜索 + 路径过滤）。 */
+  private final FPopover filterPopover = new FPopover().group("git-graph-filter").width(300);
+
+  /** 浮动筛选面板内容。 */
+  private final VBox filterPanel = new VBox(8);
 
   /** 详情里双击变更文件的回调（参数是仓库内相对路径）。 */
   private Consumer<String> onOpenFile = path -> { };
@@ -156,18 +165,25 @@ public final class GitGraphPane extends VBox {
     pathField.setMaxWidth(Double.MAX_VALUE);
     searchField.setMinWidth(0);
     pathField.setMinWidth(0);
+    HBox.setHgrow(searchField, Priority.ALWAYS);
     HBox.setHgrow(pathField, Priority.ALWAYS);
+    filterTool.getStyleClass().add("fx-graph-filter-tool");
+    HBox searchRow = new HBox(6,
+        LucideIcon.create(LucideIcon.Glyph.SEARCH, 14, "fx-graph-filter-search-icon"),
+        searchField);
+    searchRow.setAlignment(Pos.CENTER_LEFT);
     clearFilterButton.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     HBox pathRow = new HBox(6, pathField, clearFilterButton);
     pathRow.setAlignment(Pos.CENTER_LEFT);
-    filterBar.getStyleClass().add("fx-graph-filters");
-    filterBar.setFillWidth(true);
-    filterBar.getChildren().addAll(searchField, pathRow);
+    filterPanel.getStyleClass().add("fx-graph-filter-panel");
+    filterPanel.getChildren().addAll(searchRow, pathRow);
+    filterPopover.content(filterPanel);
+    filterPopover.attach(filterTool, FPopover.Placement.BELOW);
     searchField.textProperty().addListener((obs, old, value) -> applySearchFilter());
     pathField.setOnAction(event -> applyPathFilter());
     clearFilterButton.setOnAction(event -> clearFilters());
 
-    listBox = new VBox(filterBar, notice, scroll);
+    listBox = new VBox(notice, scroll);
     listBox.getStyleClass().add("fx-graph-list");
     VBox.setVgrow(listBox, Priority.ALWAYS);
 
@@ -219,6 +235,16 @@ public final class GitGraphPane extends VBox {
    */
   public FButton copyTool() {
     return copy;
+  }
+
+  /** 列表态头部工具组里的筛选入口（详情态隐藏）。 */
+  public FButton filterTool() {
+    return filterTool;
+  }
+
+  /** 浮动筛选面板（回归用）。 */
+  FPopover filterPopover() {
+    return filterPopover;
   }
 
   /** 头部左侧的返回按钮（回归用）。 */
@@ -305,6 +331,7 @@ public final class GitGraphPane extends VBox {
       return;
     }
     activePathFilter = path;
+    updateFilterIndicator();
     onPathFilter.accept(path);
   }
 
@@ -312,6 +339,7 @@ public final class GitGraphPane extends VBox {
   private void clearFilters() {
     searchField.setText("");
     pathField.setText("");
+    updateFilterIndicator();
     if (!activePathFilter.isEmpty()) {
       activePathFilter = "";
       onPathFilter.accept("");
@@ -322,6 +350,7 @@ public final class GitGraphPane extends VBox {
 
   /** 搜索框变化：按当前完整快照重新过滤并布局。 */
   private void applySearchFilter() {
+    updateFilterIndicator();
     if (baseSnapshot.state() == GitHistory.State.NO_REPO) {
       return;
     }
@@ -528,9 +557,26 @@ public final class GitGraphPane extends VBox {
    * @param value 是否详情态
    */
   private void setDetailMode(boolean value) {
-    for (Node node : List.of(back, copy)) {
-      node.setVisible(value);
-      node.setManaged(value);
+    if (value) {
+      filterPopover.hide();
+    }
+    for (Node node : List.of(back, copy, filterTool)) {
+      boolean visible = node == filterTool ? !value : value;
+      node.setVisible(visible);
+      node.setManaged(visible);
+    }
+  }
+
+  /** 搜索或路径过滤生效时高亮头部筛选按钮，收起浮层后也能看出列表处于过滤状态。 */
+  private void updateFilterIndicator() {
+    String query = searchField.getText() == null ? "" : searchField.getText().strip();
+    boolean active = !query.isEmpty() || !activePathFilter.isEmpty();
+    if (active) {
+      if (!filterTool.getStyleClass().contains("filter-active")) {
+        filterTool.getStyleClass().add("filter-active");
+      }
+    } else {
+      filterTool.getStyleClass().remove("filter-active");
     }
   }
 

@@ -109,6 +109,10 @@ public final class LucideIcon {
     CHEVRON_RIGHT("<path d=\"m9 18 6-6-6-6\"/>"),
     /** 搜索。 */
     SEARCH("<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>"),
+    /** 过滤（漏斗）。 */
+    FILTER("<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7"
+        + "a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67"
+        + "l7.225 7.989A2 2 0 0 1 10 14z\"/>"),
     /** 垃圾桶。 */
     TRASH("<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/>"
         + "<path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>"),
@@ -227,9 +231,14 @@ public final class LucideIcon {
     /** 显示器（本地分支，Lucide {@code monitor}）。 */
     MONITOR("<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/>"
         + "<line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>"),
-    /** 方框终端（脚本文件，Lucide {@code square-terminal}）。 */
+    /** 方框终端（控制台等终端入口，Lucide {@code square-terminal}）。 */
     SQUARE_TERMINAL("<path d=\"m7 11 2-2-2-2\"/><path d=\"M11 13h4\"/>"
         + "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/>"),
+    /** 终端文件（脚本文件，Lucide {@code file-terminal}）。 */
+    FILE_TERMINAL("<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706"
+        + "l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/>"
+        + "<path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/>"
+        + "<path d=\"m8 16 2-2-2-2\"/><path d=\"M12 18h4\"/>"),
     /** 文本文件（文本类文件，Lucide {@code file-text}）。 */
     FILE_TEXT("<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/>"
         + "<path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M10 9H8\"/>"

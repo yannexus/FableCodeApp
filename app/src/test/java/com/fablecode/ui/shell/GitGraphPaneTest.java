@@ -414,12 +414,14 @@ class GitGraphPaneTest {
       settle(pane);
       assertFalse(pane.backButton().isVisible(), "列表态不需要返回");
       assertFalse(pane.copyTool().isVisible(), "列表态没有可复制的 hash");
+      assertTrue(pane.filterTool().isVisible(), "列表态在头部显示筛选入口");
 
       pane.showDetailLoading(commitOf(3));
       pane.setDetail(new CommitDetail("body", List.of(), false, ""));
       settle(pane);
       assertTrue(pane.backButton().isVisible(), "详情态显示返回");
       assertTrue(pane.copyTool().isVisible(), "详情态显示复制");
+      assertFalse(pane.filterTool().isVisible(), "详情态隐藏筛选入口");
       assertTrue(pane.headerLeading().getChildren().contains(pane.backButton()),
           "返回按钮在头部左侧，与状态文案同一行");
 
@@ -427,6 +429,7 @@ class GitGraphPaneTest {
       settle(pane);
       assertFalse(pane.backButton().isVisible(), "回到列表后收起返回");
       assertFalse(pane.copyTool().isVisible(), "回到列表后收起复制");
+      assertTrue(pane.filterTool().isVisible(), "回到列表后恢复筛选入口");
     });
   }
 
@@ -817,6 +820,35 @@ class GitGraphPaneTest {
       pane.setSearchQuery("");
       settle(pane);
       assertEquals(5, pane.rowCount());
+    });
+  }
+
+  /** 搜索与路径过滤收进浮动面板：列表顶部无常驻筛选栏，头部按钮高亮表示过滤生效。 */
+  @Test
+  void filtersLiveInFloatingPanelAndToolShowsActiveState() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      assertNull(pane.lookup(".fx-graph-filters"), "筛选控件不应常驻占用列表高度");
+      assertNull(pane.lookup(".fx-graph-filter-panel"), "浮动筛选面板未展开时不在场景里");
+      assertEquals(1, pane.filterPopover().body().getChildren().size());
+
+      pane.setSearchQuery("commit 2");
+      settle(pane);
+      assertEquals(1, pane.rowCount());
+      assertTrue(pane.filterTool().getStyleClass().contains("filter-active"),
+          "生效中的搜索过滤应高亮头部筛选入口");
+      pane.setSearchQuery("");
+      settle(pane);
+      assertEquals(5, pane.rowCount());
+      assertFalse(pane.filterTool().getStyleClass().contains("filter-active"));
+
+      pane.submitPathFilter("src/Main.java");
+      assertTrue(pane.filterTool().getStyleClass().contains("filter-active"),
+          "生效中的路径过滤应高亮头部筛选入口");
+      pane.submitPathFilter("");
+      assertFalse(pane.filterTool().getStyleClass().contains("filter-active"));
     });
   }
 

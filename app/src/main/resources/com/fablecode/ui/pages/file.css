@@ -130,16 +130,24 @@
     -fx-background-color: transparent;
 }
 
-/* 提交图筛选条：上下两行布局，左右保留 10px 内边距，避免贴边和控件挤压。 */
-.fx-graph-filters {
-    -fx-padding: 8 10 8 10;
-    -fx-spacing: 6;
-    -fx-border-color: transparent transparent -fx-fableui-border transparent;
-    -fx-border-width: 0 0 1 0;
+/* 提交图浮动筛选面板：放在头部筛选按钮下方，不占用提交列表常驻高度。 */
+.fx-graph-filter-panel {
+    -fx-padding: 8 10 10 10;
+    -fx-spacing: 8;
+}
+
+.fx-graph-filter-search-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
 }
 
 .fx-graph-filter-clear-icon {
+    -fx-fill: transparent;
     -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-graph-filter-tool.filter-active {
+    -fx-background-color: -fx-fableui-fill;
 }
 
 .fx-graph-lines {
