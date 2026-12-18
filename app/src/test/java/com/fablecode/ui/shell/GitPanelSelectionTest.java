@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 import javafx.event.Event;
@@ -160,6 +161,146 @@ class GitPanelSelectionTest {
         });
     }
 
+    /** 未暂存 / 未跟踪文件右键给 Stage，不给 Unstage；点击只把对应文件交给暂存回调。 */
+    @Test
+    void contextMenuStagesUnstagedAndUntrackedFiles() throws Exception {
+        fx(() -> {
+            GitPanelView view = mountedWithStaging();
+            StackPane root = (StackPane) view.getParent();
+            AtomicReference<List<String>> staged = new AtomicReference<>();
+            view.setOnStage(staged::set);
+
+            rightClick(root, row(view, "b.txt"));
+            List<String> unstagedMenu = menuLabels(root);
+            assertTrue(unstagedMenu.stream().anyMatch(text -> text.equals("Stage")),
+                "unstaged file should offer Stage: " + unstagedMenu);
+            assertFalse(unstagedMenu.stream().anyMatch(text -> text.startsWith("Unstage")),
+                "unstaged file must not offer Unstage: " + unstagedMenu);
+            Node stageItem = menuItem(root, "Stage");
+            stageItem.fireEvent(new javafx.event.ActionEvent(stageItem, stageItem));
+            assertEquals(List.of("b.txt"), staged.get());
+
+            rightClick(root, row(view, "u.txt"));
+            List<String> untrackedMenu = menuLabels(root);
+            assertTrue(untrackedMenu.stream().anyMatch(text -> text.equals("Stage")),
+                "untracked file should offer Stage: " + untrackedMenu);
+            assertTrue(untrackedMenu.stream().anyMatch(text -> text.startsWith("Delete")),
+                "untracked file should still offer Delete: " + untrackedMenu);
+            Node untrackedStage = menuItem(root, "Stage");
+            untrackedStage.fireEvent(new javafx.event.ActionEvent(untrackedStage, untrackedStage));
+            assertEquals(List.of("u.txt"), staged.get());
+        });
+    }
+
+    /** 已暂存文件右键给 Unstage，不给 Stage。 */
+    @Test
+    void contextMenuUnstagesStagedFile() throws Exception {
+        fx(() -> {
+            GitPanelView view = mountedWithStaging();
+            StackPane root = (StackPane) view.getParent();
+            AtomicReference<List<String>> unstaged = new AtomicReference<>();
+            view.setOnUnstage(unstaged::set);
+
+            rightClick(root, row(view, "a.txt"));
+            List<String> labels = menuLabels(root);
+            assertTrue(labels.stream().anyMatch(text -> text.equals("Unstage")),
+                "staged file should offer Unstage: " + labels);
+            assertFalse(labels.stream().anyMatch(text -> text.equals("Stage")),
+                "staged file must not offer Stage: " + labels);
+            Node item = menuItem(root, "Unstage");
+            item.fireEvent(new javafx.event.ActionEvent(item, item));
+            assertEquals(List.of("a.txt"), unstaged.get());
+        });
+    }
+
+    /** 未解决冲突文件不能直接 Stage / Unstage，仍走 Accept Yours / Theirs。 */
+    @Test
+    void contextMenuNeverStagesOrUnstagesConflictFiles() throws Exception {
+        fx(() -> {
+            GitPanelView view = mountedWithStaging();
+            StackPane root = (StackPane) view.getParent();
+
+            rightClick(root, row(view, "c.txt"));
+            List<String> labels = menuLabels(root);
+            assertFalse(labels.stream().anyMatch(text -> text.startsWith("Stage")),
+                "conflict file must not offer Stage: " + labels);
+            assertFalse(labels.stream().anyMatch(text -> text.startsWith("Unstage")),
+                "conflict file must not offer Unstage: " + labels);
+            assertTrue(labels.stream().anyMatch(text -> text.startsWith("Accept Yours")),
+                "conflict file should still offer Accept Yours: " + labels);
+            assertTrue(labels.stream().anyMatch(text -> text.startsWith("Accept Theirs")),
+                "conflict file should still offer Accept Theirs: " + labels);
+        });
+    }
+
+    /** 分组标题的批量动作：只收集本组非冲突路径，并调用对应回调。 */
+    @Test
+    void groupHeaderActionsStageAndUnstageGroupPathsExcludingConflicts() throws Exception {
+        fx(() -> {
+            GitPanelView view = mountedWithStaging();
+            StackPane root = (StackPane) view.getParent();
+            AtomicReference<List<String>> staged = new AtomicReference<>();
+            AtomicReference<List<String>> unstaged = new AtomicReference<>();
+            view.setOnStage(staged::set);
+            view.setOnUnstage(unstaged::set);
+
+            Node unstagedGroupAction = groupAction(root, "Unstage all");
+            unstagedGroupAction.fireEvent(new javafx.event.ActionEvent(unstagedGroupAction, unstagedGroupAction));
+            assertEquals(List.of("a.txt"), unstaged.get(),
+                "staged group action must unstage staged non-conflict paths only");
+
+            List<Node> stageActions = groupActions(root, "Stage all");
+            assertEquals(2, stageActions.size(), "unstaged and untracked groups each get Stage all");
+            stageActions.get(0).fireEvent(new javafx.event.ActionEvent(stageActions.get(0), stageActions.get(0)));
+            assertEquals(List.of("b.txt"), staged.get(),
+                "unstaged group action must skip conflict files");
+            stageActions.get(1).fireEvent(new javafx.event.ActionEvent(stageActions.get(1), stageActions.get(1)));
+            assertEquals(List.of("u.txt"), staged.get(),
+                "untracked group action must stage untracked files");
+        });
+    }
+
+    /** 提交区更多菜单：Amend / Undo 入口可触发回调，且文本域支持多行提交信息。 */
+    @Test
+    void commitAreaOffersAmendUndoAndMultilineMessage() throws Exception {
+        fx(() -> {
+            GitPanelView view = mounted();
+            StackPane root = (StackPane) view.getParent();
+            AtomicBoolean amend = new AtomicBoolean();
+            AtomicBoolean undo = new AtomicBoolean();
+            view.setOnRequestAmend(() -> amend.set(true));
+            view.setOnRequestUndoCommit(() -> undo.set(true));
+
+            view.commitMoreButton().fire();
+            root.applyCss();
+            root.layout();
+            List<String> menu = menuLabels(root);
+            assertTrue(menu.stream().anyMatch(text -> text.startsWith("Amend last commit")),
+                "commit menu should offer Amend: " + menu);
+            assertTrue(menu.stream().anyMatch(text -> text.startsWith("Undo last commit")),
+                "commit menu should offer Undo: " + menu);
+            Node amendItem = menuItem(root, "Amend last commit");
+            amendItem.fireEvent(new javafx.event.ActionEvent(amendItem, amendItem));
+            assertTrue(amend.get(), "Amend menu item should invoke callback");
+
+            view.commitMoreButton().fire();
+            root.applyCss();
+            root.layout();
+            Node undoItem = menuItem(root, "Undo last commit");
+            undoItem.fireEvent(new javafx.event.ActionEvent(undoItem, undoItem));
+            assertTrue(undo.get(), "Undo menu item should invoke callback");
+
+            AtomicReference<String> submitted = new AtomicReference<>();
+            view.setOnCommit(submitted::set);
+            view.commitInput().setText("Subject line\n\nBody line");
+            Node commitButton = root.lookup(".fx-git-commit-actions .f-button");
+            assertNotNull(commitButton, "commit button should exist");
+            commitButton.fireEvent(new javafx.event.ActionEvent(commitButton, commitButton));
+            assertEquals("Subject line\n\nBody line", submitted.get(),
+                "multiline message must reach the commit callback intact");
+        });
+    }
+
     /** 造一个已布局的面板：两个已跟踪修改 + 一个未跟踪文件。 */
     private static GitPanelView mounted() {
         GitPanelView view = new GitPanelView();
@@ -177,6 +318,43 @@ class GitPanelSelectionTest {
         root.applyCss();
         root.layout();
         return view;
+    }
+
+    /** 造一个带暂存区与冲突文件的面板：a 已暂存，b 未暂存，c 冲突（同时出现在两组），u 未跟踪。 */
+    private static GitPanelView mountedWithStaging() {
+        GitPanelView view = new GitPanelView();
+        StackPane root = new StackPane(view);
+        Scene scene = new Scene(root, 320, 640);
+        Stage stage = new Stage();
+        stage.setScene(scene);
+        stage.show();
+        view.setSnapshot(new GitSnapshot("main", 0, 0,
+            List.of(new GitChange("a.txt", "M"), new GitChange("c.txt", "U")),
+            List.of(new GitChange("b.txt", "M"), new GitChange("c.txt", "U")),
+            List.of(new GitChange("u.txt", "U")),
+            GitState.CHANGES, true, List.of("c.txt")));
+        root.applyCss();
+        root.layout();
+        return view;
+    }
+
+    /** 按文案取分组标题里的批量动作按钮。 */
+    private static Node groupAction(StackPane root, String text) {
+        List<Node> found = groupActions(root, text);
+        assertEquals(1, found.size(), "expected exactly one group action: " + text);
+        return found.get(0);
+    }
+
+    /** 按文案取所有分组标题里的批量动作按钮。 */
+    private static List<Node> groupActions(StackPane root, String text) {
+        List<Node> found = new java.util.ArrayList<>();
+        for (Node node : root.lookupAll(".fx-git-group-action")) {
+            if (node instanceof javafx.scene.control.Labeled labeled && text.equals(labeled.getText())) {
+                found.add(node);
+            }
+        }
+        assertTrue(!found.isEmpty(), "group action not found: " + text);
+        return found;
     }
 
     /** 按路径取文件行。 */

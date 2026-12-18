@@ -247,7 +247,7 @@ public final class WorkspacePanelView extends VBox {
 
   /** 文件图标类别：脚本 / 代码 / 图片 / 二进制 / 文本 / 其余（除上述类别外一律用通用 file）。 */
   enum FileKind {
-    /** 脚本（shell / 批处理 / PowerShell 等）：square-terminal。 */
+    /** 脚本（shell / 批处理 / PowerShell 等）：file-terminal。 */
     SCRIPT,
     /** 代码（源码文件）：file-braces。 */
     CODE,
@@ -352,7 +352,7 @@ public final class WorkspacePanelView extends VBox {
   /** 文件类别 → 图标。 */
   private static LucideIcon.Glyph glyphOf(FileKind kind) {
     return switch (kind) {
-      case SCRIPT -> LucideIcon.Glyph.SQUARE_TERMINAL;
+      case SCRIPT -> LucideIcon.Glyph.FILE_TERMINAL;
       case CODE -> LucideIcon.Glyph.FILE_BRACES;
       case IMAGE -> LucideIcon.Glyph.FILE_IMAGE;
       case BINARY -> LucideIcon.Glyph.FILE_DIGIT;

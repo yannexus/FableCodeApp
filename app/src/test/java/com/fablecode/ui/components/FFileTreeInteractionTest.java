@@ -113,13 +113,13 @@ class FFileTreeInteractionTest {
             rootPane.applyCss();
             Node root = rootPane;
             PopoverItem runExternal = item(root, "Run Externally");
-            PopoverItem runInternal = item(root, "Run in Console");
+            PopoverItem runInternal = item(root, "Run");
             item(root, "Copy file name");
             item(root, "Copy absolute path");
             runExternal.fire();
             runInternal.fire();
             assertEquals(List.of("run.ps1"), ran, "Run Externally 应把脚本路径交给外部运行回调");
-            assertEquals(List.of("run.ps1"), ranInternal, "Run in Console 应把脚本路径交给内部运行回调");
+            assertEquals(List.of("run.ps1"), ranInternal, "Run 应把脚本路径交给内部运行回调");
         });
     }
 

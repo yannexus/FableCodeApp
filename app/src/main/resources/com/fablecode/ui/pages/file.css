@@ -130,6 +130,26 @@
     -fx-background-color: transparent;
 }
 
+/* 提交图浮动筛选面板：放在头部筛选按钮下方，不占用提交列表常驻高度。 */
+.fx-graph-filter-panel {
+    -fx-padding: 8 10 10 10;
+    -fx-spacing: 8;
+}
+
+.fx-graph-filter-search-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-graph-filter-clear-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-graph-filter-tool.filter-active {
+    -fx-background-color: -fx-fableui-fill;
+}
+
 .fx-graph-lines {
     -fx-padding: 6 0 24 0;
 }

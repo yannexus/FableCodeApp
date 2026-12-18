@@ -4,6 +4,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 
 /**
  * 系统提示行：一个小标记 + 一行说明，支持 info / warn / error 三档语义色。
@@ -67,8 +68,16 @@ public class FSystemNote extends HBox {
 
     text.setText(message == null ? "" : message);
     text.getStyleClass().add("f-system-note-text");
-    text.setWrapText(false);
+    // 行内系统提示（尤其附件/操作错误）包含完整路径或原因，必须允许换行展示全文，
+    // 不能单行省略；配合 Hgrow + maxWidth，让 Label 拿到可用宽度后自动折行。
+    text.setWrapText(true);
+    text.setMinWidth(0);
+    text.setMaxWidth(Double.MAX_VALUE);
+    HBox.setHgrow(text, Priority.ALWAYS);
 
+    setMinWidth(0);
+    setMaxWidth(Double.MAX_VALUE);
+    setFillHeight(true);
     getChildren().addAll(mark, text);
     setLevel(level);
   }

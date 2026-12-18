@@ -5,6 +5,63 @@
 >
 > 状态：`[ ]` 待办 · `[~]` 进行中 · `[x]` 已完成。`[x]` 必须能指出实现文件或测试。
 > 构建环境：Maven `D:\apache-maven\bin\mvn.cmd`，JDK 25 `D:\jdk-25`，Git `D:\Git\cmd\git.exe`。
+>
+> Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
+
+## 2026-12-17 — Git Rebase / 分支比较 / 忽略规则（GIT_PLAN M5）
+
+- [x] 设计：`docs/DESIGN.md` §8.1.1 新增 8g；`docs/UI_DESIGN.md` 提交行菜单 / 分支比较 / 筛选条 / Reflog / hunk 操作说明更新。
+- [x] 数据层：`MergeState.Operation` 增加 `REBASE` 并检测 rebase-merge / rebase-apply；`rebase`（校验本地分支或提交、要求 clean / 非 detached / 无进行中操作）、`compareBranches`（ahead / behind、两侧提交、两分支差异文件）、`createBranchAt`、`checkoutCommit`（detached）、`currentBranch`、`addToGitignore`（根锚定去重追加）、`readGitignore`、`saveGitignore`；Continue / Skip / Abort 支持 Rebase 分发；`WorkspaceService` 透传。
+- [x] 界面层：提交行菜单增加 Copy short hash / Create branch here… / Checkout this commit (detached)…；分支行右键增加 Compare with current branch…；Git 面板横幅支持 REBASE 标题与 Continue / Skip / Abort；未跟踪文件右键增加 Add to .gitignore；更多菜单增加 Reflog… 与 Edit .gitignore…；Detached HEAD 时分支摘要显示提示；`WorkbenchGitActions` 新增对应对话框与后台流程；`Workbench` 接线。
+- [x] 测试：新增 `GitM5Test` 7 项（rebase 成功 / 冲突 Continue / Skip / Abort / 脏与非法目标、分支比较、提交建分支 / detached 检出、gitignore 追加与保存）；更新 `GitGraphPaneTest`、`GitPanelMergeBannerTest`、`BranchSwitcherGroupsTest`、`WorkbenchGitChromeTest`、`WorkbenchGitActionsKeyedFailureTest`；全量测试通过（见 M6 小节）。
+- [ ] 真机验收（与 M4 一起）：提交行菜单、分支比较对话框、Rebase 横幅、Detached HEAD 提示、.gitignore 对话框。
+
+## 2026-12-17 — Git 提交图搜索 / Reflog / hunk 级操作（GIT_PLAN M6）
+
+- [x] 设计：`docs/DESIGN.md` §8.1.1 新增 8h；`docs/UI_DESIGN.md` 补充筛选条、Reflog、diff hunk 右键菜单。
+- [x] 数据层：`readHistory(directory, limit, pathFilter)` 按路径重读（拒绝绝对路径 / `..`）；`readReflog` 解析最近 100 条；`readHunks` 按单文件 staged / unstaged diff 拆 hunk；`performHunkAction` 用临时 patch + `git apply --cached|--reverse` 支持 Stage / Unstage / Discard；`WorkspaceService` 透传。
+- [x] 界面层：`GitGraphPane` 顶部搜索框（主题 / 作者 / hash 客户端过滤）与路径过滤框（回车重读）；`WorkbenchGitActions.requestReflog` 弹窗支持在记录上创建分支或 Reset；`DiffLinesView` / `DiffPane` 行右键提供 Stage hunk / Unstage hunk / Discard hunk…（Discard danger 确认，仅工作区 diff 启用）；`Workbench` 接线。
+- [x] 测试：新增 `GitM6Test` 3 项（路径过滤历史 / Reflog / 两个 hunk 分别 Stage / Unstage / Discard 且只影响目标 hunk）；`GitGraphPaneTest` 新增搜索过滤与路径过滤通知测试；i18n 中英 1042/1042 键集合一致无重复；全量 `mvn -o test` 通过（FableUI 127 + App 1065 = 1192 run / 0 fail / 0 error / 14 skipped）。
+- [ ] 真机验收：搜索 / 路径过滤在窄面板下的布局、Reflog 对话框长列表、diff hunk 右键菜单与确认框、操作后 diff 页签刷新。
+
+## 2026-12-17 — Git 历史救援：Revert / Cherry-pick / Reset（GIT_PLAN M4）
+
+- [x] 设计先行：`docs/DESIGN.md` §8.1.1 新增第 8f 条；`docs/UI_DESIGN.md` §8.1 合并横幅泛化为 MERGE / REVERT / CHERRY_PICK 通用进行中横幅（Cherry-pick 增加 Skip），§8.4 提交行右键菜单新增 Cherry-pick / Revert / Reset；`.mem/DOC-REVISIONS.md` 记录。
+- [x] 数据层：`GitService.MergeState` 增加 `Operation`（NONE / MERGE / REVERT / CHERRY_PICK）并识别 `MERGE_HEAD` / `REVERT_HEAD` / `CHERRY_PICK_HEAD`；新增 `revertCommit`、`cherryPick`（多提交按传入旧→新）、`resetTo`（仅 soft / mixed / hard）、`continueOperation`、`skipOperation`，`abortMerge` 按操作类型分发；提交 hash 经 `resolveCommitHash` 校验防 ref 注入；`WorkspaceService` 透传。
+- [x] 界面层：`GitPanelView` 按操作类型切换横幅标题 / Continue / Abort 文案，Cherry-pick 显示 Skip（冲突时禁用）；`GraphLinesView` 支持 Ctrl / Cmd 多选并按旧→新收集 Cherry-pick 目标，提交行菜单新增 Cherry-pick / Revert… / Reset…；`GitGraphPane` / `WorkbenchModel.GitSnapshot`（保留兼容构造）同步。
+- [x] 接线：`WorkbenchGitActions` 新增 `requestCherryPick` / `requestRevert` / `requestReset`（三模式说明，Hard danger 确认并列出会被丢弃的未提交已跟踪文件）/ `requestSkipOperation` / `performHistoryWrite`；`performMergeAction` 泛化 Continue / Skip / Abort 成功文案；`Workbench` 注册提交行回调与 Skip 回调。
+- [x] 测试：新增 `GitHistoryRescueTest` 10 项（revert 成功 / 冲突 Continue 与 Abort / 拒绝脏工作区与非法 hash；cherry-pick 单 / 多提交顺序 / 冲突 Continue 与 Skip / Abort 与操作锁；reset 三模式对 HEAD / 暂存区 / 工作区影响与 hard 保留未跟踪文件；非法 mode / hash；MERGE 兼容）；`GitGraphPaneTest` 29 项（菜单扩为 5 项并覆盖回调、Ctrl 多选旧→新顺序）；`GitPanelMergeBannerTest` 9 项（REVERT / CHERRY 文案、Skip 显隐与禁用、旧 9 参兼容）；`WorkbenchGitActionsKeyedFailureTest` 7 项。
+- [x] 文案与回归：中英资源 977/977 键集合一致且无重复，`I18nKeys` 常量均有对应条目（`check-i18n.ps1` 仅命中既有 `Workbench.java:3556` 硬编码预览文本）；全量 `mvn -o test` 通过（FableUI 127 + App 1052 = 1179 run / 0 fail / 0 error / 14 skipped）。
+- [ ] 真机验收：提交行右键菜单与 Ctrl 多选；Revert / Cherry-pick / Reset 对话框；Hard 风险文件列表；MERGE / REVERT / CHERRY_PICK 三类横幅与 Skip 在窄面板 + 100% / 125% / 150% 缩放下的排布。
+
+## 2026-12-17 — Git 远端 / upstream 与提交身份（GIT_PLAN M3）
+
+- [x] 设计先行：`docs/DESIGN.md` §8.1.1 第 8 / 8e 条与非目标列表同步；`docs/UI_DESIGN.md` §8.1 增加头部 More 菜单与远端对话框，Settings > Git 增加 Commit identity 区；`.mem/DOC-REVISIONS.md` 记录。
+- [x] 数据层：新增 `GitRemote` / `GitIdentity` 记录；`GitService` 提供 `listRemoteDetails` / `addRemote` / `setRemoteUrl` / `renameRemote` / `removeRemote`、`fetchRemote` / `pullFrom` / `pushTo`（`setUpstream` 与只走 `--force-with-lease` 的强推）/ `setUpstream`、`readIdentity` / `saveIdentity`（Global / Local，空白清除）；`WorkspaceService` 全量透传并暴露 `isRepository`。
+- [x] 界面与接线：`Workbench` Git 头部新增 More 工具按钮与菜单（Manage remotes… / Fetch from… / Pull from… / Push to… / Force push with lease… / Set upstream…）；`WorkbenchGitActions` 新增远端管理列表与 Add / Edit URL / Rename / Remove（danger）、指定远端同步 / upstream 对话框与后台任务，失败映射专用 key；`SettingsGitPage` 增加 Commit identity 区（生效值、Global / Local 字段、非仓库禁用 Local、保存回调），`SettingsPane` / `Workbench` 接入读写与保存。
+- [x] 测试：`GitRemoteConfigTest` 7 项（远端 CRUD / 校验、fetch / pull / push 指定远端、upstream、stale lease 拒绝强推、Local 身份读写与清除）；`WorkbenchGitChromeTest` 17 项（新增 More 菜单用例并更新工具数）、`SettingsPagesTest` 9 项（身份区回填 / 保存 / 禁用）、`WorkbenchGitActionsKeyedFailureTest` 6 项（远端 / upstream key 映射）。
+- [x] 文案与回归：`I18nKeys` 与中英资源 915/915 键一致（`check-i18n.ps1` 仅命中既有 `Workbench.java:3552` 预览硬编码）；全量 `mvn -o test` 1037 run / 0 fail / 0 error / 14 skipped 通过。
+- [ ] 真机验收：More 菜单在窄面板下不溢出；Manage remotes 增删改查与 danger 确认；指定远端 Fetch / Pull / Push、Set upstream 与 Force push with lease 的真实仓库流程；Settings > Git 身份区保存 Global / Local、Local 在非仓库时禁用。
+
+## 2026-12-17 — Git Stash 与 Tag（GIT_PLAN M2）
+
+- [x] 设计先行：更新 `docs/DESIGN.md` §8.1.1 第 8 / 8d 条与非目标列表，`docs/UI_DESIGN.md` §8.1–§8.4 同步，`.mem/DOC-REVISIONS.md` 记录理由与权衡。
+- [x] 数据层：`GitStash` / `GitTag` 记录与 `GitStatus` 附带列表；`GitService` 新增 `stashPush` / `listStashes` / `stashApply` / `stashPop` / `stashDrop` 与 `listTags` / `createTag` / `deleteTag` / `pushTag` / `deleteRemoteTag`；`WorkspaceService` 全量透传；stash 引用只接受 `stash@{N}`，tag 名与远端名严格校验。
+- [x] 界面层：`GitPanelView` 增加 Stashes / Tags 分组（行菜单 + 更多按钮）与提交区 `Stash changes…` 入口；`BranchSwitcherView` 与 `GraphLinesView` / `GitGraphPane` 增加 `Create tag…`；分支切换确认框脏工作区新增 `Stash & switch`；`LucideIcon.TAG` 与 `panels.css` 样式。
+- [x] 接线：`WorkbenchGitActions` 新增 `requestStash` / `performStashApply` / `performStashPop` / `requestStashDrop` / `requestCreateTag` / `requestDeleteTag` / `requestPushTag` / `requestDeleteRemoteTag` 与 `performCheckout(..., stashFirst)`；`Workbench` 注册全部回调；`gitKeyedFailure` 覆盖 stash / tag key。
+- [x] 测试：`GitStashTest` 11 项、`GitTagTest` 12 项、`GitPanelStashTagTest` 4 项、`BranchSwitcherGroupsTest` 6 项、`WorkbenchGitActionsKeyedFailureTest` 5 项、`GitGraphPaneTest` 28 项；全量 `mvn -o test` 1027 run / 0 fail / 0 error / 14 skipped 通过。
+- [x] 文案：新增中英 stash / tag / 状态栏任务 key，两份资源文件与 `I18nKeys` 一致。
+- [ ] 真机验收：Stashes / Tags 分组与行尾更多按钮在窄面板与 125% / 150% 缩放下不溢出；真实仓库里保存 / Apply / Pop / Drop 后列表与选中保持；「Stash & switch」完整流程；提交行 / 分支行创建轻量 / 附注 tag，推送与删除远端 tag 的确认框与远端选择。
+
+## 2026-12-17 — Git 暂存区与提交增强（GIT_PLAN M1）
+
+- [x] 设计先行：更新 `docs/DESIGN.md` §8.1.1 第 8a 条与首期非目标列表，`.mem/DOC-REVISIONS.md` 记录理由与权衡。
+- [x] 数据层：`GitService` 新增 `stage` / `stageAll` / `unstage` / `unstageAll` / `amend` / `undoLastCommit` / `lastCommitMessage`；`commit` 改为只提交暂存区，提交前检查空信息 / 冲突 / 暂存区为空 / 身份 / `diff --cached --check` 空白错误；`SyncResult` 增加 `messageKey`（两参构造兼容旧调用）。无 HEAD 时取消暂存回退 `git rm --cached`，根提交撤销用 `update-ref -d HEAD`；冲突文件在服务侧一律排除出 Stage / Unstage。
+- [x] 界面层：`GitPanelView` 文件右键菜单增加 Stage / Unstage（多选带计数），分组标题增加 Stage all / Unstage all（冲突行不提供也不收集）；提交信息改多行 `FTextArea`（Ctrl/Cmd+Enter 提交），标题行增加更多菜单（Amend last commit… / Undo last commit…），下方提示「Only staged changes are committed」。
+- [x] 接线：`WorkbenchGitActions` 新增 `performStage` / `performUnstage` / `requestAmendLastCommit`（预填最近提交信息 + 可选并入暂存改动的确认式编辑窗）/ `requestUndoLastCommit`（确认后 soft 回退）；`performGitOperation("commit")` 前置拦截空暂存 / 冲突并映射专用失败提示；`Workbench` 注册新回调。
+- [x] 测试：`GitStageCommitTest` 23 项（暂存 / 取消暂存 / 冲突排除 / 越界路径 / 只提交暂存区 / 多行信息 / 控制字符 / 空白 / 冲突 / 身份 / Amend / 撤销含根提交 / 最近提交信息）；`GitPanelSelectionTest` 增加菜单、分组动作、提交菜单与多行信息 5 项；`WorkbenchGitChromeTest` 提交区测试改多行输入框；`WorkbenchGitActionsKeyedFailureTest` 4 项。
+- [x] 文案：新增 40 余条中英 key（`messages.properties` / `messages_en.properties` 一致，`I18nKeys` 无遗漏）。
+- [ ] 真机验收：面板拖窄 / 125% / 150% 下多行提交框、提交区更多菜单与分组动作按钮的排布；真实仓库里 Stage / Unstage / Amend / Undo 的刷新与选中保持。
 
 ## 2026-12-14 — JavaFX 首帧露白 = JDK-8392595（只登记，等 27.0.2）
 

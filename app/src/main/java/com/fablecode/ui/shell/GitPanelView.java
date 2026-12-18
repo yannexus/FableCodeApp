@@ -2,6 +2,9 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.git.GitService;
+import com.fablecode.git.GitStash;
+import com.fablecode.git.GitTag;
 import com.fableui.ui.components.FRows;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.icon.LucideIcon;
@@ -26,8 +29,9 @@ import javafx.scene.layout.VBox;
  * 右栏源码管理（原型 {@code .git-*}）：当前分支、同步计数、变更分组与说明。
  *
  * <p>
- * 文件行与左侧文件树同交互：悬停 / 单击选中 / 双击或 Enter 打开只读页签；面板本身不提供 stage、commit
- * 等写操作。
+ * 文件行与左侧文件树同交互：悬停 / 单击选中 / 双击或 Enter 打开只读页签；右键菜单与分组标题提供
+ * Stage / Unstage（未解决冲突文件除外）以及 Rollback / Delete；底部提交区只提交暂存区，并提供
+ * Amend 与撤销最近提交入口。
  * </p>
  */
 public final class GitPanelView extends VBox {
@@ -38,14 +42,31 @@ public final class GitPanelView extends VBox {
   /** 文件行选中伪类（与文件树同名，样式可共用选择器）。 */
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
-  /** 提交信息输入框。 */
-  private final com.fableui.ui.components.FTextField commitMessage =
-      new com.fableui.ui.components.FTextField();
+  /** 提交信息输入框（多行：摘要 + 可选正文）。 */
+  private final com.fableui.ui.components.FTextArea commitMessage =
+      new com.fableui.ui.components.FTextArea().autoGrow(48, 110);
 
   /** 提交按钮（操作中只禁用它，不禁用整个工作台）。 */
   private final com.fableui.ui.components.FButton commitButton =
       com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_COMMIT),
           com.fableui.ui.components.FButton.Variant.DEFAULT);
+
+  /** 提交区「更多操作」按钮（Amend / Undo last commit）。 */
+  private final com.fableui.ui.components.FButton commitMoreButton =
+      com.fableui.ui.components.FButton.iconOnly(
+          LucideIcon.create(LucideIcon.Glyph.MORE, 14, "fx-git-commit-more-icon"));
+
+  /** 提交区更多操作菜单。 */
+  private final com.fableui.ui.components.FPopover commitMenu =
+      new com.fableui.ui.components.FPopover().group("git-commit-menu");
+
+  /** Stash 行菜单。 */
+  private final com.fableui.ui.components.FPopover stashMenu =
+      new com.fableui.ui.components.FPopover().group("git-stash-menu");
+
+  /** Tag 行菜单。 */
+  private final com.fableui.ui.components.FPopover tagMenu =
+      new com.fableui.ui.components.FPopover().group("git-tag-menu");
 
   /** 落后提交数（需要拉取）。 */
   private final Label syncBehind = new Label();
@@ -111,9 +132,20 @@ public final class GitPanelView extends VBox {
   private final com.fableui.ui.components.FButton acceptTheirsButton =
       com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_ACCEPT_THEIRS));
 
-  /** 收尾合并（提交合并结果）。 */
+  /** 收尾合并 / 继续操作。 */
   private final com.fableui.ui.components.FButton continueMergeButton =
       com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE));
+
+  /** Cherry-pick 冲突时跳过当前提交。 */
+  private final com.fableui.ui.components.FButton skipOperationButton =
+      com.fableui.ui.components.FButton.of(I18n.get(I18nKeys.UI_GIT_SKIP_OPERATION));
+
+  /** 当前进行中的操作类型（横幅标题 / 按钮文案据此切换）。 */
+  private GitService.MergeState.Operation operation = GitService.MergeState.Operation.NONE;
+
+  /** 跳过当前 Cherry-pick 提交回调。 */
+  private Runnable onSkipOperation = () -> {
+  };
 
   /** 合并态横幅容器（没有合并时整块隐藏，不占高度）。 */
   private final VBox mergeBanner = buildMergeBanner();
@@ -199,6 +231,54 @@ public final class GitPanelView extends VBox {
   private Consumer<List<String>> onDeleteUntracked = paths -> {
   };
 
+  /** 把未跟踪文件加入 .gitignore 的回调。 */
+  private Consumer<List<String>> onAddToIgnore = paths -> {
+  };
+
+  /** 暂存文件回调；参数为待暂存的相对路径。 */
+  private Consumer<List<String>> onStage = paths -> {
+  };
+
+  /** 取消暂存回调；参数为待取消暂存的相对路径。 */
+  private Consumer<List<String>> onUnstage = paths -> {
+  };
+
+  /** 请求打开 Amend 弹窗回调。 */
+  private Runnable onRequestAmend = () -> {
+  };
+
+  /** 请求撤销最近提交回调。 */
+  private Runnable onRequestUndoCommit = () -> {
+  };
+
+  /** 请求打开 Stash 弹窗回调（提交区更多菜单）。 */
+  private Runnable onRequestStash = () -> {
+  };
+
+  /** 应用 stash 回调；参数为 stash@{N}。 */
+  private Consumer<String> onStashApply = ref -> {
+  };
+
+  /** 弹出 stash 回调；参数为 stash@{N}。 */
+  private Consumer<String> onStashPop = ref -> {
+  };
+
+  /** 请求丢弃 stash 回调（确认框在应用层）；参数为 stash@{N}。 */
+  private Consumer<String> onRequestStashDrop = ref -> {
+  };
+
+  /** 推送 tag 回调；参数为 tag 名。 */
+  private Consumer<String> onTagPush = name -> {
+  };
+
+  /** 请求删除本地 tag 回调；参数为 tag 名。 */
+  private Consumer<String> onRequestTagDelete = name -> {
+  };
+
+  /** 请求删除远端 tag 回调；参数为 tag 名。 */
+  private Consumer<String> onRequestTagDeleteRemote = name -> {
+  };
+
   /** 双击 / Enter 打开文件回调。 */
   private Consumer<String> onOpen = path -> {
   };
@@ -227,15 +307,18 @@ public final class GitPanelView extends VBox {
     acceptTheirsButton.setOnAction(event -> onAcceptTheirs.accept(conflictTargets()));
     abortMergeButton.setOnAction(event -> onAbortMerge.run());
     continueMergeButton.setOnAction(event -> onContinueMerge.run());
+    skipOperationButton.setOnAction(event -> onSkipOperation.run());
+    skipOperationButton.setVisible(false);
+    skipOperationButton.setManaged(false);
     // 横幅按钮较多：用可换行的 FlowPane，窄面板里自动排成两行，不横向溢出。
     javafx.scene.layout.FlowPane actions = new javafx.scene.layout.FlowPane(6, 6);
     actions.setAlignment(Pos.CENTER_LEFT);
     actions.getStyleClass().add("fx-git-merge-actions");
     actions.getChildren().addAll(acceptOursButton, acceptTheirsButton,
-        resolveMergeButton, continueMergeButton, abortMergeButton);
+        resolveMergeButton, continueMergeButton, skipOperationButton, abortMergeButton);
     for (com.fableui.ui.components.FButton button
         : List.of(acceptOursButton, acceptTheirsButton, resolveMergeButton,
-            continueMergeButton, abortMergeButton)) {
+            continueMergeButton, skipOperationButton, abortMergeButton)) {
       button.setMinWidth(Region.USE_PREF_SIZE);
       FFlex.setShrink(button, 0);
     }
@@ -255,24 +338,48 @@ public final class GitPanelView extends VBox {
    * @param conflicts 未解决的冲突文件
    */
   private void applyMergeBanner(boolean merging, List<String> conflicts) {
-    conflictPaths = merging ? List.copyOf(conflicts) : List.of();
-    boolean visible = merging;
+    applyOperationBanner(merging, GitService.MergeState.Operation.MERGE, conflicts);
+  }
+
+  /** 按操作类型与冲突刷新横幅。 */
+  private void applyOperationBanner(boolean active, GitService.MergeState.Operation kind,
+                                    List<String> conflicts) {
+    operation = active && kind != null ? kind : GitService.MergeState.Operation.NONE;
+    conflictPaths = active ? List.copyOf(conflicts) : List.of();
+    boolean visible = active;
     mergeBanner.setVisible(visible);
     mergeBanner.setManaged(visible);
     if (!visible) {
       return;
     }
     boolean blocked = !conflictPaths.isEmpty();
-    mergeTitle.setText(I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_TITLE));
+    boolean revert = operation == GitService.MergeState.Operation.REVERT;
+    boolean cherry = operation == GitService.MergeState.Operation.CHERRY_PICK;
+    boolean rebase = operation == GitService.MergeState.Operation.REBASE;
+    mergeTitle.setText(I18n.get(cherry ? I18nKeys.UI_GIT_CHERRY_PICK_BANNER_TITLE
+        : revert ? I18nKeys.UI_GIT_REVERT_BANNER_TITLE
+        : rebase ? I18nKeys.UI_GIT_REBASE_BANNER_TITLE
+        : I18nKeys.UI_GIT_MERGE_BANNER_TITLE));
     mergeNote.setText(blocked
         ? I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_CONFLICTS, conflictPaths.size())
-        : I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_READY));
+        : I18n.get(revert || cherry || rebase ? I18nKeys.UI_GIT_OPERATION_BANNER_READY
+            : I18nKeys.UI_GIT_MERGE_BANNER_READY));
     mergeHint.setVisible(blocked);
     mergeHint.setManaged(blocked);
     resolveMergeButton.setDisable(!blocked);
     acceptOursButton.setDisable(!blocked);
     acceptTheirsButton.setDisable(!blocked);
     continueMergeButton.setDisable(blocked);
+    continueMergeButton.setText(I18n.get(cherry ? I18nKeys.UI_GIT_CONTINUE_CHERRY_PICK
+        : revert ? I18nKeys.UI_GIT_CONTINUE_REVERT
+        : rebase ? I18nKeys.UI_GIT_CONTINUE_REBASE : I18nKeys.UI_GIT_CONTINUE_MERGE));
+    abortMergeButton.setText(I18n.get(cherry ? I18nKeys.UI_GIT_ABORT_CHERRY_PICK
+        : revert ? I18nKeys.UI_GIT_ABORT_REVERT
+        : rebase ? I18nKeys.UI_GIT_ABORT_REBASE : I18nKeys.UI_GIT_ABORT_MERGE));
+    boolean skippable = cherry || rebase;
+    skipOperationButton.setVisible(skippable);
+    skipOperationButton.setManaged(skippable);
+    skipOperationButton.setDisable(!skippable || blocked);
   }
 
   /**
@@ -328,14 +435,30 @@ public final class GitPanelView extends VBox {
     Label title = new Label(I18n.get(I18nKeys.UI_GIT_COMMIT));
     title.getStyleClass().add("fx-git-commit-title");
     commitChevron = LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 13, "fx-git-commit-chevron");
+    commitMoreButton.getStyleClass().add("fx-git-commit-more");
+    commitMoreButton.setMinWidth(Region.USE_PREF_SIZE);
+    commitMoreButton.tooltip(I18n.get(I18nKeys.UI_GIT_COMMIT_MORE));
+    // 按钮自己消费点击：不要连带把提交区折叠 / 展开。
+    commitMoreButton.setOnMouseClicked(event -> event.consume());
+    commitMoreButton.setOnAction(event -> showCommitMenu());
     commitHead = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    commitHead.add(commitChevron, title, FFlex.spacer());
+    commitHead.add(commitChevron, title, FFlex.spacer(), commitMoreButton);
     commitHead.getStyleClass().add("fx-git-commit-head");
     FRows.install(commitHead);
     commitHead.setOnMouseClicked(event -> setCommitCollapsed(!commitCollapsed));
     VBox section = new VBox(commitHead, commitRow);
     section.getStyleClass().add("fx-git-commit");
     return section;
+  }
+
+  /** 提交区更多操作菜单：Stash changes / Amend last commit / Undo last commit。 */
+  private void showCommitMenu() {
+    commitMenu.clear();
+    commitMenu.addItem(I18n.get(I18nKeys.UI_GIT_COMMIT_STASH_ENTRY), null, onRequestStash);
+    commitMenu.addSeparator();
+    commitMenu.addItem(I18n.get(I18nKeys.UI_GIT_COMMIT_AMEND_ENTRY), null, onRequestAmend);
+    commitMenu.addItem(I18n.get(I18nKeys.UI_GIT_COMMIT_UNDO_ENTRY), null, onRequestUndoCommit);
+    commitMenu.showAbove(commitMoreButton);
   }
 
   /**
@@ -371,30 +494,44 @@ public final class GitPanelView extends VBox {
   }
 
   /**
-   * 提交信息输入行：输入框占满可用宽度，Commit 按钮固定宽度；不弹窗、不加遮罩。
+   * 提交信息输入区：多行输入框在上，「仅提交暂存区」提示与 Commit 按钮在下；不弹窗、不加遮罩。
    */
   private Node buildCommitRow() {
-    commitMessage.getStyleClass().add("f-text-field");
+    commitMessage.getStyleClass().add("fx-git-commit-input");
     commitMessage.setPromptText(I18n.get(I18nKeys.UI_GIT_COMMIT_MESSAGE));
-    commitButton.setOnAction(event -> {
-      String text = commitMessage.getText();
-      if (text == null || text.isBlank()) {
-        // 提交区可能被收起：先把输入框露出来，再就地提示。
-        revealCommitArea();
-        showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
-        return;
+    commitMessage.setMaxWidth(Double.MAX_VALUE);
+    // Ctrl/Cmd+Enter 等价于点 Commit（多行输入里 Enter 留给换行）。
+    commitMessage.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.ENTER && (event.isControlDown() || event.isMetaDown())) {
+        event.consume();
+        triggerCommit();
       }
-      onCommit.accept(text);
     });
-    FFlex.setGrow(commitMessage, 1);
-    // 面板拖窄时只压缩输入框：Commit 按钮保持首选宽度，文字不被截断。
-    FFlex.setShrink(commitMessage, 1);
-    FFlex.setShrink(commitButton, 0);
+    commitButton.setOnAction(event -> triggerCommit());
+    // 面板拖窄时只让提示文字让位：Commit 按钮保持首选宽度，文字不被截断。
     commitButton.setMinWidth(Region.USE_PREF_SIZE);
-    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    row.add(commitMessage, commitButton);
+    FFlex.setShrink(commitButton, 0);
+    Label hint = new Label(I18n.get(I18nKeys.UI_GIT_COMMIT_ONLY_STAGED));
+    hint.getStyleClass().add("fx-git-commit-hint");
+    hint.setMinWidth(0);
+    FFlex actions = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    actions.add(hint, FFlex.spacer(), commitButton);
+    actions.getStyleClass().add("fx-git-commit-actions");
+    VBox row = new VBox(6, commitMessage, actions);
     row.getStyleClass().add("fx-git-commit-row");
     return row;
+  }
+
+  /** 点击 Commit 或按 Ctrl/Cmd+Enter：空信息先露出提交区并就地提示，否则交给回调。 */
+  private void triggerCommit() {
+    String text = commitMessage.getText();
+    if (text == null || text.isBlank()) {
+      // 提交区可能被收起：先把输入框露出来，再就地提示。
+      revealCommitArea();
+      showSyncError(I18n.get(I18nKeys.UI_GIT_COMMIT_NO_MESSAGE));
+      return;
+    }
+    onCommit.accept(text);
   }
 
   /**
@@ -435,7 +572,9 @@ public final class GitPanelView extends VBox {
    */
   public void setSnapshot(GitSnapshot value) {
     snapshot = value;
-    String branch = value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO) : value.branch();
+    String branch = value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO)
+        : "HEAD".equals(value.branch()) ? I18n.get(I18nKeys.UI_GIT_DETACHED_HEAD)
+        : value.branch();
     topName.setText(branch);
     branchTooltip.setText(branch);
     syncBehind.setText(Integer.toString(value.behind()));
@@ -445,7 +584,8 @@ public final class GitPanelView extends VBox {
     // 完整同步文案只进无障碍名（箭头用图标渲染，不再拼成一段文字）。
     sync.setAccessibleText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
     // 合并态横幅先于列表刷新：干净 / 非仓库等早退分支也要把横幅状态摆对。
-    applyMergeBanner(value.merging() && value.state() != GitState.NO_REPO, value.conflicts());
+    applyOperationBanner(value.merging() && value.state() != GitState.NO_REPO,
+        value.operation(), value.conflicts());
 
     body.getChildren().clear();
     fileRows.clear();
@@ -465,8 +605,12 @@ public final class GitPanelView extends VBox {
     if (value.state() == GitState.CLEAN) {
       body.getChildren().add(gitState(I18n.get(I18nKeys.UI_GIT_NO_CHANGES),
           I18n.get(I18nKeys.UI_GIT_NO_CHANGES_BODY)));
+      addStashGroup(value.stashes());
+      addTagGroup(value.tags());
       return;
     }
+    addStashGroup(value.stashes());
+    addTagGroup(value.tags());
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_STAGED), value.staged(), "staged");
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNSTAGED), value.unstaged(), "unstaged");
     addGroup(I18n.get(I18nKeys.UI_GIT_GROUP_UNTRACKED), value.untracked(), "untracked");
@@ -546,6 +690,33 @@ public final class GitPanelView extends VBox {
     FFlex head = FFlex.row().gap(6).align(FFlex.Align.CENTER);
     head.add(chevron, titleLabel, count, FFlex.spacer());
     head.getStyleClass().add("fx-git-group-head");
+    // 分组动作：已暂存组「全部取消暂存」，未暂存 / 未跟踪组「全部暂存」；冲突文件不作为批量操作目标。
+    boolean stagedGroup = "staged".equals(kind);
+    List<String> actionPaths = new ArrayList<>();
+    for (GitChange change : changes) {
+      if (!isConflict(change.path())) {
+        actionPaths.add(change.path());
+      }
+    }
+    if (!actionPaths.isEmpty()) {
+      com.fableui.ui.components.FButton action = com.fableui.ui.components.FButton
+          .of(I18n.get(stagedGroup ? I18nKeys.UI_GIT_UNSTAGE_ALL : I18nKeys.UI_GIT_STAGE_ALL),
+              com.fableui.ui.components.FButton.Variant.BARE)
+          .buttonHeight(22);
+      action.getStyleClass().add("fx-git-group-action");
+      action.setMinWidth(Region.USE_PREF_SIZE);
+      FFlex.setShrink(action, 0);
+      // 按钮自己消费点击：不要连带把分组折叠 / 展开。
+      action.setOnMouseClicked(event -> event.consume());
+      action.setOnAction(event -> {
+        if (stagedGroup) {
+          onUnstage.accept(List.copyOf(actionPaths));
+        } else {
+          onStage.accept(List.copyOf(actionPaths));
+        }
+      });
+      head.add(action);
+    }
 
     VBox files = new VBox();
     for (GitChange change : changes) {
@@ -565,6 +736,157 @@ public final class GitPanelView extends VBox {
     VBox group = new VBox(head, files);
     group.getStyleClass().add("fx-git-group");
     body.getChildren().add(group);
+  }
+
+  /**
+   * Stashes 分组（有 stash 时显示）：每行展示 stash@{n} 与说明，更多按钮 / 右键菜单提供
+   * Apply、Pop、Drop…、Copy stash name。
+   */
+  private void addStashGroup(List<GitStash> stashes) {
+    if (stashes == null || stashes.isEmpty()) {
+      return;
+    }
+    Label title = new Label(I18n.get(I18nKeys.UI_GIT_STASH_GROUP));
+    title.getStyleClass().add("fx-git-group-title");
+    Label count = new Label(String.valueOf(stashes.size()));
+    count.getStyleClass().add("fx-git-group-count");
+    Node icon = LucideIcon.create(LucideIcon.Glyph.ARCHIVE, 12, "fx-git-group-icon");
+    FFlex head = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    head.add(icon, title, count, FFlex.spacer());
+    head.getStyleClass().add("fx-git-group-head");
+    VBox rows = new VBox();
+    rows.getStyleClass().add("fx-git-group-files");
+    for (GitStash stash : stashes) {
+      rows.getChildren().add(stashRow(stash));
+    }
+    VBox group = new VBox(head, rows);
+    group.getStyleClass().addAll("fx-git-group", "fx-git-stash-group");
+    body.getChildren().add(group);
+  }
+
+  /** 一条 stash 行。 */
+  private Node stashRow(GitStash stash) {
+    Label ref = new Label(stash.ref());
+    ref.getStyleClass().add("fx-git-stash-ref");
+    ref.setMinWidth(Region.USE_PREF_SIZE);
+    Label message = new Label(stash.message());
+    message.getStyleClass().add("fx-git-stash-message");
+    message.setMinWidth(Region.USE_PREF_SIZE);
+    Tooltip.install(message, new Tooltip(stash.message()));
+    com.fableui.ui.components.FButton more = rowMoreButton();
+    more.setOnAction(event -> {
+      fillStashMenu(stash);
+      stashMenu.show(more);
+    });
+    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    row.add(LucideIcon.create(LucideIcon.Glyph.ARCHIVE, 12, "fx-git-row-icon"),
+        ref, message, FFlex.spacer(), more);
+    row.getStyleClass().add("fx-git-stash-row");
+    row.setUserData(stash.ref());
+    row.setOnContextMenuRequested(event -> {
+      fillStashMenu(stash);
+      stashMenu.showAt(row, event.getScreenX(), event.getScreenY());
+      event.consume();
+    });
+    return row;
+  }
+
+  /** 装填 stash 行菜单。 */
+  private void fillStashMenu(GitStash stash) {
+    stashMenu.clear();
+    stashMenu.addTitle(stash.ref());
+    stashMenu.addItem(I18n.get(I18nKeys.UI_GIT_STASH_APPLY), null,
+        () -> onStashApply.accept(stash.ref()));
+    stashMenu.addItem(I18n.get(I18nKeys.UI_GIT_STASH_POP), null,
+        () -> onStashPop.accept(stash.ref()));
+    stashMenu.addSeparator();
+    stashMenu.addItem(I18n.get(I18nKeys.UI_GIT_STASH_DROP), null,
+        () -> onRequestStashDrop.accept(stash.ref()));
+    stashMenu.addItem(I18n.get(I18nKeys.UI_GIT_STASH_COPY), null,
+        () -> com.fablecode.ui.components.FileActions.copy(stash.ref()));
+  }
+
+  /**
+   * Tags 分组（有本地 tag 时显示）：每行展示 tag 名与目标短 hash，更多按钮 / 右键菜单提供
+   * Copy tag name、Push tag…、Delete tag…、Delete remote tag…。
+   */
+  private void addTagGroup(List<GitTag> tags) {
+    if (tags == null || tags.isEmpty()) {
+      return;
+    }
+    Label title = new Label(I18n.get(I18nKeys.UI_GIT_TAG_GROUP));
+    title.getStyleClass().add("fx-git-group-title");
+    Label count = new Label(String.valueOf(tags.size()));
+    count.getStyleClass().add("fx-git-group-count");
+    Node icon = LucideIcon.create(LucideIcon.Glyph.TAG, 12, "fx-git-group-icon");
+    FFlex head = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    head.add(icon, title, count, FFlex.spacer());
+    head.getStyleClass().add("fx-git-group-head");
+    VBox rows = new VBox();
+    rows.getStyleClass().add("fx-git-group-files");
+    for (GitTag tag : tags) {
+      rows.getChildren().add(tagRow(tag));
+    }
+    VBox group = new VBox(head, rows);
+    group.getStyleClass().addAll("fx-git-group", "fx-git-tag-group");
+    body.getChildren().add(group);
+  }
+
+  /** 一条 tag 行。 */
+  private Node tagRow(GitTag tag) {
+    Label name = new Label(tag.name());
+    name.getStyleClass().add("fx-git-tag-name");
+    name.setMinWidth(Region.USE_PREF_SIZE);
+    Label target = new Label(tag.target());
+    target.getStyleClass().add("fx-git-tag-target");
+    target.setMinWidth(Region.USE_PREF_SIZE);
+    String tooltip = tag.annotated() && !tag.message().isBlank()
+        ? tag.name() + " · " + tag.target() + " · " + tag.message()
+        : tag.name() + " · " + tag.target();
+    Tooltip.install(target, new Tooltip(tooltip));
+    com.fableui.ui.components.FButton more = rowMoreButton();
+    more.setOnAction(event -> {
+      fillTagMenu(tag);
+      tagMenu.show(more);
+    });
+    FFlex row = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    row.add(LucideIcon.create(LucideIcon.Glyph.TAG, 12, "fx-git-row-icon"),
+        name, target, FFlex.spacer(), more);
+    row.getStyleClass().add("fx-git-tag-row");
+    row.setUserData(tag.name());
+    row.setOnContextMenuRequested(event -> {
+      fillTagMenu(tag);
+      tagMenu.showAt(row, event.getScreenX(), event.getScreenY());
+      event.consume();
+    });
+    return row;
+  }
+
+  /** 装填 tag 行菜单。 */
+  private void fillTagMenu(GitTag tag) {
+    tagMenu.clear();
+    tagMenu.addTitle(tag.name());
+    tagMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_COPY), null,
+        () -> com.fablecode.ui.components.FileActions.copy(tag.name()));
+    tagMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_PUSH), null,
+        () -> onTagPush.accept(tag.name()));
+    tagMenu.addSeparator();
+    tagMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_DELETE), null,
+        () -> onRequestTagDelete.accept(tag.name()));
+    tagMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_DELETE_REMOTE), null,
+        () -> onRequestTagDeleteRemote.accept(tag.name()));
+  }
+
+  /** 行尾更多按钮（图标按钮，自己消费点击不触发外层行事件）。 */
+  private static com.fableui.ui.components.FButton rowMoreButton() {
+    com.fableui.ui.components.FButton more = com.fableui.ui.components.FButton.iconOnly(
+        LucideIcon.create(LucideIcon.Glyph.MORE, 14, "fx-git-row-more-icon"));
+    more.getStyleClass().add("fx-git-row-more");
+    more.setMinWidth(Region.USE_PREF_SIZE);
+    FFlex.setShrink(more, 0);
+    more.tooltip(I18n.get(I18nKeys.UI_GIT_COMMIT_MORE));
+    more.setOnMouseClicked(event -> event.consume());
+    return more;
   }
 
   /**
@@ -823,9 +1145,39 @@ public final class GitPanelView extends VBox {
     }
     List<String> conflicts = new ArrayList<>();
     for (String path : selected) {
-      if (conflictPaths.contains(path)) {
+      if (isConflict(path)) {
         conflicts.add(path);
       }
+    }
+    // Stage / Unstage：冲突文件不可直接暂存或取消暂存；同一文件既有暂存又有未暂存改动时两项都给。
+    List<String> stageable = new ArrayList<>();
+    List<String> unstageable = new ArrayList<>();
+    for (String path : selected) {
+      if (isConflict(path)) {
+        continue;
+      }
+      if (isUntracked(path) || isUnstaged(path)) {
+        stageable.add(path);
+      }
+      if (isStaged(path)) {
+        unstageable.add(path);
+      }
+    }
+    if (!stageable.isEmpty()) {
+      fileMenu.addSeparator();
+      fileMenu.addItem(stageable.size() == 1
+              ? I18n.get(I18nKeys.UI_GIT_STAGE)
+              : I18n.get(I18nKeys.UI_GIT_STAGE_MANY, stageable.size()),
+          null, () -> onStage.accept(List.copyOf(stageable)));
+    }
+    if (!unstageable.isEmpty()) {
+      if (stageable.isEmpty()) {
+        fileMenu.addSeparator();
+      }
+      fileMenu.addItem(unstageable.size() == 1
+              ? I18n.get(I18nKeys.UI_GIT_UNSTAGE)
+              : I18n.get(I18nKeys.UI_GIT_UNSTAGE_MANY, unstageable.size()),
+          null, () -> onUnstage.accept(List.copyOf(unstageable)));
     }
     if (!conflicts.isEmpty()) {
       fileMenu.addSeparator();
@@ -848,6 +1200,8 @@ public final class GitPanelView extends VBox {
               ? I18n.get(I18nKeys.UI_GIT_DELETE_FILE)
               : I18n.get(I18nKeys.UI_GIT_DELETE_FILE_MANY, untracked.size()),
           null, () -> onDeleteUntracked.accept(untracked));
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_ADD), null,
+          () -> onAddToIgnore.accept(List.copyOf(untracked)));
     }
     fileMenu.showAt(anchor, screenX, screenY);
   }
@@ -860,6 +1214,39 @@ public final class GitPanelView extends VBox {
    */
   private boolean isUntracked(String path) {
     return snapshot != null && snapshot.untracked().stream()
+        .anyMatch(change -> change.path().equals(path));
+  }
+
+  /**
+   * 该路径是否是当前未解决冲突文件（横幅冲突集或快照冲突集任一命中）。
+   *
+   * @param path 相对路径
+   * @return true 表示冲突未解决
+   */
+  private boolean isConflict(String path) {
+    return conflictPaths.contains(path)
+        || (snapshot != null && snapshot.conflicts().contains(path));
+  }
+
+  /**
+   * 该路径是否在暂存区（{@code staged} 分组里存在）。
+   *
+   * @param path 相对路径
+   * @return true 表示已暂存
+   */
+  private boolean isStaged(String path) {
+    return snapshot != null && snapshot.staged().stream()
+        .anyMatch(change -> change.path().equals(path));
+  }
+
+  /**
+   * 该路径是否还有未暂存改动（{@code unstaged} 分组里存在）。
+   *
+   * @param path 相对路径
+   * @return true 表示有未暂存改动
+   */
+  private boolean isUnstaged(String path) {
+    return snapshot != null && snapshot.unstaged().stream()
         .anyMatch(change -> change.path().equals(path));
   }
 
@@ -892,6 +1279,152 @@ public final class GitPanelView extends VBox {
   public void setOnDeleteUntracked(Consumer<List<String>> handler) {
     onDeleteUntracked = handler == null ? paths -> {
     } : handler;
+  }
+
+  /**
+   * 注册「加入 .gitignore」回调。
+   *
+   * @param handler 回调；参数为选中的未跟踪文件
+   */
+  public void setOnAddToIgnore(Consumer<List<String>> handler) {
+    onAddToIgnore = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册暂存回调（右键菜单与分组「Stage all」）。
+   *
+   * @param handler 回调；参数为待暂存的相对路径
+   */
+  public void setOnStage(Consumer<List<String>> handler) {
+    onStage = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册取消暂存回调（右键菜单与分组「Unstage all」）。
+   *
+   * @param handler 回调；参数为待取消暂存的相对路径
+   */
+  public void setOnUnstage(Consumer<List<String>> handler) {
+    onUnstage = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「Amend last commit」请求回调（提交区更多菜单）。
+   *
+   * @param handler 回调
+   */
+  public void setOnRequestAmend(Runnable handler) {
+    onRequestAmend = handler == null ? () -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「Undo last commit」请求回调（提交区更多菜单）。
+   *
+   * @param handler 回调
+   */
+  public void setOnRequestUndoCommit(Runnable handler) {
+    onRequestUndoCommit = handler == null ? () -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「Stash changes…」请求回调（提交区更多菜单）。
+   *
+   * @param handler 回调
+   */
+  public void setOnRequestStash(Runnable handler) {
+    onRequestStash = handler == null ? () -> {
+    } : handler;
+  }
+
+  /**
+   * 注册应用 stash 回调（Stash 行菜单）。
+   *
+   * @param handler 回调；参数为 stash@{N}
+   */
+  public void setOnStashApply(Consumer<String> handler) {
+    onStashApply = handler == null ? ref -> {
+    } : handler;
+  }
+
+  /**
+   * 注册弹出 stash 回调（Stash 行菜单）。
+   *
+   * @param handler 回调；参数为 stash@{N}
+   */
+  public void setOnStashPop(Consumer<String> handler) {
+    onStashPop = handler == null ? ref -> {
+    } : handler;
+  }
+
+  /**
+   * 注册丢弃 stash 请求回调（Stash 行菜单；确认框在应用层）。
+   *
+   * @param handler 回调；参数为 stash@{N}
+   */
+  public void setOnRequestStashDrop(Consumer<String> handler) {
+    onRequestStashDrop = handler == null ? ref -> {
+    } : handler;
+  }
+
+  /**
+   * 注册推送 tag 回调（Tag 行菜单）。
+   *
+   * @param handler 回调；参数为 tag 名
+   */
+  public void setOnTagPush(Consumer<String> handler) {
+    onTagPush = handler == null ? name -> {
+    } : handler;
+  }
+
+  /**
+   * 注册删除本地 tag 请求回调（Tag 行菜单；确认框在应用层）。
+   *
+   * @param handler 回调；参数为 tag 名
+   */
+  public void setOnRequestTagDelete(Consumer<String> handler) {
+    onRequestTagDelete = handler == null ? name -> {
+    } : handler;
+  }
+
+  /**
+   * 注册删除远端 tag 请求回调（Tag 行菜单；确认框在应用层）。
+   *
+   * @param handler 回调；参数为 tag 名
+   */
+  public void setOnRequestTagDeleteRemote(Consumer<String> handler) {
+    onRequestTagDeleteRemote = handler == null ? name -> {
+    } : handler;
+  }
+
+  /** 指定 stash 的行菜单（回归测试用，包内可见）。 */
+  com.fableui.ui.components.FPopover stashMenuFor(String ref) {
+    if (snapshot != null) {
+      for (GitStash stash : snapshot.stashes()) {
+        if (stash.ref().equals(ref)) {
+          fillStashMenu(stash);
+          break;
+        }
+      }
+    }
+    return stashMenu;
+  }
+
+  /** 指定 tag 的行菜单（回归测试用，包内可见）。 */
+  com.fableui.ui.components.FPopover tagMenuFor(String name) {
+    if (snapshot != null) {
+      for (GitTag tag : snapshot.tags()) {
+        if (tag.name().equals(name)) {
+          fillTagMenu(tag);
+          break;
+        }
+      }
+    }
+    return tagMenu;
   }
 
   /**
@@ -1033,6 +1566,41 @@ public final class GitPanelView extends VBox {
   }
 
   /**
+   * 设置跳过当前 Cherry-pick 提交的回调。
+   *
+   * @param handler 回调
+   */
+  public void setOnSkipOperation(Runnable handler) {
+    onSkipOperation = handler == null ? () -> {
+    } : handler;
+  }
+
+  /** 横幅是否显示 Skip（仅 Cherry-pick 进行中；回归用）。 */
+  boolean skipOperationShown() {
+    return mergeBanner.isVisible() && skipOperationButton.isVisible();
+  }
+
+  /** 横幅是否可继续当前操作（回归用）。 */
+  boolean canSkipOperation() {
+    return skipOperationShown() && !skipOperationButton.isDisable();
+  }
+
+  /** 横幅标题文案（回归用）。 */
+  String bannerTitleText() {
+    return mergeTitle.getText();
+  }
+
+  /** 横幅 Continue 按钮文案（回归用）。 */
+  String continueOperationText() {
+    return continueMergeButton.getText();
+  }
+
+  /** 横幅 Abort 按钮文案（回归用）。 */
+  String abortOperationText() {
+    return abortMergeButton.getText();
+  }
+
+  /**
    * 注册提交回调（在 FX 线程触发，参数为输入框中的提交信息）。
    *
    * @param handler 回调
@@ -1052,9 +1620,25 @@ public final class GitPanelView extends VBox {
     commitMessage.clear();
   }
 
-  /** Git 操作期间只禁用提交按钮，不禁用整个工作台（无遮罩）。 */
+  /** Git 操作期间禁用提交按钮与提交区更多菜单，不禁用整个工作台（无遮罩）。 */
   public void setBusy(boolean busy) {
     commitButton.setDisable(busy);
+    commitMoreButton.setDisable(busy);
+  }
+
+  /** 提交区输入框（回归测试用，包内可见）。 */
+  com.fableui.ui.components.FTextArea commitInput() {
+    return commitMessage;
+  }
+
+  /** 提交区更多操作按钮（回归测试用，包内可见）。 */
+  com.fableui.ui.components.FButton commitMoreButton() {
+    return commitMoreButton;
+  }
+
+  /** 提交区更多操作菜单（回归测试用，包内可见）。 */
+  com.fableui.ui.components.FPopover commitMenu() {
+    return commitMenu;
   }
 
   /**

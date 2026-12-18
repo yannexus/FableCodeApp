@@ -277,6 +277,12 @@ public final class Workbench extends StackPane {
   /** 右栏 Git 工具：重新扫描工作区。 */
   private FButton gitRefreshTool;
 
+  /** 右栏 Git 工具：远端 / upstream 更多菜单。 */
+  private FButton gitMoreTool;
+
+  /** Git 头部 More 菜单（Manage remotes / 指定远端同步 / upstream）。 */
+  private final FPopover gitMoreMenu = new FPopover().group("git-more-menu");
+
   /** 右栏提交图工具：重新读取历史。 */
   private FButton graphRefreshTool;
 
@@ -1663,7 +1669,7 @@ public final class Workbench extends StackPane {
     }
     openDrawer(DRAWER_CONSOLE);
     consoleDeck.refreshWorkspace();
-    consoleDeck.runInNewSession(command);
+    consoleDeck.runInConsole(command);
   }
 
   /**
@@ -1903,6 +1909,8 @@ public final class Workbench extends StackPane {
     }
     DiffPane pane = new DiffPane();
     pane.setKeyMatcher(KeyBindings.load()::matches);
+    pane.setOnHunkAction((action, hunkIndex) ->
+        gitActions.requestHunkAction(path, action, hunkIndex));
     panes.put(id, pane);
     diffPanes.put(path, pane);
     FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
@@ -2142,6 +2150,7 @@ public final class Workbench extends StackPane {
         pane.setLogging(SettingsRuntime.current().logging());
         pane.setLoggingSaver(this::saveLoggingSettings);
         pane.setGitSaver(this::saveGitSettings);
+        pane.setGitIdentitySaver(this::saveGitIdentity);
         pane.setCommandRunnerSaver(this::saveCommandRunner);
         pane.setFontSaver(this::saveFontSettings);
         pane.setConsoleSaver(this::saveConsoleSettings);
@@ -2149,6 +2158,11 @@ public final class Workbench extends StackPane {
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
       // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
       pane.setGit(SettingsRuntime.current().git());
+      Path identityRoot = projectRoot;
+      boolean identityRepo = previewMode ? false
+          : identityRoot != null && workspaceService.isRepository(identityRoot);
+      pane.setGitIdentity(previewMode ? com.fablecode.git.GitIdentity.empty()
+          : workspaceService.readIdentity(identityRepo ? identityRoot : null), identityRepo);
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       pane.setFonts(SettingsRuntime.current().ui().fonts());
       pane.setConsole(SettingsRuntime.current().console());
@@ -2342,7 +2356,11 @@ public final class Workbench extends StackPane {
     // 分支行右键：删除（本地 / 远程各一套确认）与「把当前分支合并进来」。
     branchSwitcher.setOnBranchDelete(gitActions::requestBranchDelete);
     branchSwitcher.setOnBranchMerge(gitActions::requestBranchMerge);
+    branchSwitcher.setOnBranchCompare(branch -> gitActions.requestCompareBranch(branch.name()));
     branchSwitcher.setOnBranchRename(gitActions::requestBranchRename);
+    // 分支行右键「Create tag…」：目标为该分支指向的提交。
+    branchSwitcher.setOnCreateTag(branch ->
+        gitActions.requestCreateTag(branch.name(), branch.name()));
     // 分支浮层顶部的「新建分支」入口：名字输入与预检都在 gitActions 的对话框里。
     branchSwitcher.setOnCreateBranch(gitActions::requestBranchCreate);
     gitPanel.setOnOpen(this::openFileTab);
@@ -2350,15 +2368,56 @@ public final class Workbench extends StackPane {
     // 提交图：双击 / Enter 读提交详情；详情里双击文件打开该提交内的 diff 页签。
     graphPane.setOnActivate(this::openCommitDetail);
     graphPane.setOnOpenFile(this::openCommitDiffTab);
-    // 文件行右键：回滚 / 删除未跟踪文件都是破坏性动作，先确认再执行。
+    // 提交行右键「Create tag…」：目标为该提交 hash。
+    graphPane.setOnRequestCreateTag(commit ->
+        gitActions.requestCreateTag(commit.hash(), commit.shortHash()));
+    graphPane.setOnCherryPick(gitActions::requestCherryPick);
+    graphPane.setOnRevert(gitActions::requestRevert);
+    graphPane.setOnRequestReset(gitActions::requestReset);
+    graphPane.setOnCreateBranchAt(gitActions::requestCreateBranchAt);
+    graphPane.setOnCheckoutCommit(gitActions::requestCheckoutCommit);
+    graphPane.setOnPathFilter(path -> {
+      Path root = projectRoot;
+      if (root == null || graphLoading) {
+        return;
+      }
+      graphLoading = true;
+      fileReadExecutor.execute(() -> {
+        GitHistory.Snapshot read = workspaceService.readHistory(root,
+            GitHistory.DEFAULT_LIMIT, path);
+        Platform.runLater(() -> {
+          graphLoading = false;
+          if (!closed && root.equals(projectRoot)) {
+            appliedGraph = read;
+            graphPane.setHistory(read, false);
+          }
+        });
+      });
+    });
+    // 文件行右键：Stage / Unstage 只改索引；回滚 / 删除未跟踪文件是破坏性动作，先确认再执行。
+    gitPanel.setOnStage(gitActions::performStage);
+    gitPanel.setOnUnstage(gitActions::performUnstage);
     gitPanel.setOnRollback(gitActions::requestRollback);
     gitPanel.setOnDeleteUntracked(gitActions::requestDeleteUntracked);
+    gitPanel.setOnAddToIgnore(gitActions::requestAddToIgnore);
+    // 提交区菜单：Amend last commit（确认式编辑窗）/ Undo last commit（确认后 soft 回退）。
+    gitPanel.setOnRequestAmend(gitActions::requestAmendLastCommit);
+    gitPanel.setOnRequestUndoCommit(gitActions::requestUndoLastCommit);
+    // Stash 保存 / 列表 / Apply / Pop / Drop 与 Tag 行菜单动作。
+    gitPanel.setOnRequestStash(gitActions::requestStash);
+    gitPanel.setOnStashApply(gitActions::performStashApply);
+    gitPanel.setOnStashPop(gitActions::performStashPop);
+    gitPanel.setOnRequestStashDrop(gitActions::requestStashDrop);
+    gitPanel.setOnTagPush(gitActions::requestPushTag);
+    gitPanel.setOnRequestTagDelete(gitActions::requestDeleteTag);
+    gitPanel.setOnRequestTagDeleteRemote(gitActions::requestDeleteRemoteTag);
     // 合并态横幅：放弃合并 / 标记冲突已解决 / 收尾提交。
     gitPanel.setOnAbortMerge(gitActions::requestAbortMerge);
     gitPanel.setOnMarkResolved(gitActions::requestMarkMergeResolved);
     gitPanel.setOnAcceptOurs(paths -> gitActions.requestAcceptMergeSide(paths, true));
     gitPanel.setOnAcceptTheirs(paths -> gitActions.requestAcceptMergeSide(paths, false));
     gitPanel.setOnContinueMerge(gitActions::requestContinueMerge);
+    gitPanel.setOnSkipOperation(gitActions::requestSkipOperation);
     // 非仓库目录：从空状态卡片直接初始化一个仓库。
     gitPanel.setOnInitRepository(gitActions::requestInitRepository);
     sessionsView.setOnSelect(session -> {
@@ -2402,16 +2461,21 @@ public final class Workbench extends StackPane {
         () -> gitActions.performGitOperation("push", ""));
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
+    gitMoreTool = panelTool(LucideIcon.Glyph.MORE, I18n.get(I18nKeys.UI_GIT_MORE),
+        () -> gitMoreMenu.open(gitMoreTool, FPopover.Placement.BELOW));
+    // 不要再用 attach 绑同一个按钮：attach 会再加一个 ACTION 处理器，和 setOnAction 一起
+    // 触发两次 toggle（展开后立刻收起），表现为点击 More 没反应。
+    gitMoreMenu.onBeforeShow(this::rebuildGitMoreMenu);
     graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::reloadGraph);
-    // 五个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
+    // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
     // 提交图头部的「复制 hash」由 GitGraphPane 提供（只在详情态显示），与刷新按钮并排。
     for (FButton tool : new FButton[] {gitFetchTool, gitPullTool,
-            gitCommitTool, gitPushTool, gitRefreshTool, graphRefreshTool}) {
+            gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool, graphRefreshTool}) {
       tool.boxSize(24);
     }
     rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool,
-        gitCommitTool, gitPushTool, gitRefreshTool);
+        gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool);
     rightPanel.setCollapsed(true);
   }
 
@@ -2425,7 +2489,8 @@ public final class Workbench extends StackPane {
       Node leading = graphPane.headerLeading();
       javafx.scene.layout.HBox.setHgrow(leading, javafx.scene.layout.Priority.ALWAYS);
       rightPanel.leading().getChildren().setAll(leading);
-      rightPanel.tools().getChildren().setAll(graphPane.copyTool(), graphRefreshTool);
+      rightPanel.tools().getChildren().setAll(
+          graphPane.filterTool(), graphPane.copyTool(), graphRefreshTool);
       rightPanel.setContent(graphPane);
       rightPanel.setUserData(PANEL_GRAPH);
     } else {
@@ -2433,7 +2498,7 @@ public final class Workbench extends StackPane {
       javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
       rightPanel.leading().getChildren().setAll(summary);
       rightPanel.tools().getChildren().setAll(gitFetchTool, gitPullTool,
-          gitCommitTool, gitPushTool, gitRefreshTool);
+          gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool);
       rightPanel.setContent(gitPanel);
       rightPanel.setUserData(PANEL_GIT);
     }
@@ -2658,11 +2723,32 @@ public final class Workbench extends StackPane {
    */
   private void setGitToolsDisabled(boolean disabled) {
     for (FButton tool : List.of(gitFetchTool, gitPullTool, gitCommitTool,
-        gitPushTool, gitRefreshTool)) {
+        gitPushTool, gitRefreshTool, gitMoreTool)) {
       if (tool != null) {
         tool.setDisable(disabled);
       }
     }
+  }
+
+  /** 重建 Git 头部 More 菜单。 */
+  void rebuildGitMoreMenu() {
+    gitMoreMenu.clear();
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REMOTES), null,
+        gitActions::requestManageRemotes);
+    gitMoreMenu.addSeparator();
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH), null,
+        () -> gitActions.requestRemoteSync("force"));
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM), null,
+        () -> gitActions.requestRemoteSync("upstream"));
+    gitMoreMenu.addSeparator();
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REFLOG), null, gitActions::requestReflog);
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT), null,
+        gitActions::requestEditGitignore);
+  }
+
+  /** 测试用：Git 头部 More 菜单。 */
+  FPopover gitMoreMenu() {
+    return gitMoreMenu;
   }
 
   /**
@@ -4371,6 +4457,35 @@ public final class Workbench extends StackPane {
     }
     configureWorkspaceRefreshTimer();
     return true;
+  }
+
+  /** 保存提交身份（Global + 当前仓库 Local）；返回空串表示成功。 */
+  private String saveGitIdentity(SettingsGitPage.IdentityDraft draft) {
+    Path root = projectRoot;
+    GitService.SyncResult global = workspaceService.saveIdentity(root, true,
+        draft.globalName(), draft.globalEmail());
+    if (!global.ok()) {
+      return identityFailure(global);
+    }
+    if (root != null && workspaceService.isRepository(root)) {
+      GitService.SyncResult local = workspaceService.saveIdentity(root, false,
+          draft.localName(), draft.localEmail());
+      if (!local.ok()) {
+        return identityFailure(local);
+      }
+    }
+    return "";
+  }
+
+  /** 身份保存失败文案：专用 key 优先，否则带 Git 原文。 */
+  private static String identityFailure(GitService.SyncResult result) {
+    String key = result.messageKey();
+    if (key != null && !key.isBlank()) {
+      return I18n.get(key);
+    }
+    String detail = result.message() == null ? "" : result.message();
+    return I18n.get(I18nKeys.UI_GIT_IDENTITY_SAVE_FAILED,
+        detail.substring(0, Math.min(300, detail.length())));
   }
 
   /**

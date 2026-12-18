@@ -1,5 +1,8 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.git.GitService;
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.shell.WorkbenchModel.GitChange;
 import com.fablecode.ui.shell.WorkbenchModel.GitSnapshot;
 import com.fablecode.ui.shell.WorkbenchModel.GitState;
@@ -47,6 +50,15 @@ class GitPanelMergeBannerTest {
         return new GitSnapshot("main", 0, 0,
             List.of(new GitChange("file.txt", "M")), List.of(new GitChange("file.txt", "U")),
             List.of(), GitState.CHANGES, true, conflicts);
+    }
+
+    /** 指定操作类型与冲突的快照。 */
+    private static GitSnapshot operationSnapshot(GitService.MergeState.Operation operation,
+                                                List<String> conflicts) {
+        return new GitSnapshot("main", 0, 0,
+            List.of(new GitChange("file.txt", "M")), List.of(new GitChange("file.txt", "U")),
+            List.of(), GitState.CHANGES, operation != GitService.MergeState.Operation.NONE,
+            conflicts, List.of(), List.of(), operation);
     }
 
     /** 没有合并时横幅整块收起，不占高度。 */
@@ -135,6 +147,84 @@ class GitPanelMergeBannerTest {
             panel.select("elsewhere.txt");
             panel.resolveMergeButton().fire();
             assertEquals(List.of("a.txt", "b.txt"), sent.get());
+        });
+    }
+
+    /** Revert 进行中：标题与按钮文案切到 Revert，不显示 Skip。 */
+    @Test
+    void revertOperationUsesRevertTextsAndHidesSkip() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.REVERT,
+                List.of("file.txt")));
+
+            assertTrue(panel.mergeBannerVisible());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_REVERT_BANNER_TITLE), panel.bannerTitleText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_CONTINUE_REVERT), panel.continueOperationText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_ABORT_REVERT), panel.abortOperationText());
+            assertFalse(panel.skipOperationShown());
+            assertFalse(panel.canSkipOperation());
+            assertFalse(panel.canContinueMerge());
+        });
+    }
+
+    /** Cherry-pick 进行中：标题与按钮文案切换，Skip 仅在无冲突时可点。 */
+    @Test
+    void cherryPickOperationShowsSkipOnlyWhenReady() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.CHERRY_PICK,
+                List.of("file.txt")));
+
+            assertEquals(I18n.get(I18nKeys.UI_GIT_CHERRY_PICK_BANNER_TITLE),
+                panel.bannerTitleText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_CONTINUE_CHERRY_PICK),
+                panel.continueOperationText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_ABORT_CHERRY_PICK),
+                panel.abortOperationText());
+            assertTrue(panel.skipOperationShown());
+            assertFalse(panel.canSkipOperation(), "冲突未解决时不能 Skip");
+            assertFalse(panel.canContinueMerge(), "冲突未解决时不能 Continue");
+
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.CHERRY_PICK,
+                List.of()));
+            assertTrue(panel.canContinueMerge());
+            assertTrue(panel.canSkipOperation(), "冲突清空后可跳过当前提交");
+        });
+    }
+
+    /** 旧 9 参快照仍按 MERGE 展示（兼容路径）。 */
+    @Test
+    void legacyMergeSnapshotUsesMergeTexts() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(conflicted(List.of()));
+
+            assertEquals(I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_TITLE), panel.bannerTitleText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE),
+                panel.continueOperationText());
+            assertFalse(panel.skipOperationShown());
+        });
+    }
+
+    /** Rebase 进行中：标题与按钮切到 Rebase，Skip 可用状态随冲突变化。 */
+    @Test
+    void rebaseOperationUsesRebaseTextsAndSkip() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.REBASE,
+                List.of("file.txt")));
+            assertEquals(I18n.get(I18nKeys.UI_GIT_REBASE_BANNER_TITLE), panel.bannerTitleText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_CONTINUE_REBASE),
+                panel.continueOperationText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_ABORT_REBASE), panel.abortOperationText());
+            assertTrue(panel.skipOperationShown());
+            assertFalse(panel.canSkipOperation());
+
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.REBASE,
+                List.of()));
+            assertTrue(panel.canContinueMerge());
+            assertTrue(panel.canSkipOperation());
         });
     }
 }

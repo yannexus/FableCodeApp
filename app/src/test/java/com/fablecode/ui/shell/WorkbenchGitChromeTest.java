@@ -334,14 +334,56 @@ class WorkbenchGitChromeTest {
             assertNotNull(right, "right panel not found");
 
             List<Node> tools = right.tools().getChildren();
-            assertEquals(5, tools.size());
+            assertEquals(6, tools.size());
             String[] keys = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL,
-                I18nKeys.UI_GIT_COMMIT, I18nKeys.UI_GIT_PUSH, I18nKeys.UI_GIT_REFRESH};
+                I18nKeys.UI_GIT_COMMIT, I18nKeys.UI_GIT_PUSH, I18nKeys.UI_GIT_REFRESH,
+                I18nKeys.UI_GIT_MORE};
             for (int index = 0; index < keys.length; index++) {
                 FButton button = (FButton) tools.get(index);
                 assertEquals(I18n.get(keys[index]), ((Tooltip) button.getTooltip()).getText());
                 assertNotNull(button.getOnAction(), "git sync tool should be wired");
             }
+        });
+    }
+
+    /** More 按钮单击一次应展开菜单（不能因重复绑定 toggle 而展开后立刻收起）。 */
+    @Test
+    void gitMoreToolOpensMenuOnSingleClick() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            StackPane root = new StackPane(workbench);
+            new Scene(root, 900, 640);
+            root.applyCss();
+            root.layout();
+            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
+            FButton more = (FButton) right.tools().getChildren().get(5);
+            more.fire();
+            assertTrue(workbench.gitMoreMenu().isShowing(), "More 单击后菜单应保持展开");
+            more.fire();
+            assertFalse(workbench.gitMoreMenu().isShowing(), "再次单击 More 应收起菜单");
+            workbench.close();
+        });
+    }
+
+    /** 头部 More 菜单只保留独有入口：远端管理、强推、upstream、Reflog 与 .gitignore（fetch/pull/push 不重复）。 */
+    @Test
+    void gitMoreMenuOffersRemoteManagementAndSync() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            workbench.rebuildGitMoreMenu();
+            var items = workbench.gitMoreMenu().items();
+            assertEquals(5, items.size(), "More menu should have five entries");
+            String[] expected = {
+                I18n.get(I18nKeys.UI_GIT_MORE_REMOTES),
+                I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH),
+                I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM),
+                I18n.get(I18nKeys.UI_GIT_MORE_REFLOG),
+                I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT)
+            };
+            for (int i = 0; i < expected.length; i++) {
+                assertEquals(expected[i], items.get(i).label().getText());
+            }
+            workbench.close();
         });
     }
 
@@ -381,7 +423,7 @@ class WorkbenchGitChromeTest {
             root.applyCss();
             root.layout();
 
-            Region field = (Region) root.lookup(".fx-git-commit-row .f-text-field");
+            Region field = (Region) root.lookup(".fx-git-commit-row .f-text-area");
             Region button = (Region) root.lookup(".fx-git-commit-row .f-button");
             assertNotNull(field, "commit area should have a message field");
             assertNotNull(button, "commit area should have a Commit button");
@@ -394,20 +436,20 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** 提交区：Commit 按钮与提交信息输入框同高（30），不再比输入框高出 2px。 */
+    /** 提交区：多行输入框下方的 Commit 按钮保持 30 高。 */
     @Test
     void commitButtonMatchesCommitMessageHeight() throws Exception {
         fx(() -> {
             Workbench workbench = new Workbench("git");
             StackPane root = mount(workbench);
 
-            Region field = (Region) root.lookup(".fx-git-commit-row .f-text-field");
+            Region field = (Region) root.lookup(".fx-git-commit-row .f-text-area");
             Region button = (Region) root.lookup(".fx-git-commit-row .f-button");
             assertNotNull(field, "commit area should have a message field");
             assertNotNull(button, "commit area should have a Commit button");
             assertTrue(field.getHeight() > 0, "commit message field should be laid out");
-            assertEquals(field.getHeight(), button.getHeight(), 0.5,
-                "Commit button height should match the commit message field");
+            assertEquals(30.0, button.getHeight(), 1.0,
+                "Commit button height should stay 30 in the actions row");
             workbench.close();
         });
     }
@@ -426,7 +468,7 @@ class WorkbenchGitChromeTest {
             assertNotNull(title, "the panel header still has a title node");
             assertEquals("", ((Label) title).getText(), "right panel title text must be empty");
             // 工具按钮组仍在头部：标题去掉不等于去掉整条头部。
-            assertEquals(5, right.tools().getChildren().size(), "git tools should stay in the header");
+            assertEquals(6, right.tools().getChildren().size(), "git tools should stay in the header");
             workbench.close();
         });
     }
@@ -453,7 +495,7 @@ class WorkbenchGitChromeTest {
                 FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
                 assertNotNull(right, "right panel not found");
                 List<Node> tools = right.tools().getChildren();
-                assertEquals(5, tools.size());
+                assertEquals(6, tools.size());
                 for (Node tool : tools) {
                     assertFalse(((FButton) tool).isDisabled(), "tools should start enabled");
                 }

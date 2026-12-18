@@ -8,6 +8,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fableui.ui.components.FButton;
+import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import java.util.List;
 import java.util.function.Consumer;
@@ -74,6 +75,57 @@ public final class GitGraphPane extends VBox {
   /** 激活一条提交（双击 / Enter）的回调。 */
   private Consumer<GitHistory.Commit> onActivate = commit -> { };
 
+  /** 在提交行右键菜单请求创建 tag 的回调。 */
+  private Consumer<GitHistory.Commit> onRequestCreateTag = commit -> { };
+
+  /** 请求 Cherry-pick 提交（可能多个，旧→新）的回调。 */
+  private Consumer<List<GitHistory.Commit>> onCherryPick = commits -> { };
+
+  /** 请求 Revert 提交的回调。 */
+  private Consumer<GitHistory.Commit> onRevert = commit -> { };
+
+  /** 请求 Reset 当前分支到提交的回调。 */
+  private Consumer<GitHistory.Commit> onRequestReset = commit -> { };
+
+  /** 请求从提交创建本地分支的回调。 */
+  private Consumer<GitHistory.Commit> onCreateBranchAt = commit -> { };
+
+  /** 请求检出提交（detached HEAD）的回调。 */
+  private Consumer<GitHistory.Commit> onCheckoutCommit = commit -> { };
+
+  /** 按路径过滤历史时通知应用层重读（空串表示清除）。 */
+  private Consumer<String> onPathFilter = path -> { };
+
+  /** 搜索框：按主题 / 作者 / hash 过滤当前已加载提交。 */
+  private final com.fableui.ui.components.FTextField searchField =
+      new com.fableui.ui.components.FTextField();
+
+  /** 路径过滤框：回车后由应用层重读 {@code git log -- <path>}。 */
+  private final com.fableui.ui.components.FTextField pathField =
+      new com.fableui.ui.components.FTextField();
+
+  /** 清除搜索与路径过滤（图标按钮，避免窄面板下文字按钮挤压输入框）。 */
+  private final FButton clearFilterButton = FButton.iconOnly(
+      LucideIcon.create(LucideIcon.Glyph.BRUSH_CLEANING, 12, "fx-graph-filter-clear-icon"))
+      .boxSize(24).tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_FILTER_CLEAR));
+
+  /** 最近一次完整历史快照（搜索过滤基于它重算）。 */
+  private GitHistory.Snapshot baseSnapshot = GitHistory.Snapshot.empty();
+
+  /** 当前已生效的路径过滤。 */
+  private String activePathFilter = "";
+
+  /** 头部筛选入口按钮：展开浮动筛选面板，避免常驻占用列表空间。 */
+  private final FButton filterTool = FButton.iconOnly(
+      LucideIcon.create(LucideIcon.Glyph.FILTER, 16, "fx-tool-icon"))
+      .boxSize(24).tooltip(I18n.get(I18nKeys.UI_GIT_GRAPH_FILTER_TOOL));
+
+  /** 浮动筛选面板（搜索 + 路径过滤）。 */
+  private final FPopover filterPopover = new FPopover().group("git-graph-filter").width(300);
+
+  /** 浮动筛选面板内容。 */
+  private final VBox filterPanel = new VBox(8);
+
   /** 详情里双击变更文件的回调（参数是仓库内相对路径）。 */
   private Consumer<String> onOpenFile = path -> { };
 
@@ -107,6 +159,30 @@ public final class GitGraphPane extends VBox {
     lines = new GraphLinesView(scroll);
     scroll.setContent(lines);
 
+    searchField.setPromptText(I18n.get(I18nKeys.UI_GIT_GRAPH_SEARCH_PROMPT));
+    pathField.setPromptText(I18n.get(I18nKeys.UI_GIT_GRAPH_PATH_PROMPT));
+    searchField.setMaxWidth(Double.MAX_VALUE);
+    pathField.setMaxWidth(Double.MAX_VALUE);
+    searchField.setMinWidth(0);
+    pathField.setMinWidth(0);
+    HBox.setHgrow(searchField, Priority.ALWAYS);
+    HBox.setHgrow(pathField, Priority.ALWAYS);
+    filterTool.getStyleClass().add("fx-graph-filter-tool");
+    HBox searchRow = new HBox(6,
+        LucideIcon.create(LucideIcon.Glyph.SEARCH, 14, "fx-graph-filter-search-icon"),
+        searchField);
+    searchRow.setAlignment(Pos.CENTER_LEFT);
+    clearFilterButton.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+    HBox pathRow = new HBox(6, pathField, clearFilterButton);
+    pathRow.setAlignment(Pos.CENTER_LEFT);
+    filterPanel.getStyleClass().add("fx-graph-filter-panel");
+    filterPanel.getChildren().addAll(searchRow, pathRow);
+    filterPopover.content(filterPanel);
+    filterPopover.attach(filterTool, FPopover.Placement.BELOW);
+    searchField.textProperty().addListener((obs, old, value) -> applySearchFilter());
+    pathField.setOnAction(event -> applyPathFilter());
+    clearFilterButton.setOnAction(event -> clearFilters());
+
     listBox = new VBox(notice, scroll);
     listBox.getStyleClass().add("fx-graph-list");
     VBox.setVgrow(listBox, Priority.ALWAYS);
@@ -123,6 +199,12 @@ public final class GitGraphPane extends VBox {
         onActivate.accept(rows.get(index).commit());
       }
     });
+    lines.setOnRequestCreateTag(commit -> onRequestCreateTag.accept(commit));
+    lines.setOnCherryPick(commits -> onCherryPick.accept(commits));
+    lines.setOnRevert(commit -> onRevert.accept(commit));
+    lines.setOnRequestReset(commit -> onRequestReset.accept(commit));
+    lines.setOnCreateBranchAt(commit -> onCreateBranchAt.accept(commit));
+    lines.setOnCheckoutCommit(commit -> onCheckoutCommit.accept(commit));
 
     getChildren().addAll(listBox, detail);
 
@@ -155,6 +237,16 @@ public final class GitGraphPane extends VBox {
     return copy;
   }
 
+  /** 列表态头部工具组里的筛选入口（详情态隐藏）。 */
+  public FButton filterTool() {
+    return filterTool;
+  }
+
+  /** 浮动筛选面板（回归用）。 */
+  FPopover filterPopover() {
+    return filterPopover;
+  }
+
   /** 头部左侧的返回按钮（回归用）。 */
   FButton backButton() {
     return back;
@@ -175,6 +267,107 @@ public final class GitGraphPane extends VBox {
    */
   public void setOnActivate(Consumer<GitHistory.Commit> value) {
     onActivate = value == null ? commit -> { } : value;
+  }
+
+  /**
+   * 设置「在提交行右键创建 tag」的回调。
+   *
+   * @param value 回调（参数是被右键的提交）
+   */
+  public void setOnRequestCreateTag(Consumer<GitHistory.Commit> value) {
+    onRequestCreateTag = value == null ? commit -> { } : value;
+  }
+
+  /** 设置提交行右键菜单 Cherry-pick 的回调。 */
+  public void setOnCherryPick(Consumer<List<GitHistory.Commit>> value) {
+    onCherryPick = value == null ? commits -> { } : value;
+  }
+
+  /** 设置提交行右键菜单 Revert 的回调。 */
+  public void setOnRevert(Consumer<GitHistory.Commit> value) {
+    onRevert = value == null ? commit -> { } : value;
+  }
+
+  /** 设置提交行右键菜单 Reset 的回调。 */
+  public void setOnRequestReset(Consumer<GitHistory.Commit> value) {
+    onRequestReset = value == null ? commit -> { } : value;
+  }
+
+  /** 设置提交行右键「从此提交创建分支」回调。 */
+  public void setOnCreateBranchAt(Consumer<GitHistory.Commit> value) {
+    onCreateBranchAt = value == null ? commit -> { } : value;
+  }
+
+  /** 设置提交行右键「检出此提交」回调。 */
+  public void setOnCheckoutCommit(Consumer<GitHistory.Commit> value) {
+    onCheckoutCommit = value == null ? commit -> { } : value;
+  }
+
+  /** 设置路径过滤回调（参数为空串表示清除过滤）。 */
+  public void setOnPathFilter(Consumer<String> value) {
+    onPathFilter = value == null ? path -> { } : value;
+  }
+
+  /** 当前生效的路径过滤（回归用）。 */
+  String activePathFilter() {
+    return activePathFilter;
+  }
+
+  /** 设置搜索文本（回归用）。 */
+  void setSearchQuery(String query) {
+    searchField.setText(query == null ? "" : query);
+  }
+
+  /** 提交路径过滤文本（回归用，模拟回车）。 */
+  void submitPathFilter(String path) {
+    pathField.setText(path == null ? "" : path);
+    applyPathFilter();
+  }
+
+  /** 应用路径过滤并通知应用层重读。 */
+  private void applyPathFilter() {
+    String path = pathField.getText() == null ? "" : pathField.getText().strip();
+    if (path.equals(activePathFilter)) {
+      return;
+    }
+    activePathFilter = path;
+    updateFilterIndicator();
+    onPathFilter.accept(path);
+  }
+
+  /** 清除搜索框与路径过滤。 */
+  private void clearFilters() {
+    searchField.setText("");
+    pathField.setText("");
+    updateFilterIndicator();
+    if (!activePathFilter.isEmpty()) {
+      activePathFilter = "";
+      onPathFilter.accept("");
+    } else {
+      applySearchFilter();
+    }
+  }
+
+  /** 搜索框变化：按当前完整快照重新过滤并布局。 */
+  private void applySearchFilter() {
+    updateFilterIndicator();
+    if (baseSnapshot.state() == GitHistory.State.NO_REPO) {
+      return;
+    }
+    String query = searchField.getText() == null ? "" : searchField.getText().strip();
+    if (query.isEmpty()) {
+      renderSnapshot(baseSnapshot, true);
+      return;
+    }
+    String needle = query.toLowerCase(java.util.Locale.ROOT);
+    List<GitHistory.Commit> matches = baseSnapshot.commits().stream()
+        .filter(commit -> commit.subject().toLowerCase(java.util.Locale.ROOT).contains(needle)
+            || commit.author().toLowerCase(java.util.Locale.ROOT).contains(needle)
+            || commit.hash().toLowerCase(java.util.Locale.ROOT).startsWith(needle)
+            || commit.shortHash().toLowerCase(java.util.Locale.ROOT).startsWith(needle))
+        .toList();
+    renderSnapshot(new GitHistory.Snapshot(baseSnapshot.state(), matches,
+        baseSnapshot.truncated(), baseSnapshot.error()), true);
   }
 
   /**
@@ -214,7 +407,12 @@ public final class GitGraphPane extends VBox {
    * @param keepSelection 是否按 hash 找回原来的选中行
    */
   public void setHistory(GitHistory.Snapshot snapshot, boolean keepSelection) {
-    GitHistory.Snapshot value = snapshot == null ? GitHistory.Snapshot.empty() : snapshot;
+    baseSnapshot = snapshot == null ? GitHistory.Snapshot.empty() : snapshot;
+    renderSnapshot(baseSnapshot, keepSelection);
+  }
+
+  /** 把快照布局并刷新到列表（已应用搜索过滤）。 */
+  private void renderSnapshot(GitHistory.Snapshot value, boolean keepSelection) {
     String selectedHash = keepSelection ? selectedHash() : "";
     showList();
     if (value.state() == GitHistory.State.NO_REPO) {
@@ -229,7 +427,10 @@ public final class GitGraphPane extends VBox {
       return;
     }
     if (value.commits().isEmpty()) {
-      showNotice(I18n.get(I18nKeys.UI_GIT_GRAPH_EMPTY), "", false);
+      String query = searchField.getText() == null ? "" : searchField.getText().strip();
+      boolean filtered = !query.isEmpty() || !activePathFilter.isEmpty();
+      showNotice(I18n.get(filtered ? I18nKeys.UI_GIT_GRAPH_FILTER_EMPTY
+          : I18nKeys.UI_GIT_GRAPH_EMPTY), "", false);
       rows = List.of();
       return;
     }
@@ -356,9 +557,26 @@ public final class GitGraphPane extends VBox {
    * @param value 是否详情态
    */
   private void setDetailMode(boolean value) {
-    for (Node node : List.of(back, copy)) {
-      node.setVisible(value);
-      node.setManaged(value);
+    if (value) {
+      filterPopover.hide();
+    }
+    for (Node node : List.of(back, copy, filterTool)) {
+      boolean visible = node == filterTool ? !value : value;
+      node.setVisible(visible);
+      node.setManaged(visible);
+    }
+  }
+
+  /** 搜索或路径过滤生效时高亮头部筛选按钮，收起浮层后也能看出列表处于过滤状态。 */
+  private void updateFilterIndicator() {
+    String query = searchField.getText() == null ? "" : searchField.getText().strip();
+    boolean active = !query.isEmpty() || !activePathFilter.isEmpty();
+    if (active) {
+      if (!filterTool.getStyleClass().contains("filter-active")) {
+        filterTool.getStyleClass().add("filter-active");
+      }
+    } else {
+      filterTool.getStyleClass().remove("filter-active");
     }
   }
 

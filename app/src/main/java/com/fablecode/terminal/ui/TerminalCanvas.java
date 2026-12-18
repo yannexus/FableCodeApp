@@ -453,8 +453,11 @@ public final class TerminalCanvas extends Region {
     // 背景与图元在绘制阶段统一吸附整数逻辑像素，不再依赖整数格宽消除接缝。
     cellWidth = measuredWidth > 0.5 ? measuredWidth : Math.max(4, fontSize * 0.6);
     // 单元格行高与字体实际行高保持一致：块字符（█ ▀ ▄）和边框（┃ ─）才能上下/左右无缝拼接。
+    // 单元格行高在字体行高基础上额外留 4px 上下安全边距：JavaFX 的 Text 度量只反映主字体，
+    // 中文 fallback 字形可能比主字体高出 1–2px，紧贴首行时会被画布上边缘裁切；同时给字形顶部
+    // 留出抗锯齿像素，视觉更干净。块字符与框线仍铺满整个格高，无缝拼接不受影响。
     double glyphHeight = bounds.getHeight();
-    cellHeight = Math.max(6, Math.ceil((glyphHeight > 0.5 ? glyphHeight : fontSize) - 0.01));
+    cellHeight = Math.max(6, Math.ceil((glyphHeight > 0.5 ? glyphHeight : fontSize) - 0.01) + 4);
     baselineOffset = (cellHeight - glyphHeight) / 2.0 - bounds.getMinY();
   }
 
@@ -595,7 +598,8 @@ public final class TerminalCanvas extends Region {
         if (!drawSpecialGlyph(g, cell.text(), x, y, cw, cellHeight, textColor)) {
           g.setFont(fontFor(attrs));
           g.setFill(textColor);
-          g.fillText(cell.text(), x, y + baselineOffset);
+          // 字形原点吸附逻辑像素：Canvas 只能走灰阶抗锯齿，半像素位置会让笔画上下 / 左右发虚。
+          g.fillText(cell.text(), snap(x), snap(y + baselineOffset));
         }
       }
     }
@@ -1005,7 +1009,7 @@ public final class TerminalCanvas extends Region {
             palette.background())) {
           g.setFont(fontFor(cell.attributes()));
           g.setFill(palette.background());
-          g.fillText(cell.text(), x, y + baselineOffset);
+          g.fillText(cell.text(), snap(x), snap(y + baselineOffset));
         }
       }
     }

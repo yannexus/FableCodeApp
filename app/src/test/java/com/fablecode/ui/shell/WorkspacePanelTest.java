@@ -115,9 +115,9 @@ class WorkspacePanelTest {
     /** 文件图标按类别统一：脚本 square-terminal、代码 file-braces、图片 file-image、二进制 file-digit、文本 file-text、其余 file。 */
     @Test
     void fileGlyphFollowsFileCategory() {
-        assertEquals(LucideIcon.Glyph.SQUARE_TERMINAL, WorkspacePanelView.fileGlyph("run.sh"));
-        assertEquals(LucideIcon.Glyph.SQUARE_TERMINAL, WorkspacePanelView.fileGlyph("deploy.ps1"));
-        assertEquals(LucideIcon.Glyph.SQUARE_TERMINAL, WorkspacePanelView.fileGlyph("build.BAT"));
+        assertEquals(LucideIcon.Glyph.FILE_TERMINAL, WorkspacePanelView.fileGlyph("run.sh"));
+        assertEquals(LucideIcon.Glyph.FILE_TERMINAL, WorkspacePanelView.fileGlyph("deploy.ps1"));
+        assertEquals(LucideIcon.Glyph.FILE_TERMINAL, WorkspacePanelView.fileGlyph("build.BAT"));
         assertEquals(LucideIcon.Glyph.FILE_BRACES, WorkspacePanelView.fileGlyph("src/Main.java"));
         assertEquals(LucideIcon.Glyph.FILE_BRACES, WorkspacePanelView.fileGlyph("web/app.ts"));
         assertEquals(LucideIcon.Glyph.FILE_BRACES, WorkspacePanelView.fileGlyph("native/core.c"));

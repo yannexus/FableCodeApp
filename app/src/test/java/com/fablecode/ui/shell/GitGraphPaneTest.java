@@ -414,12 +414,14 @@ class GitGraphPaneTest {
       settle(pane);
       assertFalse(pane.backButton().isVisible(), "列表态不需要返回");
       assertFalse(pane.copyTool().isVisible(), "列表态没有可复制的 hash");
+      assertTrue(pane.filterTool().isVisible(), "列表态在头部显示筛选入口");
 
       pane.showDetailLoading(commitOf(3));
       pane.setDetail(new CommitDetail("body", List.of(), false, ""));
       settle(pane);
       assertTrue(pane.backButton().isVisible(), "详情态显示返回");
       assertTrue(pane.copyTool().isVisible(), "详情态显示复制");
+      assertFalse(pane.filterTool().isVisible(), "详情态隐藏筛选入口");
       assertTrue(pane.headerLeading().getChildren().contains(pane.backButton()),
           "返回按钮在头部左侧，与状态文案同一行");
 
@@ -427,6 +429,7 @@ class GitGraphPaneTest {
       settle(pane);
       assertFalse(pane.backButton().isVisible(), "回到列表后收起返回");
       assertFalse(pane.copyTool().isVisible(), "回到列表后收起复制");
+      assertTrue(pane.filterTool().isVisible(), "回到列表后恢复筛选入口");
     });
   }
 
@@ -755,6 +758,135 @@ class GitGraphPaneTest {
       pane.setHistory(otherHistory(), true);
       settle(pane);
       assertEquals(0, pane.selectedIndex());
+    });
+  }
+
+  /** 提交行右键菜单：复制 hash、创建 tag、Cherry-pick、Revert 与 Reset，回调带目标提交。 */
+  @Test
+  void rowMenuOffersCreateTag() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(3));
+      settle(pane);
+      String[] target = new String[1];
+      List<GitHistory.Commit> picked = new ArrayList<>();
+      pane.setOnRequestCreateTag(commit -> target[0] = commit.hash());
+      pane.setOnCreateBranchAt(commit -> target[0] = "branch:" + commit.hash());
+      pane.setOnCheckoutCommit(commit -> target[0] = "checkout:" + commit.hash());
+      pane.setOnCherryPick(picked::addAll);
+      pane.setOnRevert(commit -> target[0] = "revert:" + commit.hash());
+      pane.setOnRequestReset(commit -> target[0] = "reset:" + commit.hash());
+
+      var items = pane.lines().rowMenuFor(0).items();
+      assertEquals(8, items.size(),
+          "菜单应含复制、短 hash、tag、建分支、cherry-pick、revert、reset、检出");
+      assertTrue(items.get(0).label().getText().toLowerCase().contains("copy"));
+      assertTrue(items.get(1).label().getText().toLowerCase().contains("short"));
+      assertTrue(items.get(2).label().getText().toLowerCase().contains("tag"));
+      items.get(2).fire();
+      assertEquals(String.format("%040d", 2), target[0]);
+      items.get(3).fire();
+      assertEquals("branch:" + String.format("%040d", 2), target[0]);
+
+      items.get(4).fire();
+      assertEquals(1, picked.size());
+      assertEquals(String.format("%040d", 2), picked.get(0).hash());
+      items.get(5).fire();
+      assertEquals("revert:" + String.format("%040d", 2), target[0]);
+      items.get(6).fire();
+      assertEquals("reset:" + String.format("%040d", 2), target[0]);
+      items.get(7).fire();
+      assertEquals("checkout:" + String.format("%040d", 2), target[0]);
+    });
+  }
+
+  /** 搜索框按主题过滤已加载提交，清空后恢复。 */
+  @Test
+  void searchFiltersCommitsAndClears() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      pane.setSearchQuery("commit 2");
+      settle(pane);
+      assertEquals(1, pane.rowCount());
+      assertEquals("", pane.noticeText());
+
+      pane.setSearchQuery("no-such-commit");
+      settle(pane);
+      assertEquals(0, pane.rowCount());
+      assertEquals(I18n.get(I18nKeys.UI_GIT_GRAPH_FILTER_EMPTY), pane.noticeText());
+
+      pane.setSearchQuery("");
+      settle(pane);
+      assertEquals(5, pane.rowCount());
+    });
+  }
+
+  /** 搜索与路径过滤收进浮动面板：列表顶部无常驻筛选栏，头部按钮高亮表示过滤生效。 */
+  @Test
+  void filtersLiveInFloatingPanelAndToolShowsActiveState() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      assertNull(pane.lookup(".fx-graph-filters"), "筛选控件不应常驻占用列表高度");
+      assertNull(pane.lookup(".fx-graph-filter-panel"), "浮动筛选面板未展开时不在场景里");
+      assertEquals(1, pane.filterPopover().body().getChildren().size());
+
+      pane.setSearchQuery("commit 2");
+      settle(pane);
+      assertEquals(1, pane.rowCount());
+      assertTrue(pane.filterTool().getStyleClass().contains("filter-active"),
+          "生效中的搜索过滤应高亮头部筛选入口");
+      pane.setSearchQuery("");
+      settle(pane);
+      assertEquals(5, pane.rowCount());
+      assertFalse(pane.filterTool().getStyleClass().contains("filter-active"));
+
+      pane.submitPathFilter("src/Main.java");
+      assertTrue(pane.filterTool().getStyleClass().contains("filter-active"),
+          "生效中的路径过滤应高亮头部筛选入口");
+      pane.submitPathFilter("");
+      assertFalse(pane.filterTool().getStyleClass().contains("filter-active"));
+    });
+  }
+
+  /** 路径过滤提交后通知应用层重读。 */
+  @Test
+  void pathFilterNotifiesApplicationLayer() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      List<String> requests = new ArrayList<>();
+      pane.setOnPathFilter(requests::add);
+      pane.submitPathFilter("src/Main.java");
+      assertEquals(List.of("src/Main.java"), requests);
+      assertEquals("src/Main.java", pane.activePathFilter());
+      pane.submitPathFilter("");
+      assertEquals(List.of("src/Main.java", ""), requests);
+    });
+  }
+
+  /** Ctrl 多选后 Cherry-pick 按旧→新返回（图顶部最新，行号降序即旧→新）。 */
+  @Test
+  void multiSelectCherryPickReturnsOldestFirst() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      List<GitHistory.Commit> picked = new ArrayList<>();
+      pane.setOnCherryPick(picked::addAll);
+
+      pane.select(1);
+      pane.lines().toggleMulti(3);
+      settle(pane);
+      assertEquals(List.of(1, 3), pane.lines().selectedIndices());
+      pane.lines().rowMenuFor(3).items().get(4).fire();
+
+      assertEquals(2, picked.size());
+      // 行号 3 比行号 1 更旧（列表最新在前），所以先应用行 3。
+      assertEquals(String.format("%040d", 1), picked.get(0).hash());
+      assertEquals(String.format("%040d", 3), picked.get(1).hash());
     });
   }
 
