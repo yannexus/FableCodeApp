@@ -1133,7 +1133,7 @@
     -fx-min-height: 24;
     -fx-pref-height: 24;
     -fx-max-height: 24;
-    -fx-padding: 0 5 0 12;
+    -fx-padding: 0 8 0 12;
     -fx-alignment: center-left;
     -fx-background-color: -fx-fableui-border, -fx-fableui-control-background;
     -fx-background-insets: 0, 1 0 0 0;
@@ -1170,7 +1170,7 @@
 
 /* 右侧按钮组间距 12（原型 .statusbar 的 gap:12px 对三个 .sb-btn 同样生效） */
 .f-status-actions {
-    -fx-spacing: 12;
+    -fx-spacing: 10;
     -fx-alignment: center-right;
 }
 

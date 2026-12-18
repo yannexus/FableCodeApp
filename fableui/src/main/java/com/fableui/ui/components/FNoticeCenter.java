@@ -1,5 +1,6 @@
 package com.fableui.ui.components;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import javafx.animation.FadeTransition;
@@ -41,6 +42,9 @@ public final class FNoticeCenter extends StackPane {
   /** 同屏最多保留的通知条数。 */
   private static final int MAX_VISIBLE = 4;
 
+  /** 历史通知收纳上限：足够回看最近事件，又不会无限占内存。 */
+  private static final int MAX_HISTORY = 50;
+
   /** 信息 / 成功通知停留时间。 */
   private static final Duration INFO_DURATION = Duration.seconds(4);
 
@@ -61,6 +65,15 @@ public final class FNoticeCenter extends StackPane {
 
   /** 当前可见通知。 */
   private final List<Entry> entries = new ArrayList<>();
+
+  /** 通知历史（最新在前）；右下角卡片消失后仍可在通知收纳里回看。 */
+  private final List<NoticeRecord> history = new ArrayList<>();
+
+  /** 未读通知数；打开通知收纳后清零。 */
+  private int unreadCount;
+
+  /** 历史 / 未读数变化回调。 */
+  private Runnable onChanged;
 
   /** 桌面提醒出口。 */
   private DesktopSink desktopSink;
@@ -104,8 +117,18 @@ public final class FNoticeCenter extends StackPane {
    * @return 已加入的通知
    */
   public FNotice show(FNotice.Level level, String title, String message, Duration duration) {
-    FNotice notice = new FNotice(level, title, message);
+    FNotice.Level actualLevel = level == null ? FNotice.Level.INFO : level;
+    String actualTitle = title == null ? "" : title;
+    String actualMessage = message == null ? "" : message;
+    FNotice notice = new FNotice(actualLevel, actualTitle, actualMessage);
     notice.onClose(() -> dismiss(notice));
+
+    history.add(0, new NoticeRecord(actualLevel, actualTitle, actualMessage, Instant.now()));
+    while (history.size() > MAX_HISTORY) {
+      history.remove(history.size() - 1);
+    }
+    unreadCount++;
+    fireChanged();
 
     Entry entry = new Entry(notice, duration == null ? Duration.ZERO : duration);
     entries.add(entry);
@@ -127,7 +150,7 @@ public final class FNoticeCenter extends StackPane {
       });
     }
 
-    notifyDesktop(level, title, message);
+    notifyDesktop(actualLevel, actualTitle, actualMessage);
     return notice;
   }
 
@@ -176,6 +199,63 @@ public final class FNoticeCenter extends StackPane {
   }
 
   /**
+   * 通知历史快照（最新在前）。
+   *
+   * @return 历史通知
+   */
+  public List<NoticeRecord> history() {
+    return List.copyOf(history);
+  }
+
+  /**
+   * 未读通知数。
+   *
+   * @return 未读数
+   */
+  public int unreadCount() {
+    return unreadCount;
+  }
+
+  /**
+   * 把全部通知标记为已读（打开通知收纳时调用）。
+   */
+  public void markAllRead() {
+    if (unreadCount == 0) {
+      return;
+    }
+    unreadCount = 0;
+    fireChanged();
+  }
+
+  /**
+   * 清空历史通知并清零未读数。
+   */
+  public void clearHistory() {
+    if (history.isEmpty() && unreadCount == 0) {
+      return;
+    }
+    history.clear();
+    unreadCount = 0;
+    fireChanged();
+  }
+
+  /**
+   * 监听历史通知 / 未读数变化。
+   *
+   * @param action 回调；null 表示解除
+   */
+  public void setOnChanged(Runnable action) {
+    onChanged = action;
+  }
+
+  /** 通知历史 / 未读数变化时通知宿主。 */
+  private void fireChanged() {
+    if (onChanged != null) {
+      onChanged.run();
+    }
+  }
+
+  /**
    * 注入桌面提醒出口。
    *
    * @param sink 出口；null 表示关闭桌面提醒
@@ -190,6 +270,7 @@ public final class FNoticeCenter extends StackPane {
   public void dispose() {
     clear();
     desktopSink = null;
+    onChanged = null;
   }
 
   /**
@@ -254,6 +335,17 @@ public final class FNoticeCenter extends StackPane {
       return true;
     }
     return window instanceof Stage stage && stage.isIconified();
+  }
+
+  /**
+   * 一条已弹出的通知记录，用于状态栏的通知收纳。
+   *
+   * @param level   语义级别
+   * @param title   标题
+   * @param message 正文
+   * @param at      弹出时间
+   */
+  public record NoticeRecord(FNotice.Level level, String title, String message, Instant at) {
   }
 
   /** 一条通知的运行时状态。 */

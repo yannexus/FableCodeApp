@@ -80,6 +80,10 @@ public final class FTitleBarButton extends StackPane {
   /** 关闭图标额外挂的样式类（关闭图标是描边型，填充型图标不能直接套它的规则）。 */
   private static final String CLOSE_ICON_STYLE_CLASS = "f-title-icon-close";
 
+  /** 无样式表时的兜底按钮尺寸：与 tokens.css 的 title-button-width / title-height 保持一致。 */
+  private static final double FALLBACK_WIDTH = 44;
+  private static final double FALLBACK_HEIGHT = 40;
+
   /** 按下伪类（{@link StackPane} 不像 {@code ButtonBase} 那样自动置位，得手动维护）。 */
   private static final PseudoClass PRESSED = PseudoClass.getPseudoClass("pressed");
 
@@ -117,6 +121,11 @@ public final class FTitleBarButton extends StackPane {
     setFocusTraversable(false);
     setAlignment(Pos.CENTER);
     setPadding(Insets.EMPTY);
+    // 图标改为非托管后，没有样式表时 Region 的 pref 宽会退化为 0，按钮会叠在一起；
+    // 这里保留与 CSS 相同的兜底尺寸，真实窗口仍由 .f-title-button 的样式覆盖。
+    setMinSize(FALLBACK_WIDTH, FALLBACK_HEIGHT);
+    setPrefSize(FALLBACK_WIDTH, FALLBACK_HEIGHT);
+    setMaxSize(FALLBACK_WIDTH, FALLBACK_HEIGHT);
 
     icon.getStyleClass().add("f-title-icon");
     if (kind == Kind.CLOSE) {

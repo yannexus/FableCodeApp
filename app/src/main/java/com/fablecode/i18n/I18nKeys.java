@@ -238,10 +238,10 @@ public final class I18nKeys {
     public static final String UI_GIT_GROUP_UNSTAGED = "ui.git.group_unstaged";
     /** Git 分组：未跟踪。 */
     public static final String UI_GIT_GROUP_UNTRACKED = "ui.git.group_untracked";
-    /** 状态栏：开合底部抽屉。 */
-    public static final String UI_STATUS_DRAWER = "ui.status.drawer";
-    /** 状态栏：Git 面板按钮。 */
-    public static final String UI_STATUS_GIT = "ui.status.git";
+    /** 状态栏：通知收纳。 */
+    public static final String UI_STATUS_NOTIFICATIONS = "ui.status.notifications";
+    /** 状态栏：当前文件编码提示。 */
+    public static final String UI_STATUS_ENCODING = "ui.status.encoding";
     /** 状态栏后台任务：扫描工作区。 */
     public static final String UI_STATUS_TASK_SCANNING = "ui.status.task.scanning";
     /** 状态栏后台任务：Git fetch。 */
@@ -1986,6 +1986,12 @@ public final class I18nKeys {
     public static final String UI_NOTICE_FAILED_TITLE = "ui.notice.failed.title";
     /** 通知：Git 操作标题。 */
     public static final String UI_NOTICE_GIT_TITLE = "ui.notice.git.title";
+    /** 通知收纳标题。 */
+    public static final String UI_NOTICE_HISTORY_TITLE = "ui.notice.history.title";
+    /** 通知收纳空态。 */
+    public static final String UI_NOTICE_HISTORY_EMPTY = "ui.notice.history.empty";
+    /** 通知收纳：清空历史。 */
+    public static final String UI_NOTICE_HISTORY_CLEAR = "ui.notice.history.clear";
 
     // ---- 设置页补充 ----
     /** 设置：用户配置徽标。 */

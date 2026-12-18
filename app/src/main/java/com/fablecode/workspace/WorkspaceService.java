@@ -7,6 +7,11 @@ import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
@@ -1235,7 +1240,7 @@ public final class WorkspaceService {
      * @param root         项目根目录
      * @param relativePath 相对路径
      * @param modified     是否有未提交变更
-     * @return 文件内容；路径非法 / 文件不存在时为空
+     * @return 文件内容（含编码识别结果）；路径非法 / 文件不存在时为空
      */
     public Optional<FileContent> readFile(Path root, String relativePath, boolean modified) {
         if (root == null || relativePath == null || relativePath.isBlank()) {
@@ -1257,13 +1262,84 @@ public final class WorkspaceService {
             } else {
                 bytes = Files.readAllBytes(file);
             }
-            boolean binary = isBinary(bytes);
-            String content = binary ? "" : new String(bytes, StandardCharsets.UTF_8);
+            DecodedContent decoded = decodeContent(bytes, truncated);
             return Optional.of(new FileContent(relativePath.replace('\\', '/'), languageOf(file),
-                    content, modified, binary, truncated));
+                    decoded.text(), modified, decoded.binary(), truncated, decoded.encoding()));
         } catch (IOException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * 识别并解码文本：支持 BOM（UTF-8 / UTF-16 LE / UTF-16 BE）、UTF-8，非法 UTF-8 回退 GBK。
+     *
+     * @param bytes     原始字节（可能已按上限截断）
+     * @param truncated 是否截断
+     * @return 解码结果
+     */
+    private static DecodedContent decodeContent(byte[] bytes, boolean truncated) {
+        if (startsWith(bytes, 0xEF, 0xBB, 0xBF)) {
+            return new DecodedContent(new String(bytes, 3, bytes.length - 3,
+                    StandardCharsets.UTF_8), "UTF-8 BOM", false);
+        }
+        if (startsWith(bytes, 0xFF, 0xFE)) {
+            return new DecodedContent(new String(bytes, 2, bytes.length - 2,
+                    StandardCharsets.UTF_16LE), "UTF-16 LE", false);
+        }
+        if (startsWith(bytes, 0xFE, 0xFF)) {
+            return new DecodedContent(new String(bytes, 2, bytes.length - 2,
+                    StandardCharsets.UTF_16BE), "UTF-16 BE", false);
+        }
+        if (isBinary(bytes)) {
+            return new DecodedContent("", "", true);
+        }
+        if (!truncated && !isValidText(bytes, StandardCharsets.UTF_8)) {
+            Charset gb18030 = Charset.forName("GB18030");
+            if (isValidText(bytes, gb18030)) {
+                return new DecodedContent(new String(bytes, gb18030), "GBK", false);
+            }
+        }
+        return new DecodedContent(new String(bytes, StandardCharsets.UTF_8), "UTF-8", false);
+    }
+
+    /**
+     * 字节序列是否以指定魔数开头。
+     */
+    private static boolean startsWith(byte[] bytes, int... magic) {
+        if (bytes.length < magic.length) {
+            return false;
+        }
+        for (int index = 0; index < magic.length; index++) {
+            if ((bytes[index] & 0xFF) != magic[index]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 以严格模式校验字节是否为合法文本编码。
+     */
+    private static boolean isValidText(byte[] bytes, Charset charset) {
+        CharsetDecoder decoder = charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        try {
+            decoder.decode(ByteBuffer.wrap(bytes));
+            return true;
+        } catch (CharacterCodingException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 解码后的文本与编码标记。
+     *
+     * @param text     正文
+     * @param encoding 编码展示值
+     * @param binary   是否二进制
+     */
+    private record DecodedContent(String text, String encoding, boolean binary) {
     }
 
     /**

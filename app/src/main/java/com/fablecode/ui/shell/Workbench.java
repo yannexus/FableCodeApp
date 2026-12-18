@@ -75,7 +75,9 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -105,6 +107,9 @@ public final class Workbench extends StackPane {
   /** 右面板：提交图（所有分支的提交历史，只读；预览场景解析也要用，包内可见）。 */
   static final String PANEL_GRAPH = "graph";
 
+  /** 底部活动栏独立开关：控制台抽屉。 */
+  static final String ITEM_CONSOLE = "console";
+
   /** 底部活动栏入口：设置。 */
   private static final String ITEM_SETTINGS = "settings";
 
@@ -112,9 +117,6 @@ public final class Workbench extends StackPane {
   static final String DRAWER_LOGS = "logs";
   /** 抽屉页签 id：内置命令控制台。 */
   static final String DRAWER_CONSOLE = "console";
-
-  /** 状态栏按钮选中类。 */
-  private static final String ON = "on";
 
   /** 预览场景名：右栏展示提交图 fixture。 */
   private static final String PREVIEW_GIT_GRAPH = "git-graph";
@@ -512,9 +514,15 @@ public final class Workbench extends StackPane {
   /** 程序化同步右侧活动栏选中态时，抑制回调（避免收起面板时又触发 toggle）。 */
   private boolean syncingRightBar;
 
-  /** 状态栏按钮。 */
-  private FButton statusDrawer;
-  private FButton statusGit;
+  /** 状态栏通知收纳按钮与未读圆点。 */
+  private FButton noticeButton;
+  private Region noticeDot;
+
+  /** 状态栏通知收纳浮层。 */
+  private FPopover noticePopover;
+
+  /** 状态栏当前文件编码标签（无文件 / 二进制时隐藏）。 */
+  private Label encodingLabel;
 
   /**
    * 生产入口：没有会话、没有打开目录，界面如实显示空态。
@@ -1791,6 +1799,7 @@ public final class Workbench extends StackPane {
             for (Map.Entry<String, Optional<FileContent>> entry : contents.entrySet()) {
               applyReloadedFile(root, entry.getKey(), entry.getValue());
             }
+            updateStatus();
           }
         } finally {
           if (fileReloadPending) {
@@ -1825,7 +1834,7 @@ public final class Workbench extends StackPane {
     String missing = I18n.get(I18nKeys.UI_FILE_MISSING);
     if (previous == null || !missing.equals(previous.content())) {
       pane.updateFile(new WorkbenchModel.FilePreview(path,
-          previous == null ? "Text" : previous.language(), missing, false));
+          previous == null ? "Text" : previous.language(), missing, false, ""));
     }
   }
 
@@ -1840,7 +1849,8 @@ public final class Workbench extends StackPane {
     if (file.truncated()) {
       text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
     }
-    return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified());
+    return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified(),
+        file.binary() ? "" : file.encoding());
   }
 
   /**
@@ -2251,11 +2261,18 @@ public final class Workbench extends StackPane {
         I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
     leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SESSIONS));
+    leftBar.addBottomToggleItem(ITEM_CONSOLE,
+        lucide(LucideIcon.Glyph.SQUARE_TERMINAL, "fx-activity-icon"),
+        I18n.get(I18nKeys.DRAWER_CONSOLE));
     leftBar.addBottomItem(ITEM_SETTINGS,
         lucide(LucideIcon.Glyph.SETTINGS, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SETTINGS));
     leftBar.setOnSelected(id -> {
       if (syncingBar) {
+        return;
+      }
+      if (ITEM_CONSOLE.equals(id)) {
+        toggleConsoleDrawer();
         return;
       }
       if (ITEM_SETTINGS.equals(id)) {
@@ -2864,52 +2881,154 @@ public final class Workbench extends StackPane {
     statusTask = new StatusTaskIndicator();
     statusBar.setLeading(statusTask.node());
 
-    // 日志入口只保留抽屉里的 Logs 页签（原型 v2.7 去重）；复制路径在文件树 / 页签右键菜单。
-    statusDrawer = statusButton(LucideIcon.Glyph.SQUARE_TERMINAL,
-        I18n.get(I18nKeys.DRAWER_CONSOLE), () -> {
-          if (drawer.isCollapsed()) {
-            openDrawer(DRAWER_CONSOLE);
-          } else {
-            drawer.setCollapsed(true);
-          }
-        });
-    statusGit = statusButton(LucideIcon.Glyph.GIT, I18n.get(I18nKeys.UI_STATUS_GIT),
-        () -> {
-          rightAutoCollapsed = false;
-          rightPanel.setCollapsed(!rightPanel.isCollapsed());
-        });
+    // 右侧最右：通知收纳。打开时标记全部已读并重建历史列表。
+    noticeButton = FButton.iconOnly(lucide(LucideIcon.Glyph.BELL, "fx-status-icon"));
+    noticeButton.boxSize(20);
+    noticeButton.getStyleClass().addAll("fx-status-btn", "fx-status-notice-btn");
+    noticeDot = new Region();
+    noticeDot.getStyleClass().add("fx-status-notice-dot");
+    noticeDot.setMouseTransparent(true);
+    noticeDot.setMinSize(6, 6);
+    noticeDot.setPrefSize(6, 6);
+    noticeDot.setMaxSize(6, 6);
+    StackPane noticeSlot = new StackPane(noticeButton, noticeDot);
+    noticeSlot.getStyleClass().add("fx-status-notice");
+    noticeSlot.setAlignment(Pos.CENTER_LEFT);
+    StackPane.setAlignment(noticeButton, Pos.CENTER_LEFT);
+    StackPane.setAlignment(noticeDot, Pos.TOP_RIGHT);
+    StackPane.setMargin(noticeDot, new Insets(1, 1, 0, 0));
+    noticeSlot.setMinWidth(Region.USE_PREF_SIZE);
+    noticeSlot.setMaxWidth(Region.USE_PREF_SIZE);
 
-    drawer.collapsedProperty().addListener((obs, oldValue, collapsed) ->
-        setOn(statusDrawer, !collapsed));
-    rightPanel.collapsedProperty().addListener((obs, oldValue, collapsed) ->
-        setOn(statusGit, !collapsed));
-    setOn(statusDrawer, !drawer.isCollapsed());
-    setOn(statusGit, !rightPanel.isCollapsed());
-    statusBar.addRight(statusDrawer, statusGit);
+    noticePopover = new FPopover().width(340).group("status-notices");
+    noticePopover.onBeforeShow(() -> {
+      noticeCenter.markAllRead();
+      rebuildNoticePopover();
+    });
+    noticePopover.attach(noticeButton, FPopover.Placement.ABOVE);
+
+    // 编码标签位于通知按钮左侧；文件页签激活时由 updateStatus() 刷新，无文件 / 二进制时隐藏。
+    encodingLabel = new Label();
+    encodingLabel.getStyleClass().add("fx-status-encoding");
+    encodingLabel.setTooltip(new Tooltip(I18n.get(I18nKeys.UI_STATUS_ENCODING)));
+    encodingLabel.setMinWidth(Region.USE_PREF_SIZE);
+    encodingLabel.setVisible(false);
+    encodingLabel.setManaged(false);
+
+    // 右侧：编码标签在前，通知收纳固定在最右（与窗口右边缘保持对称留白）。
+    statusBar.addRight(encodingLabel, noticeSlot);
+    noticeCenter.setOnChanged(this::syncNoticeButton);
+    syncNoticeButton();
+    updateEncodingLabel(tabBar.selectedId());
   }
 
-  /**
-   * 状态栏按钮。
-   */
-  private FButton statusButton(LucideIcon.Glyph glyph, String text, Runnable action) {
-    FButton button = FButton.of(text, FButton.Variant.BARE)
-        .icon(lucide(glyph, "fx-status-icon"));
-    button.getStyleClass().add("fx-status-btn");
-    button.setOnAction(event -> action.run());
-    return button;
-  }
-
-  /**
-   * 切换 {@code .on}。
-   */
-  private void setOn(FButton button, boolean on) {
-    if (on) {
-      if (!button.getStyleClass().contains(ON)) {
-        button.getStyleClass().add(ON);
-      }
-    } else {
-      button.getStyleClass().remove(ON);
+  /** 刷新通知收纳按钮的未读圆点与提示文案。 */
+  private void syncNoticeButton() {
+    if (noticeButton == null) {
+      return;
     }
+    int unread = noticeCenter.unreadCount();
+    String label = I18n.get(I18nKeys.UI_STATUS_NOTIFICATIONS);
+    if (unread > 0) {
+      label = label + " \u00b7 " + unread;
+    }
+    noticeButton.tooltip(label);
+    if (noticeDot != null) {
+      noticeDot.setVisible(unread > 0);
+    }
+  }
+
+  /** 重建通知收纳浮层内容。 */
+  private void rebuildNoticePopover() {
+    if (noticePopover == null) {
+      return;
+    }
+    noticePopover.clear();
+    noticePopover.addTitle(I18n.get(I18nKeys.UI_NOTICE_HISTORY_TITLE),
+        lucide(LucideIcon.Glyph.BELL, "fx-notice-pop-title-icon"));
+    List<FNoticeCenter.NoticeRecord> records = noticeCenter.history();
+    if (records.isEmpty()) {
+      Label empty = new Label(I18n.get(I18nKeys.UI_NOTICE_HISTORY_EMPTY));
+      empty.getStyleClass().add("f-popover-empty");
+      noticePopover.addNode(empty);
+      return;
+    }
+    HBox clearRow = new HBox();
+    clearRow.getStyleClass().add("fx-notice-clear-row");
+    clearRow.setAlignment(Pos.CENTER_RIGHT);
+    FButton clear = FButton.of(I18n.get(I18nKeys.UI_NOTICE_HISTORY_CLEAR), FButton.Variant.BARE);
+    clear.getStyleClass().add("fx-notice-clear");
+    clear.setOnAction(event -> {
+      noticeCenter.clearHistory();
+      noticePopover.hide();
+    });
+    clearRow.getChildren().add(clear);
+    noticePopover.addNode(clearRow);
+
+    VBox list = new VBox();
+    list.getStyleClass().add("fx-notice-list");
+    for (FNoticeCenter.NoticeRecord item : records) {
+      list.getChildren().add(noticeRow(item));
+    }
+    noticePopover.addNode(list);
+  }
+
+  /** 一条通知收纳记录：级别点 + 标题 + 时间 + 正文。 */
+  private Node noticeRow(FNoticeCenter.NoticeRecord item) {
+    VBox row = new VBox(3);
+    row.getStyleClass().add("fx-notice-item");
+    HBox head = new HBox(6);
+    head.getStyleClass().add("fx-notice-item-head");
+    head.setAlignment(Pos.CENTER_LEFT);
+    Region dot = new Region();
+    dot.getStyleClass().addAll("fx-notice-item-dot", "fx-notice-item-dot-" + switch (item.level()) {
+      case INFO -> "info";
+      case SUCCESS -> "success";
+      case WARNING -> "warning";
+      case ERROR -> "error";
+    });
+    Label title = new Label(item.title().isBlank() ? item.message() : item.title());
+    title.getStyleClass().add("fx-notice-item-title");
+    title.setMaxWidth(Double.MAX_VALUE);
+    HBox.setHgrow(title, Priority.ALWAYS);
+    Label time = new Label(formatNoticeTime(item.at()));
+    time.getStyleClass().add("fx-notice-item-time");
+    head.getChildren().addAll(dot, title, time);
+    row.getChildren().add(head);
+    if (!item.message().isBlank() && !item.title().isBlank()) {
+      Label body = new Label(item.message());
+      body.getStyleClass().add("fx-notice-item-body");
+      body.setWrapText(true);
+      body.setMaxWidth(Double.MAX_VALUE);
+      row.getChildren().add(body);
+    }
+    return row;
+  }
+
+  /** 通知时间：当天只显示时分，跨天补日期。 */
+  private static String formatNoticeTime(Instant at) {
+    java.time.ZonedDateTime time = at.atZone(java.time.ZoneId.systemDefault());
+    java.time.ZonedDateTime now = java.time.ZonedDateTime.now();
+    java.time.format.DateTimeFormatter format = java.time.format.DateTimeFormatter.ofPattern(
+        time.toLocalDate().equals(now.toLocalDate()) ? "HH:mm" : "MM-dd HH:mm");
+    return time.format(format);
+  }
+
+  /** 刷新状态栏当前文件编码标签。 */
+  private void updateEncodingLabel(String id) {
+    if (encodingLabel == null) {
+      return;
+    }
+    String encoding = "";
+    if (id != null && id.startsWith("file:")) {
+      FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
+      WorkbenchModel.FilePreview preview = pane == null ? null : pane.preview();
+      encoding = preview == null ? "" : preview.encoding();
+    }
+    boolean show = encoding != null && !encoding.isBlank();
+    encodingLabel.setText(show ? encoding : "");
+    encodingLabel.setVisible(show);
+    encodingLabel.setManaged(show);
   }
 
   /**
@@ -2926,6 +3045,16 @@ public final class Workbench extends StackPane {
     }
     if (DRAWER_LOGS.equals(id) && logsView.following()) {
       logsView.scrollToEnd();
+    }
+    syncDrawerUi();
+  }
+
+  /** 左侧活动栏控制台开关：抽屉收起或停在 Logs 时打开 / 切到 Console，已在 Console 时收起。 */
+  private void toggleConsoleDrawer() {
+    if (!drawer.isCollapsed() && DRAWER_CONSOLE.equals(activeDrawer)) {
+      drawer.setCollapsed(true);
+    } else {
+      openDrawer(DRAWER_CONSOLE);
     }
   }
 
@@ -2981,6 +3110,8 @@ public final class Workbench extends StackPane {
    * 状态栏文案：后台任务优先，空闲时回退到当前上下文。
    */
   private void updateStatus() {
+    // 编码标签跟随当前页签，不随后台任务文案切换而消失。
+    updateEncodingLabel(tabBar.selectedId());
     // 后台任务优先：取最高优先级任务，多个任务时在文案后追加计数。
     BackgroundTasks.Task top = backgroundTasks.top();
     String connectKey = sessionConnectTaskKey();
@@ -3106,6 +3237,11 @@ public final class Workbench extends StackPane {
    */
   BackgroundTasks backgroundTasks() {
     return backgroundTasks;
+  }
+
+  /** 测试用：应用内通知中心（含历史收纳）。 */
+  FNoticeCenter noticeCenter() {
+    return noticeCenter;
   }
 
   /** 状态栏后台任务指示（回归用；状态栏未初始化时为 null）。 */
@@ -4858,6 +4994,7 @@ public final class Workbench extends StackPane {
   private void syncDrawerUi() {
     boolean open = !drawer.isCollapsed();
     logsView.setVisible(open && DRAWER_LOGS.equals(activeDrawer));
+    leftBar.setToggleActive(ITEM_CONSOLE, open && DRAWER_CONSOLE.equals(activeDrawer));
   }
 
   /**

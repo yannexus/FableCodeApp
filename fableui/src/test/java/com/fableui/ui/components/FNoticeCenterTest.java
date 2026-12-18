@@ -93,6 +93,36 @@ class FNoticeCenterTest {
     }
 
     /**
+     * 通知历史与未读数：弹出即计入历史与未读，打开收纳清零未读但保留历史，清空才移除。
+     */
+    @Test
+    void historyKeepsEntriesAndTracksUnreadSeparately() throws Exception {
+        FxTestHarness.run(() -> {
+            FNoticeCenter noticeCenter = new FNoticeCenter();
+            AtomicInteger changes = new AtomicInteger();
+            noticeCenter.setOnChanged(changes::incrementAndGet);
+
+            noticeCenter.show(FNotice.Level.WARNING, "Sync", "Pull failed");
+            assertEquals(1, noticeCenter.history().size());
+            assertEquals("Sync", noticeCenter.history().get(0).title());
+            assertEquals("Pull failed", noticeCenter.history().get(0).message());
+            assertEquals(FNotice.Level.WARNING, noticeCenter.history().get(0).level());
+            assertEquals(1, noticeCenter.unreadCount());
+            assertEquals(1, changes.get());
+
+            noticeCenter.markAllRead();
+            assertEquals(0, noticeCenter.unreadCount());
+            assertEquals(1, noticeCenter.history().size(), "已读不清历史");
+            assertEquals(2, changes.get());
+
+            noticeCenter.clearHistory();
+            assertTrue(noticeCenter.history().isEmpty());
+            assertEquals(0, noticeCenter.unreadCount());
+            assertEquals(3, changes.get());
+        });
+    }
+
+    /**
      * 长正文按三行截断并补省略号；tooltip 与无障碍文本仍保留全文。
      */
     @Test

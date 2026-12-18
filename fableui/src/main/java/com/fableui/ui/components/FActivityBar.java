@@ -97,6 +97,9 @@ public class FActivityBar extends VBox {
   /** id → 项。保持插入顺序，键盘遍历与测试都依赖它。 */
   private final Map<String, Item> items = new LinkedHashMap<>();
 
+  /** 独立开关项：不参与互斥选中，只通过 {@link #setToggleActive(String, boolean)} 亮灭。 */
+  private final Map<String, Item> toggles = new LinkedHashMap<>();
+
   /** 当前选中 id；null 表示没有选中项。 */
   private final ReadOnlyStringWrapper selectedId =
       new ReadOnlyStringWrapper(this, "selectedId", null);
@@ -147,7 +150,7 @@ public class FActivityBar extends VBox {
    * @throws IllegalArgumentException id 重复
    */
   public FButton addItem(String id, Node icon, String tooltip) {
-    return add(id, icon, tooltip, false);
+    return add(id, icon, tooltip, false, false);
   }
 
   /**
@@ -160,7 +163,23 @@ public class FActivityBar extends VBox {
    * @throws IllegalArgumentException id 重复
    */
   public FButton addBottomItem(String id, Node icon, String tooltip) {
-    return add(id, icon, tooltip, true);
+    return add(id, icon, tooltip, true, false);
+  }
+
+  /**
+   * 添加底部独立开关（例如控制台抽屉入口）：不占互斥选中位，不熄灭当前分区高亮。
+   *
+   * <p>点击始终回调 {@link #setOnSelected(Consumer)}，激活态由调用方按真实面板状态通过
+   * {@link #setToggleActive(String, boolean)} 同步。</p>
+   *
+   * @param id      项 id（唯一）
+   * @param icon    图标节点
+   * @param tooltip 提示文本
+   * @return 内部按钮
+   * @throws IllegalArgumentException id 重复
+   */
+  public FButton addBottomToggleItem(String id, Node icon, String tooltip) {
+    return add(id, icon, tooltip, true, true);
   }
 
   /**
@@ -170,11 +189,12 @@ public class FActivityBar extends VBox {
    * @param icon     图标
    * @param tooltip  提示
    * @param atBottom 是否放底部组
+   * @param toggle   是否独立开关项
    * @return 按钮
    */
-  private FButton add(String id, Node icon, String tooltip, boolean atBottom) {
+  private FButton add(String id, Node icon, String tooltip, boolean atBottom, boolean toggle) {
     Objects.requireNonNull(id, "id");
-    if (items.containsKey(id)) {
+    if (items.containsKey(id) || toggles.containsKey(id)) {
       throw new IllegalArgumentException("activity bar id already registered: " + id);
     }
 
@@ -197,8 +217,11 @@ public class FActivityBar extends VBox {
     node.setMaxHeight(ITEM_HEIGHT);
 
     button.setOnAction(event -> {
-      // 再次点击当前项仍是一次动作（例如收起面板或聚焦设置页）。
-      if (id.equals(selectedId.get())) {
+      if (toggle) {
+        // 独立开关每次点击都只是一次动作，不改变左侧当前分区选中态。
+        if (onSelected != null) onSelected.accept(id);
+      } else if (id.equals(selectedId.get())) {
+        // 再次点击当前项仍是一次动作（例如收起面板或聚焦设置页）。
         if (onSelected != null) onSelected.accept(id);
       } else {
         select(id);
@@ -206,7 +229,11 @@ public class FActivityBar extends VBox {
     });
 
     Item item = new Item(id, button, node);
-    items.put(id, item);
+    if (toggle) {
+      toggles.put(id, item);
+    } else {
+      items.put(id, item);
+    }
 
     if (atBottom) {
       ensureBottomDivider();
@@ -275,7 +302,25 @@ public class FActivityBar extends VBox {
    */
   public FButton item(String id) {
     Item item = items.get(id);
+    if (item == null) {
+      item = toggles.get(id);
+    }
     return item == null ? null : item.button;
+  }
+
+  /**
+   * 设置独立开关项的激活态（与当前分区选中态互不影响）。
+   *
+   * @param id     开关项 id
+   * @param active true 表示亮起
+   */
+  public void setToggleActive(String id, boolean active) {
+    Item item = toggles.get(id);
+    if (item == null) {
+      return;
+    }
+    item.node.pseudoClassStateChanged(ACTIVE, active);
+    item.button.setActive(active);
   }
 
   /**
