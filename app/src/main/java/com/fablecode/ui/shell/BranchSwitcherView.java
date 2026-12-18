@@ -79,6 +79,10 @@ public final class BranchSwitcherView extends StackPane {
   private Consumer<Branch> onCreateTag = branch -> {
   };
 
+  /** 与当前分支比较的回调。 */
+  private Consumer<Branch> onBranchCompare = branch -> {
+  };
+
   /** 分支行右键菜单。 */
   private final FPopover branchMenu = new FPopover().group("branch-row-menu");
 
@@ -239,6 +243,16 @@ public final class BranchSwitcherView extends StackPane {
    */
   public void setOnCreateTag(Consumer<Branch> callback) {
     onCreateTag = callback == null ? branch -> {
+    } : callback;
+  }
+
+  /**
+   * 注册分支比较回调。
+   *
+   * @param callback 回调；参数是右键的目标分支
+   */
+  public void setOnBranchCompare(Consumer<Branch> callback) {
+    onBranchCompare = callback == null ? branch -> {
     } : callback;
   }
 
@@ -494,6 +508,8 @@ public final class BranchSwitcherView extends StackPane {
     if (local && !branch.current()) {
       branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_MERGE, branch.name()), null,
           () -> branchMerge(branch));
+      branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_BRANCH_MENU_COMPARE), null,
+          () -> branchCompare(branch));
     }
     branchMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_CREATE_ENTRY), null,
         () -> branchCreateTag(branch));
@@ -517,6 +533,13 @@ public final class BranchSwitcherView extends StackPane {
     branchPopover.hide();
     branchBar.requestFocus();
     onBranchMerge.accept(branch);
+  }
+
+  /** 收起浮层并把「与当前分支比较」交给应用层。 */
+  private void branchCompare(Branch branch) {
+    branchPopover.hide();
+    branchBar.requestFocus();
+    onBranchCompare.accept(branch);
   }
 
   /** 收起浮层并把删除请求交给应用层（确认框在那边）。 */

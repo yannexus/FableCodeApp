@@ -32,9 +32,9 @@ import javafx.scene.layout.VBox;
  * 下面堆叠多个独立会话，默认优先使用 PTY 全屏终端 {@link TerminalConsoleView}（支持 TUI），
  * 平台不支持或启动失败时自动回退旧行模式 {@link WorkbenchConsoleView}。
  *
- * <p>「Run in Console」会新开一个会话执行脚本，不打断正在运行的旧会话；关闭最后一个会话时
- * 自动补一个空控制台，保证 Console 页签始终可用。页签条可横向滚动（滚轮 / 两端箭头），
- * 选中页签会自动滚进视口，+ 新建按钮固定在右侧不随页签滚走。</p>
+ * <p>「Run」优先复用当前空闲的 console 会话（不新增页签），当前会话正忙时才新开一个；
+   * 关闭最后一个会话时自动补一个空控制台，保证 Console 页签始终可用。页签条可横向滚动
+   * （滚轮 / 两端箭头），选中页签会自动滚进视口，+ 新建按钮固定在右侧不随页签滚走。</p>
  */
 final class ConsoleDeck {
 
@@ -229,12 +229,19 @@ final class ConsoleDeck {
   }
 
   /**
-   * 新开一个会话并执行命令（供文件树 / 页签「Run in Console」调用）。
+   * 在当前控制台执行命令：优先复用当前空闲会话（不新增页签）；当前会话正忙或尚未就绪时
+   * 才新开一个会话，避免把命令输入到运行中的进程里。
    *
    * @param command 已组装好的 Shell 命令
    */
-  void runInNewSession(String command) {
-    Session session = createSession();
+  void runInConsole(String command) {
+    if (command == null || command.isBlank()) {
+      return;
+    }
+    Session session = active;
+    if (session == null || !session.view.canReuseForExternalCommand()) {
+      session = createSession();
+    }
     selectSession(session);
     session.view.refreshWorkspace();
     session.view.runExternalCommand(command);

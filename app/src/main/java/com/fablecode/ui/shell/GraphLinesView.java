@@ -161,6 +161,12 @@ final class GraphLinesView extends Pane {
   /** 请求 Reset 当前分支到指定提交的回调。 */
   private Consumer<GitHistory.Commit> onRequestReset = commit -> { };
 
+  /** 请求从提交创建本地分支的回调。 */
+  private Consumer<GitHistory.Commit> onCreateBranchAt = commit -> { };
+
+  /** 请求检出指定提交（detached HEAD）的回调。 */
+  private Consumer<GitHistory.Commit> onCheckoutCommit = commit -> { };
+
   /** 行右键菜单：与 Git 面板文件行共用 FPopover 外观。 */
   private final FPopover rowMenu = new FPopover().group("git-graph-row");
 
@@ -223,6 +229,16 @@ final class GraphLinesView extends Pane {
   /** 设置 Reset 回调。 */
   void setOnRequestReset(Consumer<GitHistory.Commit> value) {
     onRequestReset = value == null ? commit -> { } : value;
+  }
+
+  /** 设置「从此提交创建分支」回调。 */
+  void setOnCreateBranchAt(Consumer<GitHistory.Commit> value) {
+    onCreateBranchAt = value == null ? commit -> { } : value;
+  }
+
+  /** 设置「检出此提交」回调。 */
+  void setOnCheckoutCommit(Consumer<GitHistory.Commit> value) {
+    onCheckoutCommit = value == null ? commit -> { } : value;
   }
 
   /**
@@ -841,14 +857,21 @@ final class GraphLinesView extends Pane {
     rowMenu.addTitle(commit.shortHash());
     rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_COPY_HASH), null,
         () -> FileActions.copy(commit.hash()));
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_COPY_SHORT_HASH), null,
+        () -> FileActions.copy(commit.shortHash()));
     rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_TAG_CREATE_ENTRY), null,
         () -> onCreateTag.accept(commit));
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_CREATE_BRANCH), null,
+        () -> onCreateBranchAt.accept(commit));
     rowMenu.addSeparator();
     rowMenu.addItem(cherryLabel, null, () -> onCherryPick.accept(cherryTargets));
     rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_REVERT), null,
         () -> onRevert.accept(commit));
     rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_RESET), null,
         () -> onRequestReset.accept(commit));
+    rowMenu.addSeparator();
+    rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_GRAPH_CHECKOUT), null,
+        () -> onCheckoutCommit.accept(commit));
   }
 
   /** 当前行作为右键目标时的 Cherry-pick 提交列表：多选含该行则全部按旧→新返回。 */

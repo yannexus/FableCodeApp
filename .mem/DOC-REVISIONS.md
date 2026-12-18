@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-17 — M5 / M6：Rebase、分支比较、忽略规则、提交图搜索、Reflog、hunk 级操作
+
+- **改了什么**：`docs/DESIGN.md` §8.1.1 新增 8g（Rebase / 分支比较 / 提交建分支 / detached 检出 / 忽略规则）与 8h（搜索 / 路径过滤 / Reflog / hunk 级 Stage / Unstage / Discard）；`docs/UI_DESIGN.md` 同步提交行与分支行菜单、筛选条、Reflog 对话框、diff hunk 菜单。
+- **理由**：M4 留下 Rebase、分支比较、提交行操作与忽略规则管理；提交历史缺少搜索与路径过滤，误删提交没有 reflog 恢复入口，diff 只能整文件暂存 / 回滚。
+- **权衡**：Rebase 仅支持非交互式 rebase 到本地分支或提交，要求 clean、非 detached、无进行中操作；Continue / Skip / Abort 复用通用操作状态；detached 检出明确提示后续提交不属于任何分支。hunk 操作通过单文件 diff 拆出带文件头 patch 并走 `git apply --cached|--reverse`，Discard 需 danger 确认且只用于工作区 diff；路径过滤拒绝绝对路径与 `..`；`--all` 之外的 ref 选择与 diff 行级操作留后续。
+- **验证**：定向测试通过（`GitM5Test` 7、`GitM6Test` 3、`GitGraphPaneTest`、`GitPanelMergeBannerTest`、`BranchSwitcherGroupsTest`、`WorkbenchGitChromeTest`、`WorkbenchGitActionsKeyedFailureTest`）；中英资源键集合一致（1042/1042，无重复，`I18nKeys` 常量均有对应条目；`check-i18n.ps1` 仅命中既有 `Workbench.java:3584` 硬编码预览文本）；全量 `mvn -o test` 通过（FableUI 127 + App 1065 = 1192 run / 0 failures / 0 errors / 14 skipped）；真机验收待做。
+
 ## 2026-12-17 — 历史救援：Revert / Cherry-pick / Reset 与通用操作状态（GIT_PLAN M4）
 
 - **改了什么**：`DESIGN.md` §8.1.1 新增第 8f 条；`UI_DESIGN.md` §8.1 把合并横幅泛化为 MERGE / REVERT / CHERRY_PICK 通用进行中横幅（Cherry-pick 增加 Skip），§8.4 提交行右键菜单新增 Cherry-pick / Revert / Reset；`GitService.MergeState` 增加操作类型并识别 `REVERT_HEAD` / `CHERRY_PICK_HEAD`，新增 revert / cherry-pick / reset / continue / skip / abort 分发。

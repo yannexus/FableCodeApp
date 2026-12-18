@@ -206,4 +206,25 @@ class GitPanelMergeBannerTest {
             assertFalse(panel.skipOperationShown());
         });
     }
+
+    /** Rebase 进行中：标题与按钮切到 Rebase，Skip 可用状态随冲突变化。 */
+    @Test
+    void rebaseOperationUsesRebaseTextsAndSkip() throws Exception {
+        fx(() -> {
+            GitPanelView panel = new GitPanelView();
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.REBASE,
+                List.of("file.txt")));
+            assertEquals(I18n.get(I18nKeys.UI_GIT_REBASE_BANNER_TITLE), panel.bannerTitleText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_CONTINUE_REBASE),
+                panel.continueOperationText());
+            assertEquals(I18n.get(I18nKeys.UI_GIT_ABORT_REBASE), panel.abortOperationText());
+            assertTrue(panel.skipOperationShown());
+            assertFalse(panel.canSkipOperation());
+
+            panel.setSnapshot(operationSnapshot(GitService.MergeState.Operation.REBASE,
+                List.of()));
+            assertTrue(panel.canContinueMerge());
+            assertTrue(panel.canSkipOperation());
+        });
+    }
 }

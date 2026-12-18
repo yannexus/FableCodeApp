@@ -1868,6 +1868,20 @@
 - 接线（`WorkbenchGitActions` + `Workbench`）：`performStage` / `performUnstage` 走统一后台写流程；`requestAmendLastCommit` 先读最近提交信息再开预填编辑窗（可选是否并入暂存改动，空信息在字段上报错不关窗）；`requestUndoLastCommit` 二次确认后 soft 回退；`performGitOperation("commit")` 对空暂存 / 冲突前置拦截，失败按 `messageKey` 映射提示（空白错误带 git 原文）。
 - 回归：定向测试通过（`GitStageCommitTest` 23、`GitPanelSelectionTest` 10、`WorkbenchGitActionsKeyedFailureTest` 4、`WorkbenchGitChromeTest` 16、`GitSyncTest` 5）；全量 `mvn -o test` 通过（997 run，0 failures / 0 errors，14 skipped）；`I18nKeys` 与中英 bundle 键数一致（755 / 755）。
 
+### Git 提交图搜索 / Reflog / hunk 级操作（2026-12-17，GIT_PLAN M6）
+
+- 设计：`docs/DESIGN.md` §8.1.1 新增 8h；`docs/UI_DESIGN.md` 更新提交图筛选条、Reflog 与 diff hunk 菜单说明。
+- 数据层（`GitService` / `WorkspaceService`）：`readHistory(directory, limit, pathFilter)` 支持 `git log --all -- <path>`（校验相对路径）；`readReflog(directory, limit)` 返回 `ReflogEntry`；`readHunks(directory, path, staged)` 解析单文件 diff 为 `GitHunk`（含文件头 patch）；`performHunkAction` 通过临时 patch 执行 `git apply --cached`（Stage）、`git apply --cached --reverse`（Unstage）、`git apply --reverse`（Discard），Discard 在 UI 需 danger 确认。
+- 界面层：`GitGraphPane` 顶部增加搜索框（主题 / 作者 / hash 客户端过滤，清空恢复）与路径过滤框（回车调用 `setOnPathFilter`，由 `Workbench` 后台重读）；`WorkbenchGitActions.requestReflog` 展示最近 100 条 reflog，可在记录上创建分支或发起 Reset；`DiffLinesView` 为行节点绑定右键菜单（Stage / Unstage / Discard hunk），`DiffPane.setOnHunkAction` 转发，`Workbench` 仅对工作区 diff 页签接线并调用 `requestHunkAction`，操作后 `refreshWorkspace` 触发 `reloadDiffTabs`。
+- 测试：`GitM6Test` 3 项通过；`GitGraphPaneTest` 搜索与路径过滤测试通过；中英资源 1042/1042 键集合一致且无重复；全量 `mvn -o test` 通过（FableUI 127 + App 1065 = 1192 run，0 failures / 0 errors，14 skipped）。真机验收待做。
+
+### Git Rebase / 分支比较 / 忽略规则（2026-12-17，GIT_PLAN M5）
+
+- 设计：`docs/DESIGN.md` §8.1.1 新增 8g；`docs/UI_DESIGN.md` 更新提交行菜单、比较对话框、筛选条等说明。
+- 数据层（`GitService` / `WorkspaceService`）：`MergeState.Operation` 增加 `REBASE`，`readMergeState` 检测 rebase-merge / rebase-apply；`rebase(directory, target)` 仅接受本地分支或提交 hash，要求工作区 clean、HEAD 非 detached、无进行中操作，冲突返回 `UI_GIT_REBASE_CONFLICT`；Continue / Skip / Abort 支持 Rebase；新增 `compareBranches`（`GitBranchCompare`：ahead / behind / 两侧提交 / 两分支差异文件）、`createBranchAt`、`checkoutCommit`、`currentBranch`、`addToGitignore`、`readGitignore`、`saveGitignore`。
+- 界面层：`GraphLinesView` 菜单增加 Copy short hash / Create branch here… / Checkout this commit (detached)… 及对应回调；`GitGraphPane` / `WorkbenchGitActions` 新增 `requestRebase`、`requestCreateBranchAt`、`requestCheckoutCommit`、`requestCompareBranch`、`requestAddToIgnore`、`requestEditGitignore`；`BranchSwitcherView` 本地非当前分支菜单增加 Compare with current branch…；`GitPanelView` 横幅支持 REBASE、未跟踪文件菜单增加 Add to .gitignore、detached HEAD 显示提示；`Workbench` 更多菜单增加 Reflog… 与 Edit .gitignore… 并接线。
+- 测试：`GitM5Test` 7 项通过；`GitGraphPaneTest`、`GitPanelMergeBannerTest`、`BranchSwitcherGroupsTest`、`WorkbenchGitChromeTest`、`WorkbenchGitActionsKeyedFailureTest` 已同步；真机验收待做。
+
 ### Git 历史救援：Revert / Cherry-pick / Reset 与通用操作状态（2026-12-17，GIT_PLAN M4）
 
 - 设计先行：`docs/DESIGN.md` §8.1.1 新增第 8f 条；`docs/UI_DESIGN.md` §8.1 把合并横幅泛化为 MERGE / REVERT / CHERRY_PICK 通用进行中横幅（Cherry-pick 额外显示 Skip），§8.4 提交行右键菜单新增 Cherry-pick / Revert / Reset；理由与权衡见 `.mem/DOC-REVISIONS.md`。

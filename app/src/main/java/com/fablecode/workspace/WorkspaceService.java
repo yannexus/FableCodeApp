@@ -1,6 +1,7 @@
 package com.fablecode.workspace;
 
 import com.fablecode.git.CommitDetail;
+import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
@@ -498,6 +499,143 @@ public final class WorkspaceService {
      */
     public GitService.SyncResult skipOperation(Path root) {
         return gitService.skipOperation(root);
+    }
+
+    /**
+     * 把当前分支 Rebase 到目标本地分支或提交。
+     *
+     * @param root   仓库根
+     * @param target 分支名或提交 hash
+     * @return 结果
+     */
+    public GitService.SyncResult rebase(Path root, String target) {
+        return gitService.rebase(root, target);
+    }
+
+    /**
+     * 比较当前分支与目标本地分支。
+     *
+     * @param root   仓库根
+     * @param base   当前分支
+     * @param target 目标分支
+     * @return 比较结果
+     */
+    public GitBranchCompare compareBranches(Path root, String base, String target) {
+        return gitService.compareBranches(root, base, target);
+    }
+
+    /**
+     * 在指定提交上创建本地分支（不切换）。
+     *
+     * @param root   仓库根
+     * @param name   新分支名
+     * @param commit 提交 hash
+     * @return 结果
+     */
+    public GitService.SyncResult createBranchAt(Path root, String name, String commit) {
+        return gitService.createBranchAt(root, name, commit);
+    }
+
+    /**
+     * 检出指定提交（detached HEAD）。
+     *
+     * @param root   仓库根
+     * @param commit 提交 hash
+     * @return 结果
+     */
+    public GitService.SyncResult checkoutCommit(Path root, String commit) {
+        return gitService.checkoutCommit(root, commit);
+    }
+
+    /**
+     * 读取当前分支名；detached HEAD 时为空串。
+     *
+     * @param root 仓库根
+     * @return 分支名
+     */
+    public String currentBranch(Path root) {
+        return gitService.currentBranch(root);
+    }
+
+    /**
+     * 读取 reflog。
+     *
+     * @param root  仓库根
+     * @param limit 条数上限
+     * @return 记录列表
+     */
+    public List<GitService.ReflogEntry> readReflog(Path root, int limit) {
+        return gitService.readReflog(root, limit);
+    }
+
+    /**
+     * 把未跟踪文件加入 .gitignore。
+     *
+     * @param root  仓库根
+     * @param paths 相对路径
+     * @return 结果
+     */
+    public GitService.SyncResult addToGitignore(Path root, List<String> paths) {
+        return gitService.addToGitignore(root, paths);
+    }
+
+    /**
+     * 读取 .gitignore。
+     *
+     * @param root 仓库根
+     * @return 文本
+     */
+    public String readGitignore(Path root) {
+        return gitService.readGitignore(root);
+    }
+
+    /**
+     * 保存 .gitignore。
+     *
+     * @param root    仓库根
+     * @param content 内容
+     * @return 结果
+     */
+    public GitService.SyncResult saveGitignore(Path root, String content) {
+        return gitService.saveGitignore(root, content);
+    }
+
+    /**
+     * 读取文件 diff hunk 列表。
+     *
+     * @param root   仓库根
+     * @param path   相对路径
+     * @param staged true 表示已暂存方向
+     * @return hunk 列表
+     */
+    public List<GitService.GitHunk> readHunks(Path root, String path, boolean staged) {
+        return gitService.readHunks(root, path, staged);
+    }
+
+    /**
+     * 对单个 hunk 执行操作。
+     *
+     * @param root      仓库根
+     * @param path      相对路径
+     * @param hunkIndex hunk 序号
+     * @param action    操作
+     * @return 结果
+     */
+    public GitService.SyncResult performHunkAction(Path root, String path, int hunkIndex,
+                                                   GitService.HunkAction action) {
+        return gitService.performHunkAction(root, path, hunkIndex, action);
+    }
+
+    /**
+     * 按路径过滤读取提交历史。
+     *
+     * @param root       仓库根
+     * @param limit      条数上限
+     * @param pathFilter 路径过滤；空表示不过滤
+     * @return 历史快照
+     */
+    public GitHistory.Snapshot readHistory(Path root, int limit, String pathFilter) {
+        return gitService.readHistory(root, limit, pathFilter);
     }
 
     /**

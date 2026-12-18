@@ -137,6 +137,15 @@ class WorkbenchGitActionsKeyedFailureTest {
         String skip = WorkbenchGitActions.gitKeyedFailure(new GitService.SyncResult(
             false, "fatal: skip failed", I18nKeys.UI_GIT_SKIP_OPERATION_FAILED));
         assertTrue(skip.contains("fatal: skip failed"), skip);
+        String rebase = WorkbenchGitActions.gitKeyedFailure(new GitService.SyncResult(
+            false, "fatal: rebase failed", I18nKeys.UI_GIT_REBASE_FAILED));
+        assertTrue(rebase.contains("fatal: rebase failed"), rebase);
+        assertEquals(I18n.get(I18nKeys.UI_GIT_REBASE_CONFLICT),
+            WorkbenchGitActions.gitKeyedFailure(new GitService.SyncResult(
+                false, "conflict", I18nKeys.UI_GIT_REBASE_CONFLICT)));
+        assertTrue(WorkbenchGitActions.gitKeyedFailure(new GitService.SyncResult(
+            false, "fatal: hunk apply failed", I18nKeys.UI_GIT_HUNK_FAILED))
+            .contains("fatal: hunk apply failed"));
     }
 
     @Test

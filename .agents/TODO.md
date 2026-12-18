@@ -8,6 +8,22 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-17 — Git Rebase / 分支比较 / 忽略规则（GIT_PLAN M5）
+
+- [x] 设计：`docs/DESIGN.md` §8.1.1 新增 8g；`docs/UI_DESIGN.md` 提交行菜单 / 分支比较 / 筛选条 / Reflog / hunk 操作说明更新。
+- [x] 数据层：`MergeState.Operation` 增加 `REBASE` 并检测 rebase-merge / rebase-apply；`rebase`（校验本地分支或提交、要求 clean / 非 detached / 无进行中操作）、`compareBranches`（ahead / behind、两侧提交、两分支差异文件）、`createBranchAt`、`checkoutCommit`（detached）、`currentBranch`、`addToGitignore`（根锚定去重追加）、`readGitignore`、`saveGitignore`；Continue / Skip / Abort 支持 Rebase 分发；`WorkspaceService` 透传。
+- [x] 界面层：提交行菜单增加 Copy short hash / Create branch here… / Checkout this commit (detached)…；分支行右键增加 Compare with current branch…；Git 面板横幅支持 REBASE 标题与 Continue / Skip / Abort；未跟踪文件右键增加 Add to .gitignore；更多菜单增加 Reflog… 与 Edit .gitignore…；Detached HEAD 时分支摘要显示提示；`WorkbenchGitActions` 新增对应对话框与后台流程；`Workbench` 接线。
+- [x] 测试：新增 `GitM5Test` 7 项（rebase 成功 / 冲突 Continue / Skip / Abort / 脏与非法目标、分支比较、提交建分支 / detached 检出、gitignore 追加与保存）；更新 `GitGraphPaneTest`、`GitPanelMergeBannerTest`、`BranchSwitcherGroupsTest`、`WorkbenchGitChromeTest`、`WorkbenchGitActionsKeyedFailureTest`；全量测试通过（见 M6 小节）。
+- [ ] 真机验收（与 M4 一起）：提交行菜单、分支比较对话框、Rebase 横幅、Detached HEAD 提示、.gitignore 对话框。
+
+## 2026-12-17 — Git 提交图搜索 / Reflog / hunk 级操作（GIT_PLAN M6）
+
+- [x] 设计：`docs/DESIGN.md` §8.1.1 新增 8h；`docs/UI_DESIGN.md` 补充筛选条、Reflog、diff hunk 右键菜单。
+- [x] 数据层：`readHistory(directory, limit, pathFilter)` 按路径重读（拒绝绝对路径 / `..`）；`readReflog` 解析最近 100 条；`readHunks` 按单文件 staged / unstaged diff 拆 hunk；`performHunkAction` 用临时 patch + `git apply --cached|--reverse` 支持 Stage / Unstage / Discard；`WorkspaceService` 透传。
+- [x] 界面层：`GitGraphPane` 顶部搜索框（主题 / 作者 / hash 客户端过滤）与路径过滤框（回车重读）；`WorkbenchGitActions.requestReflog` 弹窗支持在记录上创建分支或 Reset；`DiffLinesView` / `DiffPane` 行右键提供 Stage hunk / Unstage hunk / Discard hunk…（Discard danger 确认，仅工作区 diff 启用）；`Workbench` 接线。
+- [x] 测试：新增 `GitM6Test` 3 项（路径过滤历史 / Reflog / 两个 hunk 分别 Stage / Unstage / Discard 且只影响目标 hunk）；`GitGraphPaneTest` 新增搜索过滤与路径过滤通知测试；i18n 中英 1042/1042 键集合一致无重复；全量 `mvn -o test` 通过（FableUI 127 + App 1065 = 1192 run / 0 fail / 0 error / 14 skipped）。
+- [ ] 真机验收：搜索 / 路径过滤在窄面板下的布局、Reflog 对话框长列表、diff hunk 右键菜单与确认框、操作后 diff 页签刷新。
+
 ## 2026-12-17 — Git 历史救援：Revert / Cherry-pick / Reset（GIT_PLAN M4）
 
 - [x] 设计先行：`docs/DESIGN.md` §8.1.1 新增第 8f 条；`docs/UI_DESIGN.md` §8.1 合并横幅泛化为 MERGE / REVERT / CHERRY_PICK 通用进行中横幅（Cherry-pick 增加 Skip），§8.4 提交行右键菜单新增 Cherry-pick / Revert / Reset；`.mem/DOC-REVISIONS.md` 记录。

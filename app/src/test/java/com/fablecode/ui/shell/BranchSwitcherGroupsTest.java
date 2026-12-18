@@ -98,11 +98,12 @@ class BranchSwitcherGroupsTest {
             view.setBranches(List.of(new Branch("main", true), new Branch("topic", false)));
 
             var items = view.rowMenuFor(new Branch("topic", false)).items();
-            assertEquals(5, items.size());
+            assertEquals(6, items.size());
             assertTrue(items.get(0).label().getText().contains("topic"), "第一项是把当前分支合并进它");
-            assertTrue(items.get(1).label().getText().toLowerCase().contains("tag"));
-            assertTrue(items.get(2).label().getText().toLowerCase().contains("rename"));
-            assertTrue(items.get(4).label().getText().toLowerCase().contains("delete"));
+            assertTrue(items.get(1).label().getText().toLowerCase().contains("compare"));
+            assertTrue(items.get(2).label().getText().toLowerCase().contains("tag"));
+            assertTrue(items.get(3).label().getText().toLowerCase().contains("rename"));
+            assertTrue(items.get(5).label().getText().toLowerCase().contains("delete"));
         });
     }
 

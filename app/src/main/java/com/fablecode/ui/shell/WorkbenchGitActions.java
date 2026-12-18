@@ -2,6 +2,7 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitRemote;
 import com.fablecode.git.GitService;
@@ -2400,8 +2401,9 @@ final class WorkbenchGitActions {
            I18nKeys.UI_GIT_UPSTREAM_FAILED, I18nKeys.UI_GIT_IDENTITY_SAVE_FAILED,
            I18nKeys.UI_GIT_REVERT_FAILED, I18nKeys.UI_GIT_CHERRY_PICK_FAILED,
            I18nKeys.UI_GIT_RESET_FAILED, I18nKeys.UI_GIT_CONTINUE_OPERATION_FAILED,
-           I18nKeys.UI_GIT_SKIP_OPERATION_FAILED,
-           I18nKeys.UI_GIT_ABORT_MERGE_FAILED ->
+           I18nKeys.UI_GIT_SKIP_OPERATION_FAILED, I18nKeys.UI_GIT_ABORT_MERGE_FAILED,
+           I18nKeys.UI_GIT_REBASE_FAILED, I18nKeys.UI_GIT_HUNK_FAILED,
+           I18nKeys.UI_GIT_CREATE_FAILED, I18nKeys.UI_GIT_IGNORE_FAILED ->
           I18n.get(key, gitDetail(result.message()));
       default -> I18n.get(key);
     };
@@ -3100,13 +3102,16 @@ final class WorkbenchGitActions {
 
     boolean cherryAbort = merge.operation() == GitService.MergeState.Operation.CHERRY_PICK;
     boolean revertAbort = merge.operation() == GitService.MergeState.Operation.REVERT;
+    boolean rebaseAbort = merge.operation() == GitService.MergeState.Operation.REBASE;
     String title = cherryAbort ? I18n.get(I18nKeys.UI_GIT_ABORT_CHERRY_PICK_TITLE)
         : revertAbort ? I18n.get(I18nKeys.UI_GIT_ABORT_REVERT_TITLE)
+        : rebaseAbort ? I18n.get(I18nKeys.UI_GIT_ABORT_REBASE_TITLE)
         : I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_TITLE);
-    String subtitle = cherryAbort || revertAbort
+    String subtitle = cherryAbort || revertAbort || rebaseAbort
         ? I18n.get(I18nKeys.UI_GIT_ABORT_OPERATION_SUBTITLE,
             I18n.get(cherryAbort ? I18nKeys.UI_GIT_CONFLICT_OPERATION_CHERRY_PICK
-                : I18nKeys.UI_GIT_CONFLICT_OPERATION_REVERT),
+                : revertAbort ? I18nKeys.UI_GIT_CONFLICT_OPERATION_REVERT
+                : I18nKeys.UI_GIT_CONFLICT_OPERATION_REBASE),
             branch, conflicts)
         : I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_SUBTITLE, branch, conflicts);
     FxDialog dialog = FxDialog.of(title, subtitle)
@@ -3119,7 +3124,9 @@ final class WorkbenchGitActions {
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
     cancel.setOnAction(event -> dialog.hide());
     FButton confirm = FButton.of(I18n.get(cherryAbort ? I18nKeys.UI_GIT_ABORT_CHERRY_PICK
-        : revertAbort ? I18nKeys.UI_GIT_ABORT_REVERT : I18nKeys.UI_GIT_ABORT_MERGE));
+        : revertAbort ? I18nKeys.UI_GIT_ABORT_REVERT
+        : rebaseAbort ? I18nKeys.UI_GIT_ABORT_REBASE
+        : I18nKeys.UI_GIT_ABORT_MERGE));
     confirm.getStyleClass().add("f-button-danger");
     confirm.setOnAction(event -> {
       dialog.hide();
@@ -3215,7 +3222,8 @@ final class WorkbenchGitActions {
     host.panel().showSyncError("");
     host.setToolsDisabled(true);
     host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
-        I18nKeys.UI_STATUS_TASK_MERGING);
+        beforeOp == GitService.MergeState.Operation.REBASE
+            ? I18nKeys.UI_STATUS_TASK_REBASING : I18nKeys.UI_STATUS_TASK_MERGING);
     host.workspaceExecutor().execute(() -> {
       GitService.SwitchResult result = switch (action) {
         case ABORT -> host.workspaceService().abortMerge(root);
@@ -3256,6 +3264,8 @@ final class WorkbenchGitActions {
                   landed.isBlank() ? branch : landed);
               case CHERRY_PICK -> I18n.get(I18nKeys.UI_GIT_ABORT_CHERRY_PICK_OK,
                   landed.isBlank() ? branch : landed);
+              case REBASE -> I18n.get(I18nKeys.UI_GIT_ABORT_REBASE_OK,
+                  landed.isBlank() ? branch : landed);
               default -> I18n.get(I18nKeys.UI_GIT_ABORT_MERGE_OK,
                   landed.isBlank() ? branch : landed);
             };
@@ -3267,6 +3277,8 @@ final class WorkbenchGitActions {
               case REVERT -> I18n.get(I18nKeys.UI_GIT_CONTINUE_REVERT_OK,
                   landed.isBlank() ? branch : landed);
               case CHERRY_PICK -> I18n.get(I18nKeys.UI_GIT_CONTINUE_CHERRY_PICK_OK,
+                  landed.isBlank() ? branch : landed);
+              case REBASE -> I18n.get(I18nKeys.UI_GIT_CONTINUE_REBASE_OK,
                   landed.isBlank() ? branch : landed);
               default -> I18n.get(I18nKeys.UI_GIT_CONTINUE_MERGE_OK,
                   landed.isBlank() ? branch : landed);
@@ -3282,6 +3294,338 @@ final class WorkbenchGitActions {
         host.refreshWorkspace();
       });
     });
+  }
+
+  // M5/M6: Rebase / 提交操作 / 分支比较 / 忽略规则 / Reflog / Hunk
+
+  /** 把当前分支 Rebase 到指定提交（提交行右键）。 */
+  void requestRebase(GitHistory.Commit commit) {
+    Path root = host.projectRoot();
+    if (commit == null || host.previewMode() || root == null || branchSwitching
+            || gitSyncRunning) {
+      return;
+    }
+    GitSnapshot snapshot = host.panel().snapshot();
+    String branch = snapshot == null ? "" : snapshot.branch();
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REBASE_TITLE),
+        I18n.get(I18nKeys.UI_GIT_REBASE_SUBTITLE, branch, commit.shortHash()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT)
+        .icon(icon(LucideIcon.Glyph.GIT, "fx-branch-compare-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_REBASE_ACTION));
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_REBASING,
+          () -> host.workspaceService().rebase(root, commit.hash()),
+          I18nKeys.UI_GIT_REBASE_OK, I18nKeys.UI_GIT_REBASE_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 在指定提交上创建本地分支（不切换）。 */
+  void requestCreateBranchAt(GitHistory.Commit commit) {
+    Path root = host.projectRoot();
+    if (commit == null || host.previewMode() || root == null || branchSwitching
+            || gitSyncRunning) {
+      return;
+    }
+    WorkspaceSnapshot workspace = host.workspace();
+    FTextField field = new FTextField();
+    field.setMaxWidth(Double.MAX_VALUE);
+    field.setPromptText(I18n.get(I18nKeys.UI_GIT_CREATE_PROMPT));
+    VBox content = new VBox(8, field);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_BRANCH_CREATE_HERE_TITLE),
+        I18n.get(I18nKeys.UI_GIT_BRANCH_CREATE_HERE_SUBTITLE, commit.shortHash()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    dialog.setContent(content);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_CREATE_ACTION));
+    confirm.setDisable(true);
+    field.textProperty().addListener((obs, old, value) -> {
+      String name = value == null ? "" : value.trim();
+      boolean valid = GitService.isValidBranchName(name);
+      boolean exists = valid && workspace != null && workspace.branches().contains(name);
+      confirm.setDisable(!valid || exists);
+    });
+    confirm.setOnAction(event -> {
+      String name = field.getText() == null ? "" : field.getText().trim();
+      if (name.isEmpty()) {
+        return;
+      }
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_CREATING_BRANCH,
+          () -> host.workspaceService().createBranchAt(root, name, commit.hash()),
+          I18nKeys.UI_GIT_BRANCH_CREATE_HERE_OK, I18nKeys.UI_GIT_CREATE_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+    Platform.runLater(field::requestFocus);
+  }
+
+  /** 检出指定提交（detached HEAD），确认框明确提示此后新提交不属于任何分支。 */
+  void requestCheckoutCommit(GitHistory.Commit commit) {
+    Path root = host.projectRoot();
+    if (commit == null || host.previewMode() || root == null || branchSwitching
+            || gitSyncRunning) {
+      return;
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_CHECKOUT_COMMIT_TITLE),
+        I18n.get(I18nKeys.UI_GIT_CHECKOUT_COMMIT_SUBTITLE, commit.shortHash()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.WARN)
+        .icon(icon(LucideIcon.Glyph.ALERT, "fx-branch-warning-icon"));
+    Label note = new Label(I18n.get(I18nKeys.UI_GIT_CHECKOUT_COMMIT_NOTE));
+    note.setWrapText(true);
+    note.getStyleClass().add("fx-branch-note");
+    dialog.addContent(note);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_CHECKOUT_COMMIT_ACTION));
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_SWITCHING_BRANCH,
+          () -> host.workspaceService().checkoutCommit(root, commit.hash()),
+          I18nKeys.UI_GIT_CHECKOUT_COMMIT_OK, I18nKeys.UI_GIT_SWITCH_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(host.overlay());
+  }
+
+  /** 比较当前分支与指定分支，弹出 ahead / behind、两侧提交与差异文件。 */
+  void requestCompareBranch(String target) {
+    Path root = host.projectRoot();
+    if (target == null || target.isBlank() || host.previewMode() || root == null) {
+      return;
+    }
+    WorkspaceSnapshot workspace = host.workspace();
+    String base = workspace == null ? "" : workspace.branch();
+    if (base.isBlank()) {
+      return;
+    }
+    host.workspaceExecutor().execute(() -> {
+      GitBranchCompare result = host.workspaceService().compareBranches(root, base, target);
+      Platform.runLater(() -> {
+        if (!root.equals(host.projectRoot())) {
+          return;
+        }
+        if (!result.ok()) {
+          String text = I18n.get(I18nKeys.UI_GIT_COMPARE_FAILED, result.error());
+          host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+              text);
+          return;
+        }
+        FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_COMPARE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_COMPARE_SUBTITLE, base, target))
+            .size(FxDialog.Size.MEDIUM)
+            .tone(FxDialog.Tone.ACCENT);
+        VBox body = new VBox(4);
+        Label summary = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_SUMMARY,
+            result.ahead(), result.behind()));
+        summary.getStyleClass().add("fx-branch-note");
+        body.getChildren().add(summary);
+        body.getChildren().add(compareSection(I18n.get(I18nKeys.UI_GIT_COMPARE_AHEAD, base),
+            result.aheadCommits()));
+        body.getChildren().add(compareSection(I18n.get(I18nKeys.UI_GIT_COMPARE_BEHIND,
+            target), result.behindCommits()));
+        body.getChildren().add(compareFileSection(result.changedFiles()));
+        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(body);
+        scroll.setFitToWidth(true);
+        scroll.setPrefViewportHeight(260);
+        dialog.setContent(scroll);
+        FButton close = FButton.of(I18n.get(I18nKeys.UI_COMMON_CLOSE));
+        close.setOnAction(event -> dialog.hide());
+        dialog.addAction(close);
+        dialog.show(host.overlay());
+      });
+    });
+  }
+
+  private static VBox compareSection(String title, List<GitHistory.Commit> commits) {
+    VBox box = new VBox(2);
+    Label head = new Label(title);
+    head.getStyleClass().add("fx-git-group-title");
+    box.getChildren().add(head);
+    if (commits.isEmpty()) {
+      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_EMPTY));
+      empty.getStyleClass().add("fx-branch-note");
+      box.getChildren().add(empty);
+    } else {
+      for (GitHistory.Commit commit : commits) {
+        Label row = new Label(commit.shortHash() + "  " + commit.subject());
+        row.getStyleClass().add("fx-branch-compare-from");
+        row.setWrapText(true);
+        box.getChildren().add(row);
+      }
+    }
+    return box;
+  }
+
+  private static VBox compareFileSection(List<String> files) {
+    VBox box = new VBox(2);
+    Label head = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_FILES));
+    head.getStyleClass().add("fx-git-group-title");
+    box.getChildren().add(head);
+    if (files.isEmpty()) {
+      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_EMPTY));
+      empty.getStyleClass().add("fx-branch-note");
+      box.getChildren().add(empty);
+    } else {
+      for (String file : files) {
+        Label row = new Label(file);
+        row.getStyleClass().add("fx-branch-compare-from");
+        row.setWrapText(true);
+        box.getChildren().add(row);
+      }
+    }
+    return box;
+  }
+
+  /** 把选中的未跟踪文件追加到 .gitignore，完成后重扫。 */
+  void requestAddToIgnore(List<String> paths) {
+    Path root = host.projectRoot();
+    if (paths == null || paths.isEmpty() || host.previewMode() || root == null
+            || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_RESTORING,
+        () -> host.workspaceService().addToGitignore(root, paths),
+        I18nKeys.UI_GIT_IGNORE_SAVED, I18nKeys.UI_GIT_IGNORE_FAILED);
+  }
+
+  /** 打开 .gitignore 编辑弹窗。 */
+  void requestEditGitignore() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    javafx.scene.control.TextArea area = new javafx.scene.control.TextArea(
+        host.workspaceService().readGitignore(root));
+    area.setPrefRowCount(14);
+    area.setPrefColumnCount(48);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_IGNORE_TITLE),
+        I18n.get(I18nKeys.UI_GIT_IGNORE_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    dialog.setContent(area);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton save = FButton.of(I18n.get(I18nKeys.UI_GIT_IGNORE_SAVE));
+    save.setOnAction(event -> {
+      String content = area.getText() == null ? "" : area.getText();
+      dialog.hide();
+      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_RESTORING,
+          () -> host.workspaceService().saveGitignore(root, content),
+          I18nKeys.UI_GIT_IGNORE_SAVED, I18nKeys.UI_GIT_IGNORE_FAILED);
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(save);
+    dialog.show(host.overlay());
+  }
+
+  /** 查看 reflog，并可在此记录上创建分支或 Reset 当前分支。 */
+  void requestReflog() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null) {
+      return;
+    }
+    host.workspaceExecutor().execute(() -> {
+      List<GitService.ReflogEntry> entries = host.workspaceService().readReflog(root, 100);
+      Platform.runLater(() -> {
+        if (!root.equals(host.projectRoot())) {
+          return;
+        }
+        FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REFLOG_TITLE),
+            I18n.get(I18nKeys.UI_GIT_REFLOG_SUBTITLE))
+            .size(FxDialog.Size.MEDIUM)
+            .tone(FxDialog.Tone.ACCENT);
+        VBox list = new VBox(4);
+        if (entries.isEmpty()) {
+          Label empty = new Label(I18n.get(I18nKeys.UI_GIT_REFLOG_EMPTY));
+          empty.getStyleClass().add("fx-branch-note");
+          list.getChildren().add(empty);
+        }
+        for (GitService.ReflogEntry entry : entries) {
+          Label text = new Label(entry.shortHash() + "  " + entry.selector() + "  "
+              + entry.subject());
+          text.getStyleClass().add("fx-branch-compare-from");
+          text.setWrapText(true);
+          FButton branch = FButton.of(I18n.get(I18nKeys.UI_GIT_REFLOG_CREATE_BRANCH))
+              .buttonHeight(24);
+          branch.setOnAction(event -> {
+            dialog.hide();
+            requestCreateBranchAt(commitOf(entry));
+          });
+          FButton reset = FButton.of(I18n.get(I18nKeys.UI_GIT_REFLOG_RESTORE))
+              .buttonHeight(24);
+          reset.setOnAction(event -> {
+            dialog.hide();
+            requestReset(commitOf(entry));
+          });
+          javafx.scene.layout.HBox row = new javafx.scene.layout.HBox(8, text, branch, reset);
+          row.setAlignment(Pos.CENTER_LEFT);
+          javafx.scene.layout.HBox.setHgrow(text, javafx.scene.layout.Priority.ALWAYS);
+          list.getChildren().add(row);
+        }
+        javafx.scene.control.ScrollPane scroll =
+            new javafx.scene.control.ScrollPane(list);
+        scroll.setFitToWidth(true);
+        scroll.setPrefViewportHeight(360);
+        dialog.setContent(scroll);
+        FButton close = FButton.of(I18n.get(I18nKeys.UI_COMMON_CLOSE));
+        close.setOnAction(event -> dialog.hide());
+        dialog.addAction(close);
+        dialog.show(host.overlay());
+      });
+    });
+  }
+
+  private static GitHistory.Commit commitOf(GitService.ReflogEntry entry) {
+    return new GitHistory.Commit(entry.hash(), entry.shortHash(), List.of(), entry.author(),
+        entry.time(), List.of(), entry.subject());
+  }
+
+  /** 对工作区 diff 页签中的单个 hunk 执行 Stage / Unstage / Discard。 */
+  void requestHunkAction(String path, GitService.HunkAction action, int hunkIndex) {
+    Path root = host.projectRoot();
+    if (path == null || path.isBlank() || action == null || host.previewMode() || root == null
+            || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    if (action == GitService.HunkAction.DISCARD) {
+      FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_HUNK_DISCARD_TITLE),
+          I18n.get(I18nKeys.UI_GIT_HUNK_DISCARD_SUBTITLE) + "\n" + path)
+          .size(FxDialog.Size.MEDIUM)
+          .tone(FxDialog.Tone.DANGER)
+          .icon(icon(LucideIcon.Glyph.ALERT_CIRCLE, "fx-branch-danger-icon"));
+      FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+      cancel.setOnAction(event -> dialog.hide());
+      FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_HUNK_DISCARD_ACTION));
+      confirm.getStyleClass().add("f-button-danger");
+      confirm.setOnAction(event -> {
+        dialog.hide();
+        performHunkAction(root, path, action, hunkIndex);
+      });
+      dialog.addAction(cancel);
+      dialog.addAction(confirm);
+      dialog.show(host.overlay());
+      return;
+    }
+    performHunkAction(root, path, action, hunkIndex);
+  }
+
+  private void performHunkAction(Path root, String path, GitService.HunkAction action,
+                                 int hunkIndex) {
+    performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_RESTORING,
+        () -> host.workspaceService().performHunkAction(root, path, hunkIndex, action),
+        I18nKeys.UI_GIT_HUNK_OK, I18nKeys.UI_GIT_HUNK_FAILED);
   }
 
   /**

@@ -768,24 +768,70 @@ class GitGraphPaneTest {
       String[] target = new String[1];
       List<GitHistory.Commit> picked = new ArrayList<>();
       pane.setOnRequestCreateTag(commit -> target[0] = commit.hash());
+      pane.setOnCreateBranchAt(commit -> target[0] = "branch:" + commit.hash());
+      pane.setOnCheckoutCommit(commit -> target[0] = "checkout:" + commit.hash());
       pane.setOnCherryPick(picked::addAll);
       pane.setOnRevert(commit -> target[0] = "revert:" + commit.hash());
       pane.setOnRequestReset(commit -> target[0] = "reset:" + commit.hash());
 
       var items = pane.lines().rowMenuFor(0).items();
-      assertEquals(5, items.size(), "菜单应含复制、tag、cherry-pick、revert、reset");
+      assertEquals(8, items.size(),
+          "菜单应含复制、短 hash、tag、建分支、cherry-pick、revert、reset、检出");
       assertTrue(items.get(0).label().getText().toLowerCase().contains("copy"));
-      assertTrue(items.get(1).label().getText().toLowerCase().contains("tag"));
-      items.get(1).fire();
-      assertEquals(String.format("%040d", 2), target[0]);
-
+      assertTrue(items.get(1).label().getText().toLowerCase().contains("short"));
+      assertTrue(items.get(2).label().getText().toLowerCase().contains("tag"));
       items.get(2).fire();
+      assertEquals(String.format("%040d", 2), target[0]);
+      items.get(3).fire();
+      assertEquals("branch:" + String.format("%040d", 2), target[0]);
+
+      items.get(4).fire();
       assertEquals(1, picked.size());
       assertEquals(String.format("%040d", 2), picked.get(0).hash());
-      items.get(3).fire();
+      items.get(5).fire();
       assertEquals("revert:" + String.format("%040d", 2), target[0]);
-      items.get(4).fire();
+      items.get(6).fire();
       assertEquals("reset:" + String.format("%040d", 2), target[0]);
+      items.get(7).fire();
+      assertEquals("checkout:" + String.format("%040d", 2), target[0]);
+    });
+  }
+
+  /** 搜索框按主题过滤已加载提交，清空后恢复。 */
+  @Test
+  void searchFiltersCommitsAndClears() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      pane.setHistory(snapshot(5));
+      settle(pane);
+      pane.setSearchQuery("commit 2");
+      settle(pane);
+      assertEquals(1, pane.rowCount());
+      assertEquals("", pane.noticeText());
+
+      pane.setSearchQuery("no-such-commit");
+      settle(pane);
+      assertEquals(0, pane.rowCount());
+      assertEquals(I18n.get(I18nKeys.UI_GIT_GRAPH_FILTER_EMPTY), pane.noticeText());
+
+      pane.setSearchQuery("");
+      settle(pane);
+      assertEquals(5, pane.rowCount());
+    });
+  }
+
+  /** 路径过滤提交后通知应用层重读。 */
+  @Test
+  void pathFilterNotifiesApplicationLayer() throws Exception {
+    fx(() -> {
+      GitGraphPane pane = mount();
+      List<String> requests = new ArrayList<>();
+      pane.setOnPathFilter(requests::add);
+      pane.submitPathFilter("src/Main.java");
+      assertEquals(List.of("src/Main.java"), requests);
+      assertEquals("src/Main.java", pane.activePathFilter());
+      pane.submitPathFilter("");
+      assertEquals(List.of("src/Main.java", ""), requests);
     });
   }
 
@@ -803,7 +849,7 @@ class GitGraphPaneTest {
       pane.lines().toggleMulti(3);
       settle(pane);
       assertEquals(List.of(1, 3), pane.lines().selectedIndices());
-      pane.lines().rowMenuFor(3).items().get(2).fire();
+      pane.lines().rowMenuFor(3).items().get(4).fire();
 
       assertEquals(2, picked.size());
       // 行号 3 比行号 1 更旧（列表最新在前），所以先应用行 3。

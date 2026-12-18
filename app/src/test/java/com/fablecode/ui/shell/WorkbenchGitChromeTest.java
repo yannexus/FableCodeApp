@@ -353,14 +353,16 @@ class WorkbenchGitChromeTest {
             Workbench workbench = new Workbench("no-project");
             workbench.rebuildGitMoreMenu();
             var items = workbench.gitMoreMenu().items();
-            assertEquals(6, items.size(), "More menu should have six entries");
+            assertEquals(8, items.size(), "More menu should have eight entries");
             String[] expected = {
                 I18n.get(I18nKeys.UI_GIT_MORE_REMOTES),
                 I18n.get(I18nKeys.UI_GIT_MORE_FETCH),
                 I18n.get(I18nKeys.UI_GIT_MORE_PULL),
                 I18n.get(I18nKeys.UI_GIT_MORE_PUSH),
                 I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH),
-                I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM)
+                I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM),
+                I18n.get(I18nKeys.UI_GIT_MORE_REFLOG),
+                I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT)
             };
             for (int i = 0; i < expected.length; i++) {
                 assertEquals(expected[i], items.get(i).label().getText());

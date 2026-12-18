@@ -651,7 +651,7 @@ Agent 提问不是权限审批：它要求用户为若干字段作答，Agent �
 
 **变更文件行两行式**：第一行「状态字母 + 文件名 + 右对齐 `+N` / `-N`」，第二行父目录（10.5px placeholder，完整路径进 tooltip）。**文件名与父目录都不省略**：内容宽 = `min(1400, max(视口宽, 最宽文件行))`，超出视口时由滚动容器的横向条补看——路径被截断就彻底认不出是哪个文件。正文 `maxWidth` 绑到「视口宽 − 内边距」，仍然在视口内折行，读正文不用左右横滚。状态字母复用 Git 面板的 `.fx-git-status-*` 色调（M 黄 / A 绿 / D 灰 / U 紫），增删数用 success / danger 文字色；**0 行不显示**（避免「删除 37 行」旁边写「+0」），二进制不显示计数。双击文件打开该提交内该文件的只读 diff 页签（`commit:<hash>:<path>`，标题「文件名 · 短hash」），空 diff 的文案是「这次提交没有改动这个文件」而不是工作区那句。提交不可变，这类页签不参与 Git 刷新重读。
 
-**右键菜单**：提交行右键弹 `FPopover`（与 Git 文件行同一外观），标题是短 hash，动作只有「Copy full hash」；详情态的头部工具组也有一枚复制按钮，两者写同一份完整 hash。
+**右键菜单**：提交行右键弹 `FPopover`（与 Git 文件行同一外观），标题是短 hash，动作含 Copy full hash、Copy short hash、Create tag…、Create branch here…、Cherry-pick、Revert…、Reset branch to this commit…、Checkout this commit (detached)…；Ctrl / Cmd 点击可多选，Cherry-pick 按旧→新执行。提交图列表顶部有搜索框（主题 / 作者 / hash）与路径过滤框（回车重读 `git log -- <path>`），无匹配时提示 `No commits match the filter`。Git 面板更多菜单增加 Reflog… 与 Edit .gitignore…；未跟踪文件右键增加 Add to .gitignore；分支行右键（本地非当前分支）增加 Compare with current branch…，对话框展示 ahead / behind、两侧独有提交与差异文件。工作区 diff 页签行右键提供 Stage hunk / Unstage hunk / Discard hunk…（Discard 需 danger 确认）；提交内只读 diff 无此菜单。合并横幅标题与 Continue / Skip / Abort 文案按 MERGE / REVERT / CHERRY_PICK / REBASE 切换，Skip 仅在 CHERRY_PICK 与 REBASE 且无冲突时可用。详情态的头部工具组也有一枚复制按钮，两者写同一份完整 hash。
 
 ## 9. 设置与 Agent 配置
 

@@ -1450,10 +1450,17 @@ public final class GitService {
             return MergeState.none();
         }
         MergeState.Operation operation = MergeState.Operation.NONE;
+        // Rebase 没有可 rev-parse 的固定 marker，改用 git 自己的 rebase 状态目录判断。
+        if (hasGitPath(directory, "rebase-merge") || hasGitPath(directory, "rebase-apply")) {
+            operation = MergeState.Operation.REBASE;
+        }
         for (var entry : List.of(
                 Map.entry("MERGE_HEAD", MergeState.Operation.MERGE),
                 Map.entry("REVERT_HEAD", MergeState.Operation.REVERT),
                 Map.entry("CHERRY_PICK_HEAD", MergeState.Operation.CHERRY_PICK))) {
+            if (operation != MergeState.Operation.NONE) {
+                break;
+            }
             GitRun marker = runForExit(directory, TIMEOUT_SECONDS, "git", "rev-parse", "-q",
                     "--verify", entry.getKey());
             if (marker != null && marker.exit() == 0) {
@@ -1480,6 +1487,20 @@ public final class GitService {
         return new MergeState(true, conflicts, "", operation);
     }
 
+    /** 检查 git 状态目录（如 rebase-merge / rebase-apply）是否存在。 */
+    private boolean hasGitPath(Path directory, String name) {
+        CommandResult result = readCommand(directory, "git", "rev-parse", "--git-path", name);
+        if (result.error() != null) {
+            return false;
+        }
+        String path = result.output().strip();
+        if (path.isBlank()) {
+            return false;
+        }
+        Path resolved = Path.of(path);
+        return Files.exists(resolved.isAbsolute() ? resolved : directory.resolve(path));
+    }
+
     /**
      * 放弃进行中的合并（{@code git merge --abort}）：回到合并前的 HEAD 与工作区。
      *
@@ -1499,6 +1520,13 @@ public final class GitService {
         if (state.operation() == MergeState.Operation.CHERRY_PICK) {
             SyncResult result = runSyncCommand(directory, "git", "cherry-pick", "--abort");
             AppLog.info(LogChannel.GIT, "cherry_pick_abort ok={0} elapsedMs={1}",
+                    result.ok(), (System.nanoTime() - started) / 1_000_000);
+            return new SwitchResult(result.ok(), result.message(),
+                    result.ok() ? "" : I18nKeys.UI_GIT_ABORT_MERGE_FAILED);
+        }
+        if (state.operation() == MergeState.Operation.REBASE) {
+            SyncResult result = runSyncCommand(directory, "git", "rebase", "--abort");
+            AppLog.info(LogChannel.GIT, "rebase_abort ok={0} elapsedMs={1}",
                     result.ok(), (System.nanoTime() - started) / 1_000_000);
             return new SwitchResult(result.ok(), result.message(),
                     result.ok() ? "" : I18nKeys.UI_GIT_ABORT_MERGE_FAILED);
@@ -1734,8 +1762,16 @@ public final class GitService {
             SwitchResult merged = continueMerge(directory);
             return new SyncResult(merged.ok(), merged.message(), merged.messageKey());
         }
-        String command = state.operation() == MergeState.Operation.REVERT ? "revert"
-                : "cherry-pick";
+        String command = switch (state.operation()) {
+            case REVERT -> "revert";
+            case CHERRY_PICK -> "cherry-pick";
+            case REBASE -> "rebase";
+            default -> "";
+        };
+        if (command.isEmpty()) {
+            return new SyncResult(false, "unsupported operation",
+                    I18nKeys.UI_GIT_CONTINUE_OPERATION_FAILED);
+        }
         SyncResult result = runSyncCommand(directory, "git", "-c", "core.editor=true",
                 command, "--continue");
         if (result.ok()) {
@@ -1743,11 +1779,15 @@ public final class GitService {
             return new SyncResult(true, "");
         }
         MergeState after = readMergeState(directory);
-        String key = after.operation() != MergeState.Operation.NONE
-                && !after.conflicts().isEmpty()
-                ? (after.operation() == MergeState.Operation.REVERT
-                    ? I18nKeys.UI_GIT_REVERT_CONFLICT : I18nKeys.UI_GIT_CHERRY_PICK_CONFLICT)
-                : I18nKeys.UI_GIT_CONTINUE_OPERATION_FAILED;
+        String key = I18nKeys.UI_GIT_CONTINUE_OPERATION_FAILED;
+        if (after.operation() != MergeState.Operation.NONE && !after.conflicts().isEmpty()) {
+            key = switch (after.operation()) {
+                case REVERT -> I18nKeys.UI_GIT_REVERT_CONFLICT;
+                case CHERRY_PICK -> I18nKeys.UI_GIT_CHERRY_PICK_CONFLICT;
+                case REBASE -> I18nKeys.UI_GIT_REBASE_CONFLICT;
+                default -> I18nKeys.UI_GIT_CONTINUE_OPERATION_FAILED;
+            };
+        }
         return new SyncResult(false, result.message(), key);
     }
 
@@ -1759,21 +1799,589 @@ public final class GitService {
      */
     public synchronized SyncResult skipOperation(Path directory) {
         MergeState state = readMergeState(directory);
-        if (state.operation() != MergeState.Operation.CHERRY_PICK) {
-            return new SyncResult(false, "not cherry-picking",
+        MergeState.Operation operation = state.operation();
+        if (operation != MergeState.Operation.CHERRY_PICK
+                && operation != MergeState.Operation.REBASE) {
+            return new SyncResult(false, "cannot skip current operation",
                     I18nKeys.UI_GIT_SKIP_OPERATION_UNSUPPORTED);
         }
         if (!state.conflicts().isEmpty()) {
             return new SyncResult(false, "unresolved conflicts",
                     I18nKeys.UI_GIT_SKIP_OPERATION_UNMERGED);
         }
-        SyncResult result = runSyncCommand(directory, "git", "cherry-pick", "--skip");
+        String command = operation == MergeState.Operation.REBASE ? "rebase" : "cherry-pick";
+        SyncResult result = runSyncCommand(directory, "git", command, "--skip");
         if (result.ok()) {
-            AppLog.info(LogChannel.GIT, "operation_skip op=CHERRY_PICK ok=true");
+            AppLog.info(LogChannel.GIT, "operation_skip op={0} ok=true", operation);
             return new SyncResult(true, "");
         }
-        AppLog.warn(LogChannel.GIT, "operation_skip op=CHERRY_PICK ok=false");
+        AppLog.warn(LogChannel.GIT, "operation_skip op={0} ok=false", operation);
         return new SyncResult(false, result.message(), I18nKeys.UI_GIT_SKIP_OPERATION_FAILED);
+    }
+
+    /**
+     * 把当前分支 Rebase 到目标本地分支或提交（非交互式，使用 {@code -c core.editor=true}）。
+     *
+     * @param directory 工作目录
+     * @param target    本地分支名或提交 hash
+     * @return 结果；冲突时进入 {@code REBASE} 进行中状态
+     */
+    public synchronized SyncResult rebase(Path directory, String target) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return new SyncResult(false, "not a directory", I18nKeys.UI_GIT_REBASE_FAILED);
+        }
+        if (readMergeState(directory).inProgress()) {
+            return new SyncResult(false, "operation in progress",
+                    I18nKeys.UI_GIT_OPERATION_IN_PROGRESS);
+        }
+        String current = currentBranchName(directory);
+        if (current == null || current.isBlank()) {
+            return new SyncResult(false, "detached HEAD", I18nKeys.UI_GIT_REBASE_NOT_BRANCH);
+        }
+        String resolved = resolveRebaseTarget(directory, target);
+        if (resolved.isBlank()) {
+            return new SyncResult(false, "invalid rebase target", I18nKeys.UI_GIT_REBASE_INVALID);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() == null && !status.clean()) {
+            return new SyncResult(false, "working tree not clean",
+                    I18nKeys.UI_GIT_OPERATION_DIRTY);
+        }
+        SyncResult result = runSyncCommand(directory, "git", "-c", "core.editor=true",
+                "rebase", resolved);
+        if (result.ok()) {
+            AppLog.info(LogChannel.GIT, "rebase branch={0} target={1} ok=true", current, resolved);
+            return new SyncResult(true, "");
+        }
+        MergeState state = readMergeState(directory);
+        String key = state.operation() == MergeState.Operation.REBASE
+                ? I18nKeys.UI_GIT_REBASE_CONFLICT : I18nKeys.UI_GIT_REBASE_FAILED;
+        AppLog.warn(LogChannel.GIT, "rebase branch={0} target={1} ok=false key={2}",
+                current, resolved, key);
+        return new SyncResult(false, result.message(), key);
+    }
+
+    /** 解析 Rebase 目标：只允许本地分支名或提交 hash，避免任意 ref / 选项注入。 */
+    private String resolveRebaseTarget(Path directory, String target) {
+        String candidate = target == null ? "" : target.strip();
+        String hash = resolveCommitHash(directory, candidate);
+        if (!hash.isBlank()) {
+            return hash;
+        }
+        if (isValidBranchName(candidate) && listBranches(directory).contains(candidate)) {
+            return candidate;
+        }
+        return "";
+    }
+
+    /**
+     * 把当前分支与目标本地分支比较：ahead / behind 计数、两侧独有提交与差异文件。
+     *
+     * @param directory 工作目录
+     * @param base      当前分支（本地分支名）
+     * @param target    目标分支（本地分支名）
+     * @return 比较结果
+     */
+    public GitBranchCompare compareBranches(Path directory, String base, String target) {
+        if (directory == null || !Files.isDirectory(directory)
+                || base == null || target == null
+                || !isValidBranchName(base) || !isValidBranchName(target)) {
+            return GitBranchCompare.failed("invalid branch");
+        }
+        List<String> local = listBranches(directory);
+        if (!local.contains(base) || !local.contains(target)) {
+            return GitBranchCompare.failed("unknown branch");
+        }
+        CommandResult counts = readCommand(directory, "git", "rev-list", "--left-right",
+                "--count", base + "..." + target);
+        if (counts.error() != null) {
+            return GitBranchCompare.failed(counts.error());
+        }
+        String[] parts = counts.output().strip().split("\\s+");
+        if (parts.length < 2) {
+            return GitBranchCompare.failed("unexpected rev-list output");
+        }
+        int ahead;
+        int behind;
+        try {
+            ahead = Integer.parseInt(parts[0]);
+            behind = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return GitBranchCompare.failed("unexpected rev-list output");
+        }
+        CommandResult log = readCommand(directory, "git", "-c", "core.quotePath=false",
+                "log", "--left-right", "--format=%m%x1f%H%x1f%h%x1f%P%x1f%an%x1f%at%x1f%s",
+                base + "..." + target);
+        List<GitHistory.Commit> aheadCommits = new ArrayList<>();
+        List<GitHistory.Commit> behindCommits = new ArrayList<>();
+        if (log.error() == null) {
+            for (String line : log.output().split("\\R")) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                String[] fields = line.split("\u001f", -1);
+                if (fields.length < 7) {
+                    continue;
+                }
+                String side = fields[0].strip();
+                List<String> parents = fields[3].isBlank()
+                        ? List.of() : List.of(fields[3].strip().split("\\s+"));
+                long time = 0;
+                try {
+                    time = Long.parseLong(fields[5].strip());
+                } catch (NumberFormatException ignored) {
+                    // 时间解析失败时保留 0，不影响列表展示。
+                }
+                GitHistory.Commit commit = new GitHistory.Commit(fields[1].strip(),
+                        fields[2].strip(), parents, fields[4].strip(), time, List.of(),
+                        fields[6]);
+                if ("<".equals(side)) {
+                    aheadCommits.add(commit);
+                } else if (">".equals(side)) {
+                    behindCommits.add(commit);
+                }
+            }
+        }
+        CommandResult files = readCommand(directory, "git", "-c", "core.quotePath=false",
+                "diff", "--name-only", base, target);
+        List<String> changedFiles = new ArrayList<>();
+        if (files.error() == null) {
+            for (String line : files.output().split("\\R")) {
+                String path = GitPaths.parse(line.strip());
+                if (!path.isBlank()) {
+                    changedFiles.add(path);
+                }
+            }
+        }
+        return new GitBranchCompare(true, "", ahead, behind,
+                aheadCommits, behindCommits, changedFiles);
+    }
+
+    /**
+     * 在指定提交上创建本地分支（不切换）。
+     *
+     * @param directory 工作目录
+     * @param name      新分支名
+     * @param commit    提交 hash
+     * @return 结果
+     */
+    public synchronized SyncResult createBranchAt(Path directory, String name, String commit) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return new SyncResult(false, "not a directory", I18nKeys.UI_GIT_CREATE_FAILED);
+        }
+        String branch = name == null ? "" : name.trim();
+        if (!isValidBranchName(branch)) {
+            return new SyncResult(false, "invalid branch name", I18nKeys.UI_GIT_CREATE_INVALID);
+        }
+        if (listBranches(directory).contains(branch)) {
+            return new SyncResult(false, "branch exists: " + branch, I18nKeys.UI_GIT_CREATE_EXISTS);
+        }
+        String hash = resolveCommitHash(directory, commit);
+        if (hash.isBlank()) {
+            return new SyncResult(false, "invalid commit", I18nKeys.UI_GIT_CREATE_INVALID);
+        }
+        SyncResult result = runSyncCommand(directory, "git", "branch", branch, hash);
+        if (result.ok()) {
+            AppLog.info(LogChannel.GIT, "branch_create_at branch={0} commit={1} ok=true",
+                    branch, hash);
+            return new SyncResult(true, "");
+        }
+        return new SyncResult(false, result.message(), I18nKeys.UI_GIT_CREATE_FAILED);
+    }
+
+    /**
+     * 检出指定提交（detached HEAD）。
+     *
+     * @param directory 工作目录
+     * @param commit    提交 hash
+     * @return 结果
+     */
+    public synchronized SyncResult checkoutCommit(Path directory, String commit) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return new SyncResult(false, "not a directory", I18nKeys.UI_GIT_SWITCH_FAILED);
+        }
+        if (readMergeState(directory).inProgress()) {
+            return new SyncResult(false, "operation in progress",
+                    I18nKeys.UI_GIT_OPERATION_IN_PROGRESS);
+        }
+        GitStatus status = readStatus(directory);
+        if (status.error() == null && !status.clean()) {
+            return new SyncResult(false, "working tree not clean",
+                    I18nKeys.UI_GIT_OPERATION_DIRTY);
+        }
+        String hash = resolveCommitHash(directory, commit);
+        if (hash.isBlank()) {
+            return new SyncResult(false, "invalid commit", I18nKeys.UI_GIT_SWITCH_INVALID);
+        }
+        SyncResult result = runSyncCommand(directory, "git", "checkout", "--detach", hash);
+        if (result.ok()) {
+            AppLog.info(LogChannel.GIT, "checkout_commit hash={0} ok=true", hash);
+            return new SyncResult(true, "");
+        }
+        return new SyncResult(false, result.message(), I18nKeys.UI_GIT_SWITCH_FAILED);
+    }
+
+    /**
+     * 读取仓库当前检出分支；detached HEAD 时返回空字符串。
+     *
+     * @param directory 工作目录
+     * @return 分支名或空串
+     */
+    public String currentBranch(Path directory) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return "";
+        }
+        return currentBranchName(directory);
+    }
+
+    /**
+     * 读取近期的 reflog 记录（HEAD）。
+     *
+     * @param directory 工作目录
+     * @param limit     最多条目数
+     * @return 记录列表；失败时为空
+     */
+    public List<ReflogEntry> readReflog(Path directory, int limit) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return List.of();
+        }
+        int cap = limit <= 0 ? 100 : Math.min(limit, 500);
+        CommandResult result = readCommand(directory, "git", "-c", "core.quotePath=false",
+                "reflog", "show", "--date=unix",
+                "--format=%h%x1f%H%x1f%gd%x1f%gs%x1f%an%x1f%at", "-n", Integer.toString(cap));
+        if (result.error() != null) {
+            return List.of();
+        }
+        List<ReflogEntry> entries = new ArrayList<>();
+        for (String line : result.output().split("\\R")) {
+            if (line.isBlank()) {
+                continue;
+            }
+            String[] fields = line.split("\u001f", -1);
+            if (fields.length < 6) {
+                continue;
+            }
+            long time = 0;
+            try {
+                time = Long.parseLong(fields[5].strip());
+            } catch (NumberFormatException ignored) {
+                // 保持 0。
+            }
+            entries.add(new ReflogEntry(fields[0].strip(), fields[1].strip(),
+                    fields[2].strip(), fields[3].strip(), fields[4].strip(), time));
+        }
+        return entries;
+    }
+
+    /** Reflog 一条记录。 */
+    public record ReflogEntry(String shortHash, String hash, String selector,
+                              String subject, String author, long time) {
+    }
+
+    /**
+     * 把未跟踪文件追加到仓库根目录的 {@code .gitignore}（去重、不覆盖原有内容）。
+     *
+     * @param directory 工作目录
+     * @param paths     相对路径
+     * @return 结果
+     */
+    public synchronized SyncResult addToGitignore(Path directory, List<String> paths) {
+        if (directory == null || !Files.isDirectory(directory)
+                || paths == null || paths.isEmpty()) {
+            return new SyncResult(false, "invalid ignore path", I18nKeys.UI_GIT_IGNORE_INVALID);
+        }
+        List<String> patterns = new ArrayList<>();
+        for (String raw : paths) {
+            String entry = ignoreEntry(raw);
+            if (entry == null) {
+                return new SyncResult(false, "invalid ignore path",
+                        I18nKeys.UI_GIT_IGNORE_INVALID);
+            }
+            if (!patterns.contains(entry)) {
+                patterns.add(entry);
+            }
+        }
+        Path file = directory.resolve(".gitignore");
+        try {
+            String existing = Files.exists(file)
+                    ? Files.readString(file, StandardCharsets.UTF_8) : "";
+            List<String> lines = new ArrayList<>();
+            String normalized = existing.replace("\r\n", "\n");
+            for (String line : normalized.split("\n", -1)) {
+                if (!line.isEmpty()) {
+                    lines.add(line);
+                }
+            }
+            for (String pattern : patterns) {
+                if (!lines.contains(pattern)) {
+                    lines.add(pattern);
+                }
+            }
+            String content = String.join("\n", lines);
+            if (!lines.isEmpty()) {
+                content += "\n";
+            }
+            Files.writeString(file, content, StandardCharsets.UTF_8);
+            AppLog.info(LogChannel.GIT, "gitignore_add count={0} ok=true", patterns.size());
+            return new SyncResult(true, "");
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.GIT, "gitignore_add ok=false detail={0}", e.getMessage());
+            return new SyncResult(false, String.valueOf(e.getMessage()),
+                    I18nKeys.UI_GIT_IGNORE_FAILED);
+        }
+    }
+
+    /** 校验并生成根锚定的 gitignore 行；非法返回 null。 */
+    private static String ignoreEntry(String raw) {
+        String value = raw == null ? "" : raw.strip().replace('\\', '/');
+        if (value.isEmpty() || value.startsWith("/") || value.contains("..")
+                || value.matches(".*[\\x00-\\x1f\\x7f].*")) {
+            return null;
+        }
+        while (value.startsWith("./")) {
+            value = value.substring(2);
+        }
+        if (value.isEmpty()) {
+            return null;
+        }
+        return "/" + value;
+    }
+
+    /**
+     * 读取仓库根目录的 {@code .gitignore} 文本；不存在时返回空串。
+     *
+     * @param directory 工作目录
+     * @return 文本
+     */
+    public String readGitignore(Path directory) {
+        if (directory == null) {
+            return "";
+        }
+        Path file = directory.resolve(".gitignore");
+        if (!Files.isRegularFile(file)) {
+            return "";
+        }
+        try {
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /**
+     * 写入仓库根目录的 {@code .gitignore}。
+     *
+     * @param directory 工作目录
+     * @param content   新内容
+     * @return 结果
+     */
+    public synchronized SyncResult saveGitignore(Path directory, String content) {
+        if (directory == null || !Files.isDirectory(directory) || content == null
+                || content.indexOf('\0') >= 0) {
+            return new SyncResult(false, "invalid gitignore content",
+                    I18nKeys.UI_GIT_IGNORE_FAILED);
+        }
+        try {
+            Files.writeString(directory.resolve(".gitignore"), content,
+                    StandardCharsets.UTF_8);
+            return new SyncResult(true, "");
+        } catch (IOException e) {
+            return new SyncResult(false, String.valueOf(e.getMessage()),
+                    I18nKeys.UI_GIT_IGNORE_FAILED);
+        }
+    }
+
+    /**
+     * 读取单个文件在指定方向上的 diff hunk 列表。
+     *
+     * @param directory 工作目录
+     * @param path      仓库相对路径
+     * @param staged    true 表示 HEAD→索引（已暂存），false 表示索引→工作区（未暂存）
+     * @return hunk 列表；不可用或出错时为空
+     */
+    public List<GitHunk> readHunks(Path directory, String path, boolean staged) {
+        if (directory == null || !Files.isDirectory(directory) || !validRelativePath(path)) {
+            return List.of();
+        }
+        List<String> command = new ArrayList<>(List.of("git", "-c", "core.quotePath=false",
+                "diff"));
+        if (staged) {
+            command.add("--cached");
+        }
+        command.add("--");
+        command.add(path);
+        CommandResult diff = readCommand(directory, command.toArray(String[]::new));
+        if (diff.error() != null) {
+            return List.of();
+        }
+        return parseHunks(diff.output());
+    }
+
+    /** 把 unified diff 拆成带文件头的独立 hunk patch。 */
+    static List<GitHunk> parseHunks(String diff) {
+        if (diff == null || diff.isBlank()) {
+            return List.of();
+        }
+        return parseHunksStrict(diff);
+    }
+
+    private static List<GitHunk> parseHunksStrict(String diff) {
+        List<GitHunk> hunks = new ArrayList<>();
+        String[] lines = diff.split("\n", -1);
+        List<String> header = new ArrayList<>();
+        StringBuilder body = null;
+        for (String raw : lines) {
+            String line = raw.endsWith("\r") ? raw.substring(0, raw.length() - 1) : raw;
+            if (line.startsWith("@@")) {
+                if (body != null) {
+                    hunks.add(new GitHunk(String.join("\n", header),
+                            String.join("\n", header) + "\n" + body));
+                }
+                body = new StringBuilder();
+                body.append(line).append("\n");
+            } else if (line.startsWith("diff --git ")) {
+                if (body != null) {
+                    hunks.add(new GitHunk(String.join("\n", header),
+                            String.join("\n", header) + "\n" + body));
+                    body = null;
+                }
+                header.clear();
+                header.add(line);
+            } else if (body != null) {
+                if (line.startsWith("\\ No newline")) {
+                    body.append(line).append("\n");
+                } else {
+                    body.append(line).append("\n");
+                }
+            } else if (!header.isEmpty()) {
+                header.add(line);
+            }
+        }
+        if (body != null) {
+            hunks.add(new GitHunk(String.join("\n", header),
+                    String.join("\n", header) + "\n" + body));
+        }
+        return List.copyOf(hunks);
+    }
+
+    /** 单个 diff hunk。 */
+    public record GitHunk(String header, String patch) {
+    }
+
+    /** 对单个 hunk 执行的操作。 */
+    public enum HunkAction {
+        /** 暂存该 hunk（索引→工作区 diff 应用到索引）。 */
+        STAGE,
+        /** 取消暂存该 hunk（索引→HEAD diff 反向应用到索引）。 */
+        UNSTAGE,
+        /** 丢弃工作区该 hunk。 */
+        DISCARD
+    }
+
+    /**
+     * 对单个 hunk 执行 Stage / Unstage / Discard。
+     *
+     * @param directory 工作目录
+     * @param path      相对路径
+     * @param hunkIndex hunk 序号（从 0 开始）
+     * @param action    操作
+     * @return 结果
+     */
+    public synchronized SyncResult performHunkAction(Path directory, String path,
+                                                      int hunkIndex, HunkAction action) {
+        if (directory == null || !Files.isDirectory(directory) || !validRelativePath(path)
+                || action == null) {
+            return new SyncResult(false, "invalid hunk request",
+                    I18nKeys.UI_GIT_HUNK_INVALID);
+        }
+        boolean stagedSource = action == HunkAction.UNSTAGE;
+        List<GitHunk> hunks = readHunks(directory, path, stagedSource);
+        if (hunkIndex < 0 || hunkIndex >= hunks.size()) {
+            return new SyncResult(false, "hunk not found", I18nKeys.UI_GIT_HUNK_INVALID);
+        }
+        Path patch = null;
+        try {
+            patch = Files.createTempFile("fablecode-hunk-", ".patch");
+            Files.writeString(patch, hunks.get(hunkIndex).patch(), StandardCharsets.UTF_8);
+            List<String> command = new ArrayList<>(List.of("git", "apply",
+                    "--whitespace=nowarn"));
+            if (action == HunkAction.STAGE) {
+                command.add("--cached");
+            } else if (action == HunkAction.UNSTAGE) {
+                command.add("--cached");
+                command.add("--reverse");
+            } else {
+                command.add("--reverse");
+            }
+            command.add("--");
+            command.add(patch.toAbsolutePath().toString());
+            SyncResult result = runSyncCommand(directory, command.toArray(String[]::new));
+            if (result.ok()) {
+                AppLog.info(LogChannel.GIT, "hunk_action path={0} index={1} action={2} ok=true",
+                        path, hunkIndex, action);
+                return new SyncResult(true, "");
+            }
+            return new SyncResult(false, result.message(), I18nKeys.UI_GIT_HUNK_FAILED);
+        } catch (IOException e) {
+            return new SyncResult(false, String.valueOf(e.getMessage()),
+                    I18nKeys.UI_GIT_HUNK_FAILED);
+        } finally {
+            if (patch != null) {
+                try {
+                    Files.deleteIfExists(patch);
+                } catch (IOException ignored) {
+                    // 临时文件清理失败不影响结果。
+                }
+            }
+        }
+    }
+
+    private static boolean validRelativePath(String path) {
+        if (path == null || path.isBlank() || path.startsWith("/")
+                || path.startsWith("\\") || path.contains("..")
+                || path.matches(".*[\\x00-\\x1f\\x7f].*")) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 读取提交历史，可选只保留触及指定路径的提交（{@code git log -- <path>}）。
+     *
+     * @param directory  工作目录
+     * @param limit      条数上限
+     * @param pathFilter 路径过滤；空表示不过滤
+     * @return 历史快照
+     */
+    public GitHistory.Snapshot readHistory(Path directory, int limit, String pathFilter) {
+        if (pathFilter == null || pathFilter.isBlank()) {
+            return readHistory(directory, limit);
+        }
+        if (directory == null || !Files.isDirectory(directory)
+                || !validRelativePath(pathFilter.strip())) {
+            return new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false,
+                    "invalid path filter");
+        }
+        int cap = limit <= 0 ? GitHistory.DEFAULT_LIMIT : limit;
+        String filter = pathFilter.strip();
+        CommandResult result = readCommand(directory, HISTORY_TIMEOUT_SECONDS,
+                "git", "-c", "core.quotePath=false", "log", "--all", "--date-order",
+                "-n", Integer.toString(cap), "-z",
+                "--pretty=format:%H%x1f%h%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s",
+                "--", filter);
+        if (result.error() != null) {
+            if (GitHistory.isNotRepository(result.error())) {
+                return GitHistory.Snapshot.noRepository();
+            }
+            if (GitHistory.isEmptyRepository(result.error())) {
+                return GitHistory.Snapshot.empty();
+            }
+            return new GitHistory.Snapshot(GitHistory.State.ERROR, List.of(), false, result.error());
+        }
+        BranchRefs refs = readBranchRefs(directory);
+        List<GitHistory.Commit> commits = GitHistory.parse(result.output(),
+                Set.copyOf(refs.local()), Set.copyOf(refs.remote()));
+        return new GitHistory.Snapshot(GitHistory.State.OK, commits, commits.size() >= cap, "");
     }
 
     /** 解析提交 hash 为完整提交；只接受 4–64 位十六进制且必须是提交对象。 */
@@ -2671,7 +3279,9 @@ public final class GitService {
             /** Revert 进行中（REVERT_HEAD）。 */
             REVERT,
             /** Cherry-pick 进行中（CHERRY_PICK_HEAD）。 */
-            CHERRY_PICK
+            CHERRY_PICK,
+            /** Rebase 进行中（rebase-merge / rebase-apply）。 */
+            REBASE
         }
 
         /** 规范化集合与操作类型；非 NONE 时 merging 恒为 true。 */

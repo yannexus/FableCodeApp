@@ -231,6 +231,10 @@ public final class GitPanelView extends VBox {
   private Consumer<List<String>> onDeleteUntracked = paths -> {
   };
 
+  /** 把未跟踪文件加入 .gitignore 的回调。 */
+  private Consumer<List<String>> onAddToIgnore = paths -> {
+  };
+
   /** 暂存文件回调；参数为待暂存的相对路径。 */
   private Consumer<List<String>> onStage = paths -> {
   };
@@ -351,12 +355,14 @@ public final class GitPanelView extends VBox {
     boolean blocked = !conflictPaths.isEmpty();
     boolean revert = operation == GitService.MergeState.Operation.REVERT;
     boolean cherry = operation == GitService.MergeState.Operation.CHERRY_PICK;
+    boolean rebase = operation == GitService.MergeState.Operation.REBASE;
     mergeTitle.setText(I18n.get(cherry ? I18nKeys.UI_GIT_CHERRY_PICK_BANNER_TITLE
         : revert ? I18nKeys.UI_GIT_REVERT_BANNER_TITLE
+        : rebase ? I18nKeys.UI_GIT_REBASE_BANNER_TITLE
         : I18nKeys.UI_GIT_MERGE_BANNER_TITLE));
     mergeNote.setText(blocked
         ? I18n.get(I18nKeys.UI_GIT_MERGE_BANNER_CONFLICTS, conflictPaths.size())
-        : I18n.get(revert || cherry ? I18nKeys.UI_GIT_OPERATION_BANNER_READY
+        : I18n.get(revert || cherry || rebase ? I18nKeys.UI_GIT_OPERATION_BANNER_READY
             : I18nKeys.UI_GIT_MERGE_BANNER_READY));
     mergeHint.setVisible(blocked);
     mergeHint.setManaged(blocked);
@@ -365,12 +371,15 @@ public final class GitPanelView extends VBox {
     acceptTheirsButton.setDisable(!blocked);
     continueMergeButton.setDisable(blocked);
     continueMergeButton.setText(I18n.get(cherry ? I18nKeys.UI_GIT_CONTINUE_CHERRY_PICK
-        : revert ? I18nKeys.UI_GIT_CONTINUE_REVERT : I18nKeys.UI_GIT_CONTINUE_MERGE));
+        : revert ? I18nKeys.UI_GIT_CONTINUE_REVERT
+        : rebase ? I18nKeys.UI_GIT_CONTINUE_REBASE : I18nKeys.UI_GIT_CONTINUE_MERGE));
     abortMergeButton.setText(I18n.get(cherry ? I18nKeys.UI_GIT_ABORT_CHERRY_PICK
-        : revert ? I18nKeys.UI_GIT_ABORT_REVERT : I18nKeys.UI_GIT_ABORT_MERGE));
-    skipOperationButton.setVisible(cherry);
-    skipOperationButton.setManaged(cherry);
-    skipOperationButton.setDisable(!cherry || blocked);
+        : revert ? I18nKeys.UI_GIT_ABORT_REVERT
+        : rebase ? I18nKeys.UI_GIT_ABORT_REBASE : I18nKeys.UI_GIT_ABORT_MERGE));
+    boolean skippable = cherry || rebase;
+    skipOperationButton.setVisible(skippable);
+    skipOperationButton.setManaged(skippable);
+    skipOperationButton.setDisable(!skippable || blocked);
   }
 
   /**
@@ -563,7 +572,9 @@ public final class GitPanelView extends VBox {
    */
   public void setSnapshot(GitSnapshot value) {
     snapshot = value;
-    String branch = value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO) : value.branch();
+    String branch = value.branch().isBlank() ? I18n.get(I18nKeys.GIT_NO_REPO)
+        : "HEAD".equals(value.branch()) ? I18n.get(I18nKeys.UI_GIT_DETACHED_HEAD)
+        : value.branch();
     topName.setText(branch);
     branchTooltip.setText(branch);
     syncBehind.setText(Integer.toString(value.behind()));
@@ -1189,6 +1200,8 @@ public final class GitPanelView extends VBox {
               ? I18n.get(I18nKeys.UI_GIT_DELETE_FILE)
               : I18n.get(I18nKeys.UI_GIT_DELETE_FILE_MANY, untracked.size()),
           null, () -> onDeleteUntracked.accept(untracked));
+      fileMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_ADD), null,
+          () -> onAddToIgnore.accept(List.copyOf(untracked)));
     }
     fileMenu.showAt(anchor, screenX, screenY);
   }
@@ -1265,6 +1278,16 @@ public final class GitPanelView extends VBox {
    */
   public void setOnDeleteUntracked(Consumer<List<String>> handler) {
     onDeleteUntracked = handler == null ? paths -> {
+    } : handler;
+  }
+
+  /**
+   * 注册「加入 .gitignore」回调。
+   *
+   * @param handler 回调；参数为选中的未跟踪文件
+   */
+  public void setOnAddToIgnore(Consumer<List<String>> handler) {
+    onAddToIgnore = handler == null ? paths -> {
     } : handler;
   }
 

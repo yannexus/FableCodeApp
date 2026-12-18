@@ -2171,6 +2171,80 @@ public final class I18nKeys {
     public static final String UI_STATUS_TASK_REVERTING = "ui.status.task.reverting";
     public static final String UI_STATUS_TASK_RESETTING = "ui.status.task.resetting";
 
+    // M5：Rebase / 分支比较 / 提交操作 / 忽略规则
+    public static final String UI_GIT_REBASE_TITLE = "ui.git.rebase.title";
+    public static final String UI_GIT_REBASE_SUBTITLE = "ui.git.rebase.subtitle";
+    public static final String UI_GIT_REBASE_ACTION = "ui.git.rebase.action";
+    public static final String UI_GIT_REBASE_BANNER_TITLE = "ui.git.rebase.banner_title";
+    public static final String UI_GIT_REBASE_CONFLICT = "ui.git.rebase.conflict";
+    public static final String UI_GIT_REBASE_FAILED = "ui.git.rebase.failed";
+    public static final String UI_GIT_REBASE_INVALID = "ui.git.rebase.invalid";
+    public static final String UI_GIT_REBASE_NOT_BRANCH = "ui.git.rebase.not_branch";
+    public static final String UI_GIT_REBASE_OK = "ui.git.rebase.ok";
+    public static final String UI_GIT_CONTINUE_REBASE = "ui.git.continue_rebase";
+    public static final String UI_GIT_CONTINUE_REBASE_OK = "ui.git.continue_rebase.ok";
+    public static final String UI_GIT_ABORT_REBASE = "ui.git.abort_rebase";
+    public static final String UI_GIT_ABORT_REBASE_OK = "ui.git.abort_rebase.ok";
+    public static final String UI_GIT_ABORT_REBASE_TITLE = "ui.git.abort_rebase.title";
+    public static final String UI_GIT_CONFLICT_OPERATION_REBASE =
+        "ui.git.conflict_operation.rebase";
+    public static final String UI_STATUS_TASK_REBASING = "ui.status.task.rebasing";
+    public static final String UI_GIT_BRANCH_MENU_COMPARE = "ui.git.branch.menu_compare";
+    public static final String UI_GIT_COMPARE_TITLE = "ui.git.compare.title";
+    public static final String UI_GIT_COMPARE_SUBTITLE = "ui.git.compare.subtitle";
+    public static final String UI_GIT_COMPARE_SUMMARY = "ui.git.compare.summary";
+    public static final String UI_GIT_COMPARE_AHEAD = "ui.git.compare.ahead";
+    public static final String UI_GIT_COMPARE_BEHIND = "ui.git.compare.behind";
+    public static final String UI_GIT_COMPARE_FILES = "ui.git.compare.files";
+    public static final String UI_GIT_COMPARE_EMPTY = "ui.git.compare.empty";
+    public static final String UI_GIT_COMPARE_FAILED = "ui.git.compare.failed";
+    public static final String UI_GIT_GRAPH_CREATE_BRANCH = "ui.git.graph.create_branch";
+    public static final String UI_GIT_GRAPH_COPY_SHORT_HASH = "ui.git.graph.copy_short_hash";
+    public static final String UI_GIT_GRAPH_CHECKOUT = "ui.git.graph.checkout";
+    public static final String UI_GIT_CREATE_FAILED = "ui.git.create.failed";
+    public static final String UI_GIT_BRANCH_CREATE_HERE_TITLE =
+        "ui.git.branch.create_here_title";
+    public static final String UI_GIT_BRANCH_CREATE_HERE_SUBTITLE =
+        "ui.git.branch.create_here_subtitle";
+    public static final String UI_GIT_BRANCH_CREATE_HERE_OK = "ui.git.branch.create_here_ok";
+    public static final String UI_GIT_CHECKOUT_COMMIT_TITLE = "ui.git.checkout_commit.title";
+    public static final String UI_GIT_CHECKOUT_COMMIT_SUBTITLE =
+        "ui.git.checkout_commit.subtitle";
+    public static final String UI_GIT_CHECKOUT_COMMIT_NOTE = "ui.git.checkout_commit.note";
+    public static final String UI_GIT_CHECKOUT_COMMIT_ACTION =
+        "ui.git.checkout_commit.action";
+    public static final String UI_GIT_CHECKOUT_COMMIT_OK = "ui.git.checkout_commit.ok";
+    public static final String UI_GIT_IGNORE_ADD = "ui.git.ignore.add";
+    public static final String UI_GIT_IGNORE_EDIT = "ui.git.ignore.edit";
+    public static final String UI_GIT_IGNORE_TITLE = "ui.git.ignore.title";
+    public static final String UI_GIT_IGNORE_SUBTITLE = "ui.git.ignore.subtitle";
+    public static final String UI_GIT_IGNORE_SAVE = "ui.git.ignore.save";
+    public static final String UI_GIT_IGNORE_SAVED = "ui.git.ignore.saved";
+    public static final String UI_GIT_IGNORE_INVALID = "ui.git.ignore.invalid";
+    public static final String UI_GIT_IGNORE_FAILED = "ui.git.ignore.failed";
+    public static final String UI_GIT_DETACHED_HEAD = "ui.git.detached_head";
+
+    // M6：提交图搜索 / Reflog / 片段级操作
+    public static final String UI_GIT_GRAPH_SEARCH_PROMPT = "ui.git.graph.search_prompt";
+    public static final String UI_GIT_GRAPH_PATH_PROMPT = "ui.git.graph.path_prompt";
+    public static final String UI_GIT_GRAPH_FILTER_CLEAR = "ui.git.graph.filter_clear";
+    public static final String UI_GIT_GRAPH_FILTER_EMPTY = "ui.git.graph.filter_empty";
+    public static final String UI_GIT_MORE_REFLOG = "ui.git.more.reflog";
+    public static final String UI_GIT_REFLOG_TITLE = "ui.git.reflog.title";
+    public static final String UI_GIT_REFLOG_SUBTITLE = "ui.git.reflog.subtitle";
+    public static final String UI_GIT_REFLOG_EMPTY = "ui.git.reflog.empty";
+    public static final String UI_GIT_REFLOG_RESTORE = "ui.git.reflog.restore";
+    public static final String UI_GIT_REFLOG_CREATE_BRANCH = "ui.git.reflog.create_branch";
+    public static final String UI_GIT_HUNK_STAGE = "ui.git.hunk.stage";
+    public static final String UI_GIT_HUNK_UNSTAGE = "ui.git.hunk.unstage";
+    public static final String UI_GIT_HUNK_DISCARD = "ui.git.hunk.discard";
+    public static final String UI_GIT_HUNK_DISCARD_TITLE = "ui.git.hunk.discard_title";
+    public static final String UI_GIT_HUNK_DISCARD_SUBTITLE = "ui.git.hunk.discard_subtitle";
+    public static final String UI_GIT_HUNK_DISCARD_ACTION = "ui.git.hunk.discard_action";
+    public static final String UI_GIT_HUNK_OK = "ui.git.hunk.ok";
+    public static final String UI_GIT_HUNK_FAILED = "ui.git.hunk.failed";
+    public static final String UI_GIT_HUNK_INVALID = "ui.git.hunk.invalid";
+
     /** 工具类禁止实例化。 */
     private I18nKeys() {
     }

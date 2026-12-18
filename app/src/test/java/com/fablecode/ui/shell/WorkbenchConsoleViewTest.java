@@ -158,9 +158,9 @@ class WorkbenchConsoleViewTest {
     });
   }
 
-  /** 多开：ConsoleDeck 可新建 / 切换独立会话，且新会话可直接由内部运行触发执行。 */
+  /** 多开：ConsoleDeck 可新建 / 切换独立会话；空闲时「Run」复用当前会话，不反复新增页签。 */
   @Test
-  void deckSupportsMultipleSessionsAndRunsInNewSession() throws Exception {
+  void deckSupportsMultipleSessionsAndReusesIdleSession() throws Exception {
     Path workspace = Files.createTempDirectory("fablecode-console-deck");
     ConsoleDeck[] deckHolder = new ConsoleDeck[1];
     Node[] rootHolder = new Node[1];
@@ -183,8 +183,8 @@ class WorkbenchConsoleViewTest {
       assertEquals(2, rootNode.lookupAll(".fx-console-session-tab").size(),
           "每个会话应有独立标签");
     });
-    fx(() -> deck.runInNewSession(echoCommand()));
-    assertEquals(3, fxGet(deck::sessionCount), "内部运行应新开一个会话");
+    fx(() -> deck.runInConsole(echoCommand()));
+    assertEquals(2, fxGet(deck::sessionCount), "空闲的当前会话应直接复用，不新增页签");
     waitFor("新会话输出", () -> allOutput(deck.activeView().node()).contains("console-ok")
         && !deck.activeView().isRunning());
     fx(() -> {

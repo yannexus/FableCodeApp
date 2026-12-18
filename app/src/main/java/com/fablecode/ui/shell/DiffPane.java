@@ -85,6 +85,21 @@ public final class DiffPane extends VBox {
         lines.setKeyMatcher(matcher);
     }
 
+    /**
+     * 设置 hunk 级操作回调；仅工作区 diff 页签启用。
+     *
+     * @param handler 回调（动作, hunk 序号）
+     */
+    public void setOnHunkAction(
+            java.util.function.BiConsumer<com.fablecode.git.GitService.HunkAction, Integer> handler) {
+        lines.setOnHunkAction(handler);
+    }
+
+    /** 行右键菜单（回归用）。 */
+    com.fableui.ui.components.FPopover hunkMenuFor(int lineIndex) {
+        return lines.hunkMenuFor(lineIndex);
+    }
+
     /** 正文选区控制器（回归用）。 */
     FTextSelection textSelection() {
         return lines.textSelection();

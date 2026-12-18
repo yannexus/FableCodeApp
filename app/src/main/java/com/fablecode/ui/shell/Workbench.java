@@ -1669,7 +1669,7 @@ public final class Workbench extends StackPane {
     }
     openDrawer(DRAWER_CONSOLE);
     consoleDeck.refreshWorkspace();
-    consoleDeck.runInNewSession(command);
+    consoleDeck.runInConsole(command);
   }
 
   /**
@@ -1909,6 +1909,8 @@ public final class Workbench extends StackPane {
     }
     DiffPane pane = new DiffPane();
     pane.setKeyMatcher(KeyBindings.load()::matches);
+    pane.setOnHunkAction((action, hunkIndex) ->
+        gitActions.requestHunkAction(path, action, hunkIndex));
     panes.put(id, pane);
     diffPanes.put(path, pane);
     FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_DIFF_TAB, fileNameOf(path)),
@@ -2354,6 +2356,7 @@ public final class Workbench extends StackPane {
     // 分支行右键：删除（本地 / 远程各一套确认）与「把当前分支合并进来」。
     branchSwitcher.setOnBranchDelete(gitActions::requestBranchDelete);
     branchSwitcher.setOnBranchMerge(gitActions::requestBranchMerge);
+    branchSwitcher.setOnBranchCompare(branch -> gitActions.requestCompareBranch(branch.name()));
     branchSwitcher.setOnBranchRename(gitActions::requestBranchRename);
     // 分支行右键「Create tag…」：目标为该分支指向的提交。
     branchSwitcher.setOnCreateTag(branch ->
@@ -2371,11 +2374,32 @@ public final class Workbench extends StackPane {
     graphPane.setOnCherryPick(gitActions::requestCherryPick);
     graphPane.setOnRevert(gitActions::requestRevert);
     graphPane.setOnRequestReset(gitActions::requestReset);
+    graphPane.setOnCreateBranchAt(gitActions::requestCreateBranchAt);
+    graphPane.setOnCheckoutCommit(gitActions::requestCheckoutCommit);
+    graphPane.setOnPathFilter(path -> {
+      Path root = projectRoot;
+      if (root == null || graphLoading) {
+        return;
+      }
+      graphLoading = true;
+      fileReadExecutor.execute(() -> {
+        GitHistory.Snapshot read = workspaceService.readHistory(root,
+            GitHistory.DEFAULT_LIMIT, path);
+        Platform.runLater(() -> {
+          graphLoading = false;
+          if (!closed && root.equals(projectRoot)) {
+            appliedGraph = read;
+            graphPane.setHistory(read, false);
+          }
+        });
+      });
+    });
     // 文件行右键：Stage / Unstage 只改索引；回滚 / 删除未跟踪文件是破坏性动作，先确认再执行。
     gitPanel.setOnStage(gitActions::performStage);
     gitPanel.setOnUnstage(gitActions::performUnstage);
     gitPanel.setOnRollback(gitActions::requestRollback);
     gitPanel.setOnDeleteUntracked(gitActions::requestDeleteUntracked);
+    gitPanel.setOnAddToIgnore(gitActions::requestAddToIgnore);
     // 提交区菜单：Amend last commit（确认式编辑窗）/ Undo last commit（确认后 soft 回退）。
     gitPanel.setOnRequestAmend(gitActions::requestAmendLastCommit);
     gitPanel.setOnRequestUndoCommit(gitActions::requestUndoLastCommit);
@@ -2720,6 +2744,10 @@ public final class Workbench extends StackPane {
         () -> gitActions.requestRemoteSync("force"));
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM), null,
         () -> gitActions.requestRemoteSync("upstream"));
+    gitMoreMenu.addSeparator();
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REFLOG), null, gitActions::requestReflog);
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT), null,
+        gitActions::requestEditGitignore);
   }
 
   /** 测试用：Git 头部 More 菜单。 */

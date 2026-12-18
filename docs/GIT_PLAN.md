@@ -57,8 +57,9 @@
    - 已补：提交行右键 `Cherry-pick` 到当前分支；支持 Ctrl / Cmd 多选并按旧→新顺序执行；冲突时复用通用进行中横幅（MERGE / REVERT / CHERRY_PICK），提供 Continue / Skip / Abort 与 Accept Yours / Theirs。
    - `GitService.MergeState` 已泛化为通用进行中操作状态（识别 `MERGE_HEAD` / `REVERT_HEAD` / `CHERRY_PICK_HEAD`），后续 Rebase 可继续复用。
 
-9. **Rebase**
-   - 当前分支 Rebase 到目标本地分支；冲突期间 Continue / Skip / Abort；不提供交互式改写顺序的首版。
+9. **Rebase**（2026-12-17 已完成，M5）
+   - 当前分支 Rebase 到目标本地分支或提交；冲突期间 Continue / Skip / Abort（复用通用进行中横幅）；不提供交互式改写顺序的首版。
+   - 由提交行右键发起，确认后后台执行；脏工作区、detached HEAD 与非法目标在数据层拒绝。
    - 合并选项：普通 merge（已有）、Squash merge、Fast-forward only（可选）。Squash 会生成单提交，必须确认提交信息与基线差异。
 
 10. **提交图右键操作与从提交出发的操作**
@@ -75,8 +76,8 @@
 
 ### P2 — 体验增强与长尾
 
-13. **提交图 P3**：历史搜索、按路径过滤、`--all` 之外的 ref 选择、图形列横向滚动、详情文件级键盘导航。
-14. **片段级操作**：diff 行 / hunk 级 Stage、Unstage、Discard（依赖 P0 暂存区模型）。
+13. **提交图 P3**（2026-12-17 已完成搜索 / 路径过滤与 Reflog，M6）：历史搜索、按路径过滤、Reflog 查看与恢复；`--all` 之外的 ref 选择、图形列横向滚动、详情文件级键盘导航留后续。
+14. **片段级操作**（2026-12-17 已完成 hunk 级 Stage / Unstage / Discard，M6；Discard 危险确认）：diff 行级操作留后续。
 15. **同步策略**：多远端同步状态、Pull 策略设置（merge / rebase / ff-only）、Fetch 全远端 / prune 选项。
 16. **Reflog / Undo 历史**：查看 HEAD 与分支移动记录，按 reflog 恢复误删提交 / 分支。
 17. **暂缓评估**：Submodule、Worktree、LFS、Sparse checkout、Git hooks 管理——不属于首轮基础操作；如要做单独立项。
@@ -88,13 +89,13 @@
 2. **M2 工作区暂存与标签**（2026-12-17 已完成）：Stash 全套 + 分支切换「Stash 后切换」+ Tag 增删推。
 3. **M3 远端与配置**（2026-12-17 已完成）：Remote 管理、upstream 设置、指定远端 push/pull/fetch、force-with-lease、Git 身份设置。
 4. **M4 历史救援**（2026-12-17 已完成）：Revert、Reset（Soft/Mixed/Hard）、通用冲突操作状态、Cherry-pick。
-5. **M5 Rebase 与提交图交互**：Rebase、分支比较、提交右键操作、忽略规则管理。
-6. **M6 提交图 P3 与片段级操作**：搜索过滤、hunk stage / discard、Reflog。
+5. **M5 Rebase 与提交图交互**（2026-12-17 已完成）：Rebase、分支比较、提交右键操作（建分支 / 复制短 hash / 检出 detached HEAD）、忽略规则管理。
+6. **M6 提交图 P3 与片段级操作**（2026-12-17 已完成）：搜索过滤、hunk stage / unstage / discard、Reflog。
 
 ## 4. 落地前需要同步的设计点
 
 - `docs/DESIGN.md` §8.1.1 第 8 / 8a / 8d / 8e / 8f 条原本写着「不提供 stash、逐文件 stage、任意 git 命令透传」等；逐文件 stage 与提交契约已于 2026-12-17 放开并改文档（M1），Stash / Tag 契约与「Stash and switch」已同步（M2），远端 / upstream / 提交身份契约已同步（M3），历史救援（Revert / Cherry-pick / Reset）与通用进行中操作状态已同步（M4）；仍不提供任意 git 命令透传。
-- 合并冲突横幅已泛化为 MERGE / REVERT / CHERRY_PICK 通用进行中横幅（`GitService.MergeState.Operation` + 数据层状态读取），Rebase 落地时继续沿用该状态与横幅，不再新增一套分支切换 / 冲突视角。
+- 合并冲突横幅已泛化为 MERGE / REVERT / CHERRY_PICK / REBASE 通用进行中横幅（`GitService.MergeState.Operation` + 数据层状态读取），不再新增一套分支切换 / 冲突视角。
 - 所有新增写操作沿用：路径必须在仓库内、分支 / ref 名校验、旧值校验（防并发移动）、超时与 `GIT_TERMINAL_PROMPT=0`、日志脱敏、成功后刷新工作区与会话分支状态。
 - 破坏性操作（Reset Hard、放弃改动、删除分支 / Tag / Remote、强推）统一使用 `FxDialog` danger 语气二次确认并展示目标与影响。
 - 每个功能补对应 `GitService*Test` / `WorkbenchGit*Test`，界面变更按 `UI_DESIGN.md` §6.4 离屏截图与 100% / 125% / 150% 验收。
