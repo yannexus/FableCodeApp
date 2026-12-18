@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
@@ -163,7 +164,7 @@ class GitGraphPaneTest {
     });
   }
 
-  /** 图形与胶囊都画出来了；行是两行文字、行高 34。 */
+  /** 图形与胶囊都画出来了；行是两行文字，胶囊完整落在行高内。 */
   @Test
   void drawsGraphAndRefChips() throws Exception {
     fx(() -> {
@@ -180,6 +181,13 @@ class GitGraphPaneTest {
       assertEquals(GraphLinesView.ROW_HEIGHT, row.getLayoutBounds().getHeight(), 0.5);
       assertTrue(row.lookup(".fx-graph-subject") instanceof Label);
       assertTrue(row.lookup(".fx-graph-date") instanceof Label);
+      Label chip = (Label) row.lookup(".fx-graph-chip");
+      assertNotNull(chip);
+      Bounds chipInRow = row.sceneToLocal(chip.localToScene(chip.getBoundsInLocal()));
+      assertTrue(chipInRow.getMinY() >= -0.5,
+          "胶囊顶部不应超出提交行：" + chipInRow);
+      assertTrue(chipInRow.getMaxY() <= row.getLayoutBounds().getHeight() + 0.5,
+          "胶囊底部不应超出提交行：" + chipInRow);
     });
   }
 

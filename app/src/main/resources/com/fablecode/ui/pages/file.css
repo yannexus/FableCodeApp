@@ -171,9 +171,9 @@
     -fx-background-color: -fx-fableui-fill;
 }
 
-/* 两行文字：主题在上，胶囊与日期在下。行距 2 让两行不至于糊成一块。 */
+/* 两行文字：主题在上，胶囊与日期在下。行距 4 让两行不至于糊成一块。 */
 .fx-graph-text {
-    -fx-spacing: 2;
+    -fx-spacing: 4;
 }
 
 .fx-graph-subject {
@@ -190,7 +190,7 @@
 /* 参考胶囊：HEAD / 本地分支 / 远端分支 / 标签各一档色调，放不下就折成 +N。 */
 .fx-graph-chip {
     -fx-font-size: 10.5px;
-    -fx-padding: 1 5 1 5;
+    -fx-padding: 2 6 2 6;
     -fx-background-radius: 4;
     -fx-border-radius: 4;
     -fx-border-width: 1;
@@ -227,7 +227,7 @@
 /* 未推送标记：提交不在任何远端跟踪分支上；已推送的行不显示（不占位）。 */
 .fx-graph-unpushed {
     -fx-font-size: 10px;
-    -fx-padding: 1 5 1 5;
+    -fx-padding: 2 6 2 6;
     -fx-background-radius: 4;
     -fx-background-color: -fx-fableui-warning-soft;
     -fx-text-fill: -fx-fableui-color-warning;
