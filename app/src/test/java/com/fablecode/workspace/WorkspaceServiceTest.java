@@ -187,6 +187,42 @@ class WorkspaceServiceTest {
         assertFalse(gbk.binary());
     }
 
+    /**
+     * 超过读取上限被截断的 GBK / UTF-8 文件仍按原编码解码，不能因末尾半个字符误判。
+     */
+    @Test
+    void readFileKeepsEncodingWhenTruncated() throws IOException {
+        assertEquals(10 * 1024 * 1024, WorkspaceService.MAX_FILE_BYTES,
+            "文本读取上限应为 10 MB");
+        // 前缀长度让上限切口正好落在多字节字符中间：开头放中文（用于编码识别），
+        // 其余用 ASCII 填到 MAX-1，再追加一个中文的首字节，验证截断时仍能识别编码。
+        byte[] utf8Prefix = new byte[WorkspaceService.MAX_FILE_BYTES - 1];
+        java.util.Arrays.fill(utf8Prefix, (byte) 'a');
+        byte[] utf8Head = "中文".getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(utf8Head, 0, utf8Prefix, 0, utf8Head.length);
+        Files.write(tempDir.resolve("big-utf8.txt"),
+            concat(utf8Prefix, "中文".getBytes(StandardCharsets.UTF_8)));
+        FileContent utf8 = new WorkspaceService().readFile(tempDir, "big-utf8.txt", false).orElseThrow();
+        assertTrue(utf8.truncated());
+        assertEquals("UTF-8", utf8.encoding());
+        assertTrue(utf8.content().startsWith("中文"), "UTF-8 截断文件不应被误判成 GBK");
+        assertEquals('\uFFFD', utf8.content().charAt(utf8.content().length() - 1),
+            "切口落在半个 UTF-8 字符上时末尾应替换为 U+FFFD");
+
+        byte[] gbkPrefix = new byte[WorkspaceService.MAX_FILE_BYTES - 1];
+        java.util.Arrays.fill(gbkPrefix, (byte) 'a');
+        byte[] gbkHead = "中文".getBytes(Charset.forName("GBK"));
+        System.arraycopy(gbkHead, 0, gbkPrefix, 0, gbkHead.length);
+        Files.write(tempDir.resolve("big-gbk.html"),
+            concat(gbkPrefix, "中文".getBytes(Charset.forName("GBK"))));
+        FileContent gbk = new WorkspaceService().readFile(tempDir, "big-gbk.html", false).orElseThrow();
+        assertTrue(gbk.truncated());
+        assertEquals("GBK", gbk.encoding());
+        assertTrue(gbk.content().startsWith("中文"), "截断的 GBK 文件不应按 UTF-8 解成乱码");
+        assertTrue(gbk.content().chars().noneMatch(cp -> cp > 0x7F && cp < 0x3000),
+                "正确 GBK 解码后不应出现希腊 / 西里尔等缺字回退码位");
+    }
+
     /** 图片扩展名识别：常见位图与 svg 走图片预览，.bin 等仍按文本 / 二进制读取。 */
     @Test
     void isImageFileRecognizesCommonExtensions() {

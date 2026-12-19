@@ -41,8 +41,8 @@ import java.util.Set;
  */
 public final class WorkspaceService {
 
-    /** 单个文件读取上限（字节）；超出部分截断。 */
-    static final int MAX_FILE_BYTES = 512 * 1024;
+    /** 单个文本文件读取上限（字节）：10 MB，超出部分截断。 */
+    static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
 
     /** 图片只读预览上限：防止误开超大图把内存拉满。 */
     static final long MAX_IMAGE_BYTES = 32L * 1024 * 1024;
@@ -1388,9 +1388,13 @@ public final class WorkspaceService {
         if (isBinary(bytes)) {
             return new DecodedContent("", "", true);
         }
-        if (!truncated && !isValidText(bytes, StandardCharsets.UTF_8)) {
+        // 截断只表示末尾可能落在半个多字节字符上，不代表文件编码发生变化：
+        // 超过上限的 GBK 文件如果按 UTF-8 硬解，会得到大量缺字回退的乱码码位，
+        // 进而触发 JavaFX DirectWrite 字形偏移空指针崩溃。因此截断时也要识别编码，
+        // 校验时允许去掉末尾至多 3 个不完整的字节。
+        if (!isValidText(bytes, StandardCharsets.UTF_8, truncated)) {
             Charset gb18030 = Charset.forName("GB18030");
-            if (isValidText(bytes, gb18030)) {
+            if (isValidText(bytes, gb18030, truncated)) {
                 return new DecodedContent(new String(bytes, gb18030), "GBK", false);
             }
         }
@@ -1414,17 +1418,24 @@ public final class WorkspaceService {
 
     /**
      * 以严格模式校验字节是否为合法文本编码。
+     *
+     * @param truncated 为 true 时允许末尾 1–3 个字节是截断留下的半个多字节字符
      */
-    private static boolean isValidText(byte[] bytes, Charset charset) {
-        CharsetDecoder decoder = charset.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        try {
-            decoder.decode(ByteBuffer.wrap(bytes));
-            return true;
-        } catch (CharacterCodingException e) {
-            return false;
+    private static boolean isValidText(byte[] bytes, Charset charset, boolean truncated) {
+        int tail = truncated ? Math.min(3, bytes.length) : 0;
+        for (int drop = 0; drop <= tail; drop++) {
+            CharsetDecoder decoder = charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT);
+            ByteBuffer input = ByteBuffer.wrap(bytes, 0, bytes.length - drop);
+            try {
+                decoder.decode(input);
+                return true;
+            } catch (CharacterCodingException e) {
+                // 末尾字节可能被截断：继续尝试少一个字节的合法前缀。
+            }
         }
+        return false;
     }
 
     /**
