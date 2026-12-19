@@ -395,12 +395,12 @@ public final class FTitleBarButton extends StackPane {
       return path.toString();
     }
 
-    // 还原图标：后框（右上 L 形，左上 / 右下为直切端头，9×9）+ 前框（左下完整圆角方框，10×10）。
-    // 前框略大于后框以平衡圆角后的视觉分量；整体外沿仍保持 13×13，与加圆角前一致。
-    long backX0 = Math.round(cx - 2.5 * sx);
+    // 还原图标：前后两个同尺寸（10×10）的圆角方框，错开 3 逻辑像素。
+    // 后框（右上 L 形）+ 前框（左下完整圆角方框），整体外沿保持 13×13。
+    long backX0 = Math.round(cx - 3.5 * sx);
     long backX1 = Math.round(cx + 6.5 * sx);
     long backY0 = Math.round(cy - 6.5 * sy);
-    long backY1 = Math.round(cy + 2.5 * sy);
+    long backY1 = Math.round(cy + 3.5 * sy);
     appendRoundedRestoreBack(path, backX0, backY0, backX1, backY1, thickness,
         originX, originY, sx, sy);
 

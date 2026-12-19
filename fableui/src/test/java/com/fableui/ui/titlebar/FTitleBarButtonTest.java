@@ -48,7 +48,7 @@ class FTitleBarButtonTest {
       assertTrue(restore.length() > maximize.length());
     }
 
-    // 100% 下外沿尺寸不变：最大化 11×11，还原整体 13×13（前框 10×10 + 后框 9×9）。
+    // 100% 下外沿尺寸不变：最大化 11×11，还原整体 13×13（前后框均为 10×10，错开 3px）。
     FxTestHarness.run(() -> {
       javafx.scene.shape.SVGPath max = new javafx.scene.shape.SVGPath();
       max.setStroke(null);
