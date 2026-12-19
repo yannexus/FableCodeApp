@@ -1,0 +1,212 @@
+package com.fablecode.git;
+
+import com.fablecode.i18n.I18nKeys;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * M5：Rebase、分支比较、提交创建分支 / 检出、忽略规则。
+ */
+class GitM5Test {
+
+    @TempDir
+    Path root;
+
+    private final GitService service = new GitService();
+    private Path repo;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        repo = root.resolve("repo");
+        Files.createDirectories(repo);
+        git("init", "-b", "main");
+        git("config", "user.name", "M5 test");
+        git("config", "user.email", "m5@example.invalid");
+        git("config", "commit.gpgsign", "false");
+        git("config", "core.autocrlf", "false");
+        write("file.txt", "base\n");
+        git("add", "file.txt");
+        git("commit", "-m", "base");
+    }
+
+    @Test
+    void rebaseSuccessReplaysFeatureOnTarget() throws Exception {
+        git("checkout", "-b", "feature");
+        write("feature.txt", "feature\n");
+        git("add", "feature.txt");
+        git("commit", "-m", "feature work");
+        git("checkout", "main");
+        write("main.txt", "main\n");
+        git("add", "main.txt");
+        git("commit", "-m", "main work");
+        git("checkout", "feature");
+
+        GitService.SyncResult result = service.rebase(repo, "main");
+
+        assertTrue(result.ok(), result.message());
+        assertTrue(git("log", "--pretty=%s").contains("feature work"));
+        assertTrue(git("log", "--pretty=%s").contains("main work"));
+        assertTrue(git("log", "--pretty=%s").contains("base"));
+        assertFalse(service.readMergeState(repo).inProgress());
+    }
+
+    @Test
+    void rebaseConflictCanContinueOrAbort() throws Exception {
+        git("checkout", "-b", "feature");
+        write("file.txt", "feature\n");
+        git("add", "file.txt");
+        git("commit", "-m", "feature edit");
+        git("checkout", "main");
+        write("file.txt", "main\n");
+        git("add", "file.txt");
+        git("commit", "-m", "main edit");
+        git("checkout", "feature");
+
+        GitService.SyncResult conflict = service.rebase(repo, "main");
+        assertFalse(conflict.ok());
+        assertEquals(I18nKeys.UI_GIT_REBASE_CONFLICT, conflict.messageKey());
+        GitService.MergeState state = service.readMergeState(repo);
+        assertEquals(GitService.MergeState.Operation.REBASE, state.operation());
+        assertTrue(state.conflicts().contains("file.txt"));
+
+        GitService.SwitchResult abort = service.abortMerge(repo);
+        assertTrue(abort.ok(), abort.message());
+        assertFalse(service.readMergeState(repo).inProgress());
+        assertEquals("feature\n", Files.readString(repo.resolve("file.txt")));
+
+        assertFalse(service.rebase(repo, "main").ok());
+        write("file.txt", "resolved\n");
+        assertTrue(service.markMergeResolved(repo, List.of("file.txt")).ok());
+        GitService.SyncResult cont = service.continueOperation(repo);
+        assertTrue(cont.ok(), cont.message());
+        assertFalse(service.readMergeState(repo).inProgress());
+        assertEquals("main edit", git("log", "--pretty=%s", "--skip=1", "-1").strip());
+    }
+
+    @Test
+    void rebaseSkipDropsConflictingCommit() throws Exception {
+        git("checkout", "-b", "feature");
+        write("file.txt", "feature\n");
+        git("add", "file.txt");
+        git("commit", "-m", "feature edit");
+        git("checkout", "main");
+        write("file.txt", "main\n");
+        git("add", "file.txt");
+        git("commit", "-m", "main edit");
+        git("checkout", "feature");
+
+        assertFalse(service.rebase(repo, "main").ok());
+        assertTrue(service.acceptMergeSide(repo, List.of("file.txt"), false).ok());
+        GitService.SyncResult skipped = service.skipOperation(repo);
+        assertTrue(skipped.ok(), skipped.message());
+        assertFalse(service.readMergeState(repo).inProgress());
+        assertEquals("main\n", Files.readString(repo.resolve("file.txt")));
+        assertEquals("main edit", git("log", "-1", "--pretty=%s").strip());
+    }
+
+    @Test
+    void rebaseRejectsDirtyWorkspaceAndInvalidTarget() throws Exception {
+        write("file.txt", "dirty\n");
+        assertEquals(I18nKeys.UI_GIT_OPERATION_DIRTY,
+            service.rebase(repo, "main").messageKey());
+        assertEquals(I18nKeys.UI_GIT_REBASE_INVALID,
+            service.rebase(repo, "no-such-branch").messageKey());
+    }
+
+    @Test
+    void compareBranchesReportsAheadBehindCommitsAndFiles() throws Exception {
+        git("checkout", "-b", "other");
+        write("other.txt", "other\n");
+        git("add", "other.txt");
+        git("commit", "-m", "only on other");
+        git("checkout", "main");
+        write("main.txt", "main\n");
+        git("add", "main.txt");
+        git("commit", "-m", "only on main");
+
+        GitBranchCompare compare = service.compareBranches(repo, "main", "other");
+
+        assertTrue(compare.ok(), compare.error());
+        assertEquals(1, compare.ahead());
+        assertEquals(1, compare.behind());
+        assertEquals(List.of("only on main"),
+            compare.aheadCommits().stream().map(GitHistory.Commit::subject).toList());
+        assertEquals(List.of("only on other"),
+            compare.behindCommits().stream().map(GitHistory.Commit::subject).toList());
+        assertTrue(compare.changedFiles().contains("main.txt"));
+        assertTrue(compare.changedFiles().contains("other.txt"));
+        assertFalse(service.compareBranches(repo, "main", "missing").ok());
+    }
+
+    @Test
+    void createBranchAtCommitAndCheckoutDetached() throws Exception {
+        String head = git("rev-parse", "HEAD").strip();
+
+        GitService.SyncResult created = service.createBranchAt(repo, "saved", head);
+        assertTrue(created.ok(), created.message());
+        assertTrue(git("branch", "--list").contains("saved"));
+        assertEquals(I18nKeys.UI_GIT_CREATE_EXISTS,
+            service.createBranchAt(repo, "saved", head).messageKey());
+        assertEquals(I18nKeys.UI_GIT_CREATE_INVALID,
+            service.createBranchAt(repo, "bad..name", head).messageKey());
+        assertEquals("main", service.currentBranch(repo));
+
+        git("checkout", "saved");
+        write("second.txt", "second\n");
+        git("add", "second.txt");
+        git("commit", "-m", "second");
+        String second = git("rev-parse", "HEAD").strip();
+        git("checkout", "main");
+
+        GitService.SyncResult checkout = service.checkoutCommit(repo, second);
+        assertTrue(checkout.ok(), checkout.message());
+        assertTrue(service.currentBranch(repo).isBlank(), "detached HEAD 时应返回空分支名");
+        assertEquals("second", git("log", "-1", "--pretty=%s").strip());
+        assertEquals(I18nKeys.UI_GIT_SWITCH_INVALID,
+            service.checkoutCommit(repo, "main").messageKey());
+
+        write("file.txt", "dirty\n");
+        assertEquals(I18nKeys.UI_GIT_OPERATION_DIRTY,
+            service.checkoutCommit(repo, head).messageKey());
+    }
+
+    @Test
+    void gitignoreAddsAnchoredPatternsAndPreservesExistingLines() throws Exception {
+        write(".gitignore", "*.log");
+        assertTrue(service.addToGitignore(repo, List.of("secret.txt", "secret.txt")).ok());
+        assertTrue(service.addToGitignore(repo, List.of("secret.txt")).ok());
+        String content = service.readGitignore(repo);
+        assertEquals("*.log\n/secret.txt\n", content);
+        assertEquals(I18nKeys.UI_GIT_IGNORE_INVALID,
+            service.addToGitignore(repo, List.of("../escape.txt")).messageKey());
+        assertTrue(service.saveGitignore(repo, "build/\n").ok());
+        assertEquals("build/\n", service.readGitignore(repo));
+    }
+
+    private void write(String name, String content) throws Exception {
+        Files.writeString(repo.resolve(name), content);
+    }
+
+    private String git(String... args) throws Exception {
+        List<String> command = new java.util.ArrayList<>(List.of("git"));
+        command.addAll(List.of(args));
+        Process process = new ProcessBuilder(command).directory(repo.toFile())
+            .redirectErrorStream(true).start();
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS));
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, process.exitValue(), output);
+        return output;
+    }
+}

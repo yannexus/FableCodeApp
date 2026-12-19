@@ -1,5 +1,6 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 import com.fablecode.workspace.WorkspaceFile;
 import com.fablecode.workspace.WorkspaceSnapshot;
@@ -81,7 +82,8 @@ final class WorkspaceModelMapper {
         GitStatus status = workspace.git();
         if (!status.available()) {
             return new WorkbenchModel.GitSnapshot("", 0, 0, List.of(), List.of(), List.of(),
-                    WorkbenchModel.GitState.NO_REPO);
+                    WorkbenchModel.GitState.NO_REPO, false, List.of(), List.of(), List.of(),
+                    GitService.MergeState.Operation.NONE);
         }
         List<WorkbenchModel.GitChange> staged = new ArrayList<>();
         List<WorkbenchModel.GitChange> unstaged = new ArrayList<>();
@@ -112,7 +114,8 @@ final class WorkspaceModelMapper {
         return new WorkbenchModel.GitSnapshot(status.branch(), status.ahead(), status.behind(),
                 staged, unstaged, untracked,
                 clean ? WorkbenchModel.GitState.CLEAN : WorkbenchModel.GitState.CHANGES,
-                workspace.merge().merging(), workspace.merge().conflicts());
+                workspace.merge().merging(), workspace.merge().conflicts(),
+                status.stashes(), status.tags(), workspace.merge().operation());
     }
 
     /**

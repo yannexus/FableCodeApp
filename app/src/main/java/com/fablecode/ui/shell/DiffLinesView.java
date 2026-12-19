@@ -1,10 +1,13 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.git.DiffText;
+import com.fablecode.git.GitService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
+import java.util.function.BiConsumer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -107,6 +110,16 @@ final class DiffLinesView extends Pane {
     /** 隐藏的测量探针文本：挂在场景里才能继承 CSS 的行字体，不进布局、不进选区。 */
     private final Text measureText = new Text();
 
+    /** 当前显示行对应的 hunk 序号（0 起；-1 表示不在 hunk 内）。 */
+    private int[] hunkOfLine = new int[0];
+
+    /** 右键菜单触发的 hunk 动作回调（动作, hunk 序号）。 */
+    private BiConsumer<GitService.HunkAction, Integer> onHunkAction = (action, index) -> {
+    };
+
+    /** hunk 右键菜单。 */
+    private final FPopover hunkMenu = new FPopover().group("diff-hunk");
+
     /**
      * 构造。
      *
@@ -138,6 +151,36 @@ final class DiffLinesView extends Pane {
         selection.keyMatcher(matcher);
     }
 
+    /**
+     * 注册 hunk 级操作回调；仅工作区 diff 页签启用。
+     *
+     * @param handler 回调（动作, hunk 序号）
+     */
+    void setOnHunkAction(BiConsumer<GitService.HunkAction, Integer> handler) {
+        onHunkAction = handler == null ? (action, index) -> {
+        } : handler;
+    }
+
+    /** 行右键菜单：Stage / Unstage / Discard 当前 hunk（回归用）。 */
+    FPopover hunkMenuFor(int lineIndex) {
+        fillHunkMenu(lineIndex);
+        return hunkMenu;
+    }
+
+    private void fillHunkMenu(int lineIndex) {
+        hunkMenu.clear();
+        if (lineIndex < 0 || lineIndex >= hunkOfLine.length || hunkOfLine[lineIndex] < 0) {
+            return;
+        }
+        int hunk = hunkOfLine[lineIndex];
+        hunkMenu.addItem(I18n.get(I18nKeys.UI_GIT_HUNK_STAGE), null,
+            () -> onHunkAction.accept(GitService.HunkAction.STAGE, hunk));
+        hunkMenu.addItem(I18n.get(I18nKeys.UI_GIT_HUNK_UNSTAGE), null,
+            () -> onHunkAction.accept(GitService.HunkAction.UNSTAGE, hunk));
+        hunkMenu.addItem(I18n.get(I18nKeys.UI_GIT_HUNK_DISCARD), null,
+            () -> onHunkAction.accept(GitService.HunkAction.DISCARD, hunk));
+    }
+
     /** 选区控制器（回归用）。 */
     FTextSelection textSelection() {
         return selection;
@@ -153,6 +196,14 @@ final class DiffLinesView extends Pane {
                 .filter(line -> line.kind() != DiffText.Kind.META)
                 .toList();
         lines = visible;
+        hunkOfLine = new int[visible.size()];
+        int hunk = -1;
+        for (int i = 0; i < visible.size(); i++) {
+            if (visible.get(i).kind() == DiffText.Kind.HUNK) {
+                hunk++;
+            }
+            hunkOfLine[i] = hunk;
+        }
         int max = 0;
         for (DiffText.Line line : visible) {
             max = Math.max(max, Math.max(line.oldLine(), line.newLine()));
@@ -385,6 +436,9 @@ final class DiffLinesView extends Pane {
         /** 当前行的增删样式类：复用行换了类型要把它换掉。 */
         private String kindClass = "fx-diff-line-context";
 
+        /** 当前行下标（bind 更新，右键菜单用）。 */
+        private int rowIndex = -1;
+
         /** 是否已经绑过内容（首次绑定整行都是新节点，必须补一次 CSS）。 */
         private boolean bound;
 
@@ -416,10 +470,18 @@ final class DiffLinesView extends Pane {
             box.setMinHeight(ROW_HEIGHT);
             box.setPrefHeight(ROW_HEIGHT);
             box.setMaxHeight(ROW_HEIGHT);
+            box.setOnContextMenuRequested(event -> {
+                fillHunkMenu(rowIndex);
+                if (!hunkMenu.items().isEmpty()) {
+                    hunkMenu.showAt(box, event.getScreenX(), event.getScreenY());
+                }
+                event.consume();
+            });
         }
 
         /** 让本行显示第 {@code index} 行（0 起）的内容。 */
         private void bind(int index) {
+            rowIndex = index;
             DiffText.Line line = lines.get(index);
             oldNumber.setText(line.oldLine() <= 0 ? "" : String.valueOf(line.oldLine()));
             newNumber.setText(line.newLine() <= 0 ? "" : String.valueOf(line.newLine()));

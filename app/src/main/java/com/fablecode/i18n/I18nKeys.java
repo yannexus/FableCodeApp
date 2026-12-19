@@ -238,10 +238,10 @@ public final class I18nKeys {
     public static final String UI_GIT_GROUP_UNSTAGED = "ui.git.group_unstaged";
     /** Git 分组：未跟踪。 */
     public static final String UI_GIT_GROUP_UNTRACKED = "ui.git.group_untracked";
-    /** 状态栏：开合底部抽屉。 */
-    public static final String UI_STATUS_DRAWER = "ui.status.drawer";
-    /** 状态栏：Git 面板按钮。 */
-    public static final String UI_STATUS_GIT = "ui.status.git";
+    /** 状态栏：通知收纳。 */
+    public static final String UI_STATUS_NOTIFICATIONS = "ui.status.notifications";
+    /** 状态栏：当前文件编码提示。 */
+    public static final String UI_STATUS_ENCODING = "ui.status.encoding";
     /** 状态栏后台任务：扫描工作区。 */
     public static final String UI_STATUS_TASK_SCANNING = "ui.status.task.scanning";
     /** 状态栏后台任务：Git fetch。 */
@@ -1619,7 +1619,7 @@ public final class I18nKeys {
     public static final String UI_GIT_FETCH = "ui.git.fetch";
     /** Git：手动 pull。 */
     public static final String UI_GIT_PULL = "ui.git.pull";
-    /** Git：手动 commit（自动暂存全部改动）。 */
+    /** Git：手动 commit（只提交暂存区）。 */
     public static final String UI_GIT_COMMIT = "ui.git.commit";
     /** Git：手动 push（推送当前分支上游）。 */
     public static final String UI_GIT_PUSH = "ui.git.push";
@@ -1734,6 +1734,241 @@ public final class I18nKeys {
     /** Git 回滚失败（{0}＝Git 原文）。 */
     public static final String UI_GIT_ROLLBACK_FAILED = "ui.git.rollback.failed";
 
+    /** Git 文件右键菜单：暂存（单选）。 */
+    public static final String UI_GIT_STAGE = "ui.git.stage";
+    /** Git 文件右键菜单：暂存（多选，{0}＝数量）。 */
+    public static final String UI_GIT_STAGE_MANY = "ui.git.stage_many";
+    /** Git 文件右键菜单：取消暂存（单选）。 */
+    public static final String UI_GIT_UNSTAGE = "ui.git.unstage";
+    /** Git 文件右键菜单：取消暂存（多选，{0}＝数量）。 */
+    public static final String UI_GIT_UNSTAGE_MANY = "ui.git.unstage_many";
+    /** Git 分组标题：全部暂存。 */
+    public static final String UI_GIT_STAGE_ALL = "ui.git.stage_all";
+    /** Git 分组标题：全部取消暂存。 */
+    public static final String UI_GIT_UNSTAGE_ALL = "ui.git.unstage_all";
+    /** Git 暂存失败（{0}＝Git 原文）。 */
+    public static final String UI_GIT_STAGE_FAILED = "ui.git.stage.failed";
+    /** Git 取消暂存失败（{0}＝Git 原文）。 */
+    public static final String UI_GIT_UNSTAGE_FAILED = "ui.git.unstage.failed";
+    /** Git 提交区提示：只提交暂存区内容。 */
+    public static final String UI_GIT_COMMIT_ONLY_STAGED = "ui.git.commit.only_staged";
+    /** Git 提交区：更多操作按钮 tooltip。 */
+    public static final String UI_GIT_COMMIT_MORE = "ui.git.commit.more";
+    /** Git 提交区菜单：修改最近一次提交。 */
+    public static final String UI_GIT_COMMIT_AMEND_ENTRY = "ui.git.commit.amend_entry";
+    /** Git 提交区菜单：撤销最近一次提交。 */
+    public static final String UI_GIT_COMMIT_UNDO_ENTRY = "ui.git.commit.undo_entry";
+    /** Git 提交失败：提交信息非法。 */
+    public static final String UI_GIT_COMMIT_INVALID_MESSAGE = "ui.git.commit.invalid_message";
+    /** Git 提交失败：暂存区为空。 */
+    public static final String UI_GIT_COMMIT_NO_STAGED = "ui.git.commit.no_staged";
+    /** Git 提交失败：仍有未解决冲突。 */
+    public static final String UI_GIT_COMMIT_CONFLICTS = "ui.git.commit.conflicts";
+    /** Git 提交失败：已暂存内容有空白错误（{0}＝git 输出）。 */
+    public static final String UI_GIT_COMMIT_WHITESPACE = "ui.git.commit.whitespace";
+    /** Git 提交失败：未配置 user.name / user.email。 */
+    public static final String UI_GIT_COMMIT_NO_IDENTITY = "ui.git.commit.no_identity";
+    /** Git 提交 / 修改 / 撤销：仓库还没有提交。 */
+    public static final String UI_GIT_COMMIT_NO_COMMITS = "ui.git.commit.no_commits";
+    /** Amend 弹窗：标题。 */
+    public static final String UI_GIT_AMEND_TITLE = "ui.git.amend.title";
+    /** Amend 弹窗：副标题。 */
+    public static final String UI_GIT_AMEND_SUBTITLE = "ui.git.amend.subtitle";
+    /** Amend 弹窗：提交信息标签。 */
+    public static final String UI_GIT_AMEND_MESSAGE_LABEL = "ui.git.amend.message_label";
+    /** Amend 弹窗：提交信息占位。 */
+    public static final String UI_GIT_AMEND_MESSAGE_PROMPT = "ui.git.amend.message_prompt";
+    /** Amend 弹窗：并入暂存改动勾选项（{0}＝暂存文件数）。 */
+    public static final String UI_GIT_AMEND_INCLUDE = "ui.git.amend.include";
+    /** Amend 弹窗：没有可并入的暂存改动。 */
+    public static final String UI_GIT_AMEND_INCLUDE_NONE = "ui.git.amend.include_none";
+    /** Amend 弹窗：确认按钮。 */
+    public static final String UI_GIT_AMEND_ACTION = "ui.git.amend.action";
+    /** Amend 成功通知。 */
+    public static final String UI_GIT_AMEND_OK = "ui.git.amend.ok";
+    /** Amend 失败（{0}＝原因）。 */
+    public static final String UI_GIT_AMEND_FAILED = "ui.git.amend.failed";
+    /** 撤销最近提交确认：标题。 */
+    public static final String UI_GIT_UNDO_COMMIT_TITLE = "ui.git.undo_commit.title";
+    /** 撤销最近提交确认：说明（{0}＝分支名）。 */
+    public static final String UI_GIT_UNDO_COMMIT_SUBTITLE = "ui.git.undo_commit.subtitle";
+    /** 撤销最近提交确认：主按钮。 */
+    public static final String UI_GIT_UNDO_COMMIT_ACTION = "ui.git.undo_commit.action";
+    /** 撤销最近提交成功通知（{0}＝分支名）。 */
+    public static final String UI_GIT_UNDO_COMMIT_OK = "ui.git.undo_commit.ok";
+    /** 撤销最近提交失败（{0}＝原因）。 */
+    public static final String UI_GIT_UNDO_COMMIT_FAILED = "ui.git.undo_commit.failed";
+    /** 提交区更多菜单：保存 stash 入口。 */
+    public static final String UI_GIT_COMMIT_STASH_ENTRY = "ui.git.commit.stash_entry";
+    /** Stash 对话框：标题。 */
+    public static final String UI_GIT_STASH_TITLE = "ui.git.stash.title";
+    /** Stash 对话框：说明。 */
+    public static final String UI_GIT_STASH_SUBTITLE = "ui.git.stash.subtitle";
+    /** Stash 对话框：说明输入标签。 */
+    public static final String UI_GIT_STASH_MESSAGE_LABEL = "ui.git.stash.message_label";
+    /** Stash 对话框：说明输入占位。 */
+    public static final String UI_GIT_STASH_MESSAGE_PROMPT = "ui.git.stash.message_prompt";
+    /** Stash 对话框：是否包含未跟踪文件。 */
+    public static final String UI_GIT_STASH_INCLUDE_UNTRACKED = "ui.git.stash.include_untracked";
+    /** Stash 对话框：行为说明。 */
+    public static final String UI_GIT_STASH_NOTE = "ui.git.stash.note";
+    /** Stash 对话框：确认按钮。 */
+    public static final String UI_GIT_STASH_ACTION = "ui.git.stash.action";
+    /** Stash 保存成功。 */
+    public static final String UI_GIT_STASH_SAVED = "ui.git.stash.saved";
+    /** Stash 保存失败（{0}＝原因）。 */
+    public static final String UI_GIT_STASH_FAILED = "ui.git.stash.failed";
+    /** Stash 保存：没有可暂存改动。 */
+    public static final String UI_GIT_STASH_NOTHING = "ui.git.stash.nothing";
+    /** Stash 保存：存在未解决冲突。 */
+    public static final String UI_GIT_STASH_CONFLICTS = "ui.git.stash.conflicts";
+    /** Stash 列表分组标题。 */
+    public static final String UI_GIT_STASH_GROUP = "ui.git.stash.group";
+    /** Stash 行菜单：应用。 */
+    public static final String UI_GIT_STASH_APPLY = "ui.git.stash.apply";
+    /** Stash 行菜单：弹出。 */
+    public static final String UI_GIT_STASH_POP = "ui.git.stash.pop";
+    /** Stash 行菜单：丢弃。 */
+    public static final String UI_GIT_STASH_DROP = "ui.git.stash.drop";
+    /** Stash 行菜单：复制名称。 */
+    public static final String UI_GIT_STASH_COPY = "ui.git.stash.copy";
+    /** 丢弃 stash 确认：标题。 */
+    public static final String UI_GIT_STASH_DROP_TITLE = "ui.git.stash.drop_title";
+    /** 丢弃 stash 确认：正文（{0}＝stash 引用）。 */
+    public static final String UI_GIT_STASH_DROP_BODY = "ui.git.stash.drop_body";
+    /** 丢弃 stash 确认：主按钮。 */
+    public static final String UI_GIT_STASH_DROP_ACTION = "ui.git.stash.drop_action";
+    /** 丢弃 stash 成功（{0}＝stash 引用）。 */
+    public static final String UI_GIT_STASH_DROPPED = "ui.git.stash.dropped";
+    /** 应用 stash 成功（{0}＝stash 引用）。 */
+    public static final String UI_GIT_STASH_APPLIED = "ui.git.stash.applied";
+    /** 弹出 stash 成功（{0}＝stash 引用）。 */
+    public static final String UI_GIT_STASH_POPPED = "ui.git.stash.popped";
+    /** 应用 stash 失败（{0}＝原因）。 */
+    public static final String UI_GIT_STASH_APPLY_FAILED = "ui.git.stash.apply_failed";
+    /** 弹出 stash 失败（{0}＝原因）。 */
+    public static final String UI_GIT_STASH_POP_FAILED = "ui.git.stash.pop_failed";
+    /** 丢弃 stash 失败（{0}＝原因）。 */
+    public static final String UI_GIT_STASH_DROP_FAILED = "ui.git.stash.drop_failed";
+    /** stash 引用已不存在。 */
+    public static final String UI_GIT_STASH_NOT_FOUND = "ui.git.stash.not_found";
+    /** 分支切换确认：Stash 后切换按钮。 */
+    public static final String UI_GIT_STASH_SWITCH_ACTION = "ui.git.stash.switch_action";
+    /** 分支切换前自动 stash 的说明（{0}＝目标分支）。 */
+    public static final String UI_GIT_STASH_SWITCH_MESSAGE = "ui.git.stash.switch_message";
+    /** Stash 后切换成功（{0}＝目标分支）。 */
+    public static final String UI_GIT_STASH_SWITCH_OK = "ui.git.stash.switch_ok";
+    /** 切换前 stash 失败（{0}＝原因）。 */
+    public static final String UI_GIT_STASH_SWITCH_FAILED = "ui.git.stash.switch_failed";
+    /** 已 stash 但切换失败时的补充说明。 */
+    public static final String UI_GIT_STASH_SWITCH_PARTIAL = "ui.git.stash.switch_partial";
+    /** Tag 列表分组标题。 */
+    public static final String UI_GIT_TAG_GROUP = "ui.git.tag.group";
+    /** 提交行 / 分支行菜单：创建 tag 入口。 */
+    public static final String UI_GIT_TAG_CREATE_ENTRY = "ui.git.tag.create_entry";
+    /** 创建 tag 对话框：标题。 */
+    public static final String UI_GIT_TAG_CREATE_TITLE = "ui.git.tag.create_title";
+    /** 创建 tag 对话框：副标题（{0}＝目标）。 */
+    public static final String UI_GIT_TAG_CREATE_SUBTITLE = "ui.git.tag.create_subtitle";
+    /** 创建 tag 对话框：名称标签。 */
+    public static final String UI_GIT_TAG_NAME_LABEL = "ui.git.tag.name_label";
+    /** 创建 tag 对话框：名称占位。 */
+    public static final String UI_GIT_TAG_NAME_PROMPT = "ui.git.tag.name_prompt";
+    /** 创建 tag 对话框：名称非法提示。 */
+    public static final String UI_GIT_TAG_NAME_INVALID = "ui.git.tag.name_invalid";
+    /** 创建 tag 对话框：名称重名提示。 */
+    public static final String UI_GIT_TAG_NAME_EXISTS = "ui.git.tag.name_exists";
+    /** 创建 tag 对话框：附注 tag 复选项。 */
+    public static final String UI_GIT_TAG_ANNOTATED = "ui.git.tag.annotated";
+    /** 创建 tag 对话框：附注信息标签。 */
+    public static final String UI_GIT_TAG_MESSAGE_LABEL = "ui.git.tag.message_label";
+    /** 创建 tag 对话框：附注信息占位。 */
+    public static final String UI_GIT_TAG_MESSAGE_PROMPT = "ui.git.tag.message_prompt";
+    /** 创建 tag 对话框：附注信息必填提示。 */
+    public static final String UI_GIT_TAG_MESSAGE_REQUIRED = "ui.git.tag.message_required";
+    /** 创建 tag 对话框：确认按钮。 */
+    public static final String UI_GIT_TAG_CREATE_ACTION = "ui.git.tag.create_action";
+    /** 创建 tag 成功（{0}＝tag 名）。 */
+    public static final String UI_GIT_TAG_CREATED = "ui.git.tag.created";
+    /** 创建 tag 失败（{0}＝原因）。 */
+    public static final String UI_GIT_TAG_CREATE_FAILED = "ui.git.tag.create_failed";
+    /** Tag 行菜单：复制 tag 名。 */
+    public static final String UI_GIT_TAG_COPY = "ui.git.tag.copy";
+    /** Tag 行菜单：删除本地 tag。 */
+    public static final String UI_GIT_TAG_DELETE = "ui.git.tag.delete";
+    /** 删除本地 tag 确认：标题。 */
+    public static final String UI_GIT_TAG_DELETE_TITLE = "ui.git.tag.delete_title";
+    /** 删除本地 tag 确认：正文（{0}＝tag 名）。 */
+    public static final String UI_GIT_TAG_DELETE_BODY = "ui.git.tag.delete_body";
+    /** 删除本地 tag 确认：主按钮。 */
+    public static final String UI_GIT_TAG_DELETE_ACTION = "ui.git.tag.delete_action";
+    /** 删除本地 tag 成功（{0}＝tag 名）。 */
+    public static final String UI_GIT_TAG_DELETED = "ui.git.tag.deleted";
+    /** 删除本地 tag 失败（{0}＝原因）。 */
+    public static final String UI_GIT_TAG_DELETE_FAILED = "ui.git.tag.delete_failed";
+    /** Tag 行菜单：推送 tag。 */
+    public static final String UI_GIT_TAG_PUSH = "ui.git.tag.push";
+    /** 推送 tag 对话框：标题。 */
+    public static final String UI_GIT_TAG_PUSH_TITLE = "ui.git.tag.push_title";
+    /** 推送 tag 对话框：正文（{0}＝tag 名）。 */
+    public static final String UI_GIT_TAG_PUSH_BODY = "ui.git.tag.push_body";
+    /** 推送 tag 对话框：远端标签。 */
+    public static final String UI_GIT_TAG_REMOTE_LABEL = "ui.git.tag.remote_label";
+    /** 推送 tag 对话框：确认按钮。 */
+    public static final String UI_GIT_TAG_PUSH_ACTION = "ui.git.tag.push_action";
+    /** 推送 tag 成功（{0}＝tag 名，{1}＝远端名）。 */
+    public static final String UI_GIT_TAG_PUSHED = "ui.git.tag.pushed";
+    /** 推送 tag 失败（{0}＝原因）。 */
+    public static final String UI_GIT_TAG_PUSH_FAILED = "ui.git.tag.push_failed";
+    /** Tag 行菜单：删除远端 tag。 */
+    public static final String UI_GIT_TAG_DELETE_REMOTE = "ui.git.tag.delete_remote";
+    /** 删除远端 tag 对话框：标题。 */
+    public static final String UI_GIT_TAG_DELETE_REMOTE_TITLE = "ui.git.tag.delete_remote_title";
+    /** 删除远端 tag 对话框：正文（{0}＝tag 名，{1}＝远端名）。 */
+    public static final String UI_GIT_TAG_DELETE_REMOTE_BODY = "ui.git.tag.delete_remote_body";
+    /** 删除远端 tag 对话框：确认按钮。 */
+    public static final String UI_GIT_TAG_DELETE_REMOTE_ACTION = "ui.git.tag.delete_remote_action";
+    /** 删除远端 tag 成功（{0}＝tag 名，{1}＝远端名）。 */
+    public static final String UI_GIT_TAG_DELETED_REMOTE = "ui.git.tag.deleted_remote";
+    /** 删除远端 tag 失败（{0}＝原因）。 */
+    public static final String UI_GIT_TAG_DELETE_REMOTE_FAILED = "ui.git.tag.delete_remote_failed";
+    /** 没有远端时推送 / 删除远端 tag 的提示。 */
+    public static final String UI_GIT_TAG_NO_REMOTE = "ui.git.tag.no_remote";
+    /** tag 已不存在。 */
+    public static final String UI_GIT_TAG_NOT_FOUND = "ui.git.tag.not_found";
+    /** tag 名称非法。 */
+    public static final String UI_GIT_TAG_INVALID = "ui.git.tag.invalid";
+    /** tag 目标不可用。 */
+    public static final String UI_GIT_TAG_TARGET_INVALID = "ui.git.tag.target_invalid";
+    /** 远端不存在。 */
+    public static final String UI_GIT_TAG_REMOTE_INVALID = "ui.git.tag.remote_invalid";
+    /** tag 附注信息含非法字符。 */
+    public static final String UI_GIT_TAG_MESSAGE_INVALID = "ui.git.tag.message_invalid";
+    /** 状态栏任务：保存 stash 中。 */
+    public static final String UI_STATUS_TASK_STASHING = "ui.status.task.stashing";
+    /** 状态栏任务：应用 stash 中。 */
+    public static final String UI_STATUS_TASK_APPLYING_STASH = "ui.status.task.applying_stash";
+    /** 状态栏任务：弹出 stash 中。 */
+    public static final String UI_STATUS_TASK_POPPING_STASH = "ui.status.task.popping_stash";
+    /** 状态栏任务：丢弃 stash 中。 */
+    public static final String UI_STATUS_TASK_DROPPING_STASH = "ui.status.task.dropping_stash";
+    /** 状态栏任务：创建 tag 中。 */
+    public static final String UI_STATUS_TASK_CREATING_TAG = "ui.status.task.creating_tag";
+    /** 状态栏任务：删除 tag 中。 */
+    public static final String UI_STATUS_TASK_DELETING_TAG = "ui.status.task.deleting_tag";
+    /** 状态栏任务：推送 tag 中。 */
+    public static final String UI_STATUS_TASK_PUSHING_TAG = "ui.status.task.pushing_tag";
+    /** 状态栏任务：删除远端 tag 中。 */
+    public static final String UI_STATUS_TASK_DELETING_REMOTE_TAG = "ui.status.task.deleting_remote_tag";
+    /** 状态栏任务：暂存中。 */
+    public static final String UI_STATUS_TASK_STAGING = "ui.status.task.staging";
+    /** 状态栏任务：更新暂存区中。 */
+    public static final String UI_STATUS_TASK_UNSTAGING = "ui.status.task.unstaging";
+    /** 状态栏任务：修改最近提交中。 */
+    public static final String UI_STATUS_TASK_AMENDING = "ui.status.task.amending";
+    /** 状态栏任务：撤销最近提交中。 */
+    public static final String UI_STATUS_TASK_UNDOING_COMMIT = "ui.status.task.undoing_commit";
+
     // ---- 应用内通知 ----
     /** 通知：回合完成标题。 */
     public static final String UI_NOTICE_TURN_COMPLETED_TITLE = "ui.notice.turn_completed.title";
@@ -1751,6 +1986,12 @@ public final class I18nKeys {
     public static final String UI_NOTICE_FAILED_TITLE = "ui.notice.failed.title";
     /** 通知：Git 操作标题。 */
     public static final String UI_NOTICE_GIT_TITLE = "ui.notice.git.title";
+    /** 通知收纳标题。 */
+    public static final String UI_NOTICE_HISTORY_TITLE = "ui.notice.history.title";
+    /** 通知收纳空态。 */
+    public static final String UI_NOTICE_HISTORY_EMPTY = "ui.notice.history.empty";
+    /** 通知收纳：清空历史。 */
+    public static final String UI_NOTICE_HISTORY_CLEAR = "ui.notice.history.clear";
 
     // ---- 设置页补充 ----
     /** 设置：用户配置徽标。 */
@@ -1773,6 +2014,244 @@ public final class I18nKeys {
     public static final String UI_STATUS_SETTINGS = "ui.status.settings";
     /** 状态栏：没有消息。 */
     public static final String UI_STATUS_NO_MESSAGES = "ui.status.no_messages";
+
+    /** Git 头部更多菜单按钮。 */
+    public static final String UI_GIT_MORE = "ui.git.more";
+    public static final String UI_GIT_MORE_FETCH = "ui.git.more.fetch";
+    public static final String UI_GIT_MORE_PULL = "ui.git.more.pull";
+    public static final String UI_GIT_MORE_PUSH = "ui.git.more.push";
+    public static final String UI_GIT_MORE_FORCE_PUSH = "ui.git.more.force_push";
+    public static final String UI_GIT_MORE_UPSTREAM = "ui.git.more.upstream";
+    public static final String UI_GIT_MORE_REMOTES = "ui.git.more.remotes";
+    public static final String UI_GIT_REMOTE_NOT_FOUND = "ui.git.remote.not_found";
+    public static final String UI_GIT_REMOTE_SYNC_FAILED = "ui.git.remote.sync_failed";
+    public static final String UI_GIT_REMOTE_UPDATE_FAILED = "ui.git.remote.update_failed";
+    public static final String UI_GIT_REMOTE_RENAME_FAILED = "ui.git.remote.rename_failed";
+    public static final String UI_GIT_REMOTE_REMOVE_FAILED = "ui.git.remote.remove_failed";
+    public static final String UI_GIT_REMOTE_REMOVE_TITLE = "ui.git.remote.remove_title";
+    public static final String UI_GIT_REMOTE_REMOVE_BODY = "ui.git.remote.remove_body";
+    public static final String UI_GIT_REMOTE_REMOVE_ACTION = "ui.git.remote.remove_action";
+    public static final String UI_GIT_REMOTE_NO_REMOTE = "ui.git.remote.no_remote";
+    public static final String UI_GIT_REMOTE_MANAGE_TITLE = "ui.git.remote.manage_title";
+    public static final String UI_GIT_REMOTE_MANAGE_SUBTITLE = "ui.git.remote.manage_subtitle";
+    public static final String UI_GIT_REMOTE_MANAGE_EMPTY = "ui.git.remote.manage_empty";
+    public static final String UI_GIT_REMOTE_MANAGE_ADD = "ui.git.remote.manage_add";
+    public static final String UI_GIT_REMOTE_ADDED = "ui.git.remote.added";
+    public static final String UI_GIT_REMOTE_UPDATED = "ui.git.remote.updated";
+    public static final String UI_GIT_REMOTE_RENAMED = "ui.git.remote.renamed";
+    public static final String UI_GIT_REMOTE_REMOVED = "ui.git.remote.removed";
+    public static final String UI_GIT_REMOTE_MANAGE_EDIT = "ui.git.remote.manage_edit";
+    public static final String UI_GIT_REMOTE_MANAGE_RENAME = "ui.git.remote.manage_rename";
+    public static final String UI_GIT_REMOTE_MANAGE_REMOVE = "ui.git.remote.manage_remove";
+    public static final String UI_GIT_REMOTE_CLOSE = "ui.git.remote.close";
+    public static final String UI_GIT_REMOTE_ADD_TITLE = "ui.git.remote.add_title";
+    public static final String UI_GIT_REMOTE_ADD_SUBTITLE = "ui.git.remote.add_subtitle";
+    public static final String UI_GIT_REMOTE_NAME_LABEL = "ui.git.remote.name_label";
+    public static final String UI_GIT_REMOTE_URL_LABEL = "ui.git.remote.url_label";
+    public static final String UI_GIT_REMOTE_ADD_ACTION = "ui.git.remote.add_action";
+    public static final String UI_GIT_REMOTE_EDIT_TITLE = "ui.git.remote.edit_title";
+    public static final String UI_GIT_REMOTE_EDIT_SUBTITLE = "ui.git.remote.edit_subtitle";
+    public static final String UI_GIT_REMOTE_EDIT_ACTION = "ui.git.remote.edit_action";
+    public static final String UI_GIT_REMOTE_RENAME_TITLE = "ui.git.remote.rename_title";
+    public static final String UI_GIT_REMOTE_RENAME_SUBTITLE = "ui.git.remote.rename_subtitle";
+    public static final String UI_GIT_REMOTE_RENAME_ACTION = "ui.git.remote.rename_action";
+    public static final String UI_GIT_REMOTE_BRANCH_LABEL = "ui.git.remote.branch_label";
+    public static final String UI_GIT_REMOTE_FETCH_TITLE = "ui.git.remote.fetch_title";
+    public static final String UI_GIT_REMOTE_FETCH_SUBTITLE = "ui.git.remote.fetch_subtitle";
+    public static final String UI_GIT_REMOTE_FETCH_ACTION = "ui.git.remote.fetch_action";
+    public static final String UI_GIT_REMOTE_PULL_TITLE = "ui.git.remote.pull_title";
+    public static final String UI_GIT_REMOTE_PULL_SUBTITLE = "ui.git.remote.pull_subtitle";
+    public static final String UI_GIT_REMOTE_PULL_ACTION = "ui.git.remote.pull_action";
+    public static final String UI_GIT_REMOTE_PUSH_TITLE = "ui.git.remote.push_title";
+    public static final String UI_GIT_REMOTE_PUSH_SUBTITLE = "ui.git.remote.push_subtitle";
+    public static final String UI_GIT_REMOTE_PUSH_ACTION = "ui.git.remote.push_action";
+    public static final String UI_GIT_REMOTE_SET_UPSTREAM_CHECKBOX = "ui.git.remote.set_upstream_checkbox";
+    public static final String UI_GIT_REMOTE_FORCE_TITLE = "ui.git.remote.force_title";
+    public static final String UI_GIT_REMOTE_FORCE_SUBTITLE = "ui.git.remote.force_subtitle";
+    public static final String UI_GIT_REMOTE_FORCE_ACTION = "ui.git.remote.force_action";
+    public static final String UI_GIT_REMOTE_UPSTREAM_TITLE = "ui.git.remote.upstream_title";
+    public static final String UI_GIT_REMOTE_UPSTREAM_SUBTITLE = "ui.git.remote.upstream_subtitle";
+    public static final String UI_GIT_REMOTE_UPSTREAM_ACTION = "ui.git.remote.upstream_action";
+    public static final String UI_GIT_REMOTE_FETCHED = "ui.git.remote.fetched";
+    public static final String UI_GIT_REMOTE_PULLED = "ui.git.remote.pulled";
+    public static final String UI_GIT_REMOTE_PUSHED = "ui.git.remote.pushed";
+    public static final String UI_GIT_REMOTE_FORCE_PUSHED = "ui.git.remote.force_pushed";
+    public static final String UI_GIT_REMOTE_UPSTREAM_SET = "ui.git.remote.upstream_set";
+    public static final String UI_GIT_UPSTREAM_FAILED = "ui.git.upstream.failed";
+    public static final String UI_GIT_UPSTREAM_REMOTE_BRANCH_MISSING =
+        "ui.git.upstream.remote_branch_missing";
+    public static final String UI_GIT_IDENTITY_NO_REPO = "ui.git.identity.no_repo";
+    public static final String UI_GIT_BRANCH_INVALID = "ui.git.branch.invalid";
+    public static final String UI_GIT_IDENTITY_INVALID = "ui.git.identity.invalid";
+    public static final String UI_GIT_IDENTITY_SAVE_FAILED = "ui.git.identity.save_failed";
+    public static final String UI_SETTINGS_GIT_SECTION_IDENTITY = "ui.settings.git.section_identity";
+    public static final String UI_SETTINGS_GIT_IDENTITY_EFFECTIVE = "ui.settings.git.identity_effective";
+    public static final String UI_SETTINGS_GIT_IDENTITY_NOT_CONFIGURED =
+        "ui.settings.git.identity_not_configured";
+    public static final String UI_SETTINGS_GIT_IDENTITY_GLOBAL_NAME =
+        "ui.settings.git.identity_global_name";
+    public static final String UI_SETTINGS_GIT_IDENTITY_GLOBAL_EMAIL =
+        "ui.settings.git.identity_global_email";
+    public static final String UI_SETTINGS_GIT_IDENTITY_LOCAL_NAME =
+        "ui.settings.git.identity_local_name";
+    public static final String UI_SETTINGS_GIT_IDENTITY_LOCAL_EMAIL =
+        "ui.settings.git.identity_local_email";
+    public static final String UI_SETTINGS_GIT_IDENTITY_LOCAL_UNAVAILABLE =
+        "ui.settings.git.identity_local_unavailable";
+    public static final String UI_STATUS_TASK_FETCHING_REMOTE =
+        "ui.status.task.fetching_remote";
+    public static final String UI_STATUS_TASK_PULLING_REMOTE = "ui.status.task.pulling_remote";
+    public static final String UI_STATUS_TASK_PUSHING_REMOTE = "ui.status.task.pushing_remote";
+    public static final String UI_STATUS_TASK_UPDATING_REMOTE = "ui.status.task.updating_remote";
+
+    public static final String UI_GIT_GRAPH_CHERRY_PICK = "ui.git.graph.cherry_pick";
+    public static final String UI_GIT_GRAPH_CHERRY_PICK_MANY = "ui.git.graph.cherry_pick_many";
+    public static final String UI_GIT_GRAPH_REVERT = "ui.git.graph.revert";
+    public static final String UI_GIT_GRAPH_RESET = "ui.git.graph.reset";
+    public static final String UI_GIT_CHERRY_PICK_TITLE = "ui.git.cherry_pick.title";
+    public static final String UI_GIT_CHERRY_PICK_SUBTITLE = "ui.git.cherry_pick.subtitle";
+    public static final String UI_GIT_CHERRY_PICK_ACTION = "ui.git.cherry_pick.action";
+    public static final String UI_GIT_CHERRY_PICK_OK = "ui.git.cherry_pick.ok";
+    public static final String UI_GIT_CHERRY_PICK_FAILED = "ui.git.cherry_pick.failed";
+    public static final String UI_GIT_CHERRY_PICK_INVALID = "ui.git.cherry_pick.invalid";
+    public static final String UI_GIT_CHERRY_PICK_CONFLICT = "ui.git.cherry_pick.conflict";
+    public static final String UI_GIT_REVERT_TITLE = "ui.git.revert.title";
+    public static final String UI_GIT_REVERT_SUBTITLE = "ui.git.revert.subtitle";
+    public static final String UI_GIT_REVERT_ACTION = "ui.git.revert.action";
+    public static final String UI_GIT_REVERT_OK = "ui.git.revert.ok";
+    public static final String UI_GIT_REVERT_FAILED = "ui.git.revert.failed";
+    public static final String UI_GIT_REVERT_INVALID = "ui.git.revert.invalid";
+    public static final String UI_GIT_REVERT_CONFLICT = "ui.git.revert.conflict";
+    public static final String UI_GIT_RESET_TITLE = "ui.git.reset.title";
+    public static final String UI_GIT_RESET_SUBTITLE = "ui.git.reset.subtitle";
+    public static final String UI_GIT_RESET_MODE_LABEL = "ui.git.reset.mode_label";
+    public static final String UI_GIT_RESET_MODE_SOFT = "ui.git.reset.mode_soft";
+    public static final String UI_GIT_RESET_MODE_MIXED = "ui.git.reset.mode_mixed";
+    public static final String UI_GIT_RESET_MODE_HARD = "ui.git.reset.mode_hard";
+    public static final String UI_GIT_RESET_DESC_SOFT = "ui.git.reset.desc_soft";
+    public static final String UI_GIT_RESET_DESC_MIXED = "ui.git.reset.desc_mixed";
+    public static final String UI_GIT_RESET_DESC_HARD = "ui.git.reset.desc_hard";
+    public static final String UI_GIT_RESET_HARD_RISK = "ui.git.reset.hard_risk";
+    public static final String UI_GIT_RESET_HARD_RISK_CLEAN = "ui.git.reset.hard_risk_clean";
+    public static final String UI_GIT_RESET_ACTION = "ui.git.reset.action";
+    public static final String UI_GIT_RESET_OK = "ui.git.reset.ok";
+    public static final String UI_GIT_RESET_FAILED = "ui.git.reset.failed";
+    public static final String UI_GIT_RESET_INVALID = "ui.git.reset.invalid";
+    public static final String UI_GIT_RESET_INVALID_MODE = "ui.git.reset.invalid_mode";
+    public static final String UI_GIT_OPERATION_DIRTY = "ui.git.operation.dirty";
+    public static final String UI_GIT_OPERATION_IN_PROGRESS = "ui.git.operation.in_progress";
+    public static final String UI_GIT_CONTINUE_OPERATION_FAILED =
+        "ui.git.continue_operation.failed";
+    public static final String UI_GIT_CONTINUE_OPERATION_UNMERGED =
+        "ui.git.continue_operation.unmerged";
+    public static final String UI_GIT_SKIP_OPERATION = "ui.git.skip_operation";
+    public static final String UI_GIT_SKIP_OPERATION_UNSUPPORTED =
+        "ui.git.skip_operation.unsupported";
+    public static final String UI_GIT_SKIP_OPERATION_UNMERGED = "ui.git.skip_operation.unmerged";
+    public static final String UI_GIT_SKIP_OPERATION_FAILED = "ui.git.skip_operation.failed";
+    public static final String UI_GIT_SKIP_OPERATION_OK = "ui.git.skip_operation.ok";
+    public static final String UI_GIT_OPERATION_BANNER_READY = "ui.git.operation.banner_ready";
+    public static final String UI_GIT_CHERRY_PICK_BANNER_TITLE =
+        "ui.git.cherry_pick.banner_title";
+    public static final String UI_GIT_REVERT_BANNER_TITLE = "ui.git.revert.banner_title";
+    public static final String UI_GIT_CONTINUE_CHERRY_PICK = "ui.git.continue_cherry_pick";
+    public static final String UI_GIT_CONTINUE_REVERT = "ui.git.continue_revert";
+    public static final String UI_GIT_CONTINUE_REVERT_OK = "ui.git.continue_revert.ok";
+    public static final String UI_GIT_CONTINUE_CHERRY_PICK_OK =
+        "ui.git.continue_cherry_pick.ok";
+    public static final String UI_GIT_ABORT_CHERRY_PICK = "ui.git.abort_cherry_pick";
+    public static final String UI_GIT_ABORT_REVERT = "ui.git.abort_revert";
+    public static final String UI_GIT_ABORT_CHERRY_PICK_OK = "ui.git.abort_cherry_pick.ok";
+    public static final String UI_GIT_ABORT_REVERT_OK = "ui.git.abort_revert.ok";
+    public static final String UI_GIT_ABORT_CHERRY_PICK_TITLE =
+        "ui.git.abort_cherry_pick.title";
+    public static final String UI_GIT_ABORT_REVERT_TITLE = "ui.git.abort_revert.title";
+    public static final String UI_GIT_ABORT_OPERATION_SUBTITLE =
+        "ui.git.abort_operation.subtitle";
+    public static final String UI_GIT_CONFLICT_OPERATION_CHERRY_PICK =
+        "ui.git.conflict_operation.cherry_pick";
+    public static final String UI_GIT_CONFLICT_OPERATION_REVERT =
+        "ui.git.conflict_operation.revert";
+    public static final String UI_STATUS_TASK_CHERRY_PICKING =
+        "ui.status.task.cherry_picking";
+    public static final String UI_STATUS_TASK_REVERTING = "ui.status.task.reverting";
+    public static final String UI_STATUS_TASK_RESETTING = "ui.status.task.resetting";
+
+    // M5：Rebase / 分支比较 / 提交操作 / 忽略规则
+    public static final String UI_GIT_REBASE_TITLE = "ui.git.rebase.title";
+    public static final String UI_GIT_REBASE_SUBTITLE = "ui.git.rebase.subtitle";
+    public static final String UI_GIT_REBASE_ACTION = "ui.git.rebase.action";
+    public static final String UI_GIT_REBASE_BANNER_TITLE = "ui.git.rebase.banner_title";
+    public static final String UI_GIT_REBASE_CONFLICT = "ui.git.rebase.conflict";
+    public static final String UI_GIT_REBASE_FAILED = "ui.git.rebase.failed";
+    public static final String UI_GIT_REBASE_INVALID = "ui.git.rebase.invalid";
+    public static final String UI_GIT_REBASE_NOT_BRANCH = "ui.git.rebase.not_branch";
+    public static final String UI_GIT_REBASE_OK = "ui.git.rebase.ok";
+    public static final String UI_GIT_CONTINUE_REBASE = "ui.git.continue_rebase";
+    public static final String UI_GIT_CONTINUE_REBASE_OK = "ui.git.continue_rebase.ok";
+    public static final String UI_GIT_ABORT_REBASE = "ui.git.abort_rebase";
+    public static final String UI_GIT_ABORT_REBASE_OK = "ui.git.abort_rebase.ok";
+    public static final String UI_GIT_ABORT_REBASE_TITLE = "ui.git.abort_rebase.title";
+    public static final String UI_GIT_CONFLICT_OPERATION_REBASE =
+        "ui.git.conflict_operation.rebase";
+    public static final String UI_STATUS_TASK_REBASING = "ui.status.task.rebasing";
+    public static final String UI_GIT_BRANCH_MENU_COMPARE = "ui.git.branch.menu_compare";
+    public static final String UI_GIT_COMPARE_TITLE = "ui.git.compare.title";
+    public static final String UI_GIT_COMPARE_SUBTITLE = "ui.git.compare.subtitle";
+    public static final String UI_GIT_COMPARE_SUMMARY = "ui.git.compare.summary";
+    public static final String UI_GIT_COMPARE_AHEAD = "ui.git.compare.ahead";
+    public static final String UI_GIT_COMPARE_BEHIND = "ui.git.compare.behind";
+    public static final String UI_GIT_COMPARE_FILES = "ui.git.compare.files";
+    public static final String UI_GIT_COMPARE_EMPTY = "ui.git.compare.empty";
+    public static final String UI_GIT_COMPARE_FAILED = "ui.git.compare.failed";
+    public static final String UI_GIT_GRAPH_CREATE_BRANCH = "ui.git.graph.create_branch";
+    public static final String UI_GIT_GRAPH_COPY_SHORT_HASH = "ui.git.graph.copy_short_hash";
+    public static final String UI_GIT_GRAPH_CHECKOUT = "ui.git.graph.checkout";
+    public static final String UI_GIT_CREATE_FAILED = "ui.git.create.failed";
+    public static final String UI_GIT_BRANCH_CREATE_HERE_TITLE =
+        "ui.git.branch.create_here_title";
+    public static final String UI_GIT_BRANCH_CREATE_HERE_SUBTITLE =
+        "ui.git.branch.create_here_subtitle";
+    public static final String UI_GIT_BRANCH_CREATE_HERE_OK = "ui.git.branch.create_here_ok";
+    public static final String UI_GIT_CHECKOUT_COMMIT_TITLE = "ui.git.checkout_commit.title";
+    public static final String UI_GIT_CHECKOUT_COMMIT_SUBTITLE =
+        "ui.git.checkout_commit.subtitle";
+    public static final String UI_GIT_CHECKOUT_COMMIT_NOTE = "ui.git.checkout_commit.note";
+    public static final String UI_GIT_CHECKOUT_COMMIT_ACTION =
+        "ui.git.checkout_commit.action";
+    public static final String UI_GIT_CHECKOUT_COMMIT_OK = "ui.git.checkout_commit.ok";
+    public static final String UI_GIT_IGNORE_ADD = "ui.git.ignore.add";
+    public static final String UI_GIT_IGNORE_EDIT = "ui.git.ignore.edit";
+    public static final String UI_GIT_IGNORE_TITLE = "ui.git.ignore.title";
+    public static final String UI_GIT_IGNORE_SUBTITLE = "ui.git.ignore.subtitle";
+    public static final String UI_GIT_IGNORE_SAVE = "ui.git.ignore.save";
+    public static final String UI_GIT_IGNORE_SAVED = "ui.git.ignore.saved";
+    public static final String UI_GIT_IGNORE_INVALID = "ui.git.ignore.invalid";
+    public static final String UI_GIT_IGNORE_FAILED = "ui.git.ignore.failed";
+    public static final String UI_GIT_DETACHED_HEAD = "ui.git.detached_head";
+
+    // M6：提交图搜索 / Reflog / 片段级操作
+    public static final String UI_GIT_GRAPH_SEARCH_PROMPT = "ui.git.graph.search_prompt";
+    public static final String UI_GIT_GRAPH_PATH_PROMPT = "ui.git.graph.path_prompt";
+    public static final String UI_GIT_GRAPH_FILTER_CLEAR = "ui.git.graph.filter_clear";
+    /** 提交图头部筛选入口按钮提示。 */
+    public static final String UI_GIT_GRAPH_FILTER_TOOL = "ui.git.graph.filter_tool";
+    public static final String UI_GIT_GRAPH_FILTER_EMPTY = "ui.git.graph.filter_empty";
+    public static final String UI_GIT_MORE_REFLOG = "ui.git.more.reflog";
+    public static final String UI_GIT_REFLOG_TITLE = "ui.git.reflog.title";
+    public static final String UI_GIT_REFLOG_SUBTITLE = "ui.git.reflog.subtitle";
+    public static final String UI_GIT_REFLOG_EMPTY = "ui.git.reflog.empty";
+    public static final String UI_GIT_REFLOG_RESTORE = "ui.git.reflog.restore";
+    public static final String UI_GIT_REFLOG_CREATE_BRANCH = "ui.git.reflog.create_branch";
+    public static final String UI_GIT_HUNK_STAGE = "ui.git.hunk.stage";
+    public static final String UI_GIT_HUNK_UNSTAGE = "ui.git.hunk.unstage";
+    public static final String UI_GIT_HUNK_DISCARD = "ui.git.hunk.discard";
+    public static final String UI_GIT_HUNK_DISCARD_TITLE = "ui.git.hunk.discard_title";
+    public static final String UI_GIT_HUNK_DISCARD_SUBTITLE = "ui.git.hunk.discard_subtitle";
+    public static final String UI_GIT_HUNK_DISCARD_ACTION = "ui.git.hunk.discard_action";
+    public static final String UI_GIT_HUNK_OK = "ui.git.hunk.ok";
+    public static final String UI_GIT_HUNK_FAILED = "ui.git.hunk.failed";
+    public static final String UI_GIT_HUNK_INVALID = "ui.git.hunk.invalid";
 
     /** 工具类禁止实例化。 */
     private I18nKeys() {

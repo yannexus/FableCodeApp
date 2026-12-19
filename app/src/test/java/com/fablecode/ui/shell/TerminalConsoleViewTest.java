@@ -244,25 +244,23 @@ class TerminalConsoleViewTest {
         () -> sessions.get(0).canvas().getWidth() > 850
             && sessions.get(0).terminal().cols() > 100);
 
-    fx(() -> deck.runInNewSession("Write-Output deck"));
-    waitFor("新会话创建", () -> sessions.size() == 2);
-    waitFor("命令写入新会话 PTY",
-        () -> ptys.get(1).written.toString(StandardCharsets.UTF_8)
+    fx(() -> deck.runInConsole("Write-Output deck"));
+    assertEquals(1, fxGet(deck::sessionCount), "PTY 当前会话应直接复用，不新增 Console 页签");
+    waitFor("命令写入当前会话 PTY",
+        () -> ptys.get(0).written.toString(StandardCharsets.UTF_8)
             .contains("Write-Output deck\r"));
-    assertEquals(workspace.toAbsolutePath().normalize(), cwds.get(1));
+    assertEquals(workspace.toAbsolutePath().normalize(), cwds.get(0));
     assertTrue(fxGet(() -> deck.activeView().isRunning()));
 
     fx(() -> deck.applySettings(new AppSettings.Console("JetBrains Mono", 18,
         AppSettings.Console.SHELL_PWSH)));
-    waitFor("两个会话字体同步", () -> sessions.get(0).canvas().fontSize() == 18.0
-        && sessions.get(1).canvas().fontSize() == 18.0);
-    assertEquals("JetBrains Mono", fxGet(() -> sessions.get(1).canvas().fontFamily()));
+    waitFor("会话字体同步", () -> sessions.get(0).canvas().fontSize() == 18.0);
+    assertEquals("JetBrains Mono", fxGet(() -> sessions.get(0).canvas().fontFamily()));
 
     fx(() -> deckRef.get().activeView().stopCommand());
     waitFor("活动会话已终止", () -> !deck.activeView().isRunning());
     fx(deck::close);
     assertTrue(ptys.get(0).closed);
-    assertTrue(ptys.get(1).closed);
   }
 
   @Test

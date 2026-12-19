@@ -60,6 +60,8 @@ public class FErrorBlock extends HBox {
     title.setText(titleText == null ? "" : titleText);
     title.getStyleClass().add("f-error-title");
     title.setWrapText(true);
+    title.setMinWidth(0);
+    title.setMaxWidth(Double.MAX_VALUE);
 
     impact.setText(impactText == null ? "" : impactText);
     impact.getStyleClass().add("f-error-impact");
@@ -67,14 +69,20 @@ public class FErrorBlock extends HBox {
     impact.setVisible(impactText != null && !impactText.isBlank());
     impact.setManaged(impact.isVisible());
 
+    impact.setMinWidth(0);
+    impact.setMaxWidth(Double.MAX_VALUE);
+
     actions.getStyleClass().add("f-error-actions");
     actions.setVisible(false);
     actions.setManaged(false);
 
     main.getStyleClass().add("f-error-main");
     main.setSpacing(0);
+    main.setMinWidth(0);
+    main.setMaxWidth(Double.MAX_VALUE);
     main.getChildren().addAll(title, impact);
     HBox.setHgrow(main, Priority.ALWAYS);
+    setMinWidth(0);
 
     getChildren().addAll(icon, main);
   }

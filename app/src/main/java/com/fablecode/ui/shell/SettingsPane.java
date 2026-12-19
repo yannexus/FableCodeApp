@@ -226,6 +226,26 @@ public final class SettingsPane extends HBox {
   }
 
   /**
+   * 回填提交身份快照。
+   *
+   * @param identity 身份快照
+   * @param hasRepo  当前工作区是否为 Git 仓库
+   */
+  public void setGitIdentity(com.fablecode.git.GitIdentity identity, boolean hasRepo) {
+    gitPage.setIdentity(identity, hasRepo);
+  }
+
+  /**
+   * 设置提交身份保存回调；返回空串表示成功。
+   *
+   * @param handler 回调
+   */
+  public void setGitIdentitySaver(java.util.function.Function<
+      SettingsGitPage.IdentityDraft, String> handler) {
+    gitPage.setIdentitySaver(handler);
+  }
+
+  /**
    * 回填控制台偏好。
    *
    * @param value 偏好

@@ -30,6 +30,11 @@ interface ConsoleSession {
   /** 当前是否有活跃进程。 */
   boolean isRunning();
 
+  /** 是否可直接复用当前会话执行外部 Run 命令（空闲 / 位于提示符时复用，避免每次新开页签）。 */
+  default boolean canReuseForExternalCommand() {
+    return false;
+  }
+
   /** 强制终止当前命令 / 进程。 */
   void stopCommand();
 

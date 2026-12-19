@@ -401,6 +401,12 @@ final class WorkbenchConsoleView implements ConsoleSession {
     return running;
   }
 
+  /** 旧行模式控制台空闲（没有命令运行）时可复用，避免「Run」反复新增页签。 */
+  @Override
+  public boolean canReuseForExternalCommand() {
+    return !closed && !running;
+  }
+
   /** 选区控制器（回归测试用）；未 build 时为 null。 */
   FTextSelection textSelection() {
     return selection;

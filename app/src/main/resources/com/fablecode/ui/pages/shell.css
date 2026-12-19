@@ -420,6 +420,84 @@
     -fx-stroke: -fx-fableui-accent-text;
 }
 
+/* 状态栏右侧：文件编码 + 通知收纳（固定在窗口最右）。 */
+.fx-status-notice {
+    -fx-alignment: center-left;
+}
+
+.fx-status-notice-dot {
+    -fx-background-color: -fx-fableui-color-primary;
+    -fx-background-radius: 3;
+}
+
+.fx-status-encoding {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+/* 通知收纳浮层：历史记录列表。 */
+.fx-notice-pop-title-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-placeholder;
+    -fx-fableui-icon-size: 14;
+}
+
+.fx-notice-clear-row {
+    -fx-padding: 0 2 4 2;
+}
+
+.fx-notice-clear {
+    -fx-fableui-button-height: 22;
+    -fx-font-size: 11.5px;
+}
+
+.fx-notice-list {
+    -fx-spacing: 2;
+}
+
+.fx-notice-item {
+    -fx-padding: 8;
+    -fx-spacing: 3;
+    -fx-background-radius: 5;
+}
+
+.fx-notice-item-head {
+    -fx-alignment: center-left;
+    -fx-spacing: 6;
+}
+
+.fx-notice-item-dot {
+    -fx-min-width: 6;
+    -fx-min-height: 6;
+    -fx-pref-width: 6;
+    -fx-pref-height: 6;
+    -fx-max-width: 6;
+    -fx-max-height: 6;
+    -fx-background-radius: 3;
+    -fx-background-color: -fx-fableui-text-placeholder;
+}
+
+.fx-notice-item-dot-info { -fx-background-color: -fx-fableui-text-placeholder; }
+.fx-notice-item-dot-success { -fx-background-color: -fx-fableui-color-success; }
+.fx-notice-item-dot-warning { -fx-background-color: -fx-fableui-color-warning; }
+.fx-notice-item-dot-error { -fx-background-color: -fx-fableui-color-danger; }
+
+.fx-notice-item-title {
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.fx-notice-item-time {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-notice-item-body {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
 /* ============================================================
  * 2026-11-05 UI 补齐：标题栏 / 会话头 / 输入器 / 审批 / 文件 / Git / 设置
  * 数值全部取自 design/prototype/css；颜色只用 -fx-fableui-* token。

@@ -811,6 +811,51 @@ class TerminalCanvasTest {
     assertEquals("你好", sent.toString(StandardCharsets.UTF_8));
   }
 
+  /** 首行中英文混排顶部必须留出安全边距，不能被画布上边缘裁掉。 */
+  @Test
+  void firstLineTextHasTopInsetAndIsNotClipped() throws Exception {
+    AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+    AtomicReference<Color> backgroundRef = new AtomicReference<>();
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(30, 2);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setFont("JetBrains Mono", 12);
+      double w = canvas.cellWidth() * 30;
+      double h = canvas.cellHeight() * 2;
+      StackPane root = new StackPane(canvas);
+      root.setPrefSize(w, h);
+      root.setMinSize(w, h);
+      root.setMaxSize(w, h);
+      new Scene(root, w, h);
+      root.applyCss();
+      root.layout();
+      terminal.feedText("\u001b[?25l");
+      terminal.feedText("模块 6 个 / classpath 3 项");
+      canvas.redrawNow();
+      WritableImage image = new WritableImage((int) Math.ceil(w), (int) Math.ceil(h));
+      root.snapshot(new SnapshotParameters(), image);
+      imageRef.set(image);
+      backgroundRef.set(canvas.palette().background());
+    });
+    WritableImage image = imageRef.get();
+    PixelReader reader = image.getPixelReader();
+    Color background = backgroundRef.get();
+    int topRowInk = 0;
+    int textInk = 0;
+    for (int y = 0; y < (int) image.getHeight(); y++) {
+      for (int x = 0; x < (int) image.getWidth(); x++) {
+        if (!background.equals(reader.getColor(x, y))) {
+          if (y == 0) {
+            topRowInk++;
+          }
+          textInk++;
+        }
+      }
+    }
+    assertEquals(0, topRowInk, "首行文字顶部应有内边距，不能在画布第 0 行出现像素");
+    assertTrue(textInk > 50, "首行文字应正常绘制，非背景像素=" + textInk);
+  }
+
   @Test
   void shellCommandRespectsSettingsAndPlatform() {
     List<String> powershell = TerminalShell.command(

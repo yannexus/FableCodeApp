@@ -1,6 +1,9 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.git.GitService;
+import com.fablecode.git.GitStash;
+import com.fablecode.git.GitTag;
 
 import java.util.List;
 
@@ -177,10 +180,12 @@ public final class WorkbenchModel {
    */
   public record GitSnapshot(String branch, int ahead, int behind, List<GitChange> staged,
                             List<GitChange> unstaged, List<GitChange> untracked, GitState state,
-                            boolean merging, List<String> conflicts) {
+                            boolean merging, List<String> conflicts,
+                            List<GitStash> stashes, List<GitTag> tags,
+                            GitService.MergeState.Operation operation) {
 
     /**
-     * 规范化列表字段。
+     * 规范化列表字段与操作类型。
      */
     public GitSnapshot {
       branch = branch == null ? "" : branch;
@@ -189,6 +194,44 @@ public final class WorkbenchModel {
       untracked = untracked == null ? List.of() : List.copyOf(untracked);
       state = state == null ? GitState.CHANGES : state;
       conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
+      stashes = stashes == null ? List.of() : List.copyOf(stashes);
+      tags = tags == null ? List.of() : List.copyOf(tags);
+      operation = operation == null
+          ? (merging ? GitService.MergeState.Operation.MERGE
+              : GitService.MergeState.Operation.NONE) : operation;
+      merging = merging || operation != GitService.MergeState.Operation.NONE;
+    }
+
+    /**
+     * 不带操作类型的十一参构造（MERGE 与旧调用点）。
+     */
+    public GitSnapshot(String branch, int ahead, int behind, List<GitChange> staged,
+                       List<GitChange> unstaged, List<GitChange> untracked, GitState state,
+                       boolean merging, List<String> conflicts,
+                       List<GitStash> stashes, List<GitTag> tags) {
+      this(branch, ahead, behind, staged, unstaged, untracked, state, merging, conflicts,
+          stashes, tags, merging ? GitService.MergeState.Operation.MERGE
+              : GitService.MergeState.Operation.NONE);
+    }
+
+    /**
+     * 不带 stash / tag 列表的九参构造（测试与旧调用点）。
+     *
+     * @param branch    当前分支
+     * @param ahead     领先提交数
+     * @param behind    落后提交数
+     * @param staged    已暂存
+     * @param unstaged  未暂存
+     * @param untracked 未跟踪
+     * @param state     面板状态
+     * @param merging   是否处于合并中
+     * @param conflicts 未解决冲突文件
+     */
+    public GitSnapshot(String branch, int ahead, int behind, List<GitChange> staged,
+                       List<GitChange> unstaged, List<GitChange> untracked, GitState state,
+                       boolean merging, List<String> conflicts) {
+      this(branch, ahead, behind, staged, unstaged, untracked, state, merging, conflicts,
+          List.of(), List.of());
     }
 
     /**
@@ -249,8 +292,22 @@ public final class WorkbenchModel {
    * @param language 语言展示值（不翻译）
    * @param content  文件正文
    * @param modified 是否修改过
+   * @param encoding 文件编码展示值（空串表示二进制 / 未知）
    */
-  public record FilePreview(String path, String language, String content, boolean modified) {
+  public record FilePreview(String path, String language, String content, boolean modified,
+                            String encoding) {
+
+    /**
+     * 兼容旧调用：默认按 UTF-8 展示。
+     */
+    public FilePreview(String path, String language, String content, boolean modified) {
+      this(path, language, content, modified, "UTF-8");
+    }
+
+    /** 编码为空时统一成空串。 */
+    public FilePreview {
+      encoding = encoding == null ? "" : encoding;
+    }
 
     /**
      * 文件名（最后一段）。

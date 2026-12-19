@@ -173,6 +173,40 @@ class SettingsPagesTest {
     });
   }
 
+  /** Git 身份区：Global / Local 回填、Local 不可用禁用、保存回调传出草稿。 */
+  @Test
+  void gitIdentityLoadsEditsAndSavesDraft() throws Exception {
+    fx(() -> {
+      SettingsGitPage page = scene(new SettingsGitPage());
+      page.setValue(AppSettings.Git.defaults());
+      page.setIdentity(new com.fablecode.git.GitIdentity(
+          "Global Name", "global@example.invalid", "", "", "Global Name",
+          "global@example.invalid"), true);
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      assertEquals("Global Name", fields.get(2).getText());
+      assertEquals("global@example.invalid", fields.get(3).getText());
+      assertFalse(fields.get(4).isDisabled(), "local fields should be editable in a repo");
+      AtomicReference<SettingsGitPage.IdentityDraft> saved = new AtomicReference<>();
+      page.setSaver(next -> true);
+      page.setIdentitySaver(draft -> {
+        saved.set(draft);
+        return "";
+      });
+
+      fields.get(4).setText("Local Name");
+      fields.get(5).setText("local@example.invalid");
+      assertTrue(dirty(page));
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      assertEquals("Local Name", saved.get().localName());
+      assertEquals("local@example.invalid", saved.get().localEmail());
+      assertFalse(dirty(page));
+
+      page.setIdentity(com.fablecode.git.GitIdentity.empty(), false);
+      assertTrue(nodes(page, "f-text-field", FTextField.class).get(4).isDisabled(),
+          "local fields should be disabled outside a repo");
+    });
+  }
+
   /** Logging：分段 / 开关 / 数值一起提交；非法数字回退当前值。 */
   @Test
   void loggingSavesDraftAndFallsBackOnInvalidNumber() throws Exception {

@@ -211,6 +211,21 @@ final class TerminalConsoleView implements ConsoleSession {
     return session != null && session.isRunning();
   }
 
+  /**
+   * PTY 终端复用当前会话：交互式 Shell 本身始终存活，外部 Run 直接把命令写到提示符；
+   * 尚未启动时允许复用并在 runExternalCommand 内懒启动，Shell 已退出时则新开会话。
+   */
+  @Override
+  public boolean canReuseForExternalCommand() {
+    if (closed) {
+      return false;
+    }
+    if (fallback != null) {
+      return fallback.canReuseForExternalCommand();
+    }
+    return !startAttempted || (session != null && session.isRunning());
+  }
+
   @Override
   public void stopCommand() {
     if (fallback != null) {

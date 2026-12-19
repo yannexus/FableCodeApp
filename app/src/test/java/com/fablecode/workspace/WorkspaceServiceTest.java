@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -124,6 +126,7 @@ class WorkspaceServiceTest {
         assertTrue(content.modified());
         assertFalse(content.binary());
         assertFalse(content.truncated());
+        assertEquals("UTF-8", content.encoding());
     }
 
     /**
@@ -151,6 +154,44 @@ class WorkspaceServiceTest {
                 .readFile(tempDir, "image.bin", false).orElseThrow();
         assertTrue(content.binary());
         assertEquals("", content.content());
+        assertEquals("", content.encoding(), "二进制文件不显示编码");
+    }
+
+    /**
+     * 编码识别：UTF-8 BOM、UTF-16 LE BOM 与非法 UTF-8 回退 GBK。
+     */
+    @Test
+    void readFileDetectsBomAndGbkEncodings() throws IOException {
+        byte[] utf8Bom = concat(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF},
+                "hi".getBytes(StandardCharsets.UTF_8));
+        Files.write(tempDir.resolve("bom.txt"), utf8Bom);
+        FileContent bom = new WorkspaceService().readFile(tempDir, "bom.txt", false).orElseThrow();
+        assertEquals("UTF-8 BOM", bom.encoding());
+        assertEquals("hi", bom.content(), "BOM 不应留在正文首字符");
+        assertFalse(bom.binary());
+
+        byte[] utf16Le = concat(new byte[] {(byte) 0xFF, (byte) 0xFE},
+                "hi".getBytes(StandardCharsets.UTF_16LE));
+        Files.write(tempDir.resolve("utf16.txt"), utf16Le);
+        FileContent le = new WorkspaceService().readFile(tempDir, "utf16.txt", false).orElseThrow();
+        assertEquals("UTF-16 LE", le.encoding());
+        assertEquals("hi", le.content());
+        assertFalse(le.binary(), "UTF-16 BOM 文本不应被 NUL 字节误判为二进制");
+
+        byte[] gbkBytes = "中文".getBytes(Charset.forName("GBK"));
+        Files.write(tempDir.resolve("gbk.txt"), gbkBytes);
+        FileContent gbk = new WorkspaceService().readFile(tempDir, "gbk.txt", false).orElseThrow();
+        assertEquals("GBK", gbk.encoding());
+        assertEquals("中文", gbk.content());
+        assertFalse(gbk.binary());
+    }
+
+    /** 拼接字节数组。 */
+    private static byte[] concat(byte[] head, byte[] tail) {
+        byte[] result = new byte[head.length + tail.length];
+        System.arraycopy(head, 0, result, 0, head.length);
+        System.arraycopy(tail, 0, result, head.length, tail.length);
+        return result;
     }
 
     /**

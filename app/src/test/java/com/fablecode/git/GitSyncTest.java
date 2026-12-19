@@ -63,10 +63,11 @@ class GitSyncTest {
         assertFalse(service.push(root).ok());
     }
 
-    /** Commit 自动暂存全部改动并提交，工作区随之干净。 */
+    /** 暂存后 Commit 提交暂存内容，工作区随之干净。 */
     @Test
     void commitStagesAndCommitsAllChanges() throws Exception {
         Files.writeString(local.resolve("new.txt"), "new\n");
+        assertTrue(service.stage(local, java.util.List.of("new.txt")).ok());
         GitService.SyncResult result = service.commit(local, "add new file");
         assertTrue(result.ok(), result.message());
         assertEquals("add new file", git(local, "log", "-1", "--pretty=%s").strip());
@@ -86,6 +87,7 @@ class GitSyncTest {
     @Test
     void pushPublishesLocalCommitToUpstream() throws Exception {
         Files.writeString(local.resolve("pushed.txt"), "pushed\n");
+        assertTrue(service.stage(local, java.util.List.of("pushed.txt")).ok());
         assertTrue(service.commit(local, "pushed").ok());
         var pushed = service.push(local);
         assertTrue(pushed.ok(), pushed.message());
