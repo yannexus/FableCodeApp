@@ -13,6 +13,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.FillRule;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Window;
 
@@ -45,8 +46,10 @@ import javafx.stage.Window;
  * 原先用「1 逻辑像素描边 + 固定平移 0.5 逻辑像素」，只在 100% / 200% 整数缩放下清晰；
  * 在 2K 屏常见的 125% / 150% 缩放下，描边会变成 1.25 / 1.5 个物理像素且中心落不到像素栅格，
  * 抗锯齿后看起来又粗又糊。现在改为按窗口 {@code outputScale} 在<b>物理像素坐标</b>里计算
- * 每一条线段的边缘（外沿吸附到整数设备像素），再用填充矩形路径绘制；1 逻辑像素对应
+ * 每一条线段的边缘（外沿吸附到整数设备像素），再用填充路径绘制；1 逻辑像素对应
  * {@code max(1, round(scale))} 个物理像素，因此 125% 下是 1px 锐利线、150% 下是 2px 锐利线。
+ * 最大化 / 还原的方框四角另加 1.5 逻辑像素的轻微圆角：直边仍按物理像素对齐，仅圆角弧段抗锯齿；
+  * 图标外沿尺寸、偏移和线宽与加圆角前保持一致。
  * 关闭图标是对角线，天然需要抗锯齿，保留描边按 1 物理像素换算线宽。
  * </p>
  */
@@ -73,6 +76,9 @@ public final class FTitleBarButton extends StackPane {
 
   /** 还原图标：前框（左下完整）+ 后框（右上两条边）。 */
   private static final String PATH_RESTORE = "M3 7 H11 V15 H3 Z M7 3 H15 V11";
+
+  /** 最大化 / 还原图标外沿圆角半径（逻辑像素）：轻微圆角，不改变原有方框尺寸。 */
+  private static final double ICON_CORNER_RADIUS = 1.5;
 
   /** 关闭图标：居中的叉。 */
   private static final String PATH_CLOSE = "M4 4 L14 14 M14 4 L4 14";
@@ -131,6 +137,7 @@ public final class FTitleBarButton extends StackPane {
     if (kind == Kind.CLOSE) {
       icon.getStyleClass().add(CLOSE_ICON_STYLE_CLASS);
     }
+    icon.setFillRule(FillRule.EVEN_ODD);
     icon.setContent(pathOf(kind));
     icon.setMouseTransparent(true);
     // 路径坐标直接使用按钮局部坐标系（已含物理像素对齐），不能被 StackPane 再居中一次。
@@ -261,13 +268,27 @@ public final class FTitleBarButton extends StackPane {
       rebuildClosePath(width, height, origin.getX(), origin.getY(), scaleX, scaleY);
       return;
     }
+    if (kind == Kind.MAXIMIZE) {
+      rebuildMaximizePath(width, height, origin.getX(), origin.getY(), scaleX, scaleY);
+      return;
+    }
     List<PixelRect> rects =
-        pixelRects(kind, maximized, width, height, origin.getX(), origin.getY(), scaleX, scaleY);
+        minimizeRects(width, height, origin.getX(), origin.getY(), scaleX, scaleY);
     StringBuilder path = new StringBuilder();
     for (PixelRect rect : rects) {
       appendRect(path, rect, origin.getX(), origin.getY(), scaleX, scaleY);
     }
     icon.setContent(path.toString());
+    icon.setStrokeWidth(1);
+  }
+
+  /**
+   * 最大化 / 还原图标：在物理像素栅格上生成带小圆角的填充路径。
+   */
+  private void rebuildMaximizePath(double width, double height, double originX, double originY,
+                                   double scaleX, double scaleY) {
+    icon.setContent(maximizeIconPath(maximized, width, height, originX, originY,
+        scaleX, scaleY));
     icon.setStrokeWidth(1);
   }
 
@@ -312,15 +333,8 @@ public final class FTitleBarButton extends StackPane {
   }
 
   /**
-   * 计算图标各线段占据的物理像素矩形（左闭右开、上闭下开）。
+   * 计算最小化横线占据的物理像素矩形（左闭右开、上闭下开）。
    *
-   * <p>
-   * 路径的中心线几何取自原型 18 栅格（中心为 (9,9)），但每条线段的**边缘**都单独吸附到
-   * 整数物理像素，避免 10 逻辑像素在 125% 下等于 12.5 物理像素时两边不能同时落格的问题。
-   * </p>
-   *
-   * @param kind     按钮类型（CLOSE 返回空列表）
-   * @param maximized 最大化按钮是否显示还原图标
    * @param width    按钮逻辑宽度
    * @param height   按钮逻辑高度
    * @param originX  按钮左上角在 Scene 中的 X（逻辑像素）
@@ -329,60 +343,190 @@ public final class FTitleBarButton extends StackPane {
    * @param scaleY   输出缩放 Y
    * @return 物理像素矩形列表
    */
-  static List<PixelRect> pixelRects(Kind kind, boolean maximized, double width, double height,
-                                    double originX, double originY, double scaleX, double scaleY) {
-    List<PixelRect> rects = new ArrayList<>(6);
-    if (kind == Kind.CLOSE) {
-      return rects;
-    }
+  static List<PixelRect> minimizeRects(double width, double height,
+                                       double originX, double originY,
+                                       double scaleX, double scaleY) {
+    List<PixelRect> rects = new ArrayList<>(1);
     double sx = scaleX > 0 ? scaleX : 1;
     double sy = scaleY > 0 ? scaleY : 1;
     long thickness = Math.max(1, Math.round(Math.max(sx, sy)));
     double cx = (originX + width / 2.0) * sx;
     double cy = (originY + height / 2.0) * sy;
+    long x0 = Math.round(cx - 5.5 * sx);
+    long x1 = Math.round(cx + 5.5 * sx);
+    long y0 = Math.round(cy - thickness / 2.0);
+    addRect(rects, x0, y0, x1, y0 + thickness);
+    return rects;
+  }
 
-    if (kind == Kind.MINIMIZE) {
-      long x0 = Math.round(cx - 5.5 * sx);
-      long x1 = Math.round(cx + 5.5 * sx);
-      long y0 = Math.round(cy - thickness / 2.0);
-      addRect(rects, x0, y0, x1, y0 + thickness);
-      return rects;
-    }
-
+  /**
+   * 生成最大化 / 还原图标的填充路径。
+   *
+   * <p>
+   * 直边外沿仍吸附到整数物理像素，线宽取 {@code max(1, round(scale))} 个物理像素；
+   * 方框四角采用 2 逻辑像素的小圆角（圆角半径同样取整到物理像素），
+   * 通过外轮廓 + 内轮廓配合 {@link FillRule#EVEN_ODD} 得到空心圆角框。
+   * </p>
+   *
+   * @param maximized 是否显示还原图标
+   * @param width     按钮逻辑宽度
+   * @param height    按钮逻辑高度
+   * @param originX   按钮左上角在 Scene 中的 X（逻辑像素）
+   * @param originY   按钮左上角在 Scene 中的 Y（逻辑像素）
+   * @param scaleX    输出缩放 X
+   * @param scaleY    输出缩放 Y
+   * @return SVG 路径文本
+   */
+  static String maximizeIconPath(boolean maximized, double width, double height,
+                                 double originX, double originY,
+                                 double scaleX, double scaleY) {
+    double sx = scaleX > 0 ? scaleX : 1;
+    double sy = scaleY > 0 ? scaleY : 1;
+    long thickness = Math.max(1, Math.round(Math.max(sx, sy)));
+    double cx = (originX + width / 2.0) * sx;
+    double cy = (originY + height / 2.0) * sy;
+    StringBuilder path = new StringBuilder();
     if (!maximized) {
       long x0 = Math.round(cx - 5.5 * sx);
       long x1 = Math.round(cx + 5.5 * sx);
       long y0 = Math.round(cy - 5.5 * sy);
       long y1 = Math.round(cy + 5.5 * sy);
-      addFrame(rects, x0, y0, x1, y1, thickness);
-      return rects;
+      appendRoundedFrame(path, x0, y0, x1, y1, thickness, originX, originY, sx, sy);
+      return path.toString();
     }
 
-    // 还原图标：后框（右上 L 形）+ 前框（左下完整方框），两框外沿均按 9×9 逻辑尺寸。
+    // 还原图标：后框（右上 L 形，左上 / 右下为直切端头，9×9）+ 前框（左下完整圆角方框，10×10）。
+    // 前框略大于后框以平衡圆角后的视觉分量；整体外沿仍保持 13×13，与加圆角前一致。
     long backX0 = Math.round(cx - 2.5 * sx);
     long backX1 = Math.round(cx + 6.5 * sx);
     long backY0 = Math.round(cy - 6.5 * sy);
     long backY1 = Math.round(cy + 2.5 * sy);
-    addRect(rects, backX0, backY0, backX1, backY0 + thickness);
-    addRect(rects, backX1 - thickness, backY0, backX1, backY1);
+    appendRoundedRestoreBack(path, backX0, backY0, backX1, backY1, thickness,
+        originX, originY, sx, sy);
 
     long frontX0 = Math.round(cx - 6.5 * sx);
-    long frontX1 = Math.round(cx + 2.5 * sx);
-    long frontY0 = Math.round(cy - 2.5 * sy);
+    long frontX1 = Math.round(cx + 3.5 * sx);
+    long frontY0 = Math.round(cy - 3.5 * sy);
     long frontY1 = Math.round(cy + 6.5 * sy);
-    addFrame(rects, frontX0, frontY0, frontX1, frontY1, thickness);
-    return rects;
+    appendRoundedFrame(path, frontX0, frontY0, frontX1, frontY1, thickness,
+        originX, originY, sx, sy);
+    return path.toString();
   }
 
   /**
-   * 追加一个空心方框（四条边，边宽为物理像素 {@code thickness}）。
+   * 追加一个圆角空心方框：外轮廓 + 内轮廓，靠 even-odd 命中规则留出空心。
    */
-  private static void addFrame(List<PixelRect> rects, long x0, long y0, long x1, long y1,
-                               long thickness) {
-    addRect(rects, x0, y0, x1, y0 + thickness);
-    addRect(rects, x0, y1 - thickness, x1, y1);
-    addRect(rects, x0, y0, x0 + thickness, y1);
-    addRect(rects, x1 - thickness, y0, x1, y1);
+  private static void appendRoundedFrame(StringBuilder path, long x0, long y0, long x1, long y1,
+                                         long thickness, double originX, double originY,
+                                         double sx, double sy) {
+    double outerRx = roundedRadius(x0, x1, sx);
+    double outerRy = roundedRadius(y0, y1, sy);
+    appendRoundedRectContour(path, x0, y0, x1, y1, outerRx, outerRy,
+        originX, originY, sx, sy);
+
+    double innerX0 = x0 + thickness;
+    double innerY0 = y0 + thickness;
+    double innerX1 = x1 - thickness;
+    double innerY1 = y1 - thickness;
+    if (innerX1 > innerX0 && innerY1 > innerY0) {
+      double innerRx = Math.max(0, outerRx - thickness);
+      double innerRy = Math.max(0, outerRy - thickness);
+      appendRoundedRectContour(path, innerX0, innerY0, innerX1, innerY1,
+          innerRx, innerRy, originX, originY, sx, sy);
+    }
+  }
+
+  /**
+   * 追加一条顺时针的圆角矩形轮廓（坐标由物理像素换算回按钮局部逻辑坐标）。
+   */
+  private static void appendRoundedRectContour(StringBuilder path,
+                                               double x0, double y0, double x1, double y1,
+                                               double rx, double ry,
+                                               double originX, double originY,
+                                               double sx, double sy) {
+    rx = Math.max(0, Math.min(rx, (x1 - x0) / 2.0));
+    ry = Math.max(0, Math.min(ry, (y1 - y0) / 2.0));
+    appendMove(path, x0 + rx, y0, originX, originY, sx, sy);
+    if (rx > 0 && ry > 0) {
+      appendLine(path, x1 - rx, y0, originX, originY, sx, sy);
+      appendArc(path, rx, ry, x1, y0 + ry, 1, originX, originY, sx, sy);
+      appendLine(path, x1, y1 - ry, originX, originY, sx, sy);
+      appendArc(path, rx, ry, x1 - rx, y1, 1, originX, originY, sx, sy);
+      appendLine(path, x0 + rx, y1, originX, originY, sx, sy);
+      appendArc(path, rx, ry, x0, y1 - ry, 1, originX, originY, sx, sy);
+      appendLine(path, x0, y0 + ry, originX, originY, sx, sy);
+      appendArc(path, rx, ry, x0 + rx, y0, 1, originX, originY, sx, sy);
+    } else {
+      appendLine(path, x1, y0, originX, originY, sx, sy);
+      appendLine(path, x1, y1, originX, originY, sx, sy);
+      appendLine(path, x0, y1, originX, originY, sx, sy);
+      appendLine(path, x0, y0, originX, originY, sx, sy);
+    }
+    path.append('Z');
+  }
+
+  /**
+   * 追加还原图标的后框 L 形：上边 + 右边，右上外角与内角做圆角，另外两个自由端保持直切。
+   */
+  private static void appendRoundedRestoreBack(StringBuilder path,
+                                               long x0, long y0, long x1, long y1,
+                                               long thickness, double originX, double originY,
+                                               double sx, double sy) {
+    double outerRx = roundedRadius(x0, x1, sx);
+    double outerRy = roundedRadius(y0, y1, sy);
+    double innerRx = Math.max(0, outerRx - thickness);
+    double innerRy = Math.max(0, outerRy - thickness);
+    double innerX = x1 - thickness;
+    double innerY = y0 + thickness;
+
+    appendMove(path, x0, y0, originX, originY, sx, sy);
+    if (outerRx > 0 && outerRy > 0) {
+      appendLine(path, x1 - outerRx, y0, originX, originY, sx, sy);
+      appendArc(path, outerRx, outerRy, x1, y0 + outerRy, 1,
+          originX, originY, sx, sy);
+    } else {
+      appendLine(path, x1, y0, originX, originY, sx, sy);
+    }
+    appendLine(path, x1, y1, originX, originY, sx, sy);
+    appendLine(path, innerX, y1, originX, originY, sx, sy);
+    if (innerRx > 0 && innerRy > 0) {
+      appendLine(path, innerX, innerY + innerRy, originX, originY, sx, sy);
+      appendArc(path, innerRx, innerRy, innerX - innerRx, innerY, 0,
+          originX, originY, sx, sy);
+      appendLine(path, x0, innerY, originX, originY, sx, sy);
+    } else {
+      appendLine(path, innerX, innerY, originX, originY, sx, sy);
+      appendLine(path, x0, innerY, originX, originY, sx, sy);
+    }
+    path.append('Z');
+  }
+
+  /** 圆角半径按当前输出缩放换算为物理像素，并限制不超过边长的一半。 */
+  private static double roundedRadius(long lower, long upper, double scale) {
+    double max = Math.max(0, (upper - lower) / 2.0);
+    double radius = ICON_CORNER_RADIUS * scale;
+    return Math.min(radius, max);
+  }
+
+  private static void appendMove(StringBuilder path, double x, double y,
+                                 double originX, double originY, double sx, double sy) {
+    path.append('M').append(number(x / sx - originX))
+        .append(' ').append(number(y / sy - originY));
+  }
+
+  private static void appendLine(StringBuilder path, double x, double y,
+                                 double originX, double originY, double sx, double sy) {
+    path.append('L').append(number(x / sx - originX))
+        .append(' ').append(number(y / sy - originY));
+  }
+
+  private static void appendArc(StringBuilder path, double rx, double ry,
+                                double x, double y, int sweep,
+                                double originX, double originY, double sx, double sy) {
+    path.append('A').append(number(rx / sx)).append(' ').append(number(ry / sy))
+        .append(" 0 0 ").append(sweep)
+        .append(' ').append(number(x / sx - originX))
+        .append(' ').append(number(y / sy - originY));
   }
 
   private static void addRect(List<PixelRect> rects, long x0, long y0, long x1, long y1) {
