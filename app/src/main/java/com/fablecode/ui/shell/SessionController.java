@@ -153,6 +153,16 @@ final class SessionController {
     /** 历史会话记录的 Agent 已被删除 / 禁用：恢复只展示本地快照，发送需先手选 Agent。 */
     private boolean agentSelectionRequired;
 
+    /** 从上次会话页签延迟恢复：已展示本地快照但尚未连接 Agent，点开页签时才连接。 */
+    private boolean deferredRestore;
+
+    /** 延迟恢复时记下的会话 Agent 配置 id 与显示名。 */
+    private String deferredAgentId = "";
+    private String deferredAgentName = "";
+
+    /** 延迟恢复的会话记录里的 Agent 是否已被删除 / 禁用。 */
+    private boolean deferredAgentUnavailable;
+
     /**
      * 本次恢复是否已经展示了本地历史；ACP 回放只恢复连接，不再构建显示模型。
      *
@@ -309,6 +319,31 @@ final class SessionController {
      * @param transcriptStore 本地快照存储，可为 null（仅禁用持久化）
      */
     SessionController(SessionPane pane, Path projectRoot, SessionTranscriptStore transcriptStore) {
+        this(pane, projectRoot, transcriptStore, true);
+    }
+
+    /**
+     * 绑定到会话页，可跳过构造期 Agent 预加载（从上次页签延迟恢复的会话用）。
+     *
+     * @param pane         会话页
+     * @param projectRoot  项目根目录，可为 null
+     * @param preloadAgent true 表示构造时预加载默认 Agent；延迟恢复传 false
+     */
+    SessionController(SessionPane pane, Path projectRoot, boolean preloadAgent) {
+        this(pane, projectRoot, new SessionTranscriptStore(new ObjectMapper(),
+                AppPaths.sessionTranscriptsDirectory()), preloadAgent);
+    }
+
+    /**
+     * 全参构造。
+     *
+     * @param pane            会话页
+     * @param projectRoot     项目根目录，可为 null
+     * @param transcriptStore 本地快照存储，可为 null（仅禁用持久化）
+     * @param preloadAgent    true 表示构造时预加载默认 Agent；延迟恢复传 false
+     */
+    SessionController(SessionPane pane, Path projectRoot, SessionTranscriptStore transcriptStore,
+            boolean preloadAgent) {
         this.pane = pane;
         this.projectRoot = projectRoot;
         this.transcriptStore = transcriptStore;
@@ -350,7 +385,8 @@ final class SessionController {
         // 预加载期间输入器用一行流光文字替代各芯片，直到 Models 回填完成。
         // 2026-11-27：预加载恢复。启动不再自动开空页签（见 Workbench 启动分支），
         // 所以这里的预加载只发生在「用户真的要用的会话页签」上，不会再出现闲置页签白占进程。
-        if (projectRoot != null && !pane.agentName().isBlank()) {
+        // 从上次页签延迟恢复的会话也不在这里预加载：点开页签后才连接 Agent。
+        if (preloadAgent && projectRoot != null && !pane.agentName().isBlank()) {
             pane.setComposerLoading(true);
             service.prepareAgent("");
         }
@@ -580,6 +616,9 @@ final class SessionController {
         }
         // 历史回放是连接过程，不是可停止的任务：发送位保留但禁用，等 HistoryLoaded 再恢复。
         pane.setRestoring(true);
+        // Agent / 模型初始化期间用整行流光占位，Models 回填后由事件收起到芯片。
+        // 延迟恢复的页签构造期没有预加载，激活后走这里同样需要流光。
+        pane.setComposerLoading(true);
         // 先进入回放批处理，再切换状态：活动行从一开始就走视口底部浮层，
         // 不会在消息列重建前挂到顶部（恢复瞬间 Connecting 位置错乱）。
         pane.setItems(items);
@@ -638,6 +677,111 @@ final class SessionController {
             return;
         }
         loadLocalSnapshot(transcriptSessionId);
+    }
+
+    /**
+     * 从上次打开的页签延迟恢复：只展示本地快照，不拉起 Agent 子进程、不建立 ACP 连接。
+     *
+     * <p>页签第一次被激活时由 {@link #resumeDeferredRestore()} 走正常恢复流程连接 Agent；
+     * 在那之前输入区保持禁用，避免未连接就发送变成新建会话。</p>
+     *
+     * @param sessionId       会话 ID
+     * @param agentId         Agent 配置 id；空串表示记录里没有可用 Agent
+     * @param agentName       会话记录里的 Agent 显示名
+     * @param agentUnavailable Agent 是否已被删除 / 禁用
+     */
+    void restoreDeferred(String sessionId, String agentId, String agentName,
+            boolean agentUnavailable) {
+        if (closed || sending || restoring || sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        deferredRestore = true;
+        deferredAgentId = agentId == null ? "" : agentId;
+        deferredAgentName = agentName == null ? "" : agentName.trim();
+        deferredAgentUnavailable = agentUnavailable;
+        restoredAgentName = deferredAgentName;
+        localHistoryRestored = false;
+        localHistoryRendered = false;
+        deferredRestoreItems.clear();
+        transcriptSessionId = sessionId.trim();
+        pane.setSessionId(transcriptSessionId);
+        if (!deferredAgentName.isBlank()) {
+            pane.setAgentName(deferredAgentName);
+        }
+        if (agentUnavailable) {
+            pane.markAgentUnavailable();
+        }
+        pane.clearAgentConfig();
+        // 未激活的延迟恢复页签只预览快照，不亮 Agent 初始化流光；激活走 restore() 时再亮起。
+        pane.setComposerLoading(false);
+        pane.setRestoring(true);
+        loadDeferredSnapshot(transcriptSessionId);
+    }
+
+    /**
+     * 当前页签是否仍停在「只预览本地快照、尚未连接 Agent」的延迟恢复状态。
+     *
+     * @return true 表示尚未连接
+     */
+    boolean isDeferredRestore() {
+        return deferredRestore;
+    }
+
+    /**
+     * 用户第一次激活延迟恢复的页签：现在才走正常恢复流程连接 Agent。
+     */
+    void resumeDeferredRestore() {
+        if (!deferredRestore || closed) {
+            return;
+        }
+        String id = transcriptSessionId;
+        String agentId = deferredAgentId;
+        String agentName = deferredAgentName;
+        boolean unavailable = deferredAgentUnavailable;
+        deferredRestore = false;
+        deferredAgentId = "";
+        deferredAgentUnavailable = false;
+        restoring = false;
+        if (unavailable) {
+            restoreUnavailable(id);
+        } else {
+            restore(id, agentId, agentName);
+        }
+    }
+
+    /**
+     * 延迟恢复页签的后台快照读取：只解析本地快照，不触碰 Agent 服务。
+     *
+     * @param sessionId 会话 ID
+     */
+    private void loadDeferredSnapshot(String sessionId) {
+        if (transcriptStore == null || transcriptLoader.isShutdown()
+                || sessionId == null || sessionId.isBlank()
+                || !transcriptStore.exists(sessionId)) {
+            return;
+        }
+        transcriptLoader.execute(() -> {
+            List<ConversationItem> local = transcriptStore.load(sessionId);
+            if (local.isEmpty()) {
+                return;
+            }
+            Platform.runLater(() -> applyDeferredSnapshot(sessionId, local));
+        });
+    }
+
+    /**
+     * 延迟恢复的本地快照就绪：只渲染条目，不改变页签状态（仍等激活后再连接）。
+     *
+     * @param sessionId 会话 ID
+     * @param local     快照条目
+     */
+    private void applyDeferredSnapshot(String sessionId, List<ConversationItem> local) {
+        if (closed || !deferredRestore || !sessionId.equals(transcriptSessionId)) {
+            return;
+        }
+        items.clear();
+        items.addAll(local);
+        pane.setItemsProgressive(items, null);
     }
 
     /**

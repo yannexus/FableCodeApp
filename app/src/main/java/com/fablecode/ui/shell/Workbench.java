@@ -485,6 +485,16 @@ public final class Workbench extends StackPane {
   private List<String> pendingRestoreFiles = List.of();
   private String pendingRestoreActive = "";
 
+  /** 待恢复的会话页签（按保存顺序的会话 id）与需要激活的会话 id。 */
+  private List<String> pendingRestoreSessions = List.of();
+  private String pendingRestoreActiveSession = "";
+
+  /** 布局（文件 / 会话页签）恢复期间抑制树状态写盘，避免用半恢复状态覆盖已保存的页签。 */
+  private boolean restoringLayoutTabs;
+
+  /** 切换工作区后置位，直到新工作区首次扫描与页签恢复完成；期间不落盘以免覆盖保存的页签。 */
+  private boolean workspaceRestorePending;
+
   /** 当前打开的文件页签路径（按页签顺序）。 */
   private final List<String> openFilePaths = new ArrayList<>();
 
@@ -975,6 +985,7 @@ public final class Workbench extends StackPane {
           if (backgroundId != null && !backgroundId.isBlank()) {
             sessionsView.updateState(backgroundId, stateOf(backgroundId));
           }
+          scheduleTreeStateSave();
           return true;
         }
         disposeSession(session);
@@ -989,6 +1000,7 @@ public final class Workbench extends StackPane {
           // 没有会话页签就没有「当前会话」，列表不能残留上一行的选中态。
           sessionsView.select(null);
         }
+        scheduleTreeStateSave();
       }
       if (item.id().startsWith("file:")) {
         workspaceView.select(null);
@@ -1219,6 +1231,10 @@ public final class Workbench extends StackPane {
       // 多会话页签：激活谁，标题栏 / 状态栏 / 分支切换 / 抽屉就用谁的控制器。
       sessionPane = session.pane();
       sessionController = session.controller();
+      // 从上次页签延迟恢复的会话：第一次激活时才连接 Agent。
+      if (sessionController != null && sessionController.isDeferredRestore()) {
+        sessionController.resumeDeferredRestore();
+      }
     }
     // 会话页签激活时选当前会话；其它页签激活但会话页签仍存在时保留列表选中，
     // 只有「没有任何会话页签」才清空，避免列表出现无主的选中行。
@@ -1227,6 +1243,7 @@ public final class Workbench extends StackPane {
     } else if (sessionTabs.isEmpty()) {
       sessionsView.select(null);
     }
+    scheduleTreeStateSave();
     updateStatus();
   }
 
@@ -1309,6 +1326,7 @@ public final class Workbench extends StackPane {
       pane.setItems(items);
     }
     tabBar.select(id);
+    scheduleTreeStateSave();
     return pane;
   }
 
@@ -1323,6 +1341,18 @@ public final class Workbench extends StackPane {
    * @return 页签登记信息
    */
   private SessionTab wireSessionPane(String tabId, SessionPane pane) {
+    return wireSessionPane(tabId, pane, true);
+  }
+
+  /**
+   * 给会话页接上回调与控制器，可选是否在构造期预加载 Agent。
+   *
+   * @param tabId        页签 id
+   * @param pane         会话页
+   * @param preloadAgent true 表示创建控制器时预加载默认 Agent；延迟恢复传 false
+   * @return 页签登记信息
+   */
+  private SessionTab wireSessionPane(String tabId, SessionPane pane, boolean preloadAgent) {
     pane.setOnErrorAction(kind -> {
       if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
         openDrawer(DRAWER_LOGS);
@@ -1348,6 +1378,7 @@ public final class Workbench extends StackPane {
       if (pane == sessionPane) {
         sessionsView.select(sessionId == null || sessionId.isBlank() ? null : sessionId);
       }
+      scheduleTreeStateSave();
     });
     SessionController controller = null;
     if (preview.isBlank()) {
@@ -1355,7 +1386,7 @@ public final class Workbench extends StackPane {
       // 控制器也会拿不到 Send / Stop / 审批所需的上下文。
       pane.setAgents(configuredAgents);
       pane.setAgentName(currentAgentName());
-      controller = attachSessionController(pane);
+      controller = attachSessionController(pane, preloadAgent);
       // 没有工作区就不创建 ACP 会话：只禁用发送并提示先打开文件夹，输入区保持常规外观。
       pane.setWorkspaceReady(controller != null);
     } else {
@@ -1382,12 +1413,23 @@ public final class Workbench extends StackPane {
    * @return 控制器；没有工作区时返回 {@code null}
    */
   private SessionController attachSessionController(SessionPane pane) {
+    return attachSessionController(pane, true);
+  }
+
+  /**
+   * 给会话页挂上生产控制器，可选是否在构造期预加载 Agent。
+   *
+   * @param pane         会话页
+   * @param preloadAgent true 表示构造时预加载默认 Agent；延迟恢复传 false
+   * @return 控制器；没有工作区时返回 {@code null}
+   */
+  private SessionController attachSessionController(SessionPane pane, boolean preloadAgent) {
     if (pane == null || projectRoot == null) {
       return null;
     }
     pane.setSessionCwd(projectRoot.toString());
     pane.setSessionDetails("", projectRoot.toString(), "");
-    SessionController controller = new SessionController(pane, projectRoot);
+    SessionController controller = new SessionController(pane, projectRoot, preloadAgent);
     // 会话 id 拿到后写索引：Started 带提示词（生成标题），每轮收尾刷新时间
     controller.setOnSessionActivity(this::onSessionActivity);
     // 模型 / 档位 / 权限模式的选择直接合并进 sessions.json 的会话记录。
@@ -3410,7 +3452,13 @@ public final class Workbench extends StackPane {
     flushTreeState();
     pendingRestoreFiles = List.of();
     pendingRestoreActive = "";
+    pendingRestoreSessions = List.of();
+    pendingRestoreActiveSession = "";
     openFilePaths.clear();
+    // 新工作区扫描与页签恢复完成前不落盘，避免关旧页签 / 补空页签把保存的页签覆盖掉。
+    workspaceRestorePending = true;
+    boolean hasSavedSessionTabs = treeStateStore != null
+        && !treeStateStore.load(next.toString()).openSessions().isEmpty();
     projectRoot = next;
     consoleDeck.refreshWorkspace();
     workspaceRefreshGate.switchRoot(next);
@@ -3459,7 +3507,7 @@ public final class Workbench extends StackPane {
     if (treeStateStore != null) {
       treeStateStore.remember(next.toString());
     }
-    if (sessionTabs.isEmpty()) {
+    if (sessionTabs.isEmpty() && !hasSavedSessionTabs) {
       openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
           List.of(), SessionState.IDLE, currentAgentName());
     }
@@ -4367,6 +4415,18 @@ public final class Workbench extends StackPane {
     return backgroundSessions.size();
   }
 
+  /** 当前打开的会话页签数量（包内可见，供启动恢复回归测试）。 */
+  int openSessionTabCountForTest() {
+    return sessionTabs.size();
+  }
+
+  /** 指定会话的页签是否仍停在延迟恢复状态（尚未连接 Agent）。 */
+  boolean sessionTabDeferredForTest(String sessionId) {
+    String tabId = sessionTabBySession.get(sessionId);
+    SessionTab tab = tabId == null ? null : sessionTabs.get(tabId);
+    return tab != null && tab.controller() != null && tab.controller().isDeferredRestore();
+  }
+
   /** 当前激活的会话页（包内可见，供回归测试）。 */
   SessionPane activeSessionPaneForTest() {
     return sessionPane;
@@ -4790,6 +4850,7 @@ public final class Workbench extends StackPane {
       branchSwitcher.setSnapshot(git);
     }
     if (!snapshot.available()) {
+      workspaceRestorePending = false;
       workspaceView.setFiles(List.of());
       branchSwitcher.setBranches(List.of());
       branchSwitcher.setSnapshot(git);
@@ -4812,7 +4873,14 @@ public final class Workbench extends StackPane {
     // Git 标记只影响文件名颜色：就地换样式，不重建节点；未展开目录的标记等展开时再取。
     workspaceView.setMarks(treeMarkEntries());
     if (firstFill) {
-      restoreOpenFileTabs();
+      restoringLayoutTabs = true;
+      try {
+        restoreOpenFileTabs();
+        restoreSessionTabs();
+      } finally {
+        restoringLayoutTabs = false;
+      }
+      workspaceRestorePending = false;
     }
     if (previous == null || !previous.branches().equals(snapshot.branches())
         || !previous.remoteBranches().equals(snapshot.remoteBranches())
@@ -4846,6 +4914,8 @@ public final class Workbench extends StackPane {
         : treeStateStore.load(projectRoot.toString());
     pendingRestoreFiles = state.openFiles();
     pendingRestoreActive = state.activeFile();
+    pendingRestoreSessions = state.openSessions();
+    pendingRestoreActiveSession = state.activeSession();
     restoringTreeState = true;
     try {
       workspaceView.setWorkspace(files, snapshot.folders(), state.expanded(), state.selected(),
@@ -4874,6 +4944,86 @@ public final class Workbench extends StackPane {
     if (!existsInWorkspace(pendingRestoreActive)) {
       pendingRestoreActive = "";
     }
+  }
+
+  /**
+   * 重开上次保存的会话页签：只恢复索引里仍存在且属于当前工作区的会话。
+   *
+   * <p>第一版只重建页签外壳并展示本地快照，不在这里连接 Agent；激活页签时由
+   * {@link SessionController#resumeDeferredRestore()} 真正恢复连接。</p>
+   */
+  private void restoreSessionTabs() {
+    List<String> ids = pendingRestoreSessions;
+    pendingRestoreSessions = List.of();
+    String activeSession = pendingRestoreActiveSession;
+    pendingRestoreActiveSession = "";
+    if (!preview.isBlank() || ids.isEmpty() || sessionIndex == null || projectRoot == null) {
+      return;
+    }
+    Map<String, SessionRecord> records = new LinkedHashMap<>();
+    for (SessionRecord record : sessionIndex.load()) {
+      records.put(record.id(), record);
+    }
+    Path root = projectRoot.toAbsolutePath().normalize();
+    List<String> restored = new ArrayList<>();
+    for (String id : ids) {
+      if (id == null || id.isBlank() || sessionTabBySession.containsKey(id)) {
+        continue;
+      }
+      SessionRecord record = records.get(id);
+      if (record == null || !belongsToWorkspace(record.cwd(), root)) {
+        continue;
+      }
+      String recordedAgent = record.agent();
+      String agentId = agentIdOf(recordedAgent);
+      boolean unavailable = !recordedAgent.isBlank() && agentId.isBlank();
+      restored.add(openDeferredSessionTab(record, agentId, unavailable));
+    }
+    if (!activeSession.isBlank()) {
+      String activeTab = sessionTabBySession.get(activeSession);
+      if (activeTab != null && restored.contains(activeTab)) {
+        tabBar.select(activeTab);
+        return;
+      }
+    }
+    // 关闭时激活的是 diff / 设置等不持久化页签，或记录的激活会话已失效：
+    // 至少要选中一个恢复出来的页签，不能让中央区停在「No tabs open」。
+    if (tabBar.selectedId() == null && !restored.isEmpty()) {
+      tabBar.select(restored.get(restored.size() - 1));
+    }
+  }
+
+  /**
+   * 创建一个延迟恢复的会话页签：只建界面与控制器外壳，不预加载 Agent、不选中。
+   *
+   * @param record           会话记录
+   * @param agentId          Agent 配置 id；空串表示记录里没有可用 Agent
+   * @param agentUnavailable Agent 是否已被删除 / 禁用
+   * @return 新页签 id
+   */
+  private String openDeferredSessionTab(SessionRecord record, String agentId,
+      boolean agentUnavailable) {
+    String title = record.title().isBlank()
+        ? I18n.get(I18nKeys.UI_SESSIONS_UNTITLED) : record.title();
+    String tabId = nextSessionTabId();
+    SessionPane pane = new SessionPane(title);
+    pane.setKeyBindings(KeyBindings.load());
+    SessionTab tab = wireSessionPane(tabId, pane, false);
+    sessionTabs.put(tabId, tab);
+    panes.put(tabId, pane);
+    tabBar.addTab(FTabItem.of(tabId, title,
+        FIcon.of(LucideIcon.Glyph.MESSAGE, "fx-tab-icon")), false);
+    pane.setState(SessionState.IDLE);
+    String displayAgent = agentUnavailable ? ""
+        : (record.agent().isBlank() ? currentAgentName() : record.agent());
+    pane.showEmpty(emptyState(I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
+        displayAgent.isBlank()
+            ? I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY_NO_AGENT)
+            : I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, displayAgent)));
+    if (tab.controller() != null) {
+      tab.controller().restoreDeferred(record.id(), agentId, record.agent(), agentUnavailable);
+    }
+    return tabId;
   }
 
   /** 路径是否仍在当前工作区磁盘上（浅扫描不持有深层文件清单）。 */
@@ -4934,34 +5084,56 @@ public final class Workbench extends StackPane {
 
   /** 树状态变化后延后写盘：连续展开 / 折叠只写最后一次。 */
   private void scheduleTreeStateSave() {
-    if (restoringTreeState || !preview.isBlank() || treeStateStore == null
-        || projectRoot == null) {
+    if (restoringTreeState || restoringLayoutTabs || workspaceRestorePending
+        || !preview.isBlank() || treeStateStore == null || projectRoot == null) {
       return;
     }
     treeStateSaveDelay.playFromStart();
   }
 
-  /** 立即写盘：展开目录、选中文件、打开的页签与激活页签。 */
+  /** 立即写盘：展开目录、选中文件、打开的文件 / 会话页签与激活页签。 */
   private void saveTreeState() {
     if (!preview.isBlank() || treeStateStore == null || projectRoot == null) {
       return;
     }
     treeStateSaveDelay.stop();
-    String active = "";
+    String activeFile = "";
+    String activeSession = "";
     String id = tabBar.selectedId();
     if (id != null && id.startsWith("file:")) {
-      active = id.substring("file:".length());
+      activeFile = id.substring("file:".length());
+    } else if (id != null && sessionTabs.containsKey(id)) {
+      String sessionId = sessionTabs.get(id).pane().sessionId();
+      if (sessionId != null && !sessionId.isBlank()) {
+        activeSession = sessionId;
+      }
+    }
+    List<String> openSessions = new ArrayList<>();
+    for (FTabItem item : tabBar.tabs()) {
+      SessionTab tab = sessionTabs.get(item.id());
+      if (tab == null) {
+        continue;
+      }
+      String sessionId = tab.pane().sessionId();
+      if (sessionId != null && !sessionId.isBlank() && !openSessions.contains(sessionId)) {
+        openSessions.add(sessionId);
+      }
     }
     treeStateStore.save(projectRoot.toString(), new WorkspaceTreeStateStore.State(
         workspaceView.tree().expandedPaths(),
         workspaceView.tree().selectedPath(),
         List.copyOf(openFilePaths),
-        active));
+        activeFile,
+        openSessions,
+        activeSession));
   }
 
   /** 退出 / 切换工作区前同步写一次，节流窗口内的改动不能丢。 */
   private void flushTreeState() {
     treeStateSaveDelay.stop();
+    if (workspaceRestorePending) {
+      return;
+    }
     saveTreeState();
   }
 
