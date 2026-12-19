@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -184,6 +185,45 @@ class WorkspaceServiceTest {
         assertEquals("GBK", gbk.encoding());
         assertEquals("中文", gbk.content());
         assertFalse(gbk.binary());
+    }
+
+    /** 图片扩展名识别：常见位图与 svg 走图片预览，.bin 等仍按文本 / 二进制读取。 */
+    @Test
+    void isImageFileRecognizesCommonExtensions() {
+        assertTrue(WorkspaceService.isImageFile("a.png"));
+        assertTrue(WorkspaceService.isImageFile("assets/photo.JPG"));
+        assertTrue(WorkspaceService.isImageFile("dir\\pic.JPEG"));
+        assertTrue(WorkspaceService.isImageFile("icon.svg"));
+        assertFalse(WorkspaceService.isImageFile("image.bin"));
+        assertFalse(WorkspaceService.isImageFile("archive.png.zip"));
+        assertFalse(WorkspaceService.isImageFile("trailing."));
+        assertFalse(WorkspaceService.isImageFile("png"));
+        assertFalse(WorkspaceService.isImageFile(null));
+    }
+
+    /** 读取图片原始字节与磁盘签名，并拒绝越界路径。 */
+    @Test
+    void readImageReturnsBytesAndSignature() throws IOException {
+        byte[] bytes = new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 1, 2, 3};
+        Files.createDirectories(tempDir.resolve("assets"));
+        Path file = tempDir.resolve("assets/a.png");
+        Files.write(file, bytes);
+        WorkspaceService service = new WorkspaceService();
+
+        ImageContent content = service.readImage(tempDir, "assets/a.png").orElseThrow();
+        assertEquals("assets/a.png", content.path());
+        assertArrayEquals(bytes, content.bytes());
+        assertFalse(content.tooLarge());
+        assertEquals(bytes.length, content.size());
+        assertEquals(Files.getLastModifiedTime(file).toMillis(), content.lastModified());
+
+        WorkspaceService.ImageSignature signature =
+            service.imageSignature(tempDir, "assets/a.png").orElseThrow();
+        assertEquals(content.lastModified(), signature.lastModified());
+        assertEquals(content.size(), signature.size());
+
+        assertTrue(service.readImage(tempDir, "../outside.png").isEmpty());
+        assertTrue(service.imageSignature(tempDir, "missing.png").isEmpty());
     }
 
     /** 拼接字节数组。 */

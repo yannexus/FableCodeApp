@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 工作区服务：扫描项目目录、读取文件、汇总 Git 状态。
@@ -42,6 +43,14 @@ public final class WorkspaceService {
 
     /** 单个文件读取上限（字节）；超出部分截断。 */
     static final int MAX_FILE_BYTES = 512 * 1024;
+
+    /** 图片只读预览上限：防止误开超大图把内存拉满。 */
+    static final long MAX_IMAGE_BYTES = 32L * 1024 * 1024;
+
+    /** 识别为图片并走图片预览的扩展名。 */
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of(
+            "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "webp", "ico", "svg",
+            "tif", "tiff");
 
     /** 判断二进制时检查的字节数。 */
     private static final int BINARY_SNIFF_BYTES = 8000;
@@ -1243,12 +1252,8 @@ public final class WorkspaceService {
      * @return 文件内容（含编码识别结果）；路径非法 / 文件不存在时为空
      */
     public Optional<FileContent> readFile(Path root, String relativePath, boolean modified) {
-        if (root == null || relativePath == null || relativePath.isBlank()) {
-            return Optional.empty();
-        }
-        Path base = root.toAbsolutePath().normalize();
-        Path file = base.resolve(relativePath.replace('\\', '/')).normalize();
-        if (!file.startsWith(base) || !Files.isRegularFile(file)) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null) {
             return Optional.empty();
         }
         try {
@@ -1268,6 +1273,96 @@ public final class WorkspaceService {
         } catch (IOException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * 相对路径按扩展名是否属于图片文件。
+     *
+     * @param relativePath 相对路径（/ 或 \ 分隔均可）
+     * @return true 表示走图片预览
+     */
+    public static boolean isImageFile(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            return false;
+        }
+        String name = relativePath.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) {
+            return false;
+        }
+        return IMAGE_EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
+    /** 图片磁盘签名：修改时间 + 文件大小，周期刷新时用来判断是否需要重新读图。 */
+    public record ImageSignature(long lastModified, long size) { }
+
+    /**
+     * 读取图片文件的磁盘签名（不读文件内容）。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @return 磁盘签名；路径非法 / 文件不存在 / 读取失败时为空
+     */
+    public Optional<ImageSignature> imageSignature(Path root, String relativePath) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new ImageSignature(
+                    Files.getLastModifiedTime(file).toMillis(), Files.size(file)));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 读取图片原始字节（不走文本编码识别与截断）。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @return 图片原始字节与磁盘签名；路径非法 / 文件不存在 / 读取失败时为空
+     */
+    public Optional<ImageContent> readImage(Path root, String relativePath) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null) {
+            return Optional.empty();
+        }
+        try {
+            long size = Files.size(file);
+            long lastModified = Files.getLastModifiedTime(file).toMillis();
+            String path = relativePath.replace('\\', '/');
+            if (size > MAX_IMAGE_BYTES) {
+                return Optional.of(new ImageContent(path, new byte[0], lastModified, size, true));
+            }
+            byte[] bytes = size <= 0 ? new byte[0] : Files.readAllBytes(file);
+            return Optional.of(new ImageContent(path, bytes, lastModified, size));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 解析工作区内的常规文件；路径越界、不存在或不是常规文件时返回 null。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @return 绝对路径或 null
+     */
+    private static Path resolveRegularFile(Path root, String relativePath) {
+        if (root == null || relativePath == null || relativePath.isBlank()) {
+            return null;
+        }
+        Path base = root.toAbsolutePath().normalize();
+        Path file = base.resolve(relativePath.replace('\\', '/')).normalize();
+        if (!file.startsWith(base) || !Files.isRegularFile(file)) {
+            return null;
+        }
+        return file;
     }
 
     /**

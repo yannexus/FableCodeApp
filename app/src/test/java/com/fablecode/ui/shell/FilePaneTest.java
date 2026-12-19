@@ -11,6 +11,7 @@ import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Scene;
 import javafx.scene.control.ScrollPane.ScrollBarPolicy;
+import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -278,6 +281,140 @@ class FilePaneTest {
         });
         Platform.runLater(task);
         task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 图片模式：小图不放大，大图等比缩到可用区域；可切回文本并支持错误提示。 */
+    @Test
+    void imageModeShowsImageAndFitsWithoutUpscaling() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            WritableImage small = new WritableImage(40, 20);
+            FilePane pane = mountImage(small);
+            assertTrue(pane.isImageMode());
+            assertSame(small, pane.currentImage());
+            assertTrue(pane.imageView().isVisible(), "图片节点应可见");
+            assertEquals("", pane.imageNoticeText(), "正常图片不应显示提示");
+            assertEquals(40, pane.imageView().getFitWidth(), 0.01, "小图保持原始宽度");
+            assertEquals(20, pane.imageView().getFitHeight(), 0.01, "小图保持原始高度");
+
+            WritableImage large = new WritableImage(1200, 800);
+            assertTrue(pane.updateImage(new WorkbenchModel.FilePreview("large.png", "Image",
+                "", false, ""), large, ""));
+            assertSame(large, pane.currentImage());
+            pane.getParent().applyCss();
+            pane.getParent().layout();
+            assertTrue(pane.imageView().getFitHeight() <= 600,
+                "大图应等比缩到视口内：" + pane.imageView().getFitHeight());
+            assertTrue(pane.imageView().getFitWidth() < 1200);
+            double ratio = pane.imageView().getFitWidth() / pane.imageView().getFitHeight();
+            assertEquals(1.5, ratio, 0.02, "缩放后保持宽高比");
+
+            assertFalse(pane.updateImage(new WorkbenchModel.FilePreview("large.png", "Image",
+                "", true, ""), large, ""), "图片未变不重复切换");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 缩放：放大 / 缩小更新比例与百分比，点百分比恢复适应窗口，放大超出视口后可滚动。 */
+    @Test
+    void zoomInOutAndReset() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mountImage(new WritableImage(400, 200));
+            assertTrue(pane.isFitZoom());
+            assertEquals(1.0, pane.imageZoom(), 0.01, "小图适应窗口保持 100%");
+            assertEquals("100%", pane.zoomLabelText());
+
+            pane.zoomIn();
+            assertFalse(pane.isFitZoom());
+            assertEquals(1.25, pane.imageZoom(), 0.01);
+            assertEquals("125%", pane.zoomLabelText());
+            assertEquals(500, pane.imageView().getFitWidth(), 0.5);
+            assertEquals(250, pane.imageView().getFitHeight(), 0.5);
+
+            pane.zoomOut();
+            assertEquals(1.0, pane.imageZoom(), 0.01);
+            assertEquals("100%", pane.zoomLabelText());
+
+            pane.zoomIn();
+            pane.resetZoom();
+            assertTrue(pane.isFitZoom());
+            assertEquals(1.0, pane.imageZoom(), 0.01);
+            assertEquals("100%", pane.zoomLabelText());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 大图放大后舞台超出视口，滚动区可滚动；缩放比例有上下限。 */
+    @Test
+    void zoomedImageCanScrollAndIsClamped() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mountImage(new WritableImage(2000, 1000));
+            assertTrue(pane.isFitZoom());
+            assertTrue(pane.imageZoom() < 1.0, "大图适应窗口应缩小");
+            assertTrue(pane.imageView().getFitWidth() <= 900, "适应后宽度不超过视口");
+
+            pane.zoomIn();
+            pane.getParent().applyCss();
+            pane.getParent().layout();
+            assertTrue(pane.imageScroll().getContent().prefWidth(-1)
+                    > pane.imageScroll().getViewportBounds().getWidth(),
+                "放大后图片应超出视口宽度，允许横向滚动");
+
+            for (int index = 0; index < 40; index++) {
+                pane.zoomIn();
+            }
+            assertEquals(8.0, pane.imageZoom(), 0.001, "最大缩放 800%");
+            for (int index = 0; index < 80; index++) {
+                pane.zoomOut();
+            }
+            assertEquals(0.05, pane.imageZoom(), 0.001, "最小缩放 5%");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 图片加载失败显示提示行；切回文本模式释放图片引用。 */
+    @Test
+    void imageNoticeAndModeSwitchBackToText() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            WritableImage image = new WritableImage(10, 10);
+            FilePane pane = mountImage(image);
+            pane.setImage(new WorkbenchModel.FilePreview("broken.png", "Image", "", false, ""),
+                null, "无法预览该图片");
+            assertTrue(pane.isImageMode());
+            assertNull(pane.currentImage());
+            assertEquals("无法预览该图片", pane.imageNoticeText());
+            assertFalse(pane.imageView().isVisible(), "失败时隐藏图片节点");
+
+            pane.setFile(new WorkbenchModel.FilePreview("note.txt", "Text", "hello", false));
+            assertFalse(pane.isImageMode());
+            assertNull(pane.currentImage());
+            assertEquals("hello", pane.preview().content());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 构造只为图片预览布局的面板。 */
+    private static FilePane mountImage(javafx.scene.image.Image image) {
+        FilePane pane = new FilePane();
+        StackPane root = new StackPane(pane);
+        Scene scene = new Scene(root, 900, 600);
+        for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+            "theme/theme-dark.css", "components/components.css", "pages/file.css")) {
+            scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+        }
+        pane.setImage(new WorkbenchModel.FilePreview("pic.png", "Image", "", false, ""), image, "");
+        root.applyCss();
+        root.layout();
+        root.applyCss();
+        root.layout();
+        return pane;
     }
 
     /** 横向滚动条是否可见。 */

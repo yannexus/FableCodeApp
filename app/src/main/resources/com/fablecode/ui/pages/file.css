@@ -15,6 +15,55 @@
     -fx-background-color: transparent;
 }
 
+/* 图片页签：舞台铺满视口，留白后按缩放比例显示；放大后由滚动区滚动。 */
+.fx-file-image-area {
+    -fx-background-color: -fx-fableui-window-background;
+}
+
+.fx-file-image-scroll,
+.fx-file-image-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fx-file-image-stage {
+    -fx-padding: 24;
+    -fx-alignment: center;
+    -fx-background-color: -fx-fableui-window-background;
+}
+
+/* 悬浮缩放工具条：右下角常驻，不随图片滚动。 */
+.fx-file-zoom-bar {
+    -fx-padding: 3;
+    -fx-background-color: -fx-fableui-control-background;
+    -fx-background-radius: 8;
+    -fx-border-color: -fx-fableui-border;
+    -fx-border-radius: 8;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.32), 10, 0, 0, 2);
+}
+
+.fx-file-zoom-btn {
+    -fx-fableui-button-box-size: 24;
+}
+
+.fx-file-zoom-icon {
+    -fx-fableui-icon-size: 14;
+}
+
+.fx-file-zoom-label {
+    -fx-fableui-button-height: 24;
+    -fx-font-size: 11.5px;
+    -fx-min-width: 46;
+    -fx-padding: 0 4 0 4;
+}
+
+.fx-file-notice {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-padding: 10 12 10 12;
+    -fx-background-color: -fx-fableui-sunken;
+}
+
 .fx-code-lines {
     -fx-padding: 8 0 24 0;
 }

@@ -1277,6 +1277,16 @@ public final class I18nKeys {
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */
     public static final String UI_FILE_BINARY = "ui.file.binary";
+    /** 文件页签：图片超过预览上限。 */
+    public static final String UI_FILE_IMAGE_TOO_LARGE = "ui.file.image.too_large";
+    /** 文件页签：图片无法解码。 */
+    public static final String UI_FILE_IMAGE_UNSUPPORTED = "ui.file.image.unsupported";
+    /** 文件页签：放大图片。 */
+    public static final String UI_FILE_IMAGE_ZOOM_IN = "ui.file.image.zoom_in";
+    /** 文件页签：缩小图片。 */
+    public static final String UI_FILE_IMAGE_ZOOM_OUT = "ui.file.image.zoom_out";
+    /** 文件页签：适应窗口（重置缩放）。 */
+    public static final String UI_FILE_IMAGE_ZOOM_FIT = "ui.file.image.zoom_fit";
     /** 文件页签：内容截断说明。 */
     public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
     /** 文件页签：磁盘上文件已删除 / 不可读。 */
