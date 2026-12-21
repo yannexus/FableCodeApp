@@ -214,6 +214,9 @@ class GitBranchOpsTest {
         assertTrue(result.ok(), result.message());
         assertEquals("topic", service.readStatus(root).branch());
         assertEquals("local\n", Files.readString(root.resolve("local-only.txt")));
+        assertTrue(service.hasUpstream(root), "同名本地分支没有上游时应顺手补上 origin/topic");
+        assertEquals("origin/topic", git("rev-parse", "--abbrev-ref", "--symbolic-full-name",
+            "@{upstream}"));
     }
 
     /** 本地没有同名分支时建一条跟踪分支。 */

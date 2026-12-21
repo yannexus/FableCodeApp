@@ -72,6 +72,57 @@ class GitPublishBranchTest {
         assertEquals(2, service.readStatus(root).ahead(), "topic 自己的提交 + main 未推送的提交");
     }
 
+    /** 无 upstream 但存在同名远程分支：即使 remote 领先，也必须能算出可更新数。 */
+    @Test
+    void countsBehindRemoteBranchWithoutUpstream() throws Exception {
+        initBare();
+        git(root, "remote", "add", "origin", bare.toUri().toString());
+        // 模拟命令行 push 没带 -u：远端有 main，本地分支却没有跟踪配置。
+        git(root, "push", "origin", "main");
+        assertFalse(service.hasUpstream(root));
+        Files.writeString(root.resolve("file.txt"), "remote-second\n");
+        git(root, "add", "file.txt");
+        git(root, "commit", "-m", "second");
+        git(root, "push", "origin", "main");
+        git(root, "reset", "--hard", "HEAD~1");
+        git(root, "fetch", "origin");
+
+        GitStatus behind = service.readStatus(root);
+        assertEquals("main", behind.branch());
+        assertEquals(0, behind.ahead());
+        assertEquals(1, behind.behind(), "同名 origin/main 领先 1 个提交，可更新数不能是 0");
+
+        // 本地再分叉一条提交：按同名远程分支同时算出领先与落后。
+        Files.writeString(root.resolve("local.txt"), "local\n");
+        git(root, "add", "local.txt");
+        git(root, "commit", "-m", "local");
+        GitStatus diverged = service.readStatus(root);
+        assertEquals(1, diverged.ahead());
+        assertEquals(1, diverged.behind());
+    }
+
+    /** 无 upstream 但同名远程分支落后时，Pull 自动补绑定并正常快进。 */
+    @Test
+    void pullBindsSameNameRemoteBranchWhenUpstreamMissing() throws Exception {
+        initBare();
+        git(root, "remote", "add", "origin", bare.toUri().toString());
+        git(root, "push", "origin", "main");
+        Files.writeString(root.resolve("file.txt"), "remote-second\n");
+        git(root, "add", "file.txt");
+        git(root, "commit", "-m", "second");
+        git(root, "push", "origin", "main");
+        git(root, "reset", "--hard", "HEAD~1");
+        git(root, "fetch", "origin");
+        assertFalse(service.hasUpstream(root), "前置条件：本地分支没有 upstream");
+        assertEquals(1, service.readStatus(root).behind());
+
+        GitService.SyncResult pulled = service.pull(root);
+        assertTrue(pulled.ok(), pulled.message());
+        assertTrue(service.hasUpstream(root), "Pull 后应补上 origin/main 跟踪关系");
+        assertEquals(0, service.readStatus(root).behind());
+        assertEquals("remote-second", Files.readString(root.resolve("file.txt")).strip());
+    }
+
     /** 空仓库（还没提交）待推送为 0，HEAD 不存在不能报错。 */
     @Test
     void unbornBranchHasZeroAhead(@TempDir Path empty) throws Exception {
