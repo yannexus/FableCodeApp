@@ -448,6 +448,40 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_RUN_IN_CONSOLE = "ui.file.context_run_in_console";
     /** 文件树 / 页签右键：在外部窗口运行脚本。 */
     public static final String UI_FILE_CONTEXT_RUN_EXTERNAL = "ui.file.context_run_external";
+    /** 文件树右键：复制（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_COPY = "ui.file.context_copy";
+    /** 文件树右键：剪切（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_CUT = "ui.file.context_cut";
+    /** 文件树右键：粘贴到目标目录。 */
+    public static final String UI_FILE_CONTEXT_PASTE = "ui.file.context_paste";
+    /** 文件树右键：重命名（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_RENAME = "ui.file.context_rename";
+    /** 重命名对话框：标题。 */
+    public static final String UI_FILE_RENAME_TITLE = "ui.file.rename.title";
+    /** 重命名对话框：副标题（参数是当前名称）。 */
+    public static final String UI_FILE_RENAME_SUBTITLE = "ui.file.rename.subtitle";
+    /** 重命名对话框：名称输入框占位。 */
+    public static final String UI_FILE_RENAME_PROMPT = "ui.file.rename.prompt";
+    /** 重命名对话框：确认按钮。 */
+    public static final String UI_FILE_RENAME_ACTION = "ui.file.rename.action";
+    /** 重命名对话框：名称没变时的提示。 */
+    public static final String UI_FILE_RENAME_SAME = "ui.file.rename.same";
+    /** 重命名完成（参数是新名称）。 */
+    public static final String UI_FILE_RENAMED = "ui.file.renamed";
+    /** 粘贴 / 重命名失败：名称不合法。 */
+    public static final String UI_FILE_OP_INVALID_NAME = "ui.file.op_invalid_name";
+    /** 重命名失败：已有同名条目。 */
+    public static final String UI_FILE_OP_NAME_TAKEN = "ui.file.op_name_taken";
+    /** 粘贴完成（参数是落盘后的名称）。 */
+    public static final String UI_FILE_PASTED = "ui.file.pasted";
+    /** 粘贴失败：源已不存在或越出工作区。 */
+    public static final String UI_FILE_OP_INVALID_SOURCE = "ui.file.op_invalid_source";
+    /** 粘贴失败：目标目录不可用。 */
+    public static final String UI_FILE_OP_INVALID_TARGET = "ui.file.op_invalid_target";
+    /** 粘贴失败：目录不能粘贴到自身或子目录。 */
+    public static final String UI_FILE_OP_INTO_SELF = "ui.file.op_into_self";
+    /** 粘贴失败：磁盘操作失败。 */
+    public static final String UI_FILE_OP_FAILED = "ui.file.op_failed";
     /** 没有可用的当前对话，无法添加附件。 */
     public static final String UI_FILE_NO_CONVERSATION = "ui.file.no_conversation";
     /** 打开资源管理器失败。 */

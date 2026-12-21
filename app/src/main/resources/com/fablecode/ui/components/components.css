@@ -359,6 +359,11 @@
     -fx-background-color: -fx-fableui-accent-soft;
 }
 
+/* 剪切中的条目压暗（与资源管理器一致），粘贴成功后移除 :cut 恢复。 */
+.f-tree-row:cut {
+    -fx-opacity: 0.5;
+}
+
 .f-tree-arrow {
     -fx-stroke: -fx-fableui-text-placeholder;
 }

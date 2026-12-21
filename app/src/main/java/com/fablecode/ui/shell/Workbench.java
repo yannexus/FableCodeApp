@@ -53,6 +53,7 @@ import com.fablecode.git.GitService;
 import com.fablecode.workspace.FileContent;
 import com.fablecode.workspace.ImageContent;
 import com.fablecode.workspace.WorkspaceFile;
+import com.fablecode.workspace.WorkspaceFileOps;
 import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
 import java.awt.image.BufferedImage;
@@ -1760,6 +1761,187 @@ public final class Workbench extends StackPane {
     sessionPane.attachFiles(List.of(target));
   }
 
+  /**
+   * 文件树粘贴（复制 / 剪切）：后台执行磁盘操作，回到应用线程反馈并刷新文件树。
+   *
+   * @param request 粘贴请求（源路径列表、目标目录、是否剪切）
+   */
+  private void pasteWorkspacePaths(FFileTree.PasteRequest request) {
+    if (request == null || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    boolean cut = request.cut();
+    List<String> sources = request.sources();
+    String targetDir = request.targetDir();
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = cut
+          ? workspaceService.movePaths(root, sources, targetDir)
+          : workspaceService.copyPaths(root, sources, targetDir);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyPasteResult(result, cut, targetDir);
+      });
+    });
+  }
+
+  /**
+   * 粘贴结果反馈：失败按原因给错误通知并保留剪贴板；成功清剪切状态、展开目标目录、
+   * 刷新工作区并在树中选中新落盘的条目。
+   *
+   * @param result    操作结果
+   * @param cut       是否为剪切
+   * @param targetDir 目标目录相对路径
+   */
+  private void applyPasteResult(WorkspaceFileOps.Result result, boolean cut, String targetDir) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          fileOpErrorText(result.error()));
+      return;
+    }
+    if (cut) {
+      workspaceView.tree().clearClipboard();
+    }
+    if (targetDir != null && !targetDir.isBlank()) {
+      workspaceView.tree().expanded(targetDir, true);
+    }
+    refreshWorkspace();
+    if (!result.paths().isEmpty()) {
+      workspaceView.tree().select(result.paths().get(0));
+    }
+    String name = result.paths().isEmpty() ? "" : fileNameOf(result.paths().get(0));
+    noticeCenter.show(FNotice.Level.INFO, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+        I18n.get(I18nKeys.UI_FILE_PASTED, name));
+  }
+
+  /**
+   * 请求重命名文件 / 文件夹：弹输入框预填当前名称，确认后在后台执行重命名。
+   *
+   * @param path 树内相对路径
+   */
+  private void renameWorkspacePath(String path) {
+    if (path == null || path.isBlank() || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    String currentName = fileNameOf(path);
+    if (currentName.isBlank()) {
+      return;
+    }
+    FTextField field = new FTextField(currentName);
+    field.setMaxWidth(Double.MAX_VALUE);
+    field.setPromptText(I18n.get(I18nKeys.UI_FILE_RENAME_PROMPT));
+    Label hint = new Label();
+    hint.getStyleClass().add("fx-branch-note");
+    hint.setWrapText(true);
+    hint.setVisible(false);
+    hint.setManaged(false);
+    VBox content = new VBox(8, field, hint);
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_FILE_RENAME_TITLE),
+        I18n.get(I18nKeys.UI_FILE_RENAME_SUBTITLE, currentName))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    dialog.setContent(content);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_FILE_RENAME_ACTION), FButton.Variant.PRIMARY);
+    confirm.setDisable(true);
+    field.textProperty().addListener((observable, oldValue, value) -> {
+      String name = value == null ? "" : value.trim();
+      boolean valid = WorkspaceFileOps.isValidName(name);
+      boolean same = valid && name.equals(currentName);
+      confirm.setDisable(!valid || same);
+      String key = same ? I18nKeys.UI_FILE_RENAME_SAME : I18nKeys.UI_FILE_OP_INVALID_NAME;
+      boolean showHint = !name.isEmpty() && (!valid || same);
+      hint.setText(I18n.get(key));
+      hint.setVisible(showHint);
+      hint.setManaged(showHint);
+    });
+    field.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    confirm.setOnAction(event -> {
+      String name = field.getText() == null ? "" : field.getText().trim();
+      if (!WorkspaceFileOps.isValidName(name) || name.equals(currentName)) {
+        return;
+      }
+      dialog.hide();
+      if (java.util.Objects.equals(root, projectRoot)) {
+        performRenameWorkspacePath(root, path, name);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+    Platform.runLater(() -> {
+      field.requestFocus();
+      field.selectAll();
+    });
+  }
+
+  /**
+   * 后台执行重命名，回到应用线程反馈并刷新文件树。
+   *
+   * @param root    工作区根
+   * @param path    源相对路径
+   * @param newName 新名称
+   */
+  private void performRenameWorkspacePath(Path root, String path, String newName) {
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = workspaceService.renamePath(root, path, newName);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyRenameResult(result);
+      });
+    });
+  }
+
+  /**
+   * 重命名结果反馈：失败按原因给错误通知；成功刷新工作区、在树中选中新路径并给通知。
+   *
+   * @param result 操作结果
+   */
+  private void applyRenameResult(WorkspaceFileOps.Result result) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          fileOpErrorText(result.error()));
+      return;
+    }
+    refreshWorkspace();
+    if (!result.paths().isEmpty()) {
+      workspaceView.tree().select(result.paths().get(0));
+    }
+    String name = result.paths().isEmpty() ? "" : fileNameOf(result.paths().get(0));
+    noticeCenter.show(FNotice.Level.INFO, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+        I18n.get(I18nKeys.UI_FILE_RENAMED, name));
+  }
+
+  /** 粘贴 / 重命名失败原因 → 可读文案。 */
+  private static String fileOpErrorText(WorkspaceFileOps.Error error) {
+    return switch (error) {
+      case INVALID_SOURCE -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_SOURCE);
+      case INVALID_TARGET -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_TARGET);
+      case INTO_SELF -> I18n.get(I18nKeys.UI_FILE_OP_INTO_SELF);
+      case INVALID_NAME -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_NAME);
+      case NAME_TAKEN -> I18n.get(I18nKeys.UI_FILE_OP_NAME_TAKEN);
+      default -> I18n.get(I18nKeys.UI_FILE_OP_FAILED);
+    };
+  }
+
   /** 把树内相对路径解析成工作区绝对路径；无工作区或路径非法时返回 null。 */
   private Path resolveWorkspacePath(String path) {
     if (projectRoot == null || path == null || path.isBlank()) {
@@ -2653,6 +2835,8 @@ public final class Workbench extends StackPane {
     workspaceView.setOnRunScript(this::runWorkspaceScript);
     workspaceView.setOnRunScriptInternal(this::runWorkspaceScriptInternal);
     workspaceView.setOnAttachToConversation(this::attachWorkspaceFile);
+    workspaceView.setOnPaste(this::pasteWorkspacePaths);
+    workspaceView.setOnRename(this::renameWorkspacePath);
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);
     workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);

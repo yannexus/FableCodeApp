@@ -1347,6 +1347,54 @@ public final class WorkspaceService {
     }
 
     /**
+     * 复制工作区内的文件 / 文件夹到目标目录（文件树粘贴）。
+     *
+     * @param root      项目根目录
+     * @param sources   源相对路径列表
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result copyPaths(Path root, List<String> sources, String targetDir) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.copy(root, sources, targetDir);
+        if (!result.paths().isEmpty()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 移动（剪切）工作区内的文件 / 文件夹到目标目录（文件树粘贴）。
+     *
+     * @param root      项目根目录
+     * @param sources   源相对路径列表
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result movePaths(Path root, List<String> sources, String targetDir) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.move(root, sources, targetDir);
+        if (!result.paths().isEmpty()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 重命名工作区内的文件 / 文件夹（不移动目录）。
+     *
+     * @param root    项目根目录
+     * @param source  源相对路径
+     * @param newName 新名称（单段）
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result renamePath(Path root, String source, String newName) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.rename(root, source, newName);
+        if (result.ok()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
      * 解析工作区内的常规文件；路径越界、不存在或不是常规文件时返回 null。
      *
      * @param root         项目根目录

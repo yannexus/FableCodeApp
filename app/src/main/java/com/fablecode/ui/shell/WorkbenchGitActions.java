@@ -2490,15 +2490,15 @@ final class WorkbenchGitActions {
       host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
       return;
     }
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_TITLE),
-            I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_BODY, paths.size()))
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_DELETE_TITLE),
+            I18n.get(I18nKeys.UI_GIT_DELETE_BODY, paths.size()))
         .size(FxDialog.Size.MEDIUM)
         .tone(FxDialog.Tone.DANGER)
         .icon(icon(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
     dialog.addContent(dangerFileList(paths));
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
     cancel.setOnAction(event -> dialog.hide());
-    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_ACTION));
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_DELETE_ACTION));
     confirm.getStyleClass().add("f-button-danger");
     confirm.setOnAction(event -> {
       dialog.hide();
