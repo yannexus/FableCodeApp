@@ -821,12 +821,13 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 
 ### 10.4 应用内通知与桌面提醒
 
-- 应用内通知固定在主窗口**右下角**，距右 16、距底 32（避开状态栏）；多条自上而下堆叠，最多 4 条，超出时先移除最旧一条。
+- 应用内通知（`FNotice` / `FNoticeCenter`，2026-12-21 已从 `fableui` 迁入应用层 `com.fablecode.ui.notify`）固定在主窗口**右下角**，距右 16、距底 32（避开状态栏）；多条自上而下堆叠，最多 4 条，超出时先移除最旧一条。
 - 单条宽 340，结构固定：语义标记（20 圆底）→ 标题（12.5 粗）+ 正文（12，次要色，自动换行）→ 关闭按钮。标题一行，正文最多 3 行后省略，完整内容进 tooltip。
-- 语义档位：info 中性、success 成功绿、warning 警告黄、error 危险红；标记形状先于颜色（i / ✓ / ! / ×），色觉差异用户也能分辨。框架不内置图标集，宿主可用 `icon(Node)` 换成 Lucide 图标。
+- 语义档位：info 中性、success 成功绿、warning 警告黄、error 危险红；标记形状先于颜色（i / ✓ / ! / ×），色觉差异用户也能分辨。通知组件不内置图标集，宿主可用 `icon(Node)` 换成 Lucide 图标。
 - 自动消失：info / success 4 秒，warning 6 秒，error 8 秒；**错误也不再常驻**（2026-11-27），只比警告多停留 2 秒，避免挡住右下角内容。鼠标悬停暂停计时，移出后重新计时；新通知不改变已有通知的剩余时间。
 - 出现时淡入 + 8px 上移，关闭时淡出；不改变工作台布局，空白区域不参与命中（只有卡片和关闭按钮可点）。
 - 桌面提醒只在主窗口**最小化或失焦**时出现，使用系统托盘气泡；标题与正文与应用内通知一致。窗口恢复前台后不再补发；系统托盘不可用时静默降级。
+- 托盘右键菜单使用与应用一致的暗色弹层风格（`TrayMenu`：透明 JavaFX 窗口 + `FPopover` / `PopoverItem` 卡片，暗色底、1px 边框、圆角 8、投影、悬停高亮），不带标题行和菜单图标，只有 Show / Exit 两项文字；Exit 悬停时文字改为危险色。菜单默认在指针左上方展开并夹取到当前显示器可视区域（避开任务栏），按 Esc、丢焦或选中后收起；不使用 AWT 原生 `PopupMenu`。
 - 首批触发：回合完成（success）、等待审批 / 提问（warning）、回合失败（error）、Git 操作成功（success）/ 失败（error）。同一事件不重复弹多条；审批与提问仍在对话流内保留原块。
 
 ## 11. 图标、文案、键盘与可访问性
@@ -939,10 +940,10 @@ Git 设置分两组：**Status refresh** 提供 Automatic refresh 开关与 Refr
 > `fableui/src/main/java` 与本仓库代码。
 
 - **框架层 `fableui` 已有**：`FButton` / `FToolbar` / `FPopover` / `FTabBar` / `FTree` / `FTable` /
-  `FSplitter` / `FFlex` / `FWrapRow` / `FGrid` / `FxDialog` / `FNoticeCenter` / `FTextSelection` /
-  `FScrollBarSkin`，以及主题 token、标题栏、图标与基础控件。
+  `FSplitter` / `FFlex` / `FWrapRow` / `FGrid` / `FxDialog` / `FTextSelection` /
+  `FScrollBarSkin`，以及主题 token、标题栏、图标与基础控件。通知组件（`FNotice` / `FNoticeCenter`）自 2026-12-21 起不再由框架提供。
 - **应用层自有**：会话流、Markdown、工具活动行、审批 / 提问块、文件树、抽屉日志、Git 面板、设置页、
-  Agent 配置与预览场景都在 `app`，不要为了“框架复用”把这些语义塞进 `fableui`。
+  Agent 配置、应用内通知与托盘提醒（`FNotice` / `FNoticeCenter` / `DesktopNotifier` / `TrayMenu`）与预览场景都在 `app`，不要为了“框架复用”把这些语义塞进 `fableui`。
 - **缺能力时的顺序**：先查框架真实源码与公开 API；确实缺，就在 `app` 或 `fableui` 内新增 JavaFX 组合，
   不引入 Swing / AWT 组件，不以“框架没有”为由改变已评审的视觉结构。
 - **边界机检**：`fableui` 不得依赖 `i18n` / `logging` / `session` / `acp` / `git` / `settings` / `workspace`；

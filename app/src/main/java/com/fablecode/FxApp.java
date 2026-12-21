@@ -160,6 +160,8 @@ public final class FxApp extends Application {
     for (String page : PAGE_STYLESHEETS) {
       window.scene().getStylesheets().add(FxApp.class.getResource(page).toExternalForm());
     }
+    // 托盘右键菜单是独立透明窗口：记下主题 + 组件 + 页面样式，弹出时复用同一套外观。
+    List<String> trayMenuStylesheets = List.copyOf(window.scene().getStylesheets());
     // 会话字体覆盖必须最后加载，才能压过组件 / 页面样式里的显式字号。
     SessionFontStyles.apply(window.scene(), settings.ui().fonts());
 
@@ -177,7 +179,7 @@ public final class FxApp extends Application {
       }
       if (persistLayout) {
         // 生产入口：常驻托盘，点击图标 / 气泡回窗，右键可退出。
-        workbench.setWindowActions(this::restoreWindow, this::exitApp);
+        workbench.setWindowActions(this::restoreWindow, this::exitApp, trayMenuStylesheets);
       }
     } else {
       renderOffscreen(window.scene(), shot);

@@ -27,8 +27,8 @@ import com.fablecode.ui.components.FFileTree;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FImageThumb;
-import com.fableui.ui.components.FNotice;
-import com.fableui.ui.components.FNoticeCenter;
+import com.fablecode.ui.notify.FNotice;
+import com.fablecode.ui.notify.FNoticeCenter;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FSidePanel;
 import com.fableui.ui.components.FStatusBar;
@@ -3692,14 +3692,16 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 接线托盘交互：点击图标 / 系统气泡回窗，右键菜单退出。
+   * 接线托盘交互：点击图标 / 系统气泡回窗，右键菜单复用应用样式并可退出。
    *
    * <p>只在生产入口调用；预览 / 离屏截图不创建常驻托盘。</p>
    *
-   * @param activate 回窗回调（FX 线程执行）
-   * @param exit     退出回调（FX 线程执行）
+   * @param activate     回窗回调（FX 线程执行）
+   * @param exit         退出回调（FX 线程执行）
+   * @param menuStylesheets 主窗口样式表列表（托盘右键菜单透明窗口复用）
    */
-  public void setWindowActions(Runnable activate, Runnable exit) {
+  public void setWindowActions(Runnable activate, Runnable exit, List<String> menuStylesheets) {
+    desktopNotifier.setMenuStylesheets(menuStylesheets);
     desktopNotifier.setOnActivate(activate);
     desktopNotifier.setOnExit(exit);
     desktopNotifier.start();

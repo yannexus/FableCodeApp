@@ -4,7 +4,7 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
-import com.fableui.ui.components.FNoticeCenter;
+import com.fablecode.ui.notify.FNoticeCenter;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.ExecutorService;

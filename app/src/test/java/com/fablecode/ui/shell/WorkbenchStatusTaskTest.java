@@ -204,7 +204,7 @@ class WorkbenchStatusTaskTest {
     fx(() -> {
       Workbench workbench = new Workbench("no-project");
       StackPane root = mount(workbench);
-      workbench.noticeCenter().show(com.fableui.ui.components.FNotice.Level.INFO,
+      workbench.noticeCenter().show(com.fablecode.ui.notify.FNotice.Level.INFO,
           "Build", "Build finished");
       assertEquals(1, workbench.noticeCenter().history().size());
       assertEquals(1, workbench.noticeCenter().unreadCount());

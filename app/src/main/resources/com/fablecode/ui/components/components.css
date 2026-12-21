@@ -405,3 +405,88 @@
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fableui-text-placeholder;
 }
+
+/* ---------- 应用内通知（FNotice / FNoticeCenter，2026-12-21 从 fableui base.css 迁入） ---------- */
+
+/* 阴影层与卡片同形：投影挂在它身上，卡片本身不挂 effect（effect 会放大命中区域）。 */
+.f-notice-shadow {
+    -fx-background-color: -fx-fableui-title-background;
+    -fx-background-radius: 10;
+}
+
+.f-notice-card {
+    -fx-background-color: -fx-fableui-title-background;
+    -fx-background-radius: 10;
+    -fx-border-color: -fx-fableui-border;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 12;
+    -fx-spacing: 10;
+}
+
+.f-notice-mark {
+    -fx-min-width: 20;
+    -fx-min-height: 20;
+    -fx-pref-width: 20;
+    -fx-pref-height: 20;
+    -fx-alignment: center;
+    -fx-background-color: -fx-fableui-fill;
+    -fx-background-radius: 10;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.f-notice-title {
+    -fx-font-size: 12.5px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.f-notice-text {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+/* 关闭按钮：20×20，平时透明；与页签关闭同一套悬停节奏。 */
+.f-notice-close {
+    -fx-min-width: 20;
+    -fx-min-height: 20;
+    -fx-pref-width: 20;
+    -fx-pref-height: 20;
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.f-notice-close:hover {
+    -fx-background-color: -fx-fableui-border;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.f-notice-close:pressed {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+/* 成功档没有独立的浅底 token：用中性底 + 成功文字色，形状仍由 ✓ 承担。 */
+.f-notice-success .f-notice-mark {
+    -fx-background-color: -fx-fableui-fill;
+    -fx-text-fill: -fx-fableui-text-success;
+}
+
+.f-notice-warning .f-notice-mark {
+    -fx-background-color: -fx-fableui-warning-soft;
+    -fx-text-fill: -fx-fableui-text-warning;
+}
+
+.f-notice-error .f-notice-mark {
+    -fx-background-color: -fx-fableui-danger-soft;
+    -fx-text-fill: -fx-fableui-text-danger;
+}
+
+/* 通知堆叠：自上而下，间距 8；自身不参与命中，只有卡片可点。 */
+.f-notice-stack {
+    -fx-spacing: 8;
+}

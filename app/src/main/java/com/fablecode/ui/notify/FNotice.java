@@ -1,6 +1,7 @@
-package com.fableui.ui.components;
+package com.fablecode.ui.notify;
 
-import com.fableui.ui.core.FxStrings;
+import com.fablecode.i18n.I18n;
+import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.theme.FxThemeColors;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleRole;
@@ -27,8 +28,8 @@ import javafx.scene.text.Text;
  * </p>
  *
  * <p>
- * 框架不内置图标集：默认标记是文字 {@code i / ✓ / ! / ×}，需要图标时用 {@link #icon(Node)} 换。
- * 这与 {@link FSystemNote} 的约定一致，避免框架依赖应用的 Lucide 资源。
+ * 通知组件归 FableCode 应用层所有（2026-12-21 从 fableui 迁入），可以自由使用应用的 i18n 与图标资源。
+ * 默认标记是文字 {@code i / ✓ / ! / ×}，需要图标时用 {@link #icon(Node)} 换。
  * </p>
  */
 public class FNotice extends StackPane {
@@ -151,8 +152,8 @@ public class FNotice extends StackPane {
 
     close.getStyleClass().add("f-notice-close");
     close.setFocusTraversable(true);
-    close.setAccessibleText(FxStrings.get(FxStrings.Keys.CLOSE));
-    close.setTooltip(new Tooltip(FxStrings.get(FxStrings.Keys.CLOSE)));
+    close.setAccessibleText(I18n.get(I18nKeys.UI_COMMON_CLOSE));
+    close.setTooltip(new Tooltip(I18n.get(I18nKeys.UI_COMMON_CLOSE)));
     close.setOnAction(event -> onClose.run());
 
     body.getChildren().addAll(this.title, this.message);

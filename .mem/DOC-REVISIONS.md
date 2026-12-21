@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-21 — 通知组件迁入应用层、托盘右键菜单改为自定义弹层风格
+
+- **改了什么**：`fableui` 不再提供 `FNotice` / `FNoticeCenter` 及 `.f-notice-*` 样式，类与测试整体迁入 `app`（`com.fablecode.ui.notify`），样式并入 `app/.../components/components.css`，文案与图标改用应用层 `I18n` / `FIcon`；`DesktopNotifier` 移除 AWT `PopupMenu`，新增 `TrayMenu`（透明 JavaFX Stage + `FPopover` / `PopoverItem` 卡片，主窗口样式表复用、Show / Exit、Esc / 失焦收起、按指针位置夹取到显示器可视区域），`FxApp` / `Workbench.setWindowActions` 传入主窗口样式表；`docs/DESIGN.md` §8.7 与 `docs/UI_DESIGN.md` §10 / §15 同步。顺带把 `pages/file.css` 图片缩放工具条阴影的色值字面量改为 `-fx-fableui-card-shadow` token。
+- **理由**：桌面通知依赖应用文案与品牌图标，不再具备框架复用价值；AWT 原生 `PopupMenu` 只能由系统绘制，颜色 / 圆角 / 图标 / 暗色风格均无法与 FableCode 一致。
+- **权衡**：右键菜单使用独立透明窗口而非 AWT 菜单，失去系统菜单的键盘焦点细节与多屏原生位置处理，因此自行处理屏幕可视区域夹取、Esc / 上下键与失焦收起；不引入打包资源变化（仅内存中构造）。
+- **验证**：定向测试通过（FableUI `UiFrameworkBoundaryTest` 2、`CssIntegrityTest` 4、`ThemePaletteTest` 3；App `AppCssGuardTest` 5、`I18nTest` 5、`FNoticeCenterTest` 5、`TrayMenuTest` 4、`WorkbenchGitDeleteDialogTest` 1、`WorkbenchStatusTaskTest` 6、`WorkbenchWorkspacePasteTest` 6）；全量 `mvn -o test` 通过（FableUI 128 + App 1136 = 1264 run / 0 failures / 0 errors / 14 skipped）。真机托盘菜单与打包后气泡待验收。
+
 ## 2026-12-17 — M5 / M6：Rebase、分支比较、忽略规则、提交图搜索、Reflog、hunk 级操作
 
 - **改了什么**：`docs/DESIGN.md` §8.1.1 新增 8g（Rebase / 分支比较 / 提交建分支 / detached 检出 / 忽略规则）与 8h（搜索 / 路径过滤 / Reflog / hunk 级 Stage / Unstage / Discard）；`docs/UI_DESIGN.md` 同步提交行与分支行菜单、筛选条、Reflog 对话框、diff hunk 菜单。
