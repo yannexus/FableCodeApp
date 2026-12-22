@@ -97,6 +97,22 @@ class TrayMenuTest {
         });
     }
 
+    /** 指针在屏幕中部时，菜单应贴着指针位置弹出，而不是被夹取到屏幕角落。 */
+    @Test
+    void showsNearPointerInsteadOfScreenCorner() throws Exception {
+        fx(() -> {
+            menu = new TrayMenu(null, () -> {
+            }, () -> {
+            });
+            menu.showAt(600, 500);
+            javafx.geometry.Bounds card = menu.card().localToScreen(menu.card().getLayoutBounds());
+            assertTrue(Math.abs(card.getMaxX() - 612) < 1.5,
+                "卡片右缘应靠近指针 +12px，实际 " + card);
+            assertTrue(Math.abs(card.getMaxY() - 500) < 1.5,
+                "卡片底边应贴近指针 Y，实际 " + card);
+        });
+    }
+
     /** 点击「Show」先收起菜单，再触发回窗回调。 */
     @Test
     void showItemHidesAndInvokesActivate() throws Exception {
