@@ -3413,10 +3413,17 @@ public final class Workbench extends StackPane {
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
         ? logsView.build(WorkbenchLogsView.realLogs())
         : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
-    drawerPanes.put(DRAWER_CONSOLE, consoleDeck.build());
+    // Console 面板延迟到首次展开再构建：启动阶段不创建控制台节点 / 会话页签。
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
-      drawer.setContent(drawerPanes.get(id));
+      if (drawer.isCollapsed()) {
+        syncDrawerUi();
+        return;
+      }
+      Node pane = drawerPane(id);
+      if (pane != null) {
+        drawer.setContent(pane);
+      }
       syncDrawerUi();
       if (DRAWER_LOGS.equals(id) && logsView.following()) {
         logsView.scrollToEnd();
@@ -3429,8 +3436,21 @@ public final class Workbench extends StackPane {
     // 抽屉收起后 Logs 页签不再实时刷新：恢复回放的日志只进缓冲。
     drawer.collapsedProperty().addListener((obs, oldValue, value) -> syncDrawerUi());
     drawer.tabStrip().select(DRAWER_CONSOLE);
-    drawer.setContent(drawerPanes.get(DRAWER_CONSOLE));
+    drawer.setContent(null);
     drawer.setCollapsed(true);
+  }
+
+  /**
+   * 取抽屉面板；Console 首次访问时才构建并缓存，日志面板沿用初始化时构建的节点。
+   */
+  private Node drawerPane(String id) {
+    Node pane = drawerPanes.get(id);
+    if (pane != null || !DRAWER_CONSOLE.equals(id)) {
+      return pane;
+    }
+    Node built = consoleDeck.build();
+    drawerPanes.put(id, built);
+    return built;
   }
 
   /**
@@ -3611,8 +3631,15 @@ public final class Workbench extends StackPane {
    */
   void openDrawer(String id) {
     activeDrawer = id;
-    drawer.tabStrip().select(id);
-    drawer.setContent(drawerPanes.get(id));
+    Node pane = drawerPane(id);
+    if (!id.equals(drawer.tabStrip().selectedId())) {
+      drawer.tabStrip().select(id);
+    }
+    if (pane != null
+        && (drawer.body().getChildren().isEmpty()
+            || drawer.body().getChildren().get(0) != pane)) {
+      drawer.setContent(pane);
+    }
     drawer.setCollapsed(false);
     if (DRAWER_CONSOLE.equals(id)) {
       consoleDeck.refreshWorkspace();
@@ -3887,11 +3914,16 @@ public final class Workbench extends StackPane {
     drawer.setDrawerHeight(layout.drawerHeight(), maxDrawerHeight());
 
     String tab = layout.drawerTab();
-    if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
+    if (!tab.equals(activeDrawer) && (DRAWER_CONSOLE.equals(tab) || drawerPanes.containsKey(tab))) {
       drawer.tabStrip().select(tab);
-      drawer.setContent(drawerPanes.get(tab));
-      if (DRAWER_CONSOLE.equals(tab)) {
-        consoleDeck.refreshWorkspace();
+      if (!drawer.isCollapsed()) {
+        Node pane = drawerPane(tab);
+        if (pane != null) {
+          drawer.setContent(pane);
+        }
+        if (DRAWER_CONSOLE.equals(tab)) {
+          consoleDeck.refreshWorkspace();
+        }
       }
     }
     consoleDeck.refreshWorkspace();
@@ -5693,7 +5725,7 @@ public final class Workbench extends StackPane {
    */
   private void fillDrawer() {
     drawerPanes.put(DRAWER_LOGS, logsView.build(PreviewFixtures.logs()));
-    drawer.setContent(drawerPanes.get(activeDrawer));
+    drawer.setContent(drawerPane(activeDrawer));
   }
 
   /**

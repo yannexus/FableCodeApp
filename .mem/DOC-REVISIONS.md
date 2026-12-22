@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-22 — 审批键值行对齐修复、控制台抽屉懒加载与展开过渡
+
+- **改了什么**：`ApprovalView` 的 Tool / Target 键值行改用 `FFlex.row().gap(10).align(CENTER)`，Target 行直接追加值文字与复制按钮并在值区 `grow`，移除嵌套值容器；`conversation.css` 去掉 `.fx-approval-key` 的 12px 覆盖并加 `center-left`，补齐 `.fx-approval-kv .fx-approval-mono` 12px 规则，使键与值同字号且垂直居中；新增 `ApprovalViewTest` 校验键 / 值 `centerY` 对齐。`Workbench.initDrawer` 不再预建 Console 面板，改为 `drawerPane` 首次访问时构建；`TerminalConsoleView` 在场景可见后延迟 160ms 再启动 PTY（`runExternalCommand` 保持立即启动并消费待聚焦标记）；`FDrawer` 展开时播放 150ms 淡入 + 10px 上滑过渡（离屏场景不播放并在收起 / 重复展开时复位）。同步 `docs/UI_DESIGN.md` §7.1、§10。
+- **理由**：Target 行 28px 复制按钮使值文字居中而键标签顶对齐，叠加字号覆盖导致键值基线错位；打开抽屉瞬间同步构建节点、拉起 Shell 阻塞 FX 线程造成卡顿掉帧。
+- **权衡**：Console 面板首次展开会多一次建节点开销，用 160ms 延迟让展开过渡先完成，终端内容随后出现；PTY 启动仍不可避免有短暂耗时，但不再卡住抽屉展开动画；`runExternalCommand` 与 `focusInput` 分别保留立即启动与待聚焦语义。
+- **验证**：定向测试通过（`ApprovalViewTest` 1、`QuestionViewTest` 10、`TerminalConsoleViewTest` 5 等）；全量 `mvn -o test` 通过（FableUI 128 + App 1150 = 1278 run / 0 failures / 0 errors / 14 skipped）。真机审批卡片与控制台展开动画待目视验收。
+
 ## 2026-12-21 — 文件剪贴板改走 AWT CF_HDROP、文件树支持清空选中
 
 - **改了什么**：新增 `ClipboardFiles`，统一读写系统剪贴板文件列表：优先 AWT `DataFlavor.javaFileListFlavor`（Windows 即 `CF_HDROP`，支持资源管理器 Ctrl+C 复制与粘贴互通），不可用时退回 JavaFX `Clipboard`；`FFileTree` 与 `FileAttachments.readClipboard` 均改走该入口。`FFileTree` 增加树容器级快捷键（焦点在树而非行时 Ctrl+V 粘贴到工作区根，Esc 清空选中）与空白单击清空选中；行内仍按该行条目处理快捷键。同步 `docs/DESIGN.md` §8.1.1 8i 与 `docs/UI_DESIGN.md` §5.2。

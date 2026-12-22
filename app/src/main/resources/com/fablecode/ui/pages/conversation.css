@@ -317,10 +317,11 @@
 
 .fx-approval-key {
     -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 12px;
+    /* 字号与值列由 .fx-approval-kv .label 统一为 12.5px，避免不同行高导致基线不齐。 */
     -fx-min-width: 64;
     -fx-pref-width: 64;
     -fx-max-width: 64;
+    -fx-alignment: center-left;
 }
 
 .fx-approval-kv .label {
@@ -328,7 +329,7 @@
     -fx-font-size: 12.5px;
 }
 
-.fx-approval-mono {
+.fx-approval-kv .fx-approval-mono {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fableui-text-secondary;
 }
