@@ -1,5 +1,6 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.attachment.ClipboardFiles;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FFileTree;
@@ -26,6 +27,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -78,7 +81,7 @@ class WorkbenchWorkspacePasteTest {
     @BeforeEach
     @AfterEach
     void resetSystemClipboard() throws Exception {
-        fx(() -> Clipboard.getSystemClipboard().setContent(new ClipboardContent()));
+        fx(ClipboardFiles::clear);
     }
 
     /** 关闭工作台并清理临时目录与残留对话框。 */
@@ -90,8 +93,11 @@ class WorkbenchWorkspacePasteTest {
         }
         fx(() -> {
             String renameTitle = I18n.get(I18nKeys.UI_FILE_RENAME_TITLE);
+            String deletePrefix = "Delete \u201c";
             for (Window window : List.copyOf(Window.getWindows())) {
-                if (window instanceof Stage stage && renameTitle.equals(stage.getTitle())) {
+                if (window instanceof Stage stage
+                    && (renameTitle.equals(stage.getTitle())
+                        || (stage.getTitle() != null && stage.getTitle().startsWith(deletePrefix)))) {
                     stage.close();
                 }
             }
@@ -104,7 +110,7 @@ class WorkbenchWorkspacePasteTest {
         System.clearProperty("jpackage.app-version");
     }
 
-    /** 复制文件粘贴到文件夹：落盘副本、保留源文件、展开目标目录并给成功通知。 */
+    /** 复制文件粘贴到文件夹：落盘副本、保留源文件、展开目标目录且不弹通知。 */
     @Test
     void copyFileThenPasteIntoFolder() throws Exception {
         workspace = Files.createTempDirectory("fablecode-paste-copy-ws");
@@ -115,6 +121,7 @@ class WorkbenchWorkspacePasteTest {
         FFileTree tree = treeOf(workbench);
         waitFor("tree should list workspace root", () ->
             row(tree, "notes.txt") != null && row(tree, "dst") != null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
 
         fireMenu(tree, workbench, "notes.txt", "Copy");
         assertEquals(List.of("notes.txt"), callFx(tree::clipboardPaths));
@@ -128,10 +135,8 @@ class WorkbenchWorkspacePasteTest {
             "复制后源文件应保留");
         waitFor("target folder should expand and show the pasted copy", () ->
             tree.expandedPaths().contains("dst") && tree.visibleRowCount() == 3);
-        waitFor("success notice should appear", () -> {
-            return lastNotice(workbench) != null
-                && "Pasted notes.txt".equals(lastNotice(workbench).message());
-        });
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "复制 / 粘贴成功不应弹通知");
         assertFalse(callFx(tree::clipboardPaths).isEmpty(), "复制粘贴后剪贴板应保留");
     }
 
@@ -147,6 +152,7 @@ class WorkbenchWorkspacePasteTest {
         FFileTree tree = treeOf(workbench);
         waitFor("tree should list workspace root", () ->
             row(tree, "src") != null && row(tree, "dst") != null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
 
         fireMenu(tree, workbench, "src", "Cut");
         assertTrue(callFx(tree::clipboardCut), "Cut 应标记为剪切");
@@ -166,6 +172,8 @@ class WorkbenchWorkspacePasteTest {
             Node moved = row(tree, "src");
             return moved != null && !moved.getPseudoClassStates().contains(cut);
         });
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "剪切 / 粘贴成功不应弹通知");
     }
 
     /** 把文件夹粘贴进它自己：报错通知、不产生副本、剪贴板保留。 */
@@ -190,7 +198,7 @@ class WorkbenchWorkspacePasteTest {
         assertEquals(List.of("src"), callFx(tree::clipboardPaths), "失败时剪贴板应保留");
     }
 
-    /** 重命名文件与文件夹：对话框预填名称并校验，确认后落盘、刷新文件树并给成功通知。 */
+    /** 重命名文件与文件夹：对话框预填名称并校验，确认后落盘、刷新文件树且不弹通知。 */
     @Test
     void renameFileAndFolderEndToEnd() throws Exception {
         workspace = Files.createTempDirectory("fablecode-rename-ws");
@@ -202,6 +210,7 @@ class WorkbenchWorkspacePasteTest {
         FFileTree tree = treeOf(workbench);
         waitFor("tree should list workspace root", () ->
             row(tree, "notes.txt") != null && row(tree, "src") != null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
 
         fireMenu(tree, workbench, "notes.txt", "Rename…");
         submitRename("", false);
@@ -210,10 +219,6 @@ class WorkbenchWorkspacePasteTest {
             Files.exists(workspace.resolve("readme.md"))
                 && !Files.exists(workspace.resolve("notes.txt")));
         assertEquals("hello", Files.readString(workspace.resolve("readme.md")));
-        waitFor("success notice should appear", () -> {
-            FNoticeCenter.NoticeRecord notice = lastNotice(workbench);
-            return notice != null && "Renamed to readme.md".equals(notice.message());
-        });
         waitFor("tree should show the renamed file", () -> row(tree, "readme.md") != null);
 
         fireMenu(tree, workbench, "src", "Rename…");
@@ -222,6 +227,8 @@ class WorkbenchWorkspacePasteTest {
             Files.exists(workspace.resolve("lib/A.java")) && !Files.exists(workspace.resolve("src")));
         assertEquals("class A {}", Files.readString(workspace.resolve("lib/A.java")));
         waitFor("tree should show the renamed folder", () -> row(tree, "lib") != null);
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "重命名成功不应弹通知");
     }
 
     /** 命名冲突：重命名成已存在的名称时报错通知，磁盘保持原样。 */
@@ -259,6 +266,7 @@ class WorkbenchWorkspacePasteTest {
         Workbench workbench = openWorkspace(workspace);
         FFileTree tree = treeOf(workbench);
         waitFor("tree should list workspace root", () -> row(tree, "dst") != null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
 
         ClipboardContent content = new ClipboardContent();
         content.putFiles(List.of(external.toFile()));
@@ -270,13 +278,78 @@ class WorkbenchWorkspacePasteTest {
         });
         assertEquals("from explorer", Files.readString(workspace.resolve("dst/ext.txt")));
         assertTrue(Files.exists(external), "外部源文件应保留");
-        waitFor("success notice should appear", () -> {
-            FNoticeCenter.NoticeRecord notice = lastNotice(workbench);
-            return notice != null && "Pasted ext.txt".equals(notice.message());
-        });
+        waitFor("tree should expand dst and show pasted file", () -> row(tree, "ext.txt") != null);
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "系统剪贴板粘贴成功不应弹通知");
     }
 
-    /**
+    /** 资源管理器 Ctrl+C 复制的文件（AWT CF_HDROP）：文件树无选中、焦点在树容器时 Ctrl+V 也能粘贴到工作区根。 */
+    @Test
+    void ctrlVPastesExplorerClipboardFileIntoWorkspaceRoot() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-ctrlv-ws");
+        appHome = Files.createTempDirectory("fablecode-ctrlv-home");
+        outside = Files.createTempDirectory("fablecode-ctrlv-out");
+        Path external = outside.resolve("desktop-copy.txt");
+        Files.writeString(external, "from desktop");
+        Workbench workbench = openWorkspace(workspace);
+        FFileTree tree = treeOf(workbench);
+        waitFor("tree should list workspace root", () -> row(tree, "desktop-copy.txt") == null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
+
+        fx(() -> {
+            assertTrue(ClipboardFiles.write(List.of(external)), "模拟资源管理器写入文件剪贴板");
+            tree.clearSelection();
+            Event.fireEvent(tree,
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.V, false, true, false, false));
+        });
+
+        waitFor("desktop file should be pasted into workspace root", () ->
+            Files.exists(workspace.resolve("desktop-copy.txt")));
+        assertEquals("from desktop", Files.readString(workspace.resolve("desktop-copy.txt")));
+        assertTrue(Files.exists(external), "外部源文件应保留");
+        waitFor("tree should list pasted file", () -> row(tree, "desktop-copy.txt") != null);
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "Ctrl+V 粘贴成功不应弹通知");
+    }
+
+/** 文件 / 文件夹删除：右键 Delete… 弹确认框；取消不动磁盘，确认后永久删除并刷新文件树且不弹通知。 */
+    @Test
+    void deleteFileAndFolderEndToEnd() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-delete-ws");
+        appHome = Files.createTempDirectory("fablecode-delete-home");
+        Files.writeString(workspace.resolve("notes.txt"), "hello");
+        Files.writeString(workspace.resolve("keep.txt"), "keep");
+        Files.createDirectories(workspace.resolve("src"));
+        Files.writeString(workspace.resolve("src/A.java"), "class A {}");
+        Workbench workbench = openWorkspace(workspace);
+        FFileTree tree = treeOf(workbench);
+        waitFor("tree should list workspace root", () ->
+            row(tree, "notes.txt") != null && row(tree, "src") != null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
+
+        // 取消确认框：文件保持原样。
+        fireMenu(tree, workbench, "notes.txt", "Delete…");
+        pressDeleteDialog("notes.txt", false);
+        assertTrue(Files.exists(workspace.resolve("notes.txt")), "取消删除不应改动磁盘");
+
+        // 确认删除文件。
+        fireMenu(tree, workbench, "notes.txt", "Delete…");
+        pressDeleteDialog("notes.txt", true);
+        waitFor("deleted file should be gone", () -> !Files.exists(workspace.resolve("notes.txt")));
+        waitFor("deleted file row should disappear", () -> row(tree, "notes.txt") == null);
+        assertTrue(Files.exists(workspace.resolve("keep.txt")), "同级其它文件应保留");
+
+        // 确认删除文件夹（递归删除内容）。
+        fireMenu(tree, workbench, "src", "Delete…");
+        pressDeleteDialog("src", true);
+        waitFor("deleted folder should be gone", () ->
+            !Files.exists(workspace.resolve("src/A.java")) && !Files.exists(workspace.resolve("src")));
+        waitFor("deleted folder row should disappear", () -> row(tree, "src") == null);
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "删除成功不应弹通知");
+    }
+
+/**
      * 在当前打开的「Rename」对话框里填名称并（可选）确认提交。
      *
      * @param name   输入的新名称
@@ -315,7 +388,37 @@ class WorkbenchWorkspacePasteTest {
         });
     }
 
-    /** 打开工作区并完成场景挂载。 */
+    /** 在打开的删除确认框里点击「Delete」或「Cancel」。 */
+    private void pressDeleteDialog(String name, boolean confirm) throws Exception {
+        fx(() -> {
+            Stage dialog = null;
+            String title = I18n.get(I18nKeys.UI_FILE_DELETE_TITLE, name);
+            for (Window window : List.copyOf(Window.getWindows())) {
+                if (window instanceof Stage stage && title.equals(stage.getTitle())) {
+                    dialog = stage;
+                    break;
+                }
+            }
+            assertNotNull(dialog, "delete dialog should be shown: " + title);
+            dialog.getScene().getRoot().applyCss();
+            String action = I18n.get(confirm ? I18nKeys.UI_FILE_DELETE_ACTION : I18nKeys.UI_COMMON_CANCEL);
+            Button button = null;
+            for (Node node : dialog.getScene().getRoot().lookupAll(".f-button")) {
+                if (node instanceof Button candidate && action.equals(candidate.getText())) {
+                    button = candidate;
+                    break;
+                }
+            }
+            assertNotNull(button, "dialog button should exist: " + action);
+            if (confirm) {
+                assertTrue(button.getStyleClass().contains("f-button-danger"),
+                    "删除确认按钮应为危险样式");
+            }
+            button.fire();
+        });
+    }
+
+/** 打开工作区并完成场景挂载。 */
     private Workbench openWorkspace(Path root) throws Exception {
         System.setProperty(com.fablecode.runtime.AppPaths.PROJECT_PROPERTY,
             root.toAbsolutePath().toString());

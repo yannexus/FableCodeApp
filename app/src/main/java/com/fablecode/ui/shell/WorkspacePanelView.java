@@ -67,6 +67,10 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onRename = path -> {
   };
 
+  /** 删除回调（右键 Delete… / Delete 键）。 */
+  private Consumer<String> onDelete = path -> {
+  };
+
   /** 行图标位图缓存：文件树 6 种文件 glyph（含通用 file）+ 1 种目录，同一主题下按类共享位图。 */
   private final Map<String, Image> iconImages = new HashMap<>();
 
@@ -92,6 +96,7 @@ public final class WorkspacePanelView extends VBox {
     tree.setOnRunScriptInternal(path -> onRunScriptInternal.accept(path));
     tree.setOnPaste(request -> onPaste.accept(request));
     tree.setOnRename(path -> onRename.accept(path));
+    tree.setOnDelete(path -> onDelete.accept(path));
   }
 
   /**
@@ -542,6 +547,16 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setOnRename(Consumer<String> callback) {
     onRename = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册删除回调：文件树右键 Delete… 或 Delete 键时触发。
+   *
+   * @param callback 回调（树内相对路径）；null 表示不处理
+   */
+  public void setOnDelete(Consumer<String> callback) {
+    onDelete = callback == null ? path -> {
     } : callback;
   }
 

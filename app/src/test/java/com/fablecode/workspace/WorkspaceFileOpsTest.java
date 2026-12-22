@@ -330,6 +330,65 @@ class WorkspaceFileOpsTest {
         assertEquals("a", Files.readString(root.resolve("b.txt")));
     }
 
+    /** 删除文件：移除源文件，同级其它文件不受影响，返回被删条目的相对路径。 */
+    @Test
+    void deletesFile() throws IOException {
+        file("a.txt", "a");
+        file("keep.txt", "keep");
+
+        WorkspaceFileOps.Result result = WorkspaceFileOps.delete(root, "a.txt");
+
+        assertTrue(result.ok());
+        assertEquals(WorkspaceFileOps.Error.NONE, result.error());
+        assertEquals(List.of("a.txt"), result.paths());
+        assertFalse(Files.exists(root.resolve("a.txt")));
+        assertEquals("keep", Files.readString(root.resolve("keep.txt")), "同级其它文件应保留");
+    }
+
+    /** 删除文件夹：递归删除子目录与文件，文件夹本身消失。 */
+    @Test
+    void deletesFolderRecursively() throws IOException {
+        file("src/A.java", "class A {}");
+        file("src/lib/Util.java", "class Util {}");
+        file("other.txt", "other");
+
+        WorkspaceFileOps.Result result = WorkspaceFileOps.delete(root, "src");
+
+        assertTrue(result.ok());
+        assertEquals(List.of("src"), result.paths());
+        assertFalse(Files.exists(root.resolve("src")), "整个文件夹应被删除");
+        assertEquals("other", Files.readString(root.resolve("other.txt")), "外部文件应保留");
+    }
+
+    /** 删除拒绝工作区根、越界路径与不存在的条目，磁盘保持不变。 */
+    @Test
+    void deleteRejectsInvalidSources() throws IOException {
+        file("a.txt", "a");
+
+        assertEquals(WorkspaceFileOps.Error.INVALID_SOURCE,
+            WorkspaceFileOps.delete(root, "").error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_SOURCE,
+            WorkspaceFileOps.delete(root, ".").error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_SOURCE,
+            WorkspaceFileOps.delete(root, "../outside.txt").error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_SOURCE,
+            WorkspaceFileOps.delete(root, "missing.txt").error());
+        assertTrue(Files.exists(root.resolve("a.txt")), "被拒绝的删除不应改动磁盘");
+    }
+
+    /** WorkspaceService 委托门面：删除可经由服务调用完成并清空目录缓存。 */
+    @Test
+    void workspaceServiceDelegatesDelete() throws IOException {
+        file("a.txt", "a");
+        WorkspaceService service = new WorkspaceService();
+
+        WorkspaceFileOps.Result deleted = service.deletePath(root, "a.txt");
+
+        assertTrue(deleted.ok());
+        assertEquals(List.of("a.txt"), deleted.paths());
+        assertFalse(Files.exists(root.resolve("a.txt")));
+    }
+
     /** 在临时工作区里写一个文件（自动建父目录）。 */
     private Path file(String relative, String content) throws IOException {
         Path path = root.resolve(relative);

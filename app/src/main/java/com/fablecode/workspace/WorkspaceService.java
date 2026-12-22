@@ -1395,6 +1395,21 @@ public final class WorkspaceService {
     }
 
     /**
+     * 永久删除工作区内的文件 / 文件夹（文件树右键 Delete）。
+     *
+     * @param root   项目根目录
+     * @param source 源相对路径（不能是工作区根）
+     * @return 结果（成功时 paths 为被删除条目的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result deletePath(Path root, String source) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.delete(root, source);
+        if (result.ok()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
      * 解析工作区内的常规文件；路径越界、不存在或不是常规文件时返回 null。
      *
      * @param root         项目根目录

@@ -456,6 +456,18 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_PASTE = "ui.file.context_paste";
     /** 文件树右键：重命名（文件 / 文件夹）。 */
     public static final String UI_FILE_CONTEXT_RENAME = "ui.file.context_rename";
+    /** 文件树右键：删除（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_DELETE = "ui.file.context_delete";
+    /** 删除确认框：标题（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_TITLE = "ui.file.delete.title";
+    /** 删除确认框：删除文件时的说明（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_FILE_BODY = "ui.file.delete.file_body";
+    /** 删除确认框：删除文件夹时的说明（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_FOLDER_BODY = "ui.file.delete.folder_body";
+    /** 删除确认框：确认按钮。 */
+    public static final String UI_FILE_DELETE_ACTION = "ui.file.delete.action";
+    /** 删除失败：磁盘操作失败。 */
+    public static final String UI_FILE_DELETE_FAILED = "ui.file.delete.failed";
     /** 重命名对话框：标题。 */
     public static final String UI_FILE_RENAME_TITLE = "ui.file.rename.title";
     /** 重命名对话框：副标题（参数是当前名称）。 */
@@ -466,14 +478,10 @@ public final class I18nKeys {
     public static final String UI_FILE_RENAME_ACTION = "ui.file.rename.action";
     /** 重命名对话框：名称没变时的提示。 */
     public static final String UI_FILE_RENAME_SAME = "ui.file.rename.same";
-    /** 重命名完成（参数是新名称）。 */
-    public static final String UI_FILE_RENAMED = "ui.file.renamed";
-    /** 粘贴 / 重命名失败：名称不合法。 */
+    /** 粘贴 / 重命名 / 重命名失败：名称不合法。 */
     public static final String UI_FILE_OP_INVALID_NAME = "ui.file.op_invalid_name";
     /** 重命名失败：已有同名条目。 */
     public static final String UI_FILE_OP_NAME_TAKEN = "ui.file.op_name_taken";
-    /** 粘贴完成（参数是落盘后的名称）。 */
-    public static final String UI_FILE_PASTED = "ui.file.pasted";
     /** 粘贴失败：源已不存在或越出工作区。 */
     public static final String UI_FILE_OP_INVALID_SOURCE = "ui.file.op_invalid_source";
     /** 粘贴失败：目标目录不可用。 */

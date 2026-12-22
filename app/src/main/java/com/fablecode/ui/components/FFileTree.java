@@ -1,11 +1,11 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.attachment.ClipboardFiles;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.core.FxStrings;
-import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,9 +25,12 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Label;
-import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -459,6 +462,9 @@ public class FFileTree extends VBox {
   /** 重命名回调：右键 Rename / F2 触发，由工作台弹对话框并执行重命名。 */
   private java.util.function.Consumer<String> onRename = path -> {};
 
+  /** 删除回调：右键 Delete / Delete 键触发，由工作台弹确认框并执行永久删除。 */
+  private java.util.function.Consumer<String> onDelete = path -> {};
+
   /** 文件行右键菜单；按行重建内容，同一时间只开一个。 */
   private final FPopover contextMenu = new FPopover().group("file-tree-menu");
 
@@ -553,6 +559,15 @@ public class FFileTree extends VBox {
    */
   public void setOnRename(java.util.function.Consumer<String> handler) {
     onRename = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册删除回调：右键菜单 Delete… 或聚焦行按 Delete 键触发，由调用方弹确认框并执行删除。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnDelete(java.util.function.Consumer<String> handler) {
+    onDelete = handler == null ? path -> {} : handler;
   }
 
   /**
@@ -657,6 +672,8 @@ public class FFileTree extends VBox {
     setSpacing(0);
     setMinHeight(80);
     setPrefHeight(220);
+    // 空白处可持焦点：选中清空后 Ctrl+V 仍能把外部文件粘贴到工作区根。
+    setFocusTraversable(true);
     rows.getStyleClass().add("f-tree-rows");
     rows.setFillWidth(true);
     // fitToWidth(true) + 行内容自然撑出的 minWidth：内容比视口窄时 ScrollPane 把行撑满视口
@@ -678,6 +695,79 @@ public class FFileTree extends VBox {
       contextMenu.showAt(this, event.getScreenX(), event.getScreenY());
       event.consume();
     });
+    // 文件树级快捷键：焦点在树上（不在某一行）时也能 Ctrl+V 粘贴，Esc 清空当前选中。
+    addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+      if (event.isShortcutDown() && !event.isShiftDown() && !event.isAltDown()) {
+        if (isRowTarget(event.getTarget())) {
+          return; // 行内快捷键由行自己的处理器按该行条目执行
+        }
+        switch (event.getCode()) {
+          case C -> {
+            if (selected != null) {
+              copyItem(selected);
+              event.consume();
+            }
+          }
+          case X -> {
+            if (selected != null) {
+              cutItem(selected);
+              event.consume();
+            }
+          }
+          case V -> {
+            pasteIntoSelectedOrRoot();
+            event.consume();
+          }
+          default -> {
+          }
+        }
+        return;
+      }
+      if (event.getCode() == KeyCode.ESCAPE && selected != null) {
+        clearSelection();
+        event.consume();
+      }
+    });
+    // 单击行以外空白区域清空选中；滚动条上的点击不算空白。
+    addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
+      if (event.getButton() != MouseButton.PRIMARY || event.getClickCount() != 1) {
+        return;
+      }
+      if (isRowOrScrollbarTarget(event.getTarget())) {
+        return;
+      }
+      if (selected != null) {
+        clearSelection();
+      }
+      requestFocus();
+    });
+  }
+
+  /** 点击 / 按键目标是否位于文件行内。 */
+  private static boolean isRowTarget(Object target) {
+    if (!(target instanceof Node node)) {
+      return false;
+    }
+    for (Node current = node; current != null; current = current.getParent()) {
+      if (current.getStyleClass().contains("f-tree-row")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 点击目标是否位于文件行或滚动条内（点击行保持选中，点击空白才清空）。 */
+  private static boolean isRowOrScrollbarTarget(Object target) {
+    if (!(target instanceof Node node)) {
+      return false;
+    }
+    for (Node current = node; current != null; current = current.getParent()) {
+      if (current.getStyleClass().contains("f-tree-row")
+          || current.getStyleClass().contains("scroll-bar")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1311,6 +1401,16 @@ public class FFileTree extends VBox {
     return selectedPath.get();
   }
 
+  /** 清空选中状态（点击空白或按 Esc 时调用），不改变展开状态。 */
+  public void clearSelection() {
+    deferredSelection = "";
+    if (selected == null && selectedPath.get().isEmpty()) {
+      return;
+    }
+    selectItem(null);
+    fireStateChanged();
+  }
+
   /**
    * 根节点（只读）。
    *
@@ -1479,7 +1579,7 @@ public class FFileTree extends VBox {
     updateRow(view);
 
     row.setOnMouseClicked(event -> {
-      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY
+      if (event.getButton() != MouseButton.PRIMARY
           || event.getClickCount() != 1) {
         return;
       }
@@ -1528,9 +1628,14 @@ public class FFileTree extends VBox {
       }
     });
     row.setOnKeyPressed(event -> {
-      if (event.getCode() == javafx.scene.input.KeyCode.F2
-          && !event.isShortcutDown() && !event.isAltDown()) {
+      if (event.getCode() == KeyCode.F2 && !event.isShortcutDown() && !event.isAltDown()) {
         onRename.accept(item.path());
+        event.consume();
+        return;
+      }
+      if (event.getCode() == KeyCode.DELETE
+          && !event.isShortcutDown() && !event.isAltDown() && !event.isShiftDown()) {
+        onDelete.accept(item.path());
         event.consume();
         return;
       }
@@ -1547,13 +1652,13 @@ public class FFileTree extends VBox {
   }
 
   /**
-   * 剪贴板快捷键：Ctrl+C 复制、Ctrl+X 剪切、Ctrl+V 粘贴（与右键菜单走同一套方法）。
+   * 行内剪贴板快捷键：Ctrl+C 复制、Ctrl+X 剪切、Ctrl+V 粘贴（与右键菜单走同一套方法）。
    *
    * @param item 当前焦点行
    * @param code 按键
    * @return true 表示已处理
    */
-  private boolean handleClipboardKey(Item item, javafx.scene.input.KeyCode code) {
+  private boolean handleClipboardKey(Item item, KeyCode code) {
     switch (code) {
       case C -> copyItem(item);
       case X -> cutItem(item);
@@ -1563,6 +1668,18 @@ public class FFileTree extends VBox {
       }
     }
     return true;
+  }
+
+  /**
+   * Ctrl+V：有选中项时粘贴到其目录（文件进父目录），无选中项时粘贴到工作区根。
+   */
+  private void pasteIntoSelectedOrRoot() {
+    Item target = selected;
+    if (target == null) {
+      pasteTo("");
+    } else {
+      pasteInto(target);
+    }
   }
 
   /** 复制条目：写入文件树剪贴板并同步到系统剪贴板（可粘贴到资源管理器）。 */
@@ -1588,7 +1705,7 @@ public class FFileTree extends VBox {
     }
     Path absolute = absolutePath(item);
     List<Path> files = absolute == null ? List.of() : List.of(absolute);
-    boolean synced = !files.isEmpty() && writeSystemClipboard(files);
+    boolean synced = !files.isEmpty() && ClipboardFiles.write(files);
     clipboard = new FileClipboard(List.of(normalized), files, cut, synced);
     refresh();
   }
@@ -1655,54 +1772,12 @@ public class FFileTree extends VBox {
    * 读取系统剪贴板里的文件（绝对路径）；没有文件或剪贴板不可用时返回空列表。
    */
   private static List<Path> systemClipboardFiles() {
-    try {
-      Clipboard system = Clipboard.getSystemClipboard();
-      if (system == null || !system.hasFiles()) {
-        return List.of();
-      }
-      List<File> files = system.getFiles();
-      if (files == null || files.isEmpty()) {
-        return List.of();
-      }
-      List<Path> paths = new ArrayList<>(files.size());
-      for (File file : files) {
-        if (file != null) {
-          paths.add(file.toPath().toAbsolutePath().normalize());
-        }
-      }
-      return paths;
-    } catch (RuntimeException unavailable) {
-      return List.of();
-    }
-  }
-
-  /**
-   * 把文件列表写入系统剪贴板（与资源管理器共用的文件剪贴板）。
-   *
-   * @param files 磁盘绝对路径
-   * @return true 表示写入成功
-   */
-  private static boolean writeSystemClipboard(List<Path> files) {
-    try {
-      ClipboardContent content = new ClipboardContent();
-      List<File> asFiles = new ArrayList<>(files.size());
-      for (Path path : files) {
-        asFiles.add(path.toFile());
-      }
-      content.putFiles(asFiles);
-      return Clipboard.getSystemClipboard().setContent(content);
-    } catch (RuntimeException unavailable) {
-      return false;
-    }
+    return ClipboardFiles.read();
   }
 
   /** 清空系统剪贴板（仅在内部剪切 / 复制已同步且粘贴完成后调用）。 */
   private static void clearSystemClipboard() {
-    try {
-      Clipboard.getSystemClipboard().setContent(new ClipboardContent());
-    } catch (RuntimeException unavailable) {
-      // 剪贴板不可用时忽略：内部状态已经清空。
-    }
+    ClipboardFiles.clear();
   }
 
   /** 路径的父目录（顶层条目返回空串，表示工作区根）。 */
@@ -1738,6 +1813,8 @@ public class FFileTree extends VBox {
     }
     contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RENAME), null,
         () -> onRename.accept(item.path())).shortcut("F2");
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_DELETE), null,
+        () -> onDelete.accept(item.path())).shortcut("Delete");
     contextMenu.addSeparator();
     // 脚本文件区分内部运行（抽屉 Console）与外部运行（独立窗口）；目录与普通文件不显示。
     if (!item.directory && scriptChecker.test(item.name())) {

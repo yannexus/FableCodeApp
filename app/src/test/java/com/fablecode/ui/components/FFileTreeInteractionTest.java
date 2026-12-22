@@ -1,6 +1,5 @@
 package com.fablecode.ui.components;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import com.fablecode.attachment.ClipboardFiles;
 import com.fableui.ui.components.PopoverItem;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
@@ -45,7 +45,7 @@ class FFileTreeInteractionTest {
     @BeforeEach
     @AfterEach
     void resetSystemClipboard() throws Exception {
-        fx(() -> Clipboard.getSystemClipboard().setContent(new ClipboardContent()));
+        fx(ClipboardFiles::clear);
     }
 
     /** 初始化工具包，不显示窗口。 */
@@ -303,6 +303,34 @@ class FFileTreeInteractionTest {
         });
     }
 
+    /** 右键 Delete… 与 Delete 键都触发删除回调，并交出条目路径（文件与文件夹一致）。 */
+    @Test
+    void deleteMenuAndKeyInvokeCallback() throws Exception {
+        fx(() -> {
+            FFileTree tree = tree();
+            tree.expanded("src", true);
+            List<String> deletes = new ArrayList<>();
+            tree.setOnDelete(deletes::add);
+
+            Event.fireEvent(row(tree, "README.md"), contextMenu());
+            Node root = tree.getScene().getRoot();
+            root.applyCss();
+            PopoverItem delete = item(root, "Delete…");
+            assertEquals("Delete", ((Label) delete.lookup(".f-popover-item-shortcut")).getText());
+            delete.fire();
+            assertEquals(List.of("README.md"), deletes, "右键 Delete… 应把条目路径交给回调");
+
+            Event.fireEvent(row(tree, "src"),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DELETE, false, false, false, false));
+            assertEquals(List.of("README.md", "src"), deletes, "Delete 键应触发文件夹删除回调");
+
+            Event.fireEvent(row(tree, "A.java"),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DELETE, false, false, false, false));
+            assertEquals(List.of("README.md", "src", "src/A.java"), deletes,
+                "Delete 键应触发文件删除回调");
+        });
+    }
+
     /** 复制会把磁盘绝对路径写入系统剪贴板；应用内粘贴仍使用相对路径与剪切标记。 */
     @Test
     void copyPublishesToSystemClipboardAndPasteKeepsRelativeSources() throws Exception {
@@ -318,10 +346,9 @@ class FFileTreeInteractionTest {
             root.applyCss();
             item(root, "Copy").fire();
 
-            List<File> files = Clipboard.getSystemClipboard().getFiles();
-            assertEquals(1, files.size(), "复制应把文件写入系统剪贴板");
-            assertEquals(readme, files.get(0).toPath().toAbsolutePath().normalize());
-            assertFalse(Clipboard.getSystemClipboard().getFiles().isEmpty(), "系统剪贴板应含文件");
+            List<Path> files = ClipboardFiles.read();
+            assertEquals(List.of(readme), files, "复制应把文件写入系统剪贴板");
+            assertFalse(ClipboardFiles.read().isEmpty(), "系统剪贴板应含文件");
 
             Event.fireEvent(row(tree, "src"), contextMenu());
             root.applyCss();
@@ -348,7 +375,7 @@ class FFileTreeInteractionTest {
 
             Event.fireEvent(row(tree, "A.java"), shortcut(KeyCode.X));
             assertTrue(row(tree, "A.java").getPseudoClassStates().contains(cut), "剪切行应置 :cut");
-            assertEquals(1, Clipboard.getSystemClipboard().getFiles().size(), "剪切也应写入系统剪贴板");
+            assertEquals(1, ClipboardFiles.read().size(), "剪切也应写入系统剪贴板");
 
             // 外部程序（如资源管理器）覆盖了系统剪贴板：应用内剪切状态随之作废。
             Path outside = externalFile("outside.txt");
@@ -378,16 +405,58 @@ class FFileTreeInteractionTest {
             FFileTree tree = tree();
             tree.setPathResolver(path -> tempDir.resolve(path).normalize());
             Event.fireEvent(row(tree, "README.md"), shortcut(KeyCode.C));
-            assertFalse(Clipboard.getSystemClipboard().getFiles().isEmpty(), "复制后系统剪贴板应有文件");
+            assertFalse(ClipboardFiles.read().isEmpty(), "复制后系统剪贴板应有文件");
 
             tree.clearClipboard();
 
             assertTrue(tree.clipboardPaths().isEmpty());
-            assertTrue(Clipboard.getSystemClipboard().getFiles().isEmpty(), "同步过的系统剪贴板应一并清空");
+            assertTrue(ClipboardFiles.read().isEmpty(), "同步过的系统剪贴板应一并清空");
         });
     }
 
-    /** 在临时目录里写一个外部文件（自动建父目录），返回规范化绝对路径。 */
+    /** 资源管理器快捷键复制的文件（原生 CF_HDROP）：焦点在树上时 Ctrl+V 也能按绝对路径粘贴到工作区根。 */
+    @Test
+    void ctrlVPastesExternalClipboardFilesWhenTreeFocused() throws Exception {
+        fx(() -> {
+            Path external = externalFile("from-desktop.txt");
+            FFileTree tree = tree();
+            List<FFileTree.PasteRequest> pastes = new ArrayList<>();
+            tree.setOnPaste(pastes::add);
+            assertTrue(ClipboardFiles.write(List.of(external)), "应能把文件写入系统剪贴板");
+
+            // 模拟从桌面切回应用后焦点落在树容器而不是某一行。
+            Event.fireEvent(tree, shortcut(KeyCode.V));
+
+            assertEquals(1, pastes.size(), "Ctrl+V 应触发粘贴");
+            assertEquals(List.of(external.toString()), pastes.get(0).sources(), "外部文件按绝对路径粘贴");
+            assertEquals("", pastes.get(0).targetDir(), "无选中行时粘贴到工作区根");
+            assertFalse(pastes.get(0).cut(), "外部来源按复制处理");
+        });
+    }
+
+    /** 单击空白与 Esc 都能清空文件树选中态，且选中伪类同步消失。 */
+    @Test
+    void blankClickAndEscapeClearSelection() throws Exception {
+        fx(() -> {
+            FFileTree tree = tree();
+            PseudoClass selected = PseudoClass.getPseudoClass("selected");
+            tree.select("README.md");
+            assertEquals("README.md", tree.selectedPath());
+            assertTrue(row(tree, "README.md").getPseudoClassStates().contains(selected), "选中行应有 :selected");
+
+            Event.fireEvent(tree, click(1));
+            assertEquals("", tree.selectedPath(), "单击空白应清空选中");
+            assertFalse(row(tree, "README.md").getPseudoClassStates().contains(selected),
+                "清空后选中伪类应消失");
+
+            tree.select("README.md");
+            Event.fireEvent(row(tree, "README.md"),
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+            assertEquals("", tree.selectedPath(), "Esc 应清空选中");
+        });
+    }
+
+/** 在临时目录里写一个外部文件（自动建父目录），返回规范化绝对路径。 */
     private Path externalFile(String name) {
         try {
             Path path = tempDir.resolve(name);

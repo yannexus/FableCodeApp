@@ -4,6 +4,20 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-21 — 文件剪贴板改走 AWT CF_HDROP、文件树支持清空选中
+
+- **改了什么**：新增 `ClipboardFiles`，统一读写系统剪贴板文件列表：优先 AWT `DataFlavor.javaFileListFlavor`（Windows 即 `CF_HDROP`，支持资源管理器 Ctrl+C 复制与粘贴互通），不可用时退回 JavaFX `Clipboard`；`FFileTree` 与 `FileAttachments.readClipboard` 均改走该入口。`FFileTree` 增加树容器级快捷键（焦点在树而非行时 Ctrl+V 粘贴到工作区根，Esc 清空选中）与空白单击清空选中；行内仍按该行条目处理快捷键。同步 `docs/DESIGN.md` §8.1.1 8i 与 `docs/UI_DESIGN.md` §5.2。
+- **理由**：Windows 资源管理器快捷键复制只提供原生 `CF_HDROP`，JavaFX `Clipboard.hasFiles()/getFiles()` 在部分环境下读不到；选中态原先前只能靠选中另一行或重载替换，无法取消。
+- **权衡**：AWT 剪贴板在繁忙时可能抛 `IllegalStateException`，做最多 3 次短暂重试后退化为空；写入统一走 AWT 后不再依赖 JavaFX 的私有文件列表格式。
+- **验证**：定向测试通过（`ClipboardFilesTest` 4、`FileAttachmentsTest` 2、`FFileTreeInteractionTest` 16、`WorkbenchWorkspacePasteTest` 8、`I18nTest` 5）。
+
+## 2026-12-21 — 文件树支持删除文件 / 文件夹；文件操作成功不再弹通知
+
+- **改了什么**：`WorkspaceFileOps.delete` / `WorkspaceService.deletePath` 新增递归删除（校验工作区边界、非根、不跟随符号链接、不进回收站）；`FFileTree` 增加右键 `Delete…`（快捷键 `Delete`）与 `Delete` 键回调，`WorkspacePanelView` 转发，`Workbench` 用 `FxDialog` 危险确认框确认后后台删除，成功后关闭被删路径及其子路径的 `file:` 页签、清理指向该路径的剪贴板并静默刷新文件树，失败弹 error 通知。顺带移除复制 / 剪切 / 粘贴 / 重命名成功时的 info 通知及对应 i18n 键。同步 `docs/DESIGN.md` §8.1.1 8i、`docs/UI_DESIGN.md` §5.2。
+- **理由**：文件树需要完整的文件管理能力；文件操作成功频繁弹通知会造成噪音，失败才需要错误提示。
+- **权衡**：删除为永久删除，不接入系统回收站，以危险确认框明确不可撤销来降低误删风险；删除会连带关闭相关已打开页签。
+- **验证**：定向测试通过（`WorkspaceFileOpsTest` 22、`FFileTreeInteractionTest` 14、`WorkbenchWorkspacePasteTest` 7、`I18nTest` 5、`AppCssGuardTest` 5）。
+
 ## 2026-12-21 — 通知组件迁入应用层、托盘右键菜单改为自定义弹层风格
 
 - **改了什么**：`fableui` 不再提供 `FNotice` / `FNoticeCenter` 及 `.f-notice-*` 样式，类与测试整体迁入 `app`（`com.fablecode.ui.notify`），样式并入 `app/.../components/components.css`，文案与图标改用应用层 `I18n` / `FIcon`；`DesktopNotifier` 移除 AWT `PopupMenu`，新增 `TrayMenu`（透明 JavaFX Stage + `FPopover` / `PopoverItem` 卡片，主窗口样式表复用、Show / Exit、Esc / 失焦收起、按指针位置夹取到显示器可视区域），`FxApp` / `Workbench.setWindowActions` 传入主窗口样式表；`docs/DESIGN.md` §8.7 与 `docs/UI_DESIGN.md` §10 / §15 同步。顺带把 `pages/file.css` 图片缩放工具条阴影的色值字面量改为 `-fx-fableui-card-shadow` token。

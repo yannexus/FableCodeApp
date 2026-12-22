@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 工作区文件 / 文件夹的复制、移动与重命名：文件树右键 Cut / Copy / Paste / Rename 的数据层。
+ * 工作区文件 / 文件夹的复制、移动、重命名与删除：文件树右键 Cut / Copy / Paste / Rename / Delete 的数据层。
  *
  * <p>
  * 源可以是工作区内的相对路径（树内条目），也可以是系统剪贴板带来的绝对路径（从资源管理器
@@ -58,10 +58,10 @@ public final class WorkspaceFileOps {
     }
 
     /**
-     * 一次复制 / 移动的结果。
+     * 一次复制 / 移动 / 删除的结果。
      *
      * @param ok    是否全部成功
-     * @param paths 已落盘条目的相对路径（{@code /} 分隔）；失败时包含之前已完成的条目
+     * @param paths 已落盘条目的相对路径（{@code /} 分隔）；删除时为被删除条目的相对路径；失败时包含之前已完成的条目
      * @param error 失败原因；成功时为 {@link Error#NONE}
      */
     public record Result(boolean ok, List<String> paths, Error error) {
@@ -126,6 +126,52 @@ public final class WorkspaceFileOps {
                 ? Error.NAME_TAKEN : Error.IO_FAILED, List.of());
         }
         return new Result(true, List.of(relativePath(base, target)), Error.NONE);
+    }
+
+    /**
+     * 永久删除工作区内的文件 / 文件夹（文件夹递归删除，不跟随符号链接；不进入回收站）。
+     *
+     * <p>只接受工作区内的相对路径，且不能是工作区根自身；条目必须存在（不跟随符号链接判断）。
+     * 删除符号链接时只移除链接本身，不触碰其指向目标。任一子项删除失败即返回
+     * {@link Error#IO_FAILED}（可能已删除部分子项，不可恢复）。</p>
+     *
+     * @param root   工作区根目录
+     * @param source 源相对路径（不能是工作区根）
+     * @return 结果（成功时 paths 为被删除条目的相对路径）
+     */
+    public static Result delete(Path root, String source) {
+        if (root == null || source == null || source.isBlank()) {
+            return Result.failure(Error.INVALID_SOURCE, List.of());
+        }
+        Path base = root.toAbsolutePath().normalize();
+        Path entry = resolveWorkspaceEntry(base, source);
+        if (entry == null) {
+            return Result.failure(Error.INVALID_SOURCE, List.of());
+        }
+        String relative = relativePath(base, entry);
+        try {
+            Files.walkFileTree(entry, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+                        throws IOException {
+                    Files.delete(file);
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path dir, IOException failure)
+                        throws IOException {
+                    if (failure != null) {
+                        throw failure;
+                    }
+                    Files.delete(dir);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException | RuntimeException failure) {
+            return Result.failure(Error.IO_FAILED, List.of());
+        }
+        return new Result(true, List.of(relative), Error.NONE);
     }
 
     /**

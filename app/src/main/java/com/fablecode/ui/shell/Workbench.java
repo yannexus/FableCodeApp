@@ -61,6 +61,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
@@ -1791,8 +1792,8 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 粘贴结果反馈：失败按原因给错误通知并保留剪贴板；成功清剪切状态、展开目标目录、
-   * 刷新工作区并在树中选中新落盘的条目。
+   * 粘贴结果反馈：失败按原因给错误通知并保留剪贴板；成功静默（不弹应用内通知），
+   * 只清剪切状态、展开目标目录、刷新工作区并在树中选中新落盘的条目。
    *
    * @param result    操作结果
    * @param cut       是否为剪切
@@ -1814,9 +1815,6 @@ public final class Workbench extends StackPane {
     if (!result.paths().isEmpty()) {
       workspaceView.tree().select(result.paths().get(0));
     }
-    String name = result.paths().isEmpty() ? "" : fileNameOf(result.paths().get(0));
-    noticeCenter.show(FNotice.Level.INFO, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
-        I18n.get(I18nKeys.UI_FILE_PASTED, name));
   }
 
   /**
@@ -1911,7 +1909,8 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 重命名结果反馈：失败按原因给错误通知；成功刷新工作区、在树中选中新路径并给通知。
+   * 重命名结果反馈：失败按原因给错误通知；成功静默（不弹应用内通知），
+   * 只刷新工作区并在树中选中新路径。
    *
    * @param result 操作结果
    */
@@ -1925,9 +1924,109 @@ public final class Workbench extends StackPane {
     if (!result.paths().isEmpty()) {
       workspaceView.tree().select(result.paths().get(0));
     }
-    String name = result.paths().isEmpty() ? "" : fileNameOf(result.paths().get(0));
-    noticeCenter.show(FNotice.Level.INFO, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
-        I18n.get(I18nKeys.UI_FILE_RENAMED, name));
+  }
+
+  /**
+   * 请求删除文件 / 文件夹：弹危险确认框（说明永久删除、不可撤销），确认后在后台执行删除。
+   *
+   * @param path 树内相对路径
+   */
+  private void confirmDeleteWorkspacePath(String path) {
+    if (path == null || path.isBlank() || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    Path target = resolveWorkspacePath(path);
+    if (target == null || !Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+      return;
+    }
+    String name = fileNameOf(path);
+    boolean folder = Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_FILE_DELETE_TITLE, name),
+        I18n.get(folder ? I18nKeys.UI_FILE_DELETE_FOLDER_BODY : I18nKeys.UI_FILE_DELETE_FILE_BODY, name))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_FILE_DELETE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      if (java.util.Objects.equals(root, projectRoot)) {
+        performDeleteWorkspacePath(root, path);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+  }
+
+  /**
+   * 后台执行删除，回到应用线程反馈并刷新文件树。
+   *
+   * @param root 工作区根
+   * @param path 源相对路径
+   */
+  private void performDeleteWorkspacePath(Path root, String path) {
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = workspaceService.deletePath(root, path);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyDeleteResult(result);
+      });
+    });
+  }
+
+  /**
+   * 删除结果反馈：失败给错误通知；成功静默（不弹应用内通知），
+   * 清理指向已删除条目的剪贴板与已打开的文件页签，刷新工作区。
+   *
+   * @param result 操作结果
+   */
+  private void applyDeleteResult(WorkspaceFileOps.Result result) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          deleteErrorText(result.error()));
+      return;
+    }
+    String deleted = result.paths().isEmpty() ? "" : result.paths().get(0);
+    if (!deleted.isBlank()) {
+      String prefix = deleted + "/";
+      for (String clipboardPath : workspaceView.tree().clipboardPaths()) {
+        if (clipboardPath.equals(deleted) || clipboardPath.startsWith(prefix)) {
+          workspaceView.tree().clearClipboard();
+          break;
+        }
+      }
+      List<String> staleTabs = new ArrayList<>();
+      for (FTabItem item : tabBar.tabs()) {
+        if (!item.id().startsWith("file:")) {
+          continue;
+        }
+        String tabPath = item.id().substring("file:".length());
+        if (tabPath.equals(deleted) || tabPath.startsWith(prefix)) {
+          staleTabs.add(item.id());
+        }
+      }
+      for (String id : staleTabs) {
+        tabBar.removeTab(id);
+      }
+    }
+    refreshWorkspace();
+  }
+
+  /** 删除失败原因 → 可读文案。 */
+  private static String deleteErrorText(WorkspaceFileOps.Error error) {
+    return switch (error) {
+      case INVALID_SOURCE -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_SOURCE);
+      default -> I18n.get(I18nKeys.UI_FILE_DELETE_FAILED);
+    };
   }
 
   /** 粘贴 / 重命名失败原因 → 可读文案。 */
@@ -2837,6 +2936,7 @@ public final class Workbench extends StackPane {
     workspaceView.setOnAttachToConversation(this::attachWorkspaceFile);
     workspaceView.setOnPaste(this::pasteWorkspacePaths);
     workspaceView.setOnRename(this::renameWorkspacePath);
+    workspaceView.setOnDelete(this::confirmDeleteWorkspacePath);
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);
     workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);
