@@ -4,6 +4,19 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-22 — Edit 增删行统计兼容内容块里的文本统一 diff
+
+- **改了什么**：`AcpSessionService.contentDiffStats` 除了 `type=diff` 的显式统计与 oldText/newText，还会读取 `type=content` 文本块（标准 `content.text` 或直接 `text`）中内嵌的统一 diff（`--- / +++ / @@ / + / -`）并累计增删行；新增 `itemText` 兼容文本 / 嵌套对象。补充 `AcpToolCallParseTest` 文本 diff 用例。
+- **理由**：当前实际运行的 Agent 把 Edit 的完整统一 diff 当作普通文本内容返回，不走 `type=diff`、没有 additions/deletions，也没有 `rawOutput.metadata.diff`，导致编辑行统计一直未知、行尾不显示 `+N -N`。
+- **验证**：`AcpToolCallParseTest` 12、`ToolGroupViewTest` 4、`ToolCallEntryTest` 22，共 38 项通过。运行中的旧进程需重新打包 / 重启后才会生效，历史快照里已有的空统计不会追溯补算。
+
+## 2026-12-22 — 新分支发布复用 master/main 的远端，不再手选远端与分支
+
+- **改了什么**：`GitService.defaultPublishRemote` / `WorkspaceService.defaultPublishRemote` 按「当前分支配置的 remote → master → main → origin → 第一个远端」选择默认发布远端；主 Push 发现无 upstream 且已有远端时，发布对话框直接沿用该远端并推送当前分支（`push -u <remote> <currentBranch>`），去掉多远端选择/分支填写，副标题明确显示 `<remote>/<branch>`；More → Push to… 对话框的默认远端也按同一规则选择；`ui.git.publish.pick_subtitle` 增加 `{1}` 远端占位。
+- **理由**：master 的上游分支不能复用（否则 pull/push 目标会错），但 master 使用的远端可以复用；新分支只需要确认一次即可完成发布并绑定同名远端分支。
+- **权衡**：只复用远端名与凭据机制，绝不把新分支上游绑到 `origin/master`；没有远端时仍需填写一次仓库 URL（仓库确实没有可复用的远端信息）。
+- **验证**：定向测试 48 项通过（`GitPublishBranchTest` 11，含默认远端跟随 master/main、绑定 `upstream/topic`、无配置回退 origin；`GitRemoteConfigTest` 7、`WorkbenchGitChromeTest` 18、`WorkbenchGitActionsKeyedFailureTest` 7、`I18nTest` 5）。全量 `mvn -o test` 上次在 `GitReadStatusTest` 处被手动终止，未重跑；已确认无残留 Java/测试进程。
+
 ## 2026-12-22 — 工具活动统计按唯一文件去重、编辑 / 写入行显示 `+N -N`
 
 - **改了什么**：`ToolSummary` 对 Edit / Write / Read / Fetch 按规范化目标去重（统一斜杠、去掉 `./`），无目标调用仍逐个计数；命令 / 搜索 / 子代理 / 其他保持按调用次数。`AcpSessionService.ToolCallState` / `ToolActivity` 新增 `additions` / `deletions`（未知 `-1`），解析优先级为内容块 diff（显式统计或 oldText/newText 行级 LCS diff）→ `rawOutput.metadata.diff` → `rawInput` old/new 文本估算 → write 工具 content 行数；`ToolCallEntry` 按原始 toolCallId 保存统计，同调用更新覆盖、合并的多次编辑累加；`ToolGroupView` 行尾渲染绿色 `+N` / 红色 `-N`（`.fx-tool-diff-*`），`SessionTranscriptStore.StoredTool` 兼容保存（旧快照缺字段按未知处理）；同步 `docs/UI_DESIGN.md` 工具活动章节与 `typography.css` 等宽栈。

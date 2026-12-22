@@ -2707,10 +2707,9 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * 内容块中 {@code type=diff} 项的增删行统计。
-     *
-     * <p>兼容显式 {@code additions/deletions}、ACP 标准的 {@code oldText/newText}，
-     * 以及蛇形命名的同义字段；同一次更新里的多个 diff 项求和。</p>
+     * 内容块中的增删行统计：兼容 {@code type=diff}（显式 additions/deletions、
+     * ACP 标准的 oldText/newText）以及 {@code type=content} 文本里内嵌的
+     * 统一 diff（有些 Agent 把完整 diff 当作普通文本内容返回）；同一次更新求和。
      */
     private static LineStats contentDiffStats(JsonNode content) {
         if (content == null || !content.isArray() || content.isEmpty()) {
@@ -2720,7 +2719,19 @@ public final class AcpSessionService implements AutoCloseable {
         int deletions = 0;
         boolean found = false;
         for (JsonNode item : content) {
-            if (item == null || !"diff".equals(text(item, "type"))) {
+            if (item == null) {
+                continue;
+            }
+            if (!"diff".equals(text(item, "type"))) {
+                String body = itemText(item);
+                if (!body.isBlank()) {
+                    LineStats stats = unifiedDiffStats(body);
+                    if (stats.known()) {
+                        additions += stats.additions();
+                        deletions += stats.deletions();
+                        found = true;
+                    }
+                }
                 continue;
             }
             JsonNode add = item.get("additions");
@@ -2747,6 +2758,26 @@ public final class AcpSessionService implements AutoCloseable {
             }
         }
         return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
+    }
+
+    /** 内容块条目的文本正文：优先 content.text（标准 content 块），回退 text。 */
+    private static String itemText(JsonNode item) {
+        String direct = text(item, "text");
+        if (!direct.isBlank()) {
+            return direct;
+        }
+        JsonNode body = item.get("content");
+        if (body == null || body.isNull()) {
+            return "";
+        }
+        if (body.isTextual()) {
+            return body.asText("");
+        }
+        if (body.isObject()) {
+            String nested = text(body, "text");
+            return nested.isBlank() ? text(body, "content") : nested;
+        }
+        return "";
     }
 
     /**

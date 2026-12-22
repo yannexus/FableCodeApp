@@ -137,6 +137,18 @@ class AcpToolCallParseTest {
         assertEquals(1, state.deletions());
     }
 
+    /** 内容块里以普通文本返回的统一 diff 也要能统计增删行。 */
+    @Test
+    void contentTextUnifiedDiffCountsAdditionsAndDeletions() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_9","kind":"edit","status":"completed",
+                 "content":[{"type":"content","content":{"type":"text",
+                   "text":"--- D:\\\\work\\\\a.txt\\n+++ D:\\\\work\\\\a.txt\\n@@ -1,2 +1,2 @@\\n-old\\n-removed\\n+new\\n+added\\n"}}]}
+                """));
+        assertEquals(2, state.additions());
+        assertEquals(2, state.deletions());
+    }
+
     /** 编辑工具 rawInput 的 oldString / newString 也能估算增删。 */
     @Test
     void editRawInputEstimatesLineStats() throws Exception {
