@@ -169,7 +169,7 @@ final class ToolCallEntry {
             protocolKind = update.kind();
         }
         kind = kindOf(protocolKind, name);
-        if (update.hasLineStats()) {
+        if (update.hasLineStats() && (kind == ToolKind.EDIT || kind == ToolKind.WRITE)) {
             String callId = update.toolCallId().isBlank() ? toolCallId : update.toolCallId();
             lineStatsByCall.put(callId, new int[] {update.additions(), update.deletions()});
         }

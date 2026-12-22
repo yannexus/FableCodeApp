@@ -74,10 +74,14 @@ public record ToolActivity(String name, String nameKey, String target, ToolKind 
     /**
      * 是否存在可展示的增删行统计。
      *
-     * @return true 表示新增 / 删除行数均已知
+     * <p>只有编辑 / 写入类工具才展示 {@code +N -N}；读取文本、命令输出里恰好出现
+     * {@code +}/{@code -} 开头的行，不能被误当成 diff 统计显示在 Read 等行尾。</p>
+     *
+     * @return true 表示编辑类工具且新增 / 删除行数均已知
      */
     public boolean hasLineStats() {
-        return additions >= 0 && deletions >= 0;
+        return (kind == ToolKind.EDIT || kind == ToolKind.WRITE)
+                && additions >= 0 && deletions >= 0;
     }
 
     /**

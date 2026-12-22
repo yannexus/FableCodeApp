@@ -173,6 +173,19 @@ class AcpToolCallParseTest {
         assertEquals(0, state.deletions());
     }
 
+    /** 读取类工具的输出即使出现 +/- 行，也不能被误统计成 diff 增删行。 */
+    @Test
+    void readContentWithPlusMinusLinesHasNoLineStats() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_read_diff","kind":"read",
+                 "status":"completed","content":[{"type":"content","content":{"type":"text",
+                   "text":"--- a.txt\\n+++ b.txt\\n@@ -1 +1 @@\\n-old\\n+new\\n"}}]}
+                """));
+        assertEquals(-1, state.additions());
+        assertEquals(-1, state.deletions());
+        assertTrue(!state.hasLineStats());
+    }
+
     /** 没有 diff 线索时统计保持未知，界面不显示伪造的 +0 -0。 */
     @Test
     void missingDiffLeavesLineStatsUnknown() throws Exception {

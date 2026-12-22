@@ -2675,6 +2675,9 @@ public final class AcpSessionService implements AutoCloseable {
      * 最后兼容 write 工具的整段内容。拿不到就返回未知，不显示伪造的 0/0。
      */
     private static LineStats describeLineStats(JsonNode update, JsonNode rawInput) {
+        if (!mayCarryLineStats(update)) {
+            return UNKNOWN_LINE_STATS;
+        }
         LineStats stats = contentDiffStats(update.get("content"));
         if (stats.known()) {
             return stats;
@@ -2704,6 +2707,43 @@ public final class AcpSessionService implements AutoCloseable {
             }
         }
         return UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 该工具更新是否可能携带编辑增删行统计。
+     *
+     * <p>读文件、命令输出、搜索等工具的结果正文可能包含以 {@code +}/{@code -} 开头的行，
+     * 不能按 diff 解析；只有编辑 / 写入类，或协议未给出类型线索（旧测试与部分 Agent）
+     * 时才继续尝试。明确标成 {@code read}/{@code execute}/{@code search}/{@code fetch}
+     * 等非编辑类型时直接返回未知。</p>
+     *
+     * @param update 协议更新
+     * @return true 表示可以尝试统计增删行
+     */
+    private static boolean mayCarryLineStats(JsonNode update) {
+        String kind = text(update, "kind").trim().toLowerCase(java.util.Locale.ROOT);
+        if ("edit".equals(kind) || "write".equals(kind) || "create".equals(kind)
+                || "replace".equals(kind)) {
+            return true;
+        }
+        if (!kind.isBlank() && !"other".equals(kind)) {
+            return false;
+        }
+        String name = text(update, "name").trim().toLowerCase(java.util.Locale.ROOT);
+        if (name.isBlank()) {
+            // 没有任何类型线索时保留旧行为，避免误伤只发 diff 内容的 Agent / 测试。
+            return true;
+        }
+        int separator = Math.max(name.lastIndexOf('.'), Math.max(name.lastIndexOf('/'),
+                name.lastIndexOf(':')));
+        if (separator >= 0 && separator + 1 < name.length()) {
+            name = name.substring(separator + 1);
+        }
+        return switch (name) {
+            case "edit", "edit_file", "editfile", "write", "write_file", "writefile",
+                 "create", "create_file", "replace", "strreplace", "apply_patch" -> true;
+            default -> false;
+        };
     }
 
     /**

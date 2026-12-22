@@ -383,6 +383,17 @@ class ToolCallEntryTest {
         assertTrue(entry.toActivity().hasLineStats());
     }
 
+    /** 读取类工具即使上游误带增删统计，也不应进入合并结果或显示 +N -N。 */
+    @Test
+    void readToolIgnoresLineStats() {
+        ToolCallEntry entry = new ToolCallEntry("r1", ROOT);
+        entry.merge(new AcpSessionService.ToolCallState("r1", "Read", "", "read", "read",
+                "completed", "src/Main.java", "", "", List.of(), 3, 1), START);
+        assertTrue(!entry.toActivity().hasLineStats());
+        assertEquals(-1, entry.toActivity().additions());
+        assertEquals(-1, entry.toActivity().deletions());
+    }
+
     /**
      * 构造一份解析快照。
      */

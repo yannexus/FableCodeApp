@@ -133,9 +133,11 @@ class ToolGroupViewTest {
       ToolGroupView view = new ToolGroupView();
       ToolActivity withStats = new ToolActivity("", "", "src/Main.java", ToolKind.EDIT,
           ToolState.COMPLETED, null, "", List.of(), "", 12, 3);
-      ToolActivity unknown = new ToolActivity("", "", "src/Other.java", ToolKind.EDIT,
+      ToolActivity editUnknown = new ToolActivity("", "", "src/Other.java", ToolKind.EDIT,
           ToolState.COMPLETED, null, "", List.of());
-      view.update(List.of(withStats, unknown));
+      ToolActivity readWithStats = new ToolActivity("", "", "src/Main.java", ToolKind.READ,
+          ToolState.COMPLETED, null, "", List.of(), "", 12, 3);
+      view.update(List.of(withStats, editUnknown, readWithStats));
       view.setExpanded(true);
 
       Label add = (Label) view.rowAt(0).lookup(".fx-tool-diff-add");
@@ -143,6 +145,8 @@ class ToolGroupViewTest {
       assertEquals("+12", add.getText());
       assertEquals("-3", del.getText());
       assertNull(view.rowAt(1).lookup(".fx-tool-diff-stats"));
+      assertNull(view.rowAt(2).lookup(".fx-tool-diff-stats"));
+      assertTrue(!readWithStats.hasLineStats(), "非编辑行不得展示增删统计");
     });
   }
 }
