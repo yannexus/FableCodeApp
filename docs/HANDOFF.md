@@ -116,6 +116,12 @@
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
 
+### §2.110 2026-12-22 会话列表运行中状态点呼吸
+
+- `SessionsPanelView.SessionRow` 在状态文字前新增 6×6 状态圆点（`fx-session-row-dot-*`，与会话头状态点同语义：运行中绿、Ready 灰、等待黄、失败红），与状态文字间距 4px、垂直居中。
+- 仅 `RUNNING` 时圆点由 `FPulse` 做 1.1s 呼吸（透明度 1 ↔ 0.70），状态文字保持常亮；`shownState` 去重避免 150ms 节流同步重启呼吸；归档分组折叠时显式 `setListShown(false)` 停止呼吸、展开恢复。
+- 测试：`WorkbenchSessionSyncTest` 9 项（新增圆点配色 / 几何对齐 / 呼吸启停 / 归档折叠 2 个用例）、`SessionContextMenuTest` 3、`WorkbenchSessionSelectionTest` 3，共 15 项通过；`preview-ui standard` 离屏渲染无回归。真机呼吸观感与三档缩放待目视验收。
+
 ### §2.109 2026-12-16 Windows TUI 渲染防割裂：逻辑像素对齐 + 矢量块字符/框线 + 按帧合并重绘
 
 - **像素对齐根因与修正**：`cellHeight` 为整数逻辑像素，`cellWidth` 保留字体实际 advance（避免未特殊处理的 glyph 与格子错位）。此前按窗口 `outputScaleX/Y`（如 125% = 1.25）吸附矩形；但 JavaFX `NGCanvas` 的内部栅格倍率是 `ceil(所有屏幕最大推荐输出缩放)`（125% 时实际为 2.0），用 1.25 吸附会让矩形边界落在 Canvas 像素网格之外、产生半像素抗锯齿与逐行漂移。现改为全部吸附整数逻辑像素：Canvas 内部倍率恒为整数，整数逻辑边界必定命中 Canvas 像素网格，100% / 125% / 150% / 200% 下均无漂移，且背景分段边界严格共享同一整数像素，不再出现格间接缝。

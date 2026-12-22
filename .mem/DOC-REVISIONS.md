@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-22 — 会话列表运行中状态点呼吸动效
+
+- **改了什么**：`SessionsPanelView.SessionRow` 在状态文字前新增 6×6 状态圆点（`stateDot`，套 `fx-session-row-dot-*` 状态类），与状态文字以 4px 间距组成一组；状态圆点用 `FPulse` 做 1.1s 呼吸（透明度 1 ↔ 0.70），只在 `RUNNING` 且所在列表可见时激活，状态文字保持常亮。归档分组折叠时通过 `setListShown(false)` 停止归档行呼吸、展开后恢复；`updateState` 记录已落地的 `shownState`，同一状态重复同步直接返回，避免 150ms 节流反复重启呼吸。`panels.css` 增加 `.fx-session-row-dot` 与四种状态配色（与会话头状态点同语义）。`WorkbenchSessionSyncTest` 增补圆点配色、几何对齐、呼吸启停与归档折叠用例。同步 `docs/UI_DESIGN.md` 状态色章节。
+- **理由**：会话列表的 Running 目前只有绿色文字，不便于在多个会话并行时快速定位正在活动的会话；用圆点呼吸可以一眼看出运行态，同时避免文字流动画在 12px 小字上的栅格化开销与干扰。
+- **权衡**：所有状态都常驻圆点（颜色随状态变化），不引入布局位移；归档折叠时 `FPulse` 自身只检查节点 scene / visible，父容器隐藏仍会空转，因此在列表层显式传可见性。圆点尺寸与 `SessionPane` 会话头状态点一致（6px），配色也复用同一语义。
+- **验证**：`WorkbenchSessionSyncTest` 9 项（含 2 个新用例）、`SessionContextMenuTest` 3 项、`WorkbenchSessionSelectionTest` 3 项，共 15 项通过；离屏渲染 `standard` 场景无回归。真机长时间运行与三档缩放下的呼吸观感待目视验收。
+
 ## 2026-12-22 — Edit 增删行统计兼容内容块里的文本统一 diff
 
 - **改了什么**：`AcpSessionService.contentDiffStats` 除了 `type=diff` 的显式统计与 oldText/newText，还会读取 `type=content` 文本块（标准 `content.text` 或直接 `text`）中内嵌的统一 diff（`--- / +++ / @@ / + / -`）并累计增删行；新增 `itemText` 兼容文本 / 嵌套对象。补充 `AcpToolCallParseTest` 文本 diff 用例。

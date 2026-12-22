@@ -173,6 +173,84 @@ class WorkbenchSessionSyncTest {
             Label idle = (Label) row(view, "idle").lookup(".fx-session-row-state");
             assertEquals(Color.web("#4CC38A"), run.getTextFill(), "running state should be success green");
             assertEquals(Color.web("#71757F"), idle.getTextFill(), "ready state should be neutral gray");
+
+            javafx.scene.layout.Region runDot =
+                (javafx.scene.layout.Region) row(view, "run").lookup(".fx-session-row-dot");
+            javafx.scene.layout.Region idleDot =
+                (javafx.scene.layout.Region) row(view, "idle").lookup(".fx-session-row-dot");
+            assertTrue(runDot.getStyleClass().contains("fx-session-row-dot-run"));
+            assertTrue(idleDot.getStyleClass().contains("fx-session-row-dot-idle"));
+            assertEquals(Color.web("#4CC38A"),
+                runDot.getBackground().getFills().get(0).getFill(), "running dot should be success green");
+            assertEquals(Color.web("#71757F"),
+                idleDot.getBackground().getFills().get(0).getFill(), "ready dot should be neutral gray");
+
+            // 圆点在状态文字左侧 4px 并垂直对齐，不破坏 meta 行基线。
+            javafx.geometry.Bounds dotBox = runDot.localToScene(runDot.getLayoutBounds());
+            javafx.geometry.Bounds stateBox = run.localToScene(run.getLayoutBounds());
+            assertEquals(runDot.getWidth(), 6, 1e-6);
+            assertEquals(runDot.getHeight(), 6, 1e-6);
+            assertEquals(stateBox.getMinX() - dotBox.getMaxX(), 4, 1.0, "dot and state gap should be 4px");
+            assertEquals(dotBox.getCenterY(), stateBox.getCenterY(), 1.0, "dot should center on the state text");
+        });
+    }
+
+    /** 运行中只呼吸状态点：文字保持不透明、圆点动效随状态进停且重复同步不重新打断。 */
+    @Test
+    void runningRowBreathesDotWhileStateTextStaysStatic() throws Exception {
+        fx(() -> {
+            SessionsPanelView view = new SessionsPanelView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 320, 480);
+            view.setSessions(List.of(
+                    new Session("run", "Working", "OpenCode", "Now", SessionState.RUNNING),
+                    new Session("idle", "Ready", "OpenCode", "Now", SessionState.IDLE)));
+            root.applyCss();
+            root.layout();
+
+            assertTrue(view.isRowPulsing("run"), "running row dot should breathe");
+            assertFalse(view.isRowPulsing("idle"), "ready row dot should stay still");
+            Node runState = row(view, "run").lookup(".fx-session-row-state");
+            assertEquals(1.0, runState.getOpacity(), 1e-6, "state text must stay fully opaque while dot breathes");
+
+            // 150ms 节流同步会反复推送同一状态，重复调用不得改变状态或重启逻辑。
+            view.updateState("run", SessionState.RUNNING);
+            view.updateState("run", SessionState.RUNNING);
+            assertTrue(view.isRowPulsing("run"), "repeated RUNNING sync should keep breathing");
+
+            view.updateState("run", SessionState.IDLE);
+            assertFalse(view.isRowPulsing("run"), "leaving RUNNING should stop breathing");
+            view.updateState("run", SessionState.RUNNING);
+            assertTrue(view.isRowPulsing("run"), "re-entering RUNNING should resume breathing");
+        });
+    }
+
+    /** 归档分组折叠时行节点仍在场景里，必须停止呼吸；展开后恢复。 */
+    @Test
+    void archivedRowPausesPulseWhileCollapsedAndResumesOnExpand() throws Exception {
+        fx(() -> {
+            SessionsPanelView view = new SessionsPanelView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 320, 480);
+            view.setSessions(List.of());
+            view.setArchivedSessions(List.of(new Session("old", "Old running", "OpenCode", "Now",
+                    SessionState.RUNNING)));
+            root.applyCss();
+            root.layout();
+
+            assertFalse(view.isRowPulsing("old"), "collapsed archive row must not animate in background");
+
+            Node head = root.lookup(".fx-session-archived-head");
+            MouseEvent click = new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0,
+                MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false,
+                false, true, null);
+            head.fireEvent(click);
+            root.layout();
+            assertTrue(view.isRowPulsing("old"), "expanded archive row should breathe while running");
+
+            head.fireEvent(click);
+            root.layout();
+            assertFalse(view.isRowPulsing("old"), "collapsing archive group again must stop breathing");
         });
     }
 
