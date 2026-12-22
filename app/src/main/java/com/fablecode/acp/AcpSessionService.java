@@ -275,10 +275,13 @@ public final class AcpSessionService implements AutoCloseable {
      * @param input        原始输入摘要
      * @param output       原始输出摘要
      * @param contentLines 内容块摘要（文本 / diff / terminal）
+     * @param additions    本次更新带来的新增行数；未知为 {@code -1}
+     * @param deletions    本次更新带来的删除行数；未知为 {@code -1}
      */
     public record ToolCallState(String toolCallId, String title, String description, String name,
                                 String kind, String status, String location, String input,
-                                String output, List<String> contentLines) {
+                                String output, List<String> contentLines,
+                                int additions, int deletions) {
 
         /**
          * 规范化字段，避免上层出现 null 分支。
@@ -294,6 +297,23 @@ public final class AcpSessionService implements AutoCloseable {
             input = input == null ? "" : input;
             output = output == null ? "" : output;
             contentLines = contentLines == null ? List.of() : List.copyOf(contentLines);
+            if (additions < 0 || deletions < 0) {
+                additions = -1;
+                deletions = -1;
+            }
+        }
+
+        /** 不带增删行统计的兼容构造。 */
+        public ToolCallState(String toolCallId, String title, String description, String name,
+                             String kind, String status, String location, String input,
+                             String output, List<String> contentLines) {
+            this(toolCallId, title, description, name, kind, status, location, input, output,
+                    contentLines, -1, -1);
+        }
+
+        /** 是否存在增删行统计。 */
+        public boolean hasLineStats() {
+            return additions >= 0 && deletions >= 0;
         }
     }
 
@@ -2631,6 +2651,7 @@ public final class AcpSessionService implements AutoCloseable {
         if (location.isBlank()) {
             location = inputTarget(rawInput);
         }
+        LineStats stats = describeLineStats(update, rawInput);
         return new ToolCallState(
                 text(update, "toolCallId"),
                 text(update, "title"),
@@ -2641,7 +2662,226 @@ public final class AcpSessionService implements AutoCloseable {
                 location,
                 summarizeInput(rawInput),
                 summarizeOutput(update.get("rawOutput")),
-                contentLines(update.get("content")));
+                contentLines(update.get("content")),
+                stats.additions(),
+                stats.deletions());
+    }
+
+    /** 未知的增删行统计。 */
+    private static final LineStats UNKNOWN_LINE_STATS = new LineStats(-1, -1);
+
+    /**
+     * 增删行统计：优先内容块 diff，其次 rawOutput 的统一 diff，再从编辑输入估算，
+     * 最后兼容 write 工具的整段内容。拿不到就返回未知，不显示伪造的 0/0。
+     */
+    private static LineStats describeLineStats(JsonNode update, JsonNode rawInput) {
+        LineStats stats = contentDiffStats(update.get("content"));
+        if (stats.known()) {
+            return stats;
+        }
+        JsonNode rawOutput = update.get("rawOutput");
+        if (rawOutput != null && rawOutput.isObject()) {
+            JsonNode metadata = rawOutput.get("metadata");
+            if (metadata != null && metadata.isObject()) {
+                String diff = text(metadata, "diff");
+                if (!diff.isBlank()) {
+                    stats = unifiedDiffStats(diff);
+                    if (stats.known()) {
+                        return stats;
+                    }
+                }
+            }
+        }
+        stats = rawInputStats(rawInput);
+        if (stats.known()) {
+            return stats;
+        }
+        if (rawInput != null && rawInput.isObject()
+                && isWriteTool(text(update, "kind"), text(update, "name"))) {
+            JsonNode content = rawInput.get("content");
+            if (content != null && content.isTextual()) {
+                return lineDiffStats("", content.asText(""));
+            }
+        }
+        return UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 内容块中 {@code type=diff} 项的增删行统计。
+     *
+     * <p>兼容显式 {@code additions/deletions}、ACP 标准的 {@code oldText/newText}，
+     * 以及蛇形命名的同义字段；同一次更新里的多个 diff 项求和。</p>
+     */
+    private static LineStats contentDiffStats(JsonNode content) {
+        if (content == null || !content.isArray() || content.isEmpty()) {
+            return UNKNOWN_LINE_STATS;
+        }
+        int additions = 0;
+        int deletions = 0;
+        boolean found = false;
+        for (JsonNode item : content) {
+            if (item == null || !"diff".equals(text(item, "type"))) {
+                continue;
+            }
+            JsonNode add = item.get("additions");
+            JsonNode del = item.get("deletions");
+            if (add != null && del != null && add.isNumber() && del.isNumber()
+                    && add.asInt(-1) >= 0 && del.asInt(-1) >= 0) {
+                additions += add.asInt();
+                deletions += del.asInt();
+                found = true;
+                continue;
+            }
+            if (item.has("oldText") || item.has("newText")) {
+                LineStats stats = lineDiffStats(nullableText(item, "oldText"),
+                        nullableText(item, "newText"));
+                additions += stats.additions();
+                deletions += stats.deletions();
+                found = true;
+            } else if (item.has("old_text") || item.has("new_text")) {
+                LineStats stats = lineDiffStats(nullableText(item, "old_text"),
+                        nullableText(item, "new_text"));
+                additions += stats.additions();
+                deletions += stats.deletions();
+                found = true;
+            }
+        }
+        return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 编辑工具 rawInput 里的旧 / 新文本估算增删行数。
+     */
+    private static LineStats rawInputStats(JsonNode rawInput) {
+        if (rawInput == null || !rawInput.isObject()) {
+            return UNKNOWN_LINE_STATS;
+        }
+        for (String[] keys : List.of(
+                new String[] {"oldString", "newString"},
+                new String[] {"old_string", "new_string"},
+                new String[] {"oldText", "newText"},
+                new String[] {"old_text", "new_text"},
+                new String[] {"old_str", "new_str"})) {
+            if (rawInput.has(keys[0]) && rawInput.has(keys[1])) {
+                return lineDiffStats(nullableText(rawInput, keys[0]),
+                        nullableText(rawInput, keys[1]));
+            }
+        }
+        return UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 是否为写文件工具（用于从 {@code rawInput.content} 推断新增行数）。
+     */
+    private static boolean isWriteTool(String kind, String name) {
+        String tool = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        return "write".equals(kind) || "write".equals(tool) || "write_file".equals(tool)
+                || "create_file".equals(tool);
+    }
+
+    /**
+     * 统一 diff 的增删行数；跳过文件头与 hunk 头。无法识别为 diff 时返回未知。
+     */
+    private static LineStats unifiedDiffStats(String diff) {
+        int additions = 0;
+        int deletions = 0;
+        boolean found = false;
+        for (String line : diff.split("\\R", -1)) {
+            if (line.startsWith("+++ ") || line.startsWith("--- ")
+                    || line.startsWith("diff --git ") || line.startsWith("index ")
+                    || line.startsWith("@@")) {
+                continue;
+            }
+            if (line.startsWith("+")) {
+                additions++;
+                found = true;
+            } else if (line.startsWith("-")) {
+                deletions++;
+                found = true;
+            }
+        }
+        return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 旧 / 新文本的行级 diff 统计（公共前后缀裁剪 + LCS；超大片段退化为整段替换估算）。
+     */
+    private static LineStats lineDiffStats(String before, String after) {
+        String oldText = before == null ? "" : before;
+        String newText = after == null ? "" : after;
+        if (oldText.equals(newText)) {
+            return new LineStats(0, 0);
+        }
+        List<String> oldLines = linesOf(oldText);
+        List<String> newLines = linesOf(newText);
+        int oldStart = 0;
+        int newStart = 0;
+        while (oldStart < oldLines.size() && newStart < newLines.size()
+                && oldLines.get(oldStart).equals(newLines.get(newStart))) {
+            oldStart++;
+            newStart++;
+        }
+        int oldEnd = oldLines.size();
+        int newEnd = newLines.size();
+        while (oldEnd > oldStart && newEnd > newStart
+                && oldLines.get(oldEnd - 1).equals(newLines.get(newEnd - 1))) {
+            oldEnd--;
+            newEnd--;
+        }
+        int oldCount = oldEnd - oldStart;
+        int newCount = newEnd - newStart;
+        if (oldCount == 0) {
+            return new LineStats(newCount, 0);
+        }
+        if (newCount == 0) {
+            return new LineStats(0, oldCount);
+        }
+        if ((long) oldCount * newCount > 1_000_000L) {
+            return new LineStats(newCount, oldCount);
+        }
+        int[][] dp = new int[oldCount + 1][newCount + 1];
+        for (int i = oldCount - 1; i >= 0; i--) {
+            for (int j = newCount - 1; j >= 0; j--) {
+                if (oldLines.get(oldStart + i).equals(newLines.get(newStart + j))) {
+                    dp[i][j] = dp[i + 1][j + 1] + 1;
+                } else {
+                    dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+                }
+            }
+        }
+        int common = dp[0][0];
+        return new LineStats(newCount - common, oldCount - common);
+    }
+
+    /** 按行拆分；忽略结尾换行产生的空尾行，兼容 CRLF。 */
+    private static List<String> linesOf(String text) {
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        String[] parts = normalized.split("\n", -1);
+        int length = parts.length;
+        if (length > 0 && parts[length - 1].isEmpty()) {
+            length--;
+        }
+        List<String> lines = new ArrayList<>(length);
+        for (int index = 0; index < length; index++) {
+            lines.add(parts[index]);
+        }
+        return lines;
+    }
+
+    /** 读取可为 null 的文本字段；非文本返回空串。 */
+    private static String nullableText(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() || !value.isTextual() ? "" : value.asText("");
+    }
+
+    /** 一次工具更新的增删行统计；-1 表示未知。 */
+    private record LineStats(int additions, int deletions) {
+        boolean known() {
+            return additions >= 0 && deletions >= 0;
+        }
     }
 
     /**

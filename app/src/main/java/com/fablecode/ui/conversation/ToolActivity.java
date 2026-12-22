@@ -20,10 +20,13 @@ import java.util.List;
  * @param duration   耗时展示值（如 {@code 1.1s}），可为空串表示不显示
  * @param detailLines 展开后的详情行（已脱敏、已截断的原始输入/结果摘要）
  * @param command    行尾的次级命令文本（有任务描述时才显示），可为空串
+ * @param additions  新增行数；未知为 {@code -1}
+ * @param deletions  删除行数；未知为 {@code -1}
  */
 public record ToolActivity(String name, String nameKey, String target, ToolKind kind,
                            ToolState state, String statusKey, String duration,
-                           List<String> detailLines, String command) {
+                           List<String> detailLines, String command,
+                           int additions, int deletions) {
 
     /**
      * 规范化可选集合字段，避免视图层出现 null 分支。
@@ -33,10 +36,24 @@ public record ToolActivity(String name, String nameKey, String target, ToolKind 
         duration = duration == null ? "" : duration;
         detailLines = detailLines == null ? List.of() : List.copyOf(detailLines);
         command = command == null ? "" : command;
+        if (additions < 0 || deletions < 0) {
+            additions = -1;
+            deletions = -1;
+        }
     }
 
     /**
-     * 没有次级命令文本时的便捷构造。
+     * 没有增删行统计时的便捷构造。
+     */
+    public ToolActivity(String name, String nameKey, String target, ToolKind kind,
+                        ToolState state, String statusKey, String duration,
+                        List<String> detailLines, String command) {
+        this(name, nameKey, target, kind, state, statusKey, duration, detailLines, command,
+                -1, -1);
+    }
+
+    /**
+     * 没有次级命令文本与增删行统计时的便捷构造。
      *
      * @param name        工具显示名
      * @param nameKey     默认工具名 key
@@ -50,7 +67,17 @@ public record ToolActivity(String name, String nameKey, String target, ToolKind 
     public ToolActivity(String name, String nameKey, String target, ToolKind kind,
                         ToolState state, String statusKey, String duration,
                         List<String> detailLines) {
-        this(name, nameKey, target, kind, state, statusKey, duration, detailLines, "");
+        this(name, nameKey, target, kind, state, statusKey, duration, detailLines, "",
+                -1, -1);
+    }
+
+    /**
+     * 是否存在可展示的增删行统计。
+     *
+     * @return true 表示新增 / 删除行数均已知
+     */
+    public boolean hasLineStats() {
+        return additions >= 0 && deletions >= 0;
     }
 
     /**

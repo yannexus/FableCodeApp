@@ -361,6 +361,29 @@ class ToolCallEntryTest {
     }
 
     /**
+     * 同一调用更新覆盖统计；同路径合并的后续调用累加统计。
+     */
+    @Test
+    void mergesLineStatsPerCallAndAccumulatesAcrossCalls() {
+        ToolCallEntry entry = new ToolCallEntry("e1", ROOT);
+        entry.merge(new AcpSessionService.ToolCallState("e1", "Edit", "", "edit", "edit",
+                "in_progress", "src/Main.java", "", "", List.of(), 2, 1), START);
+        assertEquals(2, entry.toActivity().additions());
+        assertEquals(1, entry.toActivity().deletions());
+
+        entry.merge(new AcpSessionService.ToolCallState("e1", "", "", "", "", "completed",
+                "", "", "", List.of(), 4, 1), START.plusSeconds(1));
+        assertEquals(4, entry.toActivity().additions());
+        assertEquals(1, entry.toActivity().deletions());
+
+        entry.merge(new AcpSessionService.ToolCallState("e2", "Edit", "", "edit", "edit",
+                "completed", "src/Main.java", "", "", List.of(), 3, 2), START.plusSeconds(2));
+        assertEquals(7, entry.toActivity().additions());
+        assertEquals(3, entry.toActivity().deletions());
+        assertTrue(entry.toActivity().hasLineStats());
+    }
+
+    /**
      * 构造一份解析快照。
      */
     private static AcpSessionService.ToolCallState state(String id, String title, String name,

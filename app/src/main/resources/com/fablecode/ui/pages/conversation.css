@@ -268,6 +268,20 @@
     -fx-font-size: 12px;
 }
 
+/* 编辑 / 写入行尾的增删行统计：固定在右侧，等宽数字，不抢文件路径。 */
+.fx-tool-diff-stats {
+    -fx-padding: 0 0 0 8;
+}
+
+.fx-tool-diff-add,
+.fx-tool-diff-del {
+    -fx-font-size: 11.5px;
+    -fx-font-weight: 500;
+}
+
+.fx-tool-diff-add { -fx-text-fill: -fx-fableui-text-success; }
+.fx-tool-diff-del { -fx-text-fill: -fx-fableui-text-danger; }
+
 
 /* ---------- 行内审批（原型 §7） ---------- */
 .fx-approval {

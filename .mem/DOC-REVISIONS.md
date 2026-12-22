@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-22 — 工具活动统计按唯一文件去重、编辑 / 写入行显示 `+N -N`
+
+- **改了什么**：`ToolSummary` 对 Edit / Write / Read / Fetch 按规范化目标去重（统一斜杠、去掉 `./`），无目标调用仍逐个计数；命令 / 搜索 / 子代理 / 其他保持按调用次数。`AcpSessionService.ToolCallState` / `ToolActivity` 新增 `additions` / `deletions`（未知 `-1`），解析优先级为内容块 diff（显式统计或 oldText/newText 行级 LCS diff）→ `rawOutput.metadata.diff` → `rawInput` old/new 文本估算 → write 工具 content 行数；`ToolCallEntry` 按原始 toolCallId 保存统计，同调用更新覆盖、合并的多次编辑累加；`ToolGroupView` 行尾渲染绿色 `+N` / 红色 `-N`（`.fx-tool-diff-*`），`SessionTranscriptStore.StoredTool` 兼容保存（旧快照缺字段按未知处理）；同步 `docs/UI_DESIGN.md` 工具活动章节与 `typography.css` 等宽栈。
+- **理由**：同一文件重复 Read / Write 或未合并的 Edit 会被汇总成多个文件；编辑活动缺少一眼可见的改动规模。
+- **权衡**：不同 Agent 的 diff 上报格式不一致，缺少 diff 线索且没有 old/new 文本时不显示统计；old/new 文本按行 LCS 估算（超大片段退化为整段替换估算），不等同 Git 统计；同一文件跨工具组仍各自保留独立工具组统计。
+- **验证**：定向测试通过（`ToolSummaryTest` 5、`AcpToolCallParseTest` 11、`ToolCallEntryTest` 22、`ToolGroupViewTest` 4、`SessionTranscriptStoreTest` 7、`SessionToolMergeTest` 5）；全量 `mvn -o test` 通过（FableUI 128 + App 1158 = 1286 run / 0 failures / 0 errors / 14 skipped）。真实 Agent 的编辑行统计待真机目视验收。
+
 ## 2026-12-22 — 审批键值行对齐修复、控制台抽屉懒加载与展开过渡
 
 - **改了什么**：`ApprovalView` 的 Tool / Target 键值行改用 `FFlex.row().gap(10).align(CENTER)`，Target 行直接追加值文字与复制按钮并在值区 `grow`，移除嵌套值容器；`conversation.css` 去掉 `.fx-approval-key` 的 12px 覆盖并加 `center-left`，补齐 `.fx-approval-kv .fx-approval-mono` 12px 规则，使键与值同字号且垂直居中；新增 `ApprovalViewTest` 校验键 / 值 `centerY` 对齐。`Workbench.initDrawer` 不再预建 Console 面板，改为 `drawerPane` 首次访问时构建；`TerminalConsoleView` 在场景可见后延迟 160ms 再启动 PTY（`runExternalCommand` 保持立即启动并消费待聚焦标记）；`FDrawer` 展开时播放 150ms 淡入 + 10px 上滑过渡（离屏场景不播放并在收起 / 重复展开时复位）。同步 `docs/UI_DESIGN.md` §7.1、§10。

@@ -125,4 +125,24 @@ class ToolGroupViewTest {
           "name labels should start at the same x with or without detail");
     });
   }
+
+  /** 带增删统计的编辑行在行尾显示 +N / -N；未知统计时不显示空节点。 */
+  @Test
+  void rowShowsDiffStatsOnlyWhenKnown() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      ToolActivity withStats = new ToolActivity("", "", "src/Main.java", ToolKind.EDIT,
+          ToolState.COMPLETED, null, "", List.of(), "", 12, 3);
+      ToolActivity unknown = new ToolActivity("", "", "src/Other.java", ToolKind.EDIT,
+          ToolState.COMPLETED, null, "", List.of());
+      view.update(List.of(withStats, unknown));
+      view.setExpanded(true);
+
+      Label add = (Label) view.rowAt(0).lookup(".fx-tool-diff-add");
+      Label del = (Label) view.rowAt(0).lookup(".fx-tool-diff-del");
+      assertEquals("+12", add.getText());
+      assertEquals("-3", del.getText());
+      assertNull(view.rowAt(1).lookup(".fx-tool-diff-stats"));
+    });
+  }
 }

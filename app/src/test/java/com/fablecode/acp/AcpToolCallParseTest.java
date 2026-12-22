@@ -121,6 +121,55 @@ class AcpToolCallParseTest {
                 """));
 
         assertEquals("src/Main.java (+1/-1)", state.output());
+        assertEquals(1, state.additions());
+        assertEquals(1, state.deletions());
+    }
+
+    /** 内容块 diff 只有旧 / 新文本时按行 diff 统计增删。 */
+    @Test
+    void contentDiffCountsOldAndNewText() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_5","kind":"edit","status":"completed",
+                 "content":[{"type":"diff","path":"src/Main.java",
+                             "oldText":"a\\nb\\nc\\n","newText":"a\\nx\\ny\\nc\\n"}]}
+                """));
+        assertEquals(2, state.additions());
+        assertEquals(1, state.deletions());
+    }
+
+    /** 编辑工具 rawInput 的 oldString / newString 也能估算增删。 */
+    @Test
+    void editRawInputEstimatesLineStats() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call","toolCallId":"call_6","name":"edit","kind":"edit",
+                 "status":"in_progress","rawInput":{"filePath":"src/Main.java",
+                 "oldString":"a\\nb\\n","newString":"a\\nc\\n"}}
+                """));
+        assertEquals(1, state.additions());
+        assertEquals(1, state.deletions());
+    }
+
+    /** write 工具按整段内容计新增行，删除为 0。 */
+    @Test
+    void writeRawInputCountsAddedLines() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call","toolCallId":"call_7","name":"write_file","kind":"write",
+                 "status":"in_progress","rawInput":{"filePath":"src/New.java",
+                 "content":"one\\ntwo\\n"}}
+                """));
+        assertEquals(2, state.additions());
+        assertEquals(0, state.deletions());
+    }
+
+    /** 没有 diff 线索时统计保持未知，界面不显示伪造的 +0 -0。 */
+    @Test
+    void missingDiffLeavesLineStatsUnknown() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_8","status":"completed"}
+                """));
+        assertEquals(-1, state.additions());
+        assertEquals(-1, state.deletions());
+        assertTrue(!state.hasLineStats());
     }
 
     /**

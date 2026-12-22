@@ -42,7 +42,7 @@ class SessionTranscriptStoreTest {
                 ChatMessage.user("hello", "09:42"),
                 ChatMessage.agent("done", "09:43", List.of(new ToolActivity(
                         "Edit", "", "src/Main.java", ToolKind.EDIT, ToolState.COMPLETED,
-                        null, "1.1s", List.of("line"))), false),
+                        null, "1.1s", List.of("line"), "", 5, 2)), false),
                 SystemNote.warning(I18nKeys.UI_CHAT_MODE_CHANGE_FAILED),
                 ErrorNotice.of(ErrorSeverity.ERROR, I18nKeys.UI_ERROR_PROMPT,
                         I18nKeys.UI_ERROR_NATIVE_DETAIL)
@@ -63,6 +63,8 @@ class SessionTranscriptStoreTest {
         assertEquals("09:43", agent.time());
         assertEquals(1, agent.tools().size());
         assertEquals("1.1s", agent.tools().get(0).duration());
+        assertEquals(5, agent.tools().get(0).additions());
+        assertEquals(2, agent.tools().get(0).deletions());
         assertEquals(ErrorSeverity.WARNING, ((SystemNote) loaded.get(2)).severity());
         ErrorNotice error = (ErrorNotice) loaded.get(3);
         assertEquals(I18nKeys.UI_ERROR_PROMPT, error.titleKey());
@@ -120,6 +122,25 @@ class SessionTranscriptStoreTest {
         Files.writeString(store.fileFor("ses_corrupt"), "{not json");
 
         assertEquals(List.of(), store.load("ses_corrupt"));
+    }
+
+    /** 旧版快照没有增删行字段时按未知处理，不误显示 +0 -0。 */
+    @Test
+    void legacySnapshotWithoutLineStatsLoadsAsUnknown() throws Exception {
+        SessionTranscriptStore store = store();
+        Files.writeString(store.fileFor("ses_legacy"), """
+                {"version":1,"sessionId":"ses_legacy","savedAt":"2026-12-01T00:00:00Z",
+                 "items":[{"type":"message","role":"AGENT","time":"09:43","markdown":"",
+                           "streaming":false,"tools":[{"name":"Edit","nameKey":"",
+                           "target":"src/Main.java","kind":"EDIT","state":"COMPLETED",
+                           "duration":"1.0s","detailLines":[],"command":""}]}]}
+                """);
+        ChatMessage restored = (ChatMessage) store.load("ses_legacy").get(0);
+        assertEquals(1, restored.tools().size());
+        ToolActivity tool = restored.tools().get(0);
+        assertTrue(!tool.hasLineStats());
+        assertEquals(-1, tool.additions());
+        assertEquals(-1, tool.deletions());
     }
 
     /** 删除快照：文件消失、再读为空；不存在的会话返回 false。 */
