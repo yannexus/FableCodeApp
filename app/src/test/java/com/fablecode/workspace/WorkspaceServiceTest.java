@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -12,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -124,6 +127,7 @@ class WorkspaceServiceTest {
         assertTrue(content.modified());
         assertFalse(content.binary());
         assertFalse(content.truncated());
+        assertEquals("UTF-8", content.encoding());
     }
 
     /**
@@ -151,6 +155,119 @@ class WorkspaceServiceTest {
                 .readFile(tempDir, "image.bin", false).orElseThrow();
         assertTrue(content.binary());
         assertEquals("", content.content());
+        assertEquals("", content.encoding(), "二进制文件不显示编码");
+    }
+
+    /**
+     * 编码识别：UTF-8 BOM、UTF-16 LE BOM 与非法 UTF-8 回退 GBK。
+     */
+    @Test
+    void readFileDetectsBomAndGbkEncodings() throws IOException {
+        byte[] utf8Bom = concat(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF},
+                "hi".getBytes(StandardCharsets.UTF_8));
+        Files.write(tempDir.resolve("bom.txt"), utf8Bom);
+        FileContent bom = new WorkspaceService().readFile(tempDir, "bom.txt", false).orElseThrow();
+        assertEquals("UTF-8 BOM", bom.encoding());
+        assertEquals("hi", bom.content(), "BOM 不应留在正文首字符");
+        assertFalse(bom.binary());
+
+        byte[] utf16Le = concat(new byte[] {(byte) 0xFF, (byte) 0xFE},
+                "hi".getBytes(StandardCharsets.UTF_16LE));
+        Files.write(tempDir.resolve("utf16.txt"), utf16Le);
+        FileContent le = new WorkspaceService().readFile(tempDir, "utf16.txt", false).orElseThrow();
+        assertEquals("UTF-16 LE", le.encoding());
+        assertEquals("hi", le.content());
+        assertFalse(le.binary(), "UTF-16 BOM 文本不应被 NUL 字节误判为二进制");
+
+        byte[] gbkBytes = "中文".getBytes(Charset.forName("GBK"));
+        Files.write(tempDir.resolve("gbk.txt"), gbkBytes);
+        FileContent gbk = new WorkspaceService().readFile(tempDir, "gbk.txt", false).orElseThrow();
+        assertEquals("GBK", gbk.encoding());
+        assertEquals("中文", gbk.content());
+        assertFalse(gbk.binary());
+    }
+
+    /**
+     * 超过读取上限被截断的 GBK / UTF-8 文件仍按原编码解码，不能因末尾半个字符误判。
+     */
+    @Test
+    void readFileKeepsEncodingWhenTruncated() throws IOException {
+        assertEquals(10 * 1024 * 1024, WorkspaceService.MAX_FILE_BYTES,
+            "文本读取上限应为 10 MB");
+        // 前缀长度让上限切口正好落在多字节字符中间：开头放中文（用于编码识别），
+        // 其余用 ASCII 填到 MAX-1，再追加一个中文的首字节，验证截断时仍能识别编码。
+        byte[] utf8Prefix = new byte[WorkspaceService.MAX_FILE_BYTES - 1];
+        java.util.Arrays.fill(utf8Prefix, (byte) 'a');
+        byte[] utf8Head = "中文".getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(utf8Head, 0, utf8Prefix, 0, utf8Head.length);
+        Files.write(tempDir.resolve("big-utf8.txt"),
+            concat(utf8Prefix, "中文".getBytes(StandardCharsets.UTF_8)));
+        FileContent utf8 = new WorkspaceService().readFile(tempDir, "big-utf8.txt", false).orElseThrow();
+        assertTrue(utf8.truncated());
+        assertEquals("UTF-8", utf8.encoding());
+        assertTrue(utf8.content().startsWith("中文"), "UTF-8 截断文件不应被误判成 GBK");
+        assertEquals('\uFFFD', utf8.content().charAt(utf8.content().length() - 1),
+            "切口落在半个 UTF-8 字符上时末尾应替换为 U+FFFD");
+
+        byte[] gbkPrefix = new byte[WorkspaceService.MAX_FILE_BYTES - 1];
+        java.util.Arrays.fill(gbkPrefix, (byte) 'a');
+        byte[] gbkHead = "中文".getBytes(Charset.forName("GBK"));
+        System.arraycopy(gbkHead, 0, gbkPrefix, 0, gbkHead.length);
+        Files.write(tempDir.resolve("big-gbk.html"),
+            concat(gbkPrefix, "中文".getBytes(Charset.forName("GBK"))));
+        FileContent gbk = new WorkspaceService().readFile(tempDir, "big-gbk.html", false).orElseThrow();
+        assertTrue(gbk.truncated());
+        assertEquals("GBK", gbk.encoding());
+        assertTrue(gbk.content().startsWith("中文"), "截断的 GBK 文件不应按 UTF-8 解成乱码");
+        assertTrue(gbk.content().chars().noneMatch(cp -> cp > 0x7F && cp < 0x3000),
+                "正确 GBK 解码后不应出现希腊 / 西里尔等缺字回退码位");
+    }
+
+    /** 图片扩展名识别：常见位图与 svg 走图片预览，.bin 等仍按文本 / 二进制读取。 */
+    @Test
+    void isImageFileRecognizesCommonExtensions() {
+        assertTrue(WorkspaceService.isImageFile("a.png"));
+        assertTrue(WorkspaceService.isImageFile("assets/photo.JPG"));
+        assertTrue(WorkspaceService.isImageFile("dir\\pic.JPEG"));
+        assertTrue(WorkspaceService.isImageFile("icon.svg"));
+        assertFalse(WorkspaceService.isImageFile("image.bin"));
+        assertFalse(WorkspaceService.isImageFile("archive.png.zip"));
+        assertFalse(WorkspaceService.isImageFile("trailing."));
+        assertFalse(WorkspaceService.isImageFile("png"));
+        assertFalse(WorkspaceService.isImageFile(null));
+    }
+
+    /** 读取图片原始字节与磁盘签名，并拒绝越界路径。 */
+    @Test
+    void readImageReturnsBytesAndSignature() throws IOException {
+        byte[] bytes = new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 1, 2, 3};
+        Files.createDirectories(tempDir.resolve("assets"));
+        Path file = tempDir.resolve("assets/a.png");
+        Files.write(file, bytes);
+        WorkspaceService service = new WorkspaceService();
+
+        ImageContent content = service.readImage(tempDir, "assets/a.png").orElseThrow();
+        assertEquals("assets/a.png", content.path());
+        assertArrayEquals(bytes, content.bytes());
+        assertFalse(content.tooLarge());
+        assertEquals(bytes.length, content.size());
+        assertEquals(Files.getLastModifiedTime(file).toMillis(), content.lastModified());
+
+        WorkspaceService.ImageSignature signature =
+            service.imageSignature(tempDir, "assets/a.png").orElseThrow();
+        assertEquals(content.lastModified(), signature.lastModified());
+        assertEquals(content.size(), signature.size());
+
+        assertTrue(service.readImage(tempDir, "../outside.png").isEmpty());
+        assertTrue(service.imageSignature(tempDir, "missing.png").isEmpty());
+    }
+
+    /** 拼接字节数组。 */
+    private static byte[] concat(byte[] head, byte[] tail) {
+        byte[] result = new byte[head.length + tail.length];
+        System.arraycopy(head, 0, result, 0, head.length);
+        System.arraycopy(tail, 0, result, head.length, tail.length);
+        return result;
     }
 
     /**

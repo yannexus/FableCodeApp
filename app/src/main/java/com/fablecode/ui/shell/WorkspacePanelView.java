@@ -59,6 +59,18 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onRunScriptInternal = path -> {
   };
 
+  /** 粘贴回调（复制 / 剪切后粘贴到目标目录）。 */
+  private Consumer<FFileTree.PasteRequest> onPaste = request -> {
+  };
+
+  /** 重命名回调（右键 Rename / F2）。 */
+  private Consumer<String> onRename = path -> {
+  };
+
+  /** 删除回调（右键 Delete… / Delete 键）。 */
+  private Consumer<String> onDelete = path -> {
+  };
+
   /** 行图标位图缓存：文件树 6 种文件 glyph（含通用 file）+ 1 种目录，同一主题下按类共享位图。 */
   private final Map<String, Image> iconImages = new HashMap<>();
 
@@ -82,6 +94,9 @@ public final class WorkspacePanelView extends VBox {
     tree.setScriptChecker(WorkspacePanelView::isScriptFile);
     tree.setOnRunScript(path -> onRunScript.accept(path));
     tree.setOnRunScriptInternal(path -> onRunScriptInternal.accept(path));
+    tree.setOnPaste(request -> onPaste.accept(request));
+    tree.setOnRename(path -> onRename.accept(path));
+    tree.setOnDelete(path -> onDelete.accept(path));
   }
 
   /**
@@ -512,6 +527,36 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setOnRunScriptInternal(Consumer<String> callback) {
     onRunScriptInternal = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册粘贴回调：文件树右键 Paste 或 Ctrl+V 时触发。
+   *
+   * @param callback 回调（源路径、目标目录、是否剪切）；null 表示不处理
+   */
+  public void setOnPaste(Consumer<FFileTree.PasteRequest> callback) {
+    onPaste = callback == null ? request -> {
+    } : callback;
+  }
+
+  /**
+   * 注册重命名回调：文件树右键 Rename 或 F2 时触发。
+   *
+   * @param callback 回调（树内相对路径）；null 表示不处理
+   */
+  public void setOnRename(Consumer<String> callback) {
+    onRename = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册删除回调：文件树右键 Delete… 或 Delete 键时触发。
+   *
+   * @param callback 回调（树内相对路径）；null 表示不处理
+   */
+  public void setOnDelete(Consumer<String> callback) {
+    onDelete = callback == null ? path -> {
     } : callback;
   }
 

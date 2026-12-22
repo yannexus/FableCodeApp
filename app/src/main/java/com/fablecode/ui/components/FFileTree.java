@@ -1,5 +1,6 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.attachment.ClipboardFiles;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FPopover;
@@ -26,6 +27,10 @@ import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Label;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -62,6 +67,9 @@ public class FFileTree extends VBox {
 
   /** 选中伪类。 */
   private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
+
+  /** 剪切中伪类：所在条目已放入剪贴板等待移动，行整体压暗。 */
+  private static final PseudoClass CUT = PseudoClass.getPseudoClass("cut");
 
   /**
    * 变更标记。
@@ -288,6 +296,42 @@ public class FFileTree extends VBox {
    */
   public record DirEntry(String name, boolean directory) {}
 
+  /**
+   * 粘贴请求：调用方据此把源条目复制或移动到目标目录。
+   *
+   * @param sources   源路径列表：树内条目是工作区相对路径，系统剪贴板来源则是绝对路径
+   * @param targetDir 目标目录相对路径；空串表示工作区根
+   * @param cut       true 表示剪切（移动），false 表示复制
+   */
+  public record PasteRequest(List<String> sources, String targetDir, boolean cut) {
+  }
+
+  /**
+   * 文件树剪贴板：记录树内相对路径、对应磁盘绝对路径（用于和系统剪贴板比对）与是否剪切。
+   *
+   * @param paths         树内相对路径
+   * @param files         磁盘绝对路径
+   * @param cut           是否剪切（粘贴后移动）
+   * @param systemSynced  是否已成功写入系统剪贴板（写入失败时退化为纯应用内剪贴板）
+   */
+  private record FileClipboard(List<String> paths, List<Path> files, boolean cut,
+                               boolean systemSynced) {
+
+    /** 空剪贴板。 */
+    private static final FileClipboard EMPTY = new FileClipboard(List.of(), List.of(), false, false);
+
+    /** 是否没有可粘贴的内容。 */
+    private boolean isEmpty() {
+      return paths.isEmpty();
+    }
+
+    /** 系统剪贴板里的文件是否就是这份剪贴板记录的这一批。 */
+    private boolean matchesFiles(List<Path> other) {
+      return !files.isEmpty() && other != null && files.size() == other.size()
+          && files.containsAll(other);
+    }
+  }
+
   /** 待物化子项。 */
   private static final class Child {
 
@@ -408,6 +452,19 @@ public class FFileTree extends VBox {
   /** 树内相对路径 → 磁盘绝对路径（拖拽时写进剪贴板）；未设置时只有绝对路径能拖。 */
   private java.util.function.Function<String, Path> pathResolver;
 
+  /** 剪贴板 / 系统剪贴板状态变化后的刷新由调用方触发；这里只清记录与压暗。 */
+  /** 内部剪贴板镜像：与系统剪贴板里的文件剪贴板保持同步，并额外记录剪切的移动语义。 */
+  private FileClipboard clipboard = FileClipboard.EMPTY;
+
+  /** 粘贴回调：由工作台在后台执行实际的复制 / 移动。 */
+  private java.util.function.Consumer<PasteRequest> onPaste = request -> {};
+
+  /** 重命名回调：右键 Rename / F2 触发，由工作台弹对话框并执行重命名。 */
+  private java.util.function.Consumer<String> onRename = path -> {};
+
+  /** 删除回调：右键 Delete / Delete 键触发，由工作台弹确认框并执行永久删除。 */
+  private java.util.function.Consumer<String> onDelete = path -> {};
+
   /** 文件行右键菜单；按行重建内容，同一时间只开一个。 */
   private final FPopover contextMenu = new FPopover().group("file-tree-menu");
 
@@ -487,6 +544,67 @@ public class FFileTree extends VBox {
   }
 
   /**
+   * 注册粘贴回调：右键菜单 / Ctrl+V 触发粘贴时调用。
+   *
+   * @param handler 回调；null 表示不处理
+   */
+  public void setOnPaste(java.util.function.Consumer<PasteRequest> handler) {
+    onPaste = handler == null ? request -> {} : handler;
+  }
+
+  /**
+   * 注册重命名回调：右键 Rename 或 F2 触发，由调用方弹对话框并执行重命名。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnRename(java.util.function.Consumer<String> handler) {
+    onRename = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册删除回调：右键菜单 Delete… 或聚焦行按 Delete 键触发，由调用方弹确认框并执行删除。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnDelete(java.util.function.Consumer<String> handler) {
+    onDelete = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 当前剪贴板中的源路径（空列表表示剪贴板为空）。
+   *
+   * @return 树内相对路径
+   */
+  public List<String> clipboardPaths() {
+    return clipboard.paths();
+  }
+
+  /**
+   * 剪贴板是否为剪切（粘贴后移动）。
+   *
+   * @return true 表示剪切
+   */
+  public boolean clipboardCut() {
+    return clipboard.cut() && !clipboard.isEmpty();
+  }
+
+  /**
+   * 清空剪贴板并取消剪切行的压暗（剪切粘贴成功后由调用方调用）；写入过系统剪贴板时一并清掉，
+   * 避免资源管理器继续显示一批已不存在的剪切文件。
+   */
+  public void clearClipboard() {
+    boolean synced = clipboard.systemSynced();
+    if (clipboard.isEmpty()) {
+      return;
+    }
+    clipboard = FileClipboard.EMPTY;
+    if (synced) {
+      clearSystemClipboard();
+    }
+    refresh();
+  }
+
+  /**
    * 注册树内相对路径 → 绝对路径的解析器，供「从文件树拖文件到输入器」使用。
    *
    * <p>不设置时只有本身就是绝对路径的条目可以拖出。</p>
@@ -554,6 +672,8 @@ public class FFileTree extends VBox {
     setSpacing(0);
     setMinHeight(80);
     setPrefHeight(220);
+    // 空白处可持焦点：选中清空后 Ctrl+V 仍能把外部文件粘贴到工作区根。
+    setFocusTraversable(true);
     rows.getStyleClass().add("f-tree-rows");
     rows.setFillWidth(true);
     // fitToWidth(true) + 行内容自然撑出的 minWidth：内容比视口窄时 ScrollPane 把行撑满视口
@@ -563,6 +683,91 @@ public class FFileTree extends VBox {
     scroll.fitToWidth(true);
     VBox.setVgrow(scroll, Priority.ALWAYS);
     getChildren().add(scroll);
+    // 行以外（空白处）右键：有可粘贴内容时给一个粘贴到工作区根的入口。
+    setOnContextMenuRequested(event -> {
+      if (event.isConsumed() || !hasPasteSource()) {
+        return;
+      }
+      contextMenu.hide();
+      contextMenu.clear();
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_PASTE), null, () -> pasteTo(""))
+          .shortcut("Ctrl+V");
+      contextMenu.showAt(this, event.getScreenX(), event.getScreenY());
+      event.consume();
+    });
+    // 文件树级快捷键：焦点在树上（不在某一行）时也能 Ctrl+V 粘贴，Esc 清空当前选中。
+    addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+      if (event.isShortcutDown() && !event.isShiftDown() && !event.isAltDown()) {
+        if (isRowTarget(event.getTarget())) {
+          return; // 行内快捷键由行自己的处理器按该行条目执行
+        }
+        switch (event.getCode()) {
+          case C -> {
+            if (selected != null) {
+              copyItem(selected);
+              event.consume();
+            }
+          }
+          case X -> {
+            if (selected != null) {
+              cutItem(selected);
+              event.consume();
+            }
+          }
+          case V -> {
+            pasteIntoSelectedOrRoot();
+            event.consume();
+          }
+          default -> {
+          }
+        }
+        return;
+      }
+      if (event.getCode() == KeyCode.ESCAPE && selected != null) {
+        clearSelection();
+        event.consume();
+      }
+    });
+    // 单击行以外空白区域清空选中；滚动条上的点击不算空白。
+    addEventFilter(MouseEvent.MOUSE_CLICKED, event -> {
+      if (event.getButton() != MouseButton.PRIMARY || event.getClickCount() != 1) {
+        return;
+      }
+      if (isRowOrScrollbarTarget(event.getTarget())) {
+        return;
+      }
+      if (selected != null) {
+        clearSelection();
+      }
+      requestFocus();
+    });
+  }
+
+  /** 点击 / 按键目标是否位于文件行内。 */
+  private static boolean isRowTarget(Object target) {
+    if (!(target instanceof Node node)) {
+      return false;
+    }
+    for (Node current = node; current != null; current = current.getParent()) {
+      if (current.getStyleClass().contains("f-tree-row")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 点击目标是否位于文件行或滚动条内（点击行保持选中，点击空白才清空）。 */
+  private static boolean isRowOrScrollbarTarget(Object target) {
+    if (!(target instanceof Node node)) {
+      return false;
+    }
+    for (Node current = node; current != null; current = current.getParent()) {
+      if (current.getStyleClass().contains("f-tree-row")
+          || current.getStyleClass().contains("scroll-bar")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -1196,6 +1401,16 @@ public class FFileTree extends VBox {
     return selectedPath.get();
   }
 
+  /** 清空选中状态（点击空白或按 Esc 时调用），不改变展开状态。 */
+  public void clearSelection() {
+    deferredSelection = "";
+    if (selected == null && selectedPath.get().isEmpty()) {
+      return;
+    }
+    selectItem(null);
+    fireStateChanged();
+  }
+
   /**
    * 根节点（只读）。
    *
@@ -1364,7 +1579,7 @@ public class FFileTree extends VBox {
     updateRow(view);
 
     row.setOnMouseClicked(event -> {
-      if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY
+      if (event.getButton() != MouseButton.PRIMARY
           || event.getClickCount() != 1) {
         return;
       }
@@ -1413,11 +1628,163 @@ public class FFileTree extends VBox {
       }
     });
     row.setOnKeyPressed(event -> {
+      if (event.getCode() == KeyCode.F2 && !event.isShortcutDown() && !event.isAltDown()) {
+        onRename.accept(item.path());
+        event.consume();
+        return;
+      }
+      if (event.getCode() == KeyCode.DELETE
+          && !event.isShortcutDown() && !event.isAltDown() && !event.isShiftDown()) {
+        onDelete.accept(item.path());
+        event.consume();
+        return;
+      }
+      if (event.isShortcutDown() && !event.isShiftDown() && !event.isAltDown()
+          && handleClipboardKey(item, event.getCode())) {
+        event.consume();
+        return;
+      }
       if (handleKey(item, event.getCode())) {
         event.consume();
       }
     });
     return view;
+  }
+
+  /**
+   * 行内剪贴板快捷键：Ctrl+C 复制、Ctrl+X 剪切、Ctrl+V 粘贴（与右键菜单走同一套方法）。
+   *
+   * @param item 当前焦点行
+   * @param code 按键
+   * @return true 表示已处理
+   */
+  private boolean handleClipboardKey(Item item, KeyCode code) {
+    switch (code) {
+      case C -> copyItem(item);
+      case X -> cutItem(item);
+      case V -> pasteInto(item);
+      default -> {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Ctrl+V：有选中项时粘贴到其目录（文件进父目录），无选中项时粘贴到工作区根。
+   */
+  private void pasteIntoSelectedOrRoot() {
+    Item target = selected;
+    if (target == null) {
+      pasteTo("");
+    } else {
+      pasteInto(target);
+    }
+  }
+
+  /** 复制条目：写入文件树剪贴板并同步到系统剪贴板（可粘贴到资源管理器）。 */
+  private void copyItem(Item item) {
+    setClipboard(item, false);
+  }
+
+  /** 剪切条目：写入文件树剪贴板并同步到系统剪贴板，对应行压暗，粘贴成功后由调用方清空。 */
+  private void cutItem(Item item) {
+    setClipboard(item, true);
+  }
+
+  /**
+   * 更新剪贴板内容并刷新行状态（剪切行压暗 / 取消压暗）。
+   *
+   * <p>尽量把文件的磁盘绝对路径写入系统剪贴板（与资源管理器共用复制 / 粘贴）；
+   * 拿不到绝对路径或系统剪贴板不可用时退化为纯应用内剪贴板。</p>
+   */
+  private void setClipboard(Item item, boolean cut) {
+    String normalized = normalize(item.path());
+    if (normalized.isEmpty()) {
+      return;
+    }
+    Path absolute = absolutePath(item);
+    List<Path> files = absolute == null ? List.of() : List.of(absolute);
+    boolean synced = !files.isEmpty() && ClipboardFiles.write(files);
+    clipboard = new FileClipboard(List.of(normalized), files, cut, synced);
+    refresh();
+  }
+
+  /**
+   * 把剪贴板内容粘贴到条目对应目录：目录行粘贴进该目录，文件行粘贴到其父目录。
+   */
+  private void pasteInto(Item item) {
+    pasteTo(item.directory ? item.path() : parentPath(item.path()));
+  }
+
+  /**
+   * 向指定目录发起粘贴请求。
+   *
+   * <p>来源优先级：应用内剪贴板仍与系统剪贴板一致 → 沿用应用内的相对路径与剪切标记（剪切即移动）；
+   * 否则若系统剪贴板里是外部复制的文件（如资源管理器）→ 按绝对路径复制进来；
+   * 两者都为空则忽略。</p>
+   */
+  private void pasteTo(String targetDir) {
+    String target = normalize(targetDir);
+    reconcileClipboard();
+    FileClipboard current = clipboard;
+    if (!current.isEmpty()) {
+      onPaste.accept(new PasteRequest(current.paths(), target, current.cut()));
+      return;
+    }
+    List<Path> external = systemClipboardFiles();
+    if (external.isEmpty()) {
+      return;
+    }
+    List<String> sources = new ArrayList<>(external.size());
+    for (Path path : external) {
+      sources.add(path.toString());
+    }
+    onPaste.accept(new PasteRequest(List.copyOf(sources), target, false));
+  }
+
+  /**
+   * 是否当前有可粘贴的来源（本树复制 / 剪切的条目，或系统剪贴板里的文件）。
+   *
+   * @return true 表示 Paste 菜单项应出现
+   */
+  private boolean hasPasteSource() {
+    reconcileClipboard();
+    return !clipboard.isEmpty() || !systemClipboardFiles().isEmpty();
+  }
+
+  /**
+   * 让内部剪贴板镜像与系统剪贴板保持一致：已写入系统剪贴板后，若系统剪贴板被外部内容
+   * 替换 / 清空（复制了别处的文件或文字），应用内剪贴板随之作废并取消剪切压暗。
+   */
+  private void reconcileClipboard() {
+    FileClipboard current = clipboard;
+    if (current.isEmpty() || !current.systemSynced()) {
+      return;
+    }
+    if (!current.matchesFiles(systemClipboardFiles())) {
+      clipboard = FileClipboard.EMPTY;
+      refresh();
+    }
+  }
+
+  /**
+   * 读取系统剪贴板里的文件（绝对路径）；没有文件或剪贴板不可用时返回空列表。
+   */
+  private static List<Path> systemClipboardFiles() {
+    return ClipboardFiles.read();
+  }
+
+  /** 清空系统剪贴板（仅在内部剪切 / 复制已同步且粘贴完成后调用）。 */
+  private static void clearSystemClipboard() {
+    ClipboardFiles.clear();
+  }
+
+  /** 路径的父目录（顶层条目返回空串，表示工作区根）。 */
+  private static String parentPath(String path) {
+    String normalized = normalize(path);
+    int slash = normalized.lastIndexOf('/');
+    return slash < 0 ? "" : normalized.substring(0, slash);
   }
 
   /**
@@ -1435,6 +1802,20 @@ public class FFileTree extends VBox {
     contextMenu.clear();
     contextMenu.addTitle(item.name());
     Path absolute = absolutePath(item);
+    // 复制 / 剪切 / 粘贴 / 重命名固定排在最前；粘贴只在有可粘贴内容时出现（不放点了没反应的禁用项）。
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_CUT), null, () -> cutItem(item))
+        .shortcut("Ctrl+X");
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY), null, () -> copyItem(item))
+        .shortcut("Ctrl+C");
+    if (hasPasteSource()) {
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_PASTE), null, () -> pasteInto(item))
+          .shortcut("Ctrl+V");
+    }
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RENAME), null,
+        () -> onRename.accept(item.path())).shortcut("F2");
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_DELETE), null,
+        () -> onDelete.accept(item.path())).shortcut("Delete");
+    contextMenu.addSeparator();
     // 脚本文件区分内部运行（抽屉 Console）与外部运行（独立窗口）；目录与普通文件不显示。
     if (!item.directory && scriptChecker.test(item.name())) {
       contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_RUN_IN_CONSOLE), null,
@@ -1535,10 +1916,12 @@ public class FFileTree extends VBox {
     return content;
   }
 
-  /** 更新一行的可变状态（标记 / 箭头 / 选中）。 */
+  /** 更新一行的可变状态（标记 / 箭头 / 选中 / 剪切压暗）。 */
   private void updateRow(RowView view) {
     Item item = view.item;
     view.root.pseudoClassStateChanged(SELECTED, item == selected);
+    view.root.pseudoClassStateChanged(CUT,
+        clipboard.cut() && clipboard.paths().contains(item.path()));
     boolean expandable = item.directory && item.hasChildren();
     view.arrow.setVisible(expandable);
     view.arrow.setRotate(item.expanded && expandable ? 90 : 0);

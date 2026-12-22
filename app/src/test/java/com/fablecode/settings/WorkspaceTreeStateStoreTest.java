@@ -30,7 +30,8 @@ class WorkspaceTreeStateStoreTest {
         WorkspaceTreeStateStore store = new WorkspaceTreeStateStore(new ObjectMapper(), file);
         WorkspaceTreeStateStore.State state = new WorkspaceTreeStateStore.State(
             List.of("src", "src/main", "src"), "src/main/A.java",
-            List.of("src/main/A.java", "docs/README.md"), "docs/README.md");
+            List.of("src/main/A.java", "docs/README.md"), "docs/README.md",
+            List.of("ses_1", "ses_2", "ses_1"), "ses_2");
 
         store.save("D:/work/one", state);
         store.save("D:/work/two", WorkspaceTreeStateStore.State.empty());
@@ -40,7 +41,28 @@ class WorkspaceTreeStateStoreTest {
         assertEquals("src/main/A.java", loaded.selected(), "选中文件应保留");
         assertEquals(List.of("src/main/A.java", "docs/README.md"), loaded.openFiles(), "页签顺序应保留");
         assertEquals("docs/README.md", loaded.activeFile(), "激活页签应保留");
+        assertEquals(List.of("ses_1", "ses_2"), loaded.openSessions(), "会话页签应去重保序");
+        assertEquals("ses_2", loaded.activeSession(), "激活会话应保留");
         assertEquals(WorkspaceTreeStateStore.State.empty(), store.load("D:/work/absent"), "未记录的工作区应为空状态");
+    }
+
+    /**
+     * 旧版 workspace.json 没有会话字段：按空表 / 空串读入，不抛异常。
+     *
+     * @throws Exception IO
+     */
+    @Test
+    void legacyFileWithoutSessionFieldsLoadsEmptySessions() throws Exception {
+        Path file = temp.resolve("workspace.json");
+        Files.writeString(file, "[{\"workspace\":\"D:/work/old\",\"expanded\":[\"src\"],"
+            + "\"selected\":\"src/A.java\",\"openFiles\":[\"src/A.java\"],"
+            + "\"activeFile\":\"src/A.java\"}]");
+        WorkspaceTreeStateStore store = new WorkspaceTreeStateStore(new ObjectMapper(), file);
+        WorkspaceTreeStateStore.State loaded = store.load("D:/work/old");
+        assertEquals(List.of("src/A.java"), loaded.openFiles(), "旧字段应继续生效");
+        assertEquals("src/A.java", loaded.activeFile(), "旧激活文件应继续生效");
+        assertEquals(List.of(), loaded.openSessions(), "缺失的会话列表应为空");
+        assertEquals("", loaded.activeSession(), "缺失的激活会话应为空串");
     }
 
     /**

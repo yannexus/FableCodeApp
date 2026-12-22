@@ -110,6 +110,11 @@
 
 /* 悬停时图标升到主文字色（原型 .win-btn:hover{color:var(--text)}） */
 .f-title-button:hover .f-title-icon {
+    -fx-fill: -fx-fableui-text-primary;
+}
+
+.f-title-button:hover .f-title-icon-close {
+    -fx-fill: transparent;
     -fx-stroke: -fx-fableui-text-primary;
 }
 
@@ -128,17 +133,28 @@
 
 .f-title-button-close:hover .f-title-icon,
 .f-title-button-close:pressed .f-title-icon {
+    -fx-fill: -fx-fableui-close-icon-active;
+}
+
+.f-title-button-close:hover .f-title-icon-close,
+.f-title-button-close:pressed .f-title-icon-close {
+    -fx-fill: transparent;
     -fx-stroke: -fx-fableui-close-icon-active;
 }
 
 /*
- * 图标：描边型矢量（fill 透明 + 1px 描边），颜色跟主题走。
- * 这三个图形刻意不用 Lucide：Windows 标题栏按钮就是 1px、方头的直角线条，原型已按本类改回同一组路径。
+ * 图标：最小化 / 最大化 / 还原由 Java 按设备物理像素栅格生成填充路径（125% / 150% 分数缩放
+ * 下也保持 1 个物理像素的清晰线条，不再用 1 逻辑像素描边被抗锯齿摊粗）；关闭按钮是对角线，
+ * 保留 1 物理像素描边，粗细由 Java 按 outputScale 换算。
  */
 .f-title-icon {
+    -fx-fill: -fx-fableui-system-button-icon;
+    -fx-stroke: transparent;
+}
+
+.f-title-icon-close {
     -fx-fill: transparent;
     -fx-stroke: -fx-fableui-system-button-icon;
-    -fx-stroke-width: 1;
 }
 
 /* ==================== 图标（SVG） ==================== */
@@ -1117,7 +1133,7 @@
     -fx-min-height: 24;
     -fx-pref-height: 24;
     -fx-max-height: 24;
-    -fx-padding: 0 5 0 12;
+    -fx-padding: 0 8 0 12;
     -fx-alignment: center-left;
     -fx-background-color: -fx-fableui-border, -fx-fableui-control-background;
     -fx-background-insets: 0, 1 0 0 0;
@@ -1154,7 +1170,7 @@
 
 /* 右侧按钮组间距 12（原型 .statusbar 的 gap:12px 对三个 .sb-btn 同样生效） */
 .f-status-actions {
-    -fx-spacing: 12;
+    -fx-spacing: 10;
     -fx-alignment: center-right;
 }
 
@@ -1502,91 +1518,6 @@
 
 .f-system-note-error .f-system-note-text {
     -fx-text-fill: -fx-fableui-text-danger;
-}
-
-/* ---------- FNotice ---------- */
-
-/* 阴影层与卡片同形：投影挂在它身上，卡片本身不挂 effect（effect 会放大命中区域）。 */
-.f-notice-shadow {
-    -fx-background-color: -fx-fableui-title-background;
-    -fx-background-radius: 10;
-}
-
-.f-notice-card {
-    -fx-background-color: -fx-fableui-title-background;
-    -fx-background-radius: 10;
-    -fx-border-color: -fx-fableui-border;
-    -fx-border-radius: 10;
-    -fx-border-width: 1;
-    -fx-padding: 12;
-    -fx-spacing: 10;
-}
-
-.f-notice-mark {
-    -fx-min-width: 20;
-    -fx-min-height: 20;
-    -fx-pref-width: 20;
-    -fx-pref-height: 20;
-    -fx-alignment: center;
-    -fx-background-color: -fx-fableui-fill;
-    -fx-background-radius: 10;
-    -fx-font-size: 10px;
-    -fx-font-weight: bold;
-    -fx-text-fill: -fx-fableui-text-secondary;
-}
-
-.f-notice-title {
-    -fx-font-size: 12.5px;
-    -fx-font-weight: bold;
-    -fx-text-fill: -fx-fableui-text-primary;
-}
-
-.f-notice-text {
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fableui-text-secondary;
-}
-
-/* 关闭按钮：20×20，平时透明；与页签关闭同一套悬停节奏。 */
-.f-notice-close {
-    -fx-min-width: 20;
-    -fx-min-height: 20;
-    -fx-pref-width: 20;
-    -fx-pref-height: 20;
-    -fx-padding: 0;
-    -fx-background-color: transparent;
-    -fx-background-radius: 4;
-    -fx-font-size: 12px;
-    -fx-text-fill: -fx-fableui-text-secondary;
-}
-
-.f-notice-close:hover {
-    -fx-background-color: -fx-fableui-border;
-    -fx-text-fill: -fx-fableui-text-primary;
-}
-
-.f-notice-close:pressed {
-    -fx-background-color: -fx-fableui-sunken;
-}
-
-/* 成功档没有独立的浅底 token：用中性底 + 成功文字色，形状仍由 ✓ 承担。 */
-.f-notice-success .f-notice-mark {
-    -fx-background-color: -fx-fableui-fill;
-    -fx-text-fill: -fx-fableui-text-success;
-}
-
-.f-notice-warning .f-notice-mark {
-    -fx-background-color: -fx-fableui-warning-soft;
-    -fx-text-fill: -fx-fableui-text-warning;
-}
-
-.f-notice-error .f-notice-mark {
-    -fx-background-color: -fx-fableui-danger-soft;
-    -fx-text-fill: -fx-fableui-text-danger;
-}
-
-/* 通知堆叠：自上而下，间距 8；自身不参与命中，只有卡片可点。 */
-.f-notice-stack {
-    -fx-spacing: 8;
 }
 
 /* ---------- FListRow ---------- */

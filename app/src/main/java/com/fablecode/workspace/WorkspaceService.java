@@ -7,6 +7,11 @@ import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
@@ -23,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 工作区服务：扫描项目目录、读取文件、汇总 Git 状态。
@@ -35,8 +41,16 @@ import java.util.Optional;
  */
 public final class WorkspaceService {
 
-    /** 单个文件读取上限（字节）；超出部分截断。 */
-    static final int MAX_FILE_BYTES = 512 * 1024;
+    /** 单个文本文件读取上限（字节）：10 MB，超出部分截断。 */
+    static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+    /** 图片只读预览上限：防止误开超大图把内存拉满。 */
+    static final long MAX_IMAGE_BYTES = 32L * 1024 * 1024;
+
+    /** 识别为图片并走图片预览的扩展名。 */
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of(
+            "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "webp", "ico", "svg",
+            "tif", "tiff");
 
     /** 判断二进制时检查的字节数。 */
     private static final int BINARY_SNIFF_BYTES = 8000;
@@ -1235,15 +1249,11 @@ public final class WorkspaceService {
      * @param root         项目根目录
      * @param relativePath 相对路径
      * @param modified     是否有未提交变更
-     * @return 文件内容；路径非法 / 文件不存在时为空
+     * @return 文件内容（含编码识别结果）；路径非法 / 文件不存在时为空
      */
     public Optional<FileContent> readFile(Path root, String relativePath, boolean modified) {
-        if (root == null || relativePath == null || relativePath.isBlank()) {
-            return Optional.empty();
-        }
-        Path base = root.toAbsolutePath().normalize();
-        Path file = base.resolve(relativePath.replace('\\', '/')).normalize();
-        if (!file.startsWith(base) || !Files.isRegularFile(file)) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null) {
             return Optional.empty();
         }
         try {
@@ -1257,13 +1267,248 @@ public final class WorkspaceService {
             } else {
                 bytes = Files.readAllBytes(file);
             }
-            boolean binary = isBinary(bytes);
-            String content = binary ? "" : new String(bytes, StandardCharsets.UTF_8);
+            DecodedContent decoded = decodeContent(bytes, truncated);
             return Optional.of(new FileContent(relativePath.replace('\\', '/'), languageOf(file),
-                    content, modified, binary, truncated));
+                    decoded.text(), modified, decoded.binary(), truncated, decoded.encoding()));
         } catch (IOException e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * 相对路径按扩展名是否属于图片文件。
+     *
+     * @param relativePath 相对路径（/ 或 \ 分隔均可）
+     * @return true 表示走图片预览
+     */
+    public static boolean isImageFile(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            return false;
+        }
+        String name = relativePath.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) {
+            return false;
+        }
+        return IMAGE_EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
+    /** 图片磁盘签名：修改时间 + 文件大小，周期刷新时用来判断是否需要重新读图。 */
+    public record ImageSignature(long lastModified, long size) { }
+
+    /**
+     * 读取图片文件的磁盘签名（不读文件内容）。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @return 磁盘签名；路径非法 / 文件不存在 / 读取失败时为空
+     */
+    public Optional<ImageSignature> imageSignature(Path root, String relativePath) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new ImageSignature(
+                    Files.getLastModifiedTime(file).toMillis(), Files.size(file)));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 读取图片原始字节（不走文本编码识别与截断）。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @return 图片原始字节与磁盘签名；路径非法 / 文件不存在 / 读取失败时为空
+     */
+    public Optional<ImageContent> readImage(Path root, String relativePath) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null) {
+            return Optional.empty();
+        }
+        try {
+            long size = Files.size(file);
+            long lastModified = Files.getLastModifiedTime(file).toMillis();
+            String path = relativePath.replace('\\', '/');
+            if (size > MAX_IMAGE_BYTES) {
+                return Optional.of(new ImageContent(path, new byte[0], lastModified, size, true));
+            }
+            byte[] bytes = size <= 0 ? new byte[0] : Files.readAllBytes(file);
+            return Optional.of(new ImageContent(path, bytes, lastModified, size));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 复制工作区内的文件 / 文件夹到目标目录（文件树粘贴）。
+     *
+     * @param root      项目根目录
+     * @param sources   源相对路径列表
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result copyPaths(Path root, List<String> sources, String targetDir) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.copy(root, sources, targetDir);
+        if (!result.paths().isEmpty()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 移动（剪切）工作区内的文件 / 文件夹到目标目录（文件树粘贴）。
+     *
+     * @param root      项目根目录
+     * @param sources   源相对路径列表
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result movePaths(Path root, List<String> sources, String targetDir) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.move(root, sources, targetDir);
+        if (!result.paths().isEmpty()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 重命名工作区内的文件 / 文件夹（不移动目录）。
+     *
+     * @param root    项目根目录
+     * @param source  源相对路径
+     * @param newName 新名称（单段）
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result renamePath(Path root, String source, String newName) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.rename(root, source, newName);
+        if (result.ok()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 永久删除工作区内的文件 / 文件夹（文件树右键 Delete）。
+     *
+     * @param root   项目根目录
+     * @param source 源相对路径（不能是工作区根）
+     * @return 结果（成功时 paths 为被删除条目的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result deletePath(Path root, String source) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.delete(root, source);
+        if (result.ok()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 解析工作区内的常规文件；路径越界、不存在或不是常规文件时返回 null。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @return 绝对路径或 null
+     */
+    private static Path resolveRegularFile(Path root, String relativePath) {
+        if (root == null || relativePath == null || relativePath.isBlank()) {
+            return null;
+        }
+        Path base = root.toAbsolutePath().normalize();
+        Path file = base.resolve(relativePath.replace('\\', '/')).normalize();
+        if (!file.startsWith(base) || !Files.isRegularFile(file)) {
+            return null;
+        }
+        return file;
+    }
+
+    /**
+     * 识别并解码文本：支持 BOM（UTF-8 / UTF-16 LE / UTF-16 BE）、UTF-8，非法 UTF-8 回退 GBK。
+     *
+     * @param bytes     原始字节（可能已按上限截断）
+     * @param truncated 是否截断
+     * @return 解码结果
+     */
+    private static DecodedContent decodeContent(byte[] bytes, boolean truncated) {
+        if (startsWith(bytes, 0xEF, 0xBB, 0xBF)) {
+            return new DecodedContent(new String(bytes, 3, bytes.length - 3,
+                    StandardCharsets.UTF_8), "UTF-8 BOM", false);
+        }
+        if (startsWith(bytes, 0xFF, 0xFE)) {
+            return new DecodedContent(new String(bytes, 2, bytes.length - 2,
+                    StandardCharsets.UTF_16LE), "UTF-16 LE", false);
+        }
+        if (startsWith(bytes, 0xFE, 0xFF)) {
+            return new DecodedContent(new String(bytes, 2, bytes.length - 2,
+                    StandardCharsets.UTF_16BE), "UTF-16 BE", false);
+        }
+        if (isBinary(bytes)) {
+            return new DecodedContent("", "", true);
+        }
+        // 截断只表示末尾可能落在半个多字节字符上，不代表文件编码发生变化：
+        // 超过上限的 GBK 文件如果按 UTF-8 硬解，会得到大量缺字回退的乱码码位，
+        // 进而触发 JavaFX DirectWrite 字形偏移空指针崩溃。因此截断时也要识别编码，
+        // 校验时允许去掉末尾至多 3 个不完整的字节。
+        if (!isValidText(bytes, StandardCharsets.UTF_8, truncated)) {
+            Charset gb18030 = Charset.forName("GB18030");
+            if (isValidText(bytes, gb18030, truncated)) {
+                return new DecodedContent(new String(bytes, gb18030), "GBK", false);
+            }
+        }
+        return new DecodedContent(new String(bytes, StandardCharsets.UTF_8), "UTF-8", false);
+    }
+
+    /**
+     * 字节序列是否以指定魔数开头。
+     */
+    private static boolean startsWith(byte[] bytes, int... magic) {
+        if (bytes.length < magic.length) {
+            return false;
+        }
+        for (int index = 0; index < magic.length; index++) {
+            if ((bytes[index] & 0xFF) != magic[index]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 以严格模式校验字节是否为合法文本编码。
+     *
+     * @param truncated 为 true 时允许末尾 1–3 个字节是截断留下的半个多字节字符
+     */
+    private static boolean isValidText(byte[] bytes, Charset charset, boolean truncated) {
+        int tail = truncated ? Math.min(3, bytes.length) : 0;
+        for (int drop = 0; drop <= tail; drop++) {
+            CharsetDecoder decoder = charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT);
+            ByteBuffer input = ByteBuffer.wrap(bytes, 0, bytes.length - drop);
+            try {
+                decoder.decode(input);
+                return true;
+            } catch (CharacterCodingException e) {
+                // 末尾字节可能被截断：继续尝试少一个字节的合法前缀。
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 解码后的文本与编码标记。
+     *
+     * @param text     正文
+     * @param encoding 编码展示值
+     * @param binary   是否二进制
+     */
+    private record DecodedContent(String text, String encoding, boolean binary) {
     }
 
     /**

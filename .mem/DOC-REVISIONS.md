@@ -4,6 +4,27 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-21 — 文件剪贴板改走 AWT CF_HDROP、文件树支持清空选中
+
+- **改了什么**：新增 `ClipboardFiles`，统一读写系统剪贴板文件列表：优先 AWT `DataFlavor.javaFileListFlavor`（Windows 即 `CF_HDROP`，支持资源管理器 Ctrl+C 复制与粘贴互通），不可用时退回 JavaFX `Clipboard`；`FFileTree` 与 `FileAttachments.readClipboard` 均改走该入口。`FFileTree` 增加树容器级快捷键（焦点在树而非行时 Ctrl+V 粘贴到工作区根，Esc 清空选中）与空白单击清空选中；行内仍按该行条目处理快捷键。同步 `docs/DESIGN.md` §8.1.1 8i 与 `docs/UI_DESIGN.md` §5.2。
+- **理由**：Windows 资源管理器快捷键复制只提供原生 `CF_HDROP`，JavaFX `Clipboard.hasFiles()/getFiles()` 在部分环境下读不到；选中态原先前只能靠选中另一行或重载替换，无法取消。
+- **权衡**：AWT 剪贴板在繁忙时可能抛 `IllegalStateException`，做最多 3 次短暂重试后退化为空；写入统一走 AWT 后不再依赖 JavaFX 的私有文件列表格式。
+- **验证**：定向测试通过（`ClipboardFilesTest` 4、`FileAttachmentsTest` 2、`FFileTreeInteractionTest` 16、`WorkbenchWorkspacePasteTest` 8、`I18nTest` 5）。
+
+## 2026-12-21 — 文件树支持删除文件 / 文件夹；文件操作成功不再弹通知
+
+- **改了什么**：`WorkspaceFileOps.delete` / `WorkspaceService.deletePath` 新增递归删除（校验工作区边界、非根、不跟随符号链接、不进回收站）；`FFileTree` 增加右键 `Delete…`（快捷键 `Delete`）与 `Delete` 键回调，`WorkspacePanelView` 转发，`Workbench` 用 `FxDialog` 危险确认框确认后后台删除，成功后关闭被删路径及其子路径的 `file:` 页签、清理指向该路径的剪贴板并静默刷新文件树，失败弹 error 通知。顺带移除复制 / 剪切 / 粘贴 / 重命名成功时的 info 通知及对应 i18n 键。同步 `docs/DESIGN.md` §8.1.1 8i、`docs/UI_DESIGN.md` §5.2。
+- **理由**：文件树需要完整的文件管理能力；文件操作成功频繁弹通知会造成噪音，失败才需要错误提示。
+- **权衡**：删除为永久删除，不接入系统回收站，以危险确认框明确不可撤销来降低误删风险；删除会连带关闭相关已打开页签。
+- **验证**：定向测试通过（`WorkspaceFileOpsTest` 22、`FFileTreeInteractionTest` 14、`WorkbenchWorkspacePasteTest` 7、`I18nTest` 5、`AppCssGuardTest` 5）。
+
+## 2026-12-21 — 通知组件迁入应用层、托盘右键菜单改为自定义弹层风格
+
+- **改了什么**：`fableui` 不再提供 `FNotice` / `FNoticeCenter` 及 `.f-notice-*` 样式，类与测试整体迁入 `app`（`com.fablecode.ui.notify`），样式并入 `app/.../components/components.css`，文案与图标改用应用层 `I18n` / `FIcon`；`DesktopNotifier` 移除 AWT `PopupMenu`，新增 `TrayMenu`（透明 JavaFX Stage + `FPopover` / `PopoverItem` 卡片，主窗口样式表复用、Show / Exit、Esc / 失焦收起、按指针位置夹取到显示器可视区域），`FxApp` / `Workbench.setWindowActions` 传入主窗口样式表；`docs/DESIGN.md` §8.7 与 `docs/UI_DESIGN.md` §10 / §15 同步。顺带把 `pages/file.css` 图片缩放工具条阴影的色值字面量改为 `-fx-fableui-card-shadow` token。
+- **理由**：桌面通知依赖应用文案与品牌图标，不再具备框架复用价值；AWT 原生 `PopupMenu` 只能由系统绘制，颜色 / 圆角 / 图标 / 暗色风格均无法与 FableCode 一致。
+- **权衡**：右键菜单使用独立透明窗口而非 AWT 菜单，失去系统菜单的键盘焦点细节与多屏原生位置处理，因此自行处理屏幕可视区域夹取、Esc / 上下键与失焦收起；不引入打包资源变化（仅内存中构造）。
+- **验证**：定向测试通过（FableUI `UiFrameworkBoundaryTest` 2、`CssIntegrityTest` 4、`ThemePaletteTest` 3；App `AppCssGuardTest` 5、`I18nTest` 5、`FNoticeCenterTest` 5、`TrayMenuTest` 4、`WorkbenchGitDeleteDialogTest` 1、`WorkbenchStatusTaskTest` 6、`WorkbenchWorkspacePasteTest` 6）；全量 `mvn -o test` 通过（FableUI 128 + App 1136 = 1264 run / 0 failures / 0 errors / 14 skipped）。真机托盘菜单与打包后气泡待验收。
+
 ## 2026-12-17 — M5 / M6：Rebase、分支比较、忽略规则、提交图搜索、Reflog、hunk 级操作
 
 - **改了什么**：`docs/DESIGN.md` §8.1.1 新增 8g（Rebase / 分支比较 / 提交建分支 / detached 检出 / 忽略规则）与 8h（搜索 / 路径过滤 / Reflog / hunk 级 Stage / Unstage / Discard）；`docs/UI_DESIGN.md` 同步提交行与分支行菜单、筛选条、Reflog 对话框、diff hunk 菜单。
@@ -435,6 +456,30 @@
 - **改了什么**：28×28 → 36×36；箭头 16；投影层 36×36；右下边距 14；圆角 18。
 - **理由**：28px 纯图标按钮在 1100+ 宽窗口里过小，命中区与视觉都偏弱；36px 仍不压正文。
 - **权衡**：投影仍挂在 `mouseTransparent` 兄弟节点，避免 `-fx-effect` 扩大命中区（HB-075 类问题）。
+
+## 2026-12-21 · 文件树增加复制 / 剪切 / 粘贴
+
+- **改了什么**：`docs/DESIGN.md` §8.1.1 新增 8i；`docs/UI_DESIGN.md` §5.2 与菜单表补充文件树
+  `Cut` / `Copy` / `Paste`、空白处粘贴到根、剪切行 `:cut` 压暗、重名自动编号与快捷键。
+- **理由**：用户要求文件树支持复制、粘贴、剪切，并同时覆盖文件与文件夹。
+- **权衡**：剪贴板用应用内状态（`paths + cut`），不走系统剪贴板：系统剪贴板无法可靠表达
+  「剪切后粘贴即移动」的语义，也避免与复制文本 / 输入框粘贴互相干扰；代价是不能从资源管理器
+  复制后在文件树里粘贴。重名不弹覆盖确认，而是像资源管理器一样自动追加 ` (2)` / ` (3)`，
+  保证不丢数据、操作后可一步完成；代价是同目录粘贴会得到副本而不是提示。
+
+## 2026-12-21 · 文件树重命名 + 系统剪贴板互通 + Git 删除确认框文案修复
+
+- **改了什么**：`docs/DESIGN.md` §8.1.1 的 8i 改写为「应用内状态镜像 + 系统剪贴板互通」，补充
+  `WorkspaceFileOps.rename` / `isValidName`、`INVALID_NAME` / `NAME_TAKEN`、`WorkspaceService.renamePath`；
+  `docs/UI_DESIGN.md` §5.2 重写该段并补 `Rename…` / `F2`、`Renamed to <name>` 通知、外部剪贴板复制进来；
+  §16 菜单表加 `Rename…` 与 Paste 显隐条件；§8.1 注明 Delete file 确认框标题 / 正文 / 按钮。
+- **理由**：用户要求 ① 文件与文件夹重命名；② 复制 / 剪切 / 粘贴与操作系统剪贴板互通（上一轮自持的
+  应用内剪贴板不与 OS 共用）；③ 修复 Git 面板右键删除未跟踪文件时确认框标题仍显示删除分支文案。
+- **权衡**：系统剪贴板改为与资源管理器互通后，复制 / 剪切同时写入文件列表；粘贴优先沿用应用内相对路径
+  与剪切标记，系统剪贴板被外部覆盖时作废应用内状态，外部来源一律按复制处理（重名自动编号、不覆盖）。
+  本地限制：JavaFX 写不了 Windows 的 `Preferred DropEffect`，剪切到资源管理器侧只表现为复制；系统剪贴板
+  不可用或无绝对路径时退化为纯应用内剪贴板。Git 删除确认框改用既有但此前无人使用的
+  `UI_GIT_DELETE_TITLE/BODY/ACTION`，不再复用分支删除的三条文案。
 
 ## 原型偏差登记
 

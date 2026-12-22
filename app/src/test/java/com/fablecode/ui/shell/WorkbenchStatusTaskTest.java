@@ -2,12 +2,17 @@ package com.fablecode.ui.shell;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.components.FDrawer;
+import com.fableui.ui.components.FActivityBar;
+import com.fableui.ui.components.FButton;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
@@ -17,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 状态栏：后台任务优先、多任务计数、结束后回退上下文，且不再显示分支名。 */
@@ -121,10 +127,9 @@ class WorkbenchStatusTaskTest {
   }
 
   /**
-   * 左侧最外层元素与右侧最后一个按钮文字的墨迹，到状态栏左右边缘的距离应一致。
+   * 左侧最外层元素与右侧最右元素的墨迹，到状态栏左右边缘的距离应一致。
    *
-   * <p>右侧按钮自带 {@code .f-button-bare} 的 7px 内边距，栏右内边距因此只有 5；三者之和
-   * 要落回和左侧相同的约 12，否则状态栏看着就是一边贴边、一边空荡。</p>
+   * <p>右侧通知收纳固定最右，20px 盒内居中走 13px 图标，配合状态栏 8px 右内边距落到约 12。</p>
    */
   private static void assertSymmetricInsets(StackPane root, Node leftmost, String state) {
     Node bar = root.lookup(".f-status-bar");
@@ -132,15 +137,116 @@ class WorkbenchStatusTaskTest {
     double leftGap = leftmost.localToScene(leftmost.getLayoutBounds()).getMinX()
         - barBounds.getMinX();
 
-    List<Node> buttons = root.lookupAll(".fx-status-btn").stream().toList();
-    Node lastButton = buttons.get(buttons.size() - 1);
-    Node lastText = lastButton.lookup(".text");
-    assertNotNull(lastText, "右侧最后一个按钮应有文字");
-    double rightGap = barBounds.getMaxX()
-        - lastText.localToScene(lastText.getLayoutBounds()).getMaxX();
+    Parent actions = (Parent) root.lookup(".f-status-actions");
+    assertNotNull(actions, "status bar should have right actions");
+    Node rightmost = null;
+    for (Node child : actions.getChildrenUnmodifiable()) {
+      if (child.isVisible() && child.isManaged()) {
+        rightmost = child;
+      }
+    }
+    assertNotNull(rightmost, "status bar should expose at least the notice button");
+    Bounds rightBounds = rightmostInkBounds(rightmost);
+    double rightGap = barBounds.getMaxX() - rightBounds.getMaxX();
 
     assertEquals(12, leftGap, 1, state + "：左侧墨迹到左边缘应为 12");
     assertEquals(12, rightGap, 1.5, state + "：右侧墨迹到右边缘应为 12");
+  }
+
+  /** 取右侧最右节点的可见墨迹范围：通知按钮取内部图标，编码标签取文字。 */
+  private static Bounds rightmostInkBounds(Node rightmost) {
+    if (rightmost.getStyleClass().contains("fx-status-notice")) {
+      Node button = rightmost.lookup(".fx-status-notice-btn");
+      assertNotNull(button, "notice slot should contain the icon button");
+      Node icon = ((FButton) button).getGraphic();
+      assertNotNull(icon, "notice button should be icon-only");
+      return icon.localToScene(icon.getLayoutBounds());
+    }
+    Node text = rightmost.lookup(".text");
+    Node ink = text == null ? rightmost : text;
+    return ink.localToScene(ink.getLayoutBounds());
+  }
+
+  /** 状态栏右侧：编码标签在前、通知收纳固定在窗口最右；不再有旧的控制台 / Git 按钮。 */
+  @Test
+  void statusBarRightKeepsEncodingThenNoticeTray() throws Exception {
+    fx(() -> {
+      Workbench workbench = new Workbench("tabs");
+      StackPane root = mount(workbench);
+
+      List<Node> rightChildren = new ArrayList<>();
+      Parent rightActions = (Parent) root.lookup(".f-status-actions");
+      for (Node child : rightActions.getChildrenUnmodifiable()) {
+        if (child.isVisible() && child.isManaged()) {
+          rightChildren.add(child);
+        }
+      }
+      assertEquals(2, rightChildren.size(), "右侧应只有编码标签与通知收纳");
+      assertTrue(rightChildren.get(0).getStyleClass().contains("fx-status-encoding"),
+          "编码标签应在通知收纳左侧");
+      assertTrue(rightChildren.get(1).getStyleClass().contains("fx-status-notice"),
+          "通知收纳应始终在状态栏最右");
+
+      Label encoding = (Label) rightChildren.get(0);
+      assertEquals("UTF-8", encoding.getText(), "fixture 文件默认 UTF-8");
+
+      assertNull(root.lookup(".fx-status-notice-btn .text"), "通知入口应为纯图标按钮");
+      for (Node button : root.lookupAll(".fx-status-btn")) {
+        assertNull(button.lookup(".text"), "状态栏不应再保留旧的控制台 / Git 文字按钮");
+      }
+      assertSymmetricInsets(root, statusBarTextNode(root), "文件页签");
+    });
+  }
+
+  /** 通知收纳：右下角卡片消失后历史仍保留；打开浮层清零未读并展示历史。 */
+  @Test
+  void noticeTrayKeepsHistoryAndClearsUnreadWhenOpened() throws Exception {
+    fx(() -> {
+      Workbench workbench = new Workbench("no-project");
+      StackPane root = mount(workbench);
+      workbench.noticeCenter().show(com.fablecode.ui.notify.FNotice.Level.INFO,
+          "Build", "Build finished");
+      assertEquals(1, workbench.noticeCenter().history().size());
+      assertEquals(1, workbench.noticeCenter().unreadCount());
+      Node dot = root.lookup(".fx-status-notice-dot");
+      assertNotNull(dot);
+      assertTrue(dot.isVisible(), "未读通知应显示圆点");
+
+      FButton notice = (FButton) root.lookup(".fx-status-notice-btn");
+      assertNotNull(notice);
+      notice.fire();
+      assertEquals(0, workbench.noticeCenter().unreadCount(), "打开通知收纳应清零未读");
+      assertFalse(dot.isVisible(), "已读后圆点应隐藏");
+      assertFalse(workbench.noticeCenter().history().isEmpty(), "历史通知不应因已读而消失");
+    });
+  }
+
+  /** 控制台入口移到左侧活动栏：开关抽屉但不抢占左侧分区选中态。 */
+  @Test
+  void consoleEntryLivesInLeftActivityBarAndTracksDrawer() throws Exception {
+    fx(() -> {
+      Workbench workbench = new Workbench("no-project");
+      StackPane root = mount(workbench);
+      FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
+      assertNotNull(left);
+      FButton console = left.item(Workbench.ITEM_CONSOLE);
+      assertNotNull(console, "左侧活动栏应有控制台入口");
+      FDrawer drawer = (FDrawer) workbench.lookup(".f-drawer");
+      assertNotNull(drawer);
+      assertTrue(drawer.isCollapsed(), "默认抽屉收起");
+      assertFalse(console.isActive(), "收起时控制台入口不亮");
+      String selectedBefore = left.selectedId();
+
+      console.fire();
+      assertFalse(drawer.isCollapsed(), "点击控制台入口应展开抽屉");
+      assertTrue(console.isActive(), "展开后控制台入口应亮起");
+      assertEquals(selectedBefore, left.selectedId(), "独立开关不应抢走左侧分区选中");
+
+      console.fire();
+      assertTrue(drawer.isCollapsed(), "再次点击应收起控制台抽屉");
+      assertFalse(console.isActive(), "收起后控制台入口熄灭");
+      assertEquals(selectedBefore, left.selectedId(), "收起后左侧分区选中保持不变");
+    });
   }
 
   /** 会话页签空闲时状态栏不再出现分支名。 */

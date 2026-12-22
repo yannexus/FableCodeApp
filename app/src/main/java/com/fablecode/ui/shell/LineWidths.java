@@ -33,6 +33,20 @@ final class LineWidths {
      * @return 候选行下标；没有行时为空数组
      */
     static int[] widestIndices(List<String> lines) {
+        return widestIndices(lines, Integer.MAX_VALUE);
+    }
+
+    /**
+     * 按显示列宽挑出最宽的行下标，忽略超过 {@code maxMeasuredLength} 的极长行。
+     *
+     * <p>极长行会被调用方折行显示，不再用单个 {@link Text} 排版，也就不应进入真实字体测量，
+     * 否则把几 MB 的字符串塞给探针会直接卡死。</p>
+     *
+     * @param lines             全部行
+     * @param maxMeasuredLength 参与测量的单行最大字符数
+     * @return 候选行下标；没有行时为空数组
+     */
+    static int[] widestIndices(List<String> lines, int maxMeasuredLength) {
         if (lines.isEmpty()) {
             return new int[0];
         }
@@ -40,7 +54,11 @@ final class LineWidths {
         long[] units = new long[CANDIDATES];
         Arrays.fill(index, -1);
         for (int line = 0; line < lines.size(); line++) {
-            long width = displayColumns(lines.get(line));
+            String text = lines.get(line);
+            if (text.length() > maxMeasuredLength) {
+                continue;
+            }
+            long width = displayColumns(text);
             int slot = -1;
             for (int candidate = 0; candidate < index.length; candidate++) {
                 if (index[candidate] < 0) {
@@ -93,27 +111,37 @@ final class LineWidths {
      */
     static long displayColumns(String line) {
         long columns = 0;
-        for (int index = 0; index < line.length(); index++) {
-            char value = line.charAt(index);
-            if (value == '\t') {
-                columns += TAB_COLUMNS;
-            } else if (isWide(value)) {
-                columns += 2;
-            } else {
-                columns += 1;
-            }
+        for (int index = 0; index < line.length(); ) {
+            int codePoint = line.codePointAt(index);
+            columns += columns(codePoint);
+            index += Character.charCount(codePoint);
         }
         return columns;
     }
 
-    /** 是否宽字符（CJK / 假名 / 谚文 / 全角标点）。 */
-    private static boolean isWide(char value) {
-        return (value >= 0x1100 && value <= 0x115F)
-            || (value >= 0x2E80 && value <= 0xA4CF)
-            || (value >= 0xAC00 && value <= 0xD7A3)
-            || (value >= 0xF900 && value <= 0xFAFF)
-            || (value >= 0xFE30 && value <= 0xFE6F)
-            || (value >= 0xFF00 && value <= 0xFF60)
-            || (value >= 0xFFE0 && value <= 0xFFE6);
+    /**
+     * 单个码点占的显示列数：ASCII 记 1 列，CJK / 全角记 2 列，Tab 记 4 列。
+     *
+     * @param codePoint Unicode 码点
+     * @return 显示列数
+     */
+    static int columns(int codePoint) {
+        if (codePoint == '\t') {
+            return TAB_COLUMNS;
+        }
+        return isWide(codePoint) ? 2 : 1;
+    }
+
+    /** 是否宽字符（CJK / 假名 / 谚文 / 全角标点 / 常见 emoji）。 */
+    private static boolean isWide(int codePoint) {
+        return (codePoint >= 0x1100 && codePoint <= 0x115F)
+            || (codePoint >= 0x2E80 && codePoint <= 0xA4CF)
+            || (codePoint >= 0xAC00 && codePoint <= 0xD7A3)
+            || (codePoint >= 0xF900 && codePoint <= 0xFAFF)
+            || (codePoint >= 0xFE30 && codePoint <= 0xFE6F)
+            || (codePoint >= 0xFF00 && codePoint <= 0xFF60)
+            || (codePoint >= 0xFFE0 && codePoint <= 0xFFE6)
+            || (codePoint >= 0x1F000 && codePoint <= 0x1FAFF)
+            || (codePoint >= 0x20000 && codePoint <= 0x3FFFF);
     }
 }

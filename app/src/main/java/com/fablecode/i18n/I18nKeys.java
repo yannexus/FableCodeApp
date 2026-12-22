@@ -238,10 +238,10 @@ public final class I18nKeys {
     public static final String UI_GIT_GROUP_UNSTAGED = "ui.git.group_unstaged";
     /** Git 分组：未跟踪。 */
     public static final String UI_GIT_GROUP_UNTRACKED = "ui.git.group_untracked";
-    /** 状态栏：开合底部抽屉。 */
-    public static final String UI_STATUS_DRAWER = "ui.status.drawer";
-    /** 状态栏：Git 面板按钮。 */
-    public static final String UI_STATUS_GIT = "ui.status.git";
+    /** 状态栏：通知收纳。 */
+    public static final String UI_STATUS_NOTIFICATIONS = "ui.status.notifications";
+    /** 状态栏：当前文件编码提示。 */
+    public static final String UI_STATUS_ENCODING = "ui.status.encoding";
     /** 状态栏后台任务：扫描工作区。 */
     public static final String UI_STATUS_TASK_SCANNING = "ui.status.task.scanning";
     /** 状态栏后台任务：Git fetch。 */
@@ -448,6 +448,48 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_RUN_IN_CONSOLE = "ui.file.context_run_in_console";
     /** 文件树 / 页签右键：在外部窗口运行脚本。 */
     public static final String UI_FILE_CONTEXT_RUN_EXTERNAL = "ui.file.context_run_external";
+    /** 文件树右键：复制（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_COPY = "ui.file.context_copy";
+    /** 文件树右键：剪切（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_CUT = "ui.file.context_cut";
+    /** 文件树右键：粘贴到目标目录。 */
+    public static final String UI_FILE_CONTEXT_PASTE = "ui.file.context_paste";
+    /** 文件树右键：重命名（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_RENAME = "ui.file.context_rename";
+    /** 文件树右键：删除（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_DELETE = "ui.file.context_delete";
+    /** 删除确认框：标题（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_TITLE = "ui.file.delete.title";
+    /** 删除确认框：删除文件时的说明（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_FILE_BODY = "ui.file.delete.file_body";
+    /** 删除确认框：删除文件夹时的说明（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_FOLDER_BODY = "ui.file.delete.folder_body";
+    /** 删除确认框：确认按钮。 */
+    public static final String UI_FILE_DELETE_ACTION = "ui.file.delete.action";
+    /** 删除失败：磁盘操作失败。 */
+    public static final String UI_FILE_DELETE_FAILED = "ui.file.delete.failed";
+    /** 重命名对话框：标题。 */
+    public static final String UI_FILE_RENAME_TITLE = "ui.file.rename.title";
+    /** 重命名对话框：副标题（参数是当前名称）。 */
+    public static final String UI_FILE_RENAME_SUBTITLE = "ui.file.rename.subtitle";
+    /** 重命名对话框：名称输入框占位。 */
+    public static final String UI_FILE_RENAME_PROMPT = "ui.file.rename.prompt";
+    /** 重命名对话框：确认按钮。 */
+    public static final String UI_FILE_RENAME_ACTION = "ui.file.rename.action";
+    /** 重命名对话框：名称没变时的提示。 */
+    public static final String UI_FILE_RENAME_SAME = "ui.file.rename.same";
+    /** 粘贴 / 重命名 / 重命名失败：名称不合法。 */
+    public static final String UI_FILE_OP_INVALID_NAME = "ui.file.op_invalid_name";
+    /** 重命名失败：已有同名条目。 */
+    public static final String UI_FILE_OP_NAME_TAKEN = "ui.file.op_name_taken";
+    /** 粘贴失败：源已不存在或越出工作区。 */
+    public static final String UI_FILE_OP_INVALID_SOURCE = "ui.file.op_invalid_source";
+    /** 粘贴失败：目标目录不可用。 */
+    public static final String UI_FILE_OP_INVALID_TARGET = "ui.file.op_invalid_target";
+    /** 粘贴失败：目录不能粘贴到自身或子目录。 */
+    public static final String UI_FILE_OP_INTO_SELF = "ui.file.op_into_self";
+    /** 粘贴失败：磁盘操作失败。 */
+    public static final String UI_FILE_OP_FAILED = "ui.file.op_failed";
     /** 没有可用的当前对话，无法添加附件。 */
     public static final String UI_FILE_NO_CONVERSATION = "ui.file.no_conversation";
     /** 打开资源管理器失败。 */
@@ -1277,6 +1319,16 @@ public final class I18nKeys {
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */
     public static final String UI_FILE_BINARY = "ui.file.binary";
+    /** 文件页签：图片超过预览上限。 */
+    public static final String UI_FILE_IMAGE_TOO_LARGE = "ui.file.image.too_large";
+    /** 文件页签：图片无法解码。 */
+    public static final String UI_FILE_IMAGE_UNSUPPORTED = "ui.file.image.unsupported";
+    /** 文件页签：放大图片。 */
+    public static final String UI_FILE_IMAGE_ZOOM_IN = "ui.file.image.zoom_in";
+    /** 文件页签：缩小图片。 */
+    public static final String UI_FILE_IMAGE_ZOOM_OUT = "ui.file.image.zoom_out";
+    /** 文件页签：适应窗口（重置缩放）。 */
+    public static final String UI_FILE_IMAGE_ZOOM_FIT = "ui.file.image.zoom_fit";
     /** 文件页签：内容截断说明。 */
     public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
     /** 文件页签：磁盘上文件已删除 / 不可读。 */
@@ -1986,6 +2038,12 @@ public final class I18nKeys {
     public static final String UI_NOTICE_FAILED_TITLE = "ui.notice.failed.title";
     /** 通知：Git 操作标题。 */
     public static final String UI_NOTICE_GIT_TITLE = "ui.notice.git.title";
+    /** 通知收纳标题。 */
+    public static final String UI_NOTICE_HISTORY_TITLE = "ui.notice.history.title";
+    /** 通知收纳空态。 */
+    public static final String UI_NOTICE_HISTORY_EMPTY = "ui.notice.history.empty";
+    /** 通知收纳：清空历史。 */
+    public static final String UI_NOTICE_HISTORY_CLEAR = "ui.notice.history.clear";
 
     // ---- 设置页补充 ----
     /** 设置：用户配置徽标。 */

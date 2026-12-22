@@ -59,8 +59,8 @@ import javafx.scene.shape.Shape;
  */
 final class GraphLinesView extends Pane {
 
-  /** 行高：两行文字（13 + 11）加行距与上下留白。 */
-  static final double ROW_HEIGHT = 38;
+  /** 行高：两行内容（13px 主题 + 10.5px 胶囊）加行距与上下留白，给胶囊留出完整的内边距。 */
+  static final double ROW_HEIGHT = 48;
 
   /** 单根泳道宽度。 */
   static final double LANE_WIDTH = 12;
@@ -89,8 +89,8 @@ final class GraphLinesView extends Pane {
   /** 时间列最小宽度：够放本年 {@code MM-dd}，跨年会再宽一点。 */
   static final double DATE_MIN_WIDTH = 34;
 
-  /** 主题与胶囊行之间的行距。 */
-  private static final double TEXT_SPACING = 2;
+  /** 主题与胶囊行之间的行距：两行都有边框/底色，留 4px 才不会粘在一起。 */
+  private static final double TEXT_SPACING = 4;
 
   /** 时区：日期显示与时区无关地跟随系统本地时区。 */
   private static final ZoneId ZONE = ZoneId.systemDefault();

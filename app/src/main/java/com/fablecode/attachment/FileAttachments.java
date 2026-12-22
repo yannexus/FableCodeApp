@@ -1,7 +1,5 @@
 package com.fablecode.attachment;
 
-import javafx.scene.input.Clipboard;
-
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -116,22 +114,7 @@ public final class FileAttachments {
      * @return 文件路径
      */
     public static List<Path> readClipboard() {
-        try {
-            Clipboard clipboard = Clipboard.getSystemClipboard();
-            if (!clipboard.hasFiles()) {
-                return List.of();
-            }
-            List<Path> paths = new ArrayList<>();
-            for (File file : clipboard.getFiles()) {
-                if (file != null) {
-                    paths.add(file.toPath());
-                }
-            }
-            return paths;
-        } catch (RuntimeException e) {
-            // 无头环境 / 剪贴板被占用：调用方按「没有文件」处理，不打断粘贴。
-            return List.of();
-        }
+        return ClipboardFiles.read();
     }
 
     /** 取文件名；根路径没有文件名时回退完整路径。 */

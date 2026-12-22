@@ -13,12 +13,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
- * 文件树视图状态：按工作区记住展开的目录、选中文件、打开的文件页签与激活页签。
+ * 文件树视图状态：按工作区记住展开的目录、选中文件、打开的文件页签、打开的会话页签与激活页签。
  *
  * <p>写在 {@code data/workspace.json}，最多保留 {@value #MAX_ENTRIES} 个工作区（最近写入的在前）。</p>
  * <p>第一个条目同时代表“上次打开的工作区”，启动时优先恢复它；不再把工作区路径写进
  * {@code settings.json}。读失败一律降级为空表——状态文件损坏不该让界面起不来；写用
  * {@code .tmp} 原子替换。</p>
+ * <p>旧版本文件只有 {@code openFiles} / {@code activeFile}：缺省的新字段按空表 / 空串处理。</p>
  */
 public final class WorkspaceTreeStateStore {
 
@@ -45,13 +46,15 @@ public final class WorkspaceTreeStateStore {
     /**
      * 一个工作区的视图状态。
      *
-     * @param expanded   展开的目录路径
-     * @param selected   选中的文件路径；空串表示未选
-     * @param openFiles  打开的文件页签路径（按页签顺序）
-     * @param activeFile 激活的文件页签路径；空串表示激活的是会话 / 设置页
+     * @param expanded      展开的目录路径
+     * @param selected      选中的文件路径；空串表示未选
+     * @param openFiles     打开的文件页签路径（按页签顺序）
+     * @param activeFile    激活的文件页签路径；空串表示激活的不是文件页
+     * @param openSessions  打开的会话页签对应的会话 id（按页签顺序）
+     * @param activeSession 激活的会话 id；空串表示激活的不是会话页
      */
     public record State(List<String> expanded, String selected, List<String> openFiles,
-                        String activeFile) {
+                        String activeFile, List<String> openSessions, String activeSession) {
 
         /** 规范化：去空、去重、保序。 */
         public State {
@@ -59,11 +62,19 @@ public final class WorkspaceTreeStateStore {
             selected = selected == null ? "" : selected;
             openFiles = normalize(openFiles);
             activeFile = activeFile == null ? "" : activeFile;
+            openSessions = normalize(openSessions);
+            activeSession = activeSession == null ? "" : activeSession;
+        }
+
+        /** 兼容旧调用：只记文件页签状态，没有会话页签。 */
+        public State(List<String> expanded, String selected, List<String> openFiles,
+                     String activeFile) {
+            this(expanded, selected, openFiles, activeFile, List.of(), "");
         }
 
         /** 空状态。 */
         public static State empty() {
-            return new State(List.of(), "", List.of(), "");
+            return new State(List.of(), "", List.of(), "", List.of(), "");
         }
 
         /** 去空白、去重、保序。 */
@@ -156,7 +167,8 @@ public final class WorkspaceTreeStateStore {
         }
         for (Stored entry : loadAll()) {
             if (workspace.equals(entry.workspace)) {
-                return new State(entry.expanded, entry.selected, entry.openFiles, entry.activeFile);
+                return new State(entry.expanded, entry.selected, entry.openFiles, entry.activeFile,
+                        entry.openSessions, entry.activeSession);
             }
         }
         return State.empty();
@@ -180,6 +192,8 @@ public final class WorkspaceTreeStateStore {
         stored.selected = state.selected();
         stored.openFiles = state.openFiles();
         stored.activeFile = state.activeFile();
+        stored.openSessions = state.openSessions();
+        stored.activeSession = state.activeSession();
         entries.add(0, stored);
         if (entries.size() > MAX_ENTRIES) {
             entries = new ArrayList<>(entries.subList(0, MAX_ENTRIES));
@@ -248,5 +262,11 @@ public final class WorkspaceTreeStateStore {
 
         /** 激活的文件页签路径。 */
         public String activeFile;
+
+        /** 打开的会话页签对应的会话 id。 */
+        public List<String> openSessions;
+
+        /** 激活的会话 id。 */
+        public String activeSession;
     }
 }
