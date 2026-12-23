@@ -363,7 +363,26 @@ public final class AcpClient implements AutoCloseable {
         Map<String, Object> elicitation = new LinkedHashMap<>();
         elicitation.put("form", Map.of());
         capabilities.put("elicitation", elicitation);
+        // ACP 标准认证扩展：声明客户端能在交互式终端里执行 type=terminal 的登录方式。
+        capabilities.put("auth", Map.of("terminal", true));
         return capabilities;
+    }
+
+    /**
+     * 按 Agent 声明的认证方式完成登录（ACP {@code authenticate}）。
+     *
+     * <p>只用于非终端型方式；终端型方式由客户端在交互式终端启动登录命令，不得调用本方法。
+     * 响应可能等待用户在浏览器 / 设备码流程里完成登录，超时见
+     * {@link AcpTimeouts#AUTHENTICATE_MS}。</p>
+     *
+     * @param methodId Agent 声明的认证方式 id（原样回传，不翻译）
+     */
+    public void authenticate(String methodId) {
+        Objects.requireNonNull(methodId, "methodId");
+        if (methodId.isBlank()) {
+            throw new IllegalArgumentException("methodId 不能为空");
+        }
+        awaitResult("authenticate", Map.of("methodId", methodId), AcpTimeouts.AUTHENTICATE_MS);
     }
 
     /**
@@ -934,12 +953,13 @@ public final class AcpClient implements AutoCloseable {
             // 让上层能按 code 判断是重试还是直接失败。
             if (cause instanceof AcpRequestException protocol) {
                 throw new AcpRequestException(protocol.code(),
-                        method + " failed: " + protocol.getMessage(), protocol);
+                        method + " failed: " + protocol.getMessage(), protocol, protocol.data());
             }
             throw new AcpRequestException(method + " failed: " + cause.getMessage(), cause);
         }
         if (response.error() != null) {
-            throw new AcpRequestException(response.error().code(), response.error().message());
+            throw new AcpRequestException(response.error().code(), response.error().message(),
+                    response.error().data());
         }
         JsonNode result = response.result();
         if (result == null || result.isNull()) {

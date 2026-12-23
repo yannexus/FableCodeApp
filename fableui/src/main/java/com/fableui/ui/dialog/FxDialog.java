@@ -204,6 +204,9 @@ public final class FxDialog {
   /** 正文是否撑满窗口高度（默认按内容高度排版，超出滚动）。 */
   private boolean contentFill;
 
+  /** 首显高度上限（<=0 表示按内容首选高度）。 */
+  private double initialHeight;
+
   /** 是否 modal 打开（默认 true；modal 时标题栏不显示最小化）。 */
   private boolean modal = true;
 
@@ -261,7 +264,7 @@ public final class FxDialog {
     scroll.setFitToWidth(true);
     scroll.setMinHeight(0);
     content.heightProperty().addListener((obs, oldHeight, newHeight) -> {
-      if (showing && !fittingHeight) {
+      if (showing && !fittingHeight && !resizable) {
         Platform.runLater(this::fitWindowToContent);
       }
     });
@@ -432,6 +435,20 @@ public final class FxDialog {
   public FxDialog minSize(double width, double height) {
     minWidth = width;
     minHeight = height;
+    return this;
+  }
+
+  /**
+   * 设置首显高度上限（独立于正文最小高度）。
+   *
+   * <p>用于正文有固定最小高度、但默认窗口需要更紧凑的场景：首显按此高度截断并交给正文滚动区滚动，
+   * 用户拖大窗口后仍按正文最小尺寸撑满；{@code <= 0} 表示不限制，按内容首选高度。</p>
+   *
+   * @param value 首显高度上限（窗口内容高度，像素）
+   * @return this
+   */
+  public FxDialog initialHeight(double value) {
+    initialHeight = value;
     return this;
   }
 
@@ -608,10 +625,16 @@ public final class FxDialog {
     Rectangle2D screen = screenOf(owner);
     double contentHeight = shell.prefHeight(size.width);
     double maxContentHeight = screen.getHeight() * MAX_HEIGHT_RATIO - WINDOW_INSET_Y;
-    boolean overflow = contentHeight > maxContentHeight + 0.5;
+    // 可缩放窗口运行中可能被拖得比内容最小尺寸还小，必须允许按需出滚动条。
+    boolean overflow = resizable || contentHeight > maxContentHeight + 0.5;
     scroll.setVbarPolicy(overflow ? ScrollPane.ScrollBarPolicy.AS_NEEDED
         : ScrollPane.ScrollBarPolicy.NEVER);
+    scroll.setHbarPolicy(resizable ? ScrollPane.ScrollBarPolicy.AS_NEEDED
+        : ScrollPane.ScrollBarPolicy.NEVER);
     double height = Math.min(contentHeight, maxContentHeight);
+    if (initialHeight > 0) {
+      height = Math.min(height, Math.max(MIN_HEIGHT, initialHeight));
+    }
     stage.setWidth(Math.min(size.width + WINDOW_INSET_X,
         screen.getWidth() - SCREEN_PADDING * 2));
     stage.setHeight(height + WINDOW_INSET_Y);
@@ -627,7 +650,10 @@ public final class FxDialog {
     placeOnOwner();
     stage.show();
     // 首帧后再按真实排版校正一次，消掉字体/DPI 取整导致的 1px 溢出滚动条。
-    Platform.runLater(this::fitWindowToContent);
+    // 可缩放对话框不做自动校正：内容高度会随窗口高度变化（contentFill），回调会把用户拖好的高度弹回去。
+    if (!resizable) {
+      Platform.runLater(this::fitWindowToContent);
+    }
   }
 
   /**
@@ -635,7 +661,7 @@ public final class FxDialog {
    * 只在内容真的超过屏幕上限时才启用纵向滚动条。
    */
   private void fitWindowToContent() {
-    if (!showing || !stage.isShowing() || fittingHeight) {
+    if (!showing || resizable || !stage.isShowing() || fittingHeight) {
       return;
     }
     fittingHeight = true;
@@ -672,10 +698,15 @@ public final class FxDialog {
     double maxHeight = Screen.getPrimary().getVisualBounds().getHeight() * MAX_HEIGHT_RATIO;
     shell.applyCss();
     double prefHeight = shell.prefHeight(width);
-    boolean overflow = prefHeight > maxHeight + 0.5;
+    boolean overflow = resizable || prefHeight > maxHeight + 0.5;
     scroll.setVbarPolicy(overflow ? ScrollPane.ScrollBarPolicy.AS_NEEDED
         : ScrollPane.ScrollBarPolicy.NEVER);
+    scroll.setHbarPolicy(resizable ? ScrollPane.ScrollBarPolicy.AS_NEEDED
+        : ScrollPane.ScrollBarPolicy.NEVER);
     double height = Math.min(prefHeight, maxHeight);
+    if (initialHeight > 0) {
+      height = Math.min(height, Math.max(MIN_HEIGHT, initialHeight));
+    }
     shell.resize(width, height);
     shell.applyCss();
     shell.layout();

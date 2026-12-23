@@ -394,6 +394,10 @@ public final class SessionTranscriptStore {
             if (item instanceof ErrorNotice error) {
                 List<StoredAction> actions = new ArrayList<>();
                 for (ErrorAction action : error.actions()) {
+                    // 登录入口依赖当前连接状态：重启后必然失效，不随快照落盘。
+                    if (action.kind() == ErrorActionKind.AUTH) {
+                        continue;
+                    }
                     actions.add(new StoredAction(action.kind().name(), action.labelKey()));
                 }
                 return new StoredItem("error", null, null, null, null, null, false,
@@ -531,9 +535,14 @@ public final class SessionTranscriptStore {
             }
             List<ErrorAction> values = new ArrayList<>(actions.size());
             for (StoredAction action : actions) {
-                if (action != null) {
-                    values.add(action.toAction());
+                if (action == null) {
+                    continue;
                 }
+                ErrorAction restored = action.toAction();
+                if (restored.kind() == ErrorActionKind.AUTH) {
+                    continue;
+                }
+                values.add(restored);
             }
             return List.copyOf(values);
         }

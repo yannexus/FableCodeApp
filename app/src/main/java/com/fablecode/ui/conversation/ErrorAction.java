@@ -48,4 +48,14 @@ public record ErrorAction(ErrorActionKind kind, String labelKey) {
     public static ErrorAction openLogs(String labelKey) {
         return new ErrorAction(ErrorActionKind.OPEN_LOGS, labelKey);
     }
+
+    /**
+     * 创建「登录」动作。
+     *
+     * @param labelKey 文案 key
+     * @return 动作
+     */
+    public static ErrorAction auth(String labelKey) {
+        return new ErrorAction(ErrorActionKind.AUTH, labelKey);
+    }
 }

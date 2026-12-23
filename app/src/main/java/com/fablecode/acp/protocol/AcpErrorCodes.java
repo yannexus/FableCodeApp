@@ -20,6 +20,9 @@ public final class AcpErrorCodes {
     /** 内部错误。 */
     public static final int INTERNAL_ERROR = -32603;
 
+    /** 需要认证（ACP auth_required）；客户端应展示登录方式并调用 authenticate 或走终端登录。 */
+    public static final int AUTH_REQUIRED = -32000;
+
     /** 工具类禁止实例化。 */
     private AcpErrorCodes() {
     }

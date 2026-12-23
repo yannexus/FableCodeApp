@@ -14,6 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -30,6 +31,7 @@ import javafx.scene.input.InputMethodEvent;
 import javafx.scene.input.InputMethodRequests;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
@@ -737,6 +739,55 @@ class TerminalCanvasTest {
   }
 
   @Test
+  void wheelBubblesWhenTerminalCannotScroll() throws Exception {
+    AtomicReference<TerminalCanvas> canvasRef = new AtomicReference<>();
+    AtomicReference<VtTerminal> terminalRef = new AtomicReference<>();
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(10, 3);
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.resize(canvas.cellWidth() * 10, canvas.cellHeight() * 3);
+      canvas.layout();
+      new Scene(new StackPane(canvas), 300, 200);
+      terminal.feedText("hello");
+      canvasRef.set(canvas);
+      terminalRef.set(terminal);
+    });
+    TerminalCanvas canvas = canvasRef.get();
+
+    AtomicBoolean consumedWithoutScrollback = new AtomicBoolean(true);
+    fx(() -> {
+      canvas.addEventHandler(ScrollEvent.SCROLL,
+          event -> consumedWithoutScrollback.set(event.isConsumed()));
+      Event.fireEvent(canvas, wheelEvent(-40));
+    });
+    assertFalse(consumedWithoutScrollback.get(),
+        "终端没有可滚动历史时必须让滚轮事件冒泡到外层 ScrollPane");
+    assertEquals(0, fxGet(canvas::scrollOffset));
+
+    fx(() -> terminalRef.get().feedText("\r\nl0\r\nl1\r\nl2\r\nl3\r\nl4\r\n"));
+    assertTrue(fxGet(terminalRef.get()::scrollbackSize) > 0);
+    AtomicBoolean consumedWithScrollback = new AtomicBoolean();
+    fx(() -> {
+      ScrollEvent event = wheelEvent(40);
+      assertEquals(40.0, event.getDeltaY(), 0.001);
+      canvas.addEventHandler(ScrollEvent.SCROLL,
+          e -> consumedWithScrollback.set(e.isConsumed()));
+      Event.fireEvent(canvas, event);
+    });
+    assertEquals(3, fxGet(canvas::scrollOffset), "终端有滚动历史时应滚回 3 行");
+    assertTrue(consumedWithScrollback.get(), "终端自身滚动历史时应消费滚轮事件");
+  }
+
+  private static ScrollEvent wheelEvent(double deltaY) {
+    return new ScrollEvent(ScrollEvent.SCROLL, 5, 5, 5, 5,
+        false, false, false, false, false, false,
+        0, deltaY, 0, deltaY,
+        ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+        ScrollEvent.VerticalTextScrollUnits.NONE, 0,
+        0, null);
+  }
+
+  @Test
   void sessionViewBindsPtyOutputInputResizeAndResponses() throws Exception {
     FakePty pty = new FakePty(new byte[][]{
         "\u001b[32mHELLO\u001b[0m".getBytes(StandardCharsets.UTF_8)
@@ -767,6 +818,32 @@ class TerminalCanvasTest {
 
     fx(view::close);
     assertTrue(pty.closed);
+  }
+
+  @Test
+  void sessionViewNotifiesExitWhenPtyReadStaysBlockedAfterProcessExit() throws Exception {
+    StalledReadPty pty = new StalledReadPty();
+    AtomicReference<TerminalSessionView> sessionRef = new AtomicReference<>();
+    AtomicBoolean exited = new AtomicBoolean();
+    AtomicInteger exitCode = new AtomicInteger(Integer.MIN_VALUE);
+    fx(() -> {
+      TerminalSessionView view = new TerminalSessionView(
+          List.of("fake"), null, new VtTerminal(20, 5));
+      view.setOnExit(() -> {
+        exitCode.set(view.exitCode());
+        exited.set(true);
+      });
+      sessionRef.set(view);
+      view.attach(pty);
+    });
+    Thread.sleep(120);
+    assertFalse(exited.get(), "子进程仍在运行时不应提前触发退出");
+
+    // 模拟 Windows ConPTY：子进程退出后输出管道不会 EOF，读线程仍阻塞在 read()。
+    pty.markExited(0);
+    waitFor("ConPTY 读线程阻塞时仍触发 onExit", exited::get);
+    assertEquals(0, exitCode.get());
+    fx(sessionRef.get()::close);
   }
 
   @Test
@@ -867,6 +944,57 @@ class TerminalCanvasTest {
         new AppSettings.Console("", 12, AppSettings.Console.SHELL_AUTO), "Linux");
     assertFalse(unix.isEmpty());
     assertFalse(unix.get(0).isBlank());
+  }
+
+  /** 子进程退出后 read() 仍保持阻塞的假 PTY（复现 Windows ConPTY 无 EOF 行为）。 */
+  private static final class StalledReadPty implements PtySession {
+    private final CountDownLatch closedLatch = new CountDownLatch(1);
+    volatile boolean alive = true;
+    volatile int code = -1;
+
+    void markExited(int exitCode) {
+      code = exitCode;
+      alive = false;
+    }
+
+    @Override
+    public void write(byte[] data) {
+    }
+
+    @Override
+    public byte[] read() {
+      try {
+        closedLatch.await();
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+      }
+      return null;
+    }
+
+    @Override
+    public void resize(int cols, int rows) {
+    }
+
+    @Override
+    public boolean isAlive() {
+      return alive;
+    }
+
+    @Override
+    public int exitCode() {
+      return alive ? -1 : code;
+    }
+
+    @Override
+    public void terminate() {
+      alive = false;
+    }
+
+    @Override
+    public void close() {
+      alive = false;
+      closedLatch.countDown();
+    }
   }
 
   /** 假 PTY 会话：一次吐出给定字节块后 EOF，记录写入与 resize。 */

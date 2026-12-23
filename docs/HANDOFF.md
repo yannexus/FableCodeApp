@@ -2,7 +2,7 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-16。
+> 本文最后更新：2026-12-22。
 
 ## 1. 当前基线
 
@@ -115,6 +115,24 @@
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
 ## 2. 最近完成（2026-12-01 至 2026-12-16）
+
+### §2.111 2026-12-22 ACP 标准认证（未登录 CLI 首次使用给出 Sign in 入口）
+
+- **协议层**：新增 `AcpAuthMethod`（`id / name / description / terminal / args / env`），宽容解析 `initialize.authMethods` 与 `auth_required` 错误 `data`；`AcpRequestException` 保留错误 `data`；`AcpClient` 声明 `clientCapabilities.auth.terminal=true`，新增 `authenticate(methodId)`（超时 5 分钟）；错误码 `AUTH_REQUIRED=-32000`。
+- **判定口径**：`-32000` 只有在错误 `data` 带 `authMethods`，或 `initialize` / 已缓存认证方式非空时才按登录处理；个别 Agent 复用 `-32000` 报普通错误（如 `model not found`）仍走原失败块。
+- **服务层**：`AcpSessionService` 在 `session/new`、`session/load`、`session/prompt` 命中认证门时不丢弃已握手连接，记录被中断的操作并发出 `AuthRequired(methods, detail)`；`authenticate(methodId)` 成功发 `Authenticated(PROMPT|RESTORE|NONE)` 并在 worker 上自动重试原提示词或历史恢复，失败发 `AuthFailed(detail)` 且保留待重试操作；终端型登录完成后 `completeTerminalAuth()` 丢弃旧连接、重新 `initialize`（有会话 id 时经 `session/load` 恢复）并续跑；`terminalAuthSpec(method)` 组出「Agent 原命令 + 原 args + 方式 args」与叠加 env。
+- **界面层**：`ErrorActionKind.AUTH` + `ErrorAction.auth`；`SessionController` 在 `AuthRequired` 时按失败态收尾并追加带 `Sign in`（在 `Open logs` 之前）的错误块，`Authenticated` 时移除该错误块并按续跑类型恢复 Running / Connecting / Idle（`PREPARE` 回空闲并等待模型列表），`AuthFailed` 回传弹窗；`Workbench` 按 pane 找到控制器打开 `AgentAuthDialog`：非终端方式在弹窗内等待 `authenticate`，终端方式改用 `FxDialog` + `TerminalSessionView` 内嵌 PTY（`TerminalSessionView` 新增追加环境变量构造，`PtySpec` 直接携带 env），退出码 0 后触发重连续跑；`SessionTranscriptStore` 落盘/读取时丢弃 `AUTH` 动作，重启后不留失效登录按钮。
+- **初始化阶段检测（2026-12-22 补）**：`initialize` 本身没有登录状态字段，但会话页准备阶段就会调用 `session/new`。`prepareAgent` 命中认证门不再吞成空模型列表，而是发 `Models(空)` + `AuthRequired`，打开页面即显示 `Sign in`；`authenticate` / 终端登录成功后发 `Authenticated(PREPARE)`，自动重跑准备（同一连接建会话或重连后新建）并推送真实模型列表，之后发送直接复用该会话。
+- **测试**：`AcpAuthProtocolTest` 6 项；`AcpSessionServiceTest` 新增 5 项（准备阶段即检测并登录后续跑准备加载模型；首次 prompt 被挡 → authenticate 后重发并完成；authenticate 失败后重试仍能续跑原提示词；restore 登录请求被挡 → authenticate 后重试 `session/load` 并收到 `HistoryLoaded`；终端登录重连重新握手并重发提示词）共 40 项；`SessionTranscriptStoreTest` 新增 AUTH 动作不落盘 1 项；连同 `*I18n*`、`Workbench*Test`、`Terminal*Test` 定向回归通过。
+- **终端登录窗口尺寸修复（2026-12-22 真机反馈）**：豆包终端型登录（`Login with Doubao`）二维码显示不全且窗口高度拖不动。根因两处：一是 `FxDialog` 首显后 `Platform.runLater(fitWindowToContent)` 且 `content.heightProperty()` 变化再次按内容首选高度回写窗口高度，可缩放 + `contentFill(true)` 的窗口一拉高就被弹回；二是终端登录画布原首选高度 380px（约 20 行），登录 TUI 需要 40+ 行。修复：`FxDialog` 仅对不可缩放窗口做内容高度自适应（`fitWindowToContent` 也加 `resizable` 守卫，可缩放窗口如 `FImagePreview` 不再被内容高度变化复位）；`AgentAuthDialog.openTerminal` 画布首选 `620×720`、内容首选高 770、初始 `VtTerminal(110,50)`，`show` 后先 `applyCss` + `layout` 再启动 PTY，让登录 TUI 首帧就拿到真实行列数；窗口保持 `resizable(true)` + `minSize(480,420)` + `contentFill(true)`，可继续拖高 / 最大化，画布高度变化继续走 `TerminalCanvas` → PTY resize。
+- **缩窗后二维码再次被裁（2026-12-22 二次反馈）**：首轮修复后窗口可拉高，但用户故意缩小再放大时二维码又不全，且无滚动条。根因：窗口缩小时 `TerminalCanvas` 跟随画布尺寸变小 → `terminal.resize` 直接裁掉终端网格底部行，登录 TUI 二维码是一次性输出不会因 SIGWINCH 自动补回；同时 `FxDialog` 仅在内容超过屏幕上限时才开纵条、横条默认关闭，`contentFill` 又把内容强压到视口，缩到内容以下既不保留网格也不出条。修复：`AgentAuthDialog.openTerminal` 给画布固定最小尺寸 `580×780`，窗口再小也保持完整终端网格；`FxDialog` 可缩放窗口的纵向 / 横向滚动策略统一为 `AS_NEEDED`（固定窗口仍保持原策略），缩小到内容最小尺寸以下由外层滚动容器出横 / 纵滚动条，PTY 行列不再被压小；回放大时画布随视口恢复拉伸。新增 `FxDialogTest.resizableDialogUsesAutoScrollBars`。**默认高度回调（2026-12-22 四次反馈）**：窗口已可自由拖拽，`FxDialog` 新增 `initialHeight(double)` 首显高度上限（不改变内容最小高度，超出由滚动区承接）；`AgentAuthDialog` 设置 `initialHeight(620)`（约 628px 窗口，较原约 890px 明显缩小），画布最小 / 首选尺寸仍为 `580×780` / `604×780`，默认查看完整二维码可拖高或滚动，PTY 初始仍为 110×50；新增 `FxDialogTest.initialHeightCapsFirstShowWithoutShrinkingContent`。
+- **登录后模型仍未加载（2026-12-22 三次反馈）**：根因不是豆包未把登录态回传 ACP，而是 `TerminalSessionView` 只靠 PTY 读线程的 EOF 触发 `onExit`；Windows ConPTY 下子进程退出后输出管道仍由 conhost 持有，`ReadFile` 保持阻塞、不会返回 EOF，导致登录终端退出码 0 永远收不到、`terminalAuthenticated()` 不执行，用户只能手动重开/恢复会话（ACP 日志可见之后新连接 `session/load` 成功并返回 20 个模型）。修复：`TerminalSessionView.attach` 增加守护轮询线程 `watchExit`（每 40ms 检查 `PtySession.isAlive()`），进程退出即 `notifyExit()`；关闭时中断该线程。`AcpSessionService` 增加 `session_service_terminal_auth_complete` / `session_service_auth_resume` 日志，`AgentAuthDialog` 退出增加 `session_auth_terminal_exit` 日志。新增 `TerminalCanvasTest.sessionViewNotifiesExitWhenPtyReadStaysBlockedAfterProcessExit` 复现 ConPTY 无 EOF 场景；真机 ConPTY 探针对 `cmd /c exit 0` 与豆包登录命令验证 `onExit` 约 50–300ms 触发且退出码为 0。
+- **登录体验修复（2026-12-22 五点反馈）**：
+  - `TerminalCanvas.handleScroll` 仅在终端自身 `scrollOffset` 实际变化时 `consume()` 滚轮事件；登录 TUI 没有滚回历史（或已到滚动边界）时事件继续冒泡，`AgentAuthDialog` 外层 `ScrollPane` 的横向 / 纵向滚动条可用鼠标滚轮驱动；鼠标跟踪模式仍由终端消费。
+  - `SessionController.onAuthRequired` 不再清掉 `localHistoryRestored`，保留本地历史对重试 `session/load` 回放的丢弃开关；`onAuthenticated(RESTORE)` 无论本地历史是否在先渲染，都会立即进入 `CONNECTING` / `pane.setRestoring(true)` / `pane.setComposerLoading(true)`（整行流光），等 `Models` 收起流光、`HistoryLoaded` 结束恢复态；本地历史已在消息列时不重建消息列也不进回放批处理，避免登录后先“放电影”再出模型。`onAuthenticated(PROMPT)` 清理回放丢弃开关，`PREPARE` 登录后保持流光直到 `Models` 回填。
+  - 未登录错误早于本地快照到达时，`localSnapshotPending` 仍接受异步快照并在渐进渲染末尾保留登录错误块；`removeAuthNotice` 跳过取消渐进渲染的整表重建。`ConversationView` 渐进批次从 8 条 / 24 行提高到 128 条 / 512 行（仍受每帧 8ms 预算约束），2381 条 / 32MB 级长会话冷启动从约 5 秒降到亚秒级，未登录提示不再被渐进渲染拖到最后一起出现。
+  - 测试：新增 `SessionAuthResumeTest` 2 项（登录后保留本地历史 + 立即流光 + 回放不重演；登录错误早于快照到达仍保留历史与错误块）、`TerminalCanvasTest.wheelBubblesWhenTerminalCannotScroll`；`SessionAuthResumeTest`、`ConversationHistoryReplayTest`、`TerminalCanvasTest` 定向通过。
+- **下一步**：`codebuddy` 真机已测登录正常（用户验收）；`opencode` 无需登录；豆包终端登录后自动重连与模型加载待用户重新登录复测；本轮三点登录体验修复待用户真机确认滚轮与流光 / 首屏速度。
 
 ### §2.110 2026-12-22 会话列表运行中状态点呼吸
 

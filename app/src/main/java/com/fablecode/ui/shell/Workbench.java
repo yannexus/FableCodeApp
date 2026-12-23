@@ -1371,6 +1371,8 @@ public final class Workbench extends StackPane {
     pane.setOnErrorAction(kind -> {
       if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
         openDrawer(DRAWER_LOGS);
+      } else if (kind == com.fablecode.ui.conversation.ErrorActionKind.AUTH) {
+        AgentAuthDialog.open(controllerOf(pane), overlay);
       }
     });
     pane.setOnApproval((request, option) -> {

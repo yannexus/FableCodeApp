@@ -405,10 +405,10 @@ public final class ConversationView extends StackPane {
   private static final double BOTTOM_TOLERANCE_PX = 2;
 
   /** 单个脉冲最多渲染的历史条目数；配合 8ms 时间预算，避免长会话恢复时掉帧。 */
-  private static final int HISTORY_BATCH_ITEMS = 8;
+  private static final int HISTORY_BATCH_ITEMS = 128;
 
   /** 单个脉冲最多创建的行数（消息 + 工具行）；工具多的消息按实际行数计，避免一帧算完整段。 */
-  private static final int HISTORY_BATCH_ROWS = 24;
+  private static final int HISTORY_BATCH_ROWS = 512;
 
   /**
    * 设置会话选区的键位匹配回调（由应用层按 key_set.json 注入）。

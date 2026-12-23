@@ -75,6 +75,21 @@ class SessionTranscriptStoreTest {
         assertTrue(((ApprovalResult) loaded.get(5)).isCustom());
     }
 
+    /** 失败态登录入口不随快照落盘：重启后同一错误块只保留日志动作。 */
+    @Test
+    void dropsAuthActionOnSaveAndLoad() {
+        SessionTranscriptStore store = store();
+        store.save("ses_auth", List.of(
+                ErrorNotice.of(ErrorSeverity.ERROR, I18nKeys.ACP_ERROR_AUTH_REQUIRED, "")
+                    .withAction(ErrorAction.auth(I18nKeys.UI_ERROR_SIGN_IN))
+                    .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS))));
+
+        ErrorNotice restored = (ErrorNotice) store.load("ses_auth").get(0);
+        assertEquals(1, restored.actions().size());
+        assertEquals(com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS,
+                restored.actions().get(0).kind());
+    }
+
     /** 待审批请求重启后按已取消保留，避免恢复出无法应答的按钮。 */
     @Test
     void convertsPendingApprovalToCancelledResult() {

@@ -114,6 +114,347 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 首次使用即被 auth_required 挡住：保留连接、发出登录事件；authenticate 成功后自动重发提示词。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void authRequiredOnPromptRetriesAfterAuthenticate() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{},\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}");
+        // prepare 阶段 session/new 就被挡：模型列表回落为空并立即发出 AuthRequired（用户无需先发消息）；连接保留。
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request("session/new").path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"Authentication required\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"api-key\",\"name\":\"API key\"}]}}}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        assertTrue(take() instanceof AcpSessionService.Event.AuthRequired);
+
+        // 用户仍发提示词：同一连接再次 session/new，仍被挡住 → 再次 AuthRequired。
+        service.send("hello");
+        JsonNode create = request("session/new");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + create.path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"Authentication required\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"api-key\",\"name\":\"API key\"}]}}}");
+        AcpSessionService.Event.AuthRequired required =
+                (AcpSessionService.Event.AuthRequired) take();
+        assertEquals("api-key", required.methods().get(0).id());
+        assertEquals("API key", required.methods().get(0).name());
+        assertTrue(required.detail().contains("Authentication required"));
+        assertEquals("api-key", service.authMethods().get(0).id());
+
+        // 登录：同一个连接上发 authenticate；成功后自动重试 session/new 与 session/prompt。
+        service.authenticate("api-key");
+        JsonNode authRequest = request("authenticate");
+        assertEquals("api-key", authRequest.path("params").path("methodId").asText());
+        respond(authRequest, "{}");
+
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.PROMPT), take());
+        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        JsonNode prompt = request("session/prompt");
+        assertEquals("s1", prompt.path("params").path("sessionId").asText());
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertTrue(take() instanceof AcpSessionService.Event.Models);
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 非终端型 authenticate 失败：发出 AuthFailed，连接与待重试提示词仍保留。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void authenticateFailureEmitsAuthFailedAndKeepsPendingPrompt() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request("session/new").path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}}}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        assertTrue(take() instanceof AcpSessionService.Event.AuthRequired);
+        service.send("hello");
+        JsonNode create = request("session/new");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + create.path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}}}");
+        assertTrue(take() instanceof AcpSessionService.Event.AuthRequired);
+
+        service.authenticate("chat-gpt");
+        JsonNode authRequest = request("authenticate");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + authRequest.path("id").asLong()
+                + ",\"error\":{\"code\":-32603,\"message\":\"browser closed\"}}");
+        AcpSessionService.Event.AuthFailed failed = (AcpSessionService.Event.AuthFailed) take();
+        assertTrue(failed.detail().contains("browser closed"));
+
+        // 再次尝试登录成功后仍会续跑原提示词。
+        service.authenticate("chat-gpt");
+        respond(request("authenticate"), "{}");
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.PROMPT), take());
+        respond(request("session/new"), "{\"sessionId\":\"s1\"}");
+        JsonNode prompt = request("session/prompt");
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertTrue(take() instanceof AcpSessionService.Event.Models);
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+    /**
+     * 恢复历史会话时被 auth_required 挡住：登录成功后自动重试 session/load。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void restoreAuthRequiredRetriesAfterAuthenticate() throws Exception {
+        startConnection();
+        newService();
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true},"
+                + "\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}");
+        JsonNode load = request("session/load");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + load.path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}}}");
+        AcpSessionService.Event.AuthRequired required =
+                (AcpSessionService.Event.AuthRequired) take();
+        assertEquals("chat-gpt", required.methods().get(0).id());
+        assertTrue(required.detail().contains("login first"));
+
+        service.authenticate("chat-gpt");
+        respond(request("authenticate"), "{}");
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.RESTORE), take());
+
+        JsonNode retried = request("session/load");
+        assertEquals("sess_old", retried.path("params").path("sessionId").asText());
+        respond(retried, "{\"configOptions\":[]}");
+        AcpSessionService.Event event = take();
+        for (int i = 0; i < 6 && !(event instanceof AcpSessionService.Event.HistoryLoaded
+                || event instanceof AcpSessionService.Event.Failed); i++) {
+            event = take();
+        }
+        assertTrue(event instanceof AcpSessionService.Event.HistoryLoaded,
+                "restore should complete after re-login, got " + event);
+    }
+
+/**
+     * 准备阶段（模型列表加载）即检测到未登录：直接发 AuthRequired；登录后自动重跑准备并加载模型。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void authRequiredDetectedDuringPrepareAndResumesAfterAuthenticate() throws Exception {
+        startConnection();
+        newService();
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{},\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request("session/new").path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"chat-gpt\",\"name\":\"ChatGPT\"}]}}}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        AcpSessionService.Event.AuthRequired required =
+                (AcpSessionService.Event.AuthRequired) take();
+        assertEquals("chat-gpt", required.methods().get(0).id());
+
+        // 登录后自动重新准备：同一连接创建会话并发布模型列表。
+        service.authenticate("chat-gpt");
+        respond(request("authenticate"), "{}");
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.PREPARE), take());
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[{\"id\":\"model\","
+                + "\"type\":\"select\",\"options\":[{\"value\":\"m1\"}],\"currentValue\":\"m1\"}]}");
+        assertEquals(new AcpSessionService.Event.Models(List.of("m1"), "m1"), take());
+
+        // 之后发送提示词直接复用已有会话，且补发 Started。
+        service.send("hello");
+        JsonNode prompt = request("session/prompt");
+        assertEquals("s1", prompt.path("params").path("sessionId").asText());
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+    }
+
+/**
+     * 终端型登录成功：丢弃旧连接、重新 initialize / session/new，并续跑被挡提示词。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void terminalAuthCompleteReconnectsAndRetriesPrompt() throws Exception {
+        startConnection();
+        AcpConfig config = new AcpConfig(1, "test", List.of(
+                new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
+        int[] created = {0};
+        java.util.concurrent.CountDownLatch reconnected = new java.util.concurrent.CountDownLatch(1);
+        service = new AcpSessionService(events::add, () -> config,
+                Path.of(".").toAbsolutePath().normalize(),
+                (profile, cwd, updates, permissions, questions, stderr) -> {
+                    if (created[0]++ > 0) {
+                        try {
+                            tearDownPipes();
+                            startConnection();
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                        reconnected.countDown();
+                    }
+                    AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
+                    connection.start();
+                    return client;
+                }, false, EffortMemory.NONE, ModeMemory.NONE, null);
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request("session/new").path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"opencode-login\",\"type\":\"terminal\","
+                + "\"name\":\"Login\",\"args\":[\"--login\"],\"env\":{\"LOGIN_MODE\":\"1\"}}]}}}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        assertTrue(take() instanceof AcpSessionService.Event.AuthRequired);
+        service.send("hello");
+        JsonNode create = request("session/new");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + create.path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"opencode-login\",\"type\":\"terminal\","
+                + "\"name\":\"Login\",\"args\":[\"--login\"],\"env\":{\"LOGIN_MODE\":\"1\"}}]}}}");
+        AcpSessionService.Event.AuthRequired required =
+                (AcpSessionService.Event.AuthRequired) take();
+        assertTrue(required.methods().get(0).terminal());
+        assertEquals(List.of("--login"), required.methods().get(0).args());
+        assertEquals(Map.of("LOGIN_MODE", "1"), required.methods().get(0).env());
+
+        AcpSessionService.TerminalAuthSpec spec = service.terminalAuthSpec(required.methods().get(0));
+        assertNotNull(spec);
+        assertTrue(spec.command().contains("--login"), "terminal args must follow agent args: " + spec.command());
+        assertEquals("1", spec.environment().get("LOGIN_MODE"));
+
+        service.completeTerminalAuth();
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.PROMPT), take());
+        assertTrue(reconnected.await(5, TimeUnit.SECONDS), "terminal login must reconnect with a fresh client");
+        // 新连接重新握手、建会话并重发提示词。
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s2\"}");
+        JsonNode prompt = request("session/prompt");
+        assertEquals("s2", prompt.path("params").path("sessionId").asText());
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        AcpSessionService.Event last = take();
+        for (int i = 0; i < 4 && !(last instanceof AcpSessionService.Event.Completed); i++) {
+            last = take();
+        }
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), last);
+    }
+
+    /**
+     * 终端型登录成功（准备阶段被挡）：重连后重新 session/new 并发布模型列表。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void terminalAuthCompleteReconnectsAndRetriesPrepare() throws Exception {
+        startConnection();
+        AcpConfig config = new AcpConfig(1, "test", List.of(
+                new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
+        int[] created = {0};
+        java.util.concurrent.CountDownLatch reconnected = new java.util.concurrent.CountDownLatch(1);
+        service = new AcpSessionService(events::add, () -> config,
+                Path.of(".").toAbsolutePath().normalize(),
+                (profile, cwd, updates, permissions, questions, stderr) -> {
+                    if (created[0]++ > 0) {
+                        try {
+                            tearDownPipes();
+                            startConnection();
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                        reconnected.countDown();
+                    }
+                    AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
+                    connection.start();
+                    return client;
+                }, false, EffortMemory.NONE, ModeMemory.NONE, null);
+        service.prepareAgent("");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request("session/new").path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"doubao-login\",\"type\":\"terminal\","
+                + "\"name\":\"Login with Doubao\",\"args\":[\"login\"]}]}}}");
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        assertTrue(take() instanceof AcpSessionService.Event.AuthRequired);
+
+        service.completeTerminalAuth();
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.PREPARE), take());
+        assertTrue(reconnected.await(5, TimeUnit.SECONDS), "terminal login must reconnect with a fresh client");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s2\",\"configOptions\":["
+                + "{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"m1\","
+                + "\"options\":[{\"value\":\"m1\"}]}]}");
+        assertEquals(new AcpSessionService.Event.Models(List.of("m1"), "m1"), take());
+    }
+
+    /**
+     * 终端型登录成功（恢复阶段被挡）：重连后重新 session/load 并发布模型列表。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void terminalAuthCompleteReconnectsAndRetriesRestore() throws Exception {
+        startConnection();
+        AcpConfig config = new AcpConfig(1, "test", List.of(
+                new AgentProfile("test", "Test Agent", "java", List.of(), true, Map.of())));
+        int[] created = {0};
+        java.util.concurrent.CountDownLatch reconnected = new java.util.concurrent.CountDownLatch(1);
+        service = new AcpSessionService(events::add, () -> config,
+                Path.of(".").toAbsolutePath().normalize(),
+                (profile, cwd, updates, permissions, questions, stderr) -> {
+                    if (created[0]++ > 0) {
+                        try {
+                            tearDownPipes();
+                            startConnection();
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                        reconnected.countDown();
+                    }
+                    AcpClient client = new AcpClient(null, connection, updates, permissions, questions);
+                    connection.start();
+                    return client;
+                }, false, EffortMemory.NONE, ModeMemory.NONE, null);
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + request("session/load").path("id").asLong()
+                + ",\"error\":{\"code\":-32000,\"message\":\"login first\","
+                + "\"data\":{\"authMethods\":[{\"id\":\"doubao-login\",\"type\":\"terminal\","
+                + "\"name\":\"Login with Doubao\",\"args\":[\"login\"]}]}}}");
+        assertTrue(take() instanceof AcpSessionService.Event.AuthRequired);
+
+        service.completeTerminalAuth();
+        assertEquals(new AcpSessionService.Event.Authenticated(AcpSessionService.AuthResume.RESTORE), take());
+        assertTrue(reconnected.await(5, TimeUnit.SECONDS), "terminal login must reconnect with a fresh client");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentCapabilities\":{\"loadSession\":true}}");
+        respond(request("session/load"), "{\"configOptions\":["
+                + "{\"id\":\"model\",\"type\":\"select\",\"currentValue\":\"m1\","
+                + "\"options\":[{\"value\":\"m1\"}]}]}");
+        List<AcpSessionService.Event> seen = new ArrayList<>();
+        AcpSessionService.Event last = take();
+        seen.add(last);
+        for (int i = 0; i < 6 && !(last instanceof AcpSessionService.Event.HistoryLoaded); i++) {
+            last = take();
+            seen.add(last);
+        }
+        assertTrue(seen.contains(new AcpSessionService.Event.Models(List.of("m1"), "m1")),
+                "restore after terminal login must publish models: " + seen);
+        assertTrue(last instanceof AcpSessionService.Event.HistoryLoaded,
+                "restore after terminal login must finish: " + seen);
+    }
+
+    /** 关闭本用例创建的管道（终端登录重连测试用）。 */
+    private void tearDownPipes() throws IOException {
+        if (agentToClient != null) agentToClient.close();
+        if (clientToAgent != null) clientToAgent.close();
+        if (clientOutput != null) clientOutput.close();
+    }
+
+    /**
      * 无 id 的 Parse error 丢弃了 prompt 报文时自动重发一次。
      *
      * @throws Exception 读写失败
