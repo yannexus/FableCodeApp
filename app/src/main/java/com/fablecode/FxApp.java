@@ -145,6 +145,10 @@ public final class FxApp extends Application {
 
     // 预览入口：只为截图评审装载 fixture，生产启动不传该属性
     workbench = new Workbench(preview);
+    if (persistLayout) {
+      // 真实启动：等首个工作区扫描完成后，按偏好自动 fetch 一次；预览 / 离屏截图不执行。
+      workbench.scheduleStartupAutoFetch();
+    }
     window.content(workbench);
     if (persistLayout) {
       workbench.applyLayout(settings.ui().layout());

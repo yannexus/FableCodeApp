@@ -121,6 +121,80 @@ class AcpToolCallParseTest {
                 """));
 
         assertEquals("src/Main.java (+1/-1)", state.output());
+        assertEquals(1, state.additions());
+        assertEquals(1, state.deletions());
+    }
+
+    /** 内容块 diff 只有旧 / 新文本时按行 diff 统计增删。 */
+    @Test
+    void contentDiffCountsOldAndNewText() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_5","kind":"edit","status":"completed",
+                 "content":[{"type":"diff","path":"src/Main.java",
+                             "oldText":"a\\nb\\nc\\n","newText":"a\\nx\\ny\\nc\\n"}]}
+                """));
+        assertEquals(2, state.additions());
+        assertEquals(1, state.deletions());
+    }
+
+    /** 内容块里以普通文本返回的统一 diff 也要能统计增删行。 */
+    @Test
+    void contentTextUnifiedDiffCountsAdditionsAndDeletions() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_9","kind":"edit","status":"completed",
+                 "content":[{"type":"content","content":{"type":"text",
+                   "text":"--- D:\\\\work\\\\a.txt\\n+++ D:\\\\work\\\\a.txt\\n@@ -1,2 +1,2 @@\\n-old\\n-removed\\n+new\\n+added\\n"}}]}
+                """));
+        assertEquals(2, state.additions());
+        assertEquals(2, state.deletions());
+    }
+
+    /** 编辑工具 rawInput 的 oldString / newString 也能估算增删。 */
+    @Test
+    void editRawInputEstimatesLineStats() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call","toolCallId":"call_6","name":"edit","kind":"edit",
+                 "status":"in_progress","rawInput":{"filePath":"src/Main.java",
+                 "oldString":"a\\nb\\n","newString":"a\\nc\\n"}}
+                """));
+        assertEquals(1, state.additions());
+        assertEquals(1, state.deletions());
+    }
+
+    /** write 工具按整段内容计新增行，删除为 0。 */
+    @Test
+    void writeRawInputCountsAddedLines() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call","toolCallId":"call_7","name":"write_file","kind":"write",
+                 "status":"in_progress","rawInput":{"filePath":"src/New.java",
+                 "content":"one\\ntwo\\n"}}
+                """));
+        assertEquals(2, state.additions());
+        assertEquals(0, state.deletions());
+    }
+
+    /** 读取类工具的输出即使出现 +/- 行，也不能被误统计成 diff 增删行。 */
+    @Test
+    void readContentWithPlusMinusLinesHasNoLineStats() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_read_diff","kind":"read",
+                 "status":"completed","content":[{"type":"content","content":{"type":"text",
+                   "text":"--- a.txt\\n+++ b.txt\\n@@ -1 +1 @@\\n-old\\n+new\\n"}}]}
+                """));
+        assertEquals(-1, state.additions());
+        assertEquals(-1, state.deletions());
+        assertTrue(!state.hasLineStats());
+    }
+
+    /** 没有 diff 线索时统计保持未知，界面不显示伪造的 +0 -0。 */
+    @Test
+    void missingDiffLeavesLineStatsUnknown() throws Exception {
+        AcpSessionService.ToolCallState state = AcpSessionService.describeToolCall(MAPPER.readTree("""
+                {"sessionUpdate":"tool_call_update","toolCallId":"call_8","status":"completed"}
+                """));
+        assertEquals(-1, state.additions());
+        assertEquals(-1, state.deletions());
+        assertTrue(!state.hasLineStats());
     }
 
     /**

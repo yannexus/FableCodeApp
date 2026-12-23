@@ -72,15 +72,53 @@
     -fx-padding: 0;
 }
 
-.fx-git-top-name {
-    -fx-text-fill: -fx-fableui-text-primary;
-    -fx-font-size: 12px;
+.fx-git-branch-icon {
+    -fx-stroke: -fx-fableui-text-placeholder;
 }
 
-/* 同步计数：数字比箭头大一档，落后 / 领先按方向着色，0 淡化。 */
+.fx-git-top-name {
+    -fx-text-fill: -fx-fableui-text-primary;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+}
+
+/*
+ * 同步胶囊：同时是 Fetch / Pull / Push 菜单入口。
+ * 独立成一颗低对比胶囊而不是散落的计数，避免和分支名抢语义。
+ */
+.fx-git-sync-button.f-button-bare,
+.fx-git-sync-button.f-button-bare:hover,
+.fx-git-sync-button.f-button-bare:pressed {
+    -fx-background-insets: 0;
+    -fx-background-radius: 10;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0 5 0 6;
+    -fx-cursor: hand;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+
+.fx-git-sync-button.f-button-bare {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-git-sync-button.f-button-bare:hover {
+    -fx-background-color: -fx-fableui-fill-light;
+}
+
+.fx-git-sync-button.f-button-bare:pressed {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
+.fx-git-sync-button.f-button-bare:disabled {
+    -fx-opacity: 0.4;
+    -fx-cursor: default;
+}
+
 .fx-git-sync-count {
-    -fx-font-size: 12px;
-    -fx-font-weight: 500;
+    -fx-font-size: 11.5px;
+    -fx-font-weight: 600;
 }
 
 .fx-git-sync-behind { -fx-text-fill: -fx-fableui-color-warning; }
@@ -89,8 +127,13 @@
 
 .fx-git-sync-zero { -fx-text-fill: -fx-fableui-text-placeholder; }
 
-.fx-git-sync-arrow {
+.fx-git-sync-arrow,
+.fx-git-sync-caret {
     -fx-stroke: -fx-fableui-text-placeholder;
+}
+
+.fx-git-sync-button:hover .fx-git-sync-caret {
+    -fx-stroke: -fx-fableui-text-secondary;
 }
 
 /*
@@ -430,6 +473,16 @@
 .fx-session-row-state-idle { -fx-text-fill: -fx-fableui-text-placeholder; }
 .fx-session-row-state-wait { -fx-text-fill: -fx-fableui-text-warning; }
 .fx-session-row-state-error { -fx-text-fill: -fx-fableui-text-danger; }
+
+/* 状态圆点：与会话头状态点语义一致；运行中由 FPulse 做呼吸，文字保持常亮。 */
+.fx-session-row-dot {
+    -fx-background-radius: 4;
+    -fx-background-color: -fx-fableui-text-placeholder;
+}
+.fx-session-row-dot-run { -fx-background-color: -fx-fableui-color-success; }
+.fx-session-row-dot-idle { -fx-background-color: -fx-fableui-text-placeholder; }
+.fx-session-row-dot-wait { -fx-background-color: -fx-fableui-color-warning; }
+.fx-session-row-dot-error { -fx-background-color: -fx-fableui-text-danger; }
 
 /* 归档分组：收在列表底部，默认折叠；分组头一整行可点。 */
 .fx-session-archived {

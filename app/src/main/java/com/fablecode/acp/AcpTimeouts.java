@@ -28,6 +28,12 @@ public final class AcpTimeouts {
     /** {@code session/load} 超时（历史回放可能包含大量消息与工具块）。 */
     public static final long SESSION_LOAD_MS = 120_000L;
 
+    /**
+     * {@code authenticate} 超时：可能触发浏览器 / 设备码登录，由用户完成，给足 5 分钟。
+     * 超时不会撤销 Agent 侧登录流程，用户重新触发即可。
+     */
+    public static final long AUTHENTICATE_MS = 300_000L;
+
     /** 用户取消后等待 Agent 协议收尾的宽限期；不是正常 prompt 截止时间。 */
     public static final long CANCEL_GRACE_MS = 2_000L;
 

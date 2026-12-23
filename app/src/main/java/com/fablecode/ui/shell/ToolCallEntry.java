@@ -16,8 +16,10 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 一次工具调用在 UI 侧的累积状态。
@@ -97,6 +99,9 @@ final class ToolCallEntry {
     /** 最近一次合并后的展示模型；合并后失效，避免每次快照重复脱敏与路径归一化。 */
     private ToolActivity activity;
 
+    /** 按原始 toolCallId 保存的增删行统计；同路径合并多次编辑时累加。 */
+    private final Map<String, int[]> lineStatsByCall = new LinkedHashMap<>();
+
     /**
      * 创建一条工具活动。
      *
@@ -164,9 +169,27 @@ final class ToolCallEntry {
             protocolKind = update.kind();
         }
         kind = kindOf(protocolKind, name);
+        if (update.hasLineStats() && (kind == ToolKind.EDIT || kind == ToolKind.WRITE)) {
+            String callId = update.toolCallId().isBlank() ? toolCallId : update.toolCallId();
+            lineStatsByCall.put(callId, new int[] {update.additions(), update.deletions()});
+        }
         if (!update.status().isBlank()) {
             applyStatus(update.status(), now);
         }
+    }
+
+    /** 合计当前合并行内所有调用的增删行；没有任何已知统计时返回 -1/-1。 */
+    private int[] lineStats() {
+        if (lineStatsByCall.isEmpty()) {
+            return new int[] {-1, -1};
+        }
+        int additions = 0;
+        int deletions = 0;
+        for (int[] stats : lineStatsByCall.values()) {
+            additions += stats[0];
+            deletions += stats[1];
+        }
+        return new int[] {additions, deletions};
     }
 
     /**
@@ -196,8 +219,9 @@ final class ToolCallEntry {
      */
     ToolActivity toActivity() {
         if (activity == null) {
+            int[] stats = lineStats();
             activity = new ToolActivity(displayName(), nameKey(), target(), kind, state,
-                    statusKey, duration(), details(), commandHint());
+                    statusKey, duration(), details(), commandHint(), stats[0], stats[1]);
         }
         return activity;
     }

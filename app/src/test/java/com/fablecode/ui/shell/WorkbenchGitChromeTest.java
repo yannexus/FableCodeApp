@@ -322,10 +322,17 @@ class WorkbenchGitChromeTest {
             assertNotNull(syncNode, "sync counts should be in the head summary");
             assertTrue(((Region) syncNode).getWidth() > 30,
                     "sync counts must stay readable when the branch name ellipsizes");
+            Node syncButton = root.lookup("#gitSyncButton");
+            assertNotNull(syncButton, "sync counts should be an interactive menu trigger");
+            assertTrue(((FButton) syncButton).getOnAction() != null,
+                    "sync pill should be wired to its menu");
+            assertNotNull(root.lookup(".fx-git-branch-icon"),
+                    "branch name should carry a fork glyph distinct from GIT");
+            workbench.close();
         });
     }
 
-    /** Git 面板标题行提供 fetch / pull / commit / push / refresh 五个手动入口（不再有 Merge upstream）。 */
+    /** 头部只保留刷新 / 更多两个图标；Fetch / Pull / Push 收进同步胶囊菜单。 */
     @Test
     void gitPanelOffersManualSyncTools() throws Exception {
         fx(() -> {
@@ -334,15 +341,42 @@ class WorkbenchGitChromeTest {
             assertNotNull(right, "right panel not found");
 
             List<Node> tools = right.tools().getChildren();
-            assertEquals(6, tools.size());
-            String[] keys = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL,
-                I18nKeys.UI_GIT_COMMIT, I18nKeys.UI_GIT_PUSH, I18nKeys.UI_GIT_REFRESH,
-                I18nKeys.UI_GIT_MORE};
+            assertEquals(2, tools.size());
+            String[] keys = {I18nKeys.UI_GIT_REFRESH, I18nKeys.UI_GIT_MORE};
             for (int index = 0; index < keys.length; index++) {
                 FButton button = (FButton) tools.get(index);
                 assertEquals(I18n.get(keys[index]), ((Tooltip) button.getTooltip()).getText());
-                assertNotNull(button.getOnAction(), "git sync tool should be wired");
+                assertNotNull(button.getOnAction(), "git header tool should be wired");
             }
+            workbench.rebuildGitSyncMenu();
+            var items = workbench.gitSyncMenu().items();
+            assertEquals(3, items.size(), "sync menu should hold Fetch / Pull / Push");
+            String[] sync = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL, I18nKeys.UI_GIT_PUSH};
+            for (int index = 0; index < sync.length; index++) {
+                assertEquals(I18n.get(sync[index]), items.get(index).label().getText());
+                assertNull(items.get(index).lookup(".fx-popover-icon"),
+                    "sync menu items should be text-only without icons");
+            }
+            workbench.close();
+        });
+    }
+
+    /** 同步胶囊单击一次展开 Fetch / Pull / Push 菜单，再次单击收起。 */
+    @Test
+    void syncPillOpensSyncMenuOnSingleClick() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            StackPane root = new StackPane(workbench);
+            new Scene(root, 900, 640);
+            root.applyCss();
+            root.layout();
+            FButton sync = (FButton) root.lookup("#gitSyncButton");
+            assertNotNull(sync, "sync pill should exist in the head");
+            sync.fire();
+            assertTrue(workbench.gitSyncMenu().isShowing(), "同步胶囊单击后菜单应展开");
+            sync.fire();
+            assertFalse(workbench.gitSyncMenu().isShowing(), "再次单击应收起菜单");
+            workbench.close();
         });
     }
 
@@ -356,7 +390,7 @@ class WorkbenchGitChromeTest {
             root.applyCss();
             root.layout();
             FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
-            FButton more = (FButton) right.tools().getChildren().get(5);
+            FButton more = (FButton) right.tools().getChildren().get(1);
             more.fire();
             assertTrue(workbench.gitMoreMenu().isShowing(), "More 单击后菜单应保持展开");
             more.fire();
@@ -397,8 +431,8 @@ class WorkbenchGitChromeTest {
             root.applyCss();
             root.layout();
 
-            FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
-            ((FButton) right.tools().getChildren().get(0)).fire();
+            workbench.rebuildGitSyncMenu();
+            workbench.gitSyncMenu().items().get(0).fire();
 
             assertFalse(workbench.isDisabled(), "git operations must not disable the whole workbench");
             assertFalse(workbench.lookupAll(".f-dialog-dim").iterator().hasNext(),
@@ -467,8 +501,8 @@ class WorkbenchGitChromeTest {
             Node title = right.lookup(".f-side-panel-title");
             assertNotNull(title, "the panel header still has a title node");
             assertEquals("", ((Label) title).getText(), "right panel title text must be empty");
-            // 工具按钮组仍在头部：标题去掉不等于去掉整条头部。
-            assertEquals(6, right.tools().getChildren().size(), "git tools should stay in the header");
+            // 头部只保留刷新 / 更多两个工具，同步操作在分支摘要的胶囊菜单里。
+            assertEquals(2, right.tools().getChildren().size(), "git header tools should stay compact");
             workbench.close();
         });
     }
@@ -484,7 +518,7 @@ class WorkbenchGitChromeTest {
             appHome.toAbsolutePath().toString());
         try {
             Workbench[] opened = new Workbench[1];
-            List<Node>[] toolsRef = new List[1];
+            List<FButton>[] toolsRef = new List[1];
             fx(() -> {
                 Workbench workbench = new Workbench("");
                 opened[0] = workbench;
@@ -494,29 +528,36 @@ class WorkbenchGitChromeTest {
 
                 FSidePanel right = (FSidePanel) workbench.lookup(".f-side-panel-right");
                 assertNotNull(right, "right panel not found");
-                List<Node> tools = right.tools().getChildren();
-                assertEquals(6, tools.size());
-                for (Node tool : tools) {
-                    assertFalse(((FButton) tool).isDisabled(), "tools should start enabled");
+                FButton syncButton = (FButton) workbench.lookup("#gitSyncButton");
+                assertNotNull(syncButton, "sync pill should exist");
+                List<FButton> tools = new ArrayList<>();
+                tools.add(syncButton);
+                for (Node tool : right.tools().getChildren()) {
+                    tools.add((FButton) tool);
+                }
+                assertEquals(3, tools.size());
+                for (FButton tool : tools) {
+                    assertFalse(tool.isDisabled(), "tools should start enabled");
                 }
 
-                // Fetch 触发后台 git 进程：禁用在提交后台任务前同步完成。
-                ((FButton) tools.get(0)).fire();
-                for (Node tool : tools) {
-                    assertTrue(((FButton) tool).isDisabled(),
-                        "every git tool must be disabled while an operation runs");
+                // 菜单里的 Fetch 触发后台 git 进程：禁用在提交后台任务前同步完成。
+                workbench.rebuildGitSyncMenu();
+                workbench.gitSyncMenu().items().get(0).fire();
+                for (FButton tool : tools) {
+                    assertTrue(tool.isDisabled(),
+                        "every git control must be disabled while an operation runs");
                 }
                 toolsRef[0] = tools;
             });
 
             // 等操作结束（失败也要回到可用态），再断言恢复。
             // 等待放在 FX 调用之外：FX 线程内阻塞会挡住后台回调的 runLater。
-            List<Node> tools = toolsRef[0];
+            List<FButton> tools = toolsRef[0];
             long deadline = System.currentTimeMillis() + 20_000L;
             boolean restored = false;
             while (System.currentTimeMillis() < deadline) {
                 boolean[] stillDisabled = {true};
-                fx(() -> stillDisabled[0] = ((FButton) tools.get(0)).isDisabled());
+                fx(() -> stillDisabled[0] = tools.get(0).isDisabled());
                 if (!stillDisabled[0]) {
                     restored = true;
                     break;
@@ -525,8 +566,8 @@ class WorkbenchGitChromeTest {
             }
             assertTrue(restored, "git tools must be re-enabled after the operation finishes");
             fx(() -> {
-                for (Node tool : tools) {
-                    assertFalse(((FButton) tool).isDisabled(),
+                for (FButton tool : tools) {
+                    assertFalse(tool.isDisabled(),
                         "git tools must be re-enabled after the operation finishes");
                 }
                 opened[0].close();

@@ -74,8 +74,12 @@ public final class GitPanelView extends VBox {
   /** 领先提交数（待推送）。 */
   private final Label syncAhead = new Label();
 
-  /** 同步计数容器：落后↓ 领先↑。 */
-  private final FFlex sync = FFlex.row().gap(8).align(FFlex.Align.CENTER);
+  /** 同步计数容器：落后↓ 领先↑（嵌进可点击的同步胶囊）。 */
+  private final FFlex sync = FFlex.row().gap(4).align(FFlex.Align.CENTER);
+
+  /** 同步计数胶囊的点击按钮：展开 Fetch / Pull / Push 菜单。 */
+  private final com.fableui.ui.components.FButton syncButton =
+      new com.fableui.ui.components.FButton();
 
   /** git-top 里的当前分支；窄面板省略时靠 tooltip 看全名。 */
   private final Label topName = new Label();
@@ -426,6 +430,15 @@ public final class GitPanelView extends VBox {
   }
 
   /**
+   * 分支摘要里的同步计数按钮（由 {@code Workbench} 绑定 Fetch / Pull / Push 菜单）。
+   *
+   * @return 同步按钮
+   */
+  public com.fableui.ui.components.FButton syncButton() {
+    return syncButton;
+  }
+
+  /**
    * 提交区：可折叠的标题行 + 提交信息输入行。
    *
    * <p>标题行与变更分组标题同一套交互：点击折叠 / 展开，箭头收起时指向右。默认展开；
@@ -541,27 +554,41 @@ public final class GitPanelView extends VBox {
     topName.setId("gitTopName");
     topName.getStyleClass().add("fx-git-top-name");
     topName.setTooltip(branchTooltip);
-    // 分支名先让位：面板变窄时先省略它，同步计数保持可见。
+    // 分支名先让位：面板变窄时先省略它，同步胶囊与工具按钮保持完整。
     topName.setMinWidth(0);
+    topName.setMaxWidth(Double.MAX_VALUE);
     FFlex.setGrow(topName, 1);
 
     syncBehind.getStyleClass().addAll("fx-git-sync-count", "fx-git-sync-zero");
     syncAhead.getStyleClass().addAll("fx-git-sync-count", "fx-git-sync-zero");
+
+    // 箭头在前、数字在后；末尾的 chevron 表明整颗胶囊是同步菜单入口。
+    FFlex behindGroup = FFlex.row().gap(2).align(FFlex.Align.CENTER);
+    behindGroup.add(LucideIcon.create(LucideIcon.Glyph.ARROW_DOWN, 11, "fx-git-sync-arrow"),
+        syncBehind);
+    FFlex aheadGroup = FFlex.row().gap(2).align(FFlex.Align.CENTER);
+    aheadGroup.add(LucideIcon.create(LucideIcon.Glyph.ARROW_UP, 11, "fx-git-sync-arrow"),
+        syncAhead);
+    sync.add(behindGroup, aheadGroup,
+        LucideIcon.create(LucideIcon.Glyph.CHEVRON_DOWN, 11, "fx-git-sync-caret"));
     sync.getStyleClass().add("fx-git-sync");
 
-    FFlex behindGroup = FFlex.row().gap(2).align(FFlex.Align.CENTER);
-    behindGroup.add(syncBehind, LucideIcon.create(LucideIcon.Glyph.ARROW_DOWN, 12,
-            "fx-git-sync-arrow"));
-    FFlex aheadGroup = FFlex.row().gap(2).align(FFlex.Align.CENTER);
-    aheadGroup.add(syncAhead, LucideIcon.create(LucideIcon.Glyph.ARROW_UP, 12,
-            "fx-git-sync-arrow"));
-    sync.add(behindGroup, aheadGroup);
-    FFlex.setShrink(sync, 0);
+    syncButton.variant(com.fableui.ui.components.FButton.Variant.BARE);
+    syncButton.buttonHeight(26);
+    syncButton.setId("gitSyncButton");
+    syncButton.setGraphic(sync);
+    syncButton.setContentDisplay(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY);
+    syncButton.getStyleClass().add("fx-git-sync-button");
+    syncButton.setMinWidth(Region.USE_PREF_SIZE);
+    syncButton.tooltip(I18n.get(I18nKeys.UI_GIT_FETCH) + " / "
+        + I18n.get(I18nKeys.UI_GIT_PULL) + " / " + I18n.get(I18nKeys.UI_GIT_PUSH));
 
-    FFlex top = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    // 标题栏已有分支图标，头部不再重复：把宽度让给分支名本身。
-    top.add(topName, sync);
+    FFlex top = FFlex.row().gap(5).align(FFlex.Align.CENTER);
+    // 用三节点分叉 GIT_FORK 区分「当前分支」，不再重复标题栏 / 活动栏的 GIT 图标。
+    top.add(LucideIcon.create(LucideIcon.Glyph.GIT_FORK, 13, "fx-git-branch-icon"), topName,
+        syncButton);
     top.getStyleClass().add("fx-git-top");
+    top.setMaxWidth(Double.MAX_VALUE);
     return top;
   }
 
@@ -581,8 +608,10 @@ public final class GitPanelView extends VBox {
     syncAhead.setText(Integer.toString(value.ahead()));
     applySyncTone(syncBehind, value.behind(), "fx-git-sync-behind");
     applySyncTone(syncAhead, value.ahead(), "fx-git-sync-ahead");
-    // 完整同步文案只进无障碍名（箭头用图标渲染，不再拼成一段文字）。
-    sync.setAccessibleText(I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead()));
+    // 完整同步文案进按钮的无障碍名（箭头用图标渲染，不再拼成一段文字）。
+    String syncText = I18n.get(I18nKeys.UI_GIT_SYNC, value.behind(), value.ahead());
+    sync.setAccessibleText(syncText);
+    syncButton.setAccessibleText(syncText);
     // 合并态横幅先于列表刷新：干净 / 非仓库等早退分支也要把横幅状态摆对。
     applyOperationBanner(value.merging() && value.state() != GitState.NO_REPO,
         value.operation(), value.conflicts());
@@ -1620,8 +1649,9 @@ public final class GitPanelView extends VBox {
     commitMessage.clear();
   }
 
-  /** Git 操作期间禁用提交按钮与提交区更多菜单，不禁用整个工作台（无遮罩）。 */
+  /** Git 操作期间禁用同步胶囊、提交按钮与提交区更多菜单，不禁用整个工作台（无遮罩）。 */
   public void setBusy(boolean busy) {
+    syncButton.setDisable(busy);
     commitButton.setDisable(busy);
     commitMoreButton.setDisable(busy);
   }

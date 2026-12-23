@@ -107,6 +107,8 @@ public final class I18nKeys {
     public static final String ACP_ERROR_SESSION_LOAD = "acp.error.session_load";
     /** Agent 不支持 session/load。 */
     public static final String ACP_ERROR_LOAD_UNSUPPORTED = "acp.error.load_unsupported";
+    /** Agent 要求先完成登录（auth_required）。 */
+    public static final String ACP_ERROR_AUTH_REQUIRED = "acp.error.auth_required";
 
     /** 命令行用法。 */
     public static final String CLI_USAGE = "cli.usage";
@@ -682,6 +684,42 @@ public final class I18nKeys {
     /** 错误块正文：Agent / 传输层返回的原生错误（参数是脱敏后的文本）。 */
     public static final String UI_ERROR_NATIVE_DETAIL = "ui.error.native_detail";
 
+    /** 错误块动作：打开 ACP 登录入口。 */
+    public static final String UI_ERROR_SIGN_IN = "ui.error.sign_in";
+
+    /** ACP 登录弹窗：标题。 */
+    public static final String UI_AUTH_TITLE = "ui.auth.title";
+
+    /** ACP 登录弹窗：副标题。 */
+    public static final String UI_AUTH_SUBTITLE = "ui.auth.subtitle";
+
+    /** ACP 登录弹窗：认证请求进行中。 */
+    public static final String UI_AUTH_WORKING = "ui.auth.working";
+
+    /** ACP 登录弹窗：认证失败前缀。 */
+    public static final String UI_AUTH_FAILED = "ui.auth.failed";
+
+    /** ACP 登录弹窗：Agent 未声明任何认证方式。 */
+    public static final String UI_AUTH_NO_METHODS = "ui.auth.no_methods";
+
+    /** ACP 登录终端窗口：标题（参数为认证方式名称）。 */
+    public static final String UI_AUTH_TERMINAL_TITLE = "ui.auth.terminal_title";
+
+    /** ACP 登录终端窗口：操作提示。 */
+    public static final String UI_AUTH_TERMINAL_HINT = "ui.auth.terminal_hint";
+
+    /** ACP 登录终端窗口：非 0 退出码（参数为退出码）。 */
+    public static final String UI_AUTH_TERMINAL_EXIT = "ui.auth.terminal_exit";
+
+    /** ACP 登录终端窗口：启动失败。 */
+    public static final String UI_AUTH_TERMINAL_START_FAILED = "ui.auth.terminal_start_failed";
+
+    /** ACP 登录：认证成功提示。 */
+    public static final String UI_AUTH_AUTHENTICATED = "ui.auth.authenticated";
+
+    /** ACP 登录：重试按钮。 */
+    public static final String UI_AUTH_RETRY = "ui.auth.retry";
+
     /** 状态栏：日志文件不可写，仅在内存保留。 */
     public static final String UI_STATUS_LOGS_UNWRITABLE = "ui.status.logs_unwritable";
 
@@ -914,6 +952,12 @@ public final class I18nKeys {
 
     /** Git 页：自动刷新开关说明。 */
     public static final String UI_SETTINGS_GIT_ENABLED_DESC = "ui.settings.git.enabled_desc";
+
+    /** Git 页：启动时自动 fetch 开关标题。 */
+    public static final String UI_SETTINGS_GIT_AUTO_FETCH = "ui.settings.git.auto_fetch";
+
+    /** Git 页：启动时自动 fetch 开关说明。 */
+    public static final String UI_SETTINGS_GIT_AUTO_FETCH_DESC = "ui.settings.git.auto_fetch_desc";
 
     /** Git 页：刷新间隔行标题。 */
     public static final String UI_SETTINGS_GIT_INTERVAL = "ui.settings.git.interval";

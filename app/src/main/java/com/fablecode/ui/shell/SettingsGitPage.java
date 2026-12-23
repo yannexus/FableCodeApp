@@ -30,6 +30,9 @@ final class SettingsGitPage extends VBox {
   /** 自动刷新开关。 */
   private final FSwitch enabled;
 
+  /** 启动时自动 fetch 开关。 */
+  private final FSwitch autoFetch;
+
   /** 刷新间隔（秒）。 */
   private final FTextField interval;
 
@@ -85,6 +88,8 @@ final class SettingsGitPage extends VBox {
 
     VBox refresh = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_REFRESH));
     enabled = new FSwitch();
+    autoFetch = new FSwitch();
+    autoFetch.setId("gitAutoFetchSwitch");
     interval = new FTextField(Integer.toString(AppSettings.Git.DEFAULT_REFRESH_SECONDS)).mono();
     interval.setMaxWidth(64);
     FFlex intervalRow = FFlex.row().gap(6).align(FFlex.Align.CENTER);
@@ -95,7 +100,9 @@ final class SettingsGitPage extends VBox {
         SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED),
             I18n.get(I18nKeys.UI_SETTINGS_GIT_ENABLED_DESC), enabled, true, false),
         SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL),
-            I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL_DESC), intervalRow, false, true));
+            I18n.get(I18nKeys.UI_SETTINGS_GIT_INTERVAL_DESC), intervalRow, false, false),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_GIT_AUTO_FETCH),
+            I18n.get(I18nKeys.UI_SETTINGS_GIT_AUTO_FETCH_DESC), autoFetch, false, true));
     getChildren().add(refresh);
 
     VBox executable = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_GIT_SECTION_RUNNER));
@@ -219,6 +226,7 @@ final class SettingsGitPage extends VBox {
   /** 控件变化 → 脏标记（回填期间抑制）。 */
   private void wireDirty() {
     enabled.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
+    autoFetch.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
     interval.textProperty().addListener((obs, oldValue, next) -> markDirty());
     runner.textProperty().addListener((obs, oldValue, next) -> markDirty());
     allowSwitch.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
@@ -249,6 +257,7 @@ final class SettingsGitPage extends VBox {
     silent = true;
     try {
       enabled.setSelected(value.enabled());
+      autoFetch.setSelected(Boolean.TRUE.equals(value.autoFetchOnStartup()));
       interval.setText(Integer.toString(value.statusRefreshIntervalSec()));
       runner.setText(value.runner());
       allowSwitch.setSelected(value.allowSwitchDuringAgentTask());
@@ -271,7 +280,8 @@ final class SettingsGitPage extends VBox {
   private void save() {
     AppSettings.Git next = new AppSettings.Git(enabled.isSelected(),
         SettingsChrome.parseInt(interval, value.statusRefreshIntervalSec()),
-        allowSwitch.isSelected(), runner.getText() == null ? "" : runner.getText().trim());
+        allowSwitch.isSelected(), runner.getText() == null ? "" : runner.getText().trim(),
+        autoFetch.isSelected());
     if (saver != null && !saver.test(next)) {
       footer.showError(I18n.get(I18nKeys.UI_SETTINGS_GIT_SAVE_FAILED));
       return;

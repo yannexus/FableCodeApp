@@ -108,21 +108,21 @@ public final class ApprovalView extends VBox {
 
     body.getChildren().add(kv(I18n.get(I18nKeys.UI_APPROVAL_TOOL),
         new Label(request.toolName().isBlank()
-            ? I18n.get(I18nKeys.UI_APPROVAL_TARGET_UNSPECIFIED) : request.toolName()),
-        false));
+            ? I18n.get(I18nKeys.UI_APPROVAL_TARGET_UNSPECIFIED) : request.toolName())));
 
     Label target = new Label(request.target().isBlank()
         ? I18n.get(I18nKeys.UI_APPROVAL_TARGET_UNSPECIFIED) : request.target());
     target.getStyleClass().add("fx-approval-mono");
     target.setWrapText(true);
+    target.setMaxWidth(Double.MAX_VALUE);
     FButton copy = FButton.iconOnly(
         FIcon.of(LucideIcon.Glyph.COPY, "fx-approval-copy-icon"));
     copy.getStyleClass().add("fx-approval-copy");
     copy.tooltip(I18n.get(I18nKeys.UI_APPROVAL_COPY_TARGET));
-    FFlex targetValue = FFlex.row().gap(4).align(FFlex.Align.CENTER);
-    targetValue.add(target, copy);
+    FFlex targetRow = kvRow(I18n.get(I18nKeys.UI_APPROVAL_TARGET));
     FFlex.setGrow(target, 1);
-    body.getChildren().add(kv(I18n.get(I18nKeys.UI_APPROVAL_TARGET), targetValue, true));
+    targetRow.add(target, copy);
+    body.getChildren().add(targetRow);
 
     if (!request.requestText().isBlank()) {
       Label section = new Label(I18n.get(I18nKeys.UI_APPROVAL_REQUEST));
@@ -184,19 +184,23 @@ public final class ApprovalView extends VBox {
   }
 
   /**
-   * 一条键值行。
+   * 一条键值行：键列固定宽，值区与键垂直居中（值含复制按钮或换行时仍保持首行对齐）。
    */
-  private static FFlex kv(String key, Node value, boolean mono) {
+  private static FFlex kv(String key, Node value) {
+    FFlex row = kvRow(key);
+    FFlex.setGrow(value, 1);
+    row.add(value);
+    return row;
+  }
+
+  /** 建立键列与空值容器，调用方继续向行尾追加一个或多个值节点。 */
+  private static FFlex kvRow(String key) {
     Label keyLabel = new Label(key);
     keyLabel.getStyleClass().add("fx-approval-key");
     keyLabel.getStyleClass().add(FTextSelection.IGNORE_CLASS);
-    FFlex.setGrow(value, 1);
-    FFlex row = FFlex.row().gap(10).align(FFlex.Align.START);
-    row.add(keyLabel, value);
+    FFlex row = FFlex.row().gap(10).align(FFlex.Align.CENTER);
+    row.add(keyLabel);
     row.getStyleClass().add("fx-approval-kv");
-    if (value instanceof Label label && mono) {
-      label.getStyleClass().add("fx-approval-mono");
-    }
     return row;
   }
 

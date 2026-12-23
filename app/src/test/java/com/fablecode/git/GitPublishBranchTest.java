@@ -185,6 +185,32 @@ class GitPublishBranchTest {
         assertTrue(service.listRemoteBranches(root).contains("upstream/main"));
     }
 
+    /** 新分支没有 upstream：默认远端沿用 master / main 配置的 remote，只绑当前分支。 */
+    @Test
+    void defaultPublishRemoteFollowsMasterRemoteForNewBranch() throws Exception {
+        initBare();
+        git(root, "remote", "add", "origin", bare.toUri().toString());
+        git(root, "remote", "add", "upstream", bare.toUri().toString());
+        git(root, "config", "branch.main.remote", "upstream");
+        git(root, "config", "branch.main.merge", "refs/heads/main");
+        git(root, "switch", "-c", "topic", "--no-track");
+        assertFalse(service.hasUpstream(root));
+
+        assertEquals("upstream", service.defaultPublishRemote(root));
+        GitService.SyncResult result = service.publishBranch(root, "upstream", "", "topic");
+        assertTrue(result.ok(), result.message());
+        assertTrue(service.hasUpstream(root));
+        assertTrue(service.listRemoteBranches(root).contains("upstream/topic"));
+        assertEquals("upstream", git(root, "config", "--get", "branch.topic.remote"));
+        assertEquals("refs/heads/topic", git(root, "config", "--get", "branch.topic.merge"));
+
+        git(root, "config", "--unset", "branch.main.remote");
+        git(root, "config", "--unset", "branch.main.merge");
+        git(root, "config", "--unset", "branch.topic.remote");
+        git(root, "config", "--unset", "branch.topic.merge");
+        assertEquals("origin", service.defaultPublishRemote(root), "没有分支配置时回退 origin");
+    }
+
     /** 不存在的远端名不推；分支为空或名字非法时拒绝。 */
     @Test
     void pushWithUpstreamRejectsUnknownRemoteOrBadName() {

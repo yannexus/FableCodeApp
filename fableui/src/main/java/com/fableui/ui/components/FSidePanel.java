@@ -141,6 +141,8 @@ public class FSidePanel extends VBox {
     leading.getStyleClass().add("f-side-panel-leading");
     leading.setAlignment(Pos.CENTER_LEFT);
     leading.setMinWidth(0);
+    // 让 HGrow 真正拉伸槽位：默认 maxWidth 是内容首选宽，分支摘要会被挤在左侧。
+    leading.setMaxWidth(Double.MAX_VALUE);
     // 没有内容时不参与布局，避免给标题前多留一个 2px 间距。
     leading.setVisible(false);
     leading.setManaged(false);

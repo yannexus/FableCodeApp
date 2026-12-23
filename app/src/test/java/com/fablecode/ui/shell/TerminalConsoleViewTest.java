@@ -92,11 +92,13 @@ class TerminalConsoleViewTest {
       return session;
     };
     AtomicReference<TerminalConsoleView> viewRef = new AtomicReference<>();
+    StackPane[] rootRef = new StackPane[1];
     fx(() -> {
       TerminalConsoleView view = new TerminalConsoleView(
           () -> workspace, settings::get, null, starter);
       viewRef.set(view);
       StackPane root = new StackPane(view.build());
+      rootRef[0] = root;
       new Scene(root, 800, 300);
       root.applyCss();
       root.layout();
@@ -105,6 +107,11 @@ class TerminalConsoleViewTest {
       root.layout();
     });
     TerminalConsoleView view = viewRef.get();
+    waitFor("抽屉展开后应延迟启动终端会话", () -> created.size() == 1);
+    fx(() -> {
+      rootRef[0].applyCss();
+      rootRef[0].layout();
+    });
     assertEquals(1, created.size());
     assertTrue(fxGet(() -> view.terminalBacked()));
     List<String> command = commandRef.get();
@@ -172,6 +179,7 @@ class TerminalConsoleViewTest {
       view.refreshWorkspace();
       root.applyCss();
     });
+    waitFor("可见后应延迟启动终端会话", () -> created.size() == 1);
     assertEquals(1, created.size());
     assertEquals(workspace.toAbsolutePath().normalize(), cwdRef.get());
     fx(() -> viewRef.get().close());
@@ -181,6 +189,7 @@ class TerminalConsoleViewTest {
   void startFailureFallsBackToLegacyConsole() throws Exception {
     Path workspace = Files.createTempDirectory("fablecode-fallback-");
     AtomicReference<TerminalConsoleView> viewRef = new AtomicReference<>();
+    StackPane[] rootRef = new StackPane[1];
     fx(() -> {
       TerminalConsoleView view = new TerminalConsoleView(
           () -> workspace, null, null, (command, cwd, settings) -> {
@@ -188,6 +197,7 @@ class TerminalConsoleViewTest {
           });
       viewRef.set(view);
       StackPane root = new StackPane(view.build());
+      rootRef[0] = root;
       new Scene(root, 800, 300);
       root.applyCss();
       root.layout();
@@ -196,6 +206,11 @@ class TerminalConsoleViewTest {
       root.layout();
     });
     TerminalConsoleView view = viewRef.get();
+    waitFor("启动失败后应回退旧视图", () -> !view.terminalBacked());
+    fx(() -> {
+      rootRef[0].applyCss();
+      rootRef[0].layout();
+    });
     assertFalse(fxGet(view::terminalBacked));
     assertNotNull(fxGet(view::startFailure));
     assertNotNull(fxGet(() -> view.node().lookup(".fx-console-input")),
@@ -225,11 +240,13 @@ class TerminalConsoleViewTest {
       return session;
     };
     AtomicReference<ConsoleDeck> deckRef = new AtomicReference<>();
+    StackPane[] rootRef = new StackPane[1];
     fx(() -> {
       ConsoleDeck deck = new ConsoleDeck(() -> workspace, settings::get, null,
           ConsoleDeck.Backend.AUTO, starter);
       deckRef.set(deck);
       StackPane root = new StackPane(deck.build());
+      rootRef[0] = root;
       new Scene(root, 900, 500);
       root.applyCss();
       root.layout();
@@ -239,6 +256,10 @@ class TerminalConsoleViewTest {
     });
     ConsoleDeck deck = deckRef.get();
     waitFor("首个终端会话启动", () -> !sessions.isEmpty());
+    fx(() -> {
+      rootRef[0].applyCss();
+      rootRef[0].layout();
+    });
     assertTrue(fxGet(() -> deck.activeView().terminalBacked()));
     waitFor("控制台终端铺满抽屉区域",
         () -> sessions.get(0).canvas().getWidth() > 850
@@ -267,6 +288,7 @@ class TerminalConsoleViewTest {
   void consoleDeckFallsBackToLegacyWhenStarterFails() throws Exception {
     Path workspace = Files.createTempDirectory("fablecode-deck-fallback-");
     AtomicReference<ConsoleDeck> deckRef = new AtomicReference<>();
+    StackPane[] rootRef = new StackPane[1];
     fx(() -> {
       ConsoleDeck deck = new ConsoleDeck(() -> workspace, null, null,
           ConsoleDeck.Backend.AUTO, (command, cwd, settings) -> {
@@ -274,6 +296,7 @@ class TerminalConsoleViewTest {
           });
       deckRef.set(deck);
       StackPane root = new StackPane(deck.build());
+      rootRef[0] = root;
       new Scene(root, 900, 500);
       root.applyCss();
       root.layout();
@@ -284,6 +307,10 @@ class TerminalConsoleViewTest {
     ConsoleDeck deck = deckRef.get();
     waitFor("控制台回退到旧视图",
         () -> deck.activeView() != null && !deck.activeView().terminalBacked());
+    fx(() -> {
+      rootRef[0].applyCss();
+      rootRef[0].layout();
+    });
     assertNotNull(fxGet(() -> deck.activeView().node().lookup(".fx-console-input")));
     fx(deck::close);
   }

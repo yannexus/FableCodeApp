@@ -5,6 +5,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fableui.ui.components.FPulse;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.layout.FFlex;
@@ -18,7 +19,9 @@ import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * 左栏会话列表（原型 {@code .sessions-view}）：标题 + Agent · 时间 · 状态。
@@ -220,6 +223,12 @@ public final class SessionsPanelView extends VBox {
     archivedChevron.setRotate(archivedExpanded ? 90 : 0);
     archivedList.setVisible(archivedExpanded);
     archivedList.setManaged(archivedExpanded);
+    // 折叠时行节点仍留在场景里（只是父容器不可见），必须显式通知行内呼吸停表。
+    for (Node child : archivedList.getChildren()) {
+      if (child instanceof SessionRow row) {
+        row.setListShown(archivedExpanded);
+      }
+    }
   }
 
   /**
@@ -289,6 +298,10 @@ public final class SessionsPanelView extends VBox {
   }
 
   /** 一行会话，持有子 Label 以便就地刷新。 */
+  /** 状态圆点直径：比会话头状态点略大，保证 125% / 150% 缩放下呼吸动效足够清晰。 */
+  private static final double STATE_DOT_SIZE = 8;
+
+  /** 会话列表中的一个可点击行：标题在上、Agent / 时间 / 状态在下。 */
   private final class SessionRow extends VBox {
 
     /** 标题。 */
@@ -302,6 +315,18 @@ public final class SessionsPanelView extends VBox {
 
     /** 运行状态。 */
     private final Label state = new Label();
+
+    /** 状态圆点：与会话头状态点同语义；运行中由呼吸动效表达，文字保持常亮。 */
+    private final Region stateDot = new Region();
+
+    /** 状态圆点呼吸（只在 RUNNING 且行可见时运行）。 */
+    private final FPulse statePulse;
+
+    /** 当前已落地的状态；用于避免 150ms 节流同步反复重启呼吸。 */
+    private SessionState shownState;
+
+    /** 该行所在列表当前是否可见（归档分组折叠时为 false）。 */
+    private boolean listShown = true;
 
     /** 该行是否属于归档段。 */
     private final boolean archived;
@@ -322,9 +347,20 @@ public final class SessionsPanelView extends VBox {
       agent.getStyleClass().add("fx-session-row-meta");
       time.getStyleClass().add("fx-session-row-meta");
       state.getStyleClass().add("fx-session-row-state");
+      stateDot.getStyleClass().add("fx-session-row-dot");
+      stateDot.setMinSize(STATE_DOT_SIZE, STATE_DOT_SIZE);
+      stateDot.setPrefSize(STATE_DOT_SIZE, STATE_DOT_SIZE);
+      stateDot.setMaxSize(STATE_DOT_SIZE, STATE_DOT_SIZE);
+      // 6px 小点 + 1↔0.70 的默认幅度在 125% 缩放下几乎看不出呼吸；放大到 8px，
+      // 用更快的周期和 1↔0.20 的大幅度明暗落差，运行中的行一眼能分辨。
+      statePulse = new FPulse(stateDot, Duration.millis(900), 0.20);
+      // 归档行默认随归档分组折叠，等 applyArchivedExpansion 按实际展开态同步。
+      listShown = !archived;
 
+      FFlex stateBox = FFlex.row().gap(4).align(FFlex.Align.CENTER);
+      stateBox.add(stateDot, state);
       FFlex meta = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-      meta.add(agent, separator(), time, separator(), state);
+      meta.add(agent, separator(), time, separator(), stateBox);
 
       getChildren().addAll(title, meta);
       getStyleClass().add("fx-session-row");
@@ -365,16 +401,54 @@ public final class SessionsPanelView extends VBox {
       setUserData(session.id());
     }
 
-    /** 只换状态文字与颜色；同步完整快照，保证双击 / 右键拿到最新状态。 */
+    /** 只换状态文字、圆点颜色与呼吸；同步完整快照，保证双击 / 右键拿到最新状态。 */
     void updateState(SessionState next) {
       SessionState nextState = next == null ? SessionState.IDLE : next;
       if (current != null && current.state() != nextState) {
         current = new Session(current.id(), current.title(), current.agent(), current.time(), nextState);
       }
+      if (nextState == shownState) {
+        return;
+      }
+      shownState = nextState;
       state.setText(I18n.get(nextState.labelKey()));
       state.getStyleClass().removeAll("fx-session-row-state-idle", "fx-session-row-state-run",
           "fx-session-row-state-wait", "fx-session-row-state-error");
       state.getStyleClass().add("fx-session-row-state-" + nextState.styleSuffix());
+      stateDot.getStyleClass().removeAll("fx-session-row-dot-idle", "fx-session-row-dot-run",
+          "fx-session-row-dot-wait", "fx-session-row-dot-error");
+      stateDot.getStyleClass().add("fx-session-row-dot-" + nextState.styleSuffix());
+      syncPulse();
+    }
+
+    /**
+     * 设置该行所在列表是否可见（归档分组折叠 / 展开）。
+     *
+     * <p>FPulse 只看目标节点自身的 scene / visible，父容器隐藏时它仍会空转，
+     * 所以折叠状态必须由列表显式传进来。</p>
+     *
+     * @param shown true 表示该行当前可见
+     */
+    void setListShown(boolean shown) {
+      if (listShown == shown) {
+        return;
+      }
+      listShown = shown;
+      syncPulse();
+    }
+
+    /** 只有运行中且行可见时呼吸；其余状态静止（文字始终不参与动效）。 */
+    private void syncPulse() {
+      statePulse.setActive(shownState == SessionState.RUNNING && listShown);
+    }
+
+    /**
+     * 该行状态点呼吸是否在跑（验收用）。
+     *
+     * @return true 表示正在播放
+     */
+    boolean isPulsing() {
+      return statePulse.isRunning();
     }
   }
 
@@ -428,6 +502,17 @@ public final class SessionsPanelView extends VBox {
   public void setOnSelect(Consumer<Session> callback) {
     onSelect = callback == null ? session -> {
     } : callback;
+  }
+
+  /**
+   * 某行状态点的呼吸是否在运行（验收用）。
+   *
+   * @param id 会话 id
+   * @return true 表示该行正在呼吸
+   */
+  boolean isRowPulsing(String id) {
+    SessionRow row = id == null ? null : rows.get(id);
+    return row != null && row.isPulsing();
   }
 
   /**

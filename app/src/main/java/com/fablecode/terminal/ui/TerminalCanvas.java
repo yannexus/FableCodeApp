@@ -1390,8 +1390,13 @@ public final class TerminalCanvas extends Region {
       return;
     }
     int lines = Math.max(1, (int) Math.round(Math.abs(delta) / 40.0)) * 3;
+    int before = scrollOffset;
     scrollBy(delta > 0 ? lines : -lines);
-    event.consume();
+    // 终端自身到达滚动边界（例如登录 TUI 没有回滚历史）时不要吞掉滚轮事件，
+    // 让外层 ScrollPane 继续滚动；否则弹窗里的滚动条无法用滚轮驱动。
+    if (scrollOffset != before) {
+      event.consume();
+    }
   }
 
   private void sendMouseEvent(int button, MouseEvent event, boolean press, boolean motion) {

@@ -2927,6 +2927,43 @@ public final class GitService {
     }
 
     /**
+     * 为没有 upstream 的新分支选择默认发布远端：沿用当前分支或 master / main
+     * 已配置的 remote，再次是 {@code origin}，最后退回第一个远端。
+     *
+     * <p>只复用远端名，不复用 master 的上游分支（新分支应绑定
+     * {@code <remote>/<新分支名>}）。</p>
+     *
+     * @param directory 工作目录
+     * @return 远端名；没有任何远端时返回空串
+     */
+    public String defaultPublishRemote(Path directory) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return "";
+        }
+        List<String> remotes = listRemotes(directory);
+        if (remotes.isEmpty()) {
+            return "";
+        }
+        String current = currentBranchName(directory);
+        List<String> candidates = new ArrayList<>();
+        if (!current.isBlank()) {
+            candidates.add(current);
+        }
+        candidates.add("master");
+        candidates.add("main");
+        for (String branch : candidates) {
+            String remote = configValue(directory, "", "branch." + branch + ".remote");
+            if (!remote.isBlank() && remotes.contains(remote)) {
+                return remote;
+            }
+        }
+        if (remotes.contains("origin")) {
+            return "origin";
+        }
+        return remotes.get(0);
+    }
+
+    /**
      * 当前分支是否至少有一个提交（HEAD 可解析）。
      *
      * <p>刚 init 的空仓库没有 HEAD，首次推送一定会被 Git 以「src refspec 不匹配」拒绝，

@@ -81,6 +81,11 @@ public final class LucideIcon {
     /** 分支（源码管理）。 */
     GIT("<line x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/>"
         + "<circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"M18 9a9 9 0 0 1-9 9\"/>"),
+    /** 分支分叉（Git 面板当前分支标识，与标题栏 / 活动栏的 GIT 图标形状区分）。 */
+    GIT_FORK("<circle cx=\"12\" cy=\"18\" r=\"3\"/><circle cx=\"6\" cy=\"6\" r=\"3\"/>"
+        + "<circle cx=\"18\" cy=\"6\" r=\"3\"/>"
+        + "<path d=\"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9\"/>"
+        + "<path d=\"M12 12v3\"/>"),
     /** 时钟（抽屉 Activity 页签）。 */
     CLOCK("<circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/>"),
     /** 终端（抽屉 Output 页签）。 */

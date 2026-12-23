@@ -4,6 +4,61 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-23 — 启动时自动 fetch（默认开启，可设置）
+
+- **改了什么**：`AppSettings.Git` 新增 `autoFetchOnStartup`（默认 `true`，旧 `settings.json` 缺字段也按开启处理）；Git 设置页 Status refresh 组增加 `Fetch on startup` 开关。`FxApp` 真实启动时调用 `Workbench.scheduleStartupAutoFetch()`，等首个工作区扫描确认当前目录是 Git 仓库后，在后台静默执行一次 `WorkbenchGitActions.autoFetchOnStartup()`（`git fetch --prune`），完成后重扫工作区更新同步计数；不弹成功/失败通知，失败只记日志；若此时已有手动 Git 写操作则跳过。预览 / 离屏截图与测试不触发。
+- **理由**：启动即可看到最新的远端 ahead / behind 数，不必先手动点 Fetch；独立开关让不需要网络访问的启动场景可以关闭。
+- **权衡**：自动 fetch 独立于周期自动刷新开关，关闭自动刷新时仍可在启动时更新远端引用；后台静默执行避免每次启动弹通知；存在远端网络不可达时仅记日志，不阻塞启动也不弹错误。
+- **验证**：`SettingsStoreTest` 18 项（含旧文件缺字段默认开启、显式关闭往返）、`SettingsPagesTest` 10 项（含开关保存与回填）、`WorkbenchGitChromeTest` 19 项、`WorkbenchGitGraphTest` 3 项、`WorkbenchWorkspaceSwitchTest` 3 项通过。
+
+## 2026-12-23 — Git 面板头部收敛为「分支 + 同步胶囊 + 两个工具」
+
+- **改了什么**：分支摘要占满右栏 40 高头部，分支名前放三节点分叉 `GIT_FORK`（新增到 `LucideIcon`，与标题栏分支切换 / 活动栏的 `GIT` 形状区分）；原来独立摆着的 `0↓ 0↑` 计数合并成一颗可点击的同步胶囊（箭头在前、数字在后、末尾 chevron），点击弹出 Fetch / Pull / Push 菜单；头部右侧只留 24px 的 Refresh / More 两个图标。移除头部重复的 Commit 图标，提交统一走底部提交区。`FSidePanel.leading` 放开 maxWidth，让 HGrow 真正拉满并让胶囊靠右。
+- **理由**：6 个无标签图标占掉头部大半宽度，默认 288 栏宽下分支名被截成 `featur...`，同步计数也挤在中间没有落点。合并同类的远端同步动作后，信息层级变成「当前分支 → 同步状态/动作 → 刷新/更多」。
+- **权衡**：Fetch / Pull / Push 多一次点击（从图标变为胶囊菜单），换来分支名完整可读、头部保持单行不增高、动作有文字标签；Refresh / More 仍保持一键直达。
+- **验证**：`WorkbenchGitChromeTest` 19 项、`WorkbenchGitGraphTest` 3 项、`AppCssGuardTest` 5 项通过；离屏预览 `git` 场景确认默认 288 栏宽下完整显示 `feature/acp-session`。
+
+## 2026-12-22 — ACP 标准认证（authMethods / authenticate / auth_required）
+
+- **改了什么**：新增 `AcpAuthMethod`，解析 `initialize.authMethods` 与 `auth_required`（`-32000`）错误 `data` 中的认证方式；`AcpRequestException` 保留错误 `data`；`AcpClient` 声明 `clientCapabilities.auth.terminal=true` 并新增 `authenticate(methodId)`（超时 5 分钟）。`AcpSessionService` 在 `session/new`、`session/load`、`session/prompt` 遇到 `-32000` 时保留连接、记录被中断的操作并发出 `AuthRequired`；`authenticate` 成功（或登录终端退出码 0 后重建连接）自动重试原提示词 / 会话恢复，并发出 `Authenticated(resumeKind)`；失败发 `AuthFailed`。UI 错误块新增 `Sign in` 动作（`ErrorActionKind.AUTH`），点击弹出认证方式窗口；终端型认证方式打开内置 PTY 登录终端窗口。规则见 `docs/DESIGN.md` §6.6 与 `docs/UI_DESIGN.md` §10.1。
+- **理由**：CLI 在外部登录过时 FableCode 可正常使用，但首次在 FableCode 里使用未登录 CLI 只会得到通用 “Unable to create ACP session”，用户看不到登录入口。按 ACP 标准认证能把“需要登录”变成可操作状态，并保留原请求在登录后继续。
+- **权衡**：只做标准 `authenticate` 与 terminal 型登录，不为每个 CLI 新增登录命令配置；错误块沿用 `ErrorNotice` 而不引入新对话条目类型；`AUTH` 动作不写入会话快照，避免重启后出现不可用的登录按钮；未声明 `authMethods` 的 Agent 仍回退通用错误块（豆包声明了终端型 `Login with Doubao`，可触发登录终端）。终端登录窗口在 2026-12-22 真机反馈后改为仅不可缩放对话框自动贴合内容高度（可缩放窗口不再被 `fitWindowToContent` 弹回），登录画布首选 604×780、最小 580×780、初始 50 行，并在 `show` 后先排版再启动 PTY 以按真实行列数渲染二维码；可缩放对话框横 / 纵滚动策略设为 `AS_NEEDED`，缩窗到画布最小尺寸以下由外层滚动条承接，避免压缩终端网格裁掉二维码。登录体验补丁：`TerminalCanvas` 在终端无法继续滚动时不消费滚轮，让事件冒泡给登录弹窗外层 `ScrollPane`；`SessionController` 在认证失败时保留 `localHistoryRestored` 以在登录后丢弃重试的 `session/load` 回放，`Authenticated(RESTORE)` 立即回到 Connecting + 输入器流光并由 `Models` / `HistoryLoaded` 收尾，快照晚于认证错误到达时也保留本地历史与错误块；`ConversationView` 渐进批次提高到 128 条 / 512 行（仍以 8ms 帧预算封顶）解决长会话未登录首屏约 5 秒等待。
+- **验证**：`AcpAuthProtocolTest` 6 项 + `AcpSessionServiceTest` 40 项（新增准备阶段检测并登录后续跑、prompt 认证门重发、authenticate 失败保留待重试、restore 认证门重试、终端登录重连 5 个用例）+ `SessionTranscriptStoreTest`（新增 AUTH 动作不落盘）通过；`*I18n*`、`Workbench*Test`、`Terminal*Test` 定向回归及 app 全量测试通过；`FxDialogTest`、`FImagePreviewTest`、`TerminalCanvasTest`、`TerminalConsoleViewTest` 与上述 ACP 测试在终端窗口尺寸修复后回归通过；修复后 fableui + app 全量测试 1177 项（14 skipped）0 失败通过；`mvn -o -q -DskipTests compile` 全模块通过。`codebuddy` 真机登录正常（用户验收）；`opencode` 无需登录。豆包登录终端退出检测补充：`TerminalSessionView` 新增存活轮询线程，解决 Windows ConPTY 子进程退出后输出管道不 EOF、`onExit` 不触发导致登录后续跑/模型刷新丢失的问题（新增 `TerminalCanvasTest` 用例），真机 ConPTY 探针验证退出码 0 约 50–300ms 回调。登录体验补丁新增 `SessionAuthResumeTest` 2 项与 `TerminalCanvasTest.wheelBubblesWhenTerminalCannotScroll`，连同 `ConversationHistoryReplayTest`、`TerminalCanvasTest` 定向通过。
+
+## 2026-12-22 — 会话列表运行中状态点呼吸动效
+
+- **改了什么**：`SessionsPanelView.SessionRow` 在状态文字前新增 6×6 状态圆点（`stateDot`，套 `fx-session-row-dot-*` 状态类），与状态文字以 4px 间距组成一组；状态圆点用 `FPulse` 做 1.1s 呼吸（透明度 1 ↔ 0.70），只在 `RUNNING` 且所在列表可见时激活，状态文字保持常亮。归档分组折叠时通过 `setListShown(false)` 停止归档行呼吸、展开后恢复；`updateState` 记录已落地的 `shownState`，同一状态重复同步直接返回，避免 150ms 节流反复重启呼吸。`panels.css` 增加 `.fx-session-row-dot` 与四种状态配色（与会话头状态点同语义）。`WorkbenchSessionSyncTest` 增补圆点配色、几何对齐、呼吸启停与归档折叠用例。同步 `docs/UI_DESIGN.md` 状态色章节。
+- **理由**：会话列表的 Running 目前只有绿色文字，不便于在多个会话并行时快速定位正在活动的会话；用圆点呼吸可以一眼看出运行态，同时避免文字流动画在 12px 小字上的栅格化开销与干扰。
+- **权衡**：所有状态都常驻圆点（颜色随状态变化），不引入布局位移；归档折叠时 `FPulse` 自身只检查节点 scene / visible，父容器隐藏仍会空转，因此在列表层显式传可见性。圆点尺寸与 `SessionPane` 会话头状态点一致（6px），配色也复用同一语义。
+- **验证**：`WorkbenchSessionSyncTest` 9 项（含 2 个新用例）、`SessionContextMenuTest` 3 项、`WorkbenchSessionSelectionTest` 3 项，共 15 项通过；离屏渲染 `standard` 场景无回归。真机长时间运行与三档缩放下的呼吸观感待目视验收。
+
+## 2026-12-22 — Edit 增删行统计兼容内容块里的文本统一 diff
+
+- **改了什么**：`AcpSessionService.contentDiffStats` 除了 `type=diff` 的显式统计与 oldText/newText，还会读取 `type=content` 文本块（标准 `content.text` 或直接 `text`）中内嵌的统一 diff（`--- / +++ / @@ / + / -`）并累计增删行；新增 `itemText` 兼容文本 / 嵌套对象。补充 `AcpToolCallParseTest` 文本 diff 用例。
+- **理由**：当前实际运行的 Agent 把 Edit 的完整统一 diff 当作普通文本内容返回，不走 `type=diff`、没有 additions/deletions，也没有 `rawOutput.metadata.diff`，导致编辑行统计一直未知、行尾不显示 `+N -N`。
+- **验证**：`AcpToolCallParseTest` 12、`ToolGroupViewTest` 4、`ToolCallEntryTest` 22，共 38 项通过。运行中的旧进程需重新打包 / 重启后才会生效，历史快照里已有的空统计不会追溯补算。
+
+## 2026-12-22 — 新分支发布复用 master/main 的远端，不再手选远端与分支
+
+- **改了什么**：`GitService.defaultPublishRemote` / `WorkspaceService.defaultPublishRemote` 按「当前分支配置的 remote → master → main → origin → 第一个远端」选择默认发布远端；主 Push 发现无 upstream 且已有远端时，发布对话框直接沿用该远端并推送当前分支（`push -u <remote> <currentBranch>`），去掉多远端选择/分支填写，副标题明确显示 `<remote>/<branch>`；More → Push to… 对话框的默认远端也按同一规则选择；`ui.git.publish.pick_subtitle` 增加 `{1}` 远端占位。
+- **理由**：master 的上游分支不能复用（否则 pull/push 目标会错），但 master 使用的远端可以复用；新分支只需要确认一次即可完成发布并绑定同名远端分支。
+- **权衡**：只复用远端名与凭据机制，绝不把新分支上游绑到 `origin/master`；没有远端时仍需填写一次仓库 URL（仓库确实没有可复用的远端信息）。
+- **验证**：定向测试 48 项通过（`GitPublishBranchTest` 11，含默认远端跟随 master/main、绑定 `upstream/topic`、无配置回退 origin；`GitRemoteConfigTest` 7、`WorkbenchGitChromeTest` 18、`WorkbenchGitActionsKeyedFailureTest` 7、`I18nTest` 5）。全量 `mvn -o test` 上次在 `GitReadStatusTest` 处被手动终止，未重跑；已确认无残留 Java/测试进程。
+
+## 2026-12-22 — 工具活动统计按唯一文件去重、编辑 / 写入行显示 `+N -N`
+
+- **改了什么**：`ToolSummary` 对 Edit / Write / Read / Fetch 按规范化目标去重（统一斜杠、去掉 `./`），无目标调用仍逐个计数；命令 / 搜索 / 子代理 / 其他保持按调用次数。`AcpSessionService.ToolCallState` / `ToolActivity` 新增 `additions` / `deletions`（未知 `-1`），解析优先级为内容块 diff（显式统计或 oldText/newText 行级 LCS diff）→ `rawOutput.metadata.diff` → `rawInput` old/new 文本估算 → write 工具 content 行数；`ToolCallEntry` 按原始 toolCallId 保存统计，同调用更新覆盖、合并的多次编辑累加；`ToolGroupView` 行尾渲染绿色 `+N` / 红色 `-N`（`.fx-tool-diff-*`），`SessionTranscriptStore.StoredTool` 兼容保存（旧快照缺字段按未知处理）；同步 `docs/UI_DESIGN.md` 工具活动章节与 `typography.css` 等宽栈。
+- **理由**：同一文件重复 Read / Write 或未合并的 Edit 会被汇总成多个文件；编辑活动缺少一眼可见的改动规模。
+- **权衡**：不同 Agent 的 diff 上报格式不一致，缺少 diff 线索且没有 old/new 文本时不显示统计；old/new 文本按行 LCS 估算（超大片段退化为整段替换估算），不等同 Git 统计；同一文件跨工具组仍各自保留独立工具组统计。
+- **验证**：定向测试通过（`ToolSummaryTest` 5、`AcpToolCallParseTest` 11、`ToolCallEntryTest` 22、`ToolGroupViewTest` 4、`SessionTranscriptStoreTest` 7、`SessionToolMergeTest` 5）；全量 `mvn -o test` 通过（FableUI 128 + App 1158 = 1286 run / 0 failures / 0 errors / 14 skipped）。真实 Agent 的编辑行统计待真机目视验收。
+
+## 2026-12-22 — 审批键值行对齐修复、控制台抽屉懒加载与展开过渡
+
+- **改了什么**：`ApprovalView` 的 Tool / Target 键值行改用 `FFlex.row().gap(10).align(CENTER)`，Target 行直接追加值文字与复制按钮并在值区 `grow`，移除嵌套值容器；`conversation.css` 去掉 `.fx-approval-key` 的 12px 覆盖并加 `center-left`，补齐 `.fx-approval-kv .fx-approval-mono` 12px 规则，使键与值同字号且垂直居中；新增 `ApprovalViewTest` 校验键 / 值 `centerY` 对齐。`Workbench.initDrawer` 不再预建 Console 面板，改为 `drawerPane` 首次访问时构建；`TerminalConsoleView` 在场景可见后延迟 160ms 再启动 PTY（`runExternalCommand` 保持立即启动并消费待聚焦标记）；`FDrawer` 展开时播放 150ms 淡入 + 10px 上滑过渡（离屏场景不播放并在收起 / 重复展开时复位）。同步 `docs/UI_DESIGN.md` §7.1、§10。
+- **理由**：Target 行 28px 复制按钮使值文字居中而键标签顶对齐，叠加字号覆盖导致键值基线错位；打开抽屉瞬间同步构建节点、拉起 Shell 阻塞 FX 线程造成卡顿掉帧。
+- **权衡**：Console 面板首次展开会多一次建节点开销，用 160ms 延迟让展开过渡先完成，终端内容随后出现；PTY 启动仍不可避免有短暂耗时，但不再卡住抽屉展开动画；`runExternalCommand` 与 `focusInput` 分别保留立即启动与待聚焦语义。
+- **验证**：定向测试通过（`ApprovalViewTest` 1、`QuestionViewTest` 10、`TerminalConsoleViewTest` 5 等）；全量 `mvn -o test` 通过（FableUI 128 + App 1150 = 1278 run / 0 failures / 0 errors / 14 skipped）。真机审批卡片与控制台展开动画待目视验收。
+
 ## 2026-12-21 — 文件剪贴板改走 AWT CF_HDROP、文件树支持清空选中
 
 - **改了什么**：新增 `ClipboardFiles`，统一读写系统剪贴板文件列表：优先 AWT `DataFlavor.javaFileListFlavor`（Windows 即 `CF_HDROP`，支持资源管理器 Ctrl+C 复制与粘贴互通），不可用时退回 JavaFX `Clipboard`；`FFileTree` 与 `FileAttachments.readClipboard` 均改走该入口。`FFileTree` 增加树容器级快捷键（焦点在树而非行时 Ctrl+V 粘贴到工作区根，Esc 清空选中）与空白单击清空选中；行内仍按该行条目处理快捷键。同步 `docs/DESIGN.md` §8.1.1 8i 与 `docs/UI_DESIGN.md` §5.2。

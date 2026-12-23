@@ -1048,6 +1048,53 @@ final class WorkbenchGitActions {
   }
 
   /**
+   * 启动后静默 fetch 一次：不改工作区、不弹成功/失败通知，只更新远端引用并重扫计数。
+   *
+   * <p>网络不可用或远端报错时只记日志，避免每次启动都弹错误打扰用户；
+   * 若用户已经抢先触发了其他 Git 写操作则直接跳过，不打断手动操作。</p>
+   */
+  void autoFetchOnStartup() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || !Files.isDirectory(root)
+        || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    gitSyncRunning = true;
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        gitTaskKey("fetch"));
+    host.workspaceExecutor().execute(() -> {
+      GitService.SyncResult result = null;
+      RuntimeException failure = null;
+      try {
+        result = host.workspaceService().fetch(root);
+      } catch (RuntimeException e) {
+        failure = e;
+      }
+      final GitService.SyncResult fetchResult = result;
+      final RuntimeException fetchFailure = failure;
+      Platform.runLater(() -> {
+        gitSyncRunning = false;
+        host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+        if (fetchFailure != null) {
+          AppLog.warn(LogChannel.GIT, "startup_fetch_failed error={0}",
+              fetchFailure.getClass().getSimpleName());
+        } else if (fetchResult == null || !fetchResult.ok()) {
+          String detail = fetchResult == null || fetchResult.message() == null
+              ? "" : LogRedactor.redact(fetchResult.message());
+          AppLog.warn(LogChannel.GIT, "startup_fetch_failed detail={0}",
+              detail.substring(0, Math.min(300, detail.length())));
+        } else {
+          AppLog.info(LogChannel.GIT, "startup_fetch_done output={0}",
+              LogRedactor.redact(fetchResult.message()));
+        }
+        if (root.equals(host.projectRoot())) {
+          host.refreshWorkspace();
+        }
+      });
+    });
+  }
+
+  /**
    * 后台执行手动 Git 操作（fetch / pull / commit / push），完成后重扫工作区。
    *
    * <p>执行期间只挡重复触发，不禁用整个工作台、不加遮罩；失败在 Git 面板内就地显示，
@@ -1101,6 +1148,7 @@ final class WorkbenchGitActions {
         // 不做「普通 push 再报 no upstream」，直接转到发布流程（补远端 + 绑 upstream）。
         boolean commits = host.workspaceService().hasCommits(root);
         List<String> remotes = host.workspaceService().listRemotes(root);
+        String preferredRemote = host.workspaceService().defaultPublishRemote(root);
         // 已有远端时对话框要按远端 URL 决定是否显示账密输入区（只有 http / https 需要）。
         Map<String, String> remoteUrls = new LinkedHashMap<>();
         for (String name : remotes) {
@@ -1111,7 +1159,7 @@ final class WorkbenchGitActions {
           host.panel().setBusy(false);
           host.setToolsDisabled(false);
           host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
-          requestPublishBranch(root, remotes, remoteUrls, commits);
+          requestPublishBranch(root, remotes, remoteUrls, commits, preferredRemote);
         });
         return;
       }
@@ -1482,8 +1530,11 @@ final class WorkbenchGitActions {
   /** 指定远端同步 / upstream 对话框。 */
   private void showRemoteSyncDialog(Path root, String kind, List<GitRemote> remotes,
                                     String currentBranch) {
-    String defaultRemote = remotes.stream().anyMatch(r -> r.name().equals("origin"))
+    String fallbackRemote = remotes.stream().anyMatch(r -> r.name().equals("origin"))
         ? "origin" : remotes.get(0).name();
+    String preferred = host.workspaceService().defaultPublishRemote(root);
+    String defaultRemote = remotes.stream().anyMatch(r -> r.name().equals(preferred))
+        ? preferred : fallbackRemote;
     FSelect<String> remoteSelect = new FSelect<String>()
         .setItems(remotes.stream().map(GitRemote::name).toList())
         .select(defaultRemote)
@@ -2513,17 +2564,20 @@ final class WorkbenchGitActions {
    * 推送时发现当前分支还没有 upstream：弹「发布」对话框补齐远端、上游绑定与（HTTPS 远端的）账号凭据。
    *
    * <p>三种情况分别处理：空分支（还没提交）先拦下并说明；仓库一个远端都没有就填 URL，
-   * 加为 {@code origin} 再 {@code push -u}；已有远端但没有 upstream 就选一个远端再 {@code push -u}。
+   * 加为 {@code origin} 再 {@code push -u}；已有远端但没有 upstream 就沿用 master / main
+   * （或当前分支）的 remote，直接在当前分支上确认 {@code push -u}，不再让用户手选远端与分支。
    * 目标是 http / https 远端时才出现「用户名 / 密码或令牌」两格（SSH 用密钥，不需要密码）；
    * 留空表示用本机已存凭据，填了就在推送前交给 Git 凭据助手存盘（与命令行登录同一套机制）。</p>
    *
-   * @param root       仓库根
-   * @param remotes    已配置的远端名
-   * @param remoteUrls 远端名 → URL
-   * @param commits    当前分支是否已有提交
+   * @param root            仓库根
+   * @param remotes         已配置的远端名
+   * @param remoteUrls      远端名 → URL
+   * @param commits         当前分支是否已有提交
+   * @param preferredRemote master / main 或当前分支使用的远端；无可用值时为空串
    */
   private void requestPublishBranch(Path root, List<String> remotes,
-                                    Map<String, String> remoteUrls, boolean commits) {
+                                    Map<String, String> remoteUrls, boolean commits,
+                                    String preferredRemote) {
     if (!java.util.Objects.equals(root, host.projectRoot())) {
       return;
     }
@@ -2541,10 +2595,13 @@ final class WorkbenchGitActions {
       return;
     }
     boolean creating = remotes.isEmpty();
+    String targetRemote = creating ? "origin"
+        : (preferredRemote != null && remotes.contains(preferredRemote) ? preferredRemote
+            : (remotes.contains("origin") ? "origin" : remotes.get(0)));
     FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_TITLE),
             creating
                 ? I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_SUBTITLE, "origin", branch)
-                : I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_SUBTITLE, branch))
+                : I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_SUBTITLE, branch, targetRemote))
         .size(FxDialog.Size.MEDIUM)
         .tone(FxDialog.Tone.ACCENT)
         .icon(icon(LucideIcon.Glyph.ARROW_UP_TO_LINE, "fx-branch-compare-icon"));
@@ -2558,35 +2615,19 @@ final class WorkbenchGitActions {
     urlHint.setVisible(false);
     urlHint.setManaged(false);
 
-    String first = creating ? "" : remotes.get(0);
-    com.fableui.ui.components.FSelect<String> select = null;
-    if (remotes.size() > 1) {
-      select = new com.fableui.ui.components.FSelect<>();
-      select.setItems(remotes);
-      select.select(first);
-      select.setMaxWidth(Double.MAX_VALUE);
-    }
-
     CredentialFields credentials = new CredentialFields();
     VBox content = new VBox(8);
     if (creating) {
       content.getChildren().addAll(urlField, urlHint);
-    } else if (select != null) {
-      Label remoteLabel = new Label(I18n.get(I18nKeys.UI_GIT_PUBLISH_REMOTE_LABEL));
-      remoteLabel.getStyleClass().add("fx-branch-note");
-      content.getChildren().addAll(remoteLabel, select);
     }
     content.getChildren().add(credentials.node);
 
-    com.fableui.ui.components.FSelect<String> remoteSelect = select;
     Supplier<String> targetUrl = () -> {
       if (creating) {
         String value = urlField.getText();
         return value == null ? "" : value.strip();
       }
-      String chosen = remoteSelect != null && remoteSelect.selected() != null
-          ? remoteSelect.selected() : first;
-      return remoteUrls.getOrDefault(chosen, "");
+      return remoteUrls.getOrDefault(targetRemote, "");
     };
 
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
@@ -2608,18 +2649,13 @@ final class WorkbenchGitActions {
     urlField.textProperty().addListener((observable, oldValue, value) -> refresh.run());
     credentials.username.textProperty().addListener((observable, oldValue, value) -> refresh.run());
     credentials.password.textProperty().addListener((observable, oldValue, value) -> refresh.run());
-    if (remoteSelect != null) {
-      remoteSelect.selectedProperty().addListener((observable, oldValue, value) -> refresh.run());
-    }
 
     confirm.setOnAction(event -> {
       String url = creating ? targetUrl.get() : "";
       if (creating && !GitService.isValidRemoteUrl(url)) {
         return;
       }
-      String remote = creating ? "origin"
-          : (remoteSelect != null && remoteSelect.selected() != null
-              ? remoteSelect.selected() : first);
+      String remote = targetRemote;
       String target = creating ? url : remoteUrls.getOrDefault(remote, "");
       String user = "";
       String pass = "";

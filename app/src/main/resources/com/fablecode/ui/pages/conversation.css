@@ -268,6 +268,20 @@
     -fx-font-size: 12px;
 }
 
+/* 编辑 / 写入行尾的增删行统计：固定在右侧，等宽数字，不抢文件路径。 */
+.fx-tool-diff-stats {
+    -fx-padding: 0 0 0 8;
+}
+
+.fx-tool-diff-add,
+.fx-tool-diff-del {
+    -fx-font-size: 11.5px;
+    -fx-font-weight: 500;
+}
+
+.fx-tool-diff-add { -fx-text-fill: -fx-fableui-text-success; }
+.fx-tool-diff-del { -fx-text-fill: -fx-fableui-text-danger; }
+
 
 /* ---------- 行内审批（原型 §7） ---------- */
 .fx-approval {
@@ -317,10 +331,11 @@
 
 .fx-approval-key {
     -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 12px;
+    /* 字号与值列由 .fx-approval-kv .label 统一为 12.5px，避免不同行高导致基线不齐。 */
     -fx-min-width: 64;
     -fx-pref-width: 64;
     -fx-max-width: 64;
+    -fx-alignment: center-left;
 }
 
 .fx-approval-kv .label {
@@ -328,7 +343,7 @@
     -fx-font-size: 12.5px;
 }
 
-.fx-approval-mono {
+.fx-approval-kv .fx-approval-mono {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-fableui-text-secondary;
 }

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -119,6 +120,33 @@ class SettingsPagesTest {
       button(page, I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).fire();
       assertEquals("30", interval.getText(), "Cancel 回到上次保存值");
       assertFalse(dirty(page));
+    });
+  }
+
+  /** Git：启动自动 fetch 默认开启，可关闭并随保存回传。 */
+  @Test
+  void gitAutoFetchDefaultsOnAndSavesChoice() throws Exception {
+    fx(() -> {
+      SettingsGitPage page = scene(new SettingsGitPage());
+      page.setValue(AppSettings.Git.defaults());
+      FSwitch autoFetch = (FSwitch) page.lookup("#gitAutoFetchSwitch");
+      assertNotNull(autoFetch, "auto fetch switch should exist");
+      assertTrue(autoFetch.isSelected(), "默认开启");
+      assertFalse(dirty(page));
+
+      AtomicReference<AppSettings.Git> saved = new AtomicReference<>();
+      page.setSaver(next -> {
+        saved.set(next);
+        return true;
+      });
+      autoFetch.setSelected(false);
+      assertTrue(dirty(page));
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+      assertFalse(saved.get().autoFetchOnStartup(), "关闭后应保存 false");
+      assertFalse(dirty(page));
+
+      page.setValue(new AppSettings.Git(true, 5, false, "", false));
+      assertFalse(autoFetch.isSelected(), "回填后应反映已保存的关闭状态");
     });
   }
 

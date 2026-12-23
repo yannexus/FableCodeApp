@@ -16,5 +16,8 @@ public enum ErrorActionKind {
     RETRY,
 
     /** 打开日志/诊断抽屉，用于查看技术详情。 */
-    OPEN_LOGS
+    OPEN_LOGS,
+
+    /** 打开 ACP 认证入口（Agent 返回 auth_required 时使用；不随会话快照落盘）。 */
+    AUTH
 }

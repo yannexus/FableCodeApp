@@ -274,23 +274,14 @@ public final class Workbench extends StackPane {
   /** 提交图面板（P1 只读：泳道图 + 提交列表）。 */
   private final GitGraphPane graphPane = new GitGraphPane();
 
-  /** 右栏 Git 工具：拉取远端引用。 */
-  private FButton gitFetchTool;
-
-  /** 右栏 Git 工具：拉取并合并上游。 */
-  private FButton gitPullTool;
-
-  /** 右栏 Git 工具：提交（`git add -A` 后提交全部改动）。 */
-  private FButton gitCommitTool;
-
-  /** 右栏 Git 工具：推送到当前分支上游。 */
-  private FButton gitPushTool;
-
   /** 右栏 Git 工具：重新扫描工作区。 */
   private FButton gitRefreshTool;
 
   /** 右栏 Git 工具：远端 / upstream 更多菜单。 */
   private FButton gitMoreTool;
+
+  /** 分支摘要同步胶囊的菜单：Fetch / Pull / Push。 */
+  private final FPopover gitSyncMenu = new FPopover().group("git-sync-menu");
 
   /** Git 头部 More 菜单（Manage remotes / 指定远端同步 / upstream）。 */
   private final FPopover gitMoreMenu = new FPopover().group("git-more-menu");
@@ -481,6 +472,9 @@ public final class Workbench extends StackPane {
 
   /** 关闭后不再排队刷新。 */
   private boolean closed;
+
+  /** 应用启动后待执行一次自动 fetch；等首个工作区扫描完成再判断是否有 Git 仓库。 */
+  private boolean startupAutoFetchPending;
 
   /** 标题栏分支切换器（项目名之后，取代左侧面板的分支条）。 */
   private final BranchSwitcherView branchSwitcher = new BranchSwitcherView();
@@ -1371,6 +1365,8 @@ public final class Workbench extends StackPane {
     pane.setOnErrorAction(kind -> {
       if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
         openDrawer(DRAWER_LOGS);
+      } else if (kind == com.fablecode.ui.conversation.ErrorActionKind.AUTH) {
+        AgentAuthDialog.open(controllerOf(pane), overlay);
       }
     });
     pane.setOnApproval((request, option) -> {
@@ -1473,11 +1469,44 @@ public final class Workbench extends StackPane {
    * @return 会话 id
    */
   private String openSessionId() {
-    if (sessionPane == null || activeSessionTabId() == null) {
+    SessionTab active = activeSessionTab();
+    if (active == null) {
       return null;
     }
-    String id = sessionPane.sessionId();
+    String id = sessionIdOf(active);
     return id == null || id.isBlank() ? null : id;
+  }
+
+  /** 当前激活会话页签；当前页不是会话页时为 null。 */
+  private SessionTab activeSessionTab() {
+    if (sessionPane == null) {
+      return null;
+    }
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == sessionPane) {
+        return tab;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 页签对应的会话 id：优先页签展示 id，缺失时回退控制器记录的 transcript id。
+   *
+   * <p>登录 / 恢复过程中偶发的 Started 空 id 或配置重载不能把正在运行的会话从列表里
+   * 摘掉，否则 stateOf 找不到页签、运行中的行会被刷成 Ready。</p>
+   */
+  private static String sessionIdOf(SessionTab tab) {
+    if (tab == null || tab.pane() == null) {
+      return "";
+    }
+    String id = tab.pane().sessionId();
+    if (id != null && !id.isBlank()) {
+      return id;
+    }
+    SessionController controller = tab.controller();
+    String fallback = controller == null ? "" : controller.sessionId();
+    return fallback == null ? "" : fallback;
   }
 
   /**
@@ -1507,6 +1536,28 @@ public final class Workbench extends StackPane {
       }
     }
     return null;
+  }
+
+  /** 会话页的当前 id：页签 id 为空时回退它所属控制器记录的会话 id。 */
+  private String paneSessionId(SessionPane pane) {
+    if (pane == null) {
+      return "";
+    }
+    String id = pane.sessionId();
+    if (id != null && !id.isBlank()) {
+      return id;
+    }
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == pane) {
+        return sessionIdOf(tab);
+      }
+    }
+    for (SessionTab tab : backgroundSessions.values()) {
+      if (tab.pane() == pane) {
+        return sessionIdOf(tab);
+      }
+    }
+    return "";
   }
 
   /**
@@ -3035,39 +3086,34 @@ public final class Workbench extends StackPane {
     leftPanel.setUserData(PANEL_WORKSPACE);
 
     // 右栏不设标题行：面板由活动栏图标唯一标识，重复面板名没有信息量。
-    // 头部左侧承载当前分支与同步计数（不再占内容区一行），右侧是工具按钮组；
-    // 提交图面板复用同一个头部，只是换成「提交数 + 刷新」。
+    // 头部左侧承载「分支 + 同步胶囊」，右侧只放 Refresh 与 More；Fetch/Pull/Push 收进同步胶囊菜单，
+    // 避免 6 个图标把分支名挤成省略号。提交图面板复用同一个头部，只是换成「提交数 + 刷新」。
     rightPanel.setContent(gitPanel);
     rightPanel.setUserData(PANEL_GIT);
     Node branchSummary = gitPanel.branchSummary();
     javafx.scene.layout.HBox.setHgrow(branchSummary, javafx.scene.layout.Priority.ALWAYS);
     rightPanel.leading().getChildren().add(branchSummary);
     gitPanel.setOnCommit(message -> gitActions.performGitOperation("commit", message));
-    gitFetchTool = panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
-        () -> gitActions.performGitOperation("fetch", ""));
-    gitPullTool = panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
-        () -> gitActions.performGitOperation("pull", ""));
-    gitCommitTool = panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
-        () -> gitActions.performGitOperation("commit", gitPanel.commitMessage()));
-    gitPushTool = panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
-        () -> gitActions.performGitOperation("push", ""));
+    gitPanel.syncButton().setOnAction(
+        event -> gitSyncMenu.open(gitPanel.syncButton(), FPopover.Placement.BELOW));
+    gitSyncMenu.onBeforeShow(this::rebuildGitSyncMenu);
+    rebuildGitSyncMenu();
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
+    gitRefreshTool.setId("gitRefreshTool");
     gitMoreTool = panelTool(LucideIcon.Glyph.MORE, I18n.get(I18nKeys.UI_GIT_MORE),
         () -> gitMoreMenu.open(gitMoreTool, FPopover.Placement.BELOW));
+    gitMoreTool.setId("gitMoreTool");
     // 不要再用 attach 绑同一个按钮：attach 会再加一个 ACTION 处理器，和 setOnAction 一起
     // 触发两次 toggle（展开后立刻收起），表现为点击 More 没反应。
     gitMoreMenu.onBeforeShow(this::rebuildGitMoreMenu);
     graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::reloadGraph);
-    // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
-    // 提交图头部的「复制 hash」由 GitGraphPane 提供（只在详情态显示），与刷新按钮并排。
-    for (FButton tool : new FButton[] {gitFetchTool, gitPullTool,
-            gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool, graphRefreshTool}) {
+    // 头部工具缩到 24：给分支名与同步胶囊留出整行宽度。
+    for (FButton tool : new FButton[] {gitRefreshTool, gitMoreTool, graphRefreshTool}) {
       tool.boxSize(24);
     }
-    rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool,
-        gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool);
+    rightPanel.tools().getChildren().addAll(gitRefreshTool, gitMoreTool);
     rightPanel.setCollapsed(true);
   }
 
@@ -3089,8 +3135,7 @@ public final class Workbench extends StackPane {
       Node summary = gitPanel.branchSummary();
       javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
       rightPanel.leading().getChildren().setAll(summary);
-      rightPanel.tools().getChildren().setAll(gitFetchTool, gitPullTool,
-          gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool);
+      rightPanel.tools().getChildren().setAll(gitRefreshTool, gitMoreTool);
       rightPanel.setContent(gitPanel);
       rightPanel.setUserData(PANEL_GIT);
     }
@@ -3314,12 +3359,27 @@ public final class Workbench extends StackPane {
    * @param disabled true 表示禁用全部 Git 工具按钮
    */
   private void setGitToolsDisabled(boolean disabled) {
-    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitCommitTool,
-        gitPushTool, gitRefreshTool, gitMoreTool)) {
+    for (FButton tool : List.of(gitRefreshTool, gitMoreTool)) {
       if (tool != null) {
         tool.setDisable(disabled);
       }
     }
+  }
+
+  /** 重建同步胶囊菜单：Fetch / Pull / Push（纯文字，无前置图标）。 */
+  void rebuildGitSyncMenu() {
+    gitSyncMenu.clear();
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_FETCH), null,
+        () -> gitActions.performGitOperation("fetch", ""));
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PULL), null,
+        () -> gitActions.performGitOperation("pull", ""));
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PUSH), null,
+        () -> gitActions.performGitOperation("push", ""));
+  }
+
+  /** 同步胶囊菜单（回归测试用，包内可见）。 */
+  FPopover gitSyncMenu() {
+    return gitSyncMenu;
   }
 
   /** 重建 Git 头部 More 菜单。 */
@@ -3413,10 +3473,17 @@ public final class Workbench extends StackPane {
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
         ? logsView.build(WorkbenchLogsView.realLogs())
         : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
-    drawerPanes.put(DRAWER_CONSOLE, consoleDeck.build());
+    // Console 面板延迟到首次展开再构建：启动阶段不创建控制台节点 / 会话页签。
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
-      drawer.setContent(drawerPanes.get(id));
+      if (drawer.isCollapsed()) {
+        syncDrawerUi();
+        return;
+      }
+      Node pane = drawerPane(id);
+      if (pane != null) {
+        drawer.setContent(pane);
+      }
       syncDrawerUi();
       if (DRAWER_LOGS.equals(id) && logsView.following()) {
         logsView.scrollToEnd();
@@ -3429,8 +3496,21 @@ public final class Workbench extends StackPane {
     // 抽屉收起后 Logs 页签不再实时刷新：恢复回放的日志只进缓冲。
     drawer.collapsedProperty().addListener((obs, oldValue, value) -> syncDrawerUi());
     drawer.tabStrip().select(DRAWER_CONSOLE);
-    drawer.setContent(drawerPanes.get(DRAWER_CONSOLE));
+    drawer.setContent(null);
     drawer.setCollapsed(true);
+  }
+
+  /**
+   * 取抽屉面板；Console 首次访问时才构建并缓存，日志面板沿用初始化时构建的节点。
+   */
+  private Node drawerPane(String id) {
+    Node pane = drawerPanes.get(id);
+    if (pane != null || !DRAWER_CONSOLE.equals(id)) {
+      return pane;
+    }
+    Node built = consoleDeck.build();
+    drawerPanes.put(id, built);
+    return built;
   }
 
   /**
@@ -3611,8 +3691,15 @@ public final class Workbench extends StackPane {
    */
   void openDrawer(String id) {
     activeDrawer = id;
-    drawer.tabStrip().select(id);
-    drawer.setContent(drawerPanes.get(id));
+    Node pane = drawerPane(id);
+    if (!id.equals(drawer.tabStrip().selectedId())) {
+      drawer.tabStrip().select(id);
+    }
+    if (pane != null
+        && (drawer.body().getChildren().isEmpty()
+            || drawer.body().getChildren().get(0) != pane)) {
+      drawer.setContent(pane);
+    }
     drawer.setCollapsed(false);
     if (DRAWER_CONSOLE.equals(id)) {
       consoleDeck.refreshWorkspace();
@@ -3887,11 +3974,16 @@ public final class Workbench extends StackPane {
     drawer.setDrawerHeight(layout.drawerHeight(), maxDrawerHeight());
 
     String tab = layout.drawerTab();
-    if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
+    if (!tab.equals(activeDrawer) && (DRAWER_CONSOLE.equals(tab) || drawerPanes.containsKey(tab))) {
       drawer.tabStrip().select(tab);
-      drawer.setContent(drawerPanes.get(tab));
-      if (DRAWER_CONSOLE.equals(tab)) {
-        consoleDeck.refreshWorkspace();
+      if (!drawer.isCollapsed()) {
+        Node pane = drawerPane(tab);
+        if (pane != null) {
+          drawer.setContent(pane);
+        }
+        if (DRAWER_CONSOLE.equals(tab)) {
+          consoleDeck.refreshWorkspace();
+        }
       }
     }
     consoleDeck.refreshWorkspace();
@@ -3946,6 +4038,18 @@ public final class Workbench extends StackPane {
    */
   public Path workspaceRoot() {
     return projectRoot;
+  }
+
+  /**
+   * 生产启动入口：请求在首个工作区扫描完成后自动 fetch 一次。
+   *
+   * <p>只由 {@link com.fablecode.FxApp} 在真实启动时调用；预览 / 离屏截图与测试不调用。
+   * 是否真正执行仍以当前偏好 {@code git.autoFetchOnStartup} 为准。</p>
+   */
+  public void scheduleStartupAutoFetch() {
+    if (preview.isBlank() && !closed) {
+      startupAutoFetchPending = true;
+    }
   }
 
   /**
@@ -4710,7 +4814,7 @@ public final class Workbench extends StackPane {
     if (!preview.isBlank() || closed) {
       return;
     }
-    String sessionId = pane.sessionId();
+    String sessionId = paneSessionId(pane);
     if (sessionId == null || sessionId.isBlank()) {
       return;
     }
@@ -4911,12 +5015,12 @@ public final class Workbench extends StackPane {
       return SessionState.IDLE;
     }
     for (SessionTab tab : sessionTabs.values()) {
-      if (id.equals(tab.pane().sessionId())) {
+      if (id.equals(sessionIdOf(tab))) {
         return sessionTabState(tab);
       }
     }
     for (SessionTab tab : backgroundSessions.values()) {
-      if (id.equals(tab.pane().sessionId())) {
+      if (id.equals(sessionIdOf(tab))) {
         return sessionTabState(tab);
       }
     }
@@ -5377,6 +5481,13 @@ public final class Workbench extends StackPane {
   private void applyWorkspace(WorkspaceSnapshot snapshot) {
     workspaceView.setLoading(false);
     WorkspaceSnapshot previous = workspace;
+    boolean triggerStartupFetch = false;
+    if (startupAutoFetchPending && previous == null) {
+      startupAutoFetchPending = false;
+      triggerStartupFetch = snapshot.available() && snapshot.git().available()
+          && !snapshot.branch().isBlank()
+          && Boolean.TRUE.equals(SettingsRuntime.current().git().autoFetchOnStartup());
+    }
     if (snapshot.equals(previous)) return;
     workspace = snapshot;
     WorkbenchModel.GitSnapshot git = WorkspaceModelMapper.snapshot(snapshot);
@@ -5431,6 +5542,9 @@ public final class Workbench extends StackPane {
     syncWorkspaceTools();
     // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
     updateStatus();
+    if (triggerStartupFetch) {
+      gitActions.autoFetchOnStartup();
+    }
   }
 
   /**
@@ -5693,7 +5807,7 @@ public final class Workbench extends StackPane {
    */
   private void fillDrawer() {
     drawerPanes.put(DRAWER_LOGS, logsView.build(PreviewFixtures.logs()));
-    drawer.setContent(drawerPanes.get(activeDrawer));
+    drawer.setContent(drawerPane(activeDrawer));
   }
 
   /**

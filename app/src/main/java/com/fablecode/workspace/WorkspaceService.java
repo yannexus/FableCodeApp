@@ -326,6 +326,16 @@ public final class WorkspaceService {
     }
 
     /**
+     * 没有 upstream 的新分支选默认发布远端（沿用 master / main 或当前分支的 remote）。
+     *
+     * @param root 项目根目录
+     * @return 远端名；无远端时为空串
+     */
+    public String defaultPublishRemote(Path root) {
+        return gitService.defaultPublishRemote(root);
+    }
+
+    /**
      * 当前分支是否至少有一个提交。
      *
      * @param root 项目根目录

@@ -4,6 +4,8 @@ import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.brand.AppIcon;
 import java.awt.AWTException;
+import java.awt.MouseInfo;
+import java.awt.Point;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
 import java.awt.event.MouseAdapter;
@@ -12,6 +14,8 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.robot.Robot;
 
 /**
  * 桌面提醒：把应用内通知同步成系统托盘气泡，并承载常驻托盘图标与右键菜单。
@@ -59,6 +63,9 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
 
     /** 自定义右键菜单（只在 FX 线程创建和使用）；尚未弹出过时为 {@code null}。 */
     private TrayMenu trayMenu;
+
+    /** JavaFX 全局指针查询器（只在 FX 线程创建和使用）。 */
+    private Robot pointerRobot;
 
     @Override
     public void notify(FNotice.Level level, String title, String message) {
@@ -196,13 +203,13 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
         if (!event.isPopupTrigger()) {
             return;
         }
-        int x = event.getXOnScreen();
-        int y = event.getYOnScreen();
-        runOnFx(() -> toggleMenu(x, y));
+        int fallbackX = event.getXOnScreen();
+        int fallbackY = event.getYOnScreen();
+        runOnFx(() -> toggleMenuAtPointer(fallbackX, fallbackY));
     }
 
-    /** FX 线程：在指针坐标处打开右键菜单；已展开时收起。 */
-    private void toggleMenu(double x, double y) {
+    /** FX 线程：在真实鼠标位置打开右键菜单；已展开时收起。 */
+    private void toggleMenuAtPointer(double fallbackX, double fallbackY) {
         if (disposed) {
             return;
         }
@@ -214,9 +221,47 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
         }
         if (trayMenu.isShowing()) {
             trayMenu.hide();
-        } else {
-            trayMenu.showAt(x, y);
+            return;
         }
+        Point2D pointer = currentPointer(fallbackX, fallbackY);
+        trayMenu.showAt(pointer.getX(), pointer.getY());
+    }
+
+    /**
+     * 取当前鼠标在 JavaFX 屏幕坐标系里的位置。
+     *
+     * <p>不能直接用 AWT 托盘事件的 {@link MouseEvent#getXOnScreen()}：Windows 原生
+     * {@code awt_TrayIcon.cpp} 通过 {@code GetCursorPos} 取的是物理像素，再原样塞进 MouseEvent；
+     * 在 125% / 150% 缩放下会大于 JavaFX 的逻辑屏幕坐标，菜单被夹取到右下角。JavaFX
+     * {@link Robot#getMousePosition()} 与 {@link javafx.stage.Screen} / {@code Stage.setX}
+     * 使用同一套逻辑坐标；失败时退回 AWT {@link MouseInfo}（同样按用户空间缩放），最后才用事件值。</p>
+     *
+     * @param fallbackX AWT 事件坐标兜底 X
+     * @param fallbackY AWT 事件坐标兜底 Y
+     * @return JavaFX 逻辑屏幕坐标
+     */
+    private Point2D currentPointer(double fallbackX, double fallbackY) {
+        try {
+            if (pointerRobot == null) {
+                pointerRobot = new Robot();
+            }
+            Point2D position = pointerRobot.getMousePosition();
+            if (position != null && Double.isFinite(position.getX()) && Double.isFinite(position.getY())) {
+                return position;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Robot 不可用时走下面的兜底。
+        }
+        try {
+            Point awt = MouseInfo.getPointerInfo() == null ? null
+                    : MouseInfo.getPointerInfo().getLocation();
+            if (awt != null) {
+                return new Point2D(awt.x, awt.y);
+            }
+        } catch (RuntimeException ignored) {
+            // 继续退回事件自带坐标。
+        }
+        return new Point2D(fallbackX, fallbackY);
     }
 
     /** AWT 线程点击托盘 / 气泡：交回 FX 线程回窗。 */

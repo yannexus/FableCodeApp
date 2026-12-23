@@ -1,5 +1,6 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.acp.AcpAuthMethod;
 import com.fablecode.acp.AcpSessionService;
 import com.fablecode.acp.EffortMemory;
 import com.fablecode.acp.ModeMemory;
@@ -175,6 +176,9 @@ final class SessionController {
     /** 本地历史是否已经全部分批渲染完成。 */
     private boolean localHistoryRendered;
 
+    /** 当前会话页是否正在等待本地快照解析；解析期间即使 Agent 先报未登录也要补上历史。 */
+    private boolean localSnapshotPending;
+
     /** 本地恢复渲染期间到达、需要等渲染完成后追加的条目。 */
     private final List<ConversationItem> deferredRestoreItems = new ArrayList<>();
 
@@ -207,6 +211,33 @@ final class SessionController {
 
     /** 当前待处理的提问块；同一时刻只会有一条（Agent 提问串行出现）。 */
     private QuestionRequest activeQuestion;
+
+    /** 当前展示的 ACP 登录入口错误块；登录成功后从条目里移除。 */
+    private ErrorNotice authNotice;
+
+    /** 最近一次 auth_required 给出的认证方式（登录弹窗读取）。 */
+    private List<AcpAuthMethod> lastAuthMethods = List.of();
+
+    /** 登录弹窗的进度回调；同一时刻只对应一个弹窗。 */
+    private AuthListener authListener;
+
+    /** 登录弹窗回调：非终端型认证结果。 */
+    interface AuthListener {
+
+        /**
+         * 登录成功。
+         *
+         * @param resuming true 表示服务正在自动续跑被中断的操作
+         */
+        void onAuthenticated(boolean resuming);
+
+        /**
+         * 登录失败。
+         *
+         * @param detail 原始错误说明，可为空
+         */
+        void onFailed(String detail);
+    }
 
     /** 本轮提示词原文；会话开始回调用它生成列表标题。 */
     private String lastPrompt = "";
@@ -512,19 +543,30 @@ final class SessionController {
         if (isBusy()) {
             return;
         }
+        String next = agentId == null ? "" : agentId;
         // 用户已手选一个当前启用的 Agent：解除「Agent unavailable」闸门并允许重新预加载。
         agentSelectionRequired = false;
         pane.clearAgentUnavailable();
         // 用户主动换 Agent：解除恢复记录的固定，后续 Started 以真实启动的 Agent 为准。
         restoredAgentName = "";
+        // 重复选择当前 Agent（配置重载 / 误点当前项）不是换上下文：清掉会话 id 会让列表
+        // 选中态、页签映射和运行态同步全部丢失，只刷新模型列表即可。
+        if (!next.isBlank() && next.equals(service.currentAgentId())) {
+            pane.setComposerLoading(true);
+            service.prepareAgent(next);
+            return;
+        }
         pane.setModelOptions(List.of(), "");
         pane.setThoughtLevels(List.of(), "");
         pane.setSessionModes(List.of(), "");
         pane.setSessionId("");
-        // 换 Agent 等于清空上下文：旧用量与旧模型窗口都不再成立。
+        // 换 Agent 等于清空上下文：旧会话 id 与本地历史都不再属于新会话。
+        transcriptSessionId = "";
+        localHistoryRestored = false;
+        // 旧用量与旧模型窗口都不再成立。
         pane.clearContextUsage();
         pane.setComposerLoading(true);
-        service.prepareAgent(agentId);
+        service.prepareAgent(next);
     }
 
     /**
@@ -567,13 +609,62 @@ final class SessionController {
     }
 
     /**
+     * 最近一次 auth_required 的认证方式；没有时回退读取服务缓存。
+     *
+     * @return 认证方式；Agent 未声明时为空列表
+     */
+    List<AcpAuthMethod> authMethods() {
+        if (!lastAuthMethods.isEmpty()) {
+            return lastAuthMethods;
+        }
+        return service.authMethods();
+    }
+
+    /**
+     * 按指定方式登录（非终端型）。结果通过 {@link AuthListener} 回调。
+     *
+     * @param methodId 认证方式 id
+     * @param listener 进度回调
+     */
+    void authenticate(String methodId, AuthListener listener) {
+        this.authListener = listener;
+        service.authenticate(methodId);
+    }
+
+    /** 取消当前登录弹窗的回调绑定。 */
+    void clearAuthListener() {
+        this.authListener = null;
+    }
+
+    /**
+     * 终端型认证方式的启动参数。
+     *
+     * @param method 认证方式
+     * @return 启动参数；不可用时为 null
+     */
+    AcpSessionService.TerminalAuthSpec terminalAuthSpec(AcpAuthMethod method) {
+        return service.terminalAuthSpec(method);
+    }
+
+    /** 内置登录终端成功退出后调用：重连并自动续跑被中断的操作。 */
+    void terminalAuthenticated() {
+        service.completeTerminalAuth();
+    }
+
+    /**
      * 当前会话 id（与页面标题栏里的会话 id 同源）。
      *
      * @return 会话 id；尚未建立会话时为空串
      */
     String sessionId() {
         String id = pane.sessionId();
-        return id == null ? "" : id;
+        if (id != null && !id.isBlank()) {
+            return id;
+        }
+        // 页签展示 id 可能因 Started 空 id / 重复选择 Agent 被暂时清空；控制器仍持有本次会话
+        // 的 transcript id，列表同步与选中态都应以它兜底，避免把运行中的会话当成 IDLE。
+        String known = transcriptSessionId;
+        return known == null ? "" : known.trim();
     }
 
     /**
@@ -601,6 +692,7 @@ final class SessionController {
         restoredAgentName = agentName == null ? "" : agentName.trim();
         localHistoryRestored = false;
         localHistoryRendered = false;
+        localSnapshotPending = false;
         deferredRestoreItems.clear();
         transcriptSessionId = sessionId.trim();
         lastPrompt = "";
@@ -654,6 +746,7 @@ final class SessionController {
         restoredAgentName = "";
         localHistoryRestored = false;
         localHistoryRendered = false;
+        localSnapshotPending = false;
         deferredRestoreItems.clear();
         transcriptSessionId = sessionId.trim();
         lastPrompt = "";
@@ -702,6 +795,7 @@ final class SessionController {
         restoredAgentName = deferredAgentName;
         localHistoryRestored = false;
         localHistoryRendered = false;
+        localSnapshotPending = false;
         deferredRestoreItems.clear();
         transcriptSessionId = sessionId.trim();
         pane.setSessionId(transcriptSessionId);
@@ -797,11 +891,9 @@ final class SessionController {
                 || !transcriptStore.exists(sessionId)) {
             return;
         }
+        localSnapshotPending = true;
         transcriptLoader.execute(() -> {
             List<ConversationItem> local = transcriptStore.load(sessionId);
-            if (local.isEmpty()) {
-                return;
-            }
             Platform.runLater(() -> applyLocalSnapshot(sessionId, local));
         });
     }
@@ -809,16 +901,29 @@ final class SessionController {
     /**
      * 本地快照就绪：替换 ACP 回放模型并分批渲染。
      *
-     * @param sessionId 会话 ID
+     * @param sessionId 会话 id
      * @param local     快照条目
      */
     private void applyLocalSnapshot(String sessionId, List<ConversationItem> local) {
-        if (closed || !restoring || !sessionId.equals(transcriptSessionId)) {
+        if (closed || !sessionId.equals(transcriptSessionId)) {
+            return;
+        }
+        localSnapshotPending = false;
+        if (local.isEmpty()) {
+            return;
+        }
+        // 恢复期间 Agent 可能先报未登录（此时 restoring 已收尾）；认证失败不丢弃本地历史，
+        // 仍把快照铺到消息列，登录错误块会留在历史末尾。
+        if (!restoring && authNotice == null) {
             return;
         }
         localHistoryRestored = true;
         items.clear();
         items.addAll(local);
+        if (authNotice != null) {
+            items.add(authNotice);
+            deferredRestoreItems.remove(authNotice);
+        }
         // 快照已经给出完整历史，后续回放增量与界面无关，直接丢弃。
         pendingEvents.removeIf(SessionController::isDiscardedReplay);
         resetToolModel();
@@ -1339,11 +1444,10 @@ final class SessionController {
                     pane.setSessionId(startedId);
                     transcriptSessionId = startedId;
                     saveTranscript();
-                } else if (!restoring) {
-                    // 恢复时客户端可能已预加载，Started 不带 sessionId：不能清空 restore()
-                    // 已回填的 id，否则页签映射被摘掉、最终 IDLE 的就地同步丢失，列表卡在旧状态。
-                    pane.setSessionId("");
                 }
+                // Started 不带 sessionId 只表示连接握手完成（预加载 / 已恢复连接 / 尚未建新会话）：
+                // 不能清空页签已持有的会话 id，否则列表选中态、页签映射与运行态同步都会丢失。
+                // 新会话页本身从空串起步；真正换 Agent 时由 selectAgent 主动清空。
                 // Started 只表示连接成功：握手可能晚于本地历史渲染完成。
                 // 没有在途提示词时不能切到 Thinking，否则恢复历史后会一直显示 Working。
                 if (sending && !restoring) {
@@ -1409,11 +1513,13 @@ final class SessionController {
             case AcpSessionService.Event.HistoryLoaded loaded -> {
                 pane.setSessionId(loaded.sessionId());
                 transcriptSessionId = loaded.sessionId();
-                // 本地历史可见时恢复态已在渲染完成时结束；这里只收尾 ACP 侧，
+                // 本地历史可见时恢复态可能仍在等待登录后的 ACP 连接：收尾界面并清掉回放丢弃开关，
                 // 不能走 finish()——用户可能已经在恢复期间排队发送。
                 if (localHistoryRestored || localHistoryRendered) {
+                    if (restoring && localHistoryRendered) {
+                        finishLocalRestoreUi();
+                    }
                     localHistoryRestored = false;
-                    maybeFinishLocalRestore();
                     return;
                 }
                 finish();
@@ -1423,6 +1529,166 @@ final class SessionController {
             case AcpSessionService.Event.Completed completed -> finish();
             case AcpSessionService.Event.Cancelled cancelled -> finish();
             case AcpSessionService.Event.Failed failed -> fail(failed.messageKey(), failed.detail());
+            case AcpSessionService.Event.AuthRequired required ->
+                    onAuthRequired(required.methods(), required.detail());
+            case AcpSessionService.Event.Authenticated authenticated ->
+                    onAuthenticated(authenticated.resume());
+            case AcpSessionService.Event.AuthFailed failed -> onAuthFailed(failed.detail());
+        }
+    }
+
+    /**
+     * Agent 要求登录：按失败态收尾，并追加带 Sign in 入口的错误块。
+     *
+     * @param methods 认证方式
+     * @param detail  原始错误说明
+     */
+    private void onAuthRequired(List<AcpAuthMethod> methods, String detail) {
+        boolean wasRestoring = restoring;
+        boolean hadLocalHistory = localHistoryRendered || localHistoryRestored;
+        sending = false;
+        pendingTerminal = false;
+        restoring = false;
+        // 保留 localHistoryRestored：本地历史已经就位时，登录后重试 session/load 的回放仍要丢弃，
+        // 不能在恢复界面把整段历史重新“放电影”。该标记由 HistoryLoaded / 新一轮发送清理。
+        cancelling = false;
+        clearThought();
+        pane.setRestoring(false);
+        if (activeApproval != null) {
+            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
+                    activeApproval.target(), ApprovalDecision.CANCELLED));
+        }
+        if (activeQuestion != null) {
+            resolveQuestion(activeQuestion,
+                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+        }
+        finalizeStreaming();
+        closeToolSegment();
+        if (!wasRestoring) {
+            emitActivity(pane.agentName(), "");
+        }
+        if (authNotice != null) {
+            items.remove(authNotice);
+            deferredRestoreItems.remove(authNotice);
+        }
+        List<AcpAuthMethod> available = methods == null || methods.isEmpty()
+                ? service.authMethods() : methods;
+        lastAuthMethods = available == null ? List.of() : List.copyOf(available);
+        String safeDetail = detail == null ? "" : LogRedactor.redact(detail).trim();
+        if (safeDetail.length() > FAILURE_DETAIL_MAX) {
+            safeDetail = safeDetail.substring(0, FAILURE_DETAIL_MAX);
+        }
+        ErrorNotice notice = ErrorNotice.of(ErrorSeverity.ERROR, I18nKeys.ACP_ERROR_AUTH_REQUIRED,
+                safeDetail.isBlank() ? "" : I18nKeys.UI_ERROR_NATIVE_DETAIL)
+            .withImpactArgs(safeDetail)
+            .withAction(ErrorAction.auth(I18nKeys.UI_ERROR_SIGN_IN))
+            .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS));
+        authNotice = notice;
+        items.add(notice);
+        if (hadLocalHistory) {
+            if (localHistoryRendered) {
+                pane.addItem(notice);
+            } else {
+                deferredRestoreItems.add(notice);
+            }
+        } else {
+            pane.setItems(items);
+        }
+        pane.setAgentActivity(WorkbenchModel.AgentActivity.FAILED, "");
+        pane.setState(WorkbenchModel.SessionState.FAILED);
+        pane.setComposerLoading(false);
+        saveTranscript();
+        emitNotice(NoticeKind.FAILED, I18n.get(I18nKeys.ACP_ERROR_AUTH_REQUIRED));
+        pauseQueue();
+    }
+
+    /**
+     * 登录成功：移除登录错误块，并按服务续跑类型恢复界面状态。
+     *
+     * @param resume 续跑类型
+     */
+    private void onAuthenticated(AcpSessionService.AuthResume resume) {
+        removeAuthNotice();
+        AuthListener listener = authListener;
+        if (listener != null) {
+            listener.onAuthenticated(resume != AcpSessionService.AuthResume.NONE);
+        }
+        switch (resume) {
+            case PROMPT -> {
+                // 登录后重试的是真实提示词：本地历史已不再参与，后续增量必须正常渲染。
+                localHistoryRestored = false;
+                sending = true;
+                pendingTerminal = false;
+                restoring = false;
+                cancelling = false;
+                stoppedAfterTerminal = false;
+                resetToolModel();
+                pane.conversation().beginStreaming();
+                pane.conversation().scrollToLatest();
+                pane.setState(WorkbenchModel.SessionState.RUNNING);
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, workingPhrase());
+                emitActivity(pane.agentName(), lastPrompt);
+                saveTranscript();
+            }
+            case RESTORE -> {
+                // 登录成功后 Agent 会重新 initialize → session/load；立刻回到初始化流光态，
+                // 等 Models 回填芯片、HistoryLoaded 收尾恢复态。
+                restoring = true;
+                pane.setRestoring(true);
+                pane.setComposerLoading(true);
+                pane.setState(WorkbenchModel.SessionState.CONNECTING);
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
+                if (localHistoryRestored || localHistoryRendered) {
+                    // 本地历史已经在消息列里：保持现状，不重建消息列也不进回放批处理；
+                    // 重试的 session/load 回放由 enqueueEvent / onEvent 直接丢弃。
+                    localHistoryRestored = true;
+                } else {
+                    pane.setItems(items);
+                    pane.conversation().beginHistoryReplay();
+                }
+            }
+            case NONE -> {
+                localHistoryRestored = false;
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+                pane.setState(WorkbenchModel.SessionState.IDLE);
+                saveTranscript();
+            }
+            case PREPARE -> {
+                // 登录成功后服务会重新 prepare 并推送 Models；期间保持整行流光，
+                // 由 Models 事件收起，避免模型列表尚未回填时界面看起来已经就绪。
+                sending = false;
+                restoring = false;
+                pane.setComposerLoading(true);
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+                pane.setState(WorkbenchModel.SessionState.IDLE);
+                saveTranscript();
+            }
+        }
+    }
+
+    /**
+     * 登录失败：通知弹窗并保留错误块上的登录入口。
+     *
+     * @param detail 原始错误说明
+     */
+    private void onAuthFailed(String detail) {
+        AuthListener listener = authListener;
+        if (listener != null) {
+            listener.onFailed(detail == null ? "" : detail);
+        }
+    }
+
+    /** 登录成功后从本地条目与视图移除登录错误块（此处于失败态，无流式进行中）。 */
+    private void removeAuthNotice() {
+        if (authNotice == null) {
+            return;
+        }
+        boolean removed = items.remove(authNotice) | deferredRestoreItems.remove(authNotice);
+        authNotice = null;
+        // 渐进渲染中的本地历史由 progressiveItems 独立装载，重建 setItems 会取消渲染回调，
+        // 因此只在消息列已经稳定（已渲染 / 无本地历史）时刷新视图。
+        if (removed && (localHistoryRendered || !localHistoryRestored)) {
+            pane.setItems(items);
         }
     }
 
@@ -2127,6 +2393,11 @@ final class SessionController {
     private void fail(String messageKey, String detail) {
         boolean wasRestoring = restoring;
         boolean hadLocalHistory = localHistoryRendered || (restoring && localHistoryRestored);
+        if (authNotice != null) {
+            items.remove(authNotice);
+            deferredRestoreItems.remove(authNotice);
+            authNotice = null;
+        }
         sending = false;
         // 失败即终态：即使协议回合此前因未收尾工具停在 pendingTerminal，也不能再把输入当忙态，
         // 否则用户重试会被错误地塞进暂停队列。

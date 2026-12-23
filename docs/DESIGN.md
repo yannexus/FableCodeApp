@@ -273,6 +273,19 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。**该记忆只作为新建会话的默认值与老数据兜底**；恢复历史会话优先用会话自己的选择记录（§6.4 同一条规则，见 `SessionRecord.selection`）。新建会话、切换模型与恢复历史会话后都会自动补写；恢复时只在 Agent 仍声明该档位、且返回的当前值与目标值不同才发一次 RPC。部分 Agent（如 CodeBuddy）在 `session/load` 会把档位重置为默认值，只信任 Agent 返回值会导致恢复后思考强度丢失。
 - 补写失败只记 WARN，不得阻断会话创建或模型切换；模型切换后 Agent 可能替换或移除思考强度声明，UI 完全以新返回值为准。切换 Agent 清空旧档位与记忆键。外观见 UI_DESIGN.md §7.3.1。
 
+### 6.6 ACP 认证（2026-12-22）
+
+- **依据**：ACP v1 标准认证流程。`initialize` 结果可带 `authMethods: [{ id, name, description, type?, args?, env? }]`；客户端在 `clientCapabilities` 中声明 `auth.terminal = true`，表示支持在交互式终端执行 `type = "terminal"` 的登录方式（`args` / `env` 追加到 Agent 启动命令与环境）。
+- **失败信号**：需要登录时，Agent 对 `session/new`、`session/load`、`session/prompt` 返回错误码 `-32000`（auth_required），可带 `data.authMethods`。客户端优先采用错误 `data` 中的认证方式，没有则回退 `initialize` 声明的列表；两者都没有时不按登录处理（个别 Agent 复用 `-32000` 报 `model not found` 等普通错误，仍走原失败块）。`initialize` 本身没有“是否已登录”字段，但打开会话页的准备阶段（`prepareAgent`）就会调用 `session/new`，因此未登录在模型列表加载阶段即可检测到，无需用户先发消息。
+- **客户端行为**：
+  - `session/new` / `session/load` / `session/prompt` 遇到 `-32000` 时**不丢弃已启动的 Agent 连接**，保留后续可直接 `authenticate`；会话不标为新建失败，而是记录被中断的操作（待重发的提示词、待恢复的会话 id，或待重跑的准备流程），发出 `AuthRequired` 事件。
+  - 准备阶段命中认证门：模型列表回落为空并立即发出 `AuthRequired`（对话流直接出现 `Sign in` 入口）；登录成功后发出 `Authenticated(PREPARE)`，自动重新 `session/new` 并推送模型列表，无需用户重新打开页面或重发消息。
+  - `type = "terminal"` 的认证方式：客户端不得调用 `authenticate`，而是在内置 PTY 终端对话框中启动“Agent 原启动命令 + Agent 原 args + 方式 args”，并注入 Agent 原 env 与方式 env；退出码 0 视为登录成功，随后丢弃旧连接（保留会话 id 以走 `session/load`）并重新 `initialize`，再自动重试被中断的操作；非 0 退出保持错误块与登录入口。
+  - 其它认证方式：调用 `authenticate({ methodId })`，超时 5 分钟；成功后在同一连接上自动重试被中断的操作（提示词回合直接续流，不重复追加用户消息；恢复会话重新走 `session/load`；准备阶段重新准备并刷新模型列表）。认证失败会保留认证入口并显示失败提示。
+  - 自动重试前先向 UI 发 `Authenticated(resumeKind)`：`PROMPT` 时控制器把界面接回运行中并重新打开流式接收，`RESTORE` 时重新进入恢复态，`PREPARE` 时界面回到空闲等待模型列表，`NONE` 时回到空闲；同时移除本次的登录错误块。
+- **错误块与入口**（外观见 UI_DESIGN.md §10.1）：认证失败沿用对话流错误块，标题 `acp.error.auth_required`，有认证方式时动作行追加 `Sign in` 按钮（排在 `Open logs` 前），点击弹出认证方式对话框；认证方式名称 / 说明为 Agent 原文，不翻译。登录方式弹窗与登录终端弹窗为模态 `FxDialog`，不改变主窗口输入器布局。
+- **持久化**：登录错误块可落盘，但 `AUTH` 动作不写入会话快照（重启后旧登录入口不再可点，重新发送即可再次触发认证）。
+
 ## 7. OpenCode 首个适配器
 
 首期优先验证 OpenCode 的 ACP 启动方式。启动定义来自应用根目录（`~/.fablecode`，可被 `-Dfablecode.home` 覆盖）下的 `acp/acp.json`；程序不内置任何 Agent 配置，该文件缺失或非法时 `agents` 为空、只记 WARN（设置页显示空态），Agent 由用户在设置页手动添加。示例条目如下：

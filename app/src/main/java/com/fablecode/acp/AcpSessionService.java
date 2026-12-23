@@ -21,6 +21,7 @@ import com.fablecode.session.SessionThoughtLevel;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -204,6 +205,74 @@ public final class AcpSessionService implements AutoCloseable {
                 this(messageKey, "");
             }
         }
+
+        /**
+         * Agent 要求先完成登录（ACP {@code auth_required}，错误码 -32000）。
+         *
+         * <p>连接已保留：界面据此展示登录入口；用户调用 {@link AcpSessionService#authenticate(String)}
+         * 或在登录终端完成终端型认证后，服务会自动重试被中断的操作。</p>
+         *
+         * @param methods Agent 声明的认证方式；可能为空（Agent 未声明）
+         * @param detail  原始错误说明，可为空
+         */
+        record AuthRequired(List<AcpAuthMethod> methods, String detail) implements Event {
+
+            /** 防御性拷贝。 */
+            public AuthRequired {
+                methods = methods == null ? List.of() : List.copyOf(methods);
+                detail = detail == null ? "" : detail;
+            }
+        }
+
+        /**
+         * 登录成功；服务即将按 {@code resume} 自动续跑被中断的操作。
+         *
+         * @param resume 续跑类型
+         */
+        record Authenticated(AuthResume resume) implements Event {
+        }
+
+        /**
+         * 登录失败（{@code authenticate} 返回错误 / 超时）。
+         *
+         * @param detail 原始错误说明，可为空
+         */
+        record AuthFailed(String detail) implements Event {
+
+            /** 防御性规范化。 */
+            public AuthFailed {
+                detail = detail == null ? "" : detail;
+            }
+        }
+    }
+
+    /** 登录成功后服务自动续跑的操作类型。 */
+    public enum AuthResume {
+        /** 没有被中断的操作，只回到空闲。 */
+        NONE,
+        /** 重新发送被认证门挡住的提示词。 */
+        PROMPT,
+        /** 重新执行被认证门挡住的历史会话恢复。 */
+        RESTORE,
+        /** 重新执行被认证门挡住的准备流程（创建会话并刷新模型列表）。 */
+        PREPARE
+    }
+
+    /**
+     * 终端型认证方式的启动参数（ACP 认证扩展 {@code type = "terminal"}）。
+     *
+     * @param command          解析后的完整命令行（Agent 命令 + Agent 原 args + 方式 args）
+     * @param environment      追加环境变量（Agent 原 env + 方式 env）
+     * @param workingDirectory 工作目录
+     */
+    public record TerminalAuthSpec(List<String> command, Map<String, String> environment,
+                                   Path workingDirectory) {
+
+        /** 防御性拷贝。 */
+        public TerminalAuthSpec {
+            command = command == null ? List.of() : List.copyOf(command);
+            environment = environment == null ? Map.of() : Map.copyOf(environment);
+        }
     }
 
     /**
@@ -275,10 +344,13 @@ public final class AcpSessionService implements AutoCloseable {
      * @param input        原始输入摘要
      * @param output       原始输出摘要
      * @param contentLines 内容块摘要（文本 / diff / terminal）
+     * @param additions    本次更新带来的新增行数；未知为 {@code -1}
+     * @param deletions    本次更新带来的删除行数；未知为 {@code -1}
      */
     public record ToolCallState(String toolCallId, String title, String description, String name,
                                 String kind, String status, String location, String input,
-                                String output, List<String> contentLines) {
+                                String output, List<String> contentLines,
+                                int additions, int deletions) {
 
         /**
          * 规范化字段，避免上层出现 null 分支。
@@ -294,6 +366,23 @@ public final class AcpSessionService implements AutoCloseable {
             input = input == null ? "" : input;
             output = output == null ? "" : output;
             contentLines = contentLines == null ? List.of() : List.copyOf(contentLines);
+            if (additions < 0 || deletions < 0) {
+                additions = -1;
+                deletions = -1;
+            }
+        }
+
+        /** 不带增删行统计的兼容构造。 */
+        public ToolCallState(String toolCallId, String title, String description, String name,
+                             String kind, String status, String location, String input,
+                             String output, List<String> contentLines) {
+            this(toolCallId, title, description, name, kind, status, location, input, output,
+                    contentLines, -1, -1);
+        }
+
+        /** 是否存在增删行统计。 */
+        public boolean hasLineStats() {
+            return additions >= 0 && deletions >= 0;
         }
     }
 
@@ -421,6 +510,21 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** 当前客户端的初始化结果（能力判定用）；随 client 一起清空。 */
     private AcpInitializeResult initializeResult;
+
+    /** 被认证门挡住的待重发提示词；登录成功后自动续跑。 */
+    private ComposerPayload authResumePrompt;
+
+    /** 被认证门挡住的历史恢复目标会话 id；登录成功后自动续跑。 */
+    private String authResumeRestoreId;
+
+    /** 准备阶段（模型列表加载）被认证门挡住；登录成功后重新准备并刷新模型列表。 */
+    private boolean authResumePrepare;
+
+    /** 最近一次可用的认证方式（错误 data 优先，其次 initialize 声明）。 */
+    private List<AcpAuthMethod> authMethods = List.of();
+
+    /** 是否正在等待 authenticate RPC 返回。 */
+    private boolean authInProgress;
 
     /** 取消兜底只负责唤醒 worker，不在此线程等待 RPC 或进程回收。 */
     private final ScheduledExecutorService cancellationTimer = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -719,6 +823,14 @@ public final class AcpSessionService implements AutoCloseable {
                     emit(optionsEvent());
                 }
             } catch (StartFailure | RuntimeException e) {
+                if (e instanceof AuthRequiredSignal auth) {
+                    rememberAuthRequired(auth.methods, auth.detail, null, null, true);
+                    if (version == preparationVersion.get()) {
+                        sink.accept(new Event.Models(List.of(), ""));
+                        sink.accept(new Event.AuthRequired(auth.methods, auth.detail));
+                    }
+                    return;
+                }
                 AppLog.warn(LogChannel.ACP, "session_model_preparation_failed type={0}", e.getClass().getSimpleName());
                 if (version == preparationVersion.get()) emit(new Event.Models(List.of(), ""));
             }
@@ -1467,6 +1579,11 @@ public final class AcpSessionService implements AutoCloseable {
             client = null;
             sessionId = null;
             initializeResult = null;
+            authResumePrompt = null;
+            authResumeRestoreId = null;
+            authResumePrepare = false;
+            authMethods = List.of();
+            authInProgress = false;
             preparedSessionUnannounced = false;
             modeState = AcpModeState.empty();
             thoughtLevelState = AcpThoughtLevelState.empty();
@@ -1606,6 +1723,11 @@ public final class AcpSessionService implements AutoCloseable {
             initializeResult = null;
             activeRound = null;
             pendingPrompt = null;
+            authResumePrompt = null;
+            authResumeRestoreId = null;
+            authResumePrepare = false;
+            authMethods = List.of();
+            authInProgress = false;
             clientEpoch++;
         }
         if (current != null) retire(current);
@@ -1637,11 +1759,23 @@ public final class AcpSessionService implements AutoCloseable {
                     sessionId, result.stopReason(), elapsed);
             finishRound(round, new Event.Completed(result.stopReason()));
         } catch (StartFailure e) {
+            if (e instanceof AuthRequiredSignal auth) {
+                rememberAuthRequired(auth.methods, auth.detail, payload, null, false);
+                finishRound(round, new Event.AuthRequired(auth.methods, auth.detail));
+                return;
+            }
             // 启动失败是可预期的业务降级（无 Agent / 命令不存在），记 WARN 不打整条异常栈
             AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
                     e.messageKey, String.valueOf(e.getCause()));
             finishRound(round, new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
+            if (isAuthRequired(e)) {
+                List<AcpAuthMethod> methods = methodsFromError(e);
+                String detail = failureDetail(e);
+                rememberAuthRequired(methods, detail, payload, null, false);
+                finishRound(round, new Event.AuthRequired(methods, detail));
+                return;
+            }
             AppLog.error(LogChannel.ACP, "session_service_prompt_failed sessionId={0} detail={1}",
                     e, sessionId, failureDetail(e));
             finishRound(round, new Event.Failed(promptFailureKey(e), failureDetail(e)));
@@ -1743,6 +1877,309 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
+     * 最近一次可用的认证方式（登录窗口读取）。
+     *
+     * @return 认证方式；Agent 未声明时为空列表
+     */
+    public List<AcpAuthMethod> authMethods() {
+        synchronized (lock) {
+            return authMethods;
+        }
+    }
+
+    /**
+     * 按 Agent 声明的认证方式登录（非终端型方式）。
+     *
+     * <p>请求在 worker 上串行执行；结果通过 {@link Event.Authenticated} 或
+     * {@link Event.AuthFailed} 返回。成功后自动续跑被认证门挡住的提示词或会话恢复。</p>
+     *
+     * @param methodId Agent 声明的认证方式 id（原样回传，不翻译）
+     */
+    public void authenticate(String methodId) {
+        if (closed.get() || methodId == null || methodId.isBlank()) {
+            return;
+        }
+        AcpClient current;
+        synchronized (lock) {
+            if (authInProgress) {
+                return;
+            }
+            current = client;
+            if (current != null) {
+                authInProgress = true;
+            }
+        }
+        if (current == null) {
+            sink.accept(new Event.AuthFailed(""));
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                current.authenticate(methodId);
+                AppLog.info(LogChannel.ACP, "session_service_authenticate_ok methodId={0}", methodId);
+                resumeAfterAuth();
+            } catch (AcpRequestException e) {
+                AppLog.warn(LogChannel.ACP, "session_service_authenticate_failed methodId={0} code={1}",
+                        methodId, e.code());
+                synchronized (lock) {
+                    authInProgress = false;
+                }
+                sink.accept(new Event.AuthFailed(failureDetail(e)));
+            } catch (RuntimeException e) {
+                AppLog.warn(LogChannel.ACP, "session_service_authenticate_failed methodId={0}", methodId);
+                synchronized (lock) {
+                    authInProgress = false;
+                }
+                sink.accept(new Event.AuthFailed(failureDetail(e)));
+            }
+        });
+    }
+
+    /**
+     * 内置登录终端退出码 0 后调用：丢弃旧连接（保留会话 id 以走 {@code session/load}），
+     * 重新握手并自动续跑被认证门挡住的操作。
+     */
+    public void completeTerminalAuth() {
+        if (closed.get()) {
+            return;
+        }
+        AcpClient stale;
+        boolean hadPrompt;
+        boolean hadRestore;
+        boolean hadPrepare;
+        synchronized (lock) {
+            if (authInProgress) {
+                return;
+            }
+            hadPrompt = authResumePrompt != null;
+            hadRestore = authResumeRestoreId != null;
+            hadPrepare = authResumePrepare;
+            stale = client;
+            client = null;
+            initializeResult = null;
+            authMethods = List.of();
+            if (sessionId != null) {
+                sessionNeedsRestore = true;
+            }
+            clientEpoch++;
+        }
+        AppLog.info(LogChannel.ACP,
+                "session_service_terminal_auth_complete prompt={0} restore={1} prepare={2}",
+                hadPrompt, hadRestore, hadPrepare);
+        if (stale != null) {
+            retire(stale);
+        }
+        resumeAfterAuth();
+    }
+
+    /**
+     * 终端型认证方式的完整启动参数（Agent 原命令 + 原 args + 方式 args，叠加两层 env）。
+     *
+     * @param method 认证方式（必须为 terminal 型）
+     * @return 启动参数；方法不适用或 Agent 配置不可用时为 null
+     */
+    public TerminalAuthSpec terminalAuthSpec(AcpAuthMethod method) {
+        if (method == null || !method.terminal() || closed.get()) {
+            return null;
+        }
+        AcpConfig config;
+        try {
+            config = configSupplier.get();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        AgentProfile agent = config.findAgent(preferredAgentId).filter(AgentProfile::isEnabled)
+                .or(() -> config.selectAgent()).orElse(null);
+        if (agent == null || agent.command() == null || agent.command().isBlank()) {
+            return null;
+        }
+        List<String> args = new ArrayList<>(agent.args() == null ? List.of() : agent.args());
+        args.addAll(method.args());
+        Map<String, String> environment = new LinkedHashMap<>(AcpClient.environmentFor(agent));
+        environment.putAll(method.env());
+        List<String> command = PlatformCommandResolver.resolve(agent.command(), args);
+        return new TerminalAuthSpec(command, environment, cwd);
+    }
+
+    /**
+     * 记录认证门挡住的操作与认证方式；随后由事件通知界面。
+     *
+     * @param methods        认证方式
+     * @param detail         原始错误说明
+     * @param resumePrompt   被挡住的提示词；恢复 / 准备场景为 null
+     * @param resumeRestore  被挡住的恢复目标会话 id；提示词 / 准备场景为 null
+     * @param resumePrepare  true 表示准备阶段（模型列表加载）被挡住
+     */
+    private void rememberAuthRequired(List<AcpAuthMethod> methods, String detail,
+                                      ComposerPayload resumePrompt, String resumeRestore,
+                                      boolean resumePrepare) {
+        synchronized (lock) {
+            if (methods != null && !methods.isEmpty()) {
+                authMethods = List.copyOf(methods);
+            }
+            authResumePrompt = resumePrompt;
+            authResumeRestoreId = resumeRestore;
+            authResumePrepare = resumePrepare;
+        }
+        AppLog.warn(LogChannel.ACP, "session_service_auth_required methods={0} detail={1}",
+                methods == null ? 0 : methods.size(), detail == null ? "" : detail);
+    }
+
+    /**
+     * 判断协议错误是否表示「需要先登录」。
+     *
+     * <p>-32000 是 ACP 的 auth_required；个别 Agent 也复用该码报普通错误（如 model not found）且
+     * 不声明任何认证方式。只有在错误 data 带 authMethods，或 initialize / 缓存里已有认证方式时，
+     * 才按登录处理。</p>
+     *
+     * @param error 协议错误
+     * @return true 表示走登录流程
+     */
+    private boolean isAuthRequired(AcpRequestException error) {
+        if (error == null || error.code() != AcpErrorCodes.AUTH_REQUIRED) {
+            return false;
+        }
+        if (!AcpAuthMethod.fromErrorData(error.data()).isEmpty()) {
+            return true;
+        }
+        synchronized (lock) {
+            if (!authMethods.isEmpty()) {
+                return true;
+            }
+            return initializeResult != null && !initializeResult.parsedAuthMethods().isEmpty();
+        }
+    }
+
+    /**
+     * 从 auth_required 错误里取认证方式：错误 data 优先，其次最近声明，最后 initialize。
+     *
+     * @param error 协议错误
+     * @return 认证方式；都没有时为空列表
+     */
+    private List<AcpAuthMethod> methodsFromError(AcpRequestException error) {
+        List<AcpAuthMethod> fromError = AcpAuthMethod.fromErrorData(error == null ? null : error.data());
+        if (!fromError.isEmpty()) {
+            return fromError;
+        }
+        synchronized (lock) {
+            if (!authMethods.isEmpty()) {
+                return authMethods;
+            }
+            return initializeResult == null ? List.of() : initializeResult.parsedAuthMethods();
+        }
+    }
+
+    /**
+     * 登录成功后恢复被中断的操作：发 {@link Event.Authenticated}，再在 worker 上续跑提示词 / 恢复。
+     * 可在 worker 或 FX 线程调用。
+     */
+    private void resumeAfterAuth() {
+        ComposerPayload payload;
+        String restoreId;
+        boolean prepare;
+        Round promptRound = null;
+        Round restoreRound = null;
+        AuthResume kind;
+        synchronized (lock) {
+            authInProgress = false;
+            payload = authResumePrompt;
+            restoreId = authResumeRestoreId;
+            prepare = authResumePrepare;
+            authResumePrompt = null;
+            authResumeRestoreId = null;
+            authResumePrepare = false;
+            if (closed.get()) {
+                payload = null;
+                restoreId = null;
+                prepare = false;
+                kind = AuthResume.NONE;
+            } else if (payload != null) {
+                if (activeRound != null) {
+                    // 极端并发：登录期间已有新回合在跑，排到队尾，不抢占。
+                    pendingPrompt = payload;
+                    payload = null;
+                    kind = AuthResume.NONE;
+                } else {
+                    promptRound = new Round(false);
+                    activeRound = promptRound;
+                    kind = AuthResume.PROMPT;
+                }
+            } else if (restoreId != null) {
+                if (activeRound != null) {
+                    restoreId = null;
+                    kind = AuthResume.NONE;
+                } else {
+                    restoreRound = new Round(true);
+                    activeRound = restoreRound;
+                    kind = AuthResume.RESTORE;
+                }
+            } else if (prepare) {
+                kind = activeRound != null ? AuthResume.NONE : AuthResume.PREPARE;
+            } else {
+                kind = AuthResume.NONE;
+            }
+        }
+        AppLog.info(LogChannel.ACP, "session_service_auth_resume kind={0}", kind);
+        sink.accept(new Event.Authenticated(kind));
+        final ComposerPayload queued = payload;
+        final String targetId = restoreId;
+        if (promptRound != null) {
+            Round round = promptRound;
+            worker.execute(() -> runPrompt(queued, round));
+        } else if (restoreRound != null) {
+            Round round = restoreRound;
+            worker.execute(() -> {
+                workerRound.set(round);
+                try {
+                    if (canContinue(round)) {
+                        runRestore(targetId);
+                    }
+                } finally {
+                    finishCancelled(round);
+                    markWorkerDone(round);
+                    workerRound.remove();
+                }
+            });
+        } else if (kind == AuthResume.PREPARE) {
+            worker.execute(this::resumePrepare);
+        }
+    }
+
+    /**
+     * 登录成功后重新执行准备流程（创建会话并发布模型列表）；仍被认证门挡住时再次发 {@link Event.AuthRequired}。
+     */
+    private void resumePrepare() {
+        if (closed.get()) {
+            return;
+        }
+        long version = preparationVersion.get();
+        boolean creating = currentSessionId().isBlank();
+        try {
+            ensureStarted(false);
+            if (creating) {
+                preparedSessionUnannounced = true;
+            }
+            if (version == preparationVersion.get()) {
+                emit(optionsEvent());
+            }
+        } catch (StartFailure | RuntimeException e) {
+            if (e instanceof AuthRequiredSignal auth) {
+                rememberAuthRequired(auth.methods, auth.detail, null, null, true);
+                if (version == preparationVersion.get()) {
+                    sink.accept(new Event.Models(List.of(), ""));
+                    sink.accept(new Event.AuthRequired(auth.methods, auth.detail));
+                }
+                return;
+            }
+            AppLog.warn(LogChannel.ACP, "session_model_preparation_failed type={0}",
+                    e.getClass().getSimpleName());
+            if (version == preparationVersion.get()) {
+                emit(new Event.Models(List.of(), ""));
+            }
+        }
+    }
+
+    /**
      * 在 worker 上恢复会话。
      *
      * @param targetId 会话 ID
@@ -1787,11 +2224,25 @@ public final class AcpSessionService implements AutoCloseable {
             AppLog.info(LogChannel.ACP, "session_service_load_done sessionId={0}", targetId);
             emit(new Event.HistoryLoaded(targetId));
         } catch (StartFailure e) {
+            if (e instanceof AuthRequiredSignal auth) {
+                markRestoreFailed(targetId);
+                rememberAuthRequired(auth.methods, auth.detail, null, targetId, false);
+                emit(new Event.AuthRequired(auth.methods, auth.detail));
+                return;
+            }
             AppLog.warn(LogChannel.ACP, "session_service_start_failed key={0} reason={1}",
                     e.messageKey, String.valueOf(e.getCause()));
             markRestoreFailed(targetId);
             emit(new Event.Failed(e.messageKey, failureDetail(e.getCause())));
         } catch (AcpRequestException e) {
+            if (isAuthRequired(e)) {
+                List<AcpAuthMethod> methods = methodsFromError(e);
+                String detail = failureDetail(e);
+                markRestoreFailed(targetId);
+                rememberAuthRequired(methods, detail, null, targetId, false);
+                emit(new Event.AuthRequired(methods, detail));
+                return;
+            }
             AppLog.error(LogChannel.ACP, "session_service_load_failed sessionId={0} detail={1}",
                     e, targetId, failureDetail(e));
             markRestoreFailed(targetId);
@@ -1837,6 +2288,7 @@ public final class AcpSessionService implements AutoCloseable {
             if (client != null) return;
             checkLifecycle();
             epoch = ++clientEpoch;
+            authMethods = List.of();
         }
         AcpConfig config;
         try {
@@ -1875,6 +2327,7 @@ public final class AcpSessionService implements AutoCloseable {
                     throw new StartFailure(I18nKeys.ACP_ERROR_INITIALIZE, null);
                 }
                 initializeResult = init;
+                authMethods = init.parsedAuthMethods();
             }
             if (publishStarted) emit(new Event.Started(agent.displayName()));
         } catch (StartFailure e) {
@@ -1961,6 +2414,10 @@ public final class AcpSessionService implements AutoCloseable {
             discardClient(current, restoreId != null);
             throw e;
         } catch (AcpRequestException e) {
+            if (isAuthRequired(e)) {
+                // 认证门不是连接故障：保留已握手的客户端，authenticate 后同一连接可直接重试。
+                throw new AuthRequiredSignal(methodsFromError(e), failureDetail(e));
+            }
             discardClient(current, restoreId != null);
             throw new StartFailure(restoreId == null ? I18nKeys.ACP_ERROR_SESSION_CREATE
                     : I18nKeys.ACP_ERROR_SESSION_LOAD, e);
@@ -2631,6 +3088,7 @@ public final class AcpSessionService implements AutoCloseable {
         if (location.isBlank()) {
             location = inputTarget(rawInput);
         }
+        LineStats stats = describeLineStats(update, rawInput);
         return new ToolCallState(
                 text(update, "toolCallId"),
                 text(update, "title"),
@@ -2641,7 +3099,297 @@ public final class AcpSessionService implements AutoCloseable {
                 location,
                 summarizeInput(rawInput),
                 summarizeOutput(update.get("rawOutput")),
-                contentLines(update.get("content")));
+                contentLines(update.get("content")),
+                stats.additions(),
+                stats.deletions());
+    }
+
+    /** 未知的增删行统计。 */
+    private static final LineStats UNKNOWN_LINE_STATS = new LineStats(-1, -1);
+
+    /**
+     * 增删行统计：优先内容块 diff，其次 rawOutput 的统一 diff，再从编辑输入估算，
+     * 最后兼容 write 工具的整段内容。拿不到就返回未知，不显示伪造的 0/0。
+     */
+    private static LineStats describeLineStats(JsonNode update, JsonNode rawInput) {
+        if (!mayCarryLineStats(update)) {
+            return UNKNOWN_LINE_STATS;
+        }
+        LineStats stats = contentDiffStats(update.get("content"));
+        if (stats.known()) {
+            return stats;
+        }
+        JsonNode rawOutput = update.get("rawOutput");
+        if (rawOutput != null && rawOutput.isObject()) {
+            JsonNode metadata = rawOutput.get("metadata");
+            if (metadata != null && metadata.isObject()) {
+                String diff = text(metadata, "diff");
+                if (!diff.isBlank()) {
+                    stats = unifiedDiffStats(diff);
+                    if (stats.known()) {
+                        return stats;
+                    }
+                }
+            }
+        }
+        stats = rawInputStats(rawInput);
+        if (stats.known()) {
+            return stats;
+        }
+        if (rawInput != null && rawInput.isObject()
+                && isWriteTool(text(update, "kind"), text(update, "name"))) {
+            JsonNode content = rawInput.get("content");
+            if (content != null && content.isTextual()) {
+                return lineDiffStats("", content.asText(""));
+            }
+        }
+        return UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 该工具更新是否可能携带编辑增删行统计。
+     *
+     * <p>读文件、命令输出、搜索等工具的结果正文可能包含以 {@code +}/{@code -} 开头的行，
+     * 不能按 diff 解析；只有编辑 / 写入类，或协议未给出类型线索（旧测试与部分 Agent）
+     * 时才继续尝试。明确标成 {@code read}/{@code execute}/{@code search}/{@code fetch}
+     * 等非编辑类型时直接返回未知。</p>
+     *
+     * @param update 协议更新
+     * @return true 表示可以尝试统计增删行
+     */
+    private static boolean mayCarryLineStats(JsonNode update) {
+        String kind = text(update, "kind").trim().toLowerCase(java.util.Locale.ROOT);
+        if ("edit".equals(kind) || "write".equals(kind) || "create".equals(kind)
+                || "replace".equals(kind)) {
+            return true;
+        }
+        if (!kind.isBlank() && !"other".equals(kind)) {
+            return false;
+        }
+        String name = text(update, "name").trim().toLowerCase(java.util.Locale.ROOT);
+        if (name.isBlank()) {
+            // 没有任何类型线索时保留旧行为，避免误伤只发 diff 内容的 Agent / 测试。
+            return true;
+        }
+        int separator = Math.max(name.lastIndexOf('.'), Math.max(name.lastIndexOf('/'),
+                name.lastIndexOf(':')));
+        if (separator >= 0 && separator + 1 < name.length()) {
+            name = name.substring(separator + 1);
+        }
+        return switch (name) {
+            case "edit", "edit_file", "editfile", "write", "write_file", "writefile",
+                 "create", "create_file", "replace", "strreplace", "apply_patch" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * 内容块中的增删行统计：兼容 {@code type=diff}（显式 additions/deletions、
+     * ACP 标准的 oldText/newText）以及 {@code type=content} 文本里内嵌的
+     * 统一 diff（有些 Agent 把完整 diff 当作普通文本内容返回）；同一次更新求和。
+     */
+    private static LineStats contentDiffStats(JsonNode content) {
+        if (content == null || !content.isArray() || content.isEmpty()) {
+            return UNKNOWN_LINE_STATS;
+        }
+        int additions = 0;
+        int deletions = 0;
+        boolean found = false;
+        for (JsonNode item : content) {
+            if (item == null) {
+                continue;
+            }
+            if (!"diff".equals(text(item, "type"))) {
+                String body = itemText(item);
+                if (!body.isBlank()) {
+                    LineStats stats = unifiedDiffStats(body);
+                    if (stats.known()) {
+                        additions += stats.additions();
+                        deletions += stats.deletions();
+                        found = true;
+                    }
+                }
+                continue;
+            }
+            JsonNode add = item.get("additions");
+            JsonNode del = item.get("deletions");
+            if (add != null && del != null && add.isNumber() && del.isNumber()
+                    && add.asInt(-1) >= 0 && del.asInt(-1) >= 0) {
+                additions += add.asInt();
+                deletions += del.asInt();
+                found = true;
+                continue;
+            }
+            if (item.has("oldText") || item.has("newText")) {
+                LineStats stats = lineDiffStats(nullableText(item, "oldText"),
+                        nullableText(item, "newText"));
+                additions += stats.additions();
+                deletions += stats.deletions();
+                found = true;
+            } else if (item.has("old_text") || item.has("new_text")) {
+                LineStats stats = lineDiffStats(nullableText(item, "old_text"),
+                        nullableText(item, "new_text"));
+                additions += stats.additions();
+                deletions += stats.deletions();
+                found = true;
+            }
+        }
+        return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
+    }
+
+    /** 内容块条目的文本正文：优先 content.text（标准 content 块），回退 text。 */
+    private static String itemText(JsonNode item) {
+        String direct = text(item, "text");
+        if (!direct.isBlank()) {
+            return direct;
+        }
+        JsonNode body = item.get("content");
+        if (body == null || body.isNull()) {
+            return "";
+        }
+        if (body.isTextual()) {
+            return body.asText("");
+        }
+        if (body.isObject()) {
+            String nested = text(body, "text");
+            return nested.isBlank() ? text(body, "content") : nested;
+        }
+        return "";
+    }
+
+    /**
+     * 编辑工具 rawInput 里的旧 / 新文本估算增删行数。
+     */
+    private static LineStats rawInputStats(JsonNode rawInput) {
+        if (rawInput == null || !rawInput.isObject()) {
+            return UNKNOWN_LINE_STATS;
+        }
+        for (String[] keys : List.of(
+                new String[] {"oldString", "newString"},
+                new String[] {"old_string", "new_string"},
+                new String[] {"oldText", "newText"},
+                new String[] {"old_text", "new_text"},
+                new String[] {"old_str", "new_str"})) {
+            if (rawInput.has(keys[0]) && rawInput.has(keys[1])) {
+                return lineDiffStats(nullableText(rawInput, keys[0]),
+                        nullableText(rawInput, keys[1]));
+            }
+        }
+        return UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 是否为写文件工具（用于从 {@code rawInput.content} 推断新增行数）。
+     */
+    private static boolean isWriteTool(String kind, String name) {
+        String tool = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        return "write".equals(kind) || "write".equals(tool) || "write_file".equals(tool)
+                || "create_file".equals(tool);
+    }
+
+    /**
+     * 统一 diff 的增删行数；跳过文件头与 hunk 头。无法识别为 diff 时返回未知。
+     */
+    private static LineStats unifiedDiffStats(String diff) {
+        int additions = 0;
+        int deletions = 0;
+        boolean found = false;
+        for (String line : diff.split("\\R", -1)) {
+            if (line.startsWith("+++ ") || line.startsWith("--- ")
+                    || line.startsWith("diff --git ") || line.startsWith("index ")
+                    || line.startsWith("@@")) {
+                continue;
+            }
+            if (line.startsWith("+")) {
+                additions++;
+                found = true;
+            } else if (line.startsWith("-")) {
+                deletions++;
+                found = true;
+            }
+        }
+        return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
+    }
+
+    /**
+     * 旧 / 新文本的行级 diff 统计（公共前后缀裁剪 + LCS；超大片段退化为整段替换估算）。
+     */
+    private static LineStats lineDiffStats(String before, String after) {
+        String oldText = before == null ? "" : before;
+        String newText = after == null ? "" : after;
+        if (oldText.equals(newText)) {
+            return new LineStats(0, 0);
+        }
+        List<String> oldLines = linesOf(oldText);
+        List<String> newLines = linesOf(newText);
+        int oldStart = 0;
+        int newStart = 0;
+        while (oldStart < oldLines.size() && newStart < newLines.size()
+                && oldLines.get(oldStart).equals(newLines.get(newStart))) {
+            oldStart++;
+            newStart++;
+        }
+        int oldEnd = oldLines.size();
+        int newEnd = newLines.size();
+        while (oldEnd > oldStart && newEnd > newStart
+                && oldLines.get(oldEnd - 1).equals(newLines.get(newEnd - 1))) {
+            oldEnd--;
+            newEnd--;
+        }
+        int oldCount = oldEnd - oldStart;
+        int newCount = newEnd - newStart;
+        if (oldCount == 0) {
+            return new LineStats(newCount, 0);
+        }
+        if (newCount == 0) {
+            return new LineStats(0, oldCount);
+        }
+        if ((long) oldCount * newCount > 1_000_000L) {
+            return new LineStats(newCount, oldCount);
+        }
+        int[][] dp = new int[oldCount + 1][newCount + 1];
+        for (int i = oldCount - 1; i >= 0; i--) {
+            for (int j = newCount - 1; j >= 0; j--) {
+                if (oldLines.get(oldStart + i).equals(newLines.get(newStart + j))) {
+                    dp[i][j] = dp[i + 1][j + 1] + 1;
+                } else {
+                    dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+                }
+            }
+        }
+        int common = dp[0][0];
+        return new LineStats(newCount - common, oldCount - common);
+    }
+
+    /** 按行拆分；忽略结尾换行产生的空尾行，兼容 CRLF。 */
+    private static List<String> linesOf(String text) {
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        String[] parts = normalized.split("\n", -1);
+        int length = parts.length;
+        if (length > 0 && parts[length - 1].isEmpty()) {
+            length--;
+        }
+        List<String> lines = new ArrayList<>(length);
+        for (int index = 0; index < length; index++) {
+            lines.add(parts[index]);
+        }
+        return lines;
+    }
+
+    /** 读取可为 null 的文本字段；非文本返回空串。 */
+    private static String nullableText(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() || !value.isTextual() ? "" : value.asText("");
+    }
+
+    /** 一次工具更新的增删行统计；-1 表示未知。 */
+    private record LineStats(int additions, int deletions) {
+        boolean known() {
+            return additions >= 0 && deletions >= 0;
+        }
     }
 
     /**
@@ -2860,7 +3608,8 @@ public final class AcpSessionService implements AutoCloseable {
      */
     private void emit(Event event) {
         Round round = workerRound.get();
-        if (round != null && (event instanceof Event.Failed || event instanceof Event.HistoryLoaded)) {
+        if (round != null && (event instanceof Event.Failed || event instanceof Event.HistoryLoaded
+                || event instanceof Event.AuthRequired)) {
             finishRound(round, event);
             return;
         }
@@ -2943,7 +3692,7 @@ public final class AcpSessionService implements AutoCloseable {
     /**
      * 启动阶段失败：携带给 UI 的文案 key。
      */
-    private static final class StartFailure extends Exception {
+    private static class StartFailure extends Exception {
 
         /** 文案 key。 */
         private final String messageKey;
@@ -2955,6 +3704,30 @@ public final class AcpSessionService implements AutoCloseable {
         StartFailure(String messageKey, Throwable cause) {
             super(messageKey, cause);
             this.messageKey = messageKey;
+        }
+    }
+
+    /**
+     * Agent 要求登录（auth_required）的内部信号；{@link #ensureStarted} 遇 -32000 时抛出，
+     * 与普通启动失败区分，调用方据此走认证分支并保留连接。
+     */
+    @SuppressWarnings("serial")
+    private static final class AuthRequiredSignal extends StartFailure {
+
+        /** Agent 声明的认证方式。 */
+        private final List<AcpAuthMethod> methods;
+
+        /** 原始错误说明。 */
+        private final String detail;
+
+        /**
+         * @param methods 认证方式
+         * @param detail  原始错误说明
+         */
+        AuthRequiredSignal(List<AcpAuthMethod> methods, String detail) {
+            super(I18nKeys.ACP_ERROR_AUTH_REQUIRED, null);
+            this.methods = methods == null ? List.of() : List.copyOf(methods);
+            this.detail = detail == null ? "" : detail;
         }
     }
 }
