@@ -49,6 +49,7 @@ import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fablecode.git.CommitDetail;
 import com.fablecode.git.DiffText;
 import com.fablecode.git.GitHistory;
+import com.fablecode.git.GitIdentity;
 import com.fablecode.git.GitService;
 import com.fablecode.workspace.FileContent;
 import com.fablecode.workspace.ImageContent;
@@ -2794,17 +2795,36 @@ public final class Workbench extends StackPane {
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
       // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
       pane.setGit(SettingsRuntime.current().git());
-      Path identityRoot = projectRoot;
-      boolean identityRepo = previewMode ? false
-          : identityRoot != null && workspaceService.isRepository(identityRoot);
-      pane.setGitIdentity(previewMode ? com.fablecode.git.GitIdentity.empty()
-          : workspaceService.readIdentity(identityRepo ? identityRoot : null), identityRepo);
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       pane.setFonts(SettingsRuntime.current().ui().fonts());
       pane.setConsole(SettingsRuntime.current().console());
       settingsPane = pane;
       panes.put(id, pane);
-      tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
+      // Git 身份读取要拉起多次 git 子进程（Windows 上约 300~500ms），不能同步堵在打开设置页的
+      // 路径上。先让设置页立即弹出，身份快照在后台读取完成后回填（Git 分区通常还没点开）。
+      SettingsPane targetPane = pane;
+      if (previewMode) {
+        pane.setGitIdentity(GitIdentity.empty(), false);
+      } else {
+        Path identityRoot = projectRoot;
+        fileReadExecutor.execute(() -> {
+          GitIdentity identity = GitIdentity.empty();
+          boolean repo = false;
+          try {
+            repo = identityRoot != null && workspaceService.isRepository(identityRoot);
+            identity = workspaceService.readIdentity(repo ? identityRoot : null);
+          } catch (RuntimeException ignored) {
+            // 读取失败保持空身份，不阻塞设置页展示
+          }
+          GitIdentity loadedIdentity = identity;
+          boolean loadedRepo = repo;
+          Platform.runLater(() -> {
+            if (settingsPane == targetPane) {
+              targetPane.setGitIdentity(loadedIdentity, loadedRepo);
+            }
+          });
+        });
+      }      tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
           FIcon.of(LucideIcon.Glyph.SETTINGS, "fx-tab-icon")), true);
     }
     pane.showPane(paneId);

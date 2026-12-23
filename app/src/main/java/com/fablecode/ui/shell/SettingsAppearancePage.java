@@ -73,6 +73,9 @@ final class SettingsAppearancePage extends VBox {
   /** 全量字体选项（含系统默认项）。 */
   private List<FontCatalog.Family> allFamilies = List.of();
 
+  /** 最近一次真正写入预览的字体草稿，避免重复切换时反复重刷节点样式。 */
+  private AppSettings.Fonts previewed;
+
   /** 构造。 */
   SettingsAppearancePage() {
     getStyleClass().add("fx-settings-inner");
@@ -419,9 +422,11 @@ final class SettingsAppearancePage extends VBox {
 
   /** 把草稿写进场景预览（只在设置页作用域内生效）。 */
   private void updateFontPreview(AppSettings.Fonts fonts) {
-    if (fontPreview != null && fontPreview.getScene() != null) {
-      SessionFontStyles.preview(fontPreview.getScene(), fonts);
+    if (fontPreview == null || fonts == null || fonts.equals(previewed)) {
+      return;
     }
+    SessionFontStyles.preview(fontPreview, fonts);
+    previewed = fonts;
   }
 
   /** 保存字体偏好。 */

@@ -10,8 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 
 /**
@@ -63,6 +66,27 @@ public final class SessionFontStyles {
       "SCOPE .fx-approval-command",
       "SCOPE .fx-session-details-value");
 
+  /** 预览子树里走正文族 / 字号的样式类。 */
+  private static final List<String> BODY_FAMILY_CLASSES = List.of(
+      "f-message-text", "f-message-strong", "f-message-heading-text",
+      "f-message-bullet-mark", "f-message-table-head-text", "f-status-row-name",
+      "f-system-note-text");
+
+  /** 预览子树里与正文同字号的样式类。 */
+  private static final List<String> BODY_SIZE_CLASSES = List.of(
+      "f-message-text", "f-message-strong", "f-message-heading-text",
+      "f-message-bullet-mark", "f-status-row-name");
+
+  /** 预览子树里比正文小一档的样式类。 */
+  private static final List<String> BODY_SMALL_CLASSES = List.of(
+      "f-message-table-head-text", "f-system-note-text");
+
+  /** 预览子树里走等宽族 / 字号的样式类。 */
+  private static final List<String> PREVIEW_MONO_CLASSES = List.of(
+      "f-code-text", "f-message-inline-code", "f-message-table-head-code",
+      "f-status-row-argument", "f-status-row-duration", "f-status-detail-text",
+      "f-status-row-hint", "f-key-value-mono", "fx-approval-mono",
+      "fx-approval-command", "fx-session-details-value");
   /** 每个 Scene 当前应用的样式表 URL。 */
   private static final Map<Scene, String> APPLIED = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -144,6 +168,69 @@ public final class SessionFontStyles {
     return out.toString();
   }
 
+  /**
+   * 直接给设置页预览子树写内联字体样式。
+   *
+   * <p>
+   * 旧实现往整个 Scene 追加临时样式表并调用 root.applyCss()/layout()，改一个字就会让整个
+   * 工作台重算 CSS，输入字号时明显掉帧。预览只涉及十几个节点，这里按样式类直接写内联样式，
+   * 不碰 Scene 样式表、不落盘，也不触发布局以外的全局 CSS 重算。</p>
+   *
+   * @param previewRoot 预览根节点（.fx-font-preview）
+   * @param fonts       草稿字体
+   */
+  public static void preview(Node previewRoot, AppSettings.Fonts fonts) {
+    if (previewRoot == null || fonts == null) {
+      return;
+    }
+    applyInlinePreview(previewRoot, fonts);
+    if (previewRoot instanceof Parent parent) {
+      for (Node child : parent.getChildrenUnmodifiable()) {
+        preview(child, fonts);
+      }
+    }
+  }
+
+  /** 给单个预览节点拼内联样式；样式没变时不重复 setStyle，避免无谓的 CSS 失效。 */
+  private static void applyInlinePreview(Node node, AppSettings.Fonts fonts) {
+    List<String> classes = node.getStyleClass();
+    boolean bodyFamily = hasAnyClass(classes, BODY_FAMILY_CLASSES);
+    boolean bodySize = hasAnyClass(classes, BODY_SIZE_CLASSES);
+    boolean bodySmall = hasAnyClass(classes, BODY_SMALL_CLASSES);
+    boolean mono = hasAnyClass(classes, PREVIEW_MONO_CLASSES);
+
+    StringBuilder style = new StringBuilder(96);
+    style.append("-fx-font-smoothing-type: ").append(fonts.smoothing().cssValue()).append(';');
+    if (bodyFamily && !fonts.bodyFamily().isEmpty()) {
+      style.append("-fx-font-family: ").append(quote(fonts.bodyFamily())).append(';');
+    }
+    if (bodySize) {
+      style.append("-fx-font-size: ").append(px(fonts.bodySize())).append(';');
+    } else if (bodySmall) {
+      style.append("-fx-font-size: ")
+          .append(px(Math.max(10, fonts.bodySize() - 1))).append(';');
+    }
+    if (mono) {
+      if (!fonts.monoFamily().isEmpty()) {
+        style.append("-fx-font-family: ").append(quote(fonts.monoFamily())).append(';');
+      }
+      style.append("-fx-font-size: ").append(px(fonts.monoSize())).append(';');
+    }
+    String next = style.toString();
+    if (!next.equals(node.getStyle())) {
+      node.setStyle(next);
+    }
+  }
+
+  /** 节点是否带指定样式类之一。 */
+  private static boolean hasAnyClass(List<String> classes, List<String> targets) {
+    for (String target : targets) {
+      if (classes.contains(target)) {
+        return true;
+      }
+    }
+    return false;
+  }
   /** 写一条规则。 */
   private static void rule(StringBuilder out, String selectors, String declaration) {
     out.append(selectors).append(" {\n    ").append(declaration).append("\n}\n");

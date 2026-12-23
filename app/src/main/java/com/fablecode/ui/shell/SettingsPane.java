@@ -59,23 +59,89 @@ public final class SettingsPane extends HBox {
    */
   private final VBox content = new VBox();
 
-  /** Agents 分区页。 */
-  private final SettingsAgentsPage agentsPage;
+  /** 构造参数：Agent 配置。 */
+  private final AcpConfig config;
 
-  /** Appearance 分区页。 */
-  private final SettingsAppearancePage appearancePage;
+  /** 构造参数：配置文件展示路径。 */
+  private final String configPath;
 
-  /** Logging 分区页。 */
-  private final SettingsLoggingPage loggingPage;
+  /** 构造参数：日志目录展示路径。 */
+  private final String logPath;
 
-  /** Git 分区页。 */
-  private final SettingsGitPage gitPage;
+  // 分区页按需创建：首次打开设置页时只构造当前页，避免 Console 页的等宽字体探测等重活
+  // 阻塞 Appearance 页的打开。回填值、回调与状态暂存在本类，页面创建时一次性补齐。
 
-  /** Console 分区页。 */
-  private final SettingsConsolePage consolePage;
+  /** Agents 分区页；尚未打开过时为 null。 */
+  private SettingsAgentsPage agentsPage;
 
-  /** About 分区页。 */
-  private final SettingsAboutPage aboutPage;
+  /** Appearance 分区页；尚未打开过时为 null。 */
+  private SettingsAppearancePage appearancePage;
+
+  /** Logging 分区页；尚未打开过时为 null。 */
+  private SettingsLoggingPage loggingPage;
+
+  /** Git 分区页；尚未打开过时为 null。 */
+  private SettingsGitPage gitPage;
+
+  /** Console 分区页；尚未打开过时为 null。 */
+  private SettingsConsolePage consolePage;
+
+  /** About 分区页；尚未打开过时为 null。 */
+  private SettingsAboutPage aboutPage;
+
+  /** Agents 保存回调（延迟创建时补用）。 */
+  private AgentSaver agentSaver;
+
+  /** Agents 回读回调（延迟创建时补用）。 */
+  private Supplier<AcpConfig> agentReloader;
+
+  /** 模态层宿主（延迟创建时补用）。 */
+  private StackPane modalHost;
+
+  /** 已回填的命令行解释器路径。 */
+  private String commandRunner = "";
+
+  /** 命令行解释器保存回调（延迟创建时补用）。 */
+  private Predicate<String> commandRunnerSaver;
+
+  /** 已回填的 Agents 状态。 */
+  private String agentsState = "normal";
+
+  /** 配置目录是否可写。 */
+  private boolean configWritable = true;
+
+  /** Logging 偏好（延迟创建时补用）。 */
+  private AppSettings.Logging loggingValue;
+
+  /** Logging 保存回调（延迟创建时补用）。 */
+  private Predicate<AppSettings.Logging> loggingSaver;
+
+  /** Git 偏好（延迟创建时补用）。 */
+  private AppSettings.Git gitValue;
+
+  /** Git 保存回调（延迟创建时补用）。 */
+  private Predicate<AppSettings.Git> gitSaver;
+
+  /** Git 身份快照（延迟创建时补用）。 */
+  private com.fablecode.git.GitIdentity gitIdentity;
+
+  /** 工作区是否有 Git 仓库。 */
+  private boolean gitHasRepo;
+
+  /** Git 身份保存回调（延迟创建时补用）。 */
+  private java.util.function.Function<SettingsGitPage.IdentityDraft, String> gitIdentitySaver;
+
+  /** Console 偏好（延迟创建时补用）。 */
+  private AppSettings.Console consoleValue;
+
+  /** Console 保存回调（延迟创建时补用）。 */
+  private Predicate<AppSettings.Console> consoleSaver;
+
+  /** 会话字体偏好（延迟创建时补用）。 */
+  private AppSettings.Fonts fontsValue;
+
+  /** 会话字体保存回调（延迟创建时补用）。 */
+  private Predicate<AppSettings.Fonts> fontSaver;
 
   /** 当前分区。 */
   private String pane = PANE_AGENTS;
@@ -132,12 +198,9 @@ public final class SettingsPane extends HBox {
     nav.addItem(PANE_CONSOLE, I18n.get(I18nKeys.UI_SETTINGS_NAV_CONSOLE));
     nav.addItem(PANE_ABOUT, I18n.get(I18nKeys.UI_SETTINGS_NAV_ABOUT));
 
-    agentsPage = new SettingsAgentsPage(config, configPath);
-    appearancePage = new SettingsAppearancePage();
-    loggingPage = new SettingsLoggingPage(logPath);
-    gitPage = new SettingsGitPage();
-    consolePage = new SettingsConsolePage();
-    aboutPage = new SettingsAboutPage(configPath, logPath);
+    this.config = config;
+    this.configPath = configPath == null ? "" : configPath;
+    this.logPath = logPath == null ? "" : logPath;
 
     content.getStyleClass().add("fx-settings-body");
     VBox wrap = new VBox(content);
@@ -168,7 +231,10 @@ public final class SettingsPane extends HBox {
    * @param handler 回调
    */
   public void setAgentSaver(AgentSaver handler) {
-    agentsPage.setSaver(handler);
+    agentSaver = handler;
+    if (agentsPage != null) {
+      agentsPage.setSaver(handler);
+    }
   }
 
   /**
@@ -177,7 +243,10 @@ public final class SettingsPane extends HBox {
    * @param handler 返回磁盘上的新配置；失败返回 {@code null}
    */
   public void setAgentReloader(Supplier<AcpConfig> handler) {
-    agentsPage.setReloader(handler);
+    agentReloader = handler;
+    if (agentsPage != null) {
+      agentsPage.setReloader(handler);
+    }
   }
 
   /**
@@ -186,7 +255,10 @@ public final class SettingsPane extends HBox {
    * @param host 铺满内容区的覆盖层
    */
   public void setModalHost(StackPane host) {
-    agentsPage.setModalHost(host);
+    modalHost = host;
+    if (agentsPage != null) {
+      agentsPage.setModalHost(host);
+    }
   }
 
   /**
@@ -195,7 +267,10 @@ public final class SettingsPane extends HBox {
    * @param value 偏好
    */
   public void setLogging(AppSettings.Logging value) {
-    loggingPage.setValue(value);
+    loggingValue = value;
+    if (loggingPage != null) {
+      loggingPage.setValue(value);
+    }
   }
 
   /**
@@ -204,7 +279,10 @@ public final class SettingsPane extends HBox {
    * @param handler 回调
    */
   public void setLoggingSaver(Predicate<AppSettings.Logging> handler) {
-    loggingPage.setSaver(handler);
+    loggingSaver = handler;
+    if (loggingPage != null) {
+      loggingPage.setSaver(handler);
+    }
   }
 
   /**
@@ -213,7 +291,10 @@ public final class SettingsPane extends HBox {
    * @param value 偏好
    */
   public void setGit(AppSettings.Git value) {
-    gitPage.setValue(value);
+    gitValue = value;
+    if (gitPage != null) {
+      gitPage.setValue(value);
+    }
   }
 
   /**
@@ -222,7 +303,10 @@ public final class SettingsPane extends HBox {
    * @param handler 回调
    */
   public void setGitSaver(Predicate<AppSettings.Git> handler) {
-    gitPage.setSaver(handler);
+    gitSaver = handler;
+    if (gitPage != null) {
+      gitPage.setSaver(handler);
+    }
   }
 
   /**
@@ -232,7 +316,11 @@ public final class SettingsPane extends HBox {
    * @param hasRepo  当前工作区是否为 Git 仓库
    */
   public void setGitIdentity(com.fablecode.git.GitIdentity identity, boolean hasRepo) {
-    gitPage.setIdentity(identity, hasRepo);
+    gitIdentity = identity;
+    gitHasRepo = hasRepo;
+    if (gitPage != null) {
+      gitPage.setIdentity(identity, hasRepo);
+    }
   }
 
   /**
@@ -242,7 +330,10 @@ public final class SettingsPane extends HBox {
    */
   public void setGitIdentitySaver(java.util.function.Function<
       SettingsGitPage.IdentityDraft, String> handler) {
-    gitPage.setIdentitySaver(handler);
+    gitIdentitySaver = handler;
+    if (gitPage != null) {
+      gitPage.setIdentitySaver(handler);
+    }
   }
 
   /**
@@ -251,7 +342,10 @@ public final class SettingsPane extends HBox {
    * @param value 偏好
    */
   public void setConsole(AppSettings.Console value) {
-    consolePage.setValue(value);
+    consoleValue = value;
+    if (consolePage != null) {
+      consolePage.setValue(value);
+    }
   }
 
   /**
@@ -260,7 +354,10 @@ public final class SettingsPane extends HBox {
    * @param handler 回调
    */
   public void setConsoleSaver(Predicate<AppSettings.Console> handler) {
-    consolePage.setSaver(handler);
+    consoleSaver = handler;
+    if (consolePage != null) {
+      consolePage.setSaver(handler);
+    }
   }
 
   /**
@@ -269,7 +366,10 @@ public final class SettingsPane extends HBox {
    * @param value 偏好
    */
   public void setFonts(AppSettings.Fonts value) {
-    appearancePage.setValue(value);
+    fontsValue = value;
+    if (appearancePage != null) {
+      appearancePage.setValue(value);
+    }
   }
 
   /**
@@ -278,7 +378,10 @@ public final class SettingsPane extends HBox {
    * @param handler 回调；返回 false 表示落盘失败
    */
   public void setFontSaver(Predicate<AppSettings.Fonts> handler) {
-    appearancePage.setSaver(handler);
+    fontSaver = handler;
+    if (appearancePage != null) {
+      appearancePage.setSaver(handler);
+    }
   }
 
   /**
@@ -296,7 +399,10 @@ public final class SettingsPane extends HBox {
    * @param value 解释器路径；空串表示用平台默认
    */
   public void setCommandRunner(String value) {
-    agentsPage.setCommandRunner(value);
+    commandRunner = value == null ? "" : value.trim();
+    if (agentsPage != null) {
+      agentsPage.setCommandRunner(commandRunner);
+    }
   }
 
   /**
@@ -305,7 +411,10 @@ public final class SettingsPane extends HBox {
    * @param handler 回调；返回 false 表示落盘失败
    */
   public void setCommandRunnerSaver(Predicate<String> handler) {
-    agentsPage.setCommandRunnerSaver(handler);
+    commandRunnerSaver = handler;
+    if (agentsPage != null) {
+      agentsPage.setCommandRunnerSaver(handler);
+    }
   }
 
   /**
@@ -314,7 +423,7 @@ public final class SettingsPane extends HBox {
    * @param value 解释器路径；空串表示用平台默认
    */
   void stageCommandRunner(String value) {
-    agentsPage.stageCommandRunner(value);
+    agents().stageCommandRunner(value);
   }
 
   /**
@@ -323,7 +432,7 @@ public final class SettingsPane extends HBox {
    * @return 路径；空串表示平台默认
    */
   String runnerValue() {
-    return agentsPage.runnerValue();
+    return agentsPage != null ? agentsPage.runnerValue() : commandRunner;
   }
 
   /**
@@ -332,21 +441,25 @@ public final class SettingsPane extends HBox {
    * @return true 表示页脚 Save 可用
    */
   boolean hasUnsavedChanges() {
-    return agentsPage.hasUnsavedChanges();
+    return agentsPage != null && agentsPage.hasUnsavedChanges();
   }
 
   /**
    * 保存 Agents 草稿（测试与预览草稿回滚使用）。
    */
   void saveAgents() {
-    agentsPage.save();
+    if (agentsPage != null) {
+      agentsPage.save();
+    }
   }
 
   /**
    * 丢弃 Agents 草稿：回到上次保存的内容。
    */
   void revertDraft() {
-    agentsPage.revertDraft();
+    if (agentsPage != null) {
+      agentsPage.revertDraft();
+    }
   }
 
   /**
@@ -355,14 +468,19 @@ public final class SettingsPane extends HBox {
    * @param writable 是否可写
    */
   public void setConfigWritable(boolean writable) {
-    agentsPage.setConfigWritable(writable);
+    configWritable = writable;
+    if (agentsPage != null) {
+      agentsPage.setConfigWritable(writable);
+    }
   }
 
   /**
    * 从磁盘重新载入 Agents（Reload 按钮与冲突弹窗共用）：丢弃本地草稿。
    */
   public void reloadFromDisk() {
-    agentsPage.reloadFromDisk();
+    if (agentsPage != null) {
+      agentsPage.reloadFromDisk();
+    }
   }
 
   /**
@@ -371,7 +489,10 @@ public final class SettingsPane extends HBox {
    * @param state 状态
    */
   public void setAgentsState(String state) {
-    agentsPage.setState(state);
+    agentsState = state == null || state.isBlank() ? "normal" : state;
+    if (agentsPage != null) {
+      agentsPage.setState(agentsState);
+    }
   }
 
   /**
@@ -380,7 +501,7 @@ public final class SettingsPane extends HBox {
    * @return 状态名
    */
   public String agentsState() {
-    return agentsPage.state();
+    return agentsPage != null ? agentsPage.state() : agentsState;
   }
 
   /**
@@ -389,7 +510,7 @@ public final class SettingsPane extends HBox {
    * @param host 弹窗宿主
    */
   public void showAgentEditInvalid(StackPane host) {
-    agentsPage.showEditInvalid(host);
+    agents().showEditInvalid(host);
   }
 
   /**
@@ -402,11 +523,13 @@ public final class SettingsPane extends HBox {
     String next = name == null || nav.item(name) == null ? PANE_ABOUT : name;
     boolean changed = !next.equals(pane);
     pane = next;
-    boolean appearance = PANE_APPEARANCE.equals(next);
-    // 只挂当前分区：其余分区的对象保留（草稿、回填值都在），但不进场景、不参与 CSS。
-    content.getChildren().setAll(pageFor(next));
-    if (appearance) {
-      appearancePage.onShown();
+    javafx.scene.Node target = pageFor(next);
+    // 只有换了分区才需要换挂载节点；重复打开同一分区时保留现有节点，避免整页重走 CSS / 布局。
+    if (content.getChildren().size() != 1 || content.getChildren().get(0) != target) {
+      content.getChildren().setAll(target);
+      if (PANE_APPEARANCE.equals(next)) {
+        appearance().onShown();
+      }
     }
     syncingNav = true;
     try {
@@ -421,22 +544,116 @@ public final class SettingsPane extends HBox {
   }
 
   /**
-   * 分区 id → 分区页。
+   * 分区 id → 分区页；首次访问时创建并补齐此前暂存的回填值与回调。
    *
    * @param name 分区 id（已归一化）
    * @return 分区页
    */
   private javafx.scene.Node pageFor(String name) {
     return switch (name) {
-      case PANE_APPEARANCE -> appearancePage;
-      case PANE_LOGGING -> loggingPage;
-      case PANE_GIT -> gitPage;
-      case PANE_CONSOLE -> consolePage;
-      case PANE_ABOUT -> aboutPage;
-      default -> agentsPage;
+      case PANE_APPEARANCE -> appearance();
+      case PANE_LOGGING -> logging();
+      case PANE_GIT -> git();
+      case PANE_CONSOLE -> console();
+      case PANE_ABOUT -> about();
+      default -> agents();
     };
   }
 
+  /** Appearance 分区页（按需创建）。 */
+  private SettingsAppearancePage appearance() {
+    if (appearancePage == null) {
+      appearancePage = new SettingsAppearancePage();
+      if (fontSaver != null) {
+        appearancePage.setSaver(fontSaver);
+      }
+      if (fontsValue != null) {
+        appearancePage.setValue(fontsValue);
+      }
+    }
+    return appearancePage;
+  }
+
+  /** Agents 分区页（按需创建）。 */
+  private SettingsAgentsPage agents() {
+    if (agentsPage == null) {
+      SettingsAgentsPage page = new SettingsAgentsPage(config, configPath);
+      if (agentSaver != null) {
+        page.setSaver(agentSaver);
+      }
+      if (agentReloader != null) {
+        page.setReloader(agentReloader);
+      }
+      if (modalHost != null) {
+        page.setModalHost(modalHost);
+      }
+      if (commandRunnerSaver != null) {
+        page.setCommandRunnerSaver(commandRunnerSaver);
+      }
+      page.setCommandRunner(commandRunner);
+      page.setState(agentsState);
+      if (!configWritable) {
+        page.setConfigWritable(false);
+      }
+      agentsPage = page;
+    }
+    return agentsPage;
+  }
+
+  /** Logging 分区页（按需创建）。 */
+  private SettingsLoggingPage logging() {
+    if (loggingPage == null) {
+      loggingPage = new SettingsLoggingPage(logPath);
+      if (loggingSaver != null) {
+        loggingPage.setSaver(loggingSaver);
+      }
+      if (loggingValue != null) {
+        loggingPage.setValue(loggingValue);
+      }
+    }
+    return loggingPage;
+  }
+
+  /** Git 分区页（按需创建）。 */
+  private SettingsGitPage git() {
+    if (gitPage == null) {
+      gitPage = new SettingsGitPage();
+      if (gitSaver != null) {
+        gitPage.setSaver(gitSaver);
+      }
+      if (gitIdentitySaver != null) {
+        gitPage.setIdentitySaver(gitIdentitySaver);
+      }
+      if (gitValue != null) {
+        gitPage.setValue(gitValue);
+      }
+      gitPage.setIdentity(gitIdentity == null
+          ? com.fablecode.git.GitIdentity.empty() : gitIdentity, gitHasRepo);
+    }
+    return gitPage;
+  }
+
+  /** Console 分区页（按需创建）。 */
+  private SettingsConsolePage console() {
+    if (consolePage == null) {
+      consolePage = new SettingsConsolePage();
+      if (consoleSaver != null) {
+        consolePage.setSaver(consoleSaver);
+      }
+      if (consoleValue != null) {
+        consolePage.setValue(consoleValue);
+      }
+    }
+    return consolePage;
+  }
+
+  /** About 分区页（按需创建）。 */
+  private SettingsAboutPage about() {
+    if (aboutPage == null) {
+      aboutPage = new SettingsAboutPage(configPath, logPath);
+    }
+    return aboutPage;
+  }
   /**
    * 当前分区。
    *

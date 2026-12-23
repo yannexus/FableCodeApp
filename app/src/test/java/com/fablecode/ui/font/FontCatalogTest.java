@@ -167,6 +167,39 @@ class FontCatalogTest {
   }
 
   /**
+   * 设置页预览写内联样式：只改预览子树字体，不动 Scene 样式表。
+   *
+   * @throws Exception FX 任务超时
+   */
+  @Test
+  void inlinePreviewChangesRenderedFontWithoutTouchingSceneStylesheets() throws Exception {
+    fx(() -> {
+      FontCatalog.loadBundled();
+      Text body = new Text("body text");
+      body.getStyleClass().add("f-message-text");
+      TextFlow flow = new TextFlow(body);
+      flow.getStyleClass().add("f-message-paragraph");
+      Label code = new Label("int x = 1;");
+      code.getStyleClass().add("f-code-text");
+      VBox preview = new VBox(flow, code);
+      preview.getStyleClass().add("fx-font-preview");
+
+      Scene scene = new Scene(preview, 320, 200);
+      int before = scene.getStylesheets().size();
+      SessionFontStyles.preview(preview, new AppSettings.Fonts(
+          FontCatalog.BUNDLED_FAMILY, 15, FontCatalog.BUNDLED_FAMILY, 12.5));
+      scene.getRoot().applyCss();
+      scene.getRoot().layout();
+
+      assertEquals(FontCatalog.BUNDLED_FAMILY, body.getFont().getFamily());
+      assertEquals(15, body.getFont().getSize(), 1e-4);
+      assertEquals(FontCatalog.BUNDLED_FAMILY, code.getFont().getFamily());
+      assertEquals(12.5, code.getFont().getSize(), 1e-4);
+      assertEquals(before, scene.getStylesheets().size(),
+          "预览应只写内联样式，不能向 Scene 追加样式表");
+    });
+  }
+  /**
    * 生成文件追加到 Scene 后，正文与代码真的换族换字号（不是只写了文本）。
    *
    * @param dir 临时应用根，避免污染用户 data/fonts

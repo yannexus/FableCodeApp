@@ -66,6 +66,15 @@ class SettingsPanePaneAttachmentTest {
       pane.layout();
       assertSame(first, body.getChildrenUnmodifiable().get(0),
           "切回 Appearance 应挂回同一份分区页（状态不重建）");
+
+      // 未打开过的分区不应被提前构造（Console 的等宽字体探测是首次打开的主要耗时）。
+      try {
+        java.lang.reflect.Field console = SettingsPane.class.getDeclaredField("consolePage");
+        console.setAccessible(true);
+        assertEquals(null, console.get(pane), "Console 分区页应延迟到首次打开时创建");
+      } catch (ReflectiveOperationException e) {
+        throw new AssertionError(e);
+      }
     });
   }
 
