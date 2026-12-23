@@ -1475,11 +1475,44 @@ public final class Workbench extends StackPane {
    * @return 会话 id
    */
   private String openSessionId() {
-    if (sessionPane == null || activeSessionTabId() == null) {
+    SessionTab active = activeSessionTab();
+    if (active == null) {
       return null;
     }
-    String id = sessionPane.sessionId();
+    String id = sessionIdOf(active);
     return id == null || id.isBlank() ? null : id;
+  }
+
+  /** 当前激活会话页签；当前页不是会话页时为 null。 */
+  private SessionTab activeSessionTab() {
+    if (sessionPane == null) {
+      return null;
+    }
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == sessionPane) {
+        return tab;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 页签对应的会话 id：优先页签展示 id，缺失时回退控制器记录的 transcript id。
+   *
+   * <p>登录 / 恢复过程中偶发的 Started 空 id 或配置重载不能把正在运行的会话从列表里
+   * 摘掉，否则 stateOf 找不到页签、运行中的行会被刷成 Ready。</p>
+   */
+  private static String sessionIdOf(SessionTab tab) {
+    if (tab == null || tab.pane() == null) {
+      return "";
+    }
+    String id = tab.pane().sessionId();
+    if (id != null && !id.isBlank()) {
+      return id;
+    }
+    SessionController controller = tab.controller();
+    String fallback = controller == null ? "" : controller.sessionId();
+    return fallback == null ? "" : fallback;
   }
 
   /**
@@ -1509,6 +1542,28 @@ public final class Workbench extends StackPane {
       }
     }
     return null;
+  }
+
+  /** 会话页的当前 id：页签 id 为空时回退它所属控制器记录的会话 id。 */
+  private String paneSessionId(SessionPane pane) {
+    if (pane == null) {
+      return "";
+    }
+    String id = pane.sessionId();
+    if (id != null && !id.isBlank()) {
+      return id;
+    }
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == pane) {
+        return sessionIdOf(tab);
+      }
+    }
+    for (SessionTab tab : backgroundSessions.values()) {
+      if (tab.pane() == pane) {
+        return sessionIdOf(tab);
+      }
+    }
+    return "";
   }
 
   /**
@@ -4744,7 +4799,7 @@ public final class Workbench extends StackPane {
     if (!preview.isBlank() || closed) {
       return;
     }
-    String sessionId = pane.sessionId();
+    String sessionId = paneSessionId(pane);
     if (sessionId == null || sessionId.isBlank()) {
       return;
     }
@@ -4945,12 +5000,12 @@ public final class Workbench extends StackPane {
       return SessionState.IDLE;
     }
     for (SessionTab tab : sessionTabs.values()) {
-      if (id.equals(tab.pane().sessionId())) {
+      if (id.equals(sessionIdOf(tab))) {
         return sessionTabState(tab);
       }
     }
     for (SessionTab tab : backgroundSessions.values()) {
-      if (id.equals(tab.pane().sessionId())) {
+      if (id.equals(sessionIdOf(tab))) {
         return sessionTabState(tab);
       }
     }

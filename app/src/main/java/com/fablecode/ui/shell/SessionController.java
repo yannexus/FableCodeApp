@@ -543,21 +543,30 @@ final class SessionController {
         if (isBusy()) {
             return;
         }
+        String next = agentId == null ? "" : agentId;
         // 用户已手选一个当前启用的 Agent：解除「Agent unavailable」闸门并允许重新预加载。
         agentSelectionRequired = false;
         pane.clearAgentUnavailable();
         // 用户主动换 Agent：解除恢复记录的固定，后续 Started 以真实启动的 Agent 为准。
         restoredAgentName = "";
+        // 重复选择当前 Agent（配置重载 / 误点当前项）不是换上下文：清掉会话 id 会让列表
+        // 选中态、页签映射和运行态同步全部丢失，只刷新模型列表即可。
+        if (!next.isBlank() && next.equals(service.currentAgentId())) {
+            pane.setComposerLoading(true);
+            service.prepareAgent(next);
+            return;
+        }
         pane.setModelOptions(List.of(), "");
         pane.setThoughtLevels(List.of(), "");
         pane.setSessionModes(List.of(), "");
         pane.setSessionId("");
-        // 换 Agent 等于清空上下文：旧会话的本地历史不要再作为回放丢弃开关。
+        // 换 Agent 等于清空上下文：旧会话 id 与本地历史都不再属于新会话。
+        transcriptSessionId = "";
         localHistoryRestored = false;
         // 旧用量与旧模型窗口都不再成立。
         pane.clearContextUsage();
         pane.setComposerLoading(true);
-        service.prepareAgent(agentId);
+        service.prepareAgent(next);
     }
 
     /**
@@ -649,7 +658,13 @@ final class SessionController {
      */
     String sessionId() {
         String id = pane.sessionId();
-        return id == null ? "" : id;
+        if (id != null && !id.isBlank()) {
+            return id;
+        }
+        // 页签展示 id 可能因 Started 空 id / 重复选择 Agent 被暂时清空；控制器仍持有本次会话
+        // 的 transcript id，列表同步与选中态都应以它兜底，避免把运行中的会话当成 IDLE。
+        String known = transcriptSessionId;
+        return known == null ? "" : known.trim();
     }
 
     /**
@@ -1429,11 +1444,10 @@ final class SessionController {
                     pane.setSessionId(startedId);
                     transcriptSessionId = startedId;
                     saveTranscript();
-                } else if (!restoring) {
-                    // 恢复时客户端可能已预加载，Started 不带 sessionId：不能清空 restore()
-                    // 已回填的 id，否则页签映射被摘掉、最终 IDLE 的就地同步丢失，列表卡在旧状态。
-                    pane.setSessionId("");
                 }
+                // Started 不带 sessionId 只表示连接握手完成（预加载 / 已恢复连接 / 尚未建新会话）：
+                // 不能清空页签已持有的会话 id，否则列表选中态、页签映射与运行态同步都会丢失。
+                // 新会话页本身从空串起步；真正换 Agent 时由 selectAgent 主动清空。
                 // Started 只表示连接成功：握手可能晚于本地历史渲染完成。
                 // 没有在途提示词时不能切到 Thinking，否则恢复历史后会一直显示 Working。
                 if (sending && !restoring) {

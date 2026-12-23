@@ -92,6 +92,35 @@ class SessionRestoreStateTest {
     }
 
     /**
+     * 登录失败收尾（restoring 已归 false）后，连接握手的空 id Started 也不能清掉恢复时回填的会话 id。
+     */
+    @Test
+    void blankStartedAfterAuthFailureKeepsRestoredSessionId() throws Exception {
+        fx(() -> {
+            SessionPane pane = new SessionPane("Test");
+            SessionController controller = new SessionController(pane, ROOT);
+            try {
+                new Scene(new StackPane(pane), 900, 640);
+                controller.restore("ses_old", "", "Doubao");
+                controller.onEvent(new AcpSessionService.Event.AuthRequired(
+                    java.util.List.of(new com.fablecode.acp.AcpAuthMethod(
+                        "doubao-login", "Login with Doubao", "", true,
+                        java.util.List.of("login"), java.util.Map.of())),
+                    "Authentication required"));
+                assertEquals("ses_old", pane.sessionId());
+
+                controller.onEvent(new AcpSessionService.Event.Started("doubao"));
+                assertEquals("ses_old", pane.sessionId(),
+                    "blank Started after auth failure must not clear the restored session id");
+                assertEquals("ses_old", controller.sessionId(),
+                    "controller fallback must still expose the restored session id");
+            } finally {
+                controller.close();
+            }
+        });
+    }
+
+    /**
      * 从列表恢复会话时，Agent 以记录为准：客户端可能已预加载，Started 带的是默认 Agent，
      * 不能让它把芯片（以及列表行 / 会话索引）改回 codex。
      */
