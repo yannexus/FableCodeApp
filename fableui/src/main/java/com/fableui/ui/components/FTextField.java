@@ -1,6 +1,7 @@
 package com.fableui.ui.components;
 
 import javafx.css.PseudoClass;
+import javafx.scene.control.Skin;
 import javafx.scene.control.TextField;
 
 /**
@@ -36,6 +37,16 @@ public class FTextField extends TextField {
     setMaxHeight(HEIGHT);
     // 右键菜单统一成主题浮层（复制 / 粘贴 / 撤销 / 全选 / 删除），不用 JavaFX 原生 ContextMenu。
     FTextInputMenu.install(this);
+  }
+
+  /**
+   * 默认皮肤：原生 TextFieldSkin + 光标像素对齐。
+   *
+   * @return 皮肤
+   */
+  @Override
+  protected Skin<?> createDefaultSkin() {
+    return new FTextFieldSkin(this);
   }
 
   /**

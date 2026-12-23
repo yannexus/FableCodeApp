@@ -1,6 +1,7 @@
 package com.fableui.ui.components;
 
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.Skin;
 
 /**
  * 密码输入框：与 {@link FTextField} 同一套外观（高 30、凹陷底、1px 描边），输入内容以圆点遮蔽。
@@ -24,5 +25,15 @@ public class FPasswordField extends PasswordField {
     setPrefHeight(HEIGHT);
     setMaxHeight(HEIGHT);
     FTextInputMenu.install(this);
+  }
+
+  /**
+   * 默认皮肤：原生 TextFieldSkin（密码模式）+ 光标像素对齐。
+   *
+   * @return 皮肤
+   */
+  @Override
+  protected Skin<?> createDefaultSkin() {
+    return new FTextFieldSkin(this);
   }
 }
