@@ -52,6 +52,54 @@ class FCaretPixelSnapTest {
     });
   }
 
+  /** 连续输入、反复布局以及清空内容后，光标修正量不能被重复累加而漂移。 */
+  @Test
+  void caretTranslationDoesNotDriftAcrossTypingAndRepeatedLayouts() throws Exception {
+    FxTestHarness.run(() -> {
+      FTextField field = new FTextField();
+      FTextArea area = new FTextArea();
+      VBox root = new VBox(12, field, area);
+      FxTestHarness.scene(root, 480, 200);
+      root.applyCss();
+      root.layout();
+
+      assertCaretSnapped(field, 0);
+      assertCaretSnapped(area, 0);
+
+      // 同一个脉冲内连续对齐多次（文本变化会触发多次元素监听），修正量不能逐次累加
+      CaretPixelSnap areaSnap = caretSnapOf(area.getSkin());
+      assertNotNull(areaSnap);
+      for (int repeat = 0; repeat < 12; repeat++) {
+        areaSnap.align();
+      }
+      assertCaretSnapped(area, 0);
+
+      for (int i = 0; i < 20; i++) {
+        field.setText("abcdefghi".substring(0, i % 10));
+        field.positionCaret(field.getLength());
+        area.setText("第一行" + i + "\nabcdefghij");
+        area.positionCaret(area.getLength());
+        for (int repeat = 0; repeat < 4; repeat++) {
+          field.requestLayout();
+          area.requestLayout();
+          root.layout();
+        }
+        assertCaretSnapped(field, field.getCaretPosition());
+        assertCaretSnapped(area, area.getCaretPosition());
+      }
+
+      field.clear();
+      area.clear();
+      for (int repeat = 0; repeat < 4; repeat++) {
+        field.requestLayout();
+        area.requestLayout();
+        root.layout();
+      }
+      assertCaretSnapped(field, 0);
+      assertCaretSnapped(area, 0);
+    });
+  }
+
   /** 容器发生小数像素位移后，光标仍要对齐到新的像素网格。 */
   @Test
   void caretFollowsFractionalParentTranslation() throws Exception {
@@ -124,8 +172,25 @@ class FCaretPixelSnapTest {
             + " should be centered on a device pixel, sceneX=" + center.getX());
     assertEquals(1.0, caretPath.getStrokeWidth(), 1e-4,
         "100% scale caret should be 1 physical pixel wide");
+    assertTrue(Math.abs(caretPath.getTranslateX()) <= 0.5001,
+        "caret correction must stay within half a pixel, was " + caretPath.getTranslateX());
   }
 
+  /**
+   * 反射获取皮肤里安装的光标对齐器。
+   *
+   * @param skin 皮肤
+   * @return 光标对齐器
+   */
+  private static CaretPixelSnap caretSnapOf(Skin<?> skin) {
+    try {
+      Field field = skin.getClass().getDeclaredField("caretSnap");
+      field.setAccessible(true);
+      return (CaretPixelSnap) field.get(skin);
+    } catch (ReflectiveOperationException e) {
+      throw new AssertionError(e);
+    }
+  }
   /**
    * 反射获取皮肤中的光标路径。
    *

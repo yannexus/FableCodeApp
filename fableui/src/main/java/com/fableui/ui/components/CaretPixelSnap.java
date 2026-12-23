@@ -5,6 +5,7 @@ import javafx.beans.InvalidationListener;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.geometry.Point2D;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Skin;
 import javafx.scene.control.SkinBase;
@@ -187,7 +188,13 @@ final class CaretPixelSnap {
   }
 
   /**
-   * 把光标对齐到设备像素网格。每次调用都基于当前位置增量修正，可重复执行。
+   * 把光标对齐到设备像素网格。
+   *
+   * <p>
+   * 每次都从父节点坐标重新计算目标 translateX，而不是基于当前 translateX 做增量修正：
+   * JavaFX 的 localToScene 变换在同一个 pulse 内可能尚未刷新，增量修正会被重复叠加，
+   * 导致 translateX 越漂越远。直接算绝对目标值即使在同一帧内被多次调用也保持稳定。
+   * </p>
    */
   void align() {
     if (disposed || aligning) {
@@ -197,9 +204,15 @@ final class CaretPixelSnap {
     if (Double.isNaN(elementX)) {
       return;
     }
+    Parent parent = caretPath.getParent();
+    if (parent == null) {
+      return;
+    }
 
-    Point2D origin = caretPath.localToScene(elementX, 0);
-    Point2D unit = caretPath.localToScene(elementX + 1, 0);
+    // 忽略自身的 translateX，从父坐标系求光标未修正时的位置和父级缩放
+    double baseX = elementX + caretPath.getLayoutX();
+    Point2D origin = parent.localToScene(baseX, 0);
+    Point2D unit = parent.localToScene(baseX + 1, 0);
     double localScaleX = unit.getX() - origin.getX();
     if (!(localScaleX > 0.01) || !Double.isFinite(localScaleX)) {
       return;
@@ -212,15 +225,15 @@ final class CaretPixelSnap {
 
     double centerDevice = origin.getX() * renderScaleX;
     double targetDevice = snappedCenterDevice(centerDevice, physicalWidth);
-    double deltaLocal = (targetDevice / renderScaleX - origin.getX()) / localScaleX;
+    double wantedTranslateX = (targetDevice / renderScaleX - origin.getX()) / localScaleX;
 
     aligning = true;
     try {
       if (Math.abs(caretPath.getStrokeWidth() - strokeWidth) > 1e-6) {
         caretPath.setStrokeWidth(strokeWidth);
       }
-      if (Math.abs(deltaLocal) > 1e-6) {
-        caretPath.setTranslateX(caretPath.getTranslateX() + deltaLocal);
+      if (Math.abs(caretPath.getTranslateX() - wantedTranslateX) > 1e-6) {
+        caretPath.setTranslateX(wantedTranslateX);
       }
     } finally {
       aligning = false;
