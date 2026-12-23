@@ -2266,6 +2266,9 @@ public final class Workbench extends StackPane {
         continue;
       }
       String path = id.substring("file:".length());
+      if (panes.get(id) instanceof FilePane openFile && openFile.isDirty()) {
+        continue;
+      }
       if (WorkspaceService.isImageFile(path)) {
         imagePaths.add(path);
       } else {
@@ -2410,15 +2413,22 @@ public final class Workbench extends StackPane {
     if (!(node instanceof FilePane pane)) {
       return;
     }
+    if (pane.isDirty()) {
+      return;
+    }
     if (content.isPresent()) {
-      pane.updateFile(toPreview(content.get()));
+      FileContent latest = content.get();
+      if (pane.updateFile(toPreview(latest))) {
+        pane.setEditable(preview.isBlank() && !latest.binary() && !latest.truncated());
+      }
       return;
     }
     WorkbenchModel.FilePreview previous = pane.preview();
     String missing = I18n.get(I18nKeys.UI_FILE_MISSING);
     if (previous == null || !missing.equals(previous.content())) {
       pane.updateFile(new WorkbenchModel.FilePreview(path,
-          previous == null ? "Text" : previous.language(), missing, false, ""));
+          previous == null ? "Text" : previous.language(), missing, false, "", false));
+      pane.setEditable(false);
     }
   }
 
@@ -2434,7 +2444,7 @@ public final class Workbench extends StackPane {
       text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
     }
     return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified(),
-        file.binary() ? "" : file.encoding());
+        file.binary() ? "" : file.encoding(), !file.binary() && !file.truncated());
   }
 
   /**
@@ -2497,8 +2507,18 @@ public final class Workbench extends StackPane {
     pane.setRoot(projectRoot);
     if (imageMode) {
       pane.setImage(file, image, errorMessage);
+      pane.setEditable(false);
     } else {
       pane.setFile(file);
+      pane.setEditable(preview.isBlank() && file.editable());
+      pane.setOnSaveRequested(() -> saveFileTab(path, pane));
+      pane.setOnDirtyChanged(dirty -> {
+        if (closed || panes.get(id) != pane) {
+          return;
+        }
+        updateFileTabTitle(path, pane);
+        updateEncodingLabel(id);
+      });
     }
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
@@ -2513,6 +2533,56 @@ public final class Workbench extends StackPane {
       pendingRestoreActive = "";
     }
     scheduleTreeStateSave();
+  }
+
+  /**
+   * 刷新文本页签标题上的未保存标记（有改动时在文件名后加 {@code *}）。
+   *
+   * @param path 相对路径
+   * @param pane 文件页签
+   */
+  private void updateFileTabTitle(String path, FilePane pane) {
+    FTabItem item = tabBar.item("file:" + path);
+    if (item == null) {
+      return;
+    }
+    String title = path.substring(path.lastIndexOf('/') + 1);
+    item.title(pane.isDirty() ? title + " *" : title);
+  }
+
+  /**
+   * 后台保存当前文本页签，成功后回到应用线程清除脏状态并刷新工作区。
+   *
+   * @param path 相对路径
+   * @param pane 文件页签
+   */
+  private void saveFileTab(String path, FilePane pane) {
+    if (closed || !preview.isBlank() || projectRoot == null
+        || !pane.isEditable() || !pane.isDirty()) {
+      return;
+    }
+    WorkbenchModel.FilePreview current = pane.preview();
+    if (current == null) {
+      return;
+    }
+    Path root = projectRoot;
+    String text = pane.editedText();
+    String encoding = current.encoding();
+    String id = "file:" + path;
+    fileReadExecutor.execute(() -> {
+      boolean saved = workspaceService.saveTextFile(root, path, text, encoding);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot) || panes.get(id) != pane) {
+          return;
+        }
+        if (saved) {
+          pane.markSaved();
+          updateFileTabTitle(path, pane);
+          updateEncodingLabel(id);
+          refreshWorkspace();
+        }
+      });
+    });
   }
 
   /**
@@ -3705,10 +3775,10 @@ public final class Workbench extends StackPane {
       return;
     }
     boolean fileTab = id != null && id.startsWith("file:");
+    FilePane filePane = fileTab && panes.get(id) instanceof FilePane file ? file : null;
     String encoding = "";
     if (fileTab) {
-      FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
-      WorkbenchModel.FilePreview preview = pane == null ? null : pane.preview();
+      WorkbenchModel.FilePreview preview = filePane == null ? null : filePane.preview();
       encoding = preview == null ? "" : preview.encoding();
     }
     boolean show = encoding != null && !encoding.isBlank();
@@ -3716,9 +3786,10 @@ public final class Workbench extends StackPane {
     encodingLabel.setVisible(show);
     encodingLabel.setManaged(show);
     if (readonlyLabel != null) {
-      // 文件页签（文本 / 图片 / 二进制）当前均为只读预览：打开文件即亮出标记。
-      readonlyLabel.setVisible(fileTab);
-      readonlyLabel.setManaged(fileTab);
+      // 可编辑的文本文件隐藏只读标记；图片 / 二进制 / 预览页签仍标记只读。
+      boolean readonly = fileTab && (filePane == null || !filePane.isEditable());
+      readonlyLabel.setVisible(readonly);
+      readonlyLabel.setManaged(readonly);
     }
   }
 

@@ -552,6 +552,41 @@ class FilePaneTest {
         task.get(30, TimeUnit.SECONDS);
     }
 
+    /** 编辑：保留原换行 / 末尾换行，撤销回到干净状态，脏页签不被磁盘重读覆盖。 */
+    @Test
+    void editableTextPreservesNewlinesUndoAndDirtyGuard() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("first\r\nsecond\r\n");
+            assertFalse(pane.isEditable(), "默认应为只读预览");
+            pane.setEditable(true);
+            assertTrue(pane.isEditable());
+            CodeLinesView code = pane.codeView();
+            code.insertText("X");
+            assertEquals("Xfirst\r\nsecond\r\n", pane.editedText());
+            assertTrue(pane.isDirty());
+            code.setCaret(1, 6);
+            code.backspace();
+            assertEquals("Xfirst\r\nsecon\r\n", pane.editedText());
+            code.undo();
+            assertEquals("Xfirst\r\nsecond\r\n", pane.editedText());
+            code.undo();
+            assertEquals("first\r\nsecond\r\n", pane.editedText());
+            assertFalse(pane.isDirty(), "撤销回原始正文后应恢复干净状态");
+            code.setCaret(0, 5);
+            code.insertText("\nnew");
+            assertEquals("first\r\nnew\r\nsecond\r\n", pane.editedText());
+            code.setCaret(1, 3);
+            code.deleteForward();
+            assertEquals("first\r\nnewsecond\r\n", pane.editedText());
+            assertTrue(pane.isDirty());
+            assertFalse(pane.updateFile(new WorkbenchModel.FilePreview("big.txt", "Text",
+                "disk overwrite", false)), "脏页签应拒绝磁盘扫描覆盖");
+            assertEquals("first\r\nnewsecond\r\n", pane.editedText());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
     /**
      * 把预览放进 900x600 的场景并完成布局。
      *

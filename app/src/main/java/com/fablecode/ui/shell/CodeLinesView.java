@@ -16,6 +16,11 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.layout.HBox;
@@ -138,6 +143,54 @@ final class CodeLinesView extends Pane {
   /** 全部行（未渲染的也在内）。 */
   private String[] lines = new String[0];
 
+  /** 原始换行符（编辑后保存时沿用文件原本的换行风格）。 */
+  private String lineSeparator = "\n";
+
+  /** 文件末尾是否带换行（末尾空行不单独渲染，但保存时必须保留）。 */
+  private boolean trailingNewline;
+
+  /** 是否允许编辑。 */
+  private boolean editable;
+
+  /** 相对上次保存 / 载入是否有改动。 */
+  private boolean dirty;
+
+  /** 载入 / 保存时的正文快照，用来判断撤销后是否回到未修改状态。 */
+  private String savedContent = "";
+
+  /** 光标所在逻辑行（0 起）。 */
+  private int caretLine;
+
+  /** 光标在当前行的字符列（0 起，UTF-16 索引）。 */
+  private int caretColumn;
+
+  /** 插入光标竖线。 */
+  private final Region caret = new Region();
+
+  /** 测量光标前缀宽度用的探针文本（不挂进场景图）。 */
+  private final Text caretProbe = new Text();
+
+  /** 撤销 / 重做栈；每次修改前存一份行数组浅拷贝与光标位置。 */
+  private final Deque<EditSnapshot> undoStack = new ArrayDeque<>();
+
+  /** 重做栈。 */
+  private final Deque<EditSnapshot> redoStack = new ArrayDeque<>();
+
+  /** 编辑动作上限。 */
+  private static final int MAX_UNDO = 200;
+
+  /** 正文被编辑后的回调（用于更新脏标记、页签标题等）。 */
+  private Runnable onEdited = () -> { };
+
+  /** 脏状态变化回调。 */
+  private Runnable onDirtyChanged = () -> { };
+
+  /** 请求保存回调（Ctrl/Cmd+S）。 */
+  private Runnable onSaveRequested = () -> { };
+
+  /** 撤销 / 重做用的一帧快照。 */
+  private record EditSnapshot(String[] lines, boolean trailingNewline, int caretLine, int caretColumn) { }
+
   /** 行号列要显示几位：按总行数的位数算，决定列宽。 */
   private int digits = MIN_DIGITS;
 
@@ -172,19 +225,122 @@ final class CodeLinesView extends Pane {
     getStyleClass().add("fx-code-lines");
     // 行尾空白也是可选文本面：整块保持 I 形光标，只有行号列用默认箭头。
     setCursor(Cursor.TEXT);
+    setFocusTraversable(true);
     selection = FTextSelection.install(this)
         .autoScroll(scroll)
         .bandInkAligned()
         .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY));
+    caret.getStyleClass().add("fx-code-caret");
+    caret.setManaged(false);
+    caret.setMouseTransparent(true);
+    caret.setVisible(false);
+    caretProbe.setManaged(false);
+    caretProbe.setVisible(false);
+    caretProbe.getStyleClass().addAll("fx-code-plain", FTextSelection.IGNORE_CLASS);
     // 测量探针：不可见、不参与布局、不参与复制，只为了在首帧布局前就拿到 CSS 的行字体。
     measureText.getStyleClass().add("fx-code-plain");
     measureFlow.getStyleClass().addAll("fx-code-measure", FTextSelection.IGNORE_CLASS);
     measureFlow.setManaged(false);
     measureFlow.setVisible(false);
-    getChildren().add(measureFlow);
+    getChildren().addAll(caret, measureFlow);
     // 滚动位置变化时只要重新摆一次窗口内的行，不重建全部内容。
     scroll.vvalueProperty().addListener((observable, oldValue, newValue) -> requestLayout());
     scroll.viewportBoundsProperty().addListener((observable, oldValue, newValue) -> requestLayout());
+    focusedProperty().addListener((observable, oldValue, focused) -> {
+      updateCaretVisibility();
+      requestLayout();
+    });
+    addEventFilter(MouseEvent.MOUSE_PRESSED, this::handleMousePressed);
+    addEventFilter(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
+    addEventFilter(KeyEvent.KEY_TYPED, this::handleKeyTyped);
+  }
+
+  /**
+   * 开启 / 关闭编辑能力；关闭时仍保留拖选复制。
+   *
+   * @param value 是否可编辑
+   */
+  void setEditable(boolean value) {
+    if (editable == value) {
+      return;
+    }
+    editable = value;
+    if (!editable) {
+      selection.clear();
+    }
+    updateCaretVisibility();
+    requestLayout();
+  }
+
+  /** 是否可编辑（回归用）。 */
+  boolean isEditable() {
+    return editable;
+  }
+
+  /** 是否有未保存改动（回归用）。 */
+  boolean isDirty() {
+    return dirty;
+  }
+
+  /** 当前完整正文（保留原换行风格与末尾换行）。 */
+  String text() {
+    StringBuilder builder = new StringBuilder();
+    for (int i = 0; i < lines.length; i++) {
+      if (i > 0) {
+        builder.append(lineSeparator);
+      }
+      builder.append(lines[i]);
+    }
+    if (trailingNewline) {
+      builder.append(lineSeparator);
+    }
+    return builder.toString();
+  }
+
+  /** 标记当前正文为已保存基线。 */
+  void markSaved() {
+    savedContent = text();
+    if (dirty) {
+      dirty = false;
+      onDirtyChanged.run();
+    }
+  }
+
+  /**
+   * 正文编辑回调。
+   *
+   * @param action 回调
+   */
+  void setOnEdited(Runnable action) {
+    onEdited = action == null ? () -> { } : action;
+  }
+
+  /**
+   * 脏状态变化回调。
+   *
+   * @param action 回调
+   */
+  void setOnDirtyChanged(Runnable action) {
+    onDirtyChanged = action == null ? () -> { } : action;
+  }
+
+  /**
+   * Ctrl/Cmd+S 保存请求回调。
+   *
+   * @param action 回调
+   */
+  void setOnSaveRequested(Runnable action) {
+    onSaveRequested = action == null ? () -> { } : action;
+  }
+
+  /** 当前光标逻辑行（回归用）。 */
+  int caretLine() {
+    return caretLine;
+  }
+
+  /** 当前光标列（回归用）。 */
+  int caretColumn() {
+    return caretColumn;
   }
 
   /**
@@ -207,12 +363,24 @@ final class CodeLinesView extends Pane {
    * @param content 文件文本
    */
   void setContent(String content) {
-    String normalized = content.replace("\r\n", "\n");
+    String raw = content == null ? "" : content;
+    lineSeparator = raw.contains("\r\n") ? "\r\n" : "\n";
+    String normalized = raw.replace("\r\n", "\n").replace('\r', '\n');
+    trailingNewline = normalized.endsWith("\n");
     // 末尾换行表示最后一行结束，不额外造一个空行。
-    if (normalized.endsWith("\n")) {
+    if (trailingNewline) {
       normalized = normalized.substring(0, normalized.length() - 1);
     }
     lines = normalized.split("\n", -1);
+    caretLine = 0;
+    caretColumn = 0;
+    undoStack.clear();
+    redoStack.clear();
+    savedContent = raw;
+    if (dirty) {
+      dirty = false;
+      onDirtyChanged.run();
+    }
     hasLongLines = false;
     for (String line : lines) {
       if (line.length() > WRAP_THRESHOLD) {
@@ -237,6 +405,7 @@ final class CodeLinesView extends Pane {
     selection.clear();
     pinnedRows.clear();
     clearRows();
+    updateCaretVisibility();
     requestLayout();
     scroll.requestLayout();
   }
@@ -356,6 +525,59 @@ final class CodeLinesView extends Pane {
             ROW_HEIGHT);
       }
     }
+    positionCaret(insets, first, last);
+  }
+
+  /**
+   * 把光标竖线摆到当前逻辑行 / 列对应的像素位置；窗口外时隐藏。
+   *
+   * @param insets 容器内边距
+   * @param first  当前窗口首个视觉行
+   * @param last   当前窗口末尾视觉行（不含）
+   */
+  private void positionCaret(Insets insets, int first, int last) {
+    updateCaretVisibility();
+    if (!caret.isVisible()) {
+      return;
+    }
+    int visualRow = visualRowOfCaret();
+    if (visualRow < first || visualRow >= last) {
+      caret.setVisible(false);
+      return;
+    }
+    double x = insets.getLeft() + gutter + measurePrefix(lines[caretLine], caretColumn);
+    double y = insets.getTop() + visualRow * ROW_HEIGHT;
+    caret.resizeRelocate(x, y + 2, 1.5, ROW_HEIGHT - 4);
+    caret.toFront();
+  }
+
+  /** 按可编辑与焦点状态更新光标可见性。 */
+  private void updateCaretVisibility() {
+    boolean show = editable && isFocused() && getScene() != null;
+    if (caret.isVisible() != show) {
+      caret.setVisible(show);
+    }
+  }
+
+  /** 光标所在视觉行（普通文件就是逻辑行；超长折行时找包含光标列的那一段）。 */
+  private int visualRowOfCaret() {
+    if (segmentLine == null) {
+      return Math.max(0, Math.min(caretLine, lines.length - 1));
+    }
+    int fallback = 0;
+    for (int row = 0; row < segmentLine.length; row++) {
+      if (segmentLine[row] < caretLine) {
+        continue;
+      }
+      if (segmentLine[row] > caretLine) {
+        break;
+      }
+      fallback = row;
+      if (caretColumn < segmentEnd[row]) {
+        return row;
+      }
+    }
+    return fallback;
   }
 
   /** 取一行渲染：优先复用池里的节点（已带主题色与字体），池空才新建。 */
@@ -438,6 +660,474 @@ final class CodeLinesView extends Pane {
     rowsStale = true;
   }
 
+  /** 鼠标左键放置光标（拖选仍由 FTextSelection 处理，两者互不拦截）。 */
+  private void handleMousePressed(MouseEvent event) {
+    if (!editable || event.getButton() != MouseButton.PRIMARY) {
+      return;
+    }
+    requestFocus();
+    Insets insets = getInsets();
+    int total = Math.max(1, rowCount());
+    int visual = (int) Math.floor((event.getY() - insets.getTop()) / ROW_HEIGHT);
+    visual = Math.max(0, Math.min(total - 1, visual));
+    int lineIndex;
+    int baseColumn;
+    int endColumn;
+    if (segmentLine == null) {
+      lineIndex = Math.min(visual, lines.length - 1);
+      baseColumn = 0;
+      endColumn = lines[lineIndex].length();
+    } else {
+      lineIndex = segmentLine[visual];
+      baseColumn = segmentStart[visual];
+      endColumn = segmentEnd[visual];
+    }
+    double localX = event.getX() - insets.getLeft() - gutter;
+    String segment = lines[lineIndex].substring(baseColumn, endColumn);
+    setCaret(lineIndex, baseColumn + columnAtX(segment, localX));
+  }
+
+  /** 键盘按下：保存请求、光标移动、编辑键与撤销重做。 */
+  private void handleKeyPressed(KeyEvent event) {
+    KeyCode code = event.getCode();
+    boolean shortcut = event.isShortcutDown() || event.isControlDown() || event.isMetaDown();
+    if (shortcut && code == KeyCode.S) {
+      event.consume();
+      onSaveRequested.run();
+      return;
+    }
+    if (!editable) {
+      return;
+    }
+    boolean handled = true;
+    if (shortcut && code == KeyCode.V) {
+      paste();
+    } else if (shortcut && code == KeyCode.Z) {
+      if (event.isShiftDown()) {
+        redo();
+      } else {
+        undo();
+      }
+    } else if (shortcut && code == KeyCode.Y) {
+      redo();
+    } else if (shortcut) {
+      handled = false;
+    } else {
+      switch (code) {
+        case LEFT -> moveLeft();
+        case RIGHT -> moveRight();
+        case UP -> moveLine(-1);
+        case DOWN -> moveLine(1);
+        case HOME -> setCaret(caretLine, 0);
+        case END -> setCaret(caretLine, lines[caretLine].length());
+        case BACK_SPACE -> backspace();
+        case DELETE -> deleteForward();
+        case ENTER -> insertText("\n");
+        case TAB -> insertText("  ");
+        case PAGE_UP -> movePage(-1);
+        case PAGE_DOWN -> movePage(1);
+        default -> handled = false;
+      }
+    }
+    if (handled) {
+      event.consume();
+    }
+  }
+
+  /** 字符输入（含输入法提交的字符）。 */
+  private void handleKeyTyped(KeyEvent event) {
+    if (!editable || event.isControlDown() || event.isMetaDown()
+        || event.isShortcutDown() || event.isAltDown()) {
+      return;
+    }
+    String ch = event.getCharacter();
+    if (ch == null || ch.isEmpty()) {
+      return;
+    }
+    char first = ch.charAt(0);
+    if (first < 0x20 || first == 0x7f) {
+      return;
+    }
+    insertText(ch);
+    event.consume();
+  }
+
+  /**
+   * 在当前光标处插入文本（可包含换行）。
+   *
+   * @param text 待插入文本
+   */
+  void insertText(String text) {
+    if (!editable || text == null || text.isEmpty()) {
+      return;
+    }
+    String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+    pushUndo();
+    if (selection.hasSelection() || selection.isDragging()) {
+      selection.clear();
+    }
+    String line = lines[caretLine];
+    String before = line.substring(0, caretColumn);
+    String after = line.substring(caretColumn);
+    int newline = normalized.indexOf('\n');
+    if (newline < 0) {
+      lines[caretLine] = before + normalized + after;
+      caretColumn += normalized.length();
+    } else {
+      String[] parts = normalized.split("\n", -1);
+      int added = parts.length - 1;
+      String[] next = new String[lines.length + added];
+      System.arraycopy(lines, 0, next, 0, caretLine);
+      next[caretLine] = before + parts[0];
+      for (int i = 1; i < parts.length - 1; i++) {
+        next[caretLine + i] = parts[i];
+      }
+      next[caretLine + added] = parts[parts.length - 1] + after;
+      System.arraycopy(lines, caretLine + 1, next, caretLine + added + 1,
+          lines.length - caretLine - 1);
+      lines = next;
+      caretLine += added;
+      caretColumn = parts[parts.length - 1].length();
+    }
+    afterEdit();
+  }
+
+  /** 退格：删光标前一个字符；位于行首时与上一行合并。 */
+  void backspace() {
+    if (!editable) {
+      return;
+    }
+    if (caretColumn > 0) {
+      pushUndo();
+      clearSelectionOnEdit();
+      String line = lines[caretLine];
+      int delta = caretColumn >= 2
+          && Character.isLowSurrogate(line.charAt(caretColumn - 1))
+          && Character.isHighSurrogate(line.charAt(caretColumn - 2)) ? 2 : 1;
+      lines[caretLine] = line.substring(0, caretColumn - delta) + line.substring(caretColumn);
+      caretColumn -= delta;
+      afterEdit();
+    } else if (caretLine > 0) {
+      pushUndo();
+      clearSelectionOnEdit();
+      String merged = lines[caretLine - 1] + lines[caretLine];
+      int prevLength = lines[caretLine - 1].length();
+      String[] next = new String[lines.length - 1];
+      System.arraycopy(lines, 0, next, 0, caretLine - 1);
+      next[caretLine - 1] = merged;
+      System.arraycopy(lines, caretLine + 1, next, caretLine, lines.length - caretLine - 1);
+      lines = next;
+      caretLine--;
+      caretColumn = prevLength;
+      afterEdit();
+    }
+  }
+
+  /** Delete：删光标后一个字符；位于行尾时与下一行合并。 */
+  void deleteForward() {
+    if (!editable) {
+      return;
+    }
+    String line = lines[caretLine];
+    if (caretColumn < line.length()) {
+      pushUndo();
+      clearSelectionOnEdit();
+      int delta = caretColumn + 1 < line.length()
+          && Character.isHighSurrogate(line.charAt(caretColumn))
+          && Character.isLowSurrogate(line.charAt(caretColumn + 1)) ? 2 : 1;
+      lines[caretLine] = line.substring(0, caretColumn) + line.substring(caretColumn + delta);
+      afterEdit();
+    } else if (caretLine < lines.length - 1) {
+      pushUndo();
+      clearSelectionOnEdit();
+      int currentLength = line.length();
+      String merged = line + lines[caretLine + 1];
+      String[] next = new String[lines.length - 1];
+      System.arraycopy(lines, 0, next, 0, caretLine);
+      next[caretLine] = merged;
+      System.arraycopy(lines, caretLine + 2, next, caretLine + 1,
+          lines.length - caretLine - 2);
+      lines = next;
+      caretColumn = currentLength;
+      afterEdit();
+    }
+  }
+
+  /** 粘贴系统剪贴板里的文本。 */
+  private void paste() {
+    String clip = Clipboard.getSystemClipboard().getString();
+    if (clip != null && !clip.isEmpty()) {
+      insertText(clip);
+    }
+  }
+
+  /** 左移一个字符（跨行到上一行行尾）。 */
+  private void moveLeft() {
+    if (caretColumn > 0) {
+      String line = lines[caretLine];
+      int delta = caretColumn >= 2
+          && Character.isLowSurrogate(line.charAt(caretColumn - 1))
+          && Character.isHighSurrogate(line.charAt(caretColumn - 2)) ? 2 : 1;
+      setCaret(caretLine, caretColumn - delta);
+    } else if (caretLine > 0) {
+      setCaret(caretLine - 1, lines[caretLine - 1].length());
+    }
+  }
+
+  /** 右移一个字符（跨行到下一行行首）。 */
+  private void moveRight() {
+    String line = lines[caretLine];
+    if (caretColumn < line.length()) {
+      int delta = caretColumn + 1 < line.length()
+          && Character.isHighSurrogate(line.charAt(caretColumn))
+          && Character.isLowSurrogate(line.charAt(caretColumn + 1)) ? 2 : 1;
+      setCaret(caretLine, caretColumn + delta);
+    } else if (caretLine < lines.length - 1) {
+      setCaret(caretLine + 1, 0);
+    }
+  }
+
+  /** 上下移动一行（列尽量保持，超出行尾则夹到行尾）。 */
+  private void moveLine(int delta) {
+    setCaret(caretLine + delta, caretColumn);
+  }
+
+  /** 上下翻页。 */
+  private void movePage(int direction) {
+    double viewport = scroll.getViewportBounds().getHeight();
+    int pageRows = Math.max(1, (int) Math.floor(viewport / ROW_HEIGHT) - 1);
+    setCaret(caretLine + direction * pageRows, caretColumn);
+  }
+
+  /**
+   * 直接移动光标（测试与点击/键盘共用）。
+   *
+   * @param line   逻辑行（0 起）
+   * @param column 字符列（0 起）
+   */
+  void setCaret(int line, int column) {
+    int targetLine = Math.max(0, Math.min(line, lines.length - 1));
+    int maxColumn = lines[targetLine].length();
+    int targetColumn = Math.max(0, Math.min(column, maxColumn));
+    // 不要把光标停在代理对中间，否则下一次输入会拆坏字符。
+    if (targetColumn > 0 && targetColumn < maxColumn
+        && Character.isLowSurrogate(lines[targetLine].charAt(targetColumn))
+        && Character.isHighSurrogate(lines[targetLine].charAt(targetColumn - 1))) {
+      targetColumn--;
+    }
+    caretLine = targetLine;
+    caretColumn = targetColumn;
+    updateCaretVisibility();
+    if (selection.hasSelection() || selection.isDragging()) {
+      selection.clear();
+    }
+    requestLayout();
+    scrollCaretIntoView();
+  }
+
+  /** 撤销。 */
+  void undo() {
+    if (undoStack.isEmpty()) {
+      return;
+    }
+    redoStack.addLast(snapshot());
+    restore(undoStack.removeLast());
+  }
+
+  /** 重做。 */
+  void redo() {
+    if (redoStack.isEmpty()) {
+      return;
+    }
+    undoStack.addLast(snapshot());
+    restore(redoStack.removeLast());
+  }
+
+  /** 当前状态快照。 */
+  private EditSnapshot snapshot() {
+    return new EditSnapshot(lines.clone(), trailingNewline, caretLine, caretColumn);
+  }
+
+  /** 编辑前记录撤销点。 */
+  private void pushUndo() {
+    undoStack.addLast(snapshot());
+    if (undoStack.size() > MAX_UNDO) {
+      undoStack.removeFirst();
+    }
+    redoStack.clear();
+  }
+
+  /** 恢复快照。 */
+  private void restore(EditSnapshot state) {
+    lines = state.lines().clone();
+    trailingNewline = state.trailingNewline();
+    caretLine = state.caretLine();
+    caretColumn = state.caretColumn();
+    boolean wasDirty = dirty;
+    dirty = !text().equals(savedContent);
+    refreshAfterMutation();
+    if (wasDirty != dirty) {
+      onDirtyChanged.run();
+    }
+  }
+
+  /** 普通编辑后置脏并刷新可见行。 */
+  private void afterEdit() {
+    boolean wasDirty = dirty;
+    dirty = true;
+    refreshAfterMutation();
+    if (!wasDirty) {
+      onDirtyChanged.run();
+    }
+  }
+
+  /** 编辑前清掉旧的拖选选区（文字节点原地变文本后选区区间失效）。 */
+  private void clearSelectionOnEdit() {
+    if (selection.hasSelection() || selection.isDragging()) {
+      selection.clear();
+    }
+  }
+
+  /** 正文变化后重绑已物化行、更新宽度测量与光标，不重建整份节点。 */
+  private void refreshAfterMutation() {
+    clearSelectionOnEdit();
+    caretLine = Math.max(0, Math.min(caretLine, lines.length - 1));
+    caretColumn = Math.max(0, Math.min(caretColumn, lines[caretLine].length()));
+    hasLongLines = false;
+    for (String line : lines) {
+      if (line.length() > WRAP_THRESHOLD) {
+        hasLongLines = true;
+        break;
+      }
+    }
+    segmentLine = null;
+    segmentStart = null;
+    segmentEnd = null;
+    wrapColumns = -1;
+    wrappedFont = null;
+    rowsStale = hasLongLines;
+    digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, lines.length)).length());
+    gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * NUMBER_CHAR_WIDTH;
+    widestCandidates = LineWidths.widestIndices(Arrays.asList(lines), WRAP_THRESHOLD);
+    widestText = -1;
+    measuredFont = null;
+    measuredTrailing = -1;
+    if (!rowsStale) {
+      Iterator<Map.Entry<Integer, Row>> iterator = rows.entrySet().iterator();
+      while (iterator.hasNext()) {
+        Map.Entry<Integer, Row> entry = iterator.next();
+        if (entry.getKey() < 0 || entry.getKey() >= lines.length) {
+          getChildren().remove(entry.getValue().box);
+          recycle(entry.getValue());
+          iterator.remove();
+        } else {
+          entry.getValue().bind(entry.getKey());
+        }
+      }
+    }
+    updateCaretVisibility();
+    requestLayout();
+    scroll.requestLayout();
+    scrollCaretIntoView();
+    onEdited.run();
+  }
+
+  /** 让光标保持在视口内（纵向优先，横向按已量内容宽度夹取）。 */
+  private void scrollCaretIntoView() {
+    if (getScene() == null) {
+      return;
+    }
+    Insets insets = getInsets();
+    int visualRow = visualRowOfCaret();
+    double viewportHeight = scroll.getViewportBounds().getHeight();
+    double totalHeight = insets.getTop() + insets.getBottom()
+        + Math.max(1, rowCount()) * ROW_HEIGHT;
+    double verticalRange = totalHeight - viewportHeight;
+    if (viewportHeight > 0 && verticalRange > 0) {
+      double offset = scroll.getVvalue() * verticalRange;
+      double top = insets.getTop() + visualRow * ROW_HEIGHT;
+      double bottom = top + ROW_HEIGHT;
+      double margin = ROW_HEIGHT;
+      if (top < offset) {
+        scroll.setVvalue(clamp01((top - margin) / verticalRange));
+      } else if (bottom > offset + viewportHeight) {
+        scroll.setVvalue(clamp01((bottom + margin - viewportHeight) / verticalRange));
+      }
+    }
+    double viewportWidth = scroll.getViewportBounds().getWidth();
+    if (viewportWidth <= 0 || widestText < 0) {
+      return;
+    }
+    double contentWidth = insets.getLeft() + insets.getRight() + gutter
+        + Math.max(0, widestText);
+    double horizontalRange = contentWidth - viewportWidth;
+    if (horizontalRange <= 0) {
+      return;
+    }
+    double offset = scroll.getHvalue() * horizontalRange;
+    double caretX = insets.getLeft() + gutter + measurePrefix(lines[caretLine], caretColumn);
+    double margin = 32;
+    if (caretX < offset + margin) {
+      scroll.setHvalue(clamp01((caretX - margin) / horizontalRange));
+    } else if (caretX > offset + viewportWidth - margin) {
+      scroll.setHvalue(clamp01((caretX + margin - viewportWidth) / horizontalRange));
+    }
+  }
+
+  private static double clamp01(double value) {
+    return Math.max(0, Math.min(1, value));
+  }
+
+  /** 测量一行前缀的像素宽（等宽 / CJK 回退都按真实字体测量）。 */
+  private double measurePrefix(String text, int column) {
+    int end = Math.max(0, Math.min(column, text.length()));
+    if (end == 0) {
+      return 0;
+    }
+    Font font = measureText.getFont();
+    if (font == null) {
+      font = Font.getDefault();
+    }
+    caretProbe.setFont(font);
+    caretProbe.setText(text.substring(0, end));
+    double width = caretProbe.getLayoutBounds().getWidth();
+    return Double.isFinite(width) ? width : 0;
+  }
+
+  /** 按像素 x 找最接近的字符列。 */
+  private int columnAtX(String text, double x) {
+    if (text.isEmpty() || x <= 0) {
+      return 0;
+    }
+    double total = measurePrefix(text, text.length());
+    if (x >= total) {
+      return text.length();
+    }
+    int low = 0;
+    int high = text.length();
+    while (low < high) {
+      int mid = (low + high) >>> 1;
+      if (measurePrefix(text, mid) < x) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    int best = low;
+    if (best > 0) {
+      double left = measurePrefix(text, best - 1);
+      double right = measurePrefix(text, best);
+      if (x - left <= right - x) {
+        best--;
+      }
+    }
+    if (best > 0 && best < text.length()
+        && Character.isLowSurrogate(text.charAt(best))
+        && Character.isHighSurrogate(text.charAt(best - 1))) {
+      best--;
+    }
+    return best;
+  }
   /** 等宽字体单字符像素宽；字体度量失败时退化为 7.5px。 */
   private static double charWidth(Font font) {
     Text probe = new Text("MMMMMMMMMM");
@@ -544,6 +1234,7 @@ final class CodeLinesView extends Pane {
     for (Row row : rows.values()) {
       all.add(row.box);
     }
+    all.add(caret);
     all.add(measureFlow);
     getChildren().setAll(all);
   }
