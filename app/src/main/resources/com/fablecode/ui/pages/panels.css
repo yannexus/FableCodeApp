@@ -433,7 +433,7 @@
 
 /* 状态圆点：与会话头状态点语义一致；运行中由 FPulse 做呼吸，文字保持常亮。 */
 .fx-session-row-dot {
-    -fx-background-radius: 3;
+    -fx-background-radius: 4;
     -fx-background-color: -fx-fableui-text-placeholder;
 }
 .fx-session-row-dot-run { -fx-background-color: -fx-fableui-color-success; }

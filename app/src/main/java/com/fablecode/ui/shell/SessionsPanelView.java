@@ -21,6 +21,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * 左栏会话列表（原型 {@code .sessions-view}）：标题 + Agent · 时间 · 状态。
@@ -297,6 +298,10 @@ public final class SessionsPanelView extends VBox {
   }
 
   /** 一行会话，持有子 Label 以便就地刷新。 */
+  /** 状态圆点直径：比会话头状态点略大，保证 125% / 150% 缩放下呼吸动效足够清晰。 */
+  private static final double STATE_DOT_SIZE = 8;
+
+  /** 会话列表中的一个可点击行：标题在上、Agent / 时间 / 状态在下。 */
   private final class SessionRow extends VBox {
 
     /** 标题。 */
@@ -343,10 +348,12 @@ public final class SessionsPanelView extends VBox {
       time.getStyleClass().add("fx-session-row-meta");
       state.getStyleClass().add("fx-session-row-state");
       stateDot.getStyleClass().add("fx-session-row-dot");
-      stateDot.setMinSize(6, 6);
-      stateDot.setPrefSize(6, 6);
-      stateDot.setMaxSize(6, 6);
-      statePulse = new FPulse(stateDot);
+      stateDot.setMinSize(STATE_DOT_SIZE, STATE_DOT_SIZE);
+      stateDot.setPrefSize(STATE_DOT_SIZE, STATE_DOT_SIZE);
+      stateDot.setMaxSize(STATE_DOT_SIZE, STATE_DOT_SIZE);
+      // 6px 小点 + 1↔0.70 的默认幅度在 125% 缩放下几乎看不出呼吸；放大到 8px，
+      // 用更快的周期和 1↔0.20 的大幅度明暗落差，运行中的行一眼能分辨。
+      statePulse = new FPulse(stateDot, Duration.millis(900), 0.20);
       // 归档行默认随归档分组折叠，等 applyArchivedExpansion 按实际展开态同步。
       listShown = !archived;
 

@@ -188,8 +188,8 @@ class WorkbenchSessionSyncTest {
             // 圆点在状态文字左侧 4px 并垂直对齐，不破坏 meta 行基线。
             javafx.geometry.Bounds dotBox = runDot.localToScene(runDot.getLayoutBounds());
             javafx.geometry.Bounds stateBox = run.localToScene(run.getLayoutBounds());
-            assertEquals(runDot.getWidth(), 6, 1e-6);
-            assertEquals(runDot.getHeight(), 6, 1e-6);
+            assertEquals(runDot.getWidth(), 8, 1e-6);
+            assertEquals(runDot.getHeight(), 8, 1e-6);
             assertEquals(stateBox.getMinX() - dotBox.getMaxX(), 4, 1.0, "dot and state gap should be 4px");
             assertEquals(dotBox.getCenterY(), stateBox.getCenterY(), 1.0, "dot should center on the state text");
         });
