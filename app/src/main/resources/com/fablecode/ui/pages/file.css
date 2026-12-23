@@ -68,10 +68,9 @@
     -fx-padding: 8 0 24 0;
 }
 
-/* 编辑插入光标：纯色竖条，位置由 CodeLinesView 在布局阶段按字符前缀宽度定位。 */
+/* 编辑插入光标：直角纯色竖条，像素对齐与闪烁由 CodeLinesView 负责（与原生输入框一致）。 */
 .fx-code-caret {
     -fx-background-color: -fx-fableui-text-primary;
-    -fx-background-radius: 1;
 }
 
 /*

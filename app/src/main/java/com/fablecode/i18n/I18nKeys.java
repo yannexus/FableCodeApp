@@ -1115,6 +1115,38 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC =
         "ui.settings.appearance.mono_size_desc";
 
+    /** Appearance 页：文件编辑器字体分组标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_SECTION_EDITOR =
+        "ui.settings.appearance.section_editor";
+
+    /** Appearance 页：文件编辑器字体。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_FONT =
+        "ui.settings.appearance.editor_font";
+
+    /** Appearance 页：文件编辑器字体说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_FONT_DESC =
+        "ui.settings.appearance.editor_font_desc";
+
+    /** Appearance 页：文件编辑器字体跟随代码字体选项。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_INHERIT =
+        "ui.settings.appearance.editor_inherit";
+
+    /** Appearance 页：文件编辑器字号。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_SIZE =
+        "ui.settings.appearance.editor_size";
+
+    /** Appearance 页：文件编辑器字号说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_SIZE_DESC =
+        "ui.settings.appearance.editor_size_desc";
+
+    /** Appearance 页：文件编辑器行高。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_LINE_HEIGHT =
+        "ui.settings.appearance.editor_line_height";
+
+    /** Appearance 页：文件编辑器行高说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_LINE_HEIGHT_DESC =
+        "ui.settings.appearance.editor_line_height_desc";
+
     /** Appearance 页：字体平滑。 */
     public static final String UI_SETTINGS_APPEARANCE_SMOOTHING =
         "ui.settings.appearance.smoothing";

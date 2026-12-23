@@ -416,9 +416,18 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param fonts     会话字体
      * @param layout    面板 / 抽屉布局
      * @param recentWorkspaces 最近工作区（最新在前，最多 5 个）
+     * @param editorFont 文件编辑器字体（独立于会话字体）
      */
     public record Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
-                     List<String> recentWorkspaces) {
+                     List<String> recentWorkspaces, EditorFont editorFont) {
+
+        /**
+         * 兼容旧调用：未提供文件编辑器字体时使用默认值（继承等宽字体族）。
+         */
+        public Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
+                  List<String> recentWorkspaces) {
+            this(theme, locale, window, fonts, layout, recentWorkspaces, EditorFont.defaults());
+        }
 
         /**
          * 规范化字段。
@@ -430,6 +439,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             fonts = fonts == null ? Fonts.defaults() : fonts;
             layout = layout == null ? Layout.defaults() : layout;
             recentWorkspaces = normalizeRecent(recentWorkspaces);
+            editorFont = editorFont == null ? EditorFont.defaults() : editorFont;
         }
 
         /**
@@ -439,7 +449,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          */
         public static Ui defaults() {
             return new Ui("dark", "en-US", Window.defaults(), Fonts.defaults(), Layout.defaults(),
-                    List.of());
+                    List.of(), EditorFont.defaults());
         }
 
         /**
@@ -449,7 +459,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWindow(Window value) {
-            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces);
+            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces, editorFont);
         }
 
         /**
@@ -459,7 +469,17 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withFonts(Fonts value) {
-            return new Ui(theme, locale, window, value, layout, recentWorkspaces);
+            return new Ui(theme, locale, window, value, layout, recentWorkspaces, editorFont);
+        }
+
+        /**
+         * 替换文件编辑器字体。
+         *
+         * @param value 新值
+         * @return 新界面偏好
+         */
+        public Ui withEditorFont(EditorFont value) {
+            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, value);
         }
 
         /**
@@ -469,7 +489,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withLayout(Layout value) {
-            return new Ui(theme, locale, window, fonts, value, recentWorkspaces);
+            return new Ui(theme, locale, window, fonts, value, recentWorkspaces, editorFont);
         }
 
         /**
@@ -479,7 +499,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withRecentWorkspaces(List<String> value) {
-            return new Ui(theme, locale, window, fonts, layout, value);
+            return new Ui(theme, locale, window, fonts, layout, value, editorFont);
         }
 
         /**
@@ -612,6 +632,98 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             }
             double rounded = Math.round(value * 2) / 2.0;
             return Math.max(min, Math.min(max, rounded));
+        }
+    }
+
+    /**
+     * 文件编辑器字体偏好。
+     *
+     * <p>与会话字体完全独立：空族名默认跟随会话等宽字体（若等宽字体也未设置，则使用原有
+     * 等宽字体栈）。字号按 0.5px 取整，行高为倍率并按 0.05 取整，坏值回默认。</p>
+     *
+     * @param family     字体族，空串表示跟随会话等宽字体
+     * @param size       字号，默认 12.5
+     * @param lineHeight 行高倍率，默认 1.55
+     */
+    public record EditorFont(String family, double size, double lineHeight) {
+
+        /** 默认字号。 */
+        public static final double DEFAULT_SIZE = 12.5;
+
+        /** 默认行高倍率（12.5px 下约 19.4px 行高）。 */
+        public static final double DEFAULT_LINE_HEIGHT = 1.55;
+
+        /** 字号下限。 */
+        public static final double MIN_SIZE = 8;
+
+        /** 字号上限。 */
+        public static final double MAX_SIZE = 24;
+
+        /** 行高倍率下限。 */
+        public static final double MIN_LINE_HEIGHT = 1.0;
+
+        /** 行高倍率上限。 */
+        public static final double MAX_LINE_HEIGHT = 2.4;
+
+        /**
+         * 规范化字段。
+         */
+        public EditorFont {
+            family = normalizeFamily(family);
+            size = normalizeSize(size);
+            lineHeight = normalizeLineHeight(lineHeight);
+        }
+
+        /**
+         * 默认文件编辑器字体。
+         *
+         * @return 默认值
+         */
+        public static EditorFont defaults() {
+            return new EditorFont("", DEFAULT_SIZE, DEFAULT_LINE_HEIGHT);
+        }
+
+        /**
+         * 实际生效的字体族：显式设置了编辑器字体就用自己的，否则继承会话等宽字体。
+         *
+         * @param fonts 会话字体；可为 null
+         * @return 字体族，空串表示沿用默认等宽字体栈
+         */
+        public String resolvedFamily(Fonts fonts) {
+            if (!family.isEmpty()) {
+                return family;
+            }
+            return fonts == null ? "" : fonts.monoFamily();
+        }
+
+        /**
+         * 去空并截断异常长度。
+         */
+        private static String normalizeFamily(String value) {
+            String family = value == null ? "" : value.trim();
+            return family.length() > 120 ? family.substring(0, 120) : family;
+        }
+
+        /**
+         * 非有限值回默认，其余按 0.5 取整后夹到范围。
+         */
+        private static double normalizeSize(double value) {
+            if (!Double.isFinite(value) || value <= 0) {
+                return DEFAULT_SIZE;
+            }
+            double rounded = Math.round(value * 2) / 2.0;
+            return Math.max(MIN_SIZE, Math.min(MAX_SIZE, rounded));
+        }
+
+        /**
+         * 非有限值回默认，其余按 0.05 取整后夹到范围。
+         */
+        private static double normalizeLineHeight(double value) {
+            if (!Double.isFinite(value) || value <= 0) {
+                return DEFAULT_LINE_HEIGHT;
+            }
+            double rounded = Math.round(value * 20) / 20.0;
+            return Math.max(MIN_LINE_HEIGHT, Math.min(MAX_LINE_HEIGHT, rounded));
         }
     }
 

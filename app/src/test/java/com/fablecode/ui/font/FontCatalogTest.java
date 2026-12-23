@@ -241,4 +241,24 @@ class FontCatalogTest {
       }
     }
   }
+  /** 文件编辑器字体独立生成 CSS：字号独立；族为空时才继承会话等宽字体。 */
+  @Test
+  void editorFontStylesAreIndependent() {
+    AppSettings.Fonts session = new AppSettings.Fonts("Inter", 13, "Consolas", 10);
+    String inherit = EditorFontStyles.css(AppSettings.EditorFont.defaults(), session);
+    assertTrue(inherit.contains(".fx-file-pane .fx-code-plain"));
+    assertTrue(inherit.contains("-fx-font-size: 12.5px;"));
+    assertTrue(inherit.contains("-fx-font-family: \"Consolas\";"));
+
+    String own = EditorFontStyles.css(
+        new AppSettings.EditorFont("JetBrains Mono", 16, 1.8), session);
+    assertTrue(own.contains("-fx-font-family: \"JetBrains Mono\";"));
+    assertTrue(own.contains("-fx-font-size: 16px;"));
+    assertFalse(SessionFontStyles.css(".fx-conversation", session).contains(".fx-file-pane"),
+        "会话字体不再覆盖文件页签");
+
+    String defaults = EditorFontStyles.css(
+        AppSettings.EditorFont.defaults(), AppSettings.Fonts.defaults());
+    assertFalse(defaults.contains("-fx-font-family"), "默认不写字体族");
+  }
 }

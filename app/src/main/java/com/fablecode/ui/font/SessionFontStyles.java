@@ -66,6 +66,7 @@ public final class SessionFontStyles {
       "SCOPE .fx-approval-command",
       "SCOPE .fx-session-details-value");
 
+
   /** 预览子树里走正文族 / 字号的样式类。 */
   private static final List<String> BODY_FAMILY_CLASSES = List.of(
       "f-message-text", "f-message-strong", "f-message-heading-text",

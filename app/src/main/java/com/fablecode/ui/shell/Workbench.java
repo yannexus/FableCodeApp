@@ -20,6 +20,7 @@ import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.KeyBindings;
 import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fablecode.settings.SettingsRuntime;
+import com.fablecode.ui.font.EditorFontStyles;
 import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
@@ -2505,6 +2506,7 @@ public final class Workbench extends StackPane {
     FilePane pane = new FilePane();
     pane.setKeyMatcher(KeyBindings.load()::matches);
     pane.setRoot(projectRoot);
+    pane.setEditorLineHeight(SettingsRuntime.current().ui().editorFont().lineHeight());
     if (imageMode) {
       pane.setImage(file, image, errorMessage);
       pane.setEditable(false);
@@ -2860,6 +2862,7 @@ public final class Workbench extends StackPane {
         pane.setGitIdentitySaver(this::saveGitIdentity);
         pane.setCommandRunnerSaver(this::saveCommandRunner);
         pane.setFontSaver(this::saveFontSettings);
+        pane.setEditorFontSaver(this::saveEditorFontSettings);
         pane.setConsoleSaver(this::saveConsoleSettings);
       }
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
@@ -2867,6 +2870,7 @@ public final class Workbench extends StackPane {
       pane.setGit(SettingsRuntime.current().git());
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       pane.setFonts(SettingsRuntime.current().ui().fonts());
+      pane.setEditorFont(SettingsRuntime.current().ui().editorFont());
       pane.setConsole(SettingsRuntime.current().console());
       settingsPane = pane;
       panes.put(id, pane);
@@ -5439,10 +5443,34 @@ public final class Workbench extends StackPane {
    */
   private boolean saveFontSettings(AppSettings.Fonts fonts) {
     AppSettings current = SettingsRuntime.current();
-    if (!SettingsRuntime.remember(current.withUi(current.ui().withFonts(fonts)))) {
+    AppSettings next = current.withUi(current.ui().withFonts(fonts));
+    if (!SettingsRuntime.remember(next)) {
       return false;
     }
     SessionFontStyles.apply(getScene(), fonts);
+    // 编辑器字体族为空时继承等宽字体族，因此会话等宽变化也要同步重算编辑器样式。
+    EditorFontStyles.apply(getScene(), next.ui().editorFont(), fonts);
+    return true;
+  }
+
+  /**
+   * 保存文件编辑器字体：独立落盘并刷新样式表，只影响已打开的文件页签，不影响会话。
+   *
+   * @param editor 文件编辑器字体偏好
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveEditorFontSettings(AppSettings.EditorFont editor) {
+    AppSettings current = SettingsRuntime.current();
+    AppSettings next = current.withUi(current.ui().withEditorFont(editor));
+    if (!SettingsRuntime.remember(next)) {
+      return false;
+    }
+    EditorFontStyles.apply(getScene(), editor, next.ui().fonts());
+    for (String id : panes.keySet()) {
+      if (id.startsWith("file:") && panes.get(id) instanceof FilePane filePane) {
+        filePane.setEditorLineHeight(editor.lineHeight());
+      }
+    }
     return true;
   }
 

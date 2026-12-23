@@ -1,6 +1,8 @@
 package com.fablecode.ui.shell;
 
 import com.fableui.ui.components.FTextSelection;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -586,6 +588,104 @@ class FilePaneTest {
         });
         Platform.runLater(task);
         task.get(30, TimeUnit.SECONDS);
+    }
+    /** 即使焦点被 ScrollPane 容器拿走，挂在滚动容器上的键盘过滤也能正常输入。 */
+    @Test
+    void typedTextWorksWhenScrollPaneOwnsFocus() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("abc");
+            pane.setEditable(true);
+            javafx.scene.input.KeyEvent typed = new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_TYPED, "Z", "", javafx.scene.input.KeyCode.UNDEFINED,
+                false, false, false, false);
+            javafx.event.Event.fireEvent(pane.codeScroll(), typed);
+            assertEquals("Zabc", pane.editedText());
+            assertTrue(pane.isDirty());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+    /** 文件编辑器字体独立于会话字体：族、字号、行高只随编辑器设置变化。 */
+    @Test
+    void codeFontFollowsIndependentEditorSettings() throws Exception {
+        Path home = Files.createTempDirectory("fablecode-file-font-home");
+        String oldHome = System.getProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY);
+        System.setProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY, home.toString());
+        try {
+            FutureTask<Void> task = new FutureTask<>(() -> {
+                FilePane pane = mount("hello world\nsecond line");
+                Scene scene = pane.getScene();
+                var sessionFonts = new com.fablecode.settings.AppSettings.Fonts(
+                    "Inter", 13, "Consolas", 10.0);
+                com.fablecode.ui.font.SessionFontStyles.apply(scene, sessionFonts);
+                com.fablecode.ui.font.EditorFontStyles.apply(scene,
+                    com.fablecode.settings.AppSettings.EditorFont.defaults(), sessionFonts);
+                for (int i = 0; i < 3; i++) {
+                    scene.getRoot().applyCss();
+                    scene.getRoot().layout();
+                }
+                Text codeText = null;
+                for (javafx.scene.Node node : pane.lookupAll(".fx-code-plain")) {
+                    if (node instanceof Text text && !text.getText().isBlank()) {
+                        codeText = text;
+                        break;
+                    }
+                }
+                assertTrue(codeText != null, "应有可见代码文本节点");
+                // 默认编辑器字体：12.5px、继承会话等宽族 Consolas，不受会话字号 10px 牵连。
+                assertEquals(12.5, codeText.getFont().getSize(), 0.1);
+                assertEquals("Consolas", codeText.getFont().getFamily());
+                Text number = (Text) pane.lookup(".fx-code-line-number");
+                assertEquals(12.5, number.getFont().getSize(), 0.1);
+                assertEquals(19.4,
+                    pane.lookup(".fx-code-line").getLayoutBounds().getHeight(), 0.2);
+
+                var editorFont = new com.fablecode.settings.AppSettings.EditorFont(
+                    "JetBrains Mono", 16.0, 1.8);
+                com.fablecode.ui.font.EditorFontStyles.apply(scene, editorFont, sessionFonts);
+                pane.setEditorLineHeight(editorFont.lineHeight());
+                for (int i = 0; i < 3; i++) {
+                    scene.getRoot().applyCss();
+                    scene.getRoot().layout();
+                }
+                assertEquals(16.0, codeText.getFont().getSize(), 0.1);
+                assertEquals("JetBrains Mono", codeText.getFont().getFamily());
+                assertEquals(16.0, number.getFont().getSize(), 0.1);
+                assertEquals(28.8,
+                    pane.lookup(".fx-code-line").getLayoutBounds().getHeight(), 0.2);
+
+                // 仅调整行高也要立即重排，字号与字体族不变。
+                pane.setEditorLineHeight(1.4);
+                scene.getRoot().layout();
+                assertEquals(16.0, codeText.getFont().getSize(), 0.1);
+                assertEquals(22.4,
+                    pane.lookup(".fx-code-line").getLayoutBounds().getHeight(), 0.2);
+
+                com.fablecode.ui.font.EditorFontStyles.clear(scene);
+                com.fablecode.ui.font.SessionFontStyles.clear(scene);
+                return null;
+            });
+            Platform.runLater(task);
+            task.get(30, TimeUnit.SECONDS);
+        } finally {
+            if (oldHome == null) {
+                System.clearProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY);
+            } else {
+                System.setProperty(com.fablecode.runtime.AppPaths.HOME_PROPERTY, oldHome);
+            }
+            try (var walk = Files.walk(home)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (java.io.IOException ignored) {
+                        // 临时目录清理失败不影响断言。
+                    }
+                });
+            } catch (java.io.IOException ignored) {
+                // 同上。
+            }
+        }
     }
     /**
      * 把预览放进 900x600 的场景并完成布局。

@@ -143,6 +143,12 @@ public final class SettingsPane extends HBox {
   /** 会话字体保存回调（延迟创建时补用）。 */
   private Predicate<AppSettings.Fonts> fontSaver;
 
+  /** 文件编辑器字体偏好（延迟创建时补用）。 */
+  private AppSettings.EditorFont editorFontValue;
+
+  /** 文件编辑器字体保存回调（延迟创建时补用）。 */
+  private Predicate<AppSettings.EditorFont> editorFontSaver;
+
   /** 当前分区。 */
   private String pane = PANE_AGENTS;
 
@@ -385,6 +391,30 @@ public final class SettingsPane extends HBox {
   }
 
   /**
+   * 注入文件编辑器字体偏好。
+   *
+   * @param value 偏好
+   */
+  public void setEditorFont(AppSettings.EditorFont value) {
+    editorFontValue = value;
+    if (appearancePage != null) {
+      appearancePage.setEditorValue(value);
+    }
+  }
+
+  /**
+   * 设置文件编辑器字体保存回调。
+   *
+   * @param handler 回调；返回 false 表示落盘失败
+   */
+  public void setEditorFontSaver(Predicate<AppSettings.EditorFont> handler) {
+    editorFontSaver = handler;
+    if (appearancePage != null) {
+      appearancePage.setEditorSaver(handler);
+    }
+  }
+
+  /**
    * 分区变化回调（状态栏跟随当前设置的显示名）。
    *
    * @param handler 回调；{@code null} 视为空操作
@@ -567,8 +597,14 @@ public final class SettingsPane extends HBox {
       if (fontSaver != null) {
         appearancePage.setSaver(fontSaver);
       }
+      if (editorFontSaver != null) {
+        appearancePage.setEditorSaver(editorFontSaver);
+      }
       if (fontsValue != null) {
         appearancePage.setValue(fontsValue);
+      }
+      if (editorFontValue != null) {
+        appearancePage.setEditorValue(editorFontValue);
       }
     }
     return appearancePage;

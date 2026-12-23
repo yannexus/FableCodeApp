@@ -385,6 +385,15 @@ public final class FilePane extends VBox {
     return editable && !imageMode && code.isEditable();
   }
 
+  /**
+   * 应用文件编辑器行高倍率（独立于会话字体）。
+   *
+   * @param value 行高倍率
+   */
+  public void setEditorLineHeight(double value) {
+    code.setLineHeight(value);
+  }
+
   /** 当前页签是否有未保存改动。 */
   public boolean isDirty() {
     return !imageMode && code.isDirty();

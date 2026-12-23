@@ -6,6 +6,7 @@ import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.brand.AppIcon;
+import com.fablecode.ui.font.EditorFontStyles;
 import com.fablecode.ui.font.FontCatalog;
 import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.FxWindow;
@@ -168,6 +169,7 @@ public final class FxApp extends Application {
     List<String> trayMenuStylesheets = List.copyOf(window.scene().getStylesheets());
     // 会话字体覆盖必须最后加载，才能压过组件 / 页面样式里的显式字号。
     SessionFontStyles.apply(window.scene(), settings.ui().fonts());
+    EditorFontStyles.apply(window.scene(), settings.ui().editorFont(), settings.ui().fonts());
 
     // 界面验收入口：-Dfablecode.shot=<png> 走**离屏渲染**，不显示窗口、直接出图后退出。
     //
