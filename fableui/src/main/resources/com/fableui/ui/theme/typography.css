@@ -126,7 +126,9 @@
 .fx-diff-number,
 .fx-diff-mark,
 .fx-graph-detail-count,
-.fx-branch-compare {
+.fx-branch-compare,
+.fx-tool-diff-add,
+.fx-tool-diff-del {
     -fx-font-family: "Consolas", "JetBrains Mono", "Courier New", monospace;
 }
 

@@ -1,9 +1,13 @@
 package com.fablecode.ui.shell;
 
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -12,12 +16,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.scene.layout.StackPane;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -103,6 +112,122 @@ class WorkbenchFileReloadTest {
         fx(workbench::refreshWorkspaceForTest);
         waitFor("file pane should reload after branch switch", () ->
             contentOfFx(workbench, "note.txt").equals("topic branch\n"));
+    }
+
+    /** 文件树里的图片直接显示图片预览，而不是 Binary file；外部修改后也能刷新。 */
+    @Test
+    void openImageFileShowsImageInsteadOfBinary() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-image-ws");
+        appHome = Files.createTempDirectory("fablecode-image-home");
+        writePng(workspace.resolve("pic.png"), 20, 10, Color.RED);
+        Workbench workbench = openWorkspace(workspace, "");
+
+        openImageAndWait(workbench, "pic.png", 20);
+
+        FilePane pane = callFx(() -> workbench.openFilePaneForTest("pic.png"));
+        assertTrue(callFx(() -> pane.isImageMode()), "图片页签应进入图片模式");
+        assertEquals("", callFx(pane::imageNoticeText), "正常图片不应显示提示");
+        String text = callFx(() -> pane.preview().content());
+        assertFalse(text.contains("Binary file"), "图片预览不应显示 Binary file 文案");
+    }
+
+    /** 扩展名是 .jpg 但内容实际为 WebP 的图片、以及 .webp 图片都能正常显示预览。 */
+    @Test
+    void openWebpAndMisnamedJpgShowImage() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-webp-ws");
+        appHome = Files.createTempDirectory("fablecode-webp-home");
+        byte[] webp = Base64.getDecoder()
+            .decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=");
+        Files.write(workspace.resolve("photo.webp"), webp);
+        Files.write(workspace.resolve("fake.jpg"), webp);
+        Workbench workbench = openWorkspace(workspace, "");
+
+        openImageAndWait(workbench, "photo.webp", 1);
+        openImageAndWait(workbench, "fake.jpg", 1);
+
+        for (String path : List.of("photo.webp", "fake.jpg")) {
+            FilePane pane = callFx(() -> workbench.openFilePaneForTest(path));
+            assertTrue(callFx(pane::isImageMode), path + " 应进入图片模式");
+            assertEquals("", callFx(pane::imageNoticeText), path + " 不应显示错误提示");
+        }
+    }
+
+    /** 图片损坏 / 无法解码时给出友好提示，而不是 Binary file，也不崩溃。 */
+    @Test
+    void openCorruptImageShowsFriendlyNotice() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-broken-image-ws");
+        appHome = Files.createTempDirectory("fablecode-broken-image-home");
+        Files.writeString(workspace.resolve("broken.png"), "not an image");
+        Workbench workbench = openWorkspace(workspace, "");
+
+        waitFor("broken image tab should open", () -> {
+            FilePane pane = workbench.openFilePaneForTest("broken.png");
+            if (pane != null) {
+                return true;
+            }
+            workbench.openFileTab("broken.png");
+            return false;
+        });
+        waitFor("broken image should show notice", () ->
+            workbench.openFilePaneForTest("broken.png").imageNoticeText().length() > 0);
+
+        FilePane pane = callFx(() -> workbench.openFilePaneForTest("broken.png"));
+        assertTrue(callFx(() -> pane.isImageMode()));
+        assertNull(callFx(pane::currentImage), "损坏图片不应留下图片节点");
+        assertTrue(callFx(pane::imageNoticeText).length() > 0);
+        assertFalse(callFx(() -> pane.preview().content()).contains("Binary file"));
+    }
+
+    /** 外部替换图片文件后，工作区刷新应重新解码并更新图片。 */
+    @Test
+    void openImageTabReloadsAfterExternalEdit() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-image-reload-ws");
+        appHome = Files.createTempDirectory("fablecode-image-reload-home");
+        writePng(workspace.resolve("pic.png"), 20, 10, Color.RED);
+        Workbench workbench = openWorkspace(workspace, "");
+        openImageAndWait(workbench, "pic.png", 20);
+
+        writePng(workspace.resolve("pic.png"), 30, 15, Color.GREEN);
+        fx(workbench::refreshWorkspaceForTest);
+        waitFor("image pane should reload external edit", () -> {
+            FilePane pane = workbench.openFilePaneForTest("pic.png");
+            Image image = pane == null ? null : pane.currentImage();
+            return image != null && (int) image.getWidth() == 30 && (int) image.getHeight() == 15;
+        });
+    }
+
+    /** 写入一张纯色 PNG。 */
+    private static void writePng(Path file, int width, int height, Color color)
+        throws IOException {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(color);
+            graphics.fillRect(0, 0, width, height);
+        } finally {
+            graphics.dispose();
+        }
+        ImageIO.write(image, "png", file.toFile());
+    }
+
+    /** 打开图片并等待解码完成。 */
+    private void openImageAndWait(Workbench workbench, String path, int width)
+        throws Exception {
+        waitFor("image tab should open: " + path, () -> {
+            FilePane pane = workbench.openFilePaneForTest(path);
+            if (pane != null) {
+                return true;
+            }
+            workbench.openFileTab(path);
+            return false;
+        });
+        waitFor("image should decode: " + path, () -> {
+            FilePane pane = workbench.openFilePaneForTest(path);
+            Image image = pane == null ? null : pane.currentImage();
+            return pane != null && pane.isImageMode() && image != null
+                && (int) image.getWidth() == width;
+        });
+        assertNotNull(callFx(() -> workbench.openFilePaneForTest(path).currentImage()));
     }
 
     /** 打开工作区并完成场景挂载。 */

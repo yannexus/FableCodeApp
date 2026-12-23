@@ -3,21 +3,22 @@ package com.fablecode.ui.notify;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.brand.AppIcon;
-import com.fableui.ui.components.FNotice;
-import com.fableui.ui.components.FNoticeCenter;
 import java.awt.AWTException;
-import java.awt.MenuItem;
-import java.awt.PopupMenu;
+import java.awt.MouseInfo;
+import java.awt.Point;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javafx.application.Platform;
+import javafx.geometry.Point2D;
+import javafx.scene.robot.Robot;
 
 /**
- * 桌面提醒：把应用内通知同步成系统托盘气泡，并承载常驻托盘图标。
+ * 桌面提醒：把应用内通知同步成系统托盘气泡，并承载常驻托盘图标与右键菜单。
  *
  * <p>
  * 使用 JDK 自带的 AWT {@link SystemTray} + {@link TrayIcon#displayMessage}，不引入新依赖。
@@ -26,7 +27,9 @@ import javafx.application.Platform;
  *
  * <p>
  * AWT 的初始化与气泡调用都放到单线程守护任务里，避免首次创建托盘图标时卡住 JavaFX 线程。
- * 托盘图标的点击 / 右键菜单回调都来自 AWT 线程，统一经 {@link Platform#runLater} 交回 FX 线程。
+ * 托盘图标的点击 / 右键都来自 AWT 线程，统一经 {@link Platform#runLater} 交回 FX 线程。
+ * 右键菜单不再用 AWT {@code PopupMenu}（原生菜单无法换肤），改用应用弹层风格的
+ * {@link TrayMenu}（透明 JavaFX 窗口）。
  * </p>
  */
 public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
@@ -54,6 +57,15 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
     /** 右键菜单「退出」的回调（在 FX 线程执行）。 */
     private volatile Runnable onExit = () -> {
     };
+
+    /** 主窗口场景的样式表：右键菜单透明窗口复用同一套主题与组件样式。 */
+    private volatile List<String> menuStylesheets = List.of();
+
+    /** 自定义右键菜单（只在 FX 线程创建和使用）；尚未弹出过时为 {@code null}。 */
+    private TrayMenu trayMenu;
+
+    /** JavaFX 全局指针查询器（只在 FX 线程创建和使用）。 */
+    private Robot pointerRobot;
 
     @Override
     public void notify(FNotice.Level level, String title, String message) {
@@ -95,6 +107,15 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
     public void setOnExit(Runnable handler) {
         onExit = handler == null ? () -> {
         } : handler;
+    }
+
+    /**
+     * 设置主窗口场景的样式表，供托盘右键菜单透明窗口复用。
+     *
+     * @param value 样式表 URL 列表；null 或空表示使用内置暗色主题 + 应用样式
+     */
+    public void setMenuStylesheets(List<String> value) {
+        menuStylesheets = value == null ? List.of() : List.copyOf(value);
     }
 
     /**
@@ -153,8 +174,18 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
                         activate();
                     }
                 }
+
+                @Override
+                public void mousePressed(MouseEvent event) {
+                    showMenuIfPopupTrigger(event);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent event) {
+                    showMenuIfPopupTrigger(event);
+                }
             });
-            icon.setPopupMenu(createMenu());
+            // 不调用 setPopupMenu：右键由自定义 JavaFX 透明菜单接管，才能使用应用弹层风格。
             systemTray.add(icon);
             tray = systemTray;
             trayIcon = icon;
@@ -167,20 +198,70 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
         }
     }
 
-    /** 右键菜单：Show / Exit。 */
-    private PopupMenu createMenu() {
-        PopupMenu menu = new PopupMenu();
-        MenuItem show = new MenuItem(I18n.get(I18nKeys.UI_TRAY_SHOW));
-        show.addActionListener(event -> activate());
-        MenuItem exit = new MenuItem(I18n.get(I18nKeys.UI_TRAY_EXIT));
-        exit.addActionListener(event -> {
-            Runnable handler = onExit;
-            runOnFx(handler);
-        });
-        menu.add(show);
-        menu.addSeparator();
-        menu.add(exit);
-        return menu;
+    /** AWT 右键事件（不同平台触发时机不同）：交回 FX 线程打开 / 收起自定义菜单。 */
+    private void showMenuIfPopupTrigger(MouseEvent event) {
+        if (!event.isPopupTrigger()) {
+            return;
+        }
+        int fallbackX = event.getXOnScreen();
+        int fallbackY = event.getYOnScreen();
+        runOnFx(() -> toggleMenuAtPointer(fallbackX, fallbackY));
+    }
+
+    /** FX 线程：在真实鼠标位置打开右键菜单；已展开时收起。 */
+    private void toggleMenuAtPointer(double fallbackX, double fallbackY) {
+        if (disposed) {
+            return;
+        }
+        if (trayMenu == null) {
+            trayMenu = new TrayMenu(menuStylesheets, this::activate, () -> {
+                Runnable handler = onExit;
+                runOnFx(handler);
+            });
+        }
+        if (trayMenu.isShowing()) {
+            trayMenu.hide();
+            return;
+        }
+        Point2D pointer = currentPointer(fallbackX, fallbackY);
+        trayMenu.showAt(pointer.getX(), pointer.getY());
+    }
+
+    /**
+     * 取当前鼠标在 JavaFX 屏幕坐标系里的位置。
+     *
+     * <p>不能直接用 AWT 托盘事件的 {@link MouseEvent#getXOnScreen()}：Windows 原生
+     * {@code awt_TrayIcon.cpp} 通过 {@code GetCursorPos} 取的是物理像素，再原样塞进 MouseEvent；
+     * 在 125% / 150% 缩放下会大于 JavaFX 的逻辑屏幕坐标，菜单被夹取到右下角。JavaFX
+     * {@link Robot#getMousePosition()} 与 {@link javafx.stage.Screen} / {@code Stage.setX}
+     * 使用同一套逻辑坐标；失败时退回 AWT {@link MouseInfo}（同样按用户空间缩放），最后才用事件值。</p>
+     *
+     * @param fallbackX AWT 事件坐标兜底 X
+     * @param fallbackY AWT 事件坐标兜底 Y
+     * @return JavaFX 逻辑屏幕坐标
+     */
+    private Point2D currentPointer(double fallbackX, double fallbackY) {
+        try {
+            if (pointerRobot == null) {
+                pointerRobot = new Robot();
+            }
+            Point2D position = pointerRobot.getMousePosition();
+            if (position != null && Double.isFinite(position.getX()) && Double.isFinite(position.getY())) {
+                return position;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Robot 不可用时走下面的兜底。
+        }
+        try {
+            Point awt = MouseInfo.getPointerInfo() == null ? null
+                    : MouseInfo.getPointerInfo().getLocation();
+            if (awt != null) {
+                return new Point2D(awt.x, awt.y);
+            }
+        } catch (RuntimeException ignored) {
+            // 继续退回事件自带坐标。
+        }
+        return new Point2D(fallbackX, fallbackY);
     }
 
     /** AWT 线程点击托盘 / 气泡：交回 FX 线程回窗。 */
@@ -209,6 +290,14 @@ public final class DesktopNotifier implements FNoticeCenter.DesktopSink {
         }
         tray = null;
         trayIcon = null;
+        runOnFx(this::hideMenu);
+    }
+
+    /** FX 线程：收起并丢弃右键菜单（托盘被移除时清理窗口）。 */
+    private void hideMenu() {
+        if (trayMenu != null) {
+            trayMenu.hide();
+        }
     }
 
     /**

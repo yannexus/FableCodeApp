@@ -431,6 +431,16 @@
 .fx-session-row-state-wait { -fx-text-fill: -fx-fableui-text-warning; }
 .fx-session-row-state-error { -fx-text-fill: -fx-fableui-text-danger; }
 
+/* 状态圆点：与会话头状态点语义一致；运行中由 FPulse 做呼吸，文字保持常亮。 */
+.fx-session-row-dot {
+    -fx-background-radius: 4;
+    -fx-background-color: -fx-fableui-text-placeholder;
+}
+.fx-session-row-dot-run { -fx-background-color: -fx-fableui-color-success; }
+.fx-session-row-dot-idle { -fx-background-color: -fx-fableui-text-placeholder; }
+.fx-session-row-dot-wait { -fx-background-color: -fx-fableui-color-warning; }
+.fx-session-row-dot-error { -fx-background-color: -fx-fableui-text-danger; }
+
 /* 归档分组：收在列表底部，默认折叠；分组头一整行可点。 */
 .fx-session-archived {
     -fx-padding: 2 0 6 0;

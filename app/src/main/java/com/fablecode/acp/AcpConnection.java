@@ -322,7 +322,7 @@ public final class AcpConnection implements AutoCloseable {
         AppLog.warn(LogChannel.ACP,
                 "protocol_error_response code={0} message={1} pending={2}",
                 code, message, requestManager.pendingCount());
-        requestManager.failAll(new AcpRequestException(code, message));
+        requestManager.failAll(new AcpRequestException(code, message, error.get("data")));
     }
 
     /**

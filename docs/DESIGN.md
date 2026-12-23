@@ -273,6 +273,19 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 - 记忆按「Agent 配置 id + 模型 id」保存用户上次确认的档位，写入 `data/settings.json`（最多 64 条，同键只保留最新）。**该记忆只作为新建会话的默认值与老数据兜底**；恢复历史会话优先用会话自己的选择记录（§6.4 同一条规则，见 `SessionRecord.selection`）。新建会话、切换模型与恢复历史会话后都会自动补写；恢复时只在 Agent 仍声明该档位、且返回的当前值与目标值不同才发一次 RPC。部分 Agent（如 CodeBuddy）在 `session/load` 会把档位重置为默认值，只信任 Agent 返回值会导致恢复后思考强度丢失。
 - 补写失败只记 WARN，不得阻断会话创建或模型切换；模型切换后 Agent 可能替换或移除思考强度声明，UI 完全以新返回值为准。切换 Agent 清空旧档位与记忆键。外观见 UI_DESIGN.md §7.3.1。
 
+### 6.6 ACP 认证（2026-12-22）
+
+- **依据**：ACP v1 标准认证流程。`initialize` 结果可带 `authMethods: [{ id, name, description, type?, args?, env? }]`；客户端在 `clientCapabilities` 中声明 `auth.terminal = true`，表示支持在交互式终端执行 `type = "terminal"` 的登录方式（`args` / `env` 追加到 Agent 启动命令与环境）。
+- **失败信号**：需要登录时，Agent 对 `session/new`、`session/load`、`session/prompt` 返回错误码 `-32000`（auth_required），可带 `data.authMethods`。客户端优先采用错误 `data` 中的认证方式，没有则回退 `initialize` 声明的列表；两者都没有时不按登录处理（个别 Agent 复用 `-32000` 报 `model not found` 等普通错误，仍走原失败块）。`initialize` 本身没有“是否已登录”字段，但打开会话页的准备阶段（`prepareAgent`）就会调用 `session/new`，因此未登录在模型列表加载阶段即可检测到，无需用户先发消息。
+- **客户端行为**：
+  - `session/new` / `session/load` / `session/prompt` 遇到 `-32000` 时**不丢弃已启动的 Agent 连接**，保留后续可直接 `authenticate`；会话不标为新建失败，而是记录被中断的操作（待重发的提示词、待恢复的会话 id，或待重跑的准备流程），发出 `AuthRequired` 事件。
+  - 准备阶段命中认证门：模型列表回落为空并立即发出 `AuthRequired`（对话流直接出现 `Sign in` 入口）；登录成功后发出 `Authenticated(PREPARE)`，自动重新 `session/new` 并推送模型列表，无需用户重新打开页面或重发消息。
+  - `type = "terminal"` 的认证方式：客户端不得调用 `authenticate`，而是在内置 PTY 终端对话框中启动“Agent 原启动命令 + Agent 原 args + 方式 args”，并注入 Agent 原 env 与方式 env；退出码 0 视为登录成功，随后丢弃旧连接（保留会话 id 以走 `session/load`）并重新 `initialize`，再自动重试被中断的操作；非 0 退出保持错误块与登录入口。
+  - 其它认证方式：调用 `authenticate({ methodId })`，超时 5 分钟；成功后在同一连接上自动重试被中断的操作（提示词回合直接续流，不重复追加用户消息；恢复会话重新走 `session/load`；准备阶段重新准备并刷新模型列表）。认证失败会保留认证入口并显示失败提示。
+  - 自动重试前先向 UI 发 `Authenticated(resumeKind)`：`PROMPT` 时控制器把界面接回运行中并重新打开流式接收，`RESTORE` 时重新进入恢复态，`PREPARE` 时界面回到空闲等待模型列表，`NONE` 时回到空闲；同时移除本次的登录错误块。
+- **错误块与入口**（外观见 UI_DESIGN.md §10.1）：认证失败沿用对话流错误块，标题 `acp.error.auth_required`，有认证方式时动作行追加 `Sign in` 按钮（排在 `Open logs` 前），点击弹出认证方式对话框；认证方式名称 / 说明为 Agent 原文，不翻译。登录方式弹窗与登录终端弹窗为模态 `FxDialog`，不改变主窗口输入器布局。
+- **持久化**：登录错误块可落盘，但 `AUTH` 动作不写入会话快照（重启后旧登录入口不再可点，重新发送即可再次触发认证）。
+
 ## 7. OpenCode 首个适配器
 
 首期优先验证 OpenCode 的 ACP 启动方式。启动定义来自应用根目录（`~/.fablecode`，可被 `-Dfablecode.home` 覆盖）下的 `acp/acp.json`；程序不内置任何 Agent 配置，该文件缺失或非法时 `agents` 为空、只记 WARN（设置页显示空态），Agent 由用户在设置页手动添加。示例条目如下：
@@ -352,6 +365,8 @@ ACP 使用 JSON-RPC 2.0 消息。客户端启动 Agent 子进程，通过其标�
 8g. Rebase / 分支比较 / 提交操作 / 忽略规则（2026-12-17 起提供，GIT_PLAN M5）：`MergeState.Operation` 增加 `REBASE`，`readMergeState` 通过 `rev-parse --git-path rebase-merge|rebase-apply` 检测；`rebase` 仅允许本地分支名或提交 hash（先校验并解析为完整 hash），要求工作区 clean、无进行中操作且 HEAD 非 detached，执行 `git -c core.editor=true rebase <target>`，冲突返回 `UI_GIT_REBASE_CONFLICT`；Continue / Skip / Abort 复用通用操作流程（`rebase --continue|--skip|--abort`）。分支比较 `compareBranches(base,target)` 返回 ahead / behind、两侧独有提交与两分支差异文件列表。提交行右键支持「从此提交创建分支（不切换）」「复制短 hash」「检出此提交（detached HEAD）」；detached 时 `currentBranch` 返回空串，面板显示「Detached HEAD」，检出前提示后续提交不属于任何分支。未跟踪文件右键「Add to .gitignore」只在仓库根 `.gitignore` 追加去重的根锚定模式，保留原有内容；更多菜单「Edit .gitignore…」可整体编辑保存。
 
 8h. 提交图搜索 / Reflog / 片段级操作（2026-12-17 起提供，GIT_PLAN M6）：提交图顶部筛选条支持按主题 / 作者 / hash 搜索当前已加载历史（纯客户端过滤），以及按路径过滤（`git log --all -- <path>` 后台重读，拒绝绝对路径与 `..`）。Reflog 对话框读取 `git reflog show` 最近 100 条记录，可在记录上创建分支或发起 Reset（复用既有 Reset 三模式与危险确认）。工作区 diff 页签行右键提供 hunk 级 Stage / Unstage / Discard：数据层按单文件 `git diff` / `git diff --cached` 拆出带文件头的 hunk patch，写入临时 patch 后分别用 `git apply --cached`、`git apply --cached --reverse`、`git apply --reverse` 应用到索引或工作区；Discard 必须先 danger 确认。提交内只读 diff 不启用 hunk 操作。
+8i. 工作区文件树复制 / 剪切 / 粘贴 / 重命名 / 删除（2026-12-21 起提供）：剪贴板由文件树自持一份**应用内状态**（相对路径 + 绝对路径 + `cut` 标志 + 是否已写入系统剪贴板），并**与操作系统剪贴板互通**：文件剪贴板统一经 `ClipboardFiles` 读写，优先走 AWT `DataFlavor.javaFileListFlavor`（Windows 下即原生 `CF_HDROP`，资源管理器 Ctrl+C / Ctrl+X 复制的文件可被读取，应用复制 / 剪切也能被资源管理器粘贴），AWT 不可用或读不到时退回 JavaFX `Clipboard`；复制 / 剪切时把条目的磁盘绝对路径写入系统剪贴板（可切到资源管理器直接粘贴）；系统剪贴板被外部内容替换或清空后，应用内剪贴板随之作废并取消剪切压暗；粘贴时优先沿用应用内相对路径与剪切标记（剪切即移动），应用内为空则读取系统剪贴板里的文件，按绝对路径复制进工作区（从资源管理器复制进来的文件 / 文件夹因此也能粘贴，重名同样自动编号；外部来源一律按复制处理）。已知限制：剪切写入系统剪贴板后，在资源管理器侧只表现为复制（JavaFX 无法写 Windows 的 `Preferred DropEffect`）；系统剪贴板不可用或无绝对路径时退化为纯应用内剪贴板。单次操作一项，文件与文件夹一视同仁。右键菜单在标题下固定提供 `Cut` / `Copy` / `Paste`（无可用来源时不显示 Paste）、`Rename…`（快捷键 `F2`）与 `Delete…`（快捷键 `Delete`），文件与目录都有；Paste 的落点：目录行 → 该目录，文件行 → 其父目录，空白处右键 → 工作区根；键盘 `Ctrl+C` / `Ctrl+X` / `Ctrl+V` / `F2` 与菜单同一套方法（行聚焦按该行条目、树容器聚焦按当前选中或工作区根）；单击空白区域或 `Esc` 清空当前选中态。剪切项在树里以 `:cut` 伪类压暗，粘贴成功后清空剪贴板（若曾同步则一并清空系统剪贴板），复制则保留可重复粘贴。文件系统写操作在数据层 `WorkspaceFileOps`（`WorkspaceService.copyPaths` / `movePaths` / `renamePath` / `deletePath` 委托），UI 只传路径与目标目录：复制 / 移动的源可以是工作区内相对路径或系统剪贴板来源的绝对路径，目标必须是工作区根内已存在目录；目录不能复制 / 移动到自身或其子目录（`INTO_SELF`）；目标重名时自动追加 ` (2)`、` (3)`… 编号（文件保留扩展名，点开头无扩展名的隐藏文件整体加编号），**不覆盖已有文件**；文件夹递归复制（不跟随符号链接），剪切用 `Files.move`（跨卷由 JDK 退化为复制后删除）。重命名只在原目录内改名（`Files.move` 到同目录新名，不移动），新名称走 `WorkspaceFileOps.isValidName`：拒绝空白、`.` / `..`、以点或空格结尾、含 `<>:"/\|?*` 或控制字符、Windows 保留设备名（CON / PRN / AUX / NUL / COM1-9 / LPT1-9，带扩展名同样拒绝）及超过 255 字符；与原名称完全相同视为无操作成功，目标已存在其它条目返回 `NAME_TAKEN`（不覆盖），仅大小写不同的改名允许；重命名对话框预填当前名称、实时校验并禁用不合法 / 同名的确认按钮，Enter 提交。全部源先校验再执行，失败返回 `WorkspaceFileOps.Error`（`INVALID_SOURCE` / `INVALID_TARGET` / `INTO_SELF` / `INVALID_NAME` / `NAME_TAKEN` / `IO_FAILED`）与已完成的路径，失败时 UI 映射为错误通知；复制 / 剪切 / 粘贴 / 重命名成功均静默，不弹应用内通知，只清空目录列举缓存、刷新工作区并在树中展开 / 选中新落盘的条目。删除经右键 `Delete…` 或聚焦树行的 `Delete`（无 Ctrl/Alt/Shift）触发，先弹 `FxDialog` 危险确认框（`MEDIUM`，`DANGER` 色调与危险确认按钮），正文按文件 / 文件夹区分并明确提示永久删除、不可撤销；确认后后台调用 `WorkspaceFileOps.delete`，校验源必须在工作区内、非工作区根且存在，用 `Files.walkFileTree` 递归删除（不跟随符号链接，只删链接本身），**不进入回收站**；成功后清空目录列举缓存并刷新文件树，关闭被删路径及其子路径下已打开的文件页签，若剪贴板指向被删路径或其子路径则清空剪贴板，且不弹应用内通知；失败仅弹 error 通知（`INVALID_SOURCE` / `IO_FAILED`）。不提供覆盖确认与撤销。
+
 8b. Git 面板可打开**只读 diff 页签**（2026-12-04）：数据由 `GitService.readDiff` 提供，命令固定为 `git -c core.quotePath=false diff --no-color --no-ext-diff --unified=3 HEAD -- <path>`，即**工作区（含已暂存）相对 HEAD**，不暴露三态切换。仓库还没有任何提交（HEAD 不存在）时降级为 `--cached` 与工作区两段拼接；未跟踪文件由 UI 侧读文件后合成「全部新增」（`DiffText.addedFile`），保证渲染只有一条路径。单文件 diff 超时 10s、文本上限 40 万字符（按行截断并标记）、二进制只返回标记。解析交给纯函数 `DiffText.parse`（hunk / 上下文 / 增删 / 无换行标记 + 双行号），UI 只按行类型上色。diff 为只读：不 stage、不 stash、不写工作区；正文可拖选复制，行号与 `+`/`-` 标记不进入选区，拖选时钉住已物化行避免虚拟化回收打断选区（文件页签同理）。
 
 8c. 提交历史与会话式详情（2026-12-14）：`GitService.readHistory` 跑 `git -c core.quotePath=false log --all --date-order -n <cap> -z --pretty=format:…`（字段 0x1F、记录 0x00、超时 10s），`GitHistory.parse` 容错解析，`CommitGraph.layout` 是纯函数布局，UI 不解析 `--graph` 的 ASCII 图。`GitService.readCommitDetail` 用三条命令拼一份详情：`show -s --format=%B` 取正文，`show --format= --name-status -M` 取状态，`show --format= --numstat -M` 取 ± 行数——**`--name-status` 与 `--numstat` 不能写在同一条命令里**（后写的覆盖前一个），因此分两次跑再按输出下标对齐；重命名 / 复制取新路径（numstat 里是 `old => new`，拼不出同一个键），二进制行数是 `-`（记 -1 并隐藏计数），文件数上限 400。`GitService.readCommitDiff` 跑 `show --no-color --no-ext-diff --unified=3 --format= <hash> -- <path>`，与工作区 diff 共用二进制识别与 40 万字符截断。凡把用户提供的 hash 拼进 argv 前先过 `[0-9a-fA-F]{4,40}` 白名单，防止 `--output=…` 之类的「引用」被 git 当成选项。提交内 diff 页签 id 为 `commit:<hash>:<path>`，内容不可变，因此不参与 Git 刷新重读。
@@ -502,11 +517,12 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 
 ### 8.7 通知与桌面提醒
 
-- 应用内通知由框架 `FNoticeCenter` 统一承载，固定出现在主窗口右下角，堆叠、可手动关闭、按语义档位自动消失；不覆盖输入器、不抢焦点、不使用模态。
+- 应用内通知由应用层 `com.fablecode.ui.notify.FNoticeCenter` / `FNotice` 统一承载（2026-12-21 从 `fableui` 迁入 `app`，样式位于应用 `components.css`），固定出现在主窗口右下角，堆叠、可手动关闭、按语义档位自动消失；不覆盖输入器、不抢焦点、不使用模态。
 - 首批自动接入：回合完成、等待审批、等待提问、回合失败、Git 操作成功 / 失败。审批与提问仍同时在对话流内就地呈现，通知只做「需要用户注意」的提醒，不替代原块。
 - 桌面提醒使用 JDK AWT `SystemTray` + `TrayIcon.displayMessage`，不引入新依赖；只在主窗口最小化或失焦时触发，避免用户正看着应用时重复打扰。系统不支持托盘或通知被系统关闭时静默降级，应用内通知仍照常显示。
 - 文案全部走 `I18nKeys`；桌面气泡标题与正文复用同一份本地化结果。错误通知同样自动消失（停留 8 秒）。
-- 框架组件不依赖 `com.fablecode`：`FNotice` / `FNoticeCenter` 只接收已本地化的字符串与语义档位，桌面能力由宿主通过回调注入。
+- 托盘图标常驻时点击图标 / 系统气泡回窗；右键菜单不再用 AWT 原生 `PopupMenu`（无法换肤），改由 `TrayMenu` 绘制独立透明 JavaFX 窗口，复用主窗口样式表与 `FPopover` / `PopoverItem`（暗色卡片、圆角、阴影、悬停高亮），无标题行、无菜单图标，只含 Show / Exit 两项文字；按指针位置在左上方弹出并夹取到当前显示器可视区域，Esc、失焦或选中后收起。
+- 通知与托盘组件归应用层所有：直接使用 `com.fablecode.i18n` 文案与 `com.fablecode.ui.components.FIcon`，桌面能力由同包 `DesktopNotifier` 注入；`fableui` 不再提供通知组件。
 
 ## 9. 配置与便携数据
 

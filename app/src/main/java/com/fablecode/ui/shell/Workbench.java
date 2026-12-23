@@ -27,8 +27,8 @@ import com.fablecode.ui.components.FFileTree;
 import com.fablecode.ui.components.FDrawer;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FImageThumb;
-import com.fableui.ui.components.FNotice;
-import com.fableui.ui.components.FNoticeCenter;
+import com.fablecode.ui.notify.FNotice;
+import com.fablecode.ui.notify.FNoticeCenter;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FSidePanel;
 import com.fableui.ui.components.FStatusBar;
@@ -51,11 +51,17 @@ import com.fablecode.git.DiffText;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.workspace.FileContent;
+import com.fablecode.workspace.ImageContent;
 import com.fablecode.workspace.WorkspaceFile;
+import com.fablecode.workspace.WorkspaceFileOps;
 import com.fablecode.workspace.WorkspaceService;
 import com.fablecode.workspace.WorkspaceSnapshot;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
@@ -82,7 +88,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.WritableImage;
 import javafx.stage.DirectoryChooser;
+import javax.imageio.ImageIO;
 
 /**
  * 工作台主体：标题栏内容 + 活动栏 + 左右面板 + 中央页签区 + 状态栏。
@@ -501,6 +511,9 @@ public final class Workbench extends StackPane {
   /** 已打开文件页签的外部变更重读是否在跑；在跑时再收到刷新请求合并成补刷一次。 */
   private boolean fileReloadRunning;
   private boolean fileReloadPending;
+
+  /** 图片页签上次读取时的磁盘签名；刷新时未变化的图片跳过重读与解码。 */
+  private final Map<String, WorkspaceService.ImageSignature> imageSignatures = new HashMap<>();
 
   /** 树状态写盘节流：连续展开 / 选中只写最后一次。 */
   private final javafx.animation.PauseTransition treeStateSaveDelay =
@@ -1004,7 +1017,9 @@ public final class Workbench extends StackPane {
       }
       if (item.id().startsWith("file:")) {
         workspaceView.select(null);
-        openFilePaths.remove(item.id().substring("file:".length()));
+        String closedPath = item.id().substring("file:".length());
+        openFilePaths.remove(closedPath);
+        imageSignatures.remove(closedPath);
         scheduleTreeStateSave();
       }
       if (item.id().startsWith("diff:")) {
@@ -1356,6 +1371,8 @@ public final class Workbench extends StackPane {
     pane.setOnErrorAction(kind -> {
       if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
         openDrawer(DRAWER_LOGS);
+      } else if (kind == com.fablecode.ui.conversation.ErrorActionKind.AUTH) {
+        AgentAuthDialog.open(controllerOf(pane), overlay);
       }
     });
     pane.setOnApproval((request, option) -> {
@@ -1458,11 +1475,44 @@ public final class Workbench extends StackPane {
    * @return 会话 id
    */
   private String openSessionId() {
-    if (sessionPane == null || activeSessionTabId() == null) {
+    SessionTab active = activeSessionTab();
+    if (active == null) {
       return null;
     }
-    String id = sessionPane.sessionId();
+    String id = sessionIdOf(active);
     return id == null || id.isBlank() ? null : id;
+  }
+
+  /** 当前激活会话页签；当前页不是会话页时为 null。 */
+  private SessionTab activeSessionTab() {
+    if (sessionPane == null) {
+      return null;
+    }
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == sessionPane) {
+        return tab;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 页签对应的会话 id：优先页签展示 id，缺失时回退控制器记录的 transcript id。
+   *
+   * <p>登录 / 恢复过程中偶发的 Started 空 id 或配置重载不能把正在运行的会话从列表里
+   * 摘掉，否则 stateOf 找不到页签、运行中的行会被刷成 Ready。</p>
+   */
+  private static String sessionIdOf(SessionTab tab) {
+    if (tab == null || tab.pane() == null) {
+      return "";
+    }
+    String id = tab.pane().sessionId();
+    if (id != null && !id.isBlank()) {
+      return id;
+    }
+    SessionController controller = tab.controller();
+    String fallback = controller == null ? "" : controller.sessionId();
+    return fallback == null ? "" : fallback;
   }
 
   /**
@@ -1492,6 +1542,28 @@ public final class Workbench extends StackPane {
       }
     }
     return null;
+  }
+
+  /** 会话页的当前 id：页签 id 为空时回退它所属控制器记录的会话 id。 */
+  private String paneSessionId(SessionPane pane) {
+    if (pane == null) {
+      return "";
+    }
+    String id = pane.sessionId();
+    if (id != null && !id.isBlank()) {
+      return id;
+    }
+    for (SessionTab tab : sessionTabs.values()) {
+      if (tab.pane() == pane) {
+        return sessionIdOf(tab);
+      }
+    }
+    for (SessionTab tab : backgroundSessions.values()) {
+      if (tab.pane() == pane) {
+        return sessionIdOf(tab);
+      }
+    }
+    return "";
   }
 
   /**
@@ -1747,6 +1819,285 @@ public final class Workbench extends StackPane {
     sessionPane.attachFiles(List.of(target));
   }
 
+  /**
+   * 文件树粘贴（复制 / 剪切）：后台执行磁盘操作，回到应用线程反馈并刷新文件树。
+   *
+   * @param request 粘贴请求（源路径列表、目标目录、是否剪切）
+   */
+  private void pasteWorkspacePaths(FFileTree.PasteRequest request) {
+    if (request == null || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    boolean cut = request.cut();
+    List<String> sources = request.sources();
+    String targetDir = request.targetDir();
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = cut
+          ? workspaceService.movePaths(root, sources, targetDir)
+          : workspaceService.copyPaths(root, sources, targetDir);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyPasteResult(result, cut, targetDir);
+      });
+    });
+  }
+
+  /**
+   * 粘贴结果反馈：失败按原因给错误通知并保留剪贴板；成功静默（不弹应用内通知），
+   * 只清剪切状态、展开目标目录、刷新工作区并在树中选中新落盘的条目。
+   *
+   * @param result    操作结果
+   * @param cut       是否为剪切
+   * @param targetDir 目标目录相对路径
+   */
+  private void applyPasteResult(WorkspaceFileOps.Result result, boolean cut, String targetDir) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          fileOpErrorText(result.error()));
+      return;
+    }
+    if (cut) {
+      workspaceView.tree().clearClipboard();
+    }
+    if (targetDir != null && !targetDir.isBlank()) {
+      workspaceView.tree().expanded(targetDir, true);
+    }
+    refreshWorkspace();
+    if (!result.paths().isEmpty()) {
+      workspaceView.tree().select(result.paths().get(0));
+    }
+  }
+
+  /**
+   * 请求重命名文件 / 文件夹：弹输入框预填当前名称，确认后在后台执行重命名。
+   *
+   * @param path 树内相对路径
+   */
+  private void renameWorkspacePath(String path) {
+    if (path == null || path.isBlank() || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    String currentName = fileNameOf(path);
+    if (currentName.isBlank()) {
+      return;
+    }
+    FTextField field = new FTextField(currentName);
+    field.setMaxWidth(Double.MAX_VALUE);
+    field.setPromptText(I18n.get(I18nKeys.UI_FILE_RENAME_PROMPT));
+    Label hint = new Label();
+    hint.getStyleClass().add("fx-branch-note");
+    hint.setWrapText(true);
+    hint.setVisible(false);
+    hint.setManaged(false);
+    VBox content = new VBox(8, field, hint);
+
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_FILE_RENAME_TITLE),
+        I18n.get(I18nKeys.UI_FILE_RENAME_SUBTITLE, currentName))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    dialog.setContent(content);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_FILE_RENAME_ACTION), FButton.Variant.PRIMARY);
+    confirm.setDisable(true);
+    field.textProperty().addListener((observable, oldValue, value) -> {
+      String name = value == null ? "" : value.trim();
+      boolean valid = WorkspaceFileOps.isValidName(name);
+      boolean same = valid && name.equals(currentName);
+      confirm.setDisable(!valid || same);
+      String key = same ? I18nKeys.UI_FILE_RENAME_SAME : I18nKeys.UI_FILE_OP_INVALID_NAME;
+      boolean showHint = !name.isEmpty() && (!valid || same);
+      hint.setText(I18n.get(key));
+      hint.setVisible(showHint);
+      hint.setManaged(showHint);
+    });
+    field.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    confirm.setOnAction(event -> {
+      String name = field.getText() == null ? "" : field.getText().trim();
+      if (!WorkspaceFileOps.isValidName(name) || name.equals(currentName)) {
+        return;
+      }
+      dialog.hide();
+      if (java.util.Objects.equals(root, projectRoot)) {
+        performRenameWorkspacePath(root, path, name);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+    Platform.runLater(() -> {
+      field.requestFocus();
+      field.selectAll();
+    });
+  }
+
+  /**
+   * 后台执行重命名，回到应用线程反馈并刷新文件树。
+   *
+   * @param root    工作区根
+   * @param path    源相对路径
+   * @param newName 新名称
+   */
+  private void performRenameWorkspacePath(Path root, String path, String newName) {
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = workspaceService.renamePath(root, path, newName);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyRenameResult(result);
+      });
+    });
+  }
+
+  /**
+   * 重命名结果反馈：失败按原因给错误通知；成功静默（不弹应用内通知），
+   * 只刷新工作区并在树中选中新路径。
+   *
+   * @param result 操作结果
+   */
+  private void applyRenameResult(WorkspaceFileOps.Result result) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          fileOpErrorText(result.error()));
+      return;
+    }
+    refreshWorkspace();
+    if (!result.paths().isEmpty()) {
+      workspaceView.tree().select(result.paths().get(0));
+    }
+  }
+
+  /**
+   * 请求删除文件 / 文件夹：弹危险确认框（说明永久删除、不可撤销），确认后在后台执行删除。
+   *
+   * @param path 树内相对路径
+   */
+  private void confirmDeleteWorkspacePath(String path) {
+    if (path == null || path.isBlank() || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    Path target = resolveWorkspacePath(path);
+    if (target == null || !Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+      return;
+    }
+    String name = fileNameOf(path);
+    boolean folder = Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_FILE_DELETE_TITLE, name),
+        I18n.get(folder ? I18nKeys.UI_FILE_DELETE_FOLDER_BODY : I18nKeys.UI_FILE_DELETE_FILE_BODY, name))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_FILE_DELETE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      if (java.util.Objects.equals(root, projectRoot)) {
+        performDeleteWorkspacePath(root, path);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+  }
+
+  /**
+   * 后台执行删除，回到应用线程反馈并刷新文件树。
+   *
+   * @param root 工作区根
+   * @param path 源相对路径
+   */
+  private void performDeleteWorkspacePath(Path root, String path) {
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = workspaceService.deletePath(root, path);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyDeleteResult(result);
+      });
+    });
+  }
+
+  /**
+   * 删除结果反馈：失败给错误通知；成功静默（不弹应用内通知），
+   * 清理指向已删除条目的剪贴板与已打开的文件页签，刷新工作区。
+   *
+   * @param result 操作结果
+   */
+  private void applyDeleteResult(WorkspaceFileOps.Result result) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          deleteErrorText(result.error()));
+      return;
+    }
+    String deleted = result.paths().isEmpty() ? "" : result.paths().get(0);
+    if (!deleted.isBlank()) {
+      String prefix = deleted + "/";
+      for (String clipboardPath : workspaceView.tree().clipboardPaths()) {
+        if (clipboardPath.equals(deleted) || clipboardPath.startsWith(prefix)) {
+          workspaceView.tree().clearClipboard();
+          break;
+        }
+      }
+      List<String> staleTabs = new ArrayList<>();
+      for (FTabItem item : tabBar.tabs()) {
+        if (!item.id().startsWith("file:")) {
+          continue;
+        }
+        String tabPath = item.id().substring("file:".length());
+        if (tabPath.equals(deleted) || tabPath.startsWith(prefix)) {
+          staleTabs.add(item.id());
+        }
+      }
+      for (String id : staleTabs) {
+        tabBar.removeTab(id);
+      }
+    }
+    refreshWorkspace();
+  }
+
+  /** 删除失败原因 → 可读文案。 */
+  private static String deleteErrorText(WorkspaceFileOps.Error error) {
+    return switch (error) {
+      case INVALID_SOURCE -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_SOURCE);
+      default -> I18n.get(I18nKeys.UI_FILE_DELETE_FAILED);
+    };
+  }
+
+  /** 粘贴 / 重命名失败原因 → 可读文案。 */
+  private static String fileOpErrorText(WorkspaceFileOps.Error error) {
+    return switch (error) {
+      case INVALID_SOURCE -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_SOURCE);
+      case INVALID_TARGET -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_TARGET);
+      case INTO_SELF -> I18n.get(I18nKeys.UI_FILE_OP_INTO_SELF);
+      case INVALID_NAME -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_NAME);
+      case NAME_TAKEN -> I18n.get(I18nKeys.UI_FILE_OP_NAME_TAKEN);
+      default -> I18n.get(I18nKeys.UI_FILE_OP_FAILED);
+    };
+  }
+
   /** 把树内相对路径解析成工作区绝对路径；无工作区或路径非法时返回 null。 */
   private Path resolveWorkspacePath(String path) {
     if (projectRoot == null || path == null || path.isBlank()) {
@@ -1779,6 +2130,10 @@ public final class Workbench extends StackPane {
     if (workspace == null || projectRoot == null) {
       return;
     }
+    if (WorkspaceService.isImageFile(path)) {
+      openImageTab(path);
+      return;
+    }
     // 磁盘读取不能占 FX；节点创建仍回到应用线程，且只接受仍属于当前工作区根的结果。
     boolean modified = !gitMarks.getOrDefault(path.replace('\\', '/'), "").isBlank();
     Path root = projectRoot;
@@ -1797,6 +2152,105 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 后台读取并解码图片，回到应用线程打开图片页签。
+   *
+   * @param path 相对路径
+   */
+  private void openImageTab(String path) {
+    boolean modified = !gitMarks.getOrDefault(path.replace('\\', '/'), "").isBlank();
+    Path root = projectRoot;
+    fileReadExecutor.execute(() -> {
+      Optional<ImageContent> content = workspaceService.readImage(root, path);
+      if (content.isEmpty()) {
+        return;
+      }
+      ImageContent data = content.get();
+      ImageLoad load = decodeImageContent(data);
+      WorkspaceService.ImageSignature signature =
+          new WorkspaceService.ImageSignature(data.lastModified(), data.size());
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        imageSignatures.put(path, signature);
+        showImageTab(path, toImagePreview(data, modified), load.image(),
+            resolveImageError(load));
+      });
+    });
+  }
+
+  /** 后台解码图片字节：超限 / 无法解码时返回对应错误 key。 */
+  private static ImageLoad decodeImageContent(ImageContent data) {
+    if (data.tooLarge()) {
+      return new ImageLoad(null, I18nKeys.UI_FILE_IMAGE_TOO_LARGE);
+    }
+    if (data.bytes().length == 0) {
+      return new ImageLoad(null, I18nKeys.UI_FILE_IMAGE_UNSUPPORTED);
+    }
+    byte[] bytes = data.bytes();
+    Image image = null;
+    // WebP 直接走 ImageIO 扩展解码，避免 JavaFX 原生解码器对 RIFF/WEBP 报错。
+    // 其它格式先保持 JavaFX 原生解码；遇到不支持的 JPEG 变体 / 错扩展名文件再兜底到 ImageIO。
+    if (!isWebp(bytes)) {
+      image = decodeWithJavaFx(bytes);
+    }
+    if (image == null) {
+      image = decodeWithImageIo(bytes);
+    }
+    return image == null
+        ? new ImageLoad(null, I18nKeys.UI_FILE_IMAGE_UNSUPPORTED)
+        : new ImageLoad(image, "");
+  }
+
+  /** 文件头是否为 RIFF....WEBP（扩展名可能被错误改成 .jpg）。 */
+  private static boolean isWebp(byte[] bytes) {
+    return bytes.length >= 12
+        && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+        && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+  }
+
+  /** JavaFX 原生图片解码。 */
+  private static Image decodeWithJavaFx(byte[] bytes) {
+    try {
+      Image image = new Image(new ByteArrayInputStream(bytes), 0, 0, true, true, false);
+      if (image.isError() || image.getWidth() <= 0 || image.getHeight() <= 0) {
+        return null;
+      }
+      return image;
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /** ImageIO 解码兜底：覆盖 WebP、CMYK / 渐进式 JPEG 等 JavaFX 原生不支持的格式。 */
+  private static Image decodeWithImageIo(byte[] bytes) {
+    try {
+      BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(bytes));
+      if (decoded == null || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
+        return null;
+      }
+      int width = decoded.getWidth();
+      int height = decoded.getHeight();
+      int[] pixels = decoded.getRGB(0, 0, width, height, null, 0, width);
+      WritableImage image = new WritableImage(width, height);
+      image.getPixelWriter().setPixels(0, 0, width, height,
+          PixelFormat.getIntArgbInstance(), pixels, 0, width);
+      return image;
+    } catch (IOException | RuntimeException e) {
+      return null;
+    }
+  }
+
+  /** 把解码结果的错误 key 转成当前语言文案；成功时为空串。 */
+  private static String resolveImageError(ImageLoad load) {
+    String key = load.errorKey();
+    return key == null || key.isBlank() ? "" : I18n.get(key);
+  }
+
+  /** 图片解码结果：成功时 errorKey 为空，失败时 image 为 null。 */
+  private record ImageLoad(Image image, String errorKey) { }
+
+  /**
    * 后台重读所有已打开的文件页签：外部编辑、Agent 写文件、切换分支后让内容跟上磁盘。
    *
    * <p>只在 FX 线程调用；磁盘读取放到 {@code fileReadExecutor}，结果回到 FX 线程后按路径
@@ -1807,13 +2261,20 @@ public final class Workbench extends StackPane {
     if (closed || !preview.isBlank() || projectRoot == null) {
       return;
     }
-    List<String> paths = new ArrayList<>();
+    List<String> textPaths = new ArrayList<>();
+    List<String> imagePaths = new ArrayList<>();
     for (String id : panes.keySet()) {
-      if (id.startsWith("file:")) {
-        paths.add(id.substring("file:".length()));
+      if (!id.startsWith("file:")) {
+        continue;
+      }
+      String path = id.substring("file:".length());
+      if (WorkspaceService.isImageFile(path)) {
+        imagePaths.add(path);
+      } else {
+        textPaths.add(path);
       }
     }
-    if (paths.isEmpty()) {
+    if (textPaths.isEmpty() && imagePaths.isEmpty()) {
       return;
     }
     if (fileReloadRunning) {
@@ -1824,15 +2285,24 @@ public final class Workbench extends StackPane {
     fileReloadPending = false;
     Path root = projectRoot;
     Map<String, Boolean> modified = new HashMap<>();
-    for (String path : paths) {
+    for (String path : textPaths) {
       String key = path.replace('\\', '/');
       modified.put(path, !gitMarks.getOrDefault(key, "").isBlank());
     }
+    for (String path : imagePaths) {
+      String key = path.replace('\\', '/');
+      modified.put(path, !gitMarks.getOrDefault(key, "").isBlank());
+    }
+    Map<String, WorkspaceService.ImageSignature> signatures = new HashMap<>(imageSignatures);
     fileReadExecutor.execute(() -> {
       Map<String, Optional<FileContent>> contents = new LinkedHashMap<>();
-      for (String path : paths) {
+      for (String path : textPaths) {
         contents.put(path, workspaceService.readFile(root, path,
             modified.getOrDefault(path, false)));
+      }
+      Map<String, Optional<ImageRefresh>> images = new LinkedHashMap<>();
+      for (String path : imagePaths) {
+        images.put(path, reloadImage(root, path, signatures.get(path)));
       }
       Platform.runLater(() -> {
         fileReloadRunning = false;
@@ -1840,6 +2310,10 @@ public final class Workbench extends StackPane {
           if (!closed && root.equals(projectRoot)) {
             for (Map.Entry<String, Optional<FileContent>> entry : contents.entrySet()) {
               applyReloadedFile(root, entry.getKey(), entry.getValue());
+            }
+            for (Map.Entry<String, Optional<ImageRefresh>> entry : images.entrySet()) {
+              boolean isModified = modified.getOrDefault(entry.getKey(), false);
+              applyReloadedImage(root, entry.getKey(), entry.getValue(), isModified);
             }
             updateStatus();
           }
@@ -1851,6 +2325,76 @@ public final class Workbench extends StackPane {
         }
       });
     });
+  }
+
+  /**
+   * 后台检查并重读一张已打开图片：签名未变、文件缺失时返回空，调用方据此跳过更新。
+   *
+   * @param root       工作区根
+   * @param path       相对路径
+   * @param known      上次成功读取时的磁盘签名；未知时为空
+   * @return 图片有新内容 / 缺失时的刷新结果；未变化时为空
+   */
+  private Optional<ImageRefresh> reloadImage(Path root, String path,
+      WorkspaceService.ImageSignature known) {
+    Optional<WorkspaceService.ImageSignature> current =
+        workspaceService.imageSignature(root, path);
+    if (current.isEmpty()) {
+      return Optional.of(ImageRefresh.absent());
+    }
+    if (known != null && known.equals(current.get())) {
+      return Optional.empty();
+    }
+    Optional<ImageContent> content = workspaceService.readImage(root, path);
+    if (content.isEmpty()) {
+      return Optional.of(ImageRefresh.absent());
+    }
+    ImageContent data = content.get();
+    ImageLoad load = decodeImageContent(data);
+    WorkspaceService.ImageSignature signature =
+        new WorkspaceService.ImageSignature(data.lastModified(), data.size());
+    return Optional.of(new ImageRefresh(data, load, signature));
+  }
+
+  /**
+   * 把一次重读结果写回对应图片页签。
+   *
+   * @param root     读取时的工作区根（用于丢弃切工作区后的旧结果）
+   * @param path     相对路径
+   * @param refresh  刷新结果；未变化时为空
+   * @param modified 是否有未提交修改
+   */
+  private void applyReloadedImage(Path root, String path,
+      Optional<ImageRefresh> refresh, boolean modified) {
+    if (!root.equals(projectRoot) || refresh.isEmpty()) {
+      return;
+    }
+    Node node = panes.get("file:" + path);
+    if (!(node instanceof FilePane pane)) {
+      return;
+    }
+    ImageRefresh result = refresh.get();
+    if (result.missing()) {
+      imageSignatures.remove(path);
+      pane.updateImage(new WorkbenchModel.FilePreview(path, "Image", "", false, ""),
+          null, I18n.get(I18nKeys.UI_FILE_MISSING));
+      return;
+    }
+    imageSignatures.put(path, result.signature());
+    pane.updateImage(toImagePreview(result.data(), modified), result.load().image(),
+        resolveImageError(result.load()));
+  }
+
+  /** 图片页签刷新结果：data 为 null 表示文件已缺失。 */
+  private record ImageRefresh(ImageContent data, ImageLoad load,
+                              WorkspaceService.ImageSignature signature) {
+    static ImageRefresh absent() {
+      return new ImageRefresh(null, new ImageLoad(null, ""), null);
+    }
+
+    boolean missing() {
+      return data == null;
+    }
   }
 
   /**
@@ -1896,12 +2440,51 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 把图片元数据转成预览模型（图片正文不进入文本框，内容留空）。
+   *
+   * @param data     图片数据
+   * @param modified 是否有未提交修改
+   * @return 预览
+   */
+  private static WorkbenchModel.FilePreview toImagePreview(ImageContent data,
+      boolean modified) {
+    return new WorkbenchModel.FilePreview(data.path(), "Image", "", modified, "");
+  }
+
+  /**
    * 在应用线程创建只读代码页签。
    *
    * @param path 相对路径
    * @param file 预览；{@code null} 时忽略
    */
   private void showFileTab(String path, WorkbenchModel.FilePreview file) {
+    showFileTab(path, file, null, "", false);
+  }
+
+  /**
+   * 在应用线程创建图片页签。
+   *
+   * @param path         相对路径
+   * @param file         预览元数据
+   * @param image        已解码图片；加载失败时为 null
+   * @param errorMessage 图片不可预览提示；成功时为空串
+   */
+  private void showImageTab(String path, WorkbenchModel.FilePreview file, Image image,
+      String errorMessage) {
+    showFileTab(path, file, image, errorMessage, true);
+  }
+
+  /**
+   * 在应用线程创建只读文件页签（文本或图片）。
+   *
+   * @param path         相对路径
+   * @param file         预览；{@code null} 时忽略
+   * @param image        图片；文本模式为 null
+   * @param errorMessage 图片错误提示
+   * @param imageMode    是否图片模式
+   */
+  private void showFileTab(String path, WorkbenchModel.FilePreview file, Image image,
+      String errorMessage, boolean imageMode) {
     if (file == null) {
       return;
     }
@@ -1914,7 +2497,11 @@ public final class Workbench extends StackPane {
     FilePane pane = new FilePane();
     pane.setKeyMatcher(KeyBindings.load()::matches);
     pane.setRoot(projectRoot);
-    pane.setFile(file);
+    if (imageMode) {
+      pane.setImage(file, image, errorMessage);
+    } else {
+      pane.setFile(file);
+    }
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
     FTabItem item = FTabItem.of(id, title,
@@ -2404,6 +2991,9 @@ public final class Workbench extends StackPane {
     workspaceView.setOnRunScript(this::runWorkspaceScript);
     workspaceView.setOnRunScriptInternal(this::runWorkspaceScriptInternal);
     workspaceView.setOnAttachToConversation(this::attachWorkspaceFile);
+    workspaceView.setOnPaste(this::pasteWorkspacePaths);
+    workspaceView.setOnRename(this::renameWorkspacePath);
+    workspaceView.setOnDelete(this::confirmDeleteWorkspacePath);
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);
     workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);
@@ -2880,10 +3470,17 @@ public final class Workbench extends StackPane {
     drawerPanes.put(DRAWER_LOGS, preview.isBlank()
         ? logsView.build(WorkbenchLogsView.realLogs())
         : drawerEmpty(I18n.get(I18nKeys.UI_LOG_EMPTY)));
-    drawerPanes.put(DRAWER_CONSOLE, consoleDeck.build());
+    // Console 面板延迟到首次展开再构建：启动阶段不创建控制台节点 / 会话页签。
     drawer.setOnTabSelected(id -> {
       activeDrawer = id;
-      drawer.setContent(drawerPanes.get(id));
+      if (drawer.isCollapsed()) {
+        syncDrawerUi();
+        return;
+      }
+      Node pane = drawerPane(id);
+      if (pane != null) {
+        drawer.setContent(pane);
+      }
       syncDrawerUi();
       if (DRAWER_LOGS.equals(id) && logsView.following()) {
         logsView.scrollToEnd();
@@ -2896,8 +3493,21 @@ public final class Workbench extends StackPane {
     // 抽屉收起后 Logs 页签不再实时刷新：恢复回放的日志只进缓冲。
     drawer.collapsedProperty().addListener((obs, oldValue, value) -> syncDrawerUi());
     drawer.tabStrip().select(DRAWER_CONSOLE);
-    drawer.setContent(drawerPanes.get(DRAWER_CONSOLE));
+    drawer.setContent(null);
     drawer.setCollapsed(true);
+  }
+
+  /**
+   * 取抽屉面板；Console 首次访问时才构建并缓存，日志面板沿用初始化时构建的节点。
+   */
+  private Node drawerPane(String id) {
+    Node pane = drawerPanes.get(id);
+    if (pane != null || !DRAWER_CONSOLE.equals(id)) {
+      return pane;
+    }
+    Node built = consoleDeck.build();
+    drawerPanes.put(id, built);
+    return built;
   }
 
   /**
@@ -3078,8 +3688,15 @@ public final class Workbench extends StackPane {
    */
   void openDrawer(String id) {
     activeDrawer = id;
-    drawer.tabStrip().select(id);
-    drawer.setContent(drawerPanes.get(id));
+    Node pane = drawerPane(id);
+    if (!id.equals(drawer.tabStrip().selectedId())) {
+      drawer.tabStrip().select(id);
+    }
+    if (pane != null
+        && (drawer.body().getChildren().isEmpty()
+            || drawer.body().getChildren().get(0) != pane)) {
+      drawer.setContent(pane);
+    }
     drawer.setCollapsed(false);
     if (DRAWER_CONSOLE.equals(id)) {
       consoleDeck.refreshWorkspace();
@@ -3259,14 +3876,16 @@ public final class Workbench extends StackPane {
   }
 
   /**
-   * 接线托盘交互：点击图标 / 系统气泡回窗，右键菜单退出。
+   * 接线托盘交互：点击图标 / 系统气泡回窗，右键菜单复用应用样式并可退出。
    *
    * <p>只在生产入口调用；预览 / 离屏截图不创建常驻托盘。</p>
    *
-   * @param activate 回窗回调（FX 线程执行）
-   * @param exit     退出回调（FX 线程执行）
+   * @param activate     回窗回调（FX 线程执行）
+   * @param exit         退出回调（FX 线程执行）
+   * @param menuStylesheets 主窗口样式表列表（托盘右键菜单透明窗口复用）
    */
-  public void setWindowActions(Runnable activate, Runnable exit) {
+  public void setWindowActions(Runnable activate, Runnable exit, List<String> menuStylesheets) {
+    desktopNotifier.setMenuStylesheets(menuStylesheets);
     desktopNotifier.setOnActivate(activate);
     desktopNotifier.setOnExit(exit);
     desktopNotifier.start();
@@ -3352,11 +3971,16 @@ public final class Workbench extends StackPane {
     drawer.setDrawerHeight(layout.drawerHeight(), maxDrawerHeight());
 
     String tab = layout.drawerTab();
-    if (!tab.equals(activeDrawer) && drawerPanes.containsKey(tab)) {
+    if (!tab.equals(activeDrawer) && (DRAWER_CONSOLE.equals(tab) || drawerPanes.containsKey(tab))) {
       drawer.tabStrip().select(tab);
-      drawer.setContent(drawerPanes.get(tab));
-      if (DRAWER_CONSOLE.equals(tab)) {
-        consoleDeck.refreshWorkspace();
+      if (!drawer.isCollapsed()) {
+        Node pane = drawerPane(tab);
+        if (pane != null) {
+          drawer.setContent(pane);
+        }
+        if (DRAWER_CONSOLE.equals(tab)) {
+          consoleDeck.refreshWorkspace();
+        }
       }
     }
     consoleDeck.refreshWorkspace();
@@ -3455,6 +4079,7 @@ public final class Workbench extends StackPane {
     pendingRestoreSessions = List.of();
     pendingRestoreActiveSession = "";
     openFilePaths.clear();
+    imageSignatures.clear();
     // 新工作区扫描与页签恢复完成前不落盘，避免关旧页签 / 补空页签把保存的页签覆盖掉。
     workspaceRestorePending = true;
     boolean hasSavedSessionTabs = treeStateStore != null
@@ -4174,7 +4799,7 @@ public final class Workbench extends StackPane {
     if (!preview.isBlank() || closed) {
       return;
     }
-    String sessionId = pane.sessionId();
+    String sessionId = paneSessionId(pane);
     if (sessionId == null || sessionId.isBlank()) {
       return;
     }
@@ -4375,12 +5000,12 @@ public final class Workbench extends StackPane {
       return SessionState.IDLE;
     }
     for (SessionTab tab : sessionTabs.values()) {
-      if (id.equals(tab.pane().sessionId())) {
+      if (id.equals(sessionIdOf(tab))) {
         return sessionTabState(tab);
       }
     }
     for (SessionTab tab : backgroundSessions.values()) {
-      if (id.equals(tab.pane().sessionId())) {
+      if (id.equals(sessionIdOf(tab))) {
         return sessionTabState(tab);
       }
     }
@@ -5157,7 +5782,7 @@ public final class Workbench extends StackPane {
    */
   private void fillDrawer() {
     drawerPanes.put(DRAWER_LOGS, logsView.build(PreviewFixtures.logs()));
-    drawer.setContent(drawerPanes.get(activeDrawer));
+    drawer.setContent(drawerPane(activeDrawer));
   }
 
   /**

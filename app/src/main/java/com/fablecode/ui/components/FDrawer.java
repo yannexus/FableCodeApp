@@ -3,6 +3,10 @@ package com.fablecode.ui.components;
 import com.fableui.ui.components.FTabStrip;
 import com.fableui.ui.layout.FFlex;
 import java.util.function.Consumer;
+import javafx.animation.FadeTransition;
+import javafx.animation.Interpolator;
+import javafx.animation.ParallelTransition;
+import javafx.animation.TranslateTransition;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Pos;
@@ -12,6 +16,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * 底部抽屉：200 高，头部是静态标签条 + 右侧工具区，下面一个内容槽，可折叠。
@@ -43,6 +48,13 @@ public class FDrawer extends VBox {
 
   /** 头部高度（原型 {@code .drawer-head} 32）。 */
   private static final double HEAD_HEIGHT = 32;
+
+  /** 展开过渡时长与滑动距离（只改 opacity / translateY，不逐帧触发布局重排）。 */
+  private static final Duration REVEAL_DURATION = Duration.millis(150);
+  private static final double REVEAL_SLIDE = 10;
+
+  /** 当前展开过渡；收起或重复展开时取消。 */
+  private ParallelTransition revealTransition;
 
   /** 头部标签条。 */
   private final FTabStrip tabStrip = new FTabStrip();
@@ -85,9 +97,57 @@ public class FDrawer extends VBox {
 
     // 折叠只隐藏，不销毁内容：展开后滚动位置与选中项都保留。
     collapsed.addListener((obs, oldValue, value) -> {
-      setVisible(!value);
-      setManaged(!value);
+      stopRevealAnimation();
+      if (value) {
+        setVisible(false);
+        setManaged(false);
+      } else {
+        setVisible(true);
+        setManaged(true);
+        playRevealAnimation();
+      }
     });
+  }
+
+  /**
+   * 展开过渡：淡入 + 从下方轻微上滑。仅在有真实显示窗口时播放，避免离屏测试 / 首帧布局被改透明。
+   */
+  private void playRevealAnimation() {
+    if (getScene() == null || getScene().getWindow() == null
+        || !getScene().getWindow().isShowing()) {
+      return;
+    }
+    setOpacity(0);
+    setTranslateY(REVEAL_SLIDE);
+    FadeTransition fade = new FadeTransition(REVEAL_DURATION, this);
+    fade.setFromValue(0);
+    fade.setToValue(1);
+    fade.setInterpolator(Interpolator.EASE_OUT);
+    TranslateTransition slide = new TranslateTransition(REVEAL_DURATION, this);
+    slide.setFromY(REVEAL_SLIDE);
+    slide.setToY(0);
+    slide.setInterpolator(Interpolator.EASE_OUT);
+    revealTransition = new ParallelTransition(fade, slide);
+    revealTransition.setOnFinished(event -> {
+      revealTransition = null;
+      resetRevealTransform();
+    });
+    revealTransition.play();
+  }
+
+  /** 取消进行中的展开过渡并恢复最终状态。 */
+  private void stopRevealAnimation() {
+    if (revealTransition != null) {
+      revealTransition.stop();
+      revealTransition = null;
+    }
+    resetRevealTransform();
+  }
+
+  /** 清除过渡留下的透明度 / 位移。 */
+  private void resetRevealTransform() {
+    setOpacity(1);
+    setTranslateY(0);
   }
 
   /**

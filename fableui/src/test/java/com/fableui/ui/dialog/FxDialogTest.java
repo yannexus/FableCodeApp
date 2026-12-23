@@ -3,7 +3,9 @@ package com.fableui.ui.dialog;
 import com.fableui.ui.core.FxTestMode;
 import com.fableui.ui.testing.FxTestHarness;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -80,6 +82,58 @@ class FxDialogTest {
                 assertNotNull(scroll);
                 assertEquals(ScrollPane.ScrollBarPolicy.NEVER, scroll.getVbarPolicy(),
                     "fitting dialog content should not use a vertical scroll bar");
+                dialog.hide();
+            } finally {
+                FxTestMode.setOffscreen(previous);
+            }
+        });
+    }
+
+    /** 可缩放对话框必须按需显示滚动条：用户缩到内容最小尺寸以下时不能被裁掉内容。 */
+    @Test
+    void resizableDialogUsesAutoScrollBars() throws Exception {
+        FxTestHarness.run(() -> {
+            boolean previous = FxTestMode.isOffscreen();
+            FxTestMode.setOffscreen(true);
+            try {
+                StackPane host = new StackPane();
+                FxDialog dialog = FxDialog.of("Title", "Resizable content").resizable(true);
+                dialog.show(host);
+                ScrollPane scroll = (ScrollPane) dialog.sceneRoot().lookup(".f-dialog-scroll");
+                assertNotNull(scroll);
+                assertEquals(ScrollPane.ScrollBarPolicy.AS_NEEDED, scroll.getVbarPolicy(),
+                    "resizable dialog must keep vertical scroll bars available");
+                assertEquals(ScrollPane.ScrollBarPolicy.AS_NEEDED, scroll.getHbarPolicy(),
+                    "resizable dialog must keep horizontal scroll bars available");
+                dialog.hide();
+            } finally {
+                FxTestMode.setOffscreen(previous);
+            }
+        });
+    }
+
+    /** 可缩放对话框可按首显高度上限紧凑打开，同时不压缩内容最小高度，改由滚动区承接。 */
+    @Test
+    void initialHeightCapsFirstShowWithoutShrinkingContent() throws Exception {
+        FxTestHarness.run(() -> {
+            boolean previous = FxTestMode.isOffscreen();
+            FxTestMode.setOffscreen(true);
+            try {
+                Region content = new Region();
+                content.setMinSize(580, 780);
+                content.setPrefSize(604, 780);
+                VBox box = new VBox(content);
+                box.setPrefHeight(820);
+                FxDialog dialog = FxDialog.of("Title", null)
+                    .resizable(true)
+                    .initialHeight(620)
+                    .contentFill(true);
+                dialog.setContent(box);
+                dialog.show(new StackPane());
+                assertEquals(620.0, dialog.sceneRoot().getLayoutBounds().getHeight(), 1.0,
+                    "initialHeight must cap first-show window content height");
+                assertEquals(780.0, content.getHeight(), 1.0,
+                    "capped dialog must scroll instead of shrinking content below its min height");
                 dialog.hide();
             } finally {
                 FxTestMode.setOffscreen(previous);

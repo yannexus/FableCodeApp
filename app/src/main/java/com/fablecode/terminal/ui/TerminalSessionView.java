@@ -8,7 +8,9 @@ import com.fablecode.terminal.vt.VtTerminal;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -25,6 +27,7 @@ public final class TerminalSessionView {
 
   private final List<String> command;
   private final Path workingDirectory;
+  private final Map<String, String> environment;
   private final VtTerminal terminal;
   private final TerminalCanvas canvas;
   private final Object writeLock = new Object();
@@ -33,21 +36,40 @@ public final class TerminalSessionView {
   private volatile PtySession session;
   private volatile boolean closed;
   private Thread readerThread;
+  private Thread watcherThread;
   private Runnable onExit = () -> {
   };
   private Consumer<Throwable> onError = failure -> {
   };
 
   public TerminalSessionView(List<String> command, Path workingDirectory) {
-    this(command, workingDirectory, new VtTerminal(100, 30));
+    this(command, workingDirectory, Map.of(), new VtTerminal(100, 30));
   }
 
   public TerminalSessionView(List<String> command, Path workingDirectory, VtTerminal terminal) {
+    this(command, workingDirectory, Map.of(), terminal);
+  }
+
+  /**
+   * 带追加环境变量的终端会话（ACP 终端型登录用）。
+   *
+   * @param command          命令行
+   * @param workingDirectory 工作目录
+   * @param environment      追加 / 覆盖的环境变量
+   */
+  public TerminalSessionView(List<String> command, Path workingDirectory,
+                             Map<String, String> environment) {
+    this(command, workingDirectory, environment, new VtTerminal(100, 30));
+  }
+
+  public TerminalSessionView(List<String> command, Path workingDirectory,
+                             Map<String, String> environment, VtTerminal terminal) {
     if (command == null || command.isEmpty()) {
       throw new IllegalArgumentException("终端启动命令不能为空");
     }
     this.command = List.copyOf(command);
     this.workingDirectory = workingDirectory;
+    this.environment = environment == null ? Map.of() : Map.copyOf(environment);
     this.terminal = Objects.requireNonNull(terminal, "terminal");
     this.canvas = new TerminalCanvas(terminal);
     this.canvas.setInputHandler(this::write);
@@ -71,8 +93,12 @@ public final class TerminalSessionView {
       return true;
     }
     try {
-      PtySession opened = PtyBackends.open(PtySpec.of(
-          command, workingDirectory, new PtySize(terminal.cols(), terminal.rows())));
+      Map<String, String> env = new LinkedHashMap<>();
+      env.put("TERM", "xterm-256color");
+      env.put("COLORTERM", "truecolor");
+      env.putAll(environment);
+      PtySession opened = PtyBackends.open(new PtySpec(
+          command, workingDirectory, env, new PtySize(terminal.cols(), terminal.rows())));
       attach(opened);
       return true;
     } catch (IOException | RuntimeException failure) {
@@ -99,6 +125,9 @@ public final class TerminalSessionView {
     readerThread = new Thread(this::readLoop, "fablecode-terminal-reader");
     readerThread.setDaemon(true);
     readerThread.start();
+    watcherThread = new Thread(this::watchExit, "fablecode-terminal-exit-watcher");
+    watcherThread.setDaemon(true);
+    watcherThread.start();
   }
 
   /** 是否有活跃子进程。 */
@@ -158,6 +187,10 @@ public final class TerminalSessionView {
       return;
     }
     closed = true;
+    Thread watcher = watcherThread;
+    if (watcher != null && watcher != Thread.currentThread()) {
+      watcher.interrupt();
+    }
     PtySession current = session;
     if (current != null) {
       try {
@@ -212,6 +245,30 @@ public final class TerminalSessionView {
     } finally {
       if (!closed) {
         notifyExit();
+      }
+    }
+  }
+
+  /**
+   * 子进程存活轮询：Windows ConPTY 的子进程退出后输出管道仍由 conhost 持有，
+   * 阻塞中的 {@code read()} 不会返回 EOF；只靠读线程收尾会永远漏掉 {@code onExit}。
+   * 这里独立观察进程状态，确保登录终端等短命命令退出后能立即回调。
+   */
+  private void watchExit() {
+    PtySession current = session;
+    if (current == null) {
+      return;
+    }
+    while (!closed) {
+      if (!current.isAlive()) {
+        notifyExit();
+        return;
+      }
+      try {
+        Thread.sleep(40);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        return;
       }
     }
   }

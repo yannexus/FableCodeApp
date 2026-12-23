@@ -3,6 +3,7 @@ package com.fablecode.ui.conversation;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPulse;
 import com.fableui.ui.components.FStatusRow;
+import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
 import java.util.LinkedHashMap;
@@ -14,6 +15,8 @@ import javafx.util.Duration;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -167,6 +170,9 @@ public final class ToolGroupView extends VBox {
     if (tool.kind() == ToolKind.SUBAGENT && tool.state() == ToolState.RUNNING) {
       row.trailing(subagentLoader());
     }
+    if (tool.hasLineStats()) {
+      row.trailing(diffStats(tool.additions(), tool.deletions()));
+    }
     if (!tool.detailLines().isEmpty()) {
       row.detail(String.join("\n", tool.detailLines()));
       // detail 自身边框与上方工具行之间必须有真实外间距。
@@ -177,6 +183,18 @@ public final class ToolGroupView extends VBox {
     return row;
   }
 
+  /** 行尾增删行统计：绿色 +N、红色 -N，整块不进入文字选区。 */
+  private static Node diffStats(int additions, int deletions) {
+    Label add = new Label("+" + additions);
+    add.getStyleClass().addAll("fx-tool-diff-add", FTextSelection.IGNORE_CLASS);
+    Label del = new Label("-" + deletions);
+    del.getStyleClass().addAll("fx-tool-diff-del", FTextSelection.IGNORE_CLASS);
+    HBox box = new HBox(4, add, del);
+    box.getStyleClass().addAll("fx-tool-diff-stats", FTextSelection.IGNORE_CLASS);
+    box.setAlignment(Pos.CENTER_RIGHT);
+    return box;
+  }
+
   /** 两行展示内容是否完全一致；一致就不重建节点，保住滚动与选区。 */
   private static boolean sameRow(ToolActivity previous, ToolActivity current) {
     return previous.displayName().equals(current.displayName())
@@ -184,6 +202,8 @@ public final class ToolGroupView extends VBox {
         && previous.command().equals(current.command())
         && previous.kind() == current.kind()
         && previous.state() == current.state()
+        && previous.additions() == current.additions()
+        && previous.deletions() == current.deletions()
         && previous.detailLines().equals(current.detailLines());
   }
 

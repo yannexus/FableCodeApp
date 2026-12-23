@@ -1,4 +1,4 @@
-package com.fableui.ui.components;
+package com.fablecode.ui.notify;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,8 +19,9 @@ import javafx.util.Duration;
  *
  * <p>
  * 只负责通知的呈现与生命周期，不关心业务事件。宿主在窗口最小化 / 失焦时可以通过
- * {@link #setDesktopSink(DesktopSink)} 注入桌面提醒；框架本身不依赖 AWT，也不依赖
- * 应用的 i18n：标题与正文都由调用方传入已本地化的字符串。
+ * {@link #setDesktopSink(DesktopSink)} 注入桌面提醒（FableCode 中即 {@link DesktopNotifier}）。
+ * 该组件归应用层所有（2026-12-21 从 fableui 迁入）；标题与正文仍由调用方传入已本地化的字符串，
+ * 样式规则在应用侧 {@code components.css}。
  * </p>
  */
 public final class FNoticeCenter extends StackPane {

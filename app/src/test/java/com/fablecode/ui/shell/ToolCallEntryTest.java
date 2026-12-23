@@ -361,6 +361,40 @@ class ToolCallEntryTest {
     }
 
     /**
+     * 同一调用更新覆盖统计；同路径合并的后续调用累加统计。
+     */
+    @Test
+    void mergesLineStatsPerCallAndAccumulatesAcrossCalls() {
+        ToolCallEntry entry = new ToolCallEntry("e1", ROOT);
+        entry.merge(new AcpSessionService.ToolCallState("e1", "Edit", "", "edit", "edit",
+                "in_progress", "src/Main.java", "", "", List.of(), 2, 1), START);
+        assertEquals(2, entry.toActivity().additions());
+        assertEquals(1, entry.toActivity().deletions());
+
+        entry.merge(new AcpSessionService.ToolCallState("e1", "", "", "", "", "completed",
+                "", "", "", List.of(), 4, 1), START.plusSeconds(1));
+        assertEquals(4, entry.toActivity().additions());
+        assertEquals(1, entry.toActivity().deletions());
+
+        entry.merge(new AcpSessionService.ToolCallState("e2", "Edit", "", "edit", "edit",
+                "completed", "src/Main.java", "", "", List.of(), 3, 2), START.plusSeconds(2));
+        assertEquals(7, entry.toActivity().additions());
+        assertEquals(3, entry.toActivity().deletions());
+        assertTrue(entry.toActivity().hasLineStats());
+    }
+
+    /** 读取类工具即使上游误带增删统计，也不应进入合并结果或显示 +N -N。 */
+    @Test
+    void readToolIgnoresLineStats() {
+        ToolCallEntry entry = new ToolCallEntry("r1", ROOT);
+        entry.merge(new AcpSessionService.ToolCallState("r1", "Read", "", "read", "read",
+                "completed", "src/Main.java", "", "", List.of(), 3, 1), START);
+        assertTrue(!entry.toActivity().hasLineStats());
+        assertEquals(-1, entry.toActivity().additions());
+        assertEquals(-1, entry.toActivity().deletions());
+    }
+
+    /**
      * 构造一份解析快照。
      */
     private static AcpSessionService.ToolCallState state(String id, String title, String name,

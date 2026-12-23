@@ -253,6 +253,9 @@ public final class FTextSelection {
   /** 宿主上是否已经装过布局监听（用节点属性做标记，避免重复累积）。 */
   private static final String HOST_LISTENER_MARK = "f-text-selection-host-listener";
 
+  /** 同一逻辑行被拆成多个文本节点（超长行折行）时，复制不在这组节点之间插换行。 */
+  private static final String SAME_LINE_GROUP_KEY = "f-text-selection-same-line-group";
+
   /** 下一次点击要吞掉（拖选结束后系统仍会补一个 MOUSE_CLICKED）。 */
   private boolean suppressClick;
 
@@ -323,6 +326,23 @@ public final class FTextSelection {
     copyLabel = text == null || text.isBlank()
         ? FxStrings.get(FxStrings.Keys.COPY) : text;
     return this;
+  }
+
+  /**
+   * 标记一组文本节点属于同一逻辑行：复制时组内直接拼接，不因节点分属不同视觉行而插换行。
+   *
+   * @param node  可选文本节点（TextFlow 里的子 {@link Text}）
+   * @param group 同一逻辑行共用的组对象；null 表示清除标记
+   */
+  public static void sameLineGroup(Node node, Object group) {
+    if (node == null) {
+      return;
+    }
+    if (group == null) {
+      node.getProperties().remove(SAME_LINE_GROUP_KEY);
+    } else {
+      node.getProperties().put(SAME_LINE_GROUP_KEY, group);
+    }
   }
 
   /**
@@ -966,6 +986,12 @@ public final class FTextSelection {
   /** 两个 run 之间的分隔符：同一正文段直接拼接，同一视觉行补空格，否则换行。 */
   private String separator(Run previous, Run current) {
     if (previous.flowKey == current.flowKey) {
+      return "";
+    }
+    // 超长行折行后同一逻辑行被拆到多行，复制时仍应拼回一行，不能凭空插入换行。
+    Object previousGroup = previous.node.getProperties().get(SAME_LINE_GROUP_KEY);
+    if (previousGroup != null && previousGroup.equals(
+        current.node.getProperties().get(SAME_LINE_GROUP_KEY))) {
       return "";
     }
     Bounds a = previous.bounds;

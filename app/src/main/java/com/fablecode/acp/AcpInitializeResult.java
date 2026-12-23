@@ -19,6 +19,15 @@ public record AcpInitializeResult(
         JsonNode raw) {
 
     /**
+     * 解析后的认证方式列表（{@code authMethods} 为空或格式不符时为空列表）。
+     *
+     * @return 认证方式
+     */
+    public java.util.List<AcpAuthMethod> parsedAuthMethods() {
+        return AcpAuthMethod.parseList(authMethods);
+    }
+
+    /**
      * Agent 是否声明支持 {@code session/load}。
      *
      * @return true 表示可恢复历史会话

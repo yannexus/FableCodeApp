@@ -435,6 +435,22 @@
     -fx-text-fill: -fx-fableui-text-secondary;
 }
 
+/* 托盘右键菜单：独立透明窗口内复用 FPopover 卡片与 PopoverItem 行，只补退出项危险色。 */
+/* 透明窗口的场景根：清掉 Modena .root 默认背景，只保留卡片与阴影，四周透出桌面。 */
+.fx-tray-menu-root {
+    -fx-background-color: transparent;
+}
+
+.fx-tray-menu .fx-tray-menu-exit:hover .f-popover-item-title,
+.fx-tray-menu .fx-tray-menu-exit:focused .f-popover-item-title {
+    -fx-text-fill: -fx-fableui-text-danger;
+}
+
+.fx-tray-menu .fx-tray-menu-exit:hover .f-icon-shape-outline,
+.fx-tray-menu .fx-tray-menu-exit:focused .f-icon-shape-outline {
+    -fx-stroke: -fx-fableui-text-danger;
+}
+
 /* 通知收纳浮层：历史记录列表。 */
 .fx-notice-pop-title-icon {
     -fx-fill: transparent;

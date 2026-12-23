@@ -11,10 +11,9 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -63,13 +62,55 @@ final class CodeLinesView extends Pane {
   /** 行号列右侧留白。 */
   private static final double NUMBER_GAP_RIGHT = 16;
 
-  /** 高亮 token：注释 / 字符串 / 关键字 / 数字。 */
-  private static final Pattern TOKEN = Pattern.compile(
-      "(//.*$)|(\"(?:\\\\.|[^\"\\\\])*\")|('(?:\\\\.|[^'\\\\])*')|"
-          + "(\\b(?:package|import|public|private|protected|static|final|class|interface|record|"
-          + "enum|extends|implements|new|return|if|else|for|while|switch|case|try|catch|"
-          + "throw|throws|void|boolean|int|long|double|float|char|byte|short|null|true|false|"
-          + "this|super)\\b)|(\\b\\d+(?:\\.\\d+)?\\b)");
+  /** 着色关键字集合。 */
+  private static final Set<String> KEYWORDS = Set.of(
+      "package", "import", "public", "private", "protected", "static", "final", "class",
+      "interface", "record", "enum", "extends", "implements", "new", "return", "if", "else",
+      "for", "while", "switch", "case", "try", "catch", "throw", "throws", "void", "boolean",
+      "int", "long", "double", "float", "char", "byte", "short", "null", "true", "false",
+      "this", "super");
+
+  /**
+   * 单行超过这个长度就不再切分着色段，整行按普通文本渲染。
+   *
+   * <p>压缩后的 HTML / JS 一行几万字符、上千个引号，切成上千个 Text 节点后文本排版、选区
+   * 测量会被拖到逐帧卡顿；整行一个节点既保持完整内容，也不影响滚动帧率。</p>
+   */
+  private static final int MAX_HIGHLIGHT_LINE = 4000;
+
+  /**
+   * 单行超过这个字符数就按视口宽度折成多条视觉行显示。
+   *
+   * <p>几 MB 压成一行的 JS 即使不语法着色，整串塞给一个 {@link Text} 也会让文本排版和
+   * 宽度测量失控。折行后每段只有一屏宽，交给行虚拟化正常回收；普通长行（包括几万字符的
+   * 压缩 HTML 行）仍保持单行横向滚动，不改变已有手感。</p>
+   */
+  private static final int WRAP_THRESHOLD = 64 * 1024;
+
+  /** 折行时每段至少容纳的显示列数，防止窗口极窄时按一个字一行拆出天文数字的行。 */
+  private static final int MIN_WRAP_COLUMNS = 32;
+
+  /** 折行列数按 8 列量化，窗口拖动缩放时不必每移动 1px 就重排整条长行。 */
+  private static final int WRAP_COLUMN_STEP = 8;
+
+  /** 超长行按当前视口宽度折成的视觉行；没有超长行时为 null，保持逻辑行与视觉行一一对应。 */
+  private int[] segmentLine;
+
+  private int[] segmentStart;
+
+  private int[] segmentEnd;
+
+  /** 本次折行用的显示列数；-1 表示尚未折行。 */
+  private int wrapColumns = -1;
+
+  /** 本次折行用的字体。 */
+  private Font wrappedFont;
+
+  /** 文件里有超过 {@link #WRAP_THRESHOLD} 的极长行，需要在拿到字体 / 视口宽后折行。 */
+  private boolean hasLongLines;
+
+  /** 折行参数变了，已物化的行节点要在下一次布局按新视觉行重绑。 */
+  private boolean rowsStale;
 
   /** 外侧滚动容器；视口高度与滚动位置都从它读取。 */
   private final FScrollPane scroll;
@@ -172,10 +213,23 @@ final class CodeLinesView extends Pane {
       normalized = normalized.substring(0, normalized.length() - 1);
     }
     lines = normalized.split("\n", -1);
+    hasLongLines = false;
+    for (String line : lines) {
+      if (line.length() > WRAP_THRESHOLD) {
+        hasLongLines = true;
+        break;
+      }
+    }
+    segmentLine = null;
+    segmentStart = null;
+    segmentEnd = null;
+    wrapColumns = -1;
+    wrappedFont = null;
+    rowsStale = false;
     digits = Math.max(MIN_DIGITS, String.valueOf(Math.max(1, lines.length)).length());
     gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * NUMBER_CHAR_WIDTH;
-    // 新内容要重新量宽度：旧字体 / 旧宽度都不能沿用，否则横向滚动条会指向上一份文件。
-    widestCandidates = LineWidths.widestIndices(Arrays.asList(lines));
+    // 新内容要重新量宽度：极长行会被折行，不参与单行宽度测量；旧字体 / 旧宽度都不能沿用。
+    widestCandidates = LineWidths.widestIndices(Arrays.asList(lines), WRAP_THRESHOLD);
     widestText = -1;
     measuredFont = null;
     measuredTrailing = -1;
@@ -209,12 +263,14 @@ final class CodeLinesView extends Pane {
 
   @Override
   protected double computePrefHeight(double width) {
+    ensureWrappedRows();
     Insets insets = getInsets();
-    return insets.getTop() + insets.getBottom() + lines.length * ROW_HEIGHT;
+    return insets.getTop() + insets.getBottom() + rowCount() * ROW_HEIGHT;
   }
 
   @Override
   protected double computePrefWidth(double height) {
+    ensureWrappedRows();
     // 在算 prefWidth 的时机测量：这里只是查询，不改布局；测量结果直接决定这次布局里
     // 滚动容器给内容多宽，也就决定了要不要出现横向滚动条。
     measureContentWidth();
@@ -227,15 +283,24 @@ final class CodeLinesView extends Pane {
 
   @Override
   protected void layoutChildren() {
+    ensureWrappedRows();
+    if (rowsStale) {
+      // 折行参数变化后视觉行数变了：旧行绑定的是旧段，先清空重建。
+      selection.clear();
+      pinnedRows.clear();
+      clearRows();
+      rowsStale = false;
+    }
     Insets insets = getInsets();
+    int totalRows = rowCount();
     double viewportHeight = scroll.getViewportBounds().getHeight();
-    double totalHeight = insets.getTop() + insets.getBottom() + lines.length * ROW_HEIGHT;
+    double totalHeight = insets.getTop() + insets.getBottom() + totalRows * ROW_HEIGHT;
     double offset = scroll.getVvalue() * Math.max(0, totalHeight - viewportHeight);
 
     int first = Math.max(0,
         (int) Math.floor((offset - insets.getTop()) / ROW_HEIGHT) - OVERSCAN);
-    first = Math.min(first, lines.length);
-    int last = Math.min(lines.length,
+    first = Math.min(first, totalRows);
+    int last = Math.min(totalRows,
         (int) Math.ceil((offset + viewportHeight - insets.getTop()) / ROW_HEIGHT) + OVERSCAN);
     last = Math.max(first, last);
 
@@ -334,6 +399,116 @@ final class CodeLinesView extends Pane {
     widestText = LineWidths.widestPixels(Arrays.asList(lines), widestCandidates, font) + trailing;
   }
 
+  /** 视觉行数：普通文件等于逻辑行数，含极长行时等于折行后的段数。 */
+  private int rowCount() {
+    return segmentLine == null ? lines.length : segmentLine.length;
+  }
+
+  /**
+   * 确保极长行按当前字体与视口宽度折成视觉行。
+   *
+   * <p>只重建分段表，不在这里动场景图：{@code computePrefHeight} 会在布局前查询总高度，
+   * 若这时清空子节点会打断父容器的遍历；真正回收旧行交给下一次 {@code layoutChildren}。</p>
+   */
+  private void ensureWrappedRows() {
+    if (!hasLongLines) {
+      segmentLine = null;
+      return;
+    }
+    Font font = measureText.getFont();
+    if (font == null) {
+      font = Font.getDefault();
+    }
+    double charWidth = charWidth(font);
+    double viewport = viewportWidth();
+    if (viewport <= 0) {
+      viewport = 800;
+    }
+    double trailing = Math.max(4, measureFlow.getInsets().getRight());
+    double available = viewport - gutter - trailing - charWidth * 2;
+    int rawColumns = (int) Math.floor(Math.max(0, available) / charWidth);
+    int columns = Math.max(MIN_WRAP_COLUMNS,
+        (rawColumns / WRAP_COLUMN_STEP) * WRAP_COLUMN_STEP);
+    if (segmentLine != null && columns == wrapColumns && font.equals(wrappedFont)) {
+      return;
+    }
+    wrapColumns = columns;
+    wrappedFont = font;
+    rebuildSegments(columns);
+    rowsStale = true;
+  }
+
+  /** 等宽字体单字符像素宽；字体度量失败时退化为 7.5px。 */
+  private static double charWidth(Font font) {
+    Text probe = new Text("MMMMMMMMMM");
+    probe.setFont(font);
+    double width = probe.getLayoutBounds().getWidth() / 10.0;
+    return width > 0 && Double.isFinite(width) ? width : 7.5;
+  }
+
+  /** 把文本切成显示列数不超过 {@code columns} 的段；普通行保持一段不变。 */
+  private void rebuildSegments(int columns) {
+    int capacity = Math.max(16, lines.length);
+    int[] lineIndexes = new int[capacity];
+    int[] starts = new int[capacity];
+    int[] ends = new int[capacity];
+    int count = 0;
+    for (int lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      String line = lines[lineIndex];
+      if (line.length() <= WRAP_THRESHOLD) {
+        if (count == lineIndexes.length) {
+          int next = lineIndexes.length * 2;
+          lineIndexes = Arrays.copyOf(lineIndexes, next);
+          starts = Arrays.copyOf(starts, next);
+          ends = Arrays.copyOf(ends, next);
+        }
+        lineIndexes[count] = lineIndex;
+        starts[count] = 0;
+        ends[count] = line.length();
+        count++;
+        continue;
+      }
+      int from = 0;
+      int index = 0;
+      int used = 0;
+      while (index < line.length()) {
+        int codePoint = line.codePointAt(index);
+        int width = LineWidths.columns(codePoint);
+        if (index > from && used + width > columns) {
+          if (count == lineIndexes.length) {
+            int next = lineIndexes.length * 2;
+            lineIndexes = Arrays.copyOf(lineIndexes, next);
+            starts = Arrays.copyOf(starts, next);
+            ends = Arrays.copyOf(ends, next);
+          }
+          lineIndexes[count] = lineIndex;
+          starts[count] = from;
+          ends[count] = index;
+          count++;
+          from = index;
+          used = 0;
+        }
+        used += width;
+        index += Character.charCount(codePoint);
+      }
+      if (from < line.length()) {
+        if (count == lineIndexes.length) {
+          int next = lineIndexes.length * 2;
+          lineIndexes = Arrays.copyOf(lineIndexes, next);
+          starts = Arrays.copyOf(starts, next);
+          ends = Arrays.copyOf(ends, next);
+        }
+        lineIndexes[count] = lineIndex;
+        starts[count] = from;
+        ends[count] = line.length();
+        count++;
+      }
+    }
+    segmentLine = Arrays.copyOf(lineIndexes, count);
+    segmentStart = Arrays.copyOf(starts, count);
+    segmentEnd = Arrays.copyOf(ends, count);
+  }
+
   /** 视口宽；还没布局出视口时退化为滚动容器自身的宽度。 */
   private double viewportWidth() {
     double viewport = scroll.getViewportBounds().getWidth();
@@ -376,35 +551,118 @@ final class CodeLinesView extends Pane {
   /** 一行语法着色后的一段文字。 */
   private record Token(String text, String style) {}
 
-  /** 把一行按词法切成着色段；空行给一个空格，保证行高成立。 */
+  /**
+   * 把一行按词法切成着色段；空行给一个空格，保证行高成立。
+   *
+   * <p>手写线性扫描而不是正则：Java 正则的 {@code (?:...)*} 对长引号串每字符递归一层，
+   * 压缩 HTML 里三万多字符的行会直接 {@link StackOverflowError}，异常从布局阶段抛出后
+   * 正在重建的行窗口只完成一半，滚动时就表现为行丢失 / 后面内容不再显示。手工扫描没有
+   * 递归深度问题，也不会回溯。</p>
+   */
   private static List<Token> tokenize(String line) {
     if (line.isEmpty()) {
       return List.of(new Token(" ", "fx-code-plain"));
     }
-    List<Token> tokens = new ArrayList<>();
-    Matcher matcher = TOKEN.matcher(line);
-    int index = 0;
-    while (matcher.find()) {
-      if (matcher.start() > index) {
-        tokens.add(new Token(line.substring(index, matcher.start()), "fx-code-plain"));
-      }
-      String style;
-      if (matcher.group(1) != null) {
-        style = "fx-code-comment";
-      } else if (matcher.group(2) != null || matcher.group(3) != null) {
-        style = "fx-code-string";
-      } else if (matcher.group(4) != null) {
-        style = "fx-code-keyword";
-      } else {
-        style = "fx-code-number";
-      }
-      tokens.add(new Token(matcher.group(), style));
-      index = matcher.end();
+    if (line.length() > MAX_HIGHLIGHT_LINE) {
+      return List.of(new Token(line, "fx-code-plain"));
     }
-    if (index < line.length()) {
-      tokens.add(new Token(line.substring(index), "fx-code-plain"));
+    List<Token> tokens = new ArrayList<>();
+    int length = line.length();
+    int plainStart = 0;
+    int index = 0;
+    while (index < length) {
+      char ch = line.charAt(index);
+      int end = -1;
+      String style = null;
+      if (ch == '/' && index + 1 < length && line.charAt(index + 1) == '/') {
+        end = length;
+        style = "fx-code-comment";
+      } else if (ch == '"' || ch == '\'') {
+        end = quotedEnd(line, index);
+        if (end > index) {
+          style = "fx-code-string";
+        }
+      } else if (isDigit(ch)) {
+        int wordEnd = index + 1;
+        while (wordEnd < length && isDigit(line.charAt(wordEnd))) {
+          wordEnd++;
+        }
+        if (wordEnd + 1 < length && line.charAt(wordEnd) == '.'
+            && isDigit(line.charAt(wordEnd + 1))) {
+          wordEnd += 2;
+          while (wordEnd < length && isDigit(line.charAt(wordEnd))) {
+            wordEnd++;
+          }
+        }
+        if (wordEnd < length && isWordPart(line.charAt(wordEnd))) {
+          // 123abc 这类带后缀的不算数字，整段按普通文本跳过，避免从中间切出关键字。
+          index = wordEnd;
+          while (index < length && isWordPart(line.charAt(index))) {
+            index++;
+          }
+          continue;
+        }
+        end = wordEnd;
+        style = "fx-code-number";
+      } else if (isWordStart(ch)) {
+        int wordEnd = index + 1;
+        while (wordEnd < length && isWordPart(line.charAt(wordEnd))) {
+          wordEnd++;
+        }
+        if (KEYWORDS.contains(line.substring(index, wordEnd))) {
+          end = wordEnd;
+          style = "fx-code-keyword";
+        } else {
+          // 普通标识符保持在当前普通文本片段里，不单独切段。
+          index = wordEnd;
+          continue;
+        }
+      }
+      if (style == null) {
+        index++;
+        continue;
+      }
+      if (index > plainStart) {
+        tokens.add(new Token(line.substring(plainStart, index), "fx-code-plain"));
+      }
+      tokens.add(new Token(line.substring(index, end), style));
+      index = end;
+      plainStart = end;
+      if ("fx-code-comment".equals(style)) {
+        break;
+      }
+    }
+    if (plainStart < length) {
+      tokens.add(new Token(line.substring(plainStart), "fx-code-plain"));
     }
     return tokens;
+  }
+
+  /** 引号串的结束下标（含右引号）；没有闭合引号时返回 -1。 */
+  private static int quotedEnd(String line, int quoteIndex) {
+    char quote = line.charAt(quoteIndex);
+    int length = line.length();
+    for (int index = quoteIndex + 1; index < length; index++) {
+      char ch = line.charAt(index);
+      if (ch == '\\') {
+        index++;
+      } else if (ch == quote) {
+        return index + 1;
+      }
+    }
+    return -1;
+  }
+
+  private static boolean isDigit(char value) {
+    return value >= '0' && value <= '9';
+  }
+
+  private static boolean isWordStart(char value) {
+    return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') || value == '_';
+  }
+
+  private static boolean isWordPart(char value) {
+    return isWordStart(value) || isDigit(value);
   }
 
   /**
@@ -457,11 +715,30 @@ final class CodeLinesView extends Pane {
       box.setMaxHeight(ROW_HEIGHT);
     }
 
-    /** 让本行显示第 {@code line} 行（0 起）的内容。 */
-    private void bind(int line) {
-      number.setText(String.valueOf(line + 1));
+    /** 让本行显示第 {@code displayIndex} 条视觉行（0 起）的内容。 */
+    private void bind(int displayIndex) {
+      int lineIndex;
+      String text;
+      boolean continuation = false;
+      Object lineGroup = null;
+      if (segmentLine == null) {
+        lineIndex = displayIndex;
+        text = lines[lineIndex];
+      } else {
+        lineIndex = segmentLine[displayIndex];
+        int from = segmentStart[displayIndex];
+        int to = segmentEnd[displayIndex];
+        text = lines[lineIndex].substring(from, to);
+        continuation = from > 0;
+        if (lines[lineIndex].length() > WRAP_THRESHOLD) {
+          lineGroup = Integer.valueOf(lineIndex);
+        }
+      }
+      number.setText(continuation ? "" : String.valueOf(lineIndex + 1));
       applyGutter();
-      List<Token> target = tokenize(lines[line]);
+      List<Token> target = lines[lineIndex].length() > MAX_HIGHLIGHT_LINE
+          ? List.of(new Token(text.isEmpty() ? " " : text, "fx-code-plain"))
+          : tokenize(text);
       boolean restyled = false;
       for (int i = 0; i < target.size(); i++) {
         Token token = target.get(i);
@@ -481,12 +758,14 @@ final class CodeLinesView extends Pane {
           node.getStyleClass().setAll(token.style());
           restyled = true;
         }
+        FTextSelection.sameLineGroup(node, lineGroup);
         node.setVisible(true);
       }
       for (int i = target.size(); i < tokens.size(); i++) {
         Text node = tokens.get(i);
         node.setText("");
         node.setVisible(false);
+        FTextSelection.sameLineGroup(node, null);
       }
       cssPending = restyled;
     }

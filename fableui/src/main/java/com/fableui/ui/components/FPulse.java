@@ -33,10 +33,33 @@ public final class FPulse {
    * @param target 被呼吸的节点
    */
   public FPulse(Node target) {
+    this(target, PERIOD, FMotion.MIN_OPACITY);
+  }
+
+  /**
+   * 自定义周期与最暗透明度的呼吸脉冲。
+   *
+   * <p>尺寸很小的状态圆点若只用 1 ↔ 0.70 的默认幅度，缩放下几乎看不出在动；
+   * 调用方可传更大的明暗落差，文字类状态仍用默认构造。</p>
+   *
+   * @param target     被呼吸的节点
+   * @param period     一次呼吸周期
+   * @param minOpacity 最暗透明度（0–1）
+   */
+  public FPulse(Node target, Duration period, double minOpacity) {
+    if (target == null) {
+      throw new IllegalArgumentException("target must not be null");
+    }
+    if (period == null || period.lessThanOrEqualTo(Duration.ZERO)) {
+      throw new IllegalArgumentException("period must be positive");
+    }
+    if (!Double.isFinite(minOpacity) || minOpacity < 0 || minOpacity > 1) {
+      throw new IllegalArgumentException("minOpacity must be within 0..1");
+    }
     this.target = target;
-    fade = new FadeTransition(PERIOD, target);
+    fade = new FadeTransition(period, target);
     fade.setFromValue(1.0);
-    fade.setToValue(FMotion.MIN_OPACITY);
+    fade.setToValue(minOpacity);
     fade.setAutoReverse(true);
     fade.setCycleCount(Animation.INDEFINITE);
     fade.setInterpolator(Interpolator.EASE_BOTH);

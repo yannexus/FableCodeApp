@@ -8,6 +8,10 @@ import com.fableui.ui.components.FTextSelection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javafx.application.Platform;
@@ -24,6 +28,20 @@ import javafx.scene.layout.VBox;
  * {@link WorkbenchConsoleView}，对外仍保持同一套 {@link ConsoleSession} 接口。</p>
  */
 final class TerminalConsoleView implements ConsoleSession {
+
+  /**
+   * 抽屉展开后延迟多久再在 FX 线程启动 PTY：让抽屉过渡动画与首帧先完成，
+   * 避免创建终端画布 / 拉起 Shell 的同步开销吃掉动画帧。
+   */
+  private static final long START_DELAY_MS = 160;
+
+  /** 延迟启动定时器（守护线程，避免阻塞应用退出）。 */
+  private static final ScheduledExecutorService STARTER = Executors.newSingleThreadScheduledExecutor(
+      runnable -> {
+        Thread thread = new Thread(runnable, "fablecode-terminal-start");
+        thread.setDaemon(true);
+        return thread;
+      });
 
   /** 工作区目录来源。 */
   private final Supplier<Path> workspaceSupplier;
@@ -60,6 +78,12 @@ final class TerminalConsoleView implements ConsoleSession {
 
   /** 是否已尝试启动（成功或回退都只发生一次）。 */
   private boolean startAttempted;
+
+  /** 已排队的延迟启动任务；尚未排队 / 已完成时为 null。 */
+  private ScheduledFuture<?> startTask;
+
+  /** 启动完成（或回退）后是否把焦点交给输入区。 */
+  private boolean focusRequested;
 
   /** 是否已构建。 */
   private boolean built;
@@ -157,15 +181,12 @@ final class TerminalConsoleView implements ConsoleSession {
         fallback.focusInput();
         return;
       }
-      if (!startAttempted) {
-        startNow();
-      }
-      if (fallback != null) {
-        fallback.focusInput();
-        return;
-      }
       if (canvas != null) {
         canvas.requestFocus();
+      } else if (!startAttempted) {
+        // PTY 还没启动：记下焦点意图，延迟启动完成后再聚焦，不在本次展开事件里同步启动。
+        focusRequested = true;
+        scheduleStartIfReady();
       }
     });
   }
@@ -184,7 +205,10 @@ final class TerminalConsoleView implements ConsoleSession {
       return;
     }
     if (!startAttempted) {
+      // 外部命令必须立即写入，取消仍排队的延迟启动。
+      cancelScheduledStart();
       startNow();
+      focusRequested = false;
     }
     if (fallback != null) {
       fallback.runExternalCommand(command);
@@ -243,6 +267,8 @@ final class TerminalConsoleView implements ConsoleSession {
       return;
     }
     closed = true;
+    cancelScheduledStart();
+    focusRequested = false;
     if (fallback != null) {
       fallback.close();
     }
@@ -281,7 +307,10 @@ final class TerminalConsoleView implements ConsoleSession {
     return sessionError;
   }
 
-  /** 懒启动：只有节点已挂进场景且自身及祖先可见时才真正打开 PTY。 */
+  /**
+   * 懒启动：只有节点已挂进场景且自身及祖先可见时才真正打开 PTY；
+   * 先排到 {@link #START_DELAY_MS} 毫秒后，等抽屉过渡 / 首帧完成再在 FX 线程创建终端。
+   */
   private void ensureStartedIfReady() {
     if (closed || startAttempted || fallback != null) {
       return;
@@ -289,7 +318,57 @@ final class TerminalConsoleView implements ConsoleSession {
     if (paneRoot.getScene() == null || !isVisibleInTree(paneRoot)) {
       return;
     }
+    scheduleStartIfReady();
+  }
+
+  /** 排队一次延迟启动；已排队或已启动则忽略。 */
+  private void scheduleStartIfReady() {
+    if (closed || startAttempted || fallback != null || startTask != null) {
+      return;
+    }
+    if (paneRoot.getScene() == null || !isVisibleInTree(paneRoot)) {
+      return;
+    }
+    try {
+      startTask = STARTER.schedule(() -> {
+        try {
+          Platform.runLater(this::runScheduledStart);
+        } catch (IllegalStateException toolkitStopped) {
+          // FX 工具包已停止：不再启动。
+        }
+      }, START_DELAY_MS, TimeUnit.MILLISECONDS);
+    } catch (RuntimeException rejected) {
+      startTask = null;
+    }
+  }
+
+  /** 延迟任务到点后的 FX 线程启动；期间抽屉又收起则取消，等下次展开重新排队。 */
+  private void runScheduledStart() {
+    startTask = null;
+    if (closed || startAttempted || fallback != null) {
+      return;
+    }
+    if (paneRoot.getScene() == null || !isVisibleInTree(paneRoot)) {
+      return;
+    }
     startNow();
+    if (focusRequested) {
+      focusRequested = false;
+      if (fallback != null) {
+        fallback.focusInput();
+      } else if (canvas != null) {
+        canvas.requestFocus();
+      }
+    }
+  }
+
+  /** 取消尚未执行的延迟启动任务。 */
+  private void cancelScheduledStart() {
+    ScheduledFuture<?> task = startTask;
+    startTask = null;
+    if (task != null) {
+      task.cancel(false);
+    }
   }
 
   /** 打开原生 PTY；失败则无声回退到旧控制台，保证 Console 页签始终可用。 */
@@ -297,6 +376,7 @@ final class TerminalConsoleView implements ConsoleSession {
     if (startAttempted || closed) {
       return;
     }
+    cancelScheduledStart();
     startAttempted = true;
     AppSettings.Console settings = readSettings();
     appearance = settings;

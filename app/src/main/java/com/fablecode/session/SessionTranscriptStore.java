@@ -394,6 +394,10 @@ public final class SessionTranscriptStore {
             if (item instanceof ErrorNotice error) {
                 List<StoredAction> actions = new ArrayList<>();
                 for (ErrorAction action : error.actions()) {
+                    // 登录入口依赖当前连接状态：重启后必然失效，不随快照落盘。
+                    if (action.kind() == ErrorActionKind.AUTH) {
+                        continue;
+                    }
                     actions.add(new StoredAction(action.kind().name(), action.labelKey()));
                 }
                 return new StoredItem("error", null, null, null, null, null, false,
@@ -531,9 +535,14 @@ public final class SessionTranscriptStore {
             }
             List<ErrorAction> values = new ArrayList<>(actions.size());
             for (StoredAction action : actions) {
-                if (action != null) {
-                    values.add(action.toAction());
+                if (action == null) {
+                    continue;
                 }
+                ErrorAction restored = action.toAction();
+                if (restored.kind() == ErrorActionKind.AUTH) {
+                    continue;
+                }
+                values.add(restored);
             }
             return List.copyOf(values);
         }
@@ -551,19 +560,25 @@ public final class SessionTranscriptStore {
             String statusKey,
             String duration,
             List<String> detailLines,
-            String command) {
+            String command,
+            Integer additions,
+            Integer deletions) {
 
         /** 工具活动 → 落盘形态。 */
         static StoredTool of(ToolActivity tool) {
             return new StoredTool(tool.name(), tool.nameKey(), tool.target(),
                     tool.kind().name(), tool.state().name(), tool.statusKey(), tool.duration(),
-                    tool.detailLines(), tool.command());
+                    tool.detailLines(), tool.command(),
+                    tool.hasLineStats() ? tool.additions() : null,
+                    tool.hasLineStats() ? tool.deletions() : null);
         }
 
         /** 落盘形态 → 工具活动；未知枚举按中性值处理。 */
         ToolActivity toTool() {
+            int add = additions == null ? -1 : additions;
+            int del = deletions == null ? -1 : deletions;
             return new ToolActivity(name, nameKey, target, kind(kind), state(state), statusKey,
-                    duration, detailLines, command);
+                    duration, detailLines, command, add, del);
         }
 
         /** 读取工具类型。 */

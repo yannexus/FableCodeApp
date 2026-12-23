@@ -11,6 +11,7 @@ import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Scene;
 import javafx.scene.control.ScrollPane.ScrollBarPolicy;
+import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -280,6 +283,140 @@ class FilePaneTest {
         task.get(30, TimeUnit.SECONDS);
     }
 
+    /** 图片模式：小图不放大，大图等比缩到可用区域；可切回文本并支持错误提示。 */
+    @Test
+    void imageModeShowsImageAndFitsWithoutUpscaling() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            WritableImage small = new WritableImage(40, 20);
+            FilePane pane = mountImage(small);
+            assertTrue(pane.isImageMode());
+            assertSame(small, pane.currentImage());
+            assertTrue(pane.imageView().isVisible(), "图片节点应可见");
+            assertEquals("", pane.imageNoticeText(), "正常图片不应显示提示");
+            assertEquals(40, pane.imageView().getFitWidth(), 0.01, "小图保持原始宽度");
+            assertEquals(20, pane.imageView().getFitHeight(), 0.01, "小图保持原始高度");
+
+            WritableImage large = new WritableImage(1200, 800);
+            assertTrue(pane.updateImage(new WorkbenchModel.FilePreview("large.png", "Image",
+                "", false, ""), large, ""));
+            assertSame(large, pane.currentImage());
+            pane.getParent().applyCss();
+            pane.getParent().layout();
+            assertTrue(pane.imageView().getFitHeight() <= 600,
+                "大图应等比缩到视口内：" + pane.imageView().getFitHeight());
+            assertTrue(pane.imageView().getFitWidth() < 1200);
+            double ratio = pane.imageView().getFitWidth() / pane.imageView().getFitHeight();
+            assertEquals(1.5, ratio, 0.02, "缩放后保持宽高比");
+
+            assertFalse(pane.updateImage(new WorkbenchModel.FilePreview("large.png", "Image",
+                "", true, ""), large, ""), "图片未变不重复切换");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 缩放：放大 / 缩小更新比例与百分比，点百分比恢复适应窗口，放大超出视口后可滚动。 */
+    @Test
+    void zoomInOutAndReset() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mountImage(new WritableImage(400, 200));
+            assertTrue(pane.isFitZoom());
+            assertEquals(1.0, pane.imageZoom(), 0.01, "小图适应窗口保持 100%");
+            assertEquals("100%", pane.zoomLabelText());
+
+            pane.zoomIn();
+            assertFalse(pane.isFitZoom());
+            assertEquals(1.25, pane.imageZoom(), 0.01);
+            assertEquals("125%", pane.zoomLabelText());
+            assertEquals(500, pane.imageView().getFitWidth(), 0.5);
+            assertEquals(250, pane.imageView().getFitHeight(), 0.5);
+
+            pane.zoomOut();
+            assertEquals(1.0, pane.imageZoom(), 0.01);
+            assertEquals("100%", pane.zoomLabelText());
+
+            pane.zoomIn();
+            pane.resetZoom();
+            assertTrue(pane.isFitZoom());
+            assertEquals(1.0, pane.imageZoom(), 0.01);
+            assertEquals("100%", pane.zoomLabelText());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 大图放大后舞台超出视口，滚动区可滚动；缩放比例有上下限。 */
+    @Test
+    void zoomedImageCanScrollAndIsClamped() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mountImage(new WritableImage(2000, 1000));
+            assertTrue(pane.isFitZoom());
+            assertTrue(pane.imageZoom() < 1.0, "大图适应窗口应缩小");
+            assertTrue(pane.imageView().getFitWidth() <= 900, "适应后宽度不超过视口");
+
+            pane.zoomIn();
+            pane.getParent().applyCss();
+            pane.getParent().layout();
+            assertTrue(pane.imageScroll().getContent().prefWidth(-1)
+                    > pane.imageScroll().getViewportBounds().getWidth(),
+                "放大后图片应超出视口宽度，允许横向滚动");
+
+            for (int index = 0; index < 40; index++) {
+                pane.zoomIn();
+            }
+            assertEquals(8.0, pane.imageZoom(), 0.001, "最大缩放 800%");
+            for (int index = 0; index < 80; index++) {
+                pane.zoomOut();
+            }
+            assertEquals(0.05, pane.imageZoom(), 0.001, "最小缩放 5%");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 图片加载失败显示提示行；切回文本模式释放图片引用。 */
+    @Test
+    void imageNoticeAndModeSwitchBackToText() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            WritableImage image = new WritableImage(10, 10);
+            FilePane pane = mountImage(image);
+            pane.setImage(new WorkbenchModel.FilePreview("broken.png", "Image", "", false, ""),
+                null, "无法预览该图片");
+            assertTrue(pane.isImageMode());
+            assertNull(pane.currentImage());
+            assertEquals("无法预览该图片", pane.imageNoticeText());
+            assertFalse(pane.imageView().isVisible(), "失败时隐藏图片节点");
+
+            pane.setFile(new WorkbenchModel.FilePreview("note.txt", "Text", "hello", false));
+            assertFalse(pane.isImageMode());
+            assertNull(pane.currentImage());
+            assertEquals("hello", pane.preview().content());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 构造只为图片预览布局的面板。 */
+    private static FilePane mountImage(javafx.scene.image.Image image) {
+        FilePane pane = new FilePane();
+        StackPane root = new StackPane(pane);
+        Scene scene = new Scene(root, 900, 600);
+        for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+            "theme/theme-dark.css", "components/components.css", "pages/file.css")) {
+            scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+        }
+        pane.setImage(new WorkbenchModel.FilePreview("pic.png", "Image", "", false, ""), image, "");
+        root.applyCss();
+        root.layout();
+        root.applyCss();
+        root.layout();
+        return pane;
+    }
+
     /** 横向滚动条是否可见。 */
     private static boolean horizontalBarVisible(FilePane pane) {
         javafx.scene.Node bar = pane.lookup(".scroll-bar:horizontal");
@@ -317,6 +454,102 @@ class FilePaneTest {
     private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y) {
         return new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1,
             false, false, false, false, true, false, false, false, false, true, null);
+    }
+
+    /** 几 MB 压成一行的极长行按视口折成多条视觉行，不把整串塞给单个 Text；复制不插换行。 */
+    @Test
+    void hugeSingleLineWrapsIntoVirtualRowsWithoutGiantTextNode() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            String giant = "var blob=\"" + "abc123".repeat(20_000) + "\";";
+            FilePane pane = mount("head\n" + giant + "\ntail");
+            settle(pane);
+            assertTrue(pane.renderedLineCount() > 1,
+                "极长行应拆成多条可见的视觉行，实际 " + pane.renderedLineCount());
+            assertTrue(pane.renderedLineCount() < 80,
+                "视觉行仍须虚拟化，只保留视口附近，实际 " + pane.renderedLineCount());
+            List<TextFlow> rows = visibleRows(pane);
+            for (TextFlow row : rows) {
+                for (javafx.scene.Node child : row.getChildren()) {
+                    if (child instanceof Text text) {
+                        assertTrue(text.getText().length() <= 500,
+                            "单个 Text 不得承载整条极长行，实际长度 " + text.getText().length());
+                    }
+                }
+            }
+            assertTrue(rows.get(1).getChildren().getFirst() instanceof Text first
+                && first.getText().startsWith("var blob=\""));
+            assertFalse(horizontalBarVisible(pane),
+                "折行后每段都在视口内，不应靠横向滚动条补看");
+
+            // 同一逻辑行的相邻两段拖选复制时不应插入换行。
+            StringBuilder expected = new StringBuilder();
+            for (int index = 1; index <= 2; index++) {
+                for (javafx.scene.Node child : rows.get(index).getChildren()) {
+                    if (child instanceof Text text) {
+                        expected.append(text.getText());
+                    }
+                }
+            }
+            dragSelect(rows.get(1), rows.get(2));
+            assertEquals(expected.toString(), pane.textSelection().selectedText(),
+                "同一逻辑行的折行段复制时应拼回原样，不能插入换行");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 超长压缩行（数万字符、上千引号）不能因词法切分抛 StackOverflow，导致滚动时行丢失。 */
+    @Test
+    void longQuotedLineRendersCompletelyWithoutOverflow() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            String minified = "var a=[" + "\"item\",".repeat(6000) + "];";
+            FilePane pane = mount("head\n" + minified + "\ntail");
+            settle(pane);
+            assertEquals(3, pane.renderedLineCount(), "三行都应渲染出来");
+            List<TextFlow> rows = visibleRows(pane);
+            StringBuilder rendered = new StringBuilder();
+            for (javafx.scene.Node child : rows.get(1).getChildren()) {
+                if (child instanceof Text text) {
+                    rendered.append(text.getText());
+                }
+            }
+            assertEquals(minified, rendered.toString(), "超长行内容必须完整，不能截断或半途丢失");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 普通代码行仍保留关键字 / 数字 / 注释 / 字符串着色。 */
+    @Test
+    void shortCodeLineKeepsSyntaxHighlighting() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("int x = 42; // note\nString s = \"hi\";");
+            List<TextFlow> rows = visibleRows(pane);
+            String[] first = new String[rows.get(0).getChildren().size()];
+            List<String> firstStyles = new java.util.ArrayList<>();
+            StringBuilder firstText = new StringBuilder();
+            for (int i = 0; i < rows.get(0).getChildren().size(); i++) {
+                Text span = (Text) rows.get(0).getChildren().get(i);
+                firstText.append(span.getText());
+                firstStyles.addAll(span.getStyleClass());
+            }
+            assertEquals("int x = 42; // note", firstText.toString());
+            assertTrue(firstStyles.contains("fx-code-keyword"), "关键字应着色：" + firstStyles);
+            assertTrue(firstStyles.contains("fx-code-number"), "数字应着色：" + firstStyles);
+            assertTrue(firstStyles.contains("fx-code-comment"), "注释应着色：" + firstStyles);
+            StringBuilder secondText = new StringBuilder();
+            for (javafx.scene.Node child : rows.get(1).getChildren()) {
+                if (child instanceof Text span) {
+                    secondText.append(span.getText());
+                }
+            }
+            assertEquals("String s = \"hi\";", secondText.toString());
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
     }
 
     /**

@@ -107,6 +107,8 @@ public final class I18nKeys {
     public static final String ACP_ERROR_SESSION_LOAD = "acp.error.session_load";
     /** Agent 不支持 session/load。 */
     public static final String ACP_ERROR_LOAD_UNSUPPORTED = "acp.error.load_unsupported";
+    /** Agent 要求先完成登录（auth_required）。 */
+    public static final String ACP_ERROR_AUTH_REQUIRED = "acp.error.auth_required";
 
     /** 命令行用法。 */
     public static final String CLI_USAGE = "cli.usage";
@@ -448,6 +450,48 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_RUN_IN_CONSOLE = "ui.file.context_run_in_console";
     /** 文件树 / 页签右键：在外部窗口运行脚本。 */
     public static final String UI_FILE_CONTEXT_RUN_EXTERNAL = "ui.file.context_run_external";
+    /** 文件树右键：复制（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_COPY = "ui.file.context_copy";
+    /** 文件树右键：剪切（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_CUT = "ui.file.context_cut";
+    /** 文件树右键：粘贴到目标目录。 */
+    public static final String UI_FILE_CONTEXT_PASTE = "ui.file.context_paste";
+    /** 文件树右键：重命名（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_RENAME = "ui.file.context_rename";
+    /** 文件树右键：删除（文件 / 文件夹）。 */
+    public static final String UI_FILE_CONTEXT_DELETE = "ui.file.context_delete";
+    /** 删除确认框：标题（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_TITLE = "ui.file.delete.title";
+    /** 删除确认框：删除文件时的说明（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_FILE_BODY = "ui.file.delete.file_body";
+    /** 删除确认框：删除文件夹时的说明（参数是条目名称）。 */
+    public static final String UI_FILE_DELETE_FOLDER_BODY = "ui.file.delete.folder_body";
+    /** 删除确认框：确认按钮。 */
+    public static final String UI_FILE_DELETE_ACTION = "ui.file.delete.action";
+    /** 删除失败：磁盘操作失败。 */
+    public static final String UI_FILE_DELETE_FAILED = "ui.file.delete.failed";
+    /** 重命名对话框：标题。 */
+    public static final String UI_FILE_RENAME_TITLE = "ui.file.rename.title";
+    /** 重命名对话框：副标题（参数是当前名称）。 */
+    public static final String UI_FILE_RENAME_SUBTITLE = "ui.file.rename.subtitle";
+    /** 重命名对话框：名称输入框占位。 */
+    public static final String UI_FILE_RENAME_PROMPT = "ui.file.rename.prompt";
+    /** 重命名对话框：确认按钮。 */
+    public static final String UI_FILE_RENAME_ACTION = "ui.file.rename.action";
+    /** 重命名对话框：名称没变时的提示。 */
+    public static final String UI_FILE_RENAME_SAME = "ui.file.rename.same";
+    /** 粘贴 / 重命名 / 重命名失败：名称不合法。 */
+    public static final String UI_FILE_OP_INVALID_NAME = "ui.file.op_invalid_name";
+    /** 重命名失败：已有同名条目。 */
+    public static final String UI_FILE_OP_NAME_TAKEN = "ui.file.op_name_taken";
+    /** 粘贴失败：源已不存在或越出工作区。 */
+    public static final String UI_FILE_OP_INVALID_SOURCE = "ui.file.op_invalid_source";
+    /** 粘贴失败：目标目录不可用。 */
+    public static final String UI_FILE_OP_INVALID_TARGET = "ui.file.op_invalid_target";
+    /** 粘贴失败：目录不能粘贴到自身或子目录。 */
+    public static final String UI_FILE_OP_INTO_SELF = "ui.file.op_into_self";
+    /** 粘贴失败：磁盘操作失败。 */
+    public static final String UI_FILE_OP_FAILED = "ui.file.op_failed";
     /** 没有可用的当前对话，无法添加附件。 */
     public static final String UI_FILE_NO_CONVERSATION = "ui.file.no_conversation";
     /** 打开资源管理器失败。 */
@@ -639,6 +683,42 @@ public final class I18nKeys {
 
     /** 错误块正文：Agent / 传输层返回的原生错误（参数是脱敏后的文本）。 */
     public static final String UI_ERROR_NATIVE_DETAIL = "ui.error.native_detail";
+
+    /** 错误块动作：打开 ACP 登录入口。 */
+    public static final String UI_ERROR_SIGN_IN = "ui.error.sign_in";
+
+    /** ACP 登录弹窗：标题。 */
+    public static final String UI_AUTH_TITLE = "ui.auth.title";
+
+    /** ACP 登录弹窗：副标题。 */
+    public static final String UI_AUTH_SUBTITLE = "ui.auth.subtitle";
+
+    /** ACP 登录弹窗：认证请求进行中。 */
+    public static final String UI_AUTH_WORKING = "ui.auth.working";
+
+    /** ACP 登录弹窗：认证失败前缀。 */
+    public static final String UI_AUTH_FAILED = "ui.auth.failed";
+
+    /** ACP 登录弹窗：Agent 未声明任何认证方式。 */
+    public static final String UI_AUTH_NO_METHODS = "ui.auth.no_methods";
+
+    /** ACP 登录终端窗口：标题（参数为认证方式名称）。 */
+    public static final String UI_AUTH_TERMINAL_TITLE = "ui.auth.terminal_title";
+
+    /** ACP 登录终端窗口：操作提示。 */
+    public static final String UI_AUTH_TERMINAL_HINT = "ui.auth.terminal_hint";
+
+    /** ACP 登录终端窗口：非 0 退出码（参数为退出码）。 */
+    public static final String UI_AUTH_TERMINAL_EXIT = "ui.auth.terminal_exit";
+
+    /** ACP 登录终端窗口：启动失败。 */
+    public static final String UI_AUTH_TERMINAL_START_FAILED = "ui.auth.terminal_start_failed";
+
+    /** ACP 登录：认证成功提示。 */
+    public static final String UI_AUTH_AUTHENTICATED = "ui.auth.authenticated";
+
+    /** ACP 登录：重试按钮。 */
+    public static final String UI_AUTH_RETRY = "ui.auth.retry";
 
     /** 状态栏：日志文件不可写，仅在内存保留。 */
     public static final String UI_STATUS_LOGS_UNWRITABLE = "ui.status.logs_unwritable";
@@ -1277,6 +1357,16 @@ public final class I18nKeys {
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */
     public static final String UI_FILE_BINARY = "ui.file.binary";
+    /** 文件页签：图片超过预览上限。 */
+    public static final String UI_FILE_IMAGE_TOO_LARGE = "ui.file.image.too_large";
+    /** 文件页签：图片无法解码。 */
+    public static final String UI_FILE_IMAGE_UNSUPPORTED = "ui.file.image.unsupported";
+    /** 文件页签：放大图片。 */
+    public static final String UI_FILE_IMAGE_ZOOM_IN = "ui.file.image.zoom_in";
+    /** 文件页签：缩小图片。 */
+    public static final String UI_FILE_IMAGE_ZOOM_OUT = "ui.file.image.zoom_out";
+    /** 文件页签：适应窗口（重置缩放）。 */
+    public static final String UI_FILE_IMAGE_ZOOM_FIT = "ui.file.image.zoom_fit";
     /** 文件页签：内容截断说明。 */
     public static final String UI_FILE_TRUNCATED = "ui.file.truncated";
     /** 文件页签：磁盘上文件已删除 / 不可读。 */

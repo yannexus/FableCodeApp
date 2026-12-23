@@ -137,8 +137,68 @@ public final class GitService {
         GitStatus withLists = new GitStatus(status.branch(), status.clean(), status.changes(), null,
                 status.ahead(), status.behind(), readStashes(directory), readTags(directory));
         // 分支没有上游时 status 的分支行只有 `## main`，ahead / behind 恒为 0——
-        // 本地刚提交完也显示「待推送 0」，会误导。改为数不在任何远端跟踪分支上的本地提交。
-        return trackedByUpstream(output) ? withLists : withUnpushedAhead(directory, withLists);
+        // 本地刚提交完也显示「待推送 0」，会误导。优先找同名远程分支计算差异，
+        // 找不到再退化为「数不在任何远端跟踪分支上的本地提交」。
+        return trackedByUpstream(output) ? withLists : withUntrackedBranchCounts(directory, withLists);
+    }
+
+    /**
+     * 没有 upstream 时的计数：有同名远程分支就按它算 ahead / behind，否则数未推送提交。
+     *
+     * <p>命令行 {@code git push origin branch} 不带 {@code -u} 时，远端明明有更新，但
+     * {@code git status --branch} 不会给 ahead / behind；用户看到的可更新数恒为 0。
+     * 这里只读同名远程引用补算差异，不擅自修改分支配置。多个远端都有同名分支且没有
+     * {@code origin} 时无法判断该看哪一个，退回原口径。</p>
+     *
+     * @param directory 工作目录
+     * @param status    原始状态
+     * @return 补上计数的状态
+     */
+    private GitStatus withUntrackedBranchCounts(Path directory, GitStatus status) {
+        String remoteRef = matchedRemoteBranch(directory, status.branch());
+        if (remoteRef != null) {
+            CommandResult counts = readCommand(directory, "git", "rev-list", "--left-right",
+                    "--count", "HEAD...refs/remotes/" + remoteRef);
+            if (counts.error() == null) {
+                String[] parts = counts.output().strip().split("\\s+");
+                if (parts.length == 2) {
+                    try {
+                        int ahead = Integer.parseInt(parts[0]);
+                        int behind = Integer.parseInt(parts[1]);
+                        return new GitStatus(status.branch(), status.clean(), status.changes(),
+                                status.error(), ahead, behind, status.stashes(), status.tags());
+                    } catch (NumberFormatException ignored) {
+                        // 解析失败按旧口径继续尝试。
+                    }
+                }
+            }
+        }
+        return withUnpushedAhead(directory, status);
+    }
+
+    /**
+     * 找与本地分支同名的远程分支（{@code <remote>/<branch>}）。
+     *
+     * @param directory 工作目录
+     * @param branch    本地分支名
+     * @return 远程引用名（如 {@code origin/tree}）；没有或无法唯一确定时返回 null
+     */
+    private String matchedRemoteBranch(Path directory, String branch) {
+        if (branch == null || branch.isBlank()) {
+            return null;
+        }
+        String preferred = "origin/" + branch;
+        List<String> matches = new ArrayList<>();
+        for (String ref : listRemoteBranches(directory)) {
+            int slash = ref.indexOf('/');
+            if (slash > 0 && ref.substring(slash + 1).equals(branch)) {
+                matches.add(ref);
+            }
+        }
+        if (matches.contains(preferred)) {
+            return preferred;
+        }
+        return matches.size() == 1 ? matches.get(0) : null;
     }
 
     /**
@@ -1033,7 +1093,22 @@ public final class GitService {
         }
         if (listBranches(directory).contains(local)) {
             // 同名本地分支已存在：按普通切换处理，不覆盖本地提交。
-            return runSwitch(directory, "switch", "--no-guess", "--", local);
+            SwitchResult switched = runSwitch(directory, "switch", "--no-guess", "--", local);
+            if (!switched.ok() || hasUpstream(directory)) {
+                return switched;
+            }
+            // 本地分支没有上游（例如命令行 push 没带 -u）：既然用户明确点了这条远程分支，
+            // 就顺手把 upstream 补上，否则 fetch 后看不出落后、pull 也会报没有跟踪信息。
+            String remote = ref.substring(0, slash);
+            SyncResult linked = setUpstream(directory, remote, local);
+            if (!linked.ok()) {
+                AppLog.warn(LogChannel.GIT, "remote_checkout_upstream_failed ref={0} key={1}",
+                        ref, linked.messageKey());
+                return switched;
+            }
+            String message = switched.message().isBlank() ? linked.message()
+                    : switched.message() + "\n" + linked.message();
+            return new SwitchResult(true, message, switched.messageKey());
         }
         return runSwitch(directory, "switch", "--no-guess", "--track", "-c", local, ref);
     }
@@ -2852,6 +2927,43 @@ public final class GitService {
     }
 
     /**
+     * 为没有 upstream 的新分支选择默认发布远端：沿用当前分支或 master / main
+     * 已配置的 remote，再次是 {@code origin}，最后退回第一个远端。
+     *
+     * <p>只复用远端名，不复用 master 的上游分支（新分支应绑定
+     * {@code <remote>/<新分支名>}）。</p>
+     *
+     * @param directory 工作目录
+     * @return 远端名；没有任何远端时返回空串
+     */
+    public String defaultPublishRemote(Path directory) {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return "";
+        }
+        List<String> remotes = listRemotes(directory);
+        if (remotes.isEmpty()) {
+            return "";
+        }
+        String current = currentBranchName(directory);
+        List<String> candidates = new ArrayList<>();
+        if (!current.isBlank()) {
+            candidates.add(current);
+        }
+        candidates.add("master");
+        candidates.add("main");
+        for (String branch : candidates) {
+            String remote = configValue(directory, "", "branch." + branch + ".remote");
+            if (!remote.isBlank() && remotes.contains(remote)) {
+                return remote;
+            }
+        }
+        if (remotes.contains("origin")) {
+            return "origin";
+        }
+        return remotes.get(0);
+    }
+
+    /**
      * 当前分支是否至少有一个提交（HEAD 可解析）。
      *
      * <p>刚 init 的空仓库没有 HEAD，首次推送一定会被 Git 以「src refspec 不匹配」拒绝，
@@ -3353,6 +3465,22 @@ public final class GitService {
      * @return 结果
      */
     public synchronized SyncResult pull(Path directory) {
+        if (directory != null && Files.isDirectory(directory) && !hasUpstream(directory)) {
+            // 没有 upstream 但存在同名远程分支（命令行 push 没带 -u）：先补绑定再 pull；
+            // 否则 fetch 后明明显示可更新，点 Pull 却只得到「没有跟踪信息」。
+            String branch = currentBranchName(directory);
+            String remoteRef = matchedRemoteBranch(directory, branch);
+            if (remoteRef != null) {
+                int slash = remoteRef.indexOf('/');
+                if (slash > 0) {
+                    SyncResult linked = setUpstream(directory, remoteRef.substring(0, slash), branch);
+                    if (!linked.ok()) {
+                        AppLog.warn(LogChannel.GIT, "pull_upstream_bind_failed ref={0} key={1}",
+                                remoteRef, linked.messageKey());
+                    }
+                }
+            }
+        }
         return sync(directory, "pull", "git", "pull", "--no-edit");
     }
 
