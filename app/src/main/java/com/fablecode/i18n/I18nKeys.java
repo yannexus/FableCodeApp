@@ -2351,10 +2351,7 @@ public final class I18nKeys {
         "ui.git.checkout_commit.action";
     public static final String UI_GIT_CHECKOUT_COMMIT_OK = "ui.git.checkout_commit.ok";
     public static final String UI_GIT_IGNORE_ADD = "ui.git.ignore.add";
-    public static final String UI_GIT_IGNORE_EDIT = "ui.git.ignore.edit";
-    public static final String UI_GIT_IGNORE_TITLE = "ui.git.ignore.title";
-    public static final String UI_GIT_IGNORE_SUBTITLE = "ui.git.ignore.subtitle";
-    public static final String UI_GIT_IGNORE_SAVE = "ui.git.ignore.save";
+
     public static final String UI_GIT_IGNORE_SAVED = "ui.git.ignore.saved";
     public static final String UI_GIT_IGNORE_INVALID = "ui.git.ignore.invalid";
     public static final String UI_GIT_IGNORE_FAILED = "ui.git.ignore.failed";

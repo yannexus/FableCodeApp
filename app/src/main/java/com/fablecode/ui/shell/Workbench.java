@@ -3491,8 +3491,6 @@ public final class Workbench extends StackPane {
         () -> gitActions.requestRemoteSync("upstream"));
     gitMoreMenu.addSeparator();
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REFLOG), null, gitActions::requestReflog);
-    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT), null,
-        gitActions::requestEditGitignore);
   }
 
   /** 测试用：Git 头部 More 菜单。 */

@@ -3536,34 +3536,6 @@ final class WorkbenchGitActions {
         I18nKeys.UI_GIT_IGNORE_SAVED, I18nKeys.UI_GIT_IGNORE_FAILED);
   }
 
-  /** 打开 .gitignore 编辑弹窗。 */
-  void requestEditGitignore() {
-    Path root = host.projectRoot();
-    if (host.previewMode() || root == null || branchSwitching || gitSyncRunning) {
-      return;
-    }
-    FTextArea area = new FTextArea(host.workspaceService().readGitignore(root)).mono();
-    area.setPrefRowCount(14);
-    area.setPrefColumnCount(48);
-    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_IGNORE_TITLE),
-        I18n.get(I18nKeys.UI_GIT_IGNORE_SUBTITLE))
-        .size(FxDialog.Size.MEDIUM)
-        .tone(FxDialog.Tone.ACCENT);
-    dialog.setContent(area);
-    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
-    cancel.setOnAction(event -> dialog.hide());
-    FButton save = FButton.of(I18n.get(I18nKeys.UI_GIT_IGNORE_SAVE));
-    save.setOnAction(event -> {
-      String content = area.getText() == null ? "" : area.getText();
-      dialog.hide();
-      performHistoryWrite(root, I18nKeys.UI_STATUS_TASK_RESTORING,
-          () -> host.workspaceService().saveGitignore(root, content),
-          I18nKeys.UI_GIT_IGNORE_SAVED, I18nKeys.UI_GIT_IGNORE_FAILED);
-    });
-    dialog.addAction(cancel);
-    dialog.addAction(save);
-    dialog.show(host.overlay());
-  }
 
   /** 查看 reflog，并可在此记录上创建分支或 Reset 当前分支。 */
   void requestReflog() {
