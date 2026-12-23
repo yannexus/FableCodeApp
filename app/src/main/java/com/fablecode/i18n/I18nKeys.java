@@ -244,6 +244,8 @@ public final class I18nKeys {
     public static final String UI_STATUS_NOTIFICATIONS = "ui.status.notifications";
     /** 状态栏：当前文件编码提示。 */
     public static final String UI_STATUS_ENCODING = "ui.status.encoding";
+    /** 状态栏：文件只读标记（当前文件预览不支持编辑）。 */
+    public static final String UI_STATUS_READONLY = "ui.status.readonly";
     /** 状态栏后台任务：扫描工作区。 */
     public static final String UI_STATUS_TASK_SCANNING = "ui.status.task.scanning";
     /** 状态栏后台任务：Git fetch。 */

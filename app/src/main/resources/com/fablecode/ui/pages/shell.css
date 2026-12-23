@@ -435,6 +435,15 @@
     -fx-text-fill: -fx-fableui-text-secondary;
 }
 
+.fx-status-readonly {
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -fx-fableui-accent-text;
+    -fx-background-color: -fx-fableui-accent-soft;
+    -fx-background-radius: 4;
+    -fx-padding: 1 6 1 6;
+}
+
 /* 托盘右键菜单：独立透明窗口内复用 FPopover 卡片与 PopoverItem 行，只补退出项危险色。 */
 /* 透明窗口的场景根：清掉 Modena .root 默认背景，只保留卡片与阴影，四周透出桌面。 */
 .fx-tray-menu-root {

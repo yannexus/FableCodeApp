@@ -541,6 +541,9 @@ public final class Workbench extends StackPane {
   /** 状态栏当前文件编码标签（无文件 / 二进制时隐藏）。 */
   private Label encodingLabel;
 
+  /** 状态栏当前文件只读标记（文件页签激活时显示）。 */
+  private Label readonlyLabel;
+
   /**
    * 生产入口：没有会话、没有打开目录，界面如实显示空态。
    */
@@ -3562,6 +3565,13 @@ public final class Workbench extends StackPane {
     });
     noticePopover.attach(noticeButton, FPopover.Placement.ABOVE);
 
+    // 只读标记位于最左：打开任何文件页签先明确当前预览不可编辑；非文件页签隐藏。
+    readonlyLabel = new Label(I18n.get(I18nKeys.UI_STATUS_READONLY));
+    readonlyLabel.getStyleClass().add("fx-status-readonly");
+    readonlyLabel.setMinWidth(Region.USE_PREF_SIZE);
+    readonlyLabel.setVisible(false);
+    readonlyLabel.setManaged(false);
+
     // 编码标签位于通知按钮左侧；文件页签激活时由 updateStatus() 刷新，无文件 / 二进制时隐藏。
     encodingLabel = new Label();
     encodingLabel.getStyleClass().add("fx-status-encoding");
@@ -3570,8 +3580,8 @@ public final class Workbench extends StackPane {
     encodingLabel.setVisible(false);
     encodingLabel.setManaged(false);
 
-    // 右侧：编码标签在前，通知收纳固定在最右（与窗口右边缘保持对称留白）。
-    statusBar.addRight(encodingLabel, noticeSlot);
+    // 右侧：只读标记、编码标签在前，通知收纳固定在最右（与窗口右边缘保持对称留白）。
+    statusBar.addRight(readonlyLabel, encodingLabel, noticeSlot);
     noticeCenter.setOnChanged(this::syncNoticeButton);
     syncNoticeButton();
     updateEncodingLabel(tabBar.selectedId());
@@ -3669,13 +3679,14 @@ public final class Workbench extends StackPane {
     return time.format(format);
   }
 
-  /** 刷新状态栏当前文件编码标签。 */
+  /** 刷新状态栏当前文件编码标签与只读标记。 */
   private void updateEncodingLabel(String id) {
     if (encodingLabel == null) {
       return;
     }
+    boolean fileTab = id != null && id.startsWith("file:");
     String encoding = "";
-    if (id != null && id.startsWith("file:")) {
+    if (fileTab) {
       FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
       WorkbenchModel.FilePreview preview = pane == null ? null : pane.preview();
       encoding = preview == null ? "" : preview.encoding();
@@ -3684,6 +3695,11 @@ public final class Workbench extends StackPane {
     encodingLabel.setText(show ? encoding : "");
     encodingLabel.setVisible(show);
     encodingLabel.setManaged(show);
+    if (readonlyLabel != null) {
+      // 文件页签（文本 / 图片 / 二进制）当前均为只读预览：打开文件即亮出标记。
+      readonlyLabel.setVisible(fileTab);
+      readonlyLabel.setManaged(fileTab);
+    }
   }
 
   /**

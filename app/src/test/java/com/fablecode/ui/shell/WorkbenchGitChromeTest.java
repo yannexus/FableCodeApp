@@ -189,6 +189,11 @@ class WorkbenchGitChromeTest {
             assertNotNull(root.lookup(".fx-file-pane"), "precondition: the active tab is the file tab");
             assertEquals("src/main/java/com/fablecode/acp/AcpClient.java \u00b7 Modified",
                 statusBarText(root), "status bar under the file tab should show the in-repo path and Modified");
+            Label readonly = (Label) root.lookup(".fx-status-readonly");
+            assertNotNull(readonly, "file tab should expose the read-only status marker");
+            assertTrue(readonly.isVisible() && readonly.isManaged(),
+                "opening a file should show the read-only marker immediately");
+            assertEquals(I18n.get(I18nKeys.UI_STATUS_READONLY), readonly.getText());
             assertNull(root.lookup(".fx-status-copy"),
                 "status bar should not show a Copy path button (copy lives in tree/tab context menus)");
         });

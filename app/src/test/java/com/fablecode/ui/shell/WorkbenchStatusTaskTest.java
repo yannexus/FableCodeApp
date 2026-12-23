@@ -167,7 +167,7 @@ class WorkbenchStatusTaskTest {
     return ink.localToScene(ink.getLayoutBounds());
   }
 
-  /** 状态栏右侧：编码标签在前、通知收纳固定在窗口最右；不再有旧的控制台 / Git 按钮。 */
+  /** 状态栏右侧：只读标记、编码标签在前、通知收纳固定在窗口最右；不再有旧的控制台 / Git 按钮。 */
   @Test
   void statusBarRightKeepsEncodingThenNoticeTray() throws Exception {
     fx(() -> {
@@ -181,13 +181,18 @@ class WorkbenchStatusTaskTest {
           rightChildren.add(child);
         }
       }
-      assertEquals(2, rightChildren.size(), "右侧应只有编码标签与通知收纳");
-      assertTrue(rightChildren.get(0).getStyleClass().contains("fx-status-encoding"),
+      assertEquals(3, rightChildren.size(), "右侧应只有只读标记、编码标签与通知收纳");
+      assertTrue(rightChildren.get(0).getStyleClass().contains("fx-status-readonly"),
+          "只读标记应在最左");
+      assertTrue(rightChildren.get(1).getStyleClass().contains("fx-status-encoding"),
           "编码标签应在通知收纳左侧");
-      assertTrue(rightChildren.get(1).getStyleClass().contains("fx-status-notice"),
+      assertTrue(rightChildren.get(2).getStyleClass().contains("fx-status-notice"),
           "通知收纳应始终在状态栏最右");
 
-      Label encoding = (Label) rightChildren.get(0);
+      Label readonly = (Label) rightChildren.get(0);
+      assertEquals(I18n.get(I18nKeys.UI_STATUS_READONLY), readonly.getText(),
+          "打开文件页签后应亮出只读标记");
+      Label encoding = (Label) rightChildren.get(1);
       assertEquals("UTF-8", encoding.getText(), "fixture 文件默认 UTF-8");
 
       assertNull(root.lookup(".fx-status-notice-btn .text"), "通知入口应为纯图标按钮");
