@@ -367,15 +367,30 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         }
     }
 
-    /** Git 状态刷新与可执行文件偏好。 */
+    /**
+     * Git 状态刷新与可执行文件偏好。
+     *
+     * @param enabled                   是否周期刷新状态
+     * @param statusRefreshIntervalSec  刷新间隔（秒）
+     * @param allowSwitchDuringAgentTask Agent 任务中是否允许切分支
+     * @param runner                    Git 可执行文件路径；空串表示用 PATH
+     * @param autoFetchOnStartup        启动时是否自动 fetch；缺省视为 true（兼容旧文件）
+     */
     public record Git(boolean enabled, int statusRefreshIntervalSec,
-                      boolean allowSwitchDuringAgentTask, String runner) {
+                      boolean allowSwitchDuringAgentTask, String runner,
+                      Boolean autoFetchOnStartup) {
         /** 默认刷新间隔。 */
         public static final int DEFAULT_REFRESH_SECONDS = 5;
 
-        /** 兼容旧的 3 参数构造：runner 默认为空（使用环境变量或 PATH 里的 git）。 */
+        /** 兼容旧的 3 参数构造：runner 默认为空，启动自动 fetch 默认开启。 */
         public Git(boolean enabled, int statusRefreshIntervalSec, boolean allowSwitchDuringAgentTask) {
-            this(enabled, statusRefreshIntervalSec, allowSwitchDuringAgentTask, "");
+            this(enabled, statusRefreshIntervalSec, allowSwitchDuringAgentTask, "", true);
+        }
+
+        /** 兼容旧的 4 参数构造：启动自动 fetch 默认开启。 */
+        public Git(boolean enabled, int statusRefreshIntervalSec, boolean allowSwitchDuringAgentTask,
+                   String runner) {
+            this(enabled, statusRefreshIntervalSec, allowSwitchDuringAgentTask, runner, true);
         }
 
         /** 规范化 Git 偏好。 */
@@ -383,11 +398,12 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             statusRefreshIntervalSec = Math.max(2, Math.min(300, statusRefreshIntervalSec <= 0
                     ? DEFAULT_REFRESH_SECONDS : statusRefreshIntervalSec));
             runner = runner == null ? "" : runner.trim();
+            autoFetchOnStartup = autoFetchOnStartup == null ? Boolean.TRUE : autoFetchOnStartup;
         }
 
         /** 默认 Git 偏好。 */
         public static Git defaults() {
-            return new Git(true, DEFAULT_REFRESH_SECONDS, false, "");
+            return new Git(true, DEFAULT_REFRESH_SECONDS, false, "", true);
         }
     }
 

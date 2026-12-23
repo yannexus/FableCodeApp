@@ -473,6 +473,9 @@ public final class Workbench extends StackPane {
   /** 关闭后不再排队刷新。 */
   private boolean closed;
 
+  /** 应用启动后待执行一次自动 fetch；等首个工作区扫描完成再判断是否有 Git 仓库。 */
+  private boolean startupAutoFetchPending;
+
   /** 标题栏分支切换器（项目名之后，取代左侧面板的分支条）。 */
   private final BranchSwitcherView branchSwitcher = new BranchSwitcherView();
 
@@ -3363,17 +3366,14 @@ public final class Workbench extends StackPane {
     }
   }
 
-  /** 重建同步胶囊菜单：Fetch / Pull / Push。 */
+  /** 重建同步胶囊菜单：Fetch / Pull / Push（纯文字，无前置图标）。 */
   void rebuildGitSyncMenu() {
     gitSyncMenu.clear();
-    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_FETCH),
-        lucide(LucideIcon.Glyph.ARROW_DOWN, "fx-popover-icon"),
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_FETCH), null,
         () -> gitActions.performGitOperation("fetch", ""));
-    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PULL),
-        lucide(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, "fx-popover-icon"),
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PULL), null,
         () -> gitActions.performGitOperation("pull", ""));
-    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PUSH),
-        lucide(LucideIcon.Glyph.ARROW_UP_TO_LINE, "fx-popover-icon"),
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PUSH), null,
         () -> gitActions.performGitOperation("push", ""));
   }
 
@@ -4038,6 +4038,18 @@ public final class Workbench extends StackPane {
    */
   public Path workspaceRoot() {
     return projectRoot;
+  }
+
+  /**
+   * 生产启动入口：请求在首个工作区扫描完成后自动 fetch 一次。
+   *
+   * <p>只由 {@link com.fablecode.FxApp} 在真实启动时调用；预览 / 离屏截图与测试不调用。
+   * 是否真正执行仍以当前偏好 {@code git.autoFetchOnStartup} 为准。</p>
+   */
+  public void scheduleStartupAutoFetch() {
+    if (preview.isBlank() && !closed) {
+      startupAutoFetchPending = true;
+    }
   }
 
   /**
@@ -5469,6 +5481,13 @@ public final class Workbench extends StackPane {
   private void applyWorkspace(WorkspaceSnapshot snapshot) {
     workspaceView.setLoading(false);
     WorkspaceSnapshot previous = workspace;
+    boolean triggerStartupFetch = false;
+    if (startupAutoFetchPending && previous == null) {
+      startupAutoFetchPending = false;
+      triggerStartupFetch = snapshot.available() && snapshot.git().available()
+          && !snapshot.branch().isBlank()
+          && Boolean.TRUE.equals(SettingsRuntime.current().git().autoFetchOnStartup());
+    }
     if (snapshot.equals(previous)) return;
     workspace = snapshot;
     WorkbenchModel.GitSnapshot git = WorkspaceModelMapper.snapshot(snapshot);
@@ -5523,6 +5542,9 @@ public final class Workbench extends StackPane {
     syncWorkspaceTools();
     // 自动刷新不覆盖正在运行 / 等待审批 / 文件页签的状态文案。
     updateStatus();
+    if (triggerStartupFetch) {
+      gitActions.autoFetchOnStartup();
+    }
   }
 
   /**

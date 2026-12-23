@@ -1048,6 +1048,53 @@ final class WorkbenchGitActions {
   }
 
   /**
+   * 启动后静默 fetch 一次：不改工作区、不弹成功/失败通知，只更新远端引用并重扫计数。
+   *
+   * <p>网络不可用或远端报错时只记日志，避免每次启动都弹错误打扰用户；
+   * 若用户已经抢先触发了其他 Git 写操作则直接跳过，不打断手动操作。</p>
+   */
+  void autoFetchOnStartup() {
+    Path root = host.projectRoot();
+    if (host.previewMode() || root == null || !Files.isDirectory(root)
+        || branchSwitching || gitSyncRunning) {
+      return;
+    }
+    gitSyncRunning = true;
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        gitTaskKey("fetch"));
+    host.workspaceExecutor().execute(() -> {
+      GitService.SyncResult result = null;
+      RuntimeException failure = null;
+      try {
+        result = host.workspaceService().fetch(root);
+      } catch (RuntimeException e) {
+        failure = e;
+      }
+      final GitService.SyncResult fetchResult = result;
+      final RuntimeException fetchFailure = failure;
+      Platform.runLater(() -> {
+        gitSyncRunning = false;
+        host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+        if (fetchFailure != null) {
+          AppLog.warn(LogChannel.GIT, "startup_fetch_failed error={0}",
+              fetchFailure.getClass().getSimpleName());
+        } else if (fetchResult == null || !fetchResult.ok()) {
+          String detail = fetchResult == null || fetchResult.message() == null
+              ? "" : LogRedactor.redact(fetchResult.message());
+          AppLog.warn(LogChannel.GIT, "startup_fetch_failed detail={0}",
+              detail.substring(0, Math.min(300, detail.length())));
+        } else {
+          AppLog.info(LogChannel.GIT, "startup_fetch_done output={0}",
+              LogRedactor.redact(fetchResult.message()));
+        }
+        if (root.equals(host.projectRoot())) {
+          host.refreshWorkspace();
+        }
+      });
+    });
+  }
+
+  /**
    * 后台执行手动 Git 操作（fetch / pull / commit / push），完成后重扫工作区。
    *
    * <p>执行期间只挡重复触发，不禁用整个工作台、不加遮罩；失败在 Git 面板内就地显示，

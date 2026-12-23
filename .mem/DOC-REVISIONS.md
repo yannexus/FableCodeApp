@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-23 — 启动时自动 fetch（默认开启，可设置）
+
+- **改了什么**：`AppSettings.Git` 新增 `autoFetchOnStartup`（默认 `true`，旧 `settings.json` 缺字段也按开启处理）；Git 设置页 Status refresh 组增加 `Fetch on startup` 开关。`FxApp` 真实启动时调用 `Workbench.scheduleStartupAutoFetch()`，等首个工作区扫描确认当前目录是 Git 仓库后，在后台静默执行一次 `WorkbenchGitActions.autoFetchOnStartup()`（`git fetch --prune`），完成后重扫工作区更新同步计数；不弹成功/失败通知，失败只记日志；若此时已有手动 Git 写操作则跳过。预览 / 离屏截图与测试不触发。
+- **理由**：启动即可看到最新的远端 ahead / behind 数，不必先手动点 Fetch；独立开关让不需要网络访问的启动场景可以关闭。
+- **权衡**：自动 fetch 独立于周期自动刷新开关，关闭自动刷新时仍可在启动时更新远端引用；后台静默执行避免每次启动弹通知；存在远端网络不可达时仅记日志，不阻塞启动也不弹错误。
+- **验证**：`SettingsStoreTest` 18 项（含旧文件缺字段默认开启、显式关闭往返）、`SettingsPagesTest` 10 项（含开关保存与回填）、`WorkbenchGitChromeTest` 19 项、`WorkbenchGitGraphTest` 3 项、`WorkbenchWorkspaceSwitchTest` 3 项通过。
+
 ## 2026-12-23 — Git 面板头部收敛为「分支 + 同步胶囊 + 两个工具」
 
 - **改了什么**：分支摘要占满右栏 40 高头部，分支名前放三节点分叉 `GIT_FORK`（新增到 `LucideIcon`，与标题栏分支切换 / 活动栏的 `GIT` 形状区分）；原来独立摆着的 `0↓ 0↑` 计数合并成一颗可点击的同步胶囊（箭头在前、数字在后、末尾 chevron），点击弹出 Fetch / Pull / Push 菜单；头部右侧只留 24px 的 Refresh / More 两个图标。移除头部重复的 Commit 图标，提交统一走底部提交区。`FSidePanel.leading` 放开 maxWidth，让 HGrow 真正拉满并让胶囊靠右。

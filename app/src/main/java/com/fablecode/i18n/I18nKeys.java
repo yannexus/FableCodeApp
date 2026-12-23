@@ -953,6 +953,12 @@ public final class I18nKeys {
     /** Git 页：自动刷新开关说明。 */
     public static final String UI_SETTINGS_GIT_ENABLED_DESC = "ui.settings.git.enabled_desc";
 
+    /** Git 页：启动时自动 fetch 开关标题。 */
+    public static final String UI_SETTINGS_GIT_AUTO_FETCH = "ui.settings.git.auto_fetch";
+
+    /** Git 页：启动时自动 fetch 开关说明。 */
+    public static final String UI_SETTINGS_GIT_AUTO_FETCH_DESC = "ui.settings.git.auto_fetch_desc";
+
     /** Git 页：刷新间隔行标题。 */
     public static final String UI_SETTINGS_GIT_INTERVAL = "ui.settings.git.interval";
 

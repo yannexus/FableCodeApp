@@ -38,6 +38,7 @@ class SettingsStoreTest {
         assertTrue(settings.ui().layout().rightCollapsed());
         assertTrue(settings.git().enabled());
         assertEquals(5, settings.git().statusRefreshIntervalSec());
+        assertTrue(settings.git().autoFetchOnStartup());
     }
 
     /**
@@ -193,6 +194,23 @@ class SettingsStoreTest {
         AppSettings.Git git = new AppSettings.Git(true, 999, false);
         assertEquals(300, git.statusRefreshIntervalSec());
         assertEquals(2, new AppSettings.Git(true, 1, false).statusRefreshIntervalSec());
+    }
+
+    /** 启动自动 fetch 默认开启；旧 settings.json 缺少该字段时也按开启处理。 */
+    @Test
+    void startupAutoFetchDefaultsOnAndLegacyFileMissingFieldStaysOn() throws Exception {
+        assertTrue(AppSettings.Git.defaults().autoFetchOnStartup());
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        assertTrue(store.save(AppSettings.defaults()
+            .withGit(new AppSettings.Git(true, 5, false, "", false))));
+        assertFalse(store.load().git().autoFetchOnStartup(), "显式关闭应保留");
+
+        Path file = dir.resolve("legacy-settings.json");
+        Files.writeString(file, "{\"version\":1,\"git\":{\"enabled\":true,"
+            + "\"statusRefreshIntervalSec\":10,\"allowSwitchDuringAgentTask\":false}}");
+        AppSettings legacy = new SettingsStore(file).load();
+        assertTrue(legacy.git().autoFetchOnStartup(), "旧文件缺字段时默认开启");
+        assertEquals(10, legacy.git().statusRefreshIntervalSec());
     }
 
     /**

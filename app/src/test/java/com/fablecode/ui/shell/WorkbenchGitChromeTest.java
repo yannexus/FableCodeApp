@@ -354,6 +354,8 @@ class WorkbenchGitChromeTest {
             String[] sync = {I18nKeys.UI_GIT_FETCH, I18nKeys.UI_GIT_PULL, I18nKeys.UI_GIT_PUSH};
             for (int index = 0; index < sync.length; index++) {
                 assertEquals(I18n.get(sync[index]), items.get(index).label().getText());
+                assertNull(items.get(index).lookup(".fx-popover-icon"),
+                    "sync menu items should be text-only without icons");
             }
             workbench.close();
         });
