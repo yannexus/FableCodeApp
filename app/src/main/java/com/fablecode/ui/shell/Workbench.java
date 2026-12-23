@@ -274,23 +274,14 @@ public final class Workbench extends StackPane {
   /** 提交图面板（P1 只读：泳道图 + 提交列表）。 */
   private final GitGraphPane graphPane = new GitGraphPane();
 
-  /** 右栏 Git 工具：拉取远端引用。 */
-  private FButton gitFetchTool;
-
-  /** 右栏 Git 工具：拉取并合并上游。 */
-  private FButton gitPullTool;
-
-  /** 右栏 Git 工具：提交（`git add -A` 后提交全部改动）。 */
-  private FButton gitCommitTool;
-
-  /** 右栏 Git 工具：推送到当前分支上游。 */
-  private FButton gitPushTool;
-
   /** 右栏 Git 工具：重新扫描工作区。 */
   private FButton gitRefreshTool;
 
   /** 右栏 Git 工具：远端 / upstream 更多菜单。 */
   private FButton gitMoreTool;
+
+  /** 分支摘要同步胶囊的菜单：Fetch / Pull / Push。 */
+  private final FPopover gitSyncMenu = new FPopover().group("git-sync-menu");
 
   /** Git 头部 More 菜单（Manage remotes / 指定远端同步 / upstream）。 */
   private final FPopover gitMoreMenu = new FPopover().group("git-more-menu");
@@ -3092,39 +3083,34 @@ public final class Workbench extends StackPane {
     leftPanel.setUserData(PANEL_WORKSPACE);
 
     // 右栏不设标题行：面板由活动栏图标唯一标识，重复面板名没有信息量。
-    // 头部左侧承载当前分支与同步计数（不再占内容区一行），右侧是工具按钮组；
-    // 提交图面板复用同一个头部，只是换成「提交数 + 刷新」。
+    // 头部左侧承载「分支 + 同步胶囊」，右侧只放 Refresh 与 More；Fetch/Pull/Push 收进同步胶囊菜单，
+    // 避免 6 个图标把分支名挤成省略号。提交图面板复用同一个头部，只是换成「提交数 + 刷新」。
     rightPanel.setContent(gitPanel);
     rightPanel.setUserData(PANEL_GIT);
     Node branchSummary = gitPanel.branchSummary();
     javafx.scene.layout.HBox.setHgrow(branchSummary, javafx.scene.layout.Priority.ALWAYS);
     rightPanel.leading().getChildren().add(branchSummary);
     gitPanel.setOnCommit(message -> gitActions.performGitOperation("commit", message));
-    gitFetchTool = panelTool(LucideIcon.Glyph.ARROW_DOWN, I18n.get(I18nKeys.UI_GIT_FETCH),
-        () -> gitActions.performGitOperation("fetch", ""));
-    gitPullTool = panelTool(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, I18n.get(I18nKeys.UI_GIT_PULL),
-        () -> gitActions.performGitOperation("pull", ""));
-    gitCommitTool = panelTool(LucideIcon.Glyph.GIT_COMMIT, I18n.get(I18nKeys.UI_GIT_COMMIT),
-        () -> gitActions.performGitOperation("commit", gitPanel.commitMessage()));
-    gitPushTool = panelTool(LucideIcon.Glyph.ARROW_UP_TO_LINE, I18n.get(I18nKeys.UI_GIT_PUSH),
-        () -> gitActions.performGitOperation("push", ""));
+    gitPanel.syncButton().setOnAction(
+        event -> gitSyncMenu.open(gitPanel.syncButton(), FPopover.Placement.BELOW));
+    gitSyncMenu.onBeforeShow(this::rebuildGitSyncMenu);
+    rebuildGitSyncMenu();
     gitRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::refreshWorkspace);
+    gitRefreshTool.setId("gitRefreshTool");
     gitMoreTool = panelTool(LucideIcon.Glyph.MORE, I18n.get(I18nKeys.UI_GIT_MORE),
         () -> gitMoreMenu.open(gitMoreTool, FPopover.Placement.BELOW));
+    gitMoreTool.setId("gitMoreTool");
     // 不要再用 attach 绑同一个按钮：attach 会再加一个 ACTION 处理器，和 setOnAction 一起
     // 触发两次 toggle（展开后立刻收起），表现为点击 More 没反应。
     gitMoreMenu.onBeforeShow(this::rebuildGitMoreMenu);
     graphRefreshTool = panelTool(LucideIcon.Glyph.REFRESH, I18n.get(I18nKeys.UI_GIT_REFRESH),
         this::reloadGraph);
-    // 六个工具缩到 24：40 高头部左侧要让给分支名与同步计数，工具仍保留 16px 图标与 tooltip。
-    // 提交图头部的「复制 hash」由 GitGraphPane 提供（只在详情态显示），与刷新按钮并排。
-    for (FButton tool : new FButton[] {gitFetchTool, gitPullTool,
-            gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool, graphRefreshTool}) {
+    // 头部工具缩到 24：给分支名与同步胶囊留出整行宽度。
+    for (FButton tool : new FButton[] {gitRefreshTool, gitMoreTool, graphRefreshTool}) {
       tool.boxSize(24);
     }
-    rightPanel.tools().getChildren().addAll(gitFetchTool, gitPullTool,
-        gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool);
+    rightPanel.tools().getChildren().addAll(gitRefreshTool, gitMoreTool);
     rightPanel.setCollapsed(true);
   }
 
@@ -3146,8 +3132,7 @@ public final class Workbench extends StackPane {
       Node summary = gitPanel.branchSummary();
       javafx.scene.layout.HBox.setHgrow(summary, javafx.scene.layout.Priority.ALWAYS);
       rightPanel.leading().getChildren().setAll(summary);
-      rightPanel.tools().getChildren().setAll(gitFetchTool, gitPullTool,
-          gitCommitTool, gitPushTool, gitRefreshTool, gitMoreTool);
+      rightPanel.tools().getChildren().setAll(gitRefreshTool, gitMoreTool);
       rightPanel.setContent(gitPanel);
       rightPanel.setUserData(PANEL_GIT);
     }
@@ -3371,12 +3356,30 @@ public final class Workbench extends StackPane {
    * @param disabled true 表示禁用全部 Git 工具按钮
    */
   private void setGitToolsDisabled(boolean disabled) {
-    for (FButton tool : List.of(gitFetchTool, gitPullTool, gitCommitTool,
-        gitPushTool, gitRefreshTool, gitMoreTool)) {
+    for (FButton tool : List.of(gitRefreshTool, gitMoreTool)) {
       if (tool != null) {
         tool.setDisable(disabled);
       }
     }
+  }
+
+  /** 重建同步胶囊菜单：Fetch / Pull / Push。 */
+  void rebuildGitSyncMenu() {
+    gitSyncMenu.clear();
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_FETCH),
+        lucide(LucideIcon.Glyph.ARROW_DOWN, "fx-popover-icon"),
+        () -> gitActions.performGitOperation("fetch", ""));
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PULL),
+        lucide(LucideIcon.Glyph.ARROW_DOWN_TO_LINE, "fx-popover-icon"),
+        () -> gitActions.performGitOperation("pull", ""));
+    gitSyncMenu.addItem(I18n.get(I18nKeys.UI_GIT_PUSH),
+        lucide(LucideIcon.Glyph.ARROW_UP_TO_LINE, "fx-popover-icon"),
+        () -> gitActions.performGitOperation("push", ""));
+  }
+
+  /** 同步胶囊菜单（回归测试用，包内可见）。 */
+  FPopover gitSyncMenu() {
+    return gitSyncMenu;
   }
 
   /** 重建 Git 头部 More 菜单。 */

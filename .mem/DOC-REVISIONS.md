@@ -4,6 +4,13 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-23 — Git 面板头部收敛为「分支 + 同步胶囊 + 两个工具」
+
+- **改了什么**：分支摘要占满右栏 40 高头部，分支名前放三节点分叉 `GIT_FORK`（新增到 `LucideIcon`，与标题栏分支切换 / 活动栏的 `GIT` 形状区分）；原来独立摆着的 `0↓ 0↑` 计数合并成一颗可点击的同步胶囊（箭头在前、数字在后、末尾 chevron），点击弹出 Fetch / Pull / Push 菜单；头部右侧只留 24px 的 Refresh / More 两个图标。移除头部重复的 Commit 图标，提交统一走底部提交区。`FSidePanel.leading` 放开 maxWidth，让 HGrow 真正拉满并让胶囊靠右。
+- **理由**：6 个无标签图标占掉头部大半宽度，默认 288 栏宽下分支名被截成 `featur...`，同步计数也挤在中间没有落点。合并同类的远端同步动作后，信息层级变成「当前分支 → 同步状态/动作 → 刷新/更多」。
+- **权衡**：Fetch / Pull / Push 多一次点击（从图标变为胶囊菜单），换来分支名完整可读、头部保持单行不增高、动作有文字标签；Refresh / More 仍保持一键直达。
+- **验证**：`WorkbenchGitChromeTest` 19 项、`WorkbenchGitGraphTest` 3 项、`AppCssGuardTest` 5 项通过；离屏预览 `git` 场景确认默认 288 栏宽下完整显示 `feature/acp-session`。
+
 ## 2026-12-22 — ACP 标准认证（authMethods / authenticate / auth_required）
 
 - **改了什么**：新增 `AcpAuthMethod`，解析 `initialize.authMethods` 与 `auth_required`（`-32000`）错误 `data` 中的认证方式；`AcpRequestException` 保留错误 `data`；`AcpClient` 声明 `clientCapabilities.auth.terminal=true` 并新增 `authenticate(methodId)`（超时 5 分钟）。`AcpSessionService` 在 `session/new`、`session/load`、`session/prompt` 遇到 `-32000` 时保留连接、记录被中断的操作并发出 `AuthRequired`；`authenticate` 成功（或登录终端退出码 0 后重建连接）自动重试原提示词 / 会话恢复，并发出 `Authenticated(resumeKind)`；失败发 `AuthFailed`。UI 错误块新增 `Sign in` 动作（`ErrorActionKind.AUTH`），点击弹出认证方式窗口；终端型认证方式打开内置 PTY 登录终端窗口。规则见 `docs/DESIGN.md` §6.6 与 `docs/UI_DESIGN.md` §10.1。
