@@ -25,6 +25,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
@@ -362,8 +363,11 @@ public class FFileTree extends VBox {
     /** 展开箭头。 */
     private final SVGPath arrow;
 
-    /** 对应节点。 */
+    /** 行目标节点：文件，或合并目录链的最后一个真实目录。 */
     private final Item item;
+
+    /** 该行代表的目录链；文件行只有自身一个元素。 */
+    private final List<Item> chain;
 
     /** 深度。 */
     private final int depth;
@@ -373,13 +377,15 @@ public class FFileTree extends VBox {
      *
      * @param root  行节点
      * @param arrow 箭头
-     * @param item  节点
+     * @param item  行目标节点
+     * @param chain 目录链
      * @param depth 深度
      */
-    private RowView(HBox root, SVGPath arrow, Item item, int depth) {
+    private RowView(HBox root, SVGPath arrow, Item item, List<Item> chain, int depth) {
       this.root = root;
       this.arrow = arrow;
       this.item = item;
+      this.chain = chain;
       this.depth = depth;
     }
   }
@@ -477,11 +483,12 @@ public class FFileTree extends VBox {
   /** 当前可见项（与行一一对应，键盘导航用）。 */
   private final List<Item> visibleItems = new ArrayList<>();
 
-  /** 可见项 → 行节点。 */
-  private final Map<Item, HBox> rowByItem = new HashMap<>();
+  /** 可见项（含合并链成员）→ 行视图；合并链中间目录也指向同一行。 */
+  private final Map<Item, RowView> rowByItem = new HashMap<>();
 
-  /** 扁平化可见项 / 深度缓冲（刷新时复用，避免每次分配）。 */
+  /** 扁平化可见项 / 目录链 / 深度缓冲（刷新时复用，避免每次分配）。 */
   private final List<Item> flatItems = new ArrayList<>();
+  private final List<List<Item>> flatChains = new ArrayList<>();
   private final List<Integer> flatDepths = new ArrayList<>();
 
   /** 批量修改的嵌套深度：大于 0 时抑制刷新。 */
@@ -1305,18 +1312,9 @@ public class FFileTree extends VBox {
    * @return true 表示画面上没有仍处于展开状态且带子节点的目录
    */
   public boolean allCollapsed() {
-    for (Item item : expandedSet) {
-      if (item.hasChildren() && isVisibleRow(item)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /** 节点当前是否会画成一行：它和它所有上级目录都处于展开状态。 */
-  private static boolean isVisibleRow(Item item) {
-    for (Item parent = item.parent; parent != null; parent = parent.parent) {
-      if (!parent.expanded || !parent.hasChildren()) {
+    for (RowView view : rowViews) {
+      Item item = view.item;
+      if (item.directory && item.hasChildren() && isChainExpanded(view.chain)) {
         return false;
       }
     }
@@ -1446,24 +1444,22 @@ public class FFileTree extends VBox {
     }
 
     flatItems.clear();
+    flatChains.clear();
     flatDepths.clear();
     for (Item root : roots) {
-      collectVisible(root, 0);
+      collectRootRow(root);
     }
 
     int oldSize = rowViews.size();
     int newSize = flatItems.size();
     int limit = Math.min(oldSize, newSize);
     int prefix = 0;
-    while (prefix < limit
-        && rowViews.get(prefix).item == flatItems.get(prefix)
-        && rowViews.get(prefix).depth == flatDepths.get(prefix)) {
+    while (prefix < limit && sameDisplayRow(rowViews.get(prefix), prefix)) {
       prefix++;
     }
     int suffix = 0;
     while (suffix < limit - prefix
-        && rowViews.get(oldSize - 1 - suffix).item == flatItems.get(newSize - 1 - suffix)
-        && rowViews.get(oldSize - 1 - suffix).depth == flatDepths.get(newSize - 1 - suffix)) {
+        && sameDisplayRow(rowViews.get(oldSize - 1 - suffix), newSize - 1 - suffix)) {
       suffix++;
     }
 
@@ -1471,7 +1467,7 @@ public class FFileTree extends VBox {
     rows.getChildren().subList(prefix, oldSize - suffix).clear();
     rowViews.subList(prefix, oldSize - suffix).clear();
     for (int index = prefix; index < newSize - suffix; index++) {
-      RowView view = createRow(flatItems.get(index), flatDepths.get(index));
+      RowView view = createRow(flatChains.get(index), flatDepths.get(index));
       rows.getChildren().add(index, view.root);
       rowViews.add(index, view);
     }
@@ -1488,9 +1484,35 @@ public class FFileTree extends VBox {
     rowByItem.clear();
     for (RowView view : rowViews) {
       visibleItems.add(view.item);
-      rowByItem.put(view.item, view.root);
+      for (Item member : view.chain) {
+        rowByItem.put(member, view);
+      }
+    }
+    if (selected != null) {
+      RowView selectedView = rowByItem.get(selected);
+      if (selectedView != null && selectedView.item != selected) {
+        selected = selectedView.item;
+        selectedPath.set(selected.path());
+      }
     }
     applySelection();
+  }
+
+  /** 可见行与新的扁平序列在目标、深度和整条目录链上是否一致。 */
+  private boolean sameDisplayRow(RowView view, int index) {
+    if (view.item != flatItems.get(index) || view.depth != flatDepths.get(index)) {
+      return false;
+    }
+    List<Item> chain = flatChains.get(index);
+    if (view.chain.size() != chain.size()) {
+      return false;
+    }
+    for (int member = 0; member < chain.size(); member++) {
+      if (view.chain.get(member) != chain.get(member)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** 空态：一行提示。 */
@@ -1507,28 +1529,149 @@ public class FFileTree extends VBox {
     rowByItem.clear();
   }
 
-  /** 扁平化可见序列；展开目录在这里保证已物化。 */
-  private void collectVisible(Item item, int depth) {
-    flatItems.add(item);
-    flatDepths.add(depth);
-    if (item.directory && item.expanded) {
-      materialize(item);
-      if (item.children != null) {
-        for (Item child : item.children) {
-          collectVisible(child, depth + 1);
+  /** 顶层目录保持独立显示，不参与紧凑合并。 */
+  private void collectRootRow(Item root) {
+    addDisplayRow(List.of(root), 0);
+    if (root.directory && root.expanded) {
+      materialize(root);
+      if (root.children != null) {
+        for (Item child : root.children) {
+          collectChainRow(child, 1);
         }
       }
     }
   }
 
+  /** 将连续的单子目录链合并成一行；折叠时只占一行，不展示末端子项。 */
+  private void collectChainRow(Item start, int depth) {
+    List<Item> chain = buildDisplayChain(start);
+    if (chain.size() > 1 && chain.get(0).expanded && !isChainExpanded(chain)) {
+      // 懒加载补出单子目录后，沿用了用户刚展开的父链状态，自动把整条链打开。
+      for (Item member : chain) {
+        if (member.directory && !member.expanded) {
+          setExpandedState(member, true);
+        }
+      }
+    }
+    List<Item> snapshot = List.copyOf(chain);
+    addDisplayRow(snapshot, depth);
+    Item leaf = snapshot.get(snapshot.size() - 1);
+    if (leaf.directory && isChainExpanded(snapshot)) {
+      materialize(leaf);
+      if (leaf.children != null) {
+        for (Item child : leaf.children) {
+          collectChainRow(child, depth + 1);
+        }
+      }
+    }
+  }
+
+  /** 添加一条可见显示行（链尾是实际交互目标）。 */
+  private void addDisplayRow(List<Item> chain, int depth) {
+    flatChains.add(chain);
+    flatItems.add(chain.get(chain.size() - 1));
+    flatDepths.add(depth);
+  }
+
+  /** 从 start 开始沿「唯一子项且为目录」向下延伸，得到紧凑目录链。 */
+  private List<Item> buildDisplayChain(Item start) {
+    List<Item> chain = new ArrayList<>();
+    chain.add(start);
+    Item current = start;
+    while (current.directory) {
+      Item next = soleKnownDirectoryChild(current);
+      if (next == null) {
+        break;
+      }
+      chain.add(next);
+      current = next;
+    }
+    return chain;
+  }
+
+  /**
+   * 当前已知子项中是否恰好只有一个目录；懒加载尚未扫描过的目录视为未知，不合并。
+   */
+  private Item soleKnownDirectoryChild(Item item) {
+    if (item.children != null) {
+      return item.children.size() == 1 && item.children.get(0).directory
+          ? item.children.get(0) : null;
+    }
+    PendingDir pending = pendingDirs.get(item.path());
+    if (pending == null || !pending.loaded || pending.children.size() != 1) {
+      return null;
+    }
+    Child only = pending.children.get(0);
+    if (!only.directory) {
+      return null;
+    }
+    materializeForDisplay(item, pending);
+    return item.children == null || item.children.isEmpty() ? null : item.children.get(0);
+  }
+
+  /** 仅为显示紧凑链而物化已知目录的子项，不登记进 loadedDirs（尚未展开）。 */
+  private void materializeForDisplay(Item item, PendingDir pending) {
+    pendingDirs.remove(item.path());
+    List<Item> children = new ArrayList<>(pending.children.size());
+    for (Child child : pending.children) {
+      Item created = new Item(this, child.name, item, child.directory);
+      if (!child.directory) {
+        created.mark = marksByPath.getOrDefault(created.path(), Mark.NONE);
+      }
+      children.add(created);
+      byPath.put(created.path(), created);
+    }
+    item.children = children;
+  }
+
+  /** 整条目录链都处于展开态时，这一行才显示为展开。 */
+  private static boolean isChainExpanded(List<Item> chain) {
+    if (chain == null || chain.isEmpty()) {
+      return false;
+    }
+    if (!chain.get(chain.size() - 1).directory) {
+      return false;
+    }
+    for (Item item : chain) {
+      if (!item.expanded) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 展开或收起整条目录链。 */
+  private void setChainExpanded(List<Item> chain, boolean value) {
+    if (value) {
+      for (Item item : chain) {
+        if (item.directory) {
+          setExpandedState(item, true);
+        }
+      }
+      return;
+    }
+    for (int index = chain.size() - 1; index >= 0; index--) {
+      Item item = chain.get(index);
+      if (item.directory) {
+        setExpandedState(item, false);
+      }
+    }
+  }
+
+  /** 切换整条目录链的展开态。 */
+  private void toggleChain(List<Item> chain) {
+    setChainExpanded(chain, !isChainExpanded(chain));
+  }
+
   /**
    * 建一行：目录箭头、图标、名称、鼠标 / 键盘交互。
    *
-   * @param item  节点
+   * @param chain 目录链（文件行只有自身）
    * @param depth 深度
    * @return 行视图
    */
-  private RowView createRow(Item item, int depth) {
+  private RowView createRow(List<Item> chain, int depth) {
+    Item item = chain.get(chain.size() - 1);
     HBox row = new HBox(6);
     row.getStyleClass().add("f-tree-row");
     row.setAlignment(Pos.CENTER_LEFT);
@@ -1567,15 +1710,19 @@ public class FFileTree extends VBox {
       row.getChildren().add(icon);
     }
 
-    Label name = new Label(item.name);
+    Label name = new Label(chainLabel(chain));
     name.getStyleClass().add("f-tree-name");
     // 横向滚动模式下不省略：最小宽度取自身内容宽度，行因此可以撑出视口
     name.setMinWidth(Region.USE_PREF_SIZE);
     name.setMaxWidth(Double.MAX_VALUE);
+    if (chain.size() > 1) {
+      // 合并行只展示链内片段，悬停时给出从工作区根算起的完整相对路径。
+      name.setTooltip(new Tooltip(item.path()));
+    }
     HBox.setHgrow(name, Priority.ALWAYS);
     row.getChildren().add(name);
 
-    RowView view = new RowView(row, arrow, item, depth);
+    RowView view = new RowView(row, arrow, item, chain, depth);
     updateRow(view);
 
     row.setOnMouseClicked(event -> {
@@ -1590,8 +1737,8 @@ public class FFileTree extends VBox {
         // 单击即打开；双击的第二下忽略，避免同一文件被重复触发。
         onOpen.accept(item.path());
       } else if (item.hasChildren()) {
-        // 单击目录即展开 / 收起，不再要求双击。
-        setExpandedState(item, !item.expanded);
+        // 单击目录（或合并链）即展开 / 收起，不再要求双击。
+        toggleChain(chain);
         refresh();
         focusItem(item);
       }
@@ -1916,6 +2063,21 @@ public class FFileTree extends VBox {
     return content;
   }
 
+  /** 合并目录链的显示文本（如 {@code src/main/java}）。 */
+  private static String chainLabel(List<Item> chain) {
+    if (chain.size() == 1) {
+      return chain.get(0).name;
+    }
+    StringBuilder label = new StringBuilder();
+    for (Item item : chain) {
+      if (label.length() > 0) {
+        label.append('/');
+      }
+      label.append(item.name);
+    }
+    return label.toString();
+  }
+
   /** 更新一行的可变状态（标记 / 箭头 / 选中 / 剪切压暗）。 */
   private void updateRow(RowView view) {
     Item item = view.item;
@@ -1924,7 +2086,7 @@ public class FFileTree extends VBox {
         clipboard.cut() && clipboard.paths().contains(item.path()));
     boolean expandable = item.directory && item.hasChildren();
     view.arrow.setVisible(expandable);
-    view.arrow.setRotate(item.expanded && expandable ? 90 : 0);
+    view.arrow.setRotate(item.directory && isChainExpanded(view.chain) && expandable ? 90 : 0);
     view.root.getStyleClass().removeIf(style -> style.startsWith("f-tree-row-git-"));
     if (item.mark != Mark.NONE) {
       // 与原型一致：不给行加状态字母，只把文件名染色，行宽不会因为标记变化。
@@ -1968,6 +2130,8 @@ public class FFileTree extends VBox {
   /** 确保目录子项已就绪：完整索引同步物化，浅扫描丢后台。 */
   private void ensureChildren(Item item) {
     if (item.children != null) {
+      // 紧凑链展示可能已提前物化了子项；这里真正展开时才登记进周期刷新集合。
+      loadedDirs.add(item);
       return;
     }
     PendingDir pending = pendingDirs.get(item.path());
@@ -2143,9 +2307,10 @@ public class FFileTree extends VBox {
    */
   private boolean handleKey(Item item, javafx.scene.input.KeyCode code) {
     int index = visibleItems.indexOf(item);
-    if (index < 0) {
+    if (index < 0 || index >= rowViews.size()) {
       return false;
     }
+    RowView view = rowViews.get(index);
     switch (code) {
       case DOWN -> focusAt(index + 1);
       case UP -> focusAt(index - 1);
@@ -2153,20 +2318,27 @@ public class FFileTree extends VBox {
       case END -> focusAt(visibleItems.size() - 1);
       case RIGHT -> {
         if (item.directory && item.hasChildren()) {
-          if (!item.expanded) {
-            setExpandedState(item, true);
+          if (!isChainExpanded(view.chain)) {
+            setChainExpanded(view.chain, true);
             refresh();
             focusItem(item);
-          } else if (!item.children().isEmpty()) {
-            focusItem(item.children().get(0));
+          } else {
+            materialize(item);
+            if (item.children != null && !item.children.isEmpty()) {
+              focusItem(item.children.get(0));
+            }
           }
         }
       }
       case LEFT -> {
-        if (item.directory && item.expanded) {
-          setExpandedState(item, false);
-          refresh();
-          focusItem(item);
+        if (item.directory) {
+          if (isChainExpanded(view.chain)) {
+            setChainExpanded(view.chain, false);
+            refresh();
+            focusItem(item);
+          } else if (!view.chain.isEmpty() && view.chain.get(0).parent != null) {
+            focusItem(view.chain.get(0).parent);
+          }
         } else if (item.parent != null) {
           focusItem(item.parent);
         }
@@ -2177,7 +2349,7 @@ public class FFileTree extends VBox {
           applySelection();
           onOpen.accept(item.path());
         } else if (item.hasChildren()) {
-          setExpandedState(item, !item.expanded);
+          toggleChain(view.chain);
           refresh();
           focusItem(item);
         }
@@ -2197,14 +2369,15 @@ public class FFileTree extends VBox {
     }
   }
 
-  /** 把焦点移到指定项并滚动到可见区域。 */
+  /** 把焦点移到指定项（含合并链成员，统一落到该行链尾）并滚动到可见区域。 */
   private void focusItem(Item item) {
-    HBox row = rowByItem.get(item);
-    if (row == null) {
+    RowView view = rowByItem.get(item);
+    if (view == null) {
       return;
     }
-    selectItem(item);
+    selectItem(view.item);
     applySelection();
+    HBox row = view.root;
     row.requestFocus();
     double rowTop = row.getBoundsInParent().getMinY();
     double rowBottom = rowTop + row.getHeight();
