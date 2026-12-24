@@ -4,6 +4,7 @@ import com.fableui.ui.testing.FxTestHarness;
 import java.util.List;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
@@ -53,6 +54,30 @@ class FFieldTextColorTest {
   @Test
   void disabledFieldTextUsesDisabledColor() throws Exception {
     renderScenario(false);
+  }
+
+  /** 多行输入框去掉了 Modena content 的默认内边距，左右与单行输入框保持 9px 一致。 */
+  @Test
+  void multilinePaddingMatchesTextField() throws Exception {
+    FxTestHarness.run(() -> {
+      FTextField field = new FTextField("x");
+      FTextArea area = new FTextArea("x\ny");
+      VBox form = new VBox(field, area);
+      FxTestHarness.scene(form, 480, 240);
+      form.applyCss();
+      form.layout();
+
+      Region content = (Region) area.lookup(".content");
+      assertNotNull(content, "TextArea skin should expose the content region");
+      assertEquals(0.0, content.getPadding().getLeft(), 0.01,
+          "Modena content left padding must be cleared");
+      assertEquals(0.0, content.getPadding().getTop(), 0.01,
+          "Modena content top padding must be cleared");
+      assertEquals(field.getPadding().getLeft(), area.getPadding().getLeft(), 0.01,
+          "multiline and single-line inputs should share the same horizontal text inset");
+      assertEquals(9.0, area.getPadding().getLeft(), 0.01);
+      assertEquals(6.0, area.getPadding().getTop(), 0.01);
+    });
   }
 
   /**

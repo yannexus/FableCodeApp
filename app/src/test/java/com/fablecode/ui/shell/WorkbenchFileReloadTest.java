@@ -15,6 +15,9 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.scene.layout.StackPane;
@@ -86,6 +89,39 @@ class WorkbenchFileReloadTest {
             contentOfFx(workbench, "note.txt").equals("after external edit\n"));
     }
 
+    /** 生产文本页签可编辑：脏状态不被外部刷新覆盖，Ctrl+S 写回磁盘并清除脏标记。 */
+    @Test
+    void editedFileTabSavesWithCtrlSAndKeepsDirtyOnReload() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-edit-ws");
+        appHome = Files.createTempDirectory("fablecode-edit-home");
+        Files.writeString(workspace.resolve("note.txt"), "v1\n");
+        Workbench workbench = openWorkspace(workspace, "");
+
+        openAndWait(workbench, "note.txt", "v1\n");
+        FilePane pane = callFx(() -> workbench.openFilePaneForTest("note.txt"));
+        assertTrue(callFx(pane::isEditable), "生产文本页签应可编辑");
+        assertFalse(callFx(pane::isDirty));
+
+        fx(() -> {
+            pane.codeView().insertText("edit ");
+            assertTrue(pane.isDirty());
+        });
+        Files.writeString(workspace.resolve("note.txt"), "external\n");
+        fx(workbench::refreshWorkspaceForTest);
+        Thread.sleep(300);
+        assertEquals("edit v1\n", callFx(pane::editedText), "脏页签不应被磁盘刷新覆盖");
+
+        fx(() -> Event.fireEvent(pane.codeView(), new KeyEvent(KeyEvent.KEY_PRESSED,
+            "", "", KeyCode.S, false, true, false, false)));
+        waitFor("Ctrl+S should save file and clear dirty", () -> {
+            try {
+                return !pane.isDirty()
+                    && Files.readString(workspace.resolve("note.txt")).equals("edit v1\n");
+            } catch (IOException e) {
+                return false;
+            }
+        });
+    }
     /** 切分支后，已打开文件页签应显示新分支里的文件内容。 */
     @Test
     void openFileTabReloadsAfterBranchSwitch() throws Exception {

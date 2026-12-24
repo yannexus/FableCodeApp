@@ -75,4 +75,39 @@ class AppSettingsFontsTest {
     assertEquals("Inter", ui.fonts().bodyFamily());
     assertEquals("dark", ui.theme());
   }
+  /** 文件编辑器字体：默认字号 12.5 / 行高 1.55，坏值回默认，按步进取整并夹范围。 */
+  @Test
+  void editorFontNormalizesAndClamps() {
+    AppSettings.EditorFont defaults = AppSettings.EditorFont.defaults();
+    assertEquals("", defaults.family());
+    assertEquals(12.5, defaults.size());
+    assertEquals(1.55, defaults.lineHeight());
+    assertEquals("Consolas", defaults.resolvedFamily(
+        new AppSettings.Fonts("", 13, "Consolas", 12)));
+
+    AppSettings.EditorFont clamped = new AppSettings.EditorFont(" ", 1, 9.0);
+    assertEquals("", clamped.family());
+    assertEquals(8, clamped.size());
+    assertEquals(2.4, clamped.lineHeight());
+
+    AppSettings.EditorFont rounded = new AppSettings.EditorFont("JetBrains Mono", 16.26, 1.574);
+    assertEquals(16.5, rounded.size());
+    assertEquals(1.55, rounded.lineHeight());
+    assertEquals("JetBrains Mono", rounded.resolvedFamily(AppSettings.Fonts.defaults()));
+
+    AppSettings.EditorFont bad = new AppSettings.EditorFont(null, Double.NaN, 0);
+    assertEquals(12.5, bad.size());
+    assertEquals(1.55, bad.lineHeight());
+  }
+
+  /** Ui.withEditorFont 只替换编辑器字体并保留其余字段。 */
+  @Test
+  void uiEditorFontReplacementKeepsOtherFields() {
+    AppSettings.Ui ui = AppSettings.Ui.defaults()
+        .withFonts(new AppSettings.Fonts("Inter", 14, "Consolas", 12))
+        .withEditorFont(new AppSettings.EditorFont("JetBrains Mono", 15, 1.7));
+    assertEquals(14, ui.fonts().bodySize());
+    assertEquals(15, ui.editorFont().size());
+    assertEquals(1.7, ui.editorFont().lineHeight());
+  }
 }

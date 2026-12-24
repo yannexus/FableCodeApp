@@ -127,8 +127,7 @@ final class SettingsAgentsPage extends VBox {
     this.configPath = configPath == null ? "" : configPath;
 
     // 先建页脚对象，后面 applyConfig 清错误时才有落点；节点按原型顺序最后挂上。
-    footer = new SettingsFooter(I18nKeys.UI_SETTINGS_AGENTS_FOOT_NOTE,
-        this::revertDraft, this::save);
+    footer = new SettingsFooter(this::revertDraft, this::save);
 
     FButton reloadButton = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_RELOAD));
     reloadButton.setOnAction(event -> reloadFromDisk());

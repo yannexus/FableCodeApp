@@ -2,6 +2,7 @@ package com.fableui.ui.components;
 
 import javafx.beans.value.ChangeListener;
 import javafx.css.PseudoClass;
+import javafx.scene.control.Skin;
 import javafx.scene.control.TextArea;
 import javafx.scene.text.Font;
 
@@ -44,6 +45,16 @@ public class FTextArea extends TextArea {
     setWrapText(true);
     // 右键菜单统一成主题浮层（复制 / 粘贴 / 撤销 / 全选 / 删除），不用 JavaFX 原生 ContextMenu。
     FTextInputMenu.install(this);
+  }
+
+  /**
+   * 默认皮肤：原生 TextAreaSkin + 光标像素对齐。
+   *
+   * @return 皮肤
+   */
+  @Override
+  protected Skin<?> createDefaultSkin() {
+    return new FTextAreaSkin(this);
   }
 
   /**
@@ -124,11 +135,11 @@ public class FTextArea extends TextArea {
     if (Double.isNaN(growMin)) {
       return;
     }
-    // 行高按字体算：文本行数 × 行高 + 上下内边距（8 + 8）
+    // 行高按字体算：文本行数 × 行高 + 上下内边距（6 + 6）
     Font font = getFont();
     double lineHeight = font == null ? 18 : Math.max(12, font.getSize() * 1.5);
     int lines = Math.max(1, getText() == null ? 1 : getText().split("\n", -1).length);
-    double wanted = Math.min(growMax, Math.max(growMin, lines * lineHeight + 16));
+    double wanted = Math.min(growMax, Math.max(growMin, lines * lineHeight + 12));
     setPrefHeight(wanted);
   }
 }

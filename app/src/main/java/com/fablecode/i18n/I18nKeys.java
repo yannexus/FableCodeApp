@@ -844,9 +844,6 @@ public final class I18nKeys {
     /** Agents 页：未选中行就点 Edit / Delete / 检查时的提示。 */
     public static final String UI_SETTINGS_AGENTS_SELECT_FIRST = "ui.settings.agents.select_first";
 
-    /** Agents 页：底部说明。 */
-    public static final String UI_SETTINGS_AGENTS_FOOT_NOTE = "ui.settings.agents.foot_note";
-
     /** Agents 页：空列表标题。 */
     public static final String UI_SETTINGS_AGENTS_EMPTY_TITLE = "ui.settings.agents.empty_title";
 
@@ -937,9 +934,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_LOGGING_MB = "ui.settings.logging.mb";
 
 
-    /** Logging 页：底部说明。 */
-    public static final String UI_SETTINGS_LOGGING_FOOT_NOTE = "ui.settings.logging.foot_note";
-
     /** Git 页：标题。 */
     public static final String UI_SETTINGS_GIT_TITLE = "ui.settings.git.title";
 
@@ -978,9 +972,6 @@ public final class I18nKeys {
 
     /** Git 页：刷新间隔单位（秒）。 */
     public static final String UI_SETTINGS_GIT_SECONDS = "ui.settings.git.seconds";
-
-    /** Git 页：底部说明。 */
-    public static final String UI_SETTINGS_GIT_FOOT_NOTE = "ui.settings.git.foot_note";
 
     /** Git 页：保存失败提示。 */
     public static final String UI_SETTINGS_GIT_SAVE_FAILED = "ui.settings.git.save_failed";
@@ -1059,9 +1050,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_CONSOLE_SHELL_POWERSHELL =
         "ui.settings.console.shell_powershell";
 
-    /** Console 页：页脚说明。 */
-    public static final String UI_SETTINGS_CONSOLE_FOOT_NOTE = "ui.settings.console.foot_note";
-
     /** Console 页：保存失败。 */
     public static final String UI_SETTINGS_CONSOLE_SAVE_FAILED =
         "ui.settings.console.save_failed";
@@ -1115,6 +1103,38 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC =
         "ui.settings.appearance.mono_size_desc";
 
+    /** Appearance 页：文件编辑器字体分组标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_SECTION_EDITOR =
+        "ui.settings.appearance.section_editor";
+
+    /** Appearance 页：文件编辑器字体。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_FONT =
+        "ui.settings.appearance.editor_font";
+
+    /** Appearance 页：文件编辑器字体说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_FONT_DESC =
+        "ui.settings.appearance.editor_font_desc";
+
+    /** Appearance 页：文件编辑器字体跟随代码字体选项。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_INHERIT =
+        "ui.settings.appearance.editor_inherit";
+
+    /** Appearance 页：文件编辑器字号。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_SIZE =
+        "ui.settings.appearance.editor_size";
+
+    /** Appearance 页：文件编辑器字号说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_SIZE_DESC =
+        "ui.settings.appearance.editor_size_desc";
+
+    /** Appearance 页：文件编辑器行高。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_LINE_HEIGHT =
+        "ui.settings.appearance.editor_line_height";
+
+    /** Appearance 页：文件编辑器行高说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_EDITOR_LINE_HEIGHT_DESC =
+        "ui.settings.appearance.editor_line_height_desc";
+
     /** Appearance 页：字体平滑。 */
     public static final String UI_SETTINGS_APPEARANCE_SMOOTHING =
         "ui.settings.appearance.smoothing";
@@ -1131,17 +1151,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_SMOOTHING_LCD =
         "ui.settings.appearance.smoothing_lcd";
 
-    /** Appearance 页：预览分区标题。 */
-    public static final String UI_SETTINGS_APPEARANCE_PREVIEW = "ui.settings.appearance.preview";
-
-    /** Appearance 页：预览说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_PREVIEW_DESC =
-        "ui.settings.appearance.preview_desc";
-
-    /** Appearance 页：预览正文示例。 */
-    public static final String UI_SETTINGS_APPEARANCE_SAMPLE =
-        "ui.settings.appearance.sample";
-
     /** Appearance 页：字号单位。 */
     public static final String UI_SETTINGS_APPEARANCE_PX = "ui.settings.appearance.px";
 
@@ -1150,10 +1159,6 @@ public final class I18nKeys {
 
     /** Appearance 页：字体来源（系统）。 */
     public static final String UI_SETTINGS_APPEARANCE_SYSTEM = "ui.settings.appearance.system";
-
-    /** Appearance 页：底部说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_FOOT_NOTE =
-        "ui.settings.appearance.foot_note";
 
     /** Appearance 页：保存失败提示。 */
     public static final String UI_SETTINGS_APPEARANCE_SAVE_FAILED =
@@ -1188,9 +1193,6 @@ public final class I18nKeys {
 
     /** About 页：第三方许可分区标题。 */
     public static final String UI_SETTINGS_ABOUT_LICENSES = "ui.settings.about.licenses";
-
-    /** About 页：底部说明。 */
-    public static final String UI_SETTINGS_ABOUT_FOOT_NOTE = "ui.settings.about.foot_note";
 
     /** 通用：Copy path 按钮。 */
     public static final String UI_COMMON_COPY_PATH = "ui.common.copy_path";
@@ -2319,10 +2321,7 @@ public final class I18nKeys {
         "ui.git.checkout_commit.action";
     public static final String UI_GIT_CHECKOUT_COMMIT_OK = "ui.git.checkout_commit.ok";
     public static final String UI_GIT_IGNORE_ADD = "ui.git.ignore.add";
-    public static final String UI_GIT_IGNORE_EDIT = "ui.git.ignore.edit";
-    public static final String UI_GIT_IGNORE_TITLE = "ui.git.ignore.title";
-    public static final String UI_GIT_IGNORE_SUBTITLE = "ui.git.ignore.subtitle";
-    public static final String UI_GIT_IGNORE_SAVE = "ui.git.ignore.save";
+
     public static final String UI_GIT_IGNORE_SAVED = "ui.git.ignore.saved";
     public static final String UI_GIT_IGNORE_INVALID = "ui.git.ignore.invalid";
     public static final String UI_GIT_IGNORE_FAILED = "ui.git.ignore.failed";

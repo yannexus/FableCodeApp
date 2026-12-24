@@ -47,6 +47,9 @@ public class FSelect<T> extends FSelectTrigger {
   /** 空选择时的占位文字。 */
   private String prompt = "";
 
+  /** 展开前额外准备动作（如延迟加载选项），在重建选项之前执行。 */
+  private Runnable beforeShow;
+
   /**
    * 构造。
    */
@@ -54,7 +57,12 @@ public class FSelect<T> extends FSelectTrigger {
     getStyleClass().add("f-select");
     value.addListener((obs, old, current) -> updateValueText());
     // 内容每次展开前重建（选项 / 当前值都可能变），位置与开关由 FPopover 统一负责
-    popover.onBeforeShow(this::rebuildOptions);
+    popover.onBeforeShow(() -> {
+      if (beforeShow != null) {
+        beforeShow.run();
+      }
+      rebuildOptions();
+    });
     addEventHandler(ActionEvent.ACTION, event -> toggle());
   }
 
@@ -75,6 +83,16 @@ public class FSelect<T> extends FSelectTrigger {
     return this;
   }
 
+  /**
+   * 展开前准备动作：在重建下拉选项之前执行，适合延迟加载大量选项。
+   *
+   * @param action 回调；null 表示无动作
+   * @return this
+   */
+  public FSelect<T> onBeforeShow(Runnable action) {
+    beforeShow = action;
+    return this;
+  }
   /**
    * 当前选项（只读）。
    *

@@ -1286,6 +1286,64 @@ public final class WorkspaceService {
     }
 
     /**
+     * 按原有编码把编辑后的正文写回工作区内的普通文件。
+     *
+     * @param root         项目根目录
+     * @param relativePath 相对路径
+     * @param content      完整正文
+     * @param encoding     读取时识别出的编码展示值（UTF-8 BOM / UTF-16 LE / UTF-16 BE / GBK / UTF-8）
+     * @return true 表示写入成功
+     */
+    public boolean saveTextFile(Path root, String relativePath, String content, String encoding) {
+        Path file = resolveRegularFile(root, relativePath);
+        if (file == null || content == null) {
+            return false;
+        }
+        try {
+            Files.write(file, encodeForSave(content, encoding),
+                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+                    java.nio.file.StandardOpenOption.WRITE);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** 按读取时识别出的编码把正文编码回字节（保留 BOM）。 */
+    private static byte[] encodeForSave(String content, String encoding) {
+        String mode = encoding == null ? "" : encoding;
+        if ("UTF-8 BOM".equals(mode)) {
+            byte[] body = content.getBytes(StandardCharsets.UTF_8);
+            byte[] out = new byte[body.length + 3];
+            out[0] = (byte) 0xEF;
+            out[1] = (byte) 0xBB;
+            out[2] = (byte) 0xBF;
+            System.arraycopy(body, 0, out, 3, body.length);
+            return out;
+        }
+        if ("UTF-16 LE".equals(mode)) {
+            byte[] body = content.getBytes(StandardCharsets.UTF_16LE);
+            byte[] out = new byte[body.length + 2];
+            out[0] = (byte) 0xFF;
+            out[1] = (byte) 0xFE;
+            System.arraycopy(body, 0, out, 2, body.length);
+            return out;
+        }
+        if ("UTF-16 BE".equals(mode)) {
+            byte[] body = content.getBytes(StandardCharsets.UTF_16BE);
+            byte[] out = new byte[body.length + 2];
+            out[0] = (byte) 0xFE;
+            out[1] = (byte) 0xFF;
+            System.arraycopy(body, 0, out, 2, body.length);
+            return out;
+        }
+        if ("GBK".equals(mode)) {
+            return content.getBytes(Charset.forName("GB18030"));
+        }
+        return content.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
      * 相对路径按扩展名是否属于图片文件。
      *
      * @param relativePath 相对路径（/ 或 \ 分隔均可）

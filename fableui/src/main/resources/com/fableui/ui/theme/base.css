@@ -767,11 +767,17 @@
 }
 
 /* TextArea 里面套了三层（scroll-pane → viewport → content），每层都可能自己刷底色；
-   三层一起设成凹陷色，否则会露出 Modena 的白色 inner background */
+   三层一起设成凹陷色，否则会露出 Modena 的白色 inner background。
+   Modena 给 .text-area .content 默认留了 0.25em/0.583em 内边距，会把外层 padding
+   再叠一层；这里清零，让左右文字边距与 FTextField 一样是 9px，上下由 -fx-padding 决定。 */
 .f-text-area > .scroll-pane,
 .f-text-area > .scroll-pane > .viewport,
 .f-text-area .content {
     -fx-background-color: -fx-fableui-sunken;
+}
+
+.f-text-area .content {
+    -fx-padding: 0;
 }
 
 .f-text-field:focused,

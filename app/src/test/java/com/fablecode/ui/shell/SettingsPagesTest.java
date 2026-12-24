@@ -372,4 +372,45 @@ class SettingsPagesTest {
       assertEquals("18", fields.get(1).getText());
     });
   }
+  /** Appearance 文件编辑器字体：独立保存、校验字号/行高，Cancel 回滚。 */
+  @Test
+  void appearanceSavesEditorFontIndependently() throws Exception {
+    fx(() -> {
+      SettingsAppearancePage page = scene(new SettingsAppearancePage());
+      page.setValue(AppSettings.Fonts.defaults());
+      page.setEditorValue(AppSettings.EditorFont.defaults());
+      assertFalse(dirty(page));
+
+      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
+      // 0 过滤框，1 正文字号，2 等宽字号，3 编辑器字号，4 行高
+      fields.get(3).setText("abc");
+      assertTrue(button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).isDisabled(),
+          "非法编辑器字号不能保存");
+      fields.get(3).setText("16");
+      fields.get(4).setText("1.8");
+
+      AtomicReference<AppSettings.Fonts> savedSession = new AtomicReference<>();
+      AtomicReference<AppSettings.EditorFont> savedEditor = new AtomicReference<>();
+      page.setSaver(next -> {
+        savedSession.set(next);
+        return true;
+      });
+      page.setEditorSaver(next -> {
+        savedEditor.set(next);
+        return true;
+      });
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
+
+      assertTrue(savedSession.get() != null, "会话字体保存回调仍应执行");
+      assertEquals(16, savedEditor.get().size(), 0.0001);
+      assertEquals(1.8, savedEditor.get().lineHeight(), 0.0001);
+      assertFalse(dirty(page));
+
+      fields.get(3).setText("18");
+      assertTrue(dirty(page));
+      button(page, I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).fire();
+      assertEquals("16", fields.get(3).getText(), "Cancel 回到上次保存的编辑器字号");
+      assertFalse(dirty(page));
+    });
+  }
 }

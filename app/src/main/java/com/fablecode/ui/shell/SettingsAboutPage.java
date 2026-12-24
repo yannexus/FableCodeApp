@@ -3,9 +3,6 @@ package com.fablecode.ui.shell;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FKeyValueList;
-import com.fableui.ui.layout.FFlex;
-import javafx.geometry.Insets;
-import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
 /**
@@ -54,14 +51,7 @@ final class SettingsAboutPage extends VBox {
     licenses.getChildren().add(list);
     getChildren().add(licenses);
 
-    Label legal = new Label(I18n.get(I18nKeys.UI_SETTINGS_ABOUT_FOOT_NOTE));
-    legal.getStyleClass().add("fx-settings-legal");
-    FFlex footer = FFlex.row().gap(10)
-        .justify(FFlex.Justify.END).align(FFlex.Align.CENTER);
-    footer.add(legal);
-    footer.getStyleClass().add("fx-settings-foot");
-    VBox.setMargin(footer, new Insets(16, 0, 0, 0));
-    getChildren().add(footer);
+
   }
 
   /**

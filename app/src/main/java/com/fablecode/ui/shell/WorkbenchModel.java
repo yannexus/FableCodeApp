@@ -286,22 +286,31 @@ public final class WorkbenchModel {
   }
 
   /**
-   * 只读代码文件预览。
+   * 代码 / 图片文件预览。
    *
    * @param path     相对路径
    * @param language 语言展示值（不翻译）
    * @param content  文件正文
    * @param modified 是否修改过
    * @param encoding 文件编码展示值（空串表示二进制 / 未知）
+   * @param editable 是否允许在生产页签中编辑
    */
   public record FilePreview(String path, String language, String content, boolean modified,
-                            String encoding) {
+                            String encoding, boolean editable) {
 
     /**
-     * 兼容旧调用：默认按 UTF-8 展示。
+     * 兼容旧调用：默认按 UTF-8 展示且允许编辑。
+     */
+    public FilePreview(String path, String language, String content, boolean modified,
+                       String encoding) {
+      this(path, language, content, modified, encoding, true);
+    }
+
+    /**
+     * 兼容旧调用：默认按 UTF-8 展示且允许编辑。
      */
     public FilePreview(String path, String language, String content, boolean modified) {
-      this(path, language, content, modified, "UTF-8");
+      this(path, language, content, modified, "UTF-8", true);
     }
 
     /** 编码为空时统一成空串。 */

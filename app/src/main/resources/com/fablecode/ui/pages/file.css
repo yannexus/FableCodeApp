@@ -68,6 +68,11 @@
     -fx-padding: 8 0 24 0;
 }
 
+/* 编辑插入光标：直角纯色竖条，像素对齐与闪烁由 CodeLinesView 负责（与原生输入框一致）。 */
+.fx-code-caret {
+    -fx-background-color: -fx-fableui-text-primary;
+}
+
 /*
  * 横向宽度测量探针：不可见、不参与布局，只借用代码行的行尾留白，
  * 供 CodeLinesView 在 CSS 应用后量出「行号列 + 最宽一行」的内容宽度。

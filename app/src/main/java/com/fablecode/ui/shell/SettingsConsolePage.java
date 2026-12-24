@@ -51,6 +51,9 @@ final class SettingsConsolePage extends VBox {
   /** 全量字体选项（含系统默认项）。 */
   private List<FontCatalog.Family> allFamilies = List.of();
 
+  /** 等宽字体列表是否已加载（首次展开字体下拉时才探测系统字体）。 */
+  private boolean familiesLoaded;
+
   /** 构造。 */
   SettingsConsolePage() {
     getStyleClass().add("fx-settings-inner");
@@ -63,14 +66,14 @@ final class SettingsConsolePage extends VBox {
     allFamilies = new ArrayList<>();
     allFamilies.add(DEFAULT_FAMILY);
     // 终端按固定格宽渲染，比例字体（微软雅黑 / Arial / Segoe UI 等）会出现字距夸张错位，
-    // 下拉只提供实际测量为等宽的字体族。
-    allFamilies.addAll(FontCatalog.monospaceFamilies());
+    // 下拉只提供实际测量为等宽的字体族；探测耗时约 400ms，延迟到首次展开字体下拉时再做。
 
     VBox text = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_CONSOLE_SECTION_FONT));
     font = new FSelect<FontCatalog.Family>()
         .setItems(allFamilies)
         .setTextProvider(this::fontFamilyLabel)
-        .promptText(I18n.get(I18nKeys.UI_SETTINGS_CONSOLE_FONT_DEFAULT));
+        .promptText(I18n.get(I18nKeys.UI_SETTINGS_CONSOLE_FONT_DEFAULT))
+        .onBeforeShow(this::ensureFontFamiliesLoaded);
     font.setPrefWidth(300);
     font.setMaxWidth(300);
     font.select(DEFAULT_FAMILY);
@@ -99,8 +102,7 @@ final class SettingsConsolePage extends VBox {
     getChildren().add(shellSection);
 
     wireDirty();
-    footer = new SettingsFooter(I18nKeys.UI_SETTINGS_CONSOLE_FOOT_NOTE,
-        this::resetControls, this::save);
+    footer = new SettingsFooter(this::resetControls, this::save);
     VBox.setMargin(footer, new Insets(16, 0, 0, 0));
     getChildren().add(footer);
     resetControls();
@@ -235,9 +237,33 @@ final class SettingsConsolePage extends VBox {
     footer.setSaveEnabled(false);
   }
 
+  /** 首次需要时加载等宽字体列表（系统字体探测较重，不能在 Console 页构造时同步做）。 */
+  private void ensureFontFamiliesLoaded() {
+    if (familiesLoaded) {
+      return;
+    }
+    familiesLoaded = true;
+    ensureFontListIncludesCatalog();
+  }
+
+  /** 把等宽字体目录补进下拉项。 */
+  private void ensureFontListIncludesCatalog() {
+    if (allFamilies.size() > 1) {
+      return;
+    }
+    allFamilies.addAll(FontCatalog.monospaceFamilies());
+    if (font != null) {
+      font.setItems(allFamilies);
+    }
+  }
+
   /** 按族名找回列表项；缺失、已卸载或非等宽字体（旧配置里的比例字体）回落到系统默认。 */
   private FontCatalog.Family findFamily(String name) {
+    if (name == null || name.isBlank()) {
+      return DEFAULT_FAMILY;
+    }
     String resolved = FontCatalog.resolveMonospaceFamily(name);
+    ensureFontFamiliesLoaded();
     for (FontCatalog.Family family : allFamilies) {
       if (family.name().equalsIgnoreCase(resolved)) {
         return family;
@@ -245,7 +271,6 @@ final class SettingsConsolePage extends VBox {
     }
     return DEFAULT_FAMILY;
   }
-
   /** 保存控制台偏好；模型层负责把字号 / 选项规范化并回填。 */
   private void save() {
     AppSettings.Console draft = draft();

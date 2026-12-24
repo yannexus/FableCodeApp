@@ -20,6 +20,7 @@ import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.KeyBindings;
 import com.fablecode.settings.WorkspaceTreeStateStore;
 import com.fablecode.settings.SettingsRuntime;
+import com.fablecode.ui.font.EditorFontStyles;
 import com.fablecode.ui.font.SessionFontStyles;
 import com.fableui.ui.components.FActivityBar;
 import com.fableui.ui.components.FButton;
@@ -49,6 +50,7 @@ import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fablecode.git.CommitDetail;
 import com.fablecode.git.DiffText;
 import com.fablecode.git.GitHistory;
+import com.fablecode.git.GitIdentity;
 import com.fablecode.git.GitService;
 import com.fablecode.workspace.FileContent;
 import com.fablecode.workspace.ImageContent;
@@ -2265,6 +2267,9 @@ public final class Workbench extends StackPane {
         continue;
       }
       String path = id.substring("file:".length());
+      if (panes.get(id) instanceof FilePane openFile && openFile.isDirty()) {
+        continue;
+      }
       if (WorkspaceService.isImageFile(path)) {
         imagePaths.add(path);
       } else {
@@ -2409,15 +2414,22 @@ public final class Workbench extends StackPane {
     if (!(node instanceof FilePane pane)) {
       return;
     }
+    if (pane.isDirty()) {
+      return;
+    }
     if (content.isPresent()) {
-      pane.updateFile(toPreview(content.get()));
+      FileContent latest = content.get();
+      if (pane.updateFile(toPreview(latest))) {
+        pane.setEditable(preview.isBlank() && !latest.binary() && !latest.truncated());
+      }
       return;
     }
     WorkbenchModel.FilePreview previous = pane.preview();
     String missing = I18n.get(I18nKeys.UI_FILE_MISSING);
     if (previous == null || !missing.equals(previous.content())) {
       pane.updateFile(new WorkbenchModel.FilePreview(path,
-          previous == null ? "Text" : previous.language(), missing, false, ""));
+          previous == null ? "Text" : previous.language(), missing, false, "", false));
+      pane.setEditable(false);
     }
   }
 
@@ -2433,7 +2445,7 @@ public final class Workbench extends StackPane {
       text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
     }
     return new WorkbenchModel.FilePreview(file.path(), file.language(), text, file.modified(),
-        file.binary() ? "" : file.encoding());
+        file.binary() ? "" : file.encoding(), !file.binary() && !file.truncated());
   }
 
   /**
@@ -2494,10 +2506,21 @@ public final class Workbench extends StackPane {
     FilePane pane = new FilePane();
     pane.setKeyMatcher(KeyBindings.load()::matches);
     pane.setRoot(projectRoot);
+    pane.setEditorLineHeight(SettingsRuntime.current().ui().editorFont().lineHeight());
     if (imageMode) {
       pane.setImage(file, image, errorMessage);
+      pane.setEditable(false);
     } else {
       pane.setFile(file);
+      pane.setEditable(preview.isBlank() && file.editable());
+      pane.setOnSaveRequested(() -> saveFileTab(path, pane));
+      pane.setOnDirtyChanged(dirty -> {
+        if (closed || panes.get(id) != pane) {
+          return;
+        }
+        updateFileTabTitle(path, pane);
+        updateEncodingLabel(id);
+      });
     }
     panes.put(id, pane);
     String title = path.substring(path.lastIndexOf('/') + 1);
@@ -2512,6 +2535,56 @@ public final class Workbench extends StackPane {
       pendingRestoreActive = "";
     }
     scheduleTreeStateSave();
+  }
+
+  /**
+   * 刷新文本页签标题上的未保存标记（有改动时在文件名后加 {@code *}）。
+   *
+   * @param path 相对路径
+   * @param pane 文件页签
+   */
+  private void updateFileTabTitle(String path, FilePane pane) {
+    FTabItem item = tabBar.item("file:" + path);
+    if (item == null) {
+      return;
+    }
+    String title = path.substring(path.lastIndexOf('/') + 1);
+    item.title(pane.isDirty() ? title + " *" : title);
+  }
+
+  /**
+   * 后台保存当前文本页签，成功后回到应用线程清除脏状态并刷新工作区。
+   *
+   * @param path 相对路径
+   * @param pane 文件页签
+   */
+  private void saveFileTab(String path, FilePane pane) {
+    if (closed || !preview.isBlank() || projectRoot == null
+        || !pane.isEditable() || !pane.isDirty()) {
+      return;
+    }
+    WorkbenchModel.FilePreview current = pane.preview();
+    if (current == null) {
+      return;
+    }
+    Path root = projectRoot;
+    String text = pane.editedText();
+    String encoding = current.encoding();
+    String id = "file:" + path;
+    fileReadExecutor.execute(() -> {
+      boolean saved = workspaceService.saveTextFile(root, path, text, encoding);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot) || panes.get(id) != pane) {
+          return;
+        }
+        if (saved) {
+          pane.markSaved();
+          updateFileTabTitle(path, pane);
+          updateEncodingLabel(id);
+          refreshWorkspace();
+        }
+      });
+    });
   }
 
   /**
@@ -2789,22 +2862,43 @@ public final class Workbench extends StackPane {
         pane.setGitIdentitySaver(this::saveGitIdentity);
         pane.setCommandRunnerSaver(this::saveCommandRunner);
         pane.setFontSaver(this::saveFontSettings);
+        pane.setEditorFontSaver(this::saveEditorFontSettings);
         pane.setConsoleSaver(this::saveConsoleSettings);
       }
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
       // 与 Logging 一致，避免切走页签再回来把未保存草稿冲掉。
       pane.setGit(SettingsRuntime.current().git());
-      Path identityRoot = projectRoot;
-      boolean identityRepo = previewMode ? false
-          : identityRoot != null && workspaceService.isRepository(identityRoot);
-      pane.setGitIdentity(previewMode ? com.fablecode.git.GitIdentity.empty()
-          : workspaceService.readIdentity(identityRepo ? identityRoot : null), identityRepo);
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       pane.setFonts(SettingsRuntime.current().ui().fonts());
+      pane.setEditorFont(SettingsRuntime.current().ui().editorFont());
       pane.setConsole(SettingsRuntime.current().console());
       settingsPane = pane;
       panes.put(id, pane);
-      tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
+      // Git 身份读取要拉起多次 git 子进程（Windows 上约 300~500ms），不能同步堵在打开设置页的
+      // 路径上。先让设置页立即弹出，身份快照在后台读取完成后回填（Git 分区通常还没点开）。
+      SettingsPane targetPane = pane;
+      if (previewMode) {
+        pane.setGitIdentity(GitIdentity.empty(), false);
+      } else {
+        Path identityRoot = projectRoot;
+        fileReadExecutor.execute(() -> {
+          GitIdentity identity = GitIdentity.empty();
+          boolean repo = false;
+          try {
+            repo = identityRoot != null && workspaceService.isRepository(identityRoot);
+            identity = workspaceService.readIdentity(repo ? identityRoot : null);
+          } catch (RuntimeException ignored) {
+            // 读取失败保持空身份，不阻塞设置页展示
+          }
+          GitIdentity loadedIdentity = identity;
+          boolean loadedRepo = repo;
+          Platform.runLater(() -> {
+            if (settingsPane == targetPane) {
+              targetPane.setGitIdentity(loadedIdentity, loadedRepo);
+            }
+          });
+        });
+      }      tabBar.addTab(FTabItem.of(id, I18n.get(I18nKeys.ACTIVITY_SETTINGS),
           FIcon.of(LucideIcon.Glyph.SETTINGS, "fx-tab-icon")), true);
     }
     pane.showPane(paneId);
@@ -3397,8 +3491,6 @@ public final class Workbench extends StackPane {
         () -> gitActions.requestRemoteSync("upstream"));
     gitMoreMenu.addSeparator();
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REFLOG), null, gitActions::requestReflog);
-    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT), null,
-        gitActions::requestEditGitignore);
   }
 
   /** 测试用：Git 头部 More 菜单。 */
@@ -3685,10 +3777,10 @@ public final class Workbench extends StackPane {
       return;
     }
     boolean fileTab = id != null && id.startsWith("file:");
+    FilePane filePane = fileTab && panes.get(id) instanceof FilePane file ? file : null;
     String encoding = "";
     if (fileTab) {
-      FilePane pane = panes.get(id) instanceof FilePane file ? file : null;
-      WorkbenchModel.FilePreview preview = pane == null ? null : pane.preview();
+      WorkbenchModel.FilePreview preview = filePane == null ? null : filePane.preview();
       encoding = preview == null ? "" : preview.encoding();
     }
     boolean show = encoding != null && !encoding.isBlank();
@@ -3696,9 +3788,10 @@ public final class Workbench extends StackPane {
     encodingLabel.setVisible(show);
     encodingLabel.setManaged(show);
     if (readonlyLabel != null) {
-      // 文件页签（文本 / 图片 / 二进制）当前均为只读预览：打开文件即亮出标记。
-      readonlyLabel.setVisible(fileTab);
-      readonlyLabel.setManaged(fileTab);
+      // 可编辑的文本文件隐藏只读标记；图片 / 二进制 / 预览页签仍标记只读。
+      boolean readonly = fileTab && (filePane == null || !filePane.isEditable());
+      readonlyLabel.setVisible(readonly);
+      readonlyLabel.setManaged(readonly);
     }
   }
 
@@ -5348,10 +5441,34 @@ public final class Workbench extends StackPane {
    */
   private boolean saveFontSettings(AppSettings.Fonts fonts) {
     AppSettings current = SettingsRuntime.current();
-    if (!SettingsRuntime.remember(current.withUi(current.ui().withFonts(fonts)))) {
+    AppSettings next = current.withUi(current.ui().withFonts(fonts));
+    if (!SettingsRuntime.remember(next)) {
       return false;
     }
     SessionFontStyles.apply(getScene(), fonts);
+    // 编辑器字体族为空时继承等宽字体族，因此会话等宽变化也要同步重算编辑器样式。
+    EditorFontStyles.apply(getScene(), next.ui().editorFont(), fonts);
+    return true;
+  }
+
+  /**
+   * 保存文件编辑器字体：独立落盘并刷新样式表，只影响已打开的文件页签，不影响会话。
+   *
+   * @param editor 文件编辑器字体偏好
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveEditorFontSettings(AppSettings.EditorFont editor) {
+    AppSettings current = SettingsRuntime.current();
+    AppSettings next = current.withUi(current.ui().withEditorFont(editor));
+    if (!SettingsRuntime.remember(next)) {
+      return false;
+    }
+    EditorFontStyles.apply(getScene(), editor, next.ui().fonts());
+    for (String id : panes.keySet()) {
+      if (id.startsWith("file:") && panes.get(id) instanceof FilePane filePane) {
+        filePane.setEditorLineHeight(editor.lineHeight());
+      }
+    }
     return true;
   }
 

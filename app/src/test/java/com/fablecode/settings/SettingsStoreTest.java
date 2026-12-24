@@ -81,7 +81,9 @@ class SettingsStoreTest {
         assertTrue(store.save(AppSettings.defaults()
                 .withUi(AppSettings.Ui.defaults()
                     .withFonts(new AppSettings.Fonts("JetBrains Mono", 14, "Consolas", 12,
-                        AppSettings.Fonts.Smoothing.GRAY)))));
+                        AppSettings.Fonts.Smoothing.GRAY))
+                    .withEditorFont(new AppSettings.EditorFont(
+                        "JetBrains Mono", 15.5, 1.7)))));
 
         AppSettings loaded = store.load();
         assertEquals("JetBrains Mono", loaded.ui().fonts().bodyFamily());
@@ -89,13 +91,19 @@ class SettingsStoreTest {
         assertEquals("Consolas", loaded.ui().fonts().monoFamily());
         assertEquals(12, loaded.ui().fonts().monoSize());
         assertEquals(AppSettings.Fonts.Smoothing.GRAY, loaded.ui().fonts().smoothing());
+        assertEquals("JetBrains Mono", loaded.ui().editorFont().family());
+        assertEquals(15.5, loaded.ui().editorFont().size());
+        assertEquals(1.7, loaded.ui().editorFont().lineHeight());
 
-        // 旧文件没有 fonts：compact constructor 补默认，不需要升结构版本。
+        // 旧文件没有 fonts / editorFont：compact constructor 补默认，不需要升结构版本。
         Files.writeString(file, "{\"version\":1,\"ui\":{\"theme\":\"dark\"}}");
         AppSettings legacy = new SettingsStore(file).load();
         assertEquals(13, legacy.ui().fonts().bodySize());
         assertEquals(12.5, legacy.ui().fonts().monoSize());
         assertEquals(AppSettings.Fonts.Smoothing.LCD, legacy.ui().fonts().smoothing());
+        assertEquals("", legacy.ui().editorFont().family());
+        assertEquals(12.5, legacy.ui().editorFont().size());
+        assertEquals(1.55, legacy.ui().editorFont().lineHeight());
     }
 
     /**

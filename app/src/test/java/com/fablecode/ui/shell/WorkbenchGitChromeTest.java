@@ -404,20 +404,19 @@ class WorkbenchGitChromeTest {
         });
     }
 
-    /** 头部 More 菜单只保留独有入口：远端管理、强推、upstream、Reflog 与 .gitignore（fetch/pull/push 不重复）。 */
+    /** 头部 More 菜单只保留独有入口：远端管理、强推、upstream、Reflog（fetch/pull/push 不重复）。 */
     @Test
     void gitMoreMenuOffersRemoteManagementAndSync() throws Exception {
         fx(() -> {
             Workbench workbench = new Workbench("no-project");
             workbench.rebuildGitMoreMenu();
             var items = workbench.gitMoreMenu().items();
-            assertEquals(5, items.size(), "More menu should have five entries");
+            assertEquals(4, items.size(), "More menu should have four entries");
             String[] expected = {
                 I18n.get(I18nKeys.UI_GIT_MORE_REMOTES),
                 I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH),
                 I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM),
-                I18n.get(I18nKeys.UI_GIT_MORE_REFLOG),
-                I18n.get(I18nKeys.UI_GIT_IGNORE_EDIT)
+                I18n.get(I18nKeys.UI_GIT_MORE_REFLOG)
             };
             for (int i = 0; i < expected.length; i++) {
                 assertEquals(expected[i], items.get(i).label().getText());

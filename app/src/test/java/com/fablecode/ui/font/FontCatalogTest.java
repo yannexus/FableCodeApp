@@ -167,6 +167,39 @@ class FontCatalogTest {
   }
 
   /**
+   * 设置页预览写内联样式：只改预览子树字体，不动 Scene 样式表。
+   *
+   * @throws Exception FX 任务超时
+   */
+  @Test
+  void inlinePreviewChangesRenderedFontWithoutTouchingSceneStylesheets() throws Exception {
+    fx(() -> {
+      FontCatalog.loadBundled();
+      Text body = new Text("body text");
+      body.getStyleClass().add("f-message-text");
+      TextFlow flow = new TextFlow(body);
+      flow.getStyleClass().add("f-message-paragraph");
+      Label code = new Label("int x = 1;");
+      code.getStyleClass().add("f-code-text");
+      VBox preview = new VBox(flow, code);
+      preview.getStyleClass().add("fx-font-preview");
+
+      Scene scene = new Scene(preview, 320, 200);
+      int before = scene.getStylesheets().size();
+      SessionFontStyles.preview(preview, new AppSettings.Fonts(
+          FontCatalog.BUNDLED_FAMILY, 15, FontCatalog.BUNDLED_FAMILY, 12.5));
+      scene.getRoot().applyCss();
+      scene.getRoot().layout();
+
+      assertEquals(FontCatalog.BUNDLED_FAMILY, body.getFont().getFamily());
+      assertEquals(15, body.getFont().getSize(), 1e-4);
+      assertEquals(FontCatalog.BUNDLED_FAMILY, code.getFont().getFamily());
+      assertEquals(12.5, code.getFont().getSize(), 1e-4);
+      assertEquals(before, scene.getStylesheets().size(),
+          "预览应只写内联样式，不能向 Scene 追加样式表");
+    });
+  }
+  /**
    * 生成文件追加到 Scene 后，正文与代码真的换族换字号（不是只写了文本）。
    *
    * @param dir 临时应用根，避免污染用户 data/fonts
@@ -207,5 +240,25 @@ class FontCatalogTest {
         System.setProperty(AppPaths.HOME_PROPERTY, oldHome);
       }
     }
+  }
+  /** 文件编辑器字体独立生成 CSS：字号独立；族为空时才继承会话等宽字体。 */
+  @Test
+  void editorFontStylesAreIndependent() {
+    AppSettings.Fonts session = new AppSettings.Fonts("Inter", 13, "Consolas", 10);
+    String inherit = EditorFontStyles.css(AppSettings.EditorFont.defaults(), session);
+    assertTrue(inherit.contains(".fx-file-pane .fx-code-plain"));
+    assertTrue(inherit.contains("-fx-font-size: 12.5px;"));
+    assertTrue(inherit.contains("-fx-font-family: \"Consolas\";"));
+
+    String own = EditorFontStyles.css(
+        new AppSettings.EditorFont("JetBrains Mono", 16, 1.8), session);
+    assertTrue(own.contains("-fx-font-family: \"JetBrains Mono\";"));
+    assertTrue(own.contains("-fx-font-size: 16px;"));
+    assertFalse(SessionFontStyles.css(".fx-conversation", session).contains(".fx-file-pane"),
+        "会话字体不再覆盖文件页签");
+
+    String defaults = EditorFontStyles.css(
+        AppSettings.EditorFont.defaults(), AppSettings.Fonts.defaults());
+    assertFalse(defaults.contains("-fx-font-family"), "默认不写字体族");
   }
 }

@@ -9,6 +9,7 @@ import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
 import java.util.Objects;
+import java.util.function.Consumer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -25,8 +26,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
- * 只读文件页签（原型 {@code .file-view}）：文本走行号 + 轻语法着色，图片支持等比适应与放大缩小；
- * 不做编辑与保存。
+ * 文件页签（原型 {@code .file-view}）：文本走行号 + 轻语法着色，可按需启用编辑与保存；
+ * 图片支持等比适应与放大缩小。
  */
 public final class FilePane extends VBox {
 
@@ -78,6 +79,15 @@ public final class FilePane extends VBox {
   /** 当前是否处于图片预览模式。 */
   private boolean imageMode;
 
+  /** 文本页签是否允许编辑。 */
+  private boolean editable;
+
+  /** 保存回调。 */
+  private Runnable onSaveRequested;
+
+  /** 脏状态回调。 */
+  private Consumer<Boolean> onDirtyChanged;
+
   /** 当前显示的图片（用于刷新比较与回归断言）。 */
   private Image image;
 
@@ -105,6 +115,16 @@ public final class FilePane extends VBox {
     codeScroll.getStyleClass().add("fx-file-scroll");
     VBox.setVgrow(codeScroll, Priority.ALWAYS);
     code = new CodeLinesView(codeScroll);
+    code.setOnSaveRequested(() -> {
+      if (onSaveRequested != null) {
+        onSaveRequested.run();
+      }
+    });
+    code.setOnDirtyChanged(() -> {
+      if (onDirtyChanged != null) {
+        onDirtyChanged.accept(code.isDirty());
+      }
+    });
     codeScroll.setContent(code);
 
     // 图片预览：舞台尺寸随视口 / 缩放更新，未放大时由舞台居中，放大后滚筒式滚动。
@@ -345,7 +365,70 @@ public final class FilePane extends VBox {
     preview = value;
     setImageMode(false);
     applyImage(null, "");
+    editable = false;
+    code.setEditable(false);
     code.setContent(value == null ? "" : value.content());
+  }
+
+  /**
+   * 是否允许编辑当前文本页签（图片页签永远只读）。
+   *
+   * @param value 是否允许编辑
+   */
+  public void setEditable(boolean value) {
+    editable = value && !imageMode;
+    code.setEditable(editable);
+  }
+
+  /** 当前页签是否可编辑。 */
+  public boolean isEditable() {
+    return editable && !imageMode && code.isEditable();
+  }
+
+  /**
+   * 应用文件编辑器行高倍率（独立于会话字体）。
+   *
+   * @param value 行高倍率
+   */
+  public void setEditorLineHeight(double value) {
+    code.setLineHeight(value);
+  }
+
+  /** 当前页签是否有未保存改动。 */
+  public boolean isDirty() {
+    return !imageMode && code.isDirty();
+  }
+
+  /** 当前编辑后的完整正文（保留原换行风格与末尾换行）。 */
+  public String editedText() {
+    return code.text();
+  }
+
+  /** 保存成功后把当前正文标记为新的干净基线。 */
+  public void markSaved() {
+    code.markSaved();
+    if (preview != null) {
+      preview = new FilePreview(preview.path(), preview.language(), code.text(),
+          preview.modified(), preview.encoding(), preview.editable());
+    }
+  }
+
+  /**
+   * Ctrl/Cmd+S 保存请求回调。
+   *
+   * @param action 回调
+   */
+  public void setOnSaveRequested(Runnable action) {
+    onSaveRequested = action;
+  }
+
+  /**
+   * 脏状态回调。
+   *
+   * @param listener 回调
+   */
+  public void setOnDirtyChanged(Consumer<Boolean> listener) {
+    onDirtyChanged = listener;
   }
 
   /**
@@ -424,6 +507,10 @@ public final class FilePane extends VBox {
     if (value == null) {
       return false;
     }
+    // 用户改过的页签不被磁盘扫描结果覆盖；保存后 markSaved 更新基线再继续同步。
+    if (code.isDirty()) {
+      return false;
+    }
     if (imageMode) {
       setImageMode(false);
       applyImage(null, "");
@@ -471,6 +558,11 @@ public final class FilePane extends VBox {
   /** 文件总行数（回归用）。 */
   int totalLineCount() {
     return code.totalLineCount();
+  }
+
+  /** 代码行容器（编辑回归用）。 */
+  CodeLinesView codeView() {
+    return code;
   }
 
   /** 代码滚动容器（回归用）。 */
