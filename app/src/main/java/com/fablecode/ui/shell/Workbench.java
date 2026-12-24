@@ -328,6 +328,9 @@ public final class Workbench extends StackPane {
   private final Map<String, javafx.animation.PauseTransition> backgroundReleases = new java.util.HashMap<>();
 
   /** 强制关闭的页签 id（删除会话 / 切工作区 / 退出）：即使正在运行也不转入后台。 */
+  /** 已经用户确认（保存完成 / 放弃修改）的脏文件页签 id；关闭回调据此跳过二次询问。 */
+  private final java.util.Set<String> approvedCloseTabIds = new java.util.HashSet<>();
+
   private final java.util.Set<String> forceCloseTabIds = new java.util.HashSet<>();
 
   /** 后台会话结束后延迟释放的宽限时间，避开终态到队列续发之间的瞬时 Ready。 */
@@ -975,59 +978,12 @@ public final class Workbench extends StackPane {
     tabBar.selectedIdProperty().addListener((obs, oldValue, id) -> activateTab(id));
     tabBar.setOnTabCloseRequested(item -> {
       boolean forced = forceCloseTabIds.remove(item.id());
-      Node removed = panes.remove(item.id());
-      if (removed == settingsPane) settingsPane = null;
-      SessionTab session = sessionTabs.remove(item.id());
-      if (session != null) {
-        // 进行中的会话关页签不结束：页面与控制器转入后台继续跑，重开同一会话时原样接回。
-        if (!forced && session.controller() != null && isSessionInProgress(session)) {
-          backgroundSessions.put(item.id(), session);
-          cancelBackgroundRelease(item.id());
-          scheduleBackgroundRelease(session);
-          if (session.pane() == sessionPane) {
-            SessionTab fallback = lastSessionTab();
-            sessionPane = fallback == null ? null : fallback.pane();
-            sessionController = fallback == null ? null : fallback.controller();
-          }
-          if (sessionTabs.isEmpty()) {
-            // 没有可见会话页签就取消列表选中，但后台会话的状态仍在列表行上继续显示。
-            sessionsView.select(null);
-          }
-          String backgroundId = session.pane().sessionId();
-          if (backgroundId != null && !backgroundId.isBlank()) {
-            sessionsView.updateState(backgroundId, stateOf(backgroundId));
-          }
-          scheduleTreeStateSave();
-          return true;
-        }
-        disposeSession(session);
-        if (session.pane() == sessionPane) {
-          // 关掉当前会话后，左栏仍应指向一个真实存在的会话；若接下来激活的是文件页，
-          // 选中态就停在最近打开的那个会话页签上，而不是悬空。
-          SessionTab fallback = lastSessionTab();
-          sessionPane = fallback == null ? null : fallback.pane();
-          sessionController = fallback == null ? null : fallback.controller();
-        }
-        if (sessionTabs.isEmpty()) {
-          // 没有会话页签就没有「当前会话」，列表不能残留上一行的选中态。
-          sessionsView.select(null);
-        }
-        scheduleTreeStateSave();
+      boolean approved = approvedCloseTabIds.remove(item.id());
+      if (!forced && !approved && dirtyFilePane(item.id()) != null) {
+        confirmCloseDirtyFile(item.id(), () -> { });
+        return false;
       }
-      if (item.id().startsWith("file:")) {
-        workspaceView.select(null);
-        String closedPath = item.id().substring("file:".length());
-        openFilePaths.remove(closedPath);
-        imageSignatures.remove(closedPath);
-        scheduleTreeStateSave();
-      }
-      if (item.id().startsWith("diff:")) {
-        diffPanes.remove(item.id().substring("diff:".length()));
-      }
-      if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
-        setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
-      }
-      return true;
+      return closeTabInternal(item, forced);
     });
 
     StackPane paneWrap = wrapPaneHost();
@@ -1046,6 +1002,182 @@ public final class Workbench extends StackPane {
     // 工作台（连带标题栏三枚系统按钮）撑到窗口外（2026-12-08）。
     center.setMinWidth(0);
     return center;
+  }
+
+  /**
+   * 真正关闭页签并清理所属页面、会话或文件状态（未保存确认已通过）。
+   *
+   * @param item   页签项
+   * @param forced true 表示强制关闭（切工作区 / 删除会话等，运行中的会话也不转后台）
+   * @return true 表示关闭完成
+   */
+  private boolean closeTabInternal(FTabItem item, boolean forced) {
+    Node removed = panes.remove(item.id());
+    if (removed == settingsPane) {
+      settingsPane = null;
+    }
+    SessionTab session = sessionTabs.remove(item.id());
+    if (session != null) {
+      // 进行中的会话关页签不结束：页面与控制器转入后台继续跑，重开同一会话时原样接回。
+      if (!forced && session.controller() != null && isSessionInProgress(session)) {
+        backgroundSessions.put(item.id(), session);
+        cancelBackgroundRelease(item.id());
+        scheduleBackgroundRelease(session);
+        if (session.pane() == sessionPane) {
+          SessionTab fallback = lastSessionTab();
+          sessionPane = fallback == null ? null : fallback.pane();
+          sessionController = fallback == null ? null : fallback.controller();
+        }
+        if (sessionTabs.isEmpty()) {
+          // 没有可见会话页签就取消列表选中，但后台会话的状态仍在列表行上继续显示。
+          sessionsView.select(null);
+        }
+        String backgroundId = session.pane().sessionId();
+        if (backgroundId != null && !backgroundId.isBlank()) {
+          sessionsView.updateState(backgroundId, stateOf(backgroundId));
+        }
+        scheduleTreeStateSave();
+        return true;
+      }
+      disposeSession(session);
+      if (session.pane() == sessionPane) {
+        // 关掉当前会话后，左栏仍应指向一个真实存在的会话；若接下来激活的是文件页，
+        // 选中态就停在最近打开的那个会话页签上，而不是悬空。
+        SessionTab fallback = lastSessionTab();
+        sessionPane = fallback == null ? null : fallback.pane();
+        sessionController = fallback == null ? null : fallback.controller();
+      }
+      if (sessionTabs.isEmpty()) {
+        // 没有会话页签就没有「当前会话」，列表不能残留上一行的选中态。
+        sessionsView.select(null);
+      }
+      scheduleTreeStateSave();
+    }
+    if (item.id().startsWith("file:")) {
+      workspaceView.select(null);
+      String closedPath = item.id().substring("file:".length());
+      openFilePaths.remove(closedPath);
+      imageSignatures.remove(closedPath);
+      scheduleTreeStateSave();
+    }
+    if (item.id().startsWith("diff:")) {
+      diffPanes.remove(item.id().substring("diff:".length()));
+    }
+    if (ITEM_SETTINGS.equals(item.id()) && ITEM_SETTINGS.equals(leftBar.selectedId())) {
+      setBarSelection(leftPanel.isCollapsed() ? null : (String) leftPanel.getUserData());
+    }
+    return true;
+  }
+
+  /**
+   * 脏文件页签：返回有未保存修改的编辑页；非文件页、图片、已保存页返回 null。
+   *
+   * @param tabId 页签 id
+   * @return 脏文件页；不需要确认时返回 null
+   */
+  private FilePane dirtyFilePane(String tabId) {
+    if (tabId == null || !tabId.startsWith("file:")) {
+      return null;
+    }
+    return panes.get(tabId) instanceof FilePane file && file.isDirty() ? file : null;
+  }
+
+  /**
+   * 关闭前确认未保存修改：保存并关闭 / 不保存 / 取消。
+   *
+   * @param tabId   文件页签 id
+   * @param proceed 该页签成功关闭后的后续动作（批量关闭时继续下一个）
+   */
+  private void confirmCloseDirtyFile(String tabId, Runnable proceed) {
+    FilePane pane = dirtyFilePane(tabId);
+    if (pane == null) {
+      if (closeApproved(tabId)) {
+        proceed.run();
+      }
+      return;
+    }
+    String path = tabId.substring("file:".length());
+    String name = fileNameOf(path);
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_FILE_UNSAVED_TITLE),
+        I18n.get(I18nKeys.UI_FILE_UNSAVED_BODY, name))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.WARN);
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton discard = FButton.of(I18n.get(I18nKeys.UI_FILE_UNSAVED_DISCARD));
+    discard.setOnAction(event -> {
+      dialog.hide();
+      if (closeApproved(tabId)) {
+        proceed.run();
+      }
+    });
+    FButton save = FButton.of(I18n.get(I18nKeys.UI_FILE_UNSAVED_SAVE), FButton.Variant.PRIMARY);
+    save.setOnAction(event -> {
+      dialog.hide();
+      saveFileTab(path, pane, saved -> {
+        if (!saved || closed) {
+          return;
+        }
+        if (tabBar.item(tabId) == null) {
+          proceed.run();
+          return;
+        }
+        if (dirtyFilePane(tabId) != null) {
+          // 写盘期间用户又改了内容（新改动尚未落盘），重新确认，不能关掉丢字。
+          confirmCloseDirtyFile(tabId, proceed);
+          return;
+        }
+        if (closeApproved(tabId)) {
+          proceed.run();
+        }
+      });
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(discard);
+    dialog.addAction(save);
+    dialog.show(overlay);
+  }
+
+  /**
+   * 用户确认后关闭单个页签：绕过脏检查，但仍走统一关闭回调完成清理。
+   *
+   * @param tabId 页签 id
+   * @return true 表示已关闭
+   */
+  private boolean closeApproved(String tabId) {
+    if (tabId == null || tabBar.item(tabId) == null) {
+      return false;
+    }
+    approvedCloseTabIds.add(tabId);
+    boolean closed = tabBar.removeTab(tabId);
+    if (!closed) {
+      approvedCloseTabIds.remove(tabId);
+    }
+    return closed;
+  }
+
+  /**
+   * 依次关闭一组页签；遇到脏文件先询问，取消或保存失败则停住，后续页签保持打开。
+   *
+   * @param ids   页签 id 快照
+   * @param index 当前处理下标
+   */
+  private void requestCloseTabs(List<String> ids, int index) {
+    int cursor = index;
+    while (cursor < ids.size()) {
+      String id = ids.get(cursor++);
+      if (tabBar.item(id) == null) {
+        continue;
+      }
+      if (dirtyFilePane(id) != null) {
+        int next = cursor;
+        confirmCloseDirtyFile(id, () -> requestCloseTabs(ids, next));
+        return;
+      }
+      if (!closeApproved(id)) {
+        return;
+      }
+    }
   }
 
   /**
@@ -1150,7 +1282,7 @@ public final class Workbench extends StackPane {
         () -> tabBar.removeTab(item.id()));
     tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_OTHERS), null,
         () -> closeOthers(item.id()));
-    tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_ALL), null, tabBar::closeAll);
+    tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_CLOSE_ALL), null, this::closeAllTabs);
     tabContextPopover.addSeparator();
     tabContextPopover.addItem(I18n.get(I18nKeys.UI_TAB_NEW_SESSION), null, this::newSession);
     javafx.scene.Node anchor = event.getSource() instanceof javafx.scene.Node node
@@ -1204,11 +1336,25 @@ public final class Workbench extends StackPane {
    * 关闭其它页签。
    */
   private void closeOthers(String keepId) {
+    List<String> ids = new ArrayList<>();
     for (FTabItem item : List.copyOf(tabBar.tabs())) {
       if (!item.id().equals(keepId)) {
-        tabBar.removeTab(item.id());
+        ids.add(item.id());
       }
     }
+    if (tabBar.item(keepId) != null) {
+      tabBar.select(keepId);
+    }
+    requestCloseTabs(ids, 0);
+  }
+
+  /** 关闭全部页签；逐个确认脏文件，取消后保留剩余页签。 */
+  private void closeAllTabs() {
+    List<String> ids = new ArrayList<>();
+    for (FTabItem item : List.copyOf(tabBar.tabs())) {
+      ids.add(item.id());
+    }
+    requestCloseTabs(ids, 0);
   }
 
   /**
@@ -2072,7 +2218,13 @@ public final class Workbench extends StackPane {
         }
       }
       for (String id : staleTabs) {
-        tabBar.removeTab(id);
+        // 文件已从磁盘删除：不存在可保存的内容，强制收掉旧页签，不再弹未保存确认。
+        forceCloseTabIds.add(id);
+        try {
+          tabBar.removeTab(id);
+        } finally {
+          forceCloseTabIds.remove(id);
+        }
       }
     }
     refreshWorkspace();
@@ -2560,12 +2712,29 @@ public final class Workbench extends StackPane {
    * @param pane 文件页签
    */
   private void saveFileTab(String path, FilePane pane) {
+    saveFileTab(path, pane, null);
+  }
+
+  /**
+   * 后台保存文本页签，成功后按写盘快照清除脏状态、刷新标题与工作区，并回调保存结果。
+   *
+   * @param path     相对路径
+   * @param pane     文件页签
+   * @param onResult 保存结果回调（可为 null）；成功且页签仍打开时为 true
+   */
+  private void saveFileTab(String path, FilePane pane, java.util.function.Consumer<Boolean> onResult) {
     if (closed || !preview.isBlank() || projectRoot == null
         || !pane.isEditable() || !pane.isDirty()) {
+      if (onResult != null) {
+        onResult.accept(false);
+      }
       return;
     }
     WorkbenchModel.FilePreview current = pane.preview();
     if (current == null) {
+      if (onResult != null) {
+        onResult.accept(false);
+      }
       return;
     }
     Path root = projectRoot;
@@ -2575,14 +2744,30 @@ public final class Workbench extends StackPane {
     fileReadExecutor.execute(() -> {
       boolean saved = workspaceService.saveTextFile(root, path, text, encoding);
       Platform.runLater(() -> {
-        if (closed || !root.equals(projectRoot) || panes.get(id) != pane) {
+        if (closed) {
+          if (onResult != null) {
+            onResult.accept(false);
+          }
+          return;
+        }
+        if (!root.equals(projectRoot) || panes.get(id) != pane) {
+          if (onResult != null) {
+            onResult.accept(false);
+          }
           return;
         }
         if (saved) {
-          pane.markSaved();
+          // 以写盘快照作为干净基线：保存期间输入的新内容不会被误清脏标记。
+          pane.markSaved(text);
           updateFileTabTitle(path, pane);
           updateEncodingLabel(id);
           refreshWorkspace();
+        } else {
+          noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+              I18n.get(I18nKeys.UI_FILE_SAVE_FAILED, fileNameOf(path)));
+        }
+        if (onResult != null) {
+          onResult.accept(saved);
         }
       });
     });
@@ -4049,6 +4234,7 @@ public final class Workbench extends StackPane {
     }
     backgroundSessions.clear();
     forceCloseTabIds.clear();
+    approvedCloseTabIds.clear();
     // 多会话页签：每个页签一个控制器，退出时全部释放，不能只关当前页。
     for (SessionTab tab : List.copyOf(sessionTabs.values())) {
       if (tab.controller() != null) {
@@ -5177,6 +5363,11 @@ public final class Workbench extends StackPane {
   /** 指定路径已打开的文件页签（回归测试用）。 */
   FilePane openFilePaneForTest(String path) {
     return panes.get("file:" + path) instanceof FilePane file ? file : null;
+  }
+
+  /** 页签栏（回归测试用，用来触发关闭按钮 / 右键关闭同一条回调）。 */
+  FTabBar tabBarForTest() {
+    return tabBar;
   }
 
   /** 当前后台运行的会话数量（包内可见，供关闭页签保留运行态回归测试）。 */

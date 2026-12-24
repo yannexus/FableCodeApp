@@ -472,6 +472,16 @@ public final class I18nKeys {
     public static final String UI_FILE_DELETE_ACTION = "ui.file.delete.action";
     /** 删除失败：磁盘操作失败。 */
     public static final String UI_FILE_DELETE_FAILED = "ui.file.delete.failed";
+    /** 未保存文件关闭确认：标题。 */
+    public static final String UI_FILE_UNSAVED_TITLE = "ui.file.unsaved.title";
+    /** 未保存文件关闭确认：说明（参数是文件名）。 */
+    public static final String UI_FILE_UNSAVED_BODY = "ui.file.unsaved.body";
+    /** 未保存文件关闭确认：保存并关闭按钮。 */
+    public static final String UI_FILE_UNSAVED_SAVE = "ui.file.unsaved.save";
+    /** 未保存文件关闭确认：不保存按钮。 */
+    public static final String UI_FILE_UNSAVED_DISCARD = "ui.file.unsaved.discard";
+    /** 保存文件失败提示（参数是文件名）。 */
+    public static final String UI_FILE_SAVE_FAILED = "ui.file.save_failed";
     /** 重命名对话框：标题。 */
     public static final String UI_FILE_RENAME_TITLE = "ui.file.rename.title";
     /** 重命名对话框：副标题（参数是当前名称）。 */

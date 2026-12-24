@@ -18,6 +18,7 @@ import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -230,6 +231,9 @@ final class CodeLinesView extends Pane {
   /** 行号列宽（像素）：固定值，保证同一列严格对齐。 */
   private double gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + MIN_DIGITS * numberCharWidth;
 
+  /** 当前代码字体独占一行的行高（像素）：光标高度与选区蓝底共用这一度量。 */
+  private double fontLineHeight;
+
   /** 最宽一行的像素宽（含行尾留白）；负数表示还没量过（等 CSS 字体应用后再量）。 */
   private double widestText = -1;
 
@@ -362,9 +366,22 @@ final class CodeLinesView extends Pane {
 
   /** 标记当前正文为已保存基线。 */
   void markSaved() {
-    savedContent = text();
-    if (dirty) {
-      dirty = false;
+    markSaved(text());
+  }
+
+  /**
+   * 用已写入磁盘的正文内容标记保存基线。
+   *
+   * <p>保存是异步的：写盘期间用户可能继续输入。基线取写盘时的快照，而不是完成时的
+   * 当前正文；这样新输入仍保持脏标记，不会被误判为已保存。</p>
+   *
+   * @param saved 已成功写入磁盘的正文快照
+   */
+  void markSaved(String saved) {
+    savedContent = saved == null ? "" : saved;
+    boolean nextDirty = !text().equals(savedContent);
+    if (dirty != nextDirty) {
+      dirty = nextDirty;
       onDirtyChanged.run();
     }
   }
@@ -611,8 +628,26 @@ final class CodeLinesView extends Pane {
       return;
     }
     double x = insets.getLeft() + gutter + measurePrefix(lines[caretLine], caretColumn);
-    double y = insets.getTop() + visualRow * rowHeight + 2;
-    placeSnappedCaret(x, y, rowHeight - 4);
+    // 光标跟随 TextFlow 的实际行盒与字体自身行高，而不是用固定 +2 / -4 去猜：
+    // HBox 把 TextFlow 垂直居中后，选区蓝底正是以「流顶部 + 字体行高 / 2」为中心。
+    // 光标采用同一中心与高度，才能在任意字体 / 行高倍率下都落在蓝底正中。
+    double rowTop = insets.getTop() + visualRow * rowHeight;
+    Row row = rows.get(visualRow);
+    double lineHeightPx = fontLineHeight > 0 ? fontLineHeight : rowHeight;
+    double flowTop = (rowHeight - lineHeightPx) / 2.0;
+    if (row != null) {
+      if (row.box.isNeedsLayout()) {
+        row.box.layout();
+      }
+      Bounds flowBounds = row.flow.getBoundsInParent();
+      if (flowBounds != null && flowBounds.getHeight() > 0 && Double.isFinite(flowBounds.getMinY())) {
+        flowTop = flowBounds.getMinY();
+      }
+    }
+    double caretHeight = Math.max(1.0, Math.min(lineHeightPx, rowHeight));
+    double centerY = flowTop + lineHeightPx / 2.0;
+    double y = rowTop + centerY - caretHeight / 2.0;
+    placeSnappedCaret(x, y, caretHeight);
     updateCaretVisibility();
   }
 
@@ -752,12 +787,15 @@ final class CodeLinesView extends Pane {
         Math.round(font.getSize() * lineHeight * 10.0) / 10.0);
     double nextCharWidth = Math.max(4.0,
         Math.round(NUMBER_CHAR_WIDTH * scale * 100.0) / 100.0);
+    double nextFontLineHeight = measureFontLineHeight(font);
     if (Math.abs(nextRowHeight - rowHeight) < 0.05
-        && Math.abs(nextCharWidth - numberCharWidth) < 0.01) {
+        && Math.abs(nextCharWidth - numberCharWidth) < 0.01
+        && Math.abs(nextFontLineHeight - fontLineHeight) < 0.05) {
       return;
     }
     rowHeight = nextRowHeight;
     numberCharWidth = nextCharWidth;
+    fontLineHeight = nextFontLineHeight;
     gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * numberCharWidth;
     widestText = -1;
     measuredFont = null;
@@ -1381,6 +1419,17 @@ final class CodeLinesView extends Pane {
     }
     return best;
   }
+  /** 字体独占一行的行高（与选区蓝底使用同一探针文本，保证光标 / 蓝底同源）。 */
+  private static double measureFontLineHeight(Font font) {
+    if (font == null) {
+      return 0;
+    }
+    Text probe = new Text("Xg");
+    probe.setFont(font);
+    double height = probe.getLayoutBounds().getHeight();
+    return height > 0 && Double.isFinite(height) ? height : 0;
+  }
+
   /** 等宽字体单字符像素宽；字体度量失败时退化为 7.5px。 */
   private static double charWidth(Font font) {
     Text probe = new Text("MMMMMMMMMM");
