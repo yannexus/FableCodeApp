@@ -59,6 +59,31 @@ class LogRedactorTest {
     }
 
     /**
+     * Basic 认证、Cookie、JWT、私钥块和 URL 密码都要脱敏。
+     */
+    @Test
+    void masksAdditionalCredentialFormats() {
+        String basic = LogRedactor.redact("Authorization: Basic dXNlcjpwYXNz");
+        assertFalse(basic.contains("dXNlcjpwYXNz"), basic);
+
+        String cookie = LogRedactor.redact("Cookie: sessionid=abc123456789; theme=dark");
+        assertFalse(cookie.contains("abc123456789"), cookie);
+
+        String jwt = LogRedactor.redact(
+                "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop");
+        assertFalse(jwt.contains("eyJhbGciOiJIUzI1NiJ9"), jwt);
+
+        String pem = LogRedactor.redact(
+                "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1234567890\n-----END RSA PRIVATE KEY-----");
+        assertFalse(pem.contains("MIIEowIBAAKCAQEA1234567890"), pem);
+        assertTrue(pem.contains("PRIVATE_KEY"), pem);
+
+        String url = LogRedactor.redact("https://alice:s3cr3tPass@example.com/repo.git");
+        assertFalse(url.contains("s3cr3tPass"), url);
+        assertTrue(url.contains("alice:"), url);
+    }
+
+    /**
      * 异常堆栈中的密钥同样必须脱敏。
      */
     @Test

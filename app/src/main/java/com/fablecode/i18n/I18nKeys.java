@@ -540,6 +540,12 @@ public final class I18nKeys {
     /** 日志缓冲行数（占位 0）。 */
     public static final String UI_LOG_BUFFER = "ui.logs.buffer";
 
+    /** 日志丢弃条数（占位 0）。 */
+    public static final String UI_LOG_DROPPED = "ui.logs.dropped";
+
+    /** 日志文件写入已降级。 */
+    public static final String UI_LOG_DEGRADED = "ui.logs.degraded";
+
     /** 日志 Clear view。 */
     public static final String UI_LOG_CLEAR = "ui.logs.clear";
 
@@ -916,7 +922,11 @@ public final class I18nKeys {
     /** Logging 页：会话内容记录开关说明。 */
     public static final String UI_SETTINGS_LOGGING_CONTENT_DESC = "ui.settings.logging.content_desc";
 
+    /** Logging 页：JSON Lines 输出开关标题。 */
+    public static final String UI_SETTINGS_LOGGING_JSONLINES = "ui.settings.logging.jsonlines";
 
+    /** Logging 页：JSON Lines 输出开关说明。 */
+    public static final String UI_SETTINGS_LOGGING_JSONLINES_DESC = "ui.settings.logging.jsonlines_desc";
 
     /** Logging 页：轮转行标题。 */
     public static final String UI_SETTINGS_LOGGING_ROTATION = "ui.settings.logging.rotation";
@@ -930,9 +940,41 @@ public final class I18nKeys {
     /** Logging 页：天数单位。 */
     public static final String UI_SETTINGS_LOGGING_DAYS = "ui.settings.logging.days";
 
-    /** Logging 页：单文件夹大小单位。 */
+    /** Logging 页：单文件大小单位。 */
     public static final String UI_SETTINGS_LOGGING_MB = "ui.settings.logging.mb";
 
+    /** Logging 页：文件上限行标题。 */
+    public static final String UI_SETTINGS_LOGGING_LIMITS = "ui.settings.logging.limits";
+
+    /** Logging 页：文件上限行说明。 */
+    public static final String UI_SETTINGS_LOGGING_LIMITS_DESC = "ui.settings.logging.limits_desc";
+
+    /** Logging 页：滚动文件数量单位。 */
+    public static final String UI_SETTINGS_LOGGING_FILES = "ui.settings.logging.files";
+
+    /** Logging 页：总容量单位前的引导词。 */
+    public static final String UI_SETTINGS_LOGGING_TOTAL = "ui.settings.logging.total";
+
+    /** Logging 页：单条报文截断上限标题。 */
+    public static final String UI_SETTINGS_LOGGING_PAYLOAD_LIMIT = "ui.settings.logging.payload_limit";
+
+    /** Logging 页：单条报文截断上限说明。 */
+    public static final String UI_SETTINGS_LOGGING_PAYLOAD_LIMIT_DESC = "ui.settings.logging.payload_limit_desc";
+
+    /** Logging 页：KB 单位。 */
+    public static final String UI_SETTINGS_LOGGING_KB = "ui.settings.logging.kb";
+
+    /** Logging 页：缓冲与 stderr 上限标题。 */
+    public static final String UI_SETTINGS_LOGGING_QUEUE = "ui.settings.logging.queue";
+
+    /** Logging 页：缓冲与 stderr 上限说明。 */
+    public static final String UI_SETTINGS_LOGGING_QUEUE_DESC = "ui.settings.logging.queue_desc";
+
+    /** Logging 页：队列容量单位。 */
+    public static final String UI_SETTINGS_LOGGING_RECORDS = "ui.settings.logging.records";
+
+    /** Logging 页：stderr 上限引导词。 */
+    public static final String UI_SETTINGS_LOGGING_STDERR = "ui.settings.logging.stderr";
 
     /** Git 页：标题。 */
     public static final String UI_SETTINGS_GIT_TITLE = "ui.settings.git.title";

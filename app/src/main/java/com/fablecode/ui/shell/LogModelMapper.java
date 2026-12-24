@@ -13,7 +13,7 @@ import java.util.Locale;
 /**
  * 日志事件 → 抽屉行。
  *
- * <p>只读取内存环形缓冲，不碰日志文件；文本已在写入侧渲染，UI 不再拼接。</p>
+ * <p>只读取内存环形缓冲，不碰日志文件；正文按落盘同一规则脱敏，结构化上下文作为前缀展示。</p>
  */
 final class LogModelMapper {
 
@@ -43,10 +43,46 @@ final class LogModelMapper {
                     TIME.format(event.timestamp()),
                     level(event.level()),
                     "[" + event.channel().name().toLowerCase(Locale.ROOT).replace('_', '-') + "]",
-                    // 环形缓冲保存的是原文，展示前按落盘同一套规则脱敏。
-                    LogRedactor.redact(event.message())));
+                    // 环形缓冲保存的是原文，展示前按落盘同一套规则脱敏并附带上下文。
+                    message(event)));
         }
         return rows;
+    }
+
+    /**
+     * 展示用正文：上下文前缀 + 脱敏消息。
+     *
+     * @param event 日志事件
+     * @return 展示文本
+     */
+    private static String message(LogEvent event) {
+        StringBuilder text = new StringBuilder();
+        boolean hasContext = !event.sessionId().isBlank() || !event.agentId().isBlank()
+                || !event.requestId().isBlank();
+        if (hasContext) {
+            text.append('[');
+            boolean first = true;
+            if (!event.sessionId().isBlank()) {
+                text.append("session=").append(event.sessionId());
+                first = false;
+            }
+            if (!event.agentId().isBlank()) {
+                if (!first) {
+                    text.append(' ');
+                }
+                text.append("agent=").append(event.agentId());
+                first = false;
+            }
+            if (!event.requestId().isBlank()) {
+                if (!first) {
+                    text.append(' ');
+                }
+                text.append("request=").append(event.requestId());
+            }
+            text.append("] ");
+        }
+        text.append(LogRedactor.redact(event.message()));
+        return text.toString();
     }
 
     /**

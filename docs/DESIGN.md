@@ -410,7 +410,11 @@ Git 相关应用层事件独立定义，不与 ACP 事件混用，例如：`GitS
 
 **页签横向溢出（2026-12-14）：** `FTabBar` 的页签条一直在 `ScrollPane` 里横向滚动，但滚动条被隐藏（`HbarPolicy.NEVER`），溢出后用户除了滚轮没有任何可见入口。现在在页签视口两端各放一个 26px 宽、整栏高的 `FButton`（`IconPaths` 画 24 栅格 chevron，`managed=false`、绝对定位、压在页签上不占常驻宽度），`updateOverflow()` 只在「内容宽 > 视口宽」且该方向还有被裁掉的页签时显示对应箭头（左：`hvalue > 0`；右：`hvalue < 1`），点一次按 `0.85 × 视口` 推进 `hvalue`。触发源是 `hvalue`、`viewportBounds`、`strip` 宽度三个属性加 `layoutChildren` 末尾，不需要轮询；页签重新装得下时两个箭头一起消失，不会留下永久占位的假按钮。滚轮处理补上触控板横向增量（取 `deltaX` / `deltaY` 中绝对值大的那个），竖向滚轮仍映射为横向。
 
+**文本文件编辑与保存（2026-12-23）：** 文件页签在满足「正常编辑会话（非预览场景）、非图片、非二进制且未截断」时可编辑；图片 / 二进制 / 截断预览继续只读，并在状态栏显示只读标记。`CodeLinesView` 自持编辑状态：点击放置光标（虚拟化窗口内按行 / 列换算像素，超长折行行按视觉段定位）、方向键 / Home / End / PageUp / PageDown、Enter 换行、Tab 插入两个空格、Backspace / Delete、Ctrl/Cmd+V 粘贴、Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做（撤销栈上限 200）；IME 提交字符与普通字符输入走同一编辑入口。每次修改前压入行数组快照与光标位置，正文回到载入 / 保存基线时脏标记自动清除；`Ctrl/Cmd+S` 触发保存（不可编辑时也消费按键但不写盘）。保存由 `Workbench.saveFileTab` 在后台线程调用 `WorkspaceService.saveTextFile(root, relativePath, content, encoding)`：按读取时识别出的编码写回（UTF-8 BOM / UTF-16 LE / UTF-16 BE 保留 BOM，GBK 用 GB18030 编码，其余 UTF-8），沿用原文件的换行风格（CRLF / LF）与末尾换行。保存成功后 `markSaved` 更新基线、页签标题去掉 `*`、刷新工作区并重算状态栏；**页签有未保存改动（标题带 ` *`）时，磁盘扫描与 Git 刷新带来的重读一律跳过**，避免覆盖用户编辑。保存失败当前只保留脏状态，不弹通知、不自动重试；关闭脏页签不弹确认（已知限制，当前无未保存更改保护）。`WorkspaceService.saveTextFile` 只接受工作区内的普通文件，先经 `resolveRegularFile` 校验路径在工作区内且存在。
+
 **输入队列（2026-11-26）：** 运行 / 等待审批 / 等待提问时输入器仍可编辑，提交的 `ComposerPayload` 进入 `SessionController` 内的内存队列（`ComposerQueue`，上限 10 条，先进先出），不写消息流、不写 `session` 快照、不持久化。当前回合正常结束后自动发送队首；Stop 与失败只暂停并保留队列，用户点 `Send queue` 或手动发送一条新消息成功后恢复。自动发送前重新校验文件引用，失效时把该条留在队首并暂停，不自动重试。视图只接收队列展示快照（id / 单行摘要 / 附件数），删除与「取回输入框编辑」都按 id 回传控制器，不依赖文本内容。
+
+**文件树紧凑目录链（2026-12-24）：** 文件树在顶层目录以下把「连续的单子目录链」合并成一行显示（如 `src/main/java` 一行），折叠时只占一行且不展示末端子项；顶层目录保持独立显示不参与合并。合并行以链尾真实目录为交互目标（选中 / 展开 / 右键 / 拖拽 / 路径解析都指向链尾），链中间目录也映射到同一行（`rowByItem` 指向同一 `RowView`）；选中态若落在链中间会自动上移到链尾。懒加载补出单子目录后，若链首已展开则自动打开整条链。`allCollapsed()` 与可见行差量刷新（`sameDisplayRow`）都按整条目录链比对，仅改链成员但目标与深度不变时也要重建该行。
 
 ### 8.3 取消与审批
 
@@ -671,21 +675,31 @@ HTTP 服务（`transport=http`，无子进程）：
     "workspace": "D:\\work\\fablecode",
     "recentWorkspaces": ["D:\\work\\fablecode", "D:\\work\\fable-ui"],
     "window": { "width": 1440, "height": 900, "maximized": false },
+    "fonts": {
+      "bodyFamily": "",
+      "bodySize": 13,
+      "monoFamily": "",
+      "monoSize": 12.5,
+      "smoothing": "LCD"
+    },
+    "editorFont": { "family": "", "size": 12.5, "lineHeight": 1.55 },
     "layout": {
       "leftWidth": 256,
       "rightWidth": 288,
       "drawerHeight": 200,
-      "drawerTab": "activity",
+      "drawerTab": "console",
       "leftPanel": "workspace",
       "leftCollapsed": false,
       "rightCollapsed": true
     }
   },
+  "console": { "fontFamily": "", "fontSize": 12, "shell": "auto" },
   "git": {
     "enabled": true,
-    "command": "git",
     "statusRefreshIntervalSec": 5,
-    "allowSwitchDuringAgentTask": false
+    "allowSwitchDuringAgentTask": false,
+    "runner": "",
+    "autoFetchOnStartup": true
   },
   "logging": {
     "level": "INFO",
@@ -716,7 +730,9 @@ HTTP 服务（`transport=http`，无子进程）：
   标题栏项目按钮打开 `.project-pop`，`Open folder…` 通过系统目录选择器切换；切换只更新后续会话的 cwd，旧页签与正在跑的回合保留，
   原本因「没有工作区」没有控制器的空会话页会补建控制器并解除 `No folder open`，随后重扫文件树 / Git。
 - `ui.recentWorkspaces` 是最近工作区列表（最新在前，最多 5 个，去重）。菜单总是先列当前工作区（勾选），再补最近项；不存在的目录不展示。切换时把旧目录一并压入列表，不提供单独的「清空最近」动作。
-- `logging` 在启动时套用到日志子系统；在设置页保存后级别与 UI 缓冲即时生效，轮转 / 保留策略下次启动生效。`acpProtocolLevel` 的 `OFF` 在 `LogConfig` 里没有对应档位，按 `ERROR` 处理（只留错误）。
+- `ui.fonts` 是会话字体（正文 / 代码族与字号、平滑方式）；`ui.editorFont` 是**文件编辑器字体**（2026-12-23），与会话字体完全独立：`family` 为空串表示继承会话等宽字体族，`size` 默认 12.5（范围 8–24，按 0.5 取整），`lineHeight` 默认 1.55（范围 1.0–2.4，按 0.05 取整），坏值回默认。旧配置缺该字段时按默认值处理。运行期由 `EditorFontStyles` 生成作用于 `.fx-file-pane .fx-code-*` 的样式表（`data/fonts/editor-font-*.css`）并追加在 Scene 最后；保存后立即替换。
+- `console` 是控制台字体（族 / 字号 8–24，按 0.5 取整）与默认 Shell（`auto` / `pwsh` / `powershell`）；`git.runner` 是命令行解释器路径（见上）；`git.autoFetchOnStartup` 默认 `true`，旧配置缺字段按开启处理。
+- `logging` 在启动时套用到日志子系统；在设置页保存后级别与 UI 缓冲即时生效，轮转 / 保留 / 队列容量等结构性配置下次启动生效。`acpProtocolLevel` 的 `OFF` 在 `LogConfig` 里没有对应档位，按 `ERROR` 处理（只留错误）。
 - 当前 Git / 文件树自动刷新固定每 5 秒一次（`git.statusRefreshIntervalSec` 尚未接入偏好模型，不宣称可配置）。
   生产工作台统一调度扫描，左右面板共享快照：扫描中定时 tick 跳过，手动请求最多合并一次补刷；
   工作区切换按版本使旧结果失效，关闭时停止定时器并拒绝在途结果。无变化不重建控件；文件列表或目录列表变化时保留目录展开、选择及滚动状态，工作区之间不继承。
@@ -782,8 +798,9 @@ HTTP 服务（`transport=http`，无子进程）：
 约定：
 
 - 各通道文件位于 `data/logs/`；`ERROR` 通道不按日切分，超过大小上限后滚动为 `error.log.1`、`error.log.2`。
-- 单条日志至少包含：时间戳（ISO-8601 带毫秒与时区）、级别、通道、线程名、logger 名、消息、可选 `key=value` 字段；ERROR 级别附带异常栈。
-- 默认单行文本格式，便于人工阅读；可通过配置切换为 JSON Lines，便于工具分析。
+- 单条日志至少包含：时间戳（ISO-8601 带毫秒与时区）、级别、通道、线程名、logger 名、消息、可选 `key=value` 字段；ERROR 级别附带异常栈。**结构化上下文（2026-12-24）**：`LogContext` 以 ThreadLocal 作用域维护 `sessionId / agentId / requestId`，`AcpSessionService` 在 prompt / restore / prepare 等回合任务中用 try-with-resources 打开作用域（`Round` 自带递增 `requestId`，形如 `r1`、`r2`…，准备与恢复另有固定/会话标识），日志事件自动携带非空字段：文本格式在 logger 名后追加 `[session=… agent=… request=…]`，JSON Lines 追加同名字段；上下文为空时不输出空括号 / 空字段。
+- 默认单行文本格式，便于人工阅读；可通过配置切换为 JSON Lines，便于工具分析。**JSON Lines 必须保持一行一个 JSON**：序列化失败时回退到内置转义函数生成的单行 JSON 兜底（附 `log_error=serialization_failed`、`log_error_type=<异常类名>`），不再退回纯文本破坏结构。
+- 第三方 JUL 日志由 `ThirdPartyLogBridge` 在启动时桥接到 `APP` 通道（见 10.3）。
 - `GIT` 通道中，分支切换属于审计类记录，不随其他通道级别降低而丢弃。命令输出仅在 `DEBUG` 级别记录，且需经 `LogRedactor` 脱敏。
 - 示例：
 
@@ -815,6 +832,8 @@ HTTP 服务（`transport=http`，无子进程）：
   - 系统提示只记录 message key 与参数，不记录已格式化英文文本；例如 `system_message key=git.branch.switched args=feature/x`。
   - i18n 加载记录 locale、bundle 文件、key 数量；缺失 key 记录 `WARN` 并回退显示 key 本身（仅 DEBUG 可见时输出完整 key）。
   - Agent 配置保存记录请求、校验结果、外部修改检测、备份写入与最终路径；不记录 `env` 值。
+  - **第三方日志统一桥接（2026-12-24）**：`ThirdPartyLogBridge.install()` 在运行时初始化时替换 JUL 根 logger 的默认 `ConsoleHandler`，只接收非 `fablecode.*` 包的记录并按级别映射为 `third_party_log logger=… message=…` 转发到 `APP` 通道（保留异常栈），使第三方库日志同样经过脱敏、滚动、总量清理与内存环形缓冲；`fablecode.*` 日志已由分通道 Handler 接管，不重复桥接。`AppLog` 新增 `trace` / `debug` 入口对应 JUL `FINEST` / `FINE`。
+  - **核心路径日志覆盖（2026-12-24）**：应用启动记录 `app_started version=… os=… java=… locale=… timezone=… root=… logs=…`，UI 启动失败 / FX 线程未捕获异常写 `APP` ERROR 并 `awaitIdle(1500ms)` 后退出；退出前写 `app_stopping` / `app_stopped`；`AcpSessionService` 补 `session_service_initialized` / `session_service_session_ready`（DEBUG）与终端认证续跑日志；工作区扫描失败写 `workspace_scan_failed` / `workspace_scan_shallow_failed`；`ScriptRunner` 写脚本启动、解释器失败回退默认打开与最终失败；`TerminalConsoleView` / `AgentAuthDialog` 写控制台与登录终端的启动、错误、退出。
 - 禁止事项：
   - 禁止在业务代码中直接使用 `System.out` / `System.err` 打印日志；启动早期将两者重定向到 `APP` 通道，防止第三方库输出丢失。
   - 禁止在日志中拼接完整环境变量表、完整命令行认证参数。
@@ -826,9 +845,12 @@ HTTP 服务（`transport=http`，无子进程）：
 
 | 类型 | 匹配方式 | 处理 |
 |---|---|---|
-| API Key / Token | 字段名含 `api_key`、`apikey`、`token`、`secret`、`password`、`authorization` | 值替换为前 4 位 + `****` + 后 4 位；过短则全部替换 |
-| Bearer 认证 | `Bearer\s+[A-Za-z0-9._\-]+` | 保留 `Bearer ****` |
+| API Key / Token | 字段名含 `api_key`、`apikey`、`token`、`secret`、`password`、`authorization`、`cookie`、`set-cookie`、`session_id`（兼容 `sessionId` 写法与 `session-id`）、`csrf` | 值替换为前 4 位 + `****` + 后 4 位；过短则全部替换 |
+| Bearer / Basic 认证 | `Bearer\s+…` 与 `Basic\s+…` | 保留 `Bearer ****` / `Basic ****` |
 | 常见密钥前缀 | `sk-`、`ghp_`、`gho_`、`xoxb-` 等后接长串 | 整串替换为 `****` |
+| 独立 JWT | 三段 base64url 且首段以 `eyJ` 开头 | 整串替换为 `****` |
+| PEM 私钥块 | `-----BEGIN … PRIVATE KEY-----` 到对应 `END`（含 RSA / EC / OPENSSH 等标题） | 整块替换为 `****PRIVATE_KEY****` |
+| URL 内嵌凭据 | `scheme://user:password@host` | 保留协议与用户名，密码替换为 `****` |
 | 环境变量 | 键名含 `KEY`、`TOKEN`、`SECRET`、`PASSWORD` | 只记录键名，不记录值 |
 | 用户聊天内容 | 默认关闭 | 开启后同样经过上述规则 |
 | 路径中的用户名 | 可选 | 便携场景默认不处理，但诊断导出时提示 |
@@ -843,9 +865,9 @@ HTTP 服务（`transport=http`，无子进程）：
 
 - 日志调用只做：级别过滤、事件对象构造、入队。磁盘 IO 全部在 `AsyncLogWriter` 单线程完成。
 - 使用有界队列 `ArrayBlockingQueue`（默认容量 `queueCapacity=8192`），保证多线程写入不交错、不乱行。
-- 队列满时的背压策略：
+- 队列满时的背压策略（2026-12-24 修订）：
   - `TRACE` / `DEBUG` / `INFO`：丢弃并累加丢弃计数，不阻塞调用线程。
-  - `WARN` / `ERROR`：调用线程尝试短超时入队（约 200 ms）；仍失败则直接同步写入 `ERROR` 通道；再失败则写入内存环形缓冲并标记日志异常。
+  - `WARN` / `ERROR`：不再在调用线程上短超时阻塞，而是投递到独立的紧急队列（容量 1024），由专用降级线程同步写入 `ERROR` 通道；紧急队列也满时，调用线程才直接写 `ERROR` 通道；仍失败则写入内存环形缓冲并累计丢弃计数，并在日志抽屉状态后缀显示磁盘降级。异步关闭（`close()`）期间与关闭后不接收新记录，但已入队日志与关闭信号按 `offerLock` 串行，保证收尾阶段不丢日志。
 - 每 30 秒或每 N 条输出一次「丢弃计数汇总」，避免静默丢失。
 - 文件写入使用带缓冲的 `BufferedWriter`，按时间或行数定期 flush（默认 1 秒）；应用退出时执行 flush + close，防止尾部日志丢失。
 - writer 线程命名固定（如 `fablecode-log-writer`），便于线程转储排查。
@@ -854,11 +876,12 @@ HTTP 服务（`transport=http`，无子进程）：
 
 - 按日切分：文件名带本地日期，跨天自动切换到新文件。
 - 单文件超过 `maxFileSizeMb`（默认 8 MB）时滚动为 `.1`、`.2`……，单通道最多保留 `maxRollFiles`（默认 5）个滚动文件。
-- 保留策略：启动时与每次跨天切换时清理超过 `retainDays`（默认 7 天）或总量超过 `maxTotalSizeMb`（默认 50 MB）的旧日志，从最旧文件开始删除。
+- 保留策略：启动时与**运行期每 60 秒**（在日志写入线程内调度，不额外起线程）清理超过 `retainDays`（默认 7 天）或总量超过 `maxTotalSizeMb`（默认 50 MB）的旧日志，从最旧文件开始删除。清理器 `LogStorageCleaner` 接收各通道当前活动文件集合，**正在写入的文件不删**；先按保留期删除过期文件，再超总量时按修改时间最旧优先删除。
+- 单通道文件写入器 `ChannelFileWriter` 写失败（磁盘满、文件被占用等）降级后，按 1s → 2s → 4s … 最长 30s 指数退避；退避到期后下一次写入尝试重新打开文件恢复，成功即重置退避；暴露 `activeFile()` 供清理器保护活动文件。
 - `AGENT_STDERR` 单独限制总大小（默认 20 MB），防止 CLI 刷屏拖垮磁盘；超出后停止写文件，只保留丢弃字节数统计。
 - 失败降级：
   - `data/logs` 不可创建或不可写：降级为仅内存环形缓冲，在状态栏与设置页显示「日志写入不可用」，并提示更换数据目录。
-  - 运行中写入失败（磁盘满、文件被占用）：记录一次 `ERROR` 到内存缓冲后暂停文件写入，按退避策略重试（如 30 秒一次），恢复后补写一条恢复标记。
+  - 运行中写入失败（磁盘满、文件被占用）：记录一次 `ERROR` 到内存缓冲后暂停该通道文件写入，按上述指数退避自动尝试恢复，不等待重启。
   - 任何降级都不得抛出异常到 UI 事件链或 ACP 读线程。
 
 ### 10.7 ACP、进程、Git、i18n 与 Agent 配置集成点
@@ -874,8 +897,12 @@ HTTP 服务（`transport=http`，无子进程）：
 | `AcpStderrPump` | 子进程 stderr 每行原样写入，并同步到内存环形缓冲供「输出」标签展示 | `AGENT_STDERR` INFO |
 | `AcpConnection` | 每行收发元数据：方向、id、method、字节数；解析失败附截断样本 | `ACP` INFO / WARN |
 | `AcpRequestManager` | 请求发出、响应匹配、超时、取消、未匹配响应 | `ACP` INFO / WARN |
-| `AcpSessionService` | `initialize`、`session/new`、`session/prompt`、取消的开始/结束与耗时 | `ACP` INFO |
+| `AcpSessionService` | `initialize`、`session/new`、`session/prompt`、取消的开始/结束与耗时；结构化上下文（`sessionId / agentId / requestId`）；服务初始化、会话就绪（DEBUG）、终端认证与续跑 | `ACP` INFO / DEBUG |
 | `AcpPermissionHandler` | 权限请求的工具与目标资源（脱敏）、用户决定（允许一次/始终允许/拒绝）、回传结果 | `ACP` INFO（审计） |
+| `WorkspaceService` | 工作区扫描失败 / 浅层扫描失败 | `APP` WARN |
+| `ScriptRunner` | 脚本启动、解释器缺失回退系统默认打开、最终失败 | `APP` INFO / WARN |
+| `TerminalConsoleView` / `AgentAuthDialog` | 内嵌控制台与登录终端启动、退出、启动失败（控制台 `PROCESS`，认证流程 `ACP`） | `PROCESS` / `ACP` INFO / WARN |
+| 第三方 JUL 日志 | `ThirdPartyLogBridge` 桥接的 `third_party_log`（logger、脱敏消息、异常栈） | `APP` 按原级别 |
 | `GitService` | 仓库探测、分支列表刷新、当前分支变化、切换请求与结果 | `GIT` INFO |
 | `GitService` | 切换被阻止（未提交更改 / Agent 任务运行中）、切换失败原因 | `GIT` WARN（审计） |
 | 应用退出 | 先取消会话、关闭 stdin、等待、必要时 destroy 的每一步结果 | `PROCESS` INFO / WARN |
@@ -890,12 +917,12 @@ HTTP 服务（`transport=http`，无子进程）：
 
 ### 10.8 UI 集成与诊断导出
 
-- **日志标签页：** 中央工作区底部面板增加「日志」标签，与「活动」「输出」「问题」并列；显示内存环形缓冲中的最近 `uiBufferLines`（默认 2000）条记录。
+- **日志标签页：** 中央工作区底部面板增加「日志」标签，与「活动」「输出」「问题」并列；显示内存环形缓冲中的最近 `uiBufferLines`（默认 2000）条记录（2026-12-24 起抽屉实际展示行数跟随该配置，范围 100–2000 封顶）。
   - 支持按级别、通道过滤（抽屉工具条的 `FPopover` 菜单）；支持暂停自动滚动、清空视图（不清文件）、复制选中行。
   - 提供「打开日志目录」「导出诊断包」入口。
   - 不直接在 UI 线程读取日志文件。
-- **设置 → 日志分区：** 级别、ACP 协议级别、是否记录 ACP 报文、是否记录用户消息、保留天数、总量上限、打开日志目录、导出诊断包、恢复默认。
-- **状态栏：** 日志写入异常、队列丢弃计数显著增加时显示提示图标，点击跳转日志标签页。
+- **设置 → 日志分区：** 级别、ACP 协议级别、是否记录 ACP 报文、是否记录用户消息、JSON Lines、单通道文件数、目录总量上限、报文截断 KB、异步队列容量、stderr 总量上限、UI 缓冲行数、保留天数、打开日志目录、导出诊断包、恢复默认（2026-12-24 起新增项均可在页内编辑并即时保存，结构性配置下次启动生效）。
+- **状态栏 / 日志抽屉状态后缀：** 日志写入异常、队列丢弃计数显著增加时显示提示；日志抽屉工具条状态后缀显示 `dropped=N` 丢弃数与磁盘降级标记（`UI_LOG_DROPPED` / `UI_LOG_DEGRADED`）。
 - **导出诊断包：** `DiagnosticsExporter` 生成 zip，包含版本信息、OS/Java 版本、脱敏后的 `settings.json`、最近日志（可裁剪）、丢弃计数与最近错误摘要；导出前统一再过一遍 `LogRedactor`。默认不包含工作区源码文件。
 - 图标建议：日志标签可使用 Lucide 的 `scroll-text`（以官方目录实际名称为准），遵循 16.1 的选型规则。
 - 日志面板自身的 UI 文案（标签、按钮、过滤项）同样走 i18n；日志内容本身不翻译。

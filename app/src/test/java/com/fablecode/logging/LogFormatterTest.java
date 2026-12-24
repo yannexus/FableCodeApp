@@ -2,6 +2,8 @@ package com.fablecode.logging;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,6 +43,45 @@ class LogFormatterTest {
         assertTrue(line.contains("\"channel\":\"APP\""), line);
         assertFalse(line.contains("supersecret1234"), line);
         assertFalse(line.contains(System.lineSeparator() + "{"), line);
+    }
+
+    /**
+     * JSON 序列化失败时的兜底行仍然是合法单行 JSON，且已脱敏。
+     *
+     * @throws Exception 解析 JSON 失败
+     */
+    @Test
+    void fallbackLineRemainsValidJson() throws Exception {
+        LogFormatter formatter = new LogFormatter(true);
+        LogEvent event = new LogEvent(Instant.parse("2026-10-26T02:00:00.123Z"), LogLevel.INFO,
+                LogChannel.APP, "test-thread", "test.logger",
+                "line1\nline2 token=supersecret1234 \"quoted\"", null);
+        String line = formatter.jsonFallbackLine(event, new IllegalStateException("boom"));
+
+        assertTrue(line.endsWith(System.lineSeparator()), line);
+        JsonNode parsed = new ObjectMapper().readTree(line);
+        assertTrue(parsed.isObject(), line);
+        assertTrue("serialization_failed".equals(parsed.path("log_error").asText()), line);
+        assertFalse(parsed.path("message").asText().contains("supersecret1234"), line);
+        assertTrue(parsed.path("message").asText().contains("line1\nline2"), line);
+    }
+
+    /**
+     * 文本和 JSON 模式都在存在上下文时输出 session / agent / request。
+     */
+    @Test
+    void formatsStructuredContext() throws Exception {
+        LogEvent event = new LogEvent(Instant.parse("2026-10-26T02:00:00.123Z"), LogLevel.INFO,
+                LogChannel.ACP, "worker", "test.logger", "hello", null,
+                "session-1", "agent-1", "req-9");
+        String text = new LogFormatter(false).format(event);
+        assertTrue(text.contains("[session=session-1 agent=agent-1 request=req-9]"), text);
+
+        String json = new LogFormatter(true).format(event);
+        JsonNode parsed = new ObjectMapper().readTree(json);
+        assertTrue("session-1".equals(parsed.path("sessionId").asText()), json);
+        assertTrue("agent-1".equals(parsed.path("agentId").asText()), json);
+        assertTrue("req-9".equals(parsed.path("requestId").asText()), json);
     }
 
     /**

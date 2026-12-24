@@ -6,6 +6,7 @@ import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogEvent;
 import com.fablecode.logging.LogSystem;
 import com.fablecode.runtime.AppPaths;
+import com.fablecode.settings.SettingsRuntime;
 import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
@@ -45,8 +46,11 @@ import javafx.util.Duration;
  */
 final class WorkbenchLogsView {
 
-  /** 日志抽屉最多保留的行数。 */
-  private static final int LOG_UI_ROWS = 200;
+  /** 日志抽屉最多保留的行数上限（防御性封顶，避免极端配置卡住界面）。 */
+  private static final int LOG_UI_ROWS_MAX = 2000;
+
+  /** 配置缺失时的日志抽屉行数回退值。 */
+  private static final int LOG_UI_ROWS_FALLBACK = 200;
 
   /** 实时日志待处理队列上限；超出时只丢弃实时刷新，不影响环形缓冲与落盘。 */
   private static final int LOG_UI_QUEUE_MAX = 4096;
@@ -369,10 +373,44 @@ final class WorkbenchLogsView {
   /**
    * 生产路径：内存环形缓冲里的真实日志行。
    *
-   * @return 最近 200 条
+   * @return 最近若干条（受 uiBufferLines 控制，封顶 2000）
    */
   static List<LogEntry> realLogs() {
-    return LogModelMapper.rows(LogSystem.ringBuffer().snapshot(), LOG_UI_ROWS);
+    return LogModelMapper.rows(LogSystem.ringBuffer().snapshot(), uiLogRows());
+  }
+
+  /**
+   * 日志抽屉显示行数：与设置里的 uiBufferLines 一致，并做界面安全封顶。
+   *
+   * @return 行数
+   */
+  static int uiLogRows() {
+    try {
+      int configured = SettingsRuntime.current().logging().uiBufferLines();
+      return Math.max(100, Math.min(LOG_UI_ROWS_MAX, configured));
+    } catch (RuntimeException unavailable) {
+      return Math.min(LOG_UI_ROWS_MAX, LOG_UI_ROWS_FALLBACK);
+    }
+  }
+
+  /**
+   * 日志工具条状态后缀：队列丢弃数与磁盘降级提示。
+   *
+   * @return 追加文本（无异常时为空串）
+   */
+  private String logStatusSuffix() {
+    if (previewMode.getAsBoolean()) {
+      return "";
+    }
+    StringBuilder suffix = new StringBuilder();
+    long dropped = LogSystem.droppedCount();
+    if (dropped > 0) {
+      suffix.append(" · ").append(I18n.get(I18nKeys.UI_LOG_DROPPED, dropped));
+    }
+    if (LogSystem.isInitialized() && !LogSystem.isWritable()) {
+      suffix.append(" · ").append(I18n.get(I18nKeys.UI_LOG_DEGRADED));
+    }
+    return suffix.toString();
   }
 
   /**
@@ -487,7 +525,7 @@ final class WorkbenchLogsView {
       }
     }
     if (logCount != null) {
-      logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, visible));
+      logCount.setText(I18n.get(I18nKeys.UI_LOG_BUFFER, visible) + logStatusSuffix());
     }
     if (logEmpty != null) {
       boolean empty = visible == 0;
@@ -538,11 +576,12 @@ final class WorkbenchLogsView {
     }
     lastLogUiNanos = now;
     long epoch = logEpoch;
+    int uiRows = uiLogRows();
     // 只保留最新的若干条：更早的实时刷新没有展示价值。
-    while (pendingLogEvents.size() > LOG_UI_ROWS) {
+    while (pendingLogEvents.size() > uiRows) {
       pendingLogEvents.poll();
     }
-    List<LogEvent> batch = new ArrayList<>(LOG_UI_ROWS);
+    List<LogEvent> batch = new ArrayList<>(uiRows);
     for (LogEvent event = pendingLogEvents.poll(); event != null;
          event = pendingLogEvents.poll()) {
       batch.add(event);
@@ -551,11 +590,11 @@ final class WorkbenchLogsView {
       // 抽屉已清空 / 重新绑定：旧批次直接丢弃。
       return;
     }
-    for (LogEntry entry : LogModelMapper.rows(batch, LOG_UI_ROWS)) {
+    for (LogEntry entry : LogModelMapper.rows(batch, uiRows)) {
       logRows.getChildren().add(logRow(entry));
     }
     boolean evicted = false;
-    while (logRowCount() > LOG_UI_ROWS) {
+    while (logRowCount() > uiRows) {
       // 只淘汰日志行：选区高亮层挂在 0 号位时不能被当成最老一行删掉。
       if (!removeOldestLogRow()) {
         break;

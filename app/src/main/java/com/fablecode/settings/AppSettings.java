@@ -776,9 +776,12 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param leftPanel      左面板内容（workspace / sessions）
      * @param leftCollapsed  左面板是否收起
      * @param rightCollapsed 右面板是否收起
+     * @param leftActivityOrder  左侧活动栏顶部入口顺序
+     * @param rightActivityOrder 右侧活动栏顶部入口顺序
      */
     public record Layout(double leftWidth, double rightWidth, double drawerHeight, String drawerTab,
-                         String leftPanel, boolean leftCollapsed, boolean rightCollapsed) {
+                         String leftPanel, boolean leftCollapsed, boolean rightCollapsed,
+                         List<String> leftActivityOrder, List<String> rightActivityOrder) {
 
         /** 左面板默认宽（UI_DESIGN §3.2）。 */
         public static final double DEFAULT_LEFT_WIDTH = 256;
@@ -789,6 +792,21 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         /** 抽屉默认高（UI_DESIGN §3.2）。 */
         public static final double DEFAULT_DRAWER_HEIGHT = 200;
 
+        /** 左侧活动栏默认顺序。 */
+        public static final List<String> DEFAULT_LEFT_ACTIVITY_ORDER = List.of("sessions", "workspace");
+
+        /** 右侧活动栏默认顺序。 */
+        public static final List<String> DEFAULT_RIGHT_ACTIVITY_ORDER = List.of("git", "graph");
+
+        /**
+         * 兼容旧调用：不指定活动栏顺序时使用默认顺序。
+         */
+        public Layout(double leftWidth, double rightWidth, double drawerHeight, String drawerTab,
+                      String leftPanel, boolean leftCollapsed, boolean rightCollapsed) {
+            this(leftWidth, rightWidth, drawerHeight, drawerTab, leftPanel, leftCollapsed, rightCollapsed,
+                    DEFAULT_LEFT_ACTIVITY_ORDER, DEFAULT_RIGHT_ACTIVITY_ORDER);
+        }
+
         /**
          * 夹到合法范围，未知 id 回退默认。
          */
@@ -798,6 +816,8 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             drawerHeight = clamp(drawerHeight, 140, 320, DEFAULT_DRAWER_HEIGHT);
             drawerTab = "console".equals(drawerTab) || "logs".equals(drawerTab) ? drawerTab : "console";
             leftPanel = "sessions".equals(leftPanel) ? "sessions" : "workspace";
+            leftActivityOrder = normalizeOrder(leftActivityOrder, DEFAULT_LEFT_ACTIVITY_ORDER);
+            rightActivityOrder = normalizeOrder(rightActivityOrder, DEFAULT_RIGHT_ACTIVITY_ORDER);
         }
 
         /**
@@ -807,7 +827,24 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          */
         public static Layout defaults() {
             return new Layout(DEFAULT_LEFT_WIDTH, DEFAULT_RIGHT_WIDTH, DEFAULT_DRAWER_HEIGHT,
-                    "console", "workspace", false, true);
+                    "console", "workspace", false, true,
+                    DEFAULT_LEFT_ACTIVITY_ORDER, DEFAULT_RIGHT_ACTIVITY_ORDER);
+        }
+
+        /**
+         * 活动栏顺序规范化：忽略未知 / 重复 id，缺失项按默认顺序补齐。
+         */
+        private static List<String> normalizeOrder(List<String> value, List<String> defaults) {
+            LinkedHashSet<String> ordered = new LinkedHashSet<>();
+            if (value != null) {
+                for (String id : value) {
+                    if (id != null && defaults.contains(id)) {
+                        ordered.add(id);
+                    }
+                }
+            }
+            ordered.addAll(defaults);
+            return List.copyOf(ordered);
         }
 
         /**

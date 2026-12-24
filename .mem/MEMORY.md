@@ -103,7 +103,7 @@
 - git：系统 `git`，以 `git --version` 为准。
 - OpenCode CLI：需支持 `acp` 子命令（`opencode acp --help` 可验证）。**2026-10-26 已实测 `opencode acp` 可用**；版本号以本机 `opencode --version` 为准。
 - UI 组件源码就在本仓库：通用件在 `fableui/src/main/java/com/fableui/ui/components`，应用专用件（消息 / 代码块 / 文件树 / 抽屉 / 图标）在 `app/src/main/java/com/fablecode/ui/components`（2026-11-02 迁移 JavaFX 后重写，2026-11-18 按归属拆分）；用某个组件前直接读它的源码，不要凭记忆或外部文档。
-- 本仓库已是 git 仓库：当前分支 **`master`**（2026-11-13 用 `git branch -a` 与 `git ls-remote --heads origin` 核对：本地与远端都只有 `master`，此前记录的 `feat/javafx-fx-kernel`、`v0.1.0` 已不存在），远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
+- 本仓库已是 git 仓库：远端 `origin` = `https://gitee.com/qsyan/FableCode.git`（**私有**）；历史默认分支为 `master`（2026-11-13 核对时本地与远端都只有 `master`），**2026-12-24 当前工作分支为 `log`（HEAD `3b0fbb3`，与 `origin/log` 同步；`master` 停在 `cc20f14`，落后 13 个提交）**。`.idea/`、`target/` 不入库；`docs/`、`.mem/`、`.agents/` 入库。
 - **远端凭据纪律**：Gitee 访问令牌**只用于一次性推送**（走 `-c credential.helper=` + 带凭据的临时 URL，不写入 `.git/config`、不进 Windows 凭据管理器）。**任何情况下不得把令牌写进仓库文件、记忆或提交信息。**
 
 ## 已验证的 JavaFX 事实（27.0.1，2026-11-02）
@@ -171,15 +171,26 @@
 - **Windows 启动**：npm 安装的 `opencode` 实际入口是 `opencode.cmd`，ProcessBuilder 需经 `cmd.exe /d /c`；已由 `PlatformCommandResolver` 处理并通过实测。
 - **实测用例**：`OpenCodeAcpLiveTest`（默认握手 + 建会话 + 模式切换 / 恢复；`FABLECODE_LIVE_PROMPT=true` 时跑完整提示词往返）。
 
-## 日志子系统事实（M1-2，2026-10-26）
+## 日志子系统事实（M1-2，2026-10-26；2026-12-24 增补）
 
-- 入口：`LogSystem.initialize(LogConfig)` 装配 JUL logger + 通道 Handler + `AsyncLogWriter`；退出调用 `LogSystem.shutdown()`。
+- 入口：`LogSystem.initialize(LogConfig)` 装配 JUL logger + 通道 Handler + `AsyncLogWriter`；退出调用 `LogSystem.shutdown()`（先等队列写空，`awaitIdle(1500ms)` 用于异常退出前）。
 - 通道：`APP` / `ACP` / `AGENT_STDERR` / `PROCESS` / `GIT` / `ERROR`；WARN 及以上同时写 `error.log`。
 - 文件：`app-YYYY-MM-DD.log`、`acp-YYYY-MM-DD.log`、`agent-stderr-YYYY-MM-DD.log`、`process-YYYY-MM-DD.log`、`git-YYYY-MM-DD.log`、`error.log`。
-- 异步：有界 `ArrayBlockingQueue`（默认 8192）+ 单 `fablecode-log-writer` 线程；低级别队列满时丢弃并计数，WARN/ERROR 短超时后同步写 `ERROR`。
-- 脱敏：键值（api_key/token/secret/password/authorization）、Bearer、`sk-`/`ghp_`/`gho_`/`xoxb-` 前缀；作用于消息与异常堆栈。
-- 轮转：按日切分、单文件 8 MB、最多 5 个滚动文件、保留 7 天、目录总量 50 MB；stderr 单独 20 MB 上限。
-- 测试：`LogRedactorTest`、`LogSystemTest`、`ChannelFileWriterTest`；ACP 实测会断言日志真实落盘到 `target/test-logs/acp-live/`。
+- 异步（2026-12-24 修订）：有界 `ArrayBlockingQueue`（默认 8192）+ 单 `fablecode-log-writer` 线程；低级别队列满时丢弃并计数；**WARN/ERROR 主队列满时投递独立紧急队列（容量 1024，线程 `fablecode-log-fallback`），不再阻塞调用线程**；紧急队列也满才由调用线程直写 `ERROR`，再失败写环形缓冲。`close()` 用 `closed` + `offerLock` 保证关闭窗口不丢已入队日志。抽屉状态后缀显示丢弃数与磁盘降级标记。
+- 结构化上下文（2026-12-24）：`LogContext`（ThreadLocal 作用域，可嵌套 open/close，可更新字段）携带 `sessionId / agentId / requestId`；文本行尾追加 `[session=… agent=… request=…]`，JSONL 加同名字段。`AcpSessionService.Round` 自带递增 `requestId`（`r1`…）。
+- 脱敏（2026-12-24 扩展）：键值（`api_key` / `apikey` / `token` / `secret` / `password` / `authorization` / `cookie` / `set-cookie` / `session_id` / `csrf`）、`Bearer` **与 `Basic`**、`sk-`/`ghp_`/`gho_`/`xoxb-` 前缀、独立 JWT（`eyJ…`）、PEM 私钥块（替换为 `****PRIVATE_KEY****`）、URL `scheme://user:password@host`（保留用户名）；作用于消息、异常堆栈、写文件与诊断导出两条路径。
+- 轮转与清理：按日切分、单文件 8 MB、最多 5 个滚动文件、保留 7 天、目录总量 50 MB；stderr 单独 20 MB 上限。**运行期每 60 秒**在 writer 线程内调用 `LogStorageCleaner`，清理时传入各通道活动文件集合（`ChannelFileWriter.activeFile()`），不删正在写入的文件；先按保留期删过期，再超总量按最旧 mtime 删。`ChannelFileWriter` 写失败后按 1s → 30s 指数退避，退避到期下次写入自动尝试重新打开恢复（不写恢复标记）。
+- 格式：默认单行文本；`logging.jsonLines=true` 输出 JSON Lines，序列化失败用内置单行 JSON 兜底（`log_error=serialization_failed`、`log_error_type`），不退回文本破坏 JSONL。
+- 第三方日志：`ThirdPartyLogBridge` 启动时替换 JUL 根 `ConsoleHandler`，非 `fablecode.*` 记录映射为 `third_party_log` 转发到 `APP` 通道（保留异常栈）。
+- 测试：`LogRedactorTest`、`LogSystemTest`、`ChannelFileWriterTest`、`LogFormatterTest`、`LogStorageCleanerTest`、`LogModelMapperTest`、`SettingsPagesTest`；ACP 实测会断言日志真实落盘到 `target/test-logs/acp-live/`。
+
+## 文本编辑与文件树事实（2026-12-23–24）
+
+- **文本文件编辑（2026-12-23）**：`CodeLinesView` 可编辑条件 = 非预览场景、非图片、非二进制、未截断；图片 / 二进制 / 截断与 diff 页签只读。编辑状态自持行数组 + 光标，每次修改压入快照（撤销栈上限 200），正文回到载入 / 保存基线时脏标记自动清除；点击放置光标（折行按视觉段）、Tab 插 2 空格、`Ctrl/Cmd+S` 走 `onSaveRequested`（不可编辑也消费按键但不写盘）。保存：`Workbench.saveFileTab` 后台调用 `WorkspaceService.saveTextFile(root, relativePath, content, encoding)`，按读取编码写回（UTF-8 BOM / UTF-16 LE / UTF-16 BE 保留 BOM，GBK 用 GB18030，其余 UTF-8），沿用原换行风格（CRLF/LF）与末尾换行。页签有未保存改动（标题追加 ` *`）时，磁盘扫描 / Git 刷新触发的重读一律跳过；保存失败保留脏状态不弹通知、关闭脏页签不弹确认（已知限制）。保存接口先用 `resolveRegularFile` 校验工作区内普通文件。
+- **文件编辑器字体（2026-12-23）**：`AppSettings.EditorFont(family, size=12.5, lineHeight=1.55)` 独立于会话字体；`family` 空串继承会话等宽族；字号 8–24（0.5 步进）、行高 1.0–2.4（0.05 步进）。`EditorFontStyles.apply(scene, editor, sessionFonts)` 生成 `data/fonts/editor-font-*.css` 追加到 Scene 最后，选择器 `.fx-file-pane .fx-code-line-number / .fx-code-plain|comment|string|keyword|number`，保存后替换并 `applyCss + layout`；`CodeLinesView` 行高 / 字宽 / 行号列宽随字体度量重算。
+- **输入框光标像素对齐（2026-12-23，FableUI）**：新增 `CaretPixelSnap`（按设备像素网格对齐、取整数物理像素宽），`FTextFieldSkin` / `FTextAreaSkin` / `FPasswordField` 接入，`base.css` 统一输入框内边距；修正量以基线计算，连续输入不累加漂移。`CodeLinesView` 光标采用同一策略。
+- **文件树紧凑目录链（2026-12-24）**：顶层目录不参与合并；顶层以下连续单子目录链合并为一行（`/` 直接拼接），折叠时只占一行；`RowView.item` 是链尾真实目录、`chain` 记整条链，链中间目录在 `rowByItem` 中指向同一行，选中落在链中间自动上移到链尾；懒加载补出单子目录后若链首已展开则自动打开整条链；`allCollapsed()` 与差量刷新 `sameDisplayRow` 按整条链比对。
+- **设置页（2026-12-23–24）**：`SettingsPane` 各分区页按需创建（首次打开只构造当前分区，回填值 / 回调暂存至创建时补齐，重复打开不换挂载节点）；`Appearance` 移除内嵌字体预览与页脚说明，仅保留 `Fonts` 与 `File editor` 两组 + 页脚动作行；About 的 `fx-settings-legal` 区块删除。
 
 ## 用户已拍板的决策
 

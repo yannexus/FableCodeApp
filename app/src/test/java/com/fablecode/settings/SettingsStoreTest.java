@@ -72,6 +72,34 @@ class SettingsStoreTest {
     }
 
     /**
+     * 两侧活动栏顺序随 settings.json 往返；缺失 / 未知 / 重复项按默认顺序规范化。
+     */
+    @Test
+    void activityBarOrdersRoundTripAndNormalize() throws Exception {
+        SettingsStore store = new SettingsStore(dir.resolve("settings.json"));
+        AppSettings.Layout custom = new AppSettings.Layout(300, 320, 240, "console", "sessions",
+                false, false, List.of("workspace", "sessions"), List.of("graph", "git"));
+        assertTrue(store.save(AppSettings.defaults().withLayout(custom)));
+
+        AppSettings load = store.load();
+        assertEquals(List.of("workspace", "sessions"), load.ui().layout().leftActivityOrder());
+        assertEquals(List.of("graph", "git"), load.ui().layout().rightActivityOrder());
+
+        AppSettings.Layout normalized = new AppSettings.Layout(300, 320, 240, "console", "sessions",
+                false, false, List.of("unknown", "sessions", "sessions"), List.of());
+        assertEquals(List.of("sessions", "workspace"), normalized.leftActivityOrder());
+        assertEquals(List.of("git", "graph"), normalized.rightActivityOrder());
+
+        Path legacyFile = dir.resolve("legacy-layout.json");
+        Files.writeString(legacyFile, "{\"version\":1,\"ui\":{\"layout\":{\"leftWidth\":256,"
+                + "\"rightWidth\":288,\"drawerHeight\":200,\"drawerTab\":\"console\","
+                + "\"leftPanel\":\"workspace\",\"leftCollapsed\":false,\"rightCollapsed\":true}}}");
+        AppSettings legacy = new SettingsStore(legacyFile).load();
+        assertEquals(List.of("sessions", "workspace"), legacy.ui().layout().leftActivityOrder());
+        assertEquals(List.of("git", "graph"), legacy.ui().layout().rightActivityOrder());
+    }
+
+    /**
      * 字体偏好随 settings.json 往返；旧文件缺 fonts 字段时回退正文 13 / 代码 12.5。
      */
     @Test

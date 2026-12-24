@@ -38,6 +38,7 @@ final class ChannelLogHandler extends Handler {
         if (record == null || !isLoggable(record)) {
             return;
         }
+        LogContext.Context context = LogContext.current();
         LogEvent event = new LogEvent(
                 record.getInstant(),
                 LogLevel.fromJul(record.getLevel()),
@@ -45,7 +46,10 @@ final class ChannelLogHandler extends Handler {
                 Thread.currentThread().getName(),
                 record.getLoggerName(),
                 record.getMessage(),
-                record.getThrown());
+                record.getThrown(),
+                context.sessionId(),
+                context.agentId(),
+                context.requestId());
         writer.submit(event);
     }
 

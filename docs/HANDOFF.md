@@ -2,14 +2,26 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-22。
+> 本文最后更新：2026-12-24。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`，分支 `tui`（基于 `master` `e4baee1`），正在做 FFM 终端 / TUI 支持；P0 Windows ConPTY、P1 VT 内核、P2 Unix PTY（Linux / macOS）、P3 JavaFX Canvas 终端视图、P4 ConsoleDeck / 设置接入、P5 真机验收与收尾已完成（§2.103–§2.108）；Windows / Linux 真机通过，macOS 仅常量核对待真机；本轮改动已收口在 `tui` 分支（提交见 git log）。
-  此前 `master` 基线：`e4baee1`「§2.102 会话消息再次发送与引用卡片、QUOTE 图标水平翻转」（已推送）；更早提交链见下文保留备查。
-  （历史记录）`c117899`「§2.98-§2.101 移除 Output 与 Git 头部合并 / Console 页签管理、溢出与焦点修复」。
-  当前提交链（2026-12-16）：`3a3b94a`「无上游时待推送计数按未推到远端的提交算；分支操作结果改走 notice」（§2.83）、
+- 仓库：`D:\IdeaProjects\FableCode`，工作区干净；当前分支 **`log`**，HEAD **`3b0fbb3`**（与 `origin/log` 同步）。`master` 停在 `cc20f14`（落后 `log` 13 个提交），本轮的 edit 与 log 改动尚未合入 / 推送 `master`；`gitui` 已合并进当前历史（`1bf76cb`），远端分支已删除（本地保留 `ca6177e`）。
+- 当前提交链（新 → 旧，2026-12-23–24）：
+  - `3b0fbb3` 完善日志系统覆盖与运维能力（§2.114）
+  - `147c2b1` 合并分支 `edit`：文本文件编辑与保存、独立文件编辑器字体、光标像素对齐、设置页延迟创建、紧凑目录链、设置页精简（§2.112–§2.113）
+  - `9d6e747` 文件树支持紧凑目录链显示（§2.113）
+  - `ae0a4d5` 精简设置页面预览与底部说明（§2.113）
+  - `7c6f7cf` 移除 Git 面板 `.gitignore` 编辑入口（§2.112）
+  - `6d6a418` 优化文件编辑光标并独立文件字体设置（§2.112）
+  - `b2c7e62` 支持文本文件编辑与保存（§2.112）
+  - `aa00684` 优化设置页面打开速度与字体预览性能（§2.112）
+  - `3a7b8fc` 修复连续输入时光标修正量累加漂移（§2.112，FableUI）
+  - `36ca50a` 统一输入框内边距并对齐光标像素（§2.112，FableUI）
+  - `6725e74` 文件状态栏只读标记（§2.112）
+  - `1bf76cb` 合并 `gitui`；其内 `ca6177e` 新增启动自动 fetch 设置并精简同步菜单为纯文字（§2.112）、`1c46182` 重设计 Git 面板头部（分支分叉图标与同步胶囊菜单）
+- 上一阶段：`tui` 分支（FFM 终端 / TUI 支持，§2.103–§2.108，2026-12-16）已收口；§2.109–§2.111（12-16 至 12-22，终端 IME / 会话状态点 / ACP 认证）为后续提交，均在当前 `log` 分支历史内。Windows / Linux 真机通过，macOS 仅常量核对。更早提交链见下文保留备查。
+  历史提交链（2026-12-16，保留备查）：`3a3b94a`「无上游时待推送计数按未推到远端的提交算；分支操作结果改走 notice」（§2.83）、
   `c7a289d`「非仓库目录初始化仓库 + 推送时补 upstream 的发布对话框」（§2.81 / §2.82）；
   （2026-12-15）：`c67f88f`「合并冲突两层：merge-tree 预演 + 冲突态横幅」（§2.79 / §2.80）、
   `1e55707`「分支浮层：远程分组、删除、合并进分支、重命名与删后 prune」（§2.76 / §2.77）、
@@ -54,12 +66,13 @@
   「文件树周期刷新合并回填 + 目录列举 mtime 缓存」（`d18dbca`）、
   「修复拖选滚动抖动与跨页选区丢失」（`6b5cb79`）与「选取滚动功能」（`fa9a312`）。
   再上一提交 `b5a3378` 为会话消息列窗口化（2026-12-07）。
-- **本轮（2026-12-16）**：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）已提交 `c192eee`；§2.92（内置命令控制台 Console）、§2.93（控制台设置 / 一体化输入行 / 状态栏 Console 入口）与 §2.94（控制台拟真化 / 多开 / 脚本内外运行）已提交 `17bc7ff`；§2.95（控制台 ANSI 清洗 / 提示符可复制 / 运行中隐藏提示符）、§2.96（Ctrl+C / 右键 Clear / 自动聚焦）与 §2.97（抽屉最大化 / 自动沉底）已提交 `1250008`。
+- **2026-12-23–24 本轮**：`gitui` 收尾（`1c46182`、`ca6177e`）、`edit` 线（文本文件编辑与保存、编辑器字体、输入框 / 编辑光标像素对齐、设置页延迟创建与精简、文件树紧凑目录链）与 `log` 线（日志覆盖与运维能力）均已提交到当前 `log` 分支，详见 §2.112–§2.114。**尚未合入 / 推送到 `master`**。
+- 历史（2026-12-16）：Git 四条（§2.81 初始化仓库、§2.82 发布对话框、§2.83 无上游 ahead 计数 + 分支结果走 notice、§2.84 凭据落盘与认证失败提示）已提交并 push（`c7a289d`、`3a3b94a`、`882eac3`）；图标统一 + 提交图远端状态（§2.85）已提交 `81086f9`；§2.86（文件树横向滚动条闪动修复 + Git runner 设置）、§2.87（文件树 / 页签右键复制 + 脚本外部运行 + 打包前结束进程）、§2.88（会话滚动条消失修复）已提交 `b54442c`；§2.89（Jump to latest 运行态边框转圈）与 §2.90（package-portable.ps1 修复）已提交 `214f3b3`；§2.91（关闭运行中会话页签保留后台运行）已提交 `c192eee`；§2.92（内置命令控制台 Console）、§2.93（控制台设置 / 一体化输入行 / 状态栏 Console 入口）与 §2.94（控制台拟真化 / 多开 / 脚本内外运行）已提交 `17bc7ff`；§2.95（控制台 ANSI 清洗 / 提示符可复制 / 运行中隐藏提示符）、§2.96（Ctrl+C / 右键 Clear / 自动聚焦）与 §2.97（抽屉最大化 / 自动沉底）已提交 `1250008`。
   2026-12-15 的分支浮层全套（§2.75–§2.80）、工具行详情与拖选（§2.74）、会话索引（§2.73）、行节点池化与提交图拖宽度（§2.71 / §2.72）、DirectWrite 补证（§2.70）、会话整理与代读与代码块着色（§2.69）均已提交并 push。
   更早的提交图 P1 / P2（§2.61–§2.67，`2002733`、`c29493c`、`585367b`、`ff5e053`、`bad5434`、`792269a`）与 HB-105（`a546bd7`）同样在远端。
 - 构建：`fableui`（可复用 JavaFX 框架，`com.fableui.ui.*`）+ `app`（应用层，`com.fablecode.*`），
   依赖方向 `app → fableui`；JDK 25，JavaFX 27.0.1，Maven 多模块。
-- 测试：2026-12-16 P5 全量 `mvn -o test`（工作区，含 §2.103–§2.108）：**fableui 126 + app 938（合计 1064 项）/ 0 失败 / 0 错误 / 14 跳过**（6 项 ACP 实机 + 3 项 WindowsConPty 集成 + 5 项 UnixPty 集成；ConPTY 3 项另在 Job 外 3/3 全绿）。此前全量 `mvn -o -pl app -am test`（HEAD `882eac3`，含 §2.84）：**fableui 126 + app 857（合计 983 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
+- 测试：2026-12-24 文档基线同步时跑定向回归（`LogSystemTest` 7、`LogStorageCleanerTest` 1、`ChannelFileWriterTest` 3、`LogFormatterTest` 4、`LogRedactorTest` 6、`LogModelMapperTest` 5、`SettingsPagesTest` 11、`SettingsStoreTest` 18、`AppSettingsFontsTest` 7、`FilePaneTest` 22、`WorkbenchFileReloadTest` 7、`FFileTreeCompactTest` 4、`WorkbenchGitChromeTest` 19；fableui `FCaretPixelSnapTest` 4、`FFieldTextColorTest` 3）：**fableui 7 + app 114（合计 121 项）/ 0 失败 / 0 错误 / 0 跳过**；**本轮未复跑全量**，最近一次全量记录仍是下面 2026-12-16 P5。2026-12-16 P5 全量 `mvn -o test`（工作区，含 §2.103–§2.108）：**fableui 126 + app 938（合计 1064 项）/ 0 失败 / 0 错误 / 14 跳过**（6 项 ACP 实机 + 3 项 WindowsConPty 集成 + 5 项 UnixPty 集成；ConPTY 3 项另在 Job 外 3/3 全绿）。此前全量 `mvn -o -pl app -am test`（HEAD `882eac3`，含 §2.84）：**fableui 126 + app 857（合计 983 项）/ 0 失败 / 0 错误 / 6 跳过**。此前同日全量（工作区，含 §2.83）：**app 851 / 0 失败 / 0 错误 / 6 跳过**，fableui 未改动（未重跑）。此前同日全量（工作区，含 §2.82 发布分支）：**app 849 / 0 失败 / 0 错误 / 6 跳过**，此前 2026-12-15 全量（工作区，含 §2.81 初始化仓库）：**app 843 / 0 失败 / 0 错误 / 6 跳过**，
   fableui 126 未改动（未重跑）。此前全量（含 §2.80 合并态）：**fableui 126 + app 842（合计 968 项）**，
   其中 4 项剪贴板测试报错（本会话系统剪贴板时而不可用，与代码无关，见 §2.80）。此前全量（含 §2.79 合并预演）：**fableui 126 + app 832（合计 958 项）**，
   同样 4 项剪贴板报错。此前全量（工作区，含 §2.78）：**fableui 126 + app 824
@@ -114,7 +127,42 @@
   第五轮的部分实现，但删除 `BAND_SLACK` / `BAND_TOP_INSET` 后仍留有引用，主代码无法编译；2026-12-02
   那轮补完居中实现、删除临时探针 `SelectionBandProbeTest` 并同步文档（见 §2.8 / §2.9 / §4）。
 
-## 2. 最近完成（2026-12-01 至 2026-12-16）
+## 2. 最近完成（2026-12-01 至 2026-12-24）
+
+### §2.114 2026-12-24 日志系统覆盖与运维能力（`3b0fbb3`）
+
+- **结构化上下文**：新增 `LogContext`（ThreadLocal 作用域，`open/close` 恢复上一层，可动态更新 `sessionId / agentId / requestId`）；`AcpSessionService` 在 prompt / restore / prepare 等回合任务中接入，`Round` 自带递增 `requestId`（`r1`、`r2`…）；`LogFormatter` 文本行追加 `[session=… agent=… request=…]`，JSON Lines 追加同名字段，空字段不输出。
+- **异步背压与关停**：`AsyncLogWriter` 新增紧急队列（容量 1024，线程 `fablecode-log-fallback`），`WARN / ERROR` 在主队列满时不再阻塞调用线程；紧急队列也满才回退调用线程直写 `ERROR`，再失败写内存环形缓冲并累加丢弃计数；`closed` 标志 + `offerLock` 保证关闭窗口不丢已入队日志。
+- **目录清理与文件自愈**：运行期每 60 秒在写入线程内执行一次 `LogStorageCleaner` 清理（不额外起线程），清理器接收各通道活动文件集合、不删正在写入的文件，保留期内过期优先、超总量按最旧 mtime 删；`ChannelFileWriter` 写失败降级后按 1s → 30s 指数退避，退避到期下次写入自动尝试重新打开恢复，并暴露 `activeFile()`。
+- **脱敏增强**：`LogRedactor` 新增 PEM 私钥块（`****PRIVATE_KEY****`）、`Basic` 认证、独立 JWT、URL `scheme://user:password@host`、`cookie / set-cookie / session_id / csrf` 字段规则。
+- **格式兜底**：JSON Lines 序列化失败改为内置单行 JSON 兜底（带 `log_error=serialization_failed`、`log_error_type`），不再破坏 JSONL 结构。
+- **第三方日志桥**：新增 `ThirdPartyLogBridge`，启动时替换 JUL 根 `ConsoleHandler`，非 `fablecode.*` 日志转发到 `APP` 通道（保留异常栈，复用脱敏 / 滚动 / 清理 / 环形缓冲）；`AppLog` 新增 `trace` / `debug`。
+- **启动与退出观测**：`App` 启动日志补齐版本、OS、Java、locale、时区、根目录、日志目录；`FxApp` 增加 UI 启动失败、FX 线程未捕获异常（`awaitIdle(1500ms)` 后退出）、`app_stopping` / `app_stopped`。
+- **业务接入**：`AcpSessionService` 初始化 / 会话就绪 / 终端认证续跑；`WorkspaceService` 扫描失败；`ScriptRunner` 脚本启动、解释器回退与失败；`TerminalConsoleView` 控制台启停（`PROCESS`）；`AgentAuthDialog` 登录终端流程（`ACP`）。
+- **设置与抽屉**：`SettingsLoggingPage` 新增可编辑项——JSON Lines、单通道文件数、目录总量上限、报文截断 KB、异步队列容量、stderr 总量上限、UI 缓冲行数；`WorkbenchLogsView` 抽屉展示行数改为跟随 `uiBufferLines`（100–2000 封顶），状态后缀显示队列丢弃数（`UI_LOG_DROPPED`）与磁盘降级提示（`UI_LOG_DEGRADED`）。
+- **测试**：新增 / 扩充 `LogSystemTest`、`LogStorageCleanerTest`、`ChannelFileWriterTest`、`LogFormatterTest`、`LogRedactorTest`、`LogModelMapperTest`、`SettingsPagesTest`。
+- **文档**：`docs/DESIGN.md` §9.2 / §10、`docs/UI_DESIGN.md` §9.4 / §10、`.mem/DOC-REVISIONS.md`、`.mem/2026-12-24.md`、本文 §2.114 已同步；真机验证项见 §3。
+
+### §2.113 2026-12-24 文件树紧凑目录链与设置页精简（`9d6e747`、`ae0a4d5`）
+
+- **文件树紧凑目录链（`9d6e747`）**：顶层目录以下连续单子目录链合并为一行（`src/main/java`，`/` 直接拼接），折叠时只占一行；顶层目录不参与合并。链尾为真实交互目标，链中间目录映射同一 `RowView`（选中自动上移到链尾）；懒加载补出单子目录后自动打开整条链；`allCollapsed()` 与可见行差量刷新（`sameDisplayRow`）按整条目录链比对。新增 `FFileTreeCompactTest`（269 行）。
+- **设置页精简（`ae0a4d5`）**：移除 Appearance 内嵌字体预览区（`.fx-font-preview`）与 `onShown` 刷新；移除各分区页脚说明文字与 About `fx-settings-legal` 区块（`SettingsFooter` 只保留未保存提示 / 错误行 / 取消 / 保存）；清理对应 i18n 键。
+- **测试**：`FFileTreeCompactTest`、`SettingsPagesTest` 更新。
+
+### §2.112 2026-12-23 `gitui` 收尾与 `edit` 线（文本编辑 / 编辑器字体 / 光标像素对齐 / 设置页提速）
+
+- **`gitui` 收尾（`1c46182`、`ca6177e`）**：
+  - Git 面板头部重设计：分支分叉图标 + 同步胶囊菜单；Fetch / Pull / Push 从带图标项改为纯文字菜单项。
+  - 新增启动自动 fetch 设置（`git.autoFetchOnStartup`，默认开启；首个工作区扫描完成后后台静默 `git fetch --prune`，失败只记日志；预览 / 离屏不执行），设置页 Git 分区提供 `Fetch on startup` 开关。
+- **文本文件编辑与保存（`b2c7e62`、`6725e74`）**：
+  - `CodeLinesView` 增加编辑模型：点击定位（折行按视觉段）、方向键 / Home / End / PageUp / PageDown、Enter、Tab 插 2 空格、Backspace / Delete、`Ctrl/Cmd+V`、撤销 / 重做（200 步）、IME 提交、脏状态基于载入 / 保存基线自动清除；光标按设备像素网格对齐（与 `CaretPixelSnap` 同法），500ms 闪烁。
+  - `FilePane.isEditable()` / `editedText()` / `markSaved()`；`Ctrl/Cmd+S` 走 `onSaveRequested` → `Workbench.saveFileTab` 后台调用 `WorkspaceService.saveTextFile(root, relativePath, content, encoding)`（按读取编码写回并保留 BOM、沿用原换行风格与末尾换行）；保存成功去 `*`、刷新工作区、重算状态栏；有未保存改动时磁盘扫描 / Git 刷新触发重载跳过；`FilePane` 暴露 `isEditable` 供状态栏显示只读标记（`6725e74`）。保存失败只保留脏状态、关闭脏页签不弹确认（已知限制）。
+  - `FilePaneTest`、`WorkbenchFileReloadTest` 新增 / 扩充。
+- **独立文件编辑器字体（`6d6a418`）**：`AppSettings.EditorFont(family, size=12.5, lineHeight=1.55)`（范围 8–24 / 1.0–2.4，步进 0.5 / 0.05，空族名继承会话等宽族）；新增 `EditorFontStyles` 生成 `data/fonts/editor-font-*.css` 追加到 Scene 最后作用于 `.fx-file-pane .fx-code-*`；`SettingsAppearancePage` 新增 `File editor` 分区（字体族 / 字号 / 行高 − +）；`CodeLinesView` 行高与字宽随字号 / 行高倍率动态计算；保存后立即重算已打开文件页签。`AppSettingsFontsTest`、`SettingsStoreTest`、`SettingsPagesTest`、`FilePaneTest` 同步。
+- **设置页打开性能（`aa00684`）**：`SettingsPane` 各分区页改为按需创建（首开只构造当前分区，避免 Console 页字体探测阻塞 Appearance），回填值 / 回调暂存并在创建时补齐；`SessionFontStyles` 与 `FSelect` 优化。
+- **FableUI 输入框与光标（`36ca50a`、`3a7b8fc`）**：新增 `CaretPixelSnap`，`FTextFieldSkin` / `FTextAreaSkin` / `FPasswordField` 接入；`base.css` 统一输入框内边距；修复连续输入时光标修正量累加漂移。`FCaretPixelSnapTest`、`FFieldTextColorTest`。
+- **其他**：`7c6f7cf` 移除 Git 面板 `.gitignore` 编辑入口；`6725e74` 状态栏只读标记。
+- **文档**：`docs/DESIGN.md` §8.2 / §9.2 与 `docs/UI_DESIGN.md` §1 / §3.4 / §5.2 / §9.4 已同步（2026-12-24 文档基线同步补记）。
 
 ### §2.111 2026-12-22 ACP 标准认证（未登录 CLI 首次使用给出 Sign in 入口）
 
@@ -1932,6 +1980,12 @@
 
 ## 3. 当前未验证 / 风险
 
+- **日志系统新能力未真机走查**（2026-12-24，§2.114）：真实运行确认日志抽屉行数跟随 `uiBufferLines`、状态后缀丢弃数 / 降级提示、JSON Lines 单行兜底、第三方 JUL 桥接输出与脱敏、运行期 60 秒清理不删活动文件、写入失败退避恢复；Windows / Linux 真机各走一遍启动 / 退出日志与 `awaitIdle` 收尾。
+- **文本文件编辑与保存未真机走查**（2026-12-23，§2.112）：真实窗口下点击 / 折行定位光标、方向键 / 翻页 / 输入法、粘贴与撤销重做（200 步）、`Ctrl/Cmd+S` 保存后的编码 / BOM / 换行风格保留、页签 `*` 标记、未保存时外部改动不覆盖编辑、保存失败保持脏状态；**关闭脏页签无确认**（已知限制，需确认用户接受或列后续）。
+- **文件编辑器字体与输入框光标像素对齐未真机走查**（2026-12-23，§2.112）：100% / 125% / 150% 缩放下文件页签行高、行号列宽与长行横滚；编辑器字体修改保存后已打开页签即时生效；`FTextField` / `FTextArea` / 密码框光标在连续输入、IME 组合下不漂移。
+- **文件树紧凑目录链未真机走查**（2026-12-24，§2.113）：单子目录长链折叠 / 展开、选中链中间自动上移到链尾、右键 / 拖拽 / 复制粘贴 / 重命名 / 删除作用对象、懒加载自动展开整条链；大仓库下刷新是否仍无跳动。
+- **设置页精简与延迟创建未真机走查**（2026-12-24，§2.113）：首次打开设置页速度；切分区时状态保留；Appearance 去掉预览后的可用性；页脚去掉说明后各分区排版是否留白异常。
+
 - **DirectWrite 字形崩溃仍无稳定样例**（2026-12-14，HB-105）：独立复现器在本机 0 崩溃，只有成品在
   崩溃机上 3/3 复现，抓到的是 hs_err + minidump 而非最小用例；到崩溃那台机器跑
   `docs/javafx-repro/run-repro.ps1` 之前，bug 报告只能停在「栈 + 概率」。
@@ -1999,7 +2053,11 @@
 
 ## 4. 下一步
 
-1. 真机验收提交图面板（§2.61）：多分支仓库的泳道连贯性、右栏三档宽度、刷新与切工作区时机、
+1. 真机验收本轮三条线（§2.112–§2.114）：文本编辑 / 保存与脏页签行为、文件编辑器字体与光标、文件树紧凑目录链、设置页精简与延迟创建、日志抽屉 / 清理 / 第三方桥 / 启动退出观测（见 §3 顶部）。
+2. 决定分支去向：`log` 分支（含 `gitui` 与 `edit` 合并）验证通过后合入并推送 `master`；当前 `master` 落后 13 个提交。
+3. 视用户反馈补文本编辑收尾：保存失败提示、关闭脏页签确认、查找 / 跳转行（当前不在范围）。
+4. 真机验收 ACP 登录收尾（§2.111）：豆包终端登录后自动重连与模型加载、滚轮与流光 / 首屏速度。
+5. 真机验收提交图面板（§2.61）：多分支仓库的泳道连贯性、右栏三档宽度、刷新与切工作区时机、
    浅色主题 / 缩放；通过后再决定是否进 P2（提交详情与 diff、右键复制 hash、搜索过滤）。
 1. 真机验收会话窗口化：300 / 600 / 5000 条历史在 125% / 150% 下滚轮、拖动滚动条、触控板；确认跟手、
    没有白屏或高度跳动，跨消息选区降级可接受（见 §2.25）。
@@ -2033,5 +2091,5 @@
 - 排查：`docs/HARD-BUGS.md`（HB-001–HB-108）。
 - 当前待办：`.agents/TODO.md`；历史待办：`.agents/archive/TODO-2026-11.md`。
 - 决策：`.mem/DOC-REVISIONS.md`；2026-11 历史：`.mem/archive/DOC-REVISIONS-2026-11.md`。
-- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-08.md`。
+- 每日流水：`.mem/2026-12-01.md` ~ `.mem/2026-12-08.md`（2026-12-09 起见同目录后续日期文件，最新到 `.mem/2026-12-24.md`）。
 

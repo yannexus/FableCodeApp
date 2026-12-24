@@ -1,5 +1,7 @@
 package com.fablecode.ui.components;
 
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,15 +27,19 @@ public final class ScriptRunner {
      */
     public static boolean run(Path script) {
         if (script == null) {
+            AppLog.warn(LogChannel.PROCESS, "script_run_invalid reason=null_path");
             return false;
         }
         Path absolute;
         try {
             absolute = script.toAbsolutePath().normalize();
         } catch (RuntimeException invalid) {
+            AppLog.warn(LogChannel.PROCESS, "script_run_invalid reason=path_error script={0} error={1}",
+                    script, invalid.getClass().getSimpleName());
             return false;
         }
         if (!Files.isRegularFile(absolute)) {
+            AppLog.warn(LogChannel.PROCESS, "script_run_invalid reason=not_regular_file path={0}", absolute);
             return false;
         }
         List<String> command = commandFor(absolute, System.getProperty("os.name", ""));
@@ -45,12 +51,25 @@ public final class ScriptRunner {
                     builder.directory(parent.toFile());
                 }
                 builder.start();
+                AppLog.info(LogChannel.PROCESS, "script_run_started path={0} mode=process",
+                        absolute);
                 return true;
-            } catch (IOException | RuntimeException ignored) {
+            } catch (IOException | RuntimeException failure) {
                 // 启动外部解释器失败时退回系统默认打开方式，至少不是点了没反应。
+                AppLog.warn(LogChannel.PROCESS,
+                        "script_run_launch_failed path={0} mode=process error={1}:{2} fallback=default_open",
+                        absolute, failure.getClass().getSimpleName(), failure.getMessage());
             }
+        } else {
+            AppLog.debug(LogChannel.PROCESS, "script_run_fallback path={0} mode=default_open reason=no_direct_interpreter",
+                    absolute);
         }
-        return FileActions.open(absolute);
+        boolean opened = FileActions.open(absolute);
+        if (!opened) {
+            AppLog.warn(LogChannel.PROCESS, "script_run_failed path={0} mode=default_open",
+                    absolute);
+        }
+        return opened;
     }
 
     /**

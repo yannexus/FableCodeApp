@@ -4,6 +4,41 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-24 — 日志系统覆盖与运维能力（结构化上下文 / 紧急队列 / 运行期清理 / 第三方桥）
+
+- **改了什么**：新增 `LogContext`（ThreadLocal 作用域，`open/close` 可嵌套并恢复上一层，可动态更新 `sessionId / agentId / requestId`），`AcpSessionService` 回合任务接入、`Round` 带递增 `requestId`；文本行追加 `[session=… agent=… request=…]`，JSON Lines 追加同名字段。`AsyncLogWriter` 增加紧急队列（容量 1024，线程 `fablecode-log-fallback`）：主队列满时 WARN/ERROR 转投紧急队列而非阻塞调用线程，紧急队列也满才调用线程直写 `ERROR`；`closed` + `offerLock` 保证关闭窗口不丢日志；写线程内每 60 秒执行一次 `LogStorageCleaner`（传入活动文件集合、不删活动文件，按保留期清零到期文件、超总量按最旧 mtime 删）。`ChannelFileWriter` 写失败后 1s → 30s 指数退避自愈并暴露 `activeFile()`。`LogRedactor` 新增 PEM 私钥块、`Basic`、JWT、URL userinfo、`cookie / set-cookie / session_id / csrf`；JSONL 序列化失败改为单行 JSON 兜底（`log_error=serialization_failed`）。新增 `ThirdPartyLogBridge` 桥接非 `fablecode.*` 的 JUL 日志到 `APP` 通道；`AppLog` 增加 `trace` / `debug`。启动 / 退出记录版本、OS、Java、locale、时区、根目录、日志目录及 `app_stopping` / `app_stopped`，FX 未捕获异常 `awaitIdle(1500ms)` 后退出；`WorkspaceService`、`ScriptRunner`、`TerminalConsoleView`、`AgentAuthDialog` 补充关键路径日志。`SettingsLoggingPage` 可编辑 JSON Lines / 单通道文件数 / 目录总量 / 报文截断 / 队列容量 / stderr 上限 / UI 缓冲行数；日志抽屉展示行数跟随 `uiBufferLines`（100–2000 封顶），状态后缀显示丢弃数与磁盘降级标记。规则并入 `docs/DESIGN.md` §9.2 / §10、`docs/UI_DESIGN.md` §9.4 / §10。
+- **理由**：早期日志只覆盖基本落盘，主队列满时 WARN/ERROR 会阻塞业务线程；清理只在启动 / 跨天发生，运行期目录可长期超限；写入失败后无自动恢复；第三方库日志、上下文关联与排障关键路径空白较多。
+- **权衡**：新增降级线程与紧急队列换取「业务线程零阻塞 + 关键日志优先落地」，极端情况下仍可能丢弃 WARN（计数可见）；JSONL 兜底放弃该条的完整字段但保住逐行可解析；清理只在 writer 线程内串行调度，不引入额外线程，但目录极大时清理耗时会占用一次写入周期；日志抽屉封顶 2000 行避免大 `uiBufferLines` 配置拖慢界面。第三方桥不接管 `fablecode.*` 记录，避免重复输出。
+- **验证**：定向回归 `LogSystemTest` 7、`LogStorageCleanerTest` 1、`ChannelFileWriterTest` 3、`LogFormatterTest` 4、`LogRedactorTest` 6、`LogModelMapperTest` 5、`SettingsPagesTest` 11 通过（与 edit 线合并后一轮 121 项 / 0 失败）；真机走查项见 `docs/HANDOFF.md` §3。
+
+## 2026-12-24 — 文件树紧凑目录链；设置页移除内嵌预览与页脚说明
+
+- **改了什么**：`FFileTree` 在顶层目录以下把连续单子目录链合并为一行显示（`/` 直接拼接，链尾为真实交互目标；链中间目录映射同一行、选中自动上移到链尾；折叠只占一行；懒加载后自动展开整条链；`allCollapsed()` 与差量刷新按整条链比对）。`SettingsAppearancePage` 移除内嵌字体预览区（`.fx-font-preview`）与 `onShown` 刷新；`SettingsFooter` 移除页脚说明文案，各分区与 About 的 `fx-settings-legal` 区块删除并清理 i18n 键。规则并入 `docs/UI_DESIGN.md` §3.4 / §5.2 / §9.4。
+- **理由**：单子目录长链在文件树里逐层缩进浪费横向空间；字体预览区与页脚说明让设置页变长、维护两套字体样式，且保存后效果已可直接在会话 / 文件页签查看。
+- **权衡**：合并行使目录链中的中间目录不能单独选中 / 折叠，交互统一落到链尾；顶层目录不合并以保证根级入口清晰；去掉了说明文字，设置项含义依赖行内描述（label + desc）。
+- **验证**：`FFileTreeCompactTest` 4、`SettingsPagesTest` 11 通过（2026-12-24 定向回归）；真机走查项见 `docs/HANDOFF.md` §3。
+
+## 2026-12-23 — 文本文件页签可编辑与保存
+
+- **改了什么**：`CodeLinesView` 增加编辑模型（点击 / 折行视觉段定位、方向键 / Home / End / PageUp / PageDown、Enter、Tab 插 2 空格、Backspace / Delete、粘贴、撤销 / 重做 200 步、IME 提交；正文回到载入 / 保存基线自动清脏）；`FilePane` 提供 `isEditable()` / `editedText()` / `markSaved()`；`Ctrl/Cmd+S` 经 `onSaveRequested` → `Workbench.saveFileTab` 后台调用 `WorkspaceService.saveTextFile(root, relativePath, content, encoding)`，沿用读取编码（BOM 保留、GBK 用 GB18030）与换行风格 / 末尾换行；页签标题追加 ` *`；有未保存改动时磁盘扫描 / Git 刷新触发的重载跳过；状态栏为不可编辑页签显示只读标记。规则并入 `docs/DESIGN.md` §8.2、`docs/UI_DESIGN.md` §1 / §3.4 / §5.2。
+- **理由**：工作台内打开代码文件后需要小改与保存，之前只读预览必须切到外部编辑器；沿用原编码 / 换行可避免无谓的整文件 diff。
+- **权衡**：只支持普通文本文件（图片 / 二进制 / 截断与 diff 页签仍只读），不做 IDE 能力（补全、查找替换、多光标）；保存失败只保留脏状态不弹通知、关闭脏页签不弹确认，作为已知限制登记；写盘在后台线程串行执行，成功后刷新工作区与状态栏。
+- **验证**：`FilePaneTest` 22、`WorkbenchFileReloadTest` 7 通过（2026-12-24 定向回归，含未保存时不重载、保存去脏标记等）；真机走查项见 `docs/HANDOFF.md` §3。
+
+## 2026-12-23 — 独立文件编辑器字体；输入框与编辑光标像素对齐
+
+- **改了什么**：`AppSettings.Ui` 新增 `editorFont`（`EditorFont(family, size=12.5, lineHeight=1.55)`，字号 8–24 步进 0.5、行高 1.0–2.4 步进 0.05，空族名继承会话等宽族）；新增 `EditorFontStyles` 生成 `data/fonts/editor-font-*.css` 追加到 Scene 最后作用于 `.fx-file-pane .fx-code-*`；`SettingsAppearancePage` 新增 `File editor` 分区；`CodeLinesView` 行高 / 字宽 / 行号列宽随字体与行高动态计算，光标按设备像素网格对齐并 500ms 闪烁。FableUI 新增 `CaretPixelSnap` 并接入 `FTextFieldSkin` / `FTextAreaSkin` / `FPasswordField`，统一输入框内边距，修复连续输入时光标修正量累加漂移。规则并入 `docs/DESIGN.md` §9.2、`docs/UI_DESIGN.md` §3.4 / §9.4。
+- **理由**：文件页签需要独立于会话代码块的阅读密度；高 DPI / 分数缩放下光标竖条半像素定位发虚或漂移。
+- **权衡**：编辑器字体只覆盖文件页签选择器，不影响会话代码块与 diff 页签；字体修改保存后立即替换 Scene 样式表（生成 CSS 文件写入 `data/fonts/`），启动时按偏好重新生成。
+- **验证**：`AppSettingsFontsTest` 7、`SettingsStoreTest` 18、`SettingsPagesTest` 11、`FilePaneTest` 22、`FCaretPixelSnapTest` 4、`FFieldTextColorTest` 3 通过（2026-12-24 定向回归）；真机走查项见 `docs/HANDOFF.md` §3。
+
+## 2026-12-23 — 设置页分区按需创建（首开提速）
+
+- **改了什么**：`SettingsPane` 不再在构造时一次性创建六个分区页，改为首次打开该分区时创建；回填值、保存 / 回读回调与状态暂存在 `SettingsPane`，页面创建时一次性补齐；重复打开同一分区时不换挂载节点（避免整页重走 CSS / 布局）。`SessionFontStyles` 与 `FSelect` 同步优化。
+- **理由**：首次打开设置页会同步构造 Console 页（含等宽字体探测）等重活，阻塞 Appearance 页出现。
+- **权衡**：`SettingsPane` 需要维护一份与各分区页字段并行的暂存状态，新增设置分区时要在 `SettingsPane` 补暂存与回填两处；换来首开只付当前分区的构造成本。
+- **验证**：`SettingsPagesTest` 11、`AppSettingsFontsTest` 7、`SettingsStoreTest` 18 通过；`SettingsPanePaneAttachmentTest` 同步更新。
+
 ## 2026-12-23 — 启动时自动 fetch（默认开启，可设置）
 
 - **改了什么**：`AppSettings.Git` 新增 `autoFetchOnStartup`（默认 `true`，旧 `settings.json` 缺字段也按开启处理）；Git 设置页 Status refresh 组增加 `Fetch on startup` 开关。`FxApp` 真实启动时调用 `Workbench.scheduleStartupAutoFetch()`，等首个工作区扫描确认当前目录是 Git 仓库后，在后台静默执行一次 `WorkbenchGitActions.autoFetchOnStartup()`（`git fetch --prune`），完成后重扫工作区更新同步计数；不弹成功/失败通知，失败只记日志；若此时已有手动 Git 写操作则跳过。预览 / 离屏截图与测试不触发。

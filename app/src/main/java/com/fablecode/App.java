@@ -3,8 +3,12 @@ package com.fablecode;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogSystem;
+import com.fablecode.logging.ThirdPartyLogBridge;
+import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
+import java.util.Locale;
+import java.util.TimeZone;
 import javafx.application.Application;
 
 /**
@@ -60,6 +64,8 @@ public final class App {
         }
         runtimeReady = true;
         SettingsRuntime.initialize();
+        // 第三方 JUL 日志统一走 APP 通道，避免绕过滚动、总量清理与脱敏。
+        ThirdPartyLogBridge.install();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
                 AppLog.error(LogChannel.APP, "uncaught_exception thread={0}", error, thread.getName()));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -67,7 +73,21 @@ public final class App {
             LogSystem.shutdown();
         }, "fablecode-shutdown"));
 
-        AppLog.info(LogChannel.APP, "app_started os={0} java={1}",
-                System.getProperty("os.name"), System.getProperty("java.version"));
+        String version = System.getProperty("jpackage.app-version");
+        if (version == null || version.isBlank()) {
+            version = App.class.getPackage().getImplementationVersion();
+        }
+        if (version == null || version.isBlank()) {
+            version = "dev";
+        }
+        AppLog.info(LogChannel.APP,
+                "app_started version={0} os={1} java={2} locale={3} timezone={4} root={5} logs={6}",
+                version,
+                System.getProperty("os.name"),
+                System.getProperty("java.version"),
+                Locale.getDefault().toLanguageTag(),
+                TimeZone.getDefault().getID(),
+                AppPaths.appRoot(),
+                AppPaths.logsDirectory());
     }
 }

@@ -11,6 +11,7 @@ import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
+import com.fablecode.logging.LogContext;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.runtime.PlatformCommandResolver;
 import com.fablecode.session.SessionMode;
@@ -552,8 +553,13 @@ public final class AcpSessionService implements AutoCloseable {
     /** 客户端世代；旧连接通知不能进入新会话。 */
     private long clientEpoch;
 
+    /** 回合编号生成器：让同进程多轮日志有可检索的 requestId。 */
+    private static final AtomicLong REQUEST_SEQ = new AtomicLong();
+
     /** 一轮请求的取消及终态状态，字段由 lock 保护。 */
     private static final class Round {
+        /** 本轮请求 id，用于日志串联。 */
+        private final String requestId = "r" + REQUEST_SEQ.incrementAndGet();
         /** 是否为历史恢复回合：恢复期间用户发送需要排队，而不是静默丢弃。 */
         private final boolean restore;
         /** 是否请求取消。 */
@@ -1741,9 +1747,12 @@ public final class AcpSessionService implements AutoCloseable {
     private void runPrompt(ComposerPayload payload, Round round) {
         workerRound.set(round);
         long startedAt = System.currentTimeMillis();
-        try {
+        try (LogContext.Scope ignored = LogContext.open(sessionId, resolvedAgentId, round.requestId)) {
+          try {
             if (!canContinue(round)) return;
             ensureStarted();
+            LogContext.setAgentId(resolvedAgentId);
+            LogContext.setSessionId(sessionId);
             if (!canContinue(round)) return;
             if (preparedSessionUnannounced) {
                 preparedSessionUnannounced = false;
@@ -1788,6 +1797,7 @@ public final class AcpSessionService implements AutoCloseable {
             finishCancelled(round);
             markWorkerDone(round);
             workerRound.remove();
+          }
         }
     }
 
@@ -1865,13 +1875,15 @@ public final class AcpSessionService implements AutoCloseable {
         Round round = beginRound();
         if (round == null) return;
         worker.execute(() -> {
-            workerRound.set(round);
-            try {
+            try (LogContext.Scope ignored = LogContext.open(sessionId, resolvedAgentId, round.requestId)) {
+              workerRound.set(round);
+              try {
                 if (canContinue(round)) runRestore(sessionId);
-            } finally {
+              } finally {
                 finishCancelled(round);
                 markWorkerDone(round);
                 workerRound.remove();
+              }
             }
         });
     }
@@ -2129,15 +2141,17 @@ public final class AcpSessionService implements AutoCloseable {
         } else if (restoreRound != null) {
             Round round = restoreRound;
             worker.execute(() -> {
-                workerRound.set(round);
-                try {
+                try (LogContext.Scope ignored = LogContext.open(targetId, resolvedAgentId, round.requestId)) {
+                  workerRound.set(round);
+                  try {
                     if (canContinue(round)) {
-                        runRestore(targetId);
+                      runRestore(targetId);
                     }
-                } finally {
+                  } finally {
                     finishCancelled(round);
                     markWorkerDone(round);
                     workerRound.remove();
+                  }
                 }
             });
         } else if (kind == AuthResume.PREPARE) {
@@ -2149,20 +2163,23 @@ public final class AcpSessionService implements AutoCloseable {
      * 登录成功后重新执行准备流程（创建会话并发布模型列表）；仍被认证门挡住时再次发 {@link Event.AuthRequired}。
      */
     private void resumePrepare() {
-        if (closed.get()) {
+        try (LogContext.Scope ignored = LogContext.open(currentSessionId(), resolvedAgentId, "prepare")) {
+          if (closed.get()) {
             return;
-        }
-        long version = preparationVersion.get();
-        boolean creating = currentSessionId().isBlank();
-        try {
+          }
+          long version = preparationVersion.get();
+          boolean creating = currentSessionId().isBlank();
+          try {
             ensureStarted(false);
+            LogContext.setAgentId(resolvedAgentId);
+            LogContext.setSessionId(sessionId);
             if (creating) {
                 preparedSessionUnannounced = true;
             }
             if (version == preparationVersion.get()) {
                 emit(optionsEvent());
             }
-        } catch (StartFailure | RuntimeException e) {
+          } catch (StartFailure | RuntimeException e) {
             if (e instanceof AuthRequiredSignal auth) {
                 rememberAuthRequired(auth.methods, auth.detail, null, null, true);
                 if (version == preparationVersion.get()) {
@@ -2176,6 +2193,7 @@ public final class AcpSessionService implements AutoCloseable {
             if (version == preparationVersion.get()) {
                 emit(new Event.Models(List.of(), ""));
             }
+          }
         }
     }
 
@@ -2191,6 +2209,8 @@ public final class AcpSessionService implements AutoCloseable {
             // sessionId 还是空，若本地快照已先渲染完（restoring 已归 false），控制器会把页签
             // 的会话 id 清掉。恢复的连接身份由 HistoryLoaded 承担，模型能力由 Models 承担。
             ensureClient(false);
+            LogContext.setAgentId(resolvedAgentId);
+            LogContext.setSessionId(targetId);
             AcpInitializeResult init;
             synchronized (lock) {
                 init = initializeResult;
@@ -2329,6 +2349,8 @@ public final class AcpSessionService implements AutoCloseable {
                 initializeResult = init;
                 authMethods = init.parsedAuthMethods();
             }
+            AppLog.debug(LogChannel.ACP, "session_service_initialized agent={0} authMethods={1}",
+                    agent.id(), authMethods.size());
             if (publishStarted) emit(new Event.Started(agent.displayName()));
         } catch (StartFailure e) {
             discardClient(launched, true);
@@ -2407,6 +2429,8 @@ public final class AcpSessionService implements AutoCloseable {
                 // 旧版 modes 要在加载结果落地之后再补写（与 runRestore 同一处规则）。
                 restoreLegacyMode(current, session.sessionId(), local);
             }
+            AppLog.debug(LogChannel.ACP, "session_service_session_ready id={0} restored={1}",
+                    session.sessionId(), restoreId != null);
             // 新会话一建立就把当前选择记下来，之后恢复这个会话才有本地的值可用。
             rememberSelection(session.sessionId());
             if (publishModels) emit(optionsEvent());

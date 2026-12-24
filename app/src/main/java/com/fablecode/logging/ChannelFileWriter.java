@@ -63,6 +63,18 @@ final class ChannelFileWriter implements AutoCloseable {
     /** 因降级丢弃的字节数。 */
     private long suppressedBytes;
 
+    /** 首次降级后的重试间隔（纳秒）。 */
+    private static final long INITIAL_RETRY_NANOS = 1_000_000_000L;
+
+    /** 降级重试的最大退避间隔（纳秒）。 */
+    private static final long MAX_RETRY_NANOS = 30_000_000_000L;
+
+    /** 当前退避间隔（纳秒）。 */
+    private long retryDelayNanos = INITIAL_RETRY_NANOS;
+
+    /** 下次允许尝试恢复的时间（纳秒）。 */
+    private long degradedUntilNanos;
+
     /**
      * 创建通道文件写入器。
      *
@@ -115,8 +127,16 @@ final class ChannelFileWriter implements AutoCloseable {
      * @param formatted 已格式化并脱敏的文本
      */
     synchronized void write(LogEvent event, String formatted) {
-        if (!available || formatted == null || formatted.isEmpty()) {
+        if (formatted == null || formatted.isEmpty()) {
             return;
+        }
+        if (!available) {
+            if (System.nanoTime() < degradedUntilNanos) {
+                suppressedBytes += bytesOf(formatted);
+                return;
+            }
+            // 退避到期后尝试恢复：后续 ensureOpen 失败会重新进入降级。
+            available = true;
         }
         LocalDate date = event.timestamp().atZone(zoneId).toLocalDate();
         try {
@@ -127,6 +147,8 @@ final class ChannelFileWriter implements AutoCloseable {
             }
             writer.write(formatted);
             currentSize += bytes;
+            retryDelayNanos = INITIAL_RETRY_NANOS;
+            degradedUntilNanos = 0L;
         } catch (IOException e) {
             degrade(bytesOf(formatted));
         }
@@ -170,6 +192,15 @@ final class ChannelFileWriter implements AutoCloseable {
      */
     synchronized long suppressedBytes() {
         return suppressedBytes;
+    }
+
+    /**
+     * 当前正在写入的文件；尚未打开时返回 {@code null}。
+     *
+     * @return 当前文件绝对路径
+     */
+    synchronized Path activeFile() {
+        return currentFile == null ? null : currentFile.toAbsolutePath().normalize();
     }
 
     /**
@@ -353,6 +384,8 @@ final class ChannelFileWriter implements AutoCloseable {
     private void degrade(long bytes) {
         available = false;
         suppressedBytes += Math.max(0L, bytes);
+        degradedUntilNanos = System.nanoTime() + retryDelayNanos;
+        retryDelayNanos = Math.min(MAX_RETRY_NANOS, retryDelayNanos * 2L);
         closeWriter();
     }
 

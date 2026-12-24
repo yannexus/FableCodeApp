@@ -69,6 +69,12 @@ public final class LogSystem {
      * 关闭日志子系统：移除 Handler、刷新并关闭 writer。
      */
     public static synchronized void shutdown() {
+        // 先关闭 writer：关闭窗口内并发日志会由 closed 标记拦截并计入 discarded，
+        // 不会因为 Handler 先移除而偷偷落到 JUL 控制台。
+        if (writer != null) {
+            writer.close();
+            writer = null;
+        }
         for (Map.Entry<LogChannel, ChannelLogHandler> entry : HANDLERS.entrySet()) {
             Logger logger = LOGGERS.get(entry.getKey());
             logger.removeHandler(entry.getValue());
@@ -76,10 +82,6 @@ public final class LogSystem {
             logger.setLevel(null);
         }
         HANDLERS.clear();
-        if (writer != null) {
-            writer.close();
-            writer = null;
-        }
     }
 
     /**

@@ -23,6 +23,28 @@ public final class AppLog {
     }
 
     /**
+     * 记录 TRACE 日志。
+     *
+     * @param channel 日志通道
+     * @param message 英文消息模板，占位符使用 {@code {0}}、{@code {1}} 形式
+     * @param args    模板参数
+     */
+    public static void trace(LogChannel channel, String message, Object... args) {
+        log(Level.FINEST, channel, message, args);
+    }
+
+    /**
+     * 记录 DEBUG 日志。
+     *
+     * @param channel 日志通道
+     * @param message 英文消息模板，占位符使用 {@code {0}}、{@code {1}} 形式
+     * @param args    模板参数
+     */
+    public static void debug(LogChannel channel, String message, Object... args) {
+        log(Level.FINE, channel, message, args);
+    }
+
+    /**
      * 记录 INFO 日志。
      *
      * @param channel 日志通道
