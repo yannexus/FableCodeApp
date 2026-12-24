@@ -2978,10 +2978,11 @@ public final class Workbench extends StackPane {
    * 初始化活动栏。
    */
   private void initActivityBars() {
-    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, "fx-activity-icon"),
-        I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
+    // 左侧入口顺序：会话在第一位，工作区在第二位；拖拽排序的持久化另行设计。
     leftBar.addItem(PANEL_SESSIONS, lucide(LucideIcon.Glyph.MESSAGE, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_SESSIONS));
+    leftBar.addItem(PANEL_WORKSPACE, lucide(LucideIcon.Glyph.FOLDER, "fx-activity-icon"),
+        I18n.get(I18nKeys.ACTIVITY_WORKSPACE));
     leftBar.addBottomToggleItem(ITEM_CONSOLE,
         lucide(LucideIcon.Glyph.SQUARE_TERMINAL, "fx-activity-icon"),
         I18n.get(I18nKeys.DRAWER_CONSOLE));
@@ -3002,6 +3003,7 @@ public final class Workbench extends StackPane {
       }
       toggleLeftPanel(id);
     });
+    leftBar.setOnOrderChanged(order -> persistActivityOrder());
 
     rightBar.addItem(PANEL_GIT, lucide(LucideIcon.Glyph.GIT, "fx-activity-icon"),
         I18n.get(I18nKeys.ACTIVITY_GIT));
@@ -3022,6 +3024,7 @@ public final class Workbench extends StackPane {
       }
       showRightPanel(id);
     });
+    rightBar.setOnOrderChanged(order -> persistActivityOrder());
     // 右侧图标是「面板开关」而不是「当前页签」：面板收起时必须同步清空高亮，
     // 否则会出现截图中「没有面板打开但 Git 仍选中」的假状态。
     rightPanel.collapsedProperty().addListener((obs, oldValue, collapsed) -> syncRightBarSelection());
@@ -4074,6 +4077,8 @@ public final class Workbench extends StackPane {
     if (layout == null) {
       return;
     }
+    leftBar.setTopOrder(layout.leftActivityOrder());
+    rightBar.setTopOrder(layout.rightActivityOrder());
     showLeftPanel(PANEL_SESSIONS.equals(layout.leftPanel()) ? PANEL_SESSIONS : PANEL_WORKSPACE);
     leftPanel.setPanelWidth(layout.leftWidth());
     rightPanel.setPanelWidth(layout.rightWidth());
@@ -4107,7 +4112,20 @@ public final class Workbench extends StackPane {
   public AppSettings.Layout layoutSnapshot() {
     return new AppSettings.Layout(leftPanel.panelWidth(), rightPanel.panelWidth(),
         drawer.drawerHeight(), activeDrawer, String.valueOf(leftPanel.getUserData()),
-        leftPanel.isCollapsed(), rightPanel.isCollapsed());
+        leftPanel.isCollapsed(), rightPanel.isCollapsed(),
+        leftBar.topItemIds(), rightBar.topItemIds());
+  }
+
+  /**
+   * 活动栏拖拽排序后立即异步保存布局；预览模式不写用户设置。
+   */
+  private void persistActivityOrder() {
+    if (!preview.isBlank() || closed) {
+      return;
+    }
+    AppSettings.Layout snapshot = layoutSnapshot();
+    persistenceExecutor.execute(() ->
+        SettingsRuntime.remember(SettingsRuntime.current().withLayout(snapshot)));
   }
 
   /**

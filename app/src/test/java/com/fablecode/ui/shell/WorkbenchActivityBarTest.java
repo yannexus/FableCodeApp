@@ -14,11 +14,18 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
+import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -28,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -235,6 +243,128 @@ class WorkbenchActivityBarTest {
             assertEquals(I18n.get(I18nKeys.SESSIONS_NEW), created.title(),
                 "new tab title should be New session");
             assertNotEquals("session", created.id(), "new tab should not reuse the old session tab id");
+        });
+    }
+
+    /**
+     * 两侧活动栏都支持调整入口顺序，且顺序可通过布局快照保存和恢复。
+     */
+    @Test
+    void bothActivityBarsSupportReorderAndLayoutRoundTrip() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
+            FActivityBar right = (FActivityBar) workbench.lookup(".f-activity-bar-right");
+            assertNotNull(left, "left activity bar not found");
+            assertNotNull(right, "right activity bar not found");
+            assertEquals(List.of("sessions", "workspace"), left.topItemIds(),
+                "left order default");
+            assertEquals(List.of("git", "graph"), right.topItemIds(),
+                "right order default");
+
+            assertTrue(left.moveTopItem("workspace", 0), "left move should change order");
+            assertFalse(left.moveTopItem("workspace", 0), "same target index is a no-op");
+            assertTrue(right.moveTopItem("graph", 0), "right move should change order");
+            assertEquals(List.of("workspace", "sessions"), left.topItemIds(), "left reordered");
+            assertEquals(List.of("graph", "git"), right.topItemIds(), "right reordered");
+
+            VBox leftTop = (VBox) left.getChildrenUnmodifiable().get(0);
+            assertSame(left.item("workspace"),
+                ((StackPane) leftTop.getChildren().get(0)).getChildren().get(0),
+                "left DOM order should follow topOrder");
+            VBox rightTop = (VBox) right.getChildrenUnmodifiable().get(0);
+            assertSame(right.item("graph"),
+                ((StackPane) rightTop.getChildren().get(0)).getChildren().get(0),
+                "right DOM order should follow topOrder");
+
+            com.fablecode.settings.AppSettings.Layout snapshot = workbench.layoutSnapshot();
+            assertEquals(List.of("workspace", "sessions"), snapshot.leftActivityOrder(),
+                "layout snapshot should keep left order");
+            assertEquals(List.of("graph", "git"), snapshot.rightActivityOrder(),
+                "layout snapshot should keep right order");
+
+            Workbench restored = new Workbench("no-project");
+            restored.applyLayout(snapshot);
+            FActivityBar restoredLeft = (FActivityBar) restored.lookup(".f-activity-bar-left");
+            FActivityBar restoredRight = (FActivityBar) restored.lookup(".f-activity-bar-right");
+            assertNotNull(restoredLeft, "restored left activity bar not found");
+            assertNotNull(restoredRight, "restored right activity bar not found");
+            assertEquals(List.of("workspace", "sessions"), restoredLeft.topItemIds(),
+                "left order should restore from layout");
+            assertEquals(List.of("graph", "git"), restoredRight.topItemIds(),
+                "right order should restore from layout");
+        });
+    }
+
+    /**
+     * 拖动过程中显示悬浮拖影和占位块；松开后完成换位，并清掉拖影、占位和 pressed 状态。
+     */
+    @Test
+    void dragShowsGhostAndPlaceholderAndClearsPressedState() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            Scene scene = new Scene(workbench, 1200, 800);
+            workbench.applyCss();
+            workbench.resize(1200, 800);
+            workbench.layout();
+            FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
+            assertNotNull(left, "left activity bar not found");
+            FButton sessions = left.item("sessions");
+            FButton workspace = left.item("workspace");
+            assertNotNull(sessions, "sessions button not found");
+            assertNotNull(workspace, "workspace button not found");
+            Node sessionsNode = sessions.getParent();
+            Bounds start = sessions.localToScene(sessions.getBoundsInLocal());
+            Bounds target = workspace.localToScene(workspace.getBoundsInLocal());
+
+            Event.fireEvent(sessions, mouseAt(MouseEvent.MOUSE_PRESSED,
+                start.getCenterX(), start.getCenterY(), true));
+            Event.fireEvent(sessions, mouseAt(MouseEvent.MOUSE_DRAGGED,
+                start.getCenterX(), target.getMaxY() + 4, true));
+
+            assertNotNull(left.lookup(".f-activity-ghost"), "drag ghost should be visible");
+            assertNotNull(left.lookup(".f-activity-placeholder"),
+                "drag placeholder should be visible");
+
+            Event.fireEvent(sessions, mouseAt(MouseEvent.MOUSE_RELEASED,
+                start.getCenterX(), target.getMaxY() + 4, false));
+
+            assertEquals(List.of("workspace", "sessions"), left.topItemIds(),
+                "drag should reorder top items");
+            assertNull(left.lookup(".f-activity-ghost"), "ghost should be removed after drag");
+            assertNull(left.lookup(".f-activity-placeholder"),
+                "placeholder should be removed after drag");
+            PseudoClass pressed = PseudoClass.getPseudoClass("pressed");
+            assertFalse(sessions.getPseudoClassStates().contains(pressed),
+                "dragged button must not stay pressed");
+            assertFalse(sessionsNode.getPseudoClassStates().contains(pressed),
+                "dragged item container must not stay pressed");
+        });
+    }
+
+    /** 主键鼠标事件，只有场景坐标，没有 pickResult。 */
+    private static MouseEvent mouseAt(javafx.event.EventType<MouseEvent> type,
+        double sceneX, double sceneY, boolean primaryDown) {
+        return new MouseEvent(type, sceneX, sceneY, sceneX, sceneY,
+            MouseButton.PRIMARY, 1,
+            false, false, false, false, primaryDown, false, false, false, false, true, null);
+    }
+
+    /** 左侧活动栏顶部顺序：会话第一，工作区第二。 */
+    @Test
+    void leftActivityBarOrdersSessionsBeforeWorkspace() throws Exception {
+        fx(() -> {
+            Workbench workbench = new Workbench("no-project");
+            FActivityBar left = (FActivityBar) workbench.lookup(".f-activity-bar-left");
+            assertNotNull(left, "left activity bar not found");
+            VBox topGroup = (VBox) left.getChildrenUnmodifiable().get(0);
+            assertEquals(2, topGroup.getChildren().size(), "left bar should have two top entries");
+            StackPane first = (StackPane) topGroup.getChildren().get(0);
+            StackPane second = (StackPane) topGroup.getChildren().get(1);
+            assertSame(left.item("sessions"), first.getChildren().get(0),
+                "sessions should be the first activity bar entry");
+            assertSame(left.item("workspace"), second.getChildren().get(0),
+                "workspace should be the second activity bar entry");
         });
     }
 
