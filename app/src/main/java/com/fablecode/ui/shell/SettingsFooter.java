@@ -9,7 +9,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * 设置分区页脚：未保存提示 + 取消 / 保存 + 错误行 + 说明。
+ * 设置分区页脚：未保存提示 + 取消 / 保存 + 错误行。
  *
  * <p>
  * 页脚只负责展示与两个动作回调，未保存 / 错误状态由各分区页按自己的草稿模型驱动。
@@ -31,11 +31,10 @@ final class SettingsFooter extends VBox {
   /**
    * 构造。
    *
-   * @param footNoteKey 页脚说明文案 key
-   * @param onCancel    取消动作（丢弃草稿）
-   * @param onSave      保存动作
+   * @param onCancel 取消动作（丢弃草稿）
+   * @param onSave   保存动作
    */
-  SettingsFooter(String footNoteKey, Runnable onCancel, Runnable onSave) {
+  SettingsFooter(Runnable onCancel, Runnable onSave) {
     setSpacing(8);
     getStyleClass().add("fx-settings-foot");
     unsaved.getStyleClass().add("fx-settings-unsaved");
@@ -59,12 +58,7 @@ final class SettingsFooter extends VBox {
     FFlex actions = FFlex.row().gap(10).align(FFlex.Align.CENTER);
     actions.add(unsaved, FFlex.spacer(), cancel, save);
 
-    // 长说明独占下一行并换行；不再和按钮抢同一行的宽度。
-    Label legal = new Label(I18n.get(footNoteKey));
-    legal.getStyleClass().add("fx-settings-legal");
-    legal.setWrapText(true);
-    legal.setMaxWidth(Double.MAX_VALUE);
-    getChildren().addAll(actions, error, legal);
+    getChildren().addAll(actions, error);
   }
 
   /**

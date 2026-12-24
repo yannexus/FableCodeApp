@@ -102,8 +102,7 @@ final class SettingsConsolePage extends VBox {
     getChildren().add(shellSection);
 
     wireDirty();
-    footer = new SettingsFooter(I18nKeys.UI_SETTINGS_CONSOLE_FOOT_NOTE,
-        this::resetControls, this::save);
+    footer = new SettingsFooter(this::resetControls, this::save);
     VBox.setMargin(footer, new Insets(16, 0, 0, 0));
     getChildren().add(footer);
     resetControls();

@@ -557,9 +557,6 @@ public final class SettingsPane extends HBox {
     // 只有换了分区才需要换挂载节点；重复打开同一分区时保留现有节点，避免整页重走 CSS / 布局。
     if (content.getChildren().size() != 1 || content.getChildren().get(0) != target) {
       content.getChildren().setAll(target);
-      if (PANE_APPEARANCE.equals(next)) {
-        appearance().onShown();
-      }
     }
     syncingNav = true;
     try {

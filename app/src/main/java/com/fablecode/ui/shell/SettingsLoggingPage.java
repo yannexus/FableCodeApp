@@ -129,8 +129,7 @@ final class SettingsLoggingPage extends VBox {
     VBox.setMargin(logConfig, new Insets(16, 0, 0, 0));
     getChildren().add(logConfig);
 
-    footer = new SettingsFooter(I18nKeys.UI_SETTINGS_LOGGING_FOOT_NOTE,
-        this::resetControls, this::save);
+    footer = new SettingsFooter(this::resetControls, this::save);
     VBox.setMargin(footer, new Insets(16, 0, 0, 0));
     getChildren().add(footer);
     resetControls();

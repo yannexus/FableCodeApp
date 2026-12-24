@@ -844,9 +844,6 @@ public final class I18nKeys {
     /** Agents 页：未选中行就点 Edit / Delete / 检查时的提示。 */
     public static final String UI_SETTINGS_AGENTS_SELECT_FIRST = "ui.settings.agents.select_first";
 
-    /** Agents 页：底部说明。 */
-    public static final String UI_SETTINGS_AGENTS_FOOT_NOTE = "ui.settings.agents.foot_note";
-
     /** Agents 页：空列表标题。 */
     public static final String UI_SETTINGS_AGENTS_EMPTY_TITLE = "ui.settings.agents.empty_title";
 
@@ -937,9 +934,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_LOGGING_MB = "ui.settings.logging.mb";
 
 
-    /** Logging 页：底部说明。 */
-    public static final String UI_SETTINGS_LOGGING_FOOT_NOTE = "ui.settings.logging.foot_note";
-
     /** Git 页：标题。 */
     public static final String UI_SETTINGS_GIT_TITLE = "ui.settings.git.title";
 
@@ -978,9 +972,6 @@ public final class I18nKeys {
 
     /** Git 页：刷新间隔单位（秒）。 */
     public static final String UI_SETTINGS_GIT_SECONDS = "ui.settings.git.seconds";
-
-    /** Git 页：底部说明。 */
-    public static final String UI_SETTINGS_GIT_FOOT_NOTE = "ui.settings.git.foot_note";
 
     /** Git 页：保存失败提示。 */
     public static final String UI_SETTINGS_GIT_SAVE_FAILED = "ui.settings.git.save_failed";
@@ -1058,9 +1049,6 @@ public final class I18nKeys {
     /** Console 页：Windows PowerShell 5.1。 */
     public static final String UI_SETTINGS_CONSOLE_SHELL_POWERSHELL =
         "ui.settings.console.shell_powershell";
-
-    /** Console 页：页脚说明。 */
-    public static final String UI_SETTINGS_CONSOLE_FOOT_NOTE = "ui.settings.console.foot_note";
 
     /** Console 页：保存失败。 */
     public static final String UI_SETTINGS_CONSOLE_SAVE_FAILED =
@@ -1163,17 +1151,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_SMOOTHING_LCD =
         "ui.settings.appearance.smoothing_lcd";
 
-    /** Appearance 页：预览分区标题。 */
-    public static final String UI_SETTINGS_APPEARANCE_PREVIEW = "ui.settings.appearance.preview";
-
-    /** Appearance 页：预览说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_PREVIEW_DESC =
-        "ui.settings.appearance.preview_desc";
-
-    /** Appearance 页：预览正文示例。 */
-    public static final String UI_SETTINGS_APPEARANCE_SAMPLE =
-        "ui.settings.appearance.sample";
-
     /** Appearance 页：字号单位。 */
     public static final String UI_SETTINGS_APPEARANCE_PX = "ui.settings.appearance.px";
 
@@ -1182,10 +1159,6 @@ public final class I18nKeys {
 
     /** Appearance 页：字体来源（系统）。 */
     public static final String UI_SETTINGS_APPEARANCE_SYSTEM = "ui.settings.appearance.system";
-
-    /** Appearance 页：底部说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_FOOT_NOTE =
-        "ui.settings.appearance.foot_note";
 
     /** Appearance 页：保存失败提示。 */
     public static final String UI_SETTINGS_APPEARANCE_SAVE_FAILED =
@@ -1220,9 +1193,6 @@ public final class I18nKeys {
 
     /** About 页：第三方许可分区标题。 */
     public static final String UI_SETTINGS_ABOUT_LICENSES = "ui.settings.about.licenses";
-
-    /** About 页：底部说明。 */
-    public static final String UI_SETTINGS_ABOUT_FOOT_NOTE = "ui.settings.about.foot_note";
 
     /** 通用：Copy path 按钮。 */
     public static final String UI_COMMON_COPY_PATH = "ui.common.copy_path";
