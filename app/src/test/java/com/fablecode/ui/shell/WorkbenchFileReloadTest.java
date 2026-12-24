@@ -16,9 +16,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.Scene;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.scene.image.Image;
 import javafx.scene.layout.StackPane;
 import javax.imageio.ImageIO;
@@ -57,11 +60,21 @@ class WorkbenchFileReloadTest {
             Platform.runLater(ready);
         }
         ready.get(15, TimeUnit.SECONDS);
+        Platform.setImplicitExit(false);
     }
 
     /** 关闭工作台并清理临时目录。 */
     @AfterEach
     void cleanUp() throws Exception {
+        fx(() -> {
+            String title = com.fablecode.i18n.I18n.get(
+                com.fablecode.i18n.I18nKeys.UI_FILE_UNSAVED_TITLE);
+            for (Window window : List.copyOf(Window.getWindows())) {
+                if (window instanceof Stage stage && title.equals(stage.getTitle())) {
+                    stage.close();
+                }
+            }
+        });
         if (opened != null) {
             fx(opened::close);
             opened = null;
@@ -122,6 +135,83 @@ class WorkbenchFileReloadTest {
             }
         });
     }
+    /** 脏文件关闭必须弹未保存确认；取消不动，选择不保存后关页签但磁盘保持不变。 */
+    @Test
+    void dirtyFileClosePromptsAndCancelKeepsTab() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-close-dirty-ws");
+        appHome = Files.createTempDirectory("fablecode-close-dirty-home");
+        Files.writeString(workspace.resolve("note.txt"), "v1\n");
+        Workbench workbench = openWorkspace(workspace, "");
+        openAndWait(workbench, "note.txt", "v1\n");
+        FilePane pane = callFx(() -> workbench.openFilePaneForTest("note.txt"));
+        fx(() -> pane.codeView().insertText("edit "));
+        assertTrue(callFx(pane::isDirty));
+
+        boolean closed = callFx(() -> workbench.tabBarForTest().removeTab("file:note.txt"));
+        assertFalse(closed, "脏文件页签首次关闭应被确认框拦下");
+        assertNotNull(callFx(() -> workbench.openFilePaneForTest("note.txt")),
+            "确认框未选择前页签必须保持打开");
+        Stage dialog = callFx(() -> dialogWithTitle(
+            com.fablecode.i18n.I18n.get(com.fablecode.i18n.I18nKeys.UI_FILE_UNSAVED_TITLE)));
+        assertNotNull(dialog, "关闭脏文件应弹出未保存确认框");
+
+        fx(() -> buttonWithText(dialog, com.fablecode.i18n.I18n.get(
+            com.fablecode.i18n.I18nKeys.UI_FILE_UNSAVED_DISCARD)).fire());
+        waitFor("discard should close dirty tab", () ->
+            workbench.openFilePaneForTest("note.txt") == null);
+        assertEquals("v1\n", Files.readString(workspace.resolve("note.txt")),
+            "选择不保存只关页签，不应改写磁盘");
+    }
+
+    /** 脏文件关闭选择「保存并关闭」：写回磁盘后关闭页签。 */
+    @Test
+    void dirtyFileCloseCanSaveAndClose() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-close-save-ws");
+        appHome = Files.createTempDirectory("fablecode-close-save-home");
+        Files.writeString(workspace.resolve("note.txt"), "v1\n");
+        Workbench workbench = openWorkspace(workspace, "");
+        openAndWait(workbench, "note.txt", "v1\n");
+        FilePane pane = callFx(() -> workbench.openFilePaneForTest("note.txt"));
+        fx(() -> pane.codeView().insertText("edit "));
+
+        boolean closed = callFx(() -> workbench.tabBarForTest().removeTab("file:note.txt"));
+        assertFalse(closed, "脏文件页签首次关闭应被确认框拦下");
+        Stage dialog = callFx(() -> dialogWithTitle(
+            com.fablecode.i18n.I18n.get(com.fablecode.i18n.I18nKeys.UI_FILE_UNSAVED_TITLE)));
+        assertNotNull(dialog, "关闭脏文件应弹出未保存确认框");
+        fx(() -> buttonWithText(dialog, com.fablecode.i18n.I18n.get(
+            com.fablecode.i18n.I18nKeys.UI_FILE_UNSAVED_SAVE)).fire());
+
+        waitFor("save and close should write disk then close tab", () -> {
+            try {
+                return workbench.openFilePaneForTest("note.txt") == null
+                    && Files.readString(workspace.resolve("note.txt")).equals("edit v1\n");
+            } catch (IOException e) {
+                return false;
+            }
+        });
+    }
+
+    /** 按标题找未保存确认框。 */
+    private static Stage dialogWithTitle(String title) {
+        for (Window window : List.copyOf(Window.getWindows())) {
+            if (window instanceof Stage stage && title.equals(stage.getTitle())) {
+                return stage;
+            }
+        }
+        return null;
+    }
+
+    /** 在对话框里按文案找按钮。 */
+    private static Button buttonWithText(Stage dialog, String text) {
+        for (var node : dialog.getScene().getRoot().lookupAll(".f-button")) {
+            if (node instanceof Button button && text.equals(button.getText())) {
+                return button;
+            }
+        }
+        throw new AssertionError("缺少按钮：" + text);
+    }
+
     /** 切分支后，已打开文件页签应显示新分支里的文件内容。 */
     @Test
     void openFileTabReloadsAfterBranchSwitch() throws Exception {

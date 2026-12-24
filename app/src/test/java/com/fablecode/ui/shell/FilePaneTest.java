@@ -11,6 +11,7 @@ import javafx.application.Platform;
 import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ScrollPane.ScrollBarPolicy;
 import javafx.scene.image.WritableImage;
@@ -47,6 +48,57 @@ class FilePaneTest {
             Platform.runLater(ready);
         }
         ready.get(15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * 光标与选区蓝底同源：任意字体 / 行高倍率下，光标都落在蓝底正中，上下余量对称。
+     */
+    @Test
+    void caretCenteredInSelectionBandAcrossFontsAndLineHeights() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("alpha\nbravo");
+            pane.setEditable(true);
+            for (var config : List.of(
+                new String[]{"JetBrains Mono", "12.5", "1.55"},
+                new String[]{"JetBrains Mono", "16", "1.4"},
+                new String[]{"Consolas", "16", "1.8"})) {
+                var sessionFonts = new com.fablecode.settings.AppSettings.Fonts(
+                    "Inter", 13, "Consolas", 10.0);
+                var editorFont = new com.fablecode.settings.AppSettings.EditorFont(
+                    config[0], Double.parseDouble(config[1]), Double.parseDouble(config[2]));
+                com.fablecode.ui.font.EditorFontStyles.apply(
+                    pane.getScene(), editorFont, sessionFonts);
+                pane.setEditorLineHeight(editorFont.lineHeight());
+                pane.codeView().setCaret(0, 0);
+                for (int i = 0; i < 2; i++) {
+                    pane.getParent().applyCss();
+                    pane.getParent().layout();
+                }
+                HBox row = (HBox) pane.lookup(".fx-code-line");
+                TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+                dragSelect(flow, flow);
+                Node caret = pane.lookup(".fx-code-caret");
+                javafx.scene.shape.Path band =
+                    (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
+                Bounds caretInRow = row.sceneToLocal(caret.localToScene(caret.getBoundsInLocal()));
+                Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
+                assertEquals(bandInRow.getCenterY(), caretInRow.getCenterY(), 0.6,
+                    String.join("/", config) + " caret must align with selection band: caret="
+                        + caretInRow + " band=" + bandInRow);
+                assertTrue(caretInRow.getMinY() >= bandInRow.getMinY() - 0.5
+                        && caretInRow.getMaxY() <= bandInRow.getMaxY() + 0.5,
+                    String.join("/", config) + " caret must stay inside band: caret="
+                        + caretInRow + " band=" + bandInRow);
+                assertTrue(Math.abs((bandInRow.getHeight() - caretInRow.getHeight()) - 2.0) <= 1.5,
+                    String.join("/", config) + " band should only add symmetric padding: caret="
+                        + caretInRow + " band=" + bandInRow);
+                pane.textSelection().clear();
+                com.fablecode.ui.font.EditorFontStyles.clear(pane.getScene());
+            }
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
     }
 
     /** 只渲染视口附近的行，行节点数不随文件行数增长。 */

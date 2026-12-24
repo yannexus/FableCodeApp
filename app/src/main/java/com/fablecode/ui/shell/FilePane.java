@@ -406,9 +406,19 @@ public final class FilePane extends VBox {
 
   /** 保存成功后把当前正文标记为新的干净基线。 */
   public void markSaved() {
-    code.markSaved();
+    markSaved(code.text());
+  }
+
+  /**
+   * 保存成功后按写盘快照标记干净基线；写盘期间的新输入仍保持未保存状态。
+   *
+   * @param savedText 已成功写入磁盘的正文
+   */
+  public void markSaved(String savedText) {
+    String snapshot = savedText == null ? "" : savedText;
+    code.markSaved(snapshot);
     if (preview != null) {
-      preview = new FilePreview(preview.path(), preview.language(), code.text(),
+      preview = new FilePreview(preview.path(), preview.language(), snapshot,
           preview.modified(), preview.encoding(), preview.editable());
     }
   }
