@@ -47,11 +47,29 @@ final class SettingsLoggingPage extends VBox {
   /** 记录用户内容。 */
   private final FSwitch content;
 
+  /** 输出 JSON Lines。 */
+  private final FSwitch jsonLines;
+
   /** 保留天数。 */
   private final FTextField days;
 
   /** 单文件大小。 */
   private final FTextField size;
+
+  /** 单通道滚动文件数。 */
+  private final FTextField maxRoll;
+
+  /** 日志目录总容量上限。 */
+  private final FTextField totalSize;
+
+  /** 单条协议报文截断上限。 */
+  private final FTextField payloadLimit;
+
+  /** 异步队列容量。 */
+  private final FTextField queueCapacity;
+
+  /** stderr 总量上限。 */
+  private final FTextField stderrCap;
 
   /** 页脚。 */
   private final SettingsFooter footer;
@@ -100,21 +118,51 @@ final class SettingsLoggingPage extends VBox {
     VBox next = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_RESTART));
     payload = new FSwitch();
     content = new FSwitch();
+    jsonLines = new FSwitch();
     days = new FTextField("14").mono();
     days.setMaxWidth(64);
     size = new FTextField("20").mono();
     size.setMaxWidth(64);
+    maxRoll = new FTextField("5").mono();
+    maxRoll.setMaxWidth(56);
+    totalSize = new FTextField("50").mono();
+    totalSize.setMaxWidth(72);
+    payloadLimit = new FTextField("16").mono();
+    payloadLimit.setMaxWidth(64);
+    queueCapacity = new FTextField("8192").mono();
+    queueCapacity.setMaxWidth(88);
+    stderrCap = new FTextField("20").mono();
+    stderrCap.setMaxWidth(72);
+
     FFlex rotation = FFlex.row().gap(6).align(FFlex.Align.CENTER);
     rotation.add(SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KEEP)), days,
         SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_DAYS)), size,
         SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
+    FFlex limits = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    limits.add(maxRoll, SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_FILES)),
+        totalSize, SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
+    FFlex payloadRow = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    payloadRow.add(payloadLimit, SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_KB)));
+    FFlex buffers = FFlex.row().gap(6).align(FFlex.Align.CENTER);
+    buffers.add(queueCapacity, SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_RECORDS)),
+        SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_STDERR)), stderrCap,
+        SettingsChrome.unit(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_MB)));
+
     next.getChildren().addAll(
         SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PROTOCOL_DESC), payload, true, false),
         SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT),
             I18n.get(I18nKeys.UI_SETTINGS_LOGGING_CONTENT_DESC), content, false, false),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_JSONLINES),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_JSONLINES_DESC), jsonLines, false, false),
         SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION),
-            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION_DESC), rotation, false, true));
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_ROTATION_DESC), rotation, false, true),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LIMITS),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_LIMITS_DESC), limits, false, true),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PAYLOAD_LIMIT),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_PAYLOAD_LIMIT_DESC), payloadRow, false, true),
+        SettingsChrome.setRow(I18n.get(I18nKeys.UI_SETTINGS_LOGGING_QUEUE),
+            I18n.get(I18nKeys.UI_SETTINGS_LOGGING_QUEUE_DESC), buffers, false, true));
     getChildren().add(next);
     wireDirty();
 
@@ -160,9 +208,15 @@ final class SettingsLoggingPage extends VBox {
     acpLevel.selectedIndexProperty().addListener((obs, oldValue, next) -> markDirty());
     payload.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
     content.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
+    jsonLines.selectedProperty().addListener((obs, oldValue, next) -> markDirty());
     buffer.textProperty().addListener((obs, oldValue, next) -> markDirty());
     days.textProperty().addListener((obs, oldValue, next) -> markDirty());
     size.textProperty().addListener((obs, oldValue, next) -> markDirty());
+    maxRoll.textProperty().addListener((obs, oldValue, next) -> markDirty());
+    totalSize.textProperty().addListener((obs, oldValue, next) -> markDirty());
+    payloadLimit.textProperty().addListener((obs, oldValue, next) -> markDirty());
+    queueCapacity.textProperty().addListener((obs, oldValue, next) -> markDirty());
+    stderrCap.textProperty().addListener((obs, oldValue, next) -> markDirty());
   }
 
   /** 显示未保存状态并放开 Save。 */
@@ -189,8 +243,14 @@ final class SettingsLoggingPage extends VBox {
       buffer.setText(Integer.toString(value.uiBufferLines()));
       payload.setSelected(value.logAcpPayload());
       content.setSelected(value.logUserContent());
+      jsonLines.setSelected(value.jsonLines());
       days.setText(Integer.toString(value.retainDays()));
       size.setText(Integer.toString(value.maxFileSizeMb()));
+      maxRoll.setText(Integer.toString(value.maxRollFiles()));
+      totalSize.setText(Integer.toString(value.maxTotalSizeMb()));
+      payloadLimit.setText(Integer.toString(value.maxPayloadLogKb()));
+      queueCapacity.setText(Integer.toString(value.queueCapacity()));
+      stderrCap.setText(Integer.toString(value.stderrMaxTotalMb()));
     } finally {
       silent = false;
     }
@@ -204,15 +264,15 @@ final class SettingsLoggingPage extends VBox {
         ACP_LEVELS[acpLevel.getSelectedIndex()],
         payload.isSelected(),
         content.isSelected(),
-        value.jsonLines(),
-        value.maxPayloadLogKb(),
+        jsonLines.isSelected(),
+        SettingsChrome.parseInt(payloadLimit, value.maxPayloadLogKb()),
         SettingsChrome.parseInt(size, value.maxFileSizeMb()),
-        value.maxRollFiles(),
+        SettingsChrome.parseInt(maxRoll, value.maxRollFiles()),
         SettingsChrome.parseInt(days, value.retainDays()),
-        value.maxTotalSizeMb(),
-        value.queueCapacity(),
+        SettingsChrome.parseInt(totalSize, value.maxTotalSizeMb()),
+        SettingsChrome.parseInt(queueCapacity, value.queueCapacity()),
         SettingsChrome.parseInt(buffer, value.uiBufferLines()),
-        value.stderrMaxTotalMb());
+        SettingsChrome.parseInt(stderrCap, value.stderrMaxTotalMb()));
     if (saver == null || saver.test(next)) {
       value = next;
       hideDirty();

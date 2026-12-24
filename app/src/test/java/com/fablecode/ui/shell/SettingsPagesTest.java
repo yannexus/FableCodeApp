@@ -255,8 +255,14 @@ class SettingsPagesTest {
       segments.get(0).setSelectedIndex(0);
       segments.get(1).setSelectedIndex(2);
       switches.get(0).setSelected(true);
+      switches.get(2).setSelected(true);
       fields.get(0).setText("5000");
       fields.get(1).setText("abc");
+      fields.get(3).setText("2");
+      fields.get(4).setText("80");
+      fields.get(5).setText("32");
+      fields.get(6).setText("4096");
+      fields.get(7).setText("12");
       assertTrue(dirty(page), "任何一项改动都要标脏");
 
       button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
@@ -264,7 +270,13 @@ class SettingsPagesTest {
       assertEquals("ERROR", next.level());
       assertEquals("DEBUG", next.acpProtocolLevel());
       assertTrue(next.logAcpPayload());
+      assertTrue(next.jsonLines());
       assertEquals(5000, next.uiBufferLines());
+      assertEquals(2, next.maxRollFiles());
+      assertEquals(80, next.maxTotalSizeMb());
+      assertEquals(32, next.maxPayloadLogKb());
+      assertEquals(4096, next.queueCapacity());
+      assertEquals(12, next.stderrMaxTotalMb());
       assertEquals(AppSettings.Logging.defaults().retainDays(), next.retainDays(),
           "非法天数回退当前值，而不是写成 0");
       assertFalse(dirty(page));

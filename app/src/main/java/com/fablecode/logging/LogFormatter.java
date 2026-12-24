@@ -83,8 +83,9 @@ public final class LogFormatter {
                 .append("] [")
                 .append(event.threadName())
                 .append("] ")
-                .append(event.loggerName())
-                .append(" - ")
+                .append(event.loggerName());
+        appendTextContext(line, event);
+        line.append(" - ")
                 .append(LogRedactor.redact(event.message()));
         if (event.thrown() != null) {
             line.append(System.lineSeparator()).append(LogRedactor.redactThrowable(event.thrown()));
@@ -94,7 +95,42 @@ public final class LogFormatter {
     }
 
     /**
-     * JSON Lines 格式；序列化失败时回退文本格式。
+     * 文本格式：仅在存在结构化上下文时追加 [session=... agent=... request=...]。
+     *
+     * @param line  日志行缓冲
+     * @param event 日志事件
+     */
+    private static void appendTextContext(StringBuilder line, LogEvent event) {
+        boolean hasSession = !event.sessionId().isBlank();
+        boolean hasAgent = !event.agentId().isBlank();
+        boolean hasRequest = !event.requestId().isBlank();
+        if (!hasSession && !hasAgent && !hasRequest) {
+            return;
+        }
+        line.append(" [");
+        boolean first = true;
+        if (hasSession) {
+            line.append("session=").append(event.sessionId());
+            first = false;
+        }
+        if (hasAgent) {
+            if (!first) {
+                line.append(' ');
+            }
+            line.append("agent=").append(event.agentId());
+            first = false;
+        }
+        if (hasRequest) {
+            if (!first) {
+                line.append(' ');
+            }
+            line.append("request=").append(event.requestId());
+        }
+        line.append(']');
+    }
+
+    /**
+     * JSON Lines 格式；序列化失败时回退结构化兜底行。
      *
      * @param event 日志事件
      * @return JSON 行
@@ -107,14 +143,100 @@ public final class LogFormatter {
         fields.put("thread", event.threadName());
         fields.put("logger", event.loggerName());
         fields.put("message", LogRedactor.redact(event.message()));
+        putJsonContext(fields, event);
         if (event.thrown() != null) {
             fields.put("throwable", LogRedactor.redactThrowable(event.thrown()));
         }
         try {
             return objectMapper.writeValueAsString(fields) + System.lineSeparator();
         } catch (JsonProcessingException e) {
-            return formatText(event);
+            // JSON Lines 文件必须保持一行一个 JSON，不能回退成纯文本破坏结构。
+            return jsonFallbackLine(event, e);
         }
+    }
+
+    /**
+     * JSON 序列化失败时的结构化兜底行。
+     *
+     * @param event   日志事件
+     * @param failure 序列化异常
+     * @return 单行 JSON
+     */
+    String jsonFallbackLine(LogEvent event, Throwable failure) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("timestamp", timestamp(event));
+        fields.put("level", event.level().name());
+        fields.put("channel", event.channel().name());
+        fields.put("thread", event.threadName());
+        fields.put("logger", event.loggerName());
+        fields.put("message", LogRedactor.redact(event.message()));
+        putJsonContext(fields, event);
+        if (event.thrown() != null) {
+            fields.put("throwable", LogRedactor.redactThrowable(event.thrown()));
+        }
+        fields.put("log_error", "serialization_failed");
+        fields.put("log_error_type", failure == null ? "unknown" : failure.getClass().getSimpleName());
+        StringBuilder line = new StringBuilder(256).append('{');
+        boolean first = true;
+        for (Map.Entry<String, String> entry : fields.entrySet()) {
+            if (!first) {
+                line.append(',');
+            }
+            first = false;
+            appendJsonString(line, entry.getKey());
+            line.append(':');
+            appendJsonString(line, entry.getValue());
+        }
+        return line.append('}').append(System.lineSeparator()).toString();
+    }
+
+    /**
+     * 追加非空的 JSON 上下文字段。
+     *
+     * @param fields 目标字段表
+     * @param event  日志事件
+     */
+    private static void putJsonContext(Map<String, ? super String> fields, LogEvent event) {
+        if (!event.sessionId().isBlank()) {
+            fields.put("sessionId", event.sessionId());
+        }
+        if (!event.agentId().isBlank()) {
+            fields.put("agentId", event.agentId());
+        }
+        if (!event.requestId().isBlank()) {
+            fields.put("requestId", event.requestId());
+        }
+    }
+
+    /**
+     * 追加 JSON 字符串字面量。
+     *
+     * @param output 输出
+     * @param value  原值
+     */
+    private static void appendJsonString(StringBuilder output, String value) {
+        output.append('"');
+        String text = value == null ? "" : value;
+        for (int index = 0; index < text.length(); index++) {
+            char ch = text.charAt(index);
+            switch (ch) {
+                case '"' -> output.append("\\\"");
+                case '\\' -> output.append("\\\\");
+                case '\b' -> output.append("\\b");
+                case '\f' -> output.append("\\f");
+                case '\n' -> output.append("\\n");
+                case '\r' -> output.append("\\r");
+                case '\t' -> output.append("\\t");
+                default -> {
+                    if (ch < 0x20) {
+                        output.append(String.format("\\u%04x", (int) ch));
+                    } else {
+                        output.append(ch);
+                    }
+                }
+            }
+        }
+        output.append('"');
     }
 
     /**

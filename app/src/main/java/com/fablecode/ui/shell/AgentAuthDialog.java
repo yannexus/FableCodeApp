@@ -147,6 +147,9 @@ final class AgentAuthDialog {
       StackPane host) {
     AcpSessionService.TerminalAuthSpec spec = controller.terminalAuthSpec(method);
     if (spec == null || spec.command().isEmpty()) {
+      AppLog.warn(LogChannel.ACP,
+          "session_auth_terminal_spec_missing method={0} reason={1}",
+          method.id(), spec == null ? "no_spec" : "empty_command");
       openTerminalError(host);
       return;
     }
@@ -186,14 +189,25 @@ final class AgentAuthDialog {
         .onClosed(view::close);
     terminal.setContent(box);
 
-    view.setOnError(failureCause -> Platform.runLater(() -> showFailure(failure,
-        I18n.get(I18nKeys.UI_AUTH_TERMINAL_START_FAILED))));
+    view.setOnError(failureCause -> {
+      AppLog.warn(LogChannel.ACP, "session_auth_terminal_error method={0} error={1}:{2}",
+          method.id(), failureCause.getClass().getSimpleName(), failureCause.getMessage());
+      Platform.runLater(() -> showFailure(failure,
+          I18n.get(I18nKeys.UI_AUTH_TERMINAL_START_FAILED)));
+    });
     view.setOnExit(() -> {
       int code = view.exitCode();
-      AppLog.info(LogChannel.ACP, "session_auth_terminal_exit code={0}", code);
+      AppLog.info(LogChannel.ACP, "session_auth_terminal_exit method={0} code={1}",
+          method.id(), code);
       if (code == 0) {
         terminal.hide();
-        controller.terminalAuthenticated();
+        try {
+          controller.terminalAuthenticated();
+        } catch (RuntimeException error) {
+          AppLog.warn(LogChannel.ACP, "session_auth_resume_failed method={0} error={1}:{2}",
+              method.id(), error.getClass().getSimpleName(), error.getMessage());
+          showFailure(failure, I18n.get(I18nKeys.UI_AUTH_TERMINAL_START_FAILED));
+        }
       } else {
         showFailure(failure, I18n.get(I18nKeys.UI_AUTH_TERMINAL_EXIT, code));
       }
@@ -204,6 +218,8 @@ final class AgentAuthDialog {
     terminal.sceneRoot().layout();
     Platform.runLater(() -> {
       if (!view.start()) {
+        AppLog.warn(LogChannel.ACP, "session_auth_terminal_start_failed method={0}",
+            method.id());
         showFailure(failure, I18n.get(I18nKeys.UI_AUTH_TERMINAL_START_FAILED));
       } else {
         view.focus();

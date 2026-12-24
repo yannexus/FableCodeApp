@@ -6,12 +6,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -62,6 +65,40 @@ class ChannelFileWriterTest {
                     .filter(name -> name.startsWith("app-") && name.endsWith(".log"))
                     .count();
             assertEquals(2L, fileCount);
+        } finally {
+            deleteRecursively(directory);
+        }
+    }
+
+    /**
+     * 写入失败进入降级后，退避到期会自动尝试恢复，不会永久丢弃日志。
+     *
+     * @throws Exception 测试操作失败
+     */
+    @Test
+    void recoversFromTemporaryWriteFailure() throws Exception {
+        Path directory = Files.createTempDirectory("fablecode-recover-");
+        try {
+            Instant now = Instant.now();
+            LocalDate date = now.atZone(ZoneId.systemDefault()).toLocalDate();
+            Path blocked = directory.resolve("app-" + date + ".log");
+            Files.createDirectory(blocked);
+            ChannelFileWriter writer = new ChannelFileWriter(directory, "app", true, 1024L, 5, 7, 0L);
+            LogEvent event = event(now);
+
+            writer.write(event, "blocked\n");
+            assertFalse(writer.isAvailable(), "目录占位导致打开失败后应进入降级");
+            assertTrue(writer.suppressedBytes() > 0L);
+
+            Files.delete(blocked);
+            Thread.sleep(1_200L);
+            writer.write(event, "recovered\n");
+            assertTrue(writer.isAvailable(), "退避到期后应恢复写入");
+            writer.flush();
+            writer.close();
+
+            String content = Files.readString(blocked);
+            assertTrue(content.contains("recovered"), content);
         } finally {
             deleteRecursively(directory);
         }

@@ -1263,6 +1263,7 @@ public final class Workbench extends StackPane {
 
   /** 真正新建上下文：新开一个会话页签，已打开的会话页签保持不动。 */
   void newSession() {
+    AppLog.info(LogChannel.APP, "session_new_requested agent={0}", currentAgentName());
     openSessionTab(I18n.get(I18nKeys.SESSIONS_NEW), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
         List.of(), SessionState.IDLE, currentAgentName());
   }
@@ -4209,6 +4210,7 @@ public final class Workbench extends StackPane {
     boolean hasSavedSessionTabs = treeStateStore != null
         && !treeStateStore.load(next.toString()).openSessions().isEmpty();
     projectRoot = next;
+    AppLog.info(LogChannel.APP, "workspace_switched from={0} to={1}", previous, next);
     consoleDeck.refreshWorkspace();
     workspaceRefreshGate.switchRoot(next);
     workspace = null;
@@ -5244,8 +5246,10 @@ public final class Workbench extends StackPane {
     persistenceExecutor.execute(() -> {
       SessionRecord updated = sessionIndex == null ? null : sessionIndex.rename(id, title);
       if (updated == null) {
+        AppLog.warn(LogChannel.APP, "session_rename_failed id={0}", id);
         return;
       }
+      AppLog.info(LogChannel.APP, "session_renamed id={0}", id);
       Platform.runLater(() -> {
         if (closed) {
           return;
@@ -5343,8 +5347,10 @@ public final class Workbench extends StackPane {
     persistenceExecutor.execute(() -> {
       SessionRecord updated = sessionIndex.setArchived(id, archived);
       if (updated == null) {
+        AppLog.warn(LogChannel.APP, "session_archive_failed id={0} archived={1}", id, archived);
         return;
       }
+      AppLog.info(LogChannel.APP, "session_archived id={0} archived={1}", id, archived);
       Platform.runLater(() -> {
         if (closed) {
           return;

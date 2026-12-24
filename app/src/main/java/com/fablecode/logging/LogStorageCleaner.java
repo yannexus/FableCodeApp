@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -25,15 +27,35 @@ final class LogStorageCleaner {
      * @param config    日志配置
      */
     static void cleanup(Path directory, LogConfig config) {
+        cleanup(directory, config, Set.of());
+    }
+
+    /**
+     * 清理超过保留期或目录总量上限的日志文件，并跳过正在写入的文件。
+     *
+     * @param directory 日志目录
+     * @param config    日志配置
+     * @param active    当前打开的文件绝对路径集合
+     */
+    static void cleanup(Path directory, LogConfig config, Set<Path> active) {
         if (directory == null || !Files.isDirectory(directory)) {
             return;
+        }
+        Set<Path> protectedFiles = new HashSet<>();
+        if (active != null) {
+            for (Path file : active) {
+                if (file != null) {
+                    protectedFiles.add(file.toAbsolutePath().normalize());
+                }
+            }
         }
         long cutoff = System.currentTimeMillis() - (long) config.retainDays() * 24L * 60L * 60L * 1000L;
         try {
             List<Path> files = listLogFiles(directory);
             for (Path file : files) {
-                if (lastModified(file) < cutoff) {
-                    Files.deleteIfExists(file);
+                if (!protectedFiles.contains(file.toAbsolutePath().normalize())
+                        && lastModified(file) < cutoff) {
+                    deleteQuietly(file);
                 }
             }
             List<Path> remaining = listLogFiles(directory);
@@ -48,12 +70,31 @@ final class LogStorageCleaner {
                 if (total <= config.maxTotalBytes()) {
                     return;
                 }
+                if (protectedFiles.contains(file.toAbsolutePath().normalize())) {
+                    continue;
+                }
                 long size = sizeOf(file);
-                Files.deleteIfExists(file);
-                total -= size;
+                if (deleteQuietly(file)) {
+                    total -= size;
+                }
             }
         } catch (IOException ignored) {
-            // 清理失败不阻塞日志子系统启动
+            // 清理失败不阻塞日志写入
+        }
+    }
+
+    /**
+     * 删除单个文件；失败时跳过，不影响其它候选文件。
+     *
+     * @param file 文件
+     * @return 删除成功已不存在为 {@code true}
+     */
+    private static boolean deleteQuietly(Path file) {
+        try {
+            Files.deleteIfExists(file);
+            return !Files.exists(file);
+        } catch (IOException | RuntimeException ignored) {
+            return false;
         }
     }
 

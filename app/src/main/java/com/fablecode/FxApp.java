@@ -2,6 +2,9 @@ package com.fablecode;
 
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
+import com.fablecode.logging.LogSystem;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.settings.SettingsRuntime;
@@ -101,16 +104,20 @@ public final class FxApp extends Application {
       startUi(stage);
     } catch (RuntimeException | Error failure) {
       failure.printStackTrace();
+      AppLog.error(LogChannel.APP, "ui_start_failed", failure);
+      LogSystem.awaitIdle(1_500L);
       System.exit(1);
     }
   }
 
   @Override
   public void stop() {
+    AppLog.info(LogChannel.APP, "app_stopping");
     saveWindowState();
     if (workbench != null) {
       workbench.close();
     }
+    AppLog.info(LogChannel.APP, "app_stopped");
   }
 
   /**
@@ -120,6 +127,9 @@ public final class FxApp extends Application {
     this.stage = stage;
     // 与命令行入口共用同一套运行时就绪动作（日志 / 未捕获异常 / 退出排空），幂等
     App.initRuntime();
+    // JavaFX 事件派发异常单独兜底，避免只依赖平台默认的 printStackTrace。
+    Thread.currentThread().setUncaughtExceptionHandler((thread, failure) ->
+        AppLog.error(LogChannel.APP, "fx_thread_uncaught thread={0}", failure, thread.getName()));
     // 组件不依赖应用的 i18n：启动时把应用实现注入框架文本入口。
     FxStrings.set(I18n::get);
     AppSettings settings = App.settings();
@@ -189,6 +199,10 @@ public final class FxApp extends Application {
       }
     } else {
       renderOffscreen(window.scene(), shot);
+    }
+    if (shot.isBlank()) {
+      AppLog.info(LogChannel.APP, "ui_started root={0} logs={1}",
+          AppPaths.appRoot(), AppPaths.logsDirectory());
     }
   }
 

@@ -13,17 +13,32 @@ import java.util.regex.Pattern;
  */
 public final class LogRedactor {
 
-    /** 敏感字段名 + 值：api_key / token / secret / password / authorization 等。 */
+    /** 敏感字段名 + 值：api_key / token / secret / password / authorization / cookie 等。 */
     private static final Pattern KEY_VALUE = Pattern.compile(
-            "(?i)([\"']?[a-z0-9_]*(?:api[_-]?key|apikey|token|secret|password|authorization)[a-z0-9_]*[\"']?)\\s*[:=]\\s*[\"']?([^\"'\\s,;}]+)");
+            "(?i)([\"']?[a-z0-9_-]*(?:api[_-]?key|apikey|token|secret|password|authorization|cookie|set-cookie|session[_-]?id|csrf)[a-z0-9_-]*[\"']?)\\s*[:=]\\s*[\"']?([^\"'\\s,;}]+)");
 
-    /** Bearer 认证头。 */
-    private static final Pattern BEARER = Pattern.compile(
-            "(?i)(Bearer\\s+)([A-Za-z0-9._\\-]+)");
+    /** Bearer / Basic 认证头。 */
+    private static final Pattern AUTH_SCHEME = Pattern.compile(
+            "(?i)((?:Bearer|Basic)\\s+)([A-Za-z0-9._+/=\\-]+)");
 
     /** 常见密钥前缀：sk- / ghp_ / gho_ / xoxb- 等后接长串。 */
     private static final Pattern SECRET_PREFIX = Pattern.compile(
             "(?i)\\b(sk-|ghp_|gho_|xoxb-)([A-Za-z0-9_\\-]{8,})");
+
+    /** 独立 JWT：三段 base64url 且首段以 eyJ 开头。 */
+    private static final Pattern JWT = Pattern.compile(
+            "\\beyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\b");
+
+    /** PEM 私钥块（含 RSA / EC / OPENSSH 等常见标题）。 */
+    private static final Pattern PRIVATE_KEY_BLOCK = Pattern.compile(
+            "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----");
+
+    /** URL 中的用户信息：保留用户名，掩掉密码。 */
+    private static final Pattern URL_USERINFO = Pattern.compile(
+            "(?i)([a-z][a-z0-9+.-]*://)([^\\s/@:]+):([^\\s/@]+)@");
+
+    /** 私钥块替换标记。 */
+    private static final String REDACTED_PRIVATE_KEY = "****PRIVATE_KEY****";
 
     /** 脱敏后的固定标记。 */
     private static final String MASK = "****";
@@ -45,9 +60,13 @@ public final class LogRedactor {
         if (text == null || text.isEmpty()) {
             return "";
         }
-        // 先处理 Bearer，避免 Authorization 键值规则只掩掉 "Bearer" 而漏掉令牌
-        String result = replaceBearer(text);
+        // 私钥块跨行且范围大，先整体替换；再处理认证头，避免 Authorization 键值规则
+        // 只掩掉 "Bearer" / "Basic" 而漏掉后面的凭据。
+        String result = PRIVATE_KEY_BLOCK.matcher(text).replaceAll(REDACTED_PRIVATE_KEY);
+        result = replaceAuthSchemes(result);
         result = replaceSecretPrefixes(result);
+        result = JWT.matcher(result).replaceAll(MASK);
+        result = URL_USERINFO.matcher(result).replaceAll("$1$2:" + MASK + "@");
         result = replaceKeyValues(result);
         return result;
     }
@@ -85,13 +104,13 @@ public final class LogRedactor {
     }
 
     /**
-     * 替换 Bearer 令牌。
+     * 替换 Bearer / Basic 认证凭据。
      *
      * @param text 原始文本
      * @return 替换后的文本
      */
-    private static String replaceBearer(String text) {
-        return BEARER.matcher(text).replaceAll("$1" + MASK);
+    private static String replaceAuthSchemes(String text) {
+        return AUTH_SCHEME.matcher(text).replaceAll("$1" + MASK);
     }
 
     /**

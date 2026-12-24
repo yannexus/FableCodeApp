@@ -393,12 +393,20 @@ final class TerminalConsoleView implements ConsoleSession {
       VBox.setVgrow(canvas, Priority.ALWAYS);
       paneRoot.getChildren().setAll(canvas);
       created.setOnExit(this::handleSessionExit);
-      created.setOnError(failure -> sessionError = failure);
+      created.setOnError(failure -> {
+        sessionError = failure;
+        com.fablecode.logging.AppLog.warn(com.fablecode.logging.LogChannel.PROCESS,
+            "console_terminal_error error={0}:{1}", failure.getClass().getSimpleName(),
+            failure.getMessage());
+      });
+      com.fablecode.logging.AppLog.info(com.fablecode.logging.LogChannel.PROCESS,
+          "console_terminal_started cwd={0} command={1}", cwd, command);
     } catch (RuntimeException failure) {
       startFailure = failure;
       com.fablecode.logging.AppLog.warn(com.fablecode.logging.LogChannel.PROCESS,
-          "console_terminal_fallback reason={0}",
-          failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage());
+          "console_terminal_fallback reason={0} error={1}",
+          failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage(),
+          failure.getClass().getSimpleName());
       installFallback();
     }
   }
@@ -433,6 +441,10 @@ final class TerminalConsoleView implements ConsoleSession {
   private void handleSessionExit() {
     if (closed) {
       return;
+    }
+    if (session != null) {
+      com.fablecode.logging.AppLog.info(com.fablecode.logging.LogChannel.PROCESS,
+          "console_terminal_exit code={0}", session.exitCode());
     }
     if (canvas != null) {
       canvas.requestRedraw();

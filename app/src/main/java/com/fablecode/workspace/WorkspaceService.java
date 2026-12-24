@@ -5,6 +5,8 @@ import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
+import com.fablecode.logging.AppLog;
+import com.fablecode.logging.LogChannel;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -1078,6 +1080,8 @@ public final class WorkspaceService {
                         }
                     });
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_scan_failed root={0} error={1}:{2}",
+                    normalized, e.getClass().getSimpleName(), e.getMessage());
             return new WorkspaceSnapshot(normalized, List.of(), List.of(), List.of(), status,
                     String.valueOf(e.getMessage()));
         }
@@ -1146,6 +1150,8 @@ public final class WorkspaceService {
                 }
             }
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_scan_shallow_failed root={0} error={1}:{2}",
+                    normalized, e.getClass().getSimpleName(), e.getMessage());
             return new WorkspaceSnapshot(normalized, List.of(), List.of(), List.of(), status,
                     String.valueOf(e.getMessage()));
         }
@@ -1183,6 +1189,8 @@ public final class WorkspaceService {
         try {
             mtime = Files.getLastModifiedTime(dir);
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_dir_list_failed path={0} error={1}:{2}",
+                    dir, e.getClass().getSimpleName(), e.getMessage());
             return DirectoryListing.empty();
         }
         // 目录刚变过时不信任缓存：mtime 粒度粗的文件系统会把同一时间片里的增删
@@ -1209,6 +1217,8 @@ public final class WorkspaceService {
                 }
             }
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_dir_list_failed path={0} error={1}:{2}",
+                    dir, e.getClass().getSimpleName(), e.getMessage());
             return DirectoryListing.empty();
         }
         files.sort(Comparator.comparing(WorkspaceFile::path, String.CASE_INSENSITIVE_ORDER));
@@ -1281,6 +1291,8 @@ public final class WorkspaceService {
             return Optional.of(new FileContent(relativePath.replace('\\', '/'), languageOf(file),
                     decoded.text(), modified, decoded.binary(), truncated, decoded.encoding()));
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_read_file_failed path={0} error={1}:{2}",
+                    relativePath, e.getClass().getSimpleName(), e.getMessage());
             return Optional.empty();
         }
     }
@@ -1305,6 +1317,8 @@ public final class WorkspaceService {
                     java.nio.file.StandardOpenOption.WRITE);
             return true;
         } catch (IOException | RuntimeException e) {
+            AppLog.warn(LogChannel.APP, "workspace_save_file_failed path={0} encoding={1} error={2}:{3}",
+                    relativePath, encoding, e.getClass().getSimpleName(), e.getMessage());
             return false;
         }
     }
@@ -1384,6 +1398,8 @@ public final class WorkspaceService {
             return Optional.of(new ImageSignature(
                     Files.getLastModifiedTime(file).toMillis(), Files.size(file)));
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_image_stat_failed path={0} error={1}:{2}",
+                    relativePath, e.getClass().getSimpleName(), e.getMessage());
             return Optional.empty();
         }
     }
@@ -1410,6 +1426,8 @@ public final class WorkspaceService {
             byte[] bytes = size <= 0 ? new byte[0] : Files.readAllBytes(file);
             return Optional.of(new ImageContent(path, bytes, lastModified, size));
         } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "workspace_read_image_failed path={0} error={1}:{2}",
+                    relativePath, e.getClass().getSimpleName(), e.getMessage());
             return Optional.empty();
         }
     }
@@ -1424,6 +1442,7 @@ public final class WorkspaceService {
      */
     public WorkspaceFileOps.Result copyPaths(Path root, List<String> sources, String targetDir) {
         WorkspaceFileOps.Result result = WorkspaceFileOps.copy(root, sources, targetDir);
+        logFileOperation("copy", sources, targetDir, result);
         if (!result.paths().isEmpty()) {
             directoryCache.clear();
         }
@@ -1440,6 +1459,7 @@ public final class WorkspaceService {
      */
     public WorkspaceFileOps.Result movePaths(Path root, List<String> sources, String targetDir) {
         WorkspaceFileOps.Result result = WorkspaceFileOps.move(root, sources, targetDir);
+        logFileOperation("move", sources, targetDir, result);
         if (!result.paths().isEmpty()) {
             directoryCache.clear();
         }
@@ -1456,6 +1476,7 @@ public final class WorkspaceService {
      */
     public WorkspaceFileOps.Result renamePath(Path root, String source, String newName) {
         WorkspaceFileOps.Result result = WorkspaceFileOps.rename(root, source, newName);
+        logFileOperation("rename", List.of(source == null ? "" : source), newName, result);
         if (result.ok()) {
             directoryCache.clear();
         }
@@ -1471,10 +1492,37 @@ public final class WorkspaceService {
      */
     public WorkspaceFileOps.Result deletePath(Path root, String source) {
         WorkspaceFileOps.Result result = WorkspaceFileOps.delete(root, source);
+        logFileOperation("delete", List.of(source == null ? "" : source), "", result);
         if (result.ok()) {
             directoryCache.clear();
         }
         return result;
+    }
+
+    /**
+     * 记录文件操作结果：失败固定 WARN，破坏性成功操作用 INFO 留痕，普通复制成功用 DEBUG。
+     *
+     * @param operation 操作类型
+     * @param sources   源路径列表
+     * @param target    目标路径或新名称
+     * @param result    操作结果
+     */
+    private static void logFileOperation(String operation, List<String> sources, String target,
+                                         WorkspaceFileOps.Result result) {
+        String sourceText = String.join(",", sources == null ? List.of() : sources);
+        if (!result.ok()) {
+            AppLog.warn(LogChannel.APP,
+                    "workspace_file_op_failed op={0} sources={1} target={2} error={3} completed={4}",
+                    operation, sourceText, target, result.error(), result.paths().size());
+            return;
+        }
+        String message = "workspace_file_op op={0} sources={1} target={2} completed={3}";
+        Object[] args = {operation, sourceText, target, result.paths().size()};
+        if ("delete".equals(operation) || "rename".equals(operation) || "move".equals(operation)) {
+            AppLog.info(LogChannel.APP, message, args);
+        } else {
+            AppLog.debug(LogChannel.APP, message, args);
+        }
     }
 
     /**

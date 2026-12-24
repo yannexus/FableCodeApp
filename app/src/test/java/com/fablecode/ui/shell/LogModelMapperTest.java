@@ -59,6 +59,18 @@ class LogModelMapperTest {
     }
 
     /**
+     * 有结构化上下文时，抽屉正文带上下文前缀。
+     */
+    @Test
+    void rowsPrefixStructuredContext() {
+        LogEvent event = new LogEvent(Instant.parse("2026-11-10T09:30:00Z"), LogLevel.INFO,
+                LogChannel.ACP, "worker", "test", "prompt_started", null,
+                "s1", "a1", "r2");
+        List<WorkbenchModel.LogEntry> rows = LogModelMapper.rows(List.of(event), 1);
+        assertEquals("[session=s1 agent=a1 request=r2] prompt_started", rows.get(0).message());
+    }
+
+    /**
      * 空输入返回空列表，抽屉显示既有空态。
      */
     @Test
