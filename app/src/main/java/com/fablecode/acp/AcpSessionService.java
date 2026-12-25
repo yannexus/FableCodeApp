@@ -863,18 +863,25 @@ public final class AcpSessionService implements AutoCloseable {
         long version = preparationVersion.get();
         worker.execute(() -> {
             if (version != preparationVersion.get() || !modelOptions.models().contains(model)) return;
-            AcpModeState before;
+            AcpClient current;
             String targetSession;
+            long epoch;
+            AcpModeState before;
             synchronized (lock) {
-                before = modeState;
+                current = client;
                 targetSession = sessionId;
+                epoch = clientEpoch;
+                before = modeState;
             }
+            // 取消 / 重连窗口里 forceCancel 会把 client 置空，直接读字段会 NPE。
+            if (current == null || targetSession == null) return;
             try {
-                JsonNode options = client.setConfigOption(targetSession, modelConfigId, model);
+                JsonNode options = current.setConfigOption(targetSession, modelConfigId, model);
                 // 模型切换会重建思考强度选项；用上次记忆补写，Agent 未声明的模型保持不变。
-                options = applyRememberedEffort(client, targetSession, options);
+                options = applyRememberedEffort(current, targetSession, options);
                 synchronized (lock) {
-                    if (version != preparationVersion.get()) return;
+                    if (version != preparationVersion.get() || current != client
+                            || epoch != clientEpoch) return;
                     // 旧响应不能覆盖已经通过通知落地的更新；但即使通知先到，下面仍要
                     // 按「当前实际状态」记一次会话选择，否则用户这次切换不会持久化。
                     if (modeState == before) {
@@ -896,8 +903,16 @@ public final class AcpSessionService implements AutoCloseable {
     /** 切换 Agent 实际声明的模式；确认前不修改当前值，RPC 不占 UI 线程。 */
     public void selectMode(String modeId) {
         long version = preparationVersion.get();
+        boolean busy;
         synchronized (lock) {
-            if (closed.get() || activeRound != null) return;
+            if (closed.get()) return;
+            busy = activeRound != null;
+        }
+        if (busy) {
+            // 取消 / 重连窗口里 UI 可能已置 modeChangePending 并禁用芯片；
+            // 必须回填当前值解除 pending，否则权限芯片永久点不动。
+            emit(optionsEvent());
+            return;
         }
         worker.execute(() -> {
             AcpClient current;
@@ -919,6 +934,7 @@ public final class AcpSessionService implements AutoCloseable {
             }
             boolean failed = false;
             boolean remember = false;
+            boolean stale = false;
             try {
                 JsonNode options = null;
                 if (before.configId().isEmpty()) {
@@ -930,27 +946,32 @@ public final class AcpSessionService implements AutoCloseable {
                     }
                 }
                 synchronized (lock) {
-                    if (version != preparationVersion.get() || current != client || epoch != clientEpoch) return;
-                    if (modeState == before) {
-                        if (options != null) {
-                            applyConfigOptions(options, null, true);
-                        } else {
-                            modeState = before.withCurrent(modeId);
+                    if (version != preparationVersion.get() || current != client || epoch != clientEpoch) {
+                        stale = true;
+                    } else {
+                        if (modeState == before) {
+                            if (options != null) {
+                                applyConfigOptions(options, null, true);
+                            } else {
+                                modeState = before.withCurrent(modeId);
+                            }
                         }
+                        // 部分 Agent 先发 config_option_update 通知、后回响应，此时 modeState 已不是
+                        // before；仍要以「最终当前值就是请求值」判定成功，否则这次切换不会被记住。
+                        remember = modeId.equals(modeState.current());
                     }
-                    // 部分 Agent 先发 config_option_update 通知、后回响应，此时 modeState 已不是
-                    // before；仍要以「最终当前值就是请求值」判定成功，否则这次切换不会被记住。
-                    remember = modeId.equals(modeState.current());
                 }
             } catch (RuntimeException e) {
                 failed = true;
                 AppLog.warn(LogChannel.ACP, "session_mode_change_failed type={0}", e.getClass().getSimpleName());
             }
             // 记住用户成功切换的权限模式：部分 Agent 恢复会话时会把模式重置为默认值。
-            if (!failed && remember) {
+            if (!failed && !stale && remember) {
                 modeMemory.remember(agentId, modeId);
                 rememberSelection(id);
             }
+            // 任何退出路径都要回填一次当前值，解除 UI 的 modeChangePending；
+            // 否则取消 / 重连窗口里静默丢弃切换会让权限芯片与发送按钮永久禁用。
             if (!closed.get() && version == preparationVersion.get()) {
                 emit(optionsEvent());
                 if (failed) emit(new Event.ModeChangeFailed());

@@ -1283,6 +1283,63 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * 回合在途（取消 / 重连窗口）时切换权限芯片不能静默丢弃：
+     * 必须回填一次当前模式，让 UI 解除 modeChangePending，否则权限芯片与发送按钮永久禁用。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void selectModeDuringRoundEmitsOptionsToClearPending() throws Exception {
+        startConnection();
+        newService();
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + modeConfig("review") + "}");
+        JsonNode prompt = request("session/prompt");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals("review", ((AcpSessionService.Event.Models) take()).currentMode());
+
+        service.selectMode("implement");
+        AcpSessionService.Event.Models backfill = (AcpSessionService.Event.Models) take();
+        assertEquals("review", backfill.currentMode(), "在途回合不得切换模式，只回填当前确认值");
+
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+        assertEquals(new AcpSessionService.Event.Completed("end_turn"), take());
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS));
+    }
+
+    /**
+     * 取消后旧连接被隔离：此时切换权限芯片不得向旧 client 发 RPC 或静默吞掉，
+     * 必须回填当前值解除 UI pending。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void selectModeAfterCancelStillBackfillsOptions() throws Exception {
+        startConnection();
+        newService();
+        service.send("first");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":" + modeConfig("review") + "}");
+        JsonNode firstPrompt = request("session/prompt");
+        take(); // Started
+        take(); // Models
+
+        service.cancel();
+        assertEquals(new AcpSessionService.Event.Cancelled(), take());
+        request("session/cancel");
+
+        service.selectMode("implement");
+        AcpSessionService.Event.Models backfill = (AcpSessionService.Event.Models) take();
+        assertEquals("review", backfill.currentMode(), "取消窗口回填当前模式以解除 pending");
+
+        respond(firstPrompt, "{\"stopReason\":\"cancelled\"}");
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS));
+    }
+
+    /**
      * configOptions 数组形状：取 model 项的 option.value 与 currentValue，
      * 缺 value 时回退 name。
      */
