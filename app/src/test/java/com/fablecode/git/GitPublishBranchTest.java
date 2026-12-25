@@ -185,6 +185,26 @@ class GitPublishBranchTest {
         assertTrue(service.listRemoteBranches(root).contains("upstream/main"));
     }
 
+    /** 已有 origin 的新分支：直接同名 push -u 即可绑定 upstream（界面直推走的路径）。 */
+    @Test
+    void pushWithUpstreamBindsNewBranchToExistingOrigin() throws Exception {
+        initBare();
+        git(root, "remote", "add", "origin", bare.toUri().toString());
+        git(root, "switch", "-c", "feature", "--no-track");
+        Files.writeString(root.resolve("feature.txt"), "feature\n");
+        git(root, "add", "feature.txt");
+        git(root, "commit", "-m", "feature");
+        assertFalse(service.hasUpstream(root), "前置条件：新分支没有 upstream");
+
+        GitService.SyncResult result = service.pushWithUpstream(root, "origin", "feature");
+
+        assertTrue(result.ok(), result.message());
+        assertTrue(service.hasUpstream(root), "直推后应绑定 origin/feature");
+        assertEquals("origin", git(root, "config", "--get", "branch.feature.remote"));
+        assertEquals("refs/heads/feature", git(root, "config", "--get", "branch.feature.merge"));
+        assertTrue(service.listRemoteBranches(root).contains("origin/feature"));
+    }
+
     /** 新分支没有 upstream：默认远端沿用 master / main 配置的 remote，只绑当前分支。 */
     @Test
     void defaultPublishRemoteFollowsMasterRemoteForNewBranch() throws Exception {
