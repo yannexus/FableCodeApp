@@ -1311,15 +1311,44 @@ public final class WorkspaceService {
         if (file == null || content == null) {
             return false;
         }
+        byte[] bytes;
         try {
-            Files.write(file, encodeForSave(content, encoding),
-                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
-                    java.nio.file.StandardOpenOption.WRITE);
+            bytes = encodeForSave(content, encoding);
+        } catch (RuntimeException e) {
+            AppLog.warn(LogChannel.APP, "workspace_save_file_failed path={0} encoding={1} error={2}:{3}",
+                    relativePath, encoding, e.getClass().getSimpleName(), e.getMessage());
+            return false;
+        }
+        // 先写同目录临时文件再原子替换：写盘中途失败时原文件保持完整，不会被截断成半截内容。
+        Path temp = null;
+        try {
+            temp = Files.createTempFile(file.getParent(), ".fablecode-save-", ".tmp");
+            Files.write(temp, bytes);
+            try {
+                Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(file));
+            } catch (UnsupportedOperationException | IOException ignored) {
+                // Windows 无 POSIX 权限；原文件权限读不到时也不阻断保存。
+            }
+            try {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            temp = null;
             return true;
         } catch (IOException | RuntimeException e) {
             AppLog.warn(LogChannel.APP, "workspace_save_file_failed path={0} encoding={1} error={2}:{3}",
                     relativePath, encoding, e.getClass().getSimpleName(), e.getMessage());
             return false;
+        } finally {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    // 清理失败不影响主结果，临时文件留待系统回收。
+                }
+            }
         }
     }
 

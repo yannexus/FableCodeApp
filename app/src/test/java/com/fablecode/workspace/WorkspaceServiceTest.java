@@ -351,4 +351,40 @@ class WorkspaceServiceTest {
         assertTrue(new WorkspaceService().listDirectory(tempDir, "missing").files().isEmpty());
         assertTrue(new WorkspaceService().listDirectory(tempDir, "src/.hidden").files().isEmpty());
     }
+
+    /** 保存按原编码写回并保留 BOM，且不留临时文件。 */
+    @Test
+    void saveTextFilePreservesEncodingAndLeavesNoTempFiles() throws IOException {
+        WorkspaceService service = new WorkspaceService();
+        Files.writeString(tempDir.resolve("plain.txt"), "old");
+        Files.writeString(tempDir.resolve("bom.txt"), "old");
+        Files.writeString(tempDir.resolve("gbk.txt"), "old");
+
+        assertTrue(service.saveTextFile(tempDir, "plain.txt", "new 中文", "UTF-8"));
+        assertTrue(service.saveTextFile(tempDir, "bom.txt", "new 中文", "UTF-8 BOM"));
+        assertTrue(service.saveTextFile(tempDir, "gbk.txt", "中文", "GBK"));
+
+        assertEquals("new 中文", Files.readString(tempDir.resolve("plain.txt"), StandardCharsets.UTF_8));
+        byte[] bom = Files.readAllBytes(tempDir.resolve("bom.txt"));
+        assertArrayEquals(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF},
+                java.util.Arrays.copyOf(bom, 3));
+        assertEquals("new 中文", new String(bom, 3, bom.length - 3, StandardCharsets.UTF_8));
+        assertArrayEquals("中文".getBytes(Charset.forName("GB18030")),
+                Files.readAllBytes(tempDir.resolve("gbk.txt")));
+        assertEquals(List.of("bom.txt", "gbk.txt", "plain.txt"),
+                Files.list(tempDir).map(p -> p.getFileName().toString()).sorted().toList(),
+                "原子替换不应在目录里留下 .tmp 临时文件");
+    }
+
+    /** 保存失败（越界路径 / 未知编码）不得破坏原文件。 */
+    @Test
+    void saveTextFileRejectsInvalidTargetsWithoutTouchingOriginal() throws IOException {
+        WorkspaceService service = new WorkspaceService();
+        Path file = tempDir.resolve("keep.txt");
+        Files.writeString(file, "original");
+
+        assertFalse(service.saveTextFile(tempDir, "../outside.txt", "bad", "UTF-8"));
+        assertFalse(service.saveTextFile(tempDir, "missing.txt", "bad", "UTF-8"));
+        assertEquals("original", Files.readString(file), "失败保存不得影响其他文件");
+    }
 }

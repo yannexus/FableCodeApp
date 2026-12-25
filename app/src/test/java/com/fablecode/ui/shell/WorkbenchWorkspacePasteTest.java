@@ -130,7 +130,9 @@ class WorkbenchWorkspacePasteTest {
         fireMenu(tree, workbench, "dst", "Paste");
         waitFor("paste should write the copy", () ->
             Files.exists(workspace.resolve("dst/notes.txt")));
-        assertEquals("hello", Files.readString(workspace.resolve("dst/notes.txt")));
+        // 粘贴在后台线程执行：Windows 上文件刚出现时 Files.copy 可能仍持有写句柄，
+        // 等句柄释放、内容可读后再断言，避免 "另一个程序正在使用此文件" 偶发红。
+        assertEquals("hello", waitUntilReadable(workspace.resolve("dst/notes.txt")));
         assertEquals("hello", Files.readString(workspace.resolve("notes.txt")),
             "复制后源文件应保留");
         waitFor("target folder should expand and show the pasted copy", () ->
@@ -165,7 +167,7 @@ class WorkbenchWorkspacePasteTest {
         waitFor("cut folder should be moved into dst", () ->
             !Files.exists(workspace.resolve("src"))
                 && Files.exists(workspace.resolve("dst/src/A.java")));
-        assertEquals("class A {}", Files.readString(workspace.resolve("dst/src/A.java")));
+        assertEquals("class A {}", waitUntilReadable(workspace.resolve("dst/src/A.java")));
         waitFor("clipboard should clear after cut paste", () ->
             tree.clipboardPaths().isEmpty());
         waitFor("moved folder should no longer be marked as cut", () -> {
@@ -218,14 +220,14 @@ class WorkbenchWorkspacePasteTest {
         waitFor("renamed file should exist", () ->
             Files.exists(workspace.resolve("readme.md"))
                 && !Files.exists(workspace.resolve("notes.txt")));
-        assertEquals("hello", Files.readString(workspace.resolve("readme.md")));
+        assertEquals("hello", waitUntilReadable(workspace.resolve("readme.md")));
         waitFor("tree should show the renamed file", () -> row(tree, "readme.md") != null);
 
         fireMenu(tree, workbench, "src", "Rename…");
         submitRename("lib", true);
         waitFor("renamed folder should exist", () ->
             Files.exists(workspace.resolve("lib/A.java")) && !Files.exists(workspace.resolve("src")));
-        assertEquals("class A {}", Files.readString(workspace.resolve("lib/A.java")));
+        assertEquals("class A {}", waitUntilReadable(workspace.resolve("lib/A.java")));
         waitFor("tree should show the renamed folder", () -> row(tree, "lib") != null);
         assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
             "重命名成功不应弹通知");
@@ -276,7 +278,7 @@ class WorkbenchWorkspacePasteTest {
         waitFor("external file should be copied into dst", () -> {
             return Files.exists(workspace.resolve("dst/ext.txt"));
         });
-        assertEquals("from explorer", Files.readString(workspace.resolve("dst/ext.txt")));
+        assertEquals("from explorer", waitUntilReadable(workspace.resolve("dst/ext.txt")));
         assertTrue(Files.exists(external), "外部源文件应保留");
         waitFor("tree should expand dst and show pasted file", () -> row(tree, "ext.txt") != null);
         assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
@@ -305,7 +307,7 @@ class WorkbenchWorkspacePasteTest {
 
         waitFor("desktop file should be pasted into workspace root", () ->
             Files.exists(workspace.resolve("desktop-copy.txt")));
-        assertEquals("from desktop", Files.readString(workspace.resolve("desktop-copy.txt")));
+        assertEquals("from desktop", waitUntilReadable(workspace.resolve("desktop-copy.txt")));
         assertTrue(Files.exists(external), "外部源文件应保留");
         waitFor("tree should list pasted file", () -> row(tree, "desktop-copy.txt") != null);
         assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
@@ -501,6 +503,21 @@ class WorkbenchWorkspacePasteTest {
             Thread.sleep(100);
         }
         fail("timed out: " + message);
+    }
+
+    /** 等待后台写盘句柄释放并读出完整内容，规避 Windows 上文件被占用导致的偶发 IOException。 */
+    private static String waitUntilReadable(Path file) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        IOException last = null;
+        while (System.nanoTime() < deadline) {
+            try {
+                return Files.readString(file);
+            } catch (IOException e) {
+                last = e;
+                Thread.sleep(100);
+            }
+        }
+        throw last;
     }
 
     /** 在 FX 线程求值并等待结果。 */
