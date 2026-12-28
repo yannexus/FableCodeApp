@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -87,6 +88,9 @@ final class SessionController {
 
     /** 流式期间快照节流间隔：约 1 秒写一次，崩溃时最多丢最后一段增量。 */
     private static final long TRANSCRIPT_SAVE_INTERVAL_NANOS = 1_000_000_000L;
+
+    /** 本轮提示词开始时的单调时钟读数；小于 0 表示当前没有进行中的实时回合。 */
+    private long turnStartedNanos = -1;
 
     /** 关闭时等待快照落盘的上限；超时只记日志，不能阻塞退出。 */
     private static final long TRANSCRIPT_FLUSH_TIMEOUT_MS = 2_000;
@@ -687,6 +691,7 @@ final class SessionController {
         restoring = true;
         stoppedAfterTerminal = false;
         pendingTerminal = false;
+        turnStartedNanos = -1;
         // 恢复历史 = 新的会话上下文：旧队列不再适用。
         clearQueue();
         restoredAgentName = agentName == null ? "" : agentName.trim();
@@ -1007,6 +1012,7 @@ final class SessionController {
         }
         String text = payload.text();
         sending = true;
+        turnStartedNanos = System.nanoTime();
         stoppedAfterTerminal = false;
         pendingTerminal = false;
         // 新一轮提示词开始：会话 Agent 可以在这一轮被用户改掉，恢复记录不再锁定芯片。
@@ -1255,8 +1261,15 @@ final class SessionController {
                 // 协议已经结束，不会再有工具终态补发：在途子代理必须在这里收口，
                 // 否则行内扫光会一直转。
                 cancelActiveTools();
+                String elapsed = consumeTurnElapsed();
                 pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
                 pane.setState(WorkbenchModel.SessionState.IDLE);
+                if (elapsed != null) {
+                    SystemNote note = SystemNote.info(I18nKeys.UI_CHAT_NOTE_ELAPSED_CANCELLED,
+                            elapsed);
+                    items.add(note);
+                    pane.addItem(note);
+                }
                 saveTranscript();
             }
             return;
@@ -1954,9 +1967,15 @@ final class SessionController {
             return;
         }
         pendingTerminal = false;
+        String elapsed = consumeTurnElapsed();
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
+        if (elapsed != null) {
+            SystemNote note = SystemNote.info(I18nKeys.UI_CHAT_NOTE_ELAPSED_COMPLETED, elapsed);
+            items.add(note);
+            pane.addItem(note);
+        }
         saveTranscript();
         emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
         continueQueueAfterTerminal();
@@ -2308,9 +2327,17 @@ final class SessionController {
             return;
         }
         pendingTerminal = false;
+        String elapsed = consumeTurnElapsed();
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
+        if (elapsed != null) {
+            SystemNote note = SystemNote.info(wasCancelling
+                    ? I18nKeys.UI_CHAT_NOTE_ELAPSED_CANCELLED
+                    : I18nKeys.UI_CHAT_NOTE_ELAPSED_COMPLETED, elapsed);
+            items.add(note);
+            pane.addItem(note);
+        }
         saveTranscript();
         if (!wasCancelling && !stoppedAfterTerminal) {
             emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
@@ -2431,12 +2458,24 @@ final class SessionController {
             .withImpactArgs(safeDetail)
             .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS));
         items.add(notice);
+        String elapsed = consumeTurnElapsed();
+        SystemNote elapsedNote = elapsed == null ? null
+                : SystemNote.info(I18nKeys.UI_CHAT_NOTE_ELAPSED_FAILED, elapsed);
+        if (elapsedNote != null) {
+            items.add(elapsedNote);
+        }
         if (hadLocalHistory) {
             // 本地历史已经占住消息列：只追加失败块，不能整表重建把用户正在看的内容再渲染一遍。
             if (localHistoryRendered) {
                 pane.addItem(notice);
+                if (elapsedNote != null) {
+                    pane.addItem(elapsedNote);
+                }
             } else {
                 deferredRestoreItems.add(notice);
+                if (elapsedNote != null) {
+                    deferredRestoreItems.add(elapsedNote);
+                }
             }
         } else {
             pane.setItems(items);
@@ -2453,6 +2492,40 @@ final class SessionController {
         } else {
             pauseQueue();
         }
+    }
+
+    /**
+     * 结束本轮计时并返回耗时展示文本；没有在途实时回合时返回 {@code null}。
+     *
+     * @return 形如 {@code 12.3s} / {@code 1m 05s} 的文本
+     */
+    private String consumeTurnElapsed() {
+        if (turnStartedNanos < 0) {
+            return null;
+        }
+        long millis = (System.nanoTime() - turnStartedNanos) / 1_000_000L;
+        turnStartedNanos = -1;
+        return formatTurnElapsed(millis);
+    }
+
+    /**
+     * 格式化一轮耗时：不足 1 分钟显示 {@code 12.3s}，不足 1 小时显示 {@code 1m 05s}，
+     * 更长显示 {@code 1h 02m}。
+     *
+     * @param millis 毫秒耗时
+     * @return 展示文本
+     */
+    static String formatTurnElapsed(long millis) {
+        long clamped = Math.max(millis, 100L);
+        if (clamped < 60_000L) {
+            return String.format(Locale.ROOT, "%.1fs", clamped / 1_000.0);
+        }
+        long totalSeconds = clamped / 1_000L;
+        if (totalSeconds < 3_600L) {
+            return String.format(Locale.ROOT, "%dm %02ds", totalSeconds / 60, totalSeconds % 60);
+        }
+        long totalMinutes = totalSeconds / 60;
+        return String.format(Locale.ROOT, "%dh %02dm", totalMinutes / 60, totalMinutes % 60);
     }
 
     /**

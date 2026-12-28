@@ -5,6 +5,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.session.SessionMode;
 import com.fablecode.session.SessionThoughtLevel;
 import com.fablecode.session.SessionTranscriptStore;
+import com.fablecode.ui.conversation.ChatMessage;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPopover;
@@ -12,6 +13,7 @@ import com.fableui.ui.components.PopoverItem;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -164,6 +166,42 @@ class SessionPaneAgentTest {
             assertEquals("", pane.agentName());
             assertEquals(I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE),
                 pane.lookup(".fx-agent-chip").getAccessibleText());
+        });
+    }
+
+    /** Agent 消息身份行使用配置里的 Agent 名称；未设置时退回默认标签。 */
+    @Test
+    void messageHeaderUsesConfiguredAgentName() throws Exception {
+        fx(() -> {
+            SessionPane pane = pane();
+            pane.setAgentName("CodeBuddy");
+            pane.setItems(List.of(ChatMessage.agent("hello", "12:00")));
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
+            List<String> authors = new ArrayList<>();
+            for (Node node : pane.lookupAll(".f-message-who")) {
+                if (node instanceof javafx.scene.control.Label label) {
+                    authors.add(label.getText());
+                }
+            }
+            assertTrue(authors.contains("CodeBuddy"), "Agent 消息身份行应显示配置名称");
+            assertFalse(authors.contains(I18n.get(I18nKeys.CONVERSATION_AGENT)),
+                "不应再固定显示默认 Agent 标签");
+
+            pane.setAgentName("");
+            pane.setItems(List.of(ChatMessage.agent("hello", "12:00")));
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+            authors.clear();
+            for (Node node : pane.lookupAll(".f-message-who")) {
+                if (node instanceof javafx.scene.control.Label label) {
+                    authors.add(label.getText());
+                }
+            }
+            assertTrue(authors.contains(I18n.get(I18nKeys.CONVERSATION_AGENT)),
+                "未配置名称时应退回默认角色标签");
+            pane.dispose();
         });
     }
 

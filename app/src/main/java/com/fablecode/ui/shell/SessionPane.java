@@ -2197,6 +2197,7 @@ public final class SessionPane extends VBox {
     String next = name == null ? "" : name;
     boolean changed = !next.equals(agentName);
     agentName = next;
+    conversation.setAgentName(next);
     if (!next.isBlank()) {
       // 程序化写入真实 Agent（恢复、删除后回落、预加载）即视为可继续使用。
       agentUnavailable = false;
@@ -2219,6 +2220,7 @@ public final class SessionPane extends VBox {
   public void markAgentUnavailable() {
     agentUnavailable = true;
     agentName = "";
+    conversation.setAgentName("");
     rebuildDetails();
     rebuildPickers();
     setAvailableCommands(List.of());
@@ -2258,7 +2260,10 @@ public final class SessionPane extends VBox {
       agents.stream()
           .filter(WorkbenchModel.Agent::enabled)
           .findFirst()
-          .ifPresent(agent -> agentName = agent.name());
+          .ifPresent(agent -> {
+            agentName = agent.name();
+            conversation.setAgentName(agentName);
+          });
     }
     rebuildPickers();
     updateComposer();
@@ -2286,6 +2291,7 @@ public final class SessionPane extends VBox {
   private void selectAgent(WorkbenchModel.Agent agent) {
     agentUnavailable = false;
     agentName = agent.name();
+    conversation.setAgentName(agentName);
     agentPopover.hide();
     rebuildDetails();
     rebuildPickers();

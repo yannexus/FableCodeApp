@@ -530,6 +530,15 @@ public final class I18nKeys {
     /** 系统提示：分支切换失败（参数是分支名与原因）。 */
     public static final String UI_CHAT_NOTE_BRANCH_SWITCH_FAILED = "ui.chat.note.branch_switch_failed";
 
+    /** 回合结束耗时提示：正常完成。 */
+    public static final String UI_CHAT_NOTE_ELAPSED_COMPLETED = "ui.chat.note.elapsed_completed";
+
+    /** 回合结束耗时提示：用户取消。 */
+    public static final String UI_CHAT_NOTE_ELAPSED_CANCELLED = "ui.chat.note.elapsed_cancelled";
+
+    /** 回合结束耗时提示：失败。 */
+    public static final String UI_CHAT_NOTE_ELAPSED_FAILED = "ui.chat.note.elapsed_failed";
+
 
     /** 抽屉：收起按钮（tooltip / 可访问名称）。 */
     public static final String UI_DRAWER_COLLAPSE = "ui.drawer.collapse";

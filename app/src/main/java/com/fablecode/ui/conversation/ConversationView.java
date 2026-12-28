@@ -86,6 +86,9 @@ public final class ConversationView extends StackPane {
   /** Jump to latest 箭头边长。 */
   static final double JUMP_ICON_SIZE = 16;
 
+  /** 当前 Agent 显示名（来自配置）；空白时消息身份行回退到角色标签。 */
+  private String agentName = "";
+
   /** 消息列，保留 VBox 的 CSS、选区宿主与短会话布局。 */
   private final VBox thread = new VBox() {
     @Override
@@ -2194,8 +2197,7 @@ public final class ConversationView extends StackPane {
     boolean created = streamingView == null;
     if (created) {
       leaveEmptyState();
-      streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT),
-          displayMessageTime(time));
+      streamingView = FMessage.assistant(agentDisplayName(), displayMessageTime(time));
       attachMessageActions(streamingView, null, true, () -> streamingText.toString());
       streamingTime = time == null ? "" : time;
       rows.add(new Row(streamingView, false));
@@ -2788,6 +2790,24 @@ public final class ConversationView extends StackPane {
   private String defaultAuthor(ChatMessage message) {
     return message.role() == MessageRole.USER
         ? I18n.get(I18nKeys.CONVERSATION_YOU)
-        : I18n.get(I18nKeys.CONVERSATION_AGENT);
+        : agentDisplayName();
+  }
+
+  /**
+   * 消息身份行使用的 Agent 名：优先配置里的 Agent 名称，未设置时退回角色标签。
+   *
+   * @return 显示名
+   */
+  private String agentDisplayName() {
+    return agentName.isBlank() ? I18n.get(I18nKeys.CONVERSATION_AGENT) : agentName;
+  }
+
+  /**
+   * 设置当前 Agent 显示名；用于 Agent 消息身份行，用户切换 Agent 后同步更新。
+   *
+   * @param name 配置中的 Agent 名称；空白表示回退默认角色标签
+   */
+  public void setAgentName(String name) {
+    agentName = name == null ? "" : name;
   }
 }
