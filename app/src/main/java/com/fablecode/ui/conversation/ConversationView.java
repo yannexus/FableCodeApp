@@ -89,6 +89,9 @@ public final class ConversationView extends StackPane {
   /** 当前 Agent 显示名（来自配置）；空白时消息身份行回退到角色标签。 */
   private String agentName = "";
 
+  /** 用户消息身份行显示名（昵称 / 别名）；空白时回退到 You。 */
+  private String userAlias = "";
+
   /** 消息列，保留 VBox 的 CSS、选区宿主与短会话布局。 */
   private final VBox thread = new VBox() {
     @Override
@@ -2788,9 +2791,16 @@ public final class ConversationView extends StackPane {
    * @return 名称
    */
   private String defaultAuthor(ChatMessage message) {
-    return message.role() == MessageRole.USER
-        ? I18n.get(I18nKeys.CONVERSATION_YOU)
-        : agentDisplayName();
+    return message.role() == MessageRole.USER ? userDisplayName() : agentDisplayName();
+  }
+
+  /**
+   * 用户消息身份行使用的显示名：优先设置的别名 / 昵称，未设置时退回 You。
+   *
+   * @return 显示名
+   */
+  private String userDisplayName() {
+    return userAlias.isBlank() ? I18n.get(I18nKeys.CONVERSATION_YOU) : userAlias;
   }
 
   /**
@@ -2813,16 +2823,42 @@ public final class ConversationView extends StackPane {
       return;
     }
     agentName = next;
-    String shown = agentDisplayName();
-    // 已挂出的消息身份行同步改名；未挂出的行重新物化时自然读取新名称。
+    refreshIdentityLabels();
+  }
+
+  /**
+   * 设置用户消息身份行显示名（别名 / 昵称）；空串恢复默认 {@code You}。
+   *
+   * @param alias 显示名；null 或空白表示默认
+   */
+  public void setUserAlias(String alias) {
+    String next = alias == null ? "" : alias.strip();
+    if (next.equals(userAlias)) {
+      return;
+    }
+    userAlias = next;
+    refreshIdentityLabels();
+  }
+
+  /** 已挂出的消息身份行同步改名；未挂出的行重新物化时自然读取新名称。 */
+  private void refreshIdentityLabels() {
+    String agentShown = agentDisplayName();
+    String userShown = userDisplayName();
     for (Row row : rows) {
-      if (row.node instanceof FMessage view && view.role() == FMessage.Role.ASSISTANT
-          && (!(row.item instanceof ChatMessage message) || message.author().isBlank())) {
-        view.name(shown);
+      if (!(row.node instanceof FMessage view)) {
+        continue;
+      }
+      if (row.item instanceof ChatMessage message && !message.author().isBlank()) {
+        continue;
+      }
+      if (view.role() == FMessage.Role.ASSISTANT) {
+        view.name(agentShown);
+      } else if (view.role() == FMessage.Role.USER) {
+        view.name(userShown);
       }
     }
     if (streamingView != null) {
-      streamingView.name(shown);
+      streamingView.name(agentShown);
     }
   }
 }

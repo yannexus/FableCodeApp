@@ -1516,6 +1516,7 @@ public final class Workbench extends StackPane {
    * @return 页签登记信息
    */
   private SessionTab wireSessionPane(String tabId, SessionPane pane, boolean preloadAgent) {
+    pane.setUserAlias(SettingsRuntime.current().ui().userAlias());
     pane.setOnErrorAction(kind -> {
       if (kind == com.fablecode.ui.conversation.ErrorActionKind.OPEN_LOGS) {
         openDrawer(DRAWER_LOGS);
@@ -3051,6 +3052,7 @@ public final class Workbench extends StackPane {
         pane.setCommandRunnerSaver(this::saveCommandRunner);
         pane.setFontSaver(this::saveFontSettings);
         pane.setEditorFontSaver(this::saveEditorFontSettings);
+        pane.setUserAliasSaver(this::saveUserAliasSettings);
         pane.setConsoleSaver(this::saveConsoleSettings);
       }
       // 预览也要显示当前 Git 偏好（默认值），只是不写盘；只在新建时回填，
@@ -3059,6 +3061,7 @@ public final class Workbench extends StackPane {
       pane.setCommandRunner(SettingsRuntime.current().commandRunner());
       pane.setFonts(SettingsRuntime.current().ui().fonts());
       pane.setEditorFont(SettingsRuntime.current().ui().editorFont());
+      pane.setUserAlias(SettingsRuntime.current().ui().userAlias());
       pane.setConsole(SettingsRuntime.current().console());
       settingsPane = pane;
       panes.put(id, pane);
@@ -5718,6 +5721,26 @@ public final class Workbench extends StackPane {
     for (String id : panes.keySet()) {
       if (id.startsWith("file:") && panes.get(id) instanceof FilePane filePane) {
         filePane.setEditorLineHeight(editor.lineHeight());
+      }
+    }
+    return true;
+  }
+
+  /**
+   * 保存用户消息显示名：落盘后立即刷新所有已打开会话的消息身份行。
+   *
+   * @param alias 显示名；空串表示默认 You
+   * @return {@code false} 表示写盘失败
+   */
+  private boolean saveUserAliasSettings(String alias) {
+    AppSettings current = SettingsRuntime.current();
+    AppSettings next = current.withUi(current.ui().withUserAlias(alias));
+    if (!SettingsRuntime.remember(next)) {
+      return false;
+    }
+    for (Node node : panes.values()) {
+      if (node instanceof SessionPane sessionPane) {
+        sessionPane.setUserAlias(next.ui().userAlias());
       }
     }
     return true;

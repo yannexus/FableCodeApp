@@ -2212,6 +2212,15 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 设置用户消息身份行显示名（别名 / 昵称）；空串恢复默认 You。
+   *
+   * @param alias 显示名
+   */
+  public void setUserAlias(String alias) {
+    conversation.setUserAlias(alias);
+  }
+
+  /**
    * 标记当前会话记录的 Agent 已被删除 / 禁用。
    *
    * <p>清空旧 Agent 名与配置芯片，芯片显示 {@code Agent unavailable}；发送保持禁用，

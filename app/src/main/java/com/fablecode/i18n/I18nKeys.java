@@ -1133,6 +1133,22 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_SEARCH_DESC =
         "ui.settings.appearance.search_desc";
 
+    /** Appearance 页：会话身份分组标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_SECTION_IDENTITY =
+        "ui.settings.appearance.section_identity";
+
+    /** Appearance 页：用户消息显示名。 */
+    public static final String UI_SETTINGS_APPEARANCE_USER_ALIAS =
+        "ui.settings.appearance.user_alias";
+
+    /** Appearance 页：用户消息显示名说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_USER_ALIAS_DESC =
+        "ui.settings.appearance.user_alias_desc";
+
+    /** Appearance 页：用户消息显示名占位。 */
+    public static final String UI_SETTINGS_APPEARANCE_USER_ALIAS_PLACEHOLDER =
+        "ui.settings.appearance.user_alias_placeholder";
+
     /** Appearance 页：字体分组标题。 */
     public static final String UI_SETTINGS_APPEARANCE_SECTION_FONTS =
         "ui.settings.appearance.section_fonts";

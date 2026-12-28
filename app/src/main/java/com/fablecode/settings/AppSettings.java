@@ -417,16 +417,28 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param layout    面板 / 抽屉布局
      * @param recentWorkspaces 最近工作区（最新在前，最多 5 个）
      * @param editorFont 文件编辑器字体（独立于会话字体）
+     * @param userAlias 用户消息身份行显示名；空串表示使用默认 You
      */
     public record Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
-                     List<String> recentWorkspaces, EditorFont editorFont) {
+                     List<String> recentWorkspaces, EditorFont editorFont, String userAlias) {
+
+        /** 用户显示名最大长度。 */
+        public static final int MAX_USER_ALIAS_LENGTH = 80;
 
         /**
          * 兼容旧调用：未提供文件编辑器字体时使用默认值（继承等宽字体族）。
          */
         public Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
                   List<String> recentWorkspaces) {
-            this(theme, locale, window, fonts, layout, recentWorkspaces, EditorFont.defaults());
+            this(theme, locale, window, fonts, layout, recentWorkspaces, EditorFont.defaults(), "");
+        }
+
+        /**
+         * 兼容旧调用：未提供用户显示名时默认为空（消息身份行显示 You）。
+         */
+        public Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
+                  List<String> recentWorkspaces, EditorFont editorFont) {
+            this(theme, locale, window, fonts, layout, recentWorkspaces, editorFont, "");
         }
 
         /**
@@ -440,6 +452,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             layout = layout == null ? Layout.defaults() : layout;
             recentWorkspaces = normalizeRecent(recentWorkspaces);
             editorFont = editorFont == null ? EditorFont.defaults() : editorFont;
+            userAlias = normalizeUserAlias(userAlias);
         }
 
         /**
@@ -449,7 +462,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          */
         public static Ui defaults() {
             return new Ui("dark", "en-US", Window.defaults(), Fonts.defaults(), Layout.defaults(),
-                    List.of(), EditorFont.defaults());
+                    List.of(), EditorFont.defaults(), "");
         }
 
         /**
@@ -459,7 +472,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWindow(Window value) {
-            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces, editorFont);
+            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces, editorFont, userAlias);
         }
 
         /**
@@ -469,7 +482,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withFonts(Fonts value) {
-            return new Ui(theme, locale, window, value, layout, recentWorkspaces, editorFont);
+            return new Ui(theme, locale, window, value, layout, recentWorkspaces, editorFont, userAlias);
         }
 
         /**
@@ -479,7 +492,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withEditorFont(EditorFont value) {
-            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, value);
+            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, value, userAlias);
         }
 
         /**
@@ -489,7 +502,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withLayout(Layout value) {
-            return new Ui(theme, locale, window, fonts, value, recentWorkspaces, editorFont);
+            return new Ui(theme, locale, window, fonts, value, recentWorkspaces, editorFont, userAlias);
         }
 
         /**
@@ -499,7 +512,26 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withRecentWorkspaces(List<String> value) {
-            return new Ui(theme, locale, window, fonts, layout, value, editorFont);
+            return new Ui(theme, locale, window, fonts, layout, value, editorFont, userAlias);
+        }
+
+        /**
+         * 替换用户显示名（消息身份行里的 You 昵称）。
+         *
+         * @param value 新昵称；空串表示回到默认 You
+         * @return 新界面偏好
+         */
+        public Ui withUserAlias(String value) {
+            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, editorFont, value);
+        }
+
+        /**
+         * 去空白并截到长度上限；空值回到空串。
+         */
+        private static String normalizeUserAlias(String value) {
+            String alias = value == null ? "" : value.strip();
+            return alias.length() > MAX_USER_ALIAS_LENGTH
+                    ? alias.substring(0, MAX_USER_ALIAS_LENGTH) : alias;
         }
 
         /**

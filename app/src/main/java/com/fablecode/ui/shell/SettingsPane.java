@@ -149,6 +149,12 @@ public final class SettingsPane extends HBox {
   /** 文件编辑器字体保存回调（延迟创建时补用）。 */
   private Predicate<AppSettings.EditorFont> editorFontSaver;
 
+  /** 用户消息显示名（延迟创建时补用）。 */
+  private String userAliasValue = "";
+
+  /** 用户消息显示名保存回调（延迟创建时补用）。 */
+  private Predicate<String> userAliasSaver;
+
   /** 当前分区。 */
   private String pane = PANE_AGENTS;
 
@@ -415,6 +421,30 @@ public final class SettingsPane extends HBox {
   }
 
   /**
+   * 注入用户消息显示名偏好。
+   *
+   * @param value 显示名；空串表示默认 You
+   */
+  public void setUserAlias(String value) {
+    userAliasValue = value == null ? "" : value;
+    if (appearancePage != null) {
+      appearancePage.setUserAliasValue(userAliasValue);
+    }
+  }
+
+  /**
+   * 注入用户消息显示名保存回调。
+   *
+   * @param handler 回调；返回 false 表示落盘失败
+   */
+  public void setUserAliasSaver(Predicate<String> handler) {
+    userAliasSaver = handler;
+    if (appearancePage != null) {
+      appearancePage.setUserAliasSaver(handler);
+    }
+  }
+
+  /**
    * 分区变化回调（状态栏跟随当前设置的显示名）。
    *
    * @param handler 回调；{@code null} 视为空操作
@@ -603,6 +633,10 @@ public final class SettingsPane extends HBox {
       if (editorFontValue != null) {
         appearancePage.setEditorValue(editorFontValue);
       }
+      if (userAliasSaver != null) {
+        appearancePage.setUserAliasSaver(userAliasSaver);
+      }
+      appearancePage.setUserAliasValue(userAliasValue);
     }
     return appearancePage;
   }

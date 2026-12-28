@@ -778,6 +778,8 @@ mtime 比对（不一致抛 `AcpConfigConflictException`，不写盘）→ 写�
 
 ### 9.4 Appearance、日志与关于
 
+**会话身份（Appearance 顶部 Conversation identity，2026-12-28）**：`Your display name` 设置用户消息身份行的别名 / 昵称，留空显示默认 `You`；保存后立即刷新所有已打开会话的已渲染消息，不重开会话、不重新连接 Agent，值随 `settings.json` 的 `ui.userAlias` 保存，最长 80 字符并去掉首尾空白。
+
 **会话字体（Appearance，2026-12-01；2026-12-24 移除预览与页脚说明）**：设置导航第一位（`Agents` 之前），只作用于会话内容，不改应用外壳、侧栏与设置页自身的字体。正文与代码分成两组：正文族 / 字号用于段落、表格、标题、列表圆点与状态行名称；等宽族 / 字号用于代码块、行内代码、状态行 argument / duration / detail、审批与详情等宽值。默认正文 `13px`、代码 `12.5px`；正文范围 10–22、代码 8–20，步进 0.5，非法输入标错误且不落盘。空族名显示 `System default`，表示沿用原有字体栈。
 
 字体列表只枚举 JavaFX `Font.getFamilies()`，不用 AWT 列表；启动时 `Font.loadFont` 注册随包的 8 个 JetBrains Mono 字面，列表把内置字体排在最前并标 `Bundled`，系统字体标 `System`，顶部搜索框大小写不敏感过滤。`JetBrains Mono` 不含 CJK 字形，中文会逐字回退到系统字体。**2026-12-24 起设置页不再内嵌字体预览区**（原 `.fx-font-preview` 与页脚说明文字删除），保存后直接在会话 / 文件页签里看效果。

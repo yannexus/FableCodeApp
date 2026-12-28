@@ -70,6 +70,15 @@ final class SettingsAppearancePage extends VBox {
   /** 文件编辑器字体保存回调；返回 false 表示落盘失败。 */
   private Predicate<AppSettings.EditorFont> editorSaver;
 
+  /** 用户消息身份行显示名输入框。 */
+  private FTextField userAlias;
+
+  /** 用户消息显示名当前值（最近一次保存或载入）。 */
+  private String userAliasValue = "";
+
+  /** 用户消息显示名保存回调；返回 false 表示落盘失败。 */
+  private Predicate<String> aliasSaver;
+
   /** 回填字体控件时抑制脏标记。 */
   private boolean silent;
 
@@ -89,6 +98,16 @@ final class SettingsAppearancePage extends VBox {
     allFamilies = new ArrayList<>();
     allFamilies.add(DEFAULT_FAMILY);
     allFamilies.addAll(FontCatalog.families());
+
+    VBox identity = SettingsChrome.section(
+        I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SECTION_IDENTITY));
+    userAlias = new FTextField();
+    userAlias.setPromptText(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_USER_ALIAS_PLACEHOLDER));
+    userAlias.setMaxWidth(300);
+    identity.getChildren().add(SettingsChrome.setRow(
+        I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_USER_ALIAS),
+        I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_USER_ALIAS_DESC), userAlias, true, true));
+    getChildren().add(identity);
 
     VBox text = SettingsChrome.section(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SECTION_FONTS));
     fontFilter = new FTextField();
@@ -193,6 +212,35 @@ final class SettingsAppearancePage extends VBox {
    */
   void setEditorSaver(Predicate<AppSettings.EditorFont> handler) {
     editorSaver = handler;
+  }
+
+  /**
+   * 注入用户消息显示名偏好。
+   *
+   * @param next 显示名；空串表示默认 You
+   */
+  void setUserAliasValue(String next) {
+    userAliasValue = normalizeAlias(next);
+    resetControls();
+  }
+
+  /**
+   * 注入用户消息显示名保存回调。
+   *
+   * @param handler 回调；返回 false 表示落盘失败
+   */
+  void setUserAliasSaver(Predicate<String> handler) {
+    aliasSaver = handler;
+  }
+
+  /** 输入框文本转为保存值：去首尾空白。 */
+  private String aliasDraft() {
+    return normalizeAlias(userAlias == null ? "" : userAlias.getText());
+  }
+
+  /** 规范化用户显示名：去首尾空白。 */
+  private static String normalizeAlias(String value) {
+    return value == null ? "" : value.strip();
   }
 
 
@@ -373,6 +421,7 @@ final class SettingsAppearancePage extends VBox {
     editorFont.selectedProperty().addListener((obs, old, next) -> onEdited());
     editorSize.textProperty().addListener((obs, old, next) -> onEdited());
     editorLineHeight.textProperty().addListener((obs, old, next) -> onEdited());
+    userAlias.textProperty().addListener((obs, old, next) -> onEdited());
   }
 
   /** 字体控件变化后的统一处理。 */
@@ -389,7 +438,8 @@ final class SettingsAppearancePage extends VBox {
     editorSize.error(!editorValid);
     editorLineHeight.error(!editorValid);
     boolean dirty = !sessionValid || !editorValid
-        || !draft.equals(value) || !editorDraft.equals(editorValue);
+        || !draft.equals(value) || !editorDraft.equals(editorValue)
+        || !aliasDraft().equals(userAliasValue);
     footer.showUnsaved(dirty);
     footer.setSaveEnabled(dirty && sessionValid && editorValid);
     if (sessionValid && editorValid) {
@@ -409,6 +459,8 @@ final class SettingsAppearancePage extends VBox {
           value.smoothing() == AppSettings.Fonts.Smoothing.GRAY ? 0 : 1);
       bodySize.error(false);
       monoSize.error(false);
+      userAlias.setText(userAliasValue);
+      userAlias.error(false);
       resetEditorControls();
       if (fontFilter != null) {
         fontFilter.clear();
@@ -459,6 +511,7 @@ final class SettingsAppearancePage extends VBox {
       footer.showError(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAVE_FAILED));
       return;
     }
+    String aliasDraft = aliasDraft();
     if (saver != null && !saver.test(draft)) {
       footer.showError(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAVE_FAILED));
       return;
@@ -467,18 +520,25 @@ final class SettingsAppearancePage extends VBox {
       footer.showError(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAVE_FAILED));
       return;
     }
+    if (aliasSaver != null && !aliasSaver.test(aliasDraft)) {
+      footer.showError(I18n.get(I18nKeys.UI_SETTINGS_APPEARANCE_SAVE_FAILED));
+      return;
+    }
     value = draft;
     editorValue = editorDraft;
+    userAliasValue = aliasDraft;
     silent = true;
     try {
       bodySize.setText(sizeText(draft.bodySize()));
       monoSize.setText(sizeText(draft.monoSize()));
       editorSize.setText(sizeText(editorDraft.size()));
       editorLineHeight.setText(sizeText(editorDraft.lineHeight()));
+      userAlias.setText(aliasDraft);
       bodySize.error(false);
       monoSize.error(false);
       editorSize.error(false);
       editorLineHeight.error(false);
+      userAlias.error(false);
     } finally {
       silent = false;
     }
