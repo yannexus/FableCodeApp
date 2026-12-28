@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.logging.AppLog;
+import com.fablecode.logging.DiagnosticsExporter;
 import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogEvent;
 import com.fablecode.session.SessionIndex;
@@ -565,6 +566,7 @@ public final class Workbench extends StackPane {
     this.preview = preview == null ? "" : preview;
     this.logsView = new WorkbenchLogsView(() -> !this.preview.isBlank());
     this.logsView.setKeyMatcher(KeyBindings.load()::matches);
+    this.logsView.setDiagnosticsExporter(this::exportDiagnostics);
     this.consoleDeck = new ConsoleDeck(() -> this.projectRoot,
         () -> SettingsRuntime.current().console(), KeyBindings.load()::matches,
         preview.isBlank() ? ConsoleDeck.Backend.AUTO : ConsoleDeck.Backend.LEGACY);
@@ -4716,7 +4718,7 @@ public final class Workbench extends StackPane {
       sessionPane.previewQuotes(java.util.List.of(
           "Can you explain why java.exe writes the version banner to stderr and how to suppress it?",
           "第一行引用\n第二行引用"));
-      sessionPane.input().setText("Here is my follow-up reply.");
+      sessionPane.input().setText(I18n.get(I18nKeys.UI_PREVIEW_COMPOSER_QUOTE_REPLY));
     }
     // 聊天队列：运行中输入框上方显示队列条，暂停态出现 Send queue。
     if ("composer-queue".equals(preview)) {
@@ -6201,6 +6203,31 @@ public final class Workbench extends StackPane {
    */
   boolean activeSessionHasController() {
     return sessionController != null;
+  }
+
+  /**
+   * 导出诊断包：弹保存对话框并调用 {@link DiagnosticsExporter}，脱敏后的 zip 不含工作区源码。
+   */
+  private void exportDiagnostics() {
+    javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+    chooser.setTitle(I18n.get(I18nKeys.UI_LOG_EXPORT));
+    chooser.setInitialFileName(DiagnosticsExporter.suggestedFileName());
+    chooser.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("Zip", "*.zip"));
+    java.io.File chosen = chooser.showSaveDialog(
+        getScene() == null ? null : getScene().getWindow());
+    if (chosen == null) {
+      return;
+    }
+    try {
+      DiagnosticsExporter.export(chosen.toPath());
+      noticeCenter.show(FNotice.Level.INFO, I18n.get(I18nKeys.UI_LOG_EXPORT),
+          I18n.get(I18nKeys.UI_LOG_EXPORT_OK, chosen.getName()));
+    } catch (IOException e) {
+      AppLog.warn(LogChannel.APP, "diagnostics_export_failed error={0}:{1}",
+              e.getClass().getSimpleName(), e.getMessage());
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_LOG_EXPORT),
+          I18n.get(I18nKeys.UI_LOG_EXPORT_FAILED));
+    }
   }
 
   /**

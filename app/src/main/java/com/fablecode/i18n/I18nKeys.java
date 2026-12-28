@@ -564,6 +564,8 @@ public final class I18nKeys {
 
     /** 日志 Export diagnostics。 */
     public static final String UI_LOG_EXPORT = "ui.logs.export";
+    public static final String UI_LOG_EXPORT_OK = "ui.logs.export_ok";
+    public static final String UI_LOG_EXPORT_FAILED = "ui.logs.export_failed";
 
 
     /** 过滤条件没有匹配行。 */
@@ -850,6 +852,7 @@ public final class I18nKeys {
 
     /** 预览场景 composer-queue：输入框里的示例提示词。 */
     public static final String UI_PREVIEW_COMPOSER_QUEUE_TEXT = "ui.preview.composer_queue_text";
+    public static final String UI_PREVIEW_COMPOSER_QUOTE_REPLY = "ui.preview.composer_quote_reply";
 
     /** Agents 页：删除确认弹窗标题。 */
     public static final String UI_SETTINGS_AGENTS_DELETE_TITLE = "ui.settings.agents.delete_title";

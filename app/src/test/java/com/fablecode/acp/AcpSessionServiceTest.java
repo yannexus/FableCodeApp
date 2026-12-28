@@ -1224,6 +1224,60 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * Agent 中途崩溃（stdout EOF）：挂起的 prompt 必须收到一次 Failed 终态，
+     * 会话不卡在运行中，也不产生第二个终态。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void agentCrashEmitsSingleFailedTerminal() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        request("session/prompt");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        // 模拟 Agent 进程崩溃：关闭它写给客户端的 stdout，会话服务应看到 EOF。
+        agentToClient.close();
+        AcpSessionService.Event first = take();
+        assertTrue(first instanceof AcpSessionService.Event.Failed, "崩溃后应发 Failed 终态");
+        assertEquals(I18nKeys.ACP_ERROR_PROMPT, ((AcpSessionService.Event.Failed) first).messageKey());
+        assertTrue(((AcpSessionService.Event.Failed) first).detail().contains("connection closed"));
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "崩溃只应产生一个终态");
+    }
+
+    /**
+     * 协议层 parse error（-32700）：只重发一次，两次都失败时发 Failed 且不无限重试。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void parseErrorRetriesOnceThenFails() throws Exception {
+        startConnection();
+        newService();
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode first = request("session/prompt");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+        JsonNode retry = request("session/prompt");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        AcpSessionService.Event failed = take();
+        assertTrue(failed instanceof AcpSessionService.Event.Failed);
+        assertTrue(((AcpSessionService.Event.Failed) failed).detail().contains("Parse error"));
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS));
+    }
+
+    /**
      * 取消只产生一个终态：不额外发 Completed。
      *
      * @throws Exception 读写失败

@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -93,13 +92,10 @@ public final class GitService {
     private static final Pattern REVISION = Pattern.compile("[0-9a-fA-F]{4,40}");
 
     /** 上游计数段，如 {@code [ahead 1, behind 2]}。 */
-    private static final Pattern TRACKING = Pattern.compile("\\[([^\\]]*)]");
 
     /** {@code ahead N} 计数。 */
-    private static final Pattern AHEAD = Pattern.compile("ahead (\\d+)");
 
     /** {@code behind N} 计数。 */
-    private static final Pattern BEHIND = Pattern.compile("behind (\\d+)");
 
     /** 本地分支的完整引用前缀。 */
     private static final String HEADS_PREFIX = "refs/heads/";
@@ -4491,66 +4487,12 @@ public final class GitService {
      * @return 状态快照
      */
     static GitStatus parseStatus(String output) {
-        if (output == null || output.isEmpty()) {
-            return new GitStatus("", true, List.of(), null);
-        }
-        String[] lines = output.split("\\R");
-        String header = lines[0];
-        String branch = parseBranch(header);
-        int ahead = count(AHEAD, header);
-        int behind = count(BEHIND, header);
-        List<String> changes = new ArrayList<>();
-        for (int index = 1; index < lines.length; index++) {
-            if (!lines[index].isBlank()) {
-                changes.add(lines[index]);
-            }
-        }
-        return new GitStatus(branch, changes.isEmpty(), changes, null, ahead, behind);
+        // 纯静态解析委托给 GitStatusParser；此处保留包内测试钩子门面。
+        return GitStatusParser.parseStatus(output);
     }
 
-    /**
-     * 从分支行解析当前分支名。
-     *
-     * @param header 形如 {@code ## main...origin/main [ahead 1]} 的行
-     * @return 分支名；无法解析时为空字符串
-     */
     static String parseBranch(String header) {
-        if (header == null || !header.startsWith("## ")) {
-            return "";
-        }
-        String value = header.substring(3);
-        // 空仓库（init 之后还没提交）git 输出的是 "## No commits yet on master" /
-        // 老版本 "## Initial commit on master"：去前缀后再按原逻辑截，否则会被截成 "No"。
-        if (value.startsWith("No commits yet on ")) {
-            value = value.substring("No commits yet on ".length());
-        } else if (value.startsWith("Initial commit on ")) {
-            value = value.substring("Initial commit on ".length());
-        }
-        int upstream = value.indexOf("...");
-        if (upstream >= 0) {
-            value = value.substring(0, upstream);
-        }
-        int space = value.indexOf(' ');
-        if (space >= 0) {
-            value = value.substring(0, space);
-        }
-        return value;
-    }
-
-    /**
-     * 从上游段解析计数。
-     *
-     * @param pattern {@code ahead} / {@code behind}
-     * @param header  分支行
-     * @return 计数；缺失时为 0
-     */
-    private static int count(Pattern pattern, String header) {
-        Matcher tracking = TRACKING.matcher(header);
-        if (!tracking.find()) {
-            return 0;
-        }
-        Matcher value = pattern.matcher(tracking.group(1));
-        return value.find() ? Integer.parseInt(value.group(1)) : 0;
+        return GitStatusParser.parseBranch(header);
     }
 
     /**
