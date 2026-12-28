@@ -104,8 +104,21 @@
  * 所以**按下规则必须写在悬停规则之后**才能压住它。不要再混用「两个类」的选择器
  * 去跟伪类比特异性 —— JavaFX 里伪类不计入特异性，那样写必然翻车（HB-007）。
  */
+/*
+ * 分数缩放下的悬停 / 按下背景（2026-12-24 修复）：
+ * 非最大化窗口在 125% / 150% 等分数缩放下，客户区逻辑宽度可能是小数：2K 屏 125% 下屏幕逻辑宽
+ * 是整数 2048，但窗口客户区宽 = 物理窗口宽 / 1.25 - 边框逻辑宽（约 12.8），仍会带小数，
+ * 例如物理窗口宽 1502px 时 scene 逻辑宽 1188.8。按钮贴着客户区右缘时，背景按逻辑边界绘制，
+ * 最右一列物理像素会落进增量重绘脏矩形的缝里：悬停 / 按下露出 1px 暗缝，移开鼠标后旧颜色残留成竖线。
+ * 悬停态把背景右侧向外多铺 1 逻辑像素（超出窗口部分被场景裁掉），脏矩形即可覆盖最后一列；
+ * 按下态**故意**再多铺 1 像素（-2 与 -1 不同），两态背景边界不同才会触发 Region 重绘整个
+ * 外扩区域 —— 若两态 insets 相同，从悬停切到按下时最右一列会保留悬停旧色。
+ * 相邻按钮的图标居中、两侧留白充足，多出的 1–2px 只落在空白边距或窗口右缘，不会压到图标。
+ * 不要把悬停与按下的 -fx-background-insets 改成相同的值。
+ */
 .f-title-button:hover {
     -fx-background-color: -fx-fableui-title-button-hover;
+    -fx-background-insets: 0 -1 0 0;
 }
 
 /* 悬停时图标升到主文字色（原型 .win-btn:hover{color:var(--text)}） */
@@ -120,15 +133,18 @@
 
 .f-title-button:pressed {
     -fx-background-color: -fx-fableui-title-button-pressed;
+    -fx-background-insets: 0 -2 0 0;
 }
 
 /* 关闭按钮：悬停红底、按下深红底、图标转白 */
 .f-title-button-close:hover {
     -fx-background-color: -fx-fableui-close-hover;
+    -fx-background-insets: 0 -1 0 0;
 }
 
 .f-title-button-close:pressed {
     -fx-background-color: -fx-fableui-close-pressed;
+    -fx-background-insets: 0 -2 0 0;
 }
 
 .f-title-button-close:hover .f-title-icon,

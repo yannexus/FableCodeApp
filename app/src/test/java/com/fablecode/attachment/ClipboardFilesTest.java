@@ -98,6 +98,23 @@ class ClipboardFilesTest {
                 return files;
             }
         };
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(transferable, null);
+        // Windows 系统剪贴板是全局资源：全量跑时其他测试可能瞬时持有锁，
+        // 短暂退避重试即可，避免环境级偶发 IllegalStateException。
+        IllegalStateException last = null;
+        for (int attempt = 0; attempt < 10; attempt++) {
+            try {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(transferable, null);
+                return;
+            } catch (IllegalStateException e) {
+                last = e;
+                try {
+                    Thread.sleep(50);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw last;
+                }
+            }
+        }
+        throw last;
     }
 }

@@ -1143,33 +1143,46 @@ final class WorkbenchGitActions {
     host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
         gitTaskKey(operation));
     host.workspaceExecutor().execute(() -> {
+      String directRemote = "";
+      String directBranch = "";
       if ("push".equals(operation) && !host.workspaceService().hasUpstream(root)) {
-        // 还没有 upstream（刚 init 的仓库、或从命令行建好却没 -u 推过）：
-        // 不做「普通 push 再报 no upstream」，直接转到发布流程（补远端 + 绑 upstream）。
         boolean commits = host.workspaceService().hasCommits(root);
         List<String> remotes = host.workspaceService().listRemotes(root);
-        String preferredRemote = host.workspaceService().defaultPublishRemote(root);
-        // 已有远端时对话框要按远端 URL 决定是否显示账密输入区（只有 http / https 需要）。
-        Map<String, String> remoteUrls = new LinkedHashMap<>();
-        for (String name : remotes) {
-          remoteUrls.put(name, host.workspaceService().remoteUrl(root, name));
+        String branch = host.workspaceService().currentBranch(root);
+        if (canAutoPublishToOrigin(commits, branch, remotes)) {
+          // 已有 origin 时直接按同名分支 push -u 并绑定 upstream，不再弹发布确认框。
+          directRemote = "origin";
+          directBranch = branch;
+        } else {
+          // 还没有 upstream 且不能直接走 origin（无提交 / 无 origin / detached HEAD）：
+          // 不做「普通 push 再报 no upstream」，转到发布流程（补远端 + 绑 upstream）。
+          String preferredRemote = host.workspaceService().defaultPublishRemote(root);
+          // 已有远端时对话框要按远端 URL 决定是否显示账密输入区（只有 http / https 需要）。
+          Map<String, String> remoteUrls = new LinkedHashMap<>();
+          for (String name : remotes) {
+            remoteUrls.put(name, host.workspaceService().remoteUrl(root, name));
+          }
+          Platform.runLater(() -> {
+            gitSyncRunning = false;
+            host.panel().setBusy(false);
+            host.setToolsDisabled(false);
+            host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+            requestPublishBranch(root, remotes, remoteUrls, commits, preferredRemote);
+          });
+          return;
         }
-        Platform.runLater(() -> {
-          gitSyncRunning = false;
-          host.panel().setBusy(false);
-          host.setToolsDisabled(false);
-          host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
-          requestPublishBranch(root, remotes, remoteUrls, commits, preferredRemote);
-        });
-        return;
       }
-      var result = switch (operation) {
-        case "fetch" -> host.workspaceService().fetch(root);
-        case "pull" -> host.workspaceService().pull(root);
-        case "commit" -> host.workspaceService().commit(root, text);
-        case "push" -> host.workspaceService().push(root);
-        default -> throw new IllegalArgumentException("Unsupported git operation: " + operation);
-      };
+      final String publishRemote = directRemote;
+      final String publishBranch = directBranch;
+      var result = !publishRemote.isEmpty()
+          ? host.workspaceService().pushWithUpstream(root, publishRemote, publishBranch)
+          : switch (operation) {
+              case "fetch" -> host.workspaceService().fetch(root);
+              case "pull" -> host.workspaceService().pull(root);
+              case "commit" -> host.workspaceService().commit(root, text);
+              case "push" -> host.workspaceService().push(root);
+              default -> throw new IllegalArgumentException("Unsupported git operation: " + operation);
+            };
       Platform.runLater(() -> {
         gitSyncRunning = false;
         host.panel().setBusy(false);
@@ -1180,8 +1193,11 @@ final class WorkbenchGitActions {
           }
           AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", operation,
               LogRedactor.redact(result.message()));
+          String successText = publishRemote.isEmpty()
+              ? gitSuccessText(operation)
+              : I18n.get(I18nKeys.UI_GIT_PUBLISH_OK, publishBranch, publishRemote);
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
-              gitSuccessText(operation));
+              successText);
         } else {
           String keyed = gitKeyedFailure(result);
           String summary = keyed.isBlank()
@@ -3719,6 +3735,22 @@ final class WorkbenchGitActions {
     label.setTooltip(new javafx.scene.control.Tooltip(branch));
     FFlex.setGrow(label, 1);
     return label;
+  }
+
+  /**
+   * 无 upstream 时是否可以直接把当前分支推送到 {@code origin} 并绑定 upstream。
+   *
+   * <p>只有已存在 {@code origin}、当前分支至少有一个提交且处于具名分支上才走直推；
+   * 其余情况（没有远端、没有 {@code origin}、空分支、detached HEAD）仍走发布对话框。</p>
+   *
+   * @param commits 当前分支是否已有提交
+   * @param branch  当前分支名；detached HEAD 时为空
+   * @param remotes 仓库已配置的远端名列表
+   * @return true 表示可以直接执行 {@code git push -u origin <branch>}
+   */
+  static boolean canAutoPublishToOrigin(boolean commits, String branch, List<String> remotes) {
+    return commits && branch != null && !branch.isBlank()
+        && remotes != null && remotes.contains("origin");
   }
 
   /**
