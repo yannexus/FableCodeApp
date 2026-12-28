@@ -131,7 +131,7 @@ class SessionContextMenuTest {
         });
     }
 
-    /** 快照路径为 data/sessions 目录下的 <sha256>.json 绝对路径。 */
+    /** 快照路径为 data/sessions 目录下的短摘要（16 位 SHA-256 前缀）.json 绝对路径。 */
     @Test
     void snapshotPathUsesSha256FileName() throws Exception {
         Path dir = Files.createTempDirectory("fablecode-snap-path");
@@ -140,8 +140,8 @@ class SessionContextMenuTest {
         assertNotNull(path);
         assertTrue(path.isAbsolute());
         assertTrue(path.getFileName().toString().endsWith(".json"));
-        assertEquals(64, path.getFileName().toString().length() - ".json".length(),
-            "file name stem should be a 64-char SHA-256 hex digest");
+        assertEquals(16, path.getFileName().toString().length() - ".json".length(),
+            "file name stem should be a 16-char SHA-256 prefix");
         assertEquals(null, store.snapshotPath(""));
     }
 

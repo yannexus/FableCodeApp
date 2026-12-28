@@ -438,10 +438,10 @@ Agent sessions 面板的标题行提供 New session；列表项显示简短标�
 
 **实现落点（2026-11-10）**：会话来源是 `data/sessions.json` 的索引（`com.fablecode.session.SessionIndex`），
 只存 `id / title / agent / cwd / createdAt / updatedAt`，**不存对话正文**；正文由 `SessionTranscriptStore`
-写入 `data/sessions/<sha256>.json` 独立快照。写入时机：`Started`（标题取首条提示词首个非空行，截断到 80 字）与每轮收尾（只刷新
+写入 `data/sessions/<16 位 sha256 前缀>.json` 独立快照。写入时机：`Started`（标题取首条提示词首个非空行，截断到 80 字）与每轮收尾（只刷新
 `updatedAt`）；上限 1000 条、按最近活动倒序；索引文件损坏或缺失一律回退空表并记一条日志，不让界面起不来。
 
-**上限与溢出策略（2026-12-15）**：上限从 200 提到 1000 条（`SessionIndex.MAX_ENTRIES`）。超出时不再单纯按「最久没活动」丢人：**第一轮只淘汰已归档的会话**（它们平时就压在折叠分组里，最久没人用，优先让位给正在用的），归档的不够再按最久未活动淘汰未归档的。仍然开着页签的会话一律保护（`record(..., protectedIds)`），宁可临时超标也不驱逐正在用的会话。被淘汰的会话连同 `data/sessions/<sha256>.json` 快照一起删除（`Workbench.onSessionActivity` 拿 `RecordResult.evicted()` 逐个删），不再留看不见的孤儿文件。
+**上限与溢出策略（2026-12-15）**：上限从 200 提到 1000 条（`SessionIndex.MAX_ENTRIES`）。超出时不再单纯按「最久没活动」丢人：**第一轮只淘汰已归档的会话**（它们平时就压在折叠分组里，最久没人用，优先让位给正在用的），归档的不够再按最久未活动淘汰未归档的。仍然开着页签的会话一律保护（`record(..., protectedIds)`），宁可临时超标也不驱逐正在用的会话。被淘汰的会话连同 `data/sessions/<16 位 sha256 前缀>.json` 快照一起删除（`Workbench.onSessionActivity` 拿 `RecordResult.evicted()` 逐个删），不再留看不见的孤儿文件。
 时间列用相对格式（`SessionTimeFormat`：`Now` / `Nm ago` / `Nh ago` / `Yesterday` / `MM-dd`，跨年补年份）。
 **已实现（2026-11-13 恢复 / 2026-11-16 多页签 / 2026-11-19 本地优先）**：点历史行打开该会话的页签，
 优先分批展示本地快照，同时在后台用 ACP `session/load` 恢复连接；快照缺失或损坏时才回放 ACP 事件。
@@ -505,7 +505,7 @@ New session 只追加页签、不关闭旧页签。
 - **附件能力按 Agent 收紧（2026-12-14）**：`resource_link` 虽是 ACP baseline，但 doubao 2.40.x 的适配层额外要求「`file:` URI 必须落在会话工作区内」且「内容由客户端 `fs/read_text_file` 代读」，本客户端没实现后者，于是它的任何文件附件都会在发送时吃 `-32602`。现在握手后按 Agent 判定文件引用能力（`AcpInitializeResult.supportsFileReferences()`）：不支持时回形针按钮禁用并挂原因 tooltip、拖拽层改成同一句说明且不接收 COPY、粘贴 / 选择文件直接在会话流说明，文件 chip 不会出现在待发送条里——不让用户挂上去、发出去才看到报错。图片仍只看 `promptCapabilities.image`，两者独立；Agent 中途换人导致仍有文件 chip 时，`-32602` 的三种附件措辞会换成可读摘要（工作区外 / 需要客户端代读 / 不支持图片），原始报文只留在失败块的 native detail 里。
 - **附件与剪贴板图片（2026-11-23）**：输入器提供回形针按钮、拖拽与 `Ctrl/Cmd+V` 三个入口；图片文件走现有图片链路，其余文件只发引用。待发送条固定在输入框上方，图片缩略图在前、文件 chip 在后；文件 chip 高 26，含 13px `FILE` 图标、文件名（最大约 160、省略 + tooltip）、大小与 14px BARE 删除角标。单条最多 4 张图片 + 8 个文件；目录拒绝，重复路径去重，超限在会话流提示。`Ctrl/Cmd+V` 优先级为剪贴板位图 > 文件列表 > 文本；拖拽只消费文件列表。拖拽进入输入器时叠加主色 18% 底 + 虚线 focus 边框 + `Drop files to attach`，不改布局。文件只构造 ACP `resource_link`（URI + 名称 + 可选 MIME / 大小 + 工作区相对路径 title），不复制、不内嵌内容；Agent 未声明 `promptCapabilities.image` 时，图片文件降级为文件引用。空文本但有文件也可发送；已发送图片的缩略图与文件 chip 都出现在用户消息正文之前，历史文件丢失时显示 `File unavailable`，发送前再次校验并剔除已消失的文件。图片仍为长边 ≤2048、PNG 优先 / 超 2MB 退 JPEG，删除按钮高 14 / 图标 10 / 内边距 0；**双击缩略图打开只读大图预览**。输入器待发送条的缩略图收紧为 `96×64`（历史消息里的 `160×100` 保持不变）。预览弹窗（`FxDialog.Size.WIDE`）改为**可拖拽边缘缩放**（`resizable(true)` + 最小 `360×260` + `contentFill(true)`）：图片按可用区域等比适应且不放大超过 100%（小图保持原尺寸），缩放全部由窗口层承担。
 
-文件树改为单击操作（2026-12-02）：单击文件即选中并打开只读页签，单击目录即选中并展开 / 收起，不再依赖双击；Enter / Space 保持打开 / 展开。右键先选中目标行再弹 `FPopover` 菜单，文件行提供 `Open in Explorer` 与 `Add to current conversation`，目录行只提供前者；附件走与会话输入器回形针 / 拖拽相同的 `SessionPane.attachFiles` 校验、图片分流、8 文件上限与去重链路。历史会话列表仍保持单击只选中、双击打开；**右击一行先选中该行，再弹出 `FPopover` 动作菜单**（与页签右键菜单同一套外观，不引入原生 `ContextMenu`），当前首项为 `Copy session file path`，复制该会话本地快照 `data/sessions/<sha256>.json` 的绝对路径；会话列表始终按最近活动时间（`updatedAt`）倒序实时重排（2026-11-25 修订，取代旧的「普通索引刷新保持当前顺序、只有活动才单条置顶」）；新一轮会话活动在开始时即写入时间并置顶，历史回放 / 普通刷新只是按最新时间重排，不再冻结首次加载时的顺序。页签关闭（含关闭其它 / 全部）后清理页面缓存并同步文件选中与活动栏指示；已关闭的功能可再次点击打开。
+文件树改为单击操作（2026-12-02）：单击文件即选中并打开只读页签，单击目录即选中并展开 / 收起，不再依赖双击；Enter / Space 保持打开 / 展开。右键先选中目标行再弹 `FPopover` 菜单，文件行提供 `Open in Explorer` 与 `Add to current conversation`，目录行只提供前者；附件走与会话输入器回形针 / 拖拽相同的 `SessionPane.attachFiles` 校验、图片分流、8 文件上限与去重链路。历史会话列表仍保持单击只选中、双击打开；**右击一行先选中该行，再弹出 `FPopover` 动作菜单**（与页签右键菜单同一套外观，不引入原生 `ContextMenu`），当前首项为 `Copy session file path`，复制该会话本地快照 `data/sessions/<16 位 sha256 前缀>.json` 的绝对路径；会话列表始终按最近活动时间（`updatedAt`）倒序实时重排（2026-11-25 修订，取代旧的「普通索引刷新保持当前顺序、只有活动才单条置顶」）；新一轮会话活动在开始时即写入时间并置顶，历史回放 / 普通刷新只是按最新时间重排，不再冻结首次加载时的顺序。页签关闭（含关闭其它 / 全部）后清理页面缓存并同步文件选中与活动栏指示；已关闭的功能可再次点击打开。
 
 ### 6.4 会话状态矩阵
 

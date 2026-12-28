@@ -18,7 +18,6 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Window;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 
 /**
@@ -58,7 +57,7 @@ public final class FImageThumb extends StackPane {
             missing.setAlignment(Pos.CENTER);
             getChildren().add(missing);
         } else {
-            try (InputStream input = new ByteArrayInputStream(attachment.bytes())) {
+            try (InputStream input = attachment.openStream()) {
                 ImageView view = new ImageView(new javafx.scene.image.Image(input));
                 view.setFitWidth(width);
                 view.setFitHeight(height);
@@ -126,7 +125,7 @@ public final class FImageThumb extends StackPane {
             return;
         }
         Image image;
-        try (InputStream input = new ByteArrayInputStream(attachment.bytes())) {
+        try (InputStream input = attachment.openStream()) {
             image = new Image(input);
         } catch (Exception e) {
             return;

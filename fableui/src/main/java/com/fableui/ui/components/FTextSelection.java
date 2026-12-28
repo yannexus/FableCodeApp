@@ -3,7 +3,7 @@ package com.fableui.ui.components;
 import com.fableui.ui.core.FxStrings;
 import com.fableui.ui.theme.FxThemeColors;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -145,7 +145,8 @@ public final class FTextSelection {
    * 会把整行撑高。高亮照抄这样的行盒，文字在蓝底里就会「上紧下松」。绘制时按正文主字体的
    * 行高取固定高度，并在原行盒里垂直居中，就能让文字重新落在蓝底中间。</p>
    */
-  private static final Map<Font, Double> FONT_LINE_HEIGHTS = new HashMap<>();
+  private static final Map<Font, Double> FONT_LINE_HEIGHTS =
+      Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
   /** 选区根节点（会话消息列）。 */
   private final Node root;

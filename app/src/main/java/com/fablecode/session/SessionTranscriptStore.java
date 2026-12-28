@@ -21,25 +21,32 @@ import com.fablecode.ui.conversation.QuestionRequest;
 import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.SystemNote;
 import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolDetailBudget;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 
 /**
- * 本地会话正文存储：{@code data/sessions/<sha256>.json} 的读写。
+ * 本地会话正文存储：{@code data/sessions/<16 位 sha256 前缀>.json} 的读写。
  *
  * <p>
  * 每个 ACP 会话保存一份完整快照，而不是逐事件追加。快照只在回合结束、发送、
@@ -56,6 +63,9 @@ public final class SessionTranscriptStore {
 
     /** 快照格式版本；字段变化时递增，旧版本按损坏数据忽略。 */
     private static final int FORMAT_VERSION = 1;
+
+    /** 快照文件名使用的 SHA-256 前缀长度：64 位摘要足够避免 1000 条内的碰撞，文件名仅 20 字符。 */
+    private static final int FILE_HASH_LENGTH = 16;
 
     /** JSON 序列化器。 */
     private final ObjectMapper objectMapper;
@@ -107,7 +117,7 @@ public final class SessionTranscriptStore {
      * @return true 表示存在可读取的文件
      */
     public boolean exists(String sessionId) {
-        Path file = fileFor(sessionId);
+        Path file = existingFile(sessionId);
         return file != null && Files.isRegularFile(file);
     }
 
@@ -118,12 +128,14 @@ public final class SessionTranscriptStore {
      * @return 条目列表；文件缺失、损坏或版本不匹配时为空表
      */
     public List<ConversationItem> load(String sessionId) {
-        Path file = fileFor(sessionId);
+        Path canonical = fileFor(sessionId);
+        Path file = existingFile(sessionId);
         if (file == null || !Files.isRegularFile(file)) {
             return List.of();
         }
-        try {
-            StoredTranscript stored = objectMapper.readValue(file.toFile(), StoredTranscript.class);
+        List<ConversationItem> result;
+        try (InputStream input = openSnapshot(file)) {
+            StoredTranscript stored = objectMapper.readValue(input, StoredTranscript.class);
             if (stored == null || stored.version != FORMAT_VERSION
                     || !sessionId.trim().equals(stored.sessionId)) {
                 AppLog.warn(LogChannel.APP, "session_transcript_version_mismatch path={0}",
@@ -139,12 +151,19 @@ public final class SessionTranscriptStore {
                     }
                 }
             }
-            return List.copyOf(items);
+            // 读入时先按会话预算裁剪旧工具详情，避免超大历史一打开就常驻几十 MB 字符串。
+            ToolDetailBudget.trimInPlace(items, ToolDetailBudget.MAX_RETAINED_DETAIL_CHARS);
+            result = List.copyOf(items);
         } catch (IOException | RuntimeException e) {
             AppLog.warn(LogChannel.APP, "session_transcript_unreadable path={0} error={1}",
                     file, e.getMessage());
             return List.of();
         }
+        // 旧版 64 位长文件名在读成功后就地迁到短名，用户下次看目录不再是一排长串。
+        if (canonical != null && !file.equals(canonical)) {
+            migrateLegacy(file, canonical);
+        }
+        return result;
     }
 
     /**
@@ -173,17 +192,44 @@ public final class SessionTranscriptStore {
         try {
             Files.createDirectories(target.getParent());
             Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), transcript);
+            try (OutputStream output = new GZIPOutputStream(Files.newOutputStream(tmp),
+                    64 * 1024)) {
+                // 紧凑 JSON + gzip：长会话快照体积约降到原来的四分之一左右。
+                objectMapper.writeValue(output, transcript);
+            }
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
+            Path legacy = legacyFileFor(sessionId);
+            if (legacy != null && !legacy.equals(target) && Files.isRegularFile(legacy)) {
+                Files.deleteIfExists(legacy);
+            }
         } catch (IOException e) {
             AppLog.warn(LogChannel.APP, "session_transcript_write_failed path={0} error={1}",
                     target, e.getMessage());
         }
+    }
+
+    /**
+     * 打开快照输入流：新快照是 gzip 压缩的紧凑 JSON，旧快照仍是未压缩 JSON，按魔数兼容读取。
+     *
+     * @param file 快照文件
+     * @return 输入流（调用方关闭）
+     * @throws IOException 打开失败
+     */
+    private static InputStream openSnapshot(Path file) throws IOException {
+        BufferedInputStream buffered = new BufferedInputStream(Files.newInputStream(file), 64 * 1024);
+        buffered.mark(2);
+        int first = buffered.read();
+        int second = buffered.read();
+        buffered.reset();
+        if (first == 0x1f && second == 0x8b) {
+            return new GZIPInputStream(buffered, 64 * 1024);
+        }
+        return buffered;
     }
 
     /**
@@ -195,23 +241,83 @@ public final class SessionTranscriptStore {
      * @return true 表示删掉了一个存在的快照
      */
     public boolean delete(String sessionId) {
-        Path file = fileFor(sessionId);
-        if (file == null || !Files.isRegularFile(file)) {
-            return false;
+        Path canonical = fileFor(sessionId);
+        Path legacy = legacyFileFor(sessionId);
+        boolean removed = false;
+        for (Path file : new Path[] {canonical, legacy}) {
+            if (file == null || !Files.isRegularFile(file)) {
+                continue;
+            }
+            try {
+                Files.delete(file);
+                removed = true;
+                AppLog.info(LogChannel.APP, "session_transcript_deleted path={0}", file);
+            } catch (IOException e) {
+                AppLog.warn(LogChannel.APP, "session_transcript_delete_failed path={0} error={1}",
+                        file, e.getMessage());
+            }
         }
-        try {
-            Files.delete(file);
-            AppLog.info(LogChannel.APP, "session_transcript_deleted path={0}", file);
-            return true;
-        } catch (IOException e) {
-            AppLog.warn(LogChannel.APP, "session_transcript_delete_failed path={0} error={1}",
-                    file, e.getMessage());
-            return false;
-        }
+        return removed;
     }
 
     /**
-     * 计算会话快照路径。
+     * 把旧版 64 位 SHA-256 文件名的快照批量迁为 16 位短名；幂等，可安全重复调用。
+     *
+     * <p>新旧文件名共享同一摘要前缀，无需读取文件内容即可直接重命名。</p>
+     */
+    public void migrateLegacyFileNames() {
+        if (directory == null || !Files.isDirectory(directory)) {
+            return;
+        }
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, "*.json")) {
+            for (Path file : stream) {
+                String name = file.getFileName().toString();
+                String stem = name.substring(0, name.length() - ".json".length());
+                if (stem.length() != 64 || !isHex(stem)) {
+                    continue;
+                }
+                Path target = directory.resolve(
+                        stem.substring(0, FILE_HASH_LENGTH) + ".json");
+                if (Files.exists(target)) {
+                    continue;
+                }
+                migrateLegacy(file, target);
+            }
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "session_transcript_migrate_failed error={0}",
+                    e.getMessage());
+        }
+    }
+
+    /** 旧文件名 → 短名；目标已存在或移动失败时保留旧文件。 */
+    private static void migrateLegacy(Path legacy, Path target) {
+        if (legacy == null || target == null || legacy.equals(target)
+                || !Files.isRegularFile(legacy) || Files.exists(target)) {
+            return;
+        }
+        try {
+            Files.move(legacy, target);
+            AppLog.info(LogChannel.APP, "session_transcript_renamed to={0}",
+                    target.getFileName());
+        } catch (IOException e) {
+            AppLog.warn(LogChannel.APP, "session_transcript_rename_failed error={0}",
+                    e.getMessage());
+        }
+    }
+
+    /** 目录下 64 位十六进制摘要。 */
+    private static boolean isHex(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 计算会话快照路径（16 位 SHA-256 前缀 + {@code .json}）。
      *
      * @param sessionId 会话 ID
      * @return 文件路径；空白 ID 返回 {@code null}
@@ -220,7 +326,29 @@ public final class SessionTranscriptStore {
         if (directory == null || sessionId == null || sessionId.isBlank()) {
             return null;
         }
+        return directory.resolve(
+                hash(sessionId.trim()).substring(0, FILE_HASH_LENGTH) + ".json");
+    }
+
+    /** 旧版 64 位完整摘要文件名，只用于兼容读取与迁移。 */
+    private Path legacyFileFor(String sessionId) {
+        if (directory == null || sessionId == null || sessionId.isBlank()) {
+            return null;
+        }
         return directory.resolve(hash(sessionId.trim()) + ".json");
+    }
+
+    /** 优先返回已存在的短名文件；只有旧长名文件时回退到旧路径。 */
+    private Path existingFile(String sessionId) {
+        Path canonical = fileFor(sessionId);
+        if (canonical != null && Files.isRegularFile(canonical)) {
+            return canonical;
+        }
+        Path legacy = legacyFileFor(sessionId);
+        if (legacy != null && Files.isRegularFile(legacy)) {
+            return legacy;
+        }
+        return canonical;
     }
 
     /**
@@ -234,12 +362,6 @@ public final class SessionTranscriptStore {
         return file == null ? null : file.toAbsolutePath().normalize();
     }
 
-    /**
-     * 会话 ID 的 SHA-256 十六进制摘要。
-     *
-     * @param value 会话 ID
-     * @return 摘要
-     */
     /**
      * 会话 ID 的 SHA-256 十六进制摘要。
      *

@@ -431,6 +431,9 @@ public final class Workbench extends StackPane {
     return sessionTranscripts;
   }
 
+  /** 是否已排过旧长文件名快照的后台迁移，避免每次刷新列表都扫目录。 */
+  private boolean legacySnapshotRenameQueued;
+
   /** 最近一次读到的会话记录（点击恢复时需要 cwd / Agent）。 */
   private final Map<String, SessionRecord> sessionRecords = new LinkedHashMap<>();
 
@@ -5222,6 +5225,11 @@ public final class Workbench extends StackPane {
 
   /** 刷新列表；只有 promoteId 非空时才改变已有显示顺序。 */
   private void refreshSessionList(String promoteId) {
+    if (!legacySnapshotRenameQueued && preview.isBlank()) {
+      legacySnapshotRenameQueued = true;
+      SessionTranscriptStore store = transcripts();
+      persistenceExecutor.execute(store::migrateLegacyFileNames);
+    }
     if (sessionIndex == null || !preview.isBlank()) {
       return;
     }

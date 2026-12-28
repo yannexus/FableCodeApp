@@ -2364,6 +2364,38 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 应用会话级详情裁剪：同步替换行模型与已挂出的工具组，释放旧详情字符串。
+   *
+   * @param replacements 旧条目 → 裁剪后条目（按引用匹配）
+   */
+  public void applyTrimmedItems(java.util.Map<ConversationItem, ConversationItem> replacements) {
+    if (replacements == null || replacements.isEmpty()) {
+      return;
+    }
+    for (Row row : rows) {
+      ConversationItem previous = row.item;
+      if (previous == null) {
+        continue;
+      }
+      ConversationItem next = replacements.get(previous);
+      if (!(next instanceof ChatMessage message)) {
+        continue;
+      }
+      row.item = message;
+      row.estimate = estimateHeight(message);
+      row.height = -1;
+      ToolGroupView group = toolGroups.remove(previous);
+      if (group != null) {
+        group.update(message.tools());
+        toolGroups.put(message, group);
+      }
+      if (row.node instanceof ToolGroupView inPlace) {
+        inPlace.update(message.tools());
+      }
+    }
+  }
+
+  /**
    * 就地刷新一条已定稿工具段。
    *
    * <p>正文插到工具段之后时，同一工具的迟到状态不能另起一组，必须回到原段更新；

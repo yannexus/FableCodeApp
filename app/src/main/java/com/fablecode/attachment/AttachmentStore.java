@@ -4,6 +4,7 @@ import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -36,7 +37,9 @@ public final class AttachmentStore {
         Files.createDirectories(directory);
         Path file = directory.resolve(image.id() + image.extension());
         if (!Files.isRegularFile(file)) {
-            Files.write(file, image.bytes());
+            try (InputStream input = image.openStream()) {
+                Files.copy(input, file);
+            }
         }
         return new StoredImage(image.id(), image.mimeType(), image.width(), image.height(),
                 image.name());

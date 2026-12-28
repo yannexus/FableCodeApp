@@ -31,6 +31,7 @@ import com.fablecode.ui.conversation.QuestionOption;
 import com.fablecode.ui.conversation.QuestionRequest;
 import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.SystemNote;
+import com.fablecode.ui.conversation.ToolDetailBudget;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
@@ -46,6 +47,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +90,12 @@ final class SessionController {
 
     /** 流式期间快照节流间隔：约 1 秒写一次，崩溃时最多丢最后一段增量。 */
     private static final long TRANSCRIPT_SAVE_INTERVAL_NANOS = 1_000_000_000L;
+
+    /** 长会话条目阈值：超过后整份快照序列化成本较高，降低流式落盘频率。 */
+    private static final int TRANSCRIPT_LARGE_ITEM_THRESHOLD = 400;
+
+    /** 长会话流式落盘最低间隔：约 5 秒一次，仍会在最后一次分片后补写。 */
+    private static final long TRANSCRIPT_LARGE_SAVE_INTERVAL_NANOS = 5_000_000_000L;
 
     /** 本轮提示词开始时的单调时钟读数；小于 0 表示当前没有进行中的实时回合。 */
     private long turnStartedNanos = -1;
@@ -1995,6 +2003,7 @@ final class SessionController {
             items.add(note);
             pane.addItem(note);
         }
+        trimRetainedToolDetails();
         saveTranscript();
         emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
         continueQueueAfterTerminal();
@@ -2071,6 +2080,7 @@ final class SessionController {
             // 审批块可能在这期间已经追加到末尾，工具段要插回它原本的位置
             int index = Math.min(Math.max(toolSegmentIndex, 0), items.size());
             items.add(index, segment.message);
+            trimRetainedToolDetails();
         }
         toolSegmentIndex = -1;
     }
@@ -2317,6 +2327,7 @@ final class SessionController {
         }
         finalizeStreaming();
         closeToolSegment();
+        trimRetainedToolDetails();
         cancelling = false;
         if (wasRestoring) {
             if (localHistoryRestored) {
@@ -2463,6 +2474,7 @@ final class SessionController {
         }
         finalizeStreaming();
         closeToolSegment();
+        trimRetainedToolDetails();
         // 恢复失败不算新一轮活动：不写索引、不置顶（与历史回放一致）；真实回合失败仍上报。
         if (!wasRestoring) {
             emitActivity(pane.agentName(), "");
@@ -2575,11 +2587,36 @@ final class SessionController {
      */
     private void saveTranscriptThrottled() {
         long now = System.nanoTime();
-        if (now - lastTranscriptSaveNanos >= TRANSCRIPT_SAVE_INTERVAL_NANOS) {
+        long interval = items.size() > TRANSCRIPT_LARGE_ITEM_THRESHOLD
+                ? TRANSCRIPT_LARGE_SAVE_INTERVAL_NANOS : TRANSCRIPT_SAVE_INTERVAL_NANOS;
+        long elapsed = now - lastTranscriptSaveNanos;
+        if (elapsed >= interval) {
             saveTranscript();
         } else {
+            long remainingMillis = Math.max(500L, (interval - elapsed) / 1_000_000L);
+            transcriptSaveDelay.setDuration(Duration.millis(remainingMillis));
             transcriptSaveDelay.playFromStart();
         }
+    }
+
+    /**
+     * 裁剪超出预算的旧工具详情，保持长会话常驻内存有界。
+     *
+     * <p>同时更新工具段模型引用与对话视图的行模型，避免旧对象被视图缓存继续持有。</p>
+     */
+    private void trimRetainedToolDetails() {
+        IdentityHashMap<ConversationItem, ConversationItem> replaced =
+                ToolDetailBudget.trimInPlace(items, ToolDetailBudget.MAX_RETAINED_DETAIL_CHARS);
+        if (replaced.isEmpty()) {
+            return;
+        }
+        for (ToolSegment segment : toolSegments) {
+            if (segment.message != null
+                    && replaced.get(segment.message) instanceof ChatMessage updated) {
+                segment.message = updated;
+            }
+        }
+        pane.conversation().applyTrimmedItems(replaced);
     }
 
     /**

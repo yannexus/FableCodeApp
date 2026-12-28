@@ -56,10 +56,12 @@ class SessionTranscriptStoreAttachmentTest {
                 new byte[] {9, 8, 7}, 1, 1, "x.png");
         transcripts.save("s-2", List.of(ChatMessage.user("", "10:24", List.of(image))));
 
-        String json = java.nio.file.Files.readString(
-                tempDir.resolve("sessions").resolve(
-                        com.fablecode.attachment.ImageAttachment.sha256("s-2".getBytes(
-                                java.nio.charset.StandardCharsets.UTF_8)) + ".json"));
+        java.nio.file.Path snapshot = transcripts.fileFor("s-2");
+        String json;
+        try (java.util.zip.GZIPInputStream gzip = new java.util.zip.GZIPInputStream(
+                java.nio.file.Files.newInputStream(snapshot))) {
+            json = new String(gzip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
         assertTrue(json.contains("\"images\""));
         assertTrue(json.contains(image.id()));
         assertTrue(!json.contains("CQcH"), "base64 payload must not land in the transcript");
