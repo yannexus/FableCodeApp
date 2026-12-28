@@ -2808,6 +2808,21 @@ public final class ConversationView extends StackPane {
    * @param name 配置中的 Agent 名称；空白表示回退默认角色标签
    */
   public void setAgentName(String name) {
-    agentName = name == null ? "" : name;
+    String next = name == null ? "" : name;
+    if (next.equals(agentName)) {
+      return;
+    }
+    agentName = next;
+    String shown = agentDisplayName();
+    // 已挂出的消息身份行同步改名；未挂出的行重新物化时自然读取新名称。
+    for (Row row : rows) {
+      if (row.node instanceof FMessage view && view.role() == FMessage.Role.ASSISTANT
+          && (!(row.item instanceof ChatMessage message) || message.author().isBlank())) {
+        view.name(shown);
+      }
+    }
+    if (streamingView != null) {
+      streamingView.name(shown);
+    }
   }
 }

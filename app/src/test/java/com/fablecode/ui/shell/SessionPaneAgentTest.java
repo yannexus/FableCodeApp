@@ -189,6 +189,17 @@ class SessionPaneAgentTest {
             assertFalse(authors.contains(I18n.get(I18nKeys.CONVERSATION_AGENT)),
                 "不应再固定显示默认 Agent 标签");
 
+            // 配置里改了显示名：已挂出的消息身份行也要同步刷新，不能等重开会话。
+            pane.setAgentName("CodeBuddy Pro");
+            authors.clear();
+            for (Node node : pane.lookupAll(".f-message-who")) {
+                if (node instanceof javafx.scene.control.Label label) {
+                    authors.add(label.getText());
+                }
+            }
+            assertTrue(authors.contains("CodeBuddy Pro"), "改名后已渲染消息应同步更新");
+            assertFalse(authors.contains("CodeBuddy"), "旧名称不应残留");
+
             pane.setAgentName("");
             pane.setItems(List.of(ChatMessage.agent("hello", "12:00")));
             pane.getScene().getRoot().applyCss();

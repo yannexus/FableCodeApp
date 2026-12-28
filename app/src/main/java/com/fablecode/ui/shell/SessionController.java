@@ -818,6 +818,25 @@ final class SessionController {
     }
 
     /**
+     * 配置里的 Agent 显示名变化后，同步页签与恢复记录里的名称（不重建 ACP 连接）。
+     *
+     * @param name 配置中的最新显示名
+     */
+    void refreshAgentDisplayName(String name) {
+        String next = name == null ? "" : name.trim();
+        if (next.isBlank()) {
+            return;
+        }
+        if (!restoredAgentName.isBlank()) {
+            restoredAgentName = next;
+        }
+        if (!deferredAgentName.isBlank()) {
+            deferredAgentName = next;
+        }
+        pane.setAgentName(next);
+    }
+
+    /**
      * 当前页签是否仍停在「只预览本地快照、尚未连接 Agent」的延迟恢复状态。
      *
      * @return true 表示尚未连接

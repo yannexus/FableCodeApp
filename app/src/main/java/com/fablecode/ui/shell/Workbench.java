@@ -4559,9 +4559,28 @@ public final class Workbench extends StackPane {
     if (recordedName == null || recordedName.isBlank()) {
       return "";
     }
-    return agentIdOf(recordedName).isBlank()
+    String agentId = agentIdOf(recordedName);
+    return agentId.isBlank()
         ? I18n.get(I18nKeys.UI_SESSION_AGENT_UNAVAILABLE)
-        : recordedName;
+        : agentNameForId(agentId, recordedName);
+  }
+
+  /**
+   * 按配置 id 取当前显示名；显示名被修改后，已有会话与列表也跟随新名称。
+   *
+   * @param agentId  配置 id
+   * @param fallback 找不到配置项时的回退值
+   * @return 当前显示名
+   */
+  private String agentNameForId(String agentId, String fallback) {
+    if (agentId == null || agentId.isBlank()) {
+      return fallback == null ? "" : fallback;
+    }
+    return configuredAgents.stream()
+        .filter(agent -> agent.enabled() && agent.id().equals(agentId))
+        .map(Agent::name)
+        .findFirst()
+        .orElse(fallback == null ? "" : fallback);
   }
 
   /**
@@ -4886,7 +4905,19 @@ public final class Workbench extends StackPane {
         pane.setAgents(configuredAgents);
         SessionController controller = controllerOf(pane);
         String currentId = controller == null ? "" : controller.agentId();
-        if (currentId.isBlank() || !isAgentUsable(currentId)) {
+        if (currentId.isBlank() && controller != null) {
+          // 延迟恢复页签尚未 selectAgent：按页签当前显示名反查配置 id，才能同步改名。
+          currentId = agentIdOf(pane.agentName());
+        }
+        if (!currentId.isBlank() && isAgentUsable(currentId)) {
+          // 只改了显示名：同步页签与恢复记录里的名称，不动正在运行的连接。
+          String nextName = agentNameForId(currentId, pane.agentName());
+          if (controller != null) {
+            controller.refreshAgentDisplayName(nextName);
+          } else {
+            pane.setAgentName(nextName);
+          }
+        } else if (currentId.isBlank() || !isAgentUsable(currentId)) {
           // 当前 Agent 已被删除 / 禁用：旧 Agent 的模型 / 思考强度 / 模式 / 上下文芯片不再成立，
           // 必须清掉并按新的当前 Agent 重新预加载，否则输入器会一直挂着已删除 Agent 的列表。
           // 未建连（currentId 为空）的页签交给它自己的构造预加载，不在这里重复触发。
@@ -5074,17 +5105,19 @@ public final class Workbench extends StackPane {
     }
     String recordedAgent = record == null ? session.agent() : record.agent();
     String agentId = agentIdOf(recordedAgent);
+    String displayAgent = agentId.isBlank()
+        ? recordedAgent : agentNameForId(agentId, recordedAgent);
     boolean agentUnavailable = record != null
         && recordedAgent != null && !recordedAgent.isBlank() && agentId.isBlank();
     SessionPane pane = openSessionTab(session.title(), I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
-        List.of(), stateOf(session.id()), agentUnavailable ? "" : recordedAgent);
+        List.of(), stateOf(session.id()), agentUnavailable ? "" : displayAgent);
     SessionController controller = controllerOf(pane);
     if (preview.isBlank() && record != null && controller != null) {
       if (agentUnavailable) {
         // 记录里的 Agent 已被删除 / 禁用：只展示本地快照并要求用户手选，不用默认 Agent 顶替。
         controller.restoreUnavailable(record.id());
       } else {
-        controller.restore(record.id(), agentId, recordedAgent);
+        controller.restore(record.id(), agentId, displayAgent);
       }
     }
   }
@@ -6016,13 +6049,15 @@ public final class Workbench extends StackPane {
         FIcon.of(LucideIcon.Glyph.MESSAGE, "fx-tab-icon")), false);
     pane.setState(SessionState.IDLE);
     String displayAgent = agentUnavailable ? ""
-        : (record.agent().isBlank() ? currentAgentName() : record.agent());
+        : (agentId.isBlank()
+            ? (record.agent().isBlank() ? currentAgentName() : record.agent())
+            : agentNameForId(agentId, record.agent()));
     pane.showEmpty(emptyState(I18n.get(I18nKeys.UI_CHAT_EMPTY_TITLE),
         displayAgent.isBlank()
             ? I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY_NO_AGENT)
             : I18n.get(I18nKeys.UI_CHAT_EMPTY_BODY, displayAgent)));
     if (tab.controller() != null) {
-      tab.controller().restoreDeferred(record.id(), agentId, record.agent(), agentUnavailable);
+      tab.controller().restoreDeferred(record.id(), agentId, displayAgent, agentUnavailable);
     }
     return tabId;
   }
