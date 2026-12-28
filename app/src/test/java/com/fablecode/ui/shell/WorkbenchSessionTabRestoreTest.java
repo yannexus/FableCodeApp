@@ -256,4 +256,59 @@ class WorkbenchSessionTabRestoreTest {
             assertFalse(opened.sessionTabDeferredForTest("ses_b"), "回退选中的会话页签应立即连接");
         });
     }
+
+    /**
+     * 上次激活的是会话页签：异步恢复普通文件页签完成后，不能把激活页签抢到文件上。
+     *
+     * @throws Exception IO / FX
+     */
+    @Test
+    void restoredFileTabDoesNotStealActiveSessionTab() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-tabs-ws-file");
+        appHome = Files.createTempDirectory("fablecode-tabs-home-file");
+        System.setProperty(AppPaths.PROJECT_PROPERTY, workspace.toAbsolutePath().toString());
+        System.setProperty(AppPaths.HOME_PROPERTY, appHome.toAbsolutePath().toString());
+
+        String root = workspace.toAbsolutePath().normalize().toString();
+        Files.createDirectories(workspace.resolve("scripts"));
+        Files.writeString(workspace.resolve("scripts/run.ps1"), "Write-Host hi");
+        WorkspaceTreeStateStore store = new WorkspaceTreeStateStore(new ObjectMapper(),
+                AppPaths.workspaceStateFile());
+        store.save(root, new WorkspaceTreeStateStore.State(List.of(), "",
+                List.of("scripts/run.ps1"), "", List.of("ses_a"), "ses_a"));
+        SessionIndex index = new SessionIndex(new ObjectMapper(), AppPaths.sessionIndexFile());
+        index.record("ses_a", "会话 A", "", root, Instant.now());
+
+        fx(() -> {
+            Workbench workbench = new Workbench("");
+            opened = workbench;
+            new Scene(new StackPane(workbench), 1440, 900);
+        });
+
+        long deadline = System.currentTimeMillis() + 8000;
+        AtomicInteger fileTabs = new AtomicInteger();
+        while (System.currentTimeMillis() < deadline) {
+            fx(() -> {
+                FTabBar tabs = (FTabBar) opened.lookup(".f-tab-bar");
+                fileTabs.set((int) tabs.tabs().stream()
+                    .filter(item -> item.id().equals("file:scripts/run.ps1"))
+                    .count());
+            });
+            if (fileTabs.get() == 1) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertEquals(1, fileTabs.get(), "脚本文件页签应恢复");
+
+        fx(() -> {
+            FTabBar tabs = (FTabBar) opened.lookup(".f-tab-bar");
+            String selected = tabs.selectedId();
+            assertNotNull(selected, "恢复后必须有激活页签");
+            assertFalse(selected.startsWith("file:"),
+                "异步文件页签不能抢走已激活的会话页签，实际选中: " + selected);
+            assertFalse(opened.sessionTabDeferredForTest("ses_a"),
+                "上次激活的会话页签应保持激活并进入恢复连接");
+        });
+    }
 }

@@ -326,32 +326,15 @@ public final class I18nKeys {
     public static final String UI_CHAT_TOOL_READ = "ui.chat.tool.read";
     /** 工具名：其他。 */
     public static final String UI_CHAT_TOOL_OTHER = "ui.chat.tool.other";
-    /** 汇总中的命令调用数。 */
-    public static final String UI_TOOLS_SUMMARY_COMMAND = "ui.tools.summary.command";
-    /** 汇总中的编辑调用数。 */
-    public static final String UI_TOOLS_SUMMARY_EDIT = "ui.tools.summary.edit";
-    /** 汇总中的读取调用数。 */
-    public static final String UI_TOOLS_SUMMARY_READ = "ui.tools.summary.read";
-    /** 汇总中的搜索调用数。 */
-    public static final String UI_TOOLS_SUMMARY_SEARCH = "ui.tools.summary.search";
-    /** 汇总中的抓取调用数。 */
-    public static final String UI_TOOLS_SUMMARY_FETCH = "ui.tools.summary.fetch";
-    /** 新建文件工具汇总短语。 */
-    public static final String UI_TOOLS_SUMMARY_WRITE = "ui.tools.summary.write";
-    /** 汇总中的子代理调用数。 */
-    public static final String UI_TOOLS_SUMMARY_SUBAGENT = "ui.tools.summary.subagent";
-    /** 汇总中的其它调用数。 */
-    public static final String UI_TOOLS_SUMMARY_OTHER = "ui.tools.summary.other";
-    /** 汇总中的失败数。 */
-    public static final String UI_TOOLS_SUMMARY_FAILED = "ui.tools.summary.failed";
-    /** 汇总中的取消数。 */
-    public static final String UI_TOOLS_SUMMARY_CANCELLED = "ui.tools.summary.cancelled";
-    /** 计数与当前操作的连接格式。 */
-    public static final String UI_TOOLS_SUMMARY_ACTIVE = "ui.tools.summary.active";
-    /** 分类计数分隔符。 */
-    public static final String UI_TOOLS_SUMMARY_SEPARATOR = "ui.tools.summary.separator";
-    /** 汇总中的状态后缀分隔符。 */
+    /** 总行中性标签（没有运行中工具时）。 */
+    public static final String UI_TOOLS_SUMMARY_LABEL = "ui.tools.summary.label";
+    /** 总行状态词：有失败工具。 */
+    public static final String UI_TOOLS_SUMMARY_STATUS_FAILED = "ui.tools.summary.status_failed";
+    /** 总行状态词：有取消工具。 */
+    public static final String UI_TOOLS_SUMMARY_STATUS_CANCELLED = "ui.tools.summary.status_cancelled";
+    /** 总行状态词分隔符。 */
     public static final String UI_TOOLS_SUMMARY_STATUS_SEPARATOR = "ui.tools.summary.status_separator";
+
     /** 展开工具组的无障碍提示。 */
     public static final String UI_TOOLS_EXPAND = "ui.tools.expand";
     /** 收起工具组的无障碍提示。 */

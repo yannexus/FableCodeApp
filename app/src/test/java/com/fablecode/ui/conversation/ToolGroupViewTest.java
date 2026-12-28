@@ -13,6 +13,7 @@ import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -49,6 +50,55 @@ class ToolGroupViewTest {
   private static ToolActivity tool(String name, String target, ToolState state) {
     return new ToolActivity(name, "", target, ToolKind.COMMAND, state, null, "",
         List.of("detail " + name));
+  }
+
+  /** 思考态在固定行高内展示更多推理文本，文本更新不改变总行高度，也不拼接工具统计。 */
+  @Test
+  void thinkingShowsMoreContentWithoutCounts() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      javafx.scene.layout.StackPane root = new javafx.scene.layout.StackPane(view);
+      Scene scene = new Scene(root, 640, 360);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      root.applyCss();
+      root.layout();
+      view.update(List.of(tool("A", "a", ToolState.COMPLETED)));
+      String longThought = "Checking the failing assertion first. ".repeat(12);
+      view.setThinking(longThought);
+      root.applyCss();
+      root.layout();
+
+      var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
+      assertTrue(summary.isWrapText(), "thinking summary should wrap to show more content");
+      assertTrue(summary.getText().length() >= 300,
+          "thinking summary should keep much more reasoning text");
+      assertFalse(summary.getText().contains("Tools"),
+          "thinking state should not append tool statistics");
+      assertFalse(summary.getText().matches(".*\\d.*"),
+          "thinking state should not append numeric counts");
+      double firstHeight = summary.getHeight();
+      assertTrue(firstHeight > 24, "thinking summary should reserve multi-line height");
+      assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
+          "thinking summary height must be fixed even with stylesheets");
+
+      // 滑动窗口文本变化（行数/字符宽度变化）不得改变总行高度。
+      view.setThinking("Another streamed reasoning segment with different words. ".repeat(12));
+      root.applyCss();
+      root.layout();
+      assertEquals(firstHeight, summary.getHeight(), 0.5,
+          "thinking summary height must stay fixed while text updates");
+
+      view.clearThinking();
+      root.applyCss();
+      root.layout();
+      assertFalse(summary.isWrapText(), "normal summary returns to single line");
+      assertFalse(summary.getText().contains("Checking the failing assertion"));
+      assertEquals("Tools", summary.getText());
+      assertTrue(summary.getHeight() <= 24.5, "normal summary returns to single-line height");
+    });
   }
 
   /**

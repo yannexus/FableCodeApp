@@ -2274,22 +2274,35 @@ public final class Workbench extends StackPane {
    * @param path 相对路径
    */
   void openFileTab(String path) {
+    openFileTab(path, true);
+  }
+
+  /**
+   * 打开文件页签；恢复普通历史文件页签时传 {@code select=false}，避免异步加载完成后抢走
+   * 已恢复的激活会话页签。
+   *
+   * @param path   相对路径
+   * @param select 加载完成后是否激活该页签
+   */
+  private void openFileTab(String path, boolean select) {
     sinkDrawerIfMaximized();
     String id = "file:" + path;
     if (tabBar.item(id) != null) {
-      tabBar.select(id);
+      if (select) {
+        tabBar.select(id);
+      }
       refreshOpenFileTabs();
       return;
     }
     if (!preview.isBlank()) {
-      showFileTab(path, PreviewFixtures.filePreview(path));
+      showFileTab(path, PreviewFixtures.filePreview(path), null, "", false, select);
       return;
     }
     if (workspace == null || projectRoot == null) {
       return;
     }
     if (WorkspaceService.isImageFile(path)) {
-      openImageTab(path);
+      openImageTab(path, select);
       return;
     }
     // 磁盘读取不能占 FX；节点创建仍回到应用线程，且只接受仍属于当前工作区根的结果。
@@ -2303,7 +2316,7 @@ public final class Workbench extends StackPane {
       WorkbenchModel.FilePreview file = toPreview(content.get());
       Platform.runLater(() -> {
         if (root.equals(projectRoot)) {
-          showFileTab(path, file);
+          showFileTab(path, file, null, "", false, select);
         }
       });
     });
@@ -2314,7 +2327,7 @@ public final class Workbench extends StackPane {
    *
    * @param path 相对路径
    */
-  private void openImageTab(String path) {
+  private void openImageTab(String path, boolean select) {
     boolean modified = !gitMarks.getOrDefault(path.replace('\\', '/'), "").isBlank();
     Path root = projectRoot;
     fileReadExecutor.execute(() -> {
@@ -2332,7 +2345,7 @@ public final class Workbench extends StackPane {
         }
         imageSignatures.put(path, signature);
         showImageTab(path, toImagePreview(data, modified), load.image(),
-            resolveImageError(load));
+            resolveImageError(load), select);
       });
     });
   }
@@ -2626,7 +2639,7 @@ public final class Workbench extends StackPane {
    * @param file 预览；{@code null} 时忽略
    */
   private void showFileTab(String path, WorkbenchModel.FilePreview file) {
-    showFileTab(path, file, null, "", false);
+    showFileTab(path, file, null, "", false, true);
   }
 
   /**
@@ -2638,8 +2651,8 @@ public final class Workbench extends StackPane {
    * @param errorMessage 图片不可预览提示；成功时为空串
    */
   private void showImageTab(String path, WorkbenchModel.FilePreview file, Image image,
-      String errorMessage) {
-    showFileTab(path, file, image, errorMessage, true);
+      String errorMessage, boolean select) {
+    showFileTab(path, file, image, errorMessage, true, select);
   }
 
   /**
@@ -2652,14 +2665,16 @@ public final class Workbench extends StackPane {
    * @param imageMode    是否图片模式
    */
   private void showFileTab(String path, WorkbenchModel.FilePreview file, Image image,
-      String errorMessage, boolean imageMode) {
+      String errorMessage, boolean imageMode, boolean select) {
     if (file == null) {
       return;
     }
     sinkDrawerIfMaximized();
     String id = "file:" + path;
     if (tabBar.item(id) != null) {
-      tabBar.select(id);
+      if (select) {
+        tabBar.select(id);
+      }
       return;
     }
     FilePane pane = new FilePane();
@@ -2687,9 +2702,9 @@ public final class Workbench extends StackPane {
             FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
         .tooltip(path)
         .labelStyleClass(tabGitStyle(gitMarks.get(path)));
-    tabBar.addTab(item, true);
+    tabBar.addTab(item, select);
     openFilePaths.add(path);
-    if (!pendingRestoreActive.isBlank() && pendingRestoreActive.equals(path)) {
+    if (select && !pendingRestoreActive.isBlank() && pendingRestoreActive.equals(path)) {
       tabBar.select(id);
       pendingRestoreActive = "";
     }
@@ -6122,7 +6137,8 @@ public final class Workbench extends StackPane {
     for (String path : paths) {
       if (path != null && !path.isBlank() && existsInWorkspace(path)) {
         existing.add(path);
-        openFileTab(path);
+        // 只有上次激活的文件页签才在异步加载完成后激活；普通文件页签不能抢走会话页签。
+        openFileTab(path, path.equals(pendingRestoreActive));
       }
     }
     // 记住的激活页签若已不在磁盘上就放弃，避免停在错误页上。
