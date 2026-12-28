@@ -471,6 +471,9 @@ public class FFileTree extends VBox {
   /** 删除回调：右键 Delete / Delete 键触发，由工作台弹确认框并执行永久删除。 */
   private java.util.function.Consumer<String> onDelete = path -> {};
 
+  /** 加入 .gitignore 回调：右键文件或目录行触发，参数是树内相对路径。 */
+  private java.util.function.Consumer<String> onAddToGitignore = path -> {};
+
   /** 文件行右键菜单；按行重建内容，同一时间只开一个。 */
   private final FPopover contextMenu = new FPopover().group("file-tree-menu");
 
@@ -575,6 +578,15 @@ public class FFileTree extends VBox {
    */
   public void setOnDelete(java.util.function.Consumer<String> handler) {
     onDelete = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册「加入 .gitignore」回调；文件与目录行右键都显示该菜单项。
+   *
+   * @param handler 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnAddToGitignore(java.util.function.Consumer<String> handler) {
+    onAddToGitignore = handler == null ? path -> {} : handler;
   }
 
   /**
@@ -1977,6 +1989,8 @@ public class FFileTree extends VBox {
       contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY_PATH), null,
           () -> FileActions.copy(absolute.toString()));
     }
+    contextMenu.addItem(I18n.get(I18nKeys.UI_GIT_IGNORE_ADD), null,
+        () -> onAddToGitignore.accept(item.path()));
     contextMenu.addSeparator();
     contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_REVEAL), null,
         () -> onOpenInExplorer.accept(item.path()));

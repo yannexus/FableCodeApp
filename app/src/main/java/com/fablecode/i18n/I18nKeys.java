@@ -103,6 +103,8 @@ public final class I18nKeys {
     public static final String ACP_ERROR_SESSION_CREATE = "acp.error.session_create";
     /** 提示词请求失败。 */
     public static final String ACP_ERROR_PROMPT = "acp.error.prompt";
+    /** Agent 拒绝了本次提示词（配额 / 内容策略 / 上游失败等）。 */
+    public static final String ACP_ERROR_PROMPT_REFUSED = "acp.error.prompt_refused";
     /** 历史会话恢复失败。 */
     public static final String ACP_ERROR_SESSION_LOAD = "acp.error.session_load";
     /** Agent 不支持 session/load。 */

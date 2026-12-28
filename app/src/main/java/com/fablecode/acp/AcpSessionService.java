@@ -509,6 +509,14 @@ public final class AcpSessionService implements AutoCloseable {
     /** 强制断开后必须先恢复原会话，不能直接向新进程发送旧 id。 */
     private boolean sessionNeedsRestore;
 
+    /**
+     * 发送路径里的静默 {@code session/load}（取消 / 重连后）正在回放历史。
+     *
+     * <p>此时界面已经展示过整段对话，Agent 重放的内容增量不能再作为实时事件发给 UI，
+     * 否则 sessionView 会把旧对话快速回放一遍并重复写进本地快照。</p>
+     */
+    private volatile boolean replaySuppressed;
+
     /** 当前客户端的初始化结果（能力判定用）；随 client 一起清空。 */
     private AcpInitializeResult initializeResult;
 
@@ -1787,6 +1795,16 @@ public final class AcpSessionService implements AutoCloseable {
             AppLog.info(LogChannel.ACP,
                     "session_service_prompt_end sessionId={0} stopReason={1} elapsedMs={2}",
                     sessionId, result.stopReason(), elapsed);
+            if (result.refused()) {
+                // refusal / error 不是正常结束：Agent 往往没有产出任何正文（如 429 配额限流），
+                // 必须把 errorMessage 作为失败展示，不能静默落回「已完成」。
+                String detail = result.errorDetail();
+                AppLog.warn(LogChannel.ACP,
+                        "session_service_prompt_refused sessionId={0} stopReason={1} detail={2}",
+                        sessionId, result.stopReason(), detail);
+                finishRound(round, new Event.Failed(I18nKeys.ACP_ERROR_PROMPT_REFUSED, detail));
+                return;
+            }
             finishRound(round, new Event.Completed(result.stopReason()));
         } catch (StartFailure e) {
             if (e instanceof AuthRequiredSignal auth) {
@@ -2427,7 +2445,18 @@ public final class AcpSessionService implements AutoCloseable {
             }
         }
         try {
-            AcpSession session = restoreId == null ? current.newSession(cwd) : current.loadSession(restoreId, cwd);
+            AcpSession session;
+            if (restoreId == null) {
+                session = current.newSession(cwd);
+            } else {
+                // 发送 / 预加载路径里的静默恢复：界面已有历史，session/load 的回放增量一律丢弃。
+                replaySuppressed = true;
+                try {
+                    session = current.loadSession(restoreId, cwd);
+                } finally {
+                    replaySuppressed = false;
+                }
+            }
             JsonNode options;
             SessionSelection local = SessionSelection.EMPTY;
             if (restoreId == null) {
@@ -3148,11 +3177,21 @@ public final class AcpSessionService implements AutoCloseable {
         synchronized (lock) {
             if (closed.get() || epoch != clientEpoch
                     || (activeRound != null && activeRound.cancelling)) return;
+            // 静默恢复（发送路径里的 session/load）正在重放历史：内容增量当作回放丢弃，
+            // 既不发给 UI 重复渲染，也不把回放当作本轮已产出更新。
+            if (replaySuppressed && isReplayContent(update.kind())) return;
             if (activeRound != null) {
                 activeRound.sawUpdate = true;
             }
         }
         onUpdate(update);
+    }
+
+    /** session/update 中的对话内容类增量（会话加载时会整段重放）。 */
+    private static boolean isReplayContent(String kind) {
+        return "agent_message_chunk".equals(kind) || "agent_thought_chunk".equals(kind)
+                || "user_message_chunk".equals(kind)
+                || "tool_call".equals(kind) || "tool_call_update".equals(kind);
     }
 
     /**

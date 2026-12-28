@@ -71,6 +71,10 @@ public final class WorkspacePanelView extends VBox {
   private Consumer<String> onDelete = path -> {
   };
 
+  /** 加入 .gitignore 回调（右键文件 / 目录）。 */
+  private Consumer<String> onAddToGitignore = path -> {
+  };
+
   /** 行图标位图缓存：文件树 6 种文件 glyph（含通用 file）+ 1 种目录，同一主题下按类共享位图。 */
   private final Map<String, Image> iconImages = new HashMap<>();
 
@@ -97,6 +101,7 @@ public final class WorkspacePanelView extends VBox {
     tree.setOnPaste(request -> onPaste.accept(request));
     tree.setOnRename(path -> onRename.accept(path));
     tree.setOnDelete(path -> onDelete.accept(path));
+    tree.setOnAddToGitignore(path -> onAddToGitignore.accept(path));
   }
 
   /**
@@ -557,6 +562,16 @@ public final class WorkspacePanelView extends VBox {
    */
   public void setOnDelete(Consumer<String> callback) {
     onDelete = callback == null ? path -> {
+    } : callback;
+  }
+
+  /**
+   * 注册「加入 .gitignore」回调：文件树右键文件或目录时触发。
+   *
+   * @param callback 回调（参数是树内相对路径）；null 表示不处理
+   */
+  public void setOnAddToGitignore(Consumer<String> callback) {
+    onAddToGitignore = callback == null ? path -> {
     } : callback;
   }
 

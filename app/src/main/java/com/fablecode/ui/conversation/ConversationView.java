@@ -15,6 +15,9 @@ import com.fableui.ui.components.FTextShimmer;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.conversation.markdown.MarkdownBlock;
 import com.fablecode.ui.conversation.markdown.MarkdownStreamParser;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -64,6 +67,18 @@ import javafx.util.Duration;
  * </p>
  */
 public final class ConversationView extends StackPane {
+
+  /** 快照里保存的完整时间格式。 */
+  private static final DateTimeFormatter STORED_MESSAGE_TIME =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+  /** 当年非当天：省略年份。 */
+  private static final DateTimeFormatter SAME_YEAR_MESSAGE_TIME =
+      DateTimeFormatter.ofPattern("MM-dd HH:mm");
+
+  /** 当天：只显示时分。 */
+  private static final DateTimeFormatter TODAY_MESSAGE_TIME =
+      DateTimeFormatter.ofPattern("HH:mm");
 
   /** Jump to latest 按钮直径（逻辑像素）。 */
   static final double JUMP_BUTTON_SIZE = 36;
@@ -2179,7 +2194,8 @@ public final class ConversationView extends StackPane {
     boolean created = streamingView == null;
     if (created) {
       leaveEmptyState();
-      streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT), time);
+      streamingView = FMessage.assistant(I18n.get(I18nKeys.CONVERSATION_AGENT),
+          displayMessageTime(time));
       attachMessageActions(streamingView, null, true, () -> streamingText.toString());
       streamingTime = time == null ? "" : time;
       rows.add(new Row(streamingView, false));
@@ -2577,6 +2593,44 @@ public final class ConversationView extends StackPane {
   }
 
   /**
+   * 消息身份行显示时间：当天只显示 {@code HH:mm}，当年显示 {@code MM-dd HH:mm}，
+   * 跨年保留 {@code yyyy-MM-dd HH:mm}；旧快照只有时分时原样返回。
+   *
+   * @param stored 快照里保存的时间文本
+   * @return 展示文本
+   */
+  static String displayMessageTime(String stored) {
+    return formatMessageTime(stored, LocalDateTime.now());
+  }
+
+  /**
+   * 按给定“现在”格式化消息时间，便于测试。
+   *
+   * @param stored 快照里保存的时间文本
+   * @param now    当前时间
+   * @return 展示文本
+   */
+  static String formatMessageTime(String stored, LocalDateTime now) {
+    if (stored == null || stored.isBlank()) {
+      return stored == null ? "" : stored;
+    }
+    LocalDateTime moment;
+    try {
+      moment = LocalDateTime.parse(stored.strip(), STORED_MESSAGE_TIME);
+    } catch (DateTimeParseException legacyOrInvalid) {
+      return stored;
+    }
+    LocalDateTime current = now == null ? LocalDateTime.now() : now;
+    if (moment.toLocalDate().equals(current.toLocalDate())) {
+      return TODAY_MESSAGE_TIME.format(moment);
+    }
+    if (moment.getYear() == current.getYear()) {
+      return SAME_YEAR_MESSAGE_TIME.format(moment);
+    }
+    return STORED_MESSAGE_TIME.format(moment);
+  }
+
+  /**
    * 渲染一条历史消息：身份行 + 正文 + 工具活动，不包含临时请求状态。
    *
    * @param message 消息
@@ -2590,9 +2644,10 @@ public final class ConversationView extends StackPane {
       return group;
     }
     String author = message.author().isBlank() ? defaultAuthor(message) : message.author();
+    String shownTime = displayMessageTime(message.time());
     FMessage view = message.role() == MessageRole.USER
-        ? FMessage.user(author, message.time())
-        : FMessage.assistant(author, message.time());
+        ? FMessage.user(author, shownTime)
+        : FMessage.assistant(author, shownTime);
     // 段落 / 标题 / 列表 / 围栏代码块走 Markdown 渲染（原型 #standard 的正文就含列表与代码块）
     MarkdownRenderer.render(view.body(), message.markdown());
     // 附件在文字之前，且图片在文件之前：倒序插入保证组内顺序与发送顺序一致。

@@ -3276,6 +3276,7 @@ public final class Workbench extends StackPane {
     workspaceView.setOnPaste(this::pasteWorkspacePaths);
     workspaceView.setOnRename(this::renameWorkspacePath);
     workspaceView.setOnDelete(this::confirmDeleteWorkspacePath);
+    workspaceView.setOnAddToGitignore(path -> gitActions.requestAddToIgnore(List.of(path)));
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);
     workspaceView.tree().setOnStateChanged(this::onTreeStateChanged);

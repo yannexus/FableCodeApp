@@ -114,6 +114,29 @@ class FFileTreeInteractionTest {
         });
     }
 
+    /** 文件与目录右键都提供「Add to .gitignore」，传入树内相对路径。 */
+    @Test
+    void fileAndFolderContextMenuOfferAddToGitignore() throws Exception {
+        fx(() -> {
+            FFileTree tree = tree();
+            tree.expanded("src", true);
+            List<String> ignored = new ArrayList<>();
+            tree.setOnAddToGitignore(ignored::add);
+
+            Event.fireEvent(row(tree, "README.md"), contextMenu());
+            Node root = tree.getScene().getRoot();
+            root.applyCss();
+            item(root, "Add to .gitignore").fire();
+
+            Event.fireEvent(row(tree, "src"), contextMenu());
+            root.applyCss();
+            item(root, "Add to .gitignore").fire();
+
+            assertEquals(List.of("README.md", "src"), ignored,
+                "文件和目录都应交出树内相对路径");
+        });
+    }
+
     /** 脚本文件右键显示 Run 并触发回调；复制文件名 / 绝对路径对文件可见。 */
     @Test
     void scriptContextMenuOffersRunAndCopyActions() throws Exception {

@@ -41,7 +41,7 @@ import javafx.application.Platform;
 import javafx.util.Duration;
 
 import java.nio.file.Path;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -76,8 +76,8 @@ import java.util.function.Consumer;
  */
 final class SessionController {
 
-    /** 消息身份行的时间格式，与预览数据一致。 */
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+    /** 消息身份行的时间格式：日期 + 时间。 */
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     /** 错误块技术详情上限：保留原生错误主体，避免异常栈撑爆布局。 */
     private static final int FAILURE_DETAIL_MAX = 2_000;
@@ -2579,7 +2579,17 @@ final class SessionController {
      * @return HH:mm
      */
     private static String now() {
-        return LocalTime.now().format(TIME_FORMAT);
+        return formatMessageTime(LocalDateTime.now());
+    }
+
+    /**
+     * 格式化消息身份行时间（日期 + 时间）。
+     *
+     * @param moment 时间点
+     * @return 展示文本
+     */
+    static String formatMessageTime(LocalDateTime moment) {
+        return moment == null ? "" : TIME_FORMAT.format(moment);
     }
 
     /**
