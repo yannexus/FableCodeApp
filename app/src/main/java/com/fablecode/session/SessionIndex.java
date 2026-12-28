@@ -280,6 +280,47 @@ public final class SessionIndex {
     }
 
     /**
+     * 批量归档 / 取消归档；一次读表、一次写盘。
+     *
+     * @param ids      会话 id 集合
+     * @param archived true 表示归档
+     * @return 实际找到并更新后的记录（目标状态未变化的记录也包含在内）
+     */
+    public List<SessionRecord> setArchived(java.util.Collection<String> ids, boolean archived) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        Set<String> keys = new HashSet<>();
+        for (String id : ids) {
+            if (id != null && !id.isBlank()) {
+                keys.add(id.trim());
+            }
+        }
+        if (keys.isEmpty()) {
+            return List.of();
+        }
+        List<SessionRecord> records = new ArrayList<>(load());
+        List<SessionRecord> updated = new ArrayList<>();
+        boolean changed = false;
+        for (int i = 0; i < records.size(); i++) {
+            SessionRecord record = records.get(i);
+            if (!keys.contains(record.id())) {
+                continue;
+            }
+            SessionRecord next = record.withArchived(archived);
+            if (next != record) {
+                records.set(i, next);
+                changed = true;
+            }
+            updated.add(next);
+        }
+        if (changed) {
+            save(records);
+        }
+        return List.copyOf(updated);
+    }
+
+    /**
      * 从索引里删除一条会话记录（会话正文由 {@link SessionTranscriptStore#delete} 负责）。
      *
      * @param id 会话 id

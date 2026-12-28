@@ -451,7 +451,8 @@
     -fx-background-color: -fx-fableui-fill;
 }
 
-.fx-session-row-active {
+.fx-session-row-active,
+.fx-session-row-selected {
     -fx-background-color: -fx-fableui-accent-soft;
     -fx-border-color: -fx-fableui-accent-soft;
 }

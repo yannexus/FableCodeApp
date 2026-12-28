@@ -1445,6 +1445,15 @@ public final class I18nKeys {
     public static final String UI_SESSION_DELETE_BODY = "ui.session.delete_body";
     /** 删除会话确认按钮。 */
     public static final String UI_SESSION_DELETE_ACTION = "ui.session.delete_action";
+
+    /** 多选时右键菜单标题：N 个会话已选中。 */
+    public static final String UI_SESSION_MULTI_SELECTED = "ui.session.multi_selected";
+
+    /** 批量删除确认标题。 */
+    public static final String UI_SESSION_DELETE_MANY_TITLE = "ui.session.delete_many_title";
+
+    /** 批量删除确认正文（参数为会话数）。 */
+    public static final String UI_SESSION_DELETE_MANY_BODY = "ui.session.delete_many_body";
     /** 文件页签：已修改徽标。 */
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */

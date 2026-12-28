@@ -380,6 +380,26 @@ class SessionIndexTest {
         assertFalse(index.load().get(0).archived());
     }
 
+    /** 批量归档一次处理多条记录，未选中的会话保持不变。 */
+    @Test
+    void batchArchiveUpdatesSelectedRecords() {
+        SessionIndex index = new SessionIndex(new ObjectMapper(), tempDir.resolve("sessions.json"));
+        index.record("s1", "One", "OpenCode", "/work", Instant.parse("2026-11-10T01:00:00Z"));
+        index.record("s2", "Two", "OpenCode", "/work", Instant.parse("2026-11-10T02:00:00Z"));
+        index.record("s3", "Three", "OpenCode", "/work", Instant.parse("2026-11-10T03:00:00Z"));
+
+        List<SessionRecord> updated = index.setArchived(List.of("s1", "s3"), true);
+
+        assertEquals(2, updated.size());
+        assertTrue(updated.stream().allMatch(SessionRecord::archived));
+        assertTrue(index.load().stream().filter(SessionRecord::archived)
+                .map(SessionRecord::id).toList().containsAll(List.of("s1", "s3")));
+        assertFalse(index.load().stream().filter(r -> r.id().equals("s2")).findFirst()
+                .orElseThrow().archived());
+        assertEquals(2, index.setArchived(List.of("s1", "s3"), false).size());
+        assertTrue(index.load().stream().noneMatch(SessionRecord::archived));
+    }
+
     /** 删除记录：只影响这一条，其余保持原样。 */
     @Test
     void deleteRemovesOnlyThatRecord() {

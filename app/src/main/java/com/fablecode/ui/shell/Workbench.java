@@ -3373,7 +3373,9 @@ public final class Workbench extends StackPane {
     });
     sessionsView.setOnRename(this::renameSession);
     sessionsView.setOnDelete(this::requestDeleteSession);
+    sessionsView.setOnDeleteMany(this::requestDeleteSessions);
     sessionsView.setOnArchivedChanged(this::setSessionArchived);
+    sessionsView.setOnArchivedChangedMany(this::setSessionsArchived);
     sessionsView.setOnOpen(this::openSessionFromList);
 
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
@@ -5549,44 +5551,120 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 多选删除确认：整批只确认一次，删除的是本地历史与列表记录，不动 Agent 侧会话。
+   *
+   * @param sessions 选中的会话
+   */
+  private void requestDeleteSessions(List<Session> sessions) {
+    if (sessions == null || sessions.isEmpty() || !preview.isBlank() || sessionIndex == null) {
+      return;
+    }
+    List<Session> targets = new ArrayList<>();
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (Session session : sessions) {
+      if (session != null && session.id() != null && !session.id().isBlank()
+          && seen.add(session.id())) {
+        targets.add(session);
+      }
+    }
+    if (targets.isEmpty()) {
+      return;
+    }
+    if (targets.size() == 1) {
+      requestDeleteSession(targets.get(0));
+      return;
+    }
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SESSION_DELETE_MANY_TITLE),
+        I18n.get(I18nKeys.UI_SESSION_DELETE_MANY_BODY, targets.size()))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.DANGER)
+        .icon(lucide(LucideIcon.Glyph.TRASH, "fx-branch-danger-icon"));
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_SESSION_DELETE_ACTION));
+    confirm.getStyleClass().add("f-button-danger");
+    confirm.setOnAction(event -> {
+      dialog.hide();
+      deleteSessions(targets.stream().map(Session::id).toList());
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+  }
+
+  /**
    * 删除会话：先关页签（关闭会回写一次快照），再删索引与本地快照，最后重建列表。
    *
    * @param id 会话 id
    */
   private void deleteSession(String id) {
-    if (id == null || id.isBlank() || sessionIndex == null) {
+    if (id == null || id.isBlank()) {
       return;
     }
-    String tabId = sessionTabBySession.get(id);
-    if (tabId != null) {
-      if (tabBar.item(tabId) != null) {
-        // 删除会话必须真正终止 Agent，不能因为正在运行就转入后台。
-        forceCloseTabIds.add(tabId);
-        try {
-          tabBar.removeTab(tabId);
-        } finally {
-          forceCloseTabIds.remove(tabId);
-        }
-      } else if (backgroundSessions.containsKey(tabId)) {
-        releaseBackgroundSession(tabId);
+    deleteSessions(List.of(id));
+  }
+
+  /**
+   * 批量删除会话：一次后台任务删完索引与快照，再统一刷新会话列表。
+   *
+   * @param ids 会话 id 列表
+   */
+  private void deleteSessions(List<String> ids) {
+    if (ids == null || ids.isEmpty() || sessionIndex == null) {
+      return;
+    }
+    List<String> targets = new ArrayList<>();
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (String id : ids) {
+      if (id != null && !id.isBlank() && seen.add(id)) {
+        targets.add(id);
       }
+    }
+    if (targets.isEmpty()) {
+      return;
+    }
+    for (String id : targets) {
+      closeSessionTabForDelete(id);
     }
     SessionTranscriptStore store = transcripts();
     persistenceExecutor.execute(() -> {
-      boolean indexRemoved = sessionIndex.delete(id);
-      boolean snapshotRemoved = store.delete(id);
-      AppLog.info(LogChannel.APP, "session_deleted id={0} index={1} snapshot={2}",
-          id, indexRemoved, snapshotRemoved);
+      for (String id : targets) {
+        boolean indexRemoved = sessionIndex.delete(id);
+        boolean snapshotRemoved = store.delete(id);
+        AppLog.info(LogChannel.APP, "session_deleted id={0} index={1} snapshot={2}",
+            id, indexRemoved, snapshotRemoved);
+      }
       Platform.runLater(() -> {
         if (closed) {
           return;
         }
-        sessionRecords.remove(id);
-        sessionSelections.remove(id);
-        pendingSessionRowSync.remove(id);
+        for (String id : targets) {
+          sessionRecords.remove(id);
+          sessionSelections.remove(id);
+          pendingSessionRowSync.remove(id);
+        }
         refreshSessionList();
       });
     });
+  }
+
+  /** 删除前关闭该会话的页签或后台会话（在 FX 线程执行）。 */
+  private void closeSessionTabForDelete(String id) {
+    String tabId = sessionTabBySession.get(id);
+    if (tabId == null) {
+      return;
+    }
+    if (tabBar.item(tabId) != null) {
+      // 删除会话必须真正终止 Agent，不能因为正在运行就转入后台。
+      forceCloseTabIds.add(tabId);
+      try {
+        tabBar.removeTab(tabId);
+      } finally {
+        forceCloseTabIds.remove(tabId);
+      }
+    } else if (backgroundSessions.containsKey(tabId)) {
+      releaseBackgroundSession(tabId);
+    }
   }
 
   /**
@@ -5612,6 +5690,48 @@ public final class Workbench extends StackPane {
           return;
         }
         sessionRecords.put(updated.id(), updated);
+        refreshSessionList();
+      });
+    });
+  }
+
+  /**
+   * 批量归档 / 取消归档：一次读表写盘，完成后更新索引缓存并重建列表。
+   *
+   * @param sessions 选中的会话
+   * @param archived true 表示归档
+   */
+  private void setSessionsArchived(List<Session> sessions, boolean archived) {
+    if (sessions == null || sessions.isEmpty() || !preview.isBlank() || sessionIndex == null) {
+      return;
+    }
+    List<String> ids = new ArrayList<>();
+    java.util.Set<String> seen = new java.util.HashSet<>();
+    for (Session session : sessions) {
+      if (session != null && session.id() != null && !session.id().isBlank()
+          && seen.add(session.id())) {
+        ids.add(session.id());
+      }
+    }
+    if (ids.isEmpty()) {
+      return;
+    }
+    persistenceExecutor.execute(() -> {
+      List<SessionRecord> updated = sessionIndex.setArchived(ids, archived);
+      if (updated.isEmpty()) {
+        AppLog.warn(LogChannel.APP, "session_archive_failed ids={0} archived={1}",
+            ids.size(), archived);
+        return;
+      }
+      AppLog.info(LogChannel.APP, "session_archived count={0} archived={1}",
+          updated.size(), archived);
+      Platform.runLater(() -> {
+        if (closed) {
+          return;
+        }
+        for (SessionRecord record : updated) {
+          sessionRecords.put(record.id(), record);
+        }
         refreshSessionList();
       });
     });

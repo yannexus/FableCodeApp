@@ -9,7 +9,10 @@ import com.fableui.ui.components.FPulse;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.layout.FFlex;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -77,6 +80,12 @@ public final class SessionsPanelView extends VBox {
   /** 当前选中 id。 */
   private String activeId;
 
+  /** Ctrl / Shift 多选中的会话 id（保持点击顺序）。 */
+  private final LinkedHashSet<String> multiSelectedIds = new LinkedHashSet<>();
+
+  /** Shift 连续选择的起点 id（最近一次普通单击 / Ctrl 单击的行）。 */
+  private String rangeAnchorId;
+
   /** 行右键菜单：复用 FPopover，与页签右键菜单同一套外观。 */
   private final FPopover contextMenu = new FPopover().group("session-menu");
 
@@ -95,6 +104,12 @@ public final class SessionsPanelView extends VBox {
   /** 归档 / 取消归档回调（第二个参数为期望的归档态）。 */
   private BiConsumer<Session, Boolean> onArchivedChanged = (session, archived) -> {
   };
+
+  /** 批量删除回调；未设置时回退到逐条 {@link #onDelete}。 */
+  private Consumer<List<Session>> onDeleteMany;
+
+  /** 批量归档 / 取消归档回调；未设置时回退到逐条 {@link #onArchivedChanged}。 */
+  private BiConsumer<List<Session>, Boolean> onArchivedChangedMany;
 
   /**
    * 构造。
@@ -201,6 +216,15 @@ public final class SessionsPanelView extends VBox {
     if (activeId != null && !rows.containsKey(activeId)) {
       activeId = null;
     }
+    Iterator<String> selected = multiSelectedIds.iterator();
+    while (selected.hasNext()) {
+      if (!rows.containsKey(selected.next())) {
+        selected.remove();
+      }
+    }
+    if (rangeAnchorId != null && !rows.containsKey(rangeAnchorId)) {
+      rangeAnchorId = null;
+    }
     refreshSelection();
   }
 
@@ -243,6 +267,27 @@ public final class SessionsPanelView extends VBox {
   private void showContextMenu(Session session, boolean archived, Node anchor,
       double screenX, double screenY) {
     contextMenu.clear();
+    List<Session> targets = multiSelectedIds.size() > 1
+        && multiSelectedIds.contains(session.id()) ? selectedSessions() : List.of(session);
+    boolean multi = targets.size() > 1;
+    if (multi) {
+      contextMenu.addTitle(I18n.get(I18nKeys.UI_SESSION_MULTI_SELECTED, targets.size()));
+      boolean anyUnarchived = targets.stream().anyMatch(target -> !isArchived(target));
+      boolean anyArchived = targets.stream().anyMatch(this::isArchived);
+      if (anyUnarchived) {
+        contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_ARCHIVE), null,
+            () -> archiveSessions(targets, true));
+      }
+      if (anyArchived) {
+        contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_UNARCHIVE), null,
+            () -> archiveSessions(targets, false));
+      }
+      contextMenu.addSeparator();
+      contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_DELETE), null,
+          () -> deleteSessions(targets));
+      contextMenu.showAt(anchor, screenX, screenY);
+      return;
+    }
     contextMenu.addTitle(session.title());
     contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_COPY_SNAPSHOT_PATH),
         null, () -> onCopySessionPath.accept(session));
@@ -250,11 +295,108 @@ public final class SessionsPanelView extends VBox {
     contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_RENAME), null,
         () -> onRename.accept(session));
     contextMenu.addItem(I18n.get(archived ? I18nKeys.UI_SESSION_UNARCHIVE : I18nKeys.UI_SESSION_ARCHIVE),
-        null, () -> onArchivedChanged.accept(session, !archived));
+        null, () -> archiveSessions(targets, !archived));
     contextMenu.addSeparator();
     contextMenu.addItem(I18n.get(I18nKeys.UI_SESSION_DELETE), null,
-        () -> onDelete.accept(session));
+        () -> deleteSessions(targets));
     contextMenu.showAt(anchor, screenX, screenY);
+  }
+
+  /** 当前多选中的会话列表；按点击顺序返回仍存在的行。 */
+  private List<Session> selectedSessions() {
+    List<Session> selected = new ArrayList<>();
+    for (String id : multiSelectedIds) {
+      SessionRow row = rows.get(id);
+      if (row != null && row.current != null) {
+        selected.add(row.current);
+      }
+    }
+    return selected;
+  }
+
+  /** 会话是否位于归档分组。 */
+  private boolean isArchived(Session session) {
+    SessionRow row = session == null ? null : rows.get(session.id());
+    return row != null && row.archived;
+  }
+
+  /** 清空多选并刷新高亮。 */
+  private void clearMultiSelection() {
+    if (multiSelectedIds.isEmpty()) {
+      return;
+    }
+    multiSelectedIds.clear();
+    refreshSelection();
+  }
+
+  /** 切换某行的多选状态。 */
+  private void toggleMultiSelection(String id) {
+    rangeAnchorId = id;
+    if (!multiSelectedIds.add(id)) {
+      multiSelectedIds.remove(id);
+    }
+    refreshSelection();
+  }
+
+  /**
+   * Shift 连续选择：以最近一次单击行为锚点，选中两行之间的全部会话（跨未归档 / 归档分段）。
+   *
+   * @param targetId 目标行 id
+   * @param additive true 表示保留已有选择（Ctrl+Shift）
+   */
+  private void extendSelectionTo(String targetId, boolean additive) {
+    if (rangeAnchorId == null || !rows.containsKey(rangeAnchorId)) {
+      rangeAnchorId = targetId;
+      if (!additive) {
+        clearMultiSelection();
+      }
+      multiSelectedIds.add(targetId);
+      refreshSelection();
+      return;
+    }
+    List<String> order = new ArrayList<>(rows.keySet());
+    int anchorIndex = order.indexOf(rangeAnchorId);
+    int targetIndex = order.indexOf(targetId);
+    if (anchorIndex < 0 || targetIndex < 0) {
+      return;
+    }
+    int from = Math.min(anchorIndex, targetIndex);
+    int to = Math.max(anchorIndex, targetIndex);
+    if (!additive) {
+      multiSelectedIds.clear();
+    }
+    for (int index = from; index <= to; index++) {
+      multiSelectedIds.add(order.get(index));
+    }
+    refreshSelection();
+  }
+
+  /** 删除所选（单条走原有回调，多条优先批量回调）。 */
+  private void deleteSessions(List<Session> targets) {
+    List<Session> snapshot = List.copyOf(targets);
+    rangeAnchorId = null;
+    clearMultiSelection();
+    if (onDeleteMany != null) {
+      onDeleteMany.accept(snapshot);
+    } else {
+      for (Session target : snapshot) {
+        onDelete.accept(target);
+      }
+    }
+  }
+
+  /** 归档 / 取消归档所选。 */
+  private void archiveSessions(List<Session> targets, boolean archived) {
+    List<Session> snapshot = List.copyOf(targets);
+    rangeAnchorId = null;
+    clearMultiSelection();
+    if (onArchivedChangedMany != null) {
+      onArchivedChangedMany.accept(snapshot, archived);
+    } else {
+      for (Session target : snapshot) {
+        onArchivedChanged.accept(target, archived);
+      }
+    }
   }
 
   /**
@@ -288,6 +430,15 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
+   * 注册批量删除回调；多选删除时整批交给调用方确认一次。
+   *
+   * @param callback 回调；null 表示退回逐条 {@link #setOnDelete}
+   */
+  public void setOnDeleteMany(Consumer<List<Session>> callback) {
+    onDeleteMany = callback;
+  }
+
+  /**
    * 注册归档 / 取消归档回调。
    *
    * @param callback 回调；第二个参数为期望的归档态
@@ -295,6 +446,15 @@ public final class SessionsPanelView extends VBox {
   public void setOnArchivedChanged(BiConsumer<Session, Boolean> callback) {
     onArchivedChanged = callback == null ? (session, archived) -> {
     } : callback;
+  }
+
+  /**
+   * 注册批量归档 / 取消归档回调；未设置时退回逐条 {@link #setOnArchivedChanged}。
+   *
+   * @param callback 回调；第二个参数为期望的归档态
+   */
+  public void setOnArchivedChangedMany(BiConsumer<List<Session>, Boolean> callback) {
+    onArchivedChangedMany = callback;
   }
 
   /** 一行会话，持有子 Label 以便就地刷新。 */
@@ -372,16 +532,34 @@ public final class SessionsPanelView extends VBox {
       setOnMouseClicked(event -> {
         if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
         Session latest = current;
+        if (event.isShiftDown()) {
+          if (event.getClickCount() == 1) {
+            extendSelectionTo(latest.id(), event.isControlDown());
+          }
+          return;
+        }
+        if (event.isControlDown()) {
+          if (event.getClickCount() == 1) {
+            toggleMultiSelection(latest.id());
+          }
+          return;
+        }
+        rangeAnchorId = latest.id();
+        clearMultiSelection();
         activeId = latest.id();
         refreshSelection();
         onSelect.accept(latest);
         if (event.getClickCount() == 2) onOpen.accept(latest);
       });
-      // 右键：先选中该行，再弹出动作菜单。
+      // 右键：点在多选集合外时重置为单选该行，再弹出对应菜单。
       setOnContextMenuRequested(event -> {
         Session latest = current;
-        activeId = latest.id();
-        refreshSelection();
+        if (!multiSelectedIds.contains(latest.id())) {
+          multiSelectedIds.clear();
+          rangeAnchorId = latest.id();
+          activeId = latest.id();
+          refreshSelection();
+        }
         showContextMenu(latest, archived, this, event.getScreenX(), event.getScreenY());
         event.consume();
       });
@@ -466,9 +644,13 @@ public final class SessionsPanelView extends VBox {
    */
   private void refreshSelection() {
     for (SessionRow row : rows.values()) {
-      row.getStyleClass().remove("fx-session-row-active");
-      if (activeId != null && activeId.equals(row.getUserData())) {
+      row.getStyleClass().removeAll("fx-session-row-active", "fx-session-row-selected");
+      String id = (String) row.getUserData();
+      if (activeId != null && activeId.equals(id)) {
         row.getStyleClass().add("fx-session-row-active");
+      }
+      if (id != null && multiSelectedIds.contains(id)) {
+        row.getStyleClass().add("fx-session-row-selected");
       }
     }
   }
