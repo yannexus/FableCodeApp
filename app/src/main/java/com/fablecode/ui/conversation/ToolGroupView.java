@@ -25,11 +25,11 @@ public final class ToolGroupView extends VBox {
   /** 总行思考文本最多展示的尾部字符数；固定 3 行高度内展示，避免实时文本改变行高。 */
   private static final int THINKING_TAIL_MAX = 360;
 
-  /** 思考态总行固定展示行数：高度恒定，文本更新只重绘内容，不改变虚拟布局。 */
-  private static final int THINKING_LINES = 3;
+  /** 总行固定预留行数：所有状态（思考 / 工具 / 完成）始终预留同样高度，内容换行不改变虚拟布局。 */
+  private static final int SUMMARY_RESERVED_LINES = 3;
 
-  /** 普通态总行固定单行高度：高度唯一来源是 Java，CSS 不再声明 min/pref/max-height。 */
-  private static final double SUMMARY_HEIGHT = 24;
+  /** 总行最小预留高度：高度唯一来源是 Java，CSS 不再声明 min/pref/max-height。 */
+  private static final double MIN_SUMMARY_HEIGHT = 24;
 
   /** 可键盘操作的汇总按钮。 */
   private final FButton summary = FButton.of("", FButton.Variant.BARE);
@@ -56,16 +56,16 @@ public final class ToolGroupView extends VBox {
   /** 当前工具统计文本。 */
   private String statsText = "";
 
-  /** 思考态固定高度缓存（随字体变化重算）。 */
-  private double thinkingHeight = -1;
+  /** 总行单行行高缓存（随字体变化重算）。 */
+  private double summaryLineHeight = -1;
 
-  /** 上次计算固定高度时使用的字体。 */
-  private javafx.scene.text.Font thinkingHeightFont;
+  /** 上次计算行高时使用的字体。 */
+  private javafx.scene.text.Font summaryLineHeightFont;
 
-  /** 已写入总行的固定高度；只在状态切换或字体变化导致高度变化时重设，避免每个思考分片重复写入。 */
+  /** 已写入总行的固定高度；只在字体 / 内边距变化导致预留高度变化时重设，避免每个分片重复写入。 */
   private double appliedSummaryHeight = -1;
 
-  /** 思考态多行文本裁剪矩形：内容超出固定高度时裁掉，避免溢出影响相邻行。 */
+  /** 总行多行文本裁剪矩形：内容超出固定预留高度时裁掉，避免溢出影响相邻行。 */
   private final javafx.scene.shape.Rectangle summaryClip = new javafx.scene.shape.Rectangle();
 
   /** 是否有运行中 / 排队中的工具；有工具时统计优先于思考。 */
@@ -112,8 +112,8 @@ public final class ToolGroupView extends VBox {
     iconSlot.setMaxSize(14, 14);
     iconSlot.getChildren().addAll(chevron, sparkles);
     summary.setGraphic(iconSlot);
-    summary.setWrapText(false);
-    summary.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+    // 总行始终允许换行：其他内容（工具目标 / 状态词等）出现多行时由固定预留高度承接并裁切。
+    summary.setWrapText(true);
     summary.setAlignment(Pos.CENTER_LEFT);
     summary.setMaxWidth(Double.MAX_VALUE);
     summaryClip.widthProperty().bind(summary.widthProperty());
@@ -124,7 +124,10 @@ public final class ToolGroupView extends VBox {
     summaryShimmer = new FTextShimmer(summary);
     summaryPulse = new FPulse(summary);
     getChildren().addAll(summary, rows);
-    applySummaryHeight(SUMMARY_HEIGHT);
+    applySummaryHeight(reservedSummaryHeight());
+    // CSS 应用字体后行高会变化，按新字体重算一次预留高度，避免首次布局后高度跳变。
+    summary.fontProperty().addListener((obs, oldFont, newFont) ->
+        applySummaryHeight(reservedSummaryHeight()));
     setExpanded(false);
   }
 
@@ -285,7 +288,7 @@ public final class ToolGroupView extends VBox {
   }
 
   /**
-   * 设置总行固定高度；值未变化时直接跳过，避免思考流每个分片重复触发样式 / 布局。
+   * 设置总行固定高度；值未变化时直接跳过，避免内容流每个分片重复触发样式 / 布局。
    *
    * <p>总行高度只由 Java 管理：`.f-tool-summary` 不再声明 `-fx-min/pref/max-height`，
    * 否则作者样式表会静默覆盖 setter，真实界面里固定高度失效并导致底部跟随时页面抖动。</p>
@@ -305,12 +308,10 @@ public final class ToolGroupView extends VBox {
   /** 按“工具运行优先、其次思考、最后统计”的规则刷新总行。 */
   private void refreshSummary() {
     boolean showThinking = thinking && !thinkingDisplay.isBlank() && !toolsActive;
-    // 思考态只显示推理尾部并放开换行；总行不拼统计计数，也不补 `Thinking · ` 前缀与开头的省略号。
+    // 思考态只显示推理尾部；总行不拼统计计数，也不补 `Thinking · ` 前缀与开头的省略号。
     String text = showThinking ? thinkingDisplay : statsText;
-    if (summary.isWrapText() != showThinking) {
-      summary.setWrapText(showThinking);
-    }
-    applySummaryHeight(showThinking ? thinkingSummaryHeight() : SUMMARY_HEIGHT);
+    // 任何状态都使用同一预留高度：状态切换或内容换行都不改变总行 / 会话内容高度。
+    applySummaryHeight(reservedSummaryHeight());
     summary.setText(text);
     summary.setAccessibleText(text);
     chevron.setVisible(!showThinking);
@@ -327,24 +328,26 @@ public final class ToolGroupView extends VBox {
   }
 
   /**
-   * 思考态总行固定高度：按当前字体行高预留 {@link #THINKING_LINES} 行 + 内边距。
+   * 总行固定预留高度：按当前字体行高预留 {@link #SUMMARY_RESERVED_LINES} 行 + 内边距。
+   *
+   * <p>普通摘要、运行中工具文本、思考文本共用同一高度；任何内容出现多行都在预留区域
+   * 内换行并裁切，不再因为行数变化撑高 / 回缩总行。</p>
    *
    * @return 逻辑像素高度
    */
-  private double thinkingSummaryHeight() {
+  private double reservedSummaryHeight() {
     javafx.scene.text.Font font = summary.getFont() == null
         ? javafx.scene.text.Font.getDefault() : summary.getFont();
-    if (thinkingHeight > 0 && font.equals(thinkingHeightFont)) {
-      return thinkingHeight;
+    if (summaryLineHeight <= 0 || !font.equals(summaryLineHeightFont)) {
+      javafx.scene.text.Text probe = new javafx.scene.text.Text("Xg");
+      probe.setFont(font);
+      summaryLineHeight = Math.ceil(probe.getLayoutBounds().getHeight());
+      summaryLineHeightFont = font;
     }
-    javafx.scene.text.Text probe = new javafx.scene.text.Text("Xg");
-    probe.setFont(font);
-    double lineHeight = Math.ceil(probe.getLayoutBounds().getHeight());
     javafx.geometry.Insets insets = summary.getInsets();
     double verticalPadding = Math.max(6, insets.getTop() + insets.getBottom());
-    thinkingHeight = Math.max(24, Math.ceil(lineHeight * THINKING_LINES + verticalPadding + 2));
-    thinkingHeightFont = font;
-    return thinkingHeight;
+    return Math.max(MIN_SUMMARY_HEIGHT,
+        Math.ceil(summaryLineHeight * SUMMARY_RESERVED_LINES + verticalPadding + 2));
   }
 
   /** 把换行 / 制表符折成单行，避免总行被显式换行撑高。 */

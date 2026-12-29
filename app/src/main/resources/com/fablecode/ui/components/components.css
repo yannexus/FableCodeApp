@@ -274,7 +274,7 @@
     -fx-border-color: transparent;
     -fx-text-fill: -fx-fableui-text-secondary;
     -fx-padding: 3 2;
-    /* 高度（普通 24 / 思考态固定 3 行）统一由 ToolGroupView 在 Java 里管理，避免双声明。 */
+    /* 固定 3 行预留高度统一由 ToolGroupView 在 Java 里管理，避免双声明。 */
     -fx-font-size: 12.5px;
 }
 

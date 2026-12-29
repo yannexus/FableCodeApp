@@ -11,7 +11,8 @@
 ## 2026-12-29 — 审查 P1–P5 修复（本地未提交）
 
 - [x] P1 恢复页签兜底：`Workbench.showFileTab` 在无任何选中页签时兜底选中恢复的文件页签；测试 `WorkbenchSessionTabRestoreTest.startupWithOnlyFileTabsSelectsFallbackFileTab`。
-- [x] P2 总行高度单一来源：移除 `.f-tool-summary` 三个高度声明，`ToolGroupView` 仅在状态 / 字体导致高度变化时写 `min/pref/max`，不再逐帧设置内联样式；测试 `ToolGroupViewTest`。
+- [x] P2 总行高度单一来源：移除 `.f-tool-summary` 三个高度声明，`ToolGroupView` 仅在字体 / 内边距导致预留高度变化时写 `min/pref/max`，不再逐帧设置内联样式；测试 `ToolGroupViewTest`。
+- [x] 总行固定预留 3 行高度：任何状态（思考 / 工具 / 完成）统一预留，始终允许换行并裁切，状态切换与多行内容均不改变总行高度；测试 `ToolGroupViewTest.reservedSummaryHeightStaysFixedForMultilineToolContent`、`ConversationActivityTest`。
 - [x] P3 批量删除取消保留选区：`SessionsPanelView.setOnDeleteMany` 返回布尔值，`Workbench` 在确认回调里 `clearMultiSelection()`；测试 `SessionMultiSelectTest.asyncDeleteKeepsSelectionUntilCallerClears`。
 - [x] P4 旧长文件名快照路径：`SessionTranscriptStore.snapshotPath` 复用 `existingFile`；测试 `SessionTranscriptStoreTest.snapshotPathPrefersExistingLegacyFileUntilMigration`。
 - [x] P5 文档同步：`docs/UI_DESIGN.md` 清理残留统计说明并补高度单一来源；同步 `docs/HANDOFF.md`、`.mem/2026-12-28.md`、`.mem/2026-12-29.md`。

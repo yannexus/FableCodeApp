@@ -72,7 +72,7 @@ class ToolGroupViewTest {
       root.layout();
 
       var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
-      assertTrue(summary.isWrapText(), "thinking summary should wrap to show more content");
+      assertTrue(summary.isWrapText(), "summary should wrap content inside reserved height");
       assertTrue(summary.getText().length() >= 300,
           "thinking summary should keep much more reasoning text");
       assertFalse(summary.getText().contains("Tools"),
@@ -80,9 +80,9 @@ class ToolGroupViewTest {
       assertFalse(summary.getText().matches(".*\\d.*"),
           "thinking state should not append numeric counts");
       double firstHeight = summary.getHeight();
-      assertTrue(firstHeight > 24, "thinking summary should reserve multi-line height");
+      assertTrue(firstHeight > 24, "summary should reserve multi-line height");
       assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
-          "thinking summary height must be fixed even with stylesheets");
+          "summary height must be fixed even with stylesheets");
       assertEquals("", summary.getStyle() == null ? "" : summary.getStyle(),
           "summary height must be managed by Java, not inline styles");
 
@@ -91,15 +91,60 @@ class ToolGroupViewTest {
       root.applyCss();
       root.layout();
       assertEquals(firstHeight, summary.getHeight(), 0.5,
-          "thinking summary height must stay fixed while text updates");
+          "summary height must stay fixed while text updates");
 
       view.clearThinking();
       root.applyCss();
       root.layout();
-      assertFalse(summary.isWrapText(), "normal summary returns to single line");
+      assertTrue(summary.isWrapText(), "normal summary also wraps inside reserved height");
       assertFalse(summary.getText().contains("Checking the failing assertion"));
       assertEquals("Tools", summary.getText());
-      assertTrue(summary.getHeight() <= 24.5, "normal summary returns to single-line height");
+      assertEquals(firstHeight, summary.getHeight(), 0.5,
+          "normal summary keeps the same reserved height as thinking");
+    });
+  }
+
+  /** 非思考内容出现多行（工具目标含换行 / 长文本）时总行高度也不变化，思考切换同样不改变预留高度。 */
+  @Test
+  void reservedSummaryHeightStaysFixedForMultilineToolContent() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      javafx.scene.layout.StackPane root = new javafx.scene.layout.StackPane(view);
+      Scene scene = new Scene(root, 360, 240);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      root.applyCss();
+      root.layout();
+
+      ToolActivity multiline = new ToolActivity("Ran", "", "first line\nsecond line\nthird line\nfourth line",
+          ToolKind.COMMAND, ToolState.RUNNING, null, "", List.of("cmd"));
+      view.update(List.of(multiline));
+      root.applyCss();
+      root.layout();
+      var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
+      assertTrue(summary.isWrapText(), "tool summary text should be allowed to wrap");
+      assertTrue(summary.getText().contains("\n"), "test setup should provide multiline tool content");
+      double reserved = summary.getHeight();
+      assertTrue(reserved > 24, "reserved summary height should cover multiple lines");
+      assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
+          "multiline tool content must not enlarge the summary row");
+
+      view.setThinking("Reasoning stream with a different number of wrapped lines. ".repeat(8));
+      root.applyCss();
+      root.layout();
+      assertEquals(reserved, summary.getHeight(), 0.5,
+          "thinking state must reuse the same reserved height");
+
+      view.clearThinking();
+      view.update(List.of(new ToolActivity("Ran", "", "single line",
+          ToolKind.COMMAND, ToolState.COMPLETED, null, "", List.of("cmd"))));
+      root.applyCss();
+      root.layout();
+      assertEquals(reserved, summary.getHeight(), 0.5,
+          "completed single-line summary must keep the same reserved height");
+      assertEquals(reserved, summary.getMaxHeight(), 0.5);
     });
   }
 
