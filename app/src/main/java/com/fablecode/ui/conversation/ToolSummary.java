@@ -67,7 +67,11 @@ public final class ToolSummary {
       return label;
     }
     if (target.length() > ACTIVE_TARGET_MAX) {
-      target = "\u2026" + target.substring(target.length() - (ACTIVE_TARGET_MAX - 1));
+      int start = target.length() - (ACTIVE_TARGET_MAX - 1);
+      if (start > 0 && Character.isLowSurrogate(target.charAt(start))) {
+        start++;
+      }
+      target = "\u2026" + target.substring(start);
     }
     return label + " " + target;
   }

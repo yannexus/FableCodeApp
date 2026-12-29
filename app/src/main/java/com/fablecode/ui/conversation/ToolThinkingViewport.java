@@ -34,6 +34,12 @@ final class ToolThinkingViewport extends Region {
   private final Rectangle clip = new Rectangle();
   private final Timeline timeline = new Timeline();
 
+  /** 滑动缓冲窗口时新增的文本片段；非空表示这次更新靠新增片段高度计算滚动距离。 */
+  private String appendedSuffix = "";
+
+  /** 测量新增片段高度用的离屏文本节点（复用，不挂场景）。 */
+  private final javafx.scene.text.Text measureProbe = new javafx.scene.text.Text();
+
   private boolean textChanged;
   private boolean animateNext;
   private boolean positioned;
@@ -57,6 +63,7 @@ final class ToolThinkingViewport extends Region {
     text.setMaxWidth(Double.MAX_VALUE);
     text.setMouseTransparent(true);
     getChildren().add(text);
+    measureProbe.setLineSpacing(0);
 
     clip.widthProperty().bind(widthProperty());
     clip.heightProperty().bind(heightProperty());
@@ -90,11 +97,46 @@ final class ToolThinkingViewport extends Region {
     if (next.equals(previous)) {
       return;
     }
-    boolean appended = !previous.isEmpty() && next.startsWith(previous);
+    String delta = appendedDelta(previous, next);
+    boolean appended = !previous.isEmpty() && !delta.isEmpty();
+    boolean prefixAppend = appended && next.startsWith(previous);
     text.setText(next);
     textChanged = true;
+    // 缓冲截头（滑动窗口）时整体高度基本不变，需要按新增片段高度补出一段向上滚动距离。
+    appendedSuffix = appended && !prefixAppend ? delta : "";
     animateNext = appended && positioned;
     requestLayout();
+  }
+
+  /**
+   * 计算新文本相对旧文本追加的片段；无法判断为追加（内容被替换）时返回空串。
+   *
+   * <p>除直接前缀追加外，也识别缓冲截头后的滑动窗口：新文本以旧文本的后缀开头，
+   * 尾部多出新片段。</p>
+   *
+   * @param previous 旧文本
+   * @param next     新文本
+   * @return 追加片段；替换时为空串
+   */
+  static String appendedDelta(String previous, String next) {
+    if (next.startsWith(previous)) {
+      return next.substring(previous.length());
+    }
+    int probeLength = Math.min(24, next.length());
+    if (probeLength < 4 || previous.length() < probeLength) {
+      return "";
+    }
+    String probe = next.substring(0, probeLength);
+    int index = previous.indexOf(probe);
+    while (index >= 0) {
+      int overlap = previous.length() - index;
+      if (overlap >= probeLength && overlap < next.length()
+          && next.regionMatches(0, previous, index, overlap)) {
+        return next.substring(overlap);
+      }
+      index = previous.indexOf(probe, index + 1);
+    }
+    return "";
   }
 
   /** 清空文本、停止动画并复位偏移。 */
@@ -103,6 +145,7 @@ final class ToolThinkingViewport extends Region {
     text.setText("");
     text.setTranslateY(0);
     targetOffset = 0;
+    appendedSuffix = "";
     textChanged = false;
     animateNext = false;
     positioned = false;
@@ -155,6 +198,8 @@ final class ToolThinkingViewport extends Region {
 
     double target = Math.max(0, contentHeight - height);
     targetOffset = target;
+    String pendingSuffix = appendedSuffix;
+    appendedSuffix = "";
     if (!positioned || resync || (sizeChanged && !changed)) {
       snapTo(target);
       positioned = true;
@@ -166,13 +211,35 @@ final class ToolThinkingViewport extends Region {
       return;
     }
     double current = -text.getTranslateY();
-    boolean animate = animateNext && target >= current;
+    boolean animate = animateNext;
     animateNext = false;
-    if (animate && target - current > 0.5) {
+    if (animate && !pendingSuffix.isEmpty()) {
+      // 滑动窗口整体高度基本不变：从「新增片段藏在视口下方」的偏移平滑滚到底部锚点。
+      double extra = measureHeight(pendingSuffix, width);
+      double from = Math.max(0, target - extra);
+      from = Math.min(from, current);
+      if (target - from > 0.5) {
+        animateTo(from, target);
+      } else {
+        snapTo(target);
+      }
+    } else if (animate && target >= current && target - current > 0.5) {
       animateTo(current, target);
     } else {
       snapTo(target);
     }
+  }
+
+  /** 测量一段文本在当前可用宽度下的换行高度。 */
+  private double measureHeight(String value, double width) {
+    double available = width - text.getInsets().getLeft() - text.getInsets().getRight();
+    if (value.isEmpty() || available <= 0) {
+      return 0;
+    }
+    measureProbe.setFont(text.getFont());
+    measureProbe.setWrappingWidth(available);
+    measureProbe.setText(value);
+    return Math.max(0, measureProbe.getLayoutBounds().getHeight());
   }
 
   private void snapTo(double target) {

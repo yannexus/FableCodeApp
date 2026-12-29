@@ -86,6 +86,15 @@ class ToolSummaryTest {
     assertEquals("Tools", ToolSummary.text(List.of()));
   }
 
+  /** 长目标尾部截断不会切开 UTF-16 代理对（emoji 等）。 */
+  @Test
+  void longTargetTruncationKeepsSurrogatePairsIntact() {
+    String target = "src/" + "\uD83D\uDE00" + "y".repeat(58);
+    String text = ToolSummary.text(List.of(
+        named("Edit", ToolKind.EDIT, ToolState.RUNNING, target)));
+    assertEquals("Edit \u2026" + "y".repeat(58), text);
+  }
+
   /** 多行命令目标折叠为单个空格，总行摘要始终只有一行。 */
   @Test
   void multilineTargetCollapsesToSingleLine() {

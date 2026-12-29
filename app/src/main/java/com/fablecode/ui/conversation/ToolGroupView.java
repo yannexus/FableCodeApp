@@ -23,16 +23,13 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-/** 默认收起的连续工具组：汇总计数实时更新，总组和子行的展开状态各自保留。 */
+/** 默认收起的连续工具组：总行实时展示当前工具 / 思考内容，总组和子行的展开状态各自保留。 */
 public final class ToolGroupView extends VBox {
   /** 总行思考文本最多展示的尾部字符数；固定 3 行高度内展示，避免实时文本改变行高。 */
   private static final int THINKING_MAX_CHARS = 4_000;
 
-  /** 总行固定预留行数：所有状态（思考 / 工具 / 完成）始终预留同样高度，内容换行不改变虚拟布局。 */
+  /** 总行固定预留行数：所有状态（思考 / 工具 / 完成）始终预留同样高度，状态切换不改变虚拟布局。 */
   private static final int SUMMARY_RESERVED_LINES = 3;
-
-  /** 普通活动摘要固定 1 行。 */
-  private static final int SUMMARY_STATS_LINES = 1;
 
   /** 总行最小预留高度：高度唯一来源是 Java，CSS 不再声明 min/pref/max-height。 */
   private static final double MIN_SUMMARY_HEIGHT = 24;
@@ -92,9 +89,6 @@ public final class ToolGroupView extends VBox {
   /** 当前是否挂载思考态 graphic。 */
   private boolean thinkingGraphicActive;
 
-  /** 当前预留行数：思考态 3 行，普通活动摘要 1 行。 */
-  private int summaryLines = SUMMARY_STATS_LINES;
-
   /** 当前组内子项展开状态按首次出现的序号保存，目标/标题变化不重置。 */
   private final Map<Integer, Boolean> expandedRows = new LinkedHashMap<>();
 
@@ -150,9 +144,9 @@ public final class ToolGroupView extends VBox {
     summaryShimmer = new FTextShimmer(summary);
     summaryPulse = new FPulse(summary);
     getChildren().addAll(summary, rows);
-    applySummaryHeight(reservedSummaryHeight(summaryLines));
+    applySummaryHeight(reservedSummaryHeight(SUMMARY_RESERVED_LINES));
     summary.fontProperty().addListener((obs, oldFont, newFont) -> {
-      applySummaryHeight(reservedSummaryHeight(summaryLines));
+      applySummaryHeight(reservedSummaryHeight(SUMMARY_RESERVED_LINES));
       syncThinkingGeometry();
     });
     setExpanded(false);
@@ -267,7 +261,7 @@ public final class ToolGroupView extends VBox {
    * @param text 当前推理全文；空串表示退出思考态
    */
   public void setThinking(String text) {
-    String value = normalize(text);
+    String value = normalizeThinking(text);
     if (value.isBlank()) {
       clearThinking();
       return;
@@ -335,11 +329,11 @@ public final class ToolGroupView extends VBox {
   /** 按“工具运行优先、其次思考、最后统计”的规则刷新总行。 */
   private void refreshSummary() {
     boolean showThinking = thinking && !thinkingDisplay.isBlank() && !toolsActive;
-    summaryLines = showThinking ? SUMMARY_RESERVED_LINES : SUMMARY_STATS_LINES;
-    // 思考态 3 行滚动视口；其余活动摘要严格单行，超出省略。
-    applySummaryHeight(reservedSummaryHeight(summaryLines));
+    // 高度始终预留 3 行，思考 / 工具 / 完成状态切换不改变总行高度，避免贴底跟随时整页跳动；
+    // 普通活动摘要只渲染单行文本，超出省略。
+    applySummaryHeight(reservedSummaryHeight(SUMMARY_RESERVED_LINES));
     String text = showThinking ? thinkingDisplay : statsText;
-    summary.setAccessibleText(text);
+    summary.setAccessibleText(showThinking ? normalize(text) : text);
     if (showThinking) {
       showThinkingSummary(text);
     } else {
@@ -367,7 +361,8 @@ public final class ToolGroupView extends VBox {
       summary.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
       thinkingGraphicActive = true;
     }
-    summary.setText(text);
+    // 按钮自身文本保持单行（无障碍 / 旧断言兼容）；滚动视口保留推理原文的分段换行。
+    summary.setText(normalize(text));
     thinkingViewport.setText(text);
     syncThinkingGeometry();
   }
@@ -410,8 +405,8 @@ public final class ToolGroupView extends VBox {
   /**
    * 总行固定预留高度：按当前字体行高预留 {@link #SUMMARY_RESERVED_LINES} 行 + 内边距。
    *
-   * <p>普通摘要、运行中工具文本、思考文本共用同一高度；任何内容出现多行都在预留区域
-   * 内换行并裁切，不再因为行数变化撑高 / 回缩总行。</p>
+   * <p>普通摘要、运行中工具文本、思考文本共用同一高度：普通摘要严格单行并由省略号截断，
+   * 思考文本在三行滚动视口内展示；任何内容变化都不改变总行高度。</p>
    *
    * @return 逻辑像素高度
    */
@@ -430,9 +425,37 @@ public final class ToolGroupView extends VBox {
         Math.ceil(summaryLineHeight * lines + verticalPadding + 2));
   }
 
-  /** 把换行 / 制表符折成单行，避免总行被显式换行撑高。 */
+  /** 把换行 / 制表符折成单行，避免普通活动摘要被显式换行撑高。 */
   private static String normalize(String text) {
     return text == null ? "" : text.replaceAll("\\s+", " ").trim();
+  }
+
+  /**
+   * 思考原文归一化：保留段落换行（滚动视口会按宽度换行展示），只统一换行符、
+   * 折叠行内连续空白并去掉首尾空行。
+   */
+  private static String normalizeThinking(String text) {
+    if (text == null) {
+      return "";
+    }
+    String unified = text.replace("\r\n", "\n").replace('\r', '\n');
+    String[] lines = unified.split("\n", -1);
+    StringBuilder out = new StringBuilder(unified.length());
+    for (String line : lines) {
+      if (!out.isEmpty()) {
+        out.append('\n');
+      }
+      out.append(line.replaceAll("[\t\f ]+", " ").strip());
+    }
+    int start = 0;
+    int end = out.length();
+    while (start < end && out.charAt(start) == '\n') {
+      start++;
+    }
+    while (end > start && out.charAt(end - 1) == '\n') {
+      end--;
+    }
+    return out.substring(start, end);
   }
 
   /** 取尾部字符；不在开头补省略号（思考态要求前后都不出现 “…”）。 */

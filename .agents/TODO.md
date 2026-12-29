@@ -8,15 +8,24 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-29 — 总行单行 / 思考滚动调整（未提交，待确认）
+## 2026-12-29 — 审查 P1–P4 修复（工作区未提交，待确认）
+
+- [x] **P1 滑动窗口滚动**：`ToolThinkingViewport` 识别缓冲截头后的滑动窗口（旧后缀 / 新前缀重叠提取新增片段），按新增片段高度计算滚动距离，超过 4000 字符后仍保持向上滚动动画；测试 `ToolGroupViewTest.slidingThinkingWindowStillAnimatesScroll`。
+- [x] **P2 总行统一预留高度**：所有状态统一预留 3 行高度，普通活动摘要仍只显示单行并由省略号截断，思考态使用 3 行滚动视口，状态切换不再引起贴底跟随整页跳动；更新 `ToolGroupViewTest` 与 `docs/UI_DESIGN.md`。
+- [x] **P3 文档状态同步**：`docs/HANDOFF.md` 基线更新到 `e1c3344` / 领先 5 个提交，§2.119 / §2.121 标为已提交，新增 §2.122；`.agents/TODO.md`、`.mem/2026-12-29.md` 同步。
+- [x] **P4 小修**：思考原文保留段落换行；`ToolSummary.activeText` 截断避免切开代理对；`ToolGroupView` 类与高度注释同步。
+- [x] 定向回归：`ToolGroupViewTest`（9）、`ToolGroupMotionTest`（5）、`ToolSummaryTest`（8）、`ConversationActivityTest`（22）、`ConversationToolSegmentTest`（3）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
+
+## 2026-12-29 — 总行单行 / 思考滚动调整（`e1c3344` 已提交未推送；高度策略由上一节修订）
 
 - [x] `ToolGroupView` 思考态改为固定 3 行 `ToolThinkingViewport` 滚动视口：追加文本平滑向上滚动到底部锚点，替换 / 尺寸变化对齐，清空 / 隐藏 / 离开场景停止动画。
 - [x] 普通 Agent 活动总行固定单行：折叠换行与连续空白，超长省略；思考态之外不再多行显示。
 - [x] `ToolSummary.normalizeTarget` 折叠目标换行 / 制表符；`components.css` 注释同步（高度仍由 Java 管理）。
 - [x] 定向回归：`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest`、`SessionToolMergeTest`、`SessionActivityPhaseTest` 及 conversation 包共 116 项通过（0 失败 / 0 跳过）。
-- [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
+- [x] 已提交 `e1c3344`（本地未推送）；全量测试、真机走查仍未做。
 
-## 2026-12-29 — 大型壳类拆分（未提交，待确认）
+## 2026-12-29 — 大型壳类拆分（`b3e25b5` 已提交未推送，待验收）
 
 - [x] Git 层：`GitService` 拆为门面 + `GitOperationsBase` + 六个操作助手；`WorkbenchGitActions` 拆为门面 + `WorkbenchGitSupport` + 六个动作助手，公共与包内静态钩子保持委托。
 - [x] `Workbench` 会话页签 / 列表索引 / 后台会话 / 重命名删除归档恢复移到 `WorkbenchSessions`；`AcpSessionService` / `ConversationView` / `SessionController` 按职责拆出单职责助手并保留旧入口委托。
@@ -25,7 +34,7 @@
 - [x] 文档同步：`docs/DESIGN.md`、`docs/HANDOFF.md`（§1、§2.120、§3）、`.mem/2026-12-29.md`、`.agents/TODO.md`。
 - [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
 
-## 2026-12-29 — 审查 P1–P5 修复（本地未提交）
+## 2026-12-29 — 审查 P1–P5 修复（`ab3b907` 已提交未推送）
 
 - [x] P1 恢复页签兜底：`Workbench.showFileTab` 在无任何选中页签时兜底选中恢复的文件页签；测试 `WorkbenchSessionTabRestoreTest.startupWithOnlyFileTabsSelectsFallbackFileTab`。
 - [x] P2 总行高度单一来源：移除 `.f-tool-summary` 三个高度声明，`ToolGroupView` 仅在字体 / 内边距导致预留高度变化时写 `min/pref/max`，不再逐帧设置内联样式；测试 `ToolGroupViewTest`。
@@ -33,7 +42,7 @@
 - [x] P3 批量删除取消保留选区：`SessionsPanelView.setOnDeleteMany` 返回布尔值，`Workbench` 在确认回调里 `clearMultiSelection()`；测试 `SessionMultiSelectTest.asyncDeleteKeepsSelectionUntilCallerClears`。
 - [x] P4 旧长文件名快照路径：`SessionTranscriptStore.snapshotPath` 复用 `existingFile`；测试 `SessionTranscriptStoreTest.snapshotPathPrefersExistingLegacyFileUntilMigration`。
 - [x] P5 文档同步：`docs/UI_DESIGN.md` 清理残留统计说明并补高度单一来源；同步 `docs/HANDOFF.md`、`.mem/2026-12-28.md`、`.mem/2026-12-29.md`。
-- [ ] 真机验收 12-27–29 改动：会话列表 Ctrl / Shift 多选与批量删除（取消保留选区）、思考态滚动条贴底持续刷新不抖动、恢复页签兜底与不抢占、旧长名快照复制路径。
+- [ ] 真机验收 12-27–29 改动：会话列表 Ctrl / Shift 多选与批量删除（取消保留选区）、总行所有状态统一预留 3 行高度时贴底持续刷新 / 状态切换不抖动、思考超过 4000 字符仍滚动、普通活动摘要单行、恢复页签兜底与不抢占、旧长名快照复制路径。
 - [ ] 真机验收用户消息 / Agent 显示名实时刷新与回合耗时、内存优化后长会话恢复与滚动、gzip 快照与旧长名迁移。
 
 ## 2026-12-24 — 文档基线同步与真机验收待办
