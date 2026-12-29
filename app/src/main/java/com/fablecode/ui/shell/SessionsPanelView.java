@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
@@ -105,8 +106,8 @@ public final class SessionsPanelView extends VBox {
   private BiConsumer<Session, Boolean> onArchivedChanged = (session, archived) -> {
   };
 
-  /** 批量删除回调；未设置时回退到逐条 {@link #onDelete}。 */
-  private Consumer<List<Session>> onDeleteMany;
+  /** 批量删除回调（返回 true 表示同步确认并执行，面板立即清空多选）；未设置时回退到逐条 {@link #onDelete}。 */
+  private Function<List<Session>, Boolean> onDeleteMany;
 
   /** 批量归档 / 取消归档回调；未设置时回退到逐条 {@link #onArchivedChanged}。 */
   private BiConsumer<List<Session>, Boolean> onArchivedChangedMany;
@@ -320,8 +321,8 @@ public final class SessionsPanelView extends VBox {
     return row != null && row.archived;
   }
 
-  /** 清空多选并刷新高亮。 */
-  private void clearMultiSelection() {
+  /** 清空多选并刷新高亮；异步确认的批量操作在用户确认执行后由调用方调用。 */
+  public void clearMultiSelection() {
     if (multiSelectedIds.isEmpty()) {
       return;
     }
@@ -371,17 +372,27 @@ public final class SessionsPanelView extends VBox {
     refreshSelection();
   }
 
-  /** 删除所选（单条走原有回调，多条优先批量回调）。 */
+  /**
+   * 删除所选（单条走原有回调，多条优先批量回调）。
+   *
+   * <p>批量回调返回 true 表示已同步确认并执行，面板立即清空多选；返回 false 表示进入异步确认
+   * （例如弹出确认框），取消时保留多选高亮，确认执行后由调用方调用 {@link #clearMultiSelection()}。</p>
+   */
   private void deleteSessions(List<Session> targets) {
     List<Session> snapshot = List.copyOf(targets);
     rangeAnchorId = null;
-    clearMultiSelection();
     if (onDeleteMany != null) {
-      onDeleteMany.accept(snapshot);
-    } else {
+      if (Boolean.TRUE.equals(onDeleteMany.apply(snapshot))) {
+        clearMultiSelection();
+      }
+      return;
+    }
+    try {
       for (Session target : snapshot) {
         onDelete.accept(target);
       }
+    } finally {
+      clearMultiSelection();
     }
   }
 
@@ -432,9 +443,12 @@ public final class SessionsPanelView extends VBox {
   /**
    * 注册批量删除回调；多选删除时整批交给调用方确认一次。
    *
+   * <p>回调返回 true 表示已同步确认并执行，面板立即清空多选；返回 false 表示异步确认，
+   * 多选保留到调用方确认执行后调用 {@link #clearMultiSelection()}。</p>
+   *
    * @param callback 回调；null 表示退回逐条 {@link #setOnDelete}
    */
-  public void setOnDeleteMany(Consumer<List<Session>> callback) {
+  public void setOnDeleteMany(Function<List<Session>, Boolean> callback) {
     onDeleteMany = callback;
   }
 

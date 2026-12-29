@@ -8,6 +8,16 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-29 — 审查 P1–P5 修复（本地未提交）
+
+- [x] P1 恢复页签兜底：`Workbench.showFileTab` 在无任何选中页签时兜底选中恢复的文件页签；测试 `WorkbenchSessionTabRestoreTest.startupWithOnlyFileTabsSelectsFallbackFileTab`。
+- [x] P2 总行高度单一来源：移除 `.f-tool-summary` 三个高度声明，`ToolGroupView` 仅在状态 / 字体导致高度变化时写 `min/pref/max`，不再逐帧设置内联样式；测试 `ToolGroupViewTest`。
+- [x] P3 批量删除取消保留选区：`SessionsPanelView.setOnDeleteMany` 返回布尔值，`Workbench` 在确认回调里 `clearMultiSelection()`；测试 `SessionMultiSelectTest.asyncDeleteKeepsSelectionUntilCallerClears`。
+- [x] P4 旧长文件名快照路径：`SessionTranscriptStore.snapshotPath` 复用 `existingFile`；测试 `SessionTranscriptStoreTest.snapshotPathPrefersExistingLegacyFileUntilMigration`。
+- [x] P5 文档同步：`docs/UI_DESIGN.md` 清理残留统计说明并补高度单一来源；同步 `docs/HANDOFF.md`、`.mem/2026-12-28.md`、`.mem/2026-12-29.md`。
+- [ ] 真机验收 12-27–29 改动：会话列表 Ctrl / Shift 多选与批量删除（取消保留选区）、思考态滚动条贴底持续刷新不抖动、恢复页签兜底与不抢占、旧长名快照复制路径。
+- [ ] 真机验收用户消息 / Agent 显示名实时刷新与回合耗时、内存优化后长会话恢复与滚动、gzip 快照与旧长名迁移。
+
 ## 2026-12-24 — 文档基线同步与真机验收待办
 
 - [x] 文档同步：`docs/HANDOFF.md`（§1 基线、§2.112–§2.114、§3–§5）、`docs/DESIGN.md`（§8.2 / §9.2 / §10）、`docs/UI_DESIGN.md`（§1 / §3.4 / §5.2 / §9.4 / §10）、`.mem/MEMORY.md`、`.mem/DOC-REVISIONS.md`、`.mem/2026-12-23.md`、`.mem/2026-12-24.md`。

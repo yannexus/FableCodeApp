@@ -352,13 +352,16 @@ public final class SessionTranscriptStore {
     }
 
     /**
-     * 会话快照文件的绝对路径，供「复制会话文件路径」使用；不检查文件是否存在、不做 IO。
+     * 会话快照文件的绝对路径，供「复制会话文件路径」使用。
+     *
+     * <p>优先返回磁盘上真实存在的文件路径：旧版 64 位长文件名尚未迁移时返回旧路径，
+     * 避免复制到尚不存在的短路径；短名与旧长名都不存在时返回规范短名路径。</p>
      *
      * @param sessionId 会话 ID
      * @return 绝对路径；空白 ID 返回 {@code null}
      */
     public Path snapshotPath(String sessionId) {
-        Path file = fileFor(sessionId);
+        Path file = existingFile(sessionId);
         return file == null ? null : file.toAbsolutePath().normalize();
     }
 

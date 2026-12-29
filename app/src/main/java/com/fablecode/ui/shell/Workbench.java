@@ -2704,6 +2704,12 @@ public final class Workbench extends StackPane {
         .labelStyleClass(tabGitStyle(gitMarks.get(path)));
     tabBar.addTab(item, select);
     openFilePaths.add(path);
+    // 恢复普通历史文件页签时不抢已恢复的会话页签；但若所有恢复完成后仍没有任何选中页签
+    // （上次激活的是 diff / 设置等不持久化页签且无可恢复会话），第一个文件页签兜底激活，
+    // 避免中央区停在「No tabs open」空态。
+    if (!select && tabBar.selectedId() == null) {
+      tabBar.select(id);
+    }
     if (select && !pendingRestoreActive.isBlank() && pendingRestoreActive.equals(path)) {
       tabBar.select(id);
       pendingRestoreActive = "";
@@ -5558,6 +5564,7 @@ public final class Workbench extends StackPane {
     confirm.getStyleClass().add("f-button-danger");
     confirm.setOnAction(event -> {
       dialog.hide();
+      sessionsView.clearMultiSelection();
       deleteSession(session.id());
     });
     dialog.addAction(cancel);
@@ -5568,11 +5575,15 @@ public final class Workbench extends StackPane {
   /**
    * 多选删除确认：整批只确认一次，删除的是本地历史与列表记录，不动 Agent 侧会话。
    *
+   * <p>确认框是异步的，这里始终返回 false，让面板在用户取消时保留多选高亮；
+   * 用户确认后由本方法显式调用 {@link SessionsPanelView#clearMultiSelection()}。</p>
+   *
    * @param sessions 选中的会话
+   * @return 始终为 false（异步确认，由确认回调清空多选）
    */
-  private void requestDeleteSessions(List<Session> sessions) {
+  private boolean requestDeleteSessions(List<Session> sessions) {
     if (sessions == null || sessions.isEmpty() || !preview.isBlank() || sessionIndex == null) {
-      return;
+      return false;
     }
     List<Session> targets = new ArrayList<>();
     java.util.Set<String> seen = new java.util.HashSet<>();
@@ -5583,11 +5594,11 @@ public final class Workbench extends StackPane {
       }
     }
     if (targets.isEmpty()) {
-      return;
+      return false;
     }
     if (targets.size() == 1) {
       requestDeleteSession(targets.get(0));
-      return;
+      return false;
     }
     FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_SESSION_DELETE_MANY_TITLE),
         I18n.get(I18nKeys.UI_SESSION_DELETE_MANY_BODY, targets.size()))
@@ -5600,11 +5611,13 @@ public final class Workbench extends StackPane {
     confirm.getStyleClass().add("f-button-danger");
     confirm.setOnAction(event -> {
       dialog.hide();
+      sessionsView.clearMultiSelection();
       deleteSessions(targets.stream().map(Session::id).toList());
     });
     dialog.addAction(cancel);
     dialog.addAction(confirm);
     dialog.show(overlay);
+    return false;
   }
 
   /**

@@ -83,6 +83,8 @@ class ToolGroupViewTest {
       assertTrue(firstHeight > 24, "thinking summary should reserve multi-line height");
       assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
           "thinking summary height must be fixed even with stylesheets");
+      assertEquals("", summary.getStyle() == null ? "" : summary.getStyle(),
+          "summary height must be managed by Java, not inline styles");
 
       // 滑动窗口文本变化（行数/字符宽度变化）不得改变总行高度。
       view.setThinking("Another streamed reasoning segment with different words. ".repeat(12));

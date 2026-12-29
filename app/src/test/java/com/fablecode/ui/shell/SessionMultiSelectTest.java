@@ -97,18 +97,59 @@ class SessionMultiSelectTest {
             first.fireEvent(ctrlClick());
             second.fireEvent(ctrlClick());
             AtomicReference<List<Session>> deleted = new AtomicReference<>();
-            view.setOnDeleteMany(deleted::set);
+            view.setOnDeleteMany(targets -> {
+                deleted.set(targets);
+                return true;
+            });
             second.fireEvent(contextMenu());
             root.applyCss();
             fireItem(root, "Delete");
             assertEquals(List.of("s1", "s2"),
                 deleted.get().stream().map(Session::id).toList());
+            assertFalse(first.getStyleClass().contains("fx-session-row-selected"),
+                "已同步确认的批量删除应清空多选");
 
             // 普通单击清空多选并恢复单击选择。
             first.fireEvent(ctrlClick());
             first.fireEvent(click(false));
             assertEquals("s1", singleSelected.get().id());
             assertFalse(first.getStyleClass().contains("fx-session-row-selected"));
+        });
+    }
+
+    /** 批量删除进入异步确认（返回 false）时保留多选高亮；取消后仍选中，确认执行后调用方清空。 */
+    @Test
+    void asyncDeleteKeepsSelectionUntilCallerClears() throws Exception {
+        fx(() -> {
+            SessionsPanelView view = new SessionsPanelView();
+            StackPane root = new StackPane(view);
+            new Scene(root, 320, 480);
+            view.setSessions(sessions());
+            root.applyCss();
+            root.layout();
+
+            Node first = row(view, "s1");
+            Node second = row(view, "s2");
+            first.fireEvent(ctrlClick());
+            second.fireEvent(ctrlClick());
+
+            AtomicBoolean requested = new AtomicBoolean();
+            view.setOnDeleteMany(targets -> {
+                requested.set(true);
+                return false;
+            });
+            second.fireEvent(contextMenu());
+            root.applyCss();
+            fireItem(root, "Delete");
+            assertTrue(requested.get());
+            assertTrue(first.getStyleClass().contains("fx-session-row-selected"),
+                "异步确认未完成前不能清空多选");
+            assertTrue(second.getStyleClass().contains("fx-session-row-selected"),
+                "取消确认后多选高亮应保留");
+
+            view.clearMultiSelection();
+            assertFalse(first.getStyleClass().contains("fx-session-row-selected"));
+            assertFalse(second.getStyleClass().contains("fx-session-row-selected"));
         });
     }
 

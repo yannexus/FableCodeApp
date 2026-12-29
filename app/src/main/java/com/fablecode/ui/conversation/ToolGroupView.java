@@ -28,6 +28,9 @@ public final class ToolGroupView extends VBox {
   /** 思考态总行固定展示行数：高度恒定，文本更新只重绘内容，不改变虚拟布局。 */
   private static final int THINKING_LINES = 3;
 
+  /** 普通态总行固定单行高度：高度唯一来源是 Java，CSS 不再声明 min/pref/max-height。 */
+  private static final double SUMMARY_HEIGHT = 24;
+
   /** 可键盘操作的汇总按钮。 */
   private final FButton summary = FButton.of("", FButton.Variant.BARE);
 
@@ -58,6 +61,9 @@ public final class ToolGroupView extends VBox {
 
   /** 上次计算固定高度时使用的字体。 */
   private javafx.scene.text.Font thinkingHeightFont;
+
+  /** 已写入总行的固定高度；只在状态切换或字体变化导致高度变化时重设，避免每个思考分片重复写入。 */
+  private double appliedSummaryHeight = -1;
 
   /** 思考态多行文本裁剪矩形：内容超出固定高度时裁掉，避免溢出影响相邻行。 */
   private final javafx.scene.shape.Rectangle summaryClip = new javafx.scene.shape.Rectangle();
@@ -118,6 +124,7 @@ public final class ToolGroupView extends VBox {
     summaryShimmer = new FTextShimmer(summary);
     summaryPulse = new FPulse(summary);
     getChildren().addAll(summary, rows);
+    applySummaryHeight(SUMMARY_HEIGHT);
     setExpanded(false);
   }
 
@@ -277,21 +284,33 @@ public final class ToolGroupView extends VBox {
     return summaryPulse.isRunning();
   }
 
+  /**
+   * 设置总行固定高度；值未变化时直接跳过，避免思考流每个分片重复触发样式 / 布局。
+   *
+   * <p>总行高度只由 Java 管理：`.f-tool-summary` 不再声明 `-fx-min/pref/max-height`，
+   * 否则作者样式表会静默覆盖 setter，真实界面里固定高度失效并导致底部跟随时页面抖动。</p>
+   *
+   * @param height 逻辑像素高度
+   */
+  private void applySummaryHeight(double height) {
+    if (appliedSummaryHeight > 0 && Math.abs(appliedSummaryHeight - height) < 0.01) {
+      return;
+    }
+    appliedSummaryHeight = height;
+    summary.setMinHeight(height);
+    summary.setPrefHeight(height);
+    summary.setMaxHeight(height);
+  }
+
   /** 按“工具运行优先、其次思考、最后统计”的规则刷新总行。 */
   private void refreshSummary() {
     boolean showThinking = thinking && !thinkingDisplay.isBlank() && !toolsActive;
     // 思考态只显示推理尾部并放开换行；总行不拼统计计数，也不补 `Thinking · ` 前缀与开头的省略号。
     String text = showThinking ? thinkingDisplay : statsText;
-    summary.setWrapText(showThinking);
-    if (showThinking) {
-      // 必须用内联样式：.f-tool-summary 的样式表高度会覆盖 setMinHeight / setMaxHeight，
-      // 导致真实界面里固定高度失效、文本换行时总行高度仍变化引起底部跟随时页面抖动。
-      double height = thinkingSummaryHeight();
-      summary.setStyle("-fx-min-height: " + height + "px; -fx-pref-height: "
-          + height + "px; -fx-max-height: " + height + "px;");
-    } else {
-      summary.setStyle("");
+    if (summary.isWrapText() != showThinking) {
+      summary.setWrapText(showThinking);
     }
+    applySummaryHeight(showThinking ? thinkingSummaryHeight() : SUMMARY_HEIGHT);
     summary.setText(text);
     summary.setAccessibleText(text);
     chevron.setVisible(!showThinking);

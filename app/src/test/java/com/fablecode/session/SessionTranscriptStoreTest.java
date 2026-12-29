@@ -205,6 +205,23 @@ class SessionTranscriptStoreTest {
         assertTrue(Files.exists(store.fileFor("ses_batch")));
     }
 
+    /** 复制快照路径：旧长名文件尚未迁移时返回真实存在的旧路径，短名存在后优先短名。 */
+    @Test
+    void snapshotPathPrefersExistingLegacyFileUntilMigration() throws Exception {
+        SessionTranscriptStore store = store();
+        Path legacy = directory.resolve(store.hash("ses_legacy_path") + ".json");
+        Files.writeString(legacy, "{}");
+        assertEquals(legacy.toAbsolutePath().normalize(),
+                store.snapshotPath("ses_legacy_path"),
+                "旧长名尚未迁移时复制路径必须指向真实存在的文件");
+
+        Path shortFile = store.fileFor("ses_legacy_path");
+        Files.writeString(shortFile, "{}");
+        assertEquals(shortFile.toAbsolutePath().normalize(),
+                store.snapshotPath("ses_legacy_path"),
+                "短名已存在时优先返回短名路径");
+    }
+
     /** 删除快照：文件消失、再读为空；不存在的会话返回 false。 */
     @Test
     void deletesSnapshotFile() {

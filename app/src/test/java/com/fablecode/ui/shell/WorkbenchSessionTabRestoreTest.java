@@ -311,4 +311,55 @@ class WorkbenchSessionTabRestoreTest {
                 "上次激活的会话页签应保持激活并进入恢复连接");
         });
     }
+
+    /**
+     * 上次激活的是不会保存的 diff 页签且没有可恢复会话：文件页签全部以非激活方式恢复，
+     * 仍必须有兜底激活页签，不能停在「No tabs open」空态。
+     *
+     * @throws Exception IO / FX
+     */
+    @Test
+    void startupWithOnlyFileTabsSelectsFallbackFileTab() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-tabs-ws-file-fallback");
+        appHome = Files.createTempDirectory("fablecode-tabs-home-file-fallback");
+        System.setProperty(AppPaths.PROJECT_PROPERTY, workspace.toAbsolutePath().toString());
+        System.setProperty(AppPaths.HOME_PROPERTY, appHome.toAbsolutePath().toString());
+
+        String root = workspace.toAbsolutePath().normalize().toString();
+        Files.createDirectories(workspace.resolve("scripts"));
+        Files.writeString(workspace.resolve("scripts/run.ps1"), "Write-Host hi");
+        WorkspaceTreeStateStore store = new WorkspaceTreeStateStore(new ObjectMapper(),
+                AppPaths.workspaceStateFile());
+        // diff 页签不保存：activeFile / activeSession 均为空，只有文件页签且无会话页签。
+        store.save(root, new WorkspaceTreeStateStore.State(List.of(), "",
+                List.of("scripts/run.ps1"), "", List.of(), ""));
+
+        fx(() -> {
+            Workbench workbench = new Workbench("");
+            opened = workbench;
+            new Scene(new StackPane(workbench), 1440, 900);
+        });
+
+        long deadline = System.currentTimeMillis() + 8000;
+        AtomicInteger fileTabs = new AtomicInteger();
+        while (System.currentTimeMillis() < deadline) {
+            fx(() -> {
+                FTabBar tabs = (FTabBar) opened.lookup(".f-tab-bar");
+                fileTabs.set((int) tabs.tabs().stream()
+                    .filter(item -> item.id().equals("file:scripts/run.ps1"))
+                    .count());
+            });
+            if (fileTabs.get() == 1) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertEquals(1, fileTabs.get(), "脚本文件页签应恢复");
+
+        fx(() -> {
+            FTabBar tabs = (FTabBar) opened.lookup(".f-tab-bar");
+            assertEquals("file:scripts/run.ps1", tabs.selectedId(),
+                "没有任何选中页签时必须兜底激活一个文件页签");
+        });
+    }
 }
