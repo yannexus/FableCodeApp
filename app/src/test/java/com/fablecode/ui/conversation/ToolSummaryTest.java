@@ -85,4 +85,16 @@ class ToolSummaryTest {
   void emptyToolsFallbackToLabel() {
     assertEquals("Tools", ToolSummary.text(List.of()));
   }
+
+  /** 多行命令目标折叠为单个空格，总行摘要始终只有一行。 */
+  @Test
+  void multilineTargetCollapsesToSingleLine() {
+    String script = "$a = Get-Content README.md\r\nWrite-Output $a\n\tgit status";
+    String text = ToolSummary.text(List.of(
+        tool(ToolKind.COMMAND, ToolState.RUNNING, script)));
+    assertFalse(text.contains("\n"), text);
+    assertFalse(text.contains("\r"), text);
+    assertFalse(text.contains("\t"), text);
+    assertTrue(text.contains("Write-Output $a git status"), text);
+  }
 }

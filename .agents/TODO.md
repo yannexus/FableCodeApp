@@ -8,6 +8,14 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-29 — 总行单行 / 思考滚动调整（未提交，待确认）
+
+- [x] `ToolGroupView` 思考态改为固定 3 行 `ToolThinkingViewport` 滚动视口：追加文本平滑向上滚动到底部锚点，替换 / 尺寸变化对齐，清空 / 隐藏 / 离开场景停止动画。
+- [x] 普通 Agent 活动总行固定单行：折叠换行与连续空白，超长省略；思考态之外不再多行显示。
+- [x] `ToolSummary.normalizeTarget` 折叠目标换行 / 制表符；`components.css` 注释同步（高度仍由 Java 管理）。
+- [x] 定向回归：`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest`、`SessionToolMergeTest`、`SessionActivityPhaseTest` 及 conversation 包共 116 项通过（0 失败 / 0 跳过）。
+- [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
+
 ## 2026-12-29 — 大型壳类拆分（未提交，待确认）
 
 - [x] Git 层：`GitService` 拆为门面 + `GitOperationsBase` + 六个操作助手；`WorkbenchGitActions` 拆为门面 + `WorkbenchGitSupport` + 六个动作助手，公共与包内静态钩子保持委托。

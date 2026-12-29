@@ -563,7 +563,8 @@ class ConversationActivityTest {
       var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
       assertTrue(summary.isFocusTraversable());
       assertNull(summary.getTooltip(), "summary row no longer exposes a tooltip");
-      assertTrue(summary.isWrapText(), "summary wraps multiline content inside reserved height");
+      assertFalse(summary.isWrapText(), "activity summary stays on one line");
+      assertFalse(summary.getText().contains("\n"), "multiline command is collapsed into one summary line");
       for (boolean hover : List.of(false, true)) {
         summary.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("hover"), hover);
         summary.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("focused"), true);

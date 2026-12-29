@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD **`7af6c1d`**（`origin/fix` 落后 3 个提交，本地领先）。`master` 停在 `4f0dd35`（落后 `fix` 10 个提交）。2026-12-27–29 的提交链（新 → 旧）：`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。总行固定预留高度修复已提交为 `7af6c1d`（见 §2.119）；当前工作区有大型壳类拆分未提交（见 §2.120）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD **`b3e25b5`**（`origin/fix` 落后 4 个提交，本地领先）。`master` 停在 `4f0dd35`（落后 `fix` 10 个提交）。2026-12-27–29 的提交链（新 → 旧）：`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。总行固定预留高度修复已提交为 `7af6c1d`（见 §2.119），大型壳类拆分已提交为 `b3e25b5`（见 §2.120）；当前工作区有总行单行 / 思考滚动调整未提交（见 §2.121）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -140,13 +140,19 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
-### §2.120 2026-12-29 大型壳类拆分（本地未提交，待确认）
+### §2.120 2026-12-29 大型壳类拆分（`b3e25b5`，本地已提交未推送）
 
 - **Git 层：** `GitService` 保留公共 API、记录 / 枚举与包内测试钩子，命令执行与共用工具集中到 `GitOperationsBase`，读 / 分支 / 工作区 / 远端 / 提交 / stash 与 tag 操作拆到 `GitReadOperations` / `GitBranchOperations` / `GitWorkspaceOperations` / `GitRemoteOperations` / `GitCommitOperations` / `GitStashTagOperations`，门面统一委托。
 - **Git UI：** `WorkbenchGitActions` 保留宿主接线与 `gitKeyedFailure` / `canAutoPublishToOrigin` 静态钩子委托，公共写门禁在 `WorkbenchGitSupport`，分支 / 远端 / 发布 / 暂存 / stash / tag 操作拆到对应助手。
 - **Workbench 会话：** 会话页签生命周期、列表索引、后台会话、重命名 / 删除 / 归档与恢复移到 `WorkbenchSessions`；`Workbench` 保留 `sessionsOfWorkspace` / `belongsToWorkspace` / `orderSessionIds` 等包内钩子委托。
 - **会话页与控制器 / ACP / 会话视图：** `SessionPane` 的引用卡片与 Markdown 引用编解码移到 `SessionQuoteStrip`，待发队列面板移到 `SessionQueuePanel`；`AcpSessionService` 拆出认证、失败映射、模型选项解析、权限、提问、选择恢复 / 支持与更新映射；`ConversationView` 拆出条目渲染、行、行度量、滚动几何 / 追踪与虚拟化皮肤；`SessionController` 拆出事件泵、请求映射、工具模型与转写持久化。`ConversationScrollWidthTest` 的断言同步为 `ConversationVirtualSkin`。
-- **验证：** `com.fablecode.git.*Test`、`com.fablecode.acp.*Test`、`com.fablecode.ui.conversation.*Test`、`com.fablecode.ui.shell.Workbench*Test`、`SessionController*Test`、`SessionPane*Test` 等定向回归共 621 项全部通过（0 失败 / 6 跳过）；改动尚未提交，未跑全量测试与真机走查。
+- **验证：** `com.fablecode.git.*Test`、`com.fablecode.acp.*Test`、`com.fablecode.ui.conversation.*Test`、`com.fablecode.ui.shell.Workbench*Test`、`SessionController*Test`、`SessionPane*Test` 等定向回归共 621 项全部通过（0 失败 / 6 跳过）；已提交为 `b3e25b5`；未跑全量测试与真机走查。
+
+### §2.121 2026-12-29 思考总行三行滚动与普通摘要单行（本地未提交）
+
+- `ToolGroupView` 区分状态高度：思考态固定 3 行并使用新增 `ToolThinkingViewport` 三行滚动视口，追加推理文本时从当前偏移平滑向上滚到底部锚点，文本替换 / 视口尺寸变化直接对齐，清空、隐藏或离开场景停止动画并复位；普通活动摘要固定单行，换行与连续空白折叠为空格，超长由按钮省略号截断。
+- `ToolSummary.normalizeTarget` 折叠目标中的换行 / 制表符，保证多行命令不再撑开总行摘要；总行高度继续由 `ToolGroupView` 在 Java 中管理，CSS 只保留字体与颜色、不声明高度。
+- 测试：`ToolGroupViewTest` 更新为普通摘要单行 / 思考三行滚动与追加滚动动画断言；`ConversationActivityTest` 同步多行命令摘要断言；`ToolSummaryTest` 增加多行目标折叠用例；conversation 与相关 shell 定向测试 116 项通过（0 失败）。
 
 ### §2.119 2026-12-29 总行固定预留 3 行高度（本地未提交）
 
@@ -350,7 +356,7 @@
 
 ## 3. 当前未验证 / 风险
 
-- **12-29 大型壳类拆分未提交**：`GitService` / `WorkbenchGitActions` / `Workbench` / `SessionPane` / `AcpSessionService` / `ConversationView` / `SessionController` 已按职责拆分并保持旧入口委托，定向回归 621 项（0 失败 / 6 跳过）通过；未跑全量测试、未做真机走查，等待用户确认后提交。
+- **12-29 大型壳类拆分已提交、总行调整未提交**：壳类拆分已提交为 `b3e25b5`（见 §2.120）；随后 `ToolGroupView` 改为思考态三行滚动视口、普通摘要单行（见 §2.121），定向回归通过但未跑全量测试与真机走查，等待用户确认后提交。
 - **12-27–29 改动未真机走查**（§2.117–§2.119）：会话列表 Ctrl / Shift 多选与批量删除 / 归档（含批量删除确认取消后保留多选）；总行在滚动条贴底时持续刷新（思考 / 工具 / 完成 / 多行内容）不上下抖动，且固定预留 3 行高度观感可接受；重启恢复页签时脚本文件不抢占会话页签、仅有文件页签时兜底激活；旧长文件名快照未迁移时「复制会话路径」指向真实存在的文件。
 - **日志系统新能力未真机走查**（2026-12-24，§2.114）：真实运行确认日志抽屉行数跟随 `uiBufferLines`、状态后缀丢弃数 / 降级提示、JSON Lines 单行兜底、第三方 JUL 桥接输出与脱敏、运行期 60 秒清理不删活动文件、写入失败退避恢复；Windows / Linux 真机各走一遍启动 / 退出日志与 `awaitIdle` 收尾。
 - **文本文件编辑与保存未真机走查**（2026-12-23，§2.112）：真实窗口下点击 / 折行定位光标、方向键 / 翻页 / 输入法、粘贴与撤销重做（200 步）、`Ctrl/Cmd+S` 保存后的编码 / BOM / 换行风格保留、页签 `*` 标记、未保存时外部改动不覆盖编辑、保存失败保持脏状态；关闭脏页签确认弹窗与保存失败通知已在 `9978bf9` 实现（§2.115），待真机走查。

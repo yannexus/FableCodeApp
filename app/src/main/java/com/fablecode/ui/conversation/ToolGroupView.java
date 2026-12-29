@@ -15,18 +15,24 @@ import javafx.util.Duration;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /** 默认收起的连续工具组：汇总计数实时更新，总组和子行的展开状态各自保留。 */
 public final class ToolGroupView extends VBox {
   /** 总行思考文本最多展示的尾部字符数；固定 3 行高度内展示，避免实时文本改变行高。 */
-  private static final int THINKING_TAIL_MAX = 360;
+  private static final int THINKING_MAX_CHARS = 4_000;
 
   /** 总行固定预留行数：所有状态（思考 / 工具 / 完成）始终预留同样高度，内容换行不改变虚拟布局。 */
   private static final int SUMMARY_RESERVED_LINES = 3;
+
+  /** 普通活动摘要固定 1 行。 */
+  private static final int SUMMARY_STATS_LINES = 1;
 
   /** 总行最小预留高度：高度唯一来源是 Java，CSS 不再声明 min/pref/max-height。 */
   private static final double MIN_SUMMARY_HEIGHT = 24;
@@ -77,6 +83,18 @@ public final class ToolGroupView extends VBox {
   /** 思考尾部（总行展示用）。 */
   private String thinkingDisplay = "";
 
+  /** 思考态三行滚动视口。 */
+  private final ToolThinkingViewport thinkingViewport = new ToolThinkingViewport();
+
+  /** 思考态总行内容：图标槽 + 滚动视口，仅在思考态作为按钮 graphic。 */
+  private final HBox thinkingRow = new HBox(6);
+
+  /** 当前是否挂载思考态 graphic。 */
+  private boolean thinkingGraphicActive;
+
+  /** 当前预留行数：思考态 3 行，普通活动摘要 1 行。 */
+  private int summaryLines = SUMMARY_STATS_LINES;
+
   /** 当前组内子项展开状态按首次出现的序号保存，目标/标题变化不重置。 */
   private final Map<Integer, Boolean> expandedRows = new LinkedHashMap<>();
 
@@ -99,7 +117,6 @@ public final class ToolGroupView extends VBox {
   public ToolGroupView() {
     getStyleClass().add("fx-tool-group");
     summary.getStyleClass().addAll("fx-tool-summary", "f-tool-summary");
-    // 总行使用原分项的 4×8 实际路径；分项改用较小的 13px Lucide chevron。
     chevron.setContent("M0 0 L4 4 L0 8");
     chevron.setFill(javafx.scene.paint.Color.TRANSPARENT);
     chevron.setStrokeWidth(1.2);
@@ -112,8 +129,8 @@ public final class ToolGroupView extends VBox {
     iconSlot.setMaxSize(14, 14);
     iconSlot.getChildren().addAll(chevron, sparkles);
     summary.setGraphic(iconSlot);
-    // 总行始终允许换行：其他内容（工具目标 / 状态词等）出现多行时由固定预留高度承接并裁切。
-    summary.setWrapText(true);
+    summary.setWrapText(false);
+    summary.setTextOverrun(OverrunStyle.ELLIPSIS);
     summary.setAlignment(Pos.CENTER_LEFT);
     summary.setMaxWidth(Double.MAX_VALUE);
     summaryClip.widthProperty().bind(summary.widthProperty());
@@ -121,13 +138,23 @@ public final class ToolGroupView extends VBox {
     summary.setClip(summaryClip);
     summary.setOnAction(event -> setExpanded(!expanded));
     rows.getStyleClass().add("fx-tool-rows");
+    thinkingRow.getStyleClass().add("fx-tool-summary-thinking-row");
+    thinkingRow.setAlignment(Pos.TOP_LEFT);
+    thinkingRow.setMinWidth(0);
+    thinkingRow.setMaxWidth(Double.MAX_VALUE);
+    thinkingViewport.textNode().fontProperty().bind(summary.fontProperty());
+    thinkingViewport.textNode().textFillProperty().bind(summary.textFillProperty());
+    HBox.setHgrow(thinkingViewport, Priority.ALWAYS);
+    summary.widthProperty().addListener((obs, oldWidth, newWidth) -> syncThinkingGeometry());
+    summary.heightProperty().addListener((obs, oldHeight, newHeight) -> syncThinkingGeometry());
     summaryShimmer = new FTextShimmer(summary);
     summaryPulse = new FPulse(summary);
     getChildren().addAll(summary, rows);
-    applySummaryHeight(reservedSummaryHeight());
-    // CSS 应用字体后行高会变化，按新字体重算一次预留高度，避免首次布局后高度跳变。
-    summary.fontProperty().addListener((obs, oldFont, newFont) ->
-        applySummaryHeight(reservedSummaryHeight()));
+    applySummaryHeight(reservedSummaryHeight(summaryLines));
+    summary.fontProperty().addListener((obs, oldFont, newFont) -> {
+      applySummaryHeight(reservedSummaryHeight(summaryLines));
+      syncThinkingGeometry();
+    });
     setExpanded(false);
   }
 
@@ -141,7 +168,7 @@ public final class ToolGroupView extends VBox {
    */
   public void update(List<ToolActivity> tools) {
     lastTools = tools == null ? List.of() : List.copyOf(tools);
-    statsText = ToolSummary.text(lastTools);
+    statsText = normalize(ToolSummary.text(lastTools));
     toolsActive = lastTools.stream().anyMatch(tool ->
         tool.state() == ToolState.RUNNING || tool.state() == ToolState.QUEUED);
     refreshSummary();
@@ -245,7 +272,7 @@ public final class ToolGroupView extends VBox {
       clearThinking();
       return;
     }
-    thinkingDisplay = tail(value, THINKING_TAIL_MAX);
+    thinkingDisplay = tail(value, THINKING_MAX_CHARS);
     thinking = true;
     refreshSummary();
   }
@@ -308,23 +335,76 @@ public final class ToolGroupView extends VBox {
   /** 按“工具运行优先、其次思考、最后统计”的规则刷新总行。 */
   private void refreshSummary() {
     boolean showThinking = thinking && !thinkingDisplay.isBlank() && !toolsActive;
-    // 思考态只显示推理尾部；总行不拼统计计数，也不补 `Thinking · ` 前缀与开头的省略号。
+    summaryLines = showThinking ? SUMMARY_RESERVED_LINES : SUMMARY_STATS_LINES;
+    // 思考态 3 行滚动视口；其余活动摘要严格单行，超出省略。
+    applySummaryHeight(reservedSummaryHeight(summaryLines));
     String text = showThinking ? thinkingDisplay : statsText;
-    // 任何状态都使用同一预留高度：状态切换或内容换行都不改变总行 / 会话内容高度。
-    applySummaryHeight(reservedSummaryHeight());
-    summary.setText(text);
     summary.setAccessibleText(text);
+    if (showThinking) {
+      showThinkingSummary(text);
+    } else {
+      showStatsSummary(text);
+    }
     chevron.setVisible(!showThinking);
     chevron.setManaged(!showThinking);
     sparkles.setVisible(showThinking);
     sparkles.setManaged(showThinking);
 
-    // 运行中扫光；思考 / 排队 / 等待审批呼吸；完成与失败保持静止。
+    // 运行中扫光；思考 / 排队 / 等待脉冲；失败保持静止。
     boolean running = lastTools.stream().anyMatch(tool -> tool.state() == ToolState.RUNNING);
     boolean waiting = lastTools.stream().anyMatch(tool ->
         tool.state() == ToolState.QUEUED || tool.state() == ToolState.WAITING_APPROVAL);
     summaryShimmer.setActive(running);
     summaryPulse.setActive(!running && (showThinking || waiting));
+  }
+
+  /** 思考态：把图标槽与三行滚动视口挂到总行按钮上，并同步文本。 */
+  private void showThinkingSummary(String text) {
+    if (!thinkingGraphicActive) {
+      summary.setGraphic(null);
+      thinkingRow.getChildren().setAll(iconSlot, thinkingViewport);
+      summary.setGraphic(thinkingRow);
+      summary.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+      thinkingGraphicActive = true;
+    }
+    summary.setText(text);
+    thinkingViewport.setText(text);
+    syncThinkingGeometry();
+  }
+
+  /** 普通活动摘要：单行显示，换行折叠为空格，超宽由按钮省略号截断。 */
+  private void showStatsSummary(String text) {
+    if (thinkingGraphicActive) {
+      thinkingViewport.clear();
+      thinkingRow.getChildren().clear();
+      summary.setGraphic(null);
+      summary.setGraphic(iconSlot);
+      summary.setContentDisplay(ContentDisplay.LEFT);
+      thinkingGraphicActive = false;
+    }
+    summary.setText(text == null ? "" : text.replaceAll("\\s+", " ").trim());
+  }
+
+  /** 思考态视口对齐总行按钮的可用内容宽高，高度固定为预留的三行。 */
+  private void syncThinkingGeometry() {
+    if (!thinkingGraphicActive) {
+      return;
+    }
+    javafx.geometry.Insets insets = summary.getInsets();
+    double contentWidth = summary.getWidth() - insets.getLeft() - insets.getRight();
+    double contentHeight = summary.getHeight() - insets.getTop() - insets.getBottom();
+    if (contentWidth > 0) {
+      thinkingRow.setPrefWidth(contentWidth);
+    }
+    if (contentHeight > 0) {
+      thinkingRow.setMinHeight(contentHeight);
+      thinkingRow.setPrefHeight(contentHeight);
+      thinkingRow.setMaxHeight(contentHeight);
+      thinkingViewport.setMinHeight(contentHeight);
+      thinkingViewport.setPrefHeight(contentHeight);
+      thinkingViewport.setMaxHeight(contentHeight);
+      thinkingViewport.requestLayout();
+    }
   }
 
   /**
@@ -335,7 +415,7 @@ public final class ToolGroupView extends VBox {
    *
    * @return 逻辑像素高度
    */
-  private double reservedSummaryHeight() {
+  private double reservedSummaryHeight(int lines) {
     javafx.scene.text.Font font = summary.getFont() == null
         ? javafx.scene.text.Font.getDefault() : summary.getFont();
     if (summaryLineHeight <= 0 || !font.equals(summaryLineHeightFont)) {
@@ -347,7 +427,7 @@ public final class ToolGroupView extends VBox {
     javafx.geometry.Insets insets = summary.getInsets();
     double verticalPadding = Math.max(6, insets.getTop() + insets.getBottom());
     return Math.max(MIN_SUMMARY_HEIGHT,
-        Math.ceil(summaryLineHeight * SUMMARY_RESERVED_LINES + verticalPadding + 2));
+        Math.ceil(summaryLineHeight * lines + verticalPadding + 2));
   }
 
   /** 把换行 / 制表符折成单行，避免总行被显式换行撑高。 */
@@ -423,5 +503,10 @@ public final class ToolGroupView extends VBox {
   /** 指定序号的子行（回归用）。 */
   javafx.scene.Node rowAt(int index) {
     return rowViews.get(index);
+  }
+
+  /** 思考态滚动视口（测试钩子）。 */
+  ToolThinkingViewport thinkingViewport() {
+    return thinkingViewport;
   }
 }

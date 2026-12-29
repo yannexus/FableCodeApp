@@ -77,7 +77,7 @@ public final class ToolSummary {
     if (target == null) {
       return "";
     }
-    String value = target.trim().replace('\\', '/');
+    String value = target.trim().replace('\\', '/').replaceAll("\\s+", " ");
     while (value.startsWith("./")) {
       value = value.substring(2);
     }

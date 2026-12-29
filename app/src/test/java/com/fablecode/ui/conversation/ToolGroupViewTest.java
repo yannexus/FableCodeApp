@@ -66,47 +66,65 @@ class ToolGroupViewTest {
       root.applyCss();
       root.layout();
       view.update(List.of(tool("A", "a", ToolState.COMPLETED)));
+      root.applyCss();
+      root.layout();
+      var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
+      double statsHeight = summary.getHeight();
+      assertFalse(summary.isWrapText(), "normal activity summary stays single-line");
+
       String longThought = "Checking the failing assertion first. ".repeat(12);
       view.setThinking(longThought);
       root.applyCss();
       root.layout();
+      root.applyCss();
+      root.layout();
 
-      var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
-      assertTrue(summary.isWrapText(), "summary should wrap content inside reserved height");
-      assertTrue(summary.getText().length() >= 300,
+      ToolThinkingViewport viewport = view.thinkingViewport();
+      Label thinking = viewport.textNode();
+      assertTrue(thinking.isWrapText(), "thinking viewport wraps inside three-line window");
+      assertTrue(thinking.getText().length() >= 300,
           "thinking summary should keep much more reasoning text");
-      assertFalse(summary.getText().contains("Tools"),
+      assertFalse(thinking.getText().contains("Tools"),
           "thinking state should not append tool statistics");
-      assertFalse(summary.getText().matches(".*\\d.*"),
+      assertFalse(thinking.getText().matches(".*\\d.*"),
           "thinking state should not append numeric counts");
       double firstHeight = summary.getHeight();
-      assertTrue(firstHeight > 24, "summary should reserve multi-line height");
+      assertTrue(firstHeight > statsHeight, "thinking should reserve more height than single-line stats");
       assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
           "summary height must be fixed even with stylesheets");
       assertEquals("", summary.getStyle() == null ? "" : summary.getStyle(),
           "summary height must be managed by Java, not inline styles");
+      assertTrue(viewport.getHeight() > 0, "thinking viewport should have measurable height");
+      assertTrue(viewport.getWidth() > 100, "thinking viewport should fill the summary width");
+      assertEquals(viewport.getWidth(), thinking.getWidth(), 1.0,
+          "thinking text should use the full viewport width");
+      assertTrue(viewport.targetOffset() > 0, "long thought should scroll upward inside viewport");
+      assertEquals(viewport.targetOffset(), viewport.scrollOffset(), 0.5,
+          "first long thought starts at its bottom anchor");
 
-      // 滑动窗口文本变化（行数/字符宽度变化）不得改变总行高度。
-      view.setThinking("Another streamed reasoning segment with different words. ".repeat(12));
+      view.setThinking(longThought + " Additional tail text to scroll higher. ".repeat(4));
       root.applyCss();
       root.layout();
       assertEquals(firstHeight, summary.getHeight(), 0.5,
-          "summary height must stay fixed while text updates");
+          "summary height must stay fixed while thinking text updates");
+      assertTrue(viewport.isScrolling(), "appended reasoning should animate upward scroll");
 
       view.clearThinking();
       root.applyCss();
       root.layout();
-      assertTrue(summary.isWrapText(), "normal summary also wraps inside reserved height");
-      assertFalse(summary.getText().contains("Checking the failing assertion"));
+      root.applyCss();
+      root.layout();
+      assertFalse(summary.isWrapText(), "normal summary returns to single line");
       assertEquals("Tools", summary.getText());
-      assertEquals(firstHeight, summary.getHeight(), 0.5,
-          "normal summary keeps the same reserved height as thinking");
+      assertTrue(summary.getHeight() < firstHeight, "normal summary height should be one line");
+      assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
+          "single-line summary height stays fixed too");
     });
   }
 
   /** 非思考内容出现多行（工具目标含换行 / 长文本）时总行高度也不变化，思考切换同样不改变预留高度。 */
   @Test
-  void reservedSummaryHeightStaysFixedForMultilineToolContent() throws Exception {
+  void statsStaySingleLineWhileThinkingReservesThreeLines() throws Exception {
     fx(() -> {
       ToolGroupView view = new ToolGroupView();
       javafx.scene.layout.StackPane root = new javafx.scene.layout.StackPane(view);
@@ -124,27 +142,73 @@ class ToolGroupViewTest {
       root.applyCss();
       root.layout();
       var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
-      assertTrue(summary.isWrapText(), "tool summary text should be allowed to wrap");
-      assertTrue(summary.getText().contains("\n"), "test setup should provide multiline tool content");
-      double reserved = summary.getHeight();
-      assertTrue(reserved > 24, "reserved summary height should cover multiple lines");
+      assertFalse(summary.isWrapText(), "tool summary stats stay single-line");
+      assertFalse(summary.getText().contains("\n"), "multiline tool target is collapsed to one line");
+      assertTrue(summary.getText().contains("first line second line third line fourth line"));
+      double singleLineHeight = summary.getHeight();
+      assertTrue(singleLineHeight >= 24, "single-line summary keeps minimum readable height");
+      assertTrue(singleLineHeight < 40, "single-line stats should not reserve three-line height");
       assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
-          "multiline tool content must not enlarge the summary row");
+          "single-line tool content must not enlarge the summary row");
 
+      view.update(List.of());
       view.setThinking("Reasoning stream with a different number of wrapped lines. ".repeat(8));
       root.applyCss();
       root.layout();
-      assertEquals(reserved, summary.getHeight(), 0.5,
-          "thinking state must reuse the same reserved height");
+      root.applyCss();
+      root.layout();
+      double thinkingHeight = summary.getHeight();
+      assertTrue(thinkingHeight > singleLineHeight, "thinking should use the reserved three-line height");
+      assertEquals(summary.getMinHeight(), summary.getMaxHeight(), 0.5,
+          "thinking summary height stays fixed");
 
       view.clearThinking();
       view.update(List.of(new ToolActivity("Ran", "", "single line",
           ToolKind.COMMAND, ToolState.COMPLETED, null, "", List.of("cmd"))));
       root.applyCss();
       root.layout();
-      assertEquals(reserved, summary.getHeight(), 0.5,
-          "completed single-line summary must keep the same reserved height");
-      assertEquals(reserved, summary.getMaxHeight(), 0.5);
+      root.applyCss();
+      root.layout();
+      assertEquals(singleLineHeight, summary.getHeight(), 0.5,
+          "completed single-line summary returns to the single-line height");
+      assertEquals(singleLineHeight, summary.getMaxHeight(), 0.5);
+    });
+  }
+
+  /** 追加思考文本时在三行视口内向上滚动，且视口高度保持稳定。 */
+  @Test
+  void appendedThinkingScrollsUpwardInThreeLineWindow() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      StackPane root = new StackPane(view);
+      Scene scene = new Scene(root, 420, 240);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      root.applyCss();
+      root.layout();
+      String first = "First reasoning line with enough words to wrap across the small tool summary width. ".repeat(6);
+      view.setThinking(first);
+      root.applyCss();
+      root.layout();
+      root.applyCss();
+      root.layout();
+      ToolThinkingViewport viewport = view.thinkingViewport();
+      assertTrue(viewport.getHeight() > 0, "viewport should reserve visible height");
+      double baseOffset = viewport.scrollOffset();
+      assertTrue(baseOffset > 0, "long thought should be anchored to the latest lines");
+      assertEquals(baseOffset, viewport.targetOffset(), 0.5);
+
+      String appended = first
+          + "Newest reasoning continues below the previous window so the content scrolls upward. ".repeat(4);
+      view.setThinking(appended);
+      root.applyCss();
+      root.layout();
+      assertTrue(viewport.isScrolling(), "appending thought text should start an upward scroll animation");
+      assertTrue(viewport.targetOffset() > baseOffset, "new text should extend the bottom anchor upward");
+      assertTrue(viewport.scrollOffset() >= baseOffset, "animation should move upward, not backward");
+      view.clearThinking();
     });
   }
 
