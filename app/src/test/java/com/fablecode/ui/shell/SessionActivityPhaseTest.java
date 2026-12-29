@@ -3,6 +3,9 @@ package com.fablecode.ui.shell;
 import com.fablecode.acp.AcpSessionService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
+import com.fablecode.ui.conversation.ToolActivity;
+import com.fablecode.ui.conversation.ToolKind;
+import com.fablecode.ui.conversation.ToolState;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -15,7 +18,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 底部活动行的状态细分：无运行工具时按流式阶段区分等待 / 思考 / 输出回答，
@@ -80,6 +85,10 @@ class SessionActivityPhaseTest {
             Label label = (Label) pane.lookup(".fx-conversation-activity-text");
             assertNotNull(label, "activity row should exist while working");
             assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING), label.getText());
+            Label elapsed = (Label) pane.lookup(".fx-conversation-activity-elapsed");
+            assertNotNull(elapsed, "activity row should expose elapsed time");
+            assertEquals("0s", elapsed.getText());
+            assertTrue(elapsed.isVisible());
 
             pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING,
                     I18n.get(I18nKeys.UI_AGENT_STATUS_RESPONDING));
@@ -88,6 +97,9 @@ class SessionActivityPhaseTest {
 
             pane.setAgentActivity(WorkbenchModel.AgentActivity.WORKING, "");
             assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_THINKING), pane.activityText());
+
+            pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
+            assertFalse(elapsed.isVisible(), "elapsed label hides when activity ends");
         });
     }
 
@@ -104,33 +116,85 @@ class SessionActivityPhaseTest {
                 root.layout();
 
                 assertToolPhrase(controller, pane, tool("t1", "search", "grep", "src"),
-                        I18nKeys.UI_AGENT_STATUS_SEARCHING);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_SEARCHING_TARGET, "src"));
                 assertToolPhrase(controller, pane, tool("t2", "", "task", ""),
-                        I18nKeys.UI_AGENT_STATUS_SUBAGENT);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_SUBAGENT_TARGET, "task"));
                 assertToolPhrase(controller, pane, tool("t3", "", "write_file", "src/New.java"),
-                        I18nKeys.UI_AGENT_STATUS_WRITING);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_WRITING_TARGET, "src/New.java"));
                 assertToolPhrase(controller, pane, tool("t4", "edit", "edit", "src/Main.java"),
-                        I18nKeys.UI_AGENT_STATUS_EDITING);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING_TARGET, "src/Main.java"));
                 assertToolPhrase(controller, pane, tool("t5", "read", "read", "src/Main.java"),
-                        I18nKeys.UI_AGENT_STATUS_READING);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_READING_TARGET, "src/Main.java"));
                 assertToolPhrase(controller, pane, tool("t6", "fetch", "webfetch", ""),
-                        I18nKeys.UI_AGENT_STATUS_FETCHING);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_FETCHING_TARGET, "webfetch"));
                 assertToolPhrase(controller, pane, tool("t7", "execute", "shell", ""),
-                        I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND_TARGET, "shell"));
                 assertToolPhrase(controller, pane, tool("t8", "", "mystery_tool", ""),
-                        I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL);
+                        I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL_TARGET, "mystery_tool"));
             } finally {
                 controller.close();
             }
         });
     }
 
+    /** 仅排队 / 并行运行时：底部与总行一致优先最后一个运行工具，纯排队显示 Queued 而非 Running。 */
+    @Test
+    void currentToolSelectionMatchesSummaryAndQueuedWording() throws Exception {
+        fx(() -> {
+            SessionPane pane = new SessionPane("");
+            SessionController controller = new SessionController(pane, ROOT);
+            try {
+                new Scene(new StackPane(pane), 900, 700);
+
+                controller.onToolUpdated(tool("q1", "execute", "queue_cmd", "", "pending"));
+                assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_QUEUED_TARGET, "queue_cmd"),
+                        pane.activityText(), "纯排队工具使用 Queued 措辞，不冒充 Running");
+
+                controller.onToolUpdated(tool("r1", "execute", "first_cmd", "", "in_progress"));
+                assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND_TARGET, "first_cmd"),
+                        pane.activityText());
+
+                controller.onToolUpdated(tool("r2", "execute", "second_cmd", "", "in_progress"));
+                assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND_TARGET, "second_cmd"),
+                        pane.activityText(), "并行工具时底部与总行一致显示最后一个运行工具");
+            } finally {
+                controller.close();
+            }
+        });
+    }
+
+    /** 底部长目标：命令保留头部；路径保留尾部（文件名）；等待审批带目标。 */
+    @Test
+    void bottomTargetTruncationByToolKind() {
+        String longPath = "src/" + "nested/".repeat(10) + "Main.java";
+        ToolActivity read = new ToolActivity("Read", "", longPath, ToolKind.READ,
+                ToolState.RUNNING, null, "", List.of());
+        String readPhrase = SessionToolModel.statusText(read);
+        assertTrue(readPhrase.startsWith("Reading "), readPhrase);
+        assertTrue(readPhrase.contains("\u2026"), readPhrase);
+        assertTrue(readPhrase.endsWith("Main.java..."), readPhrase);
+
+        String longCommand = "mvn -pl app test " + "-Dflag=value ".repeat(12);
+        ToolActivity command = new ToolActivity("Run", "", longCommand, ToolKind.COMMAND,
+                ToolState.RUNNING, null, "", List.of());
+        String commandPhrase = SessionToolModel.statusText(command);
+        assertTrue(commandPhrase.startsWith("Running mvn -pl app test"), commandPhrase);
+        assertFalse(commandPhrase.contains("\u2026"), commandPhrase);
+
+        assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_QUEUED), SessionToolModel.statusText(
+                new ToolActivity("Run", "", "", ToolKind.COMMAND, ToolState.QUEUED, null, "",
+                        List.of())));
+        assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL_TARGET, "mvn test"),
+                SessionToolModel.statusText(new ToolActivity("Run", "", "mvn test",
+                        ToolKind.COMMAND, ToolState.WAITING_APPROVAL, null, "", List.of())));
+    }
+
     /** 推入一个运行中的工具、断言底部短语，随后收尾，避免多个运行中工具互相干扰。 */
     private static void assertToolPhrase(SessionController controller, SessionPane pane,
-                                         AcpSessionService.ToolCallState state, String expectedKey) {
+                                         AcpSessionService.ToolCallState state, String expected) {
         controller.onToolUpdated(state);
-        assertEquals(I18n.get(expectedKey), pane.activityText(),
-                "tool " + state.name() + " should map to " + expectedKey);
+        assertEquals(expected, pane.activityText(),
+                "tool " + state.name() + " should map to " + expected);
         controller.onToolUpdated(new AcpSessionService.ToolCallState(state.toolCallId(), state.title(),
                 state.description(), state.name(), state.kind(), "completed", state.location(),
                 state.input(), state.output(), state.contentLines()));
@@ -139,7 +203,13 @@ class SessionActivityPhaseTest {
     /** 构造一个运行中的工具快照。 */
     private static AcpSessionService.ToolCallState tool(String id, String kind, String name,
                                                         String location) {
-        return new AcpSessionService.ToolCallState(id, name, "", name, kind, "in_progress",
+        return tool(id, kind, name, location, "in_progress");
+    }
+
+    /** 构造指定协议状态的工具快照。 */
+    private static AcpSessionService.ToolCallState tool(String id, String kind, String name,
+                                                        String location, String status) {
+        return new AcpSessionService.ToolCallState(id, name, "", name, kind, status,
                 location, "", "", List.of());
     }
 }

@@ -151,6 +151,16 @@ class ConversationActivityTest {
     });
   }
 
+  /** 活动耗时格式化：秒 / 分秒 / 时分三档。 */
+  @Test
+  void activityElapsedFormatting() {
+    assertEquals("0s", ConversationView.formatActivityElapsed(0));
+    assertEquals("59s", ConversationView.formatActivityElapsed(59_999));
+    assertEquals("1m 00s", ConversationView.formatActivityElapsed(60_000));
+    assertEquals("1m 05s", ConversationView.formatActivityElapsed(65_000));
+    assertEquals("1h 01m", ConversationView.formatActivityElapsed(3_661_000));
+  }
+
   /** 会话结束隐藏活动行时槽位不收回，消息列高度与贴底滚动位置保持不变。 */
   @Test
   void endingActivityKeepsSlotHeightAndScrollPosition() throws Exception {

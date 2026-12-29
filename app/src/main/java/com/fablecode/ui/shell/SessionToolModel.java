@@ -8,6 +8,7 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ToolActivity;
 import com.fablecode.ui.conversation.ToolKind;
 import com.fablecode.ui.conversation.ToolState;
+import com.fablecode.ui.conversation.ToolSummary;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -207,11 +208,24 @@ final class SessionToolModel {
         return false;
     }
 
-    /** 按调用顺序返回第一条活跃工具活动；没有时返回 {@code null}。 */
-    ToolActivity firstActiveActivity() {
+    /**
+     * 当前展示工具：与总行共用“最后一个 RUNNING”规则；没有运行中工具时才退回
+     * 第一条排队 / 等待审批工具（底部据此显示 Queued / Waiting 而非 Running）。
+     *
+     * @return 当前工具；没有活跃工具时返回 {@code null}
+     */
+    ToolActivity currentActivity() {
+        List<ToolActivity> activities = new ArrayList<>(toolCalls.size());
         for (ToolCallEntry entry : toolCalls.values()) {
-            ToolActivity activity = entry.toActivity();
-            if (activity.state().isActive()) {
+            activities.add(entry.toActivity());
+        }
+        ToolActivity running = ToolSummary.activeTool(activities);
+        if (running != null) {
+            return running;
+        }
+        for (ToolActivity activity : activities) {
+            if (activity.state() == ToolState.QUEUED
+                    || activity.state() == ToolState.WAITING_APPROVAL) {
                 return activity;
             }
         }
@@ -261,12 +275,14 @@ final class SessionToolModel {
         }
     }
 
-    /** 追加推理文本并只保留最近一段，避免长思考反复截取全文。 */
-    void appendThought(String text, int maxLength) {
+    /**
+     * 追加推理文本；当前推理段保留完整文本，不从头部截断。
+     *
+     * <p>截头会改变 Label 的换行起点，使整个思考视口每帧重排错位；推理文本只在当前工具段
+     * 生命周期内保留，随后由 {@link #clearThought()} 清空。</p>
+     */
+    void appendThought(String text) {
         thought.append(text);
-        if (thought.length() > maxLength) {
-            thought.delete(0, thought.length() - maxLength);
-        }
     }
 
     /** 当前推理段累积文本。 */
@@ -280,21 +296,81 @@ final class SessionToolModel {
     }
 
     /**
-     * 运行中工具的状态短语：只引用固定分类标签，不拼入 Agent 任务标题。
+     * 运行中工具的底部状态短语：固定分类标签 + 当前目标；没有目标时回落纯分类短语。
+     *
+     * <p>目标只做空白归一化与尾部截断，便于在底部单行内辨认当前操作对象。</p>
      *
      * @param activity 工具活动
      * @return 状态短语
      */
     static String statusText(ToolActivity activity) {
+        String target = statusTarget(activity);
+        boolean hasTarget = !target.isEmpty();
+        if (activity.state() == ToolState.QUEUED) {
+            return targetText(hasTarget, target, I18nKeys.UI_AGENT_STATUS_QUEUED_TARGET,
+                    I18nKeys.UI_AGENT_STATUS_QUEUED);
+        }
+        if (activity.state() == ToolState.WAITING_APPROVAL) {
+            return targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL_TARGET,
+                    I18nKeys.UI_AGENT_STATUS_WAITING_APPROVAL);
+        }
         return switch (activity.kind()) {
-            case EDIT -> I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING);
-            case WRITE -> I18n.get(I18nKeys.UI_AGENT_STATUS_WRITING);
-            case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
-            case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
-            case FETCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_FETCHING);
-            case SEARCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_SEARCHING);
-            case SUBAGENT -> I18n.get(I18nKeys.UI_AGENT_STATUS_SUBAGENT);
-            default -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL, activity.displayName());
+            case EDIT -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_EDITING_TARGET, I18nKeys.UI_AGENT_STATUS_EDITING);
+            case WRITE -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_WRITING_TARGET, I18nKeys.UI_AGENT_STATUS_WRITING);
+            case COMMAND -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND_TARGET,
+                    I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
+            case READ -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_READING_TARGET, I18nKeys.UI_AGENT_STATUS_READING);
+            case FETCH -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_FETCHING_TARGET, I18nKeys.UI_AGENT_STATUS_FETCHING);
+            case SEARCH -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_SEARCHING_TARGET, I18nKeys.UI_AGENT_STATUS_SEARCHING);
+            case SUBAGENT -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_SUBAGENT_TARGET, I18nKeys.UI_AGENT_STATUS_SUBAGENT);
+            default -> targetText(hasTarget, target,
+                    I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL_TARGET,
+                    I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL);
         };
+    }
+
+    /** 有目标时带目标文案，没有目标时回落纯分类短语。 */
+    private static String targetText(boolean hasTarget, String target,
+                                     String targetKey, String baseKey) {
+        return hasTarget ? I18n.get(targetKey, target) : I18n.get(baseKey);
+    }
+
+    /** 底部状态目标：折叠空白并限长 80 字符；路径类保留尾部，命令 / 其他保留头部。 */
+    private static String statusTarget(ToolActivity activity) {
+        String target = activity.target();
+        if (target == null) {
+            return "";
+        }
+        String value = target.replace('\\', '/').replaceAll("\\s+", " ").strip();
+        while (value.startsWith("./")) {
+            value = value.substring(2);
+        }
+        if (value.length() <= 80) {
+            return value;
+        }
+        boolean keepTail = switch (activity.kind()) {
+            case EDIT, WRITE, READ, SEARCH, FETCH -> true;
+            default -> false;
+        };
+        if (keepTail) {
+            int start = value.length() - 79;
+            if (Character.isLowSurrogate(value.charAt(start))) {
+                start++;
+            }
+            return "\u2026" + value.substring(start);
+        }
+        int end = 79;
+        if (end > 0 && end < value.length() && Character.isHighSurrogate(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(0, end);
     }
 }

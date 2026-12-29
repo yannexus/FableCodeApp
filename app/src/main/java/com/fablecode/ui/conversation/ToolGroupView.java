@@ -25,14 +25,14 @@ import javafx.scene.layout.VBox;
 
 /** 默认收起的连续工具组：总行实时展示当前工具 / 思考内容，总组和子行的展开状态各自保留。 */
 public final class ToolGroupView extends VBox {
-  /** 总行思考文本最多展示的尾部字符数；固定 3 行高度内展示，避免实时文本改变行高。 */
-  private static final int THINKING_MAX_CHARS = 4_000;
-
   /** 总行固定预留行数：所有状态（思考 / 工具 / 完成）始终预留同样高度，状态切换不改变虚拟布局。 */
   private static final int SUMMARY_RESERVED_LINES = 3;
 
   /** 总行最小预留高度：高度唯一来源是 Java，CSS 不再声明 min/pref/max-height。 */
   private static final double MIN_SUMMARY_HEIGHT = 24;
+
+  /** 思考态按钮自身文本 / 无障碍文本的预览上限：完整内容只放在滚动视口，避免每帧大文本重排。 */
+  private static final int THINKING_PREVIEW_CHARS = 300;
 
   /** 可键盘操作的汇总按钮。 */
   private final FButton summary = FButton.of("", FButton.Variant.BARE);
@@ -77,8 +77,15 @@ public final class ToolGroupView extends VBox {
   /** 当前是否处于思考态。 */
   private boolean thinking;
 
-  /** 思考尾部（总行展示用）。 */
+  /** 当前思考原文（规范化后完整文本；滚动视口展示用）。 */
   private String thinkingDisplay = "";
+
+  /** 思考文本的单行短预览（按钮文本与无障碍文本用）。 */
+  private String thinkingPreview = "";
+
+  /** 上次已写入的视口几何；避免每个分片重复设置相同宽高和 requestLayout。 */
+  private double appliedGeometryWidth = -1;
+  private double appliedGeometryHeight = -1;
 
   /** 思考态三行滚动视口。 */
   private final ToolThinkingViewport thinkingViewport = new ToolThinkingViewport();
@@ -213,11 +220,28 @@ public final class ToolGroupView extends VBox {
     // 运行中扫光，排队 / 等待审批呼吸；完成与失败保持静止。
     row.shimmer(tool.state() == ToolState.RUNNING);
     row.pulse(tool.state() == ToolState.QUEUED || tool.state() == ToolState.WAITING_APPROVAL);
+    List<Node> tail = new java.util.ArrayList<>();
     if (tool.kind() == ToolKind.SUBAGENT && tool.state() == ToolState.RUNNING) {
-      row.trailing(subagentLoader());
+      tail.add(subagentLoader());
+    }
+    Node badge = stateBadge(tool);
+    if (badge != null) {
+      tail.add(badge);
     }
     if (tool.hasLineStats()) {
-      row.trailing(diffStats(tool.additions(), tool.deletions()));
+      tail.add(diffStats(tool.additions(), tool.deletions()));
+    }
+    String duration = rowDuration(tool);
+    if (!duration.isEmpty()) {
+      tail.add(durationLabel(duration));
+    }
+    if (!tail.isEmpty()) {
+      HBox meta = new HBox(6);
+      meta.getStyleClass().add("fx-tool-row-meta");
+      meta.setAlignment(Pos.CENTER_RIGHT);
+      meta.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+      meta.getChildren().addAll(tail);
+      row.trailing(meta);
     }
     if (!tool.detailLines().isEmpty()) {
       row.detail(String.join("\n", tool.detailLines()));
@@ -227,6 +251,52 @@ public final class ToolGroupView extends VBox {
     }
     row.onExpanded(value -> expandedRows.put(index, value));
     return row;
+  }
+
+  /** 分项失败 / 取消状态词：失败用危险色，取消用中性色；完成与运行中不额外加词。 */
+  private static Node stateBadge(ToolActivity tool) {
+    if (tool.state() != ToolState.FAILED && tool.state() != ToolState.CANCELLED) {
+      return null;
+    }
+    Label label = new Label(com.fablecode.i18n.I18n.get(tool.state().defaultStatusKey()));
+    label.getStyleClass().addAll("f-status-row-state",
+        tool.state() == ToolState.FAILED ? "f-status-row-state-fail" : "f-status-row-state-idle",
+        FTextSelection.IGNORE_CLASS);
+    label.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+    return label;
+  }
+
+  /** 分项耗时：命令 / 子代理或 ≥1 秒的操作显示；编辑行的增删统计优先，不再重复耗时。 */
+  private static String rowDuration(ToolActivity tool) {
+    String duration = tool.duration();
+    if (duration == null || duration.isBlank() || tool.hasLineStats()) {
+      return "";
+    }
+    if (tool.kind() == ToolKind.COMMAND || tool.kind() == ToolKind.SUBAGENT) {
+      return duration;
+    }
+    return durationSeconds(duration) >= 1.0 ? duration : "";
+  }
+
+  /** 简短耗时文本（如 {@code 1.2s}）转秒数；无法解析时按 0 处理。 */
+  private static double durationSeconds(String duration) {
+    String value = duration.strip();
+    if (value.endsWith("s") || value.endsWith("S")) {
+      try {
+        return Double.parseDouble(value.substring(0, value.length() - 1));
+      } catch (NumberFormatException ignored) {
+        return 0;
+      }
+    }
+    return 0;
+  }
+
+  /** 行尾耗时标签：等宽次要文字，不参与选区。 */
+  private static Node durationLabel(String duration) {
+    Label label = new Label(duration);
+    label.getStyleClass().addAll("f-status-row-duration", FTextSelection.IGNORE_CLASS);
+    label.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+    return label;
   }
 
   /** 行尾增删行统计：绿色 +N、红色 -N，整块不进入文字选区。 */
@@ -248,6 +318,7 @@ public final class ToolGroupView extends VBox {
         && previous.command().equals(current.command())
         && previous.kind() == current.kind()
         && previous.state() == current.state()
+        && previous.duration().equals(current.duration())
         && previous.additions() == current.additions()
         && previous.deletions() == current.deletions()
         && previous.detailLines().equals(current.detailLines());
@@ -266,7 +337,12 @@ public final class ToolGroupView extends VBox {
       clearThinking();
       return;
     }
-    thinkingDisplay = tail(value, THINKING_MAX_CHARS);
+    if (thinking && value.equals(thinkingDisplay)) {
+      return;
+    }
+    // 保留当前推理段完整文本：不再从头部截断，避免每帧改变 Label 换行起点导致重排和错位。
+    thinkingDisplay = value;
+    thinkingPreview = singleLinePreview(value, THINKING_PREVIEW_CHARS);
     thinking = true;
     refreshSummary();
   }
@@ -278,6 +354,7 @@ public final class ToolGroupView extends VBox {
     }
     thinking = false;
     thinkingDisplay = "";
+    thinkingPreview = "";
     refreshSummary();
   }
 
@@ -333,7 +410,7 @@ public final class ToolGroupView extends VBox {
     // 普通活动摘要只渲染单行文本，超出省略。
     applySummaryHeight(reservedSummaryHeight(SUMMARY_RESERVED_LINES));
     String text = showThinking ? thinkingDisplay : statsText;
-    summary.setAccessibleText(showThinking ? normalize(text) : text);
+    summary.setAccessibleText(showThinking ? thinkingPreview : text);
     if (showThinking) {
       showThinkingSummary(text);
     } else {
@@ -361,8 +438,9 @@ public final class ToolGroupView extends VBox {
       summary.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
       thinkingGraphicActive = true;
     }
-    // 按钮自身文本保持单行（无障碍 / 旧断言兼容）；滚动视口保留推理原文的分段换行。
-    summary.setText(normalize(text));
+    // 按钮自身文本使用单行短预览（无障碍 / 旧断言兼容），不再每帧写入完整长文本；
+    // 滚动视口保留推理原文的分段换行。
+    summary.setText(thinkingPreview);
     thinkingViewport.setText(text);
     syncThinkingGeometry();
   }
@@ -380,7 +458,7 @@ public final class ToolGroupView extends VBox {
     summary.setText(text == null ? "" : text.replaceAll("\\s+", " ").trim());
   }
 
-  /** 思考态视口对齐总行按钮的可用内容宽高，高度固定为预留的三行。 */
+  /** 思考态视口对齐总行按钮的可用内容宽高，高度固定为预留的三行；尺寸未变时不重复触发布局。 */
   private void syncThinkingGeometry() {
     if (!thinkingGraphicActive) {
       return;
@@ -388,10 +466,12 @@ public final class ToolGroupView extends VBox {
     javafx.geometry.Insets insets = summary.getInsets();
     double contentWidth = summary.getWidth() - insets.getLeft() - insets.getRight();
     double contentHeight = summary.getHeight() - insets.getTop() - insets.getBottom();
-    if (contentWidth > 0) {
+    if (contentWidth > 0 && Math.abs(contentWidth - appliedGeometryWidth) > 0.5) {
+      appliedGeometryWidth = contentWidth;
       thinkingRow.setPrefWidth(contentWidth);
     }
-    if (contentHeight > 0) {
+    if (contentHeight > 0 && Math.abs(contentHeight - appliedGeometryHeight) > 0.5) {
+      appliedGeometryHeight = contentHeight;
       thinkingRow.setMinHeight(contentHeight);
       thinkingRow.setPrefHeight(contentHeight);
       thinkingRow.setMaxHeight(contentHeight);
@@ -431,21 +511,42 @@ public final class ToolGroupView extends VBox {
   }
 
   /**
-   * 思考原文归一化：保留段落换行（滚动视口会按宽度换行展示），只统一换行符、
-   * 折叠行内连续空白并去掉首尾空行。
+   * 思考原文归一化：保留段落换行（滚动视口会按宽度换行展示），统一换行符、折叠行内空白、
+   * 去掉首尾空行。单趟字符扫描，不再每帧 split + 正则。
    */
   private static String normalizeThinking(String text) {
     if (text == null) {
       return "";
     }
-    String unified = text.replace("\r\n", "\n").replace('\r', '\n');
-    String[] lines = unified.split("\n", -1);
-    StringBuilder out = new StringBuilder(unified.length());
-    for (String line : lines) {
-      if (!out.isEmpty()) {
-        out.append('\n');
+    StringBuilder out = new StringBuilder(text.length());
+    boolean pendingSpace = false;
+    boolean lineStart = true;
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c == '\r') {
+        if (i + 1 < text.length() && text.charAt(i + 1) == '\n') {
+          i++;
+        }
+        c = '\n';
       }
-      out.append(line.replaceAll("[\t\f ]+", " ").strip());
+      if (c == '\n') {
+        out.append('\n');
+        pendingSpace = false;
+        lineStart = true;
+        continue;
+      }
+      if (c == ' ' || c == '\t' || c == '\f') {
+        if (!lineStart) {
+          pendingSpace = true;
+        }
+        continue;
+      }
+      if (pendingSpace) {
+        out.append(' ');
+        pendingSpace = false;
+      }
+      out.append(c);
+      lineStart = false;
     }
     int start = 0;
     int end = out.length();
@@ -458,21 +559,35 @@ public final class ToolGroupView extends VBox {
     return out.substring(start, end);
   }
 
-  /** 取尾部字符；不在开头补省略号（思考态要求前后都不出现 “…”）。 */
-  private static String tail(String text, int max) {
-    if (text.length() <= max) {
-      return text;
+  /**
+   * 生成思考文本的单行短预览：折叠空白、去掉首尾空白，最多保留 {@code max} 个字符，
+   * 避免按钮 / 无障碍文本每帧处理完整长思考。
+   */
+  private static String singleLinePreview(String text, int max) {
+    if (text == null || max <= 0) {
+      return "";
     }
-    int start = text.length() - max;
-    if (start > 0 && start < text.length() && Character.isLowSurrogate(text.charAt(start))) {
-      start++;
+    StringBuilder out = new StringBuilder(Math.min(text.length(), max));
+    boolean pendingSpace = false;
+    for (int i = 0; i < text.length() && out.length() < max; i++) {
+      char c = text.charAt(i);
+      if (Character.isWhitespace(c)) {
+        pendingSpace = !out.isEmpty();
+        continue;
+      }
+      if (pendingSpace) {
+        if (out.length() + 1 >= max) {
+          break;
+        }
+        out.append(' ');
+        pendingSpace = false;
+      }
+      out.append(c);
     }
-    // 截断点落在单词中间时跳到下一个空格，避免出现「ancel path」这种残词。
-    int nextSpace = text.indexOf(' ', start);
-    if (nextSpace >= 0 && nextSpace - start <= 20) {
-      start = nextSpace + 1;
+    if (!out.isEmpty() && Character.isHighSurrogate(out.charAt(out.length() - 1))) {
+      out.setLength(out.length() - 1);
     }
-    return text.substring(start);
+    return out.toString();
   }
 
   /** 子代理加载动效仅在总组展开且节点挂载时运行；移除子行时自动停表。 */

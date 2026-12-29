@@ -48,11 +48,21 @@ public final class ToolSummary {
     return String.join(I18n.get(I18nKeys.UI_TOOLS_SUMMARY_STATUS_SEPARATOR), parts);
   }
 
-  /** 最靠后的运行中工具作为当前主状态；没有运行中工具返回 null。 */
-  private static ToolActivity activeTool(List<ToolActivity> tools) {
+  /**
+   * 当前主工具：最靠后的运行中工具；没有运行中工具返回 {@code null}。
+   *
+   * <p>总行与底部活动行共用这一选择规则，避免并行工具时两处显示不同目标。</p>
+   *
+   * @param tools 工具列表；可为 null
+   * @return 当前运行中的工具，或 null
+   */
+  public static ToolActivity activeTool(List<ToolActivity> tools) {
+    if (tools == null) {
+      return null;
+    }
     for (int index = tools.size() - 1; index >= 0; index--) {
       ToolActivity tool = tools.get(index);
-      if (tool.state() == ToolState.RUNNING) {
+      if (tool != null && tool.state() == ToolState.RUNNING) {
         return tool;
       }
     }

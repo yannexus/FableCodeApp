@@ -63,9 +63,6 @@ final class SessionController {
     /** 错误块技术详情上限：保留原生错误主体，避免异常栈撑爆布局。 */
     private static final int FAILURE_DETAIL_MAX = 2_000;
 
-    /** 推理缓冲上限：只保留最近一段，避免长思考反复截取全文。 */
-    private static final int THOUGHT_BUFFER_MAX = 4_000;
-
     /** 本轮提示词开始时的单调时钟读数；小于 0 表示当前没有进行中的实时回合。 */
     private long turnStartedNanos = -1;
 
@@ -1328,7 +1325,7 @@ final class SessionController {
                     }
                     // 历史回放不重放思考；首个工具调用前也没有总行可显示。
                     if (toolModel.isSegmentOpen()) {
-                        toolModel.appendThought(chunk.text(), THOUGHT_BUFFER_MAX);
+                        toolModel.appendThought(chunk.text());
                         pane.setToolThinking(toolModel.thoughtText());
                     }
                 }
@@ -1685,7 +1682,7 @@ final class SessionController {
         // 否则历史事件里的旧工具不该让已结束的会话一直显示 Running。
         boolean keepRunning = (sending || pendingTerminal) && !stoppedAfterTerminal;
         if (keepRunning) {
-            ToolActivity activity = toolModel.firstActiveActivity();
+            ToolActivity activity = toolModel.currentActivity();
             if (activity != null) {
                 // 先切状态再设短语：setState(RUNNING) 会把 READY 强制改成 WORKING。
                 if (pane.state() != WorkbenchModel.SessionState.RUNNING) {

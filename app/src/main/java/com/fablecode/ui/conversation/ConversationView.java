@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -109,8 +110,17 @@ public final class ConversationView extends StackPane {
   /** 请求级临时状态，不计入历史或未读消息。 */
   private final Label activityLabel = new Label();
 
+  /** 当前活动已耗时（每 1 秒刷新）；独立于文案，避免刷新时重置扫光或触发跟底。 */
+  private final Label activityElapsed = new Label();
+
+  /** 活动开始计时：非负表示当前有一条进行中的活动。 */
+  private long activityStartedNanos = -1;
+
+  /** 活动耗时计时器：仅在活动可见且挂载时运行，隐藏 / 离场即停。 */
+  private final Timeline activityElapsedTimer = new Timeline();
+
   /** 与正文同轴的活动行，始终排在消息之后。 */
-  private final FFlex activityRow = FFlex.row().align(FFlex.Align.CENTER);
+  private final FFlex activityRow = FFlex.row().gap(8).align(FFlex.Align.CENTER);
 
   /**
    * 渐进渲染期间活动行的宿主浮层：消息列冻结时把它压在视口底部，
@@ -387,7 +397,16 @@ public final class ConversationView extends StackPane {
     activityLabel.setEllipsisString("…");
     FFlex.setGrow(activityLabel, 1);
     activityLabel.setMaxWidth(Double.MAX_VALUE);
-    activityRow.getChildren().add(activityLabel);
+    activityElapsed.getStyleClass().addAll("f-type-label", "fx-conversation-activity-elapsed",
+        FTextSelection.IGNORE_CLASS);
+    activityElapsed.setMinWidth(46);
+    activityElapsed.setAlignment(Pos.CENTER_RIGHT);
+    activityElapsed.setVisible(false);
+    activityElapsed.setManaged(false);
+    activityRow.getChildren().addAll(activityLabel, activityElapsed);
+    activityElapsedTimer.getKeyFrames().setAll(
+        new KeyFrame(Duration.seconds(1), event -> updateActivityElapsedText()));
+    activityElapsedTimer.setCycleCount(Animation.INDEFINITE);
     activityRow.setVisible(false);
     // 默认就参与布局：首次挂进消息列即建立固定槽位，避免运行结束后才回缩。
     activityRow.setManaged(true);
@@ -566,6 +585,20 @@ public final class ConversationView extends StackPane {
     // 活动行始终参与布局，结束只隐藏文字：槽位保留 20px，消息列高度不随会话结束回缩。
     activityRow.setManaged(true);
     activityAnimated = animated;
+    if (visible) {
+      if (activityStartedNanos < 0) {
+        activityStartedNanos = System.nanoTime();
+      }
+      updateActivityElapsedText();
+      activityElapsed.setVisible(true);
+      activityElapsed.setManaged(true);
+    } else {
+      activityStartedNanos = -1;
+      activityElapsedTimer.stop();
+      activityElapsed.setText("");
+      activityElapsed.setVisible(false);
+      activityElapsed.setManaged(false);
+    }
     // 恢复一开始就冻结消息列（historyReplayBatch），活动行不能再挂到尚未重建的消息列顶部，
     // 否则 Connecting 会出现在会话区左上角；统一走视口底部浮层。
     boolean frozen = threadDetached || historyReplayBatch;
@@ -604,7 +637,54 @@ public final class ConversationView extends StackPane {
         || activityRow.getParent() == activityOverlay;
     activityShimmer.setActive(activityAnimated && activityRow.isVisible() && mounted
         && activityRow.getScene() != null && isVisible());
+    syncActivityElapsedTimer(mounted);
     updateJumpSpinner();
+  }
+
+  /** 活动耗时计时器只在活动可见、已挂载且视图可见时运行。 */
+  private void syncActivityElapsedTimer(boolean mounted) {
+    boolean shouldRun = activityStartedNanos >= 0 && activityRow.isVisible() && mounted
+        && activityRow.getScene() != null && isVisible();
+    if (!shouldRun) {
+      if (activityElapsedTimer.getStatus() == Animation.Status.RUNNING) {
+        activityElapsedTimer.stop();
+      }
+      return;
+    }
+    if (activityElapsedTimer.getStatus() != Animation.Status.RUNNING) {
+      // 隐藏 / 离场期间耗时暂停刷新；恢复显示时先立刻对齐当前值，避免停留在旧文本一秒。
+      updateActivityElapsedText();
+      activityElapsedTimer.play();
+    }
+  }
+
+  /** 刷新当前活动耗时文本；标签文本变化不触发跟底与新内容标记。 */
+  private void updateActivityElapsedText() {
+    if (activityStartedNanos < 0) {
+      return;
+    }
+    long millis = (System.nanoTime() - activityStartedNanos) / 1_000_000L;
+    activityElapsed.setText(formatActivityElapsed(millis));
+  }
+
+  /**
+   * 格式化活动耗时：不足 1 分钟显示 {@code 12s}，不足 1 小时显示 {@code 1m 05s}，
+   * 更长显示 {@code 1h 02m}。
+   *
+   * @param millis 毫秒耗时
+   * @return 展示文本
+   */
+  static String formatActivityElapsed(long millis) {
+    long seconds = Math.max(0, millis / 1_000L);
+    if (seconds < 60) {
+      return seconds + "s";
+    }
+    long minutes = seconds / 60;
+    if (minutes < 60) {
+      return String.format(Locale.ROOT, "%dm %02ds", minutes, seconds % 60);
+    }
+    long hours = minutes / 60;
+    return String.format(Locale.ROOT, "%dh %02dm", hours, minutes % 60);
   }
 
   /** 当前活动扫光是否运行（只读，供同包生命周期回归验证）。 */
@@ -1008,7 +1088,12 @@ public final class ConversationView extends StackPane {
     virtualizationEnabled = false;
     // 空态终止旧请求的临时展示，不能让摘下的扫光在后台继续运行或重建时复活。
     activityAnimated = false;
+    activityStartedNanos = -1;
+    activityElapsedTimer.stop();
     activityLabel.setText("");
+    activityElapsed.setText("");
+    activityElapsed.setVisible(false);
+    activityElapsed.setManaged(false);
     activityRow.setAccessibleText("");
     activityRow.setVisible(false);
     // 空态整体占据消息列，活动行不参与布局；但保持 managed，退出空态可直接补回槽位。

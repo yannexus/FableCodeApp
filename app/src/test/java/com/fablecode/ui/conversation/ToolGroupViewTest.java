@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -214,9 +215,9 @@ class ToolGroupViewTest {
     });
   }
 
-  /** 思考文本超过缓冲上限后（滑动窗口）仍保持向上滚动动画，不突然退化为瞬间跳转。 */
+  /** 长思考保留完整文本不再从头部截断；高频追加时滚动偏移单调向上，不回退。 */
   @Test
-  void slidingThinkingWindowStillAnimatesScroll() throws Exception {
+  void longThinkingKeepsFullTextAndScrollsMonotonically() throws Exception {
     fx(() -> {
       ToolGroupView view = new ToolGroupView();
       StackPane root = new StackPane(view);
@@ -237,28 +238,47 @@ class ToolGroupViewTest {
       root.layout();
       root.applyCss();
       root.layout();
-      assertEquals(first.length(), view.thinkingViewport().textNode().getText().length());
-      double baseOffset = view.thinkingViewport().scrollOffset();
-      assertTrue(baseOffset > 0, "long thought should fill the viewport");
-
-      String appended = first + " newest reasoning tail ".repeat(10);
-      String before = view.thinkingViewport().textNode().getText();
-      view.setThinking(appended);
-      root.applyCss();
-      root.layout();
       ToolThinkingViewport viewport = view.thinkingViewport();
-      String after = viewport.textNode().getText();
-      assertTrue(after.length() <= 4000,
-          "buffer cap keeps the text window within 4000 chars");
-      assertFalse(ToolThinkingViewport.appendedDelta(before, after).isEmpty(),
-          "test window should detect as sliding append; before=" + before.length()
-              + " after=" + after.length());
-      assertTrue(viewport.isScrolling(),
-          "sliding window append should still start the upward scroll animation");
+      assertEquals(first, viewport.textNode().getText());
+      var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
+      assertTrue(summary.getText().length() <= 300,
+          "总行按钮只保留思考短预览，不写入完整长文本");
+      double baseOffset = viewport.scrollOffset();
+      assertTrue(baseOffset > 0, "long thought should fill the viewport");
+      double previousOffset = baseOffset;
+      double previousTarget = viewport.targetOffset();
+      for (int round = 1; round <= 8; round++) {
+        view.setThinking(first + " newest reasoning tail ".repeat(round));
+        root.applyCss();
+        root.layout();
+        assertTrue(viewport.textNode().getText().startsWith(first),
+            "长思考保留完整文本，不再从头部截断");
+        assertTrue(viewport.textNode().getText().length() > 4000,
+            "超过 4000 字符后仍保留前缀");
+        assertTrue(viewport.targetOffset() >= previousTarget,
+            "追加文本不应降低底部锚点");
+        assertTrue(viewport.scrollOffset() >= previousOffset - 0.01,
+            "高频追加时滚动偏移必须单调向上，不能先向下回跳");
+        previousOffset = viewport.scrollOffset();
+        previousTarget = viewport.targetOffset();
+      }
+      assertTrue(viewport.targetOffset() > baseOffset, "追加文本应抬高底部锚点");
+      assertTrue(viewport.isScrolling(), "长思考追加应保持向上滚动动画");
+
       String shared = "reasoning text ".repeat(4);
       assertEquals("appended tail", ToolThinkingViewport.appendedDelta(
           "prefix " + shared, shared + "appended tail"),
-          "sliding window overlap detection should report only the appended suffix");
+          "滑动窗口重叠检测只报告新增后缀");
+      assertEquals(100.0, ToolThinkingViewport.slideStartOffset(100, 120, 50), 0.01,
+          "滑动追加起点不得小于当前偏移");
+      assertEquals(25.0, ToolThinkingViewport.slideStartOffset(10, 120, 95), 0.01,
+          "当前偏移领先时从目标前新增高度起步");
+      assertEquals(80.0, ToolThinkingViewport.slideStartOffset(120, 80, 20), 0.01,
+          "目标收缩时直接对齐新目标");
+      assertEquals(20.0 / 0.22, ToolThinkingViewport.scrollMillis(20), 0.001,
+          "动画时长按固定速度计算，不受最小 90ms 下限影响");
+      assertEquals(200.0 / 0.22, ToolThinkingViewport.scrollMillis(200), 0.001,
+          "动画时长按固定速度计算，不受最大 520ms 上限影响");
       view.clearThinking();
     });
   }
@@ -280,6 +300,45 @@ class ToolGroupViewTest {
       var summary = (javafx.scene.control.Button) view.lookup(".fx-tool-summary");
       assertFalse(summary.getText().contains("\n"),
           "summary button text stays single-line");
+    });
+  }
+
+  /** 分项行：失败 / 取消有语义状态词；命令 / 子代理或 ≥1 秒操作显示耗时，编辑增删统计优先。 */
+  @Test
+  void subRowsShowFailureCancelledBadgesAndDuration() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      ToolActivity failed = new ToolActivity("Run", "", "mvn test", ToolKind.COMMAND,
+          ToolState.FAILED, null, "2.4s", List.of("out"));
+      ToolActivity cancelled = new ToolActivity("Read", "", "src/A.txt", ToolKind.READ,
+          ToolState.CANCELLED, null, "0.3s", List.of("out"));
+      ToolActivity edit = new ToolActivity("Edit", "", "src/Main.java", ToolKind.EDIT,
+          ToolState.COMPLETED, null, "0.4s", List.of("out"), "", 3, 1);
+      ToolActivity slowRead = new ToolActivity("Read", "", "src/Big.java", ToolKind.READ,
+          ToolState.COMPLETED, null, "1.5s", List.of("out"));
+      view.update(List.of(failed, cancelled, edit, slowRead));
+      view.setExpanded(true);
+
+      Node failedRow = view.rowAt(0);
+      Label failedBadge = (Label) failedRow.lookup(".f-status-row-state");
+      assertEquals("Failed", failedBadge.getText());
+      assertTrue(failedBadge.getStyleClass().contains("f-status-row-state-fail"));
+      assertEquals("2.4s", ((Label) failedRow.lookup(".f-status-row-duration")).getText());
+
+      Node cancelledRow = view.rowAt(1);
+      Label cancelledBadge = (Label) cancelledRow.lookup(".f-status-row-state");
+      assertEquals("Cancelled", cancelledBadge.getText());
+      assertTrue(cancelledBadge.getStyleClass().contains("f-status-row-state-idle"));
+      assertNull(cancelledRow.lookup(".f-status-row-duration"),
+          "非命令类短耗时（<1s）不展示");
+
+      Node editRow = view.rowAt(2);
+      assertNotNull(editRow.lookup(".fx-tool-diff-stats"));
+      assertNull(editRow.lookup(".f-status-row-duration"),
+          "编辑行的增删统计优先于耗时");
+
+      Node readRow = view.rowAt(3);
+      assertEquals("1.5s", ((Label) readRow.lookup(".f-status-row-duration")).getText());
     });
   }
 

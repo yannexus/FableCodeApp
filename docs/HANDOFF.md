@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，最近代码提交 **`277717c`**（其后为文档状态同步提交，`origin/fix` 尚未推送）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD **`9d19180`**（与 `origin/fix` 同步；其后工作区有方案 A 活动显示优化与审查修复未提交，见 §2.123）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -153,6 +153,15 @@
 - `ToolGroupView` 区分状态高度：思考态固定 3 行并使用新增 `ToolThinkingViewport` 三行滚动视口，追加推理文本时从当前偏移平滑向上滚到底部锚点，文本替换 / 视口尺寸变化直接对齐，清空、隐藏或离开场景停止动画并复位；普通活动摘要固定单行，换行与连续空白折叠为空格，超长由按钮省略号截断。
 - `ToolSummary.normalizeTarget` 折叠目标中的换行 / 制表符，保证多行命令不再撑开总行摘要；总行高度继续由 `ToolGroupView` 在 Java 中管理，CSS 只保留字体与颜色、不声明高度。
 - 测试：`ToolGroupViewTest` 更新为普通摘要单行 / 思考三行滚动与追加滚动动画断言；`ConversationActivityTest` 同步多行命令摘要断言；`ToolSummaryTest` 增加多行目标折叠用例；conversation 与相关 shell 定向测试 116 项通过（0 失败）。
+
+### §2.123 2026-12-29 Agent 活动显示优化（方案 A + 审查修复，工作区未提交）
+
+- **底部活动行**：运行工具显示 `动作 + 当前目标`（`Editing src/Main.java...`，目标折叠空白 / 上限 80 字符；路径类保留尾部、命令类保留头部；无目标回落分类短语）；`Waiting...` 改为 `Preparing...`；纯排队显示 `Queued <目标>...`，等待审批显示 `Waiting for approval: <目标>`；行尾新增独立经过时间标签（`0s` 每秒刷新，`12s / 1m 05s / 1h 02m`，活动隐藏 / 离场停表，重新显示时立即刷新；更新不重置扫光也不触发跟底）；`ui.agent.status.*_target` 文案同步两份 bundle。
+- **当前工具一致性**：`ToolSummary.activeTool` 改为公开并作为唯一选择规则（最后一个 `RUNNING`）；`SessionToolModel.currentActivity` 共用该规则，无运行中工具时才回退 `QUEUED` / `WAITING_APPROVAL`；`SessionController.syncActivity` 改用 `currentActivity()`。
+- **分项行**：失败 / 取消显示语义状态词（`Failed` 危险色 / `Cancelled` 中性色）；命令 / 子代理或 ≥1 秒操作显示耗时，编辑行 `+N -N` 优先；行尾元信息统一右对齐分组；`sameRow` 纳入耗时避免漏重建。
+- **思考滚动稳定性（审查修复）**：移除 `SessionController` / `ToolGroupView` 的 4000 字符截头窗口，当前推理段保留完整文本（`SessionToolModel.appendThought` 不再删除头部），追加时只靠 `translateY` 滚动、不再每帧重排换行起点；`ToolThinkingViewport.slideStartOffset` 保证滑动追加起点不小于当前偏移，不再先向下回跳再向上滚。`ToolGroupViewTest.longThinkingKeepsFullTextAndScrollsMonotonically` 覆盖长文本保留与偏移单调性。
+- **思考流式性能（审查修复 3+4）**：`ToolGroupView.normalizeThinking` 改为单趟字符扫描（去 split / 正则），`setThinking` 对相同文本直接跳过；按钮文本 / 无障碍文本改用 300 字符单行短预览（`thinkingPreview`），不再每帧写入完整长文本；`syncThinkingGeometry` 仅在宽高变化时更新并 `requestLayout`。`ToolThinkingViewport.animateTo` 去掉 90ms / 520ms 上下限，改为固定速度连续追底（`scrollMillis(distance) = distance / 0.22`）。
+- **测试**：`ToolGroupViewTest`（10）、`ConversationActivityTest`（23）、`SessionActivityPhaseTest`（5）、`SessionSubagentStatusTest`（2）、`SessionChromeStatusTest`（2）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
 
 ### §2.122 2026-12-29 审查 P1–P4 修复（`277717c`，本地已提交未推送）
 

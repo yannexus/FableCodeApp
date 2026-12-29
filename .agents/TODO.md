@@ -8,6 +8,16 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-29 — Agent 活动显示优化（方案 A，工作区未提交）
+
+- [x] 底部活动行：运行工具显示 `动作 + 当前目标`（长目标保留尾部、上限 80 字符），`Waiting...` → `Preparing...`；行尾经过时间标签每秒刷新（`12s` / `1m 05s` / `1h 02m`），隐藏 / 离场停表，更新不重置扫光、不触发跟底。
+- [x] 分项行：失败 / 取消状态词（`Failed` / `Cancelled`），命令 / 子代理或 ≥1 秒操作显示耗时，编辑 `+N -N` 优先；行尾元信息右对齐分组；`sameRow` 比较耗时。
+- [x] 审查修复：当前工具与总行统一为“最后一个运行中工具”（纯排队显示 `Queued <目标>...`，等待审批带目标）；重新显示活动行时立即刷新耗时；长命令目标保留头部、路径保留尾部。
+- [x] 定向回归：`ToolGroupViewTest`（10）、`ConversationActivityTest`（23）、`SessionActivityPhaseTest`（5）、`SessionSubagentStatusTest`（2）、`SessionChromeStatusTest`（2）、`I18nTest` 通过；`i18n` 检查通过。
+- [x] 思考滚动稳定性：移除 4000 字符截头窗口、当前推理段保留完整文本，追加时不再每帧重排换行起点；滑动追加起点不早于当前偏移，消除先下跳再上滚；`ToolGroupViewTest.longThinkingKeepsFullTextAndScrollsMonotonically` 覆盖。
+- [x] 思考流式性能（3+4）：`normalizeThinking` 单趟扫描、相同文本跳过刷新；按钮 / 无障碍文本改 300 字符短预览；`syncThinkingGeometry` 尺寸未变不重复 `requestLayout`；动画改固定速度连续追底（去掉 90ms / 520ms 限幅）。
+- [ ] 真机走查（运行中底部目标 / 计时、等待审批、失败取消分项、长目标省略、长思考快速追加不抖动）；全量测试未复跑。
+
 ## 2026-12-29 — 审查 P1–P4 修复（`277717c` 已提交未推送）
 
 - [x] **P1 滑动窗口滚动**：`ToolThinkingViewport` 识别缓冲截头后的滑动窗口（旧后缀 / 新前缀重叠提取新增片段），按新增片段高度计算滚动距离，超过 4000 字符后仍保持向上滚动动画；测试 `ToolGroupViewTest.slidingThinkingWindowStillAnimatesScroll`。

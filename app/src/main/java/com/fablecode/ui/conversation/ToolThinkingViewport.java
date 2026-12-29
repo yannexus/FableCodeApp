@@ -24,12 +24,6 @@ final class ToolThinkingViewport extends Region {
   /** 滚动速度（像素 / 毫秒），约 220px/s，接近常用阅读节奏。 */
   private static final double SCROLL_SPEED = 0.22;
 
-  /** 单次滚动最短时长，避免极小增量看起来像瞬间跳变。 */
-  private static final double MIN_SCROLL_MILLIS = 90;
-
-  /** 单次滚动最长时长；高频流式更新时不断从当前位置接续。 */
-  private static final double MAX_SCROLL_MILLIS = 520;
-
   private final Label text = new Label();
   private final Rectangle clip = new Rectangle();
   private final Timeline timeline = new Timeline();
@@ -215,9 +209,9 @@ final class ToolThinkingViewport extends Region {
     animateNext = false;
     if (animate && !pendingSuffix.isEmpty()) {
       // 滑动窗口整体高度基本不变：从「新增片段藏在视口下方」的偏移平滑滚到底部锚点。
+      // 起点不得小于当前偏移，否则每个分片都会先向下回跳一段再向上滚，表现为自身抖动。
       double extra = measureHeight(pendingSuffix, width);
-      double from = Math.max(0, target - extra);
-      from = Math.min(from, current);
+      double from = slideStartOffset(current, target, extra);
       if (target - from > 0.5) {
         animateTo(from, target);
       } else {
@@ -228,6 +222,22 @@ final class ToolThinkingViewport extends Region {
     } else {
       snapTo(target);
     }
+  }
+
+  /**
+   * 滑动窗口追加时的动画起点：从当前偏移或「底部锚点减去新增片段高度」中取较大者，
+   * 且不超过目标偏移；保证流式追加期间偏移单调向上，不会先向下跳。
+   *
+   * @param current 当前偏移
+   * @param target  新的底部锚点
+   * @param extra   新增片段的换行高度
+   * @return 动画起点偏移
+   */
+  static double slideStartOffset(double current, double target, double extra) {
+    if (target < current) {
+      return target;
+    }
+    return Math.min(target, Math.max(current, target - extra));
   }
 
   /** 测量一段文本在当前可用宽度下的换行高度。 */
@@ -253,8 +263,8 @@ final class ToolThinkingViewport extends Region {
       snapTo(to);
       return;
     }
-    double millis = Math.max(MIN_SCROLL_MILLIS, Math.min(MAX_SCROLL_MILLIS,
-        distance / SCROLL_SPEED));
+    // 固定速度连续追底：时长只由距离 / 速度决定，不做上下限截断，避免高频分片时忽快忽慢。
+    double millis = scrollMillis(distance);
     timeline.stop();
     timeline.getKeyFrames().setAll(
         new KeyFrame(Duration.ZERO,
@@ -262,6 +272,11 @@ final class ToolThinkingViewport extends Region {
         new KeyFrame(Duration.millis(millis),
             new KeyValue(text.translateYProperty(), -to, Interpolator.LINEAR)));
     timeline.playFromStart();
+  }
+
+  /** 按固定滚动速度换算距离对应的动画时长（毫秒）。 */
+  static double scrollMillis(double distance) {
+    return distance / SCROLL_SPEED;
   }
 
   private void stopForDetach() {

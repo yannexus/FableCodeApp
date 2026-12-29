@@ -195,6 +195,29 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_WAITING_QUESTION = "ui.agent.status.waiting_question";
     /** Agent 正在取消。 */
     public static final String UI_AGENT_STATUS_CANCELLING = "ui.agent.status.cancelling";
+    /** 底部活动行：搜索（带目标）。 */
+    public static final String UI_AGENT_STATUS_SEARCHING_TARGET = "ui.agent.status.searching_target";
+    /** 底部活动行：子代理（带目标）。 */
+    public static final String UI_AGENT_STATUS_SUBAGENT_TARGET = "ui.agent.status.subagent_target";
+    /** 底部活动行：通用工具（带目标）。 */
+    public static final String UI_AGENT_STATUS_RUNNING_TOOL_TARGET = "ui.agent.status.running_tool_target";
+    /** 底部活动行：执行命令（带目标）。 */
+    public static final String UI_AGENT_STATUS_RUNNING_COMMAND_TARGET = "ui.agent.status.running_command_target";
+    /** 底部活动行：编辑文件（带目标）。 */
+    public static final String UI_AGENT_STATUS_EDITING_TARGET = "ui.agent.status.editing_target";
+    /** 底部活动行：读取文件（带目标）。 */
+    public static final String UI_AGENT_STATUS_READING_TARGET = "ui.agent.status.reading_target";
+    /** 底部活动行：抓取资源（带目标）。 */
+    public static final String UI_AGENT_STATUS_FETCHING_TARGET = "ui.agent.status.fetching_target";
+    /** 底部活动行：写入文件（带目标）。 */
+    public static final String UI_AGENT_STATUS_WRITING_TARGET = "ui.agent.status.writing_target";
+    /** 底部活动行：排队中（尚无运行工具）。 */
+    public static final String UI_AGENT_STATUS_QUEUED = "ui.agent.status.queued";
+    /** 底部活动行：排队中（带目标）。 */
+    public static final String UI_AGENT_STATUS_QUEUED_TARGET = "ui.agent.status.queued_target";
+    /** 底部活动行：等待审批（带目标）。 */
+    public static final String UI_AGENT_STATUS_WAITING_APPROVAL_TARGET =
+            "ui.agent.status.waiting_approval_target";
     /** 输入框占位提示。 */
     public static final String UI_CHAT_PLACEHOLDER = "ui.chat.placeholder";
     /** 发送按钮。 */
