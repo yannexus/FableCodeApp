@@ -22,6 +22,7 @@
     .\scripts\package-portable.ps1 -FullRuntime   # 排查模块缺失时退回完整运行时
     .\scripts\package-portable.ps1 -NoAot        # 兼容旧调用；AOT 已整段注释，此开关当前无效果
     .\scripts\package-portable.ps1 -ImageLocalData  # 显式把数据放在映像目录（真正的便携数据）
+    .\scripts\package-portable.ps1 -KeepWindow   # 打包完成后保留命令窗口（默认自动关闭外部 Run 打开的窗口）
 
    注：每次运行都会先删除旧 dist 并打印各阶段进度；-Clean 额外清理 target 下的中间产物。
 #>
@@ -31,7 +32,8 @@ param(
   [switch]$Clean,
   [switch]$FullRuntime,
   [switch]$NoAot,
-  [switch]$ImageLocalData
+  [switch]$ImageLocalData,
+  [switch]$KeepWindow
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_jvm-quiet.ps1')
@@ -252,3 +254,10 @@ Write-Host $(if ($ImageLocalData) {
 } else {
   "  数据：默认 ~/.fablecode（acp\ 与 data\ 不在映像目录）"
 })
+
+# 从外部 Run 启动时宿主是 powershell.exe -NoExit，脚本结束默认会停在提示符；
+# 打包成功后结束宿主进程，让命令窗口自动关闭（失败时抛错提前退出，窗口保留以便查看错误）。
+if (-not $KeepWindow -and [Environment]::CommandLine -match '(?i)(^|\s)-NoExit(\s|$)') {
+  Start-Sleep -Milliseconds 1500
+  [Environment]::Exit(0)
+}
