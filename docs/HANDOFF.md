@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，最近代码提交 **`912c77d`**（方案 A 活动显示优化、思考滚动稳定性与流式性能，见 §2.123），当前 HEAD `eea7c96` 为文档同步提交并与 `origin/fix` 同步；工作区有未提交的会话搜索与键盘导航（§2.124）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `bc62724`（会话列表浮动搜索与键盘导航，见 §2.124），与 `origin/fix` 同步；工作区有未提交的文件页签光学垂直居中修复（§2.125）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -139,6 +139,18 @@
 
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
+
+### §2.126 2026-12-29 思考视口固定整三行高度消除顶部旧行残影（工作区未提交）
+
+- 现象：思考滚动到位后视口上沿仍露出上一行文字底部的细条。原因：`reservedSummaryHeight` 为视觉余量额外加了 2px，`syncThinkingGeometry` 直接把按钮内容高度（三行字高 + 2px）当作视口高度，底部锚点落在行中间，顶部露出 2px 上一行下沿。
+- 修复：`ToolGroupView.syncThinkingGeometry` 把思考行与视口高度设为 `min(按钮内容高度, summaryLineHeight × 3)`，即整三行字高；视口高度不变时仍不重复触发布局，总行预留高度与不抖动约束保持不变。
+- 测试：新增 `ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines`，断言视口高度等于三行字高且底部目标偏移是行高的整数倍；`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest` 通过。
+
+### §2.125 2026-12-29 文件页签代码行光学垂直居中修复（工作区未提交）
+
+- **问题**：`FilePane` / `CodeLinesView` 行内仍有大写字母、符号、中文、emoji 在行内视觉偏高或偏低。根因是 `HBox CENTER_LEFT` 只居中 `TextFlow` 度量盒，未对齐字形墨迹中心；不同回退字体（CJK / emoji）与主字体的墨迹中心也不一致。
+- **修复**：`CodeLinesView.updateFontMetrics` 用离屏 `Text`（`TextBoundsType.VISUAL`）测量当前字体 `H` / `x` 的墨迹中心作为主字体光学中心，并测量中文 / emoji / 数字 `0` 的墨迹中心；布局时 `Row.applyOpticalShift` 把代码 `TextFlow` 平移到「行高中心 − 光学中心 − 实际基线」，行号数字单独按 `0` 的墨迹中心对齐行中心。`withFallbackShifts` 把 CJK / 全角与 emoji / 杂项符号拆成独立 `Text` span 并施加 `translateY` 修正；括号类高符号 `()[]{}` 单独对齐小写 x-height 墨迹中心，避免比正文明显偏高。字体 / 字号变化后自动重算并重绑行。
+- **测试**：`FilePaneTest.rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber` 覆盖行号、大写 / 小写主字体、中文、emoji 与括号墨迹中心；`FilePaneTest`（24）、`LineNumberColumnTest`（2）、`DiffPaneTest`（11）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过；未跑全量测试与真机走查。
 
 ### §2.124 2026-12-29 会话列表悬浮搜索与键盘导航（工作区未提交）
 

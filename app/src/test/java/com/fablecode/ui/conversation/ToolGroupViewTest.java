@@ -53,6 +53,45 @@ class ToolGroupViewTest {
         List.of("detail " + name));
   }
 
+  /** 视口高度正好等于三行字高，底部锚点落在行边界，避免顶部露出上一行下沿。 */
+  @Test
+  void thinkingViewportHeightMatchesExactThreeTextLines() throws Exception {
+    fx(() -> {
+      ToolGroupView view = new ToolGroupView();
+      StackPane root = new StackPane(view);
+      Scene scene = new Scene(root, 640, 360);
+      for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+          "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+        scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+      }
+      root.applyCss();
+      root.layout();
+      view.update(List.of(tool("A", "a", ToolState.COMPLETED)));
+      root.applyCss();
+      root.layout();
+      view.setThinking("Reasoning line that should wrap cleanly across the viewport. ".repeat(20));
+      root.applyCss();
+      root.layout();
+      root.applyCss();
+      root.layout();
+
+      ToolThinkingViewport viewport = view.thinkingViewport();
+      Label text = viewport.textNode();
+      String original = text.getText();
+      text.setText("Xg\nXg\nXg");
+      double threeLines = text.prefHeight(viewport.getWidth());
+      text.setText(original);
+      assertEquals(threeLines, viewport.getHeight(), 0.5,
+          "thinking viewport must be exactly three text lines high");
+      double lineHeight = threeLines / 3.0;
+      double remainder = viewport.targetOffset() % lineHeight;
+      assertTrue(remainder < 0.01 || lineHeight - remainder < 0.01,
+          "bottom anchor must align to a full line boundary: target=" + viewport.targetOffset()
+              + " lineHeight=" + lineHeight + " remainder=" + remainder);
+      view.clearThinking();
+    });
+  }
+
   /** 思考态在固定行高内展示更多推理文本，文本更新不改变总行高度，也不拼接工具统计。 */
   @Test
   void thinkingShowsMoreContentWithoutCounts() throws Exception {

@@ -203,6 +203,87 @@ class FilePaneTest {
         task.get(30, TimeUnit.SECONDS);
     }
 
+    /** 主字体光学中心、回退字形与行号都按墨迹居中，而不是只居中字体度量盒。 */
+    @Test
+    void rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            String emoji = Character.toString(0x1F600);
+            FilePane pane = mount("HTML\nalpha\n中文\n" + emoji + "\nline 123\n{x}");
+            List<HBox> rows = pane.lookupAll(".fx-code-line").stream()
+                .filter(HBox.class::isInstance).map(HBox.class::cast).toList();
+            assertEquals(6, rows.size());
+
+            for (HBox row : rows) {
+                Text number = (Text) row.lookup(".fx-code-line-number");
+                double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2.0).getY();
+                double numberCenter = number.localToScene(0, 0).getY()
+                    + visualCenter(number.getFont(), number.getText());
+                assertEquals(rowCenter, numberCenter, 0.35,
+                    "line number ink should be optically centred: " + number.getText());
+            }
+
+            assertRowInkNearCenter(rows.get(0), "HTML", 0.85);
+            assertRowInkNearCenter(rows.get(1), "alpha", 0.85);
+            assertFallbackInkCentered(rows.get(2), "中文", 0.35);
+            assertFallbackInkCentered(rows.get(3), emoji, 0.35);
+            // 括号与同行的 x 墨迹中心对齐，不再比小写正文明显偏高。
+            double bracketCenter = spanInkCenter(rows.get(5), "{");
+            double xCenter = spanInkCenter(rows.get(5), "x");
+            assertEquals(xCenter, bracketCenter, 0.35,
+                "bracket ink should align with lowercase x-height centre");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 取某行内指定文本 span 的墨迹中心（场景 Y 坐标）。 */
+    private static double spanInkCenter(HBox row, String expectedText) {
+        TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+        Text span = flow.getChildren().stream().filter(Text.class::isInstance)
+            .map(Text.class::cast).filter(t -> expectedText.equals(t.getText())).findFirst()
+            .orElseThrow(() -> new AssertionError("span not found: " + expectedText));
+        return span.localToScene(0, span.getBaselineOffset()).getY()
+            + visualCenter(span.getFont(), span.getText());
+    }
+
+    /** 只有一种字体的行：墨迹中心应贴近行中心。 */
+    private static void assertRowInkNearCenter(HBox row, String expectedText, double tolerance) {
+        TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+        Text span = flow.getChildren().stream().filter(Text.class::isInstance)
+            .map(Text.class::cast).filter(t -> !t.getText().isBlank()).findFirst().orElseThrow();
+        assertEquals(expectedText, span.getText());
+        double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2.0).getY();
+        double inkCenter = span.localToScene(0, span.getBaselineOffset()).getY()
+            + visualCenter(span.getFont(), span.getText());
+        assertEquals(rowCenter, inkCenter, tolerance,
+            "ink should sit near row centre for " + expectedText + ", actual=" + inkCenter
+                + " row=" + rowCenter);
+    }
+
+    /** CJK / emoji 回退字形行：对应 span 墨迹中心应落在行中心。 */
+    private static void assertFallbackInkCentered(HBox row, String expectedText, double tolerance) {
+        TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+        Text span = flow.getChildren().stream().filter(Text.class::isInstance)
+            .map(Text.class::cast).filter(t -> expectedText.equals(t.getText())).findFirst()
+            .orElseThrow(() -> new AssertionError("fallback span not found: " + expectedText));
+        double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2.0).getY();
+        double inkCenter = span.localToScene(0, span.getBaselineOffset()).getY()
+            + visualCenter(span.getFont(), span.getText());
+        assertEquals(rowCenter, inkCenter, tolerance,
+            "fallback ink should be centred for " + expectedText + ", actual=" + inkCenter
+                + " row=" + rowCenter);
+    }
+
+    /** 与 CodeLinesView.visualCenter 同口径：VISUAL bounds 的墨迹垂直中心。 */
+    private static double visualCenter(javafx.scene.text.Font font, String sample) {
+        Text probe = new Text(sample);
+        probe.setFont(font);
+        probe.setBoundsType(javafx.scene.text.TextBoundsType.VISUAL);
+        Bounds bounds = probe.getLayoutBounds();
+        return (bounds.getMinY() + bounds.getMaxY()) / 2.0;
+    }
+
     /** 选区存在时滚动到文件尾部，起点行仍被钉住，复制内容不变。 */
     @Test
     void selectionSurvivesScrollingAway() throws Exception {

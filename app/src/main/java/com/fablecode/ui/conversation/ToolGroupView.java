@@ -458,7 +458,11 @@ public final class ToolGroupView extends VBox {
     summary.setText(text == null ? "" : text.replaceAll("\\s+", " ").trim());
   }
 
-  /** 思考态视口对齐总行按钮的可用内容宽高，高度固定为预留的三行；尺寸未变时不重复触发布局。 */
+  /**
+   * 思考态视口对齐总行按钮的可用内容宽高；高度固定为整三行字高（不含预留高度里用于
+   * 视觉余量的额外像素），避免视口高度不是行高整数倍时顶部露出上一行的一小条下沿。
+   * 尺寸未变时不重复触发布局。
+   */
   private void syncThinkingGeometry() {
     if (!thinkingGraphicActive) {
       return;
@@ -470,15 +474,20 @@ public final class ToolGroupView extends VBox {
       appliedGeometryWidth = contentWidth;
       thinkingRow.setPrefWidth(contentWidth);
     }
-    if (contentHeight > 0 && Math.abs(contentHeight - appliedGeometryHeight) > 0.5) {
-      appliedGeometryHeight = contentHeight;
-      thinkingRow.setMinHeight(contentHeight);
-      thinkingRow.setPrefHeight(contentHeight);
-      thinkingRow.setMaxHeight(contentHeight);
-      thinkingViewport.setMinHeight(contentHeight);
-      thinkingViewport.setPrefHeight(contentHeight);
-      thinkingViewport.setMaxHeight(contentHeight);
-      thinkingViewport.requestLayout();
+    if (contentHeight > 0) {
+      double viewportHeight = summaryLineHeight > 0
+          ? Math.min(contentHeight, summaryLineHeight * SUMMARY_RESERVED_LINES)
+          : contentHeight;
+      if (Math.abs(viewportHeight - appliedGeometryHeight) > 0.5) {
+        appliedGeometryHeight = viewportHeight;
+        thinkingRow.setMinHeight(viewportHeight);
+        thinkingRow.setPrefHeight(viewportHeight);
+        thinkingRow.setMaxHeight(viewportHeight);
+        thinkingViewport.setMinHeight(viewportHeight);
+        thinkingViewport.setPrefHeight(viewportHeight);
+        thinkingViewport.setMaxHeight(viewportHeight);
+        thinkingViewport.requestLayout();
+      }
     }
   }
 

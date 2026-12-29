@@ -8,6 +8,19 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-29 — 思考视口整三行高度修复（工作区未提交）
+
+- [x] 思考滚动到位后顶部露出上一行下沿的根因：`reservedSummaryHeight` 预留 +2px，视口高度因此比三行字高多 2px。
+- [x] `ToolGroupView.syncThinkingGeometry` 将思考行 / 视口高度固定为 `min(内容高度, summaryLineHeight × 3)`，底部目标偏移对齐行边界。
+- [x] 新增 `ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines`；`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest` 通过。
+
+## 2026-12-29 — 文件页签代码行光学垂直居中修复（工作区未提交）
+
+- [x] `CodeLinesView` 增加 VISUAL bounds 探针，按当前字体测量主字体（`H`/`x` 中点）、中文、emoji 与数字行号的光学中心；布局后把 `TextFlow` 和行号分别平移到行高视觉中心，不再只居中字体度量盒。
+- [x] CJK / 全角与 emoji / 杂项符号拆成独立 `Text` span 并按各自墨迹中心施加 `translateY` 修正；括号类高符号 `()[]{}` 单独对齐小写 x-height 墨迹中心；字体 / 字号 / 行高变化后重算并重绑行。
+- [x] 新增 `FilePaneTest.rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber`；`FilePaneTest`（24）、`LineNumberColumnTest`（2）、`DiffPaneTest`（11）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 真机走查（不同字体 / 缩放比例下代码、中文、emoji、行号观感）；全量测试未复跑。
+
 ## 2026-12-29 — 会话列表浮动搜索与键盘导航（工作区未提交）
 
 - [x] 搜索浮层：`SessionsPanelView` 头部搜索按钮绑定 `FPopover` 浮动筛选浮层（单行搜索框 + 清空按钮），不参与列表布局、不遮挡列表高度；修复原 `StackPane` 中 `FFlex` 被拉满宿主高度导致盖住搜索结果的问题。
