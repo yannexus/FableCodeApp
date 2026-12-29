@@ -8,6 +8,15 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-29 — 会话列表浮动搜索与键盘导航（工作区未提交）
+
+- [x] 搜索浮层：`SessionsPanelView` 头部搜索按钮绑定 `FPopover` 浮动筛选浮层（单行搜索框 + 清空按钮），不参与列表布局、不遮挡列表高度；修复原 `StackPane` 中 `FFlex` 被拉满宿主高度导致盖住搜索结果的问题。
+- [x] 过滤：标题 / Agent 名大小写不敏感子串匹配，含归档分组；首次输入自动展开归档、清空恢复搜索前展开态，归档计数只统计匹配行；无匹配显示 `No sessions match`，`hasSessions()` 仍按完整源列表判断。
+- [x] 交互：点外部 / Esc 收起浮层但保留过滤并高亮头部搜索按钮，清空按钮清空过滤；列表聚焦后 ↑ / ↓ / Home / End 移动高亮并滚动可见，Enter 打开，Delete 删除确认，Esc 清多选；搜索框内 ↓ / ↑ / Enter 操作匹配行。
+- [x] 文案与样式：新增 `ui.session.search*` 四键（两份 bundle）及 `.fx-session-search-panel` / `.fx-session-search-tool.filter-active` 等样式。
+- [x] 测试：`SessionSearchTest`（4 项）、`SessionMultiSelectTest`（3）、`WorkbenchActivityBarTest`（9）、`WorkbenchSessionTabRestoreTest`（5）共 21 项通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 真机走查（搜索浮层位置与高度、过滤结果可见性、键盘导航、空态切换）；全量测试未复跑。
+
 ## 2026-12-29 — Agent 活动显示优化（方案 A，`912c77d` 已提交）
 
 - [x] 底部活动行：运行工具显示 `动作 + 当前目标`（长目标保留尾部、上限 80 字符），`Waiting...` → `Preparing...`；行尾经过时间标签每秒刷新（`12s` / `1m 05s` / `1h 02m`），隐藏 / 离场停表，更新不重置扫光、不触发跟底。

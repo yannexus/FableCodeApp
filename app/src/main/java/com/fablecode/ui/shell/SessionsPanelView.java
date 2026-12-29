@@ -5,23 +5,32 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.icon.LucideIcon;
 import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
+import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPulse;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
+import com.fableui.ui.components.FTextField;
 import com.fableui.ui.layout.FFlex;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javafx.application.Platform;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -38,6 +47,13 @@ import javafx.util.Duration;
  * <p>
  * 每行的右键菜单承载整理动作：复制快照路径、重命名、归档 / 取消归档、删除。菜单、双击打开与
  * 就地刷新都读 {@link SessionRow#current} 上的最新快照，不读构造时捕获的旧对象。
+ * </p>
+ *
+ * <p>
+ * 会话搜索收进头部按钮下方的浮动筛选浮层（与 Git 提交图筛选一致）：不占用列表的垂直空间，
+ * 输入即时按标题 / Agent 过滤（含归档分组），结果直接显示在下方列表里；浮层收起后过滤继续生效，
+ * 由浮层里的清空按钮或清空输入恢复完整列表。Esc 关闭浮层，列表获得焦点时支持
+ * ↑ / ↓ / Home / End / Enter / Delete 键盘操作。
  * </p>
  */
 public final class SessionsPanelView extends VBox {
@@ -57,6 +73,39 @@ public final class SessionsPanelView extends VBox {
   /** 归档分组折叠箭头。 */
   private final Node archivedChevron =
       LucideIcon.create(LucideIcon.Glyph.CHEVRON_RIGHT, 12, "fx-session-archived-chevron");
+
+  /** 滚动容器：用于键盘导航时把选中行滚入视口。 */
+  private final FScrollPane scroll;
+
+  /** 头部搜索入口按钮：绑定浮动筛选浮层，避免搜索条常驻占用列表垂直空间。 */
+  private final FButton searchTool = FButton.iconOnly(
+      LucideIcon.create(LucideIcon.Glyph.SEARCH, 16, "fx-tool-icon"))
+      .boxSize(24)
+      .tooltip(I18n.get(I18nKeys.UI_SESSION_SEARCH));
+
+  /** 浮动搜索浮层（与提交图筛选同一套交互：点按钮展开，点外部或 Esc 收起）。 */
+  private final FPopover searchPopover = new FPopover().group("session-search").width(300);
+
+  /** 浮动浮层内容：单行搜索框 + 清空按钮。 */
+  private final VBox searchPanel = new VBox();
+
+  /** 搜索输入框。 */
+  private final FTextField searchField = new FTextField();
+
+  /** 清空搜索过滤的图标按钮。 */
+  private final FButton clearSearchButton = FButton.iconOnly(
+      LucideIcon.create(LucideIcon.Glyph.BRUSH_CLEANING, 12, "fx-session-search-clear-icon"))
+      .boxSize(24)
+      .tooltip(I18n.get(I18nKeys.UI_SESSION_SEARCH_CLEAR));
+
+  /** 搜索无结果提示（搜索生效且两端都没有匹配时显示）。 */
+  private final Label searchEmpty = new Label(I18n.get(I18nKeys.UI_SESSION_SEARCH_NO_MATCH));
+
+  /** 当前搜索关键字（去首尾空白）；空串表示不过滤。 */
+  private String query = "";
+
+  /** 开始搜索前的归档分组展开态；搜索清空时恢复，避免一次搜索永久改变分组状态。 */
+  private boolean archivedExpandedBeforeSearch;
 
   /** 会话 id → 行节点（两段共用），供就地更新（不重建整表、不动顺序与选中态）。 */
   private final Map<String, SessionRow> rows = new LinkedHashMap<>();
@@ -133,11 +182,60 @@ public final class SessionsPanelView extends VBox {
     archivedBox.setVisible(false);
     archivedBox.setManaged(false);
 
-    VBox content = new VBox(list, archivedBox);
-    FScrollPane scroll = FScrollPane.of(content).fitToWidth(true).verticalOnly();
+    searchEmpty.getStyleClass().add("fx-session-search-empty");
+    searchEmpty.setVisible(false);
+    searchEmpty.setManaged(false);
+
+    VBox content = new VBox(list, archivedBox, searchEmpty);
+    scroll = FScrollPane.of(content).fitToWidth(true).verticalOnly();
     scroll.getStyleClass().add("fx-session-list-scroll");
     VBox.setVgrow(scroll, Priority.ALWAYS);
+
+    searchTool.getStyleClass().add("fx-session-search-tool");
+    searchTool.setAccessibleText(I18n.get(I18nKeys.UI_SESSION_SEARCH));
+    clearSearchButton.setAccessibleText(I18n.get(I18nKeys.UI_SESSION_SEARCH_CLEAR));
+    clearSearchButton.setOnAction(event -> clearQuery());
+    searchField.setPromptText(I18n.get(I18nKeys.UI_SESSION_SEARCH_PLACEHOLDER));
+    searchField.setAccessibleText(I18n.get(I18nKeys.UI_SESSION_SEARCH));
+    searchField.setMaxWidth(Double.MAX_VALUE);
+    searchField.setMinWidth(0);
+    HBox.setHgrow(searchField, Priority.ALWAYS);
+    searchField.textProperty().addListener((obs, oldValue, newValue) -> applyQuery(newValue));
+    searchField.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+      if (event.getCode() == KeyCode.DOWN) {
+        requestFocus();
+        moveActive(1);
+        event.consume();
+      } else if (event.getCode() == KeyCode.UP) {
+        requestFocus();
+        moveActive(-1);
+        event.consume();
+      } else if (event.getCode() == KeyCode.ENTER) {
+        openActiveOrFirst();
+        event.consume();
+      }
+    });
+
+    HBox searchRow = new HBox(6,
+        LucideIcon.create(LucideIcon.Glyph.SEARCH, 14, "fx-session-search-icon"),
+        searchField, clearSearchButton);
+    searchRow.setAlignment(Pos.CENTER_LEFT);
+    searchPanel.getStyleClass().add("fx-session-search-panel");
+    searchPanel.getChildren().add(searchRow);
+    searchPopover.content(searchPanel);
+    // 与提交图筛选浮层一致：浮层覆盖在列表上方，不参与会话列表布局；打开时聚焦并全选已有查询。
+    searchPopover.onBeforeShow(() -> Platform.runLater(() -> {
+      if (searchPopover.isShowing()) {
+        searchField.requestFocus();
+        searchField.selectAll();
+      }
+    }));
+    searchPopover.attach(searchTool, FPopover.Placement.BELOW);
+
     getChildren().add(scroll);
+
+    setFocusTraversable(true);
+    addEventHandler(KeyEvent.KEY_PRESSED, this::handleListKey);
   }
 
   /**
@@ -193,28 +291,34 @@ public final class SessionsPanelView extends VBox {
   }
 
   /**
-   * 重新渲染两段列表，保留选中态与归档展开状态。
+   * 重新渲染两段列表，保留选中态与归档展开状态；有搜索关键字时只渲染匹配行。
    */
   private void rebuild() {
     rows.clear();
     list.getChildren().clear();
     archivedList.getChildren().clear();
-    for (Session session : sessions) {
+    List<Session> visibleSessions = filtered(sessions);
+    List<Session> visibleArchived = filtered(archivedSessions);
+    for (Session session : visibleSessions) {
       addRow(session, false);
     }
-    for (Session session : archivedSessions) {
+    for (Session session : visibleArchived) {
       addRow(session, true);
     }
-    boolean hasArchived = !archivedSessions.isEmpty();
+    boolean hasArchived = !visibleArchived.isEmpty();
     archivedBox.setVisible(hasArchived);
     archivedBox.setManaged(hasArchived);
     if (hasArchived) {
-      archivedTitle.setText(I18n.get(I18nKeys.UI_SESSION_ARCHIVED, archivedSessions.size()));
+      archivedTitle.setText(I18n.get(I18nKeys.UI_SESSION_ARCHIVED, visibleArchived.size()));
       applyArchivedExpansion();
     }
+    boolean noMatches = !query.isEmpty() && rows.isEmpty()
+        && !(sessions.isEmpty() && archivedSessions.isEmpty());
+    searchEmpty.setVisible(noMatches);
+    searchEmpty.setManaged(noMatches);
     // 列表本身不替用户选第一行：没有打开的会话时，列表必须保持无选中态。
-    // 当前会话由 Workbench 在页签激活 / 会话 id 回填时显式 select。
-    if (activeId != null && !rows.containsKey(activeId)) {
+    // 当前会话由 Workbench 在页签激活 / 会话 id 回填时显式 select；搜索过滤隐藏当前行时不丢选中。
+    if (activeId != null && !containsSession(activeId)) {
       activeId = null;
     }
     Iterator<String> selected = multiSelectedIds.iterator();
@@ -227,6 +331,307 @@ public final class SessionsPanelView extends VBox {
       rangeAnchorId = null;
     }
     refreshSelection();
+  }
+
+  /** 按当前搜索关键字过滤会话：标题或 Agent 名包含关键字（大小写不敏感）。 */
+  private List<Session> filtered(List<Session> source) {
+    if (query.isEmpty()) {
+      return source;
+    }
+    String needle = query.toLowerCase(Locale.ROOT);
+    List<Session> out = new ArrayList<>();
+    for (Session session : source) {
+      String title = session.title() == null ? "" : session.title().toLowerCase(Locale.ROOT);
+      String agent = session.agent() == null ? "" : session.agent().toLowerCase(Locale.ROOT);
+      if (title.contains(needle) || agent.contains(needle)) {
+        out.add(session);
+      }
+    }
+    return out;
+  }
+
+  /** 会话是否仍在两端源列表中（不论是否被搜索过滤隐藏）。 */
+  private boolean containsSession(String id) {
+    for (Session session : sessions) {
+      if (session.id().equals(id)) {
+        return true;
+      }
+    }
+    for (Session session : archivedSessions) {
+      if (session.id().equals(id)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 应用搜索关键字：更新过滤并重建可见行；首次输入时自动展开归档分组以便看到归档匹配。
+   *
+   * @param value 输入框文本
+   */
+  private void applyQuery(String value) {
+    String next = value == null ? "" : value.strip();
+    if (next.equals(query)) {
+      return;
+    }
+    boolean opening = query.isEmpty() && !next.isEmpty();
+    boolean closing = !query.isEmpty() && next.isEmpty();
+    query = next;
+    if (opening) {
+      archivedExpandedBeforeSearch = archivedExpanded;
+      if (!archivedSessions.isEmpty()) {
+        archivedExpanded = true;
+      }
+    } else if (closing) {
+      archivedExpanded = archivedExpandedBeforeSearch;
+    }
+    updateSearchIndicator();
+    rebuild();
+  }
+
+  /** 清除搜索关键字并恢复完整会话列表；浮层保持打开，方便继续输入。 */
+  private void clearQuery() {
+    if (!searchField.getText().isEmpty()) {
+      searchField.setText("");
+      return;
+    }
+    if (!query.isEmpty()) {
+      query = "";
+      updateSearchIndicator();
+      rebuild();
+    }
+  }
+
+  /** 头部搜索入口在过滤生效时高亮，与提交图筛选按钮一致。 */
+  private void updateSearchIndicator() {
+    if (query.isEmpty()) {
+      searchTool.getStyleClass().remove("filter-active");
+    } else if (!searchTool.getStyleClass().contains("filter-active")) {
+      searchTool.getStyleClass().add("filter-active");
+    }
+  }
+
+  /**
+   * 打开浮动搜索浮层并聚焦输入框；浮层不参与列表布局，不占用垂直空间。
+   */
+  public void openSearch() {
+    if (!searchPopover.isShowing()) {
+      searchPopover.open(searchTool, FPopover.Placement.BELOW);
+    }
+  }
+
+  /**
+   * 收起浮层并清空过滤条件，列表恢复完整内容（切换左面板 / 无会话时调用）。
+   */
+  public void closeSearch() {
+    searchPopover.hide();
+    clearQuery();
+    query = "";
+    updateSearchIndicator();
+  }
+
+  /**
+   * 切换浮动搜索浮层显示状态（面板头部搜索按钮与测试入口）。
+   */
+  public void toggleSearch() {
+    if (searchPopover.isShowing()) {
+      searchPopover.hide();
+    } else {
+      openSearch();
+    }
+  }
+
+  /**
+   * 搜索浮层当前是否展开（验收用）。
+   *
+   * @return true 表示展开
+   */
+  boolean isSearchOpen() {
+    return searchPopover.isShowing();
+  }
+
+  /**
+   * 头部搜索入口按钮（Workbench 放进左面板头部）。
+   *
+   * @return 搜索按钮
+   */
+  FButton searchTool() {
+    return searchTool;
+  }
+
+  /**
+   * 搜索输入框（测试入口）。
+   *
+   * @return 输入框
+   */
+  FTextField searchField() {
+    return searchField;
+  }
+
+  /**
+   * 清空搜索过滤按钮（测试入口）。
+   *
+   * @return 清空按钮
+   */
+  FButton clearSearchButton() {
+    return clearSearchButton;
+  }
+
+  /** 按顺序返回当前可见行（未归档列表 + 展开的归档列表）。 */
+  private List<SessionRow> visibleRows() {
+    List<SessionRow> result = new ArrayList<>();
+    for (Node child : list.getChildren()) {
+      if (child instanceof SessionRow row) {
+        result.add(row);
+      }
+    }
+    if (archivedList.isVisible()) {
+      for (Node child : archivedList.getChildren()) {
+        if (child instanceof SessionRow row) {
+          result.add(row);
+        }
+      }
+    }
+    return result;
+  }
+
+  /** 列表键盘事件：方向键移动高亮，Enter 打开，Delete 删除，Esc 收起搜索 / 清空多选。 */
+  private void handleListKey(KeyEvent event) {
+    if (getScene() != null && getScene().getFocusOwner() instanceof TextInputControl) {
+      return;
+    }
+    KeyCode code = event.getCode();
+    if (code == KeyCode.DOWN) {
+      moveActive(1);
+      event.consume();
+    } else if (code == KeyCode.UP) {
+      moveActive(-1);
+      event.consume();
+    } else if (code == KeyCode.HOME) {
+      moveActiveToEdge(true);
+      event.consume();
+    } else if (code == KeyCode.END) {
+      moveActiveToEdge(false);
+      event.consume();
+    } else if (code == KeyCode.ENTER) {
+      openActiveOrFirst();
+      event.consume();
+    } else if (code == KeyCode.DELETE) {
+      deleteActive();
+      event.consume();
+    } else if (code == KeyCode.ESCAPE) {
+      if (searchPopover.isShowing()) {
+        searchPopover.hide();
+      } else {
+        clearMultiSelection();
+      }
+      event.consume();
+    }
+  }
+
+  /** 按方向键在可见行之间移动高亮；没有高亮时从首行 / 末行开始。 */
+  private void moveActive(int delta) {
+    List<SessionRow> visible = visibleRows();
+    if (visible.isEmpty()) {
+      return;
+    }
+    int index = -1;
+    for (int i = 0; i < visible.size(); i++) {
+      SessionRow row = visible.get(i);
+      if (row.current != null && row.current.id().equals(activeId)) {
+        index = i;
+        break;
+      }
+    }
+    int next;
+    if (index < 0) {
+      next = delta >= 0 ? 0 : visible.size() - 1;
+    } else {
+      next = Math.max(0, Math.min(visible.size() - 1, index + delta));
+    }
+    highlightRow(visible.get(next));
+  }
+
+  /** Home / End 跳到首行或末行。 */
+  private void moveActiveToEdge(boolean first) {
+    List<SessionRow> visible = visibleRows();
+    if (!visible.isEmpty()) {
+      highlightRow(first ? visible.get(0) : visible.get(visible.size() - 1));
+    }
+  }
+
+  /** 把某行设为键盘高亮：清空多选、滚动到可见并通知选择回调。 */
+  private void highlightRow(SessionRow row) {
+    if (row == null || row.current == null) {
+      return;
+    }
+    rangeAnchorId = row.current.id();
+    if (!multiSelectedIds.isEmpty()) {
+      multiSelectedIds.clear();
+    }
+    activeId = row.current.id();
+    refreshSelection();
+    revealRow(row);
+    onSelect.accept(row.current);
+  }
+
+  /** 打开当前高亮行；没有可见高亮时打开首个可见行。 */
+  private void openActiveOrFirst() {
+    SessionRow row = rowFor(activeId);
+    if (row == null) {
+      List<SessionRow> visible = visibleRows();
+      if (visible.isEmpty()) {
+        return;
+      }
+      row = visible.get(0);
+    }
+    if (row.current != null) {
+      onOpen.accept(row.current);
+    }
+  }
+
+  /** 删除当前多选或高亮行（走现有确认流程）。 */
+  private void deleteActive() {
+    if (!multiSelectedIds.isEmpty()) {
+      deleteSessions(selectedSessions());
+      return;
+    }
+    SessionRow row = rowFor(activeId);
+    if (row == null) {
+      List<SessionRow> visible = visibleRows();
+      if (!visible.isEmpty()) {
+        row = visible.get(0);
+      }
+    }
+    if (row != null && row.current != null) {
+      deleteSessions(List.of(row.current));
+    }
+  }
+
+  /** 按 id 取可见行；被搜索过滤隐藏时返回 null。 */
+  private SessionRow rowFor(String id) {
+    return id == null ? null : rows.get(id);
+  }
+
+  /** 把行滚动到视口内，供键盘导航使用。 */
+  private void revealRow(SessionRow row) {
+    if (row == null || row.getScene() == null || scroll.getViewportBounds() == null) {
+      return;
+    }
+    double viewportHeight = scroll.getViewportBounds().getHeight();
+    double contentHeight = scroll.getContent().getLayoutBounds().getHeight();
+    double range = contentHeight - viewportHeight;
+    if (viewportHeight <= 0 || range <= 0) {
+      return;
+    }
+    Bounds bounds = scroll.getContent().sceneToLocal(row.localToScene(row.getBoundsInLocal()));
+    double offset = scroll.getVvalue() * range;
+    if (bounds.getMinY() < offset) {
+      scroll.setVvalue(Math.max(0, Math.min(1, bounds.getMinY() / range)));
+    } else if (bounds.getMaxY() > offset + viewportHeight) {
+      scroll.setVvalue(Math.max(0, Math.min(1, (bounds.getMaxY() - viewportHeight) / range)));
+    }
   }
 
   /**
@@ -545,6 +950,7 @@ public final class SessionsPanelView extends VBox {
       // 会话历史行与文件树一致：单击只保留 hover / 选中背景，不显示 pressed 底色。
       setOnMouseClicked(event -> {
         if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) return;
+        SessionsPanelView.this.requestFocus();
         Session latest = current;
         if (event.isShiftDown()) {
           if (event.getClickCount() == 1) {
@@ -717,7 +1123,7 @@ public final class SessionsPanelView extends VBox {
    * @return 数量
    */
   public int count() {
-    return rows.size();
+    return sessions.size() + archivedSessions.size();
   }
 
   /**
@@ -726,7 +1132,7 @@ public final class SessionsPanelView extends VBox {
    * @return true 表示列表非空
    */
   public boolean hasSessions() {
-    return !rows.isEmpty();
+    return !sessions.isEmpty() || !archivedSessions.isEmpty();
   }
 
   /**

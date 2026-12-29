@@ -1460,6 +1460,18 @@ public final class I18nKeys {
 
     /** 批量删除确认正文（参数为会话数）。 */
     public static final String UI_SESSION_DELETE_MANY_BODY = "ui.session.delete_many_body";
+
+    /** 会话列表搜索按钮提示 / 无障碍名称。 */
+    public static final String UI_SESSION_SEARCH = "ui.session.search";
+
+    /** 会话列表悬浮搜索框占位文案。 */
+    public static final String UI_SESSION_SEARCH_PLACEHOLDER = "ui.session.search_placeholder";
+
+    /** 会话列表搜索无匹配提示。 */
+    public static final String UI_SESSION_SEARCH_NO_MATCH = "ui.session.search_no_match";
+
+    /** 会话列表搜索浮层：清空搜索过滤按钮提示。 */
+    public static final String UI_SESSION_SEARCH_CLEAR = "ui.session.search_clear";
     /** 文件页签：已修改徽标。 */
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */

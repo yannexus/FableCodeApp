@@ -252,6 +252,9 @@ public final class Workbench extends StackPane {
   /** 工作区面板头：折叠 / 展开全部按钮；图标与提示随文件树状态变化。 */
   private FButton treeFoldButton;
 
+  /** 会话面板头：打开 / 收起悬浮搜索框。 */
+  private FButton sessionSearchTool;
+
   /**
    * 右栏是否只是「被窗口挤掉」：窗口变窄时自动收起，宽度回来后自动恢复。
    *
@@ -2507,10 +2510,14 @@ public final class Workbench extends StackPane {
       leftPanel.setTitle(I18n.get(I18nKeys.SESSIONS_TITLE));
       leftPanel.setContent(sessionsView.hasSessions() ? sessionsView : SessionsPanelView.emptyState());
       leftPanel.tools().getChildren().clear();
-      leftPanel.tools().getChildren().add(panelTool(LucideIcon.Glyph.PLUS,
+      sessionSearchTool = sessionsView.searchTool();
+      sessionSearchTool.setDisable(!sessionsView.hasSessions());
+      leftPanel.tools().getChildren().addAll(sessionSearchTool, panelTool(LucideIcon.Glyph.PLUS,
           I18n.get(I18nKeys.UI_PANEL_NEW_SESSION), this::newSession));
       return;
     }
+    sessionSearchTool = null;
+    sessionsView.closeSearch();
     leftPanel.setTitle(I18n.get(I18nKeys.WORKSPACE_TITLE));
     // 打开的空文件夹仍然是已打开工作区：只有「没有根目录且预览也没有 fixture 文件」才显示 No folder open。
     leftPanel.setContent(hasOpenWorkspace()
@@ -4499,11 +4506,17 @@ public final class Workbench extends StackPane {
   }
 
 
-  /** 按当前会话页签同步左栏会话面板内容。 */
+  /** 按当前会话页签同步左栏会话面板内容；列表为空时同步禁用搜索入口并收起搜索框。 */
   private void syncSessionsPanel() {
     if (PANEL_SESSIONS.equals(leftPanel.getUserData())) {
-      leftPanel.setContent(sessionsView.hasSessions()
-          ? sessionsView : SessionsPanelView.emptyState());
+      boolean hasSessions = sessionsView.hasSessions();
+      leftPanel.setContent(hasSessions ? sessionsView : SessionsPanelView.emptyState());
+      if (sessionSearchTool != null) {
+        sessionSearchTool.setDisable(!hasSessions);
+      }
+      if (!hasSessions) {
+        sessionsView.closeSearch();
+      }
     }
   }
 

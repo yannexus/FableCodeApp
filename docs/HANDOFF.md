@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，最近代码提交 **`912c77d`**（方案 A 活动显示优化、思考滚动稳定性与流式性能，见 §2.123；其后为文档状态同步提交，`origin/fix` 尚未同步）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，最近代码提交 **`912c77d`**（方案 A 活动显示优化、思考滚动稳定性与流式性能，见 §2.123），当前 HEAD `eea7c96` 为文档同步提交并与 `origin/fix` 同步；工作区有未提交的会话搜索与键盘导航（§2.124）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -140,6 +140,14 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
+### §2.124 2026-12-29 会话列表悬浮搜索与键盘导航（工作区未提交）
+
+- **默认隐藏的悬浮搜索框**：`SessionsPanelView` 顶部搜索条默认 `visible/managed=false`，不占列表高度；面板头部新增搜索图标按钮（`Workbench.showLeftPanel(PANEL_SESSIONS)`）切换显示，空列表时自动禁用并收起搜索。打开后作为悬浮层盖在列表顶部，内含搜索图标、`FTextField` 与关闭按钮，Esc / 关闭按钮收起并清空过滤。
+- **过滤**：输入按标题 / Agent 名大小写不敏感子串过滤，范围含归档分组；首次输入自动展开归档，清空后恢复搜索前的展开态，归档标题只统计匹配条数。无匹配时在列表内显示 `No sessions match`，`hasSessions()` / `count()` 仍按完整源列表统计，不会把面板切到空态。
+- **键盘导航**：列表聚焦后 ↑ / ↓ / Home / End 移动高亮并滚动到可见，Enter 打开，Delete 走现有删除确认，Esc 优先收起搜索否则清空多选；搜索框内 ↓ / ↑ 移动高亮到首个 / 末个匹配，Enter 打开。搜索过滤期间多选与 Shift 区间按过滤后的可见行计算。
+- **文案与样式**：`I18nKeys` 新增 `UI_SESSION_SEARCH` / `UI_SESSION_SEARCH_PLACEHOLDER` / `UI_SESSION_SEARCH_NO_MATCH`（两份 bundle 同步）；`panels.css` 新增 `.fx-session-search*` 悬浮条与无匹配提示样式。
+- **测试**：新增 `SessionSearchTest`（4 项：默认隐藏与过滤 / 恢复、归档命中与 Esc、方向键 / Enter / Delete、搜索态键盘操作）；`SessionMultiSelectTest`（3）、`SessionContextMenuTest`（3）、`WorkbenchSessionSyncTest`（9）、`WorkbenchSessionSelectionTest`（3）、`WorkbenchSessionTabRestoreTest`（5）、`I18nTest`（5）通过；`scripts/check-i18n.ps1` 通过；未跑全量测试与真机走查。
+
 ### §2.120 2026-12-29 大型壳类拆分（`b3e25b5`，本地已提交未推送）
 
 - **Git 层：** `GitService` 保留公共 API、记录 / 枚举与包内测试钩子，命令执行与共用工具集中到 `GitOperationsBase`，读 / 分支 / 工作区 / 远端 / 提交 / stash 与 tag 操作拆到 `GitReadOperations` / `GitBranchOperations` / `GitWorkspaceOperations` / `GitRemoteOperations` / `GitCommitOperations` / `GitStashTagOperations`，门面统一委托。
@@ -162,6 +170,13 @@
 - **思考滚动稳定性（审查修复）**：移除 `SessionController` / `ToolGroupView` 的 4000 字符截头窗口，当前推理段保留完整文本（`SessionToolModel.appendThought` 不再删除头部），追加时只靠 `translateY` 滚动、不再每帧重排换行起点；`ToolThinkingViewport.slideStartOffset` 保证滑动追加起点不小于当前偏移，不再先向下回跳再向上滚。`ToolGroupViewTest.longThinkingKeepsFullTextAndScrollsMonotonically` 覆盖长文本保留与偏移单调性。
 - **思考流式性能（审查修复 3+4）**：`ToolGroupView.normalizeThinking` 改为单趟字符扫描（去 split / 正则），`setThinking` 对相同文本直接跳过；按钮文本 / 无障碍文本改用 300 字符单行短预览（`thinkingPreview`），不再每帧写入完整长文本；`syncThinkingGeometry` 仅在宽高变化时更新并 `requestLayout`。`ToolThinkingViewport.animateTo` 去掉 90ms / 520ms 上下限，改为固定速度连续追底（`scrollMillis(distance) = distance / 0.22`）。
 - **测试**：`ToolGroupViewTest`（10）、`ConversationActivityTest`（23）、`SessionActivityPhaseTest`（5）、`SessionSubagentStatusTest`（2）、`SessionChromeStatusTest`（2）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+
+### §2.124 2026-12-29 会话列表搜索改为浮动筛选浮层（工作区未提交）
+
+- 用户反馈原会话列表顶部搜索条过丑、占满列表垂直空间且输入后看不到搜索结果，要求参考 Git 提交图搜索。根因：旧实现把 `FFlex` 搜索条与 `FScrollPane` 放进 `StackPane`，`FFlex` 默认最大高度无限而被拉伸到宿主全高并盖住列表。
+- `SessionsPanelView` 移除叠加搜索条，改为与 `GitGraphPane` 一致的 `FPopover` 浮动筛选浮层（锚定头部搜索按钮下方，宽 300，单行搜索框 + 清空按钮）；列表直接占据全部可用高度。输入即时过滤，结果在下方列表可见；点外部 / Esc 收起浮层但保留过滤并高亮搜索按钮，清空按钮清除过滤并恢复归档展开态。
+- `Workbench.showLeftPanel` 复用 `SessionsPanelView.searchTool()` 头部按钮；新增 `ui.session.search_clear` 文案与 `.fx-session-search-panel` / `.fx-session-search-tool.filter-active` 样式；更新 `SessionSearchTest` 与 `WorkbenchActivityBarTest`（按 tooltip 定位新建会话按钮）。
+- 验证：`SessionSearchTest`（4）、`SessionMultiSelectTest`（3）、`WorkbenchActivityBarTest`（9）、`WorkbenchSessionTabRestoreTest`（5）共 21 项通过；`scripts/check-i18n.ps1` 通过；未跑全量测试与真机走查。
 
 ### §2.122 2026-12-29 审查 P1–P4 修复（`277717c`，本地已提交未推送）
 
