@@ -8,14 +8,14 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-29 — 审查 P1–P4 修复（工作区未提交，待确认）
+## 2026-12-29 — 审查 P1–P4 修复（`277717c` 已提交未推送）
 
 - [x] **P1 滑动窗口滚动**：`ToolThinkingViewport` 识别缓冲截头后的滑动窗口（旧后缀 / 新前缀重叠提取新增片段），按新增片段高度计算滚动距离，超过 4000 字符后仍保持向上滚动动画；测试 `ToolGroupViewTest.slidingThinkingWindowStillAnimatesScroll`。
 - [x] **P2 总行统一预留高度**：所有状态统一预留 3 行高度，普通活动摘要仍只显示单行并由省略号截断，思考态使用 3 行滚动视口，状态切换不再引起贴底跟随整页跳动；更新 `ToolGroupViewTest` 与 `docs/UI_DESIGN.md`。
 - [x] **P3 文档状态同步**：`docs/HANDOFF.md` 基线更新到 `e1c3344` / 领先 5 个提交，§2.119 / §2.121 标为已提交，新增 §2.122；`.agents/TODO.md`、`.mem/2026-12-29.md` 同步。
 - [x] **P4 小修**：思考原文保留段落换行；`ToolSummary.activeText` 截断避免切开代理对；`ToolGroupView` 类与高度注释同步。
 - [x] 定向回归：`ToolGroupViewTest`（9）、`ToolGroupMotionTest`（5）、`ToolSummaryTest`（8）、`ConversationActivityTest`（22）、`ConversationToolSegmentTest`（3）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
-- [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
+- [x] 已提交 `277717c`（本地未推送）；全量测试、真机走查仍需进行。
 
 ## 2026-12-29 — 总行单行 / 思考滚动调整（`e1c3344` 已提交未推送；高度策略由上一节修订）
 
