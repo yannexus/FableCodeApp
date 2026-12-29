@@ -68,18 +68,6 @@ import javafx.util.Duration;
  */
 public final class ConversationView extends StackPane {
 
-  /** 快照里保存的完整时间格式。 */
-  private static final DateTimeFormatter STORED_MESSAGE_TIME =
-      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
-  /** 当年非当天：省略年份。 */
-  private static final DateTimeFormatter SAME_YEAR_MESSAGE_TIME =
-      DateTimeFormatter.ofPattern("MM-dd HH:mm");
-
-  /** 当天：只显示时分。 */
-  private static final DateTimeFormatter TODAY_MESSAGE_TIME =
-      DateTimeFormatter.ofPattern("HH:mm");
-
   /** Jump to latest 按钮直径（逻辑像素）。 */
   static final double JUMP_BUTTON_SIZE = 36;
 
@@ -113,7 +101,10 @@ public final class ConversationView extends StackPane {
   };
 
   /** 当前窗口化皮肤，空态和小会话使用 JavaFX 原生皮肤。 */
-  private VirtualSkin virtualSkin;
+  private ConversationVirtualSkin virtualSkin;
+
+  /** 窗口化皮肤与视图之间的状态访问口。 */
+  private final ConversationVirtualSkin.Host virtualSkinHost = new SkinHost();
 
   /** 请求级临时状态，不计入历史或未读消息。 */
   private final Label activityLabel = new Label();
@@ -198,6 +189,19 @@ public final class ConversationView extends StackPane {
   private final java.util.Map<ChatMessage, ToolGroupView> toolGroups =
       new java.util.IdentityHashMap<>();
 
+  /** 条目渲染与文本格式化。 */
+  private final ConversationItemRenderer itemRenderer = new ConversationItemRenderer(
+      toolGroups,
+      kind -> onErrorAction.accept(kind),
+      (request, option) -> onApprovalDecision.accept(request, option),
+      request -> onApprovalCancel.accept(request),
+      (request, content) -> onQuestionAnswer.accept(request, content),
+      request -> onQuestionCancel.accept(request),
+      text -> onQuoteMessage.accept(text),
+      message -> onResendMessage.accept(message),
+      this::agentDisplayName,
+      this::userDisplayName);
+
   /** 当前流式消息已累积的 Markdown 原文。 */
   private final StringBuilder streamingText = new StringBuilder();
 
@@ -211,7 +215,7 @@ public final class ConversationView extends StackPane {
   private List<MarkdownBlock> streamingBlocks = List.of();
 
   /** 消息列模型：只保存条目与高度，窗口外的节点会被回收。 */
-  private final List<Row> rows = new ArrayList<>();
+  private final List<ConversationRow> rows = new ArrayList<>();
 
   /** 当前挂载在消息列的行下标。 */
   private final BitSet materialized = new BitSet();
@@ -248,100 +252,18 @@ public final class ConversationView extends StackPane {
   /** 正在拖动纵向滚动条（含轨道点击）：滚动条输入没有滚轮时间戳，用它识别用户意图。 */
   private boolean scrollbarDragging;
 
-  /**
-   * 滚动诊断开关：手工创建 {@code ~/.fablecode/scroll-trace.on} 即把会话滚动轨迹追加到
-   * 同目录 {@code scroll-trace.log}；删掉开关文件立即停止。也可用
-   * {@code -Dfablecode.scroll.debug=true} 同时输出到控制台。
-   *
-   * <p>开关无需重启。轨迹记录布局完成后的滚动范围与位置。</p>
-   */
-  /** 滚动诊断目录（默认 {@code ~/.fablecode}；可用 {@code -Dfablecode.scroll.trace.dir} 覆盖）。 */
-  private static java.nio.file.Path scrollTraceDir() {
-    String override = System.getProperty("fablecode.scroll.trace.dir");
-    if (override != null && !override.isBlank()) {
-      return java.nio.file.Path.of(override);
-    }
-    return java.nio.file.Path.of(System.getProperty("user.home"), ".fablecode");
-  }
-
-  /** 滚动诊断开关文件。 */
-  private static java.nio.file.Path scrollTraceSwitch() {
-    return scrollTraceDir().resolve("scroll-trace.on");
-  }
-
-  /** 滚动诊断输出文件（与开关同目录）。 */
-  private static java.nio.file.Path scrollTraceLog() {
-    return scrollTraceDir().resolve("scroll-trace.log");
-  }
-
-  private static final boolean SCROLL_DEBUG = Boolean.getBoolean("fablecode.scroll.debug");
-
-  /** 测试里允许写文件轨迹（默认测试进程不写用户目录，避免污染真实环境）。 */
-  private static boolean scrollTraceInTest() {
-    return Boolean.getBoolean("fablecode.scroll.trace.test");
-  }
-
-  /** 诊断输出写入器；开关关闭时置空，下次调用重新判断。 */
-  private static java.io.BufferedWriter scrollTrace;
-
-  private static final java.time.format.DateTimeFormatter SCROLL_TRACE_TIME =
-      java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
-
   /** 是否打开滚动诊断。 */
   private static boolean scrollTraceOn() {
-    // 测试进程默认不写用户目录：避免 surefire 跑测试时污染真实环境的 scroll-trace.log。
-    // 需要看测试轨迹时用 -Dfablecode.scroll.debug=true 走控制台，
-    // 或 -Dfablecode.scroll.trace.test=true 写文件（自检用）。
-    if (underTest() && !scrollTraceInTest()) {
-      return SCROLL_DEBUG;
-    }
-    try {
-      return SCROLL_DEBUG || java.nio.file.Files.exists(scrollTraceSwitch());
-    } catch (RuntimeException ignored) {
-      return SCROLL_DEBUG;
-    }
-  }
-
-  /** 是否跑在 surefire 测试进程里。 */
-  private static boolean underTest() {
-    return System.getProperty("surefire.test.class.path") != null;
+    return ConversationScrollTrace.on();
   }
 
   /** 写一行滚动诊断；开关关闭时什么都不做。 */
   private static void debug(String message, Object... args) {
-    if (!scrollTraceOn()) {
-      scrollTrace = null;
-      return;
-    }
-    String line;
-    try {
-      line = java.text.MessageFormat.format(message, args);
-    } catch (RuntimeException brokenFormat) {
-      line = message;
-    }
-    if (SCROLL_DEBUG) {
-      System.out.println("[scroll] " + line);
-    }
-    try {
-      if (scrollTrace == null) {
-        scrollTrace = java.nio.file.Files.newBufferedWriter(scrollTraceLog(),
-            java.nio.charset.StandardCharsets.UTF_8,
-            java.nio.file.StandardOpenOption.CREATE,
-            java.nio.file.StandardOpenOption.APPEND);
-      }
-      scrollTrace.write(SCROLL_TRACE_TIME.format(java.time.LocalTime.now()) + "  " + line);
-      scrollTrace.newLine();
-      scrollTrace.flush();
-    } catch (java.io.IOException ignored) {
-      scrollTrace = null;
-    }
+    ConversationScrollTrace.debug(message, args);
   }
 
   /** 少于该行数时全部物化：小列表保留原有节点语义，长历史才窗口化。 */
   private static final int VIRTUALIZE_MIN_ROWS = 24;
-
-  /** 视口上下各多物化的行数，抵消滚动过程中的测量/吸附抖动。 */
-  private static final int WINDOW_OVERSCAN_ROWS = 6;
 
   /**
    * 拖选自动滚动期间最多保留的物化行数。
@@ -621,7 +543,7 @@ public final class ConversationView extends StackPane {
     });
     // 宿主在虚拟模式下不参与父级自动布局，消息内部变高时显式通知视口。
     thread.needsLayoutProperty().addListener((obs, oldValue, needed) -> {
-      if (needed && virtualSkin != null && !virtualSkin.layingOut) {
+      if (needed && virtualSkin != null && !virtualSkin.isLayingOut()) {
         scroll.requestLayout();
       }
     });
@@ -811,13 +733,7 @@ public final class ConversationView extends StackPane {
 
   /** 事件目标是否落在纵向滚动条上（含滑块与轨道）。 */
   private boolean isOnVerticalScrollBar(Object target) {
-    for (Node node = target instanceof Node candidate ? candidate : null;
-         node != null && node != scroll; node = node.getParent()) {
-      if (node instanceof ScrollBar bar) {
-        return bar.getParent() == scroll && bar.getOrientation() == Orientation.VERTICAL;
-      }
-    }
-    return false;
+    return ConversationScrollGeometry.isOnVerticalScrollBar(target, scroll);
   }
 
   /** 是否处于滚轮 / 触控板手势的时间窗内（拖动滚动条不算）。 */
@@ -1164,7 +1080,7 @@ public final class ConversationView extends StackPane {
       return;
     }
     leaveEmptyState();
-    Row row = new Row(item, estimateHeight(item));
+    ConversationRow row = new ConversationRow(item, ConversationRowMetrics.estimateHeight(item));
     rows.add(row);
     if (!isVirtualized()) {
       Node node = ensureNode(row);
@@ -1258,7 +1174,8 @@ public final class ConversationView extends StackPane {
         }
         scroll.setSkin(null);
         scroll.setContent(holder);
-        virtualSkin = new VirtualSkin();
+        virtualSkin = new ConversationVirtualSkin(
+            scroll, holder, thread, activityRow, rows, materialized, virtualSkinHost);
         scroll.setSkin(virtualSkin);
       } else {
         scroll.setSkin(null);
@@ -1292,295 +1209,64 @@ public final class ConversationView extends StackPane {
     scroll.requestLayout();
   }
 
+
+  /** 窗口化皮肤与视图之间的状态访问口。 */
+  private final class SkinHost implements ConversationVirtualSkin.Host {
+    @Override
+    public boolean following() {
+      return following;
+    }
+
+    @Override
+    public void setFollowing(boolean value) {
+      ConversationView.this.setFollowing(value);
+    }
+
+    @Override
+    public boolean programmaticScroll() {
+      return programmaticScroll;
+    }
+
+    @Override
+    public void setProgrammaticScroll(boolean value) {
+      programmaticScroll = value;
+    }
+
+    @Override
+    public boolean scrollbarDragging() {
+      return scrollbarDragging;
+    }
+
+    @Override
+    public void includeLiveRows(BitSet desired) {
+      ConversationView.this.includeLiveRows(desired);
+    }
+
+    @Override
+    public BitSet pinSelectionRows(BitSet desired) {
+      return ConversationView.this.pinSelectionRows(desired);
+    }
+
+    @Override
+    public void rebuildChildren(BitSet desired) {
+      ConversationView.this.rebuildChildren(desired);
+    }
+
+    @Override
+    public void updateJump() {
+      ConversationView.this.updateJump();
+    }
+  }
+
   /** 更新必须原位进行的行始终保留其节点。 */
   private void includeLiveRows(BitSet desired) {
     for (int index = 0; index < rows.size(); index++) {
-      Row row = rows.get(index);
+      ConversationRow row = rows.get(index);
       if (row.always || row.item instanceof ApprovalRequest || row.item instanceof QuestionRequest
           || (row.node != null && (row.node == streamingView || row.node == toolSegmentView
               || row.node == approvalNode || row.node == questionNode))) {
         desired.set(index);
       }
-    }
-  }
-
-  /** 长会话视口在同一次布局中测高、定位和更新滚动条。 */
-  private final class VirtualSkin extends SkinBase<ScrollPane> {
-    /** 裁剪区域与独立滑块。 */
-    private final StackPane viewport = new StackPane();
-    private final Rectangle clip = new Rectangle();
-    private final ScrollBar bar = new ScrollBar();
-    /** 当前帧的行坐标、偏移与总高。 */
-    private double[] tops = {};
-    private double offset;
-    private double contentHeight;
-    /** 下一帧待消费的像素增量或滚动条比例。 */
-    private double delta;
-    private double target = Double.NaN;
-    /** 屏蔽测量与摆放过程中的重复布局请求。 */
-    private boolean layingOut;
-    /** 手势开始时的坐标映射以及滑块请求位置。 */
-    private double[] dragTops;
-    private double dragRange;
-    private double dragStartOffset;
-    private double dragStartRatio;
-    private double thumbValue = Double.NaN;
-    /** 控件上的输入监听，切回普通会话时解绑。 */
-    private final EventHandler<KeyEvent> keys = this::key;
-    private final EventHandler<ScrollEvent> wheels = this::wheel;
-
-    VirtualSkin() {
-      super(scroll);
-      viewport.getStyleClass().setAll("viewport");
-      viewport.setClip(clip);
-      holder.setManaged(false);
-      viewport.getChildren().add(holder);
-      bar.setOrientation(Orientation.VERTICAL);
-      bar.setMax(1);
-      bar.setFocusTraversable(false);
-      bar.setUnitIncrement(0.01);
-      bar.setBlockIncrement(0.1);
-      bar.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
-        dragTops = tops;
-        dragRange = range();
-        dragStartOffset = offset;
-        dragStartRatio = bar.getValue();
-      });
-      bar.valueProperty().addListener((obs, old, value) -> {
-        if (!programmaticScroll) {
-          thumbValue = scrollbarDragging ? value.doubleValue() : Double.NaN;
-          request(value.doubleValue());
-        }
-      });
-      scroll.addEventHandler(ScrollEvent.SCROLL, wheels);
-      scroll.addEventHandler(KeyEvent.KEY_PRESSED, keys);
-      getChildren().setAll(viewport, bar);
-    }
-
-    @Override
-    public void dispose() {
-      scroll.removeEventHandler(ScrollEvent.SCROLL, wheels);
-      scroll.removeEventHandler(KeyEvent.KEY_PRESSED, keys);
-      viewport.getChildren().clear();
-      holder.setManaged(true);
-      getChildren().removeAll(viewport, bar);
-      super.dispose();
-    }
-
-    /** 接收公开属性上的拖选与程序化跳转。 */
-    private void acceptValue(double value, boolean user) {
-      if (!user && following) {
-        scroll.requestLayout();
-        return;
-      }
-      thumbValue = Double.NaN;
-      request(value);
-    }
-
-    /** 记录跳转，立即更新跟底意图，避免同帧收到的新消息抢回位置。 */
-    private void request(double value) {
-      target = Math.clamp(value, 0, 1);
-      delta = 0;
-      setFollowing(target == 1 || range() > 0 && (1 - target) * range() <= BOTTOM_TOLERANCE_PX);
-      scroll.requestLayout();
-    }
-
-    private void move(double pixels) {
-      thumbValue = Double.NaN;
-      delta += pixels;
-      setFollowing(pixels > 0 && offset + delta >= range() - BOTTOM_TOLERANCE_PX);
-      scroll.requestLayout();
-    }
-
-    /** 显式回底或换会话时丢弃旧位置的输入与滑块映射。 */
-    private void resetInput() {
-      dragTops = null;
-      thumbValue = Double.NaN;
-      target = Double.NaN;
-      delta = 0;
-    }
-
-    private void wheel(ScrollEvent event) {
-      if (!event.isShiftDown() && event.getDeltaY() != 0) {
-        move(-event.getDeltaY());
-        event.consume();
-      }
-    }
-
-    private void key(KeyEvent event) {
-      if (event.getTarget() != scroll || event.isShortcutDown() || event.isAltDown()) {
-        return;
-      }
-      switch (event.getCode()) {
-        case UP -> move(-40);
-        case DOWN -> move(40);
-        case PAGE_UP -> move(-viewport.getHeight());
-        case PAGE_DOWN -> move(viewport.getHeight());
-        case HOME -> request(0);
-        case END -> request(1);
-        default -> { return; }
-      }
-      event.consume();
-    }
-
-    @Override
-    protected void layoutChildren(double x, double y, double width, double height) {
-      if (width <= 0 || height <= 0 || rows.isEmpty()) {
-        return;
-      }
-      layingOut = true;
-      try {
-        layoutViewport(x, y, width, height);
-      } finally {
-        layingOut = false;
-      }
-    }
-
-    /** 先按已提交的坐标解释输入，再测量本帧所有将显示的行。 */
-    private void layoutViewport(double x, double y, double width, double height) {
-      double barWidth = snapSizeX(bar.prefWidth(-1));
-      double viewWidth = Math.max(0, width - barWidth);
-      double columnWidth = Math.min(viewWidth, thread.maxWidth(-1));
-      double innerWidth = Math.max(0, columnWidth - thread.snappedLeftInset()
-          - thread.snappedRightInset());
-      double spacing = thread.snapSpaceY(thread.getSpacing());
-      double[] next = new double[rows.size() + 1];
-      double total = geometry(next, spacing, innerWidth);
-      double[] basis = tops.length < 2 ? next : tops;
-      double requested = offset + delta;
-      if (!Double.isNaN(target)) {
-        if (!Double.isNaN(thumbValue) && dragTops != null && dragTops.length > 1) {
-          basis = dragTops;
-          requested = dragOffset(target) + delta;
-        } else {
-          requested = target * (tops.length < 2 ? Math.max(0, total - height) : range()) + delta;
-        }
-      }
-      int anchor = Math.min(rows.size() - 1, rowAt(basis, requested));
-      double inRow = requested - basis[anchor];
-      boolean atTop = requested <= 0;
-      BitSet desired = new BitSet();
-      includeLiveRows(desired);
-      BitSet measured = new BitSet();
-      while (true) {
-        offset = following ? Math.max(0, total - height) : atTop ? 0 : Math.clamp(
-            next[anchor] + Math.min(inRow, next[anchor + 1] - next[anchor]),
-            0, Math.max(0, total - height));
-        desired.set(Math.max(0, rowAt(next, offset) - WINDOW_OVERSCAN_ROWS),
-            Math.min(rows.size(), rowAt(next, offset + height) + WINDOW_OVERSCAN_ROWS + 1));
-        desired = pinSelectionRows(desired);
-        if (!desired.equals(materialized)) {
-          rebuildChildren(desired);
-        }
-        BitSet pending = (BitSet) desired.clone();
-        pending.andNot(measured);
-        if (pending.isEmpty()) {
-          break;
-        }
-        thread.applyCss();
-        for (int index = pending.nextSetBit(0); index >= 0; index = pending.nextSetBit(index + 1)) {
-          Row row = rows.get(index);
-          if (row.node != null) {
-            row.height = nodeHeight(row.node, innerWidth);
-          }
-        }
-        measured.or(pending);
-        total = geometry(next, spacing, innerWidth);
-      }
-
-      viewport.resizeRelocate(x, y, viewWidth, height);
-      clip.setWidth(viewWidth);
-      clip.setHeight(height);
-      holder.resizeRelocate(0, -snapPositionY(offset), viewWidth, total);
-      thread.resizeRelocate(snapPositionX((viewWidth - columnWidth) / 2), 0, columnWidth, total);
-      for (int index = materialized.nextSetBit(0); index >= 0;
-           index = materialized.nextSetBit(index + 1)) {
-        Row row = rows.get(index);
-        if (row.node != null) {
-          place(row.node, innerWidth, next[index], heightOf(row));
-        }
-      }
-      if (activityRow.getParent() == thread) {
-        place(activityRow, innerWidth, next[rows.size()], nodeHeight(activityRow, innerWidth));
-      }
-      tops = next;
-      contentHeight = total;
-      if (!scrollbarDragging) {
-        dragTops = null;
-      }
-      target = Double.NaN;
-      delta = 0;
-      publish(x, y, width, height, viewWidth, barWidth);
-    }
-
-    /** 行距和像素取整同时用于摆放与位置查询。 */
-    private double geometry(double[] next, double spacing, double width) {
-      next[0] = thread.snappedTopInset();
-      for (int i = 0; i < rows.size(); i++) {
-        next[i + 1] = next[i] + thread.snapSizeY(heightOf(rows.get(i))) + spacing;
-      }
-      return next[rows.size()] + thread.snappedBottomInset()
-          + (activityRow.getParent() == thread ? nodeHeight(activityRow, width) : -spacing);
-    }
-
-    /** 测高和摆放使用同一宽度。 */
-    private double nodeHeight(Node node, double width) {
-      double actualWidth = Math.min(width, node.maxWidth(-1));
-      return thread.snapSizeY(Math.clamp(node.prefHeight(actualWidth), node.minHeight(actualWidth),
-          Math.max(node.minHeight(actualWidth), node.maxHeight(actualWidth))));
-    }
-
-    private void place(Node node, double width, double y, double height) {
-      node.resizeRelocate(thread.snappedLeftInset(), y, Math.min(width, node.maxWidth(-1)), height);
-      if (node instanceof javafx.scene.Parent parent) {
-        parent.layout();
-      }
-    }
-
-    /** 发布兼容属性与滑块位置，跳过用户输入监听。 */
-    private void publish(double x, double y, double width, double height, double viewWidth,
-                         double barWidth) {
-      boolean previous = programmaticScroll;
-      programmaticScroll = true;
-      try {
-        scroll.setViewportBounds(new BoundingBox(0, 0, viewWidth, height));
-        double ratio = range() > 0 ? offset / range() : 1;
-        scroll.setVvalue(ratio);
-        bar.setVisible(range() > 0);
-        if (!scrollbarDragging && Double.isNaN(thumbValue)) {
-          bar.setVisibleAmount(Math.min(1, height / contentHeight));
-        }
-        bar.setValue(following || Double.isNaN(thumbValue) ? ratio : thumbValue);
-        bar.resizeRelocate(x + width - barWidth, y, barWidth, height);
-      } finally {
-        programmaticScroll = previous;
-      }
-      updateJump();
-      if (scrollTraceOn()) {
-        debug("layout after following={0} v={1} content={2} viewport={3} offset={4}",
-            following, scroll.getVvalue(), contentHeight, height, offset);
-      }
-    }
-
-    /** 从抓住的位置向两端映射，重新抓住滑块时不会改变当前阅读位置。 */
-    private double dragOffset(double ratio) {
-      if (ratio < dragStartRatio) {
-        return dragStartOffset * ratio / dragStartRatio;
-      }
-      if (ratio > dragStartRatio) {
-        return dragStartOffset + (dragRange - dragStartOffset)
-            * (ratio - dragStartRatio) / (1 - dragStartRatio);
-      }
-      return dragStartOffset;
-    }
-
-    private int rowAt(double[] coordinates, double position) {
-      int index = Arrays.binarySearch(coordinates, position);
-      return Math.clamp(index < 0 ? -index - 2 : index, 0, coordinates.length - 2);
-    }
-
-    private double range() {
-      return Math.max(0, contentHeight - viewport.getHeight());
     }
   }
 
@@ -1638,7 +1324,7 @@ public final class ConversationView extends StackPane {
     inWindowUpdate = true;
     try {
       List<Node> children = new ArrayList<>(rows.size() + 1);
-      for (Row row : rows) {
+      for (ConversationRow row : rows) {
         Node node = ensureNode(row);
         if (node != null) {
           children.add(node);
@@ -1693,19 +1379,19 @@ public final class ConversationView extends StackPane {
   }
 
   /** 确保行有节点：优先复用调用方节点，其次按模型重建。 */
-  private Node ensureNode(Row row) {
+  private Node ensureNode(ConversationRow row) {
     if (row.node == null) {
       if (row.rawNode != null) {
         row.node = row.rawNode;
       } else if (row.item != null) {
-        row.node = render(row.item);
+        row.node = itemRenderer.render(row.item);
       }
     }
     return row.node;
   }
 
   /** 回收窗口外的行节点，保留已测高度与模型。 */
-  private void evictRow(Row row) {
+  private void evictRow(ConversationRow row) {
     if (row.always) {
       return;
     }
@@ -1751,11 +1437,11 @@ public final class ConversationView extends StackPane {
   }
 
   /** 按节点反查模型行（审批 / 提问位替换用）。 */
-  private Row rowOfNode(Node node) {
+  private ConversationRow rowOfNode(Node node) {
     if (node == null) {
       return null;
     }
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       if (row.node == node) {
         return row;
       }
@@ -1764,11 +1450,11 @@ public final class ConversationView extends StackPane {
   }
 
   /** 按模型身份反查行（工具段迟到更新用）。 */
-  private Row rowOfItem(ConversationItem item) {
+  private ConversationRow rowOfItem(ConversationItem item) {
     if (item == null) {
       return null;
     }
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       if (row.item == item) {
         return row;
       }
@@ -1778,13 +1464,13 @@ public final class ConversationView extends StackPane {
 
   /** 把待处理请求行就地换成结果行；窗口外时只更新模型。 */
   private void replaceRequestRow(Node oldNode, ConversationItem result) {
-    Row row = rowOfNode(oldNode);
-    Node node = render(result);
+    ConversationRow row = rowOfNode(oldNode);
+    Node node = itemRenderer.render(result);
     if (row != null) {
       row.item = result;
       row.node = node;
       row.height = -1;
-      row.estimate = estimateHeight(result);
+      row.estimate = ConversationRowMetrics.estimateHeight(result);
       row.always = false;
       int index = thread.getChildren().indexOf(oldNode);
       if (index >= 0) {
@@ -1796,7 +1482,7 @@ public final class ConversationView extends StackPane {
       }
       return;
     }
-    Row appended = new Row(result, estimateHeight(result));
+    ConversationRow appended = new ConversationRow(result, ConversationRowMetrics.estimateHeight(result));
     rows.add(appended);
     if (!isVirtualized()) {
       appendThread(ensureNode(appended));
@@ -1812,7 +1498,7 @@ public final class ConversationView extends StackPane {
     Insets insets = thread.getInsets();
     double spacing = Math.max(0, thread.getSpacing());
     double total = insets.getTop() + insets.getBottom();
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       total += heightOf(row);
     }
     if (rows.size() > 1) {
@@ -1830,8 +1516,8 @@ public final class ConversationView extends StackPane {
   }
 
   /** 行高：已测量值优先，否则用估算值。 */
-  private double heightOf(Row row) {
-    return row.height > 0 ? row.height : Math.max(24, row.estimate);
+  private double heightOf(ConversationRow row) {
+    return row.height();
   }
 
   /** 当前物化的行数（窗口化回归验证用）。 */
@@ -1841,84 +1527,7 @@ public final class ConversationView extends StackPane {
 
   /** 模型内容高度（窗口化回归验证用）。 */
   double modelContentHeightForTest() {
-    return virtualSkin == null ? modelContentHeight() : virtualSkin.contentHeight;
-  }
-
-  /**
-   * 行高估算：只用于尚未进入视口的行；进入视口后立即换成实测值。
-   * 估算误差只影响滚动条比例，不影响可见行的布局。
-   */
-  private static double estimateHeight(ConversationItem item) {
-    if (item instanceof ChatMessage message) {
-      String markdown = message.markdown();
-      int textLines = 0;
-      int codeLines = 0;
-      boolean inFence = false;
-      int cursor = 0;
-      while (cursor <= markdown.length()) {
-        int end = markdown.indexOf('\n', cursor);
-        if (end < 0) {
-          end = markdown.length();
-        }
-        if (markdown.startsWith("```", cursor)) {
-          inFence = !inFence;
-        } else if (inFence) {
-          codeLines++;
-        } else {
-          textLines++;
-        }
-        if (end >= markdown.length()) {
-          break;
-        }
-        cursor = end + 1;
-      }
-      // 估计值只影响未物化行的高度：普通行按实测校准（单行 ≈39px、12 段长消息 ≈215px），
-      // 代码块是横向滚动容器、实测 ≈18.5px/行，单独算，否则物化瞬间会跳一百多像素。
-      double body = Math.max(0, textLines - 1) * 7.5 + codeLines * 18.5
-          + (markdown.length() / 80) * 4.0;
-      double tools = message.tools().isEmpty() ? 0 : 28 + message.tools().size() * 30.0;
-      double media = message.attachments().size() * 108.0 + message.files().size() * 28.0;
-      return Math.max(40, 40 + body + tools + media);
-    }
-    if (item instanceof ApprovalRequest) {
-      return 260;
-    }
-    if (item instanceof QuestionRequest) {
-      return 220;
-    }
-    if (item instanceof ErrorNotice) {
-      return 140;
-    }
-    if (item instanceof ApprovalResult || item instanceof QuestionResult) {
-      return 44;
-    }
-    return 44;
-  }
-
-  /** 窗口化单行模型。 */
-  private static final class Row {
-    private ConversationItem item;
-    private Node rawNode;
-    private Node node;
-    private double height = -1;
-    private double estimate;
-    private boolean always;
-
-    private Row(ConversationItem item, double estimate) {
-      this.item = item;
-      this.estimate = estimate;
-    }
-
-    private Row(Node node, boolean always) {
-      this.node = node;
-      this.rawNode = node;
-      this.estimate = 60;
-      this.always = always;
-    }
-
-    private Row(Node node) {
-      this(node, true);
-    }
+    return virtualSkin == null ? modelContentHeight() : virtualSkin.contentHeight();
   }
 
   /**
@@ -1952,13 +1561,13 @@ public final class ConversationView extends StackPane {
     attachThread();
     List<ConversationItem> source = items == null ? List.of() : items;
     for (ConversationItem item : source) {
-      rows.add(new Row(item, estimateHeight(item)));
+      rows.add(new ConversationRow(item, ConversationRowMetrics.estimateHeight(item)));
     }
     following = true;
     // 小列表全部物化，长历史只把视口附近与实时行挂进场景。
     refreshWindow(true);
     // 请求块总是固定在末尾附近，窗口化后也要立即拿到节点供滚动定位。
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       if (row.item instanceof ApprovalRequest) {
         approvalNode = row.node;
       } else if (row.item instanceof QuestionRequest) {
@@ -2038,13 +1647,13 @@ public final class ConversationView extends StackPane {
     int weightSum = 0;
     while (progressiveIndex < progressiveItems.size()) {
       ConversationItem item = progressiveItems.get(progressiveIndex);
-      int weight = rowsOf(item);
+      int weight = ConversationRowMetrics.rowsOf(item);
       // 工具多的消息按实际行数占用本帧预算；模型装入很轻，但仍保持逐批推进，
       // 让恢复期间的活动行/连接动画有脉冲可跑。
       if (added > 0 && weightSum + weight > HISTORY_BATCH_ROWS) {
         break;
       }
-      rows.add(new Row(item, estimateHeight(item)));
+      rows.add(new ConversationRow(item, ConversationRowMetrics.estimateHeight(item)));
       progressiveIndex++;
       added++;
       weightSum += weight;
@@ -2091,7 +1700,7 @@ public final class ConversationView extends StackPane {
     // 一次性恢复布局并同步置底，首帧就停在底部：不出现从顶部滚到底部的过程。
     attachThread();
     refreshWindow(true);
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       if (row.item instanceof ApprovalRequest) {
         approvalNode = row.node;
       } else if (row.item instanceof QuestionRequest) {
@@ -2147,7 +1756,7 @@ public final class ConversationView extends StackPane {
     if (nodes != null) {
       for (Node node : nodes) {
         if (node != null) {
-          rows.add(new Row(node));
+          rows.add(new ConversationRow(node));
           children.add(node);
         }
       }
@@ -2201,9 +1810,9 @@ public final class ConversationView extends StackPane {
     if (created) {
       leaveEmptyState();
       streamingView = FMessage.assistant(agentDisplayName(), displayMessageTime(time));
-      attachMessageActions(streamingView, null, true, () -> streamingText.toString());
+      itemRenderer.attachMessageActions(streamingView, null, true, () -> streamingText.toString());
       streamingTime = time == null ? "" : time;
-      rows.add(new Row(streamingView, false));
+      rows.add(new ConversationRow(streamingView, false));
       if (!isVirtualized()) {
         appendThread(streamingView);
         materialized.set(rows.size() - 1);
@@ -2250,16 +1859,16 @@ public final class ConversationView extends StackPane {
           streamingView.body(), streamingParser, streamingBlocks, false);
       selection.refresh();
       // 定稿后节点仍是同一条消息：补上可重建模型，窗口回收后才能按原文重建。
-      Row row = rowOfNode(streamingView);
+      ConversationRow row = rowOfNode(streamingView);
       if (row != null) {
         ChatMessage message = ChatMessage.agent(text, streamingTime);
         row.item = message;
-        row.estimate = estimateHeight(message);
+        row.estimate = ConversationRowMetrics.estimateHeight(message);
         // 有了模型就不再保留旧节点引用：窗口回收后按原文重建。
         row.rawNode = null;
       }
       // 流式期间菜单引用的是流式缓冲（结束后会清空），定稿后换成最终消息文本。
-      attachMessageActions(streamingView, null, true, () -> text);
+      itemRenderer.attachMessageActions(streamingView, null, true, () -> text);
     }
     streamingView = null;
     streamingTime = "";
@@ -2288,7 +1897,7 @@ public final class ConversationView extends StackPane {
     if (created) {
       leaveEmptyState();
       toolSegmentView = new ToolGroupView();
-      rows.add(new Row(toolSegmentView, false));
+      rows.add(new ConversationRow(toolSegmentView, false));
       if (!isVirtualized()) {
         appendThread(toolSegmentView);
         materialized.set(rows.size() - 1);
@@ -2331,7 +1940,7 @@ public final class ConversationView extends StackPane {
     }
     if (toolSegmentView != null) {
       toolSegmentView.clearThinking();
-      Row row = rowOfNode(toolSegmentView);
+      ConversationRow row = rowOfNode(toolSegmentView);
       if (row != null && row.item == null) {
         // 没有对应历史消息的临时工具段没有重建来源：窗口回收时允许直接丢弃。
         row.rawNode = null;
@@ -2354,10 +1963,10 @@ public final class ConversationView extends StackPane {
       return;
     }
     toolGroups.put(message, toolSegmentView);
-    Row row = rowOfNode(toolSegmentView);
+    ConversationRow row = rowOfNode(toolSegmentView);
     if (row != null) {
       row.item = message;
-      row.estimate = estimateHeight(message);
+      row.estimate = ConversationRowMetrics.estimateHeight(message);
       // 登记模型后允许回收节点：窗口外再出现时按工具模型重建，不保留旧控件树。
       row.rawNode = null;
     }
@@ -2372,7 +1981,7 @@ public final class ConversationView extends StackPane {
     if (replacements == null || replacements.isEmpty()) {
       return;
     }
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       ConversationItem previous = row.item;
       if (previous == null) {
         continue;
@@ -2382,7 +1991,7 @@ public final class ConversationView extends StackPane {
         continue;
       }
       row.item = message;
-      row.estimate = estimateHeight(message);
+      row.estimate = ConversationRowMetrics.estimateHeight(message);
       row.height = -1;
       ToolGroupView group = toolGroups.remove(previous);
       if (group != null) {
@@ -2409,14 +2018,14 @@ public final class ConversationView extends StackPane {
     if (historyReplayBatch || updated == null) {
       return false;
     }
-    Row row = previous == null ? null : rowOfItem(previous);
+    ConversationRow row = previous == null ? null : rowOfItem(previous);
     ToolGroupView group = previous == null ? null : toolGroups.remove(previous);
     if (row == null && group == null) {
       return false;
     }
     if (row != null) {
       row.item = updated;
-      row.estimate = estimateHeight(updated);
+      row.estimate = ConversationRowMetrics.estimateHeight(updated);
       // 工具行可能从运行中变成完成态，高度变化交给下一次布局重新测量。
       row.height = -1;
       if (row.node instanceof ToolGroupView inPlace && inPlace != group) {
@@ -2437,11 +2046,11 @@ public final class ConversationView extends StackPane {
    */
   private void resetStreaming() {
     // 未定稿的实时行没有可重建模型：丢弃时允许窗口回收其节点，避免永久驻留。
-    Row liveStream = rowOfNode(streamingView);
+    ConversationRow liveStream = rowOfNode(streamingView);
     if (liveStream != null && liveStream.item == null) {
       liveStream.rawNode = null;
     }
-    Row liveTools = rowOfNode(toolSegmentView);
+    ConversationRow liveTools = rowOfNode(toolSegmentView);
     if (liveTools != null && liveTools.item == null) {
       liveTools.rawNode = null;
     }
@@ -2595,41 +2204,6 @@ public final class ConversationView extends StackPane {
   }
 
   /**
-   * 渲染单条条目。
-   *
-   * @param item 条目
-   * @return 节点
-   */
-  private Node render(ConversationItem item) {
-    return switch (item) {
-      case ChatMessage message -> renderMessage(message);
-      case SystemNote note -> switch (note.severity()) {
-        case WARNING -> FSystemNote.warn(I18n.get(note.messageKey(), note.arguments()));
-        case ERROR -> FSystemNote.error(I18n.get(note.messageKey(), note.arguments()));
-        case INFO -> FSystemNote.info(I18n.get(note.messageKey(), note.arguments()));
-      };
-      case ErrorNotice error -> renderError(error);
-      case ApprovalRequest request -> renderApproval(request);
-      case ApprovalResult result -> ApprovalView.result(result);
-      case QuestionRequest question -> renderQuestion(question);
-      case QuestionResult result -> QuestionView.result(result);
-    };
-  }
-
-  /**
-   * 渲染行内提问块。
-   *
-   * @param request 提问
-   * @return 节点
-   */
-  private Node renderQuestion(QuestionRequest request) {
-    QuestionView view = new QuestionView(request)
-        .onAnswer((pending, content) -> onQuestionAnswer.accept(pending, content))
-        .onCancel(pending -> onQuestionCancel.accept(pending));
-    return view;
-  }
-
-  /**
    * 消息身份行显示时间：当天只显示 {@code HH:mm}，当年显示 {@code MM-dd HH:mm}，
    * 跨年保留 {@code yyyy-MM-dd HH:mm}；旧快照只有时分时原样返回。
    *
@@ -2637,7 +2211,7 @@ public final class ConversationView extends StackPane {
    * @return 展示文本
    */
   static String displayMessageTime(String stored) {
-    return formatMessageTime(stored, LocalDateTime.now());
+    return ConversationItemRenderer.displayMessageTime(stored);
   }
 
   /**
@@ -2648,182 +2222,7 @@ public final class ConversationView extends StackPane {
    * @return 展示文本
    */
   static String formatMessageTime(String stored, LocalDateTime now) {
-    if (stored == null || stored.isBlank()) {
-      return stored == null ? "" : stored;
-    }
-    LocalDateTime moment;
-    try {
-      moment = LocalDateTime.parse(stored.strip(), STORED_MESSAGE_TIME);
-    } catch (DateTimeParseException legacyOrInvalid) {
-      return stored;
-    }
-    LocalDateTime current = now == null ? LocalDateTime.now() : now;
-    if (moment.toLocalDate().equals(current.toLocalDate())) {
-      return TODAY_MESSAGE_TIME.format(moment);
-    }
-    if (moment.getYear() == current.getYear()) {
-      return SAME_YEAR_MESSAGE_TIME.format(moment);
-    }
-    return STORED_MESSAGE_TIME.format(moment);
-  }
-
-  /**
-   * 渲染一条历史消息：身份行 + 正文 + 工具活动，不包含临时请求状态。
-   *
-   * @param message 消息
-   * @return 节点
-   */
-  private Node renderMessage(ChatMessage message) {
-    if (message.role() == MessageRole.AGENT && message.markdown().isBlank() && !message.tools().isEmpty()) {
-      ToolGroupView group = new ToolGroupView();
-      group.update(message.tools());
-      toolGroups.put(message, group);
-      return group;
-    }
-    String author = message.author().isBlank() ? defaultAuthor(message) : message.author();
-    String shownTime = displayMessageTime(message.time());
-    FMessage view = message.role() == MessageRole.USER
-        ? FMessage.user(author, shownTime)
-        : FMessage.assistant(author, shownTime);
-    // 段落 / 标题 / 列表 / 围栏代码块走 Markdown 渲染（原型 #standard 的正文就含列表与代码块）
-    MarkdownRenderer.render(view.body(), message.markdown());
-    // 附件在文字之前，且图片在文件之前：倒序插入保证组内顺序与发送顺序一致。
-    for (int index = message.files().size() - 1; index >= 0; index--) {
-      javafx.scene.Node chip = new com.fablecode.ui.components.FFileChip(
-          message.files().get(index), false, null);
-      javafx.scene.layout.VBox.setMargin(chip, new Insets(0, 0, 6, 0));
-      view.body().addNodeFirst(chip);
-    }
-    for (int index = message.attachments().size() - 1; index >= 0; index--) {
-      javafx.scene.Node thumb = new com.fablecode.ui.components.FImageThumb(
-          message.attachments().get(index), 160, 100, null);
-      javafx.scene.layout.VBox.setMargin(thumb, new Insets(0, 0, 8, 0));
-      view.body().addNodeFirst(thumb);
-    }
-    if (!message.tools().isEmpty()) {
-      ToolGroupView group = new ToolGroupView();
-      group.update(message.tools());
-      toolGroups.put(message, group);
-      view.body().addNode(group);
-    }
-    // 请求状态由末尾临时活动行负责，不再绘制正文光标。
-    String quoteText = messageQuoteText(message);
-    attachMessageActions(view, message, !quoteText.isBlank(), () -> quoteText);
-    return view;
-  }
-
-  /**
-   * 给消息身份行挂菜单按钮（…）和整条消息右键菜单，提供引用 / 再次发送动作。
-   *
-   * @param view       消息视图
-   * @param message    消息模型（流式占位传 null）
-   * @param canQuote   是否提供「引用」
-   * @param quoteText  点击引用时读取文本（流式消息需要延迟读取）
-   */
-  private void attachMessageActions(FMessage view, ChatMessage message, boolean canQuote,
-      Supplier<String> quoteText) {
-    boolean canResend = message != null && message.role() == MessageRole.USER
-        && !message.isEmpty();
-    if (!canQuote && !canResend) {
-      return;
-    }
-    FPopover popover = new FPopover();
-    popover.group("message-actions");
-    if (canResend) {
-      popover.addItem(I18n.get(I18nKeys.CONVERSATION_MESSAGE_RESEND), null,
-          () -> onResendMessage.accept(message));
-    }
-    if (canQuote) {
-      popover.addItem(I18n.get(I18nKeys.CONVERSATION_MESSAGE_QUOTE), null, () -> {
-        String text = quoteText == null ? "" : quoteText.get();
-        if (text != null && !text.isBlank()) {
-          onQuoteMessage.accept(text);
-        }
-      });
-    }
-    FButton menuButton = FButton.iconOnly(
-        FIcon.of(LucideIcon.Glyph.MORE, "f-message-menu-icon").size(12)).boxSize(16);
-    menuButton.getStyleClass().add("f-message-menu");
-    menuButton.setFocusTraversable(false);
-    popover.attach(menuButton, FPopover.Placement.BELOW);
-    view.action(menuButton);
-    view.setOnContextMenuRequested(event -> {
-      if (event.isConsumed()) {
-        return;
-      }
-      popover.showAt(view, event.getScreenX(), event.getScreenY());
-      event.consume();
-    });
-  }
-
-  /**
-   * 消息可引用的文本：正文优先；纯附件消息给出附件占位描述，空消息返回空串。
-   *
-   * @param message 消息
-   * @return 引用文本
-   */
-  private static String messageQuoteText(ChatMessage message) {
-    if (message == null) {
-      return "";
-    }
-    if (!message.markdown().isBlank()) {
-      return message.markdown();
-    }
-    List<String> parts = new ArrayList<>();
-    for (var image : message.attachments()) {
-      String name = image.name() == null ? "" : image.name().strip();
-      parts.add(name.isEmpty() ? "[Image]" : "[Image: " + name + "]");
-    }
-    for (var file : message.files()) {
-      String name = file.name() == null ? "" : file.name().strip();
-      parts.add(name.isEmpty() ? "[File]" : "[File: " + name + "]");
-    }
-    return String.join("\n", parts);
-  }
-
-  /**
-   * 渲染应用层错误块（摘要 → 影响 → 技术详情 → 动作行）。
-   *
-   * @param error 错误
-   * @return 节点
-   */
-  private Node renderError(ErrorNotice error) {
-    String impact = error.impactKey().isBlank()
-        ? "" : I18n.get(error.impactKey(), error.impactArgs());
-    FErrorBlock block = FErrorBlock.of(I18n.get(error.titleKey(), error.titleArgs()), impact);
-    if (error.severity() == ErrorSeverity.WARNING) {
-      block.warn(true);
-    }
-    for (ErrorAction action : error.actions()) {
-      FButton button = FButton.of(I18n.get(action.labelKey()), FButton.Variant.DEFAULT)
-          .buttonHeight(24);
-      button.setOnAction(event -> onErrorAction.accept(action.kind()));
-      block.addAction(button);
-    }
-    return block;
-  }
-
-  /**
-   * 渲染行内审批块。
-   *
-   * @param request 请求
-   * @return 节点
-   */
-  private Node renderApproval(ApprovalRequest request) {
-    ApprovalView view = new ApprovalView(request)
-        .onDecision(option -> onApprovalDecision.accept(request, option))
-        .onCancel(() -> onApprovalCancel.accept(request));
-    return view;
-  }
-
-  /**
-   * 没有作者名时的默认称呼（用户消息不显示名称，助手消息用 Agent 名）。
-   *
-   * @param message 消息
-   * @return 名称
-   */
-  private String defaultAuthor(ChatMessage message) {
-    return message.role() == MessageRole.USER ? userDisplayName() : agentDisplayName();
+    return ConversationItemRenderer.formatMessageTime(stored, now);
   }
 
   /**
@@ -2876,7 +2275,7 @@ public final class ConversationView extends StackPane {
   private void refreshIdentityLabels() {
     String agentShown = agentDisplayName();
     String userShown = userDisplayName();
-    for (Row row : rows) {
+    for (ConversationRow row : rows) {
       if (!(row.node instanceof FMessage view)) {
         continue;
       }

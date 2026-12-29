@@ -55,7 +55,7 @@ class ConversationScrollWidthTest {
       view.applyCss();
       view.layout();
       ScrollPane scroll = (ScrollPane) view.lookup(".fx-conversation-scroll");
-      assertEquals("VirtualSkin", scroll.getSkin().getClass().getSimpleName());
+      assertEquals("ConversationVirtualSkin", scroll.getSkin().getClass().getSimpleName());
       Node bar = scroll.lookup(".scroll-bar:vertical");
       assertTrue(bar != null && bar.isVisible(), "首次宽布局后纵向滚动条应可见");
 

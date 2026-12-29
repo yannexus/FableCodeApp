@@ -8,6 +8,15 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-29 — 大型壳类拆分（未提交，待确认）
+
+- [x] Git 层：`GitService` 拆为门面 + `GitOperationsBase` + 六个操作助手；`WorkbenchGitActions` 拆为门面 + `WorkbenchGitSupport` + 六个动作助手，公共与包内静态钩子保持委托。
+- [x] `Workbench` 会话页签 / 列表索引 / 后台会话 / 重命名删除归档恢复移到 `WorkbenchSessions`；`AcpSessionService` / `ConversationView` / `SessionController` 按职责拆出单职责助手并保留旧入口委托。
+- [x] `SessionPane` 拆出 `SessionQuoteStrip`（引用卡片与 Markdown 编解码）与 `SessionQueuePanel`（待发队列面板），保留公共方法与 CSS 节点结构。
+- [x] 定向回归通过：Git / ACP / conversation / Workbench / SessionController / SessionPane 等 621 项，0 失败 / 6 跳过。
+- [x] 文档同步：`docs/DESIGN.md`、`docs/HANDOFF.md`（§1、§2.120、§3）、`.mem/2026-12-29.md`、`.agents/TODO.md`。
+- [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
+
 ## 2026-12-29 — 审查 P1–P5 修复（本地未提交）
 
 - [x] P1 恢复页签兜底：`Workbench.showFileTab` 在无任何选中页签时兜底选中恢复的文件页签；测试 `WorkbenchSessionTabRestoreTest.startupWithOnlyFileTabsSelectsFallbackFileTab`。
