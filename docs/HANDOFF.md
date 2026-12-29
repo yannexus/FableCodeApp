@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `bc62724`（会话列表浮动搜索与键盘导航，见 §2.124），与 `origin/fix` 同步；工作区有未提交的文件页签光学垂直居中修复（§2.125）。`master` 停在 `4f0dd35`（落后 `fix` 13 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`277717c`（审查 P1–P4 修复：长思考滑动窗口滚动 + 总行统一预留 3 行高度，见 §2.122）、`e1c3344`（思考总行三行向上滚动，普通活动摘要固定单行，见 §2.121）、`b3e25b5`（大型壳类拆分，见 §2.120）、`7af6c1d`（总行所有状态固定预留 3 行高度，消除多行内容引起的会话抖动，见 §2.119）、`ab3b907`（审查 P1–P5 修复，见 §2.118）、`11c4506`（移除活动总行统计数字，修复思考态抖动与恢复页签抢占）、`abbf7d3`（会话列表 Ctrl / Shift 多选与批量删除、归档）、`c40accf`（内存占用优化与本地会话快照短文件名）、`f25eba1`（用户消息显示名设置）、`47348bd`（修改 Agent 显示名后已有会话不更新）、`6c1efe3`（会话消息使用配置的 Agent 名称并显示回合耗时）、`0807166`（静默回放与拒绝提示、消息时间显示、文件树加入 `.gitignore`）、`323f4c0`（工程质量加固，见 §2.116）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `04b95a1`（文件页签代码行光学居中与思考视口整三行高度修复，见 §2.125 / §2.126），`origin/fix` 落后 2 个提交；工作区有审查 P2/P3 修复（测试与文档，§2.127）与代码/diff 多行选区带断裂修复（§2.128）。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -140,25 +140,29 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
-### §2.126 2026-12-29 思考视口固定整三行高度消除顶部旧行残影（工作区未提交）
+### §2.128 2026-12-29 代码 / diff 多行选区带横向断裂修复（工作区未提交）
+
+- **问题**：`CodeLinesView` 与 `DiffLinesView` 多行拖选时，行内选区带按字体行高 +2px 计算（Diff 甚至明显小于行高），相邻选中行之间露出横向暗缝。
+- **修复**：`FTextSelection` 新增 `bandRows(rowHeight, originY)`：固定行高视图按行网格铺满整行高度，并把上下边界吸附到设备像素网格，相邻选中行共用同一条像素边界（无暗缝也不因半透明重叠产生亮缝）。`CodeLinesView` / `DiffLinesView` 在布局时配置 `bandRows(rowHeight/ROW_HEIGHT, 0)`（选区图层挂在每行 HBox 上，行内坐标从 0 起）。
+- **测试**：新增 `FilePaneTest.multiLineSelectionBandsTouchWithoutVerticalGap`、`DiffPaneTest.multiLineSelectionBandsTouchWithoutVerticalGap`；更新固定行高选区带高度断言；`FilePaneTest`（26）、`DiffPaneTest`（12）通过。
+
+### §2.127 2026-12-29 审查 04b95a1 的 P2–P3 修复（工作区未提交）
+
+- **P2 选区带**：核实 `FTextSelection` 对 TextFlow 子 span 统一按 `flow.getRangeShape` + `flow.localToScene` 计算选区带，子 span 的 `translateY` 不参与映射，因此不会出现高低台阶；新增 `FilePaneTest.selectionBandStaysUniformWithOpticallyShiftedSpans` 锁定「带子顶/底一致且覆盖平移括号」并删除 `ToolGroupViewTest` 直接改写视口 Label 文本的做法，改用独立探针 Label 测量三行字高。
+- **P3 文档同步**：基线更新到 HEAD `04b95a1` / `origin/fix` 落后 2 个提交；§2.125 / §2.126 标为已提交；删除重复的旧 §2.124，保留浮动筛选浮层版本并标 `bc62724`；`.agents/TODO.md`、`.mem/2026-12-29.md` 同步提交状态。
+- **验证**：`FilePaneTest`（25）、`ToolGroupViewTest`（11）、`LineNumberColumnTest`、`DiffPaneTest`、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+
+### §2.126 2026-12-29 思考视口固定整三行高度消除顶部旧行残影（`04b95a1` 已提交）
 
 - 现象：思考滚动到位后视口上沿仍露出上一行文字底部的细条。原因：`reservedSummaryHeight` 为视觉余量额外加了 2px，`syncThinkingGeometry` 直接把按钮内容高度（三行字高 + 2px）当作视口高度，底部锚点落在行中间，顶部露出 2px 上一行下沿。
 - 修复：`ToolGroupView.syncThinkingGeometry` 把思考行与视口高度设为 `min(按钮内容高度, summaryLineHeight × 3)`，即整三行字高；视口高度不变时仍不重复触发布局，总行预留高度与不抖动约束保持不变。
 - 测试：新增 `ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines`，断言视口高度等于三行字高且底部目标偏移是行高的整数倍；`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest` 通过。
 
-### §2.125 2026-12-29 文件页签代码行光学垂直居中修复（工作区未提交）
+### §2.125 2026-12-29 文件页签代码行光学垂直居中修复（`04b95a1` 已提交）
 
 - **问题**：`FilePane` / `CodeLinesView` 行内仍有大写字母、符号、中文、emoji 在行内视觉偏高或偏低。根因是 `HBox CENTER_LEFT` 只居中 `TextFlow` 度量盒，未对齐字形墨迹中心；不同回退字体（CJK / emoji）与主字体的墨迹中心也不一致。
 - **修复**：`CodeLinesView.updateFontMetrics` 用离屏 `Text`（`TextBoundsType.VISUAL`）测量当前字体 `H` / `x` 的墨迹中心作为主字体光学中心，并测量中文 / emoji / 数字 `0` 的墨迹中心；布局时 `Row.applyOpticalShift` 把代码 `TextFlow` 平移到「行高中心 − 光学中心 − 实际基线」，行号数字单独按 `0` 的墨迹中心对齐行中心。`withFallbackShifts` 把 CJK / 全角与 emoji / 杂项符号拆成独立 `Text` span 并施加 `translateY` 修正；括号类高符号 `()[]{}` 单独对齐小写 x-height 墨迹中心，避免比正文明显偏高。字体 / 字号变化后自动重算并重绑行。
 - **测试**：`FilePaneTest.rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber` 覆盖行号、大写 / 小写主字体、中文、emoji 与括号墨迹中心；`FilePaneTest`（24）、`LineNumberColumnTest`（2）、`DiffPaneTest`（11）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过；未跑全量测试与真机走查。
-
-### §2.124 2026-12-29 会话列表悬浮搜索与键盘导航（工作区未提交）
-
-- **默认隐藏的悬浮搜索框**：`SessionsPanelView` 顶部搜索条默认 `visible/managed=false`，不占列表高度；面板头部新增搜索图标按钮（`Workbench.showLeftPanel(PANEL_SESSIONS)`）切换显示，空列表时自动禁用并收起搜索。打开后作为悬浮层盖在列表顶部，内含搜索图标、`FTextField` 与关闭按钮，Esc / 关闭按钮收起并清空过滤。
-- **过滤**：输入按标题 / Agent 名大小写不敏感子串过滤，范围含归档分组；首次输入自动展开归档，清空后恢复搜索前的展开态，归档标题只统计匹配条数。无匹配时在列表内显示 `No sessions match`，`hasSessions()` / `count()` 仍按完整源列表统计，不会把面板切到空态。
-- **键盘导航**：列表聚焦后 ↑ / ↓ / Home / End 移动高亮并滚动到可见，Enter 打开，Delete 走现有删除确认，Esc 优先收起搜索否则清空多选；搜索框内 ↓ / ↑ 移动高亮到首个 / 末个匹配，Enter 打开。搜索过滤期间多选与 Shift 区间按过滤后的可见行计算。
-- **文案与样式**：`I18nKeys` 新增 `UI_SESSION_SEARCH` / `UI_SESSION_SEARCH_PLACEHOLDER` / `UI_SESSION_SEARCH_NO_MATCH`（两份 bundle 同步）；`panels.css` 新增 `.fx-session-search*` 悬浮条与无匹配提示样式。
-- **测试**：新增 `SessionSearchTest`（4 项：默认隐藏与过滤 / 恢复、归档命中与 Esc、方向键 / Enter / Delete、搜索态键盘操作）；`SessionMultiSelectTest`（3）、`SessionContextMenuTest`（3）、`WorkbenchSessionSyncTest`（9）、`WorkbenchSessionSelectionTest`（3）、`WorkbenchSessionTabRestoreTest`（5）、`I18nTest`（5）通过；`scripts/check-i18n.ps1` 通过；未跑全量测试与真机走查。
 
 ### §2.120 2026-12-29 大型壳类拆分（`b3e25b5`，本地已提交未推送）
 
@@ -183,7 +187,7 @@
 - **思考流式性能（审查修复 3+4）**：`ToolGroupView.normalizeThinking` 改为单趟字符扫描（去 split / 正则），`setThinking` 对相同文本直接跳过；按钮文本 / 无障碍文本改用 300 字符单行短预览（`thinkingPreview`），不再每帧写入完整长文本；`syncThinkingGeometry` 仅在宽高变化时更新并 `requestLayout`。`ToolThinkingViewport.animateTo` 去掉 90ms / 520ms 上下限，改为固定速度连续追底（`scrollMillis(distance) = distance / 0.22`）。
 - **测试**：`ToolGroupViewTest`（10）、`ConversationActivityTest`（23）、`SessionActivityPhaseTest`（5）、`SessionSubagentStatusTest`（2）、`SessionChromeStatusTest`（2）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
 
-### §2.124 2026-12-29 会话列表搜索改为浮动筛选浮层（工作区未提交）
+### §2.124 2026-12-29 会话列表搜索改为浮动筛选浮层（`bc62724` 已提交）
 
 - 用户反馈原会话列表顶部搜索条过丑、占满列表垂直空间且输入后看不到搜索结果，要求参考 Git 提交图搜索。根因：旧实现把 `FFlex` 搜索条与 `FScrollPane` 放进 `StackPane`，`FFlex` 默认最大高度无限而被拉伸到宿主全高并盖住列表。
 - `SessionsPanelView` 移除叠加搜索条，改为与 `GitGraphPane` 一致的 `FPopover` 浮动筛选浮层（锚定头部搜索按钮下方，宽 300，单行搜索框 + 清空按钮）；列表直接占据全部可用高度。输入即时过滤，结果在下方列表可见；点外部 / Esc 收起浮层但保留过滤并高亮搜索按钮，清空按钮清除过滤并恢复归档展开态。

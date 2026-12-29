@@ -82,16 +82,17 @@ class FilePaneTest {
                     (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
                 Bounds caretInRow = row.sceneToLocal(caret.localToScene(caret.getBoundsInLocal()));
                 Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
-                assertEquals(bandInRow.getCenterY(), caretInRow.getCenterY(), 0.6,
-                    String.join("/", config) + " caret must align with selection band: caret="
-                        + caretInRow + " band=" + bandInRow);
+                double rowCenterY = row.getLayoutBounds().getHeight() / 2.0;
+                assertEquals(rowCenterY, caretInRow.getCenterY(), 1.1,
+                    String.join("/", config) + " caret should stay near row centre: caret="
+                        + caretInRow);
                 assertTrue(caretInRow.getMinY() >= bandInRow.getMinY() - 0.5
                         && caretInRow.getMaxY() <= bandInRow.getMaxY() + 0.5,
                     String.join("/", config) + " caret must stay inside band: caret="
                         + caretInRow + " band=" + bandInRow);
-                assertTrue(Math.abs((bandInRow.getHeight() - caretInRow.getHeight()) - 2.0) <= 1.5,
-                    String.join("/", config) + " band should only add symmetric padding: caret="
-                        + caretInRow + " band=" + bandInRow);
+                assertTrue(bandInRow.getHeight() >= row.getLayoutBounds().getHeight() - 1.0,
+                    String.join("/", config) + " band should cover the full row: band="
+                        + bandInRow + " rowH=" + row.getLayoutBounds().getHeight());
                 pane.textSelection().clear();
                 com.fablecode.ui.font.EditorFontStyles.clear(pane.getScene());
             }
@@ -247,6 +248,95 @@ class FilePaneTest {
             + visualCenter(span.getFont(), span.getText());
     }
 
+    /** 连续选中多行时，各行选区带在垂直方向首尾重叠，不出现横向断裂带。 */
+    @Test
+    void multiLineSelectionBandsTouchWithoutVerticalGap() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("alpha\nbravo\ncharlie");
+            List<TextFlow> rows = visibleRows(pane);
+            dragSelect(rows.get(0), rows.get(2));
+
+            List<javafx.geometry.Bounds> bands = pane.lookupAll(".f-text-selection-layer").stream()
+                .filter(javafx.scene.shape.Path.class::isInstance)
+                .map(node -> node.localToScene(node.getBoundsInLocal()))
+                .sorted(java.util.Comparator.comparingDouble(javafx.geometry.Bounds::getMinY))
+                .toList();
+            assertEquals(3, bands.size(), "three selected rows should each draw a band");
+            for (int i = 0; i < bands.size(); i++) {
+                if (i > 0) {
+                    assertTrue(bands.get(i).getMinY() <= bands.get(i - 1).getMaxY() + 0.01,
+                        "adjacent selected row bands must overlap or touch: prev="
+                            + bands.get(i - 1) + " next=" + bands.get(i));
+                }
+            }
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 带光学垂直偏移的括号 span 不会让选区高亮带出现高低不一的阶梯，且仍覆盖字形。 */
+    @Test
+    void selectionBandStaysUniformWithOpticallyShiftedSpans() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("{x}\n中文");
+            HBox row = (HBox) pane.lookup(".fx-code-line");
+            TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+            Text bracket = flow.getChildren().stream().filter(Text.class::isInstance)
+                .map(Text.class::cast).filter(t -> "{".equals(t.getText())).findFirst()
+                .orElseThrow();
+            assertTrue(Math.abs(bracket.getTranslateY()) > 0.3,
+                "bracket span should carry optical vertical shift: " + bracket.getTranslateY());
+            dragSelect(flow, flow);
+
+            javafx.scene.shape.Path band =
+                (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
+            double subTop = Double.NaN;
+            double subBottom = Double.NaN;
+            double firstTop = Double.NaN;
+            double firstBottom = Double.NaN;
+            int subpaths = 0;
+            for (javafx.scene.shape.PathElement element : band.getElements()) {
+                if (element instanceof javafx.scene.shape.MoveTo move) {
+                    if (!Double.isNaN(subTop)) {
+                        if (Double.isNaN(firstTop)) {
+                            firstTop = subTop;
+                            firstBottom = subBottom;
+                        }
+                        assertEquals(firstTop, subTop, 0.05, "selection band top must be uniform");
+                        assertEquals(firstBottom, subBottom, 0.05, "selection band bottom be uniform");
+                        subpaths++;
+                    }
+                    subTop = move.getY();
+                    subBottom = move.getY();
+                } else if (element instanceof javafx.scene.shape.LineTo line) {
+                    subTop = Math.min(subTop, line.getY());
+                    subBottom = Math.max(subBottom, line.getY());
+                }
+            }
+            if (!Double.isNaN(subTop)) {
+                if (Double.isNaN(firstTop)) {
+                    firstTop = subTop;
+                    firstBottom = subBottom;
+                }
+                assertEquals(firstTop, subTop, 0.05, "selection band top must be uniform");
+                assertEquals(firstBottom, subBottom, 0.05, "selection band bottom be uniform");
+                subpaths++;
+            }
+            assertTrue(subpaths >= 3, "each span should contribute a selection band: " + subpaths);
+            Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
+            Bounds bracketInRow = row.sceneToLocal(bracket.localToScene(bracket.getBoundsInLocal()));
+            assertTrue(bandInRow.getMinY() <= bracketInRow.getMinY() + 0.5,
+                "band should cover shifted bracket top");
+            assertTrue(bandInRow.getMaxY() >= bracketInRow.getMaxY() - 0.5,
+                "band should cover shifted bracket bottom: band=" + bandInRow
+                    + " bracket=" + bracketInRow);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
     /** 只有一种字体的行：墨迹中心应贴近行中心。 */
     private static void assertRowInkNearCenter(HBox row, String expectedText, double tolerance) {
         TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
@@ -326,13 +416,12 @@ class FilePaneTest {
                 (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
             Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
             Bounds glyphInRow = row.sceneToLocal(span.localToScene(span.getBoundsInLocal()));
-            // TextFlow 行盒比字体自身行高多出的行距全在基线下方，带子要再上移一半。
-            Text probe = new Text("Xg");
-            probe.setFont(span.getFont());
-            double leading = span.getLayoutBounds().getHeight() - probe.getLayoutBounds().getHeight();
-            assertEquals(glyphInRow.getCenterY() - leading / 2, bandInRow.getCenterY(), 0.6,
-                "band must be centred on the ink, not the line box: glyph=" + glyphInRow
-                    + " leading=" + leading + " band=" + bandInRow);
+            // 代码页选区带铺满整行高度（上下各溢出 0.5px 与相邻行重叠），
+            // 不再按字体行高截短后在行间留出缝隙。
+            double rowHeight = row.getLayoutBounds().getHeight();
+            assertEquals(rowHeight, bandInRow.getHeight(), 0.8,
+                "editor selection band must fill the row height: band=" + bandInRow);
+            assertEquals(0.0, bandInRow.getMinY(), 0.8, "band top should align to row top");
             assertTrue(bandInRow.getMinY() <= glyphInRow.getMinY() + 0.5,
                 "band must not start below the glyph top: glyph=" + glyphInRow
                     + " band=" + bandInRow);

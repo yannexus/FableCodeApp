@@ -77,10 +77,16 @@ class ToolGroupViewTest {
 
       ToolThinkingViewport viewport = view.thinkingViewport();
       Label text = viewport.textNode();
-      String original = text.getText();
-      text.setText("Xg\nXg\nXg");
-      double threeLines = text.prefHeight(viewport.getWidth());
-      text.setText(original);
+      // 独立探针量字高，不改写视口 Label 的文本与内部动画/布局状态。
+      Label probe = new Label("Xg\nXg\nXg");
+      probe.setFont(text.getFont());
+      probe.setWrapText(true);
+      probe.setManaged(false);
+      probe.setVisible(false);
+      root.getChildren().add(probe);
+      root.applyCss();
+      double threeLines = probe.prefHeight(viewport.getWidth());
+      root.getChildren().remove(probe);
       assertEquals(threeLines, viewport.getHeight(), 0.5,
           "thinking viewport must be exactly three text lines high");
       double lineHeight = threeLines / 3.0;

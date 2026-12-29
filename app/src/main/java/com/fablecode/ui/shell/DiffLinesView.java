@@ -266,6 +266,8 @@ final class DiffLinesView extends Pane {
     @Override
     protected void layoutChildren() {
         Insets insets = getInsets();
+        // 选区带铺满整行高（宿主是每一行 HBox，行内坐标从 0 起），避免多行选中时 diff 行间露出横向断裂带。
+        selection.bandRows(ROW_HEIGHT, 0);
         double viewportHeight = scroll.getViewportBounds().getHeight();
         double totalHeight = insets.getTop() + insets.getBottom() + lines.size() * ROW_HEIGHT;
         double offset = scroll.getVvalue() * Math.max(0, totalHeight - viewportHeight);

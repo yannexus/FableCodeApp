@@ -123,6 +123,35 @@ class DiffPaneTest {
         });
     }
 
+    /** 连续选中多行 diff 时，选区带铺满行高且相邻行首尾重叠，不出现横向断裂带。 */
+    @Test
+    void multiLineSelectionBandsTouchWithoutVerticalGap() throws Exception {
+        fx(() -> {
+            DiffPane pane = mount();
+            pane.setDiff(sampleDiff(), false, false, "");
+            pane.diffScroll().layout();
+            pane.getParent().layout();
+            List<Text> texts = visibleTexts(pane);
+            dragSelect(texts.getFirst(), texts.get(texts.size() - 1));
+
+            List<Bounds> bands = pane.lookupAll(".f-text-selection-layer").stream()
+                .filter(javafx.scene.shape.Path.class::isInstance)
+                .map(node -> node.localToScene(node.getBoundsInLocal()))
+                .sorted(Comparator.comparingDouble(Bounds::getMinY))
+                .toList();
+            assertTrue(bands.size() >= 2, "multiple diff rows should have selection bands");
+            for (int i = 0; i < bands.size(); i++) {
+                assertTrue(bands.get(i).getHeight() >= DiffLinesView.ROW_HEIGHT - 1.0,
+                    "diff selection band must cover full row height: " + bands.get(i));
+                if (i > 0) {
+                    assertTrue(bands.get(i).getMinY() <= bands.get(i - 1).getMaxY() + 0.01,
+                        "adjacent selected diff row bands must overlap or touch: prev="
+                            + bands.get(i - 1) + " next=" + bands.get(i));
+                }
+            }
+        });
+    }
+
     /** diff 正文可拖选；行号与 +/- 标记不进入复制内容。 */
     @Test
     void dragSelectsDiffTextWithoutNumbersOrMarks() throws Exception {

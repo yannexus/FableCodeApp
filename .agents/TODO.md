@@ -8,20 +8,33 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-29 — 思考视口整三行高度修复（工作区未提交）
+## 2026-12-29 — 代码 / diff 多行选区带断裂修复（工作区未提交）
+
+- [x] `FTextSelection` 新增 `bandRows(rowHeight, originY)`：固定行高视图按整行高度铺选区带，上下边界吸附设备像素网格，相邻选中行共用像素边界。
+- [x] `CodeLinesView` / `DiffLinesView` 布局时按行高启用整行选区带；会话正文其余选区保持原样。
+- [x] 新增 `FilePaneTest.multiLineSelectionBandsTouchWithoutVerticalGap`、`DiffPaneTest.multiLineSelectionBandsTouchWithoutVerticalGap`，更新选区带高度断言；`FilePaneTest`（26）、`DiffPaneTest`（12）通过。
+
+## 2026-12-29 — 审查 04b95a1 P2/P3 修复（工作区未提交）
+
+- [x] P2：确认 TextFlow 子 span 的 `translateY` 不参与选区带映射，无高低台阶；新增 `FilePaneTest.selectionBandStaysUniformWithOpticallyShiftedSpans` 锁定选区带顶/底一致并覆盖平移后的括号。
+- [x] P2：`ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines` 改用独立探针 Label 测行高，不再直接改写视口 Label 文本。
+- [x] P3：`docs/HANDOFF.md` 基线更新到 `04b95a1`，§2.125 / §2.126 标已提交，删除重复旧 §2.124 并保留浮动浮层版本；本文件与 `.mem/2026-12-29.md` 同步提交状态。
+- [ ] 真机走查；全量测试未复跑。
+
+## 2026-12-29 — 思考视口整三行高度修复（`04b95a1` 已提交）
 
 - [x] 思考滚动到位后顶部露出上一行下沿的根因：`reservedSummaryHeight` 预留 +2px，视口高度因此比三行字高多 2px。
 - [x] `ToolGroupView.syncThinkingGeometry` 将思考行 / 视口高度固定为 `min(内容高度, summaryLineHeight × 3)`，底部目标偏移对齐行边界。
 - [x] 新增 `ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines`；`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest` 通过。
 
-## 2026-12-29 — 文件页签代码行光学垂直居中修复（工作区未提交）
+## 2026-12-29 — 文件页签代码行光学垂直居中修复（`04b95a1` 已提交）
 
 - [x] `CodeLinesView` 增加 VISUAL bounds 探针，按当前字体测量主字体（`H`/`x` 中点）、中文、emoji 与数字行号的光学中心；布局后把 `TextFlow` 和行号分别平移到行高视觉中心，不再只居中字体度量盒。
 - [x] CJK / 全角与 emoji / 杂项符号拆成独立 `Text` span 并按各自墨迹中心施加 `translateY` 修正；括号类高符号 `()[]{}` 单独对齐小写 x-height 墨迹中心；字体 / 字号 / 行高变化后重算并重绑行。
 - [x] 新增 `FilePaneTest.rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber`；`FilePaneTest`（24）、`LineNumberColumnTest`（2）、`DiffPaneTest`（11）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
 - [ ] 真机走查（不同字体 / 缩放比例下代码、中文、emoji、行号观感）；全量测试未复跑。
 
-## 2026-12-29 — 会话列表浮动搜索与键盘导航（工作区未提交）
+## 2026-12-29 — 会话列表浮动搜索与键盘导航（`bc62724` 已提交）
 
 - [x] 搜索浮层：`SessionsPanelView` 头部搜索按钮绑定 `FPopover` 浮动筛选浮层（单行搜索框 + 清空按钮），不参与列表布局、不遮挡列表高度；修复原 `StackPane` 中 `FFlex` 被拉满宿主高度导致盖住搜索结果的问题。
 - [x] 过滤：标题 / Agent 名大小写不敏感子串匹配，含归档分组；首次输入自动展开归档、清空恢复搜索前展开态，归档计数只统计匹配行；无匹配显示 `No sessions match`，`hasSessions()` 仍按完整源列表判断。

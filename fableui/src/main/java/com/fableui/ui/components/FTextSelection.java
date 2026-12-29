@@ -52,6 +52,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.HitInfo;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import javafx.stage.Window;
 
 /**
  * 会话文本选区：在任意 {@link Pane} 子树里跨组件选择文字，并在文字下方画蓝色选区背景。
@@ -179,6 +180,12 @@ public final class FTextSelection {
 
   /** 高亮带是否按字形墨迹居中；默认按行盒居中。 */
   private boolean inkAligned;
+
+  /** 固定行高宿主的整行选区带高度；<= 0 表示沿用字体行高 + BAND_PAD。 */
+  private double rowBandHeight;
+
+  /** 固定行高宿主的首行顶部 Y（宿主局部坐标）。 */
+  private double rowBandOrigin;
 
   /** 复制回调；默认写系统剪贴板。 */
   private Consumer<String> onCopy = FTextSelection::copyToClipboard;
@@ -422,6 +429,30 @@ public final class FTextSelection {
    */
   public FTextSelection bandInkAligned() {
     inkAligned = true;
+    return this;
+  }
+
+  /**
+   * 固定行高视图（代码行 / diff 行）使用整行选区带：按宿主里的行网格铺满每行高度，
+   * 相邻选中行的色带首尾相接，不因字体行高小于行高而在行间露出横向断裂带。
+   *
+   * <p>只在宿主布局阶段传入当前行高与首行顶部；值未变化时直接返回，不触发重绘。</p>
+   *
+   * @param rowHeight 行高（像素）
+   * @param originY   首行顶部在宿主坐标系里的 Y（含 padding-top）
+   * @return this
+   */
+  public FTextSelection bandRows(double rowHeight, double originY) {
+    if (!(rowHeight > 0) || !Double.isFinite(rowHeight) || !Double.isFinite(originY)) {
+      return this;
+    }
+    if (Math.abs(rowBandHeight - rowHeight) < 0.01
+        && Math.abs(rowBandOrigin - originY) < 0.01) {
+      return this;
+    }
+    rowBandHeight = rowHeight;
+    rowBandOrigin = originY;
+    dirty = true;
     return this;
   }
 
@@ -1305,6 +1336,10 @@ public final class FTextSelection {
     if (elements == null || elements.length == 0) {
       return;
     }
+    if (rowBandHeight > 0) {
+      appendRowBands(out, host, run, elements);
+      return;
+    }
     // 同一行里的多个 span 必须共用同一条带子：按整段文字判断是否有回退字形，而不是只看当前 run。
     double extraTop = 0;
     double extraHeight = 0;
@@ -1320,6 +1355,77 @@ public final class FTextSelection {
         out.add(mapped);
       }
     }
+  }
+
+  /**
+   * 固定行高视图：把一行矩形按宿主行网格铺满整行高度。
+   *
+   * @param out      整帧路径缓冲区
+   * @param host     宿主
+   * @param run      文本 run
+   * @param elements rangeShape 返回的逐行矩形路径
+   */
+  private void appendRowBands(List<PathElement> out, Pane host, Run run,
+      PathElement[] elements) {
+    List<PathElement> subpath = new ArrayList<>();
+    for (PathElement element : elements) {
+      if (element instanceof MoveTo && !subpath.isEmpty()) {
+        appendRowBand(out, host, run, subpath);
+        subpath.clear();
+      }
+      subpath.add(element);
+      if (element instanceof ClosePath) {
+        appendRowBand(out, host, run, subpath);
+        subpath.clear();
+      }
+    }
+    if (!subpath.isEmpty()) {
+      appendRowBand(out, host, run, subpath);
+    }
+  }
+
+  /** 把单个行矩形映射到宿主坐标并扩成行网格里的整行色带。 */
+  private void appendRowBand(List<PathElement> out, Pane host, Run run,
+      List<PathElement> subpath) {
+    Bounds bounds = subpathBounds(subpath);
+    if (bounds == null) {
+      return;
+    }
+    Point2D topLeft = mapPoint(bounds.getMinX(), bounds.getMinY(), run.shapeNode, host);
+    Point2D bottomRight = mapPoint(bounds.getMaxX(), bounds.getMaxY(), run.shapeNode, host);
+    double x0 = Math.min(topLeft.getX(), bottomRight.getX());
+    double x1 = Math.max(topLeft.getX(), bottomRight.getX());
+    double centerY = (topLeft.getY() + bottomRight.getY()) / 2.0;
+    int row = (int) Math.floor((centerY - rowBandOrigin) / rowBandHeight + 0.0001);
+    double rowTop = rowBandOrigin + row * rowBandHeight;
+    // 把整行色带的上下边界吸附到设备像素网格：相邻行的色带在场景里共用同一条
+    // 像素边界，既不因各自抗锯齿留出暗缝，也不会因半透明色重叠出现更亮的接缝。
+    double top = snapHostY(host, rowTop);
+    double bottom = snapHostY(host, rowTop + rowBandHeight);
+    out.add(new MoveTo(x0, top));
+    out.add(new LineTo(x1, top));
+    out.add(new LineTo(x1, bottom));
+    out.add(new LineTo(x0, bottom));
+    out.add(new ClosePath());
+  }
+
+  /**
+   * 把宿主局部 Y 吸附到设备像素边界后换回宿主局部坐标。
+   *
+   * @param host   宿主
+   * @param localY 宿主局部 Y
+   * @return 吸附后的宿主局部 Y
+   */
+  private static double snapHostY(Node host, double localY) {
+    Scene scene = host.getScene();
+    Window window = scene == null ? null : scene.getWindow();
+    double renderY = window == null ? 1.0 : window.getRenderScaleY();
+    if (!(renderY > 0.01) || !Double.isFinite(renderY)) {
+      renderY = 1.0;
+    }
+    Point2D scenePoint = host.localToScene(0, localY);
+    double snappedSceneY = Math.round(scenePoint.getY() * renderY) / renderY;
+    return host.sceneToLocal(0, snappedSceneY).getY();
   }
 
   /**

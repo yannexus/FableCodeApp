@@ -562,6 +562,8 @@ final class CodeLinesView extends Pane {
       rowsStale = false;
     }
     Insets insets = getInsets();
+    // 选区带铺满整行高（宿主是每一行 HBox，行内坐标从 0 起），避免多行选中时行间露出横向断裂带。
+    selection.bandRows(rowHeight, 0);
     int totalRows = rowCount();
     double viewportHeight = scroll.getViewportBounds().getHeight();
     double totalHeight = insets.getTop() + insets.getBottom() + totalRows * rowHeight;
