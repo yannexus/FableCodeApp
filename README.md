@@ -4,7 +4,7 @@
 
 FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v1）](https://agentclientprotocol.com) 代理本机已安装、且支持 ACP 的 CLI Agent。首期内置对 [OpenCode](https://opencode.ai) ACP 的支持。
 
-> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏都已按 `design/ui-prototype.html` 落地；除 `small` / `project` 外，全部原型场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。**P1 Maven 多模块拆分已完成（2026-11-18）**：`fableui`（可复用 UI 框架 + 主题资源，包名 `com.fableui.ui.*`）/ `app`（应用层，包名 `com.fablecode.*`），应用专用组件与图标资源已下沉 `app`。剩余项（浅色主题校准、真实高 DPI 与人工交互走查、诊断包导出、命令面板）见 [docs/HANDOFF.md](docs/HANDOFF.md) 与 [.agents/TODO.md](.agents/TODO.md)。
+> 当前状态：**阶段 A（界面全量落地）已完成**——工作台壳层、会话流（消息 / 代码块 / 工具组 / 输入器 / 行内权限审批与结果行）、底部抽屉（Output / Logs）、多页签、文件树 / 会话列表 / 分支条、设置页（Agents / Logging / Git / About）、Git 面板与状态栏均已落地；除 `small` / `project` 外，全部审阅场景均可离屏复现。真实 OpenCode ACP 往返、权限、取消、异常路径与文件日志已通过 M1 验证。**阶段 B 已基本落地**：会话服务、权限往返、真实数据源（Agent 配置 / 工作区 / Git / 文件 / 日志）、设置页读写持久化、会话索引与历史恢复、流式跟底 / Jump to latest、Git 自动刷新与分支切换均已接通。**P1 Maven 多模块拆分已完成（2026-11-18）**：`fableui`（可复用 UI 框架 + 主题资源，包名 `com.fableui.ui.*`）/ `app`（应用层，包名 `com.fablecode.*`），应用专用组件与图标资源已下沉 `app`。剩余项（浅色主题校准、真实高 DPI 与人工交互走查、诊断包导出、命令面板）在项目内部交接与任务文档中跟踪（未随仓库发布）。
 
 ## 界面预览
 
@@ -61,7 +61,7 @@ JavaFX 主窗口可直接运行：
 要看界面评审场景（模拟数据，仅开发期；生产启动不传该参数即为真实空会话）：
 
 ```powershell
-.\scripts\preview-ui.ps1 -Scenario standard   # 场景名见 design/prototype/js/design-00-core.js
+.\scripts\preview-ui.ps1 -Scenario standard
 ```
 
 场景名与原型一致（`standard` / `long` / `running` / `permission*` / `failed` / `git*` / `tabs` /
@@ -82,24 +82,6 @@ M1 的 ACP 命令行原型仍保留：
 ```
 
 脚本会编译项目、生成依赖 classpath，并通过 `-Dfablecode.home=target\cli-home` 覆盖默认根目录，在 `target/cli-home/` 下初始化 `acp/`、`data/`、`data/logs/`；不带该参数时默认根目录为 `~/.fablecode`。Agent 权限请求默认拒绝，需在控制台按编号明确选择。
-
-## 文档导航
-
-| 文档 | 定位 |
-|---|---|
-| [docs/README.md](docs/README.md) | **文档地图**（权威文档、协作入口、归档与维护规则） |
-| [docs/DESIGN.md](docs/DESIGN.md) | 设计与规范（架构 / ACP / i18n / 日志 / 里程碑） |
-| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | **界面规范唯一来源**（信息架构 / 几何 / token / 状态 / 交互 / UI 验收 / 原型一致性） |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | **当前**交接状态（基线、最近完成、未验证项、下一步） |
-| [docs/HARD-BUGS.md](docs/HARD-BUGS.md) | **疑难问题排查记录**（类型 / 现象 / 排查过程 / 根因 / 解法 / 验证） |
-| [docs/REFERENCES.md](docs/REFERENCES.md) | 参考资料 |
-| [docs/archive/README.md](docs/archive/README.md) | 历史审计 / 发布说明 / 旧交接（只作追溯） |
-| [design/ui-prototype.html](design/ui-prototype.html) | **实现视觉基线**（24 个评审场景的 HTML+CSS 原型，浏览器直接打开） |
-| [.agents/AGENTS.md](.agents/AGENTS.md) | Agent 协作工作规则总入口 |
-| [.agents/RULES.md](.agents/RULES.md) | 编码与注释规范 |
-| [.agents/TODO.md](.agents/TODO.md) | **当前**任务清单；历史在 `.agents/archive/` |
-| [.mem/MEMORY.md](.mem/MEMORY.md) | 项目长期记忆 |
-| [.mem/DOC-REVISIONS.md](.mem/DOC-REVISIONS.md) | 设计决策记录（2026-12 起；2026-11 已归档） |
 
 ## 技术栈
 
