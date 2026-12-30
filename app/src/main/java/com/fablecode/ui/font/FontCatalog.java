@@ -9,7 +9,9 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
@@ -46,6 +48,12 @@ public final class FontCatalog {
 
   /** 缓存的等宽可选字体（控制台下拉用）。 */
   private static volatile List<Family> monospaceCached;
+
+  /** 各字体族是否自带常用中文字形的检测缓存。 */
+  private static final Map<String, Boolean> CJK_SUPPORT = new ConcurrentHashMap<>();
+
+  /** 会话中文字形缺失时统一回退的字体族。 */
+  public static final String CJK_FALLBACK_FAMILY = "Microsoft YaHei";
 
   /** 判定等宽用的采样字符串：宽度必须与 M 一致，否则在固定格宽终端里会忽宽忽窄。 */
   private static final List<String> MONOSPACE_SAMPLES = List.of(
@@ -246,6 +254,35 @@ public final class FontCatalog {
       }
     }
     return "";
+  }
+
+  /**
+   * 字体族是否自带常用中文字形。
+   *
+   * <p>JavaFX 的字体回退链在 Windows 上会先落到 SimSun；会话只保留一套正文字体后，
+   * 若用户选到不含 CJK 的字体（如 JetBrains Mono / Segoe UI），样式层需要把正文整体
+   * 回退到 {@link #CJK_FALLBACK_FAMILY}，避免中文变回宋体。内置字体 JBM 本身不含 CJK，
+   * 直接返回 false；系统字体用 AWT 的字形覆盖检测判断，结果按族名缓存。</p>
+   *
+   * @param family 字体族
+   * @return true 表示该字体可显示常用中文
+   */
+  public static boolean supportsCjk(String family) {
+    if (family == null || family.isBlank()) {
+      return false;
+    }
+    String trimmed = family.trim();
+    if (BUNDLED_FAMILY.equalsIgnoreCase(trimmed)) {
+      return false;
+    }
+    return CJK_SUPPORT.computeIfAbsent(trimmed.toLowerCase(Locale.ROOT), key -> {
+      try {
+        java.awt.Font font = new java.awt.Font(trimmed, java.awt.Font.PLAIN, 12);
+        return font.canDisplay('中') && font.canDisplay('文');
+      } catch (RuntimeException failed) {
+        return false;
+      }
+    });
   }
 
   /**

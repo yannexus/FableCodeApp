@@ -112,12 +112,11 @@
 }
 
 /*
- * 行内代码：只保留强调色与等宽字体，不画底色胶囊——紫色文字下的色块会打断正文的连续阅读。
- * 用 Text 承载，整段正文才能被鼠标框选并复制。
+ * 行内代码：只保留强调色，不画底色胶囊——紫色文字下的色块会打断正文的连续阅读。
+ * 字体族与字号跟随所在正文（会话只保留一套正文字体）；用 Text 承载，整段正文才能框选复制。
  */
 .f-message-inline-code {
     -fx-fill: -fx-fableui-accent-text;
-    -fx-font-size: 12.5px;
 }
 
 .f-message-heading {
@@ -196,7 +195,6 @@
 
 .f-message-table .f-message-inline-code {
     -fx-fill: -fx-fableui-accent-text;
-    -fx-font-size: 12px;
 }
 
 .f-message-table-head-text {

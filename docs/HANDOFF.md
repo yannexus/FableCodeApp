@@ -2,11 +2,11 @@
 
 > 只保留**当前基线、最近完成、未验证项和下一步**。2026-11 及更早的流水见
 > [archive/HANDOFF-2026-11.md](archive/HANDOFF-2026-11.md)；逐日细节见 `.mem/YYYY-MM-DD.md`。
-> 本文最后更新：2026-12-29。
+> 本文最后更新：2026-12-30。
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `1f6dd22`（与 `origin/fix` 同步；代码 / diff 多行选区带断裂修复，见 §2.128），工作区有 2026-12-30 的 SessionView 选区小间隙桥接（§2.129，未提交）。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `58dfe7b`（会话选区桥接同消息内小间隙，领先 `origin/fix` 1 个提交），工作区有 2026-12-30 的字体设置单正文合并改动（§2.130，未提交）。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -140,7 +140,14 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
-### §2.129 2026-12-30 SessionView 选区小间隙桥接（工作区未提交）
+### §2.130 2026-12-30 会话字体设置合并为单正文字体 + 中文回退微软雅黑（工作区未提交）
+
+- **需求**：应用也用于非编码办公任务，不再区分 Body font 与 Code font，只保留一套 Body font + Body size；会话内正文、代码块、行内代码、工具总行、活动行、状态行等全部共用；中文字形缺失时自动回退到 `Microsoft YaHei`。
+- **实现**：`AppSettings.Fonts` 从 5 字段简化为 `(bodyFamily, bodySize, smoothing)`；旧 `settings.json` 的 `monoFamily` / `monoSize` 忽略；`EditorFont.resolvedFamily` 改继承正文族。`SessionFontStyles` 用 `ALL_TEXT_SELECTORS` 将所有会话文本选择器统一到正文族与字号（表头 / 系统提示小一档 `max(10, bodySize-1)`），删除 MONO_SELECTORS 与 mono 生成逻辑；`FontCatalog` 新增 `supportsCjk(family)`（AWT `canDisplay` 检测 + 缓存）与 `CJK_FALLBACK_FAMILY = "Microsoft YaHei"`，`SessionFontStyles.resolvedFamily` 对不含 CJK 的字体族整体回退微软雅黑（JavaFX CSS 不支持字体栈逐字回退；无微软雅黑或空族名则走系统逻辑字体）。`EditorFontStyles` 空族名继承带同样回退的会话正文族。
+- **清理**：删除上一版 `CjkRuns` 与 `.f-message-inline-code-cjk` 拆段逻辑，`FMessageBody` / `FMessageTable` 行内代码恢复单个 `Text`；`components.css` 移除行内代码 12.5px/12px 字号，只保留强调色；`FMessageBody.INLINE_CODE_LIFT` 改为 0（单字体同字号共用基线）；Appearance 页删除 Code font / Code size 控件与相关 i18n 键，旧 mono 字段不再生成；正文字号 / 编辑器字号 / 行高输入框补稳定 id 供测试定位。
+- **测试**：`FontCatalogTest` 更新为单正文字体断言，新增 `nonCjkBodyFontFallsBackToMicrosoftYaHei`、`summaryActivityAndInlineCodeShareSingleBodyFont`；`AppSettingsFontsTest`、`SettingsStoreTest`（含旧 mono JSON 兼容）、`SettingsPagesTest`、`FilePaneTest`、`InlineCodeVerticalAlignTest`、`FMessageBodyListTest`、`FMessageTableTest`、`ConversationActivityTest`、`CssIntegrityTest`、`I18nTest` 定向回归通过；真机走查与全量测试未做。
+
+### §2.129 2026-12-30 SessionView 选区小间隙桥接（`58dfe7b` 已提交）
 
 - **问题**：`SessionView` 同一消息正文内换行本身连续，但跨段落 / 列表项 / 标题选取时，布局 padding 与项间距形成的小空白未被选区蓝底覆盖，看起来是一条条横向断带。
 - **修复**：`FTextSelection` 新增可选 `bridgeGaps(maxGap)`（默认关闭）；同一个宿主 Path 内，相邻直线选区带垂直间隙 ≤ 阈值且水平范围有交叠时，在交叠区间内补桥接矩形，上下边界吸附设备像素并与原带重叠 1px。`ConversationView` 启用 `bridgeGaps(12)`；超过阈值、水平错开的带以及跨消息间距保持断开。

@@ -63,7 +63,7 @@ class FilePaneTest {
                 new String[]{"JetBrains Mono", "16", "1.4"},
                 new String[]{"Consolas", "16", "1.8"})) {
                 var sessionFonts = new com.fablecode.settings.AppSettings.Fonts(
-                    "Inter", 13, "Consolas", 10.0);
+                    "Microsoft YaHei", 13);
                 var editorFont = new com.fablecode.settings.AppSettings.EditorFont(
                     config[0], Double.parseDouble(config[1]), Double.parseDouble(config[2]));
                 com.fablecode.ui.font.EditorFontStyles.apply(
@@ -839,7 +839,7 @@ class FilePaneTest {
                 FilePane pane = mount("hello world\nsecond line");
                 Scene scene = pane.getScene();
                 var sessionFonts = new com.fablecode.settings.AppSettings.Fonts(
-                    "Inter", 13, "Consolas", 10.0);
+                    "Microsoft YaHei", 13);
                 com.fablecode.ui.font.SessionFontStyles.apply(scene, sessionFonts);
                 com.fablecode.ui.font.EditorFontStyles.apply(scene,
                     com.fablecode.settings.AppSettings.EditorFont.defaults(), sessionFonts);
@@ -855,9 +855,9 @@ class FilePaneTest {
                     }
                 }
                 assertTrue(codeText != null, "应有可见代码文本节点");
-                // 默认编辑器字体：12.5px、继承会话等宽族 Consolas，不受会话字号 10px 牵连。
+                // 默认编辑器字体：12.5px、继承会话正文字体 Microsoft YaHei，不受会话字号 13px 牵连。
                 assertEquals(12.5, codeText.getFont().getSize(), 0.1);
-                assertEquals("Consolas", codeText.getFont().getFamily());
+                assertEquals("Microsoft YaHei", codeText.getFont().getFamily());
                 Text number = (Text) pane.lookup(".fx-code-line-number");
                 assertEquals(12.5, number.getFont().getSize(), 0.1);
                 assertEquals(19.4,

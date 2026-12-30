@@ -308,9 +308,9 @@ class SettingsPagesTest {
       page.setValue(AppSettings.Fonts.defaults());
       assertFalse(dirty(page));
 
-      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
-      // 第一个是字体过滤框，第二个是正文字号
-      fields.get(1).setText("abc");
+      FTextField bodySize = (FTextField) page.lookup("#appearanceBodySize");
+      assertNotNull(bodySize, "正文字号输入框应存在");
+      bodySize.setText("abc");
       assertTrue(button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).isDisabled(),
           "非法字号不能进保存");
       assertTrue(nodes(page, "fx-settings-unsaved", Node.class).get(0).isVisible(),
@@ -321,7 +321,7 @@ class SettingsPagesTest {
         saved.set(next);
         return true;
       });
-      fields.get(1).setText("20");
+      bodySize.setText("20");
       button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
       assertEquals(20, saved.get().bodySize(), 0.0001);
       assertFalse(dirty(page));
@@ -376,12 +376,13 @@ class SettingsPagesTest {
       page.setValue(AppSettings.Fonts.defaults());
       page.setSaver(next -> false);
 
-      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
-      fields.get(1).setText("18");
+      FTextField bodySize = (FTextField) page.lookup("#appearanceBodySize");
+      assertNotNull(bodySize, "正文字号输入框应存在");
+      bodySize.setText("18");
       button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).fire();
 
       assertTrue(dirty(page), "失败后仍可重试");
-      assertEquals("18", fields.get(1).getText());
+      assertEquals("18", bodySize.getText());
     });
   }
   /** Appearance 文件编辑器字体：独立保存、校验字号/行高，Cancel 回滚。 */
@@ -393,13 +394,15 @@ class SettingsPagesTest {
       page.setEditorValue(AppSettings.EditorFont.defaults());
       assertFalse(dirty(page));
 
-      List<FTextField> fields = nodes(page, "f-text-field", FTextField.class);
-      // 0 过滤框，1 正文字号，2 等宽字号，3 编辑器字号，4 行高
-      fields.get(3).setText("abc");
+      FTextField editorSize = (FTextField) page.lookup("#appearanceEditorSize");
+      FTextField editorLineHeight = (FTextField) page.lookup("#appearanceEditorLineHeight");
+      assertNotNull(editorSize, "编辑器字号输入框应存在");
+      assertNotNull(editorLineHeight, "编辑器行高输入框应存在");
+      editorSize.setText("abc");
       assertTrue(button(page, I18n.get(I18nKeys.UI_SETTINGS_SAVE)).isDisabled(),
           "非法编辑器字号不能保存");
-      fields.get(3).setText("16");
-      fields.get(4).setText("1.8");
+      editorSize.setText("16");
+      editorLineHeight.setText("1.8");
 
       AtomicReference<AppSettings.Fonts> savedSession = new AtomicReference<>();
       AtomicReference<AppSettings.EditorFont> savedEditor = new AtomicReference<>();
@@ -418,10 +421,10 @@ class SettingsPagesTest {
       assertEquals(1.8, savedEditor.get().lineHeight(), 0.0001);
       assertFalse(dirty(page));
 
-      fields.get(3).setText("18");
+      editorSize.setText("18");
       assertTrue(dirty(page));
       button(page, I18n.get(I18nKeys.UI_SETTINGS_CANCEL)).fire();
-      assertEquals("16", fields.get(3).getText(), "Cancel 回到上次保存的编辑器字号");
+      assertEquals("16", editorSize.getText(), "Cancel 回到上次保存的编辑器字号");
       assertFalse(dirty(page));
     });
   }

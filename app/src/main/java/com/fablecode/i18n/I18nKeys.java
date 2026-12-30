@@ -1177,20 +1177,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_BODY_SIZE_DESC =
         "ui.settings.appearance.body_size_desc";
 
-    /** Appearance 页：等宽字体。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_FONT = "ui.settings.appearance.mono_font";
-
-    /** Appearance 页：等宽字体说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_FONT_DESC =
-        "ui.settings.appearance.mono_font_desc";
-
-    /** Appearance 页：等宽字号。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE = "ui.settings.appearance.mono_size";
-
-    /** Appearance 页：等宽字号说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC =
-        "ui.settings.appearance.mono_size_desc";
-
     /** Appearance 页：文件编辑器字体分组标题。 */
     public static final String UI_SETTINGS_APPEARANCE_SECTION_EDITOR =
         "ui.settings.appearance.section_editor";
@@ -1203,7 +1189,7 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_EDITOR_FONT_DESC =
         "ui.settings.appearance.editor_font_desc";
 
-    /** Appearance 页：文件编辑器字体跟随代码字体选项。 */
+    /** Appearance 页：文件编辑器字体跟随正文字体选项。 */
     public static final String UI_SETTINGS_APPEARANCE_EDITOR_INHERIT =
         "ui.settings.appearance.editor_inherit";
 

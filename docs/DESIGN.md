@@ -679,8 +679,6 @@ HTTP 服务（`transport=http`，无子进程）：
     "fonts": {
       "bodyFamily": "",
       "bodySize": 13,
-      "monoFamily": "",
-      "monoSize": 12.5,
       "smoothing": "LCD"
     },
     "editorFont": { "family": "", "size": 12.5, "lineHeight": 1.55 },

@@ -8,7 +8,16 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-30 — SessionView 选区小间隙桥接（工作区未提交）
+## 2026-12-30 — 字体设置合并为单正文字体 + 中文微软雅黑回退（工作区未提交）
+
+- [x] `AppSettings.Fonts` 简化为 `bodyFamily / bodySize / smoothing`，删除 mono 字段与旧 mono 常量；旧 `settings.json` 的 `monoFamily` / `monoSize` 忽略；`EditorFont` 继承正文族（含回退）。
+- [x] `SessionFontStyles` 全部会话文本选择器统一使用正文字体族与字号，删除 MONO_SELECTORS；`FontCatalog.supportsCjk` + `SessionFontStyles.resolvedFamily` 对不含中文字形的字体族整体回退 `Microsoft YaHei`（无微软雅黑回退系统默认）；`EditorFontStyles` 空族名继承带同样回退的正文族。
+- [x] Appearance 页删除 Code font / Code size 控件及四组 i18n 键；`FontCatalog` 列表仍保留 `JetBrains Mono` 供拉丁偏好选择（缺中文时自动回退微软雅黑）。
+- [x] 回退上一版 CJK 拆段：删除 `CjkRuns`，`FMessageBody` / `FMessageTable` 行内代码恢复单个 `Text`，`components.css` 移除 `.f-message-inline-code-cjk` 与行内代码独立字号；`INLINE_CODE_LIFT` 改为 0，行内代码与正文共用基线。
+- [x] 测试：`FontCatalogTest`（含 `nonCjkBodyFontFallsBackToMicrosoftYaHei`、`summaryActivityAndInlineCodeShareSingleBodyFont`）、`AppSettingsFontsTest`、`SettingsStoreTest`、`SettingsPagesTest`、`FilePaneTest`、`InlineCodeVerticalAlignTest`、`FMessageBodyListTest`、`FMessageTableTest`、`ConversationActivityTest`、`CssIntegrityTest`、`I18nTest` 通过。
+- [ ] 真机走查（Appearance 页精简、会话正文 / 代码块 / 行内代码 / 状态行字体一致性、缺中文字体时回退微软雅黑）；全量测试未复跑。
+
+## 2026-12-30 — SessionView 选区小间隙桥接（`58dfe7b` 已提交）
 
 - [x] `FTextSelection` 新增可选 `bridgeGaps(maxGap)`：同一个宿主 Path 内，相邻选区带垂直间隙 ≤ 阈值且水平范围有交叠时补桥接矩形；桥接上下边界吸附设备像素并与原带重叠 1px，默认关闭。
 - [x] `ConversationView` 选区启用 `bridgeGaps(12)`，桥接同一消息正文内段落 / 列表项 / 标题之间的窄空白；超过阈值的间距、水平错开的带和跨消息间距不桥接。

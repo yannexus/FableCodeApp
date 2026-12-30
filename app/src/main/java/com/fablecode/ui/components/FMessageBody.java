@@ -67,18 +67,12 @@ public class FMessageBody extends VBox {
    * 行内代码相对正文的垂直抬升量（正数，向上）。
    *
    * <p>
-   * 两种字号共用基线时，等宽字体的可见墨迹明显小于正文字体（正文 14px、等宽 12.5px），
-   * 按基线对齐看起来就是「沉底」，用户描述为「只有底部对齐」。
-   * </p>
-   *
-   * <p>
-   * 取值来自离屏 A/B 实测，而不是字体度量盒：度量盒算出的差值是 2.3px，但等宽字体的墨迹
-   * 比度量盒小一圈，抬 2.3 会反而显得上浮；在 0.8 / 1.2 / 1.6 三档对照里 1.2 才是两者
-   * 视觉中线重合的位置。改字号或换字体时需要重新比对，`InlineCodeVerticalAlignTest` 会盯住
-   * 「代码墨迹不越出正文墨迹范围」这条底线。
+   * 2026-12-30 起会话只保留一套正文字体与字号，行内代码与正文同族同号、共用基线，
+   * 不再需要历史上的等宽小字号光学抬升，保持 0px 即可自然对齐；若未来重新引入独立代码字号，
+   * 需要按 {@code InlineCodeVerticalAlignTest} 重新测量并恢复抬升量。
    * </p>
    */
-  private static final double INLINE_CODE_LIFT = 1.2;
+  private static final double INLINE_CODE_LIFT = 0;
 
   /**
    * 行内片段：普通文本 / 加粗 / 行内代码。
@@ -499,11 +493,11 @@ public class FMessageBody extends VBox {
     for (Inline inline : inlines) {
       if (inline.code()) {
         // 行内代码也是 Text：紫色文字但不再画底色胶囊，同时整段正文可以被框选复制。
+        // 会话只保留一个正文字体，代码与中文共用同一族，不再按 CJK 拆 span。
         Text chip = new Text(inline.text());
         chip.getStyleClass().add("f-message-inline-code");
         chip.setCursor(Cursor.TEXT);
-        // 行内代码比正文小一档，按基线对齐时它的视觉中线会低 2~3px（看起来像贴底）。
-        // 抬到与正文同一视觉中线；translate 不参与行高，选区高亮按 localToScene 映射，会一起移动。
+        // 行内代码与正文同族同号：不再抬升，translateY 保持 0，与正文共用基线。
         chip.setTranslateY(-INLINE_CODE_LIFT);
         flow.getChildren().add(chip);
         continue;
