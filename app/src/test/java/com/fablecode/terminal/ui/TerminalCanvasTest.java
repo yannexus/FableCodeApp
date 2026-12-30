@@ -91,6 +91,14 @@ class TerminalCanvasTest {
     Event.fireEvent(canvas, new KeyEvent(type, character, text, code, shift, ctrl, alt, false));
   }
 
+  /** 带 Meta（macOS Cmd）修饰的按键事件。 */
+  private static void fireKeyWithMeta(TerminalCanvas canvas,
+                                      javafx.event.EventType<KeyEvent> type,
+                                      String character, String text, KeyCode code,
+                                      boolean shift, boolean ctrl, boolean alt, boolean meta) {
+    Event.fireEvent(canvas, new KeyEvent(type, character, text, code, shift, ctrl, alt, meta));
+  }
+
   /** 旧配置里保存的比例字体（如微软雅黑）不能继续按固定格宽绘制，自动回退默认等宽字体。 */
   @Test
   void proportionalFontFallsBackToMonospace() throws Exception {
@@ -682,6 +690,8 @@ class TerminalCanvasTest {
     fx(() -> fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.A,
         false, false, true));
     assertEquals("\u001ba", sent.toString(StandardCharsets.UTF_8));
+    fx(() -> fireKey(canvas, KeyEvent.KEY_RELEASED, "", "", KeyCode.A,
+        false, false, true));
     sent.reset();
 
     fx(() -> fireKey(canvas, KeyEvent.KEY_TYPED, "x", "", KeyCode.UNDEFINED,
@@ -692,6 +702,110 @@ class TerminalCanvasTest {
     fx(() -> fireKey(canvas, KeyEvent.KEY_TYPED, "\r", "", KeyCode.ENTER,
         false, false, false));
     assertEquals("", sent.toString(StandardCharsets.UTF_8));
+  }
+
+  /** 复制快捷键消费按键本身：不向 PTY 写任何字节，补发的 KEY_TYPED 也不漏字符。 */
+  @Test
+  void copyShortcutsDoNotLeakKeysToTerminal() throws Exception {
+    ByteArrayOutputStream sent = new ByteArrayOutputStream();
+    AtomicReference<TerminalCanvas> canvasRef = new AtomicReference<>();
+    AtomicReference<VtTerminal> terminalRef = new AtomicReference<>();
+    fx(() -> {
+      VtTerminal terminal = new VtTerminal(40, 8);
+      terminal.feedText("echo copy-me");
+      TerminalCanvas canvas = new TerminalCanvas(terminal);
+      canvas.setInputHandler(bytes -> {
+        try {
+          sent.write(bytes);
+        } catch (IOException ignored) {
+        }
+      });
+      canvas.selectAll();
+      canvasRef.set(canvas);
+      terminalRef.set(terminal);
+    });
+    TerminalCanvas canvas = canvasRef.get();
+
+    // Ctrl+Shift+C：复制后平台/输入法补发的 KEY_TYPED（即使修饰位丢失）必须被吞掉。
+    fx(() -> {
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.C, true, true, false);
+      fireKey(canvas, KeyEvent.KEY_TYPED, "c", "c", KeyCode.UNDEFINED, false, false, false);
+      fireKey(canvas, KeyEvent.KEY_RELEASED, "", "", KeyCode.C, true, true, false);
+    });
+    assertEquals("", sent.toString(StandardCharsets.UTF_8), "Ctrl+Shift+C 不应向终端输入任何字符");
+
+    // Ctrl+C / Ctrl+Insert / Cmd+C 有选区时也是纯复制。
+    KeyCode[] copyCodes = {KeyCode.C, KeyCode.INSERT, KeyCode.C};
+    boolean[][] copyModifiers = {
+        {false, true, false, false},  // Ctrl+C
+        {false, true, false, false},  // Ctrl+Insert
+        {false, false, false, true}}; // Meta+C
+    for (int i = 0; i < copyCodes.length; i++) {
+      KeyCode code = copyCodes[i];
+      boolean shift = copyModifiers[i][0];
+      boolean ctrl = copyModifiers[i][1];
+      boolean alt = copyModifiers[i][2];
+      boolean meta = copyModifiers[i][3];
+      sent.reset();
+      fx(() -> {
+        fireKeyWithMeta(canvas, KeyEvent.KEY_PRESSED, "", "", code, shift, ctrl, alt, meta);
+        fireKeyWithMeta(canvas, KeyEvent.KEY_RELEASED, "", "", code, shift, ctrl, alt, meta);
+      });
+      assertEquals(0, sent.size(), "复制快捷键不应把按键写给 PTY");
+    }
+
+    // 有选区时 Ctrl+R 按复制处理，不再写入 0x12 (^R)。
+    sent.reset();
+    fx(() -> {
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.R, false, true, false);
+      fireKey(canvas, KeyEvent.KEY_RELEASED, "", "", KeyCode.R, false, true, false);
+    });
+    assertEquals(0, sent.size(), "选区存在时 Ctrl+R 不应写入 ^R");
+
+    // 无选区时 Ctrl+R 仍是终端历史反向搜索（0x12），且抬起前补发的多次 typed 都不能漏字符。
+    sent.reset();
+    fx(canvas::clearSelection);
+    fx(() -> {
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.R, false, true, false);
+      fireKey(canvas, KeyEvent.KEY_TYPED, "r", "r", KeyCode.UNDEFINED, false, false, false);
+      fireKey(canvas, KeyEvent.KEY_TYPED, "\u0012", "\u0012", KeyCode.UNDEFINED, false, false, false);
+      fireKey(canvas, KeyEvent.KEY_RELEASED, "", "", KeyCode.R, false, true, false);
+    });
+    assertEquals(1, sent.size());
+    assertEquals(0x12, sent.toByteArray()[0] & 0xff, "无选区 Ctrl+R 仍发送历史搜索控制字符");
+
+    // Ctrl+Alt 组合不发送控制字符：Windows 下会被 PowerShell 渲染为字面量 ^Q / ^R。
+    for (KeyCode code : new KeyCode[]{KeyCode.Q, KeyCode.R}) {
+      sent.reset();
+      fx(() -> {
+        fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", code, false, true, true);
+        fireKey(canvas, KeyEvent.KEY_TYPED, "", "", KeyCode.UNDEFINED, false, false, false);
+        fireKey(canvas, KeyEvent.KEY_RELEASED, "", "", code, false, true, true);
+      });
+      assertEquals(0, sent.size(), "Ctrl+Alt 组合不应向终端写入控制字符");
+    }
+
+    // 单独按下 Ctrl / Alt 等修饰键不能产生任何输入：JavaFX 的 KeyCode.getChar() 对控制键会
+    // 返回虚拟键码（CONTROL=0x11、ALT=0x12），曾导致按 Ctrl 输出 ^Q、按 Alt 输出 ESC+^R。
+    sent.reset();
+    fx(() -> {
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.CONTROL, false, true, false);
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.ALT, false, true, true);
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.ALT, false, false, true);
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.SHIFT, true, false, false);
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.ALT_GRAPH, false, true, true);
+      fireKeyWithMeta(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.META, false, false, false, true);
+    });
+    assertEquals(0, sent.size(), "单独按修饰键不应向终端写入 ^Q / ^R 等控制字符");
+
+    // 有选区时 Ctrl+Alt+C 也按复制处理，不泄漏控制字符。
+    sent.reset();
+    fx(() -> {
+      canvas.selectAll();
+      fireKey(canvas, KeyEvent.KEY_PRESSED, "", "", KeyCode.C, false, true, true);
+      fireKey(canvas, KeyEvent.KEY_RELEASED, "", "", KeyCode.C, false, true, true);
+    });
+    assertEquals(0, sent.size(), "有选区 Ctrl+Alt+C 不应向终端输入控制字符");
   }
 
   @Test

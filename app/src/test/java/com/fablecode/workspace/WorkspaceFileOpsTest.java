@@ -389,6 +389,85 @@ class WorkspaceFileOpsTest {
         assertFalse(Files.exists(root.resolve("a.txt")));
     }
 
+    /** 新建空文件：落到指定目录，内容为空，返回相对路径。 */
+    @Test
+    void createsEmptyFileInTargetDirectory() throws IOException {
+        Files.createDirectories(root.resolve("src"));
+
+        WorkspaceFileOps.Result rootFile = WorkspaceFileOps.create(root, "", "notes.txt", false);
+        WorkspaceFileOps.Result nested = WorkspaceFileOps.create(root, "src", "Main.java", false);
+
+        assertTrue(rootFile.ok());
+        assertEquals(List.of("notes.txt"), rootFile.paths());
+        assertEquals("", Files.readString(root.resolve("notes.txt")), "新建文件应为空文件");
+        assertTrue(nested.ok());
+        assertEquals(List.of("src/Main.java"), nested.paths());
+        assertTrue(Files.isRegularFile(root.resolve("src/Main.java")));
+        assertFalse(Files.isDirectory(root.resolve("src/Main.java")));
+    }
+
+    /** 新建文件夹：工作区根与子目录均可，不创建多余文件。 */
+    @Test
+    void createsEmptyFolderInTargetDirectory() throws IOException {
+        Files.createDirectories(root.resolve("src"));
+
+        WorkspaceFileOps.Result rootDir = WorkspaceFileOps.create(root, "", "docs", true);
+        WorkspaceFileOps.Result nested = WorkspaceFileOps.create(root, "src", "lib", true);
+
+        assertTrue(rootDir.ok());
+        assertEquals(List.of("docs"), rootDir.paths());
+        assertTrue(Files.isDirectory(root.resolve("docs")));
+        assertTrue(nested.ok());
+        assertEquals(List.of("src/lib"), nested.paths());
+        assertTrue(Files.isDirectory(root.resolve("src/lib")));
+        try (var entries = Files.list(root.resolve("src/lib"))) {
+            assertEquals(0, entries.count(), "新建文件夹应为空");
+        }
+    }
+
+    /** 新建拒绝非法名称、同名冲突、非法目标目录与越界目标目录，不覆盖已有条目。 */
+    @Test
+    void createRejectsTakenNamesInvalidNamesAndTargets() throws IOException {
+        Files.createDirectories(root.resolve("src"));
+        file("notes.txt", "keep");
+
+        assertEquals(WorkspaceFileOps.Error.NAME_TAKEN,
+            WorkspaceFileOps.create(root, "", "notes.txt", false).error());
+        assertEquals(WorkspaceFileOps.Error.NAME_TAKEN,
+            WorkspaceFileOps.create(root, "", "src", true).error());
+        assertTrue(WorkspaceFileOps.create(root, "src", "lib", true).ok());
+        assertEquals(WorkspaceFileOps.Error.NAME_TAKEN,
+            WorkspaceFileOps.create(root, "src", "lib", true).error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_NAME,
+            WorkspaceFileOps.create(root, "", "../escape.txt", false).error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_NAME,
+            WorkspaceFileOps.create(root, "", "bad:name", true).error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_TARGET,
+            WorkspaceFileOps.create(root, "missing", "x.txt", false).error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_TARGET,
+            WorkspaceFileOps.create(root, "notes.txt", "x.txt", false).error());
+        assertEquals(WorkspaceFileOps.Error.INVALID_TARGET,
+            WorkspaceFileOps.create(root, "../outside", "x.txt", false).error());
+        assertEquals("keep", Files.readString(root.resolve("notes.txt")), "同名冲突不应覆盖已有文件");
+    }
+
+    /** WorkspaceService 委托门面：新建文件 / 文件夹可经由服务调用完成。 */
+    @Test
+    void workspaceServiceDelegatesCreate() throws IOException {
+        Files.createDirectories(root.resolve("src"));
+        WorkspaceService service = new WorkspaceService();
+
+        WorkspaceFileOps.Result file = service.createPath(root, "src", "New.java", false);
+        WorkspaceFileOps.Result folder = service.createPath(root, "", "assets", true);
+
+        assertTrue(file.ok());
+        assertEquals(List.of("src/New.java"), file.paths());
+        assertTrue(Files.exists(root.resolve("src/New.java")));
+        assertTrue(folder.ok());
+        assertEquals(List.of("assets"), folder.paths());
+        assertTrue(Files.isDirectory(root.resolve("assets")));
+    }
+
     /** 在临时工作区里写一个文件（自动建父目录）。 */
     private Path file(String relative, String content) throws IOException {
         Path path = root.resolve(relative);

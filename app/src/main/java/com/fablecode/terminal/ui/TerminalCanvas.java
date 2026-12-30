@@ -104,6 +104,13 @@ public final class TerminalCanvas extends Region {
   private int selFocusLine;
   private int selFocusCol;
 
+  /**
+   * 已在 KEY_PRESSED 中处理过的按键码：JavaFX 在 KEY_PRESSED 被 consume 后仍可能补发一次或多次
+   * KEY_TYPED（部分平台 / 输入法会丢失修饰位），在按键抬起前吞掉所有 typed 事件，避免控制字符、
+   * 快捷键字符或修饰组合字符漏进 PTY。键盘抬起、失焦或下一次其它按键按下时清空。
+   */
+  private KeyCode suppressedTypedCode;
+
   private Timeline blinkTimeline;
   private boolean blinkOn = true;
 
@@ -132,6 +139,7 @@ public final class TerminalCanvas extends Region {
       } else {
         stopBlink();
         blinkOn = true;
+        suppressedTypedCode = null;
       }
       requestRedraw();
     });
@@ -1079,6 +1087,7 @@ public final class TerminalCanvas extends Region {
   private void installHandlers() {
     addEventHandler(KeyEvent.KEY_PRESSED, this::handleKeyPressed);
     addEventHandler(KeyEvent.KEY_TYPED, this::handleKeyTyped);
+    addEventHandler(KeyEvent.KEY_RELEASED, this::handleKeyReleased);
     setOnInputMethodTextChanged(this::handleInputMethodTextChanged);
     setInputMethodRequests(new InputMethodRequests() {
       @Override
@@ -1159,33 +1168,42 @@ public final class TerminalCanvas extends Region {
       return;
     }
     KeyCode code = event.getCode();
+    // 单独按下修饰键不产生任何终端输入：KeyCode.getChar() 会把 CONTROL/ALT 的虚拟键码
+    // 当成控制字符（Ctrl=0x11 '^Q'、Alt=0x12 '^R'），不能在后续编码中回退到该值。
+    if (code != null && code.isModifierKey()) {
+      event.consume();
+      return;
+    }
     boolean ctrl = event.isControlDown();
     boolean alt = event.isAltDown();
     boolean shift = event.isShiftDown();
+    boolean meta = event.isMetaDown();
+    boolean modifierShortcut = ctrl || alt || meta;
 
-    // 复制 / 粘贴快捷键
-    if (ctrl && shift && code == KeyCode.C) {
+    // 上一个被消费按键的抬起事件可能丢失（切窗 / 失焦）；新的非纯修饰键按下时解除旧的抑制。
+    if (suppressedTypedCode != null && code != suppressedTypedCode
+        && code != KeyCode.CONTROL && code != KeyCode.SHIFT
+        && code != KeyCode.ALT && code != KeyCode.META) {
+      suppressedTypedCode = null;
+    }
+
+    // 复制 / 粘贴快捷键：除 Ctrl 组合外兼容 macOS Cmd 与 Windows 终端习惯的 Ctrl+Insert / Shift+Insert。
+    // 选区存在时也兼容 Alt / Ctrl+Alt 修饰（部分键盘布局或远程桌面会把 Ctrl 组合映射成 Ctrl+Alt）。
+    if ((ctrl && shift && code == KeyCode.C) || (meta && code == KeyCode.C)
+        || (modifierShortcut && code == KeyCode.C && (hasSelection || shift))
+        || (ctrl && code == KeyCode.INSERT)
+        // 有选区时把 Ctrl(+Shift/Alt)+R 也按复制处理：终端里 Ctrl+R 是 0x12 (^R)，
+        // 用户选中命令后习惯性按它“复制”时不应把控制字符写进 Shell；无选区仍保留历史反向搜索。
+        || (modifierShortcut && code == KeyCode.R && hasSelection)) {
       copySelection();
+      suppressTyped(code);
       event.consume();
       return;
     }
-    if (ctrl && shift && code == KeyCode.V) {
+    if ((ctrl && shift && code == KeyCode.V) || (meta && code == KeyCode.V)
+        || (shift && code == KeyCode.INSERT) || (ctrl && code == KeyCode.V)) {
       pasteClipboard();
-      event.consume();
-      return;
-    }
-    if (ctrl && !alt && code == KeyCode.C && hasSelection) {
-      copySelection();
-      event.consume();
-      return;
-    }
-    if (ctrl && code == KeyCode.INSERT) {
-      copySelection();
-      event.consume();
-      return;
-    }
-    if (shift && code == KeyCode.INSERT) {
-      pasteClipboard();
+      suppressTyped(code);
       event.consume();
       return;
     }
@@ -1193,21 +1211,49 @@ public final class TerminalCanvas extends Region {
     TerminalKeyEncoder.Key key = mapKey(code);
     if (key != null) {
       send(TerminalKeyEncoder.encodeKey(key, ctrl, alt, shift, terminal.applicationCursorKeys()));
+      suppressTyped(code);
       event.consume();
       return;
     }
 
     if (ctrl || alt) {
+      // Ctrl+Alt 组合在 Windows / PowerShell 下会被当成带 Meta 前缀的控制字符，PSReadLine 把
+      // ^Q / ^R 当作字面量写进命令行；这里直接吞掉，不向 PTY 发送，避免误触控制字符。
+      if (ctrl && alt) {
+        suppressTyped(code);
+        event.consume();
+        return;
+      }
       char ch = modifierChar(event);
       if (ch != 0) {
         send(TerminalKeyEncoder.encodeChar(ch, ctrl, alt));
+        suppressTyped(code);
         event.consume();
       }
     }
   }
 
+  /** 记录已在 KEY_PRESSED 中处理的按键，吞掉它在抬起前补发的所有 KEY_TYPED。 */
+  private void suppressTyped(KeyCode code) {
+    suppressedTypedCode = code;
+  }
+
+  private void handleKeyReleased(KeyEvent event) {
+    if (suppressedTypedCode != null && event.getCode() == suppressedTypedCode) {
+      suppressedTypedCode = null;
+    }
+  }
+
   private void handleKeyTyped(KeyEvent event) {
-    if (disposed || event.isControlDown() || event.isAltDown()) {
+    if (disposed) {
+      return;
+    }
+    if (suppressedTypedCode != null) {
+      // 该按键的输入已在 KEY_PRESSED 中处理，抬起前所有补发的 typed 都吞掉（可能不止一次）。
+      event.consume();
+      return;
+    }
+    if (event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
       event.consume();
       return;
     }
@@ -1264,12 +1310,19 @@ public final class TerminalCanvas extends Region {
       return text.charAt(0);
     }
     KeyCode code = event.getCode();
+    if (code == null || code.isModifierKey()) {
+      return 0;
+    }
     if (code == KeyCode.SPACE) {
       return ' ';
     }
     String base = code.getChar();
     if (base != null && base.length() == 1) {
       char ch = base.charAt(0);
+      if (Character.isISOControl(ch)) {
+        // 部分无文本按键（如控制键）会把虚拟键码作为 getChar() 返回，不能当输入发送。
+        return 0;
+      }
       if (Character.isLetter(ch)) {
         return event.isShiftDown() ? Character.toUpperCase(ch) : Character.toLowerCase(ch);
       }

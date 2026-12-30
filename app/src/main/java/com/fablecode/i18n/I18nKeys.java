@@ -470,6 +470,26 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_RENAME = "ui.file.context_rename";
     /** 文件树右键：删除（文件 / 文件夹）。 */
     public static final String UI_FILE_CONTEXT_DELETE = "ui.file.context_delete";
+    /** 文件树右键：新建文件（目标目录可为空表示工作区根）。 */
+    public static final String UI_FILE_CONTEXT_NEW_FILE = "ui.file.context_new_file";
+    /** 文件树右键：新建文件夹（目标目录可为空表示工作区根）。 */
+    public static final String UI_FILE_CONTEXT_NEW_FOLDER = "ui.file.context_new_folder";
+    /** 新建文件对话框：标题。 */
+    public static final String UI_FILE_NEW_FILE_TITLE = "ui.file.new_file.title";
+    /** 新建文件对话框：说明（参数是目标目录显示名）。 */
+    public static final String UI_FILE_NEW_FILE_SUBTITLE = "ui.file.new_file.subtitle";
+    /** 新建文件对话框：输入框占位。 */
+    public static final String UI_FILE_NEW_FILE_PROMPT = "ui.file.new_file.prompt";
+    /** 新建文件夹对话框：标题。 */
+    public static final String UI_FILE_NEW_FOLDER_TITLE = "ui.file.new_folder.title";
+    /** 新建文件夹对话框：说明（参数是目标目录显示名）。 */
+    public static final String UI_FILE_NEW_FOLDER_SUBTITLE = "ui.file.new_folder.subtitle";
+    /** 新建文件夹对话框：输入框占位。 */
+    public static final String UI_FILE_NEW_FOLDER_PROMPT = "ui.file.new_folder.prompt";
+    /** 新建文件 / 文件夹对话框：确认按钮。 */
+    public static final String UI_FILE_NEW_ACTION = "ui.file.new.action";
+    /** 新建文件 / 文件夹失败：磁盘操作失败。 */
+    public static final String UI_FILE_OP_CREATE_FAILED = "ui.file.op_create_failed";
     /** 删除确认框：标题（参数是条目名称）。 */
     public static final String UI_FILE_DELETE_TITLE = "ui.file.delete.title";
     /** 删除确认框：删除文件时的说明（参数是条目名称）。 */

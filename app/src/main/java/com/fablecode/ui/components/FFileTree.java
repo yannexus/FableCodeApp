@@ -471,6 +471,12 @@ public class FFileTree extends VBox {
   /** 删除回调：右键 Delete / Delete 键触发，由工作台弹确认框并执行永久删除。 */
   private java.util.function.Consumer<String> onDelete = path -> {};
 
+  /** 新建文件回调：参数是目标目录相对路径（空串表示工作区根）。 */
+  private java.util.function.Consumer<String> onNewFile = targetDir -> {};
+
+  /** 新建文件夹回调：参数是目标目录相对路径（空串表示工作区根）。 */
+  private java.util.function.Consumer<String> onNewFolder = targetDir -> {};
+
   /** 加入 .gitignore 回调：右键文件或目录行触发，参数是树内相对路径。 */
   private java.util.function.Consumer<String> onAddToGitignore = path -> {};
 
@@ -578,6 +584,24 @@ public class FFileTree extends VBox {
    */
   public void setOnDelete(java.util.function.Consumer<String> handler) {
     onDelete = handler == null ? path -> {} : handler;
+  }
+
+  /**
+   * 注册新建文件回调：右键 New File… 触发，参数是目标目录的树内相对路径（空串表示工作区根）。
+   *
+   * @param handler 回调；null 表示不处理
+   */
+  public void setOnNewFile(java.util.function.Consumer<String> handler) {
+    onNewFile = handler == null ? targetDir -> {} : handler;
+  }
+
+  /**
+   * 注册新建文件夹回调：右键 New Folder… 触发，参数是目标目录的树内相对路径（空串表示工作区根）。
+   *
+   * @param handler 回调；null 表示不处理
+   */
+  public void setOnNewFolder(java.util.function.Consumer<String> handler) {
+    onNewFolder = handler == null ? targetDir -> {} : handler;
   }
 
   /**
@@ -702,15 +726,22 @@ public class FFileTree extends VBox {
     scroll.fitToWidth(true);
     VBox.setVgrow(scroll, Priority.ALWAYS);
     getChildren().add(scroll);
-    // 行以外（空白处）右键：有可粘贴内容时给一个粘贴到工作区根的入口。
+    // 行以外（空白处）右键：新建文件 / 文件夹到工作区根；有可粘贴内容时再给粘贴入口。
     setOnContextMenuRequested(event -> {
-      if (event.isConsumed() || !hasPasteSource()) {
+      if (event.isConsumed()) {
         return;
       }
       contextMenu.hide();
       contextMenu.clear();
-      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_PASTE), null, () -> pasteTo(""))
-          .shortcut("Ctrl+V");
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_NEW_FILE), null,
+          () -> onNewFile.accept(""));
+      contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_NEW_FOLDER), null,
+          () -> onNewFolder.accept(""));
+      if (hasPasteSource()) {
+        contextMenu.addSeparator();
+        contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_PASTE), null, () -> pasteTo(""))
+            .shortcut("Ctrl+V");
+      }
       contextMenu.showAt(this, event.getScreenX(), event.getScreenY());
       event.consume();
     });
@@ -1961,7 +1992,14 @@ public class FFileTree extends VBox {
     contextMenu.clear();
     contextMenu.addTitle(item.name());
     Path absolute = absolutePath(item);
-    // 复制 / 剪切 / 粘贴 / 重命名固定排在最前；粘贴只在有可粘贴内容时出现（不放点了没反应的禁用项）。
+    // 新建：目录行新建到该目录；文件行新建到其父目录。
+    String createDir = item.directory ? item.path() : parentDirOf(item.path());
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_NEW_FILE), null,
+        () -> onNewFile.accept(createDir));
+    contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_NEW_FOLDER), null,
+        () -> onNewFolder.accept(createDir));
+    contextMenu.addSeparator();
+    // 复制 / 剪切 / 粘贴 / 重命名固定紧随新建区；粘贴只在有可粘贴内容时出现（不放点了没反应的禁用项）。
     contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_CUT), null, () -> cutItem(item))
         .shortcut("Ctrl+X");
     contextMenu.addItem(I18n.get(I18nKeys.UI_FILE_CONTEXT_COPY), null, () -> copyItem(item))
@@ -1999,6 +2037,15 @@ public class FFileTree extends VBox {
           () -> onAttachToConversation.accept(item.path()));
     }
     contextMenu.showAt(anchor, screenX, screenY);
+  }
+
+  /** 相对路径的父目录相对路径；顶层条目返回空串（工作区根）。 */
+  private static String parentDirOf(String path) {
+    if (path == null) {
+      return "";
+    }
+    int slash = path.lastIndexOf('/');
+    return slash <= 0 ? "" : path.substring(0, slash);
   }
 
   /**

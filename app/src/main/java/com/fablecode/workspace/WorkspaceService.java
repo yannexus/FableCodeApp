@@ -1496,6 +1496,26 @@ public final class WorkspaceService {
     }
 
     /**
+     * 在工作区内新建空文件 / 空文件夹（文件树右键 New File / New Folder）。
+     *
+     * @param root      项目根目录
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @param name      新条目名称（单段）
+     * @param directory true 为文件夹，false 为空文件
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result createPath(Path root, String targetDir, String name,
+                                              boolean directory) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.create(root, targetDir, name, directory);
+        logFileOperation(directory ? "new-folder" : "new-file",
+            List.of(targetDir == null ? "" : targetDir), name, result);
+        if (result.ok()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
      * 重命名工作区内的文件 / 文件夹（不移动目录）。
      *
      * @param root    项目根目录

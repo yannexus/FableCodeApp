@@ -8,7 +8,23 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-30 — 字体设置合并为单正文字体 + 中文微软雅黑回退（工作区未提交）
+## 2026-12-30 — 文件树新建文件 / 文件夹（工作区未提交）
+
+- [x] 数据层：`WorkspaceFileOps.create(root, targetDir, name, directory)`（校验目标目录与 `isValidName`，同名 `NAME_TAKEN` 不覆盖，分别 `Files.createFile` / `Files.createDirectory`）；`WorkspaceService.createPath` 委托并记日志、清目录缓存。
+- [x] 菜单：`FFileTree` 新增 `setOnNewFile` / `setOnNewFolder`；行右键标题下固定 `New File…` / `New Folder…`（目录行=newTarget 该目录、文件行=父目录），空白处右键始终提供两项，有剪贴板时再加 `Paste`；`WorkspacePanelView` 回调接线。
+- [x] 对话框：`Workbench.createWorkspaceEntry` 实时校验名称（空名 / 非法名禁用确认并提示），后台落盘，失败 error 通知，成功静默刷新、展开目标目录并选中新条目；新增 i18n 键（两份 bundle + `I18nKeys`）。
+- [x] 测试：`WorkspaceFileOpsTest` 新建 / 冲突 / 服务委托；`FFileTreeInteractionTest` 各入口目标目录并更新空白菜单项数；`WorkbenchWorkspacePasteTest.createFileAndFolderEndToEnd`；`WorkspaceFileOpsTest`、`FFileTreeInteractionTest`、`FFileTreeCompactTest`、`WorkbenchWorkspacePasteTest`、`WorkspacePanelTest`、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 真机走查（右键新建文件 / 文件夹、空白处根目录、重名错误提示、空目录显示与选中）。
+
+## 2026-12-30 — 控制台复制快捷键不再把按键输入进终端（工作区未提交）
+
+- [x] `TerminalCanvas` 复制识别扩展为 `Ctrl+Shift+C`、有选区 `Ctrl(+Alt/Shift)+C` / `Alt+C`、`Ctrl+Insert`、macOS `Cmd+C`；粘贴支持 `Ctrl+Shift+V`、`Ctrl+V`、`Cmd+V`、`Shift+Insert`。
+- [x] 所有已在 `KEY_PRESSED` 消费的按键（快捷键、特殊键、Ctrl / Alt 控制字符）记录按键码，在抬起前吞掉一次或多次补发的 `KEY_TYPED`（`KEY_RELEASED` / 失焦 / 下一次其它按键清理），防止控制字符 / 字符漏进 PTY。
+- [x] 有选区时 `Ctrl(+Shift/Alt)+R` 按复制处理，不再发送 `0x12`（`^R`）；无选区时 `Ctrl+R` 保持终端历史反向搜索；`Ctrl+Alt+字母` 直接吞掉，避免 PowerShell 将 `ESC+控制字符` 显示为字面量 `^Q` / `^R`。
+- [x] 测试：`TerminalCanvasTest.copyShortcutsDoNotLeakKeysToTerminal` 覆盖复制快捷键不写字节、补发多次 typed 被吞、选区 Ctrl+R 复制、无选区 Ctrl+R 仍发 `0x12`、`Ctrl+Alt+Q/R` 零字节与 `Ctrl+Alt+C` 复制；`TerminalCanvasTest`、`TerminalConsoleViewTest`、`TerminalKeyEncoderTest` 通过。
+- [ ] 真机走查（Windows ConPTY 下选区复制与 Ctrl+R / Ctrl+Alt 行为）。
+
+## 2026-12-30 — 字体设置合并为单正文字体 + 中文微软雅黑回退（`a2ddbec` 已提交）
 
 - [x] `AppSettings.Fonts` 简化为 `bodyFamily / bodySize / smoothing`，删除 mono 字段与旧 mono 常量；旧 `settings.json` 的 `monoFamily` / `monoSize` 忽略；`EditorFont` 继承正文族（含回退）。
 - [x] `SessionFontStyles` 全部会话文本选择器统一使用正文字体族与字号，删除 MONO_SELECTORS；`FontCatalog.supportsCjk` + `SessionFontStyles.resolvedFamily` 对不含中文字形的字体族整体回退 `Microsoft YaHei`（无微软雅黑回退系统默认）；`EditorFontStyles` 空族名继承带同样回退的正文族。
@@ -814,6 +830,12 @@
 - [x] 页签关闭不再点亮整枚页签：`FTabBar.TabView` 不挂 `FRows`，pressed 只走页签自己的非关闭分支；
   `FTabBarClosePressTest` 覆盖。
 - [x] 全量测试：554 项 / 0 失败 / 0 错误 / 5 跳过（2026-12-02 整理后）。
+
+## 2026-12-30 · 控制台复制与修饰键防泄漏（工作区未提交）
+
+- [x] `TerminalCanvas` 复制 / 粘贴快捷键扩展与 `suppressedTypedCode` 吞掉补发 `KEY_TYPED`；有选区 `Ctrl+R` 复制，`Ctrl+Alt+字母` 吞掉。
+- [x] 根因补修：单独按 Ctrl / Alt / Shift / Meta / AltGr 不再产生终端输入（`KeyCode.isModifierKey()` 直接消费，`modifierChar` 拒绝修饰键与控制字符回退，修复按 Ctrl 输出 `^Q`、按 Alt 输出 `^R`）。
+- [x] 测试：`TerminalCanvasTest.copyShortcutsDoNotLeakKeysToTerminal` 覆盖复制快捷键、修饰键零字节；`TerminalCanvasTest`、`TerminalConsoleViewTest`、`TerminalKeyEncoderTest` 通过；真机走查待做。
 
 ## 2026-12-02 · 三项交互修复（已随 `95c9e4c` / `7e733ee` 提交）
 

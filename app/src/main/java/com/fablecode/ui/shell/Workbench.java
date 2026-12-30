@@ -1652,6 +1652,131 @@ public final class Workbench extends StackPane {
   }
 
   /**
+   * 请求新建文件 / 文件夹：弹输入框校验名称，确认后在后台落盘并刷新文件树。
+   *
+   * @param targetDir 目标目录相对路径（空串表示工作区根）
+   * @param directory true 新建文件夹，false 新建空文件
+   */
+  private void createWorkspaceEntry(String targetDir, boolean directory) {
+    if (targetDir == null || !preview.isBlank()) {
+      return;
+    }
+    Path root = projectRoot;
+    if (root == null) {
+      return;
+    }
+    String relativeDir = targetDir.trim();
+    String folderLabel = relativeDir.isBlank()
+        ? (root.getFileName() == null ? root.toString() : root.getFileName().toString())
+        : relativeDir;
+    FTextField field = new FTextField();
+    field.setMaxWidth(Double.MAX_VALUE);
+    field.setPromptText(I18n.get(directory
+        ? I18nKeys.UI_FILE_NEW_FOLDER_PROMPT : I18nKeys.UI_FILE_NEW_FILE_PROMPT));
+    Label hint = new Label();
+    hint.getStyleClass().add("fx-branch-note");
+    hint.setWrapText(true);
+    hint.setVisible(false);
+    hint.setManaged(false);
+    VBox content = new VBox(8, field, hint);
+
+    FxDialog dialog = FxDialog.of(
+        I18n.get(directory ? I18nKeys.UI_FILE_NEW_FOLDER_TITLE : I18nKeys.UI_FILE_NEW_FILE_TITLE),
+        I18n.get(directory
+            ? I18nKeys.UI_FILE_NEW_FOLDER_SUBTITLE : I18nKeys.UI_FILE_NEW_FILE_SUBTITLE,
+            folderLabel))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    dialog.setContent(content);
+
+    FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
+    cancel.setOnAction(event -> dialog.hide());
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_FILE_NEW_ACTION), FButton.Variant.PRIMARY);
+    confirm.setDisable(true);
+    field.setText("");
+    field.textProperty().addListener((observable, oldValue, value) -> {
+      String name = value == null ? "" : value.trim();
+      boolean valid = WorkspaceFileOps.isValidName(name);
+      confirm.setDisable(!valid);
+      boolean showHint = !name.isEmpty() && !valid;
+      hint.setText(I18n.get(I18nKeys.UI_FILE_OP_INVALID_NAME));
+      hint.setVisible(showHint);
+      hint.setManaged(showHint);
+    });
+    field.setOnAction(event -> {
+      if (!confirm.isDisabled()) {
+        confirm.fire();
+      }
+    });
+    confirm.setOnAction(event -> {
+      String name = field.getText() == null ? "" : field.getText().trim();
+      if (!WorkspaceFileOps.isValidName(name)) {
+        return;
+      }
+      dialog.hide();
+      if (java.util.Objects.equals(root, projectRoot)) {
+        performCreateWorkspaceEntry(root, relativeDir, name, directory);
+      }
+    });
+    dialog.addAction(cancel);
+    dialog.addAction(confirm);
+    dialog.show(overlay);
+    Platform.runLater(field::requestFocus);
+  }
+
+  /**
+   * 后台新建文件 / 文件夹，回到应用线程反馈并刷新文件树。
+   *
+   * @param root      工作区根
+   * @param targetDir 目标目录相对路径
+   * @param name      新条目名称
+   * @param directory true 新建文件夹，false 新建空文件
+   */
+  private void performCreateWorkspaceEntry(Path root, String targetDir, String name,
+                                           boolean directory) {
+    fileReadExecutor.execute(() -> {
+      WorkspaceFileOps.Result result = workspaceService.createPath(root, targetDir, name, directory);
+      Platform.runLater(() -> {
+        if (closed || !root.equals(projectRoot)) {
+          return;
+        }
+        applyCreateResult(result, targetDir);
+      });
+    });
+  }
+
+  /**
+   * 新建结果反馈：失败按原因给错误通知；成功静默，展开目标目录、刷新工作区并在树中选中新条目。
+   *
+   * @param result    操作结果
+   * @param targetDir 目标目录相对路径
+   */
+  private void applyCreateResult(WorkspaceFileOps.Result result, String targetDir) {
+    if (!result.ok()) {
+      noticeCenter.show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_FILE_ACTION_TITLE),
+          createErrorText(result.error()));
+      return;
+    }
+    if (targetDir != null && !targetDir.isBlank()) {
+      workspaceView.tree().expanded(targetDir, true);
+    }
+    refreshWorkspace();
+    if (!result.paths().isEmpty()) {
+      workspaceView.tree().select(result.paths().get(0));
+    }
+  }
+
+  /** 新建失败原因 → 可读文案。 */
+  private static String createErrorText(WorkspaceFileOps.Error error) {
+    return switch (error) {
+      case INVALID_NAME -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_NAME);
+      case NAME_TAKEN -> I18n.get(I18nKeys.UI_FILE_OP_NAME_TAKEN);
+      case INVALID_TARGET -> I18n.get(I18nKeys.UI_FILE_OP_INVALID_TARGET);
+      default -> I18n.get(I18nKeys.UI_FILE_OP_CREATE_FAILED);
+    };
+  }
+
+  /**
    * 请求重命名文件 / 文件夹：弹输入框预填当前名称，确认后在后台执行重命名。
    *
    * @param path 树内相对路径
@@ -2215,6 +2340,8 @@ public final class Workbench extends StackPane {
     workspaceView.setOnPaste(this::pasteWorkspacePaths);
     workspaceView.setOnRename(this::renameWorkspacePath);
     workspaceView.setOnDelete(this::confirmDeleteWorkspacePath);
+    workspaceView.setOnNewFile(targetDir -> createWorkspaceEntry(targetDir, false));
+    workspaceView.setOnNewFolder(targetDir -> createWorkspaceEntry(targetDir, true));
     workspaceView.setOnAddToGitignore(path -> gitActions.requestAddToIgnore(List.of(path)));
     // 文件行拖到会话输入器：树里存的是相对路径，拖拽内容要绝对路径。
     workspaceView.tree().setPathResolver(this::resolveWorkspacePath);
