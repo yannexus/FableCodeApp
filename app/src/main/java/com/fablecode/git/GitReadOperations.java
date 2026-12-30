@@ -163,6 +163,25 @@ public DiffResult readCommitDiff(Path directory, String hash, String path) {
         return toDiffResult(result);
     }
 
+public DiffResult readBranchDiff(Path directory, String baseBranch, String targetBranch,
+                                     String path) {
+        if (directory == null || path == null || path.isBlank()
+                || baseBranch == null || targetBranch == null
+                || !GitOperationsBase.isValidBranchName(baseBranch)
+                || !GitOperationsBase.isValidBranchName(targetBranch)) {
+            return new DiffResult("", false, false, "");
+        }
+        String relative = path.replace('\\', '/');
+        GitOperationsBase.CommandResult result = base.readCommand(directory,
+                GitOperationsBase.DIFF_TIMEOUT_SECONDS, "git", "-c", "core.quotePath=false",
+                "diff", "--no-color", "--no-ext-diff", "--unified=3",
+                baseBranch, targetBranch, "--", relative);
+        if (result.error() != null) {
+            return new DiffResult("", false, false, result.error());
+        }
+        return toDiffResult(result);
+    }
+
 private static DiffResult toDiffResult(GitOperationsBase.CommandResult result) {
         String text = result.output();
         boolean binary = text.contains("Binary files ") && text.contains(" differ");

@@ -168,6 +168,92 @@
     -fx-font-size: 12.5px;
 }
 
+/* ---------- 分支比较页签（左侧提交 / 文件，右侧并排 diff） ---------- */
+.fx-compare-pane {
+    -fx-background-color: -fx-fableui-window-background;
+}
+
+.fx-compare-header {
+    -fx-padding: 9 12 9 12;
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
+}
+
+.fx-compare-arrow {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
+.fx-compare-side-scroll,
+.fx-compare-side-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.fx-compare-side-scroll {
+    -fx-border-color: transparent -fx-fableui-border transparent transparent;
+}
+
+.fx-compare-sidebar {
+    -fx-padding: 10 10 20 10;
+}
+
+.fx-compare-sidebar .fx-branch-compare-from,
+.fx-compare-sidebar .fx-branch-compare-to {
+    -fx-padding: 2 6 2 6;
+    -fx-font-size: 12px;
+}
+
+.fx-compare-file-row {
+    -fx-padding: 3 6 3 6;
+    -fx-background-radius: 4;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.fx-compare-file-row:hover {
+    -fx-background-color: -fx-fableui-surface-pressed;
+}
+
+.fx-compare-file-row-selected {
+    -fx-background-color: -fx-fableui-accent-soft;
+    -fx-text-fill: -fx-fableui-text-primary;
+}
+
+.fx-compare-diff {
+    -fx-background-color: -fx-fableui-window-background;
+}
+
+.fx-compare-file-header {
+    -fx-padding: 7 12 7 12;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+    -fx-background-color: -fx-fableui-sunken;
+    -fx-border-color: transparent transparent -fx-fableui-border transparent;
+}
+
+.fx-sbs-lines {
+    -fx-padding: 8 0 24 0;
+}
+
+.fx-sbs-divider {
+    -fx-background-color: -fx-fableui-border;
+}
+
+.fx-sbs-side-context {
+    -fx-background-color: transparent;
+}
+
+.fx-sbs-side-add {
+    -fx-background-color: -fx-fableui-success-faint;
+}
+
+.fx-sbs-side-del {
+    -fx-background-color: -fx-fableui-danger-faint;
+}
+
+.fx-sbs-side-empty {
+    -fx-background-color: -fx-fableui-sunken;
+}
+
 /* ---------- 提交图面板（git log --all，右侧活动栏，P1 只读） ---------- */
 .fx-graph-pane {
     -fx-background-color: -fx-fableui-window-background;

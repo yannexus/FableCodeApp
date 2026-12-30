@@ -149,6 +149,15 @@ final class WorkbenchGitActions {
 
     /** 完成后重新扫描工作区与 Git 状态。 */
     void refreshWorkspace();
+
+    /**
+     * 在主区域打开分支比较页签（并排 diff）。
+     *
+     * @param base 当前分支
+     * @param target 目标分支
+     * @param result 比较结果
+     */
+    void openBranchCompare(String base, String target, GitBranchCompare result);
   }
 
   /** 宿主。 */
@@ -795,7 +804,7 @@ final class WorkbenchGitActions {
     dialog.show(host.overlay());
   }
 
-  /** 比较当前分支与指定分支，弹出 ahead / behind、两侧提交与差异文件。 */
+  /** 比较当前分支与指定分支，在主区域打开并排 diff 页签。 */
   void requestCompareBranch(String target) {
     Path root = host.projectRoot();
     if (target == null || target.isBlank() || host.previewMode() || root == null) {
@@ -818,70 +827,9 @@ final class WorkbenchGitActions {
               text);
           return;
         }
-        FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_COMPARE_TITLE),
-            I18n.get(I18nKeys.UI_GIT_COMPARE_SUBTITLE, base, target))
-            .size(FxDialog.Size.MEDIUM)
-            .tone(FxDialog.Tone.ACCENT);
-        VBox body = new VBox(4);
-        Label summary = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_SUMMARY,
-            result.ahead(), result.behind()));
-        summary.getStyleClass().add("fx-branch-note");
-        body.getChildren().add(summary);
-        body.getChildren().add(compareSection(I18n.get(I18nKeys.UI_GIT_COMPARE_AHEAD, base),
-            result.aheadCommits()));
-        body.getChildren().add(compareSection(I18n.get(I18nKeys.UI_GIT_COMPARE_BEHIND,
-            target), result.behindCommits()));
-        body.getChildren().add(compareFileSection(result.changedFiles()));
-        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(body);
-        scroll.setFitToWidth(true);
-        scroll.setPrefViewportHeight(260);
-        dialog.setContent(scroll);
-        FButton close = FButton.of(I18n.get(I18nKeys.UI_COMMON_CLOSE));
-        close.setOnAction(event -> dialog.hide());
-        dialog.addAction(close);
-        dialog.show(host.overlay());
+        host.openBranchCompare(base, target, result);
       });
     });
-  }
-
-  private static VBox compareSection(String title, List<GitHistory.Commit> commits) {
-    VBox box = new VBox(2);
-    Label head = new Label(title);
-    head.getStyleClass().add("fx-git-group-title");
-    box.getChildren().add(head);
-    if (commits.isEmpty()) {
-      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_EMPTY));
-      empty.getStyleClass().add("fx-branch-note");
-      box.getChildren().add(empty);
-    } else {
-      for (GitHistory.Commit commit : commits) {
-        Label row = new Label(commit.shortHash() + "  " + commit.subject());
-        row.getStyleClass().add("fx-branch-compare-from");
-        row.setWrapText(true);
-        box.getChildren().add(row);
-      }
-    }
-    return box;
-  }
-
-  private static VBox compareFileSection(List<String> files) {
-    VBox box = new VBox(2);
-    Label head = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_FILES));
-    head.getStyleClass().add("fx-git-group-title");
-    box.getChildren().add(head);
-    if (files.isEmpty()) {
-      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_COMPARE_EMPTY));
-      empty.getStyleClass().add("fx-branch-note");
-      box.getChildren().add(empty);
-    } else {
-      for (String file : files) {
-        Label row = new Label(file);
-        row.getStyleClass().add("fx-branch-compare-from");
-        row.setWrapText(true);
-        box.getChildren().add(row);
-      }
-    }
-    return box;
   }
 
   /** 查看 reflog，并可在此记录上创建分支或 Reset 当前分支。 */

@@ -971,6 +971,23 @@ public final class WorkspaceService {
     }
 
     /**
+     * 读取两个分支之间单个文件的 unified diff。
+     *
+     * @param root         项目根目录
+     * @param baseBranch   基准分支
+     * @param targetBranch 目标分支
+     * @param path         文件相对路径（{@code /} 分隔）
+     * @return diff 结果；root 为空时返回空结果
+     */
+    public GitService.DiffResult readBranchDiff(Path root, String baseBranch,
+                                                String targetBranch, String path) {
+        if (root == null) {
+            return new GitService.DiffResult("", false, false, "");
+        }
+        return gitService.readBranchDiff(root, baseBranch, targetBranch, path);
+    }
+
+    /**
      * 读取单条提交的详情（正文 + 变更文件）。
      *
      * @param root 项目根目录

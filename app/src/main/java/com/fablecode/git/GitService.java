@@ -74,6 +74,11 @@ public DiffResult readCommitDiff(Path directory, String hash, String path) {
     return reads.readCommitDiff(directory, hash, path);
   }
 
+public DiffResult readBranchDiff(Path directory, String baseBranch, String targetBranch,
+                                   String path) {
+    return reads.readBranchDiff(directory, baseBranch, targetBranch, path);
+  }
+
 public CommitDetail readCommitDetail(Path directory, String hash) {
     return reads.readCommitDetail(directory, hash);
   }

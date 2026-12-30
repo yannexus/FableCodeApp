@@ -151,6 +151,26 @@ class GitM5Test {
     }
 
     @Test
+    void readBranchDiffReadsSingleFileBetweenBranches() throws Exception {
+        git("checkout", "-b", "other");
+        write("file.txt", "other\n");
+        git("add", "file.txt");
+        git("commit", "-m", "edit on other");
+        git("checkout", "main");
+
+        GitService.DiffResult forward = service.readBranchDiff(repo, "main", "other", "file.txt");
+        assertEquals("", forward.error());
+        assertTrue(forward.text().contains("-base"), forward.text());
+        assertTrue(forward.text().contains("+other"), forward.text());
+
+        GitService.DiffResult reverse = service.readBranchDiff(repo, "other", "main", "file.txt");
+        assertTrue(reverse.text().contains("-other"), reverse.text());
+        assertTrue(reverse.text().contains("+base"), reverse.text());
+
+        assertFalse(service.readBranchDiff(repo, "main", "missing", "file.txt").error().isEmpty());
+    }
+
+    @Test
     void createBranchAtCommitAndCheckoutDetached() throws Exception {
         String head = git("rev-parse", "HEAD").strip();
 

@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.git.DiffText;
+import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -794,6 +795,35 @@ final class WorkbenchFileTabs {
         }
       });
     });
+  }
+
+  /**
+   * 打开分支比较页签：左侧提交 / 变更文件列表，右侧并排 diff。
+   *
+   * <p>同一个 base / target 只保留一个页签，重复打开时激活已有页签。</p>
+   *
+   * @param base 当前分支
+   * @param target 目标分支
+   * @param data 比较结果
+   */
+  void openBranchCompareTab(String base, String target, GitBranchCompare data) {
+    host.sinkDrawerIfMaximized();
+    String id = "compare:" + base + ":" + target;
+    if (host.tabBar().item(id) != null) {
+      host.tabBar().select(id);
+      return;
+    }
+    Path root = host.projectRoot();
+    BranchComparePane.DiffLoader loader = host.previewMode()
+        ? path -> new GitService.DiffResult(PreviewFixtures.diffPreview(path), false, false, "")
+        : path -> host.workspaceService().readBranchDiff(root, base, target, path);
+    BranchComparePane pane = new BranchComparePane(base, target, data, loader,
+        host.fileReadExecutor(), KeyBindings.load()::matches);
+    host.putPane(id, pane);
+    FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_COMPARE_TAB, base, target),
+            FIcon.of(LucideIcon.Glyph.GIT_FORK, "fx-tab-icon"))
+        .tooltip(base + " ↔ " + target);
+    host.tabBar().addTab(item, true);
   }
 
   /**

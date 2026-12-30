@@ -47,6 +47,7 @@ import com.fablecode.ui.shell.WorkbenchModel.Session;
 import com.fablecode.ui.shell.WorkbenchModel.SessionState;
 import com.fablecode.git.CommitDetail;
 import com.fablecode.git.DiffText;
+import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitIdentity;
 import com.fablecode.git.GitService;
@@ -532,6 +533,12 @@ public final class Workbench extends StackPane {
       @Override
       public void refreshWorkspace() {
         Workbench.this.refreshWorkspace();
+      }
+
+      @Override
+      public void openBranchCompare(String base, String target,
+          GitBranchCompare result) {
+        fileTabs.openBranchCompareTab(base, target, result);
       }
     });
     this.fileTabs = new WorkbenchFileTabs(new WorkbenchFileTabs.Host() {
@@ -3750,6 +3757,10 @@ public final class Workbench extends StackPane {
       tabBar.select("file:" + spec.activeFile());
     } else if (!spec.settings()) {
       tabBar.select("session");
+    }
+    if ("branch-compare".equals(preview)) {
+      fileTabs.openBranchCompareTab("feature/acp-session", "main",
+          PreviewFixtures.branchCompare());
     }
 
     updateStatus();

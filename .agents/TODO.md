@@ -8,6 +8,14 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-30 — Compare branches 改为主区域并排 diff 页签（工作区未提交）
+
+- [x] 纯逻辑与数据层：新增 `SideBySideDiff`（unified diff 行按删除 / 新增配对对齐，多出一侧留空，hunk / 说明行横跨两列）；`GitReadOperations.readBranchDiff` / `GitService` / `WorkspaceService` 读取 `git diff base target -- path`。
+- [x] UI：`BranchComparePane`（顶部分支摘要、左侧两侧独有提交与变更文件列表、右侧路径头 + 并排 diff）、`SideBySideDiffView`（固定行高虚拟化、行号 / 双列 / 分隔线、选区与复制）；`WorkbenchFileTabs.openBranchCompareTab("compare:base:target")`、`WorkbenchGitActions.requestCompareBranch` 由弹窗改为打开页签，移除旧弹窗辅助方法。
+- [x] 样式 / i18n / 测试：`file.css` 增加 `fx-compare-*` / `fx-sbs-*`；新增 `ui.git.compare.tab` / `loading`，修正 `ui.git.compare.behind` 占位符 `{1}`→`{0}`；新增 `SideBySideDiffTest`、`SideBySideDiffViewTest`、`GitM5Test.readBranchDiffReadsSingleFileBetweenBranches`，更新 `WorkbenchGitDeleteDialogTest` 假宿主；预览新增 `branch-compare` 场景（`scripts/preview-ui.ps1`）。
+- [x] 验证：定向测试通过，`scripts/check-i18n.ps1` 通过；离屏预览 `target\smoke\branch-compare.png` 确认双栏对齐与侧栏列表。
+- [ ] 真机走查（分支菜单 Compare branches 打开页签、文件切换、滚动 / 选区复制、长行横向滚动）。
+
 ## 2026-12-30 — 文件树新建文件 / 文件夹（工作区未提交）
 
 - [x] 数据层：`WorkspaceFileOps.create(root, targetDir, name, directory)`（校验目标目录与 `isValidName`，同名 `NAME_TAKEN` 不覆盖，分别 `Files.createFile` / `Files.createDirectory`）；`WorkspaceService.createPath` 委托并记日志、清目录缓存。

@@ -5,6 +5,7 @@ import com.fablecode.agent.AgentProfile;
 import com.fablecode.attachment.ClipboardImages;
 import com.fablecode.attachment.FileAttachment;
 import com.fablecode.attachment.ImageAttachment;
+import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -667,6 +668,20 @@ public final class PreviewFixtures {
    * @param path 相对路径
    * @return 文件预览
    */
+  /**
+   * 分支比较 fixture：两侧提交与差异文件列表，供并排 diff 预览使用。
+   *
+   * @return 分支比较结果
+   */
+  public static GitBranchCompare branchCompare() {
+    List<GitHistory.Commit> commits = gitHistory().commits();
+    return new GitBranchCompare(true, "", 2, 1,
+        List.of(commits.get(0), commits.get(2)), List.of(commits.get(3)),
+        List.of("src/main/java/com/fablecode/acp/AcpClient.java",
+            "src/main/java/com/fablecode/ui/ChatPanel.java",
+            "src/main/resources/i18n/messages_en.properties"));
+  }
+
   /**
    * 预览用的固定 diff：两个 hunk，包含上下文 / 删除 / 新增。
    *

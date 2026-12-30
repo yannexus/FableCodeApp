@@ -2419,6 +2419,10 @@ public final class I18nKeys {
     public static final String UI_GIT_COMPARE_FILES = "ui.git.compare.files";
     public static final String UI_GIT_COMPARE_EMPTY = "ui.git.compare.empty";
     public static final String UI_GIT_COMPARE_FAILED = "ui.git.compare.failed";
+    /** 并排分支比较页签标题。 */
+    public static final String UI_GIT_COMPARE_TAB = "ui.git.compare.tab";
+    /** 并排分支比较加载单个文件 diff 中的提示。 */
+    public static final String UI_GIT_COMPARE_LOADING = "ui.git.compare.loading";
     public static final String UI_GIT_GRAPH_CREATE_BRANCH = "ui.git.graph.create_branch";
     public static final String UI_GIT_GRAPH_COPY_SHORT_HASH = "ui.git.graph.copy_short_hash";
     public static final String UI_GIT_GRAPH_CHECKOUT = "ui.git.graph.checkout";
