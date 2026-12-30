@@ -2756,6 +2756,8 @@ public final class Workbench extends StackPane {
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_REMOTES), null,
         gitActions::requestManageRemotes);
     gitMoreMenu.addSeparator();
+    gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_FETCH), null,
+        () -> gitActions.requestRemoteSync("fetch"));
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_FORCE_PUSH), null,
         () -> gitActions.requestRemoteSync("force"));
     gitMoreMenu.addItem(I18n.get(I18nKeys.UI_GIT_MORE_UPSTREAM), null,
