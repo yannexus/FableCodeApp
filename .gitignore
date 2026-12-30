@@ -4,13 +4,11 @@ data/
 !**/src/main/**/target/
 !**/src/test/**/target/
 .kotlin
-
 ### IntelliJ IDEA ###
 .idea/
 *.iws
 *.iml
 *.ipr
-
 ### Eclipse ###
 .apt_generated
 .classpath
@@ -19,7 +17,6 @@ data/
 .settings
 .springBeans
 .sts4-cache
-
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/
@@ -29,19 +26,14 @@ data/
 build/
 !**/src/main/**/build/
 !**/src/test/**/build/
-
 ### VS Code ###
 .vscode/
-
 ### Mac OS ###
 .DS_Store
-
 ### WorkBuddy (agent local data, not project docs) ###
 .workbuddy/
-
 ### Qoder (agent local settings, machine-specific) ###
 .qoder/
-
 ### 运行期目录（开发时不带 -Dfablecode.home 会在仓库根生成）###
 /acp/
 ### JavaFX 复现包的运行产物（编译 class / 日志 / 当前用例，跑一次就变）###
@@ -50,3 +42,7 @@ build/
 ### 复现包与发送包由 make-bundle.ps1 生成（内含 9 MB OpenJFX jar）###
 /docs/javafx-repro/send/
 /docs/javafx-repro/*.zip
+/.agents
+/docs
+/design
+/.mem
