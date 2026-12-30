@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `463dd0a`（控制台修饰键防泄漏 + 文件树新建文件 / 文件夹，已提交 §2.131 / §2.132），工作区有新分支推送改为每次手动设置远端（§2.133）未提交改动。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`CompareBranches`**，HEAD `bb0cb83`（分支比较改为主区域并排 diff 页签），工作区有分支比较页签第一阶段交互完善（§2.134）、第二阶段视觉 / 可读性打磨（§2.135）与第三阶段功能增强（§2.136）未提交改动。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -139,6 +139,39 @@
 
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
+
+### §2.138 2026-12-30 分支比较右侧改为单页统一 diff（工作区未提交）
+
+- **变更**：按用户要求只把并排对比改为单页显示；移除 `SideBySideDiff` / `SideBySideDiffView`、Split / Unified 切换与相关样式 / 文案 / 测试，`BranchComparePane` 右侧固定用 `DiffLinesView` 渲染 unified diff。此前阶段一至三的 ref 切换、忽略空白、更多上下文、搜索高亮、差异导航、文件右键菜单、提交详情等能力保持不变。
+- **测试**：`BranchComparePaneTest`（单页行数与高亮行号断言）、`I18nTest`、`AppCssGuardTest`、`WorkbenchGitGraphTest` 通过；`branch-compare` 预览截图确认单页排版。
+
+### §2.137 2026-12-30 分支比较左栏贴边手柄与横向滚动（工作区未提交）
+
+- **问题**：左栏使用独立 5px `FSplitter` 列导致视觉边框线距滚动条滑块约 4–5px、`FSplitter` 未设置节点光标（hover 不出现调整宽度样式），且左栏 `fitToWidth(true)` 无法横向滚动。
+- **修复**：`BranchComparePane` 改用 `StackPane(sideScroll, sideHandle)`：4px 手柄贴面板右缘并设 `H_RESIZE` 光标，常态 1px 边框线、hover / 聚焦 / 拖动点亮，支持方向键与双击复位；手柄只覆盖 6px 滑块外侧 2px，余 4px 仍可拖动滚动条。左栏改 `bothDirections().fitToWidth(false)`，`side` 内容宽取自然宽与视口宽较大值，文件路径 / 提交主题不折行，超宽出现横向滚动条。`FSplitter` 构造时设置节点光标。
+- **拖拽跟进**：真实拖拽时手柄会随宽度移动，若事件目标落到侧栏其他节点就不再收到 `MOUSE_DRAGGED`；按下时改在场景上挂 `MOUSE_DRAGGED` / `MOUSE_RELEASED` 过滤器（松手 / 窗口失焦清理），并去掉仅看 `isPrimaryButtonDown` 的跳过条件。另将 `sideWrap` 的 minWidth 与 prefWidth 同步（初始 260），否则两侧面板打开、中央区变窄时 HBox 会把侧栏压回 200px，拖动只看得到极小变化甚至看不出变化。
+- **测试**：`BranchComparePaneTest` 新增手柄贴边 / 光标 / 拖拽（含目标离开手柄）、滚动条贴边、横向滚动条与内容位移断言；`FSplitterCursorTest` 补 hover 光标断言。
+
+### §2.136 2026-12-30 分支比较页签第三阶段功能增强（工作区未提交）
+
+- **任意 ref 比较**：`GitOperationsBase.isValidRef`（分支 / 标签 / 提交 hash / HEAD）+ `compareBranches` 的 `rev-parse --verify ref^{commit}` 校验替代本地分支列表校验；`readBranchDiff` / `readFileAtRef` / `readDiffAgainstRef` 同步放宽到合法 ref。`BranchComparePane` 基准 / 目标标签可点击弹出 `FPopover`（搜索框 + 分支 / 标签 / 提交分组 + 当前项勾选），选中另一侧自动交换；`WorkbenchFileTabs` 加载分支、标签与最近 40 条提交作为 ref 列表。
+- **diff 选项与视图模式**：`readBranchDiff` 新增 `ignoreWhitespace`（`-w`）与 `contextLines`（`--unified=N`）重载；顶部新增 `FSegmentedControl` Split / Unified 切换、Ignore WS 与 More context 开关；统一模式复用 `DiffLinesView` 并补齐变更块导航与搜索高亮，切换模式不重读、切换选项重载当前文件。
+- **文件操作与搜索**：diff 头新增复制路径按钮与搜索框（回车逐处定位、当前命中行 `.fx-search-hit` 高亮、无结果显示 No matches）；文件行右键菜单提供复制路径、打开 base / target 版本只读文件页签、打开工作区文件、打开 target 与工作区 diff 页签。数据层新增 `RefFileContent` / `readFileAtRef` / `readDiffAgainstRef`，`WorkbenchFileTabs` 新增 `openRefFileTab` / `openRefWorkingDiffTab`。
+- **测试**：`GitM5Test` 新增 tag / commit ref 比较、`-w` / context、按 ref 读文件与工作区 diff；`BranchComparePaneTest` 新增 ref 浮层与切换、选项重载、统一模式、搜索高亮、文件菜单回调与预览端到端（共 12 项）；`DiffLinesView` 补导航 / 搜索高亮；定向测试、`scripts/check-i18n.ps1` 与 `branch-compare` 预览截图通过；真机走查未做。
+
+### §2.135 2026-12-30 分支比较页签第二阶段视觉与可读性打磨（工作区未提交）
+
+- **行内差异**：`SideBySideDiff.inlineDiff` 对配对的修改行做词级差异（空白 / 单词 / 标点 / 单个 CJK 字符切分，先裁公共前后缀再做 LCS，合并相邻同类片段，超长行回退整段标记）；`SideBySideDiffView` 的左右正文改为 `TextFlow` + `Text` span，修改行的变化片段分别挂 `.fx-sbs-inline-del`（危险色）与 `.fx-sbs-inline-add`（成功色），不改字重以免影响列宽测量；已补 TextFlow 跨段拖选复制测试。
+- **侧栏与版式**：顶部摘要拆成 ahead / behind 两个徽章（`UI_GIT_COMPARE_AHEAD_BADGE` / `UI_GIT_COMPARE_BEHIND_BADGE`）；两侧独有提交与变更文件三组改为点击折叠并保留折叠状态；侧栏改用框架 `FSplitter`（200–440px，默认 260）替换固定边框；hunk / note 文本统一占位色，分组头增加 hover 与折叠箭头。
+- **测试**：`SideBySideDiffTest` 新增行内词级 / 插入 / 中文 / 相同文本用例；`SideBySideDiffViewTest` 新增行内 span 着色与 TextFlow 选区复制用例；`BranchComparePaneTest` 新增徽章、分组折叠持久化与侧栏宽度边界用例。定向测试与 `branch-compare` 离屏预览截图通过；长行自动换行未实现，保留横向滚动与切文件复位；真机走查未做。
+
+### §2.134 2026-12-30 分支比较页签第一阶段交互完善（工作区未提交）
+
+- **数据层**：`GitBranchCompare.changedFiles` 从路径列表升级为 `ChangedFile(path, status, additions, deletions)`；`GitBranchOperations.compareBranches` 改跑 `git diff --name-status -M` 与 `--numstat -M`，复用 `GitOperationsBase.parseFileChanges`，补齐 A/M/D/R 状态、增删行数与二进制判定。
+- **加载与侧栏**：`BranchComparePane` 引入请求序号丢弃过期 diff / 比较结果；切文件复位 diff 滚动并自动把选中文件滚入侧栏视口；内容区区分加载 / 空 diff / 二进制 / 截断 / 失败状态。侧栏文件行显示状态徽标、`+n/-n` 与分组计数。
+- **工具条与差异导航**：顶部改为分支标签 + 交换 base/target + 刷新；差异头显示路径、状态、增删统计与上一处 / 下一处差异跳转（`SideBySideDiff.changeStarts` 划分连续变更块，`SideBySideDiffView` 按行滚动定位并按边界禁用按钮）。
+- **提交入口**：侧栏独有提交行可点击打开 `CommitDetailPane` 提交详情页签（复制短 hash）；详情内双击文件走 `WorkbenchFileTabs.openCommitDiffTab(hash, path)` 复用提交内 diff 页签。
+- **测试**：新增 `BranchComparePaneTest` 5 项（状态统计与导航、过期结果与滚动复位、交换刷新、提交点击、预览端到端），扩展 `SideBySideDiffTest`、`SideBySideDiffViewTest`、`GitM5Test`；定向回归、`scripts/check-i18n.ps1`、fableui 样式测试与 `branch-compare` 离屏预览截图通过；真机走查未做。
 
 ### §2.133 2026-12-30 新分支推送不再沿用 master 远端与账户，改为每次手动设置远端（工作区未提交）
 

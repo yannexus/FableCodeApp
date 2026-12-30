@@ -157,6 +157,9 @@ public final class LucideIcon {
     ARROW_UP("<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>"),
     /** 下行箭头（回到最新内容）。 */
     ARROW_DOWN("<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>"),
+    /** 左右互换（分支比较交换基准与目标）。 */
+    ARROW_LEFT_RIGHT("<path d=\"M8 3 4 7l4 4\"/><path d=\"M4 7h16\"/>"
+        + "<path d=\"m16 21 4-4-4-4\"/><path d=\"M20 17H4\"/>"),
     /** 下行到基线（Git pull：更新并合并上游）。 */
     ARROW_DOWN_TO_LINE("<path d=\"M12 3v12\"/><path d=\"m17 10-5 5-5-5\"/>"
         + "<path d=\"M22 21H2\"/>"),

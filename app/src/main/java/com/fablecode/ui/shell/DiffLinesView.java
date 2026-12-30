@@ -113,6 +113,18 @@ final class DiffLinesView extends Pane {
     /** 当前显示行对应的 hunk 序号（0 起；-1 表示不在 hunk 内）。 */
     private int[] hunkOfLine = new int[0];
 
+    /** 连续增删变更块的起始行下标。 */
+    private List<Integer> changeStarts = List.of();
+
+    /** 当前定位到的变更块下标；尚未定位时为 -1。 */
+    private int changeCursor = -1;
+
+    /** 搜索命中的高亮行下标；-1 表示无。 */
+    private int highlightedRow = -1;
+
+    /** 变更定位状态变化回调。 */
+    private Runnable onNavigationChanged = () -> { };
+
     /** 右键菜单触发的 hunk 动作回调（动作, hunk 序号）。 */
     private BiConsumer<GitService.HunkAction, Integer> onHunkAction = (action, index) -> {
     };
@@ -186,6 +198,93 @@ final class DiffLinesView extends Pane {
         return selection;
     }
 
+    /** 设置变更定位状态变化回调（用于刷新上一处 / 下一处按钮与位置文案）。 */
+    void setOnNavigationChanged(Runnable action) {
+        onNavigationChanged = action == null ? () -> { } : action;
+    }
+
+    /** 变更块数量。 */
+    int changeCount() {
+        return changeStarts.size();
+    }
+
+    /** 当前定位到的变更块下标；尚未定位时为 {@code -1}。 */
+    int changeCursor() {
+        return changeCursor;
+    }
+
+    /** 跳到下一处差异；已到最后一处时原地重定位。 */
+    boolean nextChange() {
+        if (changeStarts.isEmpty()) {
+            return false;
+        }
+        int next = changeCursor < 0 ? 0 : Math.min(changeCursor + 1, changeStarts.size() - 1);
+        return jumpToChange(next);
+    }
+
+    /** 跳到上一处差异；已经在第一处时返回 false。 */
+    boolean previousChange() {
+        if (changeCursor <= 0 || changeStarts.isEmpty()) {
+            return false;
+        }
+        return jumpToChange(changeCursor - 1);
+    }
+
+    private boolean jumpToChange(int index) {
+        if (index < 0 || index >= changeStarts.size()) {
+            return false;
+        }
+        changeCursor = index;
+        scrollToRow(changeStarts.get(index));
+        onNavigationChanged.run();
+        return true;
+    }
+
+    /**
+     * 把某一行滚动到视口上方附近（搜索定位 / 差异导航共用）。
+     *
+     * @param rowIndex 可见行下标（{@code lines} 内，0 起）
+     */
+    void scrollToRow(int rowIndex) {
+        Insets insets = getInsets();
+        double contentHeight = insets.getTop() + insets.getBottom() + lines.size() * ROW_HEIGHT;
+        double viewportHeight = scroll.getViewportBounds().getHeight();
+        double max = contentHeight - viewportHeight;
+        if (max <= 0) {
+            scroll.setVvalue(0);
+            return;
+        }
+        double rowTop = insets.getTop() + Math.max(0, rowIndex) * ROW_HEIGHT;
+        double target = Math.max(0, rowTop - ROW_HEIGHT * 1.5);
+        scroll.setVvalue(Math.min(1, target / max));
+    }
+
+    /**
+     * 高亮搜索命中的行；-1 清除高亮。
+     *
+     * @param rowIndex 可见行下标
+     */
+    void setHighlightedRow(int rowIndex) {
+        if (highlightedRow == rowIndex) {
+            return;
+        }
+        int previous = highlightedRow;
+        highlightedRow = rowIndex;
+        Row oldRow = rows.get(previous);
+        if (oldRow != null) {
+            oldRow.box.getStyleClass().remove("fx-search-hit");
+        }
+        Row newRow = rows.get(rowIndex);
+        if (newRow != null) {
+            newRow.box.getStyleClass().add("fx-search-hit");
+        }
+    }
+
+    /** 当前高亮行（回归用）。 */
+    int highlightedRow() {
+        return highlightedRow;
+    }
+
     /**
      * 装载 diff 行。
      *
@@ -204,6 +303,19 @@ final class DiffLinesView extends Pane {
             }
             hunkOfLine[i] = hunk;
         }
+        List<Integer> starts = new ArrayList<>();
+        boolean inChange = false;
+        for (int i = 0; i < visible.size(); i++) {
+            DiffText.Kind kind = visible.get(i).kind();
+            boolean change = kind == DiffText.Kind.ADDED || kind == DiffText.Kind.REMOVED;
+            if (change && !inChange) {
+                starts.add(i);
+            }
+            inChange = change;
+        }
+        changeStarts = List.copyOf(starts);
+        changeCursor = -1;
+        highlightedRow = -1;
         int max = 0;
         for (DiffText.Line line : visible) {
             max = Math.max(max, Math.max(line.oldLine(), line.newLine()));
@@ -222,6 +334,7 @@ final class DiffLinesView extends Pane {
         clearRows();
         requestLayout();
         scroll.requestLayout();
+        onNavigationChanged.run();
     }
 
     /** 当前渲染出的行数（回归用）。 */
@@ -484,6 +597,13 @@ final class DiffLinesView extends Pane {
         /** 让本行显示第 {@code index} 行（0 起）的内容。 */
         private void bind(int index) {
             rowIndex = index;
+            if (highlightedRow == index) {
+                if (!box.getStyleClass().contains("fx-search-hit")) {
+                    box.getStyleClass().add("fx-search-hit");
+                }
+            } else {
+                box.getStyleClass().remove("fx-search-hit");
+            }
             DiffText.Line line = lines.get(index);
             oldNumber.setText(line.oldLine() <= 0 ? "" : String.valueOf(line.oldLine()));
             newNumber.setText(line.newLine() <= 0 ? "" : String.valueOf(line.newLine()));

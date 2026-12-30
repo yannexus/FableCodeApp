@@ -2419,6 +2419,75 @@ public final class I18nKeys {
     public static final String UI_GIT_COMPARE_FILES = "ui.git.compare.files";
     public static final String UI_GIT_COMPARE_EMPTY = "ui.git.compare.empty";
     public static final String UI_GIT_COMPARE_FAILED = "ui.git.compare.failed";
+    /** 并排分支比较页签标题。 */
+    public static final String UI_GIT_COMPARE_TAB = "ui.git.compare.tab";
+    /** 并排分支比较加载单个文件 diff 中的提示。 */
+    public static final String UI_GIT_COMPARE_LOADING = "ui.git.compare.loading";
+    /** 分支比较顶部工具条：交换基准与目标分支。 */
+    public static final String UI_GIT_COMPARE_SWAP = "ui.git.compare.swap";
+    /** 分支比较顶部摘要：领先目标分支的提交数徽章。 */
+    public static final String UI_GIT_COMPARE_AHEAD_BADGE = "ui.git.compare.ahead_badge";
+    /** 分支比较顶部摘要：落后目标分支的提交数徽章。 */
+    public static final String UI_GIT_COMPARE_BEHIND_BADGE = "ui.git.compare.behind_badge";
+    /** 分支比较顶部工具条：刷新比较结果。 */
+    public static final String UI_GIT_COMPARE_REFRESH = "ui.git.compare.refresh";
+    /** 差异导航：上一处。 */
+    public static final String UI_GIT_COMPARE_PREV_CHANGE = "ui.git.compare.prev_change";
+    /** 差异导航：下一处。 */
+    public static final String UI_GIT_COMPARE_NEXT_CHANGE = "ui.git.compare.next_change";
+    /** 差异导航：变更块总数。 */
+    public static final String UI_GIT_COMPARE_CHANGE_COUNT = "ui.git.compare.change_count";
+    /** 差异导航：当前位置 / 总数。 */
+    public static final String UI_GIT_COMPARE_CHANGE_POSITION = "ui.git.compare.change_position";
+    /** 提交行：复制短 hash。 */
+    public static final String UI_GIT_COMPARE_COPY_HASH = "ui.git.compare.copy_hash";
+    /** 提交行：打开提交详情。 */
+    public static final String UI_GIT_COMPARE_OPEN_COMMIT = "ui.git.compare.open_commit";
+    /** 提交详情页签标题。 */
+    public static final String UI_GIT_COMPARE_COMMIT_TAB = "ui.git.compare.commit_tab";
+    /** 忽略空白差异开关。 */
+    public static final String UI_GIT_COMPARE_IGNORE_WS = "ui.git.compare.ignore_ws";
+    /** 忽略空白差异提示。 */
+    public static final String UI_GIT_COMPARE_IGNORE_WS_TIP = "ui.git.compare.ignore_ws_tip";
+    /** 展开更多上下文行开关。 */
+    public static final String UI_GIT_COMPARE_MORE_CONTEXT = "ui.git.compare.more_context";
+    /** 展开更多上下文行提示。 */
+    public static final String UI_GIT_COMPARE_MORE_CONTEXT_TIP = "ui.git.compare.more_context_tip";
+    /** diff 内搜索占位文案。 */
+    public static final String UI_GIT_COMPARE_SEARCH_PROMPT = "ui.git.compare.search_prompt";
+    /** diff 内搜索无结果。 */
+    public static final String UI_GIT_COMPARE_SEARCH_EMPTY = "ui.git.compare.search_empty";
+    /** 复制文件路径。 */
+    public static final String UI_GIT_COMPARE_COPY_PATH = "ui.git.compare.copy_path";
+    /** 打开基准版本文件。 */
+    public static final String UI_GIT_COMPARE_OPEN_BASE_VERSION = "ui.git.compare.open_base_version";
+    /** 打开目标版本文件。 */
+    public static final String UI_GIT_COMPARE_OPEN_TARGET_VERSION = "ui.git.compare.open_target_version";
+    /** 打开本地工作区版本文件。 */
+    public static final String UI_GIT_COMPARE_OPEN_WORKTREE_VERSION =
+        "ui.git.compare.open_worktree_version";
+    /** 比较本地工作区与指定 ref。 */
+    public static final String UI_GIT_COMPARE_COMPARE_WORKTREE = "ui.git.compare.compare_worktree";
+    /** 选择基准 ref 提示。 */
+    public static final String UI_GIT_COMPARE_PICK_BASE = "ui.git.compare.pick_base";
+    /** 选择目标 ref 提示。 */
+    public static final String UI_GIT_COMPARE_PICK_TARGET = "ui.git.compare.pick_target";
+    /** ref 搜索占位文案。 */
+    public static final String UI_GIT_COMPARE_REF_SEARCH = "ui.git.compare.ref_search";
+    /** ref 列表为空。 */
+    public static final String UI_GIT_COMPARE_REF_EMPTY = "ui.git.compare.ref_empty";
+    /** ref 列表加载中。 */
+    public static final String UI_GIT_COMPARE_REF_LOADING = "ui.git.compare.ref_loading";
+    /** ref 分组：分支。 */
+    public static final String UI_GIT_COMPARE_REF_BRANCHES = "ui.git.compare.ref_branches";
+    /** ref 分组：标签。 */
+    public static final String UI_GIT_COMPARE_REF_TAGS = "ui.git.compare.ref_tags";
+    /** ref 分组：提交。 */
+    public static final String UI_GIT_COMPARE_REF_COMMITS = "ui.git.compare.ref_commits";
+    /** ref 版本文件页签标题。 */
+    public static final String UI_GIT_COMPARE_REF_FILE_TAB = "ui.git.compare.ref_file_tab";
+    /** ref 与本地工作区 diff 页签标题。 */
+    public static final String UI_GIT_COMPARE_REF_DIFF_TAB = "ui.git.compare.ref_diff_tab";
     public static final String UI_GIT_GRAPH_CREATE_BRANCH = "ui.git.graph.create_branch";
     public static final String UI_GIT_GRAPH_COPY_SHORT_HASH = "ui.git.graph.copy_short_hash";
     public static final String UI_GIT_GRAPH_CHECKOUT = "ui.git.graph.checkout";

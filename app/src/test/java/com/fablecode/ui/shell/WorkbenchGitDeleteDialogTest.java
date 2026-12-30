@@ -1,5 +1,6 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.git.GitBranchCompare;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.workspace.WorkspaceService;
@@ -196,6 +197,11 @@ class WorkbenchGitDeleteDialogTest {
 
         @Override
         public void refreshWorkspace() {
+        }
+
+        @Override
+        public void openBranchCompare(String base, String target,
+            GitBranchCompare result) {
         }
     }
 }

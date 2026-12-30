@@ -8,6 +8,55 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-30 — 分支比较右侧改为单页统一 diff（工作区未提交）
+
+- [x] `BranchComparePane` 移除并排视图与 Split / Unified 切换，右侧始终使用 `DiffLinesView` 单页统一 diff（保留变更块导航、搜索高亮、忽略空白、更多上下文、任意 ref、文件菜单等全部能力）。
+- [x] 删除 `SideBySideDiff` / `SideBySideDiffView` 及其测试、`UI_GIT_COMPARE_VIEW_SPLIT` / `UNIFIED` 文案、`fx-sbs-*` / `fx-compare-mode` 样式；`BranchComparePaneTest` 按单页行数与高亮行号更新。
+- [x] 验证：`BranchComparePaneTest` 14 项、`I18nTest`、`AppCssGuardTest`、`WorkbenchGitGraphTest` 通过；`branch-compare` 预览截图确认单页 diff 排版。
+
+## 2026-12-30 — 分支比较左栏交互修复（工作区未提交）
+
+- [x] 左栏改为 `StackPane(sideScroll, sideHandle)`：4px 拖拽手柄贴面板右缘（`H_RESIZE` 光标、常态 1px 边框线、hover / 聚焦 / 拖动点亮、支持方向键与双击复位），滚动条贴右边框不再留空白带；手柄只压住 6px 滑块外侧 2px，余 4px 仍可拖滚动条。
+- [x] 左栏开启横向滚动：`sideScroll.bothDirections().fitToWidth(false)`，`side` 内容按自然宽与视口宽取大值；文件路径与提交主题改单行不折行，超宽时出现横向滚动条并随 `hvalue` 滚动。
+- [x] `FSplitter` 构造时设置节点光标（`H_RESIZE` / `V_RESIZE`），hover 即可显示调整宽度光标。
+- [x] 测试：`BranchComparePaneTest.sidebarHandleTouchesEdgeAndSupportsHorizontalScroll` 覆盖手柄贴边 / 光标 / 拖拽、纵向滚动条贴边、横向滚动条与滚动位移；`FSplitterCursorTest` 补齐 hover 光标断言。
+- [x] 修复拖拽不生效：按下后在场景级挂 `MOUSE_DRAGGED` / `MOUSE_RELEASED` 过滤器（松手 / 失焦清理），拖拽目标离开 4px 手柄仍持续改宽；去掉仅判断 `isPrimaryButtonDown` 的跳过条件；`sideWrap` 的 minWidth 与 prefWidth 同步为当前目标宽度，避免中央区被两侧面板压窄时 HBox 把侧栏缩回 200px 导致拖宽看不出变化。测试补拖拽目标变化、松手清理与窄中央区变宽断言。
+- [x] 验证：全量 app + fableui 测试 1482 项通过（14 skipped）；`branch-compare` 离屏预览截图确认横向滚动条与贴边手柄；`BranchComparePaneTest`（含拖拽目标变化）通过；真机走查待做。
+
+## 2026-12-30 — 分支比较页签第三阶段功能增强（工作区未提交）
+
+- [x] 任意 ref 比较：`GitBranchOperations.compareBranches` 改为 `isValidRef` + `rev-parse --verify` 校验，支持本地分支 / 标签 / 提交 hash / HEAD；`BranchComparePane` 点击基准 / 目标标签弹出 `FPopover` ref 选择器（搜索 + 分支 / 标签 / 提交分组 + 当前项勾选），选中另一侧自动交换；`WorkbenchFileTabs` 注入分支、标签与最近 40 条提交列表。
+- [x] diff 选项与视图模式：`GitReadOperations.readBranchDiff` 新增 `-w` 与 `--unified=N` 重载；顶部新增 Split / Unified 分段切换（复用 `DiffLinesView` 并补齐变更导航）、忽略空白与更多上下文开关；切模式不重读网络，切选项带参数重载当前文件。
+- [x] 文件操作与搜索：diff 头新增复制路径按钮与搜索框（回车逐处定位、当前行高亮、无结果提示）；文件行右键菜单支持复制路径、打开 base / target 版本文件页签、打开本地工作区文件、与 target 分支比较本地工作区 diff；数据层新增 `readFileAtRef` / `readDiffAgainstRef` 与 `RefFileContent`。
+- [x] 测试：`GitM5Test` 新增 tag / commit ref 比较、忽略空白与上下文行数、按 ref 读文件与工作区 diff；`BranchComparePaneTest` 新增 ref 选择与浮层、刷新参数、统一模式、搜索高亮、文件右键菜单与预览端到端，共 12 项；`DiffLinesView` 补齐变更导航 / 搜索高亮。
+- [x] 验证：全量 app + fableui 测试 1480 项通过（14 skipped）；`scripts/check-i18n.ps1` 与 `branch-compare` 离屏预览截图通过；真机走查未做。
+
+## 2026-12-30 — 分支比较页签第二阶段视觉与可读性打磨（工作区未提交）
+
+- [x] 行内差异：`SideBySideDiff.inlineDiff` 按词 / 标点 / 单个 CJK 字符切分，先裁公共前后缀再 LCS，合并相邻同类型片段；`SideBySideDiffView` 修改行改为 `TextFlow` span 渲染，删除侧变化片段用危险色、新增侧用成功色，列宽测量仍用纯文本避免字重变化。
+- [x] 侧栏与版式：顶部摘要拆为 ahead / behind 两个徽章；侧栏三组（两侧独有提交、变更文件）支持点击折叠并在刷新 / 交换后保持折叠状态；`FSplitter` 替换固定边框实现 200–440px 可拖拽侧栏宽度；hunk / note 文本使用占位色，分组头增加悬停反馈与旋转折叠箭头。
+- [x] 测试：`SideBySideDiffTest` 新增行内差异（词级替换、纯插入、中文、相同文本）；`SideBySideDiffViewTest` 新增行内 span 着色断言与 TextFlow 跨段拖选复制断言（行号不入复制文本）；`BranchComparePaneTest` 新增徽章、分组折叠持久化与侧栏宽度边界用例。
+- [x] 验证：全量 app + fableui 测试 1471 项通过（14 skipped）；`scripts/check-i18n.ps1`、`branch-compare` 离屏预览截图通过；长行自动换行未做（保留横向滚动与切文件复位）。
+- [ ] 真机走查（行内差异颜色可读性、分组折叠、分隔条拖拽手感、窄窗口侧栏宽度）。
+
+## 2026-12-30 — 分支比较页签第一阶段交互完善（工作区未提交）
+
+- [x] 文件数据模型：`GitBranchCompare.changedFiles` 升级为 `ChangedFile(path, status, additions, deletions)`，`GitBranchOperations.compareBranches` 改用 `git diff --name-status -M` + `--numstat -M` 并复用 `GitOperationsBase.parseFileChanges`。
+- [x] 加载与文件列表：`BranchComparePane` 增加请求序号竞态保护、切换文件滚动复位、加载 / 空 / 二进制 / 截断 / 失败内容区状态；侧栏文件行显示状态徽标与增删行数、分组计数，切换文件后自动滚入侧栏视口。
+- [x] 顶部工具条与导航：分支标签、交换 base/target、刷新重载；`SideBySideDiff.changeStarts` + `SideBySideDiffView` 上一处 / 下一处差异跳转与位置计数（按钮按边界禁用）。
+- [x] 提交入口：侧栏独有提交行可点击打开 `CommitDetailPane` 提交详情页签并支持短 hash 复制，详情内双击文件复用 `WorkbenchFileTabs.openCommitDiffTab(hash, path)` 提交内 diff 页签。
+- [x] 样式 / i18n / 测试：`file.css` 更新 `fx-compare-*` 并新增 `fx-commit-detail-*`，`typography.css` 登记 `fx-compare-commit-hash`；新增 9 个 compare 文案键（两套 bundle + `I18nKeys`）；新增 `BranchComparePaneTest` 5 项、`SideBySideDiffTest` 变更块用例、`SideBySideDiffViewTest` 导航用例、`GitM5Test` 状态 / 行数用例。
+- [x] 验证：全量 app + fableui 测试 1466 项通过（14 skipped）；`scripts/check-i18n.ps1` 通过；`branch-compare` 预览截图确认侧栏与右侧工具条排版。
+- [ ] 真机走查（交换 / 刷新、上一处 / 下一处定位、提交详情页签、窄窗口长路径换行）。
+
+## 2026-12-30 — Compare branches 改为主区域并排 diff 页签（`bb0cb83` 已提交）
+
+- [x] 纯逻辑与数据层：新增 `SideBySideDiff`（unified diff 行按删除 / 新增配对对齐，多出一侧留空，hunk / 说明行横跨两列）；`GitReadOperations.readBranchDiff` / `GitService` / `WorkspaceService` 读取 `git diff base target -- path`。
+- [x] UI：`BranchComparePane`（顶部分支摘要、左侧两侧独有提交与变更文件列表、右侧路径头 + 并排 diff）、`SideBySideDiffView`（固定行高虚拟化、行号 / 双列 / 分隔线、选区与复制）；`WorkbenchFileTabs.openBranchCompareTab("compare:base:target")`、`WorkbenchGitActions.requestCompareBranch` 由弹窗改为打开页签，移除旧弹窗辅助方法。
+- [x] 样式 / i18n / 测试：`file.css` 增加 `fx-compare-*` / `fx-sbs-*`；新增 `ui.git.compare.tab` / `loading`，修正 `ui.git.compare.behind` 占位符 `{1}`→`{0}`；新增 `SideBySideDiffTest`、`SideBySideDiffViewTest`、`GitM5Test.readBranchDiffReadsSingleFileBetweenBranches`，更新 `WorkbenchGitDeleteDialogTest` 假宿主；预览新增 `branch-compare` 场景（`scripts/preview-ui.ps1`）。
+- [x] 验证：定向测试通过，`scripts/check-i18n.ps1` 通过；离屏预览 `target\smoke\branch-compare.png` 确认双栏对齐与侧栏列表。
+- [ ] 真机走查（分支菜单 Compare branches 打开页签、文件切换、滚动 / 选区复制、长行横向滚动）。
+
 ## 2026-12-30 — 文件树新建文件 / 文件夹（工作区未提交）
 
 - [x] 数据层：`WorkspaceFileOps.create(root, targetDir, name, directory)`（校验目标目录与 `isValidName`，同名 `NAME_TAKEN` 不覆盖，分别 `Files.createFile` / `Files.createDirectory`）；`WorkspaceService.createPath` 委托并记日志、清目录缓存。

@@ -145,9 +145,163 @@ class GitM5Test {
             compare.aheadCommits().stream().map(GitHistory.Commit::subject).toList());
         assertEquals(List.of("only on other"),
             compare.behindCommits().stream().map(GitHistory.Commit::subject).toList());
-        assertTrue(compare.changedFiles().contains("main.txt"));
-        assertTrue(compare.changedFiles().contains("other.txt"));
+        List<GitBranchCompare.ChangedFile> files = compare.changedFiles();
+        assertEquals(List.of("main.txt", "other.txt"), files.stream()
+            .map(GitBranchCompare.ChangedFile::path).sorted().toList());
+        GitBranchCompare.ChangedFile mainFile = files.stream()
+            .filter(file -> "main.txt".equals(file.path())).findFirst().orElseThrow();
+        assertEquals("D", mainFile.status());
+        assertEquals(0, mainFile.additions());
+        assertEquals(1, mainFile.deletions());
+        GitBranchCompare.ChangedFile otherFile = files.stream()
+            .filter(file -> "other.txt".equals(file.path())).findFirst().orElseThrow();
+        assertEquals("A", otherFile.status());
+        assertEquals(1, otherFile.additions());
+        assertEquals(0, otherFile.deletions());
         assertFalse(service.compareBranches(repo, "main", "missing").ok());
+    }
+
+    @Test
+    void compareBranchesReportsStatusAndLineCountsForModifiedDeletedAndAddedFiles()
+        throws Exception {
+        write("keep.txt", "one\ntwo\n");
+        write("drop.txt", "gone\n");
+        git("add", "keep.txt", "drop.txt");
+        git("commit", "-m", "base files");
+        git("checkout", "-b", "other");
+        write("keep.txt", "one\nchanged\n");
+        Files.delete(repo.resolve("drop.txt"));
+        write("new.txt", "fresh\n");
+        git("add", "-A");
+        git("commit", "-m", "change files");
+        git("checkout", "main");
+
+        GitBranchCompare compare = service.compareBranches(repo, "main", "other");
+
+        assertTrue(compare.ok(), compare.error());
+        List<GitBranchCompare.ChangedFile> files = compare.changedFiles();
+        assertEquals(3, files.size());
+        GitBranchCompare.ChangedFile keep = changed(files, "keep.txt");
+        assertEquals("M", keep.status());
+        assertEquals(1, keep.additions());
+        assertEquals(1, keep.deletions());
+        GitBranchCompare.ChangedFile drop = changed(files, "drop.txt");
+        assertEquals("D", drop.status());
+        assertEquals(0, drop.additions());
+        assertEquals(1, drop.deletions());
+        GitBranchCompare.ChangedFile added = changed(files, "new.txt");
+        assertEquals("A", added.status());
+        assertEquals(1, added.additions());
+        assertEquals(0, added.deletions());
+    }
+
+    private static GitBranchCompare.ChangedFile changed(
+        List<GitBranchCompare.ChangedFile> files, String path) {
+        return files.stream().filter(file -> path.equals(file.path())).findFirst().orElseThrow();
+    }
+
+    @Test
+    void readBranchDiffReadsSingleFileBetweenBranches() throws Exception {
+        git("checkout", "-b", "other");
+        write("file.txt", "other\n");
+        git("add", "file.txt");
+        git("commit", "-m", "edit on other");
+        git("checkout", "main");
+
+        GitService.DiffResult forward = service.readBranchDiff(repo, "main", "other", "file.txt");
+        assertEquals("", forward.error());
+        assertTrue(forward.text().contains("-base"), forward.text());
+        assertTrue(forward.text().contains("+other"), forward.text());
+
+        GitService.DiffResult reverse = service.readBranchDiff(repo, "other", "main", "file.txt");
+        assertTrue(reverse.text().contains("-other"), reverse.text());
+        assertTrue(reverse.text().contains("+base"), reverse.text());
+
+        assertFalse(service.readBranchDiff(repo, "main", "missing", "file.txt").error().isEmpty());
+    }
+
+    @Test
+    void compareBranchesAcceptsTagAndCommitRefs() throws Exception {
+        String baseHash = git("rev-parse", "HEAD").strip();
+        git("checkout", "-b", "feature");
+        write("feature.txt", "feature\n");
+        git("add", "feature.txt");
+        git("commit", "-m", "feature");
+        git("tag", "v1.0.0");
+        git("checkout", "main");
+
+        GitBranchCompare againstTag = service.compareBranches(repo, "main", "v1.0.0");
+        assertTrue(againstTag.ok(), againstTag.error());
+        assertTrue(againstTag.changedFiles().stream()
+            .anyMatch(file -> file.path().equals("feature.txt")), againstTag.changedFiles().toString());
+
+        GitBranchCompare againstCommit = service.compareBranches(repo, baseHash, "v1.0.0");
+        assertTrue(againstCommit.ok(), againstCommit.error());
+        assertTrue(againstCommit.changedFiles().stream()
+            .anyMatch(file -> file.path().equals("feature.txt")));
+        assertFalse(service.compareBranches(repo, "main", "no-such-ref").ok());
+    }
+
+    @Test
+    void readBranchDiffSupportsIgnoreWhitespaceAndContextLines() throws Exception {
+        String baseText = "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n"
+            + "line 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\n";
+        write("spacing.txt", baseText);
+        git("add", "spacing.txt");
+        git("commit", "-m", "base spacing");
+        git("checkout", "-b", "other");
+        write("spacing.txt", baseText.replace("line 10", "line 10 changed"));
+        git("add", "spacing.txt");
+        git("commit", "-m", "change line 10");
+        git("checkout", "main");
+
+        GitService.DiffResult normal = service.readBranchDiff(repo, "main", "other", "spacing.txt");
+        assertTrue(normal.text().contains("line 10 changed"), normal.text());
+        GitService.DiffResult narrow = service.readBranchDiff(
+            repo, "main", "other", "spacing.txt", false, 3);
+        assertFalse(narrow.text().contains("\n line 2\n"), narrow.text());
+        GitService.DiffResult wide = service.readBranchDiff(
+            repo, "main", "other", "spacing.txt", false, 10);
+        assertTrue(wide.text().contains("\n line 2\n"), wide.text());
+
+        write("ws.txt", "alpha line\n");
+        git("add", "ws.txt");
+        git("commit", "-m", "add ws");
+        git("checkout", "-b", "ws-branch");
+        write("ws.txt", "alpha   line\n");
+        git("add", "ws.txt");
+        git("commit", "-m", "spaces only");
+        git("checkout", "main");
+
+        GitService.DiffResult withSpaces = service.readBranchDiff(
+            repo, "main", "ws-branch", "ws.txt");
+        assertFalse(withSpaces.text().isBlank(), withSpaces.text());
+        GitService.DiffResult ignored = service.readBranchDiff(
+            repo, "main", "ws-branch", "ws.txt", true, 3);
+        assertTrue(ignored.text().isBlank(), ignored.text());
+    }
+
+    @Test
+    void readFileAtRefAndDiffAgainstWorkingTree() throws Exception {
+        git("tag", "v1");
+        git("checkout", "-b", "other");
+        write("file.txt", "other\n");
+        git("add", "file.txt");
+        git("commit", "-m", "other");
+        git("checkout", "main");
+        write("file.txt", "working\n");
+
+        GitService.RefFileContent other = service.readFileAtRef(repo, "other", "file.txt");
+        assertTrue(other.available(), other.error());
+        assertEquals("other\n", other.content());
+        GitService.RefFileContent tagged = service.readFileAtRef(repo, "v1", "file.txt");
+        assertTrue(tagged.available(), tagged.error());
+        assertEquals("base\n", tagged.content());
+        assertFalse(service.readFileAtRef(repo, "main", "missing.txt").available());
+
+        GitService.DiffResult worktree = service.readDiffAgainstRef(repo, "other", "file.txt");
+        assertTrue(worktree.text().contains("-other"), worktree.text());
+        assertTrue(worktree.text().contains("+working"), worktree.text());
     }
 
     @Test
