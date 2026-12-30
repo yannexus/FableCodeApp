@@ -6,6 +6,7 @@ import com.fablecode.i18n.I18nKeys;
 import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FTextSelection;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
@@ -23,6 +24,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 
 /**
  * 并排 diff 行视图：左侧基准分支、右侧目标分支，同一行对齐显示。
@@ -59,8 +61,10 @@ final class SideBySideDiffView extends Pane {
     private double rightWidest = 0;
     private Font measuredFont;
     private boolean measured;
+    private List<SideBySideDiff.InlineDiff> inlineDiffs = List.of();
     private List<Integer> changeStarts = List.of();
     private int changeCursor = -1;
+    private int highlightedRow = -1;
     private Runnable onNavigationChanged = () -> { };
 
     SideBySideDiffView(FScrollPane scroll) {
@@ -110,8 +114,19 @@ final class SideBySideDiffView extends Pane {
         selection.clear();
         pinnedRows.clear();
         clearRows();
+        List<SideBySideDiff.InlineDiff> diffs = new ArrayList<>(model.size());
+        for (SideBySideDiff.Row row : model) {
+            if (row.kind() == SideBySideDiff.Kind.CHANGE
+                    && row.left() != null && row.right() != null) {
+                diffs.add(SideBySideDiff.inlineDiff(row.left().text(), row.right().text()));
+            } else {
+                diffs.add(null);
+            }
+        }
+        inlineDiffs = Collections.unmodifiableList(diffs);
         changeStarts = SideBySideDiff.changeStarts(model);
         changeCursor = -1;
+        highlightedRow = -1;
         requestLayout();
         scroll.requestLayout();
         onNavigationChanged.run();
@@ -159,7 +174,12 @@ final class SideBySideDiffView extends Pane {
         return true;
     }
 
-    private void scrollToRow(int rowIndex) {
+    /**
+     * 把某一行滚动到视口上方附近（搜索定位 / 差异导航共用）。
+     *
+     * @param rowIndex 行下标（0 起）
+     */
+    void scrollToRow(int rowIndex) {
         Insets insets = getInsets();
         double contentHeight = insets.getTop() + insets.getBottom() + model.size() * ROW_HEIGHT;
         double viewportHeight = scroll.getViewportBounds().getHeight();
@@ -168,9 +188,35 @@ final class SideBySideDiffView extends Pane {
             scroll.setVvalue(0);
             return;
         }
-        double rowTop = insets.getTop() + rowIndex * ROW_HEIGHT;
+        double rowTop = insets.getTop() + Math.max(0, rowIndex) * ROW_HEIGHT;
         double target = Math.max(0, rowTop - ROW_HEIGHT * 1.5);
         scroll.setVvalue(Math.min(1, target / max));
+    }
+
+    /**
+     * 高亮搜索命中的行；-1 清除高亮。
+     *
+     * @param rowIndex 行下标
+     */
+    void setHighlightedRow(int rowIndex) {
+        if (highlightedRow == rowIndex) {
+            return;
+        }
+        int previous = highlightedRow;
+        highlightedRow = rowIndex;
+        Row oldRow = rows.get(previous);
+        if (oldRow != null) {
+            oldRow.box.getStyleClass().remove("fx-search-hit");
+        }
+        Row newRow = rows.get(rowIndex);
+        if (newRow != null) {
+            newRow.box.getStyleClass().add("fx-search-hit");
+        }
+    }
+
+    /** 当前高亮行（回归用）。 */
+    int highlightedRow() {
+        return highlightedRow;
     }
 
     int totalRowCount() {
@@ -353,14 +399,15 @@ final class SideBySideDiffView extends Pane {
     }
 
     private final class Row {
+        private int rowIndex = -1;
         private final HBox box = new HBox();
         private final HBox leftPane = new HBox();
         private final HBox rightPane = new HBox();
         private final Region divider = new Region();
         private final Text leftNum = new Text();
         private final Text rightNum = new Text();
-        private final Text leftBody = new Text();
-        private final Text rightBody = new Text();
+        private final TextFlow leftBody = new TextFlow();
+        private final TextFlow rightBody = new TextFlow();
         private final Text centerText = new Text();
         private final StackPane leftNumCell = cell(leftNum);
         private final StackPane rightNumCell = cell(rightNum);
@@ -377,8 +424,12 @@ final class SideBySideDiffView extends Pane {
             rightNumCell.getStyleClass().add(FTextSelection.IGNORE_CLASS);
             leftNumCell.setCursor(Cursor.DEFAULT);
             rightNumCell.setCursor(Cursor.DEFAULT);
-            leftBody.getStyleClass().add("fx-diff-text");
-            rightBody.getStyleClass().add("fx-diff-text");
+            leftBody.getStyleClass().add("fx-sbs-text-flow");
+            rightBody.getStyleClass().add("fx-sbs-text-flow");
+            leftBody.setMinWidth(Region.USE_PREF_SIZE);
+            leftBody.setMaxWidth(Region.USE_PREF_SIZE);
+            rightBody.setMinWidth(Region.USE_PREF_SIZE);
+            rightBody.setMaxWidth(Region.USE_PREF_SIZE);
             centerText.getStyleClass().add("fx-diff-text");
             box.getStyleClass().add("fx-sbs-row");
             box.setAlignment(Pos.CENTER_LEFT);
@@ -389,6 +440,14 @@ final class SideBySideDiffView extends Pane {
         }
 
         private void bind(int index) {
+            rowIndex = index;
+            if (highlightedRow == index) {
+                if (!box.getStyleClass().contains("fx-search-hit")) {
+                    box.getStyleClass().add("fx-search-hit");
+                }
+            } else {
+                box.getStyleClass().remove("fx-search-hit");
+            }
             SideBySideDiff.Row row = model.get(index);
             boolean split = row.kind() != SideBySideDiff.Kind.HUNK
                     && row.kind() != SideBySideDiff.Kind.NOTE;
@@ -410,11 +469,38 @@ final class SideBySideDiffView extends Pane {
                     ? "" : String.valueOf(row.left().oldLine()));
             rightNum.setText(row.right() == null || row.right().newLine() <= 0
                     ? "" : String.valueOf(row.right().newLine()));
-            leftBody.setText(lText.isEmpty() ? " " : lText);
-            rightBody.setText(rText.isEmpty() ? " " : rText);
+            SideBySideDiff.InlineDiff inline = row.kind() == SideBySideDiff.Kind.CHANGE
+                    && index < inlineDiffs.size() ? inlineDiffs.get(index) : null;
+            setBody(leftBody, lText, inline == null ? null : inline.left(), "fx-sbs-inline-del");
+            setBody(rightBody, rText, inline == null ? null : inline.right(), "fx-sbs-inline-add");
             applySideClass(leftPane, leftClass(row.kind()));
             applySideClass(rightPane, rightClass(row.kind()));
             applyGutter();
+        }
+
+        private void setBody(TextFlow flow, String text,
+                             List<SideBySideDiff.Segment> segments, String changedClass) {
+            flow.getChildren().clear();
+            if (segments == null) {
+                flow.getChildren().add(span(text.isEmpty() ? " " : text, false, changedClass));
+                return;
+            }
+            if (segments.isEmpty()) {
+                flow.getChildren().add(span(" ", false, changedClass));
+                return;
+            }
+            for (SideBySideDiff.Segment segment : segments) {
+                flow.getChildren().add(span(segment.text(), segment.changed(), changedClass));
+            }
+        }
+
+        private Text span(String text, boolean changed, String changedClass) {
+            Text span = new Text(text);
+            span.getStyleClass().add("fx-diff-text");
+            if (changed) {
+                span.getStyleClass().add(changedClass);
+            }
+            return span;
         }
 
         private void applySideClass(HBox pane, String styleClass) {

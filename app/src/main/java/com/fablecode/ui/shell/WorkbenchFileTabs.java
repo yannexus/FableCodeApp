@@ -5,6 +5,7 @@ import com.fablecode.git.DiffText;
 import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
+import com.fablecode.git.GitTag;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.settings.KeyBindings;
@@ -833,11 +834,20 @@ final class WorkbenchFileTabs {
         : (from, to) -> root == null ? GitBranchCompare.failed("no workspace")
             : host.workspaceService().compareBranches(root, from, to);
     BranchComparePane.DiffLoader loader = host.previewMode()
-        ? (from, to, path) -> new GitService.DiffResult(
+        ? (from, to, path, ignoreWhitespace, contextLines) -> new GitService.DiffResult(
             PreviewFixtures.diffPreview(path), false, false, "")
-        : (from, to, path) -> host.workspaceService().readBranchDiff(root, from, to, path);
+        : (from, to, path, ignoreWhitespace, contextLines) ->
+            host.workspaceService().readBranchDiff(root, from, to, path,
+                ignoreWhitespace, contextLines);
+    BranchComparePane.RefLoader refLoader = host.previewMode()
+        ? WorkbenchFileTabs::previewRefs
+        : () -> root == null ? List.of() : loadRefOptions(root);
     BranchComparePane pane = new BranchComparePane(base, target, data, compareLoader, loader,
         host.fileReadExecutor(), KeyBindings.load()::matches, this::openCommitDetailTab);
+    pane.setRefLoader(refLoader);
+    pane.setOnOpenRefFile(this::openRefFileTab);
+    pane.setOnOpenWorkingFile(this::openFileTab);
+    pane.setOnOpenRefWorkingDiff(this::openRefWorkingDiffTab);
     FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_COMPARE_TAB, base, target),
             FIcon.of(LucideIcon.Glyph.GIT_FORK, "fx-tab-icon"))
         .tooltip(base + " ↔ " + target);
@@ -847,6 +857,151 @@ final class WorkbenchFileTabs {
     });
     host.putPane(id, pane);
     host.tabBar().addTab(item, true);
+  }
+
+  /** 预览模式的 ref 列表 fixture：两个分支、一个标签与若干提交。 */
+  private static List<BranchComparePane.RefOption> previewRefs() {
+    List<BranchComparePane.RefOption> options = new ArrayList<>();
+    options.add(new BranchComparePane.RefOption("branch", "feature/acp-session",
+        "feature/acp-session"));
+    options.add(new BranchComparePane.RefOption("branch", "main", "main"));
+    options.add(new BranchComparePane.RefOption("tag", "v1.0.0", "v1.0.0"));
+    for (GitHistory.Commit commit : PreviewFixtures.gitHistory().commits()) {
+      if (options.size() >= 12) {
+        break;
+      }
+      options.add(new BranchComparePane.RefOption("commit", commit.hash(),
+          commit.shortHash() + "  " + commit.subject()));
+    }
+    return options;
+  }
+
+  /** 生产模式的 ref 列表：本地分支、标签与最近 40 条提交（含所有分支）。 */
+  private List<BranchComparePane.RefOption> loadRefOptions(Path root) {
+    List<BranchComparePane.RefOption> options = new ArrayList<>();
+    for (String branch : host.workspaceService().listBranches(root)) {
+      options.add(new BranchComparePane.RefOption("branch", branch, branch));
+    }
+    for (GitTag tag : host.workspaceService().listTags(root)) {
+      options.add(new BranchComparePane.RefOption("tag", tag.name(), tag.name()));
+    }
+    GitHistory.Snapshot history = host.workspaceService().readHistory(root, 40);
+    for (GitHistory.Commit commit : history.commits()) {
+      if (!commit.hash().isBlank()) {
+        options.add(new BranchComparePane.RefOption("commit", commit.hash(),
+            commit.shortHash() + "  " + commit.subject()));
+      }
+    }
+    return options;
+  }
+
+  /**
+   * 打开某个 ref 版本里的只读文件页签（{@code ref-file:<ref>:<path>}）。
+   *
+   * @param ref  ref（分支 / 标签 / 提交 hash）
+   * @param path 文件相对路径
+   */
+  void openRefFileTab(String ref, String path) {
+    host.sinkDrawerIfMaximized();
+    if (ref == null || ref.isBlank() || path == null || path.isBlank()) {
+      return;
+    }
+    String value = ref.strip();
+    String id = "ref-file:" + value + ":" + path;
+    if (host.tabBar().item(id) != null) {
+      host.tabBar().select(id);
+      return;
+    }
+    FilePane pane = new FilePane();
+    pane.setKeyMatcher(KeyBindings.load()::matches);
+    pane.setRoot(host.projectRoot());
+    pane.setEditorLineHeight(SettingsRuntime.current().ui().editorFont().lineHeight());
+    host.putPane(id, pane);
+    FTabItem item = FTabItem.of(id,
+            I18n.get(I18nKeys.UI_GIT_COMPARE_REF_FILE_TAB, fileNameOf(path), shortRef(value)),
+            FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
+        .tooltip(path + " @ " + value);
+    host.tabBar().addTab(item, true);
+    pane.setEditable(false);
+    if (host.previewMode()) {
+      WorkbenchModel.FilePreview preview = PreviewFixtures.filePreview(path);
+      pane.setFile(new WorkbenchModel.FilePreview(path, preview.language(), preview.content(),
+          false, preview.encoding(), false));
+      return;
+    }
+    Path root = host.projectRoot();
+    if (root == null) {
+      return;
+    }
+    host.fileReadExecutor().execute(() -> {
+      GitService.RefFileContent content = host.workspaceService().readFileAtRef(root, value, path);
+      Platform.runLater(() -> {
+        if (host.closed() || !root.equals(host.projectRoot()) || host.pane(id) != pane) {
+          return;
+        }
+        if (!content.available()) {
+          pane.setFile(new WorkbenchModel.FilePreview(path, "", content.error(), false, "", false));
+          return;
+        }
+        String text = content.binary()
+            ? I18n.get(I18nKeys.UI_FILE_BINARY) : content.content();
+        if (content.truncated()) {
+          text = text + "\n\n" + I18n.get(I18nKeys.UI_FILE_TRUNCATED);
+        }
+        pane.setFile(new WorkbenchModel.FilePreview(path, "", text, false,
+            content.binary() ? "" : "UTF-8", false));
+      });
+    });
+  }
+
+  /**
+   * 打开某个 ref 与本地工作区之间单个文件的 diff 页签。
+   *
+   * @param ref  ref（分支 / 标签 / 提交 hash）
+   * @param path 文件相对路径
+   */
+  void openRefWorkingDiffTab(String ref, String path) {
+    host.sinkDrawerIfMaximized();
+    if (ref == null || ref.isBlank() || path == null || path.isBlank()) {
+      return;
+    }
+    String value = ref.strip();
+    String id = "ref-diff:" + value + ":" + path;
+    if (host.tabBar().item(id) != null) {
+      host.tabBar().select(id);
+      return;
+    }
+    DiffPane pane = new DiffPane();
+    pane.setKeyMatcher(KeyBindings.load()::matches);
+    pane.setEmptyMessage(I18n.get(I18nKeys.UI_GIT_DIFF_EMPTY));
+    host.putPane(id, pane);
+    FTabItem item = FTabItem.of(id,
+            I18n.get(I18nKeys.UI_GIT_COMPARE_REF_DIFF_TAB, fileNameOf(path), shortRef(value)),
+            FIcon.of(LucideIcon.Glyph.FILE_DIFF, "fx-tab-icon"))
+        .tooltip(path + " vs working tree @ " + value);
+    host.tabBar().addTab(item, true);
+    if (host.previewMode()) {
+      pane.setDiff(PreviewFixtures.diffPreview(path), false, false, "");
+      return;
+    }
+    Path root = host.projectRoot();
+    if (root == null) {
+      return;
+    }
+    host.fileReadExecutor().execute(() -> {
+      GitService.DiffResult result = host.workspaceService().readDiffAgainstRef(root, value, path);
+      Platform.runLater(() -> {
+        if (!host.closed() && root.equals(host.projectRoot()) && host.pane(id) == pane) {
+          pane.setDiff(result.text(), result.binary(), result.truncated(), result.error());
+        }
+      });
+    });
+  }
+
+  /** 页签标题用的短 ref：提交 hash 显示前 7 位，分支 / 标签保持全名。 */
+  private static String shortRef(String ref) {
+    return ref != null && ref.matches("[0-9a-fA-F]{8,64}")
+        ? ref.substring(0, 7) : ref;
   }
 
   /**

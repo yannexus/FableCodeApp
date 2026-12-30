@@ -221,6 +221,90 @@ class GitM5Test {
     }
 
     @Test
+    void compareBranchesAcceptsTagAndCommitRefs() throws Exception {
+        String baseHash = git("rev-parse", "HEAD").strip();
+        git("checkout", "-b", "feature");
+        write("feature.txt", "feature\n");
+        git("add", "feature.txt");
+        git("commit", "-m", "feature");
+        git("tag", "v1.0.0");
+        git("checkout", "main");
+
+        GitBranchCompare againstTag = service.compareBranches(repo, "main", "v1.0.0");
+        assertTrue(againstTag.ok(), againstTag.error());
+        assertTrue(againstTag.changedFiles().stream()
+            .anyMatch(file -> file.path().equals("feature.txt")), againstTag.changedFiles().toString());
+
+        GitBranchCompare againstCommit = service.compareBranches(repo, baseHash, "v1.0.0");
+        assertTrue(againstCommit.ok(), againstCommit.error());
+        assertTrue(againstCommit.changedFiles().stream()
+            .anyMatch(file -> file.path().equals("feature.txt")));
+        assertFalse(service.compareBranches(repo, "main", "no-such-ref").ok());
+    }
+
+    @Test
+    void readBranchDiffSupportsIgnoreWhitespaceAndContextLines() throws Exception {
+        String baseText = "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\n"
+            + "line 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\n";
+        write("spacing.txt", baseText);
+        git("add", "spacing.txt");
+        git("commit", "-m", "base spacing");
+        git("checkout", "-b", "other");
+        write("spacing.txt", baseText.replace("line 10", "line 10 changed"));
+        git("add", "spacing.txt");
+        git("commit", "-m", "change line 10");
+        git("checkout", "main");
+
+        GitService.DiffResult normal = service.readBranchDiff(repo, "main", "other", "spacing.txt");
+        assertTrue(normal.text().contains("line 10 changed"), normal.text());
+        GitService.DiffResult narrow = service.readBranchDiff(
+            repo, "main", "other", "spacing.txt", false, 3);
+        assertFalse(narrow.text().contains("\n line 2\n"), narrow.text());
+        GitService.DiffResult wide = service.readBranchDiff(
+            repo, "main", "other", "spacing.txt", false, 10);
+        assertTrue(wide.text().contains("\n line 2\n"), wide.text());
+
+        write("ws.txt", "alpha line\n");
+        git("add", "ws.txt");
+        git("commit", "-m", "add ws");
+        git("checkout", "-b", "ws-branch");
+        write("ws.txt", "alpha   line\n");
+        git("add", "ws.txt");
+        git("commit", "-m", "spaces only");
+        git("checkout", "main");
+
+        GitService.DiffResult withSpaces = service.readBranchDiff(
+            repo, "main", "ws-branch", "ws.txt");
+        assertFalse(withSpaces.text().isBlank(), withSpaces.text());
+        GitService.DiffResult ignored = service.readBranchDiff(
+            repo, "main", "ws-branch", "ws.txt", true, 3);
+        assertTrue(ignored.text().isBlank(), ignored.text());
+    }
+
+    @Test
+    void readFileAtRefAndDiffAgainstWorkingTree() throws Exception {
+        git("tag", "v1");
+        git("checkout", "-b", "other");
+        write("file.txt", "other\n");
+        git("add", "file.txt");
+        git("commit", "-m", "other");
+        git("checkout", "main");
+        write("file.txt", "working\n");
+
+        GitService.RefFileContent other = service.readFileAtRef(repo, "other", "file.txt");
+        assertTrue(other.available(), other.error());
+        assertEquals("other\n", other.content());
+        GitService.RefFileContent tagged = service.readFileAtRef(repo, "v1", "file.txt");
+        assertTrue(tagged.available(), tagged.error());
+        assertEquals("base\n", tagged.content());
+        assertFalse(service.readFileAtRef(repo, "main", "missing.txt").available());
+
+        GitService.DiffResult worktree = service.readDiffAgainstRef(repo, "other", "file.txt");
+        assertTrue(worktree.text().contains("-other"), worktree.text());
+        assertTrue(worktree.text().contains("+working"), worktree.text());
+    }
+
+    @Test
     void createBranchAtCommitAndCheckoutDetached() throws Exception {
         String head = git("rev-parse", "HEAD").strip();
 

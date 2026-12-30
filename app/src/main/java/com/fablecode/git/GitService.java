@@ -79,6 +79,20 @@ public DiffResult readBranchDiff(Path directory, String baseBranch, String targe
     return reads.readBranchDiff(directory, baseBranch, targetBranch, path);
   }
 
+public DiffResult readBranchDiff(Path directory, String baseBranch, String targetBranch,
+                                   String path, boolean ignoreWhitespace, int contextLines) {
+    return reads.readBranchDiff(directory, baseBranch, targetBranch, path,
+        ignoreWhitespace, contextLines);
+  }
+
+public DiffResult readDiffAgainstRef(Path directory, String ref, String path) {
+    return reads.readDiffAgainstRef(directory, ref, path);
+  }
+
+public RefFileContent readFileAtRef(Path directory, String ref, String path) {
+    return reads.readFileAtRef(directory, ref, path);
+  }
+
 public CommitDetail readCommitDetail(Path directory, String hash) {
     return reads.readCommitDetail(directory, hash);
   }
@@ -107,6 +121,36 @@ public record DiffResult(String text, boolean binary, boolean truncated, String 
         /** 是否没有任何可显示的改动。 */
         public boolean empty() {
             return available() && !binary && text.isBlank();
+        }
+    }
+
+    /**
+     * 某个版本（分支 / 标签 / 提交）里的单个文件内容。
+     *
+     * @param path      文件相对路径
+     * @param content   文本内容（二进制时为空串）
+     * @param binary    是否二进制
+     * @param truncated 是否被截断
+     * @param error     失败原因；成功时为空串
+     */
+    public record RefFileContent(String path, String content, boolean binary,
+                                 boolean truncated, String error) {
+
+        /** 规范字段。 */
+        public RefFileContent {
+            path = path == null ? "" : path;
+            content = content == null ? "" : content;
+            error = error == null ? "" : error;
+        }
+
+        /** 失败结果。 */
+        public static RefFileContent failed(String error) {
+            return new RefFileContent("", "", false, false, error);
+        }
+
+        /** 读取是否成功。 */
+        public boolean available() {
+            return error.isEmpty();
         }
     }
 

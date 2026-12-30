@@ -5,6 +5,7 @@ import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.git.GitStatus;
+import com.fablecode.git.GitTag;
 import com.fablecode.logging.AppLog;
 import com.fablecode.logging.LogChannel;
 
@@ -981,10 +982,62 @@ public final class WorkspaceService {
      */
     public GitService.DiffResult readBranchDiff(Path root, String baseBranch,
                                                 String targetBranch, String path) {
+        return readBranchDiff(root, baseBranch, targetBranch, path, false, 3);
+    }
+
+    /**
+     * 读取两个 ref 之间单个文件的 unified diff，可控制忽略空白与上下文行数。
+     *
+     * @param root             项目根目录
+     * @param baseRef          基准 ref
+     * @param targetRef        目标 ref
+     * @param path             文件相对路径
+     * @param ignoreWhitespace 是否忽略空白差异
+     * @param contextLines     上下文行数
+     * @return diff 结果；root 为空时返回空结果
+     */
+    public GitService.DiffResult readBranchDiff(Path root, String baseRef, String targetRef,
+                                                String path, boolean ignoreWhitespace,
+                                                int contextLines) {
         if (root == null) {
             return new GitService.DiffResult("", false, false, "");
         }
-        return gitService.readBranchDiff(root, baseBranch, targetBranch, path);
+        return gitService.readBranchDiff(root, baseRef, targetRef, path,
+            ignoreWhitespace, contextLines);
+    }
+
+    /**
+     * 读取某个 ref 与本地工作区之间单个文件的 unified diff。
+     */
+    public GitService.DiffResult readDiffAgainstRef(Path root, String ref, String path) {
+        if (root == null) {
+            return new GitService.DiffResult("", false, false, "");
+        }
+        return gitService.readDiffAgainstRef(root, ref, path);
+    }
+
+    /**
+     * 读取某个 ref 下的单个文件内容（只读）。
+     */
+    public GitService.RefFileContent readFileAtRef(Path root, String ref, String path) {
+        if (root == null) {
+            return GitService.RefFileContent.failed("no workspace");
+        }
+        return gitService.readFileAtRef(root, ref, path);
+    }
+
+    /**
+     * 列出本地分支。
+     */
+    public List<String> listBranches(Path root) {
+        return root == null ? List.of() : gitService.listBranches(root);
+    }
+
+    /**
+     * 列出标签。
+     */
+    public List<GitTag> listTags(Path root) {
+        return root == null ? List.of() : gitService.listTags(root);
     }
 
     /**

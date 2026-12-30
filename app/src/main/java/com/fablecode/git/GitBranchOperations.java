@@ -996,12 +996,11 @@ private String resolveRebaseTarget(Path directory, String target) {
 public GitBranchCompare compareBranches(Path directory, String base, String target) {
         if (directory == null || !Files.isDirectory(directory)
                 || base == null || target == null
-                || !GitOperationsBase.isValidBranchName(base) || !GitOperationsBase.isValidBranchName(target)) {
-            return GitBranchCompare.failed("invalid branch");
+                || !GitOperationsBase.isValidRef(base) || !GitOperationsBase.isValidRef(target)) {
+            return GitBranchCompare.failed("invalid ref");
         }
-        List<String> local = this.base.reads().listBranches(directory);
-        if (!local.contains(base) || !local.contains(target)) {
-            return GitBranchCompare.failed("unknown branch");
+        if (!resolvesToCommit(directory, base) || !resolvesToCommit(directory, target)) {
+            return GitBranchCompare.failed("unknown ref");
         }
         GitOperationsBase.CommandResult counts = this.base.readCommand(directory, "git", "rev-list", "--left-right",
                 "--count", base + "..." + target);
@@ -1067,6 +1066,14 @@ public GitBranchCompare compareBranches(Path directory, String base, String targ
         }
         return new GitBranchCompare(true, "", ahead, behind,
                 aheadCommits, behindCommits, changedFiles);
+    }
+
+    /** 用 rev-parse 确认 ref 能解析成提交，避免把同名但无效的输入交给后续命令。 */
+    private boolean resolvesToCommit(Path directory, String ref) {
+        GitOperationsBase.CommandResult resolved = this.base.readCommand(directory,
+                GitOperationsBase.TIMEOUT_SECONDS, "git", "rev-parse", "--verify", "--quiet",
+                ref + "^{commit}");
+        return resolved.error() == null && GitOperationsBase.isRevision(resolved.output().strip());
     }
 
 public synchronized SyncResult createBranchAt(Path directory, String name, String commit) {

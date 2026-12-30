@@ -165,21 +165,71 @@ public DiffResult readCommitDiff(Path directory, String hash, String path) {
 
 public DiffResult readBranchDiff(Path directory, String baseBranch, String targetBranch,
                                      String path) {
+        return readBranchDiff(directory, baseBranch, targetBranch, path, false, 3);
+    }
+
+public DiffResult readBranchDiff(Path directory, String baseBranch, String targetBranch,
+                                     String path, boolean ignoreWhitespace, int contextLines) {
         if (directory == null || path == null || path.isBlank()
                 || baseBranch == null || targetBranch == null
-                || !GitOperationsBase.isValidBranchName(baseBranch)
-                || !GitOperationsBase.isValidBranchName(targetBranch)) {
+                || !GitOperationsBase.isValidRef(baseBranch)
+                || !GitOperationsBase.isValidRef(targetBranch)) {
+            return new DiffResult("", false, false, "");
+        }
+        String relative = path.replace('\\', '/');
+        List<String> command = new ArrayList<>(List.of(
+                "git", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff"));
+        if (ignoreWhitespace) {
+            command.add("-w");
+        }
+        command.add("--unified=" + Math.max(0, contextLines));
+        command.add(baseBranch);
+        command.add(targetBranch);
+        command.add("--");
+        command.add(relative);
+        GitOperationsBase.CommandResult result = base.readCommand(directory,
+                GitOperationsBase.DIFF_TIMEOUT_SECONDS, command.toArray(String[]::new));
+        if (result.error() != null) {
+            return new DiffResult("", false, false, result.error());
+        }
+        return toDiffResult(result);
+    }
+
+public DiffResult readDiffAgainstRef(Path directory, String ref, String path) {
+        if (directory == null || path == null || path.isBlank() || !GitOperationsBase.isValidRef(ref)) {
             return new DiffResult("", false, false, "");
         }
         String relative = path.replace('\\', '/');
         GitOperationsBase.CommandResult result = base.readCommand(directory,
                 GitOperationsBase.DIFF_TIMEOUT_SECONDS, "git", "-c", "core.quotePath=false",
-                "diff", "--no-color", "--no-ext-diff", "--unified=3",
-                baseBranch, targetBranch, "--", relative);
+                "diff", "--no-color", "--no-ext-diff", "--unified=3", ref, "--", relative);
         if (result.error() != null) {
             return new DiffResult("", false, false, result.error());
         }
         return toDiffResult(result);
+    }
+
+public RefFileContent readFileAtRef(Path directory, String ref, String path) {
+        if (directory == null || path == null || path.isBlank()
+                || !GitOperationsBase.isValidRef(ref)
+                || !GitOperationsBase.validRelativePath(path.replace('\\', '/'))) {
+            return RefFileContent.failed("invalid ref or path");
+        }
+        String relative = path.replace('\\', '/');
+        GitOperationsBase.CommandResult result = base.readCommand(directory,
+                GitOperationsBase.DIFF_TIMEOUT_SECONDS, "git", "-c", "core.quotePath=false",
+                "show", "--no-color", "--no-ext-diff", ref + ":" + relative);
+        if (result.error() != null) {
+            return new RefFileContent(relative, "", false, false, result.error());
+        }
+        String text = result.output();
+        boolean binary = text.indexOf('\0') >= 0;
+        boolean truncated = text.length() > GitOperationsBase.MAX_DIFF_CHARS;
+        if (truncated) {
+            int cut = text.lastIndexOf('\n', GitOperationsBase.MAX_DIFF_CHARS);
+            text = text.substring(0, cut > 0 ? cut : GitOperationsBase.MAX_DIFF_CHARS);
+        }
+        return new RefFileContent(relative, binary ? "" : text, binary, truncated, "");
     }
 
 private static DiffResult toDiffResult(GitOperationsBase.CommandResult result) {

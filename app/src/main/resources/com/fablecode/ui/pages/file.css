@@ -195,9 +195,28 @@
     -fx-text-fill: -fx-fableui-accent-text;
 }
 
-.fx-compare-summary {
-    -fx-font-size: 11.5px;
-    -fx-text-fill: -fx-fableui-text-placeholder;
+.fx-compare-ref-trigger:hover {
+    -fx-background-color: -fx-fableui-fill-lighter;
+}
+
+.fx-compare-branch-target.fx-compare-ref-trigger:hover {
+    -fx-background-color: -fx-fableui-accent-soft;
+}
+
+.fx-compare-summary-badge {
+    -fx-padding: 1 6 1 6;
+    -fx-background-radius: 8;
+    -fx-font-size: 10.5px;
+}
+
+.fx-compare-badge-ahead {
+    -fx-background-color: -fx-fableui-success-faint;
+    -fx-text-fill: -fx-fableui-text-success;
+}
+
+.fx-compare-badge-behind {
+    -fx-background-color: -fx-fableui-warning-faint;
+    -fx-text-fill: -fx-fableui-text-warning;
 }
 
 .fx-compare-swap {
@@ -210,21 +229,87 @@
     -fx-fableui-icon-size: 13;
 }
 
+.fx-compare-mode .f-segmented-item {
+    -fx-font-size: 11px;
+}
+
+.fx-compare-option {
+    -fx-font-size: 11px;
+    -fx-padding: 0 6 0 6;
+}
+
+.fx-compare-option-active,
+.fx-compare-option-active:hover {
+    -fx-background-color: -fx-fableui-accent-soft;
+    -fx-text-fill: -fx-fableui-accent-text;
+}
+
+.fx-compare-ref-search {
+    -fx-padding: 0 0 6 0;
+}
+
+.fx-compare-ref-list {
+    -fx-padding: 0 0 2 0;
+}
+
+.fx-compare-ref-group {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-padding: 6 6 2 6;
+}
+
+.fx-compare-ref-empty {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-padding: 6 6 6 6;
+}
+
+.fx-compare-ref-icon {
+    -fx-stroke: -fx-fableui-text-secondary;
+    -fx-fableui-icon-size: 13;
+}
+
 .fx-compare-side-scroll,
-.fx-compare-side-scroll > .viewport {
+.fx-compare-side-scroll > .viewport,
+.fx-compare-side-scroll .corner {
     -fx-background-color: transparent;
 }
 
-.fx-compare-side-scroll {
-    -fx-border-color: transparent -fx-fableui-border transparent transparent;
+/* 左栏拖拽手柄：4px 宽贴面板右缘（只压住 6px 滑块外侧 2px，余 4px 仍可拖滚动条），
+   常态画 1px 边框线，悬停 / 聚焦 / 拖动时点亮成主色。 */
+.fx-compare-side-handle {
+    -fx-background-color: -fx-fableui-border;
+    -fx-background-insets: 0 0 0 3;
 }
+
+.fx-compare-side-handle:hover,
+.fx-compare-side-handle:focused,
+.fx-compare-side-handle:resizing {
+    -fx-background-color: -fx-fableui-color-primary;
+    -fx-background-insets: 0 0 0 3;
+}
+
 
 .fx-compare-sidebar {
     -fx-padding: 8 10 20 10;
 }
 
 .fx-compare-section-head {
-    -fx-padding: 4 6 2 6;
+    -fx-padding: 4 6 4 6;
+    -fx-background-radius: 4;
+}
+
+.fx-compare-section-head:hover {
+    -fx-background-color: -fx-fableui-fill-lighter;
+}
+
+.fx-compare-section-chevron {
+    -fx-stroke: -fx-fableui-text-placeholder;
+    -fx-fableui-icon-size: 12;
+}
+
+.fx-compare-section-body {
+    -fx-padding: 0 0 2 0;
 }
 
 .fx-compare-empty {
@@ -324,6 +409,16 @@
     -fx-text-fill: -fx-fableui-text-secondary;
 }
 
+.fx-compare-search {
+    -fx-font-size: 11px;
+    -fx-pref-width: 140;
+}
+
+.fx-compare-search-status {
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
 .fx-compare-nav-button {
     -fx-fableui-button-box-size: 22;
 }
@@ -354,6 +449,32 @@
 
 .fx-sbs-lines {
     -fx-padding: 8 0 24 0;
+}
+
+/* 修改行内变化片段：删除侧用危险色、新增侧用成功色，不改字重以免影响列宽测量。 */
+.fx-sbs-inline-del {
+    -fx-fill: -fx-fableui-color-danger;
+}
+
+.fx-sbs-inline-add {
+    -fx-fill: -fx-fableui-color-success;
+}
+
+.fx-sbs-row.fx-diff-line-hunk .fx-diff-text,
+.fx-sbs-row.fx-diff-line-note .fx-diff-text {
+    -fx-fill: -fx-fableui-text-placeholder;
+}
+
+/* diff 内搜索命中的当前行。 */
+.fx-diff-line.fx-search-hit {
+    -fx-background-color: -fx-fableui-accent-soft;
+}
+
+.fx-sbs-row.fx-search-hit .fx-sbs-side-context,
+.fx-sbs-row.fx-search-hit .fx-sbs-side-add,
+.fx-sbs-row.fx-search-hit .fx-sbs-side-del,
+.fx-sbs-row.fx-search-hit .fx-sbs-side-empty {
+    -fx-background-color: -fx-fableui-accent-soft;
 }
 
 .fx-sbs-divider {
