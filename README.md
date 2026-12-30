@@ -17,7 +17,7 @@ FableCode 是一个 Windows 桌面应用，通过 [Agent Client Protocol（ACP v
 | `fableui` | 可复用 JavaFX 框架（`com.fableui.ui.*`）：`FxWindow` + `core` / `components`（37 个通用件）/ `theme` / `layout`（`FFlex` / `FWrapRow` / `FGrid` + `FSplitter`）/ `dialog` / `titlebar`，自带主题 CSS 与图标着色默认层 | JavaFX |
 | `app` | 应用层（`com.fablecode.*`）：入口、ACP / Git / 会话 / 设置 / 日志 / 工作区、`ui.shell` / `ui.conversation`、应用专用组件（消息 / 代码块 / 文件树 / 抽屉 / 图标）、页面样式与 i18n 资源 | `fableui`、Jackson |
 
-依赖方向固定为 `app` → `fableui`；框架源码不得出现任何 `com.fablecode` 引用（Maven 依赖方向 + `UiFrameworkBoundaryTest` 双重守卫）。构建在仓库根执行 `mvn -o package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`）。需要单文件可运行的 fat 包时用 `mvn -Pfat-jar -Djavafx.platform=<平台> package`（平台为 `win` / `mac-aarch64` / `mac` / `linux`，见 `app/pom.xml` 的 `fat-jar` profile；macOS 版还需目标机安装 JDK 25）。
+依赖方向固定为 `app` → `fableui`；框架源码不得出现任何 `com.fablecode` 引用（Maven 依赖方向 + `UiFrameworkBoundaryTest` 双重守卫）。构建在仓库根执行 `mvn package` 即可（聚合构建，产物为 `app/target/fablecode-0.1.0.jar`；本地依赖已缓存时可加 `-o` 离线构建）。需要单文件可运行的 fat 包时用 `mvn -Pfat-jar -Djavafx.platform=<平台> package`（平台为 `win` / `mac-aarch64` / `mac` / `linux`，见 `app/pom.xml` 的 `fat-jar` profile；macOS 版还需目标机安装 JDK 25）。
 
 ## 特性
 
@@ -67,9 +67,9 @@ FableCode 通过子进程与 CLI Agent 通信，因此使用前需先安装并�
 6. 第一个添加的 Agent 会自动成为默认项（多 Agent 时可在列表中选中一行后点击 **Set as default** 切换）。最后点击设置页底部的 **Save changes** 写入 `~/.fablecode/acp/acp.json`，改动对新会话生效。
 7. 回到工作台新建会话，选择或使用默认 Agent，发送消息即可；遇到工具权限请求时在对话流内批准或拒绝。
 
-> **数据与配置位置**：默认根目录为 `~/.fablecode`（`user.home` + `.fablecode`），开发运行、CLI 与 jpackage 产出的 exe 都使用该目录；`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中。`-Dfablecode.home` 可显式覆盖（优先级最高，脚本隔离与显式便携数据依赖）。程序不内置任何 Agent 配置：`acp.json` 缺失或非法时 Agent 列表为空、只记一条 WARN 日志，不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。仓库内的 `acp/`、`data/` 仅为迁移来源备份（gitignored），程序不再读取。
+> **数据与配置位置**：默认根目录为 `~/.fablecode`（`user.home` + `.fablecode`），开发运行、CLI 与 jpackage 产出的 exe 都使用该目录；`acp/acp.json`、`data/settings.json`、`data/sessions.json`、`data/logs/` 都在其中。`-Dfablecode.home` 可显式覆盖（优先级最高，脚本隔离与显式便携数据依赖）。程序不内置任何 Agent 配置：`acp.json` 缺失或非法时 Agent 列表为空、只记一条 WARN 日志，不报错、不写盘；首次运行只创建 `~/.fablecode/{acp,data,data/logs}` 空目录，Agent 由用户在设置页手动添加。本地配置目录 `acp/`、`data/` 已被 `.gitignore` 忽略，不会提交到仓库。
 >
-> 环境与运行命令见下方「开发期运行」；构建用 `mvn -o package`。
+> 环境与运行命令见下方「开发期运行」；构建用 `mvn package`。
 
 ### 开发期运行
 
@@ -87,8 +87,7 @@ JavaFX 主窗口可直接运行：
 .\scripts\preview-ui.ps1 -Scenario standard
 ```
 
-场景名与原型一致（`standard` / `long` / `running` / `permission*` / `failed` / `git*` / `tabs` /
-`settings*` / `empty` / `no-project` / `no-sessions`），另有 `drawer`。离屏出图（脚本会建目录并走 `-Dfablecode.shot`）：
+常用场景见 `scripts/preview-ui.ps1` 顶部的 `$validScenarios`（如 `standard` / `long` / `running` / `permission` / `git` / `tabs` / `settings` 等），另有 `drawer`。离屏出图（脚本会建目录并走 `-Dfablecode.shot`）：
 
 ```powershell
 .\scripts\preview-ui.ps1 -Scenario standard -Shot target\smoke\ui-standard.png -Size 1280x820
@@ -112,4 +111,4 @@ Java 25（LTS）、JavaFX 27.0.1（controls / graphics / base）、Maven、ACP v
 
 ## License
 
-项目当前为私有仓库，许可证待定，详见 [LICENSE](LICENSE)。
+许可证待定，详见 [LICENSE](LICENSE)。
