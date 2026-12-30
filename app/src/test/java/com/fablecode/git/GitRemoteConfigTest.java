@@ -97,6 +97,36 @@ class GitRemoteConfigTest {
     }
 
     @Test
+    void fetchRemoteAfterAddCreatesTrackingRefsForNewRemote() throws Exception {
+        Path backup = root.resolve("backup.git");
+        git(root, "init", "--bare", "-b", "main", "backup.git");
+        Path publisher = root.resolve("publisher");
+        git(root, "init", "-b", "main", "publisher");
+        configure(publisher);
+        Files.writeString(publisher.resolve("feature.txt"), "feature\n");
+        git(publisher, "add", "feature.txt");
+        git(publisher, "commit", "-m", "feature");
+        git(publisher, "remote", "add", "origin", backup.toString());
+        git(publisher, "push", "origin", "main:feature");
+
+        assertTrue(service.addRemote(local, "backup", backup.toString()).ok());
+        GitService.SyncResult fetched = service.fetchRemote(local, "backup");
+        assertTrue(fetched.ok(), fetched.message());
+        assertEquals("refs/remotes/backup/feature",
+            git(local, "for-each-ref", "--format=%(refname)", "refs/remotes/backup").strip());
+    }
+
+    @Test
+    void failedFetchAfterAddKeepsRemoteConfigured() throws Exception {
+        String missing = root.resolve("missing.git").toUri().toString();
+        assertTrue(service.addRemote(local, "broken", missing).ok());
+        GitService.SyncResult fetched = service.fetchRemote(local, "broken");
+        assertFalse(fetched.ok(), "fetching a missing repository should fail");
+        assertTrue(service.listRemotes(local).contains("broken"),
+            "failed fetch must not remove the saved remote");
+    }
+
+    @Test
     void pushToSelectedRemoteBranchAndSetUpstream() throws Exception {
         git(local, "checkout", "-b", "feature");
         Files.writeString(local.resolve("feature.txt"), "feature\n");

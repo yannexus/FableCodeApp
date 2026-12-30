@@ -2252,6 +2252,8 @@ public final class I18nKeys {
     public static final String UI_GIT_REMOTE_MANAGE_EMPTY = "ui.git.remote.manage_empty";
     public static final String UI_GIT_REMOTE_MANAGE_ADD = "ui.git.remote.manage_add";
     public static final String UI_GIT_REMOTE_ADDED = "ui.git.remote.added";
+    public static final String UI_GIT_REMOTE_ADDED_FETCH_FAILED =
+            "ui.git.remote.added_fetch_failed";
     public static final String UI_GIT_REMOTE_UPDATED = "ui.git.remote.updated";
     public static final String UI_GIT_REMOTE_RENAMED = "ui.git.remote.renamed";
     public static final String UI_GIT_REMOTE_REMOVED = "ui.git.remote.removed";

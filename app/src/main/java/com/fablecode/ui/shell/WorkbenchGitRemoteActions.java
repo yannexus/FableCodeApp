@@ -334,14 +334,66 @@ final class WorkbenchGitRemoteActions {
         return;
       }
       dialog.hide();
-      runRemoteSwitchWrite(root, I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE,
-          () -> host.workspaceService().addRemote(root, name, url),
-          () -> I18n.get(I18nKeys.UI_GIT_REMOTE_ADDED, name),
-          I18nKeys.UI_GIT_REMOTE_ADD_FAILED, true);
+      runAddRemote(root, name, url);
     });
     dialog.addAction(cancel);
     dialog.addAction(confirm);
     dialog.show(host.overlay());
+  }
+
+  /**
+   * 添加远端，并在保存成功后自动 fetch 该远端一次。
+   *
+   * <p>fetch 失败不回滚远端配置，也不走失败流程：只记录日志并给 warning 提示；
+   * 无论 fetch 结果如何都刷新工作区并回到远端管理对话框。</p>
+   */
+  private void runAddRemote(Path root, String name, String url) {
+    if (support.gitSyncRunning()) {
+      host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_SYNC_BUSY));
+      return;
+    }
+    support.gitSyncRunning(true);
+    host.panel().setBusy(true);
+    host.setToolsDisabled(true);
+    host.panel().showSyncError("");
+    host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
+        I18nKeys.UI_STATUS_TASK_UPDATING_REMOTE);
+    host.workspaceExecutor().execute(() -> {
+      GitService.SwitchResult added = host.workspaceService().addRemote(root, name, url);
+      GitService.SyncResult fetched = added.ok()
+          ? host.workspaceService().fetchRemote(root, name) : null;
+      Platform.runLater(() -> {
+        support.finishGitWrite();
+        if (added.ok()) {
+          if (fetched == null || !fetched.ok()) {
+            String detail = fetched == null ? "" : WorkbenchGitSupport.gitDetail(fetched.message());
+            AppLog.warn(LogChannel.GIT, "remote_add_fetch_failed remote={0} detail={1}",
+                name, detail);
+            host.notices().show(FNotice.Level.WARNING,
+                I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+                I18n.get(I18nKeys.UI_GIT_REMOTE_ADDED_FETCH_FAILED, name, detail));
+          } else {
+            AppLog.info(LogChannel.GIT, "remote_add_fetch_done remote={0} output={1}",
+                name, LogRedactor.redact(fetched.message()));
+            host.notices().show(FNotice.Level.SUCCESS,
+                I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
+                I18n.get(I18nKeys.UI_GIT_REMOTE_ADDED, name));
+          }
+        } else {
+          String summary = WorkbenchGitSupport.gitKeyedFailure(new GitService.SyncResult(false,
+              added.message(), added.messageKey()));
+          if (summary.isBlank()) {
+            summary = I18n.get(I18nKeys.UI_GIT_REMOTE_ADD_FAILED,
+                WorkbenchGitSupport.gitDetail(added.message()));
+          }
+          support.showGitFailure(summary);
+        }
+        host.refreshWorkspace();
+        if (added.ok()) {
+          requestManageRemotes();
+        }
+      });
+    });
   }
 
   /** 弹窗编辑远端 URL。 */
