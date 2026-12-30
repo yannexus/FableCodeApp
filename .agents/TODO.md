@@ -8,6 +8,120 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-30 — 文件树新建文件 / 文件夹（工作区未提交）
+
+- [x] 数据层：`WorkspaceFileOps.create(root, targetDir, name, directory)`（校验目标目录与 `isValidName`，同名 `NAME_TAKEN` 不覆盖，分别 `Files.createFile` / `Files.createDirectory`）；`WorkspaceService.createPath` 委托并记日志、清目录缓存。
+- [x] 菜单：`FFileTree` 新增 `setOnNewFile` / `setOnNewFolder`；行右键标题下固定 `New File…` / `New Folder…`（目录行=newTarget 该目录、文件行=父目录），空白处右键始终提供两项，有剪贴板时再加 `Paste`；`WorkspacePanelView` 回调接线。
+- [x] 对话框：`Workbench.createWorkspaceEntry` 实时校验名称（空名 / 非法名禁用确认并提示），后台落盘，失败 error 通知，成功静默刷新、展开目标目录并选中新条目；新增 i18n 键（两份 bundle + `I18nKeys`）。
+- [x] 测试：`WorkspaceFileOpsTest` 新建 / 冲突 / 服务委托；`FFileTreeInteractionTest` 各入口目标目录并更新空白菜单项数；`WorkbenchWorkspacePasteTest.createFileAndFolderEndToEnd`；`WorkspaceFileOpsTest`、`FFileTreeInteractionTest`、`FFileTreeCompactTest`、`WorkbenchWorkspacePasteTest`、`WorkspacePanelTest`、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 真机走查（右键新建文件 / 文件夹、空白处根目录、重名错误提示、空目录显示与选中）。
+
+## 2026-12-30 — 控制台复制快捷键不再把按键输入进终端（工作区未提交）
+
+- [x] `TerminalCanvas` 复制识别扩展为 `Ctrl+Shift+C`、有选区 `Ctrl(+Alt/Shift)+C` / `Alt+C`、`Ctrl+Insert`、macOS `Cmd+C`；粘贴支持 `Ctrl+Shift+V`、`Ctrl+V`、`Cmd+V`、`Shift+Insert`。
+- [x] 所有已在 `KEY_PRESSED` 消费的按键（快捷键、特殊键、Ctrl / Alt 控制字符）记录按键码，在抬起前吞掉一次或多次补发的 `KEY_TYPED`（`KEY_RELEASED` / 失焦 / 下一次其它按键清理），防止控制字符 / 字符漏进 PTY。
+- [x] 有选区时 `Ctrl(+Shift/Alt)+R` 按复制处理，不再发送 `0x12`（`^R`）；无选区时 `Ctrl+R` 保持终端历史反向搜索；`Ctrl+Alt+字母` 直接吞掉，避免 PowerShell 将 `ESC+控制字符` 显示为字面量 `^Q` / `^R`。
+- [x] 测试：`TerminalCanvasTest.copyShortcutsDoNotLeakKeysToTerminal` 覆盖复制快捷键不写字节、补发多次 typed 被吞、选区 Ctrl+R 复制、无选区 Ctrl+R 仍发 `0x12`、`Ctrl+Alt+Q/R` 零字节与 `Ctrl+Alt+C` 复制；`TerminalCanvasTest`、`TerminalConsoleViewTest`、`TerminalKeyEncoderTest` 通过。
+- [ ] 真机走查（Windows ConPTY 下选区复制与 Ctrl+R / Ctrl+Alt 行为）。
+
+## 2026-12-30 — 字体设置合并为单正文字体 + 中文微软雅黑回退（`a2ddbec` 已提交）
+
+- [x] `AppSettings.Fonts` 简化为 `bodyFamily / bodySize / smoothing`，删除 mono 字段与旧 mono 常量；旧 `settings.json` 的 `monoFamily` / `monoSize` 忽略；`EditorFont` 继承正文族（含回退）。
+- [x] `SessionFontStyles` 全部会话文本选择器统一使用正文字体族与字号，删除 MONO_SELECTORS；`FontCatalog.supportsCjk` + `SessionFontStyles.resolvedFamily` 对不含中文字形的字体族整体回退 `Microsoft YaHei`（无微软雅黑回退系统默认）；`EditorFontStyles` 空族名继承带同样回退的正文族。
+- [x] Appearance 页删除 Code font / Code size 控件及四组 i18n 键；`FontCatalog` 列表仍保留 `JetBrains Mono` 供拉丁偏好选择（缺中文时自动回退微软雅黑）。
+- [x] 回退上一版 CJK 拆段：删除 `CjkRuns`，`FMessageBody` / `FMessageTable` 行内代码恢复单个 `Text`，`components.css` 移除 `.f-message-inline-code-cjk` 与行内代码独立字号；`INLINE_CODE_LIFT` 改为 0，行内代码与正文共用基线。
+- [x] 测试：`FontCatalogTest`（含 `nonCjkBodyFontFallsBackToMicrosoftYaHei`、`summaryActivityAndInlineCodeShareSingleBodyFont`）、`AppSettingsFontsTest`、`SettingsStoreTest`、`SettingsPagesTest`、`FilePaneTest`、`InlineCodeVerticalAlignTest`、`FMessageBodyListTest`、`FMessageTableTest`、`ConversationActivityTest`、`CssIntegrityTest`、`I18nTest` 通过。
+- [ ] 真机走查（Appearance 页精简、会话正文 / 代码块 / 行内代码 / 状态行字体一致性、缺中文字体时回退微软雅黑）；全量测试未复跑。
+
+## 2026-12-30 — SessionView 选区小间隙桥接（`58dfe7b` 已提交）
+
+- [x] `FTextSelection` 新增可选 `bridgeGaps(maxGap)`：同一个宿主 Path 内，相邻选区带垂直间隙 ≤ 阈值且水平范围有交叠时补桥接矩形；桥接上下边界吸附设备像素并与原带重叠 1px，默认关闭。
+- [x] `ConversationView` 选区启用 `bridgeGaps(12)`，桥接同一消息正文内段落 / 列表项 / 标题之间的窄空白；超过阈值的间距、水平错开的带和跨消息间距不桥接。
+- [x] 测试：`FTextSelectionTest` 新增 `bridgesSmallVerticalGapBetweenOverlappingBands`、`doesNotBridgeLargeGapOrDisjointBands`、`conversationSelectionBridgesParagraphGaps`；`FTextSelectionTest` 26 项通过。
+- [ ] 真机走查（SessionView 跨段落 / 列表 / 标题拖选观感）；全量测试未复跑。
+
+## 2026-12-29 — 代码 / diff 多行选区带断裂修复（`1f6dd22` 已提交）
+
+- [x] `FTextSelection` 新增 `bandRows(rowHeight, originY)`：固定行高视图按整行高度铺选区带，上下边界吸附设备像素网格，相邻选中行共用像素边界。
+- [x] `CodeLinesView` / `DiffLinesView` 布局时按行高启用整行选区带；会话正文其余选区保持原样。
+- [x] 新增 `FilePaneTest.multiLineSelectionBandsTouchWithoutVerticalGap`、`DiffPaneTest.multiLineSelectionBandsTouchWithoutVerticalGap`，更新选区带高度断言；`FilePaneTest`（26）、`DiffPaneTest`（12）通过。
+
+## 2026-12-29 — 审查 04b95a1 P2/P3 修复（工作区未提交）
+
+- [x] P2：确认 TextFlow 子 span 的 `translateY` 不参与选区带映射，无高低台阶；新增 `FilePaneTest.selectionBandStaysUniformWithOpticallyShiftedSpans` 锁定选区带顶/底一致并覆盖平移后的括号。
+- [x] P2：`ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines` 改用独立探针 Label 测行高，不再直接改写视口 Label 文本。
+- [x] P3：`docs/HANDOFF.md` 基线更新到 `04b95a1`，§2.125 / §2.126 标已提交，删除重复旧 §2.124 并保留浮动浮层版本；本文件与 `.mem/2026-12-29.md` 同步提交状态。
+- [ ] 真机走查；全量测试未复跑。
+
+## 2026-12-29 — 思考视口整三行高度修复（`04b95a1` 已提交）
+
+- [x] 思考滚动到位后顶部露出上一行下沿的根因：`reservedSummaryHeight` 预留 +2px，视口高度因此比三行字高多 2px。
+- [x] `ToolGroupView.syncThinkingGeometry` 将思考行 / 视口高度固定为 `min(内容高度, summaryLineHeight × 3)`，底部目标偏移对齐行边界。
+- [x] 新增 `ToolGroupViewTest.thinkingViewportHeightMatchesExactThreeTextLines`；`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest` 通过。
+
+## 2026-12-29 — 文件页签代码行光学垂直居中修复（`04b95a1` 已提交）
+
+- [x] `CodeLinesView` 增加 VISUAL bounds 探针，按当前字体测量主字体（`H`/`x` 中点）、中文、emoji 与数字行号的光学中心；布局后把 `TextFlow` 和行号分别平移到行高视觉中心，不再只居中字体度量盒。
+- [x] CJK / 全角与 emoji / 杂项符号拆成独立 `Text` span 并按各自墨迹中心施加 `translateY` 修正；括号类高符号 `()[]{}` 单独对齐小写 x-height 墨迹中心；字体 / 字号 / 行高变化后重算并重绑行。
+- [x] 新增 `FilePaneTest.rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber`；`FilePaneTest`（24）、`LineNumberColumnTest`（2）、`DiffPaneTest`（11）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 真机走查（不同字体 / 缩放比例下代码、中文、emoji、行号观感）；全量测试未复跑。
+
+## 2026-12-29 — 会话列表浮动搜索与键盘导航（`bc62724` 已提交）
+
+- [x] 搜索浮层：`SessionsPanelView` 头部搜索按钮绑定 `FPopover` 浮动筛选浮层（单行搜索框 + 清空按钮），不参与列表布局、不遮挡列表高度；修复原 `StackPane` 中 `FFlex` 被拉满宿主高度导致盖住搜索结果的问题。
+- [x] 过滤：标题 / Agent 名大小写不敏感子串匹配，含归档分组；首次输入自动展开归档、清空恢复搜索前展开态，归档计数只统计匹配行；无匹配显示 `No sessions match`，`hasSessions()` 仍按完整源列表判断。
+- [x] 交互：点外部 / Esc 收起浮层但保留过滤并高亮头部搜索按钮，清空按钮清空过滤；列表聚焦后 ↑ / ↓ / Home / End 移动高亮并滚动可见，Enter 打开，Delete 删除确认，Esc 清多选；搜索框内 ↓ / ↑ / Enter 操作匹配行。
+- [x] 文案与样式：新增 `ui.session.search*` 四键（两份 bundle）及 `.fx-session-search-panel` / `.fx-session-search-tool.filter-active` 等样式。
+- [x] 测试：`SessionSearchTest`（4 项）、`SessionMultiSelectTest`（3）、`WorkbenchActivityBarTest`（9）、`WorkbenchSessionTabRestoreTest`（5）共 21 项通过；`scripts/check-i18n.ps1` 通过。
+- [ ] 真机走查（搜索浮层位置与高度、过滤结果可见性、键盘导航、空态切换）；全量测试未复跑。
+
+## 2026-12-29 — Agent 活动显示优化（方案 A，`912c77d` 已提交）
+
+- [x] 底部活动行：运行工具显示 `动作 + 当前目标`（长目标保留尾部、上限 80 字符），`Waiting...` → `Preparing...`；行尾经过时间标签每秒刷新（`12s` / `1m 05s` / `1h 02m`），隐藏 / 离场停表，更新不重置扫光、不触发跟底。
+- [x] 分项行：失败 / 取消状态词（`Failed` / `Cancelled`），命令 / 子代理或 ≥1 秒操作显示耗时，编辑 `+N -N` 优先；行尾元信息右对齐分组；`sameRow` 比较耗时。
+- [x] 审查修复：当前工具与总行统一为“最后一个运行中工具”（纯排队显示 `Queued <目标>...`，等待审批带目标）；重新显示活动行时立即刷新耗时；长命令目标保留头部、路径保留尾部。
+- [x] 定向回归：`ToolGroupViewTest`（10）、`ConversationActivityTest`（23）、`SessionActivityPhaseTest`（5）、`SessionSubagentStatusTest`（2）、`SessionChromeStatusTest`（2）、`I18nTest` 通过；`i18n` 检查通过。
+- [x] 思考滚动稳定性：移除 4000 字符截头窗口、当前推理段保留完整文本，追加时不再每帧重排换行起点；滑动追加起点不早于当前偏移，消除先下跳再上滚；`ToolGroupViewTest.longThinkingKeepsFullTextAndScrollsMonotonically` 覆盖。
+- [x] 思考流式性能（3+4）：`normalizeThinking` 单趟扫描、相同文本跳过刷新；按钮 / 无障碍文本改 300 字符短预览；`syncThinkingGeometry` 尺寸未变不重复 `requestLayout`；动画改固定速度连续追底（去掉 90ms / 520ms 限幅）。
+- [ ] 真机走查（运行中底部目标 / 计时、等待审批、失败取消分项、长目标省略、长思考快速追加不抖动）；全量测试未复跑。
+
+## 2026-12-29 — 审查 P1–P4 修复（`277717c` 已提交未推送）
+
+- [x] **P1 滑动窗口滚动**：`ToolThinkingViewport` 识别缓冲截头后的滑动窗口（旧后缀 / 新前缀重叠提取新增片段），按新增片段高度计算滚动距离，超过 4000 字符后仍保持向上滚动动画；测试 `ToolGroupViewTest.slidingThinkingWindowStillAnimatesScroll`。
+- [x] **P2 总行统一预留高度**：所有状态统一预留 3 行高度，普通活动摘要仍只显示单行并由省略号截断，思考态使用 3 行滚动视口，状态切换不再引起贴底跟随整页跳动；更新 `ToolGroupViewTest` 与 `docs/UI_DESIGN.md`。
+- [x] **P3 文档状态同步**：`docs/HANDOFF.md` 基线更新到 `e1c3344` / 领先 5 个提交，§2.119 / §2.121 标为已提交，新增 §2.122；`.agents/TODO.md`、`.mem/2026-12-29.md` 同步。
+- [x] **P4 小修**：思考原文保留段落换行；`ToolSummary.activeText` 截断避免切开代理对；`ToolGroupView` 类与高度注释同步。
+- [x] 定向回归：`ToolGroupViewTest`（9）、`ToolGroupMotionTest`（5）、`ToolSummaryTest`（8）、`ConversationActivityTest`（22）、`ConversationToolSegmentTest`（3）、`I18nTest` 通过；`scripts/check-i18n.ps1` 通过。
+- [x] 已提交 `277717c`（本地未推送）；全量测试、真机走查仍需进行。
+
+## 2026-12-29 — 总行单行 / 思考滚动调整（`e1c3344` 已提交未推送；高度策略由上一节修订）
+
+- [x] `ToolGroupView` 思考态改为固定 3 行 `ToolThinkingViewport` 滚动视口：追加文本平滑向上滚动到底部锚点，替换 / 尺寸变化对齐，清空 / 隐藏 / 离开场景停止动画。
+- [x] 普通 Agent 活动总行固定单行：折叠换行与连续空白，超长省略；思考态之外不再多行显示。
+- [x] `ToolSummary.normalizeTarget` 折叠目标换行 / 制表符；`components.css` 注释同步（高度仍由 Java 管理）。
+- [x] 定向回归：`ToolGroupViewTest`、`ToolGroupMotionTest`、`ToolSummaryTest`、`ConversationActivityTest`、`SessionToolMergeTest`、`SessionActivityPhaseTest` 及 conversation 包共 116 项通过（0 失败 / 0 跳过）。
+- [x] 已提交 `e1c3344`（本地未推送）；全量测试、真机走查仍未做。
+
+## 2026-12-29 — 大型壳类拆分（`b3e25b5` 已提交未推送，待验收）
+
+- [x] Git 层：`GitService` 拆为门面 + `GitOperationsBase` + 六个操作助手；`WorkbenchGitActions` 拆为门面 + `WorkbenchGitSupport` + 六个动作助手，公共与包内静态钩子保持委托。
+- [x] `Workbench` 会话页签 / 列表索引 / 后台会话 / 重命名删除归档恢复移到 `WorkbenchSessions`；`AcpSessionService` / `ConversationView` / `SessionController` 按职责拆出单职责助手并保留旧入口委托。
+- [x] `SessionPane` 拆出 `SessionQuoteStrip`（引用卡片与 Markdown 编解码）与 `SessionQueuePanel`（待发队列面板），保留公共方法与 CSS 节点结构。
+- [x] 定向回归通过：Git / ACP / conversation / Workbench / SessionController / SessionPane 等 621 项，0 失败 / 6 跳过。
+- [x] 文档同步：`docs/DESIGN.md`、`docs/HANDOFF.md`（§1、§2.120、§3）、`.mem/2026-12-29.md`、`.agents/TODO.md`。
+- [ ] 全量测试、真机走查；等待用户确认后提交（不提前 commit / push）。
+
+## 2026-12-29 — 审查 P1–P5 修复（`ab3b907` 已提交未推送）
+
+- [x] P1 恢复页签兜底：`Workbench.showFileTab` 在无任何选中页签时兜底选中恢复的文件页签；测试 `WorkbenchSessionTabRestoreTest.startupWithOnlyFileTabsSelectsFallbackFileTab`。
+- [x] P2 总行高度单一来源：移除 `.f-tool-summary` 三个高度声明，`ToolGroupView` 仅在字体 / 内边距导致预留高度变化时写 `min/pref/max`，不再逐帧设置内联样式；测试 `ToolGroupViewTest`。
+- [x] 总行固定预留 3 行高度：任何状态（思考 / 工具 / 完成）统一预留，始终允许换行并裁切，状态切换与多行内容均不改变总行高度；测试 `ToolGroupViewTest.reservedSummaryHeightStaysFixedForMultilineToolContent`、`ConversationActivityTest`。
+- [x] P3 批量删除取消保留选区：`SessionsPanelView.setOnDeleteMany` 返回布尔值，`Workbench` 在确认回调里 `clearMultiSelection()`；测试 `SessionMultiSelectTest.asyncDeleteKeepsSelectionUntilCallerClears`。
+- [x] P4 旧长文件名快照路径：`SessionTranscriptStore.snapshotPath` 复用 `existingFile`；测试 `SessionTranscriptStoreTest.snapshotPathPrefersExistingLegacyFileUntilMigration`。
+- [x] P5 文档同步：`docs/UI_DESIGN.md` 清理残留统计说明并补高度单一来源；同步 `docs/HANDOFF.md`、`.mem/2026-12-28.md`、`.mem/2026-12-29.md`。
+- [ ] 真机验收 12-27–29 改动：会话列表 Ctrl / Shift 多选与批量删除（取消保留选区）、总行所有状态统一预留 3 行高度时贴底持续刷新 / 状态切换不抖动、思考超过 4000 字符仍滚动、普通活动摘要单行、恢复页签兜底与不抢占、旧长名快照复制路径。
+- [ ] 真机验收用户消息 / Agent 显示名实时刷新与回合耗时、内存优化后长会话恢复与滚动、gzip 快照与旧长名迁移。
+
 ## 2026-12-24 — 文档基线同步与真机验收待办
 
 - [x] 文档同步：`docs/HANDOFF.md`（§1 基线、§2.112–§2.114、§3–§5）、`docs/DESIGN.md`（§8.2 / §9.2 / §10）、`docs/UI_DESIGN.md`（§1 / §3.4 / §5.2 / §9.4 / §10）、`.mem/MEMORY.md`、`.mem/DOC-REVISIONS.md`、`.mem/2026-12-23.md`、`.mem/2026-12-24.md`。
@@ -716,6 +830,18 @@
 - [x] 页签关闭不再点亮整枚页签：`FTabBar.TabView` 不挂 `FRows`，pressed 只走页签自己的非关闭分支；
   `FTabBarClosePressTest` 覆盖。
 - [x] 全量测试：554 项 / 0 失败 / 0 错误 / 5 跳过（2026-12-02 整理后）。
+
+## 2026-12-30 · 新分支推送每次手动设置远端（工作区未提交）
+
+- [x] 取消无 upstream 时已有 `origin` 自动直推，以及发布对话框沿用 master / main 的远端与已存凭据。
+- [x] 发布对话框每次显示空白 URL 输入框；HTTP(S) 远端必填用户名 + 密码 / 令牌；相同 URL 复用已有远端，不同 URL 新增唯一命名远端，不改 master `origin`。
+- [x] 测试：`GitPublishBranchTest` 新增 `ensureRemoteForUrl` 两用例，`GitPublishBranchTest` / `I18nTest` 通过；真机走查待做。
+
+## 2026-12-30 · 控制台复制与修饰键防泄漏（`463dd0a` 已提交）
+
+- [x] `TerminalCanvas` 复制 / 粘贴快捷键扩展与 `suppressedTypedCode` 吞掉补发 `KEY_TYPED`；有选区 `Ctrl+R` 复制，`Ctrl+Alt+字母` 吞掉。
+- [x] 根因补修：单独按 Ctrl / Alt / Shift / Meta / AltGr 不再产生终端输入（`KeyCode.isModifierKey()` 直接消费，`modifierChar` 拒绝修饰键与控制字符回退，修复按 Ctrl 输出 `^Q`、按 Alt 输出 `^R`）。
+- [x] 测试：`TerminalCanvasTest.copyShortcutsDoNotLeakKeysToTerminal` 覆盖复制快捷键、修饰键零字节；`TerminalCanvasTest`、`TerminalConsoleViewTest`、`TerminalKeyEncoderTest` 通过；真机走查待做。
 
 ## 2026-12-02 · 三项交互修复（已随 `95c9e4c` / `7e733ee` 提交）
 

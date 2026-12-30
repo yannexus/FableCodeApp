@@ -18,8 +18,8 @@ import javafx.scene.Scene;
  * 文件编辑器字体样式：把独立的文件编辑器字体偏好生成一份仅作用于文件页签的 CSS，
  * 追加到 Scene 最后，加载顺序晚于会话字体样式。
  *
- * <p>编辑器字体族为空时跟随会话等宽字体族；字号、行高由 {@link AppSettings.EditorFont}
- * 独立控制，不受会话代码块字号影响。</p>
+ * <p>编辑器字体族为空时跟随会话正文字体族；字号、行高由 {@link AppSettings.EditorFont}
+ * 独立控制，不受会话正文字号影响。</p>
  */
 public final class EditorFontStyles {
 
@@ -72,7 +72,7 @@ public final class EditorFontStyles {
    * 生成 CSS 文本（测试也直接用这个入口核对选择器与数值）。
    *
    * @param editor       文件编辑器字体偏好
-   * @param sessionFonts 会话字体，用于空字体族时继承等宽字体
+   * @param sessionFonts 会话字体，用于空字体族时继承正文族
    * @return 完整 CSS
    */
   static String css(AppSettings.EditorFont editor, AppSettings.Fonts sessionFonts) {
@@ -81,7 +81,8 @@ public final class EditorFontStyles {
     StringBuilder out = new StringBuilder(256);
     out.append("/* generated file editor font override; do not edit */\n");
     rule(out, FILE_SELECTORS, "-fx-font-size: " + px(value.size()) + ";");
-    String family = value.resolvedFamily(sessionFonts);
+    String family = value.family().isEmpty()
+        ? SessionFontStyles.resolvedFamily(sessionFonts) : value.family();
     if (!family.isEmpty()) {
       rule(out, FILE_SELECTORS, "-fx-font-family: " + quote(family) + ";");
     }

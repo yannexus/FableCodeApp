@@ -2,6 +2,7 @@ package com.fablecode.ui.font;
 
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.settings.AppSettings;
+import com.fablecode.ui.components.FMessageBody;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.FutureTask;
@@ -121,22 +122,39 @@ class FontCatalogTest {
   }
 
   /**
-   * CSS 覆盖：族名带引号，正文 15、表头 14、代码 12.5，作用域只落在会话。
+   * CSS 覆盖：所有会话文本共用正文字体族与字号，表头 / 系统提示小一档，作用域只落在会话。
    */
   @Test
-  void cssOverridesBodyAndMonoGroups() {
-    AppSettings.Fonts fonts = new AppSettings.Fonts("JetBrains Mono", 15,
-        "Consolas", 12.5);
+  void cssOverridesAllConversationTextWithSingleBodyFont() {
+    AppSettings.Fonts fonts = new AppSettings.Fonts("Microsoft YaHei", 15);
     String css = SessionFontStyles.css(".fx-conversation", fonts);
 
     assertTrue(css.contains(".fx-conversation .f-message-text"));
     assertTrue(css.contains(".fx-conversation .f-code-text"));
-    assertTrue(css.contains("-fx-font-family: \"JetBrains Mono\";"));
+    assertTrue(css.contains(".fx-conversation .f-message-inline-code"));
+    assertTrue(css.contains(".fx-conversation .f-status-row-argument"));
+    assertTrue(css.contains("-fx-font-family: \"Microsoft YaHei\";"));
     assertTrue(css.contains("-fx-font-size: 15px;"));
     assertTrue(css.contains("-fx-font-size: 14px;"), "表头 / 系统提示应比正文小一档");
-    assertTrue(css.contains("-fx-font-size: 12.5px;"));
     assertTrue(css.contains("-fx-font-smoothing-type: lcd;"));
     assertTrue(css.contains("* {"), "正式样式应打到全场景，覆盖标题栏与设置页");
+  }
+
+  /**
+   * 选择不含中文字形的字体（如内置 JetBrains Mono）时，会话正文族自动回退到微软雅黑。
+   */
+  @Test
+  void nonCjkBodyFontFallsBackToMicrosoftYaHei() {
+    String css = SessionFontStyles.css(".fx-conversation",
+        new AppSettings.Fonts(FontCatalog.BUNDLED_FAMILY, 15));
+    if (FontCatalog.hasFamily("Microsoft YaHei")) {
+      assertTrue(css.contains("-fx-font-family: \"Microsoft YaHei\";"),
+          "不含 CJK 的正文字体应整体回退到微软雅黑，避免落到宋体");
+      assertFalse(css.contains("-fx-font-family: \"" + FontCatalog.BUNDLED_FAMILY + "\";"));
+    } else {
+      assertFalse(css.contains("-fx-font-family"),
+          "系统没有微软雅黑时回退到系统逻辑字体");
+    }
   }
 
   /**
@@ -144,7 +162,7 @@ class FontCatalogTest {
    */
   @Test
   void smoothingIsConfigurableAndScopedForPreview() {
-    AppSettings.Fonts fonts = new AppSettings.Fonts("Inter", 13, "Consolas", 12.5,
+    AppSettings.Fonts fonts = new AppSettings.Fonts("Microsoft YaHei", 13,
         AppSettings.Fonts.Smoothing.GRAY);
     String applied = SessionFontStyles.css(".fx-conversation", fonts);
     assertTrue(applied.contains("-fx-font-smoothing-type: gray;"));
@@ -186,15 +204,15 @@ class FontCatalogTest {
 
       Scene scene = new Scene(preview, 320, 200);
       int before = scene.getStylesheets().size();
-      SessionFontStyles.preview(preview, new AppSettings.Fonts(
-          FontCatalog.BUNDLED_FAMILY, 15, FontCatalog.BUNDLED_FAMILY, 12.5));
+      SessionFontStyles.preview(preview, new AppSettings.Fonts("Microsoft YaHei", 15));
       scene.getRoot().applyCss();
       scene.getRoot().layout();
 
-      assertEquals(FontCatalog.BUNDLED_FAMILY, body.getFont().getFamily());
+      assertEquals("Microsoft YaHei", body.getFont().getFamily());
       assertEquals(15, body.getFont().getSize(), 1e-4);
-      assertEquals(FontCatalog.BUNDLED_FAMILY, code.getFont().getFamily());
-      assertEquals(12.5, code.getFont().getSize(), 1e-4);
+      assertEquals("Microsoft YaHei", code.getFont().getFamily());
+      assertEquals(15, code.getFont().getSize(), 1e-4,
+          "会话只保留一套正文字体，代码块不再使用独立代码字号");
       assertEquals(before, scene.getStylesheets().size(),
           "预览应只写内联样式，不能向 Scene 追加样式表");
     });
@@ -223,15 +241,15 @@ class FontCatalogTest {
         root.getChildren().addAll(flow, code);
 
         Scene scene = new Scene(root, 320, 200);
-        SessionFontStyles.apply(scene, new AppSettings.Fonts(
-            FontCatalog.BUNDLED_FAMILY, 15, FontCatalog.BUNDLED_FAMILY, 12.5));
+        SessionFontStyles.apply(scene, new AppSettings.Fonts("Microsoft YaHei", 15));
         root.applyCss();
         root.layout();
 
-        assertEquals(FontCatalog.BUNDLED_FAMILY, body.getFont().getFamily());
+        assertEquals("Microsoft YaHei", body.getFont().getFamily());
         assertEquals(15, body.getFont().getSize());
-        assertEquals(FontCatalog.BUNDLED_FAMILY, code.getFont().getFamily());
-        assertEquals(12.5, code.getFont().getSize());
+        assertEquals("Microsoft YaHei", code.getFont().getFamily());
+        assertEquals(15, code.getFont().getSize(),
+            "代码块与正文共用正文字体与字号");
       });
     } finally {
       if (oldHome == null) {
@@ -241,14 +259,68 @@ class FontCatalogTest {
       }
     }
   }
-  /** 文件编辑器字体独立生成 CSS：字号独立；族为空时才继承会话等宽字体。 */
+  /**
+   * 工具总行、活动行与行内代码统一使用同一正文字体族与字号，不再区分代码字体。
+   *
+   * @param dir 临时应用根，避免污染用户 data/fonts
+   * @throws Exception FX 任务超时
+   */
+  @Test
+  void summaryActivityAndInlineCodeShareSingleBodyFont(@TempDir Path dir) throws Exception {
+    String oldHome = System.getProperty(AppPaths.HOME_PROPERTY);
+    System.setProperty(AppPaths.HOME_PROPERTY, dir.toString());
+    try {
+      fx(() -> {
+        FontCatalog.loadBundled();
+        VBox root = new VBox();
+        root.getStyleClass().add("fx-conversation");
+        Label summary = new Label("总行 中文");
+        summary.getStyleClass().add("f-tool-summary");
+        Label activity = new Label("活动 中文");
+        activity.getStyleClass().add("fx-conversation-activity-text");
+        FMessageBody body = new FMessageBody();
+        body.paragraph(List.of(FMessageBody.Inline.code("中文 foo 输出")));
+        root.getChildren().addAll(summary, activity, body);
+
+        Scene scene = new Scene(root, 360, 160);
+        SessionFontStyles.apply(scene, new AppSettings.Fonts("Microsoft YaHei", 15));
+        root.applyCss();
+        root.layout();
+
+        assertEquals("Microsoft YaHei", summary.getFont().getFamily(),
+            "工具总行应使用会话正文字体");
+        assertEquals("Microsoft YaHei", activity.getFont().getFamily(),
+            "Agent 活动行应使用会话正文字体");
+
+        TextFlow flow = (TextFlow) body.getChildren().getFirst();
+        assertEquals(1, flow.getChildren().size(), "行内代码不再按 CJK / 拉丁拆段");
+        Text code = (Text) flow.getChildren().getFirst();
+        assertEquals("中文 foo 输出", code.getText());
+        assertTrue(code.getStyleClass().contains("f-message-inline-code"));
+        assertEquals("Microsoft YaHei", code.getFont().getFamily(),
+            "行内代码应跟随会话正文字体族");
+        assertEquals(15, code.getFont().getSize(), 1e-4,
+            "行内代码应跟随会话正文字号");
+        assertEquals(0, code.getTranslateY(), 1e-6,
+            "行内代码与正文同族同号，不再做历史字号差补偿抬升");
+      });
+    } finally {
+      if (oldHome == null) {
+        System.clearProperty(AppPaths.HOME_PROPERTY);
+      } else {
+        System.setProperty(AppPaths.HOME_PROPERTY, oldHome);
+      }
+    }
+  }
+
+  /** 文件编辑器字体独立生成 CSS：字号独立；族为空时才继承会话正文字体。 */
   @Test
   void editorFontStylesAreIndependent() {
-    AppSettings.Fonts session = new AppSettings.Fonts("Inter", 13, "Consolas", 10);
+    AppSettings.Fonts session = new AppSettings.Fonts("Microsoft YaHei", 13);
     String inherit = EditorFontStyles.css(AppSettings.EditorFont.defaults(), session);
     assertTrue(inherit.contains(".fx-file-pane .fx-code-plain"));
     assertTrue(inherit.contains("-fx-font-size: 12.5px;"));
-    assertTrue(inherit.contains("-fx-font-family: \"Consolas\";"));
+    assertTrue(inherit.contains("-fx-font-family: \"Microsoft YaHei\";"));
 
     String own = EditorFontStyles.css(
         new AppSettings.EditorFont("JetBrains Mono", 16, 1.8), session);

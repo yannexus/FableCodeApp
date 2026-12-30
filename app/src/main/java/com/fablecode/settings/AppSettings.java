@@ -417,16 +417,28 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
      * @param layout    面板 / 抽屉布局
      * @param recentWorkspaces 最近工作区（最新在前，最多 5 个）
      * @param editorFont 文件编辑器字体（独立于会话字体）
+     * @param userAlias 用户消息身份行显示名；空串表示使用默认 You
      */
     public record Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
-                     List<String> recentWorkspaces, EditorFont editorFont) {
+                     List<String> recentWorkspaces, EditorFont editorFont, String userAlias) {
+
+        /** 用户显示名最大长度。 */
+        public static final int MAX_USER_ALIAS_LENGTH = 80;
 
         /**
          * 兼容旧调用：未提供文件编辑器字体时使用默认值（继承等宽字体族）。
          */
         public Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
                   List<String> recentWorkspaces) {
-            this(theme, locale, window, fonts, layout, recentWorkspaces, EditorFont.defaults());
+            this(theme, locale, window, fonts, layout, recentWorkspaces, EditorFont.defaults(), "");
+        }
+
+        /**
+         * 兼容旧调用：未提供用户显示名时默认为空（消息身份行显示 You）。
+         */
+        public Ui(String theme, String locale, Window window, Fonts fonts, Layout layout,
+                  List<String> recentWorkspaces, EditorFont editorFont) {
+            this(theme, locale, window, fonts, layout, recentWorkspaces, editorFont, "");
         }
 
         /**
@@ -440,6 +452,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
             layout = layout == null ? Layout.defaults() : layout;
             recentWorkspaces = normalizeRecent(recentWorkspaces);
             editorFont = editorFont == null ? EditorFont.defaults() : editorFont;
+            userAlias = normalizeUserAlias(userAlias);
         }
 
         /**
@@ -449,7 +462,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          */
         public static Ui defaults() {
             return new Ui("dark", "en-US", Window.defaults(), Fonts.defaults(), Layout.defaults(),
-                    List.of(), EditorFont.defaults());
+                    List.of(), EditorFont.defaults(), "");
         }
 
         /**
@@ -459,7 +472,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withWindow(Window value) {
-            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces, editorFont);
+            return new Ui(theme, locale, value, fonts, layout, recentWorkspaces, editorFont, userAlias);
         }
 
         /**
@@ -469,7 +482,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withFonts(Fonts value) {
-            return new Ui(theme, locale, window, value, layout, recentWorkspaces, editorFont);
+            return new Ui(theme, locale, window, value, layout, recentWorkspaces, editorFont, userAlias);
         }
 
         /**
@@ -479,7 +492,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withEditorFont(EditorFont value) {
-            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, value);
+            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, value, userAlias);
         }
 
         /**
@@ -489,7 +502,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withLayout(Layout value) {
-            return new Ui(theme, locale, window, fonts, value, recentWorkspaces, editorFont);
+            return new Ui(theme, locale, window, fonts, value, recentWorkspaces, editorFont, userAlias);
         }
 
         /**
@@ -499,7 +512,26 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 新界面偏好
          */
         public Ui withRecentWorkspaces(List<String> value) {
-            return new Ui(theme, locale, window, fonts, layout, value, editorFont);
+            return new Ui(theme, locale, window, fonts, layout, value, editorFont, userAlias);
+        }
+
+        /**
+         * 替换用户显示名（消息身份行里的 You 昵称）。
+         *
+         * @param value 新昵称；空串表示回到默认 You
+         * @return 新界面偏好
+         */
+        public Ui withUserAlias(String value) {
+            return new Ui(theme, locale, window, fonts, layout, recentWorkspaces, editorFont, value);
+        }
+
+        /**
+         * 去空白并截到长度上限；空值回到空串。
+         */
+        private static String normalizeUserAlias(String value) {
+            String alias = value == null ? "" : value.strip();
+            return alias.length() > MAX_USER_ALIAS_LENGTH
+                    ? alias.substring(0, MAX_USER_ALIAS_LENGTH) : alias;
         }
 
         /**
@@ -525,35 +557,24 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
     /**
      * 会话字体偏好。
      *
-     * <p>空 family 表示沿用系统默认 / 原有等宽栈；字号按 0.5px 取整并夹在合法范围内，
-     * 坏文件里的 0、NaN、超大值都不会把布局撑坏。</p>
+     * <p>只保留一套正文族 / 字号，正文、表格、代码块与状态信息共用。空 family 表示沿用
+     * 系统默认字体（中文 Windows 下中文由系统 UI 字体回退到微软雅黑）；字号按 0.5px 取整
+     * 并夹在合法范围内，坏文件里的 0、NaN、超大值都不会把布局撑坏。</p>
      *
-     * @param bodyFamily 正文、表格、状态行与系统提示的字体族
-     * @param bodySize   正文字号，默认 13
-     * @param monoFamily 代码、行内代码与等宽信息的字体族
-     * @param monoSize   等宽字号，默认 12.5
+     * @param bodyFamily 会话正文字体族
+     * @param bodySize   会话正文字号，默认 13
      * @param smoothing  字体抗锯齿方式，默认 LCD 子像素平滑
      */
-    public record Fonts(String bodyFamily, double bodySize, String monoFamily, double monoSize,
-                        Smoothing smoothing) {
+    public record Fonts(String bodyFamily, double bodySize, Smoothing smoothing) {
 
         /** 正文字号默认值。 */
         public static final double DEFAULT_BODY_SIZE = 13;
-
-        /** 等宽字号默认值。 */
-        public static final double DEFAULT_MONO_SIZE = 12.5;
 
         /** 正文字号下限。 */
         public static final double MIN_BODY_SIZE = 10;
 
         /** 正文字号上限。 */
         public static final double MAX_BODY_SIZE = 22;
-
-        /** 等宽字号下限。 */
-        public static final double MIN_MONO_SIZE = 8;
-
-        /** 等宽字号上限。 */
-        public static final double MAX_MONO_SIZE = 20;
 
         /**
          * 字体平滑方式。JavaFX 默认 GRAY；LCD 在小字号下更清晰，但放大看会有子像素彩边。
@@ -579,11 +600,9 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          *
          * @param bodyFamily 正文字体族
          * @param bodySize   正文字号
-         * @param monoFamily 等宽字体族
-         * @param monoSize   等宽字号
          */
-        public Fonts(String bodyFamily, double bodySize, String monoFamily, double monoSize) {
-            this(bodyFamily, bodySize, monoFamily, monoSize, Smoothing.LCD);
+        public Fonts(String bodyFamily, double bodySize) {
+            this(bodyFamily, bodySize, Smoothing.LCD);
         }
 
         /**
@@ -591,9 +610,7 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          */
         public Fonts {
             bodyFamily = normalizeFamily(bodyFamily);
-            monoFamily = normalizeFamily(monoFamily);
             bodySize = normalizeSize(bodySize, DEFAULT_BODY_SIZE, MIN_BODY_SIZE, MAX_BODY_SIZE);
-            monoSize = normalizeSize(monoSize, DEFAULT_MONO_SIZE, MIN_MONO_SIZE, MAX_MONO_SIZE);
             smoothing = smoothing == null ? Smoothing.LCD : smoothing;
         }
 
@@ -603,16 +620,16 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
          * @return 默认值
          */
         public static Fonts defaults() {
-            return new Fonts("", DEFAULT_BODY_SIZE, "", DEFAULT_MONO_SIZE);
+            return new Fonts("", DEFAULT_BODY_SIZE);
         }
 
         /**
          * 是否设置了自定义字体族。
          *
-         * @return true 表示正文或等宽至少一项不是默认栈
+         * @return true 表示正文不是默认字体
          */
         public boolean customFamily() {
-            return !bodyFamily.isEmpty() || !monoFamily.isEmpty();
+            return !bodyFamily.isEmpty();
         }
 
         /**
@@ -638,10 +655,10 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
     /**
      * 文件编辑器字体偏好。
      *
-     * <p>与会话字体完全独立：空族名默认跟随会话等宽字体（若等宽字体也未设置，则使用原有
-     * 等宽字体栈）。字号按 0.5px 取整，行高为倍率并按 0.05 取整，坏值回默认。</p>
+     * <p>与会话字体独立：空族名默认跟随会话正文字体（若正文也未设置，则使用系统默认字体）。
+     * 字号按 0.5px 取整，行高为倍率并按 0.05 取整，坏值回默认。</p>
      *
-     * @param family     字体族，空串表示跟随会话等宽字体
+     * @param family     字体族，空串表示跟随会话正文字体
      * @param size       字号，默认 12.5
      * @param lineHeight 行高倍率，默认 1.55
      */
@@ -684,16 +701,16 @@ public record AppSettings(int version, String activeAgent, Ui ui, Logging loggin
         }
 
         /**
-         * 实际生效的字体族：显式设置了编辑器字体就用自己的，否则继承会话等宽字体。
+         * 实际生效的字体族：显式设置了编辑器字体就用自己的，否则继承会话正文字体。
          *
          * @param fonts 会话字体；可为 null
-         * @return 字体族，空串表示沿用默认等宽字体栈
+         * @return 字体族，空串表示沿用系统默认字体
          */
         public String resolvedFamily(Fonts fonts) {
             if (!family.isEmpty()) {
                 return family;
             }
-            return fonts == null ? "" : fonts.monoFamily();
+            return fonts == null ? "" : fonts.bodyFamily();
         }
 
         /**

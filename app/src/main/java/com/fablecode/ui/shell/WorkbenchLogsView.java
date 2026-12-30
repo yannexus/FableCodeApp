@@ -68,6 +68,10 @@ final class WorkbenchLogsView {
   /** 打开日志目录的动作；测试可替换，避免真的拉起文件管理器。 */
   private Consumer<String> directoryOpener = FileActions::reveal;
 
+  /** 导出诊断包的动作；由 Workbench 提供保存对话框，测试可替换。 */
+  private Runnable diagnosticsExporter = () -> {
+  };
+
   /** 日志行容器。 */
   private VBox logRows;
 
@@ -195,9 +199,16 @@ final class WorkbenchLogsView {
     open.tooltip(I18n.get(I18nKeys.UI_LOG_OPEN_DIR));
     open.setOnAction(event -> revealLogDirectory());
     open.setDisable(!FileActions.canReveal());
+    FButton export = FButton.iconOnly(
+        FIcon.of(LucideIcon.Glyph.DOWNLOAD, "fx-log-tool-icon"));
+    export.getStyleClass().add("fx-log-export-button");
+    export.tooltip(I18n.get(I18nKeys.UI_LOG_EXPORT));
+    export.setAccessibleText(I18n.get(I18nKeys.UI_LOG_EXPORT));
+    export.setDisable(previewMode.getAsBoolean());
+    export.setOnAction(event -> diagnosticsExporter.run());
 
     FFlex tools = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    tools.add(level, channel, spacer, count, follow, clear, open);
+    tools.add(level, channel, spacer, count, follow, clear, open, export);
     tools.getStyleClass().add("fx-log-tools");
 
     Label empty = new Label();
@@ -345,6 +356,16 @@ final class WorkbenchLogsView {
    */
   void setDirectoryOpener(Consumer<String> handler) {
     directoryOpener = handler == null ? FileActions::reveal : handler;
+  }
+
+  /**
+   * 注入导出诊断包的动作（测试可替换，避免真的弹保存对话框）。
+   *
+   * @param handler 导出回调
+   */
+  void setDiagnosticsExporter(Runnable handler) {
+    diagnosticsExporter = handler == null ? () -> {
+    } : handler;
   }
 
   /**

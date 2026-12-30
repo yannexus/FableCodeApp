@@ -4,70 +4,106 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 汇总的计数从首个调用开始出现，与是否完成无关。 */
+/** 总行只显示当前运行工具与状态词，不显示任何统计数字。 */
 class ToolSummaryTest {
-  /** 构造只包含分类/状态的测试调用。 */
   private static ToolActivity tool(ToolKind kind, ToolState state) {
     return tool(kind, state, "");
   }
 
-  /** 构造带目标的测试调用。 */
   private static ToolActivity tool(ToolKind kind, ToolState state, String target) {
     return new ToolActivity("", "", target, kind, state, "", "", List.of());
   }
 
-  /** 队列、运行、结束时计数一致，活动后缀随状态变化。 */
-  @Test
-  void countsAppearBeforeCompletion() {
-    assertEquals("ran 1 command · Queued", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.QUEUED))));
-    assertEquals("ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.RUNNING))));
-    assertEquals("ran 1 command", ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.COMPLETED))));
-    // 同组已有运行工具时不补 `Queued`：运行扫光优先，避免状态堆叠。
-    assertEquals("ran 2 commands", ToolSummary.text(List.of(
-        tool(ToolKind.COMMAND, ToolState.RUNNING), tool(ToolKind.COMMAND, ToolState.QUEUED))));
+  private static ToolActivity named(String name, ToolKind kind, ToolState state, String target) {
+    return new ToolActivity(name, "", target, kind, state, "", "", List.of());
   }
 
-  /** 分类实时累加，尚未出现的分类不显示；完成前就有完整分类计数。 */
+  /** 完成 / 空闲只显示中性的 Tools 标签，不附带任何计数。 */
   @Test
-  void mixedCountsAccumulateWhileRunning() {
-    List<ToolActivity> tools = List.of(tool(ToolKind.READ, ToolState.COMPLETED),
-        tool(ToolKind.COMMAND, ToolState.COMPLETED), tool(ToolKind.READ, ToolState.COMPLETED),
-        tool(ToolKind.EDIT, ToolState.RUNNING));
-    assertEquals("ran 1 command, edited 1 file, read 2 files", ToolSummary.text(tools));
-    assertFalse(ToolSummary.text(tools).contains("searched"));
+  void completedGroupShowsOnlyGenericLabel() {
+    List<ToolActivity> tools = List.of(
+        tool(ToolKind.READ, ToolState.COMPLETED, "src/A.java"),
+        tool(ToolKind.EDIT, ToolState.COMPLETED, "src/B.java"),
+        tool(ToolKind.COMMAND, ToolState.COMPLETED));
+    String text = ToolSummary.text(tools);
+    assertEquals("Tools", text);
+    assertFalse(text.matches(".*\\d.*"), "总行不应出现统计数字: " + text);
   }
 
-  /** 失败和取消不伪装成成功，计数说明保留。 */
+  /** 运行中显示当前工具标签与目标，不附带计数。 */
   @Test
-  void failuresAndCancellationAreExplicit() {
-    assertEquals("ran 2 commands · 1 failed · 1 cancelled", ToolSummary.text(List.of(
-        tool(ToolKind.COMMAND, ToolState.FAILED), tool(ToolKind.COMMAND, ToolState.CANCELLED))));
-  }
-
-  /** Search/Fetch/Subagent/Other 分类与复数格式。 */
-  @Test
-  void otherCategoriesUseFixedLocalizedLabels() {
-    assertEquals("searched 1 time, fetched 1 resource, used 1 subagent, used 2 tools",
-        ToolSummary.text(List.of(
-        tool(ToolKind.SEARCH, ToolState.COMPLETED), tool(ToolKind.FETCH, ToolState.COMPLETED),
-        tool(ToolKind.SUBAGENT, ToolState.COMPLETED),
-        tool(ToolKind.OTHER, ToolState.COMPLETED), tool(ToolKind.OTHER, ToolState.COMPLETED))));
-  }
-
-  /** 同一文件 / 资源重复操作只计一次；没有目标路径的调用仍逐个计数。 */
-  @Test
-  void dedupesRepeatedFileTargetsButKeepsUntargetedCalls() {
+  void runningToolShowsTargetWithoutCounts() {
     String text = ToolSummary.text(List.of(
+        tool(ToolKind.READ, ToolState.COMPLETED, "src/A.java"),
+        named("Edit", ToolKind.EDIT, ToolState.RUNNING, "src/Main.java")));
+    assertEquals("Edit src/Main.java", text);
+    assertFalse(text.matches(".*\\d.*"), "总行不应出现统计数字: " + text);
+  }
+
+  /** 长目标保留尾部文件名。 */
+  @Test
+  void activeToolKeepsTailOfLongTarget() {
+    String longPath = "src/main/java/com/fablecode/" + "nested/".repeat(8)
+        + "VeryLongFileName.java";
+    String text = ToolSummary.text(List.of(
+        named("Edit", ToolKind.EDIT, ToolState.RUNNING, longPath)));
+    assertTrue(text.startsWith("Edit "), text);
+    assertTrue(text.contains("VeryLongFileName.java"), text);
+  }
+
+  /** 失败 / 取消 / 排队只显示状态词，不显示数量。 */
+  @Test
+  void statusWordsHaveNoNumbers() {
+    assertEquals("Tools \u00b7 Failed \u00b7 Cancelled", ToolSummary.text(List.of(
+        tool(ToolKind.COMMAND, ToolState.FAILED), tool(ToolKind.COMMAND, ToolState.CANCELLED))));
+    assertEquals("Tools \u00b7 Queued",
+        ToolSummary.text(List.of(tool(ToolKind.COMMAND, ToolState.QUEUED))));
+    // 同组已有运行工具时以当前工具为准，不再补 Queued；状态词仍保留。
+    String running = ToolSummary.text(List.of(
+        named("Run", ToolKind.COMMAND, ToolState.RUNNING, "mvn test"),
+        tool(ToolKind.COMMAND, ToolState.QUEUED),
+        tool(ToolKind.COMMAND, ToolState.FAILED)));
+    assertEquals("Run mvn test \u00b7 Failed", running);
+  }
+
+  /** 多次编辑同一文件 / 不同文件或多类别都不再生成统计数字。 */
+  @Test
+  void repeatedEditsNoLongerProduceStatistics() {
+    List<ToolActivity> tools = List.of(
         tool(ToolKind.EDIT, ToolState.COMPLETED, "src/Main.java"),
         tool(ToolKind.EDIT, ToolState.COMPLETED, "./src\\Main.java"),
-        tool(ToolKind.WRITE, ToolState.COMPLETED, "src/New.java"),
-        tool(ToolKind.WRITE, ToolState.COMPLETED, "src/New.java"),
+        new ToolActivity("", "", "src/New.java", ToolKind.WRITE, ToolState.COMPLETED, null, "",
+            List.of(), "", 12, 3),
         tool(ToolKind.READ, ToolState.COMPLETED, "src/Main.java"),
-        tool(ToolKind.READ, ToolState.COMPLETED, "src/Main.java"),
-        tool(ToolKind.READ, ToolState.COMPLETED, ""),
-        tool(ToolKind.READ, ToolState.COMPLETED, ""),
-        tool(ToolKind.FETCH, ToolState.COMPLETED, "https://example.com/doc"),
-        tool(ToolKind.FETCH, ToolState.COMPLETED, "https://example.com/doc")));
-    assertEquals("edited 1 file, wrote 1 file, read 3 files, fetched 1 resource", text);
+        tool(ToolKind.SEARCH, ToolState.COMPLETED),
+        tool(ToolKind.FETCH, ToolState.COMPLETED, "https://example.com/doc"));
+    assertEquals("Tools", ToolSummary.text(tools));
+  }
+
+  /** 空列表也回退到中性标签。 */
+  @Test
+  void emptyToolsFallbackToLabel() {
+    assertEquals("Tools", ToolSummary.text(List.of()));
+  }
+
+  /** 长目标尾部截断不会切开 UTF-16 代理对（emoji 等）。 */
+  @Test
+  void longTargetTruncationKeepsSurrogatePairsIntact() {
+    String target = "src/" + "\uD83D\uDE00" + "y".repeat(58);
+    String text = ToolSummary.text(List.of(
+        named("Edit", ToolKind.EDIT, ToolState.RUNNING, target)));
+    assertEquals("Edit \u2026" + "y".repeat(58), text);
+  }
+
+  /** 多行命令目标折叠为单个空格，总行摘要始终只有一行。 */
+  @Test
+  void multilineTargetCollapsesToSingleLine() {
+    String script = "$a = Get-Content README.md\r\nWrite-Output $a\n\tgit status";
+    String text = ToolSummary.text(List.of(
+        tool(ToolKind.COMMAND, ToolState.RUNNING, script)));
+    assertFalse(text.contains("\n"), text);
+    assertFalse(text.contains("\r"), text);
+    assertFalse(text.contains("\t"), text);
+    assertTrue(text.contains("Write-Output $a git status"), text);
   }
 }

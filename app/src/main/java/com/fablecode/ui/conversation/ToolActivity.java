@@ -72,6 +72,34 @@ public record ToolActivity(String name, String nameKey, String target, ToolKind 
     }
 
     /**
+     * 当前详情字符数（各行长度之和）；用于会话级详情预算。
+     *
+     * @return 字符数
+     */
+    public int detailChars() {
+        int total = 0;
+        for (String line : detailLines) {
+            if (line != null) {
+                total += line.length();
+            }
+        }
+        return total;
+    }
+
+    /**
+     * 去掉展开详情、保留摘要字段的副本。
+     *
+     * @return 无详情的活动；本来就没有详情时返回自身
+     */
+    public ToolActivity withoutDetails() {
+        if (detailLines.isEmpty()) {
+            return this;
+        }
+        return new ToolActivity(name, nameKey, target, kind, state, statusKey, duration,
+                List.of(), command, additions, deletions);
+    }
+
+    /**
      * 是否存在可展示的增删行统计。
      *
      * <p>只有编辑 / 写入类工具才展示 {@code +N -N}；读取文本、命令输出里恰好出现

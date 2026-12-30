@@ -2,7 +2,7 @@ package com.fablecode.workspace;
 
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -22,7 +22,15 @@ import java.util.Map;
  */
 final class DirectoryListingCache {
 
-    private final Map<Path, Entry> entries = new HashMap<>();
+    /** 缓存上限：LRU 淘汰，避免长期浏览大仓库时把所有目录列表常驻内存。 */
+    private static final int MAX_ENTRIES = 256;
+
+    private final Map<Path, Entry> entries = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Path, DirectoryListingCache.Entry> eldest) {
+            return size() > MAX_ENTRIES;
+        }
+    };
 
     /** 一条缓存：目录 mtime + 当时列出的直接子项。 */
     private record Entry(FileTime mtime, WorkspaceService.DirectoryListing listing) {
@@ -31,7 +39,14 @@ final class DirectoryListingCache {
     /** 查缓存；mtime 不一致或没记录时返回 {@code null}。 */
     synchronized WorkspaceService.DirectoryListing lookup(Path dir, FileTime mtime) {
         Entry entry = entries.get(dir);
-        return entry != null && entry.mtime().equals(mtime) ? entry.listing() : null;
+        if (entry == null) {
+            return null;
+        }
+        if (!entry.mtime().equals(mtime)) {
+            entries.remove(dir);
+            return null;
+        }
+        return entry.listing();
     }
 
     /** 记录一次列举结果。 */

@@ -151,6 +151,16 @@ class ConversationActivityTest {
     });
   }
 
+  /** 活动耗时格式化：秒 / 分秒 / 时分三档。 */
+  @Test
+  void activityElapsedFormatting() {
+    assertEquals("0s", ConversationView.formatActivityElapsed(0));
+    assertEquals("59s", ConversationView.formatActivityElapsed(59_999));
+    assertEquals("1m 00s", ConversationView.formatActivityElapsed(60_000));
+    assertEquals("1m 05s", ConversationView.formatActivityElapsed(65_000));
+    assertEquals("1h 01m", ConversationView.formatActivityElapsed(3_661_000));
+  }
+
   /** 会话结束隐藏活动行时槽位不收回，消息列高度与贴底滚动位置保持不变。 */
   @Test
   void endingActivityKeepsSlotHeightAndScrollPosition() throws Exception {
@@ -384,7 +394,7 @@ class ConversationActivityTest {
           ToolState.COMPLETED, "", "", List.of())));
       root.applyCss();
       root.layout();
-      assertTrue(summary.getText().contains("ran 1 command"));
+      assertEquals("Tools", summary.getText());
       assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
       assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
 
@@ -400,7 +410,7 @@ class ConversationActivityTest {
 
       group.update(List.of(new ToolActivity("", "", "mvn test", ToolKind.COMMAND,
           ToolState.RUNNING, "", "", List.of())));
-      assertEquals("ran 1 command", summary.getText());
+      assertEquals("Run mvn test", summary.getText());
       assertTrue(group.lookup(".fx-tool-summary-chevron").isVisible());
       assertFalse(group.lookup(".fx-tool-summary-sparkles").isVisible());
 
@@ -486,7 +496,7 @@ class ConversationActivityTest {
       assertFalse(group.isExpanded());
       assertFalse(group.lookup(".fx-tool-rows").isManaged());
       javafx.scene.control.Button summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
-      assertTrue(summary.getText().contains("read 1 file"));
+      assertEquals("Read docs/DESIGN.md", summary.getText());
       summary.fire();
       assertTrue(group.isExpanded());
       var row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
@@ -500,7 +510,7 @@ class ConversationActivityTest {
       root.layout();
       assertSame(group, view.lookup(".fx-tool-group"));
       assertTrue(group.isExpanded());
-      assertTrue(summary.getText().contains("ran 1 command, read 1 file"));
+      assertEquals("Run mvn test", summary.getText());
       row = (com.fableui.ui.components.FStatusRow) group.lookup(".fx-tool-row");
       assertTrue(row.isExpanded());
       // 展开后的总行箭头必须比分项更大（交换两种路径，不只放大空白图标槽）。
@@ -563,7 +573,8 @@ class ConversationActivityTest {
       var summary = (javafx.scene.control.Button) group.lookup(".fx-tool-summary");
       assertTrue(summary.isFocusTraversable());
       assertNull(summary.getTooltip(), "summary row no longer exposes a tooltip");
-      assertFalse(summary.isWrapText());
+      assertFalse(summary.isWrapText(), "activity summary stays on one line");
+      assertFalse(summary.getText().contains("\n"), "multiline command is collapsed into one summary line");
       for (boolean hover : List.of(false, true)) {
         summary.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("hover"), hover);
         summary.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("focused"), true);

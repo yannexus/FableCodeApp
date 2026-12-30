@@ -34,29 +34,40 @@ public final class SessionFontStyles {
   /** 设置页预览作用域。 */
   private static final String PREVIEW_SCOPE = ".fx-font-preview";
 
-  /** 正文族选择器（不带作用域）。 */
-  private static final String BODY_FAMILY_SELECTORS = String.join(",\n",
+  /** 会话内所有文本选择器（正文、代码、表格、状态行与各类等宽细节共用同一族）。 */
+  private static final String ALL_TEXT_SELECTORS = String.join(",\n",
       "SCOPE .f-message-text",
       "SCOPE .f-message-strong",
       "SCOPE .f-message-heading-text",
       "SCOPE .f-message-bullet-mark",
       "SCOPE .f-message-table-head-text",
+      "SCOPE .f-message-table-head-code",
+      "SCOPE .f-message-inline-code",
+      "SCOPE .f-code-text",
+      "SCOPE .f-tool-summary",
+      "SCOPE .fx-conversation-activity-text",
       "SCOPE .f-status-row-name",
-      "SCOPE .f-system-note-text");
+      "SCOPE .f-status-row-argument",
+      "SCOPE .f-status-row-duration",
+      "SCOPE .f-status-detail-text",
+      "SCOPE .f-status-row-hint",
+      "SCOPE .f-system-note-text",
+      "SCOPE .f-key-value-mono",
+      "SCOPE .fx-approval-mono",
+      "SCOPE .fx-approval-command",
+      "SCOPE .fx-session-details-value");
 
-  /** 正文尺寸选择器：正文、表格、状态名统一用基准字号。 */
-  private static final String BODY_SIZE_SELECTORS = String.join(",\n",
+  /** 正文尺寸选择器：除表头 / 系统提示外都使用同一正文基准字号。 */
+  private static final String TEXT_SIZE_SELECTORS = String.join(",\n",
       "SCOPE .f-message-text",
       "SCOPE .f-message-strong",
       "SCOPE .f-message-heading-text",
       "SCOPE .f-message-bullet-mark",
-      "SCOPE .f-status-row-name");
-
-  /** 等宽族选择器。 */
-  private static final String MONO_SELECTORS = String.join(",\n",
-      "SCOPE .f-code-text",
       "SCOPE .f-message-inline-code",
-      "SCOPE .f-message-table-head-code",
+      "SCOPE .f-code-text",
+      "SCOPE .f-tool-summary",
+      "SCOPE .fx-conversation-activity-text",
+      "SCOPE .f-status-row-name",
       "SCOPE .f-status-row-argument",
       "SCOPE .f-status-row-duration",
       "SCOPE .f-status-detail-text",
@@ -66,28 +77,25 @@ public final class SessionFontStyles {
       "SCOPE .fx-approval-command",
       "SCOPE .fx-session-details-value");
 
+  /** 表格头与系统提示选择器：比正文小一档。 */
+  private static final String SMALL_TEXT_SELECTORS = String.join(",\n",
+      "SCOPE .f-message-table-head-text",
+      "SCOPE .f-message-table-head-code",
+      "SCOPE .f-system-note-text");
 
-  /** 预览子树里走正文族 / 字号的样式类。 */
-  private static final List<String> BODY_FAMILY_CLASSES = List.of(
+  /** 预览子树里走会话正文族 / 字号的样式类。 */
+  private static final List<String> TEXT_CLASSES = List.of(
       "f-message-text", "f-message-strong", "f-message-heading-text",
-      "f-message-bullet-mark", "f-message-table-head-text", "f-status-row-name",
-      "f-system-note-text");
-
-  /** 预览子树里与正文同字号的样式类。 */
-  private static final List<String> BODY_SIZE_CLASSES = List.of(
-      "f-message-text", "f-message-strong", "f-message-heading-text",
-      "f-message-bullet-mark", "f-status-row-name");
+      "f-message-bullet-mark", "f-message-table-head-text", "f-message-table-head-code",
+      "f-message-inline-code", "f-code-text",
+      "f-tool-summary", "fx-conversation-activity-text", "f-status-row-name",
+      "f-status-row-argument", "f-status-row-duration", "f-status-detail-text",
+      "f-status-row-hint", "f-system-note-text", "f-key-value-mono",
+      "fx-approval-mono", "fx-approval-command", "fx-session-details-value");
 
   /** 预览子树里比正文小一档的样式类。 */
-  private static final List<String> BODY_SMALL_CLASSES = List.of(
-      "f-message-table-head-text", "f-system-note-text");
-
-  /** 预览子树里走等宽族 / 字号的样式类。 */
-  private static final List<String> PREVIEW_MONO_CLASSES = List.of(
-      "f-code-text", "f-message-inline-code", "f-message-table-head-code",
-      "f-status-row-argument", "f-status-row-duration", "f-status-detail-text",
-      "f-status-row-hint", "f-key-value-mono", "fx-approval-mono",
-      "fx-approval-command", "fx-session-details-value");
+  private static final List<String> SMALL_CLASSES = List.of(
+      "f-message-table-head-text", "f-message-table-head-code", "f-system-note-text");
   /** 每个 Scene 当前应用的样式表 URL。 */
   private static final Map<Scene, String> APPLIED = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -150,23 +158,37 @@ public final class SessionFontStyles {
     // 字体平滑不继承；正式会话打到全场景（含标题栏 / 抽屉 / 设置页），预览只打预览子树。
     rule(out, CONVERSATION_SCOPE.equals(scope) ? "*" : scope + " *",
         "-fx-font-smoothing-type: " + fonts.smoothing().cssValue() + ";");
-    if (!fonts.bodyFamily().isEmpty()) {
-      rule(out, BODY_FAMILY_SELECTORS.replace("SCOPE", scope),
-          "-fx-font-family: " + quote(fonts.bodyFamily()) + ";");
+    if (!resolvedFamily(fonts).isEmpty()) {
+      rule(out, ALL_TEXT_SELECTORS.replace("SCOPE", scope),
+          "-fx-font-family: " + quote(resolvedFamily(fonts)) + ";");
     }
-    rule(out, BODY_SIZE_SELECTORS.replace("SCOPE", scope),
+    rule(out, TEXT_SIZE_SELECTORS.replace("SCOPE", scope),
         "-fx-font-size: " + px(fonts.bodySize()) + ";");
-    rule(out, (scope + " .f-message-table-head-text"),
+    rule(out, SMALL_TEXT_SELECTORS.replace("SCOPE", scope),
         "-fx-font-size: " + px(Math.max(10, fonts.bodySize() - 1)) + ";");
-    rule(out, (scope + " .f-system-note-text"),
-        "-fx-font-size: " + px(Math.max(10, fonts.bodySize() - 1)) + ";");
-    if (!fonts.monoFamily().isEmpty()) {
-      rule(out, MONO_SELECTORS.replace("SCOPE", scope),
-          "-fx-font-family: " + quote(fonts.monoFamily()) + ";");
-    }
-    rule(out, MONO_SELECTORS.replace("SCOPE", scope),
-        "-fx-font-size: " + px(fonts.monoSize()) + ";");
     return out.toString();
+  }
+
+  /**
+   * 实际写入 CSS 的会话字体族。
+   *
+   * <p>空族名返回空串，沿用 JavaFX 系统逻辑字体（中文 Windows 下中文为微软雅黑 UI）；
+   * 显式选择的字体不含常用中文字形时，整段回退到 Microsoft YaHei，避免 JavaFX 的
+   * 缺字回退链落到 SimSun。</p>
+   *
+   * @param fonts 会话字体偏好
+   * @return 可用字体族或空串
+   */
+  static String resolvedFamily(AppSettings.Fonts fonts) {
+    String family = fonts == null ? "" : fonts.bodyFamily();
+    if (family.isEmpty()) {
+      return "";
+    }
+    if (FontCatalog.supportsCjk(family)) {
+      return family;
+    }
+    return FontCatalog.hasFamily(FontCatalog.CJK_FALLBACK_FAMILY)
+        ? FontCatalog.CJK_FALLBACK_FAMILY : "";
   }
 
   /**
@@ -195,27 +217,18 @@ public final class SessionFontStyles {
   /** 给单个预览节点拼内联样式；样式没变时不重复 setStyle，避免无谓的 CSS 失效。 */
   private static void applyInlinePreview(Node node, AppSettings.Fonts fonts) {
     List<String> classes = node.getStyleClass();
-    boolean bodyFamily = hasAnyClass(classes, BODY_FAMILY_CLASSES);
-    boolean bodySize = hasAnyClass(classes, BODY_SIZE_CLASSES);
-    boolean bodySmall = hasAnyClass(classes, BODY_SMALL_CLASSES);
-    boolean mono = hasAnyClass(classes, PREVIEW_MONO_CLASSES);
+    boolean text = hasAnyClass(classes, TEXT_CLASSES);
+    boolean small = hasAnyClass(classes, SMALL_CLASSES);
 
     StringBuilder style = new StringBuilder(96);
     style.append("-fx-font-smoothing-type: ").append(fonts.smoothing().cssValue()).append(';');
-    if (bodyFamily && !fonts.bodyFamily().isEmpty()) {
-      style.append("-fx-font-family: ").append(quote(fonts.bodyFamily())).append(';');
+    String family = resolvedFamily(fonts);
+    if (text && !family.isEmpty()) {
+      style.append("-fx-font-family: ").append(quote(family)).append(';');
     }
-    if (bodySize) {
-      style.append("-fx-font-size: ").append(px(fonts.bodySize())).append(';');
-    } else if (bodySmall) {
-      style.append("-fx-font-size: ")
-          .append(px(Math.max(10, fonts.bodySize() - 1))).append(';');
-    }
-    if (mono) {
-      if (!fonts.monoFamily().isEmpty()) {
-        style.append("-fx-font-family: ").append(quote(fonts.monoFamily())).append(';');
-      }
-      style.append("-fx-font-size: ").append(px(fonts.monoSize())).append(';');
+    if (text) {
+      double size = small ? Math.max(10, fonts.bodySize() - 1) : fonts.bodySize();
+      style.append("-fx-font-size: ").append(px(size)).append(';');
     }
     String next = style.toString();
     if (!next.equals(node.getStyle())) {

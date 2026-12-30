@@ -252,6 +252,24 @@ final class CodeLinesView extends Pane {
   /** 探针外层：借用 {@code .fx-code-line-text} 的行尾留白，量出的宽度和真实行一致。 */
   private final TextFlow measureFlow = new TextFlow(measureText);
 
+  /** 字形墨迹测量探针（VISUAL bounds，不挂场景、不参与布局）。 */
+  private final Text inkProbe = new Text();
+
+  /** 主字体的光学中心相对基线的偏移（负值在基线上方）；用于把文字视觉中心对齐行中心。 */
+  private double opticalCenter;
+
+  /** 中文回退字形相对主字体光学中心的垂直修正（正数向下）。 */
+  private double cjkOpticalShift;
+
+  /** emoji 回退字形相对主字体光学中心的垂直修正（正数向下）。 */
+  private double emojiOpticalShift;
+
+  /** 括号类高符号（()[]{}）的垂直修正：对齐小写 x-height 视觉中心，避免比正文明显偏高。 */
+  private double delimiterOpticalShift;
+
+  /** 数字行号的光学中心相对基线的偏移。 */
+  private double digitOpticalCenter;
+
   /**
    * 构造。
    *
@@ -275,6 +293,9 @@ final class CodeLinesView extends Pane {
     caretProbe.setManaged(false);
     caretProbe.setVisible(false);
     caretProbe.getStyleClass().addAll("fx-code-plain", FTextSelection.IGNORE_CLASS);
+    inkProbe.setManaged(false);
+    inkProbe.setVisible(false);
+    inkProbe.setBoundsType(javafx.scene.text.TextBoundsType.VISUAL);
     // 测量探针：不可见、不参与布局、不参与复制，只为了在首帧布局前就拿到 CSS 的行字体。
     measureText.getStyleClass().add("fx-code-plain");
     // CSS 字体变化（切换等宽字体族 / 字号）会作用到探针字体上，借此同步行高与行号列宽。
@@ -541,6 +562,8 @@ final class CodeLinesView extends Pane {
       rowsStale = false;
     }
     Insets insets = getInsets();
+    // 选区带铺满整行高（宿主是每一行 HBox，行内坐标从 0 起），避免多行选中时行间露出横向断裂带。
+    selection.bandRows(rowHeight, 0);
     int totalRows = rowCount();
     double viewportHeight = scroll.getViewportBounds().getHeight();
     double totalHeight = insets.getTop() + insets.getBottom() + totalRows * rowHeight;
@@ -592,7 +615,9 @@ final class CodeLinesView extends Pane {
 
     double y = insets.getTop() + first * rowHeight;
     for (int index = first; index < last; index++, y += rowHeight) {
-      rows.get(index).box.resizeRelocate(insets.getLeft(), y, width, rowHeight);
+      Row row = rows.get(index);
+      row.box.resizeRelocate(insets.getLeft(), y, width, rowHeight);
+      row.applyOpticalShift();
     }
     // 被钉住但已在窗口外的行保持在原行位置；宽度变化（例如窗口缩放）时一并跟随。
     for (int index : pinnedRows) {
@@ -603,6 +628,7 @@ final class CodeLinesView extends Pane {
       if (row != null) {
         row.box.resizeRelocate(insets.getLeft(), insets.getTop() + index * rowHeight, width,
             rowHeight);
+        row.applyOpticalShift();
       }
     }
     positionCaret(insets, first, last);
@@ -788,14 +814,37 @@ final class CodeLinesView extends Pane {
     double nextCharWidth = Math.max(4.0,
         Math.round(NUMBER_CHAR_WIDTH * scale * 100.0) / 100.0);
     double nextFontLineHeight = measureFontLineHeight(font);
+    double capCenter = visualCenter(font, "H");
+    double xCenter = visualCenter(font, "x");
+    double nextOpticalCenter = Double.isFinite(capCenter) && Double.isFinite(xCenter)
+        ? (capCenter + xCenter) / 2.0 : 0.0;
+    double cjkCenter = visualCenter(font, "\u4E2D");
+    double emojiCenter = visualCenter(font, "\uD83D\uDE00");
+    double digitCenter = visualCenter(font, "0");
+    double delimiterCenter = visualCenter(font, "(");
+    double nextCjkShift = Double.isFinite(cjkCenter) ? nextOpticalCenter - cjkCenter : 0.0;
+    double nextEmojiShift = Double.isFinite(emojiCenter) ? nextOpticalCenter - emojiCenter : 0.0;
+    double nextDelimiterShift = Double.isFinite(xCenter) && Double.isFinite(delimiterCenter)
+        ? xCenter - delimiterCenter : 0.0;
+    double nextDigitCenter = Double.isFinite(digitCenter) ? digitCenter : nextOpticalCenter;
     if (Math.abs(nextRowHeight - rowHeight) < 0.05
         && Math.abs(nextCharWidth - numberCharWidth) < 0.01
-        && Math.abs(nextFontLineHeight - fontLineHeight) < 0.05) {
+        && Math.abs(nextFontLineHeight - fontLineHeight) < 0.05
+        && Math.abs(nextOpticalCenter - opticalCenter) < 0.02
+        && Math.abs(nextCjkShift - cjkOpticalShift) < 0.02
+        && Math.abs(nextEmojiShift - emojiOpticalShift) < 0.02
+        && Math.abs(nextDelimiterShift - delimiterOpticalShift) < 0.02
+        && Math.abs(nextDigitCenter - digitOpticalCenter) < 0.02) {
       return;
     }
     rowHeight = nextRowHeight;
     numberCharWidth = nextCharWidth;
     fontLineHeight = nextFontLineHeight;
+    opticalCenter = nextOpticalCenter;
+    cjkOpticalShift = nextCjkShift;
+    emojiOpticalShift = nextEmojiShift;
+    delimiterOpticalShift = nextDelimiterShift;
+    digitOpticalCenter = nextDigitCenter;
     gutter = NUMBER_GAP_LEFT + NUMBER_GAP_RIGHT + digits * numberCharWidth;
     widestText = -1;
     measuredFont = null;
@@ -809,10 +858,12 @@ final class CodeLinesView extends Pane {
     for (Row row : rows.values()) {
       row.applyGutter();
       row.applyRowHeight();
+      row.rebind();
     }
     for (Row row : pool) {
       row.applyGutter();
       row.applyRowHeight();
+      row.rebind();
     }
     updateCaretVisibility();
     requestLayout();
@@ -1419,6 +1470,26 @@ final class CodeLinesView extends Pane {
     }
     return best;
   }
+  /**
+   * 用 VISUAL bounds 测量一个字样相对基线的墨迹垂直中心。
+   *
+   * @param font   当前行字体
+   * @param sample 测量样例
+   * @return 相对基线的墨迹中心偏移（负值在基线上方）；测量失败返回 NaN
+   */
+  private double visualCenter(Font font, String sample) {
+    if (font == null) {
+      return Double.NaN;
+    }
+    inkProbe.setFont(font);
+    inkProbe.setText(sample);
+    Bounds bounds = inkProbe.getLayoutBounds();
+    if (bounds == null || bounds.getHeight() <= 0 || !Double.isFinite(bounds.getMinY())) {
+      return Double.NaN;
+    }
+    return (bounds.getMinY() + bounds.getMaxY()) / 2.0;
+  }
+
   /** 字体独占一行的行高（与选区蓝底使用同一探针文本，保证光标 / 蓝底同源）。 */
   private static double measureFontLineHeight(Font font) {
     if (font == null) {
@@ -1543,6 +1614,86 @@ final class CodeLinesView extends Pane {
 
   /** 一行语法着色后的一段文字。 */
   private record Token(String text, String style) {}
+
+  /** 最终渲染的一段文字：在语法片段基础上按回退字形拆开并带垂直修正。 */
+  private record Span(String text, String style, double shift) {}
+
+  /** 把语法片段展开为渲染片段：CJK / emoji 回退字形单独成段并带上光学垂直修正。 */
+  private List<Span> withFallbackShifts(List<Token> tokens) {
+    List<Span> out = new ArrayList<>(tokens.size() + 2);
+    for (Token token : tokens) {
+      String value = token.text();
+      int length = value.length();
+      if (length == 0) {
+        out.add(new Span("", token.style(), 0));
+        continue;
+      }
+      int start = 0;
+      int kind = 0;
+      for (int index = 0; index < length; ) {
+        int codePoint = value.codePointAt(index);
+        int next = index + Character.charCount(codePoint);
+        int nextKind = fallbackKind(codePoint);
+        if (nextKind < 0) {
+          nextKind = kind;
+        }
+        if (nextKind != kind) {
+          if (index > start) {
+            out.add(new Span(value.substring(start, index), token.style(), shiftFor(kind)));
+          }
+          start = index;
+          kind = nextKind;
+        }
+        index = next;
+      }
+      if (start < length) {
+        out.add(new Span(value.substring(start), token.style(), shiftFor(kind)));
+      }
+    }
+    return out;
+  }
+
+  /** 回退字形类别对应的垂直修正。 */
+  private double shiftFor(int kind) {
+    if (kind == 1) {
+      return cjkOpticalShift;
+    }
+    if (kind == 2) {
+      return emojiOpticalShift;
+    }
+    return kind == 3 ? delimiterOpticalShift : 0.0;
+  }
+
+  /**
+   * 字形类别：0 主字体（拉丁 / 常见符号），1 CJK / 全角，2 emoji / 杂项符号，
+   * 3 括号类高符号；变体选择符与 ZWJ 返回 -1，跟随前一个字符。
+   */
+  private static int fallbackKind(int codePoint) {
+    if (codePoint == 0xFE0F || codePoint == 0xFE0E || codePoint == 0x200D
+        || (codePoint >= 0xFE00 && codePoint <= 0xFE0F)) {
+      return -1;
+    }
+    if (codePoint == '(' || codePoint == ')' || codePoint == '[' || codePoint == ']'
+        || codePoint == '{' || codePoint == '}') {
+      return 3;
+    }
+    if ((codePoint >= 0x1F000 && codePoint <= 0x1FAFF)
+        || (codePoint >= 0x1F1E6 && codePoint <= 0x1F1FF)
+        || (codePoint >= 0x2600 && codePoint <= 0x27BF)) {
+      return 2;
+    }
+    if ((codePoint >= 0x2E80 && codePoint <= 0x9FFF)
+        || (codePoint >= 0xF900 && codePoint <= 0xFAFF)
+        || (codePoint >= 0xFE30 && codePoint <= 0xFE4F)
+        || (codePoint >= 0xFF00 && codePoint <= 0xFFEF)
+        || (codePoint >= 0x3000 && codePoint <= 0x303F)
+        || (codePoint >= 0x3040 && codePoint <= 0x30FF)
+        || (codePoint >= 0xAC00 && codePoint <= 0xD7AF)
+        || (codePoint >= 0x20000 && codePoint <= 0x2FA1F)) {
+      return 1;
+    }
+    return 0;
+  }
 
   /**
    * 把一行按词法切成着色段；空行给一个空格，保证行高成立。
@@ -1682,6 +1833,14 @@ final class CodeLinesView extends Pane {
     /** 这一帧有没有新建节点 / 换样式类：等行挂进场景后再补一次 CSS。 */
     private boolean cssPending;
 
+    /** 已应用的流/行号垂直光学修正，避免每次布局重复写 translateY。 */
+    private double appliedFlowShift;
+
+    private double appliedNumberShift;
+
+    /** 最近一次绑定的视觉行号，用于字体变化后重新绑定样式 / 修正。 */
+    private int boundIndex = -1;
+
     Row() {
       number.getStyleClass().add("fx-code-line-number");
       numberCell.getChildren().add(number);
@@ -1717,8 +1876,41 @@ final class CodeLinesView extends Pane {
       box.setMaxHeight(rowHeight);
     }
 
+    /** 按当前光学度量重新绑定本行（字体变化后调用）。 */
+    private void rebind() {
+      if (boundIndex >= 0 && boundIndex < rowCount()) {
+        bind(boundIndex);
+      }
+    }
+
+    /**
+     * 按主字体光学中心重定位代码行与行号：居中视觉墨迹而不是只居中字体度量盒。
+     *
+     * <p>HBox 只负责把度量盒放进行高；这里再量一次实际基线位置，把文字流与行号分别
+     * 平移到行高的视觉中心。CJK / emoji 回退字形的修正已在各 span 的 translateY 上。</p>
+     */
+    private void applyOpticalShift() {
+      if (box.isNeedsLayout()) {
+        box.layout();
+      }
+      double flowBaseline = flow.getLayoutY() + flow.getBaselineOffset();
+      double flowShift = rowHeight / 2.0 - (flowBaseline + opticalCenter);
+      if (Math.abs(flowShift - appliedFlowShift) > 0.001) {
+        appliedFlowShift = flowShift;
+        flow.setTranslateY(flowShift);
+      }
+      double numberTop = numberCell.getLayoutY() + number.getBoundsInParent().getMinY();
+      double numberBaseline = numberTop + number.getBaselineOffset();
+      double numberShift = rowHeight / 2.0 - (numberBaseline + digitOpticalCenter);
+      if (Math.abs(numberShift - appliedNumberShift) > 0.001) {
+        appliedNumberShift = numberShift;
+        numberCell.setTranslateY(numberShift);
+      }
+    }
+
     /** 让本行显示第 {@code displayIndex} 条视觉行（0 起）的内容。 */
     private void bind(int displayIndex) {
+      boundIndex = displayIndex;
       int lineIndex;
       String text;
       boolean continuation = false;
@@ -1739,12 +1931,13 @@ final class CodeLinesView extends Pane {
       number.setText(continuation ? "" : String.valueOf(lineIndex + 1));
       applyGutter();
       applyRowHeight();
-      List<Token> target = lines[lineIndex].length() > MAX_HIGHLIGHT_LINE
+      List<Token> raw = lines[lineIndex].length() > MAX_HIGHLIGHT_LINE
           ? List.of(new Token(text.isEmpty() ? " " : text, "fx-code-plain"))
           : tokenize(text);
+      List<Span> target = withFallbackShifts(raw);
       boolean restyled = false;
       for (int i = 0; i < target.size(); i++) {
-        Token token = target.get(i);
+        Span token = target.get(i);
         Text node;
         if (i < tokens.size()) {
           node = tokens.get(i);
@@ -1761,12 +1954,14 @@ final class CodeLinesView extends Pane {
           node.getStyleClass().setAll(token.style());
           restyled = true;
         }
+        node.setTranslateY(token.shift());
         FTextSelection.sameLineGroup(node, lineGroup);
         node.setVisible(true);
       }
       for (int i = target.size(); i < tokens.size(); i++) {
         Text node = tokens.get(i);
         node.setText("");
+        node.setTranslateY(0);
         node.setVisible(false);
         FTextSelection.sameLineGroup(node, null);
       }

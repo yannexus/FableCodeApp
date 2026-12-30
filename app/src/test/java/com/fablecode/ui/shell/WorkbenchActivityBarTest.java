@@ -228,7 +228,13 @@ class WorkbenchActivityBarTest {
             assertNotNull(leftPanel, "left panel not found");
             assertNotNull(tabBar, "tab bar not found");
 
-            FButton add = (FButton) leftPanel.tools().getChildren().get(0);
+            FButton add = leftPanel.tools().getChildren().stream()
+                .filter(FButton.class::isInstance)
+                .map(FButton.class::cast)
+                .filter(button -> button.getTooltip() instanceof Tooltip tip
+                    && I18n.get(I18nKeys.UI_PANEL_NEW_SESSION).equals(tip.getText()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("new session button not found"));
             assertEquals(I18n.get(I18nKeys.UI_PANEL_NEW_SESSION),
                 ((Tooltip) add.getTooltip()).getText(), "conversation panel + should hint at new session");
             assertNotNull(add.getOnAction(), "conversation panel + should attach the new session action");

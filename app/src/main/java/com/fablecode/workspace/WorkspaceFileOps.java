@@ -79,6 +79,50 @@ public final class WorkspaceFileOps {
     }
 
     /**
+     * 在工作区内指定目录下新建空文件或空文件夹（文件树右键 New File / New Folder）。
+     *
+     * <p>目标目录必须是工作区根或其中已存在的目录；名称必须是单个合法条目名，同名不覆盖。
+     * 新建文件写入空内容，不继承任何模板。</p>
+     *
+     * @param root      工作区根目录
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @param name      新条目名称（单段，不含路径）
+     * @param directory true 新建文件夹，false 新建空文件
+     * @return 结果（成功时 paths 为新条目相对路径）
+     */
+    public static Result create(Path root, String targetDir, String name, boolean directory) {
+        if (root == null) {
+            return Result.failure(Error.INVALID_TARGET, List.of());
+        }
+        Path base = root.toAbsolutePath().normalize();
+        Path dir = resolveTarget(base, targetDir);
+        if (dir == null) {
+            return Result.failure(Error.INVALID_TARGET, List.of());
+        }
+        if (!isValidName(name)) {
+            return Result.failure(Error.INVALID_NAME, List.of());
+        }
+        Path target = dir.resolve(name).normalize();
+        if (!target.getParent().equals(dir)) {
+            return Result.failure(Error.INVALID_NAME, List.of());
+        }
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return Result.failure(Error.NAME_TAKEN, List.of());
+        }
+        try {
+            if (directory) {
+                Files.createDirectory(target);
+            } else {
+                Files.createFile(target);
+            }
+        } catch (IOException failure) {
+            return Result.failure(Files.exists(target, LinkOption.NOFOLLOW_LINKS)
+                ? Error.NAME_TAKEN : Error.IO_FAILED, List.of());
+        }
+        return new Result(true, List.of(relativePath(base, target)), Error.NONE);
+    }
+
+    /**
      * 重命名工作区内的文件 / 文件夹（只在原目录内改名，不移动）。
      *
      * <p>

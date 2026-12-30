@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -260,6 +261,44 @@ class GitPublishBranchTest {
         assertEquals(I18nKeys.UI_GIT_REMOTE_EXISTS,
             service.addRemote(root, "origin", "https://example.invalid/other.git").messageKey());
         assertEquals(List.of("origin"), service.listRemotes(root));
+    }
+
+    /** 手动填入与已有远端相同的 URL：复用现有远端名，不新增重复远端。 */
+    @Test
+    void ensureRemoteForUrlReusesExistingRemoteWithSameUrl() throws Exception {
+        initBare();
+        String url = bare.toUri().toString();
+        assertTrue(service.addRemote(root, "origin", url).ok());
+        assertEquals("origin", service.ensureRemoteForUrl(root, url));
+        assertEquals(List.of("origin"), service.listRemotes(root));
+        assertEquals("", service.ensureRemoteForUrl(root, "  "));
+    }
+
+    /** 手动填入不同于 origin 的 URL：新增唯一命名远端，不改 origin，且能 push -u 绑定该远端。 */
+    @Test
+    void ensureRemoteForUrlAddsUniqueRemoteForDifferentUrl(@TempDir Path otherBare) throws Exception {
+        initBare();
+        git(otherBare, "init", "--bare", "-b", "main");
+        String originUrl = bare.toUri().toString();
+        String otherUrl = otherBare.toUri().toString();
+        assertTrue(service.addRemote(root, "origin", originUrl).ok());
+
+        String remote = service.ensureRemoteForUrl(root, otherUrl);
+        assertFalse(remote.isBlank());
+        assertNotEquals("origin", remote, "不同地址不能覆盖或复用 origin");
+        assertEquals(2, service.listRemotes(root).size());
+        assertEquals(otherUrl.replaceAll("/+$", ""), service.remoteUrl(root, remote));
+        assertEquals(originUrl, service.remoteUrl(root, "origin"),
+            "master 的 origin 地址不能被改动");
+
+        git(root, "switch", "-c", "feature", "--no-track");
+        Files.writeString(root.resolve("feature.txt"), "feature\n");
+        git(root, "add", "feature.txt");
+        git(root, "commit", "-m", "feature");
+        GitService.SyncResult result = service.pushWithUpstream(root, remote, "feature");
+        assertTrue(result.ok(), result.message());
+        assertEquals(remote, git(root, "config", "--get", "branch.feature.remote"));
+        assertTrue(service.listRemoteBranches(root).contains(remote + "/feature"));
     }
 
     /** 用临时目录当裸仓库远端（不需要网络）。 */

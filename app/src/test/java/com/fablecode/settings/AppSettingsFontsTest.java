@@ -7,38 +7,33 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 会话字体偏好：默认字号 13 / 12.5，非法值回默认并按 0.5 夹到范围。
+ * 会话字体偏好：只保留一套正文字体，默认字号 13，非法值回默认并按 0.5 夹到范围。
  */
 class AppSettingsFontsTest {
 
   /**
-   * 默认正文 13、代码 12.5，族为空表示沿用原有字体栈。
+   * 默认正文 13，族为空表示沿用系统默认字体。
    */
   @Test
   void defaultsUseThirteenForBody() {
     AppSettings.Fonts fonts = AppSettings.Fonts.defaults();
     assertEquals(13, fonts.bodySize());
-    assertEquals(12.5, fonts.monoSize());
     assertEquals("", fonts.bodyFamily());
-    assertEquals("", fonts.monoFamily());
     assertEquals(AppSettings.Fonts.Smoothing.LCD, fonts.smoothing());
     assertFalse(fonts.customFamily());
   }
 
   /**
-   * 字号按 0.5 取整并夹到 10–22 / 8–20。
+   * 字号按 0.5 取整并夹到 10–22。
    */
   @Test
   void sizesAreRoundedAndClamped() {
-    AppSettings.Fonts fonts = new AppSettings.Fonts(" ", 9.2, null, 25);
+    AppSettings.Fonts fonts = new AppSettings.Fonts(" ", 9.2);
     assertEquals("", fonts.bodyFamily());
-    assertEquals("", fonts.monoFamily());
     assertEquals(10, fonts.bodySize());
-    assertEquals(20, fonts.monoSize());
 
-    AppSettings.Fonts rounded = new AppSettings.Fonts("Inter", 13.26, "Consolas", 12.74);
+    AppSettings.Fonts rounded = new AppSettings.Fonts("Microsoft YaHei", 13.26);
     assertEquals(13.5, rounded.bodySize());
-    assertEquals(12.5, rounded.monoSize());
     assertTrue(rounded.customFamily());
   }
 
@@ -47,9 +42,9 @@ class AppSettingsFontsTest {
    */
   @Test
   void nonFiniteSizesFallBack() {
-    assertEquals(13, new AppSettings.Fonts("", 0, "", 0).bodySize());
-    assertEquals(12.5, new AppSettings.Fonts("", Double.NaN, "", Double.NaN).monoSize());
-    assertEquals(13, new AppSettings.Fonts("", Double.POSITIVE_INFINITY, "", 0).bodySize());
+    assertEquals(13, new AppSettings.Fonts("", 0).bodySize());
+    assertEquals(13, new AppSettings.Fonts("", Double.NaN).bodySize());
+    assertEquals(13, new AppSettings.Fonts("", Double.POSITIVE_INFINITY).bodySize());
   }
 
   /**
@@ -58,7 +53,7 @@ class AppSettingsFontsTest {
   @Test
   void smoothingDefaultsToLcd() {
     assertEquals(AppSettings.Fonts.Smoothing.LCD,
-        new AppSettings.Fonts("", 13, "", 12.5, null).smoothing());
+        new AppSettings.Fonts("", 13, null).smoothing());
     assertEquals("gray", AppSettings.Fonts.Smoothing.GRAY.cssValue());
     assertEquals("lcd", AppSettings.Fonts.Smoothing.LCD.cssValue());
   }
@@ -70,9 +65,9 @@ class AppSettingsFontsTest {
   void uiReplacementKeepsOtherFields() {
     AppSettings.Ui ui = AppSettings.Ui.defaults()
         .withRecentWorkspaces(java.util.List.of("D:/work/demo"))
-        .withFonts(new AppSettings.Fonts("Inter", 14, "Consolas", 12));
+        .withFonts(new AppSettings.Fonts("Microsoft YaHei", 14));
     assertEquals("D:/work/demo", ui.recentWorkspaces().getFirst());
-    assertEquals("Inter", ui.fonts().bodyFamily());
+    assertEquals("Microsoft YaHei", ui.fonts().bodyFamily());
     assertEquals("dark", ui.theme());
   }
   /** 文件编辑器字体：默认字号 12.5 / 行高 1.55，坏值回默认，按步进取整并夹范围。 */
@@ -82,8 +77,8 @@ class AppSettingsFontsTest {
     assertEquals("", defaults.family());
     assertEquals(12.5, defaults.size());
     assertEquals(1.55, defaults.lineHeight());
-    assertEquals("Consolas", defaults.resolvedFamily(
-        new AppSettings.Fonts("", 13, "Consolas", 12)));
+    assertEquals("Microsoft YaHei", defaults.resolvedFamily(
+        new AppSettings.Fonts("Microsoft YaHei", 13)));
 
     AppSettings.EditorFont clamped = new AppSettings.EditorFont(" ", 1, 9.0);
     assertEquals("", clamped.family());
@@ -104,7 +99,7 @@ class AppSettingsFontsTest {
   @Test
   void uiEditorFontReplacementKeepsOtherFields() {
     AppSettings.Ui ui = AppSettings.Ui.defaults()
-        .withFonts(new AppSettings.Fonts("Inter", 14, "Consolas", 12))
+        .withFonts(new AppSettings.Fonts("Microsoft YaHei", 14))
         .withEditorFont(new AppSettings.EditorFont("JetBrains Mono", 15, 1.7));
     assertEquals(14, ui.fonts().bodySize());
     assertEquals(15, ui.editorFont().size());

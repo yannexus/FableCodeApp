@@ -231,6 +231,10 @@
     -fx-text-fill: -fx-fableui-text-secondary;
 }
 
+.fx-conversation-activity-elapsed {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+
 /* 汇总行箭头沿用次级文本色。 */
 .fx-tool-summary-icon { -fx-stroke: -fx-fableui-text-secondary; }
 

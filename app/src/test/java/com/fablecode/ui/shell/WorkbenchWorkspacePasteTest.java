@@ -93,10 +93,14 @@ class WorkbenchWorkspacePasteTest {
         }
         fx(() -> {
             String renameTitle = I18n.get(I18nKeys.UI_FILE_RENAME_TITLE);
+            String newFileTitle = I18n.get(I18nKeys.UI_FILE_NEW_FILE_TITLE);
+            String newFolderTitle = I18n.get(I18nKeys.UI_FILE_NEW_FOLDER_TITLE);
             String deletePrefix = "Delete \u201c";
             for (Window window : List.copyOf(Window.getWindows())) {
                 if (window instanceof Stage stage
                     && (renameTitle.equals(stage.getTitle())
+                        || newFileTitle.equals(stage.getTitle())
+                        || newFolderTitle.equals(stage.getTitle())
                         || (stage.getTitle() != null && stage.getTitle().startsWith(deletePrefix)))) {
                     stage.close();
                 }
@@ -233,7 +237,55 @@ class WorkbenchWorkspacePasteTest {
             "重命名成功不应弹通知");
     }
 
-    /** 命名冲突：重命名成已存在的名称时报错通知，磁盘保持原样。 */
+    /** 文件树新建文件 / 文件夹：目录行进该目录、空目录可靠空白菜单建到根，空文件落盘并选中。 */
+    @Test
+    void createFileAndFolderEndToEnd() throws Exception {
+        workspace = Files.createTempDirectory("fablecode-create-ws");
+        appHome = Files.createTempDirectory("fablecode-create-home");
+        Files.createDirectories(workspace.resolve("src"));
+        Workbench workbench = openWorkspace(workspace);
+        FFileTree tree = treeOf(workbench);
+        waitFor("tree should list workspace root", () -> row(tree, "src") != null);
+        int noticesBefore = callFx(() -> workbench.noticeCenter().history().size());
+
+        // 目录行右键新建文件：对话框空名禁用，填合法名后落到该目录，刷新并选中。
+        fireMenu(tree, workbench, "src", "New File…");
+        submitCreateDialog(I18nKeys.UI_FILE_NEW_FILE_TITLE, "", false);
+        submitCreateDialog(I18nKeys.UI_FILE_NEW_FILE_TITLE, "Index.java", true);
+        waitFor("new file should exist in src", () ->
+            Files.exists(workspace.resolve("src/Index.java")));
+        assertEquals("", waitUntilReadable(workspace.resolve("src/Index.java")),
+            "新建文件应为空文件");
+        waitFor("tree should show and select the new file", () -> {
+            Node created = row(tree, "Index.java");
+            return created != null && "src/Index.java".equals(tree.selectedPath());
+        });
+        assertTrue(callFx(() -> tree.expandedPaths().contains("src")),
+            "新建文件所在目录应展开");
+
+        // 空白处右键新建文件夹到工作区根。
+        fireBlankMenu(workbench, tree, "New Folder…");
+        submitCreateDialog(I18nKeys.UI_FILE_NEW_FOLDER_TITLE, "bad:name", false);
+        submitCreateDialog(I18nKeys.UI_FILE_NEW_FOLDER_TITLE, "assets", true);
+        waitFor("new folder should exist at root", () -> Files.isDirectory(workspace.resolve("assets")));
+        waitFor("tree should show the new folder", () -> row(tree, "assets") != null);
+        assertEquals(noticesBefore, callFx(() -> workbench.noticeCenter().history().size()),
+            "新建成功不应弹通知");
+
+        // 同名冲突：报错通知且不覆盖已有文件。
+        Files.writeString(workspace.resolve("src/Index.java"), "keep");
+        fireMenu(tree, workbench, "src", "New File…");
+        submitCreateDialog(I18nKeys.UI_FILE_NEW_FILE_TITLE, "Index.java", true);
+        waitFor("error notice should appear", () -> {
+            FNoticeCenter.NoticeRecord notice = lastNotice(workbench);
+            return notice != null && notice.level() == FNotice.Level.ERROR;
+        });
+        assertEquals(I18n.get(I18nKeys.UI_FILE_OP_NAME_TAKEN), lastNotice(workbench).message());
+        assertEquals("keep", Files.readString(workspace.resolve("src/Index.java")),
+            "同名冲突不应覆盖已有文件");
+    }
+
+/** 命名冲突：重命名成已存在的名称时报错通知，磁盘保持原样。 */
     @Test
     void renameToExistingNameReportsError() throws Exception {
         workspace = Files.createTempDirectory("fablecode-rename-taken-ws");
@@ -351,6 +403,40 @@ class WorkbenchWorkspacePasteTest {
             "删除成功不应弹通知");
     }
 
+/** 在当前打开的「New File / New Folder」对话框里填名称并（可选）确认提交。 */
+    private void submitCreateDialog(String titleKey, String name, boolean submit) throws Exception {
+        fx(() -> {
+            Stage dialog = null;
+            String title = I18n.get(titleKey);
+            for (Window window : List.copyOf(Window.getWindows())) {
+                if (window instanceof Stage stage && title.equals(stage.getTitle())) {
+                    dialog = stage;
+                    break;
+                }
+            }
+            assertNotNull(dialog, "create dialog should be shown: " + title);
+            dialog.getScene().getRoot().applyCss();
+            TextField field = (TextField) dialog.getScene().getRoot().lookup(".f-text-field");
+            assertNotNull(field, "create field should exist");
+            Button confirm = null;
+            String action = I18n.get(I18nKeys.UI_FILE_NEW_ACTION);
+            for (Node node : dialog.getScene().getRoot().lookupAll(".f-button")) {
+                if (node instanceof Button button && action.equals(button.getText())) {
+                    confirm = button;
+                    break;
+                }
+            }
+            assertNotNull(confirm, "create confirm button should exist");
+            field.setText(name);
+            if (!submit) {
+                assertTrue(confirm.isDisabled(), "invalid or empty name should disable create: " + name);
+                return;
+            }
+            assertFalse(confirm.isDisabled(), "valid name should enable create: " + name);
+            confirm.fire();
+        });
+    }
+
 /**
      * 在当前打开的「Rename」对话框里填名称并（可选）确认提交。
      *
@@ -454,6 +540,16 @@ class WorkbenchWorkspacePasteTest {
             Node row = row(tree, rowName);
             assertNotNull(row, "row not found: " + rowName);
             Event.fireEvent(row, contextMenu());
+            rootPane.applyCss();
+            item(rootPane, actionTitle).fire();
+        });
+    }
+
+    /** 右键文件树空白处（工作区根）并点击菜单里的指定动作。 */
+    private void fireBlankMenu(Workbench workbench, FFileTree tree, String actionTitle)
+        throws Exception {
+        fx(() -> {
+            Event.fireEvent(tree, contextMenu());
             rootPane.applyCss();
             item(rootPane, actionTitle).fire();
         });

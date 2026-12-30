@@ -21,18 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 行内代码 / 文件名 / 命令与正文必须共用同一条**视觉中线**，不能只在基线上对齐。
+ * 行内代码 / 文件名 / 命令与正文共用同一正文字体与字号，必须自然共用基线、视觉中线一致。
  *
  * <p>
- * 两种字号共用基线时，等宽字体的可见墨迹明显小于正文字体（正文 14px、等宽 12.5px），
- * 按基线对齐看起来就是「只有底部对齐」。这里不量布局盒（{@code TextFlow} 里子 {@code Text}
- * 拿到的是整段共享盒），而是直接数像素：按颜色分别取两段墨迹的上下范围与重心。
+ * 2026-12-30 起会话只保留一套正文字体与字号（不再有独立小号等宽代码字体），
+ * 行内代码不再需要历史字号差补偿抬升（{@code FMessageBody.INLINE_CODE_LIFT = 0}）。
+ * 这里仍按颜色数像素，盯住「代码墨迹不越出正文墨迹范围、重心不偏」这条底线。
  * </p>
  */
 class InlineCodeVerticalAlignTest {
 
-    /** 行内代码的抬升量（与 {@code FMessageBody.INLINE_CODE_LIFT} 一致，改了要同步重测）。 */
-    private static final double EXPECTED_LIFT = 1.2;
+    /** 行内代码的抬升量（与 {@code FMessageBody.INLINE_CODE_LIFT} 一致，单正文字体下为 0）。 */
+    private static final double EXPECTED_LIFT = 0;
 
     /** 初始化 JavaFX，不显示真实窗口。 */
     @BeforeAll
@@ -53,7 +53,7 @@ class InlineCodeVerticalAlignTest {
         fx(() -> {
             FMessage message = FMessage.assistant("Claude", "10:24");
             message.body().paragraph(List.of(
-                FMessageBody.Inline.text("中文正文样例"),
+                FMessageBody.Inline.text("body text sample"),
                 FMessageBody.Inline.code("docs/UI_DESIGN.md"),
                 FMessageBody.Inline.text("结尾")));
             VBox root = new VBox(message);
@@ -84,9 +84,9 @@ class InlineCodeVerticalAlignTest {
             }
             assertTrue(flow != null, "paragraph TextFlow not found");
             assertTrue(codeRun != null, "inline code run not found");
-            // 抬升必须真的落在这个节点上：只有基线对齐时，代码会整体沉在正文下沿。
+            // 单正文字体下与正文共用基线：不抬升也不下沉。
             assertEquals(-EXPECTED_LIFT, codeRun.getTranslateY(), 0.01,
-                "inline code must be lifted to share the body text center line");
+                "inline code shares the body baseline with no extra lift");
 
             WritableImage image = root.snapshot(null, null);
             PixelReader reader = image.getPixelReader();

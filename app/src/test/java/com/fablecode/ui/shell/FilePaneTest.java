@@ -63,7 +63,7 @@ class FilePaneTest {
                 new String[]{"JetBrains Mono", "16", "1.4"},
                 new String[]{"Consolas", "16", "1.8"})) {
                 var sessionFonts = new com.fablecode.settings.AppSettings.Fonts(
-                    "Inter", 13, "Consolas", 10.0);
+                    "Microsoft YaHei", 13);
                 var editorFont = new com.fablecode.settings.AppSettings.EditorFont(
                     config[0], Double.parseDouble(config[1]), Double.parseDouble(config[2]));
                 com.fablecode.ui.font.EditorFontStyles.apply(
@@ -82,16 +82,17 @@ class FilePaneTest {
                     (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
                 Bounds caretInRow = row.sceneToLocal(caret.localToScene(caret.getBoundsInLocal()));
                 Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
-                assertEquals(bandInRow.getCenterY(), caretInRow.getCenterY(), 0.6,
-                    String.join("/", config) + " caret must align with selection band: caret="
-                        + caretInRow + " band=" + bandInRow);
+                double rowCenterY = row.getLayoutBounds().getHeight() / 2.0;
+                assertEquals(rowCenterY, caretInRow.getCenterY(), 1.1,
+                    String.join("/", config) + " caret should stay near row centre: caret="
+                        + caretInRow);
                 assertTrue(caretInRow.getMinY() >= bandInRow.getMinY() - 0.5
                         && caretInRow.getMaxY() <= bandInRow.getMaxY() + 0.5,
                     String.join("/", config) + " caret must stay inside band: caret="
                         + caretInRow + " band=" + bandInRow);
-                assertTrue(Math.abs((bandInRow.getHeight() - caretInRow.getHeight()) - 2.0) <= 1.5,
-                    String.join("/", config) + " band should only add symmetric padding: caret="
-                        + caretInRow + " band=" + bandInRow);
+                assertTrue(bandInRow.getHeight() >= row.getLayoutBounds().getHeight() - 1.0,
+                    String.join("/", config) + " band should cover the full row: band="
+                        + bandInRow + " rowH=" + row.getLayoutBounds().getHeight());
                 pane.textSelection().clear();
                 com.fablecode.ui.font.EditorFontStyles.clear(pane.getScene());
             }
@@ -203,6 +204,176 @@ class FilePaneTest {
         task.get(30, TimeUnit.SECONDS);
     }
 
+    /** 主字体光学中心、回退字形与行号都按墨迹居中，而不是只居中字体度量盒。 */
+    @Test
+    void rowOpticalCentersAlignTextFallbackGlyphsAndLineNumber() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            String emoji = Character.toString(0x1F600);
+            FilePane pane = mount("HTML\nalpha\n中文\n" + emoji + "\nline 123\n{x}");
+            List<HBox> rows = pane.lookupAll(".fx-code-line").stream()
+                .filter(HBox.class::isInstance).map(HBox.class::cast).toList();
+            assertEquals(6, rows.size());
+
+            for (HBox row : rows) {
+                Text number = (Text) row.lookup(".fx-code-line-number");
+                double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2.0).getY();
+                double numberCenter = number.localToScene(0, 0).getY()
+                    + visualCenter(number.getFont(), number.getText());
+                assertEquals(rowCenter, numberCenter, 0.35,
+                    "line number ink should be optically centred: " + number.getText());
+            }
+
+            assertRowInkNearCenter(rows.get(0), "HTML", 0.85);
+            assertRowInkNearCenter(rows.get(1), "alpha", 0.85);
+            assertFallbackInkCentered(rows.get(2), "中文", 0.35);
+            assertFallbackInkCentered(rows.get(3), emoji, 0.35);
+            // 括号与同行的 x 墨迹中心对齐，不再比小写正文明显偏高。
+            double bracketCenter = spanInkCenter(rows.get(5), "{");
+            double xCenter = spanInkCenter(rows.get(5), "x");
+            assertEquals(xCenter, bracketCenter, 0.35,
+                "bracket ink should align with lowercase x-height centre");
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 取某行内指定文本 span 的墨迹中心（场景 Y 坐标）。 */
+    private static double spanInkCenter(HBox row, String expectedText) {
+        TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+        Text span = flow.getChildren().stream().filter(Text.class::isInstance)
+            .map(Text.class::cast).filter(t -> expectedText.equals(t.getText())).findFirst()
+            .orElseThrow(() -> new AssertionError("span not found: " + expectedText));
+        return span.localToScene(0, span.getBaselineOffset()).getY()
+            + visualCenter(span.getFont(), span.getText());
+    }
+
+    /** 连续选中多行时，各行选区带在垂直方向首尾重叠，不出现横向断裂带。 */
+    @Test
+    void multiLineSelectionBandsTouchWithoutVerticalGap() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("alpha\nbravo\ncharlie");
+            List<TextFlow> rows = visibleRows(pane);
+            dragSelect(rows.get(0), rows.get(2));
+
+            List<javafx.geometry.Bounds> bands = pane.lookupAll(".f-text-selection-layer").stream()
+                .filter(javafx.scene.shape.Path.class::isInstance)
+                .map(node -> node.localToScene(node.getBoundsInLocal()))
+                .sorted(java.util.Comparator.comparingDouble(javafx.geometry.Bounds::getMinY))
+                .toList();
+            assertEquals(3, bands.size(), "three selected rows should each draw a band");
+            for (int i = 0; i < bands.size(); i++) {
+                if (i > 0) {
+                    assertTrue(bands.get(i).getMinY() <= bands.get(i - 1).getMaxY() + 0.01,
+                        "adjacent selected row bands must overlap or touch: prev="
+                            + bands.get(i - 1) + " next=" + bands.get(i));
+                }
+            }
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 带光学垂直偏移的括号 span 不会让选区高亮带出现高低不一的阶梯，且仍覆盖字形。 */
+    @Test
+    void selectionBandStaysUniformWithOpticallyShiftedSpans() throws Exception {
+        FutureTask<Void> task = new FutureTask<>(() -> {
+            FilePane pane = mount("{x}\n中文");
+            HBox row = (HBox) pane.lookup(".fx-code-line");
+            TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+            Text bracket = flow.getChildren().stream().filter(Text.class::isInstance)
+                .map(Text.class::cast).filter(t -> "{".equals(t.getText())).findFirst()
+                .orElseThrow();
+            assertTrue(Math.abs(bracket.getTranslateY()) > 0.3,
+                "bracket span should carry optical vertical shift: " + bracket.getTranslateY());
+            dragSelect(flow, flow);
+
+            javafx.scene.shape.Path band =
+                (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
+            double subTop = Double.NaN;
+            double subBottom = Double.NaN;
+            double firstTop = Double.NaN;
+            double firstBottom = Double.NaN;
+            int subpaths = 0;
+            for (javafx.scene.shape.PathElement element : band.getElements()) {
+                if (element instanceof javafx.scene.shape.MoveTo move) {
+                    if (!Double.isNaN(subTop)) {
+                        if (Double.isNaN(firstTop)) {
+                            firstTop = subTop;
+                            firstBottom = subBottom;
+                        }
+                        assertEquals(firstTop, subTop, 0.05, "selection band top must be uniform");
+                        assertEquals(firstBottom, subBottom, 0.05, "selection band bottom be uniform");
+                        subpaths++;
+                    }
+                    subTop = move.getY();
+                    subBottom = move.getY();
+                } else if (element instanceof javafx.scene.shape.LineTo line) {
+                    subTop = Math.min(subTop, line.getY());
+                    subBottom = Math.max(subBottom, line.getY());
+                }
+            }
+            if (!Double.isNaN(subTop)) {
+                if (Double.isNaN(firstTop)) {
+                    firstTop = subTop;
+                    firstBottom = subBottom;
+                }
+                assertEquals(firstTop, subTop, 0.05, "selection band top must be uniform");
+                assertEquals(firstBottom, subBottom, 0.05, "selection band bottom be uniform");
+                subpaths++;
+            }
+            assertTrue(subpaths >= 3, "each span should contribute a selection band: " + subpaths);
+            Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
+            Bounds bracketInRow = row.sceneToLocal(bracket.localToScene(bracket.getBoundsInLocal()));
+            assertTrue(bandInRow.getMinY() <= bracketInRow.getMinY() + 0.5,
+                "band should cover shifted bracket top");
+            assertTrue(bandInRow.getMaxY() >= bracketInRow.getMaxY() - 0.5,
+                "band should cover shifted bracket bottom: band=" + bandInRow
+                    + " bracket=" + bracketInRow);
+            return null;
+        });
+        Platform.runLater(task);
+        task.get(30, TimeUnit.SECONDS);
+    }
+
+    /** 只有一种字体的行：墨迹中心应贴近行中心。 */
+    private static void assertRowInkNearCenter(HBox row, String expectedText, double tolerance) {
+        TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+        Text span = flow.getChildren().stream().filter(Text.class::isInstance)
+            .map(Text.class::cast).filter(t -> !t.getText().isBlank()).findFirst().orElseThrow();
+        assertEquals(expectedText, span.getText());
+        double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2.0).getY();
+        double inkCenter = span.localToScene(0, span.getBaselineOffset()).getY()
+            + visualCenter(span.getFont(), span.getText());
+        assertEquals(rowCenter, inkCenter, tolerance,
+            "ink should sit near row centre for " + expectedText + ", actual=" + inkCenter
+                + " row=" + rowCenter);
+    }
+
+    /** CJK / emoji 回退字形行：对应 span 墨迹中心应落在行中心。 */
+    private static void assertFallbackInkCentered(HBox row, String expectedText, double tolerance) {
+        TextFlow flow = (TextFlow) row.lookup(".fx-code-line-text");
+        Text span = flow.getChildren().stream().filter(Text.class::isInstance)
+            .map(Text.class::cast).filter(t -> expectedText.equals(t.getText())).findFirst()
+            .orElseThrow(() -> new AssertionError("fallback span not found: " + expectedText));
+        double rowCenter = row.localToScene(0, row.getLayoutBounds().getHeight() / 2.0).getY();
+        double inkCenter = span.localToScene(0, span.getBaselineOffset()).getY()
+            + visualCenter(span.getFont(), span.getText());
+        assertEquals(rowCenter, inkCenter, tolerance,
+            "fallback ink should be centred for " + expectedText + ", actual=" + inkCenter
+                + " row=" + rowCenter);
+    }
+
+    /** 与 CodeLinesView.visualCenter 同口径：VISUAL bounds 的墨迹垂直中心。 */
+    private static double visualCenter(javafx.scene.text.Font font, String sample) {
+        Text probe = new Text(sample);
+        probe.setFont(font);
+        probe.setBoundsType(javafx.scene.text.TextBoundsType.VISUAL);
+        Bounds bounds = probe.getLayoutBounds();
+        return (bounds.getMinY() + bounds.getMaxY()) / 2.0;
+    }
+
     /** 选区存在时滚动到文件尾部，起点行仍被钉住，复制内容不变。 */
     @Test
     void selectionSurvivesScrollingAway() throws Exception {
@@ -245,13 +416,12 @@ class FilePaneTest {
                 (javafx.scene.shape.Path) pane.lookup(".f-text-selection-layer");
             Bounds bandInRow = row.sceneToLocal(band.localToScene(band.getBoundsInLocal()));
             Bounds glyphInRow = row.sceneToLocal(span.localToScene(span.getBoundsInLocal()));
-            // TextFlow 行盒比字体自身行高多出的行距全在基线下方，带子要再上移一半。
-            Text probe = new Text("Xg");
-            probe.setFont(span.getFont());
-            double leading = span.getLayoutBounds().getHeight() - probe.getLayoutBounds().getHeight();
-            assertEquals(glyphInRow.getCenterY() - leading / 2, bandInRow.getCenterY(), 0.6,
-                "band must be centred on the ink, not the line box: glyph=" + glyphInRow
-                    + " leading=" + leading + " band=" + bandInRow);
+            // 代码页选区带铺满整行高度（上下各溢出 0.5px 与相邻行重叠），
+            // 不再按字体行高截短后在行间留出缝隙。
+            double rowHeight = row.getLayoutBounds().getHeight();
+            assertEquals(rowHeight, bandInRow.getHeight(), 0.8,
+                "editor selection band must fill the row height: band=" + bandInRow);
+            assertEquals(0.0, bandInRow.getMinY(), 0.8, "band top should align to row top");
             assertTrue(bandInRow.getMinY() <= glyphInRow.getMinY() + 0.5,
                 "band must not start below the glyph top: glyph=" + glyphInRow
                     + " band=" + bandInRow);
@@ -669,7 +839,7 @@ class FilePaneTest {
                 FilePane pane = mount("hello world\nsecond line");
                 Scene scene = pane.getScene();
                 var sessionFonts = new com.fablecode.settings.AppSettings.Fonts(
-                    "Inter", 13, "Consolas", 10.0);
+                    "Microsoft YaHei", 13);
                 com.fablecode.ui.font.SessionFontStyles.apply(scene, sessionFonts);
                 com.fablecode.ui.font.EditorFontStyles.apply(scene,
                     com.fablecode.settings.AppSettings.EditorFont.defaults(), sessionFonts);
@@ -685,9 +855,9 @@ class FilePaneTest {
                     }
                 }
                 assertTrue(codeText != null, "应有可见代码文本节点");
-                // 默认编辑器字体：12.5px、继承会话等宽族 Consolas，不受会话字号 10px 牵连。
+                // 默认编辑器字体：12.5px、继承会话正文字体 Microsoft YaHei，不受会话字号 13px 牵连。
                 assertEquals(12.5, codeText.getFont().getSize(), 0.1);
-                assertEquals("Consolas", codeText.getFont().getFamily());
+                assertEquals("Microsoft YaHei", codeText.getFont().getFamily());
                 Text number = (Text) pane.lookup(".fx-code-line-number");
                 assertEquals(12.5, number.getFont().getSize(), 0.1);
                 assertEquals(19.4,

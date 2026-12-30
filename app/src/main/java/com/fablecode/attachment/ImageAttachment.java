@@ -1,5 +1,7 @@
 package com.fablecode.attachment;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
@@ -71,6 +73,15 @@ public record ImageAttachment(String id, String mimeType, byte[] bytes,
     @Override
     public byte[] bytes() {
         return bytes.clone();
+    }
+
+    /**
+     * 以只读流方式读取图片字节，不复制底层数组；供缩略图渲染 / 落盘等高频读取使用。
+     *
+     * @return 字节输入流（调用方关闭，且不得改写读到的内容）
+     */
+    public InputStream openStream() {
+        return new ByteArrayInputStream(bytes);
     }
 
     /**

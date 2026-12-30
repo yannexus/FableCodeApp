@@ -374,6 +374,17 @@ public final class WorkspaceService {
     }
 
     /**
+     * 为手动输入的远端 URL 找到可复用的远端的名称，没有则新建唯一命名的远端。
+     *
+     * @param root 项目根目录
+     * @param url  手动输入的远端 URL
+     * @return 远端名；失败时为空串
+     */
+    public String ensureRemoteForUrl(Path root, String url) {
+        return gitService.ensureRemoteForUrl(root, url);
+    }
+
+    /**
      * 把 HTTPS 远端凭据交给 Git 凭据助手保存（git credential approve）。
      *
      * @param root     项目根目录
@@ -1490,6 +1501,26 @@ public final class WorkspaceService {
         WorkspaceFileOps.Result result = WorkspaceFileOps.move(root, sources, targetDir);
         logFileOperation("move", sources, targetDir, result);
         if (!result.paths().isEmpty()) {
+            directoryCache.clear();
+        }
+        return result;
+    }
+
+    /**
+     * 在工作区内新建空文件 / 空文件夹（文件树右键 New File / New Folder）。
+     *
+     * @param root      项目根目录
+     * @param targetDir 目标目录相对路径；空串表示工作区根
+     * @param name      新条目名称（单段）
+     * @param directory true 为文件夹，false 为空文件
+     * @return 结果（落盘后的相对路径或失败原因）
+     */
+    public WorkspaceFileOps.Result createPath(Path root, String targetDir, String name,
+                                              boolean directory) {
+        WorkspaceFileOps.Result result = WorkspaceFileOps.create(root, targetDir, name, directory);
+        logFileOperation(directory ? "new-folder" : "new-file",
+            List.of(targetDir == null ? "" : targetDir), name, result);
+        if (result.ok()) {
             directoryCache.clear();
         }
         return result;

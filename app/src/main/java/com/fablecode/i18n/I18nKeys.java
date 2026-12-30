@@ -103,6 +103,8 @@ public final class I18nKeys {
     public static final String ACP_ERROR_SESSION_CREATE = "acp.error.session_create";
     /** 提示词请求失败。 */
     public static final String ACP_ERROR_PROMPT = "acp.error.prompt";
+    /** Agent 拒绝了本次提示词（配额 / 内容策略 / 上游失败等）。 */
+    public static final String ACP_ERROR_PROMPT_REFUSED = "acp.error.prompt_refused";
     /** 历史会话恢复失败。 */
     public static final String ACP_ERROR_SESSION_LOAD = "acp.error.session_load";
     /** Agent 不支持 session/load。 */
@@ -193,6 +195,29 @@ public final class I18nKeys {
     public static final String UI_AGENT_STATUS_WAITING_QUESTION = "ui.agent.status.waiting_question";
     /** Agent 正在取消。 */
     public static final String UI_AGENT_STATUS_CANCELLING = "ui.agent.status.cancelling";
+    /** 底部活动行：搜索（带目标）。 */
+    public static final String UI_AGENT_STATUS_SEARCHING_TARGET = "ui.agent.status.searching_target";
+    /** 底部活动行：子代理（带目标）。 */
+    public static final String UI_AGENT_STATUS_SUBAGENT_TARGET = "ui.agent.status.subagent_target";
+    /** 底部活动行：通用工具（带目标）。 */
+    public static final String UI_AGENT_STATUS_RUNNING_TOOL_TARGET = "ui.agent.status.running_tool_target";
+    /** 底部活动行：执行命令（带目标）。 */
+    public static final String UI_AGENT_STATUS_RUNNING_COMMAND_TARGET = "ui.agent.status.running_command_target";
+    /** 底部活动行：编辑文件（带目标）。 */
+    public static final String UI_AGENT_STATUS_EDITING_TARGET = "ui.agent.status.editing_target";
+    /** 底部活动行：读取文件（带目标）。 */
+    public static final String UI_AGENT_STATUS_READING_TARGET = "ui.agent.status.reading_target";
+    /** 底部活动行：抓取资源（带目标）。 */
+    public static final String UI_AGENT_STATUS_FETCHING_TARGET = "ui.agent.status.fetching_target";
+    /** 底部活动行：写入文件（带目标）。 */
+    public static final String UI_AGENT_STATUS_WRITING_TARGET = "ui.agent.status.writing_target";
+    /** 底部活动行：排队中（尚无运行工具）。 */
+    public static final String UI_AGENT_STATUS_QUEUED = "ui.agent.status.queued";
+    /** 底部活动行：排队中（带目标）。 */
+    public static final String UI_AGENT_STATUS_QUEUED_TARGET = "ui.agent.status.queued_target";
+    /** 底部活动行：等待审批（带目标）。 */
+    public static final String UI_AGENT_STATUS_WAITING_APPROVAL_TARGET =
+            "ui.agent.status.waiting_approval_target";
     /** 输入框占位提示。 */
     public static final String UI_CHAT_PLACEHOLDER = "ui.chat.placeholder";
     /** 发送按钮。 */
@@ -324,32 +349,15 @@ public final class I18nKeys {
     public static final String UI_CHAT_TOOL_READ = "ui.chat.tool.read";
     /** 工具名：其他。 */
     public static final String UI_CHAT_TOOL_OTHER = "ui.chat.tool.other";
-    /** 汇总中的命令调用数。 */
-    public static final String UI_TOOLS_SUMMARY_COMMAND = "ui.tools.summary.command";
-    /** 汇总中的编辑调用数。 */
-    public static final String UI_TOOLS_SUMMARY_EDIT = "ui.tools.summary.edit";
-    /** 汇总中的读取调用数。 */
-    public static final String UI_TOOLS_SUMMARY_READ = "ui.tools.summary.read";
-    /** 汇总中的搜索调用数。 */
-    public static final String UI_TOOLS_SUMMARY_SEARCH = "ui.tools.summary.search";
-    /** 汇总中的抓取调用数。 */
-    public static final String UI_TOOLS_SUMMARY_FETCH = "ui.tools.summary.fetch";
-    /** 新建文件工具汇总短语。 */
-    public static final String UI_TOOLS_SUMMARY_WRITE = "ui.tools.summary.write";
-    /** 汇总中的子代理调用数。 */
-    public static final String UI_TOOLS_SUMMARY_SUBAGENT = "ui.tools.summary.subagent";
-    /** 汇总中的其它调用数。 */
-    public static final String UI_TOOLS_SUMMARY_OTHER = "ui.tools.summary.other";
-    /** 汇总中的失败数。 */
-    public static final String UI_TOOLS_SUMMARY_FAILED = "ui.tools.summary.failed";
-    /** 汇总中的取消数。 */
-    public static final String UI_TOOLS_SUMMARY_CANCELLED = "ui.tools.summary.cancelled";
-    /** 计数与当前操作的连接格式。 */
-    public static final String UI_TOOLS_SUMMARY_ACTIVE = "ui.tools.summary.active";
-    /** 分类计数分隔符。 */
-    public static final String UI_TOOLS_SUMMARY_SEPARATOR = "ui.tools.summary.separator";
-    /** 汇总中的状态后缀分隔符。 */
+    /** 总行中性标签（没有运行中工具时）。 */
+    public static final String UI_TOOLS_SUMMARY_LABEL = "ui.tools.summary.label";
+    /** 总行状态词：有失败工具。 */
+    public static final String UI_TOOLS_SUMMARY_STATUS_FAILED = "ui.tools.summary.status_failed";
+    /** 总行状态词：有取消工具。 */
+    public static final String UI_TOOLS_SUMMARY_STATUS_CANCELLED = "ui.tools.summary.status_cancelled";
+    /** 总行状态词分隔符。 */
     public static final String UI_TOOLS_SUMMARY_STATUS_SEPARATOR = "ui.tools.summary.status_separator";
+
     /** 展开工具组的无障碍提示。 */
     public static final String UI_TOOLS_EXPAND = "ui.tools.expand";
     /** 收起工具组的无障碍提示。 */
@@ -462,6 +470,26 @@ public final class I18nKeys {
     public static final String UI_FILE_CONTEXT_RENAME = "ui.file.context_rename";
     /** 文件树右键：删除（文件 / 文件夹）。 */
     public static final String UI_FILE_CONTEXT_DELETE = "ui.file.context_delete";
+    /** 文件树右键：新建文件（目标目录可为空表示工作区根）。 */
+    public static final String UI_FILE_CONTEXT_NEW_FILE = "ui.file.context_new_file";
+    /** 文件树右键：新建文件夹（目标目录可为空表示工作区根）。 */
+    public static final String UI_FILE_CONTEXT_NEW_FOLDER = "ui.file.context_new_folder";
+    /** 新建文件对话框：标题。 */
+    public static final String UI_FILE_NEW_FILE_TITLE = "ui.file.new_file.title";
+    /** 新建文件对话框：说明（参数是目标目录显示名）。 */
+    public static final String UI_FILE_NEW_FILE_SUBTITLE = "ui.file.new_file.subtitle";
+    /** 新建文件对话框：输入框占位。 */
+    public static final String UI_FILE_NEW_FILE_PROMPT = "ui.file.new_file.prompt";
+    /** 新建文件夹对话框：标题。 */
+    public static final String UI_FILE_NEW_FOLDER_TITLE = "ui.file.new_folder.title";
+    /** 新建文件夹对话框：说明（参数是目标目录显示名）。 */
+    public static final String UI_FILE_NEW_FOLDER_SUBTITLE = "ui.file.new_folder.subtitle";
+    /** 新建文件夹对话框：输入框占位。 */
+    public static final String UI_FILE_NEW_FOLDER_PROMPT = "ui.file.new_folder.prompt";
+    /** 新建文件 / 文件夹对话框：确认按钮。 */
+    public static final String UI_FILE_NEW_ACTION = "ui.file.new.action";
+    /** 新建文件 / 文件夹失败：磁盘操作失败。 */
+    public static final String UI_FILE_OP_CREATE_FAILED = "ui.file.op_create_failed";
     /** 删除确认框：标题（参数是条目名称）。 */
     public static final String UI_FILE_DELETE_TITLE = "ui.file.delete.title";
     /** 删除确认框：删除文件时的说明（参数是条目名称）。 */
@@ -528,6 +556,15 @@ public final class I18nKeys {
     /** 系统提示：分支切换失败（参数是分支名与原因）。 */
     public static final String UI_CHAT_NOTE_BRANCH_SWITCH_FAILED = "ui.chat.note.branch_switch_failed";
 
+    /** 回合结束耗时提示：正常完成。 */
+    public static final String UI_CHAT_NOTE_ELAPSED_COMPLETED = "ui.chat.note.elapsed_completed";
+
+    /** 回合结束耗时提示：用户取消。 */
+    public static final String UI_CHAT_NOTE_ELAPSED_CANCELLED = "ui.chat.note.elapsed_cancelled";
+
+    /** 回合结束耗时提示：失败。 */
+    public static final String UI_CHAT_NOTE_ELAPSED_FAILED = "ui.chat.note.elapsed_failed";
+
 
     /** 抽屉：收起按钮（tooltip / 可访问名称）。 */
     public static final String UI_DRAWER_COLLAPSE = "ui.drawer.collapse";
@@ -564,6 +601,8 @@ public final class I18nKeys {
 
     /** 日志 Export diagnostics。 */
     public static final String UI_LOG_EXPORT = "ui.logs.export";
+    public static final String UI_LOG_EXPORT_OK = "ui.logs.export_ok";
+    public static final String UI_LOG_EXPORT_FAILED = "ui.logs.export_failed";
 
 
     /** 过滤条件没有匹配行。 */
@@ -850,6 +889,7 @@ public final class I18nKeys {
 
     /** 预览场景 composer-queue：输入框里的示例提示词。 */
     public static final String UI_PREVIEW_COMPOSER_QUEUE_TEXT = "ui.preview.composer_queue_text";
+    public static final String UI_PREVIEW_COMPOSER_QUOTE_REPLY = "ui.preview.composer_quote_reply";
 
     /** Agents 页：删除确认弹窗标题。 */
     public static final String UI_SETTINGS_AGENTS_DELETE_TITLE = "ui.settings.agents.delete_title";
@@ -1119,6 +1159,22 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_SEARCH_DESC =
         "ui.settings.appearance.search_desc";
 
+    /** Appearance 页：会话身份分组标题。 */
+    public static final String UI_SETTINGS_APPEARANCE_SECTION_IDENTITY =
+        "ui.settings.appearance.section_identity";
+
+    /** Appearance 页：用户消息显示名。 */
+    public static final String UI_SETTINGS_APPEARANCE_USER_ALIAS =
+        "ui.settings.appearance.user_alias";
+
+    /** Appearance 页：用户消息显示名说明。 */
+    public static final String UI_SETTINGS_APPEARANCE_USER_ALIAS_DESC =
+        "ui.settings.appearance.user_alias_desc";
+
+    /** Appearance 页：用户消息显示名占位。 */
+    public static final String UI_SETTINGS_APPEARANCE_USER_ALIAS_PLACEHOLDER =
+        "ui.settings.appearance.user_alias_placeholder";
+
     /** Appearance 页：字体分组标题。 */
     public static final String UI_SETTINGS_APPEARANCE_SECTION_FONTS =
         "ui.settings.appearance.section_fonts";
@@ -1141,20 +1197,6 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_BODY_SIZE_DESC =
         "ui.settings.appearance.body_size_desc";
 
-    /** Appearance 页：等宽字体。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_FONT = "ui.settings.appearance.mono_font";
-
-    /** Appearance 页：等宽字体说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_FONT_DESC =
-        "ui.settings.appearance.mono_font_desc";
-
-    /** Appearance 页：等宽字号。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE = "ui.settings.appearance.mono_size";
-
-    /** Appearance 页：等宽字号说明。 */
-    public static final String UI_SETTINGS_APPEARANCE_MONO_SIZE_DESC =
-        "ui.settings.appearance.mono_size_desc";
-
     /** Appearance 页：文件编辑器字体分组标题。 */
     public static final String UI_SETTINGS_APPEARANCE_SECTION_EDITOR =
         "ui.settings.appearance.section_editor";
@@ -1167,7 +1209,7 @@ public final class I18nKeys {
     public static final String UI_SETTINGS_APPEARANCE_EDITOR_FONT_DESC =
         "ui.settings.appearance.editor_font_desc";
 
-    /** Appearance 页：文件编辑器字体跟随代码字体选项。 */
+    /** Appearance 页：文件编辑器字体跟随正文字体选项。 */
     public static final String UI_SETTINGS_APPEARANCE_EDITOR_INHERIT =
         "ui.settings.appearance.editor_inherit";
 
@@ -1415,6 +1457,27 @@ public final class I18nKeys {
     public static final String UI_SESSION_DELETE_BODY = "ui.session.delete_body";
     /** 删除会话确认按钮。 */
     public static final String UI_SESSION_DELETE_ACTION = "ui.session.delete_action";
+
+    /** 多选时右键菜单标题：N 个会话已选中。 */
+    public static final String UI_SESSION_MULTI_SELECTED = "ui.session.multi_selected";
+
+    /** 批量删除确认标题。 */
+    public static final String UI_SESSION_DELETE_MANY_TITLE = "ui.session.delete_many_title";
+
+    /** 批量删除确认正文（参数为会话数）。 */
+    public static final String UI_SESSION_DELETE_MANY_BODY = "ui.session.delete_many_body";
+
+    /** 会话列表搜索按钮提示 / 无障碍名称。 */
+    public static final String UI_SESSION_SEARCH = "ui.session.search";
+
+    /** 会话列表悬浮搜索框占位文案。 */
+    public static final String UI_SESSION_SEARCH_PLACEHOLDER = "ui.session.search_placeholder";
+
+    /** 会话列表搜索无匹配提示。 */
+    public static final String UI_SESSION_SEARCH_NO_MATCH = "ui.session.search_no_match";
+
+    /** 会话列表搜索浮层：清空搜索过滤按钮提示。 */
+    public static final String UI_SESSION_SEARCH_CLEAR = "ui.session.search_clear";
     /** 文件页签：已修改徽标。 */
     public static final String UI_FILE_MODIFIED = "ui.file.modified";
     /** 文件页签：二进制文件说明。 */

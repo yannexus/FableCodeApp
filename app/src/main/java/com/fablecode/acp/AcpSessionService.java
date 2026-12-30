@@ -509,6 +509,14 @@ public final class AcpSessionService implements AutoCloseable {
     /** 强制断开后必须先恢复原会话，不能直接向新进程发送旧 id。 */
     private boolean sessionNeedsRestore;
 
+    /**
+     * 发送路径里的静默 {@code session/load}（取消 / 重连后）正在回放历史。
+     *
+     * <p>此时界面已经展示过整段对话，Agent 重放的内容增量不能再作为实时事件发给 UI，
+     * 否则 sessionView 会把旧对话快速回放一遍并重复写进本地快照。</p>
+     */
+    private volatile boolean replaySuppressed;
+
     /** 当前客户端的初始化结果（能力判定用）；随 client 一起清空。 */
     private AcpInitializeResult initializeResult;
 
@@ -609,6 +617,9 @@ public final class AcpSessionService implements AutoCloseable {
 
     /** 权限模式跨会话记忆；测试默认不记忆。 */
     private final ModeMemory modeMemory;
+
+    /** 配置补写辅助：按会话选择 / 跨会话记忆恢复模型、档位与模式。 */
+    private final AcpSelectionRestorer selectionRestorer;
 
     /** 会话级选择存储（这个会话自己的模型 / 档位 / 模式）；null 表示不持久化。 */
     private final SessionSelectionMemory selectionMemory;
@@ -808,6 +819,7 @@ public final class AcpSessionService implements AutoCloseable {
         this.checkCommand = checkCommand;
         this.effortMemory = effortMemory == null ? EffortMemory.NONE : effortMemory;
         this.modeMemory = modeMemory == null ? ModeMemory.NONE : modeMemory;
+        this.selectionRestorer = new AcpSelectionRestorer(this.effortMemory, this.modeMemory);
         this.selectionMemory = selectionMemory;
     }
 
@@ -878,7 +890,8 @@ public final class AcpSessionService implements AutoCloseable {
             try {
                 JsonNode options = current.setConfigOption(targetSession, modelConfigId, model);
                 // 模型切换会重建思考强度选项；用上次记忆补写，Agent 未声明的模型保持不变。
-                options = applyRememberedEffort(current, targetSession, options);
+                options = selectionRestorer.applyRememberedEffort(
+                        current, targetSession, options, resolvedAgentId);
                 synchronized (lock) {
                     if (version != preparationVersion.get() || current != client
                             || epoch != clientEpoch) return;
@@ -1062,32 +1075,13 @@ public final class AcpSessionService implements AutoCloseable {
      * @param keepModes    增量更新（通知 / 切换响应）时保留 Agent 未再声明的模式列表
      */
     private void applyConfigOptions(JsonNode options, JsonNode legacyModes, boolean keepModes) {
-        modelOptions = parseModelOptions(options);
-        modelConfigId = modelConfigId(options);
-        thoughtLevelState = AcpThoughtLevelState.parse(options);
-        AcpModeState parsed = AcpModeState.parse(options, legacyModes);
-        modeState = keepModes ? keepDeclaredModes(parsed) : parsed;
-    }
-
-    /**
-     * 增量配置更新里没有模式声明时保留上一次的列表。
-     *
-     * <p>
-     * 部分 Agent（doubao）只在 {@code session/new} 的旧版 {@code modes} 里声明一次权限档，
-     * 之后的 {@code config_option_update}（模型 / 思考强度 / {@code _permissions} 变更）与
-     * {@code set_config_option} 响应都不带它。若按「新列表为空」清掉，权限 chip 会立刻消失，
-     * 选择也记不下来。反过来，声明放在 configOptions 里的 Agent（{@code category=mode}）
-     * 一旦发空列表就是真的没有模式了，必须照旧清空。
-     * </p>
-     *
-     * @param parsed 这次更新解析出的模式状态
-     * @return 最终采用的模式状态
-     */
-    private AcpModeState keepDeclaredModes(AcpModeState parsed) {
-        if (!parsed.modes().isEmpty() || modeState.modes().isEmpty() || !modeState.configId().isEmpty()) {
-            return parsed;
-        }
-        return modeState;
+        AcpSelectionSupport.ConfigState parsed = AcpSelectionSupport.parseConfigOptions(options, legacyModes);
+        modelOptions = parsed.modelOptions();
+        modelConfigId = parsed.modelConfigId();
+        thoughtLevelState = parsed.thoughtLevelState();
+        modeState = keepModes
+                ? AcpSelectionSupport.keepDeclaredModes(modeState, parsed.modeState())
+                : parsed.modeState();
     }
 
     /**
@@ -1098,116 +1092,6 @@ public final class AcpSessionService implements AutoCloseable {
      */
     private SessionSelection loadSelection(String sessionId) {
         return selectionMemory == null ? SessionSelection.EMPTY : selectionMemory.find(sessionId);
-    }
-
-    /**
-     * 恢复历史会话时的配置补写：会话记录优先，缺失类别退回跨会话记忆。
-     *
-     * @param target    协议客户端
-     * @param sessionId 会话 id
-     * @param options   当前 configOptions
-     * @param local     会话记住的选择
-     * @return 更新后的 configOptions
-     */
-    private JsonNode applyRestoredSelection(AcpClient target, String sessionId, JsonNode options,
-                                            SessionSelection local) {
-        JsonNode current = applySessionSelection(target, sessionId, options, local);
-        // 会话没记录该类别时才用跨会话记忆（老数据兼容：升级前保存的会话没有选择文件）。
-        if (local.mode().isBlank()) {
-            current = applyRememberedMode(target, sessionId, current);
-        }
-        if (local.effort().isBlank()) {
-            current = applyRememberedEffort(target, sessionId, current);
-        }
-        return current;
-    }
-
-    /**
-     * 按「这个会话自己的选择」补写模型 / 思考强度 / 权限模式。
-     *
-     * <p>
-     * 顺序固定为 模型 → 思考强度 → 权限模式：模型切换会重建思考强度选项，先定模型再补档位
-     * 才不会把档位写进一张即将失效的选项表。每个类别都要求 Agent 仍声明该值，否则跳过
-     * （旧值可能已被 Agent 下线）。
-     * </p>
-     *
-     * @param target   协议客户端
-     * @param sessionId 会话 id
-     * @param options  当前 configOptions
-     * @param local    该会话记住的选择
-     * @return 更新后的 configOptions
-     */
-    private JsonNode applySessionSelection(AcpClient target, String sessionId, JsonNode options,
-                                           SessionSelection local) {
-        if (target == null || sessionId == null || local == null || local.isBlank()) {
-            return options;
-        }
-        JsonNode current = options;
-        // 1) 模型：只接受 Agent 当前声明列表中的值。
-        if (!local.model().isBlank()) {
-            ModelOptions models = parseModelOptions(current);
-            if (models.models().contains(local.model()) && !local.model().equals(models.current())) {
-                JsonNode updated = writeOption(target, sessionId, modelConfigId(current),
-                        local.model(), "session_model_restored");
-                if (updated != null) {
-                    current = updated;
-                }
-            }
-        }
-        // 2) 思考强度：档位列表可能刚被模型切换重建，重新解析。
-        if (!local.effort().isBlank()) {
-            AcpThoughtLevelState effort = AcpThoughtLevelState.parse(current);
-            if (!effort.configId().isEmpty()
-                    && effort.levels().stream().anyMatch(level -> level.value().equals(local.effort()))
-                    && !local.effort().equals(effort.current())) {
-                JsonNode updated = writeOption(target, sessionId, effort.configId(),
-                        local.effort(), "session_effort_restored");
-                if (updated != null) {
-                    current = updated;
-                }
-            }
-        }
-        // 3) 权限模式：与思考强度互不影响，最后补。
-        if (!local.mode().isBlank()) {
-            AcpModeState mode = AcpModeState.parse(current, null);
-            if (!mode.configId().isEmpty()
-                    && mode.modes().stream().anyMatch(item -> item.id().equals(local.mode()))
-                    && !local.mode().equals(mode.current())) {
-                JsonNode updated = writeOption(target, sessionId, mode.configId(),
-                        local.mode(), "session_mode_restored");
-                if (updated != null) {
-                    current = updated;
-                }
-            }
-        }
-        return current;
-    }
-
-    /**
-     * 写一个配置项并返回新的 configOptions；失败只记 WARN 并返回 {@code null}。
-     *
-     * @param target    协议客户端
-     * @param sessionId 会话 id
-     * @param configId  配置项 id
-     * @param value     目标值
-     * @param logKey    成功日志 key
-     * @return 新的 configOptions；未写成功时为 {@code null}
-     */
-    private JsonNode writeOption(AcpClient target, String sessionId, String configId,
-                                 String value, String logKey) {
-        if (configId == null || configId.isBlank()) {
-            return null;
-        }
-        try {
-            JsonNode updated = target.setConfigOption(sessionId, configId, value);
-            if (updated != null && updated.isArray()) {
-                AppLog.info(LogChannel.ACP, logKey + " value={0}", value);
-                return updated;
-            }
-        } catch (RuntimeException e) {
-            AppLog.warn(LogChannel.ACP, logKey + "_failed type={0}", e.getClass().getSimpleName());
-        }
-        return null;
     }
 
     /**
@@ -1276,65 +1160,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @param options   原始配置选项
      */
     private void logConfigOptionsShape(String phase, String sessionId, JsonNode options) {
-        if (options == null || !options.isArray()) {
-            AppLog.info(LogChannel.ACP, "config_options_shape phase={0} sessionId={1} shape={2}",
-                    phase, sessionId, options == null ? "null" : options.getNodeType().toString());
-            return;
-        }
-        StringBuilder summary = new StringBuilder();
-        for (JsonNode option : options) {
-            if (summary.length() > 0) {
-                summary.append(' ');
-            }
-            int count = 0;
-            JsonNode values = option.path("options");
-            if (values.isArray()) {
-                for (JsonNode value : values) {
-                    count += value.has("group") && value.path("options").isArray()
-                            ? value.path("options").size() : 1;
-                }
-            }
-            summary.append(option.path("id").asText(""))
-                    .append('[').append(option.path("category").asText("-")).append(']')
-                    .append(':').append(option.path("type").asText("-"))
-                    .append('=').append(count)
-                    .append('@').append(option.path("currentValue").asText(""));
-        }
-        AppLog.info(LogChannel.ACP, "config_options_shape phase={0} sessionId={1} items={2} detail={3}",
-                phase, sessionId, options.size(), summary.toString());
-    }
-
-    /**
-     * 恢复会话后补写记忆的权限模式。
-     *
-     * <p>只在 Agent 仍声明该模式且与当前值不同时发一次 RPC；失败只记 WARN，
-     * 不影响历史会话本身。</p>
-     *
-     * @param target          协议客户端
-     * @param targetSessionId 会话 id
-     * @param options         当前 configOptions
-     * @return 更新后的 configOptions；未写回或失败时返回入参
-     */
-    private JsonNode applyRememberedMode(AcpClient target, String targetSessionId, JsonNode options) {
-        if (target == null || targetSessionId == null || options == null || !options.isArray()) return options;
-        AcpModeState mode = AcpModeState.parse(options, null);
-        if (mode.configId().isEmpty() || mode.modes().isEmpty()) return options;
-        String remembered = modeMemory.find(resolvedAgentId);
-        if (remembered.isBlank() || remembered.equals(mode.current())
-                || mode.modes().stream().noneMatch(item -> item.id().equals(remembered))) {
-            return options;
-        }
-        try {
-            JsonNode updated = target.setConfigOption(targetSessionId, mode.configId(), remembered);
-            if (updated != null && updated.isArray()) {
-                AppLog.info(LogChannel.ACP, "session_mode_restored value={0}", remembered);
-                return updated;
-            }
-        } catch (RuntimeException e) {
-            AppLog.warn(LogChannel.ACP, "session_mode_restore_failed type={0}",
-                    e.getClass().getSimpleName());
-        }
-        return options;
+        AcpSelectionSupport.logConfigOptionsShape(phase, sessionId, options);
     }
 
     /**
@@ -1375,44 +1201,6 @@ public final class AcpSessionService implements AutoCloseable {
             AppLog.warn(LogChannel.ACP, "session_mode_restore_failed type={0}",
                     e.getClass().getSimpleName());
         }
-    }
-
-    /**
-     * 新会话 / 模型切换 / 恢复历史后补写上次确认的思考强度。
-     *
-     * <p>
-     * 只在 Agent 仍声明该档位且与当前值不同时发一次 RPC；失败只记 WARN，
-     * 不影响会话创建或模型切换本身。部分 Agent（如 CodeBuddy）在 {@code session/load}
-     * 时把档位重置为默认值，因此恢复路径也要调用本方法；Agent 已保留正确档位时
-     * 这里因值相同而跳过 RPC。
-     * </p>
-     *
-     * @param target          协议客户端
-     * @param targetSessionId 会话 id
-     * @param options         当前 configOptions
-     * @return 更新后的 configOptions；未写回或失败时返回入参
-     */
-    private JsonNode applyRememberedEffort(AcpClient target, String targetSessionId, JsonNode options) {
-        if (target == null || targetSessionId == null || options == null || !options.isArray()) return options;
-        AcpThoughtLevelState effort = AcpThoughtLevelState.parse(options);
-        if (effort.configId().isEmpty() || effort.levels().isEmpty()) return options;
-        String model = parseModelOptions(options).current();
-        String remembered = effortMemory.find(resolvedAgentId, model);
-        if (remembered.isBlank() || remembered.equals(effort.current())
-                || effort.levels().stream().noneMatch(level -> level.value().equals(remembered))) {
-            return options;
-        }
-        try {
-            JsonNode updated = target.setConfigOption(targetSessionId, effort.configId(), remembered);
-            if (updated != null && updated.isArray()) {
-                AppLog.info(LogChannel.ACP, "session_effort_restored model={0} value={1}", model, remembered);
-                return updated;
-            }
-        } catch (RuntimeException e) {
-            AppLog.warn(LogChannel.ACP, "session_effort_restore_failed type={0}",
-                    e.getClass().getSimpleName());
-        }
-        return options;
     }
 
     /**
@@ -1787,6 +1575,16 @@ public final class AcpSessionService implements AutoCloseable {
             AppLog.info(LogChannel.ACP,
                     "session_service_prompt_end sessionId={0} stopReason={1} elapsedMs={2}",
                     sessionId, result.stopReason(), elapsed);
+            if (result.refused()) {
+                // refusal / error 不是正常结束：Agent 往往没有产出任何正文（如 429 配额限流），
+                // 必须把 errorMessage 作为失败展示，不能静默落回「已完成」。
+                String detail = result.errorDetail();
+                AppLog.warn(LogChannel.ACP,
+                        "session_service_prompt_refused sessionId={0} stopReason={1} detail={2}",
+                        sessionId, result.stopReason(), detail);
+                finishRound(round, new Event.Failed(I18nKeys.ACP_ERROR_PROMPT_REFUSED, detail));
+                return;
+            }
             finishRound(round, new Event.Completed(result.stopReason()));
         } catch (StartFailure e) {
             if (e instanceof AuthRequiredSignal auth) {
@@ -2021,17 +1819,7 @@ public final class AcpSessionService implements AutoCloseable {
         } catch (RuntimeException e) {
             return null;
         }
-        AgentProfile agent = config.findAgent(preferredAgentId).filter(AgentProfile::isEnabled)
-                .or(() -> config.selectAgent()).orElse(null);
-        if (agent == null || agent.command() == null || agent.command().isBlank()) {
-            return null;
-        }
-        List<String> args = new ArrayList<>(agent.args() == null ? List.of() : agent.args());
-        args.addAll(method.args());
-        Map<String, String> environment = new LinkedHashMap<>(AcpClient.environmentFor(agent));
-        environment.putAll(method.env());
-        List<String> command = PlatformCommandResolver.resolve(agent.command(), args);
-        return new TerminalAuthSpec(command, environment, cwd);
+        return AcpAuthSupport.terminalAuthSpec(config, preferredAgentId, method, () -> cwd);
     }
 
     /**
@@ -2076,10 +1864,7 @@ public final class AcpSessionService implements AutoCloseable {
             return true;
         }
         synchronized (lock) {
-            if (!authMethods.isEmpty()) {
-                return true;
-            }
-            return initializeResult != null && !initializeResult.parsedAuthMethods().isEmpty();
+            return AcpAuthSupport.hasDeclaredAuthMethods(authMethods, initializeResult);
         }
     }
 
@@ -2095,10 +1880,7 @@ public final class AcpSessionService implements AutoCloseable {
             return fromError;
         }
         synchronized (lock) {
-            if (!authMethods.isEmpty()) {
-                return authMethods;
-            }
-            return initializeResult == null ? List.of() : initializeResult.parsedAuthMethods();
+            return AcpAuthSupport.methodsFromDeclarations(authMethods, initializeResult);
         }
     }
 
@@ -2249,7 +2031,8 @@ public final class AcpSessionService implements AutoCloseable {
             JsonNode options = loaded.configOptions();
             logConfigOptionsShape("load", targetId, options);
             SessionSelection local = loadSelection(targetId);
-            options = applyRestoredSelection(client, targetId, options, local);
+            options = selectionRestorer.applyRestoredSelection(
+                    client, targetId, options, local, resolvedAgentId);
             logConfigOptionsShape("load_applied", targetId, options);
             synchronized (lock) {
                 sessionId = targetId;
@@ -2427,16 +2210,29 @@ public final class AcpSessionService implements AutoCloseable {
             }
         }
         try {
-            AcpSession session = restoreId == null ? current.newSession(cwd) : current.loadSession(restoreId, cwd);
+            AcpSession session;
+            if (restoreId == null) {
+                session = current.newSession(cwd);
+            } else {
+                // 发送 / 预加载路径里的静默恢复：界面已有历史，session/load 的回放增量一律丢弃。
+                replaySuppressed = true;
+                try {
+                    session = current.loadSession(restoreId, cwd);
+                } finally {
+                    replaySuppressed = false;
+                }
+            }
             JsonNode options;
             SessionSelection local = SessionSelection.EMPTY;
             if (restoreId == null) {
                 // 新建会话：按跨会话记忆补写上次档位。
-                options = applyRememberedEffort(current, session.sessionId(), session.configOptions());
+                options = selectionRestorer.applyRememberedEffort(
+                        current, session.sessionId(), session.configOptions(), resolvedAgentId);
             } else {
                 // 恢复历史：先按会话自身记录补写，再退回跨会话记忆（与 runRestore 同一套规则）。
                 local = loadSelection(session.sessionId());
-                options = applyRestoredSelection(current, session.sessionId(), session.configOptions(), local);
+                options = selectionRestorer.applyRestoredSelection(
+                        current, session.sessionId(), session.configOptions(), local, resolvedAgentId);
             }
             synchronized (lock) {
                 checkLifecycle();
@@ -2472,63 +2268,13 @@ public final class AcpSessionService implements AutoCloseable {
     /**
      * 从 {@code session/new} 的 configOptions 里取出模型下拉选项。
      *
-     * <p>
-     * ACP 的 configOptions 是会话配置选项数组：模型项通常是 {@code id=model}、{@code type=select}，
-     * {@code options[].value} 是模型 id，{@code currentValue} 是当前值；也兼容对象形状。
-     * 找不到或没有选项时返回空列表，UI 会隐藏模型芯片（UI_DESIGN §6）。
-     * </p>
+     * <p>纯解析实现位于 {@link AcpModelOptionsParser}；此处保留包内测试钩子门面。</p>
      *
      * @param configOptions 原始 JSON
      * @return 模型选项
      */
     static ModelOptions parseModelOptions(JsonNode configOptions) {
-        if (configOptions == null || configOptions.isNull()) {
-            return new ModelOptions(List.of(), "");
-        }
-        JsonNode option = null;
-        if (configOptions.isArray()) {
-            for (JsonNode item : configOptions) {
-                String id = item.path("id").asText("");
-                if (id.equalsIgnoreCase("model") || id.toLowerCase().contains("model")) {
-                    option = item;
-                    break;
-                }
-            }
-        } else if (configOptions.isObject()) {
-            option = configOptions.get("model");
-            if (option == null) {
-                option = configOptions.get("models");
-            }
-        }
-        if (option == null) {
-            return new ModelOptions(List.of(), "");
-        }
-        JsonNode values = option.isArray() ? option : option.get("options");
-        List<String> models = new ArrayList<>();
-        if (values != null && values.isArray()) {
-            for (JsonNode value : values) {
-                String id = value.path("value").asText("");
-                if (id.isBlank()) {
-                    id = value.path("name").asText("");
-                }
-                if (!id.isBlank() && !models.contains(id)) {
-                    models.add(id);
-                }
-            }
-        }
-        String current = option.path("currentValue").asText("");
-        return new ModelOptions(List.copyOf(models), current);
-    }
-
-    /** 读取真实模型配置项 ID，用于 session/set_config_option。 */
-    private static String modelConfigId(JsonNode options) {
-        if (options != null && options.isArray()) {
-            for (JsonNode option : options) {
-                String id = option.path("id").asText("");
-                if (id.toLowerCase(java.util.Locale.ROOT).contains("model")) return id;
-            }
-        }
-        return "model";
+        return AcpModelOptionsParser.parse(configOptions);
     }
 
     /** 模型选项解析结果。 */
@@ -2545,51 +2291,6 @@ public final class AcpSessionService implements AutoCloseable {
     }
 
     /**
-     * 按当前策略尝试自动决策。
-     *
-     * @param request 协议权限请求
-     * @return 决策；{@code null} 表示仍需展示给用户
-     */
-    private AcpPermissionDecision autoDecision(AcpPermissionRequest request) {
-        PermissionPolicy policy = permissionPolicy;
-        if (policy == PermissionPolicy.ASK) {
-            return null;
-        }
-        String kind = toolKind(request.toolCall());
-        boolean write = switch (kind) {
-            case "edit", "delete", "move", "write", "create", "patch" -> true;
-            default -> false;
-        };
-        boolean execute = switch (kind) {
-            case "execute", "shell", "bash", "run", "command" -> true;
-            default -> false;
-        };
-        return switch (policy) {
-            case ASK -> null;
-            case ALL -> pickOption(request, "allow_always", "allow_once");
-            case EDITS -> write ? pickOption(request, "allow_always", "allow_once") : null;
-            case PLAN -> write || execute ? pickOption(request, "reject_always", "reject_once") : null;
-        };
-    }
-
-    /** 读取协议 toolCall 的 kind；缺失时返回空串，不按标题猜测安全性。 */
-    private static String toolKind(JsonNode toolCall) {
-        return toolCall == null || !toolCall.isObject()
-                ? "" : toolCall.path("kind").asText("").toLowerCase(java.util.Locale.ROOT);
-    }
-
-    /** 按协议 kind 顺序挑第一个存在的选项；没有匹配项时不自动决策。 */
-    private static AcpPermissionDecision pickOption(AcpPermissionRequest request, String... kinds) {
-        for (String kind : kinds) {
-            var option = request.firstOption(kind);
-            if (option.isPresent()) {
-                return AcpPermissionDecision.select(option.get().optionId());
-            }
-        }
-        return null;
-    }
-
-    /**
      * 识别并处理 CodeBuddy {@code AskUserQuestion}：它借 {@code session/request_permission} 提问，
      * 但答案必须走 {@code resolveInterruption}，所以按提问链路走 UI 的 {@code QuestionView}。
      *
@@ -2599,39 +2300,13 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 答复决策；非 AskUserQuestion 时为 {@code null}
      */
     private AcpPermissionDecision awaitCodeBuddyQuestion(AcpPermissionRequest request) {
-        JsonNode toolCall = request.toolCall();
-        JsonNode raw = request.raw();
-        // 报文形状在不同 CodeBuddy 版本里可能不同：工具名可能在 toolCall._meta、toolCall.toolName
-        // 或请求顶层；questions 可能在 rawInput / input / params（还可能是 JSON 字符串）。
-        // 这里逐层探测，任一处命中即识别为提问；正常权限请求不含 questions 数组，不会误伤。
-        String toolName = firstText(
-                toolCall == null ? null : toolCall.path("_meta").path("codebuddy.ai/toolName"),
-                toolCall == null ? null : toolCall.path("toolName"),
-                toolCall == null ? null : toolCall.path("name"),
-                // CodeBuddy Code Mode：外层是 DeferExecuteTool，真工具名在 rawInput.toolName。
-                toolCall == null ? null : toolCall.path("rawInput").path("toolName"),
-                raw == null ? null : raw.path("toolName"),
-                raw == null ? null : raw.path("_meta").path("codebuddy.ai/toolName"));
-        JsonNode rawInput = firstQuestionPayload(
-                toolCall == null ? null : toolCall.path("rawInput"),
-                toolCall == null ? null : toolCall.path("input"),
-                toolCall == null ? null : toolCall.path("params"),
-                raw == null ? null : raw.path("rawInput"),
-                raw == null ? null : raw.path("input"),
-                raw == null ? null : raw.path("params"),
-                raw);
-        boolean named = toolName.toLowerCase(java.util.Locale.ROOT).contains("askuserquestion");
-        boolean shaped = rawInput != null && rawInput.path("questions").size() > 0;
-        if ((!named && !shaped) || rawInput == null) {
+        AcpQuestionSupport.CodeBuddyQuestionMatch match =
+                AcpQuestionSupport.matchCodeBuddyQuestion(request);
+        if (match == null) {
             return null;
         }
-        String toolCallId = request.toolCallId();
-        if (toolCallId.isBlank() && toolCall != null) {
-            toolCallId = toolCall.path("id").asText("");
-        }
-        if (toolCallId.isBlank() && raw != null) {
-            toolCallId = raw.path("toolCallId").asText("");
-        }
+        JsonNode rawInput = match.rawInput();
+        String toolCallId = match.toolCallId();
 
         String requestId = "q-" + questionSeq.incrementAndGet();
         CompletableFuture<AcpQuestionAnswer> waiter = new CompletableFuture<>();
@@ -2670,65 +2345,6 @@ public final class AcpSessionService implements AutoCloseable {
         return AcpPermissionDecision.codeBuddyQuestion("reject", toolCallId, "deny", null);
     }
 
-    /** 返回第一个非空文本节点。 */
-    private static String firstText(JsonNode... nodes) {
-        for (JsonNode node : nodes) {
-            if (node != null && node.isTextual() && !node.asText("").isBlank()) {
-                return node.asText("");
-            }
-        }
-        return "";
-    }
-
-    /** 把文本节点当 JSON 再解析一次；已是对象则原样返回。 */
-    private static JsonNode asObject(JsonNode node) {
-        if (node == null) {
-            return null;
-        }
-        if (node.isObject()) {
-            return node;
-        }
-        if (node.isTextual()) {
-            try {
-                return new ObjectMapper().readTree(node.asText(""));
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    /** 返回第一个含 questions 数组的 payload（支持 JSON 字符串 / Code Mode 的 params 包装）。 */
-    private static JsonNode firstQuestionPayload(JsonNode... nodes) {
-        for (JsonNode node : nodes) {
-            JsonNode payload = unwrapQuestions(node);
-            if (payload != null) {
-                return payload;
-            }
-        }
-        return null;
-    }
-
-    /** 解开一层 params / input 包装，直到找到 questions 数组。 */
-    private static JsonNode unwrapQuestions(JsonNode node) {
-        JsonNode object = asObject(node);
-        if (object == null) {
-            return null;
-        }
-        if (object.path("questions").isArray()) {
-            return object;
-        }
-        JsonNode params = asObject(object.path("params"));
-        if (params != null && params.path("questions").isArray()) {
-            return params;
-        }
-        JsonNode input = asObject(object.path("input"));
-        if (input != null && input.path("questions").isArray()) {
-            return input;
-        }
-        return null;
-    }
-
     /**
      * 权限处理器：把协议请求转成 UI 事件并阻塞等待用户决定。
      *
@@ -2748,7 +2364,7 @@ public final class AcpSessionService implements AutoCloseable {
         if (codeBuddyQuestion != null) {
             return codeBuddyQuestion;
         }
-        AcpPermissionDecision auto = autoDecision(request);
+        AcpPermissionDecision auto = AcpPermissionSupport.autoDecision(permissionPolicy, request);
         if (auto != null) {
             AppLog.info(LogChannel.ACP, "permission_policy_auto toolCallId={0} option={1}",
                     request.toolCallId(), auto.isCancelled() ? "cancelled" : auto.optionId());
@@ -2759,10 +2375,7 @@ public final class AcpSessionService implements AutoCloseable {
         permissionWaiters.put(requestId, waiter);
 
         PermissionDetails details = describePermission(request.toolCall());
-        List<PermissionOption> options = new ArrayList<>();
-        for (AcpPermissionOption option : request.options()) {
-            options.add(new PermissionOption(option.optionId(), option.name(), option.kind()));
-        }
+        List<PermissionOption> options = AcpPermissionSupport.options(request.options());
         int pending = 0;
         synchronized (lock) {
             if (client != null) {
@@ -2773,7 +2386,7 @@ public final class AcpSessionService implements AutoCloseable {
                 requestId, request.toolCallId(), options.size());
         try {
             emit(new Event.PermissionRequested(requestId, details.toolName(), details.target(),
-                    details.requestText(), List.copyOf(options), pending));
+                    details.requestText(), options, pending));
         } catch (RuntimeException e) {
             // 事件出口异常时不能让权限线程永久等待
             permissionWaiters.remove(requestId);
@@ -3034,9 +2647,9 @@ public final class AcpSessionService implements AutoCloseable {
         }
         if ("usage_update".equals(update.kind())) {
             // used / size 是当前上下文占用与窗口总量；cost 不属于本轮展示范围。
-            int size = update.update().path("size").asInt(0);
-            if (size > 0) {
-                emit(new Event.Usage(update.update().path("used").asInt(0), size));
+            Event.Usage usage = AcpSessionUpdateMapper.mapUsageUpdate(update.update());
+            if (usage != null) {
+                emit(usage);
             }
             return;
         }
@@ -3050,44 +2663,20 @@ public final class AcpSessionService implements AutoCloseable {
                     return;
                 }
             }
-            JsonNode list = update.update().get("availableCommands");
-            if (list == null || !list.isArray()) return;
-            List<SessionCommand> commands = new ArrayList<>();
-            for (JsonNode item : list) {
-                if (item == null || !item.isObject()) continue;
-                String name = item.path("name").asText("").trim();
-                if (name.isEmpty()) continue;
-                String hint = "";
-                JsonNode input = item.get("input");
-                if (input != null && input.isObject()) {
-                    hint = input.path("hint").asText("");
-                }
-                commands.add(new SessionCommand(name, item.path("description").asText(""), hint));
-            }
+            List<SessionCommand> commands = AcpSessionUpdateMapper.parseCommands(update.update());
+            if (commands == null) return;
             // 命令不常来（创建 / 恢复会话、Agent 改命令时），留一条 INFO 便于确认到达。
             AppLog.info(LogChannel.ACP, "available_commands sessionId={0} count={1}",
                     update.sessionId(), commands.size());
             emit(new Event.Commands(commands));
             return;
         }
-        if ("agent_message_chunk".equals(update.kind())) {
-            String text = update.update().path("content").path("text").asText("");
-            if (!text.isEmpty()) {
-                emit(new Event.TextChunk(text));
-            }
-            return;
-        }
-        if ("agent_thought_chunk".equals(update.kind())) {
-            String text = update.update().path("content").path("text").asText("");
-            if (!text.isEmpty()) {
-                emit(new Event.ThoughtChunk(text));
-            }
-            return;
-        }
-        if ("user_message_chunk".equals(update.kind())) {
-            String text = update.update().path("content").path("text").asText("");
-            if (!text.isEmpty()) {
-                emit(new Event.UserMessageChunk(text));
+        if ("agent_message_chunk".equals(update.kind())
+                || "agent_thought_chunk".equals(update.kind())
+                || "user_message_chunk".equals(update.kind())) {
+            Event content = AcpSessionUpdateMapper.mapContentUpdate(update);
+            if (content != null) {
+                emit(content);
             }
             return;
         }
@@ -3121,529 +2710,8 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 快照
      */
     static ToolCallState describeToolCall(JsonNode update) {
-        if (update == null || !update.isObject()) {
-            return new ToolCallState("", "", "", "", "", "", "", "", "", List.of());
-        }
-        String location = "";
-        JsonNode locations = update.get("locations");
-        if (locations != null && locations.isArray() && !locations.isEmpty()) {
-            location = text(locations.get(0), "path");
-        }
-        JsonNode rawInput = update.get("rawInput");
-        if (location.isBlank()) {
-            location = inputTarget(rawInput);
-        }
-        LineStats stats = describeLineStats(update, rawInput);
-        return new ToolCallState(
-                text(update, "toolCallId"),
-                text(update, "title"),
-                inputDescription(rawInput),
-                text(update, "name"),
-                text(update, "kind"),
-                text(update, "status"),
-                location,
-                summarizeInput(rawInput),
-                summarizeOutput(update.get("rawOutput")),
-                contentLines(update.get("content")),
-                stats.additions(),
-                stats.deletions());
-    }
-
-    /** 未知的增删行统计。 */
-    private static final LineStats UNKNOWN_LINE_STATS = new LineStats(-1, -1);
-
-    /**
-     * 增删行统计：优先内容块 diff，其次 rawOutput 的统一 diff，再从编辑输入估算，
-     * 最后兼容 write 工具的整段内容。拿不到就返回未知，不显示伪造的 0/0。
-     */
-    private static LineStats describeLineStats(JsonNode update, JsonNode rawInput) {
-        if (!mayCarryLineStats(update)) {
-            return UNKNOWN_LINE_STATS;
-        }
-        LineStats stats = contentDiffStats(update.get("content"));
-        if (stats.known()) {
-            return stats;
-        }
-        JsonNode rawOutput = update.get("rawOutput");
-        if (rawOutput != null && rawOutput.isObject()) {
-            JsonNode metadata = rawOutput.get("metadata");
-            if (metadata != null && metadata.isObject()) {
-                String diff = text(metadata, "diff");
-                if (!diff.isBlank()) {
-                    stats = unifiedDiffStats(diff);
-                    if (stats.known()) {
-                        return stats;
-                    }
-                }
-            }
-        }
-        stats = rawInputStats(rawInput);
-        if (stats.known()) {
-            return stats;
-        }
-        if (rawInput != null && rawInput.isObject()
-                && isWriteTool(text(update, "kind"), text(update, "name"))) {
-            JsonNode content = rawInput.get("content");
-            if (content != null && content.isTextual()) {
-                return lineDiffStats("", content.asText(""));
-            }
-        }
-        return UNKNOWN_LINE_STATS;
-    }
-
-    /**
-     * 该工具更新是否可能携带编辑增删行统计。
-     *
-     * <p>读文件、命令输出、搜索等工具的结果正文可能包含以 {@code +}/{@code -} 开头的行，
-     * 不能按 diff 解析；只有编辑 / 写入类，或协议未给出类型线索（旧测试与部分 Agent）
-     * 时才继续尝试。明确标成 {@code read}/{@code execute}/{@code search}/{@code fetch}
-     * 等非编辑类型时直接返回未知。</p>
-     *
-     * @param update 协议更新
-     * @return true 表示可以尝试统计增删行
-     */
-    private static boolean mayCarryLineStats(JsonNode update) {
-        String kind = text(update, "kind").trim().toLowerCase(java.util.Locale.ROOT);
-        if ("edit".equals(kind) || "write".equals(kind) || "create".equals(kind)
-                || "replace".equals(kind)) {
-            return true;
-        }
-        if (!kind.isBlank() && !"other".equals(kind)) {
-            return false;
-        }
-        String name = text(update, "name").trim().toLowerCase(java.util.Locale.ROOT);
-        if (name.isBlank()) {
-            // 没有任何类型线索时保留旧行为，避免误伤只发 diff 内容的 Agent / 测试。
-            return true;
-        }
-        int separator = Math.max(name.lastIndexOf('.'), Math.max(name.lastIndexOf('/'),
-                name.lastIndexOf(':')));
-        if (separator >= 0 && separator + 1 < name.length()) {
-            name = name.substring(separator + 1);
-        }
-        return switch (name) {
-            case "edit", "edit_file", "editfile", "write", "write_file", "writefile",
-                 "create", "create_file", "replace", "strreplace", "apply_patch" -> true;
-            default -> false;
-        };
-    }
-
-    /**
-     * 内容块中的增删行统计：兼容 {@code type=diff}（显式 additions/deletions、
-     * ACP 标准的 oldText/newText）以及 {@code type=content} 文本里内嵌的
-     * 统一 diff（有些 Agent 把完整 diff 当作普通文本内容返回）；同一次更新求和。
-     */
-    private static LineStats contentDiffStats(JsonNode content) {
-        if (content == null || !content.isArray() || content.isEmpty()) {
-            return UNKNOWN_LINE_STATS;
-        }
-        int additions = 0;
-        int deletions = 0;
-        boolean found = false;
-        for (JsonNode item : content) {
-            if (item == null) {
-                continue;
-            }
-            if (!"diff".equals(text(item, "type"))) {
-                String body = itemText(item);
-                if (!body.isBlank()) {
-                    LineStats stats = unifiedDiffStats(body);
-                    if (stats.known()) {
-                        additions += stats.additions();
-                        deletions += stats.deletions();
-                        found = true;
-                    }
-                }
-                continue;
-            }
-            JsonNode add = item.get("additions");
-            JsonNode del = item.get("deletions");
-            if (add != null && del != null && add.isNumber() && del.isNumber()
-                    && add.asInt(-1) >= 0 && del.asInt(-1) >= 0) {
-                additions += add.asInt();
-                deletions += del.asInt();
-                found = true;
-                continue;
-            }
-            if (item.has("oldText") || item.has("newText")) {
-                LineStats stats = lineDiffStats(nullableText(item, "oldText"),
-                        nullableText(item, "newText"));
-                additions += stats.additions();
-                deletions += stats.deletions();
-                found = true;
-            } else if (item.has("old_text") || item.has("new_text")) {
-                LineStats stats = lineDiffStats(nullableText(item, "old_text"),
-                        nullableText(item, "new_text"));
-                additions += stats.additions();
-                deletions += stats.deletions();
-                found = true;
-            }
-        }
-        return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
-    }
-
-    /** 内容块条目的文本正文：优先 content.text（标准 content 块），回退 text。 */
-    private static String itemText(JsonNode item) {
-        String direct = text(item, "text");
-        if (!direct.isBlank()) {
-            return direct;
-        }
-        JsonNode body = item.get("content");
-        if (body == null || body.isNull()) {
-            return "";
-        }
-        if (body.isTextual()) {
-            return body.asText("");
-        }
-        if (body.isObject()) {
-            String nested = text(body, "text");
-            return nested.isBlank() ? text(body, "content") : nested;
-        }
-        return "";
-    }
-
-    /**
-     * 编辑工具 rawInput 里的旧 / 新文本估算增删行数。
-     */
-    private static LineStats rawInputStats(JsonNode rawInput) {
-        if (rawInput == null || !rawInput.isObject()) {
-            return UNKNOWN_LINE_STATS;
-        }
-        for (String[] keys : List.of(
-                new String[] {"oldString", "newString"},
-                new String[] {"old_string", "new_string"},
-                new String[] {"oldText", "newText"},
-                new String[] {"old_text", "new_text"},
-                new String[] {"old_str", "new_str"})) {
-            if (rawInput.has(keys[0]) && rawInput.has(keys[1])) {
-                return lineDiffStats(nullableText(rawInput, keys[0]),
-                        nullableText(rawInput, keys[1]));
-            }
-        }
-        return UNKNOWN_LINE_STATS;
-    }
-
-    /**
-     * 是否为写文件工具（用于从 {@code rawInput.content} 推断新增行数）。
-     */
-    private static boolean isWriteTool(String kind, String name) {
-        String tool = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
-        return "write".equals(kind) || "write".equals(tool) || "write_file".equals(tool)
-                || "create_file".equals(tool);
-    }
-
-    /**
-     * 统一 diff 的增删行数；跳过文件头与 hunk 头。无法识别为 diff 时返回未知。
-     */
-    private static LineStats unifiedDiffStats(String diff) {
-        int additions = 0;
-        int deletions = 0;
-        boolean found = false;
-        for (String line : diff.split("\\R", -1)) {
-            if (line.startsWith("+++ ") || line.startsWith("--- ")
-                    || line.startsWith("diff --git ") || line.startsWith("index ")
-                    || line.startsWith("@@")) {
-                continue;
-            }
-            if (line.startsWith("+")) {
-                additions++;
-                found = true;
-            } else if (line.startsWith("-")) {
-                deletions++;
-                found = true;
-            }
-        }
-        return found ? new LineStats(additions, deletions) : UNKNOWN_LINE_STATS;
-    }
-
-    /**
-     * 旧 / 新文本的行级 diff 统计（公共前后缀裁剪 + LCS；超大片段退化为整段替换估算）。
-     */
-    private static LineStats lineDiffStats(String before, String after) {
-        String oldText = before == null ? "" : before;
-        String newText = after == null ? "" : after;
-        if (oldText.equals(newText)) {
-            return new LineStats(0, 0);
-        }
-        List<String> oldLines = linesOf(oldText);
-        List<String> newLines = linesOf(newText);
-        int oldStart = 0;
-        int newStart = 0;
-        while (oldStart < oldLines.size() && newStart < newLines.size()
-                && oldLines.get(oldStart).equals(newLines.get(newStart))) {
-            oldStart++;
-            newStart++;
-        }
-        int oldEnd = oldLines.size();
-        int newEnd = newLines.size();
-        while (oldEnd > oldStart && newEnd > newStart
-                && oldLines.get(oldEnd - 1).equals(newLines.get(newEnd - 1))) {
-            oldEnd--;
-            newEnd--;
-        }
-        int oldCount = oldEnd - oldStart;
-        int newCount = newEnd - newStart;
-        if (oldCount == 0) {
-            return new LineStats(newCount, 0);
-        }
-        if (newCount == 0) {
-            return new LineStats(0, oldCount);
-        }
-        if ((long) oldCount * newCount > 1_000_000L) {
-            return new LineStats(newCount, oldCount);
-        }
-        int[][] dp = new int[oldCount + 1][newCount + 1];
-        for (int i = oldCount - 1; i >= 0; i--) {
-            for (int j = newCount - 1; j >= 0; j--) {
-                if (oldLines.get(oldStart + i).equals(newLines.get(newStart + j))) {
-                    dp[i][j] = dp[i + 1][j + 1] + 1;
-                } else {
-                    dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-                }
-            }
-        }
-        int common = dp[0][0];
-        return new LineStats(newCount - common, oldCount - common);
-    }
-
-    /** 按行拆分；忽略结尾换行产生的空尾行，兼容 CRLF。 */
-    private static List<String> linesOf(String text) {
-        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
-        if (normalized.isEmpty()) {
-            return List.of();
-        }
-        String[] parts = normalized.split("\n", -1);
-        int length = parts.length;
-        if (length > 0 && parts[length - 1].isEmpty()) {
-            length--;
-        }
-        List<String> lines = new ArrayList<>(length);
-        for (int index = 0; index < length; index++) {
-            lines.add(parts[index]);
-        }
-        return lines;
-    }
-
-    /** 读取可为 null 的文本字段；非文本返回空串。 */
-    private static String nullableText(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        return value == null || value.isNull() || !value.isTextual() ? "" : value.asText("");
-    }
-
-    /** 一次工具更新的增删行统计；-1 表示未知。 */
-    private record LineStats(int additions, int deletions) {
-        boolean known() {
-            return additions >= 0 && deletions >= 0;
-        }
-    }
-
-    /**
-     * 从原始输入里取任务描述（Agent 说明「正在做什么」），不取命令本身。
-     *
-     * @param rawInput 原始输入
-     * @return 描述；没有时为空串
-     */
-    private static String inputDescription(JsonNode rawInput) {
-        if (rawInput == null || !rawInput.isObject()) {
-            return "";
-        }
-        for (String key : List.of("description", "intent", "summary")) {
-            String value = text(rawInput, key).trim();
-            if (!value.isBlank()) {
-                return clip(value, 300);
-            }
-        }
-        return "";
-    }
-
-    /**
-     * 从原始输入里提取可展示的目标（路径 / 命令 / 查询）。
-     *
-     * @param rawInput 原始输入
-     * @return 目标；没有合适字段时为空串
-     */
-    private static String inputTarget(JsonNode rawInput) {
-        if (rawInput == null || rawInput.isNull()) {
-            return "";
-        }
-        if (rawInput.isTextual()) {
-            return clip(rawInput.asText(""), 300);
-        }
-        if (!rawInput.isObject()) {
-            return "";
-        }
-        for (String key : List.of("command", "cmd", "path", "filePath", "file_path",
-                "pattern", "query", "url", "description", "prompt")) {
-            String value = text(rawInput, key);
-            if (!value.isBlank()) {
-                return clip(value, 300);
-            }
-        }
-        return "";
-    }
-
-    /**
-     * 原始输入摘要：常见字段优先，否则压缩 JSON。
-     *
-     * @param rawInput 原始输入
-     * @return 摘要；没有输入时为空串
-     */
-    private static String summarizeInput(JsonNode rawInput) {
-        if (rawInput == null || rawInput.isNull()) {
-            return "";
-        }
-        if (rawInput.isTextual()) {
-            return clip(rawInput.asText(""), 400);
-        }
-        for (String key : List.of("command", "cmd", "path", "filePath", "file_path",
-                "pattern", "query", "url", "description", "prompt")) {
-            String value = text(rawInput, key);
-            if (!value.isBlank()) {
-                return clip(value, 400);
-            }
-        }
-        return isEmptyContainer(rawInput) ? "" : clip(rawInput.toString(), 400);
-    }
-
-    /**
-     * 原始输出摘要：OpenCode 把结果放在 {@code metadata}，优先取 diff / output / exit。
-     *
-     * @param rawOutput 原始输出
-     * @return 摘要；没有输出时为空串
-     */
-    private static String summarizeOutput(JsonNode rawOutput) {
-        if (rawOutput == null || rawOutput.isNull()) {
-            return "";
-        }
-        if (rawOutput.isTextual()) {
-            return clip(rawOutput.asText(""), 2_000);
-        }
-        if (!rawOutput.isObject()) {
-            return isEmptyContainer(rawOutput) ? "" : clip(rawOutput.toString(), 800);
-        }
-        JsonNode metadata = rawOutput.get("metadata");
-        if (metadata != null && metadata.isObject()) {
-            String diff = text(metadata, "diff");
-            if (!diff.isBlank()) {
-                return summarizeDiff(diff);
-            }
-            String output = text(metadata, "output");
-            if (!output.isBlank()) {
-                return clip(output, 2_000);
-            }
-            for (String key : List.of("stdout", "stderr", "text")) {
-                String value = text(metadata, key);
-                if (!value.isBlank()) {
-                    return clip(value, 2_000);
-                }
-            }
-        }
-        for (String key : List.of("output", "stdout", "stderr", "text", "content", "result")) {
-            String value = text(rawOutput, key);
-            if (!value.isBlank()) {
-                return clip(value, 2_000);
-            }
-        }
-        if (rawOutput.hasNonNull("error")) {
-            return clip(rawOutput.path("error").asText(""), 800);
-        }
-        return isEmptyContainer(rawOutput) ? "" : clip(rawOutput.toString(), 800);
-    }
-
-    /**
-     * 空对象 / 空数组没有可展示内容；序列化成 {@code {}} / {@code []} 只会污染参数与详情。
-     *
-     * @param node JSON 节点
-     * @return true 表示是空容器
-     */
-    private static boolean isEmptyContainer(JsonNode node) {
-        return node != null && node.isContainerNode() && node.size() == 0;
-    }
-
-    /**
-     * 统一 diff 压成 {@code path (+N/-M)}，避免把整段补丁倒进详情。
-     *
-     * @param diff 统一 diff
-     * @return 摘要
-     */
-    private static String summarizeDiff(String diff) {
-        String path = "";
-        int additions = 0;
-        int deletions = 0;
-        for (String line : diff.split("\n", -1)) {
-            if (line.startsWith("+++ ") || line.startsWith("--- ")) {
-                if (path.isBlank()) {
-                    path = stripDiffPrefix(line.substring(4).trim());
-                }
-                continue;
-            }
-            if (line.startsWith("+")) {
-                additions++;
-            } else if (line.startsWith("-")) {
-                deletions++;
-            }
-        }
-        if (path.isBlank()) {
-            return clip(diff.replace('\n', ' '), 500);
-        }
-        return path + " (+" + additions + "/-" + deletions + ")";
-    }
-
-    /**
-     * 去掉 diff 路径前缀 {@code a/}、{@code b/} 与时间戳。
-     *
-     * @param value 原始路径行
-     * @return 路径
-     */
-    private static String stripDiffPrefix(String value) {
-        String path = value.split("\t", 2)[0].trim();
-        if (path.startsWith("a/") || path.startsWith("b/")) {
-            path = path.substring(2);
-        }
-        return path;
-    }
-
-    /**
-     * 内容块摘要：文本 / diff / 终端各自压成一行。
-     *
-     * @param content 内容数组
-     * @return 摘要行；没有内容时为空列表
-     */
-    private static List<String> contentLines(JsonNode content) {
-        if (content == null || !content.isArray() || content.isEmpty()) {
-            return List.of();
-        }
-        List<String> lines = new ArrayList<>();
-        for (JsonNode item : content) {
-            if (lines.size() >= 6) {
-                break;
-            }
-            String type = text(item, "type");
-            String line = switch (type) {
-                case "content" -> {
-                    String value = text(item.path("content"), "text");
-                    yield value.isBlank() ? text(item, "text") : value;
-                }
-                case "diff" -> {
-                    String path = text(item, "path");
-                    JsonNode additions = item.get("additions");
-                    JsonNode deletions = item.get("deletions");
-                    // ACP 的 diff 只保证 path；有统计字段时才展示 +N/-M
-                    yield path.isBlank() || additions == null || deletions == null
-                            ? path
-                            : path + " (+" + additions.asInt(0) + "/-" + deletions.asInt(0) + ")";
-                }
-                case "terminal" -> {
-                    String id = text(item, "terminalId");
-                    yield id.isBlank() ? "" : "terminal: " + id;
-                }
-                default -> text(item, "text");
-            };
-            if (!line.isBlank()) {
-                lines.add(clip(line, 300));
-            }
-        }
-        return lines;
+        // 纯静态解析委托给 AcpToolCallParser；此处保留包内测试钩子门面。
+        return AcpToolCallParser.describeToolCall(update);
     }
 
     /**
@@ -3669,11 +2737,19 @@ public final class AcpSessionService implements AutoCloseable {
         synchronized (lock) {
             if (closed.get() || epoch != clientEpoch
                     || (activeRound != null && activeRound.cancelling)) return;
+            // 静默恢复（发送路径里的 session/load）正在重放历史：内容增量当作回放丢弃，
+            // 既不发给 UI 重复渲染，也不把回放当作本轮已产出更新。
+            if (replaySuppressed && isReplayContent(update.kind())) return;
             if (activeRound != null) {
                 activeRound.sawUpdate = true;
             }
         }
         onUpdate(update);
+    }
+
+    /** session/update 中的对话内容类增量（会话加载时会整段重放），委托无状态映射。 */
+    private static boolean isReplayContent(String kind) {
+        return AcpSessionUpdateMapper.isReplayContent(kind);
     }
 
     /**
@@ -3701,17 +2777,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 摘要文案 key
      */
     private static String promptFailureKey(AcpRequestException error) {
-        String message = error.getMessage() == null ? "" : error.getMessage();
-        if (message.contains("File resource must be inside the session working directory")) {
-            return I18nKeys.UI_FILE_DENIED_OUTSIDE;
-        }
-        if (message.contains("requires client fs/read_text_file support")) {
-            return I18nKeys.UI_FILE_DENIED_CLIENT_READ;
-        }
-        if (message.contains("Unsupported prompt content: image")) {
-            return I18nKeys.UI_IMAGE_UNSUPPORTED;
-        }
-        return I18nKeys.ACP_ERROR_PROMPT;
+        return AcpFailureSupport.promptFailureKey(error);
     }
 
     /**
@@ -3721,17 +2787,7 @@ public final class AcpSessionService implements AutoCloseable {
      * @return 原始错误文本，无信息时为空串
      */
     private static String failureDetail(Throwable error) {
-        if (error == null) {
-            return "";
-        }
-        String message = error.getMessage();
-        if (error instanceof AcpRequestException acp && acp.code() != -1) {
-            return "code=" + acp.code() + (message == null || message.isBlank() ? "" : " " + message);
-        }
-        if (message != null && !message.isBlank()) {
-            return message;
-        }
-        return error.getClass().getSimpleName();
+        return AcpFailureSupport.failureDetail(error);
     }
 
     /**

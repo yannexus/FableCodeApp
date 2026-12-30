@@ -64,7 +64,8 @@ class SessionSubagentStatusTest {
                 controller.onEvent(new AcpSessionService.Event.Completed("end_turn"));
                 assertEquals(WorkbenchModel.SessionState.RUNNING, pane.state());
                 assertEquals(WorkbenchModel.AgentActivity.RUNNING_TOOL, pane.agentActivity());
-                assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_SUBAGENT), pane.activityText());
+                assertEquals(I18n.get(I18nKeys.UI_AGENT_STATUS_SUBAGENT_TARGET, "task"),
+                        pane.activityText());
 
                 controller.onToolUpdated(tool("task-1", "completed"));
                 assertEquals(WorkbenchModel.SessionState.IDLE, pane.state());

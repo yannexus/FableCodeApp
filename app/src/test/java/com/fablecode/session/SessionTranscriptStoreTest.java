@@ -158,6 +158,70 @@ class SessionTranscriptStoreTest {
         assertEquals(-1, tool.deletions());
     }
 
+    /** 新快照用 gzip 紧凑格式落盘；旧版明文 JSON 仍可按魔数自动识别读取。 */
+    @Test
+    void snapshotUsesGzipAndStillLoadsLegacyJson() throws Exception {
+        SessionTranscriptStore store = store();
+        store.save("ses_gzip", List.of(ChatMessage.user("hello", "10:00")));
+
+        byte[] header = Files.readAllBytes(store.fileFor("ses_gzip"));
+        assertEquals((byte) 0x1f, header[0], "快照应以 gzip 魔数开头");
+        assertEquals((byte) 0x8b, header[1], "快照应以 gzip 魔数开头");
+        ChatMessage loaded = (ChatMessage) store.load("ses_gzip").get(0);
+        assertEquals("hello", loaded.markdown());
+
+        Files.writeString(store.fileFor("ses_plain"), """
+                {"version":1,"sessionId":"ses_plain","savedAt":"2026-12-01T00:00:00Z",
+                 "items":[{"type":"message","role":"USER","time":"09:42","markdown":"legacy",
+                           "streaming":false,"tools":[]}]}
+                """);
+        ChatMessage legacy = (ChatMessage) store.load("ses_plain").get(0);
+        assertEquals("legacy", legacy.markdown());
+    }
+
+    /** 旧版 64 位长文件名可读取，读取后自动迁成 16 位短名；批量迁移扫描也能处理未打开文件。 */
+    @Test
+    void shortFileNameAndLegacyMigration() throws Exception {
+        SessionTranscriptStore store = store();
+        Path legacy = directory.resolve(store.hash("ses_long") + ".json");
+        Files.writeString(legacy, """
+                {"version":1,"sessionId":"ses_long","savedAt":"2026-12-01T00:00:00Z",
+                 "items":[{"type":"message","role":"USER","time":"09:42","markdown":"old",
+                           "streaming":false,"tools":[]}]}
+                """);
+
+        assertTrue(store.exists("ses_long"), "旧长名文件应仍可识别");
+        ChatMessage loaded = (ChatMessage) store.load("ses_long").get(0);
+        assertEquals("old", loaded.markdown());
+        assertFalse(Files.exists(legacy), "读取后旧长名文件应迁走");
+        Path shortFile = store.fileFor("ses_long");
+        assertTrue(Files.isRegularFile(shortFile));
+        assertEquals(16, shortFile.getFileName().toString().length() - ".json".length());
+
+        Path batchLegacy = directory.resolve(store.hash("ses_batch") + ".json");
+        Files.writeString(batchLegacy, "{}");
+        store.migrateLegacyFileNames();
+        assertFalse(Files.exists(batchLegacy));
+        assertTrue(Files.exists(store.fileFor("ses_batch")));
+    }
+
+    /** 复制快照路径：旧长名文件尚未迁移时返回真实存在的旧路径，短名存在后优先短名。 */
+    @Test
+    void snapshotPathPrefersExistingLegacyFileUntilMigration() throws Exception {
+        SessionTranscriptStore store = store();
+        Path legacy = directory.resolve(store.hash("ses_legacy_path") + ".json");
+        Files.writeString(legacy, "{}");
+        assertEquals(legacy.toAbsolutePath().normalize(),
+                store.snapshotPath("ses_legacy_path"),
+                "旧长名尚未迁移时复制路径必须指向真实存在的文件");
+
+        Path shortFile = store.fileFor("ses_legacy_path");
+        Files.writeString(shortFile, "{}");
+        assertEquals(shortFile.toAbsolutePath().normalize(),
+                store.snapshotPath("ses_legacy_path"),
+                "短名已存在时优先返回短名路径");
+    }
+
     /** 删除快照：文件消失、再读为空；不存在的会话返回 false。 */
     @Test
     void deletesSnapshotFile() {

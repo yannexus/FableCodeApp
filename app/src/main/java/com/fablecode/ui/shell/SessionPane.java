@@ -17,11 +17,9 @@ import com.fablecode.ui.components.FIcon;
 import com.fablecode.ui.components.FFileChip;
 import com.fablecode.ui.components.FImageThumb;
 import com.fableui.ui.components.FPopover;
-import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.PopoverItem;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextShimmer;
-import com.fableui.ui.components.FTooltip;
 import com.fableui.ui.layout.FFlex;
 import com.fablecode.ui.conversation.ApprovalOption;
 import com.fablecode.ui.conversation.ApprovalRequest;
@@ -57,19 +55,14 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
-import javafx.geometry.Pos;
-import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -102,12 +95,6 @@ public final class SessionPane extends VBox {
 
   /** warning 伪类：上下文占用达到告警阈值。 */
   private static final PseudoClass CONTEXT_WARN = PseudoClass.getPseudoClass("warn");
-
-  /** 队列条单行高度；最多同时显示 3 行，更多在条内滚动。 */
-  private static final double QUEUE_ROW_HEIGHT = 28;
-
-  /** 队列条可见行数上限。 */
-  private static final int QUEUE_VISIBLE_ROWS = 3;
 
   /** 会话标题。 */
   private final Label titleLabel = new Label();
@@ -145,11 +132,8 @@ public final class SessionPane extends VBox {
   /** 待发送附件条：图片缩略图在前，文件 chip 在后。 */
   private final FlowPane attachmentStrip = new FlowPane();
 
-  /** 待发送引用消息原件：以卡片形式展示在输入框上方，发送时转成 Markdown 引用块。 */
-  private final ObservableList<String> pendingQuotes = FXCollections.observableArrayList();
-
-  /** 引用消息卡片容器：无引用时整条收起。 */
-  private final VBox quoteStrip = new VBox();
+  /** 引用卡片条与引用文本编解码；聚焦输入框回调由本页提供。 */
+  private final SessionQuoteStrip quoteStrip = new SessionQuoteStrip(input::requestFocus);
 
   /** 附件按钮：打开文件选择器。 */
   private final FButton attach = FButton.iconOnly(
@@ -254,54 +238,14 @@ public final class SessionPane extends VBox {
   public record QueuedPrompt(long id, String text, int images, int files) {
   }
 
-  /** 队列条容器：输入框上方、待发送附件条之上。 */
-  private final VBox queuePanel = new VBox(4);
-
-  /** 队列标题行：Queued N + Send queue / Clear。 */
-  private final FFlex queueHeader = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-
-  /** 队列标题文字。 */
-  private final Label queueTitle = new Label();
-
-  /** 暂停后恢复队列。 */
-  private final FButton queueResume = FButton.of(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_SEND),
-      FButton.Variant.BARE).buttonHeight(22);
-
-  /** 清空队列。 */
-  private final FButton queueClear = FButton.of(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_CLEAR),
-      FButton.Variant.BARE).buttonHeight(22);
-
-  /** 队列条目容器。 */
-  private final VBox queueRows = new VBox(2);
-
-  /** 队列条目滚动区：超过 3 条时内部滚动，不占输入框高度预算。 */
-  private final ScrollPane queueScroll = new ScrollPane(queueRows);
+  /** 输入器上方的待发队列面板。 */
+  private final SessionQueuePanel queuePanel = new SessionQueuePanel();
 
   /** 队列是否已满：Queue 按钮禁用并给 tooltip。 */
   private boolean queueFull;
 
   /** 入队回调：返回 true 表示控制器接收了载荷，输入器才清空草稿。 */
   private Function<ComposerPayload, Boolean> onQueue = payload -> false;
-
-  /** 从队列删除一条。 */
-  private LongConsumer onQueueRemove = id -> {
-  };
-
-  /** 点队列条目取回输入框继续编辑。 */
-  private LongConsumer onQueueEdit = id -> {
-  };
-
-  /** 立即打断当前回合并发送该条队列消息。 */
-  private LongConsumer onQueueForce = id -> {
-  };
-
-  /** 清空队列。 */
-  private Runnable onQueueClear = () -> {
-  };
-
-  /** 暂停后恢复队列。 */
-  private Runnable onQueueResume = () -> {
-  };
 
   /** 当前状态。 */
   private SessionState state = SessionState.IDLE;
@@ -586,7 +530,6 @@ public final class SessionPane extends VBox {
     dropOverlay.setMouseTransparent(true);
     dropOverlay.setVisible(false);
 
-    buildQueuePanel();
 
     attachmentStrip.getStyleClass().add("fx-composer-attachments");
     // 图片或文件任一存在就显示附件条；两者都清空时整条收起，不占输入器高度。
@@ -595,12 +538,12 @@ public final class SessionPane extends VBox {
         pendingImages, pendingFiles));
     attachmentStrip.managedProperty().bind(attachmentStrip.visibleProperty());
 
-    quoteStrip.getStyleClass().add("fx-composer-quotes");
-    quoteStrip.visibleProperty().bind(Bindings.createBooleanBinding(
-        () -> !pendingQuotes.isEmpty(), pendingQuotes));
-    quoteStrip.managedProperty().bind(quoteStrip.visibleProperty());
+    quoteStrip.node().getStyleClass().add("fx-composer-quotes");
+    quoteStrip.node().visibleProperty().bind(Bindings.createBooleanBinding(
+        () -> !quoteStrip.quotes().isEmpty(), quoteStrip.quotes()));
+    quoteStrip.node().managedProperty().bind(quoteStrip.node().visibleProperty());
 
-    VBox composer = new VBox(queuePanel, quoteStrip, attachmentStrip, input, bar);
+    VBox composer = new VBox(queuePanel.node(), quoteStrip.node(), attachmentStrip, input, bar);
     composer.getStyleClass().add("fx-composer");
     composer.setMaxWidth(840);
     composerBox = composer;
@@ -677,42 +620,6 @@ public final class SessionPane extends VBox {
   }
 
   /**
-   * 队列条：标题行 + 最多 3 行可见的条目列表。
-   *
-   * <p>挂在输入框上方、附件条之上；没有排队消息时整条收起，不占输入器高度。</p>
-   */
-  private void buildQueuePanel() {
-    queuePanel.getStyleClass().add("fx-composer-queue");
-    queuePanel.setVisible(false);
-    queuePanel.setManaged(false);
-
-    queueTitle.getStyleClass().add("fx-composer-queue-title");
-    for (FButton action : new FButton[] {queueResume, queueClear}) {
-      action.getStyleClass().add("fx-composer-queue-action");
-    }
-    queueResume.setOnAction(event -> onQueueResume.run());
-    queueClear.setOnAction(event -> onQueueClear.run());
-
-    queueHeader.getStyleClass().add("fx-composer-queue-header");
-    queueHeader.add(queueTitle, FFlex.spacer(), queueResume, queueClear);
-
-    queueRows.getStyleClass().add("fx-composer-queue-rows");
-    queueRows.setSpacing(0);
-    queueScroll.getStyleClass().add("fx-composer-queue-scroll");
-    queueScroll.setFitToWidth(true);
-    queueScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-    queueScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-    queueScroll.setPrefViewportHeight(QUEUE_ROW_HEIGHT);
-    queueScroll.setMinHeight(QUEUE_ROW_HEIGHT);
-    queueScroll.setPrefHeight(QUEUE_ROW_HEIGHT);
-    queueScroll.setMaxHeight(QUEUE_ROW_HEIGHT * QUEUE_VISIBLE_ROWS);
-    // 队列行的悬停 / 增删同样不该重建整块视口缓存。
-    FScrollPane.disableViewportCache(queueScroll);
-
-    queuePanel.getChildren().addAll(queueHeader, queueScroll);
-  }
-
-  /**
    * 重建队列条。
    *
    * @param prompts 按入队顺序的展示快照
@@ -722,95 +629,10 @@ public final class SessionPane extends VBox {
   public void setQueuedPrompts(List<QueuedPrompt> prompts, boolean paused, boolean full) {
     List<QueuedPrompt> entries = prompts == null ? List.of() : List.copyOf(prompts);
     queueFull = full;
-    queueRows.getChildren().clear();
-    for (QueuedPrompt prompt : entries) {
-      queueRows.getChildren().add(buildQueueRow(prompt));
-    }
-    boolean visible = !entries.isEmpty();
-    queuePanel.setVisible(visible);
-    queuePanel.setManaged(visible);
-    // 直接按可见行数给滚动区定高：绑定在首次为空时会被算成一行，之后不再重算。
-    double viewportHeight = Math.max(QUEUE_ROW_HEIGHT,
-        Math.min(QUEUE_VISIBLE_ROWS, entries.size()) * QUEUE_ROW_HEIGHT);
-    queueScroll.setPrefViewportHeight(viewportHeight);
-    queueScroll.setMinHeight(viewportHeight);
-    queueScroll.setPrefHeight(viewportHeight);
-    queueScroll.setMaxHeight(QUEUE_ROW_HEIGHT * QUEUE_VISIBLE_ROWS);
-    queueTitle.setText(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_TITLE, entries.size()));
-    queueResume.setVisible(paused);
-    queueResume.setManaged(paused);
+    queuePanel.setPrompts(entries, paused);
     queueButton.tooltip(I18n.get(full
         ? I18nKeys.UI_COMPOSER_QUEUE_FULL : I18nKeys.UI_COMPOSER_QUEUE_HINT));
     updateComposerAvailability();
-  }
-
-  /**
-   * 一条排队消息：箭头 + 单行摘要 + 附件数 + 删除；点整行取回输入框编辑。
-   *
-   * @param prompt 展示快照
-   * @return 行节点
-   */
-  private Node buildQueueRow(QueuedPrompt prompt) {
-    FFlex row = FFlex.row().gap(8).align(FFlex.Align.CENTER);
-    row.getStyleClass().add("fx-composer-queue-row");
-    row.setMinHeight(QUEUE_ROW_HEIGHT);
-    row.setPrefHeight(QUEUE_ROW_HEIGHT);
-    row.setMaxHeight(QUEUE_ROW_HEIGHT);
-    row.setCursor(Cursor.HAND);
-    row.setAccessibleText(prompt.text());
-
-    Label text = new Label(prompt.text());
-    text.getStyleClass().add("fx-composer-queue-text");
-    text.setMinWidth(0);
-    FFlex.setGrow(text, 1);
-
-    int attachments = prompt.images() + prompt.files();
-    Label meta = null;
-    if (attachments > 0) {
-      meta = new Label(I18n.get(I18nKeys.UI_COMPOSER_QUEUE_ATTACHMENTS, attachments));
-      meta.getStyleClass().add("fx-composer-queue-meta");
-      meta.setMinWidth(Region.USE_PREF_SIZE);
-    }
-
-    FButton force = FButton.iconOnly(
-        FIcon.of(LucideIcon.Glyph.ZAP, "fx-composer-queue-force-icon")).boxSize(18);
-    force.getStyleClass().add("fx-composer-queue-force");
-    String forceText = I18n.get(I18nKeys.UI_COMPOSER_QUEUE_FORCE);
-    force.setAccessibleText(forceText);
-    force.tooltip(forceText);
-    force.setOnAction(event -> {
-      onQueueForce.accept(prompt.id());
-      event.consume();
-    });
-    force.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> event.consume());
-
-    FButton remove = FButton.iconOnly(
-        FIcon.of(LucideIcon.Glyph.X, "fx-composer-queue-remove-icon")).boxSize(18);
-    remove.getStyleClass().add("fx-composer-queue-remove");
-    String removeText = I18n.get(I18nKeys.UI_COMPOSER_QUEUE_REMOVE);
-    remove.setAccessibleText(removeText);
-    remove.tooltip(removeText);
-    remove.setOnAction(event -> {
-      onQueueRemove.accept(prompt.id());
-      event.consume();
-    });
-    // 删除按钮在行内：吞掉点击，避免冒泡到整行的「取回编辑」。
-    remove.addEventFilter(MouseEvent.MOUSE_CLICKED, event -> event.consume());
-
-    row.getChildren().add(FIcon.of(LucideIcon.Glyph.ARROW_UP, "fx-composer-queue-icon"));
-    row.getChildren().add(text);
-    if (meta != null) {
-      row.getChildren().add(meta);
-    }
-    row.getChildren().add(force);
-    row.getChildren().add(remove);
-    row.setOnMouseClicked(event -> {
-      if (event.getButton() == MouseButton.PRIMARY) {
-        onQueueEdit.accept(prompt.id());
-        event.consume();
-      }
-    });
-    return row;
   }
 
   /**
@@ -988,204 +810,8 @@ public final class SessionPane extends VBox {
     if (text == null || text.isBlank()) {
       return;
     }
-    pendingQuotes.add(normalizeQuoteText(text));
-    refreshQuoteStrip();
+    quoteStrip.add(text);
     input.requestFocus();
-  }
-
-  /**
-   * 刷新输入器上方的引用卡片条。
-   */
-  private void refreshQuoteStrip() {
-    quoteStrip.getChildren().clear();
-    for (int i = 0; i < pendingQuotes.size(); i++) {
-      quoteStrip.getChildren().add(buildQuoteCard(pendingQuotes.get(i), i));
-    }
-  }
-
-  /**
-   * 构建单条引用消息卡片：左侧强调条 + 引用图标 + 标题 / 摘要 + 移除按钮。
-   *
-   * @param raw   引用原文
-   * @param index 在待发送引用列表里的下标
-   * @return 卡片节点
-   */
-  private HBox buildQuoteCard(String raw, int index) {
-    HBox card = new HBox(8);
-    card.setAlignment(Pos.CENTER_LEFT);
-    card.getStyleClass().add("fx-composer-quote");
-    card.setAccessibleText(I18n.get(I18nKeys.UI_COMPOSER_QUOTE_LABEL) + ": " + raw);
-
-    FIcon icon = FIcon.of(LucideIcon.Glyph.QUOTE, "fx-composer-quote-icon");
-    // Lucide QUOTE 原方向像右引号，水平翻转让开口朝向回复正文一侧。
-    icon.setScaleX(-1);
-
-    VBox body = new VBox(1);
-    body.setMinWidth(0);
-    body.setMaxWidth(Double.MAX_VALUE);
-    HBox.setHgrow(body, Priority.ALWAYS);
-
-    Label heading = new Label(I18n.get(I18nKeys.UI_COMPOSER_QUOTE_LABEL));
-    heading.getStyleClass().add("fx-composer-quote-label");
-
-    Label excerpt = new Label(quoteExcerpt(raw));
-    excerpt.getStyleClass().add("fx-composer-quote-text");
-    excerpt.setMinWidth(0);
-    excerpt.setMaxWidth(Double.MAX_VALUE);
-    excerpt.setTextOverrun(OverrunStyle.ELLIPSIS);
-    Tooltip.install(excerpt, FTooltip.of(raw));
-    body.getChildren().addAll(heading, excerpt);
-
-    FButton remove = FButton.iconOnly(
-        FIcon.of(LucideIcon.Glyph.X, "fx-composer-quote-remove-icon"));
-    remove.boxSize(18);
-    remove.getStyleClass().add("fx-composer-quote-remove");
-    String removeLabel = I18n.get(I18nKeys.UI_COMPOSER_QUOTE_REMOVE);
-    remove.setAccessibleText(removeLabel);
-    remove.tooltip(removeLabel);
-    remove.setOnAction(event -> {
-      if (index >= 0 && index < pendingQuotes.size()) {
-        pendingQuotes.remove(index);
-      }
-      refreshQuoteStrip();
-      input.requestFocus();
-    });
-
-    card.getChildren().addAll(icon, body, remove);
-    return card;
-  }
-
-  /**
-   * 引用卡片摘要：折成单行、压缩空白，超长用省略号截断；完整原文放在 tooltip。
-   *
-   * @param raw 引用原文
-   * @return 单行摘要
-   */
-  private static String quoteExcerpt(String raw) {
-    String oneLine = raw.replaceAll("\\s+", " ").strip();
-    int maxCodePoints = 140;
-    if (oneLine.codePointCount(0, oneLine.length()) <= maxCodePoints) {
-      return oneLine;
-    }
-    int end = oneLine.offsetByCodePoints(0, maxCodePoints);
-    return oneLine.substring(0, end) + "\u2026";
-  }
-
-  /**
-   * 归一化引用原文：统一换行并去掉首尾空白。
-   *
-   * @param text 原文
-   * @return 归一化后的文本
-   */
-  private static String normalizeQuoteText(String text) {
-    return text.replace("\r\n", "\n").replace('\r', '\n').strip();
-  }
-
-  /**
-   * 把一条引用原文转成 Markdown 引用块：每行前缀 {@code >}。
-   *
-   * @param text 引用原文
-   * @return Markdown 引用块
-   */
-  private static String markdownQuote(String text) {
-    String normalized = normalizeQuoteText(text);
-    String[] lines = normalized.split("\n", -1);
-    StringBuilder quote = new StringBuilder();
-    for (String line : lines) {
-      if (!quote.isEmpty()) {
-        quote.append('\n');
-      }
-      quote.append(line.isEmpty() ? ">" : "> " + line);
-    }
-    return quote.toString();
-  }
-
-  /**
-   * 组合发送正文：引用卡片转成 Markdown 引用块放在前面，用户输入的回复接在后面。
-   *
-   * @param typed 输入框正文
-   * @return 发送给 Agent 的完整文本
-   */
-  private String composePayloadText(String typed) {
-    StringBuilder out = new StringBuilder();
-    for (int i = 0; i < pendingQuotes.size(); i++) {
-      if (i > 0) {
-        out.append("\n\n");
-      }
-      out.append(markdownQuote(pendingQuotes.get(i)));
-    }
-    if (typed != null && !typed.isBlank()) {
-      if (!out.isEmpty()) {
-        out.append("\n\n");
-      }
-      out.append(typed);
-    }
-    return out.toString();
-  }
-
-  /**
-   * 从待恢复草稿里拆出前导引用块：排队消息取回输入器时，重新还原成引用卡片而不是裸 Markdown。
-   *
-   * @param text 草稿文本
-   * @return 拆分结果：引用原文列表 + 剩余正文
-   */
-  private static RestoredDraft splitLeadingQuotes(String text) {
-    List<String> quotes = new ArrayList<>();
-    String remaining = text == null ? "" : text;
-    while (remaining.startsWith(">")) {
-      int separator = remaining.indexOf("\n\n");
-      String block = separator >= 0 ? remaining.substring(0, separator) : remaining;
-      if (!isMarkdownQuoteBlock(block)) {
-        break;
-      }
-      quotes.add(unquoteBlock(block));
-      remaining = separator >= 0 ? remaining.substring(separator + 2) : "";
-    }
-    return new RestoredDraft(quotes, remaining);
-  }
-
-  /**
-   * 判断一段文本是否全部由 Markdown 引用行组成。
-   *
-   * @param block 候选块
-   * @return true 表示每行都以 {@code >} 开头
-   */
-  private static boolean isMarkdownQuoteBlock(String block) {
-    if (block == null || block.isBlank()) {
-      return false;
-    }
-    for (String line : block.split("\n", -1)) {
-      if (!line.startsWith(">")) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
-   * 去掉引用块的每行 {@code >} 前缀，还原原文。
-   *
-   * @param block Markdown 引用块
-   * @return 原文
-   */
-  private static String unquoteBlock(String block) {
-    StringBuilder out = new StringBuilder();
-    String[] lines = block.split("\n", -1);
-    for (int i = 0; i < lines.length; i++) {
-      if (i > 0) {
-        out.append('\n');
-      }
-      String line = lines[i];
-      if (line.equals(">")) {
-        continue;
-      }
-      out.append(line.startsWith("> ") ? line.substring(2) : line.substring(1));
-    }
-    return out.toString();
-  }
-
-  /** 草稿恢复的拆分结果。 */
-  private record RestoredDraft(List<String> quotes, String text) {
   }
 
   /**
@@ -1240,12 +866,7 @@ public final class SessionPane extends VBox {
     if (payload == null) {
       return;
     }
-    RestoredDraft draft = splitLeadingQuotes(payload.text());
-    if (!draft.quotes().isEmpty()) {
-      pendingQuotes.addAll(draft.quotes());
-      refreshQuoteStrip();
-    }
-    String text = draft.text();
+    String text = quoteStrip.restoreLeadingQuotes(payload.text());
     if (!text.isEmpty()) {
       String current = input.getText();
       boolean empty = current == null || current.isEmpty();
@@ -1372,7 +993,7 @@ public final class SessionPane extends VBox {
    */
   private boolean submit(boolean queueing) {
     String typed = input.getText();
-    String text = composePayloadText(typed);
+    String text = quoteStrip.composePayloadText(typed);
     // 没有工作区就没有 ACP 会话；输入框虽可编辑，但提交必须在这里也拦一道。
     if (!workspaceReady || restoring || modeChangePending || effortChangePending) {
       return false;
@@ -1417,9 +1038,8 @@ public final class SessionPane extends VBox {
     input.clear();
     pendingImages.clear();
     pendingFiles.clear();
-    pendingQuotes.clear();
+    quoteStrip.clear();
     refreshAttachmentStrip();
-    refreshQuoteStrip();
     updateComposer();
     return true;
   }
@@ -1553,12 +1173,7 @@ public final class SessionPane extends VBox {
     if (quotes == null || quotes.isEmpty()) {
       return;
     }
-    for (String quote : quotes) {
-      if (quote != null && !quote.isBlank()) {
-        pendingQuotes.add(normalizeQuoteText(quote));
-      }
-    }
-    refreshQuoteStrip();
+    quoteStrip.addPreview(quotes);
     updateComposer();
   }
 
@@ -2197,6 +1812,7 @@ public final class SessionPane extends VBox {
     String next = name == null ? "" : name;
     boolean changed = !next.equals(agentName);
     agentName = next;
+    conversation.setAgentName(next);
     if (!next.isBlank()) {
       // 程序化写入真实 Agent（恢复、删除后回落、预加载）即视为可继续使用。
       agentUnavailable = false;
@@ -2211,6 +1827,15 @@ public final class SessionPane extends VBox {
   }
 
   /**
+   * 设置用户消息身份行显示名（别名 / 昵称）；空串恢复默认 You。
+   *
+   * @param alias 显示名
+   */
+  public void setUserAlias(String alias) {
+    conversation.setUserAlias(alias);
+  }
+
+  /**
    * 标记当前会话记录的 Agent 已被删除 / 禁用。
    *
    * <p>清空旧 Agent 名与配置芯片，芯片显示 {@code Agent unavailable}；发送保持禁用，
@@ -2219,6 +1844,7 @@ public final class SessionPane extends VBox {
   public void markAgentUnavailable() {
     agentUnavailable = true;
     agentName = "";
+    conversation.setAgentName("");
     rebuildDetails();
     rebuildPickers();
     setAvailableCommands(List.of());
@@ -2258,7 +1884,10 @@ public final class SessionPane extends VBox {
       agents.stream()
           .filter(WorkbenchModel.Agent::enabled)
           .findFirst()
-          .ifPresent(agent -> agentName = agent.name());
+          .ifPresent(agent -> {
+            agentName = agent.name();
+            conversation.setAgentName(agentName);
+          });
     }
     rebuildPickers();
     updateComposer();
@@ -2286,6 +1915,7 @@ public final class SessionPane extends VBox {
   private void selectAgent(WorkbenchModel.Agent agent) {
     agentUnavailable = false;
     agentName = agent.name();
+    conversation.setAgentName(agentName);
     agentPopover.hide();
     rebuildDetails();
     rebuildPickers();
@@ -2905,8 +2535,7 @@ public final class SessionPane extends VBox {
    * @param callback 参数是队列条目 id
    */
   public void setOnQueueRemove(LongConsumer callback) {
-    onQueueRemove = callback == null ? id -> {
-    } : callback;
+    queuePanel.setOnRemove(callback);
   }
 
   /**
@@ -2915,8 +2544,7 @@ public final class SessionPane extends VBox {
    * @param callback 参数是队列条目 id
    */
   public void setOnQueueEdit(LongConsumer callback) {
-    onQueueEdit = callback == null ? id -> {
-    } : callback;
+    queuePanel.setOnEdit(callback);
   }
 
   /**
@@ -2925,8 +2553,7 @@ public final class SessionPane extends VBox {
    * @param callback 参数是队列条目 id
    */
   public void setOnQueueForce(LongConsumer callback) {
-    onQueueForce = callback == null ? id -> {
-    } : callback;
+    queuePanel.setOnForce(callback);
   }
 
   /**
@@ -2935,8 +2562,7 @@ public final class SessionPane extends VBox {
    * @param callback 回调
    */
   public void setOnQueueClear(Runnable callback) {
-    onQueueClear = callback == null ? () -> {
-    } : callback;
+    queuePanel.setOnClear(callback);
   }
 
   /**
@@ -2945,8 +2571,7 @@ public final class SessionPane extends VBox {
    * @param callback 回调
    */
   public void setOnQueueResume(Runnable callback) {
-    onQueueResume = callback == null ? () -> {
-    } : callback;
+    queuePanel.setOnResume(callback);
   }
 
   /**

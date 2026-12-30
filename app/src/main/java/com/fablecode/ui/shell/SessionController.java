@@ -8,17 +8,13 @@ import com.fablecode.attachment.ComposerPayload;
 import com.fablecode.attachment.FileAttachment;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
-import com.fablecode.logging.AppLog;
-import com.fablecode.logging.LogChannel;
 import com.fablecode.logging.LogRedactor;
 import com.fablecode.runtime.AppPaths;
 import com.fablecode.session.SessionSelection;
 import com.fablecode.session.SessionSelectionMemory;
 import com.fablecode.session.SessionTranscriptStore;
 import com.fablecode.settings.SettingsRuntime;
-import com.fablecode.ui.conversation.ApprovalDecision;
 import com.fablecode.ui.conversation.ApprovalOption;
-import com.fablecode.ui.conversation.ApprovalOptionKind;
 import com.fablecode.ui.conversation.ApprovalRequest;
 import com.fablecode.ui.conversation.ApprovalResult;
 import com.fablecode.ui.conversation.ChatMessage;
@@ -26,38 +22,23 @@ import com.fablecode.ui.conversation.ConversationItem;
 import com.fablecode.ui.conversation.ErrorAction;
 import com.fablecode.ui.conversation.ErrorNotice;
 import com.fablecode.ui.conversation.ErrorSeverity;
-import com.fablecode.ui.conversation.QuestionField;
-import com.fablecode.ui.conversation.QuestionOption;
 import com.fablecode.ui.conversation.QuestionRequest;
 import com.fablecode.ui.conversation.QuestionResult;
 import com.fablecode.ui.conversation.SystemNote;
+import com.fablecode.ui.conversation.ToolDetailBudget;
 import com.fablecode.ui.conversation.ToolActivity;
-import com.fablecode.ui.conversation.ToolKind;
-import com.fablecode.ui.conversation.ToolState;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import javafx.animation.AnimationTimer;
-import javafx.animation.PauseTransition;
-import javafx.application.Platform;
-import javafx.util.Duration;
 
 import java.nio.file.Path;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -76,20 +57,14 @@ import java.util.function.Consumer;
  */
 final class SessionController {
 
-    /** 消息身份行的时间格式，与预览数据一致。 */
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+    /** 消息身份行的时间格式：日期 + 时间。 */
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     /** 错误块技术详情上限：保留原生错误主体，避免异常栈撑爆布局。 */
     private static final int FAILURE_DETAIL_MAX = 2_000;
 
-    /** 推理缓冲上限：只保留最近一段，避免长思考反复截取全文。 */
-    private static final int THOUGHT_BUFFER_MAX = 4_000;
-
-    /** 流式期间快照节流间隔：约 1 秒写一次，崩溃时最多丢最后一段增量。 */
-    private static final long TRANSCRIPT_SAVE_INTERVAL_NANOS = 1_000_000_000L;
-
-    /** 关闭时等待快照落盘的上限；超时只记日志，不能阻塞退出。 */
-    private static final long TRANSCRIPT_FLUSH_TIMEOUT_MS = 2_000;
+    /** 本轮提示词开始时的单调时钟读数；小于 0 表示当前没有进行中的实时回合。 */
+    private long turnStartedNanos = -1;
 
     /** 当前会话页。 */
     private final SessionPane pane;
@@ -116,25 +91,7 @@ final class SessionController {
     private Consumer<ComposerPayload> promptSender;
 
     /** 本地会话正文快照；恢复时优先读取，避免长会话每次依赖 Agent 回放。 */
-    private final SessionTranscriptStore transcriptStore;
-
-    /** 快照串行写入线程：磁盘 IO 不占 JavaFX 应用线程。 */
-    private final ExecutorService transcriptWriter;
-
-    /** 快照串行读取线程：长会话 JSON 解析不占 JavaFX 应用线程。 */
-    private final ExecutorService transcriptLoader;
-
-    /** 待写入快照：写线程只取最新一份，避免长会话序列化堆积。 */
-    private final AtomicReference<TranscriptSnapshot> pendingTranscript = new AtomicReference<>();
-
-    /** 是否已有一个写任务在队列里（保证同一时刻只排一个）。 */
-    private final AtomicBoolean transcriptWriteScheduled = new AtomicBoolean(false);
-
-    /** 流式尾段补写定时器：节流窗口内的分片在最后一次之后 1 秒补写。 */
-    private final PauseTransition transcriptSaveDelay = new PauseTransition(Duration.seconds(1));
-
-    /** 上次快照时间（{@link System#nanoTime()}）。 */
-    private long lastTranscriptSaveNanos;
+    private final SessionTranscriptPersistence transcripts;
 
     /** 已完成的会话条目；下次整表重建时用它保持内容一致。 */
     private final List<ConversationItem> items = new ArrayList<>();
@@ -188,17 +145,8 @@ final class SessionController {
     /** 页签关闭后忽略已排入 JavaFX 队列的服务事件（{@code volatile}：服务回调线程也会读它）。 */
     private volatile boolean closed;
 
-    /** 串行事件缓冲：后台线程只入队，FX 每脉冲批量消费一次。 */
-    private final Queue<AcpSessionService.Event> pendingEvents = new ConcurrentLinkedQueue<>();
-
-    /** 是否已经安排启动帧驱动，避免每个事件都投递 runLater。 */
-    private final AtomicBoolean frameScheduled = new AtomicBoolean(false);
-
-    /** 帧驱动：每脉冲最多排空一批事件，避免同一帧内反复重建正文。 */
-    private AnimationTimer frameDriver;
-
-    /** 帧驱动是否正在运行（只在 FX 线程读写）。 */
-    private boolean frameDriverRunning;
+    /** 串行事件缓冲与按帧排空驱动。 */
+    private final SessionEventPump eventPump;
 
     /** 已应用的正文批次数（回归用：同帧相邻分片应合并为 1）。 */
     private int textBatches;
@@ -248,40 +196,10 @@ final class SessionController {
      */
     private String restoredAgentName = "";
 
-    /** 本轮已出现的工具调用；键为协议 toolCallId，顺序即首次出现顺序。 */
-    private final Map<String, ToolCallEntry> toolCalls = new LinkedHashMap<>();
+    /** 本轮工具调用合并状态与工具段模型。 */
+    private final SessionToolModel toolModel = new SessionToolModel();
 
-    /** 被合并的 toolCallId → 复用的既有调用 id；同一文件连续编辑只保留一行。 */
-    private final Map<String, String> toolAliases = new HashMap<>();
-
-    /** 当前是否有一条工具段消息挂在会话流末尾。 */
-    private boolean toolSegmentOpen;
-
-    /** 工具段在 items 中的插入位置（-1 表示未打开）；审批块可能插在工具段之后。 */
-    private int toolSegmentIndex = -1;
-
-    /** 本轮所有工具段；跨正文后迟到的更新按 toolCallId 回写原段。 */
-    private final List<ToolSegment> toolSegments = new ArrayList<>();
-
-    /** toolCallId → 所属工具段；避免每次工具更新都线性扫描全部段。 */
-    private final Map<String, ToolSegment> toolSegmentByCall = new HashMap<>();
-
-    /** 一段工具行：包含的 toolCallId 与已定稿消息。 */
-    private static final class ToolSegment {
-        /** 本段工具，按首次出现顺序。 */
-        private final List<String> ids = new ArrayList<>();
-        /** 已写入 items 的定稿消息；{@code null} 表示仍是活动段。 */
-        private ChatMessage message;
-        /** 是否仍是活动段；关闭后新工具另起一段。 */
-        private boolean open;
-    }
-
-    /**
-     * 当前推理段累积文本；只用于工具组总行的临时思考态，不写入消息历史。
-     */
-    private final StringBuilder thought = new StringBuilder();
-
-    /** 当前 Agent 正文段的首字时间；历史回放未提供时间时留空，不伪造。 */
+    /** 当前 Agent 正文段首字时间；历史回放未提供时间时留空，不伪造。 */
     private String responseTime = "";
 
     /** 本轮流式阶段：无运行工具时据此区分等待 / 思考 / 输出回答。 */
@@ -377,18 +295,10 @@ final class SessionController {
             boolean preloadAgent) {
         this.pane = pane;
         this.projectRoot = projectRoot;
-        this.transcriptStore = transcriptStore;
-        this.transcriptWriter = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "fablecode-session-transcript");
-            thread.setDaemon(true);
-            return thread;
-        });
-        this.transcriptLoader = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "fablecode-session-snapshot");
-            thread.setDaemon(true);
-            return thread;
-        });
-        this.transcriptSaveDelay.setOnFinished(event -> saveTranscript());
+        this.transcripts = new SessionTranscriptPersistence(transcriptStore,
+                () -> transcriptSessionId, this::snapshotItems);
+        this.eventPump = new SessionEventPump(this::onEvent, () -> closed,
+                () -> sending || restoring);
         this.service = new AcpSessionService(this::enqueueEvent,
                 projectRoot == null ? com.fablecode.runtime.AppPaths.projectRoot() : projectRoot,
                 new SettingsEffortMemory(),
@@ -577,15 +487,12 @@ final class SessionController {
      */
     void close() {
         closed = true;
-        pendingEvents.clear();
+        eventPump.clear();
         queue.clear();
         queuePaused = false;
         forcedPayload = null;
-        stopFrameDriver();
-        transcriptSaveDelay.stop();
-        flushTranscript();
-        transcriptWriter.shutdown();
-        transcriptLoader.shutdownNow();
+        eventPump.stop();
+        transcripts.close();
         service.close();
     }
 
@@ -687,6 +594,7 @@ final class SessionController {
         restoring = true;
         stoppedAfterTerminal = false;
         pendingTerminal = false;
+        turnStartedNanos = -1;
         // 恢复历史 = 新的会话上下文：旧队列不再适用。
         clearQueue();
         restoredAgentName = agentName == null ? "" : agentName.trim();
@@ -764,7 +672,7 @@ final class SessionController {
         pane.conversation().beginHistoryReplay();
         pane.setState(WorkbenchModel.SessionState.CONNECTING);
         pane.setAgentActivity(WorkbenchModel.AgentActivity.CONNECTING, "");
-        if (transcriptStore == null || !transcriptStore.exists(transcriptSessionId)) {
+        if (!transcripts.hasSnapshot(transcriptSessionId)) {
             // 没有本地快照可展示：直接落空闲态，芯片保持 Agent unavailable，等用户手选。
             finishRestoreView();
             return;
@@ -813,6 +721,25 @@ final class SessionController {
     }
 
     /**
+     * 配置里的 Agent 显示名变化后，同步页签与恢复记录里的名称（不重建 ACP 连接）。
+     *
+     * @param name 配置中的最新显示名
+     */
+    void refreshAgentDisplayName(String name) {
+        String next = name == null ? "" : name.trim();
+        if (next.isBlank()) {
+            return;
+        }
+        if (!restoredAgentName.isBlank()) {
+            restoredAgentName = next;
+        }
+        if (!deferredAgentName.isBlank()) {
+            deferredAgentName = next;
+        }
+        pane.setAgentName(next);
+    }
+
+    /**
      * 当前页签是否仍停在「只预览本地快照、尚未连接 Agent」的延迟恢复状态。
      *
      * @return true 表示尚未连接
@@ -849,18 +776,7 @@ final class SessionController {
      * @param sessionId 会话 ID
      */
     private void loadDeferredSnapshot(String sessionId) {
-        if (transcriptStore == null || transcriptLoader.isShutdown()
-                || sessionId == null || sessionId.isBlank()
-                || !transcriptStore.exists(sessionId)) {
-            return;
-        }
-        transcriptLoader.execute(() -> {
-            List<ConversationItem> local = transcriptStore.load(sessionId);
-            if (local.isEmpty()) {
-                return;
-            }
-            Platform.runLater(() -> applyDeferredSnapshot(sessionId, local));
-        });
+        transcripts.loadAsync(sessionId, local -> applyDeferredSnapshot(sessionId, local));
     }
 
     /**
@@ -870,7 +786,8 @@ final class SessionController {
      * @param local     快照条目
      */
     private void applyDeferredSnapshot(String sessionId, List<ConversationItem> local) {
-        if (closed || !deferredRestore || !sessionId.equals(transcriptSessionId)) {
+        if (local.isEmpty() || closed || !deferredRestore
+                || !sessionId.equals(transcriptSessionId)) {
             return;
         }
         items.clear();
@@ -886,16 +803,9 @@ final class SessionController {
      * @param sessionId 会话 ID
      */
     private void loadLocalSnapshot(String sessionId) {
-        if (transcriptStore == null || transcriptLoader.isShutdown()
-                || sessionId == null || sessionId.isBlank()
-                || !transcriptStore.exists(sessionId)) {
-            return;
+        if (transcripts.loadAsync(sessionId, local -> applyLocalSnapshot(sessionId, local))) {
+            localSnapshotPending = true;
         }
-        localSnapshotPending = true;
-        transcriptLoader.execute(() -> {
-            List<ConversationItem> local = transcriptStore.load(sessionId);
-            Platform.runLater(() -> applyLocalSnapshot(sessionId, local));
-        });
     }
 
     /**
@@ -925,7 +835,7 @@ final class SessionController {
             deferredRestoreItems.remove(authNotice);
         }
         // 快照已经给出完整历史，后续回放增量与界面无关，直接丢弃。
-        pendingEvents.removeIf(SessionController::isDiscardedReplay);
+        eventPump.removeIf(SessionController::isDiscardedReplay);
         resetToolModel();
         pane.setItemsProgressive(items, this::finishLocalHistoryRender);
     }
@@ -934,13 +844,7 @@ final class SessionController {
      * 清空本轮工具合并状态；切换到本地快照或新回合时调用。
      */
     private void resetToolModel() {
-        toolCalls.clear();
-        toolAliases.clear();
-        toolSegments.clear();
-        toolSegmentByCall.clear();
-        toolSegmentOpen = false;
-        toolSegmentIndex = -1;
-        thought.setLength(0);
+        toolModel.reset();
         responseTime = "";
         streamPhase = StreamPhase.NONE;
     }
@@ -998,15 +902,16 @@ final class SessionController {
     private void startTurn(ComposerPayload payload) {
         // 上一轮若留下未处理的审批 / 提问块，先按取消收尾，保证一个提示词只有一条待处理块
         if (activeApproval != null) {
-            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
-                    activeApproval.target(), ApprovalDecision.CANCELLED));
+            resolveApproval(activeApproval,
+                    SessionRequestMappings.cancelledApproval(activeApproval));
         }
         if (activeQuestion != null) {
             resolveQuestion(activeQuestion,
-                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+                    SessionRequestMappings.dismissedQuestion(activeQuestion));
         }
         String text = payload.text();
         sending = true;
+        turnStartedNanos = System.nanoTime();
         stoppedAfterTerminal = false;
         pendingTerminal = false;
         // 新一轮提示词开始：会话 Agent 可以在这一轮被用户改掉，恢复记录不再锁定芯片。
@@ -1114,12 +1019,12 @@ final class SessionController {
     /** 不带 Stop 暂停语义地取消当前回合，保留队列供插队消息之后继续。 */
     private void cancelForForcedSend() {
         if (activeApproval != null) {
-            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
-                    activeApproval.target(), ApprovalDecision.CANCELLED));
+            resolveApproval(activeApproval,
+                    SessionRequestMappings.cancelledApproval(activeApproval));
         }
         if (activeQuestion != null) {
             resolveQuestion(activeQuestion,
-                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+                    SessionRequestMappings.dismissedQuestion(activeQuestion));
         }
         cancelling = true;
         clearThought();
@@ -1255,19 +1160,26 @@ final class SessionController {
                 // 协议已经结束，不会再有工具终态补发：在途子代理必须在这里收口，
                 // 否则行内扫光会一直转。
                 cancelActiveTools();
+                String elapsed = consumeTurnElapsed();
                 pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
                 pane.setState(WorkbenchModel.SessionState.IDLE);
+                if (elapsed != null) {
+                    SystemNote note = SystemNote.info(I18nKeys.UI_CHAT_NOTE_ELAPSED_CANCELLED,
+                            elapsed);
+                    items.add(note);
+                    pane.addItem(note);
+                }
                 saveTranscript();
             }
             return;
         }
         if (activeApproval != null) {
-            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
-                    activeApproval.target(), ApprovalDecision.CANCELLED));
+            resolveApproval(activeApproval,
+                    SessionRequestMappings.cancelledApproval(activeApproval));
         }
         if (activeQuestion != null) {
             resolveQuestion(activeQuestion,
-                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+                    SessionRequestMappings.dismissedQuestion(activeQuestion));
         }
         // 保持忙态直到协议收尾或取消宽限期到期，不能先允许新回合覆盖旧状态。
         cancelling = true;
@@ -1289,83 +1201,16 @@ final class SessionController {
         // 实时回合的事件一定产生于 sending=true 之后，而每次读取都发生在事件产生之后，
         // 所以「sending 为假且已展示本地历史」只可能对应回放增量，不会误丢实时输出。
         if (localHistoryRestored && !sending && isDiscardedReplay(event)) return;
-        pendingEvents.add(event);
-        scheduleFrame();
-    }
-
-    /** 安排一次帧驱动启动；驱动启动后每脉冲只消费一批事件。 */
-    private void scheduleFrame() {
-        if (frameScheduled.compareAndSet(false, true)) {
-            Platform.runLater(this::startFrameDriver);
-        }
-    }
-
-    /** 在 FX 线程启动帧驱动；驱动运行期间不再为每个事件投递 runLater。 */
-    private void startFrameDriver() {
-        if (closed) {
-            frameScheduled.set(false);
-            return;
-        }
-        if (frameDriver == null) {
-            frameDriver = new AnimationTimer() {
-                @Override
-                public void handle(long now) {
-                    drainFrame();
-                }
-            };
-        }
-        if (!frameDriverRunning) {
-            frameDriver.start();
-            frameDriverRunning = true;
-        }
+        eventPump.offer(event);
     }
 
     /**
      * 排空当前脉冲的一批事件。
      *
-     * <p>与旧实现不同：本帧未排空的事件留到下一个脉冲继续，不再用
-     * {@code Platform.runLater} 自己续跑。这样同一帧内不会连续执行多个批次，
-     * 每批的全量 Markdown 重建与滚动布局都有机会被脉冲分开。</p>
-     *
      * @return 本帧处理的事件数（回归用）
      */
     int drainFrame() {
-        int processed = 0;
-        int budget = 256;
-        long deadline = System.nanoTime() + 6_000_000L;
-        while (!closed && budget-- > 0) {
-            AcpSessionService.Event event = coalesceNext(pendingEvents);
-            if (event == null) {
-                break;
-            }
-            onEvent(event);
-            processed++;
-            if (System.nanoTime() >= deadline) {
-                break;
-            }
-        }
-        if (closed) {
-            pendingEvents.clear();
-            stopFrameDriver();
-            return processed;
-        }
-        if (pendingEvents.isEmpty() && !sending && !restoring) {
-            stopFrameDriver();
-            // 清掉标记后可能刚好有新事件入队，补一次调度，避免丢唤醒。
-            if (!pendingEvents.isEmpty()) {
-                scheduleFrame();
-            }
-        }
-        return processed;
-    }
-
-    /** 停止帧驱动并释放调度标记。 */
-    private void stopFrameDriver() {
-        if (frameDriver != null && frameDriverRunning) {
-            frameDriver.stop();
-            frameDriverRunning = false;
-        }
-        frameScheduled.set(false);
+        return eventPump.drainFrame();
     }
 
     /** 已应用的正文批次数（回归用）。 */
@@ -1393,27 +1238,7 @@ final class SessionController {
      * @return 事件；队列为空时 {@code null}
      */
     static AcpSessionService.Event coalesceNext(Queue<AcpSessionService.Event> queue) {
-        AcpSessionService.Event first = queue.poll();
-        if (first == null) {
-            return null;
-        }
-        if (first instanceof AcpSessionService.Event.TextChunk chunk) {
-            StringBuilder merged = new StringBuilder(chunk.text());
-            while (queue.peek() instanceof AcpSessionService.Event.TextChunk next) {
-                queue.poll();
-                merged.append(next.text());
-            }
-            return new AcpSessionService.Event.TextChunk(merged.toString());
-        }
-        if (first instanceof AcpSessionService.Event.ThoughtChunk chunk) {
-            StringBuilder merged = new StringBuilder(chunk.text());
-            while (queue.peek() instanceof AcpSessionService.Event.ThoughtChunk next) {
-                queue.poll();
-                merged.append(next.text());
-            }
-            return new AcpSessionService.Event.ThoughtChunk(merged.toString());
-        }
-        return first;
+        return SessionEventPump.coalesceNext(queue);
     }
 
     /**
@@ -1499,12 +1324,9 @@ final class SessionController {
                         syncActivity();
                     }
                     // 历史回放不重放思考；首个工具调用前也没有总行可显示。
-                    if (toolSegmentOpen) {
-                        thought.append(chunk.text());
-                        if (thought.length() > THOUGHT_BUFFER_MAX) {
-                            thought.delete(0, thought.length() - THOUGHT_BUFFER_MAX);
-                        }
-                        pane.setToolThinking(thought.toString());
+                    if (toolModel.isSegmentOpen()) {
+                        toolModel.appendThought(chunk.text());
+                        pane.setToolThinking(toolModel.thoughtText());
                     }
                 }
             }
@@ -1555,12 +1377,12 @@ final class SessionController {
         clearThought();
         pane.setRestoring(false);
         if (activeApproval != null) {
-            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
-                    activeApproval.target(), ApprovalDecision.CANCELLED));
+            resolveApproval(activeApproval,
+                    SessionRequestMappings.cancelledApproval(activeApproval));
         }
         if (activeQuestion != null) {
             resolveQuestion(activeQuestion,
-                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+                    SessionRequestMappings.dismissedQuestion(activeQuestion));
         }
         finalizeStreaming();
         closeToolSegment();
@@ -1748,32 +1570,23 @@ final class SessionController {
         }
         clearThought();
         Instant now = Instant.now();
-        String id = canonicalToolId(state, now);
-        ToolCallEntry entry = toolCalls.get(id);
-        if (entry == null) {
-            entry = new ToolCallEntry(id, projectRoot);
-            toolCalls.put(id, entry);
-        }
-        entry.merge(state, now);
-        ToolSegment segment = segmentOf(id);
+        String id = toolModel.canonicalId(state, now, projectRoot);
+        ToolCallEntry entry = toolModel.merge(id, state, now, projectRoot);
+        SessionToolModel.ToolSegment segment = toolModel.segmentOf(id);
         if (segment == null) {
-            if (!toolSegmentOpen) {
+            if (!toolModel.isSegmentOpen()) {
                 // 文字段先定稿，工具行另起一条消息，避免后续正文排到工具行上方
                 finalizeStreaming();
-                toolSegmentOpen = true;
-                toolSegmentIndex = items.size();
-                segment = new ToolSegment();
-                segment.open = true;
-                toolSegments.add(segment);
+                toolModel.openSegmentAt(items.size());
+                segment = toolModel.lastSegment();
             } else {
-                segment = toolSegments.get(toolSegments.size() - 1);
+                segment = toolModel.lastSegment();
             }
-            segment.ids.add(id);
-            toolSegmentByCall.put(id, segment);
+            toolModel.bindCall(id, segment);
         }
         if (segment.open) {
             if (!restoring) {
-                pane.updateTools(snapshot(segment.ids));
+                pane.updateTools(toolModel.snapshot(segment.ids));
             }
         } else {
             // 正文已经插到该段之后：就地回写原段，不新建重复工具组。
@@ -1792,39 +1605,6 @@ final class SessionController {
     }
 
     /**
-     * 解析本次更新应写入的调用 id。
-     *
-     * <p>同一工具组内对同一路径的连续编辑复用已有行：新 toolCallId 记成别名，后续更新
-     * 直接回写原行。跨工具组不合并，避免改写已经定稿的历史。</p>
-     *
-     * @param state 本次快照
-     * @param now   更新时间
-     * @return 既有调用 id，或本次的 toolCallId
-     */
-    private String canonicalToolId(AcpSessionService.ToolCallState state, Instant now) {
-        String id = state.toolCallId();
-        String alias = toolAliases.get(id);
-        if (alias != null) {
-            return alias;
-        }
-        // 已在渲染的调用永远写回自己；只有首次出现的 id 才寻找可合并的既有行。
-        if (toolCalls.containsKey(id) || !toolSegmentOpen
-                || !ToolCallEntry.isEditKind(state.kind(), state.name())) {
-            return id;
-        }
-        ToolCallEntry probe = new ToolCallEntry(id, projectRoot);
-        probe.merge(state, now);
-        ToolSegment segment = toolSegments.get(toolSegments.size() - 1);
-        int index = mergeTargetIndex(snapshot(segment.ids), probe.toActivity());
-        if (index < 0) {
-            return id;
-        }
-        String existingId = segment.ids.get(index);
-        toolAliases.put(id, existingId);
-        return existingId;
-    }
-
-    /**
      * 在既有工具行中寻找可与本次编辑合并的行。
      *
      * <p>只合并同一路径的编辑；失败 / 取消的行保持独立，避免把失败吞进成功行。</p>
@@ -1834,28 +1614,11 @@ final class SessionController {
      * @return 可合并的行序号；没有时返回 -1
      */
     static int mergeTargetIndex(List<ToolActivity> existing, ToolActivity incoming) {
-        if (incoming.kind() != ToolKind.EDIT || incoming.target().isBlank()) {
-            return -1;
-        }
-        for (int index = 0; index < existing.size(); index++) {
-            ToolActivity candidate = existing.get(index);
-            if (candidate.kind() == ToolKind.EDIT
-                    && candidate.target().equals(incoming.target())
-                    && candidate.state() != ToolState.FAILED
-                    && candidate.state() != ToolState.CANCELLED) {
-                return index;
-            }
-        }
-        return -1;
-    }
-
-    /** 查找工具所属段；找不到表示这是本轮第一次出现的调用。 */
-    private ToolSegment segmentOf(String toolCallId) {
-        return toolSegmentByCall.get(toolCallId);
+        return SessionToolModel.mergeTargetIndex(existing, incoming);
     }
 
     /** 把已关闭工具段的最新快照写回 items 与对应节点。 */
-    private void refreshToolSegment(ToolSegment segment) {
+    private void refreshToolSegment(SessionToolModel.ToolSegment segment) {
         ChatMessage previous = segment.message;
         if (previous == null) {
             return;
@@ -1864,7 +1627,7 @@ final class SessionController {
         if (index < 0) {
             return;
         }
-        ChatMessage updated = previous.withTools(snapshot(segment.ids));
+        ChatMessage updated = previous.withTools(toolModel.snapshot(segment.ids));
         items.set(index, updated);
         segment.message = updated;
         pane.conversation().updateToolMessage(previous, updated);
@@ -1882,9 +1645,7 @@ final class SessionController {
 
     /** 是否还有未结束的工具调用（子代理常以 QUEUED / RUNNING 长期驻留）。 */
     boolean hasActiveTool() {
-        return toolCalls.values().stream()
-                .map(ToolCallEntry::toActivity)
-                .anyMatch(activity -> activity.state().isActive());
+        return toolModel.hasActive();
     }
 
     /**
@@ -1894,19 +1655,12 @@ final class SessionController {
      * 本地快照也会把 {@code RUNNING} 写进磁盘，下次恢复继续扫。</p>
      */
     private void cancelActiveTools() {
-        Instant now = Instant.now();
-        boolean changed = false;
-        for (ToolCallEntry entry : toolCalls.values()) {
-            if (entry.cancelIfActive(now)) {
-                changed = true;
-            }
-        }
-        if (!changed) {
+        if (!toolModel.cancelActive(Instant.now())) {
             return;
         }
-        for (ToolSegment segment : toolSegments) {
+        for (SessionToolModel.ToolSegment segment : toolModel.segments()) {
             if (segment.open) {
-                pane.updateTools(snapshot(segment.ids));
+                pane.updateTools(toolModel.snapshot(segment.ids));
             } else {
                 refreshToolSegment(segment);
             }
@@ -1928,17 +1682,15 @@ final class SessionController {
         // 否则历史事件里的旧工具不该让已结束的会话一直显示 Running。
         boolean keepRunning = (sending || pendingTerminal) && !stoppedAfterTerminal;
         if (keepRunning) {
-            for (ToolCallEntry entry : toolCalls.values()) {
-                ToolActivity activity = entry.toActivity();
-                if (activity.state().isActive()) {
-                    // 先切状态再设短语：setState(RUNNING) 会把 READY 强制改成 WORKING。
-                    if (pane.state() != WorkbenchModel.SessionState.RUNNING) {
-                        pane.setState(WorkbenchModel.SessionState.RUNNING);
-                    }
-                    pane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
-                            toolStatusText(activity));
-                    return;
+            ToolActivity activity = toolModel.currentActivity();
+            if (activity != null) {
+                // 先切状态再设短语：setState(RUNNING) 会把 READY 强制改成 WORKING。
+                if (pane.state() != WorkbenchModel.SessionState.RUNNING) {
+                    pane.setState(WorkbenchModel.SessionState.RUNNING);
                 }
+                pane.setAgentActivity(WorkbenchModel.AgentActivity.RUNNING_TOOL,
+                        SessionToolModel.statusText(activity));
+                return;
             }
         }
         if (sending) {
@@ -1954,9 +1706,16 @@ final class SessionController {
             return;
         }
         pendingTerminal = false;
+        String elapsed = consumeTurnElapsed();
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
+        if (elapsed != null) {
+            SystemNote note = SystemNote.info(I18nKeys.UI_CHAT_NOTE_ELAPSED_COMPLETED, elapsed);
+            items.add(note);
+            pane.addItem(note);
+        }
+        trimRetainedToolDetails();
         saveTranscript();
         emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
         continueQueueAfterTerminal();
@@ -1969,72 +1728,35 @@ final class SessionController {
      * 避免旧推理停留在总行。</p>
      */
     private void clearThought() {
-        thought.setLength(0);
+        toolModel.clearThought();
         if (!restoring) {
             pane.setToolThinking("");
         }
     }
 
     /**
-     * 运行中工具的状态短语：只引用固定分类标签，不拼入 Agent 任务标题。
-     *
-     * @param activity 工具活动
-     * @return 状态短语
-     */
-    private static String toolStatusText(ToolActivity activity) {
-        return switch (activity.kind()) {
-            case EDIT -> I18n.get(I18nKeys.UI_AGENT_STATUS_EDITING);
-            case WRITE -> I18n.get(I18nKeys.UI_AGENT_STATUS_WRITING);
-            case COMMAND -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_COMMAND);
-            case READ -> I18n.get(I18nKeys.UI_AGENT_STATUS_READING);
-            case FETCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_FETCHING);
-            case SEARCH -> I18n.get(I18nKeys.UI_AGENT_STATUS_SEARCHING);
-            case SUBAGENT -> I18n.get(I18nKeys.UI_AGENT_STATUS_SUBAGENT);
-            default -> I18n.get(I18nKeys.UI_AGENT_STATUS_RUNNING_TOOL, activity.displayName());
-        };
-    }
-
-    /**
-     * 指定工具段的行快照（顺序即首次出现顺序）。
-     *
-     * @param ids 该段包含的 toolCallId
-     * @return 工具活动
-     */
-    private List<ToolActivity> snapshot(List<String> ids) {
-        List<ToolActivity> tools = new ArrayList<>();
-        for (String id : ids) {
-            ToolCallEntry entry = toolCalls.get(id);
-            if (entry != null) {
-                tools.add(entry.toActivity());
-            }
-        }
-        return tools;
-    }
-
-    /**
      * 收尾工具段：把工具行写入 items（视图节点保持原位），后续正文另起消息。
      */
     private void closeToolSegment() {
-        if (!toolSegmentOpen) {
+        SessionToolModel.ToolSegment segment = toolModel.closeOpenSegment();
+        if (segment == null) {
             return;
         }
-        toolSegmentOpen = false;
-        ToolSegment segment = toolSegments.get(toolSegments.size() - 1);
-        segment.open = false;
         if (!segment.ids.isEmpty()) {
-            ChatMessage message = ChatMessage.agent("", "", snapshot(segment.ids), false);
+            ChatMessage message = ChatMessage.agent("", "", toolModel.snapshot(segment.ids), false);
             segment.message = message;
             // 实时工具段由视图直接建成节点、不走整表渲染，所以视图侧没有这条消息的映射；
             // 必须在收尾时补登记，正文之后的迟到更新（子代理 / 长命令）才能回写原段。
             pane.conversation().bindToolSegment(message);
         }
         pane.endToolSegment();
+        int segmentIndex = toolModel.consumeSegmentIndex();
         if (segment.message != null) {
             // 审批块可能在这期间已经追加到末尾，工具段要插回它原本的位置
-            int index = Math.min(Math.max(toolSegmentIndex, 0), items.size());
+            int index = Math.min(Math.max(segmentIndex, 0), items.size());
             items.add(index, segment.message);
+            trimRetainedToolDetails();
         }
-        toolSegmentIndex = -1;
     }
 
     /**
@@ -2051,13 +1773,7 @@ final class SessionController {
     private void requestPermission(AcpSessionService.Event.PermissionRequested event) {
         clearThought();
         finalizeStreaming();
-        List<ApprovalOption> options = new ArrayList<>();
-        for (AcpSessionService.PermissionOption option : event.options()) {
-            options.add(new ApprovalOption(option.optionId(), option.label(),
-                    optionKind(option.kind())));
-        }
-        ApprovalRequest request = new ApprovalRequest(event.requestId(), event.toolName(),
-                event.target(), event.requestText(), options, event.pendingCount());
+        ApprovalRequest request = SessionRequestMappings.approvalRequest(event);
         activeApproval = request;
         items.add(request);
         pane.addItem(request);
@@ -2077,11 +1793,7 @@ final class SessionController {
         if (activeApproval == null || !activeApproval.requestId().equals(request.requestId())) {
             return;
         }
-        ApprovalDecision decision = decisionOf(option.kind());
-        ApprovalResult result = decision == null
-                ? ApprovalResult.custom(request.toolName(), request.target(), option.label())
-                : ApprovalResult.of(request.toolName(), request.target(), decision);
-        resolveApproval(request, result);
+        resolveApproval(request, SessionRequestMappings.approvalResult(request, option));
         service.decidePermission(request.requestId(), option.optionId());
     }
 
@@ -2094,8 +1806,7 @@ final class SessionController {
         if (activeApproval == null || !activeApproval.requestId().equals(request.requestId())) {
             return;
         }
-        resolveApproval(request, ApprovalResult.of(request.toolName(), request.target(),
-                ApprovalDecision.CANCELLED));
+        resolveApproval(request, SessionRequestMappings.cancelledApproval(request));
         service.cancelPermission(request.requestId());
     }
 
@@ -2139,17 +1850,7 @@ final class SessionController {
     private void requestQuestion(AcpSessionService.Event.QuestionAsked event) {
         clearThought();
         finalizeStreaming();
-        List<QuestionField> fields = new ArrayList<>();
-        for (AcpSessionService.QuestionField source : event.fields()) {
-            List<QuestionOption> options = new ArrayList<>();
-            for (AcpSessionService.QuestionOption option : source.options()) {
-                options.add(new QuestionOption(option.value(), option.label(), option.description()));
-            }
-            fields.add(new QuestionField(source.key(), source.title(), source.description(),
-                    source.type(), options, source.required(), source.custom(), source.minItems()));
-        }
-        QuestionRequest request = new QuestionRequest(event.requestId(), event.toolName(),
-                event.question(), fields, event.pendingCount());
+        QuestionRequest request = SessionRequestMappings.questionRequest(event);
         activeQuestion = request;
         items.add(request);
         pane.addItem(request);
@@ -2171,7 +1872,7 @@ final class SessionController {
         }
         // 服务层可能因为取消 / 关闭已经移除了等待者；此时不能把界面显示成「已作答」。
         boolean accepted = service.answerQuestion(request.requestId(), content);
-        resolveQuestion(request, new QuestionResult(request.toolName(), request.question(), accepted));
+        resolveQuestion(request, SessionRequestMappings.questionResult(request, accepted));
     }
 
     /**
@@ -2183,7 +1884,7 @@ final class SessionController {
         if (activeQuestion == null || !activeQuestion.requestId().equals(request.requestId())) {
             return;
         }
-        resolveQuestion(request, new QuestionResult(request.toolName(), request.question(), false));
+        resolveQuestion(request, SessionRequestMappings.dismissedQuestion(request));
         service.cancelQuestion(request.requestId());
     }
 
@@ -2228,36 +1929,6 @@ final class SessionController {
     }
 
     /**
-     * 协议 kind → 视觉语义。
-     *
-     * @param kind 协议 kind
-     * @return 语义档位
-     */
-    private static ApprovalOptionKind optionKind(String kind) {
-        return switch (kind == null ? "" : kind) {
-            case "allow_once" -> ApprovalOptionKind.ALLOW_ONCE;
-            case "allow_always" -> ApprovalOptionKind.ALLOW_ALWAYS;
-            case "reject_once", "reject_always" -> ApprovalOptionKind.REJECT;
-            default -> ApprovalOptionKind.OTHER;
-        };
-    }
-
-    /**
-     * 视觉语义 → 结果语义；自定义选项返回 {@code null}（按原文展示）。
-     *
-     * @param kind 选项语义
-     * @return 结果语义
-     */
-    private static ApprovalDecision decisionOf(ApprovalOptionKind kind) {
-        return switch (kind) {
-            case ALLOW_ONCE -> ApprovalDecision.ALLOWED_ONCE;
-            case ALLOW_ALWAYS -> ApprovalDecision.ALWAYS_ALLOWED;
-            case REJECT -> ApprovalDecision.REJECTED;
-            case OTHER -> null;
-        };
-    }
-
-    /**
      * 正常 / 取消结束：把流式正文定稿为一条普通助手消息。
      */
     private void finish() {
@@ -2270,15 +1941,16 @@ final class SessionController {
             cancelActiveTools();
         }
         if (activeApproval != null) {
-            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
-                    activeApproval.target(), ApprovalDecision.CANCELLED));
+            resolveApproval(activeApproval,
+                    SessionRequestMappings.cancelledApproval(activeApproval));
         }
         if (activeQuestion != null) {
             resolveQuestion(activeQuestion,
-                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+                    SessionRequestMappings.dismissedQuestion(activeQuestion));
         }
         finalizeStreaming();
         closeToolSegment();
+        trimRetainedToolDetails();
         cancelling = false;
         if (wasRestoring) {
             if (localHistoryRestored) {
@@ -2308,9 +1980,17 @@ final class SessionController {
             return;
         }
         pendingTerminal = false;
+        String elapsed = consumeTurnElapsed();
         pane.setAgentActivity(WorkbenchModel.AgentActivity.READY, "");
         pane.setState(WorkbenchModel.SessionState.IDLE);
         emitActivity(pane.agentName(), "");
+        if (elapsed != null) {
+            SystemNote note = SystemNote.info(wasCancelling
+                    ? I18nKeys.UI_CHAT_NOTE_ELAPSED_CANCELLED
+                    : I18nKeys.UI_CHAT_NOTE_ELAPSED_COMPLETED, elapsed);
+            items.add(note);
+            pane.addItem(note);
+        }
         saveTranscript();
         if (!wasCancelling && !stoppedAfterTerminal) {
             emitNotice(NoticeKind.TURN_COMPLETED, pane.agentName());
@@ -2408,15 +2088,16 @@ final class SessionController {
         clearThought();
         pane.setRestoring(false);
         if (activeApproval != null) {
-            resolveApproval(activeApproval, ApprovalResult.of(activeApproval.toolName(),
-                    activeApproval.target(), ApprovalDecision.CANCELLED));
+            resolveApproval(activeApproval,
+                    SessionRequestMappings.cancelledApproval(activeApproval));
         }
         if (activeQuestion != null) {
             resolveQuestion(activeQuestion,
-                    new QuestionResult(activeQuestion.toolName(), activeQuestion.question(), false));
+                    SessionRequestMappings.dismissedQuestion(activeQuestion));
         }
         finalizeStreaming();
         closeToolSegment();
+        trimRetainedToolDetails();
         // 恢复失败不算新一轮活动：不写索引、不置顶（与历史回放一致）；真实回合失败仍上报。
         if (!wasRestoring) {
             emitActivity(pane.agentName(), "");
@@ -2431,12 +2112,24 @@ final class SessionController {
             .withImpactArgs(safeDetail)
             .withAction(ErrorAction.openLogs(I18nKeys.UI_ERROR_OPEN_LOGS));
         items.add(notice);
+        String elapsed = consumeTurnElapsed();
+        SystemNote elapsedNote = elapsed == null ? null
+                : SystemNote.info(I18nKeys.UI_CHAT_NOTE_ELAPSED_FAILED, elapsed);
+        if (elapsedNote != null) {
+            items.add(elapsedNote);
+        }
         if (hadLocalHistory) {
             // 本地历史已经占住消息列：只追加失败块，不能整表重建把用户正在看的内容再渲染一遍。
             if (localHistoryRendered) {
                 pane.addItem(notice);
+                if (elapsedNote != null) {
+                    pane.addItem(elapsedNote);
+                }
             } else {
                 deferredRestoreItems.add(notice);
+                if (elapsedNote != null) {
+                    deferredRestoreItems.add(elapsedNote);
+                }
             }
         } else {
             pane.setItems(items);
@@ -2456,6 +2149,40 @@ final class SessionController {
     }
 
     /**
+     * 结束本轮计时并返回耗时展示文本；没有在途实时回合时返回 {@code null}。
+     *
+     * @return 形如 {@code 12.3s} / {@code 1m 05s} 的文本
+     */
+    private String consumeTurnElapsed() {
+        if (turnStartedNanos < 0) {
+            return null;
+        }
+        long millis = (System.nanoTime() - turnStartedNanos) / 1_000_000L;
+        turnStartedNanos = -1;
+        return formatTurnElapsed(millis);
+    }
+
+    /**
+     * 格式化一轮耗时：不足 1 分钟显示 {@code 12.3s}，不足 1 小时显示 {@code 1m 05s}，
+     * 更长显示 {@code 1h 02m}。
+     *
+     * @param millis 毫秒耗时
+     * @return 展示文本
+     */
+    static String formatTurnElapsed(long millis) {
+        long clamped = Math.max(millis, 100L);
+        if (clamped < 60_000L) {
+            return String.format(Locale.ROOT, "%.1fs", clamped / 1_000.0);
+        }
+        long totalSeconds = clamped / 1_000L;
+        if (totalSeconds < 3_600L) {
+            return String.format(Locale.ROOT, "%dm %02ds", totalSeconds / 60, totalSeconds % 60);
+        }
+        long totalMinutes = totalSeconds / 60;
+        return String.format(Locale.ROOT, "%dh %02dm", totalMinutes / 60, totalMinutes % 60);
+    }
+
+    /**
      * 提交一份当前条目的本地快照。
      *
      * <p>在 JavaFX 线程复制不可变条目列表，实际 JSON 写入由单线程执行器串行完成；
@@ -2463,18 +2190,7 @@ final class SessionController {
      * （首次启动前）或尚未产生正文时跳过。</p>
      */
     private void saveTranscript() {
-        if (transcriptStore == null || transcriptWriter.isShutdown()
-                || transcriptSessionId == null || transcriptSessionId.isBlank()) {
-            return;
-        }
-        List<ConversationItem> snapshot = snapshotItems();
-        if (snapshot.isEmpty()) {
-            return;
-        }
-        lastTranscriptSaveNanos = System.nanoTime();
-        transcriptSaveDelay.stop();
-        pendingTranscript.set(new TranscriptSnapshot(transcriptSessionId, snapshot));
-        scheduleTranscriptWrite();
+        transcripts.save();
     }
 
     /**
@@ -2482,12 +2198,22 @@ final class SessionController {
      * 保证流式停止时尾段正文不会只留在内存里。
      */
     private void saveTranscriptThrottled() {
-        long now = System.nanoTime();
-        if (now - lastTranscriptSaveNanos >= TRANSCRIPT_SAVE_INTERVAL_NANOS) {
-            saveTranscript();
-        } else {
-            transcriptSaveDelay.playFromStart();
+        transcripts.saveThrottled(items.size());
+    }
+
+    /**
+     * 裁剪超出预算的旧工具详情，保持长会话常驻内存有界。
+     *
+     * <p>同时更新工具段模型引用与对话视图的行模型，避免旧对象被视图缓存继续持有。</p>
+     */
+    private void trimRetainedToolDetails() {
+        IdentityHashMap<ConversationItem, ConversationItem> replaced =
+                ToolDetailBudget.trimInPlace(items, ToolDetailBudget.MAX_RETAINED_DETAIL_CHARS);
+        if (replaced.isEmpty()) {
+            return;
         }
+        toolModel.applyTrimmed(replaced);
+        pane.conversation().applyTrimmedItems(replaced);
     }
 
     /**
@@ -2500,12 +2226,13 @@ final class SessionController {
      */
     List<ConversationItem> snapshotItems() {
         List<ConversationItem> snapshot = new ArrayList<>(items);
-        if (toolSegmentOpen) {
-            ToolSegment segment = toolSegments.isEmpty()
-                    ? null : toolSegments.get(toolSegments.size() - 1);
+        if (toolModel.isSegmentOpen()) {
+            SessionToolModel.ToolSegment segment = toolModel.segments().isEmpty()
+                    ? null : toolModel.lastSegment();
             if (segment != null && !segment.ids.isEmpty()) {
-                int index = Math.min(Math.max(toolSegmentIndex, 0), snapshot.size());
-                snapshot.add(index, ChatMessage.agent("", "", snapshot(segment.ids), false));
+                int index = Math.min(Math.max(toolModel.segmentIndex(), 0), snapshot.size());
+                snapshot.add(index, ChatMessage.agent("", "",
+                        toolModel.snapshot(segment.ids), false));
             }
             return List.copyOf(snapshot);
         }
@@ -2516,70 +2243,23 @@ final class SessionController {
         return List.copyOf(snapshot);
     }
 
-    /** 排一个写任务；已有任务在跑时只更新待写快照。 */
-    private void scheduleTranscriptWrite() {
-        if (transcriptWriter.isShutdown()) {
-            return;
-        }
-        if (transcriptWriteScheduled.compareAndSet(false, true)) {
-            transcriptWriter.execute(this::drainTranscriptWrites);
-        }
-    }
-
-    /** 串行写线程：反复取最新快照，直到没有新的待写内容。 */
-    private void drainTranscriptWrites() {
-        try {
-            TranscriptSnapshot next;
-            while ((next = pendingTranscript.getAndSet(null)) != null) {
-                transcriptStore.save(next.sessionId(), next.items());
-            }
-        } finally {
-            transcriptWriteScheduled.set(false);
-            // 与 saveTranscript 的竞态：设置 false 前刚到的快照可能没排上任务。
-            if (pendingTranscript.get() != null) {
-                scheduleTranscriptWrite();
-            }
-        }
-    }
-
-    /**
-     * 退出前同步落盘：先提交当前快照，再用空任务作为屏障等待写线程排空。
-     * 超时只记日志，不阻塞退出。
-     */
-    private void flushTranscript() {
-        if (transcriptStore == null || transcriptWriter.isShutdown()) {
-            return;
-        }
-        saveTranscript();
-        if (transcriptWriter.isShutdown()) {
-            return;
-        }
-        try {
-            transcriptWriter.submit(() -> {
-            }).get(TRANSCRIPT_FLUSH_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (TimeoutException | ExecutionException e) {
-            AppLog.warn(LogChannel.APP, "session_transcript_flush_failed error={0}", e.getMessage());
-        }
-    }
-
-    /**
-     * 待写快照。
-     *
-     * @param sessionId 会话 ID
-     * @param items     条目
-     */
-    private record TranscriptSnapshot(String sessionId, List<ConversationItem> items) {
-    }
-
     /**
      * 当前时间展示值.
      *
      * @return HH:mm
      */
     private static String now() {
-        return LocalTime.now().format(TIME_FORMAT);
+        return formatMessageTime(LocalDateTime.now());
+    }
+
+    /**
+     * 格式化消息身份行时间（日期 + 时间）。
+     *
+     * @param moment 时间点
+     * @return 展示文本
+     */
+    static String formatMessageTime(LocalDateTime moment) {
+        return moment == null ? "" : TIME_FORMAT.format(moment);
     }
 
     /**

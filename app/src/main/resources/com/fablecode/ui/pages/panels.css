@@ -440,6 +440,32 @@
     -fx-padding: 4 8;
 }
 
+/* 会话列表搜索浮层：由头部搜索按钮触发，不占用列表垂直空间。 */
+.fx-session-search-panel {
+    -fx-padding: 8 10;
+}
+
+.fx-session-search-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-session-search-clear-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-fableui-text-secondary;
+}
+
+.fx-session-search-tool.filter-active {
+    -fx-background-color: -fx-fableui-fill;
+}
+
+.fx-session-search-empty {
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-font-size: 12px;
+    -fx-padding: 18 12;
+    -fx-alignment: center;
+}
+
 .fx-session-row {
     -fx-padding: 8 10;
     -fx-background-radius: 4;
@@ -451,7 +477,8 @@
     -fx-background-color: -fx-fableui-fill;
 }
 
-.fx-session-row-active {
+.fx-session-row-active,
+.fx-session-row-selected {
     -fx-background-color: -fx-fableui-accent-soft;
     -fx-border-color: -fx-fableui-accent-soft;
 }

@@ -114,6 +114,29 @@ class FFileTreeInteractionTest {
         });
     }
 
+    /** 文件与目录右键都提供「Add to .gitignore」，传入树内相对路径。 */
+    @Test
+    void fileAndFolderContextMenuOfferAddToGitignore() throws Exception {
+        fx(() -> {
+            FFileTree tree = tree();
+            tree.expanded("src", true);
+            List<String> ignored = new ArrayList<>();
+            tree.setOnAddToGitignore(ignored::add);
+
+            Event.fireEvent(row(tree, "README.md"), contextMenu());
+            Node root = tree.getScene().getRoot();
+            root.applyCss();
+            item(root, "Add to .gitignore").fire();
+
+            Event.fireEvent(row(tree, "src"), contextMenu());
+            root.applyCss();
+            item(root, "Add to .gitignore").fire();
+
+            assertEquals(List.of("README.md", "src"), ignored,
+                "文件和目录都应交出树内相对路径");
+        });
+    }
+
     /** 脚本文件右键显示 Run 并触发回调；复制文件名 / 绝对路径对文件可见。 */
     @Test
     void scriptContextMenuOffersRunAndCopyActions() throws Exception {
@@ -273,12 +296,55 @@ class FFileTreeInteractionTest {
 
             Event.fireEvent(tree, contextMenu());
             root.applyCss();
-            assertEquals(1, itemCount(root), "空白处菜单只放 Paste 一项");
+            assertEquals(3, itemCount(root),
+                "空白处菜单提供 New File… / New Folder… / Paste 三项");
             item(root, "Paste").fire();
 
             assertEquals(1, pastes.size());
             assertEquals(List.of("src"), pastes.get(0).sources());
             assertEquals("", pastes.get(0).targetDir(), "空白处粘贴到工作区根");
+        });
+    }
+
+    /** 右键 New File… / New Folder…：目录行新建到该目录，文件行新建到父目录，空白处新建到工作区根。 */
+    @Test
+    void newFileAndFolderMenusPassTargetDirectory() throws Exception {
+        fx(() -> {
+            FFileTree tree = tree();
+            tree.expanded("src", true);
+            List<String> newFiles = new ArrayList<>();
+            List<String> newFolders = new ArrayList<>();
+            tree.setOnNewFile(newFiles::add);
+            tree.setOnNewFolder(newFolders::add);
+
+            Event.fireEvent(row(tree, "src"), contextMenu());
+            Node root = tree.getScene().getRoot();
+            root.applyCss();
+            item(root, "New File…").fire();
+            Event.fireEvent(row(tree, "src"), contextMenu());
+            root.applyCss();
+            item(root, "New Folder…").fire();
+            assertEquals(List.of("src"), newFiles, "目录行新建文件进该目录");
+            assertEquals(List.of("src"), newFolders, "目录行新建文件夹进该目录");
+
+            Event.fireEvent(row(tree, "A.java"), contextMenu());
+            root.applyCss();
+            item(root, "New File…").fire();
+            assertEquals("src", newFiles.get(newFiles.size() - 1), "子文件行新建到其父目录");
+
+            Event.fireEvent(row(tree, "README.md"), contextMenu());
+            root.applyCss();
+            item(root, "New Folder…").fire();
+            assertEquals("", newFolders.get(newFolders.size() - 1), "顶层文件行新建到工作区根");
+
+            Event.fireEvent(tree, contextMenu());
+            root.applyCss();
+            item(root, "New File…").fire();
+            Event.fireEvent(tree, contextMenu());
+            root.applyCss();
+            item(root, "New Folder…").fire();
+            assertEquals("", newFiles.get(newFiles.size() - 1), "空白处新建文件到工作区根");
+            assertEquals("", newFolders.get(newFolders.size() - 1), "空白处新建文件夹到工作区根");
         });
     }
 

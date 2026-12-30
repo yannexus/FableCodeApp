@@ -1224,6 +1224,94 @@ class AcpSessionServiceTest {
     }
 
     /**
+     * Agent 中途崩溃（stdout EOF）：挂起的 prompt 必须收到一次 Failed 终态，
+     * 会话不卡在运行中，也不产生第二个终态。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void agentCrashEmitsSingleFailedTerminal() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        request("session/prompt");
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+
+        // 模拟 Agent 进程崩溃：关闭它写给客户端的 stdout，会话服务应看到 EOF。
+        agentToClient.close();
+        AcpSessionService.Event first = take();
+        assertTrue(first instanceof AcpSessionService.Event.Failed, "崩溃后应发 Failed 终态");
+        assertEquals(I18nKeys.ACP_ERROR_PROMPT, ((AcpSessionService.Event.Failed) first).messageKey());
+        assertTrue(((AcpSessionService.Event.Failed) first).detail().contains("connection closed"));
+        assertNull(events.poll(300, TimeUnit.MILLISECONDS), "崩溃只应产生一个终态");
+    }
+
+    /**
+     * 协议层 parse error（-32700）：只重发一次，两次都失败时发 Failed 且不无限重试。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void parseErrorRetriesOnceThenFails() throws Exception {
+        startConnection();
+        newService();
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode first = request("session/prompt");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+        JsonNode retry = request("session/prompt");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        AcpSessionService.Event failed = take();
+        assertTrue(failed instanceof AcpSessionService.Event.Failed);
+        assertTrue(((AcpSessionService.Event.Failed) failed).detail().contains("Parse error"));
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS));
+    }
+
+    /**
+     * stopReason=refusal（如 429 配额限流）不能当正常完成静默收尾：必须发 Failed，
+     * 并把 errorMessage 里的可读说明带给界面。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void promptRefusalBecomesFailureWithAgentMessage() throws Exception {
+        startConnection();
+        newService();
+
+        service.send("hello");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{}}");
+        respond(request("session/new"), "{\"sessionId\":\"s1\",\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+        // errorMessage 是 CodeBuddy 序列化后的错误对象文本，整体作为 JSON 字符串字段返回。
+        String quoted = MAPPER.writeValueAsString(
+                "{\"code\":-32003,\"message\":\"429 您的使用量已超出频率限制\","
+                        + "\"data\":{\"statusCode\":429,\"code\":6004,\"category\":\"quota\"}}");
+        writeLine("{\"jsonrpc\":\"2.0\",\"id\":" + prompt.path("id").asLong()
+                + ",\"result\":{\"stopReason\":\"refusal\",\"finishReason\":\"refusal\","
+                + "\"errorMessage\":" + quoted + "}}");
+
+        assertEquals(new AcpSessionService.Event.Started("Test Agent"), take());
+        assertEquals(new AcpSessionService.Event.Models(List.of(), ""), take());
+        AcpSessionService.Event event = take();
+        assertTrue(event instanceof AcpSessionService.Event.Failed, "refusal 应作为失败事件收尾");
+        AcpSessionService.Event.Failed failed = (AcpSessionService.Event.Failed) event;
+        assertEquals(I18nKeys.ACP_ERROR_PROMPT_REFUSED, failed.messageKey());
+        assertEquals("429 您的使用量已超出频率限制", failed.detail());
+        assertNull(events.poll(200, TimeUnit.MILLISECONDS), "失败只应产生一个终态");
+    }
+
+    /**
      * 取消只产生一个终态：不额外发 Completed。
      *
      * @throws Exception 读写失败
@@ -1541,6 +1629,53 @@ class AcpSessionServiceTest {
         do {
             event = take();
         } while (!(event instanceof AcpSessionService.Event.Completed));
+    }
+
+    /**
+     * 取消 / 重连后的发送路径里会静默 session/load 恢复会话：Agent 重放的历史增量
+     * 不得作为实时事件发给 UI，否则 sessionView 会把整段旧对话快速回放一遍（并重复写入快照）。
+     *
+     * @throws Exception 读写失败
+     */
+    @Test
+    void silentRestoreDuringSendDropsReplayedHistory() throws Exception {
+        startConnection();
+        newService();
+
+        service.restore("sess_old");
+        respond(request("initialize"), "{\"protocolVersion\":1,\"agentInfo\":{\"name\":\"test\"},"
+                + "\"agentCapabilities\":{\"loadSession\":true}}");
+        respondError(request("session/load"), -32002, "session not found");
+        AcpSessionService.Event failed;
+        do {
+            failed = take();
+        } while (!(failed instanceof AcpSessionService.Event.Failed));
+
+        service.send("retry prompt");
+        JsonNode retryLoad = request("session/load");
+        // Agent 在 session/load 响应前用 session/update 重放整段历史。
+        notifyUserChunk("replayed question");
+        notifyChunk("replayed answer");
+        writeLine("{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{"
+                + "\"sessionId\":\"sess_old\",\"update\":{\"sessionUpdate\":\"tool_call\","
+                + "\"toolCallId\":\"call_1\",\"title\":\"Read\",\"kind\":\"read\","
+                + "\"status\":\"completed\"}}}");
+        respond(retryLoad, "{\"configOptions\":[]}");
+        JsonNode prompt = request("session/prompt");
+        assertEquals("retry prompt",
+                prompt.path("params").path("prompt").get(0).path("text").asText());
+        respond(prompt, "{\"stopReason\":\"end_turn\"}");
+
+        List<AcpSessionService.Event> seen = new ArrayList<>();
+        AcpSessionService.Event event;
+        do {
+            event = take();
+            seen.add(event);
+        } while (!(event instanceof AcpSessionService.Event.Completed));
+        assertTrue(seen.stream().noneMatch(e -> e instanceof AcpSessionService.Event.UserMessageChunk
+                        || e instanceof AcpSessionService.Event.TextChunk
+                        || e instanceof AcpSessionService.Event.ToolUpdated),
+                "静默恢复的会话历史回放不应作为实时事件发给界面: " + seen);
     }
 
     /**
