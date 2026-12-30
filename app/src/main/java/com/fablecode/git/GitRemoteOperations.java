@@ -363,6 +363,81 @@ public synchronized SwitchResult addRemote(Path directory, String name, String u
         return result;
     }
 
+    /**
+     * 为手动输入的远端 URL 找到可复用的命名远端：地址已存在则直接返回其远端名，
+     * 否则新增一个唯一命名的远端（无 {@code origin} 时用 {@code origin}，已有则从仓库名派生）。
+     *
+     * @param directory 仓库根
+     * @param url       手动输入的远端 URL
+     * @return 远端名；URL 非法或添加失败时返回空串
+     */
+    public synchronized String ensureRemoteForUrl(Path directory, String url) {
+        if (directory == null || !Files.isDirectory(directory)
+                || !GitOperationsBase.isValidRemoteUrl(url)) {
+            return "";
+        }
+        String target = normalizeRemoteUrl(url);
+        List<GitRemote> details = listRemoteDetails(directory);
+        for (GitRemote remote : details) {
+            if (normalizeRemoteUrl(remote.url()).equals(target)) {
+                return remote.name();
+            }
+        }
+        List<String> names = listRemotes(directory);
+        String name = choosePublishRemoteName(names, target);
+        SwitchResult added = addRemote(directory, name, target);
+        return added.ok() ? name : "";
+    }
+
+    private static String normalizeRemoteUrl(String url) {
+        String value = url == null ? "" : url.strip();
+        while (value.endsWith("/") && !value.endsWith("://")) {
+            value = value.substring(0, value.length() - 1);
+        }
+        return value;
+    }
+
+    private static String choosePublishRemoteName(List<String> names, String normalizedUrl) {
+        if (!names.contains("origin")) {
+            return "origin";
+        }
+        String base = normalizedUrl;
+        int scheme = base.indexOf("://");
+        if (scheme >= 0) {
+            base = base.substring(scheme + 3);
+        }
+        if (base.endsWith(".git")) {
+            base = base.substring(0, base.length() - 4);
+        }
+        int cut = Math.max(base.lastIndexOf('/'), base.lastIndexOf(':'));
+        if (cut >= 0) {
+            base = base.substring(cut + 1);
+        }
+        String candidate = base.replaceAll("[^A-Za-z0-9._-]+", "-");
+        while (candidate.startsWith("-")) {
+            candidate = candidate.substring(1);
+        }
+        if (candidate.isBlank() || !GitOperationsBase.isValidRemoteName(candidate)) {
+            candidate = "remote";
+        }
+        boolean used = false;
+        for (String existing : names) {
+            if (existing.equals(candidate)) {
+                used = true;
+                break;
+            }
+        }
+        if (!used) {
+            return candidate;
+        }
+        for (int index = 2; ; index++) {
+            String next = candidate + "-" + index;
+            if (!names.contains(next)) {
+                return next;
+            }
+        }
+    }
+
 public synchronized SyncResult pushWithUpstream(Path directory, String remote, String branch) {
         if (directory == null || !Files.isDirectory(directory)) {
             return new SyncResult(false, "not a directory");

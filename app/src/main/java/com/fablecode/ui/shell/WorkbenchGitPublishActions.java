@@ -12,8 +12,6 @@ import com.fableui.ui.components.FPasswordField;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.dialog.FxDialog;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
 import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -42,23 +40,18 @@ final class WorkbenchGitPublishActions {
   }
 
   /**
-   * 推送时发现当前分支还没有 upstream：弹「发布」对话框补齐远端、上游绑定与（HTTPS 远端的）账号凭据。
+   * 推送时发现当前分支还没有 upstream：弹「发布」对话框，要求每次手动填写远端 URL
+   * 与（http / https 远端的）账号凭据，不再沿用 master / main 的远端地址或本机已存凭据。
    *
-   * <p>三种情况分别处理：空分支（还没提交）先拦下并说明；仓库一个远端都没有就填 URL，
-   * 加为 {@code origin} 再 {@code push -u}；已有远端但没有 upstream 就沿用 master / main
-   * （或当前分支）的 remote，直接在当前分支上确认 {@code push -u}，不再让用户手选远端与分支。
-   * 目标是 http / https 远端时才出现「用户名 / 密码或令牌」两格（SSH 用密钥，不需要密码）；
-   * 留空表示用本机已存凭据，填了就在推送前交给 Git 凭据助手存盘（与命令行登录同一套机制）。</p>
+   * <p>空分支（还没提交）先拦下并说明；填写的 URL 已存在同名远端时直接使用该远端，
+   * 否则以唯一命名新增远端，再 {@code push -u} 把当前分支推上去并绑定 upstream。
+   * 目标是 http / https 远端时必须填写「用户名 / 密码或令牌」两格（SSH 用密钥，不需要密码）；
+   * 填了就在推送前交给 Git 凭据助手存盘（与命令行登录同一套机制）。</p>
    *
-   * @param root            仓库根
-   * @param remotes         已配置的远端名
-   * @param remoteUrls      远端名 → URL
-   * @param commits         当前分支是否已有提交
-   * @param preferredRemote master / main 或当前分支使用的远端；无可用值时为空串
+   * @param root    仓库根
+   * @param commits 当前分支是否已有提交
    */
-  void requestPublishBranch(Path root, List<String> remotes,
-                            Map<String, String> remoteUrls, boolean commits,
-                            String preferredRemote) {
+  void requestPublishBranch(Path root, boolean commits) {
     if (!java.util.Objects.equals(root, host.projectRoot())) {
       return;
     }
@@ -75,14 +68,8 @@ final class WorkbenchGitPublishActions {
       host.panel().showSyncError(I18n.get(I18nKeys.UI_GIT_PUBLISH_NO_COMMITS));
       return;
     }
-    boolean creating = remotes.isEmpty();
-    String targetRemote = creating ? "origin"
-        : (preferredRemote != null && remotes.contains(preferredRemote) ? preferredRemote
-            : (remotes.contains("origin") ? "origin" : remotes.get(0)));
     FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_TITLE),
-            creating
-                ? I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_SUBTITLE, "origin", branch)
-                : I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_SUBTITLE, branch, targetRemote))
+            I18n.get(I18nKeys.UI_GIT_PUBLISH_URL_SUBTITLE, branch))
         .size(FxDialog.Size.MEDIUM)
         .tone(FxDialog.Tone.ACCENT)
         .icon(WorkbenchGitSupport.icon(LucideIcon.Glyph.ARROW_UP_TO_LINE,
@@ -98,35 +85,28 @@ final class WorkbenchGitPublishActions {
     urlHint.setManaged(false);
 
     CredentialFields credentials = new CredentialFields();
-    VBox content = new VBox(8);
-    if (creating) {
-      content.getChildren().addAll(urlField, urlHint);
-    }
-    content.getChildren().add(credentials.node);
+    VBox content = new VBox(8, urlField, urlHint, credentials.node);
 
     Supplier<String> targetUrl = () -> {
-      if (creating) {
-        String value = urlField.getText();
-        return value == null ? "" : value.strip();
-      }
-      return remoteUrls.getOrDefault(targetRemote, "");
+      String value = urlField.getText();
+      return value == null ? "" : value.strip();
     };
 
     FButton cancel = FButton.of(I18n.get(I18nKeys.UI_COMMON_CANCEL));
     cancel.setOnAction(event -> dialog.hide());
-    FButton confirm = FButton.of(I18n.get(creating
-        ? I18nKeys.UI_GIT_PUBLISH_ADD_ACTION : I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
+    FButton confirm = FButton.of(I18n.get(I18nKeys.UI_GIT_PUBLISH_PICK_ACTION));
 
     Runnable refresh = () -> {
       String url = targetUrl.get();
-      boolean urlValid = !creating || GitService.isValidRemoteUrl(url);
-      boolean needsHttp = GitService.credentialTarget(url) != null;
+      boolean urlValid = GitService.isValidRemoteUrl(url);
+      boolean needsHttp = urlValid && GitService.credentialTarget(url) != null;
       credentials.setShown(needsHttp);
-      credentials.showIncomplete(needsHttp && credentials.incomplete());
-      boolean badUrl = creating && !url.isEmpty() && !urlValid;
+      boolean credentialsOk = !needsHttp || credentials.complete();
+      credentials.showIncomplete(needsHttp && !credentials.empty() && !credentials.complete());
+      boolean badUrl = !url.isEmpty() && !urlValid;
       urlHint.setVisible(badUrl);
       urlHint.setManaged(badUrl);
-      confirm.setDisable(!urlValid || (needsHttp && credentials.incomplete()));
+      confirm.setDisable(!urlValid || !credentialsOk);
     };
     urlField.textProperty().addListener((observable, oldValue, value) -> refresh.run());
     credentials.username.textProperty().addListener((observable, oldValue, value) ->
@@ -135,24 +115,18 @@ final class WorkbenchGitPublishActions {
         refresh.run());
 
     confirm.setOnAction(event -> {
-      String url = creating ? targetUrl.get() : "";
-      if (creating && !GitService.isValidRemoteUrl(url)) {
+      String url = targetUrl.get();
+      if (!GitService.isValidRemoteUrl(url)) {
         return;
       }
-      String remote = targetRemote;
-      String target = creating ? url : remoteUrls.getOrDefault(remote, "");
-      String user = "";
-      String pass = "";
-      if (GitService.credentialTarget(target) != null && !credentials.empty()) {
-        user = credentials.usernameValue();
-        pass = credentials.passwordValue();
-        if (!GitService.isValidCredentialUsername(user)
-            || !GitService.isValidCredentialPassword(pass)) {
-          return;
-        }
+      boolean needsHttp = GitService.credentialTarget(url) != null;
+      if (needsHttp && !credentials.complete()) {
+        return;
       }
+      String user = needsHttp ? credentials.usernameValue() : "";
+      String pass = needsHttp ? credentials.passwordValue() : "";
       dialog.hide();
-      performPublishBranch(root, remote, url, branch, user, pass);
+      performPublishBranch(root, url, branch, user, pass);
     });
     urlField.setOnAction(event -> {
       if (!confirm.isDisabled()) {
@@ -169,9 +143,7 @@ final class WorkbenchGitPublishActions {
     dialog.addAction(confirm);
     refresh.run();
     dialog.show(host.overlay());
-    if (creating) {
-      Platform.runLater(urlField::requestFocus);
-    }
+    Platform.runLater(urlField::requestFocus);
   }
 
   /** 发布对话框里的可选凭据区（只对 http / https 远端显示）：用户名 + 密码 / 令牌。 */
@@ -225,7 +197,7 @@ final class WorkbenchGitPublishActions {
       return password.getText() == null ? "" : password.getText();
     }
 
-    /** 两格都空（留空表示用本机已存凭据）。 */
+    /** 两格都空。 */
     boolean empty() {
       return usernameValue().isEmpty() && passwordValue().isEmpty();
     }
@@ -237,6 +209,11 @@ final class WorkbenchGitPublishActions {
       }
       return !GitService.isValidCredentialUsername(usernameValue())
           || !GitService.isValidCredentialPassword(passwordValue());
+    }
+
+    /** 两格都已填写且合法；http(s) 远端每次推送都必须重新填写。 */
+    boolean complete() {
+      return !empty() && !incomplete();
     }
 
     /** 整块显隐。 */
@@ -254,16 +231,15 @@ final class WorkbenchGitPublishActions {
 
   /**
    * 后台执行发布：填了账密就先交给 Git 凭据助手存盘（{@code git credential approve}），
-   * 再可选加远端，最后以 {@code push -u} 推送当前分支并绑定 upstream。
+   * 再按手动输入的 URL 找到或新增命名远端，最后以 {@code push -u} 推送当前分支并绑定 upstream。
    *
    * @param root     仓库根
-   * @param remote   远端名
-   * @param url      远端地址；空表示远端已存在
+   * @param url      手动输入的远端地址
    * @param branch   当前分支
-   * @param username 用户名；空表示未填凭据（用本机已存凭据）
-   * @param password 密码或私人令牌
+   * @param username 用户名（http / https 必填）
+   * @param password 密码或私人令牌（http / https 必填）
    */
-  private void performPublishBranch(Path root, String remote, String url, String branch,
+  private void performPublishBranch(Path root, String url, String branch,
                                     String username, String password) {
     boolean hasCredential = username != null && !username.isEmpty();
     support.gitSyncRunning(true);
@@ -273,10 +249,10 @@ final class WorkbenchGitPublishActions {
     host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
         I18nKeys.UI_STATUS_TASK_PUSHING);
     host.workspaceExecutor().execute(() -> {
-      String pushUrl = url == null || url.isBlank()
-          ? host.workspaceService().remoteUrl(root, remote) : url;
+      String pushUrl = url;
       String storeFailure = "";
       GitService.SyncResult result = null;
+      String publishedTo = pushUrl;
       if (hasCredential) {
         GitService.SwitchResult stored = host.workspaceService().storeCredential(
             root, pushUrl, username, password);
@@ -285,7 +261,13 @@ final class WorkbenchGitPublishActions {
         }
       }
       if (storeFailure.isEmpty()) {
-        result = host.workspaceService().publishBranch(root, remote, url, branch);
+        String remote = host.workspaceService().ensureRemoteForUrl(root, pushUrl);
+        if (remote.isBlank()) {
+          result = new GitService.SyncResult(false, "Could not add remote: " + pushUrl);
+        } else {
+          publishedTo = remote;
+          result = host.workspaceService().pushWithUpstream(root, remote, branch);
+        }
         if (!result.ok() && hasCredential && GitService.isAuthFailure(result.message())) {
           // 刚存进去的账密被拒：让助手删掉，别让错误密码留在凭据管理器里拦住下一次。
           host.workspaceService().rejectCredential(root, pushUrl, username, password);
@@ -293,6 +275,7 @@ final class WorkbenchGitPublishActions {
       }
       String failureBeforePush = storeFailure;
       GitService.SyncResult outcome = result;
+      String targetLabel = publishedTo;
       Platform.runLater(() -> {
         support.gitSyncRunning(false);
         host.panel().setBusy(false);
@@ -303,7 +286,7 @@ final class WorkbenchGitPublishActions {
               failureBeforePush);
         } else if (outcome.ok()) {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
-              I18n.get(I18nKeys.UI_GIT_PUBLISH_OK, branch, remote));
+              I18n.get(I18nKeys.UI_GIT_PUBLISH_OK, branch, targetLabel));
         } else {
           String summary = WorkbenchGitSupport.syncFailureText(
               I18n.get(I18nKeys.UI_GIT_PUSH), outcome.message());

@@ -831,7 +831,13 @@
   `FTabBarClosePressTest` 覆盖。
 - [x] 全量测试：554 项 / 0 失败 / 0 错误 / 5 跳过（2026-12-02 整理后）。
 
-## 2026-12-30 · 控制台复制与修饰键防泄漏（工作区未提交）
+## 2026-12-30 · 新分支推送每次手动设置远端（工作区未提交）
+
+- [x] 取消无 upstream 时已有 `origin` 自动直推，以及发布对话框沿用 master / main 的远端与已存凭据。
+- [x] 发布对话框每次显示空白 URL 输入框；HTTP(S) 远端必填用户名 + 密码 / 令牌；相同 URL 复用已有远端，不同 URL 新增唯一命名远端，不改 master `origin`。
+- [x] 测试：`GitPublishBranchTest` 新增 `ensureRemoteForUrl` 两用例，`GitPublishBranchTest` / `I18nTest` 通过；真机走查待做。
+
+## 2026-12-30 · 控制台复制与修饰键防泄漏（`463dd0a` 已提交）
 
 - [x] `TerminalCanvas` 复制 / 粘贴快捷键扩展与 `suppressedTypedCode` 吞掉补发 `KEY_TYPED`；有选区 `Ctrl+R` 复制，`Ctrl+Alt+字母` 吞掉。
 - [x] 根因补修：单独按 Ctrl / Alt / Shift / Meta / AltGr 不再产生终端输入（`KeyCode.isModifierKey()` 直接消费，`modifierChar` 拒绝修饰键与控制字符回退，修复按 Ctrl 输出 `^Q`、按 Alt 输出 `^R`）。

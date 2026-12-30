@@ -292,22 +292,6 @@ final class WorkbenchGitSupport {
   }
 
   /**
-   * 无 upstream 时是否可以直接把当前分支推送到 {@code origin} 并绑定 upstream。
-   *
-   * <p>只有已存在 {@code origin}、当前分支至少有一个提交且处于具名分支上才走直推；
-   * 其余情况（没有远端、没有 {@code origin}、空分支、detached HEAD）仍走发布对话框。</p>
-   *
-   * @param commits 当前分支是否已有提交
-   * @param branch  当前分支名；detached HEAD 时为空
-   * @param remotes 仓库已配置的远端名列表
-   * @return true 表示可以直接执行 {@code git push -u origin <branch>}
-   */
-  static boolean canAutoPublishToOrigin(boolean commits, String branch, List<String> remotes) {
-    return commits && branch != null && !branch.isBlank()
-        && remotes != null && remotes.contains("origin");
-  }
-
-  /**
    * 造一个 Lucide 图标。
    *
    * @param glyph 图标

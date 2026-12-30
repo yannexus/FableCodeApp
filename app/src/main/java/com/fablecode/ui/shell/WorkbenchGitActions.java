@@ -308,11 +308,6 @@ final class WorkbenchGitActions {
     return WorkbenchGitSupport.gitKeyedFailure(result);
   }
 
-  /** 无 upstream 时是否可以直接把当前分支推送到 {@code origin} 并绑定 upstream。 */
-  static boolean canAutoPublishToOrigin(boolean commits, String branch, List<String> remotes) {
-    return WorkbenchGitSupport.canAutoPublishToOrigin(commits, branch, remotes);
-  }
-
   /**
    * 提交行右键 Cherry-pick：确认目标提交后后台执行；多提交按旧→新顺序传入。
    *

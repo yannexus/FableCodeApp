@@ -391,6 +391,10 @@ public synchronized SyncResult publishBranch(Path directory, String remote, Stri
     return remotes.publishBranch(directory, remote, url, branch);
   }
 
+public synchronized String ensureRemoteForUrl(Path directory, String url) {
+    return remotes.ensureRemoteForUrl(directory, url);
+  }
+
 public record CredentialTarget(String protocol, String host, String port) {
 
         /** 规范化：空值兜底空串。 */

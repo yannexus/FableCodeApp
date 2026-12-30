@@ -374,6 +374,17 @@ public final class WorkspaceService {
     }
 
     /**
+     * 为手动输入的远端 URL 找到可复用的远端的名称，没有则新建唯一命名的远端。
+     *
+     * @param root 项目根目录
+     * @param url  手动输入的远端 URL
+     * @return 远端名；失败时为空串
+     */
+    public String ensureRemoteForUrl(Path root, String url) {
+        return gitService.ensureRemoteForUrl(root, url);
+    }
+
+    /**
      * 把 HTTPS 远端凭据交给 Git 凭据助手保存（git credential approve）。
      *
      * @param root     项目根目录

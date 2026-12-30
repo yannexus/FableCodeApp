@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `a2ddbec`（字体设置合并为单正文字体 + 中文微软雅黑回退），工作区有 2026-12-30 的控制台复制快捷键防泄漏（§2.131）与文件树新建文件 / 文件夹（§2.132）改动，均未提交。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `463dd0a`（控制台修饰键防泄漏 + 文件树新建文件 / 文件夹，已提交 §2.131 / §2.132），工作区有新分支推送改为每次手动设置远端（§2.133）未提交改动。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -140,14 +140,21 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
-### §2.132 2026-12-30 文件树支持新建文件与新建文件夹（工作区未提交）
+### §2.133 2026-12-30 新分支推送不再沿用 master 远端与账户，改为每次手动设置远端（工作区未提交）
+
+- **需求**：取消新建分支后手动推送时沿用 master / main 远端地址和账户信息的设定，改为每次都要手动设置远端。
+- **推送分流**：`WorkbenchGitRemoteActions.performGitOperation` 对无 upstream 的 push 不再走 `canAutoPublishToOrigin` 直推 origin（删除该助手及旧测试），也不再调用 `defaultPublishRemote`，统一回到 `requestPublishBranch(root, commits)` 弹发布对话框；有 upstream 的普通推送不受影响。
+- **发布对话框**：`WorkbenchGitPublishActions.requestPublishBranch` 每次都显示空白 URL 输入框（不预填 master 远端），HTTP(S) 远端必须重新填写 `Username` + `Password or token` 才能确认（无「留空用本机已存凭据」）；`CredentialFields.complete()` 校验两格齐全合法。手动 URL 通过 `GitService.ensureRemoteForUrl` 解析：已有远端 URL 相同则复用其名，否则新增唯一命名远端（无 `origin` 用 `origin`，已有 `origin` 则从仓库名派生并避让重名），不修改 master 的 `origin`，再 `push -u` 绑定当前分支。文案 `ui.git.publish.url_subtitle` / `credential_note` / `credential_incomplete` 同步更新。
+- **测试**：`GitPublishBranchTest` 新增 `ensureRemoteForUrlReusesExistingRemoteWithSameUrl`、`ensureRemoteForUrlAddsUniqueRemoteForDifferentUrl`（验证不改 origin、能 push -u 绑定新远端）；`GitPublishBranchTest`、`I18nTest` 通过；移除 `WorkbenchGitPushAutoPublishTest`；真机走查未做。
+
+### §2.132 2026-12-30 文件树支持新建文件与新建文件夹（`463dd0a` 已提交）
 
 - **数据层**：`WorkspaceFileOps.create(root, targetDir, name, directory)` 校验目标目录（必须在工作区内且已存在）与合法名称（`isValidName`），同名不覆盖返回 `NAME_TAKEN`，分别用 `Files.createFile` / `Files.createDirectory` 创建空文件或空文件夹并返回相对路径；`WorkspaceService.createPath` 委托并记录日志、清目录缓存。
 - **菜单与回调**：`FFileTree` 新增 `setOnNewFile` / `setOnNewFolder`（参数为目标目录相对路径）；行右键菜单标题下固定给 `New File…` / `New Folder…`（目录行→该目录，文件行→父目录），空白处右键菜单始终给这两项（有可粘贴内容时再加分隔线与 `Paste`）；`WorkspacePanelView` 与 `Workbench` 完成回调接线。
 - **对话框**：`Workbench.createWorkspaceEntry` 弹 `FxDialog`（`MEDIUM`、ACCENT）输入框实时校验名称，后台执行；失败按 `INVALID_NAME` / `NAME_TAKEN` / `INVALID_TARGET` / `IO_FAILED` 给 error 通知，成功静默、展开目标目录、刷新工作区并选中新条目。
 - **测试**：`WorkspaceFileOpsTest` 新增新建文件 / 文件夹、冲突校验与 `WorkspaceService` 委托用例；`FFileTreeInteractionTest` 覆盖各入口目标目录参数并更新空白菜单项数；`WorkbenchWorkspacePasteTest` 新增 `createFileAndFolderEndToEnd` 端到端用例；`WorkspaceFileOpsTest`、`FFileTreeInteractionTest`、`FFileTreeCompactTest`、`WorkbenchWorkspacePasteTest`、`WorkspacePanelTest`、`I18nTest` 通过，`scripts/check-i18n.ps1` 通过；真机走查未做。
 
-### §2.131 2026-12-30 控制台复制快捷键不再把按键输入进终端（工作区未提交）
+### §2.131 2026-12-30 控制台复制快捷键不再把按键输入进终端（`463dd0a` 已提交）
 
 - **问题**：`TerminalCanvas` 只识别 `Ctrl+Shift+C` / 有选区 `Ctrl+C` / `Ctrl+Insert`，且只消费 `KEY_PRESSED`；有选区时按 `Ctrl+R` 仍落到 `modifierChar` 编码为 `0x12`（`^R`）写进 Shell，复制时平台 / 输入法补发的 `KEY_TYPED` 也可能漏进 PTY。后续验证发现 Windows / PowerShell 下 `Ctrl+Alt+字母` 会编码为 `ESC + 控制字符`，PSReadLine 把 `^Q` / `^R` 当作字面量写进命令行（真实 ConPTY 探针已复现）。**最终根因（真实 Robot 按键驱动 `TerminalCanvas` 复现）**：`modifierChar` 对 `event.getText()` 为空的控制键会回退到 `KeyCode.getChar()`，而 JavaFX 把 CONTROL/ALT 的虚拟键码当字符返回——单独按 **Ctrl** 发送 `0x11`（PowerShell 显示 `^Q`），单独按 **Alt** 发送 `ESC+0x12`（显示 `^R`），用户连续按 Ctrl、Alt 就得到 `^Q^Q…^R^R…`。
 - **修复**：复制支持 `Ctrl+Shift+C`、有选区 `Ctrl(+Alt/Shift)+C`、`Alt+C`（有选区）、`Ctrl+Insert`、macOS `Cmd+C`；粘贴支持 `Ctrl+Shift+V`、`Ctrl+V`、`Cmd+V`、`Shift+Insert`。所有已在 `KEY_PRESSED` 消费的按键（快捷键、特殊键、Ctrl / Alt 控制字符）记录 `suppressedTypedCode`，在抬起前吞掉后续一次或多次补发的 `KEY_TYPED`（`KEY_RELEASED` / 失焦 / 下一次其它按键清理）；有选区时 `Ctrl(+Shift/Alt)+R` 按复制处理不再发送 `0x12`，无选区时 `Ctrl+R` 保持历史反向搜索；`Ctrl+Alt+字母` 直接吞掉不发送，避免 PowerShell 输出 `^Q` / `^R` 字面量。**补修**：`handleKeyPressed` 开头直接消费 `KeyCode.isModifierKey()`（Ctrl / Alt / Shift / Meta / AltGr 等），`modifierChar` 拒绝修饰键并过滤 `Character.isISOControl` 的 `KeyCode.getChar()` 回退值，杜绝单按修饰键产生控制字符。

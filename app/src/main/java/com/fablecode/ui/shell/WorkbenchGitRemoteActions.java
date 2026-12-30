@@ -19,9 +19,7 @@ import com.fableui.ui.dialog.FxDialog;
 import com.fableui.ui.layout.FFlex;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.scene.control.Label;
@@ -150,48 +148,27 @@ final class WorkbenchGitRemoteActions {
     host.backgroundTasks().begin(Workbench.TASK_GIT_WRITE, BackgroundTasks.PRIORITY_GIT_WRITE,
         gitTaskKey(operation));
     host.workspaceExecutor().execute(() -> {
-      String directRemote = "";
-      String directBranch = "";
       if ("push".equals(operation) && !host.workspaceService().hasUpstream(root)) {
+        // 新分支没有 upstream：每次都弹发布对话框，要求手动填写远端 URL（及 HTTPS 账号），
+        // 不再沿用 master / main 已配置的远端地址或本机凭据，也不自动直推 origin。
         boolean commits = host.workspaceService().hasCommits(root);
-        List<String> remotes = host.workspaceService().listRemotes(root);
-        String branch = host.workspaceService().currentBranch(root);
-        if (WorkbenchGitSupport.canAutoPublishToOrigin(commits, branch, remotes)) {
-          // 已有 origin 时直接按同名分支 push -u 并绑定 upstream，不再弹发布确认框。
-          directRemote = "origin";
-          directBranch = branch;
-        } else {
-          // 还没有 upstream 且不能直接走 origin（无提交 / 无 origin / detached HEAD）：
-          // 不做「普通 push 再报 no upstream」，转到发布流程（补远端 + 绑 upstream）。
-          String preferredRemote = host.workspaceService().defaultPublishRemote(root);
-          // 已有远端时对话框要按远端 URL 决定是否显示账密输入区（只有 http / https 需要）。
-          Map<String, String> remoteUrls = new LinkedHashMap<>();
-          for (String name : remotes) {
-            remoteUrls.put(name, host.workspaceService().remoteUrl(root, name));
-          }
-          Platform.runLater(() -> {
-            support.gitSyncRunning(false);
-            host.panel().setBusy(false);
-            host.setToolsDisabled(false);
-            host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
-            publishActions.requestPublishBranch(root, remotes, remoteUrls, commits,
-                preferredRemote);
-          });
-          return;
-        }
+        Platform.runLater(() -> {
+          support.gitSyncRunning(false);
+          host.panel().setBusy(false);
+          host.setToolsDisabled(false);
+          host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
+          publishActions.requestPublishBranch(root, commits);
+        });
+        return;
       }
-      final String publishRemote = directRemote;
-      final String publishBranch = directBranch;
-      var result = !publishRemote.isEmpty()
-          ? host.workspaceService().pushWithUpstream(root, publishRemote, publishBranch)
-          : switch (operation) {
-              case "fetch" -> host.workspaceService().fetch(root);
-              case "pull" -> host.workspaceService().pull(root);
-              case "commit" -> host.workspaceService().commit(root, text);
-              case "push" -> host.workspaceService().push(root);
-              default -> throw new IllegalArgumentException(
-                  "Unsupported git operation: " + operation);
-            };
+      var result = switch (operation) {
+        case "fetch" -> host.workspaceService().fetch(root);
+        case "pull" -> host.workspaceService().pull(root);
+        case "commit" -> host.workspaceService().commit(root, text);
+        case "push" -> host.workspaceService().push(root);
+        default -> throw new IllegalArgumentException(
+            "Unsupported git operation: " + operation);
+      };
       Platform.runLater(() -> {
         support.gitSyncRunning(false);
         host.panel().setBusy(false);
@@ -202,11 +179,8 @@ final class WorkbenchGitRemoteActions {
           }
           AppLog.info(LogChannel.GIT, "git_sync_done op={0} output={1}", operation,
               LogRedactor.redact(result.message()));
-          String successText = publishRemote.isEmpty()
-              ? gitSuccessText(operation)
-              : I18n.get(I18nKeys.UI_GIT_PUBLISH_OK, publishBranch, publishRemote);
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
-              successText);
+              gitSuccessText(operation));
         } else {
           String keyed = WorkbenchGitSupport.gitKeyedFailure(result);
           String summary = keyed.isBlank()
