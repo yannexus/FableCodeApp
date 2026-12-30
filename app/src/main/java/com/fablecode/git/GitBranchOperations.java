@@ -1053,15 +1053,16 @@ public GitBranchCompare compareBranches(Path directory, String base, String targ
                 }
             }
         }
-        GitOperationsBase.CommandResult files = this.base.readCommand(directory, "git", "-c", "core.quotePath=false",
-                "diff", "--name-only", base, target);
-        List<String> changedFiles = new ArrayList<>();
-        if (files.error() == null) {
-            for (String line : files.output().split("\\R")) {
-                String path = GitPaths.parse(line.strip());
-                if (!path.isBlank()) {
-                    changedFiles.add(path);
-                }
+        GitOperationsBase.CommandResult names = this.base.readCommand(directory, "git", "-c", "core.quotePath=false",
+                "diff", "--name-status", "-M", base, target);
+        GitOperationsBase.CommandResult stats = this.base.readCommand(directory, "git", "-c", "core.quotePath=false",
+                "diff", "--numstat", "-M", base, target);
+        List<GitBranchCompare.ChangedFile> changedFiles = new ArrayList<>();
+        if (names.error() == null) {
+            for (CommitDetail.FileChange change : GitOperationsBase.parseFileChanges(names.output(),
+                    stats.error() == null ? stats.output() : "")) {
+                changedFiles.add(new GitBranchCompare.ChangedFile(change.path(), change.status(),
+                        change.additions(), change.deletions()));
             }
         }
         return new GitBranchCompare(true, "", ahead, behind,

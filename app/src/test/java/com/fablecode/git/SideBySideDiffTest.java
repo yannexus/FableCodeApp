@@ -73,4 +73,23 @@ class SideBySideDiffTest {
         assertEquals(SideBySideDiff.Kind.ADD, rows.get(3).kind());
         assertEquals(SideBySideDiff.Kind.NOTE, rows.get(4).kind());
     }
+
+    /** 连续变更行归为一个变更块，hunk / 上下文把它们隔开。 */
+    @Test
+    void groupsContiguousChangesIntoBlocks() {
+        String diff = """
+                @@ -1,2 +1,2 @@
+                 keep
+                -old
+                +new
+                +extra
+                 tail
+                @@ -20,2 +21,2 @@
+                 keep2
+                -old2
+                +new2
+                """;
+        List<SideBySideDiff.Row> rows = SideBySideDiff.align(DiffText.parse(diff));
+        assertEquals(List.of(2, 7), SideBySideDiff.changeStarts(rows));
+    }
 }

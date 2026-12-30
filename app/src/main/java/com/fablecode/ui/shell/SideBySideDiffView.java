@@ -59,6 +59,9 @@ final class SideBySideDiffView extends Pane {
     private double rightWidest = 0;
     private Font measuredFont;
     private boolean measured;
+    private List<Integer> changeStarts = List.of();
+    private int changeCursor = -1;
+    private Runnable onNavigationChanged = () -> { };
 
     SideBySideDiffView(FScrollPane scroll) {
         this.scroll = scroll;
@@ -107,8 +110,67 @@ final class SideBySideDiffView extends Pane {
         selection.clear();
         pinnedRows.clear();
         clearRows();
+        changeStarts = SideBySideDiff.changeStarts(model);
+        changeCursor = -1;
         requestLayout();
         scroll.requestLayout();
+        onNavigationChanged.run();
+    }
+
+    /** 设置变更定位状态变化回调（用于刷新上一处 / 下一处按钮与位置文案）。 */
+    void setOnNavigationChanged(Runnable action) {
+        onNavigationChanged = action == null ? () -> { } : action;
+    }
+
+    /** 变更块数量。 */
+    int changeCount() {
+        return changeStarts.size();
+    }
+
+    /** 当前定位到的变更块下标；尚未定位时为 {@code -1}。 */
+    int changeCursor() {
+        return changeCursor;
+    }
+
+    /** 跳到下一处差异；已到最后一处时原地重定位。 */
+    boolean nextChange() {
+        if (changeStarts.isEmpty()) {
+            return false;
+        }
+        int next = changeCursor < 0 ? 0 : Math.min(changeCursor + 1, changeStarts.size() - 1);
+        return jumpToChange(next);
+    }
+
+    /** 跳到上一处差异；已经在第一处时返回 false。 */
+    boolean previousChange() {
+        if (changeCursor <= 0 || changeStarts.isEmpty()) {
+            return false;
+        }
+        return jumpToChange(changeCursor - 1);
+    }
+
+    private boolean jumpToChange(int index) {
+        if (index < 0 || index >= changeStarts.size()) {
+            return false;
+        }
+        changeCursor = index;
+        scrollToRow(changeStarts.get(index));
+        onNavigationChanged.run();
+        return true;
+    }
+
+    private void scrollToRow(int rowIndex) {
+        Insets insets = getInsets();
+        double contentHeight = insets.getTop() + insets.getBottom() + model.size() * ROW_HEIGHT;
+        double viewportHeight = scroll.getViewportBounds().getHeight();
+        double max = contentHeight - viewportHeight;
+        if (max <= 0) {
+            scroll.setVvalue(0);
+            return;
+        }
+        double rowTop = insets.getTop() + rowIndex * ROW_HEIGHT;
+        double target = Math.max(0, rowTop - ROW_HEIGHT * 1.5);
+        scroll.setVvalue(Math.min(1, target / max));
     }
 
     int totalRowCount() {

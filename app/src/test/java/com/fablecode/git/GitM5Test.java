@@ -145,9 +145,59 @@ class GitM5Test {
             compare.aheadCommits().stream().map(GitHistory.Commit::subject).toList());
         assertEquals(List.of("only on other"),
             compare.behindCommits().stream().map(GitHistory.Commit::subject).toList());
-        assertTrue(compare.changedFiles().contains("main.txt"));
-        assertTrue(compare.changedFiles().contains("other.txt"));
+        List<GitBranchCompare.ChangedFile> files = compare.changedFiles();
+        assertEquals(List.of("main.txt", "other.txt"), files.stream()
+            .map(GitBranchCompare.ChangedFile::path).sorted().toList());
+        GitBranchCompare.ChangedFile mainFile = files.stream()
+            .filter(file -> "main.txt".equals(file.path())).findFirst().orElseThrow();
+        assertEquals("D", mainFile.status());
+        assertEquals(0, mainFile.additions());
+        assertEquals(1, mainFile.deletions());
+        GitBranchCompare.ChangedFile otherFile = files.stream()
+            .filter(file -> "other.txt".equals(file.path())).findFirst().orElseThrow();
+        assertEquals("A", otherFile.status());
+        assertEquals(1, otherFile.additions());
+        assertEquals(0, otherFile.deletions());
         assertFalse(service.compareBranches(repo, "main", "missing").ok());
+    }
+
+    @Test
+    void compareBranchesReportsStatusAndLineCountsForModifiedDeletedAndAddedFiles()
+        throws Exception {
+        write("keep.txt", "one\ntwo\n");
+        write("drop.txt", "gone\n");
+        git("add", "keep.txt", "drop.txt");
+        git("commit", "-m", "base files");
+        git("checkout", "-b", "other");
+        write("keep.txt", "one\nchanged\n");
+        Files.delete(repo.resolve("drop.txt"));
+        write("new.txt", "fresh\n");
+        git("add", "-A");
+        git("commit", "-m", "change files");
+        git("checkout", "main");
+
+        GitBranchCompare compare = service.compareBranches(repo, "main", "other");
+
+        assertTrue(compare.ok(), compare.error());
+        List<GitBranchCompare.ChangedFile> files = compare.changedFiles();
+        assertEquals(3, files.size());
+        GitBranchCompare.ChangedFile keep = changed(files, "keep.txt");
+        assertEquals("M", keep.status());
+        assertEquals(1, keep.additions());
+        assertEquals(1, keep.deletions());
+        GitBranchCompare.ChangedFile drop = changed(files, "drop.txt");
+        assertEquals("D", drop.status());
+        assertEquals(0, drop.additions());
+        assertEquals(1, drop.deletions());
+        GitBranchCompare.ChangedFile added = changed(files, "new.txt");
+        assertEquals("A", added.status());
+        assertEquals(1, added.additions());
+        assertEquals(0, added.deletions());
+    }
+
+    private static GitBranchCompare.ChangedFile changed(
+        List<GitBranchCompare.ChangedFile> files, String path) {
+        return files.stream().filter(file -> path.equals(file.path())).findFirst().orElseThrow();
     }
 
     @Test

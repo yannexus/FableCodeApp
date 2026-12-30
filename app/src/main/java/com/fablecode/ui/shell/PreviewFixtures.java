@@ -677,9 +677,12 @@ public final class PreviewFixtures {
     List<GitHistory.Commit> commits = gitHistory().commits();
     return new GitBranchCompare(true, "", 2, 1,
         List.of(commits.get(0), commits.get(2)), List.of(commits.get(3)),
-        List.of("src/main/java/com/fablecode/acp/AcpClient.java",
-            "src/main/java/com/fablecode/ui/ChatPanel.java",
-            "src/main/resources/i18n/messages_en.properties"));
+        List.of(new GitBranchCompare.ChangedFile(
+                "src/main/java/com/fablecode/acp/AcpClient.java", "M", 18, 6),
+            new GitBranchCompare.ChangedFile(
+                "src/main/java/com/fablecode/ui/ChatPanel.java", "A", 42, 0),
+            new GitBranchCompare.ChangedFile(
+                "src/main/resources/i18n/messages_en.properties", "D", 0, 3)));
   }
 
   /**

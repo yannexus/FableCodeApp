@@ -8,7 +8,17 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-30 — Compare branches 改为主区域并排 diff 页签（工作区未提交）
+## 2026-12-30 — 分支比较页签第一阶段交互完善（工作区未提交）
+
+- [x] 文件数据模型：`GitBranchCompare.changedFiles` 升级为 `ChangedFile(path, status, additions, deletions)`，`GitBranchOperations.compareBranches` 改用 `git diff --name-status -M` + `--numstat -M` 并复用 `GitOperationsBase.parseFileChanges`。
+- [x] 加载与文件列表：`BranchComparePane` 增加请求序号竞态保护、切换文件滚动复位、加载 / 空 / 二进制 / 截断 / 失败内容区状态；侧栏文件行显示状态徽标与增删行数、分组计数，切换文件后自动滚入侧栏视口。
+- [x] 顶部工具条与导航：分支标签、交换 base/target、刷新重载；`SideBySideDiff.changeStarts` + `SideBySideDiffView` 上一处 / 下一处差异跳转与位置计数（按钮按边界禁用）。
+- [x] 提交入口：侧栏独有提交行可点击打开 `CommitDetailPane` 提交详情页签并支持短 hash 复制，详情内双击文件复用 `WorkbenchFileTabs.openCommitDiffTab(hash, path)` 提交内 diff 页签。
+- [x] 样式 / i18n / 测试：`file.css` 更新 `fx-compare-*` 并新增 `fx-commit-detail-*`，`typography.css` 登记 `fx-compare-commit-hash`；新增 9 个 compare 文案键（两套 bundle + `I18nKeys`）；新增 `BranchComparePaneTest` 5 项、`SideBySideDiffTest` 变更块用例、`SideBySideDiffViewTest` 导航用例、`GitM5Test` 状态 / 行数用例。
+- [x] 验证：全量 app + fableui 测试 1466 项通过（14 skipped）；`scripts/check-i18n.ps1` 通过；`branch-compare` 预览截图确认侧栏与右侧工具条排版。
+- [ ] 真机走查（交换 / 刷新、上一处 / 下一处定位、提交详情页签、窄窗口长路径换行）。
+
+## 2026-12-30 — Compare branches 改为主区域并排 diff 页签（`bb0cb83` 已提交）
 
 - [x] 纯逻辑与数据层：新增 `SideBySideDiff`（unified diff 行按删除 / 新增配对对齐，多出一侧留空，hunk / 说明行横跨两列）；`GitReadOperations.readBranchDiff` / `GitService` / `WorkspaceService` 读取 `git diff base target -- path`。
 - [x] UI：`BranchComparePane`（顶部分支摘要、左侧两侧独有提交与变更文件列表、右侧路径头 + 并排 diff）、`SideBySideDiffView`（固定行高虚拟化、行号 / 双列 / 分隔线、选区与复制）；`WorkbenchFileTabs.openBranchCompareTab("compare:base:target")`、`WorkbenchGitActions.requestCompareBranch` 由弹窗改为打开页签，移除旧弹窗辅助方法。

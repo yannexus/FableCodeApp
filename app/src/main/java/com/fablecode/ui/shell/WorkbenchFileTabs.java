@@ -1,7 +1,9 @@
 package com.fablecode.ui.shell;
 
+import com.fablecode.git.CommitDetail;
 import com.fablecode.git.DiffText;
 import com.fablecode.git.GitBranchCompare;
+import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
@@ -759,12 +761,24 @@ final class WorkbenchFileTabs {
    * @param path 文件相对路径
    */
   void openCommitDiffTab(String path) {
+    openCommitDiffTab(host.currentCommitHash(), path);
+  }
+
+  /**
+   * 打开某个提交内单个文件的只读 diff 页签（{@code commit:<hash>:<path>}）。
+   *
+   * <p>显式传入提交 hash，供提交详情页签复用，不依赖提交图面板当前选中项。</p>
+   *
+   * @param hash 完整提交 hash
+   * @param path 文件相对路径
+   */
+  void openCommitDiffTab(String hash, String path) {
     host.sinkDrawerIfMaximized();
-    String hash = host.currentCommitHash();
-    if (path == null || path.isBlank() || hash.isBlank()) {
+    String commitHash = hash == null ? "" : hash;
+    if (path == null || path.isBlank() || commitHash.isBlank()) {
       return;
     }
-    String id = "commit:" + hash + ":" + path;
+    String id = "commit:" + commitHash + ":" + path;
     if (host.tabBar().item(id) != null) {
       host.tabBar().select(id);
       return;
@@ -773,7 +787,7 @@ final class WorkbenchFileTabs {
     pane.setKeyMatcher(KeyBindings.load()::matches);
     pane.setEmptyMessage(I18n.get(I18nKeys.UI_GIT_COMMIT_DIFF_EMPTY));
     host.putPane(id, pane);
-    String shortHash = hash.length() > 7 ? hash.substring(0, 7) : hash;
+    String shortHash = commitHash.length() > 7 ? commitHash.substring(0, 7) : commitHash;
     FTabItem item = FTabItem.of(id,
             I18n.get(I18nKeys.UI_GIT_COMMIT_DIFF_TAB, fileNameOf(path), shortHash),
             FIcon.of(WorkspacePanelView.fileGlyph(path), "fx-tab-icon"))
@@ -788,7 +802,7 @@ final class WorkbenchFileTabs {
       return;
     }
     host.fileReadExecutor().execute(() -> {
-      GitService.DiffResult result = host.workspaceService().readCommitDiff(root, hash, path);
+      GitService.DiffResult result = host.workspaceService().readCommitDiff(root, commitHash, path);
       Platform.runLater(() -> {
         if (!host.closed() && root.equals(host.projectRoot()) && host.pane(id) == pane) {
           pane.setDiff(result.text(), result.binary(), result.truncated(), result.error());
@@ -814,16 +828,71 @@ final class WorkbenchFileTabs {
       return;
     }
     Path root = host.projectRoot();
+    BranchComparePane.CompareLoader compareLoader = host.previewMode()
+        ? (from, to) -> PreviewFixtures.branchCompare()
+        : (from, to) -> root == null ? GitBranchCompare.failed("no workspace")
+            : host.workspaceService().compareBranches(root, from, to);
     BranchComparePane.DiffLoader loader = host.previewMode()
-        ? path -> new GitService.DiffResult(PreviewFixtures.diffPreview(path), false, false, "")
-        : path -> host.workspaceService().readBranchDiff(root, base, target, path);
-    BranchComparePane pane = new BranchComparePane(base, target, data, loader,
-        host.fileReadExecutor(), KeyBindings.load()::matches);
-    host.putPane(id, pane);
+        ? (from, to, path) -> new GitService.DiffResult(
+            PreviewFixtures.diffPreview(path), false, false, "")
+        : (from, to, path) -> host.workspaceService().readBranchDiff(root, from, to, path);
+    BranchComparePane pane = new BranchComparePane(base, target, data, compareLoader, loader,
+        host.fileReadExecutor(), KeyBindings.load()::matches, this::openCommitDetailTab);
     FTabItem item = FTabItem.of(id, I18n.get(I18nKeys.UI_GIT_COMPARE_TAB, base, target),
             FIcon.of(LucideIcon.Glyph.GIT_FORK, "fx-tab-icon"))
         .tooltip(base + " ↔ " + target);
+    pane.setOnRefsChanged((from, to) -> {
+      item.title(I18n.get(I18nKeys.UI_GIT_COMPARE_TAB, from, to));
+      item.tooltip(from + " ↔ " + to);
+    });
+    host.putPane(id, pane);
     host.tabBar().addTab(item, true);
+  }
+
+  /**
+   * 打开提交详情页签（{@code commit-detail:<hash>}）。
+   *
+   * <p>同一个提交只保留一个页签；详情里双击变更文件继续打开现有提交内 diff 页签。</p>
+   *
+   * @param commit 提交
+   */
+  void openCommitDetailTab(GitHistory.Commit commit) {
+    host.sinkDrawerIfMaximized();
+    if (commit == null || commit.hash().isBlank()) {
+      return;
+    }
+    String hash = commit.hash();
+    String id = "commit-detail:" + hash;
+    if (host.tabBar().item(id) != null) {
+      host.tabBar().select(id);
+      return;
+    }
+    CommitDetailPane pane = new CommitDetailPane();
+    pane.setCommit(commit);
+    pane.setOnOpenFile(path -> openCommitDiffTab(hash, path));
+    host.putPane(id, pane);
+    FTabItem item = FTabItem.of(id,
+            I18n.get(I18nKeys.UI_GIT_COMPARE_COMMIT_TAB, commit.shortHash()),
+            FIcon.of(LucideIcon.Glyph.GIT_COMMIT, "fx-tab-icon"))
+        .tooltip(commit.hash() + " " + commit.subject());
+    host.tabBar().addTab(item, true);
+    if (host.previewMode()) {
+      pane.setDetail(PreviewFixtures.commitDetail(commit));
+      return;
+    }
+    Path root = host.projectRoot();
+    if (root == null) {
+      pane.setDetail(CommitDetail.failed("no workspace"));
+      return;
+    }
+    host.fileReadExecutor().execute(() -> {
+      CommitDetail detail = host.workspaceService().readCommitDetail(root, hash);
+      Platform.runLater(() -> {
+        if (!host.closed() && root.equals(host.projectRoot()) && host.pane(id) == pane) {
+          pane.setDetail(detail);
+        }
+      });
+    });
   }
 
   /**

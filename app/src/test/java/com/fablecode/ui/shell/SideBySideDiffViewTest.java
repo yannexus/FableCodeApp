@@ -73,6 +73,43 @@ class SideBySideDiffViewTest {
         });
     }
 
+    /** 差异导航按变更块逐处移动并滚动到目标行附近。 */
+    @Test
+    void changeNavigationMovesBetweenChangeBlocks() throws Exception {
+        fx(() -> {
+            FScrollPane scroll = FScrollPane.of(null).bothDirections().fitToWidth(false);
+            SideBySideDiffView view = new SideBySideDiffView(scroll);
+            scroll.setContent(view);
+            StackPane root = new StackPane(scroll);
+            Scene scene = new Scene(root, 900, 260);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/file.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            root.applyCss();
+            root.layout();
+
+            StringBuilder text = new StringBuilder("@@ -1,1 +1,1 @@\n-old\n+new\n");
+            text.append("@@ -2,300 +2,300 @@\n");
+            for (int i = 0; i < 300; i++) {
+                text.append(" line ").append(i).append('\n');
+            }
+            text.append("-old2\n+new2\n");
+            view.setRows(SideBySideDiff.align(DiffText.parse(text.toString())));
+            settle(view);
+
+            assertEquals(2, view.changeCount());
+            assertEquals(-1, view.changeCursor());
+            assertTrue(view.nextChange());
+            assertEquals(0, view.changeCursor());
+            assertTrue(view.nextChange());
+            assertEquals(1, view.changeCursor());
+            assertTrue(scroll.getVvalue() > 0.5, "应滚动到第二处差异：" + scroll.getVvalue());
+            assertTrue(view.previousChange());
+            assertEquals(0, view.changeCursor());
+        });
+    }
+
     private static SideBySideDiffView mount() {
         FScrollPane scroll = FScrollPane.of(null).bothDirections().fitToWidth(false);
         SideBySideDiffView view = new SideBySideDiffView(scroll);

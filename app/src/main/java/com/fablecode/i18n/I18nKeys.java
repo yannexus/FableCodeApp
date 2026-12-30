@@ -2423,6 +2423,24 @@ public final class I18nKeys {
     public static final String UI_GIT_COMPARE_TAB = "ui.git.compare.tab";
     /** 并排分支比较加载单个文件 diff 中的提示。 */
     public static final String UI_GIT_COMPARE_LOADING = "ui.git.compare.loading";
+    /** 分支比较顶部工具条：交换基准与目标分支。 */
+    public static final String UI_GIT_COMPARE_SWAP = "ui.git.compare.swap";
+    /** 分支比较顶部工具条：刷新比较结果。 */
+    public static final String UI_GIT_COMPARE_REFRESH = "ui.git.compare.refresh";
+    /** 差异导航：上一处。 */
+    public static final String UI_GIT_COMPARE_PREV_CHANGE = "ui.git.compare.prev_change";
+    /** 差异导航：下一处。 */
+    public static final String UI_GIT_COMPARE_NEXT_CHANGE = "ui.git.compare.next_change";
+    /** 差异导航：变更块总数。 */
+    public static final String UI_GIT_COMPARE_CHANGE_COUNT = "ui.git.compare.change_count";
+    /** 差异导航：当前位置 / 总数。 */
+    public static final String UI_GIT_COMPARE_CHANGE_POSITION = "ui.git.compare.change_position";
+    /** 提交行：复制短 hash。 */
+    public static final String UI_GIT_COMPARE_COPY_HASH = "ui.git.compare.copy_hash";
+    /** 提交行：打开提交详情。 */
+    public static final String UI_GIT_COMPARE_OPEN_COMMIT = "ui.git.compare.open_commit";
+    /** 提交详情页签标题。 */
+    public static final String UI_GIT_COMPARE_COMMIT_TAB = "ui.git.compare.commit_tab";
     public static final String UI_GIT_GRAPH_CREATE_BRANCH = "ui.git.graph.create_branch";
     public static final String UI_GIT_GRAPH_COPY_SHORT_HASH = "ui.git.graph.copy_short_hash";
     public static final String UI_GIT_GRAPH_CHECKOUT = "ui.git.graph.checkout";

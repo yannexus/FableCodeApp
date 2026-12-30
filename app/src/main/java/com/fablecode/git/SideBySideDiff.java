@@ -81,6 +81,30 @@ public final class SideBySideDiff {
         return List.copyOf(rows);
     }
 
+    /**
+     * 连续变更块（{@link Kind#CHANGE} / {@link Kind#REMOVE} / {@link Kind#ADD}）的起始行下标。
+     *
+     * @param rows 并排 diff 行
+     * @return 变更块起始行下标（升序）
+     */
+    public static List<Integer> changeStarts(List<Row> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> starts = new ArrayList<>();
+        boolean inChange = false;
+        for (int index = 0; index < rows.size(); index++) {
+            Row row = rows.get(index);
+            boolean change = row != null && (row.kind() == Kind.CHANGE
+                    || row.kind() == Kind.REMOVE || row.kind() == Kind.ADD);
+            if (change && !inChange) {
+                starts.add(index);
+            }
+            inChange = change;
+        }
+        return List.copyOf(starts);
+    }
+
     private static void flush(List<DiffText.Line> removed, List<DiffText.Line> added,
                               List<Row> rows) {
         if (removed.isEmpty() && added.isEmpty()) {

@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `463dd0a`（控制台修饰键防泄漏 + 文件树新建文件 / 文件夹，已提交 §2.131 / §2.132），工作区有新分支推送改为每次手动设置远端（§2.133）未提交改动。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`CompareBranches`**，HEAD `bb0cb83`（分支比较改为主区域并排 diff 页签），工作区有分支比较页签第一阶段交互完善（§2.134）未提交改动。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -139,6 +139,14 @@
 
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
+
+### §2.134 2026-12-30 分支比较页签第一阶段交互完善（工作区未提交）
+
+- **数据层**：`GitBranchCompare.changedFiles` 从路径列表升级为 `ChangedFile(path, status, additions, deletions)`；`GitBranchOperations.compareBranches` 改跑 `git diff --name-status -M` 与 `--numstat -M`，复用 `GitOperationsBase.parseFileChanges`，补齐 A/M/D/R 状态、增删行数与二进制判定。
+- **加载与侧栏**：`BranchComparePane` 引入请求序号丢弃过期 diff / 比较结果；切文件复位 diff 滚动并自动把选中文件滚入侧栏视口；内容区区分加载 / 空 diff / 二进制 / 截断 / 失败状态。侧栏文件行显示状态徽标、`+n/-n` 与分组计数。
+- **工具条与差异导航**：顶部改为分支标签 + 交换 base/target + 刷新；差异头显示路径、状态、增删统计与上一处 / 下一处差异跳转（`SideBySideDiff.changeStarts` 划分连续变更块，`SideBySideDiffView` 按行滚动定位并按边界禁用按钮）。
+- **提交入口**：侧栏独有提交行可点击打开 `CommitDetailPane` 提交详情页签（复制短 hash）；详情内双击文件走 `WorkbenchFileTabs.openCommitDiffTab(hash, path)` 复用提交内 diff 页签。
+- **测试**：新增 `BranchComparePaneTest` 5 项（状态统计与导航、过期结果与滚动复位、交换刷新、提交点击、预览端到端），扩展 `SideBySideDiffTest`、`SideBySideDiffViewTest`、`GitM5Test`；定向回归、`scripts/check-i18n.ps1`、fableui 样式测试与 `branch-compare` 离屏预览截图通过；真机走查未做。
 
 ### §2.133 2026-12-30 新分支推送不再沿用 master 远端与账户，改为每次手动设置远端（工作区未提交）
 
