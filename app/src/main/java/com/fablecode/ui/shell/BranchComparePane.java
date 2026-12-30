@@ -219,8 +219,9 @@ final class BranchComparePane extends VBox {
         HBox summaryBox = new HBox(4, aheadBadge, behindBadge);
         summaryBox.setAlignment(Pos.CENTER_LEFT);
 
-        swapButton = FButton.of("⇄", FButton.Variant.BARE).buttonHeight(24)
-            .tooltip(I18n.get(I18nKeys.UI_GIT_COMPARE_SWAP));
+        swapButton = FButton.iconOnly(
+                FIcon.of(LucideIcon.Glyph.ARROW_LEFT_RIGHT, "fx-compare-swap-icon"))
+            .boxSize(24).tooltip(I18n.get(I18nKeys.UI_GIT_COMPARE_SWAP));
         swapButton.getStyleClass().add("fx-compare-swap");
         swapButton.setOnAction(event -> swapBranches());
         ignoreWsButton = FButton.of(I18n.get(I18nKeys.UI_GIT_COMPARE_IGNORE_WS),

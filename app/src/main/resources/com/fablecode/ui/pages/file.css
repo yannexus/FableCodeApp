@@ -219,9 +219,13 @@
     -fx-text-fill: -fx-fableui-text-warning;
 }
 
-.fx-compare-swap {
-    -fx-font-size: 13px;
-    -fx-padding: 0 4 0 4;
+.fx-compare-swap-icon {
+    -fx-stroke: -fx-fableui-text-secondary;
+    -fx-fableui-icon-size: 14;
+}
+
+.fx-compare-swap:hover .fx-compare-swap-icon {
+    -fx-stroke: -fx-fableui-text-primary;
 }
 
 .fx-compare-tool-icon {
