@@ -140,6 +140,16 @@ static boolean isRevision(String hash) {
         return hash != null && REVISION.matcher(hash).matches();
     }
 
+/**
+ * 能否作为比较 / 读取版本的 ref：分支名、标签名、提交 hash 或 HEAD。
+ *
+ * @param ref ref 名
+ * @return 合法时为 true
+ */
+static boolean isValidRef(String ref) {
+    return ref != null && ("HEAD".equals(ref) || isRevision(ref) || isValidBranchName(ref));
+}
+
 public static boolean isValidBranchName(String name) {
         if (name == null) {
             return false;

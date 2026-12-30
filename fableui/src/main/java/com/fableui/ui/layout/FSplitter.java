@@ -137,6 +137,7 @@ public final class FSplitter extends Region {
 
     getStyleClass().addAll("f-splitter",
         isVertical() ? "f-splitter-vertical" : "f-splitter-horizontal");
+    setCursor(isVertical() ? Cursor.H_RESIZE : Cursor.V_RESIZE);
     setFocusTraversable(true);
     line.getStyleClass().add("f-splitter-line");
     line.setMouseTransparent(true);

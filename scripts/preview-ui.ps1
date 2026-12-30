@@ -22,7 +22,7 @@ $validScenarios = @(
     "activity-thinking", "activity-waiting", "activity-responding",
     "no-project", "no-sessions", "notes", "branch-error",
     "permission", "permission-custom", "permission-none", "question", "mode-build", "mode-plan",
-    "git", "git-clean", "git-norepo", "git-graph", "git-graph-detail", "tabs", "drawer", "console",
+    "git", "git-clean", "git-norepo", "git-graph", "git-graph-detail", "tabs", "branch-compare", "drawer", "console",
     "settings", "settings-agents", "settings-logging", "settings-git", "settings-console", "settings-appearance", "settings-about",
     "settings-readonly", "settings-dirty", "settings-invalid", "settings-empty",
     "settings-check-ok", "settings-check-fail"
@@ -62,7 +62,7 @@ try {
     if ($Shot) {
         $javaArgs += "-Dfablecode.shot=$Shot"
         # 长列表 / 展开浮层的预览需要等一帧，再由 shot.wait 出图。
-        if ($Scenario -in @("model-long-list", "mode-picker", "effort-picker", "image-preview", "notices", "jump")) { $javaArgs += "-Dfablecode.shot.wait=400" }
+        if ($Scenario -in @("model-long-list", "mode-picker", "effort-picker", "image-preview", "notices", "jump", "branch-compare")) { $javaArgs += "-Dfablecode.shot.wait=400" }
     }
     if ($Size) { $javaArgs += "-Dfablecode.shot.size=$Size" }
     if ($Scale) { $javaArgs += "-Dfablecode.shot.scale=$Scale" }

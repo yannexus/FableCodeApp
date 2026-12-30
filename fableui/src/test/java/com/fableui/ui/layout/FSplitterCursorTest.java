@@ -48,6 +48,8 @@ class FSplitterCursorTest {
       row.applyCss();
       row.layout();
 
+      assertEquals(Cursor.H_RESIZE, splitter.getCursor(),
+          "hovering the splitter should show the resize cursor before dragging");
       splitter.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, 300, 100));
       assertEquals(Cursor.H_RESIZE, scene.getCursor(), "dragging should use the resize cursor");
 
