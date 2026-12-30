@@ -386,6 +386,8 @@ public final class ConversationView extends StackPane {
     thread.setAlignment(Pos.TOP_LEFT);
     selection = FTextSelection.install(thread)
         .autoScroll(scroll)
+        // 同一消息正文内跨段落 / 列表项 / 标题选取时桥接 ≤12px 的垂直空白，避免选区出现横向断带。
+        .bridgeGaps(12)
         .copyLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_COPY))
         .addToChatLabel(I18n.get(I18nKeys.CONVERSATION_SELECTION_ADD_TO_CHAT))
         .onAddToChat(text -> onAddToChat.accept(text));

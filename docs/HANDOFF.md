@@ -6,7 +6,7 @@
 
 ## 1. 当前基线
 
-- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `04b95a1`（文件页签代码行光学居中与思考视口整三行高度修复，见 §2.125 / §2.126），`origin/fix` 落后 2 个提交；工作区有审查 P2/P3 修复（测试与文档，§2.127）与代码/diff 多行选区带断裂修复（§2.128）。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
+- 仓库：`D:\IdeaProjects\FableCode`；当前分支 **`fix`**，HEAD `1f6dd22`（与 `origin/fix` 同步；代码 / diff 多行选区带断裂修复，见 §2.128），工作区有 2026-12-30 的 SessionView 选区小间隙桥接（§2.129，未提交）。`master` 停在 `4f0dd35`（落后 `fix` 15 个代码提交）。2026-12-27–29 的提交链（新 → 旧）：`04b95a1`（文件页签光学居中与思考视口整三行高度）、`bc62724`（会话列表浮动搜索与键盘导航）、`912c77d`（Agent 活动显示优化）、`9d19180`（打包脚本自动关闭命令窗口）、`277717c`（审查 P1–P4 修复）、`e1c3344`（思考总行三行滚动）、`b3e25b5`（大型壳类拆分）、`7af6c1d`（总行固定预留 3 行）、`ab3b907`（审查 P1–P5 修复）、`11c4506`（活动总行去统计）。
 - 历史（2026-12-25 基线，保留备查）：`ui` 分支 HEAD `a47f7d5`（与 `origin/ui` 同步）；`master` 当时停在 `078b104`；`log` / `edit` / `gitui` 均已合并进历史（`6a91b6b`、`147c2b1`、`1bf76cb`）。
 - 当前提交链（新 → 旧，2026-12-24–25）：
   - `a47f7d5` 已有 origin 时新分支推送直接绑定同名上游（2026-12-25）
@@ -140,7 +140,13 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
-### §2.128 2026-12-29 代码 / diff 多行选区带横向断裂修复（工作区未提交）
+### §2.129 2026-12-30 SessionView 选区小间隙桥接（工作区未提交）
+
+- **问题**：`SessionView` 同一消息正文内换行本身连续，但跨段落 / 列表项 / 标题选取时，布局 padding 与项间距形成的小空白未被选区蓝底覆盖，看起来是一条条横向断带。
+- **修复**：`FTextSelection` 新增可选 `bridgeGaps(maxGap)`（默认关闭）；同一个宿主 Path 内，相邻直线选区带垂直间隙 ≤ 阈值且水平范围有交叠时，在交叠区间内补桥接矩形，上下边界吸附设备像素并与原带重叠 1px。`ConversationView` 启用 `bridgeGaps(12)`；超过阈值、水平错开的带以及跨消息间距保持断开。
+- **测试**：`FTextSelectionTest` 新增 `bridgesSmallVerticalGapBetweenOverlappingBands`、`doesNotBridgeLargeGapOrDisjointBands`、`conversationSelectionBridgesParagraphGaps`；`FTextSelectionTest` 26 项通过。
+
+### §2.128 2026-12-29 代码 / diff 多行选区带横向断裂修复（`1f6dd22` 已提交）
 
 - **问题**：`CodeLinesView` 与 `DiffLinesView` 多行拖选时，行内选区带按字体行高 +2px 计算（Diff 甚至明显小于行高），相邻选中行之间露出横向暗缝。
 - **修复**：`FTextSelection` 新增 `bandRows(rowHeight, originY)`：固定行高视图按行网格铺满整行高度，并把上下边界吸附到设备像素网格，相邻选中行共用同一条像素边界（无暗缝也不因半透明重叠产生亮缝）。`CodeLinesView` / `DiffLinesView` 在布局时配置 `bandRows(rowHeight/ROW_HEIGHT, 0)`（选区图层挂在每行 HBox 上，行内坐标从 0 起）。

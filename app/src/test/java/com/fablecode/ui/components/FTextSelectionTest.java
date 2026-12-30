@@ -282,6 +282,164 @@ class FTextSelectionTest {
         });
     }
 
+    /** 把选区 Path 的直线子路径拆成宿主角度的矩形包围盒（不含曲线）。 */
+    private static List<Bounds> pathRects(javafx.scene.shape.Path path) {
+        List<Bounds> rects = new ArrayList<>();
+        List<javafx.scene.shape.PathElement> subpath = new ArrayList<>();
+        for (javafx.scene.shape.PathElement element : path.getElements()) {
+            if (element instanceof javafx.scene.shape.MoveTo && !subpath.isEmpty()) {
+                addPathRect(rects, subpath);
+                subpath.clear();
+            }
+            subpath.add(element);
+            if (element instanceof javafx.scene.shape.ClosePath) {
+                addPathRect(rects, subpath);
+                subpath.clear();
+            }
+        }
+        if (!subpath.isEmpty()) {
+            addPathRect(rects, subpath);
+        }
+        return rects;
+    }
+
+    private static void addPathRect(List<Bounds> rects,
+            List<javafx.scene.shape.PathElement> subpath) {
+        Bounds bounds = elementsBounds(subpath.toArray(javafx.scene.shape.PathElement[]::new));
+        if (bounds.getWidth() > 0 && bounds.getHeight() > 0) {
+            rects.add(bounds);
+        }
+    }
+
+    /** 两个最小 TextFlow 组成同宿主竖向布局，返回根节点与两段文字。 */
+    private static VBox twoParagraphRoot(double spacing, boolean shiftSecondRight) {
+        TextFlow firstFlow = new TextFlow(new Text("alpha"));
+        TextFlow secondFlow = new TextFlow(new Text("beta"));
+        if (shiftSecondRight) {
+            secondFlow.setTranslateX(180);
+        }
+        return new VBox(spacing, firstFlow, secondFlow);
+    }
+
+    private static void dragBetweenFlows(VBox root, TextFlow firstFlow, TextFlow secondFlow) {
+        Text first = (Text) firstFlow.getChildren().getFirst();
+        Text last = (Text) secondFlow.getChildren().getFirst();
+        Point2D start = first.localToScene(1, first.getLayoutBounds().getHeight() / 2.0);
+        Point2D end = last.localToScene(last.getLayoutBounds().getWidth() - 1,
+            last.getLayoutBounds().getHeight() / 2.0);
+        root.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+        root.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+        root.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+    }
+
+    /** 同一宿主内小间隙、水平有交叠的相邻选区带会补出桥接矩形。 */
+    @Test
+    void bridgesSmallVerticalGapBetweenOverlappingBands() throws Exception {
+        fx(() -> {
+            VBox root = twoParagraphRoot(6, false);
+            FTextSelection selection = FTextSelection.install(root).bridgeGaps(12);
+            Scene scene = new Scene(root, 420, 300);
+            root.applyCss();
+            root.layout();
+            TextFlow firstFlow = (TextFlow) root.getChildren().get(0);
+            TextFlow secondFlow = (TextFlow) root.getChildren().get(1);
+            dragBetweenFlows(root, firstFlow, secondFlow);
+
+            assertTrue(selection.hasSelection());
+            javafx.scene.shape.Path layer =
+                (javafx.scene.shape.Path) root.lookup(".f-text-selection-layer");
+            assertNotNull(layer, "selection layer should be mounted on the shared host");
+            List<Bounds> rects = pathRects(layer).stream()
+                .sorted((a, b) -> Double.compare(a.getMinY(), b.getMinY()))
+                .toList();
+            assertEquals(3, rects.size(), "two text bands plus one bridge: " + rects);
+            Bounds upper = rects.get(0);
+            Bounds bridge = rects.get(1);
+            Bounds lower = rects.get(2);
+            assertTrue(lower.getMinY() > upper.getMaxY() + 0.5, "fixture should have a gap");
+            assertTrue(bridge.getMinY() <= upper.getMaxY() + 0.01,
+                "bridge must touch the upper band: bridge=" + bridge + " upper=" + upper);
+            assertTrue(bridge.getMaxY() >= lower.getMinY() - 0.01,
+                "bridge must touch the lower band: bridge=" + bridge + " lower=" + lower);
+            assertEquals(Math.max(upper.getMinX(), lower.getMinX()), bridge.getMinX(), 0.01,
+                "bridge spans the horizontal overlap only");
+            assertEquals(Math.min(upper.getMaxX(), lower.getMaxX()), bridge.getMaxX(), 0.01,
+                "bridge spans the horizontal overlap only");
+        });
+    }
+
+    /** 超过阈值的段落间距或水平不交叠的选区带不桥接。 */
+    @Test
+    void doesNotBridgeLargeGapOrDisjointBands() throws Exception {
+        fx(() -> {
+            VBox largeGapRoot = twoParagraphRoot(30, false);
+            FTextSelection largeSelection = FTextSelection.install(largeGapRoot).bridgeGaps(12);
+            new Scene(largeGapRoot, 420, 300);
+            largeGapRoot.applyCss();
+            largeGapRoot.layout();
+            dragBetweenFlows(largeGapRoot,
+                (TextFlow) largeGapRoot.getChildren().get(0),
+                (TextFlow) largeGapRoot.getChildren().get(1));
+            assertTrue(largeSelection.hasSelection());
+            javafx.scene.shape.Path largeLayer =
+                (javafx.scene.shape.Path) largeGapRoot.lookup(".f-text-selection-layer");
+            assertEquals(2, pathRects(largeLayer).size(), "gap over threshold must stay open");
+
+            VBox disjointRoot = twoParagraphRoot(6, true);
+            FTextSelection disjointSelection = FTextSelection.install(disjointRoot).bridgeGaps(12);
+            new Scene(disjointRoot, 420, 300);
+            disjointRoot.applyCss();
+            disjointRoot.layout();
+            dragBetweenFlows(disjointRoot,
+                (TextFlow) disjointRoot.getChildren().get(0),
+                (TextFlow) disjointRoot.getChildren().get(1));
+            assertTrue(disjointSelection.hasSelection());
+            javafx.scene.shape.Path disjointLayer =
+                (javafx.scene.shape.Path) disjointRoot.lookup(".f-text-selection-layer");
+            assertEquals(2, pathRects(disjointLayer).size(),
+                "horizontally disjoint bands must not be bridged");
+        });
+    }
+
+    /** 会话视图对同一条消息的跨段落选区启用桥接，真实正文间距也能连成整片。 */
+    @Test
+    void conversationSelectionBridgesParagraphGaps() throws Exception {
+        fx(() -> {
+            ConversationView view = new ConversationView();
+            Scene scene = new Scene(view, 640, 480);
+            for (String path : List.of("theme/tokens.css", "theme/typography.css", "theme/base.css",
+                "theme/theme-dark.css", "components/components.css", "pages/conversation.css")) {
+                scene.getStylesheets().add(com.fablecode.ui.TestStylesheets.url(path));
+            }
+            view.setItems(List.of(ChatMessage.agent("first alpha\n\nsecond beta", "10:00")));
+            view.applyCss();
+            view.layout();
+
+            List<TextFlow> paragraphs = view.lookupAll(".f-message-paragraph").stream()
+                .filter(node -> node instanceof TextFlow)
+                .map(node -> (TextFlow) node)
+                .toList();
+            assertEquals(2, paragraphs.size(), "markdown should produce two paragraphs");
+            Text first = (Text) paragraphs.getFirst().getChildren().getFirst();
+            Text last = (Text) paragraphs.getLast().getChildren().getLast();
+            Point2D start = first.localToScene(1, first.getLayoutBounds().getHeight() / 2.0);
+            Point2D end = last.localToScene(last.getLayoutBounds().getWidth() - 1,
+                last.getLayoutBounds().getHeight() / 2.0);
+            first.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, start.getX(), start.getY()));
+            last.fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, end.getX(), end.getY()));
+            last.fireEvent(mouse(MouseEvent.MOUSE_RELEASED, end.getX(), end.getY()));
+
+            assertTrue(view.textSelection().hasSelection());
+            javafx.scene.shape.Path layer = view.lookupAll(".f-text-selection-layer").stream()
+                .filter(node -> node instanceof javafx.scene.shape.Path p
+                    && pathRects(p).size() >= 3)
+                .map(node -> (javafx.scene.shape.Path) node)
+                .findFirst()
+                .orElse(null);
+            assertNotNull(layer, "conversation selection should contain a bridge between paragraphs");
+        });
+    }
+
     /** 会话视图把整套消息列交给一个选区控制器，重建时清空选区。 */
     @Test
     void conversationViewSharesSelectionAcrossMessages() throws Exception {

@@ -8,7 +8,14 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
-## 2026-12-29 — 代码 / diff 多行选区带断裂修复（工作区未提交）
+## 2026-12-30 — SessionView 选区小间隙桥接（工作区未提交）
+
+- [x] `FTextSelection` 新增可选 `bridgeGaps(maxGap)`：同一个宿主 Path 内，相邻选区带垂直间隙 ≤ 阈值且水平范围有交叠时补桥接矩形；桥接上下边界吸附设备像素并与原带重叠 1px，默认关闭。
+- [x] `ConversationView` 选区启用 `bridgeGaps(12)`，桥接同一消息正文内段落 / 列表项 / 标题之间的窄空白；超过阈值的间距、水平错开的带和跨消息间距不桥接。
+- [x] 测试：`FTextSelectionTest` 新增 `bridgesSmallVerticalGapBetweenOverlappingBands`、`doesNotBridgeLargeGapOrDisjointBands`、`conversationSelectionBridgesParagraphGaps`；`FTextSelectionTest` 26 项通过。
+- [ ] 真机走查（SessionView 跨段落 / 列表 / 标题拖选观感）；全量测试未复跑。
+
+## 2026-12-29 — 代码 / diff 多行选区带断裂修复（`1f6dd22` 已提交）
 
 - [x] `FTextSelection` 新增 `bandRows(rowHeight, originY)`：固定行高视图按整行高度铺选区带，上下边界吸附设备像素网格，相邻选中行共用像素边界。
 - [x] `CodeLinesView` / `DiffLinesView` 布局时按行高启用整行选区带；会话正文其余选区保持原样。
