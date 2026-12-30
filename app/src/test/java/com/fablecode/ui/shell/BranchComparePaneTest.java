@@ -121,21 +121,21 @@ class BranchComparePaneTest {
             assertTrue(badges.contains(I18n.get(I18nKeys.UI_GIT_COMPARE_BEHIND_BADGE, 0)),
                 badges.toString());
 
-            assertEquals(6, pane.totalRowCount());
+            assertEquals(8, pane.totalRowCount());
             assertEquals(I18n.get(I18nKeys.UI_GIT_COMPARE_CHANGE_COUNT, 2),
                 pane.changePositionText());
             boolean[] disabled = pane.navDisabledForTest();
             assertTrue(disabled[0], "初始上一处不可用");
             assertFalse(disabled[1], "初始下一处可用");
 
-            pane.diffViewForTest().nextChange();
+            pane.unifiedViewForTest().nextChange();
             assertEquals(I18n.get(I18nKeys.UI_GIT_COMPARE_CHANGE_POSITION, 1, 2),
                 pane.changePositionText());
             disabled = pane.navDisabledForTest();
             assertTrue(disabled[0], "第一处时上一处仍不可用");
             assertFalse(disabled[1]);
 
-            pane.diffViewForTest().nextChange();
+            pane.unifiedViewForTest().nextChange();
             assertEquals(I18n.get(I18nKeys.UI_GIT_COMPARE_CHANGE_POSITION, 2, 2),
                 pane.changePositionText());
             disabled = pane.navDisabledForTest();
@@ -207,7 +207,7 @@ class BranchComparePaneTest {
         fx(() -> {
             BranchComparePane pane = paneRef[0];
             settle(pane);
-            assertEquals(6, pane.totalRowCount());
+            assertEquals(8, pane.totalRowCount());
             FScrollPane scroll = (FScrollPane) pane.lookup(".fx-diff-scroll");
             assertNotNull(scroll);
             scroll.setVvalue(0.8);
@@ -222,7 +222,7 @@ class BranchComparePaneTest {
             BranchComparePane pane = paneRef[0];
             settle(pane);
             assertEquals("src/A.java", pane.selectedFile());
-            assertEquals(6, pane.totalRowCount(), "B 的过期结果不能覆盖 A");
+            assertEquals(8, pane.totalRowCount(), "B 的过期结果不能覆盖 A");
             assertEquals("", pane.noticeText());
         });
     }
@@ -400,9 +400,9 @@ class BranchComparePaneTest {
         });
     }
 
-    /** 忽略空白 / 更多上下文会带参数重载 diff；统一与并排模式可切换。 */
+    /** 忽略空白 / 更多上下文会带参数重载单页 diff。 */
     @Test
-    void diffOptionsReloadAndUnifiedModeSwitches() throws Exception {
+    void diffOptionsReloadSinglePageDiff() throws Exception {
         boolean[] lastIgnore = new boolean[1];
         int[] lastContext = new int[1];
         int[] loads = new int[1];
@@ -423,7 +423,7 @@ class BranchComparePaneTest {
             assertEquals(1, loads[0]);
             assertFalse(lastIgnore[0]);
             assertEquals(3, lastContext[0]);
-            assertEquals(6, pane.totalRowCount());
+            assertEquals(8, pane.totalRowCount());
             pane.toggleIgnoreWhitespaceForTest();
         });
         drainFx();
@@ -432,7 +432,7 @@ class BranchComparePaneTest {
             settle(pane);
             assertEquals(2, loads[0]);
             assertTrue(lastIgnore[0]);
-            assertEquals(6, pane.totalRowCount());
+            assertEquals(8, pane.totalRowCount());
             pane.toggleMoreContextForTest();
         });
         drainFx();
@@ -441,20 +441,13 @@ class BranchComparePaneTest {
             settle(pane);
             assertEquals(3, loads[0]);
             assertEquals(10, lastContext[0]);
-            pane.setUnifiedModeForTest(true);
-            settle(pane);
-            assertTrue(pane.unifiedModeForTest());
             assertEquals(8, pane.totalRowCount());
             assertEquals(I18n.get(I18nKeys.UI_GIT_COMPARE_CHANGE_COUNT, 2),
                 pane.changePositionText());
-            pane.setUnifiedModeForTest(false);
-            settle(pane);
-            assertFalse(pane.unifiedModeForTest());
-            assertEquals(6, pane.totalRowCount());
         });
     }
 
-    /** diff 内搜索按回车逐处定位并高亮，切换统一模式后行号映射也正确。 */
+    /** diff 内搜索按回车逐处定位并高亮（行号映射跳过文件头）。 */
     @Test
     void searchLocatesAndHighlightsMatches() throws Exception {
         GitBranchCompare data = data(List.of(
@@ -482,13 +475,10 @@ class BranchComparePaneTest {
             assertEquals(I18n.get(I18nKeys.UI_GIT_COMPARE_SEARCH_EMPTY), pane.searchStatusText());
             assertEquals(-1, pane.highlightedRowForTest());
 
-            pane.setUnifiedModeForTest(true);
-            settle(pane);
-            assertEquals("", pane.searchStatusText());
             pane.searchForTest("new2");
             assertEquals(I18n.get(I18nKeys.UI_GIT_COMPARE_CHANGE_POSITION, 1, 1),
                 pane.searchStatusText());
-            assertEquals(7, pane.highlightedRowForTest(), "统一视图里命中 ADDED 行（忽略文件头）");
+            assertEquals(7, pane.highlightedRowForTest(), "命中 ADDED 行（忽略文件头）");
         });
     }
 

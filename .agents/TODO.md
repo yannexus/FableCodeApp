@@ -8,6 +8,12 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-30 — 分支比较右侧改为单页统一 diff（工作区未提交）
+
+- [x] `BranchComparePane` 移除并排视图与 Split / Unified 切换，右侧始终使用 `DiffLinesView` 单页统一 diff（保留变更块导航、搜索高亮、忽略空白、更多上下文、任意 ref、文件菜单等全部能力）。
+- [x] 删除 `SideBySideDiff` / `SideBySideDiffView` 及其测试、`UI_GIT_COMPARE_VIEW_SPLIT` / `UNIFIED` 文案、`fx-sbs-*` / `fx-compare-mode` 样式；`BranchComparePaneTest` 按单页行数与高亮行号更新。
+- [x] 验证：`BranchComparePaneTest` 14 项、`I18nTest`、`AppCssGuardTest`、`WorkbenchGitGraphTest` 通过；`branch-compare` 预览截图确认单页 diff 排版。
+
 ## 2026-12-30 — 分支比较左栏交互修复（工作区未提交）
 
 - [x] 左栏改为 `StackPane(sideScroll, sideHandle)`：4px 拖拽手柄贴面板右缘（`H_RESIZE` 光标、常态 1px 边框线、hover / 聚焦 / 拖动点亮、支持方向键与双击复位），滚动条贴右边框不再留空白带；手柄只压住 6px 滑块外侧 2px，余 4px 仍可拖滚动条。

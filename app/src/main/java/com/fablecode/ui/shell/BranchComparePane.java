@@ -4,7 +4,6 @@ import com.fablecode.git.DiffText;
 import com.fablecode.git.GitBranchCompare;
 import com.fablecode.git.GitHistory;
 import com.fablecode.git.GitService;
-import com.fablecode.git.SideBySideDiff;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.ui.components.FIcon;
@@ -13,7 +12,6 @@ import com.fablecode.ui.icon.LucideIcon;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FPopover;
 import com.fableui.ui.components.FScrollPane;
-import com.fableui.ui.components.FSegmentedControl;
 import com.fableui.ui.components.FTextField;
 import com.fableui.ui.components.FTextSelection;
 import com.fableui.ui.components.PopoverItem;
@@ -112,7 +110,6 @@ final class BranchComparePane extends VBox {
     private final Label aheadBadge = new Label();
     private final Label behindBadge = new Label();
     private final FButton swapButton;
-    private final FSegmentedControl viewMode;
     private final FButton ignoreWsButton;
     private final FButton moreContextButton;
     private final FButton refreshButton;
@@ -146,7 +143,6 @@ final class BranchComparePane extends VBox {
     private final Label changePosition = new Label();
 
     private final FScrollPane diffScroll;
-    private final SideBySideDiffView diffView;
     private final DiffLinesView unifiedView;
     private final StackPane contentBox = new StackPane();
     private final VBox stateBox = new VBox();
@@ -161,9 +157,7 @@ final class BranchComparePane extends VBox {
 
     private boolean ignoreWhitespace;
     private int contextLines = DEFAULT_CONTEXT_LINES;
-    private boolean unifiedMode;
     private List<DiffText.Line> lastLines = List.of();
-    private List<SideBySideDiff.Row> lastRows = List.of();
     private List<Integer> searchMatches = List.of();
     private int searchCursor = -1;
     private String searchQuery = "";
@@ -197,13 +191,10 @@ final class BranchComparePane extends VBox {
 
         diffScroll = FScrollPane.of(null).bothDirections().fitToWidth(false);
         diffScroll.getStyleClass().add("fx-diff-scroll");
-        diffView = new SideBySideDiffView(diffScroll);
-        diffView.setKeyMatcher(keyMatcher);
-        diffView.setOnNavigationChanged(this::updateNavigation);
         unifiedView = new DiffLinesView(diffScroll);
         unifiedView.setKeyMatcher(keyMatcher);
         unifiedView.setOnNavigationChanged(this::updateNavigation);
-        diffScroll.setContent(diffView);
+        diffScroll.setContent(unifiedView);
 
         fromLabel.getStyleClass().addAll("fx-compare-branch", "fx-compare-branch-base",
             "fx-compare-ref-trigger");
@@ -232,14 +223,6 @@ final class BranchComparePane extends VBox {
             .tooltip(I18n.get(I18nKeys.UI_GIT_COMPARE_SWAP));
         swapButton.getStyleClass().add("fx-compare-swap");
         swapButton.setOnAction(event -> swapBranches());
-        viewMode = new FSegmentedControl(I18n.get(I18nKeys.UI_GIT_COMPARE_VIEW_SPLIT),
-            I18n.get(I18nKeys.UI_GIT_COMPARE_VIEW_UNIFIED));
-        viewMode.getStyleClass().add("fx-compare-mode");
-        viewMode.selectedIndexProperty().addListener((obs, oldValue, value) -> {
-            if (value != null && value.intValue() >= 0) {
-                setUnifiedMode(value.intValue() == 1);
-            }
-        });
         ignoreWsButton = FButton.of(I18n.get(I18nKeys.UI_GIT_COMPARE_IGNORE_WS),
                 FButton.Variant.BARE)
             .buttonHeight(22).tooltip(I18n.get(I18nKeys.UI_GIT_COMPARE_IGNORE_WS_TIP));
@@ -256,7 +239,7 @@ final class BranchComparePane extends VBox {
         refreshButton.getStyleClass().add("fx-compare-refresh");
         refreshButton.setOnAction(event -> refresh());
         HBox header = new HBox(8, fromLabel, swapButton, toLabel, summaryBox,
-            spacer(), viewMode, ignoreWsButton, moreContextButton, refreshButton);
+            spacer(), ignoreWsButton, moreContextButton, refreshButton);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("fx-compare-header");
 
@@ -895,41 +878,30 @@ final class BranchComparePane extends VBox {
     }
 
     private void clearDiffViews() {
-        diffView.setRows(List.of());
         unifiedView.setLines(List.of());
-    }
-
-    private void renderActiveMode() {
-        if (unifiedMode) {
-            diffScroll.setContent(unifiedView);
-            unifiedView.setLines(lastLines);
-        } else {
-            diffScroll.setContent(diffView);
-            diffView.setRows(lastRows);
-        }
-        diffScroll.requestLayout();
-        updateNavigation();
     }
 
     private void applyResult(GitService.DiffResult result) {
         String message = diffMessage(result);
         boolean ok = result.error() == null || result.error().isEmpty();
         List<DiffText.Line> parsed = ok ? DiffText.parse(result.text()) : List.of();
-        List<SideBySideDiff.Row> rows = ok ? SideBySideDiff.align(parsed) : List.of();
         lastLines = parsed;
-        lastRows = rows;
         clearSearchState();
         if (!message.isEmpty()) {
             clearDiffViews();
             showState(message);
             return;
         }
-        if (rows.isEmpty()) {
+        boolean hasVisibleLines = parsed.stream()
+            .anyMatch(line -> line.kind() != DiffText.Kind.META);
+        if (!hasVisibleLines) {
             clearDiffViews();
             showState(I18n.get(I18nKeys.UI_GIT_DIFF_EMPTY));
             return;
         }
-        renderActiveMode();
+        diffScroll.setContent(unifiedView);
+        unifiedView.setLines(lastLines);
+        diffScroll.requestLayout();
         showState("");
     }
 
@@ -945,39 +917,23 @@ final class BranchComparePane extends VBox {
         updateNavigation();
     }
 
-    private int activeChangeCount() {
-        return unifiedMode ? unifiedView.changeCount() : diffView.changeCount();
-    }
-
-    private int activeChangeCursor() {
-        return unifiedMode ? unifiedView.changeCursor() : diffView.changeCursor();
-    }
-
     private void previousChange() {
-        if (unifiedMode) {
-            unifiedView.previousChange();
-        } else {
-            diffView.previousChange();
-        }
+        unifiedView.previousChange();
     }
 
     private void nextChange() {
-        if (unifiedMode) {
-            unifiedView.nextChange();
-        } else {
-            diffView.nextChange();
-        }
+        unifiedView.nextChange();
     }
 
     private void updateNavigation() {
-        int count = activeChangeCount();
+        int count = unifiedView.changeCount();
         boolean visible = !stateBox.isVisible() && count > 0;
         navBox.setVisible(visible);
         navBox.setManaged(visible);
         if (!visible) {
             return;
         }
-        int cursor = activeChangeCursor();
+        int cursor = unifiedView.changeCursor();
         prevChangeButton.setDisable(cursor <= 0);
         nextChangeButton.setDisable(cursor >= count - 1);
         changePosition.setText(cursor < 0
@@ -1014,22 +970,10 @@ final class BranchComparePane extends VBox {
         }
     }
 
-    private void setUnifiedMode(boolean value) {
-        if (unifiedMode == value) {
-            return;
-        }
-        unifiedMode = value;
-        diffScroll.setVvalue(0);
-        diffScroll.setHvalue(0);
-        clearSearchState();
-        renderActiveMode();
-    }
-
     private void clearSearchState() {
         searchMatches = List.of();
         searchCursor = -1;
         searchQuery = "";
-        diffView.setHighlightedRow(-1);
         unifiedView.setHighlightedRow(-1);
         showSearchStatus("");
     }
@@ -1051,14 +995,12 @@ final class BranchComparePane extends VBox {
         if (!query.equals(searchQuery)) {
             searchQuery = query;
             searchCursor = -1;
-            diffView.setHighlightedRow(-1);
             unifiedView.setHighlightedRow(-1);
         }
         List<Integer> matches = computeSearchMatches(query);
         searchMatches = matches;
         if (matches.isEmpty()) {
             searchCursor = -1;
-            diffView.setHighlightedRow(-1);
             unifiedView.setHighlightedRow(-1);
             showSearchStatus(I18n.get(I18nKeys.UI_GIT_COMPARE_SEARCH_EMPTY));
             return;
@@ -1067,38 +1009,22 @@ final class BranchComparePane extends VBox {
         showSearchStatus(I18n.get(I18nKeys.UI_GIT_COMPARE_CHANGE_POSITION,
             searchCursor + 1, matches.size()));
         int row = matches.get(searchCursor);
-        if (unifiedMode) {
-            unifiedView.setHighlightedRow(row);
-            unifiedView.scrollToRow(row);
-        } else {
-            diffView.setHighlightedRow(row);
-            diffView.scrollToRow(row);
-        }
+        unifiedView.setHighlightedRow(row);
+        unifiedView.scrollToRow(row);
     }
 
     private List<Integer> computeSearchMatches(String query) {
         String needle = query.toLowerCase(Locale.ROOT);
         List<Integer> matches = new ArrayList<>();
-        if (unifiedMode) {
-            int visibleIndex = 0;
-            for (DiffText.Line line : lastLines) {
-                if (line.kind() == DiffText.Kind.META) {
-                    continue;
-                }
-                if (line.text().toLowerCase(Locale.ROOT).contains(needle)) {
-                    matches.add(visibleIndex);
-                }
-                visibleIndex++;
+        int visibleIndex = 0;
+        for (DiffText.Line line : lastLines) {
+            if (line.kind() == DiffText.Kind.META) {
+                continue;
             }
-            return matches;
-        }
-        for (int index = 0; index < lastRows.size(); index++) {
-            SideBySideDiff.Row row = lastRows.get(index);
-            String left = row.left() == null ? "" : row.left().text();
-            String right = row.right() == null ? "" : row.right().text();
-            if ((left + "\n" + right).toLowerCase(Locale.ROOT).contains(needle)) {
-                matches.add(index);
+            if (line.text().toLowerCase(Locale.ROOT).contains(needle)) {
+                matches.add(visibleIndex);
             }
+            visibleIndex++;
         }
         return matches;
     }
@@ -1139,7 +1065,6 @@ final class BranchComparePane extends VBox {
                     selectedFile = "";
                     updateDiffHeader("");
                     lastLines = List.of();
-                    lastRows = List.of();
                     clearDiffViews();
                     showState(I18n.get(I18nKeys.UI_GIT_COMPARE_EMPTY));
                     return;
@@ -1212,9 +1137,9 @@ final class BranchComparePane extends VBox {
         return selectedFile;
     }
 
-    /** diff 行数（回归用）。 */
+    /** diff 可见行数（回归用）。 */
     int totalRowCount() {
-        return unifiedMode ? unifiedView.totalLineCount() : diffView.totalRowCount();
+        return unifiedView.totalLineCount();
     }
 
     /** 当前提示文案（回归用）。 */
@@ -1253,17 +1178,6 @@ final class BranchComparePane extends VBox {
         toggleMoreContext();
     }
 
-    /** 切换统一 / 并排视图（回归用）。 */
-    void setUnifiedModeForTest(boolean value) {
-        viewMode.setSelectedIndex(value ? 1 : 0);
-        setUnifiedMode(value);
-    }
-
-    /** 是否处于统一视图（回归用）。 */
-    boolean unifiedModeForTest() {
-        return unifiedMode;
-    }
-
     /** 触发一次搜索定位（回归用）。 */
     void searchForTest(String query) {
         searchField.setText(query);
@@ -1275,9 +1189,9 @@ final class BranchComparePane extends VBox {
         return searchStatus.isVisible() ? searchStatus.getText() : "";
     }
 
-    /** 当前高亮行（当前模式，回归用）。 */
+    /** 当前高亮行（回归用）。 */
     int highlightedRowForTest() {
-        return unifiedMode ? unifiedView.highlightedRow() : diffView.highlightedRow();
+        return unifiedView.highlightedRow();
     }
 
     /** 文件行数（回归用）。 */
@@ -1305,12 +1219,12 @@ final class BranchComparePane extends VBox {
         return new boolean[] {prevChangeButton.isDisabled(), nextChangeButton.isDisabled()};
     }
 
-    /** 并排 diff 视图（回归用）。 */
-    SideBySideDiffView diffViewForTest() {
-        return diffView;
+    /** 单页 diff 视图（回归用）。 */
+    DiffLinesView unifiedViewForTest() {
+        return unifiedView;
     }
 
-    /** 并排 diff 滚动条纵向位置（回归用）。 */
+    /** diff 滚动条纵向位置（回归用）。 */
     double diffScrollVvalue() {
         return diffScroll.getVvalue();
     }

@@ -2445,10 +2445,6 @@ public final class I18nKeys {
     public static final String UI_GIT_COMPARE_OPEN_COMMIT = "ui.git.compare.open_commit";
     /** 提交详情页签标题。 */
     public static final String UI_GIT_COMPARE_COMMIT_TAB = "ui.git.compare.commit_tab";
-    /** 并排视图模式。 */
-    public static final String UI_GIT_COMPARE_VIEW_SPLIT = "ui.git.compare.view_split";
-    /** 统一视图模式。 */
-    public static final String UI_GIT_COMPARE_VIEW_UNIFIED = "ui.git.compare.view_unified";
     /** 忽略空白差异开关。 */
     public static final String UI_GIT_COMPARE_IGNORE_WS = "ui.git.compare.ignore_ws";
     /** 忽略空白差异提示。 */

@@ -229,10 +229,6 @@
     -fx-fableui-icon-size: 13;
 }
 
-.fx-compare-mode .f-segmented-item {
-    -fx-font-size: 11px;
-}
-
 .fx-compare-option {
     -fx-font-size: 11px;
     -fx-padding: 0 6 0 6;
@@ -447,54 +443,9 @@
     -fx-text-fill: -fx-fableui-text-secondary;
 }
 
-.fx-sbs-lines {
-    -fx-padding: 8 0 24 0;
-}
-
-/* 修改行内变化片段：删除侧用危险色、新增侧用成功色，不改字重以免影响列宽测量。 */
-.fx-sbs-inline-del {
-    -fx-fill: -fx-fableui-color-danger;
-}
-
-.fx-sbs-inline-add {
-    -fx-fill: -fx-fableui-color-success;
-}
-
-.fx-sbs-row.fx-diff-line-hunk .fx-diff-text,
-.fx-sbs-row.fx-diff-line-note .fx-diff-text {
-    -fx-fill: -fx-fableui-text-placeholder;
-}
-
 /* diff 内搜索命中的当前行。 */
 .fx-diff-line.fx-search-hit {
     -fx-background-color: -fx-fableui-accent-soft;
-}
-
-.fx-sbs-row.fx-search-hit .fx-sbs-side-context,
-.fx-sbs-row.fx-search-hit .fx-sbs-side-add,
-.fx-sbs-row.fx-search-hit .fx-sbs-side-del,
-.fx-sbs-row.fx-search-hit .fx-sbs-side-empty {
-    -fx-background-color: -fx-fableui-accent-soft;
-}
-
-.fx-sbs-divider {
-    -fx-background-color: -fx-fableui-border;
-}
-
-.fx-sbs-side-context {
-    -fx-background-color: transparent;
-}
-
-.fx-sbs-side-add {
-    -fx-background-color: -fx-fableui-success-faint;
-}
-
-.fx-sbs-side-del {
-    -fx-background-color: -fx-fableui-danger-faint;
-}
-
-.fx-sbs-side-empty {
-    -fx-background-color: -fx-fableui-sunken;
 }
 
 /* ---------- 提交详情页签（从分支比较侧栏提交行打开） ---------- */
