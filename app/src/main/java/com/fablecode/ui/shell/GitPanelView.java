@@ -507,7 +507,7 @@ public final class GitPanelView extends VBox {
   }
 
   /**
-   * 提交信息输入区：多行输入框在上，「仅提交暂存区」提示与 Commit 按钮在下；不弹窗、不加遮罩。
+   * 提交信息输入区：多行输入框在上，Commit 按钮右对齐在下；不弹窗、不加遮罩。
    */
   private Node buildCommitRow() {
     commitMessage.getStyleClass().add("fx-git-commit-input");
@@ -521,14 +521,11 @@ public final class GitPanelView extends VBox {
       }
     });
     commitButton.setOnAction(event -> triggerCommit());
-    // 面板拖窄时只让提示文字让位：Commit 按钮保持首选宽度，文字不被截断。
+    // 面板拖窄时 Commit 按钮保持首选宽度，文字不被截断。
     commitButton.setMinWidth(Region.USE_PREF_SIZE);
     FFlex.setShrink(commitButton, 0);
-    Label hint = new Label(I18n.get(I18nKeys.UI_GIT_COMMIT_ONLY_STAGED));
-    hint.getStyleClass().add("fx-git-commit-hint");
-    hint.setMinWidth(0);
     FFlex actions = FFlex.row().gap(6).align(FFlex.Align.CENTER);
-    actions.add(hint, FFlex.spacer(), commitButton);
+    actions.add(FFlex.spacer(), commitButton);
     actions.getStyleClass().add("fx-git-commit-actions");
     VBox row = new VBox(6, commitMessage, actions);
     row.getStyleClass().add("fx-git-commit-row");

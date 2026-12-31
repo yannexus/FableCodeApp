@@ -56,7 +56,10 @@ class FFieldTextColorTest {
     renderScenario(false);
   }
 
-  /** 多行输入框去掉了 Modena content 的默认内边距，左右与单行输入框保持 9px 一致。 */
+  /**
+   * 多行输入框去掉 Modena content 的默认内边距，只保留 1px 内边距防止行首光标被 viewport 裁剪；
+   * 外层 padding 相应减 1，文字总边距仍与单行输入框一样是 9px。
+   */
   @Test
   void multilinePaddingMatchesTextField() throws Exception {
     FxTestHarness.run(() -> {
@@ -69,13 +72,17 @@ class FFieldTextColorTest {
 
       Region content = (Region) area.lookup(".content");
       assertNotNull(content, "TextArea skin should expose the content region");
-      assertEquals(0.0, content.getPadding().getLeft(), 0.01,
-          "Modena content left padding must be cleared");
+      assertEquals(1.0, content.getPadding().getLeft(), 0.01,
+          "content keeps a 1px inset so the caret at x=0 is not clipped by the viewport");
+      assertEquals(1.0, content.getPadding().getRight(), 0.01,
+          "content keeps a 1px inset on both sides");
       assertEquals(0.0, content.getPadding().getTop(), 0.01,
           "Modena content top padding must be cleared");
-      assertEquals(field.getPadding().getLeft(), area.getPadding().getLeft(), 0.01,
+      assertEquals(8.0, area.getPadding().getLeft(), 0.01);
+      assertEquals(area.getPadding().getLeft() + content.getPadding().getLeft(),
+          field.getPadding().getLeft(), 0.01,
           "multiline and single-line inputs should share the same horizontal text inset");
-      assertEquals(9.0, area.getPadding().getLeft(), 0.01);
+      assertEquals(9.0, field.getPadding().getLeft(), 0.01);
       assertEquals(6.0, area.getPadding().getTop(), 0.01);
     });
   }

@@ -31,6 +31,7 @@ class AgentCatalogTest {
         assertEquals("opencode", first.id());
         assertEquals("OpenCode", first.name());
         assertEquals("stdio", first.transport());
+        assertEquals("acp", first.protocol());
         assertEquals("opencode acp --verbose", first.endpoint());
         assertTrue(first.isDefault());
         assertTrue(first.enabled());

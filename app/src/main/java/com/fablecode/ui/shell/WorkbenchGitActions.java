@@ -694,7 +694,6 @@ final class WorkbenchGitActions {
           host.notices().show(FNotice.Level.SUCCESS, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
         } else {
           String text = WorkbenchGitSupport.branchErrorText(result);
-          host.panel().showSyncError(text);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
         }
         host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);

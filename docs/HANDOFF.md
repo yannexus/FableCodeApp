@@ -140,6 +140,11 @@
 > **历史归档**：§2.1–§2.99（2026-12-01 至 2026-12-16 的完成明细）见 [archive/HANDOFF-2026-12-early.md](archive/HANDOFF-2026-12-early.md)，只作追溯。
 
 
+### §2.139 2026-12-31 Agent 浮层勾选显示在 ACP 标记前（工作区未提交）
+
+- **变更**：`PopoverItem` 内容列顺序调整为图标、标题/描述、勾选、快捷键；Agent 选择浮层当前项从 `ACP ✓` 改为 `✓ ACP`（ACP 仍贴右对齐）。
+- **测试**：`SessionPaneAgentTest` 增加勾选位于 ACP 之前的断言；`SessionPaneAgentTest`、`PopoverItemDescriptionTest`、`FPopoverActiveItemTest` 通过；真机走查未做。
+
 ### §2.138 2026-12-30 分支比较右侧改为单页统一 diff（工作区未提交）
 
 - **变更**：按用户要求只把并排对比改为单页显示；移除 `SideBySideDiff` / `SideBySideDiffView`、Split / Unified 切换与相关样式 / 文案 / 测试，`BranchComparePane` 右侧固定用 `DiffLinesView` 渲染 unified diff。此前阶段一至三的 ref 切换、忽略空白、更多上下文、搜索高亮、差异导航、文件右键菜单、提交详情等能力保持不变。

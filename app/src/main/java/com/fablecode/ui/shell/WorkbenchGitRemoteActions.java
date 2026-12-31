@@ -186,7 +186,6 @@ final class WorkbenchGitRemoteActions {
           String summary = keyed.isBlank()
               ? WorkbenchGitSupport.syncFailureText(gitOperationLabel(operation),
                   result.message()) : keyed;
-          host.panel().showSyncError(summary);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               summary);
         }

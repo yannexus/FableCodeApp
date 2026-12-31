@@ -8,6 +8,12 @@
 >
 > Git 基础操作盘点与补齐路线见 [docs/GIT_PLAN.md](../docs/GIT_PLAN.md)（2026-12-17）。
 
+## 2026-12-31 — Agent 浮层勾选显示在 ACP 标记前（工作区未提交）
+
+- [x] `PopoverItem` 内容列顺序改为图标、标题/描述、勾选、快捷键；Agent 浮层当前项显示为 `✓ ACP`，ACP 仍贴右对齐。
+- [x] `docs/UI_DESIGN.md` 同步子节点顺序；`SessionPaneAgentTest` 增加勾选位于 ACP 之前的断言。
+- [x] 验证：`SessionPaneAgentTest`、`PopoverItemDescriptionTest`、`FPopoverActiveItemTest` 通过；真机截图未做。
+
 ## 2026-12-30 — 分支比较右侧改为单页统一 diff（工作区未提交）
 
 - [x] `BranchComparePane` 移除并排视图与 Split / Unified 切换，右侧始终使用 `DiffLinesView` 单页统一 diff（保留变更块导航、搜索高亮、忽略空白、更多上下文、任意 ref、文件菜单等全部能力）。

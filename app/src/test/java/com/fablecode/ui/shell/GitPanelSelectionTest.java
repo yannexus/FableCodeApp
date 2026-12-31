@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -295,6 +296,8 @@ class GitPanelSelectionTest {
             view.commitInput().setText("Subject line\n\nBody line");
             Node commitButton = root.lookup(".fx-git-commit-actions .f-button");
             assertNotNull(commitButton, "commit button should exist");
+            assertNull(root.lookup(".fx-git-commit-hint"),
+                "commit actions row should not keep a permanent hint label");
             commitButton.fireEvent(new javafx.event.ActionEvent(commitButton, commitButton));
             assertEquals("Subject line\n\nBody line", submitted.get(),
                 "multiline message must reach the commit callback intact");

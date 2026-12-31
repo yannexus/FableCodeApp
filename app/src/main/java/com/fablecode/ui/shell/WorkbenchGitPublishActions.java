@@ -281,7 +281,6 @@ final class WorkbenchGitPublishActions {
         host.panel().setBusy(false);
         host.setToolsDisabled(false);
         if (!failureBeforePush.isEmpty()) {
-          host.panel().showSyncError(failureBeforePush);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               failureBeforePush);
         } else if (outcome.ok()) {
@@ -290,7 +289,6 @@ final class WorkbenchGitPublishActions {
         } else {
           String summary = WorkbenchGitSupport.syncFailureText(
               I18n.get(I18nKeys.UI_GIT_PUSH), outcome.message());
-          host.panel().showSyncError(summary);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               summary);
         }
