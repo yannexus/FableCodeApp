@@ -10,8 +10,9 @@ import java.util.List;
  * Settings Agents 表格与输入器 Agent 选择器共用的一份目录：{@link AcpConfig} ↔ 表格行。
  *
  * <p>
- * 配置里只有 {@code command / args}，没有 {@code transport}，所以表格的 transport 固定 {@code stdio}、
- * Endpoint 用 command 与 args 拼出（UI 不解析协议，也不读配置文件）。
+ * 配置里只有 {@code command / args}，没有 {@code transport} / {@code protocol}，所以表格的
+ * transport 固定 {@code stdio}、protocol 固定 {@code acp}，Endpoint 用 command 与 args 拼出
+ * （UI 不解析协议，也不读配置文件）。
  * 编辑方向以配置为真源：设置页持一份 {@link AcpConfig} 草稿，表格只是它的投影；
  * 增删改直接改 profile 列表，不做「Endpoint 反解 command」——那是展示串，反解会在含空格的路径上出错。
  * </p>
@@ -79,7 +80,7 @@ public final class AgentCatalog {
       return List.of();
     }
     for (AgentProfile profile : profiles) {
-      rows.add(new Agent(profile.id(), profile.displayName(), "stdio", endpointOf(profile),
+      rows.add(new Agent(profile.id(), profile.displayName(), "stdio", "acp", endpointOf(profile),
           profile.id().equals(defaultId), profile.isEnabled()));
     }
     return List.copyOf(rows);

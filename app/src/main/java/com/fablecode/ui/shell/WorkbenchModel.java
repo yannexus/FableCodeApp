@@ -266,12 +266,31 @@ public final class WorkbenchModel {
    * @param id        配置 id（不翻译）
    * @param name      显示名（不翻译）
    * @param transport 传输方式（{@code stdio} / {@code http}）
+   * @param protocol  连接协议（当前配置均为 {@code acp}；空串表示未知）
    * @param endpoint  命令或 Base URL 展示值（不翻译）
    * @param isDefault 是否默认
    * @param enabled   是否启用
    */
-  public record Agent(String id, String name, String transport, String endpoint,
+  public record Agent(String id, String name, String transport, String protocol, String endpoint,
                       boolean isDefault, boolean enabled) {
+
+    /**
+     * 兼容旧调用：当前仅支持 stdio + ACP，按 transport 推断协议。
+     */
+    public Agent(String id, String name, String transport, String endpoint,
+                 boolean isDefault, boolean enabled) {
+      this(id, name, transport, "stdio".equalsIgnoreCase(transport) ? "acp" : "",
+          endpoint, isDefault, enabled);
+    }
+
+    /**
+     * 是否通过 ACP 连接。
+     *
+     * @return {@code true} 表示 ACP
+     */
+    public boolean isAcp() {
+      return "acp".equalsIgnoreCase(protocol);
+    }
   }
 
   /**

@@ -13,7 +13,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * 浮层选项行：图标 + 标题（+ 可选描述）+ 快捷键 / 勾选。
+ * 浮层选项行：图标 + 标题（+ 可选描述）+ 勾选 / 快捷键。
  *
  * <p>
  * 它是 {@link Button} 的子类，点击、空格 / 回车、禁用语义直接复用 JavaFX；
@@ -129,9 +129,9 @@ public class PopoverItem extends Button {
     FFlex.setShrink(check, 0);
 
     content.getStyleClass().add("f-popover-item-content");
-    content.add(iconSlot, textBox, shortcut, check);
+    content.add(iconSlot, textBox, check, shortcut);
     content.setMouseTransparent(true);
-    // Button 不会自动把 graphic 拉到整行宽；绑定到按钮内容宽，快捷键 / 勾选才会贴右。
+    // Button 不会自动把 graphic 拉到整行宽；绑定到按钮内容宽，勾选 / 快捷键才会贴右。
     content.prefWidthProperty().bind(Bindings.createDoubleBinding(
         () -> Math.max(0, getWidth() - snappedLeftInset() - snappedRightInset()),
         widthProperty(), insetsProperty()));
@@ -267,7 +267,7 @@ public class PopoverItem extends Button {
   }
 
   /**
-   * 菜单行首选宽度：按图标 + 文字 + 快捷键 + 勾选计算。
+   * 菜单行首选宽度：按图标 + 文字 + 勾选 + 快捷键计算。
    *
    * <p>不能沿用 Button 默认的 graphic 测量：内容列宽度绑定在按钮自身上，
    * 默认实现会把首选宽度压回最小宽（150），浮层自动宽度就只能被标题行撑开。
@@ -282,12 +282,12 @@ public class PopoverItem extends Button {
       visible++;
     }
     width += textBox.prefWidth(-1);
-    if (shortcut.isManaged()) {
-      width += shortcut.prefWidth(-1);
-      visible++;
-    }
     if (check.isManaged()) {
       width += check.prefWidth(-1);
+      visible++;
+    }
+    if (shortcut.isManaged()) {
+      width += shortcut.prefWidth(-1);
       visible++;
     }
     return width + Math.max(0, visible - 1) * 8;

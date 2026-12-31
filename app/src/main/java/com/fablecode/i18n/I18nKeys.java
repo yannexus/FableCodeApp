@@ -1516,6 +1516,8 @@ public final class I18nKeys {
     // ---- 输入器补充 ----
     /** 输入器：Agent 选择器标题。 */
     public static final String UI_COMPOSER_AGENT_TITLE = "ui.composer.agent_title";
+    /** 输入器：Agent 芯片上的 ACP 协议标记。 */
+    public static final String UI_COMPOSER_AGENT_ACP = "ui.composer.agent_acp";
     /** 输入器：管理 Agent。 */
     public static final String UI_COMPOSER_MANAGE_AGENTS = "ui.composer.manage_agents";
     /** 输入器：模型选择器标题。 */
