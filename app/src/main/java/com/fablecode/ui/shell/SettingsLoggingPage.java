@@ -5,7 +5,6 @@ import com.fablecode.i18n.I18nKeys;
 import com.fablecode.settings.AppSettings;
 import com.fablecode.ui.components.FileActions;
 import com.fablecode.ui.icon.LucideIcon;
-import com.fableui.ui.components.FBadge;
 import com.fableui.ui.components.FButton;
 import com.fableui.ui.components.FSegmentedControl;
 import com.fableui.ui.components.FSwitch;
@@ -166,13 +165,12 @@ final class SettingsLoggingPage extends VBox {
     getChildren().add(next);
     wireDirty();
 
-    FBadge muted = FBadge.of(I18n.get(I18nKeys.UI_SETTINGS_CONFIG_USER), FBadge.Variant.USER);
     FButton copyLog = SettingsChrome.mini(I18n.get(I18nKeys.UI_COMMON_COPY_PATH));
     copyLog.setOnAction(event -> FileActions.copy(logPath));
     FButton openLog = SettingsChrome.mini(I18n.get(I18nKeys.UI_SETTINGS_AGENTS_OPEN));
     openLog.setOnAction(event -> FileActions.reveal(logPath));
     openLog.setDisable(!FileActions.canReveal());
-    Node logConfig = SettingsChrome.configRow(LucideIcon.Glyph.FOLDER, logPath, muted,
+    Node logConfig = SettingsChrome.configRow(LucideIcon.Glyph.FOLDER, logPath, null,
         copyLog, openLog);
     VBox.setMargin(logConfig, new Insets(16, 0, 0, 0));
     getChildren().add(logConfig);

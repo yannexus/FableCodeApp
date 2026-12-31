@@ -205,9 +205,8 @@ final class WorkbenchGitSupport {
     host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
   }
 
-  /** 面板就地提示 + 错误通知（与既有 Git 写操作失败一致）。 */
+  /** 只发错误通知；面板底部错误行仅用于无通知的提交前校验等即时提示。 */
   void showGitFailure(String text) {
-    host.panel().showSyncError(text);
     host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
   }
 
@@ -282,7 +281,6 @@ final class WorkbenchGitSupport {
           String keyed = gitKeyedFailure(result);
           String text = keyed.isBlank()
               ? I18n.get(failKey, gitDetail(result.message())) : keyed;
-          host.panel().showSyncError(text);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
         }
         host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);

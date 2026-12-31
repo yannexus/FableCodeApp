@@ -253,7 +253,7 @@
 /*
  * 提交区：可折叠分区（标题行点击开合，默认展开）。
  * 收起时只留标题行，把高度让给变更列表；输入框是多行 FTextArea（自动长高 48–110），
- * 下方一行是「仅提交暂存区」提示与 Commit 按钮。
+ * 下方一行右对齐放 Commit 按钮。
  */
 .fx-git-commit {
     -fx-border-color: -fx-fableui-border transparent transparent transparent;
@@ -290,11 +290,6 @@
 .fx-git-commit-row {
     -fx-padding: 2 12 8 12;
     -fx-spacing: 6;
-}
-
-.fx-git-commit-hint {
-    -fx-text-fill: -fx-fableui-text-placeholder;
-    -fx-font-size: 11px;
 }
 
 /* Commit 按钮与操作行同高：按钮默认 32，这里收到 30。 */
