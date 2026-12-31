@@ -22,6 +22,8 @@ import com.fableui.ui.components.FField;
 import com.fablecode.ui.notify.FNotice;
 import com.fablecode.ui.notify.FNoticeCenter;
 import com.fableui.ui.components.FPasswordField;
+import com.fableui.ui.components.FPopover;
+import com.fableui.ui.components.FScrollPane;
 import com.fableui.ui.components.FSelect;
 import com.fableui.ui.components.FTextArea;
 import com.fableui.ui.components.FTextField;
@@ -832,7 +834,7 @@ final class WorkbenchGitActions {
     });
   }
 
-  /** 查看 reflog，并可在此记录上创建分支或 Reset 当前分支。 */
+  /** 查看 reflog；右键记录可创建分支或 Reset 当前分支。 */
   void requestReflog() {
     Path root = host.projectRoot();
     if (host.previewMode() || root == null) {
@@ -844,49 +846,84 @@ final class WorkbenchGitActions {
         if (!root.equals(host.projectRoot())) {
           return;
         }
-        FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REFLOG_TITLE),
-            I18n.get(I18nKeys.UI_GIT_REFLOG_SUBTITLE))
-            .size(FxDialog.Size.MEDIUM)
-            .tone(FxDialog.Tone.ACCENT);
-        VBox list = new VBox(4);
-        if (entries.isEmpty()) {
-          Label empty = new Label(I18n.get(I18nKeys.UI_GIT_REFLOG_EMPTY));
-          empty.getStyleClass().add("fx-branch-note");
-          list.getChildren().add(empty);
-        }
-        for (GitService.ReflogEntry entry : entries) {
-          Label text = new Label(entry.shortHash() + "  " + entry.selector() + "  "
-              + entry.subject());
-          text.getStyleClass().add("fx-branch-compare-from");
-          text.setWrapText(true);
-          FButton branch = FButton.of(I18n.get(I18nKeys.UI_GIT_REFLOG_CREATE_BRANCH))
-              .buttonHeight(24);
-          branch.setOnAction(event -> {
-            dialog.hide();
-            requestCreateBranchAt(commitOf(entry));
-          });
-          FButton reset = FButton.of(I18n.get(I18nKeys.UI_GIT_REFLOG_RESTORE))
-              .buttonHeight(24);
-          reset.setOnAction(event -> {
-            dialog.hide();
-            requestReset(commitOf(entry));
-          });
-          javafx.scene.layout.HBox row = new javafx.scene.layout.HBox(8, text, branch, reset);
-          row.setAlignment(Pos.CENTER_LEFT);
-          javafx.scene.layout.HBox.setHgrow(text, javafx.scene.layout.Priority.ALWAYS);
-          list.getChildren().add(row);
-        }
-        javafx.scene.control.ScrollPane scroll =
-            new javafx.scene.control.ScrollPane(list);
-        scroll.setFitToWidth(true);
-        scroll.setPrefViewportHeight(360);
-        dialog.setContent(scroll);
-        FButton close = FButton.of(I18n.get(I18nKeys.UI_COMMON_CLOSE));
-        close.setOnAction(event -> dialog.hide());
-        dialog.addAction(close);
-        dialog.show(host.overlay());
+        showReflogDialog(entries);
       });
     });
+  }
+
+  /** 显示 Reflog 弹窗：行右键菜单提供创建分支 / Reset，行内不再堆叠操作按钮。 */
+  void showReflogDialog(List<GitService.ReflogEntry> entries) {
+    FxDialog dialog = FxDialog.of(I18n.get(I18nKeys.UI_GIT_REFLOG_TITLE),
+        I18n.get(I18nKeys.UI_GIT_REFLOG_SUBTITLE))
+        .size(FxDialog.Size.MEDIUM)
+        .tone(FxDialog.Tone.ACCENT);
+    VBox content = new VBox(8);
+    content.getStyleClass().add("fx-reflog-content");
+    VBox list = new VBox(2);
+    list.getStyleClass().add("fx-reflog-list");
+    Node[] activeRow = new Node[1];
+    Runnable clearActiveRow = () -> {
+      if (activeRow[0] != null) {
+        activeRow[0].getStyleClass().remove("fx-reflog-row-active");
+        activeRow[0] = null;
+      }
+    };
+    if (entries.isEmpty()) {
+      Label empty = new Label(I18n.get(I18nKeys.UI_GIT_REFLOG_EMPTY));
+      empty.getStyleClass().add("fx-reflog-empty");
+      list.getChildren().add(empty);
+    } else {
+      FPopover rowMenu = new FPopover().group("reflog-row-menu");
+      // 右键菜单展开期间保留所点行的底色，菜单关闭后（浮层从根节点摘下）再清除。
+      rowMenu.parentProperty().addListener((observable, oldParent, newParent) -> {
+        if (newParent == null) {
+          clearActiveRow.run();
+        }
+      });
+      for (GitService.ReflogEntry entry : entries) {
+        list.getChildren().add(reflogRow(entry, dialog, rowMenu, activeRow, clearActiveRow));
+      }
+    }
+    content.getChildren().add(list);
+    FScrollPane scroll = FScrollPane.of(content).verticalOnly().fitToWidth(true);
+    scroll.getStyleClass().add("fx-reflog-scroll");
+    scroll.setPrefViewportHeight(360);
+    dialog.setContent(scroll);
+    FButton close = FButton.of(I18n.get(I18nKeys.UI_COMMON_CLOSE));
+    close.setOnAction(event -> dialog.hide());
+    dialog.addAction(close);
+    dialog.show(host.overlay());
+  }
+
+  /** 一条 reflog 记录：左键只读，右键菜单承载破坏性 / 写入操作。 */
+  private VBox reflogRow(GitService.ReflogEntry entry, FxDialog dialog, FPopover rowMenu,
+                         Node[] activeRow, Runnable clearActiveRow) {
+    Label meta = new Label(entry.shortHash() + "  " + entry.selector());
+    meta.getStyleClass().add("fx-reflog-meta");
+    Label subject = new Label(entry.subject());
+    subject.getStyleClass().add("fx-reflog-subject");
+    subject.setWrapText(true);
+    VBox row = new VBox(2, meta, subject);
+    row.getStyleClass().add("fx-reflog-row");
+    row.setFocusTraversable(true);
+    row.setOnContextMenuRequested(event -> {
+      clearActiveRow.run();
+      activeRow[0] = row;
+      row.getStyleClass().add("fx-reflog-row-active");
+      rowMenu.clear();
+      rowMenu.addTitle(entry.shortHash() + "  " + entry.selector());
+      rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_REFLOG_CREATE_BRANCH), null, () -> {
+        dialog.hide();
+        requestCreateBranchAt(commitOf(entry));
+      });
+      rowMenu.addItem(I18n.get(I18nKeys.UI_GIT_REFLOG_RESTORE), null, () -> {
+        dialog.hide();
+        requestReset(commitOf(entry));
+      });
+      rowMenu.showAt(row, event.getScreenX(), event.getScreenY());
+      event.consume();
+    });
+    return row;
   }
 
   private static GitHistory.Commit commitOf(GitService.ReflogEntry entry) {

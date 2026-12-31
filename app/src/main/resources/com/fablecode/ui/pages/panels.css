@@ -638,3 +638,47 @@
     -fx-fableui-icon-size: 14;
     -fx-stroke: -fx-fableui-text-secondary;
 }
+
+/* ---- Reflog 弹窗：跟随主题底色，右键行菜单承载创建分支 / Reset ---- */
+.fx-reflog-scroll,
+.fx-reflog-scroll > .viewport,
+.fx-reflog-scroll .corner {
+    -fx-background-color: transparent;
+}
+.fx-reflog-content {
+    -fx-background-color: transparent;
+    -fx-padding: 2 0 2 0;
+}
+.fx-reflog-list {
+    -fx-background-color: transparent;
+}
+.fx-reflog-row {
+    -fx-padding: 6 8 6 8;
+    -fx-background-radius: 4;
+    /* 始终预留 1px 边框，右键高亮切边框色时行高 / 行距不变，避免其它行抖动。 */
+    -fx-border-width: 1;
+    -fx-border-color: transparent;
+    -fx-border-radius: 4;
+}
+.fx-reflog-row:hover,
+.fx-reflog-row:focused,
+.fx-reflog-row.fx-reflog-row-active {
+    -fx-background-color: -fx-fableui-fill-lighter;
+}
+.fx-reflog-row:focused,
+.fx-reflog-row.fx-reflog-row-active {
+    -fx-border-color: -fx-fableui-border;
+}
+.fx-reflog-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
+.fx-reflog-subject {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-secondary;
+}
+.fx-reflog-empty {
+    -fx-padding: 10 8 10 8;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+}
