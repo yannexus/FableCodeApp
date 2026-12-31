@@ -1,6 +1,7 @@
 package com.fablecode.ui.shell;
 
 import com.fablecode.git.GitBranchCompare;
+import com.fablecode.git.GitService;
 import com.fablecode.i18n.I18n;
 import com.fablecode.i18n.I18nKeys;
 import com.fablecode.workspace.WorkspaceService;
@@ -12,8 +13,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -56,9 +61,11 @@ class WorkbenchGitDeleteDialogTest {
         fx(() -> {
             String deleteTitle = I18n.get(I18nKeys.UI_GIT_DELETE_TITLE);
             String branchTitle = I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_TITLE);
+            String reflogTitle = I18n.get(I18nKeys.UI_GIT_REFLOG_TITLE);
             for (Window window : List.copyOf(Window.getWindows())) {
                 if (window instanceof Stage stage
-                    && (deleteTitle.equals(stage.getTitle()) || branchTitle.equals(stage.getTitle()))) {
+                    && (deleteTitle.equals(stage.getTitle()) || branchTitle.equals(stage.getTitle())
+                        || reflogTitle.equals(stage.getTitle()))) {
                     stage.close();
                 }
             }
@@ -88,6 +95,42 @@ class WorkbenchGitDeleteDialogTest {
             assertNotNull(delete, "确认按钮应使用删除文案 Delete");
             assertTrue(buttonWithText(dialog, I18n.get(I18nKeys.UI_GIT_BRANCH_DELETE_ACTION)) == null,
                 "不应出现删除分支的确认按钮");
+            dialog.close();
+        });
+    }
+
+    /** Reflog 弹窗：滚动区使用主题样式类，行内无批量操作按钮，操作收进右键菜单。 */
+    @Test
+    void reflogDialogUsesRowContextMenuInsteadOfButtons() throws Exception {
+        FakeHost host = new FakeHost(root);
+        WorkbenchGitActions actions = new WorkbenchGitActions(host);
+        fx(() -> {
+            StackPane hostPane = new StackPane(host.overlay);
+            new Scene(hostPane, 800, 600);
+            hostPane.applyCss();
+            hostPane.layout();
+
+            actions.showReflogDialog(List.of(new GitService.ReflogEntry(
+                "abc1234", "abc1234567890", "HEAD@{0}", "commit: add reflog menu", "dev", 1L)));
+
+            Stage dialog = dialogWithTitle(I18n.get(I18nKeys.UI_GIT_REFLOG_TITLE));
+            assertNotNull(dialog);
+            assertNotNull(dialog.getScene().lookup(".fx-reflog-scroll"),
+                "滚动区应使用主题透明样式，避免露出默认白色背景");
+            Node row = dialog.getScene().lookup(".fx-reflog-row");
+            assertNotNull(row);
+            assertNotNull(row.getOnContextMenuRequested(), "操作应绑定在行右键菜单");
+            assertTrue(buttonWithText(dialog, I18n.get(I18nKeys.UI_GIT_REFLOG_CREATE_BRANCH)) == null,
+                "行内不应再渲染 Create branch 按钮");
+            assertTrue(buttonWithText(dialog, I18n.get(I18nKeys.UI_GIT_REFLOG_RESTORE)) == null,
+                "行内不应再渲染 Reset 按钮");
+            assertNotNull(buttonWithText(dialog, I18n.get(I18nKeys.UI_COMMON_CLOSE)));
+            Bounds bounds = row.localToScreen(row.getBoundsInLocal());
+            Event.fireEvent(row, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                bounds.getMinX() + 10, bounds.getMinY() + 10,
+                bounds.getMinX() + 10, bounds.getMinY() + 10, false, null));
+            assertTrue(row.getStyleClass().contains("fx-reflog-row-active"),
+                "右键菜单展开时应保留所点行背景");
             dialog.close();
         });
     }
