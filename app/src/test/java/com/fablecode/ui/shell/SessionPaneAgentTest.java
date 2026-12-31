@@ -23,6 +23,7 @@ import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
@@ -83,6 +84,54 @@ class SessionPaneAgentTest {
             assertFalse(visible(pane.lookup(".fx-effort-chip")), "清空后思考强度芯片应隐藏");
             assertFalse(visible(pane.lookup(".fx-mode-chip")), "清空后模式芯片应隐藏");
             assertFalse(visible(pane.lookup(".fx-context-meter")), "清空后上下文计量应隐藏");
+            pane.dispose();
+        });
+    }
+
+    /** ACP 协议标记：仅在 Agent 选择浮层的条目里显示；芯片表面不显示，非 ACP 条目也不显示。 */
+    @Test
+    void acpProtocolTagShowsInAgentPickerForAcpAgent() throws Exception {
+        fx(() -> {
+            SessionPane pane = pane();
+            WorkbenchModel.Agent acp = new WorkbenchModel.Agent(
+                "opencode", "OpenCode", "stdio", "acp", "opencode acp", true, true);
+            WorkbenchModel.Agent http = new WorkbenchModel.Agent(
+                "gateway", "Gateway", "http", "openai-chat",
+                "http://127.0.0.1:8080/v1", false, true);
+            pane.setAgents(List.of(acp, http));
+            pane.setAgentName("OpenCode");
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
+            assertFalse(hasLabelText(pane.lookup(".fx-agent-chip"), "ACP"),
+                "ACP 字样不应直接显示在 Agent 芯片表面");
+
+            List<PopoverItem> items = popoverOf(pane).items();
+            PopoverItem acpItem = items.stream()
+                .filter(item -> "OpenCode".equals(item.label().getText()))
+                .findFirst().orElseThrow();
+            Label acpTag = tagOf(acpItem);
+            assertEquals("ACP", acpTag.getText());
+            assertTrue(acpTag.isVisible() && acpTag.isManaged(),
+                "ACP Agent 的浮层条目应显示 ACP 字样");
+            Node titleRow = acpItem.label().getParent();
+            List<Node> titleChildren =
+                ((javafx.scene.Parent) titleRow).getChildrenUnmodifiable();
+            assertTrue(titleChildren.indexOf(acpItem.label()) < titleChildren.indexOf(acpTag),
+                "ACP 标记应紧跟在 Agent 标题后面");
+            Label check = checkOf(acpItem);
+            assertTrue(check.isVisible() && check.isManaged(), "当前 Agent 应显示勾选标记");
+            Node content = (Node) privateField(PopoverItem.class, acpItem, "content");
+            List<Node> children = ((javafx.scene.Parent) content).getChildrenUnmodifiable();
+            assertEquals(children.size() - 1, children.indexOf(check),
+                "勾选标记应保持在最右侧");
+
+            PopoverItem httpItem = items.stream()
+                .filter(item -> "Gateway".equals(item.label().getText()))
+                .findFirst().orElseThrow();
+            Label noTag = tagOf(httpItem);
+            assertFalse(noTag.isVisible(), "非 ACP 条目不显示 ACP 字样");
+            assertFalse(noTag.isManaged(), "非 ACP 条目的 ACP 占位应隐藏");
             pane.dispose();
         });
     }
@@ -224,6 +273,34 @@ class SessionPaneAgentTest {
     /** 取菜单项的图标槽位。 */
     private static Node iconSlotOf(PopoverItem item) {
         return (Node) privateField(PopoverItem.class, item, "iconSlot");
+    }
+
+    /** 取菜单项标题后的内联标记。 */
+    private static Label tagOf(PopoverItem item) {
+        return (Label) privateField(PopoverItem.class, item, "tag");
+    }
+
+    /** 取菜单项的勾选标记。 */
+    private static Label checkOf(PopoverItem item) {
+        return (Label) privateField(PopoverItem.class, item, "check");
+    }
+
+    /** 节点子树里是否出现指定文案的 Label。 */
+    private static boolean hasLabelText(Node root, String text) {
+        if (root == null) {
+            return false;
+        }
+        if (root instanceof Label label && text.equals(label.getText())) {
+            return true;
+        }
+        if (root instanceof javafx.scene.Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                if (hasLabelText(child, text)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** 读私有字段，测试专用。 */

@@ -1516,6 +1516,8 @@ public final class I18nKeys {
     // ---- 输入器补充 ----
     /** 输入器：Agent 选择器标题。 */
     public static final String UI_COMPOSER_AGENT_TITLE = "ui.composer.agent_title";
+    /** 输入器：Agent 芯片上的 ACP 协议标记。 */
+    public static final String UI_COMPOSER_AGENT_ACP = "ui.composer.agent_acp";
     /** 输入器：管理 Agent。 */
     public static final String UI_COMPOSER_MANAGE_AGENTS = "ui.composer.manage_agents";
     /** 输入器：模型选择器标题。 */
@@ -1965,8 +1967,6 @@ public final class I18nKeys {
     public static final String UI_GIT_STAGE_FAILED = "ui.git.stage.failed";
     /** Git 取消暂存失败（{0}＝Git 原文）。 */
     public static final String UI_GIT_UNSTAGE_FAILED = "ui.git.unstage.failed";
-    /** Git 提交区提示：只提交暂存区内容。 */
-    public static final String UI_GIT_COMMIT_ONLY_STAGED = "ui.git.commit.only_staged";
     /** Git 提交区：更多操作按钮 tooltip。 */
     public static final String UI_GIT_COMMIT_MORE = "ui.git.commit.more";
     /** Git 提交区菜单：修改最近一次提交。 */
@@ -2209,8 +2209,6 @@ public final class I18nKeys {
     public static final String UI_NOTICE_HISTORY_CLEAR = "ui.notice.history.clear";
 
     // ---- 设置页补充 ----
-    /** 设置：用户配置徽标。 */
-    public static final String UI_SETTINGS_CONFIG_USER = "ui.settings.config_user";
     /** 设置：只读徽标。 */
     public static final String UI_SETTINGS_CONFIG_READONLY = "ui.settings.config_readonly";
     /** 设置：Endpoint 列。 */

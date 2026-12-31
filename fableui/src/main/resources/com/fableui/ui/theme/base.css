@@ -779,13 +779,16 @@
 }
 
 .f-text-area {
-    -fx-padding: 6 9 6 9;
+    -fx-padding: 6 8 6 8;
 }
 
 /* TextArea 里面套了三层（scroll-pane → viewport → content），每层都可能自己刷底色；
    三层一起设成凹陷色，否则会露出 Modena 的白色 inner background。
    Modena 给 .text-area .content 默认留了 0.25em/0.583em 内边距，会把外层 padding
-   再叠一层；这里清零，让左右文字边距与 FTextField 一样是 9px，上下由 -fx-padding 决定。 */
+   再叠一层；这里清掉它，只在左右保留 1px 内边距：content 被 scroll-pane 的 viewport
+   裁剪，若 padding 为 0，行首 / 空输入框光标（中心在 x=0 的竖线）一半落在裁剪边界外，
+   1px 描边会被裁得几乎看不见。外层左右 padding 相应减 1，文字总边距仍与 FTextField
+   一致（9px / 无边框变体 12px），上下由 -fx-padding 决定。 */
 .f-text-area > .scroll-pane,
 .f-text-area > .scroll-pane > .viewport,
 .f-text-area .content {
@@ -793,7 +796,7 @@
 }
 
 .f-text-area .content {
-    -fx-padding: 0;
+    -fx-padding: 0 1 0 1;
 }
 
 .f-text-field:focused,
@@ -823,14 +826,15 @@
  * 外壳是 --surface #1C1D22，textarea 必须整块透明；但 .f-text-area 内部三层
  * （scroll-pane / viewport / content）会被统一刷成 --sunken #121317，
  * 且选择器特异性更高——不单独覆盖，输入区就会比原型暗一档（D-021）。
- * 内边距与字号取原型 .composer textarea：11px 12px 2px / 14px。
+ * 内边距与字号取原型 .composer textarea：11px 12px 2px / 14px；左右 1px 由 .content
+ * 保留（见上），外层 padding 相应为 11/11，文字总边距不变。
  */
 .f-text-area-borderless,
 .f-text-area-borderless:focused {
     -fx-background-color: transparent;
     -fx-control-inner-background: transparent;
     -fx-border-color: transparent;
-    -fx-padding: 11 12 2 12;
+    -fx-padding: 11 11 2 11;
     -fx-font-size: 14px;
 }
 
@@ -1857,6 +1861,19 @@
 .f-popover-item-title {
     -fx-font-size: 13px;
     -fx-text-fill: -fx-fableui-text-secondary;
+}
+
+.f-popover-item-title-row {
+    -fx-spacing: 6;
+    -fx-alignment: center-left;
+}
+
+.f-popover-item-tag {
+    -fx-font-size: 10px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-background-color: -fx-fableui-fill-lighter;
+    -fx-background-radius: 3;
+    -fx-padding: 1 4 1 4;
 }
 
 .f-popover-item:hover .f-popover-item-title,

@@ -470,7 +470,6 @@ final class WorkbenchGitStagingActions {
           }
         } else {
           String text = WorkbenchGitSupport.branchErrorText(result);
-          host.panel().showSyncError(text);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE), text);
         }
         host.backgroundTasks().end(Workbench.TASK_GIT_WRITE);
@@ -567,7 +566,6 @@ final class WorkbenchGitStagingActions {
           String reason = detail.isBlank() ? "git"
               : detail.substring(0, Math.min(300, detail.length()));
           String summary = I18n.get(I18nKeys.UI_GIT_ROLLBACK_FAILED, reason);
-          host.panel().showSyncError(summary);
           host.notices().show(FNotice.Level.ERROR, I18n.get(I18nKeys.UI_NOTICE_GIT_TITLE),
               summary);
         }

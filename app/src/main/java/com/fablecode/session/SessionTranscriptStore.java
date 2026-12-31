@@ -40,7 +40,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -192,9 +191,9 @@ public final class SessionTranscriptStore {
         try {
             Files.createDirectories(target.getParent());
             Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
-            try (OutputStream output = new GZIPOutputStream(Files.newOutputStream(tmp),
-                    64 * 1024)) {
-                // 紧凑 JSON + gzip：长会话快照体积约降到原来的四分之一左右。
+            try (OutputStream output = Files.newOutputStream(tmp)) {
+                // 标准 UTF-8（无 BOM）紧凑 JSON：Jackson 对 OutputStream 默认按 UTF-8 编码，
+                // 可直接用文本编辑器查看，也避免 BOM 干扰严格的 JSON 解析器。
                 objectMapper.writeValue(output, transcript);
             }
             try {
@@ -214,7 +213,8 @@ public final class SessionTranscriptStore {
     }
 
     /**
-     * 打开快照输入流：新快照是 gzip 压缩的紧凑 JSON，旧快照仍是未压缩 JSON，按魔数兼容读取。
+     * 打开快照输入流：新快照是 UTF-8（无 BOM）明文 JSON；旧快照可能是 gzip 压缩的紧凑 JSON
+     * 或未压缩 JSON，按魔数兼容读取。
      *
      * @param file 快照文件
      * @return 输入流（调用方关闭）

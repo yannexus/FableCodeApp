@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -242,6 +243,7 @@ class SettingsPagesTest {
       SettingsLoggingPage page = scene(new SettingsLoggingPage("C:/logs"));
       page.setValue(AppSettings.Logging.defaults());
       assertFalse(dirty(page));
+      assertNull(page.lookup(".f-badge"), "Logging 路径行不应再显示 User file 徽标");
 
       List<FSegmentedControl> segments = nodes(page, "f-segmented", FSegmentedControl.class);
       List<FSwitch> switches = nodes(page, "f-switch", FSwitch.class);

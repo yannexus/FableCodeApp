@@ -1439,8 +1439,11 @@ public final class SessionPane extends VBox {
       if (!agent.enabled()) {
         continue;
       }
-      agentPopover.addItem(agent.name(), null, () -> selectAgent(agent))
+      PopoverItem item = agentPopover.addItem(agent.name(), null, () -> selectAgent(agent))
           .checked(agent.name().equals(agentName));
+      if (agent.isAcp()) {
+        item.tag(I18n.get(I18nKeys.UI_COMPOSER_AGENT_ACP));
+      }
     }
     agentPopover.addSeparator();
     agentPopover.addItem(I18n.get(I18nKeys.UI_COMPOSER_MANAGE_AGENTS),
