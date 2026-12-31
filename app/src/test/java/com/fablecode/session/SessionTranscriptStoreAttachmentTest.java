@@ -57,11 +57,7 @@ class SessionTranscriptStoreAttachmentTest {
         transcripts.save("s-2", List.of(ChatMessage.user("", "10:24", List.of(image))));
 
         java.nio.file.Path snapshot = transcripts.fileFor("s-2");
-        String json;
-        try (java.util.zip.GZIPInputStream gzip = new java.util.zip.GZIPInputStream(
-                java.nio.file.Files.newInputStream(snapshot))) {
-            json = new String(gzip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        }
+        String json = java.nio.file.Files.readString(snapshot, java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(json.contains("\"images\""));
         assertTrue(json.contains(image.id()));
         assertTrue(!json.contains("CQcH"), "base64 payload must not land in the transcript");

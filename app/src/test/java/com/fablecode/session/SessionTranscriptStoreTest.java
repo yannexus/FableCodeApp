@@ -158,25 +158,41 @@ class SessionTranscriptStoreTest {
         assertEquals(-1, tool.deletions());
     }
 
-    /** 新快照用 gzip 紧凑格式落盘；旧版明文 JSON 仍可按魔数自动识别读取。 */
+    /** 新快照用无 BOM 的 UTF-8 明文 JSON 落盘供直接查看；旧版 gzip / 明文快照仍兼容读取。 */
     @Test
-    void snapshotUsesGzipAndStillLoadsLegacyJson() throws Exception {
+    void snapshotUsesReadableUtf8JsonAndStillLoadsLegacyGzip() throws Exception {
         SessionTranscriptStore store = store();
-        store.save("ses_gzip", List.of(ChatMessage.user("hello", "10:00")));
+        String content = "你好，世界";
+        store.save("ses_utf8", List.of(ChatMessage.user(content, "10:00")));
 
-        byte[] header = Files.readAllBytes(store.fileFor("ses_gzip"));
-        assertEquals((byte) 0x1f, header[0], "快照应以 gzip 魔数开头");
-        assertEquals((byte) 0x8b, header[1], "快照应以 gzip 魔数开头");
-        ChatMessage loaded = (ChatMessage) store.load("ses_gzip").get(0);
-        assertEquals("hello", loaded.markdown());
+        byte[] raw = Files.readAllBytes(store.fileFor("ses_utf8"));
+        assertEquals('{', (char) raw[0], "快照应为无 BOM 的明文 JSON");
+        assertFalse(raw.length >= 3 && (raw[0] & 0xFF) == 0xEF && (raw[1] & 0xFF) == 0xBB
+                && (raw[2] & 0xFF) == 0xBF, "快照不应包含 UTF-8 BOM");
+        String json = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(json.contains(content), "快照应为可直接查看的 UTF-8 明文");
+        ChatMessage loaded = (ChatMessage) store.load("ses_utf8").get(0);
+        assertEquals(content, loaded.markdown());
+
+        String legacyJson = """
+                {"version":1,"sessionId":"ses_gzip_legacy","savedAt":"2026-12-01T00:00:00Z",
+                 "items":[{"type":"message","role":"USER","time":"09:42","markdown":"gzip legacy",
+                           "streaming":false,"tools":[]}]}
+                """;
+        try (java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(
+                Files.newOutputStream(store.fileFor("ses_gzip_legacy")))) {
+            gzip.write(legacyJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        ChatMessage legacy = (ChatMessage) store.load("ses_gzip_legacy").get(0);
+        assertEquals("gzip legacy", legacy.markdown());
 
         Files.writeString(store.fileFor("ses_plain"), """
                 {"version":1,"sessionId":"ses_plain","savedAt":"2026-12-01T00:00:00Z",
                  "items":[{"type":"message","role":"USER","time":"09:42","markdown":"legacy",
                            "streaming":false,"tools":[]}]}
                 """);
-        ChatMessage legacy = (ChatMessage) store.load("ses_plain").get(0);
-        assertEquals("legacy", legacy.markdown());
+        ChatMessage plain = (ChatMessage) store.load("ses_plain").get(0);
+        assertEquals("legacy", plain.markdown());
     }
 
     /** 旧版 64 位长文件名可读取，读取后自动迁成 16 位短名；批量迁移扫描也能处理未打开文件。 */
