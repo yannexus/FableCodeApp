@@ -110,21 +110,26 @@ class SessionPaneAgentTest {
             PopoverItem acpItem = items.stream()
                 .filter(item -> "OpenCode".equals(item.label().getText()))
                 .findFirst().orElseThrow();
-            Label acpTag = shortcutOf(acpItem);
+            Label acpTag = tagOf(acpItem);
             assertEquals("ACP", acpTag.getText());
             assertTrue(acpTag.isVisible() && acpTag.isManaged(),
                 "ACP Agent 的浮层条目应显示 ACP 字样");
+            Node titleRow = acpItem.label().getParent();
+            List<Node> titleChildren =
+                ((javafx.scene.Parent) titleRow).getChildrenUnmodifiable();
+            assertTrue(titleChildren.indexOf(acpItem.label()) < titleChildren.indexOf(acpTag),
+                "ACP 标记应紧跟在 Agent 标题后面");
             Label check = checkOf(acpItem);
             assertTrue(check.isVisible() && check.isManaged(), "当前 Agent 应显示勾选标记");
             Node content = (Node) privateField(PopoverItem.class, acpItem, "content");
             List<Node> children = ((javafx.scene.Parent) content).getChildrenUnmodifiable();
-            assertTrue(children.indexOf(check) < children.indexOf(acpTag),
-                "勾选标记应显示在 ACP 标记前面");
+            assertEquals(children.size() - 1, children.indexOf(check),
+                "勾选标记应保持在最右侧");
 
             PopoverItem httpItem = items.stream()
                 .filter(item -> "Gateway".equals(item.label().getText()))
                 .findFirst().orElseThrow();
-            Label noTag = shortcutOf(httpItem);
+            Label noTag = tagOf(httpItem);
             assertFalse(noTag.isVisible(), "非 ACP 条目不显示 ACP 字样");
             assertFalse(noTag.isManaged(), "非 ACP 条目的 ACP 占位应隐藏");
             pane.dispose();
@@ -270,9 +275,9 @@ class SessionPaneAgentTest {
         return (Node) privateField(PopoverItem.class, item, "iconSlot");
     }
 
-    /** 取菜单项右侧的文字槽位。 */
-    private static Label shortcutOf(PopoverItem item) {
-        return (Label) privateField(PopoverItem.class, item, "shortcut");
+    /** 取菜单项标题后的内联标记。 */
+    private static Label tagOf(PopoverItem item) {
+        return (Label) privateField(PopoverItem.class, item, "tag");
     }
 
     /** 取菜单项的勾选标记。 */

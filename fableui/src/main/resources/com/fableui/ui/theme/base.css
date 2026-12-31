@@ -1863,6 +1863,19 @@
     -fx-text-fill: -fx-fableui-text-secondary;
 }
 
+.f-popover-item-title-row {
+    -fx-spacing: 6;
+    -fx-alignment: center-left;
+}
+
+.f-popover-item-tag {
+    -fx-font-size: 10px;
+    -fx-text-fill: -fx-fableui-text-placeholder;
+    -fx-background-color: -fx-fableui-fill-lighter;
+    -fx-background-radius: 3;
+    -fx-padding: 1 4 1 4;
+}
+
 .f-popover-item:hover .f-popover-item-title,
 .f-popover-item:focused .f-popover-item-title,
 .f-popover-item:active-item .f-popover-item-title {

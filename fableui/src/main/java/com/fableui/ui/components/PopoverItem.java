@@ -8,6 +8,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -52,6 +53,12 @@ public class PopoverItem extends Button {
 
   /** 标题。 */
   private final Label title = new Label();
+
+  /** 紧跟标题的内联标记（如 ACP），不贴右缘。 */
+  private final Label tag = new Label();
+
+  /** 标题 + 内联标记的横向容器。 */
+  private final HBox titleRow = new HBox(6);
 
   /** 描述（可选），由文字列分配宽度并自动换行。 */
   private final Label description = new Label();
@@ -103,6 +110,18 @@ public class PopoverItem extends Button {
     title.setMinWidth(0);
     title.setMaxWidth(Double.MAX_VALUE);
 
+    tag.getStyleClass().add("f-popover-item-tag");
+    tag.setVisible(false);
+    tag.setManaged(false);
+    tag.setMinWidth(Region.USE_PREF_SIZE);
+    tag.setMaxWidth(Region.USE_PREF_SIZE);
+
+    titleRow.getStyleClass().add("f-popover-item-title-row");
+    titleRow.setAlignment(Pos.CENTER_LEFT);
+    titleRow.setMinWidth(0);
+    titleRow.setMaxWidth(Double.MAX_VALUE);
+    titleRow.getChildren().addAll(title, tag);
+
     description.getStyleClass().add("f-popover-item-desc");
     description.setWrapText(true);
     description.setMinWidth(0);
@@ -113,7 +132,7 @@ public class PopoverItem extends Button {
     textBox.getStyleClass().add("f-popover-item-text");
     textBox.setMinWidth(0);
     textBox.setAlignment(Pos.CENTER_LEFT);
-    textBox.getChildren().addAll(title, description);
+    textBox.getChildren().addAll(titleRow, description);
     FFlex.setGrow(textBox, 1);
     FFlex.setShrink(textBox, 1);
     FFlex.setShrink(iconSlot, 0);
@@ -129,7 +148,8 @@ public class PopoverItem extends Button {
     FFlex.setShrink(check, 0);
 
     content.getStyleClass().add("f-popover-item-content");
-    content.add(iconSlot, textBox, check, shortcut);
+    // 勾选始终放在最右侧；快捷键在勾选之前，内联标记在标题文字后面。
+    content.add(iconSlot, textBox, shortcut, check);
     content.setMouseTransparent(true);
     // Button 不会自动把 graphic 拉到整行宽；绑定到按钮内容宽，勾选 / 快捷键才会贴右。
     content.prefWidthProperty().bind(Bindings.createDoubleBinding(
@@ -211,6 +231,22 @@ public class PopoverItem extends Button {
     boolean visible = text != null && !text.isBlank();
     shortcut.setVisible(visible);
     shortcut.setManaged(visible);
+    return this;
+  }
+
+  /**
+   * 设置紧随标题的内联标记（例如协议名 ACP）；空表示隐藏并让出宽度。
+   *
+   * <p>标记留在文字列内紧跟标题，不参与右侧对齐；勾选标记仍固定在最右侧。</p>
+   *
+   * @param text 标记文案
+   * @return this
+   */
+  public PopoverItem tag(String text) {
+    tag.setText(text == null ? "" : text);
+    boolean visible = text != null && !text.isBlank();
+    tag.setVisible(visible);
+    tag.setManaged(visible);
     return this;
   }
 
