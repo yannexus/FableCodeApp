@@ -4,6 +4,12 @@
 > 2026-11 及更早的决策原文见 [archive/DOC-REVISIONS-2026-11.md](archive/DOC-REVISIONS-2026-11.md)。
 > 新条目加在最上面；正文规则已合并进 `docs/DESIGN.md` / `docs/UI_DESIGN.md`，这里不再重复整段规格。
 
+## 2026-12-31 — 本地会话快照改为标准 UTF-8（无 BOM）明文 JSON
+
+- **改了什么**：`SessionTranscriptStore.save` 不再使用 gzip 压缩，改为直接写入无 BOM 的 UTF-8 紧凑明文 JSON；`openSnapshot` 仍按 gzip 魔数兼容读取旧版压缩快照与旧版明文快照。同步更新 `docs/DESIGN.md` 的快照存储说明与测试。
+- **理由**：用户用记事本打开 `data/sessions/*.json` 看到乱码并被识别为 ANSI；根因是文件实际为 gzip 二进制（魔数 `1F 8B`），不是编码损坏。去掉压缩后，记事本 / 编辑器可直接查看明文；不写 BOM 遵循 JSON 规范，避免干扰严格 JSON 解析器。
+- **权衡**：磁盘占用相对 gzip 快照增大约四倍，长会话首次加载的磁盘读取量也增大；换取用户可直接检查 / 备份会话文件。旧 gzip 文件不会自动重写，下次保存该会话时转为明文。
+
 ## 2026-12-24 — 日志系统覆盖与运维能力（结构化上下文 / 紧急队列 / 运行期清理 / 第三方桥）
 
 - **改了什么**：新增 `LogContext`（ThreadLocal 作用域，`open/close` 可嵌套并恢复上一层，可动态更新 `sessionId / agentId / requestId`），`AcpSessionService` 回合任务接入、`Round` 带递增 `requestId`；文本行追加 `[session=… agent=… request=…]`，JSON Lines 追加同名字段。`AsyncLogWriter` 增加紧急队列（容量 1024，线程 `fablecode-log-fallback`）：主队列满时 WARN/ERROR 转投紧急队列而非阻塞调用线程，紧急队列也满才调用线程直写 `ERROR`；`closed` + `offerLock` 保证关闭窗口不丢日志；写线程内每 60 秒执行一次 `LogStorageCleaner`（传入活动文件集合、不删活动文件，按保留期清零到期文件、超总量按最旧 mtime 删）。`ChannelFileWriter` 写失败后 1s → 30s 指数退避自愈并暴露 `activeFile()`。`LogRedactor` 新增 PEM 私钥块、`Basic`、JWT、URL userinfo、`cookie / set-cookie / session_id / csrf`；JSONL 序列化失败改为单行 JSON 兜底（`log_error=serialization_failed`）。新增 `ThirdPartyLogBridge` 桥接非 `fablecode.*` 的 JUL 日志到 `APP` 通道；`AppLog` 增加 `trace` / `debug`。启动 / 退出记录版本、OS、Java、locale、时区、根目录、日志目录及 `app_stopping` / `app_stopped`，FX 未捕获异常 `awaitIdle(1500ms)` 后退出；`WorkspaceService`、`ScriptRunner`、`TerminalConsoleView`、`AgentAuthDialog` 补充关键路径日志。`SettingsLoggingPage` 可编辑 JSON Lines / 单通道文件数 / 目录总量 / 报文截断 / 队列容量 / stderr 上限 / UI 缓冲行数；日志抽屉展示行数跟随 `uiBufferLines`（100–2000 封顶），状态后缀显示丢弃数与磁盘降级标记。规则并入 `docs/DESIGN.md` §9.2 / §10、`docs/UI_DESIGN.md` §9.4 / §10。
